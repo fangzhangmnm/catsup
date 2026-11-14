@@ -1,8 +1,11 @@
 import type { Pt3 } from "../kernel/geom.ts";
 import { ChangeLog } from "../kernel/change-log.ts";
-import { type Column, type ColumnDef, type CornerColumn, type EdgeColumn, type EdgeOrigin, type EdgeShape, type FaceColumn, type FaceOrigin, type FaceReport, type FaceShape, type GoneWhy } from "./columns.ts";
+import { type Column, type CornerColumn, type EdgeColumn, type EdgeOrigin, type EdgeShape, type FaceColumn, type FaceOrigin, type FaceReport, type FaceShape, type GoneWhy } from "./columns.ts";
+import { type ColumnDef } from "../attr/column-def.ts";
 import { type MergeGroup } from "./merge-points.ts";
-export type { Column, ColumnDef, ColumnType, CornerColumn, CornerOdd, Domain, EdgeColumn, EdgeOrigin, EdgeShape, FaceColumn, FaceOrigin, FaceReport, FaceShape, GoneFace, GoneWhy, MergeRule, OddEdge, OddFace } from "./columns.ts";
+export type { Column, CornerColumn, EdgeColumn, EdgeOrigin, EdgeShape, FaceColumn, FaceOrigin, FaceReport, FaceShape, GoneFace, GoneWhy } from "./columns.ts";
+export type { ColumnDef, ColumnType, Domain, MergeRule } from "../attr/column-def.ts";
+export type { CornerOdd, OddEdge, OddFace } from "../attr/report.ts";
 export type { MergeGroup, MergeTo } from "./merge-points.ts";
 /** 网格体的「默认平滑」（几何属性，不是画法——user 10-28「不要叫明暗方式，我们的语义就是几何，和representation没关系。默认平滑之类的？」；每个网格体一个；mesh/edge-smooth.ts 按它判没手标的边）：angle = 两侧面夹角小于 deg 算平滑（硬表面）/ smooth = 全平滑（软角色）/ hard = 全是棱（低多边形；
  *  新建的网格体默认这一档；文件里缺这一项怎么办归读的门口 format/migrate/mesh.ts）。 */
@@ -148,7 +151,7 @@ export declare class MeshKernel {
     setFaceRing(f: number, ring: readonly number[], origin: FaceOrigin): void;
     /** 环接在 loopVert 末尾（旧环的槽作废）；有列就按来历写面上的列和角上的数（columns.ts writeColumns，全仓唯一的那一段），对不上的记下来。 */
     private writeRing;
-    /** 加一列（同一个 id 已经有 = 声明一样就不动，不一样 = 抛；这一刀做不了的组合 = 抛「还没做」，columns.ts checkColumnDef）。原有的角 / 面填 fill。 */
+    /** 加一列（同一个 id 已经有 = 声明一样就不动，不一样 = 抛；这个内核做不了的组合 = 抛「还没做」，columns.ts checkColumnDef）。原有的角 / 面填 fill。 */
     addColumn(def: ColumnDef): void;
     /** 删一列（属性页「删」= 全部回缺省值；可以撤销：撤销记录是整份表）。没有这一列 = false。身上记着的「对不上」里这一列一起去掉。 */
     removeColumn(id: string): boolean;

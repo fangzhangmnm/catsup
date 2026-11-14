@@ -5,7 +5,8 @@ import { faceMaterial, givenFaceValues, packEdgeByte, unpackEdgeByte } from "../
 import { F_HIDDEN, F_SEAM, F_SHARP, F_SMOOTH, F_SOFT, F_WIRE } from "../src/mesh/edge-bits.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { MeshKernel, type GoneFace } from "../src/mesh/mesh-kernel.ts";
-import { FRESH, type ColumnDef } from "../src/mesh/columns.ts";
+import { FRESH } from "../src/mesh/columns.ts";
+import type { ColumnDef } from "../src/attr/column-def.ts";
 import { addBox, catmullClark, mergeVerts } from "../src/mesh/ops/index.ts";
 import { goneNotes } from "../src/editor/paint-upkeep.ts";
 import { UV_SET_COL } from "../src/scene/uv.ts";

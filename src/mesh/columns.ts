@@ -3,15 +3,11 @@
 //   接口 = 它的第七½节 E，统筹 11-13 批）：内核只知道一列数挂在哪一类东西上、是什么类型的数、连续还是离散、并成时怎么取、新长的跟不跟旁边。
 //   这列数是什么意思、什么时候算坏了，归用它的那一层。内核只如实报告每张新面是怎么来的、哪几列在来源之间对不上。
 //
-// · 一列 = 一份声明 ColumnDef（一个形状）。挂在哪（on）五类都能声明；实现了的：角上的浮点（每角 floats 个 32 位浮点，和 loopVert 平行）、
-//   面上的整数 / 布尔（每面一个）、边上的整数 / 布尔（每条边一个；属性地基轮第三步 3a）。别的组合加列时抛「还没做」。布尔 = 0 / 1，一定离散。
-// · 名字（id）在整个物体里不重复，不是每一类各自不重复（统筹 11-13 夜：所以面上的隐藏叫 hide_poly、边上的叫 hide_edge，照 Blender 把类别写进名字）：
-//   同一个 id 再加到另一类上 = 抛（addColumn 的「已经有、声明不一样」），这是规矩，不是巧合。
-// · continuous：连续 = 「之间」按权重混（重心坐标插值，quantum = 格子多细，插出来的数取整到这一格）；离散 = 取权重最大的那个旧角的值（一样大取角号小的）。
-//   面上 / 边上的整数、布尔一定离散。
-// · fill = 缺省值：新长出来、凭空来但调用方没给的，填它。
-// · merge = 并成时怎么取：first = 排在最前的来源；firstNonDefault = 第一个不是缺省值的来源；defaultIfMixed = 来源之间不一样就回缺省值。
-//   不管哪一种，来源之间不一样都记进报告（面上的列带各来源的值；角上的列记「对不上」，哪张来源都没有这个点记「取不到」）。
+// · 一列的声明（ColumnDef）、并成 / 「之间」的规矩、在多边形上取值、保留名、报告的形状住 src/attr/（两个内核共用；筑基第一步刀 1 搬过去，2026-11-14 Claude Opus 5.5）。
+//   这里留的是「网格怎么存」的那部分：这个内核做得了哪几种组合（checkColumnDef）、列在内核里的样子、面 / 边的旧样子和来历、按来历往列里写值。
+//   实现了的组合：角上的浮点（每角 floats 个 32 位浮点，和 loopVert 平行）、面上的整数 / 布尔（每面一个）、边上的整数 / 布尔（每条边一个；属性地基轮第三步 3a）。别的组合加列时抛「还没做」。
+//   名字（id）在整个物体里不重复：同一个 id 再加到另一类上 = 抛（addColumn 的「已经有、声明不一样」），这是规矩，不是巧合。
+//   不管哪一种并成规则，来源之间不一样都记进报告（面上的列带各来源的值；角上的列记「对不上」，哪张来源都没有这个点记「取不到」）。
 // · followNeighbor：新长的面（grown 带 neighbor）照抄旁边那张面的值。这一刀只做面上的列（角上的声明了抛「还没做」）。
 // · 面的旧样子（FaceShape）：改一张面之前先记下它现在的样子（环、环上各点当时的位置、每一列的值，以及它身上还没交出去的「对不上」的标记）。内核一列都没有时什么都不记。
 // · 五种来历（FaceOrigin）对应规程第四节的七种：原样 = 不申报（面没被动）；一块 = piece（「之间」= piece.from 里写位置）；一份 = copy；并成 = joined；
@@ -31,30 +27,11 @@
 //   编辑器每一步开头调一次 takeReport() 丢掉上一步没人取的（规程第六节的寿命）。
 import type { Pt3 } from "../kernel/geom.ts";
 import { triangulateFace } from "../format/triangulate.ts";
+import { checkColumnDefBasics, type ColumnDef } from "../attr/column-def.ts";
+import { pickMerged } from "../attr/merge.ts";
+import { quantize, samplePolygon } from "../attr/sample.ts";
+import type { CornerOdd, OddEdge, OddFace } from "../attr/report.ts";
 
-/** 列挂在哪一类东西上（规程第三节的五类）。实现了 corner、face、edge。 */
-export type Domain = "vertex" | "edge" | "face" | "corner" | "faceEdge";
-/** 每个东西上几个什么数：floats = 几个 32 位浮点；int = 一个 32 位整数；bool = 0 / 1（开关一位一列，规程第二节）。 */
-export type ColumnType = { readonly floats: number } | "int" | "bool";
-/** 并成时怎么取。 */
-export type MergeRule = "first" | "firstNonDefault" | "defaultIfMixed";
-/** 一列的声明（规程第七½节 E）。内核只把 id 当名字；kind / extra 不透明。 */
-export interface ColumnDef {
-  readonly id: string;
-  readonly on: Domain;
-  readonly type: ColumnType;
-  /** 连续 = 「之间」按权重混；离散 = 取权重最大的来源。int 一定离散。 */
-  readonly continuous: boolean;
-  /** 缺省值（floats 每个分量同一个数）。 */
-  readonly fill: number;
-  /** 格子多细（只对连续的 floats）：值是 1/quantum 的整数倍，插出来的数取整到这一格（MeshKernel.check M7½）。 */
-  readonly quantum?: number;
-  /** 新长的跟不跟旁边（grown 带 neighbor 时照抄它）。 */
-  readonly followNeighbor?: boolean;
-  readonly merge: MergeRule;
-  readonly kind?: string;
-  readonly extra?: unknown;
-}
 /** 角上的一列（内核里的）：data 和 loopVert 平行，长度 ≥ 角的槽数 × arity。 */
 export interface CornerColumn { readonly def: ColumnDef; readonly id: string; readonly arity: number; data: Float32Array }
 /** 面上的一列（内核里的）：data[面编号]，长度 ≥ 面的槽数。整数 = Int32Array，布尔 = Uint8Array。 */
@@ -66,17 +43,10 @@ export interface EdgeColumn { readonly def: ColumnDef; readonly id: string; data
  * 内核整份换表（撤销 / 提交的影子互换）、加列、删列之后这个对象可能不再属于这个内核——rev 变了就再问一次 MeshKernel.column(id)。
  */
 export type Column = CornerColumn | FaceColumn | EdgeColumn;
-/** 类型的名字（比声明、列清单用）。 */
-export const typeName = (t: ColumnType): string => (typeof t === "string" ? t : `floats:${t.floats}`);
-
-/** 一份声明这一刀做不做得了、合不合规矩：不合 = 抛（人话里带 id）；做得了 = 角上的返回每角几个数，面上的返回 0。 */
+/** 一份声明这个内核做不做得了、合不合规矩：不合 = 抛（人话里带 id）；做得了 = 角上的返回每角几个数，面上的返回 0。 */
 export function checkColumnDef(d: ColumnDef): number {
+  checkColumnDefBasics(d);   // 和内核无关的那几条（attr/column-def.ts）
   const where = `column ${d.id}`;
-  if (typeof d.id !== "string" || !d.id) throw new Error(`column def: id must be a non-empty string`);
-  if (!Number.isFinite(d.fill)) throw new Error(`${where}: fill must be a finite number`);
-  if (!["first", "firstNonDefault", "defaultIfMixed"].includes(d.merge)) throw new Error(`${where}: merge ${String(d.merge)} is not one of first / firstNonDefault / defaultIfMixed`);
-  if (d.quantum !== undefined && !(d.quantum > 0 && Number.isFinite(d.quantum))) throw new Error(`${where}: quantum must be a positive number`);
-  if (d.type === "bool" && d.fill !== 0 && d.fill !== 1) throw new Error(`${where}: fill of a bool column must be 0 or 1`);
   if (d.on === "corner") {
     if (typeof d.type === "string") throw new Error(`${where}: ${d.type} columns on corners are not implemented yet`);
     const n = d.type.floats;
@@ -95,19 +65,6 @@ export function checkColumnDef(d: ColumnDef): number {
   }
   throw new Error(`${where}: columns on ${String(d.on)} are not implemented yet`);
 }
-/** 两份声明是不是同一列（逐项；extra 不透明，按引用比）。 */
-export function sameColumnDef(a: ColumnDef, b: ColumnDef): boolean {
-  return a.id === b.id && a.on === b.on && typeName(a.type) === typeName(b.type) && a.continuous === b.continuous && a.fill === b.fill && a.quantum === b.quantum
-    && !!a.followNeighbor === !!b.followNeighbor && a.merge === b.merge && a.kind === b.kind && a.extra === b.extra;
-}
-
-/** 角上的列这一次对不上的样子：mixed = 并成时来源之间不一样；missing = 取不到（哪张来源都没有这个点 / 旧面切不出三角形）。两样都有记 missing。 */
-export type CornerOdd = "mixed" | "missing";
-/** 一张面在一次来历里「对不上」的列：面上的列 → 各个来源的值（来源的先后 = 来历里的先后）；角上的列 → 对不上 / 取不到。 */
-export interface OddFace {
-  readonly face: ReadonlyMap<string, readonly number[]>;
-  readonly corner: ReadonlyMap<string, CornerOdd>;
-}
 /** 这一步里没了的面（被操作明着删的不进）：为什么（原因由调用方给，比如塌了 / 重叠 / 夹层；内核不认它）、和哪张重叠、没了之前的样子。 */
 /**
  * 面为什么没了（报告「没了的面」的原因；调用方给）：collapsed = 合并点之后不同的点不到三个；overlap = 合并点之后和另一张面是同一圈点（with = 留下的那张）；
@@ -120,8 +77,6 @@ export interface GoneFace { readonly why: GoneWhy; readonly with?: number; reado
  * gone = 这段时间里没了的面（列表，不拿面编号当键：编号同一步里可能被新面复用）。
  */
 export interface FaceReport { readonly odd: ReadonlyMap<number, OddFace>; readonly gone: readonly GoneFace[]; readonly oddEdges: ReadonlyMap<number, OddEdge> }
-/** 一条边在一次来历里「对不上」的列（并成时来源之间不一样）：列 → 各个来源的值（来源的先后 = 来历里的先后）。和面上的列同形。 */
-export interface OddEdge { readonly edge: ReadonlyMap<string, readonly number[]> }
 /** 边的旧样子（改之前记，MeshKernel.edgeShape）：两头、每一列的值（没有边上的列 = null）、它身上还没交出去的「对不上」。 */
 export interface EdgeShape { readonly a: number; readonly b: number; readonly values: ReadonlyMap<string, number> | null; readonly odd?: OddEdge }
 /** 边的来历（规程第四节；piece = 原来那条边的一块〔劈边的两半〕，copy = 一份〔复制、镜像、挤出的帽〕，joined = 几条并成一条，grown = 新长，fresh = 调用方给值）。 */
@@ -214,23 +169,6 @@ class OddBuilder {
   done(): OddFace | null { return this.face.size || this.corner.size ? { face: this.face, corner: this.corner } : null; }
 }
 
-/** 并成时一列在几个来源上的值怎么取（面上的列一个数一组；角上的列一个点的 arity 个数一组）。返回取哪一个来源（−1 = 回缺省值）和来源之间是不是不一样。 */
-function pickMerged(rule: MergeRule, groups: readonly ArrayLike<number>[], fill: number): { at: number; mixed: boolean } {
-  const same = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => { for (let c = 0; c < a.length; c++) if (!Object.is(a[c], b[c])) return false; return true; };   // 逐位比
-  const mixed = groups.some((g) => !same(g, groups[0]));
-  if (rule === "first") return { at: 0, mixed };
-  if (rule === "defaultIfMixed") return { at: mixed ? -1 : 0, mixed };
-  const isFill = (g: ArrayLike<number>): boolean => { for (let c = 0; c < g.length; c++) if (!Object.is(g[c], fill)) return false; return true; };
-  const i = groups.findIndex((g) => !isFill(g));
-  return { at: i < 0 ? 0 : i, mixed };
-}
-
-/** 一个数的并成：几个来源上的值按规则名取一个（回缺省值 = fill）。和列走的是同一个 pickMerged；合并点的边标记按位用它（merge-points.ts EDGE_FLAG_RULES）。 */
-export function mergeScalar(rule: MergeRule, values: readonly number[], fill: number): number {
-  const { at } = pickMerged(rule, values.map((v) => [v]), fill);
-  return at < 0 ? fill : values[at];
-}
-
 /**
  * 算一张新面 / 新环上的数：面上的列写进 data[f]，角上的列写进 data[slot × arity …]（slot = 这个环在 loopVert 里的起点）。
  * 返回这张面「对不上」的列（没有 = null）。调用方（MeshKernel.addFace / setFaceRing）保证数组已经长到能装下。
@@ -319,54 +257,12 @@ export function writeColumns(h: ColumnHost, origin: FaceOrigin, f: number, ring:
   return odd.done();
 }
 
-/** 在旧样子显示时用的那套三角形上找离 p 最近的点，写进 out[o …]：连续的列按那个三角形里的位置插值（quantum = 格子：插出来的值取整到 1/quantum）；
- *  离散的列取权重最大的那个角（一样大取角号小的），逐位照抄。全仓唯一一处取值（守卫）。
+/** 在旧样子显示时用的那套三角形（懒算、记在旧样子上，一张旧面只算一次）上取 p 的值，写进 out[o …]：取法在 attr/sample.ts（自由网格 = 夹到最近的点）。
  *  旧面切不出三角形 = 取不到，返回 false（调用方填 fill、报告）。 */
 function sampleAt(of: FaceShape, v: Float32Array, A: number, p: Pt3, out: Float32Array, o: number, d: ColumnDef): boolean {
   const P = of.pts!, n = P.length / 3;
   const tris = (of.tris ??= triangulateFace(Array.from({ length: n }, (_, i) => ({ x: P[3 * i], y: P[3 * i + 1], z: P[3 * i + 2] }))));
-  let best = Infinity, bt = -1, bu = 0, bv = 0, bw = 0;
-  for (let t = 0; t < tris.length; t++) {
-    const [a, b, c] = tris[t];
-    const r = closestOnTriangle(p, P, a, b, c);
-    if (r.d2 < best) { best = r.d2; bt = t; bu = r.u; bv = r.v; bw = r.w; }
-  }
-  if (bt < 0) return false;
-  const [a, b, c] = tris[bt];
-  if (!d.continuous) {   // 离散：权重最大的那个角（一样大取角号小的）
-    const w: [number, number][] = [[bu, a], [bv, b], [bw, c]];
-    w.sort((x, y) => y[0] - x[0] || x[1] - y[1]);
-    const j = w[0][1];
-    for (let k = 0; k < A; k++) out[o + k] = v[j * A + k];
-    return true;
-  }
-  const quantum = d.quantum;
-  for (let k = 0; k < A; k++) { const x = bu * v[a * A + k] + bv * v[b * A + k] + bw * v[c * A + k]; out[o + k] = quantum ? Math.round(x * quantum) / quantum : x; }
-  return true;
-}
-
-/** 点到三角形 (a, b, c) 的最近点：重心坐标 (u, v, w)（和 = 1、都 ≥ 0）+ 距离平方。Ericson《Real-Time Collision Detection》5.1.5。 */
-function closestOnTriangle(p: Pt3, P: Float64Array, ia: number, ib: number, ic: number): { u: number; v: number; w: number; d2: number } {
-  const ax = P[3 * ia], ay = P[3 * ia + 1], az = P[3 * ia + 2], bx = P[3 * ib], by = P[3 * ib + 1], bz = P[3 * ib + 2], cx = P[3 * ic], cy = P[3 * ic + 1], cz = P[3 * ic + 2];
-  const abx = bx - ax, aby = by - ay, abz = bz - az, acx = cx - ax, acy = cy - ay, acz = cz - az, apx = p.x - ax, apy = p.y - ay, apz = p.z - az;
-  const at = (u: number, v: number, w: number): { u: number; v: number; w: number; d2: number } => {
-    const qx = u * ax + v * bx + w * cx - p.x, qy = u * ay + v * by + w * cy - p.y, qz = u * az + v * bz + w * cz - p.z;
-    return { u, v, w, d2: qx * qx + qy * qy + qz * qz };
-  };
-  const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
-  if (d1 <= 0 && d2 <= 0) return at(1, 0, 0);
-  const bpx = p.x - bx, bpy = p.y - by, bpz = p.z - bz, d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz;
-  if (d3 >= 0 && d4 <= d3) return at(0, 1, 0);
-  const vc = d1 * d4 - d3 * d2;
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) { const t = d1 / (d1 - d3); return at(1 - t, t, 0); }
-  const cpx = p.x - cx, cpy = p.y - cy, cpz = p.z - cz, d5 = abx * cpx + aby * cpy + abz * cpz, d6 = acx * cpx + acy * cpy + acz * cpz;
-  if (d6 >= 0 && d5 <= d6) return at(0, 0, 1);
-  const vb = d5 * d2 - d1 * d6;
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) { const t = d2 / (d2 - d6); return at(1 - t, 0, t); }
-  const va = d3 * d6 - d5 * d4;
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const t = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return at(0, 1 - t, t); }
-  const den = 1 / (va + vb + vc), sv = vb * den, sw = vc * den;
-  return at(1 - sv - sw, sv, sw);
+  return samplePolygon(tris, P, v, A, p, d, "clamp", out, o);
 }
 
 // ---------------------------------------------------------------- 合并点时角上的数（属性地基轮第二步；规程第七¾节第 3 条「一伙角一起走」）
@@ -427,7 +323,7 @@ export function mergeCornerValues(cols: readonly CornerColumn[], faces: readonly
         for (let c = 0; c < A; c++) { let m = 0; for (const key of ks) m += val.get(key)![c]; acc[c] += w * (m / ks.length); }
       }
       const q = d.quantum, o = new Float32Array(A);
-      for (let c = 0; c < A; c++) o[c] = q ? Math.round(acc[c] * q) / q : acc[c];
+      for (let c = 0; c < A; c++) o[c] = quantize(acc[c], q);
       big.set(root, o);
     }
     faces.forEach((x, fi) => {

@@ -1,7 +1,8 @@
 // 边上的列 + 布尔 + 边的来历（属性地基轮第三步 3a；规程 ai-docs/20261112-attribute-protocol.md 第九½节的接口要求 a / b / e / f / h）。created 2026-11-13 by Claude Opus 5.5
 // 列名都是测试自己起的（引擎只认声明）。3a 行为零改动：现有的标记还在老数组里，这里只钉新接口。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { MeshKernel, type ColumnDef } from "../src/mesh/mesh-kernel.ts";
+import { MeshKernel } from "../src/mesh/mesh-kernel.ts";
+import type { ColumnDef } from "../src/attr/column-def.ts";
 import { FRESH, GROWN_EDGE } from "../src/mesh/columns.ts";
 import { addBox, mergeVerts } from "../src/mesh/ops/index.ts";
 import { Scene } from "../src/scene/scene.ts";

@@ -31,7 +31,7 @@ export function meshAttrName(id: string): { label: string; code: string | null }
 }
 /** 硬表面一层的显示：中文名，不带原名；不认识的层 = 原样的名字。 */
 export function brepAttrName(on: "edge" | "face", id: string): string { return BREP_NAMES[`${on}:${id}`] ?? id; }
-/** 类型的说法：布尔 = 是 / 否，整数 = 整数，每个几个小数（columns.ts typeName：bool / int / floats:n）。 */
+/** 类型的说法：布尔 = 是 / 否，整数 = 整数，每个几个小数（attr/column-def.ts typeName：bool / int / floats:n）。 */
 export function typeSay(type: string): string {
   if (type === "bool") return "是 / 否";
   if (type === "int") return "整数";

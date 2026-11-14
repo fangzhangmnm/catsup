@@ -1,4 +1,5 @@
-import type { MeshKernel, ColumnDef, FaceReport, GoneFace } from "../mesh/mesh-kernel.ts";
+import type { MeshKernel, FaceReport, GoneFace } from "../mesh/mesh-kernel.ts";
+import type { ColumnDef } from "../attr/column-def.ts";
 import type { Guid } from "../format/guid.ts";
 import type { UvDoc } from "../format/document.ts";
 import type { Pt3 } from "../kernel/geom.ts";

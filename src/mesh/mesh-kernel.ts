@@ -17,9 +17,13 @@ import type { Pt3 } from "../kernel/geom.ts";
 import { triangulateFace } from "../format/triangulate.ts";
 import { ChangeLog } from "../kernel/change-log.ts";
 import { FreeIds } from "./free-ids.ts";
-import { checkColumnDef, sameColumnDef, mergeCornerValues, typeName, writeColumns, edgeColumnValues, writeEdgeColumns, GROWN_EDGE, type Column, type ColumnDef, type CornerColumn, type EdgeColumn, type EdgeOrigin, type EdgeShape, type FaceColumn, type FaceOrigin, type FaceReport, type FaceShape, type GoneFace, type GoneWhy, type OddEdge, type OddFace } from "./columns.ts";
+import { checkColumnDef, mergeCornerValues, writeColumns, edgeColumnValues, writeEdgeColumns, GROWN_EDGE, type Column, type CornerColumn, type EdgeColumn, type EdgeOrigin, type EdgeShape, type FaceColumn, type FaceOrigin, type FaceReport, type FaceShape, type GoneFace, type GoneWhy } from "./columns.ts";
+import { sameColumnDef, typeName, type ColumnDef } from "../attr/column-def.ts";
+import type { OddEdge, OddFace } from "../attr/report.ts";
 import { planMerge, ringKey, type MergeGroup } from "./merge-points.ts";
-export type { Column, ColumnDef, ColumnType, CornerColumn, CornerOdd, Domain, EdgeColumn, EdgeOrigin, EdgeShape, FaceColumn, FaceOrigin, FaceReport, FaceShape, GoneFace, GoneWhy, MergeRule, OddEdge, OddFace } from "./columns.ts";
+export type { Column, CornerColumn, EdgeColumn, EdgeOrigin, EdgeShape, FaceColumn, FaceOrigin, FaceReport, FaceShape, GoneFace, GoneWhy } from "./columns.ts";
+export type { ColumnDef, ColumnType, Domain, MergeRule } from "../attr/column-def.ts";
+export type { CornerOdd, OddEdge, OddFace } from "../attr/report.ts";
 export type { MergeGroup, MergeTo } from "./merge-points.ts";
 
 /** 网格体的「默认平滑」（几何属性，不是画法——user 10-28「不要叫明暗方式，我们的语义就是几何，和representation没关系。默认平滑之类的？」；每个网格体一个；mesh/edge-smooth.ts 按它判没手标的边）：angle = 两侧面夹角小于 deg 算平滑（硬表面）/ smooth = 全平滑（软角色）/ hard = 全是棱（低多边形；
@@ -298,7 +302,7 @@ export class MeshKernel {
   }
 
   // ---------------- 列（施工单十八第 1½ 刀：内核不知道列是什么意思）
-  /** 加一列（同一个 id 已经有 = 声明一样就不动，不一样 = 抛；这一刀做不了的组合 = 抛「还没做」，columns.ts checkColumnDef）。原有的角 / 面填 fill。 */
+  /** 加一列（同一个 id 已经有 = 声明一样就不动，不一样 = 抛；这个内核做不了的组合 = 抛「还没做」，columns.ts checkColumnDef）。原有的角 / 面填 fill。 */
   addColumn(def: ColumnDef): void {
     const arity = checkColumnDef(def), have = this.columnDef(def.id);
     if (have) { if (!sameColumnDef(have, def)) throw new Error(`addColumn: column ${def.id} already exists with a different declaration`); return; }

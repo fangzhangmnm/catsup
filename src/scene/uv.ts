@@ -7,7 +7,8 @@
 // 有没有位置只看代号。内核只报告「哪几列在来源之间对不上」；并出来的面代号或坐标对不上 → 拿掉位置、数出来，在每一步的收尾里（editor/paint-upkeep.ts）。
 // 写位置只有一个口：placeFace。读坐标的那几块（铺法、每格的表、笔的目标、拾取、画布小窗的线、渲染）经 uvMesh 这个视图问，不直接碰那两列（守卫：这两个 id 只许出现在这里）。
 import { faceHidden } from "../mesh/reserved-columns.ts";
-import type { MeshKernel, ColumnDef, FaceReport, GoneFace } from "../mesh/mesh-kernel.ts";
+import type { MeshKernel, FaceReport, GoneFace } from "../mesh/mesh-kernel.ts";
+import type { ColumnDef } from "../attr/column-def.ts";
 import type { Guid } from "../format/guid.ts";
 import type { UvDoc } from "../format/document.ts";
 import type { Pt3 } from "../kernel/geom.ts";

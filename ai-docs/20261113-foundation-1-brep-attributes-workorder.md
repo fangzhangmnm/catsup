@@ -255,3 +255,25 @@ interface AttributeHost {
 和这一页不一样的地方：
 - **「分支上打开老文件 = 明说是旧格式」这一刀没做**：刀 0 时现行格式就是旧格式，没有可以判的点。打算放在刀 2 给 `CATSUP_brep` 升大版本的同一个提交：现行读法读到比现行低的 brep 大版本就抛「旧格式」的错（说明是筑基之前存的、要等转换做好）；现行读法里的升级链那时跟着退场（只剩冻住的那份里有）。统筹要是想在别的点做，说一声。
 - 刀 2 要跟着改的两处（记在这里免得忘）：`test/format-scenes.ts` 的 `downgradeDefinitionsToV6` 是拿现行输出往下降的，brep 形状变了以后会造出「定义 6.x 里装着新 brep」这种从没存在过的东西，要改成从冻住的那份造；守卫 ⑤ 改成「冻住的读法读得出来、经转换后现行写法写出去、现行读法读得回来」。
+
+### 刀 1（2026-11-14，Claude Opus 5.5）
+
+做了什么（纯搬家，3.1）：
+- **`src/attr/` 六份**：`column-def.ts`（`Domain` 加了 `"faceSide"`、`ColumnType`、`MergeRule`、`ColumnDef`、`typeName`、`sameColumnDef`，外加新的 `checkColumnDefBasics` = 和内核无关的五条检查：名字非空、缺省值是有限的数、并成规则认得、格子是正数、布尔的缺省是 0 / 1）；`merge.ts`（`pickMerged`、`mergeScalar`）；`sample.ts`（`quantize`、`mixCorners` = 「之间」的混法、`samplePolygon` = 在带角值的多边形上取值，带明写的 `outside: "clamp" | "extend"`）；`reserved.ts`（保留名一张表管两个种类）；`report.ts`（`CornerOdd`、`OddFace`、`OddEdge`）；`host.ts`（3.9 的 `AttributeHost` 契约，只立契约）。
+- **自由网格那边**：`mesh/columns.ts` 留「网格怎么存」的部分。`checkColumnDef` 先调 `checkColumnDefBasics`，再查这个内核做不做得了，挂在面的一侧照旧抛「还没做」；`sampleAt` 只剩懒算三角形，再调 `samplePolygon(…, "clamp", …)`；`mergeCornerValues` 的取整改调 `quantize`。`mesh-kernel.ts` 对外照旧转出这些类型，改成从 attr 转。`mesh/reserved-columns.ts` 的七个声明改成 `mustReserved("mesh", 名字)`，是同一个冻住的对象；读写小函数、边字节的打包、`RESERVED_FACE` / `RESERVED_EDGE` 两张名单（文件按它们的先后写）照旧留在这里。各处 `ColumnDef` 的 import 改指 attr：4 个 src 文件、6 个测试。
+- **保留名表**：一行一个名字。类型、缺省值、「连续不连续」两个种类共用一份；挂在哪、怎么并、跟不跟旁边写在 `per.mesh` / `per.brep` 里。这一刀只填自由网格的七格（值和搬家前逐项一样，`followNeighbor` 只在为真时才带这个键，和原来一样）。硬表面那几格刀 2 用到时一起填：curve、fold、hide_poly 取第一个不是缺省的、material_index 挂在面的一侧。原来写在各个声明上的「这一列什么意思」搬进了表里的 `means` 一栏。
+- **顺延**（extend）：先照旧按夹过的距离挑最近的那个三角形，再用这个位置投到那个三角形的平面上、不夹的重心坐标去混。三角形退化（三点共线 / 重合，判法是 `d00·d11 − d01² ≤ 1e-12·d00·d11`）就退回夹的。混法里连续的值从第一项起头、照来源的先后加：原来的写法就是这样，三个 −0 混出来还是 −0；从 0 加起会丢掉这一位。离散的值照原来的排序取权重最大的，一样大取角号小的。
+- **守卫**：新的 `test/attr.test.ts` 11 条：① src/attr/ 只 import 它自己和 `kernel/geom.ts`；② 最近点、平面上的重心坐标全仓只在 `attr/sample.ts`，调 `samplePolygon` / `mixCorners` 的只许登记过的文件（现在只有 `mesh/columns.ts`，刀 3 加硬表面那一行）；其余是混法 / 取样两种边界 / 并成 / 保留名表 / 「挂在面的一侧」照旧抛的单元测试。两条守卫各带一句「确实扫到了」（扫到的文件数、自由网格确实在调），免得空跑也算绿；埋过一处违规（host.ts import mesh-kernel），它红了，撤掉。`test/reserved-columns.test.ts` 的核心守卫加一条：核心也不许 import `attr/reserved`。
+- 顺手：流程图（`ai-docs/20261026-pipelines.md`）3b 那一节加一行说明声明搬去了哪；`app/attribute-names.ts` 一句注释改指 `attr/column-def.ts typeName`；`api/` 重打（多了 `api/src/attr/`）。
+
+验收：
+- **换前换后写出来的东西逐字节一样**：对拍脚本 `attr-parity.ts`（在任务的临时目录，不进仓）共 722 项，改前改后的结果文件 `cmp` 完全一样。三部分：① 冻结样本经 `readLegacyCatsup → writeCatsup` 写出来的字节；② `SCENE_DOCS` 写出来的字节；③ 5 个底子 × 24 个种子 × 30 步随机操作（劈边 / 劈面 / 刀 / 环切 / 内插 / 挤出 / 倒角 / 并点 / 删面 / 细分 / 对称化 / 并面 / 消点 / 翻面，共 3218 步），每步之后的内核状态和报告做哈希，最后去掉自定义列、写成文件。底子带的列：角上的贴图坐标（连续）、带格子 1024 的一列、离散的标签，面上一列、边上一列，再加上保留列。铸 GUID 换成了计数器：贴图坐标那边有按 GUID 排序的地方，随机号偶尔会换先后。
+- 四个数：`npm test` 284 个文件，2910 过、0 红（比刀 0 多的 1 个文件、11 条 = attr.test.ts）；没跑的 4 条照旧是原有待办（golden 3 条、golden3d 1 条）。tsc 过；`build.sh` 过（包哈希 2a580ea717d2 → b1a580641139：代码挪了位置，表里多了说明，取样多了顺延那一支）。这一刀没碰渲染、没碰界面，没跑探针。
+
+和这一页不一样的地方：
+- 守卫文件叫 `test/attr.test.ts`（施工单没写名字）。import 守卫比 3.1 写的更严：不是「不许 import mesh / kernel / scene / editor」，而是「只许 import 自己和 `kernel/geom.ts`」，format、app 等等也都不许。
+- 保留名表多了 `continuous` 一栏（现在七个全是离散的；以后真有连续的保留名时不用改表的形状）。
+- 空当量的两个数（统筹 11-14 要的，只量不改；AMD Ryzen 7 7840U，16 线程，node 24.21，代码 = 9552d14e 加上这一刀没提交的改动，对称化那部分没碰）。模型是平的格子面，镜像面正好落在一条格线上，左右各一半；每样热身 2 遍、量 3 遍取中间值。量的时候机器上有别的会话在跑（平均负载 4.4），单次读数有起伏：
+  - 1 万面（光网格 / 带一列角上的贴图坐标）：拷一份内核（一步撤销快照）3.9 / 3.8 ms；整份对称化（在新拷贝上，不含拷贝）34.7 / 29.2 ms；编辑器每步之后用的 `trySymmetrize`（拷一份 + 对称化）30.2 / 45.7 ms。
+  - 5 万面：拷一份 18.1 / 23.7 ms；对称化 186.5 / 234.3 ms；`trySymmetrize` 225.8 / 221.8 ms。
+  - 粗看：对称化大约是一次撤销快照的 8–10 倍，随面数线性涨；5 万面时每步之后先试一次要 0.2 秒以上。

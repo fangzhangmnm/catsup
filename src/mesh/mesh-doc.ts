@@ -4,7 +4,8 @@
 //   format/scene-doc.ts 把画画那一层的两列交给 scene/uv.ts 走 uv 通道）。读 = 每一列建回来（连续的小数、缺省 0、取最前的）、值原样给。
 //   面上的列：文件里没有通用的地方，skip 之外还有 = 抛（不悄悄丢）。
 import type { CarriedJson, ColumnDoc, MeshDoc } from "../format/document.ts";
-import { MeshKernel, type ColumnDef } from "./mesh-kernel.ts";
+import { MeshKernel } from "./mesh-kernel.ts";
+import type { ColumnDef } from "../attr/column-def.ts";
 import { FRESH } from "./columns.ts";
 import { EDGE_BYTE_KNOWN, faceHidden, faceMaterial, givenFaceValues, packEdgeByte, RESERVED_EDGE, RESERVED_FACE, unpackEdgeByte } from "./reserved-columns.ts";
 

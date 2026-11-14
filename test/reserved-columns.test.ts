@@ -21,10 +21,10 @@ const box = (): MeshKernel => { const k = new MeshKernel(); addBox(k, P(0, 0, 0)
 const top = (k: MeshKernel): number => k.faces().find((f) => k.facePts(f).every((p) => p.z === 1))!;
 
 describe("保留名：守卫、有才有", () => {
-  it("核心（内核、列、合并点、边上的位）不 import 保留名那一层、不写这两个名字", () => {
+  it("核心（内核、列、合并点、边上的位）不 import 保留名那一层（mesh/reserved-columns.ts、attr/reserved.ts）、不写这两个名字", () => {
     for (const f of ["src/mesh/mesh-kernel.ts", "src/mesh/columns.ts", "src/mesh/merge-points.ts", "src/mesh/edge-bits.ts"]) {
       const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");   // 只看代码（注释里提到名字不算）
-      assert(!/reserved-columns/.test(src), `${f} import 了保留名那一层`);
+      assert(!/reserved-columns|attr\/reserved/.test(src), `${f} import 了保留名那一层`);
       assert(!/material_index|hide_poly|\bfaceMat\b|\bfaceFlags\b/.test(src), `${f} 里有保留名或老数组`);
     }
   });

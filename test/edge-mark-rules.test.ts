@@ -10,7 +10,7 @@ import { MeshKernel } from "../src/mesh/mesh-kernel.ts";
 import { FRESH } from "../src/mesh/columns.ts";
 import { ELSEWHERE, OPS } from "../src/mesh/edge-mark-rules.ts";
 import { HIDE_EDGE, RESERVED_EDGE, SHARP_EDGE, SMOOTH, SOFT, UV_SEAM, edgeMark, setEdgeMark } from "../src/mesh/reserved-columns.ts";
-import type { ColumnDef } from "../src/mesh/columns.ts";
+import type { ColumnDef } from "../src/attr/column-def.ts";
 import { addBox, duplicateGeometry } from "../src/mesh/ops/index.ts";
 import { extrudeFaces } from "../src/mesh/ops/extrude.ts";
 import { declareRingEdges, fromShapes, pairKey } from "../src/mesh/ops/ring-edges.ts";

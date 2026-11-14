@@ -1,29 +1,6 @@
 import type { Pt3 } from "../kernel/geom.ts";
-/** 列挂在哪一类东西上（规程第三节的五类）。实现了 corner、face、edge。 */
-export type Domain = "vertex" | "edge" | "face" | "corner" | "faceEdge";
-/** 每个东西上几个什么数：floats = 几个 32 位浮点；int = 一个 32 位整数；bool = 0 / 1（开关一位一列，规程第二节）。 */
-export type ColumnType = {
-    readonly floats: number;
-} | "int" | "bool";
-/** 并成时怎么取。 */
-export type MergeRule = "first" | "firstNonDefault" | "defaultIfMixed";
-/** 一列的声明（规程第七½节 E）。内核只把 id 当名字；kind / extra 不透明。 */
-export interface ColumnDef {
-    readonly id: string;
-    readonly on: Domain;
-    readonly type: ColumnType;
-    /** 连续 = 「之间」按权重混；离散 = 取权重最大的来源。int 一定离散。 */
-    readonly continuous: boolean;
-    /** 缺省值（floats 每个分量同一个数）。 */
-    readonly fill: number;
-    /** 格子多细（只对连续的 floats）：值是 1/quantum 的整数倍，插出来的数取整到这一格（MeshKernel.check M7½）。 */
-    readonly quantum?: number;
-    /** 新长的跟不跟旁边（grown 带 neighbor 时照抄它）。 */
-    readonly followNeighbor?: boolean;
-    readonly merge: MergeRule;
-    readonly kind?: string;
-    readonly extra?: unknown;
-}
+import { type ColumnDef } from "../attr/column-def.ts";
+import type { OddEdge, OddFace } from "../attr/report.ts";
 /** 角上的一列（内核里的）：data 和 loopVert 平行，长度 ≥ 角的槽数 × arity。 */
 export interface CornerColumn {
     readonly def: ColumnDef;
@@ -48,19 +25,8 @@ export interface EdgeColumn {
  * 内核整份换表（撤销 / 提交的影子互换）、加列、删列之后这个对象可能不再属于这个内核——rev 变了就再问一次 MeshKernel.column(id)。
  */
 export type Column = CornerColumn | FaceColumn | EdgeColumn;
-/** 类型的名字（比声明、列清单用）。 */
-export declare const typeName: (t: ColumnType) => string;
-/** 一份声明这一刀做不做得了、合不合规矩：不合 = 抛（人话里带 id）；做得了 = 角上的返回每角几个数，面上的返回 0。 */
+/** 一份声明这个内核做不做得了、合不合规矩：不合 = 抛（人话里带 id）；做得了 = 角上的返回每角几个数，面上的返回 0。 */
 export declare function checkColumnDef(d: ColumnDef): number;
-/** 两份声明是不是同一列（逐项；extra 不透明，按引用比）。 */
-export declare function sameColumnDef(a: ColumnDef, b: ColumnDef): boolean;
-/** 角上的列这一次对不上的样子：mixed = 并成时来源之间不一样；missing = 取不到（哪张来源都没有这个点 / 旧面切不出三角形）。两样都有记 missing。 */
-export type CornerOdd = "mixed" | "missing";
-/** 一张面在一次来历里「对不上」的列：面上的列 → 各个来源的值（来源的先后 = 来历里的先后）；角上的列 → 对不上 / 取不到。 */
-export interface OddFace {
-    readonly face: ReadonlyMap<string, readonly number[]>;
-    readonly corner: ReadonlyMap<string, CornerOdd>;
-}
 /** 这一步里没了的面（被操作明着删的不进）：为什么（原因由调用方给，比如塌了 / 重叠 / 夹层；内核不认它）、和哪张重叠、没了之前的样子。 */
 /**
  * 面为什么没了（报告「没了的面」的原因；调用方给）：collapsed = 合并点之后不同的点不到三个；overlap = 合并点之后和另一张面是同一圈点（with = 留下的那张）；
@@ -80,10 +46,6 @@ export interface FaceReport {
     readonly odd: ReadonlyMap<number, OddFace>;
     readonly gone: readonly GoneFace[];
     readonly oddEdges: ReadonlyMap<number, OddEdge>;
-}
-/** 一条边在一次来历里「对不上」的列（并成时来源之间不一样）：列 → 各个来源的值（来源的先后 = 来历里的先后）。和面上的列同形。 */
-export interface OddEdge {
-    readonly edge: ReadonlyMap<string, readonly number[]>;
 }
 /** 边的旧样子（改之前记，MeshKernel.edgeShape）：两头、每一列的值（没有边上的列 = null）、它身上还没交出去的「对不上」。 */
 export interface EdgeShape {
@@ -163,8 +125,6 @@ export interface ColumnHost {
     pt(v: number): Pt3;
     hasF(f: number): boolean;
 }
-/** 一个数的并成：几个来源上的值按规则名取一个（回缺省值 = fill）。和列走的是同一个 pickMerged；合并点的边标记按位用它（merge-points.ts EDGE_FLAG_RULES）。 */
-export declare function mergeScalar(rule: MergeRule, values: readonly number[], fill: number): number;
 /**
  * 算一张新面 / 新环上的数：面上的列写进 data[f]，角上的列写进 data[slot × arity …]（slot = 这个环在 loopVert 里的起点）。
  * 返回这张面「对不上」的列（没有 = null）。调用方（MeshKernel.addFace / setFaceRing）保证数组已经长到能装下。

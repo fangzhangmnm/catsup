@@ -1193,7 +1193,7 @@ startPaint：表里加一行（fit = density / size）→ 内核 addColumn(uv, k
   报告：takeReport() → { odd, gone }；gone = 列表（原因 GoneWhy = collapsed / overlap / seam-wall、with、没了之前的样子），跟着 swapWith 换、clone 不带
         强行对称删夹层面（mirror.ts removeSeamWalls）也走 removeFaceReported(seam-wall)
 
-边标记怎么并 = 「标记 → 规则名」纯数据（mesh/merge-points.ts EDGE_FLAG_RULES；规则名同 ColumnDef.merge；合并的代码只调 columns.ts mergeScalar）：
+边标记怎么并 = 「标记 → 规则名」纯数据（mesh/merge-points.ts EDGE_FLAG_RULES；规则名同 ColumnDef.merge；合并的代码只调 columns.ts mergeScalar；2026-11-14 筑基第一步刀 1 起并成的规矩住 attr/merge.ts）：
   棱 / 平滑 / 不画线 / 隐藏 = defaultIfMixed（都有才留）；接缝 / 裸线 = firstNonDefault（有一个就留）。并边（JOIN 表）同一套，守卫钉住两张一致。
   行为改动：隐藏以前「有一条就留」→ 看得见的赢（统筹 11-13，和硬表面 layers.ts 第④条一致）。边上的位住 mesh/edge-bits.ts（内核转出）。
 
@@ -1221,6 +1221,8 @@ startPaint：表里加一行（fit = density / size）→ 内核 addColumn(uv, k
   → 先算值、核过（columns.ts edgeColumnValues，全仓给边上的数取值一处）→ 再分配编号、挂邻接、写列（全有或全无）
   合并点：几条边并成同一对点 = 每列照自己的 merge 取，不一样进 report.oddEdges（和面同形）
 3b 面上的两列（mesh/reserved-columns.ts，核心不认名字）：
+  〔2026-11-14 筑基第一步刀 1，Claude Opus 5.5：声明、并成、「之间」的混法、在多边形上取值、保留名表搬进两个内核共用的 src/attr/；保留名的声明住 attr/reserved.ts 一张表（两个种类），
+   mesh/reserved-columns.ts 按名字取出自由网格那一份、留自由网格的读写小函数。纯搬家：流程和每一步的开销不变，对拍 722 项逐字节一样。〕
   hide_poly（布尔，都藏才藏，新长不跟旁边）、material_index（整数，缺省 −1，并成取最前的，新长跟旁边）
   有才有：第一次写非缺省值才建这一列；读没有的列 = 缺省值；热路径拿 hiddenColumn / materialColumn 那个列对象
   addFace(环, 来历)：不再带材质参数，材质、隐藏照来历走（一块 / 一份 = 照抄；并成 = 照各自的 merge；新长 = 旁边 / 缺省；凭空来的 = givenFaceValues 给值）

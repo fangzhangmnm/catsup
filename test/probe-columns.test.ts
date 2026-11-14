@@ -6,7 +6,8 @@
 // 快慢补丁（统筹 11-13 深夜）起也跑 ops 文件夹以外造元素的地方（ELSEWHERE：镜像 / 对称化、并物件）；并物件 = 源的列原样带过来（given = 带值）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { MeshKernel } from "../src/mesh/mesh-kernel.ts";
-import { FRESH, type ColumnDef } from "../src/mesh/columns.ts";
+import { FRESH } from "../src/mesh/columns.ts";
+import type { ColumnDef } from "../src/attr/column-def.ts";
 import { ELSEWHERE, OPS, type Birth, type OpsRow } from "../src/mesh/edge-mark-rules.ts";
 import * as Mir from "../src/mesh/mirror.ts";
 import { appendMesh } from "../src/editor/ops.ts";

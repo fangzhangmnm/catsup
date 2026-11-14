@@ -7,7 +7,7 @@
 //     用 |cos| 和 mesh/ops/shade.ts 同：外来文件绕向可能不一致）。平滑的没手标边同时不画线（「线跟着明暗走」，设计稿 §6 第 5 问默认）。
 //   · 只挨一张面 / 三张以上（边界、非流形）= 棱。面法向 = Newell（MeshKernel.faceNormal，环的绕向）。
 import type { MeshKernel } from "./mesh-kernel.ts";
-import type { ColumnDef } from "./columns.ts";
+import type { ColumnDef } from "../attr/column-def.ts";
 import { SHARP_EDGE, SMOOTH, SOFT, UV_SEAM, edgeMark, edgeMarkReader, setEdgeMark } from "./reserved-columns.ts";
 
 /** 没手标的边按「默认平滑」判（any = 全部平滑；cosMin = 按角度的阈值）。单条判和成批判共用这一段。 */

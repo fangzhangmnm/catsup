@@ -2,19 +2,18 @@
 // 核心（mesh-kernel / columns / merge-points）不认任何名字、不 import 这里（守卫 test/reserved-columns.test.ts）；操作和读的人按名字从这里取。
 // 带保留名的列和用户以后自己加的是同一种槽：可以没有（= 每个元素都是缺省值，第一次写进非缺省值时才建）、可以删（= 全部回缺省值）。
 // 名字在整个物体里不重复：照 Blender 把类别写进名字（面上的隐藏 hide_poly、边上的隐藏 hide_edge；Blender 原名带前导点，我们不带）。
-// 3b 落面上的两列，3c 落边上的五列。是不是保留名只看名字在不在 RESERVED_FACE / RESERVED_EDGE 这两张表里（统筹 11-13：声明上不另带「内置」记号）。
+// 3b 落面上的两列，3c 落边上的五列。声明（类型、缺省值、挂在哪、怎么并、什么意思）住两个种类共用的那张表 attr/reserved.ts（筑基第一步刀 1，2026-11-14 Claude Opus 5.5）；
+//   这里按名字取出自由网格那一份，加上自由网格自己的读写小函数和边字节的打包。是不是保留名只看名字在不在那张表里（统筹 11-13：声明上不另带「内置」记号）。
 // 读的人：热路径（渲染、导出、拾取）先拿 hiddenColumn / materialColumn 那个列对象（data 永远是现在那条），没有 = 全是缺省值；rev 变了再拿一次。
 import type { EdgeColumn, FaceColumn, MeshKernel } from "./mesh-kernel.ts";
 import { F_HIDDEN, F_SEAM, F_SHARP, F_SMOOTH, F_SOFT, F_WIRE } from "./edge-bits.ts";
-import type { ColumnDef } from "./columns.ts";
+import type { ColumnDef } from "../attr/column-def.ts";
+import { mustReserved } from "../attr/reserved.ts";
 
-/** 面上的隐藏：不画、不吸、点不中、导出不出。都藏才藏（并面一藏一不藏 = 看得见，统筹 11-13）；新长的不跟旁边。 */
-export const HIDE_POLY: ColumnDef = Object.freeze({ id: "hide_poly", on: "face", type: "bool", continuous: false, fill: 0, merge: "defaultIfMixed" });
-/**
- * 面用网格体材质槽表（MeshBody.materialSlots）的第几个：缺省 −1 = 没有槽 = 缺省材质（我们的物体可以一个槽都没有，−1 是一个真的状态，不照 Blender 的 0）；
- * 并面留排在最前的那张的；新长的跟旁边（挤出的侧面、倒角的补片照抄被挤 / 被倒的那张面）。
- */
-export const MATERIAL_INDEX: ColumnDef = Object.freeze({ id: "material_index", on: "face", type: "int", continuous: false, fill: -1, merge: "first", followNeighbor: true });
+/** 面上的隐藏（意思、并成规矩见 attr/reserved.ts 那一行）。 */
+export const HIDE_POLY: ColumnDef = mustReserved("mesh", "hide_poly");
+/** 面用网格体材质槽表（MeshBody.materialSlots）的第几个；缺省 −1 = 没有槽（attr/reserved.ts 那一行）。 */
+export const MATERIAL_INDEX: ColumnDef = mustReserved("mesh", "material_index");
 /** 这一步的保留名（属性页、守卫用）。 */
 export const RESERVED_FACE: readonly ColumnDef[] = Object.freeze([HIDE_POLY, MATERIAL_INDEX]);
 
@@ -51,17 +50,12 @@ export function givenFaceValues(k: MeshKernel, o: { material?: number; hidden?: 
 }
 
 // ---------------------------------------------------------------- 边上的五列（3c）
-// 都是布尔、缺省 0。并成：棱、平滑、不画线、隐藏 = 都有才留（defaultIfMixed）；接缝 = 有一个就留（firstNonDefault）。新长的边全是缺省值。
-/** 强制是棱（手标的棱）：明暗断开；画不画线由 soft 推（edge-smooth.ts）。Blender 的 sharp_edge。 */
-export const SHARP_EDGE: ColumnDef = Object.freeze({ id: "sharp_edge", on: "edge", type: "bool", continuous: false, fill: 0, merge: "defaultIfMixed" });
-/** 平滑：明暗跨过这条边连续——压过物体的「默认平滑」的覆盖（SketchUp 的 smooth 是全部真相，硬表面归一时定，规程第九½节）。 */
-export const SMOOTH: ColumnDef = Object.freeze({ id: "smooth", on: "edge", type: "bool", continuous: false, fill: 0, merge: "defaultIfMixed" });
-/** 柔边：不画线。SketchUp 的 soft 还有「两边的面算一整块」那一半，网格体的工具现在只读不画线那一半（选面连带一片按明暗判，归一时两个引擎定成一样）。 */
-export const SOFT: ColumnDef = Object.freeze({ id: "soft", on: "edge", type: "bool", continuous: false, fill: 0, merge: "defaultIfMixed" });
-/** 展开的接缝（自动标接缝写、展开在这里剪开、画成红线）。Blender 的 uv_seam。 */
-export const UV_SEAM: ColumnDef = Object.freeze({ id: "uv_seam", on: "edge", type: "bool", continuous: false, fill: 0, merge: "firstNonDefault" });
-/** 边上的隐藏：不画、不导出成线、点不中、扩选跳过；读的人按这一列单独判，不从面推（规程第九½节）。名字照 Blender 把类别写进去。 */
-export const HIDE_EDGE: ColumnDef = Object.freeze({ id: "hide_edge", on: "edge", type: "bool", continuous: false, fill: 0, merge: "defaultIfMixed" });
+// 都是布尔、缺省 0。并成：棱、平滑、不画线、隐藏 = 都有才留（defaultIfMixed）；接缝 = 有一个就留（firstNonDefault）。新长的边全是缺省值。意思见 attr/reserved.ts 各行。
+export const SHARP_EDGE: ColumnDef = mustReserved("mesh", "sharp_edge");
+export const SMOOTH: ColumnDef = mustReserved("mesh", "smooth");
+export const SOFT: ColumnDef = mustReserved("mesh", "soft");
+export const UV_SEAM: ColumnDef = mustReserved("mesh", "uv_seam");
+export const HIDE_EDGE: ColumnDef = mustReserved("mesh", "hide_edge");
 export const RESERVED_EDGE: readonly ColumnDef[] = Object.freeze([SHARP_EDGE, SMOOTH, SOFT, UV_SEAM, HIDE_EDGE]);
 
 /** 边上的一列（拿在手里读；没有 = null = 全是 0）。 */

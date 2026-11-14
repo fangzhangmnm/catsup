@@ -1,11 +1,8 @@
 import type { EdgeColumn, FaceColumn, MeshKernel } from "./mesh-kernel.ts";
-import type { ColumnDef } from "./columns.ts";
-/** 面上的隐藏：不画、不吸、点不中、导出不出。都藏才藏（并面一藏一不藏 = 看得见，统筹 11-13）；新长的不跟旁边。 */
+import type { ColumnDef } from "../attr/column-def.ts";
+/** 面上的隐藏（意思、并成规矩见 attr/reserved.ts 那一行）。 */
 export declare const HIDE_POLY: ColumnDef;
-/**
- * 面用网格体材质槽表（MeshBody.materialSlots）的第几个：缺省 −1 = 没有槽 = 缺省材质（我们的物体可以一个槽都没有，−1 是一个真的状态，不照 Blender 的 0）；
- * 并面留排在最前的那张的；新长的跟旁边（挤出的侧面、倒角的补片照抄被挤 / 被倒的那张面）。
- */
+/** 面用网格体材质槽表（MeshBody.materialSlots）的第几个；缺省 −1 = 没有槽（attr/reserved.ts 那一行）。 */
 export declare const MATERIAL_INDEX: ColumnDef;
 /** 这一步的保留名（属性页、守卫用）。 */
 export declare const RESERVED_FACE: readonly ColumnDef[];
@@ -29,15 +26,10 @@ export declare function givenFaceValues(k: MeshKernel, o: {
     material?: number;
     hidden?: boolean;
 }, base?: ReadonlyMap<string, number>): Map<string, number>;
-/** 强制是棱（手标的棱）：明暗断开；画不画线由 soft 推（edge-smooth.ts）。Blender 的 sharp_edge。 */
 export declare const SHARP_EDGE: ColumnDef;
-/** 平滑：明暗跨过这条边连续——压过物体的「默认平滑」的覆盖（SketchUp 的 smooth 是全部真相，硬表面归一时定，规程第九½节）。 */
 export declare const SMOOTH: ColumnDef;
-/** 柔边：不画线。SketchUp 的 soft 还有「两边的面算一整块」那一半，网格体的工具现在只读不画线那一半（选面连带一片按明暗判，归一时两个引擎定成一样）。 */
 export declare const SOFT: ColumnDef;
-/** 展开的接缝（自动标接缝写、展开在这里剪开、画成红线）。Blender 的 uv_seam。 */
 export declare const UV_SEAM: ColumnDef;
-/** 边上的隐藏：不画、不导出成线、点不中、扩选跳过；读的人按这一列单独判，不从面推（规程第九½节）。名字照 Blender 把类别写进去。 */
 export declare const HIDE_EDGE: ColumnDef;
 export declare const RESERVED_EDGE: readonly ColumnDef[];
 /** 边上的一列（拿在手里读；没有 = null = 全是 0）。 */

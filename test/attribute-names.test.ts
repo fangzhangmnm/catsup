@@ -7,7 +7,8 @@ import { RESERVED_EDGE, RESERVED_FACE } from "../src/mesh/reserved-columns.ts";
 import { UV_AT_COL, UV_SET_COL } from "../src/scene/uv.ts";
 import { EDGE_LAYERS, FACE_LAYERS } from "../src/kernel/layers.ts";
 import { MeshKernel, type EdgeColumn, type EdgeOrigin } from "../src/mesh/mesh-kernel.ts";
-import { edgeColumnValues, type ColumnDef } from "../src/mesh/columns.ts";
+import { edgeColumnValues } from "../src/mesh/columns.ts";
+import type { ColumnDef } from "../src/attr/column-def.ts";
 import { addBox } from "../src/mesh/ops/index.ts";
 
 describe("元素页的显示名（app/attribute-names.ts）", () => {

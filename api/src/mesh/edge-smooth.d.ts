@@ -1,5 +1,5 @@
 import type { MeshKernel } from "./mesh-kernel.ts";
-import type { ColumnDef } from "./columns.ts";
+import type { ColumnDef } from "../attr/column-def.ts";
 /** 这条边两侧明暗连续吗。 */
 export declare function edgeSmooth(m: MeshKernel, e: number): boolean;
 /** 这条边不画线吗（SketchUp 的「软」）：手标的软边，或没手标、按「默认平滑」平滑的边。 */
