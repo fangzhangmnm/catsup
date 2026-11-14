@@ -10,6 +10,7 @@ import { applyOp, OpTargetError } from "../src/editor/ops.ts";
 import { canCast, KINDS, brepToMesh } from "../src/scene/kinds.ts";
 import { chainVisible, effectiveLayersOfChain } from "../src/scene/layers.ts";
 import { assertSizedImage as assertImageAsset } from "../src/format/document.ts";
+import { readLegacyCatsup } from "../src/format/from-legacy.ts";   // 老样本（冻结样本、手造的老形状）从冻住的读法进来（筑基第一步刀 0）
 import { documentFromScene, sceneFromDocument, readCatsup, writeCatsup, newDocument } from "../src/format/index.ts";
 import { listFixtures, readFixture } from "./fixtures/format/fixtures.mjs";
 import { SCENES, SCENE_DOCS } from "./format-scenes.ts";
@@ -116,7 +117,7 @@ describe("object model: 格式往返（document v3 / definitions v6）", () => {
     const files = [...Object.keys(SCENES), ...Object.keys(SCENE_DOCS)].map((n) => `${n}.glb`).filter((f) => v4.has(f));
     assert(files.length > 0);
     for (const f of files) {
-      const doc = readCatsup(readFixture(4, f));
+      const doc = readLegacyCatsup(readFixture(4, f));
       eq(doc.layers.length, 1); eq(doc.layers[0].id, 0);
       for (const d of doc.definitions) { for (const g of d.groups) assert(!("locked" in g), `${f}: group.locked 该丢弃`); for (const i of d.instances) eq(i.layer, undefined); }
     }

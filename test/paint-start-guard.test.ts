@@ -10,7 +10,8 @@ import { describe, it, eq, assert } from "./runner.mjs";
 const { readdirSync, readFileSync, statSync } = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, enc: string): string; statSync(p: string): { isDirectory(): boolean } };
 const { join } = (await import("node:path" as string)) as { join(...p: string[]): string };
 
-const files = (() => { const out: string[] = []; const walk = (d: string): void => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) { if (p !== join("src", "paint", "kernel")) walk(p); } else if (/\.ts$/.test(n)) out.push(p); } }; walk("src"); return out.sort(); })();
+// 不扫的两处都是拷来、有哈希守着的：画画内核（画画仓的正本）、冻住的读文件代码（src/format/legacy/，筑基第一步刀 0：c9c134c3 上它本来就过这些守卫）
+const files = (() => { const out: string[] = []; const walk = (d: string): void => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) { if (p !== join("src", "paint", "kernel") && p !== join("src", "format", "legacy")) walk(p); } else if (/\.ts$/.test(n)) out.push(p); } }; walk("src"); return out.sort(); })();
 const code = (f: string): string => readFileSync(f, "utf8").split("\n").map((l: string) => l.replace(/(^|[^:"'`])\/\/.*$/, "$1")).join("\n");
 const hitsOf = (re: RegExp): string[] => files.flatMap((f) => ((code(f).match(re) ?? []).length ? [f] : []));
 /** ops.ts 里某一条 case 的正文（截到下一条 case）。 */

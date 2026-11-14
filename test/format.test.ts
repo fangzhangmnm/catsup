@@ -2,6 +2,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { Kernel } from "../src/kernel/kernel.ts";
 import { newDocument, writeCatsup, readCatsup, documentFromScene, sceneFromDocument } from "../src/format/index.ts";
+import { readLegacyCatsup } from "../src/format/from-legacy.ts";   // 老样本（冻结样本、手造的老形状）从冻住的读法进来（筑基第一步刀 0）
 import { decodeGlb, encodeGlb, isGlb } from "../src/format/glb.ts";
 import { isCatsupGltf } from "../src/format/read.ts";
 import { FormatTooNewError, EXTENSION_VERSIONS, formatTag } from "../src/format/migrate/index.ts";
@@ -124,7 +125,7 @@ describe("format: golden 往返", () => {
     assert(err instanceof FormatTooNewError, `应为 FormatTooNewError：${String(err)}`);
     delete json.extensions.CATSUP_document.version;
     json.extensions.CATSUP_definitions.list[0].brep.version = EXTENSION_VERSIONS.CATSUP_brep;
-    const doc = readCatsup(encodeGlb(json, bin));
+    const doc = readLegacyCatsup(encodeGlb(json, bin));
     eq(Kernel.fromBrep(doc.root.brep).faces().length, 6);
   });
 
@@ -205,7 +206,7 @@ describe("format: 冻结样本语料（立宪 §7；老样本永远能开）", (
   for (const v of listCorpusDirs()) for (const f of listFixtures(v)) {
     it(`v${v}/${f}：读 → 复原 → 指纹 = 当前场景；重写后语义一致`, () => {
       const name = f.replace(/\.glb$/, "");
-      const doc = readCatsup(readFixture(v, f));
+      const doc = readLegacyCatsup(readFixture(v, f));
       const k = Kernel.fromBrep(doc.root.brep);
       if (SCENES[name]) eq(fingerprint(k), fingerprint(SCENES[name]()), "样本 vs 当前场景");
       if (SCENE_DOCS[name]) {

@@ -3,6 +3,7 @@
 import { SHARP_EDGE, SMOOTH, SOFT, edgeMark, faceHidden, faceMaterial, setEdgeMark } from "../src/mesh/reserved-columns.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { writeCatsup, readCatsup, documentFromScene, sceneFromDocument, formatTag } from "../src/format/index.ts";
+import { readLegacyCatsup } from "../src/format/from-legacy.ts";   // 老样本（冻结样本、手造的老形状）从冻住的读法进来（筑基第一步刀 0）
 import { decodeGlb, encodeGlb } from "../src/format/glb.ts";
 import { FormatTooNewError } from "../src/format/migrate/index.ts";
 import { kernelFromMeshDoc, meshDocFromKernel } from "../src/mesh/mesh-doc.ts";
@@ -52,7 +53,7 @@ describe("CATSUP_mesh 1.0.0：多边形载荷", () => {
     const f32 = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), u32 = new Uint32Array([0, 1, 2, 0, 2, 3, 1, 1, 2]);   // 两张三角 + 一张退化的
     md.mesh = { positions: { bufferView: addView(new Uint8Array(f32.buffer)), count: 4 }, indices: { bufferView: addView(new Uint8Array(u32.buffer)), count: 9 } };
     g.json.buffers[0].byteLength = bin.length;
-    const doc = readCatsup(encodeGlb(g.json, bin));
+    const doc = readLegacyCatsup(encodeGlb(g.json, bin));
     const dm = doc.definitions.find((d) => d.kind === "mesh")!;
     eq(dm.mesh!.faceStart.length, 2); assert(dm.mesh!.faceLen.every((n) => n === 3));
     const m = kernelFromMeshDoc(dm.mesh!); eq(m.faceCount(), 2); eq(m.vertexCount(), 4);

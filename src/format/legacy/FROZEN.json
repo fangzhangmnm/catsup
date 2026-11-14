@@ -1,0 +1,95 @@
+{
+  "about": "Frozen copy of the CatsUp file reader as of the commit below (foundation step 1, cut 0). Read-only: test/format-legacy-guard.test.ts checks every hash. The current reader lives in src/format/; src/format/from-legacy.ts converts what this copy reads into the current in-memory shape.",
+  "source": {
+    "commit": "c9c134c32161b234113b70794fabcdc3d58229f4",
+    "rewrites": [
+      {
+        "file": "read.ts",
+        "from": "import type { BodyKind } from \"../scene/body-kind.ts\";",
+        "to": "import type { BodyKind } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "read.ts",
+        "from": "import { Kernel } from \"../kernel/kernel.ts\";",
+        "to": "import { emptyBrepSnapshot } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "read.ts",
+        "from": "new Kernel().toBrep()",
+        "to": "emptyBrepSnapshot()"
+      },
+      {
+        "file": "read.ts",
+        "from": "import type { Frame, Xform } from \"../scene/xform.ts\";",
+        "to": "import type { Frame, Xform } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "read.ts",
+        "from": "import { WORLD_FRAME } from \"../scene/xform.ts\";",
+        "to": "import { WORLD_FRAME } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "document.ts",
+        "from": "import type { BrepSnapshot, Pt3 } from \"../kernel/kernel.ts\";",
+        "to": "import type { BrepSnapshot, Pt3 } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "document.ts",
+        "from": "import { type Frame, type Xform, WORLD_FRAME } from \"../scene/xform.ts\";",
+        "to": "import { type Frame, type Xform, WORLD_FRAME } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "document.ts",
+        "from": "import type { BodyKind } from \"../scene/body-kind.ts\";",
+        "to": "import type { BodyKind } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "brep-codec.ts",
+        "from": "import type { CurveParams } from \"../kernel/curves.ts\";",
+        "to": "import type { CurveParams } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "brep-codec.ts",
+        "from": "import type { BrepSnapshot } from \"../kernel/kernel.ts\";",
+        "to": "import type { BrepSnapshot } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "brep-codec.ts",
+        "from": "import type { PlaneParams, Pt3 } from \"../kernel/geom.ts\";",
+        "to": "import type { PlaneParams, Pt3 } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "mesh-payload.ts",
+        "from": "import { UV_Q } from \"../scene/uv.ts\";",
+        "to": "import { UV_Q } from \"./borrowed.ts\";"
+      },
+      {
+        "file": "mesh-payload.ts",
+        "from": "import { dropUnknownMarks } from \"../mesh/mesh-doc.ts\";",
+        "to": "import { dropUnknownMarks } from \"./borrowed.ts\";"
+      }
+    ]
+  },
+  "files": {
+    "binary.ts": "e8b0230f854d3927228603868bf7b6cf8bab96d9103a37b88e64ec1e013fb413",
+    "borrowed.ts": "1654374c7ca523e779a277a5f00850008b2874bbaaf0518a185b1832b9fa50f2",
+    "brep-codec.ts": "5ee73fc8aebbfb2c53bc33ba7851179219f1091972b9621be97af2df88b4ee7f",
+    "carry.ts": "18dbde45a025ca08fa5e45b54a121f19cc85bf96b566614e316dde335403c8a3",
+    "color-space.ts": "f428de5eb035f21dcdc687cb59ca611b50a5afab7eba00ce963b7d87950bdafb",
+    "document.ts": "e1bbf0f47a3800573c04338e0a4ef156f8508e97bb7f9de5b60698b0a0f71a7b",
+    "final.ts": "9f1696fbc69a3fef9a53810c207401202e692e02e01b1ebdbcbc477cc5529cb8",
+    "glb.ts": "fdfb16baf2d511e0707572d9fb016e850a88a006476b9b2d7a01849e304febd7",
+    "guid.ts": "8da48fd2fec59d5ff83f135c3358ea767c6b8cb73515f921cfa76857fac803c9",
+    "mesh-payload.ts": "e7c774e0462af233f803aa640c1e4aa8896da10490e9f86456ea7ae390669e60",
+    "migrate/definitions.ts": "8658d82ed3bc0ce2579f91d3b08cc1d14da6da730aaf2ce7a3d4288cb8ce2b9a",
+    "migrate/gltf/index.ts": "666fd79b0bcbc76a5b8d1eed1f737a733ec7c5f6f9de08c933c9bb00b9356ada",
+    "migrate/index.ts": "646835c9ed8680f748c0104774b261485c74e317c78e4a1857e9c8af7406cf35",
+    "migrate/material.ts": "7e1a5bce59f85df247cf7a4847ea194e1dbe5c053f0aee477af66d1bcad8592b",
+    "migrate/mesh.ts": "940abc0735dedaa6015e2f7fa34cd543b167427818faea9723bac8a4ee44a702",
+    "paint-read.ts": "89a0b9f8024f58e8e57101a6e8edf53f8c5ebbfa62ffe4c951d2c2e536a23c52",
+    "read.ts": "6e177e58ca29d9a97b8446ac0c7179c3533b16102b7725cb2b2e56a99fe0853b",
+    "texture-table.ts": "d250457efe98e7804bafb5c2557ef3ac09c7fb6bb32203e8ce4c62ca5c7f8148",
+    "unit-systems.ts": "b433ba82b4128c40c1347c3eb15dd292cf518920eef1a1aa087300b7fee4dede",
+    "uvset-table.ts": "7a6ce5e58a41f8358b112a243fec4314ad103bcb3fe2363a90b253392b7f8f87"
+  }
+}

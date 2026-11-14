@@ -9,6 +9,7 @@ import { applyOp, faceKey, edgeKey } from "../src/editor/ops.ts";
 import { downgradeDefinitionsToV6, sceneBox } from "./format-scenes.ts";
 import { Kernel } from "../src/kernel/kernel.ts";
 import { writeCatsup, readCatsup, documentFromScene, sceneFromDocument, decodeGlb } from "../src/format/index.ts";
+import { readLegacyCatsup } from "../src/format/from-legacy.ts";   // 老样本（冻结样本、手造的老形状）从冻住的读法进来（筑基第一步刀 0）
 import { encodeGlb } from "../src/format/glb.ts";
 import { translation } from "../src/scene/xform.ts";
 
@@ -51,7 +52,7 @@ describe("组读写（身份 = GUID）", () => {
       const d = defs.list.find((x) => x.groups.length)!, one = d.groups[0];
       d.groups = [{ ...one, id: 2, name: "旧的那份" }, { ...one, id: 2, name: "新的那份" }];
     });
-    const r = sceneFromDocument(readCatsup(encodeGlb(json, bin)));
+    const r = sceneFromDocument(readLegacyCatsup(encodeGlb(json, bin)));
     eq(groups(r).length, 1, "合回一份");
     eq(groups(r)[0].name, "新的那份", "留后写的");
     assert(groups(r)[0].kernel.faces().length > 0, "几何在");

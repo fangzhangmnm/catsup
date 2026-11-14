@@ -7,6 +7,7 @@ import { WorldView } from "../src/scene/world-view.ts";
 import { ROOT_CONTEXT } from "../src/scene/scene.ts";
 import { applyOp, OpTargetError } from "../src/editor/ops.ts";
 import { writeCatsup, readCatsup, documentFromScene, sceneFromDocument } from "../src/format/index.ts";
+import { readLegacyCatsup } from "../src/format/from-legacy.ts";   // 老样本（冻结样本、手造的老形状）从冻住的读法进来（筑基第一步刀 0）
 import { decodeGlb, encodeGlb } from "../src/format/glb.ts";
 import { sceneBox } from "./format-scenes.ts";
 import { meshFromTriangles } from "../src/mesh/tri-soup.ts";
@@ -63,7 +64,7 @@ describe("body kind: 文件", () => {
     (g.json.extensions.CATSUP_definitions as unknown as { root: number }).root = 0;   // 老文件的 root 是下标（6→7 迁移才换 GUID）
     g.json.extensions.CATSUP_definitions.list[0].kind = "card";
     g.json.extensions.CATSUP_definitions.list[0].card = { image: 0, sizeM: [0.6, 1.2], anchor: "bottom-center", billboard: true };
-    const back = readCatsup(encodeGlb(g.json as unknown as Record<string, unknown>, g.bin));
+    const back = readLegacyCatsup(encodeGlb(g.json as unknown as Record<string, unknown>, g.bin));
     eq(back.root.kind, "brep"); assert(!("card" in back.root), "card 键不许残留");
     eq(sceneFromDocument(back).kindOf(sceneFromDocument(back).root), "brep");
   });

@@ -7,6 +7,7 @@
 // ④ 比内容（粘贴对账）跟着面转。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { writeCatsup, readCatsup, documentFromScene, sceneFromDocument } from "../src/format/index.ts";
+import { readLegacyCatsup } from "../src/format/from-legacy.ts";   // 老样本（冻结样本、手造的老形状）从冻住的读法进来（筑基第一步刀 0）
 import { decodeGlb, encodeGlb } from "../src/format/glb.ts";
 import { FormatTooNewError, type FormatReadNotes } from "../src/format/migrate/index.ts";
 import { canonDefinition } from "../src/format/entry-canon.ts";
@@ -287,7 +288,7 @@ describe("旧存法的画（施工单十八第五节：不做迁移）", () => {
   it("老目录里冻着的带画样本：打得开、说两句（旧存法的画按底色；物件上的旧位置保存之后不再保留 = 算会丢的）、画按底色（没有 uv 列、贴图行原样带着、不当画）", () => {
     assert(oldDirs.length >= 4, `老目录 ${oldDirs.length} 个`);
     for (const v of oldDirs) for (const f of OLD.filter((x) => listFixtures(v).includes(x))) {
-      const doc = readCatsup(readFixture(v, f)), n = doc.readNotes;
+      const doc = readLegacyCatsup(readFixture(v, f)), n = doc.readNotes;
       assert((n?.oldPaintFormat ?? 0) >= 1 && (n?.oldUvColumns ?? 0) >= 1, `${v}/${f}：${JSON.stringify(n)}`);
       const say = formatNotesSay(doc.readNotes!).join("\n");
       assert(/这份文件里有 \d+ 张旧存法的画，这一版读不了，按底色显示/.test(say) && /有 \d+ 个物件上记着画在面上的位置（旧存法），这一版读不了；保存之后不再保留/.test(say), `${v}/${f}：${say}`);
@@ -299,7 +300,7 @@ describe("旧存法的画（施工单十八第五节：不做迁移）", () => {
     }
   });
   it("存了再开稳定：新写的文件里没有以前的写法（网格体盖 1.2、没有 uvSets 键、没有排法表），再存逐字节不变", () => {
-    const v = oldDirs[oldDirs.length - 1], s = sceneFromDocument(readCatsup(readFixture(v, "uvPainted.glb")));
+    const v = oldDirs[oldDirs.length - 1], s = sceneFromDocument(readLegacyCatsup(readFixture(v, "uvPainted.glb")));
     const bytes = writeCatsup(documentFromScene(s, "t")), g = decodeGlb(bytes) as unknown as Glb, md = meshItem(g);
     eq(`${md.version}.${md.minor}`, "1.2"); assert(!("uvSets" in md) && !("columns" in md) && !g.json.extensions.CATSUP_uvsets, "没有以前的写法");
     const doc2 = readCatsup(bytes);

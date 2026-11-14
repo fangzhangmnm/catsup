@@ -11,6 +11,10 @@ import path from "node:path";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { encodePng, decodePng, diffRgba } from "./lib/png.mjs";
+import { readLegacyCatsup } from "../../src/format/from-legacy.ts";
+import { writeCatsup } from "../../src/format/index.ts";
+/** 冻结样本先经冻住的读法读出来、再用现行的写法写成现行格式，才喂给 app（筑基第一步刀 0：老样本都从 from-legacy 进来；app 只认现行格式）。 */
+const asCurrent = (bytes) => writeCatsup(readLegacyCatsup(new Uint8Array(bytes)));
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = createRequire(path.join(here, "../../../20260524 WeebPaint/package.json"))("playwright");
@@ -150,7 +154,7 @@ async function runScene(ctx, name, def) {
   await page.waitForFunction(() => globalThis.__catsup?.editor);
   await page.waitForTimeout(300);
   version ||= await page.evaluate(() => globalThis.__catsup.version);
-  const body = typeof def === "string" ? def : `await openFixture(${JSON.stringify(readFileSync(path.join(FIX, def.fixture)).toString("base64"))}, ${JSON.stringify(def.fixture.replace(/\.glb$/, ".catsup"))}); frame(); ${def.after ?? ""}`;
+  const body = typeof def === "string" ? def : `await openFixture(${JSON.stringify(Buffer.from(asCurrent(readFileSync(path.join(FIX, def.fixture)))).toString("base64"))}, ${JSON.stringify(def.fixture.replace(/\.glb$/, ".catsup"))}); frame(); ${def.after ?? ""}`;
   let shot;
   try {
     shot = await page.evaluate(`(async () => { ${pageLib} ${body} await sleep(30); ${def.noTexWait ? "" : "await waitTextures();"} await waitShadows(); return capture(); })()`);

@@ -226,6 +226,7 @@ import "./xr-frames.test.ts";
 import "./format-binary.test.ts";
 import "./kernel-brep.test.ts";
 import "./format.test.ts";
+import "./format-legacy-guard.test.ts";   // 冻住的读文件代码：哈希对清单、只 import 自己、只经 from-legacy.ts 进出、app 不调；刀 0 对拍冻住的读法 = 现行读法（筑基第一步刀 0，2026-11-14 Opus）
 import "./format-jpeg.test.ts";
 import "./crash-store.test.ts";
 import "./cloud-gate.test.ts";   // 同步闸门 + 掉登录 / 没网闸门（工单 C，2026-11-03 Opus）

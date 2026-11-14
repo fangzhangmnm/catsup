@@ -1,6 +1,7 @@
 // 身份地基守卫（计划书 ai-docs/20261104-identity-foundation-plan.md §4；家规「文件里条目的身份 = GUID，不用序号」）。created 2026-11-04 by Claude Opus 5.5
 // ① 文件里每个条目都有合法 GUID，引用全是 GUID ② 读写、撤销重做不重铸；动词不换身份 ③ 老文件迁移（序号 → GUID、对照表、坏数据照旧拒开）④ 对照表：槽号是代号 ⑤ 素材架读写 ⑥ 定义的迁移没拿到材质表就抛（不许静默清槽）。
 import { BUILTIN_BACK_GUID, BUILTIN_FRONT_GUID } from "../src/format/guid.ts";
+import { readLegacyCatsup } from "../src/format/from-legacy.ts";   // 老样本（冻结样本、手造的老形状）从冻住的读法进来（筑基第一步刀 0）
 import { describe, it, eq, assert } from "./runner.mjs";
 const { readFileSync } = (await import("node:fs" as string)) as { readFileSync(p: URL, e: string): string };   // test/*.ts 不拉 @types/node（同 orphan-defs.test.ts）
 import { Kernel } from "../src/kernel/kernel.ts";
@@ -9,7 +10,7 @@ import { History } from "../src/editor/history.ts";
 import { applyOp, faceKey, edgeKey } from "../src/editor/ops.ts";
 import { translation } from "../src/scene/xform.ts";
 import { DEFAULT_LAYER_GUID, decodeGlb, documentFromScene, isGuid, mintGuid, newDocument, readCatsup, sceneFromDocument, writeCatsup, writeGltfModel, FormatTooNewError } from "../src/format/index.ts";
-import { migrateExtension } from "../src/format/migrate/index.ts";
+import { migrateExtension } from "../src/format/legacy/migrate/index.ts";   // 定义 6→7 那一步只在冻住的读法里（筑基第一步刀 0）
 import { encodeGlb } from "../src/format/glb.ts";
 import { SCENE_DOCS, downgradeDefinitionsToV6, sceneBox, sceneFingerprint } from "./format-scenes.ts";
 import { listCorpusDirs, listFixtures, readFixture } from "./fixtures/format/fixtures.mjs";
@@ -130,7 +131,7 @@ describe("老文件（definitions 6.x → 7）", () => {
   it("冻结语料里每个 7 之前的样本：引用都换成 GUID、指得上", () => {
     let n = 0;
     for (const v of listCorpusDirs()) for (const f of listFixtures(v)) {
-      const doc = readCatsup(readFixture(v, f));
+      const doc = readLegacyCatsup(readFixture(v, f));
       const defs = new Set(doc.definitions.map((d) => { assert(isGuid(d.guid), `${v}/${f} 定义 GUID`); return d.guid; }));
       const mats = new Set(doc.materials.map((m) => m.guid));
       eq(doc.root, doc.definitions[doc.rootIndex], `${v}/${f} root`);
@@ -151,7 +152,7 @@ describe("老文件（definitions 6.x → 7）", () => {
   });
   it("内置材质（§9.2-A）：冻结语料里内置 GUID 永不进材质表；写出来的槽表没有内置正面 GUID（默认正面只有一种表示 = 槽缺）；写的那一路没人碰内置正面", () => {
     for (const v of listCorpusDirs()) for (const f of listFixtures(v)) {
-      const doc = readCatsup(readFixture(v, f));
+      const doc = readLegacyCatsup(readFixture(v, f));
       for (const m of doc.materials) assert(m.guid !== BUILTIN_BACK_GUID && m.guid !== BUILTIN_FRONT_GUID, `${v}/${f} 材质表里有内置`);
       for (const d of doc.definitions) assert(!d.materialSlots.includes(BUILTIN_FRONT_GUID), `${v}/${f} 槽表写了内置正面`);
     }
@@ -166,19 +167,19 @@ describe("老文件（definitions 6.x → 7）", () => {
       if (name === "uvPainted" || name === "uvTwoSets" || name === "uvPaintedComposite" || name === "uvPaintedTall" || name === "uvDensityFit") continue;   // 单品的画（贴图的 layout 按定义的 GUID 指自己那一套坐标）是 definitions 7 之后才有的：6.x 没有定义 GUID，读时现铸、layout 就对不上了，不存在这种老文件（1-2½）
       const s = make(), { json, bin } = jsonOf(writeCatsup(documentFromScene(s, name)));
       downgradeDefinitionsToV6(json);
-      eq(sceneFingerprint(sceneFromDocument(readCatsup(encodeGlb(json, bin)))), sceneFingerprint(make()), `${name}：老形状读回来指纹一致`);
+      eq(sceneFingerprint(sceneFromDocument(readLegacyCatsup(encodeGlb(json, bin)))), sceneFingerprint(make()), `${name}：老形状读回来指纹一致`);
     }
   });
   it("坏数据照旧拒开：实例指向不存在的定义（下标越界）", () => {
     const { json, bin } = jsonOf(writeCatsup(documentFromScene(rich(), "t")));
     downgradeDefinitionsToV6(json, (d) => { d.list[d.root].instances[0].definition = 99; });
-    let msg = ""; try { readCatsup(encodeGlb(json, bin)); } catch (e) { msg = String(e); }
+    let msg = ""; try { readLegacyCatsup(encodeGlb(json, bin)); } catch (e) { msg = String(e); }
     assert(msg.includes("references a missing definition"), `要拒开：${msg}`);
   });
   it("槽表里越界的材质下标 = 这一槽没材质，占位不压缩（面上的代号指着位置）", () => {
     const { json, bin } = jsonOf(writeCatsup(documentFromScene(rich(), "t")));
     downgradeDefinitionsToV6(json, (d) => { d.list[d.root].materialSlots = [99, 0]; });
-    const doc = readCatsup(encodeGlb(json, bin));
+    const doc = readLegacyCatsup(encodeGlb(json, bin));
     eq(doc.root.materialSlots.length, 2, "两槽都在");
     eq(doc.root.materialSlots[0], null, "越界 = null");
     eq(doc.root.materialSlots[1], doc.materials[0].guid, "第二槽对上材质");
@@ -191,7 +192,7 @@ describe("老文件（definitions 6.x → 7）", () => {
   });
   it("没动过的老文件读两次，内容语义一样（GUID 现铸，存了才定）", () => {
     const v = (listCorpusDirs() as string[]).find((t) => t === "6")!, f = (listFixtures(v) as string[]).find((x) => x.startsWith("grouped"))!;
-    const a = sceneFromDocument(readCatsup(readFixture(v, f))), b = sceneFromDocument(readCatsup(readFixture(v, f)));
+    const a = sceneFromDocument(readLegacyCatsup(readFixture(v, f))), b = sceneFromDocument(readLegacyCatsup(readFixture(v, f)));
     eq(sceneFingerprint(a), sceneFingerprint(b), "语义一样");
     assert(a.def(a.root).guid !== b.def(b.root).guid, "身份是现铸的");
   });

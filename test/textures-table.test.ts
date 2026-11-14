@@ -5,6 +5,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 const { readdirSync, readFileSync, statSync, existsSync } = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string): Uint8Array; readFileSync(p: string, enc: string): string; statSync(p: string): { isDirectory(): boolean }; existsSync(p: string): boolean };
 const join = (...p: string[]): string => p.join("/");
 import { documentFromScene, readCatsup, sceneFromDocument, writeCatsup, writeGltfModel, decodeGlb } from "../src/format/index.ts";
+import { readLegacyCatsup } from "../src/format/from-legacy.ts";   // 老样本（冻结样本、手造的老形状）从冻住的读法进来（筑基第一步刀 0）
 import { encodeGlb } from "../src/format/glb.ts";
 import { COLOR_VALUE, colorMapIn, compositeFits, newDocument, paintBytesSum, paintIn, tiledPaintIn, type CatsupDocument, type TextureDoc } from "../src/format/document.ts";
 import { mintGuid } from "../src/format/guid.ts";
@@ -47,7 +48,7 @@ describe("贴图表：老文件（门 2）", () => {
     for (const tag of listCorpusDirs()) {
       const f = join(fixtureDir(tag), "painted.glb");
       if (!existsSync(f)) continue;
-      const doc = readCatsup(new Uint8Array(readFileSync(f))), mats = doc.materials.filter((m) => m.channels?.color?.length);
+      const doc = readLegacyCatsup(new Uint8Array(readFileSync(f))), mats = doc.materials.filter((m) => m.channels?.color?.length);
       eq(mats.length, 1, `${tag}：带图的材质`); eq(doc.textures.length, 1, `${tag}：贴图表一行`);
       const t = doc.textures[0];
       eq(mats[0].channels!.color[0], t.guid, `${tag}：材质指它`);
@@ -61,7 +62,7 @@ describe("贴图表：老文件（门 2）", () => {
   it("老文件没有 sizeM = 一米；两个材质各有各的图 = 两行（不按内容合并）", () => {
     const { s } = sharedScene(), bytes = writeCatsup(documentFromScene(s, "t"));
     const legacy = patched(bytes, (j) => { for (const m of j.materials) { delete m.extensions.CATSUP_material.channels; delete m.extensions.CATSUP_material.sizeM; m.extensions.CATSUP_material.minor = 2; } delete j.extensions.CATSUP_textures; j.extensionsUsed = j.extensionsUsed.filter((x: string) => x !== "CATSUP_textures"); });
-    const doc = readCatsup(legacy);
+    const doc = readLegacyCatsup(legacy);
     eq(doc.textures.length, 2, "两个材质各一行"); for (const t of doc.textures) eq(JSON.stringify(t.sizeM), "[1,1]");
     assert(doc.materials[0].channels!.color[0] !== doc.materials[1].channels!.color[0], "身份各是各的");
   });
@@ -413,7 +414,7 @@ describe("平铺的画（CATSUP_textures 1.2，施工单二十一第 3 刀）", 
     assert(dirs.length >= 1, "至少一个目录有这个样本");
     for (const d of dirs) {
       const bytes = readFileSync(join(fixtureDir(d), "tiledPaint.glb"));
-      const s = sceneFromDocument(readCatsup(bytes));
+      const s = sceneFromDocument(readLegacyCatsup(bytes));
       const m = s.materials.find((x) => x.name === "瓦")!;
       const tp = s.tiledPaintOf(m);
       assert(tp !== null, `${d}：材质「瓦」是平铺的画`);

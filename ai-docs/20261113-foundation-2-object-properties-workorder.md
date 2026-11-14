@@ -71,7 +71,7 @@ export interface PropDecl<T> {
 
 - 值一律不可变：改 = 换一个对象。克隆、撤销、预演的影子都是把容器浅拷一份。
 - 定长记录今天在内存里还是一个普通对象；`fields` / `pack` / `unpack` 是给以后搬进跨物体大数组留的口子（登记册第五¼节，user 同意的四个口子）。守卫：`unpack(pack(v))` 等于 `v`，长度等于 `fields` 加起来。
-- 「定长的只放数」说的是 `pack` 出来的那一份。文件里枚举写名字（`"mode": "force"`），不写编号——文件要自己说得清意思。这一条是统筹对口子第 2 条的细化，文件新格式定稿时一起给 user 看。
+- 「定长的只放数」说的是 `pack` 出来的那一份。文件里枚举写名字（`"mode": "force"`），不写编号——文件要自己说得清意思。user 11-14：「同意，非常同意」。
 
 ### 3.3 容器和唯一的入口
 
@@ -107,7 +107,7 @@ export function dropRows<R>(t: Table<R>, rows: ReadonlySet<number>): { table: Ta
 
 - 把一列代号照 `remap` 重新对上，走第一步的 `AttributeHost`，两个内核同一份代码。
 - 第二节列的那两套合并和对号全部换成这一份，旧函数删掉。
-- 分离物体、跨物体粘贴、炸开、合并是同一条路：`mergeTable` 只并搬过去的图元用到的行。所以分离出来的物体的表里只有它用到的行（第 1 版记账的「槽表不裁」在这里了结），不另做「裁表」的动词。
+- 分离物体、跨物体粘贴、炸开、合并是同一条路：`mergeTable` 只并搬过去的图元用到的行。所以分离出来的物体的表里只有它用到的行（第 1 版记账的「槽表不裁」在这里了结），不另做「裁表」的动词。user 11-14：「同意，尽量复用原子，就好写」。
 
 ### 3.5 六项各自怎么搬
 
@@ -116,11 +116,11 @@ export function dropRows<R>(t: Table<R>, rows: ReadonlySet<number>): { table: Ta
 | `frame` | 定长：原点和三根轴，12 个 f64 | 三种 | `Frame` | 世界帧 | 从 `Definition.frame` 搬进容器；`document.axes` 不再有，根的坐标架就是根这个物体的 `frame` |
 | `mirror` | 定长：`mode`（edit / force）、`axis`（x / y / z） | 网格体 | `MirrorSetting \| null` | `null` = 没开 | `Scene.meshMirrors` 删掉；`castDefinition` 里那句删对称的拿掉 |
 | `smooth_default` | 定长：`mode`（angle / smooth / hard）、`deg` | 网格体 | `SmoothDefault` | 全是棱、30° | **离开内核**：`MeshKernel.smoothDefault` / `setSmoothDefault` 删掉，`clone` / `swapWith` 不再带它；`edge-smooth.ts` 里读它的函数改成把它当参数传进来；显示那一层认它变了的办法见下 |
-| `material_slots` | 对照表，代号列 = `material_index` | 硬表面、网格体 | `Table<Guid>` | 空表 | **值从下标改成材质的身份**（内置背面 = `BUILTIN_BACK_GUID`，空 = null）；`purgeMaterials` 不再重排下标，改成同一步把各表里指着被删材质的行置成 null（行不删，代号不动）；`Scene` 上配一张身份 → 材质的索引 |
+| `material_slots` | 对照表，代号列 = `material_index` | 硬表面、网格体 | `Table<Guid>` | 空表 | **值从下标改成材质的身份**（user 11-14：「对，全家普查，尽量不要xxx表里面第几个这种写法」）（内置背面 = `BUILTIN_BACK_GUID`，空 = null）；`purgeMaterials` 不再重排下标，改成同一步把各表里指着被删材质的行置成 null（行不删，代号不动）；`Scene` 上配一张身份 → 材质的索引 |
 | `uv_set_slots` | 对照表，代号列 = `uv-set`（连带角上的 `uv-at`） | 网格体 | `Table<Guid>` | 空表 | 第一步里贴图坐标的列转硬表面时还是丢，所以这张表在那一下跟着它的列一起丢、照旧报数（规矩第 4 条：表和它的列一起生一起删）。收口放开列的时候把硬表面加进「用得上」 |
 | `guides` | 不定长 | 硬表面 | `Guides`（不可变） | 空 | 只搬根池的那一份；组的留在组上（组等硬表面归一那一轮）。`addGuideLine` 这些原地改的函数改成返回新的一份 |
 
-- 默认平滑离开内核之后，「改了它 = 这个物体的显示法向全部重算」要照旧成立。做法：显示那一层给每个定义算的签名里加上它（和槽表的签名同一处，`stream-provider.ts` 的 `slotsSig` 附近）；内核的改动日志不再为它记。`meshViewOf` 这类从内核派生显示数据的函数，把默认平滑当输入。
+- 默认平滑离开内核之后，「改了它 = 这个物体的显示法向全部重算」要照旧成立。做法：显示那一层给每个定义算的签名里加上它（和槽表的签名同一处，`stream-provider.ts` 的 `slotsSig` 附近）；内核的改动日志不再为它记。`meshViewOf` 这类从内核衍生显示数据的函数，把默认平滑当输入。
 - 往内核里设默认平滑的三处（导入、`edge-smooth.ts` 第 77 行、硬表面转网格体）改成把值交给调用的人，由指令那一层 `setProp`。
 - 身体变成：`BrepBody = { kind, kernel, groups, nextGroup }`、`MeshBody = { kind, kernel }`、`EmptyBody = { kind }`。
 
@@ -166,7 +166,7 @@ export function dropRows<R>(t: Table<R>, rows: ReadonlySet<number>): { table: Ta
 
 ### 3.11 守卫
 
-1. **字段清单**：对一份什么都填了的样本，`Scene`、`Definition`、`Instance`、三种身体、`Kernel`、`MeshKernel` 各自有哪些字段，逐个落到：头／几何／图元属性的列／登记了的物体属性／派生的索引和改动日志／白名单。白名单每一条写退场条件（`groups`、`nextGroup`、组上的 `axes` 和 `guides` → 硬表面归一；场景上的材质表、贴图表、排法表、层、素材架 → 文档层，不归这套）。多一个没分类的字段 = 红。
+1. **字段清单**：对一份什么都填了的样本，`Scene`、`Definition`、`Instance`、三种身体、`Kernel`、`MeshKernel` 各自有哪些字段，逐个落到：头／几何／图元属性的列／登记了的物体属性／衍生的索引和改动日志／白名单。白名单每一条写退场条件（`groups`、`nextGroup`、组上的 `axes` 和 `guides` → 硬表面归一；场景上的材质表、贴图表、排法表、层、素材架 → 文档层，不归这套）。多一个没分类的字段 = 红。清单里每个字段另记一栏「它指着别的东西时靠什么」：身份／对照表的代号（写明是哪张表）／序号。这一栏就是 user 11-14 要的普查的底；标成「序号」的列出来报统筹，不在这一步改。
 2. **源码**：`.props` 只在 `src/props/` 和 `scene.ts` 的两处克隆里出现；3.1 的 import 方向。
 3. **文件**：一个定义写出去，头的键就是那几个；`props` 的键都在登记表里或者是这个物体带着的不认识的；几何载荷里不出现任何一项的旧键。每一项写出去再读回来相等。
 4. **换种类**：能转的每一对种类，转过去再转回来，`listProps` 逐项相等（`uv_set_slots` 除外，它这一步跟着列丢、有数）。转过去之后用不上的那些 `active` 是假、`getProp` 给的是默认。

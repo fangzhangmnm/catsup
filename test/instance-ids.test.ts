@@ -7,6 +7,7 @@ import { applyOp, faceKey, edgeKey } from "../src/editor/ops.ts";
 import { translation } from "../src/scene/xform.ts";
 import { downgradeDefinitionsToV6, sceneBox } from "./format-scenes.ts";
 import { writeCatsup, readCatsup, documentFromScene, sceneFromDocument, decodeGlb } from "../src/format/index.ts";
+import { readLegacyCatsup } from "../src/format/from-legacy.ts";   // 老样本（冻结样本、手造的老形状）从冻住的读法进来（筑基第一步刀 0）
 import { encodeGlb } from "../src/format/glb.ts";
 
 const P = (x: number, y: number, z = 0): Pt3 => ({ x, y, z });
@@ -31,7 +32,7 @@ describe("实例读写", () => {
     s = applyOp(s, { op: "makeComponent", at: at(s), faces: k.faces().map((f) => faceKey(k, f.id)), edges: k.edges().map((e) => edgeKey(k, e.id)), name: "块" }).scene;
     const { json, bin } = decodeGlb(writeCatsup(documentFromScene(s, "t"))) as { json: Record<string, unknown>; bin: Uint8Array };
     downgradeDefinitionsToV6(json, (defs) => { const r = defs.list[defs.root]; r.instances.push({ ...r.instances[0], name: "后写的" }); });   // 模拟老版本读写留下的重复
-    const back = sceneFromDocument(readCatsup(encodeGlb(json, bin)));
+    const back = sceneFromDocument(readLegacyCatsup(encodeGlb(json, bin)));
     eq(back.def(back.root).instances.size, 1, "合回一份");
     eq([...back.def(back.root).instances.values()][0].name, "后写的", "内容留后写的");
   });

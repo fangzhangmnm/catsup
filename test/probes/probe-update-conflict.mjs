@@ -10,6 +10,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MSAL_STUB, fakeDrive } from "./fake-cloud.mjs";
 import { fixtureDir, listFixtures, readFixture } from "../fixtures/format/fixtures.mjs";
+import { readLegacyCatsup } from "../../src/format/from-legacy.ts";
+import { writeCatsup } from "../../src/format/index.ts";
+/** 冻结样本先经冻住的读法读出来、再用现行的写法写成现行格式，才喂给 app（筑基第一步刀 0：老样本都从 from-legacy 进来；app 只认现行格式）。 */
+const asCurrent = (bytes) => writeCatsup(readLegacyCatsup(new Uint8Array(bytes)));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(here, "../..");
 const { chromium } = createRequire(path.join(here, "../../../20260524 WeebPaint/package.json"))("playwright");
@@ -80,14 +84,14 @@ async function device(drive, dir) {
 }
 const show = (label, st, drive) => console.log(`  ${label}: dirty=${st.dirty} storeDirty=${st.storeDirty} pushPending=${st.pushPending} attention=${st.attention}${st.sheet ? ` 面板「${st.sheet}」` : ""}${st.gate ? ` 闸门「${st.gate}」` : ""}${st.notices ? ` 通知「${st.notices}」` : ""}  |  网盘写=${drive.puts.length} 其中412=${drive.puts.filter((p) => p.status === 412).length}`);
 
-// ── 嫌疑 1a：当前 bundle 打开各版本冻结样本，一下不碰 ──
+// ── 嫌疑 1a：当前 bundle 打开各版本冻结样本（经 from-legacy 转成现行格式），一下不碰 ──
 async function samples() {
   const dirs = ["1", "3", "3.1.0-4.0.0-6.0.0-1.0.0-1.0.0-1.0.0", "3.1.0-4.2.0-6.3.0-1.0.0-1.0.0-1.1.0-1.0.0", "3.4.0-4.2.0-6.4.0-1.0.0-1.1.0-1.3.0-1.0.0-1.2.0"];
   const drive = fakeDrive();
   let i = 0; const list = [];
   for (const tag of dirs) for (const f of listFixtures(tag)) {
     const key = `s${++i}.catsup`;
-    drive.items.set(key, { id: `i-${i}`, name: key, bytes: Buffer.from(readFixture(tag, f)), eTag: `"seed${i}"`, lastModifiedDateTime: new Date(Date.now() - 86400000).toISOString() });   // 墙上钟：造一个一天前的修改时间，不是量时长
+    drive.items.set(key, { id: `i-${i}`, name: key, bytes: Buffer.from(asCurrent(readFixture(tag, f))), eTag: `"seed${i}"`, lastModifiedDateTime: new Date(Date.now() - 86400000).toISOString() });   // 墙上钟：造一个一天前的修改时间，不是量时长
     list.push({ key, tag, f });
   }
   const d = await device(drive, repo);
