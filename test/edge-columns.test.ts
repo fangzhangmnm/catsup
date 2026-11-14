@@ -12,7 +12,7 @@ import { mintGuid } from "../src/format/guid.ts";
 import { IDENTITY } from "../src/scene/xform.ts";
 import { UV_AT_COL, UV_SET_COL } from "../src/scene/uv.ts";
 import { sceneBox } from "./format-scenes.ts";
-import { brepAttributeList, meshAttributeList } from "../src/scene/attribute-list.ts";
+import { attributeList, brepGeometry, meshGeometry } from "../src/scene/attribute-list.ts";
 import { SHARP_EDGE, setEdgeMark, setFaceHidden } from "../src/mesh/reserved-columns.ts";
 import type { Pt3 } from "../src/kernel/geom.ts";
 
@@ -182,22 +182,23 @@ describe("快照、自检", () => {
   });
 });
 
-describe("属性页要的只读清单（scene/attribute-list.ts，3d）", () => {
+describe("属性页要的只读清单（scene/attribute-list.ts，3d；筑基刀 2a 起两种身体同一个函数）", () => {
   it("网格体：几何个数 + 每一列一行（名字、挂在哪、类型、个数、字节），和内核的 columnList 一致", () => {
     const k = new MeshKernel(); addBox(k, P(0, 0, 0), P(1, 1, 1));
     setEdgeMark(k, k.edges()[0], SHARP_EDGE, true); setFaceHidden(k, k.faces()[0], true);
-    const a = meshAttributeList(k);
+    const a = attributeList("mesh", k, meshGeometry(k));
     eq(JSON.stringify(a.geometry), JSON.stringify({ points: 8, edges: 12, faces: 6, corners: 24, wires: 0 }));
-    eq(a.rows.map((r) => `${r.id}/${r.on}/${r.type}/${r.count}/${r.bytes}/${r.sparse}`).join(" "), "hide_poly/face/bool/6/6/false sharp_edge/edge/bool/12/12/false");
+    eq(a.rows.map((r) => `${r.id}/${r.on}/${r.type}/${r.count}/${r.bytes}`).join(" "), "hide_poly/face/bool/6/6 sharp_edge/edge/bool/12/12");
   });
-  it("硬表面体：边层当边上的布尔、面层当面上的整数，只列有值的层；稀疏的 = 个数是有值的几个、大小写不出来", () => {
+  it("硬表面体：和网格体同一个规矩——声明了的列一行，个数 = 这一类图元的总数、大小 = 逻辑字节（刀 2a：以前只列有值的层、个数是有值的几个）", () => {
     const k = sceneBox(), e0 = k.edges()[0], f0 = k.faces()[0];
-    k.edgeLayers.add("soft", e0.id); k.faceLayers.set("hidden", f0.id, 1);
-    const a = brepAttributeList(k);
+    k.setEdgeFlag("soft", [e0.id], true); k.setFaceHidden([f0.id], true);
+    const a = attributeList("brep", k, brepGeometry(k));
     eq(a.kind, "brep"); eq(a.geometry.points, 8); eq(a.geometry.edges, 12); eq(a.geometry.corners, null);
     assert(a.geometry.faces >= 6, `面 ${a.geometry.faces}`);
-    const soft = a.rows.find((r) => r.id === "soft"), hid = a.rows.find((r) => r.id === "hidden" && r.on === "face");
-    eq(JSON.stringify(soft), JSON.stringify({ id: "soft", on: "edge", type: "bool", count: 1, bytes: null, sparse: true }));
-    eq(hid?.count, 1); eq(hid?.type, "int");
+    const soft = a.rows.find((r) => r.id === "soft"), hid = a.rows.find((r) => r.id === "hide_poly");
+    eq(JSON.stringify(soft), JSON.stringify({ id: "soft", on: "edge", type: "bool", count: 12, bytes: 12 }));
+    eq(hid?.on, "face"); eq(hid?.type, "bool"); eq(hid?.count, a.geometry.faces); eq(hid?.bytes, a.geometry.faces);
+    eq(a.rows.map((r) => r.id).join(), "soft,hide_poly", "没声明的保留名不列");
   });
 });

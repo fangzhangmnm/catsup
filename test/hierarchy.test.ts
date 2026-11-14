@@ -71,7 +71,7 @@ describe("hierarchy: 形状比对", () => {
   it("材质不同 → 不算一样", () => {
     const k1 = boxKernel(), k2 = boxKernel();
     const top = k2.faces().find((f) => k2.faceRings3(f.id)!.outer.every((p) => Math.abs(p.z - 0.5) < 1e-9))!;
-    k2.faceLayers.set("material", top.id, 3);
+    k2.setFaceMaterial([top.id], 3, [0]);
     eq(congruentXform(k1.toBrep(), k2.toBrep()), null);
     eq(classifyShapes([k1.toBrep(), k2.toBrep(), boxKernel().toBrep()]).classes.map((c) => c.length).join(","), "2,1", "两个没上色的一类、上色的自己一类");
   });

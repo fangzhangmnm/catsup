@@ -7,6 +7,7 @@
 //   镜像对上的也算一样（负变换实例，SketchUp 做左右对称件的老办法；真坦克上 6 对左右件靠它才合上），开关在马后炮。
 import type { BrepSnapshot, EdgeId, FaceId, Kernel, Pt3 } from "../../../kernel/kernel.ts";
 import { connectedFrom } from "../../../kernel/flood.ts";
+import { snapColumn } from "../../../kernel/columns.ts";
 import { type Xform, IDENTITY } from "../../../scene/xform.ts";
 import { transformSnapshot } from "../../../scene/scene.ts";
 
@@ -60,7 +61,7 @@ function frame(c: Pt3, p: Pt3, q: Pt3): [Pt3, Pt3, Pt3] | null {
 }
 
 /** 不比的边层（曲线登记是附带的：模板有、副本没认出来，合成组件后副本也有了——是好事）。 */
-const IGNORED_EDGE_LAYERS = new Set(["curve"]);
+const IGNORED_EDGE_COLUMNS = new Set(["curve"]);
 
 /** a 经 m 之后和 b 是不是同一个东西（点按位置配对，边、面、面层、边层逐个对上）。 */
 function sameAfter(a: BrepSnapshot, b: BrepSnapshot, m: Xform, tol: number): boolean {
@@ -86,15 +87,15 @@ function sameAfter(a: BrepSnapshot, b: BrepSnapshot, m: Xform, tol: number): boo
   const bFace = new Map<string, number>(b.faces.map((f, i) => [fk(f.outer, f.holes.length), i]));
   const fMap = new Int32Array(A.faces.length);
   for (let i = 0; i < A.faces.length; i++) { const f = A.faces[i], j = bFace.get(fk(f.outer.map((v) => map[v]), f.holes.length)); if (j === undefined) return false; fMap[i] = j; }
-  for (const name of new Set([...Object.keys(A.faceLayers ?? {}), ...Object.keys(b.faceLayers ?? {})])) {
-    const fa = A.faceLayers?.[name], fb = b.faceLayers?.[name];
-    for (let i = 0; i < A.faces.length; i++) if ((fa?.[i] ?? -1) !== (fb?.[fMap[i]] ?? -1)) return false;
-  }
-  for (const name of new Set([...Object.keys(A.edgeLayers ?? {}), ...Object.keys(b.edgeLayers ?? {})])) {
-    if (IGNORED_EDGE_LAYERS.has(name)) continue;
-    const sa = A.edgeLayers?.[name] ?? [], sb = new Set(b.edgeLayers?.[name] ?? []);
-    if (sa.length !== sb.size) return false;
-    for (const i of sa) if (!sb.has(eMap[i])) return false;
+  // 列逐个比（kernel/columns.ts 快照：边序 / 面序 / 面序 × 2 + 哪一侧）；一边没有这一列 = 整列是缺省值。
+  const names = new Set([...(A.columns ?? []).map((c) => c.def.id), ...(b.columns ?? []).map((c) => c.def.id)]);
+  for (const name of names) {
+    if (IGNORED_EDGE_COLUMNS.has(name)) continue;
+    const ca = snapColumn(A, name), cb = snapColumn(b, name), def = (ca ?? cb)!.def;
+    const va = (i: number): number => ca ? ca.data[i] : def.fill, vb = (i: number): number => cb ? cb.data[i] : def.fill;
+    if (def.on === "edge") { for (let i = 0; i < A.edges.length; i++) if (va(i) !== vb(eMap[i])) return false; }
+    else if (def.on === "face") { for (let i = 0; i < A.faces.length; i++) if (va(i) !== vb(fMap[i])) return false; }
+    else for (let i = 0; i < A.faces.length; i++) for (const s of [0, 1]) if (va(i * 2 + s) !== vb(fMap[i] * 2 + s)) return false;
   }
   return true;
 }

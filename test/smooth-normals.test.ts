@@ -55,7 +55,7 @@ describe("平滑边法向（DT11）", () => {
     k.pushPull(k.faces()[0].id, 1);
     const seam = k.edges().find((e) => { const a = k.graph.pt(e.a), b = k.graph.pt(e.b); return Math.abs(a.x - 1) < 1e-9 && Math.abs(b.x - 1) < 1e-9 && Math.abs(a.y) < 1e-9 && Math.abs(b.y) < 1e-9; })!;
     assert(!!seam && k.isSmooth(seam.id), "x = 1 那条侧棱本来是平滑边");
-    k.setEdgeLayer("smooth", [seam.id], false); k.setEdgeLayer("soft", [seam.id], false);
+    k.setEdgeFlag("smooth", [seam.id], false); k.setEdgeFlag("soft", [seam.id], false);
     const [fa, fb] = [...new Set(seam.faceLinks)];
     const at = (fid: number): { x: number; y: number; z: number } => { const f = k.face(fid)!, j = f.outer.vids.indexOf(seam.a); return fanNormal(k, fid, j); };
     const na = at(fa), nb = at(fb), d = na.x * nb.x + na.y * nb.y + na.z * nb.z;
@@ -73,7 +73,7 @@ describe("平滑边法向（DT11）", () => {
       k.addEdges([[{ x: -3, y: -3, z: 0 }, { x: -2, y: -3, z: 0 }], [{ x: -2, y: -3, z: 0 }, { x: -2, y: -2, z: 0 }], [{ x: -2, y: -2, z: 0 }, { x: -3, y: -2, z: 0 }], [{ x: -3, y: -2, z: 0 }, { x: -3, y: -3, z: 0 }]]);
       k.pushPull(k.faces().find((f) => k.faceRings3(f.id)!.outer.every((p) => p.x < -1.5 && p.z === 0))!.id, 1);
       const es = k.edges(), pick = es.filter(() => rnd() < 0.35).map((e) => e.id), on = rnd() < 0.5;
-      k.setEdgeLayer("smooth", pick, on); k.setEdgeLayer("soft", pick, on);
+      k.setEdgeFlag("smooth", pick, on); k.setEdgeFlag("soft", pick, on);
       try { const v = k.vertices()[Math.floor(rnd() * k.vertices().length)]; k.moveVertices([{ id: v.id, to: { x: v.x, y: v.y, z: v.z + 0.05 } }]); } catch { /* 拒绝也照核 */ }
       total += sameAsExport(k, `seed ${seed}`);
     }

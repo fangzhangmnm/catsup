@@ -2,7 +2,8 @@
 // ① 网格体（盒子转过来、标一条棱）：开「这一层」的物体窗口 → 点「元素」页签 → 第一行几何个数（点 / 边 / 面 / 角 / 不挂面的线）和内核一样；
 //    每一列一行、行数 = 内核的列数；保留名带小灰字原名、中文名对；分组先后 = 边上在面上之前（点 → 边 → 面 → 角）；类型 / 个数 / 大小三格。
 // ② 关掉再开：停在「元素」页（记住上次停在哪）；切回「物体」页：第一行还是「设置的是谁」。
-// ③ 退到最外层（硬表面体，没有层）：几何行没有「角」，一行灰字「还没有元素属性」。④ 没有页面错误。
+// ③ 退到最外层（硬表面体，面都搬进组件了）：几何行没有「角」；和网格体同一个规矩（筑基第一步刀 2a，2026-11-14 Claude Opus 5.5）——声明了的列都列、个数 = 这一类图元的个数，
+//    根上没有图元 → 每行个数 0；一列都没声明 → 一行灰字「还没有图元属性」。（做组件之前「自动朝外」写过材质，那一列在根上声明着；收口时两个种类一起改成只列有非缺省值的。）④ 没有页面错误。
 // 跑法：python3 -m http.server 8765 后 node test/probes/probe-element-page.mjs
 import { createRequire } from "node:module";
 const { chromium } = createRequire("/home/fangzhangmnm/jupyter/20260601 PWAProjects/20260524 WeebPaint/package.json")("playwright");
@@ -35,7 +36,7 @@ const res = await page.evaluate(async () => {
   await closeAll();
   // ② 关掉再开：停在元素页；切回物体页
   await openObj(); out.two = { tab: onTab() }; await tab("object"); out.two.back = onTab(); out.two.who = notes()[0] ?? ""; await closeAll();
-  // ③ 最外层（硬表面体）：根上什么层都没有
+  // ③ 最外层（硬表面体）：根上没有图元
   e.exitTo(0); e.deselectAll(); await sleep(30);
   await openObj(); await tab("elements");
   out.three = { rows: rows(), notes: notes(), tab: onTab() };
@@ -57,7 +58,7 @@ const checks = {
   "② 再开停在元素页": res.two.tab === "图元",
   "② 物体页第一行还是「设置的是谁」": res.two.back === "物体" && /块/.test(res.two.who),
   "③ 硬表面：几何行没有「角」": res.three.rows[0]?.name?.startsWith("点 ") && !/角/.test(res.three.rows[0]?.name ?? ""),
-  "③ 硬表面没有层：一行灰字": res.three.notes.includes("还没有图元属性") && res.three.rows.length === 1,
+  "③ 硬表面同一个规矩：声明了的列都列、根上没有图元 → 个数 0（一列都没有 → 灰字）": (() => { const b3 = res.three.rows.filter((r) => r.id !== "el:geometry" && r.id !== "el:head"); return b3.length ? b3.every((r) => r.cells[1] === "0" && r.cells[2] === "0 B") : res.three.notes.includes("还没有图元属性"); })(),
   "④ 没有页面错误": errs.length === 0,
 };
 const ok = Object.values(checks).every(Boolean);

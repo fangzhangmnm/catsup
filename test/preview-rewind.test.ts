@@ -29,7 +29,7 @@ const canon = (k: Kernel): string => JSON.stringify({
   faces: k.faces().map((f) => [f.id, f.planeId, f.outer.vids, f.holes.map((h) => h.vids)]),
   verts: k.vertices().map((v) => [v.id, v.x, v.y, v.z, [...v.edges]]),
   edges: k.edges().map((e) => [e.id, e.a, e.b, [...e.faceLinks]]),
-  layers: k.edgeLayers.names().sort().map((n) => [n, [...k.edgeLayers.layer(n)]]),
+  layers: k.columns.defs().map((d) => d.id).sort().map((n) => [n, k.columns.keysOf(n).sort((a, b) => a - b)]),
   curves: k.curves().map((c) => [c.id, c.kind, c.closed, c.edges, c.params ?? null]),
   events: k.log().length,
   next: [k.graph.nextVertexId, k.graph.nextEdgeId],
@@ -44,7 +44,7 @@ function randomVerb(r: () => number, sample: Kernel): { name: string; verb: Verb
   if (x < 0.55 && fs.length) { const f = pick(fs), dist = q((r() - 0.5) * 0.8) || 0.2; return { name: `pp f${f.id} ${dist}`, verb: (k) => { if (k.face(f.id)) k.pushPull(f.id, dist); } }; }
   if (x < 0.75 && vs.length > 1) { const a = pick(vs), b = pick(vs); return { name: `line v${a.id}-v${b.id}`, verb: (k) => { if (a.id !== b.id) k.addEdges([[P(a.x, a.y, a.z), P(b.x, b.y, b.z)]]); } }; }
   if (x < 0.9 && es.length) { const e = pick(es); return { name: `erase e${e.id}`, verb: (k) => { if (k.graph.hasEdge(e.id)) k.eraseEdges([e.id]); } }; }
-  const e = pick(es); return { name: `soften e${e.id}`, verb: (k) => { if (k.graph.hasEdge(e.id)) k.setEdgeLayer("soft", [e.id], true); } };
+  const e = pick(es); return { name: `soften e${e.id}`, verb: (k) => { if (k.graph.hasEdge(e.id)) k.setEdgeFlag("soft", [e.id], true); } };
 }
 
 describe("拖动预演：拷一次 + 每帧退回（O1）", () => {

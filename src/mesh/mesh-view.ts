@@ -14,13 +14,14 @@ import { MeshKernel } from "./mesh-kernel.ts";
 import { HIDE_EDGE, UV_SEAM, edgeMark, edgeMarkReader, faceHidden, faceMaterial } from "./reserved-columns.ts";
 import { edgeLookOf } from "./edge-smooth.ts";
 
+const EMPTY: ReadonlySet<EdgeId> = new Set();
+
 interface Tables { rev: number; verts: Map<VertexId, Vertex>; edges: Map<EdgeId, Edge>; faces: Map<FaceId, Face>; planes: Map<FaceId, PlaneRec>; soft: Set<EdgeId>; smooth: Set<EdgeId>; hidden: Set<EdgeId>; }
 
 export class MeshView implements KernelView {
   readonly mesh: MeshKernel;
   readonly coplanarTol = COPLANAR_TOL_DEFAULT;
   readonly graph: KernelView["graph"];
-  readonly edgeLayers: { layer(name: string): Set<EdgeId> };
   private t: Tables | null = null;
   constructor(mesh: MeshKernel) {
     this.mesh = mesh;
@@ -31,11 +32,12 @@ export class MeshView implements KernelView {
       hasEdge: (id) => mesh.hasE(id),
       hasVertex: (id) => mesh.hasV(id),
     };
-    this.edgeLayers = { layer: (name) => { const t = this.tables(); return name === "smooth" ? t.smooth : name === "soft" ? t.soft : name === "hidden" ? t.hidden : new Set(); } };
   }
+  /** 显示契约的边列（有效的平滑 / 软、藏边；别的名字 = 空集）。 */
+  edgeSet(name: string): ReadonlySet<EdgeId> { const t = this.tables(); return name === "smooth" ? t.smooth : name === "soft" ? t.soft : name === HIDE_EDGE.id ? t.hidden : EMPTY; }
   get rev(): number { return this.mesh.rev; }
   get changes(): ChangeLog { return this.mesh.changes; }
-  get soft(): Set<EdgeId> { return this.tables().soft; }
+  get soft(): ReadonlySet<EdgeId> { return this.tables().soft; }
 
   private tables(): Tables {
     if (this.t && this.t.rev === this.mesh.rev) return this.t;

@@ -125,8 +125,8 @@ function buildPart(index: number, k: KernelView, m: Xform): SlotPart {
   for (const e of k.edges()) { part.edges.set(e.id + off, { id: e.id + off, a: e.a + off, b: e.b + off, faceLinks: e.faceLinks.map((f) => f + off) }); if (k.isEdgeHidden(e.id)) part.hiddenEdges.add(e.id + off); }
   if (part.hiddenEdges.size) for (const v of k.vertices()) if (v.edges.size && [...v.edges].every((e) => part.hiddenEdges.has(e + off))) part.hiddenVerts.add(v.id + off);
   for (const e of k.soft) part.soft.add(e + off);
-  for (const e of k.edgeLayers.layer("smooth")) part.smooth.add(e + off);
-  for (const e of k.edgeLayers.layer("fold")) part.fold.add(e + off);
+  for (const e of k.edgeSet("smooth")) part.smooth.add(e + off);
+  for (const e of k.edgeSet("fold")) part.fold.add(e + off);
   for (const f of k.faces()) {
     if (k.isFaceHidden(f.id)) continue;   // DT49 隐藏的面：不进 faces（不画、不吸、点不中、不挡）
     const rec = k.planeOf(f.id)!;

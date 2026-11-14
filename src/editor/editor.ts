@@ -2601,7 +2601,7 @@ export class Editor {
     const k = this.kernel;
     const edges = ids.filter((e) => k.graph.hasEdge(e)).map((e) => edgeKey(k, e));
     if (!edges.length) return;
-    this.commitIn(pass, { op: "setEdgeLayers", at: this.activePool(), edges, layers: ["soft", "smooth"], on });
+    this.commitIn(pass, { op: "setEdgeMarks", at: this.activePool(), edges, columns: ["soft", "smooth"], on });
     this.draw();
     });   // 一个用户动作 = 一步（op + 之后的选区一起；2026-10-28 Opus：以前在步外提交，后面改选区被补记成一条空的「选区」步、多条 op 拆成好几步撤销）
   }

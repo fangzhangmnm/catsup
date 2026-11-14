@@ -49,7 +49,7 @@ export class EraseTool extends EdgeScrubTool {
     if (ctx.workflow().eraseNonCoplanar === "fold") {   // Blender 亚种（DT87）：不共面两膜之间的边变折线，别的照常擦，非流形不碰
       const plan = k.foldPlan(live);
       const foldKeys = plan.fold.map((id) => edgeKey(k, id)), eraseKeys = plan.erase.map((id) => edgeKey(k, id));   // 先取键：提交会改图
-      if (foldKeys.length) ctx.commitOp({ op: "setEdgeLayers", at, edges: foldKeys, layers: ["fold"], on: true });
+      if (foldKeys.length) ctx.commitOp({ op: "setEdgeMarks", at, edges: foldKeys, columns: ["fold"], on: true });
       if (eraseKeys.length) ctx.commitOp({ op: "eraseEdges", at, edges: eraseKeys });
       if (plan.refuse.length) ctx.hint(`${plan.refuse.length} 条边连着三张以上的面：这种擦法不擦（擦了会破面）——先拆开再擦`);
       else if (foldKeys.length) ctx.hint(`${foldKeys.length} 条边变成了折线（两边算一个面）${eraseKeys.length ? `，擦掉 ${eraseKeys.length} 条` : ""}`);

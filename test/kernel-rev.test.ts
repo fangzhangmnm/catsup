@@ -12,7 +12,7 @@ const box = (k: Kernel): void => {
 };
 
 /** 查询 / 构造类方法（不改状态，不要求 bump）。 */
-const QUERIES = new Set(["constructor", "toBrep", "clone", "rewindMark", "touchedClosure", "restoreFromSource", "extractDelta", "deltaAgainst", "vertices", "edges", "isSoft", "flatSoftMergeable", "isCurve", "isSmooth", "isFold", "foldPlan", "attachLog", "dihedralDeg", "bendDeg", "inwardAcross", "faceMaterial", "faces", "face", "log", "hitTest", "planeOf", "faceMaterialOf", "faceRings3", "curves", "curveById", "curveOf", "curveProblems", "isBreakJunction", "isFaceHidden", "isEdgeHidden"]);
+const QUERIES = new Set(["constructor", "toBrep", "clone", "rewindMark", "touchedClosure", "restoreFromSource", "extractDelta", "deltaAgainst", "vertices", "edges", "isSoft", "flatSoftMergeable", "isCurve", "isSmooth", "isFold", "foldPlan", "attachLog", "dihedralDeg", "bendDeg", "inwardAcross", "faceMaterial", "faces", "face", "log", "hitTest", "planeOf", "faceMaterialOf", "faceRings3", "curves", "curveById", "curveOf", "curveProblems", "isBreakJunction", "isFaceHidden", "isEdgeHidden", "edgeSet", "domains", "columnDefs", "readColumn", "hostKeys"]);   // 后五个 = 刀 2a 的列（通用层契约 attr/host.ts + 布尔边列的集合）
 /** 改写动词：每个在这里被调一次，rev 必须严格递增。 */
 const VERBS: Record<string, (k: Kernel) => void> = {
   rewindTo: (k) => { const base = k.clone(), mark = k.rewindMark(); k.rewindTo(base, mark); },   // 倒带（O1）：rev 取新值
@@ -28,7 +28,11 @@ const VERBS: Record<string, (k: Kernel) => void> = {
   transformAll: (k) => { k.transformAll((p) => P(p.x + 1, p.y, p.z)); },
   setFaceMaterial: (k) => { k.setFaceMaterial([k.faces()[0].id], 1); },
   flipFaceSides: (k) => { k.flipFaceSides([k.faces()[0].id]); },
-  setEdgeLayer: (k) => { k.setEdgeLayer("soft", [k.edges()[0].id], true); },
+  setEdgeFlag: (k) => { k.setEdgeFlag("soft", [k.edges()[0].id], true); },
+  // 通用层契约的写口（筑基刀 2a，attr/host.ts）
+  addColumn: (k) => { k.addColumn({ id: "w", on: "edge", type: "bool", continuous: false, fill: 0, merge: "defaultIfMixed" }); },
+  writeColumn: (k) => { k.addColumn({ id: "w", on: "face", type: "int", continuous: false, fill: -1, merge: "first" }); const r = k.rev; k.writeColumn("w", k.faces().map(() => 2)); assert(k.rev > r, "writeColumn 自己 bump"); },
+  removeColumn: (k) => { k.setEdgeFlag("soft", [k.edges()[0].id], true); const r = k.rev; k.removeColumn("soft"); assert(k.rev > r, "removeColumn 自己 bump"); },
   setFaceHidden: (k) => { k.setFaceHidden([k.faces()[0].id], true); },   // DT49 隐藏的面（2026-10-25 Opus）
   weldEdges: (k) => { const before = new Set(k.edges().map((e) => e.id)); k.addEdges([[P(5, 5), P(6, 5)], [P(6, 5), P(6, 6)]]); k.weldEdges(k.edges().map((e) => e.id).filter((id) => !before.has(id))); },
   dissolveVertices: (k) => { k.addEdges([[P(5, 5), P(6, 5)], [P(6, 5), P(7, 5)]]); k.dissolveVertices(k.vertices().filter((v) => v.x === 6 && v.y === 5).map((v) => v.id)); },

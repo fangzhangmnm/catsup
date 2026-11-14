@@ -48,8 +48,8 @@ describe("mesh 显示视图（契约 kernel-view.ts）", () => {
     m.setPos(verts[0], { x: -1, y: -1, z: -1 });
     assert(v.rev > rev0 && v.graph.pt(verts[0]).x === -1 && v.vertices().find((x) => x.id === verts[0])!.x === -1);
     const e = m.edges()[0];
-    setEdgeMark(m, e, SOFT, true); assert(v.isSoft(e) && v.soft.has(e) && v.edgeLayers.layer("soft").has(e));
-    setEdgeMark(m, e, SMOOTH, true); assert(v.isSmooth(e) && v.edgeLayers.layer("smooth").has(e));
+    setEdgeMark(m, e, SOFT, true); assert(v.isSoft(e) && v.soft.has(e) && v.edgeSet("soft").has(e));
+    setEdgeMark(m, e, SMOOTH, true); assert(v.isSmooth(e) && v.edgeSet("smooth").has(e));
     setFaceHidden(m, faces[0], true); assert(v.isFaceHidden(faces[0]) && !v.isFaceHidden(faces[1]));
     setFaceMaterial(m, faces[1], 3); eq(v.faceMaterialOf(faces[1], 0), 3); eq(v.faceMaterialOf(faces[1], 1), undefined, "单面：背面没有材质");
     eq(v.faceMaterialOf(faces[2], 0), undefined);

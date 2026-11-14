@@ -52,7 +52,7 @@ describe("折线（DT87）", () => {
   it("glb 里给别的软件看的线（LINES）：折线不出——导出的 = 屏幕上的（2026-10-26 补）", () => {
     const snap = sceneFolded().toBrep(), n = { v: 0 };
     const r = bakeDefinition(snap, { add: () => n.v++ }, 0);
-    const lines = (r.accessors[2] as { count: number }).count / 2, folds = snap.edgeLayers?.fold?.length ?? 0;
+    const lines = (r.accessors[2] as { count: number }).count / 2, folds = snap.columns?.find((c) => c.def.id === "fold")?.data.filter((v) => v).length ?? 0;
     assert(folds === 1, `样本里一条折线：${folds}`);
     eq(lines, snap.edges.length - folds, "线 = 全部边 − 折线");
   });
@@ -60,7 +60,7 @@ describe("折线（DT87）", () => {
     const k = sceneFolded();
     const f = k.faces()[0].id;
     k.pushPull(f, 0.5);
-    eq(k.edgeLayers.layer("fold").size, 0, "推拉之后没有折线");
+    eq(k.edgeSet("fold").size, 0, "推拉之后没有折线");
   });
   it("自动折面亚种：挪点把方块拉不平 → 缺省折缝是硬线；带 fold 折缝 = 折线", () => {
     const mk = (): Kernel => { const k = new Kernel(); k.addEdges([[P(0, 0, 0), P(1, 0, 0)], [P(1, 0, 0), P(1, 1, 0)], [P(1, 1, 0), P(0, 1, 0)], [P(0, 1, 0), P(0, 0, 0)]]); return k; };
@@ -68,7 +68,7 @@ describe("折线（DT87）", () => {
     const hard = mk(); lift(hard);
     const soft = mk(); lift(soft, { creaseLayers: ["fold"] });
     eq(hard.faces().length, 2, "折成两块"); eq(soft.faces().length, 2, "折成两块");
-    eq(hard.edgeLayers.layer("fold").size, 0, "缺省 = 硬线");
-    eq(soft.edgeLayers.layer("fold").size, 1, "fold 亚种 = 一条折线");
+    eq(hard.edgeSet("fold").size, 0, "缺省 = 硬线");
+    eq(soft.edgeSet("fold").size, 1, "fold 亚种 = 一条折线");
   });
 });

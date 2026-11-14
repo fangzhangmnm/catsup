@@ -29,7 +29,9 @@ import { bornFaces, settleNewFaceSides } from "../kernel/face-sides.ts";
 import { MeshKernel, type EdgeOrigin } from "../mesh/mesh-kernel.ts";
 import { mergeUvSlots, remapUvCode } from "../scene/uv.ts";
 import { FRESH } from "../mesh/columns.ts";
-import type { BrepSnapshot, EdgeId, FaceEvent, FaceId, Pt3, PtIn, VertexId } from "../kernel/kernel.ts";
+import type { BrepSnapshot, EdgeId, FaceEvent, FaceId, FaceVals, Pt3, PtIn, VertexId } from "../kernel/kernel.ts";
+import { snapColumn } from "../kernel/columns.ts";
+import type { ColumnDef } from "../attr/column-def.ts";
 import { dot3, normalize3, pointOnSegment3, ptKey3, quantize3, scale3, sub3 } from "../kernel/geom.ts";
 import { edgesAlongSegs } from "../kernel/curves.ts";
 import { INSERT_TOL } from "../kernel/subdivide.ts";
@@ -73,7 +75,8 @@ export type Op =
   | { op: "move"; at?: PoolRef; moves: { from: Pt3; to: Pt3 }[]; mirror?: boolean; /** 自动折面的折缝带哪些边层（DT87 工作流亚种；缺 = 硬线）。 */ creaseLayers?: string[] }
   | { op: "pushpull"; at?: PoolRef; face: FaceKey; dist: number; /** 加边（不自愈：原帽环留着、侧面新起一段；SketchUp 按 Ctrl）。缺 = 接着长。 */ keepRing?: boolean; /** 同 addEdges.front：底面没朝向时先按它定底面，再灌到新面。 */ front?: Pt3; /** 只有预演带（op-locks.ts previewVariant）：落地不湮灭，推平到底时压扁态还看得见、还吸得到；提交永远湮灭。预演和提交的唯一差别。 */ settleLanding?: false }
   | { op: "followme"; at?: PoolRef; face: FaceKey; path: Pt3[]; closed: boolean; smoothJoints: boolean[] }
-  | { op: "absorb"; at?: PoolRef; faces: Pt3[][][]; wires: [Pt3, Pt3][]; edgeSegs?: Record<string, [Pt3, Pt3][]>; faceLayers?: (Record<string, number> | undefined)[] }
+  /** faceVals = 每张面带的列值（kernel/columns.ts FaceVals）；defs = 载荷里不是保留名的列的声明（先声明才写得进）。 */
+  | { op: "absorb"; at?: PoolRef; faces: Pt3[][][]; wires: [Pt3, Pt3][]; edgeSegs?: Record<string, [Pt3, Pt3][]>; faceVals?: (FaceVals | undefined)[]; defs?: ColumnDef[] }
   /** 选区 → 新 group（父 = at.group）；几何从池里搬出去，与别的面共享的边留下。 */
   /** groups / instances = 一起装进去的、这一层的子组 / 组件（2026-10-26，SketchUp 同款嵌套；user「当然要」）。 */
   | { op: "makeGroup"; at: PoolRef; faces: FaceKey[]; edges: EdgeKey[]; groups?: number[]; instances?: number[] }
@@ -123,8 +126,8 @@ export type Op =
   | { op: "purgeTextures"; textures: Guid[] }
   /** 排法表几行的空出来的地方换成新的清单（施工单十八第 2 刀：只由每一步的收尾补进同一步，editor/paint-freed.ts；四个一组、单位格；空 = 去掉这个键）。 */
   | { op: "setFreed"; rows: { uvSet: Guid; freed: number[] }[] }
-  /** 边层开关（软化 / 硬化 / 隐藏…）：这些边打上 / 去掉若干层。 */
-  | { op: "setEdgeLayers"; at: PoolRef; edges: EdgeKey[]; layers: string[]; on: boolean }
+  /** 边上的布尔列开关（软化 / 硬化 / 折线…）：这些边在这几列上写 1 / 0。 */
+  | { op: "setEdgeMarks"; at: PoolRef; edges: EdgeKey[]; columns: string[]; on: boolean }
   /** 油漆桶：这些面涂文档材质 material（null = 回默认）；槽号在该 definition 里解析 / 新开。 */
   /** sides（DT8，2026-10-26）：每张面涂哪一侧，与 faces 对齐（0 = 平面法向 +n 那侧、1 = −n 那侧）；缺 = 两侧都涂（老复现包 / 老行为）。 */
   | { op: "paintFaces"; at: PoolRef; faces: FaceKey[]; material: number | null; sides?: (0 | 1)[] }
@@ -309,7 +312,7 @@ export const poolOf = (s: Scene, at?: PoolRef): { kernel: Kernel; ref: PoolRef }
   const kind = s.kindOf(ref.def);
   if (kind !== "brep") throw new OpTargetError(`pool ${ref.def}/${ref.group ?? "root"} is a ${kind} pool: no brep op applies`);
   const kernel = s.kernelOf(ref);
-  kernel.faceLayers.backSlot = s.brep(ref.def).materialSlots.indexOf(BUILTIN_BACK_SLOT);   // 并面时两侧要认得默认背面（kernel/layers.ts mergeSides）
+  kernel.backSlot = s.brep(ref.def).materialSlots.indexOf(BUILTIN_BACK_SLOT);   // 并面时两侧要认得默认背面（kernel/face-sides.ts mergeDefaultBack）
   return { kernel, ref };
 };
 /** 造面的路收尾：这批新面定两侧（kernel/face-sides.ts）。只有画线 / 推拉 / 跟随 / 挪点走这里；粘贴 / 导入 / 镜像带载荷自己的层（有意的两面都出不许被邻面改掉）。 */
@@ -442,7 +445,7 @@ function applyOpInner(s: Scene, op: Op): ApplyResult {
       if (op.harden) {
         const segs = op.segs.map(([a, b]) => ({ a: { x: a.x, y: a.y, z: a.z ?? 0 }, b: { x: b.x, y: b.y, z: b.z ?? 0 } }));
         const ids = edgesAlongSegs(kernel.graph, segs, (pa, pb, a, b) => pointOnSegment3(pa, a, b, INSERT_TOL) && pointOnSegment3(pb, a, b, INSERT_TOL)).filter((e) => kernel.isSoft(e) || kernel.isSmooth(e));
-        if (ids.length) { kernel.setEdgeLayer("soft", ids, false); kernel.setEdgeLayer("smooth", ids, false); }
+        if (ids.length) { kernel.setEdgeFlag("soft", ids, false); kernel.setEdgeFlag("smooth", ids, false); }
       }
       return { scene: s, events };
     }
@@ -463,7 +466,7 @@ function applyOpInner(s: Scene, op: Op): ApplyResult {
       const moves = op.moves.map((m) => ({ id: resolveVertex(kernel, m.from), to: m.to }));
       if (op.mirror) {
         const moved = new Set(moves.map((m) => m.id));
-        for (const f of kernel.faces()) if ([f.outer, ...f.holes].every((r) => r.vids.every((v) => moved.has(v)))) kernel.faceLayers.swapSides(f.id);
+        for (const f of kernel.faces()) if ([f.outer, ...f.holes].every((r) => r.vids.every((v) => moved.has(v)))) kernel.columns.swapSides(f.id);
       }
       const events = kernel.moveVertices(moves, op.creaseLayers ? { creaseLayers: op.creaseLayers } : undefined);
       sideNewFaces(s, ref, kernel, events);
@@ -475,7 +478,7 @@ function applyOpInner(s: Scene, op: Op): ApplyResult {
       const { kernel } = poolOf(s, op.at);
       const edgeSegs: Record<string, { a: Pt3; b: Pt3 }[]> = {};
       for (const [n, segs] of Object.entries(op.edgeSegs ?? {})) edgeSegs[n] = segs.map(([a, b]) => ({ a, b }));
-      return { scene: s, events: kernel.absorb(op.faces, op.wires.map(([a, b]) => ({ a, b })), { edgeSegs, faceLayers: op.faceLayers }) };
+      return { scene: s, events: kernel.absorb(op.faces, op.wires.map(([a, b]) => ({ a, b })), { edgeSegs, ...(op.faceVals ? { faceVals: op.faceVals } : {}), ...(op.defs ? { defs: op.defs } : {}) }) };
     }
     case "makeGroup":
     case "makeComponent": {
@@ -718,10 +721,10 @@ function applyOpInner(s: Scene, op: Op): ApplyResult {
       for (const g of op.textures) s.textures.delete(g);   // purgeTextures：全家唯一删贴图的地方（守卫只放过这一行）
       return { scene: s, events: [] };
     }
-    case "setEdgeLayers": {
+    case "setEdgeMarks": {
       const { kernel } = poolOf(s, op.at);
       const ids = op.edges.map((e) => resolveEdge(kernel, e));
-      for (const n of op.layers) kernel.setEdgeLayer(n, ids, op.on);
+      for (const n of op.columns) kernel.setEdgeFlag(n, ids, op.on);
       return { scene: s, events: [] };
     }
     case "paintFaces": {
@@ -806,7 +809,7 @@ function applyOpInner(s: Scene, op: Op): ApplyResult {
       if (op.faces?.length || op.edges?.length) {
         const { kernel } = poolOf(s, op.at);
         if (op.faces?.length) kernel.setFaceHidden(op.faces.map((f) => resolveFace(kernel, f)), op.on);
-        if (op.edges?.length) kernel.setEdgeLayer("hidden", op.edges.map((e) => resolveEdge(kernel, e)), op.on);
+        if (op.edges?.length) kernel.setEdgeFlag("hide_edge", op.edges.map((e) => resolveEdge(kernel, e)), op.on);
       }
       if (op.meshFaces?.length || op.meshEdges?.length) {   // 网格体的面 / 边（自由建模 H / Shift+H；哪些由 mesh/hide-plan.ts 定，这里只照单写）。先全查完再动手：有一个不在 = 什么都不改
         const m = meshOf(s, op.at.def).kernel;
@@ -1097,7 +1100,7 @@ export function describeOp(op: Op): string {
     case "setFreed": return `setFreed ${op.rows.length}`;
     case "flipFaceSides": return `flipFaceSides n=${op.faces.length}${at}`;
     case "paintFaces": return `paintFaces n=${op.faces.length} material=${op.material ?? "default"}${op.sides ? ` sides=${op.sides.filter((x) => x === 0).length}+/${op.sides.filter((x) => x === 1).length}-` : ""}${at}`;
-    case "setEdgeLayers": return `setEdgeLayers n=${op.edges.length} ${op.on ? "+" : "-"}${op.layers.join(",")}${at}`;
+    case "setEdgeMarks": return `setEdgeMarks n=${op.edges.length} ${op.on ? "+" : "-"}${op.columns.join(",")}${at}`;
     case "eraseGroup": return `eraseGroup ${op.group}${at}`;
     case "setHidden": return `setHidden ${op.on ? "on" : "off"}${op.instance !== undefined ? ` instance ${op.instance}` : ""}${op.faces?.length ? ` faces=${op.faces.length}` : ""}${op.edges?.length ? ` edges=${op.edges.length}` : ""}${op.meshFaces?.length ? ` meshFaces=${op.meshFaces.length}` : ""}${op.meshEdges?.length ? ` meshEdges=${op.meshEdges.length}` : ""}${at}`;
     case "unhideAll": return "unhideAll";
@@ -1159,8 +1162,8 @@ function mintPasted(s: Scene, def: number, parent: number | null, i: TransferIns
 }
 /** 画的指令的结果 → 抛（拒绝 = OpRejected 进提示行；目标没了 = OpTargetError）。 */
 const paintOutcome = (s: Scene, o: PaintOutcome): ApplyResult => { if (o && "rejected" in o) throw new OpRejected(o.rejected); if (o && "target" in o) throw new OpTargetError(o.target); return { scene: s, events: [] }; };
-/** 文件形状的定义里，面用到的槽号（网格体 = faceMat；硬表面 = 面层 material，组里的也算）。 */
-const facesSlotsOfDoc = (d: DefinitionDoc): number[] => d.mesh ? [...d.mesh.faceMat] : [d.brep, ...d.groups.map((g) => g.brep)].flatMap((b) => [...(b.faceLayers?.material ?? [])]);
+/** 文件形状的定义里，面用到的槽号（网格体 = faceMat；硬表面 = material_index 法向那一侧，组里的也算；−1 = 没有槽）。 */
+const facesSlotsOfDoc = (d: DefinitionDoc): number[] => d.mesh ? [...d.mesh.faceMat] : [d.brep, ...d.groups.map((g) => g.brep)].flatMap((b) => { const c = snapColumn(b, "material_index"); return c ? b.faces.map((_, i) => c.data[i * 2]) : []; });
 /** 粘贴计划里要新建（含「断开」铸新）/ 更新的定义：载荷里它们的槽表 + 要被换掉身体的现有定义（1-3b 审后补：同一份文件贴「断开」/「更新」也不许把画搬走、丢掉）。 */
 const pastePaintScope = (s: Scene, pp: PastePlan): { defFaces: PayloadDefFaces[]; replaces: number[]; uvRowsMissing: number } => {
   const isDef = (r: { kind: string }): boolean => r.kind === DEFINITION, want = new Set([...pp.plan.create, ...pp.plan.update].filter(isDef).map((r) => r.guid)), upd = new Set(pp.plan.update.filter(isDef).map((r) => r.guid));

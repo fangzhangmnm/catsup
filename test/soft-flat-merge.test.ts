@@ -16,7 +16,7 @@ function split(): Kernel {
   k.addEdges(square(0, 0, 2));
   k.addEdges([[P(1, 0), P(1, 2)]]);
   eq(k.faces().length, 2, "两格");
-  k.setEdgeLayer("soft", [edgeAt(k, P(1, 0), P(1, 2)).id], true);
+  k.setEdgeFlag("soft", [edgeAt(k, P(1, 0), P(1, 2)).id], true);
   return k;
 }
 

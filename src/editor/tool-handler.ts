@@ -9,7 +9,8 @@ import type { ScreenArea } from "./marquee.ts";
 import type { Kernel } from "../kernel/kernel.ts";
 import type { MeshKernel } from "../mesh/mesh-kernel.ts";
 import type { PrimitiveKind } from "../mesh/ops/primitives.ts";
-import type { EdgeId, FaceEvent, FaceId, Pt3, VertexId } from "../kernel/kernel.ts";
+import type { EdgeId, FaceEvent, FaceId, FaceVals, Pt3, VertexId } from "../kernel/kernel.ts";
+import type { ColumnDef } from "../attr/column-def.ts";
 import type { PointerFrame, Viewport, EpsSet } from "./pointer-frame.ts";
 import type { AlignHand, AlignQuery, DrawPlane, HitResult3, PickKinds, Snap3 } from "./pick.ts";
 import type { WorldView } from "../scene/world-view.ts";
@@ -254,7 +255,7 @@ export interface EditorCore extends ToolCtx {
 /** 预演口（Editor.previewApply）：这条 op 跑在影子场景上（计划书 §12 C1；user 11-04「预演要做干净」）。 */
 export type PreviewOp = (op: Op) => void;
 
-export type CopyPayload = { faces: Pt3[][][]; wires: [Pt3, Pt3][]; edgeSegs: Record<string, [Pt3, Pt3][]>; faceLayers: (Record<string, number> | undefined)[] };
+export type CopyPayload = { faces: Pt3[][][]; wires: [Pt3, Pt3][]; edgeSegs: Record<string, [Pt3, Pt3][]>; faceVals: (FaceVals | undefined)[]; defs: ColumnDef[] };
 
 /**
  * 手势语法（提案 §7「工具 = 子步序列」，user 2026-10-24 同意；A29 全工具统一「点几下」）：

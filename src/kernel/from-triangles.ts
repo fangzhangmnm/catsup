@@ -224,7 +224,7 @@ function absorbInto(k: Kernel, faces: Pt3[][], report: TriangleCastReport): Kern
 
 function softenAll(k: Kernel, deg: number, report: TriangleCastReport): void {
   const ids = k.edges().map((e) => e.id).filter((e) => { const b = k.bendDeg(e); return b !== null && b <= deg + 1e-9; });
-  k.setEdgeLayer("soft", ids, true);
-  k.setEdgeLayer("smooth", ids, true);
+  k.setEdgeFlag("soft", ids, true);
+  k.setEdgeFlag("smooth", ids, true);
   report.softened = ids.length;
 }

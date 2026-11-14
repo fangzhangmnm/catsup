@@ -11,6 +11,11 @@ import type { FaceEvent } from "./face-lifecycle.ts";
 import type { FaceId, Kernel, Pt3 } from "./kernel.ts";
 import { faceLeftSign } from "./flood.ts";
 import { dist3, dot3, normalize3 } from "./geom.ts";
+import type { BrepColumns } from "./columns.ts";
+import { mustReserved } from "../attr/reserved.ts";
+
+/** 面两侧的材质槽住的那一列（保留名；挂在面的一侧，缺省 −1 = 没有槽）。 */
+const MAT = mustReserved("brep", "material_index");
 
 type Side = 0 | 1;
 /** 侧视判据：法向和方向的点积（都是单位向量）小于它 = 分不出哪侧朝这边（≈ 0.06°）。 */
@@ -98,4 +103,19 @@ export function settleNewFaceSides(k: Kernel, born: readonly FaceId[], o: NewFac
     write(f, side); open.delete(f);
     flood(ringEdges(f).flatMap((e) => othersOf(f, e)));
   }
+}
+
+/**
+ * 并面时两侧的默认背面（计划书 §9.2-D；2026-11-14 刀 2a 从 kernel/layers.ts 的 FaceLayers.mergeSides 原样搬来，Claude Opus 5.5）：
+ * 朝向相反的两张面并起来，逐侧取第一个有槽的会得到两侧都是默认背面 = 这张面导出时整个没了。
+ * 朝向跟第一张有朝向的面走，别的面反方向的默认背面不算数（死面的环到这里已经没了，按边长投票做不到；和「取第一个有槽的」同一个规矩）。
+ * Kernel.emit 在每个 MERGE 之前调（BrepColumns.applyEvents 的 beforeMerge）；back < 0 = 这个定义还没开过默认背面，什么都不做。
+ */
+export function mergeDefaultBack(cols: BrepColumns, back: number, from: readonly FaceId[]): void {
+  if (back < 0) return;
+  let keep: Side | null = null;
+  for (const f of from) { const a = cols.getSide(MAT.id, f, 0) === back, b = cols.getSide(MAT.id, f, 1) === back; if (a !== b) { keep = a ? 0 : 1; break; } }
+  if (keep === null) return;
+  const drop: Side = keep === 0 ? 1 : 0;
+  for (const f of from) if (cols.getSide(MAT.id, f, drop) === back) cols.setSide(MAT.id, f, drop, MAT.fill);
 }

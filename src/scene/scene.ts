@@ -8,7 +8,9 @@
 // created 2026-10-21 by Claude Fable 5.1（group / component 纪元；user「supersprint where at least i have groups and components」）
 
 import { add3, sub3, scale3, dist3, normalize3, cross3 } from "../kernel/geom.ts";
-import { Kernel, type BrepSnapshot, type EdgeId, type FaceEvent, type FaceId, type Pt3, type Seg3 } from "../kernel/kernel.ts";
+import { Kernel, type BrepColumnSnap, type BrepSnapshot, type EdgeId, type FaceEvent, type FaceId, type FaceVals, type Pt3, type Seg3 } from "../kernel/kernel.ts";
+import type { ColumnDef } from "../attr/column-def.ts";
+import { mustReserved, reservedColumn } from "../attr/reserved.ts";
 import { type Frame, type Xform, IDENTITY, WORLD_FRAME, applyNormal, applyPlane, applyPt, compose, det3, frameAt, isWorldFrame, transformFrame } from "./xform.ts";
 import { type Guides, cloneGuides, emptyGuides } from "./guides.ts";
 /** 非 brep 身体的「参考几何」：永远空的那一份（别往里写）。 */
@@ -415,13 +417,13 @@ export function extractSnapshot(k: Kernel, faces: readonly FaceId[], edges: read
     edgeIds.push(eid);
     outEdges.push([vid(e.a), vid(e.b)]);
   }
-  const edgeLayers = k.edgeLayers.toIndex(edgeIds), faceLayers = k.faceLayers.toIndex(faceIds);
+  const columns = k.columns.toSnapshot(edgeIds, faceIds);
   // 曲线随行（DT15，2026-10-25 Opus：此前漏了 → 圆柱做成组 / 组件后圆退化成一串普通边、圆心丢了，user「选不到轮子的圆心」）：
   // 只带**整条**都在快照里的曲线；只抽到一部分的照旧退成普通边（半条「闭合圆」读回会被 fromBrep 校验拒绝）。
   const eIdx = new Map<EdgeId, number>(edgeIds.map((e, i) => [e, i]));
   const curves = [...k.curves()].sort((a, b) => a.id - b.id).filter((c) => c.edges.length && c.edges.every((e) => eIdx.has(e)))
     .map((c) => ({ edges: c.edges.map((e) => eIdx.get(e)!), kind: c.kind, closed: c.closed, ...(c.params ? { params: { ...c.params } } : {}) }));
-  return { coplanarTol: k.coplanarTol, vertices, edges: outEdges, planes, faces: outFaces, ...(edgeLayers ? { edgeLayers } : {}), ...(faceLayers ? { faceLayers } : {}), ...(curves.length ? { curves } : {}) };
+  return { coplanarTol: k.coplanarTol, vertices, edges: outEdges, planes, faces: outFaces, ...(columns ? { columns } : {}), ...(curves.length ? { curves } : {}) };
 }
 
 /** 曲线参数随变换（圆心 / 方向 / 半径）；非相似变换（两个方向缩放不同）→ undefined = 作废成 polyline。 */
@@ -449,14 +451,11 @@ export function transformSnapshot(snap: BrepSnapshot, m: Xform): BrepSnapshot {
   });
   const mirror = det3(m) < 0;
   const faces = snap.faces.map((f) => ((mirror !== flipped[f.plane]) ? { plane: f.plane, outer: [...f.outer].reverse(), holes: f.holes.map((h) => [...h].reverse()) } : f));
-  let faceLayers = snap.faceLayers;
-  if (faceLayers && (faceLayers.material || faceLayers.materialBack) && flipped.some(Boolean)) {
-    const fr = faceLayers.material, bk = faceLayers.materialBack, F = snap.faces.length;
-    const nf: number[] = [], nb: number[] = [];
-    for (let i = 0; i < F; i++) { const sw = flipped[snap.faces[i].plane]; const a = fr?.[i] ?? -1, b = bk?.[i] ?? -1; nf.push(sw ? b : a); nb.push(sw ? a : b); }
-    faceLayers = { ...faceLayers, material: nf, materialBack: nb };
-  }
-  return { coplanarTol: snap.coplanarTol, vertices: snap.vertices.map((p) => applyPt(m, p)), edges: snap.edges, planes, faces, ...(snap.edgeLayers ? { edgeLayers: snap.edgeLayers } : {}), ...(faceLayers ? { faceLayers } : {}), ...(curves ? { curves } : {}) };
+  // 挂在面的一侧的列：平面翻了的面两侧对调（不看名字）
+  const columns = snap.columns && flipped.some(Boolean)
+    ? snap.columns.map((c) => (c.def.on !== "faceSide" ? c : { def: c.def, data: c.data.map((_, j) => (flipped[snap.faces[j >> 1].plane] ? c.data[j ^ 1] : c.data[j])) }))
+    : snap.columns;
+  return { coplanarTol: snap.coplanarTol, vertices: snap.vertices.map((p) => applyPt(m, p)), edges: snap.edges, planes, faces, ...(columns ? { columns } : {}), ...(curves ? { curves } : {}) };
 }
 
 /** 把一份快照（经变换）并进池：膜当像（OR、新 id）、裸边当线段，走结算机（sticky）。炸开 / 粘贴用。
@@ -477,24 +476,37 @@ export function absorbSnapshot(k: Kernel, snap0: BrepSnapshot, m: Xform = IDENTI
   return k.absorb(faces, wires, { ...snapshotLayerPayload(snap, P, materialMap), curves });
 }
 
-/** 快照的属性层 → absorb 载荷（边层按线段、面层按每面值；material 可重映射）。 */
-export function snapshotLayerPayload(snap: BrepSnapshot, P: readonly Pt3[], materialMap?: (slot: number) => number): { edgeSegs: Record<string, Seg3[]>; faceLayers: (Record<string, number> | undefined)[] } {
+/** 面两侧的材质槽住的那一列（槽号跨 definition 要重映射的只有它）。 */
+const MAT = mustReserved("brep", "material_index");
+/**
+ * 快照的列 → absorb 载荷：布尔边列按线段（这些段上的边写 1）、面上 / 面的一侧的列按每面值（kernel/columns.ts FaceVals；material_index 可重映射）；
+ * defs = 不是保留名的列的声明（目标池里先声明才写得进）。边上的整数列还带不过去 = 抛（2a 里没有这种列）。
+ */
+export function snapshotLayerPayload(snap: BrepSnapshot, P: readonly Pt3[], materialMap?: (slot: number) => number): { edgeSegs: Record<string, Seg3[]>; faceVals: (FaceVals | undefined)[]; defs: ColumnDef[] } {
+  const cols = snap.columns ?? [];
   const edgeSegs: Record<string, Seg3[]> = {};
-  for (const [n, idx] of Object.entries(snap.edgeLayers ?? {})) edgeSegs[n] = idx.map((i) => ({ a: P[snap.edges[i][0]], b: P[snap.edges[i][1]] }));
-  const faceLayers = snap.faces.map((_, i) => {
-    const vals: Record<string, number> = {};
-    for (const [n, arr] of Object.entries(snap.faceLayers ?? {})) { let v = arr[i] ?? -1; if (v >= 0 && (n === "material" || n === "materialBack") && materialMap) v = materialMap(v); if (v >= 0) vals[n] = v; }
+  for (const c of cols) {
+    if (c.def.on !== "edge") continue;
+    if (c.def.type !== "bool") throw new Error(`column ${c.def.id}: int edge columns cannot be carried into another pool yet`);
+    const segs: Seg3[] = [];
+    c.data.forEach((v, i) => { if (v === 1) segs.push({ a: P[snap.edges[i][0]], b: P[snap.edges[i][1]] }); });
+    if (segs.length) edgeSegs[c.def.id] = segs;
+  }
+  const map = (c: BrepColumnSnap, v: number): number => (c.def.id === MAT.id && materialMap && v !== c.def.fill ? materialMap(v) : v);
+  const faceVals = snap.faces.map((_, i) => {
+    const vals: Record<string, number | readonly [number, number]> = {};
+    for (const c of cols) {
+      if (c.def.on === "face") { const v = map(c, c.data[i]); if (v !== c.def.fill) vals[c.def.id] = v; }
+      else if (c.def.on === "faceSide") { const a = map(c, c.data[i * 2]), b = map(c, c.data[i * 2 + 1]); if (a !== c.def.fill || b !== c.def.fill) vals[c.def.id] = [a, b]; }
+    }
     return Object.keys(vals).length ? vals : undefined;
   });
-  return { edgeSegs, faceLayers };
+  return { edgeSegs, faceVals, defs: cols.map((c) => c.def).filter((d) => reservedColumn("brep", d.id) === null) };
 }
-/** 快照里 material 面层按映射改写（跨 definition 搬家）。 */
+/** 快照里 material_index 那一列按映射改写（跨 definition 搬家；两个表面都搬，DT8）。 */
 export function remapSnapshotMaterial(snap: BrepSnapshot, remap: (slot: number) => number): BrepSnapshot {
-  const fl = snap.faceLayers;
-  if (!fl?.material && !fl?.materialBack) return snap;
-  const out: Record<string, readonly number[]> = { ...fl };
-  for (const n of ["material", "materialBack"] as const) { const arr = fl[n]; if (arr) out[n] = arr.map((v) => (v >= 0 ? remap(v) : -1)); }   // 两个表面都搬（DT8）
-  return { ...snap, faceLayers: out };
+  if (!snap.columns?.some((c) => c.def.id === MAT.id)) return snap;
+  return { ...snap, columns: snap.columns.map((c) => (c.def.id !== MAT.id ? c : { def: c.def, data: c.data.map((v) => (v !== c.def.fill ? remap(v) : v)) })) };
 }
 
 /** 轴框默认：选区包围盒的最小角（SU 把组件轴放在包围盒角）。 */

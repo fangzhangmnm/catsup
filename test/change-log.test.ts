@@ -11,10 +11,10 @@ function snap(k: Kernel): Snap {
   const r6 = (x: number): string => (Math.round(x * 1e6) / 1e6).toString();
   const v = new Map<number, string>(), e = new Map<number, string>(), f = new Map<number, string>(), links = new Map<number, number[]>();
   for (const x of k.vertices()) v.set(x.id, `${r6(x.x)},${r6(x.y)},${r6(x.z)}`);
-  for (const x of k.edges()) { e.set(x.id, `${x.a}-${x.b}|${k.edgeLayers.of(x.id).sort().join(",")}`); links.set(x.id, [...x.faceLinks].sort((a, b) => a - b)); }
+  for (const x of k.edges()) { e.set(x.id, `${x.a}-${x.b}|${k.columns.edgeFlagsOf(x.id).sort().join(",")}`); links.set(x.id, [...x.faceLinks].sort((a, b) => a - b)); }
   for (const x of k.faces()) {
     const rings = [x.outer, ...x.holes].map((r) => r.vids.map((id) => v.get(id) ?? "?").join(";")).join("|");
-    f.set(x.id, `${x.planeId}|${rings}|${JSON.stringify(k.faceLayers.of(x.id))}`);
+    f.set(x.id, `${x.planeId}|${rings}|${JSON.stringify(k.columns.faceValsOf(x.id))}`);
   }
   return { v, e, f, links };
 }
@@ -46,7 +46,7 @@ function randomOps(seed: number, steps: number, onStep: (k: Kernel, step: () => 
     } else if (r < 0.45 && fs.length) { const f = fs[Math.floor(rnd() * fs.length)]; const d = q((rnd() - 0.3) * 1.5); label = "pp"; op = () => k.pushPull(f.id, d); }
     else if (r < 0.6) { const e = es[Math.floor(rnd() * es.length)]; label = "erase"; op = () => k.eraseEdges([e.id]); }
     else if (r < 0.72 && vs.length) { const v = vs[Math.floor(rnd() * vs.length)]; const d = P(q((rnd() - 0.5) * 0.4), q((rnd() - 0.5) * 0.4), q((rnd() - 0.5) * 0.4)); label = "move"; op = () => k.moveVertices([{ id: v.id, to: P(v.x + d.x, v.y + d.y, v.z + d.z) }]); }
-    else if (r < 0.82) { const e = es[Math.floor(rnd() * es.length)]; const on = rnd() < 0.5; label = "soft"; op = () => k.setEdgeLayer("soft", [e.id], on); }
+    else if (r < 0.82) { const e = es[Math.floor(rnd() * es.length)]; const on = rnd() < 0.5; label = "soft"; op = () => k.setEdgeFlag("soft", [e.id], on); }
     else if (r < 0.92 && fs.length) { const f = fs[Math.floor(rnd() * fs.length)]; const slot = Math.floor(rnd() * 3); label = "paint"; op = () => k.setFaceMaterial([f.id], slot); }
     else { const v = vs[Math.floor(rnd() * vs.length)]; const e = [...(v?.edges ?? [])][0]; label = "line"; op = () => { if (e === undefined) return; const ed = k.graph.edge(e), o = k.graph.pt(v.id), t = k.graph.pt(ed.a === v.id ? ed.b : ed.a); k.addEdges([[o, P(o.x + (t.x - o.x) * 1.7, o.y + (t.y - o.y) * 1.7, o.z + (t.z - o.z) * 1.7)]]); }; }
     onStep(k, () => { try { op(); } catch { /* 拒绝的操作（守恒断言等）：照样核账 */ } }, `${label} #${i}`);

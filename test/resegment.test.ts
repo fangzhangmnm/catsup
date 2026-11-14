@@ -93,7 +93,7 @@ describe("改段数（回转体，DT94）", () => {
     for (const f of k.faces()) if (f.outer.vids.length === 4) {
       const rec = k.planeOf(f.id)!, o = k.faceRings3(f.id)!.outer, mid = o.reduce((a, p) => P(a.x + p.x / 4, a.y + p.y / 4, a.z + p.z / 4), P(0, 0, 0));
       const out = rec.plane.n.x * mid.x + rec.plane.n.y * mid.y >= 0;   // 平面法向朝外 → 正面
-      k.faceLayers.set(out ? "material" : "materialBack", f.id, 2);
+      k.setFaceMaterial([f.id], 2, [out ? 0 : 1]);
     }
     let s = new Scene(k);
     s = applyOp(s, op(s, 36)).scene;

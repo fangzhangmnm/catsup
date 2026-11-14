@@ -4,6 +4,7 @@
 //   读的时候顺序现发、不落盘，只活这次会话。面上的材质槽号是槽表的代号，这里不碰；槽表的值在文件里是材质 GUID、在运行时是材质下标。
 // created 2026-10-21 by Claude Fable 5.1
 import { Kernel } from "../kernel/kernel.ts";
+import { bodyColumnClashes } from "../scene/body-columns.ts";
 import { kernelFromMeshDoc, meshDocFromKernel } from "../mesh/mesh-doc.ts";
 import { applyUvDoc, uvDocOf, UV_COLUMN_IDS } from "../scene/uv.ts";
 import { DEFAULT_LAYER, defaultLayers, emptyGuidesDoc, emptyShelf, shelfIsEmpty } from "./document.ts";
@@ -128,6 +129,7 @@ export function sceneFromDocument(doc: CatsupDocument): Scene {
   scene.shelf = doc.shelf ? copyShelf(doc.shelf) : emptyShelf();
   scene.shelfFrozen = doc.readNotes?.shelfTooNew ?? null;
   materializeDefinitions(scene, doc.definitions.map((def) => ({ def, layerGuid: noLayerTable })), (g) => matIndex.get(g) ?? -1, { fillExisting: doc.root.guid, sameLayerTable: true });
+  for (const d of scene.defs.values()) if (d.body.kind === "brep") { const c = bodyColumnClashes(d.body); if (c.length) throw new Error(`readCatsup: definition "${d.name}" (${d.guid}): ${c[0]}`); }   // 施工单 3.10：同一个身体各池同名列的声明一样
   return scene;
 }
 

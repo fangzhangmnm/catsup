@@ -116,11 +116,11 @@ export function objectMaterialItems(editor: Editor, target: ObjectTarget): Popup
 
 /** 「图元」页的分组先后 = 几何那一行的先后（统筹 11-13 深夜：点 → 边 → 面 → 角）；没有列的组不出。 */
 const ELEMENT_GROUPS: readonly { readonly on: AttributeRow["on"] | "point"; readonly title: string; readonly unit: string }[] = [
-  { on: "point", title: "点上", unit: "个" }, { on: "edge", title: "边上", unit: "条" }, { on: "face", title: "面上", unit: "张" }, { on: "corner", title: "角上", unit: "个" },
+  { on: "point", title: "点上", unit: "个" }, { on: "edge", title: "边上", unit: "条" }, { on: "face", title: "面上", unit: "张" }, { on: "faceSide", title: "面的一侧", unit: "侧" }, { on: "corner", title: "角上", unit: "个" },
 ];
 /**
  * 「图元」页（user 11-13 夜定的叫法，原叫「元素」；属性地基轮 3½ 第一版：只看；删、改名、加一列在第二版）：几何个数一行 + 每一列一行（名字、类型、个数、大小），按挂在哪分组。
- * 网格体的行带小灰字原名（名字就是键）；硬表面的行不带（那套还没搬上属性表）、层是稀疏存的（「有 N 条 / 张」、大小「—」）。纯函数：探针 / 测试也能问。
+ * 每一行带小灰字原名（名字就是键；两种身体同一套列名，筑基第一步刀 2a 起硬表面也是）。纯函数：探针 / 测试也能问。
  */
 export function objectElementItems(editor: Editor, target: ObjectTarget): PopupMenuItem<string>[] {
   const tab = "elements", def = soleDef(editor, target);
@@ -138,7 +138,7 @@ export function objectElementItems(editor: Editor, target: ObjectTarget): PopupM
       .sort((a, b) => a.name.label.localeCompare(b.name.label, "zh") || a.r.id.localeCompare(b.r.id));
     rows.forEach(({ r, name }, i) => out.push({
       id: `el:${r.on}:${r.id}`, label: name.label, tab, ...(i === 0 ? { sectionBefore: grp.title } : {}),
-      readout: { code: name.code, cells: [typeSay(r.type), r.sparse ? `有 ${r.count} ${grp.unit}` : String(r.count), r.bytes === null ? "—" : bytesSay(r.bytes)] },
+      readout: { code: name.code, cells: [typeSay(r.type), String(r.count), bytesSay(r.bytes)] },
     }));
   }
   return out;

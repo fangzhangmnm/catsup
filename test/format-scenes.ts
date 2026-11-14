@@ -62,7 +62,7 @@ export function sceneFolded(): Kernel {
   const A = { x: 0, y: 0, z: 0 }, B = { x: 1, y: 0, z: 0 }, C = { x: 1, y: 1, z: 0.25 }, D = { x: 0, y: 1, z: 0 };
   k.addEdges([[A, B], [B, C], [C, D], [D, A], [A, C]]);
   const diag = k.edges().find((e) => { const p = k.graph.pt(e.a), q = k.graph.pt(e.b); return (p.x + q.x === 1) && (p.y + q.y === 1) && p.x !== q.x; })!;
-  k.setEdgeLayer("fold", [diag.id], true);
+  k.setEdgeFlag("fold", [diag.id], true);
   return k;
 }
 export const SCENES: Record<string, () => Kernel> = { box: sceneBox, holed: sceneHoledOpen, house: sceneHouse, cylinder: sceneCylinder, folded: sceneFolded };

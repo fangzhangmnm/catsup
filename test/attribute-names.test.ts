@@ -1,35 +1,31 @@
 // 物体窗口「元素」页的显示名（app/attribute-names.ts；属性地基轮 3½，统筹 11-13 深夜）+ 内核核值快路和造边同一个规矩。created 2026-11-13 by Claude Opus 5.5
-// 钉：① 每个保留名、贴图坐标那两列、硬表面每个知名层都有显示名；② 两边共用的显示名只许是 SYNONYMS 登记过的那几对（同一个意思同一个名字，不同意思不许撞名）；
+// 筑基第一步刀 2a（2026-11-14，Claude Opus 5.5）：硬表面也换成按保留名的列 → 两种身体一张显示名表，这份测试照一张表改。
+// 钉：① 保留名表（attr/reserved.ts，两个种类）里每个名字、贴图坐标那两列都有显示名，带原名；② 几个列名共用一个显示名只许是 SAME_LABEL 登记过的那几组；
 //    ③ 类型、大小的说法；④ MeshKernel.edgeDisagrees 的快路（一份 / 一块 / 新长）和 columns.ts edgeColumnValues 逐列结论一样（随机旧样子）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { BREP_NAMES, MESH_NAMES, SYNONYMS, brepAttrName, bytesSay, meshAttrName, typeSay } from "../src/app/attribute-names.ts";
-import { RESERVED_EDGE, RESERVED_FACE } from "../src/mesh/reserved-columns.ts";
+import { ATTR_NAMES, SAME_LABEL, attrName, bytesSay, typeSay } from "../src/app/attribute-names.ts";
+import { RESERVED } from "../src/attr/reserved.ts";
 import { UV_AT_COL, UV_SET_COL } from "../src/scene/uv.ts";
-import { EDGE_LAYERS, FACE_LAYERS } from "../src/kernel/layers.ts";
 import { MeshKernel, type EdgeColumn, type EdgeOrigin } from "../src/mesh/mesh-kernel.ts";
 import { edgeColumnValues } from "../src/mesh/columns.ts";
 import type { ColumnDef } from "../src/attr/column-def.ts";
 import { addBox } from "../src/mesh/ops/index.ts";
 
 describe("元素页的显示名（app/attribute-names.ts）", () => {
-  it("每个保留名、贴图坐标两列、硬表面每个知名层都有显示名；网格体的带原名、硬表面的不带；不认识的原样显示", () => {
-    for (const d of [...RESERVED_EDGE, ...RESERVED_FACE, UV_SET_COL, UV_AT_COL]) { assert(!!MESH_NAMES[d.id], `${d.id} 没有显示名`); eq(meshAttrName(d.id).code, d.id); }
-    for (const n of EDGE_LAYERS) assert(!!BREP_NAMES[`edge:${n}`], `硬表面边层 ${n} 没有显示名`);
-    for (const n of FACE_LAYERS) assert(!!BREP_NAMES[`face:${n}`], `硬表面面层 ${n} 没有显示名`);
-    eq(JSON.stringify(meshAttrName("my_weight")), JSON.stringify({ label: "my_weight", code: null }), "文件里带来的不认识的列 = 原样的名字");
-    eq(brepAttrName("edge", "plugin:x"), "plugin:x");
-    eq(brepAttrName("face", "material"), "材质（正面）"); eq(brepAttrName("face", "materialBack"), "材质（背面）"); eq(meshAttrName("material_index").label, "材质");
+  it("保留名表里每个名字（两个种类）、贴图坐标两列都有显示名，带原名；不认识的原样显示", () => {
+    for (const id of [...RESERVED.map((r) => r.id), UV_SET_COL.id, UV_AT_COL.id]) { assert(!!ATTR_NAMES[id], `${id} 没有显示名`); eq(attrName(id).code, id); }
+    eq(JSON.stringify(attrName("my_weight")), JSON.stringify({ label: "my_weight", code: null }), "文件里带来的不认识的列 = 原样的名字");
+    eq(attrName("material_index").label, "材质"); eq(attrName("hide_edge").label, "隐藏"); eq(attrName("hide_poly").label, "隐藏");
   });
-  it("同一个意思同一个名字：同一个显示名底下的名字（两边合起来）正好是 SYNONYMS 登记的那一组；没登记的显示名只许对一个名字", () => {
+  it("同一个意思同一个名字：同一个显示名底下的列名正好是 SAME_LABEL 登记的那一组；没登记的显示名只许对一个列名", () => {
     const byLabel = new Map<string, string[]>();
-    for (const [id, l] of Object.entries(MESH_NAMES)) byLabel.set(l, [...(byLabel.get(l) ?? []), `mesh:${id}`]);
-    for (const [id, l] of Object.entries(BREP_NAMES)) byLabel.set(l, [...(byLabel.get(l) ?? []), `brep:${id}`]);
+    for (const [id, l] of Object.entries(ATTR_NAMES)) byLabel.set(l, [...(byLabel.get(l) ?? []), id]);
     for (const [label, ids] of byLabel) {
-      const syn = SYNONYMS.find((x) => x.label === label);
+      const syn = SAME_LABEL.find((x) => x.label === label);
       if (!syn) { eq(ids.length, 1, `「${label}」对了好几个名字（${ids.join("、")}）却没登记成同义`); continue; }
-      eq([...ids].sort().join(), [...syn.mesh.map((x) => `mesh:${x}`), ...syn.brep.map((x) => `brep:${x}`)].sort().join(), `「${label}」底下的名字和登记的不一样`);
+      eq([...ids].sort().join(), [...syn.ids].sort().join(), `「${label}」底下的名字和登记的不一样`);
     }
-    for (const syn of SYNONYMS) assert(byLabel.has(syn.label), `登记的「${syn.label}」两张表里都没用`);
+    for (const syn of SAME_LABEL) assert(byLabel.has(syn.label), `登记的「${syn.label}」表里没用`);
   });
   it("类型、大小的说法", () => {
     eq(typeSay("bool"), "是 / 否"); eq(typeSay("int"), "整数"); eq(typeSay("floats:2"), "2 个小数");

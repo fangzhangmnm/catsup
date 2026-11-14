@@ -68,7 +68,7 @@ function randomStep(k: Kernel, rnd: () => number): void {
     } else if (r < 0.42 && fs.length) k.pushPull(fs[Math.floor(rnd() * fs.length)].id, q((rnd() - 0.3) * 1.2));
     else if (r < 0.52) k.eraseEdges([es[Math.floor(rnd() * es.length)].id]);
     else if (r < 0.64 && vs.length) { const v = vs[Math.floor(rnd() * vs.length)]; k.moveVertices([{ id: v.id, to: P(v.x + q((rnd() - 0.5) * 0.3), v.y + q((rnd() - 0.5) * 0.3), v.z + q((rnd() - 0.5) * 0.3)) }]); }
-    else if (r < 0.78) { const ids = es.filter(() => rnd() < 0.3).map((e) => e.id); const on = rnd() < 0.6; k.setEdgeLayer("soft", ids, on); k.setEdgeLayer("smooth", ids, on); }
+    else if (r < 0.78) { const ids = es.filter(() => rnd() < 0.3).map((e) => e.id); const on = rnd() < 0.6; k.setEdgeFlag("soft", ids, on); k.setEdgeFlag("smooth", ids, on); }
     else if (r < 0.9 && fs.length) k.setFaceMaterial([fs[Math.floor(rnd() * fs.length)].id], Math.floor(rnd() * 3), rnd() < 0.5 ? [rnd() < 0.5 ? 0 : 1] : undefined);
     else if (fs.length) k.setFaceHidden?.([fs[Math.floor(rnd() * fs.length)].id], rnd() < 0.5);
   } catch { /* 被拒绝的操作照样核 */ }

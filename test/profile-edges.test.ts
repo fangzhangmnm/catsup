@@ -54,11 +54,11 @@ describe("SU 轮廓线判定（F-87）", () => {
     const P = (x: number, y: number, z: number): Pt3 => ({ x, y, z });
     k.addEdges([[P(0, 0, 0), P(1, 0, 0)], [P(1, 0, 0), P(1, 1, 0)], [P(1, 1, 0), P(0, 1, 0)], [P(0, 1, 0), P(0, 0, 0)], [P(0, 0, 0), P(1, 1, 0)]]);
     const diag = k.edges().find((e) => { const a = k.graph.pt(e.a), b = k.graph.pt(e.b); return Math.abs(a.x - a.y) < 1e-9 && Math.abs(b.x - b.y) < 1e-9; })!;
-    k.setEdgeLayer("soft", [diag.id], true);
+    k.setEdgeFlag("soft", [diag.id], true);
     eq(buildEdgeRec(k, diag.id)?.flag, 2 + CONTOUR_ONLY, "软边进、旗 = 两张面 + CONTOUR_ONLY");
     const side = k.edges().find((e) => e.id !== diag.id)!;
     eq(buildEdgeRec(k, side.id)?.flag, 1, "普通边界边旗不变");
-    k.setEdgeLayer("hidden", [side.id], true);
+    k.setEdgeFlag("hide_edge", [side.id], true);
     assert(k.isEdgeHidden(side.id), "藏上了"); eq(buildEdgeRec(k, side.id), null, "藏起来的边不进");
   });
 });

@@ -9,6 +9,7 @@ import { mixCorners, quantize, samplePolygon, type Tri } from "../src/attr/sampl
 import { RESERVED, isReservedName, mustReserved, reservedColumn } from "../src/attr/reserved.ts";
 import { HIDE_EDGE, HIDE_POLY, MATERIAL_INDEX, RESERVED_EDGE, RESERVED_FACE, SHARP_EDGE, SMOOTH, SOFT, UV_SEAM } from "../src/mesh/reserved-columns.ts";
 import { checkColumnDef } from "../src/mesh/columns.ts";
+import { checkBrepColumnDef } from "../src/kernel/columns.ts";
 import type { Pt3 } from "../src/kernel/geom.ts";
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, enc: string): string; statSync(p: string): { isDirectory(): boolean } };
 
@@ -99,7 +100,7 @@ describe("src/attr/：并成", () => {
 describe("src/attr/：保留名和声明", () => {
   it("表里每个名字只出现一次、每个种类那一份都合规矩；自由网格的七个声明 = 表里生成的那一份（同一个对象）", () => {
     eq(new Set(RESERVED.map((r) => r.id)).size, RESERVED.length, "名字不重复");
-    for (const r of RESERVED) for (const k of ["mesh", "brep"] as const) { const d = reservedColumn(k, r.id); if (d) { checkColumnDefBasics(d); checkColumnDef(d); } }
+    for (const r of RESERVED) for (const k of ["mesh", "brep"] as const) { const d = reservedColumn(k, r.id); if (d) { checkColumnDefBasics(d); if (k === "mesh") checkColumnDef(d); else checkBrepColumnDef(d); } }   // 每个种类用自己内核的那一道（刀 2a 起硬表面那一份有面的一侧）
     for (const d of [HIDE_POLY, MATERIAL_INDEX, SHARP_EDGE, SMOOTH, SOFT, UV_SEAM, HIDE_EDGE]) assert(d === reservedColumn("mesh", d.id) && d === mustReserved("mesh", d.id), `${d.id} 不是表里那一份`);
     const meshNames = RESERVED.filter((r) => r.per.mesh).map((r) => r.id).sort();
     eq([...RESERVED_FACE, ...RESERVED_EDGE].map((d) => d.id).sort().join(","), meshNames.join(","), "自由网格的名单和表对得上");

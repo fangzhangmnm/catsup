@@ -19,6 +19,7 @@ export function copyPayloadOf(k: Kernel, XL: Xform, entities: { faces: readonly 
     faces: snap.faces.map((f) => [f.outer.map((i) => P[i]), ...f.holes.map((h) => h.map((i) => P[i]))]),
     wires: snap.edges.filter(([a, b]) => !inFace.has(a < b ? `${a}-${b}` : `${b}-${a}`)).map(([a, b]) => [P[a], P[b]] as [Pt3, Pt3]),
     edgeSegs,
-    faceLayers: lp.faceLayers,
+    faceVals: lp.faceVals,
+    defs: lp.defs,
   };
 }

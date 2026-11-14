@@ -186,7 +186,8 @@ describe("粘贴的材质对照表（家规「编号只当对照表的代号」�
   it("载荷面上是对照表的编号，不是文档下标", () => {
     const { p } = copyPainted();
     eq(p.materials?.length, 1); eq(p.materials?.[0].name, "红");
-    assert(p.brep!.faceLayers!.material!.every((v) => v === 0 || v === -1), `编号 = 表的下标：${p.brep!.faceLayers!.material}`);
+    const front = p.brep!.columns!.find((c) => c.def.id === "material_index")!.data.filter((_, i) => i % 2 === 0);
+    assert(front.every((v) => v === 0 || v === -1), `编号 = 表的下标：${front}`);
   });
   it("拷贝 → 清理材质（下标全挪）→ 粘贴：还是红的", () => {
     const { s, p } = copyPainted();
@@ -210,7 +211,8 @@ describe("粘贴的材质对照表（家规「编号只当对照表的代号」�
   });
   it("老复现包的 paste 没有对照表：编号照旧当文档下标", () => {
     const { s, p, red } = copyPainted();
-    const raw = { ...p.brep!, faceLayers: { material: p.brep!.faceLayers!.material!.map((v) => (v >= 0 ? red : -1)) } };
+    const mat = p.brep!.columns!.find((c) => c.def.id === "material_index")!;
+    const raw = { ...p.brep!, columns: [...p.brep!.columns!.filter((c) => c.def.on === "edge"), { def: mat.def, data: mat.data.map((v, i) => (i % 2 === 0 && v >= 0 ? red : -1)) }] };
     const s2 = applyOp(s, { op: "paste", at: rootAt(s), brep: raw }).scene;
     assert(paintedNames(s2).includes("红"));
   });

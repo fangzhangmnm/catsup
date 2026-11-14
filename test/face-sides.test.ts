@@ -37,7 +37,8 @@ function drawnBox(front: Pt3 = UP, dir = 1): Scene {
   applyOp(s, { op: "pushpull", at: root(s), face: faceKey(k, f), dist: dir * Math.sign(n.z), front });
   return s;
 }
-const layersOf = (k: Kernel): string => JSON.stringify(k.toBrep().faceLayers ?? null);
+/** 面上 / 面的一侧的列（刀 2a 以前 = 面层）；一列都没有 = "null"。 */
+const layersOf = (k: Kernel): string => { const c = k.toBrep().columns?.filter((x) => x.def.on !== "edge"); return JSON.stringify(c?.length ? c : null); };
 
 describe("新面的两侧（§9.2-D + §9.2½ ③）", () => {
   it("没邻面看 front：法向同号那侧 = 正面（不写），另一侧 = 默认背面；槽表开一格内置", () => {

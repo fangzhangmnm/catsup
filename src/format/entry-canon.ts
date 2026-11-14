@@ -12,19 +12,26 @@ import type { Guid } from "../identity/guid.ts";
 import type { CarriedJson, DefinitionDoc, MaterialDoc, MeshDoc, TextureDoc } from "./document.ts";
 
 const byKey = <T>(xs: readonly T[], key: (x: T) => string): T[] => { const keyed = xs.map((x) => [key(x), x] as const); keyed.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)); return keyed.map((k) => k[1]); };
-const MATERIAL_LAYERS = new Set(["material", "materialBack"]);
 const um = (p: Pt3): readonly [number, number, number] => [toUm(p.x), toUm(p.y), toUm(p.z)];
 
 function canonBrep(snap: BrepSnapshot, slotGuid: (slot: number) => Guid | null): unknown {
-  const { vertices: _v, edges: _e, planes: _p, faces: _f, edgeLayers: _el, faceLayers: _fl, curves: _c, ...rest } = snap;   // rest = 将来加的字段
-  const c = canonicalize(snap), layers = Object.entries(c.faceLayers ?? {});
+  const { vertices: _v, edges: _e, planes: _p, faces: _f, columns: _cols, curves: _c, ...rest } = snap;   // rest = 将来加的字段
+  // 列（筑基第一步刀 2a）：canonicalize 已按写盘的边序 / 面序排好、去掉整列缺省的；声明一起比（同名不同声明 = 不一样）。material_index 的槽号换成材质 GUID。
+  const c = canonicalize(snap), cols = byKey([...(c.columns ?? [])], (x) => x.def.id);
+  const out = (id: string, v: number): unknown => (id === "material_index" ? slotGuid(v) : v);
   const faces = c.faces.map((f, i) => {
     const on: Record<string, unknown> = {};
-    for (const [name, values] of layers) { const v = values[i]; if (v >= 0) on[name] = MATERIAL_LAYERS.has(name) ? slotGuid(v) : v; }
+    for (const col of cols) {
+      const { id, on: dom, fill } = col.def;
+      if (dom === "face") { const v = col.data[i]; if (v !== fill) on[id] = out(id, v); }
+      else if (dom === "faceSide") for (const side of [0, 1]) { const v = col.data[i * 2 + side]; if (v !== fill) on[`${id}:${side}`] = out(id, v); }
+    }
     return { outer: f.outer, holes: f.holes, layers: on };
   });
+  const edgeColumns: Record<string, unknown> = {};
+  for (const col of cols) if (col.def.on === "edge") { const at: [number, number][] = []; col.data.forEach((v, i) => { if (v !== col.def.fill) at.push([i, v]); }); edgeColumns[col.def.id] = at; }
   const curves = (c.curves ?? []).map((cv) => { if (!cv.params) return cv; const { center, radius, normal: _n, xaxis: _x, ...more } = cv.params; return { ...cv, params: { ...more, center: um(center), radius: toUm(radius) } }; });
-  return { ...rest, vertices: c.vertices.map(um), edges: c.edges, faces: byKey(faces, (f) => f.outer.join()), edgeLayers: c.edgeLayers ?? {}, curves };
+  return { ...rest, vertices: c.vertices.map(um), edges: c.edges, faces: byKey(faces, (f) => f.outer.join()), columnDefs: cols.map((x) => x.def), edgeColumns, curves };
 }
 
 /** 网格体：点的下标原样（可能有重合的点，按坐标认会把「焊了」和「没焊」判成一样）；面从最小下标起转、面和边标记排序（存盘重开只会换这两样的序）；角上的列跟着面转（1-2½；施工单十八：列 = columns）。 */

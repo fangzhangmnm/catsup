@@ -24,7 +24,7 @@ function scene(): Kernel {
 const canon = (k: Kernel): string => JSON.stringify({
   brep: k.toBrep(), faces: k.faces().map((f) => [f.id, f.planeId, f.outer.vids, f.holes.map((h) => h.vids)]),
   verts: k.vertices().map((v) => [v.id, v.x, v.y, v.z, [...v.edges]]), edges: k.edges().map((e) => [e.id, e.a, e.b, [...e.faceLinks]]),
-  layers: k.edgeLayers.names().sort().map((n) => [n, [...k.edgeLayers.layer(n)]]), curves: k.curves().map((c) => [c.id, c.kind, c.closed, c.edges, c.params ?? null]),
+  layers: k.columns.defs().map((d) => d.id).sort().map((n) => [n, k.columns.keysOf(n).sort((a, b) => a - b)]), curves: k.curves().map((c) => [c.id, c.kind, c.closed, c.edges, c.params ?? null]),
   events: k.log().length, next: [k.graph.nextVertexId, k.graph.nextEdgeId],
 });
 function randomVerb(r: () => number, k: Kernel): (x: Kernel) => void {
@@ -33,7 +33,7 @@ function randomVerb(r: () => number, k: Kernel): (x: Kernel) => void {
   if (x < 0.55 && fs.length) { const f = pick(fs), dist = q((r() - 0.5) * 0.8) || 0.2; return (t) => { if (t.face(f.id)) t.pushPull(f.id, dist); }; }
   if (x < 0.75 && vs.length > 1) { const a = pick(vs), b = pick(vs); return (t) => { if (a.id !== b.id) t.addEdges([[P(a.x, a.y, a.z), P(b.x, b.y, b.z)]]); }; }
   if (x < 0.9 && es.length) { const e = pick(es); return (t) => { if (t.graph.hasEdge(e.id)) t.eraseEdges([e.id]); }; }
-  const e = pick(es); return (t) => { if (t.graph.hasEdge(e.id)) t.setEdgeLayer("soft", [e.id], true); };
+  const e = pick(es); return (t) => { if (t.graph.hasEdge(e.id)) t.setEdgeFlag("soft", [e.id], true); };
 }
 
 describe("内核差量（A3）：提交 = 影子换真身，差量自反", () => {

@@ -30,7 +30,12 @@ import { type Edge, type EdgeId, type FaceId, type Vertex, type VertexId, Planar
 import { type Face, type FaceEvent, FaceStore } from "./face-lifecycle.ts";
 import { PlaneRegistry } from "./planes.ts";
 import { type Image, type ImageTable, type Seg3, ringsOf, settle, translateImage, collinear2, dissolveAt } from "./settle.ts";
-import { CAP_EXCLUDE, EdgeLayers, FaceLayers, MAT_BACK, MAT_FRONT, riserLayers } from "./layers.ts";
+import { BrepColumns, type BrepColumnSnap, type ColumnSource, type FaceVals } from "./columns.ts";
+import { CAP_EXCLUDE, riserLayers } from "./policy.ts";
+import { mergeDefaultBack } from "./face-sides.ts";
+import type { ColumnDef, Domain } from "../attr/column-def.ts";
+import type { AttributeHost } from "../attr/host.ts";
+import { mustReserved, reservedColumn } from "../attr/reserved.ts";
 import { type Curve, type CurveId, type CurveParams, type CurveSpec, CurveRegistry } from "./curves.ts";
 import { planWeld } from "./weld.ts";
 import { alignClosedPath, dedupeRing, simplifyPath, sweepStations } from "./sweep.ts";
@@ -41,7 +46,8 @@ export type { Edge, EdgeId, FaceId, Vertex, VertexId } from "./topology.ts";
 export type { Pt, Pt3 } from "./geom.ts";
 export type { PlaneId, PlaneRec } from "./planes.ts";
 export type { Image, ImageTable, Seg3 } from "./settle.ts";
-export { EDGE_LAYERS, FACE_LAYERS, EdgeLayers, FaceLayers } from "./layers.ts";
+export { BrepColumns } from "./columns.ts";
+export type { BrepColumnSnap, ColumnsDelta, FaceVals } from "./columns.ts";
 export type { Curve, CurveId, CurveKind, CurveParams, CurveSpec } from "./curves.ts";
 
 /** API 取点：z 缺省 = 0（2D 场景/测试直接传 {x,y}）。 */
@@ -59,6 +65,10 @@ export interface HitResult { vertex?: VertexId; edge?: EdgeId; face?: FaceId; }
  */
 /** 跟随站点粘连容差（米）：见 _stickyStations。SU 合并容差 ≈ 25 µm；取 10 µm，比 1 µm 格点噪声放大后的 ~1–2 µm 宽一个量级，比任何真实轮廓细节窄三个量级。 */
 const SWEEP_STICKY = 1e-5;
+/** 硬表面的保留名（attr/reserved.ts 的 brep 那一份）：列容器构造时传进去，核心自己不认名字（施工单 3.6）。 */
+const brepResolve = (id: string): ColumnDef | null => reservedColumn("brep", id);
+/** 面两侧的材质槽（挂在面的一侧，缺省 −1 = 没有槽 = 默认正面）。 */
+const MAT = mustReserved("brep", "material_index");
 export const CREASE_COS_MAX = 0.1;
 
 /**
@@ -73,10 +83,11 @@ export interface BrepSnapshot {
   readonly edges: readonly (readonly [number, number])[];
   readonly planes: readonly PlaneParams[];
   readonly faces: readonly { readonly plane: number; readonly outer: readonly number[]; readonly holes: readonly (readonly number[])[] }[];
-  /** 边属性层：名字 → 有标记的边下标（soft / curve / smooth / hidden…；layers.ts）。缺省 = 无。 */
-  readonly edgeLayers?: Readonly<Record<string, readonly number[]>>;
-  /** 面属性层：名字 → 每面一个整数（与 faces 对齐；−1 = 无）。material = definition 槽号。 */
-  readonly faceLayers?: Readonly<Record<string, readonly number[]>>;
+  /**
+   * 列（筑基第一步刀 2；kernel/columns.ts）：声明 + 稠密数据（边 = edges 的先后；面 = faces；面的一侧 = 面序 × 2 + 哪一侧）。
+   * 这批图元上全是缺省值的列不写。缺省 = 一列都没有。名字照保留名表（soft / curve / smooth / hide_edge / fold 在边上，hide_poly 在面上，material_index 在面的一侧）。
+   */
+  readonly columns?: readonly BrepColumnSnap[];
   /** 曲线（0.10，契约 §5 brep.curves）：有序边下标 + 种类 + 闭合 + 圆弧参数（本地坐标，米）。缺省 = 无。 */
   readonly curves?: readonly { readonly edges: readonly number[]; readonly kind: "circle" | "arc" | "polyline"; readonly closed: boolean; readonly params?: CurveParams }[];
 }
@@ -86,7 +97,6 @@ import type { GraphSource } from "./topology.ts";
 import type { FaceSource } from "./face-lifecycle.ts";
 import type { PlaneSource } from "./planes.ts";
 import type { CurveSource } from "./curves.ts";
-import type { EdgeLayerSource, FaceLayerSource } from "./layers.ts";
 import type { ChangeSet } from "./change-log.ts";
 import { type KernelDelta, type TouchedIds, DeltaSource } from "./delta.ts";
 import type { PlaneId as DeltaPlaneId, PlaneRec as DeltaPlaneRec } from "./planes.ts";
@@ -94,15 +104,18 @@ import type { Ring as DeltaRing } from "./facefind.ts";
 /** 倒带后 rev 取的新值（进程内单调；缓存键不许回绕）。 */
 let revClock = 0;
 
-export class Kernel {
+export class Kernel implements AttributeHost {
   private _graph = new PlanarGraph();
   private store = new FaceStore();
   private eventLog: FaceEvent[] = [];
   private planes = new PlaneRegistry();
-  /** 边属性层登记处（soft / curve / smooth / hidden；规则全在 layers.ts）。 */
-  edgeLayers = new EdgeLayers();
-  /** 面属性层登记处（material = definition 槽号；按事件血缘继承）。 */
-  faceLayers = new FaceLayers();
+  /** 列（边 / 面 / 面的一侧上的数据；规矩全在 kernel/columns.ts，核心不认名字）。 */
+  columns = new BrepColumns(brepResolve);
+  /**
+   * 这个定义里哪个槽号是内置默认背面（−1 = 没开过）。内核不懂槽表，指令层（editor/ops.ts poolOf）每条指令前告诉它：只在并面时用（kernel/face-sides.ts mergeDefaultBack）。
+   * clone 一起拷（预演影子并面时也认得默认背面，Fable 审 ID-2b 2026-11-04）；swapTablesWith 一起换（以前它住在面层登记处里，跟着表走）。
+   */
+  backSlot = -1;
   /** 曲线登记处（0.10）：一串有序边 = 一个实体，可带圆弧参数；结算机经像表钩子维护。 */
   private curveReg = new CurveRegistry();
   /**
@@ -110,13 +123,13 @@ export class Kernel {
    * 副本（clone）的日志 fork 自原件、从拷贝那一刻的号起记 → 副本的日志 = 「这次预演改了什么」；族谱 = changes.lineage()（只引用祖先日志的数据，不引用内核）。
    */
   changes = new ChangeLog();
-  private attachLog(): void { this._graph.log = this.changes; this.store.log = this.changes; this.edgeLayers.log = this.changes; this.faceLayers.log = this.changes; }
+  private attachLog(): void { this._graph.log = this.changes; this.store.log = this.changes; this.columns.log = this.changes; }
   /** 池版本号：每个改写动词 +1（渲染 / 合成视图按池缓存的键；#22 池级局部性）。clone 继承当前值（副本从同一代起算）。 */
   private _rev = 0;
   get rev(): number { return this._rev; }
   /** 便利视图：软边集（不画线）/ 曲线成员边集（圆 / 弧近似边，画线；推拉侧棱软）。 */
-  get soft(): Set<EdgeId> { return this.edgeLayers.layer("soft"); }
-  get curve(): Set<EdgeId> { return this.edgeLayers.layer("curve"); }
+  get soft(): ReadonlySet<EdgeId> { return this.columns.edgeSet("soft"); }
+  get curve(): ReadonlySet<EdgeId> { return this.columns.edgeSet("curve"); }
   /** coplanarity 容差 τ——头号 UX 旋钮（drill L297）。只管平面分组/归属；几何保持精确共面。 */
   readonly coplanarTol: number;
   /** 结算模式：local = 影响域局部结算（默认）；global = 全平面全膜（差分 oracle 用，结果必须与 local 逐字相同——立宪页 §3「局部性定理」）。 */
@@ -156,7 +169,7 @@ export class Kernel {
     return st.map((S) => S.map((r) => r.map((p) => { const hit = find(p); if (hit) return { ...hit }; const q = { ...p }; add(q); return q; })));
   }
   private _settle(table: ImageTable): FaceEvent[] {
-    return settle(this.graph, this.store, this.planes, this.coplanarTol, { ...table, curves: this.curveReg }, { global: this.settleMode === "global" });
+    return settle(this.graph, this.store, this.planes, this.coplanarTol, { ...table, columns: this.columns, curves: this.curveReg }, { global: this.settleMode === "global" });
   }
 
   /** 只读窥视用（渲染/测试断言）；改图必须走下面的批量 mutations。 */
@@ -213,8 +226,7 @@ export class Kernel {
     k.store.rebuildFaceLinks(g);
     for (const v of g.vertices()) if (v.edges.size === 0) fail(`vertex ${v.id} is isolated`);
     const edgeIds = g.edges().map((e) => e.id);
-    k.edgeLayers = EdgeLayers.fromIndex(snap.edgeLayers, edgeIds, fail);
-    k.faceLayers = FaceLayers.fromIndex(snap.faceLayers, faceIds);
+    k.columns = BrepColumns.fromSnapshot(snap.columns, edgeIds, faceIds, brepResolve, fail);
     k.curveReg = CurveRegistry.fromIndex(g, snap.curves, edgeIds, fail);
     k.attachLog(); k.changes.invalidate();   // 整批装载：之前的号一律「不知道」（消费方全量建）
     return k;
@@ -230,8 +242,7 @@ export class Kernel {
       r.edges.map((d) => vIdx.get(d.forward ? this.graph.edge(d.edge).a : this.graph.edge(d.edge).b)!);
     const es = this.graph.edges();
     const fs = this.store.faces();
-    const edgeLayers = this.edgeLayers.toIndex(es.map((e) => e.id));
-    const faceLayers = this.faceLayers.toIndex(fs.map((f) => f.id));
+    const columns = this.columns.toSnapshot(es.map((e) => e.id), fs.map((f) => f.id));
     const curves = this.curveReg.toIndex(es.map((e) => e.id));
     return {
       coplanarTol: this.coplanarTol,
@@ -239,8 +250,7 @@ export class Kernel {
       edges: es.map((e) => [vIdx.get(e.a)!, vIdx.get(e.b)!] as const),
       planes: planeIds.map((id) => this.planes.rec(id).plane),
       faces: fs.map((f) => ({ plane: pIdx.get(f.planeId)!, outer: ringVids(f.outer), holes: f.holes.map(ringVids) })),
-      ...(edgeLayers ? { edgeLayers } : {}),
-      ...(faceLayers ? { faceLayers } : {}),
+      ...(columns ? { columns } : {}),
       ...(curves ? { curves } : {}),
     };
   }
@@ -261,7 +271,7 @@ export class Kernel {
     const d = this.changes.since(mark.seq);
     if (!d) return null;
     const ids = this.touchedClosure(d, base);
-    this.restoreFromSource(base._graph, base.store, base.planes, base.curveReg, base.edgeLayers, base.faceLayers, ids, mark.events, base._rev);
+    this.restoreFromSource(base._graph, base.store, base.planes, base.curveReg, base.columns, ids, mark.events, base._rev);
     return { verts: ids.V.size, edges: ids.E.size, faces: ids.F.size };
   }
   /**
@@ -287,13 +297,12 @@ export class Kernel {
     for (const reg of [this.curveReg, other.curveReg]) for (const id of reg.ids()) if (id >= cMin) C.add(id);
     return { V, E, F, P, C };
   }
-  private restoreFromSource(g: GraphSource, fs: FaceSource, ps: PlaneSource, cs: CurveSource, el: EdgeLayerSource, fl: FaceLayerSource, ids: TouchedIds, events: number, otherRev: number): void {
+  private restoreFromSource(g: GraphSource, fs: FaceSource, ps: PlaneSource, cs: CurveSource, cols: ColumnSource, ids: TouchedIds, events: number, otherRev: number): void {
     this._graph.restoreFrom(g, ids.V, ids.E);
     this.store.restoreFrom(fs, ids.F);
     this.planes.restoreFrom(ps, ids.P);
     this.curveReg.restoreFrom(cs, ids.E, ids.C);
-    this.edgeLayers.restoreFrom(el, ids.E);
-    this.faceLayers.restoreFrom(fl, ids.F);
+    this.columns.restoreFrom(cols, ids.E, ids.F);
     this.eventLog.length = Math.min(this.eventLog.length, events);
     // 恢复的记录也要记进改动日志（2026-10-27 Claude Opus 5.5；user「硬表面建模在拖动矩形的时候显示也不对，有退化」「move的显示也有问题」）：
     // 各表的 restoreFrom 绕过了记账回调，渲染缓存按日志增量重建 → 上一帧预演改过、这一帧倒回去的面没人通知 → 屏幕上留着上一帧的残影。倒带（预演）和撤销（applyDelta）共用这里。
@@ -313,15 +322,14 @@ export class Kernel {
     const planes = new Map<DeltaPlaneId, DeltaPlaneRec | null>(); for (const p of ids.P) planes.set(p, this.planes.planeOrNull(p) ?? null);
     const curves = new Map<CurveId, Curve | null>(); for (const c of ids.C) { const r = this.curveReg.curve(c); curves.set(c, r ? { ...r, edges: [...r.edges], ...(r.params ? { params: { ...r.params } } : {}) } : null); }
     const curveOfEdge = new Map<EdgeId, CurveId | null>(); for (const e of ids.E) curveOfEdge.set(e, this.curveReg.curveOf(e) ?? null);
-    const edgeLayers = new Map<string, Map<EdgeId, boolean>>(); for (const n of this.edgeLayers.edgeLayerNames()) { const m = new Map<EdgeId, boolean>(); for (const e of ids.E) m.set(e, this.edgeLayers.has(n, e)); edgeLayers.set(n, m); }
-    const faceLayers = new Map<string, Map<FaceId, number | null>>(); for (const n of this.faceLayers.faceLayerNames()) { const m = new Map<FaceId, number | null>(); for (const f of ids.F) m.set(f, this.faceLayers.get(n, f) ?? null); faceLayers.set(n, m); }
-    return { ids, verts, edges, faces, planes, curves, curveOfEdge, edgeLayers, faceLayers, nextVertexId: g.nextVertexId, nextEdgeId: g.nextEdgeId, nextFaceId: this.store.nextFaceId, nextPlaneId: this.planes.nextPlaneId, nextCurveId: this.curveReg.nextCurveId, removedEdges: [...g.removedEdges()], removedFaces: [...this.store.removedFaces()], planeBucketWidth: this.planes.bucketWidth, planePending: [...this.planes.pendingRecs()], events: this.eventLog.length };
+    const columns = this.columns.extract(ids.E, ids.F);
+    return { ids, verts, edges, faces, planes, curves, curveOfEdge, columns, nextVertexId: g.nextVertexId, nextEdgeId: g.nextEdgeId, nextFaceId: this.store.nextFaceId, nextPlaneId: this.planes.nextPlaneId, nextCurveId: this.curveReg.nextCurveId, removedEdges: [...g.removedEdges()], removedFaces: [...this.store.removedFaces()], planeBucketWidth: this.planes.bucketWidth, planePending: [...this.planes.pendingRecs()], events: this.eventLog.length };
   }
   /** 应用差量（撤销 / 重做）：先抽现值作反向差量，再把内核写成 delta 的样子；自反。rev 取新值。 */
   applyDelta(delta: KernelDelta): KernelDelta {
     const inverse = this.extractDelta(delta.ids);
     const src = new DeltaSource(delta);
-    this.restoreFromSource(src, src, src, src, src, src, delta.ids, delta.events, this._rev);
+    this.restoreFromSource(src, src, src, src, src, delta.ids, delta.events, this._rev);
     return inverse;
   }
   /**
@@ -330,7 +338,7 @@ export class Kernel {
    */
   swapTablesWith(o: Kernel): void {
     [this._graph, o._graph] = [o._graph, this._graph]; [this.store, o.store] = [o.store, this.store]; [this.planes, o.planes] = [o.planes, this.planes];
-    [this.edgeLayers, o.edgeLayers] = [o.edgeLayers, this.edgeLayers]; [this.faceLayers, o.faceLayers] = [o.faceLayers, this.faceLayers]; [this.curveReg, o.curveReg] = [o.curveReg, this.curveReg];
+    [this.columns, o.columns] = [o.columns, this.columns]; [this.backSlot, o.backSlot] = [o.backSlot, this.backSlot]; [this.curveReg, o.curveReg] = [o.curveReg, this.curveReg];
     [this.eventLog, o.eventLog] = [o.eventLog, this.eventLog]; [this.changes, o.changes] = [o.changes, this.changes]; [this._rev, o._rev] = [o._rev, this._rev];
     this.attachLog(); o.attachLog();
   }
@@ -345,8 +353,8 @@ export class Kernel {
     k._graph = this._graph.clone();
     k.store = this.store.clone();
     k.planes = this.planes.clone();
-    k.edgeLayers = this.edgeLayers.clone();
-    k.faceLayers = this.faceLayers.clone();
+    k.columns = this.columns.clone();
+    k.backSlot = this.backSlot;
     k.curveReg = this.curveReg.clone();
     k._rev = this._rev;
     k.changes = this.changes.fork(); k.attachLog();
@@ -357,7 +365,7 @@ export class Kernel {
 
   /**
    * 构造手势：一批线段（Rect = 4 段）。opts.layers = 这批线落下的边带哪些边层；
-   * opts.curve = 这批线段（按给的顺序）是一条曲线：true = 无参数的闭合折线（旧接口），CurveSpec = 圆 / 弧（0.10）——落下的边带 curve 层并登记成一个实体。
+   * opts.curve = 这批线段（按给的顺序）是一条曲线：true = 无参数的闭合折线（旧接口），CurveSpec = 圆 / 弧（0.10）——落下的边带 curve 列并登记成一个实体。
    */
   addEdges(segs: readonly (readonly [PtIn, PtIn])[], opts?: { layers?: readonly string[]; curve?: boolean | CurveSpec }): FaceEvent[] {
     this._rev++;
@@ -367,7 +375,7 @@ export class Kernel {
     for (const n of names) layerSegs[n] = gesture;
     // 曲线登记与断点（线切过圆 = 两弧、画线碰到圆周 = 360° 弧、盒底边穿过圆 = 1/4 + 3/4）全在结算机尾声（settle ⑫ / curves.ts rechain），动词只提交规格
     const spec: CurveSpec | undefined = opts?.curve ? (typeof opts.curve === "object" ? opts.curve : { kind: "polyline", closed: true }) : undefined;
-    return this.emit(this._settle({ consumed: new Set(), images: [], gesture, edgeLayers: this.edgeLayers, layerSegs, faceLayers: this.faceLayers, ...(spec ? { newCurves: [{ segs: gesture, spec }] } : {}) }));
+    return this.emit(this._settle({ consumed: new Set(), images: [], gesture, layerSegs, ...(spec ? { newCurves: [{ segs: gesture, spec }] } : {}) }));
   }
 
   /** 擦边：裁决快照以批开始时的环结构为准，再统一删除（删除顺序无关）。擦到曲线的一段 = 整条曲线（SU；0.10）。 */
@@ -391,10 +399,10 @@ export class Kernel {
     const plan = planWeld(this, ids);
     if (typeof plan === "string") throw new Error(plan);
     this._rev++;
-    for (const cid of plan.curves) { const c = this.curveReg.curve(cid); if (c) for (const e of c.edges) this.edgeLayers.delete("curve", e); this.curveReg.explode(cid); }
+    for (const cid of plan.curves) { const c = this.curveReg.curve(cid); if (c) for (const e of c.edges) this.columns.setEdge("curve", e, 0); this.curveReg.explode(cid); }
     const c = this.curveReg.create(this.graph, plan.edges, plan.spec);
     if (!c) throw new Error("焊接：链没登记上（内部）");
-    for (const e of c.edges) this.edgeLayers.add("curve", e);
+    for (const e of c.edges) this.columns.setEdge("curve", e, 1);
     // 折线曲线里不留共轴接点（user 10-30「一条曲线里面共轴应该自动合并吧，之前软边也是这个语义，就是共面的自动合并而不是标软边」）：焊的时候顺手并掉；
     // 弧 / 圆的段是弧自己的，不动。两边面链接不同 / 两端已有边 = dissolveVertices 自己跳过。
     if (c.kind === "polyline") {
@@ -421,9 +429,9 @@ export class Kernel {
       if (!this.graph.hasVertex(vid)) continue;
       const c = collinear2(this.graph, vid);
       if (!c) continue;
-      if (dissolveAt(this.graph, this.store, c, this.edgeLayers, this.curveReg)) n++;
+      if (dissolveAt(this.graph, this.store, c, this.columns, this.curveReg)) n++;
     }
-    if (n) { const gone = this.graph.drainRemovedEdges(); this.edgeLayers.pruneIds(gone); this.curveReg.pruneEdges(this.graph, gone); }
+    if (n) { const gone = this.graph.drainRemovedEdges(); this.columns.pruneIds(gone); this.curveReg.pruneEdges(this.graph, gone); }
     return n;
   }
   /** A33 断口：二度共线、两边面链接相同、两端之间没边、两边不在同一条弧 / 圆里的顶点（= 一根直线中间断了一截，溶解得掉；同一条折线曲线里的也算，10-30）。 */
@@ -443,7 +451,7 @@ export class Kernel {
     for (const id of ids) {
       const c = this.curveReg.curve(id);
       if (!c) continue;
-      for (const e of c.edges) this.edgeLayers.delete("curve", e);
+      for (const e of c.edges) this.columns.setEdge("curve", e, 0);
       this.curveReg.explode(id);
     }
     return [];
@@ -461,7 +469,7 @@ export class Kernel {
    * ③ 像表 = 每张被牵连膜的环按新坐标读出（OR、继承自身）→ 结算机（planarize 自愈 / autofold 折 / 认领设面）。
    * 不注入手势 → 永不生膜（守恒律 by construction）。rotate / scale 同走此路（顶点映射不同）。
    */
-  moveVertices(moves: readonly { id: VertexId; to: PtIn }[], opts?: { /** 自动折面的折缝带哪些边层（DT87 工作流亚种；缺 = 硬边）。 */ creaseLayers?: readonly string[] }): FaceEvent[] {
+  moveVertices(moves: readonly { id: VertexId; to: PtIn }[], opts?: { /** 自动折面的折缝带哪几条布尔边列（DT87 工作流亚种；缺 = 硬边）。 */ creaseLayers?: readonly string[] }): FaceEvent[] {
     this._rev++;
     const targets = new Map<VertexId, Pt3>();
     for (const mv of moves) if (this.graph.hasVertex(mv.id)) targets.set(mv.id, quantize3(toPt3(mv.to)));
@@ -525,7 +533,7 @@ export class Kernel {
     const dirtyEdges = new Set<EdgeId>();
     for (const { id } of batch) if (this.graph.hasVertex(id)) for (const eid of this.graph.vertex(id).edges) dirtyEdges.add(eid);
     for (const sv of new Set(merged.values())) if (this.graph.hasVertex(sv)) for (const eid of this.graph.vertex(sv).edges) dirtyEdges.add(eid);
-    const events = this.emit(this._settle({ consumed: touched, images, edgeLayers: this.edgeLayers, faceLayers: this.faceLayers, dirtyEdges, ...(opts?.creaseLayers?.length ? { creaseLayers: opts.creaseLayers } : {}) }));
+    const events = this.emit(this._settle({ consumed: touched, images, dirtyEdges, ...(opts?.creaseLayers?.length ? { creaseLayers: opts.creaseLayers } : {}) }));
     // 软边两侧变 180° → 自动并掉（纪元账本 FM80，2026-10-27 Claude Fable 5.1；user「自动折硬边的话软边180自愈是不是还是可以加？关键还是看不见的180度软边的谜语人问题」）：
     //   只看本次碰到的边（挪过的顶点的邻边 = 局部性）；能并的（flatSoftMergeable：软边、恰两张不同的膜、同一平面、两侧材质相同、藏没藏相同、边本身没藏）→ 走擦边机的 MERGE（擦边 v0.15.4 起局部化，坦克 45 ms）。
     //   不限于自动折出来的（user：看不见又没视觉效果的软边 = 谜语人，不管谁画的）；没碰到的老 180° 软边归修复「清理碎渣」。写进 op 重放一致（在 moveVertices 内部）。
@@ -572,28 +580,28 @@ export class Kernel {
       return c <= CREASE_COS_MAX && c * Math.abs(dist) <= this.coplanarTol;   // 拉伸后离面量 ≤ τ 才褶
     };
     // 折线（DT87）：被推走的这块已经不在原来那个折面里了——它环上的折线退回普通边（工具层另有护栏先拦；这是内核的底线）
-    for (const r of [f.outer, ...f.holes]) for (const d of r.edges) this.edgeLayers.delete("fold", d.edge);
+    for (const r of [f.outer, ...f.holes]) for (const d of r.edges) this.columns.setEdge("fold", d.edge, 0);
     const consumed = new Set<FaceId>([id]);
     const images: Image[] = [];
     images.push({ rings: translateImage(ringsOf(g, f), delta), algebra: settleLanding ? "xor" : "or", inherit: id });
     const rewrite = new Map<FaceId, Set<EdgeId>>();
-    // 边层推拉策略（layers.ts EDGE_LAYER_POLICY）：帽边继承原边的全部层；侧棱按表（soft / curve / smooth → 侧棱 soft+smooth）
+    // 边列推拉策略（kernel/policy.ts EDGE_LAYER_POLICY）：帽边继承原边的全部布尔边列；侧棱按表（soft / curve / smooth → 侧棱 soft+smooth）
     const layerSegs: Record<string, Seg3[]> = {};
     const push = (n: string, sg: Seg3): void => { (layerSegs[n] ?? (layerSegs[n] = [])).push(sg); };
     let anyBare = false;
     for (const ring of [f.outer, ...f.holes]) {
-      const ringLayers = ring.edges.map((d) => this.edgeLayers.of(d.edge));
+      const ringLayers = ring.edges.map((d) => this.columns.edgeFlagsOf(d.edge));
       ring.edges.forEach((d, j) => {
         const e = g.edge(d.edge);
         const a = g.pt(d.forward ? e.a : e.b);
-        // 顶点 a 的侧棱：两侧环边（j−1、j）都带策略层才软（layers.ts riserLayers）
+        // 顶点 a 的侧棱：两侧环边（j−1、j）都带策略里的列才软（kernel/policy.ts riserLayers）
         for (const R of riserLayers(ringLayers[(j + ring.edges.length - 1) % ring.edges.length], ringLayers[j])) push(R, { a, b: add3(a, delta) });
       });
       for (const d of ring.edges) {
         const e = g.edge(d.edge);
         const a = g.pt(d.forward ? e.a : e.b), b = g.pt(d.forward ? e.b : e.a);
         const others = e.faceLinks.filter((x) => x !== id);
-        for (const L of this.edgeLayers.of(e.id)) if (!CAP_EXCLUDE.has(L)) push(L, { a: add3(a, delta), b: add3(b, delta) });
+        for (const L of this.columns.edgeFlagsOf(e.id)) if (!CAP_EXCLUDE.has(L)) push(L, { a: add3(a, delta), b: add3(b, delta) });
         // 接着长（自愈）= 旁边顺着推拉方向的侧面直接拉长；keepRing（「加边」，user 2026-10-25「pull可以选择加边（就是不自愈）」，SketchUp 按 Ctrl）= 一律新起侧面，原帽环留着
         if (!opts?.keepRing && others.length > 0 && others.every(parallel)) {
           for (const gid of others) { (rewrite.get(gid) ?? rewrite.set(gid, new Set()).get(gid)!).add(e.id); consumed.add(gid); }
@@ -632,7 +640,7 @@ export class Kernel {
         capCurves.push({ segs, spec: { kind: c.kind, closed: c.closed, ...(c.params ? { params: { ...c.params, center: add3(c.params.center, delta) } } : {}) } });
       }
     }
-    return this.emit(this._settle({ consumed, images, buryOrphans: true, edgeLayers: this.edgeLayers, layerSegs, faceLayers: this.faceLayers, newCurves: capCurves }));
+    return this.emit(this._settle({ consumed, images, buryOrphans: true, layerSegs, newCurves: capCurves }));
   }
 
   /**
@@ -658,7 +666,7 @@ export class Kernel {
     if (typeof st0 === "string") throw new Error(`followMe: ${st0}`);
     const st = this._stickyStations(st0);
     const ringEdges = [f.outer, ...f.holes].map((r) => r.edges.map((d) => d.edge));
-    const ringLayers = ringEdges.map((es) => es.map((e) => this.edgeLayers.of(e)));
+    const ringLayers = ringEdges.map((es) => es.map((e) => this.columns.edgeFlagsOf(e)));
     const attached = ringEdges.some((es) => es.some((e) => g.edge(e).faceLinks.length >= 2));
     const nSt = st.length, segs = opts.closed ? nSt : nSt - 1;
     const smooth = (i: number): boolean => !!smoothJoints?.[i];
@@ -710,7 +718,7 @@ export class Kernel {
         });
       }
     }
-    const events = this.emit(this._settle({ consumed, images, buryOrphans: true, edgeLayers: this.edgeLayers, layerSegs, faceLayers: this.faceLayers, newCurves: stationCurves }));
+    const events = this.emit(this._settle({ consumed, images, buryOrphans: true, layerSegs, newCurves: stationCurves }));
     if (opts.closed && attached && this.store.face(id)) events.push(...this.eraseFaces([id]));
     return events;
   }
@@ -718,11 +726,13 @@ export class Kernel {
   /**
    * 吸收外来几何（炸开 group / 粘贴 / 导入）：膜当像（OR、新 id）、裸边当线段，走结算机——与既有几何 sticky（切割 / 合并 / 共面 dedup）。
    * added 2026-10-21 by Claude Fable 5.1（group / component 纪元）
+   * opts.defs = 载荷带来的列声明（不是保留名的列要先声明才写得进；和这里已有的同名声明不一样 = 抛）；edgeSegs = 名字 → 这些段上的边写 1；faceVals = 每张面带的值（kernel/columns.ts FaceVals）。
    */
-  absorb(faces: readonly (readonly (readonly Pt3[])[])[], wires: readonly Seg3[], opts?: { edgeSegs?: Readonly<Record<string, readonly Seg3[]>>; faceLayers?: readonly (Readonly<Record<string, number>> | undefined)[]; curves?: readonly { segs: readonly Seg3[]; spec: CurveSpec }[] }): FaceEvent[] {
+  absorb(faces: readonly (readonly (readonly Pt3[])[])[], wires: readonly Seg3[], opts?: { edgeSegs?: Readonly<Record<string, readonly Seg3[]>>; faceVals?: readonly (FaceVals | undefined)[]; defs?: readonly ColumnDef[]; curves?: readonly { segs: readonly Seg3[]; spec: CurveSpec }[] }): FaceEvent[] {
     this._rev++;
-    const images: Image[] = faces.map((rings, i) => ({ rings: rings.map((r) => r.map((p) => ({ x: p.x, y: p.y, z: p.z }))), algebra: "or", ...(opts?.faceLayers?.[i] ? { face: opts.faceLayers[i] } : {}) }));
-    return this.emit(this._settle({ consumed: new Set(), images, wires, edgeLayers: this.edgeLayers, layerSegs: opts?.edgeSegs, faceLayers: this.faceLayers, newCurves: opts?.curves }));
+    for (const d of opts?.defs ?? []) this.columns.declare(d);
+    const images: Image[] = faces.map((rings, i) => ({ rings: rings.map((r) => r.map((p) => ({ x: p.x, y: p.y, z: p.z }))), algebra: "or", ...(opts?.faceVals?.[i] ? { face: opts.faceVals[i] } : {}) }));
+    return this.emit(this._settle({ consumed: new Set(), images, wires, layerSegs: opts?.edgeSegs, newCurves: opts?.curves }));
   }
 
   /** 全池变换（group 整体 move / rotate / scale）：全部顶点按 fn 映射，走 moveVertices（仿射保平面，planarize 无事）。曲线参数按 fn 重算：相似变换保圆，非均匀缩放 → polyline。 */
@@ -730,7 +740,7 @@ export class Kernel {
     this._rev++;
     // DT8 两个表面：结算机按身份像的绕向判「翻面」，这只对保持手性的变换成立；镜像（行列式 < 0）先把全部面两侧互换，结算机再按绕向换一次 = 面的侧跟着法向走
     const o = fn({ x: 0, y: 0, z: 0 }), ax = sub3(fn({ x: 1, y: 0, z: 0 }), o), ay = sub3(fn({ x: 0, y: 1, z: 0 }), o), az = sub3(fn({ x: 0, y: 0, z: 1 }), o);
-    if (dot3(cross3(ax, ay), az) < 0) for (const f of this.store.faces()) this.faceLayers.swapSides(f.id);
+    if (dot3(cross3(ax, ay), az) < 0) for (const f of this.store.faces()) this.columns.swapSides(f.id);
     const before = this.curveReg.curves().filter((c) => c.params).map((c) => ({ id: c.id, kind: c.kind, params: { ...c.params! } }));
     const events = this.moveVertices(this.graph.vertices().map((v) => ({ id: v.id, to: fn({ x: v.x, y: v.y, z: v.z }) })));
     for (const b of before) {
@@ -750,8 +760,10 @@ export class Kernel {
   vertices(): Vertex[] { return this.graph.vertices(); }
   edges(): Edge[] { return this.graph.edges(); }
   isSoft(id: EdgeId): boolean { return this.soft.has(id); }
-  /** 折线（DT87）：面内部的折痕——不画、点不中、两侧算一个面、明暗连续（layers.ts EDGE_LAYERS 注释）。 */
-  isFold(id: EdgeId): boolean { return this.edgeLayers.has("fold", id); }
+  /** 一条布尔边列里值是 1 的边（显示契约 scene/kernel-view.ts；没声明 = 空集）。 */
+  edgeSet(name: string): ReadonlySet<EdgeId> { return this.columns.edgeSet(name); }
+  /** 折线（DT87）：面内部的折痕——不画、点不中、两侧算一个面、明暗连续（attr/reserved.ts fold 那一行）。 */
+  isFold(id: EdgeId): boolean { return this.columns.edgeSet("fold").has(id); }
   /**
    * 擦这些边时，折线亚种（Blender，DT87：user「是否折还是破就是看是哪个版本的工具」「护栏做好」）怎么分：
    * fold = 恰好两张不共面的膜 → 变折线（两块并成一个面）；erase = 只有一张 / 没有膜，或两张共面 → 照常擦（和 SketchUp 亚种一样）；
@@ -774,7 +786,7 @@ export class Kernel {
     return out;
   }
   isCurve(id: EdgeId): boolean { return this.curve.has(id); }
-  isSmooth(id: EdgeId): boolean { return this.edgeLayers.has("smooth", id); }
+  isSmooth(id: EdgeId): boolean { return this.columns.edgeSet("smooth").has(id); }
   /**
    * 弯折角（度）：0 = 两张面平展连续，180 = 对折回去；不是恰好两膜 → null。「表面在这条边上弯了多少」一律用它（软化、到锐角为止、拍平候选、共面判定）。
    * 算法：两张面各自从这条边往面里面走的方向（面在有向边的左 / 右，由所在环相对平面法向的绕向定）的夹角 θ，弯折 = 180° − θ。
@@ -868,19 +880,19 @@ export class Kernel {
     this._rev++;
     ids.forEach((id, i) => {
       if (!this.store.face(id)) return;
-      for (const name of sides ? [sides[i] === 1 ? MAT_BACK : MAT_FRONT] : [MAT_FRONT, MAT_BACK]) { if (slot === null) this.faceLayers.delete(name, id); else this.faceLayers.set(name, id, slot); }
+      for (const side of sides ? [sides[i] === 1 ? 1 : 0] as const : [0, 1] as const) this.columns.setSide(MAT.id, id, side, slot === null ? MAT.fill : slot);
     });
   }
   /** 翻面（单面 / 双面第四版）：两侧的值互换，几何不动（面没有朝向，只有两侧）。 */
-  flipFaceSides(ids: readonly FaceId[]): void { this._rev++; for (const id of ids) if (this.store.face(id)) this.faceLayers.swapSides(id); }
+  flipFaceSides(ids: readonly FaceId[]): void { this._rev++; for (const id of ids) if (this.store.face(id)) this.columns.swapSides(id); }
   /** 面某一侧的材质槽（DT8；side 0 = +n 侧（缺省）、1 = −n 侧）。 */
-  faceMaterialOf(id: FaceId, side: 0 | 1 = 0): number | undefined { return this.faceLayers.get(side === 1 ? MAT_BACK : MAT_FRONT, id); }
-  /** 隐藏 / 显示一批面（DT49：面层 hidden = 1；子膜按血缘继承）。 */
+  faceMaterialOf(id: FaceId, side: 0 | 1 = 0): number | undefined { const v = this.columns.getSide(MAT.id, id, side); return v === MAT.fill ? undefined : v; }
+  /** 隐藏 / 显示一批面（DT49：面上的列 hide_poly = 1；子膜按血缘继承）。 */
   setFaceHidden(ids: readonly FaceId[], on: boolean): void {
     this._rev++;
-    for (const id of ids) { if (!this.store.face(id)) continue; if (on) this.faceLayers.set("hidden", id, 1); else this.faceLayers.delete("hidden", id); }
+    for (const id of ids) { if (!this.store.face(id)) continue; this.columns.setFace("hide_poly", id, on ? 1 : 0); }
   }
-  isFaceHidden(id: FaceId): boolean { return this.faceLayers.get("hidden", id) !== undefined; }
+  isFaceHidden(id: FaceId): boolean { return this.columns.getFace("hide_poly", id) === 1; }
   /**
    * 这条共面软边能不能自动并掉（FM80「看不见又没视觉效果的软边 = 谜语人」；统筹 11-13 收成这一处）：软边、恰两张不同的膜、同一平面、两侧材质相同、藏没藏相同、边本身没藏。
    * 两侧材质不同 / 一张藏一张露 / 边藏着 = 有视觉效果，不是谜语人，不并（并了会丢：材质只剩前一张的、露着的被藏掉、藏着的边没了）。全部显示之后两边一样了，它就又归自动并和修复「清理碎渣」管，不另加自愈。
@@ -893,22 +905,67 @@ export class Kernel {
     const fa = this.store.face(a), fb = this.store.face(b);
     return !!fa && !!fb && fa.planeId === fb.planeId && this.faceMaterialOf(a, 0) === this.faceMaterialOf(b, 0) && this.faceMaterialOf(a, 1) === this.faceMaterialOf(b, 1) && this.isFaceHidden(a) === this.isFaceHidden(b);
   }
-  isEdgeHidden(id: EdgeId): boolean { return this.edgeLayers.has("hidden", id); }
-  /** 给一批边打 / 去一个边层（软化 / 硬化工具）。 */
-  setEdgeLayer(name: string, ids: readonly EdgeId[], on: boolean): void {
+  isEdgeHidden(id: EdgeId): boolean { return this.columns.edgeSet("hide_edge").has(id); }
+  /** 给一批边打 / 去一条布尔边列（软化 / 硬化 / 藏边……）。不是布尔边列 = 抛（程序错误）。 */
+  setEdgeFlag(name: string, ids: readonly EdgeId[], on: boolean): void {
+    const d = this.columns.def(name) ?? brepResolve(name);
+    if (!d || d.on !== "edge" || d.type !== "bool") throw new Error(`setEdgeFlag: column ${name} is not a bool edge column`);
     this._rev++;
-    for (const id of ids) { if (!this.graph.hasEdge(id)) continue; if (on) this.edgeLayers.add(name, id); else this.edgeLayers.delete(name, id); }
+    for (const id of ids) { if (!this.graph.hasEdge(id)) continue; this.columns.setEdge(name, id, on ? 1 : 0); }
+  }
+
+  // ---------------- 通用层的契约（attr/host.ts；施工单 3.9）：枚举顺序 = 快照的顺序（边、面 = edges() / faces()；面的一侧 = 面序 × 2 + 哪一侧） ----------------
+
+  domains(): readonly { readonly id: Domain; readonly count: number }[] {
+    const e = this.graph.edges().length, f = this.store.faces().length;
+    return [{ id: "edge", count: e }, { id: "face", count: f }, { id: "faceSide", count: f * 2 }];
+  }
+  columnDefs(): readonly ColumnDef[] { return this.columns.defs(); }
+  /** 一整列的拷贝（布尔 = Uint8Array、整数 = Int32Array）；没声明 = null。 */
+  readColumn(id: string): Uint8Array | Int32Array | null {
+    const d = this.columns.def(id);
+    if (!d) return null;
+    const keys = this.hostKeys(d.on), out = d.type === "bool" ? new Uint8Array(keys.length) : new Int32Array(keys.length);
+    for (let i = 0; i < keys.length; i++) out[i] = this.columns.columnValue(id, keys[i]);
+    return out;
+  }
+  /** 整列写回（长度不对 / 没声明 / 值不合声明 = 抛，抛之前什么都不写）。撤销由调用的那一层包。 */
+  writeColumn(id: string, data: ArrayLike<number>): void {
+    const d = this.columns.def(id);
+    if (!d) throw new Error(`writeColumn: column ${id} is not declared`);
+    const keys = this.hostKeys(d.on);
+    if (data.length !== keys.length) throw new Error(`writeColumn: column ${id} needs ${keys.length} values, got ${data.length}`);
+    for (let i = 0; i < data.length; i++) { const v = data[i]; if (!Number.isInteger(v) || (d.type === "bool" && v !== 0 && v !== 1)) throw new Error(`writeColumn: column ${id} value ${v} does not fit ${d.type}`); }
+    this._rev++;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (d.on === "edge") this.columns.setEdge(id, k, data[i]);
+      else if (d.on === "face") this.columns.setFace(id, k, data[i]);
+      else this.columns.setSide(id, k >> 1, (k & 1) as 0 | 1, data[i]);
+    }
+  }
+  addColumn(def: ColumnDef): void { if (this.columns.def(def.id)) { this.columns.declare(def); return; } this.columns.declare(def); this._rev++; }
+  removeColumn(id: string): boolean { if (!this.columns.remove(id)) return false; this._rev++; return true; }
+  /** 一类图元在列里的键，按枚举顺序（边号 / 面号 / 面号 × 2 + 哪一侧）。 */
+  private hostKeys(on: Domain): number[] {
+    if (on === "edge") return this.graph.edges().map((e) => e.id);
+    const fs = this.store.faces().map((f) => f.id);
+    if (on === "face") return fs;
+    if (on === "faceSide") return fs.flatMap((f) => [f * 2, f * 2 + 1]);
+    throw new Error(`hard-surface bodies have no ${on} columns`);
   }
 
   private emit(events: FaceEvent[]): FaceEvent[] {
     this.eventLog.push(...events);
-    this.faceLayers.applyEvents(events);           // 面层跟着血缘走（layers.ts）
+    // 面上的列跟着血缘走（kernel/columns.ts）；每个 MERGE 之前先管默认背面（kernel/face-sides.ts）
+    const back = this.backSlot;
+    this.columns.applyEvents(events, back >= 0 ? (from) => mergeDefaultBack(this.columns, back, from) : undefined);
     // 折线卫生（DT87）：恰好两张膜、两张不共面——不再满足（被拆成边界 / 两侧变共面 / 第三张膜搭上来）= 退回普通边。O(折线数)
-    { const F = this.edgeLayers.layer("fold"); for (const id of [...F]) { if (!this.graph.hasEdge(id)) continue; const fl = [...new Set(this.graph.edge(id).faceLinks)].map((f) => this.store.face(f)); if (fl.length !== 2 || !fl[0] || !fl[1] || fl[0].planeId === fl[1].planeId) F.delete(id); } }
-    // 增量清层（2026-10-26 Claude Opus 5.5，纪元账本 DT93）：只看这次删掉的边 / 膜（id 不复用 → 结果 = 全量 prune），不再每步扫全部层
-    this.faceLayers.pruneIds(this.store.drainRemovedFaces(), (id) => !!this.store.face(id));
+    for (const id of [...this.columns.edgeSet("fold")]) { if (!this.graph.hasEdge(id)) continue; const fl = [...new Set(this.graph.edge(id).faceLinks)].map((f) => this.store.face(f)); if (fl.length !== 2 || !fl[0] || !fl[1] || fl[0].planeId === fl[1].planeId) this.columns.setEdge("fold", id, 0); }
+    // 增量清列（2026-10-26 Claude Opus 5.5，纪元账本 DT93）：只看这次删掉的边 / 膜（id 不复用 → 结果 = 全量 prune），不再每步扫全部列
+    this.columns.pruneFaceIds(this.store.drainRemovedFaces(), (id) => !!this.store.face(id));
     const gone = this.graph.drainRemovedEdges();
-    this.edgeLayers.pruneIds(gone);
+    this.columns.pruneIds(gone);
     this.curveReg.pruneEdges(this.graph, gone);
     return events;
   }
@@ -924,10 +981,10 @@ export class Kernel {
       if (other !== to && this.graph.edgeBetween(to, other) === undefined) {
         const ne = this.graph.addEdge(to, other);
         this.graph.edge(ne).faceLinks = [...e.faceLinks];
-        this.edgeLayers.copy(eid, ne);
+        this.columns.copyEdge(eid, ne);
         this.curveReg.copy(eid, ne);
       }
-      this.edgeLayers.onRemove(eid);
+      this.columns.onRemove(eid);
       this.curveReg.onRemove(eid);
       this.graph.removeEdge(eid);
     }

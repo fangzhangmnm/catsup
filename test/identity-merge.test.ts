@@ -95,7 +95,7 @@ describe("§7 比内容：规范形（漏字段 → 判不一样）", () => {
     const otherNumbering = { def: { ...doc, instances: doc.instances.map((i) => ({ ...i, layer: 7 })) }, layerGuid: (c: number) => (c === 7 ? guid : undefined) };
     assert(same(e0, otherNumbering), "层代号不同、GUID 相同");
     const e1 = entry(w.s, w.leg.id), d1 = e1.def, mat = w.s.materials[w.wood].guid;
-    const shuffled = { ...e1, def: { ...d1, materialSlots: [mintGuid(), ...d1.materialSlots], brep: { ...d1.brep, faceLayers: { material: d1.brep.faceLayers!.material.map((v) => (v >= 0 ? v + 1 : v)), materialBack: d1.brep.faceLayers!.materialBack?.map((v) => (v >= 0 ? v + 1 : v)) ?? [] } } } };
+    const shuffled = { ...e1, def: { ...d1, materialSlots: [mintGuid(), ...d1.materialSlots], brep: { ...d1.brep, columns: d1.brep.columns!.map((c) => (c.def.id === "material_index" ? { ...c, data: c.data.map((v) => (v >= 0 ? v + 1 : v)) } : c)) } } };
     assert(same(e1, shuffled), `槽号挪了位、材质还是 ${mat}`);
   });
   it("漏字段（§9-5）：将来加的字段没人规范化 = 判不一样（每一层都试：定义 / 快照 / 组 / 实例 / 网格体）", () => {

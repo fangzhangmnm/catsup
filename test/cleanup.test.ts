@@ -44,7 +44,7 @@ describe("清理碎渣（DT102）", () => {
     s = applyOp(s, op(s, { stray: false, tinyLen: 0 })).scene;
     eq(s.kernelOf(ROOT(s)).faces().length, 1);
     const k3 = split();
-    k3.faceLayers.set("material", k3.faces()[0].id, 2);
+    k3.setFaceMaterial([k3.faces()[0].id], 2, [0]);
     eq(coplanarInnerEdges(k3, null).length, 0, "涂了色的不并");
   });
   it("③ 面上画的圆（曲线）不擦；隐藏的边不擦", () => {
@@ -54,12 +54,12 @@ describe("清理碎渣（DT102）", () => {
     eq(k.faces().length, 2);
     eq(coplanarInnerEdges(k, null).length, 0, "圆是曲线，不擦");
     const k2 = split(), mid = coplanarInnerEdges(k2, null)[0];
-    k2.setEdgeLayer("hidden", [mid], true);
+    k2.setEdgeFlag("hide_edge", [mid], true);
     eq(coplanarInnerEdges(k2, null).length, 0, "隐藏的不擦");
   });
   it("③ 看不见的软边默认不并；打开「软边也并」才并", () => {
     const k = split(), mid = coplanarInnerEdges(k, null)[0];
-    k.setEdgeLayer("soft", [mid], true); k.setEdgeLayer("smooth", [mid], true);
+    k.setEdgeFlag("soft", [mid], true); k.setEdgeFlag("smooth", [mid], true);
     eq(coplanarInnerEdges(k, null).length, 0, "默认不看软边");
     eq(coplanarInnerEdges(k, null, { soft: true }).length, 1);
     let s = new Scene(k);

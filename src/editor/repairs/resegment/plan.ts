@@ -7,6 +7,8 @@
 //   之一，长条整圈都在，每一段颜色一样。和别的几何粘着的（根部嵌在炮塔面上、侧面粘了东西）下一步。
 import type { BrepSnapshot, EdgeId, FaceId, Kernel, Pt3, VertexId } from "../../../kernel/kernel.ts";
 import { connectedFrom } from "../../../kernel/flood.ts";
+import type { BrepColumnSnap } from "../../../kernel/columns.ts";
+import { mustReserved } from "../../../attr/reserved.ts";
 
 const sub = (a: Pt3, b: Pt3): Pt3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const add = (a: Pt3, b: Pt3): Pt3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
@@ -242,9 +244,10 @@ export function revolvedSnapshot(b: RevolvedBody, N: number, coplanarTol: number
       face([a0, a1, b1, b0], [], unit(sub(dm, mul(b.n, dot(dm, b.n)))), L.mat);
     }
   }
-  const edgeLayers: Record<string, number[]> = {};
-  if (soft.length) edgeLayers.soft = [...new Set(soft)];
-  if (smooth.length) edgeLayers.smooth = [...new Set(smooth)];
-  const anyMat = material.some((x) => x >= 0) || materialBack.some((x) => x >= 0);
-  return { coplanarTol, vertices, edges, planes, faces, ...(Object.keys(edgeLayers).length ? { edgeLayers } : {}), ...(anyMat ? { faceLayers: { material, materialBack } } : {}), curves };
+  // 列（kernel/columns.ts 快照：边序 / 面序 × 2 + 哪一侧）：只放有非缺省值的
+  const columns: BrepColumnSnap[] = [];
+  const flags = (id: string, on: readonly number[]): void => { if (!on.length) return; const data = new Array<number>(edges.length).fill(0); for (const i of on) data[i] = 1; columns.push({ def: mustReserved("brep", id), data }); };
+  flags("soft", soft); flags("smooth", smooth);
+  if (material.some((x) => x >= 0) || materialBack.some((x) => x >= 0)) columns.push({ def: mustReserved("brep", "material_index"), data: material.flatMap((m, i) => [m, materialBack[i]]) });
+  return { coplanarTol, vertices, edges, planes, faces, ...(columns.length ? { columns } : {}), curves };
 }

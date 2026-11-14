@@ -4,6 +4,8 @@
 
 import { HIDE_EDGE, edgeMarkReader, faceHidden, faceMaterial } from "../mesh/reserved-columns.ts";
 import type { BrepSnapshot } from "../kernel/kernel.ts";
+import { snapColumn, snapEdgeFlags, snapFaceValue, type BrepColumnSnap } from "../kernel/columns.ts";
+import { sameColumnDef } from "../attr/column-def.ts";
 import { COPLANAR_TOL_DEFAULT, dot3, textureBasis, type Pt3 } from "../kernel/geom.ts";
 import type { MeshDoc } from "./document.ts";
 import { encodeF32, encodeUints, pickUintType } from "./binary.ts";
@@ -31,18 +33,28 @@ export function mergeBrep(snaps: readonly BrepSnapshot[]): BrepSnapshot {
   const edges: [number, number][] = [];
   const planes: BrepSnapshot["planes"][number][] = [];
   const faces: { plane: number; outer: number[]; holes: number[][] }[] = [];
-  const edgeLayers: Record<string, number[]> = {}, faceLayers: Record<string, number[]> = {};
-  const edgeNames = new Set(snaps.flatMap((s) => Object.keys(s.edgeLayers ?? {}))), faceNames = new Set(snaps.flatMap((s) => Object.keys(s.faceLayers ?? {})));
+  // 列：每一列按「边序 / 面序 / 面序 × 2」接起来；某个池没有这一列 = 那一段全是缺省值。同名列的声明必须一样（3.10：一个身体的所有池同名同声明）。
+  const defs = new Map<string, BrepColumnSnap["def"]>();
+  for (const s of snaps) for (const c of s.columns ?? []) {
+    const d = defs.get(c.def.id);
+    if (!d) defs.set(c.def.id, c.def);
+    else if (!sameColumnDef(d, c.def)) throw new Error(`mergeBrep: column ${c.def.id} is declared differently in two pools`);
+  }
+  const data = new Map<string, number[]>([...defs.keys()].map((id) => [id, []]));
   for (const s of snaps) {
-    const vo = vertices.length, eo = edges.length, po = planes.length, fo = faces.length;
+    const vo = vertices.length, po = planes.length;
     vertices.push(...s.vertices);
     for (const [a, b] of s.edges) edges.push([a + vo, b + vo]);
     planes.push(...s.planes);
     for (const f of s.faces) faces.push({ plane: f.plane + po, outer: f.outer.map((i) => i + vo), holes: f.holes.map((h) => h.map((i) => i + vo)) });
-    for (const n of edgeNames) for (const i of s.edgeLayers?.[n] ?? []) (edgeLayers[n] ?? (edgeLayers[n] = [])).push(i + eo);
-    for (const n of faceNames) { const arr = faceLayers[n] ?? (faceLayers[n] = []); while (arr.length < fo) arr.push(-1); for (let i = 0; i < s.faces.length; i++) arr.push(s.faceLayers?.[n]?.[i] ?? -1); }
+    for (const [id, def] of defs) {
+      const c = snapColumn(s, id), arr = data.get(id)!;
+      const n = def.on === "edge" ? s.edges.length : def.on === "face" ? s.faces.length : s.faces.length * 2;
+      if (c) arr.push(...c.data); else for (let i = 0; i < n; i++) arr.push(def.fill);
+    }
   }
-  return { coplanarTol: snaps[0]?.coplanarTol ?? COPLANAR_TOL_DEFAULT, vertices, edges, planes, faces, ...(Object.keys(edgeLayers).length ? { edgeLayers } : {}), ...(Object.keys(faceLayers).length ? { faceLayers } : {}) };
+  const columns: BrepColumnSnap[] = [...defs].map(([id, def]) => ({ def, data: data.get(id)! }));
+  return { coplanarTol: snaps[0]?.coplanarTol ?? COPLANAR_TOL_DEFAULT, vertices, edges, planes, faces, ...(columns.length ? { columns } : {}) };
 }
 
 /** 法向按 brep 流的定点精度（2^-30）量化再单位化：现算的平面与文件里复原的平面得到同一组字节（写→读→写幂等）。 */
@@ -62,7 +74,7 @@ export function quantNormal(n: { x: number; y: number; z: number }): [number, nu
  */
 export function smoothNormalsOf(snap: BrepSnapshot): Map<number, Map<number, [number, number, number]>> {
   const out = new Map<number, Map<number, [number, number, number]>>();
-  const smooth = [...(snap.edgeLayers?.smooth ?? []), ...(snap.edgeLayers?.fold ?? [])];   // 折线（DT87）：面内部，明暗连续——和平滑边同待遇
+  const smooth = [...snapEdgeFlags(snap, "smooth"), ...snapEdgeFlags(snap, "fold")];   // 折线（DT87）：面内部，明暗连续——和平滑边同待遇
   if (!smooth.length) return out;
   const edgeKey = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
   const facesOfEdge = new Map<string, number[]>();
@@ -142,7 +154,7 @@ export interface BakeMaterials { slotToCore: (slot: number) => number | undefine
  * null = 默认背面，不出；−1 = 默认正面（出成无材质）；≥ 0 = glTF 材质。悬空的槽（材质不在了）= 默认正面。
  */
 function sideOut(snap: BrepSnapshot, fi: number, side: 0 | 1, mats: BakeMaterials | undefined): number | null {
-  const slot = (side === 0 ? snap.faceLayers?.material : snap.faceLayers?.materialBack)?.[fi] ?? -1;
+  const slot = snapFaceValue(snap, "material_index", fi, side, -1);
   if (slot < 0) return -1;
   if (mats?.isBack?.(slot)) return null;
   return mats?.slotToCore(slot) ?? -1;
@@ -168,7 +180,7 @@ export function bakeDefinition(snap: BrepSnapshot, sink: ViewSink, accessorBase:
   const smooth = smoothNormalsOf(snap);
   const byMat = new Map<number, { fi: number; side: 0 | 1 }[]>();   // core material → (膜, 哪一侧)；-1 = 默认材质
   const tris: number[] = [];                   // 省流档：没平滑组的默认材质那一侧走共享顶点（无 NORMAL，加载器按绕向自算平面法向）
-  const hiddenF = snap.faceLayers?.hidden;   // DT49 隐藏的面 / 边不出（契约 §4「hidden 不出」）
+  const hiddenF = snapColumn(snap, "hide_poly");   // DT49 隐藏的面 / 边不出（契约 §4「hidden 不出」）
   /** 这张膜的三角，绕向对着 +n（triangulateRings 的绕向跟 earcut，不保证）。 */
   const trisOf = (f: BrepSnapshot["faces"][number]): [number, number, number][] => {
     const n = snap.planes[f.plane].n, V = snap.vertices;
@@ -178,7 +190,7 @@ export function bakeDefinition(snap: BrepSnapshot, sink: ViewSink, accessorBase:
     });
   };
   snap.faces.forEach((f, i) => {
-    if (hiddenF && (hiddenF[i] ?? -1) >= 0) return;
+    if (hiddenF && hiddenF.data[i] !== hiddenF.def.fill) return;
     for (const side of [0, 1] as const) {
       const core = sideOut(snap, i, side, mats);
       if (core === null) continue;
@@ -186,7 +198,7 @@ export function bakeDefinition(snap: BrepSnapshot, sink: ViewSink, accessorBase:
       (byMat.get(core) ?? byMat.set(core, []).get(core)!).push({ fi: i, side });
     }
   });
-  const soft = new Set([...(snap.edgeLayers?.soft ?? []), ...(snap.edgeLayers?.hidden ?? []), ...(snap.edgeLayers?.fold ?? [])]);   // 软边 / 隐藏的边 / 折线（DT87：面内部的折痕，屏幕上不画）不出线——导出的 = 屏幕上的（2026-10-26 补折线）
+  const soft = new Set([...snapEdgeFlags(snap, "soft"), ...snapEdgeFlags(snap, "hide_edge"), ...snapEdgeFlags(snap, "fold")]);   // 软边 / 隐藏的边 / 折线（DT87：面内部的折痕，屏幕上不画）不出线——导出的 = 屏幕上的（2026-10-26 补折线）
   const lines: number[] = opts.lines === false ? [] : snap.edges.flatMap((e, i) => (soft.has(i) ? [] : [e[0], e[1]]));
   const idxType = pickUintType(Math.max(0, snap.vertices.length - 1));
   const idxGl = idxType === "uint8" ? GL_UNSIGNED_BYTE : idxType === "uint16" ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;

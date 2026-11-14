@@ -41,7 +41,7 @@ describe("surface-assign: 三档面集", () => {
     k.pushPull(k.faces()[0].id, 2);
     const top = k.faces().find((f) => k.faceRings3(f.id)!.outer.every((p) => near(p.z, 2)))!.id;
     const topEdges = k.face(top)!.outer.edges.map((d) => d.edge);
-    k.setEdgeLayer("soft", [topEdges[0]], true);   // 顶面的一条棱软化
+    k.setEdgeFlag("soft", [topEdges[0]], true);   // 顶面的一条棱软化
     const got = facesForAssign(k, top, "sharp", 20);
     eq(got.length, 2, "顶面 + 软棱那边的侧面（90° 直角本身挡不住软边）");
     eq(facesForAssign(k, top, "smooth", 20).length, 2, "平滑组同样连坐");

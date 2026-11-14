@@ -18,7 +18,8 @@ import { triangulateFace } from "../format/triangulate.ts";
 import { ChangeLog } from "../kernel/change-log.ts";
 import { FreeIds } from "./free-ids.ts";
 import { checkColumnDef, mergeCornerValues, writeColumns, edgeColumnValues, writeEdgeColumns, GROWN_EDGE, type Column, type CornerColumn, type EdgeColumn, type EdgeOrigin, type EdgeShape, type FaceColumn, type FaceOrigin, type FaceReport, type FaceShape, type GoneFace, type GoneWhy } from "./columns.ts";
-import { sameColumnDef, typeName, type ColumnDef } from "../attr/column-def.ts";
+import { sameColumnDef, typeName, type ColumnDef, type Domain } from "../attr/column-def.ts";
+import type { AttributeHost } from "../attr/host.ts";
 import type { OddEdge, OddFace } from "../attr/report.ts";
 import { planMerge, ringKey, type MergeGroup } from "./merge-points.ts";
 export type { Column, CornerColumn, EdgeColumn, EdgeOrigin, EdgeShape, FaceColumn, FaceOrigin, FaceReport, FaceShape, GoneFace, GoneWhy } from "./columns.ts";
@@ -57,7 +58,7 @@ const growCol = <T extends Float32Array | Int32Array | Uint8Array>(a: T, n: numb
  */
 let meshRevClock = 0;
 
-export class MeshKernel {
+export class MeshKernel implements AttributeHost {
   // 顶点
   pos = new Float64Array(0); vAlive = new Uint8Array(0); private vCount = 0; private vFree = FreeIds.empty();
   // 面：loopVert[faceStart[f] .. +faceLen[f])
@@ -342,6 +343,45 @@ export class MeshKernel {
     for (let e = 0; e < this.eCount; e++) if (this.eAlive[e] && !this.eFHead[e]) wires++;
     return { points: this.vertexCount(), edges: this.edgeCount(), faces: this.faceCount(), corners, wires };
   }
+  // ---------------- 通用层的契约（attr/host.ts；筑基第一步刀 2a，2026-11-14）：枚举顺序 = 活着的边 / 面按编号；角 = 每张活着的面按环的顺序 ----------------
+
+  domains(): readonly { readonly id: Domain; readonly count: number }[] {
+    const n = this.elementCounts();
+    return [{ id: "edge", count: n.edges }, { id: "face", count: n.faces }, { id: "corner", count: n.corners }];
+  }
+  /** 一整列的拷贝（角 = 角数 × 每个几个数）；没有这一列 = null。 */
+  readColumn(id: string): Float32Array | Int32Array | Uint8Array | null {
+    const corner = this.cornerCols.find((c) => c.id === id);
+    if (corner) {
+      const fs = this.faces(), out = new Float32Array(fs.reduce((n, f) => n + this.faceLen[f], 0) * corner.arity);
+      let at = 0;
+      for (const f of fs) { const s = this.faceStart[f] * corner.arity, n = this.faceLen[f] * corner.arity; out.set(corner.data.subarray(s, s + n), at); at += n; }
+      return out;
+    }
+    const c = this.faceCols.find((x) => x.id === id) ?? this.edgeCols.find((x) => x.id === id);
+    if (!c) return null;
+    const keys = c.def.on === "face" ? this.faces() : this.edges(), out = c.def.type === "bool" ? new Uint8Array(keys.length) : new Int32Array(keys.length);
+    keys.forEach((k, i) => { out[i] = c.data[k]; });
+    return out;
+  }
+  /** 整列写回（长度不对 / 没有这一列 / 值不合声明 = 抛，抛之前什么都不写）。撤销由调用的那一层包。 */
+  writeColumn(id: string, data: ArrayLike<number>): void {
+    const d = this.columnDef(id);
+    if (!d) throw new Error(`writeColumn: no column ${id}`);
+    const want = d.on === "corner" ? this.elementCounts().corners * (d.type === "bool" || d.type === "int" ? 1 : d.type.floats) : d.on === "face" ? this.faceCount() : this.edgeCount();
+    if (data.length !== want) throw new Error(`writeColumn: column ${id} needs ${want} values, got ${data.length}`);
+    for (let i = 0; i < data.length; i++) {
+      const v = data[i];
+      if (d.on === "corner" ? !Number.isFinite(v) : !Number.isInteger(v) || (d.type === "bool" && v !== 0 && v !== 1)) throw new Error(`writeColumn: column ${id} value ${v} does not fit ${typeName(d.type)}`);
+    }
+    if (d.on === "corner") {
+      const arity = d.type === "bool" || d.type === "int" ? 1 : d.type.floats;
+      let at = 0;
+      for (const f of this.faces()) { const n = this.faceLen[f] * arity; this.setCornerValues(f, id, Array.from({ length: n }, (_, i) => data[at + i])); at += n; }
+    } else if (d.on === "face") this.faces().forEach((f, i) => this.setFaceValue(f, id, data[i]));
+    else this.edges().forEach((e, i) => this.setEdgeValue(e, id, data[i]));
+  }
+
   /** 别的内核的列在这边补上（整张面搬过来之前；原有的面在补上的列上填 fill）。 */
   ensureColumns(defs: readonly ColumnDef[]): void { for (const d of defs) this.addColumn(d); }
   /** 全部列的声明（先角上的、再面上的；先后没有意思）。 */

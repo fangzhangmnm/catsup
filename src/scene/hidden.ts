@@ -17,7 +17,7 @@ const BY_KIND: Readonly<Record<BodyKind, { count(s: Scene, def: number, c: Hidde
       for (const k of [b.kernel, ...[...b.groups.values()].map((g) => g.kernel)]) {
         const fs = k.faces().filter((f) => k.isFaceHidden(f.id)).map((f) => f.id), es = k.edges().filter((e) => k.isEdgeHidden(e.id)).map((e) => e.id);
         if (fs.length) k.setFaceHidden(fs, false);
-        if (es.length) k.setEdgeLayer("hidden", es, false);
+        if (es.length) k.setEdgeFlag("hide_edge", es, false);
       }
     },
   },

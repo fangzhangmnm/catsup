@@ -58,8 +58,8 @@ describe("planar: 拍平", () => {
     for (const layer of ["soft", "fold"]) {
       const k = tilted();
       const mid = k.edges().find((e) => { const a = k.graph.pt(e.a), b = k.graph.pt(e.b); return Math.abs(a.x - 2) < 1e-9 && Math.abs(b.x - 2) < 1e-9; })!;
-      k.setEdgeLayer(layer, [mid.id], true);
-      if (layer === "soft") k.setEdgeLayer("smooth", [mid.id], true);
+      k.setEdgeFlag(layer, [mid.id], true);
+      if (layer === "soft") k.setEdgeFlag("smooth", [mid.id], true);
       assert(layer === "soft" ? k.isSoft(mid.id) : k.isFold(mid.id), `${layer} 打上了`);
       eq(planPlanar(k, null, PLANAR_DEFAULTS).groups.length, 1, `${layer}：是候选`);
       let s = new Scene(k);
@@ -98,7 +98,7 @@ describe("planar: 拍平", () => {
     k.addEdges([[P(2, 0), P(2, 3)]]);   // 中线：一会儿变软
     loop(k, [P(0.5, 0.5), P(1.5, 0.5), P(1.5, 1.5), P(0.5, 1.5)]);   // 左半边上画的硬线框（窗框）
     const mid = k.edges().find((e) => { const a = k.graph.pt(e.a), b = k.graph.pt(e.b); return Math.abs(a.x - 2) < 1e-9 && Math.abs(b.x - 2) < 1e-9; })!.id;
-    k.setEdgeLayer("soft", [mid], true); k.setEdgeLayer("smooth", [mid], true);
+    k.setEdgeFlag("soft", [mid], true); k.setEdgeFlag("smooth", [mid], true);
     const plan = planPlanar(k, null, PLANAR_DEFAULTS);
     eq(plan.groups.length, 1); eq(plan.erase.map((e) => e.id).join(), String(mid), "只擦那条软边，窗框留着");
     let s = new Scene(k);
@@ -108,7 +108,7 @@ describe("planar: 拍平", () => {
   it("微翘的两半、一半涂了色：拍平，但两侧颜色不一样的那条边不擦", () => {
     const k = tilted();
     const far = k.faces().find((f) => k.faceRings3(f.id)!.outer.some((p) => Math.abs(p.z - 0.51) < 1e-9))!;
-    k.faceLayers.set("material", far.id, 3);
+    k.setFaceMaterial([far.id], 3, [0]);
     const plan = planPlanar(k, null, PLANAR_DEFAULTS);
     eq(plan.groups.length, 1); eq(plan.erase.length, 0, "颜色不一样不并");
     assert(plan.moves.length > 0, "照样拍平");

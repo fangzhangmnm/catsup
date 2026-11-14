@@ -25,12 +25,12 @@ import { planarize } from "./planarize.ts";
 import { flattenPlanes } from "./tau-flatten.ts";
 import { foldDecompose } from "./autofold.ts";
 import { type Face, type FaceEvent, FaceStore, ringEdgeIds } from "./face-lifecycle.ts";
-import { type EdgeLayers, type FaceLayers, swapSideVals } from "./layers.ts";
+import { type BrepColumns, type FaceVals, type Seg3, swapFaceVals } from "./columns.ts";
 import { type CurveRegistry, type CurveSpec, edgesAlongSegs } from "./curves.ts";
 import { perf } from "../editor/perf-stats.ts";
 
 export type Algebra = "or" | "xor";
-export interface Seg3 { readonly a: Pt3; readonly b: Pt3; }
+export type { Seg3 } from "./columns.ts";
 /** 一张像：动词说「这张膜做完以后在这里、长这样」。 */
 export interface Image {
   /** [外环, ...洞环]，世界坐标；允许重复点与零面积尖刺（绕数天然为零）；非平面 → 机器 autofold。 */
@@ -38,8 +38,8 @@ export interface Image {
   algebra: Algebra;
   /** 继承的身份；缺省 = 新膜（独占胞腔 → BIRTH）。 */
   inherit?: FaceId;
-  /** 新膜的面层值（absorb 用：炸开 / 粘贴带着材质回来）。 */
-  face?: Readonly<Record<string, number>>;
+  /** 新膜带的值（absorb 用：炸开 / 粘贴带着材质回来；kernel/columns.ts FaceVals）。 */
+  face?: FaceVals;
   /**
    * 分片组（v0.10.3）：同组的像是**同一张面的分片**（跟随的扫掠面 = 它的全部四边形），一个胞腔被同组几张认领只算一次（组内是并），
    * 组与世界之间才按 algebra 算。没有它，轮廓穿过转轴的跟随（SU 不用插件画球：圆跟随圆）两半各扫一遍、每胞腔两张 XOR 像 → 偶数 → 不填 → 球是空的。
@@ -64,14 +64,12 @@ export interface ImageTable {
    * move 不开通则：膜移扁留一条线（SU 同款，靶4）。
    */
   buryOrphans?: boolean;
-  /** 边属性层登记处（内核的；机器只调它的四条规则：切割继承 / 删边清理 / 段上落边入集 / 溶解并层）。 */
-  edgeLayers?: EdgeLayers;
-  /** 名字 → 线段：这些段上落下的边进该层（圆的近似边 → curve；推拉侧棱 → soft+smooth）。 */
+  /** 列（内核的；机器只调它的规矩：切割照抄 / 删边清理 / 段上落边写 1 / 溶解照声明并 / 面跟血缘 / 翻面两侧对调）。 */
+  columns?: BrepColumns;
+  /** 名字 → 线段：这些段上落下的边在这条布尔边列上写 1（圆的近似边 → curve；推拉侧棱 → soft+smooth）。 */
   layerSegs?: Readonly<Record<string, readonly Seg3[]>>;
-  /** 自动折面（④）的折缝带哪些边层（DT87 工作流亚种）：缺 = 普通硬边（硬表面 / SketchUp）；["fold"] = 折线（自由建模 / Blender）。 */
+  /** 自动折面（④）的折缝带哪几条布尔边列（DT87 工作流亚种）：缺 = 普通硬边（硬表面 / SketchUp）；["fold"] = 折线（自由建模 / Blender）。 */
   creaseLayers?: readonly string[];
-  /** 面属性层登记处：新像带 face 值时，它独占的胞腔铸出的膜记上。 */
-  faceLayers?: FaceLayers;
   /** 本次动过坐标的边（moveVertices：被移 / 被合并顶点的邻边）——局部性：自愈与认领只围绕脏边 + 像 + 被消耗膜的平面（2026-10-21 #14）。 */
   dirtyEdges?: Iterable<EdgeId>;
   /** 曲线登记处（0.10）：机器只调它的钩子——切割按序传子 / 删边出链 / 溶解顶替 / 结算后 prune。 */
@@ -116,17 +114,17 @@ export function collinear2(g: PlanarGraph, vid: VertexId): { a: VertexId; b: Ver
 }
 
 /**
- * 溶解一个二度共线顶点：ea、eb 并成一条新边 a–b（层 / 曲线按 onMerge 并、所属膜的环就地 splice、旧边删）。
+ * 溶解一个二度共线顶点：ea、eb 并成一条新边 a–b（列 / 曲线按 onMerge 并、所属膜的环就地 splice、旧边删）。
  * 前提（调用方负责判，不满足返回 false 不动）：两边的面链接相同；a–b 之间还没有边（退化三角不动）。
  * 结算机 ⑩ 与 Kernel.dissolveVertices（焊边橡皮的「共轴 → 真合并」，user 2026-10-24）共用这一份——合并只有一种写法。
  */
-export function dissolveAt(g: PlanarGraph, store: FaceStore, c: { a: VertexId; b: VertexId; ea: EdgeId; eb: EdgeId }, EL?: EdgeLayers, curves?: CurveRegistry): boolean {
+export function dissolveAt(g: PlanarGraph, store: FaceStore, c: { a: VertexId; b: VertexId; ea: EdgeId; eb: EdgeId }, cols?: BrepColumns, curves?: CurveRegistry): boolean {
   const fa = g.edge(c.ea).faceLinks, fb = g.edge(c.eb).faceLinks;
   if (fa.length !== fb.length || !fa.every((f) => fb.includes(f))) return false;
   if (g.edgeBetween(c.a, c.b) !== undefined) return false;   // 退化三角，不动
   const ne = g.addEdge(c.a, c.b);
   g.edge(ne).faceLinks = [...fa];
-  EL?.onMerge(ne, c.ea, c.eb);
+  cols?.onMerge(ne, c.ea, c.eb);
   curves?.onMerge(ne, c.ea, c.eb);
   for (const fid of new Set(fa)) {
     const f = store.face(fid);
@@ -245,7 +243,7 @@ export function settle(g: PlanarGraph, store: FaceStore, reg: PlaneRegistry, tol
   const gesture = new Set<EdgeId>();
   const explicitEnds = new Set<string>();
   const splitChildren = new Map<EdgeId, EdgeId[]>();   // 切割血缘（身份膜环边的随葬要沿血缘找后代）
-  const EL = table.edgeLayers;
+  const EL = table.columns;
   const onSplit = (parent: EdgeId, children: readonly EdgeId[]): void => {
     if (gesture.delete(parent)) for (const c of children) gesture.add(c);
     if (buryCand.delete(parent)) for (const c of children) buryCand.add(c);
@@ -658,9 +656,9 @@ export function settle(g: PlanarGraph, store: FaceStore, reg: PlaneRegistry, tol
   }
   // 新像独占的胞腔（记下带材质的新像：胞腔 → 材质槽）
   const newClaimed = new Map<Region, number>();
-  const newFaceVals = new Map<Region, Readonly<Record<string, number>>>();
+  const newFaceVals = new Map<Region, FaceVals>();
   for (const c of newImageCells) newClaimed.set(c.r, (newClaimed.get(c.r) ?? 0) + 1);
-  for (const [im, cells] of cellsOf) if (im.inherit === undefined && im.face) for (const c of cells) if (filled.has(c.r) && !newFaceVals.has(c.r)) newFaceVals.set(c.r, c.flip ? swapSideVals(im.face) : im.face);
+  for (const [im, cells] of cellsOf) if (im.inherit === undefined && im.face) for (const c of cells) if (filled.has(c.r) && !newFaceVals.has(c.r)) newFaceVals.set(c.r, c.flip ? swapFaceVals(im.face) : im.face);
 
   // ⑧ 逐填充胞腔定膜
   const stretched: FaceId[] = [];
@@ -669,7 +667,7 @@ export function settle(g: PlanarGraph, store: FaceStore, reg: PlaneRegistry, tol
     const ids = [...new Set(owners.get(r) ?? [])];
     const hasNew = (newClaimed.get(r) ?? 0) > 0;
     if (ids.length === 0) {
-      if (hasNew) { const nf = store.mint(pid, r); changed.add(nf.id); events.push({ type: "BIRTH", face: nf.id }); table.faceLayers?.setAll(nf.id, newFaceVals.get(r)); }
+      if (hasNew) { const nf = store.mint(pid, r); changed.add(nf.id); events.push({ type: "BIRTH", face: nf.id }); EL?.setAllFace(nf.id, newFaceVals.get(r)); }
       continue;
     }
     if (ids.length === 1 && !hasNew) {
@@ -734,10 +732,10 @@ export function settle(g: PlanarGraph, store: FaceStore, reg: PlaneRegistry, tol
     if (!segs.length) continue;
     const near = new Map<EdgeId, Edge>();
     for (const sg of segs) for (const e of g.edgesNear(sg.a, sg.b)) near.set(e.id, e);
-    EL.mark(n, [...near.values()].sort((x, y) => x.id - y.id), (id) => g.pt(id), segs);
+    EL.markSegs(n, [...near.values()].sort((x, y) => x.id - y.id), (id) => g.pt(id), segs);
   }
   // 折缝的层（DT87 亚种）：折缝是作为新边插进来的 → 都在脏边里，不扫全图
-  if (EL && table.creaseLayers?.length && creases.length) { const es = [...dirty].filter((id) => g.hasEdge(id)).map((id) => g.edge(id)); for (const n of table.creaseLayers) EL.mark(n, es, (id) => g.pt(id), creases); }
+  if (EL && table.creaseLayers?.length && creases.length) { const es = [...dirty].filter((id) => g.hasEdge(id)).map((id) => g.edge(id)); for (const n of table.creaseLayers) EL.markSegs(n, es, (id) => g.pt(id), creases); }
   // ⑩ 溶解：因本次操作新成为二度共线的顶点——只看本次星形变过的顶点：新边 / 切出来的边的端点（dirty）+ 本次删掉的边的端点（candVerts）
   for (const eid of dirty) if (g.hasEdge(eid)) { const e = g.edge(eid); candVerts.add(e.a); candVerts.add(e.b); }
   for (const vid of candVerts) {
@@ -750,7 +748,7 @@ export function settle(g: PlanarGraph, store: FaceStore, reg: PlaneRegistry, tol
     dissolveAt(g, store, c, EL, table.curves);
   }
   mark("dissolve");
-  // ⑪ 边属性层：删掉的边出集（新段入集已在 ⑪a 提前做；规则在 layers.ts）
+  // ⑪ 边上的列：删掉的边清掉（新段写 1 已在 ⑪a 提前做；规矩在 kernel/columns.ts）
   {   // 增量（2026-10-26 Claude Opus 5.5，纪元账本 DT93）：只看上次 emit 以来删掉的边（id 不复用 → 结果 = 全量 prune）
     const gone = g.removedSinceDrain();
     EL?.pruneIds(gone);
@@ -766,10 +764,10 @@ export function settle(g: PlanarGraph, store: FaceStore, reg: PlaneRegistry, tol
   if (stretched.length) events.push({ type: "STRETCH", faces: [...new Set(stretched)].sort((a, b) => a - b) });   // 按 id 排：STRETCH 保 id、顺序无语义；局部 / 全局两条路遍历序不同（O3 数组制度后顶点星按 id 序），排了才逐字相同
   // DT8 两个表面：翻面的膜（身份像在它认领的填充胞腔上多数反绕）两侧材质互换——在旧 id 上换，事件随后按血缘把值带给新 id（Kernel.emit → applyEvents）。
   // 放在最后：前面任何一步 throw 都不会留下换了一半的层。
-  if (table.faceLayers) {
+  if (EL) {
     const vote = new Map<FaceId, number>();
     for (const [id, cells] of cellsById) for (const c of cells) vote.set(id, (vote.get(id) ?? 0) + (c.flip ? 1 : -1));
-    for (const [id, v] of vote) if (v > 0) table.faceLayers.swapSides(id);
+    for (const [id, v] of vote) if (v > 0) EL.swapSides(id);
   }
   return events;
 }

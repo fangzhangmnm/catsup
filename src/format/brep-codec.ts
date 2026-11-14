@@ -6,11 +6,16 @@
 
 import type { CurveParams } from "../kernel/curves.ts";
 import type { BrepSnapshot } from "../kernel/kernel.ts";
+import type { BrepColumnSnap } from "../kernel/columns.ts";
+import { columnsToLayers, layersToColumns } from "./brep-layer-names.ts";
 import type { PlaneParams, Pt3 } from "../kernel/geom.ts";
 import { type UintType, decodeUints, encodeUints, isUintType, pickUintType } from "./binary.ts";
 
 import { FORMAT, stampOf } from "./migrate/index.ts";
-/** 面两侧的层名（= kernel/layers.ts MAT_FRONT / MAT_BACK；层名进文件，是契约的一部分）。 */
+/**
+ * 面两侧的层名（层名进文件，是契约的一部分）。筑基第一步刀 2a（2026-11-14，Claude Opus 5.5）：内核换成按保留名的列，**文件格式一个字节不变**——
+ * 读写照下面的老代码（老形状的边层 / 面层），两头经 brep-layer-names.ts 和列互换（material + materialBack ↔ material_index，hidden ↔ hide_edge / hide_poly）。刀 2c 换成列写法时这一层退役。
+ */
 const MAT_FRONT = "material", MAT_BACK = "materialBack";
 export const BREP_VERSION = FORMAT.CATSUP_brep.major;   // v4（2026-10-24 曲线与曲面纪元）：curves[] 本版读写（契约 §5）；major 的 SSoT = migrate/index.ts FORMAT
 const NO_MATERIAL = 0xffff;
@@ -53,8 +58,6 @@ export function canonicalize(snap: BrepSnapshot): BrepSnapshot {
   const edgesTagged = snap.edges.map(([a, b], i) => { const x = remap[a], y = remap[b]; return { e: (x < y ? [x, y] : [y, x]) as readonly [number, number], i }; })
     .sort((p, q) => p.e[0] - q.e[0] || p.e[1] - q.e[1]);
   const edges = edgesTagged.map((t) => t.e);
-  const edgeLayers: Record<string, number[]> = {};
-  for (const [n, idx] of Object.entries(snap.edgeLayers ?? {})) { const set = new Set(idx); const out = edgesTagged.map((t, j) => (set.has(t.i) ? j : -1)).filter((j) => j >= 0); if (out.length) edgeLayers[n] = out; }
   const planeKey = (pl: PlaneParams): number[] => [Math.round(pl.n.x * N_FIX), Math.round(pl.n.y * N_FIX), Math.round(pl.n.z * N_FIX), toUm(pl.d)];
   const pkeys = snap.planes.map(planeKey);
   const porder = pkeys.map((_, i) => i).sort((a, b) => { for (let k = 0; k < 4; k++) if (pkeys[a][k] !== pkeys[b][k]) return pkeys[a][k] - pkeys[b][k]; return 0; });
@@ -74,12 +77,17 @@ export function canonicalize(snap: BrepSnapshot): BrepSnapshot {
   const facesTagged = snap.faces.map((f, i) => ({ f: { plane: premap[f.plane], outer: rotate(f.outer), holes: f.holes.map(rotate).sort(cmpArr) }, i }))
     .sort((a, b) => a.f.plane - b.f.plane || cmpArr(a.f.outer, b.f.outer));
   const faces = facesTagged.map((t) => t.f);
-  const faceLayers: Record<string, number[]> = {};
-  for (const [n, vals] of Object.entries(snap.faceLayers ?? {})) { const out = facesTagged.map((t) => vals[t.i] ?? -1); if (out.some((v) => v >= 0)) faceLayers[n] = out; }
+  // 列按新的边序 / 面序重排（面的一侧 = 面序 × 2 + 哪一侧）；整列都是缺省值的不留（「全是缺省 ≡ 没有这一列」）。
+  const columns: BrepColumnSnap[] = [];
+  for (const c of snap.columns ?? []) {
+    const d = c.def;
+    const data = d.on === "edge" ? edgesTagged.map((t) => c.data[t.i]) : d.on === "face" ? facesTagged.map((t) => c.data[t.i]) : facesTagged.flatMap((t) => [c.data[t.i * 2], c.data[t.i * 2 + 1]]);
+    if (data.some((v) => v !== d.fill)) columns.push({ def: d, data });
+  }
   const eremap = new Array<number>(edgesTagged.length);
   edgesTagged.forEach((t, j) => { eremap[t.i] = j; });
   const curves = (snap.curves ?? []).map((c) => ({ ...c, edges: c.edges.map((i) => eremap[i]) }));   // 链的顺序不动，只换下标
-  return { coplanarTol: snap.coplanarTol, vertices, edges, planes, faces, ...(Object.keys(edgeLayers).length ? { edgeLayers } : {}), ...(Object.keys(faceLayers).length ? { faceLayers } : {}), ...(curves.length ? { curves } : {}) };
+  return { coplanarTol: snap.coplanarTol, vertices, edges, planes, faces, ...(columns.length ? { columns } : {}), ...(curves.length ? { curves } : {}) };
 }
 
 function pickUnitUm(vum: readonly (readonly [number, number, number])[]): number {
@@ -91,7 +99,7 @@ function pickUnitUm(vum: readonly (readonly [number, number, number])[]): number
 
 /** 编码（先规范化）。返回的 JSON 里 bufferView 索引由 sink 分配。 */
 export function encodeBrep(snapIn: BrepSnapshot, sink: ViewSink, keep?: Partial<Pick<CatsupBrepJson, "attributes" | "curves" | "extras">>): CatsupBrepJson {
-  const snap = canonicalize(snapIn);
+  const snap = canonicalize(snapIn), L = columnsToLayers(snap.columns);   // 列 → 老形状的两栏，下面照老代码写
   const vum = snap.vertices.map((p) => [toUm(p.x), toUm(p.y), toUm(p.z)] as const);
   const origin: [number, number, number] = vum.length
     ? [Math.min(...vum.map((v) => v[0])), Math.min(...vum.map((v) => v[1])), Math.min(...vum.map((v) => v[2]))]
@@ -125,7 +133,7 @@ export function encodeBrep(snapIn: BrepSnapshot, sink: ViewSink, keep?: Partial<
   const attributes: Record<string, Record<string, unknown>> = { vertex: {}, edge: {}, face: {}, corner: {}, ...(keep?.attributes ?? {}) };
   // 边层：每层一条 u8 流（每边 0/1）；本版写的层覆盖同名旧层，未知层原样保留
   attributes.edge = { ...(attributes.edge ?? {}) };
-  for (const [n, idx] of Object.entries(snap.edgeLayers ?? {})) {
+  for (const [n, idx] of Object.entries(L.edgeLayers)) {
     const bytes = new Uint8Array(snap.edges.length);
     for (const i of idx) bytes[i] = 1;
     attributes.edge[n] = { bufferView: sink.add(bytes), componentType: "uint8", type: "u8" };
@@ -133,7 +141,7 @@ export function encodeBrep(snapIn: BrepSnapshot, sink: ViewSink, keep?: Partial<
   // 面层：material = 契约 §5.2 的 u16x2（[+n 侧槽, −n 侧槽]，0xFFFF = 无）——内核的两层 material / materialBack 并进这一个流（DT8，brep 4.1，2026-10-26；
   // 4.0 及以前两侧写同值）；其余层 u16（0xFFFF = 无）
   attributes.face = { ...(attributes.face ?? {}) };
-  const FL = snap.faceLayers ?? {};
+  const FL = L.faceLayers;
   for (const [n, vals] of Object.entries(FL)) {
     if (n === MAT_BACK) continue;   // 并进 material 的第二槽
     const two = n === MAT_FRONT;
@@ -244,7 +252,7 @@ export function decodeBrep(json: CatsupBrepJson, view: ViewSource): BrepSnapshot
     faces.push({ plane: facePlane[i], outer: rings[0], holes: rings.slice(1) });
   }
   // 属性层：边层 = u8 每边一字节（u8 流）；面层 = u16 / u16x2（material 两槽 → material / materialBack 两层），0xFFFF = 无。其它编码的层留在 attributes 原样携带
-  const edgeLayers: Record<string, number[]> = {};
+  const edgeLayers: Record<string, number[]> = {};   // 老形状，末尾经 layersToColumns 换成列
   for (const [n, j] of Object.entries(json.attributes?.edge ?? {})) {
     const st = j as { bufferView?: number; componentType?: string; type?: string } | undefined;
     if (!st || typeof st.bufferView !== "number" || (st.componentType ?? "uint8") !== "uint8") continue;
@@ -293,5 +301,7 @@ export function decodeBrep(json: CatsupBrepJson, view: ViewSource): BrepSnapshot
       curves.push({ edges, kind, closed, ...(params ? { params } : {}) });
     });
   }
-  return { coplanarTol: json.coplanarTol, vertices, edges, planes, faces, ...(Object.keys(edgeLayers).length ? { edgeLayers } : {}), ...(Object.keys(faceLayers).length ? { faceLayers } : {}), ...(curves.length ? { curves } : {}) };
+  let columns: BrepColumnSnap[];
+  try { columns = layersToColumns({ edgeLayers, faceLayers }, json.edgeCount, json.faceCount); } catch (e) { fail((e as Error).message); }
+  return { coplanarTol: json.coplanarTol, vertices, edges, planes, faces, ...(columns!.length ? { columns: columns! } : {}), ...(curves.length ? { curves } : {}) };
 }

@@ -257,16 +257,17 @@ describe("平滑组（0.8）：soft / smooth 两层、推拉策略、软化工�
     eq(rims.length, 24, "顶底圈 24 条");
     assert(rims.every((e) => k.isCurve(e.id) && !k.isSoft(e.id) && !k.isSmooth(e.id)), "圈边是曲线成员、不软不平滑");
     // 硬化侧棱再按角度软化回来（12 段圆：相邻侧面夹角 30°）
-    k.setEdgeLayer("soft", risers.map((e) => e.id), false); k.setEdgeLayer("smooth", risers.map((e) => e.id), false);
+    k.setEdgeFlag("soft", risers.map((e) => e.id), false); k.setEdgeFlag("smooth", risers.map((e) => e.id), false);
     assert(risers.every((e) => !k.isSmooth(e.id)), "硬化了");
     const d = k.dihedralDeg(risers[0].id)!;
     assert(Math.abs(d - 30) < 1e-3, `侧棱二面角 ${d}° ≈ 30°`);
     const soften = risers.filter((e) => (k.dihedralDeg(e.id) ?? 999) <= 35).map((e) => e.id);
-    k.setEdgeLayer("soft", soften, true); k.setEdgeLayer("smooth", soften, true);
+    k.setEdgeFlag("soft", soften, true); k.setEdgeFlag("smooth", soften, true);
     assert(risers.every((e) => k.isSmooth(e.id)), "≤ 35° 全软化回来");
     // bake：默认材质 primitive 也逐角、带 NORMAL；平滑组顶点法向不等于平面法向
     const snap = k.toBrep();
-    assert(snap.edgeLayers?.smooth?.length === 12 && snap.edgeLayers?.soft?.length === 12 && snap.edgeLayers?.curve?.length === 24, "快照三层");
+    const ones = (id: string): number => snap.columns?.find((c) => c.def.id === id)?.data.filter((v) => v).length ?? 0;
+    assert(ones("smooth") === 12 && ones("soft") === 12 && ones("curve") === 24, "快照三列");
     const sm = smoothNormalsOf(snap);
     assert(sm.size === 12, `平滑组覆盖 12 张侧面（实得 ${sm.size}）`);
     const bytes = writeCatsup(documentFromScene(new Scene(k), "cyl"));
@@ -277,7 +278,7 @@ describe("平滑组（0.8）：soft / smooth 两层、推拉策略、软化工�
     eq(json.accessors[withN[0].attributes.POSITION].count, 12 * 2 * 3 * 2, "12 面 × 2 三角 × 3 角 × 两侧（老圆柱两侧都是默认正面）");
     // 读回：三层往返
     const back = sceneFromDocument(readCatsup(bytes)).kernelOf({ def: 1, group: null });
-    eq(back.edgeLayers.layer("smooth").size, 12); eq(back.soft.size, 12); eq(back.curve.size, 24);
+    eq(back.edgeSet("smooth").size, 12); eq(back.soft.size, 12); eq(back.curve.size, 24);
   });
 });
 

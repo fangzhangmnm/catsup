@@ -47,7 +47,7 @@ for (const name of stepNames) {
       "推拉盒子顶": () => { const f = k.faces().find((x) => k.faceRings3(x.id).outer.every((p) => Math.abs(p.z - 1.5) < 1e-6 && p.x < 0)); e.commitOp({ op: "pushpull", at, face: k.faceRings3(f.id).outer, dist: 0.5 }); },
       "挪圆柱顶一点": () => { const v = k.vertices().find((x) => Math.abs(x.z - 2) < 1e-6 && x.x > 2.4); e.commitOp({ op: "move", at, moves: [{ from: { x: v.x, y: v.y, z: v.z }, to: { x: v.x + 0.2, y: v.y, z: v.z + 0.3 } }] }); },
       "擦盒子一条竖棱": () => { const ed = k.edges().find((x) => { const a = k.graph.pt(x.a), b = k.graph.pt(x.b); return a.x === -3 && b.x === -3 && a.y === -1 && b.y === -1; }); e.commitOp({ op: "eraseEdges", at, edges: [[k.graph.pt(ed.a), k.graph.pt(ed.b)]] }); },
-      "硬化圆柱两条侧棱": () => { const es = k.edges().filter((x) => { const a = k.graph.pt(x.a), b = k.graph.pt(x.b); return a.x > 1.5 && a.y > 0 && Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9 && a.z !== b.z; }).slice(0, 2); e.commitOp({ op: "setEdgeLayers", at, edges: es.map((x) => [k.graph.pt(x.a), k.graph.pt(x.b)]), layers: ["soft", "smooth"], on: false }); },
+      "硬化圆柱两条侧棱": () => { const es = k.edges().filter((x) => { const a = k.graph.pt(x.a), b = k.graph.pt(x.b); return a.x > 1.5 && a.y > 0 && Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9 && a.z !== b.z; }).slice(0, 2); e.commitOp({ op: "setEdgeMarks", at, edges: es.map((x) => [k.graph.pt(x.a), k.graph.pt(x.b)]), columns: ["soft", "smooth"], on: false }); },
       "盒子侧面上色": () => { const f = k.faces().find((x) => k.faceRings3(x.id).outer.every((p) => Math.abs(p.x + 1) < 1e-6)); e.commitOp({ op: "paintFaces", at, faces: [k.faceRings3(f.id).outer], material: 0 }); },
     };
     steps[name](); e.draw();

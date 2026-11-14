@@ -157,7 +157,7 @@ describe("erasers: 软边规划（planSoftErase）", () => {
     eq(p1.soften.length, 0); eq(p1.erase.length, 0); eq(p1.tooSharp, 1);
     const p2 = planSoftErase(k, [rib, rib], 90);
     eq(p2.soften.length, 1, "去重"); eq(p2.tooSharp, 0);
-    k.setEdgeLayer("soft", [rib], true); k.setEdgeLayer("smooth", [rib], true);
+    k.setEdgeFlag("soft", [rib], true); k.setEdgeFlag("smooth", [rib], true);
     assert(k.isSoft(rib) && k.isSmooth(rib));
     // 顶面切一刀
     k.addEdges([[P(0.5, 0, 1), P(0.5, 1, 1)]]);
@@ -184,7 +184,7 @@ describe("erasers: 软边规划（planSoftErase）", () => {
     assert(Math.abs(a - 14.25) < 0.1, `屋脊二面角 ${a}`);
     const plan = planSoftErase(k, [ridge], 20);
     eq(plan.soften.length, 1); eq(plan.tooSharp, 0);
-    const r = hist.commit(s, { op: "batch", label: "softErase", ops: [{ op: "setEdgeLayers", at: ROOT, edges: plan.soften, layers: ["soft", "smooth"], on: true }] });
+    const r = hist.commit(s, { op: "batch", label: "softErase", ops: [{ op: "setEdgeMarks", at: ROOT, edges: plan.soften, columns: ["soft", "smooth"], on: true }] });
     const k2 = r.scene.kernelOf(ROOT);
     assert(k2.isSoft(edgeBetween(k2, P(1, 0, h), P(1, 1, h))), "软了");
     const back = hist.undo()!.scene;

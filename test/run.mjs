@@ -80,6 +80,7 @@ import "./mesh-edge-marks.test.ts";   // 网格体手标 + 默认平滑：指令
 import "./edge-mark-rules.test.ts";   // 边标记跟着拓扑操作怎么走：两张表 + 每个操作一行 + 不自己列位 + 接缝真跟着走（施工单二十二 A，2026-11-12 Opus）
 import "./probe-columns.test.ts";   // 探针列：一列全 1 的边列、一列全 7 的面列，照 OPS 表逐个操作看新元素带不带值（属性地基轮 3d，2026-11-13 Opus）
 import "./attribute-names.test.ts";   // 元素页的显示名 + 同义名守卫 + 核值快路和造边同一个规矩（属性地基轮 3½，2026-11-13 Opus）
+import "./brep-columns.test.ts";   // 硬表面的列守卫：核心不认保留名、老写法两个词不出门口、一个身体各池同名列声明一样（筑基第一步刀 2a，2026-11-14 Opus）
 import "./paint-freed.test.ts";   // 空出来的地方：判法、清单怎么并、精确盖住、两组验收（施工单十八第 2 刀，2026-11-13 Opus）
 import "./paint-shared-canvas.test.ts";   // 一套排法上好几个物件 / 好几张画（施工单十八第 2 刀 b）
 import "./auto-seams.test.ts";   // 自动标接缝：补完每片是一张盘、只加不减、确定性（施工单二十二第 1 刀后半，2026-11-12 Opus）

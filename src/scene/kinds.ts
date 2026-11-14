@@ -207,7 +207,7 @@ function carryHiddenEdges(kernel: Kernel, m: MeshKernel): number {
   const onSeg = (p: Pt3, [a, b]: readonly [Pt3, Pt3]): boolean => { const ab = sub3(b, a), ap = sub3(p, a), L = dot(ab, ab); if (L <= 0) return false; const t = dot(ap, ab) / L; if (t < -1e-9 || t > 1 + 1e-9) return false; const d = sub3(ap, { x: ab.x * t, y: ab.y * t, z: ab.z * t }); return dot(d, d) <= 1e-12; };
   let lost = 0;
   for (const [k, seg] of want) { if (got.has(k)) continue; const pieces = rest.filter((r) => onSeg(r.a, seg) && onSeg(r.b, seg)); if (pieces.length) on.push(...pieces.map((r) => r.id)); else lost++; }
-  if (on.length) kernel.setEdgeLayer("hidden", on, true);
+  if (on.length) kernel.setEdgeFlag("hide_edge", on, true);
   return lost;
 }
 /**
@@ -227,7 +227,7 @@ export function meshToBrepWith(b: MeshBody, softDeg: number): { body: BrepBody; 
   const slots = [...b.materialSlots];
   const mixedHidden = carryMeshSides(kernel, m, tris, faceOfTri, () => { let i = slots.indexOf(BUILTIN_BACK_SLOT); if (i < 0) { i = slots.length; slots.push(BUILTIN_BACK_SLOT); } return i; });
   const lostHiddenEdges = carryHiddenEdges(kernel, m);
-  kernel.faceLayers.backSlot = slots.indexOf(BUILTIN_BACK_SLOT);
+  kernel.backSlot = slots.indexOf(BUILTIN_BACK_SLOT);
   // 共面的三角形并回一张膜（和 FM80「软边两侧 180° 自动并掉」同一个判定 = Kernel.flatSoftMergeable：软边、恰两张不同的膜、同一平面、两侧材质相同、藏没藏相同、边本身没藏）→ 擦边机 MERGE；
   // 盒子回来还是 6 张、不留谜语人软边；两侧不一样 / 一藏一露 / 藏着的边 = 留着（统筹 11-13：两处判法收成一处，以前这里多看几样、挪一下点那边又并掉）
   const flat = kernel.edges().filter((e) => kernel.flatSoftMergeable(e.id)).map((e) => e.id);

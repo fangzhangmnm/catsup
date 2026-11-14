@@ -14,7 +14,7 @@ describe("画线描过软边 = 变硬", () => {
     h.commit(s, { op: "addEdges", at, segs });
     const k = s.kernelOf(at);
     const rib = (): number => k.edges().find((e) => { const a = k.graph.pt(e.a), b = k.graph.pt(e.b); return a.x === 1 && a.y === 0 && b.x === 1 && b.y === 0 && Math.abs(a.z - b.z) === 1; })!.id;
-    h.commit(s, { op: "setEdgeLayers", at, edges: [edgeKey(k, rib())], layers: ["soft", "smooth"], on: true });
+    h.commit(s, { op: "setEdgeMarks", at, edges: [edgeKey(k, rib())], columns: ["soft", "smooth"], on: true });
     assert(k.isSoft(rib()) && k.isSmooth(rib()), "先软化");
     h.commit(s, { op: "addEdges", at, segs: [[P(1, 0, 0), P(1, 0, 1)]] });
     assert(k.isSoft(rib()), "不带 harden（导入 / 内部）= 不动");

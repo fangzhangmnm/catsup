@@ -10,8 +10,8 @@ import type { Editor } from "../editor/editor.ts";
 import type { BodyKind } from "../scene/body-kind.ts";
 import type { ParamFieldDef, ParamValue } from "../editor/param-panel.ts";
 import type { MirrorAxis, MirrorMode } from "../mesh/mirror.ts";
-import { brepAttributeList, meshAttributeList, type AttributeList, type AttributeRow } from "../scene/attribute-list.ts";
-import { brepAttrName, meshAttrName } from "./attribute-names.ts";
+import { attributeList, brepGeometry, meshGeometry, type AttributeList, type AttributeRow } from "../scene/attribute-list.ts";
+import { attrName } from "./attribute-names.ts";
 import { KINDS, canCast, lossLabel } from "../scene/kinds.ts";
 import { BODY_KINDS } from "../scene/scene.ts";
 import { CAST_ACTIONS } from "../editor/objects/index.ts";
@@ -65,7 +65,7 @@ const MESH_PAGE: KindPage = {
       set: (v) => editor.setMirror(editor.mirrorOf(def)?.mode ?? "edit", Number(v) as MirrorAxis, def) });
     return rows;
   },
-  elements: ({ editor, def }) => ({ list: meshAttributeList(editor.sceneRef.mesh(def).kernel), nameOf: (r) => meshAttrName(r.id) }),   // 网格体的行带小灰字原名（名字就是键）
+  elements: ({ editor, def }) => { const k = editor.sceneRef.mesh(def).kernel; return { list: attributeList("mesh", k, meshGeometry(k)), nameOf: (r) => attrName(r.id) }; },   // 行带小灰字原名（名字就是键）
   materials(ctx) {
     const s = ctx.editor.sceneRef, b = s.mesh(ctx.def), count = new Map<number, number>();
     for (const f of b.kernel.faces()) { const c = faceMaterial(b.kernel, f); count.set(c, (count.get(c) ?? 0) + 1); }
@@ -75,11 +75,11 @@ const MESH_PAGE: KindPage = {
     return out;
   },
 };
-/** 硬表面体：没有自己的字段（对称要转成网格体之后才有）；元素页的层是稀疏存的、不带原名（那套还没搬上属性表）。 */
+/** 硬表面体：没有自己的字段（对称要转成网格体之后才有）；图元页和网格体同一个函数（scene/attribute-list.ts）。 */
 const BREP_PAGE: KindPage = {
   tab: KINDS.brep.noun,
   fields: () => [],
-  elements: ({ editor, def }) => ({ list: brepAttributeList(editor.sceneRef.brep(def).kernel), nameOf: (r) => ({ label: brepAttrName(r.on as "edge" | "face", r.id), code: null }) }),
+  elements: ({ editor, def }) => { const k = editor.sceneRef.brep(def).kernel; return { list: attributeList("brep", k, brepGeometry(k)), nameOf: (r) => attrName(r.id) }; },
   materials: (ctx) => [...slotRows(ctx, ctx.editor.sceneRef.brep(ctx.def).materialSlots.length), { kind: "note", text: "硬表面体不能画（要画先转成网格体）", section: "画" }],
 };
 /** 空物体：只装子物体，没有几何也没有元素（第 1 版第四节）。 */

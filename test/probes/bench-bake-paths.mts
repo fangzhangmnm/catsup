@@ -1,6 +1,7 @@
 // test/probes/bench-bake-paths.mts —— 两条烤路先量再做（计划书 §9.2-G「两条烤路合一，先量再做」）。created 2026-11-06 by Claude Opus 5.5
 // A = 现在的 bakeDefinition（快照直接烤）；B = 合一的候选：快照 → Kernel → brepToMesh → meshDocFromKernel → bakeMesh。只读、不改任何东西。
 // 用法：node test/probes/bench-bake-paths.mts
+import { mustReserved } from "../../src/attr/reserved.ts";
 import { Kernel } from "../../src/kernel/kernel.ts";
 import type { BrepSnapshot } from "../../src/kernel/kernel.ts";
 import { bakeDefinition, bakeMesh, mergeBrep, type BakeMaterials } from "../../src/format/bake.ts";
@@ -21,7 +22,10 @@ const copies = (s: BrepSnapshot, n: number): BrepSnapshot => {
   return mergeBrep(parts);
 };
 /** 点过「自动朝外」之后的样子：背面那一侧 = 内置默认背面（槽 0），一张面只出一侧。 */
-const oneSided = (s: BrepSnapshot): BrepSnapshot => ({ ...s, faceLayers: { ...(s.faceLayers ?? {}), materialBack: s.faces.map(() => 0) } } as BrepSnapshot);
+const oneSided = (s: BrepSnapshot): BrepSnapshot => {
+  const old = s.columns?.find((c) => c.def.id === "material_index"), data = s.faces.flatMap((_, i) => [old ? old.data[i * 2] : -1, 0]);
+  return { ...s, columns: [...(s.columns ?? []).filter((c) => c !== old), { def: mustReserved("brep", "material_index"), data }] } as BrepSnapshot;
+};
 
 interface Sink { add(b: Uint8Array): number; total: number; n: number }
 const newSink = (): Sink => ({ total: 0, n: 0, add(b) { this.total += b.byteLength; return this.n++; } });
@@ -54,7 +58,7 @@ for (const [name, snap, single] of scenes) {
   const aMs = timed(() => { const sink = newSink(), r = bakeDefinition(snap, sink, 0, mats); aBytes = sink.total; aTris = triCount(r); }, runs);
   let kernel!: Kernel, body!: ReturnType<typeof brepToMesh>, doc!: ReturnType<typeof meshDocFromKernel>;
   const fromMs = timed(() => { kernel = Kernel.fromBrep(snap); }, runs);
-  if (single) kernel.faceLayers.backSlot = 0;
+  if (single) kernel.backSlot = 0;
   const castMs = timed(() => { body = brepToMesh({ kind: "brep", kernel, groups: new Map(), nextGroup: 1, materialSlots: slots, guides: emptyGuides() }); }, runs);
   const docMs = timed(() => { doc = meshDocFromKernel(body.kernel); }, runs);
   let bBytes = 0, bTris = 0;
