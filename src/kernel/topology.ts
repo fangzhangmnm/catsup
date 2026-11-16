@@ -18,6 +18,21 @@ export interface GraphSource { vertexOrNull(id: VertexId): Vertex | null | undef
 export interface Edge { readonly id: EdgeId; a: VertexId; b: VertexId; faceLinks: FaceId[]; }
 
 /**
+ * 边的血缘（筑基第一步刀 2b，2026-11-16 Claude Opus 5.5；施工单 ai-docs/20261113-foundation-1-brep-attributes-workorder.md「统筹裁定：刀 2a 之后」第 4 条）：
+ * 一条边的身份没了、它身上的值该去哪——**只在本层发生、只由本层报**；本层不认值，Kernel 接到列和曲线登记处（kernel.ts attachLog）。
+ *   · split：parent 的身份由 children 接替（切开 = 多条；点并进点时搬到另一个点上 = 一条）。fused = children 里早就在的那几条：parent 的那一段落在它上面（重合即同一）。
+ *   · fuse：点并进点时 gone 和 keep 落到同一对点上，成了一条 keep（keep 早就在、留着）。
+ *   · vertexMerged：点 from 并进 to（from 随之消亡；守卫沿它追端点，test/brep-edge-merge.test.ts）。
+ * 「两条边成了一条之后值是什么」的回答只有一处：kernel/columns.ts mergeEdges。报的时候来源的值都还在。
+ */
+export interface EdgeLineage {
+  split(parent: EdgeId, children: readonly EdgeId[], fused: ReadonlySet<EdgeId>): void;
+  fuse(keep: EdgeId, gone: EdgeId): void;
+  vertexMerged(from: VertexId, to: VertexId): void;
+}
+const NONE: ReadonlySet<EdgeId> = new Set();
+
+/**
  * 边的空间网格（#14 性能第二轮，2026-10-21，Claude Fable 5.1）：查询「离线段 ab 不远的边」返回**超集**，调用方照旧做几何判定。
  * **多级、不写死特征长度**（2026-10-26，Claude Opus 5.5；user 10-26「不应该写死特征长度」）：原来格子固定 1 m、查询扩 26 邻格——1 m 量级的物件
  * （轮子、导入的网格）全挤在几格里，每次查询 ≈ 全扫，结算一步随模型变大线性变慢、导入三角面成平方。现在：
@@ -55,6 +70,8 @@ export class PlanarGraph {
   /** 改动日志（Kernel 接上；DT96）：顶点表 / 边表是带记账的表；原地改坐标 / 改端点的几处另外显式记。
    *  表是按 id 下标的数组（id-table.ts，O3 数组制度）：遍历按 id 升序、和增删历史无关；顶点的星（edges）也是有序集。 */
   log: ChangeLog | null = null;
+  /** 边的血缘（Kernel 接上；clone 不拷，接回去由内核做）。 */
+  lineage: EdgeLineage | null = null;
   private vertsById: IdMap<Vertex> = new IdMap<Vertex>((id) => this.log?.v(id));
   private edgesById: IdMap<Edge> = new IdMap<Edge>((id) => this.log?.e(id));
   private vertByKey = new Map<string, VertexId>();
@@ -237,17 +254,20 @@ export class PlanarGraph {
     this.removeEdgeKeepVerts(id);
     const v = this.ensureVertex(p);
     // 重合即同一：切点落进既有顶点的格、而该顶点已与某端相连 → 那半边就是既有边（retrace），不新建也不 throw；
-    // 复用的既有边 faceLinks 取并集（覆盖会清掉它原有的面链接——2026-09-07 v0.4.2 首版之误）
+    // 复用的既有边 faceLinks 取并集（覆盖会清掉它原有的面链接——2026-09-07 v0.4.2 首版之误）；值经血缘报 fused（刀 2b）
+    const fused = new Set<EdgeId>();
     const half = (x: VertexId, y: VertexId): EdgeId => {
       const ex = this.edgeBetween(x, y);
       if (ex === undefined) { const id = this.addEdge(x, y); this.edge(id).faceLinks = [...links]; return id; }
       const fl = this.edge(ex).faceLinks;
       for (const f of links) if (!fl.includes(f)) fl.push(f);
       this.log?.e(ex);
+      fused.add(ex);
       return ex;
     };
     const e1 = half(a, v);
     const e2 = half(v, b);
+    this.lineage?.split(id, [e1, e2], fused);
     return { v, e1, e2 };
   }
 
@@ -288,18 +308,21 @@ export class PlanarGraph {
     this.removeEdgeKeepVerts(id);
     const chain: VertexId[] = [a, ...pts.map((p) => this.ensureVertex(p)), b];
     const out: { edge: EdgeId; fwd: boolean }[] = [];
+    const fused = new Set<EdgeId>();
     for (let i = 0; i + 1 < chain.length; i++) {
       const v1 = chain[i], v2 = chain[i + 1];
       if (v1 === v2) continue;
       const existing = this.edgeBetween(v1, v2);
       if (existing !== undefined) {
         out.push({ edge: existing, fwd: this.edge(existing).a === v1 });
+        fused.add(existing);
         continue;
       }
       const ne = this.addEdge(v1, v2);
       this.edge(ne).faceLinks = [...links];
       out.push({ edge: ne, fwd: true });
     }
+    this.lineage?.split(id, out.map((c) => c.edge), fused);
     return out;
   }
 
@@ -325,14 +348,16 @@ export class PlanarGraph {
   mergeVertex(from: VertexId, to: VertexId): void {
     if (from === to) return;
     const vf = this.vertex(from), vt = this.vertex(to);
+    this.lineage?.vertexMerged(from, to);
     for (const eid of [...vf.edges]) {
       const e = this.edge(eid);
       const o = e.a === from ? e.b : e.a;
       if (o === to) { this.removeEdge(eid); continue; }   // 坍缩
       const dup = this.edgeBetween(o, to);
-      if (dup !== undefined) {   // 平行重合：并进既有边
+      if (dup !== undefined) {   // 平行重合：并进既有边（值经血缘报 fuse，删之前报 = 来源的值还在；刀 2b）
         const d = this.edge(dup);
         for (const f of e.faceLinks) if (!d.faceLinks.includes(f)) d.faceLinks.push(f);
+        this.lineage?.fuse(dup, eid);
         this.removeEdge(eid);
         continue;
       }
@@ -345,6 +370,29 @@ export class PlanarGraph {
     if (this.vertsById.has(from) && this.vertex(from).edges.size === 0) {
       this.vertsById.delete(from);
       this.vertByKey.delete(ptKey3({ x: vf.x, y: vf.y, z: vf.z }));
+    }
+  }
+
+  /**
+   * 点 from 并进点 to（Kernel.moveVertices 的合并组；刀 2b 从 kernel.ts 搬来，行为原样）：from 的边逐条搬到 to——
+   * 另一头就是 to = 坍缩，丢掉；to 和另一头之间已经有边 = 两条成了一条，留既有的那条（面链接不并，原样）；否则在 to 上新长一条接替（面链接照抄）。
+   * 先加后删（防另一头的点被中途回收）；from 随最后一条边消亡。值的去向经血缘报（搬 = split 一条、落到既有边上 = fuse），删边本身不报。
+   */
+  absorbVertex(from: VertexId, to: VertexId): void {
+    if (from === to) return;
+    this.lineage?.vertexMerged(from, to);
+    for (const eid of [...this.vertex(from).edges]) {
+      const e = this.edge(eid);
+      const other = this.otherEnd(e, from);
+      if (other !== to) {
+        const ex = this.edgeBetween(to, other);
+        if (ex === undefined) {
+          const ne = this.addEdge(to, other);
+          this.edge(ne).faceLinks = [...e.faceLinks];
+          this.lineage?.split(eid, [ne], NONE);
+        } else this.lineage?.fuse(ex, eid);
+      }
+      this.removeEdge(eid);
     }
   }
 

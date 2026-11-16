@@ -69,7 +69,7 @@ export class CurveRegistry {
 
   // ---------------- 结算机钩子（四规则 + 顺序） ----------------
 
-  /** ① 切割：父边被切成有序子边（沿父边 a→b）→ 按链的行进方向顶替。 */
+  /** ① 切割：父边被切成有序子边（沿父边 a→b）→ 按链的行进方向顶替。只有一条子边 = 搬到另一个点上（absorbVertex；刀 2b 起和切开同一个钩子，原来的 copy 退了）。 */
   onSplit(g: G, parent: EdgeId, children: readonly EdgeId[]): void {
     const cid = this.ofEdge.get(parent);
     if (cid === undefined) return;
@@ -193,14 +193,6 @@ export class CurveRegistry {
     const nc: Curve = { id: this.nextId++, kind: c.kind, closed: false, edges: tail, ...(c.params ? { params: { ...c.params } } : {}) };
     this.byId.set(nc.id, nc);
     for (const t of tail) this.ofEdge.set(t, nc.id);
-  }
-  /** absorbVertex 搬边：from → to。 */
-  copy(from: EdgeId, to: EdgeId): void {
-    const cid = this.ofEdge.get(from);
-    if (cid === undefined || this.ofEdge.has(to)) return;
-    const c = this.byId.get(cid)!;
-    const i = c.edges.indexOf(from);
-    if (i >= 0) { c.edges[i] = to; this.ofEdge.delete(from); this.ofEdge.set(to, cid); }
   }
   /** 结算后清理：死边出链；链不连通 → 拆成连通段；空的删。 */
   prune(g: G): void { for (const c of [...this.byId.values()]) this.pruneCurve(g, c); }

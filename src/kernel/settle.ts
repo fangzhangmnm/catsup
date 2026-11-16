@@ -114,7 +114,7 @@ export function collinear2(g: PlanarGraph, vid: VertexId): { a: VertexId; b: Ver
 }
 
 /**
- * 溶解一个二度共线顶点：ea、eb 并成一条新边 a–b（列 / 曲线按 onMerge 并、所属膜的环就地 splice、旧边删）。
+ * 溶解一个二度共线顶点：ea、eb 并成一条新边 a–b（列按 mergeEdges 并、曲线按登记处的 onMerge、所属膜的环就地 splice、旧边删）。
  * 前提（调用方负责判，不满足返回 false 不动）：两边的面链接相同；a–b 之间还没有边（退化三角不动）。
  * 结算机 ⑩ 与 Kernel.dissolveVertices（焊边橡皮的「共轴 → 真合并」，user 2026-10-24）共用这一份——合并只有一种写法。
  */
@@ -124,7 +124,7 @@ export function dissolveAt(g: PlanarGraph, store: FaceStore, c: { a: VertexId; b
   if (g.edgeBetween(c.a, c.b) !== undefined) return false;   // 退化三角，不动
   const ne = g.addEdge(c.a, c.b);
   g.edge(ne).faceLinks = [...fa];
-  cols?.onMerge(ne, c.ea, c.eb);
+  cols?.mergeEdges(ne, [c.ea, c.eb]);   // 两条边成了一条：值只由 mergeEdges 回答（刀 2b）
   curves?.onMerge(ne, c.ea, c.eb);
   for (const fid of new Set(fa)) {
     const f = store.face(fid);
@@ -247,8 +247,7 @@ export function settle(g: PlanarGraph, store: FaceStore, reg: PlaneRegistry, tol
   const onSplit = (parent: EdgeId, children: readonly EdgeId[]): void => {
     if (gesture.delete(parent)) for (const c of children) gesture.add(c);
     if (buryCand.delete(parent)) for (const c of children) buryCand.add(c);
-    EL?.onSplit(parent, children);
-    table.curves?.onSplit(g, parent, children);
+    // 列和曲线登记处跟着切割走，不在这里：拓扑层自己报血缘（topology.ts EdgeLineage → kernel.ts），切开的路不止结算机这一条（刀 2b）
     splitChildren.set(parent, [...children]);
     for (const c of children) if (c !== parent && !parentOf.has(c)) parentOf.set(c, parent);
     dirty.delete(parent); for (const c of children) dirty.add(c);

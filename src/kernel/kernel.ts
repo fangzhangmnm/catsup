@@ -26,7 +26,7 @@ import {
   ptKey3,
   quantize3,
   samePt3, COPLANAR_TOL_DEFAULT } from "./geom.ts";
-import { type Edge, type EdgeId, type FaceId, type Vertex, type VertexId, PlanarGraph } from "./topology.ts";
+import { type Edge, type EdgeId, type EdgeLineage, type FaceId, type Vertex, type VertexId, PlanarGraph } from "./topology.ts";
 import { type Face, type FaceEvent, FaceStore } from "./face-lifecycle.ts";
 import { PlaneRegistry } from "./planes.ts";
 import { type Image, type ImageTable, type Seg3, ringsOf, settle, translateImage, collinear2, dissolveAt } from "./settle.ts";
@@ -123,7 +123,17 @@ export class Kernel implements AttributeHost {
    * 副本（clone）的日志 fork 自原件、从拷贝那一刻的号起记 → 副本的日志 = 「这次预演改了什么」；族谱 = changes.lineage()（只引用祖先日志的数据，不引用内核）。
    */
   changes = new ChangeLog();
-  private attachLog(): void { this._graph.log = this.changes; this.store.log = this.changes; this.columns.log = this.changes; }
+  /**
+   * 边的血缘接到列和曲线登记处（刀 2b）：拓扑层报「这条边的身份去哪了」，这里现读 this.columns / this.curveReg（换表之后跟着换）。
+   * 列：切开 = 子边照抄、落在既有边上的并成一条；点并进点时落到同一对点上 = 并成一条——值都只由 columns.mergeEdges 回答。
+   * 曲线登记处照它现在的答法（切开 = onSplit；fuse 不管，删边那一步出链）——登记处的规矩归筑基第一步另一刀（统筹 11-16）。
+   */
+  private readonly lineageHooks: EdgeLineage = {
+    split: (parent, children, fused) => { this.columns.onSplit(parent, children, fused); this.curveReg.onSplit(this._graph, parent, children); },
+    fuse: (keep, gone) => this.columns.mergeEdges(keep, [keep, gone]),
+    vertexMerged: () => {},
+  };
+  private attachLog(): void { this._graph.log = this.changes; this._graph.lineage = this.lineageHooks; this.store.log = this.changes; this.columns.log = this.changes; }
   /** 池版本号：每个改写动词 +1（渲染 / 合成视图按池缓存的键；#22 池级局部性）。clone 继承当前值（副本从同一代起算）。 */
   private _rev = 0;
   get rev(): number { return this._rev; }
@@ -973,20 +983,12 @@ export class Kernel implements AttributeHost {
   /**
    * 合并组执行体：from 的边全部搬到 to（坍缩边丢弃、平行边去重——sticky 有损，公理 3）；
    * from 随最后一条边消亡。先加后删，防对端顶点被中途 GC。edited by Claude Fable 5 2026-09-01
+   * 刀 2b（2026-11-16 Claude Opus 5.5）：本体搬进拓扑层（topology.ts absorbVertex，值的去向经边血缘、和切开 / 合并点同一个口子）；这里只清删掉那几条边的列和曲线成员。
    */
   private absorbVertex(from: VertexId, to: VertexId): void {
-    for (const eid of [...this.graph.vertex(from).edges]) {
-      const e = this.graph.edge(eid);
-      const other = this.graph.otherEnd(e, from);
-      if (other !== to && this.graph.edgeBetween(to, other) === undefined) {
-        const ne = this.graph.addEdge(to, other);
-        this.graph.edge(ne).faceLinks = [...e.faceLinks];
-        this.columns.copyEdge(eid, ne);
-        this.curveReg.copy(eid, ne);
-      }
-      this.columns.onRemove(eid);
-      this.curveReg.onRemove(eid);
-      this.graph.removeEdge(eid);
-    }
+    const edges = [...this.graph.vertex(from).edges];
+    this.graph.absorbVertex(from, to);   // 值的去向经血缘（lineageHooks）
+    for (const eid of edges) { this.columns.onRemove(eid); this.curveReg.onRemove(eid); }
   }
+
 }

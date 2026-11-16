@@ -7,7 +7,7 @@
 //   存法照旧用 id-table.ts 的按编号的表 / 有序集合（编号不复用、遍历按编号）；改动日志的钩子照旧（边 → log.e、面和面的一侧 → log.f）。
 // 核心不认任何名字（守卫 test/brep-columns.test.ts）：保留名由构造时传进来的 resolver 认（kernel.ts 传 attr/reserved.ts 的硬表面那一份）。
 //   保留名第一次写进非缺省值时才声明（和自由网格一样）；不是保留名、又没声明 = 抛（程序错误）。
-// 规矩照声明走（3.4）：边切开 = 照抄；溶解并成一条 = 照声明的并成规则取；搬到另一个点上 = 一份（有值才抄）；删 = 没了。
+// 规矩照声明走（3.4）：边切开 = 照抄；两条边成了一条 = 照声明的并成规则取（**只在 mergeEdges 一处回答**，刀 2b）；搬到另一个点上 = 照抄；删 = 没了。
 //   面分开 = 照抄；并 = 照声明取（先后 = 事件里的先后）；吸收 = 搬过去；炸 / 擦 = 没了。面翻了 = 所有挂在面的一侧的列两侧对调（不看名字）。
 // 「这些线段上的边带这一列」（动词的 layerSegs）只给布尔列写 1。
 import { type ColumnDef, checkColumnDefBasics, sameColumnDef, typeName } from "../attr/column-def.ts";
@@ -162,18 +162,28 @@ export class BrepColumns implements ColumnSource {
 
   private *edgeCols(): Generator<Col> { for (const c of this.cols.values()) if (c.def.on === "edge") yield c; }
   private *faceCols(): Generator<Col> { for (const c of this.cols.values()) if (c.def.on !== "edge") yield c; }
-  /** 切开：父边的值照抄给每条子边（子边里可以有父边自己）。 */
-  onSplit(parent: EdgeId, children: readonly EdgeId[]): void {
-    for (const c of this.edgeCols()) { const v = BrepColumns.at(c, parent); if (v === c.def.fill) continue; BrepColumns.put(c, parent, c.def.fill); for (const k of children) BrepColumns.put(c, k, v); }
+  /**
+   * **两条（或几条）边成了一条 into，into 上每一列的值是什么——全内核只在这里回答**（刀 2b；施工单「统筹裁定：刀 2a 之后」第 4 条）。
+   * from = 来源，按先后（into 自己早就在、留着 = 它也在 from 里，通常排第一）；每一列照声明的并成规则取（attr/merge.ts，和自由网格同一份）。
+   * 先读完全部来源再写：into 也是来源时读到的是它原来的值。不清来源（来源是删掉的边 → 删边那一步清）。只有一个来源 = 照抄（切开、搬到另一个点上）。
+   * 谁来调：内核接到拓扑层的边血缘（topology.ts EdgeLineage）——切开 / 点并进点时落到同一对点上——和溶解（settle.ts dissolveAt）。别处不许自己并值（守卫 test/brep-edge-merge.test.ts）。
+   */
+  mergeEdges(into: EdgeId, from: readonly EdgeId[]): void {
+    if (!from.length) throw new Error(`mergeEdges(${into}): no sources`);
+    const vals: [Col, number][] = [];
+    for (const c of this.edgeCols()) vals.push([c, from.length === 1 ? BrepColumns.at(c, from[0]) : mergeScalar(c.def.merge, from.map((e) => BrepColumns.at(c, e)), c.def.fill)]);
+    for (const [c, v] of vals) BrepColumns.put(c, into, v);
+  }
+  /**
+   * 切开：父边的身份由 children 接替（沿父边的先后）。新长出来的子边 = 照抄父边；fused 里的（父边的一段落在早就在的边上）= 它和父边并成一条（mergeEdges，它在前）。
+   * 父边随后删掉，它的值跟着清。
+   */
+  onSplit(parent: EdgeId, children: readonly EdgeId[], fused: ReadonlySet<EdgeId>): void {
+    for (const k of children) if (k !== parent) this.mergeEdges(k, fused.has(k) ? [k, parent] : [parent]);
+    if (!children.includes(parent)) this.onRemove(parent);
   }
   /** 删边：每一列里都没了。 */
   onRemove(e: EdgeId): void { for (const c of this.edgeCols()) BrepColumns.put(c, e, c.def.fill); }
-  /** 溶解：ea、eb 并成新边 ne，每一列照声明的并成规则取（先后 = ea、eb）。 */
-  onMerge(ne: EdgeId, ea: EdgeId, eb: EdgeId): void {
-    for (const c of this.edgeCols()) BrepColumns.put(c, ne, mergeScalar(c.def.merge, [BrepColumns.at(c, ea), BrepColumns.at(c, eb)], c.def.fill));
-  }
-  /** 搬到另一个点上（absorbVertex 搬边）：from 有值的列抄给 to（to 原来的值不动）。 */
-  copyEdge(from: EdgeId, to: EdgeId): void { for (const c of this.edgeCols()) { const v = BrepColumns.at(c, from); if (v !== c.def.fill) BrepColumns.put(c, to, v); } }
   /** 这些线段上落下的边，这一列写 1（只给布尔边列；保留名第一次写才声明）。 */
   markSegs(id: string, edges: readonly Edge[], pt: (id: number) => Pt3, segs: readonly Seg3[]): void {
     if (!segs.length) return;
