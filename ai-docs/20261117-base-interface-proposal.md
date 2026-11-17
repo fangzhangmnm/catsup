@@ -1,9 +1,10 @@
 # 底座的接口提案（第 2 集刀 0；施工单第四到七节写成 .h）
 
 > created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
-> as-of 分支 foundation-1 1cdcdbb1 / 2026-11-17
+> as-of 分支 foundation-1 8431caea / 2026-11-17：**刀 1 开工时照施工单第十二节改过**（统筹对刀 0 那 7 件的裁定；改了哪些见文末「第二版改了什么」）。
 > 只写签名和一两句说明，不写实现。这一份是 pin 住的接口：实现中形状变了，回来改这一份（家规 API .h ritual）。
-> 每一处为什么这样，见同目录 `20261117-episode2-knife0-answers.md`（下面写「答 N」= 那份的第 N 问，「答 8X」= 第 8 问的 X 条）。标着「待定」的，等统筹定。
+> 每一处为什么这样，见同目录 `20261117-episode2-knife0-answers.md`（「答 N」= 那份的第 N 问，「答 8X」= 第 8 问的 X 条）和施工单第十二节（「定 N」= 第十二节第 N 条）。
+> 第三节（文件）照契约第一稿写的；契约已出第二稿，刀 3 开工前统筹补全要改的，这里到时再改。
 
 ## 〇、三个模块和方向
 
@@ -14,10 +15,11 @@ lib/contract   契约：有哪些表、文件 ⇄ 表                           
 ```
 
 - 守卫：
-  - `lib/` 不 import `src/`，例外只有上面那三个文件（答 1：比「整个目录」窄）。
+  - `lib/` 不 import `src/`，例外只有上面那三个文件。那份拷贝不许改。
   - tables 和 container 互相不 import。
   - contract 不被 tables、container import。
-- 仓的 `tsconfig.json` 的 include 要加 `lib/**/*.ts`。测试照旧放 `test/`，登记在 `test/run.mjs`。
+  - 声明里指着别的表的列只许指同一个加工件的表；跨加工件一律用 GUID。
+- 仓的 `tsconfig.json` 的 include 加 `lib/**/*.ts`。测试照旧放 `test/`，登记在 `test/run.mjs`。
 - 代码只写 Node 能直接擦掉类型的写法（不用构造函数参数属性、enum、namespace），和仓里别的代码一样。
 
 ## 一、lib/tables
@@ -25,25 +27,25 @@ lib/contract   契约：有哪些表、文件 ⇄ 表                           
 ### 1.1 声明
 
 ```ts
-/** 列的类型，照契约（答 3、答 8H）。guid / text / ints 每行一个；其余每行 width 个数。 */
+/** 列的类型，照契约。guid / text / ints 每行一个；其余每行 width 个数。 */
 export type ColumnType = "f64" | "i32" | "u8" | "bool" | "guid" | "text" | "ints";
 
 export interface ColumnDecl {
-  /** 列名 = 文件里的数组名（下划线写法，答 7③）。在一张表里不重复。 */
+  /** 列名 = 文件里的数组名（下划线写法）。在一张表里不重复；guid、absent 是 GUID 表自带的，不许再声明。 */
   readonly name: string;
   readonly type: ColumnType;
   /** 每行几个数（f64 / i32 / u8）；不写 = 1。 */
   readonly width?: number;
   /** 能不能没有。能的，内存里另有一列「有没有」，文件里是 <名字>.has；没有的那一行值是 0。 */
   readonly optional?: boolean;
-  /** 指着同一个加工件里的哪张表（行号）。只许 i32、width 1。跨加工件只许用 GUID 指（答 8G，守卫）。 */
+  /** 指着同一个加工件里的哪张表（行号）。只许 i32、width 1。被指着的那张表每行记「被几处指着」（定 1）。 */
   readonly ref?: string;
   /** 一格是多少，写成「数 空格 单位」，如 "1e-6 m"。写进文件的 unit.<名字>。 */
   readonly unit?: string;
-  /** 加行时调用方没给这一格就填它。不写 = 0 / 假 / 空字符串 / 空串 / 没有。 */
+  /** 加行、加列时调用方没给就填它。不写 = 0 / 假 / 空字符串 / 空串 / 没有。 */
   readonly fill?: number | string | null;
-  /** 第二稿细则②：每一行都是缺省值时可以不写（只许真假列和 optional 的列；答 7②）。 */
-  readonly omittable?: boolean;
+  /** 只给 f64：文件里写成 32 位整数（内存里放的是整数格数）。存盘时有不是整数的、超出范围的，明说存不了，点名哪一列哪一行（定 5）。 */
+  readonly fileAs?: "i32";
   /** 上层的东西（并成规则等），底座只存不看。 */
   readonly meta?: Readonly<Record<string, unknown>>;
 }
@@ -56,7 +58,7 @@ export interface TableDecl {
   readonly columns: readonly ColumnDecl[];
 }
 
-/** 声明不合 → 抛，说清是哪一列哪一条（类型和 width 不配、ref 指着不在的表、omittable 用在不许的列上……）。 */
+/** 声明不合 → 抛，说清是哪一列哪一条（类型和 width 不配、ref 不是 i32 width 1、fileAs 用在不是 f64 的列上……）。 */
 export function checkTableDecl(t: TableDecl): void;
 ```
 
@@ -85,11 +87,11 @@ export interface Table {
   guid(row: number): Guid;
   hasColumn(name: string): boolean;
   readonly columns: readonly ColumnDecl[];
+  /** 这一行现在被几处指着（活着的行上、有值的 ref 格才算）。衍生的：跟着表的写走，全丢掉从头数一遍必须一样（定 1）。 */
+  refCount(row: number): number;
 
-  // —— 计数（只增，只在内存里；2.12）——
-  /** 行多了、少了就加一。 */
+  // —— 计数（刀 2；只增，只在内存里；2.12）——
   readonly version: number;
-  /** 这一列被写就加一（时机见 1.4 末尾，答 8E）。 */
   columnVersion(name: string): number;
 }
 ```
@@ -101,31 +103,40 @@ export interface Table {
 export type CellValue = number | readonly number[] | string | null;
 
 export interface Table {
-  /** 加一行，取最小的空位（答 5）。values 里没给的列填 fill。返回行号。GUID 表必须给 guid。 */
+  /** 加一行，取最靠前的空位。values 里没给的列填 fill；给了不认识的列名 = 当场抛、表没动。GUID 表必须给 guid。返回行号。 */
   addRow(step: Step, values?: Readonly<Record<string, CellValue>>): number;
-  /** 删一行：只把「活着」写成 0，别的值留在原地（答 5）。不替人清引用（施工单第四节）。 */
+  /**
+   * 删一行：只把「活着」写成 0，别的值留在原地。删的时候还被指着可以，但这一步落定时它必须没人指着（定 1，见 1.4 commit）。
+   * 删掉的行身上指出去的引用不再算数（被它指着的那几行的数跟着减）。
+   */
   deleteRow(step: Step, row: number): void;
-  /** 改一格。当场查：行活着、类型对、范围对（i32 不越界、bool 只 0 / 1）、不是 NaN、文字没有落单的代理项（答 8F）。 */
+  /**
+   * 改一格。当场查：行活着、类型对、范围对（i32 不越界、u8 0–255、bool 只 0 / 1）、不是 NaN、
+   * 文字没有落单的代理项、ref 指着同一个加工件里那张表活着的行。不合 = 抛，表没动。
+   */
   set(step: Step, name: string, row: number, value: CellValue): void;
-  /** 成批改：先声明行，表把旧值扣下（重复的行只扣一次，第 5 条；有删掉的行 = 当场抛、表没动，第 6 条），交出可直接写的视图。 */
+  /** 一次交一批值（整数的列走这条，定 5）：先把每一格都查完，全合才写；有一格不合 = 抛，表没动。 */
+  setMany(step: Step, name: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
+  /**
+   * 成批改，只给 f64 列（定 5）：先声明行，表把旧值扣下（重复的行只扣一次；有删掉的行 = 当场抛、表没动），交出可直接写的视图。
+   * 不是数的值：在发布时查碰过的格（O(碰过的格)），不是当场。
+   */
   touch(step: Step, name: string, rows: ArrayLike<number>): TouchView;
-  /** 加一列：新列每行填 fill。同名 = 当场抛。 */
+  /** 加一列：每行填 fill。同名 = 当场抛。 */
   addColumn(step: Step, decl: ColumnDecl): void;
-  /** 删一列：整列交给记录（不拷）。不存在 = 当场抛。 */
+  /** 删一列：整列交给记录（不拷）。不存在 = 当场抛。是 ref 列的话，被它指着的那几行的数跟着减。 */
   removeColumn(step: Step, name: string): void;
 }
 
-/** 成批改的视图（答 4 第 3 层）。这一段结束（退回、落定、取消、这张表长大、加列、删列）之后失效。 */
+/** 成批改的视图（答 4 第 3 层）。这一段结束（退回、落定、取消、这张表长大、加列、删列）之后失效。一帧只拿一次。 */
 export interface TouchView {
   /** 声明的行，去过重。 */
   readonly rows: Int32Array;
   readonly width: number;
   /** 可以直接写的整列数组，只许写 rows 里的行。失效之后取它 = 抛。 */
-  readonly data: Float64Array | Int32Array | Uint8Array;
+  readonly data: Float64Array;
   readonly valid: boolean;
 }
-// 待定（答 8D）：i32 列的 touch 交真数组（快，越界会悄悄绕回去），还是交一份 Float64Array 的暂存（行数 × width、发布时查范围再写回）。
-// 不是数的值（NaN）：经 touch 写的，在发布时查碰过的格（O(碰过的格)），不是当场。
 ```
 
 ### 1.4 一步
@@ -135,7 +146,8 @@ export interface TouchView {
 export interface Command { readonly name: string; readonly args?: unknown }
 
 export interface Step<H = unknown> {
-  readonly open: boolean;
+  /** open = 能写；refused = 落定被拒、只剩取消；closed = 落定或取消过了。 */
+  readonly state: "open" | "refused" | "closed";
   readonly command: Command;
   readonly hostBefore: H | undefined;
   /** 一步里的又一条指令（描述；一个用户动作跑了好几个动词时用）。 */
@@ -143,16 +155,20 @@ export interface Step<H = unknown> {
   /** 退回这一步开始时的样子，令牌还开着（拖动的每一帧）。走的是同一条写的路：计数往前走、听表的听得到。 */
   rewind(): Changes;
   /**
-   * 落定，进时间线。净变化为零（值和原来一样的格都丢掉之后）= 不进栈（第 16 条）。
-   * hostChanged：上层说 host 变了，这一步就算没写任何表也进栈（答 8B，待定）。
-   * 发布前查碰过的格（NaN、范围）；不合 = 自动取消并抛，表回到开始。
+   * 落定，进时间线。先查：这一步删掉的每一行没人指着（定 1）；经成批改写的格不是 NaN。
+   * 查不过 = 抛 CommitRefusedError（点名哪张表哪一行），这一步变成 refused：表原样不动，上层只能取消。
+   * 写了表，或者 counts（上层明说这一步算数，比如选区变了）→ 进栈；两样都没有 → 不进栈（定 3，第 16 条）。
    */
-  commit(opts?: { hostAfter?: H; hostChanged?: boolean; label?: string }): Changes;
+  commit(opts?: { hostAfter?: H; counts?: boolean; label?: string }): Changes;
   /** 取消：退回去，不留痕迹，令牌关掉。 */
   cancel(): Changes;
 }
 
-/** 一次发布（落定 / 取消 / 退回 / 撤销 / 重做）动了什么。给一点点跟着维护的索引用（施工单第六节；第 23 条拿它和逐格比的对）。 */
+export class CommitRefusedError extends Error {
+  readonly problems: readonly { readonly table: string; readonly row: number; readonly why: "still-referenced" | "nan"; readonly column?: string }[];
+}
+
+/** 一次发布（落定 / 取消 / 退回 / 撤销 / 重做）动了什么（刀 2）。给一点点跟着维护的索引用；第 23 条拿它和逐格比的对。 */
 export interface Changes {
   readonly why: "commit" | "cancel" | "rewind" | "undo" | "redo";
   readonly tables: ReadonlyMap<Table, TableChanges>;
@@ -160,44 +176,45 @@ export interface Changes {
   readonly piecesRemoved: readonly Piece[];
 }
 export interface TableChanges {
-  /** 值变了的行（不含只加、只删的）。 */
   readonly rows: Int32Array;
   readonly added: Int32Array;
   readonly removed: Int32Array;
-  /** 值变了的列。 */
   readonly columns: readonly string[];
   readonly columnsAdded: readonly string[];
   readonly columnsRemoved: readonly string[];
 }
 ```
 
-**计数加一的时机**（答 8E）：
-- set、addRow、deleteRow、加列、删列：写的那一刻。
-- touch：拿视图的那一刻加一次。之后对 `data` 的写不再加，所以一帧一次 touch。
+**计数加一的时机**（刀 2）：
+- set、setMany、addRow、deleteRow、加列、删列：写的那一刻。
+- touch：拿视图的那一刻加一次，之后对 `data` 的写不再加，所以一帧一次 touch。
 - 退回、取消、撤销、重做：写回的那一刻照样加（只增，第 22 条）。
 
 ### 1.5 加工件和文件（Doc）
 
 ```ts
-/** 加工件 = 存盘和装载的一块（施工单第六节）：一份几何的那几张表、场景的那几张表、工作台。 */
+/** 加工件 = 存盘和装载的一块（施工单第六节）。两种：一组表（一份几何、场景、工作台）；一份字节（一张画、一张原图，定 6）。 */
 export interface Piece {
-  /** 场景、工作台用固定的名字；一份几何用它的 GUID。 */
+  /** 场景、工作台用固定的名字；一份几何、一张画用它的 GUID。 */
   readonly id: string;
-  /** 上层的分类（"scene" / "mesh" / "brep" / "workbench" …），底座只认 workbench 这一个（答 8B）。 */
+  /** 上层的分类（"scene" / "mesh" / "brep" / "texture" / "workbench" …），底座只认 workbench 这一个（定 3）。 */
   readonly kind: string;
+  /** 一组表的加工件才有；一份字节的是空的。 */
   readonly tables: ReadonlyMap<string, Table>;
-  /** 里面任何真相变了就加一。存盘时「只重写变了的块」看它。 */
+  /** 一份字节的加工件：现在的字节（不许改它；换要走 setBytes）。一组表的是 null。 */
+  readonly bytes: Uint8Array | null;
+  /** 里面任何真相变了就加一（刀 2）。存盘时「只重写变了的块」看它。 */
   readonly version: number;
 }
 
 export interface DocOptions {
-  /** 撤销记录的配额（字节）。三维现在 128 MB。 */
-  readonly quotaBytes: number;
-  /** 开发和测试：每次发布做影子比对（答 4 第 4 层）、落定时整查引用（答 8A1 待定）。正式运行关。 */
+  /** 撤销记录的配额（字节；刀 2）。三维现在 128 MB。 */
+  readonly quotaBytes?: number;
+  /** 开发和测试：每次发布做影子比对（答 4 第 4 层）。正式运行关。 */
   readonly devChecks: boolean;
-  /** 撤销、重做翻回去也失败 = 状态不可信（照三维栈的规矩）。不给 = 直接抛。 */
+  /** 撤销、重做翻回去也失败 = 状态不可信（照三维栈的规矩；刀 2）。不给 = 直接抛。 */
   readonly onUnrecoverable?: (e: unknown) => void;
-  /** 只给测试用的出错口子（第 18 条）：在第 n 次写回时抛。正式运行永远不给。 */
+  /** 只给测试用的出错口子（第 18 条；刀 2）。正式运行永远不给。 */
   readonly testFault?: (where: { kind: "undo" | "redo"; table: string; nth: number }) => void;
 }
 
@@ -206,8 +223,12 @@ export class Doc<H = unknown> {
 
   readonly pieces: ReadonlyMap<string, Piece>;
   piece(id: string): Piece | undefined;
-  /** 加一个加工件（比如新建一份几何），也走令牌、能撤销。 */
+  /** 加一个一组表的加工件（比如新建一份几何），走令牌、能撤销。 */
   addPiece(step: Step<H>, id: string, kind: string, tables: readonly TableDecl[]): Piece;
+  /** 加一个一份字节的加工件（一张画、一张原图）。 */
+  addBytesPiece(step: Step<H>, id: string, kind: string, bytes: Uint8Array): Piece;
+  /** 换掉一份字节：是一步，记录里留着旧的那一份（第 48 条）。底座不拷，交进来的字节以后不许再改。 */
+  setBytes(step: Step<H>, id: string, bytes: Uint8Array): void;
   /** 删一个加工件：整份交给记录（不拷）。 */
   removePiece(step: Step<H>, id: string): void;
 
@@ -219,14 +240,16 @@ export class Doc<H = unknown> {
 
   readonly timeline: Timeline<H>;
 
-  /** 整个文件的计数：只增。 */
+  /** 整个文件的计数：只增（刀 2）。 */
   readonly version: number;
-  /** 改过了 = 存盘那一步到现在之间，有没有碰过工作台以外的加工件的步（答 8B，待定）。 */
+  /** 内容号（定 3）：只有碰过工作台以外的加工件的步才换；撤销、重做回到哪一步就是那一步的内容号。 */
+  readonly contentId: number;
+  /** 改过了 = 现在的内容号 ≠ 存盘时记下的内容号。 */
   isDirty(): boolean;
-  /** 存盘之后调。 */
+  /** 存盘之后调：记下现在的内容号。 */
   markSaved(): void;
 
-  /** 每次发布都发。 */
+  /** 每次发布都发（刀 2）。 */
   onChanges(cb: (c: Changes) => void): () => void;
 
   /** 完整自检（开发和测试用；正式运行不在热路径上调）。 */
@@ -236,9 +259,9 @@ export class Doc<H = unknown> {
   debugLogBytes(): number;
 }
 
-/** 自检报的一条。code 是固定的英文短名，攻击清单按它预期（答 8M）。 */
+/** 自检报的一条。code 是固定的英文短名，攻击清单按它预期。 */
 export interface Issue {
-  readonly code: "dangling-ref" | "dup-guid" | "nan" | "has-but-value" | "absent-but-value" | "column-length" | "free-set-mismatch" | "unrecorded-write";
+  readonly code: "dangling-ref" | "ref-count" | "dup-guid" | "nan" | "range" | "has-but-value" | "absent-but-value" | "bad-text" | "free-set" | "column-length";
   readonly table: string;
   readonly row?: number;
   readonly column?: string;
@@ -247,14 +270,17 @@ export interface Issue {
 ```
 
 自检查的东西：
-- 每列长度对得上；
-- 「有没有」是 0 的格值是 0；占位的行别的格是 0；
-- 没有 NaN；GUID 不重复；
-- ref 列不指空位；
-- 空位的集合和「活着」那一列对得上；
-- 开发模式下，影子比对没有多出的格。
+- 每列的长度对得上；值在类型的范围里；
+- 「有没有」是 0 的格值是 0；占位的行别的格是缺省值；
+- 没有 NaN；文字没有落单的代理项；
+- GUID 不重复；
+- ref 列指着同一个加工件里那张表活着的行；
+- 「被几处指着」和从头数一遍的一样；
+- 空位的集合和「活着」那一列对得上。
 
-### 1.6 时间线（撤销栈；栈的那一头照三维，答 2）
+影子比对（开发模式，答 4 第 4 层）不归自检，在每次发布和每次开新的一步时做，抓到就当场抛。
+
+### 1.6 时间线（撤销栈；栈的那一头照三维，答 2；刀 2）
 
 ```ts
 export interface TimelineStep<H> {
@@ -264,7 +290,7 @@ export interface TimelineStep<H> {
   readonly commands: readonly Command[];
   readonly hostBefore: H | undefined;
   readonly hostAfter: H | undefined;
-  /** 碰没碰工作台以外的加工件（「改过了」看它）。 */
+  /** 碰没碰工作台以外的加工件（内容号看它）。 */
   readonly touchesDoc: boolean;
 }
 
@@ -312,6 +338,7 @@ export interface TimelineComponent<R = unknown> {
 - 这个 `Workpiece` 的步交给内核的 `HostedSteps`；时间线实现内核的 `StepHost`，收下这些步，撤销、重做时调 `HostedSteps.flip`。
 - 退回做在组件里，内核的令牌一直开着。
 - 以后画的 `Workpiece` 走同一条 `HostedSteps` → 时间线的路。
+- 刀 1 的时间线只有「收下、按顺序撤销、重做」那一点（攻击清单的跑法要用）；配额、整步事务两段、host、内容号是刀 2。
 
 ## 二、lib/container
 
@@ -323,7 +350,7 @@ export interface ZipEntryIn {
   readonly data?: Uint8Array;
   /** true = 存着不压（自己带压缩的：图片、ora）。 */
   readonly store?: boolean;
-  /** 已经压好的（只重写变了的块：上次写出来的原样用，答 6、答 8J）。和 data 二选一。 */
+  /** 已经压好的（只重写变了的块：上次写出来的原样用）。和 data 二选一。 */
   readonly raw?: ZipRaw;
 }
 export interface ZipRaw { readonly method: 0 | 8; readonly crc32: number; readonly size: number; readonly compressed: Uint8Array }
@@ -338,26 +365,28 @@ export function writeSafetensors(tensors: ReadonlyMap<string, Tensor>, meta: Rea
 export function readSafetensors(bytes: Uint8Array): { tensors: ReadonlyMap<string, Tensor>; meta: Readonly<Record<string, string>> };
 ```
 
-## 三、lib/contract
+## 三、lib/contract（照契约第一稿；刀 3 照第二稿改）
 
 ```ts
 /** 契约的号。文件里的号比它大 = ContractTooNewError（第 28 条）。 */
 export const CONTRACT: number;
 export class ContractTooNewError extends Error { readonly found: number; readonly known: number }
 
-/** 契约第四、五节的表，写成声明（答 6）。 */
-export const SCENE_TABLES: readonly TableDecl[];       // entity、geometry、material、layer、texture、layout（+ 待定：document，答 7③ / 8L）
-export const MESH_TABLES: readonly TableDecl[];        // 自由建模的包：point、edge、face、corner、material_slot、layout_slot、参考几何
-export const BREP_TABLES: readonly TableDecl[];        // 硬表面的包（草稿，硬表面那一集定）
-export const WORKBENCH_TABLES: readonly TableDecl[];   // 待定（答 8L）
+/** 契约里的表，写成声明。根是谁、整份文件的设置 = 场景加工件里一张只有一行的表（定 6）。 */
+export const SCENE_TABLES: readonly TableDecl[];
+export const MESH_TABLES: readonly TableDecl[];
+export const BREP_TABLES: readonly TableDecl[];
+/** 每份几何的包里一张 column 表：自己加的列（名字、挂在哪一类、类型、每行几个数、缺省值、并成规则），定 4。 */
+export const USER_COLUMN_TABLE: TableDecl;
 
-/** 约定（写进 manifest.json 的 conventions）。 */
 export const CONVENTIONS: Readonly<Record<string, string>>;
 
 export interface ReadResult<H> {
   readonly doc: Doc<H>;
   readonly savedBy: string;
-  /** 读的时候没理的东西（不认识的文件、不认识的数组）。不悄悄丢：工具要求它为空，app 显示它（答 6）。 */
+  /** 桌面态、参考窗的文件：底座不解释，路径 → 字节原样交给上层；不进撤销栈（定 6）。 */
+  readonly workbench: ReadonlyMap<string, Uint8Array>;
+  /** 读的时候没理的东西（既不是保留名、也没在 column 表里声明的数组；不认识的文件）。工具要求它为空，app 显示它。 */
   readonly ignored: readonly string[];
   /** 读进来的字节就是下一次存盘的起点：没改过的块原样用。 */
   readonly cache: SaveCache;
@@ -365,7 +394,6 @@ export interface ReadResult<H> {
 /** 字节 → 文件里所有的表。读进来的行是排紧的（0 … n−1，文件里的先后）。 */
 export function readFile<H>(bytes: Uint8Array, opts: DocOptions): ReadResult<H>;
 
-/** 上次存盘时每个加工件的计数和它写出来的、压好的字节。 */
 export interface SaveCache { readonly __brand: "SaveCache" }
 export interface WriteResult {
   readonly bytes: Uint8Array;
@@ -374,29 +402,35 @@ export interface WriteResult {
   readonly encoded: number;
   readonly reused: number;
 }
+/** fileAs i32 的列里有不是整数的、超出范围的：存不了，文件没写（第 38 条后半）。 */
+export class SaveRefusedError extends Error { readonly problems: readonly { readonly piece: string; readonly table: string; readonly column: string; readonly row: number; readonly value: number }[] }
 /**
  * 表 → 字节。排紧：去掉空位，行号按原来的先后排成 0 … n−1，同一个加工件里指着别的表的行号跟着改。
- * 零行的表和数组不写（答 7①）；omittable 的列全是缺省值就不写，说明里留 omitted.<名字>（答 7②）。
- * 同一份内存里的表（连行的位置）写出同样的字节（答 8A2，待统筹确认这个读法）。
+ * 同一份内存里的表（连行的位置）写出同样的字节（定 2）。缩略图不是真相，由上层给。
  */
-export function writeFile(doc: Doc, opts: { savedBy: string; thumbnail?: Uint8Array | null; cache?: SaveCache }): WriteResult;
+export function writeFile(doc: Doc, opts: { savedBy: string; workbench: ReadonlyMap<string, Uint8Array>; thumbnail?: Uint8Array | null; cache?: SaveCache }): WriteResult;
 ```
 
-## 四、测试怎么分（照统筹 11-17 补的话，施工单第八节 1cdcdbb1）
+**省列只有一条规矩**（定 7）：
+- 零行的表、零行的那一类：整个不写。
+- 有行、但这一列全是同一个缺省值：可以不写这个数组，在 safetensors 的说明里留一条 `omitted.<数组名>`，值是那个缺省值的文字。读的时候照文件里写的这个值补，不照程序里登记的缺省。
+- 有行、数组没写、说明里也没有这一条：读的时候报错，不当成零行，也不当成缺省。
+
+## 四、测试怎么分（施工单第八节，1cdcdbb1）
 
 1. **标准测试**（`npm test`，每次改动都跑，单个不超过一分钟，不出声，不开浏览器）：
    - 攻击清单全部跑一遍（几秒以内）；
-   - 守卫（没令牌写不了、lib 的 import 方向、只许 import 画画内核那三个文件、不认识的数组不写）；
-   - container 的小测试。
+   - 守卫（没令牌写不了、lib 的 import 方向、只许 import 画画内核那三个文件）；
+   - container 的小测试（刀 3）。
 2. **随机的一段**（单独一段，不算标准测试）：
    - 一个单独的脚本，每次只跑几秒；
-   - 种子每次新抽一个并打印出来，从系统的随机数取（`crypto`），不只靠本机的钟（这台机器的钟会被往回拨）；
+   - 种子每次新抽一个并打印出来，从系统的随机数取（`crypto`），不只靠本机的钟；
    - 靠很多次运行攒覆盖率；
    - 每次跑完标准测试、要提交之前顺手跑一次；
    - `--seed=` 重放；
    - 红了：拿种子重放，把种子和缩到最短的那串操作报统筹；不自己往清单里加，也不先修。
-3. **规模**（单独的脚本，只报数，不设死线）：施工单第八节第 4 条那几项。
-4. **转换工具的六条验收**：用的是 user 的真文件（检疫目录，不在仓里），所以照旧走 `tools/convert-legacy/run.ts`，不进标准测试。
+3. **规模**（单独的脚本，只报数，不设死线）：施工单第八节第 4 条那几项（刀 4）。
+4. **转换工具的六条验收**：用的是 user 的真文件（检疫目录，不在仓里），照旧走 `tools/convert-legacy/run.ts`，不进标准测试。
 
 **攻击清单的格式**（第八节「清单是一份数据」）：
 
@@ -405,42 +439,52 @@ export function writeFile(doc: Doc, opts: { savedBy: string; thumbnail?: Uint8Ar
 export type RowRef = number | string;
 export type AttackOp =
   | { do: "piece"; id: string; kind: string; tables: readonly TableDecl[] }
-  | { do: "begin"; command: string; host?: unknown }
-  | { do: "add"; piece: string; table: string; as?: string; values?: Record<string, CellValue> }
-  | { do: "delete"; piece: string; table: string; row: RowRef }
-  | { do: "set"; piece: string; table: string; column: string; row: RowRef; value: CellValue }
-  | { do: "touch"; piece: string; table: string; column: string; rows: readonly RowRef[]; write: readonly number[]; as?: string }
-  | { do: "write-stale"; view: string; at: number; value: number }          // 拿旧句柄写（第 7、13 条和答 8 补的第 8 条）
-  | { do: "addColumn" | "removeColumn"; piece: string; table: string; decl?: ColumnDecl; column?: string }
-  | { do: "rewind" | "commit" | "cancel" | "undo" | "redo" | "save" | "load" | "markSaved" }
-  | { do: "fault"; at: { kind: "undo" | "redo"; table: string; nth: number } }
-  | { do: "expectThrow"; op: AttackOp; match: string }                       // 这一步必须当场抛，表没被动过
-  | { do: "expectIssues"; codes: readonly Issue["code"][] }                  // 这一步之后自检应该报这些（答 8M）
-  | { do: "expectDirty"; dirty: boolean }
-  | { do: "expectSame"; as: "start" | "end" | string };                      // 和记下的样子逐格相等
+  | { do: "begin"; command?: string }
+  | { do: "add"; table: string; piece?: string; as?: string; values?: Record<string, CellValue> }
+  | { do: "delete"; table: string; piece?: string; row: RowRef }
+  | { do: "set"; table: string; piece?: string; column: string; row: RowRef; value: CellValue }
+  | { do: "setMany"; table: string; piece?: string; column: string; rows: readonly RowRef[]; values: readonly number[] }
+  | { do: "touch"; table: string; piece?: string; column: string; rows: readonly RowRef[]; as?: string }
+  | { do: "write"; view: string; row: RowRef; values: readonly number[]; raw?: boolean }   // raw = 拿裸数组写（存着的引用）
+  | { do: "addColumn"; table: string; piece?: string; decl: ColumnDecl }
+  | { do: "removeColumn"; table: string; piece?: string; column: string }
+  | { do: "rewind" | "commit" | "cancel" | "undo" | "redo" }
+  | { do: "mark"; as: string }                                               // 记下现在的样子
+  | { do: "expectSame"; as: string }                                         // 和记下的样子逐格相等
+  | { do: "expectThrow"; op: AttackOp; match: string; untouched?: boolean }  // 这一步必须当场抛；untouched = 表一格没变
+  | { do: "expectIssues"; codes: readonly Issue["code"][] }                  // 这一步之后自检应该报这些（其余的步自检必须干净）
+  | { do: "expectLogBytesFlat"; times: number }                              // 第 9 条：退回 times 次，日志缓冲区不涨
+  | { do: "repeat"; times: number; ops: readonly AttackOp[] };
 
 export interface AttackCase {
-  /** 编号和名字：照施工单附里的号，加的由统筹编。 */
   readonly id: number;
   readonly name: string;
   /** 这一条专门要查的事（人话）。 */
   readonly checks: string;
+  /** 走到这里之前的准备（建加工件、填初始的行）；全部撤销只撤到准备之后。 */
+  readonly setup: readonly AttackOp[];
   readonly ops: readonly AttackOp[];
+  /** 这一条故意把表弄坏（没记账的写），抓到之后就停，不做撤销、重做的比对。 */
+  readonly stopsAfterCatch?: boolean;
 }
 
 /**
  * 同一个跑法跑每一条（施工单第八节）：每一步之后完整自检（除非这一步写了 expectIssues）；
- * 走完全部撤销 → 和开始时逐格相等；全部重做 → 和走完时逐格相等；中间存一次、读回来逐格相等。
+ * 走完全部撤销 → 和开始时逐格相等；全部重做 → 和走完时逐格相等；（刀 3 起）中间存一次、读回来逐格相等。
  */
 export function runAttack(c: AttackCase): { ok: boolean; failures: readonly string[] };
 ```
 
-## 五、待统筹定的（汇总；细节在回答那份的第 8 问）
+## 五、第二版改了什么（照施工单第十二节）
 
-1. 删行不清引用 + 空位再用：落定时不许留下指着空位的引用（a），还是引用带代号（b）。（答 8A1）
-2. 「同样的内容写出同样的字节」读成「同一份内存里的表（连行的位置）」；兄弟的先后算不算内容。（答 8A2）
-3. 只改选区的一步：「改过了」怎么算；host 改了算不算一步。（答 8B）
-4. 自定义的列在文件里怎么写声明。（答 8C）
-5. 32 位整数的列走成批改的口子：交真数组，还是交暂存。（答 8D）
-6. 设置、根、桌面态、参考窗、贴图的字节在内存里住哪；要不要「一整块字节」这种列。（答 7③、答 8L）
-7. 省列的统一规矩和 `omitted.<名字>` 那一行。（答 7②）
+| 定 | 改了哪里 |
+|---|---|
+| 1 还被指着的行删不掉 | 1.1 ref 的说明；1.2 加 `refCount`；1.3 deleteRow 的说明；1.4 commit 先查、`CommitRefusedError`、`refused` 状态；自检加 `ref-count` |
+| 2 行的位置不是内容 | 三 writeFile 的说明 |
+| 3 「改过了」看内容号 | 1.4 commit 的 `counts`；1.5 `contentId`、isDirty、markSaved |
+| 4 自己加的列 | 三 `USER_COLUMN_TABLE`、`ignored` 的说明 |
+| 5 成批改只给 f64 | 1.3 touch 只给 f64、加 `setMany`；1.1 加 `fileAs`；三加 `SaveRefusedError` |
+| 6 不是表的那几样 | 1.5 两种加工件、`addBytesPiece`、`setBytes`；三 ReadResult / writeFile 的 `workbench` 原样过手 |
+| 7 省列一条规矩 | 1.1 去掉 `omittable`；三 加「省列只有一条规矩」 |
+
+刀 0 第五节那 7 件待定的都定了，没有留下的。
