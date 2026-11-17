@@ -2,9 +2,12 @@
 // 接口提案 ai-docs/20261117-base-interface-proposal.md 1.2 / 1.3；扣旧值的做法 = 刀 0 回答第 5 问；施工单第十二节第 1、5 条。
 //
 // 一张表 = 一份声明 + 一组等长的列 + 一列藏着的「活着」。
-// · 行不挪：删一行只把「活着」写成 0，别的值留在原地；空位里的值没有意义（不算格，存盘不写，撤销不保证还原）。
+// · 行不挪：删一行把「活着」写成 0，整行的格都扣进记录（施工单第十三节红一）。死掉的行里留着的值没有意义：
+//   复活一行时（撤销让删掉的行回来、重做让加的行回来）值全从记录里来；存盘不写。
+//   所以加行时也把那个空位整行扣下：扣下的旧值本身没有意义，只是让这一行在记录里占着位置，重做时新值从记录里回来。
 // · 新行取最靠前的空位（两层位图）。空位 = 死了 ∧ 没人指着：还被指着的死行不给新行用，所以空位被用上时不可能还有引用指着它。
-// · 被几处指着：被指着的表每行一个 32 位数，跟着写走（活着、占位、有没有、引用列的值，任何一样变了都改它）；自检从头数一遍对。
+// · 被几处指着：被指着的表每行一个 32 位数，跟着写走（活着、有没有、引用列的值，任何一样变了都改它）；自检从头数一遍对。
+// · 底座不认识「占位」（第十三节红二）：「没有」和 0 是两回事——可以没有的列写 0 = 有、值是 0；引用列写 0 = 指着第 0 行。
 // · 扣旧值：每行常驻两样（这一行在哪一代被扣过、扣过哪几列的位图），每列一份日志（行号 + 旧值），只在第一次碰一格时扣。
 //   一代 = 开一步、或者退回一次。新的一代里位图自动作废，日志的缓冲区复用。
 // · 这一代新加的列、新加的加工件里的表：不扣（退回时整个拿掉）。
@@ -23,7 +26,7 @@ type Store = Float64Array | Int32Array | Uint8Array;
 
 /** 自检报的一条。code 是固定的英文短名，攻击清单按它预期。 */
 export interface Issue {
-  readonly code: "dangling-ref" | "ref-count" | "dup-guid" | "nan" | "range" | "has-but-value" | "absent-but-value" | "bad-text" | "free-set" | "column-length";
+  readonly code: "dangling-ref" | "ref-count" | "dup-guid" | "nan" | "range" | "has-but-value" | "bad-text" | "free-set" | "column-length";
   readonly piece: string;
   readonly table: string;
   readonly row?: number;
@@ -143,7 +146,7 @@ export class Column {
 /** 一格的值，查过、规整过：数值列 = num（width 个数）+ has；别的 = val + has。 */
 interface Norm { num: number[] | null; val: unknown; has: number }
 
-/** 成批改的视图（答 4 第 3 层）。这一段结束（退回、落定、取消）、这张表长大 / 加列 / 删列 / 又拿了一个视图之后失效。 */
+/** 成批改的视图（答 4 第 3 层）。这一段结束（退回、落定、取消）、这张表加了行或删了行（含长大）/ 加列 / 删列 / 又拿了一个视图之后失效（第十三节红三）。 */
 export class TouchView {
   /** 声明的行，去过重，照给的先后。 */
   readonly rows: Int32Array;
@@ -160,7 +163,7 @@ export class TouchView {
   get valid(): boolean { return this._valid; }
   /** 可以直接写的整列数组，只许写 rows 里的行（写到别的行 = 最晚在下一次发布时被开发模式的比对抓到）。失效之后取它 = 抛。 */
   get data(): Float64Array {
-    if (!this._valid) throw new Error(`touch view of ${this._table.name}.${this.column} is no longer valid (the segment ended, or the table grew / changed columns, or a newer view was taken); touch again`);
+    if (!this._valid) throw new Error(`touch view of ${this._table.name}.${this.column} is no longer valid (the segment ended, or the table added / deleted rows or changed columns, or a newer view was taken); touch again`);
     return this._col.data as Float64Array;
   }
   /** 经句柄写一行（当场查：视图还有效、这一行声明过）。不查 NaN（发布时查，第十二节第 5 条）。 */
@@ -211,7 +214,6 @@ export class Table {
   /** @internal */ _cols: Column[];
   /** @internal */ _byName = new Map<string, Column>();
   /** @internal */ _guidCol: Column | null = null;
-  /** @internal */ _absentCol: Column | null = null;
   /** @internal */ _refCols: Column[] = [];
   /** @internal 被几处指着；只有被指着的表才有。 */ _rc: Int32Array | null = null;
   // 空位：两层位图，1 = 空位（死了 ∧ 没人指着）。_freeHint = 下界（它前面的字都是 0）。
@@ -240,7 +242,7 @@ export class Table {
     this._aliveCol = new Column({ name: "alive", type: "bool" }, 0, bornGen);
     this._cols = allColumns(decl).map((d) => new Column(d, this._nextBit++, bornGen));
     this._maskWords = Math.max(1, Math.ceil(this._nextBit / 32));
-    if (decl.guid) { this._guidCol = this._cols[0]; this._absentCol = this._cols[1]; }
+    if (decl.guid) this._guidCol = this._cols[0];
     this._grow(MIN_CAP);
     this._rebuildIndex();
   }
@@ -286,7 +288,7 @@ export class Table {
   guid(row: number): Guid { if (!this._guidCol) throw new Error(`table ${this.name} has no guid`); return this._guidCol.vals![row] as string; }
   /** 某一列（任何类型）的 guid 值。 */
   guidAt(name: string, row: number): Guid { const c = this._mustCol(name); if (c.type !== "guid") throw new Error(`table ${this.name} column ${name} is ${c.type}, not guid`); return c.vals![row] as string; }
-  /** 这一行现在被几处指着（活着、不是占位、有值的 ref 格才算）。 */
+  /** 这一行现在被几处指着（活着、有值的 ref 格才算）。 */
   refCount(row: number): number { return this._rc && row >= 0 && row < this._cap ? this._rc[row] : 0; }
 
   private _mustCol(name: string): Column {
@@ -303,24 +305,20 @@ export class Table {
     const given = values ?? {};
     if (typeof given !== "object" || given === null || Array.isArray(given)) throw new Error(`table ${this.name}: addRow values must be an object`);
     for (const k of Object.keys(given)) if (!this._byName.has(k)) throw new Error(`table ${this.name}: addRow got unknown column ${k}`);
-    const absent = this._absentCol ? given["absent"] === 1 : false;
-    if (this._absentCol && given["absent"] !== undefined && given["absent"] !== 0 && given["absent"] !== 1) throw new Error(`table ${this.name}: absent must be 0 or 1`);
     if (this._guidCol && given["guid"] === undefined) throw new Error(`table ${this.name}: addRow on a guid table needs a guid`);
     // 先把每一格都查完、规整好（一格不合 = 抛，表没动）。
     const norms: Norm[] = [];
     for (const c of this._cols) {
       const v = given[c.name];
-      if (absent && c !== this._guidCol && c !== this._absentCol) {
-        if (v !== undefined && !this._isZero(c, v)) throw new Error(`table ${this.name}: a placeholder (absent) row holds no values, but column ${c.name} was given one`);
-        norms.push(this._zeroNorm(c));
-      } else if (v !== undefined) norms.push(this._norm(c, v));
-      else norms.push(this._fillNorm(c));
+      norms.push(v !== undefined ? this._norm(c, v) : this._fillNorm(c));
     }
     const r = this._lowestFree();
+    this._invalidateViews();
     this._ensureCap(r + 1);
     this._fixEnd();
-    // 这个空位的每一格先扣下，再写；最后才写「活着」（写之前它是死行，引用不算数）。
-    for (let i = 0; i < this._cols.length; i++) { this._capture(this._cols[i], r); }
+    // 整行扣下（旧值没有意义，只是让这一行在记录里占位：重做让它复活时，值从记录里来——第十三节红一）。
+    // 先写格、最后才写「活着」（写之前它是死行，引用不算数）。
+    for (let i = 0; i < this._cols.length; i++) this._capture(this._cols[i], r);
     this._capture(this._aliveCol, r);
     for (let i = 0; i < this._cols.length; i++) this._writeCell(this._cols[i], r, norms[i]);
     this._writeAlive(r, 1);
@@ -328,42 +326,38 @@ export class Table {
     return r;
   }
 
-  /** 删一行：只把「活着」写成 0。还被指着也可以删，但这一步落定时它必须没人指着（第十二节第 1 条）。 */
+  /**
+   * 删一行：整行的格都扣进记录（值留在原地，但死掉以后没有意义；复活时从记录里来——第十三节红一），再把「活着」写成 0。
+   * 还被指着也可以删，但这一步落定时它必须没人指着（第十二节第 1 条）。这张表交出去的可写视图全部失效（红三）。
+   */
   deleteRow(step: unknown, row: number): void {
     this._host._gate(step, this);
     if (!this.alive(row)) throw new Error(`table ${this.name}: row ${row} is not alive`);
+    this._invalidateViews();
+    for (let i = 0; i < this._cols.length; i++) this._capture(this._cols[i], row);
     this._capture(this._aliveCol, row);
     this._writeAlive(row, 0);
     this._fixEnd();
   }
 
-  /** 改一格。当场查：行活着、类型对、范围对、不是 NaN、没有落单的代理项、ref 指着活着的行、占位的行不放值。不合 = 抛，表没动。 */
+  /** 改一格。当场查：行活着、类型对、范围对、不是 NaN、没有落单的代理项、ref 指着活着的行。「没有」只能写 null（可以没有的列）。不合 = 抛，表没动。 */
   set(step: unknown, name: string, row: number, value: CellValue): void {
     this._host._gate(step, this);
     const c = this._mustCol(name);
     if (!this.alive(row)) throw new Error(`table ${this.name}: row ${row} is not alive`);
     if (c === this._guidCol && (value === null || value === undefined)) throw new Error(`table ${this.name}: guid cannot be empty`);
-    if (c === this._absentCol) {
-      if (value !== 0 && value !== 1) throw new Error(`table ${this.name}: absent must be 0 or 1`);
-      if (value === 1) for (const o of this._cols) if (o !== this._guidCol && o !== this._absentCol && !this._cellIsZero(o, row)) throw new Error(`table ${this.name}: row ${row} cannot become a placeholder while column ${o.name} holds a value (clear it first)`);
-      if (value === 0) for (const o of this._refCols) if (!o.optional && !this._targetAlive(o, o.data![row])) throw new Error(`table ${this.name}: row ${row} cannot stop being a placeholder: column ${o.name} = ${o.data![row]} does not point at a live row`);
-    } else if (this._absentCol && this._absentCol.data![row] === 1 && !this._isZero(c, value)) {
-      throw new Error(`table ${this.name}: row ${row} is a placeholder (absent) and holds no values; column ${c.name} cannot be set`);
-    }
-    const n = c === this._absentCol ? { num: [value as number], val: undefined, has: 1 } : this._norm(c, value);
+    const n = this._norm(c, value);
     this._capture(c, row);
     this._writeCell(c, row, n);
   }
 
-  /** 一次交一批值（整数的列走这条）：先把每一格都查完，全合才写；有一格不合 = 抛，表没动。 */
+  /** 一次交一批值（整数的列走这条）：先把每一格都查完，全合才写；有一格不合 = 抛，表没动。可以没有的列：写了就是「有」（0 也是有）。 */
   setMany(step: unknown, name: string, rows: ArrayLike<number>, values: ArrayLike<number>): void {
     this._host._gate(step, this);
     const c = this._mustCol(name);
     if (!c.numeric) throw new Error(`table ${this.name} column ${name} is ${c.type}; setMany takes numeric columns`);
-    if (c === this._absentCol) throw new Error(`table ${this.name}: absent is set one row at a time`);
     const w = c.width, n = rows.length;
     if (values.length !== n * w) throw new Error(`table ${this.name} column ${name}: ${n} rows × width ${w} needs ${n * w} values, got ${values.length}`);
-    const ab = this._absentCol?.data ?? null;
     for (let i = 0; i < n; i++) {
       const r = rows[i];
       if (!this.alive(r)) throw new Error(`table ${this.name}: row ${r} is not alive`);
@@ -371,7 +365,6 @@ export class Table {
         const x = values[i * w + k];
         const p = numberProblem(c.type, x);
         if (p) throw new Error(`table ${this.name} column ${name} row ${r}: ${p}`);
-        if (ab && ab[r] === 1 && !Object.is(x, 0)) throw new Error(`table ${this.name}: row ${r} is a placeholder (absent) and holds no values; column ${name} cannot be set`);
         if (c.isRef && !this._targetAlive(c, x)) throw new Error(`table ${this.name} column ${name} row ${r}: ${x} is not a live row of ${c.decl.ref}`);
       }
     }
@@ -387,18 +380,17 @@ export class Table {
   }
 
   /**
-   * 成批改，只给 f64 列（第十二节第 5 条）：先声明行，表把旧值扣下（重复的行只扣一次；有删掉的行 = 当场抛、表没动），交出可直接写的视图。
-   * 不是数的值在落定时查碰过的格。optional 列只许改已经「有」的行。这张表上之前拿的视图同时失效（一帧只拿一次）。
+   * 成批改，只给 f64 列（第十二节第 5 条）：先声明行，表把旧值扣下（重复的行只扣一次），交出可直接写的视图。
+   * 要改的行必须活着、这一列有值（第十三节红三），有一行不满足 = 当场抛、表没动；要给没有值的行写值，用 set / setMany。
+   * 不是数的值在落定时查碰过的格。这张表上之前拿的视图同时失效（一帧只拿一次）。
    */
   touch(step: unknown, name: string, rows: ArrayLike<number>): TouchView {
     this._host._gate(step, this);
     const c = this._mustCol(name);
     if (c.type !== "f64") throw new Error(`table ${this.name} column ${name} is ${c.type}; touch is only for f64 columns (use set / setMany)`);
-    const ab = this._absentCol?.data ?? null;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       if (!this.alive(r)) throw new Error(`table ${this.name}: touch row ${r} is not alive`);
-      if (ab && ab[r] === 1) throw new Error(`table ${this.name}: touch row ${r} is a placeholder (absent)`);
       if (c.has && !c.has[r]) throw new Error(`table ${this.name} column ${name}: touch row ${r} has no value (set it first)`);
     }
     this._invalidateViews();
@@ -420,7 +412,7 @@ export class Table {
     return v;
   }
 
-  /** 加一列：每个活着的行填 fill（占位的行、空位填 0）。同名 = 当场抛。非 optional 的 ref 列只能加在空表上。 */
+  /** 加一列：每个活着的行填 fill（空位填 0）。同名 = 当场抛。非 optional 的 ref 列只能加在空表上。 */
   addColumn(step: unknown, decl: ColumnDecl): void {
     this._host._gate(step, this);
     checkColumnDecl(decl, this.name);
@@ -436,8 +428,8 @@ export class Table {
     c.ensure(this._cap);
     if (this._count > 0) {
       const f = this._fillNorm(c);
-      const alive = this._aliveCol.data!, ab = this._absentCol?.data ?? null;
-      if (!this._normIsZero(c, f)) for (let r = 0; r < this._cap; r++) if (alive[r] && !(ab && ab[r])) this._store(c, r, f);
+      const alive = this._aliveCol.data!;
+      if (!this._normIsZero(c, f)) for (let r = 0; r < this._cap; r++) if (alive[r]) this._store(c, r, f);
     }
     this._cols.push(c);
     this._rebuildIndex();
@@ -445,12 +437,12 @@ export class Table {
     this._invalidateViews();
   }
 
-  /** 删一列：整列交给记录（不拷）。不存在 = 当场抛；guid、absent 删不了。是 ref 列的话，被它指着的行的数跟着减。 */
+  /** 删一列：整列交给记录（不拷）。不存在 = 当场抛；guid 删不了。是 ref 列的话，被它指着的行的数跟着减。 */
   removeColumn(step: unknown, name: string): void {
     this._host._gate(step, this);
     const c = this._byName.get(name);
     if (!c) throw new Error(`table ${this.name}: no column ${String(name)} to remove`);
-    if (c === this._guidCol || c === this._absentCol) throw new Error(`table ${this.name}: ${name} comes with guid tables and cannot be removed`);
+    if (c === this._guidCol) throw new Error(`table ${this.name}: ${name} comes with guid tables and cannot be removed`);
     this._noteStruct();
     this._setActive(c, false);
     this._cols = this._cols.filter((x) => x !== c);
@@ -517,19 +509,6 @@ export class Table {
     if (c.numeric) return n.num!.every((x) => Object.is(x, 0));
     return c.type === "ints" ? (n.val as readonly number[]).length === 0 : n.val === "";
   }
-  /** 给的值是不是「零 / 空 / 没有」（占位的行只许放这个）。 */
-  private _isZero(c: Column, v: CellValue): boolean {
-    if (v === null) return c.optional;
-    if (c.numeric) return Array.isArray(v) ? v.every((x) => Object.is(x, 0)) : Object.is(v, 0);
-    if (c.type === "ints") return Array.isArray(v) && v.length === 0;
-    return v === "";
-  }
-  private _cellIsZero(c: Column, r: number): boolean {
-    if (c.has && c.has[r]) return false;
-    if (c.numeric) { const w = c.width, d = c.data!; for (let k = 0; k < w; k++) if (!Object.is(d[r * w + k], 0)) return false; return true; }
-    const v = c.vals![r];
-    return c.type === "ints" ? (v as readonly number[]).length === 0 : v === "";
-  }
 
   // ───────────── 扣旧值 ─────────────
 
@@ -583,8 +562,6 @@ export class Table {
   private _contrib(c: Column, r: number): number {
     if (!c.active) return -1;
     if (this._aliveCol.data![r] !== 1) return -1;
-    const ab = this._absentCol;
-    if (ab && ab.data![r] === 1) return -1;
     if (c.has && c.has[r] !== 1) return -1;
     return c.data![r];
   }
@@ -602,7 +579,7 @@ export class Table {
     this._rc[r] = after;
     if ((before === 0) !== (after === 0)) this._updFree(r);
   }
-  /** 写「活着」或「占位」之前：这一行每个 ref 列现在指着谁。 */
+  /** 写「活着」之前：这一行每个 ref 列现在指着谁。 */
   private _preRow(r: number): void {
     const rc = this._refCols, s = this._scratch;
     for (let i = 0; i < rc.length; i++) s[i] = this._contrib(rc[i], r);
@@ -628,13 +605,9 @@ export class Table {
   }
   /** 写一格（已经扣过、查过）。 */
   private _writeCell(c: Column, r: number, n: Norm): void {
-    const gate = c === this._absentCol;
-    let b = -1;
-    if (gate) this._preRow(r);
-    else if (c.isRef) b = this._contrib(c, r);
+    const b = c.isRef ? this._contrib(c, r) : -1;
     this._store(c, r, n);
-    if (gate) this._postRow(r);
-    else if (c.isRef) this._adjust(c, b, this._contrib(c, r));
+    if (c.isRef) this._adjust(c, b, this._contrib(c, r));
   }
   private _store(c: Column, r: number, n: Norm): void {
     if (c.numeric) { const w = c.width, d = c.data!; for (let k = 0; k < w; k++) d[r * w + k] = n.num![k]; }
@@ -648,19 +621,19 @@ export class Table {
    */
   _swapCells(c: Column, rows: Int32Array, num: Store | null, vals: unknown[] | null, has: Uint8Array | null, n: number): void {
     if (c.cap < this._cap && c.active) c.ensure(this._cap);
-    const isAlive = c === this._aliveCol, gate = isAlive || c === this._absentCol;
+    const isAlive = c === this._aliveCol;
     const w = c.width;
     for (let i = 0; i < n; i++) {
       const r = rows[i];
       let b = -1, was = 0;
-      if (gate) { this._preRow(r); if (isAlive) was = c.data![r]; }
+      if (isAlive) { this._preRow(r); was = c.data![r]; }
       else if (c.isRef) b = this._contrib(c, r);
       if (c.numeric) {
         const d = c.data!;
         for (let k = 0; k < w; k++) { const t = d[r * w + k]; d[r * w + k] = num![i * w + k]; num![i * w + k] = t; }
       } else { const t = c.vals![r]; c.vals![r] = vals![i]; vals![i] = t; }
       if (has) { const t = c.has![r]; c.has![r] = has[i]; has[i] = t; }
-      if (gate) { this._postRow(r); if (isAlive) this._aliveBook(r, was, c.data![r]); }
+      if (isAlive) { this._postRow(r); this._aliveBook(r, was, c.data![r]); }
       else if (c.isRef) this._adjust(c, b, this._contrib(c, r));
     }
   }
@@ -744,7 +717,7 @@ export class Table {
   _selfCheck(out: Issue[], counted: Int32Array | null): void {
     const P = this.piece.id, T = this.name;
     const push = (code: Issue["code"], detail: string, row?: number, column?: string) => out.push({ code, piece: P, table: T, row, column, detail });
-    const a = this._aliveCol.data!, ab = this._absentCol?.data ?? null;
+    const a = this._aliveCol.data!;
     const cap = this._cap;
     for (const c of [this._aliveCol, ...this._cols]) {
       if (c.numeric ? c.data!.length < cap * c.width : c.vals!.length < cap) push("column-length", `column ${c.name} is shorter than the table`, undefined, c.name);
@@ -760,7 +733,6 @@ export class Table {
       if (shouldFree !== isFree) push("free-set", `slot ${r}: free bit ${isFree} but alive=${a[r]} refCount=${this._rc ? this._rc[r] : 0}`, r);
       if (this._rc && counted && this._rc[r] !== counted[r]) push("ref-count", `refCount ${this._rc[r]} but counting from scratch gives ${counted[r]}`, r);
       if (a[r] !== 1) continue;
-      const placeholder = !!ab && ab[r] === 1;
       for (const c of this._cols) {
         const hasV = c.has ? c.has[r] : 1;
         if (c.has && hasV !== 0 && hasV !== 1) push("range", `has is ${hasV}`, r, c.name);
@@ -770,18 +742,17 @@ export class Table {
             const x = d[r * w + k];
             if (Number.isNaN(x)) push("nan", `NaN at component ${k}`, r, c.name);
             else { const p = numberProblem(c.type, x); if (p) push("range", p, r, c.name); }
-            if ((!hasV || (placeholder && c !== this._absentCol)) && !Object.is(x, 0)) push(placeholder && hasV ? "absent-but-value" : "has-but-value", `value ${x} where there should be none`, r, c.name);
+            if (!hasV && !Object.is(x, 0)) push("has-but-value", `value ${x} where there should be none`, r, c.name);
           }
-          if (c.isRef && hasV && !placeholder) { const t = d[r]; if (!(t >= 0 && t < c.target!._cap && c.target!._aliveCol.data![t] === 1)) push("dangling-ref", `points at ${c.decl.ref} row ${t}, which is not alive`, r, c.name); }
+          if (c.isRef && hasV) { const t = d[r]; if (!(t >= 0 && t < c.target!._cap && c.target!._aliveCol.data![t] === 1)) push("dangling-ref", `points at ${c.decl.ref} row ${t}, which is not alive`, r, c.name); }
         } else {
           const v = c.vals![r];
           if (c.type === "text") { if (typeof v !== "string") push("bad-text", `not a string`, r, c.name); else if (hasLoneSurrogate(v)) push("bad-text", `lone surrogate`, r, c.name); }
           else if (c.type === "ints") { if (!Array.isArray(v) || v.some((x) => numberProblem("i32", x) !== null)) push("range", `not a list of i32`, r, c.name); }
           else if (c.type === "guid" && hasV) { if (!isGuidText(v)) push("bad-text", `${JSON.stringify(v)} is not a lowercase GUID`, r, c.name); }
           const empty = c.type === "ints" ? Array.isArray(v) && v.length === 0 : v === "";
-          if (!empty && c !== this._guidCol && (!hasV || placeholder)) push(placeholder && hasV ? "absent-but-value" : "has-but-value", `value where there should be none`, r, c.name);
+          if (!empty && c !== this._guidCol && !hasV) push("has-but-value", `value where there should be none`, r, c.name);
         }
-        if (placeholder && c.has && c !== this._absentCol && hasV) push("absent-but-value", `has=1 on a placeholder row`, r, c.name);
       }
       if (this._guidCol) {
         const g = this._guidCol.vals![r] as string;

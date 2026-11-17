@@ -107,7 +107,6 @@ function genOp(ctx: Ctx, rng: Rng, st: GenState, refused: boolean, pos0: number)
     case "add": {
       const values: Record<string, unknown> = {};
       for (const c of decls) {
-        if (c.name === "absent") { if (rng.chance(0.05)) values.absent = 1; continue; }
         if (c.type === "guid") { const v = value(rng, c, null); values[c.name] = v === null ? G(st.guid++) : v; continue; }
         if (rng.chance(0.4)) values[c.name] = value(rng, c, c.ref ? ctx.table({ table: c.ref }) : null);
       }
@@ -117,11 +116,11 @@ function genOp(ctx: Ctx, rng: Rng, st: GenState, refused: boolean, pos0: number)
     case "set": {
       const c = rng.pick(decls);
       if (c.type === "guid" && rng.chance(0.7)) return { do: "set", table: tName, column: c.name, row: someRow(rng, t), value: G(st.guid++) };
-      const v = c.name === "absent" ? rng.int(2) : value(rng, c, c.ref ? ctx.table({ table: c.ref }) : null);
+      const v = value(rng, c, c.ref ? ctx.table({ table: c.ref }) : null);
       return { do: "set", table: tName, column: c.name, row: someRow(rng, t), value: v as never };
     }
     case "setMany": {
-      const nums = decls.filter((c) => ["f64", "i32", "u8", "bool"].includes(c.type) && c.name !== "absent");
+      const nums = decls.filter((c) => ["f64", "i32", "u8", "bool"].includes(c.type));
       if (!nums.length) return { do: "rewind" };
       const c = rng.pick(nums), n = 1 + rng.int(4), rows: number[] = [], values: number[] = [];
       const tgt = c.ref ? ctx.table({ table: c.ref }) : null;

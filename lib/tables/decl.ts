@@ -3,7 +3,7 @@
 // · 类型照契约：f64 / i32 / u8 / bool 每行 width 个数；guid / text / ints 每行一个。
 // · ref = 指着同一个加工件里的哪张表（行号），只许 i32、width 1；被指着的表每行记「被几处指着」（第十二节第 1 条）。
 // · fileAs "i32" 只给 f64：内存里放整数格数，存盘时查（刀 3）。
-// · guid、absent 是 GUID 表自带的两列（占位的行），声明里不许再写。
+// · guid 是 GUID 表自带的一列，声明里不许再写。底座不认识「占位」：absent 要的话由声明自己写，是普通的一列真假（施工单第十三节红二）。
 // 本文件不 import 任何东西。
 
 export type ColumnType = "f64" | "i32" | "u8" | "bool" | "guid" | "text" | "ints";
@@ -31,10 +31,9 @@ export type CellValue = number | readonly number[] | string | null;
 
 export const NUMERIC_TYPES: readonly ColumnType[] = Object.freeze(["f64", "i32", "u8", "bool"]);
 export const isNumeric = (t: ColumnType): boolean => t === "f64" || t === "i32" || t === "u8" || t === "bool";
-/** GUID 表自带的两列。 */
+/** GUID 表自带的一列。 */
 export const GUID_COLUMN: ColumnDecl = Object.freeze({ name: "guid", type: "guid" });
-export const ABSENT_COLUMN: ColumnDecl = Object.freeze({ name: "absent", type: "bool" });
-const AUTO_NAMES = new Set(["guid", "absent"]);
+const AUTO_NAMES = new Set(["guid"]);
 
 export const widthOf = (d: ColumnDecl): number => d.width ?? 1;
 
@@ -60,7 +59,7 @@ export function numberProblem(t: ColumnType, x: unknown): string | null {
 export function checkColumnDecl(d: ColumnDecl, table: string): void {
   const where = `table ${table} column ${String(d?.name)}`;
   if (typeof d?.name !== "string" || !NAME.test(d.name)) throw new Error(`${where}: name must match ${NAME} (no dots: .has / .bytes / .end are file suffixes)`);
-  if (AUTO_NAMES.has(d.name)) throw new Error(`${where}: guid and absent come with guid tables, do not declare them`);
+  if (AUTO_NAMES.has(d.name)) throw new Error(`${where}: guid comes with guid tables, do not declare it`);
   if (!["f64", "i32", "u8", "bool", "guid", "text", "ints"].includes(d.type)) throw new Error(`${where}: unknown type ${String(d.type)}`);
   const w = widthOf(d);
   if (!Number.isInteger(w) || w < 1 || w > 64) throw new Error(`${where}: width must be an integer 1–64`);
@@ -101,7 +100,7 @@ export function checkPieceDecls(tables: readonly TableDecl[]): void {
   for (const t of tables) for (const c of t.columns) if (c.ref !== undefined && !names.has(c.ref)) throw new Error(`table ${t.name} column ${c.name}: ref ${c.ref} is not a table of this piece (rows are only referenced inside a piece; across pieces use GUIDs)`);
 }
 
-/** 声明的完整列表（GUID 表把 guid、absent 放在最前）。 */
+/** 声明的完整列表（GUID 表把 guid 放在最前）。 */
 export function allColumns(t: TableDecl): readonly ColumnDecl[] {
-  return t.guid ? [GUID_COLUMN, ABSENT_COLUMN, ...t.columns] : t.columns;
+  return t.guid ? [GUID_COLUMN, ...t.columns] : t.columns;
 }

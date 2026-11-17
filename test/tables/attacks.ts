@@ -2,6 +2,8 @@
 // 条目照施工单 ai-docs/20261117-episode2-base-workorder.md「附：攻击清单第一批」和「附二」（以附二为准），编号沿用。
 // 刀 1 = 「表和令牌」那一组（1–16）+ 附二里和这一半有关的 33、36、38 前半、40、41、44；
 //        机制这一刀已经有了的 24（还被指着的行删不掉）、34（GUID 重复自检报出来）也落了。
+// 刀 1 之后修三处（施工单第十三节，统筹 11-17）：第 6 条记录的格数跟着改（删行整行扣）；第 24 条去掉占位那一段、第 41 条改问 guid
+//   （底座不认识占位，absent 是普通的一列真假）；第 40 条扩成列出所有让视图失效的情况；新加 49–52。
 // 别的条目（撤销栈和计数、文件）在刀 2、刀 3 往这里接着加。一条 = 名字 + 准备 + 一串操作 + 专门查的事；跑法见 attack-runner.ts。
 // 写法规矩：清单只许补、不许删；随机那一段找到的红，由统筹决定要不要加进来（小弟不自己加）。
 
@@ -23,9 +25,10 @@ export const POINTS: TableDecl = {
     { name: "lift", type: "f64", optional: true },
   ],
 };
-/** 实体：GUID 表，指着自己（父亲）和点（锚点）。 */
+/** 实体：GUID 表，指着自己（父亲）和点（锚点）。absent 照契约第三稿写成普通的一列真假（底座不认识占位，第十三节红二）。 */
 export const ENTITIES: TableDecl = {
   name: "entities", guid: true, columns: [
+    { name: "absent", type: "bool" },
     { name: "parent", type: "i32", ref: "entities", optional: true },
     { name: "anchor", type: "i32", ref: "points", optional: true },
     { name: "name", type: "text" },
@@ -153,7 +156,7 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "expectThrow", op: { do: "touch", table: P, column: "position", rows: ["a", "c"], as: "v" }, match: "not alive", untouched: true },
       { do: "expectThrow", op: { do: "touch", table: P, column: "position", rows: ["a", 6], as: "v" }, match: "not alive", untouched: true },
       { do: "commit" },
-      { do: "expectRecord", cells: 1 },
+      { do: "expectRecord", cells: 9 },   // 删行整行扣：活着 + 点的 8 列（第十三节红一）
     ],
   },
   {
@@ -402,7 +405,7 @@ export const ATTACKS: readonly AttackCase[] = [
     ],
   },
   {
-    id: 24, name: "删掉还被指着的行", checks: "这一步落不了定、只剩取消；同一步先改掉引用再删 = 可以；变成占位的行 = 可以，引用还指着它",
+    id: 24, name: "删掉还被指着的行", checks: "这一步落不了定、只剩取消；同一步先改掉引用再删 = 可以",
     setup: SETUP, ops: [
       { do: "mark", as: "start" },
       { do: "begin" },
@@ -422,15 +425,6 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "set", table: E, column: "anchor", row: "e2", value: null },
       { do: "delete", table: P, row: "a" },
       { do: "commit" },
-      { do: "begin" },
-      { do: "set", table: E, column: "name", row: "e1", value: "" },
-      { do: "set", table: E, column: "absent", row: "e1", value: 1 },
-      { do: "commit" },
-      { do: "expectRefCount", table: E, row: "e1", count: 1 },
-      { do: "expectValue", table: E, column: "parent", row: "e2", value: { ref: "e1" } },
-      { do: "begin" },
-      { do: "expectThrow", op: { do: "set", table: E, column: "name", row: "e1", value: "x" }, match: "placeholder", untouched: true },
-      { do: "cancel" },
     ],
   },
   {
@@ -519,19 +513,60 @@ export const ATTACKS: readonly AttackCase[] = [
     ],
   },
   {
-    id: 40, name: "拿着可写的视图，退回之后还用那个旧句柄写", checks: "当场报错",
+    id: 40, name: "拿着可写的视图，表或这一段变了之后还用那个旧句柄写",
+    checks: "退回、落定、取消、同一张表新拿一次视图、这张表加了行或删了行、加了列或删了列、表长大之后都当场报错；别的表加行删行不影响",
     setup: SETUP, ops: [
+      // 退回
       { do: "begin" },
       { do: "touch", table: P, column: "position", rows: ["a"], as: "v" },
       { do: "write", view: "v", row: "a", values: [5, 5, 5] },
       { do: "rewind" },
       { do: "expectThrow", op: { do: "write", view: "v", row: "a", values: [6, 6, 6] }, match: "no longer valid", untouched: true },
+      // 同一张表新拿一次视图
       { do: "touch", table: P, column: "position", rows: ["a"], as: "w" },
       { do: "touch", table: P, column: "position", rows: ["b"], as: "w2" },
       { do: "expectThrow", op: { do: "write", view: "w", row: "a", values: [6, 6, 6] }, match: "no longer valid", untouched: true },
       { do: "write", view: "w2", row: "b", values: [6, 6, 6] },
-      { do: "commit" },
+      // 别的表加了行、删了行：不影响
+      { do: "add", table: E, as: "e9", values: { guid: G(9), name: "e9" } },
+      { do: "delete", table: E, row: "e9" },
+      { do: "write", view: "w2", row: "b", values: [6.5, 6.5, 6.5] },
+      // 这张表加了行
+      { do: "add", table: P, as: "x", values: { label: "x" } },
       { do: "expectThrow", op: { do: "write", view: "w2", row: "b", values: [7, 7, 7] }, match: "no longer valid", untouched: true },
+      // 这张表删了行
+      { do: "touch", table: P, column: "position", rows: ["b"], as: "w3" },
+      { do: "delete", table: P, row: "x" },
+      { do: "expectThrow", op: { do: "write", view: "w3", row: "b", values: [7, 7, 7] }, match: "no longer valid", untouched: true },
+      // 加了列
+      { do: "touch", table: P, column: "position", rows: ["b"], as: "w4" },
+      { do: "addColumn", table: P, decl: { name: "extra", type: "f64" } },
+      { do: "expectThrow", op: { do: "write", view: "w4", row: "b", values: [7, 7, 7] }, match: "no longer valid", untouched: true },
+      // 删了列
+      { do: "touch", table: P, column: "position", rows: ["b"], as: "w5" },
+      { do: "removeColumn", table: P, column: "extra" },
+      { do: "expectThrow", op: { do: "write", view: "w5", row: "b", values: [7, 7, 7] }, match: "no longer valid", untouched: true },
+      // 落定
+      { do: "touch", table: P, column: "position", rows: ["b"], as: "w6" },
+      { do: "write", view: "w6", row: "b", values: [7, 7, 7] },
+      { do: "commit" },
+      { do: "expectThrow", op: { do: "write", view: "w6", row: "b", values: [8, 8, 8] }, match: "no longer valid", untouched: true },
+      // 取消
+      { do: "begin" },
+      { do: "touch", table: P, column: "position", rows: ["a"], as: "w7" },
+      { do: "cancel" },
+      { do: "expectThrow", op: { do: "write", view: "w7", row: "a", values: [8, 8, 8] }, match: "no longer valid", untouched: true },
+      // 表长大：点有 4 行、容量 8；先加满 8 行再拿视图，第 9 行让表长大
+      { do: "begin" },
+      { do: "repeat", times: 4, ops: [{ do: "add", table: P, values: { label: "满" } }] },
+      { do: "touch", table: P, column: "position", rows: ["a"], as: "w8" },
+      { do: "add", table: P, as: "g", values: { label: "g" } },
+      { do: "expectRow", table: P, row: "g", equals: 8 },
+      { do: "expectThrow", op: { do: "write", view: "w8", row: "a", values: [9, 9, 9] }, match: "no longer valid", untouched: true },
+      { do: "touch", table: P, column: "position", rows: ["a"], as: "w9" },
+      { do: "write", view: "w9", row: "a", values: [9, 9, 9] },
+      { do: "commit" },
+      { do: "expectValue", table: P, column: "position", row: "a", value: [9, 9, 9] },
     ],
   },
   {
@@ -539,12 +574,12 @@ export const ATTACKS: readonly AttackCase[] = [
     setup: SETUP, ops: [
       { do: "begin" },
       { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "weight", type: "f64" } }, match: "already exists", untouched: true },
-      { do: "expectThrow", op: { do: "addColumn", table: E, decl: { name: "guid", type: "guid" } }, match: "come with guid tables", untouched: true },
+      { do: "expectThrow", op: { do: "addColumn", table: E, decl: { name: "guid", type: "guid" } }, match: "comes with guid tables", untouched: true },
       { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "bad name", type: "f64" } }, match: "name must match", untouched: true },
       { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "r", type: "i32", ref: "nowhere", optional: true } }, match: "not a table of piece", untouched: true },
       { do: "expectThrow", op: { do: "addColumn", table: E, decl: { name: "r", type: "i32", ref: "points" } }, match: "non-optional ref", untouched: true },
       { do: "expectThrow", op: { do: "removeColumn", table: P, column: "nope" }, match: "no column", untouched: true },
-      { do: "expectThrow", op: { do: "removeColumn", table: E, column: "absent" }, match: "cannot be removed", untouched: true },
+      { do: "expectThrow", op: { do: "removeColumn", table: E, column: "guid" }, match: "cannot be removed", untouched: true },
       { do: "expectThrow", op: { do: "add", table: P, values: { nope: 1 } }, match: "unknown column", untouched: true },
       { do: "expectThrow", op: { do: "add", table: P, values: { label: "ok", tag: 1.5 } }, match: "not an integer", untouched: true },
       { do: "expectThrow", op: { do: "add", table: E, values: { name: "没有 guid" } }, match: "needs a guid", untouched: true },
@@ -569,7 +604,146 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "expectRefCount", table: E, row: "e1", count: 1 },
     ],
   },
+  {
+    id: 49, name: "删一行并落定；下一步加一行正好用上那个空位、又删掉，落定；全部撤销", checks: "第一步删掉的那一行逐格原样回来，它指着的行被几处指着的数也回来（这一版第二步里还改了别的格，进栈）",
+    setup: SETUP, ops: [
+      { do: "mark", as: "s0" },
+      { do: "begin" }, { do: "delete", table: E, row: "e2" }, { do: "commit" },
+      { do: "expectRefCount", table: E, row: "e1", count: 0 },
+      { do: "expectRefCount", table: P, row: "a", count: 0 },
+      { do: "begin" },
+      { do: "add", table: E, as: "x", values: { guid: G(5), name: "临时", absent: 1, anchor: { ref: "b" } } },
+      { do: "expectRow", table: E, row: "x", equals: "e2" },
+      { do: "expectRefCount", table: P, row: "b", count: 1 },
+      { do: "set", table: P, column: "tag", row: "c", value: 5 },
+      { do: "delete", table: E, row: "x" },
+      { do: "commit" },
+      { do: "expectSteps", count: 3 },
+      { do: "undo" }, { do: "undo" },
+      { do: "expectSame", as: "s0" },
+      { do: "expectValue", table: E, column: "guid", row: "e2", value: G(2) },
+      { do: "expectValue", table: E, column: "absent", row: "e2", value: 0 },
+      { do: "expectValue", table: E, column: "name", row: "e2", value: "child" },
+      { do: "expectValue", table: E, column: "parent", row: "e2", value: { ref: "e1" } },
+      { do: "expectValue", table: E, column: "anchor", row: "e2", value: { ref: "a" } },
+      { do: "expectRefCount", table: E, row: "e1", count: 1 },
+      { do: "expectRefCount", table: P, row: "a", count: 1 },
+      { do: "expectRefCount", table: P, row: "b", count: 0 },
+      { do: "redo" }, { do: "redo" },
+      { do: "expectAlive", table: E, row: "e2", alive: false },
+      { do: "expectRefCount", table: P, row: "a", count: 0 },
+    ],
+  },
+  {
+    id: 49, name: "删一行并落定；下一步只是加一行正好用上那个空位、又删掉（不进栈）；撤销", checks: "第一步删掉的那一行逐格原样回来（随机那一段的红一，种子 2460099072 第 10 段）",
+    setup: SETUP, ops: [
+      { do: "mark", as: "s0" },
+      { do: "begin" }, { do: "delete", table: E, row: "e2" }, { do: "commit" },
+      { do: "begin" },
+      { do: "add", table: E, as: "x", values: { guid: G(5), name: "", absent: 1, anchor: null } },
+      { do: "expectRow", table: E, row: "x", equals: "e2" },
+      { do: "delete", table: E, row: "x" },
+      { do: "commit" },
+      { do: "expectSteps", count: 2 },
+      { do: "undo" },
+      { do: "expectSame", as: "s0" },
+      { do: "expectValue", table: E, column: "anchor", row: "e2", value: { ref: "a" } },
+      { do: "expectRefCount", table: P, row: "a", count: 1 },
+    ],
+  },
+  {
+    id: 50, name: "表里超过 64 行，从中间删掉若干行，再一行一行加", checks: "每一行用的都是当时最靠前的空位；死了但还被指着的位置不算空位",
+    setup: SETUP, ops: [
+      { do: "begin" },
+      { do: "repeat", times: 70, ops: [{ do: "add", table: P, values: { label: "n" } }] },
+      { do: "commit" },
+      { do: "begin" },
+      { do: "delete", table: P, row: 65 }, { do: "delete", table: P, row: 40 }, { do: "delete", table: P, row: 33 },
+      { do: "delete", table: P, row: 70 }, { do: "delete", table: P, row: 31 }, { do: "delete", table: P, row: 64 },
+      { do: "commit" },
+      { do: "begin" },
+      { do: "add", table: P, as: "n1", values: { label: "n1" } }, { do: "expectRow", table: P, row: "n1", equals: 31 },
+      { do: "add", table: P, as: "n2", values: { label: "n2" } }, { do: "expectRow", table: P, row: "n2", equals: 33 },
+      { do: "add", table: P, as: "n3", values: { label: "n3" } }, { do: "expectRow", table: P, row: "n3", equals: 40 },
+      { do: "commit" },
+      { do: "begin" },
+      { do: "delete", table: P, row: "a" },
+      { do: "expectIssues", codes: ["dangling-ref"] },
+      { do: "delete", table: P, row: "c" },
+      { do: "expectIssues", codes: ["dangling-ref"] },
+      { do: "add", table: P, as: "n4", values: { label: "n4" } },
+      { do: "expectIssues", codes: ["dangling-ref"] },
+      { do: "expectRow", table: P, row: "n4", equals: 2 },
+      { do: "add", table: P, as: "n5", values: { label: "n5" } },
+      { do: "expectIssues", codes: ["dangling-ref"] },
+      { do: "expectRow", table: P, row: "n5", equals: 64 },
+      { do: "cancel" },
+      { do: "begin" },
+      { do: "add", table: P, as: "n6", values: { label: "n6" } }, { do: "expectRow", table: P, row: "n6", equals: 64 },
+      { do: "add", table: P, as: "n7", values: { label: "n7" } }, { do: "expectRow", table: P, row: "n7", equals: 65 },
+      { do: "add", table: P, as: "n8", values: { label: "n8" } }, { do: "expectRow", table: P, row: "n8", equals: 70 },
+      { do: "add", table: P, as: "n9", values: { label: "n9" } }, { do: "expectRow", table: P, row: "n9", equals: 74 },
+      { do: "commit" },
+    ],
+  },
+  {
+    id: 51, name: "可以没有的列写 0；指着别的行的列写 0", checks: "可以没有的列写 0 = 有、值是 0；引用列写 0 = 指着第 0 行、第 0 行被几处指着加一；absent 是普通的一列，写 1 之后别的格照样能写、引用照样算",
+    setup: SETUP, ops: [
+      { do: "begin" },
+      { do: "set", table: P, column: "lift", row: "b", value: 0 },
+      { do: "expectValue", table: P, column: "lift", row: "b", value: 0 },
+      { do: "set", table: P, column: "lift", row: "c", value: -0 },
+      { do: "expectValue", table: P, column: "lift", row: "c", value: -0 },
+      { do: "setMany", table: P, column: "lift", rows: ["d"], values: [0] },
+      { do: "expectValue", table: P, column: "lift", row: "d", value: 0 },
+      { do: "add", table: P, as: "z", values: { label: "z", lift: 0 } },
+      { do: "expectValue", table: P, column: "lift", row: "z", value: 0 },
+      { do: "set", table: E, column: "anchor", row: "e1", value: 0 },
+      { do: "expectValue", table: E, column: "anchor", row: "e1", value: { ref: "a" } },
+      { do: "expectRefCount", table: P, row: "a", count: 2 },
+      { do: "set", table: E, column: "parent", row: "e1", value: 0 },
+      { do: "expectRefCount", table: E, row: "e1", count: 2 },
+      { do: "setMany", table: E, column: "parent", rows: ["e2"], values: [0] },
+      { do: "expectRefCount", table: E, row: "e1", count: 2 },
+      { do: "set", table: E, column: "absent", row: "e1", value: 1 },
+      { do: "set", table: E, column: "name", row: "e1", value: "还在" },
+      { do: "set", table: E, column: "anchor", row: "e1", value: { ref: "b" } },
+      { do: "expectRefCount", table: P, row: "a", count: 1 },
+      { do: "expectRefCount", table: P, row: "b", count: 1 },
+      { do: "commit" },
+      { do: "undo" },
+      { do: "expectValue", table: P, column: "lift", row: "b", value: null },
+      { do: "expectValue", table: P, column: "lift", row: "d", value: null },
+      { do: "expectValue", table: E, column: "anchor", row: "e1", value: null },
+      { do: "expectValue", table: E, column: "parent", row: "e1", value: null },
+      { do: "expectRefCount", table: P, row: "a", count: 1 },
+      { do: "expectRefCount", table: E, row: "e1", count: 1 },
+      { do: "redo" },
+      { do: "expectValue", table: P, column: "lift", row: "b", value: 0 },
+      { do: "expectRefCount", table: E, row: "e1", count: 2 },
+    ],
+  },
+  {
+    id: 52, name: "成批改一列可以没有的列，要改的行里有这一列没有值的", checks: "当场报错，表没被动过（之前拿的视图也还能用）；先用单格写或一次交一批值给它值，再拿视图就行",
+    setup: SETUP, ops: [
+      { do: "begin" },
+      { do: "touch", table: P, column: "lift", rows: ["a"], as: "ok" },
+      { do: "write", view: "ok", row: "a", values: [1.5] },
+      { do: "expectThrow", op: { do: "touch", table: P, column: "lift", rows: ["a", "b"], as: "v" }, match: "has no value", untouched: true },
+      { do: "write", view: "ok", row: "a", values: [2.5] },
+      { do: "setMany", table: P, column: "lift", rows: ["b"], values: [0] },
+      { do: "set", table: P, column: "lift", row: "c", value: 4 },
+      { do: "touch", table: P, column: "lift", rows: ["a", "b", "c"], as: "v2" },
+      { do: "write", view: "v2", row: "b", values: [3] },
+      { do: "commit" },
+      { do: "expectValue", table: P, column: "lift", row: "a", value: 2.5 },
+      { do: "expectValue", table: P, column: "lift", row: "b", value: 3 },
+      { do: "undo" },
+      { do: "expectValue", table: P, column: "lift", row: "b", value: null },
+      { do: "expectValue", table: P, column: "lift", row: "a", value: 0.5 },
+    ],
+  },
 ];
 
-/** 刀 1 必须有的编号（统筹 11-17 点的）。 */
-export const KNIFE1_IDS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 33, 36, 38, 40, 41, 44];
+/** 刀 1 必须有的编号（统筹 11-17 点的；49–52 是刀 1 之后修三处时加的，施工单第十三节）。 */
+export const KNIFE1_IDS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 33, 36, 38, 40, 41, 44, 49, 50, 51, 52];

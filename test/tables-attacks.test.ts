@@ -6,7 +6,7 @@ import { ATTACKS, KNIFE1_IDS } from "./tables/attacks.ts";
 import { runAttack } from "./tables/attack-runner.ts";
 
 describe("底座 · 表和令牌 · 攻击清单", () => {
-  it("刀 1 点到的编号都有（1–16、33、36、38、40、41、44）", () => {
+  it("刀 1 点到的编号都有（1–16、33、36、38、40、41、44；修三处加的 49–52）", () => {
     const have = new Set(ATTACKS.map((a) => a.id));
     eq(KNIFE1_IDS.filter((id) => !have.has(id)).join(","), "");
   });

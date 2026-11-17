@@ -296,7 +296,15 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     return out;
   }
 
-  /** 封这一代：日志里和现在一样的格丢掉；前后都是空位的行丢掉（空位里的值不算格）。什么都没有、上层也没说算数 → null（不进栈）。 */
+  /**
+   * 封这一代（施工单第十三节红一：复活一行时，值全从记录里来）：
+   * · 这一步里死掉的行（删行时整行扣过）：扣下的格全留着，没变也留——撤销让它复活时值从记录里来。
+   * · 这一步里新生的行（加行时整行扣过）：同样全留着——重做让它复活时值从记录里来，不靠空位里留着的那一份
+   *   （撤销之后、重做之前，空位可能被一个取消掉的或不留痕迹的步写过）。
+   * · 这一步前后都死着的行：格一律丢掉（死行里的值没有意义；同一步里加了又删的不留痕迹，第 2 条）。
+   * · 别的：和日志里一样的格丢掉。
+   * 什么都没有、上层也没说算数 → null（不进栈）。
+   */
   private _seal(counts: boolean): TablesRecord | null {
     const g = this._gen;
     const recs: TableRec[] = [];
@@ -314,7 +322,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
         const keep: number[] = [];
         for (let i = 0; i < c.logLen; i++) {
           const r = c.logRows[i];
-          if (c !== ac) { const now = alive[r], old = aliveOld?.get(r) ?? now; if (old !== 1 && now !== 1) continue; }
+          if (c !== ac) {
+            const now = alive[r], old = aliveOld?.get(r) ?? now;
+            if (old !== 1 && now !== 1) continue;
+            if (old !== now) { keep.push(i); continue; }
+          }
           if (sameAsLog(c, i, r)) continue;
           keep.push(i);
         }
@@ -360,7 +372,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     }
   }
 
-  /** 表和上一次发布时的影子逐格比。allowCaptured = 这一代扣过的格可以变（落定时）；其余一律不许变。 */
+  /** 表和上一次发布时的影子逐格比。allowCaptured = 这一代扣过的格可以变（落定时）；其余一律不许变（死行的格也一样：加行、删行都整行扣过）。 */
   private _devCompare(when: string, allowCaptured: boolean): void {
     const retired = this._retired;
     this._retired = [];
