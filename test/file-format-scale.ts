@@ -1,4 +1,4 @@
-// test/file-format-scale.ts —— 数据层 lib/file-format 的规模报数（第 2 集刀 3 第一段）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// test/file-format-scale.ts —— 数据层 lib/file-format 的规模报数（第 2 集刀 3 第一段；第二段甲重报）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 施工单 ai-docs/20261117-episode2-base-workorder.md 第十六节「块和块之间的关系」最后一条 + 第八节第 4 条最后一行。只报数，不设死线，不算标准测试。
 //
 //   node test/file-format-scale.ts                  村庄、城各一份
@@ -10,10 +10,13 @@
 //   城   = 3000 份小几何、40 张图、40 个材质、一棵树 2 万个实体（200 个空的组 + 19800 个物体，物体挂在随机一个组下或根下、随机用一份几何）。
 // 量的：
 //   ① 全部存一次多久、多大；② 只打开（读清单 + common）读了多少；
-//   ③ 把所有块的名单读一遍（scanUses）多久、读了多少字节，按树和几何分开；名单要是单独放，一棵树要读多少；
-//   ④ 只改一份小几何再存：多久、重新编码了几块、原样抄了几块。
+//   ③ 把所有块的名单读一遍（scanUses）多久、读了多少字节，按树和几何分开（第二段甲起名单的数组排在每块最前面，只解开头）；
+//   ④ 只改一份小几何再存：多久、重新编码了几块、原样抄了几块；
+//   ⑤ 只改树里一个物体再存：树要重新编码，存盘时照读的时候那样解开、跑契约的自检（第二十节第 4 条）——这一遍的代价。
 
-import { Cartridge, ContractError } from "../lib/file-format/index.ts";
+import { Cartridge, ContractError, NAMES_FIRST, decodeTablesBlock, encodeTablesBlock } from "../lib/file-format/index.ts";
+import type { Block } from "../lib/undo-tables/index.ts";
+const encodeTablesBlockForScale = (p: Block): Uint8Array => encodeTablesBlock(p, { what: "scale" });
 import { ZipFile } from "../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "../tools/convert-legacy/node-zip-codec.ts";
 import { guidSeq, meshPackage, opts } from "./file-format/kit.ts";
@@ -97,8 +100,8 @@ function run(sp: Spec): void {
     return { n, c: cs, u: us };
   };
   const tr = sizes("tree"), ge = sizes("geometry"), tx = sizes("texture"), co = sizes("common");
-  console.log(`① 全部存一次（编码 + 压缩每一块）：${ms(saves[0])}；整包 ${kb(b0.length)}`);
-  console.log(`   打开后什么都不装再存（全部原样抄）：${ms(saves[1])}、${ms(saves[2])}`);
+  console.log(`① 全部存一次（编码 + 压缩每一块 + common 和树的契约自检）：${ms(saves[0])}；整个工程文件 ${kb(b0.length)}`);
+  console.log(`   打开后什么都不装再存（全部原样抄；没装的树先看一眼头里有没有不认识的东西）：${ms(saves[1])}、${ms(saves[2])}`);
   console.log(`   common ${kb(co.c)}（解开 ${kb(co.u)}）· 树 ${tr.n} 棵 ${kb(tr.c)}（解开 ${kb(tr.u)}）· 几何 ${ge.n} 份 ${kb(ge.c)}（解开 ${kb(ge.u)}）· 图 ${tx.n} 张 ${kb(tx.c)}`);
 
   // ② 只打开
@@ -115,10 +118,9 @@ function run(sp: Spec): void {
     runs.push({ ms: r.ms, cr: r.compressedRead, inf: r.inflated, n: r.blocks });
   }
   const r0 = runs[0];
-  const geoCr = r0.cr - tr.c, geoInf = r0.inf - tr.u;
-  console.log(`③ 名单读一遍（scanUses，${r0.n} 块）：中位 ${ms(median(runs.map((x) => x.ms)))}（5 次 ${runs.map((x) => x.ms.toFixed(0)).join(" / ")} ms）`);
-  console.log(`   读压过的 ${kb(r0.cr)}、解出 ${kb(r0.inf)}；其中树 ${kb(tr.c)} → ${kb(tr.u)}（整棵解开）、几何 ${kb(geoCr)} → ${kb(geoInf)}（整块解开：GUID 那一列在末尾）`);
-  // 只量树、只量几何各多久（把对方先装进来就不会再读）
+  console.log(`③ 名单读一遍（scanUses，${r0.n} 块，只解每块的开头）：中位 ${ms(median(runs.map((x) => x.ms)))}（5 次 ${runs.map((x) => x.ms.toFixed(0)).join(" / ")} ms）`);
+  console.log(`   读压过的 ${kb(r0.cr)}、解出 ${kb(r0.inf)}；这几块整块是压过的 ${kb(tr.c + ge.c)}、解开 ${kb(tr.u + ge.u)}（解出的占 ${pct(r0.inf, tr.u + ge.u)}）`);
+  // 只量树、只量几何各多少（把对方先装进来就不会再读）
   {
     const a = Cartridge.open(b0, opts({ devChecks: false }));
     for (const b of a.blocks()) if (b.kind === "geometry") a.load(b.id);
@@ -126,15 +128,18 @@ function run(sp: Spec): void {
     const g2 = Cartridge.open(b0, opts({ devChecks: false }));
     g2.load(scene);
     const rg = g2.scanUses();
-    console.log(`   单量树：${ms(rt.ms)}（${rt.blocks} 块）；单量几何：${ms(rg.ms)}（${rg.blocks} 块）`);
+    console.log(`   单量树：${ms(rt.ms)}（${rt.blocks} 块）读压过的 ${kb(rt.compressedRead)} / ${kb(tr.c)}、解出 ${kb(rt.inflated)} / ${kb(tr.u)}（${pct(rt.inflated, tr.u)}）`);
+    console.log(`   单量几何：${ms(rg.ms)}（${rg.blocks} 块）读压过的 ${kb(rg.compressedRead)} / ${kb(ge.c)}、解出 ${kb(rg.inflated)} / ${kb(ge.u)}（${pct(rg.inflated, ge.u)}）`);
   }
   {
     const a = Cartridge.open(b0, opts({ devChecks: false }));
+    const hdr = a.directory(scene);
+    const nameBytes = hdr.arrays.filter((x) => (NAMES_FIRST as readonly string[]).includes(x.name)).reduce((n, x) => n + x.bytes, 0);
     a.load(scene);
     const te = a.table(scene, "entity"), ab = te.col("absent");
     let absent = 0, live = 0;
     for (let q = 0; q < te.end; q++) if (te.alive(q)) { if (ab[q]) absent++; else live++; }
-    console.log(`   树里 ${live} 个住在这里的实体、${absent} 行占位（= 名单）；名单单独放的话一棵树是 ${kb(absent * 16)} 的 GUID（另加摆树那一列），现在为它解开 ${kb(tr.u)}`);
+    console.log(`   树里 ${live} 个住在这里的实体、${absent} 行占位；名单用的数组一共 ${kb(nameBytes)}（entity.guid 是每个实体都有一行，不只占位的），整棵树解开 ${kb(tr.u)}`);
   }
   {
     const a = Cartridge.open(b0, opts({ devChecks: false }));
@@ -157,7 +162,41 @@ function run(sp: Spec): void {
     res.push({ ms: performance.now() - t, enc: out.stats.encoded.length, reused: out.stats.reused.length, copied: out.stats.copied.length });
   }
   console.log(`④ 只改一份小几何再存：${res.map((x) => ms(x.ms)).join(" / ")}；重新编码 ${res[0].enc} 块、复用上次的 ${res[0].reused} 块、原样抄 ${res[0].copied} 块`);
+
+  // ⑤ 只改树里一个物体再存（树要重新编码 + 存盘时的契约自检）
+  {
+    const a = Cartridge.open(b0, opts({ devChecks: false }));
+    a.load(scene);
+    const pos = a.table(scene, "position");
+    let row = -1;
+    for (let q = 0; q < pos.end; q++) if (pos.alive(q)) { row = q; break; }
+    const times: number[] = [];
+    let last = { enc: 0, reused: 0, copied: 0 };
+    for (let i = 0; i < 3; i++) {
+      const s = a.doc.begin({ name: "nudge" });
+      pos.set(s, "xyz", row, [i + 1, 2, 3]);
+      s.commit();
+      t = performance.now();
+      const out = a.save({ passThrough: new Map() });
+      times.push(performance.now() - t);
+      last = { enc: out.stats.encoded.length, reused: out.stats.reused.length, copied: out.stats.copied.length };
+    }
+    // 分开量：这棵树编码、压缩、解开（存盘时的契约自检先解开再查）；剩下的 ≈ 自检本身 + 写 zip
+    const tree = a.doc.block(scene)!;
+    t = performance.now();
+    const enc = encodeTablesBlockForScale(tree);
+    const tEnc = performance.now() - t;
+    t = performance.now();
+    nodeZipCodec.deflateRaw(enc);
+    const tZip = performance.now() - t;
+    t = performance.now();
+    decodeTablesBlock(enc, "scale");
+    const tDec = performance.now() - t;
+    console.log(`⑤ 只改树里一个物体再存：${times.map(ms).join(" / ")}；重新编码 ${last.enc} 块、复用 ${last.reused}、原样抄 ${last.copied}`);
+    console.log(`   这棵树（${kb(enc.length)}）编码 ${ms(tEnc)}、压缩 ${ms(tZip)}、为自检解开 ${ms(tDec)}；剩下的 ≈ 契约自检本身 + 写 zip`);
+  }
 }
+function pct(a: number, b: number): string { return b ? `${((a / b) * 100).toFixed(1)}%` : "—"; }
 
 const argv = (globalThis as unknown as { process: { argv: string[] } }).process.argv;
 const size = argv.find((a) => a.startsWith("--size="))?.slice(7) ?? "both";

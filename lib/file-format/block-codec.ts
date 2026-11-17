@@ -6,7 +6,9 @@
 // · 没人指着的占位行不写（第 56 条）。零行的表一个数组都不写（第 26 条）。
 // · 一列 = 一个或几个数组，名字 `<表>.<列>`：数 / 真假 = 一个数组（width > 1 → [行, width]）；文字 = `.bytes` + `.end`；
 //   一串整数 = `.data` + `.end`；GUID = [行, 16] 的 U8；可以没有的另有 `.has`（[行]）。
-// · 说明：`unit.<数组>`（声明了单位的）、`ref.<数组>` = 指着的表（引用列）、`omitted.<数组>` = 省掉的那个值。
+// · 说明：`unit.<数组>`（声明了单位的）、`ref.<数组>` = 指着的表（引用列）、`omitted.<数组>` = 省掉的数组的类型、每行的形状、那个值（写法见 omitted.ts）。
+// · 数组的先后：名单用的那几个（NAMES_FIRST：entity.guid、entity.absent、place_tree.tree）排最前面，别的照官方库的排法接在后面
+//   （契约第三稿第三节、施工单第二十节第 1 条）。取名单只解开头。
 // · 省列（我定的写法，报统筹）：只省「定长的数 / 真假」数组（含 `.has`），而且整列每个数都等于登记的缺省（fill，没有就是 0；
 //   `.has` 的缺省是 0）。引用列不省（它的 ref. 说明要指着一个真有的数组）；文字、一串整数、GUID 不省。
 //   读的时候以文件里写的值为准（第 47 条），不看登记的缺省。
@@ -15,13 +17,14 @@
 // 读（decodeTablesBlock）：
 // · 每个声明了的数组要么在、要么说明里写了 omitted；一张表一个都没有 = 零行（第 26 条）；只缺几个 = 报错（第 43 条）。
 // · 数的种类、形状、行数逐个核；unit. / ref. 和声明不一样 = 报错（文件就是语义，不替人换算）。
-// · 不认识的数组、不认识的说明 = 不理，进「没理的东西」的名单（第 27 条）。
+// · 不认识的数组、不认识的说明 = 不理，进「没理的东西」的名单（第 27 条）。哪些算不认识只在 ignoredInHeader 一处判，存盘看头时用同一个。
 // · 引用的范围、「没有」的格里有没有值，由 lib/undo-tables 装载时的自检查（Doc.loadBlock）。
 // 本文件只 import lib/undo-tables、lib/binary-layout 和本目录。
 
 import type { LoadColumn, LoadTable, Block, Table, TableDecl, ColumnDecl } from "../undo-tables/index.ts";
-import { readSafetensors, writeSafetensors, type Tensor, type TensorData } from "../binary-layout/index.ts";
-import { BLOCK_TABLES } from "./decls.ts";
+import { readSafetensors, writeSafetensors, type SafeHeader, type Tensor, type TensorData } from "../binary-layout/index.ts";
+import { BLOCK_TABLES, NAMES_FIRST } from "./decls.ts";
+import { omittedText, parseOmitted } from "./omitted.ts";
 
 /** 这一块读不了 / 存不了：明说哪一块、哪个数组、为什么。 */
 export class BlockFormatError extends Error {
@@ -42,21 +45,6 @@ export function guidText(b: Uint8Array, at = 0): string {
   let h = "";
   for (let i = 0; i < 16; i++) { h += HEX[b[at + i]]; if (i === 3 || i === 5 || i === 7 || i === 9) h += "-"; }
   return h;
-}
-
-// ───────────── 一个数写成说明里的字 ─────────────
-
-/** 说明里的数：−0 写「-0」（String(-0) 是「0」），别的照 String。 */
-export const numText = (x: number): string => (Object.is(x, -0) ? "-0" : String(x));
-function parseNum(s: string, dtype: Tensor["dtype"], what: string): number {
-  const x = s === "-0" ? -0 : Number(s);
-  if (s.trim() !== s || s === "" || !Number.isFinite(x)) throw new BlockFormatError(`${what}: omitted value "${s}" is not a number`);
-  if (dtype === "F64") return x;
-  if (!Number.isInteger(x)) throw new BlockFormatError(`${what}: omitted value "${s}" is not an integer`);
-  if (dtype === "I32" && (x < -2147483648 || x > 2147483647)) throw new BlockFormatError(`${what}: omitted value ${s} is out of range for I32`);
-  if (dtype === "U8" && (x < 0 || x > 255)) throw new BlockFormatError(`${what}: omitted value ${s} is out of range for U8`);
-  if (dtype === "BOOL" && x !== 0 && x !== 1) throw new BlockFormatError(`${what}: omitted value ${s} is not 0 or 1`);
-  return Object.is(x, -0) ? 0 : x;   // 整数没有负零
 }
 
 // ───────────── 每一列在文件里是哪几个数组 ─────────────
@@ -185,7 +173,7 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
       }
     }
   }
-  return writeSafetensors(tensors, meta);
+  return writeSafetensors(tensors, meta, { first: NAMES_FIRST });
 }
 
 function putFixed(tensors: Map<string, Tensor>, meta: Record<string, string>, name: string, spec: ArraySpec, data: TensorData, n: number, w: number): void {
@@ -193,7 +181,7 @@ function putFixed(tensors: Map<string, Tensor>, meta: Record<string, string>, na
     const d = defaultOf(spec);
     let all = true;
     for (let i = 0; i < data.length; i++) if (!Object.is(data[i], d)) { all = false; break; }
-    if (all) { meta[`omitted.${name}`] = numText(d); return; }
+    if (all) { meta[`omitted.${name}`] = omittedText({ dtype: spec.dtype, rowShape: w === 1 ? [] : [w], value: d }); return; }
   }
   tensors.set(name, { dtype: spec.dtype, shape: w === 1 ? [n] : [n, w], data });
 }
@@ -211,21 +199,24 @@ export interface DecodedBlock {
 export function decodeTablesBlock(bytes: Uint8Array, what: string): DecodedBlock {
   let f: ReturnType<typeof readSafetensors>;
   try { f = readSafetensors(bytes); } catch (e) { throw new BlockFormatError(`${what}: ${e instanceof Error ? e.message : String(e)}`); }
-  const ignored: string[] = [];
+  const ignored = ignoredInHeader(f.header);
   const present = new Map<string, Tensor>();
-  for (const [name, t] of f.tensors) { if (ALL_SPECS.has(name)) present.set(name, t); else ignored.push(name); }
+  for (const [name, t] of f.tensors) if (ALL_SPECS.has(name)) present.set(name, t);
   const omitted = new Map<string, number>();
-  const known = (arr: string) => ALL_SPECS.has(arr);
   for (const [k, v] of Object.entries(f.header.meta)) {
-    const dot = k.indexOf(".");
-    const kind = dot < 0 ? "" : k.slice(0, dot), arr = dot < 0 ? "" : k.slice(dot + 1);
-    if (!known(arr) || !["unit", "ref", "range", "omitted"].includes(kind)) { if (!f.tensors.has(arr)) ignored.push(`meta:${k}`); continue; }
+    const m = knownMeta(k);
+    if (!m) continue;
+    const { kind, arr } = m;
     const s = ALL_SPECS.get(arr)!;
     const where = `${what} ${k}`;
     if (kind === "omitted") {
       if (!omittable(s)) throw new BlockFormatError(`${where}: this array cannot be omitted (only fixed-width numbers and booleans that are not references)`);
       if (present.has(arr)) throw new BlockFormatError(`${where}: the array is written and also omitted`);
-      omitted.set(arr, parseNum(v, s.dtype, where));
+      let o;
+      try { o = parseOmitted(v, where); } catch (e) { throw new BlockFormatError(e instanceof Error ? e.message : String(e)); }
+      const shapeWant = s.width === 1 ? "[]" : `[${s.width}]`;
+      if (o.dtype !== s.dtype || JSON.stringify(o.rowShape) !== shapeWant) throw new BlockFormatError(`${where}: the file says ${o.dtype} ${JSON.stringify(o.rowShape)} per row, the contract says ${s.dtype} ${shapeWant}`);
+      omitted.set(arr, o.value);
     } else if (kind === "unit") {
       const want = s.col.unit;
       const carrier = s.col.type === "ints" ? s.part === "data" : s.part === "value" && s.col.type !== "text" && s.col.type !== "guid";
@@ -315,6 +306,47 @@ export function decodeTablesBlock(bytes: Uint8Array, what: string): DecodedBlock
 export function arraySpec(name: string): { readonly dtype: Tensor["dtype"]; readonly width: number; readonly table: string; readonly rowShaped: boolean } | null {
   const s = ALL_SPECS.get(name);
   return s ? { dtype: s.dtype, width: s.width, table: s.table, rowShaped: rowShaped(s) } : null;
+}
+
+const META_KINDS = ["unit", "ref", "range", "omitted"];
+/** 说明的一个键：认识的（种类认识、说的是一个声明了的数组）= { kind, arr }；不认识 = null。 */
+function knownMeta(k: string): { kind: string; arr: string } | null {
+  const dot = k.indexOf(".");
+  if (dot < 0) return null;
+  const kind = k.slice(0, dot), arr = k.slice(dot + 1);
+  return META_KINDS.includes(kind) && ALL_SPECS.has(arr) ? { kind, arr } : null;
+}
+
+/**
+ * 一块的头里有哪些不认识的东西（第 27 条、施工单第二十节第 2 条）：契约里没有的数组（`<数组名>`），不认识的说明（`meta:<键>`；
+ * 说的是一个不认识的数组的，那个数组已经点了名，不再另列）。读的时候、存盘前看没装的块的头，都用这一个，两边说法一样。只看头，不读数据。
+ */
+export function ignoredInHeader(h: SafeHeader): string[] {
+  const out: string[] = [];
+  const unknownArrays = new Set<string>();
+  for (const name of h.arrays.keys()) if (!ALL_SPECS.has(name)) { out.push(name); unknownArrays.add(name); }
+  for (const k of Object.keys(h.meta)) {
+    if (knownMeta(k)) continue;
+    const dot = k.indexOf(".");
+    if (dot >= 0 && unknownArrays.has(k.slice(dot + 1))) continue;
+    out.push(`meta:${k}`);
+  }
+  return out;
+}
+
+// ───────────── 几何的块 ─────────────
+
+/** 几何的块里名单用的数组：每个 `<表>.guid`（这份几何指着外面的 GUID），按名字排。 */
+export function geometryNamesFirst(names: Iterable<string>): string[] {
+  return [...names].filter((n) => n.endsWith(".guid") && n.split(".").length === 2).sort();
+}
+
+/**
+ * 写一份几何的块（整块字节；数组由调的人直接算出来，第十九节第 1 条）。这里只管排法：每个 `<表>.guid` 排最前面，
+ * 别的照官方库的排法接在后面（施工单第二十节第 1 条）。省不省列、写什么说明由调的人定，结构由 checkGeometryPackage 查。
+ */
+export function encodeGeometryBlock(tensors: ReadonlyMap<string, Tensor>, meta: Readonly<Record<string, string>>): Uint8Array {
+  return writeSafetensors(tensors, meta, { first: geometryNamesFirst(tensors.keys()) });
 }
 
 /** 一个定长的数组：文件里的（拷一份），或者照 omitted 铺满。 */

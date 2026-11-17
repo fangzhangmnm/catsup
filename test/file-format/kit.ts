@@ -1,8 +1,8 @@
 // lib/file-format 的测试工具（第 2 集刀 3）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
-// · 确定的 GUID、node 的压缩递进件、直接生成几何的包（第十九节第 1 条：几何的数组直接算出来交给管字节的那一层）。
-// · canon：把整份卡带全部装进来，按 GUID 展开成一段文字（行号不算内容：引用换成 GUID、每张组件表按内容排）。逐格相等 = 这段文字相等。
-// · rezip / editBlock：在包这一层动手脚（改名、加不认识的文件和数组、改清单）。
-import { Cartridge, type CartridgeOptions } from "../../lib/file-format/index.ts";
+// · 确定的 GUID、node 的压缩递进件、直接生成几何的块（第十九节第 1 条：几何的数组直接算出来；排法走 encodeGeometryBlock，名单的数组在最前面）。
+// · canon：把整份工程文件全部装进来，按 GUID 展开成一段文字（行号不算内容：引用换成 GUID、每张组件表按内容排）。逐格相等 = 这段文字相等。
+// · rezip / editSafetensors：在条目这一层动手脚（改名、加不认识的条目和数组、改清单）。editSafetensors 写回去照官方库的排法（名单不在最前也读得开）。
+import { Cartridge, encodeGeometryBlock, type CartridgeOptions } from "../../lib/file-format/index.ts";
 import { ZipFile, writeZip, readSafetensors, writeSafetensors, type Tensor, type ZipEntryIn } from "../../lib/binary-layout/index.ts";
 import type { CellValue, Step, Table } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "../../tools/convert-legacy/node-zip-codec.ts";
@@ -19,7 +19,7 @@ export function opts(extra?: Partial<CartridgeOptions>): CartridgeOptions {
   return { codec: nodeZipCodec, savedBy: "test 0.0.0", devChecks: true, mintGuid: guidSeq(0xc0ffee), ...extra };
 }
 
-// ───────────── 几何的包（直接生成数组）─────────────
+// ───────────── 几何的块（直接生成数组）─────────────
 
 /** quads 张四边形的网格体；slots = 材质槽指着的 GUID（面轮流用）。 */
 export function meshPackage(quads: number, slots: readonly string[] = [], seed = 1): Uint8Array {
@@ -53,7 +53,7 @@ export function meshPackage(quads: number, slots: readonly string[] = [], seed =
     t.set("face.material_index.has", { dtype: "BOOL", shape: [quads], data: has });
     meta["ref.face.material_index"] = "material_slot";
   }
-  return writeSafetensors(t, meta);
+  return encodeGeometryBlock(t, meta);
 }
 function hexGuid(s: string): Uint8Array {
   const h = s.replace(/-/g, ""), b = new Uint8Array(16);
@@ -87,7 +87,7 @@ export function addObject(c: Cartridge, s: Step, tree: string, guid: string, par
 
 export interface Sample { readonly c: Cartridge; readonly scene: string; readonly scene2: string; readonly geo: string; readonly geo2: string; readonly tex: string; readonly mat: string; readonly layer: string; readonly objs: readonly string[]; readonly mint: () => string }
 
-/** 一份小卡带：两个场景（第二个摆第一个）、两份几何、一张画、一个材质、一层、几个物体。 */
+/** 一份小的工程文件：两个场景（第二个摆第一个）、两份几何、一张画、一个材质、一层、几个物体。 */
 export function sample(o: CartridgeOptions = opts()): Sample {
   const mint = o.mintGuid!;
   const c = Cartridge.create({ ...o, mintGuid: mint });
@@ -162,9 +162,9 @@ export function canon(c: Cartridge): string {
   return JSON.stringify(out, null, 1);
 }
 
-// ───────────── 包这一层动手脚 ─────────────
+// ───────────── 在 zip 这一层动手脚 ─────────────
 
-/** 把包解开成 路径 → 字节（按原来的先后），改完再包回去（自己带压缩的存着，别的压）。 */
+/** 把工程文件解开成 路径 → 字节（按原来的先后），改完再写回一个 zip（自己带压缩的存着，别的压）。 */
 export function rezip(bytes: Uint8Array, edit: (m: Map<string, Uint8Array>) => void): Uint8Array {
   const z = new ZipFile(bytes, nodeZipCodec);
   const m = new Map<string, Uint8Array>();
@@ -173,14 +173,14 @@ export function rezip(bytes: Uint8Array, edit: (m: Map<string, Uint8Array>) => v
   const entries: ZipEntryIn[] = [...m].map(([path, data]) => ({ path, data, store: /\.(png|jpe?g|ora)$/.test(path) }));
   return writeZip(entries, nodeZipCodec);
 }
-/** 改包里一份 .safetensors 的数组和说明。 */
+/** 改工程文件里一份 .safetensors 的数组和说明。 */
 export function editSafetensors(bytes: Uint8Array, edit: (t: Map<string, Tensor>, meta: Record<string, string>) => void): Uint8Array {
   const f = readSafetensors(bytes);
   const t = new Map(f.tensors), meta = { ...f.header.meta };
   edit(t, meta);
   return writeSafetensors(t, meta);
 }
-/** 包里每个条目压好的那一段（比「没有重新编码」用）。 */
+/** 工程文件里每个条目压好的那一段（比「没有重新编码」用）。 */
 export function rawEntries(bytes: Uint8Array): Map<string, Uint8Array> {
   const z = new ZipFile(bytes, nodeZipCodec);
   return new Map(z.entries().map((e) => [e.path, z.raw(e.path).compressed.slice()]));

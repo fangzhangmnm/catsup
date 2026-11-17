@@ -1,9 +1,10 @@
 // 数据层 lib/file-format：攻击清单文件那一组（第 2 集刀 3 第一段；施工单 ai-docs/20261117-episode2-base-workorder.md
-// 第八节 25–32、附 37 / 43 / 47 / 48、第十六节 55–73，第十八节、第十九节改过的 29 / 30 / 42）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 第八节 25–32、附 37 / 43 / 47 / 48、第十六节 55–73，第十八节、第十九节改过的 29 / 30 / 42；第二十节 74–77 = 第二段甲）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 第二段甲起存盘也跑契约的自检（第二十节第 4 条）：要一份「读的时候该拒」的坏文件，用 withRawTrees 绕过存盘把那一块直接编码塞进去。
 // 随机的那一段不在这里：node test/file-format-random.ts（单独一段，不算标准测试）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { Cartridge, ContractError, BlockMissingError, NotLoadedError, FileFormatError, type ContractIssue } from "../lib/file-format/index.ts";
-import { ZipFile, readSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
+import { Cartridge, ContractError, BlockMissingError, NotLoadedError, FileFormatError, encodeTablesBlock, NAMES_FIRST, type ContractIssue } from "../lib/file-format/index.ts";
+import { ZipFile, readSafetensors, parseHeader, type Tensor } from "../lib/binary-layout/index.ts";
 import type { Step } from "../lib/undo-tables/index.ts";
 import { addEntity, addObject, canon, editSafetensors, guidSeq, meshPackage, nodeZipCodec, opts, PT, rawEntries, rezip, rowOf, sameBytes, sample } from "./file-format/kit.ts";
 
@@ -41,6 +42,11 @@ const codes = (issues: readonly ContractIssue[]): string => [...new Set(issues.m
 const issueOn = (issues: readonly ContractIssue[], code: string, entity?: string): boolean => issues.some((i) => i.code === code && (entity === undefined || i.entity === entity));
 const names = (c: Cartridge, id: string): string[] => c.directory(id).arrays.map((a) => a.name);
 const DESK = new Map([["workbench/desk.json", new TextEncoder().encode('{"settings":{"unit_system":"mm"}}\n')]]);
+
+/** 坏文件：good = 坏之前存好的；把 c 里这几棵树现在的样子直接编码塞进去（不经存盘的自检）。别的块不能变过。 */
+function withRawTrees(good: Uint8Array, c: Cartridge, trees: readonly string[]): Uint8Array {
+  return rezip(good, (m) => { for (const id of trees) m.set(`trees/${id}.safetensors`, encodeTablesBlock(c.doc.block(id)!, { what: `tree ${id}` })); });
+}
 
 /** 样本存一次：带一份桌面状态。 */
 function base() { const S = sample(); const bytes = saved(S.c, DESK); return { ...S, bytes }; }
@@ -139,7 +145,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     assert(sameBytes(saved(c), bytes), "and the file is the old file again");
   });
 
-  it("#30b 结构不对的几何的包换不进来、加不进来（纯函数的自检，什么都没动）", () => {
+  it("#30b 结构不对的几何的块换不进来、加不进来（纯函数的自检，什么都没动）", () => {
     const { bytes, geo } = base();
     const c = open(bytes);
     c.load(geo); c.load("common");
@@ -218,9 +224,17 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
   it("#42（十八节改）占位的实体带着组件 → 契约的自检报出来；读这样的文件 = 不装", () => {
     const S = sample(opts({ devChecks: false }));
     const ghost = "deadbeef-0000-4000-8000-0000000000aa";
+    const good = saved(S.c);
     step(S.c, "bad", (s) => { const e = S.c.refRow(s, S.scene, ghost); S.c.table(S.scene, "name").addRow(s, { entity: e, text: "boo" }); });
     assert(issueOn(S.c.check(), "absent-with-components", ghost), codes(S.c.check()));
-    const c2 = open(saved(S.c));
+    // 存盘也查（第二十节第 4 条）：拒，说是哪一块、哪一条；什么都没动——撤销之后再存和坏之前逐字节一样
+    const se = throws(() => saved(S.c), (x) => x instanceof ContractError, "save refuses") as ContractError;
+    assert(issueOn(se.issues, "absent-with-components", ghost) && se.message.includes(`block ${S.scene}`) && /nothing was written/.test(se.message), se.message);
+    assert(S.c.doc.isDirty(), "a refused save does not mark saved");
+    assert(!!S.c.doc.timeline.undo(), "undo");
+    assert(sameBytes(saved(S.c), good), "after undo the save equals the one before");
+    assert(!!S.c.doc.timeline.redo(), "redo");
+    const c2 = open(withRawTrees(good, S.c, [S.scene]));
     const e = throws(() => c2.load(S.scene), (x) => x instanceof ContractError, "load") as ContractError;
     assert(issueOn(e.issues, "absent-with-components", ghost) && e.message.includes(S.scene), e.message);
     assert(!c2.isLoaded(S.scene), "nothing loaded");
@@ -241,8 +255,8 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     step(S.c, "dark", (s) => { const t = S.c.table("common", "layer"); for (let r = 0; r < t.end; r++) if (t.alive(r)) t.set(s, "visible", r, 0); });
     const b = saved(S.c);
     const meta = readSafetensors(new ZipFile(b, nodeZipCodec).read("common.safetensors")).header.meta;
-    eq(meta["omitted.layer.visible"], "0");
-    const lit = rezip(b, (m) => m.set("common.safetensors", editSafetensors(m.get("common.safetensors")!, (_t, mm) => { mm["omitted.layer.visible"] = "1"; })));
+    eq(meta["omitted.layer.visible"], '{"dtype":"BOOL","row_shape":[],"value":"0"}');
+    const lit = rezip(b, (m) => m.set("common.safetensors", editSafetensors(m.get("common.safetensors")!, (_t, mm) => { mm["omitted.layer.visible"] = '{"dtype":"BOOL","row_shape":[],"value":"1"}'; })));
     const c = open(lit);
     const tk = c.take("common", ["layer.visible"]).get("layer.visible") as Tensor;
     assert(tk.data.length > 0 && [...tk.data].every((x) => x === 1), `take: ${[...tk.data]}`);
@@ -281,8 +295,10 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     for (const [what, make, code] of cases) {
       const S = sample(opts({ devChecks: false }));
       const g = S.mint();
+      const good = saved(S.c);
       step(S.c, what, (s) => make(S, s, g));
-      const c = open(saved(S.c));
+      throws(() => saved(S.c), (x) => x instanceof ContractError && x.issues.some((i) => i.code === code && i.block === S.scene), `${what}: save refuses`);
+      const c = open(withRawTrees(good, S.c, [S.scene]));
       c.load(S.scene2);
       const e = throws(() => c.load(S.scene), (x) => x instanceof ContractError, what) as ContractError;
       // 绕成圈：圈上报哪一个都对
@@ -311,7 +327,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
 
   it("#58 路径是数据：文件改名 + scene.file 跟着改 → 逐格一样；只改名 → 那一棵读不到、明说，别的照常", () => {
     const { bytes, scene, scene2, geo } = base();
-    // 改名 + 跟着改 scene.file：经数据层改 common 里那一格，存出来的包里文件就在新名字下
+    // 改名 + 跟着改 scene.file：经数据层改 common 里那一格，存出来的工程文件里那个条目就在新名字下
     const c = open(bytes);
     c.load("common");
     step(c, "rename", (s) => { const t = c.table("common", "scene"), e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && c.table("common", "entity").guid(e[r]) === scene) t.set(s, "file", r, "trees/main-renamed.safetensors"); });
@@ -321,7 +337,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const cm = open(moved);
     const a = JSON.parse(canon(cm)) as Record<string, unknown>, b = JSON.parse(canon(open(bytes))) as Record<string, unknown>;
     eq(JSON.stringify(a[`tree ${scene} @trees/main-renamed.safetensors`]), JSON.stringify(b[`tree ${scene} @trees/${scene}.safetensors`]));
-    // 只在包里改名
+    // 只在工程文件里改条目的名字
     const only = rezip(bytes, (m) => { const d = m.get(`trees/${scene}.safetensors`)!; m.delete(`trees/${scene}.safetensors`); m.set("trees/elsewhere.safetensors", d); });
     const co = open(only);
     const e = throws(() => co.load(scene), (x) => x instanceof BlockMissingError, "missing") as BlockMissingError;
@@ -379,8 +395,10 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     // 摆自己那棵树 = 读的时候就拦
     const S3 = sample(opts({ devChecks: false }));
     const g3 = S3.mint();
+    const good3 = saved(S3.c);
     step(S3.c, "self", (s) => { addObject(S3.c, s, S3.scene, g3, S3.scene, {}, { "place_tree.tree": S3.scene }); });
-    const c3 = open(saved(S3.c));
+    throws(() => saved(S3.c), (x) => x instanceof ContractError && issueOn(x.issues, "tree-cycle", g3), "save refuses self placement");
+    const c3 = open(withRawTrees(good3, S3.c, [S3.scene]));
     const e = throws(() => c3.load(S3.scene), (x) => x instanceof ContractError, "self placement") as ContractError;
     assert(issueOn(e.issues, "tree-cycle", g3), e.message);
   });
@@ -542,7 +560,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     assert(u1.users.includes(scene), JSON.stringify(u1));
     c.load(scene);
     eq(JSON.stringify(c.usersOf(geo)), JSON.stringify(u1));
-    // 几何指着材质（包里的 material_slot.guid）
+    // 几何指着材质（几何的块里的 material_slot.guid）
     assert(c.usersOf(mat).users.includes(geo), JSON.stringify(c.usersOf(mat)));
   });
 
@@ -594,5 +612,135 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     assert(!after.has(`geometry/${geo2}.safetensors`), "not written");
     assert(!!c.doc.timeline.undo(), "undo");
     assert(c.blocks().some((b) => b.id === geo2) && c.isLoaded(geo2), "back");
+  });
+  // ───────────── 第二段甲：第二十节 74–77 ─────────────
+
+  it("#74 没装的块里有不认识的数组 → 存了之后那个数组没了，ignored() 里点了它的名；别的没装的块逐字节不变", () => {
+    const { bytes, scene } = base();
+    const tp = `trees/${scene}.safetensors`;
+    const odd = rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => { t.set("future.thing", { dtype: "F64", shape: [2], data: new Float64Array([1, 2]) }); meta["future.key"] = "x"; })));
+    const c = open(odd);
+    const r1 = c.save(PT(c));
+    assert(!c.isLoaded(scene), "the tree stays unloaded");
+    const out = new ZipFile(r1.bytes, nodeZipCodec);
+    const h = readSafetensors(out.read(tp)).header;
+    assert(!h.arrays.has("future.thing") && h.meta["future.key"] === undefined, "unknown array and metadata gone");
+    const ign = c.ignored().join("\n");
+    assert(ign.includes(`${tp}:future.thing`) && ign.includes(`${tp}:meta:future.key`), `ignored names them: ${ign}`);
+    assert(r1.stats.encoded.includes(scene), `re-encoded: ${JSON.stringify(r1.stats)}`);
+    // 重新编码出来的 = 没加不认识的东西之前的那一块（规范的写法），逐字节
+    const was = rawEntries(bytes), now = rawEntries(r1.bytes), odd0 = rawEntries(odd);
+    assert(sameBytes(now.get(tp)!, was.get(tp)!), "cleaned tree = the tree before the unknown array was added");
+    for (const [p, raw] of odd0) if (p !== tp) assert(sameBytes(now.get(p)!, raw), `${p} unchanged`);
+    eq(canon(open(r1.bytes)), canon(open(bytes)));
+    // 再存：用记着的那一份，头也不再看
+    const d0 = c.readStats().directoryBytes;
+    const r2 = c.save(PT(c));
+    assert(sameBytes(r2.bytes, r1.bytes), "second save identical");
+    assert(r2.stats.reused.includes(scene), `reused: ${JSON.stringify(r2.stats)}`);
+    eq(c.readStats().directoryBytes, d0, "headers looked at once");
+    // 头是干净的没装的块：原样抄
+    assert(r2.stats.copied.length > 0, "clean unloaded blocks copied");
+  });
+
+  it("#75 素材架的条目放在文件夹里（shelf_item.folder 指着 shelf_folder）→ 自检不报（种子 824139259 第 1 个案子）", () => {
+    const S = sample();
+    const f = S.mint(), it1 = S.mint(), f2 = S.mint();
+    step(S.c, "shelf", (s) => {
+      addEntity(S.c, s, "common", f, { shelf_folder: { parent_folder: null }, name: { text: "木头" } });
+      addEntity(S.c, s, "common", f2, { shelf_folder: { parent_folder: rowOf(S.c, "common", f) }, name: { text: "橡木" } });
+      addEntity(S.c, s, "common", it1, { shelf_item: { kind: "geometry", target: rowOf(S.c, "common", S.geo), folder: rowOf(S.c, "common", f2), order: 3 } });
+    });
+    eq(codes(S.c.check()), "", "no issue for an item in a folder");
+    const c2 = open(saved(S.c));
+    c2.load("common");
+    eq(codes(c2.check()), "", "and after reading back");
+    eq(canon(c2), canon(S.c));
+  });
+
+  it("#76 打开时工程文件里有 workbench/ 下的文件，存的时候上层没交回来、也没说删 → 拒存，点名；明着说删 → 存出来的工程文件里没有它", () => {
+    const { bytes } = base();
+    const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), png = new Uint8Array([137, 80, 78, 71, 1]);
+    const b = rezip(bytes, (m) => { m.set("thumbnail.jpg", jpg); m.set("workbench/refs/a.png", png); });
+    const c = open(b);
+    eq([...c.passThrough().keys()].sort().join(","), "thumbnail.jpg,workbench/desk.json,workbench/refs/a.png");
+    const desk = c.passThrough().get("workbench/desk.json")!;
+    const e = throws(() => c.save({ passThrough: new Map([["workbench/desk.json", desk]]) }), (x) => x instanceof FileFormatError, "unanswered desk files") as Error;
+    assert(e.message.includes('"workbench/refs/a.png"') && e.message.includes('"thumbnail.jpg"') && !e.message.includes("desk.json") && /nothing was written/.test(e.message), e.message);
+    throws(() => c.save({ passThrough: new Map() }), /workbench\/desk\.json/, "an empty hand-back is not a deletion");
+    const out = c.save({ passThrough: new Map<string, Uint8Array | null>([["workbench/desk.json", desk], ["workbench/refs/a.png", null], ["thumbnail.jpg", null]]) });
+    const z = new ZipFile(out.bytes, nodeZipCodec);
+    assert(z.has("workbench/desk.json") && !z.has("workbench/refs/a.png") && !z.has("thumbnail.jpg"), z.entries().map((x) => x.path).join(","));
+    // 删过的不再欠；交回来的就是现在有的
+    eq([...c.passThrough().keys()].join(","), "workbench/desk.json");
+    assert(sameBytes(c.save(PT(c)).bytes, out.bytes), "save again with what is left");
+    // 新加一个桌面文件：写进去，之后也要交代
+    const out2 = c.save({ passThrough: new Map([["workbench/desk.json", desk], ["workbench/panel.json", new TextEncoder().encode("{}")]]) });
+    assert(new ZipFile(out2.bytes, nodeZipCodec).has("workbench/panel.json"), "new desk file written");
+    throws(() => c.save({ passThrough: new Map([["workbench/desk.json", desk]]) }), /workbench\/panel\.json/, "now owed too");
+  });
+
+  it("#77 取名单只解开头：读的字节数远小于整块；取出来的和整块装进来数出来的一样", () => {
+    const S = sample();
+    const big = (() => { let g = ""; step(S.c, "big geometry", (s) => { g = S.c.addGeometry(s, "mesh", meshPackage(20000, [S.mat], 7)); }); return g; })();
+    step(S.c, "many", (s) => {
+      for (let i = 0; i < 3000; i++) addObject(S.c, s, S.scene, S.mint(), S.scene, { position: { xyz: [i * 1000, i * 7, (i * 31) % 1000] }, rotation: { axis: [0, 0, 1], angle: 1 + (i % 179) }, scale: { xyz: [1 + (i % 3), 2, 2] }, name: { text: `物体 ${i}` } }, { "use_geometry.geometry": i % 2 ? S.geo : big, "in_layer.layer": S.layer });
+      // 场景二再摆几次场景一（样本里场景二本来就摆着场景一；反过来摆会绕成圈）
+      for (let i = 0; i < 6; i++) addObject(S.c, s, S.scene2, S.mint(), S.scene2, { position: { xyz: [i, 0, 0] } }, { "place_tree.tree": S.scene });
+    });
+    const b = saved(S.c);
+    const z = new ZipFile(b, nodeZipCodec);
+    // 写出来的块里名单的数组在最前面
+    const tp = `trees/${S.scene}.safetensors`;
+    const th = readSafetensors(z.read(tp)).header;
+    const byStart = [...th.arrays.values()].sort((x, y) => x.begin - y.begin).map((a) => a.name);
+    eq(byStart.slice(0, NAMES_FIRST.filter((n) => th.arrays.has(n)).length).join(","), NAMES_FIRST.filter((n) => th.arrays.has(n)).join(","), "tree: names first");
+    const gp = `geometry/${big}.safetensors`;
+    const gh = parseHeader(z.read(gp), z.info(gp).size);
+    eq([...gh.arrays.values()].sort((x, y) => x.begin - y.begin)[0].name, "material_slot.guid", "geometry: guid arrays first");
+    const c = open(b);
+    const scannedSize = c.blocks().filter((x) => x.kind === "tree" || x.kind === "geometry").reduce((n, x) => n + z.info(x.path).size, 0);
+    const r = c.scanUses();
+    const share = r.inflated / scannedSize;
+    assert(share < 0.25, `scan inflated ${r.inflated} of ${scannedSize} bytes (${(share * 100).toFixed(1)}%)`);
+    // 和整块装进来数出来的一样
+    const full = open(b); full.loadAll();
+    for (const blk of c.blocks()) {
+      const la = c.linksOf(blk.id), lb = full.linksOf(blk.id);
+      assert(!!la && !!lb, `${blk.id} links`);
+      eq(JSON.stringify([...la!.outgoing].sort()), JSON.stringify([...lb!.outgoing].sort()), `${blk.id} outgoing`);
+      eq(JSON.stringify([...la!.places].sort()), JSON.stringify([...lb!.places].sort()), `${blk.id} places`);
+    }
+    console.log(`    #77 名单：读 ${r.compressedRead} 压过的字节、解开 ${r.inflated}，这几块解开一共 ${scannedSize}（${(share * 100).toFixed(1)}%）`);
+  });
+  it("#86 有一块查不过 → 普通的存盘拒、原来的字节没动；明说「有毛病也照样写」→ 写得出去，结果里点了那几条毛病的名", () => {
+    const S = sample(opts({ devChecks: false }));
+    const first = S.c.save(PT(S.c));
+    eq(first.issues.length, 0, "a clean save has no issues");
+    const orig = first.bytes.slice();
+    const c = open(first.bytes, false);
+    c.load(S.scene);
+    const g = S.mint();
+    step(c, "orphan", (s) => { addEntity(c, s, S.scene, g, { name: { text: "没有父亲" } }); });
+    throws(() => c.save(PT(c)), (x) => x instanceof ContractError && issueOn(x.issues, "no-parent", g), "plain save refuses");
+    assert(sameBytes(first.bytes, orig), "the original bytes are untouched");
+    assert(c.doc.isDirty(), "still unsaved");
+    const r = c.save({ ...PT(c), writeAnyway: true });
+    assert(issueOn(r.issues, "no-parent", g) && r.issues.every((i) => i.block === S.scene), `issues: ${JSON.stringify(r.issues)}`);
+    // 写出去的就是带着毛病的那一份：读的时候那一块拒、说同一条
+    const back = open(r.bytes);
+    const e = throws(() => back.load(S.scene), (x) => x instanceof ContractError, "the copy's tree is refused on load") as ContractError;
+    assert(issueOn(e.issues, "no-parent", g), e.message);
+    // 照样写过一次，普通的存盘还是拒（查不过的那一块没进缓存，不会拿上次的字节绕过去）
+    throws(() => c.save(PT(c)), (x) => x instanceof ContractError && issueOn(x.issues, "no-parent", g), "plain save still refuses after writeAnyway");
+    // 没装的块里有不认识的数组、而且查不过：照样写时那几个数组也丢了、点了名
+    const tp = `trees/${S.scene}.safetensors`;
+    const bad = rezip(withRawTrees(orig, c, [S.scene]), (m) => m.set(tp, editSafetensors(m.get(tp)!, (t) => { t.set("future.thing", { dtype: "U8", shape: [1], data: new Uint8Array([1]) }); })));
+    const c2 = open(bad, false);
+    throws(() => c2.save(PT(c2)), (x) => x instanceof ContractError && issueOn(x.issues, "no-parent", g), "unloaded tree with unknown arrays is checked too");
+    const r2 = c2.save({ ...PT(c2), writeAnyway: true });
+    assert(issueOn(r2.issues, "no-parent", g), "listed");
+    assert(c2.ignored().join("\n").includes(`${tp}:future.thing`), c2.ignored().join(","));
+    assert(!readSafetensors(new ZipFile(r2.bytes, nodeZipCodec).read(tp)).tensors.has("future.thing"), "unknown array not written");
   });
 });

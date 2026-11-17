@@ -1,6 +1,8 @@
 // lib/binary-layout/safetensors.ts —— .safetensors 的读写（管字节的那一层，第 2 集刀 3）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 从 tools/convert-legacy/safetensors.ts 搬来，写法不变：8 个字节的头长 + 一段 JSON + 裸的小端数。
 // 写出来的字节只由内容决定：数组照官方库的排法——数的种类 F64 > I32 > U8 > BOOL（官方按种类的枚举倒排），同种类按名字（每个数组对齐在自己的宽度上）；
+// 调的人可以点名几个数组排在最前面（first，照给的先后；契约第三稿：名单用的数组排最前，施工单第二十节第 1 条），别的照上面接在后面。
+// 点名排前面的那几个之后，后面的数组不一定对齐在自己的宽度上：官方库照样读得开（安全张量的区间只要求首尾相接）；本文件的 tensorAt 一律拷一份再读，不靠对齐。edited by Claude Opus 5.5 2026-11-17
 // 说明（__metadata__）为空就不写（官方库也不写），有就放在头的最前面、键按名字排；头补空格到 8 的倍数。
 // 读的时候核：区间首尾相接、不重叠、正好用完；布尔只能是 0 / 1；说明只有字符串对字符串。
 // 这次加的：头可以单独读（parseHeader 只要头那一段，不要后面的数据），点名取某一个数组（tensorAt）。
@@ -25,8 +27,15 @@ const RANK: Record<Dtype, number> = { F64: 3, I32: 2, U8: 1, BOOL: 0 };
 const count = (shape: readonly number[]): number => shape.reduce((a, b) => a * b, 1);
 const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-export function writeSafetensors(tensors: ReadonlyMap<string, Tensor>, meta: Readonly<Record<string, string>>): Uint8Array {
-  const names = [...tensors.keys()].sort((a, b) => RANK[tensors.get(b)!.dtype] - RANK[tensors.get(a)!.dtype] || byName(a, b));
+export interface WriteOptions {
+  /** 排在最前面的数组（照给的先后；不在 tensors 里的跳过）。别的照官方库的排法接在后面。 */
+  readonly first?: readonly string[];
+}
+
+export function writeSafetensors(tensors: ReadonlyMap<string, Tensor>, meta: Readonly<Record<string, string>>, opts?: WriteOptions): Uint8Array {
+  const front = [...new Set(opts?.first ?? [])].filter((n) => tensors.has(n));
+  const inFront = new Set(front);
+  const names = [...front, ...[...tensors.keys()].filter((n) => !inFront.has(n)).sort((a, b) => RANK[tensors.get(b)!.dtype] - RANK[tensors.get(a)!.dtype] || byName(a, b))];
   const header: Record<string, unknown> = {};
   const keys = Object.keys(meta).sort(byName);
   if (keys.length) {

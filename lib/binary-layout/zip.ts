@@ -92,7 +92,7 @@ export interface ZipEntryInfo {
   readonly crc32: number;
   readonly size: number;
   readonly compressedSize: number;
-  /** 数据在整包里从哪开始。 */
+  /** 数据在整个 zip 里从哪开始。 */
   readonly dataAt: number;
 }
 /** 读了多少：目录、压过的字节、解出来的字节、原样抄走的字节。 */
@@ -147,7 +147,7 @@ export class ZipFile {
     this.stats.rawCopied += e.compressedSize;
     return { method: e.method, crc32: e.crc32, size: e.size, compressed: this.bytes.subarray(e.dataAt, e.dataAt + e.compressedSize) };
   }
-  /** 整个条目解开，核 CRC。返回的是一份新的（不和整包共用底层）。 */
+  /** 整个条目解开，核 CRC。返回的是一份新的（不和整个 zip 共用底层）。 */
   read(path: string): Uint8Array {
     const e = this.info(path);
     const src = this.bytes.subarray(e.dataAt, e.dataAt + e.compressedSize);
@@ -158,10 +158,11 @@ export class ZipFile {
     if (crc32(data) !== e.crc32) throw new Error(`zip: ${path} CRC mismatch (the file is damaged)`);
     return data;
   }
-  /** 只要开头 n 个字节（整个条目比 n 短就是整个）。解到够了就停，不核 CRC（没解完核不了）。 */
+  /** 只要开头 n 个字节。要的就是整个条目 = 整个读（核 CRC）；不然解到够了就停，不核 CRC（没解完核不了）。 */
   readPrefix(path: string, n: number): Uint8Array {
     const e = this.info(path);
     const want = Math.min(n, e.size);
+    if (want === e.size) return this.read(path);
     if (e.method === 0) { this.stats.compressedRead += want; this.stats.inflated += want; return this.bytes.slice(e.dataAt, e.dataAt + want); }
     const r = this._codec.inflateRawPrefix(this.bytes.subarray(e.dataAt, e.dataAt + e.compressedSize), want);
     this.stats.compressedRead += r.read;

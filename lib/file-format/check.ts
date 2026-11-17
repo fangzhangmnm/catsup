@@ -2,7 +2,7 @@
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 契约第三稿第二节（摆放只有一种写法）、第三节（树的块）、第七节（角色不许混）；施工单第十六节「契约的自检」、攻击清单第 42、55、57、60、61 条。
 // 同一份检查跑在两种东西上（不写两份）：读进来还没装的数组（读的时候拒）、已经装好的表（开发和测试每一步之后、check()）。
-// 两边都包成 BlockView：只读、按行号、只给活着的行。
+// 两边都做成 BlockView：只读、按行号、只给活着的行。
 // 块和块之间的事（引用的 GUID 在 common 里是什么、树摆树绕不绕圈）由调的人给 resolve / 另算（cartridge.ts）。
 // 本文件只 import lib/undo-tables（类型）和本目录。
 
@@ -193,7 +193,7 @@ function placementChecks(v: BlockView, push: (code: ContractIssue["code"], e: nu
 }
 
 const RESERVED = new Set([MANIFEST_PATH, COMMON_PATH, THUMBNAIL_PATH]);
-/** 包里的路径（我定的写法，报统筹）：不空、不以 / 开头、没有 . 和 .. 段、没有反斜杠、不是清单 / common / 缩略图、不在 workbench/ 下。 */
+/** 工程文件里条目的路径（我定的写法，报统筹）：不空、不以 / 开头、没有 . 和 .. 段、没有反斜杠、不是清单 / common / 缩略图、不在 workbench/ 下。 */
 export function pathProblem(p: string): string | null {
   if (!p) return "empty";
   if (p.startsWith("/") || p.includes("\\")) return "must be relative with forward slashes";

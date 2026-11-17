@@ -3,7 +3,9 @@
 // · 压：等级 9（和转换工具一直用的一样），同样的输入给同样的字节。
 // · 只解开头：node 的同步接口没有「解到够了就停」，这里的做法是只喂压过的数据的开头一段、让它把能解的解出来
 //   （finishFlush = Z_SYNC_FLUSH：数据没完也不报错）；不够就把喂的那一段加倍再来。read = 最后喂了多少。
-//   代价：解出来的可能比要的多（多出来的不超过喂进去那一段能解出来的），读的压过的字节最多是真正要的两倍左右。
+//   从 1 KB 起加倍（第二段甲：原来从「要的解开字节数的一半」起，那是解开的量、拿来当压过的量用，
+//   名单排最前之后量出来一棵树要解开六到八成）。代价：最后一次解出来的最多是要的两倍左右；
+//   前面几次白解的加起来和最后一次差不多（报数只记最后一次——浏览器那边的解压能「解到够了就停」，这里只是替身）。
 import type { ZipCodec } from "../../lib/binary-layout/index.ts";
 
 // 仓里不装 node 的类型包：照测试的老办法动态 import，只写用到的那几样（类型检查不跟进 node:zlib）
@@ -21,7 +23,7 @@ export const nodeZipCodec: ZipCodec = {
   deflateRaw: (data) => u8(zlib.deflateRawSync(data, { level: 9 })),
   inflateRaw: (src, size) => u8(zlib.inflateRawSync(src, { maxOutputLength: Math.max(1, size + 1) })),
   inflateRawPrefix(src, want) {
-    let k = Math.min(src.length, Math.max(512, want >> 1));
+    let k = Math.min(src.length, 1024);
     for (;;) {
       const out = u8(zlib.inflateRawSync(src.subarray(0, k), { finishFlush: zlib.constants.Z_SYNC_FLUSH }));
       if (out.length >= want || k >= src.length) return { data: out, read: k };

@@ -1,4 +1,4 @@
-// lib/file-format/geometry-check.ts —— 一份几何的包（.safetensors）的结构自检：纯函数，直接在数组上做，不经表（第 2 集刀 3）。
+// lib/file-format/geometry-check.ts —— 一份几何的块（.safetensors）的结构自检：纯函数，直接在数组上做，不经表（第 2 集刀 3）。
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 施工单第十九节第 1 条：几何这一刀是一整块字节，不装成能逐格改的表；第 5 条：自检照文件里的说明来，不按种类写死。
 // 查的（每一条报一句英文，说是哪个数组）：
@@ -7,12 +7,14 @@
 // · `<X>.has`：行数和 X 一样，形状是 [行] 或者和 X 一样；「没有」的格里 X 是 0。
 // · `ref.<X>` = 表 T：X 是 I32，有值的格在 [0, T 的行数) 里。
 // · `range.<X>` = 表 T：X 是 I32、一维，不往回走、不小于 0，最后一个 = T 的行数（X 没有行时 T 也没有行）。
-// · `omitted.<X>`：X 不在文件里，值能读成数；X 的行数 = 它那张表的行数。
+// · `omitted.<X>`：X 不在文件里；说明写明类型、每行的形状、那个值（omitted.ts），值合这种类型；X 的行数 = 它那张表写着的数组的行数。
+// · 数组的先后不查：名单用的 `<T>.guid` 排最前是写的人的事（encodeGeometryBlock），读的人照头里写的位置取，不靠先后。
 // · 一起有、一起没有的曲线参数（写死的一张名单，第十九节第 2 条：这一刀只查 .has 一样）。
 // · `<T>.guid`（[行, 16] 的 U8）是这份几何指着外面的 GUID（材质、贴图坐标的排法）：块和块之间的关系从这里取。
-// 本文件只 import lib/binary-layout。
+// 本文件只 import lib/binary-layout 和本目录的 omitted.ts。
 
 import { parseHeader, tensorAt, type ArrayInfo, type SafeHeader, type TensorData } from "../binary-layout/index.ts";
+import { parseOmitted, type Omitted } from "./omitted.ts";
 
 /** 曲线参数：一起有、一起没有（第十九节第 2 条，这一刀写死）。 */
 export const CURVE_HAS_GROUP = Object.freeze(["curve.center.has", "curve.radius.has", "curve.normal.has", "curve.xaxis.has", "curve.segments.has"]);
@@ -23,7 +25,7 @@ const tableOf = (name: string): string => { const d = name.indexOf("."); return 
 const isPartOfPair = (name: string, has: (n: string) => boolean): boolean =>
   (name.endsWith(".bytes") || name.endsWith(".data")) && has(name.slice(0, name.lastIndexOf(".")) + ".end");
 
-/** 查一份几何的包。bytes = 整份 .safetensors。读不开（头坏了）也是一条。 */
+/** 查一份几何的块。bytes = 整份 .safetensors。读不开（头坏了）也是一条。 */
 export function checkGeometryPackage(bytes: Uint8Array): GeometryIssue[] {
   let h: SafeHeader;
   try { h = parseHeader(bytes, bytes.length); } catch (e) { return [{ array: "", detail: e instanceof Error ? e.message : String(e) }]; }
@@ -32,11 +34,14 @@ export function checkGeometryPackage(bytes: Uint8Array): GeometryIssue[] {
   const data = new Map<string, TensorData>();
   const get = (n: string): TensorData => { let d = data.get(n); if (!d) { d = tensorAt(bytes, h, n).data; data.set(n, d); } return d; };
   const arrays = h.arrays;
-  const omitted = new Map<string, string>(), refs = new Map<string, string>(), ranges = new Map<string, string>();
+  const omitted = new Map<string, Omitted>(), refs = new Map<string, string>(), ranges = new Map<string, string>();
   for (const [k, v] of Object.entries(h.meta)) {
     const d = k.indexOf(".");
     const kind = d < 0 ? "" : k.slice(0, d), arr = d < 0 ? "" : k.slice(d + 1);
-    if (kind === "omitted") { if (arrays.has(arr)) push(arr, `written and also omitted`); else omitted.set(arr, v); }
+    if (kind === "omitted") {
+      if (arrays.has(arr)) push(arr, `written and also omitted`);
+      else { try { omitted.set(arr, parseOmitted(v, k)); } catch (e) { push(arr, e instanceof Error ? e.message : String(e)); } }
+    }
     else if (kind === "ref") refs.set(arr, v);
     else if (kind === "range") ranges.set(arr, v);
     else if (kind !== "unit") push(k, `metadata key of a kind the contract does not know`);
@@ -64,11 +69,10 @@ export function checkGeometryPackage(bytes: Uint8Array): GeometryIssue[] {
     else if (was !== n) push(name, `has ${n} rows, ${rowOf.get(t)} in the same table has ${was}`);
     if (a.shape.length === 0) push(name, `a scalar is not a column`);
   }
-  for (const [name, v] of omitted) {
+  for (const [name] of omitted) {
     const t = tableOf(name);
-    if (!rows.has(t)) push(name, `omitted, but no written array of table ${t} gives its row count`);
-    const x = v === "-0" ? -0 : Number(v);
-    if (v.trim() !== v || v === "" || !Number.isFinite(x)) push(name, `omitted value "${v}" is not a number`);
+    if (!t) push(name, `array name has no table prefix`);
+    else if (!rows.has(t)) push(name, `omitted, but no written array of table ${t} gives its row count`);
   }
   const rowsOf = (t: string): number => rows.get(t) ?? 0;
   // 一对：.bytes / .data 的长度 = .end 的最后一个
@@ -100,7 +104,12 @@ export function checkGeometryPackage(bytes: Uint8Array): GeometryIssue[] {
   // ref.
   for (const [name, target] of refs) {
     const a = arrays.get(name);
-    if (!a) continue;
+    if (!a) {
+      // 省掉的引用：整列一个值，有行的话它也得在范围里
+      const o = omitted.get(name);
+      if (o && rowsOf(tableOf(name)) > 0 && (o.dtype !== "I32" || o.value < 0 || o.value >= rowsOf(target))) push(name, `omitted as ${o.dtype} ${o.value}, which is not a row of ${target} (${rowsOf(target)} rows)`);
+      continue;
+    }
     if (a.dtype !== "I32") { push(name, `a reference must be I32`); continue; }
     const n = rowsOf(target), v = get(name);
     const hn = arrays.get(`${name}.has`);
@@ -116,7 +125,12 @@ export function checkGeometryPackage(bytes: Uint8Array): GeometryIssue[] {
   // range.
   for (const [name, target] of ranges) {
     const a = arrays.get(name);
-    if (!a) continue;
+    if (!a) {
+      // 省掉的「到哪为止」：每一个都是同一个数，有行的话它就得是 target 的行数
+      const o = omitted.get(name);
+      if (o && rowsOf(tableOf(name)) > 0 && (o.dtype !== "I32" || o.rowShape.length !== 0 || o.value !== rowsOf(target))) push(name, `omitted as ${o.dtype} ${o.value}, a range must end at ${target}'s ${rowsOf(target)} rows`);
+      continue;
+    }
     if (a.dtype !== "I32" || a.shape.length !== 1) { push(name, `a range must be a one-dimensional I32 array`); continue; }
     const v = get(name), n = rowsOf(target);
     let at = 0, ok = true;

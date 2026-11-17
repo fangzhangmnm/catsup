@@ -12,7 +12,7 @@
 ```
 lib/undo-tables    内存里的表、块、令牌（借画画内核）、一步、时间线、计数、自检   ── 只 import 画画内核的 workpiece.ts / undo-stack.ts / hosted-steps.ts
 lib/binary-layout  zip、safetensors 的字节                                       ── 什么都不 import；压缩、解压由调的人递进来
-lib/file-format    契约：有哪些表、包 ⇄ 块                                       ── 只 import lib/undo-tables、lib/binary-layout（都经 index.ts）
+lib/file-format    契约：有哪些表、工程文件 ⇄ 块                                       ── 只 import lib/undo-tables、lib/binary-layout（都经 index.ts）
 ```
 
 - 守卫（`test/undo-tables-guard.test.ts`、`test/file-format-guard.test.ts`）：
@@ -89,7 +89,7 @@ export interface Table {
   guid(row: number): Guid;
   hasColumn(name: string): boolean;
   readonly columns: readonly ColumnDecl[];
-  /** 这一行现在被几处指着（活着的行上、有值的 ref 格才算）。衍生的：跟着表的写走，全丢掉从头数一遍必须一样（定 1）。 */
+  /** 这一行现在被几处指着（活着的行上、有值的 ref 格才算）。派生的：跟着表的写走，全丢掉从头数一遍必须一样（定 1）。 */
   refCount(row: number): number;
 
   // —— 计数（刀 2；只增，只在内存里；2.12）——
@@ -227,7 +227,7 @@ export class Doc<H = unknown> {
   block(id: string): Block | undefined;
   /** 加一块：一组表（比如新建一棵树），走令牌、能撤销。 */
   addBlock(step: Step<H>, id: string, kind: string, tables: readonly TableDecl[]): Block;
-  /** 加一块：一份字节（一张画、一份几何的包）。 */
+  /** 加一块：一份字节（一张画、一份几何的块）。 */
   addBytesBlock(step: Step<H>, id: string, kind: string, bytes: Uint8Array): Block;
   /** 换掉一份字节：是一步，换上来的是一个新的块对象，记录里留着旧的那一个（第 48 条）。数据层不拷，交进来的字节以后不许再改。 */
   setBytes(step: Step<H>, id: string, bytes: Uint8Array): void;
@@ -399,7 +399,7 @@ export function tensorAt(bytes: Uint8Array, h: SafeHeader, name: string): Tensor
 export function readSafetensors(bytes: Uint8Array): { readonly header: SafeHeader; readonly tensors: ReadonlyMap<string, Tensor> };
 ```
 
-## 三、lib/file-format（照契约第三稿；刀 3 第一段）
+## 三、lib/file-format（照契约第三稿；刀 3 第一段，第二段甲改过——改了的地方见第九节）
 
 ```ts
 // ── 声明（decls.ts）──
@@ -413,6 +413,15 @@ export const TREE_COMPONENTS: readonly string[];      // parent position rotatio
 export const RESOURCE_COMPONENTS: readonly string[];  // scene geometry material layer texture uv_layout
 export const GEOMETRY_KINDS: readonly ["mesh", "brep"];
 export type BlockKind = "common" | "tree" | "geometry" | "texture";
+/** 一块（common 或一棵树）里名单用的数组，写在文件最前面（第二段甲）：取名单只解开头。place_tree.tree 是小弟加的（见 9.2）。 */
+export const NAMES_FIRST: readonly ["entity.guid", "entity.absent", "place_tree.tree"];
+
+// ── 省掉的数组的说明（omitted.ts；第二段甲）──
+/** omitted.<数组> 的值 = JSON {"dtype","row_shape","value"}：类型、去掉行那一维之后的形状、那个值的文字（−0 写 "-0"）。 */
+export interface Omitted { readonly dtype: Dtype; readonly rowShape: readonly number[]; readonly value: number }
+export function omittedText(o: Omitted): string;
+export function parseOmitted(text: string, what: string): Omitted;   // 不合 = 抛
+export function fillOmitted(o: Omitted, rows: number): Tensor;       // 铺成 [rows, ...rowShape]
 
 // ── 一块的编解码（block-codec.ts）──
 /** 内存里的一块 → .safetensors 的字节。排紧、本块里的引用跟着改；没人指着的占位行不写；零行的表不写；全是缺省值的列省掉（说明里留 omitted.<数组>）。只读，不改表。 */
@@ -420,6 +429,11 @@ export function encodeTablesBlock(b: Block, opts: { readonly what: string }): Ui
 /** .safetensors 的字节 → 每张表的数组（交给 Doc.loadBlock）。结构不对 = BlockFormatError；不认识的数组和说明进 ignored。 */
 export function decodeTablesBlock(bytes: Uint8Array, what: string): { readonly tables: ReadonlyMap<string, LoadTable>; readonly ignored: readonly string[] };
 export class BlockFormatError extends Error {}
+/** 只看头：这一块里不认识的数组（名字）和说明（meta:<键>）。没装的树存盘时用它决定要不要重新编码（第二十节第 2 条）。 */
+export function ignoredInHeader(h: SafeHeader): string[];
+/** 几何的块：名单（每个 <表>.guid）排最前、别的照官方库的先后。造几何的块的人用它写（测试的 meshPackage 就是）。 */
+export function encodeGeometryBlock(tensors: ReadonlyMap<string, Tensor>, meta: Readonly<Record<string, string>>): Uint8Array;
+export function geometryNamesFirst(names: Iterable<string>): string[];
 
 // ── 自检（check.ts / geometry-check.ts）──
 export interface ContractIssue {
@@ -433,13 +447,13 @@ export interface ContractIssue {
 }
 /** 一块（common 或一棵树）的契约自检。断的引用不是问题（第 57 条）。 */
 export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[];
-/** 一份几何的包的结构自检：纯函数（第十九节第 1 条）。 */
+/** 一份几何的块的结构自检：纯函数（第十九节第 1 条）。名字里的 Package 第二段乙再换。 */
 export function checkGeometryPackage(bytes: Uint8Array): { readonly array: string; readonly detail: string }[];
-/** 包里的路径哪里不合（小弟定的写法，见 8.3）。合 = null。 */
+/** 工程文件里条目的路径哪里不合（小弟定的写法，见 8.3）。合 = null。 */
 export function pathProblem(p: string): string | null;
 export interface BlockLinks { readonly outgoing: ReadonlySet<string>; readonly places: ReadonlySet<string> }
 
-// ── 一份卡带（cartridge.ts）──
+// ── 一份工程文件（cartridge.ts；类名 Cartridge 第二段乙再换）──
 export class FileFormatError extends Error {}
 export class BlockMissingError extends FileFormatError { readonly block: string; readonly path: string }   // 第 58、65 条
 export class NotLoadedError extends FileFormatError { readonly block: string }                              // 第 67、69 条：没装 ≠ 空的
@@ -454,10 +468,18 @@ export interface CartridgeOptions {
 }
 export interface BlockInfo { readonly id: string; readonly kind: BlockKind; readonly path: string; readonly loaded: boolean; readonly inFile: boolean }
 export interface Directory { readonly block: string; readonly path: string; readonly arrays: readonly { name: string; dtype: string; shape: readonly number[]; bytes: number }[]; readonly meta: Readonly<Record<string, string>> }
-/** 只读地取出来的一个数组。几何的包里被省掉的数组不知道种类和宽，给省掉的值和行数。 */
-export type Taken = Tensor | { readonly omitted: number; readonly rows: number };
 export interface UsersAnswer { readonly complete: boolean; readonly users: readonly string[] }   // complete false = 不知道，不是没人用
-export interface SaveResult { readonly bytes: Uint8Array; readonly stats: { readonly encoded: readonly string[]; readonly reused: readonly string[]; readonly copied: readonly string[] } }
+export interface SaveOptions {
+  /** 上层交回来的桌面文件（workbench/…、thumbnail.jpg）：字节 = 原样写进去；null = 明着说删。打开时有的每一个都得在这里（第二十节第 6 条）。 */
+  readonly passThrough: ReadonlyMap<string, Uint8Array | null>;
+  /** 逃生口（统筹 7a595fc9）：重新编码的块契约自检没过也照样写，毛病放进 SaveResult.issues。上层做「另存一份」用。 */
+  readonly writeAnyway?: boolean;
+}
+export interface SaveResult {
+  readonly bytes: Uint8Array;
+  readonly stats: { readonly encoded: readonly string[]; readonly reused: readonly string[]; readonly copied: readonly string[] };
+  readonly issues: readonly ContractIssue[];   // 只有 writeAnyway 才可能不是空的
+}
 export interface ReadStats { readonly compressedRead: number; readonly inflated: number; readonly rawCopied: number; readonly directoryBytes: number }
 
 export class Cartridge {
@@ -471,13 +493,13 @@ export class Cartridge {
   blocks(): BlockInfo[];             // common 在前，然后是每个带 file 的资源
   block(id: string): BlockInfo;
   isLoaded(id: string): boolean;
-  ignored(): readonly string[];      // 读的时候没理的：不认识的文件、数组、清单里的键（第 27 条）
-  passThrough(): Map<string, Uint8Array>;   // workbench/… 和 thumbnail.jpg，原样交给上层
+  ignored(): readonly string[];      // 读的时候没理的：不认识的文件、数组、清单里的键（第 27 条）；存盘时扔掉的不认识的数组也在这里点名（`<路径>:<数组>`）
+  passThrough(): Map<string, Uint8Array>;   // workbench/… 和 thumbnail.jpg：这份文件现在有的那些，原样交给上层
   readStats(): ReadStats;
   directory(id: string): Directory;  // 没装的块只解开头（第 70 条）
 
   // 只读地取几列 / 整块装进来改
-  take(id: string, names: readonly string[]): Map<string, Taken>;   // 没有这个数组 = 抛（第 68 条）
+  take(id: string, names: readonly string[]): Map<string, Tensor>;  // 没有这个数组 = 抛（第 68 条）；省掉的照说明铺满（第二段甲：只给数组）
   load(id: string): Block;           // 不是一步、不进撤销、不算改过（第 66 条）；读不了 / 自检不过 = 抛，什么都没装
   loadAll(): void;                   // 只给工具和测试
   table(id: string, name: string): Table;   // 没装 = NotLoadedError
@@ -492,24 +514,27 @@ export class Cartridge {
   // 写（都带一步）
   refRow(step: Step, id: string, guid: string): number;   // 已有（住在这里或占位）就返回，没有就加一行占位
   addScene(step: Step, opts?: { readonly name?: string }): string;
-  addGeometry(step: Step, kind: string, bytes: Uint8Array, opts?: { readonly name?: string }): string;   // 先查包的结构
+  addGeometry(step: Step, kind: string, bytes: Uint8Array, opts?: { readonly name?: string }): string;   // 先查这一块的结构
   replaceGeometry(step: Step, guid: string, bytes: Uint8Array): void;                                   // 要装着（第 69 条）
   addTexture(step: Step, t: { value: string; content: string; media_type: string; ext: string; bytes: Uint8Array; name?: string }): string;
   replaceTexture(step: Step, guid: string, bytes: Uint8Array): void;
   removeResource(step: Step, guid: string): void;   // usersOf 不完整 = 抛（先 scanUses）；有别的块在用 = 抛
 
-  /** 存。只读表、不改表（第 62 条），存完 markSaved。passThrough = 上层交回来的 workbench/… 和 thumbnail.jpg。 */
-  save(opts: { readonly passThrough: ReadonlyMap<string, Uint8Array> }): SaveResult;
+  /**
+   * 存。只读表、不改表（第 62 条），存完 markSaved。重新编码的块（common、改过的树、带着不认识的东西的没装的树）先照读的时候那样解开、
+   * 跑契约自检；没过 = 抛 ContractError、什么都没写（第二十节第 4 条），除非 writeAnyway。打开时有的桌面文件没交回来也没说删 = 抛、点名。
+   */
+  save(opts: SaveOptions): SaveResult;
   /** 契约的自检（装着的块；树摆树的圈再看读过名单的块）。lib/undo-tables 自己的自检是 doc.selfCheck()。 */
   check(): ContractIssue[];
 }
 ```
 
-**包里的样子**（契约第三稿第一节）：`manifest.json`（`{contract: 3, saved_by, conventions}`）· `common.safetensors` · `trees/<GUID>.safetensors` · `geometry/<GUID>.safetensors`（整块字节）· `textures/<GUID>.<ext>` · `workbench/…` 和 `thumbnail.jpg`（原样过手）。存的先后：清单、common、别的块按路径排、`workbench/…` 按路径排、缩略图最后（存着不压）。
+**工程文件里的样子**（契约第三稿第一节）：`manifest.json`（`{contract: 3, saved_by, conventions}`）· `common.safetensors` · `trees/<GUID>.safetensors` · `geometry/<GUID>.safetensors`（整块字节）· `textures/<GUID>.<ext>` · `workbench/…` 和 `thumbnail.jpg`（原样过手）。存的先后：清单、common、别的块按路径排、`workbench/…` 按路径排、缩略图最后（存着不压）。
 
 **省列只有一条规矩**（定 7，照契约第三稿）：
 - 零行的表：整个不写。没人指着的占位行不写。
-- 有行、但这一列全是同一个缺省值：不写这个数组，在说明里留 `omitted.<数组名>`，值是那个值的文字。读的时候照文件里写的补，不照程序里登记的。
+- 有行、但这一列全是同一个缺省值：不写这个数组，在说明里留 `omitted.<数组名>`，值是 `{"dtype","row_shape","value"}` 那段 JSON（第二段甲起带类型和每行几个，第二十节第 7 条）。读的时候照文件里写的补，不照程序里登记的；写着的类型、每行几个和契约对不上 = 这一块读不了。
 - 有行、数组没写、说明里也没有这一条：读的时候报错。
 
 ## 四、测试怎么分（施工单第八节，1cdcdbb1）
@@ -846,7 +871,7 @@ begin; touch points.lift rows [0] as v4; set points.lift row 0 = null; v4.set(ro
    - 没装的块原样抄：里面不认识的数组还在（第 59 条赢）。
    - 装进来的块重新编码：不认识的数组没了（第 27 条赢）。这样的块就算没改，也不用上次的字节，第 63 条对它不成立（第 63 条的测试用的是没有不认识东西的文件）。
    - common 打开时就整块读了：里面有不认识的数组的话，第一次存盘就没了。
-   - 不认识的文件（包里多出来的条目）：读的时候进 `ignored()`，存的时候不写。
+   - 不认识的文件（工程文件里多出来的条目）：读的时候进 `ignored()`，存的时候不写。
 2. **位置的负零**：`position.xyz` 在内存里是 64 位小数、文件里是 32 位整数格，整数没有负零，存了读回来是 +0。攻击清单第 32 条原来放了一个 −0，读回逐格比不上；小弟改了测试（位置不放 −0）。64 位小数存的列里负零照样留着（整列省掉时，说明里写「-0」）。
 3. **存盘不查角色**：存盘只拒四种：有一步开着、passThrough 的路径不对、两个资源同一个路径、某一块的文件不在。角色、摆放、父亲链这些契约的自检，读的时候查（common 打开时、每一块装进来时，不过就整块不收）；开发模式每一步落定之后查。正式运行存盘时不再查一遍。
 
@@ -854,9 +879,9 @@ begin; touch points.lift rows [0] as v4; set points.lift row 0 = null; v4.set(ro
 
 1. **删资源先问有没有人用**：`removeResource` 在 `usersOf` 不完整时抛（叫人先 `scanUses`），有别的块在用也抛。common 自己里面的引用（材质用贴图、架上的条目）由 lib/undo-tables 落定时拦（被指着的行删不掉）。
 2. **取名单**：树的名单 = 实体表里的占位行，要整棵解开（理由和数在 8.5）；几何的名单 = 每个 `<表>.guid` 数组（现在只有材质槽），也整块读一遍。
-3. **只读地取几何里被省掉的数组**：几何的包不在声明里，不知道种类和宽，`take` 给 `{omitted, rows}`；树和 common 的照声明补成数组。
+3. **只读地取几何里被省掉的数组**：几何的块不在声明里，不知道种类和宽，`take` 给 `{omitted, rows}`；树和 common 的照声明补成数组。（第二段甲改了：说明里带类型和每行几个，`take` 一律给数组，见 9.1。）
 4. **新加的自检码** `tree-component-in-common`：common 里的实体带了树才有的组件（父亲、位置……）。
-5. **包里的路径**（`pathProblem`）：不空、不以 / 开头、没有 . 和 .. 段、没有反斜杠、不是清单 / common / 缩略图、不在 `workbench/` 下。
+5. **工程文件里条目的路径**（`pathProblem`）：不空、不以 / 开头、没有 . 和 .. 段、没有反斜杠、不是清单 / common / 缩略图、不在 `workbench/` 下。
 6. **声明里的几处**：`uv_layout.freed` 存成一串整数；`shelf_item.order` 是 32 位整数；`script`、`edit_settings` 这一刀不声明（文件里出现了 = 不认识的东西）。
 7. **曲线参数一起有、一起没有**：那一组（`CURVE_HAS_GROUP`）写死在几何的自检里，只在自检里查。
 8. **读的时候查引用的范围**：引用列的值超出它指着的那张表的行数 = 这一块读不了（说是哪一块、哪个数组），不等到装进来再报。
@@ -876,7 +901,7 @@ begin; touch points.lift rows [0] as v4; set points.lift row 0 = null; v4.set(ro
 
 | | 村庄 | 城 |
 |---|---|---|
-| 整包 | 12.2 MB | 14.8 MB |
+| 整个工程文件 | 12.2 MB | 14.8 MB |
 | 全部存一次（编码 + 压每一块） | 205 ms | 460 ms |
 | 打开后什么都不装再存（全部原样抄） | 约 20 ms | 约 20 ms |
 | 只打开（清单 + common） | 7 ms，读压过的 22 KB | 14 ms，读压过的 42 KB |
@@ -893,3 +918,64 @@ begin; touch points.lift rows [0] as v4; set points.lift row 0 = null; v4.set(ro
 
 - 设置归工作台：桌面态的键名提议 `workbench/desk.json = { settings: {…}, scale_references: […], open_scene: "<GUID>" }`，第二段转换工具把老文件的设置搬进来、默认的尺度参考明着填上；键名第二段定下来时回写这里。
 - 转换工具改用库，22 份真文件照旧全过。
+
+## 九、刀 3 第二段甲落地（施工单第二十节 + 清单 74–77、86；2026-11-17 Claude Opus 5.5 / Catsup小弟）
+
+> as-of 2026-11-17，分支 foundation-1。只做了甲；乙（接口改动、三个文件夹、锁、格子、LOD、换类名）和丙（转换工具改用库）没动，路径没挪。
+
+### 9.1 第二十节每一条落在哪
+
+1. **名单排在最前面，不另存一份**：树和 common 的块，`NAMES_FIRST` = `entity.guid`、`entity.absent`、`place_tree.tree` 排在头里最前，别的照官方库的先后（宽的在前、同宽按名字）；几何的块，每个 `<表>.guid` 按名字排在最前（`encodeGeometryBlock`）。`lib/binary-layout` 的 `writeSafetensors` 多一个 `{ first }`。取名单：先解开头 4 KB（头一般在里面；块比这小就整块一次），头更长再解到头的结尾，再解到名单那几个数组的结尾为止，已经解出来的够了就不再解。读的人照头里写的位置取，不靠先后。
+2. **不认识的东西一律不带**：装没装都一样。没装的树存盘时只看头（`ignoredInHeader`），头里有不认识的数组 / 说明 = 解开、照声明重新编码一遍，扔掉的在 `ignored()` 里点名（`trees/<GUID>.safetensors:<数组>`）；看过的结论记着，同一份文件不看第二遍。几何和画整块带着、不往里看。第 27 条照旧。
+3. **负零**：照定下的修法（第一段已改，这一段没动）。
+4. **存盘时也查**：重新编码的块（common、改过的树、因为第 2 条重新编码的树）先照读的时候那样解开、跑契约自检；没过 = 抛 `ContractError`、一个字节都没写、块的缓存不动，错误信息说是哪一块。**逃生口**（统筹 7a595fc9）：`save({ passThrough, writeAnyway: true })` 照样写，没过的那几条放进 `SaveResult.issues`，上层拿去告诉人。
+5. GUID 的索引 → 刀 4（没动）。
+6. **桌面文件不许悄悄没**：打开时工程文件里有的 `workbench/…`、`thumbnail.jpg`，存的时候 `passThrough` 里每一个都得有：给字节 = 原样写；给 `null` = 明着说删。少了哪个 = 抛、点名、什么都没写。
+7. **省掉的数组的说明带类型和每行几个**：`omitted.<数组>` 的值 = `{"dtype":"F64","row_shape":[3],"value":"0"}`（`omitted.ts`；键的先后固定，−0 写 `"-0"`）。读的时候类型、每行几个和契约对不上 = 这一块读不了；几何的块照说明里的铺。`take` 一律给数组（`Taken` 删了）。
+8. 第 75 条进清单。
+9. 故意弄坏归丙（没动）。
+
+### 9.2 小弟自己定的、越过字面的（请统筹看）
+
+- **名单多排了一个 `place_tree.tree`**：统筹的字面只有 `entity.guid`、`entity.absent`。不放它，树摆树的圈（`check()` 看读过名单的块）和第 72 条「名单读出来的 = 全装进来数出来的」就得整块解开。它是 I32，排在 U8 / BOOL 后面。
+- **省掉的说明用一段 JSON**，不是几个键分开写。
+- **`writeAnyway` 的细节**：
+  - 没过的块不进缓存，下一次普通的存盘还会再查、还会拒。
+  - 写出去之后照样 `markSaved`：写出去的字节就是现在的样子。
+  - 没过的那几条只在 `issues` 里，不进 `ignored()`。
+- **存盘时自检的口子**：没装、头里也没有不认识东西的树，原样抄，不解开查（查它 = 每次存盘把没装的树都解开一遍）。所以一份本来就违反契约、但只用认识的数组写成的树，没装着存是原样带过去的。装进来的时候照旧查（读的时候拒）。
+- **名单读出来的「指着外面的谁」**：对我们自己存的文件，和装进来数出来的一样。我们存的时候，没人指着的占位行不写，所以占位行全有人用。别的程序写的文件里可能有没人指着的占位行，那样名单读出来的会比装进来的多。只会多，不会少。
+- **测试用的解压（`tools/convert-legacy/node-zip-codec.ts`）只解开头的走法改了**：原来第一次喂「要解开的字节数的一半」那么多压过的字节，那是解开以后的量，拿来当压过的量用了，名单排到最前之后量出来一棵树要解开六到八成。现在从 1 KB 起加倍，最后一次解出来的最多是要的两倍左右。前几次白解的不记数，因为浏览器那边的解压能「解到够了就停」，这里只是替身。
+
+### 9.3 官方库验（`test/file-format/official-check.ts` + `.py`，手动跑，不在测试套里）
+
+造两份工程文件：测试的样本，和一份 1001 个物体（单数，名单后面的数组就错开了）带旋转、缩放、一份大几何的。safetensors 0.8.0 / numpy 2.5.3 / torch 2.14.0 读了每一块：`safetensors.numpy.load` 整段字节读、`safe_open` 走内存映射 numpy 和 torch 各读一遍。每个数组的 sha256 和我们自己的读法比。**11 块、141 个数组，0 个问题；其中 46 个数组没对齐在自己的宽度上（名单排最前的代价），官方库照样读对。**
+
+### 9.4 清单和随机
+
+- 文件那组 39 条全绿（74–77、86 是新的；42、55、60 改成「普通存盘拒存，坏文件拿 `withRawTrees` 直接造」）。第 77 条：读压过的 23 KB、解开 251 KB，这几块整块解开 2.5 MB（9.9%）。
+- 全套 3011 过、0 红（甲之前 3006）。
+- 随机：文件 20 秒 1661 个案子绿；lib/undo-tables 64 个案子、9828 步绿。
+
+### 9.5 规模重报（`node test/file-format-scale.ts`；同一台机器，合成的文件）
+
+| | 村庄（第一段 → 甲） | 城（第一段 → 甲） |
+|---|---|---|
+| 整个工程文件 | 12.2 MB | 14.8 MB |
+| 全部存一次 | 205 → 约 220 ms（多了 common 和树的自检） | 460 → 约 470 ms |
+| 打开后什么都不装再存 | 约 20 ms → 约 20 ms（没装的树先看一眼头） | 约 20 ms → 约 25 ms |
+| 只打开（清单 + common） | 7 → 3–5 ms | 14 → 4–12 ms |
+| **名单读一遍** | **47 → 50–54 ms**；解出 5.57 MB → 5.50 MB | **98 → 70–77 ms**；解出 12.55 MB → 11.8 MB |
+| 其中树 | 2 → 1 ms；解开 131 KB → 61 KB（46%） | 16 → 2 ms；解开 1.45 MB → 713 KB（48%） |
+| 其中几何 | 47 → 37–45 ms；整块解开（100%） | 83 → 84 ms；整块解开（100%） |
+| 只改一份小几何再存 | 10 → 6–16 ms | 12–18 → 15–18 ms |
+| 只改树里一个物体再存（新量的） | 25–37 ms | 125–156 ms |
+
+- **树**：名单那几列占整棵树的 37%（村庄，49 KB / 131 KB）和 26%（城，382 KB / 1.45 MB）。`entity.guid` 每个实体都有一行，不只占位的那些。解开的 46–48% 里，多出来的是测试用的解压喂得粗。
+- **几何**：一份小几何解开约 3.7 KB，比第一次解的 4 KB 还小，所以整块一次解完。这比「先解头、再解到名单」少读，第一段试过分三次解，读得比整块还多。几何的名单省不省，看几何大不大，小的不值得。
+- **只改树里一个物体再存**（城）：这棵树（1.45 MB）编码 20 ms、压缩 76 ms（等级 9）、为自检解开 4 ms，剩下约 50 ms，其中写 zip 约 25 ms（照「什么都不装再存」那一行），自检本身约 25 ms。大头是压缩，不是自检。
+
+### 9.6 留给乙 / 丙的
+
+- 名字里还带旧词的标识符：`Cartridge`、`CartridgeOptions`、`checkGeometryPackage`、测试的 `meshPackage`，乙换。
+- 转换工具（`tools/convert-legacy`）有它自己的 `writeSafetensors`（官方的先后、名单不在最前）和老的省列写法（说明里只有值），丙改成用库。

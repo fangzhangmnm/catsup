@@ -209,7 +209,7 @@ export function convert(d: CatsupDocument, savedBy: string): { model: Model; not
     } else throw new Error(`texture「${t.name}」must have exactly one of size and layout`);
     textures.push({ guid: t.guid, absent: false, name: t.name, value: "color", content, mediaType, size, layout, bytes });
   }
-  if (composites) notes.dropped.push(`${composites} 张画的合成图缓存（衍生的，第七节；代价：打开一张没在画的画时要现算一次）`);
+  if (composites) notes.dropped.push(`${composites} 张画的合成图缓存（派生的，第七节；代价：打开一张没在画的画时要现算一次）`);
   // 材质
   const materials: Material[] = d.materials.map((m) => {
     if (m.extra) notes.dropped.push(`材质「${m.name}」上现行读法不认识的键（不带）`);
@@ -287,7 +287,7 @@ export function convert(d: CatsupDocument, savedBy: string): { model: Model; not
   const unknownSettings = Object.keys(s).filter((k) => !["displayUnit", "gridStep", "gridSubdiv", "gridPreset", "scaleRef", "unitSystem", "snapIncrement", "absoluteGrid", "gridPlane", "gridHidden", "scaleRefs"].includes(k));
   if (unknownSettings.length) notes.dropped.push(`设置里现行读法不认识的键：${unknownSettings.join("、")}（不带）`);
   // 杂项
-  notes.dropped.push("glb 外壳、给别的软件看的节点树和烘焙的三角形（衍生的，第七节）");
+  notes.dropped.push("glb 外壳、给别的软件看的节点树和烘焙的三角形（派生的，第七节）");
   notes.dropped.push(`烘焙方式 bake = ${JSON.stringify(d.bakeMode)}（第七节）`);
   if (d.final || d.finalRev !== undefined) { notes.dropped.push(`定稿记录${d.final ? "（final）" : ""}${d.finalRev !== undefined ? `（finalRev = ${d.finalRev}）` : ""}：不带（第十一节最后一行：定稿 10-29 起不起作用）`); notes.known.final = 1; }
   if (d.readNotes) {

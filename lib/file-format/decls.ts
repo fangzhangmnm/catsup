@@ -31,7 +31,7 @@ export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
   references: "ref.<array> = the table the array's values are row numbers of; range.<array> = the table it splits into runs (non-decreasing ends, the last equals that table's row count)",
   absent_value: "a sibling <array>.has of booleans; the value of a row without it is 0",
   absent_row: "entity.absent = true: only the GUID is meaningful, the entity lives in another block; resolved by GUID in common.safetensors only, unresolved = a broken reference",
-  omitted: "omitted.<array> = the one value of every element of an array that is not written",
+  omitted: "omitted.<array> = {\"dtype\", \"row_shape\", \"value\"} (JSON): the array is not written; its type, the shape of one row, and the one value of every element; its row count is that of the arrays written for the same table",
   text: "<array>.bytes (UTF-8) + <array>.end; a list of integers per row: <array>.data + <array>.end",
 });
 
@@ -45,7 +45,7 @@ export const ENTITY_TABLE: TableDecl = Object.freeze({ name: "entity", guid: tru
 export const TREE_COMPONENTS = Object.freeze(["parent", "position", "rotation", "scale", "use_geometry", "place_tree", "in_layer", "locked", "hidden"] as const);
 /** 资源类的（第七节第 1 条）：一个实体最多带一种，只在 common。 */
 export const RESOURCE_COMPONENTS = Object.freeze(["scene", "geometry", "material", "layer", "texture", "uv_layout"] as const);
-/** 资源类的组件里，大块数据在另一个文件里的：file 那一格就是那个文件在包里的路径（路径是数据，第 1.50 节）。 */
+/** 资源类的组件里，大块数据在另一个文件里的：file 那一格就是那个条目在工程文件里的路径（路径是数据，第 1.50 节）。 */
 export const BLOCK_OWNERS = Object.freeze({ scene: "tree", geometry: "geometry", texture: "texture" } as const);
 export type BlockKind = "common" | "tree" | "geometry" | "texture";
 
@@ -95,6 +95,13 @@ export const COMPONENT_TABLES: readonly TableDecl[] = Object.freeze([
   ]),
 ]);
 
+/**
+ * 一块（common 或一棵树）里名单用的数组，排在文件的最前面（契约第三稿第三节、施工单第二十节第 1 条）：取名单只解开头。
+ * entity.guid、entity.absent = 哪些行是占位的、是谁（「这一块用到了外面的谁」）；place_tree.tree = 其中哪几个是被摆进来的树
+ * （树摆树不许绕成圈要它）。后一个是小弟加的，统筹给的字面只有前两个，报统筹。
+ */
+export const NAMES_FIRST = Object.freeze(["entity.guid", "entity.absent", "place_tree.tree"] as const);
+
 /** 一块（common 或一棵树）的全部表。 */
 export const BLOCK_TABLES: readonly TableDecl[] = Object.freeze([ENTITY_TABLE, ...COMPONENT_TABLES]);
 
@@ -115,7 +122,7 @@ export const GEOMETRY_KINDS = Object.freeze(["mesh", "brep"] as const);
 /** 这几个组件只能挂在带 geometry 的实体上（第七节第 9 条）。 */
 export const ON_GEOMETRY_ONLY = Object.freeze(["mirror", "smooth_default"] as const);
 
-/** 包里固定的路径。块的路径在 common 里各自的 file 那一格。 */
+/** 工程文件里固定的路径。块的路径在 common 里各自的 file 那一格。 */
 export const MANIFEST_PATH = "manifest.json";
 export const COMMON_PATH = "common.safetensors";
 export const THUMBNAIL_PATH = "thumbnail.jpg";
