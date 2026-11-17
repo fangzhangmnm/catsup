@@ -3,6 +3,7 @@
 > created 2026-11-17 by Claude Fable 5.2（统筹）
 > as-of 分支 foundation-1 1c268cdc / 2026-11-17
 > edited by Claude Fable 5.2 2026-11-17：照 user 1.50 改——根用 `scene` 组件认、不靠文件名；路径是数据；`engine/` 改叫 `boot/`；加第七节之二「摆一棵树的规矩」（总账 2.62）。
+> edited by Claude Fable 5.2 2026-11-17：`layout` 改名 `uv_layout`（它是贴图坐标的排法，不是关卡的摆放；user 看到这个名字读成了后者）。
 > 状态：第三稿，取代第二稿（`20261117-file-contract-draft2.md`）。等 user 过目。没有一行实现；转换工具和第 2 集的刀 3 还是照第一稿，要跟着改。
 > 没改的地方照第一稿（`20261116-file-contract-draft1.md`）：约定、压缩、几何的包里每一列怎么写。
 > 依据：总账 `20261116-foundation-requirements-ledger.md` 1.39 到 1.49、2.50 到 2.60。
@@ -126,8 +127,8 @@
 | `geometry` | `kind`、对称、默认平滑、`coplanar_tolerance`、`draw_frame`（都照第一稿，带 `.has`）、`file` | `file` 写的那个文件 |
 | `material` | `color`、`color_texture`、`color_texture.has` | 没有 |
 | `layer` | `visible` | 没有 |
-| `texture` | `value`、`content`、`media_type`、`size`、`size.has`、`layout`、`layout.has`、`file` | `file` 写的那个文件 |
-| `layout` | `width`、`height`、`cells_per_meter`、`fit`、`freed.data`、`freed.end` | 没有 |
+| `texture` | `value`、`content`、`media_type`、`size`、`size.has`、`uv_layout`、`uv_layout.has`、`file` | `file` 写的那个文件 |
+| `uv_layout` | `width`、`height`、`cells_per_meter`、`fit`、`freed.data`、`freed.end` | 没有 |
 | `script` | `file`、`language` | `scripts/` 下那个文件 |
 | 素材架 | `shelf_folder`（`parent_folder`、`.has`）、`shelf_item`（`kind`、`target`、`folder`、`.has`、`order`） | 没有 |
 
@@ -153,7 +154,7 @@
 
 ## 七、角色不许混（提案；由场景那一层和自检来守）
 
-1. 资源类的组件（`geometry`、`material`、`layer`、`texture`、`layout`、`script`）一个实体最多带一种，而且只出现在 `common` 那一块里。
+1. 资源类的组件（`geometry`、`material`、`layer`、`texture`、`uv_layout`、`script`）一个实体最多带一种，而且只出现在 `common` 那一块里。
 2. 带资源类组件的实体不带 `parent`、`position`、`rotation`、`scale`、`use_geometry`、`place_tree`。
 3. 物体的内容至多一样：`use_geometry` 和 `place_tree` 不同时有。
 4. 引用指着的东西要对：`use_geometry` 指着带 `geometry` 的；`place_tree` 指着一棵树的根；`in_layer` 指着带 `layer` 的。
