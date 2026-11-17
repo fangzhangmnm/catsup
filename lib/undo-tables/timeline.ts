@@ -1,6 +1,6 @@
-// lib/tables/timeline.ts —— 时间线（撤销栈）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// lib/undo-tables/timeline.ts —— 时间线（撤销栈）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 一个文件一条（施工单第六节）。当画画内核 HostedSteps 的宿主（StepHost），收下封好的步，按顺序撤销、重做。
-// 刀 2：每一步带着指令的描述、上层交来的 host（落定前后各一份）、碰没碰工作台以外的加工件、前后的内容号；
+// 刀 2：每一步带着指令的描述、上层交来的 host（落定前后各一份）、碰没碰工件（工作台以外的块）、前后的内容号；
 //       配额（照三维：整步驱逐，最老的先走，最新的一直在）；撤销 / 重做要么全做完、要么一点没做（做在 Doc 的组件里，见 doc.ts _applyRecord）。
 // 接口提案 ai-docs/20261117-base-interface-proposal.md 1.6。只 import 画画内核那两个文件的类型、changes.ts 的类型。
 // 没做（第 6 集画接回来时再做）：成分注册（registerComponent / commitRecords / dropRecords）、撤销前「先问」那一段。
@@ -20,7 +20,7 @@ export interface TimelineStep<H = unknown> {
   readonly commands: readonly Command[];
   readonly hostBefore: H | undefined;
   readonly hostAfter: H | undefined;
-  /** 碰没碰工作台以外的加工件（内容号看它）。 */
+  /** 碰没碰工件（工作台以外的块；内容号看它）。 */
   readonly touchesDoc: boolean;
 }
 

@@ -1,4 +1,4 @@
-// lib/tables/changes.ts —— 每一次发布的变动清单（底座，第 2 集刀 2）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// lib/undo-tables/changes.ts —— 每一次发布的变动清单（数据层，第 2 集刀 2）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 施工单第六节：每一步结束时给出一份「这一步在哪张表动了哪些行、哪些列」，给一点点跟着维护的索引用；第 23 条拿它和逐格比的对。
 // 接口提案 ai-docs/20261117-base-interface-proposal.md 1.4 / 第七节。
 //
@@ -7,12 +7,12 @@
 //     一格前后都是「没有」= 没变（不看数组里是什么）。
 //   · added   = 这一下之后活了的行；removed = 这一下之后死了的行（它们的格不进 rows / columns）。
 //   · columnsAdded / columnsRemoved = 列表换了的（按列本身认：删了又加回一个同名的新列 = 两边都有这个名字）。
-//   · 加工件整个进来 / 出去的，它的表不进 tables，只在 piecesAdded / piecesRemoved。
+//   · 整块进来 / 出去的，它的表不进 tables，只在 blocksAdded / blocksRemoved。
 // 「前」和「后」：落定 = 这一段开始时（开一步，或者上一次退回之后）对落定时；退回、取消 = 退回前对退回后；撤销、重做 = 翻之前对翻之后。
 // 一段里写过又写回原值的格不算变了。代价只随这一段碰过的格涨。
 // 本文件只 import table.ts 的类型。
 
-import type { Column, Piece, Table } from "./table.ts";
+import type { Column, Block, Table } from "./table.ts";
 
 type Store = Float64Array | Int32Array | Uint8Array;
 
@@ -29,8 +29,8 @@ export interface TableChanges {
 export interface Changes {
   readonly why: "commit" | "cancel" | "rewind" | "undo" | "redo";
   readonly tables: ReadonlyMap<Table, TableChanges>;
-  readonly piecesAdded: readonly Piece[];
-  readonly piecesRemoved: readonly Piece[];
+  readonly blocksAdded: readonly Block[];
+  readonly blocksRemoved: readonly Block[];
 }
 
 /** @internal 一串旧值：一列这一代的日志，或者对调过之后的记录（同形）。 */
@@ -100,13 +100,7 @@ export function tableChanges(t: Table, olds: readonly OldCells[], colsBefore: re
     : { rows: sorted(rows), added: sorted(added), removed: sorted(removed), columns, columnsAdded: colsAdded, columnsRemoved: colsRemoved };
 }
 
-/** @internal 两份加工件表按加工件本身比。 */
-export function piecesDiff(before: ReadonlyMap<string, Piece>, after: ReadonlyMap<string, Piece>): { added: Piece[]; removed: Piece[] } {
-  const b = new Set(before.values()), a = new Set(after.values());
-  return { added: [...a].filter((p) => !b.has(p)), removed: [...b].filter((p) => !a.has(p)) };
-}
-
 /** @internal 什么都没动的清单。 */
 export function emptyChanges(why: Changes["why"]): Changes {
-  return { why, tables: new Map(), piecesAdded: [], piecesRemoved: [] };
+  return { why, tables: new Map(), blocksAdded: [], blocksRemoved: [] };
 }

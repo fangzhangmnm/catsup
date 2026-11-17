@@ -1,0 +1,288 @@
+// test/file-format-random.ts —— 数据层 lib/file-format 的随机那一段（第 2 集刀 3 第一段）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 施工单 ai-docs/20261117-episode2-base-workorder.md 第十六节、第十九节：单独的一段，不算标准测试；种子每次新抽一个并打印（不从本机的钟来）。
+// 红了：拿打印出来的种子重放，把种子和那一步报统筹（小弟不自己加进清单、不先修）。
+//
+//   node test/file-format-random.ts                      新抽种子，跑约 3 秒
+//   node test/file-format-random.ts --seconds=10
+//   node test/file-format-random.ts --seed=123456789 --case=17   重放那一个案子
+//
+// 每一个案子：
+//   ① 随机造一份内容（层、画、材质、贴图坐标的排法、素材架、几何的包〔直接生成数组，第十九节第 1 条〕、几棵树、物体带随机的组件、
+//      断的引用、树摆树只摆编号更小的那棵〔不绕圈〕），一步落定（开发模式：落定之后跑契约的自检）。
+//   ② 存 → 读 → 全部装进来，按 GUID 逐格比；契约的自检、数据层的自检都干净。
+//   ③ 不装、全装各存一次 → 和原文件逐字节一样（第 63 条）。
+//   ④ 把名单读一遍得到的「谁用了谁」= 全部装进来之后数出来的（第 72 条）。
+//   ⑤ 随机一串改动，同时打在「只装用到的块」和「全部装进来」两份上：
+//      重新编码的块 = 被改过的块（两份都是）；两份存出来逐字节一样；读回来逐格一样（第 59 条）；读回再存逐字节一样。
+
+import { Cartridge, ContractError } from "../lib/file-format/index.ts";
+import type { CellValue, Step } from "../lib/undo-tables/index.ts";
+import { addEntity, addObject, canon, guidSeq, meshPackage, opts, rowOf, sameBytes } from "./file-format/kit.ts";
+
+// ───────────── 种子和随机数（同 undo-tables-random.ts）─────────────
+
+function freshSeed(): number { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0]; }
+function mix32(x: number): number { x = Math.imul(x ^ (x >>> 16), 0x7feb352d); x = Math.imul(x ^ (x >>> 15), 0x846ca68b); return (x ^ (x >>> 16)) >>> 0; }
+function caseSeed(master: number, k: number): number { return mix32((master ^ Math.imul(k + 1, 0x9e3779b9)) >>> 0); }
+class Rng {
+  private s: number;
+  constructor(seed: number) { this.s = seed >>> 0; }
+  next(): number { let t = (this.s = (this.s + 0x6d2b79f5) >>> 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  int(n: number): number { return Math.floor(this.next() * n); }
+  chance(p: number): boolean { return this.next() < p; }
+  pick<T>(xs: readonly T[]): T { return xs[this.int(xs.length)]; }
+}
+
+/** 一块里某个实体的某种组件那一行；没有 = -1。 */
+function compRow(c: Cartridge, block: string, comp: string, guid: string): number {
+  const e = rowOf(c, block, guid), t = c.table(block, comp), en = t.col("entity");
+  for (let q = 0; q < t.end; q++) if (t.alive(q) && en[q] === e) return q;
+  return -1;
+}
+
+class Red extends Error { readonly tag: string; constructor(tag: string, msg: string) { super(msg); this.tag = tag; } }
+const must = (cond: boolean, tag: string, msg: string): void => { if (!cond) throw new Red(tag, msg); };
+
+// ───────────── 随机的值 ─────────────
+
+const TEXTS = ["", "中文", "🐱‍👤", "a b", "\u0000x", "名字 1", "é", "tab\tnew\nline"];
+const text = (r: Rng): string => (r.chance(0.7) ? r.pick(TEXTS) : `n${r.int(1e6)}`);
+const pos = (r: Rng): number[] => [0, 1, 2].map(() => (r.chance(0.2) ? 0 : r.int(2_000_001) - 1_000_000));
+function rot(r: Rng): Record<string, CellValue> {
+  const k = r.int(3), axis = [0, 1, 2].map((i) => (i === k ? (r.chance(0.5) ? 1 : -1) : r.chance(0.3) ? 0 : (r.next() * 2 - 1) * 0.999));
+  const angle = r.chance(0.15) ? 180 : Math.max(1e-6, r.next() * 180);
+  if (angle === 180) { const f = axis.find((x) => x !== 0)!; if (f < 0) for (let i = 0; i < 3; i++) axis[i] = axis[i] === 0 ? 0 : -axis[i]; }
+  return { axis, angle };
+}
+const scale = (r: Rng): number[] => [(r.chance(0.3) ? -1 : 1) * (0.1 + r.next() * 3), 0.1 + r.next() * 3, 0.1 + r.next() * 3];
+const color = (r: Rng): number[] => [0, 1, 2].map(() => (r.chance(0.05) ? -0 : r.next()));
+
+// ───────────── 造一份内容 ─────────────
+
+interface World { readonly c: Cartridge; readonly scenes: string[]; readonly geos: string[]; readonly texs: string[]; readonly mats: string[]; readonly layers: string[] }
+
+function build(r: Rng, tag: number): World {
+  const mint = guidSeq(tag);
+  const c = Cartridge.create(opts({ mintGuid: mint }));
+  const w: World = { c, scenes: [], geos: [], texs: [], mats: [], layers: [] };
+  const s = c.doc.begin({ name: "build" });
+  for (let i = r.int(4); i > 0; i--) { const g = mint(); addEntity(c, s, "common", g, { layer: { visible: r.int(2) }, ...(r.chance(0.6) ? { name: { text: text(r) } } : {}) }); w.layers.push(g); }
+  for (let i = r.int(3); i > 0; i--) w.texs.push(c.addTexture(s, { value: "color", content: r.pick(["paint", "photo"]), media_type: "image/png", ext: "png", bytes: Uint8Array.from({ length: 4 + r.int(40) }, () => r.int(256)), ...(r.chance(0.5) ? { name: text(r) } : {}) }));
+  if (r.chance(0.4)) {
+    const uv = mint();
+    addEntity(c, s, "common", uv, { uv_layout: { width: 1 + r.int(4096), height: 1 + r.int(4096), cells_per_meter: r.next() * 1000, fit: r.pick(["x", "y", "both"]), freed: Array.from({ length: r.int(5) }, () => r.int(1 << 20)) } });
+    if (w.texs.length && r.chance(0.7)) c.table("common", "texture").set(s, "uv_layout", compRow(c, "common", "texture", w.texs[0]), rowOf(c, "common", uv));
+  }
+  for (let i = r.int(4); i > 0; i--) {
+    const g = mint();
+    const tx = w.texs.length && r.chance(0.5) ? rowOf(c, "common", r.pick(w.texs)) : null;
+    addEntity(c, s, "common", g, { material: { color: color(r), color_texture: tx }, ...(r.chance(0.5) ? { name: { text: text(r) } } : {}) });
+    w.mats.push(g);
+  }
+  for (let i = r.int(5); i > 0; i--) {
+    const slots = w.mats.filter(() => r.chance(0.5));
+    if (r.chance(0.15)) slots.push(`eeeeeeee-0000-4000-8000-${r.int(1e9).toString(16).padStart(12, "0")}`);
+    const g = c.addGeometry(s, r.chance(0.8) ? "mesh" : "brep", meshPackage(1 + r.int(30), slots, r.int(1000)), r.chance(0.5) ? { name: text(r) } : undefined);
+    const e = rowOf(c, "common", g);
+    if (r.chance(0.3)) c.table("common", "mirror").addRow(s, { entity: e, mode: r.pick(["edit", "symmetric"]), axis: r.pick(["x", "y", "z"]) });
+    if (r.chance(0.3)) c.table("common", "smooth_default").addRow(s, { entity: e, mode: r.pick(["angle", "all", "none"]), angle: r.next() * 180 });
+    if (r.chance(0.3)) c.table("common", "geometry").set(s, "coplanar_tolerance", compRow(c, "common", "geometry", g), r.next() * 1e-3);
+    w.geos.push(g);
+  }
+  for (let i = 1 + r.int(3); i > 0; i--) w.scenes.push(c.addScene(s, r.chance(0.5) ? { name: text(r) } : undefined));
+  if (r.chance(0.4)) {
+    const f = mint();
+    addEntity(c, s, "common", f, { shelf_folder: { parent_folder: null }, name: { text: text(r) } });
+    const targets = [...w.geos, ...w.mats, ...w.scenes];
+    for (let i = r.int(4); i > 0 && targets.length; i--) addEntity(c, s, "common", mint(), { shelf_item: { kind: r.pick(["geometry", "material", "scene"]), target: rowOf(c, "common", r.pick(targets)), folder: r.chance(0.5) ? rowOf(c, "common", f) : null, order: r.int(2 ** 31) - 2 ** 30 } });
+  }
+  w.scenes.forEach((sc, si) => {
+    const objs: string[] = [];
+    for (let i = r.int(16); i > 0; i--) addRandomObject(r, w, s, sc, si, objs, mint);
+  });
+  s.commit();
+  return w;
+}
+
+function addRandomObject(r: Rng, w: World, s: Step, sc: string, si: number, objs: string[], mint: () => string): string {
+  const { c } = w;
+  const g = mint();
+  const parent = objs.length && r.chance(0.5) ? r.pick(objs) : sc;
+  const comps: Record<string, Record<string, CellValue>> = {};
+  if (r.chance(0.7)) comps.position = { xyz: pos(r) };
+  if (r.chance(0.4)) comps.rotation = rot(r);
+  if (r.chance(0.3)) comps.scale = { xyz: scale(r) };
+  if (r.chance(0.4)) comps.name = { text: text(r) };
+  if (r.chance(0.1)) comps.hidden = {};
+  if (r.chance(0.1)) comps.locked = {};
+  const refs: Record<string, string> = {};
+  const earlier = w.scenes.slice(0, si);
+  const k = r.int(10);
+  if (k < 5 && w.geos.length) refs["use_geometry.geometry"] = r.pick(w.geos);
+  else if (k < 6) refs["use_geometry.geometry"] = `dddddddd-0000-4000-8000-${r.int(1e9).toString(16).padStart(12, "0")}`;   // 断的引用
+  else if (k < 8 && earlier.length) refs["place_tree.tree"] = r.pick(earlier);
+  if (w.layers.length && r.chance(0.3)) refs["in_layer.layer"] = r.pick(w.layers);
+  addObject(c, s, sc, g, parent, comps, refs);
+  objs.push(g);
+  return g;
+}
+
+// ───────────── 改动（具体的值先定好，再打在两份上）─────────────
+
+type Edit =
+  | { op: "pos"; scene: string; obj: string; xyz: number[] }
+  | { op: "rename"; guid: string; text: string }
+  | { op: "vis"; layer: string; v: number }
+  | { op: "geo"; geo: string; bytes: Uint8Array }
+  | { op: "tex"; tex: string; bytes: Uint8Array }
+  | { op: "addObj"; scene: string; seed: number }
+  | { op: "delObj"; scene: string; obj: string }
+  | { op: "addScene" };
+
+/** 照全部装进来的那一份（ref）挑具体的改动。 */
+function pickEdit(r: Rng, ref: Cartridge, w: World): Edit | null {
+  const live = (block: string): string[] => { const t = ref.table(block, "entity"), out: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q) && t.col("absent")[q] === 0) out.push(t.guid(q)); return out.sort(); };
+  const scenes = ref.blocks().filter((b) => b.kind === "tree").map((b) => b.id).sort();
+  switch (r.int(8)) {
+    case 0: { const sc = r.pick(scenes), o = live(sc); return o.length ? { op: "pos", scene: sc, obj: r.pick(o), xyz: pos(r) } : null; }
+    case 1: { const t = ref.table("common", "name"), e = t.col("entity"), gs: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q)) gs.push(ref.table("common", "entity").guid(e[q])); return gs.length ? { op: "rename", guid: r.pick(gs.sort()), text: text(r) } : null; }
+    case 2: return w.layers.length ? { op: "vis", layer: r.pick(w.layers), v: r.int(2) } : null;
+    case 3: return w.geos.length ? { op: "geo", geo: r.pick(w.geos), bytes: meshPackage(1 + r.int(20), w.mats.filter(() => r.chance(0.5)), r.int(1000)) } : null;
+    case 4: return w.texs.length ? { op: "tex", tex: r.pick(w.texs), bytes: Uint8Array.from({ length: 4 + r.int(40) }, () => r.int(256)) } : null;
+    case 5: return { op: "addObj", scene: r.pick(scenes), seed: r.int(2 ** 31) };
+    case 6: {
+      const sc = r.pick(scenes), par = ref.table(sc, "parent"), ent = ref.table(sc, "entity");
+      const hasKids = new Set<string>(); for (let q = 0; q < par.end; q++) if (par.alive(q)) hasKids.add(ent.guid(par.col("parent")[q]));
+      const leaves = live(sc).filter((g) => !hasKids.has(g));
+      return leaves.length ? { op: "delObj", scene: sc, obj: r.pick(leaves) } : null;
+    }
+    default: return { op: "addScene" };
+  }
+}
+
+/** 打一个改动。lazy = 先把要用的块装进来。返回被改的块。 */
+function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean, mint: () => string): string[] {
+  const need = (id: string): void => { if (lazy) c.load(id); };
+  const s = c.doc.begin({ name: d.op });
+  let touched: string[];
+  switch (d.op) {
+    case "pos": {
+      need(d.scene);
+      const t = c.table(d.scene, "position"), e = t.col("entity"), row = rowOf(c, d.scene, d.obj);
+      let q = -1; for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) q = i;
+      if (q >= 0) t.set(s, "xyz", q, d.xyz); else t.addRow(s, { entity: row, xyz: d.xyz });
+      touched = [d.scene]; break;
+    }
+    case "rename": {
+      need("common");
+      const t = c.table("common", "name"), e = t.col("entity"), row = rowOf(c, "common", d.guid);
+      for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) t.set(s, "text", i, d.text);
+      touched = ["common"]; break;
+    }
+    case "vis": {
+      need("common");
+      const t = c.table("common", "layer"), e = t.col("entity"), row = rowOf(c, "common", d.layer);
+      for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) t.set(s, "visible", i, d.v);
+      touched = ["common"]; break;
+    }
+    case "geo": need(d.geo); c.replaceGeometry(s, d.geo, d.bytes); touched = [d.geo]; break;
+    case "tex": need(d.tex); c.replaceTexture(s, d.tex, d.bytes); touched = [d.tex]; break;
+    case "addObj": {
+      need(d.scene);
+      const r = new Rng(d.seed), ent = c.table(d.scene, "entity"), objs: string[] = [];
+      for (let q = 0; q < ent.end; q++) if (ent.alive(q) && ent.col("absent")[q] === 0) objs.push(ent.guid(q));
+      objs.sort();
+      const scenesInOrder = w.scenes;   // 只摆比自己早的场景（加出来的场景不算：它们不摆别人、也没人摆）
+      const si = Math.max(0, scenesInOrder.indexOf(d.scene));
+      addRandomObject(r, { ...w, c, scenes: scenesInOrder }, s, d.scene, si < 0 ? 0 : si, objs, mint);
+      touched = [d.scene]; break;
+    }
+    case "delObj": {
+      need(d.scene);
+      const row = rowOf(c, d.scene, d.obj);
+      for (const t of c.doc.block(d.scene)!.tables.values()) { if (t.name === "entity") continue; const e = t.col("entity"); for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) t.deleteRow(s, i); }
+      c.table(d.scene, "entity").deleteRow(s, row);
+      touched = [d.scene]; break;
+    }
+    case "addScene": { need("common"); const g = c.addScene(s); touched = ["common", g]; break; }
+  }
+  s.commit();
+  return touched;
+}
+
+// ───────────── 一个案子 ─────────────
+
+function runCase(seed: number): { ok: true } | { ok: false; at: string; tag: string; msg: string } {
+  const r = new Rng(seed);
+  let at = "build";
+  try {
+    const w = build(r, seed);
+    at = "save/open";
+    const b0 = w.c.save({ passThrough: new Map() }).bytes;
+    const c1 = Cartridge.open(b0, opts());
+    must(canon(c1) === canon(w.c), "roundtrip", "the reopened file is not cell-equal by GUID");
+    must(c1.check().length === 0, "check", JSON.stringify(c1.check().slice(0, 3)));
+    must(c1.doc.selfCheck().length === 0, "selfCheck", JSON.stringify(c1.doc.selfCheck().slice(0, 3)));
+    at = "resave";
+    must(sameBytes(Cartridge.open(b0, opts()).save({ passThrough: new Map() }).bytes, b0), "resave-cold", "open → save (nothing loaded) changed bytes");
+    must(sameBytes(c1.save({ passThrough: new Map() }).bytes, b0), "resave-warm", "open → loadAll → save changed bytes");
+    at = "links";
+    const sc = Cartridge.open(b0, opts()); sc.scanUses();
+    for (const b of sc.blocks()) {
+      const a = sc.linksOf(b.id), z = c1.linksOf(b.id);
+      must(!!a && !!z && JSON.stringify([...a.outgoing].sort()) === JSON.stringify([...z.outgoing].sort()) && JSON.stringify([...a.places].sort()) === JSON.stringify([...z.places].sort()), "links", `block ${b.id}`);
+    }
+    // ⑤ 两份：只装用到的 / 全部装进来
+    const mintP = guidSeq(seed ^ 0x5a5a), mintF = guidSeq(seed ^ 0x5a5a);
+    const part = Cartridge.open(b0, opts({ mintGuid: mintP })), full = Cartridge.open(b0, opts({ mintGuid: mintF }));
+    full.loadAll();
+    const touched = new Set<string>();
+    const n = 1 + r.int(8);
+    for (let i = 0; i < n; i++) {
+      const d = pickEdit(r, full, w);
+      if (!d) continue;
+      at = `edit ${i} ${d.op}`;
+      const tp = applyEdit(part, w, d, true, mintP), tf = applyEdit(full, w, d, false, mintF);
+      must(tp.join() === tf.join(), "edit-touch", `${tp} vs ${tf}`);
+      for (const x of tp) touched.add(x);
+    }
+    at = "save edits";
+    const want = [...touched].sort().join(",");
+    const sp = part.save({ passThrough: new Map() }), sf = full.save({ passThrough: new Map() });
+    must([...sp.stats.encoded].sort().join(",") === want, "encoded-part", `encoded ${[...sp.stats.encoded].sort()} touched ${want}`);
+    must([...sf.stats.encoded].sort().join(",") === want, "encoded-full", `encoded ${[...sf.stats.encoded].sort()} touched ${want}`);
+    must(sameBytes(sp.bytes, sf.bytes), "part-vs-full", "partial and full saves differ");
+    const c2 = Cartridge.open(sp.bytes, opts());
+    must(canon(c2) === canon(full), "edit-roundtrip", "reopened edits are not cell-equal");
+    must(sameBytes(c2.save({ passThrough: new Map() }).bytes, sp.bytes), "edit-resave", "re-save after edits changed bytes");
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof Red) return { ok: false, at, tag: e.tag, msg: e.message };
+    if (e instanceof ContractError) return { ok: false, at, tag: "contract", msg: e.message };
+    return { ok: false, at, tag: e instanceof Error ? e.name : "throw", msg: e instanceof Error ? `${e.message}\n${e.stack?.split("\n").slice(1, 5).join("\n")}` : String(e) };
+  }
+}
+
+// ───────────── 跑 ─────────────
+
+const argv = (globalThis as unknown as { process: { argv: string[]; exitCode?: number } }).process;
+const opt = (n: string): string | undefined => argv.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
+const master = opt("seed") !== undefined ? Number(opt("seed")) >>> 0 : freshSeed();
+const only = opt("case") !== undefined ? Number(opt("case")) : null;
+const seconds = Number(opt("seconds") ?? 3);
+console.log(`file-format-random: seed ${master}${only !== null ? ` case ${only}` : ""}（重放：node test/file-format-random.ts --seed=${master} --case=<案子号>）`);
+const t0 = performance.now();
+let k = only ?? 0, ran = 0, red: { k: number; r: Exclude<ReturnType<typeof runCase>, { ok: true }> } | null = null;
+for (;;) {
+  const res = runCase(caseSeed(master, k));
+  ran++;
+  if (!res.ok) { red = { k, r: res }; break; }
+  if (only !== null || performance.now() - t0 > seconds * 1000) break;
+  k++;
+}
+if (red) {
+  console.log(`file-format-random: 红 · seed ${master} case ${red.k} · ${red.r.at} · [${red.r.tag}] ${red.r.msg}`);
+  argv.exitCode = 1;
+} else {
+  console.log(`file-format-random: 绿 · ${ran} 个案子 · ${((performance.now() - t0) / 1000).toFixed(1)} 秒`);
+}

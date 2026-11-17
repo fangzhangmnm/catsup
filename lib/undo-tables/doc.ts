@@ -1,4 +1,4 @@
-// lib/tables/doc.ts —— 一个文件的全部表 + 一步（令牌）（底座，第 2 集刀 1）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// lib/undo-tables/doc.ts —— 一个文件的全部表 + 一步（令牌）（数据层，第 2 集刀 1）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 接口提案 ai-docs/20261117-base-interface-proposal.md 1.4 / 1.5；施工单第三、五节、第十二节。
 //
 // 令牌借画画内核（src/paint/kernel/.../workpiece.ts，那份拷贝不改）：
@@ -14,10 +14,10 @@
 //   查不过 = CommitRefusedError，这一步只剩取消。
 //
 // 刀 2（施工单第六节、第十二节第 3 条）：
-// · 计数：文件的钟（_clock）。表的每次写、每次对调拨一格，记到列、表、加工件上；整个文件那一个（version）不算工作台。
+// · 计数：文件的钟（_clock）。表的每次写、每次对调拨一格，记到列、表、块上；整个文件那一个（version）不算工作台。
 // · 一步进不进栈：写了表（封出来的记录不空），或者上层落定时说这一步算数（counts）。两样都没有 = 不进栈。
-// · 内容号：只有碰过工作台以外的加工件的步才换一个新的；撤销回到那一步之前的、重做回到那一步之后的。改过了 = 现在的 ≠ 存盘时记下的。
-// · host：开一步时交来一份、落定时再交一份；撤销交回前一份，重做交回后一份。底座不看它。
+// · 内容号：只有碰过工件（工作台以外的块）的步才换一个新的；撤销回到那一步之前的、重做回到那一步之后的。改过了 = 现在的 ≠ 存盘时记下的。
+// · host：开一步时交来一份、落定时再交一份；撤销交回前一份，重做交回后一份。数据层不看它。
 // · 变动清单（changes.ts）：落定、取消、退回、撤销、重做各发一份（onChanges），也是这几个方法的返回值。
 // · 撤销、重做整步：组件里一张表一张表地翻，中间出错就把翻过的翻回去，再抛（时间线报 StepFlipError，什么都没动）。
 //   只给测试用的出错口子 testFault 就插在每张表翻之前（第 18 条）。
@@ -25,14 +25,14 @@
 import { Workpiece, WriteRefusedError, type CollectorComponent, type WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
 import { HostedSteps } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
 import type { TableDecl } from "./decl.ts";
-import { Piece, type Column, type Issue, type Table, type TablesHost, type TouchView } from "./table.ts";
+import { Block, type Column, type Issue, type LoadColumn, type Table, type TablesHost, type TouchView } from "./table.ts";
 import { Timeline, StepFlipError, type Command, type StepMeta, type TimelineDocHooks } from "./timeline.ts";
-import { emptyChanges, piecesDiff, sameOld, tableChanges, type Changes, type OldCells, type TableChanges } from "./changes.ts";
+import { emptyChanges, sameOld, tableChanges, type Changes, type OldCells, type TableChanges } from "./changes.ts";
 
 export { WriteRefusedError };
 export type { Command };
 
-/** 底座只认这一种加工件的分类：工作台（选区这类）。碰它的步不换内容号，整个文件的计数也不算它。 */
+/** 数据层只认这一种块的分类：工作台（选区这类）。碰它的步不换内容号，整个文件的计数也不算它。 */
 export const WORKBENCH_KIND = "workbench";
 
 export interface DocOptions {
@@ -47,7 +47,7 @@ export interface DocOptions {
 }
 
 export interface CommitProblem {
-  readonly piece: string;
+  readonly block: string;
   readonly table: string;
   readonly row: number;
   readonly why: "still-referenced" | "nan" | "has-but-value";
@@ -61,7 +61,7 @@ class FlipRolledBack extends Error { readonly inner: unknown; constructor(inner:
 export class CommitRefusedError extends Error {
   readonly problems: readonly CommitProblem[];
   constructor(problems: readonly CommitProblem[]) {
-    const head = problems.slice(0, 3).map((p) => `${p.piece}/${p.table} row ${p.row}${p.column ? ` column ${p.column}` : ""}: ${p.why}`).join("; ");
+    const head = problems.slice(0, 3).map((p) => `${p.block}/${p.table} row ${p.row}${p.column ? ` column ${p.column}` : ""}: ${p.why}`).join("; ");
     super(`commit refused (${problems.length} problem${problems.length === 1 ? "" : "s"}): ${head}${problems.length > 3 ? "; …" : ""} — only cancel() is allowed now`);
     this.name = "CommitRefusedError";
     this.problems = problems;
@@ -71,8 +71,27 @@ export class CommitRefusedError extends Error {
 // ── 一步的记录（内核眼里是一条纯数据；对调自反：对调一次 = 撤销，再对调一次 = 重做）──
 interface CellRec { col: Column; n: number; rows: Int32Array; num: Float64Array | Int32Array | Uint8Array | null; vals: unknown[] | null; has: Uint8Array | null }
 interface TableRec { table: Table; cols: Column[] | null; cells: CellRec[] }
+/**
+ * 块整份进出（刀 3 改：以前记整张名单、对调整张名单，撤销一步会把那一步之后装载进来的块一起换掉——第 66 条）。
+ * 现在只记这一步加了哪几份（came）、拿掉了哪几份（gone）。翻 = 拿掉 came、放回 gone，再把两边对调（自反）。
+ */
+interface BlocksRec { came: Block[]; gone: Block[] }
 /** @internal 一步的记录。 */
-export interface TablesRecord { pieces: Map<string, Piece> | null; tables: TableRec[]; counts: boolean; cells: number }
+export interface TablesRecord { blocks: BlocksRec | null; tables: TableRec[]; counts: boolean; cells: number }
+
+/** 装载一块的数据：每张表几行、每列的数组（Doc.loadBlock）。 */
+export interface LoadTable { readonly rows: number; readonly columns: ReadonlyMap<string, LoadColumn> }
+
+/** 装载的数据过不了自检：整份不要，文件里什么都没多。 */
+export class LoadRejectedError extends Error {
+  readonly issues: readonly Issue[];
+  constructor(block: string, issues: readonly Issue[]) {
+    const head = issues.slice(0, 3).map((i) => `${i.table}${i.row !== undefined ? ` row ${i.row}` : ""}${i.column ? ` column ${i.column}` : ""}: ${i.code} (${i.detail})`).join("; ");
+    super(`block ${block}: loaded data does not pass the self-check (${issues.length} issue${issues.length === 1 ? "" : "s"}): ${head}${issues.length > 3 ? "; …" : ""}`);
+    this.name = "LoadRejectedError";
+    this.issues = issues;
+  }
+}
 
 class TablesWorkpiece extends Workpiece {
   constructor(comp: CollectorComponent, sink: HostedSteps, onTokenLeak?: (label?: string) => void) {
@@ -124,15 +143,15 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** 写门：照画画内核，按指令名问（以后修改锁接这里）。返回原因 = 不让。 */
   writeGate: ((commandName: string) => string | null) | null = null;
 
-  private _pieces = new Map<string, Piece>();
+  private _blocks = new Map<string, Block>();
   private _wp: TablesWorkpiece;
   private _comp: CollectorComponent;
   private _open: Step<H> | null = null;
   // 这一代动过的
   private _touchGen = 0;
   private _touchedTables: Table[] = [];
-  private _piecesGen = 0;
-  private _piecesAtGenStart: Map<string, Piece> | null = null;
+  private _genCame = new Set<Block>();
+  private _genGone = new Set<Block>();
   private _touches: TouchView[] = [];
   private _sealed: TablesRecord | null = null;
   // 开发模式
@@ -146,6 +165,8 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   private _savedContent = 0;
   private _listeners: ((c: Changes) => void)[] = [];
   private _testFault: DocOptions["testFault"];
+  // 开发模式：只有一份字节的块交进来时的样子（每次发布逐字节比，拦交进来之后还在改那份字节的）。
+  private _bytesShadow = new WeakMap<Block, Uint8Array>();
   private _flipDir: "undo" | "redo" | null = null;
   private _flipChanges: Changes | null = null;
 
@@ -159,60 +180,143 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
       kind: "tables",
       sealRecord: () => { const r = this._sealed; this._sealed = null; return r; },
       swapRecord: (rec) => this._applyRecord(rec as TablesRecord),
-      recordBytes: (rec) => recordBytes(rec as TablesRecord, this._pieces),
+      recordBytes: (rec) => recordBytes(rec as TablesRecord),
       disposeRecord: () => { /* 记录里只有数组，交给 GC */ },
     };
     this._wp = new TablesWorkpiece(this._comp, hosted, opts.onTokenLeak);
     this._wp.writeGate = (label) => (this.writeGate ? this.writeGate(label ?? "") : null);
   }
 
-  // ───────────── 加工件 ─────────────
+  // ───────────── 块 ─────────────
 
-  get pieces(): ReadonlyMap<string, Piece> { return this._pieces; }
-  piece(id: string): Piece | undefined { return this._pieces.get(id); }
+  get blocks(): ReadonlyMap<string, Block> { return this._blocks; }
+  block(id: string): Block | undefined { return this._blocks.get(id); }
 
-  /** 加一个一组表的加工件（比如新建一份几何），走那一步、能撤销。声明不合 / id 重了 = 抛，什么都没动。 */
-  addPiece(step: Step<H>, id: string, kind: string, tables: readonly TableDecl[]): Piece {
+  /** 加一块：一组表（比如新建一棵树），走那一步、能撤销。声明不合 / id 重了 = 抛，什么都没动。 */
+  addBlock(step: Step<H>, id: string, kind: string, tables: readonly TableDecl[]): Block {
     this._gate(step, null);
-    if (this._pieces.has(id)) throw new Error(`piece ${id} already exists`);
-    const p = new Piece(id, kind, tables, this, this._gen);
-    this._notePieces();
-    const m = new Map(this._pieces);
-    m.set(id, p);
-    this._setPieces(m);
+    if (this._blocks.has(id)) throw new Error(`block ${id} already exists`);
+    const p = new Block(id, kind, tables, this, this._gen);
+    this._came(p);
     for (const t of p.tables.values()) t._stampBirth(p._version);
     return p;
   }
-  /** 删一个加工件：整份交给记录（不拷）。 */
-  removePiece(step: Step<H>, id: string): void {
+  /** 加一块：只有一份字节（一张画、一份几何的包），走那一步、能撤销。bytes 交进来就归数据层，不许再改。 */
+  addBytesBlock(step: Step<H>, id: string, kind: string, bytes: Uint8Array): Block {
     this._gate(step, null);
-    if (!this._pieces.has(id)) throw new Error(`no piece ${id} to remove`);
-    this._notePieces();
-    const m = new Map(this._pieces);
-    m.delete(id);
-    this._setPieces(m);
+    if (this._blocks.has(id)) throw new Error(`block ${id} already exists`);
+    const p = new Block(id, kind, null, this, this._gen, bytes);
+    this._noteBytes(p);
+    this._came(p);
+    return p;
   }
-  private _notePieces(): void {
-    if (this._piecesGen !== this._gen) { this._piecesGen = this._gen; this._piecesAtGenStart = this._pieces; }
+  /**
+   * 换掉一整块字节（施工单附二第 48 条、第十九节第 1 条）：是一步。旧的那一份整份留在记录里，撤销之后逐字节是原来的。
+   * 换上来的是一个新的块对象（id、kind 不变）。还没有这个 id、或者它是一组表 = 抛，什么都没动。
+   */
+  replaceBytes(step: Step<H>, id: string, bytes: Uint8Array): Block {
+    this._gate(step, null);
+    const old = this._blocks.get(id);
+    if (!old) throw new Error(`no block ${id} to replace`);
+    if (!old.bytes) throw new Error(`block ${id} is made of tables; only a bytes block is replaced whole`);
+    const p = new Block(id, old.kind, null, this, this._gen, bytes);
+    this._noteBytes(p);
+    this._gone(old);
+    this._came(p);
+    return p;
   }
-  private _setPieces(m: Map<string, Piece>): void {
-    for (const p of this._pieces.values()) if (!m.has(p.id) || m.get(p.id) !== p) { p._live = false; this._tick(p); for (const t of p.tables.values()) t._invalidateViews(); }
-    for (const p of m.values()) if (!p._live) { p._live = true; this._tick(p); }
-    this._pieces = m;
+  /** 删一块：整份交给记录（不拷）。 */
+  removeBlock(step: Step<H>, id: string): void {
+    this._gate(step, null);
+    const p = this._blocks.get(id);
+    if (!p) throw new Error(`no block ${id} to remove`);
+    this._gone(p);
+  }
+
+  /**
+   * 装载一块表（第 2 集刀 3、施工单第十六节「统筹先定的几处」）：从现成的数组直接建，不是一步——不进撤销栈、
+   * 内容号和「改过了」都不变、整个文件的计数不动（第 66 条）。有没有一步开着都行：它不属于那一步，退回、取消都不拿掉它。
+   * 装进来的行号 0..n-1 全活着。整份跑一遍自检，不过 = LoadRejectedError，文件里什么都没多。id 重了 = 抛。
+   */
+  loadBlock(id: string, kind: string, decls: readonly TableDecl[], data: ReadonlyMap<string, LoadTable>): Block {
+    if (this._blocks.has(id)) throw new Error(`block ${id} already exists`);
+    const p = new Block(id, kind, decls, this, 0);
+    for (const k of data.keys()) if (!p.tables.has(k)) throw new Error(`block ${id}: load got unknown table ${k}`);
+    for (const t of p.tables.values()) {
+      const d = data.get(t.name);
+      if (!d) throw new Error(`block ${id}: load is missing table ${t.name}`);
+      t._load(d.rows, d.columns);
+    }
+    p._recountRefs();
+    const issues: Issue[] = [];
+    blockSelfCheck(p, issues);
+    if (issues.length) throw new LoadRejectedError(id, issues);
+    this._loadIn(p);
+    return p;
+  }
+  /** 装载只有一份字节的块：同上，不是一步。 */
+  loadBytesBlock(id: string, kind: string, bytes: Uint8Array): Block {
+    if (this._blocks.has(id)) throw new Error(`block ${id} already exists`);
+    const p = new Block(id, kind, null, this, 0, bytes);
+    this._noteBytes(p);
+    this._loadIn(p);
+    return p;
+  }
+  private _loadIn(p: Block): void {
+    const v = ++this._clock;   // 文件的钟往前走（计数只增），但整个文件那一个计数不动：装载不是改动
+    p._version = v;
+    for (const t of p.tables.values()) t._stampBirth(v);
+    p._live = true;
+    this._blocks.set(p.id, p);
+    if (this._devChecks) for (const t of p.tables.values()) this._shadowTable(t);
+  }
+  private _noteBytes(p: Block): void { if (this._devChecks) this._bytesShadow.set(p, p.bytes!.slice()); }
+
+  // 这一代加进来 / 拿掉的块：同一代里加了又拿掉的不留痕迹。
+  private _came(p: Block): void {
+    this._attach(p);
+    this._genCame.add(p);
+  }
+  private _gone(p: Block): void {
+    this._detach(p);
+    if (this._genCame.has(p)) this._genCame.delete(p);
+    else this._genGone.add(p);
+  }
+  private _attach(p: Block): void {
+    if (this._blocks.has(p.id)) throw new Error(`block ${p.id} already exists`);
+    this._blocks.set(p.id, p);
+    p._live = true;
+    this._tick(p);
+  }
+  private _detach(p: Block): void {
+    if (this._blocks.get(p.id) !== p) throw new Error(`block ${p.id} is not in the doc`);
+    this._blocks.delete(p.id);
+    p._live = false;
+    this._tick(p);
+    for (const t of p.tables.values()) t._invalidateViews();
+  }
+  /** 翻一份记录里的块：拿掉 came、放回 gone，再对调（自反）。先查完再动：对不上 = 抛，什么都没动。 */
+  private _flipBlocks(pr: BlocksRec): void {
+    for (const p of pr.came) if (this._blocks.get(p.id) !== p) throw new Error(`undo/redo: block ${p.id} is not the one this step left in the doc`);
+    const leaving = new Set(pr.came.map((p) => p.id));
+    for (const p of pr.gone) { const cur = this._blocks.get(p.id); if (cur && !leaving.has(p.id)) throw new Error(`undo/redo: block ${p.id} is taken by another block (loaded or added later)`); }
+    for (const p of pr.came) this._detach(p);
+    for (const p of pr.gone) this._attach(p);
+    const c = pr.came; pr.came = pr.gone; pr.gone = c;
   }
 
   // ───────────── 计数、内容号、清单（刀 2）─────────────
 
-  /** @internal 文件的钟往前拨一格，记到这个加工件上；不是工作台的话整个文件那一个也记。 */
-  _tick(p: Piece): number {
+  /** @internal 文件的钟往前拨一格，记到这一块上；不是工作台的话整个文件那一个也记。 */
+  _tick(p: Block): number {
     const v = ++this._clock;
     p._version = v;
     if (p.kind !== WORKBENCH_KIND) this._version = v;
     return v;
   }
-  /** 整个文件的计数（只增；工作台的加工件不算）。 */
+  /** 整个文件的计数（只增；工作台那一块不算）。 */
   get version(): number { return this._version; }
-  /** 内容号：只有碰过工作台以外的加工件的步才换；撤销、重做回到哪一步就是那一步的内容号。 */
+  /** 内容号：只有碰过工件（工作台以外的块）的步才换；撤销、重做回到哪一步就是那一步的内容号。 */
   get contentId(): number { return this._contentId; }
   /** 改过了 = 现在的内容号 ≠ 存盘时记下的。 */
   isDirty(): boolean { return this._contentId !== this._savedContent; }
@@ -231,18 +335,16 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** 这一段（开一步或上一次退回之后，到现在）的清单：旧值 = 这一代的日志。reverse = 退回、取消（先算、再对调回去）。 */
   private _segmentChanges(why: Changes["why"], reverse: boolean): Changes {
     const g = this._gen;
-    const before = this._piecesGen === g && this._piecesAtGenStart ? this._piecesAtGenStart : this._pieces;
-    const pd = piecesDiff(before, this._pieces);
-    const was = new Set(before.values());
+    const added = [...this._genCame], removed = [...this._genGone];
     const tables = new Map<Table, TableChanges>();
     for (const t of this._tablesThisGen()) {
-      if (!t.piece._live || !was.has(t.piece)) continue;
+      if (!t.block._live || this._genCame.has(t.block)) continue;
       const olds: OldCells[] = [];
       for (const c of t._touchedCols) if (c.logGen === g && c.logLen) olds.push(logOf(c));
       const tc = tableChanges(t, olds, t._structGen === g ? t._colsAtGenStart : null, reverse);
       if (tc) tables.set(t, tc);
     }
-    return { why, tables, piecesAdded: reverse ? pd.removed : pd.added, piecesRemoved: reverse ? pd.added : pd.removed };
+    return { why, tables, blocksAdded: reverse ? removed : added, blocksRemoved: reverse ? added : removed };
   }
 
   // ───────────── 一步 ─────────────
@@ -267,7 +369,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     if (step._doc !== this) throw new Error("write with a step of another doc");
     if (step._state === "refused") throw new Error("this step was refused at commit; only cancel() is allowed");
     if (step._state !== "open" || this._open !== step) throw new Error("write with a closed step (it was committed or cancelled)");
-    if (table && !table.piece._live) throw new Error(`table ${table.name}: its piece ${table.piece.id} is not in the doc`);
+    if (table && !table.block._live) throw new Error(`table ${table.name}: its block ${table.block.id} is not in the doc`);
     if (!step._kernelTouched) { this._wp._componentWrite(this._comp); step._kernelTouched = true; }
   }
   /** @internal */
@@ -288,7 +390,8 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     this._touchGen = this._gen;
     this._touchedTables = [];
     this._touches = [];
-    this._piecesAtGenStart = null;
+    this._genCame = new Set();
+    this._genGone = new Set();
     this._sealed = null;
   }
   private _tablesThisGen(): Table[] { return this._touchGen === this._gen ? this._touchedTables : []; }
@@ -306,7 +409,10 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
       if (t._structGen === g && t._colsAtGenStart) t._swapStructure(t._colsAtGenStart);
       for (const c of t._touchedCols) if (c.logGen === g) { t._swapCells(c, c.logRows, c.logNum, c.logVals, c.logHas, c.logLen); c.logLen = 0; }
     }
-    if (this._piecesGen === g && this._piecesAtGenStart) this._setPieces(this._piecesAtGenStart);
+    for (const p of this._genCame) this._detach(p);
+    for (const p of this._genGone) this._attach(p);
+    this._genCame = new Set();
+    this._genGone = new Set();
     for (const t of tables) t._fixEnd();
     this._endSegment();
   }
@@ -343,11 +449,10 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     if (this._devChecks) this._devCompare("commit", true);
     const ch = this._segmentChanges("commit", false);
     const label = opts?.label ?? step.command.name;
-    const before = this._piecesGen === this._gen && this._piecesAtGenStart ? this._piecesAtGenStart : this._pieces;
     const rec = this._seal(!!opts?.counts);
     let contentAfter = this._contentId;
     if (rec) {
-      const touches = recordTouchesDoc(rec, before, this._pieces);
+      const touches = recordTouchesDoc(rec);
       if (touches) contentAfter = ++this._contentSeq;
       const meta: StepMeta<H> = { label, commands: step.commands.slice(), hostBefore: step.hostBefore, hostAfter: opts?.hostAfter, touchesDoc: touches, contentBefore: this._contentId, contentAfter };
       this.timeline._expect(meta);
@@ -373,24 +478,24 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
       const ac = t._aliveCol;
       if (ac.logGen !== g) continue;
       const a = ac.data!;
-      for (let i = 0; i < ac.logLen; i++) { const r = ac.logRows[i]; if (a[r] !== 1 && t.refCount(r) > 0) out.push({ piece: t.piece.id, table: t.name, row: r, why: "still-referenced" }); }
+      for (let i = 0; i < ac.logLen; i++) { const r = ac.logRows[i]; if (a[r] !== 1 && t.refCount(r) > 0) out.push({ block: t.block.id, table: t.name, row: r, why: "still-referenced" }); }
     }
-    for (const p of this._pieces.values()) {
+    for (const p of this._genCame) {
       if (p._bornGen !== g) continue;
-      for (const t of p.tables.values()) for (let r = 0; r < t._cap; r++) if (!t.alive(r) && t.refCount(r) > 0) out.push({ piece: p.id, table: t.name, row: r, why: "still-referenced" });
+      for (const t of p.tables.values()) for (let r = 0; r < t._cap; r++) if (!t.alive(r) && t.refCount(r) > 0) out.push({ block: p.id, table: t.name, row: r, why: "still-referenced" });
     }
     // 经成批改碰过的格（第十二节第 5 条、第十四节红四）：不是 NaN；标成「没有」的值必须是 0（拦手里留着裸数组绕过去写的）。
     for (const v of this._touches) {
       const t = v._table, c = v._col;
-      if (!c.active || !t.piece._live) continue;
+      if (!c.active || !t.block._live) continue;
       const d = c.data!, w = c.width, has = c.has;
       for (const r of v.rows) {
         if (!t.alive(r)) continue;
         if (has && has[r] !== 1) {
-          for (let k = 0; k < w; k++) if (!Object.is(d[r * w + k], 0)) { out.push({ piece: t.piece.id, table: t.name, row: r, column: c.name, why: "has-but-value" }); break; }
+          for (let k = 0; k < w; k++) if (!Object.is(d[r * w + k], 0)) { out.push({ block: t.block.id, table: t.name, row: r, column: c.name, why: "has-but-value" }); break; }
           continue;
         }
-        for (let k = 0; k < w; k++) if (!Number.isFinite(d[r * w + k])) { out.push({ piece: t.piece.id, table: t.name, row: r, column: c.name, why: "nan" }); break; }
+        for (let k = 0; k < w; k++) if (!Number.isFinite(d[r * w + k])) { out.push({ block: t.block.id, table: t.name, row: r, column: c.name, why: "nan" }); break; }
       }
     }
     return out;
@@ -435,9 +540,9 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
       }
       if (cols || crs.length) recs.push({ table: t, cols, cells: crs });
     }
-    const pieces = this._piecesGen === g && this._piecesAtGenStart && !sameMap(this._piecesAtGenStart, this._pieces) ? this._piecesAtGenStart : null;
-    if (!recs.length && !pieces && !counts) return null;
-    return { pieces, tables: recs, counts, cells };
+    const blocks = this._genCame.size || this._genGone.size ? { came: [...this._genCame], gone: [...this._genGone] } : null;
+    if (!recs.length && !blocks && !counts) return null;
+    return { blocks, tables: recs, counts, cells };
   }
 
   /**
@@ -446,42 +551,42 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
    */
   private _applyRecord(rec: TablesRecord): TablesRecord {
     const dir = this._flipDir;
-    const before = this._pieces;
     const done: TableRec[] = [];
-    let piecesSwapped = false;
+    let blocksSwapped = false;
     try {
-      if (rec.pieces) { const cur = this._pieces; this._setPieces(rec.pieces); rec.pieces = cur; piecesSwapped = true; }
+      if (rec.blocks) { this._flipBlocks(rec.blocks); blocksSwapped = true; }
       for (let i = 0; i < rec.tables.length; i++) {
         const tr = rec.tables[i];
-        if (dir && this._testFault) this._testFault({ kind: dir, table: `${tr.table.piece.id}/${tr.table.name}`, nth: i });
+        if (dir && this._testFault) this._testFault({ kind: dir, table: `${tr.table.block.id}/${tr.table.name}`, nth: i });
         flipTable(tr, false);
         done.push(tr);
       }
     } catch (e) {
       try {
         for (let i = done.length - 1; i >= 0; i--) flipTable(done[i], true);
-        if (piecesSwapped) { const cur = this._pieces; this._setPieces(rec.pieces!); rec.pieces = cur; }
+        if (blocksSwapped) this._flipBlocks(rec.blocks!);
       } catch (e2) {
         throw new Error(`undo/redo failed part way and rolling it back failed too; the tables are not trustworthy (${e2 instanceof Error ? e2.message : String(e2)})`);
       }
       throw new FlipRolledBack(e);
     }
-    if (dir) this._flipChanges = this._recordChanges(dir, rec, before);
+    if (dir) this._flipChanges = this._recordChanges(dir, rec);
     return rec;
   }
 
   /** 翻完一份记录之后：记录里放的是翻之前的值（同形的旧值），拿它对现在。 */
-  private _recordChanges(why: "undo" | "redo", rec: TablesRecord, before: ReadonlyMap<string, Piece>): Changes {
-    const pd = piecesDiff(before, this._pieces);
-    const was = new Set(before.values());
+  private _recordChanges(why: "undo" | "redo", rec: TablesRecord): Changes {
+    // 翻过之后 rec.blocks.came = 这一下放回来的，gone = 这一下拿掉的。
+    const added = rec.blocks ? rec.blocks.came.slice() : [], removed = rec.blocks ? rec.blocks.gone.slice() : [];
+    const justCame = new Set(added);
     const tables = new Map<Table, TableChanges>();
     for (const tr of rec.tables) {
       const t = tr.table;
-      if (!t.piece._live || !was.has(t.piece)) continue;
+      if (!t.block._live || justCame.has(t.block)) continue;
       const tc = tableChanges(t, tr.cells, tr.cols, false);
       if (tc) tables.set(t, tc);
     }
-    return { why, tables, piecesAdded: pd.added, piecesRemoved: pd.removed };
+    return { why, tables, blocksAdded: added, blocksRemoved: removed };
   }
 
   // ───────────── 时间线要的 ─────────────
@@ -515,15 +620,16 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
 
   // ───────────── 开发模式的影子比对（答 4 第 4 层）─────────────
 
-  private _liveTables(): Table[] { const out: Table[] = []; for (const p of this._pieces.values()) for (const t of p.tables.values()) out.push(t); return out; }
+  private _liveTables(): Table[] { const out: Table[] = []; for (const p of this._blocks.values()) for (const t of p.tables.values()) out.push(t); return out; }
 
   private _devRefresh(): void {
     this._shadow = new Map();
-    for (const t of this._liveTables()) {
-      const cols = new Map<Column, ColShadow>();
-      for (const c of t._allColumns()) cols.set(c, { num: c.data ? (c.data.slice() as Store) : null, vals: c.vals ? c.vals.slice() : null, has: c.has ? c.has.slice() : null });
-      this._shadow.set(t, { cap: t._cap, cols });
-    }
+    for (const t of this._liveTables()) this._shadowTable(t);
+  }
+  private _shadowTable(t: Table): void {
+    const cols = new Map<Column, ColShadow>();
+    for (const c of t._allColumns()) cols.set(c, { num: c.data ? (c.data.slice() as Store) : null, vals: c.vals ? c.vals.slice() : null, has: c.has ? c.has.slice() : null });
+    this._shadow.set(t, { cap: t._cap, cols });
   }
 
   /** 表和上一次发布时的影子逐格比。allowCaptured = 这一代扣过的格可以变（落定时）；其余一律不许变（死行的格也一样：加行、删行都整行扣过）。 */
@@ -531,7 +637,15 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     const retired = this._retired;
     this._retired = [];
     for (const x of retired) {
-      for (let i = 0; i < x.arr.length; i++) if (!Object.is(x.arr[i], x.copy[i])) throw new Error(`unrecorded write (${when}): piece ${x.t.piece.id} table ${x.t.name} column ${x.column} was written through an array the table replaced when it grew (index ${i}); fetch col() / touch again after the table grows`);
+      for (let i = 0; i < x.arr.length; i++) if (!Object.is(x.arr[i], x.copy[i])) throw new Error(`unrecorded write (${when}): block ${x.t.block.id} table ${x.t.name} column ${x.column} was written through an array the table replaced when it grew (index ${i}); fetch col() / touch again after the table grows`);
+    }
+    for (const p of this._blocks.values()) {
+      if (!p.bytes) continue;
+      const copy = this._bytesShadow.get(p);
+      if (!copy) continue;
+      const b = p.bytes;
+      if (b.length !== copy.length) throw new Error(`unrecorded write (${when}): bytes block ${p.id} changed length after it was handed over; replace it with replaceBytes()`);
+      for (let i = 0; i < b.length; i++) if (b[i] !== copy[i]) throw new Error(`unrecorded write (${when}): bytes block ${p.id} was changed in place at byte ${i}; its bytes belong to the doc once handed over, replace them with replaceBytes()`);
     }
     for (const t of this._liveTables()) {
       const sh = this._shadow.get(t);
@@ -547,7 +661,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
           if (!diff && s.has && s.has[r] !== c.has![r]) diff = true;
           if (!diff) continue;
           if (allowCaptured && t._captured(c, r)) continue;
-          throw new Error(`unrecorded write (${when}): piece ${t.piece.id} table ${t.name} column ${c.name} row ${r} changed without going through the table (a raw array write?)`);
+          throw new Error(`unrecorded write (${when}): block ${t.block.id} table ${t.name} column ${c.name} row ${r} changed without going through the table (a raw array write?)`);
         }
       }
     }
@@ -558,11 +672,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** 完整自检（开发和测试用；正式运行不在热路径上调）。 */
   selfCheck(): Issue[] {
     const out: Issue[] = [];
-    for (const p of this._pieces.values()) {
-      const counts = new Map<Table, Int32Array>();
-      for (const t of p.tables.values()) t._countRefs(counts);
-      for (const t of p.tables.values()) t._selfCheck(out, t._rc ? (counts.get(t) ?? new Int32Array(t._cap)) : null);
-    }
+    for (const p of this._blocks.values()) blockSelfCheck(p, out);
     return out;
   }
 
@@ -574,30 +684,28 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   }
 
   /** 测试用：下一次撤销 / 重做要翻的那一步的记录里有多少（格数、几张表、几处换了列）。没有 = null。 */
-  debugRecordStats(dir: "undo" | "redo"): { cells: number; tables: number; structure: number; pieces: boolean; counts: boolean } | null {
+  debugRecordStats(dir: "undo" | "redo"): { cells: number; tables: number; structure: number; blocks: boolean; counts: boolean } | null {
     const s = this.timeline._peekKernel(dir);
     if (!s) return null;
     const rec = s.entries.find((e) => e.c === this._comp)?.data as TablesRecord | undefined;
     if (!rec) return null;
-    return { cells: rec.cells, tables: rec.tables.length, structure: rec.tables.filter((t) => t.cols).length, pieces: !!rec.pieces, counts: rec.counts };
+    return { cells: rec.cells, tables: rec.tables.length, structure: rec.tables.filter((t) => t.cols).length, blocks: !!rec.blocks, counts: rec.counts };
   }
 }
 
 // ───────────── 小工具 ─────────────
 
+/** 一块的完整自检（Doc.selfCheck、装载时共用）。 */
+function blockSelfCheck(p: Block, out: Issue[]): void {
+  const counts = new Map<Table, Int32Array>();
+  for (const t of p.tables.values()) t._countRefs(counts);
+  for (const t of p.tables.values()) t._selfCheck(out, t._rc ? (counts.get(t) ?? new Int32Array(t._cap)) : null);
+}
+
 function sameList(a: readonly Column[], b: readonly Column[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
-}
-function sameMap(a: Map<string, Piece>, b: Map<string, Piece>): boolean {
-  if (a.size !== b.size) return false;
-  const ia = a.entries(), ib = b.entries();
-  for (;;) {
-    const x = ia.next(), y = ib.next();
-    if (x.done || y.done) return !!x.done && !!y.done;
-    if (x.value[0] !== y.value[0] || x.value[1] !== y.value[1]) return false;
-  }
 }
 /** 一列这一代的日志，当成一串旧值。 */
 function logOf(c: Column): OldCells { return { col: c, n: c.logLen, rows: c.logRows, num: c.logNum, vals: c.logVals, has: c.logHas }; }
@@ -613,10 +721,10 @@ function flipTable(tr: TableRec, back: boolean): void {
   }
   t._fixEnd();
 }
-/** 这一步碰没碰工作台以外的加工件（写了它的表，或者加了 / 删了它）。 */
-function recordTouchesDoc(rec: TablesRecord, before: ReadonlyMap<string, Piece>, after: ReadonlyMap<string, Piece>): boolean {
-  for (const tr of rec.tables) if (tr.table.piece.kind !== WORKBENCH_KIND) return true;
-  if (rec.pieces) { const pd = piecesDiff(before, after); for (const p of [...pd.added, ...pd.removed]) if (p.kind !== WORKBENCH_KIND) return true; }
+/** 这一步碰没碰工件（写了工作台以外某一块的表，或者加了 / 删了这样的块）。 */
+function recordTouchesDoc(rec: TablesRecord): boolean {
+  for (const tr of rec.tables) if (tr.table.block.kind !== WORKBENCH_KIND) return true;
+  if (rec.blocks) for (const p of [...rec.blocks.came, ...rec.blocks.gone]) if (p.kind !== WORKBENCH_KIND) return true;
   return false;
 }
 function copyEntries(c: Column, keep: number[]): CellRec {
@@ -636,16 +744,12 @@ function copyEntries(c: Column, keep: number[]): CellRec {
   return { col: c, n, rows, num, vals, has };
 }
 /**
- * 一份记录占多少字节（配额看它）。加工件整份进出的：记录手里攥着整份（删掉的那份只活在记录里；加进来的那份撤销之后也是），
+ * 一份记录占多少字节（配额看它）。块整份进出的：记录手里攥着整份（删掉的那份只活在记录里；加进来的那份撤销之后也是），
  * 按两边不一样的那几份的全部列算——不算的话删一大份几何在配额眼里是白拿的（刀 2 补的）。
  */
-function recordBytes(rec: TablesRecord, live: ReadonlyMap<string, Piece>): number {
+function recordBytes(rec: TablesRecord): number {
   let sum = 0;
-  if (rec.pieces) {
-    const a = new Set(rec.pieces.values()), b = new Set(live.values());
-    for (const p of a) if (!b.has(p)) sum += p._heldBytes();
-    for (const p of b) if (!a.has(p)) sum += p._heldBytes();
-  }
+  if (rec.blocks) for (const p of [...rec.blocks.came, ...rec.blocks.gone]) sum += p._heldBytes();
   for (const tr of rec.tables) {
     for (const cr of tr.cells) sum += cr.rows.byteLength + (cr.num ? cr.num.byteLength : 0) + (cr.vals ? cr.vals.length * 16 : 0) + (cr.has ? cr.has.byteLength : 0);
     if (tr.cols) for (const c of tr.cols) if (!tr.table._cols.includes(c)) sum += c.data ? c.data.byteLength : (c.vals ? c.vals.length * 16 : 0);

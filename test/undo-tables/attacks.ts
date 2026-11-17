@@ -1,14 +1,14 @@
-// test/tables/attacks.ts —— 攻击清单（数据）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// test/undo-tables/attacks.ts —— 攻击清单（数据）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 条目照施工单 ai-docs/20261117-episode2-base-workorder.md「附：攻击清单第一批」和「附二」（以附二为准），编号沿用。
 // 刀 1 = 「表和令牌」那一组（1–16）+ 附二里和这一半有关的 33、36、38 前半、40、41、44；
 //        机制这一刀已经有了的 24（还被指着的行删不掉）、34（GUID 重复自检报出来）也落了。
 // 刀 1 之后修三处（施工单第十三节，统筹 11-17）：第 6 条记录的格数跟着改（删行整行扣）；第 24 条去掉占位那一段、第 41 条改问 guid
-//   （底座不认识占位，absent 是普通的一列真假）；第 40 条扩成列出所有让视图失效的情况；新加 49–52。
+//   （lib/undo-tables 不认识占位，absent 是普通的一列真假）；第 40 条扩成列出所有让视图失效的情况；新加 49–52。
 // 刀 2（施工单第十四节）= 撤销栈那一组 17–23、35、39、45、46 + 红四落成数据的 53、54；第 40 条收成一句规矩、补了三种写法。
 // 别的条目（文件）在刀 3 往这里接着加。一条 = 名字 + 准备 + 一串操作 + 专门查的事；跑法见 attack-runner.ts。
 // 写法规矩：清单只许补、不许删；随机那一段找到的红，由统筹决定要不要加进来（小弟不自己加）。
 
-import type { TableDecl } from "../../lib/tables/index.ts";
+import type { TableDecl } from "../../lib/undo-tables/index.ts";
 import type { AttackCase, AttackOp } from "./attack-runner.ts";
 
 export const G = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -26,7 +26,7 @@ export const POINTS: TableDecl = {
     { name: "lift", type: "f64", optional: true },
   ],
 };
-/** 实体：GUID 表，指着自己（父亲）和点（锚点）。absent 照契约第三稿写成普通的一列真假（底座不认识占位，第十三节红二）。 */
+/** 实体：GUID 表，指着自己（父亲）和点（锚点）。absent 照契约第三稿写成普通的一列真假（lib/undo-tables 不认识占位，第十三节红二）。 */
 export const ENTITIES: TableDecl = {
   name: "entities", guid: true, columns: [
     { name: "absent", type: "bool" },
@@ -39,7 +39,7 @@ export const ENTITIES: TableDecl = {
 /** 准备：4 个点 a b c d、2 个实体 e1（根）e2（父亲 e1、锚点 a）。落定之后：a 被指 1 处，e1 被指 1 处。 */
 export const SETUP: readonly AttackOp[] = [
   { do: "begin", command: "setup" },
-  { do: "piece", tables: [POINTS, ENTITIES] },
+  { do: "block", tables: [POINTS, ENTITIES] },
   { do: "add", table: "points", as: "a", values: { position: [1, 2, 3], weight: 0.5, tag: 7, flag: 1, level: 200, label: "点 a", loop: [1, 2, 3], lift: 0.5 } },
   { do: "add", table: "points", as: "b", values: { position: [4, 5, 6], tag: -3, label: "b" } },
   { do: "add", table: "points", as: "c", values: { position: [7, 8, 9], label: "c 🐱", loop: [4] } },
@@ -49,15 +49,15 @@ export const SETUP: readonly AttackOp[] = [
   { do: "commit" },
 ];
 
-/** 准备之二：再加一个加工件 q（一张点表、一个点 qa）——跨两个加工件、三张表的那几条用。 */
+/** 准备之二：再加一块 q（一张点表、一个点 qa）——跨两块、三张表的那几条用。 */
 export const SETUP_Q: readonly AttackOp[] = [
   ...SETUP,
   { do: "begin", command: "setup q" },
-  { do: "piece", id: "q", tables: [POINTS] },
-  { do: "add", piece: "q", table: "points", as: "qa", values: { position: [0, 0, 0], label: "qa" } },
+  { do: "block", id: "q", tables: [POINTS] },
+  { do: "add", block: "q", table: "points", as: "qa", values: { position: [0, 0, 0], label: "qa" } },
   { do: "commit" },
 ];
-/** 工作台加工件里的选区（第 35 条）。 */
+/** 工作台那一块里的选区（第 35 条）。 */
 export const SELECTION: TableDecl = { name: "selection", guid: false, columns: [{ name: "point", type: "i32" }] };
 
 const P = "points", E = "entities";
@@ -605,7 +605,7 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "weight", type: "f64" } }, match: "already exists", untouched: true },
       { do: "expectThrow", op: { do: "addColumn", table: E, decl: { name: "guid", type: "guid" } }, match: "comes with guid tables", untouched: true },
       { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "bad name", type: "f64" } }, match: "name must match", untouched: true },
-      { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "r", type: "i32", ref: "nowhere", optional: true } }, match: "not a table of piece", untouched: true },
+      { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "r", type: "i32", ref: "nowhere", optional: true } }, match: "not a table of block", untouched: true },
       { do: "expectThrow", op: { do: "addColumn", table: E, decl: { name: "r", type: "i32", ref: "points" } }, match: "non-optional ref", untouched: true },
       { do: "expectThrow", op: { do: "removeColumn", table: P, column: "nope" }, match: "no column", untouched: true },
       { do: "expectThrow", op: { do: "removeColumn", table: E, column: "guid" }, match: "cannot be removed", untouched: true },
@@ -775,14 +775,14 @@ export const ATTACKS: readonly AttackCase[] = [
 
   // ───────────── 刀 2：撤销栈、计数、改过了没有、变动清单（施工单第六节、附二；第十四节）─────────────
   {
-    id: 17, name: "一步跨三张表（两个加工件）",
+    id: 17, name: "一步跨三张表（两块）",
     checks: "撤销是整步的：三张表一起回去；重做一起回来；落定、撤销、重做的变动清单里正好这三张表；host 跟着撤销走（撤销交回开一步时的、重做交回落定时的）",
     setup: SETUP_Q, ops: [
       { do: "mark", as: "before" },
       { do: "begin", host: { sel: ["a"] } },
       { do: "set", table: P, column: "position", row: "a", value: [5, 5, 5] },
       { do: "set", table: E, column: "name", row: "e2", value: "改了" },
-      { do: "add", piece: "q", table: P, as: "qb", values: { label: "qb" } },
+      { do: "add", block: "q", table: P, as: "qb", values: { label: "qb" } },
       { do: "commit", hostAfter: { sel: ["qb"] } },
       { do: "expectChanges", changes: { why: "commit", tables: { "p/points": { rows: ["a"], columns: ["position"] }, "p/entities": { rows: ["e2"], columns: ["name"] }, "q/points": { added: ["qb"] } } } },
       { do: "mark", as: "after" },
@@ -804,7 +804,7 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "begin" },
       { do: "set", table: P, column: "position", row: "a", value: [5, 5, 5] },
       { do: "delete", table: E, row: "e2" },
-      { do: "set", piece: "q", table: P, column: "label", row: "qa", value: "改了" },
+      { do: "set", block: "q", table: P, column: "label", row: "qa", value: "改了" },
       { do: "commit" },
       { do: "mark", as: "after" },
       { do: "expectPosition", position: 3 },
@@ -911,7 +911,7 @@ export const ATTACKS: readonly AttackCase[] = [
   },
   {
     id: 22, name: "撤销、重做之后看计数",
-    checks: "被翻的那一步动过的列、它的表、加工件、整个文件的计数比之前大（不倒退）；没碰过的列、表、加工件的计数不变；删行的那一步翻过来，这张表每一列都算变了",
+    checks: "被翻的那一步动过的列、它的表、块、整个文件的计数比之前大（不倒退）；没碰过的列、表、块的计数不变；删行的那一步翻过来，这张表每一列都算变了",
     setup: SETUP_Q, ops: [
       { do: "begin" },
       { do: "set", table: P, column: "position", row: "a", value: [5, 5, 5] },
@@ -933,7 +933,7 @@ export const ATTACKS: readonly AttackCase[] = [
   },
   {
     id: 23, name: "每一次发布的变动清单",
-    checks: "落定、取消、退回、撤销、重做各一份，和前后逐格比出来的一致（跑法每一步都自动比；这里另写死几份期望互相印证）：写回原值的格不算；删了列又加回一个同名的 = 两边都有这个名字；加工件进出只列加工件",
+    checks: "落定、取消、退回、撤销、重做各一份，和前后逐格比出来的一致（跑法每一步都自动比；这里另写死几份期望互相印证）：写回原值的格不算；删了列又加回一个同名的 = 两边都有这个名字；整块进出只列块",
     setup: SETUP, ops: [
       { do: "begin" },
       { do: "set", table: P, column: "position", row: "a", value: [0, 0, 1] },
@@ -970,28 +970,28 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "commit" },
       { do: "expectChanges", changes: { why: "commit", tables: { "p/points": { columnsAdded: ["tag"], columnsRemoved: ["tag"] } } } },
       { do: "begin" },
-      { do: "piece", id: "q", tables: [POINTS] },
-      { do: "add", piece: "q", table: P, values: { label: "qa" } },
+      { do: "block", id: "q", tables: [POINTS] },
+      { do: "add", block: "q", table: P, values: { label: "qa" } },
       { do: "commit" },
-      { do: "expectChanges", changes: { why: "commit", piecesAdded: ["q"] } },
+      { do: "expectChanges", changes: { why: "commit", blocksAdded: ["q"] } },
       { do: "begin" },
-      { do: "removePiece", id: "q" },
+      { do: "removeBlock", id: "q" },
       { do: "commit" },
-      { do: "expectChanges", changes: { why: "commit", piecesRemoved: ["q"] } },
+      { do: "expectChanges", changes: { why: "commit", blocksRemoved: ["q"] } },
       { do: "undo" },
-      { do: "expectChanges", changes: { why: "undo", piecesAdded: ["q"] } },
+      { do: "expectChanges", changes: { why: "undo", blocksAdded: ["q"] } },
     ],
   },
   {
     id: 35, name: "存盘 → 只改选区的一步 → 撤销它",
-    checks: "只碰了工作台加工件的步进栈，但不算改过、整个文件的计数不动；撤销、重做它还是没改过；上层说算数、一张表都没写的步同样；选区和真东西一起改的步算改过",
-    setup: [...SETUP, { do: "begin" }, { do: "piece", id: "wb", kind: "workbench", tables: [SELECTION] }, { do: "commit" }],
+    checks: "只碰了工作台那一块的步进栈，但不算改过、整个文件的计数不动；撤销、重做它还是没改过；上层说算数、一张表都没写的步同样；选区和真东西一起改的步算改过",
+    setup: [...SETUP, { do: "begin" }, { do: "block", id: "wb", kind: "workbench", tables: [SELECTION] }, { do: "commit" }],
     ops: [
       { do: "save" },
       { do: "expectDirty", dirty: false },
       { do: "markVersions", as: "v" },
       { do: "begin" },
-      { do: "add", piece: "wb", table: "selection", as: "s1", values: { point: 0 } },
+      { do: "add", block: "wb", table: "selection", as: "s1", values: { point: 0 } },
       { do: "commit" },
       { do: "expectSteps", count: 3 },
       { do: "expectDirty", dirty: false },
@@ -1008,7 +1008,7 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "expectDirty", dirty: false },
       { do: "redo" },
       { do: "begin" },
-      { do: "set", piece: "wb", table: "selection", column: "point", row: "s1", value: 1 },
+      { do: "set", block: "wb", table: "selection", column: "point", row: "s1", value: 1 },
       { do: "set", table: P, column: "position", row: "a", value: [0, 0, 0] },
       { do: "commit" },
       { do: "expectDirty", dirty: true },
@@ -1041,7 +1041,7 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "begin" }, { do: "set", table: P, column: "weight", row: "a", value: 1 }, { do: "commit" },
       { do: "begin" }, { do: "set", table: P, column: "weight", row: "a", value: 2 }, { do: "commit" },
       { do: "begin" }, { do: "set", table: P, column: "weight", row: "a", value: 3 }, { do: "commit" },
-      // 配额 = 三步半：准备那一步（整份加工件，比一步大得多）先被丢掉
+      // 配额 = 三步半：准备那一步（整块，比一步大得多）先被丢掉
       { do: "quotaSteps", steps: 3.5 },
       { do: "expectEvicted", count: 1 },
       { do: "expectSteps", count: 3 },
@@ -1094,35 +1094,35 @@ export const ATTACKS: readonly AttackCase[] = [
     ],
   },
   {
-    id: 46, name: "加一个加工件（一份新几何）、写它、撤销、重做",
-    checks: "撤销 → 加工件没了；重做 → 回来，逐格一样；分两步（先加空的、再写）也一样；删掉加工件再撤销，整份原样回来",
+    id: 46, name: "加一块（一份新几何）、写它、撤销、重做",
+    checks: "撤销 → 这一块没了；重做 → 回来，逐格一样；分两步（先加空的、再写）也一样；删掉这一块再撤销，整份原样回来",
     setup: SETUP, ops: [
       { do: "begin" },
-      { do: "piece", id: "q", tables: [POINTS, ENTITIES] },
-      { do: "add", piece: "q", table: P, as: "qa", values: { position: [1, 1, 1], label: "qa" } },
-      { do: "add", piece: "q", table: P, as: "qb", values: { position: [2, 2, 2], lift: 3 } },
-      { do: "add", piece: "q", table: E, as: "qe", values: { guid: G(40), name: "qe", anchor: { ref: "qa" } } },
+      { do: "block", id: "q", tables: [POINTS, ENTITIES] },
+      { do: "add", block: "q", table: P, as: "qa", values: { position: [1, 1, 1], label: "qa" } },
+      { do: "add", block: "q", table: P, as: "qb", values: { position: [2, 2, 2], lift: 3 } },
+      { do: "add", block: "q", table: E, as: "qe", values: { guid: G(40), name: "qe", anchor: { ref: "qa" } } },
       { do: "commit" },
       { do: "mark", as: "withQ" },
       { do: "undo" },
-      { do: "expectPiece", id: "q", exists: false },
-      { do: "expectChanges", changes: { why: "undo", piecesRemoved: ["q"] } },
+      { do: "expectBlock", id: "q", exists: false },
+      { do: "expectChanges", changes: { why: "undo", blocksRemoved: ["q"] } },
       { do: "redo" },
-      { do: "expectPiece", id: "q", exists: true },
+      { do: "expectBlock", id: "q", exists: true },
       { do: "expectSame", as: "withQ" },
-      { do: "begin" }, { do: "piece", id: "r", tables: [POINTS] }, { do: "commit" },
+      { do: "begin" }, { do: "block", id: "r", tables: [POINTS] }, { do: "commit" },
       { do: "begin" },
-      { do: "add", piece: "r", table: P, as: "ra", values: { position: [3, 3, 3], loop: [1, 2] } },
+      { do: "add", block: "r", table: P, as: "ra", values: { position: [3, 3, 3], loop: [1, 2] } },
       { do: "commit" },
       { do: "mark", as: "withR" },
       { do: "undo" },
-      { do: "expectPiece", id: "r", exists: true },
+      { do: "expectBlock", id: "r", exists: true },
       { do: "undo" },
-      { do: "expectPiece", id: "r", exists: false },
+      { do: "expectBlock", id: "r", exists: false },
       { do: "redo" }, { do: "redo" },
       { do: "expectSame", as: "withR" },
-      { do: "begin" }, { do: "removePiece", id: "q" }, { do: "commit" },
-      { do: "expectPiece", id: "q", exists: false },
+      { do: "begin" }, { do: "removeBlock", id: "q" }, { do: "commit" },
+      { do: "expectBlock", id: "q", exists: false },
       { do: "undo" },
       { do: "expectSame", as: "withR" },
     ],

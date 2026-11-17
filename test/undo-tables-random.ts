@@ -1,11 +1,11 @@
-// test/tables-random.ts —— 底座表和令牌的随机那一段（第 2 集刀 1）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// test/undo-tables-random.ts —— 数据层 lib/undo-tables 的表和令牌：随机那一段（第 2 集刀 1）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 施工单 ai-docs/20261117-episode2-base-workorder.md 第八节：单独的一段，不算标准测试；每次只花几秒，种子每次新抽一个并打印，
 // 靠很多次运行攒覆盖率；种子不从本机的钟来（这台机器的钟会被往回拨）。每次跑完标准测试、要提交之前顺手跑一次。
 // 红了：拿打印出来的种子重放，把种子和缩到最短的那串操作报统筹（由统筹决定加不加进攻击清单；小弟不自己加、不先修）。
 //
-//   node test/tables-random.ts                      新抽种子，跑约 3 秒
-//   node test/tables-random.ts --seconds=10
-//   node test/tables-random.ts --seed=123456789 --case=17   重放那一个案子（再缩一次）
+//   node test/undo-tables-random.ts                      新抽种子，跑约 3 秒
+//   node test/undo-tables-random.ts --seconds=10
+//   node test/undo-tables-random.ts --seed=123456789 --case=17   重放那一个案子（再缩一次）
 //
 // 每一个案子：攻击清单的准备（SETUP）→ 随机一串操作（按现在的样子挑：加行、删行、改格、成批改、加列删列、退回、落定、取消、撤销、重做，
 // 也故意给不合的值、指没活着的行）→ 没关的那一步取消 → 全部撤销、全部重做逐格比。每一步之后查：
@@ -19,9 +19,9 @@
 //   ⑥ 改过了没有两头都对：模型记着每个位置的内容（进栈的步清单不空 = 新内容，空 = 和下面那一格一样），存盘记下那一格，现在的那一格 ≠ 存盘的 = 改过
 //   ⑦ 翻到一半出错：表一格没变、游标没动、改过没有没变
 
-import { CommitRefusedError, StepFlipError, type ColumnDecl, type Table } from "../lib/tables/index.ts";
-import { CheckFailed, Ctx, RunnerError, describeIssue, firstDiff, snapshot, undoRedoAll, type AttackOp } from "./tables/attack-runner.ts";
-import { G, SETUP } from "./tables/attacks.ts";
+import { CommitRefusedError, StepFlipError, type ColumnDecl, type Table } from "../lib/undo-tables/index.ts";
+import { CheckFailed, Ctx, RunnerError, describeIssue, firstDiff, snapshot, undoRedoAll, type AttackOp } from "./undo-tables/attack-runner.ts";
+import { G, SETUP } from "./undo-tables/attacks.ts";
 
 type RandOp = AttackOp | { do: "bulkAdd"; table: string; n: number } | { do: "bulkDelete"; table: string; every: number; from: number }
   | { do: "faulty"; dir: "undo" | "redo"; nth: number };
@@ -287,7 +287,7 @@ function applyOne(ctx: Ctx, op: RandOp, m: Model, i: number): Red | null {
           for (const k of [...m.keys.keys()]) if (k >= abs) m.keys.delete(k);
           m.states.set(abs, now);
           const ch = ctx.lastChanges!;
-          const touched = ch.tables.size > 0 || ch.piecesAdded.length > 0 || ch.piecesRemoved.length > 0;
+          const touched = ch.tables.size > 0 || ch.blocksAdded.length > 0 || ch.blocksRemoved.length > 0;
           m.keys.set(abs, touched ? m.keySeq++ : m.keys.get(abs - 1)!);
         }
         m.stepStart = null; break;
@@ -347,7 +347,7 @@ const master = opt("seed") !== undefined ? Number(opt("seed")) >>> 0 : freshSeed
 const only = opt("case") !== undefined ? Number(opt("case")) : null;
 const seconds = Number(opt("seconds") ?? 3);
 
-console.log(`tables-random: seed ${master}${only !== null ? ` case ${only}` : ""}（重放：node test/tables-random.ts --seed=${master} --case=<案子号>）`);
+console.log(`undo-tables-random: seed ${master}${only !== null ? ` case ${only}` : ""}（重放：node test/undo-tables-random.ts --seed=${master} --case=<案子号>）`);
 const t0 = performance.now();
 let cases = 0, opsRun = 0;
 let red: { k: number; r: Red; ops: RandOp[]; quota: number | undefined } | null = null;
@@ -367,10 +367,10 @@ for (let k = only ?? 0; ; k++) {
 }
 const secs = ((performance.now() - t0) / 1000).toFixed(1);
 if (!red) {
-  console.log(`tables-random: 绿 · ${cases} 个案子 · ${opsRun} 步 · ${secs} 秒`);
+  console.log(`undo-tables-random: 绿 · ${cases} 个案子 · ${opsRun} 步 · ${secs} 秒`);
   console.log(`  走到的：进栈 ${seen.pushed} · 落定没进栈 ${seen.notPushed} · 撤销 ${seen.undo} · 重做 ${seen.redo} · 翻到一半出错翻回去 ${seen.flipRolledBack} · 存盘 ${seen.save} · 没改过的时刻 ${seen.cleanAfterSave}（存盘那一下以外）· 配额丢步 ${evictedTotal} · 比过的变动清单 ${seen.changesChecked}`);
 } else {
-  console.log(`tables-random: 红 · seed ${master} case ${red.k} · 第 ${red.r.at} 步 · [${red.r.tag}] ${red.r.msg}`);
+  console.log(`undo-tables-random: 红 · seed ${master} case ${red.k} · 第 ${red.r.at} 步 · [${red.r.tag}] ${red.r.msg}`);
   const short = shrink(red.ops, red.quota, red.r.tag, 20000);
   const again = runCase(short, red.quota);
   console.log(`缩到 ${short.length} 步（准备 = 攻击清单的 SETUP；撤销栈配额 ${red.quota ?? "默认"}）：[${again?.tag}] ${again?.msg}`);

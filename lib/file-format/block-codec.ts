@@ -1,0 +1,339 @@
+// lib/file-format/block-codec.ts —— 一块（common、一棵树）⇄ 一份 .safetensors 的字节（第 2 集刀 3）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 契约第三稿第三节 + 第一稿第三节的写法；施工单第十二节第 7 条（省列）、第十六节「写」、第十九节第 5 条（ref. / range. 写进说明）。
+//
+// 写（encodeTablesBlock）：只读表，不改表（第 62 条）。
+// · 去掉空位、行号按原来的先后排紧，本块里的引用跟着换（第 25 条）。
+// · 没人指着的占位行不写（第 56 条）。零行的表一个数组都不写（第 26 条）。
+// · 一列 = 一个或几个数组，名字 `<表>.<列>`：数 / 真假 = 一个数组（width > 1 → [行, width]）；文字 = `.bytes` + `.end`；
+//   一串整数 = `.data` + `.end`；GUID = [行, 16] 的 U8；可以没有的另有 `.has`（[行]）。
+// · 说明：`unit.<数组>`（声明了单位的）、`ref.<数组>` = 指着的表（引用列）、`omitted.<数组>` = 省掉的那个值。
+// · 省列（我定的写法，报统筹）：只省「定长的数 / 真假」数组（含 `.has`），而且整列每个数都等于登记的缺省（fill，没有就是 0；
+//   `.has` 的缺省是 0）。引用列不省（它的 ref. 说明要指着一个真有的数组）；文字、一串整数、GUID 不省。
+//   读的时候以文件里写的值为准（第 47 条），不看登记的缺省。
+// · fileAs i32 的列（位置）存成 I32：不是整数或者超出 32 位 = 存不了，点名哪一块哪张表哪一列哪一行（第 38 条）。
+//   −0 在整数格里就是 0（整数没有负零）：存成 0，读回来是 0。
+// 读（decodeTablesBlock）：
+// · 每个声明了的数组要么在、要么说明里写了 omitted；一张表一个都没有 = 零行（第 26 条）；只缺几个 = 报错（第 43 条）。
+// · 数的种类、形状、行数逐个核；unit. / ref. 和声明不一样 = 报错（文件就是语义，不替人换算）。
+// · 不认识的数组、不认识的说明 = 不理，进「没理的东西」的名单（第 27 条）。
+// · 引用的范围、「没有」的格里有没有值，由 lib/undo-tables 装载时的自检查（Doc.loadBlock）。
+// 本文件只 import lib/undo-tables、lib/binary-layout 和本目录。
+
+import type { LoadColumn, LoadTable, Block, Table, TableDecl, ColumnDecl } from "../undo-tables/index.ts";
+import { readSafetensors, writeSafetensors, type Tensor, type TensorData } from "../binary-layout/index.ts";
+import { BLOCK_TABLES } from "./decls.ts";
+
+/** 这一块读不了 / 存不了：明说哪一块、哪个数组、为什么。 */
+export class BlockFormatError extends Error {
+  constructor(message: string) { super(message); this.name = "BlockFormatError"; }
+}
+
+// ───────────── GUID ─────────────
+
+export function guidBytes(g: string): Uint8Array {
+  const h = g.replace(/-/g, "");
+  if (!/^[0-9a-f]{32}$/.test(h)) throw new BlockFormatError(`not a GUID: ${g}`);
+  const b = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) b[i] = parseInt(h.slice(2 * i, 2 * i + 2), 16);
+  return b;
+}
+const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+export function guidText(b: Uint8Array, at = 0): string {
+  let h = "";
+  for (let i = 0; i < 16; i++) { h += HEX[b[at + i]]; if (i === 3 || i === 5 || i === 7 || i === 9) h += "-"; }
+  return h;
+}
+
+// ───────────── 一个数写成说明里的字 ─────────────
+
+/** 说明里的数：−0 写「-0」（String(-0) 是「0」），别的照 String。 */
+export const numText = (x: number): string => (Object.is(x, -0) ? "-0" : String(x));
+function parseNum(s: string, dtype: Tensor["dtype"], what: string): number {
+  const x = s === "-0" ? -0 : Number(s);
+  if (s.trim() !== s || s === "" || !Number.isFinite(x)) throw new BlockFormatError(`${what}: omitted value "${s}" is not a number`);
+  if (dtype === "F64") return x;
+  if (!Number.isInteger(x)) throw new BlockFormatError(`${what}: omitted value "${s}" is not an integer`);
+  if (dtype === "I32" && (x < -2147483648 || x > 2147483647)) throw new BlockFormatError(`${what}: omitted value ${s} is out of range for I32`);
+  if (dtype === "U8" && (x < 0 || x > 255)) throw new BlockFormatError(`${what}: omitted value ${s} is out of range for U8`);
+  if (dtype === "BOOL" && x !== 0 && x !== 1) throw new BlockFormatError(`${what}: omitted value ${s} is not 0 or 1`);
+  return Object.is(x, -0) ? 0 : x;   // 整数没有负零
+}
+
+// ───────────── 每一列在文件里是哪几个数组 ─────────────
+
+type Part = "value" | "has" | "bytes" | "end" | "data";
+interface ArraySpec { readonly table: string; readonly col: ColumnDecl; readonly part: Part; readonly dtype: Tensor["dtype"]; readonly width: number }
+
+const widthOf = (c: ColumnDecl): number => c.width ?? 1;
+const valueDtype = (c: ColumnDecl): Tensor["dtype"] =>
+  c.type === "f64" ? (c.fileAs === "i32" ? "I32" : "F64") : c.type === "i32" ? "I32" : c.type === "u8" || c.type === "guid" ? "U8" : "BOOL";
+const allCols = (t: TableDecl): readonly ColumnDecl[] => (t.guid ? [{ name: "guid", type: "guid" } as ColumnDecl, ...t.columns] : t.columns);
+
+/** 一张表的声明在文件里展开成哪些数组（名字 → 怎么读）。 */
+function arraysOf(t: TableDecl): Map<string, ArraySpec> {
+  const m = new Map<string, ArraySpec>();
+  for (const c of allCols(t)) {
+    const base = `${t.name}.${c.name}`;
+    if (c.type === "text") { m.set(`${base}.bytes`, { table: t.name, col: c, part: "bytes", dtype: "U8", width: 1 }); m.set(`${base}.end`, { table: t.name, col: c, part: "end", dtype: "I32", width: 1 }); }
+    else if (c.type === "ints") { m.set(`${base}.data`, { table: t.name, col: c, part: "data", dtype: "I32", width: 1 }); m.set(`${base}.end`, { table: t.name, col: c, part: "end", dtype: "I32", width: 1 }); }
+    else m.set(base, { table: t.name, col: c, part: "value", dtype: valueDtype(c), width: c.type === "guid" ? 16 : widthOf(c) });
+    if (c.optional) m.set(`${base}.has`, { table: t.name, col: c, part: "has", dtype: "BOOL", width: 1 });
+  }
+  return m;
+}
+const SPECS: Map<string, Map<string, ArraySpec>> = new Map(BLOCK_TABLES.map((t) => [t.name, arraysOf(t)]));
+const ALL_SPECS: Map<string, ArraySpec> = new Map([...SPECS.values()].flatMap((m) => [...m]));
+/** 能省的数组：定长的数 / 真假、不是引用、不是 GUID。 */
+const omittable = (s: ArraySpec): boolean => (s.part === "value" || s.part === "has") && s.col.type !== "guid" && s.col.type !== "text" && s.col.type !== "ints" && !(s.part === "value" && s.col.ref !== undefined);
+/** 登记的缺省（省列只省这个值）。 */
+const defaultOf = (s: ArraySpec): number => (s.part === "has" ? 0 : typeof s.col.fill === "number" ? s.col.fill : 0);
+/** 决定行数的数组：定长的、`.end`。`.bytes` / `.data` 的长度是别的。 */
+const rowShaped = (s: ArraySpec): boolean => s.part !== "bytes" && s.part !== "data";
+
+/** 一块里所有声明了的数组名（目录、点名取用）。 */
+export function knownBlockArray(name: string): boolean { return ALL_SPECS.has(name); }
+
+// ───────────── 写 ─────────────
+
+export interface EncodeOptions { readonly what: string }
+
+/** 内存里的一块 → .safetensors 的字节。只读，不改表。 */
+export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
+  const what = opts.what;
+  const et = p.tables.get("entity");
+  if (!et) throw new BlockFormatError(`${what}: block ${p.id} has no entity table`);
+  // 每张表的行号 → 文件里第几行（-1 = 不写）
+  const remap = new Map<string, Int32Array>();
+  const rows = new Map<string, number[]>();
+  for (const t of p.tables.values()) {
+    const keep: number[] = [];
+    const absent = t.name === "entity" ? t.col("absent") : null;
+    for (let r = 0; r < t.end; r++) {
+      if (!t.alive(r)) continue;
+      if (absent && absent[r] === 1 && t.refCount(r) === 0) continue;   // 没人指着的占位行不写（第 56 条）
+      keep.push(r);
+    }
+    const m = new Int32Array(Math.max(1, t.end)).fill(-1);
+    keep.forEach((r, i) => { m[r] = i; });
+    remap.set(t.name, m);
+    rows.set(t.name, keep);
+  }
+  const tensors = new Map<string, Tensor>();
+  const meta: Record<string, string> = {};
+  for (const t of p.tables.values()) {
+    const keep = rows.get(t.name)!;
+    const n = keep.length;
+    if (n === 0) continue;   // 零行的表不写（第 26 条）
+    const specs = SPECS.get(t.name);
+    if (!specs) throw new BlockFormatError(`${what}: table ${t.name} is not in the contract`);
+    for (const c of t.columns) {
+      const base = `${t.name}.${c.name}`;
+      const at = (k: number) => `${what} table ${t.name} column ${c.name} row ${keep[k]}`;
+      if (c.type === "guid") {
+        const d = new Uint8Array(n * 16);
+        for (let k = 0; k < n; k++) d.set(guidBytes(t.guid(keep[k])), k * 16);
+        tensors.set(base, { dtype: "U8", shape: [n, 16], data: d });
+        continue;
+      }
+      if (c.type === "text") {
+        const enc = new TextEncoder(), parts: Uint8Array[] = [], ends = new Int32Array(n);
+        let len = 0;
+        for (let k = 0; k < n; k++) { const b = enc.encode(t.text(c.name, keep[k])); parts.push(b); len += b.length; ends[k] = len; }
+        const bytes = new Uint8Array(len);
+        let o = 0;
+        for (const b of parts) { bytes.set(b, o); o += b.length; }
+        tensors.set(`${base}.bytes`, { dtype: "U8", shape: [len], data: bytes });
+        tensors.set(`${base}.end`, { dtype: "I32", shape: [n], data: ends });
+      } else if (c.type === "ints") {
+        const ends = new Int32Array(n), flat: number[] = [];
+        for (let k = 0; k < n; k++) {
+          for (const x of t.ints(c.name, keep[k])) { if (!Number.isInteger(x) || x < -2147483648 || x > 2147483647) throw new BlockFormatError(`${at(k)}: ${x} is not a 32-bit integer`); flat.push(x); }
+          ends[k] = flat.length;
+        }
+        tensors.set(`${base}.data`, { dtype: "I32", shape: [flat.length], data: Int32Array.from(flat) });
+        tensors.set(`${base}.end`, { dtype: "I32", shape: [n], data: ends });
+        if (c.unit) meta[`unit.${base}.data`] = c.unit;
+      } else {
+        const w = widthOf(c), src = t.col(c.name), has = c.optional ? t.has(c.name) : null;
+        const spec = specs.get(base)!;
+        const out: TensorData = spec.dtype === "F64" ? new Float64Array(n * w) : spec.dtype === "I32" ? new Int32Array(n * w) : new Uint8Array(n * w);
+        const target = c.ref !== undefined ? remap.get(c.ref)! : null;
+        for (let k = 0; k < n; k++) {
+          const r = keep[k];
+          if (has && has[r] === 0) continue;   // 没有的格写 0
+          for (let j = 0; j < w; j++) {
+            let x = src[r * w + j];
+            if (target) {
+              const y = x >= 0 && x < target.length ? target[x] : -1;
+              if (y < 0) throw new BlockFormatError(`${at(k)}: points at row ${x} of ${c.ref}, which is not written (dead row)`);
+              x = y;
+            } else if (c.fileAs === "i32") {
+              if (!Number.isInteger(x) || x < -2147483648 || x > 2147483647) throw new BlockFormatError(`${at(k)}: ${x} is not a 32-bit integer; this column is written as integer cells`);
+              if (Object.is(x, -0)) x = 0;
+            }
+            out[k * w + j] = x;
+          }
+        }
+        putFixed(tensors, meta, base, spec, out, n, w);
+        if (has) {
+          const h = new Uint8Array(n);
+          for (let k = 0; k < n; k++) h[k] = has[keep[k]];
+          putFixed(tensors, meta, `${base}.has`, specs.get(`${base}.has`)!, h, n, 1);
+        }
+        if (c.ref !== undefined) meta[`ref.${base}`] = c.ref;
+        if (c.unit) meta[`unit.${base}`] = c.unit;
+      }
+    }
+  }
+  return writeSafetensors(tensors, meta);
+}
+
+function putFixed(tensors: Map<string, Tensor>, meta: Record<string, string>, name: string, spec: ArraySpec, data: TensorData, n: number, w: number): void {
+  if (omittable(spec)) {
+    const d = defaultOf(spec);
+    let all = true;
+    for (let i = 0; i < data.length; i++) if (!Object.is(data[i], d)) { all = false; break; }
+    if (all) { meta[`omitted.${name}`] = numText(d); return; }
+  }
+  tensors.set(name, { dtype: spec.dtype, shape: w === 1 ? [n] : [n, w], data });
+}
+
+// ───────────── 读 ─────────────
+
+export interface DecodedBlock {
+  /** 交给 Doc.loadBlock 的：每张声明了的表都在（零行的也在）。 */
+  readonly tables: ReadonlyMap<string, LoadTable>;
+  /** 不认识的数组、说明（`<数组名>` / `meta:<键>`）。 */
+  readonly ignored: readonly string[];
+}
+
+/** .safetensors 的字节 → 每张表的数组。结构不对 = BlockFormatError（说是哪一块、哪个数组）。 */
+export function decodeTablesBlock(bytes: Uint8Array, what: string): DecodedBlock {
+  let f: ReturnType<typeof readSafetensors>;
+  try { f = readSafetensors(bytes); } catch (e) { throw new BlockFormatError(`${what}: ${e instanceof Error ? e.message : String(e)}`); }
+  const ignored: string[] = [];
+  const present = new Map<string, Tensor>();
+  for (const [name, t] of f.tensors) { if (ALL_SPECS.has(name)) present.set(name, t); else ignored.push(name); }
+  const omitted = new Map<string, number>();
+  const known = (arr: string) => ALL_SPECS.has(arr);
+  for (const [k, v] of Object.entries(f.header.meta)) {
+    const dot = k.indexOf(".");
+    const kind = dot < 0 ? "" : k.slice(0, dot), arr = dot < 0 ? "" : k.slice(dot + 1);
+    if (!known(arr) || !["unit", "ref", "range", "omitted"].includes(kind)) { if (!f.tensors.has(arr)) ignored.push(`meta:${k}`); continue; }
+    const s = ALL_SPECS.get(arr)!;
+    const where = `${what} ${k}`;
+    if (kind === "omitted") {
+      if (!omittable(s)) throw new BlockFormatError(`${where}: this array cannot be omitted (only fixed-width numbers and booleans that are not references)`);
+      if (present.has(arr)) throw new BlockFormatError(`${where}: the array is written and also omitted`);
+      omitted.set(arr, parseNum(v, s.dtype, where));
+    } else if (kind === "unit") {
+      const want = s.col.unit;
+      const carrier = s.col.type === "ints" ? s.part === "data" : s.part === "value" && s.col.type !== "text" && s.col.type !== "guid";
+      if (!want || !carrier) throw new BlockFormatError(`${where}: the contract gives this array no unit, the file says "${v}"`);
+      if (v !== want) throw new BlockFormatError(`${where}: the file says "${v}", the contract says "${want}" (no conversion is made)`);
+    } else if (kind === "ref") {
+      if (s.part !== "value" || s.col.ref === undefined) throw new BlockFormatError(`${where}: this array is not a reference`);
+      if (v !== s.col.ref) throw new BlockFormatError(`${where}: the file says it points into "${v}", the contract says "${s.col.ref}"`);
+    } else throw new BlockFormatError(`${where}: no array of a block is split into runs`);
+  }
+  const tables = new Map<string, LoadTable>();
+  for (const td of BLOCK_TABLES) {
+    const specs = SPECS.get(td.name)!;
+    const names = [...specs.keys()];
+    const here = names.filter((n) => present.has(n) || omitted.has(n));
+    let n = 0;
+    if (here.length) {
+      const sized = names.filter((nm) => present.has(nm) && rowShaped(specs.get(nm)!));
+      if (!sized.length) throw new BlockFormatError(`${what}: table ${td.name} has only omitted arrays, its row count is unknown`);
+      n = present.get(sized[0])!.shape[0] ?? 0;
+      const missing = names.filter((nm) => !present.has(nm) && !omitted.has(nm));
+      if (missing.length) throw new BlockFormatError(`${what}: table ${td.name} is missing ${missing.join(", ")} (and the metadata does not mark them omitted)`);
+      for (const nm of names) {
+        const t = present.get(nm);
+        if (!t) continue;
+        const s = specs.get(nm)!;
+        if (t.dtype !== s.dtype) throw new BlockFormatError(`${what}: ${nm} is ${t.dtype}, the contract says ${s.dtype}`);
+        if (s.part === "bytes" || s.part === "data") { if (t.shape.length !== 1) throw new BlockFormatError(`${what}: ${nm} shape ${JSON.stringify(t.shape)} should be one list`); continue; }
+        const shapeOk = s.width === 1 ? t.shape.length === 1 : t.shape.length === 2 && t.shape[1] === s.width;
+        if (!shapeOk) throw new BlockFormatError(`${what}: ${nm} shape ${JSON.stringify(t.shape)}, the contract wants ${s.width === 1 ? "[rows]" : `[rows, ${s.width}]`}`);
+        if (t.shape[0] !== n) throw new BlockFormatError(`${what}: ${nm} has ${t.shape[0]} rows, ${sized[0]} has ${n}`);
+      }
+    }
+    const columns = new Map<string, LoadColumn>();
+    for (const c of allCols(td)) {
+      const base = `${td.name}.${c.name}`;
+      const has = c.optional ? fixedOf(`${base}.has`, specs, present, omitted, n) as Uint8Array : undefined;
+      if (c.type === "guid") {
+        const d = n ? present.get(base)!.data as Uint8Array : new Uint8Array(0);
+        columns.set(c.name, { vals: Array.from({ length: n }, (_, i) => guidText(d, i * 16)) });
+      } else if (c.type === "text") {
+        const b = n ? present.get(`${base}.bytes`)!.data as Uint8Array : new Uint8Array(0), e = n ? present.get(`${base}.end`)!.data as Int32Array : new Int32Array(0);
+        const dec = new TextDecoder("utf-8", { fatal: true }), vals: string[] = [];
+        let at = 0;
+        for (let i = 0; i < n; i++) {
+          if (e[i] < at || e[i] > b.length) throw new BlockFormatError(`${what}: ${base}.end goes backwards or past the bytes at row ${i}`);
+          try { vals.push(dec.decode(b.subarray(at, e[i]))); } catch { throw new BlockFormatError(`${what}: ${base} row ${i} is not UTF-8`); }
+          at = e[i];
+        }
+        if (at !== b.length) throw new BlockFormatError(`${what}: ${base}.bytes has ${b.length - at} bytes after the last row`);
+        columns.set(c.name, { vals, has });
+      } else if (c.type === "ints") {
+        const d = n ? present.get(`${base}.data`)!.data as Int32Array : new Int32Array(0), e = n ? present.get(`${base}.end`)!.data as Int32Array : new Int32Array(0);
+        const vals: number[][] = [];
+        let at = 0;
+        for (let i = 0; i < n; i++) {
+          if (e[i] < at || e[i] > d.length) throw new BlockFormatError(`${what}: ${base}.end goes backwards or past the data at row ${i}`);
+          vals.push(Array.from(d.subarray(at, e[i])));
+          at = e[i];
+        }
+        if (at !== d.length) throw new BlockFormatError(`${what}: ${base}.data has ${d.length - at} numbers after the last row`);
+        columns.set(c.name, { vals, has });
+      } else {
+        const raw = fixedOf(base, specs, present, omitted, n);
+        const num = c.type === "f64" ? (raw instanceof Float64Array ? raw : Float64Array.from(raw)) : raw;
+        columns.set(c.name, { num, has });
+      }
+    }
+    tables.set(td.name, { rows: n, columns });
+  }
+  // 引用的行号在不在范围里（自检和装载都假定在；这里先拦，说是哪个数组）
+  for (const td of BLOCK_TABLES) {
+    const t = tables.get(td.name)!;
+    for (const c of td.columns) {
+      if (c.ref === undefined) continue;
+      const lim = tables.get(c.ref)!.rows, col = t.columns.get(c.name)!, v = col.num!, has = col.has;
+      for (let i = 0; i < t.rows; i++) {
+        if (has && has[i] === 0) continue;
+        if (v[i] < 0 || v[i] >= lim) throw new BlockFormatError(`${what}: ${td.name}.${c.name} row ${i} points at row ${v[i]} of ${c.ref}, which has ${lim} rows`);
+      }
+    }
+  }
+  return { tables, ignored };
+}
+
+/** 一块里一个声明了的数组的种类和每行几个数（只读地取被省掉的列时要它）。不是声明了的 = null。 */
+export function arraySpec(name: string): { readonly dtype: Tensor["dtype"]; readonly width: number; readonly table: string; readonly rowShaped: boolean } | null {
+  const s = ALL_SPECS.get(name);
+  return s ? { dtype: s.dtype, width: s.width, table: s.table, rowShaped: rowShaped(s) } : null;
+}
+
+/** 一个定长的数组：文件里的（拷一份），或者照 omitted 铺满。 */
+function fixedOf(name: string, specs: Map<string, ArraySpec>, present: Map<string, Tensor>, omitted: Map<string, number>, n: number): Float64Array | Int32Array | Uint8Array {
+  const s = specs.get(name)!;
+  const len = n * s.width;
+  const mk = (): Float64Array | Int32Array | Uint8Array => (s.dtype === "F64" ? new Float64Array(len) : s.dtype === "I32" ? new Int32Array(len) : new Uint8Array(len));
+  const t = present.get(name);
+  if (t) { const out = mk(); out.set(t.data as ArrayLike<number>); return out; }
+  const out = mk();
+  if (n) out.fill(omitted.get(name) ?? 0);
+  return out;
+}
+
+// ───────────── 读出整张表（只读地看一块，不建表）─────────────
+
+/** 一张表在一块里的活行（按行号）。 */
+export function liveRows(t: Table): number[] {
+  const out: number[] = [];
+  for (let r = 0; r < t.end; r++) if (t.alive(r)) out.push(r);
+  return out;
+}

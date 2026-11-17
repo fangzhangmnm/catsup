@@ -1,26 +1,26 @@
-// test/tables/attack-runner.ts —— 攻击清单的跑法（底座，第 2 集刀 1）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// test/undo-tables/attack-runner.ts —— 攻击清单的跑法（数据层，第 2 集刀 1）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 施工单 ai-docs/20261117-episode2-base-workorder.md 第八节：同一个跑法跑每一条——
 //   每一步之后跑完整的自检（下一步写了 expectIssues 的，由它对）；走完之后全部撤销，和开始时逐格相等；全部重做，和走完时逐格相等。
 //   （「中间存一次、读回来逐格相等」是刀 3 的事，到时候加进来。）
 // 刀 2 起每一步还自动查（不用每条清单写）：
 //   · 每次发布（落定、取消、退回、撤销、重做）给的变动清单 = 前后逐格比出来的（第 23 条），而且 onChanges 正好发了这一份；
-//   · 前后变了的列（和它的表、加工件、整个文件）计数变大了；任何计数都不倒退；
-//   · 存过盘、现在没有开着的步、又说「没改过」的时候，工作台以外的加工件和存盘那一刻逐格相等。
-// 清单是数据（attacks.ts）；随机的那一段（tables-random.ts）也用这里的 exec / snapshot。
+//   · 前后变了的列（和它的表、块、整个文件）计数变大了；任何计数都不倒退；
+//   · 存过盘、现在没有开着的步、又说「没改过」的时候，工件（工作台以外的块）和存盘那一刻逐格相等。
+// 清单是数据（attacks.ts）；随机的那一段（undo-tables-random.ts）也用这里的 exec / snapshot。
 // 不是 .test.ts：给测试文件和随机脚本 import 的工具。
 
-import { Doc, Step, WORKBENCH_KIND, type Table, type TouchView } from "../../lib/tables/index.ts";
-import type { CellValue, Changes, ColumnDecl, Issue, Piece, TableDecl } from "../../lib/tables/index.ts";
+import { Doc, Step, WORKBENCH_KIND, type Table, type TouchView } from "../../lib/undo-tables/index.ts";
+import type { CellValue, Changes, ColumnDecl, Issue, Block, TableDecl } from "../../lib/undo-tables/index.ts";
 
 /** 行号在运行时才有：加行时起个名字（as），后面用名字指。 */
 export type RowRef = number | string;
 /** 一格的值；{ ref: 名字 } = 那个名字的行号（写引用列用）。 */
 export type Val = CellValue | { ref: string };
-interface At { table: string; piece?: string }
+interface At { table: string; block?: string }
 
 export type AttackOp =
-  | { do: "piece"; id?: string; kind?: string; tables: readonly TableDecl[] }
-  | { do: "removePiece"; id: string }
+  | { do: "block"; id?: string; kind?: string; tables: readonly TableDecl[] }
+  | { do: "removeBlock"; id: string }
   | { do: "begin"; command?: string; host?: unknown }
   | { do: "dropStep" }                                                            // 手上不拿任何一步（「没有令牌就写」用）
   | ({ do: "add"; as?: string; values?: Record<string, Val> } & At)
@@ -42,13 +42,13 @@ export type AttackOp =
   | { do: "quotaSteps"; steps: number }                                           // 配额换成「上一次落定进栈的那一步的字节 × steps」
   | { do: "expectDirty"; dirty: boolean }
   | { do: "markVersions"; as: string }
-  | { do: "expectVersions"; as: string; bumped?: readonly string[]; same?: readonly string[] }   // 键：doc / 加工件 / 加工件/表 / 加工件/表.列
+  | { do: "expectVersions"; as: string; bumped?: readonly string[]; same?: readonly string[] }   // 键：doc / 块 / 块/表 / 块/表.列
   | { do: "expectChanges"; changes: ChangesSpec }                                  // 上一次发布的清单（写死的期望，和自动比的互相印证）
   | { do: "expectHost"; host: unknown }                                           // 上一次撤销 / 重做交回来的 host
   | { do: "expectPosition"; position: number }
   | { do: "expectCan"; undo?: boolean; redo?: boolean }
   | { do: "expectEvicted"; count: number }
-  | { do: "expectPiece"; id: string; exists: boolean }
+  | { do: "expectBlock"; id: string; exists: boolean }
   | { do: "mark"; as: string }                                                    // 记下现在的样子
   | { do: "expectSame"; as: string }                                              // 和记下的样子逐格相等
   | { do: "expectThrow"; op: AttackOp; match: string; untouched?: boolean }       // 这一步必须当场抛；untouched = 表一格没变
@@ -65,12 +65,12 @@ export type AttackOp =
   | { do: "expectViewRows"; view: string; count: number }
   | { do: "repeat"; times: number; ops: readonly AttackOp[] };
 
-/** 写死的清单期望：表用「加工件/表」当键，行用名字或行号。没写的表 = 不在清单里。 */
+/** 写死的清单期望：表用「块/表」当键，行用名字或行号。没写的表 = 不在清单里。 */
 export interface ChangesSpec {
   readonly why: Changes["why"];
   readonly tables?: Record<string, { rows?: readonly RowRef[]; added?: readonly RowRef[]; removed?: readonly RowRef[]; columns?: readonly string[]; columnsAdded?: readonly string[]; columnsRemoved?: readonly string[] }>;
-  readonly piecesAdded?: readonly string[];
-  readonly piecesRemoved?: readonly string[];
+  readonly blocksAdded?: readonly string[];
+  readonly blocksRemoved?: readonly string[];
 }
 
 export interface AttackCase {
@@ -88,7 +88,7 @@ export interface AttackCase {
 }
 
 const CHECK_OPS = new Set(["mark", "expectSame", "expectIssues", "markLogBytes", "expectLogBytesSame", "expectSteps", "expectRecord", "expectValue", "expectAlive", "expectRow", "expectColumn", "expectRefCount", "expectViewRows",
-  "expectDirty", "markVersions", "expectVersions", "expectChanges", "expectHost", "expectPosition", "expectCan", "expectEvicted", "expectPiece"]);
+  "expectDirty", "markVersions", "expectVersions", "expectChanges", "expectHost", "expectPosition", "expectCan", "expectEvicted", "expectBlock"]);
 
 /** 一个文件 + 跑清单时的名字表。随机脚本也用它。 */
 export class Ctx {
@@ -122,8 +122,8 @@ export class Ctx {
   }
 
   table(at: At): Table {
-    const p = this.doc.piece(at.piece ?? "p");
-    if (!p) throw new RunnerError(`no piece ${at.piece ?? "p"}`);
+    const p = this.doc.block(at.block ?? "p");
+    if (!p) throw new RunnerError(`no block ${at.block ?? "p"}`);
     const t = p.tables.get(at.table);
     if (!t) throw new RunnerError(`no table ${at.table}`);
     return t;
@@ -140,8 +140,8 @@ export class Ctx {
   exec(op: AttackOp): void {
     const d = this.doc;
     switch (op.do) {
-      case "piece": d.addPiece(this.step!, op.id ?? "p", op.kind ?? "test", op.tables); return;
-      case "removePiece": d.removePiece(this.step!, op.id); return;
+      case "block": d.addBlock(this.step!, op.id ?? "p", op.kind ?? "test", op.tables); return;
+      case "removeBlock": d.removeBlock(this.step!, op.id); return;
       case "begin": this.step = d.begin({ name: op.command ?? "test" }, op.host); this._segStart = structSnap(d); return;
       case "dropStep": this.step = null; return;
       case "add": {
@@ -225,14 +225,14 @@ export class Ctx {
     const d = this.doc;
     if (d.version < this._docSeen) return `doc version went back ${this._docSeen} → ${d.version}`;
     this._docSeen = d.version;
-    for (const p of d.pieces.values()) {
+    for (const p of d.blocks.values()) {
       const chk = (o: object, v: number, what: string): string | null => {
         const was = this._seen.get(o) ?? 0;
         if (v < was) return `${what} version went back ${was} → ${v}`;
         this._seen.set(o, v);
         return null;
       };
-      const e = chk(p, p.version, `piece ${p.id}`);
+      const e = chk(p, p.version, `block ${p.id}`);
       if (e) return e;
       for (const t of p.tables.values()) {
         const e2 = chk(t, t.version, `${p.id}/${t.name}`);
@@ -303,7 +303,7 @@ export class Ctx {
         return;
       }
       case "expectEvicted": if (d.timeline.evictedSteps !== op.count) throw new RunnerError(`evicted ${d.timeline.evictedSteps} steps, expected ${op.count}`); return;
-      case "expectPiece": if ((d.piece(op.id) !== undefined) !== op.exists) throw new RunnerError(`piece ${op.id} exists=${!op.exists}, expected ${op.exists}`); return;
+      case "expectBlock": if ((d.block(op.id) !== undefined) !== op.exists) throw new RunnerError(`block ${op.id} exists=${!op.exists}, expected ${op.exists}`); return;
       default: throw new RunnerError(`not a check: ${op.do}`);
     }
   }
@@ -322,7 +322,7 @@ function flatten(ops: readonly AttackOp[], out: AttackOp[] = []): AttackOp[] {
   return out;
 }
 
-export function describeIssue(i: Issue): string { return `${i.code} ${i.piece}/${i.table}${i.row !== undefined ? ` row ${i.row}` : ""}${i.column ? ` ${i.column}` : ""}: ${i.detail}`; }
+export function describeIssue(i: Issue): string { return `${i.code} ${i.block}/${i.table}${i.row !== undefined ? ` row ${i.row}` : ""}${i.column ? ` ${i.column}` : ""}: ${i.detail}`; }
 
 /**
  * 跑一串操作：每一步之后自检（下一步是 expectIssues 的由它对，否则必须干净）。
@@ -431,14 +431,15 @@ export function fmt(v: unknown): string {
 }
 
 /**
- * 整个文件现在的样子，一行一项：加工件、表、列、end / count、每个活着的行的每一格、每个位置被几处指着。空位里的值不算格。
- * onlyDoc = 只看工作台以外的加工件（「改过了没有」比的那一份）。
+ * 整个文件现在的样子，一行一项：块、表、列、end / count、每个活着的行的每一格、每个位置被几处指着。空位里的值不算格。
+ * onlyDoc = 只看工件（工作台以外的块）（「改过了没有」比的那一份）。
  */
 export function snapshot(d: Doc, onlyDoc = false): string[] {
   const out: string[] = [];
-  for (const p of d.pieces.values()) {
+  // 块在名单里的先后不是内容（刀 3：撤销放回来的排到后面），按 id 排了再比。
+  for (const p of [...d.blocks.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     if (onlyDoc && p.kind === WORKBENCH_KIND) continue;
-    out.push(`piece ${p.id} ${p.kind}`);
+    out.push(`block ${p.id} ${p.kind}`);
     for (const t of p.tables.values()) {
       const cols = t.columns;
       out.push(`table ${p.id}/${t.name} columns ${cols.map((c) => `${c.name}:${c.type}${c.width ? "x" + c.width : ""}${c.optional ? "?" : ""}`).join(" ")} end ${t.end} count ${t.count}`);
@@ -462,12 +463,12 @@ export function firstDiff(a: string[], b: string[]): string | null {
 
 interface TSnap { readonly cols: readonly object[]; readonly names: ReadonlyMap<object, string>; readonly alive: readonly boolean[]; readonly cells: ReadonlyMap<string, readonly string[]>; readonly tv: number; readonly cv: ReadonlyMap<object, number> }
 interface PSnap { readonly id: string; readonly kind: string; readonly v: number; readonly tables: ReadonlyMap<Table, TSnap> }
-/** 前后比用的样子：按对象认加工件、表、列（删了又加回一个同名的 = 两样东西）。 */
-export interface Struct { readonly pieces: ReadonlyMap<Piece, PSnap>; readonly dv: number }
+/** 前后比用的样子：按对象认块、表、列（删了又加回一个同名的 = 两样东西）。 */
+export interface Struct { readonly blocks: ReadonlyMap<Block, PSnap>; readonly dv: number }
 
 export function structSnap(d: Doc): Struct {
-  const pieces = new Map<Piece, PSnap>();
-  for (const p of d.pieces.values()) {
+  const blocks = new Map<Block, PSnap>();
+  for (const p of d.blocks.values()) {
     const tables = new Map<Table, TSnap>();
     for (const t of p.tables.values()) {
       const cols = t._cols.slice(), names = new Map<object, string>(), cv = new Map<object, number>();
@@ -480,20 +481,20 @@ export function structSnap(d: Doc): Struct {
       }
       tables.set(t, { cols, names, alive, cells, tv: t.version, cv });
     }
-    pieces.set(p, { id: p.id, kind: p.kind, v: p.version, tables });
+    blocks.set(p, { id: p.id, kind: p.kind, v: p.version, tables });
   }
-  return { pieces, dv: d.version };
+  return { blocks, dv: d.version };
 }
 
-interface RawChanges { why: string; tables: Map<string, { rows: number[]; added: number[]; removed: number[]; columns: string[]; columnsAdded: string[]; columnsRemoved: string[] }>; piecesAdded: string[]; piecesRemoved: string[] }
+interface RawChanges { why: string; tables: Map<string, { rows: number[]; added: number[]; removed: number[]; columns: string[]; columnsAdded: string[]; columnsRemoved: string[] }>; blocksAdded: string[]; blocksRemoved: string[] }
 
 /** 前后两个样子逐格比：清单该是什么。 */
 export function actualChanges(why: string, b: Struct, a: Struct): RawChanges {
-  const out: RawChanges = { why, tables: new Map(), piecesAdded: [], piecesRemoved: [] };
-  for (const [p, ps] of a.pieces) if (!b.pieces.has(p)) out.piecesAdded.push(ps.id);
-  for (const [p, ps] of b.pieces) if (!a.pieces.has(p)) out.piecesRemoved.push(ps.id);
-  for (const [p, pa] of a.pieces) {
-    const pb = b.pieces.get(p);
+  const out: RawChanges = { why, tables: new Map(), blocksAdded: [], blocksRemoved: [] };
+  for (const [p, ps] of a.blocks) if (!b.blocks.has(p)) out.blocksAdded.push(ps.id);
+  for (const [p, ps] of b.blocks) if (!a.blocks.has(p)) out.blocksRemoved.push(ps.id);
+  for (const [p, pa] of a.blocks) {
+    const pb = b.blocks.get(p);
     if (!pb) continue;
     for (const [t, ta] of pa.tables) {
       const tb = pb.tables.get(t)!;
@@ -523,8 +524,8 @@ export function actualChanges(why: string, b: Struct, a: Struct): RawChanges {
 const list = (xs: Iterable<number | string>): string => [...xs].map(String).sort((x, y) => (/^-?\d+$/.test(x) && /^-?\d+$/.test(y) ? Number(x) - Number(y) : x < y ? -1 : x > y ? 1 : 0)).join(",");
 function canonRaw(c: RawChanges): string {
   const lines: string[] = [`why=${c.why}`];
-  if (c.piecesAdded.length) lines.push(`+pieces ${list(c.piecesAdded)}`);
-  if (c.piecesRemoved.length) lines.push(`-pieces ${list(c.piecesRemoved)}`);
+  if (c.blocksAdded.length) lines.push(`+blocks ${list(c.blocksAdded)}`);
+  if (c.blocksRemoved.length) lines.push(`-blocks ${list(c.blocksRemoved)}`);
   for (const k of [...c.tables.keys()].sort()) {
     const t = c.tables.get(k)!;
     lines.push(`${k}: rows[${list(t.rows)}] added[${list(t.added)}] removed[${list(t.removed)}] cols[${list(t.columns)}] +cols[${list(t.columnsAdded)}] -cols[${list(t.columnsRemoved)}]`);
@@ -532,23 +533,23 @@ function canonRaw(c: RawChanges): string {
   return lines.join(" ; ");
 }
 export function canonChanges(c: Changes): string {
-  const raw: RawChanges = { why: c.why, tables: new Map(), piecesAdded: c.piecesAdded.map((p) => p.id), piecesRemoved: c.piecesRemoved.map((p) => p.id) };
-  for (const [t, tc] of c.tables) raw.tables.set(`${t.piece.id}/${t.name}`, { rows: [...tc.rows], added: [...tc.added], removed: [...tc.removed], columns: [...tc.columns], columnsAdded: [...tc.columnsAdded], columnsRemoved: [...tc.columnsRemoved] });
+  const raw: RawChanges = { why: c.why, tables: new Map(), blocksAdded: c.blocksAdded.map((p) => p.id), blocksRemoved: c.blocksRemoved.map((p) => p.id) };
+  for (const [t, tc] of c.tables) raw.tables.set(`${t.block.id}/${t.name}`, { rows: [...tc.rows], added: [...tc.added], removed: [...tc.removed], columns: [...tc.columns], columnsAdded: [...tc.columnsAdded], columnsRemoved: [...tc.columnsRemoved] });
   return canonRaw(raw);
 }
 function canonSpec(s: ChangesSpec, row: (r: RowRef) => number): string {
-  const raw: RawChanges = { why: s.why, tables: new Map(), piecesAdded: [...(s.piecesAdded ?? [])], piecesRemoved: [...(s.piecesRemoved ?? [])] };
+  const raw: RawChanges = { why: s.why, tables: new Map(), blocksAdded: [...(s.blocksAdded ?? [])], blocksRemoved: [...(s.blocksRemoved ?? [])] };
   for (const [k, t] of Object.entries(s.tables ?? {})) raw.tables.set(k, { rows: (t.rows ?? []).map(row), added: (t.added ?? []).map(row), removed: (t.removed ?? []).map(row), columns: [...(t.columns ?? [])], columnsAdded: [...(t.columnsAdded ?? [])], columnsRemoved: [...(t.columnsRemoved ?? [])] });
   return canonRaw(raw);
 }
 
-/** 前后变了的列（和表、加工件、整个文件）计数必须变大。行活了 / 死了 = 这张表每一列都算变了。工作台的加工件不算进整个文件。 */
+/** 前后变了的列（和表、块、整个文件）计数必须变大。行活了 / 死了 = 这张表每一列都算变了。工作台那一块不算进整个文件。 */
 function versionsNotBumped(b: Struct, a: Struct): string | null {
   let docChanged = false;
-  for (const [p, pa] of a.pieces) {
-    const pb = b.pieces.get(p);
+  for (const [p, pa] of a.blocks) {
+    const pb = b.blocks.get(p);
     if (!pb) { if (pa.kind !== WORKBENCH_KIND) docChanged = true; continue; }
-    let pieceChanged = false;
+    let blockChanged = false;
     for (const [t, ta] of pa.tables) {
       const tb = pb.tables.get(t)!;
       const changed = new Set<object>();
@@ -565,23 +566,23 @@ function versionsNotBumped(b: Struct, a: Struct): string | null {
       for (const c of changed) if (!(ta.cv.get(c)! > (tb.cv.get(c) ?? -1))) return `${pa.id}/${t.name}.${ta.names.get(c)} changed but its version did not go up (${tb.cv.get(c)} → ${ta.cv.get(c)})`;
       if (changed.size || removedCols.length || aliveChanged) {
         if (!(ta.tv > tb.tv)) return `${pa.id}/${t.name} changed but its version did not go up (${tb.tv} → ${ta.tv})`;
-        pieceChanged = true;
+        blockChanged = true;
       }
     }
-    if (pieceChanged) {
-      if (!(pa.v > pb.v)) return `piece ${pa.id} changed but its version did not go up (${pb.v} → ${pa.v})`;
+    if (blockChanged) {
+      if (!(pa.v > pb.v)) return `block ${pa.id} changed but its version did not go up (${pb.v} → ${pa.v})`;
       if (pa.kind !== WORKBENCH_KIND) docChanged = true;
     }
   }
-  for (const [p, pb] of b.pieces) if (!a.pieces.has(p) && pb.kind !== WORKBENCH_KIND) docChanged = true;
+  for (const [p, pb] of b.blocks) if (!a.blocks.has(p) && pb.kind !== WORKBENCH_KIND) docChanged = true;
   if (docChanged && !(a.dv > b.dv)) return `the file changed but its version did not go up (${b.dv} → ${a.dv})`;
   return null;
 }
 
-/** 现在所有的计数，键 = doc / 加工件 / 加工件/表 / 加工件/表.列。 */
+/** 现在所有的计数，键 = doc / 块 / 块/表 / 块/表.列。 */
 export function versionsOf(d: Doc): Map<string, number> {
   const m = new Map<string, number>([["doc", d.version]]);
-  for (const p of d.pieces.values()) {
+  for (const p of d.blocks.values()) {
     m.set(p.id, p.version);
     for (const t of p.tables.values()) {
       m.set(`${p.id}/${t.name}`, t.version);

@@ -1,4 +1,4 @@
-// lib/tables/table.ts —— 内存里的表（底座，第 2 集刀 1）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// lib/undo-tables/table.ts —— 内存里的表（数据层，第 2 集刀 1）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 接口提案 ai-docs/20261117-base-interface-proposal.md 1.2 / 1.3；扣旧值的做法 = 刀 0 回答第 5 问；施工单第十二节第 1、5 条。
 //
 // 一张表 = 一份声明 + 一组等长的列 + 一列藏着的「活着」。
@@ -7,13 +7,13 @@
 //   所以加行时也把那个空位整行扣下：扣下的旧值本身没有意义，只是让这一行在记录里占着位置，重做时新值从记录里回来。
 // · 新行取最靠前的空位（两层位图）。空位 = 死了 ∧ 没人指着：还被指着的死行不给新行用，所以空位被用上时不可能还有引用指着它。
 // · 被几处指着：被指着的表每行一个 32 位数，跟着写走（活着、有没有、引用列的值，任何一样变了都改它）；自检从头数一遍对。
-// · 底座不认识「占位」（第十三节红二）：「没有」和 0 是两回事——可以没有的列写 0 = 有、值是 0；引用列写 0 = 指着第 0 行。
+// · lib/undo-tables 不认识「占位」（第十三节红二）：「没有」和 0 是两回事——可以没有的列写 0 = 有、值是 0；引用列写 0 = 指着第 0 行。
 // · 扣旧值：每行常驻两样（这一行在哪一代被扣过、扣过哪几列的位图），每列一份日志（行号 + 旧值），只在第一次碰一格时扣。
 //   一代 = 开一步、或者退回一次。新的一代里位图自动作废，日志的缓冲区复用。
-// · 这一代新加的列、新加的加工件里的表：不扣（退回时整个拿掉）。
+// · 这一代新加的列、新加的块里的表：不扣（退回时整个拿掉）。
 // · 撤销 / 重做 / 退回 / 取消 都走 _swapCells / _swapStructure：把记录里的值和表里的值对调，被几处指着、空位、end、count 跟着改。
-// · 计数（刀 2，施工单第六节）：列、表、加工件、整个文件各一个，只增不减。取的是文件的钟（一个只增的数）：写的那一刻、对调的那一刻
-//   把钟往前拨一格，记到动了的列、这张表、这个加工件上（整个文件那一个由 Doc 记，工作台的加工件不算进去）。
+// · 计数（刀 2，施工单第六节）：列、表、块、整个文件各一个，只增不减。取的是文件的钟（一个只增的数）：写的那一刻、对调的那一刻
+//   把钟往前拨一格，记到动了的列、这张表、这一块上（整个文件那一个由 Doc 记，工作台那一块不算进去）。
 //   「活着」变了（加行、删行、复活）= 这张表每一列都算变了。拿视图的那一刻算一次，之后经视图的写不再算（一帧一次）。
 // · 视图（第十四节红四）：拿了可写的视图之后，这张表只许经这个视图写；经别的路写了任何东西（加行、删行、单格写、设成没有、
 //   一次交一批值、加列、删列、再拿一个视图），之前交出去的视图全部失效。写之前查不过、当场抛的那一下没写，视图不失效。
@@ -21,7 +21,7 @@
 
 import {
   type CellValue, type ColumnDecl, type ColumnType, type TableDecl,
-  allColumns, checkColumnDecl, checkPieceDecls, hasLoneSurrogate, isGuidText, isNumeric, numberProblem, widthOf,
+  allColumns, checkColumnDecl, checkBlockDecls, hasLoneSurrogate, isGuidText, isNumeric, numberProblem, widthOf,
 } from "./decl.ts";
 
 /** 只读的一串数：只有下标读和长度（答 4 第 2 层：没有下标赋值、没有 set / fill）。 */
@@ -32,7 +32,7 @@ type Store = Float64Array | Int32Array | Uint8Array;
 /** 自检报的一条。code 是固定的英文短名，攻击清单按它预期。 */
 export interface Issue {
   readonly code: "dangling-ref" | "ref-count" | "dup-guid" | "nan" | "range" | "has-but-value" | "bad-text" | "free-set" | "column-length";
-  readonly piece: string;
+  readonly block: string;
   readonly table: string;
   readonly row?: number;
   readonly column?: string;
@@ -44,7 +44,7 @@ export interface TablesHost {
   /** 现在是第几代（开一步、退回一次各加一；0 永远不是一代）。 */
   readonly _gen: number;
   readonly _devChecks: boolean;
-  /** 写之前问：有没有开着的那一步、这张表的加工件还在不在文件里。不让 = 抛。 */
+  /** 写之前问：有没有开着的那一步、这张表所在的块还在不在文件里。不让 = 抛。 */
   _gate(step: unknown, table: Table): void;
   /** 这一代第一次动这张表。 */
   _noteTable(t: Table): void;
@@ -52,8 +52,8 @@ export interface TablesHost {
   _noteTouch(v: TouchView): void;
   /** 开发模式：表长大时换下的数组（下一次发布时查有没有人还往里写）。 */
   _retire(t: Table, column: string, arr: Store): void;
-  /** 计数：文件的钟往前拨一格，记到这个加工件上（不是工作台的话整个文件那一个也记），返回钟的读数。 */
-  _tick(p: Piece): number;
+  /** 计数：文件的钟往前拨一格，记到这一块上（不是工作台的话整个文件那一个也记），返回钟的读数。 */
+  _tick(p: Block): number;
 }
 
 const EMPTY_INTS: readonly number[] = Object.freeze([] as number[]);
@@ -188,41 +188,67 @@ export class TouchView {
   /** @internal */ _invalidate(): void { this._valid = false; }
 }
 
-/** 一个加工件里的表都在这；表的 ref 只指同一个加工件的表。 */
-export class Piece {
+/** 一块里的表都在这；表的 ref 只指同一块里的表。 */
+export class Block {
   readonly id: string;
   readonly kind: string;
   readonly tables: ReadonlyMap<string, Table>;
-  /** 一份字节的加工件（一张画）：刀 2 / 刀 3 做；现在一律是一组表。 */
-  readonly bytes: Uint8Array | null = null;
+  /**
+   * 只有一份字节的块（一张画、一份几何的包；第 2 集刀 3、施工单第十九节第 1 条）：没有表。
+   * 交进来就归数据层，谁都不许再改（开发模式在每次发布时逐字节比，改了 = 抛）；要换 = Doc.replaceBytes，是一步。
+   * 一组表的块 = null。
+   */
+  readonly bytes: Uint8Array | null;
   /** @internal 在不在文件里（撤销把它拿掉 / 放回来时改）。 */ _live = false;
-  /** @internal */ readonly _bornGen: number;
+  /** @internal 0 = 装载进来的（不是哪一步加的，每一代都要扣旧值）。 */ readonly _bornGen: number;
   /** @internal 计数：里面任何真相最后一次变的时候文件的钟。 */ _version = 0;
   /** 计数：里面任何真相变了就往前走（只增）。存盘时「只重写变了的块」看它。 */
   get version(): number { return this._version; }
 
-  constructor(id: string, kind: string, decls: readonly TableDecl[], host: TablesHost, bornGen: number) {
-    if (typeof id !== "string" || !id) throw new Error("piece id must be a non-empty string");
-    if (typeof kind !== "string" || !kind) throw new Error(`piece ${id}: kind must be a non-empty string`);
-    checkPieceDecls(decls);
+  constructor(id: string, kind: string, decls: readonly TableDecl[] | null, host: TablesHost, bornGen: number, bytes: Uint8Array | null = null) {
+    if (typeof id !== "string" || !id) throw new Error("block id must be a non-empty string");
+    if (typeof kind !== "string" || !kind) throw new Error(`block ${id}: kind must be a non-empty string`);
     this.id = id; this.kind = kind; this._bornGen = bornGen;
+    if (bytes !== null) {
+      if (decls !== null) throw new Error(`block ${id}: a bytes block has no tables`);
+      if (!(bytes instanceof Uint8Array)) throw new Error(`block ${id}: bytes must be a Uint8Array`);
+      this.bytes = bytes;
+      this.tables = new Map();
+      return;
+    }
+    if (decls === null) throw new Error(`block ${id}: give the tables, or the bytes`);
+    checkBlockDecls(decls);
+    this.bytes = null;
     const m = new Map<string, Table>();
     for (const d of decls) m.set(d.name, new Table(d, this, host, bornGen));
     this.tables = m;
     for (const t of m.values()) t._resolveRefs();
   }
-  /** @internal 这份加工件的表一共占多少字节（撤销记录攥着整份时，配额按它算）。 */
+  /** @internal 这一块的表一共占多少字节（撤销记录攥着整份时，配额按它算）。 */
   _heldBytes(): number {
-    let n = 0;
+    let n = this.bytes ? this.bytes.byteLength : 0;
     for (const t of this.tables.values()) for (const c of t._allColumns()) n += (c.data ? c.data.byteLength : 0) + (c.vals ? c.vals.length * 16 : 0) + (c.has ? c.has.byteLength : 0);
     return n;
   }
+  /** @internal 装载完：每张被指着的表「被几处指着」从头数一遍，空位跟着定。 */
+  _recountRefs(): void {
+    const counts = new Map<Table, Int32Array>();
+    for (const t of this.tables.values()) t._countRefs(counts);
+    for (const t of this.tables.values()) if (t._rc) t._setRc(counts.get(t) ?? new Int32Array(t._cap));
+  }
+}
+
+/** 装载用：一列现成的数组（数值列 = num，按行连着 width 个；文字 / GUID / 一串数 = vals；可以没有的列另给 has）。 */
+export interface LoadColumn {
+  readonly num?: Float64Array | Int32Array | Uint8Array;
+  readonly vals?: readonly unknown[];
+  readonly has?: Uint8Array;
 }
 
 export class Table {
   readonly decl: TableDecl;
   readonly name: string;
-  readonly piece: Piece;
+  readonly block: Block;
   /** @internal */ _host: TablesHost;
   /** @internal */ readonly _bornGen: number;
   /** @internal */ _cap = 0;
@@ -256,8 +282,8 @@ export class Table {
   private _stampN = 0;
   private _scratch = new Int32Array(4);
 
-  constructor(decl: TableDecl, piece: Piece, host: TablesHost, bornGen: number) {
-    this.decl = decl; this.name = decl.name; this.piece = piece; this._host = host; this._bornGen = bornGen;
+  constructor(decl: TableDecl, block: Block, host: TablesHost, bornGen: number) {
+    this.decl = decl; this.name = decl.name; this.block = block; this._host = host; this._bornGen = bornGen;
     this._aliveCol = new Column({ name: "alive", type: "bool" }, 0, bornGen);
     this._cols = allColumns(decl).map((d) => new Column(d, this._nextBit++, bornGen));
     this._maskWords = Math.max(1, Math.ceil(this._nextBit / 32));
@@ -266,13 +292,13 @@ export class Table {
     this._rebuildIndex();
   }
 
-  /** @internal 加工件里的表都建好之后：ref 列找到它指着的表，被指着的表备好「被几处指着」。 */
+  /** @internal 一块里的表都建好之后：ref 列找到它指着的表，被指着的表备好「被几处指着」。 */
   _resolveRefs(): void {
     for (const c of this._cols) if (c.isRef) this._bindRef(c);
   }
   private _bindRef(c: Column): void {
-    const t = this.piece.tables.get(c.decl.ref!);
-    if (!t) throw new Error(`table ${this.name} column ${c.name}: ref ${c.decl.ref} is not a table of piece ${this.piece.id}`);
+    const t = this.block.tables.get(c.decl.ref!);
+    if (!t) throw new Error(`table ${this.name} column ${c.name}: ref ${c.decl.ref} is not a table of block ${this.block.id}`);
     c.target = t;
     if (!t._rc) t._rc = new Int32Array(t._cap);
   }
@@ -318,6 +344,49 @@ export class Table {
     const c = this._byName.get(name);
     if (!c) throw new Error(`table ${this.name} has no column ${String(name)}`);
     return c;
+  }
+
+  // ───────────── 装载（Doc.loadBlock；不是一步）─────────────
+
+  /**
+   * @internal 刚建好的空表一次放进 n 行，行号 0..n-1 全活着。每个声明了的列都要给，数组的种类和长度要对
+   * （f64 = Float64Array、i32 = Int32Array、u8 / bool = Uint8Array；不对 = 抛，不悄悄换算）。
+   * 值本身在这里不查：整块装好之后跑一遍自检，不过就整份不要（Doc.loadBlock）。
+   */
+  _load(n: number, given: ReadonlyMap<string, LoadColumn>): void {
+    const where = `table ${this.name}`;
+    if (!Number.isInteger(n) || n < 0) throw new Error(`${where}: load row count ${n} is not a count`);
+    if (this._count !== 0 || this._end !== 0) throw new Error(`${where}: load into a table that already has rows`);
+    for (const k of given.keys()) if (!this._byName.has(k)) throw new Error(`${where}: load got unknown column ${k}`);
+    this._ensureCap(n);
+    for (const c of this._cols) {
+      const g = given.get(c.name);
+      if (!g) throw new Error(`${where}: load is missing column ${c.name}`);
+      if (c.numeric) {
+        const want = c.type === "f64" ? Float64Array : c.type === "i32" ? Int32Array : Uint8Array;
+        if (!(g.num instanceof want)) throw new Error(`${where} column ${c.name}: load wants a ${want.name}`);
+        if (g.num.length !== n * c.width) throw new Error(`${where} column ${c.name}: load has ${g.num.length} numbers, ${n} rows × width ${c.width} wants ${n * c.width}`);
+        (c.data as Float64Array).set(g.num as Float64Array);
+      } else {
+        if (!Array.isArray(g.vals) || g.vals.length !== n) throw new Error(`${where} column ${c.name}: load wants ${n} values`);
+        for (let i = 0; i < n; i++) c.vals![i] = c.type === "ints" && Array.isArray(g.vals[i]) ? Object.freeze((g.vals[i] as number[]).slice()) : g.vals[i];
+      }
+      if (c.optional) {
+        if (!(g.has instanceof Uint8Array) || g.has.length !== n) throw new Error(`${where} column ${c.name}: load wants a has array of ${n}`);
+        c.has!.set(g.has);
+      } else if (g.has !== undefined) throw new Error(`${where} column ${c.name}: not optional, load got a has array`);
+    }
+    const a = this._aliveCol.data!;
+    for (let r = 0; r < n; r++) { a[r] = 1; this._setFree(r, false); }
+    this._count = n;
+    this._end = n;
+  }
+  /** @internal 装载完：「被几处指着」换成从头数出来的那一份，空位跟着定。 */
+  _setRc(counted: Int32Array): void {
+    const rc = new Int32Array(this._cap);
+    rc.set(counted.subarray(0, this._cap));
+    this._rc = rc;
+    for (let r = 0; r < this._cap; r++) this._updFree(r);
   }
 
   // ───────────── 写（都要带着那一步）─────────────
@@ -448,7 +517,7 @@ export class Table {
     checkColumnDecl(decl, this.name);
     if (this._byName.has(decl.name)) throw new Error(`table ${this.name}: column ${decl.name} already exists`);
     if (decl.ref !== undefined) {
-      if (!this.piece.tables.has(decl.ref)) throw new Error(`table ${this.name} column ${decl.name}: ref ${decl.ref} is not a table of piece ${this.piece.id} (across pieces use GUIDs)`);
+      if (!this.block.tables.has(decl.ref)) throw new Error(`table ${this.name} column ${decl.name}: ref ${decl.ref} is not a table of block ${this.block.id} (across blocks use GUIDs)`);
       if (!decl.optional && this._count > 0) throw new Error(`table ${this.name} column ${decl.name}: a non-optional ref column cannot be added to a table that has rows (no value to fill)`);
     }
     if (decl.type === "guid" && !decl.optional && this._count > 0) throw new Error(`table ${this.name} column ${decl.name}: a non-optional guid column cannot be added to a table that has rows`);
@@ -675,7 +744,7 @@ export class Table {
   _swapStructure(other: Column[]): Column[] {
     const cur = this._cols;
     const keep = new Set(other), had = new Set(cur);
-    const v = this._host._tick(this.piece);
+    const v = this._host._tick(this.block);
     this._version = v;
     for (const c of cur) if (!keep.has(c)) { this._setActive(c, false); c.version = v; }
     this._cols = other;
@@ -707,13 +776,13 @@ export class Table {
 
   // ───────────── 计数 ─────────────
 
-  /** 这一列（和这张表、这个加工件）变了：拨钟。 */
+  /** 这一列（和这张表、这一块）变了：拨钟。 */
   private _bump(c: Column): void {
-    const v = this._host._tick(this.piece);
+    const v = this._host._tick(this.block);
     this._version = v;
     c.version = v;
   }
-  /** @internal 新加工件里的表：表和每一列的计数从出生那一刻的钟起（同一个 id 删了又加回来，计数不倒退）。 */
+  /** @internal 新块里的表：表和每一列的计数从出生那一刻的钟起（同一个 id 删了又加回来，计数不倒退）。 */
   _stampBirth(v: number): void {
     this._version = v;
     this._aliveCol.version = v;
@@ -721,7 +790,7 @@ export class Table {
   }
   /** 「活着」变了：这张表每一列都算变了。 */
   private _bumpAll(): void {
-    const v = this._host._tick(this.piece);
+    const v = this._host._tick(this.block);
     this._version = v;
     this._aliveCol.version = v;
     for (const c of this._cols) c.version = v;
@@ -781,8 +850,8 @@ export class Table {
 
   /** @internal 这张表自己能查的（GUID 重不重复在这里查；被几处指着由 Doc 从头数一遍再比）。 */
   _selfCheck(out: Issue[], counted: Int32Array | null): void {
-    const P = this.piece.id, T = this.name;
-    const push = (code: Issue["code"], detail: string, row?: number, column?: string) => out.push({ code, piece: P, table: T, row, column, detail });
+    const P = this.block.id, T = this.name;
+    const push = (code: Issue["code"], detail: string, row?: number, column?: string) => out.push({ code, block: P, table: T, row, column, detail });
     const a = this._aliveCol.data!;
     const cap = this._cap;
     for (const c of [this._aliveCol, ...this._cols]) {

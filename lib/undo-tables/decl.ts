@@ -1,9 +1,9 @@
-// lib/tables/decl.ts —— 表和列的声明（底座，第 2 集刀 1）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// lib/undo-tables/decl.ts —— 表和列的声明（数据层，第 2 集刀 1）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 接口提案 ai-docs/20261117-base-interface-proposal.md 1.1；施工单 ai-docs/20261117-episode2-base-workorder.md 第四节、第十二节。
 // · 类型照契约：f64 / i32 / u8 / bool 每行 width 个数；guid / text / ints 每行一个。
-// · ref = 指着同一个加工件里的哪张表（行号），只许 i32、width 1；被指着的表每行记「被几处指着」（第十二节第 1 条）。
+// · ref = 指着同一块里的哪张表（行号），只许 i32、width 1；被指着的表每行记「被几处指着」（第十二节第 1 条）。
 // · fileAs "i32" 只给 f64：内存里放整数格数，存盘时查（刀 3）。
-// · guid 是 GUID 表自带的一列，声明里不许再写。底座不认识「占位」：absent 要的话由声明自己写，是普通的一列真假（施工单第十三节红二）。
+// · guid 是 GUID 表自带的一列，声明里不许再写。lib/undo-tables 不认识「占位」：absent 要的话由声明自己写，是普通的一列真假（施工单第十三节红二）。
 // 本文件不 import 任何东西。
 
 export type ColumnType = "f64" | "i32" | "u8" | "bool" | "guid" | "text" | "ints";
@@ -55,7 +55,7 @@ export function numberProblem(t: ColumnType, x: unknown): string | null {
   return `a number does not fit a ${t} column`;
 }
 
-/** 列的声明不合 → 抛（说清哪张表哪一列哪一条）。不查 ref 指着的表在不在（那是加工件一级的事，checkPieceDecls）。 */
+/** 列的声明不合 → 抛（说清哪张表哪一列哪一条）。不查 ref 指着的表在不在（那是块一级的事，checkBlockDecls）。 */
 export function checkColumnDecl(d: ColumnDecl, table: string): void {
   const where = `table ${table} column ${String(d?.name)}`;
   if (typeof d?.name !== "string" || !NAME.test(d.name)) throw new Error(`${where}: name must match ${NAME} (no dots: .has / .bytes / .end are file suffixes)`);
@@ -93,11 +93,11 @@ export function checkTableDecl(t: TableDecl): void {
   }
 }
 
-/** 一个加工件里的几张表：表名不重复、ref 指着的表在同一个加工件里（跨加工件一律用 GUID，施工单第十二节）。 */
-export function checkPieceDecls(tables: readonly TableDecl[]): void {
+/** 一块里的几张表：表名不重复、ref 指着的表在同一块里（跨块一律用 GUID，施工单第十二节）。 */
+export function checkBlockDecls(tables: readonly TableDecl[]): void {
   const names = new Set<string>();
-  for (const t of tables) { checkTableDecl(t); if (names.has(t.name)) throw new Error(`table ${t.name} declared twice in one piece`); names.add(t.name); }
-  for (const t of tables) for (const c of t.columns) if (c.ref !== undefined && !names.has(c.ref)) throw new Error(`table ${t.name} column ${c.name}: ref ${c.ref} is not a table of this piece (rows are only referenced inside a piece; across pieces use GUIDs)`);
+  for (const t of tables) { checkTableDecl(t); if (names.has(t.name)) throw new Error(`table ${t.name} declared twice in one block`); names.add(t.name); }
+  for (const t of tables) for (const c of t.columns) if (c.ref !== undefined && !names.has(c.ref)) throw new Error(`table ${t.name} column ${c.name}: ref ${c.ref} is not a table of this block (rows are only referenced inside a block; across blocks use GUIDs)`);
 }
 
 /** 声明的完整列表（GUID 表把 guid 放在最前）。 */

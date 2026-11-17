@@ -286,8 +286,10 @@ import "./grab-relay.test.ts";   // 笔轻 = 选、重 = 抓（笔的设计稿�
 import "./tool-borrow.test.ts";   // 快捷键拿起的工具是借的、做完回原来那把（统筹 11-13 C）
 import "./keyboard-seen.test.ts";   // 按过实体键盘吗（统筹 11-13 D）
 import "./test-tiers-guard.test.ts";   // 测试分档守卫：没登记的、测试之间互相 import、探针表（2026-11-10 Opus）
-import "./tables-attacks.test.ts";   // 底座的表和令牌：攻击清单（第 2 集刀 1，2026-11-17 Opus）
-import "./tables-guard.test.ts";   // 底座 lib/tables 的边界：只 import 自己和画画内核那三份（第 2 集刀 1）
+import "./undo-tables-attacks.test.ts";   // 数据层 lib/undo-tables 的表和令牌：攻击清单（第 2 集刀 1，2026-11-17 Opus）
+import "./undo-tables-guard.test.ts";   // 数据层 lib/undo-tables 的边界：只 import 自己和画画内核那三份（第 2 集刀 1）
+import "./file-format-attacks.test.ts";   // 数据层 lib/file-format：攻击清单文件那一组（第 2 集刀 3，2026-11-17 Opus）
+import "./file-format-guard.test.ts";   // 数据层 lib/binary-layout、lib/file-format 的边界（第 2 集刀 3）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。
 
