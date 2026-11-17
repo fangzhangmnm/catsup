@@ -1,5 +1,7 @@
 # 文件的数据契约 · 第二稿
 
+> **已被第三稿取代**（`20261117-file-contract-draft3.md`，2026-11-17）：世界是根实体、一片森林、一棵树一个文件。这一稿留着备查。—— Claude Fable 5.2
+
 > created 2026-11-17 by Claude Fable 5.2（统筹）
 > as-of 分支 foundation-1 caf865a0 / 2026-11-17
 > edited by Claude Fable 5.2 2026-11-17：1.2 补上「没有父亲的属于这个世界」和世界、根物体那棵树的区分（总账 2.56）。
