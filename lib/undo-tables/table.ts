@@ -12,16 +12,18 @@
 //   一代 = 开一步、或者退回一次。新的一代里位图自动作废，日志的缓冲区复用。
 // · 这一代新加的列、新加的块里的表：不扣（退回时整个拿掉）。
 // · 撤销 / 重做 / 退回 / 取消 都走 _swapCells / _swapStructure：把记录里的值和表里的值对调，被几处指着、空位、end、count 跟着改。
-// · 计数（刀 2，施工单第六节）：列、表、块、整个文件各一个，只增不减。取的是文件的钟（一个只增的数）：写的那一刻、对调的那一刻
-//   把钟往前拨一格，记到动了的列、这张表、这一块上（整个文件那一个由 Doc 记，工作台那一块不算进去）。
-//   「活着」变了（加行、删行、复活）= 这张表每一列都算变了。拿视图的那一刻算一次，之后经视图的写不再算（一帧一次）。
+// · 记号（第二段乙，提案第八节；取代刀 2 只增的计数）：每一列、每张表的行（=「活着」那一列）、每一块各一个记号，同记号 ⇒ 同内容。
+//   写的时候只打一个「写过、还没铸」的标记（交给 Doc 记账：这一段第一次碰时记下开始时的记号），有人要记号时才铸新的；
+//   一段结束时由 Doc 定：真变了的铸新的，写过又写回去的换回开始时的；退回、取消换回开始时的；撤销、重做和值一起对调。
+//   「活着」变了（加行、删行）= 这张表每一列都算变了。可写的视图有效的期间，每次要记号都铸新的（经视图的写不走任何钩子）。
 // · 视图（第十四节红四）：拿了可写的视图之后，这张表只许经这个视图写；经别的路写了任何东西（加行、删行、单格写、设成没有、
 //   一次交一批值、加列、删列、再拿一个视图），之前交出去的视图全部失效。写之前查不过、当场抛的那一下没写，视图不失效。
-// 本文件只 import ./decl.ts；和 doc.ts 之间只经 TablesHost 这个接口（不互相 import）。
+// 本文件只 import ./decl.ts、./token.ts；和 doc.ts 之间只经 TablesHost 这个接口（不互相 import）。
 
+import { mintToken, type Token } from "./token.ts";
 import {
-  type CellValue, type ColumnDecl, type ColumnType, type TableDecl,
-  allColumns, checkColumnDecl, checkBlockDecls, hasLoneSurrogate, isGuidText, isNumeric, numberProblem, widthOf,
+  type CellValue, type ColumnDecl, type ColumnType, type Grid, type TableDecl,
+  allColumns, checkColumnDecl, checkBlockDecls, gridProblem, gridStep, hasLoneSurrogate, isGuidText, isNumeric, numberProblem, widthOf,
 } from "./decl.ts";
 
 /** 只读的一串数：只有下标读和长度（答 4 第 2 层：没有下标赋值、没有 set / fill）。 */
@@ -52,8 +54,8 @@ export interface TablesHost {
   _noteTouch(v: TouchView): void;
   /** 开发模式：表长大时换下的数组（下一次发布时查有没有人还往里写）。 */
   _retire(t: Table, column: string, arr: Store): void;
-  /** 计数：文件的钟往前拨一格，记到这一块上（不是工作台的话整个文件那一个也记），返回钟的读数。 */
-  _tick(p: Block): number;
+  /** 记号：这一列（c = null：只是这张表的列表换了）写过了，还没铸新的。这一段第一次碰时 Doc 记下开始时的记号。 */
+  _dirty(t: Table, c: Column | null): void;
 }
 
 const EMPTY_INTS: readonly number[] = Object.freeze([] as number[]);
@@ -79,8 +81,15 @@ export class Column {
   target: Table | null = null;
   active = true;
   cap = 0;
-  /** 计数：最后一次变的时候文件的钟（只增）。 */
-  version = 0;
+  /** 整数格的列：这一列自己的格子（新建 = 声明里的；装进来 = 文件里的）。别的列 = null。 */
+  grid: Grid | null;
+  /** 记号（同记号 ⇒ 同内容）。新列生下来铸一个；装载进来的由装的人给。 */
+  tok: Token = mintToken();
+  /** 写过、还没铸新的记号。 */
+  dirty = false;
+  /** 这一段开始时的记号（listGen 那一代第一次碰时记下）。 */
+  segTok: Token = "";
+  listGen = 0;
   // 这一代的日志（第一次碰一格时的旧值）。缓冲区跨代复用，只把长度归零。
   logGen = 0;
   logLen = 0;
@@ -99,6 +108,7 @@ export class Column {
     this.isRef = decl.ref !== undefined;
     this.bit = bit;
     this.bornGen = bornGen;
+    this.grid = decl.grid ? Object.freeze({ unit: decl.grid.unit, step: gridStep(decl.grid.unit)!, bits: decl.grid.bits }) : null;
   }
 
   /** 长到 cap（新的格 = 0 / 空 / 没有）。返回换下来的数组（开发模式要查）。 */
@@ -201,14 +211,28 @@ export class Block {
   readonly bytes: Uint8Array | null;
   /** @internal 在不在文件里（撤销把它拿掉 / 放回来时改）。 */ _live = false;
   /** @internal 0 = 装载进来的（不是哪一步加的，每一代都要扣旧值）。 */ readonly _bornGen: number;
-  /** @internal 计数：里面任何真相最后一次变的时候文件的钟。 */ _version = 0;
-  /** 计数：里面任何真相变了就往前走（只增）。存盘时「只重写变了的块」看它。 */
-  get version(): number { return this._version; }
+  /** @internal 记号：一组表的块 = 任何一列、任何一张表的行变了就换；整块字节的块 = 递进来的那个，永远不变（换字节 = 换一个块对象）。 */ _tok: Token;
+  /** @internal */ _dirty = false;
+  /** @internal */ _segTok: Token = "";
+  /** @internal */ _listGen = 0;
+  /** 记号（同记号 ⇒ 同内容）。写过、还没铸 → 现在铸一个新的；这一块的表上有可写的视图开着时，每次都铸新的。存盘时「没变的块从来源抄」看它。 */
+  get token(): Token {
+    if (this._dirty) {
+      this._tok = mintToken();
+      let views = false;
+      for (const t of this.tables.values()) if (t._views.length) { views = true; break; }
+      if (!views) this._dirty = false;
+    }
+    return this._tok;
+  }
 
-  constructor(id: string, kind: string, decls: readonly TableDecl[] | null, host: TablesHost, bornGen: number, bytes: Uint8Array | null = null) {
+  constructor(id: string, kind: string, decls: readonly TableDecl[] | null, host: TablesHost, bornGen: number, bytes: Uint8Array | null = null, token?: Token) {
     if (typeof id !== "string" || !id) throw new Error("block id must be a non-empty string");
     if (typeof kind !== "string" || !kind) throw new Error(`block ${id}: kind must be a non-empty string`);
+    if (token !== undefined && (typeof token !== "string" || !token)) throw new Error(`block ${id}: token must be a non-empty string`);
+    if (bytes !== null && token === undefined) throw new Error(`block ${id}: a bytes block needs its token (lib/file-format computes it from the bytes)`);
     this.id = id; this.kind = kind; this._bornGen = bornGen;
+    this._tok = token ?? mintToken();
     if (bytes !== null) {
       if (decls !== null) throw new Error(`block ${id}: a bytes block has no tables`);
       if (!(bytes instanceof Uint8Array)) throw new Error(`block ${id}: bytes must be a Uint8Array`);
@@ -238,11 +262,14 @@ export class Block {
   }
 }
 
-/** 装载用：一列现成的数组（数值列 = num，按行连着 width 个；文字 / GUID / 一串数 = vals；可以没有的列另给 has）。 */
+/** 装载用：一列现成的数组（数值列 = num，按行连着 width 个；文字 / GUID / 一串数 = vals；可以没有的列另给 has）+ 这一列的记号（文件的戳）
+ *  + 整数格的列在文件里的格子（声明了 grid 的列必须给；别的列不许给）。 */
 export interface LoadColumn {
   readonly num?: Float64Array | Int32Array | Uint8Array;
   readonly vals?: readonly unknown[];
   readonly has?: Uint8Array;
+  readonly token: Token;
+  readonly grid?: Grid;
 }
 
 export class Table {
@@ -260,7 +287,6 @@ export class Table {
   /** @internal */ _guidCol: Column | null = null;
   /** @internal */ _refCols: Column[] = [];
   /** @internal 被几处指着；只有被指着的表才有。 */ _rc: Int32Array | null = null;
-  /** @internal 计数：这张表最后一次变的时候文件的钟。 */ _version = 0;
   // 空位：两层位图，1 = 空位（死了 ∧ 没人指着）。_freeHint = 下界（它前面的字都是 0）。
   private _free0 = new Uint32Array(0);
   private _free1 = new Uint32Array(0);
@@ -313,10 +339,21 @@ export class Table {
 
   get end(): number { return this._end; }
   get count(): number { return this._count; }
-  /** 计数：这张表任何东西变了就往前走（只增；取文件的钟）。 */
-  get version(): number { return this._version; }
-  /** 计数：这一列变了就往前走（只增）。「活着」变了（加行、删行）每一列都算变了。 */
-  columnVersion(name: string): number { return this._mustCol(name).version; }
+  /** 这一列的记号（同记号 ⇒ 同内容）。写过、还没铸 → 现在铸一个新的；这一列上有可写的视图开着时，每次都铸新的。「活着」变了每一列都算变了。 */
+  token(name: string): Token { return this._tokOf(this._mustCol(name)); }
+  /** 这张表「有哪些行」的记号（加行、删行就换）。 */
+  get rowsToken(): Token { return this._tokOf(this._aliveCol); }
+  /** 整数格的列：它的格子（新建 = 声明里的；装进来 = 文件里的）。别的列 = null。 */
+  grid(name: string): Grid | null { return this._mustCol(name).grid; }
+  private _tokOf(c: Column): Token {
+    if (c.dirty) {
+      c.tok = mintToken();
+      let view = false;
+      for (const v of this._views) if (v._col === c) { view = true; break; }
+      if (!view) c.dirty = false;
+    }
+    return c.tok;
+  }
   alive(row: number): boolean { return row >= 0 && row < this._cap && this._aliveCol.data![row] === 1; }
   hasColumn(name: string): boolean { return this._byName.has(name); }
   get columns(): readonly ColumnDecl[] { return this._cols.map((c) => c.decl); }
@@ -353,11 +390,22 @@ export class Table {
    * （f64 = Float64Array、i32 = Int32Array、u8 / bool = Uint8Array；不对 = 抛，不悄悄换算）。
    * 值本身在这里不查：整块装好之后跑一遍自检，不过就整份不要（Doc.loadBlock）。
    */
-  _load(n: number, given: ReadonlyMap<string, LoadColumn>): void {
+  _load(n: number, given: ReadonlyMap<string, LoadColumn>, rowsToken: Token): void {
     const where = `table ${this.name}`;
     if (!Number.isInteger(n) || n < 0) throw new Error(`${where}: load row count ${n} is not a count`);
+    if (typeof rowsToken !== "string" || !rowsToken) throw new Error(`${where}: load needs the rows token`);
+    for (const [k, g] of given) if (typeof g.token !== "string" || !g.token) throw new Error(`${where} column ${k}: load needs the column token`);
     if (this._count !== 0 || this._end !== 0) throw new Error(`${where}: load into a table that already has rows`);
     for (const k of given.keys()) if (!this._byName.has(k)) throw new Error(`${where}: load got unknown column ${k}`);
+    for (const c of this._cols) {
+      const g = given.get(c.name);
+      if (!g) continue;
+      if (c.decl.grid) {
+        if (g.grid === undefined) throw new Error(`${where} column ${c.name}: a grid column loads with its grid from the file`);
+        const p = gridProblem(g.grid); if (p) throw new Error(`${where} column ${c.name}: ${p}`);
+        if (gridStep(g.grid.unit) !== g.grid.step) throw new Error(`${where} column ${c.name}: grid step ${g.grid.step} does not match unit ${g.grid.unit}`);
+      } else if (g.grid !== undefined) throw new Error(`${where} column ${c.name}: not a grid column, load got a grid`);
+    }
     this._ensureCap(n);
     for (const c of this._cols) {
       const g = given.get(c.name);
@@ -380,6 +428,12 @@ export class Table {
     for (let r = 0; r < n; r++) { a[r] = 1; this._setFree(r, false); }
     this._count = n;
     this._end = n;
+    this._aliveCol.tok = rowsToken;
+    for (const c of this._cols) {
+      const g = given.get(c.name)!;
+      c.tok = g.token;
+      if (g.grid) c.grid = Object.freeze({ unit: g.grid.unit, step: g.grid.step, bits: g.grid.bits });
+    }
   }
   /** @internal 装载完：「被几处指着」换成从头数出来的那一份，空位跟着定。 */
   _setRc(counted: Int32Array): void {
@@ -548,7 +602,7 @@ export class Table {
     this._cols = this._cols.filter((x) => x !== c);
     this._rebuildIndex();
     this._invalidateViews();
-    this._bump(c);
+    this._host._dirty(this, null);   // 拿掉的列自己的内容没变（撤销放回来时还是那个记号），变的是这一块
   }
 
   // ───────────── 查值、规整 ─────────────
@@ -722,8 +776,7 @@ export class Table {
    */
   _swapCells(c: Column, rows: Int32Array, num: Store | null, vals: unknown[] | null, has: Uint8Array | null, n: number): void {
     if (c.cap < this._cap && c.active) c.ensure(this._cap);
-    const isAlive = c === this._aliveCol;
-    if (n > 0) { if (isAlive) this._bumpAll(); else this._bump(c); }
+    const isAlive = c === this._aliveCol;   // 记号不在这里动：退回 / 取消由 Doc 换回开始时的，撤销 / 重做和记录里的一起对调
     const w = c.width;
     for (let i = 0; i < n; i++) {
       const r = rows[i];
@@ -744,11 +797,9 @@ export class Table {
   _swapStructure(other: Column[]): Column[] {
     const cur = this._cols;
     const keep = new Set(other), had = new Set(cur);
-    const v = this._host._tick(this.block);
-    this._version = v;
-    for (const c of cur) if (!keep.has(c)) { this._setActive(c, false); c.version = v; }
+    for (const c of cur) if (!keep.has(c)) this._setActive(c, false);
     this._cols = other;
-    for (const c of other) if (!had.has(c)) { c.ensure(this._cap); this._setActive(c, true); if (c.isRef && !c.target) this._bindRef(c); c.version = v; }
+    for (const c of other) if (!had.has(c)) { c.ensure(this._cap); this._setActive(c, true); if (c.isRef && !c.target) this._bindRef(c); }
     this._rebuildIndex();
     this._invalidateViews();
     return cur;
@@ -774,26 +825,14 @@ export class Table {
     if (this._views.length) { for (const v of this._views) v._invalidate(); this._views = []; }
   }
 
-  // ───────────── 计数 ─────────────
+  // ───────────── 记号：写的时候只打标记 ─────────────
 
-  /** 这一列（和这张表、这一块）变了：拨钟。 */
-  private _bump(c: Column): void {
-    const v = this._host._tick(this.block);
-    this._version = v;
-    c.version = v;
-  }
-  /** @internal 新块里的表：表和每一列的计数从出生那一刻的钟起（同一个 id 删了又加回来，计数不倒退）。 */
-  _stampBirth(v: number): void {
-    this._version = v;
-    this._aliveCol.version = v;
-    for (const c of this._cols) c.version = v;
-  }
+  /** 这一列（和这一块）写过了。 */
+  private _bump(c: Column): void { this._host._dirty(this, c); }
   /** 「活着」变了：这张表每一列都算变了。 */
   private _bumpAll(): void {
-    const v = this._host._tick(this.block);
-    this._version = v;
-    this._aliveCol.version = v;
-    for (const c of this._cols) c.version = v;
+    this._host._dirty(this, this._aliveCol);
+    for (const c of this._cols) this._host._dirty(this, c);
   }
 
   /** @internal 变动清单去重用：这一行在第 stamp 次清单里标过没有（标过 = false；没标过 = 标上、true）。 */

@@ -14,7 +14,7 @@
 //   ④ 只改一份小几何再存：多久、重新编码了几块、原样抄了几块；
 //   ⑤ 只改树里一个物体再存：树要重新编码，存盘时照读的时候那样解开、跑契约的自检（第二十节第 4 条）——这一遍的代价。
 
-import { Cartridge, ContractError, NAMES_FIRST, decodeTablesBlock, encodeTablesBlock } from "../lib/file-format/index.ts";
+import { Cartridge, ContractError, NAMES_FIRST, decodeTablesBlock, encodeTablesBlock, stampOfBytes } from "../lib/file-format/index.ts";
 import type { Block } from "../lib/undo-tables/index.ts";
 const encodeTablesBlockForScale = (p: Block): Uint8Array => encodeTablesBlock(p, { what: "scale" });
 import { ZipFile } from "../lib/binary-layout/index.ts";
@@ -190,7 +190,7 @@ function run(sp: Spec): void {
     nodeZipCodec.deflateRaw(enc);
     const tZip = performance.now() - t;
     t = performance.now();
-    decodeTablesBlock(enc, "scale");
+    decodeTablesBlock(enc, "scale", stampOfBytes(enc));
     const tDec = performance.now() - t;
     console.log(`⑤ 只改树里一个物体再存：${times.map(ms).join(" / ")}；重新编码 ${last.enc} 块、复用 ${last.reused}、原样抄 ${last.copied}`);
     console.log(`   这棵树（${kb(enc.length)}）编码 ${ms(tEnc)}、压缩 ${ms(tZip)}、为自检解开 ${ms(tDec)}；剩下的 ≈ 契约自检本身 + 写 zip`);

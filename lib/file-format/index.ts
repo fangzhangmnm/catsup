@@ -7,4 +7,5 @@ export { BlockFormatError, decodeTablesBlock, encodeGeometryBlock, encodeTablesB
 export { fillOmitted, omittedText, parseOmitted, type Omitted } from "./omitted.ts";
 export { checkGeometryPackage, CURVE_HAS_GROUP, type GeometryIssue } from "./geometry-check.ts";
 export { checkBlock, pathProblem, type BlockLinks, type ContractIssue } from "./check.ts";
+export { columnStamp, rowsStamp, stampOf, stampOfBytes } from "./stamps.ts";
 export { BlockMissingError, Cartridge, ContractError, FileFormatError, NotLoadedError, type BlockInfo, type CartridgeOptions, type Directory, type ReadStats, type SaveOptions, type SaveResult, type UsersAnswer } from "./cartridge.ts";

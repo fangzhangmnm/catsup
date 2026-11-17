@@ -247,10 +247,17 @@ function runCase(seed: number): { ok: true } | { ok: false; at: string; tag: str
       for (const x of tp) touched.add(x);
     }
     at = "save edits";
-    const want = [...touched].sort().join(",");
+    // 重新编码的 = 记号和刚打开时不一样的块（第二段乙：写回同一个值的那一步内容没变，记号放回去，照抄原来的字节）。
+    // 两份要一样；动过但内容没变的块不许重新编码，没动过的块记号不许变。
+    const ref = Cartridge.open(b0, opts()); ref.loadAll();
+    const tokOf = (c: Cartridge, id: string): string | undefined => c.doc.block(id)?.token;
+    for (const b of full.blocks()) if (!touched.has(b.id)) must(tokOf(full, b.id) === tokOf(ref, b.id), "token-untouched", `block ${b.id} was not edited but its token moved`);
+    const want = [...touched].filter((id) => tokOf(full, id) !== tokOf(ref, id)).sort().join(",");
+    const wantP = [...touched].filter((id) => tokOf(part, id) !== tokOf(ref, id)).sort().join(",");
+    must(want === wantP, "changed-part-vs-full", `changed ${wantP} (part) vs ${want} (full)`);
     const sp = part.save({ passThrough: new Map() }), sf = full.save({ passThrough: new Map() });
-    must([...sp.stats.encoded].sort().join(",") === want, "encoded-part", `encoded ${[...sp.stats.encoded].sort()} touched ${want}`);
-    must([...sf.stats.encoded].sort().join(",") === want, "encoded-full", `encoded ${[...sf.stats.encoded].sort()} touched ${want}`);
+    must([...sp.stats.encoded].sort().join(",") === want, "encoded-part", `encoded ${[...sp.stats.encoded].sort()} changed ${want} (touched ${[...touched].sort()})`);
+    must([...sf.stats.encoded].sort().join(",") === want, "encoded-full", `encoded ${[...sf.stats.encoded].sort()} changed ${want} (touched ${[...touched].sort()})`);
     must(sameBytes(sp.bytes, sf.bytes), "part-vs-full", "partial and full saves differ");
     const c2 = Cartridge.open(sp.bytes, opts());
     must(canon(c2) === canon(full), "edit-roundtrip", "reopened edits are not cell-equal");

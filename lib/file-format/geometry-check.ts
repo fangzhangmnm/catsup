@@ -32,7 +32,13 @@ export function checkGeometryPackage(bytes: Uint8Array): GeometryIssue[] {
   const out: GeometryIssue[] = [];
   const push = (array: string, detail: string) => out.push({ array, detail });
   const data = new Map<string, TensorData>();
-  const get = (n: string): TensorData => { let d = data.get(n); if (!d) { d = tensorAt(bytes, h, n).data; data.set(n, d); } return d; };
+  // 几何的块不用 I64（下面先按种类筛过才取）；取到了就是这里的毛病，不是文件的
+  const get = (n: string): Exclude<TensorData, BigInt64Array> => {
+    let d = data.get(n);
+    if (!d) { d = tensorAt(bytes, h, n).data; data.set(n, d); }
+    if (d instanceof BigInt64Array) throw new Error(`${n}: I64 arrays are not read by the geometry check`);
+    return d;
+  };
   const arrays = h.arrays;
   const omitted = new Map<string, Omitted>(), refs = new Map<string, string>(), ranges = new Map<string, string>();
   for (const [k, v] of Object.entries(h.meta)) {

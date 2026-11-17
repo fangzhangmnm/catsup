@@ -209,8 +209,9 @@ interface Red { tag: string; at: number; msg: string }
 let lastEvicted = 0;
 
 /** 跑一个案子的一串操作，每一步之后查。红 = 第一处不对；全对 = null。quota = 撤销栈配额（字节；不给 = 默认）。 */
-function runCase(ops: readonly RandOp[], quota: number | undefined, gen?: { rng: Rng; n: number; out: RandOp[] }): Red | null {
+function runCase(ops: readonly RandOp[], quota: number | undefined, probe: boolean, gen?: { rng: Rng; n: number; out: RandOp[] }): Red | null {
   const ctx = new Ctx({ quotaBytes: quota });
+  ctx.probeMidStep = probe;                       // 一半的案子一步当中也问记号（第二段乙：问会铸新的，落定时要认得出来）
   for (const op of SETUP) ctx.exec(op);
   const st: GenState = { guid: 100, views: [], viewN: 0 };
   const m: Model = { pos0: absPos(ctx), s0: snapshot(ctx.doc), states: new Map(), stepStart: null, refused: false, guid: 0, keys: new Map(), keySeq: 1, savedKey: -1 };
@@ -318,10 +319,10 @@ function applyOne(ctx: Ctx, op: RandOp, m: Model, i: number): Red | null {
 
 // ───────────── 缩短 ─────────────
 
-function shrink(ops: RandOp[], quota: number | undefined, tag: string, budgetMs: number): RandOp[] {
+function shrink(ops: RandOp[], quota: number | undefined, probe: boolean, tag: string, budgetMs: number): RandOp[] {
   const t0 = performance.now();
-  const stillRed = (xs: RandOp[]) => { const r = runCase(xs, quota); return !!r && r.tag === tag; };
-  let cur = ops.slice(0, (runCase(ops, quota)?.at ?? ops.length) + 1);
+  const stillRed = (xs: RandOp[]) => { const r = runCase(xs, quota, probe); return !!r && r.tag === tag; };
+  let cur = ops.slice(0, (runCase(ops, quota, probe)?.at ?? ops.length) + 1);
   let n = 2;
   while (cur.length >= 2 && performance.now() - t0 < budgetMs) {
     const size = Math.ceil(cur.length / n);
@@ -350,7 +351,7 @@ const seconds = Number(opt("seconds") ?? 3);
 console.log(`undo-tables-random: seed ${master}${only !== null ? ` case ${only}` : ""}（重放：node test/undo-tables-random.ts --seed=${master} --case=<案子号>）`);
 const t0 = performance.now();
 let cases = 0, opsRun = 0;
-let red: { k: number; r: Red; ops: RandOp[]; quota: number | undefined } | null = null;
+let red: { k: number; r: Red; ops: RandOp[]; quota: number | undefined; probe: boolean } | null = null;
 let evictedTotal = 0;
 for (let k = only ?? 0; ; k++) {
   if (only === null && performance.now() - t0 > seconds * 1000) break;
@@ -358,12 +359,13 @@ for (let k = only ?? 0; ; k++) {
   const rng = new Rng(caseSeed(master, k));
   const n = 20 + rng.int(rng.chance(0.2) ? 600 : 180);
   const quota = rng.chance(0.25) ? 500 + rng.int(rng.chance(0.5) ? 4000 : 60000) : undefined;
+  const probe = rng.chance(0.5);
   const out: RandOp[] = [];
-  const r = runCase([], quota, { rng, n, out });
+  const r = runCase([], quota, probe, { rng, n, out });
   cases++; opsRun += out.length;
   // 这个案子结束时丢过几步（配额小的案子）
   evictedTotal += lastEvicted;
-  if (r) { red = { k, r, ops: out, quota }; break; }
+  if (r) { red = { k, r, ops: out, quota, probe }; break; }
 }
 const secs = ((performance.now() - t0) / 1000).toFixed(1);
 if (!red) {
@@ -371,9 +373,9 @@ if (!red) {
   console.log(`  走到的：进栈 ${seen.pushed} · 落定没进栈 ${seen.notPushed} · 撤销 ${seen.undo} · 重做 ${seen.redo} · 翻到一半出错翻回去 ${seen.flipRolledBack} · 存盘 ${seen.save} · 没改过的时刻 ${seen.cleanAfterSave}（存盘那一下以外）· 配额丢步 ${evictedTotal} · 比过的变动清单 ${seen.changesChecked}`);
 } else {
   console.log(`undo-tables-random: 红 · seed ${master} case ${red.k} · 第 ${red.r.at} 步 · [${red.r.tag}] ${red.r.msg}`);
-  const short = shrink(red.ops, red.quota, red.r.tag, 20000);
-  const again = runCase(short, red.quota);
-  console.log(`缩到 ${short.length} 步（准备 = 攻击清单的 SETUP；撤销栈配额 ${red.quota ?? "默认"}）：[${again?.tag}] ${again?.msg}`);
+  const short = shrink(red.ops, red.quota, red.probe, red.r.tag, 20000);
+  const again = runCase(short, red.quota, red.probe);
+  console.log(`缩到 ${short.length} 步（准备 = 攻击清单的 SETUP；撤销栈配额 ${red.quota ?? "默认"}；一步当中问记号 ${red.probe ? "开" : "关"}）：[${again?.tag}] ${again?.msg}`);
   for (const op of short) console.log(`  ${show(op)},`);
   argv.exitCode = 1;
 }

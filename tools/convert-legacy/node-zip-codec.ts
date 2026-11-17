@@ -6,7 +6,9 @@
 //   从 1 KB 起加倍（第二段甲：原来从「要的解开字节数的一半」起，那是解开的量、拿来当压过的量用，
 //   名单排最前之后量出来一棵树要解开六到八成）。代价：最后一次解出来的最多是要的两倍左右；
 //   前面几次白解的加起来和最后一次差不多（报数只记最后一次——浏览器那边的解压能「解到够了就停」，这里只是替身）。
-import type { ZipCodec } from "../../lib/binary-layout/index.ts";
+//   第二段乙（edited by Claude Opus 5.5 2026-11-17）：加 inflateRawPartial（按范围读的 ZipReader 用：喂多少解多少，读多少归 zip 那一层数）。
+//   inflateRawPrefix 只剩同步的 ZipFile（zip-legacy.ts）在用，后一半跟它一起删。
+import type { SyncZipCodec, ZipCodec } from "../../lib/binary-layout/index.ts";
 
 // 仓里不装 node 的类型包：照测试的老办法动态 import，只写用到的那几样（类型检查不跟进 node:zlib）
 type NodeBuf = Uint8Array;
@@ -19,9 +21,10 @@ const zlib = (await import("node:zlib" as string)) as Zlib;
 
 const u8 = (b: NodeBuf): Uint8Array => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 
-export const nodeZipCodec: ZipCodec = {
+export const nodeZipCodec: ZipCodec & SyncZipCodec = {
   deflateRaw: (data) => u8(zlib.deflateRawSync(data, { level: 9 })),
   inflateRaw: (src, size) => u8(zlib.inflateRawSync(src, { maxOutputLength: Math.max(1, size + 1) })),
+  inflateRawPartial: (src) => u8(zlib.inflateRawSync(src, { finishFlush: zlib.constants.Z_SYNC_FLUSH })),
   inflateRawPrefix(src, want) {
     let k = Math.min(src.length, 1024);
     for (;;) {

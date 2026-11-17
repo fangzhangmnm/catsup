@@ -14,25 +14,35 @@
 //   查不过 = CommitRefusedError，这一步只剩取消。
 //
 // 刀 2（施工单第六节、第十二节第 3 条）：
-// · 计数：文件的钟（_clock）。表的每次写、每次对调拨一格，记到列、表、块上；整个文件那一个（version）不算工作台。
 // · 一步进不进栈：写了表（封出来的记录不空），或者上层落定时说这一步算数（counts）。两样都没有 = 不进栈。
-// · 内容号：只有碰过工件（工作台以外的块）的步才换一个新的；撤销回到那一步之前的、重做回到那一步之后的。改过了 = 现在的 ≠ 存盘时记下的。
 // · host：开一步时交来一份、落定时再交一份；撤销交回前一份，重做交回后一份。数据层不看它。
 // · 变动清单（changes.ts）：落定、取消、退回、撤销、重做各发一份（onChanges），也是这几个方法的返回值。
 // · 撤销、重做整步：组件里一张表一张表地翻，中间出错就把翻过的翻回去，再抛（时间线报 StepFlipError，什么都没动）。
 //   只给测试用的出错口子 testFault 就插在每张表翻之前（第 18 条）。
+//
+// 第二段乙（提案 ai-docs/20261117-episode2-segment-b-proposal.md 第五、八、九节；施工单第二十一、二十五、二十七节）：
+// · 记号取代计数和内容号（token.ts）。每一列、每张表的行、每一块、整份工件各一个，同记号 ⇒ 同内容。
+//   写的时候表只喊一声 _dirty：这一代第一次碰的列 / 块记进这一段的名单，顺手记下开始时的记号；有人要记号时才铸。
+//   一段结束：退回、取消 = 名单上的全换回开始时的；落定 = 照封出来的记录定——真变了的（记录里有它的格，或者这张表「活着」真变了）
+//   标记还在就铸新的、不在就留着这一段里铸过的那个，并把开始时的那个记进记录；写过又写回去的换回开始时的。新生的列 / 表 / 块标记在就铸。
+//   块：它的哪张表真变了（格或者列的名单）就同上，不然换回开始时的。撤销、重做和值一起对调记号，翻到一半出错也一起翻回去。
+// · 整份工件的记号：碰了工件（工作台以外的块）的步落定时铸新的；撤销、重做换成时间线上记着的那个。一步开着、这一段写过工件时，
+//   每次问都铸一个新的（内容在变）；改过了 = 现在的 ≠ markSaved 记下的。装载一块不是改动，记号不动。
+// · 修改锁（家族标准；施工单第二十一节第 2 条）：只有 Doc 一处回答。锁着时写工件的表、加删换工件的块 = 那一下抛 LockedError，表没动、这一步照旧开着；
+//   撤销、重做翻到碰了工件的步 = LockedError、游标不动。工作台的块照常。装载（loadBlock）不在这里拦：拦不拦归上层（ProjectFile 打开时锁着也要装 common）。
 
 import { Workpiece, WriteRefusedError, type CollectorComponent, type WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
 import { HostedSteps } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
 import type { TableDecl } from "./decl.ts";
 import { Block, type Column, type Issue, type LoadColumn, type Table, type TablesHost, type TouchView } from "./table.ts";
 import { Timeline, StepFlipError, type Command, type StepMeta, type TimelineDocHooks } from "./timeline.ts";
-import { emptyChanges, sameOld, tableChanges, type Changes, type OldCells, type TableChanges } from "./changes.ts";
+import { emptyChanges, sameOld, tableChanges, type Changes, type OldCells, type TableChanges, type TokenChange } from "./changes.ts";
+import { LockedError, mintToken, type Token } from "./token.ts";
 
 export { WriteRefusedError };
 export type { Command };
 
-/** 数据层只认这一种块的分类：工作台（选区这类）。碰它的步不换内容号，整个文件的计数也不算它。 */
+/** 数据层只认这一种块的分类：工作台（选区这类）。碰它的步不换整份工件的记号；锁着也能写。 */
 export const WORKBENCH_KIND = "workbench";
 
 export interface DocOptions {
@@ -70,17 +80,19 @@ export class CommitRefusedError extends Error {
 
 // ── 一步的记录（内核眼里是一条纯数据；对调自反：对调一次 = 撤销，再对调一次 = 重做）──
 interface CellRec { col: Column; n: number; rows: Int32Array; num: Float64Array | Int32Array | Uint8Array | null; vals: unknown[] | null; has: Uint8Array | null }
-interface TableRec { table: Table; cols: Column[] | null; cells: CellRec[] }
+/** 记号的另一边：翻的时候和列（含「活着」那一列）现在的记号对调。 */
+interface ColTok { col: Column; other: Token }
+interface TableRec { table: Table; cols: Column[] | null; cells: CellRec[]; toks: ColTok[] }
 /**
  * 块整份进出（刀 3 改：以前记整张名单、对调整张名单，撤销一步会把那一步之后装载进来的块一起换掉——第 66 条）。
  * 现在只记这一步加了哪几份（came）、拿掉了哪几份（gone）。翻 = 拿掉 came、放回 gone，再把两边对调（自反）。
  */
 interface BlocksRec { came: Block[]; gone: Block[] }
-/** @internal 一步的记录。 */
-export interface TablesRecord { blocks: BlocksRec | null; tables: TableRec[]; counts: boolean; cells: number }
+/** @internal 一步的记录。blockToks = 真变了的块的另一边记号。 */
+export interface TablesRecord { blocks: BlocksRec | null; tables: TableRec[]; counts: boolean; cells: number; blockToks: { block: Block; other: Token }[] }
 
-/** 装载一块的数据：每张表几行、每列的数组（Doc.loadBlock）。 */
-export interface LoadTable { readonly rows: number; readonly columns: ReadonlyMap<string, LoadColumn> }
+/** 装载一块的数据：每张表几行、每列的数组（Doc.loadBlock）+ 这张表「有哪些行」的记号（文件的戳）。 */
+export interface LoadTable { readonly rows: number; readonly columns: ReadonlyMap<string, LoadColumn>; readonly rowsToken: Token }
 
 /** 装载的数据过不了自检：整份不要，文件里什么都没多。 */
 export class LoadRejectedError extends Error {
@@ -140,7 +152,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** @internal 现在是第几代（开一步、退回一次各加一）。 */ _gen = 1;
   /** @internal */ readonly _devChecks: boolean;
   readonly timeline: Timeline<H>;
-  /** 写门：照画画内核，按指令名问（以后修改锁接这里）。返回原因 = 不让。 */
+  /** 写门：照画画内核，按指令名问。返回原因 = 不让。修改锁不走这里（setLocked）。 */
   writeGate: ((commandName: string) => string | null) | null = null;
 
   private _blocks = new Map<string, Block>();
@@ -157,12 +169,14 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   // 开发模式
   private _shadow = new Map<Table, TableShadow>();
   private _retired: { t: Table; column: string; arr: Store; copy: Store }[] = [];
-  // 计数、内容号、清单（刀 2）
-  private _clock = 0;
-  private _version = 0;
-  private _contentId = 0;
-  private _contentSeq = 0;
-  private _savedContent = 0;
+  // 记号（第二段乙）：这一段碰过的列（含「活着」那一列）和块；整份工件的；存盘时记下的
+  private _segCols: { t: Table; c: Column }[] = [];
+  private _segBlocks: Block[] = [];
+  private _docTok: Token = mintToken();
+  private _savedTok: Token = this._docTok;
+  /** 这一代写过工件（工作台以外的块）：= _gen。 */
+  private _docTouchedGen = 0;
+  private _locked = false;
   private _listeners: ((c: Changes) => void)[] = [];
   private _testFault: DocOptions["testFault"];
   // 开发模式：只有一份字节的块交进来时的样子（每次发布逐字节比，拦交进来之后还在改那份字节的）。
@@ -194,18 +208,17 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
 
   /** 加一块：一组表（比如新建一棵树），走那一步、能撤销。声明不合 / id 重了 = 抛，什么都没动。 */
   addBlock(step: Step<H>, id: string, kind: string, tables: readonly TableDecl[]): Block {
-    this._gate(step, null);
+    this._gate(step, null, kind, `adding block ${id}`);
     if (this._blocks.has(id)) throw new Error(`block ${id} already exists`);
     const p = new Block(id, kind, tables, this, this._gen);
     this._came(p);
-    for (const t of p.tables.values()) t._stampBirth(p._version);
     return p;
   }
-  /** 加一块：只有一份字节（一张画、一份几何的包），走那一步、能撤销。bytes 交进来就归数据层，不许再改。 */
-  addBytesBlock(step: Step<H>, id: string, kind: string, bytes: Uint8Array): Block {
-    this._gate(step, null);
+  /** 加一块：只有一份字节（一张画、一份几何的包），走那一步、能撤销。bytes 交进来就归数据层，不许再改。token = 这份字节的戳（lib/file-format 算好递进来）。 */
+  addBytesBlock(step: Step<H>, id: string, kind: string, bytes: Uint8Array, token: Token): Block {
+    this._gate(step, null, kind, `adding block ${id}`);
     if (this._blocks.has(id)) throw new Error(`block ${id} already exists`);
-    const p = new Block(id, kind, null, this, this._gen, bytes);
+    const p = new Block(id, kind, null, this, this._gen, bytes, token);
     this._noteBytes(p);
     this._came(p);
     return p;
@@ -214,12 +227,12 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
    * 换掉一整块字节（施工单附二第 48 条、第十九节第 1 条）：是一步。旧的那一份整份留在记录里，撤销之后逐字节是原来的。
    * 换上来的是一个新的块对象（id、kind 不变）。还没有这个 id、或者它是一组表 = 抛，什么都没动。
    */
-  replaceBytes(step: Step<H>, id: string, bytes: Uint8Array): Block {
-    this._gate(step, null);
+  replaceBytes(step: Step<H>, id: string, bytes: Uint8Array, token: Token): Block {
     const old = this._blocks.get(id);
+    this._gate(step, null, old?.kind ?? null, `replacing block ${id}`);
     if (!old) throw new Error(`no block ${id} to replace`);
     if (!old.bytes) throw new Error(`block ${id} is made of tables; only a bytes block is replaced whole`);
-    const p = new Block(id, old.kind, null, this, this._gen, bytes);
+    const p = new Block(id, old.kind, null, this, this._gen, bytes, token);
     this._noteBytes(p);
     this._gone(old);
     this._came(p);
@@ -227,7 +240,8 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   }
   /** 删一块：整份交给记录（不拷）。 */
   removeBlock(step: Step<H>, id: string): void {
-    this._gate(step, null);
+    const p0 = this._blocks.get(id);
+    this._gate(step, null, p0?.kind ?? null, `removing block ${id}`);
     const p = this._blocks.get(id);
     if (!p) throw new Error(`no block ${id} to remove`);
     this._gone(p);
@@ -235,17 +249,20 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
 
   /**
    * 装载一块表（第 2 集刀 3、施工单第十六节「统筹先定的几处」）：从现成的数组直接建，不是一步——不进撤销栈、
-   * 内容号和「改过了」都不变、整个文件的计数不动（第 66 条）。有没有一步开着都行：它不属于那一步，退回、取消都不拿掉它。
+   * 整份工件的记号和「改过了」都不变（第 66 条）。有没有一步开着都行：它不属于那一步，退回、取消都不拿掉它。
    * 装进来的行号 0..n-1 全活着。整份跑一遍自检，不过 = LoadRejectedError，文件里什么都没多。id 重了 = 抛。
+   * token = 这一块的戳；每列、每张表的行的戳在 data 里（第二段乙：装进来那一下和只读的路算好的对得上）。
+   * 修改锁不在这里拦（归上层）。
    */
-  loadBlock(id: string, kind: string, decls: readonly TableDecl[], data: ReadonlyMap<string, LoadTable>): Block {
+  loadBlock(id: string, kind: string, decls: readonly TableDecl[], data: ReadonlyMap<string, LoadTable>, token: Token): Block {
     if (this._blocks.has(id)) throw new Error(`block ${id} already exists`);
-    const p = new Block(id, kind, decls, this, 0);
+    if (typeof token !== "string" || !token) throw new Error(`block ${id}: load needs the block token`);
+    const p = new Block(id, kind, decls, this, 0, null, token);
     for (const k of data.keys()) if (!p.tables.has(k)) throw new Error(`block ${id}: load got unknown table ${k}`);
     for (const t of p.tables.values()) {
       const d = data.get(t.name);
       if (!d) throw new Error(`block ${id}: load is missing table ${t.name}`);
-      t._load(d.rows, d.columns);
+      t._load(d.rows, d.columns, d.rowsToken);
     }
     p._recountRefs();
     const issues: Issue[] = [];
@@ -254,18 +271,15 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     this._loadIn(p);
     return p;
   }
-  /** 装载只有一份字节的块：同上，不是一步。 */
-  loadBytesBlock(id: string, kind: string, bytes: Uint8Array): Block {
+  /** 装载只有一份字节的块：同上，不是一步。token = 这份字节的戳。 */
+  loadBytesBlock(id: string, kind: string, bytes: Uint8Array, token: Token): Block {
     if (this._blocks.has(id)) throw new Error(`block ${id} already exists`);
-    const p = new Block(id, kind, null, this, 0, bytes);
+    const p = new Block(id, kind, null, this, 0, bytes, token);
     this._noteBytes(p);
     this._loadIn(p);
     return p;
   }
   private _loadIn(p: Block): void {
-    const v = ++this._clock;   // 文件的钟往前走（计数只增），但整个文件那一个计数不动：装载不是改动
-    p._version = v;
-    for (const t of p.tables.values()) t._stampBirth(v);
     p._live = true;
     this._blocks.set(p.id, p);
     if (this._devChecks) for (const t of p.tables.values()) this._shadowTable(t);
@@ -276,9 +290,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   private _came(p: Block): void {
     this._attach(p);
     this._genCame.add(p);
+    if (p.kind !== WORKBENCH_KIND) this._docTouchedGen = this._gen;
   }
   private _gone(p: Block): void {
     this._detach(p);
+    if (p.kind !== WORKBENCH_KIND) this._docTouchedGen = this._gen;
     if (this._genCame.has(p)) this._genCame.delete(p);
     else this._genGone.add(p);
   }
@@ -286,13 +302,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     if (this._blocks.has(p.id)) throw new Error(`block ${p.id} already exists`);
     this._blocks.set(p.id, p);
     p._live = true;
-    this._tick(p);
   }
   private _detach(p: Block): void {
     if (this._blocks.get(p.id) !== p) throw new Error(`block ${p.id} is not in the doc`);
     this._blocks.delete(p.id);
     p._live = false;
-    this._tick(p);
     for (const t of p.tables.values()) t._invalidateViews();
   }
   /** 翻一份记录里的块：拿掉 came、放回 gone，再对调（自反）。先查完再动：对不上 = 抛，什么都没动。 */
@@ -305,25 +319,37 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     const c = pr.came; pr.came = pr.gone; pr.gone = c;
   }
 
-  // ───────────── 计数、内容号、清单（刀 2）─────────────
+  // ───────────── 记号、改过了没有、修改锁、清单（第二段乙）─────────────
 
-  /** @internal 文件的钟往前拨一格，记到这一块上；不是工作台的话整个文件那一个也记。 */
-  _tick(p: Block): number {
-    const v = ++this._clock;
-    p._version = v;
-    if (p.kind !== WORKBENCH_KIND) this._version = v;
-    return v;
+  /** @internal 表写过一列（c = null：只是列的名单变了）。这一代第一次碰的记进名单、记下开始时的记号。 */
+  _dirty(t: Table, c: Column | null): void {
+    const g = this._gen;
+    if (c) {
+      if (c.listGen !== g) { c.listGen = g; c.segTok = c.tok; this._segCols.push({ t, c }); }
+      c.dirty = true;
+    }
+    const b = t.block;
+    if (b._listGen !== g) { b._listGen = g; b._segTok = b._tok; this._segBlocks.push(b); }
+    b._dirty = true;
+    if (b.kind !== WORKBENCH_KIND) this._docTouchedGen = g;
   }
-  /** 整个文件的计数（只增；工作台那一块不算）。 */
-  get version(): number { return this._version; }
-  /** 内容号：只有碰过工件（工作台以外的块）的步才换；撤销、重做回到哪一步就是那一步的内容号。 */
-  get contentId(): number { return this._contentId; }
-  /** 改过了 = 现在的内容号 ≠ 存盘时记下的。 */
-  isDirty(): boolean { return this._contentId !== this._savedContent; }
-  /** 存盘之后调：记下现在的内容号。有一步开着 = 抛（开着的那一步还没落定，存下来的不是哪一个内容号）。 */
-  markSaved(): void {
-    if (this._open) throw new Error(`markSaved while a step is open (${this._open.command.name}); commit or cancel it first`);
-    this._savedContent = this._contentId;
+  /** 整份工件的记号（工作台不算）。一步开着、这一段写过工件 = 每次问都铸新的（内容在变）。 */
+  get token(): Token { return this._open && this._docTouchedGen === this._gen ? mintToken() : this._docTok; }
+  /** 改过了 = 现在的记号 ≠ markSaved 记下的。 */
+  isDirty(): boolean { return this.token !== this._savedTok; }
+  /** 上层确认存好之后调：记下存盘那一刻的记号（lib/file-format 的回执里那个）。有没有一步开着都行。 */
+  markSaved(token: Token): void {
+    if (typeof token !== "string" || !token) throw new Error("markSaved needs the token of what was saved");
+    this._savedTok = token;
+  }
+  /** 修改锁（工件那一层）。 */
+  get locked(): boolean { return this._locked; }
+  /** 锁上 / 解开。锁着：写工件的块、加删换工件的块 = LockedError（表没动）；撤销、重做翻到碰了工件的步 = LockedError（游标不动）。
+   *  有一步开着、这一段写过工件时锁 = 抛（先落定或取消）。 */
+  setLocked(locked: boolean): void {
+    if (typeof locked !== "boolean") throw new Error("setLocked takes true or false");
+    if (locked && this._open && this._docTouchedGen === this._gen) throw new Error(`cannot lock: the open step (${this._open.command.name}) has written the workpiece; commit or cancel it first`);
+    this._locked = locked;
   }
   /** 每次发布都发（落定、取消、退回、撤销、重做）。返回 = 不再听。 */
   onChanges(cb: (c: Changes) => void): () => void {
@@ -344,7 +370,47 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
       const tc = tableChanges(t, olds, t._structGen === g ? t._colsAtGenStart : null, reverse);
       if (tc) tables.set(t, tc);
     }
-    return { why, tables, blocksAdded: reverse ? removed : added, blocksRemoved: reverse ? added : removed };
+    return { why, tables, blocksAdded: reverse ? removed : added, blocksRemoved: reverse ? added : removed, tokens: [], docToken: null };
+  }
+
+  /** 退回、取消：这一段碰过的记号全换回开始时的。 */
+  private _restoreTokens(): void {
+    for (const { c } of this._segCols) { c.tok = c.segTok; c.dirty = false; }
+    for (const b of this._segBlocks) { b._tok = b._segTok; b._dirty = false; }
+  }
+
+  /** 落定：照封出来的记录定每个碰过的记号（见文件头）；真变了的把另一边记进记录。返回这一下要发布的记号变化。 */
+  private _resolveCommit(rec: TablesRecord | null): TokenChange[] {
+    const g = this._gen;
+    const recOf = new Map<Table, TableRec>();
+    const realCols = new Set<Column>(), aliveReal = new Set<Table>(), realBlocks = new Set<Block>();
+    if (rec) for (const tr of rec.tables) {
+      recOf.set(tr.table, tr);
+      realBlocks.add(tr.table.block);
+      for (const cr of tr.cells) { realCols.add(cr.col); if (cr.col === tr.table._aliveCol) aliveReal.add(tr.table); }
+    }
+    const out: TokenChange[] = [];
+    const shown = (b: Block): boolean => b._live && !this._genCame.has(b);
+    for (const { t, c } of this._segCols) {
+      if (t._bornGen === g || c.bornGen === g) { if (c.dirty) c.tok = mintToken(); c.dirty = false; continue; }
+      if (!realCols.has(c) && !aliveReal.has(t)) { c.tok = c.segTok; c.dirty = false; continue; }
+      if (c.dirty) c.tok = mintToken();
+      c.dirty = false;
+      if (c.tok === c.segTok) continue;
+      recOf.get(t)!.toks.push({ col: c, other: c.segTok });
+      const wasActive = t._structGen === g && t._colsAtGenStart ? t._colsAtGenStart.includes(c) || c === t._aliveCol : true;
+      if (shown(t.block) && (c === t._aliveCol || (c.active && wasActive))) out.push({ block: t.block, table: t.name, column: c === t._aliveCol ? null : c.name, from: c.segTok, to: c.tok });
+    }
+    for (const b of this._segBlocks) {
+      if (b._bornGen === g) { if (b._dirty) b._tok = mintToken(); b._dirty = false; continue; }
+      if (!realBlocks.has(b)) { b._tok = b._segTok; b._dirty = false; continue; }
+      if (b._dirty) b._tok = mintToken();
+      b._dirty = false;
+      if (b._tok === b._segTok) continue;
+      rec!.blockToks.push({ block: b, other: b._segTok });
+      if (shown(b)) out.push({ block: b, table: null, column: null, from: b._segTok, to: b._tok });
+    }
+    return out;
   }
 
   // ───────────── 一步 ─────────────
@@ -363,13 +429,17 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     return s;
   }
 
-  /** @internal 表的写都先问这里。 */
-  _gate(step: unknown, table: Table | null): void {
+  /** @internal 表的写、块的加删换都先问这里。块的口子另给块的种类（kind = null：没有这一块，后面自己报）和说法。 */
+  _gate(step: unknown, table: Table | null, kind?: string | null, what?: string): void {
     if (!(step instanceof Step)) throw new Error("tokenless write rejected: begin() a step and pass it to the write");
     if (step._doc !== this) throw new Error("write with a step of another doc");
     if (step._state === "refused") throw new Error("this step was refused at commit; only cancel() is allowed");
     if (step._state !== "open" || this._open !== step) throw new Error("write with a closed step (it was committed or cancelled)");
     if (table && !table.block._live) throw new Error(`table ${table.name}: its block ${table.block.id} is not in the doc`);
+    if (this._locked) {
+      if (table && table.block.kind !== WORKBENCH_KIND) throw new LockedError(`writing ${table.block.id}/${table.name}`);
+      if (!table && kind != null && kind !== WORKBENCH_KIND) throw new LockedError(what ?? "changing a block");
+    }
     if (!step._kernelTouched) { this._wp._componentWrite(this._comp); step._kernelTouched = true; }
   }
   /** @internal */
@@ -393,6 +463,8 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     this._genCame = new Set();
     this._genGone = new Set();
     this._sealed = null;
+    this._segCols = [];
+    this._segBlocks = [];
   }
   private _tablesThisGen(): Table[] { return this._touchGen === this._gen ? this._touchedTables : []; }
   private _endSegment(): void {
@@ -422,6 +494,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     this._mustOpen(step, "rewind");
     const ch = this._segmentChanges("rewind", true);
     this._rollback();
+    this._restoreTokens();
     this._newGen();
     if (this._devChecks) this._devCompare("rewind", false);
     this._publish(ch);
@@ -433,6 +506,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     if (step._doc !== this || this._open !== step || step._state === "closed") throw new Error("cancel: the step is closed (committed or cancelled)");
     const ch = this._segmentChanges("cancel", true);
     this._rollback();
+    this._restoreTokens();
     step._token.cancel();
     step._state = "closed";
     this._open = null;
@@ -447,25 +521,29 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     const problems = this._commitProblems();
     if (problems.length) { step._state = "refused"; throw new CommitRefusedError(problems); }
     if (this._devChecks) this._devCompare("commit", true);
-    const ch = this._segmentChanges("commit", false);
+    const base = this._segmentChanges("commit", false);
     const label = opts?.label ?? step.command.name;
     const rec = this._seal(!!opts?.counts);
-    let contentAfter = this._contentId;
+    // 记号在交给内核之前定好（定的时候把另一边记进记录）。内核封步不会失败到半截：它抛 = 程序自己的毛病。
+    const tokens = this._resolveCommit(rec);
+    const before = this._docTok;
+    let after = before;
     if (rec) {
       const touches = recordTouchesDoc(rec);
-      if (touches) contentAfter = ++this._contentSeq;
-      const meta: StepMeta<H> = { label, commands: step.commands.slice(), hostBefore: step.hostBefore, hostAfter: opts?.hostAfter, touchesDoc: touches, contentBefore: this._contentId, contentAfter };
+      if (touches) after = mintToken();
+      const meta: StepMeta<H> = { label, commands: step.commands.slice(), hostBefore: step.hostBefore, hostAfter: opts?.hostAfter, touchesDoc: touches, tokenBefore: before, tokenAfter: after };
       this.timeline._expect(meta);
       if (!step._kernelTouched) { this._wp._componentWrite(this._comp); step._kernelTouched = true; }
     }
     this._sealed = rec;
     try { step._token.commit({ label }); }
     finally { this._sealed = null; this.timeline._expect(null); }
-    this._contentId = contentAfter;
+    this._docTok = after;
     this._endSegment();
     step._state = "closed";
     this._open = null;
     if (this._devChecks) this._devRefresh();
+    const ch: Changes = { ...base, tokens, docToken: after !== before ? { from: before, to: after } : null };
     this._publish(ch);
     return ch;
   }
@@ -538,11 +616,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
         }
         if (keep.length) { crs.push(copyEntries(c, keep)); cells += keep.length; }
       }
-      if (cols || crs.length) recs.push({ table: t, cols, cells: crs });
+      if (cols || crs.length) recs.push({ table: t, cols, cells: crs, toks: [] });
     }
     const blocks = this._genCame.size || this._genGone.size ? { came: [...this._genCame], gone: [...this._genGone] } : null;
     if (!recs.length && !blocks && !counts) return null;
-    return { blocks, tables: recs, counts, cells };
+    return { blocks, tables: recs, counts, cells, blockToks: [] };
   }
 
   /**
@@ -561,6 +639,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
         flipTable(tr, false);
         done.push(tr);
       }
+      swapBlockToks(rec);   // 不会抛：放在最后，出错的那条路上不用翻回去
     } catch (e) {
       try {
         for (let i = done.length - 1; i >= 0; i--) flipTable(done[i], true);
@@ -574,25 +653,37 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     return rec;
   }
 
-  /** 翻完一份记录之后：记录里放的是翻之前的值（同形的旧值），拿它对现在。 */
+  /** 翻完一份记录之后：记录里放的是翻之前的值（同形的旧值）和翻之前的记号，拿它对现在。 */
   private _recordChanges(why: "undo" | "redo", rec: TablesRecord): Changes {
     // 翻过之后 rec.blocks.came = 这一下放回来的，gone = 这一下拿掉的。
     const added = rec.blocks ? rec.blocks.came.slice() : [], removed = rec.blocks ? rec.blocks.gone.slice() : [];
     const justCame = new Set(added);
     const tables = new Map<Table, TableChanges>();
+    const tokens: TokenChange[] = [];
     for (const tr of rec.tables) {
       const t = tr.table;
       if (!t.block._live || justCame.has(t.block)) continue;
       const tc = tableChanges(t, tr.cells, tr.cols, false);
       if (tc) tables.set(t, tc);
+      for (const x of tr.toks) {
+        const c = x.col, alive = c === t._aliveCol;
+        // 这一下加上、拿掉的列不列（只在 columnsAdded / columnsRemoved）：tr.cols 翻过之后 = 翻之前的列的名单
+        if (!alive && (!c.active || (tr.cols !== null && !tr.cols.includes(c)))) continue;
+        tokens.push({ block: t.block, table: t.name, column: alive ? null : c.name, from: x.other, to: c.tok });
+      }
     }
-    return { why, tables, blocksAdded: added, blocksRemoved: removed };
+    for (const x of rec.blockToks) if (x.block._live && !justCame.has(x.block)) tokens.push({ block: x.block, table: null, column: null, from: x.other, to: x.block._tok });
+    return { why, tables, blocksAdded: added, blocksRemoved: removed, tokens, docToken: null };
   }
 
   // ───────────── 时间线要的 ─────────────
 
   /** @internal */ _assertNoOpenStep(what: "undo" | "redo"): void {
     if (this._open) throw new Error(`${what} while a step is open (${this._open.command.name}); commit or cancel it first`);
+  }
+  /** @internal 锁着时碰了工件的步不翻（家族修改锁标准第三½节第 7 条：翻到内容那一步就停）。 */
+  _assertMayFlip(what: "undo" | "redo", touchesDoc: boolean): void {
+    if (this._locked && touchesDoc) throw new LockedError(`${what} of a step that changed the workpiece`);
   }
   /** @internal */
   _flip(dir: "undo" | "redo", run: () => void): Changes {
@@ -612,10 +703,13 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     return ch;
   }
   /** @internal */
-  _afterFlip(contentId: number, changes: Changes): void {
-    this._contentId = contentId;
+  _afterFlip(token: Token, changes: Changes): Changes {
+    const before = this._docTok;
+    this._docTok = token;
+    const ch: Changes = { ...changes, docToken: token !== before ? { from: before, to: token } : null };
     if (this._devChecks) this._devRefresh();
-    this._publish(changes);
+    this._publish(ch);
+    return ch;
   }
 
   // ───────────── 开发模式的影子比对（答 4 第 4 层）─────────────
@@ -719,7 +813,11 @@ function flipTable(tr: TableRec, back: boolean): void {
     for (let i = tr.cells.length - 1; i >= 0; i--) { const cr = tr.cells[i]; t._swapCells(cr.col, cr.rows, cr.num, cr.vals, cr.has, cr.n); }
     if (tr.cols) tr.cols = t._swapStructure(tr.cols);
   }
+  for (const x of tr.toks) { const v = x.col.tok; x.col.tok = x.other; x.other = v; }   // 自反：两个方向一样
   t._fixEnd();
+}
+function swapBlockToks(rec: TablesRecord): void {
+  for (const x of rec.blockToks) { const v = x.block._tok; x.block._tok = x.other; x.other = v; }
 }
 /** 这一步碰没碰工件（写了工作台以外某一块的表，或者加了 / 删了这样的块）。 */
 function recordTouchesDoc(rec: TablesRecord): boolean {

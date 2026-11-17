@@ -10,9 +10,14 @@
 //   · 整块进来 / 出去的，它的表不进 tables，只在 blocksAdded / blocksRemoved。
 // 「前」和「后」：落定 = 这一段开始时（开一步，或者上一次退回之后）对落定时；退回、取消 = 退回前对退回后；撤销、重做 = 翻之前对翻之后。
 // 一段里写过又写回原值的格不算变了。代价只随这一段碰过的格涨。
-// 本文件只 import table.ts 的类型。
+// 第二段乙（提案第九节）：每份单子再带上「哪个记号从什么变成什么」（tokens）和整份工件的记号（docToken）。
+//   from / to 从上一次发布接到这一次发布：一段当中有人要记号时铸的新记号不进单子（要的人当场就拿到了）。
+//   所以退回、取消的单子里 tokens 是空的（记号回到这一段开始时的，和上一次发布时一样）；整块进出的块和它的表不列（只在 blocksAdded / blocksRemoved）；
+//   这一下加上、拿掉的列不列（只在 columnsAdded / columnsRemoved）。
+// 本文件只 import table.ts、token.ts 的类型。
 
 import type { Column, Block, Table } from "./table.ts";
+import type { Token } from "./token.ts";
 
 type Store = Float64Array | Int32Array | Uint8Array;
 
@@ -25,12 +30,25 @@ export interface TableChanges {
   readonly columnsRemoved: readonly string[];
 }
 
+/** 一个记号从什么变成什么。table = null：整块的记号；table 有、column = null：这张表「有哪些行」的记号。 */
+export interface TokenChange {
+  readonly block: Block;
+  readonly table: string | null;
+  readonly column: string | null;
+  readonly from: Token;
+  readonly to: Token;
+}
+
 /** 一次发布（落定 / 取消 / 退回 / 撤销 / 重做）动了什么。 */
 export interface Changes {
   readonly why: "commit" | "cancel" | "rewind" | "undo" | "redo";
   readonly tables: ReadonlyMap<Table, TableChanges>;
   readonly blocksAdded: readonly Block[];
   readonly blocksRemoved: readonly Block[];
+  /** 碰过的记号从哪个变成哪个（从上一次发布到这一次）。 */
+  readonly tokens: readonly TokenChange[];
+  /** 整份工件的记号变了（只有碰了工件的步落定、撤销、重做它才会变）。没变 = null。 */
+  readonly docToken: { readonly from: Token; readonly to: Token } | null;
 }
 
 /** @internal 一串旧值：一列这一代的日志，或者对调过之后的记录（同形）。 */
@@ -102,5 +120,5 @@ export function tableChanges(t: Table, olds: readonly OldCells[], colsBefore: re
 
 /** @internal 什么都没动的清单。 */
 export function emptyChanges(why: Changes["why"]): Changes {
-  return { why, tables: new Map(), blocksAdded: [], blocksRemoved: [] };
+  return { why, tables: new Map(), blocksAdded: [], blocksRemoved: [], tokens: [], docToken: null };
 }

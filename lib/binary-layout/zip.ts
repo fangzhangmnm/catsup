@@ -1,136 +1,133 @@
-// lib/binary-layout/zip.ts —— zip 的读写（管字节的那一层，第 2 集刀 3）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
-// 从 tools/convert-legacy/zip.ts 搬来（写法不变）：时间一律 1980-01-01 00:00、名字按 UTF-8 标记、不写 extra、不用 zip64。
-// 这次加的（施工单第十六节第 1 条）：
-// · 每个条目单独说存着还是压；能收「已经压好的」条目原样放进去（没变的块用上次的字节；没装进来的块从原文件抄）。
-// · 读：先只读中央目录，不解开任何数据；要哪个条目解哪个；可以只解开一个条目的开头一段（读 safetensors 的头）。
-// · 读了多少字节记在 stats 里（第 70 条拿它验「目录不读数据」）。
-// · 压缩、解压都由调用的人递进来（ZipCodec；施工单第十九节第 4 条）：这一层不挑实现。测试和工具递 node 的 zlib
-//   （tools/convert-legacy/node-zip-codec.ts）；app 用哪个到接整线的那一集定（仓里有 vendor/zip-js、画画内核带的 fflate）。
-//   同一个压缩函数 + 同样的输入 = 同样的字节。
-// 本文件只 import ./crc32.ts。
+// lib/binary-layout/zip.ts —— 按范围读的 zip、一段一段写的 zip（第 2 集刀 3 第二段乙）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 提案 ai-docs/20261117-episode2-segment-b-proposal.md 第三节、12.2；施工单第二十二节第 7 条、第二十七节。
+// 写法和 zip-legacy.ts 一样（那一套是整份字节在手上的，后一半删）：时间一律 1980-01-01 00:00、名字按 UTF-8 标记、不写 extra、不用 zip64。
+// 读（ZipReader）：
+// · 打开只读文件末尾：最后 22 个字节（目录的结尾）+ 整个中央目录。别的一个字节都不碰。
+// · 每个条目的本地头第一次读这个条目时才读，和数据一起一次范围读（本地头的长度先按中央目录的名字、没有 extra 猜；猜错了补读）。
+// · read = 整个条目解开、核 CRC；readPrefix = 开头至少 n 个字节（压过的从 4 KiB 读起，解不够就翻倍再读，直到够了或者读完；
+//   重复解的那部分加起来不超过一倍）。n 就是整个条目时走 read、核 CRC。
+// · 同一个条目同时被要两次只读一次（第 79 条）：读到一半的记在一张表里，后来的拿同一次读的结果（拷一份，各用各的）。
+//   读完、读失败都从表里拿掉：失败不留，再要会重新读（第 80 条）。
+// · 来源抛了 = SourceReadError：哪个条目、哪一段，原来的错误挂在 cause 上。
+// 写（ZipWriter）：
+// · add = 压好写一段（store = 不压；crc 给了就不再算）；copy = 从另一份 zip 原样抄一个条目压过的那一段，一段一段（chunk，默认 1 MiB），不解开。
+// · 写的先后照调的先后；finish 写中央目录。去处抛了就照样抛，这一份不算写成。
+// 压缩、解压由调用的人递进来（ZipCodec），同步、异步都行：库里一律 await。
+// 本文件只 import ./crc32.ts 和 ./source.ts。
 
 import { crc32 } from "./crc32.ts";
+import type { ByteSink, ByteSource } from "./source.ts";
 
-/** 递进来的压缩和解压（都是 raw deflate，没有 zlib / gzip 的头）。 */
+type MaybePromise<T> = T | Promise<T>;
+
+/** 递进来的压缩和解压（都是 raw deflate，没有 zlib / gzip 的头）。同步、异步都行。 */
 export interface ZipCodec {
   /** 压一份。同样的输入要给同样的字节（存盘「同样的内容写出同样的字节」靠它）。 */
-  deflateRaw(data: Uint8Array): Uint8Array;
+  deflateRaw(data: Uint8Array): MaybePromise<Uint8Array>;
   /** 整个解开。size = zip 目录里写的解开后的大小（可以拿来一次分配）；解出来多了少了，这一层会再核。 */
-  inflateRaw(src: Uint8Array, size: number): Uint8Array;
-  /**
-   * 只要开头 want 个字节：解到够了就停（读一块的目录只要 safetensors 的头，不解开后面的数据；第 70 条）。
-   * data 至少 want 个（流先完了就是全部）；read = 为此读了多少个压过的字节（只读开头时报数用）。
-   */
-  inflateRawPrefix(src: Uint8Array, want: number): { readonly data: Uint8Array; readonly read: number };
-}
-
-/** 一个条目压好的样子：原样写回去就是同一个条目。 */
-export interface ZipRaw {
-  readonly method: 0 | 8;
-  readonly crc32: number;
-  /** 解开以后多大。 */
-  readonly size: number;
-  /** 文件里的那一段（method 0 = 原字节；8 = 压过的）。 */
-  readonly compressed: Uint8Array;
-}
-export type ZipEntryIn =
-  | { readonly path: string; readonly data: Uint8Array; /** true = 存着不压（自己带压缩的：图片、ora）。 */ readonly store: boolean }
-  | { readonly path: string; readonly raw: ZipRaw };
-
-const DOS_TIME = 0, DOS_DATE = (0 << 9) | (1 << 5) | 1;   // 1980-01-01 00:00:00
-const FLAG_UTF8 = 0x0800;
-
-/** 把一份字节做成一个条目压好的样子（存盘时算一次，留着下次原样用）。 */
-export function packEntry(data: Uint8Array, store: boolean, codec: ZipCodec): ZipRaw {
-  const compressed = store ? data : codec.deflateRaw(data);
-  return { method: store ? 0 : 8, crc32: crc32(data), size: data.length, compressed };
-}
-
-/** 写 zip：条目的先后照给的先后。同一个路径两次 = 抛。 */
-export function writeZip(entries: readonly ZipEntryIn[], codec: ZipCodec): Uint8Array {
-  const parts: Uint8Array[] = [], central: Uint8Array[] = [];
-  let offset = 0;
-  const seen = new Set<string>();
-  const enc = new TextEncoder();
-  for (const e of entries) {
-    if (seen.has(e.path)) throw new Error(`zip: duplicate path ${e.path}`);
-    seen.add(e.path);
-    const r = "raw" in e ? e.raw : packEntry(e.data, e.store, codec);
-    const name = enc.encode(e.path);
-    if (r.compressed.length >= 0xffffffff || r.size >= 0xffffffff) throw new Error(`zip: ${e.path} too large for a non-zip64 archive`);
-    const local = new Uint8Array(30 + name.length), lv = new DataView(local.buffer);
-    lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, FLAG_UTF8, true); lv.setUint16(8, r.method, true);
-    lv.setUint16(10, DOS_TIME, true); lv.setUint16(12, DOS_DATE, true); lv.setUint32(14, r.crc32, true);
-    lv.setUint32(18, r.compressed.length, true); lv.setUint32(22, r.size, true); lv.setUint16(26, name.length, true); lv.setUint16(28, 0, true);
-    local.set(name, 30);
-    const cen = new Uint8Array(46 + name.length), cv = new DataView(cen.buffer);
-    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, FLAG_UTF8, true); cv.setUint16(10, r.method, true);
-    cv.setUint16(12, DOS_TIME, true); cv.setUint16(14, DOS_DATE, true); cv.setUint32(16, r.crc32, true);
-    cv.setUint32(20, r.compressed.length, true); cv.setUint32(24, r.size, true); cv.setUint16(28, name.length, true);
-    cv.setUint32(42, offset, true);
-    cen.set(name, 46);
-    parts.push(local, r.compressed); central.push(cen);
-    offset += local.length + r.compressed.length;
-  }
-  if (entries.length >= 0xffff) throw new Error("zip: too many entries for a non-zip64 archive");
-  if (offset >= 0xffffffff) throw new Error("zip: archive too large for non-zip64");
-  const cdSize = central.reduce((a, c) => a + c.length, 0);
-  const end = new Uint8Array(22), ev = new DataView(end.buffer);
-  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
-  ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
-  const out = new Uint8Array(offset + cdSize + 22);
-  let at = 0;
-  for (const p of parts) { out.set(p, at); at += p.length; }
-  for (const p of central) { out.set(p, at); at += p.length; }
-  out.set(end, at);
-  return out;
+  inflateRaw(src: Uint8Array, size: number): MaybePromise<Uint8Array>;
+  /** src 是一段压过的流的开头，可能没完：能解出来的都解出来（不够不算错）。 */
+  inflateRawPartial(src: Uint8Array): MaybePromise<Uint8Array>;
 }
 
 export interface ZipEntryInfo {
   readonly path: string;
   readonly method: 0 | 8;
   readonly crc32: number;
+  /** 解开以后多大。 */
   readonly size: number;
   readonly compressedSize: number;
-  /** 数据在整个 zip 里从哪开始。 */
-  readonly dataAt: number;
+  /** 本地头在整个 zip 里从哪开始。 */
+  readonly headerAt: number;
 }
 /** 读了多少：目录、压过的字节、解出来的字节、原样抄走的字节。 */
 export interface ZipReadStats { directoryBytes: number; compressedRead: number; inflated: number; rawCopied: number }
 
-/** 读 zip：只认上面那种写法能写出来的形状（没有注释、没有 zip64、没有加密）。打开只读中央目录。 */
-export class ZipFile {
-  readonly bytes: Uint8Array;
-  private readonly _codec: ZipCodec;
-  readonly stats: ZipReadStats = { directoryBytes: 0, compressedRead: 0, inflated: 0, rawCopied: 0 };
-  private readonly _entries = new Map<string, ZipEntryInfo>();
+/** 来源读不出来：哪个条目（目录 = "(end record)" / "(central directory)"）、哪一段。原来的错误在 cause。 */
+export class SourceReadError extends Error {
+  readonly path: string;
+  readonly offset: number;
+  readonly length: number;
+  constructor(path: string, offset: number, length: number, cause: unknown) {
+    super(`zip: reading ${path} (${length} bytes at ${offset}) failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.name = "SourceReadError";
+    this.path = path;
+    this.offset = offset;
+    this.length = length;
+  }
+}
 
-  constructor(bytes: Uint8Array, codec: ZipCodec) {
-    this.bytes = bytes;
+const DOS_TIME = 0, DOS_DATE = (0 << 9) | (1 << 5) | 1;   // 1980-01-01 00:00:00
+const FLAG_UTF8 = 0x0800;
+const PREFIX_FIRST = 4096;
+
+async function readSpan(src: ByteSource, path: string, offset: number, length: number): Promise<Uint8Array> {
+  let b: Uint8Array;
+  try { b = await src.read(offset, length); } catch (e) { throw new SourceReadError(path, offset, length, e); }
+  if (b.length !== length) throw new SourceReadError(path, offset, length, new Error(`the source gave ${b.length} bytes`));
+  return b;
+}
+function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
+  if (!a.length) return b;
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a); out.set(b, a.length);
+  return out;
+}
+
+/** 读 zip：只认上面那种写法能写出来的形状（没有注释、没有 zip64、没有加密）。 */
+export class ZipReader {
+  readonly source: ByteSource;
+  readonly stats: ZipReadStats = { directoryBytes: 0, compressedRead: 0, inflated: 0, rawCopied: 0 };
+  private readonly _codec: ZipCodec;
+  private readonly _entries: Map<string, ZipEntryInfo>;
+  private readonly _nameLen: Map<string, number>;
+  /** 中央目录从哪开始（数据不许越过它）。 */
+  private readonly _cdAt: number;
+  /** 读过本地头的条目：数据从哪开始。 */
+  private readonly _dataAt = new Map<string, number>();
+  private readonly _inflight = new Map<string, Promise<Uint8Array>>();
+
+  private constructor(source: ByteSource, codec: ZipCodec, entries: Map<string, ZipEntryInfo>, nameLen: Map<string, number>, cdAt: number, dirBytes: number) {
+    this.source = source;
     this._codec = codec;
-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const endAt = bytes.length - 22;
-    if (endAt < 0 || dv.getUint32(endAt, true) !== 0x06054b50) throw new Error("zip: no end-of-central-directory record at the end (not a zip, or it has a comment)");
-    const n = dv.getUint16(endAt + 10, true), cdSize = dv.getUint32(endAt + 12, true), cdAt = dv.getUint32(endAt + 16, true);
+    this._entries = entries;
+    this._nameLen = nameLen;
+    this._cdAt = cdAt;
+    this.stats.directoryBytes = dirBytes;
+  }
+
+  /** 只读文件末尾：目录的结尾 + 中央目录。 */
+  static async open(source: ByteSource, codec: ZipCodec): Promise<ZipReader> {
+    const size = source.size;
+    const endAt = size - 22;
+    if (endAt < 0) throw new Error("zip: shorter than an end-of-central-directory record (not a zip)");
+    const end = await readSpan(source, "(end record)", endAt, 22);
+    const ev = new DataView(end.buffer, end.byteOffset, end.byteLength);
+    if (ev.getUint32(0, true) !== 0x06054b50) throw new Error("zip: no end-of-central-directory record at the end (not a zip, or it has a comment)");
+    const n = ev.getUint16(10, true), cdSize = ev.getUint32(12, true), cdAt = ev.getUint32(16, true);
     if (cdAt + cdSize !== endAt) throw new Error("zip: central directory is not right before the end record");
+    const cd = await readSpan(source, "(central directory)", cdAt, cdSize);
+    const dv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength);
     const dec = new TextDecoder("utf-8", { fatal: true });
-    let p = cdAt;
+    const entries = new Map<string, ZipEntryInfo>(), nameLen = new Map<string, number>();
+    let p = 0;
     for (let i = 0; i < n; i++) {
-      if (p + 46 > endAt || dv.getUint32(p, true) !== 0x02014b50) throw new Error(`zip: bad central header ${i}`);
+      if (p + 46 > cdSize || dv.getUint32(p, true) !== 0x02014b50) throw new Error(`zip: bad central header ${i}`);
       const flags = dv.getUint16(p + 8, true), method = dv.getUint16(p + 10, true), crc = dv.getUint32(p + 16, true);
       const csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      if (p + 46 + nl > cdSize) throw new Error(`zip: central header ${i} runs past the directory`);
       if (flags & 1) throw new Error("zip: encrypted entries are not supported");
       if (method !== 0 && method !== 8) throw new Error(`zip: compression method ${method} is not supported`);
-      const path = dec.decode(bytes.subarray(p + 46, p + 46 + nl));
-      if (lo + 30 > cdAt || dv.getUint32(lo, true) !== 0x04034b50) throw new Error(`zip: bad local header for ${path}`);
-      const dataAt = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
-      if (dataAt + csize > cdAt) throw new Error(`zip: ${path} runs past the central directory`);
+      let path: string;
+      try { path = dec.decode(cd.subarray(p + 46, p + 46 + nl)); } catch { throw new Error(`zip: central header ${i} name is not UTF-8`); }
+      if (lo + 30 + csize > cdAt) throw new Error(`zip: ${path} runs past the central directory`);
       if (method === 0 && csize !== usize) throw new Error(`zip: stored entry ${path} has different sizes`);
-      if (this._entries.has(path)) throw new Error(`zip: duplicate path ${path}`);
-      this._entries.set(path, { path, method: method as 0 | 8, crc32: crc, size: usize, compressedSize: csize, dataAt });
+      if (entries.has(path)) throw new Error(`zip: duplicate path ${path}`);
+      entries.set(path, { path, method: method as 0 | 8, crc32: crc, size: usize, compressedSize: csize, headerAt: lo });
+      nameLen.set(path, nl);
       p += 46 + nl + xl + cl;
     }
-    this.stats.directoryBytes = cdSize + 22;
+    return new ZipReader(source, codec, entries, nameLen, cdAt, cdSize + 22);
   }
 
   /** 中央目录里的先后。 */
@@ -141,33 +138,187 @@ export class ZipFile {
     if (!e) throw new Error(`zip: no entry ${path}`);
     return e;
   }
-  /** 压好的那一段，原样（存盘时抄过去）。不解开、不核 CRC。 */
-  raw(path: string): ZipRaw {
+
+  /**
+   * 库里用（ZipWriter.copy 也用；不算对外的口子）：这个条目压过的那一段的 [from, from + length)（相对数据开头）。
+   * 第一次碰这个条目时连本地头一起读。不记读了多少（调的人记）。
+   */
+  async _compressed(path: string, from: number, length: number): Promise<Uint8Array> {
     const e = this.info(path);
-    this.stats.rawCopied += e.compressedSize;
-    return { method: e.method, crc32: e.crc32, size: e.size, compressed: this.bytes.subarray(e.dataAt, e.dataAt + e.compressedSize) };
+    const known = this._dataAt.get(path);
+    if (known !== undefined) return length ? readSpan(this.source, path, known + from, length) : new Uint8Array(0);
+    // 本地头 + 要的那一段一次读：头多长先按中央目录的名字长、没有 extra 猜
+    const guess = 30 + this._nameLen.get(path)!;
+    const head = await readSpan(this.source, path, e.headerAt, guess + from + length);
+    const hv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+    if (hv.getUint32(0, true) !== 0x04034b50) throw new Error(`zip: bad local header for ${path}`);
+    const dataAt = e.headerAt + 30 + hv.getUint16(26, true) + hv.getUint16(28, true);
+    if (dataAt + e.compressedSize > this._cdAt) throw new Error(`zip: ${path} runs past the central directory`);
+    this._dataAt.set(path, dataAt);
+    if (dataAt === e.headerAt + guess) return head.slice(guess + from);
+    return length ? readSpan(this.source, path, dataAt + from, length) : new Uint8Array(0);
   }
-  /** 整个条目解开，核 CRC。返回的是一份新的（不和整个 zip 共用底层）。 */
-  read(path: string): Uint8Array {
+
+  /** 整个条目解开，核 CRC。同一个条目同时被要两次只读一次（后来的拿一份拷贝）。 */
+  read(path: string): Promise<Uint8Array> {
+    const going = this._inflight.get(path);
+    if (going) return going.then((d) => d.slice());
+    const p = this._readWhole(path).finally(() => this._inflight.delete(path));
+    this._inflight.set(path, p);
+    return p;
+  }
+  private async _readWhole(path: string): Promise<Uint8Array> {
     const e = this.info(path);
-    const src = this.bytes.subarray(e.dataAt, e.dataAt + e.compressedSize);
+    const src = await this._compressed(path, 0, e.compressedSize);
     this.stats.compressedRead += e.compressedSize;
-    const data = e.method === 0 ? src.slice() : this._codec.inflateRaw(src, e.size);
+    const data = e.method === 0 ? src : await this._codec.inflateRaw(src, e.size);
     this.stats.inflated += data.length;
     if (data.length !== e.size) throw new Error(`zip: ${path} is ${data.length} bytes, the directory says ${e.size}`);
     if (crc32(data) !== e.crc32) throw new Error(`zip: ${path} CRC mismatch (the file is damaged)`);
     return data;
   }
-  /** 只要开头 n 个字节。要的就是整个条目 = 整个读（核 CRC）；不然解到够了就停，不核 CRC（没解完核不了）。 */
-  readPrefix(path: string, n: number): Uint8Array {
+
+  /** 开头至少 n 个字节（n ≥ 整个条目 = read，核 CRC；不然解到够了就停，不核 CRC——没解完核不了）。 */
+  readPrefix(path: string, n: number): Promise<Uint8Array> {
     const e = this.info(path);
     const want = Math.min(n, e.size);
     if (want === e.size) return this.read(path);
-    if (e.method === 0) { this.stats.compressedRead += want; this.stats.inflated += want; return this.bytes.slice(e.dataAt, e.dataAt + want); }
-    const r = this._codec.inflateRawPrefix(this.bytes.subarray(e.dataAt, e.dataAt + e.compressedSize), want);
-    this.stats.compressedRead += r.read;
-    this.stats.inflated += r.data.length;
-    if (r.data.length < want) throw new Error(`zip: ${path} ends after ${r.data.length} bytes, the directory says ${e.size}`);
-    return r.data.slice(0, want);
+    const key = `${path}\u0000${want}`;
+    const going = this._inflight.get(key);
+    if (going) return going.then((d) => d.slice());
+    const p = this._readPrefix(path, want).finally(() => this._inflight.delete(key));
+    this._inflight.set(key, p);
+    return p;
+  }
+  private async _readPrefix(path: string, want: number): Promise<Uint8Array> {
+    const e = this.info(path);
+    if (e.method === 0) {
+      const d = await this._compressed(path, 0, want);
+      this.stats.compressedRead += want; this.stats.inflated += want;
+      return d;
+    }
+    let k = Math.min(e.compressedSize, PREFIX_FIRST);
+    let buf = await this._compressed(path, 0, k);
+    for (;;) {
+      const out = await this._codec.inflateRawPartial(buf);
+      if (out.length >= want || k >= e.compressedSize) {
+        this.stats.compressedRead += k; this.stats.inflated += out.length;
+        if (out.length < want) throw new Error(`zip: ${path} ends after ${out.length} bytes, the directory says ${e.size}`);
+        return out.slice(0, want);
+      }
+      const next = Math.min(e.compressedSize, k * 2);
+      buf = concat(buf, await this._compressed(path, k, next - k));
+      k = next;
+    }
+  }
+}
+
+function localHeader(name: Uint8Array, method: 0 | 8, crc: number, csize: number, usize: number): Uint8Array {
+  const local = new Uint8Array(30 + name.length), lv = new DataView(local.buffer);
+  lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, FLAG_UTF8, true); lv.setUint16(8, method, true);
+  lv.setUint16(10, DOS_TIME, true); lv.setUint16(12, DOS_DATE, true); lv.setUint32(14, crc, true);
+  lv.setUint32(18, csize, true); lv.setUint32(22, usize, true); lv.setUint16(26, name.length, true); lv.setUint16(28, 0, true);
+  local.set(name, 30);
+  return local;
+}
+function centralHeader(name: Uint8Array, e: ZipEntryInfo): Uint8Array {
+  const cen = new Uint8Array(46 + name.length), cv = new DataView(cen.buffer);
+  cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, FLAG_UTF8, true); cv.setUint16(10, e.method, true);
+  cv.setUint16(12, DOS_TIME, true); cv.setUint16(14, DOS_DATE, true); cv.setUint32(16, e.crc32, true);
+  cv.setUint32(20, e.compressedSize, true); cv.setUint32(24, e.size, true); cv.setUint16(28, name.length, true);
+  cv.setUint32(42, e.headerAt, true);
+  cen.set(name, 46);
+  return cen;
+}
+
+/** 一段一段写 zip。条目的先后照调的先后；同一个路径两次 = 抛。 */
+export class ZipWriter {
+  private readonly _sink: ByteSink;
+  private readonly _codec: ZipCodec;
+  private readonly _chunk: number;
+  private readonly _entries: ZipEntryInfo[] = [];
+  private readonly _names: Uint8Array[] = [];
+  private readonly _seen = new Set<string>();
+  private _offset = 0;
+  private _finished = false;
+  private _busy = false;
+  private readonly _enc = new TextEncoder();
+
+  /** chunk = 抄压过的字节时每段多大（默认 1 MiB）。 */
+  constructor(sink: ByteSink, codec: ZipCodec, opts?: { readonly chunk?: number }) {
+    this._sink = sink;
+    this._codec = codec;
+    const c = opts?.chunk ?? 1 << 20;
+    if (!Number.isInteger(c) || c < 1) throw new Error(`zip: chunk ${c} is not a positive integer`);
+    this._chunk = c;
+  }
+
+  private _begin(path: string): Uint8Array {
+    if (this._finished) throw new Error("zip: the writer is finished");
+    if (this._busy) throw new Error("zip: one entry at a time (await the previous add / copy)");
+    if (this._seen.has(path)) throw new Error(`zip: duplicate path ${path}`);
+    if (this._entries.length >= 0xffff - 1) throw new Error("zip: too many entries for a non-zip64 archive");
+    return this._enc.encode(path);
+  }
+  private async _write(b: Uint8Array): Promise<void> {
+    await this._sink.write(b);
+    this._offset += b.length;
+  }
+  private _done(path: string, name: Uint8Array, e: ZipEntryInfo): ZipEntryInfo {
+    if (this._offset >= 0xffffffff) throw new Error("zip: archive too large for non-zip64");
+    this._seen.add(path); this._entries.push(e); this._names.push(name);
+    return e;
+  }
+
+  /** 压好写一段（store = 不压）。crc 给了就不再算。 */
+  async add(path: string, data: Uint8Array, store: boolean, crc?: number): Promise<ZipEntryInfo> {
+    const name = this._begin(path);
+    this._busy = true;
+    try {
+      const c = crc ?? crc32(data);
+      const compressed = store ? data : await this._codec.deflateRaw(data);
+      if (compressed.length >= 0xffffffff || data.length >= 0xffffffff) throw new Error(`zip: ${path} too large for a non-zip64 archive`);
+      const e: ZipEntryInfo = { path, method: store ? 0 : 8, crc32: c, size: data.length, compressedSize: compressed.length, headerAt: this._offset };
+      await this._write(localHeader(name, e.method, e.crc32, e.compressedSize, e.size));
+      await this._write(compressed);
+      return this._done(path, name, e);
+    } finally { this._busy = false; }
+  }
+
+  /** 从另一份 zip 原样抄一个条目压过的那一段，一段一段，不解开、不核 CRC（as = 换个路径）。 */
+  async copy(from: ZipReader, path: string, as?: string): Promise<ZipEntryInfo> {
+    const src = from.info(path);
+    const out = as ?? path;
+    const name = this._begin(out);
+    this._busy = true;
+    try {
+      const e: ZipEntryInfo = { path: out, method: src.method, crc32: src.crc32, size: src.size, compressedSize: src.compressedSize, headerAt: this._offset };
+      await this._write(localHeader(name, e.method, e.crc32, e.compressedSize, e.size));
+      for (let at = 0; at < src.compressedSize; at += this._chunk) {
+        const len = Math.min(this._chunk, src.compressedSize - at);
+        await this._write(await from._compressed(path, at, len));
+        from.stats.rawCopied += len;
+      }
+      return this._done(out, name, e);
+    } finally { this._busy = false; }
+  }
+
+  /** 写中央目录和目录的结尾。之后不能再写。 */
+  async finish(): Promise<{ readonly entries: readonly ZipEntryInfo[]; readonly size: number }> {
+    if (this._finished) throw new Error("zip: the writer is finished");
+    if (this._busy) throw new Error("zip: one entry at a time (await the previous add / copy)");
+    this._finished = true;
+    const cdAt = this._offset;
+    let cdSize = 0;
+    for (let i = 0; i < this._entries.length; i++) {
+      const c = centralHeader(this._names[i], this._entries[i]);
+      await this._write(c);
+      cdSize += c.length;
+    }
+    const end = new Uint8Array(22), ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, this._entries.length, true); ev.setUint16(10, this._entries.length, true);
+    ev.setUint32(12, cdSize, true); ev.setUint32(16, cdAt, true);
+    await this._write(end);
+    return { entries: this._entries.slice(), size: this._offset };
   }
 }

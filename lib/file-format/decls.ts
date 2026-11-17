@@ -51,7 +51,7 @@ export type BlockKind = "common" | "tree" | "geometry" | "texture";
 
 export const COMPONENT_TABLES: readonly TableDecl[] = Object.freeze([
   comp("parent", [{ name: "parent", type: "i32", ref: "entity" }]),
-  comp("position", [{ name: "xyz", type: "f64", width: 3, fileAs: "i32", unit: "1e-6 m" }]),
+  comp("position", [{ name: "xyz", type: "f64", width: 3, grid: { unit: "1e-6 m", bits: 32 } }]),   // grid = 新建时的格子；装进来的照文件（第二段乙，提案 7.2）
   comp("rotation", [{ name: "axis", type: "f64", width: 3 }, { name: "angle", type: "f64", unit: "1 deg" }]),
   comp("scale", [{ name: "xyz", type: "f64", width: 3 }]),
   comp("use_geometry", [{ name: "geometry", type: "i32", ref: "entity" }]),

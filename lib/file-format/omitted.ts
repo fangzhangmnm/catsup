@@ -2,7 +2,7 @@
 // 施工单第二十节第 7 条 + 契约第三稿第三节：整列同一个值的数组可以不写，说明里留 `omitted.<数组名>`，写明类型、每行几个、那个值。
 // 写法（小弟定的，报统筹）：说明的值是一段 JSON，键的先后固定：
 //   {"dtype":"F64","row_shape":[3],"value":"0"}
-// · dtype = F64 / I32 / U8 / BOOL；row_shape = 去掉行那一维之后的形状（一行一个数 = []，一行三个 = [3]）；
+// · dtype = F64 / I64 / I32 / U8 / BOOL（I64 第二段乙加的：整数格的列可以是 64 位，值不超过 ±2^53）；row_shape = 去掉行那一维之后的形状（一行一个数 = []，一行三个 = [3]）；
 //   value = 那个值的文字（−0 写「-0」，整数的种类没有负零）。
 // · 只拿到文件的人照这一条就能把数组铺回来：行数 = 同一张表里写着的数组的行数。
 // 本文件只 import lib/binary-layout 的类型。
@@ -16,7 +16,7 @@ export interface Omitted {
   readonly value: number;
 }
 
-const DTYPES: readonly Dtype[] = ["F64", "I32", "U8", "BOOL"];
+const DTYPES: readonly Dtype[] = ["F64", "I64", "I32", "U8", "BOOL"];
 
 /** 说明里的数：−0 写「-0」（String(-0) 是「0」），别的照 String。 */
 export const numText = (x: number): string => (Object.is(x, -0) ? "-0" : String(x));
@@ -28,6 +28,7 @@ export function parseNum(s: string, dtype: Dtype, what: string): number {
   if (dtype === "F64") return x;
   if (!Number.isInteger(x)) throw new Error(`${what}: omitted value "${s}" is not an integer`);
   if (dtype === "I32" && (x < -2147483648 || x > 2147483647)) throw new Error(`${what}: omitted value ${s} is out of range for I32`);
+  if (dtype === "I64" && Math.abs(x) > 2 ** 53) throw new Error(`${what}: omitted value ${s} is beyond ±2^53 (kept exactly only up to there)`);
   if (dtype === "U8" && (x < 0 || x > 255)) throw new Error(`${what}: omitted value ${s} is out of range for U8`);
   if (dtype === "BOOL" && x !== 0 && x !== 1) throw new Error(`${what}: omitted value ${s} is not 0 or 1`);
   return Object.is(x, -0) ? 0 : x;   // 整数没有负零
@@ -56,6 +57,11 @@ export function parseOmitted(text: string, what: string): Omitted {
 /** 照说明铺满 rows 行。 */
 export function fillOmitted(o: Omitted, rows: number): Tensor {
   const per = o.rowShape.reduce((a, b) => a * b, 1), len = rows * per;
+  if (o.dtype === "I64") {
+    const d = new BigInt64Array(len);
+    if (len) d.fill(BigInt(o.value));
+    return { dtype: o.dtype, shape: [rows, ...o.rowShape], data: d };
+  }
   const data = o.dtype === "F64" ? new Float64Array(len) : o.dtype === "I32" ? new Int32Array(len) : new Uint8Array(len);
   if (len) data.fill(o.value);
   return { dtype: o.dtype, shape: [rows, ...o.rowShape], data };

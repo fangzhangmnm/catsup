@@ -18,13 +18,14 @@
 // 文件里有的，上层没交回来、也没明着说删（null），就拒存、点名（第二十节第 6 条）。
 // 本文件只 import lib/undo-tables、lib/binary-layout 和本目录。
 
-import { Doc, type DocOptions, type Block, type Step, type Table } from "../undo-tables/index.ts";
-import { ZipFile, packEntry, writeZip, headerSize, parseHeader, tensorAt, type SafeHeader, type Tensor, type ZipCodec, type ZipEntryIn, type ZipRaw } from "../binary-layout/index.ts";
+import { Doc, gridStep, mintToken, type DocOptions, type Block, type LoadColumn, type LoadTable, type Step, type Table, type Token } from "../undo-tables/index.ts";
+import { ZipFile, packEntry, writeZip, headerSize, parseHeader, tensorAt, type SafeHeader, type Tensor, type SyncZipCodec, type ZipEntryIn, type ZipRaw } from "../binary-layout/index.ts";
 import { BLOCK_TABLES, CONTRACT, CONVENTIONS, COMMON_PATH, MANIFEST_PATH, NAMES_FIRST, THUMBNAIL_PATH, WORKBENCH_DIR, SELF_COMPRESSED, RESOURCE_COMPONENTS, type BlockKind } from "./decls.ts";
 import { decodeTablesBlock, encodeTablesBlock, guidText, ignoredInHeader, type DecodedBlock } from "./block-codec.ts";
 import { fillOmitted, parseOmitted } from "./omitted.ts";
 import { blockLinks, checkBlock, decodedView, blockView, pathProblem, type BlockLinks, type BlockView, type ContractIssue } from "./check.ts";
 import { checkGeometryPackage, guidArraysOf } from "./geometry-check.ts";
+import { stampOf, stampOfBytes } from "./stamps.ts";
 
 // ───────────── 出错 ─────────────
 
@@ -53,7 +54,7 @@ export class ContractError extends FileFormatError {
 
 export interface CartridgeOptions {
   /** 压缩和解压由调的人递进来（第十九节第 4 条）。 */
-  readonly codec: ZipCodec;
+  readonly codec: SyncZipCodec;
   /** 写进清单的「哪一版程序存的」。 */
   readonly savedBy: string;
   /** 开发和测试：lib/undo-tables 的影子比对 + 每一步落定 / 撤销 / 重做之后跑契约的自检（不过 = 抛 ContractError）。 */
@@ -134,7 +135,8 @@ function readManifest(bytes: Uint8Array): string[] {
 // ───────────── 工程文件 ─────────────
 
 interface FileBlock { readonly kind: Exclude<BlockKind, "common">; readonly path: string }
-interface EncCache { readonly block: Block; readonly version: number; readonly raw: ZipRaw }
+/** 上次写出（或装进来）时这一块的字节：块对象、它那时的记号都对上才用。 */
+interface EncCache { readonly block: Block; readonly token: Token; readonly raw: ZipRaw }
 
 const BLOCK_OF = { scene: "tree", geometry: "geometry", texture: "texture" } as const;
 /** 没装的块取头时第一次解多少：头一般比这短；整块比这短就整块一次解完（小几何从头解好几遍反而比整块读得多，规模报数第二段甲）。 */
@@ -142,7 +144,7 @@ const HEAD_GUESS = 4096;
 
 export class Cartridge {
   readonly doc: Doc;
-  private readonly _codec: ZipCodec;
+  private readonly _codec: SyncZipCodec;
   private readonly _savedBy: string;
   private readonly _mint: () => string;
   private readonly _zip: ZipFile | null;
@@ -161,7 +163,7 @@ export class Cartridge {
   /** 这份文件现在有的桌面文件（workbench/…、thumbnail.jpg）：null = 还在原文件里，用到再读。存盘后换成交回来的那些。 */
   private _desk = new Map<string, Uint8Array | null>();
   private readonly _scanned = new Map<string, BlockLinks>();
-  private _commonIndex: { version: number; map: Map<string, string> } | null = null;
+  private _commonIndex: { token: Token; map: Map<string, string> } | null = null;
 
   private constructor(opts: CartridgeOptions, zip: ZipFile | null) {
     this._codec = opts.codec;
@@ -174,7 +176,7 @@ export class Cartridge {
       this._manifest = zip.read(MANIFEST_PATH);
       for (const k of readManifest(this._manifest)) this._ignore(`${MANIFEST_PATH}:${k}`);
       if (!zip.has(COMMON_PATH)) throw new FileFormatError(`no ${COMMON_PATH} in the file`);
-      this._commonFile = decodeTablesBlock(zip.read(COMMON_PATH), COMMON_PATH);
+      this._commonFile = decodeTablesBlock(zip.read(COMMON_PATH), COMMON_PATH, this._stamp(COMMON_PATH));
       for (const x of this._commonFile.ignored) this._ignore(`${COMMON_PATH}:${x}`);
       const v = decodedView(this._commonFile.tables);
       for (const comp of ["scene", "geometry", "texture"] as const) {
@@ -205,8 +207,8 @@ export class Cartridge {
   /** 新的工程文件：common 是空的、已经装好（建资源要写 common）。 */
   static create(opts: CartridgeOptions): Cartridge {
     const c = new Cartridge(opts, null);
-    const empty = new Map(BLOCK_TABLES.map((t) => [t.name, { rows: 0, columns: new Map(emptyColumns(t)) }]));
-    c.doc.loadBlock("common", "common", BLOCK_TABLES, empty);
+    const empty = new Map<string, LoadTable>(BLOCK_TABLES.map((t) => [t.name, { rows: 0, columns: new Map(emptyColumns(t)), rowsToken: mintToken() }]));
+    c.doc.loadBlock("common", "common", BLOCK_TABLES, empty, mintToken());
     return c;
   }
 
@@ -299,24 +301,26 @@ export class Cartridge {
     let p: Block;
     if (b.kind === "common" || b.kind === "tree") {
       const what = b.kind === "common" ? COMMON_PATH : `tree ${id} (${path})`;
-      const dec = b.kind === "common" ? this._commonFile! : decodeTablesBlock(bytes, what);
+      const dec = b.kind === "common" ? this._commonFile! : decodeTablesBlock(bytes, what, this._stamp(path));
       const issues = checkBlock(decodedView(dec.tables), { block: id, kind: b.kind, sceneGuid: id, resolve: (g) => this.resolve(g) });
       if (issues.length) throw new ContractError(issues);
-      p = this.doc.loadBlock(id, b.kind, BLOCK_TABLES, dec.tables);
+      p = this.doc.loadBlock(id, b.kind, BLOCK_TABLES, dec.tables, this._stamp(path));
       if (b.kind === "tree") for (const x of dec.ignored) this._ignore(`${path}:${x}`);
       // 装进来什么都不改 = 存盘用原来的字节（第 63 条）；有没理的东西就重新编码（第 27 条：再存就没有了）
-      if (!dec.ignored.length) this._enc.set(id, { block: p, version: p.version, raw: this._zip!.raw(path) });
+      if (!dec.ignored.length) this._enc.set(id, { block: p, token: p.token, raw: this._zip!.raw(path) });
     } else {
       if (b.kind === "geometry") {
         const issues = checkGeometryPackage(bytes);
         if (issues.length) throw new ContractError(issues.map((i) => ({ code: "geometry-structure" as const, block: id, detail: `${i.array}: ${i.detail}` })));
       }
-      p = this.doc.loadBytesBlock(id, b.kind, bytes);
-      this._enc.set(id, { block: p, version: p.version, raw: this._zip!.raw(path) });
+      p = this.doc.loadBytesBlock(id, b.kind, bytes, this._stamp(path));
+      this._enc.set(id, { block: p, token: p.token, raw: this._zip!.raw(path) });
     }
     this._scanned.delete(id);
     return p;
   }
+  /** 原文件里一个条目的戳（zip 目录里的 crc 和解开以后的长度；不读数据）。 */
+  private _stamp(path: string): Token { const e = this._zip!.info(path); return stampOf(e.crc32, e.size); }
   /** 全部装进来（只给工具和测试）。 */
   loadAll(): void { this.load("common"); for (const b of this.blocks()) this.load(b.id); }
 
@@ -403,7 +407,7 @@ export class Cartridge {
     this._checkGeometry("new geometry", bytes);
     const g = this._mint();
     this._addResourceRow(step, g, "geometry", { kind, coplanar_tolerance: null, draw_frame: null, file: `geometry/${g}.safetensors` }, opts?.name);
-    this.doc.addBytesBlock(step, g, "geometry", bytes);
+    this.doc.addBytesBlock(step, g, "geometry", bytes, stampOfBytes(bytes));
     return g;
   }
 
@@ -413,7 +417,7 @@ export class Cartridge {
     if (!p) throw new NotLoadedError(guid, "replaceGeometry");
     if (p.kind !== "geometry") throw new FileFormatError(`block ${guid} is a ${p.kind}, not a geometry`);
     this._checkGeometry(`geometry ${guid}`, bytes);
-    this.doc.replaceBytes(step, guid, bytes);
+    this.doc.replaceBytes(step, guid, bytes, stampOfBytes(bytes));
   }
 
   /** 新的一张画 / 原图。ext 不带点（png / ora / jpg …）。 */
@@ -421,14 +425,14 @@ export class Cartridge {
     if (!/^[a-z0-9]+$/.test(t.ext)) throw new FileFormatError(`texture ext "${t.ext}" must be lowercase letters and digits`);
     const g = this._mint();
     this._addResourceRow(step, g, "texture", { value: t.value, content: t.content, media_type: t.media_type, size: null, uv_layout: null, file: `textures/${g}.${t.ext}` }, t.name);
-    this.doc.addBytesBlock(step, g, "texture", t.bytes);
+    this.doc.addBytesBlock(step, g, "texture", t.bytes, stampOfBytes(t.bytes));
     return g;
   }
   replaceTexture(step: Step, guid: string, bytes: Uint8Array): void {
     const p = this.doc.block(guid);
     if (!p) throw new NotLoadedError(guid, "replaceTexture");
     if (p.kind !== "texture") throw new FileFormatError(`block ${guid} is a ${p.kind}, not a texture`);
-    this.doc.replaceBytes(step, guid, bytes);
+    this.doc.replaceBytes(step, guid, bytes, stampOfBytes(bytes));
   }
 
   /**
@@ -466,6 +470,7 @@ export class Cartridge {
    */
   save(opts: SaveOptions): SaveResult {
     if (this.doc.openStep) throw new FileFormatError(`save while a step is open (${this.doc.openStep.command.name}); commit or cancel it first`);
+    const savedTok = this.doc.token;   // 没开着的步：写的就是这个记号那一刻的内容
     for (const k of opts.passThrough.keys()) if (!(k === THUMBNAIL_PATH || (k.startsWith(WORKBENCH_DIR) && !pathProblem(k.slice(WORKBENCH_DIR.length))))) throw new FileFormatError(`passThrough only takes ${WORKBENCH_DIR}… and ${THUMBNAIL_PATH}, not "${k}"`);
     const unanswered = [...this._desk.keys()].filter((k) => !opts.passThrough.has(k)).sort();
     if (unanswered.length) throw new FileFormatError(`the file has ${unanswered.map((k) => `"${k}"`).join(", ")}, which the caller neither handed back nor marked for deletion (null); nothing was written`);
@@ -499,7 +504,7 @@ export class Cartridge {
         continue;
       }
       const c = this._enc.get(b.id);
-      if (c && c.block === p && (p.bytes ? true : c.version === p.version)) { entries.push({ path: b.path, raw: c.raw }); reused.push(b.id); continue; }
+      if (c && c.block === p && c.token === p.token) { entries.push({ path: b.path, raw: c.raw }); reused.push(b.id); continue; }
       let data: Uint8Array, bad = 0;
       if (p.bytes) data = p.bytes;
       else {
@@ -509,8 +514,8 @@ export class Cartridge {
         bad = iss.length;
       }
       const raw = packEntry(data, SELF_COMPRESSED.test(b.path), this._codec);
-      const version = p.version;
-      if (!bad) commits.push(() => this._enc.set(b.id, { block: p, version, raw }));
+      const token = p.token;
+      if (!bad) commits.push(() => this._enc.set(b.id, { block: p, token, raw }));
       entries.push({ path: b.path, raw });
       encoded.push(b.id);
     }
@@ -524,7 +529,7 @@ export class Cartridge {
     // 写好了才记：编码的缓存、清掉不认识的东西的块、桌面文件
     for (const f of commits) f();
     this._desk = new Map(desk);
-    this.doc.markSaved();
+    this.doc.markSaved(savedTok);
     return { bytes, stats: { encoded, reused, copied }, issues };
   }
 
@@ -540,7 +545,7 @@ export class Cartridge {
       if (!this._commonFile!.ignored.length) return null;
       const have = this._cleaned.get("common");
       if (have) return { raw: have, fresh: false };
-      const scratch = new Doc({ devChecks: false }).loadBlock("common", "common", BLOCK_TABLES, this._commonFile!.tables);
+      const scratch = new Doc({ devChecks: false }).loadBlock("common", "common", BLOCK_TABLES, this._commonFile!.tables, this._stamp(COMMON_PATH));
       const data = encodeTablesBlock(scratch, { what: COMMON_PATH });
       const iss = this._checkEncoded(b, data);
       issues.push(...iss);
@@ -553,8 +558,8 @@ export class Cartridge {
     const have = this._cleaned.get(b.id);
     if (have) return { raw: have, fresh: false };
     const path = this._source(b);
-    const dec = decodeTablesBlock(this._zip!.read(path), `tree ${b.id} (${path})`);
-    const scratch = new Doc({ devChecks: false }).loadBlock(b.id, "tree", BLOCK_TABLES, dec.tables);
+    const dec = decodeTablesBlock(this._zip!.read(path), `tree ${b.id} (${path})`, this._stamp(path));
+    const scratch = new Doc({ devChecks: false }).loadBlock(b.id, "tree", BLOCK_TABLES, dec.tables, this._stamp(path));
     const data = encodeTablesBlock(scratch, { what: `tree ${b.id}` });
     const iss = this._checkEncoded(b, data);
     issues.push(...iss);
@@ -566,7 +571,7 @@ export class Cartridge {
   /** 要写的一块表的字节，照读的时候那样解开、跑契约的自检（读这份文件的人会做的那一遍）。 */
   private _checkEncoded(b: BlockInfo, data: Uint8Array): ContractIssue[] {
     const kind = b.kind === "common" ? "common" : "tree";
-    const dec = decodeTablesBlock(data, kind === "common" ? COMMON_PATH : `tree ${b.id}`);
+    const dec = decodeTablesBlock(data, kind === "common" ? COMMON_PATH : `tree ${b.id}`, stampOfBytes(data));
     return checkBlock(decodedView(dec.tables), { block: b.id, kind, sceneGuid: b.id, resolve: (g) => this.resolve(g) });
   }
 
@@ -615,15 +620,15 @@ export class Cartridge {
   }
   private _index(): Map<string, string> {
     const p = this.doc.block("common");
-    const version = p ? p.version : -1;
-    if (this._commonIndex && this._commonIndex.version === version) return this._commonIndex.map;
+    const token = p ? p.token : "";
+    if (this._commonIndex && this._commonIndex.token === token) return this._commonIndex.map;
     const map = new Map<string, string>();
     const v = this._commonView();
     if (v) {
       for (const r of v.rows("entity")) if (!v.absent(r)) map.set(v.guid(r), "other");
       for (const comp of RESOURCE_COMPONENTS) { const ent = v.num(comp, "entity"); for (const r of v.rows(comp)) map.set(v.guid(ent[r]), comp); }
     }
-    this._commonIndex = { version, map };
+    this._commonIndex = { token, map };
     return map;
   }
   private _addResourceRow(step: Step, guid: string, comp: string, values: Record<string, string | number | null>, name: string | undefined): number {
@@ -695,7 +700,7 @@ export class Cartridge {
     // 占位的行 = 这一块用到了外面的谁（这棵树所属的场景不算）。编码时没人指着的占位行不写（第 56 条），所以规范的文件里和装进来数的一样。
     for (let r = 0; r < rows; r++) if (absent && absent.data[r] === 1) { const x = g(r); if (x !== b.id) outgoing.add(x); }
     if (tree) for (let i = 0; i < tree.data.length; i++) {
-      const r = tree.data[i];
+      const r = Number(tree.data[i]);
       if (r < 0 || r >= rows) throw new FileFormatError(`${what}: place_tree.tree row ${i} points at entity row ${r}, which has ${rows} rows`);
       if (!absent || absent.data[r] !== 1) continue;
       const x = g(r);
@@ -748,14 +753,19 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-function emptyColumns(t: (typeof BLOCK_TABLES)[number]): [string, { num?: Float64Array | Int32Array | Uint8Array; vals?: unknown[]; has?: Uint8Array }][] {
+/** 新文件的空表：每一列一个新铸的记号；整数格的列用声明里新建时的格子。 */
+function emptyColumns(t: (typeof BLOCK_TABLES)[number]): [string, LoadColumn][] {
   const cols = t.guid ? [{ name: "guid", type: "guid" as const }, ...t.columns] : t.columns;
-  return cols.map((c) => {
+  return cols.map((c): [string, LoadColumn] => {
     const has = c.optional ? new Uint8Array(0) : undefined;
-    if (c.type === "f64") return [c.name, { num: new Float64Array(0), has }];
-    if (c.type === "i32") return [c.name, { num: new Int32Array(0), has }];
-    if (c.type === "u8" || c.type === "bool") return [c.name, { num: new Uint8Array(0), has }];
-    return [c.name, { vals: [], has }];
+    const token = mintToken();
+    if (c.type === "f64") {
+      const grid = "grid" in c && c.grid ? { unit: c.grid.unit, step: gridStep(c.grid.unit)!, bits: c.grid.bits } : undefined;
+      return [c.name, { num: new Float64Array(0), has, token, grid }];
+    }
+    if (c.type === "i32") return [c.name, { num: new Int32Array(0), has, token }];
+    if (c.type === "u8" || c.type === "bool") return [c.name, { num: new Uint8Array(0), has, token }];
+    return [c.name, { vals: [], has, token }];
   });
 }
 

@@ -2,7 +2,8 @@
 // 接口提案 ai-docs/20261117-base-interface-proposal.md 1.1；施工单 ai-docs/20261117-episode2-base-workorder.md 第四节、第十二节。
 // · 类型照契约：f64 / i32 / u8 / bool 每行 width 个数；guid / text / ints 每行一个。
 // · ref = 指着同一块里的哪张表（行号），只许 i32、width 1；被指着的表每行记「被几处指着」（第十二节第 1 条）。
-// · fileAs "i32" 只给 f64：内存里放整数格数，存盘时查（刀 3）。
+// · grid 只给 f64：内存里放整数格数（第二段乙取代 fileAs）。声明里写的是新建时的格子 { unit: "<一格多少米> m", bits: 32 | 64 }；
+//   装进来的列带文件里的格子（LoadColumn.grid），一列一个，table.grid(列) 问。数据层不换算（两棵格子不一样的树之间挪东西归上层）。
 // · guid 是 GUID 表自带的一列，声明里不许再写。lib/undo-tables 不认识「占位」：absent 要的话由声明自己写，是普通的一列真假（施工单第十三节红二）。
 // 本文件不 import 任何东西。
 
@@ -16,8 +17,30 @@ export interface ColumnDecl {
   readonly ref?: string;
   readonly unit?: string;
   readonly fill?: number | string | null;
-  readonly fileAs?: "i32";
+  /** 整数格的列：内存里放 f64 的整数格数。这里写的是新建时的格子；装进来的列带文件里的格子。和 unit 不同时写（格子的 unit 就是这一列的单位）。 */
+  readonly grid?: { readonly unit: string; readonly bits: 32 | 64 };
   readonly meta?: Readonly<Record<string, unknown>>;
+}
+
+/** 一列的格子：unit 原样的字（"1e-6 m"），step = 一格多少米，bits = 文件里的整数宽度。 */
+export interface Grid { readonly unit: string; readonly step: number; readonly bits: 32 | 64 }
+
+const GRID_UNIT = /^(\S+) m$/;
+/** 格子的单位："<正的有限数> m"。不合 = null。 */
+export function gridStep(unit: unknown): number | null {
+  if (typeof unit !== "string") return null;
+  const m = GRID_UNIT.exec(unit);
+  if (!m) return null;
+  const v = Number(m[1]);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+/** 格子的三样：不合 = 说哪里不合；合 = null。 */
+export function gridProblem(g: unknown): string | null {
+  if (typeof g !== "object" || g === null) return "grid must be { unit, bits }";
+  const o = g as { unit?: unknown; bits?: unknown };
+  if (gridStep(o.unit) === null) return `grid unit ${JSON.stringify(o.unit)} is not "<positive finite number> m"`;
+  if (o.bits !== 32 && o.bits !== 64) return `grid bits ${JSON.stringify(o.bits)} is not 32 or 64`;
+  return null;
 }
 
 export interface TableDecl {
@@ -69,7 +92,12 @@ export function checkColumnDecl(d: ColumnDecl, table: string): void {
     if (d.type !== "i32" || w !== 1) throw new Error(`${where}: a ref column must be i32 with width 1`);
     if (d.fill !== undefined && d.fill !== null) throw new Error(`${where}: a ref column has no fill (give the row, or make it optional)`);
   }
-  if (d.fileAs !== undefined && (d.fileAs !== "i32" || d.type !== "f64")) throw new Error(`${where}: fileAs "i32" is only for f64 columns`);
+  if ((d as { fileAs?: unknown }).fileAs !== undefined) throw new Error(`${where}: fileAs is retired; write grid: { unit, bits }`);
+  if (d.grid !== undefined) {
+    if (d.type !== "f64") throw new Error(`${where}: grid is only for f64 columns`);
+    const p = gridProblem(d.grid); if (p) throw new Error(`${where}: ${p}`);
+    if (d.unit !== undefined) throw new Error(`${where}: a grid column has its unit in grid, not unit`);
+  }
   if (d.unit !== undefined && (typeof d.unit !== "string" || !d.unit)) throw new Error(`${where}: unit must be a non-empty string`);
   if (d.type === "guid" && d.fill !== undefined) throw new Error(`${where}: a guid column has no fill`);
   const f = d.fill;

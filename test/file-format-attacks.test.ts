@@ -33,10 +33,13 @@ function dropEntity(c: Cartridge, s: Step, block: string, guid: string): void {
   c.table(block, "entity").deleteRow(s, row);
 }
 /** 让一块重新编码一次（加一行占位、撤销：内容一样、计数变了）。 */
+/** 内容回到原样、记号换了：加一行、下一步删掉（撤销会把记号也放回去，存盘就照抄了，测不到重新编码）。 */
 function touch(c: Cartridge, block: string, mint: () => string): void {
   c.load(block);
-  step(c, "touch", (s) => { c.table(block, "entity").addRow(s, { guid: mint(), absent: 1 }); });
-  assert(!!c.doc.timeline.undo(), "touch: undo");
+  const t = c.table(block, "entity");
+  let r = -1;
+  step(c, "touch", (s) => { r = t.addRow(s, { guid: mint(), absent: 1 }); });
+  step(c, "untouch", (s) => { t.deleteRow(s, r); });
 }
 const codes = (issues: readonly ContractIssue[]): string => [...new Set(issues.map((i) => i.code))].sort().join(",");
 const issueOn = (issues: readonly ContractIssue[], code: string, entity?: string): boolean => issues.some((i) => i.code === code && (entity === undefined || i.entity === entity));
@@ -430,12 +433,12 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(S.c.check().length, 0);
   });
 
-  it("#62 存盘不改表：表逐格相等、计数没动、撤销栈没多步、存完不再「改过了」", () => {
+  it("#62 存盘不改表：表逐格相等、记号没动、撤销栈没多步、存完不再「改过了」", () => {
     const S = sample();
-    const c0 = canon(S.c), v = S.c.doc.version, id = S.c.doc.contentId, d = S.c.doc.timeline.depth;
+    const c0 = canon(S.c), tok = S.c.doc.token, d = S.c.doc.timeline.depth;
     assert(S.c.doc.isDirty(), "dirty before");
     saved(S.c, DESK);
-    eq(canon(S.c), c0); eq(S.c.doc.version, v); eq(S.c.doc.contentId, id); eq(S.c.doc.timeline.depth, d);
+    eq(canon(S.c), c0); eq(S.c.doc.token, tok); eq(S.c.doc.timeline.depth, d);
     eq(S.c.doc.isDirty(), false);
     // 一步开着 = 不存
     const s = S.c.doc.begin({ name: "open" });
@@ -483,9 +486,9 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     c.load("common");
     const before = canon(c);
     step(c, "rename layer", (s) => { const t = c.table("common", "name"), e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && c.table("common", "entity").guid(e[r]) === layer) t.set(s, "text", r, "新名字"); });
-    const d = c.doc.timeline.depth, dirty = c.doc.isDirty(), id = c.doc.contentId;
+    const d = c.doc.timeline.depth, dirty = c.doc.isDirty(), tok = c.doc.token;
     c.load(scene);
-    eq(c.doc.timeline.depth, d); eq(c.doc.isDirty(), dirty); eq(c.doc.contentId, id);
+    eq(c.doc.timeline.depth, d); eq(c.doc.isDirty(), dirty); eq(c.doc.token, tok);
     assert(!!c.doc.timeline.undo(), "undo");
     eq(canon(c), before);
     assert(c.isLoaded(scene), "the loaded block stays");
@@ -529,7 +532,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     throws(() => c.addScene(s), (e) => e instanceof NotLoadedError, "addScene needs common");
     s.cancel();
     const t = c.take(scene, ["position.xyz"]).get("position.xyz") as Tensor;
-    const was = t.data[0];
+    const was = t.data[0] as number;
     (t.data as Int32Array)[0] = was + 99;   // 在取出来的数组上乱写
     eq((c.take(scene, ["position.xyz"]).get("position.xyz") as Tensor).data[0], was, "a scribble on a taken array does not reach the file");
     assert(sameBytes(saved(c), bytes), "file unchanged");

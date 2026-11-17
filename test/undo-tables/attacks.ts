@@ -5,6 +5,8 @@
 // 刀 1 之后修三处（施工单第十三节，统筹 11-17）：第 6 条记录的格数跟着改（删行整行扣）；第 24 条去掉占位那一段、第 41 条改问 guid
 //   （lib/undo-tables 不认识占位，absent 是普通的一列真假）；第 40 条扩成列出所有让视图失效的情况；新加 49–52。
 // 刀 2（施工单第十四节）= 撤销栈那一组 17–23、35、39、45、46 + 红四落成数据的 53、54；第 40 条收成一句规矩、补了三种写法。
+// 第二段乙（施工单第二十七节；提案第十三节）：计数换成记号——第 22、35 条照提案改字（「计数变大」→「记号等于这一步之前 / 之后的」）；
+//   新加第 95 条（修改锁：锁着时写工件、加删块、撤销碰工件的步都被拒；开着的步写过工件时锁不上）。
 // 别的条目（文件）在刀 3 往这里接着加。一条 = 名字 + 准备 + 一串操作 + 专门查的事；跑法见 attack-runner.ts。
 // 写法规矩：清单只许补、不许删；随机那一段找到的红，由统筹决定要不要加进来（小弟不自己加）。
 
@@ -910,25 +912,29 @@ export const ATTACKS: readonly AttackCase[] = [
     ],
   },
   {
-    id: 22, name: "撤销、重做之后看计数",
-    checks: "被翻的那一步动过的列、它的表、块、整个文件的计数比之前大（不倒退）；没碰过的列、表、块的计数不变；删行的那一步翻过来，这张表每一列都算变了",
+    id: 22, name: "撤销、重做之后看记号（第二段乙改字）",
+    checks: "撤销之后，被翻的那一步碰过的列、表的行、块、整份工件的记号等于这一步之前的；重做之后等于这一步之后的；没碰过的不变。删行的那一步：这张表每一列和它的行都算变了",
     setup: SETUP_Q, ops: [
+      { do: "markTokens", as: "v0" },
       { do: "begin" },
       { do: "set", table: P, column: "position", row: "a", value: [5, 5, 5] },
       { do: "set", table: P, column: "label", row: "b", value: "b2" },
       { do: "commit" },
-      { do: "markVersions", as: "v1" },
+      { do: "markTokens", as: "v1" },
+      { do: "expectTokens", as: "v0", changed: ["doc", "p", "p/points.position", "p/points.label"], same: ["p/points#rows", "p/points.weight", "p/points.tag", "p/points.lift", "p/entities#rows", "p/entities.name", "q", "q/points#rows", "q/points.position"] },
       { do: "undo" },
-      { do: "expectVersions", as: "v1", bumped: ["doc", "p", "p/points", "p/points.position", "p/points.label"], same: ["p/points.weight", "p/points.tag", "p/points.lift", "p/entities", "p/entities.name", "q", "q/points", "q/points.position"] },
-      { do: "markVersions", as: "v2" },
+      { do: "expectTokens", as: "v0", same: ["*"] },
       { do: "redo" },
-      { do: "expectVersions", as: "v2", bumped: ["doc", "p", "p/points", "p/points.position", "p/points.label"], same: ["p/points.weight", "p/entities", "q", "q/points"] },
+      { do: "expectTokens", as: "v1", same: ["*"] },
       { do: "begin" },
       { do: "delete", table: P, row: "d" },
       { do: "commit" },
-      { do: "markVersions", as: "v3" },
+      { do: "markTokens", as: "v3" },
+      { do: "expectTokens", as: "v1", changed: ["doc", "p", "p/points#rows", "p/points.position", "p/points.weight", "p/points.tag", "p/points.flag", "p/points.level", "p/points.label", "p/points.loop", "p/points.lift"], same: ["p/entities#rows", "p/entities.name", "q", "q/points#rows"] },
       { do: "undo" },
-      { do: "expectVersions", as: "v3", bumped: ["doc", "p", "p/points", "p/points.position", "p/points.weight", "p/points.tag", "p/points.flag", "p/points.level", "p/points.label", "p/points.loop", "p/points.lift"], same: ["p/entities", "p/entities.name", "q", "q/points"] },
+      { do: "expectTokens", as: "v1", same: ["*"] },
+      { do: "redo" },
+      { do: "expectTokens", as: "v3", same: ["*"] },
     ],
   },
   {
@@ -984,18 +990,18 @@ export const ATTACKS: readonly AttackCase[] = [
   },
   {
     id: 35, name: "存盘 → 只改选区的一步 → 撤销它",
-    checks: "只碰了工作台那一块的步进栈，但不算改过、整个文件的计数不动；撤销、重做它还是没改过；上层说算数、一张表都没写的步同样；选区和真东西一起改的步算改过",
+    checks: "只碰工作台的步进栈，doc.token 不动，不算改过（第二段乙改字）；撤销、重做它还是没改过；上层说算数、一张表都没写的步同样；选区和真东西一起改的步算改过",
     setup: [...SETUP, { do: "begin" }, { do: "block", id: "wb", kind: "workbench", tables: [SELECTION] }, { do: "commit" }],
     ops: [
       { do: "save" },
       { do: "expectDirty", dirty: false },
-      { do: "markVersions", as: "v" },
+      { do: "markTokens", as: "v" },
       { do: "begin" },
       { do: "add", block: "wb", table: "selection", as: "s1", values: { point: 0 } },
       { do: "commit" },
       { do: "expectSteps", count: 3 },
       { do: "expectDirty", dirty: false },
-      { do: "expectVersions", as: "v", bumped: ["wb", "wb/selection", "wb/selection.point"], same: ["doc", "p", "p/points"] },
+      { do: "expectTokens", as: "v", changed: ["wb", "wb/selection#rows", "wb/selection.point"], same: ["doc", "p", "p/points#rows", "p/points.position"] },
       { do: "undo" },
       { do: "expectDirty", dirty: false },
       { do: "redo" },
@@ -1018,7 +1024,7 @@ export const ATTACKS: readonly AttackCase[] = [
   },
   {
     id: 39, name: "有一步开着的时候撤销、重做或者存盘",
-    checks: "当场报错，什么都没动（表、游标、能不能重做、开着的那一步都还在，接着能落定）",
+    checks: "撤销、重做当场报错，什么都没动（表、游标、能不能重做、开着的那一步都还在，接着能落定）。第二段乙改：markSaved 不再拒开着的步（提案 .h；开着的步不能存盘归 lib/file-format 的 save 拒），记下的是这一刻的记号，落定之后照样算改过",
     setup: SETUP, ops: [
       { do: "begin" }, { do: "set", table: P, column: "weight", row: "a", value: 2 }, { do: "commit" },
       { do: "undo" },
@@ -1026,12 +1032,13 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "set", table: P, column: "weight", row: "a", value: 3 },
       { do: "expectThrow", op: { do: "undo" }, match: "while a step is open", untouched: true },
       { do: "expectThrow", op: { do: "redo" }, match: "while a step is open", untouched: true },
-      { do: "expectThrow", op: { do: "save" }, match: "while a step is open", untouched: true },
+      { do: "save" },
       { do: "expectPosition", position: 1 },
       { do: "expectCan", redo: true },
       { do: "commit" },
       { do: "expectValue", table: P, column: "weight", row: "a", value: 3 },
       { do: "expectCan", redo: false },
+      { do: "expectDirty", dirty: true },
     ],
   },
   {
@@ -1186,9 +1193,53 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "expectChanges", changes: { why: "cancel" } },
     ],
   },
+  {
+    id: 95, name: "修改锁（第二段乙，提案第五节）",
+    checks: "开着的步写过工件时锁不上，只写过工作台能锁；锁着时写工件的表、加块、删块当场 LockedError、表一格没变、这一步照旧开着、工作台照写能落定；只碰工作台的步锁着也能撤销重做；锁着时撤销碰了工件的步 = LockedError，游标不动、记号不动（解锁之后撤销的还是那一步）",
+    setup: [...SETUP, { do: "begin" }, { do: "block", id: "wb", kind: "workbench", tables: [SELECTION] }, { do: "commit" }],
+    ops: [
+      { do: "save" },
+      { do: "begin" },
+      { do: "set", table: P, column: "weight", row: "a", value: 2 },
+      { do: "expectThrow", op: { do: "setLocked", locked: true }, match: "cannot lock" },
+      { do: "rewind" },
+      { do: "setLocked", locked: true },                                           // 退回之后这一段没写工件：能锁
+      { do: "setLocked", locked: false },
+      { do: "cancel" },
+      { do: "begin" },
+      { do: "add", block: "wb", table: "selection", as: "s1", values: { point: 0 } },
+      { do: "setLocked", locked: true },
+      { do: "expectThrow", op: { do: "set", table: P, column: "weight", row: "a", value: 3 }, match: "locked", untouched: true },
+      { do: "expectThrow", op: { do: "add", table: P, values: { label: "x" } }, match: "locked", untouched: true },
+      { do: "expectThrow", op: { do: "block", id: "q", tables: [POINTS] }, match: "locked", untouched: true },
+      { do: "expectThrow", op: { do: "removeBlock", id: "p" }, match: "locked", untouched: true },
+      { do: "set", block: "wb", table: "selection", column: "point", row: "s1", value: 1 },
+      { do: "commit" },
+      { do: "expectDirty", dirty: false },
+      { do: "undo" },
+      { do: "redo" },
+      { do: "expectDirty", dirty: false },
+      { do: "setLocked", locked: false },
+      { do: "mark", as: "before5" },
+      { do: "begin" },
+      { do: "set", table: P, column: "weight", row: "a", value: 5 },
+      { do: "commit" },
+      { do: "setLocked", locked: true },
+      { do: "markTokens", as: "L" },
+      { do: "expectThrow", op: { do: "undo" }, match: "locked", untouched: true },
+      { do: "expectTokens", as: "L", same: ["*"] },
+      { do: "expectDirty", dirty: true },
+      { do: "setLocked", locked: false },
+      { do: "undo" },
+      { do: "expectSame", as: "before5" },
+      { do: "expectDirty", dirty: false },
+    ],
+  },
 ];
 
 /** 刀 1 必须有的编号（统筹 11-17 点的；49–52 是刀 1 之后修三处时加的，施工单第十三节）。 */
 export const KNIFE1_IDS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 33, 36, 38, 40, 41, 44, 49, 50, 51, 52];
 /** 刀 2 必须有的编号（统筹 11-17 第十四节点的：撤销栈那一组 + 红四落成数据的 53、54）。 */
 export const KNIFE2_IDS: readonly number[] = [17, 18, 19, 20, 21, 22, 23, 35, 39, 45, 46, 53, 54];
+/** 第二段乙前一半必须有的编号（数据层这一半能落的：修改锁）。 */
+export const SEGB_IDS: readonly number[] = [95];

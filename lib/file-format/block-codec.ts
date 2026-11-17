@@ -12,17 +12,22 @@
 // · 省列（我定的写法，报统筹）：只省「定长的数 / 真假」数组（含 `.has`），而且整列每个数都等于登记的缺省（fill，没有就是 0；
 //   `.has` 的缺省是 0）。引用列不省（它的 ref. 说明要指着一个真有的数组）；文字、一串整数、GUID 不省。
 //   读的时候以文件里写的值为准（第 47 条），不看登记的缺省。
-// · fileAs i32 的列（位置）存成 I32：不是整数或者超出 32 位 = 存不了，点名哪一块哪张表哪一列哪一行（第 38 条）。
+// · 整数格的列（位置；声明里带 grid，第二段乙取代 fileAs）照这一列自己的格子写：bits 32 = I32、64 = I64，unit.<数组> = 这一格多少米。
+//   不是整数、超出 32 位（I32）/ 超出 ±2^53（I64）= 存不了，点名哪一块哪张表哪一列哪一行（第 38 条）。
 //   −0 在整数格里就是 0（整数没有负零）：存成 0，读回来是 0。
 // 读（decodeTablesBlock）：
 // · 每个声明了的数组要么在、要么说明里写了 omitted；一张表一个都没有 = 零行（第 26 条）；只缺几个 = 报错（第 43 条）。
 // · 数的种类、形状、行数逐个核；unit. / ref. 和声明不一样 = 报错（文件就是语义，不替人换算）。
+// · 整数格的列照文件（提案 7.2）：I32 / I64 都收，unit.<数组> 只要是「一个正的有限数 + 空格 + m」就收，不和声明里的比；
+//   装进去的列带着这个格子（LoadColumn.grid）。I64 的值绝对值超过 2^53 = 整块拒装，点名哪一行。这张表一行都没有 = 用声明里新建时的格子。
+// · 记号（第二段乙）：每一列、每张表的行照文件的戳给（stamps.ts；调的人递进这一块的戳）。
 // · 不认识的数组、不认识的说明 = 不理，进「没理的东西」的名单（第 27 条）。哪些算不认识只在 ignoredInHeader 一处判，存盘看头时用同一个。
 // · 引用的范围、「没有」的格里有没有值，由 lib/undo-tables 装载时的自检查（Doc.loadBlock）。
 // 本文件只 import lib/undo-tables、lib/binary-layout 和本目录。
 
-import type { LoadColumn, LoadTable, Block, Table, TableDecl, ColumnDecl } from "../undo-tables/index.ts";
-import { readSafetensors, writeSafetensors, type SafeHeader, type Tensor, type TensorData } from "../binary-layout/index.ts";
+import { gridStep, type LoadColumn, type LoadTable, type Block, type Grid, type Table, type TableDecl, type ColumnDecl, type Token } from "../undo-tables/index.ts";
+import { readSafetensors, writeSafetensors, type Dtype, type SafeHeader, type Tensor, type TensorData } from "../binary-layout/index.ts";
+import { columnStamp, rowsStamp } from "./stamps.ts";
 import { BLOCK_TABLES, NAMES_FIRST } from "./decls.ts";
 import { omittedText, parseOmitted } from "./omitted.ts";
 
@@ -53,8 +58,12 @@ type Part = "value" | "has" | "bytes" | "end" | "data";
 interface ArraySpec { readonly table: string; readonly col: ColumnDecl; readonly part: Part; readonly dtype: Tensor["dtype"]; readonly width: number }
 
 const widthOf = (c: ColumnDecl): number => c.width ?? 1;
+const gridDtype = (bits: 32 | 64): Dtype => (bits === 64 ? "I64" : "I32");
+/** 这一列的数在文件里的种类（整数格的列 = 声明里新建时的格子；文件里实际是哪种照文件，见 isGridValue）。 */
 const valueDtype = (c: ColumnDecl): Tensor["dtype"] =>
-  c.type === "f64" ? (c.fileAs === "i32" ? "I32" : "F64") : c.type === "i32" ? "I32" : c.type === "u8" || c.type === "guid" ? "U8" : "BOOL";
+  c.type === "f64" ? (c.grid ? gridDtype(c.grid.bits) : "F64") : c.type === "i32" ? "I32" : c.type === "u8" || c.type === "guid" ? "U8" : "BOOL";
+/** 整数格的列的数那个数组：种类、单位照文件。 */
+const isGridValue = (s: ArraySpec): boolean => s.part === "value" && s.col.grid !== undefined;
 const allCols = (t: TableDecl): readonly ColumnDecl[] => (t.guid ? [{ name: "guid", type: "guid" } as ColumnDecl, ...t.columns] : t.columns);
 
 /** 一张表的声明在文件里展开成哪些数组（名字 → 怎么读）。 */
@@ -143,9 +152,11 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
         if (c.unit) meta[`unit.${base}.data`] = c.unit;
       } else {
         const w = widthOf(c), src = t.col(c.name), has = c.optional ? t.has(c.name) : null;
-        const spec = specs.get(base)!;
-        const out: TensorData = spec.dtype === "F64" ? new Float64Array(n * w) : spec.dtype === "I32" ? new Int32Array(n * w) : new Uint8Array(n * w);
+        const grid = c.grid ? t.grid(c.name)! : null;   // 这一列自己的格子（装进来的 = 文件里的）
+        const spec0 = specs.get(base)!;
+        const spec: ArraySpec = grid ? { ...spec0, dtype: gridDtype(grid.bits) } : spec0;
         const target = c.ref !== undefined ? remap.get(c.ref)! : null;
+        const vals = new Float64Array(n * w);
         for (let k = 0; k < n; k++) {
           const r = keep[k];
           if (has && has[r] === 0) continue;   // 没有的格写 0
@@ -155,13 +166,15 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
               const y = x >= 0 && x < target.length ? target[x] : -1;
               if (y < 0) throw new BlockFormatError(`${at(k)}: points at row ${x} of ${c.ref}, which is not written (dead row)`);
               x = y;
-            } else if (c.fileAs === "i32") {
-              if (!Number.isInteger(x) || x < -2147483648 || x > 2147483647) throw new BlockFormatError(`${at(k)}: ${x} is not a 32-bit integer; this column is written as integer cells`);
+            } else if (grid) {
+              const ok = Number.isInteger(x) && (grid.bits === 32 ? x >= -2147483648 && x <= 2147483647 : Math.abs(x) <= 2 ** 53);
+              if (!ok) throw new BlockFormatError(`${at(k)}: ${x} is not ${grid.bits === 32 ? "a 32-bit integer" : "an integer within ±2^53"}; this column is written as integer cells of ${grid.unit}`);
               if (Object.is(x, -0)) x = 0;
             }
-            out[k * w + j] = x;
+            vals[k * w + j] = x;
           }
         }
+        const out: TensorData = spec.dtype === "F64" ? vals : spec.dtype === "I64" ? BigInt64Array.from(vals, (x) => BigInt(x)) : spec.dtype === "I32" ? Int32Array.from(vals) : Uint8Array.from(vals);
         putFixed(tensors, meta, base, spec, out, n, w);
         if (has) {
           const h = new Uint8Array(n);
@@ -169,7 +182,8 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
           putFixed(tensors, meta, `${base}.has`, specs.get(`${base}.has`)!, h, n, 1);
         }
         if (c.ref !== undefined) meta[`ref.${base}`] = c.ref;
-        if (c.unit) meta[`unit.${base}`] = c.unit;
+        if (grid) meta[`unit.${base}`] = grid.unit;
+        else if (c.unit) meta[`unit.${base}`] = c.unit;
       }
     }
   }
@@ -180,7 +194,8 @@ function putFixed(tensors: Map<string, Tensor>, meta: Record<string, string>, na
   if (omittable(spec)) {
     const d = defaultOf(spec);
     let all = true;
-    for (let i = 0; i < data.length; i++) if (!Object.is(data[i], d)) { all = false; break; }
+    if (data instanceof BigInt64Array) { const b = BigInt(d); for (let i = 0; i < data.length; i++) if (data[i] !== b) { all = false; break; } }
+    else for (let i = 0; i < data.length; i++) if (!Object.is(data[i], d)) { all = false; break; }
     if (all) { meta[`omitted.${name}`] = omittedText({ dtype: spec.dtype, rowShape: w === 1 ? [] : [w], value: d }); return; }
   }
   tensors.set(name, { dtype: spec.dtype, shape: w === 1 ? [n] : [n, w], data });
@@ -195,14 +210,19 @@ export interface DecodedBlock {
   readonly ignored: readonly string[];
 }
 
-/** .safetensors 的字节 → 每张表的数组。结构不对 = BlockFormatError（说是哪一块、哪个数组）。 */
-export function decodeTablesBlock(bytes: Uint8Array, what: string): DecodedBlock {
+/**
+ * .safetensors 的字节 → 每张表的数组。结构不对 = BlockFormatError（说是哪一块、哪个数组）。
+ * stamp = 这一块的戳（stamps.ts stampOf；zip 目录里的 crc 和长度）：每一列、每张表的行的记号由它来（第二段乙）。
+ */
+export function decodeTablesBlock(bytes: Uint8Array, what: string, stamp: Token): DecodedBlock {
   let f: ReturnType<typeof readSafetensors>;
   try { f = readSafetensors(bytes); } catch (e) { throw new BlockFormatError(`${what}: ${e instanceof Error ? e.message : String(e)}`); }
   const ignored = ignoredInHeader(f.header);
   const present = new Map<string, Tensor>();
   for (const [name, t] of f.tensors) if (ALL_SPECS.has(name)) present.set(name, t);
   const omitted = new Map<string, number>();
+  const omittedDtype = new Map<string, Dtype>();
+  const gridUnit = new Map<string, string>();
   for (const [k, v] of Object.entries(f.header.meta)) {
     const m = knownMeta(k);
     if (!m) continue;
@@ -215,8 +235,13 @@ export function decodeTablesBlock(bytes: Uint8Array, what: string): DecodedBlock
       let o;
       try { o = parseOmitted(v, where); } catch (e) { throw new BlockFormatError(e instanceof Error ? e.message : String(e)); }
       const shapeWant = s.width === 1 ? "[]" : `[${s.width}]`;
-      if (o.dtype !== s.dtype || JSON.stringify(o.rowShape) !== shapeWant) throw new BlockFormatError(`${where}: the file says ${o.dtype} ${JSON.stringify(o.rowShape)} per row, the contract says ${s.dtype} ${shapeWant}`);
+      const dtypeOk = isGridValue(s) ? o.dtype === "I32" || o.dtype === "I64" : o.dtype === s.dtype;
+      if (!dtypeOk || JSON.stringify(o.rowShape) !== shapeWant) throw new BlockFormatError(`${where}: the file says ${o.dtype} ${JSON.stringify(o.rowShape)} per row, the contract says ${isGridValue(s) ? "I32 or I64" : s.dtype} ${shapeWant}`);
       omitted.set(arr, o.value);
+      omittedDtype.set(arr, o.dtype);
+    } else if (kind === "unit" && isGridValue(s)) {
+      if (gridStep(v) === null) throw new BlockFormatError(`${where}: the file's cell size "${v}" is not "<positive number> m"`);
+      gridUnit.set(arr, v);
     } else if (kind === "unit") {
       const want = s.col.unit;
       const carrier = s.col.type === "ints" ? s.part === "data" : s.part === "value" && s.col.type !== "text" && s.col.type !== "guid";
@@ -243,7 +268,8 @@ export function decodeTablesBlock(bytes: Uint8Array, what: string): DecodedBlock
         const t = present.get(nm);
         if (!t) continue;
         const s = specs.get(nm)!;
-        if (t.dtype !== s.dtype) throw new BlockFormatError(`${what}: ${nm} is ${t.dtype}, the contract says ${s.dtype}`);
+        if (isGridValue(s)) { if (t.dtype !== "I32" && t.dtype !== "I64") throw new BlockFormatError(`${what}: ${nm} is ${t.dtype}, integer cells are I32 or I64`); }
+        else if (t.dtype !== s.dtype) throw new BlockFormatError(`${what}: ${nm} is ${t.dtype}, the contract says ${s.dtype}`);
         if (s.part === "bytes" || s.part === "data") { if (t.shape.length !== 1) throw new BlockFormatError(`${what}: ${nm} shape ${JSON.stringify(t.shape)} should be one list`); continue; }
         const shapeOk = s.width === 1 ? t.shape.length === 1 : t.shape.length === 2 && t.shape[1] === s.width;
         if (!shapeOk) throw new BlockFormatError(`${what}: ${nm} shape ${JSON.stringify(t.shape)}, the contract wants ${s.width === 1 ? "[rows]" : `[rows, ${s.width}]`}`);
@@ -253,10 +279,11 @@ export function decodeTablesBlock(bytes: Uint8Array, what: string): DecodedBlock
     const columns = new Map<string, LoadColumn>();
     for (const c of allCols(td)) {
       const base = `${td.name}.${c.name}`;
+      const token = columnStamp(stamp, td.name, c.name);
       const has = c.optional ? fixedOf(`${base}.has`, specs, present, omitted, n) as Uint8Array : undefined;
       if (c.type === "guid") {
         const d = n ? present.get(base)!.data as Uint8Array : new Uint8Array(0);
-        columns.set(c.name, { vals: Array.from({ length: n }, (_, i) => guidText(d, i * 16)) });
+        columns.set(c.name, { vals: Array.from({ length: n }, (_, i) => guidText(d, i * 16)), token });
       } else if (c.type === "text") {
         const b = n ? present.get(`${base}.bytes`)!.data as Uint8Array : new Uint8Array(0), e = n ? present.get(`${base}.end`)!.data as Int32Array : new Int32Array(0);
         const dec = new TextDecoder("utf-8", { fatal: true }), vals: string[] = [];
@@ -267,7 +294,7 @@ export function decodeTablesBlock(bytes: Uint8Array, what: string): DecodedBlock
           at = e[i];
         }
         if (at !== b.length) throw new BlockFormatError(`${what}: ${base}.bytes has ${b.length - at} bytes after the last row`);
-        columns.set(c.name, { vals, has });
+        columns.set(c.name, { vals, has, token });
       } else if (c.type === "ints") {
         const d = n ? present.get(`${base}.data`)!.data as Int32Array : new Int32Array(0), e = n ? present.get(`${base}.end`)!.data as Int32Array : new Int32Array(0);
         const vals: number[][] = [];
@@ -278,14 +305,16 @@ export function decodeTablesBlock(bytes: Uint8Array, what: string): DecodedBlock
           at = e[i];
         }
         if (at !== d.length) throw new BlockFormatError(`${what}: ${base}.data has ${d.length - at} numbers after the last row`);
-        columns.set(c.name, { vals, has });
+        columns.set(c.name, { vals, has, token });
+      } else if (c.grid) {
+        columns.set(c.name, { ...gridOf(base, c, specs.get(base)!, present, omitted, omittedDtype, gridUnit, n, what), has, token });
       } else {
         const raw = fixedOf(base, specs, present, omitted, n);
         const num = c.type === "f64" ? (raw instanceof Float64Array ? raw : Float64Array.from(raw)) : raw;
-        columns.set(c.name, { num, has });
+        columns.set(c.name, { num, has, token });
       }
     }
-    tables.set(td.name, { rows: n, columns });
+    tables.set(td.name, { rows: n, columns, rowsToken: rowsStamp(stamp, td.name) });
   }
   // 引用的行号在不在范围里（自检和装载都假定在；这里先拦，说是哪个数组）
   for (const td of BLOCK_TABLES) {
@@ -350,6 +379,30 @@ export function encodeGeometryBlock(tensors: ReadonlyMap<string, Tensor>, meta: 
 }
 
 /** 一个定长的数组：文件里的（拷一份），或者照 omitted 铺满。 */
+/** 整数格的列：格子照文件（种类 I32 / I64、unit.<数组>），值放成 f64 的整数格数。I64 超出 ±2^53 = 拒，点名哪一行。 */
+function gridOf(name: string, c: ColumnDecl, s: ArraySpec, present: Map<string, Tensor>, omitted: Map<string, number>, omittedDtype: Map<string, Dtype>, gridUnit: Map<string, string>, n: number, what: string): { num: Float64Array; grid: Grid } {
+  const t = present.get(name);
+  const dtype = t ? t.dtype : omittedDtype.get(name);
+  if (dtype === undefined) {
+    // 这张表一个数组都没写（零行）：用声明里新建时的格子
+    const g = c.grid!;
+    return { num: new Float64Array(0), grid: { unit: g.unit, step: gridStep(g.unit)!, bits: g.bits } };
+  }
+  const unit = gridUnit.get(name);
+  if (unit === undefined) throw new BlockFormatError(`${what}: ${name} holds integer cells but the file gives no unit.${name} (the cell size)`);
+  const grid: Grid = { unit, step: gridStep(unit)!, bits: dtype === "I64" ? 64 : 32 };
+  const len = n * s.width, num = new Float64Array(len);
+  if (!t) { if (len) num.fill(omitted.get(name) ?? 0); return { num, grid }; }
+  if (t.data instanceof BigInt64Array) {
+    for (let i = 0; i < len; i++) {
+      const v = t.data[i];
+      if (v > 9007199254740992n || v < -9007199254740992n) throw new BlockFormatError(`${what}: ${name} row ${Math.floor(i / s.width)} is ${v}, beyond ±2^53 (an f64 cannot hold it exactly); the block is not loaded`);
+      num[i] = Number(v);
+    }
+  } else num.set(t.data as ArrayLike<number>);
+  return { num, grid };
+}
+
 function fixedOf(name: string, specs: Map<string, ArraySpec>, present: Map<string, Tensor>, omitted: Map<string, number>, n: number): Float64Array | Int32Array | Uint8Array {
   const s = specs.get(name)!;
   const len = n * s.width;
