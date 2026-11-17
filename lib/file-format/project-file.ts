@@ -1,0 +1,713 @@
+// lib/file-format/project-file.ts —— 一份工程文件（.catsup，zip）⇄ lib/undo-tables 的块：能改的那条路（第 2 集刀 3 第二段乙；取代 Cartridge）。
+// created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 契约 = ai-docs/20261117-file-contract-draft3.md；提案 = ai-docs/20261117-episode2-segment-b-proposal.md（第五、六、九、十节，12.2）；
+// 施工单 ai-docs/20261117-episode2-base-workorder.md 第十六、十九至二十二、二十五至二十九节。
+//
+// 文件里的一块对应内存里的一块：common 一个（id "common"）；每棵树一个（id = 场景的 GUID）；每份几何、每张画一个（id = 资源的 GUID，一整块字节）。
+// 读来源靠一份 ProjectReader（reader.ts，只读的那条路；规矩的检查、毛病的名单、桌面和派生的条目都在那边）。这里加的：
+// · 修改锁：open 生出来锁着，create 生出来不锁。锁的布尔只住在 Doc 里（lock / unlock 改它）。锁着能读、能取、能另存一份；
+//   装成能改的（load）、存回原件不行（LockedError）。装到一半被锁上：装完那一刻再问一次，锁着就丢掉、LockedError。
+// · 装（load）：整块读、查规矩；这一块有毛病 = 拒装，点名毛病（第二十八节第 4 条），别的块照装。同一块同时要两次 = 同一个 promise。
+// · 存（save）：分两半（提案 6.1）。同步的一半查完会拒的、给改过的块编码（快照拍在这一刻）；异步的一半看没装的块的头、
+//   有不认识的东西就清掉重新编码（第二十节第 2 条）、查完才往去处写第一个字节，再一个条目一个条目写。没变的块从来源按范围抄、不解开。
+//   「没变」= 块现在的记号等于来源记号（装进来时 = 那一条的戳；adopt 之后 = 回执里的记号）。存盘期间可以接着做步；同时只许一次存盘。
+//   存完不记「存过了」：上层拿回执 markSaved。去处不能是来源本身（数据层查不了，归上层）。
+// · adopt(回执, 新来源)：先拿新来源的目录逐条对回执，对上了才换（第二十二节第 5 条）。
+// · 单子：装进来一块、换了来源、查出了规矩的毛病，由这里发（onEvent）；Doc 里的变化照旧走 doc.onChanges。
+// 本文件只 import lib/undo-tables、lib/binary-layout 和本目录。
+
+import { Doc, LockedError, WORKBENCH_KIND, mintToken, type DocOptions, type Block, type LoadColumn, type LoadTable, type Numbers, type Step, type Table, type TableDecl, type Token } from "../undo-tables/index.ts";
+import { ZipReader, ZipWriter, parseHeader, type ByteSink, type ByteSource, type ZipCodec, type ZipEntryInfo } from "../binary-layout/index.ts";
+import { COMMON_PATH, MANIFEST_PATH, SELF_COMPRESSED, THUMBNAIL_PATH, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem } from "./paths.ts";
+import { BLOCK_TABLES, type SchemaTable } from "./schema.ts";
+import { arraySpec, decodeTablesBlock } from "./table-arrays.ts";
+import { encodeTablesBlock } from "./block-codec.ts";
+import { blockLinks, checkBlock, commonIndex, decodedView, findCycles, type BlockLinks, type BlockView, type ContractIssue, type ResolveKind } from "./rules.ts";
+import { checkGeometryBlock } from "./geometry-check.ts";
+import { parseStamp, stampOfBytes } from "./stamps.ts";
+import { AdoptMismatchError, BlockMissingError, ContractError, FileFormatError, NotLoadedError } from "./errors.ts";
+import {
+  NOT_LOADED, ProjectReader, asFileError, directoryOf, guidLinks, manifestBytes, takeArrays,
+  type BlockInfo, type Directory, type FileEvent, type ReadStats, type ScanStats, type Taken, type UsersAnswer,
+} from "./reader.ts";
+
+/** 表的声明：schema.ts 的普通数据直接递给 Doc（结构上就是 TableDecl；对不上这里类型检查就红）。 */
+const TABLE_DECLS: readonly TableDecl[] = BLOCK_TABLES;
+
+// ───────────── 对外的形状 ─────────────
+
+export interface ProjectFileOptions {
+  /** 压缩和解压由调的人递进来（第十九节第 4 条）。同步、异步都行。 */
+  readonly codec: ZipCodec;
+  /** 写进清单的「哪一版程序存的」。 */
+  readonly savedBy: string;
+  /** 开发和测试：lib/undo-tables 的影子比对 + 每一步落定 / 撤销 / 重做之后跑契约的自检（不过 = 抛 ContractError）。 */
+  readonly devChecks?: boolean;
+  /** 交给 Doc 的别的选项（配额、测试的出错口子）。 */
+  readonly doc?: Omit<DocOptions, "devChecks">;
+  /** 铸 GUID（测试想要确定的就递一个）。不给 = crypto.randomUUID。 */
+  readonly mintGuid?: () => string;
+}
+
+export interface SaveOptions {
+  /** 去处。不能是来源本身（边读边往同一个文件里写会坏；数据层查不了，归上层）。 */
+  readonly sink: ByteSink;
+  /** workbench/… 和 thumbnail.jpg：字节 = 原样写；null = 明着说删。来源里有、这里没交代 = 拒存、点名（第 76 条）。 */
+  readonly workbench: ReadonlyMap<string, Uint8Array | null>;
+  /** derived/…：交了就原样写；来源里有、这里没交 = 丢掉，不拒。 */
+  readonly derived?: ReadonlyMap<string, Uint8Array>;
+  /** 另存一份：锁着也能存（家族标准：另存为永远可以）。 */
+  readonly asCopy?: boolean;
+  /** 有毛病也照样写（第二十节第 4 条的逃生口）：只许和 asCopy 一起用。毛病列在结果的 issues 里。 */
+  readonly writeAnyway?: boolean;
+}
+
+export interface SaveReceipt {
+  /** 编码那一刻整份工件的记号。markSaved 记的就是它。 */
+  readonly token: Token;
+  /** 写出去的每个条目（路径、校验码、大小、压过的大小、本地头在哪）。adopt 拿它对新文件。 */
+  readonly entries: readonly ZipEntryInfo[];
+  /** 每块在编码那一刻的记号，和它在新文件里的路径。 */
+  readonly blocks: ReadonlyMap<string, { readonly path: string; readonly token: Token }>;
+  readonly asCopy: boolean;
+}
+
+export interface SaveResult {
+  readonly receipt: SaveReceipt;
+  /** encoded = 重新编码写的；copied = 从来源原样抄的。 */
+  readonly stats: { readonly encoded: readonly string[]; readonly copied: readonly string[] };
+  /** 写出去的块里规矩没过的那几条（只有 writeAnyway 才会不是空的）：上层拿去告诉人。 */
+  readonly issues: readonly ContractIssue[];
+}
+
+/** 每读一个数组，连同它的记号报一次（算派生数据的人记下读了什么）。 */
+export type ReadRecorder = (r: { readonly block: string; readonly array: string; readonly token: Token }) => void;
+
+export interface Reads {
+  /** 手上有的才给：装着的块里数的那几种列（值、.has），0 拷贝的视图（只到 table.end 那几行，下一次写之前有效）。没装 = NOT_LOADED。 */
+  peek(block: string, array: string): { readonly data: Numbers; readonly token: Token } | typeof NOT_LOADED;
+  /** 装着的整块字节（几何、画）。没装 = NOT_LOADED。 */
+  bytes(block: string): { readonly data: Uint8Array; readonly token: Token } | typeof NOT_LOADED;
+  /** 从文件拿（装着的块也行，给拷贝）。 */
+  take(block: string, arrays: readonly string[]): Promise<Map<string, Taken>>;
+}
+
+// ───────────── 工程文件 ─────────────
+
+const BLOCK_OF = { scene: "tree", geometry: "geometry", texture: "texture" } as const;
+const EMPTY_LINKS: BlockLinks = Object.freeze({ outgoing: new Set<string>(), places: new Set<string>() });
+
+/** 存盘时一个块的写法。 */
+type Planned =
+  | { readonly how: "copy"; readonly b: BlockInfo; readonly from: string; readonly token: Token }
+  | { readonly how: "data"; readonly b: BlockInfo; readonly data: Uint8Array; readonly crc?: number; readonly token: Token }
+  | { readonly how: "unloaded"; readonly b: BlockInfo };
+
+export class ProjectFile {
+  readonly doc: Doc;
+  private readonly _codec: ZipCodec;
+  private readonly _savedBy: string;
+  private readonly _mint: () => string;
+  private _src: ProjectReader | null;
+  private _unsubSrc: (() => void) | null = null;
+  /** 装着的块：来源里那一条是它的哪个记号（块现在的记号等于它 = 没变，存盘从来源抄）。 */
+  private readonly _srcTok = new Map<string, Token>();
+  private readonly _loading = new Map<string, Promise<Block>>();
+  private _saving = false;
+  private _commonIx: { readonly tok: Token; readonly map: ReadonlyMap<string, string> } | null = null;
+  private readonly _receipts = new WeakSet<SaveReceipt>();
+  private readonly _listeners = new Set<(e: FileEvent) => void>();
+
+  private constructor(opts: ProjectFileOptions, src: ProjectReader | null) {
+    this._codec = opts.codec;
+    this._savedBy = opts.savedBy;
+    this._mint = opts.mintGuid ?? (() => globalThis.crypto.randomUUID());
+    this._src = null;
+    this.doc = new Doc({ ...(opts.doc ?? {}), devChecks: !!opts.devChecks });
+    this._setSource(src);
+    if (opts.devChecks) {
+      this.doc.onChanges((c) => {
+        if (c.why !== "commit" && c.why !== "undo" && c.why !== "redo") return;
+        const issues = this.check();
+        if (issues.length) throw new ContractError(issues);
+      });
+    }
+  }
+
+  /** 打开：只读末尾的目录、清单、common（块的名单）；哪一块都不装。生出来锁着。规矩的毛病不拒开（进 issues()）；块的名单读不出 = 打不开。 */
+  static async open(source: ByteSource, opts: ProjectFileOptions): Promise<ProjectFile> {
+    const reader = await ProjectReader.open(source, { codec: opts.codec });
+    const f = new ProjectFile(opts, reader);
+    f.doc.setLocked(true);
+    return f;
+  }
+
+  /** 新的工程文件：不锁；common 是空的、已经装好（建资源要写 common）。 */
+  static create(opts: ProjectFileOptions): ProjectFile {
+    const f = new ProjectFile(opts, null);
+    const empty = new Map<string, LoadTable>(BLOCK_TABLES.map((t) => [t.name, { rows: 0, columns: new Map(emptyColumns(t)), rowsToken: mintToken() }]));
+    f.doc.loadBlock("common", "common", TABLE_DECLS, empty, mintToken());
+    return f;
+  }
+
+  // ───────────── 锁 ─────────────
+
+  get locked(): boolean { return this.doc.locked; }
+  /** 锁上。有一步开着而且写过工件 = 抛（先落定或取消）。装着的块留着（锁只拦写，不卸货）。 */
+  lock(): void { this.doc.setLocked(true); }
+  unlock(): void { this.doc.setLocked(false); }
+
+  // ───────────── 块的名单 ─────────────
+
+  /** 现在有哪些块（common + 每个带 file 的资源）。common 装了看活的表，没装看来源。 */
+  blocks(): BlockInfo[] {
+    const p = this.doc.block("common");
+    if (!p) return this._src!.blocks().map((b) => ({ ...b, loaded: this.isLoaded(b.id) }));
+    const out: BlockInfo[] = [{ id: "common", kind: "common", path: COMMON_PATH, loaded: true, inFile: !!this._src }];
+    const v = blockView(p);
+    for (const comp of ["scene", "geometry", "texture"] as const) {
+      const ent = v.num(comp, "entity");
+      for (const r of v.rows(comp)) {
+        const id = v.guid(ent[r]);
+        out.push({ id, kind: BLOCK_OF[comp], path: v.text(comp, "file", r), loaded: this.isLoaded(id), inFile: !!this._src && this._src._has(id) });
+      }
+    }
+    return out;
+  }
+  block(id: string): BlockInfo {
+    const b = this.blocks().find((x) => x.id === id);
+    if (!b) throw new FileFormatError(`no block ${id} (blocks are common and the resources with a file)`);
+    return b;
+  }
+  isLoaded(id: string): boolean { return this.doc.blocks.has(id); }
+
+  /** 读的时候、存盘时清理没装的块时没理的东西（第 27 条、第二十节第 2 条）。存的时候不写。 */
+  ignored(): readonly string[] { return this._src ? this._src.ignored() : []; }
+  /** 来源里查出来的规矩的毛病（第二十八节第 3 条；新建的文件 = 空）。 */
+  issues(): readonly ContractIssue[] { return this._src ? this._src.issues() : []; }
+  /** 来源读了多少（新建的工程文件全是 0）。 */
+  readStats(): ReadStats { return this._src ? this._src.readStats() : { compressedRead: 0, inflated: 0, rawCopied: 0, directoryBytes: 0, checkInflated: 0 }; }
+  /** 装进来一块、换了来源、查出了规矩的毛病。返回 = 不再听。 */
+  onEvent(cb: (e: FileEvent) => void): () => void { this._listeners.add(cb); return () => { this._listeners.delete(cb); }; }
+
+  // ───────────── 目录、只读地取（锁着也行）─────────────
+
+  /** 一块里有哪些数组、各多大。没装的块只解开头（第 70 条）；装了的看它现在的样子。不查规矩。 */
+  async directory(id: string): Promise<Directory> {
+    const b = this.block(id);
+    if (b.kind === "texture") throw new FileFormatError(`block ${id} is a texture (${b.path}), not a set of arrays`);
+    const p = this.doc.block(id);
+    if (p) { const bytes = this._currentBytes(b, p); return directoryOf(id, b.path, parseHeader(bytes, bytes.length)); }
+    return this._source(b).directory(id);
+  }
+
+  /**
+   * 点名取一块的几个数组（拷贝，文件的写法）。没有这个数组 = 抛（第 68 条）。装着的块照它现在的样子，记号 = 这一列现在的记号；
+   * 没装的照来源（第一次取一块整块读、查规矩，见 reader.ts）。
+   */
+  async take(id: string, names: readonly string[]): Promise<Map<string, Taken>> {
+    const b = this.block(id);
+    if (b.kind === "texture") throw new FileFormatError(`block ${id} is a texture (${b.path}), not a set of arrays`);
+    const p = this.doc.block(id);
+    if (!p) return this._source(b).take(id, names);
+    const bytes = this._currentBytes(b, p);
+    const tok = p.bytes ? () => p.token : (n: string) => this._columnToken(p, n);
+    return takeArrays(id, parseHeader(bytes, bytes.length), bytes, names, tok);
+  }
+
+  /** 会记账的读（第二十五节第 3 条）：每读一个数组，连同记号报给 record。每次算东西递一个（take 是异步的，全局的「正在算谁」会指错人）。 */
+  reads(record: ReadRecorder): Reads {
+    return {
+      peek: (block, array) => {
+        const p = this.doc.block(block);
+        if (!p) return NOT_LOADED;
+        if (p.bytes) throw new FileFormatError(`block ${block} is whole bytes; read it with bytes()`);
+        const s = arraySpec(array);
+        if (!s) throw new FileFormatError(`block ${block} has no array ${array}`);
+        const numeric = s.col.type === "f64" || s.col.type === "i32" || s.col.type === "u8" || s.col.type === "bool";
+        if (!(s.part === "has" || (s.part === "value" && numeric))) throw new FileFormatError(`${array} is not a numeric array; read it with take()`);
+        const t = p.tables.get(s.table)!;
+        const data = s.part === "has" ? prefix(t.has(s.col.name), t.end) : prefix(t.col(s.col.name), t.end * s.width);
+        const token = t.token(s.col.name);
+        record({ block, array, token });
+        return { data, token };
+      },
+      bytes: (block) => {
+        const p = this.doc.block(block);
+        if (!p) return NOT_LOADED;
+        if (!p.bytes) throw new FileFormatError(`block ${block} is a set of tables, not whole bytes`);
+        record({ block, array: "", token: p.token });
+        return { data: p.bytes, token: p.token };
+      },
+      take: async (block, arrays) => {
+        const m = await this.take(block, arrays);
+        for (const [n, v] of m) record({ block, array: n, token: v.token });
+        return m;
+      },
+    };
+  }
+
+  // ───────────── 装（要解锁）─────────────
+
+  /**
+   * 把一块整块装进来改。不是一步、不进撤销、不算改过（第 66 条）。锁着 = LockedError。读不了 / 这一块有规矩的毛病 = 抛，什么都没装，再要能重来。
+   * 已经装了 = 返回那一个；同一块同时要两次 = 同一个 promise。
+   */
+  load(id: string): Promise<Block> {
+    const have = this.doc.block(id);
+    if (have) return Promise.resolve(have);
+    if (this.doc.locked) return Promise.reject(new LockedError(`loading block ${id}`));
+    const going = this._loading.get(id);
+    if (going) return going;
+    const p = this._load(id).finally(() => this._loading.delete(id));
+    this._loading.set(id, p);
+    return p;
+  }
+  private async _load(id: string): Promise<Block> {
+    const b = this.block(id);
+    const src = this._source(b);
+    if (!b.inFile) throw new BlockMissingError(id, b.kind, src._has(id) ? b.path : b.path);
+    const stamp = src.stamp(id);
+    const bytes = await src._readChecked(id);
+    if (this.doc.locked) throw new LockedError(`loading block ${id} (the file was locked while it was being read; nothing was loaded)`);
+    if (this._src !== src) return this._load(id);   // 读的时候换了来源（adopt）：照新来源再来
+    const have = this.doc.block(id);
+    if (have) return have;
+    const fileIssues = src._issuesOf(id) ?? [];
+    if (fileIssues.length) throw new ContractError(fileIssues, `block ${id} has problems and cannot be loaded for editing (it can still be read, and the file saved as a copy)`);
+    let p: Block;
+    if (b.kind === "common" || b.kind === "tree") {
+      const what = b.kind === "common" ? COMMON_PATH : `tree ${id} (${src._pathOf(id)})`;
+      const dec = decodeTablesBlock(bytes, what, stamp);
+      const live = checkBlock(decodedView(dec.tables), { block: id, kind: b.kind, sceneGuid: id, resolve: this._resolver() });
+      if (live.length) throw new ContractError(live, `block ${id} does not fit the current ${COMMON_PATH} and cannot be loaded for editing`);
+      p = this.doc.loadBlock(id, b.kind, TABLE_DECLS, dec.tables, stamp);
+      // 装进来什么都不改 = 存盘从来源抄（第 63 条）；有没理的东西就重新编码（第 27 条：再存就没有了）
+      if (!dec.ignored.length) this._srcTok.set(id, p.token);
+    } else {
+      p = this.doc.loadBytesBlock(id, b.kind, bytes, stamp);
+      this._srcTok.set(id, p.token);
+    }
+    this._emit({ why: "load", block: id, token: p.token });
+    return p;
+  }
+  /** 全部装进来（只给工具和测试）。 */
+  async loadAll(): Promise<void> { await this.load("common"); for (const b of this.blocks()) await this.load(b.id); }
+
+  /** 装好的块里的一张表。没装 = NotLoadedError（不是空的）。 */
+  table(id: string, name: string): Table {
+    const p = this.doc.block(id);
+    if (!p) throw new NotLoadedError(id, `table ${name}`);
+    if (p.bytes) throw new FileFormatError(`block ${id} is a whole-bytes ${p.kind}, it has no tables`);
+    const t = p.tables.get(name);
+    if (!t) throw new FileFormatError(`block ${id} has no table ${name}`);
+    return t;
+  }
+  /** 装好的整块字节（几何的块 = 不压的 .safetensors；画 = 原样的文件）。 */
+  bytesOf(id: string): Uint8Array {
+    const p = this.doc.block(id);
+    if (!p) throw new NotLoadedError(id, "bytes");
+    if (!p.bytes) throw new FileFormatError(`block ${id} is a set of tables, not whole bytes`);
+    return p.bytes;
+  }
+
+  // ───────────── 引用 ─────────────
+
+  /** 一个 GUID 在 common 里是什么（带哪种资源类的组件；"other" = 住在 common、不是资源）。找不到 = null（断的引用，第 57 条）。 */
+  resolve(guid: string): string | null { return this._resolver()(guid); }
+
+  /**
+   * 查 GUID 的那张表：common 装着 = 按它现在的样子建一次（记在 common 的记号上，没改就不重建）；没装 = 来源里那一份。
+   * 一次检查里先拿一个、反复用（common 上开着可写的视图时记号每读一次都换，按记号缓存不住）。
+   * 第二段乙后一半：以前每问一次把 common 扫一遍，城（2 万个物体）的整份检查 94 ms → 2.2 秒，量规模时发现的。
+   */
+  private _resolver(): ResolveKind {
+    const p = this.doc.block("common");
+    if (!p) { const src = this._src!; return (g) => src.resolve(g); }
+    const tok = p.token;
+    if (!this._commonIx || this._commonIx.tok !== tok) this._commonIx = { tok, map: commonIndex(blockView(p)) };
+    const map = this._commonIx.map;
+    return (g) => map.get(g) ?? null;
+  }
+
+  /** 一块用到了外面的谁。没装、也没读过名单 = null。 */
+  linksOf(id: string): BlockLinks | null {
+    const b = this.block(id);
+    const p = this.doc.block(id);
+    if (b.kind === "texture") return EMPTY_LINKS;
+    if (p) return p.bytes ? guidLinks(parseHeader(p.bytes, p.bytes.length), p.bytes) : blockLinks(blockView(p), b.kind === "common" ? "common" : "tree", b.kind === "tree" ? id : null);
+    if (b.kind === "common") return this._src!.linksOf("common");
+    return this._src ? this._src._scannedLinks(id) : null;
+  }
+
+  /** 把没装的块的名单读一遍（不装、不查规矩）。返回读了多少。 */
+  async scanUses(): Promise<ScanStats> {
+    const ids = this.blocks().filter((b) => !b.loaded && b.kind !== "common" && b.kind !== "texture").map((b) => b.id);
+    if (!this._src) return { blocks: 0, compressedRead: 0, inflated: 0, ms: 0 };
+    for (const id of ids) { const b = this.block(id); if (!b.inFile) throw new BlockMissingError(id, b.kind, b.path); }
+    return this._src._scanIds(ids);
+  }
+
+  /** 谁在用这个 GUID（哪几块的名单里有它）。还有没读过的块 = complete false。 */
+  usersOf(guid: string): UsersAnswer {
+    let complete = true;
+    const users: string[] = [];
+    for (const b of this.blocks()) {
+      const l = this.linksOf(b.id);
+      if (!l) { complete = false; continue; }
+      if (l.outgoing.has(guid)) users.push(b.id);
+    }
+    return { complete, users: users.sort() };
+  }
+
+  // ───────────── 桌面、派生（锁着也行）─────────────
+
+  workbenchEntries(): readonly string[] { return this._src ? this._src.workbenchEntries() : []; }
+  derivedEntries(): readonly string[] { return this._src ? this._src.derivedEntries() : []; }
+  readEntry(path: string): Promise<Uint8Array> {
+    if (!this._src) return Promise.reject(new FileFormatError(`"${path}" is not an entry of this file (it is new)`));
+    return this._src.readEntry(path);
+  }
+
+  // ───────────── 建、换、删资源（和铸 GUID、定路径同一步；锁着时 Doc 拦）─────────────
+
+  /** 一行实体在一块里：已经有（住在这里或占位）就返回它，没有就加一行占位的。块要装着。 */
+  refRow(step: Step, id: string, guid: string): number {
+    const t = this.table(id, "entity");
+    for (let r = 0; r < t.end; r++) if (t.alive(r) && t.guid(r) === guid) return r;
+    return t.addRow(step, { guid, absent: 1 });
+  }
+
+  /** 新的场景：common 里一行 + 一棵空的树（workpiece/trees/<GUID>.safetensors）。返回 GUID。 */
+  addScene(step: Step, opts?: { readonly name?: string }): string {
+    const g = this._mint();
+    this._addResourceRow(step, g, "scene", { file: defaultBlockPath("tree", g) }, opts?.name);
+    this.doc.addBlock(step, g, "tree", TABLE_DECLS);
+    return g;
+  }
+
+  /** 新的一份几何：先查这一块的结构（不过 = 抛，什么都没动），common 里一行 + 整块字节。 */
+  addGeometry(step: Step, kind: string, bytes: Uint8Array, opts?: { readonly name?: string }): string {
+    this._checkGeometry("new geometry", bytes);
+    const g = this._mint();
+    this._addResourceRow(step, g, "geometry", { kind, coplanar_tolerance: null, draw_frame: null, file: defaultBlockPath("geometry", g) }, opts?.name);
+    this.doc.addBytesBlock(step, g, "geometry", bytes, stampOfBytes(bytes));
+    return g;
+  }
+
+  /** 整份换掉一份几何（一步、能撤销，旧的整份留在记录里）。要装着（第 69 条）。 */
+  replaceGeometry(step: Step, guid: string, bytes: Uint8Array): void {
+    const p = this.doc.block(guid);
+    if (!p) throw new NotLoadedError(guid, "replaceGeometry");
+    if (p.kind !== "geometry") throw new FileFormatError(`block ${guid} is a ${p.kind}, not a geometry`);
+    this._checkGeometry(`geometry ${guid}`, bytes);
+    this.doc.replaceBytes(step, guid, bytes, stampOfBytes(bytes));
+  }
+
+  /** 新的一张画 / 原图。ext 不带点（png / ora / jpg …）。 */
+  addTexture(step: Step, t: { readonly value: string; readonly content: string; readonly media_type: string; readonly ext: string; readonly bytes: Uint8Array; readonly name?: string }): string {
+    if (!/^[a-z0-9]+$/.test(t.ext)) throw new FileFormatError(`texture ext "${t.ext}" must be lowercase letters and digits`);
+    const g = this._mint();
+    this._addResourceRow(step, g, "texture", { value: t.value, content: t.content, media_type: t.media_type, size: null, uv_layout: null, file: defaultBlockPath("texture", g, t.ext) }, t.name);
+    this.doc.addBytesBlock(step, g, "texture", t.bytes, stampOfBytes(t.bytes));
+    return g;
+  }
+  replaceTexture(step: Step, guid: string, bytes: Uint8Array): void {
+    const p = this.doc.block(guid);
+    if (!p) throw new NotLoadedError(guid, "replaceTexture");
+    if (p.kind !== "texture") throw new FileFormatError(`block ${guid} is a ${p.kind}, not a texture`);
+    this.doc.replaceBytes(step, guid, bytes, stampOfBytes(bytes));
+  }
+
+  /**
+   * 删一个资源：它在 common 里的那一行和全部组件，和它的块（装着的话），同一步。
+   * 删之前要知道没人用：usersOf 不完整 = 抛（先 scanUses）；有别的块在用 = 抛。common 自己里面的引用由 lib/undo-tables 落定时拦。
+   */
+  removeResource(step: Step, guid: string): void {
+    const u = this.usersOf(guid);
+    if (!u.complete) throw new FileFormatError(`cannot tell who uses ${guid} yet (some blocks are neither loaded nor scanned); call scanUses() first`);
+    const others = u.users.filter((x) => x !== "common");
+    if (others.length) throw new FileFormatError(`${guid} is still used by ${others.join(", ")}`);
+    const ent = this.table("common", "entity");
+    let row = -1;
+    for (let r = 0; r < ent.end; r++) if (ent.alive(r) && ent.guid(r) === guid && ent.col("absent")[r] === 0) { row = r; break; }
+    if (row < 0) throw new FileFormatError(`${guid} is not an entity of ${COMMON_PATH}`);
+    const p = this.doc.block("common")!;
+    for (const t of p.tables.values()) {
+      if (t.name === "entity") continue;
+      const e = t.col("entity");
+      for (let r = 0; r < t.end; r++) if (t.alive(r) && e[r] === row) t.deleteRow(step, r);
+    }
+    ent.deleteRow(step, row);
+    if (this.doc.block(guid)) this.doc.removeBlock(step, guid);
+  }
+
+  // ───────────── 存 ─────────────
+
+  /**
+   * 存成一份新的工程文件，一段一段写进去处。只读表、不改表（第 62 条）；不记「存过了」（上层拿回执 markSaved）。同时只许一次。
+   * 拒存 = 抛，去处一个字节都没写：锁着又不是另存、writeAnyway 没和 asCopy 一起、有一步开着、桌面文件没交代、有一块的条目不在、
+   * 两个资源同一个路径、路径不合规矩、要重新编码的块（改过的表的块、没装但头里有不认识的东西的）规矩没过（writeAnyway = 照样写，毛病进结果）。
+   * 写到一半来源或去处出错 = 抛，没有回执，「改过了」不变，再存一次照样能存（第 96 条）。
+   */
+  save(opts: SaveOptions): Promise<SaveResult> {
+    try {
+      if (this._saving) throw new FileFormatError("a save is already running; one save at a time");
+      if (opts.writeAnyway && !opts.asCopy) throw new FileFormatError("writeAnyway is only for saving a copy (asCopy: true); saving over the file with problems is refused");
+      if (this.doc.locked && !opts.asCopy) throw new LockedError("saving over the file while it is locked (asCopy: true saves a copy)");
+      if (this.doc.openStep) throw new FileFormatError(`save while a step is open (${this.doc.openStep.command.name}); commit or cancel it first`);
+    } catch (e) { return Promise.reject(e); }
+    this._saving = true;
+    let plan: ReturnType<ProjectFile["_planSave"]>;
+    try { plan = this._planSave(opts); } catch (e) { this._saving = false; return Promise.reject(e); }
+    return this._writeSave(opts, plan).finally(() => { this._saving = false; });
+  }
+
+  /** 存盘的同步那一半：查完会拒的、给改过的块编码（快照拍在这一刻）。不改任何东西。 */
+  private _planSave(opts: SaveOptions): { readonly docTok: Token; readonly src: ProjectReader | null; readonly plan: Planned[]; readonly issues: ContractIssue[] } {
+    const docTok = this.doc.token;
+    const src = this._src;
+    for (const k of opts.workbench.keys()) if (!isDeskPath(k)) throw new FileFormatError(`workbench only takes workbench/… and ${THUMBNAIL_PATH}, not "${k}"`);
+    for (const k of opts.derived?.keys() ?? []) if (!isDerivedPath(k)) throw new FileFormatError(`derived only takes derived/…, not "${k}"`);
+    const unanswered = this.workbenchEntries().filter((k) => !opts.workbench.has(k)).sort();
+    if (unanswered.length) throw new FileFormatError(`the file has ${unanswered.map((k) => `"${k}"`).join(", ")}, which the caller neither handed back nor marked for deletion (null); nothing was written`);
+    const bl = this.blocks();
+    const seen = new Map<string, string>();
+    for (const b of bl) {
+      const bad = b.kind === "common" ? null : pathProblem(b.path);
+      if (bad) throw new FileFormatError(`the ${b.kind} ${b.id} has file "${b.path}", which ${bad}`);
+      const was = seen.get(b.path);
+      if (was) throw new FileFormatError(`${was} and ${b.id} both have file "${b.path}"`);
+      seen.set(b.path, b.id);
+      if (!b.loaded && !b.inFile) throw new BlockMissingError(b.id, b.kind, b.path);
+    }
+    const issues: ContractIssue[] = [];
+    const plan: Planned[] = [];
+    const order = [bl[0], ...bl.slice(1).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))];
+    for (const b of order) {
+      const p = this.doc.block(b.id);
+      if (!p) { plan.push({ how: "unloaded", b }); continue; }
+      const token = p.token;
+      if (src && this._srcTok.get(b.id) === token && src._has(b.id)) { plan.push({ how: "copy", b, from: src._pathOf(b.id), token }); continue; }
+      if (p.bytes) {
+        const st = parseStamp(token);
+        plan.push({ how: "data", b, data: p.bytes, crc: st && st.size === p.bytes.length ? st.crc : undefined, token });
+        continue;
+      }
+      const data = encodeTablesBlock(p, { what: b.kind === "common" ? COMMON_PATH : `tree ${b.id}` });
+      issues.push(...this._checkEncoded(b, data));
+      plan.push({ how: "data", b, data, token });
+    }
+    return { docTok, src, plan, issues };
+  }
+
+  /** 存盘的异步那一半：没装的块看头（要清理的清理、查），全查完才往去处写。 */
+  private async _writeSave(opts: SaveOptions, s: ReturnType<ProjectFile["_planSave"]>): Promise<SaveResult> {
+    const { docTok, src, issues } = s;
+    const encoded: string[] = [], copied: string[] = [];
+    const notes: string[] = [];
+    // 没装的块：几何、画整块抄；common、树看头里有没有不认识的东西（第二十节第 2 条）
+    const plan: Planned[] = [];
+    for (const x of s.plan) {
+      if (x.how !== "unloaded") { plan.push(x); continue; }
+      const b = x.b;
+      const from = src!._pathOf(b.id);
+      const stamp = src!.stamp(b.id);
+      if (b.kind === "geometry" || b.kind === "texture") { plan.push({ how: "copy", b, from, token: stamp }); continue; }
+      const unknown = await src!._unknownIn(b.id);
+      if (!unknown.length) { plan.push({ how: "copy", b, from, token: stamp }); continue; }
+      const what = b.kind === "common" ? COMMON_PATH : `tree ${b.id}`;
+      const dec = decodeTablesBlock(await src!._readWhole(b.id), what, stamp);
+      const scratch = new Doc({ devChecks: false }).loadBlock(b.id, b.kind, TABLE_DECLS, dec.tables, stamp);
+      const data = encodeTablesBlock(scratch, { what });
+      issues.push(...this._checkEncoded(b, data));
+      for (const u of dec.ignored) notes.push(`${from}:${u}`);
+      plan.push({ how: "data", b, data, token: stampOfBytes(data) });
+    }
+    if (issues.length && !opts.writeAnyway) throw new ContractError(issues, `save refused, nothing was written (block ${[...new Set(issues.map((i) => i.block))].join(", ")} would not pass its own load check; writeAnyway with asCopy writes it with the problems listed)`);
+    // 写
+    const w = new ZipWriter(opts.sink, this._codec);
+    const zip = src?._zipReader ?? null;
+    const mb = manifestBytes(this._savedBy);
+    if (zip && sameBytes(mb, src!._manifestBytes)) await w.copy(zip, MANIFEST_PATH);
+    else await w.add(MANIFEST_PATH, mb, false);
+    const blocks = new Map<string, { path: string; token: Token }>();
+    for (const x of plan) {
+      if (x.how === "copy") {
+        try { await w.copy(zip!, x.from, x.b.path); } catch (e) { throw asFileError(e, `copying block ${x.b.id}`); }
+        copied.push(x.b.id);
+      } else if (x.how === "data") {
+        await w.add(x.b.path, x.data, SELF_COMPRESSED.test(x.b.path), x.crc);
+        encoded.push(x.b.id);
+      } else continue;
+      blocks.set(x.b.id, { path: x.b.path, token: x.token });
+    }
+    const desk = [...opts.workbench].filter((e): e is [string, Uint8Array] => e[1] !== null);
+    for (const [k, v] of desk.filter(([k]) => k !== THUMBNAIL_PATH).sort((a, b) => (a[0] < b[0] ? -1 : 1))) await w.add(k, v, SELF_COMPRESSED.test(k));
+    for (const [k, v] of [...(opts.derived ?? [])].sort((a, b) => (a[0] < b[0] ? -1 : 1))) await w.add(k, v, SELF_COMPRESSED.test(k));
+    const thumb = opts.workbench.get(THUMBNAIL_PATH);
+    if (thumb) await w.add(THUMBNAIL_PATH, thumb, true);
+    const fin = await w.finish();
+    // 写好了才记：清理掉的东西点名
+    for (const n of notes) src!._ignore(n);
+    const receipt: SaveReceipt = Object.freeze({ token: docTok, entries: fin.entries, blocks, asCopy: !!opts.asCopy });
+    this._receipts.add(receipt);
+    return { receipt, stats: { encoded, copied }, issues };
+  }
+
+  /** 上层确认存好之后调：记下回执里的记号。之后「改过了」= 现在的记号 ≠ 它。回执不是这个文件出的 = 抛。另存的那一次记不记由上层定。 */
+  markSaved(receipt: SaveReceipt): void {
+    if (!this._receipts.has(receipt)) throw new FileFormatError("this receipt is not from a save of this file");
+    this.doc.markSaved(receipt.token);
+  }
+
+  /**
+   * 新文件成了来源（第二十二节第 5 条）：先读新来源末尾的目录，和回执逐条比路径、校验码、大小、压过的大小、本地头的位置；
+   * 对不上 = AdoptMismatchError，旧来源照用。对上了：没装的块从新来源读；装着的块的来源记号换成回执里的（下次存盘没变的从新来源抄）；
+   * 桌面、派生的名单换成新文件的。发一份 why: "source"，列出没装的块里戳变了的。
+   */
+  async adopt(receipt: SaveReceipt, source: ByteSource): Promise<void> {
+    if (!this._receipts.has(receipt)) throw new FileFormatError("this receipt is not from a save of this file");
+    if (this._saving) throw new FileFormatError("cannot adopt a new source while a save is running");
+    let zip: ZipReader;
+    try { zip = await ZipReader.open(source, this._codec); } catch (e) { throw asFileError(e, "the new source is not a zip"); }
+    const got = zip.entries();
+    for (let i = 0; i < Math.max(got.length, receipt.entries.length); i++) {
+      const a = got[i], b = receipt.entries[i];
+      if (!a || !b) throw new AdoptMismatchError((a ?? b)!.path, a ? "the receipt has no such entry" : "the new source lacks this entry");
+      const diff = (["path", "method", "crc32", "size", "compressedSize", "headerAt"] as const).find((k) => a[k] !== b[k]);
+      if (diff) throw new AdoptMismatchError(b.path, `${diff} is ${a[diff]}, the receipt says ${b[diff]}`);
+    }
+    const reader = await ProjectReader._fromZip(zip);
+    const old = this._src;
+    const restamped: { block: string; from: Token; to: Token }[] = [];
+    for (const b of this.blocks()) {
+      if (b.loaded) { const r = receipt.blocks.get(b.id); if (r) this._srcTok.set(b.id, r.token); else this._srcTok.delete(b.id); continue; }
+      if (!old || !old._has(b.id) || !reader._has(b.id)) continue;
+      const from = old.stamp(b.id), to = reader.stamp(b.id);
+      if (from !== to) restamped.push({ block: b.id, from, to });
+    }
+    this._setSource(reader);
+    this._emit({ why: "source", restamped });
+  }
+
+  // ───────────── 自检 ─────────────
+
+  /**
+   * 契约的自检（装着的块；树摆树的圈再看读过名单的块）：角色、摆放、父亲链、路径、块和资源对得上、GUID 不重、几何的块的结构。
+   * lib/undo-tables 自己的自检是 doc.selfCheck()。
+   */
+  check(): ContractIssue[] {
+    const out: ContractIssue[] = [];
+    const bl = this.blocks();
+    const live = new Map(bl.map((b) => [b.id, b]));
+    const resolve = this._resolver();
+    for (const p of this.doc.blocks.values()) {
+      if (p.kind === WORKBENCH_KIND) continue;   // 工作台的块不是工件（选区之类），契约不管
+      const b = live.get(p.id);
+      if (!b || b.kind !== p.kind) { out.push({ code: "block-without-resource", block: p.id, detail: b ? `the block is a ${p.kind}, ${COMMON_PATH} says ${b.kind}` : `no resource in ${COMMON_PATH} has this block` }); continue; }
+      if (p.kind === "common" || p.kind === "tree") out.push(...checkBlock(blockView(p), { block: p.id, kind: p.kind, sceneGuid: p.id, resolve }));
+      else if (p.kind === "geometry") for (const i of checkGeometryBlock(p.bytes!)) out.push({ code: "geometry-structure", block: p.id, detail: `${i.array}: ${i.detail}` });
+    }
+    for (const b of bl) if (!b.loaded && !b.inFile && b.kind !== "common") out.push({ code: "block-missing", block: b.id, detail: `entry "${b.path}" is neither loaded nor in the source` });
+    // 住在各块里的 GUID 不重（占位的不算）
+    const where = new Map<string, string>();
+    for (const p of this.doc.blocks.values()) {
+      if (p.bytes || p.kind === WORKBENCH_KIND) continue;
+      const v = blockView(p);
+      for (const r of v.rows("entity")) {
+        if (v.absent(r)) continue;
+        const g = v.guid(r), w = where.get(g);
+        if (w !== undefined) out.push({ code: "duplicate-guid", block: p.id, entity: g, detail: `also lives in block ${w}` });
+        else where.set(g, p.id);
+      }
+    }
+    // 树摆树不许绕成圈（装着的 + 读过名单的树）
+    const edges = new Map<string, readonly string[]>();
+    for (const b of bl) if (b.kind === "tree") { const l = this.linksOf(b.id); if (l) edges.set(b.id, [...l.places]); }
+    for (const cyc of findCycles(edges)) out.push({ code: "tree-cycle", block: cyc[0], detail: `trees place each other in a circle: ${cyc.join(" → ")} → ${cyc[0]}` });
+    return out;
+  }
+
+  // ───────────── 内部 ─────────────
+
+  private _setSource(src: ProjectReader | null): void {
+    this._unsubSrc?.();
+    this._src = src;
+    this._unsubSrc = src ? src.onEvent((e) => this._emit(e)) : null;
+  }
+  private _emit(e: FileEvent): void { for (const cb of [...this._listeners]) cb(e); }
+  private _source(b: BlockInfo): ProjectReader {
+    if (!this._src) throw new BlockMissingError(b.id, b.kind, b.path);
+    return this._src;
+  }
+  /** 装着的块现在的样子（不压的 .safetensors 字节）。 */
+  private _currentBytes(b: BlockInfo, p: Block): Uint8Array {
+    return p.bytes ?? encodeTablesBlock(p, { what: b.kind === "common" ? COMMON_PATH : `tree ${b.id}` });
+  }
+  /** 装着的表的块里一个数组的记号 = 这一列现在的记号。 */
+  private _columnToken(p: Block, name: string): Token {
+    const s = arraySpec(name);
+    if (!s) throw new FileFormatError(`block ${p.id} has no array ${name}`);
+    return p.tables.get(s.table)!.token(s.col.name);
+  }
+  private _addResourceRow(step: Step, guid: string, comp: string, values: Record<string, string | number | null>, name: string | undefined): number {
+    const e = this.table("common", "entity").addRow(step, { guid, absent: 0 });
+    this.table("common", comp).addRow(step, { entity: e, ...values });
+    if (name !== undefined) this.table("common", "name").addRow(step, { entity: e, text: name });
+    return e;
+  }
+  private _checkGeometry(what: string, bytes: Uint8Array): void {
+    const issues = checkGeometryBlock(bytes);
+    if (issues.length) throw new ContractError(issues.map((i) => ({ code: "geometry-structure" as const, block: what, detail: `${i.array}: ${i.detail}` })));
+  }
+  /** 要写的一块表的字节，照读的时候那样解开、跑规矩的检查（读这份文件的人会做的那一遍）。 */
+  private _checkEncoded(b: BlockInfo, data: Uint8Array): ContractIssue[] {
+    const kind = b.kind === "common" ? "common" : "tree";
+    const dec = decodeTablesBlock(data, kind === "common" ? COMMON_PATH : `tree ${b.id}`, stampOfBytes(data));
+    return checkBlock(decodedView(dec.tables), { block: b.id, kind, sceneGuid: b.id, resolve: this._resolver() });
+  }
+}
+
+// ───────────── 能改的那一边的 BlockView（内存里的表）─────────────
+
+/** 内存里的一块 → BlockView（rules.ts 的规矩在它上面跑）：只给活着的行。 */
+export function blockView(p: Block): BlockView {
+  const t = (n: string) => { const x = p.tables.get(n); if (!x) throw new Error(`block ${p.id} has no table ${n}`); return x; };
+  const rowsCache = new Map<string, number[]>();
+  return {
+    size: (n) => t(n).end,
+    rows: (n) => { let r = rowsCache.get(n); if (!r) { r = []; const x = t(n); for (let i = 0; i < x.end; i++) if (x.alive(i)) r.push(i); rowsCache.set(n, r); } return r; },
+    num: (n, c) => t(n).col(c),
+    has: (n, c) => t(n).has(c),
+    text: (n, c, r) => t(n).text(c, r),
+    guid: (r) => t("entity").guid(r),
+    absent: (r) => t("entity").col("absent")[r] === 1,
+    grid: (n, c) => t(n).grid(c),
+  };
+}
+
+/** 整列的前 n 格（peek 用；0 拷贝，类型照旧只读 = 和 col() 给出去的一样）。不强转（守卫 test/undo-tables-guard.test.ts ③）。 */
+function prefix(whole: Numbers, n: number): Numbers {
+  if (whole instanceof Float64Array || whole instanceof Int32Array || whole instanceof Uint8Array) return whole.subarray(0, n);
+  return Array.from({ length: n }, (_, i) => whole[i]);
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** 新文件的空表：每一列一个新铸的记号；整数格的列用声明里新建时的格子。 */
+function emptyColumns(t: SchemaTable): [string, LoadColumn][] {
+  const cols = t.guid ? [{ name: "guid", type: "guid" as const }, ...t.columns] : t.columns;
+  return cols.map((c): [string, LoadColumn] => {
+    const has = "optional" in c && c.optional ? new Uint8Array(0) : undefined;
+    const token = mintToken();
+    if (c.type === "f64") return [c.name, { num: new Float64Array(0), has, token, grid: "grid" in c ? c.grid : undefined }];
+    if (c.type === "i32") return [c.name, { num: new Int32Array(0), has, token }];
+    if (c.type === "u8" || c.type === "bool") return [c.name, { num: new Uint8Array(0), has, token }];
+    return [c.name, { vals: [], has, token }];
+  });
+}

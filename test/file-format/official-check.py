@@ -1,5 +1,5 @@
 # test/file-format/official-check.py —— 官方 safetensors 库读 lib/file-format 写的工程文件（第 2 集刀 3 第二段甲；手动跑）。
-# created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+# created 2026-11-17 by Claude Opus 5.5（Catsup小弟）；第二段乙后一半加 I64（edited by Claude Opus 5.5 2026-11-17）
 # 用法：先 node test/file-format/official-check.ts <文件夹>，再 ~/venvs/pytorch/bin/python -I test/file-format/official-check.py <文件夹>
 # 每个 .safetensors：① safetensors.numpy.load（整段字节）读得开；② 每个数组的 sha256 和我们自己的读法一样；
 # ③ 数有几个数组没对齐在自己的宽度上（名单排最前的代价）；④ 拆出来存成文件，safe_open 走内存映射：numpy、torch 各读一遍、比哈希。
@@ -7,7 +7,7 @@ import hashlib, json, os, sys, tempfile, zipfile
 from safetensors.numpy import load
 from safetensors import safe_open
 
-WIDTH = {"F64": 8, "I32": 4, "U8": 1, "BOOL": 1}
+WIDTH = {"F64": 8, "I64": 8, "I32": 4, "U8": 1, "BOOL": 1}   # I64：第二段乙（64 位整数格）
 
 def main(folder: str) -> int:
     ours = json.load(open(os.path.join(folder, "ours.json")))

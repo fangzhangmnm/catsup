@@ -1,0 +1,86 @@
+// lib/file-format/paths.ts —— 工程文件里固定的路径、三个文件夹、契约的号和约定、条目路径的规矩（第 2 集刀 3 第二段乙）。
+// created 2026-11-17 by Claude Opus 5.5（Catsup小弟）；从 decls.ts 拆出来（提案 5.3：只读的路要用，不能经 lib/undo-tables 的类型）。
+// 施工单第二十二节第 9 条（三个文件夹）、第二十七节第 5 条（块的路径必须在 workpiece/ 下面）、第 11、12 条（名单的先后、padding）。
+// · workpiece/ = 工件的块（公共的、每棵树、每份几何、每张画）；workbench/ = 编辑器的桌面（数据层不解释，没交回 = 拒存）；
+//   derived/ = 派生数据落盘的缓存（数据层不解释，没交回 = 丢掉）。根目录只剩 manifest.json、thumbnail.jpg。
+// · 块的路径是 common 里各自 file 那一格的数据；这里只给新建时默认的写法和「合不合规矩」。
+// 本文件不 import 任何东西。
+
+/** 契约的号。文件里写的不是它 = 明说打不开（第 28 条）。 */
+export const CONTRACT = 3;
+
+/** 第二节「约定」：写在清单里，读的时候和这里逐条比（第 64 条）。 */
+export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
+  coordinates: "right-handed, +Z up, X red, Y green = north",
+  length: "metre; a column's step is unit.<array> in its file's metadata",
+  placement: "position (integer cells; the cell size is unit.<array> of that array, the integer width is its dtype, I32 or I64), rotation (axis, angle) and scale are separate optional components; applied as scale, then rotation, then translation; relative to the parent",
+  rotation: "axis: the component with the largest magnitude is 1 or -1; angle in degrees, 0 < angle <= 180; at 180 the first non-zero axis component is positive",
+  scale: "three numbers, none zero; only the first may be negative (a mirror); no shear",
+  draw_frame: "origin, x axis, y axis, z axis; 3 numbers each",
+  angle: "degree",
+  color: "sRGB 0..1, straight (not premultiplied) alpha",
+  mesh_face_front: "the side from which the corners run counter-clockwise",
+  brep_face_sides: "side 0 = the side the plane normal points to, side 1 = the other side",
+  brep_plane: "normal . point = offset; first non-zero component of the normal is positive",
+  brep_loops: "first loop is the outer one; seen from the normal side outer is counter-clockwise, holes clockwise",
+  texture_coordinates: "origin at top-left, v grows downwards, unit = cell",
+  indices: "start at 0; a row's number is its index within its table",
+  rows: "a row's position is not content, except inside a table split by a range.<array>",
+  references: "ref.<array> = the table the array's values are row numbers of; range.<array> = the table it splits into runs (non-decreasing ends, the last equals that table's row count)",
+  absent_value: "a sibling <array>.has of booleans; the value of a row without it is 0",
+  absent_row: "entity.absent = true: only the GUID is meaningful, the entity lives in another block; resolved by GUID in workpiece/common.safetensors only, unresolved = a broken reference",
+  omitted: "omitted.<array> = {\"dtype\", \"row_shape\", \"value\"} (JSON): the array is not written; its type, the shape of one row, and the one value of every element; its row count is that of the arrays written for the same table",
+  text: "<array>.bytes (UTF-8) + <array>.end; a list of integers per row: <array>.data + <array>.end",
+  padding: "a U8 array of zeros named padding only aligns what follows; readers ignore it",
+  folders: "workpiece/ holds the work; workbench/ holds the editor's state; derived/ holds caches computed from the work and may be dropped",
+});
+
+export const MANIFEST_PATH = "manifest.json";
+export const THUMBNAIL_PATH = "thumbnail.jpg";
+export const WORKPIECE_DIR = "workpiece/";
+export const WORKBENCH_DIR = "workbench/";
+export const DERIVED_DIR = "derived/";
+export const COMMON_PATH = `${WORKPIECE_DIR}common.safetensors`;
+/** 自己带压缩的（图片、ora）：存着不压；别的一律 deflate。 */
+export const SELF_COMPRESSED = /\.(png|jpe?g|webp|gif|ora)$/i;
+
+/**
+ * 一块（common 或一棵树）里名单用的数组，排在文件的最前面：取名单只解开头（契约第三稿第三节、施工单第二十节第 1 条）。
+ * 先后按每个数的字节数从大到小（第二十七节第 11 条）：place_tree.tree（I32）、entity.guid（U8，每行 16 个）、entity.absent（BOOL），
+ * 后面接 PADDING 把别的数组垫到 8 的倍数。
+ */
+export const NAMES_FIRST = Object.freeze(["place_tree.tree", "entity.guid", "entity.absent"] as const);
+/** 填充数组的名字（第二十七节第 12 条）：U8 全零，用不着就不写；读的人不理，也不算不认识的东西。 */
+export const PADDING = "padding";
+
+export type BlockKind = "common" | "tree" | "geometry" | "texture";
+/** 资源类的组件里，大块数据在另一个条目里的：file 那一格就是那个条目在工程文件里的路径（路径是数据）。 */
+export const BLOCK_OWNERS = Object.freeze({ scene: "tree", geometry: "geometry", texture: "texture" } as const);
+
+/** 新建的块默认的路径（只是默认；块的路径是 common 里 file 那一格的数据）。 */
+export function defaultBlockPath(kind: "tree" | "geometry" | "texture", guid: string, ext = "safetensors"): string {
+  const dir = kind === "tree" ? "trees" : kind === "geometry" ? "geometry" : "textures";
+  return `${WORKPIECE_DIR}${dir}/${guid}.${ext}`;
+}
+
+/** 条目路径的写法（不分文件夹）：不空、相对、正斜杠、没有空段和 . / .. 段。合 = null。 */
+export function entryPathProblem(p: string): string | null {
+  if (!p) return "empty";
+  if (p.startsWith("/") || p.includes("\\")) return "must be relative with forward slashes";
+  if (p.split("/").some((s) => s === "" || s === "." || s === "..")) return "has an empty, . or .. segment";
+  return null;
+}
+
+/** 一块的路径（common 里 file 那一格）：条目路径的写法 + 在 workpiece/ 下面 + 不是 common 自己。合 = null。 */
+export function pathProblem(p: string): string | null {
+  const bad = entryPathProblem(p);
+  if (bad) return bad;
+  if (!p.startsWith(WORKPIECE_DIR)) return `is not under ${WORKPIECE_DIR}`;
+  if (p === COMMON_PATH) return "is a reserved name";
+  return null;
+}
+
+/** 桌面的条目（workbench/…、thumbnail.jpg）：数据层不解释，没交回 = 拒存。 */
+export const isDeskPath = (p: string): boolean => p === THUMBNAIL_PATH || (p.startsWith(WORKBENCH_DIR) && entryPathProblem(p) === null && p.length > WORKBENCH_DIR.length);
+/** 派生数据的条目（derived/…）：数据层不解释，没交回 = 丢掉。 */
+export const isDerivedPath = (p: string): boolean => p.startsWith(DERIVED_DIR) && entryPathProblem(p) === null && p.length > DERIVED_DIR.length;

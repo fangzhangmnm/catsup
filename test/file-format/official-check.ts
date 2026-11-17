@@ -1,11 +1,13 @@
 // test/file-format/official-check.ts —— 造几份工程文件交给官方 safetensors 库验（第 2 集刀 3 第二段甲；手动跑，不在测试套里）。
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 第二段乙后一半（edited by Claude Opus 5.5 2026-11-17）：换成异步的存盘和 zip；多一份 64 位整数格的样本（第 84 条那种，带 padding）。
 // 名单的数组排到最前面以后（施工单第二十节第 1 条），后面的 F64 / I32 不一定对齐在自己的宽度上。这里造样本，
 // 用我们自己的读法把每个数组的 sha256 记进 <输出>/ours.json；official-check.py 用官方库读同一份、比哈希。
 // 用法：node test/file-format/official-check.ts <输出文件夹>
 //       ~/venvs/pytorch/bin/python -I test/file-format/official-check.py <输出文件夹>
-import { ZipFile, readSafetensors } from "../../lib/binary-layout/index.ts";
-import { addObject, meshPackage, nodeZipCodec, sample } from "./kit.ts";
+import { ZipReader, memorySource, readSafetensors } from "../../lib/binary-layout/index.ts";
+import { defaultBlockPath } from "../../lib/file-format/index.ts";
+import { addObject, editSafetensors, makeGeometryBlock as meshPackage, nodeZipCodec, rezip, sample, saved } from "./kit.ts";
 
 interface NodeFs { mkdirSync(p: string, o: { recursive: boolean }): void; writeFileSync(p: string, d: Uint8Array | string): void }
 interface NodeCrypto { createHash(a: string): { update(d: Uint8Array): { digest(e: string): string } } }
@@ -18,7 +20,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const files = new Map<string, Uint8Array>();
 // ① 测试的样本
-{ const S = sample(); files.set("sample.catsup", S.c.save({ passThrough: new Map() }).bytes); }
+{ const S = sample(); files.set("sample.catsup", await saved(S.c)); }
 // ② 单数个实体（名单之后的数组错开）+ 带旋转（F64）、缩放（F64）、一份大几何
 {
   const S = sample();
@@ -26,16 +28,28 @@ const files = new Map<string, Uint8Array>();
   const big = S.c.addGeometry(s, "mesh", meshPackage(1001, [S.mat], 3));
   for (let i = 0; i < 1001; i++) addObject(S.c, s, S.scene, S.mint(), S.scene, { position: { xyz: [i, 2 * i, 3] }, rotation: { axis: [0, 0, 1], angle: 1 + (i % 179) }, scale: { xyz: [1.5, 2, 0.25 + i] }, name: { text: `物 ${i}` } }, { "use_geometry.geometry": i % 2 ? big : S.geo });
   s.commit();
-  files.set("odd.catsup", S.c.save({ passThrough: new Map() }).bytes);
+  files.set("odd.catsup", await saved(S.c));
+}
+// ③ 64 位整数格（一格 1 毫米）的位置：I64 数组、单位写在说明里、前面要垫齐
+{
+  const S = sample();
+  const tp = defaultBlockPath("tree", S.scene);
+  files.set("i64.catsup", await rezip(await saved(S.c), (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => {
+    const old = t.get("position.xyz")!;
+    const v = BigInt64Array.from(old.data as Int32Array, (x) => BigInt(x));
+    v[0] = 3_000_000_000_000n; v[1] = -(2n ** 52n);
+    t.set("position.xyz", { dtype: "I64", shape: old.shape, data: v });
+    meta["unit.position.xyz"] = "1e-3 m";
+  }))));
 }
 const ours: Record<string, Record<string, Record<string, string>>> = {};
 for (const [name, bytes] of files) {
   fs.writeFileSync(`${out}/${name}`, bytes);
-  const z = new ZipFile(bytes, nodeZipCodec);
+  const z = await ZipReader.open(memorySource(bytes), nodeZipCodec);
   ours[name] = {};
   for (const e of z.entries()) {
     if (!e.path.endsWith(".safetensors")) continue;
-    const f = readSafetensors(z.read(e.path));
+    const f = readSafetensors(await z.read(e.path));
     ours[name][e.path] = {};
     for (const [k, t] of f.tensors) ours[name][e.path][k] = crypto.createHash("sha256").update(new Uint8Array(t.data.buffer, t.data.byteOffset, t.data.byteLength)).digest("hex");
   }

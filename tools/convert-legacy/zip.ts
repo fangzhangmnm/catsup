@@ -1,7 +1,13 @@
 // tools/convert-legacy/zip.ts —— 只给转换工具用的 zip 读写（契约稿 1.1：zip 只负责把文件包在一起；画和图片存着不压，表、包、JSON 用 deflate 压一次）。
 // 写出来的字节只由内容决定：时间一律写 1980-01-01 00:00（zip 能表示的最早时刻，和时区无关），不写额外字段，名字按 UTF-8 标记。没有 zip64（单个文件和整包都小于 4 GB）。
 // created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）
-import zlib from "node:zlib";
+// 仓里不装 node 的类型包：照 node-zip-codec.ts 的办法动态 import，只写用到的那几样（第二段乙后一半：测试要拿它当对照，类型检查跟进来了）
+interface Zlib {
+  deflateRawSync(d: Uint8Array, o: { level: number }): Uint8Array;
+  inflateRawSync(d: Uint8Array): Uint8Array;
+  crc32(d: Uint8Array): number;
+}
+const zlib = ((await import("node:zlib" as string)) as { default?: Zlib } & Zlib);
 
 export interface ZipEntry { readonly path: string; readonly data: Uint8Array; /** true = 存着不压（自己带压缩的：图片、ora）。 */ readonly store: boolean }
 export interface ZipRead { readonly data: Uint8Array; readonly method: 0 | 8; readonly compressedSize: number }

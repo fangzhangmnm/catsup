@@ -3,10 +3,11 @@
 // 这一层自己的口子；工程文件那一层的第 78–84 条在 file-format-attacks 里（后一半）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import {
-  SourceReadError, ZipFile, ZipReader, ZipWriter, blobSource, memorySink, memorySource, readSafetensors, writeSafetensors, writeZip,
+  SourceReadError, ZipReader, ZipWriter, blobSource, memorySink, memorySource, readSafetensors, writeSafetensors,
   type ByteSource, type Tensor, type ZipCodec,
 } from "../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "../tools/convert-legacy/node-zip-codec.ts";
+import { readZip, writeZip } from "../tools/convert-legacy/zip.ts";
 
 const enc = new TextEncoder();
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -46,11 +47,12 @@ async function build(codec: ZipCodec = nodeZipCodec): Promise<Uint8Array> {
 }
 
 describe("lib/binary-layout · 按范围读、一段一段写的 zip", () => {
-  it("新写法和旧的整份写法逐字节一样；旧的读法读得懂新写的", async () => {
+  it("和转换工具自己那份 zip（node 的 zlib、整份写）逐字节一样；它的读法读得懂这里写的", async () => {
+    // 第二段乙后一半：库里同步的整份读写删了，对照换成 tools/convert-legacy/zip.ts（另写的一份，只给转换工具用）
     const bytes = await build();
-    assert(sameBytes(bytes, writeZip(ENTRIES, nodeZipCodec)), "same bytes as writeZip");
-    const old = new ZipFile(bytes, nodeZipCodec);
-    for (const e of ENTRIES) assert(sameBytes(old.read(e.path), e.data), e.path);
+    assert(sameBytes(bytes, writeZip(ENTRIES)), "same bytes as the converter's writeZip");
+    const other = readZip(bytes);
+    for (const e of ENTRIES) assert(sameBytes(other.get(e.path)!.data, e.data), e.path);
   });
 
   it("打开只读末尾：目录的结尾 22 字节 + 中央目录，一共两次读；条目照写的先后", async () => {

@@ -1,13 +1,15 @@
-// lib/file-format/check.ts —— 契约的自检：一块（common 或一棵树）里的角色、摆放、父亲链、路径（第 2 集刀 3）。
-// created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// lib/file-format/rules.ts —— 契约的规矩：一块（common 或一棵树）里的角色、摆放、父亲链、路径；块和块之间用到了谁（第 2 集刀 3）。
+// created 2026-11-17 by Claude Opus 5.5（Catsup小弟）；第二段乙从 check.ts 搬来（施工单第二十八节第 1 条）。
 // 契约第三稿第二节（摆放只有一种写法）、第三节（树的块）、第七节（角色不许混）；施工单第十六节「契约的自检」、攻击清单第 42、55、57、60、61 条。
-// 同一份检查跑在两种东西上（不写两份）：读进来还没装的数组（读的时候拒）、已经装好的表（开发和测试每一步之后、check()）。
-// 两边都做成 BlockView：只读、按行号、只给活着的行。
-// 块和块之间的事（引用的 GUID 在 common 里是什么、树摆树绕不绕圈）由调的人给 resolve / 另算（cartridge.ts）。
-// 本文件只 import lib/undo-tables（类型）和本目录。
+// 纯函数，直接在普通的数组上做：只读的路（reader.ts）和能改的路（project-file.ts）用同一份，不写两份。
+// · 两边都做成 BlockView：只读、按行号、只给活着的行。解出来的数组 = decodedView（本文件）；内存里的表 = blockView（project-file.ts，能改的那一边）。
+// · 块和块之间的事（引用的 GUID 在 common 里是什么、树摆树绕不绕圈）由调的人给 resolve / 另算（findCycles 在这里）。
+// · 有毛病不拒读（第二十八节第 3 条）：这里只列出来，拿去怎么办归调的人。
+// 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts），只 import 本目录的 schema.ts、paths.ts、table-arrays.ts。
 
-import type { LoadTable, Numbers, Block } from "../undo-tables/index.ts";
-import { COMPONENT_TABLES, GEOMETRY_KINDS, ON_GEOMETRY_ONLY, REF_TARGETS, RESOURCE_COMPONENTS, TREE_COMPONENTS, COMMON_PATH, MANIFEST_PATH, THUMBNAIL_PATH, WORKBENCH_DIR } from "./decls.ts";
+import { COMPONENT_TABLES, GEOMETRY_KINDS, ON_GEOMETRY_ONLY, REF_TARGETS, RESOURCE_COMPONENTS, TREE_COMPONENTS, type SchemaGrid } from "./schema.ts";
+import { COMMON_PATH, pathProblem } from "./paths.ts";
+import type { PlainTable } from "./table-arrays.ts";
 
 // ───────────── 看一块 ─────────────
 
@@ -21,23 +23,12 @@ export interface BlockView {
   text(table: string, col: string, row: number): string;
   guid(entityRow: number): string;
   absent(entityRow: number): boolean;
+  /** 整数格的列的格子（这一块里的，照文件）；不是整数格的列 = null。 */
+  grid(table: string, col: string): SchemaGrid | null;
 }
 
-export function blockView(p: Block): BlockView {
-  const t = (n: string) => { const x = p.tables.get(n); if (!x) throw new Error(`block ${p.id} has no table ${n}`); return x; };
-  const rowsCache = new Map<string, number[]>();
-  return {
-    size: (n) => t(n).end,
-    rows: (n) => { let r = rowsCache.get(n); if (!r) { r = []; const x = t(n); for (let i = 0; i < x.end; i++) if (x.alive(i)) r.push(i); rowsCache.set(n, r); } return r; },
-    num: (n, c) => t(n).col(c) as Numbers,
-    has: (n, c) => t(n).has(c) as Numbers,
-    text: (n, c, r) => t(n).text(c, r),
-    guid: (r) => t("entity").guid(r),
-    absent: (r) => t("entity").col("absent")[r] === 1,
-  };
-}
-
-export function decodedView(tables: ReadonlyMap<string, LoadTable>): BlockView {
+/** 解出来的数组（table-arrays.ts decodeTablesBlock）→ BlockView：每一行都活着。 */
+export function decodedView(tables: ReadonlyMap<string, PlainTable>): BlockView {
   const t = (n: string) => { const x = tables.get(n); if (!x) throw new Error(`decoded block has no table ${n}`); return x; };
   const c = (n: string, col: string) => { const x = t(n).columns.get(col); if (!x) throw new Error(`decoded table ${n} has no column ${col}`); return x; };
   const rowsCache = new Map<string, number[]>();
@@ -49,6 +40,7 @@ export function decodedView(tables: ReadonlyMap<string, LoadTable>): BlockView {
     text: (n, col, r) => c(n, col).vals![r] as string,
     guid: (r) => c("entity", "guid").vals![r] as string,
     absent: (r) => c("entity", "absent").num![r] === 1,
+    grid: (n, col) => c(n, col).grid ?? null,
   };
 }
 
@@ -60,7 +52,7 @@ export interface ContractIssue {
     | "tree-component-in-common" | "geometry-and-tree" | "target-kind" | "on-geometry-only" | "no-parent" | "parent-target"
     | "parent-cycle" | "tree-cycle" | "rotation-angle" | "rotation-axis" | "rotation-180-sign" | "scale-zero" | "scale-negative"
     | "position-not-integer" | "geometry-kind" | "file-path" | "block-missing" | "block-without-resource" | "duplicate-guid"
-    | "geometry-structure" | "loaded-mismatch";
+    | "geometry-structure" | "block-format" | "loaded-mismatch";
   /** 哪一块（common 或者块的 GUID）。 */
   readonly block: string;
   /** 说的是哪个实体（GUID）；整块的事没有。 */
@@ -112,6 +104,17 @@ export function componentIndex(v: BlockView): ComponentIndex {
 }
 
 const hasComp = (ix: ComponentIndex, comp: string, e: number): boolean => ix.first.get(comp)![e] >= 0;
+
+/**
+ * common 里每个住在这里的 GUID 是什么（ResolveKind 的那张表）：带哪种资源类的组件；不带 = "other"。占位行不算（它不住在 common）。
+ * 只读的路和能改的路共用这一份（第二段乙后一半：以前两边各写一份，占位行带资源组件时两边答得不一样）。
+ */
+export function commonIndex(v: BlockView): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const r of v.rows("entity")) if (!v.absent(r)) map.set(v.guid(r), "other");
+  for (const comp of RESOURCE_COMPONENTS) { const ent = v.num(comp, "entity"); for (const r of v.rows(comp)) if (!v.absent(ent[r])) map.set(v.guid(ent[r]), comp); }
+  return map;
+}
 
 /**
  * 查一块。common：角色、目标、路径；树：再加父亲链（每个住在本块的实体都有父亲，顺着走到这一块的场景）。
@@ -182,25 +185,16 @@ function placementChecks(v: BlockView, push: (code: ContractIssue["code"], e: nu
     }
   }
   {
-    const p = v.num("position", "xyz"), ent = v.num("position", "entity");
+    const p = v.num("position", "xyz"), ent = v.num("position", "entity"), g = v.grid("position", "xyz");
+    const [lo, hi] = g && g.bits === 64 ? [-(2 ** 53), 2 ** 53] : [-2147483648, 2147483647];
+    const cells = g ? `${g.unit} cells within ${g.bits === 64 ? "±2^53" : "32 bits"}` : "cells";
     for (const r of v.rows("position")) {
       for (let j = 0; j < 3; j++) {
         const x = p[r * 3 + j];
-        if (!Number.isInteger(x) || x < -2147483648 || x > 2147483647) { push("position-not-integer", ent[r], `position ${x} is not a whole number of 1e-6 m cells within 32 bits`); break; }
+        if (!Number.isInteger(x) || x < lo || x > hi) { push("position-not-integer", ent[r], `position ${x} is not a whole number of ${cells}`); break; }
       }
     }
   }
-}
-
-const RESERVED = new Set([MANIFEST_PATH, COMMON_PATH, THUMBNAIL_PATH]);
-/** 工程文件里条目的路径（我定的写法，报统筹）：不空、不以 / 开头、没有 . 和 .. 段、没有反斜杠、不是清单 / common / 缩略图、不在 workbench/ 下。 */
-export function pathProblem(p: string): string | null {
-  if (!p) return "empty";
-  if (p.startsWith("/") || p.includes("\\")) return "must be relative with forward slashes";
-  if (p.split("/").some((s) => s === "" || s === "." || s === "..")) return "has an empty, . or .. segment";
-  if (RESERVED.has(p)) return "is a reserved name";
-  if (p.startsWith(WORKBENCH_DIR)) return `is under ${WORKBENCH_DIR}`;
-  return null;
 }
 
 function commonChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
@@ -287,4 +281,28 @@ export function blockLinks(v: BlockView, kind: "common" | "tree", self: string |
     }
   }
   return { outgoing, places };
+}
+
+/** 有向图里的圈（每个圈报一次，从最小的那个点起）。块和块之间：树摆树绕圈（第 61 条）。 */
+export function findCycles(edges: ReadonlyMap<string, readonly string[]>): string[][] {
+  const out: string[][] = [], seen = new Set<string>();
+  const color = new Map<string, number>(), stack: string[] = [];
+  const visit = (u: string): void => {
+    color.set(u, 1); stack.push(u);
+    for (const w of edges.get(u) ?? []) {
+      if (!edges.has(w)) continue;
+      const c = color.get(w) ?? 0;
+      if (c === 0) visit(w);
+      else if (c === 1) {
+        const cyc = stack.slice(stack.indexOf(w));
+        const m = cyc.indexOf([...cyc].sort()[0]);
+        const norm = [...cyc.slice(m), ...cyc.slice(0, m)];
+        const key = norm.join(">");
+        if (!seen.has(key)) { seen.add(key); out.push(norm); }
+      }
+    }
+    stack.pop(); color.set(u, 2);
+  };
+  for (const u of [...edges.keys()].sort()) if (!color.get(u)) visit(u);
+  return out;
 }

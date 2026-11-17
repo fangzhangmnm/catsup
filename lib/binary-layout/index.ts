@@ -4,6 +4,4 @@
 export { crc32 } from "./crc32.ts";
 export { type ByteSink, type ByteSource, blobSource, memorySink, memorySource } from "./source.ts";
 export { SourceReadError, ZipReader, ZipWriter, type ZipCodec, type ZipEntryInfo, type ZipReadStats } from "./zip.ts";
-// 后一半删（Cartridge 换成异步的 ProjectFile 时）：整份字节在手上的那一套
-export { ZipFile, packEntry, writeZip, type LegacyZipEntryInfo, type SyncZipCodec, type ZipEntryIn, type ZipRaw } from "./zip-legacy.ts";
-export { headerSize, parseHeader, readSafetensors, tensorAt, writeSafetensors, type ArrayInfo, type Dtype, type SafeHeader, type Tensor, type TensorData } from "./safetensors.ts";
+export { headerSize, parseHeader, readSafetensors, tensorAt, writeSafetensors, type ArrayInfo, type Dtype, type SafeHeader, type Tensor, type TensorData, type WriteOptions } from "./safetensors.ts";

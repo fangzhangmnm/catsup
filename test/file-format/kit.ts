@@ -1,9 +1,10 @@
 // lib/file-format 的测试工具（第 2 集刀 3）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 第二段乙后一半（edited by Claude Opus 5.5 2026-11-17）：换成异步的 ProjectFile；整份字节只在测试里拼（来源 = memorySource、去处 = memorySink）。
 // · 确定的 GUID、node 的压缩递进件、直接生成几何的块（第十九节第 1 条：几何的数组直接算出来；排法走 encodeGeometryBlock，名单的数组在最前面）。
 // · canon：把整份工程文件全部装进来，按 GUID 展开成一段文字（行号不算内容：引用换成 GUID、每张组件表按内容排）。逐格相等 = 这段文字相等。
 // · rezip / editSafetensors：在条目这一层动手脚（改名、加不认识的条目和数组、改清单）。editSafetensors 写回去照官方库的排法（名单不在最前也读得开）。
-import { Cartridge, encodeGeometryBlock, type CartridgeOptions } from "../../lib/file-format/index.ts";
-import { ZipFile, writeZip, readSafetensors, writeSafetensors, type Tensor, type ZipEntryIn } from "../../lib/binary-layout/index.ts";
+import { ProjectFile, encodeGeometryBlock, type ProjectFileOptions, type SaveOptions, type SaveResult } from "../../lib/file-format/index.ts";
+import { ZipReader, ZipWriter, memorySink, memorySource, parseHeader, readSafetensors, tensorAt, writeSafetensors, type ByteSource, type Tensor } from "../../lib/binary-layout/index.ts";
 import type { CellValue, Step, Table } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "../../tools/convert-legacy/node-zip-codec.ts";
 
@@ -15,14 +16,37 @@ export function guidSeq(tag = 0): () => string {
   return () => `${(tag >>> 0).toString(16).padStart(8, "0")}-0000-4000-8000-${(++i).toString(16).padStart(12, "0")}`;
 }
 
-export function opts(extra?: Partial<CartridgeOptions>): CartridgeOptions {
+export function opts(extra?: Partial<ProjectFileOptions>): ProjectFileOptions {
   return { codec: nodeZipCodec, savedBy: "test 0.0.0", devChecks: true, mintGuid: guidSeq(0xc0ffee), ...extra };
 }
+
+/** 打开一份字节（来源 = 内存）。unlocked = 打开后顺手解锁（老的测试都是在能改的文件上做的）。 */
+export async function openBytes(bytes: Uint8Array, o: { readonly dev?: boolean; readonly unlocked?: boolean; readonly source?: ByteSource } = {}): Promise<ProjectFile> {
+  const f = await ProjectFile.open(o.source ?? memorySource(bytes), opts({ devChecks: o.dev ?? true }));
+  if (o.unlocked ?? true) f.unlock();
+  return f;
+}
+
+/** 来源里的桌面条目原样交回（「上层什么都没改」）。 */
+export async function handBack(c: ProjectFile): Promise<Map<string, Uint8Array | null>> {
+  const m = new Map<string, Uint8Array | null>();
+  for (const p of c.workbenchEntries()) m.set(p, await c.readEntry(p));
+  return m;
+}
+
+/** 存进内存：结果 + 写出来的整份字节。workbench 不给 = 原样交回。 */
+export async function saveBytes(c: ProjectFile, o: Partial<Omit<SaveOptions, "sink">> = {}): Promise<SaveResult & { readonly bytes: Uint8Array; readonly writes: readonly number[] }> {
+  const sink = memorySink();
+  const r = await c.save({ ...o, sink, workbench: o.workbench ?? await handBack(c) });
+  return { ...r, bytes: sink.bytes(), writes: sink.writes };
+}
+/** 只要字节。 */
+export async function saved(c: ProjectFile, workbench?: ReadonlyMap<string, Uint8Array | null>): Promise<Uint8Array> { return (await saveBytes(c, { workbench })).bytes; }
 
 // ───────────── 几何的块（直接生成数组）─────────────
 
 /** quads 张四边形的网格体；slots = 材质槽指着的 GUID（面轮流用）。 */
-export function meshPackage(quads: number, slots: readonly string[] = [], seed = 1): Uint8Array {
+export function makeGeometryBlock(quads: number, slots: readonly string[] = [], seed = 1): Uint8Array {
   const n = quads * 4;
   const pos = new Int32Array(n * 3), edge = new Int32Array(n * 2), ends = new Int32Array(quads), corner = new Int32Array(n);
   for (let q = 0; q < quads; q++) {
@@ -64,19 +88,19 @@ function hexGuid(s: string): Uint8Array {
 // ───────────── 建东西 ─────────────
 
 /** 在一块里加一个住在这里的实体，带几种组件（每种一行，entity 自动填）。返回实体的行。 */
-export function addEntity(c: Cartridge, s: Step, block: string, guid: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}): number {
+export function addEntity(c: ProjectFile, s: Step, block: string, guid: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}): number {
   const e = c.table(block, "entity").addRow(s, { guid, absent: 0 });
   for (const [comp, vals] of Object.entries(comps)) c.table(block, comp).addRow(s, { entity: e, ...vals });
   return e;
 }
 /** 一块里某个 GUID 的行（住在这里或占位）；没有 = -1。 */
-export function rowOf(c: Cartridge, block: string, guid: string): number {
+export function rowOf(c: ProjectFile, block: string, guid: string): number {
   const t = c.table(block, "entity");
   for (let r = 0; r < t.end; r++) if (t.alive(r) && t.guid(r) === guid) return r;
   return -1;
 }
 /** 树里加一个物体：父亲是场景（parent === 树的 GUID）或本树里的物体。refs = 组件里要换成行号的引用：{ "use_geometry.geometry": GUID }。 */
-export function addObject(c: Cartridge, s: Step, tree: string, guid: string, parent: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}, refs: Readonly<Record<string, string>> = {}): number {
+export function addObject(c: ProjectFile, s: Step, tree: string, guid: string, parent: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}, refs: Readonly<Record<string, string>> = {}): number {
   const pr = parent === tree ? c.refRow(s, tree, tree) : rowOf(c, tree, parent);
   if (pr < 0) throw new Error(`no parent ${parent} in tree ${tree}`);
   const all: Record<string, Record<string, CellValue>> = { parent: { parent: pr } };
@@ -85,12 +109,12 @@ export function addObject(c: Cartridge, s: Step, tree: string, guid: string, par
   return addEntity(c, s, tree, guid, all);
 }
 
-export interface Sample { readonly c: Cartridge; readonly scene: string; readonly scene2: string; readonly geo: string; readonly geo2: string; readonly tex: string; readonly mat: string; readonly layer: string; readonly objs: readonly string[]; readonly mint: () => string }
+export interface Sample { readonly c: ProjectFile; readonly scene: string; readonly scene2: string; readonly geo: string; readonly geo2: string; readonly tex: string; readonly mat: string; readonly layer: string; readonly objs: readonly string[]; readonly mint: () => string }
 
-/** 一份小的工程文件：两个场景（第二个摆第一个）、两份几何、一张画、一个材质、一层、几个物体。 */
-export function sample(o: CartridgeOptions = opts()): Sample {
+/** 一份小的工程文件：两个场景（第二个摆第一个）、两份几何、一张画、一个材质、一层、几个物体。新建的不锁。 */
+export function sample(o: ProjectFileOptions = opts()): Sample {
   const mint = o.mintGuid!;
-  const c = Cartridge.create({ ...o, mintGuid: mint });
+  const c = ProjectFile.create({ ...o, mintGuid: mint });
   const s = c.doc.begin({ name: "build" });
   const layer = mint();
   addEntity(c, s, "common", layer, { layer: { visible: 1 }, name: { text: "层 1" } });
@@ -98,8 +122,8 @@ export function sample(o: CartridgeOptions = opts()): Sample {
   const mat = mint();
   const texRow = rowOf(c, "common", tex);
   addEntity(c, s, "common", mat, { material: { color: [0.5, 0.25, 1], color_texture: texRow }, name: { text: "红" } });
-  const geo = c.addGeometry(s, "mesh", meshPackage(6, [mat]), { name: "box" });
-  const geo2 = c.addGeometry(s, "mesh", meshPackage(3, [], 2));
+  const geo = c.addGeometry(s, "mesh", makeGeometryBlock(6, [mat]), { name: "box" });
+  const geo2 = c.addGeometry(s, "mesh", makeGeometryBlock(3, [], 2));
   const scene = c.addScene(s, { name: "main" });
   const scene2 = c.addScene(s, { name: "showroom" });
   const objs = [mint(), mint(), mint(), mint()];
@@ -130,9 +154,9 @@ function fnv(b: Uint8Array): string {
   return `${b.length}:${h.toString(16)}`;
 }
 
-/** 全部装进来，按 GUID 展开。占位的行只算有人指着的。 */
-export function canon(c: Cartridge): string {
-  c.loadAll();
+/** 全部装进来（要解锁着），按 GUID 展开。占位的行只算有人指着的。 */
+export async function canon(c: ProjectFile): Promise<string> {
+  await c.loadAll();
   const out: Record<string, unknown> = {};
   for (const b of c.blocks().sort((a, z) => (a.id < z.id ? -1 : 1))) {
     const p = c.doc.block(b.id)!;
@@ -164,14 +188,26 @@ export function canon(c: Cartridge): string {
 
 // ───────────── 在 zip 这一层动手脚 ─────────────
 
-/** 把工程文件解开成 路径 → 字节（按原来的先后），改完再写回一个 zip（自己带压缩的存着，别的压）。 */
-export function rezip(bytes: Uint8Array, edit: (m: Map<string, Uint8Array>) => void): Uint8Array {
-  const z = new ZipFile(bytes, nodeZipCodec);
+/** 把工程文件解开成 路径 → 字节（按原来的先后）。 */
+export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+  const z = await ZipReader.open(memorySource(bytes), nodeZipCodec);
   const m = new Map<string, Uint8Array>();
-  for (const e of z.entries()) m.set(e.path, z.read(e.path));
+  for (const e of z.entries()) m.set(e.path, await z.read(e.path));
+  return m;
+}
+/** 写一个 zip（自己带压缩的存着，别的压）。 */
+export async function zipOf(m: ReadonlyMap<string, Uint8Array>): Promise<Uint8Array> {
+  const sink = memorySink();
+  const w = new ZipWriter(sink, nodeZipCodec);
+  for (const [path, data] of m) await w.add(path, data, /\.(png|jpe?g|ora)$/.test(path));
+  await w.finish();
+  return sink.bytes();
+}
+/** 解开、改、再写回一个 zip。 */
+export async function rezip(bytes: Uint8Array, edit: (m: Map<string, Uint8Array>) => void): Promise<Uint8Array> {
+  const m = await unzip(bytes);
   edit(m);
-  const entries: ZipEntryIn[] = [...m].map(([path, data]) => ({ path, data, store: /\.(png|jpe?g|ora)$/.test(path) }));
-  return writeZip(entries, nodeZipCodec);
+  return zipOf(m);
 }
 /** 改工程文件里一份 .safetensors 的数组和说明。 */
 export function editSafetensors(bytes: Uint8Array, edit: (t: Map<string, Tensor>, meta: Record<string, string>) => void): Uint8Array {
@@ -181,13 +217,38 @@ export function editSafetensors(bytes: Uint8Array, edit: (t: Map<string, Tensor>
   return writeSafetensors(t, meta);
 }
 /** 工程文件里每个条目压好的那一段（比「没有重新编码」用）。 */
-export function rawEntries(bytes: Uint8Array): Map<string, Uint8Array> {
-  const z = new ZipFile(bytes, nodeZipCodec);
-  return new Map(z.entries().map((e) => [e.path, z.raw(e.path).compressed.slice()]));
+export async function rawEntries(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+  const z = await ZipReader.open(memorySource(bytes), nodeZipCodec);
+  const m = new Map<string, Uint8Array>();
+  for (const e of z.entries()) m.set(e.path, await z._compressed(e.path, 0, e.compressedSize));
+  return m;
+}
+/** 一个条目在整份文件里占的字节范围 [本地头, 数据结尾)。 */
+export async function entrySpans(bytes: Uint8Array): Promise<Map<string, readonly [number, number]>> {
+  const z = await ZipReader.open(memorySource(bytes), nodeZipCodec);
+  const m = new Map<string, readonly [number, number]>();
+  for (const e of z.entries()) m.set(e.path, [e.headerAt, e.headerAt + 30 + new TextEncoder().encode(e.path).length + e.compressedSize]);
+  return m;
 }
 export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
-export const PT = (c: Cartridge) => ({ passThrough: c.passThrough() });
+
+/** 第 87 条：每份 .safetensors 的数据段从 8 的倍数开始、每个数组的起点是它每个数的字节数的整数倍、padding 全零。返回不对的地方。 */
+const ELEM: Readonly<Record<string, number>> = { F64: 8, I64: 8, I32: 4, U8: 1, BOOL: 1 };
+export async function alignmentProblems(bytes: Uint8Array): Promise<string[]> {
+  const out: string[] = [];
+  for (const [p, b] of await unzip(bytes)) {
+    if (!p.endsWith(".safetensors")) continue;
+    const h = parseHeader(b, b.length);
+    if (h.headerBytes % 8) out.push(`${p}: data starts at ${h.headerBytes}`);
+    for (const a of h.arrays.values()) if (a.begin % (ELEM[a.dtype] ?? 1)) out.push(`${p}: ${a.name} (${a.dtype}) starts at ${a.begin}`);
+    if (h.arrays.has("padding")) {
+      const t = tensorAt(b, h, "padding");
+      if (t.dtype !== "U8" || [...(t.data as Uint8Array)].some((x) => x !== 0)) out.push(`${p}: padding is not all-zero U8`);
+    }
+  }
+  return out;
+}

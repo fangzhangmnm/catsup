@@ -26,7 +26,7 @@ const isPartOfPair = (name: string, has: (n: string) => boolean): boolean =>
   (name.endsWith(".bytes") || name.endsWith(".data")) && has(name.slice(0, name.lastIndexOf(".")) + ".end");
 
 /** 查一份几何的块。bytes = 整份 .safetensors。读不开（头坏了）也是一条。 */
-export function checkGeometryPackage(bytes: Uint8Array): GeometryIssue[] {
+export function checkGeometryBlock(bytes: Uint8Array): GeometryIssue[] {
   let h: SafeHeader;
   try { h = parseHeader(bytes, bytes.length); } catch (e) { return [{ array: "", detail: e instanceof Error ? e.message : String(e) }]; }
   const out: GeometryIssue[] = [];

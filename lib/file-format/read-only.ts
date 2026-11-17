@@ -1,0 +1,13 @@
+// lib/file-format/read-only.ts —— 只读地看一份工程文件的入口（第 2 集刀 3 第二段乙；施工单第二十八节）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 给只看不改的人（缩略图、预览、导出、别的进程）：从这里 import 的东西一路走下去碰不到 lib/undo-tables（连 import type 也不碰；守卫 test/file-format-guard.test.ts）。
+// 规矩的检查和能改的那条路是同一份（rules.ts、geometry-check.ts）。要改就用 index.ts 的 ProjectFile。
+
+export { ProjectReader, NOT_LOADED, manifestBytes, type BlockInfo, type Directory, type FileEvent, type ReadStats, type ReaderOptions, type ScanStats, type Taken, type UsersAnswer } from "./reader.ts";
+export { BlockMissingError, ContractError, FileFormatError, NotLoadedError, AdoptMismatchError } from "./errors.ts";
+export { BlockFormatError, decodeTablesBlock, guidBytes, guidText, ignoredInHeader, type DecodedBlock, type PlainColumn, type PlainTable } from "./table-arrays.ts";
+export { checkBlock, decodedView, blockLinks, findCycles, type BlockLinks, type BlockView, type ContractIssue } from "./rules.ts";
+export { checkGeometryBlock, CURVE_HAS_GROUP, type GeometryIssue } from "./geometry-check.ts";
+export { fillOmitted, omittedText, parseOmitted, type Omitted } from "./omitted.ts";
+export { columnStamp, parseStamp, rowsStamp, stampOf, stampOfBytes, type Token } from "./stamps.ts";
+export { BLOCK_OWNERS, COMMON_PATH, CONTRACT, CONVENTIONS, DERIVED_DIR, MANIFEST_PATH, NAMES_FIRST, PADDING, THUMBNAIL_PATH, WORKBENCH_DIR, WORKPIECE_DIR, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockKind } from "./paths.ts";
+export { BLOCK_TABLES, COMPONENT_TABLES, ENTITY_TABLE, GEOMETRY_KINDS, NEW_POSITION_GRID, RESOURCE_COMPONENTS, TREE_COMPONENTS, cellSize, makeGrid, type SchemaColumn, type SchemaGrid, type SchemaTable } from "./schema.ts";

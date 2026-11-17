@@ -23,7 +23,7 @@
 import { mintToken, type Token } from "./token.ts";
 import {
   type CellValue, type ColumnDecl, type ColumnType, type Grid, type TableDecl,
-  allColumns, checkColumnDecl, checkBlockDecls, gridProblem, gridStep, hasLoneSurrogate, isGuidText, isNumeric, numberProblem, widthOf,
+  allColumns, checkColumnDecl, checkBlockDecls, gridProblem, hasLoneSurrogate, isGuidText, isNumeric, numberProblem, widthOf,
 } from "./decl.ts";
 
 /** 只读的一串数：只有下标读和长度（答 4 第 2 层：没有下标赋值、没有 set / fill）。 */
@@ -108,7 +108,7 @@ export class Column {
     this.isRef = decl.ref !== undefined;
     this.bit = bit;
     this.bornGen = bornGen;
-    this.grid = decl.grid ? Object.freeze({ unit: decl.grid.unit, step: gridStep(decl.grid.unit)!, bits: decl.grid.bits }) : null;
+    this.grid = decl.grid ? Object.freeze({ unit: decl.grid.unit, step: decl.grid.step, bits: decl.grid.bits }) : null;
   }
 
   /** 长到 cap（新的格 = 0 / 空 / 没有）。返回换下来的数组（开发模式要查）。 */
@@ -403,7 +403,6 @@ export class Table {
       if (c.decl.grid) {
         if (g.grid === undefined) throw new Error(`${where} column ${c.name}: a grid column loads with its grid from the file`);
         const p = gridProblem(g.grid); if (p) throw new Error(`${where} column ${c.name}: ${p}`);
-        if (gridStep(g.grid.unit) !== g.grid.step) throw new Error(`${where} column ${c.name}: grid step ${g.grid.step} does not match unit ${g.grid.unit}`);
       } else if (g.grid !== undefined) throw new Error(`${where} column ${c.name}: not a grid column, load got a grid`);
     }
     this._ensureCap(n);

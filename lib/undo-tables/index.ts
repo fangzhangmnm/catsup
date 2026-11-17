@@ -3,7 +3,7 @@
 // 第二段乙：计数、内容号换成记号（Token）；修改锁（Doc.setLocked / LockedError）；格子由文件说（Grid，取代 fileAs）。
 
 export type { CellValue, ColumnDecl, ColumnType, Grid, TableDecl } from "./decl.ts";
-export { checkColumnDecl, checkBlockDecls, checkTableDecl, gridProblem, gridStep } from "./decl.ts";
+export { checkColumnDecl, checkBlockDecls, checkTableDecl, gridProblem } from "./decl.ts";
 export type { Token } from "./token.ts";
 export { LockedError, mintToken } from "./token.ts";
 export type { Guid, Issue, LoadColumn, Numbers } from "./table.ts";

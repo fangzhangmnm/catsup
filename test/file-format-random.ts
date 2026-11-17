@@ -1,4 +1,6 @@
 // test/file-format-random.ts —— 数据层 lib/file-format 的随机那一段（第 2 集刀 3 第一段）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 第二段乙后一半（edited by Claude Opus 5.5 2026-11-17）：换成异步的 ProjectFile（来源 = 内存、去处 = 内存）；打开时锁着，这里一律先解锁；
+// 每个案子多看三样：打开、读完之后 issues() 是空的；回执能 markSaved、之后没改过；整份锁着时另存一份 = 原文件。
 // 施工单 ai-docs/20261117-episode2-base-workorder.md 第十六节、第十九节：单独的一段，不算标准测试；种子每次新抽一个并打印（不从本机的钟来）。
 // 红了：拿打印出来的种子重放，把种子和那一步报统筹（小弟不自己加进清单、不先修）。
 //
@@ -15,9 +17,19 @@
 //   ⑤ 随机一串改动，同时打在「只装用到的块」和「全部装进来」两份上：
 //      重新编码的块 = 被改过的块（两份都是）；两份存出来逐字节一样；读回来逐格一样（第 59 条）；读回再存逐字节一样。
 
-import { Cartridge, ContractError } from "../lib/file-format/index.ts";
+import { ContractError, ProjectFile } from "../lib/file-format/index.ts";
+import { memorySource } from "../lib/binary-layout/index.ts";
 import type { CellValue, Step } from "../lib/undo-tables/index.ts";
-import { addEntity, addObject, canon, guidSeq, meshPackage, opts, rowOf, sameBytes } from "./file-format/kit.ts";
+import { addEntity, addObject, canon, guidSeq, makeGeometryBlock as meshPackage, opts, rowOf, sameBytes, saveBytes } from "./file-format/kit.ts";
+
+type Cartridge = ProjectFile;
+/** 打开、解锁（mint 给了就用它铸 GUID）。 */
+async function openF(bytes: Uint8Array, mint?: () => string): Promise<ProjectFile> {
+  const f = await ProjectFile.open(memorySource(bytes), opts(mint ? { mintGuid: mint } : {}));
+  f.unlock();
+  return f;
+}
+const bytesOf = async (c: ProjectFile): Promise<Uint8Array> => (await saveBytes(c)).bytes;
 
 // ───────────── 种子和随机数（同 undo-tables-random.ts）─────────────
 
@@ -63,7 +75,7 @@ interface World { readonly c: Cartridge; readonly scenes: string[]; readonly geo
 
 function build(r: Rng, tag: number): World {
   const mint = guidSeq(tag);
-  const c = Cartridge.create(opts({ mintGuid: mint }));
+  const c = ProjectFile.create(opts({ mintGuid: mint }));
   const w: World = { c, scenes: [], geos: [], texs: [], mats: [], layers: [] };
   const s = c.doc.begin({ name: "build" });
   for (let i = r.int(4); i > 0; i--) { const g = mint(); addEntity(c, s, "common", g, { layer: { visible: r.int(2) }, ...(r.chance(0.6) ? { name: { text: text(r) } } : {}) }); w.layers.push(g); }
@@ -161,8 +173,13 @@ function pickEdit(r: Rng, ref: Cartridge, w: World): Edit | null {
 }
 
 /** 打一个改动。lazy = 先把要用的块装进来。返回被改的块。 */
-function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean, mint: () => string): string[] {
-  const need = (id: string): void => { if (lazy) c.load(id); };
+async function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean, mint: () => string): Promise<string[]> {
+  // 先把要用的块装进来（装载是异步的，不能在一步里面等）
+  if (lazy) {
+    const want = d.op === "pos" || d.op === "addObj" || d.op === "delObj" ? d.scene : d.op === "geo" ? d.geo : d.op === "tex" ? d.tex : "common";
+    await c.load(want);
+  }
+  const need = (_id: string): void => {};
   const s = c.doc.begin({ name: d.op });
   let touched: string[];
   switch (d.op) {
@@ -212,56 +229,63 @@ function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean, mint: () => s
 
 // ───────────── 一个案子 ─────────────
 
-function runCase(seed: number): { ok: true } | { ok: false; at: string; tag: string; msg: string } {
+async function runCase(seed: number): Promise<{ ok: true } | { ok: false; at: string; tag: string; msg: string }> {
   const r = new Rng(seed);
   let at = "build";
   try {
     const w = build(r, seed);
     at = "save/open";
-    const b0 = w.c.save({ passThrough: new Map() }).bytes;
-    const c1 = Cartridge.open(b0, opts());
-    must(canon(c1) === canon(w.c), "roundtrip", "the reopened file is not cell-equal by GUID");
+    const s0 = await saveBytes(w.c);
+    const b0 = s0.bytes;
+    w.c.markSaved(s0.receipt);
+    must(!w.c.doc.isDirty(), "markSaved", "dirty after markSaved(receipt)");
+    const c1 = await openF(b0);
+    must((await canon(c1)) === (await canon(w.c)), "roundtrip", "the reopened file is not cell-equal by GUID");
     must(c1.check().length === 0, "check", JSON.stringify(c1.check().slice(0, 3)));
+    must(c1.issues().length === 0, "issues", JSON.stringify(c1.issues().slice(0, 3)));
     must(c1.doc.selfCheck().length === 0, "selfCheck", JSON.stringify(c1.doc.selfCheck().slice(0, 3)));
     at = "resave";
-    must(sameBytes(Cartridge.open(b0, opts()).save({ passThrough: new Map() }).bytes, b0), "resave-cold", "open → save (nothing loaded) changed bytes");
-    must(sameBytes(c1.save({ passThrough: new Map() }).bytes, b0), "resave-warm", "open → loadAll → save changed bytes");
+    must(sameBytes(await bytesOf(await openF(b0)), b0), "resave-cold", "open → save (nothing loaded) changed bytes");
+    must(sameBytes(await bytesOf(c1), b0), "resave-warm", "open → loadAll → save changed bytes");
+    const locked = await ProjectFile.open(memorySource(b0), opts());
+    must(sameBytes((await saveBytes(locked, { asCopy: true })).bytes, b0), "copy-locked", "a copy saved while locked differs");
     at = "links";
-    const sc = Cartridge.open(b0, opts()); sc.scanUses();
+    const sc = await openF(b0); await sc.scanUses();
     for (const b of sc.blocks()) {
       const a = sc.linksOf(b.id), z = c1.linksOf(b.id);
       must(!!a && !!z && JSON.stringify([...a.outgoing].sort()) === JSON.stringify([...z.outgoing].sort()) && JSON.stringify([...a.places].sort()) === JSON.stringify([...z.places].sort()), "links", `block ${b.id}`);
     }
     // ⑤ 两份：只装用到的 / 全部装进来
     const mintP = guidSeq(seed ^ 0x5a5a), mintF = guidSeq(seed ^ 0x5a5a);
-    const part = Cartridge.open(b0, opts({ mintGuid: mintP })), full = Cartridge.open(b0, opts({ mintGuid: mintF }));
-    full.loadAll();
+    const part = await openF(b0, mintP), full = await openF(b0, mintF);
+    await full.loadAll();
     const touched = new Set<string>();
     const n = 1 + r.int(8);
     for (let i = 0; i < n; i++) {
       const d = pickEdit(r, full, w);
       if (!d) continue;
       at = `edit ${i} ${d.op}`;
-      const tp = applyEdit(part, w, d, true, mintP), tf = applyEdit(full, w, d, false, mintF);
+      const tp = await applyEdit(part, w, d, true, mintP), tf = await applyEdit(full, w, d, false, mintF);
       must(tp.join() === tf.join(), "edit-touch", `${tp} vs ${tf}`);
       for (const x of tp) touched.add(x);
     }
     at = "save edits";
     // 重新编码的 = 记号和刚打开时不一样的块（第二段乙：写回同一个值的那一步内容没变，记号放回去，照抄原来的字节）。
     // 两份要一样；动过但内容没变的块不许重新编码，没动过的块记号不许变。
-    const ref = Cartridge.open(b0, opts()); ref.loadAll();
+    const ref = await openF(b0); await ref.loadAll();
     const tokOf = (c: Cartridge, id: string): string | undefined => c.doc.block(id)?.token;
     for (const b of full.blocks()) if (!touched.has(b.id)) must(tokOf(full, b.id) === tokOf(ref, b.id), "token-untouched", `block ${b.id} was not edited but its token moved`);
     const want = [...touched].filter((id) => tokOf(full, id) !== tokOf(ref, id)).sort().join(",");
     const wantP = [...touched].filter((id) => tokOf(part, id) !== tokOf(ref, id)).sort().join(",");
     must(want === wantP, "changed-part-vs-full", `changed ${wantP} (part) vs ${want} (full)`);
-    const sp = part.save({ passThrough: new Map() }), sf = full.save({ passThrough: new Map() });
+    const sp = await saveBytes(part), sf = await saveBytes(full);
     must([...sp.stats.encoded].sort().join(",") === want, "encoded-part", `encoded ${[...sp.stats.encoded].sort()} changed ${want} (touched ${[...touched].sort()})`);
     must([...sf.stats.encoded].sort().join(",") === want, "encoded-full", `encoded ${[...sf.stats.encoded].sort()} changed ${want} (touched ${[...touched].sort()})`);
     must(sameBytes(sp.bytes, sf.bytes), "part-vs-full", "partial and full saves differ");
-    const c2 = Cartridge.open(sp.bytes, opts());
-    must(canon(c2) === canon(full), "edit-roundtrip", "reopened edits are not cell-equal");
-    must(sameBytes(c2.save({ passThrough: new Map() }).bytes, sp.bytes), "edit-resave", "re-save after edits changed bytes");
+    const c2 = await openF(sp.bytes);
+    must((await canon(c2)) === (await canon(full)), "edit-roundtrip", "reopened edits are not cell-equal");
+    must(c2.issues().length === 0, "edit-issues", JSON.stringify(c2.issues().slice(0, 3)));
+    must(sameBytes(await bytesOf(c2), sp.bytes), "edit-resave", "re-save after edits changed bytes");
     return { ok: true };
   } catch (e) {
     if (e instanceof Red) return { ok: false, at, tag: e.tag, msg: e.message };
@@ -279,9 +303,9 @@ const only = opt("case") !== undefined ? Number(opt("case")) : null;
 const seconds = Number(opt("seconds") ?? 3);
 console.log(`file-format-random: seed ${master}${only !== null ? ` case ${only}` : ""}（重放：node test/file-format-random.ts --seed=${master} --case=<案子号>）`);
 const t0 = performance.now();
-let k = only ?? 0, ran = 0, red: { k: number; r: Exclude<ReturnType<typeof runCase>, { ok: true }> } | null = null;
+let k = only ?? 0, ran = 0, red: { k: number; r: Exclude<Awaited<ReturnType<typeof runCase>>, { ok: true }> } | null = null;
 for (;;) {
-  const res = runCase(caseSeed(master, k));
+  const res = await runCase(caseSeed(master, k));
   ran++;
   if (!res.ok) { red = { k, r: res }; break; }
   if (only !== null || performance.now() - t0 > seconds * 1000) break;

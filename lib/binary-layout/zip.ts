@@ -1,10 +1,10 @@
 // lib/binary-layout/zip.ts —— 按范围读的 zip、一段一段写的 zip（第 2 集刀 3 第二段乙）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 提案 ai-docs/20261117-episode2-segment-b-proposal.md 第三节、12.2；施工单第二十二节第 7 条、第二十七节。
-// 写法和 zip-legacy.ts 一样（那一套是整份字节在手上的，后一半删）：时间一律 1980-01-01 00:00、名字按 UTF-8 标记、不写 extra、不用 zip64。
+// 时间一律 1980-01-01 00:00、名字按 UTF-8 标记、不写 extra、不用 zip64。
 // 读（ZipReader）：
 // · 打开只读文件末尾：最后 22 个字节（目录的结尾）+ 整个中央目录。别的一个字节都不碰。
 // · 每个条目的本地头第一次读这个条目时才读，和数据一起一次范围读（本地头的长度先按中央目录的名字、没有 extra 猜；猜错了补读）。
-// · read = 整个条目解开、核 CRC；readPrefix = 开头至少 n 个字节（压过的从 4 KiB 读起，解不够就翻倍再读，直到够了或者读完；
+// · read = 整个条目解开、核 CRC；readPrefix = 开头至少 n 个字节（压过的先读 n / 4 个、至少 256 个，解不够就翻倍再读，直到够了或者读完；
 //   重复解的那部分加起来不超过一倍）。n 就是整个条目时走 read、核 CRC。
 // · 同一个条目同时被要两次只读一次（第 79 条）：读到一半的记在一张表里，后来的拿同一次读的结果（拷一份，各用各的）。
 //   读完、读失败都从表里拿掉：失败不留，再要会重新读（第 80 条）。
@@ -59,7 +59,8 @@ export class SourceReadError extends Error {
 
 const DOS_TIME = 0, DOS_DATE = (0 << 9) | (1 << 5) | 1;   // 1980-01-01 00:00:00
 const FLAG_UTF8 = 0x0800;
-const PREFIX_FIRST = 4096;
+/** readPrefix 第一次读多少压过的字节：要的字节数的四分之一（压缩的数据很少小于四倍），至少这么多。第二段乙后一半：以前固定 4 KiB，只要一个 4 KiB 的头时解出来 20 多 KiB（第 70 条）。 */
+const PREFIX_MIN = 256;
 
 async function readSpan(src: ByteSource, path: string, offset: number, length: number): Promise<Uint8Array> {
   let b: Uint8Array;
@@ -197,7 +198,7 @@ export class ZipReader {
       this.stats.compressedRead += want; this.stats.inflated += want;
       return d;
     }
-    let k = Math.min(e.compressedSize, PREFIX_FIRST);
+    let k = Math.min(e.compressedSize, Math.max(PREFIX_MIN, Math.ceil(want / 4)));
     let buf = await this._compressed(path, 0, k);
     for (;;) {
       const out = await this._codec.inflateRawPartial(buf);
