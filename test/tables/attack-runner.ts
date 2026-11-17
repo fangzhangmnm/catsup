@@ -2,11 +2,15 @@
 // 施工单 ai-docs/20261117-episode2-base-workorder.md 第八节：同一个跑法跑每一条——
 //   每一步之后跑完整的自检（下一步写了 expectIssues 的，由它对）；走完之后全部撤销，和开始时逐格相等；全部重做，和走完时逐格相等。
 //   （「中间存一次、读回来逐格相等」是刀 3 的事，到时候加进来。）
+// 刀 2 起每一步还自动查（不用每条清单写）：
+//   · 每次发布（落定、取消、退回、撤销、重做）给的变动清单 = 前后逐格比出来的（第 23 条），而且 onChanges 正好发了这一份；
+//   · 前后变了的列（和它的表、加工件、整个文件）计数变大了；任何计数都不倒退；
+//   · 存过盘、现在没有开着的步、又说「没改过」的时候，工作台以外的加工件和存盘那一刻逐格相等。
 // 清单是数据（attacks.ts）；随机的那一段（tables-random.ts）也用这里的 exec / snapshot。
 // 不是 .test.ts：给测试文件和随机脚本 import 的工具。
 
-import { Doc, Step, type Table, type TouchView } from "../../lib/tables/index.ts";
-import type { CellValue, ColumnDecl, Issue, TableDecl } from "../../lib/tables/index.ts";
+import { Doc, Step, WORKBENCH_KIND, type Table, type TouchView } from "../../lib/tables/index.ts";
+import type { CellValue, Changes, ColumnDecl, Issue, Piece, TableDecl } from "../../lib/tables/index.ts";
 
 /** 行号在运行时才有：加行时起个名字（as），后面用名字指。 */
 export type RowRef = number | string;
@@ -17,7 +21,7 @@ interface At { table: string; piece?: string }
 export type AttackOp =
   | { do: "piece"; id?: string; kind?: string; tables: readonly TableDecl[] }
   | { do: "removePiece"; id: string }
-  | { do: "begin"; command?: string }
+  | { do: "begin"; command?: string; host?: unknown }
   | { do: "dropStep" }                                                            // 手上不拿任何一步（「没有令牌就写」用）
   | ({ do: "add"; as?: string; values?: Record<string, Val> } & At)
   | ({ do: "delete"; row: RowRef } & At)
@@ -28,10 +32,23 @@ export type AttackOp =
   | ({ do: "addColumn"; decl: ColumnDecl } & At)
   | ({ do: "removeColumn"; column: string } & At)
   | { do: "rewind" }
-  | { do: "commit"; counts?: boolean }
+  | { do: "commit"; counts?: boolean; hostAfter?: unknown }
   | { do: "cancel" }
   | { do: "undo" }
   | { do: "redo" }
+  | { do: "save" }                                                                // 存盘（刀 2 只记内容号；真的写文件是刀 3）
+  | { do: "fault"; kind: "undo" | "redo"; nth: number }                           // 下一次撤销 / 重做翻到第 nth 张表之前出错（只给测试用的口子）
+  | { do: "noFault" }
+  | { do: "quotaSteps"; steps: number }                                           // 配额换成「上一次落定进栈的那一步的字节 × steps」
+  | { do: "expectDirty"; dirty: boolean }
+  | { do: "markVersions"; as: string }
+  | { do: "expectVersions"; as: string; bumped?: readonly string[]; same?: readonly string[] }   // 键：doc / 加工件 / 加工件/表 / 加工件/表.列
+  | { do: "expectChanges"; changes: ChangesSpec }                                  // 上一次发布的清单（写死的期望，和自动比的互相印证）
+  | { do: "expectHost"; host: unknown }                                           // 上一次撤销 / 重做交回来的 host
+  | { do: "expectPosition"; position: number }
+  | { do: "expectCan"; undo?: boolean; redo?: boolean }
+  | { do: "expectEvicted"; count: number }
+  | { do: "expectPiece"; id: string; exists: boolean }
   | { do: "mark"; as: string }                                                    // 记下现在的样子
   | { do: "expectSame"; as: string }                                              // 和记下的样子逐格相等
   | { do: "expectThrow"; op: AttackOp; match: string; untouched?: boolean }       // 这一步必须当场抛；untouched = 表一格没变
@@ -48,6 +65,14 @@ export type AttackOp =
   | { do: "expectViewRows"; view: string; count: number }
   | { do: "repeat"; times: number; ops: readonly AttackOp[] };
 
+/** 写死的清单期望：表用「加工件/表」当键，行用名字或行号。没写的表 = 不在清单里。 */
+export interface ChangesSpec {
+  readonly why: Changes["why"];
+  readonly tables?: Record<string, { rows?: readonly RowRef[]; added?: readonly RowRef[]; removed?: readonly RowRef[]; columns?: readonly string[]; columnsAdded?: readonly string[]; columnsRemoved?: readonly string[] }>;
+  readonly piecesAdded?: readonly string[];
+  readonly piecesRemoved?: readonly string[];
+}
+
 export interface AttackCase {
   readonly id: number;
   readonly name: string;
@@ -58,18 +83,43 @@ export interface AttackCase {
   readonly ops: readonly AttackOp[];
   /** 这一条故意把表弄坏（没记账的写），抓到之后就停，不做撤销、重做的比对。 */
   readonly stopsAfterCatch?: boolean;
+  /** 撤销栈的配额（字节）；不给 = 默认。 */
+  readonly quotaBytes?: number;
 }
 
-const CHECK_OPS = new Set(["mark", "expectSame", "expectIssues", "markLogBytes", "expectLogBytesSame", "expectSteps", "expectRecord", "expectValue", "expectAlive", "expectRow", "expectColumn", "expectRefCount", "expectViewRows"]);
+const CHECK_OPS = new Set(["mark", "expectSame", "expectIssues", "markLogBytes", "expectLogBytesSame", "expectSteps", "expectRecord", "expectValue", "expectAlive", "expectRow", "expectColumn", "expectRefCount", "expectViewRows",
+  "expectDirty", "markVersions", "expectVersions", "expectChanges", "expectHost", "expectPosition", "expectCan", "expectEvicted", "expectPiece"]);
 
 /** 一个文件 + 跑清单时的名字表。随机脚本也用它。 */
 export class Ctx {
-  readonly doc = new Doc({ devChecks: true });
+  readonly doc: Doc;
   step: Step | null = null;
   readonly rows = new Map<string, number>();
   readonly views = new Map<string, { v: TouchView; raw: Float64Array }>();
   readonly marks = new Map<string, string[]>();
   readonly logMarks = new Map<string, number>();
+  readonly versionMarks = new Map<string, Map<string, number>>();
+  /** 只给测试用的出错口子：现在装着的。 */
+  fault: { kind: "undo" | "redo"; nth: number } | null = null;
+  /** 这一段（开一步或上一次退回之后）开始时的样子：落定的清单拿它比。 */
+  private _segStart: Struct | null = null;
+  private _published: Changes[] = [];
+  lastChanges: Changes | null = null;
+  lastHost: unknown = undefined;
+  /** 上一次落定进栈的那一步占多少字节（栈顶没截、没丢步的时候量得出来）。 */
+  lastStepBytes = 0;
+  /** 存盘那一刻工作台以外的样子（没存过 = null）。 */
+  saved: string[] | null = null;
+  private _seen = new WeakMap<object, number>();
+  private _docSeen = 0;
+
+  constructor(opts: { quotaBytes?: number } = {}) {
+    this.doc = new Doc({
+      devChecks: true, quotaBytes: opts.quotaBytes,
+      testFault: (w) => { const f = this.fault; if (f && f.kind === w.kind && f.nth === w.nth) throw new Error(`test fault at ${w.table} (${w.kind} #${w.nth})`); },
+    });
+    this.doc.onChanges((c) => { this._published.push(c); });
+  }
 
   table(at: At): Table {
     const p = this.doc.piece(at.piece ?? "p");
@@ -92,7 +142,7 @@ export class Ctx {
     switch (op.do) {
       case "piece": d.addPiece(this.step!, op.id ?? "p", op.kind ?? "test", op.tables); return;
       case "removePiece": d.removePiece(this.step!, op.id); return;
-      case "begin": this.step = d.begin({ name: op.command ?? "test" }); return;
+      case "begin": this.step = d.begin({ name: op.command ?? "test" }, op.host); this._segStart = structSnap(d); return;
       case "dropStep": this.step = null; return;
       case "add": {
         const vals: Record<string, CellValue> = {};
@@ -115,13 +165,86 @@ export class Ctx {
       }
       case "addColumn": this.table(op).addColumn(this.step, op.decl); return;
       case "removeColumn": this.table(op).removeColumn(this.step, op.column); return;
-      case "rewind": this.step!.rewind(); return;
-      case "commit": this.step!.commit({ counts: op.counts }); return;
-      case "cancel": this.step!.cancel(); return;
-      case "undo": if (!d.timeline.undo()) throw new RunnerError("nothing to undo"); return;
-      case "redo": if (!d.timeline.redo()) throw new RunnerError("nothing to redo"); return;
+      case "rewind": this._publish("rewind", null, () => this.step!.rewind()); this._segStart = structSnap(d); return;
+      case "commit": {
+        const tl = d.timeline, u0 = tl.usageBytes(), n0 = tl.depth, e0 = tl.evictedSteps, linear = !tl.canRedo();
+        this._publish("commit", this._segStart, () => this.step!.commit({ counts: op.counts, hostAfter: op.hostAfter }));
+        this._segStart = null;
+        if (linear && tl.depth === n0 + 1 && tl.evictedSteps === e0) this.lastStepBytes = tl.usageBytes() - u0;
+        return;
+      }
+      case "cancel": this._publish("cancel", null, () => this.step!.cancel()); this._segStart = null; return;
+      case "undo": case "redo": {
+        const dir = op.do;
+        this._publish(dir, null, () => {
+          const r = dir === "undo" ? d.timeline.undo() : d.timeline.redo();
+          if (!r) throw new RunnerError(`nothing to ${dir}`);
+          this.lastHost = r.host;
+          return r.changes;
+        });
+        return;
+      }
+      case "save": d.markSaved(); this.saved = snapshot(d, true); return;
+      case "fault": this.fault = { kind: op.kind, nth: op.nth }; return;
+      case "noFault": this.fault = null; return;
+      case "quotaSteps": {
+        if (!this.lastStepBytes) throw new RunnerError("quotaSteps: no measured step yet");
+        d.timeline.setQuotaBytes(Math.max(1, Math.floor(this.lastStepBytes * op.steps)));
+        return;
+      }
       default: throw new RunnerError(`not an operation: ${op.do}`);
     }
+  }
+
+  /**
+   * 跑一次发布，查它给的清单：正好发了一份、就是返回的那一份、和前后逐格比的一样；前后变了的列计数变大了。
+   * before = 「前」的样子（落定 = 这一段开始时；别的 = 现在）。抛了 = 一份都不许发。
+   */
+  private _publish(why: Changes["why"], before: Struct | null, run: () => Changes): void {
+    const d = this.doc;
+    const b = before ?? structSnap(d);
+    this._published = [];
+    let got: Changes;
+    try { got = run(); }
+    catch (e) {
+      if (this._published.length) throw new CheckFailed("changes", `${why} threw (${e instanceof Error ? e.message : String(e)}) but still published a change list`);
+      throw e;
+    }
+    if (this._published.length !== 1 || this._published[0] !== got) throw new CheckFailed("changes", `${why}: onChanges got ${this._published.length} lists, expected exactly the one returned`);
+    if (got.why !== why) throw new CheckFailed("changes", `${why}: change list says why=${got.why}`);
+    const a = structSnap(d);
+    const want = canonRaw(actualChanges(why, b, a)), have = canonChanges(got);
+    if (want !== have) throw new CheckFailed("changes", `${why}: change list is not what changed.\n  list:   ${have}\n  actual: ${want}`);
+    const bad = versionsNotBumped(b, a);
+    if (bad) throw new CheckFailed("versions", `${why}: ${bad}`);
+    this.lastChanges = got;
+  }
+
+  /** 每一步之后：计数不倒退；存过盘、没有开着的步、说没改过 = 和存盘时逐格相等。 */
+  invariants(): string | null {
+    const d = this.doc;
+    if (d.version < this._docSeen) return `doc version went back ${this._docSeen} → ${d.version}`;
+    this._docSeen = d.version;
+    for (const p of d.pieces.values()) {
+      const chk = (o: object, v: number, what: string): string | null => {
+        const was = this._seen.get(o) ?? 0;
+        if (v < was) return `${what} version went back ${was} → ${v}`;
+        this._seen.set(o, v);
+        return null;
+      };
+      const e = chk(p, p.version, `piece ${p.id}`);
+      if (e) return e;
+      for (const t of p.tables.values()) {
+        const e2 = chk(t, t.version, `${p.id}/${t.name}`);
+        if (e2) return e2;
+        for (const c of t._cols) { const e3 = chk(c, c.version, `${p.id}/${t.name}.${c.name}`); if (e3) return e3; }
+      }
+    }
+    if (this.saved && !d.openStep && !d.isDirty()) {
+      const diff = firstDiff(this.saved, snapshot(d, true));
+      if (diff) return `says not changed since saving, but differs from the saved state: ${diff}`;
+    }
+    return null;
   }
 
   /** 检查类的操作；不对 = RunnerError。 */
@@ -156,6 +279,31 @@ export class Ctx {
       case "expectColumn": if (this.table(op).hasColumn(op.column) !== op.exists) throw new RunnerError(`${op.table}.${op.column} exists=${!op.exists}, expected ${op.exists}`); return;
       case "expectRefCount": { const r = this.row(op.row), n = this.table(op).refCount(r); if (n !== op.count) throw new RunnerError(`${op.table} row ${r} refCount ${n}, expected ${op.count}`); return; }
       case "expectViewRows": { const x = this.views.get(op.view); if (!x) throw new RunnerError(`no view ${op.view}`); if (x.v.rows.length !== op.count) throw new RunnerError(`view ${op.view} has ${x.v.rows.length} rows, expected ${op.count}`); return; }
+      case "expectDirty": if (d.isDirty() !== op.dirty) throw new RunnerError(`isDirty() = ${!op.dirty}, expected ${op.dirty} (contentId ${d.contentId})`); return;
+      case "markVersions": this.versionMarks.set(op.as, versionsOf(d)); return;
+      case "expectVersions": {
+        const m = this.versionMarks.get(op.as);
+        if (!m) throw new RunnerError(`no version mark ${op.as}`);
+        const now = versionsOf(d);
+        for (const k of op.bumped ?? []) { const a = m.get(k), b = now.get(k); if (a === undefined || b === undefined) throw new RunnerError(`no version ${k}`); if (!(b > a)) throw new RunnerError(`${k} version ${a} → ${b}, expected it to go up`); }
+        for (const k of op.same ?? []) { const a = m.get(k), b = now.get(k); if (a === undefined || b === undefined) throw new RunnerError(`no version ${k}`); if (b !== a) throw new RunnerError(`${k} version ${a} → ${b}, expected it unchanged`); }
+        return;
+      }
+      case "expectChanges": {
+        if (!this.lastChanges) throw new RunnerError("nothing was published yet");
+        const want = canonSpec(op.changes, (r) => this.row(r)), have = canonChanges(this.lastChanges);
+        if (want !== have) throw new RunnerError(`last change list:\n  got:      ${have}\n  expected: ${want}`);
+        return;
+      }
+      case "expectHost": if (JSON.stringify(this.lastHost) !== JSON.stringify(op.host)) throw new RunnerError(`host ${JSON.stringify(this.lastHost)}, expected ${JSON.stringify(op.host)}`); return;
+      case "expectPosition": if (d.timeline.position !== op.position) throw new RunnerError(`timeline position ${d.timeline.position}, expected ${op.position}`); return;
+      case "expectCan": {
+        if (op.undo !== undefined && d.timeline.canUndo() !== op.undo) throw new RunnerError(`canUndo ${!op.undo}, expected ${op.undo}`);
+        if (op.redo !== undefined && d.timeline.canRedo() !== op.redo) throw new RunnerError(`canRedo ${!op.redo}, expected ${op.redo}`);
+        return;
+      }
+      case "expectEvicted": if (d.timeline.evictedSteps !== op.count) throw new RunnerError(`evicted ${d.timeline.evictedSteps} steps, expected ${op.count}`); return;
+      case "expectPiece": if ((d.piece(op.id) !== undefined) !== op.exists) throw new RunnerError(`piece ${op.id} exists=${!op.exists}, expected ${op.exists}`); return;
       default: throw new RunnerError(`not a check: ${op.do}`);
     }
   }
@@ -163,6 +311,8 @@ export class Ctx {
 
 /** 跑清单本身出的错（不是表抛的）。 */
 export class RunnerError extends Error { constructor(m: string) { super(m); this.name = "RunnerError"; } }
+/** 跑法自动查的那几样（变动清单、计数）不对：这是红，不是「这一步被拒了」。 */
+export class CheckFailed extends Error { readonly tag: string; constructor(tag: string, m: string) { super(m); this.name = "CheckFailed"; this.tag = tag; } }
 
 function flatten(ops: readonly AttackOp[], out: AttackOp[] = []): AttackOp[] {
   for (const op of ops) {
@@ -192,7 +342,7 @@ export function runOps(ctx: Ctx, ops: readonly AttackOp[], label: string): strin
         let threw: unknown = null;
         try { ctx.exec(op.op); } catch (e) { threw = e; }
         if (threw === null) return `${where}: expected a throw matching "${op.match}", nothing was thrown`;
-        if (threw instanceof RunnerError) return `${where}: runner error ${threw.message}`;
+        if (threw instanceof RunnerError || threw instanceof CheckFailed) return `${where}: ${threw.name} ${threw.message}`;
         const msg = threw instanceof Error ? threw.message : String(threw);
         if (!msg.toLowerCase().includes(op.match.toLowerCase())) return `${where}: threw "${msg}", expected it to mention "${op.match}"`;
         if (before) { const diff = firstDiff(before, snapshot(ctx.doc)); if (diff) return `${where}: threw but the tables changed: ${diff}`; }
@@ -203,26 +353,32 @@ export function runOps(ctx: Ctx, ops: readonly AttackOp[], label: string): strin
     issues = ctx.doc.selfCheck();
     const next = flat[i + 1];
     if (issues.length && !(next && next.do === "expectIssues")) return `${where}: self-check after this op: ${issues.slice(0, 4).map(describeIssue).join("; ")}`;
+    const inv = ctx.invariants();
+    if (inv) return `${where}: ${inv}`;
   }
   return null;
 }
 
-/** 全部撤销到 pos0、比 s0；全部重做到 pos1、比 s1；每一步之后自检。 */
-export function undoRedoAll(ctx: Ctx, pos0: number, s0: string[], label: string): string | null {
+/** 全部撤销到 pos0、比 s0（s0 = null 不比：开始的样子已经被配额丢掉了）；全部重做到 pos1、比 s1；每一步之后自检。 */
+export function undoRedoAll(ctx: Ctx, pos0: number, s0: string[] | null, label: string): string | null {
   const d = ctx.doc, tl = d.timeline;
   const pos1 = tl.position, s1 = snapshot(d);
   try {
     while (tl.position > pos0) {
-      tl.undo();
+      ctx.exec({ do: "undo" });
       const is = d.selfCheck();
       if (is.length) return `${label} undo-all at position ${tl.position}: self-check: ${is.slice(0, 4).map(describeIssue).join("; ")}`;
+      const inv = ctx.invariants();
+      if (inv) return `${label} undo-all at position ${tl.position}: ${inv}`;
     }
-    const a = firstDiff(s0, snapshot(d));
+    const a = s0 ? firstDiff(s0, snapshot(d)) : null;
     if (a) return `${label} after undoing everything, not the same as at the start: ${a}`;
     while (tl.position < pos1) {
-      tl.redo();
+      ctx.exec({ do: "redo" });
       const is = d.selfCheck();
       if (is.length) return `${label} redo-all at position ${tl.position}: self-check: ${is.slice(0, 4).map(describeIssue).join("; ")}`;
+      const inv = ctx.invariants();
+      if (inv) return `${label} redo-all at position ${tl.position}: ${inv}`;
     }
     const b = firstDiff(s1, snapshot(d));
     if (b) return `${label} after redoing everything, not the same as at the end: ${b}`;
@@ -234,7 +390,7 @@ export function undoRedoAll(ctx: Ctx, pos0: number, s0: string[], label: string)
 
 /** 同一个跑法跑一条（施工单第八节）。 */
 export function runAttack(c: AttackCase): { ok: boolean; failures: string[] } {
-  const ctx = new Ctx();
+  const ctx = new Ctx({ quotaBytes: c.quotaBytes });
   const fail = (m: string) => ({ ok: false, failures: [`#${c.id} ${c.name}: ${m}`] });
   const s = runOps(ctx, c.setup, "setup");
   if (s) return fail(s);
@@ -244,7 +400,8 @@ export function runAttack(c: AttackCase): { ok: boolean; failures: string[] } {
   if (o) return fail(o);
   if (c.stopsAfterCatch) return { ok: true, failures: [] };
   if (ctx.doc.openStep) return fail("ops leave a step open");
-  const u = undoRedoAll(ctx, pos0, s0, "ops");
+  // 走的时候配额丢过步：开始的样子够不着了，撤到栈底（不比开始），再重做到顶比走完时。
+  const u = ctx.doc.timeline.evictedSteps ? undoRedoAll(ctx, 0, null, "ops") : undoRedoAll(ctx, pos0, s0, "ops");
   if (u) return fail(u);
   return { ok: true, failures: [] };
 }
@@ -273,10 +430,14 @@ export function fmt(v: unknown): string {
   return JSON.stringify(v);
 }
 
-/** 整个文件现在的样子，一行一项：加工件、表、列、end / count、每个活着的行的每一格、每个位置被几处指着。空位里的值不算格。 */
-export function snapshot(d: Doc): string[] {
+/**
+ * 整个文件现在的样子，一行一项：加工件、表、列、end / count、每个活着的行的每一格、每个位置被几处指着。空位里的值不算格。
+ * onlyDoc = 只看工作台以外的加工件（「改过了没有」比的那一份）。
+ */
+export function snapshot(d: Doc, onlyDoc = false): string[] {
   const out: string[] = [];
   for (const p of d.pieces.values()) {
+    if (onlyDoc && p.kind === WORKBENCH_KIND) continue;
     out.push(`piece ${p.id} ${p.kind}`);
     for (const t of p.tables.values()) {
       const cols = t.columns;
@@ -295,4 +456,137 @@ export function firstDiff(a: string[], b: string[]): string | null {
   const n = Math.max(a.length, b.length);
   for (let i = 0; i < n; i++) if (a[i] !== b[i]) return `line ${i}: was «${a[i] ?? "(none)"}», now «${b[i] ?? "(none)"}»`;
   return null;
+}
+
+// ───────────── 变动清单：前后逐格比出来的（第 23 条的对照）─────────────
+
+interface TSnap { readonly cols: readonly object[]; readonly names: ReadonlyMap<object, string>; readonly alive: readonly boolean[]; readonly cells: ReadonlyMap<string, readonly string[]>; readonly tv: number; readonly cv: ReadonlyMap<object, number> }
+interface PSnap { readonly id: string; readonly kind: string; readonly v: number; readonly tables: ReadonlyMap<Table, TSnap> }
+/** 前后比用的样子：按对象认加工件、表、列（删了又加回一个同名的 = 两样东西）。 */
+export interface Struct { readonly pieces: ReadonlyMap<Piece, PSnap>; readonly dv: number }
+
+export function structSnap(d: Doc): Struct {
+  const pieces = new Map<Piece, PSnap>();
+  for (const p of d.pieces.values()) {
+    const tables = new Map<Table, TSnap>();
+    for (const t of p.tables.values()) {
+      const cols = t._cols.slice(), names = new Map<object, string>(), cv = new Map<object, number>();
+      for (const c of cols) { names.set(c, c.name); cv.set(c, c.version); }
+      const alive: boolean[] = [], cells = new Map<string, string[]>();
+      for (const c of t.columns) cells.set(c.name, []);
+      for (let r = 0; r < t.end; r++) {
+        alive.push(t.alive(r));
+        for (const c of t.columns) cells.get(c.name)!.push(t.alive(r) ? fmt(readCell(t, c.name, r)) : "");
+      }
+      tables.set(t, { cols, names, alive, cells, tv: t.version, cv });
+    }
+    pieces.set(p, { id: p.id, kind: p.kind, v: p.version, tables });
+  }
+  return { pieces, dv: d.version };
+}
+
+interface RawChanges { why: string; tables: Map<string, { rows: number[]; added: number[]; removed: number[]; columns: string[]; columnsAdded: string[]; columnsRemoved: string[] }>; piecesAdded: string[]; piecesRemoved: string[] }
+
+/** 前后两个样子逐格比：清单该是什么。 */
+export function actualChanges(why: string, b: Struct, a: Struct): RawChanges {
+  const out: RawChanges = { why, tables: new Map(), piecesAdded: [], piecesRemoved: [] };
+  for (const [p, ps] of a.pieces) if (!b.pieces.has(p)) out.piecesAdded.push(ps.id);
+  for (const [p, ps] of b.pieces) if (!a.pieces.has(p)) out.piecesRemoved.push(ps.id);
+  for (const [p, pa] of a.pieces) {
+    const pb = b.pieces.get(p);
+    if (!pb) continue;
+    for (const [t, ta] of pa.tables) {
+      const tb = pb.tables.get(t)!;
+      const n = Math.max(ta.alive.length, tb.alive.length);
+      const added: number[] = [], removed: number[] = [], rows: number[] = [];
+      const both = ta.cols.filter((c) => tb.cols.includes(c));
+      const names = new Set<string>();
+      for (let r = 0; r < n; r++) {
+        const x = tb.alive[r] ?? false, y = ta.alive[r] ?? false;
+        if (!x && y) added.push(r);
+        else if (x && !y) removed.push(r);
+        else if (x && y) {
+          let any = false;
+          for (const c of both) { const nm = ta.names.get(c)!; if (tb.cells.get(nm)![r] !== ta.cells.get(nm)![r]) { any = true; names.add(nm); } }
+          if (any) rows.push(r);
+        }
+      }
+      const columnsAdded = ta.cols.filter((c) => !tb.cols.includes(c)).map((c) => ta.names.get(c)!);
+      const columnsRemoved = tb.cols.filter((c) => !ta.cols.includes(c)).map((c) => tb.names.get(c)!);
+      if (rows.length || added.length || removed.length || columnsAdded.length || columnsRemoved.length)
+        out.tables.set(`${pa.id}/${t.name}`, { rows, added, removed, columns: [...names], columnsAdded, columnsRemoved });
+    }
+  }
+  return out;
+}
+
+const list = (xs: Iterable<number | string>): string => [...xs].map(String).sort((x, y) => (/^-?\d+$/.test(x) && /^-?\d+$/.test(y) ? Number(x) - Number(y) : x < y ? -1 : x > y ? 1 : 0)).join(",");
+function canonRaw(c: RawChanges): string {
+  const lines: string[] = [`why=${c.why}`];
+  if (c.piecesAdded.length) lines.push(`+pieces ${list(c.piecesAdded)}`);
+  if (c.piecesRemoved.length) lines.push(`-pieces ${list(c.piecesRemoved)}`);
+  for (const k of [...c.tables.keys()].sort()) {
+    const t = c.tables.get(k)!;
+    lines.push(`${k}: rows[${list(t.rows)}] added[${list(t.added)}] removed[${list(t.removed)}] cols[${list(t.columns)}] +cols[${list(t.columnsAdded)}] -cols[${list(t.columnsRemoved)}]`);
+  }
+  return lines.join(" ; ");
+}
+export function canonChanges(c: Changes): string {
+  const raw: RawChanges = { why: c.why, tables: new Map(), piecesAdded: c.piecesAdded.map((p) => p.id), piecesRemoved: c.piecesRemoved.map((p) => p.id) };
+  for (const [t, tc] of c.tables) raw.tables.set(`${t.piece.id}/${t.name}`, { rows: [...tc.rows], added: [...tc.added], removed: [...tc.removed], columns: [...tc.columns], columnsAdded: [...tc.columnsAdded], columnsRemoved: [...tc.columnsRemoved] });
+  return canonRaw(raw);
+}
+function canonSpec(s: ChangesSpec, row: (r: RowRef) => number): string {
+  const raw: RawChanges = { why: s.why, tables: new Map(), piecesAdded: [...(s.piecesAdded ?? [])], piecesRemoved: [...(s.piecesRemoved ?? [])] };
+  for (const [k, t] of Object.entries(s.tables ?? {})) raw.tables.set(k, { rows: (t.rows ?? []).map(row), added: (t.added ?? []).map(row), removed: (t.removed ?? []).map(row), columns: [...(t.columns ?? [])], columnsAdded: [...(t.columnsAdded ?? [])], columnsRemoved: [...(t.columnsRemoved ?? [])] });
+  return canonRaw(raw);
+}
+
+/** 前后变了的列（和表、加工件、整个文件）计数必须变大。行活了 / 死了 = 这张表每一列都算变了。工作台的加工件不算进整个文件。 */
+function versionsNotBumped(b: Struct, a: Struct): string | null {
+  let docChanged = false;
+  for (const [p, pa] of a.pieces) {
+    const pb = b.pieces.get(p);
+    if (!pb) { if (pa.kind !== WORKBENCH_KIND) docChanged = true; continue; }
+    let pieceChanged = false;
+    for (const [t, ta] of pa.tables) {
+      const tb = pb.tables.get(t)!;
+      const changed = new Set<object>();
+      const n = Math.max(ta.alive.length, tb.alive.length);
+      let aliveChanged = false;
+      for (let r = 0; r < n; r++) if ((ta.alive[r] ?? false) !== (tb.alive[r] ?? false)) aliveChanged = true;
+      for (const c of ta.cols) {
+        if (!tb.cols.includes(c)) { changed.add(c); continue; }
+        if (aliveChanged) { changed.add(c); continue; }
+        const nm = ta.names.get(c)!, x = tb.cells.get(nm)!, y = ta.cells.get(nm)!;
+        for (let r = 0; r < n; r++) if ((x[r] ?? "") !== (y[r] ?? "")) { changed.add(c); break; }
+      }
+      const removedCols = tb.cols.filter((c) => !ta.cols.includes(c));
+      for (const c of changed) if (!(ta.cv.get(c)! > (tb.cv.get(c) ?? -1))) return `${pa.id}/${t.name}.${ta.names.get(c)} changed but its version did not go up (${tb.cv.get(c)} → ${ta.cv.get(c)})`;
+      if (changed.size || removedCols.length || aliveChanged) {
+        if (!(ta.tv > tb.tv)) return `${pa.id}/${t.name} changed but its version did not go up (${tb.tv} → ${ta.tv})`;
+        pieceChanged = true;
+      }
+    }
+    if (pieceChanged) {
+      if (!(pa.v > pb.v)) return `piece ${pa.id} changed but its version did not go up (${pb.v} → ${pa.v})`;
+      if (pa.kind !== WORKBENCH_KIND) docChanged = true;
+    }
+  }
+  for (const [p, pb] of b.pieces) if (!a.pieces.has(p) && pb.kind !== WORKBENCH_KIND) docChanged = true;
+  if (docChanged && !(a.dv > b.dv)) return `the file changed but its version did not go up (${b.dv} → ${a.dv})`;
+  return null;
+}
+
+/** 现在所有的计数，键 = doc / 加工件 / 加工件/表 / 加工件/表.列。 */
+export function versionsOf(d: Doc): Map<string, number> {
+  const m = new Map<string, number>([["doc", d.version]]);
+  for (const p of d.pieces.values()) {
+    m.set(p.id, p.version);
+    for (const t of p.tables.values()) {
+      m.set(`${p.id}/${t.name}`, t.version);
+      for (const c of t.columns) m.set(`${p.id}/${t.name}.${c.name}`, t.columnVersion(c.name));
+    }
+  }
+  return m;
 }

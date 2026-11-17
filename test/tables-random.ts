@@ -13,12 +13,18 @@
 //   ② 抛了的操作表一格没变；抛的不许是 TypeError / RangeError / ReferenceError（那是程序自己的毛病，不是拒绝）
 //   ③ 新行用最靠前的空位（死了 ∧ 没人指着）
 //   ④ 退回、取消之后 = 这一步开始时；落定没进栈 = 这一步开始时；撤销 / 重做之后 = 时间线上那个位置记下的样子
+// 刀 2 加（施工单第十四节第 4 条）：操作里多了撤销、重做、存盘点（记内容号）、「上层说这一步算数」的落定、翻到一半出错的撤销 / 重做；
+// 四分之一的案子撤销栈配额很小（会丢步）。每一步之后还查：
+//   ⑤ 跑法自动查的：每次发布的变动清单 = 前后逐格比的；变了的列计数变大；计数不倒退；说没改过 = 和存盘时逐格相等
+//   ⑥ 改过了没有两头都对：模型记着每个位置的内容（进栈的步清单不空 = 新内容，空 = 和下面那一格一样），存盘记下那一格，现在的那一格 ≠ 存盘的 = 改过
+//   ⑦ 翻到一半出错：表一格没变、游标没动、改过没有没变
 
-import { CommitRefusedError, type ColumnDecl, type Table } from "../lib/tables/index.ts";
-import { Ctx, RunnerError, describeIssue, firstDiff, snapshot, undoRedoAll, type AttackOp } from "./tables/attack-runner.ts";
+import { CommitRefusedError, StepFlipError, type ColumnDecl, type Table } from "../lib/tables/index.ts";
+import { CheckFailed, Ctx, RunnerError, describeIssue, firstDiff, snapshot, undoRedoAll, type AttackOp } from "./tables/attack-runner.ts";
 import { G, SETUP } from "./tables/attacks.ts";
 
-type RandOp = AttackOp | { do: "bulkAdd"; table: string; n: number } | { do: "bulkDelete"; table: string; every: number; from: number };
+type RandOp = AttackOp | { do: "bulkAdd"; table: string; n: number } | { do: "bulkDelete"; table: string; every: number; from: number }
+  | { do: "faulty"; dir: "undo" | "redo"; nth: number };
 
 // ───────────── 种子和随机数 ─────────────
 
@@ -88,11 +94,13 @@ function value(rng: Rng, d: ColumnDecl, target: Table | null): unknown {
   }
 }
 
-function genOp(ctx: Ctx, rng: Rng, st: GenState, refused: boolean, pos0: number): RandOp {
+function genOp(ctx: Ctx, rng: Rng, st: GenState, refused: boolean, floor: number): RandOp {
   const d = ctx.doc;
   if (!d.openStep) {
-    const k = rng.weighted({ begin: 70, undo: d.timeline.position > pos0 ? 18 : 0, redo: d.timeline.canRedo() ? 12 : 0 });
+    const canU = d.timeline.position > floor, canR = d.timeline.canRedo();
+    const k = rng.weighted({ begin: 70, undo: canU ? 18 : 0, redo: canR ? 12 : 0, save: 6, faultyUndo: canU ? 2 : 0, faultyRedo: canR ? 1.5 : 0 });
     if (k === "begin") { st.views = []; return { do: "begin", command: "rand" }; }
+    if (k === "faultyUndo" || k === "faultyRedo") return { do: "faulty", dir: k === "faultyUndo" ? "undo" : "redo", nth: rng.int(3) };
     return { do: k };
   }
   if (refused && rng.chance(0.75)) return { do: "cancel" };
@@ -150,13 +158,21 @@ function genOp(ctx: Ctx, rng: Rng, st: GenState, refused: boolean, pos0: number)
     case "removeColumn": return { do: "removeColumn", table: tName, column: rng.pick(decls).name };
     case "bulkAdd": return { do: "bulkAdd", table: tName, n: 20 + rng.int(rng.chance(0.3) ? 1500 : 80) };
     case "bulkDelete": return { do: "bulkDelete", table: tName, every: 1 + rng.int(4), from: rng.int(3) };
+    case "commit": return rng.chance(0.06) ? { do: "commit", counts: true } : { do: "commit" };
     default: return { do: k };
   }
 }
 
 // ───────────── 跑一步 + 查 ─────────────
 
-interface Model { pos0: number; s0: string[]; states: Map<number, string[]>; stepStart: string[] | null; refused: boolean; guid: number }
+/**
+ * 模型。位置一律用「绝对位置」= 游标 + 被配额丢掉的步数（丢步不改绝对位置）。
+ * keys = 每个绝对位置上的内容（模型自己的编号）；savedKey = 存盘时那一格的（没存过 = -1，永远对不上）。
+ */
+interface Model { pos0: number; s0: string[]; states: Map<number, string[]>; stepStart: string[] | null; refused: boolean; guid: number; keys: Map<number, number>; keySeq: number; savedKey: number }
+const absPos = (ctx: Ctx): number => ctx.doc.timeline.position + ctx.doc.timeline.evictedSteps;
+/** 撤销不许撤到准备那一步以下（准备不撤）：相对的下限。 */
+const floorOf = (ctx: Ctx, m: Model): number => Math.max(0, m.pos0 - ctx.doc.timeline.evictedSteps);
 
 function lowestFree(t: Table): number { let r = 0; while (t.alive(r) || t.refCount(r) > 0) r++; return r; }
 const BUILTIN = (e: unknown): boolean => e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError || e instanceof SyntaxError;
@@ -177,22 +193,32 @@ function execRand(ctx: Ctx, op: RandOp, m: Model): void {
     for (let i = op.from; i < rows.length; i += op.every) t.deleteRow(ctx.step, rows[i]);
     return;
   }
+  if (op.do === "faulty") {
+    ctx.fault = { kind: op.dir, nth: op.nth };
+    try { ctx.exec({ do: op.dir }); } finally { ctx.fault = null; }
+    return;
+  }
   ctx.exec(op);
 }
 
+/** 这一轮真的走到了几次（绿的时候打出来，看覆盖到了没有）。 */
+const seen = { undo: 0, redo: 0, save: 0, flipRolledBack: 0, pushed: 0, notPushed: 0, evicted: 0, clean: 0, cleanAfterSave: 0, changesChecked: 0 };
+
 class OracleError extends Error { readonly tag: string; constructor(tag: string, m: string) { super(m); this.tag = tag; } }
 interface Red { tag: string; at: number; msg: string }
+let lastEvicted = 0;
 
-/** 跑一个案子的一串操作，每一步之后查。红 = 第一处不对；全对 = null。 */
-function runCase(ops: readonly RandOp[], gen?: { rng: Rng; n: number; out: RandOp[] }): Red | null {
-  const ctx = new Ctx();
+/** 跑一个案子的一串操作，每一步之后查。红 = 第一处不对；全对 = null。quota = 撤销栈配额（字节；不给 = 默认）。 */
+function runCase(ops: readonly RandOp[], quota: number | undefined, gen?: { rng: Rng; n: number; out: RandOp[] }): Red | null {
+  const ctx = new Ctx({ quotaBytes: quota });
   for (const op of SETUP) ctx.exec(op);
   const st: GenState = { guid: 100, views: [], viewN: 0 };
-  const m: Model = { pos0: ctx.doc.timeline.position, s0: snapshot(ctx.doc), states: new Map(), stepStart: null, refused: false, guid: 0 };
+  const m: Model = { pos0: absPos(ctx), s0: snapshot(ctx.doc), states: new Map(), stepStart: null, refused: false, guid: 0, keys: new Map(), keySeq: 1, savedKey: -1 };
   m.states.set(m.pos0, m.s0);
+  m.keys.set(m.pos0, 0);
   const total = gen ? gen.n : ops.length;
   for (let i = 0; i < total; i++) {
-    const op = gen ? genOp(ctx, gen.rng, st, m.refused, m.pos0) : ops[i];
+    const op = gen ? genOp(ctx, gen.rng, st, m.refused, floorOf(ctx, m)) : ops[i];
     if (gen) gen.out.push(op);
     const red = applyOne(ctx, op, m, i);
     if (red) return red;
@@ -203,20 +229,28 @@ function runCase(ops: readonly RandOp[], gen?: { rng: Rng; n: number; out: RandO
     if (red) return red;
     if (ctx.doc.openStep) return { tag: "cancel", at: total, msg: "the step is still open after cancel" };
   }
-  const u = undoRedoAll(ctx, m.pos0, m.s0, "end");
+  lastEvicted = ctx.doc.timeline.evictedSteps;
+  const rel0 = m.pos0 - ctx.doc.timeline.evictedSteps;
+  const u = rel0 >= 0 ? undoRedoAll(ctx, rel0, m.s0, "end") : undoRedoAll(ctx, 0, null, "end");
   if (u) return { tag: "undo-all", at: total, msg: u };
   return null;
 }
 
 function applyOne(ctx: Ctx, op: RandOp, m: Model, i: number): Red | null {
   const d = ctx.doc, tl = d.timeline;
-  if (op.do === "undo" && tl.position <= m.pos0) return null;   // 缩短时删掉前面几步，撤销可能够到准备那一步：跳过（准备不撤）
-  const before = snapshot(d), posBefore = tl.position;
+  // 缩短时删掉前面几步，撤销可能够到准备那一步：跳过（准备不撤）
+  if ((op.do === "undo" || (op.do === "faulty" && op.dir === "undo")) && tl.position <= floorOf(ctx, m)) return null;
+  const before = snapshot(d), absBefore = absPos(ctx), posBefore = tl.position, dirtyBefore = d.isDirty();
   const want = op.do === "add" ? lowestFree(ctx.table({ table: op.table })) : -1;
   let threw: unknown = null;
   try { execRand(ctx, op, m); } catch (e) { threw = e; }
   if (threw) {
-    if (threw instanceof OracleError) return { tag: threw.tag, at: i, msg: threw.message };
+    if (threw instanceof OracleError || threw instanceof CheckFailed) return { tag: threw.tag, at: i, msg: threw.message };
+    if (threw instanceof StepFlipError) {
+      seen.flipRolledBack++;
+      if (tl.position !== posBefore) return { tag: "flip-fault", at: i, msg: `${op.do} failed part way but the timeline moved ${posBefore} → ${tl.position}` };
+      if (d.isDirty() !== dirtyBefore) return { tag: "flip-fault", at: i, msg: `${op.do} failed part way but isDirty changed` };
+    }
     if (BUILTIN(threw)) return { tag: "builtin", at: i, msg: `${(threw as Error).name}: ${(threw as Error).message}` };
     const msg = threw instanceof Error ? threw.message : String(threw);
     if (msg.includes("unrecorded write")) return { tag: "unrecorded", at: i, msg };
@@ -241,23 +275,41 @@ function applyOne(ctx: Ctx, op: RandOp, m: Model, i: number): Red | null {
         m.stepStart = null; m.refused = false; break;
       }
       case "commit": {
-        const now = snapshot(d);
-        if (tl.position === posBefore) {
+        const now = snapshot(d), abs = absPos(ctx);
+        if (abs === absBefore) {
           const diff = firstDiff(m.stepStart!, now);
           if (diff) return { tag: "commit-noop", at: i, msg: `commit pushed no step but the tables differ from the step's start: ${diff}` };
+          seen.notPushed++;
         } else {
-          for (const k of [...m.states.keys()]) if (k >= tl.position) m.states.delete(k);
-          m.states.set(tl.position, now);
+          seen.pushed++;
+          if (abs !== absBefore + 1) return { tag: "timeline", at: i, msg: `commit moved the absolute position ${absBefore} → ${abs}` };
+          for (const k of [...m.states.keys()]) if (k >= abs) m.states.delete(k);
+          for (const k of [...m.keys.keys()]) if (k >= abs) m.keys.delete(k);
+          m.states.set(abs, now);
+          const ch = ctx.lastChanges!;
+          const touched = ch.tables.size > 0 || ch.piecesAdded.length > 0 || ch.piecesRemoved.length > 0;
+          m.keys.set(abs, touched ? m.keySeq++ : m.keys.get(abs - 1)!);
         }
         m.stepStart = null; break;
       }
-      case "undo": case "redo": {
-        const s = m.states.get(tl.position);
-        if (s) { const diff = firstDiff(s, snapshot(d)); if (diff) return { tag: op.do, at: i, msg: `after ${op.do} to position ${tl.position}: ${diff}` }; }
+      case "undo": case "redo": case "faulty": {
+        if (op.do === "faulty") seen[op.dir]++; else seen[op.do]++;
+        const abs = absPos(ctx);
+        const s = m.states.get(abs);
+        if (s) { const diff = firstDiff(s, snapshot(d)); if (diff) return { tag: op.do, at: i, msg: `after ${op.do} to position ${abs}: ${diff}` }; }
         break;
       }
+      case "save": m.savedKey = m.keys.get(absPos(ctx))!; seen.save++; break;
     }
   }
+  const inv = ctx.invariants();
+  if (inv) return { tag: "invariant", at: i, msg: inv };
+  if (!d.openStep) {
+    const want = m.keys.get(absPos(ctx)) !== m.savedKey;
+    if (d.isDirty() !== want) return { tag: "dirty", at: i, msg: `isDirty() = ${d.isDirty()}, the model says ${want} (position ${absPos(ctx)}, saved ${m.savedKey}, here ${m.keys.get(absPos(ctx))})` };
+    if (!want) { seen.clean++; if (op.do !== "save") seen.cleanAfterSave++; }
+  }
+  if (["commit", "cancel", "rewind", "undo", "redo", "faulty"].includes(op.do) && !threw) seen.changesChecked++;
   const issues = d.selfCheck();
   const allowed = d.openStep ? issues.filter((x) => x.code !== "dangling-ref" && x.code !== "nan") : issues;
   if (allowed.length) return { tag: "selfcheck", at: i, msg: allowed.slice(0, 4).map(describeIssue).join("; ") };
@@ -266,10 +318,10 @@ function applyOne(ctx: Ctx, op: RandOp, m: Model, i: number): Red | null {
 
 // ───────────── 缩短 ─────────────
 
-function shrink(ops: RandOp[], tag: string, budgetMs: number): RandOp[] {
+function shrink(ops: RandOp[], quota: number | undefined, tag: string, budgetMs: number): RandOp[] {
   const t0 = performance.now();
-  const stillRed = (xs: RandOp[]) => { const r = runCase(xs); return !!r && r.tag === tag; };
-  let cur = ops.slice(0, (runCase(ops)?.at ?? ops.length) + 1);
+  const stillRed = (xs: RandOp[]) => { const r = runCase(xs, quota); return !!r && r.tag === tag; };
+  let cur = ops.slice(0, (runCase(ops, quota)?.at ?? ops.length) + 1);
   let n = 2;
   while (cur.length >= 2 && performance.now() - t0 < budgetMs) {
     const size = Math.ceil(cur.length / n);
@@ -298,25 +350,30 @@ const seconds = Number(opt("seconds") ?? 3);
 console.log(`tables-random: seed ${master}${only !== null ? ` case ${only}` : ""}（重放：node test/tables-random.ts --seed=${master} --case=<案子号>）`);
 const t0 = performance.now();
 let cases = 0, opsRun = 0;
-let red: { k: number; r: Red; ops: RandOp[] } | null = null;
+let red: { k: number; r: Red; ops: RandOp[]; quota: number | undefined } | null = null;
+let evictedTotal = 0;
 for (let k = only ?? 0; ; k++) {
   if (only === null && performance.now() - t0 > seconds * 1000) break;
   if (only !== null && k > only) break;
   const rng = new Rng(caseSeed(master, k));
   const n = 20 + rng.int(rng.chance(0.2) ? 600 : 180);
+  const quota = rng.chance(0.25) ? 500 + rng.int(rng.chance(0.5) ? 4000 : 60000) : undefined;
   const out: RandOp[] = [];
-  const r = runCase([], { rng, n, out });
+  const r = runCase([], quota, { rng, n, out });
   cases++; opsRun += out.length;
-  if (r) { red = { k, r, ops: out }; break; }
+  // 这个案子结束时丢过几步（配额小的案子）
+  evictedTotal += lastEvicted;
+  if (r) { red = { k, r, ops: out, quota }; break; }
 }
 const secs = ((performance.now() - t0) / 1000).toFixed(1);
 if (!red) {
   console.log(`tables-random: 绿 · ${cases} 个案子 · ${opsRun} 步 · ${secs} 秒`);
+  console.log(`  走到的：进栈 ${seen.pushed} · 落定没进栈 ${seen.notPushed} · 撤销 ${seen.undo} · 重做 ${seen.redo} · 翻到一半出错翻回去 ${seen.flipRolledBack} · 存盘 ${seen.save} · 没改过的时刻 ${seen.cleanAfterSave}（存盘那一下以外）· 配额丢步 ${evictedTotal} · 比过的变动清单 ${seen.changesChecked}`);
 } else {
   console.log(`tables-random: 红 · seed ${master} case ${red.k} · 第 ${red.r.at} 步 · [${red.r.tag}] ${red.r.msg}`);
-  const short = shrink(red.ops, red.r.tag, 20000);
-  const again = runCase(short);
-  console.log(`缩到 ${short.length} 步（准备 = 攻击清单的 SETUP）：[${again?.tag}] ${again?.msg}`);
+  const short = shrink(red.ops, red.quota, red.r.tag, 20000);
+  const again = runCase(short, red.quota);
+  console.log(`缩到 ${short.length} 步（准备 = 攻击清单的 SETUP；撤销栈配额 ${red.quota ?? "默认"}）：[${again?.tag}] ${again?.msg}`);
   for (const op of short) console.log(`  ${show(op)},`);
   argv.exitCode = 1;
 }

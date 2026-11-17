@@ -12,6 +12,11 @@
 //   一代 = 开一步、或者退回一次。新的一代里位图自动作废，日志的缓冲区复用。
 // · 这一代新加的列、新加的加工件里的表：不扣（退回时整个拿掉）。
 // · 撤销 / 重做 / 退回 / 取消 都走 _swapCells / _swapStructure：把记录里的值和表里的值对调，被几处指着、空位、end、count 跟着改。
+// · 计数（刀 2，施工单第六节）：列、表、加工件、整个文件各一个，只增不减。取的是文件的钟（一个只增的数）：写的那一刻、对调的那一刻
+//   把钟往前拨一格，记到动了的列、这张表、这个加工件上（整个文件那一个由 Doc 记，工作台的加工件不算进去）。
+//   「活着」变了（加行、删行、复活）= 这张表每一列都算变了。拿视图的那一刻算一次，之后经视图的写不再算（一帧一次）。
+// · 视图（第十四节红四）：拿了可写的视图之后，这张表只许经这个视图写；经别的路写了任何东西（加行、删行、单格写、设成没有、
+//   一次交一批值、加列、删列、再拿一个视图），之前交出去的视图全部失效。写之前查不过、当场抛的那一下没写，视图不失效。
 // 本文件只 import ./decl.ts；和 doc.ts 之间只经 TablesHost 这个接口（不互相 import）。
 
 import {
@@ -47,6 +52,8 @@ export interface TablesHost {
   _noteTouch(v: TouchView): void;
   /** 开发模式：表长大时换下的数组（下一次发布时查有没有人还往里写）。 */
   _retire(t: Table, column: string, arr: Store): void;
+  /** 计数：文件的钟往前拨一格，记到这个加工件上（不是工作台的话整个文件那一个也记），返回钟的读数。 */
+  _tick(p: Piece): number;
 }
 
 const EMPTY_INTS: readonly number[] = Object.freeze([] as number[]);
@@ -72,6 +79,8 @@ export class Column {
   target: Table | null = null;
   active = true;
   cap = 0;
+  /** 计数：最后一次变的时候文件的钟（只增）。 */
+  version = 0;
   // 这一代的日志（第一次碰一格时的旧值）。缓冲区跨代复用，只把长度归零。
   logGen = 0;
   logLen = 0;
@@ -188,6 +197,9 @@ export class Piece {
   readonly bytes: Uint8Array | null = null;
   /** @internal 在不在文件里（撤销把它拿掉 / 放回来时改）。 */ _live = false;
   /** @internal */ readonly _bornGen: number;
+  /** @internal 计数：里面任何真相最后一次变的时候文件的钟。 */ _version = 0;
+  /** 计数：里面任何真相变了就往前走（只增）。存盘时「只重写变了的块」看它。 */
+  get version(): number { return this._version; }
 
   constructor(id: string, kind: string, decls: readonly TableDecl[], host: TablesHost, bornGen: number) {
     if (typeof id !== "string" || !id) throw new Error("piece id must be a non-empty string");
@@ -198,6 +210,12 @@ export class Piece {
     for (const d of decls) m.set(d.name, new Table(d, this, host, bornGen));
     this.tables = m;
     for (const t of m.values()) t._resolveRefs();
+  }
+  /** @internal 这份加工件的表一共占多少字节（撤销记录攥着整份时，配额按它算）。 */
+  _heldBytes(): number {
+    let n = 0;
+    for (const t of this.tables.values()) for (const c of t._allColumns()) n += (c.data ? c.data.byteLength : 0) + (c.vals ? c.vals.length * 16 : 0) + (c.has ? c.has.byteLength : 0);
+    return n;
   }
 }
 
@@ -216,6 +234,7 @@ export class Table {
   /** @internal */ _guidCol: Column | null = null;
   /** @internal */ _refCols: Column[] = [];
   /** @internal 被几处指着；只有被指着的表才有。 */ _rc: Int32Array | null = null;
+  /** @internal 计数：这张表最后一次变的时候文件的钟。 */ _version = 0;
   // 空位：两层位图，1 = 空位（死了 ∧ 没人指着）。_freeHint = 下界（它前面的字都是 0）。
   private _free0 = new Uint32Array(0);
   private _free1 = new Uint32Array(0);
@@ -268,6 +287,10 @@ export class Table {
 
   get end(): number { return this._end; }
   get count(): number { return this._count; }
+  /** 计数：这张表任何东西变了就往前走（只增；取文件的钟）。 */
+  get version(): number { return this._version; }
+  /** 计数：这一列变了就往前走（只增）。「活着」变了（加行、删行）每一列都算变了。 */
+  columnVersion(name: string): number { return this._mustCol(name).version; }
   alive(row: number): boolean { return row >= 0 && row < this._cap && this._aliveCol.data![row] === 1; }
   hasColumn(name: string): boolean { return this._byName.has(name); }
   get columns(): readonly ColumnDecl[] { return this._cols.map((c) => c.decl); }
@@ -314,6 +337,7 @@ export class Table {
     }
     const r = this._lowestFree();
     this._invalidateViews();
+    this._bumpAll();
     this._ensureCap(r + 1);
     this._fixEnd();
     // 整行扣下（旧值没有意义，只是让这一行在记录里占位：重做让它复活时，值从记录里来——第十三节红一）。
@@ -334,6 +358,7 @@ export class Table {
     this._host._gate(step, this);
     if (!this.alive(row)) throw new Error(`table ${this.name}: row ${row} is not alive`);
     this._invalidateViews();
+    this._bumpAll();
     for (let i = 0; i < this._cols.length; i++) this._capture(this._cols[i], row);
     this._capture(this._aliveCol, row);
     this._writeAlive(row, 0);
@@ -347,6 +372,8 @@ export class Table {
     if (!this.alive(row)) throw new Error(`table ${this.name}: row ${row} is not alive`);
     if (c === this._guidCol && (value === null || value === undefined)) throw new Error(`table ${this.name}: guid cannot be empty`);
     const n = this._norm(c, value);
+    this._invalidateViews();
+    this._bump(c);
     this._capture(c, row);
     this._writeCell(c, row, n);
   }
@@ -368,6 +395,8 @@ export class Table {
         if (c.isRef && !this._targetAlive(c, x)) throw new Error(`table ${this.name} column ${name} row ${r}: ${x} is not a live row of ${c.decl.ref}`);
       }
     }
+    this._invalidateViews();
+    this._bump(c);
     for (let i = 0; i < n; i++) {
       const r = rows[i];
       this._capture(c, r);
@@ -394,6 +423,7 @@ export class Table {
       if (c.has && !c.has[r]) throw new Error(`table ${this.name} column ${name}: touch row ${r} has no value (set it first)`);
     }
     this._invalidateViews();
+    this._bump(c);
     if (!this._stampArr || this._stampArr.length < this._cap) { const s = new Int32Array(this._cap); if (this._stampArr) s.set(this._stampArr); this._stampArr = s; }
     const stamp = ++this._stampN;
     const st = this._stampArr;
@@ -435,6 +465,7 @@ export class Table {
     this._rebuildIndex();
     if (c.isRef) this._bindRef(c);
     this._invalidateViews();
+    this._bump(c);
   }
 
   /** 删一列：整列交给记录（不拷）。不存在 = 当场抛；guid 删不了。是 ref 列的话，被它指着的行的数跟着减。 */
@@ -448,6 +479,7 @@ export class Table {
     this._cols = this._cols.filter((x) => x !== c);
     this._rebuildIndex();
     this._invalidateViews();
+    this._bump(c);
   }
 
   // ───────────── 查值、规整 ─────────────
@@ -622,6 +654,7 @@ export class Table {
   _swapCells(c: Column, rows: Int32Array, num: Store | null, vals: unknown[] | null, has: Uint8Array | null, n: number): void {
     if (c.cap < this._cap && c.active) c.ensure(this._cap);
     const isAlive = c === this._aliveCol;
+    if (n > 0) { if (isAlive) this._bumpAll(); else this._bump(c); }
     const w = c.width;
     for (let i = 0; i < n; i++) {
       const r = rows[i];
@@ -642,9 +675,11 @@ export class Table {
   _swapStructure(other: Column[]): Column[] {
     const cur = this._cols;
     const keep = new Set(other), had = new Set(cur);
-    for (const c of cur) if (!keep.has(c)) this._setActive(c, false);
+    const v = this._host._tick(this.piece);
+    this._version = v;
+    for (const c of cur) if (!keep.has(c)) { this._setActive(c, false); c.version = v; }
     this._cols = other;
-    for (const c of other) if (!had.has(c)) { c.ensure(this._cap); this._setActive(c, true); if (c.isRef && !c.target) this._bindRef(c); }
+    for (const c of other) if (!had.has(c)) { c.ensure(this._cap); this._setActive(c, true); if (c.isRef && !c.target) this._bindRef(c); c.version = v; }
     this._rebuildIndex();
     this._invalidateViews();
     return cur;
@@ -669,6 +704,37 @@ export class Table {
   _invalidateViews(): void {
     if (this._views.length) { for (const v of this._views) v._invalidate(); this._views = []; }
   }
+
+  // ───────────── 计数 ─────────────
+
+  /** 这一列（和这张表、这个加工件）变了：拨钟。 */
+  private _bump(c: Column): void {
+    const v = this._host._tick(this.piece);
+    this._version = v;
+    c.version = v;
+  }
+  /** @internal 新加工件里的表：表和每一列的计数从出生那一刻的钟起（同一个 id 删了又加回来，计数不倒退）。 */
+  _stampBirth(v: number): void {
+    this._version = v;
+    this._aliveCol.version = v;
+    for (const c of this._cols) c.version = v;
+  }
+  /** 「活着」变了：这张表每一列都算变了。 */
+  private _bumpAll(): void {
+    const v = this._host._tick(this.piece);
+    this._version = v;
+    this._aliveCol.version = v;
+    for (const c of this._cols) c.version = v;
+  }
+
+  /** @internal 变动清单去重用：这一行在第 stamp 次清单里标过没有（标过 = false；没标过 = 标上、true）。 */
+  _markRow(r: number, stamp: number): boolean {
+    if (!this._markArr || this._markArr.length < this._cap) { const m = new Int32Array(this._cap); if (this._markArr) m.set(this._markArr); this._markArr = m; }
+    if (this._markArr[r] === stamp) return false;
+    this._markArr[r] = stamp;
+    return true;
+  }
+  private _markArr: Int32Array | null = null;
 
   // ───────────── 空位、长大 ─────────────
 

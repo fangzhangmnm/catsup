@@ -10,36 +10,54 @@
 // 「忘了记账」四层（刀 0 回答第 4 问）：① 写只经表的方法，第一句问 _gate；② 读出去的整列类型上只读（Numbers）；
 // ③ 成批改的视图是句柄，一段结束就失效；④ 开发模式：每次发布和每次开新的一步时和影子逐格比（这里），表长大时换下的数组也查。
 //
-// 落定前查（第十二节第 1、5 条）：这一步死掉的行没人指着；经成批改写过的格不是 NaN。查不过 = CommitRefusedError，这一步只剩取消。
-// 刀 2 再加：计数、内容号和「改过了」、每一步的变动清单、配额、整步事务、host 跟着撤销走。
+// 落定前查（第十二节第 1、5 条；第十四节红四）：这一步死掉的行没人指着；经成批改碰过的格不是 NaN，标成「没有」的值是 0。
+//   查不过 = CommitRefusedError，这一步只剩取消。
+//
+// 刀 2（施工单第六节、第十二节第 3 条）：
+// · 计数：文件的钟（_clock）。表的每次写、每次对调拨一格，记到列、表、加工件上；整个文件那一个（version）不算工作台。
+// · 一步进不进栈：写了表（封出来的记录不空），或者上层落定时说这一步算数（counts）。两样都没有 = 不进栈。
+// · 内容号：只有碰过工作台以外的加工件的步才换一个新的；撤销回到那一步之前的、重做回到那一步之后的。改过了 = 现在的 ≠ 存盘时记下的。
+// · host：开一步时交来一份、落定时再交一份；撤销交回前一份，重做交回后一份。底座不看它。
+// · 变动清单（changes.ts）：落定、取消、退回、撤销、重做各发一份（onChanges），也是这几个方法的返回值。
+// · 撤销、重做整步：组件里一张表一张表地翻，中间出错就把翻过的翻回去，再抛（时间线报 StepFlipError，什么都没动）。
+//   只给测试用的出错口子 testFault 就插在每张表翻之前（第 18 条）。
 
 import { Workpiece, WriteRefusedError, type CollectorComponent, type WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
 import { HostedSteps } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
 import type { TableDecl } from "./decl.ts";
 import { Piece, type Column, type Issue, type Table, type TablesHost, type TouchView } from "./table.ts";
-import { Timeline, type TimelineDocHooks } from "./timeline.ts";
+import { Timeline, StepFlipError, type Command, type StepMeta, type TimelineDocHooks } from "./timeline.ts";
+import { emptyChanges, piecesDiff, sameOld, tableChanges, type Changes, type OldCells, type TableChanges } from "./changes.ts";
 
 export { WriteRefusedError };
+export type { Command };
 
-/** 指令的描述：给复现和脚本用，不是真相。参数要能写成 JSON。 */
-export interface Command { readonly name: string; readonly args?: unknown }
+/** 底座只认这一种加工件的分类：工作台（选区这类）。碰它的步不换内容号，整个文件的计数也不算它。 */
+export const WORKBENCH_KIND = "workbench";
 
 export interface DocOptions {
   /** 开发和测试：每次发布、每次开新的一步时做影子比对（答 4 第 4 层）。正式运行关。 */
   readonly devChecks: boolean;
   /** 内核的令牌泄漏报警（令牌没落定 / 取消就被回收）。不给 = 内核默认（console.error）。 */
   readonly onTokenLeak?: (label?: string) => void;
+  /** 撤销记录的配额（字节）。不给 = 128 MB（三维现在的数）。 */
+  readonly quotaBytes?: number;
+  /** 只给测试用的出错口子（第 18 条）：撤销 / 重做时，每张表翻之前调；抛 = 「这张表出错了」。正式运行永远不给。 */
+  readonly testFault?: (where: { kind: "undo" | "redo"; table: string; nth: number }) => void;
 }
 
 export interface CommitProblem {
   readonly piece: string;
   readonly table: string;
   readonly row: number;
-  readonly why: "still-referenced" | "nan";
+  readonly why: "still-referenced" | "nan" | "has-but-value";
   readonly column?: string;
 }
 
-/** 落定被拒：这一步删掉的行还被指着，或者经成批改写进了不是数的值。表原样不动，这一步只剩取消。 */
+/** 翻到一半出错、已经翻回去了（内部用，时间线换成 StepFlipError）。 */
+class FlipRolledBack extends Error { readonly inner: unknown; constructor(inner: unknown) { super("rolled back"); this.inner = inner; } }
+
+/** 落定被拒：这一步删掉的行还被指着，或者经成批改写进了不是数的值、标成「没有」的格里写了值。表原样不动，这一步只剩取消。 */
 export class CommitRefusedError extends Error {
   readonly problems: readonly CommitProblem[];
   constructor(problems: readonly CommitProblem[]) {
@@ -80,12 +98,15 @@ export class Step<H = unknown> {
   get state(): "open" | "refused" | "closed" { return this._state; }
   /** 一步里的又一条指令（描述）。 */
   note(command: Command): void { this._doc._mustOpen(this, "note"); checkCommand(command); this.commands.push(command); }
-  /** 退回这一步开始时的样子，令牌还开着（拖动的每一帧）。 */
-  rewind(): void { this._doc._rewind(this); }
-  /** 落定，进时间线。写了表、或者 counts（上层明说这一步算数）→ 进栈；都没有 → 不进栈。 */
-  commit(opts?: { counts?: boolean; label?: string }): void { this._doc._commit(this, opts); }
-  /** 取消：退回去，不留痕迹，令牌关掉。落定被拒之后也走这里。 */
-  cancel(): void { this._doc._cancel(this); }
+  /** 退回这一步开始时的样子，令牌还开着（拖动的每一帧）。返回（也发布）这一下的变动清单。 */
+  rewind(): Changes { return this._doc._rewind(this); }
+  /**
+   * 落定，进时间线。写了表、或者 counts（上层明说这一步算数，比如选区变了）→ 进栈；都没有 → 不进栈。
+   * hostAfter = 撤销之后再重做时交回去的那一份。返回（也发布）这一步的变动清单。
+   */
+  commit(opts?: { counts?: boolean; label?: string; hostAfter?: H }): Changes { return this._doc._commit(this, opts); }
+  /** 取消：退回去，不留痕迹，令牌关掉。落定被拒之后也走这里。返回（也发布）这一下的变动清单。 */
+  cancel(): Changes { return this._doc._cancel(this); }
 }
 
 function checkCommand(c: Command): void {
@@ -99,7 +120,7 @@ interface TableShadow { cap: number; cols: Map<Column, ColShadow> }
 export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** @internal 现在是第几代（开一步、退回一次各加一）。 */ _gen = 1;
   /** @internal */ readonly _devChecks: boolean;
-  readonly timeline: Timeline;
+  readonly timeline: Timeline<H>;
   /** 写门：照画画内核，按指令名问（以后修改锁接这里）。返回原因 = 不让。 */
   writeGate: ((commandName: string) => string | null) | null = null;
 
@@ -117,17 +138,28 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   // 开发模式
   private _shadow = new Map<Table, TableShadow>();
   private _retired: { t: Table; column: string; arr: Store; copy: Store }[] = [];
+  // 计数、内容号、清单（刀 2）
+  private _clock = 0;
+  private _version = 0;
+  private _contentId = 0;
+  private _contentSeq = 0;
+  private _savedContent = 0;
+  private _listeners: ((c: Changes) => void)[] = [];
+  private _testFault: DocOptions["testFault"];
+  private _flipDir: "undo" | "redo" | null = null;
+  private _flipChanges: Changes | null = null;
 
   constructor(opts: DocOptions) {
     this._devChecks = !!opts.devChecks;
-    this.timeline = new Timeline(this);
+    this._testFault = opts.testFault;
+    this.timeline = new Timeline<H>(this, opts.quotaBytes ?? 128 * 1024 * 1024);
     const hosted = new HostedSteps(this.timeline);
     this.timeline._bind(hosted);
     this._comp = {
       kind: "tables",
       sealRecord: () => { const r = this._sealed; this._sealed = null; return r; },
       swapRecord: (rec) => this._applyRecord(rec as TablesRecord),
-      recordBytes: (rec) => recordBytes(rec as TablesRecord),
+      recordBytes: (rec) => recordBytes(rec as TablesRecord, this._pieces),
       disposeRecord: () => { /* 记录里只有数组，交给 GC */ },
     };
     this._wp = new TablesWorkpiece(this._comp, hosted, opts.onTokenLeak);
@@ -148,6 +180,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     const m = new Map(this._pieces);
     m.set(id, p);
     this._setPieces(m);
+    for (const t of p.tables.values()) t._stampBirth(p._version);
     return p;
   }
   /** 删一个加工件：整份交给记录（不拷）。 */
@@ -163,9 +196,53 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     if (this._piecesGen !== this._gen) { this._piecesGen = this._gen; this._piecesAtGenStart = this._pieces; }
   }
   private _setPieces(m: Map<string, Piece>): void {
-    for (const p of this._pieces.values()) if (!m.has(p.id) || m.get(p.id) !== p) { p._live = false; for (const t of p.tables.values()) t._invalidateViews(); }
-    for (const p of m.values()) p._live = true;
+    for (const p of this._pieces.values()) if (!m.has(p.id) || m.get(p.id) !== p) { p._live = false; this._tick(p); for (const t of p.tables.values()) t._invalidateViews(); }
+    for (const p of m.values()) if (!p._live) { p._live = true; this._tick(p); }
     this._pieces = m;
+  }
+
+  // ───────────── 计数、内容号、清单（刀 2）─────────────
+
+  /** @internal 文件的钟往前拨一格，记到这个加工件上；不是工作台的话整个文件那一个也记。 */
+  _tick(p: Piece): number {
+    const v = ++this._clock;
+    p._version = v;
+    if (p.kind !== WORKBENCH_KIND) this._version = v;
+    return v;
+  }
+  /** 整个文件的计数（只增；工作台的加工件不算）。 */
+  get version(): number { return this._version; }
+  /** 内容号：只有碰过工作台以外的加工件的步才换；撤销、重做回到哪一步就是那一步的内容号。 */
+  get contentId(): number { return this._contentId; }
+  /** 改过了 = 现在的内容号 ≠ 存盘时记下的。 */
+  isDirty(): boolean { return this._contentId !== this._savedContent; }
+  /** 存盘之后调：记下现在的内容号。有一步开着 = 抛（开着的那一步还没落定，存下来的不是哪一个内容号）。 */
+  markSaved(): void {
+    if (this._open) throw new Error(`markSaved while a step is open (${this._open.command.name}); commit or cancel it first`);
+    this._savedContent = this._contentId;
+  }
+  /** 每次发布都发（落定、取消、退回、撤销、重做）。返回 = 不再听。 */
+  onChanges(cb: (c: Changes) => void): () => void {
+    this._listeners.push(cb);
+    return () => { this._listeners = this._listeners.filter((x) => x !== cb); };
+  }
+  private _publish(c: Changes): void { for (const l of this._listeners.slice()) l(c); }
+
+  /** 这一段（开一步或上一次退回之后，到现在）的清单：旧值 = 这一代的日志。reverse = 退回、取消（先算、再对调回去）。 */
+  private _segmentChanges(why: Changes["why"], reverse: boolean): Changes {
+    const g = this._gen;
+    const before = this._piecesGen === g && this._piecesAtGenStart ? this._piecesAtGenStart : this._pieces;
+    const pd = piecesDiff(before, this._pieces);
+    const was = new Set(before.values());
+    const tables = new Map<Table, TableChanges>();
+    for (const t of this._tablesThisGen()) {
+      if (!t.piece._live || !was.has(t.piece)) continue;
+      const olds: OldCells[] = [];
+      for (const c of t._touchedCols) if (c.logGen === g && c.logLen) olds.push(logOf(c));
+      const tc = tableChanges(t, olds, t._structGen === g ? t._colsAtGenStart : null, reverse);
+      if (tc) tables.set(t, tc);
+    }
+    return { why, tables, piecesAdded: reverse ? pd.removed : pd.added, piecesRemoved: reverse ? pd.added : pd.removed };
   }
 
   // ───────────── 一步 ─────────────
@@ -235,39 +312,57 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   }
 
   /** @internal */
-  _rewind(step: Step<H>): void {
+  _rewind(step: Step<H>): Changes {
     this._mustOpen(step, "rewind");
+    const ch = this._segmentChanges("rewind", true);
     this._rollback();
     this._newGen();
     if (this._devChecks) this._devCompare("rewind", false);
+    this._publish(ch);
+    return ch;
   }
 
   /** @internal */
-  _cancel(step: Step<H>): void {
+  _cancel(step: Step<H>): Changes {
     if (step._doc !== this || this._open !== step || step._state === "closed") throw new Error("cancel: the step is closed (committed or cancelled)");
+    const ch = this._segmentChanges("cancel", true);
     this._rollback();
     step._token.cancel();
     step._state = "closed";
     this._open = null;
     if (this._devChecks) this._devCompare("cancel", false);
+    this._publish(ch);
+    return ch;
   }
 
   /** @internal */
-  _commit(step: Step<H>, opts?: { counts?: boolean; label?: string }): void {
+  _commit(step: Step<H>, opts?: { counts?: boolean; label?: string; hostAfter?: H }): Changes {
     this._mustOpen(step, "commit");
     const problems = this._commitProblems();
     if (problems.length) { step._state = "refused"; throw new CommitRefusedError(problems); }
     if (this._devChecks) this._devCompare("commit", true);
+    const ch = this._segmentChanges("commit", false);
     const label = opts?.label ?? step.command.name;
+    const before = this._piecesGen === this._gen && this._piecesAtGenStart ? this._piecesAtGenStart : this._pieces;
     const rec = this._seal(!!opts?.counts);
-    if (rec && !step._kernelTouched) { this._wp._componentWrite(this._comp); step._kernelTouched = true; }
+    let contentAfter = this._contentId;
+    if (rec) {
+      const touches = recordTouchesDoc(rec, before, this._pieces);
+      if (touches) contentAfter = ++this._contentSeq;
+      const meta: StepMeta<H> = { label, commands: step.commands.slice(), hostBefore: step.hostBefore, hostAfter: opts?.hostAfter, touchesDoc: touches, contentBefore: this._contentId, contentAfter };
+      this.timeline._expect(meta);
+      if (!step._kernelTouched) { this._wp._componentWrite(this._comp); step._kernelTouched = true; }
+    }
     this._sealed = rec;
-    step._token.commit({ label });
-    this._sealed = null;
+    try { step._token.commit({ label }); }
+    finally { this._sealed = null; this.timeline._expect(null); }
+    this._contentId = contentAfter;
     this._endSegment();
     step._state = "closed";
     this._open = null;
     if (this._devChecks) this._devRefresh();
+    this._publish(ch);
+    return ch;
   }
 
   /** 落定前查：这一步死掉的行没人指着（第十二节第 1 条）；经成批改写过的格不是 NaN（第 5 条）。代价只随这一步碰过的涨。 */
@@ -284,12 +379,17 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
       if (p._bornGen !== g) continue;
       for (const t of p.tables.values()) for (let r = 0; r < t._cap; r++) if (!t.alive(r) && t.refCount(r) > 0) out.push({ piece: p.id, table: t.name, row: r, why: "still-referenced" });
     }
+    // 经成批改碰过的格（第十二节第 5 条、第十四节红四）：不是 NaN；标成「没有」的值必须是 0（拦手里留着裸数组绕过去写的）。
     for (const v of this._touches) {
       const t = v._table, c = v._col;
       if (!c.active || !t.piece._live) continue;
-      const d = c.data!, w = c.width;
+      const d = c.data!, w = c.width, has = c.has;
       for (const r of v.rows) {
         if (!t.alive(r)) continue;
+        if (has && has[r] !== 1) {
+          for (let k = 0; k < w; k++) if (!Object.is(d[r * w + k], 0)) { out.push({ piece: t.piece.id, table: t.name, row: r, column: c.name, why: "has-but-value" }); break; }
+          continue;
+        }
         for (let k = 0; k < w; k++) if (!Number.isFinite(d[r * w + k])) { out.push({ piece: t.piece.id, table: t.name, row: r, column: c.name, why: "nan" }); break; }
       }
     }
@@ -319,6 +419,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
       const crs: CellRec[] = [];
       for (const c of t._touchedCols) {
         if (c.logGen !== g || c.logLen === 0) continue;
+        const log = logOf(c);
         const keep: number[] = [];
         for (let i = 0; i < c.logLen; i++) {
           const r = c.logRows[i];
@@ -327,7 +428,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
             if (old !== 1 && now !== 1) continue;
             if (old !== now) { keep.push(i); continue; }
           }
-          if (sameAsLog(c, i, r)) continue;
+          if (sameOld(c, log, i, r)) continue;
           keep.push(i);
         }
         if (keep.length) { crs.push(copyEntries(c, keep)); cells += keep.length; }
@@ -339,16 +440,48 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     return { pieces, tables: recs, counts, cells };
   }
 
-  /** 内核翻步时调（撤销 = 对调一次，重做 = 再对调一次）。 */
+  /**
+   * 内核翻步时调（撤销 = 对调一次，重做 = 再对调一次）。整步：一张表一张表地翻，中间出错就把翻过的按相反的顺序再对调一次
+   * （对调自反 = 翻回去），然后抛 FlipRolledBack——内核的游标不动，时间线报 StepFlipError。翻完算这一下的变动清单。
+   */
   private _applyRecord(rec: TablesRecord): TablesRecord {
-    if (rec.pieces) { const cur = this._pieces; this._setPieces(rec.pieces); rec.pieces = cur; }
+    const dir = this._flipDir;
+    const before = this._pieces;
+    const done: TableRec[] = [];
+    let piecesSwapped = false;
+    try {
+      if (rec.pieces) { const cur = this._pieces; this._setPieces(rec.pieces); rec.pieces = cur; piecesSwapped = true; }
+      for (let i = 0; i < rec.tables.length; i++) {
+        const tr = rec.tables[i];
+        if (dir && this._testFault) this._testFault({ kind: dir, table: `${tr.table.piece.id}/${tr.table.name}`, nth: i });
+        flipTable(tr, false);
+        done.push(tr);
+      }
+    } catch (e) {
+      try {
+        for (let i = done.length - 1; i >= 0; i--) flipTable(done[i], true);
+        if (piecesSwapped) { const cur = this._pieces; this._setPieces(rec.pieces!); rec.pieces = cur; }
+      } catch (e2) {
+        throw new Error(`undo/redo failed part way and rolling it back failed too; the tables are not trustworthy (${e2 instanceof Error ? e2.message : String(e2)})`);
+      }
+      throw new FlipRolledBack(e);
+    }
+    if (dir) this._flipChanges = this._recordChanges(dir, rec, before);
+    return rec;
+  }
+
+  /** 翻完一份记录之后：记录里放的是翻之前的值（同形的旧值），拿它对现在。 */
+  private _recordChanges(why: "undo" | "redo", rec: TablesRecord, before: ReadonlyMap<string, Piece>): Changes {
+    const pd = piecesDiff(before, this._pieces);
+    const was = new Set(before.values());
+    const tables = new Map<Table, TableChanges>();
     for (const tr of rec.tables) {
       const t = tr.table;
-      if (tr.cols) tr.cols = t._swapStructure(tr.cols);
-      for (const cr of tr.cells) t._swapCells(cr.col, cr.rows, cr.num, cr.vals, cr.has, cr.n);
-      t._fixEnd();
+      if (!t.piece._live || !was.has(t.piece)) continue;
+      const tc = tableChanges(t, tr.cells, tr.cols, false);
+      if (tc) tables.set(t, tc);
     }
-    return rec;
+    return { why, tables, piecesAdded: pd.added, piecesRemoved: pd.removed };
   }
 
   // ───────────── 时间线要的 ─────────────
@@ -356,8 +489,29 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** @internal */ _assertNoOpenStep(what: "undo" | "redo"): void {
     if (this._open) throw new Error(`${what} while a step is open (${this._open.command.name}); commit or cancel it first`);
   }
-  /** @internal */ _devBeforeFlip(): void { if (this._devChecks) this._devCompare("undo/redo", false); }
-  /** @internal */ _devAfterFlip(): void { if (this._devChecks) this._devRefresh(); }
+  /** @internal */
+  _flip(dir: "undo" | "redo", run: () => void): Changes {
+    if (this._devChecks) this._devCompare(dir, false);
+    this._flipDir = dir;
+    this._flipChanges = null;
+    try { run(); }
+    catch (e) {
+      if (e instanceof FlipRolledBack) {
+        if (this._devChecks) this._devCompare(`${dir} rolled back`, false);
+        throw new StepFlipError(dir, e.inner);
+      }
+      throw e;
+    } finally { this._flipDir = null; }
+    const ch = this._flipChanges ?? emptyChanges(dir);
+    this._flipChanges = null;
+    return ch;
+  }
+  /** @internal */
+  _afterFlip(contentId: number, changes: Changes): void {
+    this._contentId = contentId;
+    if (this._devChecks) this._devRefresh();
+    this._publish(changes);
+  }
 
   // ───────────── 开发模式的影子比对（答 4 第 4 层）─────────────
 
@@ -421,7 +575,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
 
   /** 测试用：下一次撤销 / 重做要翻的那一步的记录里有多少（格数、几张表、几处换了列）。没有 = null。 */
   debugRecordStats(dir: "undo" | "redo"): { cells: number; tables: number; structure: number; pieces: boolean; counts: boolean } | null {
-    const s = this.timeline.peek(dir);
+    const s = this.timeline._peekKernel(dir);
     if (!s) return null;
     const rec = s.entries.find((e) => e.c === this._comp)?.data as TablesRecord | undefined;
     if (!rec) return null;
@@ -445,22 +599,24 @@ function sameMap(a: Map<string, Piece>, b: Map<string, Piece>): boolean {
     if (x.value[0] !== y.value[0] || x.value[1] !== y.value[1]) return false;
   }
 }
-/** 日志第 i 条（旧值）和这一格现在的值一样不一样（数按位比：−0 ≠ 0）。 */
-function sameAsLog(c: Column, i: number, r: number): boolean {
-  if (c.has && c.logHas![i] !== c.has[r]) return false;
-  if (c.numeric) {
-    const w = c.width, d = c.data!, l = c.logNum!;
-    for (let k = 0; k < w; k++) if (!Object.is(l[i * w + k], d[r * w + k])) return false;
-    return true;
+/** 一列这一代的日志，当成一串旧值。 */
+function logOf(c: Column): OldCells { return { col: c, n: c.logLen, rows: c.logRows, num: c.logNum, vals: c.logVals, has: c.logHas }; }
+/** 翻一张表的记录；back = 按相反的顺序再翻一次（翻回去）。 */
+function flipTable(tr: TableRec, back: boolean): void {
+  const t = tr.table;
+  if (!back) {
+    if (tr.cols) tr.cols = t._swapStructure(tr.cols);
+    for (const cr of tr.cells) t._swapCells(cr.col, cr.rows, cr.num, cr.vals, cr.has, cr.n);
+  } else {
+    for (let i = tr.cells.length - 1; i >= 0; i--) { const cr = tr.cells[i]; t._swapCells(cr.col, cr.rows, cr.num, cr.vals, cr.has, cr.n); }
+    if (tr.cols) tr.cols = t._swapStructure(tr.cols);
   }
-  const a = c.logVals![i], b = c.vals![r];
-  if (a === b) return true;
-  if (c.type === "ints") {
-    const x = a as readonly number[], y = b as readonly number[];
-    if (x.length !== y.length) return false;
-    for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return false;
-    return true;
-  }
+  t._fixEnd();
+}
+/** 这一步碰没碰工作台以外的加工件（写了它的表，或者加了 / 删了它）。 */
+function recordTouchesDoc(rec: TablesRecord, before: ReadonlyMap<string, Piece>, after: ReadonlyMap<string, Piece>): boolean {
+  for (const tr of rec.tables) if (tr.table.piece.kind !== WORKBENCH_KIND) return true;
+  if (rec.pieces) { const pd = piecesDiff(before, after); for (const p of [...pd.added, ...pd.removed]) if (p.kind !== WORKBENCH_KIND) return true; }
   return false;
 }
 function copyEntries(c: Column, keep: number[]): CellRec {
@@ -479,8 +635,17 @@ function copyEntries(c: Column, keep: number[]): CellRec {
   }
   return { col: c, n, rows, num, vals, has };
 }
-function recordBytes(rec: TablesRecord): number {
+/**
+ * 一份记录占多少字节（配额看它）。加工件整份进出的：记录手里攥着整份（删掉的那份只活在记录里；加进来的那份撤销之后也是），
+ * 按两边不一样的那几份的全部列算——不算的话删一大份几何在配额眼里是白拿的（刀 2 补的）。
+ */
+function recordBytes(rec: TablesRecord, live: ReadonlyMap<string, Piece>): number {
   let sum = 0;
+  if (rec.pieces) {
+    const a = new Set(rec.pieces.values()), b = new Set(live.values());
+    for (const p of a) if (!b.has(p)) sum += p._heldBytes();
+    for (const p of b) if (!a.has(p)) sum += p._heldBytes();
+  }
   for (const tr of rec.tables) {
     for (const cr of tr.cells) sum += cr.rows.byteLength + (cr.num ? cr.num.byteLength : 0) + (cr.vals ? cr.vals.length * 16 : 0) + (cr.has ? cr.has.byteLength : 0);
     if (tr.cols) for (const c of tr.cols) if (!tr.table._cols.includes(c)) sum += c.data ? c.data.byteLength : (c.vals ? c.vals.length * 16 : 0);
