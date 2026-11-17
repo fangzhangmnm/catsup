@@ -133,7 +133,7 @@
 | `geometry` | `kind`、`coplanar_tolerance`、`draw_frame`（照第一稿，带 `.has`）、`file` | `file` 写的那个文件 |
 | `mirror` | `mode`、`axis`（照第一稿） | 没有。对称；挂在带 `geometry` 的实体上，有这一行就是有 |
 | `smooth_default` | `mode`、`angle`（照第一稿） | 没有。默认平滑；同上 |
-| `edit_settings` | 单位制、吸附长度、绝对网格、网格面、网格不画，各一列 | 没有。整份文件的设置；现在正好一行 |
+| `edit_settings` | 单位制、吸附长度、绝对网格、网格面、网格不画，各一列 | 没有。整份文件的设置；现在正好一行。**没定**：user 说设置算不算组件他态度暧昧，可能整个归工作台（总账 2.80） |
 | `material` | `color`、`color_texture`、`color_texture.has` | 没有 |
 | `layer` | `visible` | 没有 |
 | `texture` | `value`、`content`、`media_type`、`size`、`size.has`、`uv_layout`、`uv_layout.has`、`file` | `file` 写的那个文件 |
@@ -172,7 +172,7 @@
 7. 「资源不许有父亲」是它的特征，不是定义。定义是：它是被别的实体拿来用的（user，1.43）。
 8. 没人摆的场景不是孤儿（定，1.65）：创建是明着的动作，删也只能明着删。它列在场景的下拉里。
 9. 一起有、一起没有的几列是单独一种组件，不用共用的 `.has`（提案，2.79）。`mirror`、`smooth_default` 只挂在带 `geometry` 的实体上。
-10. `edit_settings` 现在整份文件正好一行；带着它的实体住在 `common`，没有父亲，不带别的组件（提案，2.79）。
+10. `edit_settings` 现在整份文件正好一行；带着它的实体住在 `common`，没有父亲，不带别的组件（提案，2.79；没定，见 2.80）。
 
 ## 七之二、摆一棵树（预制体）的规矩（提案）
 
