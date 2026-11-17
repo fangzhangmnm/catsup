@@ -8,6 +8,7 @@
 > edited by Claude Fable 5.2 2026-11-17：没人摆的场景也是一个世界、不是孤儿（user 定，总账 1.65）。
 > edited by Claude Fable 5.2 2026-11-17：对称、默认平滑拆成单独的组件；整份文件的设置和尺度参考归工作台，不在清单里、也不进作品的表（user 定，1.68）；引用和「到哪为止」写进说明（提案）；总账 2.79。
 > edited by Claude Fable 5.2 2026-11-17：名单用的数组排在文件最前面；省掉的数组的说明带上类型和每行几个（施工单第二十节）。
+> edited by Claude Fable 5.2 2026-11-17：加「LOD 的最粗一档」（user 定名，总账 1.76）。
 > 状态：第三稿，取代第二稿（`20261117-file-contract-draft2.md`）。user 11-17 看过，说「这边应该没问题了」（1.56）。还没有实现；第 2 集的刀 3 照它做（施工单 `20261117-episode2-base-workorder.md` 第十六节）。
 > 没改的地方照第一稿（`20261116-file-contract-draft1.md`）：约定、压缩、几何的包里每一列怎么写。
 > 依据：总账 `20261116-foundation-requirements-ledger.md` 1.39 到 1.49、2.50 到 2.60。
@@ -142,6 +143,8 @@
 | `uv_layout` | `width`、`height`、`cells_per_meter`、`fit`、`freed.data`、`freed.end` | 没有 |
 | `script` | `file`、`language` | `scripts/` 下那个文件 |
 | 素材架 | `shelf_folder`（`parent_folder`、`.has`）、`shelf_item`（`kind`、`target`、`folder`、`.has`、`order`） | 没有 |
+
+**LOD 的最粗一档**（定概念和名字，1.76；组件叫什么、列怎么排还没定）：每份几何、每个场景、每张贴图在 `common` 里带着自己最粗的一档——几何是包围盒、点数、面数、字节数；场景是整棵树的包围盒和总量；贴图是平均色。它们是算出来的缓存：那一块每次重写时一起重算，删掉能重算，在说明里明着标成衍生的；没有它 = 不知道。做游戏的人可以往这一档里加自己聚合出来的东西（比如人口密度）。
 
 **哪里都能用的：** `name`（`text`）。只有人起了名字的实体才有这一行。没起名的不存；界面上显示它 GUID 开头的四位，现算（定，1.52）。
 
