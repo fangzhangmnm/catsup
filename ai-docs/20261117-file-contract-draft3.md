@@ -75,7 +75,7 @@
 
 **块**：`common.safetensors` 是一块，每个 `trees/<GUID>.safetensors` 是一块。每一块都是同一种摆法：
 
-- 一张实体的表：`entity.guid`（16 个字节）、`entity.absent`（真假）。
+- 一张实体的表：`entity.guid`（16 个字节）、`entity.absent`（真假）。GUID 是标准的随机 UUID，铸出来就不变。根的 GUID 和别的实体一样是随机的，不特殊（定，1.51）。
 - 若干种组件，每种一组数组，名字是 `<组件>.<列>`，每种组件有自己的行数，都有一列 `<组件>.entity`。
 
 **引用只有一种：指着本块实体的表里的一行。**
@@ -117,7 +117,7 @@
 | `script` | `file`、`language` | `scripts/` 下那个文件 |
 | 素材架 | `shelf_folder`（`parent_folder`、`.has`）、`shelf_item`（`kind`、`target`、`folder`、`.has`、`order`） | 没有 |
 
-**哪里都能用的：** `name`（`text`）。
+**哪里都能用的：** `name`（`text`）。只有人起了名字的实体才有这一行。没起名的不存；界面上显示它 GUID 开头的四位，现算（提案，总账 2.63）。
 
 做游戏的人自己定的组件是同一种东西，由他们声明，文字的（JSON）或者长数组的都行（定，1.30）。
 
