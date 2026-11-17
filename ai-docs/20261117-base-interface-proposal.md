@@ -488,3 +488,79 @@ export function runAttack(c: AttackCase): { ok: boolean; failures: readonly stri
 | 7 省列一条规矩 | 1.1 去掉 `omittable`；三 加「省列只有一条规矩」 |
 
 刀 0 第五节那 7 件待定的都定了，没有留下的。
+
+## 六、刀 1 落地（表和令牌；2026-11-17 Claude Opus 5.5 / Catsup小弟）
+
+> as-of 刀 1 提交 / 2026-11-17。这一节是施工记录：落在哪、和上面的形状哪里不一样、小弟自己定的写法、随机那一段的红。
+
+### 6.1 落在哪
+
+- `lib/tables/decl.ts`（声明和值的检查，零 import）、`table.ts`（表、列、行、空位、被几处指着、成批改的视图、自检）、`doc.ts`（Doc、一步、落定前查、封记录、开发模式的影子比对）、`timeline.ts`（刀 1 只是脚手架）、`index.ts`（出口）。
+- lib 只 import 自己和画画内核那三份（`test/tables-guard.test.ts` 守着；另一条守「不把 col() / has() 强转成可写数组」）。
+- 令牌：整个 Doc 的表合成内核的**一个**组件（kind `tables`），内核的 `Workpiece` 子类只注册它，封好的步交给内核的 `HostedSteps`，时间线当宿主。退回、取消的对调做在我们这边（令牌一直开着）；Doc 强持有开着的那一步，内核「泄漏的令牌被回收后悄悄回滚」那条路走不到。
+- 攻击清单 = `test/tables/attacks.ts`（数据），跑法 = `test/tables/attack-runner.ts`，标准测试 = `test/tables-attacks.test.ts`；随机那一段 = `node test/tables-random.ts`（不登记、不算标准测试）。
+
+### 6.2 和上面的形状不一样的地方
+
+| 哪里 | 提案 | 刀 1 实际 |
+|---|---|---|
+| `Issue` | 没有加工件 | 多一个 `piece`（哪个加工件）；`CommitRefusedError.problems` 也多 `piece` |
+| `rewind / commit / cancel` | 返回 `Changes` | 刀 1 返回 `void`（变动清单是刀 2）；`commit` 的 `hostAfter` 刀 2 |
+| 时间线 | 1.6 全套 | 刀 1 只有脚手架：`undo() / redo()` 返回 `boolean`（没得撤 = false），有一步开着 = 抛、什么都没动；`canUndo / canRedo / depth / position / peek` |
+| `TouchView` | 只有 `data` | 多一个句柄写 `set(row, values)`：当场查视图还有效、这一行声明过 |
+| `Doc` | — | 构造参数 `{ devChecks, onTokenLeak? }`；测试用 `debugLogBytes()`、`debugRecordStats("undo" \| "redo")` |
+| 攻击清单的格式 | `expectLogBytesFlat` | 换成 `markLogBytes` + `expectLogBytesSame`（配 `repeat` 用）；另加 `expectSteps`（时间线几步）、`expectRecord`（下一次撤销那一步的记录有几格、几处换了列）、`expectValue / expectAlive / expectRow / expectColumn / expectRefCount / expectViewRows`、`dropStep`（手上不拿令牌）、`removePiece`；值可以写 `{ ref: 名字 }`；`touch` 的 `as` 必填 |
+
+### 6.3 小弟自己定的写法（请统筹看）
+
+1. **空位里的值不算格**：封记录时，这一步前后都是空位的行，它的格不进记录；跑法的快照也只比活着的行。**随机那一段证明这一条是错的**，见 6.4 红一。
+2. f64 写进 `Infinity` 也当场拒（不只 NaN），说法是「不是有限的数」。
+3. 可以没有的列，加行时不给 = 没有值（has=0），除非声明里写了 `fill`；不可省的 ref / guid 列没有 `fill`，加行时必须给（表是空的时候才能加这种列）。
+4. 占位的行（absent=1）：别的格都是零 / 空；改成占位要先清空；改回不是占位要先让不可省的引用都指着活着的行；加行时给 `absent: 1` = 全部填零。指着占位行的引用照常算「被指着」。
+5. 死了但还被指着的位置不当空位（新行不用它），等没人指着了才回到空位里。
+6. 同一张表新拿一次 `touch`，这张表之前的视图都失效。
+7. 删还被指着的行当场不拦（落定时才拒，定 1），这时自检报 `dangling-ref`（第 24 条照这个写）。
+
+### 6.4 随机那一段：红了（没修、没加进清单）
+
+种子和缩到最短的那串操作（准备 = 攻击清单的 `SETUP`：4 个点 a b c d，2 个实体 e1 根、e2 父亲 e1 锚点 a）：
+
+**红一（`seed 2460099072 case 10`，7 步；同一类的还有 `2542215640 / 20`、`3987743732 / 6`）：撤销一路回去之后，复活的行带着后面那步写进空位的垃圾。**
+```
+begin; delete entities 1; commit
+begin; add entities {guid, absent: 1, anchor: null}   ← 用了 e2 空出来的位置 1
+       delete entities 1; commit
+全部撤销 → e2 回来了，但它的格是第二步写进去的（absent=1、锚点空）；点 a 被指着的数从 1 变成 0
+```
+原因：第一步删 e2 只记了「活着」那一格；第二步在这个空位里写了东西又删掉，封记录时按 6.3 第 1 条把「前后都是空位」的格丢了；撤销第一步只把「活着」翻回 1，别的格是第二步的垃圾。
+候选修法（只在临时拷贝上试过，已还原）：删行时整行的格都扣下来，封记录时「这一步死掉的行」的格即使没变也留着（复活要用）。代价：删一行的记录变大（每列一格）；第 6 条 `expectRecord cells: 1` 会变。另一种修法是「空位里的值也算格」（前后都是空位的也比、变了就记），代价是同一步里加行又删掉的会进栈（第 2 条现在写的是不进栈）。
+
+**红二（`seed 1059792195 case 50`，3 步；原代码就有，跟撤销无关）：占位的行收了 0。**
+```
+begin; add entities {guid, absent: 1}; set entities.parent row 2 = 0
+→ 自检 absent-but-value：占位的行 parent has=1
+```
+原因：占位行只许放「零 / 空」，检查把 0 当成零；但可以没有的列写 0 = 有值（has=1），ref 列写 0 = 指着第 0 行。候选修法：可以没有的列只有「没有」算空；`setMany` 碰到占位行的可以没有的列一律拒。
+
+**红三（`seed 2170321686 case 44`，6 步；原代码就有）：成批改的句柄写到「已经死了又在原位重生」的行。**
+```
+begin; setMany points.lift rows [3,1]; touch points.lift rows [0,1] as v5
+       delete points 1; add points {…}   ← 新行用了位置 1，lift 没有值
+       v5.set(row 1, [-0])
+→ 自检 has-but-value：lift has=0 却有值
+```
+原因：句柄写只查「这一行声明过」，没再查这一行现在还活着、不是占位、有值。候选修法：句柄写时再查这三样（或者删行 / 改占位 / 清空时让这张表的视图失效）。
+
+**试验**：三个候选修法一起放在临时拷贝上，随机那一段跑 20 次（每次约 3 秒）= 0 红；只放红一的修法时 20 次红 17 次，全是红二、红三这两类（被红一挡着没露出来）。拷贝已还原，提交里的代码是没修的。
+
+### 6.5 清单有没有牙（把代码故意弄坏，看清单红不红）
+
+| 弄坏哪里 | 清单 |
+|---|---|
+| 不扣旧值 | 24 红 |
+| 同一格扣两次 | 5 红 |
+| 被几处指着的数不跟着写走 | 28 红 |
+| 新行用最靠后的空位 | 1 红 |
+| 落定时不做开发模式的比对 | 2 红（第 7、13 条裸数组那两条） |
+| 封记录时不丢没变的格 | 4 红 |
+| 空位的下界不往前挪 | **0 红**：清单的表都不到 32 行，这一条碰不到；随机那一段的成批加行（20–1500 行）每加一行都对「最靠前的空位」 |
