@@ -7,7 +7,7 @@
 import crypto from "node:crypto";
 import { readCatsup } from "../../src/format/read.ts";
 import { recordMints, replayMints, type Guid } from "../../src/identity/guid.ts";
-import { mintFrom } from "./convert.ts";
+import { mintFrom } from "./mint.ts";
 
 export type LegacyDoc = ReturnType<typeof readCatsup>;
 

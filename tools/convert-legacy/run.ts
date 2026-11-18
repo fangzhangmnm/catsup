@@ -1,14 +1,19 @@
-// tools/convert-legacy/run.ts —— 把一个文件夹里的老 .catsup / .glb 逐份转成契约稿第一稿的新包，跑验收第 1、2、3、5、6 条（第 4 条 = check-official.py）。
+// tools/convert-legacy/run.ts —— 把一个文件夹里的老 .catsup / .glb 逐份转成契约第三稿的工程文件，跑施工单第十六节第 3 条的验收。
 // 用法：node tools/convert-legacy/run.ts <老文件夹> <输出文件夹> [--skip=文件名,…] [--tank=文件名]
 // 只读老文件；输出写到给的文件夹（不进仓）。任何一份抛错 = 这一份记「转不了」+ 原因，接着做下一份；最后有一份失败就退出码 1。
+// 每一份查：① 新库读回来、每个块解开再编码逐字节一样，整份不改再存一次逐字节一样；② 同一份老文件从头再转一遍逐字节一样；
+//   ③ verify.ts 和现行读法逐项比；④ 读的时候数据层不认识的东西为零。官方库读每一份 = check-official.py（另跑）。
 // created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）
+// 第二段丙（2026-11-17，Claude Opus 5.5，Catsup小弟）：整份改写——转换、读回、存盘全走 lib/file-format + lib/binary-layout，工具自己不读写。
 import fs from "node:fs";
 import path from "node:path";
-import { readLegacy, type LegacyDoc } from "./read-legacy.ts";
+import { readLegacy } from "./read-legacy.ts";
 import { APP_VERSION } from "../../src/version.ts";
 import { convert, type Notes } from "./convert.ts";
-import { decodeModel, encodeModel, packageSizes, type Model } from "./codec.ts";
 import { verify, type VerifyResult } from "./verify.ts";
+import { ProjectFile, encodeGeometryBlock, encodeTablesBlock } from "../../lib/file-format/index.ts";
+import { memorySink, memorySource, readSafetensors, ZipReader, type ZipEntryInfo } from "../../lib/binary-layout/index.ts";
+import { nodeZipCodec } from "./node-zip-codec.ts";
 
 const args = process.argv.slice(2);
 const opt = (k: string): string | undefined => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -17,6 +22,7 @@ if (!inDir || !outDir) { console.error("usage: node tools/convert-legacy/run.ts 
 const skip = new Set((opt("skip") ?? "").split(",").filter(Boolean));
 const tankName = opt("tank");
 const SAVED_BY = `CatsUp tools/convert-legacy (app ${APP_VERSION})`;
+const CONTRACT = "契约第三稿（ai-docs/20261117-file-contract-draft3.md）";
 fs.mkdirSync(outDir, { recursive: true });
 
 /** 老文件头上的 asset.generator（哪一版程序存的）：只读 glb 的 JSON 块，不经现行读法。 */
@@ -27,103 +33,152 @@ function generatorOf(bytes: Uint8Array): string {
   try { const j = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + len))) as { asset?: { generator?: string; version?: string } }; return `${j.asset?.generator ?? "（没写）"}（glTF ${j.asset?.version ?? "?"}）`; } catch { return "（JSON 块读不出来）"; }
 }
 const kb = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(2)} MB`);
-const groupOf = (p: string): string => (p === "manifest.json" ? "清单" : p.startsWith("tables/") ? "表" : p.startsWith("geometry/") ? "几何" : p.startsWith("textures/") ? "贴图" : p.startsWith("workbench/") ? "桌面态和参考窗" : p === "thumbnail.jpg" ? "缩略图" : "别的");
-const GROUPS = ["清单", "表", "几何", "贴图", "桌面态和参考窗", "缩略图"];
+const groupOf = (p: string): string => (p === "manifest.json" ? "清单" : p === "workpiece/common.safetensors" ? "公共表" : p.startsWith("workpiece/trees/") ? "树" : p.startsWith("workpiece/geometry/") ? "几何" : p.startsWith("workpiece/textures/") ? "贴图" : p.startsWith("workbench/") ? "工作台" : p === "thumbnail.jpg" ? "缩略图" : "别的");
+const GROUPS = ["清单", "公共表", "树", "几何", "贴图", "工作台", "缩略图"];
+const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.length), Buffer.from(b.buffer, b.byteOffset, b.length)) === 0;
+
+interface Roundtrip { blocks: number; blockDiffs: string[]; resaveSame: boolean; entries: readonly ZipEntryInfo[] }
+/** 读回来：每个块解开再编码要逐字节一样（表的块用 encodeTablesBlock、几何的块用 encodeGeometryBlock）；整份不改、把工作台原样交回去再存一次也要一样。 */
+async function roundtrip(bytes: Uint8Array): Promise<Roundtrip> {
+  const zip = await ZipReader.open(memorySource(bytes), nodeZipCodec);
+  const f = await ProjectFile.open(memorySource(bytes), { codec: nodeZipCodec, savedBy: SAVED_BY, devChecks: true });
+  f.unlock();
+  await f.loadAll();
+  const blockDiffs: string[] = [];
+  let blocks = 0;
+  for (const b of f.blocks()) {
+    const raw = await zip.read(b.path);
+    let again: Uint8Array | null = null;
+    if (b.kind === "common" || b.kind === "tree") again = encodeTablesBlock(f.doc.block(b.id)!, { what: b.path });
+    else if (b.kind === "geometry") { const { header, tensors } = readSafetensors(raw); const t = new Map(tensors); t.delete("padding"); again = encodeGeometryBlock(t, header.meta); }
+    else { if (!same(f.bytesOf(b.id), raw)) blockDiffs.push(`${b.path}：读出来的字节和文件里的不一样`); blocks++; continue; }
+    blocks++;
+    if (!same(again, raw)) blockDiffs.push(`${b.path}：解开再编码，字节不一样（${raw.length} → ${again.length}）`);
+  }
+  const workbench = new Map<string, Uint8Array | null>();
+  for (const k of f.workbenchEntries()) workbench.set(k, await f.readEntry(k));
+  const sink = memorySink();
+  await f.save({ sink, workbench });
+  return { blocks, blockDiffs, resaveSame: same(sink.bytes(), bytes), entries: zip.entries() };
+}
 
 interface Row { file: string; oldSize: number; oldImages: number; newSize?: number; groups?: Record<string, number>; ok: boolean; why?: string }
 const rows: Row[] = [];
 let tankResult = "（没指定坦克）";
+let maxPos = 0, maxMat = 0, maxPt = 0, sibGroups = 0, sibKept = 0;
 
 for (const file of fs.readdirSync(inDir).filter((f) => /\.(glb|catsup)$/i.test(f)).sort()) {
   if (skip.has(file)) continue;
   const stem = file.replace(/\.(glb|catsup)$/i, "");
   const src = new Uint8Array(fs.readFileSync(path.join(inDir, file)));
   const t0 = performance.now();
-  const lines: string[] = [`# ${file} 的转换报告`, "", `> 契约稿第一稿（ai-docs/20261116-file-contract-draft1.md）· 转换工具 tools/convert-legacy · ${SAVED_BY} · 2026-11-16`, ""];
+  const lines: string[] = [`# ${file} 的转换报告`, "", `> ${CONTRACT} · 转换工具 tools/convert-legacy · ${SAVED_BY} · 2026-11-17`, ""];
   const row: Row = { file, oldSize: src.length, oldImages: 0, ok: false };
   try {
     const { doc: d, minted } = readLegacy(src);
     row.oldImages = d.textures.reduce((a, t) => a + (t.content.kind === "image" ? t.content.bytes.length : t.content.kind === "layered" ? t.content.ora?.length ?? 0 : 0), 0) + (d.thumbnail?.bytes.length ?? 0) + d.references.files.reduce((a, f) => a + f.bytes.length, 0);
-    const { model, notes } = convert(d, SAVED_BY);
+    const { bytes, notes } = await convert(d, SAVED_BY);
     if (minted) notes.special.push(`老文件里有 ${minted} 个条目没写身份（definitions 7.0 之前存的），现行读法每次打开都现铸；这次按文件字节的 sha256 和铸的先后算出来，同一份文件转几次都一样（第六节「新铸的要能重现」）`);
-    const pkg = encodeModel(model);
-    const back = decodeModel(pkg);
-    const again = encodeModel(back);
-    const sameBytes = pkg.length === again.length && Buffer.compare(Buffer.from(pkg), Buffer.from(again)) === 0;
-    // 新铸的要能重现（第六节）：从老文件的字节起整个再转一遍，包必须逐字节一样（现行读法现铸身份、转换新铸几何都算在里面）
-    const twice = encodeModel(convert(readLegacy(src).doc, SAVED_BY).model);
-    const sameTwice = pkg.length === twice.length && Buffer.compare(Buffer.from(pkg), Buffer.from(twice)) === 0;
-    const v = verify(d, back, notes.known);
+    const rt = await roundtrip(bytes);
+    const twice = (await convert(readLegacy(src).doc, SAVED_BY)).bytes;
+    const sameTwice = same(bytes, twice);
+    const v = await verify(d, bytes, notes.known);
     const ms = performance.now() - t0;
-    const sizes = packageSizes(pkg);
-    row.newSize = pkg.length; row.groups = {};
-    for (const s of sizes) row.groups[groupOf(s.path)] = (row.groups[groupOf(s.path)] ?? 0) + s.stored;
-    row.ok = sameBytes && sameTwice && v.diffs.length === 0;
-    if (!sameBytes) row.why = "读回来再写，两次字节不一样";
-    else if (!sameTwice) row.why = "同一份老文件转两次，包不一样";
+    maxPos = Math.max(maxPos, v.maxPositionErrorM); maxMat = Math.max(maxMat, v.maxMatrixError); maxPt = Math.max(maxPt, v.maxPointErrorM);
+    sibGroups += v.siblingGroups; sibKept += v.siblingRowOrderKept;
+    row.newSize = bytes.length; row.groups = {};
+    for (const e of rt.entries) row.groups[groupOf(e.path)] = (row.groups[groupOf(e.path)] ?? 0) + e.compressedSize;
+    row.ok = rt.blockDiffs.length === 0 && rt.resaveSame && sameTwice && v.diffs.length === 0 && v.ignored.length === 0;
+    if (rt.blockDiffs.length) row.why = `解开再编码有 ${rt.blockDiffs.length} 个块不一样`;
+    else if (!rt.resaveSame) row.why = "不改再存一次，字节不一样";
+    else if (!sameTwice) row.why = "同一份老文件转两次，字节不一样";
+    else if (v.ignored.length) row.why = `读的时候有 ${v.ignored.length} 样不认识的东西`;
     else if (v.diffs.length) row.why = `和现行读法对不上 ${v.diffs.length} 处`;
-    fs.writeFileSync(path.join(outDir, `${stem}.catsup`), pkg);
-    if (file === tankName) tankResult = checkTank(d, back);
-    lines.push(...reportBody(file, src, d.definitions.length, notes, v, sameBytes, sameTwice, pkg.length, sizes, ms, row));
+    fs.writeFileSync(path.join(outDir, `${stem}.catsup`), bytes);
+    if (file === tankName) tankResult = await checkTank(bytes);
+    lines.push(...reportBody(src, d.definitions.length, notes, v, rt, sameTwice, bytes.length, ms));
   } catch (e) {
     row.why = `转不了：${(e as Error).message}`;
-    lines.push(`**转不了**：${(e as Error).message}`, "", "这一份没有新包。");
+    lines.push(`**转不了**：${(e as Error).message}`, "", "这一份没有新文件。");
   }
   rows.push(row);
   fs.writeFileSync(path.join(outDir, `${stem}.report.md`), lines.join("\n") + "\n");
   console.log(`${row.ok ? "✓" : "✗"} ${file}  ${kb(row.oldSize)} → ${row.newSize === undefined ? "—" : kb(row.newSize)}${row.why ? `  ${row.why}` : ""}`);
 }
 
-function reportBody(file: string, src: Uint8Array, nDefs: number, notes: Notes, v: VerifyResult, sameBytes: boolean, sameTwice: boolean, size: number, sizes: ReturnType<typeof packageSizes>, ms: number, row: Row): string[] {
+function reportBody(src: Uint8Array, nDefs: number, notes: Notes, v: VerifyResult, rt: Roundtrip, sameTwice: boolean, size: number, ms: number): string[] {
   const L: string[] = [];
   L.push(`- 老文件：${kb(src.length)}，${generatorOf(src)} 存的；定义 ${nDefs} 个`);
-  L.push(`- 新包：${kb(size)}（${sizes.length} 个文件）；转换 + 读回 + 核对用了 ${ms.toFixed(0)} ms`);
-  L.push(`- 验收 1（读回再写逐字节一样）：${sameBytes ? "是" : "**否**"}；同一份老文件从头再转一遍，包逐字节一样：${sameTwice ? "是" : "**否**"}`);
-  L.push(`- 验收 2（和现行读法逐项比）：比了 ${v.checks} 项，${v.diffs.length ? `**${v.diffs.length} 处对不上**` : "全对上"}；自由建模的点取整最大差 ${(v.maxPointErrorM * 1e6).toFixed(3)} µm；展开的树上 ${v.known.treeNodes ?? 0} 个摆放`);
+  L.push(`- 新文件：${kb(size)}（zip 里 ${rt.entries.length} 个条目、${rt.blocks} 个块）；转换 + 读回 + 核对用了 ${ms.toFixed(0)} ms`);
+  L.push(`- 读回来：每个块解开再编码逐字节一样：${rt.blockDiffs.length ? `**${rt.blockDiffs.length} 个不一样**` : "是"}；整份不改再存一次逐字节一样：${rt.resaveSame ? "是" : "**否**"}；同一份老文件从头再转一遍逐字节一样：${sameTwice ? "是" : "**否**"}`);
+  L.push(`- 读的时候数据层不认识的东西：${v.ignored.length ? `**${v.ignored.join("、")}**` : "没有"}`);
+  L.push(`- 和现行读法逐项比：比了 ${v.checks} 项，${v.diffs.length ? `**${v.diffs.length} 处对不上**` : "全对上"}；摆放 ${v.known.treeNodes ?? 0} 个，位置最大差 ${(v.maxPositionErrorM * 1e6).toFixed(3)} µm、旋转和缩放乘回矩阵最大差 ${v.maxMatrixError.toExponential(2)}；自由建模的点取整最大差 ${(v.maxPointErrorM * 1e6).toFixed(3)} µm`);
+  if (v.siblingGroups) L.push(`- 有不止一个孩子的地方 ${v.siblingGroups} 处，行的先后照老文件的先后写的有 ${v.siblingRowOrderKept} 处（第三稿没有放先后的列）`);
   L.push("");
+  if (rt.blockDiffs.length) { L.push("## 解开再编码不一样的块", "", ...rt.blockDiffs.map((x) => `- ${x}`), ""); }
   if (v.diffs.length) { L.push("## 对不上的", "", ...v.diffs.map((x) => `- ${x}`), ""); }
   L.push("## 转了什么", "", ...notes.converted.map((x) => `- ${x}`), "");
   L.push("## 没带过来的（逐项点名）", "", ...(notes.dropped.length ? notes.dropped.map((x) => `- ${x}`) : ["- 没有"]), "");
   L.push("## 这一份特有的事", "", ...(notes.special.length ? notes.special.map((x) => `- ${x}`) : ["- 没有"]), "");
-  L.push("## 新包里各占多少（压过之后）", "", "| 文件 | 存的 | 原大小 |", "|---|---:|---:|", ...sizes.map((s) => `| ${s.path} | ${kb(s.stored)} | ${kb(s.raw)} |`), "");
-  void row;
+  L.push("## 新文件里各占多少（压过之后）", "", "| 条目 | 存的 | 原大小 |", "|---|---:|---:|", ...rt.entries.map((e) => `| ${e.path} | ${kb(e.compressedSize)} | ${kb(e.size)} |`), "");
   return L;
 }
 
-/** 验收第 3 条：坦克。 */
-function checkTank(d: LegacyDoc, m: Model): string {
+/** 坦克：根是一棵树（场景 + 最上面的物体用一份零行、带绘图轴的硬表面几何）；轮子摆了 12 份 = 一棵树 + 12 个摆树的物体；炮塔这几样只摆一次 = 普通物体。 */
+async function checkTank(bytes: Uint8Array): Promise<string> {
   const out: string[] = [];
-  const ok = (c: boolean, s: string): void => { out.push(`${c ? "✓" : "✗"} ${s}`); if (!c) tankBad = true; };
-  let tankBad = false;
-  const ent = m.entities, root = ent.find((e) => e.guid === m.root)!;
-  const rootGeo = root.geometry === null ? null : m.geometries[root.geometry];
-  ok(!!rootGeo && rootGeo.kind === "brep", "根是硬表面");
-  const empty = !!rootGeo && rootGeo.pkg!.kind === "brep" && rootGeo.pkg!.position.length === 0 && rootGeo.pkg!.facePlane.length === 0 && rootGeo.pkg!.edgePoint.length === 0;
-  ok(empty, "根的几何零行（点、边、面都没有）");
-  ok(!!rootGeo && rootGeo.drawFrame !== null, `根带绘图轴（draw_frame ${rootGeo?.drawFrame ? "有" : "没有"}）`);
-  const models = ent.filter((e) => e.parent === null && e !== root);
-  ok(models.length === 1, `模型 ${models.length} 个（应该 1 个：轮子）`);
-  const wheelRow = models.length ? ent.indexOf(models[0]) : -1;
-  const placing = ent.filter((e) => e.model === wheelRow);
-  ok(placing.length === 12, `摆轮子的实体 ${placing.length} 个`);
-  const plain = ent.filter((e) => e.parent !== null && e.model === null && e.geometry !== null && ent[e.parent] && !placing.includes(e));
-  out.push(`  普通实体（带几何、不摆模型）：${plain.map((e) => `「${e.name}」`).join("、")}`);
-  for (const want of ["炮塔", "舱门", "炮管", "车身"]) void want;
-  ok(plain.length >= 4, `普通实体 ${plain.length} 个（炮塔、舱门、炮管、车身）`);
-  out.push(`  轮子模型的根：「${models[0]?.name}」，${models[0] ? ent.filter((e) => e.parent === wheelRow).length : 0} 个子实体`);
-  void d;
-  return (tankBad ? "**有不对的**\n" : "全对\n") + out.join("\n");
+  let bad = false;
+  const ok = (c: boolean, s: string): void => { out.push(`${c ? "✓" : "✗"} ${s}`); if (!c) bad = true; };
+  const f = await ProjectFile.open(memorySource(bytes), { codec: nodeZipCodec, savedBy: SAVED_BY, devChecks: true });
+  f.unlock(); await f.loadAll();
+  const desk = JSON.parse(new TextDecoder().decode(await f.readEntry("workbench/desk.json"))) as { open_scene: string };
+  const trees = f.blocks().filter((b) => b.kind === "tree").map((b) => b.id);
+  ok(trees.length === 2, `树 ${trees.length} 棵（应该 2 棵：根、轮子）`);
+  ok(trees.includes(desk.open_scene), "打开时看的是根那棵树");
+  const C = f.table("common", "entity"), geo = f.table("common", "geometry"), names = f.table("common", "name");
+  const nameOf = (block: string, e: number): string => { const t = f.table(block, "name"); for (let r = 0; r < t.end; r++) if (t.alive(r) && t.col("entity")[r] === e) return t.text("text", r); return ""; };
+  void names;
+  const R = desk.open_scene;
+  const ent = f.table(R, "entity"), par = f.table(R, "parent"), ug = f.table(R, "use_geometry"), pt = f.table(R, "place_tree");
+  const rowOf = (g: string): number => { for (let r = 0; r < ent.end; r++) if (ent.alive(r) && ent.guid(r) === g) return r; return -1; };
+  const sceneRow = rowOf(R);
+  let top = -1;
+  for (let r = 0; r < par.end; r++) if (par.alive(r) && par.col("parent")[r] === sceneRow) top = par.col("entity")[r];
+  let topGeo: string | null = null;
+  for (let r = 0; r < ug.end; r++) if (ug.alive(r) && ug.col("entity")[r] === top) topGeo = ent.guid(ug.col("geometry")[r]);
+  let gr = -1;
+  for (let r = 0; r < geo.end; r++) if (geo.alive(r) && C.guid(geo.col("entity")[r]) === topGeo) gr = r;
+  ok(gr >= 0 && geo.text("kind", gr) === "brep", "根最上面的物体用的是硬表面几何");
+  if (gr >= 0) {
+    const a = readSafetensors(f.bytesOf(topGeo!));
+    const rowsOf = (n: string): number => a.tensors.get(n)?.shape[0] ?? (a.header.meta[`omitted.${n}`] ? -1 : 0);
+    ok(rowsOf("point.position") === 0 && rowsOf("edge.point") === 0 && rowsOf("face.plane") === 0, "那份几何零行（点、边、面都没有）");
+    ok(!!geo.has("draw_frame")[gr], "那份几何带绘图轴（draw_frame）");
+  }
+  let placing = 0;
+  for (let r = 0; r < pt.end; r++) if (pt.alive(r)) placing++;
+  ok(placing === 12, `摆轮子那棵树的物体 ${placing} 个（应该 12）`);
+  const plain: string[] = [];
+  for (let r = 0; r < ug.end; r++) if (ug.alive(r) && ug.col("entity")[r] !== top) plain.push(`「${nameOf(R, ug.col("entity")[r])}」`);
+  out.push(`  根那棵树里带几何的普通物体：${plain.join("、")}`);
+  ok(plain.length >= 4, `普通物体 ${plain.length} 个（炮塔、舱门、炮管、车身）`);
+  const wheel = trees.find((t) => t !== R);
+  if (wheel) { const we = f.table(wheel, "entity"); let n = 0; for (let r = 0; r < we.end; r++) if (we.alive(r) && we.col("absent")[r] === 0) n++; out.push(`  轮子那棵树：${n} 个物体（含最上面那个）`); }
+  return (bad ? "**有不对的**\n" : "全对\n") + out.join("\n");
 }
 
-// ---- 对比表 ----
-const S: string[] = ["# 契约稿第一稿：22 份真文件的转换汇总", "", `> ${SAVED_BY} · 2026-11-16 · 输入 ${inDir}（d1e6 那一份这一轮不转）`, ""];
-S.push(`转了 ${rows.length} 份：${rows.filter((r) => r.ok).length} 份过了验收 1、2 和「转两次一样」；${rows.filter((r) => !r.ok).length} 份没过。`, "");
-S.push("## 对比表（大小 = 压过之后存在包里的；「老文件里的图」= 贴图 + 缩略图 + 参考窗字节，两边都是原样存）", "");
-S.push(`| 文件 | 老文件 | 老文件里的图 | 新包 | 新 / 老 | ${GROUPS.join(" | ")} | 结果 |`, `|---|---:|---:|---:|---:|${GROUPS.map(() => "---:").join("|")}|---|`);
+// ---- 汇总 ----
+const S: string[] = [`# ${CONTRACT}：22 份真文件的转换汇总`, "", `> ${SAVED_BY} · 2026-11-17 · 输入 ${inDir}（有组的那一份这一轮不转）`, ""];
+S.push(`转了 ${rows.length} 份：${rows.filter((r) => r.ok).length} 份全过（读回来逐块一样、不改再存一样、转两次一样、和现行读法全对上、不认识的东西为零）；${rows.filter((r) => !r.ok).length} 份没过。`, "");
+S.push(`全部摆放里：位置最大差 ${(maxPos * 1e6).toFixed(3)} µm（容差 1 µm）；旋转和缩放乘回矩阵最大差 ${maxMat.toExponential(2)}（容差 1e-9）；自由建模的点取整最大差 ${(maxPt * 1e6).toFixed(3)} µm。`);
+S.push(`有不止一个孩子的地方共 ${sibGroups} 处，行的先后照老文件写的 ${sibKept} 处（第三稿没有放先后的列，读的人不该靠行的先后）。`, "");
+S.push("## 对比表（大小 = 压过之后存在 zip 里的；「老文件里的图」= 贴图 + 缩略图 + 参考窗字节，两边都是原样存）", "");
+S.push(`| 文件 | 老文件 | 老文件里的图 | 新文件 | 新 / 老 | ${GROUPS.join(" | ")} | 结果 |`, `|---|---:|---:|---:|---:|${GROUPS.map(() => "---:").join("|")}|---|`);
 for (const r of rows) S.push(`| ${r.file} | ${kb(r.oldSize)} | ${kb(r.oldImages)} | ${r.newSize === undefined ? "—" : kb(r.newSize)} | ${r.newSize === undefined ? "—" : `${((100 * r.newSize) / r.oldSize).toFixed(0)}%`} | ${GROUPS.map((g) => (r.groups?.[g] ? kb(r.groups[g]) : "—")).join(" | ")} | ${r.ok ? "过" : r.why} |`);
 const tot = (f: (r: Row) => number): number => rows.reduce((a, r) => a + f(r), 0);
 S.push(`| **合计** | ${kb(tot((r) => r.oldSize))} | ${kb(tot((r) => r.oldImages))} | ${kb(tot((r) => r.newSize ?? 0))} | | ${GROUPS.map((g) => kb(tot((r) => r.groups?.[g] ?? 0))).join(" | ")} | |`, "");
-S.push("## 坦克（验收 3）", "", tankName ? `${tankName}：${tankResult}` : tankResult, "");
+S.push("## 坦克", "", tankName ? `${tankName}：${tankResult}` : tankResult, "");
 fs.writeFileSync(path.join(outDir, "summary.md"), S.join("\n") + "\n");
 console.log(`\n坦克：${tankResult}`);
+console.log(`位置最大差 ${(maxPos * 1e6).toFixed(3)} µm；矩阵最大差 ${maxMat.toExponential(2)}；点取整最大差 ${(maxPt * 1e6).toFixed(3)} µm；多孩子 ${sibGroups} 处、行序照旧 ${sibKept}`);
 if (rows.some((r) => !r.ok)) process.exit(1);

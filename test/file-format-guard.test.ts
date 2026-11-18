@@ -5,12 +5,16 @@
 // ④ lib/binary-layout 里没有手写的解压（第十九节第 4 条：「只解开开头」写进递进来的接口）。
 // ⑤ 只读的路（lib/file-format/read-only.ts 顺着 import 走到的每一个文件，import type、export … from 都算）碰不到 lib/undo-tables（第 83 条；第二十七节第 2 条）。
 //    edited by Claude Opus 5.5 2026-11-17（第二段乙后一半）
+// ⑥ tools/ 里没有自己的读写（第二段丙，施工单第十六节第 3 条「只有一份读写实现」）：不写 zip 的签名、不碰 safetensors 的头、不自己定义 readZip / writeSafetensors 这类、
+//    node:zlib 只许出现在递给库的压缩解压（node-zip-codec.ts）；转换工具得经 lib/file-format 读写。check-official.py 是拿别人的实现对照的那一份，不在这里管。
+//    added by Claude Opus 5.5 2026-11-17（第二段丙）
 import { describe, it, eq } from "./runner.mjs";
 interface Dirent { name: string; isDirectory(): boolean }
 const fs = (await import("node:fs" as string)) as { readdirSync(u: URL, o: { withFileTypes: true }): Dirent[]; readFileSync(u: URL, enc: "utf8"): string; existsSync(u: URL): boolean };
 
 const ROOT = new URL("../", import.meta.url);
 const LAYOUT = new URL("lib/binary-layout/", ROOT);
+const TOOLS = new URL("tools/", ROOT);
 const FORMAT = new URL("lib/file-format/", ROOT);
 function* walk(dir: URL): Generator<URL> {
   if (!fs.existsSync(dir)) return;
@@ -73,6 +77,23 @@ describe("数据层 lib/binary-layout、lib/file-format 的边界", () => {
   });
   it("lib/file-format 只 import 自己、lib/undo-tables 和 lib/binary-layout（经 index.ts）", () => {
     eq(badImports(FORMAT, [new URL("lib/undo-tables/index.ts", ROOT).href, new URL("lib/binary-layout/index.ts", ROOT).href]).join("；"), "");
+  });
+  it("tools/ 里没有自己的读写：zip 签名、safetensors 的头、自己定义的读写函数都没有；node:zlib 只在递给库的压缩解压里", () => {
+    const bad: string[] = [];
+    const CODEC = new URL("convert-legacy/node-zip-codec.ts", TOOLS).href;
+    for (const u of walk(TOOLS)) {
+      const rel = u.href.slice(ROOT.href.length);
+      const s = code(fs.readFileSync(u, "utf8"));
+      if (/0x0[2468]0[1357]4b50|PK\\x0[1357]\\x0[2468]/i.test(s)) bad.push(`${rel}：zip 的签名`);
+      if (/__metadata__/.test(s)) bad.push(`${rel}：safetensors 的头`);
+      if (/(?:function|const|let)\s+(?:read|write)(?:Zip|Safetensors|Package|Model)\b/.test(s)) bad.push(`${rel}：自己定义的读写函数`);
+      if (/["']node:zlib["']/.test(s) && u.href !== CODEC) bad.push(`${rel}：node:zlib`);
+    }
+    eq(bad.join("；"), "");
+  });
+  it("tools/ 守卫的对照：转换工具确实经 lib/file-format 存盘", () => {
+    const s = code(fs.readFileSync(new URL("convert-legacy/convert.ts", TOOLS), "utf8"));
+    eq(/from\s*["']\.\.\/\.\.\/lib\/file-format\/index\.ts["']/.test(s) && /\.save\(/.test(s), true);
   });
   it("lib/binary-layout 里没有手写的解压（由调的人递进来）", () => {
     const bad: string[] = [];

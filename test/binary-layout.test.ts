@@ -7,7 +7,6 @@ import {
   type ByteSource, type Tensor, type ZipCodec,
 } from "../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "../tools/convert-legacy/node-zip-codec.ts";
-import { readZip, writeZip } from "../tools/convert-legacy/zip.ts";
 
 const enc = new TextEncoder();
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -47,12 +46,13 @@ async function build(codec: ZipCodec = nodeZipCodec): Promise<Uint8Array> {
 }
 
 describe("lib/binary-layout · 按范围读、一段一段写的 zip", () => {
-  it("和转换工具自己那份 zip（node 的 zlib、整份写）逐字节一样；它的读法读得懂这里写的", async () => {
-    // 第二段乙后一半：库里同步的整份读写删了，对照换成 tools/convert-legacy/zip.ts（另写的一份，只给转换工具用）
+  it("写出来的再读回来逐字节一样；同样的输入写两次字节一样", async () => {
+    // 第二段丙（11-17）：转换工具自己那份 zip 删了（全仓只留这一份读写，施工单第十六节第 3 条），这里不再拿它对照；
+    // 和别的实现对照交给 tools/convert-legacy/check-official.py（Python 自带的 zipfile + 官方 safetensors 库读每一份转出来的文件）。
     const bytes = await build();
-    assert(sameBytes(bytes, writeZip(ENTRIES)), "same bytes as the converter's writeZip");
-    const other = readZip(bytes);
-    for (const e of ENTRIES) assert(sameBytes(other.get(e.path)!.data, e.data), e.path);
+    assert(sameBytes(bytes, await build()), "same input, same bytes");
+    const z = await ZipReader.open(memorySource(bytes), nodeZipCodec);
+    for (const e of ENTRIES) assert(sameBytes(await z.read(e.path), e.data), e.path);
   });
 
   it("打开只读末尾：目录的结尾 22 字节 + 中央目录，一共两次读；条目照写的先后", async () => {
