@@ -116,102 +116,141 @@ export function portFileBlocks(v: BlockView, owner: string): FileBlockEntry[] {
 /**
  * 跨块的问法。common = common 现在的样子；portView(外面的文件的 GUID, 口岸块的身份) = 那一块现在的样子（读不懂、不在 = null）。
  * 建它不花什么：问到哪一块才去拿那一块的看法（拿过的这一个问法里留着；表变了调的人换一个新的）。
+ * 补一（施工单第二十九节；edited by Claude Opus 5.5 2026-11-18）：方法放在原型上，新开一个只是一个小对象（以前每开一个十几个闭包加两张表）；
+ *   口岸的名单另留一份集合（以前数组 includes，问口岸那一段是口岸数的平方）；嵌入的定义照 common 里它的来历行直接去那一个口岸。
  */
 export function fileLookup(common: BlockView, portView: (owner: string, id: BlockId) => BlockView | null): FileLookup {
-  const commonBroken = duplicatesWhy(common, COMMON_PATH);
-  let owners: string[] | null = null;
-  const views = new Map<string, BlockView | null>();
-  const portOwners = (): readonly string[] => {
-    if (owners) return owners;
-    const seen = new Set<string>(), ent = common.num("embed_block", "entity");
-    for (const r of common.rows("embed_block")) seen.add(common.guid(ent[r]));
-    return (owners = [...seen]);
-  };
-  const isPort = (o: string): boolean => portOwners().includes(o);
-  const viewOf = (o: string): BlockView | null => {
-    if (!views.has(o)) views.set(o, isPort(o) ? portView(o, blockId("embed", o)) : null);
-    return views.get(o)!;
-  };
-  const brokenOf = new Map<string, string | null>();
-  const portBroken = (o: string): string | null => {
-    if (!brokenOf.has(o)) { const v = viewOf(o); brokenOf.set(o, v ? duplicatesWhy(v, `the embed block of ${o}`) : null); }
-    return brokenOf.get(o)!;
-  };
-  const state = (o: string): PortState => {
-    if (!isPort(o)) return "none";
-    if (!viewOf(o)) return "unreadable";
-    const why = portBroken(o);
+  return new Lookup(common, portView);
+}
+
+class Lookup implements FileLookup, PortFacts {
+  private readonly _common: BlockView;
+  private readonly _portView: (owner: string, id: BlockId) => BlockView | null;
+  private _broken: string | null | undefined = undefined;
+  private _owners: readonly string[] | null = null;
+  private _ownerSet: ReadonlySet<string> | null = null;
+  private _views: Map<string, BlockView | null> | null = null;
+  private _brokenOf: Map<string, string | null> | null = null;
+  constructor(common: BlockView, portView: (owner: string, id: BlockId) => BlockView | null) {
+    this._common = common;
+    this._portView = portView;
+  }
+
+  get commonBroken(): string | null {
+    if (this._broken === undefined) this._broken = duplicatesWhy(this._common, COMMON_PATH);
+    return this._broken;
+  }
+  get ports(): PortFacts { return this; }
+
+  portOwners(): readonly string[] {
+    if (this._owners) return this._owners;
+    const c = this._common, seen = new Set<string>(), ent = c.num("embed_block", "entity");
+    for (const r of c.rows("embed_block")) seen.add(c.guid(ent[r]));
+    this._ownerSet = seen;
+    return (this._owners = [...seen]);
+  }
+  /** 只问这一个：common 里它那一行有没有被 embed_block 指着（问索引，不建整份名单）。common 身份重了、按 GUID 问不了 = 照整栏建的名单答。 */
+  private _isPort(o: string): boolean {
+    if (this._ownerSet) return this._ownerSet.has(o);
+    if (this.commonBroken !== null) { this.portOwners(); return this._ownerSet!.has(o); }
+    const r = this._common.rowOf(o);
+    return r >= 0 && this._common.referrersIn(r, "embed_block", "entity").length > 0;
+  }
+  private _viewOf(o: string): BlockView | null {
+    const m = (this._views ??= new Map());
+    if (!m.has(o)) m.set(o, this._isPort(o) ? this._portView(o, blockId("embed", o)) : null);
+    return m.get(o)!;
+  }
+  portBroken(o: string): string | null {
+    const m = (this._brokenOf ??= new Map());
+    if (!m.has(o)) { const v = this._viewOf(o); m.set(o, v ? duplicatesWhy(v, `the embed block of ${o}`) : null); }
+    return m.get(o)!;
+  }
+  state(o: string): PortState {
+    if (!this._isPort(o)) return "none";
+    if (!this._viewOf(o)) return "unreadable";
+    const why = this.portBroken(o);
     return why === null ? "ok" : { broken: why };
-  };
-  /** 读得懂、身份没重的口岸，照先后。 */
-  const okPorts = function* (): Generator<[string, BlockView]> { for (const o of portOwners()) if (state(o) === "ok") yield [o, viewOf(o)!]; };
-  const commonRow = (g: string): number => (commonBroken === null ? common.rowOf(g) : -1);
-  const contentIn = (o: string, g: string): string | null => {
-    if (state(o) !== "ok") return null;
-    const v = viewOf(o)!, r = v.rowOf(g);
+  }
+  contentIn(o: string, g: string): string | null {
+    if (this.state(o) !== "ok") return null;
+    const v = this._viewOf(o)!, r = v.rowOf(g);
     return r < 0 ? null : contentAt(v, r);
-  };
-  const resolveWhy = (g: string, port?: string): Resolved => {
+  }
+  brokenFor(port: string | undefined): string | null { return this.commonBroken ?? (port !== undefined ? this.portBroken(port) : null); }
+
+  resolveWhy(g: string, port?: string): Resolved {
     if (port !== undefined) {
-      const st = state(port);
+      const st = this.state(port);
       if (typeof st === "object") return { kind: null, why: st.broken };
-      const k = contentIn(port, g);
+      const k = this.contentIn(port, g);
       if (k !== null) return { kind: k };
     }
-    if (commonBroken !== null) return { kind: null, why: commonBroken };
-    const r = common.rowOf(g);
+    const why = this.commonBroken;
+    if (why !== null) return { kind: null, why };
+    const c = this._common, r = c.rowOf(g);
     if (r < 0) return { kind: null, why: `${g} has no row in ${COMMON_PATH}` };
-    const k = kindAt(common, r);
+    const k = kindAt(c, r);
     return k === null ? { kind: null, why: `${g} is only an absent row in ${COMMON_PATH}` } : { kind: k };
-  };
-  const ports: PortFacts = { state, contentIn };
-  return {
-    commonBroken,
-    portBroken,
-    brokenFor: (port) => commonBroken ?? (port !== undefined ? portBroken(port) : null),
-    resolveWhy,
-    resolverFor: (port) => (g) => resolveWhy(g, port).kind,
-    homeOf(g) {
-      if (commonBroken !== null) return null;
-      const r = common.rowOf(g);
-      if (r >= 0) { const h = homeAt(common, r, false); if (h !== null) return h; }
-      for (const [, v] of okPorts()) { const pr = v.rowOf(g); if (pr >= 0) { const h = homeAt(v, pr, true); if (h !== null) return h; } }
-      return null;
-    },
-    slotsOf(g) {
-      if (g === undefined || commonBroken !== null) return undefined;
-      const r = common.rowOf(g);
-      if (r >= 0) { const s = slotsAt(common, r, false); if (s) return s; }
-      for (const [, v] of okPorts()) { const pr = v.rowOf(g); if (pr >= 0) { const s = slotsAt(v, pr, true); if (s) return s; } }
-      return undefined;
-    },
-    importOf(g) { const r = commonRow(g); return r < 0 ? null : importAt(common, r); },
-    ports,
-    portOwners,
-    entry(id) {
-      const kind = blockKindOf(id), owner = blockOwner(id);
-      if (kind === null || kind === "common" || owner === null) return null;
-      const c = entryIn(common, kind, owner, undefined);
-      if (c || kind === "embed") return c;
-      for (const o of portOwners()) { const v = viewOf(o); if (!v) continue; const e = entryIn(v, kind, owner, o); if (e) return e; }
-      return null;
-    },
-    blocks() {
-      const out: FileBlockEntry[] = [], seen = new Set<string>();
-      fileRows(common, undefined, out, seen);
-      for (const o of portOwners()) { const v = viewOf(o); if (v) fileRows(v, o, out, seen); }
-      return out;
-    },
-    slotOwners() {
-      const out = new Set<string>();
-      const walk = (v: BlockView, port: boolean): void => {
-        for (const t of SLOT_TABLE_NAMES) { const ent = v.num(t, "entity"); for (const r of v.rows(t)) if (port || !v.absent(ent[r])) out.add(v.guid(ent[r])); }
-      };
-      if (commonBroken === null) walk(common, false);
-      for (const [, v] of okPorts()) walk(v, true);
-      return [...out];
-    },
-  };
+  }
+  resolverFor(port: string | undefined): ResolveKind { return (g) => this.resolveWhy(g, port).kind; }
+
+  /** common 第 r 行（嵌入的那一个身份）的来历写着嵌入自哪份外面的文件；不是嵌入的 = null。 */
+  private _embeddedFrom(r: number): string | null {
+    const im = importAt(this._common, r);
+    return im && im.how === "embed" ? im.file : null;
+  }
+  /** 嵌入的定义的内容所在的口岸块：照 common 里它的来历行直接去那一个（读得懂、身份没重的）；不是嵌入的、那一个问不了 = null。 */
+  private _embedView(r: number): BlockView | null {
+    const f = this._embeddedFrom(r);
+    return f !== null && this.state(f) === "ok" ? this._viewOf(f) : null;
+  }
+  homeOf(g: string): string | null {
+    if (this.commonBroken !== null) return null;
+    const c = this._common, r = c.rowOf(g);
+    if (r < 0) return null;
+    const h = homeAt(c, r, false);
+    if (h !== null) return h;
+    const v = this._embedView(r), pr = v ? v.rowOf(g) : -1;
+    return pr >= 0 ? homeAt(v!, pr, true) : null;
+  }
+  slotsOf(g: string | undefined): ReadonlyMap<string, ReadonlySet<number>> | undefined {
+    if (g === undefined || this.commonBroken !== null) return undefined;
+    const c = this._common, r = c.rowOf(g);
+    if (r < 0) return undefined;
+    const s = slotsAt(c, r, false);
+    if (s) return s;
+    const v = this._embedView(r), pr = v ? v.rowOf(g) : -1;
+    return pr >= 0 ? slotsAt(v!, pr, true) : undefined;
+  }
+  importOf(g: string): ImportFacts | null {
+    if (this.commonBroken !== null) return null;
+    const r = this._common.rowOf(g);
+    return r < 0 ? null : importAt(this._common, r);
+  }
+  entry(id: BlockId): FileBlockEntry | null {
+    const kind = blockKindOf(id), owner = blockOwner(id);
+    if (kind === null || kind === "common" || owner === null) return null;
+    const c = entryIn(this._common, kind, owner, undefined);
+    if (c || kind === "embed") return c;
+    for (const o of this.portOwners()) { const v = this._viewOf(o); if (!v) continue; const e = entryIn(v, kind, owner, o); if (e) return e; }
+    return null;
+  }
+  blocks(): FileBlockEntry[] {
+    const out: FileBlockEntry[] = [], seen = new Set<string>();
+    fileRows(this._common, undefined, out, seen);
+    for (const o of this.portOwners()) { const v = this._viewOf(o); if (v) fileRows(v, o, out, seen); }
+    return out;
+  }
+  slotOwners(): string[] {
+    const out = new Set<string>();
+    const walk = (v: BlockView, port: boolean): void => {
+      for (const t of SLOT_TABLE_NAMES) { const ent = v.num(t, "entity"); for (const r of v.rows(t)) if (port || !v.absent(ent[r])) out.add(v.guid(ent[r])); }
+    };
+    if (this.commonBroken === null) walk(this._common, false);
+    for (const o of this.portOwners()) if (this.state(o) === "ok") walk(this._viewOf(o)!, true);
+    return [...out];
+  }
 }
 
 /** 一份几何面上的代号对它那个定义的槽（rules.ts checkSlotCodes）；槽问不了（common 或它的口岸身份重了）= 一条 not-checked，写明为什么。 */

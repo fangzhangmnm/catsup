@@ -448,16 +448,18 @@ export class ProjectFile {
   private _lookup(): FileLookup {
     const p = this.doc.block(COMMON_BLOCK);
     if (!p) return this._src!._lookup;
-    return fileLookup(blockView(p), (_o, id) => this._portView(id));
+    return fileLookup(blockView(p), this._portViewOf);   // 补一：新开一个 = 两个小对象（方法都在原型上）；循环里调的人拿一次用到底
   }
+  /** 给 fileLookup 的「口岸块现在的样子」：建的时候绑一次，不每问一次新开闭包（补一）。 */
+  private readonly _portViewOf = (_o: string, id: BlockId): BlockView | null => this._portView(id);
   /** 一块该用的查法（刀 1c，统筹定的问 2）：口岸块和它带的块先看口岸里的内容，再看 common。 */
   private _resolverOf(b: BlockInfo): ResolveKind { return this._lookup().resolverFor(b.port); }
   /** 一个定义的槽的代号（嵌入的定义的槽在它的口岸块里）。 */
   private _slotsOf(definition: string | undefined): ReadonlyMap<string, ReadonlySet<number>> | undefined { return this._lookup().slotsOf(definition); }
   /** 口岸块和它带的块：属于哪个口岸（外面的文件的 GUID）；自己的块 = undefined。 */
-  private _portOf(id: string): string | undefined {
+  private _portOf(id: string, lk?: FileLookup): string | undefined {
     if (id.startsWith("embed:")) return blockOwner(id as BlockId) ?? undefined;
-    return this._lookup().entry(id as BlockId)?.port;
+    return (lk ?? this._lookup()).entry(id as BlockId)?.port;
   }
 
   /** 一块用到了外面的谁。没装、也没读过名单 = null。几何、贴图的块不指着外面（施工单第十八节）。 */
@@ -523,8 +525,7 @@ export class ProjectFile {
     return d ? decodedView(d) : null;
   }
   /** 查一块（表的块）用的上下文：查法、老家、口岸的事实照这一块属于谁（刀 1c）。 */
-  private _checkCtx(b: BlockInfo): Parameters<typeof checkBlock>[1] {
-    const lk = this._lookup();
+  private _checkCtx(b: BlockInfo, lk: FileLookup = this._lookup()): Parameters<typeof checkBlock>[1] {
     const kind = b.kind === "common" ? "common" : b.kind === "embed" ? "embed" : "parts";
     return {
       block: b.id, kind, owner: b.owner ?? undefined, resolve: lk.resolverFor(b.port), home: (g) => lk.homeOf(g),
@@ -910,9 +911,10 @@ export class ProjectFile {
    */
   private _embedGate(blocks: readonly Block[]): CommitProblem[] {
     const out: CommitProblem[] = [];
+    let lk: FileLookup | null = null;   // 补一：问法拿一次用到底（碰过几块都是同一个；落定前查不改东西）
     for (const p of blocks) {
       if (p.kind === WORKBENCH_KIND) continue;
-      const port = this._portOf(p.id);
+      const port = this._portOf(p.id, (lk ??= this._lookup()));
       if (port === undefined) continue;
       if (this._embedTok.get(p) === p.token) continue;
       out.push({ block: p.id, table: "", row: -1, why: "host", detail: `embed-replaced-only: ${p.id} holds what is embedded from ${port}; it is only replaced whole (replaceEmbed), not written` });
@@ -1240,17 +1242,17 @@ export class ProjectFile {
     const out: ContractIssue[] = [];
     const bl = this.blocks();
     const live = new Map<string, BlockInfo>(bl.map((b) => [b.id, b]));
-    const geo = this._geoKinds();
+    const geo = this._geoKinds(), lk = this._lookup();   // 补一：问法拿一次用到底（自检不改东西）
     for (const p of this.doc.blocks.values()) {
       if (p.kind === WORKBENCH_KIND) continue;   // 工作台的块不是工件（选区之类），契约不管
       const id = workpieceId(p), b = live.get(id);
       if (!b || b.kind !== p.kind) { out.push({ code: "block-without-resource", block: id, detail: b ? `the block is a ${p.kind}, ${COMMON_PATH} says ${b.kind}` : `no resource in ${COMMON_PATH} has this block` }); continue; }
-      if (p.kind === "common" || p.kind === "parts" || p.kind === "embed") out.push(...checkBlock(blockView(p), this._checkCtx(b)));
+      if (p.kind === "common" || p.kind === "parts" || p.kind === "embed") out.push(...checkBlock(blockView(p), this._checkCtx(b, lk)));
       else if (p.kind === "geometry") {
         const gi = checkGeometryBlock(p.bytes!, geo(b.id));
         for (const i of gi) out.push({ code: "geometry-structure", block: id, detail: `${i.array}: ${i.detail}` });
         // 面上的槽的代号在那个定义的槽里（施工单第十八节第 4 条）；结构不过的不再往下看
-        if (!gi.length) out.push(...geometrySlotIssues(this._lookup(), id, b.owner ?? undefined, b.port, () => usedSlotCodes(p.bytes!, geo(b.id))));
+        if (!gi.length) out.push(...geometrySlotIssues(lk, id, b.owner ?? undefined, b.port, () => usedSlotCodes(p.bytes!, geo(b.id))));
       }
     }
     for (const b of bl) if (!b.loaded && !b.inFile && b.kind !== "common") out.push({ code: "block-missing", block: b.id, detail: `entry "${b.path}" is neither loaded nor in the source` });
@@ -1353,29 +1355,39 @@ interface SlotProblem { readonly issue: ContractIssue; readonly table: string }
 // ───────────── 能改的那一边的 BlockView（内存里的表）─────────────
 
 /** 内存里的一块 → BlockView（rules.ts 的规矩在它上面跑）：只给活着的行。 */
-export function blockView(p: Block): BlockView {
-  const t = (n: string) => { const x = p.tables.get(n); if (!x) throw new Error(`block ${p.id} has no table ${n}`); return x; };
-  const rowsCache = new Map<string, number[]>();
-  // 三问（第 3 集刀 2 第 ② 段；edited by Claude Opus 5.5 2026-11-18）：转给 entity 那张表的索引；重了的身份换成 BlockView 那一层的错（rules.ts 不认 lib/undo-tables 的）
-  const rowOf = (g: string): number => {
-    try { return t("entity").rowOf(g); }
+export function blockView(p: Block): BlockView { return new LiveView(p); }
+
+/**
+ * 能改的那边的一块（lib/undo-tables 的表）→ BlockView。补一（施工单第二十九节；edited by Claude Opus 5.5 2026-11-18）：方法放在原型上，
+ * 新开一个只是一个小对象（以前每开一个十几个闭包加一张表；_lookup 每问一次就开一个）。活着的行的名单问到才记（这一个看法里留着）。
+ */
+class LiveView implements BlockView {
+  private readonly _p: Block;
+  private _rows: Map<string, number[]> | null = null;
+  constructor(p: Block) { this._p = p; }
+  private _t(n: string): Table { const x = this._p.tables.get(n); if (!x) throw new Error(`block ${this._p.id} has no table ${n}`); return x; }
+  // 三问（第 3 集刀 2 第 ② 段）：转给 entity 那张表的索引；重了的身份换成 BlockView 那一层的错（rules.ts 不认 lib/undo-tables 的）
+  rowOf(g: string): number {
+    try { return this._t("entity").rowOf(g); }
     catch (e) { if (e instanceof TableDuplicateGuidError) throw new DuplicateGuidError(e.table, e.guid, e.rows); throw e; }
-  };
-  return {
-    rowOf,
-    duplicateGuids: () => t("entity").duplicateGuids(),
-    referrers: (r) => t("entity").referrers(r),
-    referrersIn: (r, tb, c) => t("entity").referrersIn(r, tb, c),
-    under: (r) => underOf(t("entity").referrers(r)),
-    size: (n) => t(n).end,
-    rows: (n) => { let r = rowsCache.get(n); if (!r) { r = []; const x = t(n); for (let i = 0; i < x.end; i++) if (x.alive(i)) r.push(i); rowsCache.set(n, r); } return r; },
-    num: (n, c) => t(n).col(c),
-    has: (n, c) => t(n).has(c),
-    text: (n, c, r) => t(n).text(c, r),
-    guid: (r) => t("entity").guid(r),
-    absent: (r) => t("entity").col("absent")[r] === 1,
-    grid: (n, c) => t(n).grid(c),
-  };
+  }
+  duplicateGuids() { return this._t("entity").duplicateGuids(); }
+  referrers(r: number) { return this._t("entity").referrers(r); }
+  referrersIn(r: number, tb: string, c: string) { return this._t("entity").referrersIn(r, tb, c); }
+  under(r: number) { return underOf(this._t("entity").referrers(r)); }
+  size(n: string): number { return this._t(n).end; }
+  rows(n: string): readonly number[] {
+    const m = (this._rows ??= new Map());
+    let r = m.get(n);
+    if (!r) { r = []; const x = this._t(n); for (let i = 0; i < x.end; i++) if (x.alive(i)) r.push(i); m.set(n, r); }
+    return r;
+  }
+  num(n: string, c: string) { return this._t(n).col(c); }
+  has(n: string, c: string) { return this._t(n).has(c); }
+  text(n: string, c: string, r: number): string { return this._t(n).text(c, r); }
+  guid(r: number): string { return this._t("entity").guid(r); }
+  absent(r: number): boolean { return this._t("entity").col("absent")[r] === 1; }
+  grid(n: string, c: string) { return this._t(n).grid(c); }
 }
 
 /** 工件的块在 Doc 里的 id 就是块的身份（这里建块、装块时都用 paths.ts blockId 起的）；lib/undo-tables 不认 BlockId，只在这里换回来。 */
