@@ -8,9 +8,10 @@
 // · 修改锁：open 生出来锁着，create 生出来不锁。锁的布尔只住在 Doc 里（lock / unlock 改它）。锁着能读、能取、能另存一份；
 //   装成能改的（load）、存回原件不行（LockedError）。装到一半被锁上：装完那一刻再问一次，锁着就丢掉、LockedError。
 // · 装（load）：整块读、查规矩；这一块有毛病 = 拒装，点名毛病（第二十八节第 4 条），别的块照装。同一块同时要两次 = 同一个 promise。
-// · 存（save）：分两半（提案 6.1）。同步的一半查完会拒的、给改过的块编码（快照拍在这一刻）；异步的一半看没装的块的头、
-//   有不认识的东西就清掉重新编码（第二十节第 2 条）、查完才往去处写第一个字节，再一个条目一个条目写。没变的块从来源按范围抄、不解开。
-//   「没变」= 块现在的记号等于来源记号（装进来时 = 那一条的戳；adopt 之后 = 回执里的记号）。存盘期间可以接着做步；同时只许一次存盘。
+// · 存（save）：分两半（提案 6.1）。同步的一半查完会拒的、给改过的块编码（快照拍在这一刻）；异步的一半一个条目一个条目写。
+//   没改过的块（没装的；装了、记号和来源记号一样的）一律从来源按范围原样抄：不看头、不解开、不查规矩（第三十三节：存盘的代价和
+//   会不会被拒只跟这次改了什么有关）。「没变」= 块现在的记号等于来源记号（装进来时 = 那一条的戳，带着不认识的东西也一样；
+//   adopt 之后 = 回执里的记号）。存盘期间可以接着做步；同时只许一次存盘。
 //   存完不记「存过了」：上层拿回执 markSaved。去处不能是来源本身（数据层查不了，归上层）。
 // · adopt(回执, 新来源)：先拿新来源的目录逐条对回执，对上了才换（第二十二节第 5 条）。
 // · 单子：装进来一块、换了来源、查出了规矩的毛病，由这里发（onEvent）；Doc 里的变化照旧走 doc.onChanges。
@@ -100,8 +101,7 @@ const EMPTY_LINKS: BlockLinks = Object.freeze({ outgoing: new Set<string>(), pla
 /** 存盘时一个块的写法。 */
 type Planned =
   | { readonly how: "copy"; readonly b: BlockInfo; readonly from: string; readonly token: Token }
-  | { readonly how: "data"; readonly b: BlockInfo; readonly data: Uint8Array; readonly crc?: number; readonly token: Token }
-  | { readonly how: "unloaded"; readonly b: BlockInfo };
+  | { readonly how: "data"; readonly b: BlockInfo; readonly data: Uint8Array; readonly crc?: number; readonly token: Token };
 
 export class ProjectFile {
   readonly doc: Doc;
@@ -181,7 +181,7 @@ export class ProjectFile {
   }
   isLoaded(id: string): boolean { return this.doc.blocks.has(id); }
 
-  /** 读的时候、存盘时清理没装的块时没理的东西（第 27 条、第二十节第 2 条）。存的时候不写。 */
+  /** 读到的时候没理的东西（第 27 条）。存盘不往里加（第三十三节第 4 条）：没改过的块原样抄、带着它们；改过的块重新编码、不带。 */
   ignored(): readonly string[] { return this._src ? this._src.ignored() : []; }
   /** 来源里查出来的规矩的毛病（第二十八节第 3 条；新建的文件 = 空）。 */
   issues(): readonly ContractIssue[] { return this._src ? this._src.issues() : []; }
@@ -282,8 +282,8 @@ export class ProjectFile {
       const live = checkBlock(decodedView(dec.tables), { block: id, kind: b.kind, sceneGuid: id, resolve: this._resolver() });
       if (live.length) throw new ContractError(live, `block ${id} does not fit the current ${COMMON_PATH} and cannot be loaded for editing`);
       p = this.doc.loadBlock(id, b.kind, TABLE_DECLS, dec.tables, stamp);
-      // 装进来什么都不改 = 存盘从来源抄（第 63 条）；有没理的东西就重新编码（第 27 条：再存就没有了）
-      if (!dec.ignored.length) this._srcTok.set(id, p.token);
+      // 装进来什么都不改 = 存盘从来源原样抄（第 63 条；带着不认识的东西也一样，第三十三节第 2 条）；改了才重新编码、不认识的不带（第 27 条）
+      this._srcTok.set(id, p.token);
     } else {
       p = this.doc.loadBytesBlock(id, b.kind, bytes, stamp);
       this._srcTok.set(id, p.token);
@@ -447,7 +447,7 @@ export class ProjectFile {
   /**
    * 存成一份新的工程文件，一段一段写进去处。只读表、不改表（第 62 条）；不记「存过了」（上层拿回执 markSaved）。同时只许一次。
    * 拒存 = 抛，去处一个字节都没写：锁着又不是另存、writeAnyway 没和 asCopy 一起、有一步开着、桌面文件没交代、有一块的条目不在、
-   * 两个资源同一个路径、路径不合规矩、要重新编码的块（改过的表的块、没装但头里有不认识的东西的）规矩没过（writeAnyway = 照样写，毛病进结果）。
+   * 两个资源同一个路径、路径不合规矩、改过的表的块规矩没过（writeAnyway = 照样写，毛病进结果）。没改过的块不看、不查，只从来源原样抄。
    * 写到一半来源或去处出错 = 抛，没有回执，「改过了」不变，再存一次照样能存（第 96 条）。
    */
   save(opts: SaveOptions): Promise<SaveResult> {
@@ -486,7 +486,8 @@ export class ProjectFile {
     const order = [bl[0], ...bl.slice(1).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))];
     for (const b of order) {
       const p = this.doc.block(b.id);
-      if (!p) { plan.push({ how: "unloaded", b }); continue; }
+      // 没装 = 没改过：原样抄，不看头、不解开、不查（第三十三节第 1 条）。来源的戳 = 它的记号。
+      if (!p) { plan.push({ how: "copy", b, from: src!._pathOf(b.id), token: src!.stamp(b.id) }); continue; }
       const token = p.token;
       if (src && this._srcTok.get(b.id) === token && src._has(b.id)) { plan.push({ how: "copy", b, from: src._pathOf(b.id), token }); continue; }
       if (p.bytes) {
@@ -501,29 +502,10 @@ export class ProjectFile {
     return { docTok, src, plan, issues };
   }
 
-  /** 存盘的异步那一半：没装的块看头（要清理的清理、查），全查完才往去处写。 */
+  /** 存盘的异步那一半：会拒的在同步那一半都查完了，这里只往去处写。 */
   private async _writeSave(opts: SaveOptions, s: ReturnType<ProjectFile["_planSave"]>): Promise<SaveResult> {
-    const { docTok, src, issues } = s;
+    const { docTok, src, issues, plan } = s;
     const encoded: string[] = [], copied: string[] = [];
-    const notes: string[] = [];
-    // 没装的块：几何、画整块抄；common、树看头里有没有不认识的东西（第二十节第 2 条）
-    const plan: Planned[] = [];
-    for (const x of s.plan) {
-      if (x.how !== "unloaded") { plan.push(x); continue; }
-      const b = x.b;
-      const from = src!._pathOf(b.id);
-      const stamp = src!.stamp(b.id);
-      if (b.kind === "geometry" || b.kind === "texture") { plan.push({ how: "copy", b, from, token: stamp }); continue; }
-      const unknown = await src!._unknownIn(b.id);
-      if (!unknown.length) { plan.push({ how: "copy", b, from, token: stamp }); continue; }
-      const what = b.kind === "common" ? COMMON_PATH : `tree ${b.id}`;
-      const dec = decodeTablesBlock(await src!._readWhole(b.id), what, stamp);
-      const scratch = new Doc({ devChecks: false }).loadBlock(b.id, b.kind, TABLE_DECLS, dec.tables, stamp);
-      const data = encodeTablesBlock(scratch, { what });
-      issues.push(...this._checkEncoded(b, data));
-      for (const u of dec.ignored) notes.push(`${from}:${u}`);
-      plan.push({ how: "data", b, data, token: stampOfBytes(data) });
-    }
     if (issues.length && !opts.writeAnyway) throw new ContractError(issues, `save refused, nothing was written (block ${[...new Set(issues.map((i) => i.block))].join(", ")} would not pass its own load check; writeAnyway with asCopy writes it with the problems listed)`);
     // 写
     const w = new ZipWriter(opts.sink, this._codec);
@@ -539,7 +521,7 @@ export class ProjectFile {
       } else if (x.how === "data") {
         await w.add(x.b.path, x.data, SELF_COMPRESSED.test(x.b.path), x.crc);
         encoded.push(x.b.id);
-      } else continue;
+      }
       blocks.set(x.b.id, { path: x.b.path, token: x.token });
     }
     const desk = [...opts.workbench].filter((e): e is [string, Uint8Array] => e[1] !== null);
@@ -548,8 +530,6 @@ export class ProjectFile {
     const thumb = opts.workbench.get(THUMBNAIL_PATH);
     if (thumb) await w.add(THUMBNAIL_PATH, thumb, true);
     const fin = await w.finish();
-    // 写好了才记：清理掉的东西点名
-    for (const n of notes) src!._ignore(n);
     const receipt: SaveReceipt = Object.freeze({ token: docTok, entries: fin.entries, blocks, asCopy: !!opts.asCopy });
     this._receipts.add(receipt);
     return { receipt, stats: { encoded, copied }, issues };

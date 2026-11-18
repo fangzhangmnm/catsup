@@ -96,8 +96,8 @@ export function knownMeta(k: string): { kind: string; arr: string } | null {
 }
 
 /**
- * 一块的头里有哪些不认识的东西（第 27 条、施工单第二十节第 2 条）：契约里没有的数组（`<数组名>`），不认识的说明（`meta:<键>`；
- * 说的是一个不认识的数组的，那个数组已经点了名，不再另列）。padding 不算。读的时候、存盘前看没装的块的头，都用这一个。只看头，不读数据。
+ * 一块的头里有哪些不认识的东西（第 27 条）：契约里没有的数组（`<数组名>`），不认识的说明（`meta:<键>`；
+ * 说的是一个不认识的数组的，那个数组已经点了名，不再另列）。padding 不算。读的时候用（存盘不看没改过的块，第三十三节）。只看头，不读数据。
  */
 export function ignoredInHeader(h: SafeHeader): string[] {
   const out: string[] = [];

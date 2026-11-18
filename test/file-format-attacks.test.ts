@@ -4,6 +4,7 @@
 // 第二段乙后一半（edited by Claude Opus 5.5 2026-11-17）：换成异步的 ProjectFile（来源 = memorySource、去处 = memorySink）；路径在 workpiece/ 下；
 // 存盘不记「存过了」（回执 + markSaved，第 62 条改字）；桌面条目照来源欠着，adopt 之后才换（第 76 条）；读的路也查规矩，毛病进 issues()（第二十八节）；
 // 新加第 78–82、84、87、88、90–94、96、97 条（83 在 file-format-guard.test.ts；89、95 和改字的 22、35 在 lib/undo-tables 那一层）。
+// 第三十三节（edited by Claude Opus 5.5 2026-11-17）：存盘不去看没改过的块——27 改字、74 翻过来，新加 98–101。
 // 随机的那一段不在这里：node test/file-format-random.ts（单独一段，不算标准测试）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import {
@@ -128,8 +129,8 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(c.table(scene2, "hidden").count, 0);
   });
 
-  it("#27 不认识的数组、不认识的文件 → 读的时候不理；（装进来之后）再存就没有了", async () => {
-    const { bytes, scene } = await base();
+  it("#27（第三十三节改）不认识的数组、不认识的文件 → 读的时候不理；改到那一块再存，那一块里不认识的才没有；不认识的文件再存就没有了", async () => {
+    const { bytes, scene, mint } = await base();
     const tp = TP(scene);
     const odd = await rezip(bytes, (m) => {
       m.set("extra/notes.txt", enc("hi"));
@@ -143,6 +144,14 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     await c.loadAll();
     assert(c.ignored().join("\n").includes(`${tp}:future.thing`), "tree's unknown array listed after load");
     eq(await canon(c), await canon(await open(bytes)));
+    // 装了、什么都没改就存：块原样抄（不认识的数组还在）；文件那一层不认识的条目、清单里的键不带
+    const plain = await saved(c);
+    const out0 = await unzip(plain), raw0 = await rawEntries(plain), rawOdd = await rawEntries(odd);
+    assert(!out0.has("extra/notes.txt"), "unknown file gone on any save");
+    assert(!dec(out0.get(MANIFEST_PATH)!).includes("mood"), "unknown manifest key gone on any save");
+    for (const p of [tp, COMMON_PATH]) assert(sameBytes(raw0.get(p)!, rawOdd.get(p)!), `${p} untouched → copied as it is`);
+    // 改到那两块再存：那两块里不认识的才没有
+    step(c, "edit both", (s) => { addObject(c, s, scene, mint(), scene, { name: { text: "新的" } }); addEntity(c, s, "common", mint(), { layer: { visible: 1 } }); });
     const out = await unzip(await saved(c));
     assert(!out.has("extra/notes.txt"), "unknown file gone");
     assert(!readSafetensors(out.get(tp)!).tensors.has("future.thing"), "unknown array gone");
@@ -665,29 +674,25 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
 
   // ───────────── 第二段甲：第二十节 74–77 ─────────────
 
-  it("#74 没装的块里有不认识的数组 → 存了之后那个数组没了，ignored() 里点了它的名；别的没装的块逐字节不变", async () => {
+  it("#74（第三十三节翻过来）没装的块里有不认识的数组 → 存了之后这一块逐字节不变；没读过它，ignored() 里就没有它", async () => {
     const { bytes, scene } = await base();
     const tp = TP(scene);
     const odd = await rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => { t.set("future.thing", { dtype: "F64", shape: [2], data: new Float64Array([1, 2]) }); meta["future.key"] = "x"; })));
     const c = await open(odd);
     const r1 = await saveBytes(c);
     assert(!c.isLoaded(scene), "the tree stays unloaded");
+    assert(r1.stats.copied.includes(scene) && !r1.stats.encoded.includes(scene), `copied, not re-encoded: ${JSON.stringify(r1.stats)}`);
+    const now = await rawEntries(r1.bytes), odd0 = await rawEntries(odd);
+    for (const [p, raw] of odd0) assert(sameBytes(now.get(p)!, raw), `${p} unchanged`);
     const h = readSafetensors((await unzip(r1.bytes)).get(tp)!).header;
-    assert(!h.arrays.has("future.thing") && h.meta["future.key"] === undefined, "unknown array and metadata gone");
+    assert(h.arrays.has("future.thing") && h.meta["future.key"] === "x", "the unknown array and metadata ride along");
+    assert(!c.ignored().join("\n").includes(tp), `the save did not look at the tree: ${c.ignored().join(", ")}`);
+    // 读到它的时候才点名；再存照样原样抄
+    await c.take(scene, ["entity.guid"]);
     const ign = c.ignored().join("\n");
-    assert(ign.includes(`${tp}:future.thing`) && ign.includes(`${tp}:meta:future.key`), `ignored names them: ${ign}`);
-    assert(r1.stats.encoded.includes(scene), `re-encoded: ${JSON.stringify(r1.stats)}`);
-    const was = await rawEntries(bytes), now = await rawEntries(r1.bytes), odd0 = await rawEntries(odd);
-    assert(sameBytes(now.get(tp)!, was.get(tp)!), "cleaned tree = the tree before the unknown array was added");
-    for (const [p, raw] of odd0) if (p !== tp) assert(sameBytes(now.get(p)!, raw), `${p} unchanged`);
-    eq(await canon(await open(r1.bytes)), await canon(await open(bytes)));
-    // 再存（来源没换）：又清理一遍、字节一样；头只看过一次
-    const d0 = c.readStats().directoryBytes;
+    assert(ign.includes(`${tp}:future.thing`) && ign.includes(`${tp}:meta:future.key`), `named once read: ${ign}`);
     const r2 = await saveBytes(c);
     assert(sameBytes(r2.bytes, r1.bytes), "second save identical");
-    assert(r2.stats.encoded.includes(scene), `cleaned again: ${JSON.stringify(r2.stats)}`);
-    eq(c.readStats().directoryBytes, d0, "headers looked at once");
-    assert(r2.stats.copied.length > 0, "clean unloaded blocks copied");
   });
 
   it("#75 素材架的条目放在文件夹里（shelf_item.folder 指着 shelf_folder）→ 自检不报（种子 824139259 第 1 个案子）", async () => {
@@ -782,15 +787,14 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const e = (await throws(() => back.load(S.scene), (x) => x instanceof ContractError, "the copy's tree is refused on load")) as ContractError;
     assert(issueOn(e.issues, "no-parent", g), e.message);
     await throws(() => saveBytes(c), (x) => x instanceof ContractError && issueOn(x.issues, "no-parent", g), "plain save still refuses after writeAnyway");
-    // 没装的块里有不认识的数组、而且查不过：照样写时那几个数组也丢了、点了名
+    // 没装的块里有不认识的数组、而且查不过（第三十三节翻过来，原来这里要拒）：人没碰过它 → 存回原件照样成，它原样抄过去、不查
     const tp = TP(S.scene);
     const bad = await rezip(await withRawTrees(orig, c, [S.scene]), (m) => m.set(tp, editSafetensors(m.get(tp)!, (t) => { t.set("future.thing", { dtype: "U8", shape: [1], data: new Uint8Array([1]) }); })));
     const c2 = await open(bad, false);
-    await throws(() => saveBytes(c2), (x) => x instanceof ContractError && issueOn(x.issues, "no-parent", g), "unloaded tree with unknown arrays is checked too");
-    const r2 = await saveBytes(c2, { asCopy: true, writeAnyway: true });
-    assert(issueOn(r2.issues, "no-parent", g), "listed");
-    assert(c2.ignored().join("\n").includes(`${tp}:future.thing`), c2.ignored().join(","));
-    assert(!readSafetensors((await unzip(r2.bytes)).get(tp)!).tensors.has("future.thing"), "unknown array not written");
+    const r2 = await saveBytes(c2);
+    eq(r2.issues.length, 0, "not checked");
+    assert(r2.stats.copied.includes(S.scene), JSON.stringify(r2.stats));
+    assert(sameBytes((await rawEntries(r2.bytes)).get(tp)!, (await rawEntries(bad)).get(tp)!), "copied as it is, unknown array and all");
   });
 
   // ───────────── 第二段乙：第二十二节 78–84，提案第十三节 87–95，第二十七节 96，第二十八节 97 ─────────────
@@ -1196,6 +1200,84 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(f.resolve(l2), "layer", "a new layer resolves after the step");
     assert(!!f.doc.timeline.undo(), "undo");
     eq(f.resolve(l2), null, "gone again after undo");
+  });
+
+  // ───────────── 第三十三节：存盘不去看没改过的块 98–101 ─────────────
+
+  it("#98 没装的块里既有不认识的东西又有毛病 → 存回原件成功，这一块逐字节不变，stats.copied 里有它", async () => {
+    const S = sample(opts({ devChecks: false }));
+    const good = await saved(S.c, DESK);
+    const g = S.mint();
+    step(S.c, "both", (s) => { addObject(S.c, s, S.scene2, g, S.scene2, {}, { "use_geometry.geometry": S.geo, "place_tree.tree": S.scene }); });
+    const tp2 = TP(S.scene2);
+    const bad = await rezip(await withRawTrees(good, S.c, [S.scene2]), (m) => m.set(tp2, editSafetensors(m.get(tp2)!, (t, meta) => { t.set("future.thing", { dtype: "I32", shape: [1], data: new Int32Array([7]) }); meta["future.key"] = "y"; })));
+    const f = await open(bad);
+    // 人改的是别的块
+    await f.load(S.scene);
+    step(f, "elsewhere", (s) => { addObject(f, s, S.scene, S.mint(), S.scene, { name: { text: "别处" } }); });
+    const r1 = await saveBytes(f);
+    assert(r1.stats.copied.includes(S.scene2) && r1.stats.encoded.includes(S.scene), JSON.stringify(r1.stats));
+    eq(r1.issues.length, 0, "nothing checked, nothing listed");
+    assert(sameBytes((await rawEntries(r1.bytes)).get(tp2)!, (await rawEntries(bad)).get(tp2)!), "the bad tree is copied byte for byte");
+    // 读过它（毛病点了名）也一样：没装 = 没改过
+    await f.take(S.scene2, ["entity.guid"]);
+    assert(issueOn(f.issues(), "geometry-and-tree", g), JSON.stringify(f.issues()));
+    const r2 = await saveBytes(f);
+    assert(r2.stats.copied.includes(S.scene2), JSON.stringify(r2.stats));
+    assert(sameBytes((await rawEntries(r2.bytes)).get(tp2)!, (await rawEntries(bad)).get(tp2)!), "still copied after reading it");
+  });
+
+  it("#99 装了没改的块里有不认识的数组 → 存了之后这一块逐字节不变（改了又撤销回去也一样）", async () => {
+    const { bytes, scene, mint } = await base();
+    const tp = TP(scene);
+    const odd = await rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => { t.set("future.thing", { dtype: "F64", shape: [2], data: new Float64Array([1, 2]) }); meta["future.key"] = "x"; })));
+    const c = await open(odd);
+    await c.load(scene); await c.load("common");
+    assert(c.ignored().join("\n").includes(`${tp}:future.thing`), "named when it was read");
+    step(c, "common only", (s) => { addEntity(c, s, "common", mint(), { layer: { visible: 0 } }); });
+    const want = (await rawEntries(odd)).get(tp)!;
+    const r1 = await saveBytes(c);
+    assert(r1.stats.copied.includes(scene) && !r1.stats.encoded.includes(scene), JSON.stringify(r1.stats));
+    assert(sameBytes((await rawEntries(r1.bytes)).get(tp)!, want), "loaded, untouched → copied as it is");
+    step(c, "tree", (s) => { addObject(c, s, scene, mint(), scene, { name: { text: "一下" } }); });
+    assert(!!c.doc.timeline.undo(), "undo");
+    const r2 = await saveBytes(c);
+    assert(r2.stats.copied.includes(scene), `undone back to the loaded token → copied: ${JSON.stringify(r2.stats)}`);
+    assert(sameBytes((await rawEntries(r2.bytes)).get(tp)!, want), "still the same bytes");
+  });
+
+  it("#100 装了、改了的块里有不认识的数组 → 存了之后那个数组没了", async () => {
+    const { bytes, scene, mint } = await base();
+    const tp = TP(scene);
+    const odd = await rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => { t.set("future.thing", { dtype: "F64", shape: [2], data: new Float64Array([1, 2]) }); meta["future.key"] = "x"; })));
+    const c = await open(odd);
+    await touch(c, scene, mint);
+    const r = await saveBytes(c);
+    assert(r.stats.encoded.includes(scene), JSON.stringify(r.stats));
+    const h = readSafetensors((await unzip(r.bytes)).get(tp)!).header;
+    assert(!h.arrays.has("future.thing") && h.meta["future.key"] === undefined, "unknown array and metadata gone");
+    eq(await canon(await open(r.bytes)), await canon(await open(bytes)));
+  });
+
+  it("#101 守卫：只改一小块再存 → 这一次存盘解开的字节是零，也没去读任何没改过的块的头", async () => {
+    const F = await bigFile();
+    const tp = TP(F.scene);
+    // 没装的大树里带着不认识的东西：以前的存盘会去看它的头
+    const odd = await rezip(F.bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t) => { t.set("future.thing", { dtype: "I32", shape: [1], data: new Int32Array([1]) }); })));
+    const c = await open(odd);
+    await c.load(F.scene2);
+    step(c, "small", (s) => { addObject(c, s, F.scene2, F.mint(), F.scene2, { name: { text: "小" } }); });
+    const workbench = await handBack(c);   // 桌面条目交回是上层读的（34 字节的 desk.json），不算这次存盘
+    const s0 = c.readStats();
+    const r = await saveBytes(c, { workbench });
+    const s1 = c.readStats();
+    eq(s1.inflated - s0.inflated, 0, "inflated");
+    eq(s1.compressedRead - s0.compressedRead, 0, "compressed bytes read (head peeks show up here)");
+    eq(s1.directoryBytes - s0.directoryBytes, 0, "header bytes");
+    eq(s1.checkInflated - s0.checkInflated, 0, "rule checks");
+    assert(s1.rawCopied - s0.rawCopied > 3 << 20, `copied as raw ranges: ${s1.rawCopied - s0.rawCopied}`);
+    eq(r.stats.encoded.join(","), F.scene2, "only the changed block is encoded");
+    console.log(`    #101 只改一小块再存：解开 0、读头 0、按段原样抄 ${s1.rawCopied - s0.rawCopied} 字节`);
   });
 });
 

@@ -15,7 +15,7 @@
 
 import { ZipReader, SourceReadError, headerSize, parseHeader, tensorAt, type ByteSource, type Dtype, type SafeHeader, type Tensor, type ZipCodec } from "../binary-layout/index.ts";
 import { BLOCK_OWNERS, COMMON_PATH, CONTRACT, CONVENTIONS, MANIFEST_PATH, NAMES_FIRST, isDeskPath, isDerivedPath, type BlockKind } from "./paths.ts";
-import { BlockFormatError, arraySpec, decodeTablesBlock, exactI64, guidText, ignoredInHeader, type DecodedBlock } from "./table-arrays.ts";
+import { BlockFormatError, arraySpec, decodeTablesBlock, exactI64, guidText, type DecodedBlock } from "./table-arrays.ts";
 import { fillOmitted, parseOmitted } from "./omitted.ts";
 import { blockLinks, checkBlock, commonIndex, decodedView, type BlockLinks, type ContractIssue } from "./rules.ts";
 import { checkGeometryBlock, guidArraysOf } from "./geometry-check.ts";
@@ -128,7 +128,6 @@ export class ProjectReader {
   private readonly _checked = new Map<string, readonly ContractIssue[]>();
   private readonly _checking = new Map<string, Promise<Uint8Array>>();
   private readonly _issues: ContractIssue[] = [];
-  private readonly _unknown = new Map<string, readonly string[]>();
   private readonly _listeners = new Set<(e: FileEvent) => void>();
   private _checkInflated = 0;
 
@@ -196,7 +195,7 @@ export class ProjectReader {
   /** 那一块的条目的戳 "z:<crc>:<长度>"（zip 目录里的，不读数据）。条目不在 = BlockMissingError。 */
   stamp(id: string): Token { const e = this._zip.info(this._pathOf(id)); return stampOf(e.crc32, e.size); }
 
-  /** 读的时候没理的东西：不认识的条目、数组、说明、清单里的键（第 27 条）。存的时候不写。 */
+  /** 读的时候没理的东西：不认识的条目、数组、说明、清单里的键（第 27 条）。存的时候：条目、清单里的键不带；块里的跟着那一块走——没改过的块原样抄（带着），改过的重新编码（不带）（第三十三节）。 */
   ignored(): readonly string[] { return this._ignored.slice(); }
   /** 查出来的规矩的毛病（第二十八节第 3 条）：打开时查了 common；别的块第一次被取数时查。 */
   issues(): readonly ContractIssue[] { return this._issues.slice(); }
@@ -295,13 +294,6 @@ export class ProjectReader {
   async _readWhole(id: string): Promise<Uint8Array> {
     const path = this._pathOf(id);
     try { return await this._zip.read(path); } catch (e) { throw asFileError(e, `block ${id} (${path})`); }
-  }
-  /** 一块的头里不认识的东西（看过一次记着；来源不变）。 */
-  async _unknownIn(id: string): Promise<readonly string[]> {
-    if (id === "common") return this._common.ignored;
-    let u = this._unknown.get(id);
-    if (!u) { u = ignoredInHeader((await this._head(id)).header); this._unknown.set(id, u); }
-    return u;
   }
   /** 读过名单的话，这一块用到了谁。 */
   _scannedLinks(id: string): BlockLinks | null { return this._scanned.get(id) ?? null; }

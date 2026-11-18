@@ -22,7 +22,7 @@ import type { Block } from "../lib/undo-tables/index.ts";
 const encodeTablesBlockForScale = (p: Block): Uint8Array => encodeTablesBlock(p, { what: "scale" });
 import { ZipReader, memorySink, memorySource, type ByteSink } from "../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "../tools/convert-legacy/node-zip-codec.ts";
-import { guidSeq, makeGeometryBlock as meshPackage, opts, saveBytes } from "./file-format/kit.ts";
+import { guidSeq, handBack, makeGeometryBlock as meshPackage, opts, saveBytes } from "./file-format/kit.ts";
 
 type Cartridge = ProjectFile;
 async function openF(bytes: Uint8Array): Promise<ProjectFile> { const f = await ProjectFile.open(memorySource(bytes), opts({ devChecks: false })); f.unlock(); return f; }
@@ -109,7 +109,20 @@ async function run(sp: Spec): Promise<void> {
   };
   const tr = sizes("tree"), ge = sizes("geometry"), tx = sizes("texture"), co = sizes("common");
   console.log(`① 全部存一次（编码 + 压缩每一块 + common 和树的契约自检）：${ms(saves[0])}；整个工程文件 ${kb(b0.length)}`);
-  console.log(`   打开后什么都不装再存（全部按段原样抄；没装的树先看一眼头里有没有不认识的东西）：${ms(saves[1])}、${ms(saves[2])}`);
+  console.log(`   打开后什么都不装再存（全部按段原样抄；没改过的块不看头、不解开，第三十三节）：${ms(saves[1])}、${ms(saves[2])}`);
+  {
+    // 同一份打开的文件、什么都不装，接连存两次（第三十三节第 8 条）：各多久、各读了多少（桌面条目先交回，不算进存盘）
+    const f = await openF(b0);
+    const wb = await handBack(f);
+    const rows: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const s0 = f.readStats(); t = performance.now();
+      await saveBytes(f, { workbench: wb });
+      const dt = performance.now() - t, s1 = f.readStats();
+      rows.push(`第${i ? "二" : "一"}次 ${ms(dt)}（读压过的 ${s1.compressedRead - s0.compressedRead} 字节、头 ${s1.directoryBytes - s0.directoryBytes} 字节、解开 ${s1.inflated - s0.inflated} 字节、按段抄 ${kb(s1.rawCopied - s0.rawCopied)}）`);
+    }
+    console.log(`   同一份文件什么都不装接连存两次：${rows.join("；")}`);
+  }
   console.log(`   common ${kb(co.c)}（解开 ${kb(co.u)}）· 树 ${tr.n} 棵 ${kb(tr.c)}（解开 ${kb(tr.u)}）· 几何 ${ge.n} 份 ${kb(ge.c)}（解开 ${kb(ge.u)}）· 图 ${tx.n} 张 ${kb(tx.c)}`);
 
   // ② 只打开
