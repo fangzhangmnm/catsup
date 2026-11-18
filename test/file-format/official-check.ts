@@ -4,11 +4,12 @@
 // 名单的数组排到最前面以后（施工单第二十节第 1 条），后面的 F64 / I32 不一定对齐在自己的宽度上。这里造样本，
 // 用我们自己的读法把每个数组的 sha256 记进 <输出>/ours.json；official-check.py 用官方库读同一份、比哈希。
 // 刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：照契约第四稿换成定义 + 部件；② 里再加外面的文件、外来的资源、copied_from（当数据存着的 GUID 列；第 3 集刀 1a 起是来历表 imports 的链接行和追加行）、部件的层。
+// 第 3 集刀 1c（edited by Claude Opus 5.5 2026-11-18）：④ 带口岸块（imports/）的样本。
 // 用法：node test/file-format/official-check.ts <输出文件夹>
 //       ~/venvs/pytorch/bin/python -I test/file-format/official-check.py <输出文件夹>
 import { ZipReader, memorySource, readSafetensors } from "../../lib/binary-layout/index.ts";
 import { defaultBlockPath } from "../../lib/file-format/index.ts";
-import { addEntity, addPart, addSlots, editSafetensors, makeGeometryBlock as meshPackage, nodeZipCodec, rezip, rowOf, sample, saved } from "./kit.ts";
+import { addEntity, addPart, addSlots, chairContent, editSafetensors, makeGeometryBlock as meshPackage, nodeZipCodec, rezip, rowOf, sample, saved } from "./kit.ts";
 
 interface NodeFs { mkdirSync(p: string, o: { recursive: boolean }): void; writeFileSync(p: string, d: Uint8Array | string): void }
 interface NodeCrypto { createHash(a: string): { update(d: Uint8Array): { digest(e: string): string } } }
@@ -54,6 +55,19 @@ const files = new Map<string, Uint8Array>();
     t.set("position.xyz", { dtype: "I64", shape: old.shape, data: v });
     meta["unit.position.xyz"] = "1e-3 m";
   }))));
+}
+// ④ 嵌入的东西（第 3 集刀 1c）：一份外面的文件嵌进来一把椅子（几何 + 一块部件）、木头、石头；口岸块和它带的块在 imports/ 下；我的场景摆着椅子
+{
+  const S = sample();
+  const ext = S.mint(), chair = S.mint();
+  let s = S.c.doc.begin({ name: "ext" });
+  addEntity(S.c, s, "common", ext, { external_file: { path: "lib/椅子.catsup" } });
+  s.commit();
+  s = S.c.doc.begin({ name: "embed" });
+  S.c.replaceEmbed(s, ext, chairContent({ chair, wood: S.mint(), stone: S.mint() }));
+  addPart(S.c, s, S.scene, chair, { position: { xyz: [1, 2, 3] } });
+  s.commit();
+  files.set("embed.catsup", await saved(S.c));
 }
 const ours: Record<string, Record<string, Record<string, string>>> = {};
 for (const [name, bytes] of files) {

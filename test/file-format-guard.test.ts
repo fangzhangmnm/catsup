@@ -135,9 +135,10 @@ describe("几何的块不指着外面；槽和参考线是 common 的明细（�
     eq(LISTING_TABLES.map((t) => `${t.name}:${t.listing === true}:${t.columns[0].name}`).join(), "material_slot:true:entity,layout_slot:true:entity,guide_line:true:entity,guide_point:true:entity,guide_circle:true:entity,guide_sphere:true:entity");
     eq(PROPERTY_TABLES.filter((t) => "listing" in t).map((t) => t.name).join(), "");
   });
-  it("槽指着谁登记了：材质槽收材质和当材质用的外来，排法槽只收本文件的排法", () => {
+  it("槽指着谁登记了：材质槽收材质和当材质用的外来，排法槽收排法和当排法用的外来（刀 1c，统筹定）", () => {
     eq(REF_TARGETS["material_slot.material"].join(), "material,alien:material");
-    eq(REF_TARGETS["layout_slot.uv_layout"].join(), "uv_layout");
+    eq(REF_TARGETS["layout_slot.uv_layout"].join(), "uv_layout,alien:uv_layout");
+    eq(REF_TARGETS["texture.uv_layout"].join(), "uv_layout,alien:uv_layout");
   });
   it("面上写代号的数组在名单里（材质两种几何都有，排法只在网格里）", () => {
     eq(SLOT_TABLES.map((x) => `${x.table}:${x.faces}:${(["mesh", "brep"] as const).filter((k) => GEOMETRY_ARRAYS[k].includes(x.faces)).join("+")}`).join(), "material_slot:face.material_slot:mesh+brep,layout_slot:face.layout_slot:mesh");

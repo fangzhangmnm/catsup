@@ -28,13 +28,16 @@
 //   ⑩ 戳稳不稳：改一个部件再改回来存 = 整个文件逐字节一样；删一个部件、同一步里照原样加回来（内存里的行号变了）存 = 逐字节一样；
 //      只改一个部件 = common 的戳不变、存部件的块的戳变；
 //   ⑪ 多少行：common、存部件的块各有多少实体行、所有表加起来多少行。
+//   第 3 集刀 1c（edited by Claude Opus 5.5 2026-11-18；施工单第二十二节、统筹定的「打开时读所有口岸块」的条件）：--size=ports
+//   ⑫ 口岸块：20 个口岸 × 100 样、1 个口岸 × 2000 样（一样 = 一个嵌入的定义或材质；每个口岸一半定义〔一个根 + 网格体，各带一块几何〕、一半材质）。
+//      和同一份文件不带口岸比：打开时多读多少字节、几次、多花多久；readHead 读的不变（不读口岸）；每次整块换（replaceEmbed）多久。
 
 import { COMMON_BLOCK, COMMON_PATH, ContractError, NAMES_FIRST, ProjectFile, decodeTablesBlock, defaultBlockPath, encodeTablesBlock, readHead, stampOfBytes } from "../lib/file-format/index.ts";
 import type { Block } from "../lib/undo-tables/index.ts";
 const encodeTablesBlockForScale = (p: Block): Uint8Array => encodeTablesBlock(p, { what: "scale" });
 import { ZipReader, memorySink, memorySource, type ByteSink } from "../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "../tools/convert-legacy/node-zip-codec.ts";
-import { addMesh, geoBlock, guidSeq, handBack, makeGeometryBlock as meshPackage, opts, partsBlock, saveBytes } from "./file-format/kit.ts";
+import { REMOTE, addEntity, addMesh, addPart, geoBlock, guidSeq, handBack, makeGeometryBlock as meshPackage, opts, partsBlock, saveBytes, tablesBlock } from "./file-format/kit.ts";
 
 type Cartridge = ProjectFile;
 async function openF(bytes: Uint8Array): Promise<ProjectFile> { const f = await ProjectFile.open(memorySource(bytes), opts({ devChecks: false })); f.unlock(); return f; }
@@ -372,6 +375,104 @@ async function run(sp: Spec): Promise<void> {
     console.log(`   另一块分表：${pb.by}`);
   }
 }
+// ───────────── ⑫ 口岸块（刀 1c）─────────────
+/** 一份文件：场景 + ports 个外面的文件，各嵌入 items 样（一半定义、一半材质）；场景摆每个口岸的根。ports = 0 = 不带口岸的同一份。 */
+function buildPorts(ports: number, items: number): { c: ProjectFile; replaceMs: number[]; last: { ext: string; root: string } | null } {
+  const o = opts({ devChecks: false, mintGuid: guidSeq(0xfeed) });
+  const mint = o.mintGuid!;
+  const c = ProjectFile.create(o);
+  let s = c.doc.begin({ name: "base" });
+  const scene = c.addScene(s, { name: "main" });
+  s.commit();
+  const geo = meshPackage(30, ["x"]);
+  const replaceMs: number[] = [];
+  let last: { ext: string; root: string } | null = null;
+  for (let p = 0; p < ports; p++) {
+    s = c.doc.begin({ name: "ext" });
+    const ext = mint();
+    addEntity(c, s, "common", ext, { external_file: { path: `lib/${p}.catsup` } });
+    s.commit();
+    const nd = items >> 1, root = mint(), defs = Array.from({ length: nd - 1 }, () => mint()), mats = Array.from({ length: items - nd }, () => mint());
+    const files = new Map<string, Uint8Array>();
+    const partsPath = defaultBlockPath("parts", root, "safetensors", "imports");
+    const block = tablesBlock("embed", "embed:scale", (t, st, ref) => {
+      const r = ref(root);
+      t("definition").addRow(st, { entity: r, kind: "empty", coplanar_tolerance: null, draw_frame: null, file: null });
+      t("part_block").addRow(st, { entity: r, file: partsPath });
+      defs.forEach((g, i) => {
+        const e = ref(g), path = defaultBlockPath("geometry", g, "safetensors", "imports");
+        t("definition").addRow(st, { entity: e, kind: "mesh", coplanar_tolerance: null, draw_frame: null, file: path });
+        t("lives_in").addRow(st, { entity: e, block: r });
+        t("material_slot").addRow(st, { entity: e, code: 0, material: ref(mats[i % mats.length]) });
+        t("name").addRow(st, { entity: e, text: `零件 ${i}` });
+        files.set(path, geo);
+      });
+      mats.forEach((g, i) => { t("material").addRow(st, { entity: ref(g), color: [i / mats.length, 0.5, 0.5], color_texture: null }); t("name").addRow(st, { entity: ref(g), text: `材质 ${i}` }); });
+    });
+    files.set(partsPath, tablesBlock("parts", "parts:scale", () => {}));
+    const it = (g: string, as: string, n: number) => ({ guid: g, remoteGuid: REMOTE(p * 100000 + n), as, stamp: "z:1:1", seal: `seal-${n}` });
+    const list = [root, ...defs].map((g, i) => it(g, "definition", i)).concat(mats.map((g, i) => it(g, "material", nd + i)));
+    s = c.doc.begin({ name: "embed" });
+    const t0 = performance.now();
+    c.replaceEmbed(s, ext, { items: list, block, files });
+    replaceMs.push(performance.now() - t0);
+    addPart(c, s, scene, root);
+    s.commit();
+    last = { ext, root };
+  }
+  return { c, replaceMs, last };
+}
+async function openCost(bytes: Uint8Array): Promise<{ ms: number; bytes: number; reads: number; head: number; headReads: number }> {
+  const t: number[] = [];
+  let read = 0, reads = 0;
+  for (let i = 0; i < 5; i++) {
+    const src = memorySource(bytes);
+    const t0 = performance.now();
+    const f = await ProjectFile.open(src, opts({ devChecks: false }));
+    t.push(performance.now() - t0);
+    if (!f.issues().length) { read = src.reads.reduce((a, r) => a + r[1], 0); reads = src.reads.length; }
+    else throw new Error(`the scale file has problems: ${f.issues()[0].code}`);
+  }
+  const h = await readHead(memorySource(bytes), { codec: nodeZipCodec });
+  return { ms: median(t), bytes: read, reads, head: h.bytesRead, headReads: h.reads };
+}
+async function runPorts(ports: number, items: number): Promise<void> {
+  console.log(`\n━━ ⑫ ${ports} 个口岸 × ${items} 样 ━━`);
+  const base = (await saveBytes(buildPorts(0, 0).c)).bytes;
+  const t0 = performance.now();
+  const { c, replaceMs, last } = buildPorts(ports, items);
+  const buildMs = performance.now() - t0;
+  const bytes = (await saveBytes(c)).bytes;
+  const z = await ZipReader.open(memorySource(bytes), nodeZipCodec);
+  let portZ = 0, portN = 0, broughtZ = 0, broughtN = 0;
+  for (const e of z.entries()) {
+    if (!e.path.startsWith("imports/")) continue;
+    if (e.path.split("/").length === 2) { portZ += e.compressedSize; portN++; } else { broughtZ += e.compressedSize; broughtN++; }
+  }
+  const a = await openCost(base), b = await openCost(bytes);
+  // 打开时多读的那些分开：common 变大（身份、来历、embed_block 的行；不读口岸也要读）和口岸块本身（读 + 解开，不含查规矩）
+  const commonZ = (bz: Uint8Array) => ZipReader.open(memorySource(bz), nodeZipCodec).then((zz) => zz.entries().find((e) => e.path === COMMON_PATH)!.compressedSize);
+  const portDecode: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    const t1 = performance.now();
+    for (const e of z.entries()) if (e.path.startsWith("imports/") && e.path.split("/").length === 2) { const by = await z.read(e.path); decodeTablesBlock(by, e.path, stampOfBytes(by), "embed:x" as never); }
+    portDecode.push(performance.now() - t1);
+  }
+  console.log(`整份 ${kb(bytes.length)}（不带口岸的同一份 ${kb(base.length)}）；口岸块 ${portN} 块压过 ${kb(portZ)}，它们带的块 ${broughtN} 块压过 ${kb(broughtZ)}`);
+  console.log(`打开：不带口岸 ${kb(a.bytes)} / ${a.reads} 次 / ${ms(a.ms)}；带口岸 ${kb(b.bytes)} / ${b.reads} 次 / ${ms(b.ms)} → 多读 ${kb(b.bytes - a.bytes)}、多 ${b.reads - a.reads} 次、多 ${ms(b.ms - a.ms)}（五次取中）`);
+  console.log(`   其中 common 压过的从 ${kb(await commonZ(base))} 变成 ${kb(await commonZ(bytes))}（不读口岸也要读）；口岸块 ${kb(portZ)} / ${portN} 次，读 + 解开 ${ms(median(portDecode))}（五次取中，不含查规矩）`);
+  console.log(`readHead：不带口岸 ${kb(a.head)} / ${a.headReads} 次；带口岸 ${kb(b.head)} / ${b.headReads} 次（common 里多了外面的文件、来历、embed_block 的行）`);
+  console.log(`整块换（replaceEmbed，一个口岸 ${items} 样）：中位 ${ms(median(replaceMs))}、最慢 ${ms(Math.max(...replaceMs))}；造整份 ${ms(buildMs)}`);
+  if (last) {
+    const s = c.doc.begin({ name: "take out" });
+    const t1 = performance.now();
+    c.replaceEmbed(s, last.ext, null, { release: [last.root] });
+    const outMs = performance.now() - t1;
+    s.commit();
+    console.log(`整块拿掉（replaceEmbed(…, null)，${items} 样，根被场景摆着、点名放行）：${ms(outMs)}`);
+  }
+}
+
 function pct(a: number, b: number): string { return b ? `${((a / b) * 100).toFixed(1)}%` : "—"; }
 
 const argv = (globalThis as unknown as { process: { argv: string[] } }).process.argv;
@@ -379,3 +480,5 @@ const size = argv.find((a) => a.startsWith("--size="))?.slice(7) ?? "both";
 if (size === "village" || size === "both" || size === "all") await run(VILLAGE);
 if (size === "city" || size === "both" || size === "all") await run(CITY);
 if (size === "library" || size === "all") await run(LIBRARY);
+if (size === "ports" || size === "all") { await runPorts(20, 100); await runPorts(1, 2000); }
+if (size === "ports-linear") { await runPorts(1, 2000); await runPorts(1, 4000); await runPorts(1, 8000); }

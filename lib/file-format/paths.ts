@@ -32,13 +32,15 @@ export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
   rows: "a row's position is not content, except inside a table split by a range.<array>",
   references: "ref.<array> = the table the array's values are row numbers of; range.<array> = the table it splits into runs (non-decreasing ends, the last equals that table's row count)",
   absent_value: "a sibling <array>.has of booleans; the value of a row without it is 0",
-  absent_row: "entity.absent = true: only the GUID is meaningful, the entity lives in another block; resolved by GUID in workpiece/common.safetensors only, unresolved = a broken reference",
+  absent_row: "entity.absent = true: only the GUID is meaningful, the entity lives in another block; resolved by GUID in workpiece/common.safetensors only, unresolved = a broken reference; in an embed block (imports/) the content of what is embedded from that file hangs on such rows, its identity and where it came from stay in workpiece/common.safetensors",
   omitted: "omitted.<array> = {\"dtype\", \"row_shape\", \"value\"} (JSON): the array is not written; its type, the shape of one row, and the one value of every element; its row count is that of the arrays written for the same table",
   text: "<array>.bytes (UTF-8) + <array>.end; a list of integers per row: <array>.data + <array>.end",
   padding: "a U8 array of zeros named padding only aligns what follows; readers ignore it",
-  folders: "workpiece/ holds the work; workbench/ holds the editor's state; derived/ holds caches computed from the work and may be dropped",
+  folders: "workpiece/ holds the work; imports/ holds what is embedded from other files, one embed block per file (its path is embed_block.file) and the blocks that content brings along; workbench/ holds the editor's state; derived/ holds caches computed from the work and may be dropped",
+  // 行的先后（施工单第二十二节，统筹 11-18 定；edited by Claude Opus 5.5 2026-11-18）
+  row_order: "in a block of tables, the order of the rows of a table this program knows means nothing and a writer may reorder them; an order that matters is a column of its own (shelf_item.order); a table a person added keeps the order its rows were written in",
   external_file: "external_file.path is relative, with forward slashes, to the nearest folder holding a .catsupproject file, looking first in the folder this file is in and then outwards; with none, to the folder this file is in; each leading .. is one folder further out",
-  slot_code: "face.material_slot and face.layout_slot in a geometry block are codes, not row numbers: the slot is the row of material_slot / layout_slot in workpiece/common.safetensors whose entity is this geometry's definition and whose code equals the value; a code with no such row is a problem",
+  slot_code: "face.material_slot and face.layout_slot in a geometry block are codes, not row numbers: the slot is the row of material_slot / layout_slot whose entity is this geometry's definition and whose code equals the value, in the block that holds the definition's content (workpiece/common.safetensors, or the embed block it was embedded with); a code with no such row is a problem",
   // 包（施工单第十九节、第二十一节第 4 件；edited by Claude Opus 5.5 2026-11-18）
   group: "face.group and edge.group (a bag) exist only in a hard-surface geometry block; the value is a row number of that block's group table, and no value (.has false) = in no bag; a bag does one thing: its faces and edges do not stick to faces and edges outside it, so each point is used by the faces and edges of one bag only, or only by those in no bag; bags do not nest and have no placement of their own",
   listing: "a table marked as a listing (material_slot, layout_slot, guide_line, guide_point, guide_circle, guide_sphere) may hold many rows for one entity; any other table holds at most one",
@@ -48,6 +50,8 @@ export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
 export const MANIFEST_PATH = "manifest.json";
 export const THUMBNAIL_PATH = "thumbnail.jpg";
 export const WORKPIECE_DIR = "workpiece/";
+/** 嵌入的东西（刀 1c，edited by Claude Opus 5.5 2026-11-18；提案 2.2）：一份外面的文件一块口岸块，加上它带的几何、部件、贴图块。 */
+export const IMPORTS_DIR = "imports/";
 export const WORKBENCH_DIR = "workbench/";
 export const DERIVED_DIR = "derived/";
 export const COMMON_PATH = `${WORKPIECE_DIR}common.safetensors`;
@@ -64,12 +68,14 @@ export const NAMES_FIRST = Object.freeze(["part.entity", "part.in", "part.of", "
 /** 填充数组的名字（第二十七节第 12 条）：U8 全零，用不着就不写；读的人不理，也不算不认识的东西。 */
 export const PADDING = "padding";
 
-export type BlockKind = "common" | "parts" | "geometry" | "texture";
+/** embed = 口岸块（刀 1c）：一份外面的文件嵌进来的东西的内容，挂在占位行上；只整块换（ProjectFile.replaceEmbed）。 */
+export type BlockKind = "common" | "parts" | "geometry" | "texture" | "embed";
 /**
  * 哪张表的 file 那一格是一块的路径（路径是数据），那一块是哪一种（第四稿第三节：一个定义可以同时有几何和存部件的块）。
  * definition.file 带 .has：空的定义没有几何的块。
+ * embed_block（刀 1c）：挂在外面的文件那一行上，只在 common；别的三张在 common（自己的）和口岸块（嵌入的，它带的块在 imports/ 下面）都有。
  */
-export const BLOCK_OWNERS = Object.freeze({ definition: "geometry", part_block: "parts", texture: "texture" } as const);
+export const BLOCK_OWNERS = Object.freeze({ definition: "geometry", part_block: "parts", texture: "texture", embed_block: "embed" } as const);
 
 /**
  * 块的身份 = 哪一种 + 谁的（施工单第四十节第 1 条；刀 5 甲，edited by Claude Opus 5.5 2026-11-17）：`<种类>:<所属那一行的 GUID>`。
@@ -88,14 +94,20 @@ export function blockOwner(id: string): string | null {
 export function blockKindOf(id: string): BlockKind | null {
   if (id === COMMON_BLOCK) return "common";
   const k = id.slice(0, Math.max(0, id.indexOf(":")));
-  return k === "parts" || k === "geometry" || k === "texture" ? k : null;
+  return k === "parts" || k === "geometry" || k === "texture" || k === "embed" ? k : null;
 }
 
-/** 新建的块默认的路径（只是默认；块的路径是 common 里 file 那一格的数据）。 */
-export function defaultBlockPath(kind: Exclude<BlockKind, "common">, guid: string, ext = "safetensors"): string {
+/**
+ * 新建的块默认的路径（只是默认；块的路径是 file 那一格的数据）。口岸块 = imports/<外面的文件那一行的 GUID>.safetensors；
+ * 嵌入的东西带的块（under = "imports"）= imports/<geometry|parts|textures>/<GUID>.<ext>；自己的 = workpiece/ 下面同样的写法。
+ */
+export function defaultBlockPath(kind: Exclude<BlockKind, "common">, guid: string, ext = "safetensors", under: BlockFolder = kind === "embed" ? "imports" : "workpiece"): string {
+  if (kind === "embed") return `${IMPORTS_DIR}${guid}.${ext}`;
   const dir = kind === "parts" ? "parts" : kind === "geometry" ? "geometry" : "textures";
-  return `${WORKPIECE_DIR}${dir}/${guid}.${ext}`;
+  return `${under === "imports" ? IMPORTS_DIR : WORKPIECE_DIR}${dir}/${guid}.${ext}`;
 }
+/** 一块住在哪个文件夹：自己的在 workpiece/，口岸块和嵌入的东西带的块在 imports/（提案 2.6）。 */
+export type BlockFolder = "workpiece" | "imports";
 
 /** 条目路径的写法（不分文件夹）：不空、相对、正斜杠、没有空段和 . / .. 段。合 = null。 */
 export function entryPathProblem(p: string): string | null {
@@ -105,11 +117,15 @@ export function entryPathProblem(p: string): string | null {
   return null;
 }
 
-/** 一块的路径（common 里 file 那一格）：条目路径的写法 + 在 workpiece/ 下面 + 不是 common 自己。合 = null。 */
-export function pathProblem(p: string): string | null {
+/**
+ * 一块的路径（file 那一格）：条目路径的写法 + 在该在的文件夹下面 + 不是 common 自己。合 = null。
+ * 自己的块在 workpiece/，口岸块和嵌入的东西带的块在 imports/（刀 1c，提案 2.6）：放错 = 毛病。只查前缀，不卡文件名（路径是数据）。
+ */
+export function pathProblem(p: string, under: BlockFolder = "workpiece"): string | null {
   const bad = entryPathProblem(p);
   if (bad) return bad;
-  if (!p.startsWith(WORKPIECE_DIR)) return `is not under ${WORKPIECE_DIR}`;
+  const dir = under === "imports" ? IMPORTS_DIR : WORKPIECE_DIR;
+  if (!p.startsWith(dir)) return `is not under ${dir}`;
   if (p === COMMON_PATH) return "is a reserved name";
   return null;
 }

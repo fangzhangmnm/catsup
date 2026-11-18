@@ -28,13 +28,14 @@
 
 import { Doc, LockedError, WORKBENCH_KIND, mintToken, type CommitProblem, type DocOptions, type Block, type LoadColumn, type LoadTable, type Numbers, type Step, type Table, type TableDecl, type Token } from "../undo-tables/index.ts";
 import { ZipReader, ZipWriter, parseHeader, type ByteSink, type ByteSource, type ZipCodec, type ZipEntryInfo } from "../binary-layout/index.ts";
-import { BLOCK_OWNERS, COMMON_BLOCK, COMMON_PATH, MANIFEST_PATH, SELF_COMPRESSED, THUMBNAIL_PATH, blockId, blockOwner, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockId, type BlockKind } from "./paths.ts";
+import { COMMON_BLOCK, COMMON_PATH, MANIFEST_PATH, SELF_COMPRESSED, THUMBNAIL_PATH, blockId, blockOwner, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockId } from "./paths.ts";
 import { BLOCK_TABLES, DEFINITION_KINDS, GEOMETRY_KINDS, type SchemaTable } from "./schema.ts";
 import { allCols, arraySpec, splitMeta } from "./table-arrays.ts";
 import { customMayClash, encodeTablesBlock, ownershipConflicts } from "./block-codec.ts";
 import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type BlockCustom, type CustomColumnMeta, type CustomItem } from "./custom.ts";
 import { ENTITY_HOOK } from "./names.ts";
-import { EMPTY_LINKS, blockLinks, checkBlock, checkSlotCodes, commonIndex, decodedView, definitionHomes, slotCodesIn, findCycles, findOrphans, mergePlaces, type BlockLinks, type BlockView, type ContractIssue, type HomeOf, type OrphanAnswer, type ResolveKind } from "./rules.ts";
+import { EMPTY_LINKS, blockLinks, checkBlock, checkSlotCodes, decodedView, definitionHomes, embedContents, findCycles, findOrphans, mergePlaces, portResolver, slotCodesIn, type BlockLinks, type BlockView, type ContractIssue, type HomeOf, type ImportFacts, type OrphanAnswer, type PortFacts, type ResolveKind } from "./rules.ts";
+import { fileIndex, portFileBlocks, resolverFor, type FileBlockEntry, type FileIndex } from "./file-index.ts";
 import { checkGeometryBlock, usedSlotCodes } from "./geometry-check.ts";
 import { parseStamp, stampOfBytes } from "./stamps.ts";
 import { AdoptMismatchError, BlockMissingError, ContractError, FileFormatError, NotLoadedError } from "./errors.ts";
@@ -96,6 +97,24 @@ export interface SaveResult {
   readonly issues: readonly ContractIssue[];
 }
 
+/** 嵌入的一样东西（replaceEmbed 的一项；第 3 集刀 1c）：这份文件里的身份、那边的 GUID、当什么用（= 口岸块里它的内容那张资源表）、带进来时那边的戳、这一份的封条。 */
+export interface EmbedItem {
+  readonly guid: string;
+  readonly remoteGuid: string;
+  readonly as: string;
+  readonly stamp: string;
+  readonly seal: string;
+}
+/**
+ * 从一份外面的文件嵌进来的整块内容（replaceEmbed）：每一样的身份 + 口岸块的字节（一块表，.safetensors）+ 它带的块的字节，
+ * 按口岸块里写的路径（imports/… ，definition.file、part_block.file、texture.file）。
+ */
+export interface EmbedContent {
+  readonly items: readonly EmbedItem[];
+  readonly block: Uint8Array;
+  readonly files: ReadonlyMap<string, Uint8Array>;
+}
+
 /** 新的一个定义（addDefinition）。 */
 export interface NewDefinition {
   /** definition.kind：empty，或有几何的种类（mesh、brep）。 */
@@ -143,12 +162,18 @@ export class ProjectFile {
   private readonly _srcTok = new Map<string, Token>();
   private readonly _loading = new Map<string, Promise<Block>>();
   private _saving = false;
-  private _commonIx: { readonly tok: Token; readonly map: ReadonlyMap<string, string>; readonly homes: ReadonlyMap<string, string>; readonly slots: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<number>>> } | null = null;
+  /** common 装着时的查表（file-index.ts：common + 口岸块）：记在 common 的记号 + 每个口岸块现在是谁上，没变就不重建。 */
+  private _ix: { readonly key: string; readonly ix: FileIndex } | null = null;
+  /** 换来源就加一（查表的键里有它：没装的口岸块照来源看）。 */
+  private _srcGen = 0;
+  /** replaceEmbed 加进来的口岸块和它带的块：当时的记号（落定时对不上 = 别的路写了，拒；刀 1c）。 */
+  private readonly _embedTok = new WeakMap<Block, Token>();
   private readonly _receipts = new WeakSet<SaveReceipt>();
   private readonly _listeners = new Set<(e: FileEvent) => void>();
   /** 装进来的表的块里人的东西的另一半（carry 和人的表名）+ 装的时候的名单。新建的块没有。 */
   /** mayClash = 人带着的东西里有可能和程序的名字撞的（block-codec.ts customMayClash）；没有的块落定时不查名字。 */
-  private readonly _custom = new Map<string, { readonly custom: BlockCustom; readonly items: readonly CustomItem[]; readonly mayClash: boolean }>();
+  /** 按块对象记（刀 1c，edited by Claude Opus 5.5 2026-11-18）：整块换掉的口岸块撤销回去以后，旧的那个对象带着它自己的那一份。 */
+  private readonly _custom = new WeakMap<Block, { readonly custom: BlockCustom; readonly items: readonly CustomItem[]; readonly mayClash: boolean }>();
 
   private constructor(opts: ProjectFileOptions, src: ProjectReader | null) {
     this._codec = opts.codec;
@@ -156,7 +181,7 @@ export class ProjectFile {
     this._mint = opts.mintGuid ?? (() => globalThis.crypto.randomUUID());
     this._src = null;
     // 落定那一步就查名字归谁（第三十九节第 5 处）：程序要写的名字撞上人带着的 = 这一步被拒，不留到存盘
-    this.doc = new Doc({ ...(opts.doc ?? {}), devChecks: !!opts.devChecks, commitCheck: (blocks) => [...this._namesCheck(blocks), ...this._slotCommitCheck(blocks)] });
+    this.doc = new Doc({ ...(opts.doc ?? {}), devChecks: !!opts.devChecks, commitCheck: (blocks) => [...this._namesCheck(blocks), ...this._slotCommitCheck(blocks), ...this._embedGate(blocks)] });
     this._setSource(src);
     if (opts.devChecks) {
       this.doc.onChanges((c) => {
@@ -197,15 +222,8 @@ export class ProjectFile {
     const p = this.doc.block("common");
     if (!p) return this._src!.blocks().map((b) => ({ ...b, loaded: this.isLoaded(b.id) }));
     const out: BlockInfo[] = [{ id: COMMON_BLOCK, kind: "common", owner: null, path: COMMON_PATH, loaded: true, inFile: !!this._src }];
-    const v = blockView(p);
-    for (const [tableName, kind] of Object.entries(BLOCK_OWNERS) as [keyof typeof BLOCK_OWNERS, Exclude<BlockKind, "common">][]) {
-      const ent = v.num(tableName, "entity"), has = tableName === "definition" ? v.has(tableName, "file") : null;
-      for (const r of v.rows(tableName)) {
-        if (has && has[r] !== 1) continue;   // 空的定义没有几何的块
-        const owner = v.guid(ent[r]), id = blockId(kind, owner);
-        out.push({ id, kind, owner, path: v.text(tableName, "file", r), loaded: this.isLoaded(id), inFile: !!this._src && this._src._has(id) });
-      }
-    }
+    // 刀 1c：名单和只读的路同一份算法（file-index.ts）：common 里带 file 的 + 口岸块 + 口岸块里带 file 的
+    for (const b of this._fileIndex()!.blocks) out.push({ id: b.id, kind: b.kind, owner: b.owner, path: b.path, loaded: this.isLoaded(b.id), inFile: !!this._src && this._src._has(b.id), ...(b.port !== undefined ? { port: b.port } : {}) });
     return out;
   }
   block(id: BlockId): BlockInfo {
@@ -363,13 +381,13 @@ export class ProjectFile {
     const fileIssues = src._issuesOf(id) ?? [];
     if (fileIssues.length) throw new ContractError(fileIssues, `block ${id} has problems and cannot be loaded for editing (it can still be read, and the file saved as a copy)`);
     let p: Block;
-    if (b.kind === "common" || b.kind === "parts") {
+    if (b.kind === "common" || b.kind === "parts" || b.kind === "embed") {
       const what = b.kind === "common" ? COMMON_PATH : `${id} (${src._pathOf(id)})`;
       const dec = decodeTablesBlock(bytes, what, stamp, id);
-      const live = checkBlock(decodedView(dec.tables), { block: id, kind: b.kind, owner: b.owner ?? undefined, resolve: this._resolver(), home: this._homer() });
+      const live = checkBlock(decodedView(dec.tables), this._checkCtx(b));
       if (live.length) throw new ContractError(live, `block ${id} does not fit the current ${COMMON_PATH} and cannot be loaded for editing`);
       p = this.doc.loadBlock(id, b.kind, dec.decls, dec.tables, stamp);
-      this._custom.set(id, { custom: dec.custom, items: dec.items, mayClash: customMayClash(dec.custom) });
+      this._custom.set(p, { custom: dec.custom, items: dec.items, mayClash: customMayClash(dec.custom) });
       // 装进来什么都不改 = 存盘从来源原样抄（第 63 条）；改了才重新编码，人的东西照 custom.ts 带着（第三十七节）
       this._srcTok.set(id, p.token);
     } else {
@@ -416,31 +434,50 @@ export class ProjectFile {
    * 一次检查里先拿一个、反复用（common 上开着可写的视图时记号每读一次都换，按记号缓存不住）。
    * 第二段乙后一半：以前每问一次把 common 扫一遍，城（2 万个物体）的整份检查 94 ms → 2.2 秒，量规模时发现的。
    */
-  private _resolver(): ResolveKind {
-    const ix = this._commonIndex();
-    if (!ix) { const src = this._src!; return (g) => src.resolve(g); }
-    const map = ix.map;
-    return (g) => map.get(g) ?? null;
-  }
-  /** 查定义的老家的那张表（和 _resolver 同一份缓存）。 */
+  private _resolver(): ResolveKind { return resolverFor(this._index(), undefined); }
+  /** 一块该用的查法（刀 1c，统筹定的问 2）：口岸块和它带的块先看口岸里的内容，再看 common。 */
+  private _resolverOf(b: BlockInfo): ResolveKind { return resolverFor(this._index(), b.port); }
+  /** 查定义的老家的那张表（和 _resolver 同一份缓存；嵌入的定义在它的口岸块那一家里）。 */
   private _homer(): HomeOf {
-    const ix = this._commonIndex();
-    if (!ix) { const src = this._src!; return (g) => src.homeOf(g); }
-    const homes = ix.homes;
+    const homes = this._index().homes;
     return (g) => homes.get(g) ?? null;
   }
-  /** 一个定义在 common 里的槽的代号（rules.ts slotCodesIn；和 _resolver 同一份缓存）。 */
+  /** 一个定义的槽的代号（rules.ts slotCodesIn；和 _resolver 同一份缓存；嵌入的定义的槽在它的口岸块里）。 */
   private _slotsOf(definition: string | undefined): ReadonlyMap<string, ReadonlySet<number>> | undefined {
     if (definition === undefined) return undefined;
-    const ix = this._commonIndex();
-    return ix ? ix.slots.get(definition) : this._src!._slotsOf(definition);
+    return this._index().slots.get(definition);
   }
-  private _commonIndex(): { readonly map: ReadonlyMap<string, string>; readonly homes: ReadonlyMap<string, string>; readonly slots: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<number>>> } | null {
-    const p = this.doc.block("common");
+  /** 现在的查表：common 装着 = 照它现在的样子；没装 = 来源那一份。 */
+  private _index(): FileIndex { return this._fileIndex() ?? this._src!._index; }
+  /**
+   * common 装着时的查表（file-index.ts）。口岸块装着的照它现在的样子，没装的照来源打开时读的那一份。
+   * 键 = common 的记号 + 每个口岸块现在是谁（装着的 = 它的记号）+ 来源换过几次：都没变就不重建。
+   */
+  private _fileIndex(): FileIndex | null {
+    const p = this.doc.block(COMMON_BLOCK);
     if (!p) return null;
-    const tok = p.token;
-    if (!this._commonIx || this._commonIx.tok !== tok) { const v = blockView(p); this._commonIx = { tok, map: commonIndex(v), homes: definitionHomes(v), slots: slotCodesIn(v) }; }
-    return this._commonIx;
+    let key = `${this._srcGen}|${p.token}`;
+    const t = p.tables.get("embed_block")!, ent = t.col("entity"), et = p.tables.get("entity")!;
+    for (let r = 0; r < t.end; r++) {
+      if (!t.alive(r)) continue;
+      const id = blockId("embed", et.guid(ent[r])), q = this.doc.block(id);
+      key += `|${id}=${q ? q.token : "src"}`;
+    }
+    if (this._ix?.key === key) return this._ix.ix;
+    const src = this._src;
+    const ix = fileIndex(blockView(p), (_o, id) => {
+      const q = this.doc.block(id);
+      if (q) return q.bytes ? null : blockView(q);
+      const d = src?._portDecoded(id);
+      return d ? decodedView(d.tables) : null;
+    });
+    this._ix = { key, ix };
+    return ix;
+  }
+  /** 口岸块和它带的块：属于哪个口岸（外面的文件的 GUID）；自己的块 = undefined。 */
+  private _portOf(id: string): string | undefined {
+    if (id.startsWith("embed:")) return blockOwner(id as BlockId) ?? undefined;
+    return this._index().blocks.find((b) => b.id === id)?.port;
   }
 
   /** 一块用到了外面的谁。没装、也没读过名单 = null。几何、贴图的块不指着外面（施工单第十八节）。 */
@@ -448,8 +485,8 @@ export class ProjectFile {
     const b = this.block(id);
     const p = this.doc.block(id);
     if (b.kind === "texture" || b.kind === "geometry") return EMPTY_LINKS;
-    if (p) return blockLinks(blockView(p), b.kind === "common" ? "common" : "parts");
-    if (b.kind === "common") return this._src!.linksOf(COMMON_BLOCK);
+    if (p) return blockLinks(blockView(p), b.kind === "parts" ? "parts" : b.kind);
+    if (b.kind === "common" || b.kind === "embed") return this._src!.linksOf(id);   // 口岸块打开时就读了（读不懂 = null）
     return this._src ? this._src._scannedLinks(id) : null;
   }
 
@@ -478,16 +515,40 @@ export class ProjectFile {
 
   /** 孤儿（契约第四稿第七节第 7 条；rules.ts findOrphans）：照现在的样子。还有没装、也没读过名单的块 = complete false、名单空（先 scanUses）。 */
   orphans(): OrphanAnswer {
-    const parts: BlockLinks[] = [];
+    const p = this.doc.block(COMMON_BLOCK);
+    if (!p) return this._src!.orphans();
+    const parts: BlockLinks[] = [], ports: BlockView[] = [];
     for (const b of this.blocks()) {
+      if (b.kind === "embed") {   // 刀 1c：口岸里的内容的引用一样走；读不懂的口岸 = 答不了
+        const v = this._portView(b.id);
+        if (!v) return { complete: false, orphans: [] };
+        ports.push(v);
+        continue;
+      }
       if (b.kind !== "parts") continue;
       const l = this.linksOf(b.id);
       if (!l) return { complete: false, orphans: [] };
       parts.push(l);
     }
-    const p = this.doc.block(COMMON_BLOCK);
-    if (!p) return this._src!.orphans();
-    return { complete: true, orphans: findOrphans(blockView(p), parts) };
+    return { complete: true, orphans: findOrphans(blockView(p), parts, ports) };
+  }
+  /** 口岸块现在的样子：装着的照内存，没装的照来源打开时读的；读不懂 = null。 */
+  private _portView(id: BlockId): BlockView | null {
+    const q = this.doc.block(id);
+    if (q) return q.bytes ? null : blockView(q);
+    const d = this._src?._portDecoded(id);
+    return d ? decodedView(d.tables) : null;
+  }
+  /** 查一块（表的块）用的上下文：查法、老家、口岸的事实照这一块属于谁（刀 1c）。 */
+  private _checkCtx(b: BlockInfo): Parameters<typeof checkBlock>[1] {
+    const ix = this._index();
+    const kind = b.kind === "common" ? "common" : b.kind === "embed" ? "embed" : "parts";
+    return {
+      block: b.id, kind, owner: b.owner ?? undefined, resolve: this._resolverOf(b), home: this._homer(),
+      ...(kind === "common" ? { ports: ix.ports } : {}),
+      ...(kind === "embed" ? { importOf: (g: string) => ix.imports.get(g) ?? null } : {}),
+      ...(kind === "parts" && b.port !== undefined ? { embedded: true } : {}),
+    };
   }
 
   // ───────────── 桌面、派生（锁着也行）─────────────
@@ -516,7 +577,7 @@ export class ProjectFile {
     if (!(DEFINITION_KINDS as readonly string[]).includes(d.kind)) throw new FileFormatError(`definition kind "${d.kind}" is not one of ${DEFINITION_KINDS.join(", ")}`);
     const geo = (GEOMETRY_KINDS as readonly string[]).includes(d.kind);
     if (geo !== (d.geometry !== undefined)) throw new FileFormatError(geo ? `a ${d.kind} definition needs its geometry bytes` : "an empty definition has no geometry");
-    if (d.livesIn !== undefined && this.homeOf(d.livesIn) !== d.livesIn) throw new FileFormatError(`${d.livesIn} is not a definition that stores parts of its own (part_block); a definition lives in one of those`);
+    if (d.livesIn !== undefined && (this.resolve(d.livesIn) !== "definition" || this.homeOf(d.livesIn) !== d.livesIn)) throw new FileFormatError(`${d.livesIn} is not a definition that stores parts of its own (part_block); a definition lives in one of those`);
     const g = this._mint();
     if (d.geometry) this._checkGeometry(blockId("geometry", g), d.geometry, d.kind);
     const e = this._addResourceRow(step, g, "definition", { kind: d.kind, coplanar_tolerance: null, draw_frame: null, file: geo ? defaultBlockPath("geometry", g) : null }, d.name);
@@ -538,6 +599,8 @@ export class ProjectFile {
     const home = this.homeOf(inDef);
     if (home === null) throw new FileFormatError(`${inDef} is not a definition whose parts have a block (it needs part_block, or lives_in pointing at one that has)`);
     const block = blockId("parts", home);
+    const port = this._portOf(block);
+    if (port !== undefined) throw new FileFormatError(`${inDef} is embedded from ${port}; what is embedded is only replaced whole (replaceEmbed), its parts are not added to`);
     if (!this.doc.block(block)) throw new NotLoadedError(block, "addPart");
     const guid = this._mint();
     const row = this.table(block, "entity").addRow(step, { guid, absent: 0 });
@@ -564,6 +627,181 @@ export class ProjectFile {
     const p = this._resourceBlock(guid, "texture", "replaceTexture");
     this.doc.replaceBytes(step, p.id, bytes, stampOfBytes(bytes));
   }
+  /**
+   * 整块换一份外面的文件嵌进来的东西（第 3 集刀 1c 第 4 条；一步、能撤销）：口岸块和它带的块整份换成 content 的，
+   * common 里嵌入的身份和来历行（imports：how = embed，写 file、as、戳、封条）在同一步里对齐，embed_block 那一行跟着有 / 没有。
+   * · content = null = 从这份文件嵌入的全拿掉：口岸块、它带的块、embed_block 那一行、身份一起没有。items 不许是空的（要全拿掉就给 null）。
+   * · 先全查一遍再动：口岸块解得开、照规矩查过（每一样的内容和 items 一一对上、种类对得上 as）；它带的块正好是 content.files 里那几份、
+   *   路径在 imports/ 下、不和别的块或不认识的条目撞；身份不和这份文件里别的东西撞。哪一条不过 = 抛，什么都没动。
+   * · 拿掉的东西还有人用（我的部件在摆、别的块指着、在架上或 common 里别的行指着）= 默认拒；release 点了名的放行：
+   *   用着它的地方成了断的引用，common 里还有行指着它 = 身份那一行留成占位行。有没读过名单的块、说不清有没有人用 = 也拒（先 scanUses，或者点名）。
+   * · common 要装着。旧的口岸块读不懂 = 拒（不知道里面有什么，换掉会丢）。
+   */
+  replaceEmbed(step: Step, externalFile: string, content: EmbedContent | null, opts?: { readonly release?: readonly string[] }): void {
+    const common = this.doc.block(COMMON_BLOCK);
+    if (!common) throw new NotLoadedError(COMMON_BLOCK, "replaceEmbed");
+    if (content && !content.items.length) throw new FileFormatError(`replaceEmbed got no items for ${externalFile}; to take out everything embedded from it, pass null`);
+    const ix = this._fileIndex()!;
+    if (!this._isExternalFile(externalFile)) throw new FileFormatError(`${externalFile} is not an external file in ${COMMON_PATH}`);
+    if (ix.ports.unreadable?.has(externalFile)) throw new FileFormatError(`the embed block of ${externalFile} cannot be read, so what it holds is not known; replacing it would lose that`);
+    const portId = blockId("embed", externalFile);
+    const oldIds = new Set<string>();
+    for (const [g, f] of ix.imports) if (f.how === "embed" && f.file === externalFile) oldIds.add(g);
+    const oldFamily = ix.blocks.filter((b) => b.port === externalFile);
+    const items = new Map<string, EmbedItem>();
+    for (const it of content?.items ?? []) {
+      if (items.has(it.guid)) throw new FileFormatError(`replaceEmbed got ${it.guid} twice`);
+      items.set(it.guid, it);
+    }
+    const removed = [...oldIds].filter((g) => !items.has(g));
+    const plan = content ? this._planEmbed(externalFile, portId, content, items, oldIds, oldFamily, ix) : null;
+    this._checkReleased(removed, new Set(oldFamily.map((b) => b.id)), new Set(opts?.release ?? []));
+
+    // ── 都过了，动手（同一步）──
+    for (const b of oldFamily) if (this.doc.block(b.id)) this.doc.removeBlock(step, b.id);
+    if (plan) {
+      const pp = this.doc.addLoadedBlock(step, portId, "embed", plan.port.decls, plan.port.tables, plan.portStamp);
+      this._custom.set(pp, { custom: plan.port.custom, items: plan.port.items, mayClash: customMayClash(plan.port.custom) });
+      this._embedTok.set(pp, pp.token);
+      for (const c of plan.children) {
+        let q: Block;
+        if (c.dec) {
+          q = this.doc.addLoadedBlock(step, c.b.id, "parts", c.dec.decls, c.dec.tables, c.stamp);
+          this._custom.set(q, { custom: c.dec.custom, items: c.dec.items, mayClash: customMayClash(c.dec.custom) });
+        } else q = this.doc.addBytesBlock(step, c.b.id, c.b.kind, c.bytes, c.stamp);
+        this._embedTok.set(q, q.token);
+      }
+    }
+    const ent = this.table(COMMON_BLOCK, "entity"), imp = this.table(COMMON_BLOCK, "imports"), eb = this.table(COMMON_BLOCK, "embed_block");
+    // 查行一次建好（一次换几千样不走平方）：GUID → 实体行、实体行 → 来历行
+    const entRow = new Map<string, number>(), impRow = new Map<number, number>();
+    for (let r = 0; r < ent.end; r++) if (ent.alive(r)) entRow.set(ent.guid(r), r);
+    for (let r = 0; r < imp.end; r++) if (imp.alive(r)) impRow.set(imp.col("entity")[r], r);
+    const rowOf = (g: string): number => entRow.get(g) ?? -1;
+    const extRow = rowOf(externalFile);
+    let ebRow = -1;
+    for (let r = 0; r < eb.end; r++) if (eb.alive(r) && eb.col("entity")[r] === extRow) { ebRow = r; break; }
+    if (plan && ebRow < 0) eb.addRow(step, { entity: extRow, file: plan.portPath });
+    if (!plan && ebRow >= 0) eb.deleteRow(step, ebRow);
+    for (const it of items.values()) {
+      let e = rowOf(it.guid);
+      if (e < 0) { e = ent.addRow(step, { guid: it.guid, absent: 0 }); entRow.set(it.guid, e); }
+      else if (ent.col("absent")[e] === 1) ent.set(step, "absent", e, 0);   // 占位行（以前拿掉、还有人指着）：活过来
+      const want: Record<string, string | number> = { file: extRow, remote_guid: it.remoteGuid, how: "embed", as: it.as, stamp: it.stamp, seal: it.seal };
+      const ir = impRow.get(e) ?? -1;
+      if (ir < 0) { impRow.set(e, imp.addRow(step, { entity: e, ...want })); continue; }
+      for (const [k, v] of Object.entries(want)) {
+        const now = k === "file" ? (imp.has("file")[ir] === 1 ? imp.col("file")[ir] : null) : k === "remote_guid" ? imp.guidAt("remote_guid", ir) : (imp.columns.find((c) => c.name === k)!.optional && imp.has(k)[ir] !== 1 ? null : imp.text(k, ir));
+        if (now !== v) imp.set(step, k, ir, v);
+      }
+    }
+    const hooks = this._hooksOf(COMMON_BLOCK, new Set(removed.map(rowOf).filter((e) => e >= 0)));
+    for (const g of removed) {
+      const e = rowOf(g);
+      if (e < 0) continue;
+      for (const h of hooks.get(e) ?? []) this.table(COMMON_BLOCK, h.table).deleteRow(step, h.row);
+      if (ent.refCount(e) > 0) { if (ent.col("absent")[e] !== 1) ent.set(step, "absent", e, 1); }   // 点了名放行的：还有人指着 = 留成占位行，成了断的引用
+      else ent.deleteRow(step, e);
+    }
+  }
+  /** common 里活着的一行、带 external_file（commonIndex 把外面的文件记成 "other"：它不是资源）。 */
+  private _isExternalFile(g: string): boolean {
+    const ent = this.table(COMMON_BLOCK, "entity"), xf = this.table(COMMON_BLOCK, "external_file");
+    for (let r = 0; r < xf.end; r++) { if (!xf.alive(r)) continue; const e = xf.col("entity")[r]; if (ent.guid(e) === g) return ent.col("absent")[e] !== 1; }
+    return false;
+  }
+  /** replaceEmbed 换之前查新内容（不动任何东西）：解开、对上 items、查规矩、它带的块对上 content.files、路径和身份不撞。 */
+  private _planEmbed(ext: string, portId: BlockId, content: EmbedContent, items: ReadonlyMap<string, EmbedItem>, oldIds: ReadonlySet<string>, oldFamily: readonly FileBlockEntry[], ix: FileIndex) {
+    const portStamp = stampOfBytes(content.block);
+    const port = decodeTablesBlock(content.block, `${portId} (the new embed block)`, portStamp, portId);
+    const pv = decodedView(port.tables);
+    const got = embedContents(pv);
+    const bad: string[] = [];
+    for (const [g, it] of items) {
+      const k = got.get(g);
+      if (k === undefined) bad.push(`${g} is listed but the block holds no content for it`);
+      else if (k !== it.as) bad.push(`${g} is listed as ${it.as}, the block holds a ${k}`);
+      const is = ix.map.get(g);
+      if (is !== undefined && !oldIds.has(g)) bad.push(`${g} is already something else in this file (${is})`);
+      const there = ix.ports.content.get(g);
+      if (there && there.owner !== ext) bad.push(`${g} is already embedded from ${there.owner}`);
+    }
+    for (const g of got.keys()) if (!items.has(g)) bad.push(`the block holds content for ${g}, which is not listed`);
+    if (bad.length) throw new FileFormatError(`replaceEmbed for ${ext}: ${bad.slice(0, 8).join("; ")}${bad.length > 8 ? "; …" : ""}`);
+    // 嵌入之后它们是什么：查新内容时用（问 2：同一个口岸里的看内容，别的照 common；这次拿掉的旧东西不算在）
+    const resolve: ResolveKind = portResolver(got, (g) => (oldIds.has(g) && !items.has(g) ? null : ix.map.get(g) ?? null));
+    const facts = (g: string): ImportFacts | null => { const it = items.get(g); return it ? { how: "embed", file: ext, as: it.as } : oldIds.has(g) ? null : ix.imports.get(g) ?? null; };
+    const issues = checkBlock(pv, { block: portId, kind: "embed", owner: ext, resolve, importOf: facts });
+    // 它带的块：正好是 content.files 里那几份；路径在 imports/ 下、不和别的撞
+    const family = new Set(oldFamily.map((b) => b.id));
+    const taken = new Map<string, string>([[COMMON_PATH, COMMON_BLOCK]]);
+    for (const b of ix.blocks) if (!family.has(b.id)) taken.set(b.path, b.id);
+    for (const e of this._src?._unknownEntryPaths ?? []) taken.set(e, "an entry this program does not know");
+    const portPath = oldFamily.find((b) => b.kind === "embed")?.path ?? defaultBlockPath("embed", ext);
+    const paths = new Map<string, string>([[portPath, portId]]);
+    const want = portFileBlocks(pv, ext);
+    const homes = definitionHomes(pv, true), slots = slotCodesIn(pv, true);
+    const children: { b: FileBlockEntry; bytes: Uint8Array; stamp: Token; dec: ReturnType<typeof decodeTablesBlock> | null }[] = [];
+    const where: string[] = [];
+    for (const b of want) {
+      const bytes = content.files.get(b.path);
+      if (!bytes) { where.push(`${b.id} should be at "${b.path}", which content.files does not have`); continue; }
+      const pb = pathProblem(b.path, "imports");
+      if (pb) where.push(`${b.id} has file "${b.path}", which ${pb}`);
+      const clash = taken.get(b.path) ?? paths.get(b.path);
+      if (clash !== undefined) where.push(`${b.id} would be written to "${b.path}", which ${clash} already has`);
+      if (this.doc.block(b.id) && !family.has(b.id)) where.push(`block ${b.id} already exists`);
+      paths.set(b.path, b.id);
+      const stamp = stampOfBytes(bytes);
+      if (b.kind === "parts") {
+        const dec = decodeTablesBlock(bytes, `${b.id} (${b.path})`, stamp, b.id);
+        issues.push(...checkBlock(decodedView(dec.tables), { block: b.id, kind: "parts", owner: b.owner, resolve, home: (g) => homes.get(g) ?? ix.homes.get(g) ?? null, embedded: true }));
+        children.push({ b, bytes, stamp, dec });
+        continue;
+      }
+      if (b.kind === "geometry") {
+        const gi = checkGeometryBlock(bytes, b.geo ?? null);
+        for (const i of gi) issues.push({ code: "geometry-structure", block: b.id, detail: `${i.array}: ${i.detail}` });
+        if (!gi.length) issues.push(...checkSlotCodes(b.id, b.owner, usedSlotCodes(bytes, b.geo ?? null), slots.get(b.owner)));
+      }
+      children.push({ b, bytes, stamp, dec: null });
+    }
+    for (const k of content.files.keys()) if (!paths.has(k) || k === portPath) where.push(`content.files has "${k}", which the embed block does not name`);
+    const portClash = taken.get(portPath);
+    if (portClash !== undefined) where.push(`the embed block would be written to "${portPath}", which ${portClash} already has`);
+    if (where.length) throw new FileFormatError(`replaceEmbed for ${ext}: ${where.slice(0, 8).join("; ")}${where.length > 8 ? "; …" : ""}`);
+    if (issues.length) throw new ContractError(issues, `the content embedded from ${ext} does not fit this file; nothing was changed`);
+    return { port, portStamp, portPath, children };
+  }
+  /** replaceEmbed 拿掉的东西还有没有人用：没点名放行的有人用 / 说不清 = 抛（family = 这个口岸那一家的块，它们跟着换，不算用的人）。 */
+  private _checkReleased(removed: readonly string[], family: ReadonlySet<string>, release: ReadonlySet<string>): void {
+    if (!removed.length) return;
+    const need = removed.filter((g) => !release.has(g));
+    if (!need.length) return;
+    const ent = this.table(COMMON_BLOCK, "entity");
+    const used: string[] = [];
+    let unknown: string[] = [];
+    const links: BlockLinks[] = [];
+    for (const b of this.blocks()) {
+      if (b.kind === "common" || b.kind === "geometry" || b.kind === "texture" || family.has(b.id)) continue;
+      const l = this.linksOf(b.id);
+      if (!l) { unknown.push(b.id); continue; }
+      links.push(l);
+    }
+    const want = new Set(need), rowOfNeed = new Map<string, number>();
+    for (let r = 0; r < ent.end; r++) if (ent.alive(r) && want.has(ent.guid(r))) rowOfNeed.set(ent.guid(r), r);
+    const hooks = this._hooksOf(COMMON_BLOCK, new Set(rowOfNeed.values()));
+    for (const g of need) {
+      const by: string[] = [];
+      const r = rowOfNeed.get(g);
+      if (r !== undefined && ent.refCount(r) > (hooks.get(r)?.length ?? 0)) by.push(COMMON_PATH);
+      if (links.some((l) => l.outgoing.has(g))) by.push("a block of parts");
+      if (by.length) used.push(`${g} (used in ${by.join(" and ")})`);
+    }
+    if (used.length) throw new FileFormatError(`replaceEmbed would take out ${used.join(", ")}; name ${used.length > 1 ? "them" : "it"} in release to take ${used.length > 1 ? "them" : "it"} out anyway (the places that use ${used.length > 1 ? "them" : "it"} become broken references)`);
+    if (unknown.length) { unknown = unknown.sort(); throw new FileFormatError(`cannot tell whether ${need.join(", ")} ${need.length > 1 ? "are" : "is"} still used (${unknown.slice(0, 4).join(", ")}${unknown.length > 4 ? ", …" : ""} not loaded or scanned); call scanUses() first, or name ${need.length > 1 ? "them" : "it"} in release`); }
+  }
+
   /** 一个资源的那种块（所属那一行的 GUID + 种类）：要装着。这个 GUID 在 common 里是别的东西 = 抛，说它是什么。几何是定义的。 */
   private _resourceBlock(guid: string, kind: "geometry" | "texture", what: string): Block {
     const id = blockId(kind, guid), p = this.doc.block(id);
@@ -581,6 +819,11 @@ export class ProjectFile {
    * 它的占位行没人指着了也删。
    */
   removeResource(step: Step, guid: string): void {
+    // 刀 1c：嵌入的东西只整块换；外面的文件挂着口岸块 = 先把嵌进来的拿掉（删它会连带 embed_block 那一行，口岸那一家一声不响地没了）
+    const ix = this._index();
+    const im = ix.imports.get(guid);
+    if (im?.how === "embed") throw new FileFormatError(`${guid} is embedded from ${im.file ?? "another file"}; take it out with replaceEmbed (what is embedded is replaced whole)`);
+    if (ix.blocks.some((b) => b.kind === "embed" && b.owner === guid)) throw new FileFormatError(`${guid} has things embedded from it; take them out first with replaceEmbed(step, "${guid}", null)`);
     const u = this.usersOf(guid);
     if (!u.complete) throw new FileFormatError(`cannot tell who uses ${guid} yet (some blocks are neither loaded nor scanned); call scanUses() first`);
     const others = u.users.filter((x) => x !== COMMON_BLOCK);
@@ -619,16 +862,26 @@ export class ProjectFile {
    * 别的指着这个实体的引用不在里面（那是引用，不是挂着；删实体时它们还在 = 落定被拒）。
    */
   hookedRows(block: BlockId, row: number): { readonly table: string; readonly row: number }[] {
+    return this._hooksOf(block, new Set([row])).get(row) ?? [];
+  }
+  /** 一遍扫完：这几个实体行各自挂着哪些行（hookedRows 的成批版；一次拿掉几千样不走平方，刀 1c）。 */
+  private _hooksOf(block: BlockId, rows: ReadonlySet<number>): Map<number, { readonly table: string; readonly row: number }[]> {
     const p = this.doc.block(block);
     if (!p) throw new NotLoadedError(block, "hookedRows");
     if (p.bytes) throw new FileFormatError(`block ${block} is a whole-bytes ${p.kind}, it has no tables`);
-    const persons = new Set(this._custom.get(block)?.custom.personTables ?? []);
-    const out: { table: string; row: number }[] = [];
+    const persons = new Set(this._custom.get(p)?.custom.personTables ?? []);
+    const out = new Map<number, { table: string; row: number }[]>();
+    if (!rows.size) return out;
     for (const t of p.tables.values()) {
       if (!HOOKED_PROGRAM_TABLES.has(t.name) && !persons.has(t.name)) continue;
       if (!t.columns.some((c) => c.name === ENTITY_HOOK)) continue;   // 人的表被删光了列
       const e = t.col(ENTITY_HOOK);
-      for (let r = 0; r < t.end; r++) if (t.alive(r) && e[r] === row) out.push({ table: t.name, row: r });
+      for (let r = 0; r < t.end; r++) {
+        if (!t.alive(r) || !rows.has(e[r])) continue;
+        let l = out.get(e[r]);
+        if (!l) out.set(e[r], (l = []));
+        l.push({ table: t.name, row: r });
+      }
     }
     return out;
   }
@@ -660,11 +913,26 @@ export class ProjectFile {
     }
     return n;
   }
+  /**
+   * 交给 Doc 的落定前查（刀 1c 第 4 条）：口岸块和它带的块只整块换。这一步碰过的口岸那一家的块，不是 replaceEmbed 原样放进来的那一份
+   * （记号对不上：放进来以后又写过，或者根本不是它放的）= 拒。
+   */
+  private _embedGate(blocks: readonly Block[]): CommitProblem[] {
+    const out: CommitProblem[] = [];
+    for (const p of blocks) {
+      if (p.kind === WORKBENCH_KIND) continue;
+      const port = this._portOf(p.id);
+      if (port === undefined) continue;
+      if (this._embedTok.get(p) === p.token) continue;
+      out.push({ block: p.id, table: "", row: -1, why: "host", detail: `embed-replaced-only: ${p.id} holds what is embedded from ${port}; it is only replaced whole (replaceEmbed), not written` });
+    }
+    return out;
+  }
   /** 交给 Doc 的落定前查（第三十九节第 5 处）：这一步碰过的、人带着可能撞名的东西的块，名字归谁存下去读回来要不变（block-codec.ts ownershipConflicts）。 */
   private _namesCheck(blocks: readonly Block[]): CommitProblem[] {
     const out: CommitProblem[] = [];
     for (const p of blocks) {
-      const c = this._custom.get(p.id);
+      const c = this._custom.get(p);
       if (!c?.mayClash || p.bytes) continue;
       for (const x of ownershipConflicts(p, c.custom)) out.push({ block: p.id, table: x.table, row: x.row, why: "host", detail: x.detail });
     }
@@ -681,7 +949,7 @@ export class ProjectFile {
     const p = this.doc.block(item.block);
     if (!p) throw new NotLoadedError(item.block, "dropCustom");
     if (p.bytes) throw new FileFormatError(`${item.name} is in a ${p.kind} block (one block of bytes): this segment lists the person's arrays there, it does not delete them`);
-    const c = this._custom.get(item.block);
+    const c = this._custom.get(p);
     const carry = c ? p.tables.get(c.custom.carryTable) : undefined;
     if (!c || !carry) throw new FileFormatError(`block ${item.block} has nothing of the person's`);
     const gone = () => new FileFormatError(`${item.kind} ${item.name} is not in block ${item.block} as listed (already deleted, or the list is old)`);
@@ -812,7 +1080,7 @@ export class ProjectFile {
     const bl = this.blocks();
     const seen = new Map<string, string>();
     for (const b of bl) {
-      const bad = b.kind === "common" ? null : pathProblem(b.path);
+      const bad = b.kind === "common" ? null : pathProblem(b.path, b.port !== undefined ? "imports" : "workpiece");   // 刀 1c：口岸那一家在 imports/
       if (bad) throw new FileFormatError(`the ${b.kind} ${b.id} has file "${b.path}", which ${bad}`);
       const was = seen.get(b.path);
       if (was) throw new FileFormatError(`${was} and ${b.id} both have file "${b.path}"`);
@@ -833,7 +1101,7 @@ export class ProjectFile {
         plan.push({ how: "data", b, data: p.bytes, crc: st && st.size === p.bytes.length ? st.crc : undefined, token });
         continue;
       }
-      const data = encodeTablesBlock(p, { what: b.kind === "common" ? COMMON_PATH : b.id, custom: this._custom.get(b.id)?.custom });
+      const data = encodeTablesBlock(p, { what: b.kind === "common" ? COMMON_PATH : b.id, custom: this._custom.get(p)?.custom });
       issues.push(...this._checkEncoded(b, data));
       plan.push({ how: "data", b, data, token });
     }
@@ -936,13 +1204,12 @@ export class ProjectFile {
     const out: ContractIssue[] = [];
     const bl = this.blocks();
     const live = new Map<string, BlockInfo>(bl.map((b) => [b.id, b]));
-    const resolve = this._resolver(), home = this._homer();
     const geo = this._geoKinds();
     for (const p of this.doc.blocks.values()) {
       if (p.kind === WORKBENCH_KIND) continue;   // 工作台的块不是工件（选区之类），契约不管
       const id = workpieceId(p), b = live.get(id);
       if (!b || b.kind !== p.kind) { out.push({ code: "block-without-resource", block: id, detail: b ? `the block is a ${p.kind}, ${COMMON_PATH} says ${b.kind}` : `no resource in ${COMMON_PATH} has this block` }); continue; }
-      if (p.kind === "common" || p.kind === "parts") out.push(...checkBlock(blockView(p), { block: id, kind: p.kind, owner: b.owner ?? undefined, resolve, home }));
+      if (p.kind === "common" || p.kind === "parts" || p.kind === "embed") out.push(...checkBlock(blockView(p), this._checkCtx(b)));
       else if (p.kind === "geometry") {
         const gi = checkGeometryBlock(p.bytes!, geo(b.id));
         for (const i of gi) out.push({ code: "geometry-structure", block: id, detail: `${i.array}: ${i.detail}` });
@@ -980,6 +1247,7 @@ export class ProjectFile {
   private _setSource(src: ProjectReader | null): void {
     this._unsubSrc?.();
     this._src = src;
+    this._srcGen++;
     this._unsubSrc = src ? src.onEvent((e) => this._emit(e)) : null;
   }
   private _emit(e: FileEvent): void { for (const cb of [...this._listeners]) cb(e); }
@@ -989,7 +1257,7 @@ export class ProjectFile {
   }
   /** 装着的块现在的样子（不压的 .safetensors 字节）。 */
   private _currentBytes(b: BlockInfo, p: Block): Uint8Array {
-    return p.bytes ?? encodeTablesBlock(p, { what: b.kind === "common" ? COMMON_PATH : b.id, custom: this._custom.get(b.id)?.custom });
+    return p.bytes ?? encodeTablesBlock(p, { what: b.kind === "common" ? COMMON_PATH : b.id, custom: this._custom.get(p)?.custom });
   }
   /** 每份几何的种类（common 里 definition.kind；哪些名字是保留的跟着它）。建一次表，一次检查里反复用。 */
   private _geoKinds(): (id: BlockId) => string | null {
@@ -1009,7 +1277,7 @@ export class ProjectFile {
       if (b.kind !== "geometry") return [];
       try { return geometryCustomItems(parseHeader(p.bytes, p.bytes.length), geo(b.id), b.id); } catch { return []; }   // 头读不懂：check() 里有毛病
     }
-    const c = this._custom.get(b.id);
+    const c = this._custom.get(p);
     if (!c) return [];
     const carry = p.tables.get(c.custom.carryTable);
     const live = c.items.filter((it) => {
@@ -1019,7 +1287,7 @@ export class ProjectFile {
       return r !== undefined && !!carry && r < carry.end && carry.alive(r);
     });
     // 断了的人的引用照现在的样子数（第三十九节第 4 处）
-    return brokenPersonRefs(live, blockView(p), personEntityRefs(p.tables.values()), this._resolver());
+    return brokenPersonRefs(live, blockView(p), personEntityRefs(p.tables.values()), this._resolverOf(b));
   }
   /** 装着的表的块里一个数组的记号 = 这一列现在的记号。 */
   private _columnToken(p: Block, name: string): Token {
@@ -1039,9 +1307,8 @@ export class ProjectFile {
   }
   /** 要写的一块表的字节，照读的时候那样解开、跑规矩的检查（读这份文件的人会做的那一遍）。 */
   private _checkEncoded(b: BlockInfo, data: Uint8Array): ContractIssue[] {
-    const kind = b.kind === "common" ? "common" : "parts";
-    const dec = decodeTablesBlock(data, kind === "common" ? COMMON_PATH : b.id, stampOfBytes(data), b.id);
-    return checkBlock(decodedView(dec.tables), { block: b.id, kind, owner: b.owner ?? undefined, resolve: this._resolver(), home: this._homer() });
+    const dec = decodeTablesBlock(data, b.kind === "common" ? COMMON_PATH : b.id, stampOfBytes(data), b.id);
+    return checkBlock(decodedView(dec.tables), this._checkCtx(b));
   }
 }
 

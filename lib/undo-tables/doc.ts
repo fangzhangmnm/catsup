@@ -265,9 +265,25 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
    * 修改锁不在这里拦（归上层）。
    */
   loadBlock(id: string, kind: string, decls: readonly TableDecl[], data: ReadonlyMap<string, LoadTable>, token: Token): Block {
+    const p = this._buildLoaded(id, kind, decls, data, token, 0);
+    this._loadIn(p);
+    return p;
+  }
+  /**
+   * 在一步里加一块带着行的表（第 3 集刀 1c：整块换的口子要的）：建法、记号、自检和 loadBlock 一样（行号 0..n-1 全活着，每列、每张表的行的戳在 data 里，
+   * 整块的戳 = token），但它是那一步加进来的——撤销拿掉、重做放回、取消 / 退回不留痕迹；落定前照常查（这一步加的块里死行没人指着、上层的查）。
+   * 自检不过 = LoadRejectedError，什么都没动。不认文件格式：只是一组表加上行。created by Claude Opus 5.5 2026-11-18
+   */
+  addLoadedBlock(step: Step<H>, id: string, kind: string, decls: readonly TableDecl[], data: ReadonlyMap<string, LoadTable>, token: Token): Block {
+    this._gate(step, null, kind, `adding block ${id}`);
+    const p = this._buildLoaded(id, kind, decls, data, token, this._gen);
+    this._came(p);
+    return p;
+  }
+  private _buildLoaded(id: string, kind: string, decls: readonly TableDecl[], data: ReadonlyMap<string, LoadTable>, token: Token, bornGen: number): Block {
     if (this._blocks.has(id)) throw new Error(`block ${id} already exists`);
     if (typeof token !== "string" || !token) throw new Error(`block ${id}: load needs the block token`);
-    const p = new Block(id, kind, decls, this, 0, null, token);
+    const p = new Block(id, kind, decls, this, bornGen, null, token);
     for (const k of data.keys()) if (!p.tables.has(k)) throw new Error(`block ${id}: load got unknown table ${k}`);
     for (const t of p.tables.values()) {
       const d = data.get(t.name);
@@ -278,7 +294,6 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     const issues: Issue[] = [];
     blockSelfCheck(p, issues);
     if (issues.length) throw new LoadRejectedError(id, issues);
-    this._loadIn(p);
     return p;
   }
   /** 装载只有一份字节的块：同上，不是一步。token = 这份字节的戳。 */

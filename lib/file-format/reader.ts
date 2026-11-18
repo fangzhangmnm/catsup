@@ -20,12 +20,13 @@
 // 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts）。
 
 import { ZipReader, SourceReadError, headerSize, parseHeader, rawAt, tensorAt, type AnyDtype, type ByteSource, type Dtype, type SafeHeader, type Tensor, type ZipCodec } from "../binary-layout/index.ts";
-import { BLOCK_OWNERS, COMMON_BLOCK, COMMON_PATH, CONTRACT, CONVENTIONS, MANIFEST_PATH, NAMES_FIRST, blockId, isDeskPath, isDerivedPath, type BlockId, type BlockKind } from "./paths.ts";
+import { COMMON_BLOCK, COMMON_PATH, CONTRACT, CONVENTIONS, MANIFEST_PATH, NAMES_FIRST, blockId, isDeskPath, isDerivedPath, type BlockId, type BlockKind } from "./paths.ts";
 import { BlockFormatError, arraySpec, exactI64, guidText } from "./table-arrays.ts";
 import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type CustomItem, type DecodedBlock } from "./custom.ts";
 import { declaredCustom, isDeclaredCustom, isReservedTableArray } from "./names.ts";
 import { fillOmitted, parseOmitted } from "./omitted.ts";
-import { EMPTY_LINKS, blockLinks, checkBlock, checkSlotCodes, commonIndex, slotCodesIn, decodedView, definitionHomes, findOrphans, type BlockLinks, type ContractIssue, type OrphanAnswer } from "./rules.ts";
+import { EMPTY_LINKS, blockLinks, checkBlock, checkSlotCodes, decodedView, findOrphans, type BlockLinks, type BlockView, type ContractIssue, type OrphanAnswer, type ResolveKind } from "./rules.ts";
+import { fileIndex, resolverFor, type FileBlockEntry, type FileIndex } from "./file-index.ts";
 import { checkGeometryBlock, usedSlotCodes } from "./geometry-check.ts";
 import { columnStamp, stampOf, type Token } from "./stamps.ts";
 import { BlockMissingError, FileFormatError } from "./errors.ts";
@@ -47,6 +48,8 @@ export interface BlockInfo {
   readonly loaded: boolean;
   /** 来源里有这一块（没装的块从这里读、存盘时从这里抄）。 */
   readonly inFile: boolean;
+  /** 刀 1c：口岸块和它带的块属于哪个口岸（外面的文件那一行的 GUID）；自己的块没有这一栏。 */
+  readonly port?: string;
 }
 
 export interface Directory {
@@ -167,8 +170,10 @@ export function readManifest(bytes: Uint8Array): ManifestKey[] {
 
 // ───────────── 只读的工程文件 ─────────────
 
-/** geo = 几何的块：common 里 definition.kind 那一格（哪些名字是保留的跟着它）。 */
-interface FileBlock { readonly kind: Exclude<BlockKind, "common">; readonly owner: string; readonly path: string; readonly geo?: string }
+/** geo = 几何的块：common 里 definition.kind 那一格（哪些名字是保留的跟着它）。port = 属于哪个口岸（刀 1c）。 */
+type FileBlock = Omit<FileBlockEntry, "id">;
+/** 打开时读的口岸块（刀 1c）：解出来的；读不懂 / 不在 = dec null，毛病在 issue。 */
+interface PortRead { readonly owner: string; readonly path: string; readonly dec: DecodedBlock | null; readonly issue?: ContractIssue }
 
 /** 没装的块取头时第一次解多少：头一般比这短；整块比这短就整块一次解完（规模报数第二段甲）。 */
 export const HEAD_GUESS = 4096;
@@ -180,11 +185,10 @@ export class ProjectReader {
   /** 来源里 common 的样子（块的名单、resolve 从这里来）。不交给 Doc（装 common 时重新解一份）。 */
   private readonly _common: DecodedBlock;
   private readonly _fileBlocks = new Map<BlockId, FileBlock>();
-  private readonly _index = new Map<string, string>();
-  /** 每个定义的部件存在哪一块（所属定义的 GUID；rules.ts definitionHomes）。 */
-  private readonly _homes: ReadonlyMap<string, string>;
-  /** common 里每个定义的槽的代号（rules.ts slotCodesIn）：查几何面上的代号用。 */
-  private readonly _slots: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<number>>>;
+  /** common + 口岸块建的查表（file-index.ts）：GUID 是什么、定义的老家、槽的代号（口岸里嵌入的定义的也在）。 */
+  private readonly _ix: FileIndex;
+  /** 打开时读的口岸块（刀 1c，统筹定：打开时把每个口岸块读进来）。 */
+  private readonly _ports = new Map<BlockId, PortRead>();
   private readonly _desk: string[] = [];
   private readonly _derived: string[] = [];
   /** 不认识的条目（存盘原样抄）。 */
@@ -203,25 +207,17 @@ export class ProjectReader {
   private readonly _listeners = new Set<(e: FileEvent) => void>();
   private _checkInflated = 0;
 
-  private constructor(source: ByteSource, zip: ZipReader, manifest: Uint8Array, common: DecodedBlock) {
+  private constructor(source: ByteSource, zip: ZipReader, manifest: Uint8Array, common: DecodedBlock, ports: ReadonlyMap<BlockId, PortRead>) {
     this.source = source;
     this._zip = zip;
     this._manifest = manifest;
     this._common = common;
     this._manifestKeys = readManifest(manifest);
     const v = decodedView(common.tables);
-    for (const [g, k] of commonIndex(v)) this._index.set(g, k);
-    this._homes = definitionHomes(v);
-    this._slots = slotCodesIn(v);
+    for (const [id, pr] of ports) this._ports.set(id, pr);
+    this._ix = fileIndex(v, (_o, id) => { const d = this._ports.get(id)?.dec; return d ? decodedView(d.tables) : null; });
+    for (const { id, ...b } of this._ix.blocks) this._fileBlocks.set(id, b);
     this._customOf.set("common", brokenPersonRefs(common.items, v, personEntityRefs(common.decls), (g) => this.resolve(g)));
-    for (const [tableName, kind] of Object.entries(BLOCK_OWNERS) as [keyof typeof BLOCK_OWNERS, Exclude<BlockKind, "common">][]) {
-      const ent = v.num(tableName, "entity"), has = tableName === "definition" ? v.has(tableName, "file") : null;
-      for (const r of v.rows(tableName)) {
-        if (has && has[r] !== 1) continue;   // 空的定义没有几何的块
-        const owner = v.guid(ent[r]);
-        this._fileBlocks.set(blockId(kind, owner), { kind, owner, path: v.text(tableName, "file", r), ...(tableName === "definition" ? { geo: v.text(tableName, "kind", r) } : {}) });
-      }
-    }
     const known = new Set([MANIFEST_PATH, COMMON_PATH, ...[...this._fileBlocks.values()].map((b) => b.path)]);
     for (const e of zip.entries()) {
       if (known.has(e.path)) continue;
@@ -230,8 +226,20 @@ export class ProjectReader {
       else this._unknownEntries.push(e.path);
     }
     // common 打开时查（第二十八节第 2 条）
-    this._record("common", checkBlock(v, { block: "common", kind: "common", resolve: (g) => this.resolve(g) }));
+    this._record("common", checkBlock(v, { block: "common", kind: "common", resolve: (g) => this.resolve(g), ports: this._ix.ports }));
+    // 口岸块打开时读、查（刀 1c）：读不懂 = 毛病点名，文件照样打开；它带的块不进名单（条目当不认识的原样抄）
+    for (const [id, pr] of this._ports) {
+      if (!this._fileBlocks.has(id)) continue;   // 名单里没有它（身份撞了）：embed-identity 已经点名
+      if (!pr.dec) { this._unreadable.add(id); this._record(id, pr.issue ? [pr.issue] : []); continue; }
+      const pv = decodedView(pr.dec.tables);
+      this._customOf.set(id, brokenPersonRefs(pr.dec.items, pv, personEntityRefs(pr.dec.decls), this._resolverOf(id)));
+      this._record(id, checkBlock(pv, { block: id, kind: "embed", owner: pr.owner, resolve: this._resolverOf(id), importOf: (g) => this._ix.imports.get(g) ?? null }));
+    }
   }
+  /** 一块该用的查法（刀 1c）：口岸块和它带的块先看口岸里的内容。 */
+  _resolverOf(id: BlockId): ResolveKind { return resolverFor(this._ix, this._fileBlocks.get(id)?.port); }
+  /** 打开时读的口岸块（库里用：ProjectFile 没装它时照这一份看）。读不懂 / 不在 = null。 */
+  _portDecoded(id: BlockId): DecodedBlock | null { return this._ports.get(id)?.dec ?? null; }
 
   /** 读文件末尾的目录、清单、common。别的不碰。不是 zip / 契约号不对 / 约定不同 / 块的名单读不出来 = FileFormatError；来源读不出来 = SourceReadError。 */
   static async open(source: ByteSource, opts: ReaderOptions): Promise<ProjectReader> {
@@ -253,7 +261,22 @@ export class ProjectReader {
     try { common = decodeTablesBlock(bytes, COMMON_PATH, stampOf(e.crc32, e.size), "common"); } catch (err) {
       throw new FileFormatError(`the block list cannot be read, so the file cannot be opened: ${err instanceof Error ? err.message : String(err)}`);
     }
-    return new ProjectReader(zip.source, zip, manifest, common);
+    // 口岸块（刀 1c，统筹定）：打开时都读进来——它带的块的路径写在它里面。读不懂 / 不在 = 毛病点名，文件照样打开。
+    const ports = new Map<BlockId, PortRead>();
+    const cv = decodedView(common.tables), be = cv.num("embed_block", "entity");
+    for (const r of cv.rows("embed_block")) {
+      const owner = cv.guid(be[r]), id = blockId("embed", owner), path = cv.text("embed_block", "file", r);
+      if (ports.has(id)) continue;
+      if (!zip.has(path)) { ports.set(id, { owner, path, dec: null, issue: { code: "block-missing", block: id, detail: `the embed block of ${owner} should be "${path}", which is not in the file` } }); continue; }
+      let pb: Uint8Array;
+      try { pb = await zip.read(path); } catch (err) { throw asFileError(err, `embed block ${id} (${path})`); }
+      const pe = zip.info(path);
+      try { ports.set(id, { owner, path, dec: decodeTablesBlock(pb, `${id} (${path})`, stampOf(pe.crc32, pe.size), id) }); } catch (err) {
+        if (!(err instanceof BlockFormatError)) throw err;
+        ports.set(id, { owner, path, dec: null, issue: { code: "block-format", block: id, detail: err.message } });
+      }
+    }
+    return new ProjectReader(zip.source, zip, manifest, common, ports);
   }
 
   // ───────────── 块的名单 ─────────────
@@ -261,14 +284,14 @@ export class ProjectReader {
   /** 来源里有哪些块（common + 每个带 file 的资源）。 */
   blocks(): BlockInfo[] {
     const out: BlockInfo[] = [{ id: COMMON_BLOCK, kind: "common", owner: null, path: COMMON_PATH, loaded: false, inFile: true }];
-    for (const [id, b] of this._fileBlocks) out.push({ id, kind: b.kind, owner: b.owner, path: b.path, loaded: false, inFile: this._zip.has(b.path) });
+    for (const [id, b] of this._fileBlocks) out.push({ id, kind: b.kind, owner: b.owner, path: b.path, loaded: false, inFile: this._zip.has(b.path), ...(b.port !== undefined ? { port: b.port } : {}) });
     return out;
   }
   block(id: BlockId): BlockInfo {
     if (id === COMMON_BLOCK) return { id, kind: "common", owner: null, path: COMMON_PATH, loaded: false, inFile: true };
     const b = this._fileBlocks.get(id);
     if (!b) throw new FileFormatError(`no block ${id} (blocks are common and the resources with a file)`);
-    return { id, kind: b.kind, owner: b.owner, path: b.path, loaded: false, inFile: this._zip.has(b.path) };
+    return { id, kind: b.kind, owner: b.owner, path: b.path, loaded: false, inFile: this._zip.has(b.path), ...(b.port !== undefined ? { port: b.port } : {}) };
   }
   /** 那一块的条目的戳 "z:<crc>:<长度>"（zip 目录里的，不读数据）。条目不在 = BlockMissingError。 */
   stamp(id: BlockId): Token { const e = this._zip.info(this._pathOf(id)); return stampOf(e.crc32, e.size); }
@@ -347,19 +370,22 @@ export class ProjectReader {
   // ───────────── 引用 ─────────────
 
   /** 一个 GUID 在来源的 common 里是什么（带哪种资源类的表；从别处来的（链接、嵌入）= "alien:<as>"；"other" = 住在 common、不是资源）。找不到 = null（断的引用）。 */
-  resolve(guid: string): string | null { return this._index.get(guid) ?? null; }
-  /** 一个定义的部件存在哪一块：那一块所属定义的 GUID（自成一块的 = 它自己）。不是定义、没写对 = null。 */
-  homeOf(definition: string): string | null { return this._homes.get(definition) ?? null; }
-  /** 一个定义在来源的 common 里的槽的代号（库里用：ProjectFile 还没装 common 时查几何）。 */
-  _slotsOf(definition: string): ReadonlyMap<string, ReadonlySet<number>> | undefined { return this._slots.get(definition); }
+  resolve(guid: string): string | null { return this._ix.map.get(guid) ?? null; }
+  /** 一个定义的部件存在哪一块：那一块所属定义的 GUID（自成一块的 = 它自己；嵌入的定义在它的口岸块里找）。不是定义、没写对 = null。 */
+  homeOf(definition: string): string | null { return this._ix.homes.get(definition) ?? null; }
+  /** 一个定义的槽的代号（库里用：ProjectFile 还没装 common 时查几何）。嵌入的定义的槽在它的口岸块里（刀 1c）。 */
+  _slotsOf(definition: string): ReadonlyMap<string, ReadonlySet<number>> | undefined { return this._ix.slots.get(definition); }
   /** 来源里有槽的定义（ProjectFile 落定前查「删了槽、几何没装」用；edited by Claude Opus 5.5 2026-11-18）。 */
-  _slotOwners(): Iterable<string> { return this._slots.keys(); }
+  _slotOwners(): Iterable<string> { return this._ix.slots.keys(); }
+  /** 来源的查表（库里用：ProjectFile 没装 common 时）。 */
+  get _index(): FileIndex { return this._ix; }
 
   /** 一块用到了外面的谁。没读过名单 = null。几何的块、贴图的块不指着外面（施工单第十八节），不用读。 */
   linksOf(id: BlockId): BlockLinks | null {
     const b = this.block(id);
     if (b.kind === "texture" || b.kind === "geometry") return EMPTY_LINKS;
     if (b.kind === "common") return (this._commonLinks ??= blockLinks(decodedView(this._common.tables), "common"));
+    if (b.kind === "embed") { const d = this._ports.get(id)?.dec; return d ? blockLinks(decodedView(d.tables), "embed") : null; }   // 读不懂 = 不知道（usersOf 不完整）
     return this._scanned.get(id) ?? null;
   }
 
@@ -383,14 +409,20 @@ export class ProjectReader {
 
   /** 孤儿（契约第四稿第七节第 7 条；rules.ts findOrphans）。还有没读过名单的块 = complete false、名单空（先 scanUses）。 */
   orphans(): OrphanAnswer {
-    const parts: BlockLinks[] = [];
+    const parts: BlockLinks[] = [], ports: BlockView[] = [];
     for (const b of this.blocks()) {
+      if (b.kind === "embed") {   // 刀 1c：口岸里的内容的引用一样走；读不懂的口岸 = 答不了
+        const d = this._ports.get(b.id)?.dec;
+        if (!d) return { complete: false, orphans: [] };
+        ports.push(decodedView(d.tables));
+        continue;
+      }
       if (b.kind !== "parts") continue;
       const l = this.linksOf(b.id);
       if (!l) return { complete: false, orphans: [] };
       parts.push(l);
     }
-    return { complete: true, orphans: findOrphans(decodedView(this._common.tables), parts) };
+    return { complete: true, orphans: findOrphans(decodedView(this._common.tables), parts, ports) };
   }
 
   // ───────────── 桌面、派生 ─────────────
@@ -493,8 +525,9 @@ export class ProjectReader {
       try {
         const dec = decodeTablesBlock(bytes, `${id} (${b.path})`, this.stamp(id), id);
         const dv = decodedView(dec.tables);
-        this._customOf.set(id, brokenPersonRefs(dec.items, dv, personEntityRefs(dec.decls), (g) => this.resolve(g)));
-        issues = checkBlock(dv, { block: id, kind: "parts", owner: this._fileBlocks.get(id)!.owner, resolve: (g) => this.resolve(g), home: (g) => this.homeOf(g) });
+        this._customOf.set(id, brokenPersonRefs(dec.items, dv, personEntityRefs(dec.decls), this._resolverOf(id)));
+        const fb = this._fileBlocks.get(id)!;
+        issues = checkBlock(dv, { block: id, kind: "parts", owner: fb.owner, resolve: this._resolverOf(id), home: (g) => this.homeOf(g), embedded: fb.port !== undefined });
       } catch (e) {
         if (!(e instanceof BlockFormatError)) throw e;
         this._unreadable.add(id);
@@ -506,7 +539,7 @@ export class ProjectReader {
       try { h = parseHeader(bytes, bytes.length); this._customOf.set(id, geometryCustomItems(h, this._geo(id), id)); } catch { this._unreadable.add(id); }   // 头读不懂：checkGeometryBlock 已经记成毛病
       // 面上的槽的代号在那个定义的槽里（施工单第十八节第 4 条，edited by Claude Opus 5.5 2026-11-18）；结构不过的不再往下看
       const owner = this._fileBlocks.get(id)?.owner;
-      if (h && !issues.length) issues.push(...checkSlotCodes(id, owner, usedSlotCodes(bytes, this._geo(id)), owner === undefined ? undefined : this._slots.get(owner)));
+      if (h && !issues.length) issues.push(...checkSlotCodes(id, owner, usedSlotCodes(bytes, this._geo(id)), owner === undefined ? undefined : this._ix.slots.get(owner)));
     }
     this._record(id, issues);
     return bytes;

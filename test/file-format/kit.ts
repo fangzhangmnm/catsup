@@ -4,9 +4,9 @@
 // · canon：把整份工程文件全部装进来，按 GUID 展开成一段文字（行号不算内容：引用换成 GUID、每张表按内容排）。逐格相等 = 这段文字相等。
 // 刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：样本换成契约第四稿的定义 + 部件（sample 的说明在 Sample 上）。
 // · rezip / editSafetensors：在条目这一层动手脚（改名、加不认识的条目和数组、改清单）。editSafetensors 写回去照官方库的排法（名单不在最前也读得开）。
-import { BLOCK_TABLES, ProjectFile, blockId, encodeGeometryBlock, type BlockId, type ProjectFileOptions, type SaveOptions, type SaveResult } from "../../lib/file-format/index.ts";
+import { BLOCK_TABLES, ProjectFile, blockId, defaultBlockPath, encodeGeometryBlock, encodeTablesBlock, type BlockId, type EmbedContent, type ProjectFileOptions, type SaveOptions, type SaveResult } from "../../lib/file-format/index.ts";
 import { ZipReader, ZipWriter, memorySink, memorySource, parseHeader, readSafetensors, tensorAt, writeSafetensors, type ByteSource, type Tensor } from "../../lib/binary-layout/index.ts";
-import type { CellValue, Step, Table } from "../../lib/undo-tables/index.ts";
+import { Doc, type CellValue, type Step, type Table, type TableDecl } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "../../tools/convert-legacy/node-zip-codec.ts";
 
 export { nodeZipCodec };
@@ -296,4 +296,46 @@ export async function alignmentProblems(bytes: Uint8Array): Promise<string[]> {
     }
   }
   return out;
+}
+
+// ───────────── 口岸块的字节（第 3 集刀 1c；edited by Claude Opus 5.5 2026-11-18）─────────────
+
+/** 一块表（种类 kind）的字节：fill 往里写行；ref(g) = 那个 GUID 的占位行（没有就加）。 */
+export function tablesBlock(kind: string, id: string, fill: (t: (n: string) => Table, s: Step, ref: (g: string) => number) => void): Uint8Array {
+  const d = new Doc({ devChecks: false });
+  const s = d.begin({ name: "build" });
+  const p = d.addBlock(s, id, kind, BLOCK_TABLES as readonly TableDecl[]);
+  const t = (n: string): Table => p.tables.get(n)!;
+  const rows = new Map<string, number>();
+  const ref = (g: string): number => { let r = rows.get(g); if (r === undefined) { r = t("entity").addRow(s, { guid: g, absent: 1 }); rows.set(g, r); } return r; };
+  fill(t, s, ref);
+  s.commit();
+  return encodeTablesBlock(p, { what: id });
+}
+export interface ChairIds { readonly chair: string; readonly wood: string; readonly stone?: string }
+export interface ChairOpts { readonly woodColor?: readonly [number, number, number]; readonly slotCodes?: number; readonly living?: boolean; readonly chairAs?: string; readonly dropFile?: boolean }
+export const REMOTE = (n: number): string => `0000abcd-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+/** 一把椅子（网格体，带几何和一块空的部件）+ 一种木头（椅子的材质槽 0）+ 可选的一种石头（没人用）。 */
+export function chairContent(g: ChairIds, o: ChairOpts = {}): EmbedContent {
+  const geoPath = defaultBlockPath("geometry", g.chair, "safetensors", "imports");
+  const partsPath = defaultBlockPath("parts", g.chair, "safetensors", "imports");
+  const block = tablesBlock("embed", "embed:new", (t, s, ref) => {
+    const c = ref(g.chair), w = ref(g.wood);
+    if (o.living) t("entity").set(s, "absent", c, 0);
+    t("definition").addRow(s, { entity: c, kind: "mesh", coplanar_tolerance: null, draw_frame: null, file: geoPath });
+    t("part_block").addRow(s, { entity: c, file: partsPath });
+    t("name").addRow(s, { entity: c, text: "椅子" });
+    t("material").addRow(s, { entity: w, color: o.woodColor ?? [0.6, 0.4, 0.2], color_texture: null });
+    t("name").addRow(s, { entity: w, text: "木头" });
+    t("material_slot").addRow(s, { entity: c, code: 0, material: w });
+    if (g.stone) t("material").addRow(s, { entity: ref(g.stone), color: [0.5, 0.5, 0.5], color_texture: null });
+  });
+  const files = new Map<string, Uint8Array>([[geoPath, makeGeometryBlock(4, Array<string>(o.slotCodes ?? 1).fill("x"))]]);
+  if (!o.dropFile) files.set(partsPath, tablesBlock("parts", "parts:new", () => {}));
+  const items = [
+    { guid: g.chair, remoteGuid: REMOTE(1), as: o.chairAs ?? "definition", stamp: "z:11:22", seal: "seal-chair" },
+    { guid: g.wood, remoteGuid: REMOTE(2), as: "material", stamp: "z:11:22", seal: "seal-wood" },
+    ...(g.stone ? [{ guid: g.stone, remoteGuid: REMOTE(3), as: "material", stamp: "z:11:22", seal: "seal-stone" }] : []),
+  ];
+  return { items, block, files };
 }

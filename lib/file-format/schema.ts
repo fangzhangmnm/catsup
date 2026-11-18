@@ -71,6 +71,12 @@ export const PART_TABLES = Object.freeze(["part", "position", "rotation", "scale
  * 只带一行来历（imports，how = link / embed）；追加来的就是普通的自己的资源，多一行来历。来历表不算资源（追加的带着它也只是一种资源）。
  */
 export const RESOURCE_TABLES = Object.freeze(["definition", "material", "layer", "texture", "uv_layout"] as const);
+/**
+ * 口岸块里许放的表（刀 1c；提案 2.2 + 统筹定）：嵌入的东西的内容（资源行和挂在它们上面的属性、明细），挂在占位行上。
+ * 摆放那几张在它带的部件块里；身份、来历、外面的文件、货架、口岸块的路径、入口、层都只在 common。
+ */
+export const EMBED_TABLES = Object.freeze(["definition", "part_block", "lives_in", "name", "mirror", "smooth_default", "material", "texture", "uv_layout",
+  "material_slot", "layout_slot", "guide_line", "guide_point", "guide_circle", "guide_sphere"] as const);
 /** 只挂在定义上（第七节第 5 条）。 */
 export const ON_DEFINITION_ONLY = Object.freeze(["part_block", "lives_in", "scene", "material_slot", "layout_slot", "guide_line", "guide_point", "guide_circle", "guide_sphere"] as const);
 
@@ -130,6 +136,8 @@ export const PROPERTY_TABLES: readonly SchemaTable[] = Object.freeze([
     { name: "seal", type: "text", optional: true },
   ]),
   prop("external_file", [{ name: "path", type: "text" }]),
+  // 口岸块的路径（刀 1c，提案 2.2；edited by Claude Opus 5.5 2026-11-18）：挂在外面的文件那一行上，和 part_block 一个样子。只在 common。
+  prop("embed_block", [{ name: "file", type: "text" }]),
   prop("shelf_folder", [{ name: "parent_folder", type: "i32", ref: "entity", optional: true }]),
   prop("shelf_item", [
     { name: "kind", type: "text" },
@@ -171,6 +179,8 @@ export const BLOCK_TABLES: readonly SchemaTable[] = Object.freeze([ENTITY_TABLE,
  * 指着不是资源的表（文件夹、外面的文件）的，看那个身份带不带那张表。
  * 第七节第 8 条（刀 5 丙，施工单第四十五节第 1 条；契约第十一节第 8 条）：用定义、材质、贴图的地方三种拿法都收（部件摆的定义、材质用的贴图；
  * 材质槽同样，施工单第十八节起是 common 里的明细）。part.in、lives_in 说的是住在本文件哪个定义里，不是用它，只收本文件自己的定义（追加来的算自己的）。
+ * 刀 1c（统筹定）：用排法的两处（排法槽、贴图的排法）也收 alien:uv_layout。规矩一句话：用定义、材质、贴图、排法的地方，alien 都收。
+ * 口岸块和它带的部件块里面（刀 1c）：同一份外面的文件嵌进来的东西按内容的种类算（嵌入的定义算 definition……），别的照 common 看（rules.ts checkBlock 的 resolve）。
  */
 export const REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   "part.in": Object.freeze(["definition"]),
@@ -179,8 +189,8 @@ export const REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.f
   "in_layer.layer": Object.freeze(["layer"]),
   "material.color_texture": Object.freeze(["texture", "alien:texture"]),
   "material_slot.material": Object.freeze(["material", "alien:material"]),
-  "layout_slot.uv_layout": Object.freeze(["uv_layout"]),
-  "texture.uv_layout": Object.freeze(["uv_layout"]),
+  "layout_slot.uv_layout": Object.freeze(["uv_layout", "alien:uv_layout"]),
+  "texture.uv_layout": Object.freeze(["uv_layout", "alien:uv_layout"]),
   "imports.file": Object.freeze(["external_file"]),
   "shelf_folder.parent_folder": Object.freeze(["shelf_folder"]),
   "shelf_item.folder": Object.freeze(["shelf_folder"]),
@@ -190,8 +200,11 @@ export const REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.f
 export const GEOMETRY_KINDS = Object.freeze(["mesh", "brep"] as const);
 /** definition.kind 的名字：有几何的那几种 + 空的（第四节：多一种 empty；空的定义没有 file）。实例群还没有代码。 */
 export const DEFINITION_KINDS = Object.freeze(["empty", ...GEOMETRY_KINDS] as const);
-/** imports.as 的名字（契约第十一节第 3 条：当定义、材质还是贴图用）。 */
-export const ALIEN_AS = Object.freeze(["definition", "material", "texture"] as const);
+/**
+ * imports.as 的名字（契约第十一节第 3 条：当定义、材质还是贴图用）。
+ * 第 3 集刀 1c（edited by Claude Opus 5.5 2026-11-18；统筹定，施工单第二十三节）：加排法——我的面用别人的贴图，贴图坐标照那张贴图的排法写，排法槽就得指着那边的排法。
+ */
+export const ALIEN_AS = Object.freeze(["definition", "material", "texture", "uv_layout"] as const);
 /** imports.how 的名字（契约第十一节第 3 条）：链接、嵌入、追加。 */
 export const TAKE_MODES = Object.freeze(["link", "embed", "append"] as const);
 
