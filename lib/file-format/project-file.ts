@@ -747,8 +747,8 @@ export class ProjectFile {
 
   /** 装着的几何面上用到的代号：按块记着，字节（记号）或种类变了才重算。 */
   private readonly _usedCodes = new Map<BlockId, { readonly token: Token; readonly kind: string | null; readonly used: ReadonlyMap<string, ReadonlySet<number>> }>();
-  private _codesOf(id: BlockId, p: Block): ReadonlyMap<string, ReadonlySet<number>> {
-    const kind = this._geoKinds()(id), c = this._usedCodes.get(id);
+  private _codesOf(id: BlockId, p: Block, geo: (id: BlockId) => string | null): ReadonlyMap<string, ReadonlySet<number>> {
+    const kind = geo(id), c = this._usedCodes.get(id);   // 种类表由调用的一方建一次传进来（每块重建一次 = 块数的平方；edited by Claude Opus 5.5 2026-11-18）
     if (c && c.token === p.token && c.kind === kind) return c.used;
     const used = usedSlotCodes(p.bytes!, kind);
     this._usedCodes.set(id, { token: p.token, kind, used });
@@ -769,12 +769,14 @@ export class ProjectFile {
   private _slotProblems(changed: (id: BlockId) => boolean): ContractIssue[] {
     const out: ContractIssue[] = [];
     const commonChanged = changed(COMMON_BLOCK);
+    let geo: ((id: BlockId) => string | null) | null = null;
     for (const p of this.doc.blocks.values()) {
       if (p.kind !== "geometry" || !p.bytes) continue;
       const id = workpieceId(p);
       if (!commonChanged && !changed(id)) continue;
       const owner = blockOwner(id) ?? undefined;
-      out.push(...checkSlotCodes(id, owner, this._codesOf(id, p), this._slotsOf(owner)));
+      geo ??= this._geoKinds();
+      out.push(...checkSlotCodes(id, owner, this._codesOf(id, p, geo), this._slotsOf(owner)));
     }
     const src = this._src;
     if (commonChanged && src && this.doc.block(COMMON_BLOCK)) {
