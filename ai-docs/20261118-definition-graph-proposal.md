@@ -1,7 +1,7 @@
 # 第 3 集刀 0 ②：lib/definition-graph 的接口和数据层的改法（提案）
 
 > created 2026-11-18 by Claude Opus 5.5（Catsup小弟）
-> as-of foundation-1 5be82dc8（数据层 = 刀 5 丁 f6210dfc 之后的样子；契约号 4）
+> as-of foundation-1 f89f4a21（数据层 = 刀 5 丁 f6210dfc 之后的样子；契约号 4；契约 11 读到第 12 条）
 > 依据：`20261118-take-and-offer-design3.md`（定稿，下称「定稿」）；`20261117-file-contract-draft4.md` 第十一节（下称「契约 11」）；`20261118-episode3-definition-graph-workorder.md`（下称「施工单」，第十六节盖过前面）；`20261117-definition-graph-design1.md` 第一、七、八、十节（下称「设计稿」）。文件夹支持的清点 = `20261118-folder-support-inventory.md`（下称「清点」）。
 > 这份只提案，不写实现、不改库。定稿、契约 11、施工单第十六节都没写的，列在第七节「要统筹定的」，正文里标〔待定 Qn〕，按我推荐的写，统筹改了我照改。
 
@@ -375,6 +375,7 @@ export interface NewFile {
 - **路径的规矩**：`pathProblem` 现在要求块都在 `workpiece/` 下面；口岸块和它带的块要在 `imports/` 下面。按块的种类分：自己的在 `workpiece/`，口岸的在 `imports/`，放错 = 毛病。
 - **转换工具**（`tools/convert-legacy/`）：现在不写 `foreign`、`copied_from`（查过，没有用到），只跟着契约号和新的列排法重出 22 份，验收照旧。
 - **几何里 GUID 的改写口子**（施工单第十节，第 6 刀第一个提交，单独提交）：`lib/file-format` 加 `rewriteGeometryRefs(bytes, kind, map)`，只改 `GEOMETRY_REF_TARGETS` 里那几种 `<T>.guid` 数组，别的字节原样。嵌入、粘贴的时候用；改完再算 `seal`。
+- **契约 11 第 10–12 条（统筹 11-18 后加的）对这份的影响**：第 10 条（组 = 硬表面几何块里的一列）只在几何块里，嵌入时几何块整块带过来，不用另管；施工单刀 1 新加的「看一眼带组的老文件要改多少」照施工单做。第 11 条（空的定义以后可以有一块只放参考几何）落地时，`.h` 里 `ExpandedObject.geometry`「空的 = null」要跟着改，`BLOCK_OWNERS` 里 `definition.file` 的 `.has` 也跟着改。第 12 条（定义的块里的表分三种）还在等 user；改写口子只碰登记成「指着别的条目」的 `<T>.guid` 那几种，和怎么分三种不打架。
 - **施工单第十六节第 1 刀的对照**：在 f2f6db5d 上量村子、城（全存、改一处再存、读、大小、行数），刀 1 做完再量一遍，两份放在一张表里报。
 
 ## 三、「放成一份新文件」怎么表达（定稿第六节第 9 条）
