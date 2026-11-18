@@ -327,7 +327,7 @@ function classifyTables(h: SafeHeader, bytes: Uint8Array, stamp: Token, block: B
       columns.set(c.c, d.col);
       items.push({ block, kind: "table-column", name: `${c.t}.${c.c}`, table: c.t, column: c.c, arrays: colArrays(c).map((a) => a.name), bytes: bytesOf(c), note: d.note });
     }
-    decls.push({ name: td.name, guid: td.guid, columns: [...td.columns, ...extra] });
+    decls.push({ ...td, columns: [...td.columns, ...extra] });   // 明细的开关（listing）跟着声明走（edited by Claude Opus 5.5 2026-11-18）
     tables.set(td.name, { rows: pt.rows, columns, rowsToken: pt.rowsToken });
   }
   for (const [t, p] of persons) {

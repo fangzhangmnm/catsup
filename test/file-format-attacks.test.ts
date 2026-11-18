@@ -17,7 +17,7 @@ import {
 import { SourceReadError, ZipReader, memorySink, memorySource, parseHeader, readSafetensors, type ByteSink, type ByteSource, type Tensor } from "../lib/binary-layout/index.ts";
 import { LockedError, WORKBENCH_KIND, type CellValue, type Step, type TableDecl } from "../lib/undo-tables/index.ts";
 import {
-  addEntity, addPart, alignmentProblems, canon, editSafetensors, entrySpans, guidSeq, handBack, makeGeometryBlock, nodeZipCodec, openBytes, opts, rawEntries,
+  addEntity, addMesh, addPart, addSlots, alignmentProblems, canon, editSafetensors, entrySpans, guidSeq, handBack, makeGeometryBlock, nodeZipCodec, openBytes, opts, rawEntries,
   rezip, rowOf, sameBytes, sample, saveBytes, saved, unzip,
   geoBlock, partsBlock, texBlock,
 } from "./file-format/kit.ts";
@@ -87,7 +87,7 @@ async function buildBig() {
   const noise = new Uint8Array(3 << 20);
   for (let i = 0, x = 12345; i < noise.length; i++) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; noise[i] = x >>> 24; }
   step(S.c, "big", (s) => {
-    big = S.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(20000, [S.mat], 7), livesIn: S.scene });
+    big = addMesh(S.c, s, 20000, [S.mat], { seed: 7, livesIn: S.scene });
     pic = S.c.addTexture(s, { value: "color", content: "paint", media_type: "image/png", ext: "png", bytes: noise });
     for (let i = 0; i < 3000; i++) addPart(S.c, s, S.scene, i % 2 ? S.geo : big, { position: { xyz: [i * 1000, i * 7, (i * 31) % 1000] }, rotation: { axis: [0, 0, 1], angle: 1 + (i % 179) }, scale: { xyz: [1 + (i % 3), 2, 2] }, name: { text: `部件 ${i}` } }, { "in_layer.layer": S.layer });
     for (let i = 0; i < 6; i++) addPart(S.c, s, S.scene2, S.scene, { position: { xyz: [i, 0, 0] } });
@@ -459,7 +459,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       ["定义锁着（刀 5 丙）", (S, s) => { S.c.table("common", "locked").addRow(s, { entity: rowOf(S.c, "common", S.geo) }); return S.geo; }, "resource-with-part-table"],
       ["外来的资源藏着（刀 5 丙）", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link", as: "texture" }, hidden: {} }); return f; }, "resource-with-part-table"],
       ["材质用的贴图是 as 为材质的外来的（刀 5 丙）", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link", as: "material" } }); setCol(S.c, s, "material", S.mat, "color_texture", rowOf(S.c, "common", f)); return S.mat; }, "target-kind"],
-      ["材质槽里放着层（刀 5 丙）", (S, s) => S.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(2, [S.layer], 3), livesIn: S.scene }), "target-kind"],
+      ["材质槽里放着层（刀 5 丙）", (S, s) => addMesh(S.c, s, 2, [S.layer], { seed: 3, livesIn: S.scene }), "target-kind"],
       ["两种资源", (S, s) => { S.c.table("common", "layer").addRow(s, { entity: rowOf(S.c, "common", S.mat), visible: 1 }); return S.mat; }, "two-resources"],
       ["定义又是层", (S, s) => { S.c.table("common", "layer").addRow(s, { entity: rowOf(S.c, "common", S.geo), visible: 1 }); return S.geo; }, "two-resources"],
       ["定义既自成一块又住在别人那里", (S, s) => { S.c.table("common", "lives_in").addRow(s, { entity: rowOf(S.c, "common", S.scene), block: rowOf(S.c, "common", S.scene2) }); return S.scene; }, "definition-home"],
@@ -496,7 +496,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       ["追加的不带资源的表", (S, s) => { const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { remote_guid: X, how: "append" } }); return f; }, "import-role"],
       ["链接的这边带着内容", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); S.c.table("common", "imports").addRow(s, { entity: rowOf(S.c, "common", S.mat), file: xr, remote_guid: X, how: "link", as: "material" }); return S.mat; }, "import-role"],
       ["来历挂在部件上", (S, s) => addPart(S.c, s, S.scene, S.empty, { imports: { remote_guid: X, how: "append" } }).guid, "imports-outside-common"],
-      ["材质槽里放着 as 是贴图的链接", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link", as: "texture" } }); return S.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(2, [f], 3), livesIn: S.scene }); }, "target-kind"],
+      ["材质槽里放着 as 是贴图的链接", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link", as: "texture" } }); return addMesh(S.c, s, 2, [f], { seed: 3, livesIn: S.scene }); }, "target-kind"],
       ["外面的文件带盘符", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "C:/a.catsup" } }); return x; }, "external-path"],
       ["外面的文件是网址", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "https:/x.org/a.catsup" } }); return x; }, "external-path"],
     ];
@@ -524,7 +524,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       const ft = S4.mint(); addEntity(S4.c, s, "common", ft, { imports: { file: xr, remote_guid: X, how: "link", as: "texture" } });
       const fm = S4.mint(); addEntity(S4.c, s, "common", fm, { imports: { file: xr, remote_guid: X, how: "link", as: "material" } });
       setCol(S4.c, s, "material", S4.mat, "color_texture", rowOf(S4.c, "common", ft));
-      S4.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(2, [fm], 4), livesIn: S4.scene });
+      addMesh(S4.c, s, 2, [fm], { seed: 4, livesIn: S4.scene });
       // 第 3 集刀 1a：地址最前面可以有 ..；同一份文件里抄出来的（追加、没有 file）；从别处追加来的（有 file）；部件摆追加来的定义；货架摆链接来的
       for (const p of ["../lib/a.catsup", "../../共用/零件 库/螺丝.catsup", "../a.catsup"]) addEntity(S4.c, s, "common", S4.mint(), { external_file: { path: p } });
       S4.c.table("common", "imports").addRow(s, { entity: rowOf(S4.c, "common", S4.geo2), remote_guid: S4.geo, how: "append" });
@@ -641,7 +641,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const { bytes, scene, geo } = await base();
     const c = await open(bytes);
     const want = ["entity.guid", "entity.absent", "position.xyz", "part.in", "part.of", "name.text.bytes", "name.text.end"];
-    const gwant = ["point.position", "face.corner_end", "material_slot.guid"];
+    const gwant = ["point.position", "face.corner_end", "face.material_index"];   // 几何里不再有槽的 GUID（施工单第十八节）
     const cold = await c.take(partsBlock(scene), want), gcold = await c.take(geoBlock(geo), gwant);
     await c.load(partsBlock(scene)); await c.load(geoBlock(geo));
     const warm = await c.take(partsBlock(scene), want), gwarm = await c.take(geoBlock(geo), gwant);
@@ -695,7 +695,9 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     assert(u1.users.includes(partsBlock(scene)), JSON.stringify(u1));
     await c.load(partsBlock(scene));
     eq(JSON.stringify(c.usersOf(geo)), JSON.stringify(u1));
-    assert(c.usersOf(mat).users.includes(geoBlock(geo)), JSON.stringify(c.usersOf(mat)));
+    // 材质槽是 common 的明细（施工单第十八节）：用着 mat 的是 common 那一块（geo 的槽那一行），几何的块不指着外面
+    eq(JSON.stringify(c.usersOf(mat).users), JSON.stringify(["common"]));
+    eq(c.linksOf(geoBlock(geo))?.outgoing.size ?? 0, 0, "a geometry block points at nothing");
     // geo 里摆着 geo2（行在 scene 那一块）：geo2 被 scene 那一块用着；geo 只被 parts[0] 摆着，「在它里面」的那个部件不算用 geo
     const c2 = await open(bytes); await c2.scanUses();
     eq(JSON.stringify(c2.usersOf(geo).users), JSON.stringify([partsBlock(scene)]));
@@ -849,7 +851,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(byStart.slice(0, nf.length).join(","), nf.join(","), "parts: names first");
     const gp = GP(S.big);
     const gh = parseHeader(z.get(gp)!, z.get(gp)!.length);
-    eq([...gh.arrays.values()].sort((x, y) => x.begin - y.begin)[0].name, "material_slot.guid", "geometry: guid arrays first");
+    eq([...gh.arrays.keys()].filter((n) => n.endsWith(".guid")).join(), "", "geometry: no GUID arrays (施工单第十八节：几何的块不指着外面)");
     const c = await open(b);
     const scannedSize = c.blocks().filter((x) => x.kind === "parts" || x.kind === "geometry").reduce((n, x) => n + z.get(x.path)!.length, 0);
     const r = await c.scanUses();
@@ -1512,14 +1514,14 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       fm = S.mint(); addEntity(S.c, s, "common", fm, { imports: { file: xr, remote_guid: R, how: "link", as: "material" } });
       ft = S.mint(); addEntity(S.c, s, "common", ft, { imports: { file: xr, remote_guid: R, how: "link", as: "texture" } });
       mat2 = S.mint(); addEntity(S.c, s, "common", mat2, { material: { color: [1, 1, 1], color_texture: rowOf(S.c, "common", ft) } });
-      g = S.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(4, [fm, mat2], 5), livesIn: S.scene });
+      g = addMesh(S.c, s, 4, [fm, mat2], { seed: 5, livesIn: S.scene });
       addPart(S.c, s, S.scene, fd);
       addPart(S.c, s, S.scene, g);
     });
     eq(S.c.check().length, 0, codes(S.c.check()));
     const fine = await saved(S.c);
     const lockedFine = await ProjectFile.open(memorySource(fine), opts());
-    await lockedFine.take(geoBlock(g), ["material_slot.guid"]);
+    await lockedFine.take(geoBlock(g), ["face.material_index"]);
     await lockedFine.take(partsBlock(S.scene), ["entity.guid"]);
     eq(lockedFine.issues().length, 0, `locked read: ${JSON.stringify(lockedFine.issues())}`);
     const c2 = await open(fine);
@@ -1535,20 +1537,22 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       const asMat = B.mint(); addEntity(B.c, s, "common", asMat, { imports: { file: xr, remote_guid: R, how: "link", as: "material" } });
       const asTex = B.mint(); addEntity(B.c, s, "common", asTex, { imports: { file: xr, remote_guid: R, how: "link", as: "texture" } });
       bm = B.mint(); addEntity(B.c, s, "common", bm, { material: { color: [0, 0, 0], color_texture: rowOf(B.c, "common", asMat) } });   // 材质用的贴图 → as 是材质
-      const lay = editSafetensors(makeGeometryBlock(3, [asTex, B.layer, B.mat], 2), (t) => { t.set("layout_slot.guid", { dtype: "U8", shape: [1, 16], data: guidBytes(B.mat) }); });   // 排法的槽 → 材质
-      bg = B.c.addDefinition(s, { kind: "mesh", geometry: lay, livesIn: B.scene });   // 材质槽 → as 是贴图、→ 层；第三格是真材质，不报
+      // 槽是 common 的明细（施工单第十八节）：材质槽 → as 是贴图、→ 层；第三格是真材质，不报；排法的槽 → 材质
+      bg = B.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(3, [asTex, B.layer, B.mat], 2), livesIn: B.scene });
+      addSlots(B.c, s, bg, [asTex, B.layer, B.mat]);
+      addSlots(B.c, s, bg, [B.mat], "layout_slot");
       bl = addPart(B.c, s, B.scene, asTex).guid;   // 部件摆 as 是贴图的
     });
     const want = (iss: readonly ContractIssue[]) => JSON.stringify(iss.filter((i) => i.code === "target-kind").map((i) => `${i.entity} ${i.detail.split(" points at ")[0]}`).sort());
-    const expect = JSON.stringify([`${bm} material.color_texture`, `${bg} layout_slot.guid row 0`, `${bg} material_slot.guid row 0`, `${bg} material_slot.guid row 1`, `${bl} part.of`].sort());
+    const expect = JSON.stringify([`${bm} material.color_texture`, `${bg} layout_slot.uv_layout`, `${bg} material_slot.material`, `${bg} material_slot.material`, `${bl} part.of`].sort());
     eq(want(B.c.check()), expect, "in memory");
     eq(codes(B.c.check()), "target-kind", "nothing else");
     const bad = (await saveBytes(B.c, { asCopy: true, writeAnyway: true })).bytes;
     const f = await ProjectFile.open(memorySource(bad), opts());
-    for (const id of [geoBlock(bg), partsBlock(B.scene)]) await f.take(id, ["entity.guid", "material_slot.guid"].filter((n) => (id === geoBlock(bg)) === (n === "material_slot.guid")));
+    await f.take(partsBlock(B.scene), ["entity.guid"]);   // 槽在 common，打开就查了；部件摆着谁要读那一块
     eq(want(f.issues()), expect, "the locked reader names the same ones");
     f.unlock();
-    await throws(() => f.load(geoBlock(bg)), (e) => e instanceof ContractError && issueOn(e.issues, "target-kind", bg), "loading the geometry with wrong slots is refused");
+    await throws(() => f.load("common"), (e) => e instanceof ContractError && issueOn(e.issues, "target-kind", bg), "loading common with wrong slots is refused");
   });
 
   it("#107（刀 5 丙新加，第七节第 2 条）资源挂 in_layer / locked / hidden = 毛病，和位置一样只许挂在部件上；锁着打开一读 common 就点名", async () => {
@@ -1642,6 +1646,90 @@ function brepBags(o: { shareB?: boolean; bags?: readonly [number, number, number
   return encodeGeometryBlock(t, meta);
 }
 const geoSays = (bytes: Uint8Array, kind = "brep"): string => checkGeometryBlock(bytes, kind).map((i) => `${i.array}: ${i.detail}`).join(" | ");
+
+describe("明细（施工单第十八节）", () => {
+  // added by Claude Opus 5.5 2026-11-18（第 3 集刀 1 明细）：材质槽、排法槽、参考线 / 点 / 圆 / 球是 common 里的明细，一样东西可以很多行；几何的面上只写代号
+  const slotRows = (c: ProjectFile, def: string): number[] => { const t = c.table("common", "material_slot"), e = rowOf(c, "common", def); return Array.from({ length: t.end }, (_, r) => r).filter((r) => t.alive(r) && t.col("entity")[r] === e); };
+
+  it("#112 明细一样东西很多行合规矩，属性两行照旧是毛病；明细只许挂在定义上；参考点的坐标是 1 微米的整数格，空的定义也能有参考线", () => {
+    const S = sample(opts({ devChecks: false }));
+    const mat2 = S.mint();
+    step(S.c, "listings", (s) => {
+      addEntity(S.c, s, "common", mat2, { material: { color: [0, 1, 0] } });
+      addSlots(S.c, s, S.geo2, [S.mat, mat2, S.mat]);   // 三个槽，两个指着同一个材质：合规矩（面上的代号各管各的）
+      for (let i = 0; i < 3; i++) S.c.table("common", "guide_line").addRow(s, { entity: rowOf(S.c, "common", S.empty), point: [i, 0, -i], direction: [0, 0, 2] });
+      S.c.table("common", "guide_point").addRow(s, { entity: rowOf(S.c, "common", S.empty), point: [1, 2, 3] });
+      S.c.table("common", "guide_circle").addRow(s, { entity: rowOf(S.c, "common", S.geo), center: [0, 0, 0], normal: [0, 0, 1], radius: 0.5 });
+      S.c.table("common", "guide_sphere").addRow(s, { entity: rowOf(S.c, "common", S.geo), center: [5, 5, 5], radius: 2 });
+    });
+    eq(S.c.check().length, 0, codes(S.c.check()));
+    for (const [t, c] of [["guide_line", "point"], ["guide_point", "point"], ["guide_circle", "center"], ["guide_sphere", "center"]] as const) {
+      const g = S.c.table("common", t).grid(c);
+      eq(`${g?.unit} ${g?.bits}`, "1e-6 m 32", `${t}.${c} is on the 1 µm grid`);
+    }
+    // 挂在材质上 = 毛病（明细只许挂在定义上）
+    const B = sample(opts({ devChecks: false }));
+    step(B.c, "on a material", (s) => {
+      B.c.table("common", "guide_point").addRow(s, { entity: rowOf(B.c, "common", B.mat), point: [0, 0, 0] });
+      B.c.table("common", "material_slot").addRow(s, { entity: rowOf(B.c, "common", B.layer), code: 0, material: rowOf(B.c, "common", B.mat) });
+    });
+    assert(issueOn(B.c.check(), "on-definition-only", B.mat) && issueOn(B.c.check(), "on-definition-only", B.layer), codes(B.c.check()));
+  });
+
+  it("#113 同一个定义里一个代号两个槽 = 毛病；不同的定义各用各的代号 0 合规矩", () => {
+    const S = sample(opts({ devChecks: false }));
+    step(S.c, "two slots with code 0", (s) => { addSlots(S.c, s, S.geo2, [S.mat]); S.c.table("common", "material_slot").addRow(s, { entity: rowOf(S.c, "common", S.geo), code: 0, material: rowOf(S.c, "common", S.mat) }); });
+    const iss = S.c.check();
+    eq(iss.filter((i) => i.code === "slot-code-twice").map((i) => i.entity).join(), S.geo, codes(iss));
+    assert(/material_slot has code 0 twice on this definition/.test(iss.find((i) => i.code === "slot-code-twice")!.detail), iss[0]?.detail ?? "");
+  });
+
+  it("#114 面上的代号在槽里找不到 = 毛病：装着时 check 报、存盘拒；几何没装、common 里删了它用着的槽也拒（先读那一块的代号）；删没人用的槽、换槽指着的材质照存，几何的块原样抄", async () => {
+    // 装着的几何：删掉它用着的槽 → check 报、存盘拒（一个字节都不写）
+    const S = sample(opts({ devChecks: false }));
+    step(S.c, "drop the slot", (s) => { for (const r of slotRows(S.c, S.geo)) S.c.table("common", "material_slot").deleteRow(s, r); });
+    const iss = S.c.check();
+    assert(issueOn(iss, "slot-code-missing", S.geo) && iss.some((i) => i.block === geoBlock(S.geo)), JSON.stringify(iss));
+    assert(/face\.material_index uses code 0, which is not in this definition's material_slot/.test(iss.find((i) => i.code === "slot-code-missing")!.detail), "says which array and code");
+    await throws(() => saveBytes(S.c), (e) => e instanceof ContractError && issueOn(e.issues, "slot-code-missing", S.geo), "save refused");
+    // 没装的几何：打开、只改 common
+    const { bytes, geo, mat } = await base();
+    const c = await open(bytes); c.unlock(); await c.load("common");
+    const mat2 = "6c1d7a52-3e0f-4b8a-9d21-5a7e4c0b9f99";
+    step(c, "repoint the slot", (s) => { addEntity(c, s, "common", mat2, { material: { color: [0, 0, 1] } }); c.table("common", "material_slot").set(s, "material", slotRows(c, geo)[0], rowOf(c, "common", mat2)); });
+    const workbench = await handBack(c);   // 桌面条目是上层读的，不算这次存盘
+    const s0 = c.readStats();
+    const ok = await saveBytes(c, { workbench });
+    eq(c.readStats().inflated - s0.inflated, 0, "repointing a slot: nothing unloaded is opened");
+    assert(ok.stats.copied.includes(geoBlock(geo)), `geometry copied: ${ok.stats.copied}`);
+    const d = await open(bytes); d.unlock(); await d.load("common");
+    step(d, "drop the slot", (s) => { for (const r of slotRows(d, geo)) d.table("common", "material_slot").deleteRow(s, r); });
+    eq(d.blocks().find((b) => b.id === geoBlock(geo))!.loaded, false, "the geometry is not loaded");
+    eq(d.check().length, 0, "check() looks at loaded blocks only: it cannot see this");
+    await throws(() => saveBytes(d), (e) => e instanceof ContractError && issueOn(e.issues, "slot-code-missing", geo), "save refused, the geometry's codes were read for it");
+    // 删一个没人用的槽：照存，几何不用读
+    const u = await open(bytes); u.unlock(); await u.load("common");
+    step(u, "add an unused slot", (s) => { u.table("common", "material_slot").addRow(s, { entity: rowOf(u, "common", geo), code: 1, material: rowOf(u, "common", mat) }); });
+    const u1 = await saveBytes(u);
+    const u2c = await open(u1.bytes); u2c.unlock(); await u2c.load("common");
+    step(u2c, "drop code 1", (s) => { const t = u2c.table("common", "material_slot"); const r = slotRows(u2c, geo).find((r) => t.col("code")[r] === 1); assert(r !== undefined, "code 1 exists"); t.deleteRow(s, r!); });
+    const u3 = await saveBytes(u2c);
+    assert(u3.stats.copied.includes(geoBlock(geo)), "unused slot dropped: geometry still copied");
+  });
+
+  it("#115 锁着读到面上的代号找不到槽 → issues() 点名、装不进来；另存一份照样能存", async () => {
+    const S = sample(opts({ devChecks: false }));
+    step(S.c, "drop the slot", (s) => { for (const r of slotRows(S.c, S.geo)) S.c.table("common", "material_slot").deleteRow(s, r); });
+    const bad = (await saveBytes(S.c, { asCopy: true, writeAnyway: true })).bytes;
+    const f = await ProjectFile.open(memorySource(bad), opts());
+    await f.take(geoBlock(S.geo), ["face.material_index"]);
+    assert(issueOn(f.issues(), "slot-code-missing", S.geo), JSON.stringify(f.issues()));
+    f.unlock();
+    await throws(() => f.load(geoBlock(S.geo)), (e) => e instanceof ContractError && issueOn(e.issues, "slot-code-missing", S.geo), "loading it is refused");
+    const copy = await saveBytes(f, { asCopy: true });
+    assert(copy.bytes.length > 0, "a copy can still be saved");
+  });
+});
 
 describe("包（硬表面）", () => {
   it("#108（第 3 集刀 1 新加）包的写法合规矩：一个包、两个包、没名字、没有包；位置一样的点分属不同的包合规矩", () => {

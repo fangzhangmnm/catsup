@@ -279,8 +279,3 @@ function fixedOf(name: string, specs: ReadonlyMap<string, ArraySpec>, present: M
   if (n) out.fill(omitted.get(name) ?? 0);
   return out;
 }
-
-/** 几何的块里名单用的数组：每个 `<表>.guid`（这份几何指着外面的 GUID），按名字排。 */
-export function geometryNamesFirst(names: Iterable<string>): string[] {
-  return [...names].filter((n) => n.endsWith(".guid") && n.split(".").length === 2).sort();
-}

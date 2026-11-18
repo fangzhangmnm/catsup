@@ -8,21 +8,23 @@
 // · `ref.<X>` = 表 T：X 是 I32，有值的格在 [0, T 的行数) 里。
 // · `range.<X>` = 表 T：X 是 I32、一维，不往回走、不小于 0，最后一个 = T 的行数（X 没有行时 T 也没有行）。
 // · `omitted.<X>`：X 不在文件里；说明写明类型、每行的形状、那个值（omitted.ts），值合这种类型；X 的行数 = 它那张表写着的数组的行数。
-// · 数组的先后不查：名单用的 `<T>.guid` 排最前是写的人的事（encodeGeometryBlock），读的人照头里写的位置取，不靠先后。
+// · 数组的先后不查：读的人照头里写的位置取，不靠先后。
 // · 一起有、一起没有的曲线参数（写死的一张名单，第十九节第 2 条：这一刀只查 .has 一样）。
-// · `<T>.guid`（[行, 16] 的 U8）是这份几何指着外面的 GUID（材质、贴图坐标的排法）：块和块之间的关系从这里取。
+// · 几何的块里不指着外面（施工单第十八节，edited by Claude Opus 5.5 2026-11-18）：面上只写槽的代号，槽在 common 的明细里。
+//   面上的代号在不在那个定义的槽里，由调的人拿 usedSlotCodes 的结果和 common 对（rules.ts checkSlotCodes），这里只读出来。
 // · 第三段（edited by Claude Opus 5.5 2026-11-17；施工单第三十七节第 13 条）：上面每一条只对程序的名字查——这种几何（common 里 geometry.kind）
 //   的保留名单上的、文件又没写明是人的（names.ts）。人的数组、说的是人的数组的说明、种类不认识的说明都不查、不算毛病（custom.ts 只列）。
 //   种类不认识（不是 mesh / brep）= 没有保留的名字，什么都不查。
 // · 包（edited by Claude Opus 5.5 2026-11-18；施工单第十九节第 ④ 条）：硬表面的 face.group、edge.group（没有值 = 不属于任何包）——
 //   同一个点不许同时被两个包、或者包里和包外的面和边用到。点属于哪个包不单存，这里从边的两头、面的每一圈的角算。
 //   文字 / 一串数的一列带 .has（[行]）：「没有」的行是空的（group.name 是第一处）。
-// 本文件只 import lib/binary-layout 和本目录的 omitted.ts、custom.ts、paths.ts。
+// 本文件只 import lib/binary-layout 和本目录的 omitted.ts、custom.ts、paths.ts、schema.ts。
 
 import { parseHeader, tensorAt, type ArrayInfo, type SafeHeader, type TensorData } from "../binary-layout/index.ts";
-import { parseOmitted, type Omitted } from "./omitted.ts";
+import { fillOmitted, parseOmitted, type Omitted } from "./omitted.ts";
 import { geometryMine } from "./custom.ts";
 import { PADDING } from "./paths.ts";
+import { SLOT_TABLES } from "./schema.ts";
 
 /** 曲线参数：一起有、一起没有（第十九节第 2 条，这一刀写死）。 */
 export const CURVE_HAS_GROUP = Object.freeze(["curve.center.has", "curve.radius.has", "curve.normal.has", "curve.xaxis.has", "curve.segments.has"]);
@@ -223,8 +225,30 @@ function bagCheck(arrays: ReadonlyMap<string, ArrayInfo>, omitted: ReadonlyMap<s
   if (count) push(firstArr || `${users[0]}.group`, `${count} point(s) are used by two bags, or inside and outside a bag; the first: ${first}`);
 }
 
-/** 这份几何指着外面的 GUID（程序的 `<T>.guid`，[行, 16] 的 U8；人的数组不解释）。kind = common 里的 definition.kind。 */
-export function guidArraysOf(h: SafeHeader, kind: string | null): ArrayInfo[] {
-  const mine = geometryMine(h, kind);
-  return [...h.arrays.values()].filter((a) => mine(a.name) && a.name.endsWith(".guid") && a.name.split(".").length === 2 && a.dtype === "U8" && a.shape.length === 2 && a.shape[1] === 16);
+/**
+ * 面上写着的槽的代号（施工单第十八节；edited by Claude Opus 5.5 2026-11-18）：schema.ts SLOT_TABLES 里这种几何保留的每一列（faces）→
+ * 有值的格里出现过的代号。省掉的列照说明铺满（每行都是那个值）；`.has` 没写 = 每格都有值。只在 checkGeometryBlock 没报毛病之后调。
+ */
+export function usedSlotCodes(bytes: Uint8Array, kind: string | null): Map<string, Set<number>> {
+  const h = parseHeader(bytes, bytes.length), mine = geometryMine(h, kind), out = new Map<string, Set<number>>();
+  const omittedOf = (n: string) => { const v = h.meta[`omitted.${n}`]; return v === undefined ? null : parseOmitted(v, `omitted.${n}`); };
+  const faceRows = (): number => {
+    for (const a of h.arrays.values()) if (a.name.startsWith("face.") && mine(a.name) && !a.name.endsWith(".bytes") && !a.name.endsWith(".data") && a.shape.length) return a.shape[0];
+    return 0;
+  };
+  const values = (n: string): ArrayLike<number> | null => {
+    if (h.arrays.has(n)) return tensorAt(bytes, h, n).data as Exclude<TensorData, BigInt64Array>;
+    const o = omittedOf(n);
+    return o ? fillOmitted(o, faceRows()).data as Exclude<TensorData, BigInt64Array> : null;
+  };
+  for (const { faces: array } of SLOT_TABLES) {
+    if (!mine(array)) continue;
+    const v = values(array);
+    if (!v) continue;
+    const has = mine(`${array}.has`) ? values(`${array}.has`) : null, codes = new Set<number>();
+    const per = has && has.length ? Math.max(1, Math.round(v.length / has.length)) : 1;   // .has 可以是 [行]（一行几格共用一个）或者和值一样
+    for (let i = 0; i < v.length; i++) if (!has || has[Math.floor(i / per)]) codes.add(v[i]);
+    out.set(array, codes);
+  }
+  return out;
 }

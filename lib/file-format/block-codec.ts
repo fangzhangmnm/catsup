@@ -26,7 +26,7 @@ import type { Block, Table } from "../undo-tables/index.ts";
 import { dtypeSize, writeSafetensors, type RawTensor, type Tensor, type TensorData } from "../binary-layout/index.ts";
 import { NAMES_FIRST, PADDING } from "./paths.ts";
 import { omittedText } from "./omitted.ts";
-import { ALL_SPECS, BlockFormatError, META_KINDS, SPECS, defaultOf, geometryNamesFirst, gridDtype, guidBytes, omittable, splitMeta, type ArraySpec } from "./table-arrays.ts";
+import { ALL_SPECS, BlockFormatError, META_KINDS, SPECS, defaultOf, gridDtype, guidBytes, omittable, splitMeta, type ArraySpec } from "./table-arrays.ts";
 import { NO_CUSTOM, type BlockCustom, type CustomColumnMeta } from "./custom.ts";
 import { CUSTOM_META, isDeclaredCustom } from "./names.ts";
 
@@ -296,9 +296,10 @@ function putFixed(tensors: Map<string, Tensor | RawTensor>, meta: Record<string,
 // ───────────── 几何的块 ─────────────
 
 /**
- * 写一份几何的块（整块字节；数组由调的人直接算出来，第十九节第 1 条）。这里只管排法：每个 `<表>.guid` 排最前面、万一要垫就接一个 padding，
- * 别的照官方库的排法接在后面（施工单第二十节第 1 条、第二十六节第 2 条）。省不省列、写什么说明由调的人定，结构由 checkGeometryBlock 查。
+ * 写一份几何的块（整块字节；数组由调的人直接算出来，第十九节第 1 条）。这里只管排法：照官方库的排法（施工单第二十节第 1 条）。
+ * 以前 `<表>.guid` 排最前（名单只解开头）；施工单第十八节起几何的块不指着外面，没有要排前的了（edited by Claude Opus 5.5 2026-11-18）。
+ * 省不省列、写什么说明由调的人定，结构由 checkGeometryBlock 查。
  */
 export function encodeGeometryBlock(tensors: ReadonlyMap<string, Tensor>, meta: Readonly<Record<string, string>>): Uint8Array {
-  return writeSafetensors(tensors, meta, { first: geometryNamesFirst(tensors.keys()), padAfterFirst: PADDING });
+  return writeSafetensors(tensors, meta);
 }

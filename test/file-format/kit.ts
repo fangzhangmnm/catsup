@@ -47,7 +47,10 @@ export async function saved(c: ProjectFile, workbench?: ReadonlyMap<string, Uint
 
 // ───────────── 几何的块（直接生成数组）─────────────
 
-/** quads 张四边形的网格体；slots = 材质槽指着的 GUID（面轮流用）。 */
+/**
+ * quads 张四边形的网格体；slots = 材质槽指着的 GUID，面轮流用代号 0、1……（每三张空一张不上材质）。几何的块里只写代号（施工单第十八节）：
+ * 槽的行在 common，用 addSlots / addMesh 写（edited by Claude Opus 5.5 2026-11-18）。
+ */
 export function makeGeometryBlock(quads: number, slots: readonly string[] = [], seed = 1): Uint8Array {
   const n = quads * 4;
   const pos = new Int32Array(n * 3), edge = new Int32Array(n * 2), ends = new Int32Array(quads), corner = new Int32Array(n);
@@ -70,21 +73,23 @@ export function makeGeometryBlock(quads: number, slots: readonly string[] = [], 
   ]);
   const meta: Record<string, string> = { "unit.point.position": "1e-6 m", "ref.edge.point": "point", "range.face.corner_end": "corner", "ref.corner.point": "point" };
   if (slots.length) {
-    const g = new Uint8Array(slots.length * 16);
-    slots.forEach((s, i) => g.set(hexGuid(s), i * 16));
     const idx = new Int32Array(quads), has = new Uint8Array(quads);
     for (let q = 0; q < quads; q++) { if (q % 3 !== 2) { idx[q] = q % slots.length; has[q] = 1; } }
-    t.set("material_slot.guid", { dtype: "U8", shape: [slots.length, 16], data: g });
     t.set("face.material_index", { dtype: "I32", shape: [quads], data: idx });
     t.set("face.material_index.has", { dtype: "BOOL", shape: [quads], data: has });
-    meta["ref.face.material_index"] = "material_slot";
   }
   return encodeGeometryBlock(t, meta);
 }
-function hexGuid(s: string): Uint8Array {
-  const h = s.replace(/-/g, ""), b = new Uint8Array(16);
-  for (let i = 0; i < 16; i++) b[i] = parseInt(h.slice(2 * i, 2 * i + 2), 16);
-  return b;
+/** 定义 def 的槽（common 的明细，entity = def）：代号 i → targets[i]（材质槽收材质，排法槽收排法）。返回写的行。 */
+export function addSlots(c: ProjectFile, s: Step, def: string, targets: readonly string[], table: "material_slot" | "layout_slot" = "material_slot"): number[] {
+  const e = rowOf(c, "common", def), col = table === "material_slot" ? "material" : "uv_layout";
+  return targets.map((g, code) => c.table("common", table).addRow(s, { entity: e, code, [col]: c.refRow(s, "common", g) }));
+}
+/** 一个网格体的定义：makeGeometryBlock(quads, materials, seed) + 它的材质槽。 */
+export function addMesh(c: ProjectFile, s: Step, quads: number, materials: readonly string[], d: { readonly seed?: number; readonly name?: string; readonly livesIn?: string } = {}): string {
+  const g = c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(quads, materials, d.seed ?? 1), name: d.name, livesIn: d.livesIn });
+  addSlots(c, s, g, materials);
+  return g;
 }
 
 // ───────────── 块的身份（刀 5 甲：种类 + 谁的；paths.ts blockId）─────────────
@@ -154,7 +159,7 @@ export function sample(o: ProjectFileOptions = opts()): Sample {
   addEntity(c, s, "common", mat, { material: { color: [0.5, 0.25, 1], color_texture: texRow }, name: { text: "红" } });
   const scene = c.addScene(s, { name: "main" });
   const scene2 = c.addScene(s, { name: "showroom" });
-  const geo = c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(6, [mat]), name: "box", livesIn: scene });
+  const geo = addMesh(c, s, 6, [mat], { name: "box", livesIn: scene });
   const geo2 = c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(3, [], 2), livesIn: scene });
   const empty = c.addDefinition(s, { kind: "empty", livesIn: scene });
   const parts = [

@@ -6,7 +6,8 @@
 // 为什么是普通的数据（施工单第二十八节第 1 条）：只读的路也要整块解开、查规矩，它不许碰 lib/undo-tables（连 import type 也不许）。
 // 这里的类型和 lib/undo-tables 的 TableDecl / ColumnDecl 结构上一样（只是少几样可选的键）：能改的那条路把同一份声明直接递给 Doc，
 // 对不上的话类型检查在递的那一处就红（project-file.ts 里的 TABLE_DECLS）。
-// · 每一块都是同一套表：一张身份的表（entity：guid + absent）+ 每种属性一张表（都有一列 entity 指着本块身份的表）。
+// · 每一块都是同一套表：一张身份的表（entity：guid + absent）+ 每种属性一张表 + 每种明细一张表（都有一列 entity 指着本块身份的表）。
+//   属性 = 一样东西最多一行；明细（listing）= 可以很多行（施工单第十八节，edited by Claude Opus 5.5 2026-11-18）。
 //   存部件的块里也声明了资源类的表：文件里真出现了，读得进来，由规矩的检查报「资源只能在 common」（第七节第 1 条）。
 // · 这一刀不建：edit_settings（统筹 11-17 晚：设置先放桌面状态）、script（第四十节第 12 处）、LOD 的最粗一档（列没定）。文件里出现了 = 自定义属性块。
 // · 格子（整数格的列）：unit 的字怎么读只在 cellSize 一处（lib/undo-tables 不认米，第二段乙）。
@@ -30,7 +31,11 @@ export interface SchemaColumn {
   /** 人的列：文件里原来怎么写（custom.ts 的 CustomColumnMeta 放在 custom 键下）。契约自己的列没有。 */
   readonly meta?: Readonly<Record<string, unknown>>;
 }
-export interface SchemaTable { readonly name: string; readonly guid: boolean; readonly columns: readonly SchemaColumn[] }
+/**
+ * listing = 明细（施工单第十八节第 1 条；edited by Claude Opus 5.5 2026-11-18）：这张表允许一样东西占很多行。不写 = 属性（property），一样最多一行，
+ * 同一个实体两行 = duplicate-property。别的都一样：带令牌才能写、撤销、落定前查规矩、人能加列、行跟着归谁的那样东西走。
+ */
+export interface SchemaTable { readonly name: string; readonly guid: boolean; readonly columns: readonly SchemaColumn[]; readonly listing?: true }
 
 const CELL_UNIT = /^(\S+) m$/;
 /** 格子的单位 "<正的有限数> m" → 一格多少米；不合 = null。读文件的 unit.<数组>、建新的格子都经这里（只有这一处）。 */
@@ -50,6 +55,7 @@ export function makeGrid(unit: string, bits: 32 | 64): SchemaGrid {
 
 const ENTITY_COL: SchemaColumn = Object.freeze({ name: "entity", type: "i32", ref: "entity" });
 const prop = (name: string, cols: readonly SchemaColumn[]): SchemaTable => Object.freeze({ name, guid: false, columns: Object.freeze([ENTITY_COL, ...cols]) });
+const listing = (name: string, cols: readonly SchemaColumn[]): SchemaTable => Object.freeze({ name, guid: false, columns: Object.freeze([ENTITY_COL, ...cols]), listing: true as const });
 
 /** 身份的表（代码里叫 entity）：只有 GUID 和「不住在这一块」。 */
 export const ENTITY_TABLE: SchemaTable = Object.freeze({ name: "entity", guid: true, columns: Object.freeze([{ name: "absent", type: "bool" } as SchemaColumn]) });
@@ -66,7 +72,7 @@ export const PART_TABLES = Object.freeze(["part", "position", "rotation", "scale
  */
 export const RESOURCE_TABLES = Object.freeze(["definition", "material", "layer", "texture", "uv_layout"] as const);
 /** 只挂在定义上（第七节第 5 条）。 */
-export const ON_DEFINITION_ONLY = Object.freeze(["part_block", "lives_in", "scene"] as const);
+export const ON_DEFINITION_ONLY = Object.freeze(["part_block", "lives_in", "scene", "material_slot", "layout_slot", "guide_line", "guide_point", "guide_circle", "guide_sphere"] as const);
 
 /** 新建的文件里位置的格子：1 微米、32 位（第二十一节第 1 条：明着写进文件；读的时候照文件）。 */
 export const NEW_POSITION_GRID: SchemaGrid = makeGrid("1e-6 m", 32);
@@ -133,15 +139,38 @@ export const PROPERTY_TABLES: readonly SchemaTable[] = Object.freeze([
   ]),
 ]);
 
+/**
+ * 明细表（listing；施工单第十八节第 2 条，edited by Claude Opus 5.5 2026-11-18）：都在 common，entity = 归哪个定义（只挂在定义上）。
+ * · 材质槽：代号（code，面上写的就是它）+ 哪个材质；排法槽：代号 + 哪个排法。同一个定义里同一张槽表代号不重（slot-code-twice）。
+ * · 参考线、参考点、参考圆、参考球：列照以前几何块里那几组数组。点的坐标和几何里点的位置同一种格子（1 微米、32 位）；方向不归一；半径是米。
+ * 几何的块里不再有指着外面的东西：面上只写代号，「这一块用到了外面的谁」从这几张表来（rules.ts blockLinks）。
+ */
+export const LISTING_TABLES: readonly SchemaTable[] = Object.freeze([
+  listing("material_slot", [{ name: "code", type: "i32" }, { name: "material", type: "i32", ref: "entity" }]),
+  listing("layout_slot", [{ name: "code", type: "i32" }, { name: "uv_layout", type: "i32", ref: "entity" }]),
+  listing("guide_line", [{ name: "point", type: "f64", width: 3, grid: NEW_POSITION_GRID }, { name: "direction", type: "f64", width: 3 }]),
+  listing("guide_point", [{ name: "point", type: "f64", width: 3, grid: NEW_POSITION_GRID }]),
+  listing("guide_circle", [{ name: "center", type: "f64", width: 3, grid: NEW_POSITION_GRID }, { name: "normal", type: "f64", width: 3 }, { name: "radius", type: "f64", unit: "1 m" }]),
+  listing("guide_sphere", [{ name: "center", type: "f64", width: 3, grid: NEW_POSITION_GRID }, { name: "radius", type: "f64", unit: "1 m" }]),
+]);
+/**
+ * 槽的明细和几何里写它代号的那一列（施工单第十八节）：面上的值是这张明细的 code，找的是这个几何所属的定义的那几行。
+ * 几何的块里没有槽的表，那一列也不写 ref.（不是本块里的行号）。那一列不在这种几何的保留名单里（网格体以外的 face.uv_set）= 人的，不查。
+ */
+export const SLOT_TABLES: readonly { readonly table: "material_slot" | "layout_slot"; readonly faces: string }[] = Object.freeze([
+  Object.freeze({ table: "material_slot" as const, faces: "face.material_index" }),
+  Object.freeze({ table: "layout_slot" as const, faces: "face.uv_set" }),
+]);
+
 /** 一块（common 或一块部件）的全部表。 */
-export const BLOCK_TABLES: readonly SchemaTable[] = Object.freeze([ENTITY_TABLE, ...PROPERTY_TABLES]);
+export const BLOCK_TABLES: readonly SchemaTable[] = Object.freeze([ENTITY_TABLE, ...PROPERTY_TABLES, ...LISTING_TABLES]);
 
 /**
  * 引用列指着的东西该是什么（第七节第 3 条等）：可以是哪几种。"alien:<as>" = 从别处来的、as 是那一种（链接的、嵌入的；第 3 集刀 1a 起，以前叫 foreign:<as>）。
  * 追加来的就是自己的资源，按它自己的资源表算。
  * 指着不是资源的表（文件夹、外面的文件）的，看那个身份带不带那张表。
  * 第七节第 8 条（刀 5 丙，施工单第四十五节第 1 条；契约第十一节第 8 条）：用定义、材质、贴图的地方三种拿法都收（部件摆的定义、材质用的贴图；
- * 材质槽在 GEOMETRY_REF_TARGETS）。part.in、lives_in 说的是住在本文件哪个定义里，不是用它，只收本文件自己的定义（追加来的算自己的）。
+ * 材质槽同样，施工单第十八节起是 common 里的明细）。part.in、lives_in 说的是住在本文件哪个定义里，不是用它，只收本文件自己的定义（追加来的算自己的）。
  */
 export const REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   "part.in": Object.freeze(["definition"]),
@@ -149,19 +178,12 @@ export const REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.f
   "lives_in.block": Object.freeze(["definition"]),
   "in_layer.layer": Object.freeze(["layer"]),
   "material.color_texture": Object.freeze(["texture", "alien:texture"]),
+  "material_slot.material": Object.freeze(["material", "alien:material"]),
+  "layout_slot.uv_layout": Object.freeze(["uv_layout"]),
   "texture.uv_layout": Object.freeze(["uv_layout"]),
   "imports.file": Object.freeze(["external_file"]),
   "shelf_folder.parent_folder": Object.freeze(["shelf_folder"]),
   "shelf_item.folder": Object.freeze(["shelf_folder"]),
-});
-
-/**
- * 几何的块里程序的 `<T>.guid` 数组指着的东西该是什么（第七节第 8 条；刀 5 丙，edited by Claude Opus 5.5 2026-11-17）：key 是 T。
- * 材质槽收材质和 as 是材质的 alien；排法的槽收排法。不在这里的 `<T>.guid` 不查种类。断的（common 里没有这个 GUID）不是问题。
- */
-export const GEOMETRY_REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  material_slot: Object.freeze(["material", "alien:material"]),
-  layout_slot: Object.freeze(["uv_layout"]),
 });
 
 /** 有几何的定义的种类（几何的块里哪些名字是保留的跟着它）。 */

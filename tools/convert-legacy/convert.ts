@@ -11,12 +11,15 @@
 //   · 几何挂在定义上（几何的块的 GUID = 定义的 GUID）；共面容差、绘图轴写在定义那一行；对称、默认平滑挂在定义上。
 //   · 摆放矩阵拆成位置 / 旋转 / 缩放（placement.ts）；有切变 = 这一份不转，报告里点名。材质槽里指着老的内置正面 / 背面材质的那一格转成空（第三十七节）。
 // 第 3 集刀 1 包（2026-11-18，Claude Opus 5.5，Catsup小弟；施工单第十九节）：组转成包（flatBrep），带组的老文件也转；组的绘图轴不带、逐个点名。
+// 第 3 集刀 1 明细（2026-11-18，Claude Opus 5.5，Catsup小弟；施工单第十八节）：材质槽、排法槽、参考线 / 点 / 圆 / 球从几何的块搬到 common 的明细
+//   （entity = 那个定义）；面上照旧写代号，代号 = 以前几何块里槽表的行号，面上的数组逐字节不变。参考点的坐标落到 1 微米格（和几何的点同一种格子），
+//   不在格上的逐个数、报告里点名。空的定义的参考线以前没地方放（空的定义没有几何的块），现在照样转。
 import type { CatsupDocument, DefinitionDoc, MeshDoc, GuidesDoc, TextureDoc } from "../../src/format/document.ts";
 import { paintLayoutUvSet, isOldPaintRow } from "../../src/format/document.ts";
 import type { BrepSnapshot } from "../../src/kernel/kernel.ts";
 import { settingsNow } from "../../src/format/migrate/settings.ts";
 import { DEFAULT_SCALE_REFS } from "../../src/editor/scale-ref.ts";
-import { ProjectFile, encodeGeometryBlock, guidBytes, THUMBNAIL_PATH, type BlockId } from "../../lib/file-format/index.ts";
+import { ProjectFile, encodeGeometryBlock, THUMBNAIL_PATH, type BlockId } from "../../lib/file-format/index.ts";
 import type { CellValue, Step } from "../../lib/undo-tables/index.ts";
 import { memorySink, type Tensor } from "../../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
@@ -52,7 +55,6 @@ class Arrays {
   }
   f64(name: string, v: ArrayLike<number>, width = 1, unit?: string): void { const data = Float64Array.from(v); this.put(name, { dtype: "F64", shape: width === 1 ? [data.length] : [data.length / width, width], data }, unit); }
   bool(name: string, v: ArrayLike<number>, width = 1): void { const data = Uint8Array.from(v, (x) => (x ? 1 : 0)); this.put(name, { dtype: "BOOL", shape: width === 1 ? [data.length] : [data.length / width, width], data }); }
-  guid(name: string, gs: readonly Guid[]): void { const data = new Uint8Array(gs.length * 16); gs.forEach((g, i) => data.set(guidBytes(g), i * 16)); this.put(name, { dtype: "U8", shape: [gs.length, 16], data }); }
   text(name: string, v: readonly string[]): void {
     const enc = v.map((s) => new TextEncoder().encode(s)), ends: number[] = [];
     let at = 0; for (const e of enc) { at += e.length; ends.push(at); }
@@ -64,33 +66,27 @@ class Arrays {
   encode(): Uint8Array { return encodeGeometryBlock(this.t, this.meta); }
 }
 
-function guidesInto(a: Arrays, g: GuidesDoc): void {
-  a.f64("guide_line.point", g.lines.flatMap((l) => v3(l.p)), 3, "1 m"); a.f64("guide_line.direction", g.lines.flatMap((l) => v3(l.dir)), 3);
-  a.f64("guide_point.point", g.points.flatMap((p) => v3(p.p)), 3, "1 m");
-  const cs = g.circles ?? [], ss = g.spheres ?? [];
-  a.f64("guide_circle.center", cs.flatMap((c) => v3(c.c)), 3, "1 m"); a.f64("guide_circle.normal", cs.flatMap((c) => v3(c.n)), 3); a.f64("guide_circle.radius", cs.map((c) => c.r), 1, "1 m");
-  a.f64("guide_sphere.center", ss.flatMap((s) => v3(s.c)), 3, "1 m"); a.f64("guide_sphere.radius", ss.map((s) => s.r), 1, "1 m");
-}
 /**
  * 材质槽：只列用到的真材质，先后照老槽号从小到大（第一稿第六节 D）。没有面用真材质 = 一个数组都不写。
  * 「没上材质」= 那一格 .has 是假、值写 0（第三十七节）：老槽号是 −1，或者老槽指着内置正面 / 背面材质。
+ * 面上写代号（施工单第十八节）：代号 = 这里的先后（0、1、2……），返回按代号排的材质 GUID，由 convert() 写进 common 的 material_slot。
  */
-function slotsInto(a: Arrays, def: DefinitionDoc, values: ArrayLike<number>, width: number): void {
+function slotsInto(a: Arrays, def: DefinitionDoc, values: ArrayLike<number>, width: number): Guid[] {
   for (const v of Array.from(values)) if (v < -1 || !Number.isInteger(v)) throw new Error(`「${def.name}」material value ${v} is not a slot`);
   const slotGuid = (s: number): Guid => { const g = def.materialSlots[s]; if (g === undefined) throw new Error(`「${def.name}」a face uses slot ${s}, the slot table has ${def.materialSlots.length}`); if (g === null) throw new Error(`「${def.name}」a face uses slot ${s}, which is an empty slot (null)`); return g; };
   const real = (v: number): boolean => v >= 0 && isRealMaterial(slotGuid(v));
   const used = [...new Set(Array.from(values).filter(real))].sort((x, y) => x - y);
-  if (!used.length) return;
-  const slots = used.map(slotGuid);
+  if (!used.length) return [];
   const at = new Map(used.map((s, i) => [s, i]));
   a.i32("face.material_index", Array.from(values, (v) => (real(v) ? at.get(v)! : 0)), width);
   a.bool("face.material_index.has", Array.from(values, (v) => (real(v) ? 1 : 0)), width);
-  a.guid("material_slot.guid", slots);
-  a.ref("face.material_index", "material_slot");
+  return used.map(slotGuid);
 }
+/** 一份几何：块的字节 + 要写进 common 的槽（按代号排的 GUID）。 */
+interface GeometryOut { readonly bytes: Uint8Array; readonly materials: readonly Guid[]; readonly layouts: readonly Guid[] }
 const anyTrue = (v: ArrayLike<number>): boolean => Array.from(v).some((x) => x);
 
-function meshBlock(def: DefinitionDoc, notes: Notes): Uint8Array {
+function meshBlock(def: DefinitionDoc, notes: Notes): GeometryOut {
   const m = def.mesh as MeshDoc;
   if (m.columns?.length) throw new Error(`「${def.name}」has corner columns besides texture coordinates; this round does not convert them`);
   const nF = m.faceLen.length, a = new Arrays();
@@ -122,17 +118,15 @@ function meshBlock(def: DefinitionDoc, notes: Notes): Uint8Array {
   if (at !== m.loopVert.length) throw new Error(`「${def.name}」corner count ${m.loopVert.length} ≠ ${at}`);
   a.i32("face.corner_end", ends); a.range("face.corner_end", "corner");
   a.i32("corner.point", m.loopVert); a.ref("corner.point", "point");
-  slotsInto(a, def, m.faceMat, 1);
+  const materials = slotsInto(a, def, m.faceMat, 1);
   const hide = Uint8Array.from(m.faceFlags, (x) => x & 1);
   if (anyTrue(hide)) a.bool("face.hide_poly", hide);
   if (m.uv) {
     for (const s of m.uv.faceSet) if (s >= m.uv.sets.length) throw new Error(`「${def.name}」face uses texture layout slot ${s}, the table has ${m.uv.sets.length}`);
     a.i32("face.uv_set", Array.from(m.uv.faceSet, (s) => (s >= 0 ? s : 0))); a.bool("face.uv_set.has", Array.from(m.uv.faceSet, (s) => (s >= 0 ? 1 : 0)));
-    a.guid("layout_slot.guid", m.uv.sets); a.ref("face.uv_set", "layout_slot");
     a.i32("corner.uv_at", Array.from(m.uv.data, (x) => { const q = x * 1024; if (!Number.isInteger(q)) throw new Error(`「${def.name}」texture coordinate ${x} is not on the 1/1024 cell grid`); return q; }), 2, "0.0009765625 cell");
   }
-  guidesInto(a, def.guides);
-  return a.encode();
+  return { bytes: a.encode(), materials, layouts: m.uv ? m.uv.sets : [] };
 }
 
 /**
@@ -184,7 +178,7 @@ export function flatBrep(def: DefinitionDoc, notes: Notes): Flat {
   return { snap, faceBag, edgeBag, names: def.groups.map((g) => g.name) };
 }
 
-function brepBlock(def: DefinitionDoc, notes: Notes): Uint8Array {
+function brepBlock(def: DefinitionDoc, notes: Notes): GeometryOut {
   const flat = flatBrep(def, notes), b = flat.snap, a = new Arrays();
   const pos: number[] = [];
   b.vertices.forEach((p, i) => [p.x, p.y, p.z].forEach((v) => { const q = Math.round(v * 1e6); if (q * 1e-6 !== v) throw new Error(`「${def.name}」point ${i} is not on the 1 µm grid`); pos.push(q); }));
@@ -213,7 +207,7 @@ function brepBlock(def: DefinitionDoc, notes: Notes): Uint8Array {
   a.i32("face.loop_end", loopEnd); a.range("face.loop_end", "loop");
   a.i32("loop.corner_end", cornerEnd); a.range("loop.corner_end", "corner");
   a.i32("corner.point", corners); a.ref("corner.point", "point");
-  if (sides) slotsInto(a, def, sides, 2);
+  const materials = sides ? slotsInto(a, def, sides, 2) : [];
   if (hide && anyTrue(hide)) a.bool("face.hide_poly", hide);
   const cv = b.curves ?? [];
   if (cv.length) {
@@ -235,8 +229,7 @@ function brepBlock(def: DefinitionDoc, notes: Notes): Uint8Array {
     a.i32("edge.group", flat.edgeBag.map((g) => Math.max(g, 0))); a.bool("edge.group.has", flat.edgeBag.map((g) => (g >= 0 ? 1 : 0))); a.ref("edge.group", "group");
     a.text("group.name", flat.names.map((n) => n ?? "")); a.bool("group.name.has", flat.names.map((n) => (n === undefined ? 0 : 1)));
   }
-  guidesInto(a, def.guides);
-  return a.encode();
+  return { bytes: a.encode(), materials, layouts: [] };
 }
 
 /** 桌面态：老字段照搬（第一稿第六节 B）；读法带着的「不认识的键」那几格不带。 */
@@ -383,16 +376,38 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
     addRow("common", "material", { entity: e, color: [m.color[0], m.color[1], m.color[2]], color_texture: tex }); named("common", e, m.name);
   }
 
+  // 材质槽指着的材质不在这个文件里：common 写一行占位（断的引用），和贴图、排法一样
+  const haveMaterial = new Set(d.materials.map((m) => m.guid));
+  const materialRef = (g: Guid, why: string): number => {
+    if (!haveMaterial.has(g)) { haveMaterial.add(g); notes.special.push(`common 里写了一行占位的材质（${g}，断的引用）：${why}指着它，它不在这个文件里`); notes.known.absentMaterial = (notes.known.absentMaterial ?? 0) + 1; }
+    return ref("common", g);
+  };
+  // 参考线、点、圆、球（施工单第十八节第 2 条）：点的坐标落到 1 微米格（和几何的点同一种格子），方向不归一，半径照写（米）
+  const offGrid = (p: { x: number; y: number; z: number }): number => [p.x, p.y, p.z].filter((v) => Math.abs(umSym(v) * 1e-6 - v) > 1e-12).length;
+  const cells = (p: { x: number; y: number; z: number }): number[] => [umSym(p.x), umSym(p.y), umSym(p.z)];
+  const guideRows = (g: GuidesDoc, e: number, who: string): void => {
+    let moved = 0;
+    for (const l of g.lines) { moved += offGrid(l.p); addRow("common", "guide_line", { entity: e, point: cells(l.p), direction: [l.dir.x, l.dir.y, l.dir.z] }); }
+    for (const q of g.points) { moved += offGrid(q.p); addRow("common", "guide_point", { entity: e, point: cells(q.p) }); }
+    for (const c of g.circles ?? []) { moved += offGrid(c.c); addRow("common", "guide_circle", { entity: e, center: cells(c.c), normal: [c.n.x, c.n.y, c.n.z], radius: c.r }); }
+    for (const c of g.spheres ?? []) { moved += offGrid(c.c); addRow("common", "guide_sphere", { entity: e, center: cells(c.c), radius: c.r }); }
+    if (moved) { notes.special.push(`「${who}」参考线 / 点 / 圆 / 球上 ${moved} 个坐标不在 1 微米格上：取到最近的格（和几何的点一样，第十八节第 2 条）`); notes.known.guideOffGrid = (notes.known.guideOffGrid ?? 0) + moved; }
+  };
+
   // 定义（第四稿第八节）：先根（自成一块、带 scene），再照老的先后，别的都住在根那一块（第四十节第 5 条）
   const defTable = common("definition");
   let nMesh = 0, nBrep = 0, nEmpty = 0;
   for (const x of [d.root, ...defs.filter((y) => y !== d.root)]) {
     const kind = kindOf(x);
-    const geometry = kind === "mesh" ? meshBlock(x, notes) : kind === "brep" ? brepBlock(x, notes) : undefined;
+    const geo = kind === "mesh" ? meshBlock(x, notes) : kind === "brep" ? brepBlock(x, notes) : undefined;
     queue.push(x.guid);
     const isRoot = x === d.root;
-    f.addDefinition(s, { kind, geometry, name: x.name || undefined, scene: isRoot, livesIn: isRoot ? undefined : d.root.guid });
+    f.addDefinition(s, { kind, geometry: geo?.bytes, name: x.name || undefined, scene: isRoot, livesIn: isRoot ? undefined : d.root.guid });
     const row = rowOfGuid(f, "common", x.guid, "definition"), e = defTable.col("entity")[row];
+    // 槽和参考线：common 里的明细，entity = 这个定义（施工单第十八节）
+    (geo?.materials ?? []).forEach((g, code) => addRow("common", "material_slot", { entity: e, code, material: materialRef(g, `「${x.name || "根"}」的材质槽`) }));
+    (geo?.layouts ?? []).forEach((g, code) => addRow("common", "layout_slot", { entity: e, code, uv_layout: layoutRef(g, `「${x.name || "根"}」的排法槽`) }));
+    guideRows(x.guides, e, x.name || "根");
     if (kind === "brep") defTable.set(s, "coplanar_tolerance", row, x.brep.coplanarTol);
     const frame = isRoot ? (isIdentityFrame(frame12(d.axes)) ? null : frame12(d.axes)) : x.drawFrame ? frame12(x.drawFrame) : null;
     if (frame) defTable.set(s, "draw_frame", row, frame);

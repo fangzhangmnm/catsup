@@ -56,5 +56,6 @@ node tools/convert-legacy/selftest-mutations.ts <老文件夹>
 - 数的类型只用 F64 / I32 / U8 / BOOL；`saved_by` 写「CatsUp tools/convert-legacy (app <版本>)」。
 - 旧存法的画上记着的「画在哪个定义上」不带；c4bf 的老贴图坐标（2.x）不转（第一稿第六节最后一条）。
 - 材质槽只列用到的，按老槽号从小到大。
+- **槽和参考线是 common 的明细**（施工单第十八节，2026-11-18）：材质槽 `material_slot`、排法槽 `layout_slot` 写进 common，`entity` = 那个定义，`code` = 以前几何块里槽表的行号（0、1、2……），所以面上的 `face.material_index` / `face.uv_set` 逐字节不变，只是不再写 `ref.`。材质不在这个文件里的写一行占位（断的引用），报告里点名、计数 `absentMaterial`。参考线 / 点 / 圆 / 球写进 common 的 `guide_line` / `guide_point` / `guide_circle` / `guide_sphere`：点的坐标是 1 微米的整数格（和几何的点同一种格子），不在格上的取到最近的格、逐个点名、计数 `guideOffGrid`；方向、法向不归一，半径照写（米）。空的定义的参考线以前没地方放（空的定义没有几何的块），现在照样转。
 - 写法约定里读的一边不查的：图片在 zip 里存着不压（新库存盘时照做，读的时候压没压都收）。
 - **展开比内容的口径**（`expand.ts`）：物体 = 从根往下一层层摆出来的每一份，根自己算一个；世界位置每层容差 1 µm、旋转缩放每层 1e-9（乘起来按层数放宽）；几何比点（< 1 µm）和每张面的每一圈角（一位不差），材质、标记、曲线、贴图坐标由 `verify.ts` 逐列对。

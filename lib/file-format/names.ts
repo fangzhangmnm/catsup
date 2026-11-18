@@ -19,8 +19,6 @@ export const CUSTOM_META = "custom";
 /** 几何块里边的标记（数组名 edge.<名字>，一个都没标的不写）。 */
 export const MESH_MARKS = Object.freeze(["soft", "smooth", "uv_seam", "hide_edge", "sharp_edge"] as const);
 export const BREP_MARKS = Object.freeze(["soft", "smooth", "fold", "hide_edge"] as const);
-const GUIDE_ARRAYS = ["guide_line.point", "guide_line.direction", "guide_point.point", "guide_circle.center", "guide_circle.normal", "guide_circle.radius", "guide_sphere.center", "guide_sphere.radius"];
-const SLOT_ARRAYS = ["face.material_index", "face.material_index.has", "material_slot.guid", "face.hide_poly", "point.position", "edge.point", "corner.point"];
 const CURVE_PARAMS = ["center", "radius", "normal", "xaxis", "segments"].flatMap((n) => [`curve.${n}`, `curve.${n}.has`]);
 /**
  * 硬表面的包（施工单第十九节；edited by Claude Opus 5.5 2026-11-18）：面和边各一列 group（值 = 本块 group 表的第几行，没有值 = 不属于任何包），
@@ -28,15 +26,17 @@ const CURVE_PARAMS = ["center", "radius", "normal", "xaxis", "segments"].flatMap
  * （同一个点不许同时被两个包、或者包里和包外的面和边用到：geometry-check.ts）。
  */
 export const BREP_GROUP_ARRAYS = Object.freeze(["face.group", "face.group.has", "edge.group", "edge.group.has", "group.name.bytes", "group.name.end", "group.name.has"]);
-
 /**
- * 一份几何的块里程序认识的数组名，按几何的种类（common 里 definition.kind 那一格）列。
+ * 一份几何的块里程序认识的数组名，按几何的种类（common 里 definition.kind 那一格）列：各种类的几何本体各一份（施工单第十八节第 3 条）。
+ * 槽、参考线这些指着外面或者不属于本体的，在 common 的明细里（schema.ts LISTING_TABLES），不在这里。
  * 哪些名字是保留的从这里来；保留的数组怎么读照旧照文件里的说明（第三十七节第 13 条改第十九节第 5 条）。
  */
 export const GEOMETRY_ARRAYS: Readonly<Record<"mesh" | "brep", readonly string[]>> = Object.freeze({
-  mesh: Object.freeze([...SLOT_ARRAYS, ...MESH_MARKS.map((m) => `edge.${m}`), "face.corner_end", "face.uv_set", "face.uv_set.has", "layout_slot.guid", "corner.uv_at", ...GUIDE_ARRAYS]),
-  brep: Object.freeze([...SLOT_ARRAYS, ...BREP_MARKS.map((m) => `edge.${m}`), "plane.normal", "plane.offset", "face.plane", "face.loop_end", "loop.corner_end",
-    "curve.kind.bytes", "curve.kind.end", "curve.closed", "curve.edge_end", "curve_edge.edge", ...CURVE_PARAMS, ...BREP_GROUP_ARRAYS, ...GUIDE_ARRAYS]),
+  mesh: Object.freeze(["point.position", "edge.point", ...MESH_MARKS.map((m) => `edge.${m}`), "face.corner_end", "corner.point",
+    "face.material_index", "face.material_index.has", "face.hide_poly", "face.uv_set", "face.uv_set.has", "corner.uv_at"]),
+  brep: Object.freeze(["point.position", "edge.point", ...BREP_MARKS.map((m) => `edge.${m}`), "plane.normal", "plane.offset", "face.plane", "face.loop_end", "loop.corner_end", "corner.point",
+    "face.material_index", "face.material_index.has", "face.hide_poly",
+    "curve.kind.bytes", "curve.kind.end", "curve.closed", "curve.edge_end", "curve_edge.edge", ...CURVE_PARAMS, ...BREP_GROUP_ARRAYS]),
 });
 const GEOMETRY_SETS = new Map(Object.entries(GEOMETRY_ARRAYS).map(([k, v]) => [k, new Set(v)]));
 

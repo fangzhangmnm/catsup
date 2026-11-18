@@ -34,12 +34,12 @@ import { allCols, arraySpec, splitMeta } from "./table-arrays.ts";
 import { customMayClash, encodeTablesBlock, ownershipConflicts } from "./block-codec.ts";
 import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type BlockCustom, type CustomColumnMeta, type CustomItem } from "./custom.ts";
 import { ENTITY_HOOK } from "./names.ts";
-import { EMPTY_LINKS, blockLinks, checkBlock, checkGeometryRefs, commonIndex, decodedView, definitionHomes, findCycles, findOrphans, mergePlaces, type BlockLinks, type BlockView, type ContractIssue, type HomeOf, type OrphanAnswer, type ResolveKind } from "./rules.ts";
-import { checkGeometryBlock } from "./geometry-check.ts";
+import { EMPTY_LINKS, blockLinks, checkBlock, checkSlotCodes, commonIndex, decodedView, definitionHomes, slotCodesIn, findCycles, findOrphans, mergePlaces, type BlockLinks, type BlockView, type ContractIssue, type HomeOf, type OrphanAnswer, type ResolveKind } from "./rules.ts";
+import { checkGeometryBlock, usedSlotCodes } from "./geometry-check.ts";
 import { parseStamp, stampOfBytes } from "./stamps.ts";
 import { AdoptMismatchError, BlockMissingError, ContractError, FileFormatError, NotLoadedError } from "./errors.ts";
 import {
-  NOT_LOADED, ProjectReader, asFileError, directoryOf, entryItem, geometryGuids, guidLinks, manifestBytes, manifestItem, tableMine, takeArrays, takeRawArrays,
+  NOT_LOADED, ProjectReader, asFileError, directoryOf, entryItem, manifestBytes, manifestItem, tableMine, takeArrays, takeRawArrays,
   type BlockInfo, type CustomListing, type Directory, type FileEvent, type ManifestKey, type ReadStats, type ScanStats, type Taken, type TakenRaw, type UsersAnswer,
 } from "./reader.ts";
 
@@ -143,7 +143,7 @@ export class ProjectFile {
   private readonly _srcTok = new Map<string, Token>();
   private readonly _loading = new Map<string, Promise<Block>>();
   private _saving = false;
-  private _commonIx: { readonly tok: Token; readonly map: ReadonlyMap<string, string>; readonly homes: ReadonlyMap<string, string> } | null = null;
+  private _commonIx: { readonly tok: Token; readonly map: ReadonlyMap<string, string>; readonly homes: ReadonlyMap<string, string>; readonly slots: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<number>>> } | null = null;
   private readonly _receipts = new WeakSet<SaveReceipt>();
   private readonly _listeners = new Set<(e: FileEvent) => void>();
   /** 装进来的表的块里人的东西的另一半（carry 和人的表名）+ 装的时候的名单。新建的块没有。 */
@@ -373,6 +373,11 @@ export class ProjectFile {
       // 装进来什么都不改 = 存盘从来源原样抄（第 63 条）；改了才重新编码，人的东西照 custom.ts 带着（第三十七节）
       this._srcTok.set(id, p.token);
     } else {
+      // 几何：面上的槽的代号对现在的 common（施工单第十八节第 4 条；edited by Claude Opus 5.5 2026-11-18）——common 里的槽改过了、对不上的不装
+      if (b.kind === "geometry") {
+        const live = checkSlotCodes(id, b.owner ?? undefined, usedSlotCodes(bytes, this._geoKinds()(id)), this._slotsOf(b.owner ?? undefined));
+        if (live.length) throw new ContractError(live, `block ${id} does not fit the current ${COMMON_PATH} and cannot be loaded for editing`);
+      }
       p = this.doc.loadBytesBlock(id, b.kind, bytes, stamp);
       this._srcTok.set(id, p.token);
     }
@@ -424,27 +429,33 @@ export class ProjectFile {
     const homes = ix.homes;
     return (g) => homes.get(g) ?? null;
   }
-  private _commonIndex(): { readonly map: ReadonlyMap<string, string>; readonly homes: ReadonlyMap<string, string> } | null {
+  /** 一个定义在 common 里的槽的代号（rules.ts slotCodesIn；和 _resolver 同一份缓存）。 */
+  private _slotsOf(definition: string | undefined): ReadonlyMap<string, ReadonlySet<number>> | undefined {
+    if (definition === undefined) return undefined;
+    const ix = this._commonIndex();
+    return ix ? ix.slots.get(definition) : this._src!._slotsOf(definition);
+  }
+  private _commonIndex(): { readonly map: ReadonlyMap<string, string>; readonly homes: ReadonlyMap<string, string>; readonly slots: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<number>>> } | null {
     const p = this.doc.block("common");
     if (!p) return null;
     const tok = p.token;
-    if (!this._commonIx || this._commonIx.tok !== tok) { const v = blockView(p); this._commonIx = { tok, map: commonIndex(v), homes: definitionHomes(v) }; }
+    if (!this._commonIx || this._commonIx.tok !== tok) { const v = blockView(p); this._commonIx = { tok, map: commonIndex(v), homes: definitionHomes(v), slots: slotCodesIn(v) }; }
     return this._commonIx;
   }
 
-  /** 一块用到了外面的谁。没装、也没读过名单 = null。 */
+  /** 一块用到了外面的谁。没装、也没读过名单 = null。几何、贴图的块不指着外面（施工单第十八节）。 */
   linksOf(id: BlockId): BlockLinks | null {
     const b = this.block(id);
     const p = this.doc.block(id);
-    if (b.kind === "texture") return EMPTY_LINKS;
-    if (p) return p.bytes ? guidLinks(parseHeader(p.bytes, p.bytes.length), p.bytes, this._geoKinds()(id)) : blockLinks(blockView(p), b.kind === "common" ? "common" : "parts");
+    if (b.kind === "texture" || b.kind === "geometry") return EMPTY_LINKS;
+    if (p) return blockLinks(blockView(p), b.kind === "common" ? "common" : "parts");
     if (b.kind === "common") return this._src!.linksOf(COMMON_BLOCK);
     return this._src ? this._src._scannedLinks(id) : null;
   }
 
   /** 把没装的块的名单读一遍（不装、不查规矩）。返回读了多少。 */
   async scanUses(): Promise<ScanStats> {
-    const ids = this.blocks().filter((b) => !b.loaded && b.kind !== "common" && b.kind !== "texture").map((b) => b.id);
+    const ids = this.blocks().filter((b) => !b.loaded && b.kind === "parts").map((b) => b.id);
     if (!this._src) return { blocks: 0, compressedRead: 0, inflated: 0, ms: 0 };
     for (const id of ids) { const b = this.block(id); if (!b.inFile) throw new BlockMissingError(id, b.kind, b.path); }
     return this._src._scanIds(ids);
@@ -467,16 +478,16 @@ export class ProjectFile {
 
   /** 孤儿（契约第四稿第七节第 7 条；rules.ts findOrphans）：照现在的样子。还有没装、也没读过名单的块 = complete false、名单空（先 scanUses）。 */
   orphans(): OrphanAnswer {
-    const parts: BlockLinks[] = [], geo = new Map<string, ReadonlySet<string>>();
+    const parts: BlockLinks[] = [];
     for (const b of this.blocks()) {
-      if (b.kind === "common" || b.kind === "texture") continue;
+      if (b.kind !== "parts") continue;
       const l = this.linksOf(b.id);
       if (!l) return { complete: false, orphans: [] };
-      if (b.kind === "parts") parts.push(l); else geo.set(b.owner!, l.outgoing);
+      parts.push(l);
     }
     const p = this.doc.block(COMMON_BLOCK);
     if (!p) return this._src!.orphans();
-    return { complete: true, orphans: findOrphans(blockView(p), parts, geo) };
+    return { complete: true, orphans: findOrphans(blockView(p), parts) };
   }
 
   // ───────────── 桌面、派生（锁着也行）─────────────
@@ -725,9 +736,62 @@ export class ProjectFile {
       if (this.doc.openStep) throw new FileFormatError(`save while a step is open (${this.doc.openStep.command.name}); commit or cancel it first`);
     } catch (e) { return Promise.reject(e); }
     this._saving = true;
+    // common 里少了槽、用着它的几何又没装：先把那几块面上的代号读出来（来源不会变，读过就记着），读完和拍快照在同一刻（施工单第十八节第 4 条）。
+    // 别的时候一步都不等：快照照旧拍在调 save 的这一刻。edited by Claude Opus 5.5 2026-11-18
+    if (this._codesToRead().length) {
+      return (async () => {
+        try {
+          for (let ids = this._codesToRead(); ids.length; ids = this._codesToRead()) await this._readCodes(ids);
+          const plan = this._planSave(opts);
+          return await this._writeSave(opts, plan);
+        } finally { this._saving = false; }
+      })();
+    }
     let plan: ReturnType<ProjectFile["_planSave"]>;
     try { plan = this._planSave(opts); } catch (e) { this._saving = false; return Promise.reject(e); }
     return this._writeSave(opts, plan).finally(() => { this._saving = false; });
+  }
+
+  /** 来源里几何的块面上用到的槽的代号（键 = 块的身份 + 现在的种类）；_setSource 换来源时清掉。 */
+  private _srcCodes = new Map<string, ReadonlyMap<string, ReadonlySet<number>>>();
+  /** common 里一个定义的槽比来源里少了代号（有了才可能对不上；没少的，没装的几何照来源的样子还是对得上）。 */
+  private _slotsShrank(owner: string): boolean {
+    const was = this._src?._slotsOf(owner), now = this._slotsOf(owner);
+    if (!was) return false;
+    for (const [t, codes] of was) { const n = now?.get(t); for (const c of codes) if (!n?.has(c)) return true; }
+    return false;
+  }
+  /** 存盘要查、还没读出代号的没装的几何。common 没改过 = 一个都没有。 */
+  private _codesToRead(): BlockId[] {
+    const src = this._src, cp = this.doc.block(COMMON_BLOCK);
+    if (!src || !cp || this._srcTok.get(COMMON_BLOCK) === cp.token) return [];
+    const geo = this._geoKinds(), out: BlockId[] = [];
+    for (const b of this.blocks()) if (b.kind === "geometry" && !b.loaded && b.owner && this._slotsShrank(b.owner) && !this._srcCodes.has(`${b.id}|${geo(b.id)}`)) out.push(b.id);
+    return out;
+  }
+  private async _readCodes(ids: readonly BlockId[]): Promise<void> {
+    const src = this._src!;
+    for (const id of ids) { const bytes = await src._readWhole(id); this._srcCodes.set(`${id}|${this._geoKinds()(id)}`, usedSlotCodes(bytes, this._geoKinds()(id))); }
+  }
+  /**
+   * 存盘前：几何面上的槽的代号都在那个定义的槽里（施工单第十八节第 4 条）。几何和槽分在两块，改了一边、另一边没动也会对不上，所以在这里两边一起看：
+   * 装着的几何（它或者 common 改过）照现在的字节；没装的只在 common 少了这个定义的槽时看，代号由 save 先读好。
+   */
+  private _slotIssues(commonChanged: boolean): ContractIssue[] {
+    const out: ContractIssue[] = [], geo = this._geoKinds();
+    for (const b of this.blocks()) {
+      if (b.kind !== "geometry" || !b.owner) continue;
+      const p = this.doc.block(b.id);
+      if (p?.bytes) {
+        if (!commonChanged && this._srcTok.get(b.id) === p.token) continue;
+        out.push(...checkSlotCodes(b.id, b.owner, usedSlotCodes(p.bytes, geo(b.id)), this._slotsOf(b.owner)));
+      } else if (commonChanged && this._slotsShrank(b.owner)) {
+        const used = this._srcCodes.get(`${b.id}|${geo(b.id)}`);
+        if (!used) throw new Error(`internal: the codes of ${b.id} were not read before planning the save`);
+        out.push(...checkSlotCodes(b.id, b.owner, used, this._slotsOf(b.owner)));
+      }
+    }
+    return out;
   }
 
   /** 存盘的同步那一半：查完会拒的、给改过的块编码（快照拍在这一刻）。不改任何东西。 */
@@ -766,6 +830,8 @@ export class ProjectFile {
       issues.push(...this._checkEncoded(b, data));
       plan.push({ how: "data", b, data, token });
     }
+    const cp = this.doc.block(COMMON_BLOCK);
+    issues.push(...this._slotIssues(!!cp && (!src || this._srcTok.get(COMMON_BLOCK) !== cp.token)));
     // 人的东西：清单里不认识的键、不认识的条目（drop 点了名的不写）
     const drops = new Set(opts.drop ?? []);
     const keys = src?._manifestCarried ?? [], entries = src?._unknownEntryPaths ?? [];
@@ -873,8 +939,8 @@ export class ProjectFile {
       else if (p.kind === "geometry") {
         const gi = checkGeometryBlock(p.bytes!, geo(b.id));
         for (const i of gi) out.push({ code: "geometry-structure", block: id, detail: `${i.array}: ${i.detail}` });
-        // 刀 5 丙：材质槽指着的种类（第七节第 8 条）；结构不过的不再往下看
-        if (!gi.length) out.push(...checkGeometryRefs(id, b.owner ?? undefined, geometryGuids(parseHeader(p.bytes!, p.bytes!.length), p.bytes!, geo(b.id)), resolve));
+        // 面上的槽的代号在那个定义的槽里（施工单第十八节第 4 条）；结构不过的不再往下看
+        if (!gi.length) out.push(...checkSlotCodes(id, b.owner ?? undefined, usedSlotCodes(p.bytes!, geo(b.id)), this._slotsOf(b.owner ?? undefined)));
       }
     }
     for (const b of bl) if (!b.loaded && !b.inFile && b.kind !== "common") out.push({ code: "block-missing", block: b.id, detail: `entry "${b.path}" is neither loaded nor in the source` });
@@ -906,6 +972,7 @@ export class ProjectFile {
 
   private _setSource(src: ProjectReader | null): void {
     this._unsubSrc?.();
+    this._srcCodes.clear();
     this._src = src;
     this._unsubSrc = src ? src.onEvent((e) => this._emit(e)) : null;
   }

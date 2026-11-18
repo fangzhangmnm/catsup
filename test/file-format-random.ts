@@ -21,7 +21,7 @@
 import { ContractError, ProjectFile, blockOwner, type BlockId } from "../lib/file-format/index.ts";
 import { memorySource } from "../lib/binary-layout/index.ts";
 import type { CellValue, Step } from "../lib/undo-tables/index.ts";
-import { addEntity, addPart, canon, geoBlock, guidSeq, makeGeometryBlock as meshPackage, opts, partsBlock, rowOf, sameBytes, saveBytes, texBlock } from "./file-format/kit.ts";
+import { addEntity, addPart, addSlots, canon, geoBlock, guidSeq, makeGeometryBlock as meshPackage, opts, partsBlock, rowOf, sameBytes, saveBytes, texBlock } from "./file-format/kit.ts";
 
 type Cartridge = ProjectFile;
 /** 打开、解锁（mint 给了就用它铸 GUID）。 */
@@ -123,6 +123,7 @@ function build(r: Rng, tag: number): World {
     const own = r.chance(0.25);
     const g = c.addDefinition(s, { kind: r.chance(0.8) ? "mesh" : "brep", geometry: meshPackage(1 + r.int(30), slots, r.int(1000)), ...(r.chance(0.5) ? { name: text(r) } : {}), ...(own ? {} : { livesIn: r.pick(homes) }) });
     const e = rowOf(c, "common", g);
+    addSlots(c, s, g, slots);   // 槽是 common 的明细，面上写代号（施工单第十八节，edited by Claude Opus 5.5 2026-11-18）
     if (r.chance(0.3)) c.table("common", "mirror").addRow(s, { entity: e, mode: r.pick(["edit", "symmetric"]), axis: r.pick(["x", "y", "z"]) });
     if (r.chance(0.3)) c.table("common", "smooth_default").addRow(s, { entity: e, mode: r.pick(["angle", "all", "none"]), angle: r.next() * 180 });
     if (r.chance(0.3)) c.table("common", "definition").set(s, "coplanar_tolerance", compRow(c, "common", "definition", g), r.next() * 1e-3);
@@ -134,6 +135,18 @@ function build(r: Rng, tag: number): World {
     const g = c.addDefinition(s, { kind: "empty", ...(r.chance(0.5) ? { name: text(r) } : {}), ...(own ? {} : { livesIn: r.pick(homes) }) });
     if (own) homes.push(g);
     defs.push(g);
+  }
+  // 参考线、点、圆、球：明细，挂在随便哪个定义上（空的也行），一个定义可以很多行
+  const cell = (): number[] => [r.int(2_000_001) - 1_000_000, r.int(2_000_001) - 1_000_000, r.int(2_000_001) - 1_000_000];
+  const dir = (): number[] => [r.next() * 2 - 1, r.next() * 2 - 1, r.next() * 2 - 1];
+  for (let i = r.int(6); i > 0; i--) {
+    const e = rowOf(c, "common", r.pick(defs));
+    switch (r.int(4)) {
+      case 0: c.table("common", "guide_line").addRow(s, { entity: e, point: cell(), direction: dir() }); break;
+      case 1: c.table("common", "guide_point").addRow(s, { entity: e, point: cell() }); break;
+      case 2: c.table("common", "guide_circle").addRow(s, { entity: e, center: cell(), normal: dir(), radius: r.next() * 10 }); break;
+      default: c.table("common", "guide_sphere").addRow(s, { entity: e, center: cell(), radius: r.next() * 10 });
+    }
   }
   // 追加来的（第 3 集刀 1a 起是来历表 how = append 的一行，以前是 copied_from）：同一份文件里抄的没有 file，从别处追加的有；remote_guid 只是一栏 GUID
   const resources = [...defs, ...w.mats, ...w.texs, ...w.layers];
@@ -192,7 +205,7 @@ type Edit =
   | { op: "pos"; block: BlockId; part: string; xyz: number[] }
   | { op: "rename"; guid: string; text: string }
   | { op: "vis"; layer: string; v: number }
-  | { op: "geo"; geo: string; bytes: Uint8Array }
+  | { op: "geo"; geo: string; bytes: Uint8Array; slots: readonly string[] }
   | { op: "tex"; tex: string; bytes: Uint8Array }
   | { op: "addPart"; block: BlockId; inDef: string; ofDef: string; seed: number }
   | { op: "delPart"; block: BlockId; part: string }
@@ -206,7 +219,7 @@ function pickEdit(r: Rng, ref: Cartridge, w: World): Edit | null {
     case 0: { const b = r.pick(blocks), o = live(b); return o.length ? { op: "pos", block: b, part: r.pick(o), xyz: pos(r) } : null; }
     case 1: { const t = ref.table("common", "name"), e = t.col("entity"), gs: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q)) gs.push(ref.table("common", "entity").guid(e[q])); return gs.length ? { op: "rename", guid: r.pick(gs.sort()), text: text(r) } : null; }
     case 2: return w.layers.length ? { op: "vis", layer: r.pick(w.layers), v: r.int(2) } : null;
-    case 3: return w.geos.length ? { op: "geo", geo: r.pick(w.geos), bytes: meshPackage(1 + r.int(20), [...w.mats, ...w.alienMats].filter(() => r.chance(0.5)), r.int(1000)) } : null;
+    case 3: { if (!w.geos.length) return null; const slots = [...w.mats, ...w.alienMats].filter(() => r.chance(0.5)); return { op: "geo", geo: r.pick(w.geos), bytes: meshPackage(1 + r.int(20), slots, r.int(1000)), slots }; }
     case 4: return w.texs.length ? { op: "tex", tex: r.pick(w.texs), bytes: Uint8Array.from({ length: 4 + r.int(40) }, () => r.int(256)) } : null;
     case 5: {
       const b = r.pick(blocks), owner = blockOwner(b)!;
@@ -227,6 +240,7 @@ async function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean): Promis
   if (lazy) {
     const want: BlockId = d.op === "pos" || d.op === "addPart" || d.op === "delPart" ? d.block : d.op === "geo" ? geoBlock(d.geo) : d.op === "tex" ? texBlock(d.tex) : "common";
     await c.load(want);
+    if (d.op === "geo") await c.load("common");   // 换几何连带换它的槽（common 的明细）
   }
   const s = c.doc.begin({ name: d.op });
   let touched: string[];
@@ -247,7 +261,15 @@ async function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean): Promis
       for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) t.set(s, "visible", i, d.v);
       touched = ["common"]; break;
     }
-    case "geo": c.replaceGeometry(s, d.geo, d.bytes); touched = [geoBlock(d.geo)]; break;
+    case "geo": {
+      // 换几何 = 换面上的代号，槽跟着一起换（同一步）：先删这个定义的槽，再照新的写
+      c.replaceGeometry(s, d.geo, d.bytes);
+      const t = c.table("common", "material_slot"), ec = t.col("entity"), e = rowOf(c, "common", d.geo);
+      const old: number[] = []; for (let i = 0; i < t.end; i++) if (t.alive(i) && ec[i] === e) old.push(i);
+      for (const i of old) t.deleteRow(s, i);
+      addSlots(c, s, d.geo, d.slots);
+      touched = old.length || d.slots.length ? [geoBlock(d.geo), "common"] : [geoBlock(d.geo)]; break;
+    }
     case "tex": c.replaceTexture(s, d.tex, d.bytes); touched = [texBlock(d.tex)]; break;
     case "addPart": {
       const p = addPart(c, s, d.inDef, d.ofDef, ...partFields(new Rng(d.seed), w));

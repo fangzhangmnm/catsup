@@ -9,15 +9,15 @@
 // ⑥ tools/ 里没有自己的读写（第二段丙，施工单第十六节第 3 条「只有一份读写实现」）：不写 zip 的签名、不碰 safetensors 的头、不自己定义 readZip / writeSafetensors 这类、
 //    node:zlib 只许出现在递给库的压缩解压（node-zip-codec.ts）；转换工具得经 lib/file-format 读写。check-official.py 是拿别人的实现对照的那一份，不在这里管。
 //    added by Claude Opus 5.5 2026-11-17（第二段丙）
-// ⑦ 几何的块里程序保留的 `<T>.guid`（网格、硬表面两份名单）每一个都在 GEOMETRY_REF_TARGETS 里有一行（刀 5 丁第 0 步，施工单第四十六节）：
-//    新加一个往外指的槽却忘了说它该指着什么 = 红。人加的 `<T>.guid`（自定义属性块）不归这张表。
-//    added by Claude Opus 5.5 2026-11-18（刀 5 丁）
+// ⑦ 几何的块不指着外面（施工单第十八节第 3 条；第 3 集刀 1 明细，edited by Claude Opus 5.5 2026-11-18，取代刀 5 丁的「每个 <T>.guid 都登记」）：
+//    网格、硬表面两份保留名单里没有 `<T>.guid`、没有槽和参考线的数组；槽和参考线是 common 里的明细（声明上开着 listing，第一栏 entity），
+//    槽指着谁登记在 REF_TARGETS；面上写代号的那两个数组在名单里。人加的 `<T>.guid`（自定义属性块）不归这里管。
 // ⑧ component 这个词在新线里退役（user，总账 1.167；第 3 集刀 1a 统筹补）：lib/ 里不出现 component（大小写都算，注释、字符串也算）。
 //    退不掉的只有接画画内核的那个文件 lib/undo-tables/doc.ts：内核自己的词（CollectorComponent、_componentWrite），那里也只许这两个。
 //    added by Claude Opus 5.5 2026-11-18
 import { describe, it, eq } from "./runner.mjs";
 import { GEOMETRY_ARRAYS } from "../lib/file-format/names.ts";
-import { GEOMETRY_REF_TARGETS } from "../lib/file-format/schema.ts";
+import { LISTING_TABLES, PROPERTY_TABLES, REF_TARGETS, SLOT_TABLES } from "../lib/file-format/schema.ts";
 interface Dirent { name: string; isDirectory(): boolean }
 const fs = (await import("node:fs" as string)) as { readdirSync(u: URL, o: { withFileTypes: true }): Dirent[]; readFileSync(u: URL, enc: "utf8"): string; existsSync(u: URL): boolean };
 
@@ -120,31 +120,30 @@ describe("数据层 lib/binary-layout、lib/file-format 的边界", () => {
   });
 });
 
-/** 名单里的 `<T>.guid` 中，在 targets 里没有一行的那些（写成「种类 名字」）。 */
-function unregisteredRefs(lists: Readonly<Record<string, readonly string[]>>, targets: Readonly<Record<string, readonly string[]>>): string[] {
+/** 几何的保留名单里往外指的名字（写成「种类 名字」）：`<T>.guid`、槽和参考线的数组（施工单第十八节：它们是 common 的明细）。 */
+function outwardNames(lists: Readonly<Record<string, readonly string[]>>): string[] {
   const out: string[] = [];
-  for (const [kind, names] of Object.entries(lists)) for (const n of names) {
-    const m = /^([^.]+)\.guid$/.exec(n);
-    if (m && !(m[1] in targets)) out.push(`${kind} ${n}`);
-  }
+  for (const [kind, names] of Object.entries(lists)) for (const n of names) if (/^[^.]+\.guid$/.test(n) || /^(material_slot|layout_slot|guide_[a-z]+)\./.test(n)) out.push(`${kind} ${n}`);
   return out;
 }
 
-describe("几何往外指的槽都登记了该指着什么（刀 5 丁第 0 步）", () => {
-  it("网格、硬表面两份保留名单里的每个 <T>.guid 都在 GEOMETRY_REF_TARGETS 里", () => {
-    eq(unregisteredRefs(GEOMETRY_ARRAYS, GEOMETRY_REF_TARGETS).join("、"), "");
+describe("几何的块不指着外面；槽和参考线是 common 的明细（施工单第十八节）", () => {
+  it("网格、硬表面两份保留名单里没有 <T>.guid、没有槽和参考线", () => {
+    eq(outwardNames(GEOMETRY_ARRAYS).join("、"), "");
   });
-  it("名单里确实有往外指的槽（材质槽两种几何都有，排法的槽只在网格里）", () => {
-    eq(GEOMETRY_ARRAYS.mesh.filter((n) => n.endsWith(".guid")).sort().join(), "layout_slot.guid,material_slot.guid");
-    eq(GEOMETRY_ARRAYS.brep.filter((n) => n.endsWith(".guid")).join(), "material_slot.guid");
+  it("明细六张表都开着 listing、第一栏 entity；属性表都没开", () => {
+    eq(LISTING_TABLES.map((t) => `${t.name}:${t.listing === true}:${t.columns[0].name}`).join(), "material_slot:true:entity,layout_slot:true:entity,guide_line:true:entity,guide_point:true:entity,guide_circle:true:entity,guide_sphere:true:entity");
+    eq(PROPERTY_TABLES.filter((t) => "listing" in t).map((t) => t.name).join(), "");
   });
-  it("排法的槽只收本文件的排法（没有外来的排法）", () => {
-    eq(GEOMETRY_REF_TARGETS.layout_slot.join(), "uv_layout");
+  it("槽指着谁登记了：材质槽收材质和当材质用的外来，排法槽只收本文件的排法", () => {
+    eq(REF_TARGETS["material_slot.material"].join(), "material,alien:material");
+    eq(REF_TARGETS["layout_slot.uv_layout"].join(), "uv_layout");
   });
-  it("对照：表里少一行 / 名单里多一个没登记的槽，守卫点得出名字", () => {
-    const { layout_slot: _, ...less } = GEOMETRY_REF_TARGETS;
-    eq(unregisteredRefs(GEOMETRY_ARRAYS, less).join("、"), "mesh layout_slot.guid");
-    eq(unregisteredRefs({ ...GEOMETRY_ARRAYS, brep: [...GEOMETRY_ARRAYS.brep, "texture_slot.guid"] }, GEOMETRY_REF_TARGETS).join("、"), "brep texture_slot.guid");
+  it("面上写代号的数组在名单里（材质两种几何都有，排法只在网格里）", () => {
+    eq(SLOT_TABLES.map((x) => `${x.table}:${x.faces}:${(["mesh", "brep"] as const).filter((k) => GEOMETRY_ARRAYS[k].includes(x.faces)).join("+")}`).join(), "material_slot:face.material_index:mesh+brep,layout_slot:face.uv_set:mesh");
+  });
+  it("对照：名单里多一个往外指的，守卫点得出名字", () => {
+    eq(outwardNames({ ...GEOMETRY_ARRAYS, brep: [...GEOMETRY_ARRAYS.brep, "material_slot.guid", "guide_line.direction"] }).join("、"), "brep material_slot.guid、brep guide_line.direction");
   });
 });
 

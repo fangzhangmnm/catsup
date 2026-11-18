@@ -8,7 +8,7 @@
 //       ~/venvs/pytorch/bin/python -I test/file-format/official-check.py <输出文件夹>
 import { ZipReader, memorySource, readSafetensors } from "../../lib/binary-layout/index.ts";
 import { defaultBlockPath } from "../../lib/file-format/index.ts";
-import { addEntity, addPart, editSafetensors, makeGeometryBlock as meshPackage, nodeZipCodec, rezip, rowOf, sample, saved } from "./kit.ts";
+import { addEntity, addPart, addSlots, editSafetensors, makeGeometryBlock as meshPackage, nodeZipCodec, rezip, rowOf, sample, saved } from "./kit.ts";
 
 interface NodeFs { mkdirSync(p: string, o: { recursive: boolean }): void; writeFileSync(p: string, d: Uint8Array | string): void }
 interface NodeCrypto { createHash(a: string): { update(d: Uint8Array): { digest(e: string): string } } }
@@ -27,6 +27,13 @@ const files = new Map<string, Uint8Array>();
   const S = sample();
   const s = S.c.doc.begin({ name: "many" });
   const big = S.c.addDefinition(s, { kind: "mesh", geometry: meshPackage(1001, [S.mat], 3), livesIn: S.scene });
+  addSlots(S.c, s, big, [S.mat]);
+  // 明细（施工单第十八节）：参考线 / 点 / 圆 / 球，点是 I32 的 1 微米格、方向和半径 F64
+  const ge = rowOf(S.c, "common", big);
+  for (let i = 0; i < 3; i++) S.c.table("common", "guide_line").addRow(s, { entity: ge, point: [i, -i, 1000000 * i], direction: [0, 0.5, 2] });
+  S.c.table("common", "guide_point").addRow(s, { entity: rowOf(S.c, "common", S.empty), point: [7, 8, 9] });
+  S.c.table("common", "guide_circle").addRow(s, { entity: ge, center: [0, 0, 0], normal: [0, 0, 1], radius: 0.125 });
+  S.c.table("common", "guide_sphere").addRow(s, { entity: ge, center: [1, 1, 1], radius: 3 });
   for (let i = 0; i < 1001; i++) addPart(S.c, s, S.scene, i % 2 ? big : S.geo, { position: { xyz: [i, 2 * i, 3] }, rotation: { axis: [0, 0, 1], angle: 1 + (i % 179) }, scale: { xyz: [1.5, 2, 0.25 + i] }, name: { text: `物 ${i}` } }, i % 3 ? {} : { "in_layer.layer": S.layer });
   const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/零件.catsup" } });
   const fd = S.mint();

@@ -12,4 +12,4 @@ export { checkGeometryBlock, CURVE_HAS_GROUP, type GeometryIssue } from "./geome
 export { fillOmitted, omittedText, parseOmitted, type Omitted } from "./omitted.ts";
 export { columnStamp, parseStamp, rowsStamp, stampOf, stampOfBytes, type Token } from "./stamps.ts";
 export { BLOCK_OWNERS, COMMON_BLOCK, COMMON_PATH, blockId, blockKindOf, blockOwner, CONTRACT, CONVENTIONS, DERIVED_DIR, MANIFEST_PATH, NAMES_FIRST, PADDING, THUMBNAIL_PATH, WORKBENCH_DIR, WORKPIECE_DIR, defaultBlockPath, externalPathProblem, isDeskPath, isDerivedPath, pathProblem, type BlockId, type BlockKind } from "./paths.ts";
-export { BLOCK_TABLES, PROPERTY_TABLES, DEFINITION_KINDS, ALIEN_AS, ENTITY_TABLE, GEOMETRY_KINDS, NEW_POSITION_GRID, ON_DEFINITION_ONLY, PART_TABLES, RESOURCE_TABLES, TAKE_MODES, cellSize, makeGrid, type SchemaColumn, type SchemaGrid, type SchemaTable } from "./schema.ts";
+export { BLOCK_TABLES, PROPERTY_TABLES, LISTING_TABLES, SLOT_TABLES, DEFINITION_KINDS, ALIEN_AS, ENTITY_TABLE, GEOMETRY_KINDS, NEW_POSITION_GRID, ON_DEFINITION_ONLY, PART_TABLES, RESOURCE_TABLES, TAKE_MODES, cellSize, makeGrid, type SchemaColumn, type SchemaGrid, type SchemaTable } from "./schema.ts";

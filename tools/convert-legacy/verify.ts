@@ -73,6 +73,8 @@ class View {
     return this.guid(t.col(col)[r]);
   }
   name(e: number): string { const r = this.get("name", e); return r === undefined ? "" : this.t("name").text("text", r); }
+  /** 明细（一样东西很多行，施工单第十八节）：实体 e 在那张表里的全部行，照行号。 */
+  rowsOf(comp: string, e: number): number[] { const t = this.t(comp), ec = t.col("entity"), out: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r) && ec[r] === e) out.push(r); return out; }
   /** 一行里一个 width 列的值。 */
   vec(comp: string, col: string, r: number, w: number): number[] { const d = this.t(comp).col(col); return Array.from({ length: w }, (_, i) => d[r * w + i]); }
 }
@@ -95,10 +97,23 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   check(fileIssues.length === 0, `全部装进来以后查规矩：${fileIssues.map((i) => `${i.code} ${i.block} ${i.detail}`).join("；")}`);
   const C = new View(f, "common");
 
+  // 槽在 common 的明细里（施工单第十八节）：代号 → GUID，由 definitionOf 照这个定义的行填好再比几何
+  let slotsNow = { mat: new Map<number, string>(), lay: new Map<number, string>() };
+  const slotRows = (comp: "material_slot" | "layout_slot", col: string, e: number, name: string): Map<number, string> => {
+    const t = C.t(comp), out = new Map<number, string>();
+    for (const r of C.rowsOf(comp, e)) {
+      const code = t.col("code")[r], target = t.col(col)[r];
+      check(!out.has(code), `「${name}」${comp} 代号 ${code} 写了两行`);
+      out.set(code, C.guid(target));
+      if (comp === "material_slot" && C.absent(target)) { check(!d.materials.some((m) => m.guid === C.guid(target)), `「${name}」材质槽指着占位的 ${C.guid(target)}，可它在老文件的材质表里`); absentMat.add(C.guid(target)); }
+    }
+    return out;
+  };
+  const absentMat = new Set<string>();
   const slotGuidAt = (a: Arrays, i: number): string | null => {
     const has = a.opt("face.material_index.has", "BOOL"); if (!has || !has[i]) return null;
-    const idx = a.need("face.material_index", "I32")[i], slots = a.guids("material_slot.guid");
-    return slots[idx] ?? `?${idx}`;
+    const code = a.need("face.material_index", "I32")[i];
+    return slotsNow.mat.get(code) ?? `?${code}`;
   };
   /** 老槽号在新文件里应该指着什么：负数、空槽、内置正面 / 背面材质 = 空（第三十七节）。 */
   const oldSlotGuid = (x: DefinitionDoc, v: number): string | null => (v >= 0 && isRealMaterial(x.materialSlots[v]) ? x.materialSlots[v]! : null);
@@ -148,8 +163,8 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     check(looseNoWire === 0, `「${x.name}」${looseNoWire} 条不在面上的边老文件里没标裸线：新格式会把它算成线`);
     if (!o.uv) check(!a.names.has("face.uv_set") && !a.names.has("corner.uv_at"), `「${x.name}」多出来贴图坐标`);
     else {
-      const slots = a.guids("layout_slot.guid"), set = a.need("face.uv_set", "I32"), has = a.need("face.uv_set.has", "BOOL"), uvAt = a.need("corner.uv_at", "I32");
-      check(slots.join() === o.uv.sets.join(), `「${x.name}」排法的槽不一样`);
+      const set = a.need("face.uv_set", "I32"), has = a.need("face.uv_set.has", "BOOL"), uvAt = a.need("corner.uv_at", "I32");
+      check(o.uv.sets.every((g, i) => slotsNow.lay.get(i) === g) && slotsNow.lay.size === o.uv.sets.length, `「${x.name}」排法的槽不一样`);
       let setOk = set.length === nF; for (let ff = 0; ff < nF; ff++) { const s = o.uv.faceSet[ff]; if (s >= 0 ? !has[ff] || set[ff] !== s : !!has[ff] || set[ff] !== 0) setOk = false; }
       check(setOk, `「${x.name}」每张面用哪个排法不一样`);
       check(a.meta["unit.corner.uv_at"] === "0.0009765625 cell" && uvAt.length === o.uv.data.length && Array.from(o.uv.data).every((v, i) => same(uvAt[i] / 1024, v)), `「${x.name}」贴图坐标的数不一样`);
@@ -208,14 +223,20 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     const unknownCols = (b.columns ?? []).filter((c) => !((c.def.on === "edge" && ([...BREP_MARKS, "curve"] as string[]).includes(c.def.id)) || (c.def.on === "face" && c.def.id === "hide_poly") || (c.def.on === "faceSide" && c.def.id === "material_index")));
     check(unknownCols.length === 0, `「${x.name}」有不认识的列 ${unknownCols.map((c) => `${c.def.on}.${c.def.id}`).join(", ")}`);
   };
-  const compareGuides = (name: string, o: GuidesDoc, a: Arrays): void => {
+  /** 参考线、点、圆、球（施工单第十八节）：common 的明细，entity = 这个定义；点的坐标是 1 微米的整数格，老的数取到最近的格。 */
+  const compareGuides = (name: string, o: GuidesDoc, e: number): void => {
+    const um = (v: number): number => { const q = Math.round(Math.abs(v) * 1e6); return v < 0 ? -q : q; };
     const p3 = (p: { x: number; y: number; z: number }): number[] => [p.x, p.y, p.z];
-    const flat = (arr: string): Float64Array => a.opt(arr, "F64") as Float64Array ?? new Float64Array(0);
+    const cells = (p: { x: number; y: number; z: number }): number[] => p3(p).map(um);
+    const col = (comp: string, c: string, w: number): number[] => C.rowsOf(comp, e).flatMap((r) => C.vec(comp, c, r, w));
+    const gridOk = (comp: string, c: string): boolean => { const g = C.t(comp).grid(c); return !!g && g.unit === "1e-6 m" && g.bits === 32; };
     const oc = o.circles ?? [], os = o.spheres ?? [];
-    check(sameArr(flat("guide_line.point"), o.lines.flatMap((l) => p3(l.p))) && sameArr(flat("guide_line.direction"), o.lines.flatMap((l) => p3(l.dir))), `「${name}」参考线不一样`);
-    check(sameArr(flat("guide_point.point"), o.points.flatMap((l) => p3(l.p))), `「${name}」参考点不一样`);
-    check(sameArr(flat("guide_circle.center"), oc.flatMap((c) => p3(c.c))) && sameArr(flat("guide_circle.normal"), oc.flatMap((c) => p3(c.n))) && sameArr(flat("guide_circle.radius"), oc.map((c) => c.r)), `「${name}」参考圆不一样`);
-    check(sameArr(flat("guide_sphere.center"), os.flatMap((c) => p3(c.c))) && sameArr(flat("guide_sphere.radius"), os.map((c) => c.r)), `「${name}」参考球不一样`);
+    check(sameArr(col("guide_line", "point", 3), o.lines.flatMap((l) => cells(l.p))) && sameArr(col("guide_line", "direction", 3), o.lines.flatMap((l) => p3(l.dir))) && gridOk("guide_line", "point"), `「${name}」参考线不一样`);
+    check(sameArr(col("guide_point", "point", 3), o.points.flatMap((l) => cells(l.p))) && gridOk("guide_point", "point"), `「${name}」参考点不一样`);
+    check(sameArr(col("guide_circle", "center", 3), oc.flatMap((c) => cells(c.c))) && sameArr(col("guide_circle", "normal", 3), oc.flatMap((c) => p3(c.n))) && sameArr(col("guide_circle", "radius", 1), oc.map((c) => c.r)), `「${name}」参考圆不一样`);
+    check(sameArr(col("guide_sphere", "center", 3), os.flatMap((c) => cells(c.c))) && sameArr(col("guide_sphere", "radius", 1), os.map((c) => c.r)), `「${name}」参考球不一样`);
+    const off = [...o.lines.map((l) => l.p), ...o.points.map((q) => q.p), ...oc.map((c) => c.c), ...os.map((c) => c.c)].flatMap(p3).filter((v) => Math.abs(um(v) * 1e-6 - v) > 1e-12).length;
+    if (off) know("guideOffGrid", off);
     const nonDefault = o.lines.filter((l, i) => l.id !== i + 1).length + o.points.filter((l, i) => l.id !== i + 1).length + oc.filter((l, i) => l.id !== 1000000 + i).length + os.filter((l, i) => l.id !== 2000000 + i).length;
     if (nonDefault) know("guideIdNotDefault", nonDefault);
   };
@@ -237,6 +258,10 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
       check(o.mirror ? mi !== undefined && C.t("mirror").text("mode", mi) === o.mirror.mode && C.t("mirror").text("axis", mi) === "xyz"[o.mirror.axis] : mi === undefined, `「${name}」对称不一样`);
       check(o.smoothDefault ? sd !== undefined && C.t("smooth_default").text("mode", sd) === o.smoothDefault.mode && same(C.t("smooth_default").col("angle")[sd], o.smoothDefault.deg) : sd === undefined, `「${name}」默认平滑不一样`);
     } else check(mi === undefined && sd === undefined, `「${name}」不是网格体却带了对称 / 默认平滑`);
+    compareGuides(name, x.guides, e);
+    slotsNow = { mat: slotRows("material_slot", "material", e, name), lay: slotRows("layout_slot", "uv_layout", e, name) };
+    if (kind !== "mesh") check(slotsNow.lay.size === 0, `「${name}」不是网格体却带了排法槽`);
+    if (kind === "empty") check(slotsNow.mat.size === 0, `空的定义「${name}」带了材质槽`);
     const hasFile = !!dt.has("file")[dr];
     if (kind === "empty") { check(!hasFile && !f.blocks().some((b) => b.id === blockId("geometry", x.guid)), `空的定义「${name}」带了几何`); return; }
     const path = hasFile ? dt.text("file", dr) : "", blk = f.blocks().find((b) => b.id === blockId("geometry", x.guid));
@@ -245,7 +270,14 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     let arrays: Arrays;
     try { arrays = new Arrays(f.bytesOf(blk.id)); } catch (err) { check(false, `「${name}」几何的块读不了：${(err as Error).message}`); return; }
     if (kind === "mesh") compareMesh(x, arrays); else compareBrep(x, arrays);
-    compareGuides(name, x.guides, arrays);
+    // 几何的块不指着外面（施工单第十八节）：面上的代号不写 ref.（不是本块里的行号）；用到的代号都在槽里，槽也都有人用
+    check(!("ref.face.material_index" in arrays.meta) && !("ref.face.uv_set" in arrays.meta), `「${name}」面上的代号写了 ref.`);
+    for (const [arr, m] of [["face.material_index", slotsNow.mat], ["face.uv_set", slotsNow.lay]] as const) {
+      const v = arrays.opt(arr, "I32"), h = arrays.opt(`${arr}.has`, "BOOL"), used = new Set<number>();
+      if (v) for (let i = 0; i < v.length; i++) if (!h || h[i]) used.add(v[i]);
+      check([...used].every((c) => m.has(c)), `「${name}」${arr} 用了槽里没有的代号`);
+      if (arr === "face.material_index") check([...m.keys()].every((c) => used.has(c)), `「${name}」有没人用的材质槽`);
+    }
     const allowed = new Set(GEOMETRY_ARRAYS[kind as "mesh" | "brep"]);
     const extra = [...arrays.names].filter((n) => !allowed.has(n));
     check(extra.length === 0, `「${name}」几何的块里有这一种几何不该有的数组：${extra.join("、")}`);
@@ -365,7 +397,8 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   if (d.thumbnail && f.workbenchEntries().includes(THUMBNAIL_PATH)) check(sameBytes(await f.readEntry(THUMBNAIL_PATH), d.thumbnail.bytes), "缩略图不一样");
   if (d.final || d.finalRev !== undefined) know("final");
 
-  for (const k of new Set([...Object.keys(convertKnown), ...Object.keys(r.known)])) if (["wireOnFace", "curveOnly", "curveUnmarked", "oldPaintDefinition", "final", "absentLayout", "absentTexture", "onDefaultLayer", "groupAxes"].includes(k)) check((convertKnown[k] ?? 0) === (r.known[k] ?? 0), `点名的「${k}」转换时数 ${convertKnown[k] ?? 0}、核对时数 ${r.known[k] ?? 0}`);
+  if (absentMat.size) know("absentMaterial", absentMat.size);
+  for (const k of new Set([...Object.keys(convertKnown), ...Object.keys(r.known)])) if (["wireOnFace", "curveOnly", "curveUnmarked", "oldPaintDefinition", "final", "absentLayout", "absentTexture", "absentMaterial", "guideOffGrid", "onDefaultLayer", "groupAxes"].includes(k)) check((convertKnown[k] ?? 0) === (r.known[k] ?? 0), `点名的「${k}」转换时数 ${convertKnown[k] ?? 0}、核对时数 ${r.known[k] ?? 0}`);
   r.known.parts = nodes;
   return r;
 

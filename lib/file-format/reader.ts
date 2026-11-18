@@ -25,8 +25,8 @@ import { BlockFormatError, arraySpec, exactI64, guidText } from "./table-arrays.
 import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type CustomItem, type DecodedBlock } from "./custom.ts";
 import { declaredCustom, isDeclaredCustom, isReservedTableArray } from "./names.ts";
 import { fillOmitted, parseOmitted } from "./omitted.ts";
-import { EMPTY_LINKS, blockLinks, checkBlock, checkGeometryRefs, commonIndex, decodedView, definitionHomes, findOrphans, type BlockLinks, type ContractIssue, type OrphanAnswer } from "./rules.ts";
-import { checkGeometryBlock, guidArraysOf } from "./geometry-check.ts";
+import { EMPTY_LINKS, blockLinks, checkBlock, checkSlotCodes, commonIndex, slotCodesIn, decodedView, definitionHomes, findOrphans, type BlockLinks, type ContractIssue, type OrphanAnswer } from "./rules.ts";
+import { checkGeometryBlock, usedSlotCodes } from "./geometry-check.ts";
 import { columnStamp, stampOf, type Token } from "./stamps.ts";
 import { BlockMissingError, FileFormatError } from "./errors.ts";
 
@@ -183,6 +183,8 @@ export class ProjectReader {
   private readonly _index = new Map<string, string>();
   /** 每个定义的部件存在哪一块（所属定义的 GUID；rules.ts definitionHomes）。 */
   private readonly _homes: ReadonlyMap<string, string>;
+  /** common 里每个定义的槽的代号（rules.ts slotCodesIn）：查几何面上的代号用。 */
+  private readonly _slots: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<number>>>;
   private readonly _desk: string[] = [];
   private readonly _derived: string[] = [];
   /** 不认识的条目（存盘原样抄）。 */
@@ -210,6 +212,7 @@ export class ProjectReader {
     const v = decodedView(common.tables);
     for (const [g, k] of commonIndex(v)) this._index.set(g, k);
     this._homes = definitionHomes(v);
+    this._slots = slotCodesIn(v);
     this._customOf.set("common", brokenPersonRefs(common.items, v, personEntityRefs(common.decls), (g) => this.resolve(g)));
     for (const [tableName, kind] of Object.entries(BLOCK_OWNERS) as [keyof typeof BLOCK_OWNERS, Exclude<BlockKind, "common">][]) {
       const ent = v.num(tableName, "entity"), has = tableName === "definition" ? v.has(tableName, "file") : null;
@@ -347,11 +350,13 @@ export class ProjectReader {
   resolve(guid: string): string | null { return this._index.get(guid) ?? null; }
   /** 一个定义的部件存在哪一块：那一块所属定义的 GUID（自成一块的 = 它自己）。不是定义、没写对 = null。 */
   homeOf(definition: string): string | null { return this._homes.get(definition) ?? null; }
+  /** 一个定义在来源的 common 里的槽的代号（库里用：ProjectFile 还没装 common 时查几何）。 */
+  _slotsOf(definition: string): ReadonlyMap<string, ReadonlySet<number>> | undefined { return this._slots.get(definition); }
 
-  /** 一块用到了外面的谁。没读过名单 = null。 */
+  /** 一块用到了外面的谁。没读过名单 = null。几何的块、贴图的块不指着外面（施工单第十八节），不用读。 */
   linksOf(id: BlockId): BlockLinks | null {
     const b = this.block(id);
-    if (b.kind === "texture") return EMPTY_LINKS;
+    if (b.kind === "texture" || b.kind === "geometry") return EMPTY_LINKS;
     if (b.kind === "common") return (this._commonLinks ??= blockLinks(decodedView(this._common.tables), "common"));
     return this._scanned.get(id) ?? null;
   }
@@ -376,14 +381,14 @@ export class ProjectReader {
 
   /** 孤儿（契约第四稿第七节第 7 条；rules.ts findOrphans）。还有没读过名单的块 = complete false、名单空（先 scanUses）。 */
   orphans(): OrphanAnswer {
-    const parts: BlockLinks[] = [], geo = new Map<string, ReadonlySet<string>>();
+    const parts: BlockLinks[] = [];
     for (const b of this.blocks()) {
-      if (b.kind === "common" || b.kind === "texture") continue;
+      if (b.kind !== "parts") continue;
       const l = this.linksOf(b.id);
       if (!l) return { complete: false, orphans: [] };
-      if (b.kind === "parts") parts.push(l); else geo.set(b.owner!, l.outgoing);
+      parts.push(l);
     }
-    return { complete: true, orphans: findOrphans(decodedView(this._common.tables), parts, geo) };
+    return { complete: true, orphans: findOrphans(decodedView(this._common.tables), parts) };
   }
 
   // ───────────── 桌面、派生 ─────────────
@@ -447,16 +452,16 @@ export class ProjectReader {
   }
   /** 读过名单的话，这一块用到了谁。 */
   _scannedLinks(id: BlockId): BlockLinks | null { return this._scanned.get(id) ?? null; }
-  /** 读这几块的名单（没读过的；common、贴图不读）。 */
+  /** 读这几块的名单（没读过的存部件的块；common、几何、贴图不读）。 */
   async _scanIds(ids: readonly BlockId[]): Promise<ScanStats> {
     const t0 = performance.now();
     const s0 = this.readStats();
     let n = 0;
     for (const id of ids) {
       const b = this.block(id);
-      if (b.kind === "common" || b.kind === "texture" || this._scanned.has(id)) continue;
+      if (b.kind !== "parts" || this._scanned.has(id)) continue;
       if (!b.inFile) throw new BlockMissingError(id, b.kind, b.path);
-      this._scanned.set(id, b.kind === "parts" ? await this._partLinks(id) : await this._geometryLinks(id));
+      this._scanned.set(id, await this._partLinks(id));
       n++;
     }
     const s1 = this.readStats();
@@ -497,8 +502,9 @@ export class ProjectReader {
       issues = checkGeometryBlock(bytes, this._geo(id)).map((i) => ({ code: "geometry-structure" as const, block: id, detail: `${i.array}: ${i.detail}` }));
       let h: SafeHeader | null = null;
       try { h = parseHeader(bytes, bytes.length); this._customOf.set(id, geometryCustomItems(h, this._geo(id), id)); } catch { this._unreadable.add(id); }   // 头读不懂：checkGeometryBlock 已经记成毛病
-      // 刀 5 丙（edited by Claude Opus 5.5 2026-11-17）：材质槽指着的种类（第七节第 8 条）；结构不过的不再往下看
-      if (h && !issues.length) issues.push(...checkGeometryRefs(id, this._fileBlocks.get(id)?.owner, geometryGuids(h, bytes, this._geo(id)), (g) => this.resolve(g)));
+      // 面上的槽的代号在那个定义的槽里（施工单第十八节第 4 条，edited by Claude Opus 5.5 2026-11-18）；结构不过的不再往下看
+      const owner = this._fileBlocks.get(id)?.owner;
+      if (h && !issues.length) issues.push(...checkSlotCodes(id, owner, usedSlotCodes(bytes, this._geo(id)), owner === undefined ? undefined : this._slots.get(owner)));
     }
     this._record(id, issues);
     return bytes;
@@ -585,12 +591,6 @@ export class ProjectReader {
     }
     return { outgoing, places, layers };
   }
-  /** 一份几何用到了外面的谁：它的 `<T>.guid` 数组（排在最前面，只解开头）。 */
-  private async _geometryLinks(id: BlockId): Promise<BlockLinks> {
-    const geo = this._geo(id);
-    const { header, bytes } = await this._head(id, (h) => guidArraysOf(h, geo).map((a) => a.name));
-    return guidLinks(header, bytes, geo);
-  }
 }
 
 // ───────────── 两条路共用的小工具（库里用）─────────────
@@ -666,21 +666,6 @@ export function takeRawArrays(id: string, header: SafeHeader, bytes: Uint8Array,
     out.set(n, { dtype: a.dtype, shape: a.shape, raw, token: tokenOf(n) });
   }
   return out;
-}
-
-/** 一份几何里每个程序的 `<T>.guid` 数组（kind = definition.kind）：T 和逐行的 GUID。bytes 只要解到这几个数组的结尾。名单和查种类共用这一份读法。 */
-export function geometryGuids(h: SafeHeader, bytes: Uint8Array, kind: string | null): { table: string; guids: string[] }[] {
-  return guidArraysOf(h, kind).map((a) => {
-    const d = tensorAt(bytes, h, a.name).data as Uint8Array, guids: string[] = [];
-    for (let i = 0; i < d.length; i += 16) guids.push(guidText(d, i));
-    return { table: a.name.slice(0, a.name.indexOf(".")), guids };
-  });
-}
-/** 几何的名单：每个程序的 `<T>.guid` 里的 GUID（kind = definition.kind）。 */
-export function guidLinks(h: SafeHeader, bytes: Uint8Array, kind: string | null): BlockLinks {
-  const out = new Set<string>();
-  for (const a of geometryGuids(h, bytes, kind)) for (const g of a.guids) out.add(g);
-  return { outgoing: out, places: EMPTY_LINKS.places, layers: EMPTY_LINKS.layers };
 }
 
 /** 清单里不认识的一个键 → 名单的一项。 */

@@ -38,6 +38,8 @@ export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
   padding: "a U8 array of zeros named padding only aligns what follows; readers ignore it",
   folders: "workpiece/ holds the work; workbench/ holds the editor's state; derived/ holds caches computed from the work and may be dropped",
   external_file: "external_file.path is relative, with forward slashes, to the nearest folder holding a .catsupproject file, looking first in the folder this file is in and then outwards; with none, to the folder this file is in; each leading .. is one folder further out",
+  slot_code: "face.material_index and face.uv_set in a geometry block are codes, not row numbers: the slot is the row of material_slot / layout_slot in workpiece/common.safetensors whose entity is this geometry's definition and whose code equals the value; a code with no such row is a problem",
+  listing: "a table marked as a listing (material_slot, layout_slot, guide_line, guide_point, guide_circle, guide_sphere) may hold many rows for one entity; any other table holds at most one",
   layer: "a part without in_layer takes the layer of the part it is shown inside; none written all the way out = on no layer; there is no default layer",
 });
 

@@ -9,9 +9,12 @@
 // · 有毛病不拒读（第二十八节第 3 条）：这里只列出来，拿去怎么办归调的人。
 // 第 3 集刀 1a（edited by Claude Opus 5.5 2026-11-18；契约第十一节第 3、8 条）：foreign、copied_from 换成来历表 imports；从别处来的东西在代码里叫 alien，
 //   种类写 "alien:<as>"；来历表的几条规矩在 commonChecks。
+// 明细（edited by Claude Opus 5.5 2026-11-18；施工单第十八节）：声明上带 listing 的表一样东西可以很多行，不算 duplicate-property；
+//   材质槽、排法槽同一个定义里代号不重（slot-code-twice）；几何的面上写的代号在那个定义的槽里找不到 = slot-code-missing（checkSlotCodes）。
+//   几何的块不再指着外面：「一块用到了外面的谁」只从表里来，孤儿也只顺着表走。
 // 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts），只 import 本目录的 schema.ts、paths.ts、table-arrays.ts。
 
-import { ALIEN_AS, PROPERTY_TABLES, DEFINITION_KINDS, GEOMETRY_KINDS, GEOMETRY_REF_TARGETS, ON_DEFINITION_ONLY, ON_GEOMETRY_ONLY, PART_TABLES, REF_TARGETS, RESOURCE_TABLES, TAKE_MODES, type SchemaGrid } from "./schema.ts";
+import { ALIEN_AS, LISTING_TABLES, PROPERTY_TABLES, DEFINITION_KINDS, GEOMETRY_KINDS, ON_DEFINITION_ONLY, ON_GEOMETRY_ONLY, PART_TABLES, REF_TARGETS, RESOURCE_TABLES, SLOT_TABLES, TAKE_MODES, type SchemaGrid } from "./schema.ts";
 import { BLOCK_OWNERS, COMMON_PATH, externalPathProblem, pathProblem, type BlockId } from "./paths.ts";
 import type { PlainTable } from "./table-arrays.ts";
 
@@ -58,7 +61,7 @@ export interface ContractIssue {
     | "alien-as" | "import-how" | "import-columns" | "import-role" | "imports-outside-common" | "embed-without-content"
     | "rotation-angle" | "rotation-axis" | "rotation-180-sign" | "scale-zero" | "scale-negative"
     | "position-not-integer" | "file-path" | "block-missing" | "block-without-resource" | "duplicate-guid"
-    | "geometry-structure" | "block-format" | "loaded-mismatch";
+    | "geometry-structure" | "block-format" | "loaded-mismatch" | "slot-code-twice" | "slot-code-missing";
   /** 哪一块（paths.ts 的块的身份）。 */
   readonly block: BlockId;
   /** 说的是哪个身份（GUID）；整块的事没有。 */
@@ -88,31 +91,36 @@ export interface BlockCheckContext {
 const RESOURCE_SET = new Set<string>(RESOURCE_TABLES);
 const PART_SET = new Set<string>(PART_TABLES);
 const GEOMETRY_SET = new Set<string>(GEOMETRY_KINDS);
-const PROPERTY_NAMES = PROPERTY_TABLES.map((t) => t.name);
+/** 身份的表以外的每一张：属性和明细（施工单第十八节）。 */
+const DATA_TABLES = [...PROPERTY_TABLES, ...LISTING_TABLES];
+const TABLE_NAMES = DATA_TABLES.map((t) => t.name);
+/** 声明上开着明细开关的表（schema.ts SchemaTable.listing）：一样东西可以很多行。 */
+const LISTING_SET = new Set(DATA_TABLES.filter((t) => t.listing).map((t) => t.name));
 /** 每张表里除了 entity 以外的引用列：`<表>.<列>`。 */
-const REF_COLS: readonly { table: string; col: string; optional: boolean }[] = PROPERTY_TABLES.flatMap((t) =>
+const REF_COLS: readonly { table: string; col: string; optional: boolean }[] = DATA_TABLES.flatMap((t) =>
   t.columns.filter((c) => c.ref !== undefined && c.name !== "entity").map((c) => ({ table: t.name, col: c.name, optional: !!c.optional })));
 /** 带 file 那一格的表（块的路径）。definition.file 带 .has（空的定义没有几何的块）。 */
 const FILE_TABLES = Object.keys(BLOCK_OWNERS) as (keyof typeof BLOCK_OWNERS)[];
 
-/** 每个实体带了哪些表（表名 → 那张表里的行）。 */
+/** 每个实体带了哪些表（表名 → 那张表里的行）。明细也在里面（只记第一行：带不带）。 */
 export interface PropertyIndex {
-  /** 表 → 实体行 → 那张表里的行（-1 = 没有）。 */
+  /** 表 → 实体行 → 那张表里的（第一）行（-1 = 没有）。 */
   readonly first: ReadonlyMap<string, Int32Array>;
+  /** 属性表里同一个实体第二行起（明细不算）。 */
   readonly dupes: readonly { table: string; entity: number }[];
 }
 
 export function propertyIndex(v: BlockView): PropertyIndex {
   const n = v.size("entity");
   const first = new Map<string, Int32Array>(), dupes: { table: string; entity: number }[] = [];
-  for (const tableName of PROPERTY_NAMES) {
-    const m = new Int32Array(n).fill(-1);
+  for (const tableName of TABLE_NAMES) {
+    const m = new Int32Array(n).fill(-1), many = LISTING_SET.has(tableName);
     const ent = v.num(tableName, "entity");
     for (const r of v.rows(tableName)) {
       const e = ent[r];
       if (e < 0 || e >= n) continue;   // 行号出界归 lib/undo-tables 的自检（dangling-ref）
-      if (m[e] >= 0) dupes.push({ table: tableName, entity: e });
-      else m[e] = r;
+      if (m[e] < 0) m[e] = r;
+      else if (!many) dupes.push({ table: tableName, entity: e });
     }
     first.set(tableName, m);
   }
@@ -192,7 +200,7 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
   for (const d of ix.dupes) push("duplicate-property", d.entity, `${d.table} appears twice on this entity`);
   // 每个实体的角色
   for (const e of v.rows("entity")) {
-    const tables = PROPERTY_NAMES.filter((c) => hasProp(ix, c, e));
+    const tables = TABLE_NAMES.filter((c) => hasProp(ix, c, e));
     if (v.absent(e)) { if (tables.length) push("absent-with-properties", e, `an absent row carries ${tables.join(", ")}; it only holds a GUID`); continue; }
     const res = tables.filter((c) => RESOURCE_SET.has(c));
     if (res.length > 1) push("two-resources", e, `carries ${res.join(" and ")}; an entity is at most one kind of resource`);
@@ -230,6 +238,17 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
       const k = kindOfRow(vals[r]);
       if (k === null) continue;   // 断的引用：不是问题
       if (!fits(want, vals[r])) push("target-kind", ent[r], `${rc.table}.${rc.col} points at ${v.guid(vals[r])}, which is ${k === "other" ? "not a resource" : `a ${k}`}; it should be ${want.join(" or ")}`);
+    }
+  }
+  // 槽的代号同一个定义里不重（施工单第十八节第 4 条）
+  for (const { table: t } of SLOT_TABLES) {
+    const ent = v.num(t, "entity"), code = v.num(t, "code"), seen = new Map<number, Set<number>>(), told = new Set<string>();
+    for (const r of v.rows(t)) {
+      let s = seen.get(ent[r]);
+      if (!s) { s = new Set(); seen.set(ent[r], s); }
+      if (!s.has(code[r])) { s.add(code[r]); continue; }
+      const k = `${ent[r]}:${code[r]}`;
+      if (!told.has(k)) { told.add(k); push("slot-code-twice", ent[r], `${t} has code ${code[r]} twice on this definition; a face's code must name one slot`); }
     }
   }
   // 摆放只有一种写法（第二节）
@@ -361,21 +380,36 @@ function partsChecks(v: BlockView, ctx: BlockCheckContext, push: (code: Contract
 // ───────────── 块和块之间：一块用到了外面的谁 ─────────────
 
 /**
- * 一份几何指着外面的 GUID 对不对（第七节第 8 条；刀 5 丙，edited by Claude Opus 5.5 2026-11-17）：每个程序的 `<T>.guid` 数组里的 GUID
- * 在 common 里该是 GEOMETRY_REF_TARGETS[T] 里的一种（材质槽 = 材质或 as 是材质的外来的资源；排法的槽 = 排法）。
- * 断的（common 里没有）不是问题；T 不在表里的不查。数组由调的人从块里取好递进来（reader.ts geometryGuids），这里不碰字节。
- * entity = 这份几何所属的定义。
+ * common 里每个定义的槽的代号（施工单第十八节）：定义的 GUID → 槽的明细（material_slot / layout_slot）→ 代号。占位行（不住在 common 的）不算。
+ * checkSlotCodes 拿它对几何的面上写着的代号。
  */
-export function checkGeometryRefs(block: BlockId, owner: string | undefined, arrays: readonly { readonly table: string; readonly guids: readonly string[] }[], resolve: ResolveKind): ContractIssue[] {
+export function slotCodesIn(v: BlockView): Map<string, Map<string, Set<number>>> {
+  const out = new Map<string, Map<string, Set<number>>>();
+  for (const { table: t } of SLOT_TABLES) {
+    const ent = v.num(t, "entity"), code = v.num(t, "code");
+    for (const r of v.rows(t)) {
+      if (v.absent(ent[r])) continue;
+      const g = v.guid(ent[r]);
+      let m = out.get(g); if (!m) { m = new Map(); out.set(g, m); }
+      let s = m.get(t); if (!s) { s = new Set(); m.set(t, s); }
+      s.add(code[r]);
+    }
+  }
+  return out;
+}
+
+/**
+ * 一份几何的面上写着的槽的代号，在它所属的定义的槽里找不找得到（施工单第十八节第 4 条；小弟提的是「毛病」，统筹定）：
+ * used = geometry-check.ts usedSlotCodes 的结果（面上的数组 → 出现过的代号），slotsOf = 这个定义在 common 里的槽（slotCodesIn）。
+ * 找不到 = slot-code-missing，每个数组报一次、点名前几个代号。数组 → 哪张槽的明细照 schema.ts SLOT_TABLES。
+ */
+export function checkSlotCodes(block: BlockId, owner: string | undefined, used: ReadonlyMap<string, ReadonlySet<number>>, slots: ReadonlyMap<string, ReadonlySet<number>> | undefined): ContractIssue[] {
   const out: ContractIssue[] = [];
-  for (const a of arrays) {
-    const want = GEOMETRY_REF_TARGETS[a.table];
-    if (!want) continue;
-    a.guids.forEach((g, i) => {
-      const k = resolve(g);
-      if (k === null || want.includes(k)) return;
-      out.push({ code: "target-kind", block, entity: owner, detail: `${a.table}.guid row ${i} points at ${g}, which is ${k === "other" ? "not a resource" : `a ${k}`}; it should be ${want.join(" or ")}` });
-    });
+  for (const [array, codes] of used) {
+    const t = SLOT_TABLES.find((x) => x.faces === array)?.table ?? array, have = slots?.get(t);
+    const missing = [...codes].filter((c) => !have?.has(c)).sort((x, y) => x - y);
+    if (!missing.length) continue;
+    out.push({ code: "slot-code-missing", block, entity: owner, detail: `${array} uses code${missing.length > 1 ? "s" : ""} ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? ", …" : ""}, which ${missing.length > 1 ? "are" : "is"} not in this definition's ${t} (a code without its slot row)` });
   }
   return out;
 }
@@ -383,7 +417,8 @@ export function checkGeometryRefs(block: BlockId, owner: string | undefined, arr
 export interface BlockLinks {
   /**
    * 这一块用到了谁（usersOf 数的就是它）：存部件的块 = 占位行里有人指着的 GUID，不含只经 part.in 指着的（那是「在它里面」，不是用它；
-   * 施工单第四十节第 8 处：分开摆它的和在它里面的）；common = 本块的引用指着的（也算住在本块的）；几何 = 它的 GUID 数组。
+   * 施工单第四十节第 8 处：分开摆它的和在它里面的）；common = 本块的引用指着的（也算住在本块的，材质槽、排法槽的明细在这里）；
+   * 几何 = 空（几何的块不指着外面，施工单第十八节）。
    */
   readonly outgoing: ReadonlySet<string>;
   /** 存部件的块：在哪个定义里（part.in）→ 摆着哪些（part.of）。key 就是这一块存着谁的部件。别的块 = 空。 */
@@ -472,11 +507,12 @@ export interface OrphanAnswer {
 /**
  * 孤儿 = 从带 scene 的定义和素材架上的东西出发，顺着程序认识的每一种引用都走不到的资源（第七节第 7 条）。
  * 走的引用：common 里每一张表的引用列（材质用的贴图、贴图的排法、来历指着的外面的文件、lives_in……），
- * 一个定义里面的部件摆着谁、在哪一层（parts：各块存部件的块的 blockLinks），一个定义的几何用着的 GUID（geometryUses：定义 → 它几何那一块的 outgoing）。
+ * 一个定义里面的部件摆着谁、在哪一层（parts：各块存部件的块的 blockLinks）。定义的几何用着的材质、排法是 common 里槽的明细（entity = 那个定义），
+ * 和别的引用列一样走（施工单第十八节：几何的块不再指着外面）。
  * 来历表的 remote_guid 不是引用（只是一栏 GUID），不算用着（以前的 copied_from 同样）；人的引用不算。外面的文件（external_file）不是资源，走不到也报，人自己清。
  * alien 没人用、也没上架 = 孤儿，种类报 "alien"（定稿 3.7）。
  */
-export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>, geometryUses: ReadonlyMap<string, ReadonlySet<string>>): Orphan[] {
+export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>): Orphan[] {
   const ix = propertyIndex(common);
   const edges = new Map<string, Set<string>>();
   for (const rc of REF_COLS) {
@@ -484,7 +520,6 @@ export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>, geom
     for (const r of common.rows(rc.table)) if (!has || has[r] === 1) addTo(edges, common.guid(ent[r]), common.guid(vals[r]));
   }
   for (const l of parts) { for (const [k, s] of l.places) for (const x of s) addTo(edges, k, x); for (const [k, s] of l.layers) for (const x of s) addTo(edges, k, x); }
-  for (const [k, s] of geometryUses) for (const x of s) addTo(edges, k, x);
   const roots: string[] = [];
   const sEnt = common.num("scene", "entity");
   for (const r of common.rows("scene")) if (!common.absent(sEnt[r]) && hasProp(ix, "definition", sEnt[r])) roots.push(common.guid(sEnt[r]));
