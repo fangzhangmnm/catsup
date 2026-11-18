@@ -9,7 +9,7 @@
 // · 有毛病不拒读（第二十八节第 3 条）：这里只列出来，拿去怎么办归调的人。
 // 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts），只 import 本目录的 schema.ts、paths.ts、table-arrays.ts。
 
-import { COMPONENT_TABLES, DEFINITION_KINDS, FOREIGN_AS, GEOMETRY_KINDS, ON_DEFINITION_ONLY, ON_GEOMETRY_ONLY, PART_COMPONENTS, PLACEMENT_COMPONENTS, REF_TARGETS, RESOURCE_COMPONENTS, type SchemaGrid } from "./schema.ts";
+import { COMPONENT_TABLES, DEFINITION_KINDS, FOREIGN_AS, GEOMETRY_KINDS, GEOMETRY_REF_TARGETS, ON_DEFINITION_ONLY, ON_GEOMETRY_ONLY, PART_COMPONENTS, REF_TARGETS, RESOURCE_COMPONENTS, type SchemaGrid } from "./schema.ts";
 import { BLOCK_OWNERS, COMMON_PATH, externalPathProblem, pathProblem, type BlockId } from "./paths.ts";
 import type { PlainTable } from "./table-arrays.ts";
 
@@ -50,7 +50,7 @@ export function decodedView(tables: ReadonlyMap<string, PlainTable>): BlockView 
 
 export interface ContractIssue {
   readonly code:
-    | "absent-with-components" | "duplicate-component" | "two-resources" | "resource-outside-common" | "resource-with-placement"
+    | "absent-with-components" | "duplicate-component" | "two-resources" | "resource-outside-common" | "resource-with-part-table"
     | "part-table-in-common" | "not-a-part" | "target-kind" | "on-definition-only" | "on-geometry-only" | "definition-kind" | "definition-file"
     | "definition-home" | "lives-in-target" | "part-home" | "definition-cycle" | "foreign-as" | "external-path"
     | "rotation-angle" | "rotation-axis" | "rotation-180-sign" | "scale-zero" | "scale-negative"
@@ -83,7 +83,6 @@ export interface BlockCheckContext {
 }
 
 const RESOURCE_SET = new Set<string>(RESOURCE_COMPONENTS);
-const PLACEMENT_SET = new Set<string>(PLACEMENT_COMPONENTS);
 const PART_SET = new Set<string>(PART_COMPONENTS);
 const GEOMETRY_SET = new Set<string>(GEOMETRY_KINDS);
 const COMP_NAMES = COMPONENT_TABLES.map((t) => t.name);
@@ -180,7 +179,8 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
     const res = comps.filter((c) => RESOURCE_SET.has(c));
     if (res.length > 1) push("two-resources", e, `carries ${res.join(" and ")}; an entity is at most one kind of resource`);
     if (res.length && ctx.kind !== "common") push("resource-outside-common", e, `${res.join(", ")} only lives in ${COMMON_PATH}`);
-    if (res.length) { const bad = comps.filter((c) => PLACEMENT_SET.has(c)); if (bad.length) push("resource-with-placement", e, `a ${res[0]} carries ${bad.join(", ")}; only a part is placed`); }
+    // 第七节第 2 条（刀 5 丙改）：位置、旋转、缩放、part、in_layer、locked、hidden 只挂在部件上，资源一样都不带
+    if (res.length) { const bad = comps.filter((c) => PART_SET.has(c)); if (bad.length) push("resource-with-part-table", e, `a ${res[0]} carries ${bad.join(", ")}; these only go on a part`); }
     if (ctx.kind === "common" && !res.length) { const bad = comps.filter((c) => PART_SET.has(c)); if (bad.length) push("part-table-in-common", e, `carries ${bad.join(", ")} in ${COMMON_PATH}; parts live in a block of parts`); }
     if (ctx.kind === "parts" && !res.length && !hasComp(ix, "part", e)) push("not-a-part", e, `lives in this block of parts but is not a part (no part row); everything living here is a part`);
     const isDef = hasComp(ix, "definition", e);
@@ -309,6 +309,26 @@ function partsChecks(v: BlockView, ctx: BlockCheckContext, push: (code: Contract
 }
 
 // ───────────── 块和块之间：一块用到了外面的谁 ─────────────
+
+/**
+ * 一份几何指着外面的 GUID 对不对（第七节第 8 条；刀 5 丙，edited by Claude Opus 5.5 2026-11-17）：每个程序的 `<T>.guid` 数组里的 GUID
+ * 在 common 里该是 GEOMETRY_REF_TARGETS[T] 里的一种（材质槽 = 材质或 as 是材质的外来的资源；排法的槽 = 排法）。
+ * 断的（common 里没有）不是问题；T 不在表里的不查。数组由调的人从块里取好递进来（reader.ts geometryGuids），这里不碰字节。
+ * entity = 这份几何所属的定义。
+ */
+export function checkGeometryRefs(block: BlockId, owner: string | undefined, arrays: readonly { readonly table: string; readonly guids: readonly string[] }[], resolve: ResolveKind): ContractIssue[] {
+  const out: ContractIssue[] = [];
+  for (const a of arrays) {
+    const want = GEOMETRY_REF_TARGETS[a.table];
+    if (!want) continue;
+    a.guids.forEach((g, i) => {
+      const k = resolve(g);
+      if (k === null || want.includes(k)) return;
+      out.push({ code: "target-kind", block, entity: owner, detail: `${a.table}.guid row ${i} points at ${g}, which is ${k === "other" ? "not a resource" : `a ${k}`}; it should be ${want.join(" or ")}` });
+    });
+  }
+  return out;
+}
 
 export interface BlockLinks {
   /**

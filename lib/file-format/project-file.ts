@@ -34,12 +34,12 @@ import { allCols, arraySpec, splitMeta } from "./table-arrays.ts";
 import { customMayClash, encodeTablesBlock, ownershipConflicts } from "./block-codec.ts";
 import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type BlockCustom, type CustomColumnMeta, type CustomItem } from "./custom.ts";
 import { ENTITY_HOOK } from "./names.ts";
-import { EMPTY_LINKS, blockLinks, checkBlock, commonIndex, decodedView, definitionHomes, findCycles, findOrphans, mergePlaces, type BlockLinks, type BlockView, type ContractIssue, type HomeOf, type OrphanAnswer, type ResolveKind } from "./rules.ts";
+import { EMPTY_LINKS, blockLinks, checkBlock, checkGeometryRefs, commonIndex, decodedView, definitionHomes, findCycles, findOrphans, mergePlaces, type BlockLinks, type BlockView, type ContractIssue, type HomeOf, type OrphanAnswer, type ResolveKind } from "./rules.ts";
 import { checkGeometryBlock } from "./geometry-check.ts";
 import { parseStamp, stampOfBytes } from "./stamps.ts";
 import { AdoptMismatchError, BlockMissingError, ContractError, FileFormatError, NotLoadedError } from "./errors.ts";
 import {
-  NOT_LOADED, ProjectReader, asFileError, directoryOf, entryItem, guidLinks, manifestBytes, manifestItem, tableMine, takeArrays, takeRawArrays,
+  NOT_LOADED, ProjectReader, asFileError, directoryOf, entryItem, geometryGuids, guidLinks, manifestBytes, manifestItem, tableMine, takeArrays, takeRawArrays,
   type BlockInfo, type CustomListing, type Directory, type FileEvent, type ManifestKey, type ReadStats, type ScanStats, type Taken, type TakenRaw, type UsersAnswer,
 } from "./reader.ts";
 
@@ -870,7 +870,12 @@ export class ProjectFile {
       const id = workpieceId(p), b = live.get(id);
       if (!b || b.kind !== p.kind) { out.push({ code: "block-without-resource", block: id, detail: b ? `the block is a ${p.kind}, ${COMMON_PATH} says ${b.kind}` : `no resource in ${COMMON_PATH} has this block` }); continue; }
       if (p.kind === "common" || p.kind === "parts") out.push(...checkBlock(blockView(p), { block: id, kind: p.kind, owner: b.owner ?? undefined, resolve, home }));
-      else if (p.kind === "geometry") for (const i of checkGeometryBlock(p.bytes!, geo(b.id))) out.push({ code: "geometry-structure", block: id, detail: `${i.array}: ${i.detail}` });
+      else if (p.kind === "geometry") {
+        const gi = checkGeometryBlock(p.bytes!, geo(b.id));
+        for (const i of gi) out.push({ code: "geometry-structure", block: id, detail: `${i.array}: ${i.detail}` });
+        // 刀 5 丙：材质槽指着的种类（第七节第 8 条）；结构不过的不再往下看
+        if (!gi.length) out.push(...checkGeometryRefs(id, b.owner ?? undefined, geometryGuids(parseHeader(p.bytes!, p.bytes!.length), p.bytes!, geo(b.id)), resolve));
+      }
     }
     for (const b of bl) if (!b.loaded && !b.inFile && b.kind !== "common") out.push({ code: "block-missing", block: b.id, detail: `entry "${b.path}" is neither loaded nor in the source` });
     // 住在各块里的 GUID 不重（占位的不算）

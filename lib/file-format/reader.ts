@@ -25,7 +25,7 @@ import { BlockFormatError, arraySpec, exactI64, guidText } from "./table-arrays.
 import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type CustomItem, type DecodedBlock } from "./custom.ts";
 import { declaredCustom, isDeclaredCustom, isReservedTableArray } from "./names.ts";
 import { fillOmitted, parseOmitted } from "./omitted.ts";
-import { EMPTY_LINKS, blockLinks, checkBlock, commonIndex, decodedView, definitionHomes, findOrphans, type BlockLinks, type ContractIssue, type OrphanAnswer } from "./rules.ts";
+import { EMPTY_LINKS, blockLinks, checkBlock, checkGeometryRefs, commonIndex, decodedView, definitionHomes, findOrphans, type BlockLinks, type ContractIssue, type OrphanAnswer } from "./rules.ts";
 import { checkGeometryBlock, guidArraysOf } from "./geometry-check.ts";
 import { columnStamp, stampOf, type Token } from "./stamps.ts";
 import { BlockMissingError, FileFormatError } from "./errors.ts";
@@ -495,7 +495,10 @@ export class ProjectReader {
       }
     } else if (b.kind === "geometry") {
       issues = checkGeometryBlock(bytes, this._geo(id)).map((i) => ({ code: "geometry-structure" as const, block: id, detail: `${i.array}: ${i.detail}` }));
-      try { this._customOf.set(id, geometryCustomItems(parseHeader(bytes, bytes.length), this._geo(id), id)); } catch { this._unreadable.add(id); }   // 头读不懂：checkGeometryBlock 已经记成毛病
+      let h: SafeHeader | null = null;
+      try { h = parseHeader(bytes, bytes.length); this._customOf.set(id, geometryCustomItems(h, this._geo(id), id)); } catch { this._unreadable.add(id); }   // 头读不懂：checkGeometryBlock 已经记成毛病
+      // 刀 5 丙（edited by Claude Opus 5.5 2026-11-17）：材质槽指着的种类（第七节第 8 条）；结构不过的不再往下看
+      if (h && !issues.length) issues.push(...checkGeometryRefs(id, this._fileBlocks.get(id)?.owner, geometryGuids(h, bytes, this._geo(id)), (g) => this.resolve(g)));
     }
     this._record(id, issues);
     return bytes;
@@ -665,10 +668,18 @@ export function takeRawArrays(id: string, header: SafeHeader, bytes: Uint8Array,
   return out;
 }
 
-/** 几何的名单：每个程序的 `<T>.guid` 里的 GUID（kind = definition.kind）。bytes 只要解到这几个数组的结尾。 */
+/** 一份几何里每个程序的 `<T>.guid` 数组（kind = definition.kind）：T 和逐行的 GUID。bytes 只要解到这几个数组的结尾。名单和查种类共用这一份读法。 */
+export function geometryGuids(h: SafeHeader, bytes: Uint8Array, kind: string | null): { table: string; guids: string[] }[] {
+  return guidArraysOf(h, kind).map((a) => {
+    const d = tensorAt(bytes, h, a.name).data as Uint8Array, guids: string[] = [];
+    for (let i = 0; i < d.length; i += 16) guids.push(guidText(d, i));
+    return { table: a.name.slice(0, a.name.indexOf(".")), guids };
+  });
+}
+/** 几何的名单：每个程序的 `<T>.guid` 里的 GUID（kind = definition.kind）。 */
 export function guidLinks(h: SafeHeader, bytes: Uint8Array, kind: string | null): BlockLinks {
   const out = new Set<string>();
-  for (const a of guidArraysOf(h, kind)) { const d = tensorAt(bytes, h, a.name).data as Uint8Array; for (let i = 0; i < d.length; i += 16) out.add(guidText(d, i)); }
+  for (const a of geometryGuids(h, bytes, kind)) for (const g of a.guids) out.add(g);
   return { outgoing: out, places: EMPTY_LINKS.places, layers: EMPTY_LINKS.layers };
 }
 

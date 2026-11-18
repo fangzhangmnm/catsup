@@ -54,10 +54,11 @@ const comp = (name: string, cols: readonly SchemaColumn[]): SchemaTable => Objec
 /** 身份的表（代码里叫 entity）：只有 GUID 和「不住在这一块」。 */
 export const ENTITY_TABLE: SchemaTable = Object.freeze({ name: "entity", guid: true, columns: Object.freeze([{ name: "absent", type: "bool" } as SchemaColumn]) });
 
-/** 存部件的块里用的（第四节「部件用的」）。在 common 里出现 = 毛病。 */
+/**
+ * 只挂在部件上的（第四节「部件用的」、第七节第 2 条）：资源（含定义）一样都不许带，在 common 里出现 = 毛病。
+ * 刀 5 丙（edited by Claude Opus 5.5 2026-11-17；施工单第四十五节第 3 条）：in_layer、locked、hidden 和位置一样，资源带了也算毛病；以前另有一份只含位置的名单，并掉了。
+ */
 export const PART_COMPONENTS = Object.freeze(["part", "position", "rotation", "scale", "in_layer", "locked", "hidden"] as const);
-/** 摆放：资源（含定义）不许带（第七节第 2 条）。 */
-export const PLACEMENT_COMPONENTS = Object.freeze(["part", "position", "rotation", "scale"] as const);
 /** 资源类的（第七节第 1 条）：一个身份最多带一种，只在 common。script 这一刀不建。 */
 export const RESOURCE_COMPONENTS = Object.freeze(["definition", "material", "layer", "texture", "uv_layout", "foreign"] as const);
 /** 只挂在定义上（第七节第 5 条）。 */
@@ -121,17 +122,28 @@ export const BLOCK_TABLES: readonly SchemaTable[] = Object.freeze([ENTITY_TABLE,
 /**
  * 引用列指着的东西该是什么（第七节第 3 条等）：可以是哪几种。"foreign:<as>" = as 是那一种的外来的资源。
  * 指着不是资源的表（文件夹、外面的文件）的，看那个身份带不带那张表。
+ * 第七节第 8 条（刀 5 丙，施工单第四十五节第 1 条）：用定义、材质、贴图的地方都收 as 对得上的外来的资源（部件摆的定义、材质用的贴图；
+ * 材质槽在 GEOMETRY_REF_TARGETS）。part.in、lives_in 说的是住在本文件哪个定义里，不是用它，只收本文件的定义。
  */
 export const REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   "part.in": Object.freeze(["definition"]),
   "part.of": Object.freeze(["definition", "foreign:definition"]),
   "lives_in.block": Object.freeze(["definition"]),
   "in_layer.layer": Object.freeze(["layer"]),
-  "material.color_texture": Object.freeze(["texture"]),
+  "material.color_texture": Object.freeze(["texture", "foreign:texture"]),
   "texture.uv_layout": Object.freeze(["uv_layout"]),
   "foreign.link": Object.freeze(["external_file"]),
   "shelf_folder.parent_folder": Object.freeze(["shelf_folder"]),
   "shelf_item.folder": Object.freeze(["shelf_folder"]),
+});
+
+/**
+ * 几何的块里程序的 `<T>.guid` 数组指着的东西该是什么（第七节第 8 条；刀 5 丙，edited by Claude Opus 5.5 2026-11-17）：key 是 T。
+ * 材质槽收材质和 as 是材质的外来的资源；排法的槽收排法。不在这里的 `<T>.guid` 不查种类。断的（common 里没有这个 GUID）不是问题。
+ */
+export const GEOMETRY_REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  material_slot: Object.freeze(["material", "foreign:material"]),
+  layout_slot: Object.freeze(["uv_layout"]),
 });
 
 /** 有几何的定义的种类（几何的块里哪些名字是保留的跟着它）。 */

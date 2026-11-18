@@ -10,15 +10,16 @@
 //   城   = 3000 份小几何、40 张图、40 个材质、一个场景那一块 2 万个部件（200 个组 = 空的定义，场景里各摆一次；19800 个部件摆着几何，
 //          在场景里或随机一个组里）。
 //   刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：照契约第四稿换成定义 + 部件；几何的定义和组都住在场景那一块，所以部件只有一块，
-//   和以前「一棵树」可比（以前组是树里的物体、物体挂在组下面；现在组是定义、组里的部件写着 in = 那个组）。下文「树」= 存部件的那一块。
+//   和以前「一棵树」可比（以前组是树里的物体、物体挂在组下面；现在组是定义、组里的部件写着 in = 那个组）。
+//   刀 5 丙：输出里的「树」都改叫存部件的块（施工单第四十五节）。
 // 量的：
 //   ① 全部存一次多久、多大；② 只打开（读清单 + common）读了多少；
-//   ③ 把所有块的名单读一遍（scanUses）多久、读了多少字节，按树和几何分开（第二段甲起名单的数组排在每块最前面，只解开头）；
+//   ③ 把所有块的名单读一遍（scanUses）多久、读了多少字节，按存部件的块和几何分开（第二段甲起名单的数组排在每块最前面，只解开头）；
 //   ④ 只改一份小几何再存：多久、重新编码了几块、原样抄了几块；
-//   ⑤ 只改树里一个物体再存：树要重新编码，存盘时照读的时候那样解开、跑契约的自检（第二十节第 4 条）——这一遍的代价。
+//   ⑤ 只改一个部件再存：存部件的块要重新编码，存盘时照读的时候那样解开、跑契约的自检（第二十节第 4 条）——这一遍的代价。
 //   ⑥（第二段乙后一半，edited by Claude Opus 5.5 2026-11-17）存盘卡住多久：去处每写一段让出一次（像真的硬盘那样），量存盘期间
 //      两次让出之间最长的一段（= 界面卡住的最长一下）和 save() 自己同步跑的那一截（编码 + 契约自检，第二十七节第 9 条要报的）。
-//   ⑦ 只读地取树的一列：第一次取要把整棵树解开查一遍规矩（第二十八节），多读的字节和时间。
+//   ⑦ 只读地取存部件的块的一列：第一次取要把整块解开查一遍规矩（第二十八节），多读的字节和时间。
 
 import { ContractError, NAMES_FIRST, ProjectFile, decodeTablesBlock, encodeTablesBlock, stampOfBytes } from "../lib/file-format/index.ts";
 import type { Block } from "../lib/undo-tables/index.ts";
@@ -109,7 +110,7 @@ async function run(sp: Spec): Promise<void> {
     return { n, c: cs, u: us };
   };
   const tr = sizes("parts"), ge = sizes("geometry"), tx = sizes("texture"), co = sizes("common");
-  console.log(`① 全部存一次（编码 + 压缩每一块 + common 和树的契约自检）：${ms(saves[0])}；整个工程文件 ${kb(b0.length)}`);
+  console.log(`① 全部存一次（编码 + 压缩每一块 + common 和存部件的块的契约自检）：${ms(saves[0])}；整个工程文件 ${kb(b0.length)}`);
   console.log(`   打开后什么都不装再存（全部按段原样抄；没改过的块不看头、不解开，第三十三节）：${ms(saves[1])}、${ms(saves[2])}`);
   {
     // 同一份打开的文件、什么都不装，接连存两次（第三十三节第 8 条）：各多久、各读了多少（桌面条目先交回，不算进存盘）
@@ -124,7 +125,7 @@ async function run(sp: Spec): Promise<void> {
     }
     console.log(`   同一份文件什么都不装接连存两次：${rows.join("；")}`);
   }
-  console.log(`   common ${kb(co.c)}（解开 ${kb(co.u)}）· 树 ${tr.n} 棵 ${kb(tr.c)}（解开 ${kb(tr.u)}）· 几何 ${ge.n} 份 ${kb(ge.c)}（解开 ${kb(ge.u)}）· 图 ${tx.n} 张 ${kb(tx.c)}`);
+  console.log(`   common ${kb(co.c)}（解开 ${kb(co.u)}）· 存部件的块 ${tr.n} 块 ${kb(tr.c)}（解开 ${kb(tr.u)}）· 几何 ${ge.n} 份 ${kb(ge.c)}（解开 ${kb(ge.u)}）· 图 ${tx.n} 张 ${kb(tx.c)}`);
 
   // ② 只打开
   t = performance.now();
@@ -142,7 +143,7 @@ async function run(sp: Spec): Promise<void> {
   const r0 = runs[0];
   console.log(`③ 名单读一遍（scanUses，${r0.n} 块，只解每块的开头）：中位 ${ms(median(runs.map((x) => x.ms)))}（5 次 ${runs.map((x) => x.ms.toFixed(0)).join(" / ")} ms）`);
   console.log(`   读压过的 ${kb(r0.cr)}、解出 ${kb(r0.inf)}；这几块整块是压过的 ${kb(tr.c + ge.c)}、解开 ${kb(tr.u + ge.u)}（解出的占 ${pct(r0.inf, tr.u + ge.u)}）`);
-  // 只量树、只量几何各多少（把对方先装进来就不会再读）
+  // 只量存部件的块、只量几何各多少（把对方先装进来就不会再读）
   {
     const a = await openF(b0);
     for (const b of a.blocks()) if (b.kind === "geometry") await a.load(b.id);
@@ -150,7 +151,7 @@ async function run(sp: Spec): Promise<void> {
     const g2 = await openF(b0);
     await g2.load(partsBlock(scene));
     const rg = await g2.scanUses();
-    console.log(`   单量树：${ms(rt.ms)}（${rt.blocks} 块）读压过的 ${kb(rt.compressedRead)} / ${kb(tr.c)}、解出 ${kb(rt.inflated)} / ${kb(tr.u)}（${pct(rt.inflated, tr.u)}）`);
+    console.log(`   单量存部件的块：${ms(rt.ms)}（${rt.blocks} 块）读压过的 ${kb(rt.compressedRead)} / ${kb(tr.c)}、解出 ${kb(rt.inflated)} / ${kb(tr.u)}（${pct(rt.inflated, tr.u)}）`);
     console.log(`   单量几何：${ms(rg.ms)}（${rg.blocks} 块）读压过的 ${kb(rg.compressedRead)} / ${kb(ge.c)}、解出 ${kb(rg.inflated)} / ${kb(ge.u)}（${pct(rg.inflated, ge.u)}）`);
   }
   {
@@ -161,13 +162,13 @@ async function run(sp: Spec): Promise<void> {
     const te = a.table(partsBlock(scene), "entity"), ab = te.col("absent");
     let absent = 0, live = 0;
     for (let q = 0; q < te.end; q++) if (te.alive(q)) { if (ab[q]) absent++; else live++; }
-    console.log(`   树里 ${live} 个住在这里的实体、${absent} 行占位；名单用的数组一共 ${kb(nameBytes)}（entity.guid 是每个实体都有一行，不只占位的），整棵树解开 ${kb(tr.u)}`);
+    console.log(`   存部件的块里 ${live} 个部件（住在这里的实体）、${absent} 行占位；名单用的数组一共 ${kb(nameBytes)}（entity.guid 是每个实体都有一行，不只占位的），整块解开 ${kb(tr.u)}`);
   }
   {
     const a = await openF(b0);
     const hdr = await a.directory(partsBlock(scene));
     const names = hdr.arrays.map((x) => `${x.name}(${x.dtype})`);
-    console.log(`   树块里的数组顺序：${names.join("、")}`);
+    console.log(`   存部件的块里的数组顺序：${names.join("、")}`);
   }
 
   // ④ 只改一份小几何再存
@@ -185,7 +186,7 @@ async function run(sp: Spec): Promise<void> {
   }
   console.log(`④ 只改一份小几何再存：${res.map((x) => ms(x.ms)).join(" / ")}；新写 ${res[0].enc} 块、原样抄 ${res[0].copied} 块`);
 
-  // ⑤ 只改树里一个物体再存（树要重新编码 + 存盘时的契约自检）
+  // ⑤ 只改一个部件再存（存部件的块要重新编码 + 存盘时的契约自检）
   {
     const a = await openF(b0);
     await a.load(partsBlock(scene));
@@ -203,7 +204,7 @@ async function run(sp: Spec): Promise<void> {
       times.push(performance.now() - t);
       last = { enc: out.stats.encoded.length, copied: out.stats.copied.length };
     }
-    // 分开量：这棵树编码、压缩、解开（存盘时的契约自检先解开再查）；剩下的 ≈ 自检本身 + 写 zip
+    // 分开量：这一块编码、压缩、解开（存盘时的契约自检先解开再查）；剩下的 ≈ 自检本身 + 写 zip
     const tree = a.doc.block(partsBlock(scene))!;
     t = performance.now();
     const enc = encodeTablesBlockForScale(tree);
@@ -214,8 +215,8 @@ async function run(sp: Spec): Promise<void> {
     t = performance.now();
     decodeTablesBlock(enc, "scale", stampOfBytes(enc), partsBlock(scene));
     const tDec = performance.now() - t;
-    console.log(`⑤ 只改树里一个物体再存：${times.map(ms).join(" / ")}；重新编码 ${last.enc} 块、原样抄 ${last.copied}`);
-    console.log(`   这棵树（${kb(enc.length)}）编码 ${ms(tEnc)}、压缩 ${ms(tZip)}、为自检解开 ${ms(tDec)}；剩下的 ≈ 契约自检本身 + 写 zip`);
+    console.log(`⑤ 只改一个部件再存：${times.map(ms).join(" / ")}；重新编码 ${last.enc} 块、原样抄 ${last.copied}`);
+    console.log(`   存部件的块（${kb(enc.length)}）编码 ${ms(tEnc)}、压缩 ${ms(tZip)}、为自检解开 ${ms(tDec)}；剩下的 ≈ 契约自检本身 + 写 zip`);
 
     // ⑥ 存盘卡住多久：去处每写一段让出一次；量 save() 同步那一截 + 两次让出之间最长的一段
     const s = a.doc.begin({ name: "nudge" });
@@ -233,10 +234,10 @@ async function run(sp: Spec): Promise<void> {
     await p;
     const tAll = performance.now() - t;
     going = false; await watch;
-    console.log(`⑥ 存盘时界面卡住：save() 自己同步跑的一截（编码这棵树 + 契约自检）${ms(tSync)}；整个存盘 ${ms(tAll)}、期间最长一下没让出 ${ms(gapMax)}`);
+    console.log(`⑥ 存盘时界面卡住：save() 自己同步跑的一截（编码存部件的块 + 契约自检）${ms(tSync)}；整个存盘 ${ms(tAll)}、期间最长一下没让出 ${ms(gapMax)}`);
   }
 
-  // ⑦ 只读地取树的一列：第一次取 = 整棵树解开查规矩
+  // ⑦ 只读地取存部件的块的一列：第一次取 = 整块解开查规矩
   {
     const a = await ProjectFile.open(memorySource(b0), opts({ devChecks: false }));
     const s0 = a.readStats();
@@ -246,7 +247,7 @@ async function run(sp: Spec): Promise<void> {
     t = performance.now();
     await a.take(partsBlock(scene), ["position.xyz"]);
     const t2 = performance.now() - t;
-    console.log(`⑦ 锁着只读地取树的一列：第一次 ${ms(t1)}（查规矩多解开 ${kb(s1.checkInflated - s0.checkInflated)}，这一列本身另算）；第二次 ${ms(t2)}；毛病 ${a.issues().length} 条`);
+    console.log(`⑦ 锁着只读地取存部件的块的一列：第一次 ${ms(t1)}（查规矩多解开 ${kb(s1.checkInflated - s0.checkInflated)}，这一列本身另算）；第二次 ${ms(t2)}；毛病 ${a.issues().length} 条`);
   }
 }
 function pct(a: number, b: number): string { return b ? `${((a / b) * 100).toFixed(1)}%` : "—"; }
