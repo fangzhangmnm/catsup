@@ -140,7 +140,7 @@ describe("几何的块不指着外面；槽和参考线是 common 的明细（�
     eq(REF_TARGETS["layout_slot.uv_layout"].join(), "uv_layout");
   });
   it("面上写代号的数组在名单里（材质两种几何都有，排法只在网格里）", () => {
-    eq(SLOT_TABLES.map((x) => `${x.table}:${x.faces}:${(["mesh", "brep"] as const).filter((k) => GEOMETRY_ARRAYS[k].includes(x.faces)).join("+")}`).join(), "material_slot:face.material_index:mesh+brep,layout_slot:face.uv_set:mesh");
+    eq(SLOT_TABLES.map((x) => `${x.table}:${x.faces}:${(["mesh", "brep"] as const).filter((k) => GEOMETRY_ARRAYS[k].includes(x.faces)).join("+")}`).join(), "material_slot:face.material_slot:mesh+brep,layout_slot:face.layout_slot:mesh");
   });
   it("对照：名单里多一个往外指的，守卫点得出名字", () => {
     eq(outwardNames({ ...GEOMETRY_ARRAYS, brep: [...GEOMETRY_ARRAYS.brep, "material_slot.guid", "guide_line.direction"] }).join("、"), "brep material_slot.guid、brep guide_line.direction");

@@ -28,7 +28,7 @@
 
 import { Doc, LockedError, WORKBENCH_KIND, mintToken, type CommitProblem, type DocOptions, type Block, type LoadColumn, type LoadTable, type Numbers, type Step, type Table, type TableDecl, type Token } from "../undo-tables/index.ts";
 import { ZipReader, ZipWriter, parseHeader, type ByteSink, type ByteSource, type ZipCodec, type ZipEntryInfo } from "../binary-layout/index.ts";
-import { BLOCK_OWNERS, COMMON_BLOCK, COMMON_PATH, MANIFEST_PATH, SELF_COMPRESSED, THUMBNAIL_PATH, blockId, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockId, type BlockKind } from "./paths.ts";
+import { BLOCK_OWNERS, COMMON_BLOCK, COMMON_PATH, MANIFEST_PATH, SELF_COMPRESSED, THUMBNAIL_PATH, blockId, blockOwner, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockId, type BlockKind } from "./paths.ts";
 import { BLOCK_TABLES, DEFINITION_KINDS, GEOMETRY_KINDS, type SchemaTable } from "./schema.ts";
 import { allCols, arraySpec, splitMeta } from "./table-arrays.ts";
 import { customMayClash, encodeTablesBlock, ownershipConflicts } from "./block-codec.ts";
@@ -156,7 +156,7 @@ export class ProjectFile {
     this._mint = opts.mintGuid ?? (() => globalThis.crypto.randomUUID());
     this._src = null;
     // 落定那一步就查名字归谁（第三十九节第 5 处）：程序要写的名字撞上人带着的 = 这一步被拒，不留到存盘
-    this.doc = new Doc({ ...(opts.doc ?? {}), devChecks: !!opts.devChecks, commitCheck: (blocks) => this._namesCheck(blocks) });
+    this.doc = new Doc({ ...(opts.doc ?? {}), devChecks: !!opts.devChecks, commitCheck: (blocks) => [...this._namesCheck(blocks), ...this._slotCommitCheck(blocks)] });
     this._setSource(src);
     if (opts.devChecks) {
       this.doc.onChanges((c) => {
@@ -736,62 +736,67 @@ export class ProjectFile {
       if (this.doc.openStep) throw new FileFormatError(`save while a step is open (${this.doc.openStep.command.name}); commit or cancel it first`);
     } catch (e) { return Promise.reject(e); }
     this._saving = true;
-    // common 里少了槽、用着它的几何又没装：先把那几块面上的代号读出来（来源不会变，读过就记着），读完和拍快照在同一刻（施工单第十八节第 4 条）。
-    // 别的时候一步都不等：快照照旧拍在调 save 的这一刻。edited by Claude Opus 5.5 2026-11-18
-    if (this._codesToRead().length) {
-      return (async () => {
-        try {
-          for (let ids = this._codesToRead(); ids.length; ids = this._codesToRead()) await this._readCodes(ids);
-          const plan = this._planSave(opts);
-          return await this._writeSave(opts, plan);
-        } finally { this._saving = false; }
-      })();
-    }
     let plan: ReturnType<ProjectFile["_planSave"]>;
     try { plan = this._planSave(opts); } catch (e) { this._saving = false; return Promise.reject(e); }
     return this._writeSave(opts, plan).finally(() => { this._saving = false; });
   }
 
-  /** 来源里几何的块面上用到的槽的代号（键 = 块的身份 + 现在的种类）；_setSource 换来源时清掉。 */
-  private _srcCodes = new Map<string, ReadonlyMap<string, ReadonlySet<number>>>();
-  /** common 里一个定义的槽比来源里少了代号（有了才可能对不上；没少的，没装的几何照来源的样子还是对得上）。 */
-  private _slotsShrank(owner: string): boolean {
-    const was = this._src?._slotsOf(owner), now = this._slotsOf(owner);
-    if (!was) return false;
-    for (const [t, codes] of was) { const n = now?.get(t); for (const c of codes) if (!n?.has(c)) return true; }
-    return false;
+  // ───── 槽和面上的代号（施工单第十八节第 4 条、第二十一节；edited by Claude Opus 5.5 2026-11-18）─────
+  // 代号在几何的块里、槽在 common 里：两块之间的规矩。只用内存里有的东西查，同步、不读盘；落定前和存盘用同一个（_slotProblems）。
+  // 改一处会让没装的块对不上的，前置条件是先装那一块：在落定时拒，不拖到存盘，存盘路上也不先读。
+
+  /** 装着的几何面上用到的代号：按块记着，字节（记号）或种类变了才重算。 */
+  private readonly _usedCodes = new Map<BlockId, { readonly token: Token; readonly kind: string | null; readonly used: ReadonlyMap<string, ReadonlySet<number>> }>();
+  private _codesOf(id: BlockId, p: Block): ReadonlyMap<string, ReadonlySet<number>> {
+    const kind = this._geoKinds()(id), c = this._usedCodes.get(id);
+    if (c && c.token === p.token && c.kind === kind) return c.used;
+    const used = usedSlotCodes(p.bytes!, kind);
+    this._usedCodes.set(id, { token: p.token, kind, used });
+    return used;
   }
-  /** 存盘要查、还没读出代号的没装的几何。common 没改过 = 一个都没有。 */
-  private _codesToRead(): BlockId[] {
-    const src = this._src, cp = this.doc.block(COMMON_BLOCK);
-    if (!src || !cp || this._srcTok.get(COMMON_BLOCK) === cp.token) return [];
-    const geo = this._geoKinds(), out: BlockId[] = [];
-    for (const b of this.blocks()) if (b.kind === "geometry" && !b.loaded && b.owner && this._slotsShrank(b.owner) && !this._srcCodes.has(`${b.id}|${geo(b.id)}`)) out.push(b.id);
+  /** 来源里这个定义的槽有、现在没有的代号（「槽表 代号」）。来源里没有的（这次打开之后才加的）不算。 */
+  private _slotsLost(owner: string): string[] {
+    const was = this._src?._slotsOf(owner), now = this._slotsOf(owner), out: string[] = [];
+    if (was) for (const [t, codes] of was) { const n = now?.get(t); for (const c of codes) if (!n?.has(c)) out.push(`${t} ${c}`); }
     return out;
   }
-  private async _readCodes(ids: readonly BlockId[]): Promise<void> {
-    const src = this._src!;
-    for (const id of ids) { const bytes = await src._readWhole(id); this._srcCodes.set(`${id}|${this._geoKinds()(id)}`, usedSlotCodes(bytes, this._geoKinds()(id))); }
-  }
   /**
-   * 存盘前：几何面上的槽的代号都在那个定义的槽里（施工单第十八节第 4 条）。几何和槽分在两块，改了一边、另一边没动也会对不上，所以在这里两边一起看：
-   * 装着的几何（它或者 common 改过）照现在的字节；没装的只在 common 少了这个定义的槽时看，代号由 save 先读好。
+   * 槽和面上的代号对不对得上。changed = 这一回（这一步 / 自上次存盘）动过的块。
+   * · 装着的几何（它或 common 动过）：面上的代号对现在的 common，找不到 = slot-code-missing。
+   * · 没装的几何（common 动过）：这个定义的槽比来源里少了代号 = slot-removed-unloaded。不装就不知道面上用没用，所以用没用都拒；
+   *   先装那块几何再删。加槽、换槽指着谁、删这次打开之后才加的槽、整个定义删掉，都不用装。
    */
-  private _slotIssues(commonChanged: boolean): ContractIssue[] {
-    const out: ContractIssue[] = [], geo = this._geoKinds();
-    for (const b of this.blocks()) {
-      if (b.kind !== "geometry" || !b.owner) continue;
-      const p = this.doc.block(b.id);
-      if (p?.bytes) {
-        if (!commonChanged && this._srcTok.get(b.id) === p.token) continue;
-        out.push(...checkSlotCodes(b.id, b.owner, usedSlotCodes(p.bytes, geo(b.id)), this._slotsOf(b.owner)));
-      } else if (commonChanged && this._slotsShrank(b.owner)) {
-        const used = this._srcCodes.get(`${b.id}|${geo(b.id)}`);
-        if (!used) throw new Error(`internal: the codes of ${b.id} were not read before planning the save`);
-        out.push(...checkSlotCodes(b.id, b.owner, used, this._slotsOf(b.owner)));
+  private _slotProblems(changed: (id: BlockId) => boolean): ContractIssue[] {
+    const out: ContractIssue[] = [];
+    const commonChanged = changed(COMMON_BLOCK);
+    for (const p of this.doc.blocks.values()) {
+      if (p.kind !== "geometry" || !p.bytes) continue;
+      const id = workpieceId(p);
+      if (!commonChanged && !changed(id)) continue;
+      const owner = blockOwner(id) ?? undefined;
+      out.push(...checkSlotCodes(id, owner, this._codesOf(id, p), this._slotsOf(owner)));
+    }
+    const src = this._src;
+    if (commonChanged && src && this.doc.block(COMMON_BLOCK)) {
+      let live: ReadonlySet<BlockId> | null = null;
+      for (const owner of src._slotOwners()) {
+        const lost = this._slotsLost(owner);
+        if (!lost.length) continue;
+        const id = blockId("geometry", owner);
+        if (this.isLoaded(id)) continue;
+        live ??= new Set(this.blocks().map((b) => b.id));
+        if (!live.has(id)) continue;   // 定义删了 / 不再有几何：没有面了
+        out.push({ code: "slot-removed-unloaded", block: id, entity: owner, detail: `${lost.slice(0, 8).join(", ")}${lost.length > 8 ? ", …" : ""} ${lost.length > 1 ? "were" : "was"} removed from this definition's slots while its geometry is not loaded; whether a face uses ${lost.length > 1 ? "them" : "it"} is not known without loading the block: load ${id} first, then remove the slot` });
       }
     }
     return out;
+  }
+  /** 交给 Doc 的落定前查：这一步碰过 common 或某块几何，就查槽和面上的代号（_slotProblems）。 */
+  private _slotCommitCheck(blocks: readonly Block[]): CommitProblem[] {
+    const touched = new Set<string>();
+    for (const p of blocks) if (p.kind === "common" || p.kind === "geometry") touched.add(p.id);
+    if (!touched.size) return [];
+    return this._slotProblems((id) => touched.has(id)).map((i) => ({ block: i.block, table: i.code === "slot-removed-unloaded" ? "material_slot" : "", row: -1, why: "host", detail: `${i.code}: ${i.detail}` }));
   }
 
   /** 存盘的同步那一半：查完会拒的、给改过的块编码（快照拍在这一刻）。不改任何东西。 */
@@ -830,8 +835,8 @@ export class ProjectFile {
       issues.push(...this._checkEncoded(b, data));
       plan.push({ how: "data", b, data, token });
     }
-    const cp = this.doc.block(COMMON_BLOCK);
-    issues.push(...this._slotIssues(!!cp && (!src || this._srcTok.get(COMMON_BLOCK) !== cp.token)));
+    // 第二层：落定前查过的同一条，照「自上次存盘动过的块」再查一次（同步，快照的这一刻）
+    issues.push(...this._slotProblems((id) => { const p = this.doc.block(id); return !!p && (!src || this._srcTok.get(id) !== p.token); }));
     // 人的东西：清单里不认识的键、不认识的条目（drop 点了名的不写）
     const drops = new Set(opts.drop ?? []);
     const keys = src?._manifestCarried ?? [], entries = src?._unknownEntryPaths ?? [];
@@ -972,7 +977,6 @@ export class ProjectFile {
 
   private _setSource(src: ProjectReader | null): void {
     this._unsubSrc?.();
-    this._srcCodes.clear();
     this._src = src;
     this._unsubSrc = src ? src.onEvent((e) => this._emit(e)) : null;
   }

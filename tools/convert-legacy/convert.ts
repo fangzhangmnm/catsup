@@ -78,8 +78,8 @@ function slotsInto(a: Arrays, def: DefinitionDoc, values: ArrayLike<number>, wid
   const used = [...new Set(Array.from(values).filter(real))].sort((x, y) => x - y);
   if (!used.length) return [];
   const at = new Map(used.map((s, i) => [s, i]));
-  a.i32("face.material_index", Array.from(values, (v) => (real(v) ? at.get(v)! : 0)), width);
-  a.bool("face.material_index.has", Array.from(values, (v) => (real(v) ? 1 : 0)), width);
+  a.i32("face.material_slot", Array.from(values, (v) => (real(v) ? at.get(v)! : 0)), width);
+  a.bool("face.material_slot.has", Array.from(values, (v) => (real(v) ? 1 : 0)), width);
   return used.map(slotGuid);
 }
 /** 一份几何：块的字节 + 要写进 common 的槽（按代号排的 GUID）。 */
@@ -123,7 +123,7 @@ function meshBlock(def: DefinitionDoc, notes: Notes): GeometryOut {
   if (anyTrue(hide)) a.bool("face.hide_poly", hide);
   if (m.uv) {
     for (const s of m.uv.faceSet) if (s >= m.uv.sets.length) throw new Error(`「${def.name}」face uses texture layout slot ${s}, the table has ${m.uv.sets.length}`);
-    a.i32("face.uv_set", Array.from(m.uv.faceSet, (s) => (s >= 0 ? s : 0))); a.bool("face.uv_set.has", Array.from(m.uv.faceSet, (s) => (s >= 0 ? 1 : 0)));
+    a.i32("face.layout_slot", Array.from(m.uv.faceSet, (s) => (s >= 0 ? s : 0))); a.bool("face.layout_slot.has", Array.from(m.uv.faceSet, (s) => (s >= 0 ? 1 : 0)));
     a.i32("corner.uv_at", Array.from(m.uv.data, (x) => { const q = x * 1024; if (!Number.isInteger(q)) throw new Error(`「${def.name}」texture coordinate ${x} is not on the 1/1024 cell grid`); return q; }), 2, "0.0009765625 cell");
   }
   return { bytes: a.encode(), materials, layouts: m.uv ? m.uv.sets : [] };

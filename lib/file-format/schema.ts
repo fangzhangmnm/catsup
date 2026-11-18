@@ -155,11 +155,11 @@ export const LISTING_TABLES: readonly SchemaTable[] = Object.freeze([
 ]);
 /**
  * 槽的明细和几何里写它代号的那一列（施工单第十八节）：面上的值是这张明细的 code，找的是这个几何所属的定义的那几行。
- * 几何的块里没有槽的表，那一列也不写 ref.（不是本块里的行号）。那一列不在这种几何的保留名单里（网格体以外的 face.uv_set）= 人的，不查。
+ * 几何的块里没有槽的表，那一列也不写 ref.（不是本块里的行号）。那一列不在这种几何的保留名单里（网格体以外的 face.layout_slot）= 人的，不查。
  */
 export const SLOT_TABLES: readonly { readonly table: "material_slot" | "layout_slot"; readonly faces: string }[] = Object.freeze([
-  Object.freeze({ table: "material_slot" as const, faces: "face.material_index" }),
-  Object.freeze({ table: "layout_slot" as const, faces: "face.uv_set" }),
+  Object.freeze({ table: "material_slot" as const, faces: "face.material_slot" }),
+  Object.freeze({ table: "layout_slot" as const, faces: "face.layout_slot" }),
 ]);
 
 /** 一块（common 或一块部件）的全部表。 */

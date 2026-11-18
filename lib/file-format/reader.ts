@@ -352,6 +352,8 @@ export class ProjectReader {
   homeOf(definition: string): string | null { return this._homes.get(definition) ?? null; }
   /** 一个定义在来源的 common 里的槽的代号（库里用：ProjectFile 还没装 common 时查几何）。 */
   _slotsOf(definition: string): ReadonlyMap<string, ReadonlySet<number>> | undefined { return this._slots.get(definition); }
+  /** 来源里有槽的定义（ProjectFile 落定前查「删了槽、几何没装」用；edited by Claude Opus 5.5 2026-11-18）。 */
+  _slotOwners(): Iterable<string> { return this._slots.keys(); }
 
   /** 一块用到了外面的谁。没读过名单 = null。几何的块、贴图的块不指着外面（施工单第十八节），不用读。 */
   linksOf(id: BlockId): BlockLinks | null {

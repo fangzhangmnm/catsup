@@ -111,8 +111,8 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   };
   const absentMat = new Set<string>();
   const slotGuidAt = (a: Arrays, i: number): string | null => {
-    const has = a.opt("face.material_index.has", "BOOL"); if (!has || !has[i]) return null;
-    const code = a.need("face.material_index", "I32")[i];
+    const has = a.opt("face.material_slot.has", "BOOL"); if (!has || !has[i]) return null;
+    const code = a.need("face.material_slot", "I32")[i];
     return slotsNow.mat.get(code) ?? `?${code}`;
   };
   /** 老槽号在新文件里应该指着什么：负数、空槽、内置正面 / 背面材质 = 空（第三十七节）。 */
@@ -161,9 +161,9 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     check(marksOk, `「${x.name}」边的标记不一样`); check(unknownBits === 0, `「${x.name}」${unknownBits} 条边带着不认识的标记位`);
     if (wireOnFace) know("wireOnFace", wireOnFace);
     check(looseNoWire === 0, `「${x.name}」${looseNoWire} 条不在面上的边老文件里没标裸线：新格式会把它算成线`);
-    if (!o.uv) check(!a.names.has("face.uv_set") && !a.names.has("corner.uv_at"), `「${x.name}」多出来贴图坐标`);
+    if (!o.uv) check(!a.names.has("face.layout_slot") && !a.names.has("corner.uv_at"), `「${x.name}」多出来贴图坐标`);
     else {
-      const set = a.need("face.uv_set", "I32"), has = a.need("face.uv_set.has", "BOOL"), uvAt = a.need("corner.uv_at", "I32");
+      const set = a.need("face.layout_slot", "I32"), has = a.need("face.layout_slot.has", "BOOL"), uvAt = a.need("corner.uv_at", "I32");
       check(o.uv.sets.every((g, i) => slotsNow.lay.get(i) === g) && slotsNow.lay.size === o.uv.sets.length, `「${x.name}」排法的槽不一样`);
       let setOk = set.length === nF; for (let ff = 0; ff < nF; ff++) { const s = o.uv.faceSet[ff]; if (s >= 0 ? !has[ff] || set[ff] !== s : !!has[ff] || set[ff] !== 0) setOk = false; }
       check(setOk, `「${x.name}」每张面用哪个排法不一样`);
@@ -271,12 +271,12 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     try { arrays = new Arrays(f.bytesOf(blk.id)); } catch (err) { check(false, `「${name}」几何的块读不了：${(err as Error).message}`); return; }
     if (kind === "mesh") compareMesh(x, arrays); else compareBrep(x, arrays);
     // 几何的块不指着外面（施工单第十八节）：面上的代号不写 ref.（不是本块里的行号）；用到的代号都在槽里，槽也都有人用
-    check(!("ref.face.material_index" in arrays.meta) && !("ref.face.uv_set" in arrays.meta), `「${name}」面上的代号写了 ref.`);
-    for (const [arr, m] of [["face.material_index", slotsNow.mat], ["face.uv_set", slotsNow.lay]] as const) {
+    check(!("ref.face.material_slot" in arrays.meta) && !("ref.face.layout_slot" in arrays.meta), `「${name}」面上的代号写了 ref.`);
+    for (const [arr, m] of [["face.material_slot", slotsNow.mat], ["face.layout_slot", slotsNow.lay]] as const) {
       const v = arrays.opt(arr, "I32"), h = arrays.opt(`${arr}.has`, "BOOL"), used = new Set<number>();
       if (v) for (let i = 0; i < v.length; i++) if (!h || h[i]) used.add(v[i]);
       check([...used].every((c) => m.has(c)), `「${name}」${arr} 用了槽里没有的代号`);
-      if (arr === "face.material_index") check([...m.keys()].every((c) => used.has(c)), `「${name}」有没人用的材质槽`);
+      if (arr === "face.material_slot") check([...m.keys()].every((c) => used.has(c)), `「${name}」有没人用的材质槽`);
     }
     const allowed = new Set(GEOMETRY_ARRAYS[kind as "mesh" | "brep"]);
     const extra = [...arrays.names].filter((n) => !allowed.has(n));

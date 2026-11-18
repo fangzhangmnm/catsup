@@ -11,6 +11,7 @@
 //   种类写 "alien:<as>"；来历表的几条规矩在 commonChecks。
 // 明细（edited by Claude Opus 5.5 2026-11-18；施工单第十八节）：声明上带 listing 的表一样东西可以很多行，不算 duplicate-property；
 //   材质槽、排法槽同一个定义里代号不重（slot-code-twice）；几何的面上写的代号在那个定义的槽里找不到 = slot-code-missing（checkSlotCodes）。
+//   来源里有的槽、几何没装时被删 = slot-removed-unloaded（ProjectFile 落定前和存盘时查；不读盘，所以用没用都拒；施工单第二十一节）。
 //   几何的块不再指着外面：「一块用到了外面的谁」只从表里来，孤儿也只顺着表走。
 // 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts），只 import 本目录的 schema.ts、paths.ts、table-arrays.ts。
 
@@ -61,7 +62,7 @@ export interface ContractIssue {
     | "alien-as" | "import-how" | "import-columns" | "import-role" | "imports-outside-common" | "embed-without-content"
     | "rotation-angle" | "rotation-axis" | "rotation-180-sign" | "scale-zero" | "scale-negative"
     | "position-not-integer" | "file-path" | "block-missing" | "block-without-resource" | "duplicate-guid"
-    | "geometry-structure" | "block-format" | "loaded-mismatch" | "slot-code-twice" | "slot-code-missing";
+    | "geometry-structure" | "block-format" | "loaded-mismatch" | "slot-code-twice" | "slot-code-missing" | "slot-removed-unloaded";
   /** 哪一块（paths.ts 的块的身份）。 */
   readonly block: BlockId;
   /** 说的是哪个身份（GUID）；整块的事没有。 */

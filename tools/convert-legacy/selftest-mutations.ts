@@ -111,7 +111,7 @@ const CASES: [string, Mutate][] = [
   ["硬表面点挪 1 µm", editGeometry("brep", (a) => { const d = arr(a, "point.position"); if (!d?.length) return false; d[0] += 1; return true; })],
   ["硬表面边标记翻一个", editGeometry("brep", (a) => { const n = (arr(a, "edge.point")?.length ?? 0) / 2; if (!n) return false; const k = ["soft", "smooth", "fold", "hide_edge"].find((m) => a.has(`edge.${m}`)) ?? "soft"; const d = arr(a, `edge.${k}`) ?? new Uint8Array(n); d[0] ^= 1; setArr(a, `edge.${k}`, "BOOL", d); return true; })],
   ["曲线半径改最后一位", editGeometry("brep", (a) => { const h = arr(a, "curve.radius.has"), d = arr(a, "curve.radius"); if (!h || !d) return false; const i = Array.from(h).indexOf(1); if (i < 0) return false; d[i] = d[i] * (1 + 2 ** -52); return true; })],
-  ["硬表面面一侧的材质换", editGeometry("brep", (a) => { const h = arr(a, "face.material_index.has"), d = arr(a, "face.material_index"); if (!h || !d) return false; const i = Array.from(h).indexOf(1); if (i < 0) return false; h[i ^ 1] = h[i ^ 1] ? 0 : 1; d[i ^ 1] = 0; return true; })],
+  ["硬表面面一侧的材质换", editGeometry("brep", (a) => { const h = arr(a, "face.material_slot.has"), d = arr(a, "face.material_slot"); if (!h || !d) return false; const i = Array.from(h).indexOf(1); if (i < 0) return false; h[i ^ 1] = h[i ^ 1] ? 0 : 1; d[i ^ 1] = 0; return true; })],
   ["硬表面藏面翻", editGeometry("brep", (a) => { const n = arr(a, "face.plane")?.length ?? 0; if (!n) return false; const d = arr(a, "face.hide_poly") ?? new Uint8Array(n); d[0] ^= 1; setArr(a, "face.hide_poly", "BOOL", d); return true; })],
   ["硬表面面换平面", editGeometry("brep", (a) => { const fp = arr(a, "face.plane"), n = arr(a, "plane.offset")?.length ?? 0; if (!fp?.length || n < 2) return false; fp[0] = (fp[0] + 1) % n; return true; })],
   ["硬表面第一圈换起点", editGeometry("brep", (a) => { const c = arr(a, "corner.point"), le = arr(a, "loop.corner_end"); if (!c || !le?.length || le[0] < 2) return false; const e = le[0], t = c[0]; for (let i = 0; i < e - 1; i++) c[i] = c[i + 1]; c[e - 1] = t; return true; })],
@@ -123,7 +123,7 @@ const CASES: [string, Mutate][] = [
   ["网格体点挪 2 µm", editGeometry("mesh", (a) => { const d = arr(a, "point.position"); if (!d?.length) return false; d[0] += 2; return true; })],
   ["网格体边标记翻（最后一条边）", editGeometry("mesh", (a) => { const n = (arr(a, "edge.point")?.length ?? 0) / 2; if (!n) return false; const d = arr(a, "edge.soft") ?? new Uint8Array(n); d[n - 1] ^= 1; setArr(a, "edge.soft", "BOOL", d); return true; })],
   ["网格体边少一条", editGeometry("mesh", (a) => { const ep = arr(a, "edge.point"); if (!ep?.length) return false; const n = ep.length / 2; setArr(a, "edge.point", "I32", ep.slice(0, 2 * (n - 1)), 2); for (const [k, t] of [...a]) if (k.startsWith("edge.") && k !== "edge.point") setArr(a, k, t.dtype, t.data.slice(0, n - 1)); return true; })],
-  ["网格体面的材质：有的改成没有", editGeometry("mesh", (a) => { const h = arr(a, "face.material_index.has"), d = arr(a, "face.material_index"); if (!h || !d) return false; const i = Array.from(h).indexOf(1); if (i < 0) return false; h[i] = 0; d[i] = 0; return true; })],
+  ["网格体面的材质：有的改成没有", editGeometry("mesh", (a) => { const h = arr(a, "face.material_slot.has"), d = arr(a, "face.material_slot"); if (!h || !d) return false; const i = Array.from(h).indexOf(1); if (i < 0) return false; h[i] = 0; d[i] = 0; return true; })],
   // 槽和参考线在 common 的明细里（施工单第十八节，edited by Claude Opus 5.5 2026-11-18）
   ["网格体材质槽两个换位", (f, s) => { const t = f.table("common", "material_slot"), mesh = new Set(geometries(f, "mesh")), ent = f.table("common", "entity"); const rs = live(t).filter((r) => mesh.has(ent.guid(t.col("entity")[r]))); for (const a of rs) for (const b of rs) if (a < b && t.col("entity")[a] === t.col("entity")[b] && t.col("material")[a] !== t.col("material")[b]) { const m = t.col("material")[a]; t.set(s, "material", a, t.col("material")[b]); t.set(s, "material", b, m); return true; } return false; }],
   ["网格体贴图坐标改一格", editGeometry("mesh", (a) => { const d = arr(a, "corner.uv_at"); if (!d?.length) return false; d[0] += 1; return true; })],
@@ -250,12 +250,12 @@ for (const [what, mutate] of WRITER_ONLY) {
   catch (e) { console.log(`· ${base.file} ${what} → ${(e as Error).message.slice(0, 200)}`); }
 }
 // ───────────── 四、内置材质转成空 ─────────────
-/** 一份新文件里所有几何块的 face.material_index.has 里真的个数。 */
+/** 一份新文件里所有几何块的 face.material_slot.has 里真的个数。 */
 async function hasCount(bytes: Uint8Array): Promise<number> {
   const f = await ProjectFile.open(memorySource(bytes), { codec: nodeZipCodec, savedBy: "selftest", devChecks: true });
   f.unlock(); await f.loadAll();
   let n = 0;
-  for (const b of f.blocks()) if (b.kind === "geometry") { const h = readSafetensors(f.bytesOf(b.id)).tensors.get("face.material_index.has"); if (h) { const v = h.data as ArrayLike<number>; for (let i = 0; i < v.length; i++) n += v[i] ? 1 : 0; } }
+  for (const b of f.blocks()) if (b.kind === "geometry") { const h = readSafetensors(f.bytesOf(b.id)).tensors.get("face.material_slot.has"); if (h) { const v = h.data as ArrayLike<number>; for (let i = 0; i < v.length; i++) n += v[i] ? 1 : 0; } }
   return n;
 }
 let builtinOk = false, builtinWhy = "给的文件里没有网格体的面上了材质，跳过";

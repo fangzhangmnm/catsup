@@ -15,7 +15,7 @@ import {
   type BlockId,
 } from "../lib/file-format/index.ts";
 import { SourceReadError, ZipReader, memorySink, memorySource, parseHeader, readSafetensors, type ByteSink, type ByteSource, type Tensor } from "../lib/binary-layout/index.ts";
-import { LockedError, WORKBENCH_KIND, type CellValue, type Step, type TableDecl } from "../lib/undo-tables/index.ts";
+import { CommitRefusedError, LockedError, WORKBENCH_KIND, type CellValue, type Step, type TableDecl } from "../lib/undo-tables/index.ts";
 import {
   addEntity, addMesh, addPart, addSlots, alignmentProblems, canon, editSafetensors, entrySpans, guidSeq, handBack, makeGeometryBlock, nodeZipCodec, openBytes, opts, rawEntries,
   rezip, rowOf, sameBytes, sample, saveBytes, saved, unzip,
@@ -641,7 +641,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const { bytes, scene, geo } = await base();
     const c = await open(bytes);
     const want = ["entity.guid", "entity.absent", "position.xyz", "part.in", "part.of", "name.text.bytes", "name.text.end"];
-    const gwant = ["point.position", "face.corner_end", "face.material_index"];   // 几何里不再有槽的 GUID（施工单第十八节）
+    const gwant = ["point.position", "face.corner_end", "face.material_slot"];   // 几何里不再有槽的 GUID（施工单第十八节）
     const cold = await c.take(partsBlock(scene), want), gcold = await c.take(geoBlock(geo), gwant);
     await c.load(partsBlock(scene)); await c.load(geoBlock(geo));
     const warm = await c.take(partsBlock(scene), want), gwarm = await c.take(geoBlock(geo), gwant);
@@ -1521,7 +1521,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(S.c.check().length, 0, codes(S.c.check()));
     const fine = await saved(S.c);
     const lockedFine = await ProjectFile.open(memorySource(fine), opts());
-    await lockedFine.take(geoBlock(g), ["face.material_index"]);
+    await lockedFine.take(geoBlock(g), ["face.material_slot"]);
     await lockedFine.take(partsBlock(S.scene), ["entity.guid"]);
     eq(lockedFine.issues().length, 0, `locked read: ${JSON.stringify(lockedFine.issues())}`);
     const c2 = await open(fine);
@@ -1684,48 +1684,107 @@ describe("明细（施工单第十八节）", () => {
     assert(/material_slot has code 0 twice on this definition/.test(iss.find((i) => i.code === "slot-code-twice")!.detail), iss[0]?.detail ?? "");
   });
 
-  it("#114 面上的代号在槽里找不到 = 毛病：装着时 check 报、存盘拒；几何没装、common 里删了它用着的槽也拒（先读那一块的代号）；删没人用的槽、换槽指着的材质照存，几何的块原样抄", async () => {
-    // 装着的几何：删掉它用着的槽 → check 报、存盘拒（一个字节都不写）
+  // 第二十一节：槽和面上的代号对不上 = 落定时就拒；删了槽、几何又没装 = 先装那块几何（不读盘，用没用都拒）。存盘时照同一条再查一次。
+  /** 这一步落定要被拒，报的话对得上 why；拒了只剩取消。 */
+  const refused = (c: ProjectFile, name: string, fn: (s: Step) => void, why: RegExp): void => {
+    const s = c.doc.begin({ name });
+    try {
+      fn(s);
+      let err: unknown = null;
+      try { s.commit(); } catch (e) { err = e; }
+      assert(err instanceof CommitRefusedError && why.test(err.message), `${name}: the commit should be refused (${why}); got ${String(err)}`);
+    } finally { if (c.doc.openStep) c.doc.openStep.cancel(); }
+  };
+  /** 存好的一份：S.geo 的面用着槽 0（S.mat），另有一个没人用的槽 1；g2 = 住在场景那一块、没被摆的网格体（槽 0）。 */
+  const slotBase = async () => {
     const S = sample(opts({ devChecks: false }));
-    step(S.c, "drop the slot", (s) => { for (const r of slotRows(S.c, S.geo)) S.c.table("common", "material_slot").deleteRow(s, r); });
-    const iss = S.c.check();
-    assert(issueOn(iss, "slot-code-missing", S.geo) && iss.some((i) => i.block === geoBlock(S.geo)), JSON.stringify(iss));
-    assert(/face\.material_index uses code 0, which is not in this definition's material_slot/.test(iss.find((i) => i.code === "slot-code-missing")!.detail), "says which array and code");
-    await throws(() => saveBytes(S.c), (e) => e instanceof ContractError && issueOn(e.issues, "slot-code-missing", S.geo), "save refused");
-    // 没装的几何：打开、只改 common
-    const { bytes, geo, mat } = await base();
-    const c = await open(bytes); c.unlock(); await c.load("common");
+    let g2 = "";
+    step(S.c, "more", (s) => {
+      S.c.table("common", "material_slot").addRow(s, { entity: rowOf(S.c, "common", S.geo), code: 1, material: rowOf(S.c, "common", S.mat) });
+      g2 = addMesh(S.c, s, 3, [S.mat], { seed: 9, livesIn: S.scene });
+    });
+    return { ...S, g2, bytes: (await saveBytes(S.c)).bytes };
+  };
+  const codeRow = (c: ProjectFile, def: string, code: number): number => {
+    const t = c.table("common", "material_slot"), r = slotRows(c, def).find((x) => t.col("code")[x] === code);
+    assert(r !== undefined, `slot ${code} of ${def} exists`);
+    return r!;
+  };
+  const opened = async (bytes: Uint8Array): Promise<ProjectFile> => { const c = await open(bytes); c.unlock(); await c.load("common"); return c; };
+
+  it("#114 几何没装：删它用着的槽、删它没用着的槽，落定时都拒（说明先装这块几何）；装上之后删没用着的照过", async () => {
+    const B = await slotBase();
+    const c = await opened(B.bytes);
+    eq(c.isLoaded(geoBlock(B.geo)), false, "the geometry is not loaded");
+    refused(c, "drop the used slot", (s) => c.table("common", "material_slot").deleteRow(s, codeRow(c, B.geo, 0)), new RegExp(`slot-removed-unloaded: material_slot 0 was removed .*load ${geoBlock(B.geo)} first`));
+    refused(c, "drop the unused slot", (s) => c.table("common", "material_slot").deleteRow(s, codeRow(c, B.geo, 1)), /slot-removed-unloaded: material_slot 1 was removed/);
+    await c.load(geoBlock(B.geo));
+    step(c, "drop the unused slot, geometry loaded", (s) => c.table("common", "material_slot").deleteRow(s, codeRow(c, B.geo, 1)));
+    eq(c.check().length, 0, JSON.stringify(c.check()));
+    await saveBytes(c);
+  });
+
+  it("#115 几何装着：只删槽、面还用着 = 落定时拒（slot-code-missing）；同一步里改面、删槽 = 过，存得下、读回来对得上", async () => {
+    const B = await slotBase();
+    const c = await opened(B.bytes);
+    await c.load(geoBlock(B.geo));
+    refused(c, "drop the used slot", (s) => c.table("common", "material_slot").deleteRow(s, codeRow(c, B.geo, 0)), /slot-code-missing: face\.material_slot uses code 0, which is not in this definition's material_slot/);
+    refused(c, "faces use a code with no slot", (s) => c.replaceGeometry(s, B.geo, makeGeometryBlock(6, ["a", "b", "c", "d"], 3)), /slot-code-missing: face\.material_slot uses code 3,/);   // 面上 0、1、3
+    step(c, "faces without a material, slots gone", (s) => {
+      c.replaceGeometry(s, B.geo, makeGeometryBlock(4, [], 3));
+      for (const r of slotRows(c, B.geo)) c.table("common", "material_slot").deleteRow(s, r);
+    });
+    const back = await opened((await saveBytes(c)).bytes);
+    eq(slotRows(back, B.geo).length, 0, "no slots left");
+    await back.load(geoBlock(B.geo));
+    eq(back.check().length, 0, JSON.stringify(back.check()));
+  });
+
+  it("#116 几何没装：加槽、换槽指着的材质、删这次打开之后才加的槽、整个定义删掉 = 都过；几何的块原样抄、一块几何都不解开", async () => {
+    const B = await slotBase();
+    const c = await opened(B.bytes);
     const mat2 = "6c1d7a52-3e0f-4b8a-9d21-5a7e4c0b9f99";
-    step(c, "repoint the slot", (s) => { addEntity(c, s, "common", mat2, { material: { color: [0, 0, 1] } }); c.table("common", "material_slot").set(s, "material", slotRows(c, geo)[0], rowOf(c, "common", mat2)); });
+    step(c, "add a slot, repoint one", (s) => {
+      addEntity(c, s, "common", mat2, { material: { color: [0, 0, 1] } });
+      const t = c.table("common", "material_slot");
+      t.set(s, "material", codeRow(c, B.geo, 0), rowOf(c, "common", mat2));
+      t.addRow(s, { entity: rowOf(c, "common", B.geo), code: 5, material: rowOf(c, "common", B.mat) });
+    });
+    step(c, "drop the slot added this time", (s) => c.table("common", "material_slot").deleteRow(s, codeRow(c, B.geo, 5)));
+    await c.load(partsBlock(B.scene));
+    await c.scanUses();
+    step(c, "delete the unplaced definition", (s) => c.removeResource(s, B.g2));
+    eq(c.isLoaded(geoBlock(B.geo)), false, "the geometry was never loaded");
     const workbench = await handBack(c);   // 桌面条目是上层读的，不算这次存盘
     const s0 = c.readStats();
     const ok = await saveBytes(c, { workbench });
-    eq(c.readStats().inflated - s0.inflated, 0, "repointing a slot: nothing unloaded is opened");
-    assert(ok.stats.copied.includes(geoBlock(geo)), `geometry copied: ${ok.stats.copied}`);
-    const d = await open(bytes); d.unlock(); await d.load("common");
-    step(d, "drop the slot", (s) => { for (const r of slotRows(d, geo)) d.table("common", "material_slot").deleteRow(s, r); });
-    eq(d.blocks().find((b) => b.id === geoBlock(geo))!.loaded, false, "the geometry is not loaded");
-    eq(d.check().length, 0, "check() looks at loaded blocks only: it cannot see this");
-    await throws(() => saveBytes(d), (e) => e instanceof ContractError && issueOn(e.issues, "slot-code-missing", geo), "save refused, the geometry's codes were read for it");
-    // 删一个没人用的槽：照存，几何不用读
-    const u = await open(bytes); u.unlock(); await u.load("common");
-    step(u, "add an unused slot", (s) => { u.table("common", "material_slot").addRow(s, { entity: rowOf(u, "common", geo), code: 1, material: rowOf(u, "common", mat) }); });
-    const u1 = await saveBytes(u);
-    const u2c = await open(u1.bytes); u2c.unlock(); await u2c.load("common");
-    step(u2c, "drop code 1", (s) => { const t = u2c.table("common", "material_slot"); const r = slotRows(u2c, geo).find((r) => t.col("code")[r] === 1); assert(r !== undefined, "code 1 exists"); t.deleteRow(s, r!); });
-    const u3 = await saveBytes(u2c);
-    assert(u3.stats.copied.includes(geoBlock(geo)), "unused slot dropped: geometry still copied");
+    eq(c.readStats().inflated - s0.inflated, 0, "nothing unloaded is opened");
+    assert(ok.stats.copied.includes(geoBlock(B.geo)), `geometry copied: ${ok.stats.copied}`);
+    const back = await opened(ok.bytes);
+    eq(back.blocks().some((b) => b.id === geoBlock(B.g2)), false, "g2 and its geometry are gone");
+    await back.load(geoBlock(B.geo));
+    eq(back.check().length, 0, JSON.stringify(back.check()));
   });
 
-  it("#115 锁着读到面上的代号找不到槽 → issues() 点名、装不进来；另存一份照样能存", async () => {
-    const S = sample(opts({ devChecks: false }));
-    step(S.c, "drop the slot", (s) => { for (const r of slotRows(S.c, S.geo)) S.c.table("common", "material_slot").deleteRow(s, r); });
-    const bad = (await saveBytes(S.c, { asCopy: true, writeAnyway: true })).bytes;
+  it("#117 存盘路上没有「先读盘再拍快照」：save 同步拍快照，存盘时的第二层查也同步", () => {
+    const src = ProjectFile.prototype.save.toString();
+    assert(!/\bawait\b/.test(src) && !/_readWhole|_readCodes|_codesToRead/.test(src), `save() must not wait before it takes the snapshot:\n${src}`);
+    for (const k of ["_readCodes", "_codesToRead", "_slotIssues"]) assert(!(k in ProjectFile.prototype), `${k} is gone`);
+    const planned = (ProjectFile.prototype as unknown as Record<string, () => unknown>)["_planSave"].toString();
+    assert(/_slotProblems\(/.test(planned), "the save-time check is the same _slotProblems the commit check uses");
+  });
+
+  it("#118 锁着读到面上的代号找不到槽 → issues() 点名、装不进来；另存一份照样能存", async () => {
+    const { bytes, geo } = await base();
+    const bad = await rezip(bytes, (m) => {
+      const at = [...m.keys()].find((k) => k.startsWith("workpiece/geometry/") && k.includes(geo))!;
+      m.set(at, editSafetensors(m.get(at)!, (t) => { (t.get("face.material_slot")!.data as Int32Array).fill(7); (t.get("face.material_slot.has")!.data as Uint8Array).fill(1); }));
+    });
     const f = await ProjectFile.open(memorySource(bad), opts());
-    await f.take(geoBlock(S.geo), ["face.material_index"]);
-    assert(issueOn(f.issues(), "slot-code-missing", S.geo), JSON.stringify(f.issues()));
+    await f.take(geoBlock(geo), ["face.material_slot"]);
+    assert(issueOn(f.issues(), "slot-code-missing", geo), JSON.stringify(f.issues()));
     f.unlock();
-    await throws(() => f.load(geoBlock(S.geo)), (e) => e instanceof ContractError && issueOn(e.issues, "slot-code-missing", S.geo), "loading it is refused");
+    await throws(() => f.load(geoBlock(geo)), (e) => e instanceof ContractError && issueOn(e.issues, "slot-code-missing", geo), "loading it is refused");
     const copy = await saveBytes(f, { asCopy: true });
     assert(copy.bytes.length > 0, "a copy can still be saved");
   });

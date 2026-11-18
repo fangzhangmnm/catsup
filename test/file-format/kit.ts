@@ -75,8 +75,8 @@ export function makeGeometryBlock(quads: number, slots: readonly string[] = [], 
   if (slots.length) {
     const idx = new Int32Array(quads), has = new Uint8Array(quads);
     for (let q = 0; q < quads; q++) { if (q % 3 !== 2) { idx[q] = q % slots.length; has[q] = 1; } }
-    t.set("face.material_index", { dtype: "I32", shape: [quads], data: idx });
-    t.set("face.material_index.has", { dtype: "BOOL", shape: [quads], data: has });
+    t.set("face.material_slot", { dtype: "I32", shape: [quads], data: idx });
+    t.set("face.material_slot.has", { dtype: "BOOL", shape: [quads], data: has });
   }
   return encodeGeometryBlock(t, meta);
 }
