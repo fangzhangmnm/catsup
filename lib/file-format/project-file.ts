@@ -198,12 +198,12 @@ export class ProjectFile {
     if (!p) return this._src!.blocks().map((b) => ({ ...b, loaded: this.isLoaded(b.id) }));
     const out: BlockInfo[] = [{ id: COMMON_BLOCK, kind: "common", owner: null, path: COMMON_PATH, loaded: true, inFile: !!this._src }];
     const v = blockView(p);
-    for (const [comp, kind] of Object.entries(BLOCK_OWNERS) as [keyof typeof BLOCK_OWNERS, Exclude<BlockKind, "common">][]) {
-      const ent = v.num(comp, "entity"), has = comp === "definition" ? v.has(comp, "file") : null;
-      for (const r of v.rows(comp)) {
+    for (const [tableName, kind] of Object.entries(BLOCK_OWNERS) as [keyof typeof BLOCK_OWNERS, Exclude<BlockKind, "common">][]) {
+      const ent = v.num(tableName, "entity"), has = tableName === "definition" ? v.has(tableName, "file") : null;
+      for (const r of v.rows(tableName)) {
         if (has && has[r] !== 1) continue;   // 空的定义没有几何的块
         const owner = v.guid(ent[r]), id = blockId(kind, owner);
-        out.push({ id, kind, owner, path: v.text(comp, "file", r), loaded: this.isLoaded(id), inFile: !!this._src && this._src._has(id) });
+        out.push({ id, kind, owner, path: v.text(tableName, "file", r), loaded: this.isLoaded(id), inFile: !!this._src && this._src._has(id) });
       }
     }
     return out;
@@ -954,9 +954,9 @@ export class ProjectFile {
     if (!s) throw new FileFormatError(`block ${p.id} has no array ${name}`);
     return p.tables.get(s.table)!.token(s.col.name);
   }
-  private _addResourceRow(step: Step, guid: string, comp: string, values: Record<string, string | number | null>, name: string | undefined): number {
+  private _addResourceRow(step: Step, guid: string, tableName: string, values: Record<string, string | number | null>, name: string | undefined): number {
     const e = this.table("common", "entity").addRow(step, { guid, absent: 0 });
-    this.table("common", comp).addRow(step, { entity: e, ...values });
+    this.table("common", tableName).addRow(step, { entity: e, ...values });
     if (name !== undefined) this.table("common", "name").addRow(step, { entity: e, text: name });
     return e;
   }

@@ -12,6 +12,9 @@
 // ⑦ 几何的块里程序保留的 `<T>.guid`（网格、硬表面两份名单）每一个都在 GEOMETRY_REF_TARGETS 里有一行（刀 5 丁第 0 步，施工单第四十六节）：
 //    新加一个往外指的槽却忘了说它该指着什么 = 红。人加的 `<T>.guid`（自定义属性块）不归这张表。
 //    added by Claude Opus 5.5 2026-11-18（刀 5 丁）
+// ⑧ component 这个词在新线里退役（user，总账 1.167；第 3 集刀 1a 统筹补）：lib/ 里不出现 component（大小写都算，注释、字符串也算）。
+//    退不掉的只有接画画内核的那个文件 lib/undo-tables/doc.ts：内核自己的词（CollectorComponent、_componentWrite），那里也只许这两个。
+//    added by Claude Opus 5.5 2026-11-18
 import { describe, it, eq } from "./runner.mjs";
 import { GEOMETRY_ARRAYS } from "../lib/file-format/names.ts";
 import { GEOMETRY_REF_TARGETS } from "../lib/file-format/schema.ts";
@@ -142,5 +145,39 @@ describe("几何往外指的槽都登记了该指着什么（刀 5 丁第 0 步�
     const { layout_slot: _, ...less } = GEOMETRY_REF_TARGETS;
     eq(unregisteredRefs(GEOMETRY_ARRAYS, less).join("、"), "mesh layout_slot.guid");
     eq(unregisteredRefs({ ...GEOMETRY_ARRAYS, brep: [...GEOMETRY_ARRAYS.brep, "texture_slot.guid"] }, GEOMETRY_REF_TARGETS).join("、"), "brep texture_slot.guid");
+  });
+});
+
+// ⑧ component 退役：一样东西最多一行的表叫属性表（property table），总称叫 table。
+const LIB = new URL("lib/", ROOT);
+const KERNEL_FACING = "lib/undo-tables/doc.ts";
+const KERNEL_WORDS = new Set(["CollectorComponent", "_componentWrite"]);
+/** lib/ 里每一处 component（大小写都算）：接内核的那个文件里，内核的词不算。 */
+function componentWords(files: Iterable<[string, string]>): string[] {
+  const out: string[] = [];
+  for (const [rel, text] of files) {
+    text.split("\n").forEach((line, i) => {
+      for (const m of line.matchAll(/[A-Za-z0-9_$]*component[A-Za-z0-9_$]*/gi)) {
+        if (rel === KERNEL_FACING && KERNEL_WORDS.has(m[0])) continue;
+        out.push(`${rel}:${i + 1} ${m[0]}`);
+      }
+    });
+  }
+  return out;
+}
+function* libFiles(): Generator<[string, string]> {
+  for (const u of walk(LIB)) yield [u.href.slice(ROOT.href.length), fs.readFileSync(u, "utf8")];
+}
+describe("component 这个词退役（总账 1.167）", () => {
+  it("lib/ 里不出现 component；只有接画画内核的 doc.ts 里留着内核自己的两个词", () => {
+    eq(componentWords(libFiles()).join("、"), "");
+  });
+  it("对照：内核的词确实还在 doc.ts 里（守卫没有走空）；挪到别的文件、或者 doc.ts 里多一个别的，守卫点得出来", () => {
+    const doc = [...libFiles()].find(([rel]) => rel === KERNEL_FACING);
+    if (!doc) throw new Error(`${KERNEL_FACING} not walked`);
+    eq(/CollectorComponent/.test(doc[1]) && /_componentWrite/.test(doc[1]), true);
+    eq(componentWords([["lib/undo-tables/table.ts", "type X = CollectorComponent;"]]).join(), "lib/undo-tables/table.ts:1 CollectorComponent");
+    eq(componentWords([[KERNEL_FACING, "// a Component table"]]).join(), `${KERNEL_FACING}:1 Component`);
+    eq(componentWords([["lib/file-format/x.ts", "const COMPONENT_TABLES = 1;"]]).join(), "lib/file-format/x.ts:1 COMPONENT_TABLES");
   });
 });

@@ -926,7 +926,7 @@ export class Table {
           const w = c.width, d = c.data!;
           for (let k = 0; k < w; k++) {
             const x = d[r * w + k];
-            if (Number.isNaN(x)) push("nan", `NaN at component ${k}`, r, c.name);
+            if (Number.isNaN(x)) push("nan", `NaN at element ${k}`, r, c.name);
             else { const p = numberProblem(c.type, x); if (p) push("range", p, r, c.name); }
             if (!hasV && !Object.is(x, 0)) push("has-but-value", `value ${x} where there should be none`, r, c.name);
           }

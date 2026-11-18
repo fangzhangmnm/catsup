@@ -11,7 +11,7 @@
 //   种类写 "alien:<as>"；来历表的几条规矩在 commonChecks。
 // 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts），只 import 本目录的 schema.ts、paths.ts、table-arrays.ts。
 
-import { ALIEN_AS, COMPONENT_TABLES, DEFINITION_KINDS, GEOMETRY_KINDS, GEOMETRY_REF_TARGETS, ON_DEFINITION_ONLY, ON_GEOMETRY_ONLY, PART_COMPONENTS, REF_TARGETS, RESOURCE_COMPONENTS, TAKE_MODES, type SchemaGrid } from "./schema.ts";
+import { ALIEN_AS, PROPERTY_TABLES, DEFINITION_KINDS, GEOMETRY_KINDS, GEOMETRY_REF_TARGETS, ON_DEFINITION_ONLY, ON_GEOMETRY_ONLY, PART_TABLES, REF_TARGETS, RESOURCE_TABLES, TAKE_MODES, type SchemaGrid } from "./schema.ts";
 import { BLOCK_OWNERS, COMMON_PATH, externalPathProblem, pathProblem, type BlockId } from "./paths.ts";
 import type { PlainTable } from "./table-arrays.ts";
 
@@ -52,7 +52,7 @@ export function decodedView(tables: ReadonlyMap<string, PlainTable>): BlockView 
 
 export interface ContractIssue {
   readonly code:
-    | "absent-with-components" | "duplicate-component" | "two-resources" | "resource-outside-common" | "resource-with-part-table"
+    | "absent-with-properties" | "duplicate-property" | "two-resources" | "resource-outside-common" | "resource-with-part-table"
     | "part-table-in-common" | "not-a-part" | "target-kind" | "on-definition-only" | "on-geometry-only" | "definition-kind" | "definition-file"
     | "definition-home" | "lives-in-target" | "part-home" | "definition-cycle" | "external-path"
     | "alien-as" | "import-how" | "import-columns" | "import-role" | "imports-outside-common" | "embed-without-content"
@@ -85,42 +85,42 @@ export interface BlockCheckContext {
   readonly home?: HomeOf;
 }
 
-const RESOURCE_SET = new Set<string>(RESOURCE_COMPONENTS);
-const PART_SET = new Set<string>(PART_COMPONENTS);
+const RESOURCE_SET = new Set<string>(RESOURCE_TABLES);
+const PART_SET = new Set<string>(PART_TABLES);
 const GEOMETRY_SET = new Set<string>(GEOMETRY_KINDS);
-const COMP_NAMES = COMPONENT_TABLES.map((t) => t.name);
+const PROPERTY_NAMES = PROPERTY_TABLES.map((t) => t.name);
 /** 每张表里除了 entity 以外的引用列：`<表>.<列>`。 */
-const REF_COLS: readonly { table: string; col: string; optional: boolean }[] = COMPONENT_TABLES.flatMap((t) =>
+const REF_COLS: readonly { table: string; col: string; optional: boolean }[] = PROPERTY_TABLES.flatMap((t) =>
   t.columns.filter((c) => c.ref !== undefined && c.name !== "entity").map((c) => ({ table: t.name, col: c.name, optional: !!c.optional })));
 /** 带 file 那一格的表（块的路径）。definition.file 带 .has（空的定义没有几何的块）。 */
 const FILE_TABLES = Object.keys(BLOCK_OWNERS) as (keyof typeof BLOCK_OWNERS)[];
 
 /** 每个实体带了哪些表（表名 → 那张表里的行）。 */
-export interface ComponentIndex {
+export interface PropertyIndex {
   /** 表 → 实体行 → 那张表里的行（-1 = 没有）。 */
   readonly first: ReadonlyMap<string, Int32Array>;
-  readonly dupes: readonly { comp: string; entity: number }[];
+  readonly dupes: readonly { table: string; entity: number }[];
 }
 
-export function componentIndex(v: BlockView): ComponentIndex {
+export function propertyIndex(v: BlockView): PropertyIndex {
   const n = v.size("entity");
-  const first = new Map<string, Int32Array>(), dupes: { comp: string; entity: number }[] = [];
-  for (const comp of COMP_NAMES) {
+  const first = new Map<string, Int32Array>(), dupes: { table: string; entity: number }[] = [];
+  for (const tableName of PROPERTY_NAMES) {
     const m = new Int32Array(n).fill(-1);
-    const ent = v.num(comp, "entity");
-    for (const r of v.rows(comp)) {
+    const ent = v.num(tableName, "entity");
+    for (const r of v.rows(tableName)) {
       const e = ent[r];
       if (e < 0 || e >= n) continue;   // 行号出界归 lib/undo-tables 的自检（dangling-ref）
-      if (m[e] >= 0) dupes.push({ comp, entity: e });
+      if (m[e] >= 0) dupes.push({ table: tableName, entity: e });
       else m[e] = r;
     }
-    first.set(comp, m);
+    first.set(tableName, m);
   }
   return { first, dupes };
 }
 
-const hasComp = (ix: ComponentIndex, comp: string, e: number): boolean => ix.first.get(comp)![e] >= 0;
-const rowOf = (ix: ComponentIndex, comp: string, e: number): number => ix.first.get(comp)![e];
+const hasProp = (ix: PropertyIndex, tableName: string, e: number): boolean => ix.first.get(tableName)![e] >= 0;
+const rowOf = (ix: PropertyIndex, tableName: string, e: number): number => ix.first.get(tableName)![e];
 
 /**
  * 一行来历说的是不是 alien（链接的、嵌入的）：是 = "alien:<as>"（as 没写 = "alien:"，对不上任何要的种类；毛病由 commonChecks 报）；不是 = null。
@@ -133,9 +133,9 @@ function alienKindOfImport(v: BlockView, r: number): string | null {
 }
 
 /** 住在本块的一行是什么：资源的种类；没有资源的表、带一行链接或嵌入的来历 = "alien:<as>"；都不是 = null。 */
-function livingKind(v: BlockView, ix: ComponentIndex, e: number): string | null {
-  for (const c of RESOURCE_COMPONENTS) if (hasComp(ix, c, e)) return c;
-  return hasComp(ix, "imports", e) ? alienKindOfImport(v, rowOf(ix, "imports", e)) : null;
+function livingKind(v: BlockView, ix: PropertyIndex, e: number): string | null {
+  for (const c of RESOURCE_TABLES) if (hasProp(ix, c, e)) return c;
+  return hasProp(ix, "imports", e) ? alienKindOfImport(v, rowOf(ix, "imports", e)) : null;
 }
 
 /**
@@ -146,9 +146,9 @@ function livingKind(v: BlockView, ix: ComponentIndex, e: number): string | null 
 export function commonIndex(v: BlockView): Map<string, string> {
   const map = new Map<string, string>();
   for (const r of v.rows("entity")) if (!v.absent(r)) map.set(v.guid(r), "other");
-  for (const comp of RESOURCE_COMPONENTS) {
-    const ent = v.num(comp, "entity");
-    for (const r of v.rows(comp)) if (!v.absent(ent[r])) map.set(v.guid(ent[r]), comp);
+  for (const tableName of RESOURCE_TABLES) {
+    const ent = v.num(tableName, "entity");
+    for (const r of v.rows(tableName)) if (!v.absent(ent[r])) map.set(v.guid(ent[r]), tableName);
   }
   const iEnt = v.num("imports", "entity");
   for (const r of v.rows("imports")) {
@@ -165,16 +165,16 @@ export function commonIndex(v: BlockView): Map<string, string> {
  * 两样都带、都不带、指错了的不在表里（毛病由 common 的检查报）。
  */
 export function definitionHomes(v: BlockView): Map<string, string> {
-  const ix = componentIndex(v), out = new Map<string, string>();
+  const ix = propertyIndex(v), out = new Map<string, string>();
   const li = v.num("lives_in", "block");
   for (const r of v.rows("definition")) {
     const e = v.num("definition", "entity")[r];
     if (v.absent(e)) continue;
-    const own = hasComp(ix, "part_block", e), lives = hasComp(ix, "lives_in", e);
+    const own = hasProp(ix, "part_block", e), lives = hasProp(ix, "lives_in", e);
     if (own && !lives) { out.set(v.guid(e), v.guid(e)); continue; }
     if (!own && lives) {
       const t = li[rowOf(ix, "lives_in", e)];
-      if (t !== e && !v.absent(t) && hasComp(ix, "definition", t) && hasComp(ix, "part_block", t) && !hasComp(ix, "lives_in", t)) out.set(v.guid(e), v.guid(t));
+      if (t !== e && !v.absent(t) && hasProp(ix, "definition", t) && hasProp(ix, "part_block", t) && !hasProp(ix, "lives_in", t)) out.set(v.guid(e), v.guid(t));
     }
   }
   return out;
@@ -188,29 +188,29 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
   const out: ContractIssue[] = [];
   const B = ctx.block;
   const push = (code: ContractIssue["code"], e: number | undefined, detail: string) => out.push({ code, block: B, entity: e === undefined ? undefined : v.guid(e), detail });
-  const ix = componentIndex(v);
-  for (const d of ix.dupes) push("duplicate-component", d.entity, `${d.comp} appears twice on this entity`);
+  const ix = propertyIndex(v);
+  for (const d of ix.dupes) push("duplicate-property", d.entity, `${d.table} appears twice on this entity`);
   // 每个实体的角色
   for (const e of v.rows("entity")) {
-    const comps = COMP_NAMES.filter((c) => hasComp(ix, c, e));
-    if (v.absent(e)) { if (comps.length) push("absent-with-components", e, `an absent row carries ${comps.join(", ")}; it only holds a GUID`); continue; }
-    const res = comps.filter((c) => RESOURCE_SET.has(c));
+    const tables = PROPERTY_NAMES.filter((c) => hasProp(ix, c, e));
+    if (v.absent(e)) { if (tables.length) push("absent-with-properties", e, `an absent row carries ${tables.join(", ")}; it only holds a GUID`); continue; }
+    const res = tables.filter((c) => RESOURCE_SET.has(c));
     if (res.length > 1) push("two-resources", e, `carries ${res.join(" and ")}; an entity is at most one kind of resource`);
     if (res.length && ctx.kind !== "common") push("resource-outside-common", e, `${res.join(", ")} only lives in ${COMMON_PATH}`);
-    if (ctx.kind !== "common" && hasComp(ix, "imports", e)) push("imports-outside-common", e, `imports (where it came from) only lives in ${COMMON_PATH}, next to its identity`);
+    if (ctx.kind !== "common" && hasProp(ix, "imports", e)) push("imports-outside-common", e, `imports (where it came from) only lives in ${COMMON_PATH}, next to its identity`);
     // 第七节第 2 条（刀 5 丙改）：位置、旋转、缩放、part、in_layer、locked、hidden 只挂在部件上，资源一样都不带。
     // alien（链接、嵌入来的）也是资源，只是内容不在这一行上（第 3 集刀 1a）：同样不许带。
-    const alien = hasComp(ix, "imports", e) && alienKindOfImport(v, rowOf(ix, "imports", e)) !== null;
+    const alien = hasProp(ix, "imports", e) && alienKindOfImport(v, rowOf(ix, "imports", e)) !== null;
     const asResource = res.length ? res[0] : alien ? "alien" : null;
-    if (asResource) { const bad = comps.filter((c) => PART_SET.has(c)); if (bad.length) push("resource-with-part-table", e, `a ${asResource} carries ${bad.join(", ")}; these only go on a part`); }
-    if (ctx.kind === "common" && !asResource) { const bad = comps.filter((c) => PART_SET.has(c)); if (bad.length) push("part-table-in-common", e, `carries ${bad.join(", ")} in ${COMMON_PATH}; parts live in a block of parts`); }
-    if (ctx.kind === "parts" && !res.length && !hasComp(ix, "part", e)) push("not-a-part", e, `lives in this block of parts but is not a part (no part row); everything living here is a part`);
-    const isDef = hasComp(ix, "definition", e);
-    for (const c of ON_DEFINITION_ONLY) if (hasComp(ix, c, e) && !isDef) push("on-definition-only", e, `${c} only goes on a definition`);
+    if (asResource) { const bad = tables.filter((c) => PART_SET.has(c)); if (bad.length) push("resource-with-part-table", e, `a ${asResource} carries ${bad.join(", ")}; these only go on a part`); }
+    if (ctx.kind === "common" && !asResource) { const bad = tables.filter((c) => PART_SET.has(c)); if (bad.length) push("part-table-in-common", e, `carries ${bad.join(", ")} in ${COMMON_PATH}; parts live in a block of parts`); }
+    if (ctx.kind === "parts" && !res.length && !hasProp(ix, "part", e)) push("not-a-part", e, `lives in this block of parts but is not a part (no part row); everything living here is a part`);
+    const isDef = hasProp(ix, "definition", e);
+    for (const c of ON_DEFINITION_ONLY) if (hasProp(ix, c, e) && !isDef) push("on-definition-only", e, `${c} only goes on a definition`);
     const geoDef = isDef && GEOMETRY_SET.has(v.text("definition", "kind", rowOf(ix, "definition", e)));
-    for (const c of ON_GEOMETRY_ONLY) if (hasComp(ix, c, e) && !geoDef) push("on-geometry-only", e, `${c} only goes on a definition with geometry (${GEOMETRY_KINDS.join(", ")})`);
+    for (const c of ON_GEOMETRY_ONLY) if (hasProp(ix, c, e) && !geoDef) push("on-geometry-only", e, `${c} only goes on a definition with geometry (${GEOMETRY_KINDS.join(", ")})`);
     if (isDef) {
-      const own = hasComp(ix, "part_block", e), lives = hasComp(ix, "lives_in", e);
+      const own = hasProp(ix, "part_block", e), lives = hasProp(ix, "lives_in", e);
       if (own === lives) push("definition-home", e, own ? "carries both part_block and lives_in; a definition's parts are stored in exactly one block" : "carries neither part_block nor lives_in; every definition says where its parts are stored, also one without parts");
     }
   }
@@ -218,8 +218,8 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
   const kindOfRow = (e: number): string | null => v.absent(e) ? ctx.resolve(v.guid(e)) : (livingKind(v, ix, e) ?? "other");
   const fits = (want: readonly string[], e: number): boolean => {
     if (v.absent(e)) return want.includes(ctx.resolve(v.guid(e))!);
-    const alien = hasComp(ix, "imports", e) ? alienKindOfImport(v, rowOf(ix, "imports", e)) : null;
-    return want.some((w) => w.startsWith("alien:") ? alien === w && !RESOURCE_COMPONENTS.some((c) => hasComp(ix, c, e)) : hasComp(ix, w, e));
+    const alien = hasProp(ix, "imports", e) ? alienKindOfImport(v, rowOf(ix, "imports", e)) : null;
+    return want.some((w) => w.startsWith("alien:") ? alien === w && !RESOURCE_TABLES.some((c) => hasProp(ix, c, e)) : hasProp(ix, w, e));
   };
   for (const rc of REF_COLS) {
     const want = REF_TARGETS[`${rc.table}.${rc.col}`];
@@ -246,8 +246,8 @@ function placementChecks(v: BlockView, push: (code: ContractIssue["code"], e: nu
       const a = an[r], x = [ax[r * 3], ax[r * 3 + 1], ax[r * 3 + 2]], e = ent[r];
       if (!(a > 0 && a <= 180)) push("rotation-angle", e, `angle ${a}; it must be > 0 and <= 180 (no rotation = no rotation row)`);
       const m = Math.max(Math.abs(x[0]), Math.abs(x[1]), Math.abs(x[2]));
-      if (m !== 1) push("rotation-axis", e, `axis (${x.join(", ")}): the component with the largest magnitude must be 1 or -1`);
-      if (a === 180) { const f = x.find((y) => y !== 0); if (f !== undefined && f < 0) push("rotation-180-sign", e, `at 180 degrees the first non-zero axis component must be positive, axis (${x.join(", ")})`); }
+      if (m !== 1) push("rotation-axis", e, `axis (${x.join(", ")}): the coordinate with the largest magnitude must be 1 or -1`);
+      if (a === 180) { const f = x.find((y) => y !== 0); if (f !== undefined && f < 0) push("rotation-180-sign", e, `at 180 degrees the first non-zero coordinate of the axis must be positive, axis (${x.join(", ")})`); }
     }
   }
   {
@@ -271,7 +271,7 @@ function placementChecks(v: BlockView, push: (code: ContractIssue["code"], e: nu
   }
 }
 
-function commonChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
+function commonChecks(v: BlockView, ix: PropertyIndex, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
   const dEnt = v.num("definition", "entity"), dHas = v.has("definition", "file");
   for (const r of v.rows("definition")) {
     const k = v.text("definition", "kind", r), e = dEnt[r];
@@ -284,8 +284,8 @@ function commonChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIss
   for (const r of v.rows("lives_in")) {
     const e = lEnt[r], t = lBlk[r];
     if (t === e) { push("lives-in-target", e, "lives_in points at itself"); continue; }
-    if (v.absent(t) || !hasComp(ix, "definition", t)) continue;   // 指着的不是本块的定义：target-kind 报
-    if (!hasComp(ix, "part_block", t) || hasComp(ix, "lives_in", t)) push("lives-in-target", e, `lives_in points at ${v.guid(t)}, which does not store parts of its own (it has no part_block); only one level is allowed`);
+    if (v.absent(t) || !hasProp(ix, "definition", t)) continue;   // 指着的不是本块的定义：target-kind 报
+    if (!hasProp(ix, "part_block", t) || hasProp(ix, "lives_in", t)) push("lives-in-target", e, `lives_in points at ${v.guid(t)}, which does not store parts of its own (it has no part_block); only one level is allowed`);
   }
   importChecks(v, ix, push);
   const xEnt = v.num("external_file", "entity");
@@ -294,15 +294,15 @@ function commonChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIss
     if (bad) push("external-path", xEnt[r], `external_file.path "${p}" ${bad}`);
   }
   const seen = new Map<string, number>();
-  for (const comp of FILE_TABLES) {
-    const ent = v.num(comp, "entity"), has = comp === "definition" ? dHas : null;
-    for (const r of v.rows(comp)) {
+  for (const tableName of FILE_TABLES) {
+    const ent = v.num(tableName, "entity"), has = tableName === "definition" ? dHas : null;
+    for (const r of v.rows(tableName)) {
       if (has && has[r] !== 1) continue;
-      const p = v.text(comp, "file", r), e = ent[r];
+      const p = v.text(tableName, "file", r), e = ent[r];
       const bad = pathProblem(p);
-      if (bad) push("file-path", e, `${comp}.file "${p}" ${bad}`);
+      if (bad) push("file-path", e, `${tableName}.file "${p}" ${bad}`);
       const was = seen.get(p);
-      if (was !== undefined && !bad) push("file-path", e, `${comp}.file "${p}" is also the file of ${v.guid(was)}`);
+      if (was !== undefined && !bad) push("file-path", e, `${tableName}.file "${p}" is also the file of ${v.guid(was)}`);
       else seen.set(p, e);
     }
   }
@@ -316,9 +316,9 @@ function commonChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIss
  * · as 是 definition / material / texture 之一；
  * · link、embed 的这边没有内容：不带资源的表；append 的就是自己的东西：带一种资源的表；
  * · embed 的内容在口岸里（刀 1c 建口岸块）；现在口岸还没有，写着嵌入就是「口岸里没有内容」。
- * 同一个身份两行来历归 duplicate-component；file 指着的不是外面的文件归 target-kind。
+ * 同一个身份两行来历归 duplicate-property；file 指着的不是外面的文件归 target-kind。
  */
-function importChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
+function importChecks(v: BlockView, ix: PropertyIndex, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
   const ent = v.num("imports", "entity"), fHas = v.has("imports", "file"), aHas = v.has("imports", "as"), stHas = v.has("imports", "stamp"), seHas = v.has("imports", "seal");
   for (const r of v.rows("imports")) {
     const e = ent[r], how = v.text("imports", "how", r);
@@ -331,8 +331,8 @@ function importChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIss
       push("import-columns", e, want[k] ? `a ${how} row needs imports.${k}` : `a ${how} row does not write imports.${k}`);
     }
     if (got.as) { const a = v.text("imports", "as", r); if (!(ALIEN_AS as readonly string[]).includes(a)) push("alien-as", e, `imports.as "${a}" is not one of ${ALIEN_AS.join(", ")}`); }
-    if (v.absent(e)) continue;   // 挂在占位行上：absent-with-components 已经报了
-    const res = RESOURCE_COMPONENTS.filter((c) => hasComp(ix, c, e));
+    if (v.absent(e)) continue;   // 挂在占位行上：absent-with-properties 已经报了
+    const res = RESOURCE_TABLES.filter((c) => hasProp(ix, c, e));
     if (how === "append" && !res.length) push("import-role", e, "an append row is one's own resource with a note of where it came from, but this entity carries no resource table");
     if (how !== "append" && res.length) push("import-role", e, `a ${how} row has no content in this block (it lives ${how === "link" ? "in the other file" : "in an embed block"}), but this entity carries ${res.join(", ")}`);
     if (how === "embed") push("embed-without-content", e, "imports says embed, but there is no content for it in an embed block");
@@ -477,7 +477,7 @@ export interface OrphanAnswer {
  * alien 没人用、也没上架 = 孤儿，种类报 "alien"（定稿 3.7）。
  */
 export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>, geometryUses: ReadonlyMap<string, ReadonlySet<string>>): Orphan[] {
-  const ix = componentIndex(common);
+  const ix = propertyIndex(common);
   const edges = new Map<string, Set<string>>();
   for (const rc of REF_COLS) {
     const vals = common.num(rc.table, rc.col), has = rc.optional ? common.has(rc.table, rc.col) : null, ent = common.num(rc.table, "entity");
@@ -487,7 +487,7 @@ export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>, geom
   for (const [k, s] of geometryUses) for (const x of s) addTo(edges, k, x);
   const roots: string[] = [];
   const sEnt = common.num("scene", "entity");
-  for (const r of common.rows("scene")) if (!common.absent(sEnt[r]) && hasComp(ix, "definition", sEnt[r])) roots.push(common.guid(sEnt[r]));
+  for (const r of common.rows("scene")) if (!common.absent(sEnt[r]) && hasProp(ix, "definition", sEnt[r])) roots.push(common.guid(sEnt[r]));
   const tEnt = common.num("shelf_item", "target");
   for (const r of common.rows("shelf_item")) roots.push(common.guid(tEnt[r]));
   const seen = new Set<string>(roots), todo = [...roots];
@@ -495,7 +495,7 @@ export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>, geom
   const out: Orphan[] = [];
   for (const e of common.rows("entity")) {
     if (common.absent(e)) continue;
-    const k = livingKind(common, ix, e) ?? (hasComp(ix, "external_file", e) ? "external_file" : null);
+    const k = livingKind(common, ix, e) ?? (hasProp(ix, "external_file", e) ? "external_file" : null);
     if (k === null) continue;
     const g = common.guid(e);
     if (!seen.has(g)) out.push({ guid: g, kind: k.startsWith("alien:") ? "alien" : k });

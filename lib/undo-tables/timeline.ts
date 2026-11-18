@@ -4,7 +4,7 @@
 //       锁着时碰工件的步不能撤销、重做（第二段乙，家族修改锁标准第三½节第 7 条：翻到内容那一步就停，游标不动）；
 //       配额（照三维：整步驱逐，最老的先走，最新的一直在）；撤销 / 重做要么全做完、要么一点没做（做在 Doc 的组件里，见 doc.ts _applyRecord）。
 // 接口提案 ai-docs/20261117-base-interface-proposal.md 1.6。只 import 画画内核那两个文件的类型、changes.ts 的类型。
-// 没做（第 6 集画接回来时再做）：成分注册（registerComponent / commitRecords / dropRecords）、撤销前「先问」那一段。
+// 没做（第 6 集画接回来时再做）：成分注册（画画内核那边的注册口、commitRecords / dropRecords；内核的词只在 doc.ts 里出现）、撤销前「先问」那一段。
 
 import type { HostedSteps, StepHost } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
 import type { UndoStep } from "../../src/paint/kernel/src/backend/workpiece/undo-stack.ts";

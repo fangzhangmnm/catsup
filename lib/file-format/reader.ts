@@ -211,12 +211,12 @@ export class ProjectReader {
     for (const [g, k] of commonIndex(v)) this._index.set(g, k);
     this._homes = definitionHomes(v);
     this._customOf.set("common", brokenPersonRefs(common.items, v, personEntityRefs(common.decls), (g) => this.resolve(g)));
-    for (const [comp, kind] of Object.entries(BLOCK_OWNERS) as [keyof typeof BLOCK_OWNERS, Exclude<BlockKind, "common">][]) {
-      const ent = v.num(comp, "entity"), has = comp === "definition" ? v.has(comp, "file") : null;
-      for (const r of v.rows(comp)) {
+    for (const [tableName, kind] of Object.entries(BLOCK_OWNERS) as [keyof typeof BLOCK_OWNERS, Exclude<BlockKind, "common">][]) {
+      const ent = v.num(tableName, "entity"), has = tableName === "definition" ? v.has(tableName, "file") : null;
+      for (const r of v.rows(tableName)) {
         if (has && has[r] !== 1) continue;   // 空的定义没有几何的块
         const owner = v.guid(ent[r]);
-        this._fileBlocks.set(blockId(kind, owner), { kind, owner, path: v.text(comp, "file", r), ...(comp === "definition" ? { geo: v.text(comp, "kind", r) } : {}) });
+        this._fileBlocks.set(blockId(kind, owner), { kind, owner, path: v.text(tableName, "file", r), ...(tableName === "definition" ? { geo: v.text(tableName, "kind", r) } : {}) });
       }
     }
     const known = new Set([MANIFEST_PATH, COMMON_PATH, ...[...this._fileBlocks.values()].map((b) => b.path)]);

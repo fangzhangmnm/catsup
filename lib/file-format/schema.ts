@@ -49,7 +49,7 @@ export function makeGrid(unit: string, bits: 32 | 64): SchemaGrid {
 }
 
 const ENTITY_COL: SchemaColumn = Object.freeze({ name: "entity", type: "i32", ref: "entity" });
-const comp = (name: string, cols: readonly SchemaColumn[]): SchemaTable => Object.freeze({ name, guid: false, columns: Object.freeze([ENTITY_COL, ...cols]) });
+const prop = (name: string, cols: readonly SchemaColumn[]): SchemaTable => Object.freeze({ name, guid: false, columns: Object.freeze([ENTITY_COL, ...cols]) });
 
 /** 身份的表（代码里叫 entity）：只有 GUID 和「不住在这一块」。 */
 export const ENTITY_TABLE: SchemaTable = Object.freeze({ name: "entity", guid: true, columns: Object.freeze([{ name: "absent", type: "bool" } as SchemaColumn]) });
@@ -58,42 +58,46 @@ export const ENTITY_TABLE: SchemaTable = Object.freeze({ name: "entity", guid: t
  * 只挂在部件上的（第四节「部件用的」、第七节第 2 条）：资源（含定义）一样都不许带，在 common 里出现 = 毛病。
  * 刀 5 丙（edited by Claude Opus 5.5 2026-11-17；施工单第四十五节第 3 条）：in_layer、locked、hidden 和位置一样，资源带了也算毛病；以前另有一份只含位置的名单，并掉了。
  */
-export const PART_COMPONENTS = Object.freeze(["part", "position", "rotation", "scale", "in_layer", "locked", "hidden"] as const);
+export const PART_TABLES = Object.freeze(["part", "position", "rotation", "scale", "in_layer", "locked", "hidden"] as const);
 /**
  * 资源类的（第七节第 1 条）：一个身份最多带一种，只在 common。script 这一刀不建。
  * 第 3 集刀 1a（edited by Claude Opus 5.5 2026-11-18；契约第十一节第 3 条）：foreign 拿掉。从别处来的东西（alien）不带资源的表，
  * 只带一行来历（imports，how = link / embed）；追加来的就是普通的自己的资源，多一行来历。来历表不算资源（追加的带着它也只是一种资源）。
  */
-export const RESOURCE_COMPONENTS = Object.freeze(["definition", "material", "layer", "texture", "uv_layout"] as const);
+export const RESOURCE_TABLES = Object.freeze(["definition", "material", "layer", "texture", "uv_layout"] as const);
 /** 只挂在定义上（第七节第 5 条）。 */
 export const ON_DEFINITION_ONLY = Object.freeze(["part_block", "lives_in", "scene"] as const);
 
 /** 新建的文件里位置的格子：1 微米、32 位（第二十一节第 1 条：明着写进文件；读的时候照文件）。 */
 export const NEW_POSITION_GRID: SchemaGrid = makeGrid("1e-6 m", 32);
 
-export const COMPONENT_TABLES: readonly SchemaTable[] = Object.freeze([
-  comp("part", [{ name: "in", type: "i32", ref: "entity" }, { name: "of", type: "i32", ref: "entity" }]),
-  comp("position", [{ name: "xyz", type: "f64", width: 3, grid: NEW_POSITION_GRID }]),
-  comp("rotation", [{ name: "axis", type: "f64", width: 3 }, { name: "angle", type: "f64", unit: "1 deg" }]),
-  comp("scale", [{ name: "xyz", type: "f64", width: 3 }]),
-  comp("in_layer", [{ name: "layer", type: "i32", ref: "entity" }]),
-  comp("locked", []),
-  comp("hidden", []),
-  comp("name", [{ name: "text", type: "text" }]),
-  comp("definition", [
+/**
+ * 属性表（property table）：一样东西最多一行（同一个实体两行 = duplicate-property）。表的总称就叫 table。
+ * 以前那个总称的词在新线里退役（user，总账 1.167；edited by Claude Opus 5.5 2026-11-18；新旧对照在这一刀的提交说明里，守卫 test/file-format-guard.test.ts ⑧）。
+ */
+export const PROPERTY_TABLES: readonly SchemaTable[] = Object.freeze([
+  prop("part", [{ name: "in", type: "i32", ref: "entity" }, { name: "of", type: "i32", ref: "entity" }]),
+  prop("position", [{ name: "xyz", type: "f64", width: 3, grid: NEW_POSITION_GRID }]),
+  prop("rotation", [{ name: "axis", type: "f64", width: 3 }, { name: "angle", type: "f64", unit: "1 deg" }]),
+  prop("scale", [{ name: "xyz", type: "f64", width: 3 }]),
+  prop("in_layer", [{ name: "layer", type: "i32", ref: "entity" }]),
+  prop("locked", []),
+  prop("hidden", []),
+  prop("name", [{ name: "text", type: "text" }]),
+  prop("definition", [
     { name: "kind", type: "text" },
     { name: "coplanar_tolerance", type: "f64", optional: true, unit: "1 m" },
     { name: "draw_frame", type: "f64", width: 12, optional: true, unit: "1 m" },
     { name: "file", type: "text", optional: true },
   ]),
-  comp("part_block", [{ name: "file", type: "text" }]),
-  comp("lives_in", [{ name: "block", type: "i32", ref: "entity" }]),
-  comp("scene", []),
-  comp("mirror", [{ name: "mode", type: "text" }, { name: "axis", type: "text" }]),
-  comp("smooth_default", [{ name: "mode", type: "text" }, { name: "angle", type: "f64", unit: "1 deg" }]),
-  comp("material", [{ name: "color", type: "f64", width: 3 }, { name: "color_texture", type: "i32", ref: "entity", optional: true }]),
-  comp("layer", [{ name: "visible", type: "bool" }]),
-  comp("texture", [
+  prop("part_block", [{ name: "file", type: "text" }]),
+  prop("lives_in", [{ name: "block", type: "i32", ref: "entity" }]),
+  prop("scene", []),
+  prop("mirror", [{ name: "mode", type: "text" }, { name: "axis", type: "text" }]),
+  prop("smooth_default", [{ name: "mode", type: "text" }, { name: "angle", type: "f64", unit: "1 deg" }]),
+  prop("material", [{ name: "color", type: "f64", width: 3 }, { name: "color_texture", type: "i32", ref: "entity", optional: true }]),
+  prop("layer", [{ name: "visible", type: "bool" }]),
+  prop("texture", [
     { name: "value", type: "text" },
     { name: "content", type: "text" },
     { name: "media_type", type: "text" },
@@ -101,7 +105,7 @@ export const COMPONENT_TABLES: readonly SchemaTable[] = Object.freeze([
     { name: "uv_layout", type: "i32", ref: "entity", optional: true },
     { name: "file", type: "text" },
   ]),
-  comp("uv_layout", [
+  prop("uv_layout", [
     { name: "width", type: "i32", unit: "1 cell" },
     { name: "height", type: "i32", unit: "1 cell" },
     { name: "cells_per_meter", type: "f64", unit: "1 cell/m" },
@@ -111,7 +115,7 @@ export const COMPONENT_TABLES: readonly SchemaTable[] = Object.freeze([
   // 来历表（契约第十一节第 3 条，取代 foreign 和 copied_from）：这边是谁（entity）；哪份文件（file，指着带 external_file 的那一行；同一份文件里抄的没有）；
   // 那边的 GUID（remote_guid：列名 guid 只留给这一行自己的身份，施工单第四十四节）；怎么拿的（how）；当什么用（as，链接和嵌入写）；
   // 带进来时那边的戳和这一份的封条（stamp、seal，只有嵌入写）。
-  comp("imports", [
+  prop("imports", [
     { name: "file", type: "i32", ref: "entity", optional: true },
     { name: "remote_guid", type: "guid" },
     { name: "how", type: "text" },
@@ -119,9 +123,9 @@ export const COMPONENT_TABLES: readonly SchemaTable[] = Object.freeze([
     { name: "stamp", type: "text", optional: true },
     { name: "seal", type: "text", optional: true },
   ]),
-  comp("external_file", [{ name: "path", type: "text" }]),
-  comp("shelf_folder", [{ name: "parent_folder", type: "i32", ref: "entity", optional: true }]),
-  comp("shelf_item", [
+  prop("external_file", [{ name: "path", type: "text" }]),
+  prop("shelf_folder", [{ name: "parent_folder", type: "i32", ref: "entity", optional: true }]),
+  prop("shelf_item", [
     { name: "kind", type: "text" },
     { name: "target", type: "i32", ref: "entity" },
     { name: "folder", type: "i32", ref: "entity", optional: true },
@@ -130,7 +134,7 @@ export const COMPONENT_TABLES: readonly SchemaTable[] = Object.freeze([
 ]);
 
 /** 一块（common 或一块部件）的全部表。 */
-export const BLOCK_TABLES: readonly SchemaTable[] = Object.freeze([ENTITY_TABLE, ...COMPONENT_TABLES]);
+export const BLOCK_TABLES: readonly SchemaTable[] = Object.freeze([ENTITY_TABLE, ...PROPERTY_TABLES]);
 
 /**
  * 引用列指着的东西该是什么（第七节第 3 条等）：可以是哪几种。"alien:<as>" = 从别处来的、as 是那一种（链接的、嵌入的；第 3 集刀 1a 起，以前叫 foreign:<as>）。

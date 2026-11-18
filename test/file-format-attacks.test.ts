@@ -304,18 +304,18 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const ghost = "deadbeef-0000-4000-8000-0000000000aa";
     const good = await saved(S.c);
     step(S.c, "bad", (s) => { const e = S.c.refRow(s, partsBlock(S.scene), ghost); S.c.table(partsBlock(S.scene), "name").addRow(s, { entity: e, text: "boo" }); });
-    assert(issueOn(S.c.check(), "absent-with-components", ghost), codes(S.c.check()));
+    assert(issueOn(S.c.check(), "absent-with-properties", ghost), codes(S.c.check()));
     const se = (await throws(() => saved(S.c), (x) => x instanceof ContractError, "save refuses")) as ContractError;
-    assert(issueOn(se.issues, "absent-with-components", ghost) && se.message.includes(`block ${partsBlock(S.scene)}`) && /nothing was written/.test(se.message), se.message);
+    assert(issueOn(se.issues, "absent-with-properties", ghost) && se.message.includes(`block ${partsBlock(S.scene)}`) && /nothing was written/.test(se.message), se.message);
     assert(S.c.doc.isDirty(), "a refused save does not mark saved");
     assert(!!S.c.doc.timeline.undo(), "undo");
     assert(sameBytes(await saved(S.c), good), "after undo the save equals the one before");
     assert(!!S.c.doc.timeline.redo(), "redo");
     const c2 = await open(await withRawParts(good, S.c, [S.scene]));
     const e = (await throws(() => c2.load(partsBlock(S.scene)), (x) => x instanceof ContractError, "load")) as ContractError;
-    assert(issueOn(e.issues, "absent-with-components", ghost) && e.message.includes(S.scene), e.message);
+    assert(issueOn(e.issues, "absent-with-properties", ghost) && e.message.includes(S.scene), e.message);
     assert(!c2.isLoaded(partsBlock(S.scene)), "nothing loaded");
-    assert(issueOn(c2.issues(), "absent-with-components", ghost), `issues(): ${codes(c2.issues())}`);
+    assert(issueOn(c2.issues(), "absent-with-properties", ghost), `issues(): ${codes(c2.issues())}`);
   });
 
   it("#43（刀 5 乙改字）一类数组只缺其中几个、说明里也没有 omitted → common 缺 = 打不开；一块部件缺 = 读的时候记成毛病、装不进来", async () => {
@@ -446,10 +446,10 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
 
   it("#60（刀 5 乙改）角色不许混、定义说清部件存在哪、种类和地址合规矩：每一种都报、说是哪个实体", async () => {
     type Mk = (S: ReturnType<typeof sample>, s: Step) => string;
-    const setCol = (c: ProjectFile, s: Step, comp: string, owner: string, col: string, v: CellValue) => {
-      const t = c.table("common", comp), e = t.col("entity"), r0 = rowOf(c, "common", owner);
+    const setCol = (c: ProjectFile, s: Step, tableName: string, owner: string, col: string, v: CellValue) => {
+      const t = c.table("common", tableName), e = t.col("entity"), r0 = rowOf(c, "common", owner);
       for (let r = 0; r < t.end; r++) if (t.alive(r) && e[r] === r0) { t.set(s, col, r, v); return; }
-      throw new Error(`${owner} has no ${comp}`);
+      throw new Error(`${owner} has no ${tableName}`);
     };
     const X = "eeeeeeee-0000-4000-8000-000000000001";
     const cases: [string, Mk, string][] = [
@@ -474,7 +474,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       ["空定义带了几何的块", (S, s) => { setCol(S.c, s, "definition", S.empty, "file", "workpiece/geometry/x.safetensors"); return S.empty; }, "definition-file"],
       ["对称不在定义上", (S, s) => { S.c.table("common", "mirror").addRow(s, { entity: rowOf(S.c, "common", S.mat), mode: "edit", axis: "x" }); return S.mat; }, "on-geometry-only"],
       ["对称在空定义上", (S, s) => { S.c.table("common", "mirror").addRow(s, { entity: rowOf(S.c, "common", S.empty), mode: "edit", axis: "x" }); return S.empty; }, "on-geometry-only"],
-      ["一个实体两行同一种组件", (S, s) => { S.c.table("common", "name").addRow(s, { entity: rowOf(S.c, "common", S.mat), text: "又一个" }); return S.mat; }, "duplicate-component"],
+      ["一个实体两行同一种组件", (S, s) => { S.c.table("common", "name").addRow(s, { entity: rowOf(S.c, "common", S.mat), text: "又一个" }); return S.mat; }, "duplicate-property"],
       ["部件块里住着资源", (S, s) => addPart(S.c, s, S.scene, S.empty, { layer: { visible: 1 } }).guid, "resource-outside-common"],
       ["common 里有部件的表", (S, s) => { const g = S.mint(); addEntity(S.c, s, "common", g, { hidden: {} }); return g; }, "part-table-in-common"],
       ["外来的 as 不认识", (S, s) => { const f = S.mint(); const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link", as: "sound" } }); return f; }, "alien-as"],
@@ -547,10 +547,10 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       ["缩放第三个负", { scale: { xyz: [1, 2, -1] } }, "scale-negative"],
       ["位置不是整格", { position: { xyz: [0.5, 0, 0] } }, "position-not-integer"],
     ];
-    for (const [what, comps, code] of cases) {
+    for (const [what, tables, code] of cases) {
       const S = sample(opts({ devChecks: false }));
       const g = S.mint();
-      step(S.c, what, (s) => { addPart(S.c, s, S.scene, S.empty, comps, {}, { guid: g }); });
+      step(S.c, what, (s) => { addPart(S.c, s, S.scene, S.empty, tables, {}, { guid: g }); });
       assert(issueOn(S.c.check(), code, g), `${what}: ${JSON.stringify(S.c.check())}`);
     }
     const S = sample();
