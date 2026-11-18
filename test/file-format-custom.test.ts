@@ -3,6 +3,7 @@
 // 往一棵树的块里塞各种类型和形状的人的数组、人的表、不认识的说明，几何的块里也塞，再加不认识的条目和清单的键：
 // 打开没有毛病、装得进来、增删实体之后存得回去、几种各照规矩带着、名单点了每一个的名、删一个再存就没了、撤销回得来。
 // 再加容器不合法的几种：只有那一块读不懂。第三十五节并过来的三处也在这里（数据段的洞和叠只在容器层判、0 和 1 只对程序的数组查、程序的数组又写又省）。
+// 第三十九节两处各一条：删一个只剩人的引用指着的实体 = 变成占位的、引用断了数得出来（第 4 处）；程序要写的名字撞上人带着的 = 落定就拒（第 5 处）。
 // 常跑，1 秒以内。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { NAMES_FIRST, PADDING, ProjectFile, defaultBlockPath, sourceOrder, type CustomItem } from "../lib/file-format/index.ts";
@@ -259,5 +260,95 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     const both = addArrays(blk, [], { [`omitted.${posName}`]: JSON.stringify({ dtype: h.arrays.get(posName)!.dtype, row_shape: h.arrays.get(posName)!.shape.slice(1), value: 0 }) });
     const f3 = await openBytes(await rezip(base, (m) => m.set(tp, both)));
     await throws(() => f3.load(S.scene), /omitted/, `${posName} written and omitted is a problem`);
+  });
+
+  it("第三十九节第 4 处：删一个只剩人的引用指着的实体 → 那一行变成占位的、人的引用断了、名单里数得出来；存下去读回来照旧；撤销回得来；程序自己的引用照旧拒", async () => {
+    const S = sample();
+    const base = await saved(S.c);
+    const tp = TP(S.scene);
+    const b0 = await openBytes(base);
+    await b0.load(S.scene);
+    const [o0, o2] = [rowOf(b0, S.scene, S.objs[0]), rowOf(b0, S.scene, S.objs[2])];
+    // position 的两行 = objs[0]、objs[1]；buddy：objs[0] 那行 → objs[2]（只有人的引用指着它）、objs[1] 那行 → objs[0]。人的表 note 挂在 objs[0] 上，about → objs[2]
+    const file = await rezip(base, (m) => m.set(tp, addArrays(m.get(tp)!, [
+      ["position.buddy", raw("I32", [2], i32(o2, o0))],
+      ["note.entity", raw("I32", [1], i32(o0))], ["note.about", raw("I32", [1], i32(o2))],
+    ], { "ref.position.buddy": "entity", "ref.note.about": "entity" })));
+    const broken = (items: readonly CustomItem[]) => items.filter((i) => i.block === S.scene && i.broken).map((i) => `${i.name}=${i.broken}`).sort().join(",");
+    const c = await openBytes(file);
+    await c.loadAll();
+    eq(broken(c.custom().items), "", "nothing broken yet");
+    const row2 = rowOf(c, S.scene, S.objs[2]);
+    step(c, "delete objs[2]", (s) => c.deleteEntity(s, S.scene, row2));   // 以前：落定被拒（人的引用把删除卡死）
+    const ent = c.table(S.scene, "entity");
+    assert(ent.alive(row2) && ent.col("absent")[row2] === 1 && ent.guid(row2) === S.objs[2], "the row stays as a placeholder, its GUID kept");
+    eq(c.hookedRows(S.scene, row2).length, 0, "what hung on it (parent, hidden) went with it");
+    eq(broken(c.custom().items), "note.about=1,position.buddy=1", "the broken references are counted in the list");
+    eq(c.check().length, 0, JSON.stringify(c.check()));
+    // 存下去读回来：占位的那一行照写，人的引用还指着它；没装之前扫一遍就数得出来，装了也一样
+    const r = await saveBytes(c);
+    const c2 = await openBytes(r.bytes);
+    eq(broken((await c2.scanCustom()).items), "note.about=1,position.buddy=1", "counted from the file before loading");
+    await c2.loadAll();
+    eq(c2.check().length, 0, JSON.stringify(c2.check()));
+    eq(broken(c2.custom().items), "note.about=1,position.buddy=1", "and after loading");
+    const e2 = c2.table(S.scene, "entity"), p2 = c2.table(S.scene, "position");
+    const er0 = rowOf(c2, S.scene, S.objs[0]);
+    let pr0 = -1; for (let i = 0; i < p2.end; i++) if (p2.alive(i) && p2.col("entity")[i] === er0) pr0 = i;
+    const to = p2.col("buddy")[pr0];
+    assert(e2.col("absent")[to] === 1 && e2.guid(to) === S.objs[2], "objs[0]'s buddy still points at the placeholder of objs[2]");
+    // 撤销：回来，不再断
+    assert(!!c.doc.timeline.undo(), "undo");
+    eq(ent.col("absent")[row2], 0, "undone: objs[2] lives here again");
+    eq(broken(c.custom().items), "", "undone: nothing broken");
+    // 程序自己的引用照旧：objs[1] 的 parent 指着 objs[0]（人的 buddy 也指着它，不算数）→ 删 objs[0] 落定被拒
+    const s = c.doc.begin({ name: "delete a parent" });
+    c.deleteEntity(s, S.scene, rowOf(c, S.scene, S.objs[0]));
+    await throws(() => s.commit(), /still-referenced/, "a row the program still points at is not deleted");
+    s.cancel();
+  });
+
+  it("第三十九节第 5 处：程序要写的名字和人带着的撞上 → 落定那一步就拒、点名；删掉写明是人的说明、又留着程序认识的名字 → 也拒；先处理掉人的那一样就行", async () => {
+    const S = sample();
+    const base = await saved(S.c);
+    const tp = TP(S.scene);
+    const b0 = await openBytes(base);
+    await b0.load(S.scene);
+    // 这棵树里程序的 locked 表一行都没有；文件写明 locked 是人的，带着 locked.entity（和程序的名字一样）、locked.why
+    const file = await rezip(base, (m) => m.set(tp, addArrays(m.get(tp)!, [
+      ["locked.entity", raw("I32", [1], i32(rowOf(b0, S.scene, S.objs[0])))], ["locked.why", raw("U8", [1, 3], enc("why"))],
+    ], { "custom.locked": "mine" })));
+    const c = await openBytes(file);
+    await c.loadAll();
+    const pick = (n: string) => { const x = c.custom().items.find((i) => i.block === S.scene && i.name === n); assert(!!x, `${n} listed`); return x!; };
+    const tryStep = async (name: string, fn: (s: Step) => void, refused: RegExp | null) => {
+      const s = c.doc.begin({ name });
+      fn(s);
+      if (!refused) { s.commit(); return; }
+      await throws(() => s.commit(), refused, name);
+      s.cancel();
+    };
+    const lock = (s: Step) => { c.table(S.scene, "locked").addRow(s, { entity: rowOf(c, S.scene, S.objs[0]) }); };
+    // ① 同名：程序要写 locked.entity，人带着一个同名的 → 以前留到存盘才拒，现在这一步就拒
+    await tryStep("lock objs[0]", lock, /locked\.entity .*has this very name.*rename the person's one first/);
+    // 拒了什么都没动，照样存得下去
+    const r0 = await saveBytes(c);
+    assert(r0.stats.copied.includes(S.scene), "nothing changed, the tree is copied");
+    // ③ 只删写明是人的说明、人带着的 locked.entity 还在 → 读回来会归程序：拒
+    await tryStep("drop the declaration", (s) => c.dropCustom(s, pick("custom.locked")), /locked\.entity.*no custom\. declaration covers it.*would be the program's/);
+    // 删人的 locked.entity 可以（locked.why 不是程序认识的名字）
+    await tryStep("drop the person's locked.entity", (s) => c.dropCustom(s, pick("locked.entity")), null);
+    // ② 程序要写的名字落在写明是人的名字下面 → 读回来会归人：拒
+    await tryStep("lock objs[0] again", lock, /declares locked the person's.*read back it would be the person's/);
+    // 说明也删了 → 能锁了，存下去读回来锁着
+    await tryStep("drop the declaration now", (s) => c.dropCustom(s, pick("custom.locked")), null);
+    await tryStep("lock objs[0] at last", lock, null);
+    const c2 = await openBytes((await saveBytes(c)).bytes);
+    await c2.loadAll();
+    eq(c2.check().length, 0, JSON.stringify(c2.check()));
+    const lk = c2.table(S.scene, "locked");
+    eq(lk.count, 1, "objs[0] is locked");
+    eq(c2.table(S.scene, "entity").guid(lk.col("entity")[0]), S.objs[0], "it is objs[0]");
+    eq(listed(c2.custom().items, S.scene).filter((x) => x.includes("locked")).join(" | "), "table-column locked.why", "the person's locked.why now rides on the program's locked table");
   });
 });

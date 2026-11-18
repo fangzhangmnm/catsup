@@ -25,6 +25,7 @@ import { ALL_SPECS, BlockFormatError, META_KINDS, SPECS, allCols, decodeReserved
 import { CUSTOM_META, ENTITY_HOOK, declaredCustom, isDeclaredCustom, isReservedGeometryArray } from "./names.ts";
 import { PADDING } from "./paths.ts";
 import { columnStamp, rowsStamp, type Token } from "./stamps.ts";
+import type { BlockView } from "./rules.ts";
 
 // ───────────── 对外的样子 ─────────────
 
@@ -48,6 +49,11 @@ export interface CustomItem {
   readonly note: string;
   /** other-array / metadata：carry 表里的哪一行（删它用）。 */
   readonly carryRow?: number;
+  /**
+   * table-column 里跟着行号走、指着实体的引用：有几行指着已经不在的实体（本块里占位的一行，GUID 在 common 里也找不到）= 断的引用。
+   * 0 不写。程序删一个只剩人的引用指着的实体时，那一行变成占位的，人的引用就断在这里（施工单第三十九节第 4 处）。没读过的块不数。
+   */
+  readonly broken?: number;
 }
 
 /** 原样带着的一样。 */
@@ -374,4 +380,35 @@ export function geometryCustomItems(h: SafeHeader, kind: string | null, block: s
 export function geometryMine(h: SafeHeader, kind: string | null): (name: string) => boolean {
   const declared = declaredCustom(h.meta);
   return (n) => isReservedGeometryArray(kind, n) && !isDeclaredCustom(declared, n);
+}
+
+// ───────────── 断了的人的引用（第三十九节第 4 处）─────────────
+
+/** 一块里人的、跟着行号走、指着实体的一列（人的表的 entity 那一列不算：挂着的行跟实体一起删）。 */
+export interface PersonEntityRef { readonly table: string; readonly column: string }
+/** 从列的声明里挑出来（装着的表、解开时的声明都给得出：名字、ref、meta.custom）。 */
+export function personEntityRefs(tables: Iterable<{ readonly name: string; readonly columns: readonly { readonly name: string; readonly ref?: string; readonly meta?: Readonly<Record<string, unknown>> }[] }>): PersonEntityRef[] {
+  const out: PersonEntityRef[] = [];
+  for (const t of tables) for (const c of t.columns) {
+    const cm = c.meta?.custom as CustomColumnMeta | undefined;
+    if (cm?.form === "ref" && c.ref === "entity") out.push({ table: t.name, column: c.name });
+  }
+  return out;
+}
+/** 名单里的人的引用列标上有几行断了（指着本块占位的一行、GUID 在 common 里找不到）。没有断的原样返回。 */
+export function brokenPersonRefs(items: readonly CustomItem[], v: BlockView, refs: readonly PersonEntityRef[], resolve: (guid: string) => string | null): CustomItem[] {
+  if (!refs.length) return items.slice();
+  const per = new Map<string, number>();
+  for (const x of refs) {
+    const vals = v.num(x.table, x.column), has = v.has(x.table, x.column);
+    let n = 0;
+    for (const r of v.rows(x.table)) {
+      if (has[r] !== 1) continue;
+      const e = vals[r];
+      if (v.absent(e) && resolve(v.guid(e)) === null) n++;
+    }
+    if (n) per.set(`${x.table}.${x.column}`, n);
+  }
+  if (!per.size) return items.slice();
+  return items.map((it) => { const n = it.kind === "table-column" ? per.get(it.name) : undefined; return n ? { ...it, broken: n } : it; });
 }

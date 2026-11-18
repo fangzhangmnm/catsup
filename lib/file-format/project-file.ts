@@ -18,17 +18,18 @@
 // · 人的东西（第三段，edited by Claude Opus 5.5 2026-11-17；施工单第三十七、三十八节；custom.ts 说怎么认）：装进来时照文件里的样子
 //   生成声明（程序的表多出人的列、人的表、一张没有列的 carry 表放原样带着的东西），一起交给 Doc：增删行、撤销、被指着的计数都走 Doc 现有的路。
 //   删（dropCustom）= removeColumn / deleteRow，一步、能撤销；几何的块里的只列不删；清单的键、不认识的条目只在存盘时 SaveOptions.drop。
-//   删一个实体 = deleteEntity：挂在它上面的行（程序的组件表 + 人的表）一起删。
+//   删一个实体 = deleteEntity：挂在它上面的行（程序的组件表 + 人的表）一起删。只剩人的引用指着它 = 那一行变成占位的、人的引用断了
+//   （名单里 CustomItem.broken 数得出来；第三十九节第 4 处）。程序要写的名字撞上人带着的 = 落定那一步就拒（Doc 的 commitCheck，第 5 处）。
 //   不认识的条目每次存盘原样抄；新块的路径撞上一个不认识的条目 = 拒存、点名两边（第 11 条）。清单里不认识的键原样带着（第 9 条）。
 // 本文件只 import lib/undo-tables、lib/binary-layout 和本目录。
 
-import { Doc, LockedError, WORKBENCH_KIND, mintToken, type DocOptions, type Block, type LoadColumn, type LoadTable, type Numbers, type Step, type Table, type TableDecl, type Token } from "../undo-tables/index.ts";
+import { Doc, LockedError, WORKBENCH_KIND, mintToken, type CommitProblem, type DocOptions, type Block, type LoadColumn, type LoadTable, type Numbers, type Step, type Table, type TableDecl, type Token } from "../undo-tables/index.ts";
 import { ZipReader, ZipWriter, parseHeader, type ByteSink, type ByteSource, type ZipCodec, type ZipEntryInfo } from "../binary-layout/index.ts";
 import { COMMON_PATH, MANIFEST_PATH, SELF_COMPRESSED, THUMBNAIL_PATH, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem } from "./paths.ts";
 import { BLOCK_TABLES, type SchemaTable } from "./schema.ts";
 import { allCols, arraySpec, splitMeta } from "./table-arrays.ts";
-import { encodeTablesBlock } from "./block-codec.ts";
-import { decodeTablesBlock, geometryCustomItems, geometryMine, type BlockCustom, type CustomItem } from "./custom.ts";
+import { customMayClash, encodeTablesBlock, ownershipConflicts } from "./block-codec.ts";
+import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type BlockCustom, type CustomColumnMeta, type CustomItem } from "./custom.ts";
 import { ENTITY_HOOK } from "./names.ts";
 import { blockLinks, checkBlock, commonIndex, decodedView, findCycles, type BlockLinks, type BlockView, type ContractIssue, type ResolveKind } from "./rules.ts";
 import { checkGeometryBlock } from "./geometry-check.ts";
@@ -54,7 +55,7 @@ export interface ProjectFileOptions {
   /** 开发和测试：lib/undo-tables 的影子比对 + 每一步落定 / 撤销 / 重做之后跑契约的自检（不过 = 抛 ContractError）。 */
   readonly devChecks?: boolean;
   /** 交给 Doc 的别的选项（配额、测试的出错口子）。 */
-  readonly doc?: Omit<DocOptions, "devChecks">;
+  readonly doc?: Omit<DocOptions, "devChecks" | "commitCheck">;
   /** 铸 GUID（测试想要确定的就递一个）。不给 = crypto.randomUUID。 */
   readonly mintGuid?: () => string;
 }
@@ -129,14 +130,16 @@ export class ProjectFile {
   private readonly _receipts = new WeakSet<SaveReceipt>();
   private readonly _listeners = new Set<(e: FileEvent) => void>();
   /** 装进来的表的块里人的东西的另一半（carry 和人的表名）+ 装的时候的名单。新建的块没有。 */
-  private readonly _custom = new Map<string, { readonly custom: BlockCustom; readonly items: readonly CustomItem[] }>();
+  /** mayClash = 人带着的东西里有可能和程序的名字撞的（block-codec.ts customMayClash）；没有的块落定时不查名字。 */
+  private readonly _custom = new Map<string, { readonly custom: BlockCustom; readonly items: readonly CustomItem[]; readonly mayClash: boolean }>();
 
   private constructor(opts: ProjectFileOptions, src: ProjectReader | null) {
     this._codec = opts.codec;
     this._savedBy = opts.savedBy;
     this._mint = opts.mintGuid ?? (() => globalThis.crypto.randomUUID());
     this._src = null;
-    this.doc = new Doc({ ...(opts.doc ?? {}), devChecks: !!opts.devChecks });
+    // 落定那一步就查名字归谁（第三十九节第 5 处）：程序要写的名字撞上人带着的 = 这一步被拒，不留到存盘
+    this.doc = new Doc({ ...(opts.doc ?? {}), devChecks: !!opts.devChecks, commitCheck: (blocks) => this._namesCheck(blocks) });
     this._setSource(src);
     if (opts.devChecks) {
       this.doc.onChanges((c) => {
@@ -348,7 +351,7 @@ export class ProjectFile {
       const live = checkBlock(decodedView(dec.tables), { block: id, kind: b.kind, sceneGuid: id, resolve: this._resolver() });
       if (live.length) throw new ContractError(live, `block ${id} does not fit the current ${COMMON_PATH} and cannot be loaded for editing`);
       p = this.doc.loadBlock(id, b.kind, dec.decls, dec.tables, stamp);
-      this._custom.set(id, { custom: dec.custom, items: dec.items });
+      this._custom.set(id, { custom: dec.custom, items: dec.items, mayClash: customMayClash(dec.custom) });
       // 装进来什么都不改 = 存盘从来源原样抄（第 63 条）；改了才重新编码，人的东西照 custom.ts 带着（第三十七节）
       this._srcTok.set(id, p.token);
     } else {
@@ -521,12 +524,43 @@ export class ProjectFile {
     }
     return out;
   }
-  /** 删一个实体（同一步）：先删挂在它上面的行（hookedRows），再删它那一行。别处还指着它 = 落定时被拒。 */
+  /**
+   * 删一个实体（同一步）：先删挂在它上面的行（hookedRows），再删它那一行。
+   * 还被指着的：只剩人的引用指着（人的列、人的表里跟着行号走、指着实体的列）= 那一行不删、变成占位的（GUID 留着），人的引用照旧指着它，
+   * 成了断的引用，名单里数得出来（CustomItem.broken）——人加的一列不许把正常的删除卡死（施工单第三十九节第 4 处）。
+   * 程序自己的引用还指着它 = 照旧删，落定时被拒（被用着的资源删不掉是定好的）。
+   */
   deleteEntity(step: Step, block: string, row: number): void {
     const ent = this.table(block, "entity");
     if (!Number.isInteger(row) || row < 0 || row >= ent.end || !ent.alive(row)) throw new FileFormatError(`block ${block} has no entity row ${row}`);
     for (const h of this.hookedRows(block, row)) this.table(block, h.table).deleteRow(step, h.row);
+    const n = ent.refCount(row);
+    if (n > 0 && n === this._personRefsTo(block, row)) {
+      if (ent.col("absent")[row] !== 1) ent.set(step, "absent", row, 1);
+      return;
+    }
     ent.deleteRow(step, row);
+  }
+  /** 本块里人的、跟着行号走、指着实体的引用里，有几格指着实体第 row 行（活着、有值的）。 */
+  private _personRefsTo(block: string, row: number): number {
+    let n = 0;
+    for (const t of this.doc.block(block)!.tables.values()) for (const c of t.columns) {
+      const cm = c.meta?.custom as CustomColumnMeta | undefined;
+      if (!cm || c.ref !== "entity" || (cm.form !== "ref" && cm.form !== "hook")) continue;
+      const v = t.col(c.name), has = c.optional ? t.has(c.name) : null;
+      for (let r = 0; r < t.end; r++) if (t.alive(r) && (!has || has[r] === 1) && v[r] === row) n++;
+    }
+    return n;
+  }
+  /** 交给 Doc 的落定前查（第三十九节第 5 处）：这一步碰过的、人带着可能撞名的东西的块，名字归谁存下去读回来要不变（block-codec.ts ownershipConflicts）。 */
+  private _namesCheck(blocks: readonly Block[]): CommitProblem[] {
+    const out: CommitProblem[] = [];
+    for (const p of blocks) {
+      const c = this._custom.get(p.id);
+      if (!c?.mayClash || p.bytes) continue;
+      for (const x of ownershipConflicts(p, c.custom)) out.push({ block: p.id, table: x.table, row: x.row, why: "host", detail: x.detail });
+    }
+    return out;
   }
 
   /**
@@ -798,12 +832,14 @@ export class ProjectFile {
     const c = this._custom.get(b.id);
     if (!c) return [];
     const carry = p.tables.get(c.custom.carryTable);
-    return c.items.filter((it) => {
+    const live = c.items.filter((it) => {
       if (it.kind === "table-column") return !!p.tables.get(it.table!)?.columns.some((x) => x.name === it.column);
       if (it.kind === "person-table") return !!p.tables.get(it.table!)?.columns.some((x) => x.name === ENTITY_HOOK);
       const r = it.carryRow;
       return r !== undefined && !!carry && r < carry.end && carry.alive(r);
     });
+    // 断了的人的引用照现在的样子数（第三十九节第 4 处）
+    return brokenPersonRefs(live, blockView(p), personEntityRefs(p.tables.values()), this._resolver());
   }
   /** 装着的表的块里一个数组的记号 = 这一列现在的记号。 */
   private _columnToken(p: Block, name: string): Token {

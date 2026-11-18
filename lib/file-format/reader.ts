@@ -20,7 +20,7 @@
 import { ZipReader, SourceReadError, headerSize, parseHeader, rawAt, tensorAt, type AnyDtype, type ByteSource, type Dtype, type SafeHeader, type Tensor, type ZipCodec } from "../binary-layout/index.ts";
 import { BLOCK_OWNERS, COMMON_PATH, CONTRACT, CONVENTIONS, MANIFEST_PATH, NAMES_FIRST, isDeskPath, isDerivedPath, type BlockKind } from "./paths.ts";
 import { BlockFormatError, arraySpec, exactI64, guidText } from "./table-arrays.ts";
-import { decodeTablesBlock, geometryCustomItems, geometryMine, type CustomItem, type DecodedBlock } from "./custom.ts";
+import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type CustomItem, type DecodedBlock } from "./custom.ts";
 import { declaredCustom, isDeclaredCustom, isReservedTableArray } from "./names.ts";
 import { fillOmitted, parseOmitted } from "./omitted.ts";
 import { blockLinks, checkBlock, commonIndex, decodedView, type BlockLinks, type ContractIssue } from "./rules.ts";
@@ -201,9 +201,9 @@ export class ProjectReader {
     this._manifest = manifest;
     this._common = common;
     this._manifestKeys = readManifest(manifest);
-    this._customOf.set("common", common.items);
     const v = decodedView(common.tables);
     for (const [g, k] of commonIndex(v)) this._index.set(g, k);
+    this._customOf.set("common", brokenPersonRefs(common.items, v, personEntityRefs(common.decls), (g) => this.resolve(g)));
     for (const comp of ["scene", "geometry", "texture"] as const) {
       const ent = v.num(comp, "entity");
       for (const r of v.rows(comp)) this._fileBlocks.set(v.guid(ent[r]), { kind: BLOCK_OWNERS[comp], path: v.text(comp, "file", r), ...(comp === "geometry" ? { geo: v.text(comp, "kind", r) } : {}) });
@@ -457,8 +457,9 @@ export class ProjectReader {
     if (b.kind === "tree") {
       try {
         const dec = decodeTablesBlock(bytes, `tree ${id} (${b.path})`, this.stamp(id), id);
-        this._customOf.set(id, dec.items);
-        issues = checkBlock(decodedView(dec.tables), { block: id, kind: "tree", sceneGuid: id, resolve: (g) => this.resolve(g) });
+        const dv = decodedView(dec.tables);
+        this._customOf.set(id, brokenPersonRefs(dec.items, dv, personEntityRefs(dec.decls), (g) => this.resolve(g)));
+        issues = checkBlock(dv, { block: id, kind: "tree", sceneGuid: id, resolve: (g) => this.resolve(g) });
       } catch (e) {
         if (!(e instanceof BlockFormatError)) throw e;
         this._unreadable.add(id);

@@ -11,6 +11,7 @@
 // ③ 成批改的视图是句柄，一段结束就失效；④ 开发模式：每次发布和每次开新的一步时和影子逐格比（这里），表长大时换下的数组也查。
 //
 // 落定前查（第十二节第 1、5 条；第十四节红四）：这一步死掉的行没人指着；经成批改碰过的格不是 NaN，标成「没有」的值是 0。
+//   这些都过了，再把这一步碰过的块交给上层的 commitCheck（第三十九节第 5 处：lib/file-format 查名字归谁），它报的一起拒（why = "host"）。
 //   查不过 = CommitRefusedError，这一步只剩取消。
 //
 // 刀 2（施工单第六节、第十二节第 3 条）：
@@ -54,14 +55,21 @@ export interface DocOptions {
   readonly quotaBytes?: number;
   /** 只给测试用的出错口子（第 18 条）：撤销 / 重做时，每张表翻之前调；抛 = 「这张表出错了」。正式运行永远不给。 */
   readonly testFault?: (where: { kind: "undo" | "redo"; table: string; nth: number }) => void;
+  /**
+   * 上层的落定前查（施工单第三十九节第 5 处）：这一步碰过的块（写过表的、新来的）交过去，返回的毛病和这里自己查的一起拒（why = "host"）。
+   * 只在这里自己查的都过了之后才问。只看、不改表；抛 = 上层自己的毛病。不给 = 不查。
+   */
+  readonly commitCheck?: (blocks: readonly Block[]) => readonly CommitProblem[];
 }
 
 export interface CommitProblem {
   readonly block: string;
   readonly table: string;
   readonly row: number;
-  readonly why: "still-referenced" | "nan" | "has-but-value";
+  /** host = 上层的落定前查（DocOptions.commitCheck）报的；它的话在 detail 里。 */
+  readonly why: "still-referenced" | "nan" | "has-but-value" | "host";
   readonly column?: string;
+  readonly detail?: string;
 }
 
 /** 翻到一半出错、已经翻回去了（内部用，时间线换成 StepFlipError）。 */
@@ -71,7 +79,7 @@ class FlipRolledBack extends Error { readonly inner: unknown; constructor(inner:
 export class CommitRefusedError extends Error {
   readonly problems: readonly CommitProblem[];
   constructor(problems: readonly CommitProblem[]) {
-    const head = problems.slice(0, 3).map((p) => `${p.block}/${p.table} row ${p.row}${p.column ? ` column ${p.column}` : ""}: ${p.why}`).join("; ");
+    const head = problems.slice(0, 3).map((p) => `${p.block}/${p.table} row ${p.row}${p.column ? ` column ${p.column}` : ""}: ${p.detail ?? p.why}`).join("; ");
     super(`commit refused (${problems.length} problem${problems.length === 1 ? "" : "s"}): ${head}${problems.length > 3 ? "; …" : ""} — only cancel() is allowed now`);
     this.name = "CommitRefusedError";
     this.problems = problems;
@@ -179,6 +187,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   private _locked = false;
   private _listeners: ((c: Changes) => void)[] = [];
   private _testFault: DocOptions["testFault"];
+  private readonly _hostCheck: DocOptions["commitCheck"];
   // 开发模式：只有一份字节的块交进来时的样子（每次发布逐字节比，拦交进来之后还在改那份字节的）。
   private _bytesShadow = new WeakMap<Block, Uint8Array>();
   private _flipDir: "undo" | "redo" | null = null;
@@ -187,6 +196,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   constructor(opts: DocOptions) {
     this._devChecks = !!opts.devChecks;
     this._testFault = opts.testFault;
+    this._hostCheck = opts.commitCheck;
     this.timeline = new Timeline<H>(this, opts.quotaBytes ?? 128 * 1024 * 1024);
     const hosted = new HostedSteps(this.timeline);
     this.timeline._bind(hosted);
@@ -575,6 +585,13 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
         }
         for (let k = 0; k < w; k++) if (!Number.isFinite(d[r * w + k])) { out.push({ block: t.block.id, table: t.name, row: r, column: c.name, why: "nan" }); break; }
       }
+    }
+    // 上层的（第三十九节第 5 处）：这一步碰过的块交过去，只在这里自己查的都过了之后
+    if (this._hostCheck && !out.length) {
+      const blocks = new Set<Block>();
+      for (const t of this._tablesThisGen()) if (t.block._live) blocks.add(t.block);
+      for (const p of this._genCame) blocks.add(p);
+      if (blocks.size) for (const x of this._hostCheck([...blocks])) out.push({ ...x, why: "host" });
     }
     return out;
   }

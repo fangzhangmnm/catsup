@@ -18,15 +18,17 @@
 // · 人的东西（第三段，edited by Claude Opus 5.5 2026-11-17；custom.ts 说怎么认）：人的列、人的表一行都没有也写（第三十七节第 6 条），
 //   照来源里原来的种类、形状原样写字节（不省、不解释）；跟着行号走的引用、人的表的 entity 跟着排紧换行号；有 .has 的、有行没有值的写 .has
 //   （第三十八节）；carry 里还活着的照原样写。人的数组排在程序的数组后面，照来源里原来的先后（第 14 条）。
-//   人的名字和程序这一次写的撞了（文件写明是人的、程序又有了这个名字的行）= 存不了，点名两边。
+//   名字归谁存下去读回来要不变（ownershipConflicts，第三十九节第 5 处）：程序这一次要写的名字撞上人带着的、落在文件写明是人的名字下面，
+//   或者人带着程序认识的名字又没有写明是人的说明罩着 = 存不了，点名。落定那一步就拒（ProjectFile 交给 Doc 的 commitCheck），这里是最后一道。
 // 本文件只 import lib/undo-tables、lib/binary-layout 和本目录。
 
 import type { Block, Table } from "../undo-tables/index.ts";
 import { dtypeSize, writeSafetensors, type RawTensor, type Tensor, type TensorData } from "../binary-layout/index.ts";
 import { NAMES_FIRST, PADDING } from "./paths.ts";
 import { omittedText } from "./omitted.ts";
-import { BlockFormatError, SPECS, defaultOf, geometryNamesFirst, gridDtype, guidBytes, omittable, type ArraySpec } from "./table-arrays.ts";
+import { ALL_SPECS, BlockFormatError, META_KINDS, SPECS, defaultOf, geometryNamesFirst, gridDtype, guidBytes, omittable, splitMeta, type ArraySpec } from "./table-arrays.ts";
 import { NO_CUSTOM, type BlockCustom, type CustomColumnMeta } from "./custom.ts";
+import { CUSTOM_META, isDeclaredCustom } from "./names.ts";
 
 export interface EncodeOptions {
   readonly what: string;
@@ -39,17 +41,15 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
   const what = opts.what;
   const et = p.tables.get("entity");
   if (!et) throw new BlockFormatError(`${what}: block ${p.id} has no entity table`);
+  const clash = ownershipConflicts(p, opts.custom ?? NO_CUSTOM);
+  if (clash.length) throw new BlockFormatError(`${what}: ${clash[0].detail}${clash.length > 1 ? ` (and ${clash.length - 1} more)` : ""}; nothing was written`);
   // 每张表的行号 → 文件里第几行（-1 = 不写）
   const remap = new Map<string, Int32Array>();
   const rows = new Map<string, number[]>();
   for (const t of p.tables.values()) {
     const keep: number[] = [];
-    const absent = t.name === "entity" ? t.col("absent") : null;
-    for (let r = 0; r < t.end; r++) {
-      if (!t.alive(r)) continue;
-      if (absent && absent[r] === 1 && t.refCount(r) === 0) continue;   // 没人指着的占位行不写（第 56 条）
-      keep.push(r);
-    }
+    const written = writtenRow(t);
+    for (let r = 0; r < t.end; r++) if (written(r)) keep.push(r);
     const m = new Int32Array(Math.max(1, t.end)).fill(-1);
     keep.forEach((r, i) => { m[r] = i; });
     remap.set(t.name, m);
@@ -150,6 +150,71 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
   }
   tail.sort((a, b) => a.order - b.order || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return writeSafetensors(tensors, meta, { first: NAMES_FIRST, padAfterFirst: PADDING, tail: tail.map((x) => x.name) });
+}
+
+/** 这张表的第 r 行写不写进文件：活着的写；没人指着的占位行不写（第 56 条）。编码和下面的名字检查共用这一条。 */
+function writtenRow(t: Table): (r: number) => boolean {
+  const absent = t.name === "entity" ? t.col("absent") : null;
+  return (r) => t.alive(r) && !(absent && absent[r] === 1 && t.refCount(r) === 0);
+}
+
+/** 名字归谁存下去读回来会变的一处（第三十九节第 5 处）。table / row：程序的表和让它要写这个名字的第一行；人那边的 = carry 表和那一样的行。 */
+export interface OwnershipConflict { readonly name: string; readonly table: string; readonly row: number; readonly detail: string }
+
+/**
+ * 存下去再读回来，每个名字还归原来那一边吗（第三十九节第 5 处；名字的规矩在 names.ts）。三种不行：
+ * ① 程序这一次要写的名字（有要写的行的程序的表，它的每一个数组，写成数组或者写成 omitted. 都算），人带着同名的数组或说这个数组的说明（ref. / unit. / range. / omitted.）；
+ * ② 程序要写的名字落在文件写明是人的名字（custom.<名字>）下面：读回来会归人；
+ * ③ 人带着程序认识的数组名、或说它的那几种说明，又没有写明是人的说明罩着（比如那条说明被删了）：读回来会归程序。
+ * 只看名字和哪些表有要写的行，不看值。装的时候不会有（读的时候就是照这个分的），只有之后的改动造得出来。
+ */
+export function ownershipConflicts(p: Block, custom: BlockCustom): OwnershipConflict[] {
+  const carry = p.tables.get(custom.carryTable);
+  if (!carry) return [];
+  const arrays = new Map<string, number>(), about = new Map<string, { key: string; row: number }>(), declared: string[] = [];
+  for (let r = 0; r < carry.end; r++) {
+    const x = custom.carry[r];
+    if (!x || !carry.alive(r)) continue;
+    if (x.kind === "array") { arrays.set(x.name, r); continue; }
+    if (x.key.startsWith(`${CUSTOM_META}.`) && x.key.length > CUSTOM_META.length + 1) { declared.push(x.key.slice(CUSTOM_META.length + 1)); continue; }
+    const m = splitMeta(x.key);
+    if (m && META_KINDS.includes(m.kind) && !about.has(m.arr)) about.set(m.arr, { key: x.key, row: r });
+  }
+  if (!arrays.size && !about.size && !declared.length) return [];
+  const out: OwnershipConflict[] = [];
+  const fix = "rename the person's one first, or drop it (custom() lists it)";
+  for (const t of p.tables.values()) {
+    const specs = SPECS.get(t.name);
+    if (!specs) continue;
+    const written = writtenRow(t);
+    let row = -1;
+    for (let r = 0; r < t.end; r++) if (written(r)) { row = r; break; }
+    if (row < 0) continue;   // 零行的程序的表不写（第 26 条）
+    for (const name of specs.keys()) {
+      const a = about.get(name);
+      const why = arrays.has(name) ? `the person's array ${name} (carried as written) has this very name`
+        : a ? `the person's metadata ${a.key} (carried as written) is about an array of this name`
+        : isDeclaredCustom(declared, name) ? `the file declares ${declared.find((d) => name === d || name.startsWith(`${d}.`))} the person's (custom.), so read back it would be the person's`
+        : null;
+      if (why) out.push({ name, table: t.name, row, detail: `the program now writes ${name} (table ${t.name} has row ${row}), but ${why}; ${fix}` });
+    }
+  }
+  const unguarded = "the program knows this name and no custom. declaration covers it any more, so read back it would be the program's";
+  for (const [name, r] of arrays) if (ALL_SPECS.has(name) && !isDeclaredCustom(declared, name)) out.push({ name, table: custom.carryTable, row: r, detail: `the person's array ${name}: ${unguarded}; drop it too, or keep the declaration` });
+  for (const [arr, a] of about) if (ALL_SPECS.has(arr) && !isDeclaredCustom(declared, arr)) out.push({ name: a.key, table: custom.carryTable, row: a.row, detail: `the person's metadata ${a.key} is about ${arr}: ${unguarded}; drop it too, or keep the declaration` });
+  return out;
+}
+
+/** 人带着的东西里有没有可能和程序的名字撞的（写明是人的名字罩着程序认识的名字、带着程序认识的数组名或说它的说明）。装的时候算一次：人的东西只会变少。 */
+export function customMayClash(custom: BlockCustom): boolean {
+  const reserved = [...ALL_SPECS.keys()];
+  for (const x of custom.carry) {
+    if (x.kind === "array") { if (ALL_SPECS.has(x.name)) return true; continue; }
+    if (x.key.startsWith(`${CUSTOM_META}.`)) { const d = x.key.slice(CUSTOM_META.length + 1); if (d && reserved.some((n) => n === d || n.startsWith(`${d}.`))) return true; continue; }
+    const m = splitMeta(x.key);
+    if (m && META_KINDS.includes(m.kind) && ALL_SPECS.has(m.arr)) return true;
+  }
+  return false;
 }
 
 /** 一列人的：照来源里的写法原样写回（只写要写的行；引用和 entity 换成排紧以后的行号）。 */
