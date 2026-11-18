@@ -7,9 +7,12 @@
 //   unit 的字怎么读（"1e-6 m" = 一格 1e-6 米）是文件的语义，这里不认：step 由声明的人算好递进来（lib/file-format/schema.ts cellSize），
 //   这里只查 unit 不空、step 是正的有限数、bits 是 32 或 64。
 // · guid 是 GUID 表自带的一列，声明里不许再写。lib/undo-tables 不认识「占位」：absent 要的话由声明自己写，是普通的一列真假（施工单第十三节红二）。
+// · 第三段（edited by Claude Opus 5.5 2026-11-17；施工单第三十七节第 2、3 条）：表名、列名放宽成「不空、没有控制字符、没有点、没有落单的代理」
+//   （点是文件里表名和列名之间的分隔；名字照写的字照字比，不归一）；加一种 bytes = 每格一段字节（交进来就不许改，只许整格换；新行 = 空）；
+//   u8 列的 width 上限放到 65536（自定义的定宽列按「每行几个字节」装进 u8，一行可以很宽）。
 // 本文件不 import 任何东西。
 
-export type ColumnType = "f64" | "i32" | "u8" | "bool" | "guid" | "text" | "ints";
+export type ColumnType = "f64" | "i32" | "u8" | "bool" | "guid" | "text" | "ints" | "bytes";
 
 export interface ColumnDecl {
   readonly name: string;
@@ -43,8 +46,8 @@ export interface TableDecl {
   readonly columns: readonly ColumnDecl[];
 }
 
-/** 一格的值：数 / 一小串数（width > 1 或 ints）/ 文字 / GUID / null（optional 的「没有」）。 */
-export type CellValue = number | readonly number[] | string | null;
+/** 一格的值：数 / 一小串数（width > 1 或 ints）/ 文字 / GUID / 一段字节（bytes）/ null（optional 的「没有」）。 */
+export type CellValue = number | readonly number[] | string | Uint8Array | null;
 
 export const NUMERIC_TYPES: readonly ColumnType[] = Object.freeze(["f64", "i32", "u8", "bool"]);
 export const isNumeric = (t: ColumnType): boolean => t === "f64" || t === "i32" || t === "u8" || t === "bool";
@@ -54,7 +57,17 @@ const AUTO_NAMES = new Set(["guid"]);
 
 export const widthOf = (d: ColumnDecl): number => d.width ?? 1;
 
-const NAME = /^[a-z][a-z0-9_]*$/;
+/** 名字：不空、没有控制字符（C0、DEL、C1）、没有点、没有落单的代理。 */
+const NAME_BAD = /[\u0000-\u001f\u007f-\u009f.]/;
+/** 一个名字（表名、列名）合不合法；合法 = null。 */
+export function nameProblem(n: unknown): string | null {
+  if (typeof n !== "string" || !n) return "name must be a non-empty string";
+  if (NAME_BAD.test(n)) return "name must have no control characters and no dots (.has / .bytes / .end are file suffixes; a dot separates table and column)";
+  if (LONE_SURROGATE.test(n)) return "name has a lone surrogate (not valid Unicode)";
+  return null;
+}
+/** u8 列一行最多几个；别的数值列最多 64。 */
+const MAX_WIDTH_U8 = 65536, MAX_WIDTH = 64;
 const GUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
@@ -75,14 +88,15 @@ export function numberProblem(t: ColumnType, x: unknown): string | null {
 /** 列的声明不合 → 抛（说清哪张表哪一列哪一条）。不查 ref 指着的表在不在（那是块一级的事，checkBlockDecls）。 */
 export function checkColumnDecl(d: ColumnDecl, table: string): void {
   const where = `table ${table} column ${String(d?.name)}`;
-  if (typeof d?.name !== "string" || !NAME.test(d.name)) throw new Error(`${where}: name must match ${NAME} (no dots: .has / .bytes / .end are file suffixes)`);
+  const np = nameProblem(d?.name); if (np) throw new Error(`${where}: ${np}`);
   if (AUTO_NAMES.has(d.name)) throw new Error(`${where}: guid comes with guid tables, do not declare it`);
-  if (!["f64", "i32", "u8", "bool", "guid", "text", "ints"].includes(d.type)) throw new Error(`${where}: unknown type ${String(d.type)}`);
+  if (!["f64", "i32", "u8", "bool", "guid", "text", "ints", "bytes"].includes(d.type)) throw new Error(`${where}: unknown type ${String(d.type)}`);
   const w = widthOf(d);
-  if (!Number.isInteger(w) || w < 1 || w > 64) throw new Error(`${where}: width must be an integer 1–64`);
+  const maxW = d.type === "u8" ? MAX_WIDTH_U8 : MAX_WIDTH;
+  if (!Number.isInteger(w) || w < 1 || w > maxW) throw new Error(`${where}: width must be an integer 1–${maxW}`);
   if (w !== 1 && !(d.type === "f64" || d.type === "i32" || d.type === "u8")) throw new Error(`${where}: only f64 / i32 / u8 columns have a width`);
   if (d.ref !== undefined) {
-    if (typeof d.ref !== "string" || !NAME.test(d.ref)) throw new Error(`${where}: ref must name a table`);
+    if (nameProblem(d.ref)) throw new Error(`${where}: ref must name a table`);
     if (d.type !== "i32" || w !== 1) throw new Error(`${where}: a ref column must be i32 with width 1`);
     if (d.fill !== undefined && d.fill !== null) throw new Error(`${where}: a ref column has no fill (give the row, or make it optional)`);
   }
@@ -94,6 +108,7 @@ export function checkColumnDecl(d: ColumnDecl, table: string): void {
   }
   if (d.unit !== undefined && (typeof d.unit !== "string" || !d.unit)) throw new Error(`${where}: unit must be a non-empty string`);
   if (d.type === "guid" && d.fill !== undefined) throw new Error(`${where}: a guid column has no fill`);
+  if (d.type === "bytes" && d.fill !== undefined && d.fill !== null) throw new Error(`${where}: a bytes column has no fill (a new row is empty)`);
   const f = d.fill;
   if (f === null) { if (!d.optional) throw new Error(`${where}: fill null (no value) needs optional: true`); }
   else if (f !== undefined) {
@@ -105,7 +120,7 @@ export function checkColumnDecl(d: ColumnDecl, table: string): void {
 
 /** 一张表的声明不合 → 抛。 */
 export function checkTableDecl(t: TableDecl): void {
-  if (typeof t?.name !== "string" || !NAME.test(t.name)) throw new Error(`table ${String(t?.name)}: name must match ${NAME}`);
+  const np = nameProblem(t?.name); if (np) throw new Error(`table ${String(t?.name)}: ${np}`);
   if (typeof t.guid !== "boolean") throw new Error(`table ${t.name}: guid must be true or false`);
   const seen = new Set<string>();
   for (const c of t.columns) {

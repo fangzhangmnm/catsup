@@ -6,7 +6,7 @@
 // 第二段丙（2026-11-17，Claude Opus 5.5，Catsup小弟）：整份改写到第三稿 + 新库。自己的读写（codec.ts / zip.ts / safetensors.ts）删了。
 //   · 树：根定义、摆了多次的定义、一次都没摆的定义各成一棵树（一个场景 + 一个最上面的物体，第六节、1.63）；只摆一次的并成普通物体。
 //   · 摆放矩阵拆成位置 / 旋转 / 缩放（placement.ts）；有切变 = 这一份不转，报告里点名。
-//   · 内置的层和材质照 builtins.ts 的对照表换 GUID。
+//   · 默认层照 builtins.ts 的对照表换 GUID；材质槽里指着老的内置正面 / 背面材质的那一格转成空（第三十七节）。
 import type { CatsupDocument, DefinitionDoc, InstanceDoc, MeshDoc, GuidesDoc, TextureDoc } from "../../src/format/document.ts";
 import { paintLayoutUvSet, isOldPaintRow } from "../../src/format/document.ts";
 import type { BrepSnapshot } from "../../src/kernel/kernel.ts";
@@ -18,7 +18,7 @@ import { memorySink, type Tensor } from "../../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
 import type { Guid } from "./mint.ts";
 import { BREP_MARKS, DESK_PATH, EXT_OF_MEDIA, MEDIA_OF_SUFFIX, MESH_MARKS, REFERENCES_DIR, ident } from "./conventions.ts";
-import { BUILTIN_NOT_IN_COMMON, newGuidOf } from "./builtins.ts";
+import { OLD_BUILTIN_MATERIALS, isRealMaterial, newGuidOf } from "./builtins.ts";
 import { decompose, type Placement } from "./placement.ts";
 
 export interface Notes { converted: string[]; dropped: string[]; special: string[]; /** 给 verify 对数的：已经点名、读回来会和现行读法对不上的几类。 */ known: Record<string, number> }
@@ -67,15 +67,20 @@ function guidesInto(a: Arrays, g: GuidesDoc): void {
   a.f64("guide_circle.center", cs.flatMap((c) => v3(c.c)), 3, "1 m"); a.f64("guide_circle.normal", cs.flatMap((c) => v3(c.n)), 3); a.f64("guide_circle.radius", cs.map((c) => c.r), 1, "1 m");
   a.f64("guide_sphere.center", ss.flatMap((s) => v3(s.c)), 3, "1 m"); a.f64("guide_sphere.radius", ss.map((s) => s.r), 1, "1 m");
 }
-/** 材质槽：只列用到的槽，先后照老槽号从小到大（第一稿第六节 D）；内置的照对照表换。没有面用材质 = 一个数组都不写。 */
+/**
+ * 材质槽：只列用到的真材质，先后照老槽号从小到大（第一稿第六节 D）。没有面用真材质 = 一个数组都不写。
+ * 「没上材质」= 那一格 .has 是假、值写 0（第三十七节）：老槽号是 −1，或者老槽指着内置正面 / 背面材质。
+ */
 function slotsInto(a: Arrays, def: DefinitionDoc, values: ArrayLike<number>, width: number): void {
   for (const v of Array.from(values)) if (v < -1 || !Number.isInteger(v)) throw new Error(`「${def.name}」material value ${v} is not a slot`);
-  const used = [...new Set(Array.from(values).filter((v) => v >= 0))].sort((x, y) => x - y);
+  const slotGuid = (s: number): Guid => { const g = def.materialSlots[s]; if (g === undefined) throw new Error(`「${def.name}」a face uses slot ${s}, the slot table has ${def.materialSlots.length}`); if (g === null) throw new Error(`「${def.name}」a face uses slot ${s}, which is an empty slot (null)`); return g; };
+  const real = (v: number): boolean => v >= 0 && isRealMaterial(slotGuid(v));
+  const used = [...new Set(Array.from(values).filter(real))].sort((x, y) => x - y);
   if (!used.length) return;
-  const slots = used.map((s) => { const g = def.materialSlots[s]; if (g === undefined) throw new Error(`「${def.name}」a face uses slot ${s}, the slot table has ${def.materialSlots.length}`); if (g === null) throw new Error(`「${def.name}」a face uses slot ${s}, which is an empty slot (null)`); return newGuidOf(g); });
+  const slots = used.map((s) => newGuidOf(slotGuid(s)));
   const at = new Map(used.map((s, i) => [s, i]));
-  a.i32("face.material_index", Array.from(values, (v) => (v >= 0 ? at.get(v)! : 0)), width);
-  a.bool("face.material_index.has", Array.from(values, (v) => (v >= 0 ? 1 : 0)), width);
+  a.i32("face.material_index", Array.from(values, (v) => (real(v) ? at.get(v)! : 0)), width);
+  a.bool("face.material_index.has", Array.from(values, (v) => (real(v) ? 1 : 0)), width);
   a.guid("material_slot.guid", slots);
   a.ref("face.material_index", "material_slot");
 }
@@ -244,7 +249,7 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
   const layerGuidOfId = new Map<number, Guid>();
   for (const l of d.layers) {
     const g = newGuidOf(l.guid);
-    if (BUILTIN_NOT_IN_COMMON.has(g)) throw new Error(`layer「${l.name}」uses a builtin material's GUID`);
+    if (OLD_BUILTIN_MATERIALS.has(l.guid)) throw new Error(`layer「${l.name}」uses a builtin material's GUID`);
     layerGuidOfId.set(l.id, g);
     const e = entity("common", g); addRow("common", "layer", { entity: e, visible: l.visible ? 1 : 0 }); named("common", e, l.name);
   }
@@ -299,7 +304,7 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
     if (list.length > 1) throw new Error(`material「${m.name}」has ${list.length} pictures in one channel; the contract keeps one`);
     if (m.color.length !== 3 || m.color.some((x) => typeof x !== "number")) throw new Error(`material「${m.name}」color`);
     const g = newGuidOf(m.guid);
-    if (BUILTIN_NOT_IN_COMMON.has(g)) throw new Error(`material「${m.name}」is a builtin material in the material table`);
+    if (OLD_BUILTIN_MATERIALS.has(m.guid)) throw new Error(`material「${m.name}」is a builtin material in the material table`);
     let tex: number | null = null;
     if (list.length) {
       if (!haveTexture.has(list[0])) { haveTexture.add(list[0]); notes.special.push(`common 里写了一行占位的贴图（${list[0]}，断的引用）：材质「${m.name}」指着它，它不在这个文件里`); notes.known.absentTexture = (notes.known.absentTexture ?? 0) + 1; }

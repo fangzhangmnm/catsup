@@ -3,7 +3,7 @@
 // 这一层自己的口子；工程文件那一层的第 78–84 条在 file-format-attacks 里（后一半）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import {
-  SourceReadError, ZipReader, ZipWriter, blobSource, memorySink, memorySource, readSafetensors, writeSafetensors,
+  SourceReadError, ZipReader, ZipWriter, blobSource, crc32, memorySink, memorySource, readSafetensors, writeSafetensors,
   type ByteSource, type Tensor, type ZipCodec,
 } from "../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "../tools/convert-legacy/node-zip-codec.ts";
@@ -46,6 +46,10 @@ async function build(codec: ZipCodec = nodeZipCodec): Promise<Uint8Array> {
 }
 
 describe("lib/binary-layout · 按范围读、一段一段写的 zip", () => {
+  it("CRC-32 的公开标准校验值：\"123456789\" → CBF43926；空 → 0（第三十五节：不靠外部工具）", () => {
+    eq(crc32(enc.encode("123456789")).toString(16), "cbf43926");
+    eq(crc32(new Uint8Array(0)), 0);
+  });
   it("写出来的再读回来逐字节一样；同样的输入写两次字节一样", async () => {
     // 第二段丙（11-17）：转换工具自己那份 zip 删了（全仓只留这一份读写，施工单第十六节第 3 条），这里不再拿它对照；
     // 和别的实现对照交给 tools/convert-legacy/check-official.py（Python 自带的 zipfile + 官方 safetensors 库读每一份转出来的文件）。

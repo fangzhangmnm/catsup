@@ -290,6 +290,7 @@ import "./undo-tables-attacks.test.ts";   // 数据层 lib/undo-tables 的表和
 import "./undo-tables-guard.test.ts";   // 数据层 lib/undo-tables 的边界：只 import 自己和画画内核那三份（第 2 集刀 1）
 import "./file-format-attacks.test.ts";   // 数据层 lib/file-format：攻击清单文件那一组（第 2 集刀 3，2026-11-17 Opus）
 import "./file-format-guard.test.ts";   // 数据层 lib/binary-layout、lib/file-format 的边界（第 2 集刀 3）
+import "./file-format-custom.test.ts";   // 数据层 lib/file-format：人的东西那一条综合的攻击测试（第 2 集刀 3 第三段，2026-11-17 Opus）
 import "./binary-layout.test.ts";   // 数据层 lib/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。

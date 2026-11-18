@@ -9,18 +9,18 @@ import type { CatsupDocument, DefinitionDoc, GuidesDoc } from "../../src/format/
 import { paintLayoutUvSet, isOldPaintRow } from "../../src/format/document.ts";
 import { settingsNow } from "../../src/format/migrate/settings.ts";
 import { DEFAULT_SCALE_REFS } from "../../src/editor/scale-ref.ts";
-import { ProjectFile, THUMBNAIL_PATH, fillOmitted, guidText, parseOmitted } from "../../lib/file-format/index.ts";
+import { GEOMETRY_ARRAYS, ProjectFile, THUMBNAIL_PATH, fillOmitted, guidText, parseOmitted } from "../../lib/file-format/index.ts";
 import { memorySource, readSafetensors, type Tensor } from "../../lib/binary-layout/index.ts";
 import type { Table } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
 import { BREP_MARKS, DESK_PATH, EXT_OF_MEDIA, MESH_MARKS, REFERENCES_DIR, ident } from "./conventions.ts";
-import { newGuidOf } from "./builtins.ts";
+import { isRealMaterial, newGuidOf } from "./builtins.ts";
 
 export interface VerifyResult {
   checks: number; diffs: string[]; known: Record<string, number>;
   maxPointErrorM: number; maxPositionErrorM: number; maxMatrixError: number;
-  /** 读的时候数据层说的不认识的东西（应该是空的）。 */
-  ignored: readonly string[];
+  /** 数据层名单里人的东西（自定义属性块、不认识的条目、清单里不认识的键；第三十七节：转换出来的应该一样都没有）。 */
+  custom: readonly string[];
   /** 有不止一个孩子的地方：行的先后和老文件里孩子的先后一样的有几处（第三稿没有放先后的列，只是照写）。 */
   siblingGroups: number; siblingRowOrderKept: number;
 }
@@ -76,17 +76,19 @@ class View {
 }
 
 export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown: Record<string, number>): Promise<VerifyResult> {
-  const r: VerifyResult = { checks: 0, diffs: [], known: {}, maxPointErrorM: 0, maxPositionErrorM: 0, maxMatrixError: 0, ignored: [], siblingGroups: 0, siblingRowOrderKept: 0 };
+  const r: VerifyResult = { checks: 0, diffs: [], known: {}, maxPointErrorM: 0, maxPositionErrorM: 0, maxMatrixError: 0, custom: [], siblingGroups: 0, siblingRowOrderKept: 0 };
   const check = (ok: boolean, what: string): void => { r.checks++; if (!ok) r.diffs.push(what); };
   const know = (k: string, n = 1): void => { r.known[k] = (r.known[k] ?? 0) + n; };
 
   const f = await ProjectFile.open(memorySource(bytes), { codec: nodeZipCodec, savedBy: "verify", devChecks: true });
-  r.ignored = f.ignored();
   check(f.issues().length === 0, `读的时候数据层说有毛病：${f.issues().map((i) => `${i.code} ${i.block} ${i.detail}`).join("；")}`);
-  check(r.ignored.length === 0, `读的时候有不认识的东西：${r.ignored.join("、")}`);
   check(f.derivedEntries().length === 0, `有派生数据的条目：${f.derivedEntries().join("、")}`);
   f.unlock();
   await f.loadAll();
+  const listing = await f.scanCustom();
+  r.custom = listing.items.map((i) => `${i.block ?? "（文件那一层）"} ${i.kind} ${i.name}`);
+  check(listing.unread === 0 && listing.unreadable.length === 0, `名单没扫全：还有 ${listing.unread} 块没看，读不懂的块 ${listing.unreadable.join("、") || "没有"}`);
+  check(r.custom.length === 0, `有人的东西（转换出来的应该一样都没有）：${r.custom.join("、")}`);
   const fileIssues = f.check();
   check(fileIssues.length === 0, `全部装进来以后查规矩：${fileIssues.map((i) => `${i.code} ${i.block} ${i.detail}`).join("；")}`);
   const C = new View(f, "common");
@@ -138,7 +140,7 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     try { arrays = new Arrays(f.bytesOf(g)); } catch (err) { check(false, `「${x.name}」几何的块读不了：${(err as Error).message}`); return; }
     if (kind === "mesh") compareMesh(x, arrays); else compareBrep(x, arrays);
     compareGuides(x.name, x.guides, arrays);
-    const allowed = new Set([...(kind === "mesh" ? MESH_ARRAYS : BREP_ARRAYS), ...GUIDE_ARRAYS]);
+    const allowed = new Set(GEOMETRY_ARRAYS[kind]);
     const extra = [...arrays.names].filter((n) => !allowed.has(n));
     check(extra.length === 0, `「${x.name}」几何的块里有这一种几何不该有的数组：${extra.join("、")}`);
   };
@@ -147,7 +149,8 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     const idx = a.need("face.material_index", "I32")[i], slots = a.guids("material_slot.guid");
     return slots[idx] ?? `?${idx}`;
   };
-  const oldSlotGuid = (x: DefinitionDoc, v: number): string | null => (v >= 0 && x.materialSlots[v] ? newGuidOf(x.materialSlots[v]!) : null);
+  /** 老槽号在新文件里应该指着什么：负数、空槽、内置正面 / 背面材质 = 空（第三十七节）。 */
+  const oldSlotGuid = (x: DefinitionDoc, v: number): string | null => (v >= 0 && isRealMaterial(x.materialSlots[v]) ? newGuidOf(x.materialSlots[v]!) : null);
   const compareMesh = (x: DefinitionDoc, a: Arrays): void => {
     const o = x.mesh!;
     check(a.meta["unit.point.position"] === "1e-6 m", `「${x.name}」点的单位 ${a.meta["unit.point.position"]}`);
@@ -414,11 +417,6 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   }
 }
 
-const GUIDE_ARRAYS = ["guide_line.point", "guide_line.direction", "guide_point.point", "guide_circle.center", "guide_circle.normal", "guide_circle.radius", "guide_sphere.center", "guide_sphere.radius"];
-const SLOT_ARRAYS = ["face.material_index", "face.material_index.has", "material_slot.guid", "face.hide_poly", "point.position", "edge.point", "corner.point"];
-const MESH_ARRAYS = [...SLOT_ARRAYS, ...MESH_MARKS.map((m) => `edge.${m}`), "face.corner_end", "face.uv_set", "face.uv_set.has", "layout_slot.guid", "corner.uv_at"];
-const BREP_ARRAYS = [...SLOT_ARRAYS, ...BREP_MARKS.map((m) => `edge.${m}`), "plane.normal", "plane.offset", "face.plane", "face.loop_end", "loop.corner_end",
-  "curve.kind.bytes", "curve.kind.end", "curve.closed", "curve.edge_end", "curve_edge.edge", ...["center", "radius", "normal", "xaxis", "segments"].flatMap((n) => [`curve.${n}`, `curve.${n}.has`])];
 
 /** 一个几何的块的数组：写着的照读，省掉的照 omitted.<名字> 铺回来（行数 = 同一张表里写着的数组的行数）。 */
 /** 契约用的四种数在内存里的样子（BOOL 和 U8 一样是一个字节一个）。 */

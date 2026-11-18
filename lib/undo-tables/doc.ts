@@ -34,7 +34,7 @@
 import { Workpiece, WriteRefusedError, type CollectorComponent, type WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
 import { HostedSteps } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
 import type { TableDecl } from "./decl.ts";
-import { Block, type Column, type Issue, type LoadColumn, type Table, type TablesHost, type TouchView } from "./table.ts";
+import { Block, valsBytes, type Column, type Issue, type LoadColumn, type Table, type TablesHost, type TouchView } from "./table.ts";
 import { Timeline, StepFlipError, type Command, type StepMeta, type TimelineDocHooks } from "./timeline.ts";
 import { emptyChanges, sameOld, tableChanges, type Changes, type OldCells, type TableChanges, type TokenChange } from "./changes.ts";
 import { LockedError, mintToken, type Token } from "./token.ts";
@@ -849,8 +849,8 @@ function recordBytes(rec: TablesRecord): number {
   let sum = 0;
   if (rec.blocks) for (const p of [...rec.blocks.came, ...rec.blocks.gone]) sum += p._heldBytes();
   for (const tr of rec.tables) {
-    for (const cr of tr.cells) sum += cr.rows.byteLength + (cr.num ? cr.num.byteLength : 0) + (cr.vals ? cr.vals.length * 16 : 0) + (cr.has ? cr.has.byteLength : 0);
-    if (tr.cols) for (const c of tr.cols) if (!tr.table._cols.includes(c)) sum += c.data ? c.data.byteLength : (c.vals ? c.vals.length * 16 : 0);
+    for (const cr of tr.cells) sum += cr.rows.byteLength + (cr.num ? cr.num.byteLength : 0) + (cr.vals ? valsBytes(cr.vals) : 0) + (cr.has ? cr.has.byteLength : 0);
+    if (tr.cols) for (const c of tr.cols) if (!tr.table._cols.includes(c)) sum += c.data ? c.data.byteLength : (c.vals ? valsBytes(c.vals) : 0);
   }
   return sum;
 }

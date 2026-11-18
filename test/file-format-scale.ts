@@ -211,7 +211,7 @@ async function run(sp: Spec): Promise<void> {
     nodeZipCodec.deflateRaw(enc);
     const tZip = performance.now() - t;
     t = performance.now();
-    decodeTablesBlock(enc, "scale", stampOfBytes(enc));
+    decodeTablesBlock(enc, "scale", stampOfBytes(enc), scene);
     const tDec = performance.now() - t;
     console.log(`⑤ 只改树里一个物体再存：${times.map(ms).join(" / ")}；重新编码 ${last.enc} 块、原样抄 ${last.copied}`);
     console.log(`   这棵树（${kb(enc.length)}）编码 ${ms(tEnc)}、压缩 ${ms(tZip)}、为自检解开 ${ms(tDec)}；剩下的 ≈ 契约自检本身 + 写 zip`);

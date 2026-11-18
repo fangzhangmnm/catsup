@@ -11,11 +11,17 @@
 // · 取（take）：只解到最后一个点了名的数组为止（第一次取除外，见上一条）；省掉的照说明铺满；I64 交回 Float64Array（精确，超 ±2^53 = 抛、点名哪一行）。
 //   记号：表的块 = 这一列的戳（stamps.ts，和装进来之后同一列的记号一样）；几何的块 = 这一块的戳。
 // · 下划线开头的方法是库里用的（ProjectFile 接着这一份读），不算对外的口子。
+// · 人的东西（第三段，edited by Claude Opus 5.5 2026-11-17；施工单第三十七节）：哪些名字归程序只问 names.ts / custom.ts。
+//   名单 custom() 只报读过的块，另说还有几块没看（第 15 条）；全扫 scanCustom 是人点了才跑的，异步、能中断。
+//   清单里不认识的键记着原样的字（第 9 条）；不认识的条目记着路径（存盘原样抄，project-file.ts）。
+//   取（take）只给程序的名字；人的数组用 takeRaw（原样的字节，不解释）。
 // 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts）。
 
-import { ZipReader, SourceReadError, headerSize, parseHeader, tensorAt, type ByteSource, type Dtype, type SafeHeader, type Tensor, type ZipCodec } from "../binary-layout/index.ts";
+import { ZipReader, SourceReadError, headerSize, parseHeader, rawAt, tensorAt, type AnyDtype, type ByteSource, type Dtype, type SafeHeader, type Tensor, type ZipCodec } from "../binary-layout/index.ts";
 import { BLOCK_OWNERS, COMMON_PATH, CONTRACT, CONVENTIONS, MANIFEST_PATH, NAMES_FIRST, isDeskPath, isDerivedPath, type BlockKind } from "./paths.ts";
-import { BlockFormatError, arraySpec, decodeTablesBlock, exactI64, guidText, type DecodedBlock } from "./table-arrays.ts";
+import { BlockFormatError, arraySpec, exactI64, guidText } from "./table-arrays.ts";
+import { decodeTablesBlock, geometryCustomItems, geometryMine, type CustomItem, type DecodedBlock } from "./custom.ts";
+import { declaredCustom, isDeclaredCustom, isReservedTableArray } from "./names.ts";
 import { fillOmitted, parseOmitted } from "./omitted.ts";
 import { blockLinks, checkBlock, commonIndex, decodedView, type BlockLinks, type ContractIssue } from "./rules.ts";
 import { checkGeometryBlock, guidArraysOf } from "./geometry-check.ts";
@@ -41,9 +47,19 @@ export interface BlockInfo {
 export interface Directory {
   readonly block: string;
   readonly path: string;
-  readonly arrays: readonly { readonly name: string; readonly dtype: string; readonly shape: readonly number[]; readonly bytes: number }[];
+  /** owner：reserved = 程序的（契约定义了、文件又没写明是人的）；custom = 人的（是哪一种看 custom()，那要读数据，这里只看头）。 */
+  readonly arrays: readonly { readonly name: string; readonly dtype: AnyDtype; readonly shape: readonly number[]; readonly bytes: number; readonly owner: "reserved" | "custom" }[];
   readonly meta: Readonly<Record<string, string>>;
 }
+
+/** 人的数组原样的字节（拷贝，归拿的人）+ 记号。 */
+export interface TakenRaw { readonly dtype: AnyDtype; readonly shape: readonly number[]; readonly raw: Uint8Array; readonly token: Token }
+
+/** 名单（第三十七节第 15 条）：只有读过的块。unread = 还没看的块（scanCustom 去看）；unreadable = 看了、结构读不懂的块（毛病在 issues() 里）。 */
+export interface CustomListing { readonly items: readonly CustomItem[]; readonly unread: number; readonly unreadable: readonly string[] }
+
+/** 清单里不认识的一个键：原样的字。 */
+export interface ManifestKey { readonly key: string; readonly raw: string; readonly duplicated: boolean }
 
 /** 取到的一个数组：普通的数组（拷贝，归拿的人）+ 它的记号。I64 交回 Float64Array（dtype 照文件写 I64）。 */
 export interface Taken {
@@ -78,15 +94,57 @@ export const NOT_LOADED: unique symbol = Symbol("not loaded");
 
 // ───────────── 清单 ─────────────
 
-/** 存盘写的清单。 */
-export function manifestBytes(savedBy: string): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify({ contract: CONTRACT, saved_by: savedBy, conventions: CONVENTIONS }, null, 2) + "\n");
+/** 存盘写的清单。carried = 来源里不认识的键（原样的字，接在后面，第三十七节第 9 条）。 */
+export function manifestBytes(savedBy: string, carried: readonly ManifestKey[] = []): Uint8Array {
+  const base = JSON.stringify({ contract: CONTRACT, saved_by: savedBy, conventions: CONVENTIONS }, null, 2);
+  const extra = carried.map((k) => `,\n  ${JSON.stringify(k.key)}: ${k.raw}`).join("");
+  return new TextEncoder().encode(base.slice(0, -2) + extra + "\n}\n");
 }
 
-/** 读清单：契约的号、约定逐条比。不对 = 明说打不开（第 28、64 条）。返回不认识的键。 */
-function readManifest(bytes: Uint8Array): string[] {
-  let m: unknown;
-  try { m = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch (e) { throw new FileFormatError(`${MANIFEST_PATH} is not JSON: ${e instanceof Error ? e.message : String(e)}`); }
+/**
+ * 一个 JSON 对象最外一层的键和值原样的字（只切最外一层；值里面不动）。text 已经 JSON.parse 过（合法）。
+ * 同一个键写了几次：留最后一次（和 JSON.parse 一样），duplicated 记着。
+ */
+export function topLevelEntries(text: string): ManifestKey[] {
+  const out = new Map<string, { raw: string; n: number }>();
+  let i = 0;
+  const WS = " \t\n\r";
+  const ws = () => { while (i < text.length && WS.includes(text[i])) i++; };
+  const str = (): string => { const b = i++; while (text[i] !== '"') i += text[i] === "\\" ? 2 : 1; i++; return text.slice(b, i); };
+  ws();
+  i++;   // {
+  ws();
+  if (text[i] === "}") return [];
+  for (;;) {
+    ws();
+    const key = JSON.parse(str()) as string;
+    ws(); i++; ws();   // :
+    const b = i;
+    let depth = 0;
+    while (i < text.length) {
+      const c = text[i];
+      if (c === '"') { str(); continue; }
+      if (c === "{" || c === "[") depth++;
+      else if (c === "}" || c === "]") { if (depth === 0) break; depth--; }
+      else if (c === "," && depth === 0) break;
+      i++;
+    }
+    let e = i;
+    while (e > b && WS.includes(text[e - 1])) e--;
+    const was = out.get(key);
+    out.set(key, { raw: text.slice(b, e), n: (was?.n ?? 0) + 1 });
+    if (text[i] === ",") { i++; continue; }
+    break;
+  }
+  return [...out].map(([key, v]) => ({ key, raw: v.raw, duplicated: v.n > 1 }));
+}
+
+const KNOWN_MANIFEST = new Set(["contract", "saved_by", "conventions"]);
+
+/** 读清单：契约的号、约定逐条比。不对 = 明说打不开（第 28、64 条）。返回不认识的键（原样的字）。 */
+function readManifest(bytes: Uint8Array): ManifestKey[] {
+  let m: unknown, text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); m = JSON.parse(text); } catch (e) { throw new FileFormatError(`${MANIFEST_PATH} is not JSON: ${e instanceof Error ? e.message : String(e)}`); }
   if (!m || typeof m !== "object" || Array.isArray(m)) throw new FileFormatError(`${MANIFEST_PATH} is not an object`);
   const o = m as Record<string, unknown>;
   if (typeof o.contract !== "number") throw new FileFormatError(`${MANIFEST_PATH} has no contract number`);
@@ -99,12 +157,13 @@ function readManifest(bytes: Uint8Array): string[] {
   for (const k of Object.keys(CONVENTIONS)) if (cc[k] !== CONVENTIONS[k]) bad.push(k in cc ? `${k}: the file says ${JSON.stringify(cc[k])}, this program means ${JSON.stringify(CONVENTIONS[k])}` : `${k}: missing in the file`);
   for (const k of Object.keys(cc)) if (!(k in CONVENTIONS)) bad.push(`${k}: a convention this program does not know (${JSON.stringify(cc[k])})`);
   if (bad.length) throw new FileFormatError(`the file's conventions differ from this program's; it cannot be read as written:\n  ` + bad.join("\n  "));
-  return Object.keys(o).filter((k) => k !== "contract" && k !== "saved_by" && k !== "conventions");
+  return topLevelEntries(text).filter((k) => !KNOWN_MANIFEST.has(k.key));
 }
 
 // ───────────── 只读的工程文件 ─────────────
 
-interface FileBlock { readonly kind: Exclude<BlockKind, "common">; readonly path: string }
+/** geo = 几何的块：common 里 geometry.kind 那一格（哪些名字是保留的跟着它）。 */
+interface FileBlock { readonly kind: Exclude<BlockKind, "common">; readonly path: string; readonly geo?: string }
 
 /** 没装的块取头时第一次解多少：头一般比这短；整块比这短就整块一次解完（规模报数第二段甲）。 */
 const HEAD_GUESS = 4096;
@@ -120,8 +179,13 @@ export class ProjectReader {
   private readonly _index = new Map<string, string>();
   private readonly _desk: string[] = [];
   private readonly _derived: string[] = [];
-  private readonly _ignored: string[] = [];
-  private readonly _ignoredSet = new Set<string>();
+  /** 不认识的条目（存盘原样抄）。 */
+  private readonly _unknownEntries: string[] = [];
+  private readonly _manifestKeys: readonly ManifestKey[];
+  /** 读过的块里人的东西（common 打开时就有）。 */
+  private readonly _customOf = new Map<string, readonly CustomItem[]>();
+  /** 看过、结构读不懂的块。 */
+  private readonly _unreadable = new Set<string>();
   private readonly _scanned = new Map<string, BlockLinks>();
   private _commonLinks: BlockLinks | null = null;
   /** 查过规矩的块 → 查出来的毛病（空 = 没毛病）。 */
@@ -136,20 +200,20 @@ export class ProjectReader {
     this._zip = zip;
     this._manifest = manifest;
     this._common = common;
-    for (const k of readManifest(manifest)) this._ignore(`${MANIFEST_PATH}:${k}`);
-    for (const x of common.ignored) this._ignore(`${COMMON_PATH}:${x}`);
+    this._manifestKeys = readManifest(manifest);
+    this._customOf.set("common", common.items);
     const v = decodedView(common.tables);
     for (const [g, k] of commonIndex(v)) this._index.set(g, k);
     for (const comp of ["scene", "geometry", "texture"] as const) {
       const ent = v.num(comp, "entity");
-      for (const r of v.rows(comp)) this._fileBlocks.set(v.guid(ent[r]), { kind: BLOCK_OWNERS[comp], path: v.text(comp, "file", r) });
+      for (const r of v.rows(comp)) this._fileBlocks.set(v.guid(ent[r]), { kind: BLOCK_OWNERS[comp], path: v.text(comp, "file", r), ...(comp === "geometry" ? { geo: v.text(comp, "kind", r) } : {}) });
     }
     const known = new Set([MANIFEST_PATH, COMMON_PATH, ...[...this._fileBlocks.values()].map((b) => b.path)]);
     for (const e of zip.entries()) {
       if (known.has(e.path)) continue;
       if (isDeskPath(e.path)) this._desk.push(e.path);
       else if (isDerivedPath(e.path)) this._derived.push(e.path);
-      else this._ignore(`file:${e.path}`);
+      else this._unknownEntries.push(e.path);
     }
     // common 打开时查（第二十八节第 2 条）
     this._record("common", checkBlock(v, { block: "common", kind: "common", resolve: (g) => this.resolve(g) }));
@@ -172,7 +236,7 @@ export class ProjectReader {
     try { bytes = await zip.read(COMMON_PATH); } catch (e) { throw asFileError(e, COMMON_PATH); }
     const e = zip.info(COMMON_PATH);
     let common: DecodedBlock;
-    try { common = decodeTablesBlock(bytes, COMMON_PATH, stampOf(e.crc32, e.size)); } catch (err) {
+    try { common = decodeTablesBlock(bytes, COMMON_PATH, stampOf(e.crc32, e.size), "common"); } catch (err) {
       throw new FileFormatError(`the block list cannot be read, so the file cannot be opened: ${err instanceof Error ? err.message : String(err)}`);
     }
     return new ProjectReader(zip.source, zip, manifest, common);
@@ -195,8 +259,34 @@ export class ProjectReader {
   /** 那一块的条目的戳 "z:<crc>:<长度>"（zip 目录里的，不读数据）。条目不在 = BlockMissingError。 */
   stamp(id: string): Token { const e = this._zip.info(this._pathOf(id)); return stampOf(e.crc32, e.size); }
 
-  /** 读的时候没理的东西：不认识的条目、数组、说明、清单里的键（第 27 条）。存的时候：条目、清单里的键不带；块里的跟着那一块走——没改过的块原样抄（带着），改过的重新编码（不带）（第三十三节）。 */
-  ignored(): readonly string[] { return this._ignored.slice(); }
+  /**
+   * 人的东西的名单（第三十七节第 15 条）：清单里不认识的键、不认识的条目、读过的块里的（common 打开时读过；树、几何第一次被取数时读）。
+   * 不为它去读块：unread = 还有几块没看（scanCustom 去看）。存的时候都原样带着（人删了的除外）。
+   */
+  custom(): CustomListing {
+    const items: CustomItem[] = [];
+    for (const k of this._manifestKeys) items.push(manifestItem(k));
+    for (const path of this._unknownEntries) items.push(entryItem(path, this._zip.info(path).compressedSize));
+    let unread = 0;
+    for (const b of this.blocks()) {
+      if (b.kind === "texture") continue;
+      const got = this._customOf.get(b.id);
+      if (got) items.push(...got);
+      else if (!this._unreadable.has(b.id)) unread++;
+    }
+    return { items, unread, unreadable: [...this._unreadable] };
+  }
+  /** 把还没看的块看一遍（人点了才跑）：树整块读一遍、查规矩（只查一次，和第一次取数一样）；几何只解开头。能中断（signal：抛 AbortError，看过的记着）。 */
+  async scanCustom(opts?: { readonly signal?: AbortSignal }): Promise<CustomListing> {
+    for (const b of this.blocks()) {
+      if (b.kind === "texture" || b.kind === "common" || this._customOf.has(b.id) || this._unreadable.has(b.id)) continue;
+      abortCheck(opts?.signal);
+      if (!b.inFile) { this._unreadable.add(b.id); continue; }
+      await this._customScanOne(b.id);
+    }
+    abortCheck(opts?.signal);
+    return this.custom();
+  }
   /** 查出来的规矩的毛病（第二十八节第 3 条）：打开时查了 common；别的块第一次被取数时查。 */
   issues(): readonly ContractIssue[] { return this._issues.slice(); }
   onEvent(cb: (e: FileEvent) => void): () => void { this._listeners.add(cb); return () => { this._listeners.delete(cb); }; }
@@ -205,12 +295,12 @@ export class ProjectReader {
 
   // ───────────── 目录、只读地取 ─────────────
 
-  /** 一块里有哪些数组、各多大。只解开头（第 70 条）。不查规矩。 */
+  /** 一块里有哪些数组、各多大、归谁。只解开头（第 70 条）。不查规矩。 */
   async directory(id: string): Promise<Directory> {
     const b = this.block(id);
     if (b.kind === "texture") throw new FileFormatError(`block ${id} is a texture (${b.path}), not a set of arrays`);
     const { header } = await this._head(id);
-    return directoryOf(id, b.path, header);
+    return directoryOf(id, b.path, header, this._mineOf(id, header));
   }
 
   /**
@@ -225,7 +315,19 @@ export class ProjectReader {
     let header: SafeHeader, bytes: Uint8Array;
     if (whole) { header = parseHeaderOf(whole, id); bytes = whole; }
     else ({ header, bytes } = await this._head(id, () => names));
-    return takeArrays(id, header, bytes, names, b.kind === "geometry" ? () => stamp : (n) => arrayToken(stamp, n));
+    return takeArrays(id, header, bytes, names, b.kind === "geometry" ? () => stamp : (n) => arrayToken(stamp, n), this._mineOf(id, header));
+  }
+
+  /** 点名取一块里人的数组：原样的字节（拷贝），不解释、不铺省掉的（程序的名字用 take）。和 take 一样，第一次取一块整块读、查规矩。 */
+  async takeRaw(id: string, names: readonly string[]): Promise<Map<string, TakenRaw>> {
+    const b = this.block(id);
+    if (b.kind === "texture") throw new FileFormatError(`block ${id} is a texture (${b.path}), not a set of arrays`);
+    const stamp = this.stamp(id);
+    const whole = await this._checkOnce(id);
+    let header: SafeHeader, bytes: Uint8Array;
+    if (whole) { header = parseHeaderOf(whole, id); bytes = whole; }
+    else ({ header, bytes } = await this._head(id, () => names));
+    return takeRawArrays(id, header, bytes, names, b.kind === "geometry" ? () => stamp : (n) => arrayToken(stamp, n), this._mineOf(id, header));
   }
 
   // ───────────── 引用 ─────────────
@@ -272,8 +374,28 @@ export class ProjectReader {
 
   get _zipReader(): ZipReader { return this._zip; }
   get _manifestBytes(): Uint8Array { return this._manifest; }
-  /** 来源里 common 不认识的东西（打开时解过）。 */
-  get _commonIgnored(): readonly string[] { return this._common.ignored; }
+  /** 清单里不认识的键（原样的字）。 */
+  get _manifestCarried(): readonly ManifestKey[] { return this._manifestKeys; }
+  /** 不认识的条目。 */
+  get _unknownEntryPaths(): readonly string[] { return this._unknownEntries; }
+  /** 读过的块里人的东西（没读过 = undefined）。 */
+  _customItems(id: string): readonly CustomItem[] | undefined { return this._customOf.get(id); }
+  _isUnreadable(id: string): boolean { return this._unreadable.has(id); }
+  /** 看一块里人的东西（scanCustom 的一块）：树整块读、查；几何只解开头。 */
+  async _customScanOne(id: string): Promise<void> {
+    const b = this.block(id);
+    if (this._customOf.has(id) || this._unreadable.has(id)) return;
+    if (b.kind === "tree") { await this._checkOnce(id); return; }
+    if (b.kind !== "geometry") return;
+    try { const { header } = await this._head(id); this._customOf.set(id, geometryCustomItems(header, this._geo(id), id)); }
+    catch (e) { if (!(e instanceof FileFormatError)) throw e; this._unreadable.add(id); }
+  }
+  /** 几何的块的种类（common 里 geometry.kind）；不是几何 = null。 */
+  _geo(id: string): string | null { return this._fileBlocks.get(id)?.geo ?? null; }
+  /** 这一块里哪些名字归程序。 */
+  _mineOf(id: string, h: SafeHeader): (name: string) => boolean {
+    return this.block(id).kind === "geometry" ? geometryMine(h, this._geo(id)) : tableMine(h);
+  }
   /** 来源里有没有这一块的条目。 */
   _has(id: string): boolean { if (id === "common") return true; const b = this._fileBlocks.get(id); return !!b && this._zip.has(b.path); }
   /** 来源里这一块的路径（按 GUID）。条目不在 = BlockMissingError。 */
@@ -312,8 +434,6 @@ export class ProjectReader {
     const s1 = this.readStats();
     return { blocks: n, compressedRead: s1.compressedRead - s0.compressedRead, inflated: s1.inflated - s0.inflated, ms: performance.now() - t0 };
   }
-  /** 记一条没理的东西（同一条不记两遍）。 */
-  _ignore(x: string): void { if (!this._ignoredSet.has(x)) { this._ignoredSet.add(x); this._ignored.push(x); } }
 
   // ───────────── 内部 ─────────────
 
@@ -336,15 +456,17 @@ export class ProjectReader {
     let issues: ContractIssue[] = [];
     if (b.kind === "tree") {
       try {
-        const dec = decodeTablesBlock(bytes, `tree ${id} (${b.path})`, this.stamp(id));
-        for (const x of dec.ignored) this._ignore(`${b.path}:${x}`);
+        const dec = decodeTablesBlock(bytes, `tree ${id} (${b.path})`, this.stamp(id), id);
+        this._customOf.set(id, dec.items);
         issues = checkBlock(decodedView(dec.tables), { block: id, kind: "tree", sceneGuid: id, resolve: (g) => this.resolve(g) });
       } catch (e) {
         if (!(e instanceof BlockFormatError)) throw e;
+        this._unreadable.add(id);
         issues = [{ code: "block-format", block: id, detail: e.message }];
       }
     } else if (b.kind === "geometry") {
-      issues = checkGeometryBlock(bytes).map((i) => ({ code: "geometry-structure" as const, block: id, detail: `${i.array}: ${i.detail}` }));
+      issues = checkGeometryBlock(bytes, this._geo(id)).map((i) => ({ code: "geometry-structure" as const, block: id, detail: `${i.array}: ${i.detail}` }));
+      try { this._customOf.set(id, geometryCustomItems(parseHeader(bytes, bytes.length), this._geo(id), id)); } catch { this._unreadable.add(id); }   // 头读不懂：checkGeometryBlock 已经记成毛病
     }
     this._record(id, issues);
     return bytes;
@@ -390,7 +512,7 @@ export class ProjectReader {
       if (m === undefined) return null;
       let o;
       try { o = parseOmitted(m, `${what} omitted.${n}`); } catch (e) { throw new FileFormatError(e instanceof Error ? e.message : String(e)); }
-      return fillOmitted(o, rowsInHeader(header, n, id));
+      return fillOmitted(o, rowsInHeader(header, n, id, tableMine(header)));
     };
     const guids = col("entity.guid"), absent = col("entity.absent"), tree = col("place_tree.tree");
     const outgoing = new Set<string>(), places = new Set<string>();
@@ -412,8 +534,9 @@ export class ProjectReader {
   }
   /** 一份几何用到了外面的谁：它的 `<T>.guid` 数组（排在最前面，只解开头）。 */
   private async _geometryLinks(id: string): Promise<BlockLinks> {
-    const { header, bytes } = await this._head(id, (h) => guidArraysOf(h).map((a) => a.name));
-    return guidLinks(header, bytes);
+    const geo = this._geo(id);
+    const { header, bytes } = await this._head(id, (h) => guidArraysOf(h, geo).map((a) => a.name));
+    return guidLinks(header, bytes, geo);
   }
 }
 
@@ -429,24 +552,37 @@ export function parseHeaderOf(bytes: Uint8Array, id: string, size = bytes.length
   try { return parseHeader(bytes, size); } catch (e) { throw new FileFormatError(`block ${id}: ${e instanceof Error ? e.message : String(e)}`); }
 }
 
-export function directoryOf(id: string, path: string, header: SafeHeader): Directory {
+export function directoryOf(id: string, path: string, header: SafeHeader, mine: (name: string) => boolean): Directory {
   return {
     block: id, path,
-    arrays: [...header.arrays.values()].map((a) => ({ name: a.name, dtype: a.dtype, shape: a.shape, bytes: a.end - a.begin })),
+    arrays: [...header.arrays.values()].map((a) => ({ name: a.name, dtype: a.dtype, shape: a.shape, bytes: a.end - a.begin, owner: mine(a.name) ? "reserved" as const : "custom" as const })),
     meta: { ...header.meta },
   };
 }
 
-/** 表的块里一个数组的记号 = 这一列的戳（同一列的几个数组共用；不在契约里的数组按「表.其余」）。 */
+/** 表的块里哪些名字归程序：契约定义了、文件又没写明是人的（names.ts）。 */
+export function tableMine(h: SafeHeader): (name: string) => boolean {
+  const declared = declaredCustom(h.meta);
+  return (n) => isReservedTableArray(n) && !isDeclaredCustom(declared, n);
+}
+
+/**
+ * 表的块里一个数组的记号 = 这一列的戳（同一列的几个数组共用）。契约里的照契约的列；别的按名字的头两段 `<表>.<列>`
+ * （人的列的 .has / .end / .data 和它本身同一个记号，和装进来以后那一列的记号一样，custom.ts）。
+ */
 export function arrayToken(stamp: Token, name: string): Token {
   const s = arraySpec(name);
   if (s) return columnStamp(stamp, s.table, s.col.name);
-  const dot = name.indexOf(".");
-  return dot < 0 ? columnStamp(stamp, "", name) : columnStamp(stamp, name.slice(0, dot), name.slice(dot + 1));
+  const seg = name.split(".");
+  return seg.length < 2 ? columnStamp(stamp, "", name) : columnStamp(stamp, seg[0], seg[1]);
 }
 
-/** 照头取几个数组（拷贝）：省掉的照说明铺满；I64 换成精确的 Float64Array（超 ±2^53 = 抛、点名哪一行）。 */
-export function takeArrays(id: string, header: SafeHeader, bytes: Uint8Array, names: readonly string[], tokenOf: (name: string) => Token): Map<string, Taken> {
+/**
+ * 照头取几个程序的数组（拷贝）：省掉的照说明铺满；I64 换成精确的 Float64Array（超 ±2^53 = 抛、点名哪一行）。
+ * 人的名字（mine 说不是）= 抛，指去 takeRaw（人的数组不解释）。
+ */
+export function takeArrays(id: string, header: SafeHeader, bytes: Uint8Array, names: readonly string[], tokenOf: (name: string) => Token, mine: (name: string) => boolean): Map<string, Taken> {
+  for (const n of names) if (!mine(n) && (header.arrays.has(n) || header.meta[`omitted.${n}`] !== undefined)) throw new FileFormatError(`block ${id}: ${n} is the person's array, not the program's; read it as written with takeRaw()`);
   for (const n of names) if (!header.arrays.has(n) && header.meta[`omitted.${n}`] === undefined) throw new FileFormatError(`block ${id} has no array ${n}`);
   const out = new Map<string, Taken>();
   for (const n of names) {
@@ -456,7 +592,7 @@ export function takeArrays(id: string, header: SafeHeader, bytes: Uint8Array, na
     } else {
       let o;
       try { o = parseOmitted(header.meta[`omitted.${n}`]!, `block ${id} omitted.${n}`); } catch (e) { throw new FileFormatError(e instanceof Error ? e.message : String(e)); }
-      t = fillOmitted(o, rowsInHeader(header, n, id));
+      t = fillOmitted(o, rowsInHeader(header, n, id, mine));
     }
     const width = t.shape.slice(1).reduce((a, b) => a * b, 1);
     const data = t.data instanceof BigInt64Array ? exactI64(t.data, `block ${id} ${n}`, width) : t.data;
@@ -465,22 +601,49 @@ export function takeArrays(id: string, header: SafeHeader, bytes: Uint8Array, na
   return out;
 }
 
-/** 几何的名单：每个 `<T>.guid` 里的 GUID。bytes 只要解到这几个数组的结尾。 */
-export function guidLinks(h: SafeHeader, bytes: Uint8Array): BlockLinks {
+/** 照头取几个人的数组（原样的字节，拷贝）。程序的名字 = 抛，指去 take。 */
+export function takeRawArrays(id: string, header: SafeHeader, bytes: Uint8Array, names: readonly string[], tokenOf: (name: string) => Token, mine: (name: string) => boolean): Map<string, TakenRaw> {
+  for (const n of names) if (mine(n)) throw new FileFormatError(`block ${id}: ${n} is the program's array; read it with take()`);
+  for (const n of names) if (!header.arrays.has(n)) throw new FileFormatError(`block ${id} has no array ${n}`);
+  const out = new Map<string, TakenRaw>();
+  for (const n of names) {
+    const a = header.arrays.get(n)!;
+    let raw: Uint8Array;
+    try { raw = rawAt(bytes, header, n).slice(); } catch (e) { throw new FileFormatError(`block ${id}: ${e instanceof Error ? e.message : String(e)}`); }
+    out.set(n, { dtype: a.dtype, shape: a.shape, raw, token: tokenOf(n) });
+  }
+  return out;
+}
+
+/** 几何的名单：每个程序的 `<T>.guid` 里的 GUID（kind = geometry.kind）。bytes 只要解到这几个数组的结尾。 */
+export function guidLinks(h: SafeHeader, bytes: Uint8Array, kind: string | null): BlockLinks {
   const out = new Set<string>();
-  for (const a of guidArraysOf(h)) { const d = tensorAt(bytes, h, a.name).data as Uint8Array; for (let i = 0; i < d.length; i += 16) out.add(guidText(d, i)); }
+  for (const a of guidArraysOf(h, kind)) { const d = tensorAt(bytes, h, a.name).data as Uint8Array; for (let i = 0; i < d.length; i += 16) out.add(guidText(d, i)); }
   return { outgoing: out, places: new Set() };
 }
 
+/** 清单里不认识的一个键 → 名单的一项。 */
+export function manifestItem(k: ManifestKey): CustomItem {
+  return { block: null, kind: "manifest-key", name: k.key, arrays: [], bytes: new TextEncoder().encode(k.raw).length, note: `a manifest key this program does not know; carried as written (the original text)${k.duplicated ? "; the manifest writes it more than once, the last one is carried" : ""}` };
+}
+/** 不认识的条目 → 名单的一项。 */
+export function entryItem(path: string, compressed: number): CustomItem {
+  return { block: null, kind: "entry", name: path, arrays: [], bytes: compressed, note: "an entry this program does not know; copied as written on every save (dropped only when the save is told to)" };
+}
+
+function abortCheck(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new DOMException("the scan was stopped; the blocks looked at so far are listed", "AbortError");
+}
+
 /**
- * 被省掉的数组有几行 = 同一张表写着的数组的行数（文字、一串数的 .bytes / .data 不算行）。
+ * 被省掉的数组有几行 = 同一张表写着的程序的数组的行数（文字、一串数的 .bytes / .data 不算行；人的数组不算，它们可能行数不对）。
  * 同一张表一个写着的数组都没有 = 说不清，明说（不猜成 0）。
  */
-function rowsInHeader(h: SafeHeader, name: string, block: string): number {
+function rowsInHeader(h: SafeHeader, name: string, block: string, mine: (name: string) => boolean): number {
   const dot = name.indexOf(".");
   const table = dot < 0 ? "" : name.slice(0, dot);
   for (const a of h.arrays.values()) {
-    if (!a.name.startsWith(`${table}.`)) continue;
+    if (!a.name.startsWith(`${table}.`) || !mine(a.name)) continue;
     if (/\.(bytes|data)$/.test(a.name) && h.arrays.has(a.name.slice(0, a.name.lastIndexOf(".")) + ".end")) continue;
     return a.shape[0] ?? 0;
   }

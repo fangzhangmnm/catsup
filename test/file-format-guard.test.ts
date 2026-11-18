@@ -95,6 +95,11 @@ describe("数据层 lib/binary-layout、lib/file-format 的边界", () => {
     const s = code(fs.readFileSync(new URL("convert-legacy/convert.ts", TOOLS), "utf8"));
     eq(/from\s*["']\.\.\/\.\.\/lib\/file-format\/index\.ts["']/.test(s) && /\.save\(/.test(s), true);
   });
+  it("lib/file-format 不调 readSafetensors（第三十七节：只解程序的数组，人的数组只拿字节；整份解开留给工具和测试）", () => {
+    const bad: string[] = [];
+    for (const u of walk(FORMAT)) if (/\breadSafetensors\b/.test(code(fs.readFileSync(u, "utf8")))) bad.push(u.href.slice(ROOT.href.length));
+    eq(bad.join("、"), "");
+  });
   it("lib/binary-layout 里没有手写的解压（由调的人递进来）", () => {
     const bad: string[] = [];
     for (const u of walk(LAYOUT)) {

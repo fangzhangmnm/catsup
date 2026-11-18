@@ -11,10 +11,15 @@
 // · 数组的先后不查：名单用的 `<T>.guid` 排最前是写的人的事（encodeGeometryBlock），读的人照头里写的位置取，不靠先后。
 // · 一起有、一起没有的曲线参数（写死的一张名单，第十九节第 2 条：这一刀只查 .has 一样）。
 // · `<T>.guid`（[行, 16] 的 U8）是这份几何指着外面的 GUID（材质、贴图坐标的排法）：块和块之间的关系从这里取。
-// 本文件只 import lib/binary-layout 和本目录的 omitted.ts。
+// · 第三段（edited by Claude Opus 5.5 2026-11-17；施工单第三十七节第 13 条）：上面每一条只对程序的名字查——这种几何（common 里 geometry.kind）
+//   的保留名单上的、文件又没写明是人的（names.ts）。人的数组、说的是人的数组的说明、种类不认识的说明都不查、不算毛病（custom.ts 只列）。
+//   种类不认识（不是 mesh / brep）= 没有保留的名字，什么都不查。
+// 本文件只 import lib/binary-layout 和本目录的 omitted.ts、custom.ts、paths.ts。
 
 import { parseHeader, tensorAt, type ArrayInfo, type SafeHeader, type TensorData } from "../binary-layout/index.ts";
 import { parseOmitted, type Omitted } from "./omitted.ts";
+import { geometryMine } from "./custom.ts";
+import { PADDING } from "./paths.ts";
 
 /** 曲线参数：一起有、一起没有（第十九节第 2 条，这一刀写死）。 */
 export const CURVE_HAS_GROUP = Object.freeze(["curve.center.has", "curve.radius.has", "curve.normal.has", "curve.xaxis.has", "curve.segments.has"]);
@@ -25,10 +30,11 @@ const tableOf = (name: string): string => { const d = name.indexOf("."); return 
 const isPartOfPair = (name: string, has: (n: string) => boolean): boolean =>
   (name.endsWith(".bytes") || name.endsWith(".data")) && has(name.slice(0, name.lastIndexOf(".")) + ".end");
 
-/** 查一份几何的块。bytes = 整份 .safetensors。读不开（头坏了）也是一条。 */
-export function checkGeometryBlock(bytes: Uint8Array): GeometryIssue[] {
+/** 查一份几何的块。bytes = 整份 .safetensors；kind = common 里这份几何的 geometry.kind。读不开（头坏了）也是一条。 */
+export function checkGeometryBlock(bytes: Uint8Array, kind: string | null): GeometryIssue[] {
   let h: SafeHeader;
   try { h = parseHeader(bytes, bytes.length); } catch (e) { return [{ array: "", detail: e instanceof Error ? e.message : String(e) }]; }
+  const mine = geometryMine(h, kind);
   const out: GeometryIssue[] = [];
   const push = (array: string, detail: string) => out.push({ array, detail });
   const data = new Map<string, TensorData>();
@@ -39,19 +45,20 @@ export function checkGeometryBlock(bytes: Uint8Array): GeometryIssue[] {
     if (d instanceof BigInt64Array) throw new Error(`${n}: I64 arrays are not read by the geometry check`);
     return d;
   };
-  const arrays = h.arrays;
+  // 只看程序的数组（人的不查）
+  const arrays = new Map([...h.arrays].filter(([n]) => n !== PADDING && mine(n)));   // padding 是垫字节的，不属于哪张表
   const omitted = new Map<string, Omitted>(), refs = new Map<string, string>(), ranges = new Map<string, string>();
   for (const [k, v] of Object.entries(h.meta)) {
     const d = k.indexOf(".");
-    const kind = d < 0 ? "" : k.slice(0, d), arr = d < 0 ? "" : k.slice(d + 1);
-    if (kind === "omitted") {
+    const mk = d < 0 ? "" : k.slice(0, d), arr = d < 0 ? "" : k.slice(d + 1);
+    if (!["omitted", "ref", "range", "unit"].includes(mk) || !mine(arr)) continue;   // 种类不认识的、说人的数组的：不查
+    if (mk === "omitted") {
       if (arrays.has(arr)) push(arr, `written and also omitted`);
       else { try { omitted.set(arr, parseOmitted(v, k)); } catch (e) { push(arr, e instanceof Error ? e.message : String(e)); } }
     }
-    else if (kind === "ref") refs.set(arr, v);
-    else if (kind === "range") ranges.set(arr, v);
-    else if (kind !== "unit") push(k, `metadata key of a kind the contract does not know`);
-    if ((kind === "ref" || kind === "range" || kind === "unit") && !arrays.has(arr) && !omitted.has(arr) && !(kind === "unit" && h.meta[`omitted.${arr}`] !== undefined)) push(arr, `${kind}. names an array that is not in the file`);
+    else if (mk === "ref") refs.set(arr, v);
+    else if (mk === "range") ranges.set(arr, v);
+    if (mk !== "omitted" && !arrays.has(arr) && !omitted.has(arr) && !(mk === "unit" && h.meta[`omitted.${arr}`] !== undefined)) push(arr, `${mk}. names an array that is not in the file`);
   }
   // 种类、每个数组属于哪张表
   for (const [name, a] of arrays) {
@@ -144,8 +151,9 @@ export function checkGeometryBlock(bytes: Uint8Array): GeometryIssue[] {
     if (ok && at !== n) push(name, `ends at ${at}, ${target} has ${n} rows`);
   }
   // 曲线参数一起有、一起没有
-  const group = CURVE_HAS_GROUP.filter((n) => arrays.has(n));
-  if (group.length && group.length !== CURVE_HAS_GROUP.length) push(group[0], `the curve parameter .has arrays come together: ${CURVE_HAS_GROUP.filter((n) => !arrays.has(n)).join(", ")} missing`);
+  const curveGroup = CURVE_HAS_GROUP.filter((n) => mine(n));
+  const group = curveGroup.filter((n) => arrays.has(n));
+  if (group.length && group.length !== curveGroup.length) push(group[0], `the curve parameter .has arrays come together: ${curveGroup.filter((n) => !arrays.has(n)).join(", ")} missing`);
   else for (const n of group.slice(1)) {
     const a = get(group[0]), b = get(n);
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { push(n, `differs from ${group[0]} at row ${i}`); break; }
@@ -153,7 +161,8 @@ export function checkGeometryBlock(bytes: Uint8Array): GeometryIssue[] {
   return out;
 }
 
-/** 这份几何指着外面的 GUID（每个 `<T>.guid`，[行, 16] 的 U8）。info = 头里那一项；data = 那一段字节。 */
-export function guidArraysOf(h: SafeHeader): ArrayInfo[] {
-  return [...h.arrays.values()].filter((a) => a.name.endsWith(".guid") && a.name.split(".").length === 2 && a.dtype === "U8" && a.shape.length === 2 && a.shape[1] === 16);
+/** 这份几何指着外面的 GUID（程序的 `<T>.guid`，[行, 16] 的 U8；人的数组不解释）。kind = common 里的 geometry.kind。 */
+export function guidArraysOf(h: SafeHeader, kind: string | null): ArrayInfo[] {
+  const mine = geometryMine(h, kind);
+  return [...h.arrays.values()].filter((a) => mine(a.name) && a.name.endsWith(".guid") && a.name.split(".").length === 2 && a.dtype === "U8" && a.shape.length === 2 && a.shape[1] === 16);
 }

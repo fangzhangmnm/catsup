@@ -3,7 +3,7 @@
 // · 确定的 GUID、node 的压缩递进件、直接生成几何的块（第十九节第 1 条：几何的数组直接算出来；排法走 encodeGeometryBlock，名单的数组在最前面）。
 // · canon：把整份工程文件全部装进来，按 GUID 展开成一段文字（行号不算内容：引用换成 GUID、每张组件表按内容排）。逐格相等 = 这段文字相等。
 // · rezip / editSafetensors：在条目这一层动手脚（改名、加不认识的条目和数组、改清单）。editSafetensors 写回去照官方库的排法（名单不在最前也读得开）。
-import { ProjectFile, encodeGeometryBlock, type ProjectFileOptions, type SaveOptions, type SaveResult } from "../../lib/file-format/index.ts";
+import { BLOCK_TABLES, ProjectFile, encodeGeometryBlock, type ProjectFileOptions, type SaveOptions, type SaveResult } from "../../lib/file-format/index.ts";
 import { ZipReader, ZipWriter, memorySink, memorySource, parseHeader, readSafetensors, tensorAt, writeSafetensors, type ByteSource, type Tensor } from "../../lib/binary-layout/index.ts";
 import type { CellValue, Step, Table } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "../../tools/convert-legacy/node-zip-codec.ts";
@@ -143,6 +143,7 @@ function cell(t: Table, colName: string, type: string, width: number, ref: strin
   if (type === "guid") return t.guidAt(colName, r);
   if (type === "text") return t.text(colName, r);
   if (type === "ints") return t.ints(colName, r).map(num);
+  if (type === "bytes") return fnv(t.bytesAt(colName, r));
   const d = t.col(colName);
   if (ref !== undefined) return guidOf(ref, d[r]);
   if (width === 1) return num(d[r]);
@@ -154,16 +155,20 @@ function fnv(b: Uint8Array): string {
   return `${b.length}:${h.toString(16)}`;
 }
 
-/** 全部装进来（要解锁着），按 GUID 展开。占位的行只算有人指着的。 */
-export async function canon(c: ProjectFile): Promise<string> {
+/**
+ * 全部装进来（要解锁着），按 GUID 展开。占位的行只算有人指着的。
+ * 人的东西（第三段）：人的列、人的表照格子展开（指着人的表的引用写成「表#行」）；原样带着的写名单里的名字。program = 只比程序的表和列。
+ */
+export async function canon(c: ProjectFile, opts?: { readonly program?: boolean }): Promise<string> {
   await c.loadAll();
+  const program = !!opts?.program;
   const out: Record<string, unknown> = {};
   for (const b of c.blocks().sort((a, z) => (a.id < z.id ? -1 : 1))) {
     const p = c.doc.block(b.id)!;
     if (p.bytes) { out[`${b.kind} ${b.id} @${b.path}`] = fnv(p.bytes); continue; }
     const ent = p.tables.get("entity")!;
     const guidOf = (table: string, row: number): string => {
-      if (table !== "entity") throw new Error(`ref into ${table}`);
+      if (table !== "entity") { if (PROGRAM_TABLES.has(table)) throw new Error(`ref into ${table}`); return `${table}#${row}`; }
       return (ent.col("absent")[row] === 1 ? "absent:" : "") + ent.guid(row);
     };
     const tables: Record<string, unknown> = {};
@@ -171,20 +176,23 @@ export async function canon(c: ProjectFile): Promise<string> {
     for (let r = 0; r < ent.end; r++) if (ent.alive(r) && (ent.col("absent")[r] === 0 || ent.refCount(r) > 0)) ents.push(guidOf("entity", r));
     tables.entity = ents.sort();
     for (const t of p.tables.values()) {
-      if (t.name === "entity") continue;
+      if (t.name === "entity" || !t.columns.length || (program && !PROGRAM_TABLES.has(t.name))) continue;
+      const cols = t.columns.filter((cd) => !program || !cd.meta?.custom);
       const rows: string[] = [];
       for (let r = 0; r < t.end; r++) {
         if (!t.alive(r)) continue;
         const o: Record<string, unknown> = {};
-        for (const cd of t.columns) o[cd.name] = cell(t, cd.name, cd.type, cd.width ?? 1, cd.ref, !!cd.optional, r, guidOf);
+        for (const cd of cols) o[cd.name] = cell(t, cd.name, cd.type, cd.width ?? 1, cd.ref, !!cd.optional, r, guidOf);
         rows.push(JSON.stringify(o));
       }
       if (rows.length) tables[t.name] = rows.sort();
     }
     out[`${b.kind} ${b.id} @${b.path}`] = tables;
   }
+  if (!program) out.custom = c.custom().items.filter((i) => i.kind !== "table-column" && i.kind !== "person-table").map((i) => `${i.block} ${i.kind} ${i.name}`).sort();
   return JSON.stringify(out, null, 1);
 }
+const PROGRAM_TABLES = new Set(BLOCK_TABLES.map((t) => t.name));
 
 // ───────────── 在 zip 这一层动手脚 ─────────────
 

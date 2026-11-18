@@ -3,6 +3,8 @@
 // 一、改内容：挑一份用得上的老文件 → 转换 → 经新库打开、解锁、在一步里故意改坏一处 → 存成字节 → verify 必须报出不一样（或者新库自己拒收这一改 / 这一存）。
 // 二、改 zip：直接改文件的字节（翻一个字节、多塞一个不认识的条目、缩略图改成压过的、丢清单、多一个没人指的块），打开 / 装进来 / 核对必须报错。
 // 三、拆矩阵：随机的位置 / 旋转（含 180 度、极小角、绕斜轴）/ 缩放（含镜像）拼成矩阵 → 拆 → 照第三稿的约定乘回去，差 ≤ 1e-9、约定都守；有切变、缩成零的必须抛。
+// 四、内置材质转成空（第三十七节）：挑一份网格体有面上了材质的，把它用的一个槽改成老的内置背面材质 → 转换 → 核对全对上，
+//    而且新文件里用那一槽的面 .has 是假（直接数几何块里的 .has，不经 verify 的推法）。22 份真文件里没有指着内置材质的面，这一条替它们走一遍。
 // 一条都没抓到 = 退出码 1。某一条在给的文件里找不到能改的东西 = 跳过、照实报。只读老文件，不写任何东西。
 // created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）
 // 第二段丙（2026-11-17，Claude Opus 5.5，Catsup小弟）：整份改写——改坏走新库（表 / 几何 / 贴图 / 工作台各自的写口），zip 那几条用 lib/binary-layout 的 ZipReader / ZipWriter。
@@ -17,6 +19,7 @@ import { ProjectFile, encodeGeometryBlock, THUMBNAIL_PATH } from "../../lib/file
 import { memorySink, memorySource, readSafetensors, ZipReader, ZipWriter, type Tensor } from "../../lib/binary-layout/index.ts";
 import type { Step, Table } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
+import { BUILTIN_BACK_GUID } from "../../src/identity/guid.ts";
 
 const args: string[] = process.argv.slice(2);
 const inDir = args.find((a) => !a.startsWith("--"));
@@ -230,6 +233,34 @@ for (const [what, mutate] of WRITER_ONLY) {
   try { const v = await verify(base.d, await mutate(base.bytes), base.known); console.log(`· ${base.file} ${what} → ${v.diffs.length ? v.diffs[0].slice(0, 200) : "读的一边不查（写法约定，不算漏）"}`); }
   catch (e) { console.log(`· ${base.file} ${what} → ${(e as Error).message.slice(0, 200)}`); }
 }
+// ───────────── 四、内置材质转成空 ─────────────
+/** 一份新文件里所有几何块的 face.material_index.has 里真的个数。 */
+async function hasCount(bytes: Uint8Array): Promise<number> {
+  const f = await ProjectFile.open(memorySource(bytes), { codec: nodeZipCodec, savedBy: "selftest", devChecks: true });
+  f.unlock(); await f.loadAll();
+  let n = 0;
+  for (const b of f.blocks()) if (b.kind === "geometry") { const h = readSafetensors(f.bytesOf(b.id)).tensors.get("face.material_index.has"); if (h) n += h.data.reduce((x: number, y: number) => x + (y ? 1 : 0), 0); }
+  return n;
+}
+let builtinOk = false, builtinWhy = "给的文件里没有网格体的面上了材质，跳过";
+for (const p of prepared) {
+  const k = p.d.definitions.findIndex((x) => x.kind === "mesh" && x.mesh && Array.from(x.mesh.faceMat).some((v) => v >= 0));
+  if (k < 0) continue;
+  const { doc: d2 } = readLegacy(new Uint8Array(fs.readFileSync(path.join(inDir, p.file))));
+  const fm = Array.from(d2.definitions[k].mesh!.faceMat), slot = fm.find((v) => v >= 0)!, uses = fm.filter((v) => v === slot).length;
+  d2.definitions[k].materialSlots[slot] = BUILTIN_BACK_GUID;
+  try {
+    const { bytes, notes } = await convert(d2, "selftest");
+    const v = await verify(d2, bytes, notes.known);
+    const drop = (await hasCount(p.bytes)) - (await hasCount(bytes));
+    builtinOk = v.diffs.length === 0 && drop === uses;
+    builtinWhy = `${p.file}「${d2.definitions[k].name}」槽 ${slot} 改成内置背面：用它的面 ${uses} 张，新文件里 .has 少了 ${drop} 个；核对${v.diffs.length ? `对不上 ${v.diffs.length} 处：${v.diffs[0].slice(0, 160)}` : "全对上"}`;
+  } catch (e) { builtinWhy = `${p.file} 转不了：${(e as Error).message.slice(0, 160)}`; }
+  break;
+}
+console.log(`${builtinOk ? "✓" : "✗"} 内置材质转成空：${builtinWhy}`);
+if (!builtinOk && !builtinWhy.endsWith("跳过")) missed++;
+
 const pl = placementSelftest();
 for (const b of pl.bad.slice(0, 20)) console.log(`✗ 拆矩阵 ${b}`);
 console.log(`拆矩阵：${pl.ok} 个对，${pl.bad.length} 个不对`);

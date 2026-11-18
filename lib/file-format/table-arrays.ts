@@ -13,14 +13,15 @@
 // · 整数格的列照文件（提案 7.2）：I32 / I64 都收，unit.<数组> 只要 cellSize 认得就收，不和声明里的比；
 //   解出来的列带着这个格子。I64 的值绝对值超过 2^53 = 整块拒，点名哪一行。这张表一行都没有 = 用声明里新建时的格子。
 // · 记号：每一列、每张表的行照文件的戳给（stamps.ts；调的人递进这一块的戳）。
-// · 不认识的数组、不认识的说明 = 不理，进「没理的东西」的名单（第 27 条）。哪些算不认识只在 ignoredInHeader 一处判。
-//   填充数组 padding 不理，也不算不认识（第二十七节第 12 条）。
+// · 第三段（edited by Claude Opus 5.5 2026-11-17；施工单第三十七节）：这里只解程序的数组（decodeReserved，调的人给「哪些名字是程序的」），
+//   照头里写的位置一个一个取（tensorAt），不再整份解开（readSafetensors 守卫 test/file-format-guard.test.ts）。
+//   人的数组、不认识的说明怎么认、怎么带，在 custom.ts；整块解开的入口 decodeTablesBlock 也搬到了那里。
+//   填充数组 padding 不理，也不算人的（第二十七节第 12 条）。
 // · 引用的行号在不在范围里这里先拦（说是哪个数组）；角色、摆放、父亲链这些规矩归 rules.ts。
-// 本文件只 import lib/binary-layout 和本目录的 schema.ts、paths.ts、omitted.ts、stamps.ts、errors.ts。
+// 本文件只 import lib/binary-layout 和本目录的 schema.ts、omitted.ts、stamps.ts、errors.ts。
 
-import { readSafetensors, type Dtype, type SafeHeader, type Tensor } from "../binary-layout/index.ts";
+import { tensorAt, type Dtype, type SafeHeader, type Tensor } from "../binary-layout/index.ts";
 import { BLOCK_TABLES, cellSize, type SchemaColumn, type SchemaGrid, type SchemaTable } from "./schema.ts";
-import { PADDING } from "./paths.ts";
 import { parseOmitted } from "./omitted.ts";
 import { columnStamp, rowsStamp, type Token } from "./stamps.ts";
 import { FileFormatError } from "./errors.ts";
@@ -86,30 +87,12 @@ export const rowShaped = (s: ArraySpec): boolean => s.part !== "bytes" && s.part
 /** 一块里一个声明了的数组：哪张表、哪一列、在文件里的种类、每行几个。不是声明了的 = null。 */
 export function arraySpec(name: string): ArraySpec | null { return ALL_SPECS.get(name) ?? null; }
 
-const META_KINDS = ["unit", "ref", "range", "omitted"];
-/** 说明的一个键：认识的（种类认识、说的是一个声明了的数组）= { kind, arr }；不认识 = null。 */
-export function knownMeta(k: string): { kind: string; arr: string } | null {
+/** 契约认识的说明的种类。 */
+export const META_KINDS: readonly string[] = Object.freeze(["unit", "ref", "range", "omitted"]);
+/** 说明的一个键拆成种类和说的数组（`<种类>.<数组>`）；没有点 = null。 */
+export function splitMeta(k: string): { kind: string; arr: string } | null {
   const dot = k.indexOf(".");
-  if (dot < 0) return null;
-  const kind = k.slice(0, dot), arr = k.slice(dot + 1);
-  return META_KINDS.includes(kind) && ALL_SPECS.has(arr) ? { kind, arr } : null;
-}
-
-/**
- * 一块的头里有哪些不认识的东西（第 27 条）：契约里没有的数组（`<数组名>`），不认识的说明（`meta:<键>`；
- * 说的是一个不认识的数组的，那个数组已经点了名，不再另列）。padding 不算。读的时候用（存盘不看没改过的块，第三十三节）。只看头，不读数据。
- */
-export function ignoredInHeader(h: SafeHeader): string[] {
-  const out: string[] = [];
-  const unknownArrays = new Set<string>();
-  for (const name of h.arrays.keys()) if (name !== PADDING && !ALL_SPECS.has(name)) { out.push(name); unknownArrays.add(name); }
-  for (const k of Object.keys(h.meta)) {
-    if (knownMeta(k)) continue;
-    const dot = k.indexOf(".");
-    if (dot >= 0 && unknownArrays.has(k.slice(dot + 1))) continue;
-    out.push(`meta:${k}`);
-  }
-  return out;
+  return dot < 0 ? null : { kind: k.slice(0, dot), arr: k.slice(dot + 1) };
 }
 
 // ───────────── 解出来的样子（和 lib/undo-tables 的 LoadTable / LoadColumn 结构上一样）─────────────
@@ -117,7 +100,7 @@ export function ignoredInHeader(h: SafeHeader): string[] {
 export interface PlainColumn {
   /** 数值列：按行连着 width 个（整数格的列 = f64 的整数格数）。 */
   readonly num?: Float64Array | Int32Array | Uint8Array;
-  /** 文字 / GUID / 一串数。 */
+  /** 文字 / GUID / 一串数 / 一段字节（人的变长列）。 */
   readonly vals?: readonly unknown[];
   /** 可以没有的列：每行有没有。 */
   readonly has?: Uint8Array;
@@ -126,31 +109,30 @@ export interface PlainColumn {
   readonly grid?: SchemaGrid;
 }
 export interface PlainTable { readonly rows: number; readonly columns: ReadonlyMap<string, PlainColumn>; readonly rowsToken: Token }
-export interface DecodedBlock {
-  /** 每张声明了的表都在（零行的也在）。 */
-  readonly tables: ReadonlyMap<string, PlainTable>;
-  /** 不认识的数组、说明（`<数组名>` / `meta:<键>`）。 */
-  readonly ignored: readonly string[];
-}
 
 // ───────────── 读 ─────────────
 
 /**
- * .safetensors 的字节 → 每张表的数组。结构不对 = BlockFormatError（说是哪一块、哪个数组）。
+ * 一块里程序的数组 → 每张程序的表。结构不对 = BlockFormatError（说是哪一块、哪个数组）。
+ * h / bytes = 这一块的头和整份字节；mine(名字) = 这个名字归程序（契约定义了、文件又没写明是人的；names.ts 判，这里不判）。
+ * 只取归程序的数组；说明只看「种类认识、说的是归程序的数组」的那些。别的归 custom.ts。
  * stamp = 这一块的戳（stamps.ts stampOf；zip 目录里的 crc 和长度）：每一列、每张表的行的记号由它来。
  */
-export function decodeTablesBlock(bytes: Uint8Array, what: string, stamp: Token): DecodedBlock {
-  let f: ReturnType<typeof readSafetensors>;
-  try { f = readSafetensors(bytes); } catch (e) { throw new BlockFormatError(`${what}: ${e instanceof Error ? e.message : String(e)}`); }
-  const ignored = ignoredInHeader(f.header);
+export function decodeReserved(h: SafeHeader, bytes: Uint8Array, what: string, stamp: Token, mine: (name: string) => boolean): Map<string, PlainTable> {
   const present = new Map<string, Tensor>();
-  for (const [name, t] of f.tensors) if (ALL_SPECS.has(name)) present.set(name, t);
+  for (const [name, a] of h.arrays) {
+    if (!ALL_SPECS.has(name) || !mine(name)) continue;
+    const s = ALL_SPECS.get(name)!;
+    const okDtype = isGridValue(s) ? a.dtype === "I32" || a.dtype === "I64" : a.dtype === s.dtype;
+    if (!okDtype) throw new BlockFormatError(`${what}: ${name} is ${a.dtype}, ${isGridValue(s) ? "integer cells are I32 or I64" : `the contract says ${s.dtype}`}`);
+    try { present.set(name, tensorAt(bytes, h, name)); } catch (e) { throw new BlockFormatError(`${what}: ${e instanceof Error ? e.message : String(e)}`); }
+  }
   const omitted = new Map<string, number>();
   const omittedDtype = new Map<string, Dtype>();
   const gridUnit = new Map<string, string>();
-  for (const [k, v] of Object.entries(f.header.meta)) {
-    const m = knownMeta(k);
-    if (!m) continue;
+  for (const [k, v] of Object.entries(h.meta)) {
+    const m = splitMeta(k);
+    if (!m || !META_KINDS.includes(m.kind) || !ALL_SPECS.has(m.arr) || !mine(m.arr)) continue;
     const { kind, arr } = m;
     const s = ALL_SPECS.get(arr)!;
     const where = `${what} ${k}`;
@@ -245,7 +227,7 @@ export function decodeTablesBlock(bytes: Uint8Array, what: string, stamp: Token)
       }
     }
   }
-  return { tables, ignored };
+  return tables;
 }
 
 /** 文字的一列：`.bytes` 按 `.end` 切成每行一段 UTF-8。不对 = BlockFormatError（what = 说是哪一个）。 */

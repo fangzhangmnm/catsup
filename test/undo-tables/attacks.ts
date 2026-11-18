@@ -606,7 +606,7 @@ export const ATTACKS: readonly AttackCase[] = [
       { do: "begin" },
       { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "weight", type: "f64" } }, match: "already exists", untouched: true },
       { do: "expectThrow", op: { do: "addColumn", table: E, decl: { name: "guid", type: "guid" } }, match: "comes with guid tables", untouched: true },
-      { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "bad name", type: "f64" } }, match: "name must match", untouched: true },
+      { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "bad.name", type: "f64" } }, match: "no dots", untouched: true },
       { do: "expectThrow", op: { do: "addColumn", table: P, decl: { name: "r", type: "i32", ref: "nowhere", optional: true } }, match: "not a table of block", untouched: true },
       { do: "expectThrow", op: { do: "addColumn", table: E, decl: { name: "r", type: "i32", ref: "points" } }, match: "non-optional ref", untouched: true },
       { do: "expectThrow", op: { do: "removeColumn", table: P, column: "nope" }, match: "no column", untouched: true },

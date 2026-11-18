@@ -70,6 +70,12 @@ export function sameOld(c: Column, o: OldCells, i: number, r: number): boolean {
     for (let k = 0; k < x.length; k++) if (!Object.is(x[k], y[k])) return false;
     return true;
   }
+  if (c.type === "bytes") {
+    const x = a as Uint8Array, y = b as Uint8Array;
+    if (x.length !== y.length) return false;
+    for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return false;
+    return true;
+  }
   return false;
 }
 

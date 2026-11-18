@@ -9,9 +9,8 @@ export const DESK_PATH = `${WORKBENCH_DIR}desk.json`;
 /** 参考窗的文件放在工作台的这个文件夹下面（老文件里的路径原样接在后面）。 */
 export const REFERENCES_DIR = `${WORKBENCH_DIR}references/`;
 
-/** 几何块里边的标记（数组名 edge.<名字>，一个都没标的不写）。 */
-export const MESH_MARKS = ["soft", "smooth", "uv_seam", "hide_edge", "sharp_edge"] as const;
-export const BREP_MARKS = ["soft", "smooth", "fold", "hide_edge"] as const;
+/** 几何块里边的标记（数组名 edge.<名字>，一个都没标的不写）。名单住库里（第三十七节第 13 条：几何的保留名单进库，转换工具共用）。 */
+export { BREP_MARKS, MESH_MARKS } from "../../lib/file-format/index.ts";
 /** 贴图的块存成什么后缀（块的路径是数据；只是默认的写法）。 */
 export const EXT_OF_MEDIA: Readonly<Record<string, string>> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/openraster": "ora" };
 /** 参考窗的文件：后缀说的媒体种类（新文件里只剩路径，后缀得说对）。 */

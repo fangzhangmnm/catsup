@@ -9,7 +9,8 @@
 // · 格子（整数格的列）：unit 的字怎么读只在 cellSize 一处（lib/undo-tables 不认米，第二段乙）。
 // 本文件不 import 任何东西。
 
-export type SchemaColumnType = "f64" | "i32" | "u8" | "bool" | "guid" | "text" | "ints";
+/** bytes = 每格一段字节：只给人的变长列（custom.ts），契约自己的列不用。 */
+export type SchemaColumnType = "f64" | "i32" | "u8" | "bool" | "guid" | "text" | "ints" | "bytes";
 /** 一列的格子：unit 原样的字（"1e-6 m"），step = 一格多少米，bits = 文件里的整数宽度（32 = I32、64 = I64）。 */
 export interface SchemaGrid { readonly unit: string; readonly step: number; readonly bits: 32 | 64 }
 export interface SchemaColumn {
@@ -23,6 +24,8 @@ export interface SchemaColumn {
   readonly fill?: number | string | null;
   /** 整数格的列：内存里放 f64 的整数格数；这里写的是新建时的格子，装进来的照文件。 */
   readonly grid?: SchemaGrid;
+  /** 人的列：文件里原来怎么写（custom.ts 的 CustomColumnMeta 放在 custom 键下）。契约自己的列没有。 */
+  readonly meta?: Readonly<Record<string, unknown>>;
 }
 export interface SchemaTable { readonly name: string; readonly guid: boolean; readonly columns: readonly SchemaColumn[] }
 

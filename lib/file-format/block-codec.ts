@@ -15,15 +15,24 @@
 // · 整数格的列（位置；声明里带 grid）照这一列自己的格子写：bits 32 = I32、64 = I64，unit.<数组> = 这一格多少米。
 //   不是整数、超出 32 位（I32）/ 超出 ±2^53（I64）= 存不了，点名哪一块哪张表哪一列哪一行（第 38 条）。
 //   −0 在整数格里就是 0（整数没有负零）：存成 0，读回来是 0。
+// · 人的东西（第三段，edited by Claude Opus 5.5 2026-11-17；custom.ts 说怎么认）：人的列、人的表一行都没有也写（第三十七节第 6 条），
+//   照来源里原来的种类、形状原样写字节（不省、不解释）；跟着行号走的引用、人的表的 entity 跟着排紧换行号；有 .has 的、有行没有值的写 .has
+//   （第三十八节）；carry 里还活着的照原样写。人的数组排在程序的数组后面，照来源里原来的先后（第 14 条）。
+//   人的名字和程序这一次写的撞了（文件写明是人的、程序又有了这个名字的行）= 存不了，点名两边。
 // 本文件只 import lib/undo-tables、lib/binary-layout 和本目录。
 
-import type { Block } from "../undo-tables/index.ts";
-import { writeSafetensors, type Tensor, type TensorData } from "../binary-layout/index.ts";
+import type { Block, Table } from "../undo-tables/index.ts";
+import { dtypeSize, writeSafetensors, type RawTensor, type Tensor, type TensorData } from "../binary-layout/index.ts";
 import { NAMES_FIRST, PADDING } from "./paths.ts";
 import { omittedText } from "./omitted.ts";
 import { BlockFormatError, SPECS, defaultOf, geometryNamesFirst, gridDtype, guidBytes, omittable, type ArraySpec } from "./table-arrays.ts";
+import { NO_CUSTOM, type BlockCustom, type CustomColumnMeta } from "./custom.ts";
 
-export interface EncodeOptions { readonly what: string }
+export interface EncodeOptions {
+  readonly what: string;
+  /** 这一块里人的东西的另一半（carry 和人的表名）；没有 = 新建的块，一样也没有。 */
+  readonly custom?: BlockCustom;
+}
 
 /** 内存里的一块 → .safetensors 的字节。只读，不改表。 */
 export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
@@ -46,15 +55,23 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
     remap.set(t.name, m);
     rows.set(t.name, keep);
   }
-  const tensors = new Map<string, Tensor>();
+  const custom = opts.custom ?? NO_CUSTOM;
+  const persons = new Set(custom.personTables);
+  const tensors = new Map<string, Tensor | RawTensor>();
   const meta: Record<string, string> = {};
+  const tail: { name: string; order: number }[] = [];
+  const putCustom = (name: string, t: RawTensor, order: number) => { tensors.set(name, t); tail.push({ name, order }); };
   for (const t of p.tables.values()) {
+    if (t.name === custom.carryTable) continue;
     const keep = rows.get(t.name)!;
     const n = keep.length;
-    if (n === 0) continue;   // 零行的表不写（第 26 条）
     const specs = SPECS.get(t.name);
-    if (!specs) throw new BlockFormatError(`${what}: table ${t.name} is not in the contract`);
+    if (!specs && !persons.has(t.name)) throw new BlockFormatError(`${what}: table ${t.name} is not in the contract`);
     for (const c of t.columns) {
+      const cm = c.meta?.custom as CustomColumnMeta | undefined;
+      if (cm) { writeCustomColumn(t, c.name, c.width ?? 1, c.optional === true, c.ref, cm, keep, remap, meta, putCustom, what); continue; }
+      if (!specs) throw new BlockFormatError(`${what}: the person's table ${t.name} has a column ${c.name} that is not the person's`);
+      if (n === 0) continue;   // 程序自己的表零行不写（第 26 条）
       const base = `${t.name}.${c.name}`;
       const at = (k: number) => `${what} table ${t.name} column ${c.name} row ${keep[k]}`;
       if (c.type === "guid") {
@@ -118,10 +135,81 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
       }
     }
   }
-  return writeSafetensors(tensors, meta, { first: NAMES_FIRST, padAfterFirst: PADDING });
+  // 原样带着的：carry 里还活着的那几行
+  const ct = p.tables.get(custom.carryTable);
+  if (ct) for (const r of rows.get(ct.name)!) {
+    const x = custom.carry[r];
+    if (!x) throw new BlockFormatError(`${what}: row ${r} of ${ct.name} has nothing carried`);
+    if (x.kind === "array") {
+      if (tensors.has(x.name)) throw new BlockFormatError(`${what}: the person's array ${x.name} (carried as written) has the same name as an array the program writes now; nothing was written`);
+      putCustom(x.name, { dtype: x.dtype, shape: x.shape, raw: x.raw }, x.order);
+    } else {
+      if (meta[x.key] !== undefined) throw new BlockFormatError(`${what}: the carried metadata ${x.key} has the same key as metadata the program writes now; nothing was written`);
+      meta[x.key] = x.value;
+    }
+  }
+  tail.sort((a, b) => a.order - b.order || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return writeSafetensors(tensors, meta, { first: NAMES_FIRST, padAfterFirst: PADDING, tail: tail.map((x) => x.name) });
 }
 
-function putFixed(tensors: Map<string, Tensor>, meta: Record<string, string>, name: string, spec: ArraySpec, data: TensorData, n: number, w: number): void {
+/** 一列人的：照来源里的写法原样写回（只写要写的行；引用和 entity 换成排紧以后的行号）。 */
+function writeCustomColumn(t: Table, col: string, width: number, optional: boolean, ref: string | undefined, cm: CustomColumnMeta, keep: readonly number[], remap: ReadonlyMap<string, Int32Array>,
+  meta: Record<string, string>, put: (name: string, t: RawTensor, order: number) => void, what: string): void {
+  const n = keep.length, file = cm.file;
+  const at = (k: number) => `${what} table ${t.name} column ${col} row ${keep[k]}`;
+  const ord = (suffix: string) => cm.orders[suffix] ?? (cm.orders[""] ?? 0) + 0.25;   // 新长出来的 .has 紧跟在本身后面
+  const hasOut = (): Uint8Array | null => {
+    if (!optional) return null;
+    const has = t.has(col), h = new Uint8Array(n);
+    let missing = false;
+    for (let k = 0; k < n; k++) { h[k] = has[keep[k]]; if (!h[k]) missing = true; }
+    return cm.hadHas || missing ? h : null;
+  };
+  if (cm.form === "var") {
+    const size = dtypeSize(cm.dtype);
+    const item = cm.rowShape.reduce((p, q) => p * q, 1) * (size ?? 0);
+    if (!item) throw new BlockFormatError(`${what}: ${file} has items of no bytes`);
+    const cells: Uint8Array[] = [], ends = new Int32Array(n);
+    let len = 0;
+    for (let k = 0; k < n; k++) {
+      const b = t.bytesAt(col, keep[k]);
+      if (b.length % item) throw new BlockFormatError(`${at(k)}: ${b.length} bytes is not a whole number of ${item}-byte items of ${file}`);
+      cells.push(b); len += b.length; ends[k] = len / item;
+    }
+    const data = new Uint8Array(len);
+    let o = 0;
+    for (const b of cells) { data.set(b, o); o += b.length; }
+    const part = cm.varPart ?? "data";
+    put(`${file}.end`, { dtype: "I32", shape: [n], raw: new Uint8Array(ends.buffer) }, ord("end"));
+    put(`${file}.${part}`, { dtype: cm.dtype, shape: [len / item, ...cm.rowShape], raw: data }, ord(part));
+    return;
+  }
+  if (cm.form === "fixed") {
+    const src = t.col(col), out = new Uint8Array(n * width);   // u8 列：每行 width 个字节
+    for (let k = 0; k < n; k++) for (let j = 0, at = keep[k] * width; j < width; j++) out[k * width + j] = src[at + j];
+    put(file, { dtype: cm.dtype, shape: [n, ...cm.rowShape], raw: out }, ord(""));
+    const h = hasOut();
+    if (h) put(`${file}.has`, { dtype: "BOOL", shape: [n], raw: h }, ord("has"));
+    return;
+  }
+  // ref / hook：行号换成排紧以后的
+  const target = remap.get(cm.form === "hook" ? "entity" : ref!)!, src = t.col(col), has = optional ? t.has(col) : null;
+  const out = new Int32Array(n);
+  for (let k = 0; k < n; k++) {
+    if (has && has[keep[k]] === 0) continue;   // 没有值的格写 0
+    const x = src[keep[k]], y = x >= 0 && x < target.length ? target[x] : -1;
+    if (y < 0) throw new BlockFormatError(`${at(k)}: points at row ${x} of ${cm.form === "hook" ? "entity" : ref}, which is not written (dead row)`);
+    out[k] = y;
+  }
+  put(file, { dtype: "I32", shape: [n], raw: new Uint8Array(out.buffer) }, ord(""));
+  if (cm.form === "ref") {
+    const h = hasOut();
+    if (h) put(`${file}.has`, { dtype: "BOOL", shape: [n], raw: h }, ord("has"));
+    meta[`ref.${file}`] = ref!;
+  } else if (cm.refMeta) meta[`ref.${file}`] = "entity";
+}
+
+function putFixed(tensors: Map<string, Tensor | RawTensor>, meta: Record<string, string>, name: string, spec: ArraySpec, data: TensorData, n: number, w: number): void {
   if (omittable(spec)) {
     const d = defaultOf(spec);
     let all = true;

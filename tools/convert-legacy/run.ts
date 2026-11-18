@@ -2,7 +2,7 @@
 // 用法：node tools/convert-legacy/run.ts <老文件夹> <输出文件夹> [--skip=文件名,…] [--tank=文件名]
 // 只读老文件；输出写到给的文件夹（不进仓）。任何一份抛错 = 这一份记「转不了」+ 原因，接着做下一份；最后有一份失败就退出码 1。
 // 每一份查：① 新库读回来、每个块解开再编码逐字节一样，整份不改再存一次逐字节一样；② 同一份老文件从头再转一遍逐字节一样；
-//   ③ verify.ts 和现行读法逐项比；④ 读的时候数据层不认识的东西为零。官方库读每一份 = check-official.py（另跑）。
+//   ③ verify.ts 和现行读法逐项比；④ 数据层名单里人的东西为零（第三十七节）。官方库读每一份 = check-official.py（另跑）。
 // created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）
 // 第二段丙（2026-11-17，Claude Opus 5.5，Catsup小弟）：整份改写——转换、读回、存盘全走 lib/file-format + lib/binary-layout，工具自己不读写。
 import fs from "node:fs";
@@ -88,11 +88,11 @@ for (const file of fs.readdirSync(inDir).filter((f) => /\.(glb|catsup)$/i.test(f
     sibGroups += v.siblingGroups; sibKept += v.siblingRowOrderKept;
     row.newSize = bytes.length; row.groups = {};
     for (const e of rt.entries) row.groups[groupOf(e.path)] = (row.groups[groupOf(e.path)] ?? 0) + e.compressedSize;
-    row.ok = rt.blockDiffs.length === 0 && rt.resaveSame && sameTwice && v.diffs.length === 0 && v.ignored.length === 0;
+    row.ok = rt.blockDiffs.length === 0 && rt.resaveSame && sameTwice && v.diffs.length === 0 && v.custom.length === 0;
     if (rt.blockDiffs.length) row.why = `解开再编码有 ${rt.blockDiffs.length} 个块不一样`;
     else if (!rt.resaveSame) row.why = "不改再存一次，字节不一样";
     else if (!sameTwice) row.why = "同一份老文件转两次，字节不一样";
-    else if (v.ignored.length) row.why = `读的时候有 ${v.ignored.length} 样不认识的东西`;
+    else if (v.custom.length) row.why = `名单里有 ${v.custom.length} 样人的东西`;
     else if (v.diffs.length) row.why = `和现行读法对不上 ${v.diffs.length} 处`;
     fs.writeFileSync(path.join(outDir, `${stem}.catsup`), bytes);
     if (file === tankName) tankResult = await checkTank(bytes);
@@ -111,7 +111,7 @@ function reportBody(src: Uint8Array, nDefs: number, notes: Notes, v: VerifyResul
   L.push(`- 老文件：${kb(src.length)}，${generatorOf(src)} 存的；定义 ${nDefs} 个`);
   L.push(`- 新文件：${kb(size)}（zip 里 ${rt.entries.length} 个条目、${rt.blocks} 个块）；转换 + 读回 + 核对用了 ${ms.toFixed(0)} ms`);
   L.push(`- 读回来：每个块解开再编码逐字节一样：${rt.blockDiffs.length ? `**${rt.blockDiffs.length} 个不一样**` : "是"}；整份不改再存一次逐字节一样：${rt.resaveSame ? "是" : "**否**"}；同一份老文件从头再转一遍逐字节一样：${sameTwice ? "是" : "**否**"}`);
-  L.push(`- 读的时候数据层不认识的东西：${v.ignored.length ? `**${v.ignored.join("、")}**` : "没有"}`);
+  L.push(`- 数据层名单里人的东西（自定义属性块、不认识的条目和清单的键）：${v.custom.length ? `**${v.custom.join("、")}**` : "没有"}`);
   L.push(`- 和现行读法逐项比：比了 ${v.checks} 项，${v.diffs.length ? `**${v.diffs.length} 处对不上**` : "全对上"}；摆放 ${v.known.treeNodes ?? 0} 个，位置最大差 ${(v.maxPositionErrorM * 1e6).toFixed(3)} µm、旋转和缩放乘回矩阵最大差 ${v.maxMatrixError.toExponential(2)}；自由建模的点取整最大差 ${(v.maxPointErrorM * 1e6).toFixed(3)} µm`);
   if (v.siblingGroups) L.push(`- 有不止一个孩子的地方 ${v.siblingGroups} 处，行的先后照老文件的先后写的有 ${v.siblingRowOrderKept} 处（第三稿没有放先后的列）`);
   L.push("");
@@ -169,7 +169,7 @@ async function checkTank(bytes: Uint8Array): Promise<string> {
 
 // ---- 汇总 ----
 const S: string[] = [`# ${CONTRACT}：22 份真文件的转换汇总`, "", `> ${SAVED_BY} · 2026-11-17 · 输入 ${inDir}（有组的那一份这一轮不转）`, ""];
-S.push(`转了 ${rows.length} 份：${rows.filter((r) => r.ok).length} 份全过（读回来逐块一样、不改再存一样、转两次一样、和现行读法全对上、不认识的东西为零）；${rows.filter((r) => !r.ok).length} 份没过。`, "");
+S.push(`转了 ${rows.length} 份：${rows.filter((r) => r.ok).length} 份全过（读回来逐块一样、不改再存一样、转两次一样、和现行读法全对上、名单里人的东西为零）；${rows.filter((r) => !r.ok).length} 份没过。`, "");
 S.push(`全部摆放里：位置最大差 ${(maxPos * 1e6).toFixed(3)} µm（容差 1 µm）；旋转和缩放乘回矩阵最大差 ${maxMat.toExponential(2)}（容差 1e-9）；自由建模的点取整最大差 ${(maxPt * 1e6).toFixed(3)} µm。`);
 S.push(`有不止一个孩子的地方共 ${sibGroups} 处，行的先后照老文件写的 ${sibKept} 处（第三稿没有放先后的列，读的人不该靠行的先后）。`, "");
 S.push("## 对比表（大小 = 压过之后存在 zip 里的；「老文件里的图」= 贴图 + 缩略图 + 参考窗字节，两边都是原样存）", "");

@@ -59,8 +59,15 @@ export interface TablesHost {
 }
 
 const EMPTY_INTS: readonly number[] = Object.freeze([] as number[]);
+const EMPTY_BYTES: Uint8Array = Object.freeze(new Uint8Array(0)) as Uint8Array;
+/** @internal 一列（或一段旧值）的格子大概占多少字节：每格按 16 算，bytes 的格再加它自己的长度。 */
+export function valsBytes(vals: readonly unknown[]): number {
+  let n = vals.length * 16;
+  for (const v of vals) if (v instanceof Uint8Array) n += v.byteLength;
+  return n;
+}
 const makeStore = (t: ColumnType, n: number): Store => (t === "f64" ? new Float64Array(n) : t === "i32" ? new Int32Array(n) : new Uint8Array(n));
-const zeroVal = (t: ColumnType): unknown => (t === "ints" ? EMPTY_INTS : "");
+const zeroVal = (t: ColumnType): unknown => (t === "ints" ? EMPTY_INTS : t === "bytes" ? EMPTY_BYTES : "");
 const MIN_CAP = 8;
 
 /** 一列（内部；不在公开接口里）。数组住在列对象上：删列 = 把整个对象交给记录，撤销时原样放回来。 */
@@ -251,7 +258,7 @@ export class Block {
   /** @internal 这一块的表一共占多少字节（撤销记录攥着整份时，配额按它算）。 */
   _heldBytes(): number {
     let n = this.bytes ? this.bytes.byteLength : 0;
-    for (const t of this.tables.values()) for (const c of t._allColumns()) n += (c.data ? c.data.byteLength : 0) + (c.vals ? c.vals.length * 16 : 0) + (c.has ? c.has.byteLength : 0);
+    for (const t of this.tables.values()) for (const c of t._allColumns()) n += (c.data ? c.data.byteLength : 0) + (c.vals ? valsBytes(c.vals) : 0) + (c.has ? c.has.byteLength : 0);
     return n;
   }
   /** @internal 装载完：每张被指着的表「被几处指着」从头数一遍，空位跟着定。 */
@@ -371,6 +378,8 @@ export class Table {
   }
   text(name: string, row: number): string { const c = this._mustCol(name); if (c.type !== "text") throw new Error(`table ${this.name} column ${name} is ${c.type}, not text`); return c.vals![row] as string; }
   ints(name: string, row: number): readonly number[] { const c = this._mustCol(name); if (c.type !== "ints") throw new Error(`table ${this.name} column ${name} is ${c.type}, not ints`); return c.vals![row] as readonly number[]; }
+  /** bytes 列的一格（表里的那一份，不拷：不许改它，要换就整格 set）。 */
+  bytesAt(name: string, row: number): Uint8Array { const c = this._mustCol(name); if (c.type !== "bytes") throw new Error(`table ${this.name} column ${name} is ${c.type}, not bytes`); return c.vals![row] as Uint8Array; }
   guid(row: number): Guid { if (!this._guidCol) throw new Error(`table ${this.name} has no guid`); return this._guidCol.vals![row] as string; }
   /** 某一列（任何类型）的 guid 值。 */
   guidAt(name: string, row: number): Guid { const c = this._mustCol(name); if (c.type !== "guid") throw new Error(`table ${this.name} column ${name} is ${c.type}, not guid`); return c.vals![row] as string; }
@@ -638,6 +647,10 @@ export class Table {
       if (!isGuidText(value)) throw new Error(`${where}: ${JSON.stringify(value)} is not a lowercase GUID`);
       return { num: null, val: value, has: 1 };
     }
+    if (c.type === "bytes") {
+      if (!(value instanceof Uint8Array)) throw new Error(`${where}: expected a Uint8Array`);
+      return { num: null, val: value.length ? value.slice() : EMPTY_BYTES, has: 1 };   // 拷一份：交进来之后调的人再改也不影响表
+    }
     // ints
     if (!Array.isArray(value)) throw new Error(`${where}: expected an array of integers`);
     for (const x of value) { const p = numberProblem("i32", x); if (p) throw new Error(`${where}: ${p}`); }
@@ -661,7 +674,7 @@ export class Table {
   private _normIsZero(c: Column, n: Norm): boolean {
     if (n.has && c.has) return false;
     if (c.numeric) return n.num!.every((x) => Object.is(x, 0));
-    return c.type === "ints" ? (n.val as readonly number[]).length === 0 : n.val === "";
+    return c.type === "ints" ? (n.val as readonly number[]).length === 0 : c.type === "bytes" ? (n.val as Uint8Array).length === 0 : n.val === "";
   }
 
   // ───────────── 扣旧值 ─────────────
@@ -923,7 +936,8 @@ export class Table {
           if (c.type === "text") { if (typeof v !== "string") push("bad-text", `not a string`, r, c.name); else if (hasLoneSurrogate(v)) push("bad-text", `lone surrogate`, r, c.name); }
           else if (c.type === "ints") { if (!Array.isArray(v) || v.some((x) => numberProblem("i32", x) !== null)) push("range", `not a list of i32`, r, c.name); }
           else if (c.type === "guid" && hasV) { if (!isGuidText(v)) push("bad-text", `${JSON.stringify(v)} is not a lowercase GUID`, r, c.name); }
-          const empty = c.type === "ints" ? Array.isArray(v) && v.length === 0 : v === "";
+          else if (c.type === "bytes") { if (!(v instanceof Uint8Array)) push("range", `not a Uint8Array`, r, c.name); }
+          const empty = c.type === "ints" ? Array.isArray(v) && v.length === 0 : c.type === "bytes" ? v instanceof Uint8Array && v.length === 0 : v === "";
           if (!empty && c !== this._guidCol && !hasV) push("has-but-value", `value where there should be none`, r, c.name);
         }
       }

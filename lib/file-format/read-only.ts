@@ -2,9 +2,11 @@
 // 给只看不改的人（缩略图、预览、导出、别的进程）：从这里 import 的东西一路走下去碰不到 lib/undo-tables（连 import type 也不碰；守卫 test/file-format-guard.test.ts）。
 // 规矩的检查和能改的那条路是同一份（rules.ts、geometry-check.ts）。要改就用 index.ts 的 ProjectFile。
 
-export { ProjectReader, NOT_LOADED, manifestBytes, type BlockInfo, type Directory, type FileEvent, type ReadStats, type ReaderOptions, type ScanStats, type Taken, type UsersAnswer } from "./reader.ts";
+export { ProjectReader, NOT_LOADED, manifestBytes, topLevelEntries, type BlockInfo, type CustomListing, type Directory, type FileEvent, type ManifestKey, type ReadStats, type ReaderOptions, type ScanStats, type Taken, type TakenRaw, type UsersAnswer } from "./reader.ts";
 export { BlockMissingError, ContractError, FileFormatError, NotLoadedError, AdoptMismatchError } from "./errors.ts";
-export { BlockFormatError, decodeTablesBlock, guidBytes, guidText, ignoredInHeader, type DecodedBlock, type PlainColumn, type PlainTable } from "./table-arrays.ts";
+export { BlockFormatError, guidBytes, guidText, type PlainColumn, type PlainTable } from "./table-arrays.ts";
+export { decodeTablesBlock, geometryCustomItems, NO_CUSTOM, sourceOrder, type BlockCustom, type CarryItem, type CustomColumnMeta, type CustomItem, type CustomKind, type DecodedBlock } from "./custom.ts";
+export { BREP_MARKS, CUSTOM_META, ENTITY_HOOK, GEOMETRY_ARRAYS, MESH_MARKS, declaredCustom, isDeclaredCustom, isReservedGeometryArray, isReservedTableArray } from "./names.ts";
 export { checkBlock, decodedView, blockLinks, findCycles, type BlockLinks, type BlockView, type ContractIssue } from "./rules.ts";
 export { checkGeometryBlock, CURVE_HAS_GROUP, type GeometryIssue } from "./geometry-check.ts";
 export { fillOmitted, omittedText, parseOmitted, type Omitted } from "./omitted.ts";

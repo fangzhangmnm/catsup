@@ -8,14 +8,21 @@
 // 这次加的：头可以单独读（parseHeader 只要头那一段，不要后面的数据），点名取某一个数组（tensorAt）。
 // 第二段乙（edited by Claude Opus 5.5 2026-11-17；提案 7.2、7.3）：加 I64（BigInt64Array；官方库排在 F64 前面，0.8.0 实测 U64 > I64 > F64 > I32 > U8 > BOOL）；
 //   写的时候可以在点名排前面的那几个之后放一个全零的 U8 数组，把后面的垫到 8 的倍数（padAfterFirst），这样每个数组都从它每个数的字节数的整数倍开始。
+// 第三段（edited by Claude Opus 5.5 2026-11-17；施工单第三十六、三十七节）：头里 safetensors 认的种类全收（AnyDtype）；
+//   rawAt = 一个数组的字节，不解、不查（不认识的数组只拿字节，种类再怪也不绊倒读）；写的一边收 RawTensor（原样写，只查长度对不对、不查 0 / 1），
+//   tail = 排在最后、照给的先后的那几个（自定义的数组照来源里原来的先后写回，施工单第三十七节第 14 条）。
 // 这一层不认识表，也不认识契约。本文件不 import 任何东西。
 
 export type Dtype = "F64" | "I64" | "I32" | "U8" | "BOOL";
+/** 头里认得的种类（官方库认的全部）。解得开的只有 Dtype 那几种；别的只能按字节拿（rawAt）。 */
+export type AnyDtype = Dtype | "I8" | "I16" | "U16" | "U32" | "U64" | "F16" | "BF16" | "F32" | "F8_E4M3" | "F8_E5M2";
 export type TensorData = Float64Array | BigInt64Array | Int32Array | Uint8Array;
 export interface Tensor { readonly dtype: Dtype; readonly shape: readonly number[]; readonly data: TensorData }
+/** 原样写的数组：raw = 小端的字节（长度 = 元素数 × 每个几字节）。不解释，BOOL 也不查 0 / 1。 */
+export interface RawTensor { readonly dtype: AnyDtype; readonly shape: readonly number[]; readonly raw: Uint8Array }
 
-/** 头里写的一个数组：数据在数据段里的起止（相对数据段开头）。dtype 照文件里写的（官方的种类都认得，契约只用其中四种）。 */
-export interface ArrayInfo { readonly name: string; readonly dtype: string; readonly shape: readonly number[]; readonly begin: number; readonly end: number }
+/** 头里写的一个数组：数据在数据段里的起止（相对数据段开头）。dtype 照文件里写的（官方的种类都认得，契约只用其中几种）。 */
+export interface ArrayInfo { readonly name: string; readonly dtype: AnyDtype; readonly shape: readonly number[]; readonly begin: number; readonly end: number }
 export interface SafeHeader {
   /** 头一共多少字节（8 + JSON 的长度）= 数据段从哪开始。 */
   readonly headerBytes: number;
@@ -25,7 +32,11 @@ export interface SafeHeader {
 
 /** 官方库认得的种类，每个数几个字节。 */
 const SIZE: Record<string, number> = { BOOL: 1, U8: 1, I8: 1, F8_E4M3: 1, F8_E5M2: 1, I16: 2, U16: 2, F16: 2, BF16: 2, I32: 4, U32: 4, F32: 4, I64: 8, U64: 8, F64: 8 };
-const RANK: Record<Dtype, number> = { I64: 4, F64: 3, I32: 2, U8: 1, BOOL: 0 };
+/** 一个数几个字节（官方库认的种类；不认识 = undefined）。 */
+export const dtypeSize = (d: string): number | undefined => (Object.prototype.hasOwnProperty.call(SIZE, d) ? SIZE[d] : undefined);
+/** 官方库写的时候的排法：按种类的枚举倒排（0.8.0：U64 > I64 > F64 > F32 > U32 > I32 > BF16 > F16 > U16 > I16 > F8_E4M3 > F8_E5M2 > I8 > U8 > BOOL）。 */
+const RANK: Record<string, number> = { BOOL: 0, U8: 1, I8: 2, F8_E5M2: 3, F8_E4M3: 4, I16: 5, U16: 6, F16: 7, BF16: 8, I32: 9, U32: 10, F32: 11, F64: 12, I64: 13, U64: 14 };
+const isRaw = (t: Tensor | RawTensor): t is RawTensor => (t as RawTensor).raw !== undefined;
 const count = (shape: readonly number[]): number => shape.reduce((a, b) => a * b, 1);
 const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -34,25 +45,30 @@ export interface WriteOptions {
   readonly first?: readonly string[];
   /** 给了名字：first 那几个之后放一个这个名字的 U8 全零数组，把后面的垫到 8 的倍数（用不着就不放）。 */
   readonly padAfterFirst?: string;
+  /** 排在最后面的数组（照给的先后；不在 tensors 里的跳过；和 first 重了算 first 的）。 */
+  readonly tail?: readonly string[];
 }
 
-export function writeSafetensors(tensors: ReadonlyMap<string, Tensor>, meta: Readonly<Record<string, string>>, opts?: WriteOptions): Uint8Array {
+export function writeSafetensors(tensors: ReadonlyMap<string, Tensor | RawTensor>, meta: Readonly<Record<string, string>>, opts?: WriteOptions): Uint8Array {
   const front = [...new Set(opts?.first ?? [])].filter((n) => tensors.has(n));
   const inFront = new Set(front);
-  const rest = [...tensors.keys()].filter((n) => !inFront.has(n)).sort((a, b) => RANK[tensors.get(b)!.dtype] - RANK[tensors.get(a)!.dtype] || byName(a, b));
-  let all: ReadonlyMap<string, Tensor> = tensors;
-  let names = [...front, ...rest];
+  const back = [...new Set(opts?.tail ?? [])].filter((n) => tensors.has(n) && !inFront.has(n));
+  const inBack = new Set(back);
+  const rank = (n: string): number => RANK[tensors.get(n)!.dtype] ?? -1;
+  const rest = [...tensors.keys()].filter((n) => !inFront.has(n) && !inBack.has(n)).sort((a, b) => rank(b) - rank(a) || byName(a, b));
+  let all: ReadonlyMap<string, Tensor | RawTensor> = tensors;
+  let names = [...front, ...rest, ...back];
   const padName = opts?.padAfterFirst;
   if (padName !== undefined) {
     if (tensors.has(padName)) throw new Error(`safetensors: padding name ${padName} is also an array`);
     let frontBytes = 0;
     for (const n of front) { const t = tensors.get(n)!; frontBytes += count(t.shape) * (SIZE[t.dtype] ?? 0); }
     const pad = (8 - (frontBytes % 8)) % 8;
-    if (pad && rest.length) {
+    if (pad && rest.length + back.length) {
       const m = new Map(tensors);
       m.set(padName, { dtype: "U8", shape: [pad], data: new Uint8Array(pad) });
       all = m;
-      names = [...front, padName, ...rest];
+      names = [...front, padName, ...rest, ...back];
     }
   }
   const header: Record<string, unknown> = {};
@@ -66,9 +82,17 @@ export function writeSafetensors(tensors: ReadonlyMap<string, Tensor>, meta: Rea
   for (const n of names) {
     const t = all.get(n)!;
     if (n === "__metadata__") throw new Error("safetensors: __metadata__ is a reserved name");
-    if (!(t.dtype in RANK)) throw new Error(`safetensors: ${n} dtype ${String(t.dtype)} is not used by this contract`);
     for (const d of t.shape) if (!Number.isInteger(d) || d < 0) throw new Error(`safetensors: ${n} shape ${JSON.stringify(t.shape)} is not a list of sizes`);
     const want = count(t.shape);
+    if (isRaw(t)) {
+      const sz = dtypeSize(t.dtype);
+      if (sz === undefined) throw new Error(`safetensors: ${n} dtype ${String(t.dtype)} is not a safetensors dtype`);
+      if (!(t.raw instanceof Uint8Array) || t.raw.length !== want * sz) throw new Error(`safetensors: ${n} has ${t.raw?.length} bytes, shape ${JSON.stringify(t.shape)} of ${t.dtype} wants ${want * sz}`);
+      header[n] = { dtype: t.dtype, shape: [...t.shape], data_offsets: [off, off + t.raw.length] };
+      off += t.raw.length;
+      continue;
+    }
+    if (!(t.dtype in BYTES_OF)) throw new Error(`safetensors: ${n} dtype ${String(t.dtype)} is not used by this contract`);
     if (t.data.length !== want) throw new Error(`safetensors: ${n} has ${t.data.length} values, shape ${JSON.stringify(t.shape)} wants ${want}`);
     const ok = t.dtype === "F64" ? t.data instanceof Float64Array : t.dtype === "I64" ? t.data instanceof BigInt64Array : t.dtype === "I32" ? t.data instanceof Int32Array : t.data instanceof Uint8Array;
     if (!ok) throw new Error(`safetensors: ${n} data does not match dtype ${t.dtype}`);
@@ -86,11 +110,14 @@ export function writeSafetensors(tensors: ReadonlyMap<string, Tensor>, meta: Rea
   let at = 8 + json.length;
   for (const n of names) {
     const t = all.get(n)!;
-    out.set(new Uint8Array(t.data.buffer, t.data.byteOffset, t.data.byteLength), at);   // 这台机器是小端（x86 / ARM），typed array 的字节就是小端
-    at += t.data.byteLength;
+    const b = isRaw(t) ? t.raw : new Uint8Array(t.data.buffer, t.data.byteOffset, t.data.byteLength);   // 这台机器是小端（x86 / ARM），typed array 的字节就是小端
+    out.set(b, at);
+    at += b.length;
   }
   return out;
 }
+/** 解得开的那几种（写 Tensor 时查）。 */
+const BYTES_OF: Record<Dtype, number> = { F64: 8, I64: 8, I32: 4, U8: 1, BOOL: 1 };
 
 /** 头一共多少字节：给开头 8 个字节就够。 */
 export function headerSize(first8: Uint8Array): number {
@@ -124,7 +151,7 @@ export function parseHeader(bytes: Uint8Array, totalSize: number): SafeHeader {
     if (!Array.isArray(d.data_offsets) || d.data_offsets.length !== 2 || !d.data_offsets.every((x) => Number.isInteger(x) && x >= 0)) throw new Error(`safetensors: ${k} data_offsets is not two offsets`);
     const [b, e] = d.data_offsets as number[];
     if (e - b !== count(d.shape as number[]) * SIZE[d.dtype]) throw new Error(`safetensors: ${k} span ${b}..${e} does not match its shape`);
-    arrays.set(k, { name: k, dtype: d.dtype, shape: d.shape as number[], begin: b, end: e });
+    arrays.set(k, { name: k, dtype: d.dtype as AnyDtype, shape: d.shape as number[], begin: b, end: e });
     spans.push([b, e, k]);
   }
   spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -138,13 +165,21 @@ export function parseHeader(bytes: Uint8Array, totalSize: number): SafeHeader {
 export function tensorAt(bytes: Uint8Array, h: SafeHeader, name: string): Tensor {
   const a = h.arrays.get(name);
   if (!a) throw new Error(`safetensors: no array ${name}`);
-  if (!(a.dtype in RANK)) throw new Error(`safetensors: ${name} dtype ${a.dtype} is not used by this contract`);
+  if (!(a.dtype in BYTES_OF)) throw new Error(`safetensors: ${name} dtype ${a.dtype} is not used by this contract`);
   const dtype = a.dtype as Dtype;
   if (h.headerBytes + a.end > bytes.length) throw new Error(`safetensors: ${name} is past the bytes given`);
   const raw = bytes.slice(h.headerBytes + a.begin, h.headerBytes + a.end);
   const data = dtype === "F64" ? new Float64Array(raw.buffer) : dtype === "I64" ? new BigInt64Array(raw.buffer) : dtype === "I32" ? new Int32Array(raw.buffer) : raw;
   if (dtype === "BOOL") for (let i = 0; i < data.length; i++) if (data[i] !== 0 && data[i] !== 1) throw new Error(`safetensors: ${name} BOOL value ${data[i]}`);
   return { dtype, shape: a.shape, data };
+}
+
+/** 一个数组的字节：不解、不查、不拷（subarray，和 bytes 共用底层；要留着就自己 slice）。bytes 要有到这个数组结尾那么长。 */
+export function rawAt(bytes: Uint8Array, h: SafeHeader, name: string): Uint8Array {
+  const a = h.arrays.get(name);
+  if (!a) throw new Error(`safetensors: no array ${name}`);
+  if (h.headerBytes + a.end > bytes.length) throw new Error(`safetensors: ${name} is past the bytes given`);
+  return bytes.subarray(h.headerBytes + a.begin, h.headerBytes + a.end);
 }
 
 /** 整个文件读进来：头 + 每个数组。 */
