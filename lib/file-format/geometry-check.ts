@@ -14,6 +14,9 @@
 // · 第三段（edited by Claude Opus 5.5 2026-11-17；施工单第三十七节第 13 条）：上面每一条只对程序的名字查——这种几何（common 里 geometry.kind）
 //   的保留名单上的、文件又没写明是人的（names.ts）。人的数组、说的是人的数组的说明、种类不认识的说明都不查、不算毛病（custom.ts 只列）。
 //   种类不认识（不是 mesh / brep）= 没有保留的名字，什么都不查。
+// · 包（edited by Claude Opus 5.5 2026-11-18；施工单第十九节第 ④ 条）：硬表面的 face.group、edge.group（没有值 = 不属于任何包）——
+//   同一个点不许同时被两个包、或者包里和包外的面和边用到。点属于哪个包不单存，这里从边的两头、面的每一圈的角算。
+//   文字 / 一串数的一列带 .has（[行]）：「没有」的行是空的（group.name 是第一处）。
 // 本文件只 import lib/binary-layout 和本目录的 omitted.ts、custom.ts、paths.ts。
 
 import { parseHeader, tensorAt, type ArrayInfo, type SafeHeader, type TensorData } from "../binary-layout/index.ts";
@@ -104,7 +107,18 @@ export function checkGeometryBlock(bytes: Uint8Array, kind: string | null): Geom
     const base = name.slice(0, -4);
     if (a.dtype !== "BOOL") push(name, `a .has array must be BOOL`);
     const b = arrays.get(base);
-    if (!b) { if (!omitted.has(base)) push(name, `has no value array ${base}`); continue; }
+    if (!b) {
+      const endName = `${base}.end`, end = arrays.get(endName);
+      if (end && (has(`${base}.bytes`) || has(`${base}.data`))) {
+        // 文字 / 一串数的一列：.has 一行一个，「没有」的那一行是空的
+        if (a.shape.length !== 1 || a.shape[0] !== end.shape[0]) { push(name, `shape ${JSON.stringify(a.shape)} is not [rows] of ${endName} ${JSON.stringify(end.shape)}`); continue; }
+        const hv = get(name), ev = get(endName);
+        for (let i = 0; i < hv.length; i++) if (hv[i] === 0 && ev[i] !== (i ? ev[i - 1] : 0)) { push(base, `row ${i} has no value but is not empty`); break; }
+        continue;
+      }
+      if (!omitted.has(base)) push(name, `has no value array ${base}`);
+      continue;
+    }
     const perRow = a.shape.length === 1 && a.shape[0] === b.shape[0];
     const same = a.shape.length === b.shape.length && a.shape.every((x, i) => x === b.shape[i]);
     if (!perRow && !same) { push(name, `shape ${JSON.stringify(a.shape)} is neither [rows] nor the shape of ${base} ${JSON.stringify(b.shape)}`); continue; }
@@ -158,7 +172,55 @@ export function checkGeometryBlock(bytes: Uint8Array, kind: string | null): Geom
     const a = get(group[0]), b = get(n);
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { push(n, `differs from ${group[0]} at row ${i}`); break; }
   }
+  if (!out.length) bagCheck(arrays, omitted, mine, rowsOf, get, push);
   return out;
+}
+
+/**
+ * 包（硬表面）：每个点被哪个包的面、边用到（-1 = 包外）。一个点碰到两种 = 毛病，报一条：几个点、第一个是哪个。
+ * 前面的结构都过了才查（行数对、引用在范围里）；越界的序号这里跳过（那是 ref. 的事）。
+ */
+function bagCheck(arrays: ReadonlyMap<string, ArrayInfo>, omitted: ReadonlyMap<string, Omitted>, mine: (n: string) => boolean, rowsOf: (t: string) => number,
+  get: (n: string) => ArrayLike<number>, push: (array: string, detail: string) => void): void {
+  const users = (["face", "edge"] as const).filter((t) => mine(`${t}.group`) && (arrays.has(`${t}.group`) || omitted.has(`${t}.group`)));
+  if (!users.length) return;
+  // 一列每行的值：写着的取数组，省掉的取那一个值；都没有 = null
+  const perRow = (n: string, len: number): ArrayLike<number> | null => {
+    if (arrays.has(n)) return get(n);
+    const o = omitted.get(n);
+    return o ? new Array<number>(len).fill(o.value) : null;
+  };
+  const bagsOf = (t: "face" | "edge"): Int32Array => {
+    const len = rowsOf(t), out = new Int32Array(len).fill(-1);
+    if (!users.includes(t)) return out;
+    const a = arrays.get(`${t}.group`);
+    if (a && a.shape.length !== 1) { push(`${t}.group`, `one bag per row: shape ${JSON.stringify(a.shape)} should be [rows]`); return out; }
+    const v = perRow(`${t}.group`, len)!, hv = mine(`${t}.group.has`) ? perRow(`${t}.group.has`, len) : null;
+    for (let i = 0; i < len; i++) if (!hv || hv[i]) out[i] = v[i];
+    return out;
+  };
+  const nP = rowsOf("point"), bagOf = new Int32Array(nP).fill(-2), clashed = new Uint8Array(nP);
+  let count = 0, first = "", firstArr = "";
+  const say = (b: number): string => (b < 0 ? "a face or edge outside any bag" : `bag ${b}`);
+  const use = (p: number, bag: number, who: "face" | "edge"): void => {
+    if (!(p >= 0 && p < nP)) return;
+    const was = bagOf[p];
+    if (was === -2) { bagOf[p] = bag; return; }
+    if (was === bag || clashed[p]) return;
+    clashed[p] = 1;
+    if (!count++) { first = `point ${p} is used by ${say(was)} and by ${say(bag)}`; firstArr = `${who}.group`; }
+  };
+  const eb = bagsOf("edge"), ep = arrays.has("edge.point") ? get("edge.point") : null;
+  if (ep) for (let e = 0; e < eb.length; e++) { use(ep[2 * e], eb[e], "edge"); use(ep[2 * e + 1], eb[e], "edge"); }
+  const fb = bagsOf("face");
+  const fl = arrays.has("face.loop_end") ? get("face.loop_end") : null, lc = arrays.has("loop.corner_end") ? get("loop.corner_end") : null, cp = arrays.has("corner.point") ? get("corner.point") : null;
+  if (fl && lc && cp) {
+    let l = 0, c = 0;
+    for (let f = 0; f < fb.length && f < fl.length; f++) {
+      for (; l < fl[f] && l < lc.length; l++) { for (; c < lc[l] && c < cp.length; c++) use(cp[c], fb[f], "face"); }
+    }
+  }
+  if (count) push(firstArr || `${users[0]}.group`, `${count} point(s) are used by two bags, or inside and outside a bag; the first: ${first}`);
 }
 
 /** 这份几何指着外面的 GUID（程序的 `<T>.guid`，[行, 16] 的 U8；人的数组不解释）。kind = common 里的 definition.kind。 */

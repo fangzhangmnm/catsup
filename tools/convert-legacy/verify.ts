@@ -156,7 +156,18 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     }
   };
   const compareBrep = (x: DefinitionDoc, a: Arrays): void => {
-    const b = x.brep;
+    const { b, faceBag, edgeBag } = flatOld(x);
+    // 包（施工单第十九节）：每张面、每条边属于第几个组；没有组 = 一个包的数组都不写
+    const bagNames = ["face.group", "face.group.has", "edge.group", "edge.group.has", "group.name.bytes", "group.name.end", "group.name.has"];
+    if (!x.groups.length) check(bagNames.every((n) => !a.names.has(n)), `「${x.name}」没有组却写了包`);
+    else {
+      const same1 = (n: string, want: number[]): boolean => { const v = a.opt(`${n}`, "I32"), h = a.opt(`${n}.has`, "BOOL"); return !!v && !!h && v.length === want.length && want.every((g, i) => (g < 0 ? !h[i] && v[i] === 0 : !!h[i] && v[i] === g)); };
+      check(same1("face.group", faceBag) && a.meta["ref.face.group"] === "group", `「${x.name}」每张面属于哪个包不一样`);
+      check(same1("edge.group", edgeBag) && a.meta["ref.edge.group"] === "group", `「${x.name}」每条边属于哪个包不一样`);
+      const names = a.names.has("group.name.bytes") ? a.texts("group.name") : [], nh = a.opt("group.name.has", "BOOL");
+      check(names.length === x.groups.length && !!nh && x.groups.every((g, i) => (g.name === undefined ? !nh[i] && names[i] === "" : !!nh[i] && names[i] === g.name)), `「${x.name}」包的名字不一样`);
+      know("groupAxes", x.groups.length);
+    }
     const p = a.need("point.position", "I32");
     check(a.meta["unit.point.position"] === "1e-6 m" && sameArr(Array.from(p, (q) => q * 1e-6), b.vertices.flatMap((v) => [v.x, v.y, v.z])), `「${x.name}」点不一样`);
     check(sameArr(a.need("edge.point", "I32"), b.edges.flat()), `「${x.name}」边不一样`);
@@ -354,7 +365,7 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   if (d.thumbnail && f.workbenchEntries().includes(THUMBNAIL_PATH)) check(sameBytes(await f.readEntry(THUMBNAIL_PATH), d.thumbnail.bytes), "缩略图不一样");
   if (d.final || d.finalRev !== undefined) know("final");
 
-  for (const k of new Set([...Object.keys(convertKnown), ...Object.keys(r.known)])) if (["wireOnFace", "curveOnly", "curveUnmarked", "oldPaintDefinition", "final", "absentLayout", "absentTexture", "onDefaultLayer"].includes(k)) check((convertKnown[k] ?? 0) === (r.known[k] ?? 0), `点名的「${k}」转换时数 ${convertKnown[k] ?? 0}、核对时数 ${r.known[k] ?? 0}`);
+  for (const k of new Set([...Object.keys(convertKnown), ...Object.keys(r.known)])) if (["wireOnFace", "curveOnly", "curveUnmarked", "oldPaintDefinition", "final", "absentLayout", "absentTexture", "onDefaultLayer", "groupAxes"].includes(k)) check((convertKnown[k] ?? 0) === (r.known[k] ?? 0), `点名的「${k}」转换时数 ${convertKnown[k] ?? 0}、核对时数 ${r.known[k] ?? 0}`);
   r.known.parts = nodes;
   return r;
 
@@ -403,6 +414,34 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
 /** 一个几何的块的数组：写着的照读，省掉的照 omitted.<名字> 铺回来（行数 = 同一张表里写着的数组的行数）。 */
 /** 契约用的四种数在内存里的样子（BOOL 和 U8 一样是一个字节一个）。 */
 interface DataOf { F64: Float64Array; I32: Int32Array; U8: Uint8Array; BOOL: Uint8Array }
+/**
+ * 老文件的硬表面连同组，拼成一份（verify 自己拼，不用 convert.ts 的；edited by Claude Opus 5.5 2026-11-18）：根在前，组照先后接在后面，
+ * 点、边、平面、面、曲线的边各自挪号；列照「边 / 面 / 面的一侧」拼，哪一份没有就填声明的缺省值。faceBag / edgeBag = 第几个组，-1 = 根上的。
+ */
+export function flatOld(x: DefinitionDoc): { b: DefinitionDoc["brep"]; faceBag: number[]; edgeBag: number[] } {
+  const parts = [x.brep, ...x.groups.map((g) => g.brep)];
+  const out = { coplanarTol: x.brep.coplanarTol, vertices: [] as DefinitionDoc["brep"]["vertices"][number][], edges: [] as [number, number][], planes: [] as DefinitionDoc["brep"]["planes"][number][], faces: [] as DefinitionDoc["brep"]["faces"][number][] };
+  const curves: NonNullable<DefinitionDoc["brep"]["curves"]>[number][] = [], faceBag: number[] = [], edgeBag: number[] = [];
+  const defs = new Map<string, NonNullable<DefinitionDoc["brep"]["columns"]>[number]["def"]>();
+  for (const p of parts) for (const c of p.columns ?? []) defs.set(`${c.def.on}.${c.def.id}`, c.def);
+  const data = new Map<string, number[]>([...defs.keys()].map((k) => [k, []]));
+  parts.forEach((p, i) => {
+    const v0 = out.vertices.length, e0 = out.edges.length, p0 = out.planes.length;
+    out.vertices.push(...p.vertices);
+    out.edges.push(...p.edges.map(([u, v]): [number, number] => [u + v0, v + v0]));
+    out.planes.push(...p.planes);
+    out.faces.push(...p.faces.map((f) => ({ ...f, plane: f.plane + p0, outer: f.outer.map((q) => q + v0), holes: f.holes.map((h) => h.map((q) => q + v0)) })));
+    curves.push(...(p.curves ?? []).map((c) => ({ ...c, edges: c.edges.map((e) => e + e0) })));
+    faceBag.push(...p.faces.map(() => i - 1)); edgeBag.push(...p.edges.map(() => i - 1));
+    for (const [k, d] of defs) {
+      const n = d.on === "edge" ? p.edges.length : d.on === "face" ? p.faces.length : 2 * p.faces.length, c = (p.columns ?? []).find((y) => `${y.def.on}.${y.def.id}` === k);
+      for (let j = 0; j < n; j++) data.get(k)!.push(c ? c.data[j] : d.fill);
+    }
+  });
+  const b = { ...x.brep, ...out, columns: [...defs].map(([k, def]) => ({ def, data: data.get(k)! })), ...(curves.length || x.brep.curves ? { curves } : {}) };
+  return { b: x.groups.length ? b : x.brep, faceBag, edgeBag };
+}
+
 export class Arrays {
   readonly tensors: ReadonlyMap<string, Tensor>; readonly meta: Readonly<Record<string, string>>; readonly names: Set<string>;
   constructor(bytes: Uint8Array) {

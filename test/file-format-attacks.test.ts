@@ -11,7 +11,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import {
   AdoptMismatchError, BlockFormatError, BlockMissingError, COMMON_PATH, ContractError, FileFormatError, MANIFEST_PATH, NAMES_FIRST, NOT_LOADED, NotLoadedError, THUMBNAIL_PATH,
-  ProjectFile, defaultBlockPath, encodeTablesBlock, guidBytes, stampOfBytes, type ContractIssue, type FileEvent,
+  ProjectFile, checkGeometryBlock, defaultBlockPath, encodeGeometryBlock, encodeTablesBlock, guidBytes, stampOfBytes, type ContractIssue, type FileEvent,
   type BlockId,
 } from "../lib/file-format/index.ts";
 import { SourceReadError, ZipReader, memorySink, memorySource, parseHeader, readSafetensors, type ByteSink, type ByteSource, type Tensor } from "../lib/binary-layout/index.ts";
@@ -1596,6 +1596,86 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     ];
     eq(want.map(([p]) => `${p} ${method(p)}`).join("\n"), want.map(([p, m]) => `${p} ${m}`).join("\n"));
     assert(r.stats.encoded.includes("common") && r.stats.copied.includes(partsBlock(S.scene)), JSON.stringify(r.stats));
+  });
+});
+
+// ───────────── 包（第 3 集刀 1，施工单第十九节第 ① ② ④ 条；edited by Claude Opus 5.5 2026-11-18）─────────────
+
+/**
+ * 两张方形的硬表面：A 用点 0–3；B 用点 4–7，shareB = true 时 B 的第一个角换成 A 的点 0（两张面共用一个点）。
+ * bags = [A 的面, A 的边, B 的面, B 的边] 各属于第几个包（-1 = 不在包里）；names = 包那张表每一行的名字（undefined = 没有名字）。不给 names = 一个包的数组都不写。
+ */
+function brepBags(o: { shareB?: boolean; bags?: readonly [number, number, number, number]; names?: readonly (string | undefined)[]; edit?: (t: Map<string, Tensor>, meta: Record<string, string>) => void } = {}): Uint8Array {
+  const sq = [[0, 0], [1000, 0], [1000, 1000], [0, 1000]];
+  const pos = new Int32Array(8 * 3);
+  for (let i = 0; i < 8; i++) pos.set([sq[i % 4][0] + (i >= 4 ? 5000 : 0), sq[i % 4][1], 0], 3 * i);
+  const B = o.shareB ? [0, 5, 6, 7] : [4, 5, 6, 7], A = [0, 1, 2, 3];
+  const edges: number[] = [];
+  for (const ring of [A, B]) for (let k = 0; k < 4; k++) edges.push(ring[k], ring[(k + 1) % 4]);
+  const t = new Map<string, Tensor>([
+    ["point.position", { dtype: "I32", shape: [8, 3], data: pos }],
+    ["edge.point", { dtype: "I32", shape: [8, 2], data: Int32Array.from(edges) }],
+    ["plane.normal", { dtype: "F64", shape: [1, 3], data: Float64Array.from([0, 0, 1]) }],
+    ["plane.offset", { dtype: "F64", shape: [1], data: Float64Array.from([0]) }],
+    ["face.plane", { dtype: "I32", shape: [2], data: Int32Array.from([0, 0]) }],
+    ["face.loop_end", { dtype: "I32", shape: [2], data: Int32Array.from([1, 2]) }],
+    ["loop.corner_end", { dtype: "I32", shape: [2], data: Int32Array.from([4, 8]) }],
+    ["corner.point", { dtype: "I32", shape: [8], data: Int32Array.from([...A, ...B]) }],
+  ]);
+  const meta: Record<string, string> = { "unit.point.position": "1e-6 m", "ref.edge.point": "point", "ref.face.plane": "plane", "range.face.loop_end": "loop", "range.loop.corner_end": "corner", "ref.corner.point": "point" };
+  if (o.names) {
+    const [fa, ea, fb, eb] = o.bags ?? [-1, -1, -1, -1];
+    const fg = [fa, fb], eg = [...Array(4).fill(ea), ...Array(4).fill(eb)];
+    t.set("face.group", { dtype: "I32", shape: [2], data: Int32Array.from(fg, (g) => Math.max(g, 0)) });
+    t.set("face.group.has", { dtype: "BOOL", shape: [2], data: Uint8Array.from(fg, (g) => (g >= 0 ? 1 : 0)) });
+    t.set("edge.group", { dtype: "I32", shape: [8], data: Int32Array.from(eg, (g) => Math.max(g, 0)) });
+    t.set("edge.group.has", { dtype: "BOOL", shape: [8], data: Uint8Array.from(eg, (g) => (g >= 0 ? 1 : 0)) });
+    const enc = o.names.map((n) => new TextEncoder().encode(n ?? "")), ends: number[] = [];
+    let at = 0; for (const e of enc) { at += e.length; ends.push(at); }
+    const bytes = new Uint8Array(at); at = 0; for (const e of enc) { bytes.set(e, at); at += e.length; }
+    t.set("group.name.bytes", { dtype: "U8", shape: [bytes.length], data: bytes });
+    t.set("group.name.end", { dtype: "I32", shape: [ends.length], data: Int32Array.from(ends) });
+    t.set("group.name.has", { dtype: "BOOL", shape: [ends.length], data: Uint8Array.from(o.names, (n) => (n === undefined ? 0 : 1)) });
+    meta["ref.face.group"] = "group"; meta["ref.edge.group"] = "group";
+  }
+  o.edit?.(t, meta);
+  return encodeGeometryBlock(t, meta);
+}
+const geoSays = (bytes: Uint8Array, kind = "brep"): string => checkGeometryBlock(bytes, kind).map((i) => `${i.array}: ${i.detail}`).join(" | ");
+
+describe("包（硬表面）", () => {
+  it("#108（第 3 集刀 1 新加）包的写法合规矩：一个包、两个包、没名字、没有包；位置一样的点分属不同的包合规矩", () => {
+    eq(geoSays(brepBags()), "", "no bag arrays at all");
+    eq(geoSays(brepBags({ shareB: true })), "", "no bags: sharing a point is ordinary topology");
+    eq(geoSays(brepBags({ names: [undefined], bags: [0, 0, -1, -1] })), "", "A in a nameless bag, B outside");
+    eq(geoSays(brepBags({ names: ["门", ""], bags: [0, 0, 1, 1] })), "", "two bags, one named, one with an empty name");
+    eq(geoSays(brepBags({ names: [undefined, undefined], bags: [-1, -1, -1, -1] })), "", "two empty bags are rows nobody uses");
+    // 位置一样、分属不同包的点（第 ④ 条）：B 的点 4 挪到 A 的点 0 的位置，序号不同
+    eq(geoSays(brepBags({ names: [undefined], bags: [0, 0, -1, -1], edit: (t) => { const p = t.get("point.position")!.data as Int32Array; p.set([0, 0, 0], 12); } })), "", "same position, different points");
+  });
+
+  it("#109（第 3 集刀 1 新加）同一个点被两个包、或者包里和包外用到 = 毛病；包的序号要在包那张表里；没名字的那一行得是空的", () => {
+    assert(/1 point\(s\) are used by two bags, or inside and outside a bag; the first: point 0 is used by bag 0 and by a face or edge outside any bag/.test(geoSays(brepBags({ shareB: true, names: [undefined], bags: [0, 0, -1, -1] }))), "in and out of a bag share a point");
+    assert(/point 0 is used by bag 0 and by bag 1/.test(geoSays(brepBags({ shareB: true, names: [undefined, undefined], bags: [0, 0, 1, 1] }))), "two bags share a point");
+    assert(/4 point\(s\)/.test(geoSays(brepBags({ names: [undefined], bags: [0, -1, -1, -1] }))), "a face in a bag whose edges are outside it");
+    assert(/face\.group: element 1 points at row 1 of group, which has 1 rows/.test(geoSays(brepBags({ names: ["a"], bags: [0, 0, 1, 1] }))), "a bag number past the table");
+    assert(/group\.name: row 0 has no value but is not empty/.test(geoSays(brepBags({ names: ["x"], bags: [0, 0, -1, -1], edit: (t) => { (t.get("group.name.has")!.data as Uint8Array)[0] = 0; } }))), "a nameless row with bytes");
+    assert(/group\.name\.has: shape \[2\] is not \[rows\] of group\.name\.end \[1\]/.test(geoSays(brepBags({ names: ["x"], bags: [0, 0, -1, -1], edit: (t) => { t.set("group.name.has", { dtype: "BOOL", shape: [2], data: Uint8Array.from([1, 1]) }); } }))), "name .has with the wrong row count");
+    assert(/face\.group: one bag per row/.test(geoSays(brepBags({ names: ["x"], bags: [0, 0, -1, -1], edit: (t) => { t.set("face.group", { dtype: "I32", shape: [2, 1], data: Int32Array.from([0, 0]) }); t.set("face.group.has", { dtype: "BOOL", shape: [2, 1], data: Uint8Array.from([1, 0]) }); } }))), "face.group not one per row");
+    // 省掉的列照样算：所有面都在第 0 个包（omitted），边照写
+    const omit = brepBags({ shareB: true, names: [undefined], bags: [0, 0, 0, -1], edit: (t, m) => { t.delete("face.group"); t.delete("face.group.has"); m["omitted.face.group"] = JSON.stringify({ dtype: "I32", row_shape: [], value: "0" }); } });
+    assert(/point 0 is used by bag 0 and by a face or edge outside any bag/.test(geoSays(omit)), `an omitted face.group still counts: ${geoSays(omit)}`);
+  });
+
+  it("#110（第 3 集刀 1 新加）包的数组只有硬表面认：网格体里同样的名字是人的，不查", () => {
+    eq(geoSays(brepBags({ shareB: true, names: [undefined], bags: [0, 0, -1, -1] }), "mesh"), "", "face.group in a mesh block is not the program's");
+  });
+
+  it("#111（第 3 集刀 1 新加）清单里少了「外面的文件的地址从哪算起」那条约定 → 明说打不开", async () => {
+    const S = sample();
+    const bytes = await saved(S.c);
+    await throws(async () => open(await manifestEdit(bytes, (j) => { delete j.conventions.external_file; })), /external_file: missing in the file/, "missing external_file convention");
+    await throws(async () => open(await manifestEdit(bytes, (j) => { j.conventions.external_file = "relative to the file"; })), /external_file: the file says/, "a different address rule");
   });
 });
 

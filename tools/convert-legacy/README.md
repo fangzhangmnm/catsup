@@ -1,6 +1,6 @@
 # tools/convert-legacy —— 老 .catsup / .glb → 契约第四稿的工程文件
 
-> as-of 2026-11-18 · created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）· 第二段丙（2026-11-17，Claude Opus 5.5）整份改到第三稿 + 新库 · 刀 5 丁（2026-11-18，Claude Opus 5.5）改到第四稿（`ai-docs/20261117-file-contract-draft4.md`，施工单第四十六节） · 第 3 集刀 1a（2026-11-18，Claude Opus 5.5）契约号 5（第四稿 + 第十一节；来历表 imports 取代 foreign / copied_from）：真文件都没有外来的资源和抄来的标记，转出来的只有 manifest 里的号变了；带组的那份照旧跳过（组的写法见第十一节第 10 条，数组的名字还没定）
+> as-of 2026-11-18 · created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）· 第二段丙（2026-11-17，Claude Opus 5.5）整份改到第三稿 + 新库 · 刀 5 丁（2026-11-18，Claude Opus 5.5）改到第四稿（`ai-docs/20261117-file-contract-draft4.md`，施工单第四十六节） · 第 3 集刀 1a（2026-11-18，Claude Opus 5.5）契约号 5（第四稿 + 第十一节；来历表 imports 取代 foreign / copied_from）：真文件都没有外来的资源和抄来的标记，转出来的只有 manifest 里的号变了；带组的那份照旧跳过（组的写法见第十一节第 10 条，数组的名字还没定） · 第 3 集刀 1 包（2026-11-18，Claude Opus 5.5，施工单第十九节）：组转成包，带组的那份也转，不再跳过；清单多一条约定 external_file（别的 22 份转出来只有 manifest 变了）
 
 只做转换和核对，不动 app（`src/` 一行不改）。转出来的文件是 user 的作品，不进仓，放检疫目录旁边新开的文件夹。
 
@@ -10,11 +10,11 @@
 
 ```bash
 # 转换 + 读回 + 核对（每份一张 .report.md，最后一张 summary.md）
-node tools/convert-legacy/run.ts <老文件夹> <输出文件夹> --skip=20261024-d1e6.glb --tank=20261025-tonk.glb
+node tools/convert-legacy/run.ts <老文件夹> <输出文件夹> --tank=20261025-tonk.glb
 # 拿别人的实现对照：普通解压工具 + Python zipfile + 官方 safetensors 库（要 numpy + safetensors；本机 = ~/venvs/pytorch）
 ~/venvs/pytorch/bin/python -I tools/convert-legacy/check-official.py <输出文件夹>
 # 对抗自测：经新库故意改坏一处 / 直接改 zip，核对、展开和读法都得抓到；没有默认层那一条；拆矩阵拿随机矩阵对（只读，不写东西）
-node tools/convert-legacy/selftest-mutations.ts <老文件夹> --skip=20261024-d1e6.glb
+node tools/convert-legacy/selftest-mutations.ts <老文件夹>
 ```
 
 不出声、不开浏览器。
@@ -52,6 +52,7 @@ node tools/convert-legacy/selftest-mutations.ts <老文件夹> --skip=20261024-d
 - **占位的行**：老文件里画指着、但文件里没有的排法 / 贴图 = common 里一行不在的占位（断的引用），报告里点名。
 - **部件的先后**：老文件里孩子有先后（存盘的顺序）；第四稿没有放先后的列（行的先后不带意思），新文件里只是照老的先后写行，读的人不该靠它。
 - **几何块里的数组**：沿用第一稿第五节的名字和写法；全是假的标记列不写；几何块里不用 `omitted.`（只有表的块由库省列）。
+- **组 → 包**（施工单第十九节）：组的几何本来就在定义的坐标里，照组的先后拼在根的几何后面（点、边、平面、面、曲线的边各自往后挪号）；`face.group`、`edge.group`（带 `.has`，没有值 = 不在包里）指着 `group` 表的第几行，`group.name` 带 `.has`（老组没名字 = 没有）。列照声明拼，哪一份没有就填缺省值。组的绘图轴不带（包没有自己的绘图轴），每个组点名；组自己的参考几何、套着的组、网格体上的组 = 这一份不转。
 - 数的类型只用 F64 / I32 / U8 / BOOL；`saved_by` 写「CatsUp tools/convert-legacy (app <版本>)」。
 - 旧存法的画上记着的「画在哪个定义上」不带；c4bf 的老贴图坐标（2.x）不转（第一稿第六节最后一条）。
 - 材质槽只列用到的，按老槽号从小到大。

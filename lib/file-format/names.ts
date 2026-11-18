@@ -22,6 +22,12 @@ export const BREP_MARKS = Object.freeze(["soft", "smooth", "fold", "hide_edge"] 
 const GUIDE_ARRAYS = ["guide_line.point", "guide_line.direction", "guide_point.point", "guide_circle.center", "guide_circle.normal", "guide_circle.radius", "guide_sphere.center", "guide_sphere.radius"];
 const SLOT_ARRAYS = ["face.material_index", "face.material_index.has", "material_slot.guid", "face.hide_poly", "point.position", "edge.point", "corner.point"];
 const CURVE_PARAMS = ["center", "radius", "normal", "xaxis", "segments"].flatMap((n) => [`curve.${n}`, `curve.${n}.has`]);
+/**
+ * 硬表面的包（施工单第十九节；edited by Claude Opus 5.5 2026-11-18）：面和边各一列 group（值 = 本块 group 表的第几行，没有值 = 不属于任何包），
+ * group 表一列名字、可以没有（文字带 .has；有几行就是几个包，行数看 group.name.end）。包没有自己的绘图轴。点属于哪个包不单存
+ * （同一个点不许同时被两个包、或者包里和包外的面和边用到：geometry-check.ts）。
+ */
+export const BREP_GROUP_ARRAYS = Object.freeze(["face.group", "face.group.has", "edge.group", "edge.group.has", "group.name.bytes", "group.name.end", "group.name.has"]);
 
 /**
  * 一份几何的块里程序认识的数组名，按几何的种类（common 里 definition.kind 那一格）列。
@@ -30,7 +36,7 @@ const CURVE_PARAMS = ["center", "radius", "normal", "xaxis", "segments"].flatMap
 export const GEOMETRY_ARRAYS: Readonly<Record<"mesh" | "brep", readonly string[]>> = Object.freeze({
   mesh: Object.freeze([...SLOT_ARRAYS, ...MESH_MARKS.map((m) => `edge.${m}`), "face.corner_end", "face.uv_set", "face.uv_set.has", "layout_slot.guid", "corner.uv_at", ...GUIDE_ARRAYS]),
   brep: Object.freeze([...SLOT_ARRAYS, ...BREP_MARKS.map((m) => `edge.${m}`), "plane.normal", "plane.offset", "face.plane", "face.loop_end", "loop.corner_end",
-    "curve.kind.bytes", "curve.kind.end", "curve.closed", "curve.edge_end", "curve_edge.edge", ...CURVE_PARAMS, ...GUIDE_ARRAYS]),
+    "curve.kind.bytes", "curve.kind.end", "curve.closed", "curve.edge_end", "curve_edge.edge", ...CURVE_PARAMS, ...BREP_GROUP_ARRAYS, ...GUIDE_ARRAYS]),
 });
 const GEOMETRY_SETS = new Map(Object.entries(GEOMETRY_ARRAYS).map(([k, v]) => [k, new Set(v)]));
 

@@ -10,6 +10,7 @@
 //   · 没有默认层（第四十一节）：老文件的默认层那一行不转；在默认层上的部件不写 in_layer。默认层藏着 = 这一份不转（转过来那些东西会显示出来）。
 //   · 几何挂在定义上（几何的块的 GUID = 定义的 GUID）；共面容差、绘图轴写在定义那一行；对称、默认平滑挂在定义上。
 //   · 摆放矩阵拆成位置 / 旋转 / 缩放（placement.ts）；有切变 = 这一份不转，报告里点名。材质槽里指着老的内置正面 / 背面材质的那一格转成空（第三十七节）。
+// 第 3 集刀 1 包（2026-11-18，Claude Opus 5.5，Catsup小弟；施工单第十九节）：组转成包（flatBrep），带组的老文件也转；组的绘图轴不带、逐个点名。
 import type { CatsupDocument, DefinitionDoc, MeshDoc, GuidesDoc, TextureDoc } from "../../src/format/document.ts";
 import { paintLayoutUvSet, isOldPaintRow } from "../../src/format/document.ts";
 import type { BrepSnapshot } from "../../src/kernel/kernel.ts";
@@ -134,8 +135,57 @@ function meshBlock(def: DefinitionDoc, notes: Notes): Uint8Array {
   return a.encode();
 }
 
+/**
+ * 组 → 包（施工单第十九节，统筹 11-18 定的四处写法；edited by Claude Opus 5.5 2026-11-18）：组的几何本来就在定义的坐标里
+ * （现行读法 transfer.ts 转网格体时也是直接拼），拼在根的几何后面，点、边、平面、面各自往后挪；每张面、每条边记它属于第几个包（组的先后 = 包的行号）。
+ * 列照声明拼：哪一份没有这一列就填它的缺省值；同一列两份声明不一样 = 不转。组的绘图轴不带（包没有自己的绘图轴），点名；组的参考几何、套着的组 = 不转。
+ */
+interface Flat { snap: BrepSnapshot; faceBag: number[]; edgeBag: number[]; names: (string | undefined)[] }
+export function flatBrep(def: DefinitionDoc, notes: Notes): Flat {
+  const root = def.brep as BrepSnapshot, parts = [root, ...def.groups.map((g) => g.brep)];
+  if (!def.groups.length) return { snap: root, faceBag: [], edgeBag: [], names: [] };
+  def.groups.forEach((g, i) => {
+    const who = `「${def.name}」group ${i}${g.name !== undefined ? ` 「${g.name}」` : ""}`;
+    if (g.parent !== null) throw new Error(`${who} sits inside another group; bags do not nest`);
+    if (g.guides.lines.length || g.guides.points.length || (g.guides.circles ?? []).length || (g.guides.spheres ?? []).length) throw new Error(`${who} has guides of its own; not decided where they go`);
+    if (g.brep.coplanarTol !== root.coplanarTol) throw new Error(`${who} coplanar tolerance ${g.brep.coplanarTol} differs from the definition's ${root.coplanarTol}`);
+    const ax = frame12(g.axes);
+    notes.dropped.push(`「${def.name}」第 ${i + 1} 个组${g.name !== undefined ? `「${g.name}」` : "（没名字）"}的绘图轴${isIdentityFrame(ax) ? "（就是世界的轴）" : `（原点 ${ax.slice(0, 3).join(", ")}；三轴 ${ax.slice(3).join(", ")}）`}：不带（包没有自己的绘图轴，统筹 11-18 第 ③ 条）`);
+  });
+  const vertices: BrepSnapshot["vertices"][number][] = [], edges: [number, number][] = [], planes: BrepSnapshot["planes"][number][] = [], faces: BrepSnapshot["faces"][number][] = [], curves: NonNullable<BrepSnapshot["curves"]>[number][] = [];
+  const faceBag: number[] = [], edgeBag: number[] = [];
+  const cols = new Map<string, { def: NonNullable<BrepSnapshot["columns"]>[number]["def"]; data: number[] }>();
+  for (const p of parts) for (const c of p.columns ?? []) {
+    const k = `${c.def.on}.${c.def.id}`, was = cols.get(k);
+    if (!was) cols.set(k, { def: c.def, data: [] });
+    else if (JSON.stringify(was.def) !== JSON.stringify(c.def)) throw new Error(`「${def.name}」column ${k} is declared differently in the definition and in a group`);
+  }
+  parts.forEach((p, bag) => {
+    const v0 = vertices.length, e0 = edges.length, p0 = planes.length, nF = p.faces.length, nE = p.edges.length;
+    vertices.push(...p.vertices);
+    for (const [x, y] of p.edges) edges.push([x + v0, y + v0]);
+    planes.push(...p.planes);
+    for (const f of p.faces) faces.push({ ...f, plane: f.plane + p0, outer: f.outer.map((q) => q + v0), holes: f.holes.map((h) => h.map((q) => q + v0)) });
+    for (const c of p.curves ?? []) curves.push({ ...c, edges: c.edges.map((e) => e + e0) });
+    for (let f = 0; f < nF; f++) faceBag.push(bag - 1);
+    for (let e = 0; e < nE; e++) edgeBag.push(bag - 1);
+    for (const [k, col] of cols) {
+      const len = col.def.on === "edge" ? nE : col.def.on === "face" ? nF : col.def.on === "faceSide" ? 2 * nF : NaN;
+      if (Number.isNaN(len)) throw new Error(`「${def.name}」column ${k} is on ${col.def.on}`);
+      const mine = (p.columns ?? []).find((c) => `${c.def.on}.${c.def.id}` === k);
+      if (mine && mine.data.length !== len) throw new Error(`「${def.name}」column ${k} has ${mine.data.length} values, expected ${len}`);
+      for (let i = 0; i < len; i++) col.data.push(mine ? mine.data[i] : col.def.fill);
+    }
+  });
+  notes.known.groupAxes = (notes.known.groupAxes ?? 0) + def.groups.length;
+  const nGF = faceBag.filter((b) => b >= 0).length, nGE = edgeBag.filter((b) => b >= 0).length;
+  notes.converted.push(`「${def.name}」${def.groups.length} 个组转成包（拼在定义的几何后面：包里 ${nGF} 张面、${nGE} 条边、${vertices.length - root.vertices.length} 个点）`);
+  const snap: BrepSnapshot = { ...root, vertices, edges, planes, faces, columns: [...cols.values()], ...(curves.length || root.curves ? { curves } : {}) };
+  return { snap, faceBag, edgeBag, names: def.groups.map((g) => g.name) };
+}
+
 function brepBlock(def: DefinitionDoc, notes: Notes): Uint8Array {
-  const b = def.brep as BrepSnapshot, a = new Arrays();
+  const flat = flatBrep(def, notes), b = flat.snap, a = new Arrays();
   const pos: number[] = [];
   b.vertices.forEach((p, i) => [p.x, p.y, p.z].forEach((v) => { const q = Math.round(v * 1e6); if (q * 1e-6 !== v) throw new Error(`「${def.name}」point ${i} is not on the 1 µm grid`); pos.push(q); }));
   a.i32("point.position", pos, 3, "1e-6 m");
@@ -180,6 +230,11 @@ function brepBlock(def: DefinitionDoc, notes: Notes): Uint8Array {
     a.f64("curve.xaxis", cv.flatMap((c) => (c.params ? v3(c.params.xaxis) : z3)), 3); a.bool("curve.xaxis.has", has);
     a.i32("curve.segments", cv.map((c) => c.params?.segments ?? 0)); a.bool("curve.segments.has", has);
   }
+  if (flat.names.length) {
+    a.i32("face.group", flat.faceBag.map((g) => Math.max(g, 0))); a.bool("face.group.has", flat.faceBag.map((g) => (g >= 0 ? 1 : 0))); a.ref("face.group", "group");
+    a.i32("edge.group", flat.edgeBag.map((g) => Math.max(g, 0))); a.bool("edge.group.has", flat.edgeBag.map((g) => (g >= 0 ? 1 : 0))); a.ref("edge.group", "group");
+    a.text("group.name", flat.names.map((n) => n ?? "")); a.bool("group.name.has", flat.names.map((n) => (n === undefined ? 0 : 1)));
+  }
   guidesInto(a, def.guides);
   return a.encode();
 }
@@ -216,7 +271,7 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
   const notes: Notes = { converted: [], dropped: [], special: [], known: {} };
   const defs = d.definitions, byGuid = new Map(defs.map((x) => [x.guid, x]));
   for (const x of defs) {
-    if (x.groups.length) throw new Error(`「${x.name}」has ${x.groups.length} group(s); geometry groups are not decided yet (contract draft 4 section 6), files with groups are not converted`);
+    if (x.groups.length && (x.kind ?? "brep") !== "brep") throw new Error(`「${x.name}」is ${x.kind} and has ${x.groups.length} group(s); only hard surface has bags`);
     for (const it of x.instances) if (it.parent !== null) throw new Error(`「${x.name}」places something inside a group`);
     if (x.extras && Object.keys(x.extras).length) notes.dropped.push(`「${x.name}」定义上带着的 extras：${Object.keys(x.extras).join("、")}（不带）`);
   }

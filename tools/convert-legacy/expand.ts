@@ -4,7 +4,7 @@
 // · 物体 = 从根定义往下一层层摆出来的每一份；根定义自己算一个（路径空）。路径 = 从外到里的部件（老文件里是摆放）的 GUID。
 // · 世界位置 = 一路乘下来的 3×4 矩阵。老的一边乘老矩阵；新的一边每层照 位置 × 旋转 × 缩放 拼（契约第三稿第六节的约定）。
 // · 几何比内容：格式变了，字节不会一样。两边都化成同一个样子再比——点（米）和每张面的每一圈角（点的序号）；点差 < 1 µm（取整到 1 µm 格），角一位不差。
-//   材质、标记、曲线、贴图坐标这些每一列由 verify.ts 对，这里不重复。
+//   材质、标记、曲线、贴图坐标这些每一列由 verify.ts 对，这里不重复。硬表面另比每张面属于第几个包（组接在根后面，点号往后挪）。
 // created 2026-11-18 by Claude Opus 5.5（Catsup小弟，刀 5 丁）
 import type { CatsupDocument, DefinitionDoc } from "../../src/format/document.ts";
 import { ProjectFile, blockId } from "../../lib/file-format/index.ts";
@@ -21,7 +21,7 @@ function mul(a: M34, b: M34): number[] {
   return o;
 }
 /** 一份几何的内容：点（米，平铺 xyz）和每张面的圈（每圈是角的点序号）。空的定义 = null。 */
-interface Shape { points: number[]; faces: number[][][] }
+interface Shape { points: number[]; faces: number[][][]; /** 硬表面：每张面属于第几个包，-1 = 不在包里（网格体没有）。 */ faceBag?: number[] }
 interface Obj { path: string; world: M34; def: string }
 
 function oldShape(x: DefinitionDoc): Shape | null {
@@ -31,8 +31,14 @@ function oldShape(x: DefinitionDoc): Shape | null {
     const m = x.mesh!;
     return { points: Array.from(m.positions), faces: Array.from(m.faceLen, (n, f) => [Array.from(m.loopVert.subarray(m.faceStart[f], m.faceStart[f] + n))]) };
   }
-  const b = x.brep;
-  return { points: b.vertices.flatMap((p) => [p.x, p.y, p.z]), faces: b.faces.map((f) => [[...f.outer], ...f.holes.map((h) => [...h])]) };
+  // 组（施工单第十九节，edited by Claude Opus 5.5 2026-11-18）：组的几何在定义的坐标里，接在根后面、点号往后挪；每张面记第几个组（-1 = 根上的）
+  const points: number[] = [], faces: number[][][] = [], faceBag: number[] = [];
+  [x.brep, ...x.groups.map((g) => g.brep)].forEach((b, i) => {
+    const v0 = points.length / 3;
+    points.push(...b.vertices.flatMap((p) => [p.x, p.y, p.z]));
+    for (const f of b.faces) { faces.push([f.outer.map((q) => q + v0), ...f.holes.map((h) => h.map((q) => q + v0))]); faceBag.push(i - 1); }
+  });
+  return { points, faces, faceBag };
 }
 function newShape(kind: string, a: Arrays): Shape {
   const points = Array.from(a.opt("point.position", "I32") ?? [], (q) => q * 1e-6);
@@ -44,6 +50,8 @@ function newShape(kind: string, a: Arrays): Shape {
     const le = a.opt("loop.corner_end", "I32") ?? new Int32Array(0);
     let li = 0, ci = 0;
     for (const fe of a.opt("face.loop_end", "I32") ?? []) { const loops: number[][] = []; for (; li < fe; li++) { loops.push(Array.from(cp.subarray(ci, le[li]))); ci = le[li]; } faces.push(loops); }
+    const g = a.opt("face.group", "I32"), gh = a.opt("face.group.has", "BOOL");
+    return { points, faces, faceBag: faces.map((_, f) => (g && gh && gh[f] ? g[f] : -1)) };
   }
   return { points, faces };
 }
@@ -135,7 +143,7 @@ export async function compareExpansions(d: CatsupDocument, bytes: Uint8Array, op
       let ok: boolean;
       if (sa === null || sb === null) ok = sa === sb;
       else {
-        ok = sa.points.length === sb.points.length && JSON.stringify(sa.faces) === JSON.stringify(sb.faces);
+        ok = sa.points.length === sb.points.length && JSON.stringify(sa.faces) === JSON.stringify(sb.faces) && JSON.stringify(sa.faceBag ?? null) === JSON.stringify(sb.faceBag ?? null);
         if (ok) for (let i = 0; i < sa.points.length; i++) { const e = Math.abs(sa.points[i] - sb.points[i]); r.maxPointM = Math.max(r.maxPointM, e); if (!(e < 1e-6)) ok = false; }
       }
       shapeOk.set(key, ok); r.shapesCompared++;

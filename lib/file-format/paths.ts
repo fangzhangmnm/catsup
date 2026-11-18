@@ -13,7 +13,7 @@
  */
 export const CONTRACT = 5;
 
-/** 第二节「约定」：写在清单里，读的时候和这里逐条比（第 64 条）。 */
+/** 第二节「约定」：写在清单里，读的时候和这里逐条比（第 64 条）。external_file = 外面的文件的地址从哪算起（统筹 11-18 定；edited by Claude Opus 5.5 2026-11-18）。 */
 export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
   coordinates: "right-handed, +Z up, X red, Y green = north",
   length: "metre; a column's step is unit.<array> in its file's metadata",
@@ -37,6 +37,7 @@ export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
   text: "<array>.bytes (UTF-8) + <array>.end; a list of integers per row: <array>.data + <array>.end",
   padding: "a U8 array of zeros named padding only aligns what follows; readers ignore it",
   folders: "workpiece/ holds the work; workbench/ holds the editor's state; derived/ holds caches computed from the work and may be dropped",
+  external_file: "external_file.path is relative, with forward slashes, to the nearest folder holding a .catsupproject file, looking first in the folder this file is in and then outwards; with none, to the folder this file is in; each leading .. is one folder further out",
   layer: "a part without in_layer takes the layer of the part it is shown inside; none written all the way out = on no layer; there is no default layer",
 });
 

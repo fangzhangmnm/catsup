@@ -115,6 +115,11 @@ const CASES: [string, Mutate][] = [
   ["硬表面藏面翻", editGeometry("brep", (a) => { const n = arr(a, "face.plane")?.length ?? 0; if (!n) return false; const d = arr(a, "face.hide_poly") ?? new Uint8Array(n); d[0] ^= 1; setArr(a, "face.hide_poly", "BOOL", d); return true; })],
   ["硬表面面换平面", editGeometry("brep", (a) => { const fp = arr(a, "face.plane"), n = arr(a, "plane.offset")?.length ?? 0; if (!fp?.length || n < 2) return false; fp[0] = (fp[0] + 1) % n; return true; })],
   ["硬表面第一圈换起点", editGeometry("brep", (a) => { const c = arr(a, "corner.point"), le = arr(a, "loop.corner_end"); if (!c || !le?.length || le[0] < 2) return false; const e = le[0], t = c[0]; for (let i = 0; i < e - 1; i++) c[i] = c[i + 1]; c[e - 1] = t; return true; })],
+  // 包（施工单第十九节，edited by Claude Opus 5.5 2026-11-18）：只有带组的那份老文件有
+  ["硬表面一张面挪出包", editGeometry("brep", (a) => { const h = arr(a, "face.group.has"), d = arr(a, "face.group"); if (!h || !d) return false; const i = Array.from(h).indexOf(1); if (i < 0) return false; h[i] = 0; d[i] = 0; return true; })],
+  ["硬表面一条边挪进包", editGeometry("brep", (a) => { const h = arr(a, "edge.group.has"); if (!h) return false; const i = Array.from(h).indexOf(0); if (i < 0) return false; h[i] = 1; return true; })],
+  ["包整个散掉（面和边都不在包里）", editGeometry("brep", (a) => { const fh = arr(a, "face.group.has"), eh = arr(a, "edge.group.has"), fd = arr(a, "face.group"), ed = arr(a, "edge.group"); if (!fh || !eh || !fd || !ed || !Array.from(fh).some((x) => x)) return false; fh.fill(0); eh.fill(0); fd.fill(0); ed.fill(0); return true; })],
+  ["包起了名字", editGeometry("brep", (a) => { const h = arr(a, "group.name.has"); if (!h?.length) return false; h[0] = 1; setArr(a, "group.name.bytes", "U8", new TextEncoder().encode("x")); setArr(a, "group.name.end", "I32", new Int32Array(h.length).fill(1)); return true; })],
   ["网格体点挪 2 µm", editGeometry("mesh", (a) => { const d = arr(a, "point.position"); if (!d?.length) return false; d[0] += 2; return true; })],
   ["网格体边标记翻（最后一条边）", editGeometry("mesh", (a) => { const n = (arr(a, "edge.point")?.length ?? 0) / 2; if (!n) return false; const d = arr(a, "edge.soft") ?? new Uint8Array(n); d[n - 1] ^= 1; setArr(a, "edge.soft", "BOOL", d); return true; })],
   ["网格体边少一条", editGeometry("mesh", (a) => { const ep = arr(a, "edge.point"); if (!ep?.length) return false; const n = ep.length / 2; setArr(a, "edge.point", "I32", ep.slice(0, 2 * (n - 1)), 2); for (const [k, t] of [...a]) if (k.startsWith("edge.") && k !== "edge.point") setArr(a, k, t.dtype, t.data.slice(0, n - 1)); return true; })],
@@ -307,7 +312,7 @@ console.log(`${layerOk ? "✓" : "✗"} 没有默认层：${layerWhy}`);
 if (!layerOk && !layerWhy.endsWith("跳过")) missed++;
 
 // ───────────── 六、展开比内容自己也抓得到 ─────────────
-const EXPAND_CASES = ["部件的位置挪 2 µm", "旋转角改 1e-6 度", "部件换所在的定义（挪到根里）", "部件换摆的定义", "删掉一个部件", "网格体点挪 2 µm", "硬表面点挪 1 µm"];
+const EXPAND_CASES = ["包整个散掉（面和边都不在包里）", "部件的位置挪 2 µm", "旋转角改 1e-6 度", "部件换所在的定义（挪到根里）", "部件换摆的定义", "删掉一个部件", "网格体点挪 2 µm", "硬表面点挪 1 µm"];
 for (const name of EXPAND_CASES) {
   const mutate = CASES.find(([w]) => w === name)![1];
   let said = "给的文件里都没有这样东西，跳过";
