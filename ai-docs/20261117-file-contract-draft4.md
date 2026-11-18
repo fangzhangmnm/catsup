@@ -165,7 +165,7 @@
 | `position`、`rotation`、`scale` | 照第三稿 | 相对它所在的那个定义 |
 | `in_layer`、`locked`、`hidden` | 照第三稿 | 这一份的 |
 
-**别的资源**：`material`、`layer`、`texture`、`uv_layout`、`script`、素材架，照第三稿。能上架的种类不变；原来指着场景的，现在指着定义。`definition.kind` 多一种 `empty`。
+**别的资源**：`material`、`layer`、`texture`、`uv_layout`、`script`、素材架，照第三稿。素材架上的东西就是这份文件对外公开的：别的文件新建引用时只能指着它们（user 11-17 夜定；这一条在建引用的那一步守，不是自检的规矩）。能上架的种类不变；原来指着场景的，现在指着定义。`definition.kind` 多一种 `empty`。
 
 **哪种资源都能带的**：`foreign`（见第三节）、`copied_from`（`guid`：从哪个 GUID 拷来的）。
 
