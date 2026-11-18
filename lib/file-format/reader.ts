@@ -213,9 +213,9 @@ export class ProjectReader {
     this._manifest = manifest;
     this._common = common;
     this._manifestKeys = readManifest(manifest);
-    const v = decodedView(common.tables);
+    const v = decodedView(common);
     for (const [id, pr] of ports) this._ports.set(id, pr);
-    this._ix = fileIndex(v, (_o, id) => { const d = this._ports.get(id)?.dec; return d ? decodedView(d.tables) : null; });
+    this._ix = fileIndex(v, (_o, id) => { const d = this._ports.get(id)?.dec; return d ? decodedView(d) : null; });
     for (const { id, ...b } of this._ix.blocks) this._fileBlocks.set(id, b);
     this._customOf.set("common", brokenPersonRefs(common.items, v, personEntityRefs(common.decls), (g) => this.resolve(g)));
     const known = new Set([MANIFEST_PATH, COMMON_PATH, ...[...this._fileBlocks.values()].map((b) => b.path)]);
@@ -231,7 +231,7 @@ export class ProjectReader {
     for (const [id, pr] of this._ports) {
       if (!this._fileBlocks.has(id)) continue;   // 名单里没有它（身份撞了）：embed-identity 已经点名
       if (!pr.dec) { this._unreadable.add(id); this._record(id, pr.issue ? [pr.issue] : []); continue; }
-      const pv = decodedView(pr.dec.tables);
+      const pv = decodedView(pr.dec);
       this._customOf.set(id, brokenPersonRefs(pr.dec.items, pv, personEntityRefs(pr.dec.decls), this._resolverOf(id)));
       this._record(id, checkBlock(pv, { block: id, kind: "embed", owner: pr.owner, resolve: this._resolverOf(id), importOf: (g) => this._ix.imports.get(g) ?? null }));
     }
@@ -263,7 +263,7 @@ export class ProjectReader {
     }
     // 口岸块（刀 1c，统筹定）：打开时都读进来——它带的块的路径写在它里面。读不懂 / 不在 = 毛病点名，文件照样打开。
     const ports = new Map<BlockId, PortRead>();
-    const cv = decodedView(common.tables), be = cv.num("embed_block", "entity");
+    const cv = decodedView(common), be = cv.num("embed_block", "entity");
     for (const r of cv.rows("embed_block")) {
       const owner = cv.guid(be[r]), id = blockId("embed", owner), path = cv.text("embed_block", "file", r);
       if (ports.has(id)) continue;
@@ -384,8 +384,8 @@ export class ProjectReader {
   linksOf(id: BlockId): BlockLinks | null {
     const b = this.block(id);
     if (b.kind === "texture" || b.kind === "geometry") return EMPTY_LINKS;
-    if (b.kind === "common") return (this._commonLinks ??= blockLinks(decodedView(this._common.tables), "common"));
-    if (b.kind === "embed") { const d = this._ports.get(id)?.dec; return d ? blockLinks(decodedView(d.tables), "embed") : null; }   // 读不懂 = 不知道（usersOf 不完整）
+    if (b.kind === "common") return (this._commonLinks ??= blockLinks(decodedView(this._common), "common"));
+    if (b.kind === "embed") { const d = this._ports.get(id)?.dec; return d ? blockLinks(decodedView(d), "embed") : null; }   // 读不懂 = 不知道（usersOf 不完整）
     return this._scanned.get(id) ?? null;
   }
 
@@ -414,7 +414,7 @@ export class ProjectReader {
       if (b.kind === "embed") {   // 刀 1c：口岸里的内容的引用一样走；读不懂的口岸 = 答不了
         const d = this._ports.get(b.id)?.dec;
         if (!d) return { complete: false, orphans: [] };
-        ports.push(decodedView(d.tables));
+        ports.push(decodedView(d));
         continue;
       }
       if (b.kind !== "parts") continue;
@@ -422,7 +422,7 @@ export class ProjectReader {
       if (!l) return { complete: false, orphans: [] };
       parts.push(l);
     }
-    return { complete: true, orphans: findOrphans(decodedView(this._common.tables), parts, ports) };
+    return { complete: true, orphans: findOrphans(decodedView(this._common), parts, ports) };
   }
 
   // ───────────── 桌面、派生 ─────────────
@@ -524,7 +524,7 @@ export class ProjectReader {
     if (b.kind === "parts") {
       try {
         const dec = decodeTablesBlock(bytes, `${id} (${b.path})`, this.stamp(id), id);
-        const dv = decodedView(dec.tables);
+        const dv = decodedView(dec);
         this._customOf.set(id, brokenPersonRefs(dec.items, dv, personEntityRefs(dec.decls), this._resolverOf(id)));
         const fb = this._fileBlocks.get(id)!;
         issues = checkBlock(dv, { block: id, kind: "parts", owner: fb.owner, resolve: this._resolverOf(id), home: (g) => this.homeOf(g), embedded: fb.port !== undefined });

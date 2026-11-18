@@ -18,13 +18,45 @@
 //   内容挂着的身份在 common 里得是嵌入、来源是这一块的主人、as 对得上内容的种类（embed-identity / embed-as）。
 //   口岸块和它带的部件块里面，同一份外面的文件嵌进来的东西按内容的种类算，别的照 common 看（portResolver）。
 //   嵌入的部件块不许带层（统筹定：层怎么跟着走刀 4 前和 user 谈）。孤儿、用到谁把口岸块和它带的部件块算进去。
-// 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts），只 import 本目录的 schema.ts、paths.ts、table-arrays.ts。
+// 三问（第 3 集刀 2 第 ② 段，施工单第二十六节；提案 8.1、8.6；edited by Claude Opus 5.5 2026-11-18）：BlockView 加 rowOf / referrers / referrersIn / under，
+//   只问 entity 那一张。能改的那边转给 lib/undo-tables 的表（project-file.ts blockView），只读的这边转给冻结索引（frozen-index.ts）。
+//   答案只跟表现在的样子有关，不跟怎么改出来的有关（QI-5）：组照表的声明、栏的先后，组里行号从小到大。under 在这里写一次（underOf）。
+//   这一段两条路的问法立起来了，下面的规矩还没换成直接问（那是第 ③ 段）。
+// 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts），只 import 本目录的 schema.ts、paths.ts、table-arrays.ts、names.ts、frozen-index.ts。
 
 import { ALIEN_AS, EMBED_TABLES, LISTING_TABLES, PROPERTY_TABLES, DEFINITION_KINDS, GEOMETRY_KINDS, ON_DEFINITION_ONLY, ON_GEOMETRY_ONLY, PART_TABLES, REF_TARGETS, RESOURCE_TABLES, SLOT_TABLES, TAKE_MODES, type SchemaGrid } from "./schema.ts";
 import { BLOCK_OWNERS, COMMON_PATH, externalPathProblem, pathProblem, type BlockId } from "./paths.ts";
 import type { PlainTable } from "./table-arrays.ts";
+import { ENTITY_HOOK } from "./names.ts";
+import { frozenIndexOf, type DecodedTables } from "./frozen-index.ts";
 
 // ───────────── 看一块 ─────────────
+
+/** 第三问的一组：本块里 table.column 这一栏中指着这一行的行（行号从小到大）。能改的那边 lib/undo-tables 的 RefGroup 长得一样。 */
+export interface RefGroup {
+  readonly table: string;
+  readonly column: string;
+  readonly rows: readonly number[];
+}
+
+/** rowOf 问到一个写在两行活着的行上的 GUID（能改的那边：这一步里暂时的，落定会拒；只读的这边：文件本身的毛病，checkBlock 报 duplicate-guid）。 */
+export class DuplicateGuidError extends Error {
+  readonly table: string;
+  readonly guid: string;
+  readonly rows: readonly number[];
+  constructor(table: string, guid: string, rows: readonly number[]) {
+    super(`GUID ${guid} is on ${rows.length} live rows of ${table} (${rows.join(", ")})`);
+    this.name = "DuplicateGuidError";
+    this.table = table;
+    this.guid = guid;
+    this.rows = rows;
+  }
+}
+
+/** 第二问 = 第三问里挂在名下的那几组（column = entity：属性表、明细、人挂在身份上的表）。两条路都用这一份。 */
+export function underOf(groups: readonly RefGroup[]): readonly RefGroup[] {
+  return groups.filter((g) => g.column === ENTITY_HOOK);
+}
 
 export interface BlockView {
   /** 这张表的行号上限（行号 < size）。 */
@@ -38,10 +70,19 @@ export interface BlockView {
   absent(entityRow: number): boolean;
   /** 整数格的列的格子（这一块里的，照文件）；不是整数格的列 = null。 */
   grid(table: string, col: string): SchemaGrid | null;
+  /** 第一问：entity 里写着这个 GUID 的那一行（活着的；占位行也算）。没有 = -1；两行活着的写着它 = 抛 DuplicateGuidError。 */
+  rowOf(guid: string): number;
+  /** 第三问：本块里谁指着 entity 的这一行，按栏分组；各组行数加起来 = 被几处指着。没人指着、行号不在表里 = []。 */
+  referrers(row: number): readonly RefGroup[];
+  /** 第三问只问一栏：table.column 里指着这一行的行，从小到大。没有这张表 / 这一栏、这一栏不指着 entity = 抛。 */
+  referrersIn(row: number, table: string, column: string): readonly number[];
+  /** 第二问：这一行名下有什么 = underOf(referrers(row))。 */
+  under(row: number): readonly RefGroup[];
 }
 
-/** 解出来的数组（table-arrays.ts decodeTablesBlock）→ BlockView：每一行都活着。 */
-export function decodedView(tables: ReadonlyMap<string, PlainTable>): BlockView {
+/** 解出来的一块（custom.ts decodeTablesBlock）→ BlockView：每一行都活着。三问第一次问时建冻结索引（frozen-index.ts），以后同一块共用。 */
+export function decodedView(dec: DecodedTables): BlockView {
+  const tables = dec.tables;
   const t = (n: string) => { const x = tables.get(n); if (!x) throw new Error(`decoded block has no table ${n}`); return x; };
   const c = (n: string, col: string) => { const x = t(n).columns.get(col); if (!x) throw new Error(`decoded table ${n} has no column ${col}`); return x; };
   const rowsCache = new Map<string, number[]>();
@@ -54,6 +95,10 @@ export function decodedView(tables: ReadonlyMap<string, PlainTable>): BlockView 
     guid: (r) => c("entity", "guid").vals![r] as string,
     absent: (r) => c("entity", "absent").num![r] === 1,
     grid: (n, col) => c(n, col).grid ?? null,
+    rowOf: (g) => frozenIndexOf(dec).rowOf(g),
+    referrers: (r) => frozenIndexOf(dec).referrers(r),
+    referrersIn: (r, tb, col) => frozenIndexOf(dec).referrersIn(r, tb, col),
+    under: (r) => underOf(frozenIndexOf(dec).referrers(r)),
   };
 }
 

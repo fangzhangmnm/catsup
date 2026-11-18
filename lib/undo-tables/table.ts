@@ -78,11 +78,13 @@ export interface RefGroup {
 
 /** 同一步里暂时有两行活着的写着同一个身份时问 rowOf（落定会拒：why = "dup-guid"）。 */
 export class DuplicateGuidError extends Error {
+  readonly table: string;
   readonly guid: string;
   readonly rows: readonly number[];
   constructor(table: string, guid: string, rows: readonly number[]) {
     super(`table ${table}: GUID ${guid} is on ${rows.length} live rows (${rows.join(", ")}) in this step; the step cannot commit like this`);
     this.name = "DuplicateGuidError";
+    this.table = table;
     this.guid = guid;
     this.rows = rows;
   }

@@ -26,7 +26,7 @@
 //   不认识的条目每次存盘原样抄；新块的路径撞上一个不认识的条目 = 拒存、点名两边（第 11 条）。清单里不认识的键原样带着（第 9 条）。
 // 本文件只 import lib/undo-tables、lib/binary-layout 和本目录。
 
-import { Doc, LockedError, WORKBENCH_KIND, mintToken, type CommitProblem, type DocOptions, type Block, type LoadColumn, type LoadTable, type Numbers, type Step, type Table, type TableDecl, type Token } from "../undo-tables/index.ts";
+import { Doc, DuplicateGuidError as TableDuplicateGuidError, LockedError, WORKBENCH_KIND, mintToken, type CommitProblem, type DocOptions, type Block, type LoadColumn, type LoadTable, type Numbers, type Step, type Table, type TableDecl, type Token } from "../undo-tables/index.ts";
 import { ZipReader, ZipWriter, parseHeader, type ByteSink, type ByteSource, type ZipCodec, type ZipEntryInfo } from "../binary-layout/index.ts";
 import { COMMON_BLOCK, COMMON_PATH, MANIFEST_PATH, SELF_COMPRESSED, THUMBNAIL_PATH, blockId, blockOwner, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockId } from "./paths.ts";
 import { BLOCK_TABLES, DEFINITION_KINDS, GEOMETRY_KINDS, type SchemaTable } from "./schema.ts";
@@ -34,7 +34,7 @@ import { allCols, arraySpec, splitMeta } from "./table-arrays.ts";
 import { customMayClash, encodeTablesBlock, ownershipConflicts } from "./block-codec.ts";
 import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type BlockCustom, type CustomColumnMeta, type CustomItem } from "./custom.ts";
 import { ENTITY_HOOK } from "./names.ts";
-import { EMPTY_LINKS, blockLinks, checkBlock, checkSlotCodes, decodedView, definitionHomes, embedContents, findCycles, findOrphans, mergePlaces, portResolver, slotCodesIn, type BlockLinks, type BlockView, type ContractIssue, type HomeOf, type ImportFacts, type OrphanAnswer, type PortFacts, type ResolveKind } from "./rules.ts";
+import { DuplicateGuidError, EMPTY_LINKS, blockLinks, checkBlock, checkSlotCodes, decodedView, definitionHomes, embedContents, findCycles, findOrphans, mergePlaces, portResolver, slotCodesIn, type BlockLinks, type BlockView, type ContractIssue, type HomeOf, type ImportFacts, type OrphanAnswer, type PortFacts, type ResolveKind, underOf } from "./rules.ts";
 import { fileIndex, portFileBlocks, resolverFor, type FileBlockEntry, type FileIndex } from "./file-index.ts";
 import { checkGeometryBlock, usedSlotCodes } from "./geometry-check.ts";
 import { parseStamp, stampOfBytes } from "./stamps.ts";
@@ -384,7 +384,7 @@ export class ProjectFile {
     if (b.kind === "common" || b.kind === "parts" || b.kind === "embed") {
       const what = b.kind === "common" ? COMMON_PATH : `${id} (${src._pathOf(id)})`;
       const dec = decodeTablesBlock(bytes, what, stamp, id);
-      const live = checkBlock(decodedView(dec.tables), this._checkCtx(b));
+      const live = checkBlock(decodedView(dec), this._checkCtx(b));
       if (live.length) throw new ContractError(live, `block ${id} does not fit the current ${COMMON_PATH} and cannot be loaded for editing`);
       p = this.doc.loadBlock(id, b.kind, dec.decls, dec.tables, stamp);
       this._custom.set(p, { custom: dec.custom, items: dec.items, mayClash: customMayClash(dec.custom) });
@@ -469,7 +469,7 @@ export class ProjectFile {
       const q = this.doc.block(id);
       if (q) return q.bytes ? null : blockView(q);
       const d = src?._portDecoded(id);
-      return d ? decodedView(d.tables) : null;
+      return d ? decodedView(d) : null;
     });
     this._ix = { key, ix };
     return ix;
@@ -537,7 +537,7 @@ export class ProjectFile {
     const q = this.doc.block(id);
     if (q) return q.bytes ? null : blockView(q);
     const d = this._src?._portDecoded(id);
-    return d ? decodedView(d.tables) : null;
+    return d ? decodedView(d) : null;
   }
   /** 查一块（表的块）用的上下文：查法、老家、口岸的事实照这一块属于谁（刀 1c）。 */
   private _checkCtx(b: BlockInfo): Parameters<typeof checkBlock>[1] {
@@ -714,7 +714,7 @@ export class ProjectFile {
   private _planEmbed(ext: string, portId: BlockId, content: EmbedContent, items: ReadonlyMap<string, EmbedItem>, oldIds: ReadonlySet<string>, oldFamily: readonly FileBlockEntry[], ix: FileIndex) {
     const portStamp = stampOfBytes(content.block);
     const port = decodeTablesBlock(content.block, `${portId} (the new embed block)`, portStamp, portId);
-    const pv = decodedView(port.tables);
+    const pv = decodedView(port);
     const got = embedContents(pv);
     const bad: string[] = [];
     for (const [g, it] of items) {
@@ -755,7 +755,7 @@ export class ProjectFile {
       const stamp = stampOfBytes(bytes);
       if (b.kind === "parts") {
         const dec = decodeTablesBlock(bytes, `${b.id} (${b.path})`, stamp, b.id);
-        issues.push(...checkBlock(decodedView(dec.tables), { block: b.id, kind: "parts", owner: b.owner, resolve, home: (g) => homes.get(g) ?? ix.homes.get(g) ?? null, embedded: true }));
+        issues.push(...checkBlock(decodedView(dec), { block: b.id, kind: "parts", owner: b.owner, resolve, home: (g) => homes.get(g) ?? ix.homes.get(g) ?? null, embedded: true }));
         children.push({ b, bytes, stamp, dec });
         continue;
       }
@@ -1308,7 +1308,7 @@ export class ProjectFile {
   /** 要写的一块表的字节，照读的时候那样解开、跑规矩的检查（读这份文件的人会做的那一遍）。 */
   private _checkEncoded(b: BlockInfo, data: Uint8Array): ContractIssue[] {
     const dec = decodeTablesBlock(data, b.kind === "common" ? COMMON_PATH : b.id, stampOfBytes(data), b.id);
-    return checkBlock(decodedView(dec.tables), this._checkCtx(b));
+    return checkBlock(decodedView(dec), this._checkCtx(b));
   }
 }
 
@@ -1318,7 +1318,16 @@ export class ProjectFile {
 export function blockView(p: Block): BlockView {
   const t = (n: string) => { const x = p.tables.get(n); if (!x) throw new Error(`block ${p.id} has no table ${n}`); return x; };
   const rowsCache = new Map<string, number[]>();
+  // 三问（第 3 集刀 2 第 ② 段；edited by Claude Opus 5.5 2026-11-18）：转给 entity 那张表的索引；重了的身份换成 BlockView 那一层的错（rules.ts 不认 lib/undo-tables 的）
+  const rowOf = (g: string): number => {
+    try { return t("entity").rowOf(g); }
+    catch (e) { if (e instanceof TableDuplicateGuidError) throw new DuplicateGuidError(e.table, e.guid, e.rows); throw e; }
+  };
   return {
+    rowOf,
+    referrers: (r) => t("entity").referrers(r),
+    referrersIn: (r, tb, c) => t("entity").referrersIn(r, tb, c),
+    under: (r) => underOf(t("entity").referrers(r)),
     size: (n) => t(n).end,
     rows: (n) => { let r = rowsCache.get(n); if (!r) { r = []; const x = t(n); for (let i = 0; i < x.end; i++) if (x.alive(i)) r.push(i); rowsCache.set(n, r); } return r; },
     num: (n, c) => t(n).col(c),

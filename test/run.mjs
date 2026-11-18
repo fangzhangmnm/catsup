@@ -294,6 +294,7 @@ import "./file-format-guard.test.ts";   // 数据层 lib/binary-layout、lib/fil
 import "./file-format-custom.test.ts";   // 数据层 lib/file-format：人的东西那一条综合的攻击测试（第 2 集刀 3 第三段，2026-11-17 Opus）
 import "./file-format-head.test.ts";
 import "./file-format-embed.test.ts";   // 数据层 lib/file-format：包里的口岸那一层（imports/、replaceEmbed、自检；第 3 集刀 1c，2026-11-18 Opus）
+import "./file-format-index.test.ts";   // 数据层 lib/file-format 的三问：两条路（能改 / 只读）同一份字节逐行答得一样（第 3 集刀 2 第 ② 段，2026-11-18 Opus）
 import "./binary-layout.test.ts";   // 数据层 lib/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。
