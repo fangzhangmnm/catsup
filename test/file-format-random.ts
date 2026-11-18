@@ -17,11 +17,13 @@
 //   ④ 把名单读一遍得到的「谁用了谁」「谁里面摆着谁」「部件用着哪些层」= 全部装进来之后数出来的（第 72 条）。
 //   ⑤ 随机一串改动，同时打在「只装用到的块」和「全部装进来」两份上：
 //      重新编码的块 = 被改过的块（两份都是）；两份存出来逐字节一样；读回来逐格一样（第 59 条）；读回再存逐字节一样。
+//      第 3 集刀 2 第 ③ 段（施工单第二十九节；edited by Claude Opus 5.5 2026-11-18）：改动里加「嵌进一个外面的文件」（replaceEmbed：
+//      一步里加进口岸块 + 存部件的块 + 几何 = addLoadedBlock 那条路）；每次改完两份都跑管表的库的自检（带索引的笨办法对照）。
 
-import { ContractError, ProjectFile, blockOwner, type BlockId } from "../lib/file-format/index.ts";
+import { ContractError, ProjectFile, blockId, blockOwner, type BlockId } from "../lib/file-format/index.ts";
 import { memorySource } from "../lib/binary-layout/index.ts";
 import type { CellValue, Step } from "../lib/undo-tables/index.ts";
-import { addEntity, addPart, addSlots, canon, geoBlock, guidSeq, makeGeometryBlock as meshPackage, opts, partsBlock, rowOf, sameBytes, saveBytes, texBlock } from "./file-format/kit.ts";
+import { addEntity, addPart, addSlots, canon, chairContent, geoBlock, guidSeq, makeGeometryBlock as meshPackage, opts, partsBlock, rowOf, sameBytes, saveBytes, texBlock } from "./file-format/kit.ts";
 
 type Cartridge = ProjectFile;
 /** 打开、解锁（mint 给了就用它铸 GUID）。 */
@@ -209,13 +211,14 @@ type Edit =
   | { op: "tex"; tex: string; bytes: Uint8Array }
   | { op: "addPart"; block: BlockId; inDef: string; ofDef: string; seed: number }
   | { op: "delPart"; block: BlockId; part: string }
-  | { op: "addScene" };
+  | { op: "addScene" }
+  | { op: "embed"; ext: string; seed: number };
 
 /** 照全部装进来的那一份（ref）挑具体的改动。 */
 function pickEdit(r: Rng, ref: Cartridge, w: World): Edit | null {
   const live = (block: BlockId): string[] => { const t = ref.table(block, "entity"), out: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q) && t.col("absent")[q] === 0) out.push(t.guid(q)); return out.sort(); };
   const blocks = ref.blocks().filter((b) => b.kind === "parts").map((b) => b.id).sort();
-  switch (r.int(8)) {
+  switch (r.int(9)) {
     case 0: { const b = r.pick(blocks), o = live(b); return o.length ? { op: "pos", block: b, part: r.pick(o), xyz: pos(r) } : null; }
     case 1: { const t = ref.table("common", "name"), e = t.col("entity"), gs: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q)) gs.push(ref.table("common", "entity").guid(e[q])); return gs.length ? { op: "rename", guid: r.pick(gs.sort()), text: text(r) } : null; }
     case 2: return w.layers.length ? { op: "vis", layer: r.pick(w.layers), v: r.int(2) } : null;
@@ -230,6 +233,13 @@ function pickEdit(r: Rng, ref: Cartridge, w: World): Edit | null {
       return ofDef === null ? null : { op: "addPart", block: b, inDef, ofDef, seed: r.int(2 ** 31) };
     }
     case 6: { const b = r.pick(blocks), o = live(b); return o.length ? { op: "delPart", block: b, part: r.pick(o) } : null; }
+    case 7: {
+      // 还没嵌过东西的外面的文件（嵌过的再换一次要先看旧的有没有人用，这里只走「一步里加进新块」那条路）
+      const t = ref.table("common", "external_file"), e = t.col("entity"), ent = ref.table("common", "entity"), xs: string[] = [];
+      const has = new Set(ref.blocks().map((b) => b.id));
+      for (let q = 0; q < t.end; q++) if (t.alive(q) && ent.col("absent")[e[q]] === 0) { const g = ent.guid(e[q]); if (!has.has(blockId("embed", g))) xs.push(g); }
+      return xs.length ? { op: "embed", ext: r.pick(xs.sort()), seed: r.int(2 ** 31) } : null;
+    }
     default: return { op: "addScene" };
   }
 }
@@ -278,8 +288,17 @@ async function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean): Promis
     }
     case "delPart": c.deleteEntity(s, d.block, rowOf(c, d.block, d.part)); touched = [d.block]; break;
     case "addScene": { const g = c.addScene(s); touched = ["common", partsBlock(g)]; break; }
+    case "embed": {
+      const before = new Set(c.blocks().map((b) => b.id)), g = guidSeq(d.seed);
+      c.replaceEmbed(s, d.ext, chairContent({ chair: g(), wood: g() }));
+      touched = ["common", ...c.blocks().map((b) => b.id).filter((id) => !before.has(id))].sort();
+      must(touched.length === 4, "embed-blocks", `embedding a chair added ${touched.slice(1)}`);   // 口岸块、存部件的块、几何
+      break;
+    }
   }
   s.commit();
+  // 管表的库的自检：计数、身份表、索引各自从头数一遍对照（一步里加进来的块也要建好）
+  must(c.doc.selfCheck().length === 0, "edit-selfCheck", `${d.op}: ${JSON.stringify(c.doc.selfCheck().slice(0, 3))}`);
   return touched;
 }
 

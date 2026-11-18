@@ -831,8 +831,9 @@ export class ProjectFile {
     const row = r0 >= 0 && ent.col("absent")[r0] === 0 ? r0 : -1;
     if (row < 0) throw new FileFormatError(`${guid} is not an entity of ${COMMON_PATH}`);
     if (this.resolve(guid) === "definition") {
-      const v = blockView(this.doc.block(COMMON_BLOCK)!), li = v.num("lives_in", "block"), le = v.num("lives_in", "entity");
-      const tenants = v.rows("lives_in").filter((r) => li[r] === row && le[r] !== row).map((r) => v.guid(le[r]));
+      // 谁住在它里面 = lives_in.block 指着它的那几行（直接问，不扫整张；第 ③ 段 edited by Claude Opus 5.5 2026-11-18）
+      const v = blockView(this.doc.block(COMMON_BLOCK)!), le = v.num("lives_in", "entity");
+      const tenants = v.referrersIn(row, "lives_in", "block").filter((r) => le[r] !== row).map((r) => v.guid(le[r]));
       if (tenants.length) throw new FileFormatError(`${guid} stores the parts of ${tenants.join(", ")} (lives_in); move them out before deleting it`);
       const home = this.homeOf(guid);
       if (home !== null && home !== guid) this._deletePartsIn(step, blockId("parts", home), guid);
