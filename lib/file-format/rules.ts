@@ -7,9 +7,11 @@
 // · 块和块之间的事（引用的 GUID 在 common 里是什么、定义的老家在哪）由调的人从 common 算好递进来（commonIndex、definitionHomes）；
 //   跨块的绕圈、孤儿由调的人把各块的 blockLinks 收齐了再算（findCycles、findOrphans 在这里）。
 // · 有毛病不拒读（第二十八节第 3 条）：这里只列出来，拿去怎么办归调的人。
+// 第 3 集刀 1a（edited by Claude Opus 5.5 2026-11-18；契约第十一节第 3、8 条）：foreign、copied_from 换成来历表 imports；从别处来的东西在代码里叫 alien，
+//   种类写 "alien:<as>"；来历表的几条规矩在 commonChecks。
 // 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts），只 import 本目录的 schema.ts、paths.ts、table-arrays.ts。
 
-import { COMPONENT_TABLES, DEFINITION_KINDS, FOREIGN_AS, GEOMETRY_KINDS, GEOMETRY_REF_TARGETS, ON_DEFINITION_ONLY, ON_GEOMETRY_ONLY, PART_COMPONENTS, REF_TARGETS, RESOURCE_COMPONENTS, type SchemaGrid } from "./schema.ts";
+import { ALIEN_AS, COMPONENT_TABLES, DEFINITION_KINDS, GEOMETRY_KINDS, GEOMETRY_REF_TARGETS, ON_DEFINITION_ONLY, ON_GEOMETRY_ONLY, PART_COMPONENTS, REF_TARGETS, RESOURCE_COMPONENTS, TAKE_MODES, type SchemaGrid } from "./schema.ts";
 import { BLOCK_OWNERS, COMMON_PATH, externalPathProblem, pathProblem, type BlockId } from "./paths.ts";
 import type { PlainTable } from "./table-arrays.ts";
 
@@ -52,7 +54,8 @@ export interface ContractIssue {
   readonly code:
     | "absent-with-components" | "duplicate-component" | "two-resources" | "resource-outside-common" | "resource-with-part-table"
     | "part-table-in-common" | "not-a-part" | "target-kind" | "on-definition-only" | "on-geometry-only" | "definition-kind" | "definition-file"
-    | "definition-home" | "lives-in-target" | "part-home" | "definition-cycle" | "foreign-as" | "external-path"
+    | "definition-home" | "lives-in-target" | "part-home" | "definition-cycle" | "external-path"
+    | "alien-as" | "import-how" | "import-columns" | "import-role" | "imports-outside-common" | "embed-without-content"
     | "rotation-angle" | "rotation-axis" | "rotation-180-sign" | "scale-zero" | "scale-negative"
     | "position-not-integer" | "file-path" | "block-missing" | "block-without-resource" | "duplicate-guid"
     | "geometry-structure" | "block-format" | "loaded-mismatch";
@@ -64,7 +67,7 @@ export interface ContractIssue {
 }
 
 /**
- * 一个 GUID 在 common 里是什么：带哪种资源类的表（外来的资源 = "foreign:<as>"）；"other" = 住在 common、不是资源（素材架、外面的文件这类）；
+ * 一个 GUID 在 common 里是什么：带哪种资源类的表（从别处来的 = "alien:<as>"；as 没写 = "alien:"）；"other" = 住在 common、不是资源（素材架、外面的文件这类）；
  * null = 找不到（断的引用）。
  */
 export type ResolveKind = (guid: string) => string | null;
@@ -119,17 +122,25 @@ export function componentIndex(v: BlockView): ComponentIndex {
 const hasComp = (ix: ComponentIndex, comp: string, e: number): boolean => ix.first.get(comp)![e] >= 0;
 const rowOf = (ix: ComponentIndex, comp: string, e: number): number => ix.first.get(comp)![e];
 
-/** 住在本块的一行是什么：资源的种类（外来的 = "foreign:<as>"）；不是资源 = null。 */
+/**
+ * 一行来历说的是不是 alien（链接的、嵌入的）：是 = "alien:<as>"（as 没写 = "alien:"，对不上任何要的种类；毛病由 commonChecks 报）；不是 = null。
+ * 追加的不是 alien：它就是自己的资源，种类看它自己的资源表（契约第十一节第 3 条，施工单第十七节 Q1）。
+ */
+function alienKindOfImport(v: BlockView, r: number): string | null {
+  const how = v.text("imports", "how", r);
+  if (how !== "link" && how !== "embed") return null;
+  return v.has("imports", "as")[r] === 1 ? `alien:${v.text("imports", "as", r)}` : "alien:";
+}
+
+/** 住在本块的一行是什么：资源的种类；没有资源的表、带一行链接或嵌入的来历 = "alien:<as>"；都不是 = null。 */
 function livingKind(v: BlockView, ix: ComponentIndex, e: number): string | null {
-  for (const c of RESOURCE_COMPONENTS) {
-    if (!hasComp(ix, c, e)) continue;
-    return c === "foreign" ? `foreign:${v.text("foreign", "as", rowOf(ix, "foreign", e))}` : c;
-  }
-  return null;
+  for (const c of RESOURCE_COMPONENTS) if (hasComp(ix, c, e)) return c;
+  return hasComp(ix, "imports", e) ? alienKindOfImport(v, rowOf(ix, "imports", e)) : null;
 }
 
 /**
- * common 里每个住在这里的 GUID 是什么（ResolveKind 的那张表）：带哪种资源类的表（外来的 = "foreign:<as>"）；不带 = "other"。占位行不算（它不住在 common）。
+ * common 里每个住在这里的 GUID 是什么（ResolveKind 的那张表）：带哪种资源类的表；不带、带一行链接或嵌入的来历 = "alien:<as>"；别的 = "other"。
+ * 占位行不算（它不住在 common）。
  * 只读的路和能改的路共用这一份（第二段乙后一半：以前两边各写一份，占位行带资源的表时两边答得不一样）。
  */
 export function commonIndex(v: BlockView): Map<string, string> {
@@ -137,7 +148,14 @@ export function commonIndex(v: BlockView): Map<string, string> {
   for (const r of v.rows("entity")) if (!v.absent(r)) map.set(v.guid(r), "other");
   for (const comp of RESOURCE_COMPONENTS) {
     const ent = v.num(comp, "entity");
-    for (const r of v.rows(comp)) if (!v.absent(ent[r])) map.set(v.guid(ent[r]), comp === "foreign" ? `foreign:${v.text("foreign", "as", r)}` : comp);
+    for (const r of v.rows(comp)) if (!v.absent(ent[r])) map.set(v.guid(ent[r]), comp);
+  }
+  const iEnt = v.num("imports", "entity");
+  for (const r of v.rows("imports")) {
+    const e = iEnt[r];
+    if (v.absent(e)) continue;
+    const g = v.guid(e), k = alienKindOfImport(v, r);
+    if (k !== null && map.get(g) === "other") map.set(g, k);   // 带着资源的表的：照资源算（链接的带内容是毛病，commonChecks 报）
   }
   return map;
 }
@@ -179,9 +197,13 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
     const res = comps.filter((c) => RESOURCE_SET.has(c));
     if (res.length > 1) push("two-resources", e, `carries ${res.join(" and ")}; an entity is at most one kind of resource`);
     if (res.length && ctx.kind !== "common") push("resource-outside-common", e, `${res.join(", ")} only lives in ${COMMON_PATH}`);
-    // 第七节第 2 条（刀 5 丙改）：位置、旋转、缩放、part、in_layer、locked、hidden 只挂在部件上，资源一样都不带
-    if (res.length) { const bad = comps.filter((c) => PART_SET.has(c)); if (bad.length) push("resource-with-part-table", e, `a ${res[0]} carries ${bad.join(", ")}; these only go on a part`); }
-    if (ctx.kind === "common" && !res.length) { const bad = comps.filter((c) => PART_SET.has(c)); if (bad.length) push("part-table-in-common", e, `carries ${bad.join(", ")} in ${COMMON_PATH}; parts live in a block of parts`); }
+    if (ctx.kind !== "common" && hasComp(ix, "imports", e)) push("imports-outside-common", e, `imports (where it came from) only lives in ${COMMON_PATH}, next to its identity`);
+    // 第七节第 2 条（刀 5 丙改）：位置、旋转、缩放、part、in_layer、locked、hidden 只挂在部件上，资源一样都不带。
+    // alien（链接、嵌入来的）也是资源，只是内容不在这一行上（第 3 集刀 1a）：同样不许带。
+    const alien = hasComp(ix, "imports", e) && alienKindOfImport(v, rowOf(ix, "imports", e)) !== null;
+    const asResource = res.length ? res[0] : alien ? "alien" : null;
+    if (asResource) { const bad = comps.filter((c) => PART_SET.has(c)); if (bad.length) push("resource-with-part-table", e, `a ${asResource} carries ${bad.join(", ")}; these only go on a part`); }
+    if (ctx.kind === "common" && !asResource) { const bad = comps.filter((c) => PART_SET.has(c)); if (bad.length) push("part-table-in-common", e, `carries ${bad.join(", ")} in ${COMMON_PATH}; parts live in a block of parts`); }
     if (ctx.kind === "parts" && !res.length && !hasComp(ix, "part", e)) push("not-a-part", e, `lives in this block of parts but is not a part (no part row); everything living here is a part`);
     const isDef = hasComp(ix, "definition", e);
     for (const c of ON_DEFINITION_ONLY) if (hasComp(ix, c, e) && !isDef) push("on-definition-only", e, `${c} only goes on a definition`);
@@ -196,7 +218,8 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
   const kindOfRow = (e: number): string | null => v.absent(e) ? ctx.resolve(v.guid(e)) : (livingKind(v, ix, e) ?? "other");
   const fits = (want: readonly string[], e: number): boolean => {
     if (v.absent(e)) return want.includes(ctx.resolve(v.guid(e))!);
-    return want.some((w) => w.startsWith("foreign:") ? hasComp(ix, "foreign", e) && `foreign:${v.text("foreign", "as", rowOf(ix, "foreign", e))}` === w : hasComp(ix, w, e));
+    const alien = hasComp(ix, "imports", e) ? alienKindOfImport(v, rowOf(ix, "imports", e)) : null;
+    return want.some((w) => w.startsWith("alien:") ? alien === w && !RESOURCE_COMPONENTS.some((c) => hasComp(ix, c, e)) : hasComp(ix, w, e));
   };
   for (const rc of REF_COLS) {
     const want = REF_TARGETS[`${rc.table}.${rc.col}`];
@@ -264,11 +287,7 @@ function commonChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIss
     if (v.absent(t) || !hasComp(ix, "definition", t)) continue;   // 指着的不是本块的定义：target-kind 报
     if (!hasComp(ix, "part_block", t) || hasComp(ix, "lives_in", t)) push("lives-in-target", e, `lives_in points at ${v.guid(t)}, which does not store parts of its own (it has no part_block); only one level is allowed`);
   }
-  const fEnt = v.num("foreign", "entity");
-  for (const r of v.rows("foreign")) {
-    const a = v.text("foreign", "as", r);
-    if (!(FOREIGN_AS as readonly string[]).includes(a)) push("foreign-as", fEnt[r], `foreign.as "${a}" is not one of ${FOREIGN_AS.join(", ")}`);
-  }
+  importChecks(v, ix, push);
   const xEnt = v.num("external_file", "entity");
   for (const r of v.rows("external_file")) {
     const p = v.text("external_file", "path", r), bad = externalPathProblem(p);
@@ -286,6 +305,37 @@ function commonChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIss
       if (was !== undefined && !bad) push("file-path", e, `${comp}.file "${p}" is also the file of ${v.guid(was)}`);
       else seen.set(p, e);
     }
+  }
+}
+
+/**
+ * 来历表（契约第十一节第 3、4、8 条；施工单第十七节 Q1、Q9）：
+ * · how 是 link / embed / append 之一；
+ * · 哪几栏写不写跟着 how：link 写 file、as，不写 stamp、seal；embed 写 file、as、stamp、seal；append 不写 as、stamp、seal，file 可写可不写
+ *   （同一份文件里抄出来的没有 file）；
+ * · as 是 definition / material / texture 之一；
+ * · link、embed 的这边没有内容：不带资源的表；append 的就是自己的东西：带一种资源的表；
+ * · embed 的内容在口岸里（刀 1c 建口岸块）；现在口岸还没有，写着嵌入就是「口岸里没有内容」。
+ * 同一个身份两行来历归 duplicate-component；file 指着的不是外面的文件归 target-kind。
+ */
+function importChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
+  const ent = v.num("imports", "entity"), fHas = v.has("imports", "file"), aHas = v.has("imports", "as"), stHas = v.has("imports", "stamp"), seHas = v.has("imports", "seal");
+  for (const r of v.rows("imports")) {
+    const e = ent[r], how = v.text("imports", "how", r);
+    if (!(TAKE_MODES as readonly string[]).includes(how)) { push("import-how", e, `imports.how "${how}" is not one of ${TAKE_MODES.join(", ")}`); continue; }
+    const want: Record<"file" | "as" | "stamp" | "seal", boolean | null> = how === "link" ? { file: true, as: true, stamp: false, seal: false }
+      : how === "embed" ? { file: true, as: true, stamp: true, seal: true } : { file: null, as: false, stamp: false, seal: false };
+    const got = { file: fHas[r] === 1, as: aHas[r] === 1, stamp: stHas[r] === 1, seal: seHas[r] === 1 };
+    for (const k of ["file", "as", "stamp", "seal"] as const) {
+      if (want[k] === null || want[k] === got[k]) continue;
+      push("import-columns", e, want[k] ? `a ${how} row needs imports.${k}` : `a ${how} row does not write imports.${k}`);
+    }
+    if (got.as) { const a = v.text("imports", "as", r); if (!(ALIEN_AS as readonly string[]).includes(a)) push("alien-as", e, `imports.as "${a}" is not one of ${ALIEN_AS.join(", ")}`); }
+    if (v.absent(e)) continue;   // 挂在占位行上：absent-with-components 已经报了
+    const res = RESOURCE_COMPONENTS.filter((c) => hasComp(ix, c, e));
+    if (how === "append" && !res.length) push("import-role", e, "an append row is one's own resource with a note of where it came from, but this entity carries no resource table");
+    if (how !== "append" && res.length) push("import-role", e, `a ${how} row has no content in this block (it lives ${how === "link" ? "in the other file" : "in an embed block"}), but this entity carries ${res.join(", ")}`);
+    if (how === "embed") push("embed-without-content", e, "imports says embed, but there is no content for it in an embed block");
   }
 }
 
@@ -421,9 +471,10 @@ export interface OrphanAnswer {
 
 /**
  * 孤儿 = 从带 scene 的定义和素材架上的东西出发，顺着程序认识的每一种引用都走不到的资源（第七节第 7 条）。
- * 走的引用：common 里每一张表的引用列（材质用的贴图、贴图的排法、外来的资源指着的外面的文件、lives_in……），
+ * 走的引用：common 里每一张表的引用列（材质用的贴图、贴图的排法、来历指着的外面的文件、lives_in……），
  * 一个定义里面的部件摆着谁、在哪一层（parts：各块存部件的块的 blockLinks），一个定义的几何用着的 GUID（geometryUses：定义 → 它几何那一块的 outgoing）。
- * copied_from 不是引用（只是一栏 GUID），不算用着；人的引用不算。外面的文件（external_file）不是资源，走不到也报，人自己清。
+ * 来历表的 remote_guid 不是引用（只是一栏 GUID），不算用着（以前的 copied_from 同样）；人的引用不算。外面的文件（external_file）不是资源，走不到也报，人自己清。
+ * alien 没人用、也没上架 = 孤儿，种类报 "alien"（定稿 3.7）。
  */
 export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>, geometryUses: ReadonlyMap<string, ReadonlySet<string>>): Orphan[] {
   const ix = componentIndex(common);
@@ -447,7 +498,7 @@ export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>, geom
     const k = livingKind(common, ix, e) ?? (hasComp(ix, "external_file", e) ? "external_file" : null);
     if (k === null) continue;
     const g = common.guid(e);
-    if (!seen.has(g)) out.push({ guid: g, kind: k.startsWith("foreign:") ? "foreign" : k });
+    if (!seen.has(g)) out.push({ guid: g, kind: k.startsWith("alien:") ? "alien" : k });
   }
   return out.sort((a, b) => (a.guid < b.guid ? -1 : a.guid > b.guid ? 1 : 0));
 }

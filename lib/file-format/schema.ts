@@ -59,8 +59,12 @@ export const ENTITY_TABLE: SchemaTable = Object.freeze({ name: "entity", guid: t
  * 刀 5 丙（edited by Claude Opus 5.5 2026-11-17；施工单第四十五节第 3 条）：in_layer、locked、hidden 和位置一样，资源带了也算毛病；以前另有一份只含位置的名单，并掉了。
  */
 export const PART_COMPONENTS = Object.freeze(["part", "position", "rotation", "scale", "in_layer", "locked", "hidden"] as const);
-/** 资源类的（第七节第 1 条）：一个身份最多带一种，只在 common。script 这一刀不建。 */
-export const RESOURCE_COMPONENTS = Object.freeze(["definition", "material", "layer", "texture", "uv_layout", "foreign"] as const);
+/**
+ * 资源类的（第七节第 1 条）：一个身份最多带一种，只在 common。script 这一刀不建。
+ * 第 3 集刀 1a（edited by Claude Opus 5.5 2026-11-18；契约第十一节第 3 条）：foreign 拿掉。从别处来的东西（alien）不带资源的表，
+ * 只带一行来历（imports，how = link / embed）；追加来的就是普通的自己的资源，多一行来历。来历表不算资源（追加的带着它也只是一种资源）。
+ */
+export const RESOURCE_COMPONENTS = Object.freeze(["definition", "material", "layer", "texture", "uv_layout"] as const);
 /** 只挂在定义上（第七节第 5 条）。 */
 export const ON_DEFINITION_ONLY = Object.freeze(["part_block", "lives_in", "scene"] as const);
 
@@ -104,9 +108,18 @@ export const COMPONENT_TABLES: readonly SchemaTable[] = Object.freeze([
     { name: "fit", type: "text" },
     { name: "freed", type: "ints", unit: "1 cell" },
   ]),
-  comp("foreign", [{ name: "link", type: "i32", ref: "entity" }, { name: "remote_guid", type: "guid" }, { name: "as", type: "text" }]),   // 列名 guid 只留给这一行自己的身份，当数据存着的 GUID 另起名字（施工单第四十四节）
+  // 来历表（契约第十一节第 3 条，取代 foreign 和 copied_from）：这边是谁（entity）；哪份文件（file，指着带 external_file 的那一行；同一份文件里抄的没有）；
+  // 那边的 GUID（remote_guid：列名 guid 只留给这一行自己的身份，施工单第四十四节）；怎么拿的（how）；当什么用（as，链接和嵌入写）；
+  // 带进来时那边的戳和这一份的封条（stamp、seal，只有嵌入写）。
+  comp("imports", [
+    { name: "file", type: "i32", ref: "entity", optional: true },
+    { name: "remote_guid", type: "guid" },
+    { name: "how", type: "text" },
+    { name: "as", type: "text", optional: true },
+    { name: "stamp", type: "text", optional: true },
+    { name: "seal", type: "text", optional: true },
+  ]),
   comp("external_file", [{ name: "path", type: "text" }]),
-  comp("copied_from", [{ name: "source_guid", type: "guid" }]),   // 同上（第四十四节）
   comp("shelf_folder", [{ name: "parent_folder", type: "i32", ref: "entity", optional: true }]),
   comp("shelf_item", [
     { name: "kind", type: "text" },
@@ -120,29 +133,30 @@ export const COMPONENT_TABLES: readonly SchemaTable[] = Object.freeze([
 export const BLOCK_TABLES: readonly SchemaTable[] = Object.freeze([ENTITY_TABLE, ...COMPONENT_TABLES]);
 
 /**
- * 引用列指着的东西该是什么（第七节第 3 条等）：可以是哪几种。"foreign:<as>" = as 是那一种的外来的资源。
+ * 引用列指着的东西该是什么（第七节第 3 条等）：可以是哪几种。"alien:<as>" = 从别处来的、as 是那一种（链接的、嵌入的；第 3 集刀 1a 起，以前叫 foreign:<as>）。
+ * 追加来的就是自己的资源，按它自己的资源表算。
  * 指着不是资源的表（文件夹、外面的文件）的，看那个身份带不带那张表。
- * 第七节第 8 条（刀 5 丙，施工单第四十五节第 1 条）：用定义、材质、贴图的地方都收 as 对得上的外来的资源（部件摆的定义、材质用的贴图；
- * 材质槽在 GEOMETRY_REF_TARGETS）。part.in、lives_in 说的是住在本文件哪个定义里，不是用它，只收本文件的定义。
+ * 第七节第 8 条（刀 5 丙，施工单第四十五节第 1 条；契约第十一节第 8 条）：用定义、材质、贴图的地方三种拿法都收（部件摆的定义、材质用的贴图；
+ * 材质槽在 GEOMETRY_REF_TARGETS）。part.in、lives_in 说的是住在本文件哪个定义里，不是用它，只收本文件自己的定义（追加来的算自己的）。
  */
 export const REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   "part.in": Object.freeze(["definition"]),
-  "part.of": Object.freeze(["definition", "foreign:definition"]),
+  "part.of": Object.freeze(["definition", "alien:definition"]),
   "lives_in.block": Object.freeze(["definition"]),
   "in_layer.layer": Object.freeze(["layer"]),
-  "material.color_texture": Object.freeze(["texture", "foreign:texture"]),
+  "material.color_texture": Object.freeze(["texture", "alien:texture"]),
   "texture.uv_layout": Object.freeze(["uv_layout"]),
-  "foreign.link": Object.freeze(["external_file"]),
+  "imports.file": Object.freeze(["external_file"]),
   "shelf_folder.parent_folder": Object.freeze(["shelf_folder"]),
   "shelf_item.folder": Object.freeze(["shelf_folder"]),
 });
 
 /**
  * 几何的块里程序的 `<T>.guid` 数组指着的东西该是什么（第七节第 8 条；刀 5 丙，edited by Claude Opus 5.5 2026-11-17）：key 是 T。
- * 材质槽收材质和 as 是材质的外来的资源；排法的槽收排法。不在这里的 `<T>.guid` 不查种类。断的（common 里没有这个 GUID）不是问题。
+ * 材质槽收材质和 as 是材质的 alien；排法的槽收排法。不在这里的 `<T>.guid` 不查种类。断的（common 里没有这个 GUID）不是问题。
  */
 export const GEOMETRY_REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  material_slot: Object.freeze(["material", "foreign:material"]),
+  material_slot: Object.freeze(["material", "alien:material"]),
   layout_slot: Object.freeze(["uv_layout"]),
 });
 
@@ -150,8 +164,10 @@ export const GEOMETRY_REF_TARGETS: Readonly<Record<string, readonly string[]>> =
 export const GEOMETRY_KINDS = Object.freeze(["mesh", "brep"] as const);
 /** definition.kind 的名字：有几何的那几种 + 空的（第四节：多一种 empty；空的定义没有 file）。实例群还没有代码。 */
 export const DEFINITION_KINDS = Object.freeze(["empty", ...GEOMETRY_KINDS] as const);
-/** foreign.as 的名字（第三节：写明它是定义、材质还是贴图）。 */
-export const FOREIGN_AS = Object.freeze(["definition", "material", "texture"] as const);
+/** imports.as 的名字（契约第十一节第 3 条：当定义、材质还是贴图用）。 */
+export const ALIEN_AS = Object.freeze(["definition", "material", "texture"] as const);
+/** imports.how 的名字（契约第十一节第 3 条）：链接、嵌入、追加。 */
+export const TAKE_MODES = Object.freeze(["link", "embed", "append"] as const);
 
 /** 这几张表只挂在有几何的定义上（第七节第 6 条）：程序定的定义属性，部件不能盖。 */
 export const ON_GEOMETRY_ONLY = Object.freeze(["mirror", "smooth_default"] as const);

@@ -133,7 +133,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
   it("#26 零行的表不写进文件；读回来是空的", async () => {
     const { bytes, scene2 } = await base();
     const c = await open(bytes);
-    for (const n of await names(c, "common")) assert(!/^(mirror|smooth_default|shelf_folder|shelf_item|uv_layout|part|position|foreign|external_file)\./.test(n), `common has ${n}`);
+    for (const n of await names(c, "common")) assert(!/^(mirror|smooth_default|shelf_folder|shelf_item|uv_layout|part|position|imports|external_file)\./.test(n), `common has ${n}`);
     for (const n of await names(c, partsBlock(scene2))) assert(!/^(hidden|scale|rotation|in_layer|name)\./.test(n), `scene2 has ${n}`);
     await c.loadAll();
     for (const t of ["mirror", "smooth_default", "shelf_item", "uv_layout"]) eq(c.table("common", t).count, 0, t);
@@ -186,8 +186,10 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
 
   it("#28 契约的号比自己新 → 明说打不开", async () => {
     const { bytes } = await base();
-    await throws(async () => open(await manifestEdit(bytes, (j) => { j.contract = 5; })), /contract 5, newer than this program/, "newer contract");
-    await throws(async () => open(await manifestEdit(bytes, (j) => { j.contract = 3; })), /contract 3; this program reads contract 4 only/, "older contract (the tree contract of draft 3)");
+    await throws(async () => open(await manifestEdit(bytes, (j) => { j.contract = 6; })), /contract 6, newer than this program/, "newer contract");
+    await throws(async () => open(await manifestEdit(bytes, (j) => { j.contract = 3; })), /contract 3; this program reads contract 5 only/, "older contract (the tree contract of draft 3)");
+    // 第 3 集刀 1a：契约 4（foreign / copied_from 那一版）不留读的路（施工单第十七节 Q10）
+    await throws(async () => open(await manifestEdit(bytes, (j) => { j.contract = 4; })), /contract 4; this program reads contract 5 only/, "contract 4 (foreign and copied_from) is not read any more");
     await throws(async () => open(await rezip(bytes, (m) => m.delete(MANIFEST_PATH))), /no manifest\.json/, "no manifest");
   });
 
@@ -455,8 +457,8 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       ["定义带了部件行", (S, s) => { const e = rowOf(S.c, "common", S.geo); S.c.table("common", "part").addRow(s, { entity: e, in: e, of: e }); return S.geo; }, "resource-with-part-table"],
       ["材质挂在层上（刀 5 丙）", (S, s) => { S.c.table("common", "in_layer").addRow(s, { entity: rowOf(S.c, "common", S.mat), layer: rowOf(S.c, "common", S.layer) }); return S.mat; }, "resource-with-part-table"],
       ["定义锁着（刀 5 丙）", (S, s) => { S.c.table("common", "locked").addRow(s, { entity: rowOf(S.c, "common", S.geo) }); return S.geo; }, "resource-with-part-table"],
-      ["外来的资源藏着（刀 5 丙）", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); const f = S.mint(); addEntity(S.c, s, "common", f, { foreign: { link: xr, remote_guid: X, as: "texture" }, hidden: {} }); return f; }, "resource-with-part-table"],
-      ["材质用的贴图是 as 为材质的外来的（刀 5 丙）", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); const f = S.mint(); addEntity(S.c, s, "common", f, { foreign: { link: xr, remote_guid: X, as: "material" } }); setCol(S.c, s, "material", S.mat, "color_texture", rowOf(S.c, "common", f)); return S.mat; }, "target-kind"],
+      ["外来的资源藏着（刀 5 丙）", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link", as: "texture" }, hidden: {} }); return f; }, "resource-with-part-table"],
+      ["材质用的贴图是 as 为材质的外来的（刀 5 丙）", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link", as: "material" } }); setCol(S.c, s, "material", S.mat, "color_texture", rowOf(S.c, "common", f)); return S.mat; }, "target-kind"],
       ["材质槽里放着层（刀 5 丙）", (S, s) => S.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(2, [S.layer], 3), livesIn: S.scene }), "target-kind"],
       ["两种资源", (S, s) => { S.c.table("common", "layer").addRow(s, { entity: rowOf(S.c, "common", S.mat), visible: 1 }); return S.mat; }, "two-resources"],
       ["定义又是层", (S, s) => { S.c.table("common", "layer").addRow(s, { entity: rowOf(S.c, "common", S.geo), visible: 1 }); return S.geo; }, "two-resources"],
@@ -475,9 +477,26 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       ["一个实体两行同一种组件", (S, s) => { S.c.table("common", "name").addRow(s, { entity: rowOf(S.c, "common", S.mat), text: "又一个" }); return S.mat; }, "duplicate-component"],
       ["部件块里住着资源", (S, s) => addPart(S.c, s, S.scene, S.empty, { layer: { visible: 1 } }).guid, "resource-outside-common"],
       ["common 里有部件的表", (S, s) => { const g = S.mint(); addEntity(S.c, s, "common", g, { hidden: {} }); return g; }, "part-table-in-common"],
-      ["外来的 as 不认识", (S, s) => { const f = S.mint(); const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); addEntity(S.c, s, "common", f, { foreign: { link: xr, remote_guid: X, as: "sound" } }); return f; }, "foreign-as"],
-      ["外来的 link 指着材质", (S, s) => { const f = S.mint(); addEntity(S.c, s, "common", f, { foreign: { link: rowOf(S.c, "common", S.mat), remote_guid: X, as: "material" } }); return f; }, "target-kind"],
-      ["外面的文件往上走", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "../other/a.catsup" } }); return x; }, "external-path"],
+      ["外来的 as 不认识", (S, s) => { const f = S.mint(); const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link", as: "sound" } }); return f; }, "alien-as"],
+      ["外来的 link 指着材质", (S, s) => { const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { file: rowOf(S.c, "common", S.mat), remote_guid: X, how: "link", as: "material" } }); return f; }, "target-kind"],
+      ["外面的文件中间有 ..（第 3 集刀 1a：只许在最前面）", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "lib/../a.catsup" } }); return x; }, "external-path"],
+      ["外面的文件只有 ..", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "../.." } }); return x; }, "external-path"],
+      ["外面的文件有 . 段", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "../lib/./a.catsup" } }); return x; }, "external-path"],
+      ["外面的文件 .. 后面带盘符", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "../C:/a.catsup" } }); return x; }, "external-path"],
+      ["外面的文件从根起", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "/lib/a.catsup" } }); return x; }, "external-path"],
+      // 来历表（第 3 集刀 1a，契约第十一节第 3、8 条；施工单第十七节 Q1、Q9）
+      ["来历的 how 不认识", (S, s) => { const f = S.mint(); const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "borrow", as: "material" } }); return f; }, "import-how"],
+      ["链接没写 as", (S, s) => { const f = S.mint(); const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link" } }); return f; }, "import-columns"],
+      ["链接没写 file", (S, s) => { const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { remote_guid: X, how: "link", as: "material" } }); return f; }, "import-columns"],
+      ["链接写了戳", (S, s) => { const f = S.mint(); const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link", as: "material", stamp: "z:00000000:1" } }); return f; }, "import-columns"],
+      ["追加写了 as", (S, s) => { S.c.table("common", "imports").addRow(s, { entity: rowOf(S.c, "common", S.mat), remote_guid: X, how: "append", as: "material" }); return S.mat; }, "import-columns"],
+      ["追加写了封条", (S, s) => { S.c.table("common", "imports").addRow(s, { entity: rowOf(S.c, "common", S.mat), remote_guid: X, how: "append", seal: "z:00000000:1" }); return S.mat; }, "import-columns"],
+      ["嵌入没写戳和封条", (S, s) => { const f = S.mint(); const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "embed", as: "material" } }); return f; }, "import-columns"],
+      ["嵌入的口岸里没有内容（口岸块是刀 1c）", (S, s) => { const f = S.mint(); const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "embed", as: "material", stamp: "z:00000000:1", seal: "z:00000000:1" } }); return f; }, "embed-without-content"],
+      ["追加的不带资源的表", (S, s) => { const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { remote_guid: X, how: "append" } }); return f; }, "import-role"],
+      ["链接的这边带着内容", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); S.c.table("common", "imports").addRow(s, { entity: rowOf(S.c, "common", S.mat), file: xr, remote_guid: X, how: "link", as: "material" }); return S.mat; }, "import-role"],
+      ["来历挂在部件上", (S, s) => addPart(S.c, s, S.scene, S.empty, { imports: { remote_guid: X, how: "append" } }).guid, "imports-outside-common"],
+      ["材质槽里放着 as 是贴图的链接", (S, s) => { const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: X, how: "link", as: "texture" } }); return S.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(2, [f], 3), livesIn: S.scene }); }, "target-kind"],
       ["外面的文件带盘符", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "C:/a.catsup" } }); return x; }, "external-path"],
       ["外面的文件是网址", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "https:/x.org/a.catsup" } }); return x; }, "external-path"],
     ];
@@ -500,12 +519,18 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const S4 = sample();
     step(S4.c, "fine", (s) => {
       const xr = addEntity(S4.c, s, "common", S4.mint(), { external_file: { path: "lib/sub dir/中文.catsup" } });
-      for (const as of ["definition", "material", "texture"]) addEntity(S4.c, s, "common", S4.mint(), { foreign: { link: xr, remote_guid: X, as } });
+      for (const as of ["definition", "material", "texture"]) addEntity(S4.c, s, "common", S4.mint(), { imports: { file: xr, remote_guid: X, how: "link", as } });
       // 刀 5 丙：材质用 as 是贴图的外来的、材质槽里放 as 是材质的外来的，都合规矩（#106 细查）
-      const ft = S4.mint(); addEntity(S4.c, s, "common", ft, { foreign: { link: xr, remote_guid: X, as: "texture" } });
-      const fm = S4.mint(); addEntity(S4.c, s, "common", fm, { foreign: { link: xr, remote_guid: X, as: "material" } });
+      const ft = S4.mint(); addEntity(S4.c, s, "common", ft, { imports: { file: xr, remote_guid: X, how: "link", as: "texture" } });
+      const fm = S4.mint(); addEntity(S4.c, s, "common", fm, { imports: { file: xr, remote_guid: X, how: "link", as: "material" } });
       setCol(S4.c, s, "material", S4.mat, "color_texture", rowOf(S4.c, "common", ft));
       S4.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(2, [fm], 4), livesIn: S4.scene });
+      // 第 3 集刀 1a：地址最前面可以有 ..；同一份文件里抄出来的（追加、没有 file）；从别处追加来的（有 file）；部件摆追加来的定义；货架摆链接来的
+      for (const p of ["../lib/a.catsup", "../../共用/零件 库/螺丝.catsup", "../a.catsup"]) addEntity(S4.c, s, "common", S4.mint(), { external_file: { path: p } });
+      S4.c.table("common", "imports").addRow(s, { entity: rowOf(S4.c, "common", S4.geo2), remote_guid: S4.geo, how: "append" });
+      S4.c.table("common", "imports").addRow(s, { entity: rowOf(S4.c, "common", S4.mat), file: xr, remote_guid: X, how: "append" });
+      addPart(S4.c, s, S4.scene, S4.geo2);
+      addEntity(S4.c, s, "common", S4.mint(), { shelf_item: { kind: "material", target: rowOf(S4.c, "common", fm), order: 0 } });
     });
     eq(S4.c.check().length, 0, codes(S4.c.check()));
   });
@@ -1360,29 +1385,33 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
 
   // ───────────── 刀 5 乙新加：契约第四稿第三、七节，施工单第四十节 102–105 ─────────────
 
-  it("#102（刀 5 乙新加，第七节第 7 条）孤儿 = 从入口和素材架出发、顺着程序认识的引用走不到的资源；copied_from 不算用着；名单不全 = 答不了；锁着读名单和装进来答的一样", async () => {
+  it("#102（刀 5 乙新加，第七节第 7 条）孤儿 = 从入口和素材架出发、顺着程序认识的引用走不到的资源；追加的来历（以前的 copied_from）不算用着；货架摆着的外来的算用着；名单不全 = 答不了；锁着读名单和装进来答的一样", async () => {
     const S = sample();
     const want: string[] = [];
-    let shelved = "";
+    let shelved = "", shelvedAlien = "";
     step(S.c, "extras", (s) => {
       const tex2 = S.c.addTexture(s, { value: "color", content: "paint", media_type: "image/png", ext: "png", bytes: new Uint8Array([137, 80, 78, 71, 7]) });
       const mat2 = S.mint(); addEntity(S.c, s, "common", mat2, { material: { color: [1, 0, 0], color_texture: rowOf(S.c, "common", tex2) } });
       const x = S.mint(), xr = addEntity(S.c, s, "common", x, { external_file: { path: "lib/a.catsup" } });
-      const f = S.mint(); addEntity(S.c, s, "common", f, { foreign: { link: xr, remote_guid: "eeeeeeee-0000-4000-8000-000000000002", as: "material" } });
+      const f = S.mint(); addEntity(S.c, s, "common", f, { imports: { file: xr, remote_guid: "eeeeeeee-0000-4000-8000-000000000002", how: "link", as: "material" } });
       const loose = S.c.addDefinition(s, { kind: "empty", livesIn: S.scene });
       const inner = S.c.addDefinition(s, { kind: "empty", livesIn: S.scene });
       addPart(S.c, s, loose, inner);   // 只在一个孤儿里面摆着 = 也是孤儿
       shelved = S.c.addDefinition(s, { kind: "empty", livesIn: S.scene });
       addEntity(S.c, s, "common", S.mint(), { shelf_item: { kind: "object", target: rowOf(S.c, "common", shelved), order: 0 } });
       const mat3 = S.mint(); addEntity(S.c, s, "common", mat3, { material: { color: [0, 1, 0] } });
-      S.c.table("common", "copied_from").addRow(s, { entity: rowOf(S.c, "common", S.geo), source_guid: mat3 });   // 只是一栏 GUID，不救 mat3
+      S.c.table("common", "imports").addRow(s, { entity: rowOf(S.c, "common", S.geo), remote_guid: mat3, how: "append" });   // 只是一栏 GUID，不救 mat3
       const layer2 = S.mint(); addEntity(S.c, s, "common", layer2, { layer: { visible: 1 } });
-      want.push(`texture ${tex2}`, `material ${mat2}`, `external_file ${x}`, `foreign ${f}`, `definition ${loose}`, `definition ${inner}`, `material ${mat3}`, `layer ${layer2}`);
+      // 第 3 集刀 1a：货架摆着的外来的（链接来的材质）= 用着；它的外面的文件也走得到
+      const x2r = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "../共用/b.catsup" } });
+      shelvedAlien = S.mint(); addEntity(S.c, s, "common", shelvedAlien, { imports: { file: x2r, remote_guid: "eeeeeeee-0000-4000-8000-000000000003", how: "link", as: "material" } });
+      addEntity(S.c, s, "common", S.mint(), { shelf_item: { kind: "material", target: rowOf(S.c, "common", shelvedAlien), order: 1 } });
+      want.push(`texture ${tex2}`, `material ${mat2}`, `external_file ${x}`, `alien ${f}`, `definition ${loose}`, `definition ${inner}`, `material ${mat3}`, `layer ${layer2}`);
     });
     const list = (a: { complete: boolean; orphans: readonly { guid: string; kind: string }[] }) => { assert(a.complete, "complete"); return JSON.stringify(a.orphans.map((o) => `${o.kind} ${o.guid}`).sort()); };
     const expected = JSON.stringify(want.sort());
     eq(list(S.c.orphans()), expected, "built in memory");
-    assert(!expected.includes(S.mat) && !expected.includes(S.tex) && !expected.includes(shelved), "reached through the geometry, through a material, from the shelf");
+    assert(!expected.includes(S.mat) && !expected.includes(S.tex) && !expected.includes(shelved) && !expected.includes(shelvedAlien), "reached through the geometry, through a material, from the shelf (an alien too)");
     const bytes = await saved(S.c);
     const c = await open(bytes);
     eq(JSON.stringify(c.orphans()), JSON.stringify({ complete: false, orphans: [] }), "nothing scanned: cannot tell");
@@ -1394,32 +1423,32 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(list(c.orphans()), expected, "everything loaded");
   });
 
-  it("#103（刀 5 乙新加，第三节）外面的文件、外来的资源、copied_from：存了读回逐格一样；部件可以摆外来的定义，摆外来的材质 = 报", async () => {
+  it("#103（刀 5 乙新加，第三节；第 3 集刀 1a 换成来历表）外面的文件、链接来的资源、追加的来历：存了读回逐格一样；部件可以摆外来的定义，摆外来的材质 = 报", async () => {
     const R1 = "eeeeeeee-0000-4000-8000-000000000011", R2 = "eeeeeeee-0000-4000-8000-000000000012";
     const S = sample();
     let x = "", fd = "", fm = "";
-    step(S.c, "foreign", (s) => {
+    step(S.c, "aliens", (s) => {
       x = S.mint(); const xr = addEntity(S.c, s, "common", x, { external_file: { path: "lib/零件 库/螺丝.catsup" } });
-      fd = S.mint(); addEntity(S.c, s, "common", fd, { foreign: { link: xr, remote_guid: R1, as: "definition" }, name: { text: "螺丝" } });
-      fm = S.mint(); addEntity(S.c, s, "common", fm, { foreign: { link: xr, remote_guid: R2, as: "material" } });
-      S.c.table("common", "copied_from").addRow(s, { entity: rowOf(S.c, "common", S.geo2), source_guid: R1 });
+      fd = S.mint(); addEntity(S.c, s, "common", fd, { imports: { file: xr, remote_guid: R1, how: "link", as: "definition" }, name: { text: "螺丝" } });
+      fm = S.mint(); addEntity(S.c, s, "common", fm, { imports: { file: xr, remote_guid: R2, how: "link", as: "material" } });
+      S.c.table("common", "imports").addRow(s, { entity: rowOf(S.c, "common", S.geo2), remote_guid: R1, how: "append" });
       addPart(S.c, s, S.scene, fd, { position: { xyz: [9, 9, 9] } });
     });
     eq(S.c.check().length, 0, codes(S.c.check()));
     const c2 = await open(await saved(S.c));
     eq(await canon(c2), await canon(S.c));
     await c2.load("common");
-    const ft = c2.table("common", "foreign"), fe = ft.col("entity");
+    const ft = c2.table("common", "imports"), fe = ft.col("entity"), fh = ft.has("file"), ah = ft.has("as");
     const got = [];
-    for (let r = 0; r < ft.end; r++) if (ft.alive(r)) got.push(`${c2.table("common", "entity").guid(fe[r])} ${ft.guidAt("remote_guid", r)} ${ft.text("as", r)}`);
-    eq(JSON.stringify(got.sort()), JSON.stringify([`${fd} ${R1} definition`, `${fm} ${R2} material`].sort()));
+    for (let r = 0; r < ft.end; r++) if (ft.alive(r)) got.push(`${c2.table("common", "entity").guid(fe[r])} ${ft.guidAt("remote_guid", r)} ${ft.text("how", r)} ${ah[r] ? ft.text("as", r) : "-"} ${fh[r] ? "file" : "-"}`);
+    eq(JSON.stringify(got.sort()), JSON.stringify([`${fd} ${R1} link definition file`, `${fm} ${R2} link material file`, `${S.geo2} ${R1} append - -`].sort()));
     await c2.scanUses();
-    eq(JSON.stringify(c2.orphans().orphans.map((o) => o.guid)), JSON.stringify([fm]), "the placed foreign definition and its file are reached; the foreign material is not");
+    eq(JSON.stringify(c2.orphans().orphans.map((o) => o.guid)), JSON.stringify([fm]), "the placed alien definition and its file are reached; the alien material is not");
     const B = sample(opts({ devChecks: false }));
     let g = "";
-    step(B.c, "of a foreign material", (s) => {
+    step(B.c, "of an alien material", (s) => {
       const xr = addEntity(B.c, s, "common", B.mint(), { external_file: { path: "lib/a.catsup" } });
-      const m = B.mint(); addEntity(B.c, s, "common", m, { foreign: { link: xr, remote_guid: R2, as: "material" } });
+      const m = B.mint(); addEntity(B.c, s, "common", m, { imports: { file: xr, remote_guid: R2, how: "link", as: "material" } });
       g = addPart(B.c, s, B.scene, m).guid;
     });
     assert(issueOn(B.c.check(), "target-kind", g), codes(B.c.check()));
@@ -1477,11 +1506,11 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     // 合规矩：部件摆外来的定义、材质槽里放外来的材质、材质用外来的贴图（两份文件共用一张贴图就是这样）
     const S = sample();
     let fd = "", fm = "", ft = "", x = "", mat2 = "", g = "";
-    step(S.c, "foreign uses", (s) => {
+    step(S.c, "alien uses", (s) => {
       x = S.mint(); const xr = addEntity(S.c, s, "common", x, { external_file: { path: "lib/共用.catsup" } });
-      fd = S.mint(); addEntity(S.c, s, "common", fd, { foreign: { link: xr, remote_guid: R, as: "definition" } });
-      fm = S.mint(); addEntity(S.c, s, "common", fm, { foreign: { link: xr, remote_guid: R, as: "material" } });
-      ft = S.mint(); addEntity(S.c, s, "common", ft, { foreign: { link: xr, remote_guid: R, as: "texture" } });
+      fd = S.mint(); addEntity(S.c, s, "common", fd, { imports: { file: xr, remote_guid: R, how: "link", as: "definition" } });
+      fm = S.mint(); addEntity(S.c, s, "common", fm, { imports: { file: xr, remote_guid: R, how: "link", as: "material" } });
+      ft = S.mint(); addEntity(S.c, s, "common", ft, { imports: { file: xr, remote_guid: R, how: "link", as: "texture" } });
       mat2 = S.mint(); addEntity(S.c, s, "common", mat2, { material: { color: [1, 1, 1], color_texture: rowOf(S.c, "common", ft) } });
       g = S.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(4, [fm, mat2], 5), livesIn: S.scene });
       addPart(S.c, s, S.scene, fd);
@@ -1497,14 +1526,14 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     await c2.loadAll();
     eq(c2.check().length, 0, codes(c2.check()));
     await c2.scanUses();
-    eq(JSON.stringify(c2.orphans()), JSON.stringify({ complete: true, orphans: [] }), "the foreign ones are reached through their uses, and so is the file they come from");
+    eq(JSON.stringify(c2.orphans()), JSON.stringify({ complete: true, orphans: [] }), "the aliens are reached through their uses, and so is the file they come from");
     // 不合规矩：as 对不上 / 指着别的种类，每一处一条，说是谁
     const B = sample(opts({ devChecks: false }));
     let bm = "", bg = "", bl = "";
     step(B.c, "wrong kinds", (s) => {
       const xr = addEntity(B.c, s, "common", B.mint(), { external_file: { path: "lib/a.catsup" } });
-      const asMat = B.mint(); addEntity(B.c, s, "common", asMat, { foreign: { link: xr, remote_guid: R, as: "material" } });
-      const asTex = B.mint(); addEntity(B.c, s, "common", asTex, { foreign: { link: xr, remote_guid: R, as: "texture" } });
+      const asMat = B.mint(); addEntity(B.c, s, "common", asMat, { imports: { file: xr, remote_guid: R, how: "link", as: "material" } });
+      const asTex = B.mint(); addEntity(B.c, s, "common", asTex, { imports: { file: xr, remote_guid: R, how: "link", as: "texture" } });
       bm = B.mint(); addEntity(B.c, s, "common", bm, { material: { color: [0, 0, 0], color_texture: rowOf(B.c, "common", asMat) } });   // 材质用的贴图 → as 是材质
       const lay = editSafetensors(makeGeometryBlock(3, [asTex, B.layer, B.mat], 2), (t) => { t.set("layout_slot.guid", { dtype: "U8", shape: [1, 16], data: guidBytes(B.mat) }); });   // 排法的槽 → 材质
       bg = B.c.addDefinition(s, { kind: "mesh", geometry: lay, livesIn: B.scene });   // 材质槽 → as 是贴图、→ 层；第三格是真材质，不报

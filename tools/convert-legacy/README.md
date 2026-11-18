@@ -1,6 +1,6 @@
 # tools/convert-legacy —— 老 .catsup / .glb → 契约第四稿的工程文件
 
-> as-of 2026-11-18 · created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）· 第二段丙（2026-11-17，Claude Opus 5.5）整份改到第三稿 + 新库 · 刀 5 丁（2026-11-18，Claude Opus 5.5）改到第四稿（`ai-docs/20261117-file-contract-draft4.md`，施工单第四十六节）
+> as-of 2026-11-18 · created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）· 第二段丙（2026-11-17，Claude Opus 5.5）整份改到第三稿 + 新库 · 刀 5 丁（2026-11-18，Claude Opus 5.5）改到第四稿（`ai-docs/20261117-file-contract-draft4.md`，施工单第四十六节） · 第 3 集刀 1a（2026-11-18，Claude Opus 5.5）契约号 5（第四稿 + 第十一节；来历表 imports 取代 foreign / copied_from）：真文件都没有外来的资源和抄来的标记，转出来的只有 manifest 里的号变了；带组的那份照旧跳过（组的写法见第十一节第 10 条，数组的名字还没定）
 
 只做转换和核对，不动 app（`src/` 一行不改）。转出来的文件是 user 的作品，不进仓，放检疫目录旁边新开的文件夹。
 

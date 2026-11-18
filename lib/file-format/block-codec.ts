@@ -83,7 +83,7 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
         putFixed(tensors, meta, `${base}.has`, specs.get(`${base}.has`)!, h, n, 1);
       }
       if (c.type === "guid") {
-        const d = new Uint8Array(n * 16);   // 声明出来的 GUID 列（foreign.remote_guid 等）照列取，不是这一行自己的身份
+        const d = new Uint8Array(n * 16);   // 声明出来的 GUID 列（imports.remote_guid 等）照列取，不是这一行自己的身份
         for (let k = 0; k < n; k++) if (!absentAt(k)) d.set(guidBytes(t.guidAt(c.name, keep[k])), k * 16);
         tensors.set(base, { dtype: "U8", shape: [n, 16], data: d });
         continue;

@@ -26,7 +26,7 @@ if (!inDir || !outDir) { console.error("usage: node tools/convert-legacy/run.ts 
 const skip = new Set((opt("skip") ?? "").split(",").filter(Boolean));
 const tankName = opt("tank");
 const SAVED_BY = `CatsUp tools/convert-legacy (app ${APP_VERSION})`;
-const CONTRACT = "契约第四稿（ai-docs/20261117-file-contract-draft4.md）";
+const CONTRACT = "契约号 5 = 第四稿 + 第十一节（ai-docs/20261117-file-contract-draft4.md；第 3 集刀 1a 起，edited by Claude Opus 5.5 2026-11-18）";
 const TODAY = "2026-11-18";
 fs.mkdirSync(outDir, { recursive: true });
 

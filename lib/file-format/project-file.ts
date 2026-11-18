@@ -401,7 +401,7 @@ export class ProjectFile {
 
   // ───────────── 引用 ─────────────
 
-  /** 一个 GUID 在 common 里是什么（带哪种资源类的表；外来的 = "foreign:<as>"；"other" = 住在 common、不是资源）。找不到 = null（断的引用，第 57 条）。 */
+  /** 一个 GUID 在 common 里是什么（带哪种资源类的表；从别处来的（链接、嵌入）= "alien:<as>"；"other" = 住在 common、不是资源）。找不到 = null（断的引用，第 57 条）。 */
   resolve(guid: string): string | null { return this._resolver()(guid); }
   /** 一个定义的部件存在哪一块：那一块所属定义的 GUID（自成一块的 = 它自己）。不是定义、没写对 = null。 */
   homeOf(definition: string): string | null { return this._homer()(definition); }

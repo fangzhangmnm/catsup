@@ -9,8 +9,9 @@
 /**
  * 契约的号。文件里写的不是它 = 明说打不开（第 28 条）。刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：第四稿的表和第三稿不通（没有树了），
  * 号跟着换成 4（第三稿的文件只在测试里有过，app 还没接这一层）。
+ * 第 3 集刀 1a（edited by Claude Opus 5.5 2026-11-18；施工单第十七节 Q10）：来历表 imports 取代 foreign 和 copied_from，号换成 5；不留读 4 的路（4 的文件只在测试里有）。
  */
-export const CONTRACT = 4;
+export const CONTRACT = 5;
 
 /** 第二节「约定」：写在清单里，读的时候和这里逐条比（第 64 条）。 */
 export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
@@ -109,14 +110,22 @@ export function pathProblem(p: string): string | null {
 }
 
 /**
- * 外面的文件的地址（external_file.path，第四稿第七节第 9 条）：相对项目文件夹写，不许往上、不许指到项目外面。
- * 条目路径的写法（相对、正斜杠、没有空段和 . / .. 段）+ 第一段里没有冒号（盘符 C:、网址的 https: 都是项目外面）。合 = null。
+ * 外面的文件的地址（external_file.path）只查写法（契约第十一节第 5 条；第 3 集刀 1a，edited by Claude Opus 5.5 2026-11-18）：
+ * 相对、正斜杠；最前面可以有几个 ..（一个往外走一层文件夹）；后面至少一段普通的，普通的段里没有空段、. 段、.. 段；
+ * 第一个普通的段里没有冒号（盘符 C:、网址的 https: 都不是相对的写法）。合 = null。
+ * 从哪儿算起（最近的项目根，没有就是这份文件所在的文件夹）、走没走出家，要知道这份文件在家里哪，归 lib/definition-graph，这里不管。
  * 和块的路径是两套规矩（不要求在 workpiece/ 下面）。
  */
 export function externalPathProblem(p: string): string | null {
-  const bad = entryPathProblem(p);
-  if (bad) return bad;
-  if (/^[^/]*:/.test(p)) return "has a colon in its first segment (a drive letter or a scheme); it must be relative to the project folder";
+  if (!p) return "empty";
+  if (p.startsWith("/") || p.includes("\\")) return "must be relative with forward slashes";
+  const segs = p.split("/");
+  let i = 0;
+  while (i < segs.length && segs[i] === "..") i++;
+  const rest = segs.slice(i);
+  if (!rest.length) return "names no file after its leading .. segments";
+  if (rest.some((s) => s === "" || s === "." || s === "..")) return "has an empty or . segment, or a .. segment that is not at the front";
+  if (rest[0].includes(":")) return "has a colon in its first segment (a drive letter or a scheme); it must be a relative address";
   return null;
 }
 

@@ -11,7 +11,7 @@
 // 每一个案子：
 //   ① 随机造一份内容（层、画、材质、贴图坐标的排法、素材架、几何的块〔直接生成数组，第十九节第 1 条〕、
 //      刀 5 乙起照契约第四稿：场景、有几何的定义、空的定义〔自成一块或住进别的定义那一块〕、部件带随机的组件和层、
-//      外面的文件和外来的资源〔刀 5 丙起材质槽、材质用的贴图也挑外来的〕、copied_from、断的引用；定义打乱排个先后，部件只摆排在前面的〔不绕圈〕），一步落定（开发模式：落定之后跑契约的自检）。
+//      外面的文件和外来的资源〔刀 5 丙起材质槽、材质用的贴图也挑外来的；第 3 集刀 1a 起是来历表的链接行，地址可以以 .. 开头，素材架也摆〕、追加的来历行、断的引用；定义打乱排个先后，部件只摆排在前面的〔不绕圈〕），一步落定（开发模式：落定之后跑契约的自检）。
 //   ② 存 → 读 → 全部装进来，按 GUID 逐格比；契约的自检、数据层的自检都干净。
 //   ③ 不装、全装各存一次 → 和原文件逐字节一样（第 63 条）。
 //   ④ 把名单读一遍得到的「谁用了谁」「谁里面摆着谁」「部件用着哪些层」= 全部装进来之后数出来的（第 72 条）。
@@ -78,9 +78,9 @@ const color = (r: Rng): number[] => [0, 1, 2].map(() => (r.chance(0.05) ? -0 : r
  */
 interface World {
   readonly c: Cartridge; readonly scenes: string[]; readonly geos: string[]; readonly texs: string[]; readonly mats: string[]; readonly layers: string[];
-  readonly order: Map<string, number>; readonly foreignDefs: string[];
+  readonly order: Map<string, number>; readonly alienDefs: string[];
   /** 刀 5 丙：as 是材质、贴图的外来的资源，材质槽、材质用的贴图可以挑它们（第七节第 8 条）。 */
-  readonly foreignMats: string[]; readonly foreignTexs: string[];
+  readonly alienMats: string[]; readonly alienTexs: string[];
 }
 
 const broken = (r: Rng, head: string): string => `${head}-0000-4000-8000-${r.int(1e9).toString(16).padStart(12, "0")}`;
@@ -88,7 +88,7 @@ const broken = (r: Rng, head: string): string => `${head}-0000-4000-8000-${r.int
 function build(r: Rng, tag: number): World {
   const mint = guidSeq(tag);
   const c = ProjectFile.create(opts({ mintGuid: mint }));
-  const w: World = { c, scenes: [], geos: [], texs: [], mats: [], layers: [], order: new Map(), foreignDefs: [], foreignMats: [], foreignTexs: [] };
+  const w: World = { c, scenes: [], geos: [], texs: [], mats: [], layers: [], order: new Map(), alienDefs: [], alienMats: [], alienTexs: [] };
   const s = c.doc.begin({ name: "build" });
   for (let i = r.int(4); i > 0; i--) { const g = mint(); addEntity(c, s, "common", g, { layer: { visible: r.int(2) }, ...(r.chance(0.6) ? { name: { text: text(r) } } : {}) }); w.layers.push(g); }
   for (let i = r.int(3); i > 0; i--) w.texs.push(c.addTexture(s, { value: "color", content: r.pick(["paint", "photo"]), media_type: "image/png", ext: "png", bytes: Uint8Array.from({ length: 4 + r.int(40) }, () => r.int(256)), ...(r.chance(0.5) ? { name: text(r) } : {}) }));
@@ -99,16 +99,16 @@ function build(r: Rng, tag: number): World {
   }
   // 外面的文件、外来的资源（定义能被摆；材质槽里能放外来的材质、材质能用外来的贴图）
   if (r.chance(0.4)) {
-    const xr = addEntity(c, s, "common", mint(), { external_file: { path: r.pick(["lib/a.catsup", "零件/螺丝 1.catsup", "x"]) } });
+    const xr = addEntity(c, s, "common", mint(), { external_file: { path: r.pick(["lib/a.catsup", "零件/螺丝 1.catsup", "x", "../共用/a.catsup", "../../库.catsup"]) } });
     for (let i = 1 + r.int(3); i > 0; i--) {
       const f = mint(), as = r.pick(["definition", "definition", "material", "texture"]);
-      addEntity(c, s, "common", f, { foreign: { link: xr, remote_guid: broken(r, "ffffffff"), as }, ...(r.chance(0.5) ? { name: { text: text(r) } } : {}) });
-      (as === "definition" ? w.foreignDefs : as === "material" ? w.foreignMats : w.foreignTexs).push(f);
+      addEntity(c, s, "common", f, { imports: { file: xr, remote_guid: broken(r, "ffffffff"), how: "link", as }, ...(r.chance(0.5) ? { name: { text: text(r) } } : {}) });
+      (as === "definition" ? w.alienDefs : as === "material" ? w.alienMats : w.alienTexs).push(f);
     }
   }
   for (let i = r.int(4); i > 0; i--) {
     const g = mint();
-    const texPool = [...w.texs, ...w.foreignTexs];
+    const texPool = [...w.texs, ...w.alienTexs];
     const tx = texPool.length && r.chance(0.5) ? rowOf(c, "common", r.pick(texPool)) : null;
     addEntity(c, s, "common", g, { material: { color: color(r), color_texture: tx }, ...(r.chance(0.5) ? { name: { text: text(r) } } : {}) });
     w.mats.push(g);
@@ -118,7 +118,7 @@ function build(r: Rng, tag: number): World {
   const homes = [...w.scenes];
   const defs: string[] = [...w.scenes];
   for (let i = r.int(5); i > 0; i--) {
-    const slots = [...w.mats, ...w.foreignMats].filter(() => r.chance(0.5));
+    const slots = [...w.mats, ...w.alienMats].filter(() => r.chance(0.5));
     if (r.chance(0.15)) slots.push(broken(r, "eeeeeeee"));
     const own = r.chance(0.25);
     const g = c.addDefinition(s, { kind: r.chance(0.8) ? "mesh" : "brep", geometry: meshPackage(1 + r.int(30), slots, r.int(1000)), ...(r.chance(0.5) ? { name: text(r) } : {}), ...(own ? {} : { livesIn: r.pick(homes) }) });
@@ -135,18 +135,20 @@ function build(r: Rng, tag: number): World {
     if (own) homes.push(g);
     defs.push(g);
   }
-  // copied_from：只是一栏 GUID，挂在随便哪个资源上
+  // 追加来的（第 3 集刀 1a 起是来历表 how = append 的一行，以前是 copied_from）：同一份文件里抄的没有 file，从别处追加的有；remote_guid 只是一栏 GUID
   const resources = [...defs, ...w.mats, ...w.texs, ...w.layers];
   for (let i = r.int(3); i > 0 && resources.length; i--) {
     const e = rowOf(c, "common", r.pick(resources));
-    const t = c.table("common", "copied_from"), en = t.col("entity");
+    const t = c.table("common", "imports"), en = t.col("entity");
     let has = false; for (let q = 0; q < t.end; q++) if (t.alive(q) && en[q] === e) has = true;
-    if (!has) t.addRow(s, { entity: e, source_guid: r.chance(0.5) ? r.pick(resources) : broken(r, "cccccccc") });
+    const xf = c.table("common", "external_file"), xe = xf.col("entity");
+    let file: number | null = null; if (r.chance(0.3)) for (let q = 0; q < xf.end; q++) if (xf.alive(q)) { file = xe[q]; break; }
+    if (!has) t.addRow(s, { entity: e, remote_guid: r.chance(0.5) ? r.pick(resources) : broken(r, "cccccccc"), how: "append", ...(file === null ? {} : { file }) });
   }
   if (r.chance(0.4)) {
     const f = mint();
     addEntity(c, s, "common", f, { shelf_folder: { parent_folder: null }, name: { text: text(r) } });
-    const targets = [...defs, ...w.mats];
+    const targets = [...defs, ...w.mats, ...w.alienDefs, ...w.alienMats];
     for (let i = r.int(4); i > 0 && targets.length; i--) addEntity(c, s, "common", mint(), { shelf_item: { kind: r.pick(["definition", "material", "scene"]), target: rowOf(c, "common", r.pick(targets)), folder: r.chance(0.5) ? rowOf(c, "common", f) : null, order: r.int(2 ** 31) - 2 ** 30 } });
   }
   // 先后：打乱
@@ -165,7 +167,7 @@ function build(r: Rng, tag: number): World {
 /** 在 inDef 里能摆谁：排在它前面的定义、外来的定义，偶尔一个断的。都没有 = null。 */
 function pickOf(r: Rng, w: World, inDef: string): string | null {
   const at = w.order.get(inDef) ?? Infinity;
-  const can = [...[...w.order].filter(([, i]) => i < at).map(([g]) => g).sort(), ...w.foreignDefs];
+  const can = [...[...w.order].filter(([, i]) => i < at).map(([g]) => g).sort(), ...w.alienDefs];
   if (r.chance(0.08)) return broken(r, "dddddddd");   // 断的引用
   return can.length ? r.pick(can) : null;
 }
@@ -204,7 +206,7 @@ function pickEdit(r: Rng, ref: Cartridge, w: World): Edit | null {
     case 0: { const b = r.pick(blocks), o = live(b); return o.length ? { op: "pos", block: b, part: r.pick(o), xyz: pos(r) } : null; }
     case 1: { const t = ref.table("common", "name"), e = t.col("entity"), gs: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q)) gs.push(ref.table("common", "entity").guid(e[q])); return gs.length ? { op: "rename", guid: r.pick(gs.sort()), text: text(r) } : null; }
     case 2: return w.layers.length ? { op: "vis", layer: r.pick(w.layers), v: r.int(2) } : null;
-    case 3: return w.geos.length ? { op: "geo", geo: r.pick(w.geos), bytes: meshPackage(1 + r.int(20), [...w.mats, ...w.foreignMats].filter(() => r.chance(0.5)), r.int(1000)) } : null;
+    case 3: return w.geos.length ? { op: "geo", geo: r.pick(w.geos), bytes: meshPackage(1 + r.int(20), [...w.mats, ...w.alienMats].filter(() => r.chance(0.5)), r.int(1000)) } : null;
     case 4: return w.texs.length ? { op: "tex", tex: r.pick(w.texs), bytes: Uint8Array.from({ length: 4 + r.int(40) }, () => r.int(256)) } : null;
     case 5: {
       const b = r.pick(blocks), owner = blockOwner(b)!;
