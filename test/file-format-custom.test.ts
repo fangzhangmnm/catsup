@@ -5,13 +5,15 @@
 // 再加容器不合法的几种：只有那一块读不懂。第三十五节并过来的三处也在这里（数据段的洞和叠只在容器层判、0 和 1 只对程序的数组查、程序的数组又写又省）。
 // 第三十九节两处各一条：删一个只剩人的引用指着的实体 = 变成占位的、引用断了数得出来（第 4 处）；程序要写的名字撞上人带着的 = 落定就拒（第 5 处）。
 // 常跑，1 秒以内。
+// 刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：样本换成定义 + 部件（scene 那一块里 parts[0]、parts[1] 带位置，parts[1] 带缩放，parts[2] 藏着）；
+// 人的引用只许指着有 GUID 的那张表（entity），指着人的表 = 不跟着、名单里说一句（施工单第四十节）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { NAMES_FIRST, PADDING, ProjectFile, defaultBlockPath, sourceOrder, type CustomItem } from "../lib/file-format/index.ts";
 import { parseHeader, rawAt, writeSafetensors, type RawTensor } from "../lib/binary-layout/index.ts";
 import type { Step } from "../lib/undo-tables/index.ts";
-import { addObject, geoBlock, openBytes, rawEntries, rezip, rowOf, sameBytes, sample, saveBytes, saved, treeBlock, unzip } from "./file-format/kit.ts";
+import { addPart, geoBlock, openBytes, partsBlock, rawEntries, rezip, rowOf, sameBytes, sample, saveBytes, saved, unzip } from "./file-format/kit.ts";
 
-const TP = (id: string): string => defaultBlockPath("tree", id);
+const TP = (id: string): string => defaultBlockPath("parts", id);
 const GP = (id: string): string => defaultBlockPath("geometry", id);
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 const dec = (b: Uint8Array): string => new TextDecoder().decode(b);
@@ -57,10 +59,10 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     const base = await saved(S.c);
     // 行号从文件里来（读进来的行号 = 文件里的行号）
     const b0 = await openBytes(base);
-    await b0.load(treeBlock(S.scene));
-    const E = (g: string) => rowOf(b0, treeBlock(S.scene), g);
-    const [o0, o1, o2] = [E(S.objs[0]), E(S.objs[1]), E(S.objs[2])];
-    const posT = b0.table(treeBlock(S.scene), "position"), pe = posT.col("entity");
+    await b0.load(partsBlock(S.scene));
+    const E = (g: string) => rowOf(b0, partsBlock(S.scene), g);
+    const [o0, o1, o2] = [E(S.parts[0]), E(S.parts[1]), E(S.parts[2])];
+    const posT = b0.table(partsBlock(S.scene), "position"), pe = posT.col("entity");
     const P = posT.count;
     eq(P, 2, "two objects have a position");
     const posRowOf = (er: number) => { for (let r = 0; r < posT.end; r++) if (posT.alive(r) && pe[r] === er) return r; return -1; };
@@ -78,7 +80,9 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
       // 人的表
       ["health.entity", raw("I32", [2], i32(o0, o1))], ["health.hp", raw("F32", [2], f32(10.5, 3))],
       ["health.note.end", raw("I32", [2], i32(1, 3))], ["health.note.data", raw("I16", [3, 2], i16(1, 2, 3, 4, 5, 6))],
-      ["health.target", raw("I32", [2], i32(0, 5))],                                        // ref 进一张零行的表 = 越界：不跟着
+      ["health.target", raw("I32", [2], i32(0, 5))],                                        // ref 进人的表（零行）= 不是引用：不跟着（第四十节）
+      ["health.pal", raw("I32", [2], i32(1, 0))],                                           // ref 进人的表、行号都在范围里：照样不是引用（第四十节）
+      ["position.peer", raw("I32", [P], i32(1, 0))],                                        // ref 进程序的别的表（不是 entity）：不是引用
       ["inventory.entity", raw("I32", [0], new Uint8Array(0))], ["inventory.item", raw("U32", [0, 4], new Uint8Array(0))],   // 零行的人的表
       ["bad.entity", raw("I32", [1], i32(999))], ["bad.x", raw("U8", [1], new Uint8Array([9]))],   // entity 写错 = 整张降级
       // 别的数组
@@ -92,6 +96,7 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     ];
     const META = {
       "ref.position.buddy": "entity", "ref.position.bogus": "nowhere", "ref.health.entity": "entity", "ref.health.target": "inventory",
+      "ref.health.pal": "health", "ref.position.peer": "position",
       "unit.position.wear": "mm", "custom.position.wear": "wear and tear", "custom.health": "hit points", "custom.inventory": "", "custom.locked": "mine",
       "future.key": "x", "omitted.blob2": '{"dtype":"F32","row_shape":[],"value":0}',
     };
@@ -111,22 +116,23 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     // 全扫（人点了才跑）：不装块，名单全了
     const l1 = await c.scanCustom();
     eq(l1.unread, 0, "scanned everything");
-    assert(!c.isLoaded(treeBlock(S.scene)), "the scan does not load");
+    assert(!c.isLoaded(partsBlock(S.scene)), "the scan does not load");
     const wantTree = [
       "metadata custom.health", "metadata custom.inventory", "metadata custom.locked", "metadata custom.position.wear", "metadata future.key",
-      "metadata omitted.blob2", "metadata ref.health.target", "metadata ref.position.bogus", "metadata unit.position.wear",
+      "metadata omitted.blob2", "metadata ref.health.pal", "metadata ref.health.target", "metadata ref.position.bogus", "metadata ref.position.peer", "metadata unit.position.wear",
       "other-array bad.entity", "other-array bad.x", "other-array blob", "other-array empty.thing", "other-array f8.v", "other-array flags.x",
       "other-array locked.entity", "other-array locked.why", "other-array scalar.v", "other-array weird.a.b",
       "person-table health", "person-table inventory",
-      "table-column health.hp", "table-column health.note", "table-column health.target", "table-column inventory.item",
-      "table-column position.bogus", "table-column position.buddy", "table-column position.mood", "table-column position.tags", "table-column position.wear", "table-column scale.extra",
+      "table-column health.hp", "table-column health.note", "table-column health.pal", "table-column health.target", "table-column inventory.item",
+      "table-column position.bogus", "table-column position.buddy", "table-column position.mood", "table-column position.peer", "table-column position.tags", "table-column position.wear", "table-column scale.extra",
     ];
-    eq(listed(l1.items, treeBlock(S.scene)).join(" | "), wantTree.join(" | "), "every name in the tree is listed, with its kind");
+    eq(listed(l1.items, partsBlock(S.scene)).join(" | "), wantTree.join(" | "), "every name in the tree is listed, with its kind");
     eq(listed(l1.items, geoBlock(S.geo)).join(" | "), "metadata custom.point.weight | metadata unit.point.weight | other-array point.weight", "geometry: listed");
-    const note = (n: string) => l1.items.find((i) => i.block === treeBlock(S.scene) && i.name === n)!.note;
+    const note = (n: string) => l1.items.find((i) => i.block === partsBlock(S.scene) && i.name === n)!.note;
     assert(/downgraded/.test(note("bad.entity")) && /row 0 is 999/.test(note("bad.entity")), note("bad.entity"));
     assert(/declares it the person's/.test(note("locked.entity")), note("locked.entity"));
     assert(/not followed/.test(note("ref.position.bogus")) && /not followed/.test(note("ref.health.target")), `${note("ref.position.bogus")} / ${note("ref.health.target")}`);
+    for (const n of ["ref.health.target", "ref.health.pal", "ref.position.peer"]) assert(/not the table of identities/.test(note(n)) && /not followed/.test(note(n)), `${n}: ${note(n)}`);
     assert(/reference into entity/.test(note("position.buddy")) && /has no value/.test(note("position.mood")) && /is zero/.test(note("position.wear")), "notes say how each follows");
     assert(/does not declare/.test(note("position.mood")) && !/does not declare/.test(note("position.wear")), "notes say whether the file declared it");
 
@@ -134,23 +140,23 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     await c.loadAll();
     eq(c.check().length, 0, JSON.stringify(c.check()));
     eq(c.issues().length, 0, "no problem after loading");
-    assert(sameBytes((await c.takeRaw(treeBlock(S.scene), ["blob"])).get("blob")!.raw, new Uint8Array(6).fill(0x3c)), "takeRaw gives the bytes as written");
-    await throws(() => c.take(treeBlock(S.scene), ["health.entity"]), /takeRaw/, "take() points at takeRaw() for the person's arrays");
+    assert(sameBytes((await c.takeRaw(partsBlock(S.scene), ["blob"])).get("blob")!.raw, new Uint8Array(6).fill(0x3c)), "takeRaw gives the bytes as written");
+    await throws(() => c.take(partsBlock(S.scene), ["health.entity"]), /takeRaw/, "take() points at takeRaw() for the person's arrays");
     const sx = c.doc.begin({ name: "x" });
     await throws(() => c.dropCustom(sx, c.custom().items.find((i) => i.name === "point.weight")!), /does not delete/, "geometry: listed only");
     sx.cancel();
     // 挂在实体上的行
-    const hooked = c.hookedRows(treeBlock(S.scene), o1).map((h) => h.table).sort().join(",");
+    const hooked = c.hookedRows(partsBlock(S.scene), o1).map((h) => h.table).sort().join(",");
     assert(hooked.includes("health") && hooked.includes("position") && hooked.includes("scale"), hooked);
 
-    // 增删实体：删 objs[1]（挂着 position / scale / health 各一行），加一个新物体（程序的列有值，人的列补零或没有值）
+    // 增删实体：删 parts[1]（挂着 position / scale / health 各一行），加一个新部件（程序的列有值，人的列补零或没有值）
     const nu = S.mint();
     step(c, "edit", (s) => {
-      c.deleteEntity(s, treeBlock(S.scene), rowOf(c, treeBlock(S.scene), S.objs[1]));
-      addObject(c, s, S.scene, nu, S.scene, { position: { xyz: [9, 9, 9] } });
+      c.deleteEntity(s, partsBlock(S.scene), rowOf(c, partsBlock(S.scene), S.parts[1]));
+      addPart(c, s, S.scene, S.empty, { position: { xyz: [9, 9, 9] } }, {}, { guid: nu });
     });
     const r1 = await saveBytes(c);
-    assert(r1.stats.encoded.includes(treeBlock(S.scene)) && r1.stats.copied.includes(geoBlock(S.geo)), JSON.stringify(r1.stats));
+    assert(r1.stats.encoded.includes(partsBlock(S.scene)) && r1.stats.copied.includes(geoBlock(S.geo)), JSON.stringify(r1.stats));
     const out = await unzip(r1.bytes);
     assert(sameBytes(out.get("notes/readme.txt")!, enc("hello")) && dec(out.get("manifest.json")!).includes(`"mood": [1, 2.50]`), "entry and manifest key ride along as written");
     const ib = (await unzip(odd)).get(tp)!, ob = out.get(tp)!;
@@ -172,37 +178,37 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     const c2 = await openBytes(r1.bytes);
     await c2.loadAll();
     eq(c2.check().length, 0, JSON.stringify(c2.check()));
-    const ent = c2.table(treeBlock(S.scene), "entity"), pos = c2.table(treeBlock(S.scene), "position"), pe2 = pos.col("entity");
-    const prow = (g: string) => { const er = rowOf(c2, treeBlock(S.scene), g); for (let r = 0; r < pos.end; r++) if (pos.alive(r) && pe2[r] === er) return r; return -1; };
-    const a = prow(S.objs[0]), n = prow(nu);
-    eq(pos.count, 2, "objs[1]'s position row went with it");
+    const ent = c2.table(partsBlock(S.scene), "entity"), pos = c2.table(partsBlock(S.scene), "position"), pe2 = pos.col("entity");
+    const prow = (g: string) => { const er = rowOf(c2, partsBlock(S.scene), g); for (let r = 0; r < pos.end; r++) if (pos.alive(r) && pe2[r] === er) return r; return -1; };
+    const a = prow(S.parts[0]), n = prow(nu);
+    eq(pos.count, 2, "parts[1]'s position row went with it");
     const wear = pos.col("wear");
-    eq(Array.from(wear).slice(a * 8, a * 8 + 8).join(","), Array.from(f32(1.5, 2.5)).join(","), "wear of objs[0]");
+    eq(Array.from(wear).slice(a * 8, a * 8 + 8).join(","), Array.from(f32(1.5, 2.5)).join(","), "wear of parts[0]");
     eq(Array.from(wear).slice(n * 8, n * 8 + 8).join(","), "0,0,0,0,0,0,0,0", "a new row is zero");
     eq(pos.has("mood")[a], 1); eq(pos.has("mood")[n], 0, "a new row has no value where .has is");
-    eq(ent.guid(pos.col("buddy")[a]), S.objs[2], "the reference follows the rows (objs[2] moved up a row)");
+    eq(ent.guid(pos.col("buddy")[a]), S.parts[2], "the reference follows the rows (parts[2] moved up a row)");
     eq(pos.has("buddy")[n], 0, "a new row's reference has no value");
     eq(dec(pos.bytesAt("tags", a)), "abc"); eq(pos.bytesAt("tags", n).length, 0, "a new row's list is empty");
-    const hp = c2.table(treeBlock(S.scene), "health");
-    eq(hp.count, 1, "the health row of objs[1] went with it");
+    const hp = c2.table(partsBlock(S.scene), "health");
+    eq(hp.count, 1, "the health row of parts[1] went with it");
     let hr = -1; for (let r = 0; r < hp.end; r++) if (hp.alive(r)) hr = r;
-    eq(ent.guid(hp.col("entity")[hr]), S.objs[0], "health hangs on objs[0]");
+    eq(ent.guid(hp.col("entity")[hr]), S.parts[0], "health hangs on parts[0]");
     eq(Array.from(hp.col("hp")).slice(hr * 4, hr * 4 + 4).join(","), Array.from(f32(10.5)).join(","));
     eq(Array.from(hp.bytesAt("note", hr)).join(","), Array.from(i16(1, 2)).join(","));
-    eq(c2.table(treeBlock(S.scene), "inventory").count, 0, "zero-row person table read back");
+    eq(c2.table(partsBlock(S.scene), "inventory").count, 0, "zero-row person table read back");
 
     // 删：程序的表上的人的列、人的表、别的数组、说明，一步；说它们的说明一起没了
     const items = c2.custom().items;
-    const pick = (kind: string, name: string) => { const x = items.find((i) => i.block === treeBlock(S.scene) && i.kind === kind && i.name === name); assert(!!x, `${kind} ${name} listed`); return x!; };
+    const pick = (kind: string, name: string) => { const x = items.find((i) => i.block === partsBlock(S.scene) && i.kind === kind && i.name === name); assert(!!x, `${kind} ${name} listed`); return x!; };
     step(c2, "drop", (s) => {
       for (const it of [pick("table-column", "position.wear"), pick("person-table", "health"), pick("other-array", "blob"), pick("metadata", "future.key")]) c2.dropCustom(s, it);
     });
-    const after = listed(c2.custom().items, treeBlock(S.scene)).join(" | ");
-    for (const gone of ["position.wear", "custom.position.wear", "unit.position.wear", "person-table health", "health.hp", "health.note", "health.target", "ref.health.target", "custom.health", "other-array blob", "future.key"]) assert(!after.includes(gone), `${gone} gone from the list: ${after}`);
+    const after = listed(c2.custom().items, partsBlock(S.scene)).join(" | ");
+    for (const gone of ["position.wear", "custom.position.wear", "unit.position.wear", "person-table health", "health.hp", "health.note", "health.target", "ref.health.target", "health.pal", "ref.health.pal", "custom.health", "other-array blob", "future.key"]) assert(!after.includes(gone), `${gone} gone from the list: ${after}`);
     const r2 = await saveBytes(c2);
     const h2 = parseHeader((await unzip(r2.bytes)).get(tp)!, (await unzip(r2.bytes)).get(tp)!.length);
     for (const gone of ["position.wear", "health.entity", "health.hp", "health.note.end", "blob"]) assert(!h2.arrays.has(gone), `${gone} not written`);
-    for (const gone of ["unit.position.wear", "custom.position.wear", "custom.health", "ref.health.entity", "ref.health.target", "future.key"]) eq(h2.meta[gone], undefined, `${gone} not written`);
+    for (const gone of ["unit.position.wear", "custom.position.wear", "custom.health", "ref.health.entity", "ref.health.target", "ref.health.pal", "future.key"]) eq(h2.meta[gone], undefined, `${gone} not written`);
     assert(h2.arrays.has("position.mood") && h2.arrays.has("weird.a.b") && h2.meta["omitted.blob2"] !== undefined, "the rest still there");
     // 撤销回得来：和删之前存的那一份逐字节一样
     assert(!!c2.doc.timeline.undo(), "undo");
@@ -228,12 +234,12 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     ];
     for (const [what, bad] of cases) {
       const f = await openBytes(await rezip(base, (m) => m.set(tp2, bad)));
-      await f.load(treeBlock(S.scene)); await f.load("common");
-      await throws(() => f.load(treeBlock(S.scene2)), /./, `${what}: the block cannot be read`);
+      await f.load(partsBlock(S.scene)); await f.load("common");
+      await throws(() => f.load(partsBlock(S.scene2)), /./, `${what}: the block cannot be read`);
       const l = await f.scanCustom();
-      eq(l.unreadable.join(","), treeBlock(S.scene2), `${what}: only that block is unreadable`);
+      eq(l.unreadable.join(","), partsBlock(S.scene2), `${what}: only that block is unreadable`);
       const r = await saveBytes(f);
-      assert(r.stats.copied.includes(treeBlock(S.scene2)), `${what}: the unreadable block is copied as it is`);
+      assert(r.stats.copied.includes(partsBlock(S.scene2)), `${what}: the unreadable block is copied as it is`);
     }
   });
 
@@ -244,7 +250,7 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     const blk = (await unzip(base)).get(tp)!;
     // 人的真假值里有 2：没事
     const okF = await openBytes(await rezip(base, (m) => m.set(tp, addArrays(blk, [["flags.x", raw("BOOL", [2], new Uint8Array([2, 3]))]], { "omitted.flags.y": "not even json" }))));
-    await okF.load(treeBlock(S.scene));
+    await okF.load(partsBlock(S.scene));
     eq(okF.check().length, 0, "the person's BOOL with 2 in it is not a problem");
     // 程序的真假值里有 2：毛病
     const h = parseHeader(blk, blk.length);
@@ -254,12 +260,12 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     for (const [n, a] of h.arrays) if (n !== PADDING) t.set(n, raw(a.dtype, a.shape, n === boolName ? rawAt(blk, h, n).map(() => 2) : rawAt(blk, h, n)));
     const two = writeSafetensors(t, h.meta, { first: NAMES_FIRST, padAfterFirst: PADDING });
     const f2 = await openBytes(await rezip(base, (m) => m.set(tp, two)));
-    await throws(() => f2.load(treeBlock(S.scene)), /BOOL|0 or 1|not 0/i, `the program's ${boolName} with 2 in it is a problem`);
+    await throws(() => f2.load(partsBlock(S.scene)), /BOOL|0 or 1|not 0/i, `the program's ${boolName} with 2 in it is a problem`);
     // 程序的数组又写又省：毛病
     const posName = [...h.arrays.keys()].find((n) => n.startsWith("position.") && n !== "position.entity")!;
     const both = addArrays(blk, [], { [`omitted.${posName}`]: JSON.stringify({ dtype: h.arrays.get(posName)!.dtype, row_shape: h.arrays.get(posName)!.shape.slice(1), value: 0 }) });
     const f3 = await openBytes(await rezip(base, (m) => m.set(tp, both)));
-    await throws(() => f3.load(treeBlock(S.scene)), /omitted/, `${posName} written and omitted is a problem`);
+    await throws(() => f3.load(partsBlock(S.scene)), /omitted/, `${posName} written and omitted is a problem`);
   });
 
   it("第三十九节第 4 处：删一个只剩人的引用指着的实体 → 那一行变成占位的、人的引用断了、名单里数得出来；存下去读回来照旧；撤销回得来；程序自己的引用照旧拒", async () => {
@@ -267,22 +273,22 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     const base = await saved(S.c);
     const tp = TP(S.scene);
     const b0 = await openBytes(base);
-    await b0.load(treeBlock(S.scene));
-    const [o0, o2] = [rowOf(b0, treeBlock(S.scene), S.objs[0]), rowOf(b0, treeBlock(S.scene), S.objs[2])];
-    // position 的两行 = objs[0]、objs[1]；buddy：objs[0] 那行 → objs[2]（只有人的引用指着它）、objs[1] 那行 → objs[0]。人的表 note 挂在 objs[0] 上，about → objs[2]
+    await b0.load(partsBlock(S.scene));
+    const [o0, o2] = [rowOf(b0, partsBlock(S.scene), S.parts[0]), rowOf(b0, partsBlock(S.scene), S.parts[2])];
+    // position 的两行 = parts[0]、parts[1]；buddy：parts[0] 那行 → parts[2]（只有人的引用指着它）、parts[1] 那行 → parts[0]。人的表 note 挂在 parts[0] 上，about → parts[2]
     const file = await rezip(base, (m) => m.set(tp, addArrays(m.get(tp)!, [
       ["position.buddy", raw("I32", [2], i32(o2, o0))],
       ["note.entity", raw("I32", [1], i32(o0))], ["note.about", raw("I32", [1], i32(o2))],
     ], { "ref.position.buddy": "entity", "ref.note.about": "entity" })));
-    const broken = (items: readonly CustomItem[]) => items.filter((i) => i.block === treeBlock(S.scene) && i.broken).map((i) => `${i.name}=${i.broken}`).sort().join(",");
+    const broken = (items: readonly CustomItem[]) => items.filter((i) => i.block === partsBlock(S.scene) && i.broken).map((i) => `${i.name}=${i.broken}`).sort().join(",");
     const c = await openBytes(file);
     await c.loadAll();
     eq(broken(c.custom().items), "", "nothing broken yet");
-    const row2 = rowOf(c, treeBlock(S.scene), S.objs[2]);
-    step(c, "delete objs[2]", (s) => c.deleteEntity(s, treeBlock(S.scene), row2));   // 以前：落定被拒（人的引用把删除卡死）
-    const ent = c.table(treeBlock(S.scene), "entity");
-    assert(ent.alive(row2) && ent.col("absent")[row2] === 1 && ent.guid(row2) === S.objs[2], "the row stays as a placeholder, its GUID kept");
-    eq(c.hookedRows(treeBlock(S.scene), row2).length, 0, "what hung on it (parent, hidden) went with it");
+    const row2 = rowOf(c, partsBlock(S.scene), S.parts[2]);
+    step(c, "delete parts[2]", (s) => c.deleteEntity(s, partsBlock(S.scene), row2));   // 以前：落定被拒（人的引用把删除卡死）
+    const ent = c.table(partsBlock(S.scene), "entity");
+    assert(ent.alive(row2) && ent.col("absent")[row2] === 1 && ent.guid(row2) === S.parts[2], "the row stays as a placeholder, its GUID kept");
+    eq(c.hookedRows(partsBlock(S.scene), row2).length, 0, "what hung on it (part, hidden) went with it");
     eq(broken(c.custom().items), "note.about=1,position.buddy=1", "the broken references are counted in the list");
     eq(c.check().length, 0, JSON.stringify(c.check()));
     // 存下去读回来：占位的那一行照写，人的引用还指着它；没装之前扫一遍就数得出来，装了也一样
@@ -292,18 +298,18 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     await c2.loadAll();
     eq(c2.check().length, 0, JSON.stringify(c2.check()));
     eq(broken(c2.custom().items), "note.about=1,position.buddy=1", "and after loading");
-    const e2 = c2.table(treeBlock(S.scene), "entity"), p2 = c2.table(treeBlock(S.scene), "position");
-    const er0 = rowOf(c2, treeBlock(S.scene), S.objs[0]);
+    const e2 = c2.table(partsBlock(S.scene), "entity"), p2 = c2.table(partsBlock(S.scene), "position");
+    const er0 = rowOf(c2, partsBlock(S.scene), S.parts[0]);
     let pr0 = -1; for (let i = 0; i < p2.end; i++) if (p2.alive(i) && p2.col("entity")[i] === er0) pr0 = i;
     const to = p2.col("buddy")[pr0];
-    assert(e2.col("absent")[to] === 1 && e2.guid(to) === S.objs[2], "objs[0]'s buddy still points at the placeholder of objs[2]");
+    assert(e2.col("absent")[to] === 1 && e2.guid(to) === S.parts[2], "parts[0]'s buddy still points at the placeholder of parts[2]");
     // 撤销：回来，不再断
     assert(!!c.doc.timeline.undo(), "undo");
-    eq(ent.col("absent")[row2], 0, "undone: objs[2] lives here again");
+    eq(ent.col("absent")[row2], 0, "undone: parts[2] lives here again");
     eq(broken(c.custom().items), "", "undone: nothing broken");
-    // 程序自己的引用照旧：objs[1] 的 parent 指着 objs[0]（人的 buddy 也指着它，不算数）→ 删 objs[0] 落定被拒
-    const s = c.doc.begin({ name: "delete a parent" });
-    c.deleteEntity(s, treeBlock(S.scene), rowOf(c, treeBlock(S.scene), S.objs[0]));
+    // 程序自己的引用照旧：parts[0] 的 part.of 指着 geo 在这一块里的占位行 → 删它落定被拒
+    const s = c.doc.begin({ name: "delete a placeholder the program points at" });
+    c.deleteEntity(s, partsBlock(S.scene), rowOf(c, partsBlock(S.scene), S.geo));
     await throws(() => s.commit(), /still-referenced/, "a row the program still points at is not deleted");
     s.cancel();
   });
@@ -313,14 +319,14 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
     const base = await saved(S.c);
     const tp = TP(S.scene);
     const b0 = await openBytes(base);
-    await b0.load(treeBlock(S.scene));
+    await b0.load(partsBlock(S.scene));
     // 这棵树里程序的 locked 表一行都没有；文件写明 locked 是人的，带着 locked.entity（和程序的名字一样）、locked.why
     const file = await rezip(base, (m) => m.set(tp, addArrays(m.get(tp)!, [
-      ["locked.entity", raw("I32", [1], i32(rowOf(b0, treeBlock(S.scene), S.objs[0])))], ["locked.why", raw("U8", [1, 3], enc("why"))],
+      ["locked.entity", raw("I32", [1], i32(rowOf(b0, partsBlock(S.scene), S.parts[0])))], ["locked.why", raw("U8", [1, 3], enc("why"))],
     ], { "custom.locked": "mine" })));
     const c = await openBytes(file);
     await c.loadAll();
-    const pick = (n: string) => { const x = c.custom().items.find((i) => i.block === treeBlock(S.scene) && i.name === n); assert(!!x, `${n} listed`); return x!; };
+    const pick = (n: string) => { const x = c.custom().items.find((i) => i.block === partsBlock(S.scene) && i.name === n); assert(!!x, `${n} listed`); return x!; };
     const tryStep = async (name: string, fn: (s: Step) => void, refused: RegExp | null) => {
       const s = c.doc.begin({ name });
       fn(s);
@@ -328,27 +334,27 @@ describe("数据层 lib/file-format · 人的东西（第三十六、三十七�
       await throws(() => s.commit(), refused, name);
       s.cancel();
     };
-    const lock = (s: Step) => { c.table(treeBlock(S.scene), "locked").addRow(s, { entity: rowOf(c, treeBlock(S.scene), S.objs[0]) }); };
+    const lock = (s: Step) => { c.table(partsBlock(S.scene), "locked").addRow(s, { entity: rowOf(c, partsBlock(S.scene), S.parts[0]) }); };
     // ① 同名：程序要写 locked.entity，人带着一个同名的 → 以前留到存盘才拒，现在这一步就拒
-    await tryStep("lock objs[0]", lock, /locked\.entity .*has this very name.*rename the person's one first/);
+    await tryStep("lock parts[0]", lock, /locked\.entity .*has this very name.*rename the person's one first/);
     // 拒了什么都没动，照样存得下去
     const r0 = await saveBytes(c);
-    assert(r0.stats.copied.includes(treeBlock(S.scene)), "nothing changed, the tree is copied");
+    assert(r0.stats.copied.includes(partsBlock(S.scene)), "nothing changed, the tree is copied");
     // ③ 只删写明是人的说明、人带着的 locked.entity 还在 → 读回来会归程序：拒
     await tryStep("drop the declaration", (s) => c.dropCustom(s, pick("custom.locked")), /locked\.entity.*no custom\. declaration covers it.*would be the program's/);
     // 删人的 locked.entity 可以（locked.why 不是程序认识的名字）
     await tryStep("drop the person's locked.entity", (s) => c.dropCustom(s, pick("locked.entity")), null);
     // ② 程序要写的名字落在写明是人的名字下面 → 读回来会归人：拒
-    await tryStep("lock objs[0] again", lock, /declares locked the person's.*read back it would be the person's/);
+    await tryStep("lock parts[0] again", lock, /declares locked the person's.*read back it would be the person's/);
     // 说明也删了 → 能锁了，存下去读回来锁着
     await tryStep("drop the declaration now", (s) => c.dropCustom(s, pick("custom.locked")), null);
-    await tryStep("lock objs[0] at last", lock, null);
+    await tryStep("lock parts[0] at last", lock, null);
     const c2 = await openBytes((await saveBytes(c)).bytes);
     await c2.loadAll();
     eq(c2.check().length, 0, JSON.stringify(c2.check()));
-    const lk = c2.table(treeBlock(S.scene), "locked");
-    eq(lk.count, 1, "objs[0] is locked");
-    eq(c2.table(treeBlock(S.scene), "entity").guid(lk.col("entity")[0]), S.objs[0], "it is objs[0]");
-    eq(listed(c2.custom().items, treeBlock(S.scene)).filter((x) => x.includes("locked")).join(" | "), "table-column locked.why", "the person's locked.why now rides on the program's locked table");
+    const lk = c2.table(partsBlock(S.scene), "locked");
+    eq(lk.count, 1, "parts[0] is locked");
+    eq(c2.table(partsBlock(S.scene), "entity").guid(lk.col("entity")[0]), S.parts[0], "it is parts[0]");
+    eq(listed(c2.custom().items, partsBlock(S.scene)).filter((x) => x.includes("locked")).join(" | "), "table-column locked.why", "the person's locked.why now rides on the program's locked table");
   });
 });

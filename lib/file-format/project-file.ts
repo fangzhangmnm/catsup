@@ -1,10 +1,12 @@
 // lib/file-format/project-file.ts —— 一份工程文件（.catsup，zip）⇄ lib/undo-tables 的块：能改的那条路（第 2 集刀 3 第二段乙；取代 Cartridge）。
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
-// 契约 = ai-docs/20261117-file-contract-draft3.md；提案 = ai-docs/20261117-episode2-segment-b-proposal.md（第五、六、九、十节，12.2）；
+// 契约 = ai-docs/20261117-file-contract-draft4.md（刀 5 乙起；第四稿没改到的照第三稿）；提案 = ai-docs/20261117-episode2-segment-b-proposal.md（第五、六、九、十节，12.2）；
 // 施工单 ai-docs/20261117-episode2-base-workorder.md 第十六、十九至二十二、二十五至二十九节。
 //
-// 文件里的一块对应内存里的一块：common 一个（id "common"）；每棵树、每份几何、每张画各一个，id = 种类 + 所属那一行的 GUID（`tree:<GUID>`，
+// 文件里的一块对应内存里的一块：common 一个（id "common"）；每一块部件、每份几何、每张画各一个，id = 种类 + 所属那一行的 GUID（`parts:<GUID>`，
 // paths.ts blockId；刀 5 甲，edited by Claude Opus 5.5 2026-11-17：以前 id 就是 GUID，第四稿里一个 GUID 能有两种块）。几何、画是一整块字节。
+// 刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：照第四稿换成定义 + 部件。建定义 addDefinition（自成一块或住在别的定义那一块）、
+// 放部件 addPart（行放进它所在的定义的老家那一块）；删定义 = 连它里面的部件一起删，被摆着、有人住在它那一块 = 删不掉（施工单第四十节第 8 处）；孤儿 orphans。
 // 读来源靠一份 ProjectReader（reader.ts，只读的那条路；规矩的检查、毛病的名单、桌面和派生的条目都在那边）。这里加的：
 // · 修改锁：open 生出来锁着，create 生出来不锁。锁的布尔只住在 Doc 里（lock / unlock 改它）。锁着能读、能取、能另存一份；
 //   装成能改的（load）、存回原件不行（LockedError）。装到一半被锁上：装完那一刻再问一次，锁着就丢掉、LockedError。
@@ -19,20 +21,20 @@
 // · 人的东西（第三段，edited by Claude Opus 5.5 2026-11-17；施工单第三十七、三十八节；custom.ts 说怎么认）：装进来时照文件里的样子
 //   生成声明（程序的表多出人的列、人的表、一张没有列的 carry 表放原样带着的东西），一起交给 Doc：增删行、撤销、被指着的计数都走 Doc 现有的路。
 //   删（dropCustom）= removeColumn / deleteRow，一步、能撤销；几何的块里的只列不删；清单的键、不认识的条目只在存盘时 SaveOptions.drop。
-//   删一个实体 = deleteEntity：挂在它上面的行（程序的组件表 + 人的表）一起删。只剩人的引用指着它 = 那一行变成占位的、人的引用断了
+//   删一个实体 = deleteEntity：挂在它上面的行（程序的表 + 人的表）一起删。只剩人的引用指着它 = 那一行变成占位的、人的引用断了
 //   （名单里 CustomItem.broken 数得出来；第三十九节第 4 处）。程序要写的名字撞上人带着的 = 落定那一步就拒（Doc 的 commitCheck，第 5 处）。
 //   不认识的条目每次存盘原样抄；新块的路径撞上一个不认识的条目 = 拒存、点名两边（第 11 条）。清单里不认识的键原样带着（第 9 条）。
 // 本文件只 import lib/undo-tables、lib/binary-layout 和本目录。
 
 import { Doc, LockedError, WORKBENCH_KIND, mintToken, type CommitProblem, type DocOptions, type Block, type LoadColumn, type LoadTable, type Numbers, type Step, type Table, type TableDecl, type Token } from "../undo-tables/index.ts";
 import { ZipReader, ZipWriter, parseHeader, type ByteSink, type ByteSource, type ZipCodec, type ZipEntryInfo } from "../binary-layout/index.ts";
-import { COMMON_BLOCK, COMMON_PATH, MANIFEST_PATH, SELF_COMPRESSED, THUMBNAIL_PATH, blockId, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockId } from "./paths.ts";
-import { BLOCK_TABLES, type SchemaTable } from "./schema.ts";
+import { BLOCK_OWNERS, COMMON_BLOCK, COMMON_PATH, MANIFEST_PATH, SELF_COMPRESSED, THUMBNAIL_PATH, blockId, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockId, type BlockKind } from "./paths.ts";
+import { BLOCK_TABLES, DEFINITION_KINDS, GEOMETRY_KINDS, type SchemaTable } from "./schema.ts";
 import { allCols, arraySpec, splitMeta } from "./table-arrays.ts";
 import { customMayClash, encodeTablesBlock, ownershipConflicts } from "./block-codec.ts";
 import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type BlockCustom, type CustomColumnMeta, type CustomItem } from "./custom.ts";
 import { ENTITY_HOOK } from "./names.ts";
-import { blockLinks, checkBlock, commonIndex, decodedView, findCycles, type BlockLinks, type BlockView, type ContractIssue, type ResolveKind } from "./rules.ts";
+import { EMPTY_LINKS, blockLinks, checkBlock, commonIndex, decodedView, definitionHomes, findCycles, findOrphans, mergePlaces, type BlockLinks, type BlockView, type ContractIssue, type HomeOf, type OrphanAnswer, type ResolveKind } from "./rules.ts";
 import { checkGeometryBlock } from "./geometry-check.ts";
 import { parseStamp, stampOfBytes } from "./stamps.ts";
 import { AdoptMismatchError, BlockMissingError, ContractError, FileFormatError, NotLoadedError } from "./errors.ts";
@@ -43,7 +45,7 @@ import {
 
 /** 表的声明：schema.ts 的普通数据直接递给 Doc（结构上就是 TableDecl；对不上这里类型检查就红）。新建的块用它；装进来的块用文件生成的那一份。 */
 const TABLE_DECLS: readonly TableDecl[] = BLOCK_TABLES;
-/** 程序的表里挂在实体上的（组件表：有一列 entity 指着实体）。 */
+/** 程序的表里挂在实体上的（有一列 entity 指着实体的那些表）。 */
 const HOOKED_PROGRAM_TABLES = new Set(BLOCK_TABLES.filter((t) => t.name !== "entity" && allCols(t).some((c) => c.name === ENTITY_HOOK && c.ref === "entity")).map((t) => t.name));
 
 // ───────────── 对外的形状 ─────────────
@@ -94,6 +96,22 @@ export interface SaveResult {
   readonly issues: readonly ContractIssue[];
 }
 
+/** 新的一个定义（addDefinition）。 */
+export interface NewDefinition {
+  /** definition.kind：empty，或有几何的种类（mesh、brep）。 */
+  readonly kind: string;
+  /** 有几何的种类：几何那一块的字节（先查结构，不过 = 抛、什么都没动）。empty 不给。 */
+  readonly geometry?: Uint8Array;
+  readonly name?: string;
+  /** 入口的记号（第四节 scene）：没人摆也不算孤儿。 */
+  readonly scene?: boolean;
+  /**
+   * 它里面的部件存在哪：不给 = 自成一块（新的一块部件，默认路径 workpiece/parts/<GUID>.safetensors）；
+   * 给 = 住在那个定义那一块（lives_in；那个定义要自成一块）。第四节：新建的定义住在它被创建时所在的那一块，归上层定。
+   */
+  readonly livesIn?: string;
+}
+
 /** 每读一个数组，连同它的记号报一次（算派生数据的人记下读了什么）。 */
 export type ReadRecorder = (r: { readonly block: BlockId; readonly array: string; readonly token: Token }) => void;
 
@@ -108,8 +126,6 @@ export interface Reads {
 
 // ───────────── 工程文件 ─────────────
 
-const BLOCK_OF = { scene: "tree", geometry: "geometry", texture: "texture" } as const;
-const EMPTY_LINKS: BlockLinks = Object.freeze({ outgoing: new Set<string>(), places: new Set<string>() });
 
 /** 存盘时一个块的写法。 */
 type Planned =
@@ -127,7 +143,7 @@ export class ProjectFile {
   private readonly _srcTok = new Map<string, Token>();
   private readonly _loading = new Map<string, Promise<Block>>();
   private _saving = false;
-  private _commonIx: { readonly tok: Token; readonly map: ReadonlyMap<string, string> } | null = null;
+  private _commonIx: { readonly tok: Token; readonly map: ReadonlyMap<string, string>; readonly homes: ReadonlyMap<string, string> } | null = null;
   private readonly _receipts = new WeakSet<SaveReceipt>();
   private readonly _listeners = new Set<(e: FileEvent) => void>();
   /** 装进来的表的块里人的东西的另一半（carry 和人的表名）+ 装的时候的名单。新建的块没有。 */
@@ -182,10 +198,11 @@ export class ProjectFile {
     if (!p) return this._src!.blocks().map((b) => ({ ...b, loaded: this.isLoaded(b.id) }));
     const out: BlockInfo[] = [{ id: COMMON_BLOCK, kind: "common", owner: null, path: COMMON_PATH, loaded: true, inFile: !!this._src }];
     const v = blockView(p);
-    for (const comp of ["scene", "geometry", "texture"] as const) {
-      const ent = v.num(comp, "entity");
+    for (const [comp, kind] of Object.entries(BLOCK_OWNERS) as [keyof typeof BLOCK_OWNERS, Exclude<BlockKind, "common">][]) {
+      const ent = v.num(comp, "entity"), has = comp === "definition" ? v.has(comp, "file") : null;
       for (const r of v.rows(comp)) {
-        const owner = v.guid(ent[r]), kind = BLOCK_OF[comp], id = blockId(kind, owner);
+        if (has && has[r] !== 1) continue;   // 空的定义没有几何的块
+        const owner = v.guid(ent[r]), id = blockId(kind, owner);
         out.push({ id, kind, owner, path: v.text(comp, "file", r), loaded: this.isLoaded(id), inFile: !!this._src && this._src._has(id) });
       }
     }
@@ -223,7 +240,7 @@ export class ProjectFile {
     }
     return { items, unread, unreadable };
   }
-  /** 把还没看的块看一遍（人点了才跑；不装）：树整块读一遍、查规矩；几何只解开头。能中断（signal：抛 AbortError，看过的记着）。 */
+  /** 把还没看的块看一遍（人点了才跑；不装）：存部件的块整块读一遍、查规矩；几何只解开头。能中断（signal：抛 AbortError，看过的记着）。 */
   async scanCustom(opts?: { readonly signal?: AbortSignal }): Promise<CustomListing> {
     const src = this._src;
     if (src) for (const b of this.blocks()) {
@@ -346,10 +363,10 @@ export class ProjectFile {
     const fileIssues = src._issuesOf(id) ?? [];
     if (fileIssues.length) throw new ContractError(fileIssues, `block ${id} has problems and cannot be loaded for editing (it can still be read, and the file saved as a copy)`);
     let p: Block;
-    if (b.kind === "common" || b.kind === "tree") {
+    if (b.kind === "common" || b.kind === "parts") {
       const what = b.kind === "common" ? COMMON_PATH : `${id} (${src._pathOf(id)})`;
       const dec = decodeTablesBlock(bytes, what, stamp, id);
-      const live = checkBlock(decodedView(dec.tables), { block: id, kind: b.kind, sceneGuid: b.owner ?? undefined, resolve: this._resolver() });
+      const live = checkBlock(decodedView(dec.tables), { block: id, kind: b.kind, owner: b.owner ?? undefined, resolve: this._resolver(), home: this._homer() });
       if (live.length) throw new ContractError(live, `block ${id} does not fit the current ${COMMON_PATH} and cannot be loaded for editing`);
       p = this.doc.loadBlock(id, b.kind, dec.decls, dec.tables, stamp);
       this._custom.set(id, { custom: dec.custom, items: dec.items, mayClash: customMayClash(dec.custom) });
@@ -384,8 +401,10 @@ export class ProjectFile {
 
   // ───────────── 引用 ─────────────
 
-  /** 一个 GUID 在 common 里是什么（带哪种资源类的组件；"other" = 住在 common、不是资源）。找不到 = null（断的引用，第 57 条）。 */
+  /** 一个 GUID 在 common 里是什么（带哪种资源类的表；外来的 = "foreign:<as>"；"other" = 住在 common、不是资源）。找不到 = null（断的引用，第 57 条）。 */
   resolve(guid: string): string | null { return this._resolver()(guid); }
+  /** 一个定义的部件存在哪一块：那一块所属定义的 GUID（自成一块的 = 它自己）。不是定义、没写对 = null。 */
+  homeOf(definition: string): string | null { return this._homer()(definition); }
 
   /**
    * 查 GUID 的那张表：common 装着 = 按它现在的样子建一次（记在 common 的记号上，没改就不重建）；没装 = 来源里那一份。
@@ -393,12 +412,24 @@ export class ProjectFile {
    * 第二段乙后一半：以前每问一次把 common 扫一遍，城（2 万个物体）的整份检查 94 ms → 2.2 秒，量规模时发现的。
    */
   private _resolver(): ResolveKind {
-    const p = this.doc.block("common");
-    if (!p) { const src = this._src!; return (g) => src.resolve(g); }
-    const tok = p.token;
-    if (!this._commonIx || this._commonIx.tok !== tok) this._commonIx = { tok, map: commonIndex(blockView(p)) };
-    const map = this._commonIx.map;
+    const ix = this._commonIndex();
+    if (!ix) { const src = this._src!; return (g) => src.resolve(g); }
+    const map = ix.map;
     return (g) => map.get(g) ?? null;
+  }
+  /** 查定义的老家的那张表（和 _resolver 同一份缓存）。 */
+  private _homer(): HomeOf {
+    const ix = this._commonIndex();
+    if (!ix) { const src = this._src!; return (g) => src.homeOf(g); }
+    const homes = ix.homes;
+    return (g) => homes.get(g) ?? null;
+  }
+  private _commonIndex(): { readonly map: ReadonlyMap<string, string>; readonly homes: ReadonlyMap<string, string> } | null {
+    const p = this.doc.block("common");
+    if (!p) return null;
+    const tok = p.token;
+    if (!this._commonIx || this._commonIx.tok !== tok) { const v = blockView(p); this._commonIx = { tok, map: commonIndex(v), homes: definitionHomes(v) }; }
+    return this._commonIx;
   }
 
   /** 一块用到了外面的谁。没装、也没读过名单 = null。 */
@@ -406,7 +437,7 @@ export class ProjectFile {
     const b = this.block(id);
     const p = this.doc.block(id);
     if (b.kind === "texture") return EMPTY_LINKS;
-    if (p) return p.bytes ? guidLinks(parseHeader(p.bytes, p.bytes.length), p.bytes, this._geoKinds()(id)) : blockLinks(blockView(p), b.kind === "common" ? "common" : "tree", b.kind === "tree" ? b.owner : null);
+    if (p) return p.bytes ? guidLinks(parseHeader(p.bytes, p.bytes.length), p.bytes, this._geoKinds()(id)) : blockLinks(blockView(p), b.kind === "common" ? "common" : "parts");
     if (b.kind === "common") return this._src!.linksOf(COMMON_BLOCK);
     return this._src ? this._src._scannedLinks(id) : null;
   }
@@ -419,7 +450,10 @@ export class ProjectFile {
     return this._src._scanIds(ids);
   }
 
-  /** 谁在用这个 GUID（哪几块的名单里有它）。还有没读过的块 = complete false。 */
+  /**
+   * 谁在用这个 GUID（哪几块的名单里有它）。还有没读过的块 = complete false。
+   * 存部件的块里只经 part.in 指着它的不算（那是这个定义里面的部件，不是用它；施工单第四十节第 8 处）。
+   */
   usersOf(guid: string): UsersAnswer {
     let complete = true;
     const users: BlockId[] = [];
@@ -429,6 +463,20 @@ export class ProjectFile {
       if (l.outgoing.has(guid)) users.push(b.id);
     }
     return { complete, users: users.sort() };
+  }
+
+  /** 孤儿（契约第四稿第七节第 7 条；rules.ts findOrphans）：照现在的样子。还有没装、也没读过名单的块 = complete false、名单空（先 scanUses）。 */
+  orphans(): OrphanAnswer {
+    const parts: BlockLinks[] = [], geo = new Map<string, ReadonlySet<string>>();
+    for (const b of this.blocks()) {
+      if (b.kind === "common" || b.kind === "texture") continue;
+      const l = this.linksOf(b.id);
+      if (!l) return { complete: false, orphans: [] };
+      if (b.kind === "parts") parts.push(l); else geo.set(b.owner!, l.outgoing);
+    }
+    const p = this.doc.block(COMMON_BLOCK);
+    if (!p) return this._src!.orphans();
+    return { complete: true, orphans: findOrphans(blockView(p), parts, geo) };
   }
 
   // ───────────── 桌面、派生（锁着也行）─────────────
@@ -449,27 +497,47 @@ export class ProjectFile {
     return t.addRow(step, { guid, absent: 1 });
   }
 
-  /** 新的场景：common 里一行 + 一棵空的树（workpiece/trees/<GUID>.safetensors）。返回 GUID。 */
-  addScene(step: Step, opts?: { readonly name?: string }): string {
+  /**
+   * 新的一个定义（一步）：common 里一行（definition，加上 part_block 或 lives_in、scene、name）；有几何的种类加一块几何，自成一块的加一块空的部件。
+   * 种类不对、几何的结构不过、该给几何没给、livesIn 指着的不是自成一块的定义 = 抛，什么都没动。返回 GUID。
+   */
+  addDefinition(step: Step, d: NewDefinition): string {
+    if (!(DEFINITION_KINDS as readonly string[]).includes(d.kind)) throw new FileFormatError(`definition kind "${d.kind}" is not one of ${DEFINITION_KINDS.join(", ")}`);
+    const geo = (GEOMETRY_KINDS as readonly string[]).includes(d.kind);
+    if (geo !== (d.geometry !== undefined)) throw new FileFormatError(geo ? `a ${d.kind} definition needs its geometry bytes` : "an empty definition has no geometry");
+    if (d.livesIn !== undefined && this.homeOf(d.livesIn) !== d.livesIn) throw new FileFormatError(`${d.livesIn} is not a definition that stores parts of its own (part_block); a definition lives in one of those`);
     const g = this._mint();
-    this._addResourceRow(step, g, "scene", { file: defaultBlockPath("tree", g) }, opts?.name);
-    this.doc.addBlock(step, blockId("tree", g), "tree", TABLE_DECLS);
+    if (d.geometry) this._checkGeometry(blockId("geometry", g), d.geometry, d.kind);
+    const e = this._addResourceRow(step, g, "definition", { kind: d.kind, coplanar_tolerance: null, draw_frame: null, file: geo ? defaultBlockPath("geometry", g) : null }, d.name);
+    if (d.livesIn === undefined) this.table(COMMON_BLOCK, "part_block").addRow(step, { entity: e, file: defaultBlockPath("parts", g) });
+    else this.table(COMMON_BLOCK, "lives_in").addRow(step, { entity: e, block: this.refRow(step, COMMON_BLOCK, d.livesIn) });
+    if (d.scene) this.table(COMMON_BLOCK, "scene").addRow(step, { entity: e });
+    if (d.geometry) this.doc.addBytesBlock(step, blockId("geometry", g), "geometry", d.geometry, stampOfBytes(d.geometry));
+    if (d.livesIn === undefined) this.doc.addBlock(step, blockId("parts", g), "parts", TABLE_DECLS);
     return g;
   }
+  /** 新的场景 = 一个空的、自成一块、带入口记号的定义。返回 GUID。 */
+  addScene(step: Step, opts?: { readonly name?: string }): string { return this.addDefinition(step, { kind: "empty", scene: true, name: opts?.name }); }
 
-  /** 新的一份几何：先查这一块的结构（不过 = 抛，什么都没动），common 里一行 + 整块字节。 */
-  addGeometry(step: Step, kind: string, bytes: Uint8Array, opts?: { readonly name?: string }): string {
-    this._checkGeometry("new geometry", bytes, kind);
-    const g = this._mint();
-    this._addResourceRow(step, g, "geometry", { kind, coplanar_tolerance: null, draw_frame: null, file: defaultBlockPath("geometry", g) }, opts?.name);
-    this.doc.addBytesBlock(step, blockId("geometry", g), "geometry", bytes, stampOfBytes(bytes));
-    return g;
+  /**
+   * 在定义 inDef 里放一个摆着 ofDef 的部件（一步）：行放进 inDef 的老家那一块（要装着），in、of 是那一块里的占位行。返回那一块、部件那一行和它的 GUID。
+   * 位置、旋转、缩放、层这些由调的人往同一块里加。inDef 的老家查不到 = 抛。
+   */
+  addPart(step: Step, inDef: string, ofDef: string): { readonly block: BlockId; readonly row: number; readonly guid: string } {
+    const home = this.homeOf(inDef);
+    if (home === null) throw new FileFormatError(`${inDef} is not a definition whose parts have a block (it needs part_block, or lives_in pointing at one that has)`);
+    const block = blockId("parts", home);
+    if (!this.doc.block(block)) throw new NotLoadedError(block, "addPart");
+    const guid = this._mint();
+    const row = this.table(block, "entity").addRow(step, { guid, absent: 0 });
+    this.table(block, "part").addRow(step, { entity: row, in: this.refRow(step, block, inDef), of: this.refRow(step, block, ofDef) });
+    return { block, row, guid };
   }
 
   /** 整份换掉一份几何（一步、能撤销，旧的整份留在记录里）。要装着（第 69 条）。 */
   replaceGeometry(step: Step, guid: string, bytes: Uint8Array): void {
     const p = this._resourceBlock(guid, "geometry", "replaceGeometry");
-    this._checkGeometry(`geometry ${guid}`, bytes, this._geoKinds()(p.id as BlockId));
+    this._checkGeometry(workpieceId(p), bytes, this._geoKinds()(workpieceId(p)));
     this.doc.replaceBytes(step, p.id, bytes, stampOfBytes(bytes));
   }
 
@@ -485,18 +553,21 @@ export class ProjectFile {
     const p = this._resourceBlock(guid, "texture", "replaceTexture");
     this.doc.replaceBytes(step, p.id, bytes, stampOfBytes(bytes));
   }
-  /** 一个资源的那种块（所属那一行的 GUID + 种类）：要装着。这个 GUID 在 common 里是别的东西 = 抛，说它是什么。 */
+  /** 一个资源的那种块（所属那一行的 GUID + 种类）：要装着。这个 GUID 在 common 里是别的东西 = 抛，说它是什么。几何是定义的。 */
   private _resourceBlock(guid: string, kind: "geometry" | "texture", what: string): Block {
     const id = blockId(kind, guid), p = this.doc.block(id);
     if (p) return p;
-    const is = this.resolve(guid);
-    if (is !== null && is !== kind) throw new FileFormatError(`${guid} is a ${is}, not a ${kind}`);
+    const is = this.resolve(guid), want = kind === "geometry" ? "definition" : kind;
+    if (is !== null && is !== want) throw new FileFormatError(`${guid} is a ${is}, not a ${want}`);
     throw new NotLoadedError(id, what);
   }
 
   /**
-   * 删一个资源：它在 common 里的那一行和全部组件，和它的块（装着的话），同一步。
+   * 删一个资源：它在 common 里的那一行和全部表，和它的块（装着的话），同一步。
    * 删之前要知道没人用：usersOf 不完整 = 抛（先 scanUses）；有别的块在用 = 抛。common 自己里面的引用由 lib/undo-tables 落定时拦。
+   * 定义（施工单第四十节第 8 处）：被摆着的删不掉（上一条）；有别的定义住在它那一块（lives_in 指着它）= 删不掉；
+   * 它里面的部件一起删：自成一块的连那一块整个删；住在别人那一块的，那一块要装着（NotLoadedError），在那里删掉它的部件（部件身上挂的行一起），
+   * 它的占位行没人指着了也删。
    */
   removeResource(step: Step, guid: string): void {
     const u = this.usersOf(guid);
@@ -504,16 +575,36 @@ export class ProjectFile {
     const others = u.users.filter((x) => x !== COMMON_BLOCK);
     const owned = this.blocks().filter((b) => b.owner === guid).map((b) => b.id);   // 删实体之前问：它的块（一个 GUID 可以有几种）
     if (others.length) throw new FileFormatError(`${guid} is still used by ${others.join(", ")}`);
-    const ent = this.table("common", "entity");
+    const ent = this.table(COMMON_BLOCK, "entity");
     let row = -1;
     for (let r = 0; r < ent.end; r++) if (ent.alive(r) && ent.guid(r) === guid && ent.col("absent")[r] === 0) { row = r; break; }
     if (row < 0) throw new FileFormatError(`${guid} is not an entity of ${COMMON_PATH}`);
-    this.deleteEntity(step, "common", row);
+    if (this.resolve(guid) === "definition") {
+      const v = blockView(this.doc.block(COMMON_BLOCK)!), li = v.num("lives_in", "block"), le = v.num("lives_in", "entity");
+      const tenants = v.rows("lives_in").filter((r) => li[r] === row && le[r] !== row).map((r) => v.guid(le[r]));
+      if (tenants.length) throw new FileFormatError(`${guid} stores the parts of ${tenants.join(", ")} (lives_in); move them out before deleting it`);
+      const home = this.homeOf(guid);
+      if (home !== null && home !== guid) this._deletePartsIn(step, blockId("parts", home), guid);
+    }
+    this.deleteEntity(step, COMMON_BLOCK, row);
     for (const id of owned) if (this.doc.block(id)) this.doc.removeBlock(step, id);
+  }
+  /** 删一块部件里所有在定义 def 里的部件（连挂着的行），再删没人指着了的 def 的占位行。块要装着。 */
+  private _deletePartsIn(step: Step, block: BlockId, def: string): void {
+    if (!this.doc.block(block)) throw new NotLoadedError(block, "removing the parts inside a definition");
+    const ent = this.table(block, "entity"), part = this.table(block, "part");
+    let ph = -1;
+    for (let r = 0; r < ent.end; r++) if (ent.alive(r) && ent.guid(r) === def && ent.col("absent")[r] === 1) { ph = r; break; }
+    if (ph < 0) return;
+    const pin = part.col("in"), pe = part.col("entity");
+    const rows: number[] = [];
+    for (let r = 0; r < part.end; r++) if (part.alive(r) && pin[r] === ph) rows.push(pe[r]);
+    for (const r of rows) this.deleteEntity(step, block, r);
+    if (ent.alive(ph) && ent.refCount(ph) === 0) ent.deleteRow(step, ph);
   }
 
   /**
-   * 这一块里挂在实体第 row 行上的行：程序的组件表、人的表里 entity 那一列等于 row 的（第三十七节第 4 条：拷实体以后要带着它们）。
+   * 这一块里挂在实体第 row 行上的行：程序的表、人的表里 entity 那一列等于 row 的（第三十七节第 4 条：拷实体以后要带着它们）。
    * 别的指着这个实体的引用不在里面（那是引用，不是挂着；删实体时它们还在 = 落定被拒）。
    */
   hookedRows(block: BlockId, row: number): { readonly table: string; readonly row: number }[] {
@@ -751,7 +842,7 @@ export class ProjectFile {
     }
     const reader = await ProjectReader._fromZip(zip);
     const old = this._src;
-    const restamped: { block: string; from: Token; to: Token }[] = [];
+    const restamped: { block: BlockId; from: Token; to: Token }[] = [];
     for (const b of this.blocks()) {
       if (b.loaded) { const r = receipt.blocks.get(b.id); if (r) this._srcTok.set(b.id, r.token); else this._srcTok.delete(b.id); continue; }
       if (!old || !old._has(b.id) || !reader._has(b.id)) continue;
@@ -765,21 +856,21 @@ export class ProjectFile {
   // ───────────── 自检 ─────────────
 
   /**
-   * 契约的自检（装着的块；树摆树的圈再看读过名单的块）：角色、摆放、父亲链、路径、块和资源对得上、GUID 不重、几何的块的结构。
+   * 契约的自检（装着的块；定义摆回自己的圈再看读过名单的块）：角色、引用、摆放、定义的老家、部件住对了块、路径、块和资源对得上、GUID 不重、几何的块的结构。
    * lib/undo-tables 自己的自检是 doc.selfCheck()。
    */
   check(): ContractIssue[] {
     const out: ContractIssue[] = [];
     const bl = this.blocks();
     const live = new Map<string, BlockInfo>(bl.map((b) => [b.id, b]));
-    const resolve = this._resolver();
+    const resolve = this._resolver(), home = this._homer();
     const geo = this._geoKinds();
     for (const p of this.doc.blocks.values()) {
       if (p.kind === WORKBENCH_KIND) continue;   // 工作台的块不是工件（选区之类），契约不管
-      const b = live.get(p.id);
-      if (!b || b.kind !== p.kind) { out.push({ code: "block-without-resource", block: p.id, detail: b ? `the block is a ${p.kind}, ${COMMON_PATH} says ${b.kind}` : `no resource in ${COMMON_PATH} has this block` }); continue; }
-      if (p.kind === "common" || p.kind === "tree") out.push(...checkBlock(blockView(p), { block: p.id, kind: p.kind, sceneGuid: b.owner ?? undefined, resolve }));
-      else if (p.kind === "geometry") for (const i of checkGeometryBlock(p.bytes!, geo(b.id))) out.push({ code: "geometry-structure", block: p.id, detail: `${i.array}: ${i.detail}` });
+      const id = workpieceId(p), b = live.get(id);
+      if (!b || b.kind !== p.kind) { out.push({ code: "block-without-resource", block: id, detail: b ? `the block is a ${p.kind}, ${COMMON_PATH} says ${b.kind}` : `no resource in ${COMMON_PATH} has this block` }); continue; }
+      if (p.kind === "common" || p.kind === "parts") out.push(...checkBlock(blockView(p), { block: id, kind: p.kind, owner: b.owner ?? undefined, resolve, home }));
+      else if (p.kind === "geometry") for (const i of checkGeometryBlock(p.bytes!, geo(b.id))) out.push({ code: "geometry-structure", block: id, detail: `${i.array}: ${i.detail}` });
     }
     for (const b of bl) if (!b.loaded && !b.inFile && b.kind !== "common") out.push({ code: "block-missing", block: b.id, detail: `entry "${b.path}" is neither loaded nor in the source` });
     // 住在各块里的 GUID 不重（占位的不算）
@@ -790,14 +881,19 @@ export class ProjectFile {
       for (const r of v.rows("entity")) {
         if (v.absent(r)) continue;
         const g = v.guid(r), w = where.get(g);
-        if (w !== undefined) out.push({ code: "duplicate-guid", block: p.id, entity: g, detail: `also lives in block ${w}` });
+        if (w !== undefined) out.push({ code: "duplicate-guid", block: workpieceId(p), entity: g, detail: `also lives in block ${w}` });
         else where.set(g, p.id);
       }
     }
-    // 树摆树不许绕成圈（装着的 + 读过名单的树）：摆的是场景（GUID），圈画在它们的树上
-    const edges = new Map<string, readonly string[]>();
-    for (const b of bl) if (b.kind === "tree") { const l = this.linksOf(b.id); if (l) edges.set(b.id, [...l.places].map((g) => blockId("tree", g))); }
-    for (const cyc of findCycles(edges)) out.push({ code: "tree-cycle", block: cyc[0], detail: `trees place each other in a circle: ${cyc.join(" → ")} → ${cyc[0]}` });
+    // 定义一路摆回自己（第七节第 4 条），跨了几块部件的（装着的 + 读过名单的）：只在一块里面的圈那一块的 checkBlock 报过了
+    const links: { id: BlockId; l: BlockLinks }[] = [];
+    for (const b of bl) if (b.kind === "parts") { const l = this.linksOf(b.id); if (l) links.push({ id: b.id, l }); }
+    for (const cyc of findCycles(mergePlaces(links.map((x) => x.l)))) {
+      const steps = cyc.map((g, i) => [g, cyc[(i + 1) % cyc.length]] as const);
+      if (links.some((x) => steps.every(([a, z]) => x.l.places.get(a)?.has(z)))) continue;
+      const at = links.find((x) => x.l.places.get(steps[0][0])?.has(steps[0][1]))!;
+      out.push({ code: "definition-cycle", block: at.id, entity: cyc[0], detail: `definitions contain each other in a circle across blocks of parts: ${[...cyc, cyc[0]].join(" contains ")}` });
+    }
     return out;
   }
 
@@ -817,12 +913,12 @@ export class ProjectFile {
   private _currentBytes(b: BlockInfo, p: Block): Uint8Array {
     return p.bytes ?? encodeTablesBlock(p, { what: b.kind === "common" ? COMMON_PATH : b.id, custom: this._custom.get(b.id)?.custom });
   }
-  /** 每份几何的种类（common 里 geometry.kind；哪些名字是保留的跟着它）。建一次表，一次检查里反复用。 */
+  /** 每份几何的种类（common 里 definition.kind；哪些名字是保留的跟着它）。建一次表，一次检查里反复用。 */
   private _geoKinds(): (id: BlockId) => string | null {
     const p = this.doc.block(COMMON_BLOCK);
     if (!p) { const src = this._src; return (id) => src?._geo(id) ?? null; }
-    const v = blockView(p), ent = v.num("geometry", "entity"), map = new Map<string, string>();
-    for (const r of v.rows("geometry")) map.set(blockId("geometry", v.guid(ent[r])), v.text("geometry", "kind", r));
+    const v = blockView(p), ent = v.num("definition", "entity"), has = v.has("definition", "file"), map = new Map<string, string>();
+    for (const r of v.rows("definition")) if (has[r] === 1) map.set(blockId("geometry", v.guid(ent[r])), v.text("definition", "kind", r));
     return (id) => map.get(id) ?? null;
   }
   /** 这一块里哪些名字归程序（装着的块照现在的头）。 */
@@ -859,15 +955,15 @@ export class ProjectFile {
     if (name !== undefined) this.table("common", "name").addRow(step, { entity: e, text: name });
     return e;
   }
-  private _checkGeometry(what: string, bytes: Uint8Array, kind: string | null): void {
+  private _checkGeometry(block: BlockId, bytes: Uint8Array, kind: string | null): void {
     const issues = checkGeometryBlock(bytes, kind);
-    if (issues.length) throw new ContractError(issues.map((i) => ({ code: "geometry-structure" as const, block: what, detail: `${i.array}: ${i.detail}` })));
+    if (issues.length) throw new ContractError(issues.map((i) => ({ code: "geometry-structure" as const, block, detail: `${i.array}: ${i.detail}` })));
   }
   /** 要写的一块表的字节，照读的时候那样解开、跑规矩的检查（读这份文件的人会做的那一遍）。 */
   private _checkEncoded(b: BlockInfo, data: Uint8Array): ContractIssue[] {
-    const kind = b.kind === "common" ? "common" : "tree";
+    const kind = b.kind === "common" ? "common" : "parts";
     const dec = decodeTablesBlock(data, kind === "common" ? COMMON_PATH : b.id, stampOfBytes(data), b.id);
-    return checkBlock(decodedView(dec.tables), { block: b.id, kind, sceneGuid: b.owner ?? undefined, resolve: this._resolver() });
+    return checkBlock(decodedView(dec.tables), { block: b.id, kind, owner: b.owner ?? undefined, resolve: this._resolver(), home: this._homer() });
   }
 }
 
@@ -888,6 +984,9 @@ export function blockView(p: Block): BlockView {
     grid: (n, c) => t(n).grid(c),
   };
 }
+
+/** 工件的块在 Doc 里的 id 就是块的身份（这里建块、装块时都用 paths.ts blockId 起的）；lib/undo-tables 不认 BlockId，只在这里换回来。 */
+function workpieceId(p: Block): BlockId { return p.id as BlockId; }
 
 /** 整列的前 n 格（peek 用；0 拷贝，类型照旧只读 = 和 col() 给出去的一样）。不强转（守卫 test/undo-tables-guard.test.ts ③）。 */
 function prefix(whole: Numbers, n: number): Numbers {

@@ -1,14 +1,16 @@
-// lib/file-format/rules.ts —— 契约的规矩：一块（common 或一棵树）里的角色、摆放、父亲链、路径；块和块之间用到了谁（第 2 集刀 3）。
+// lib/file-format/rules.ts —— 契约的规矩：一块（common 或一块部件）里的角色、引用指着什么、摆放的写法、路径；块和块之间用到了谁、绕圈、孤儿（第 2 集刀 3）。
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）；第二段乙从 check.ts 搬来（施工单第二十八节第 1 条）。
-// 契约第三稿第二节（摆放只有一种写法）、第三节（树的块）、第七节（角色不许混）；施工单第十六节「契约的自检」、攻击清单第 42、55、57、60、61 条。
+// 刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：照契约第四稿第七节重写——没有树和父亲链了；定义住在 common，部件住在它所在的定义的老家那一块。
+// 词照第四稿第〇节：定义、部件（文件里存着的一行：在哪个定义里 in，摆着哪个定义 of）；物体只是展开之后的东西，这里没有。
 // 纯函数，直接在普通的数组上做：只读的路（reader.ts）和能改的路（project-file.ts）用同一份，不写两份。
 // · 两边都做成 BlockView：只读、按行号、只给活着的行。解出来的数组 = decodedView（本文件）；内存里的表 = blockView（project-file.ts，能改的那一边）。
-// · 块和块之间的事（引用的 GUID 在 common 里是什么、树摆树绕不绕圈）由调的人给 resolve / 另算（findCycles 在这里）。
+// · 块和块之间的事（引用的 GUID 在 common 里是什么、定义的老家在哪）由调的人从 common 算好递进来（commonIndex、definitionHomes）；
+//   跨块的绕圈、孤儿由调的人把各块的 blockLinks 收齐了再算（findCycles、findOrphans 在这里）。
 // · 有毛病不拒读（第二十八节第 3 条）：这里只列出来，拿去怎么办归调的人。
 // 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts），只 import 本目录的 schema.ts、paths.ts、table-arrays.ts。
 
-import { COMPONENT_TABLES, GEOMETRY_KINDS, ON_GEOMETRY_ONLY, REF_TARGETS, RESOURCE_COMPONENTS, TREE_COMPONENTS, type SchemaGrid } from "./schema.ts";
-import { COMMON_PATH, pathProblem } from "./paths.ts";
+import { COMPONENT_TABLES, DEFINITION_KINDS, FOREIGN_AS, GEOMETRY_KINDS, ON_DEFINITION_ONLY, ON_GEOMETRY_ONLY, PART_COMPONENTS, PLACEMENT_COMPONENTS, REF_TARGETS, RESOURCE_COMPONENTS, type SchemaGrid } from "./schema.ts";
+import { BLOCK_OWNERS, COMMON_PATH, externalPathProblem, pathProblem, type BlockId } from "./paths.ts";
 import type { PlainTable } from "./table-arrays.ts";
 
 // ───────────── 看一块 ─────────────
@@ -49,39 +51,51 @@ export function decodedView(tables: ReadonlyMap<string, PlainTable>): BlockView 
 export interface ContractIssue {
   readonly code:
     | "absent-with-components" | "duplicate-component" | "two-resources" | "resource-outside-common" | "resource-with-placement"
-    | "tree-component-in-common" | "geometry-and-tree" | "target-kind" | "on-geometry-only" | "no-parent" | "parent-target"
-    | "parent-cycle" | "tree-cycle" | "rotation-angle" | "rotation-axis" | "rotation-180-sign" | "scale-zero" | "scale-negative"
-    | "position-not-integer" | "geometry-kind" | "file-path" | "block-missing" | "block-without-resource" | "duplicate-guid"
+    | "part-table-in-common" | "not-a-part" | "target-kind" | "on-definition-only" | "on-geometry-only" | "definition-kind" | "definition-file"
+    | "definition-home" | "lives-in-target" | "part-home" | "definition-cycle" | "foreign-as" | "external-path"
+    | "rotation-angle" | "rotation-axis" | "rotation-180-sign" | "scale-zero" | "scale-negative"
+    | "position-not-integer" | "file-path" | "block-missing" | "block-without-resource" | "duplicate-guid"
     | "geometry-structure" | "block-format" | "loaded-mismatch";
-  /** 哪一块（common 或者块的 GUID）。 */
-  readonly block: string;
-  /** 说的是哪个实体（GUID）；整块的事没有。 */
+  /** 哪一块（paths.ts 的块的身份）。 */
+  readonly block: BlockId;
+  /** 说的是哪个身份（GUID）；整块的事没有。 */
   readonly entity?: string;
   readonly detail: string;
 }
 
-/** 一个 GUID 在 common 里是什么：带哪种资源类的组件；"other" = 住在 common、不带资源类组件（素材架这类）；null = 找不到（断的引用）。 */
+/**
+ * 一个 GUID 在 common 里是什么：带哪种资源类的表（外来的资源 = "foreign:<as>"）；"other" = 住在 common、不是资源（素材架、外面的文件这类）；
+ * null = 找不到（断的引用）。
+ */
 export type ResolveKind = (guid: string) => string | null;
+/** 一个定义的部件存在哪一块：那一块所属的定义的 GUID（自成一块的 = 它自己）；查不到、不合规矩 = null（毛病归 common 报）。 */
+export type HomeOf = (definition: string) => string | null;
 
 export interface BlockCheckContext {
-  readonly block: string;
-  readonly kind: "common" | "tree";
-  /** 树：这一块所属的场景的 GUID。 */
-  readonly sceneGuid?: string;
+  readonly block: BlockId;
+  readonly kind: "common" | "parts";
+  /** 存部件的块：这一块所属的定义（带 part_block 的那一行的 GUID）。 */
+  readonly owner?: string;
   /** 本块的占位行（absent）指着谁：按 GUID 到 common 里查。 */
   readonly resolve: ResolveKind;
+  /** 存部件的块：部件住对了没有（第七节第 3 条）。 */
+  readonly home?: HomeOf;
 }
 
 const RESOURCE_SET = new Set<string>(RESOURCE_COMPONENTS);
-const PLACEMENT_SET = new Set(["parent", "position", "rotation", "scale", "use_geometry", "place_tree"]);
+const PLACEMENT_SET = new Set<string>(PLACEMENT_COMPONENTS);
+const PART_SET = new Set<string>(PART_COMPONENTS);
+const GEOMETRY_SET = new Set<string>(GEOMETRY_KINDS);
 const COMP_NAMES = COMPONENT_TABLES.map((t) => t.name);
-/** 每张组件表里除了 entity 以外的引用列：`<表>.<列>`。 */
+/** 每张表里除了 entity 以外的引用列：`<表>.<列>`。 */
 const REF_COLS: readonly { table: string; col: string; optional: boolean }[] = COMPONENT_TABLES.flatMap((t) =>
   t.columns.filter((c) => c.ref !== undefined && c.name !== "entity").map((c) => ({ table: t.name, col: c.name, optional: !!c.optional })));
+/** 带 file 那一格的表（块的路径）。definition.file 带 .has（空的定义没有几何的块）。 */
+const FILE_TABLES = Object.keys(BLOCK_OWNERS) as (keyof typeof BLOCK_OWNERS)[];
 
-/** 每个实体带了哪些组件（组件名 → 组件表里的行）。 */
+/** 每个实体带了哪些表（表名 → 那张表里的行）。 */
 export interface ComponentIndex {
-  /** comp → 实体行 → 组件行（-1 = 没有）。 */
+  /** 表 → 实体行 → 那张表里的行（-1 = 没有）。 */
   readonly first: ReadonlyMap<string, Int32Array>;
   readonly dupes: readonly { comp: string; entity: number }[];
 }
@@ -104,21 +118,54 @@ export function componentIndex(v: BlockView): ComponentIndex {
 }
 
 const hasComp = (ix: ComponentIndex, comp: string, e: number): boolean => ix.first.get(comp)![e] >= 0;
+const rowOf = (ix: ComponentIndex, comp: string, e: number): number => ix.first.get(comp)![e];
+
+/** 住在本块的一行是什么：资源的种类（外来的 = "foreign:<as>"）；不是资源 = null。 */
+function livingKind(v: BlockView, ix: ComponentIndex, e: number): string | null {
+  for (const c of RESOURCE_COMPONENTS) {
+    if (!hasComp(ix, c, e)) continue;
+    return c === "foreign" ? `foreign:${v.text("foreign", "as", rowOf(ix, "foreign", e))}` : c;
+  }
+  return null;
+}
 
 /**
- * common 里每个住在这里的 GUID 是什么（ResolveKind 的那张表）：带哪种资源类的组件；不带 = "other"。占位行不算（它不住在 common）。
- * 只读的路和能改的路共用这一份（第二段乙后一半：以前两边各写一份，占位行带资源组件时两边答得不一样）。
+ * common 里每个住在这里的 GUID 是什么（ResolveKind 的那张表）：带哪种资源类的表（外来的 = "foreign:<as>"）；不带 = "other"。占位行不算（它不住在 common）。
+ * 只读的路和能改的路共用这一份（第二段乙后一半：以前两边各写一份，占位行带资源的表时两边答得不一样）。
  */
 export function commonIndex(v: BlockView): Map<string, string> {
   const map = new Map<string, string>();
   for (const r of v.rows("entity")) if (!v.absent(r)) map.set(v.guid(r), "other");
-  for (const comp of RESOURCE_COMPONENTS) { const ent = v.num(comp, "entity"); for (const r of v.rows(comp)) if (!v.absent(ent[r])) map.set(v.guid(ent[r]), comp); }
+  for (const comp of RESOURCE_COMPONENTS) {
+    const ent = v.num(comp, "entity");
+    for (const r of v.rows(comp)) if (!v.absent(ent[r])) map.set(v.guid(ent[r]), comp === "foreign" ? `foreign:${v.text("foreign", "as", r)}` : comp);
+  }
   return map;
 }
 
 /**
- * 查一块。common：角色、目标、路径；树：再加父亲链（每个住在本块的实体都有父亲，顺着走到这一块的场景）。
- * 断的引用（占位行在 common 里找不到）不是问题（第 57 条）。
+ * common 里每个定义的部件存在哪一块（第七节第 5 条）：带 part_block = 它自己；带 lives_in、指着一个带 part_block 的别的定义 = 那一个。
+ * 两样都带、都不带、指错了的不在表里（毛病由 common 的检查报）。
+ */
+export function definitionHomes(v: BlockView): Map<string, string> {
+  const ix = componentIndex(v), out = new Map<string, string>();
+  const li = v.num("lives_in", "block");
+  for (const r of v.rows("definition")) {
+    const e = v.num("definition", "entity")[r];
+    if (v.absent(e)) continue;
+    const own = hasComp(ix, "part_block", e), lives = hasComp(ix, "lives_in", e);
+    if (own && !lives) { out.set(v.guid(e), v.guid(e)); continue; }
+    if (!own && lives) {
+      const t = li[rowOf(ix, "lives_in", e)];
+      if (t !== e && !v.absent(t) && hasComp(ix, "definition", t) && hasComp(ix, "part_block", t) && !hasComp(ix, "lives_in", t)) out.set(v.guid(e), v.guid(t));
+    }
+  }
+  return out;
+}
+
+/**
+ * 查一块。common：角色、引用指着什么、定义的老家、路径；存部件的块：再加每一行都是部件、部件住对了块、这一块里摆着的不绕圈。
+ * 断的引用（占位行在 common 里找不到）不是问题（第 57 条）。跨块的绕圈由调的人收齐各块再查（findCycles）。
  */
 export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[] {
   const out: ContractIssue[] = [];
@@ -126,24 +173,30 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
   const push = (code: ContractIssue["code"], e: number | undefined, detail: string) => out.push({ code, block: B, entity: e === undefined ? undefined : v.guid(e), detail });
   const ix = componentIndex(v);
   for (const d of ix.dupes) push("duplicate-component", d.entity, `${d.comp} appears twice on this entity`);
-  const ents = v.rows("entity");
   // 每个实体的角色
-  for (const e of ents) {
+  for (const e of v.rows("entity")) {
     const comps = COMP_NAMES.filter((c) => hasComp(ix, c, e));
     if (v.absent(e)) { if (comps.length) push("absent-with-components", e, `an absent row carries ${comps.join(", ")}; it only holds a GUID`); continue; }
     const res = comps.filter((c) => RESOURCE_SET.has(c));
     if (res.length > 1) push("two-resources", e, `carries ${res.join(" and ")}; an entity is at most one kind of resource`);
     if (res.length && ctx.kind !== "common") push("resource-outside-common", e, `${res.join(", ")} only lives in ${COMMON_PATH}`);
-    if (res.length) { const bad = comps.filter((c) => PLACEMENT_SET.has(c)); if (bad.length) push("resource-with-placement", e, `a ${res[0]} carries ${bad.join(", ")}; resources are not placed`); }
-    if (ctx.kind === "common") { const bad = comps.filter((c) => (TREE_COMPONENTS as readonly string[]).includes(c)); if (bad.length && !res.length) push("tree-component-in-common", e, `carries ${bad.join(", ")} in ${COMMON_PATH}; objects live in a tree`); }
-    if (hasComp(ix, "use_geometry", e) && hasComp(ix, "place_tree", e)) push("geometry-and-tree", e, `uses a geometry and places a tree; an object has at most one content`);
-    for (const c of ON_GEOMETRY_ONLY) if (hasComp(ix, c, e) && !hasComp(ix, "geometry", e)) push("on-geometry-only", e, `${c} only goes on an entity with geometry`);
+    if (res.length) { const bad = comps.filter((c) => PLACEMENT_SET.has(c)); if (bad.length) push("resource-with-placement", e, `a ${res[0]} carries ${bad.join(", ")}; only a part is placed`); }
+    if (ctx.kind === "common" && !res.length) { const bad = comps.filter((c) => PART_SET.has(c)); if (bad.length) push("part-table-in-common", e, `carries ${bad.join(", ")} in ${COMMON_PATH}; parts live in a block of parts`); }
+    if (ctx.kind === "parts" && !res.length && !hasComp(ix, "part", e)) push("not-a-part", e, `lives in this block of parts but is not a part (no part row); everything living here is a part`);
+    const isDef = hasComp(ix, "definition", e);
+    for (const c of ON_DEFINITION_ONLY) if (hasComp(ix, c, e) && !isDef) push("on-definition-only", e, `${c} only goes on a definition`);
+    const geoDef = isDef && GEOMETRY_SET.has(v.text("definition", "kind", rowOf(ix, "definition", e)));
+    for (const c of ON_GEOMETRY_ONLY) if (hasComp(ix, c, e) && !geoDef) push("on-geometry-only", e, `${c} only goes on a definition with geometry (${GEOMETRY_KINDS.join(", ")})`);
+    if (isDef) {
+      const own = hasComp(ix, "part_block", e), lives = hasComp(ix, "lives_in", e);
+      if (own === lives) push("definition-home", e, own ? "carries both part_block and lives_in; a definition's parts are stored in exactly one block" : "carries neither part_block nor lives_in; every definition says where its parts are stored, also one without parts");
+    }
   }
-  // 引用指着的东西要对（第七节第 4 条）
-  const kindOfRow = (e: number): string | null => {
-    if (v.absent(e)) return ctx.resolve(v.guid(e));
-    const r = RESOURCE_COMPONENTS.find((c) => hasComp(ix, c, e));
-    return r ?? "object";
+  // 引用指着的东西要对（第七节第 3 条等）
+  const kindOfRow = (e: number): string | null => v.absent(e) ? ctx.resolve(v.guid(e)) : (livingKind(v, ix, e) ?? "other");
+  const fits = (want: readonly string[], e: number): boolean => {
+    if (v.absent(e)) return want.includes(ctx.resolve(v.guid(e))!);
+    return want.some((w) => w.startsWith("foreign:") ? hasComp(ix, "foreign", e) && `foreign:${v.text("foreign", "as", rowOf(ix, "foreign", e))}` === w : hasComp(ix, w, e));
   };
   for (const rc of REF_COLS) {
     const want = REF_TARGETS[`${rc.table}.${rc.col}`];
@@ -153,15 +206,13 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
       if (has && has[r] === 0) continue;
       const k = kindOfRow(vals[r]);
       if (k === null) continue;   // 断的引用：不是问题
-      // 住在本块的：直接看它带不带该带的那种组件（文件夹、架子不是资源，不能按「哪种资源」对）；占位的：经 common 查到的种类
-      const ok = v.absent(vals[r]) ? k === want : hasComp(ix, want, vals[r]);
-      if (!ok) push("target-kind", ent[r], `${rc.table}.${rc.col} points at ${v.guid(vals[r])}, which is ${k === "other" || k === "object" ? "not a resource" : `a ${k}`}; it should be a ${want}`);
+      if (!fits(want, vals[r])) push("target-kind", ent[r], `${rc.table}.${rc.col} points at ${v.guid(vals[r])}, which is ${k === "other" ? "not a resource" : `a ${k}`}; it should be ${want.join(" or ")}`);
     }
   }
   // 摆放只有一种写法（第二节）
   placementChecks(v, push);
   if (ctx.kind === "common") commonChecks(v, ix, push);
-  else treeChecks(v, ix, ctx, push);
+  else partsChecks(v, ctx, push);
   return out;
 }
 
@@ -198,15 +249,36 @@ function placementChecks(v: BlockView, push: (code: ContractIssue["code"], e: nu
 }
 
 function commonChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
-  const kinds = v.num("geometry", "entity");
-  for (const r of v.rows("geometry")) {
-    const k = v.text("geometry", "kind", r);
-    if (!(GEOMETRY_KINDS as readonly string[]).includes(k)) push("geometry-kind", kinds[r], `geometry kind "${k}" is not one of ${GEOMETRY_KINDS.join(", ")}`);
+  const dEnt = v.num("definition", "entity"), dHas = v.has("definition", "file");
+  for (const r of v.rows("definition")) {
+    const k = v.text("definition", "kind", r), e = dEnt[r];
+    if (!(DEFINITION_KINDS as readonly string[]).includes(k)) { push("definition-kind", e, `definition kind "${k}" is not one of ${DEFINITION_KINDS.join(", ")}`); continue; }
+    if (k === "empty" && dHas[r] === 1) push("definition-file", e, `an empty definition has no geometry, but its file says "${v.text("definition", "file", r)}"`);
+    if (GEOMETRY_SET.has(k) && dHas[r] !== 1) push("definition-file", e, `a ${k} definition has no file; its geometry is a block of its own`);
+  }
+  // lives_in 只许一层、不许指着自己（第七节第 5 条）：指着的要自成一块
+  const lEnt = v.num("lives_in", "entity"), lBlk = v.num("lives_in", "block");
+  for (const r of v.rows("lives_in")) {
+    const e = lEnt[r], t = lBlk[r];
+    if (t === e) { push("lives-in-target", e, "lives_in points at itself"); continue; }
+    if (v.absent(t) || !hasComp(ix, "definition", t)) continue;   // 指着的不是本块的定义：target-kind 报
+    if (!hasComp(ix, "part_block", t) || hasComp(ix, "lives_in", t)) push("lives-in-target", e, `lives_in points at ${v.guid(t)}, which does not store parts of its own (it has no part_block); only one level is allowed`);
+  }
+  const fEnt = v.num("foreign", "entity");
+  for (const r of v.rows("foreign")) {
+    const a = v.text("foreign", "as", r);
+    if (!(FOREIGN_AS as readonly string[]).includes(a)) push("foreign-as", fEnt[r], `foreign.as "${a}" is not one of ${FOREIGN_AS.join(", ")}`);
+  }
+  const xEnt = v.num("external_file", "entity");
+  for (const r of v.rows("external_file")) {
+    const p = v.text("external_file", "path", r), bad = externalPathProblem(p);
+    if (bad) push("external-path", xEnt[r], `external_file.path "${p}" ${bad}`);
   }
   const seen = new Map<string, number>();
-  for (const comp of ["scene", "geometry", "texture"]) {
-    const ent = v.num(comp, "entity");
+  for (const comp of FILE_TABLES) {
+    const ent = v.num(comp, "entity"), has = comp === "definition" ? dHas : null;
     for (const r of v.rows(comp)) {
+      if (has && has[r] !== 1) continue;
       const p = v.text(comp, "file", r), e = ent[r];
       const bad = pathProblem(p);
       if (bad) push("file-path", e, `${comp}.file "${p}" ${bad}`);
@@ -215,75 +287,78 @@ function commonChecks(v: BlockView, ix: ComponentIndex, push: (code: ContractIss
       else seen.set(p, e);
     }
   }
-  void ix;
 }
 
-function treeChecks(v: BlockView, ix: ComponentIndex, ctx: BlockCheckContext, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
-  const scene = ctx.sceneGuid!;
-  const n = v.size("entity");
-  const parentOf = new Int32Array(n).fill(-1);
-  const pv = v.num("parent", "parent"), pe = v.num("parent", "entity");
-  for (const r of v.rows("parent")) { const e = pe[r]; if (e >= 0 && e < n && parentOf[e] < 0) parentOf[e] = pv[r]; }
-  // 0 = 没走过，1 = 正在走，2 = 走得到场景，3 = 走不到（已经报过）
-  const state = new Uint8Array(n);
-  for (const e0 of v.rows("entity")) {
-    if (v.absent(e0) || state[e0]) continue;
-    const path: number[] = [];
-    let e = e0, result = 0, why = "";
-    for (;;) {
-      if (state[e] === 2 || state[e] === 3) { result = state[e]; break; }
-      if (state[e] === 1) { result = 3; why = "parent-cycle"; break; }
-      state[e] = 1; path.push(e);
-      const p = parentOf[e];
-      if (p < 0) { result = 3; why = "no-parent"; break; }
-      if (v.absent(p)) {
-        if (v.guid(p) === scene) { result = 2; break; }
-        result = 3; why = `parent-target:${v.guid(p)}`; break;
-      }
-      if (RESOURCE_COMPONENTS.some((c) => hasComp(ix, c, p))) { result = 3; why = `parent-target:${v.guid(p)}`; break; }
-      e = p;
-    }
-    for (const x of path) state[x] = result;
-    if (result === 3 && why) {
-      const at = path[path.length - 1];
-      if (why === "no-parent") push("no-parent", at, `lives in this tree but has no parent; every object's parents lead to the scene ${scene}`);
-      else if (why === "parent-cycle") push("parent-cycle", at, `its parents go round in a circle and never reach the scene ${scene}`);
-      else push("parent-target", at, `its parents lead to ${why.slice(14)}, not to this tree's scene ${scene} (a parent is an object of this tree or the scene itself)`);
-    }
+function partsChecks(v: BlockView, ctx: BlockCheckContext, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
+  const owner = ctx.owner!;
+  const pin = v.num("part", "in"), pe = v.num("part", "entity");
+  // 部件的行住在它所在的那个定义的老家那一块里（第七节第 3 条）
+  if (ctx.home) for (const r of v.rows("part")) {
+    const i = pin[r];
+    if (!v.absent(i)) continue;   // 指着本块住着的行：target-kind 已经报了
+    const g = v.guid(i), h = ctx.home(g);
+    if (h !== null && h !== owner) push("part-home", pe[r], `is in ${g}, whose parts are stored in the block of ${h}, not in this block of ${owner}`);
   }
-  // 摆自己 = 最短的圈
-  const pt = v.num("place_tree", "tree"), ptE = v.num("place_tree", "entity");
-  for (const r of v.rows("place_tree")) if (v.absent(pt[r]) && v.guid(pt[r]) === scene) push("tree-cycle", ptE[r], `places its own tree ${scene}`);
+  // 这一块里的部件不许一路摆回自己（第七节第 4 条；跨块的由调的人收齐了再查）
+  const { places } = blockLinks(v, "parts");
+  const edges = new Map<string, readonly string[]>([...places].map(([k, s]) => [k, [...s]]));
+  for (const cyc of findCycles(edges)) {
+    const first = v.rows("part").find((r) => v.guid(pin[r]) === cyc[0] && v.guid(v.num("part", "of")[r]) === cyc[1 % cyc.length]);
+    push("definition-cycle", first === undefined ? undefined : pe[first], `definitions contain each other in a circle: ${[...cyc, cyc[0]].join(" contains ")}`);
+  }
 }
 
 // ───────────── 块和块之间：一块用到了外面的谁 ─────────────
 
 export interface BlockLinks {
-  /** 本块的占位行里有人指着的那些 GUID（不含这一块自己所属的场景）。 */
+  /**
+   * 这一块用到了谁（usersOf 数的就是它）：存部件的块 = 占位行里有人指着的 GUID，不含只经 part.in 指着的（那是「在它里面」，不是用它；
+   * 施工单第四十节第 8 处：分开摆它的和在它里面的）；common = 本块的引用指着的（也算住在本块的）；几何 = 它的 GUID 数组。
+   */
   readonly outgoing: ReadonlySet<string>;
-  /** 树：摆了哪些场景（place_tree 指着的占位行的 GUID）。 */
-  readonly places: ReadonlySet<string>;
+  /** 存部件的块：在哪个定义里（part.in）→ 摆着哪些（part.of）。key 就是这一块存着谁的部件。别的块 = 空。 */
+  readonly places: ReadonlyMap<string, ReadonlySet<string>>;
+  /** 存部件的块：在哪个定义里 → 那些部件写着的层（in_layer.layer）。 */
+  readonly layers: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-/** 从一块的表里数出它用到了外面的谁。common 里的引用也算（材质用贴图、架上的条目）：指着本块不住在别处的行也算「用」。 */
-export function blockLinks(v: BlockView, kind: "common" | "tree", self: string | null): BlockLinks {
-  const outgoing = new Set<string>(), places = new Set<string>();
-  for (const rc of REF_COLS) {
-    const vals = v.num(rc.table, rc.col), has = rc.optional ? v.has(rc.table, rc.col) : null;
-    for (const r of v.rows(rc.table)) {
-      if (has && has[r] === 0) continue;
-      const e = vals[r];
-      if (kind === "tree" && !v.absent(e)) continue;
-      const g = v.guid(e);
-      if (g === self) continue;
-      outgoing.add(g);
-      if (rc.table === "place_tree") places.add(g);
+export const EMPTY_LINKS: BlockLinks = Object.freeze({ outgoing: new Set<string>(), places: new Map<string, ReadonlySet<string>>(), layers: new Map<string, ReadonlySet<string>>() });
+
+const addTo = (m: Map<string, Set<string>>, k: string, x: string): void => { let s = m.get(k); if (!s) { s = new Set(); m.set(k, s); } s.add(x); };
+
+/**
+ * 从一块的表里数出它用到了谁。存部件的块：只数指着占位行的；part.in 不算「用」，记进 places / layers 的 key。
+ * common：本块里的引用也算（材质用贴图、架上的条目、lives_in）。只读程序的列（人的引用不算用，第三十九节第 4 处）。
+ * 和只解开头的那一份（reader.ts _partLinks）一样：两边只看 NAMES_FIRST 里那几列能算出来的东西。
+ */
+export function blockLinks(v: BlockView, kind: "common" | "parts"): BlockLinks {
+  const outgoing = new Set<string>(), places = new Map<string, Set<string>>(), layers = new Map<string, Set<string>>();
+  if (kind === "common") {
+    for (const rc of REF_COLS) {
+      const vals = v.num(rc.table, rc.col), has = rc.optional ? v.has(rc.table, rc.col) : null;
+      for (const r of v.rows(rc.table)) if (!has || has[r] === 1) outgoing.add(v.guid(vals[r]));
     }
+    return { outgoing, places, layers };
   }
-  return { outgoing, places };
+  const pin = v.num("part", "in"), pof = v.num("part", "of"), pe = v.num("part", "entity");
+  const inOf = new Map<number, string>();
+  for (const r of v.rows("part")) {
+    const i = v.guid(pin[r]), o = pof[r];
+    addTo(places, i, v.guid(o));
+    if (v.absent(o)) outgoing.add(v.guid(o));
+    inOf.set(pe[r], i);
+  }
+  const le = v.num("in_layer", "entity"), ll = v.num("in_layer", "layer");
+  for (const r of v.rows("in_layer")) {
+    const l = ll[r];
+    if (v.absent(l)) outgoing.add(v.guid(l));
+    const i = inOf.get(le[r]);
+    if (i !== undefined) addTo(layers, i, v.guid(l));
+  }
+  return { outgoing, places, layers };
 }
 
-/** 有向图里的圈（每个圈报一次，从最小的那个点起）。块和块之间：树摆树绕圈（第 61 条）。 */
+/** 有向图里的圈（每个圈报一次，从最小的那个点起；自己指着自己 = 一个点的圈）。 */
 export function findCycles(edges: ReadonlyMap<string, readonly string[]>): string[][] {
   const out: string[][] = [], seen = new Set<string>();
   const color = new Map<string, number>(), stack: string[] = [];
@@ -305,4 +380,54 @@ export function findCycles(edges: ReadonlyMap<string, readonly string[]>): strin
   };
   for (const u of [...edges.keys()].sort()) if (!color.get(u)) visit(u);
   return out;
+}
+
+/** 合起各块的 places（在哪个定义里 → 摆着哪些）：跨块查绕圈用。 */
+export function mergePlaces(links: Iterable<BlockLinks>): Map<string, string[]> {
+  const m = new Map<string, Set<string>>();
+  for (const l of links) for (const [k, s] of l.places) for (const x of s) addTo(m, k, x);
+  return new Map([...m].map(([k, s]) => [k, [...s]]));
+}
+
+// ───────────── 孤儿（第七节第 7 条）─────────────
+
+/** 一个孤儿：GUID 和它是什么（资源的种类；外面的文件 = "external_file"）。 */
+export interface Orphan { readonly guid: string; readonly kind: string }
+export interface OrphanAnswer {
+  /** false = 还有没装、也没读过名单的块：答不了（不是「没有孤儿」）。这时 orphans 是空的。 */
+  readonly complete: boolean;
+  readonly orphans: readonly Orphan[];
+}
+
+/**
+ * 孤儿 = 从带 scene 的定义和素材架上的东西出发，顺着程序认识的每一种引用都走不到的资源（第七节第 7 条）。
+ * 走的引用：common 里每一张表的引用列（材质用的贴图、贴图的排法、外来的资源指着的外面的文件、lives_in……），
+ * 一个定义里面的部件摆着谁、在哪一层（parts：各块存部件的块的 blockLinks），一个定义的几何用着的 GUID（geometryUses：定义 → 它几何那一块的 outgoing）。
+ * copied_from 不是引用（只是一栏 GUID），不算用着；人的引用不算。外面的文件（external_file）不是资源，走不到也报，人自己清。
+ */
+export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>, geometryUses: ReadonlyMap<string, ReadonlySet<string>>): Orphan[] {
+  const ix = componentIndex(common);
+  const edges = new Map<string, Set<string>>();
+  for (const rc of REF_COLS) {
+    const vals = common.num(rc.table, rc.col), has = rc.optional ? common.has(rc.table, rc.col) : null, ent = common.num(rc.table, "entity");
+    for (const r of common.rows(rc.table)) if (!has || has[r] === 1) addTo(edges, common.guid(ent[r]), common.guid(vals[r]));
+  }
+  for (const l of parts) { for (const [k, s] of l.places) for (const x of s) addTo(edges, k, x); for (const [k, s] of l.layers) for (const x of s) addTo(edges, k, x); }
+  for (const [k, s] of geometryUses) for (const x of s) addTo(edges, k, x);
+  const roots: string[] = [];
+  const sEnt = common.num("scene", "entity");
+  for (const r of common.rows("scene")) if (!common.absent(sEnt[r]) && hasComp(ix, "definition", sEnt[r])) roots.push(common.guid(sEnt[r]));
+  const tEnt = common.num("shelf_item", "target");
+  for (const r of common.rows("shelf_item")) roots.push(common.guid(tEnt[r]));
+  const seen = new Set<string>(roots), todo = [...roots];
+  while (todo.length) { const g = todo.pop()!; for (const x of edges.get(g) ?? []) if (!seen.has(x)) { seen.add(x); todo.push(x); } }
+  const out: Orphan[] = [];
+  for (const e of common.rows("entity")) {
+    if (common.absent(e)) continue;
+    const k = livingKind(common, ix, e) ?? (hasComp(ix, "external_file", e) ? "external_file" : null);
+    if (k === null) continue;
+    const g = common.guid(e);
+    if (!seen.has(g)) out.push({ guid: g, kind: k.startsWith("foreign:") ? "foreign" : k });
+  }
+  return out.sort((a, b) => (a.guid < b.guid ? -1 : a.guid > b.guid ? 1 : 0));
 }

@@ -1,19 +1,22 @@
 // lib/file-format/paths.ts —— 工程文件里固定的路径、三个文件夹、契约的号和约定、条目路径的规矩（第 2 集刀 3 第二段乙）。
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）；从 decls.ts 拆出来（提案 5.3：只读的路要用，不能经 lib/undo-tables 的类型）。
 // 施工单第二十二节第 9 条（三个文件夹）、第二十七节第 5 条（块的路径必须在 workpiece/ 下面）、第 11、12 条（名单的先后、padding）。
-// · workpiece/ = 工件的块（公共的、每棵树、每份几何、每张画）；workbench/ = 编辑器的桌面（数据层不解释，没交回 = 拒存）；
+// · workpiece/ = 工件的块（公共的、每一块部件、每份几何、每张画）；workbench/ = 编辑器的桌面（数据层不解释，没交回 = 拒存）；
 //   derived/ = 派生数据落盘的缓存（数据层不解释，没交回 = 丢掉）。根目录只剩 manifest.json、thumbnail.jpg。
 // · 块的路径是 common 里各自 file 那一格的数据；这里只给新建时默认的写法和「合不合规矩」。
 // 本文件不 import 任何东西。
 
-/** 契约的号。文件里写的不是它 = 明说打不开（第 28 条）。 */
-export const CONTRACT = 3;
+/**
+ * 契约的号。文件里写的不是它 = 明说打不开（第 28 条）。刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：第四稿的表和第三稿不通（没有树了），
+ * 号跟着换成 4（第三稿的文件只在测试里有过，app 还没接这一层）。
+ */
+export const CONTRACT = 4;
 
 /** 第二节「约定」：写在清单里，读的时候和这里逐条比（第 64 条）。 */
 export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
   coordinates: "right-handed, +Z up, X red, Y green = north",
   length: "metre; a column's step is unit.<array> in its file's metadata",
-  placement: "position (integer cells; the cell size is unit.<array> of that array, the integer width is its dtype, I32 or I64), rotation (axis, angle) and scale are separate optional components; applied as scale, then rotation, then translation; relative to the parent",
+  placement: "position (integer cells; the cell size is unit.<array> of that array, the integer width is its dtype, I32 or I64), rotation (axis, angle) and scale are separate optional tables on a part; applied as scale, then rotation, then translation; relative to the definition the part is in; a definition has no placement",
   rotation: "axis: the component with the largest magnitude is 1 or -1; angle in degrees, 0 < angle <= 180; at 180 the first non-zero axis component is positive",
   scale: "three numbers, none zero; only the first may be negative (a mirror); no shear",
   draw_frame: "origin, x axis, y axis, z axis; 3 numbers each",
@@ -33,6 +36,7 @@ export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
   text: "<array>.bytes (UTF-8) + <array>.end; a list of integers per row: <array>.data + <array>.end",
   padding: "a U8 array of zeros named padding only aligns what follows; readers ignore it",
   folders: "workpiece/ holds the work; workbench/ holds the editor's state; derived/ holds caches computed from the work and may be dropped",
+  layer: "a part without in_layer takes the layer of the part it is shown inside; none written all the way out = on no layer; there is no default layer",
 });
 
 export const MANIFEST_PATH = "manifest.json";
@@ -45,17 +49,21 @@ export const COMMON_PATH = `${WORKPIECE_DIR}common.safetensors`;
 export const SELF_COMPRESSED = /\.(png|jpe?g|webp|gif|ora)$/i;
 
 /**
- * 一块（common 或一棵树）里名单用的数组，排在文件的最前面：取名单只解开头（契约第三稿第三节、施工单第二十节第 1 条）。
- * 先后按每个数的字节数从大到小（第二十七节第 11 条）：place_tree.tree（I32）、entity.guid（U8，每行 16 个）、entity.absent（BOOL），
- * 后面接 PADDING 把别的数组垫到 8 的倍数。
+ * 一块（common 或一块部件）里名单用的数组，排在文件的最前面：取名单只解开头（契约第三稿第三节、施工单第二十节第 1 条）。
+ * 先后按每个数的字节数从大到小（第二十七节第 11 条）：五个 I32、entity.guid（U8，每行 16 个）、entity.absent（BOOL），
+ * 后面接 PADDING 把别的数组垫到 8 的倍数。刀 5 乙：部件的 in、of 和它在哪一层（谁里面摆着谁、用着哪一层，孤儿要按定义分开数），
+ * 加上把它们对到身份那一行的 entity 列。
  */
-export const NAMES_FIRST = Object.freeze(["place_tree.tree", "entity.guid", "entity.absent"] as const);
+export const NAMES_FIRST = Object.freeze(["part.entity", "part.in", "part.of", "in_layer.entity", "in_layer.layer", "entity.guid", "entity.absent"] as const);
 /** 填充数组的名字（第二十七节第 12 条）：U8 全零，用不着就不写；读的人不理，也不算不认识的东西。 */
 export const PADDING = "padding";
 
-export type BlockKind = "common" | "tree" | "geometry" | "texture";
-/** 资源类的组件里，大块数据在另一个条目里的：file 那一格就是那个条目在工程文件里的路径（路径是数据）。 */
-export const BLOCK_OWNERS = Object.freeze({ scene: "tree", geometry: "geometry", texture: "texture" } as const);
+export type BlockKind = "common" | "parts" | "geometry" | "texture";
+/**
+ * 哪张表的 file 那一格是一块的路径（路径是数据），那一块是哪一种（第四稿第三节：一个定义可以同时有几何和存部件的块）。
+ * definition.file 带 .has：空的定义没有几何的块。
+ */
+export const BLOCK_OWNERS = Object.freeze({ definition: "geometry", part_block: "parts", texture: "texture" } as const);
 
 /**
  * 块的身份 = 哪一种 + 谁的（施工单第四十节第 1 条；刀 5 甲，edited by Claude Opus 5.5 2026-11-17）：`<种类>:<所属那一行的 GUID>`。
@@ -74,12 +82,12 @@ export function blockOwner(id: string): string | null {
 export function blockKindOf(id: string): BlockKind | null {
   if (id === COMMON_BLOCK) return "common";
   const k = id.slice(0, Math.max(0, id.indexOf(":")));
-  return k === "tree" || k === "geometry" || k === "texture" ? k : null;
+  return k === "parts" || k === "geometry" || k === "texture" ? k : null;
 }
 
 /** 新建的块默认的路径（只是默认；块的路径是 common 里 file 那一格的数据）。 */
-export function defaultBlockPath(kind: "tree" | "geometry" | "texture", guid: string, ext = "safetensors"): string {
-  const dir = kind === "tree" ? "trees" : kind === "geometry" ? "geometry" : "textures";
+export function defaultBlockPath(kind: Exclude<BlockKind, "common">, guid: string, ext = "safetensors"): string {
+  const dir = kind === "parts" ? "parts" : kind === "geometry" ? "geometry" : "textures";
   return `${WORKPIECE_DIR}${dir}/${guid}.${ext}`;
 }
 
@@ -97,6 +105,18 @@ export function pathProblem(p: string): string | null {
   if (bad) return bad;
   if (!p.startsWith(WORKPIECE_DIR)) return `is not under ${WORKPIECE_DIR}`;
   if (p === COMMON_PATH) return "is a reserved name";
+  return null;
+}
+
+/**
+ * 外面的文件的地址（external_file.path，第四稿第七节第 9 条）：相对项目文件夹写，不许往上、不许指到项目外面。
+ * 条目路径的写法（相对、正斜杠、没有空段和 . / .. 段）+ 第一段里没有冒号（盘符 C:、网址的 https: 都是项目外面）。合 = null。
+ * 和块的路径是两套规矩（不要求在 workpiece/ 下面）。
+ */
+export function externalPathProblem(p: string): string | null {
+  const bad = entryPathProblem(p);
+  if (bad) return bad;
+  if (/^[^/]*:/.test(p)) return "has a colon in its first segment (a drive letter or a scheme); it must be relative to the project folder";
   return null;
 }
 

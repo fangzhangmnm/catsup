@@ -30,7 +30,7 @@ const tableOf = (name: string): string => { const d = name.indexOf("."); return 
 const isPartOfPair = (name: string, has: (n: string) => boolean): boolean =>
   (name.endsWith(".bytes") || name.endsWith(".data")) && has(name.slice(0, name.lastIndexOf(".")) + ".end");
 
-/** 查一份几何的块。bytes = 整份 .safetensors；kind = common 里这份几何的 geometry.kind。读不开（头坏了）也是一条。 */
+/** 查一份几何的块。bytes = 整份 .safetensors；kind = common 里这份几何的 definition.kind。读不开（头坏了）也是一条。 */
 export function checkGeometryBlock(bytes: Uint8Array, kind: string | null): GeometryIssue[] {
   let h: SafeHeader;
   try { h = parseHeader(bytes, bytes.length); } catch (e) { return [{ array: "", detail: e instanceof Error ? e.message : String(e) }]; }
@@ -161,7 +161,7 @@ export function checkGeometryBlock(bytes: Uint8Array, kind: string | null): Geom
   return out;
 }
 
-/** 这份几何指着外面的 GUID（程序的 `<T>.guid`，[行, 16] 的 U8；人的数组不解释）。kind = common 里的 geometry.kind。 */
+/** 这份几何指着外面的 GUID（程序的 `<T>.guid`，[行, 16] 的 U8；人的数组不解释）。kind = common 里的 definition.kind。 */
 export function guidArraysOf(h: SafeHeader, kind: string | null): ArrayInfo[] {
   const mine = geometryMine(h, kind);
   return [...h.arrays.values()].filter((a) => mine(a.name) && a.name.endsWith(".guid") && a.name.split(".").length === 2 && a.dtype === "U8" && a.shape.length === 2 && a.shape[1] === 16);

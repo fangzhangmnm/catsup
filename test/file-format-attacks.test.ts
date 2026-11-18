@@ -1,11 +1,13 @@
 // 数据层 lib/file-format：攻击清单文件那一组（第 2 集刀 3 第一段；施工单 ai-docs/20261117-episode2-base-workorder.md
 // 第八节 25–32、附 37 / 43 / 47 / 48、第十六节 55–73，第十八节、第十九节改过的 29 / 30 / 42；第二十节 74–77 = 第二段甲）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
-// 第二段甲起存盘也跑契约的自检（第二十节第 4 条）：要一份「读的时候该拒」的坏文件，用 withRawTrees 绕过存盘把那一块直接编码塞进去。
+// 第二段甲起存盘也跑契约的自检（第二十节第 4 条）：要一份「读的时候该拒」的坏文件，用 withRawParts 绕过存盘把那一块直接编码塞进去。
 // 第二段乙后一半（edited by Claude Opus 5.5 2026-11-17）：换成异步的 ProjectFile（来源 = memorySource、去处 = memorySink）；路径在 workpiece/ 下；
 // 存盘不记「存过了」（回执 + markSaved，第 62 条改字）；桌面条目照来源欠着，adopt 之后才换（第 76 条）；读的路也查规矩，毛病进 issues()（第二十八节）；
 // 新加第 78–82、84、87、88、90–94、96、97 条（83 在 file-format-guard.test.ts；89、95 和改字的 22、35 在 lib/undo-tables 那一层）。
 // 第三十三节（edited by Claude Opus 5.5 2026-11-17）：存盘不去看没改过的块——27 改字、74 翻过来，新加 98–101。
 // 随机的那一段不在这里：node test/file-format-random.ts（单独一段，不算标准测试）。
+// 刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：照契约第四稿换成定义 + 部件（样本见 kit.ts Sample）。讲树、父亲链的那几条改成讲部件住对块、
+// 定义一路摆回自己、定义的老家；加了第七节新的规矩（种类、lives_in、外来的、外面的文件、孤儿）。条目号不变，改过的标「刀 5 乙改」。
 import { describe, it, eq, assert } from "./runner.mjs";
 import {
   AdoptMismatchError, BlockFormatError, BlockMissingError, COMMON_PATH, ContractError, FileFormatError, MANIFEST_PATH, NAMES_FIRST, NOT_LOADED, NotLoadedError, THUMBNAIL_PATH,
@@ -13,17 +15,17 @@ import {
   type BlockId,
 } from "../lib/file-format/index.ts";
 import { SourceReadError, ZipReader, memorySink, memorySource, parseHeader, readSafetensors, type ByteSink, type ByteSource, type Tensor } from "../lib/binary-layout/index.ts";
-import { LockedError, WORKBENCH_KIND, type Step, type TableDecl } from "../lib/undo-tables/index.ts";
+import { LockedError, WORKBENCH_KIND, type CellValue, type Step, type TableDecl } from "../lib/undo-tables/index.ts";
 import {
-  addEntity, addObject, alignmentProblems, canon, editSafetensors, entrySpans, guidSeq, handBack, makeGeometryBlock, nodeZipCodec, openBytes, opts, rawEntries,
+  addEntity, addPart, alignmentProblems, canon, editSafetensors, entrySpans, guidSeq, handBack, makeGeometryBlock, nodeZipCodec, openBytes, opts, rawEntries,
   rezip, rowOf, sameBytes, sample, saveBytes, saved, unzip,
-  geoBlock, texBlock, treeBlock,
+  geoBlock, partsBlock, texBlock,
 } from "./file-format/kit.ts";
 
 // ───────────── 小工具 ─────────────
 
 const open = (bytes: Uint8Array, dev = true): Promise<ProjectFile> => openBytes(bytes, { dev });
-const TP = (id: string): string => defaultBlockPath("tree", id);
+const PP = (id: string): string => defaultBlockPath("parts", id);
 const GP = (id: string): string => defaultBlockPath("geometry", id);
 async function throws(fn: () => unknown, what: RegExp | ((e: unknown) => boolean), msg: string): Promise<unknown> {
   try { await fn(); } catch (e) {
@@ -63,9 +65,13 @@ async function entryInfo(bytes: Uint8Array, path: string) { return (await ZipRea
 const manifestEdit = (bytes: Uint8Array, f: (j: Record<string, unknown> & { conventions: Record<string, unknown> }) => void): Promise<Uint8Array> =>
   rezip(bytes, (m) => { const j = JSON.parse(dec(m.get(MANIFEST_PATH)!)); f(j); m.set(MANIFEST_PATH, enc(JSON.stringify(j))); });
 
-/** 坏文件：good = 坏之前存好的；把 c 里这几棵树现在的样子直接编码塞进去（不经存盘的自检）。别的块不能变过。 */
-function withRawTrees(good: Uint8Array, c: ProjectFile, trees: readonly string[]): Promise<Uint8Array> {
-  return rezip(good, (m) => { for (const id of trees) m.set(TP(id), encodeTablesBlock(c.doc.block(treeBlock(id))!, { what: `tree ${id}` })); });
+/** 坏文件：good = 坏之前存好的；把 c 里这几块部件（按所属定义）现在的样子直接编码塞进去（不经存盘的自检）。别的块不能变过。 */
+function withRawParts(good: Uint8Array, c: ProjectFile, owners: readonly string[]): Promise<Uint8Array> {
+  return rezip(good, (m) => { for (const id of owners) m.set(PP(id), encodeTablesBlock(c.doc.block(partsBlock(id))!, { what: `parts ${id}` })); });
+}
+/** 坏文件：common 也照 c 现在的样子直接编码塞进去。 */
+function withRawCommon(good: Uint8Array, c: ProjectFile): Promise<Uint8Array> {
+  return rezip(good, (m) => { m.set(COMMON_PATH, encodeTablesBlock(c.doc.block("common")!, { what: COMMON_PATH })); });
 }
 
 /** 样本存一次：带一份桌面状态。 */
@@ -81,10 +87,10 @@ async function buildBig() {
   const noise = new Uint8Array(3 << 20);
   for (let i = 0, x = 12345; i < noise.length; i++) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; noise[i] = x >>> 24; }
   step(S.c, "big", (s) => {
-    big = S.c.addGeometry(s, "mesh", makeGeometryBlock(20000, [S.mat], 7));
+    big = S.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(20000, [S.mat], 7), livesIn: S.scene });
     pic = S.c.addTexture(s, { value: "color", content: "paint", media_type: "image/png", ext: "png", bytes: noise });
-    for (let i = 0; i < 3000; i++) addObject(S.c, s, S.scene, S.mint(), S.scene, { position: { xyz: [i * 1000, i * 7, (i * 31) % 1000] }, rotation: { axis: [0, 0, 1], angle: 1 + (i % 179) }, scale: { xyz: [1 + (i % 3), 2, 2] }, name: { text: `物体 ${i}` } }, { "use_geometry.geometry": i % 2 ? S.geo : big, "in_layer.layer": S.layer });
-    for (let i = 0; i < 6; i++) addObject(S.c, s, S.scene2, S.mint(), S.scene2, { position: { xyz: [i, 0, 0] } }, { "place_tree.tree": S.scene });
+    for (let i = 0; i < 3000; i++) addPart(S.c, s, S.scene, i % 2 ? S.geo : big, { position: { xyz: [i * 1000, i * 7, (i * 31) % 1000] }, rotation: { axis: [0, 0, 1], angle: 1 + (i % 179) }, scale: { xyz: [1 + (i % 3), 2, 2] }, name: { text: `部件 ${i}` } }, { "in_layer.layer": S.layer });
+    for (let i = 0; i < 6; i++) addPart(S.c, s, S.scene2, S.scene, { position: { xyz: [i, 0, 0] } });
   });
   return { ...S, big, pic, bytes: await saved(S.c, DESK) };
 }
@@ -110,33 +116,33 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
   it("#25 带着空位、互相指的行号存盘 → 读回来行号排紧了，引用都对", async () => {
     const S = sample();
     step(S.c, "gaps", (s) => {
-      dropEntity(S.c, s, treeBlock(S.scene), S.objs[2]);
+      dropEntity(S.c, s, partsBlock(S.scene), S.parts[2]);
       const nm = S.c.table("common", "name");
       for (let r = 0; r < nm.end; r++) if (nm.alive(r) && nm.text("text", r) === "层 1") nm.deleteRow(s, r);
     });
     const before = await canon(S.c);
     const c2 = await open(await saved(S.c));
     eq(await canon(c2), before);
-    for (const id of ["common", treeBlock(S.scene), treeBlock(S.scene2)]) for (const t of c2.doc.block(id)!.tables.values()) eq(t.end, t.count, `${id}.${t.name} packed`);
-    const par = c2.table(treeBlock(S.scene), "parent"), e = par.col("entity"), p = par.col("parent");
+    for (const id of ["common", partsBlock(S.scene), partsBlock(S.scene2)]) for (const t of c2.doc.block(id)!.tables.values()) eq(t.end, t.count, `${id}.${t.name} packed`);
+    const pt = c2.table(partsBlock(S.scene), "part"), e = pt.col("entity"), i = pt.col("in"), o = pt.col("of"), ent = c2.table(partsBlock(S.scene), "entity");
     let seen = false;
-    for (let r = 0; r < par.end; r++) if (c2.table(treeBlock(S.scene), "entity").guid(e[r]) === S.objs[1]) { eq(c2.table(treeBlock(S.scene), "entity").guid(p[r]), S.objs[0]); seen = true; }
-    assert(seen, "child found");
+    for (let r = 0; r < pt.end; r++) if (ent.guid(e[r]) === S.parts[1]) { eq(ent.guid(i[r]), S.geo); eq(ent.guid(o[r]), S.geo2); seen = true; }
+    assert(seen, "part found");
   });
 
   it("#26 零行的表不写进文件；读回来是空的", async () => {
     const { bytes, scene2 } = await base();
     const c = await open(bytes);
-    for (const n of await names(c, "common")) assert(!/^(mirror|smooth_default|shelf_folder|shelf_item|uv_layout|parent|position)\./.test(n), `common has ${n}`);
-    for (const n of await names(c, treeBlock(scene2))) assert(!/^(hidden|scale|rotation|use_geometry|in_layer)\./.test(n), `scene2 has ${n}`);
+    for (const n of await names(c, "common")) assert(!/^(mirror|smooth_default|shelf_folder|shelf_item|uv_layout|part|position|foreign|external_file)\./.test(n), `common has ${n}`);
+    for (const n of await names(c, partsBlock(scene2))) assert(!/^(hidden|scale|rotation|in_layer|name)\./.test(n), `scene2 has ${n}`);
     await c.loadAll();
     for (const t of ["mirror", "smooth_default", "shelf_item", "uv_layout"]) eq(c.table("common", t).count, 0, t);
-    eq(c.table(treeBlock(scene2), "hidden").count, 0);
+    eq(c.table(partsBlock(scene2), "hidden").count, 0);
   });
 
   it("#27（第三十七节翻）人的数组、不认识的说明、不认识的文件、清单里不认识的键 → 列进名单；存盘一律原样带着，改过的块也带", async () => {
-    const { bytes, scene, mint } = await base();
-    const tp = TP(scene);
+    const { bytes, scene, empty } = await base();
+    const tp = PP(scene);
     const odd = await rezip(bytes, (m) => {
       m.set("extra/notes.txt", enc("hi"));
       m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => { t.set("future.thing", { dtype: "F64", shape: [2], data: new Float64Array([1, 2]) }); meta["future.key"] = "x"; }));
@@ -148,9 +154,9 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const has = (kind: string, name: string, block?: string | null) => c.custom().items.some((i) => i.kind === kind && i.name === name && (block === undefined || i.block === block));
     assert(has("entry", "extra/notes.txt", null) && has("manifest-key", "mood", null) && has("other-array", "weather.rain", "common"), JSON.stringify(l0.items));
     assert(/weather\.entity/.test(l0.items.find((i) => i.name === "weather.rain")!.note), "the note says why it is not a person's table");
-    assert(!has("other-array", "future.thing") && l0.unread >= 1, `the tree is not read yet: unread ${l0.unread}`);
+    assert(!has("other-array", "future.thing") && l0.unread >= 1, `the block of parts is not read yet: unread ${l0.unread}`);
     await c.loadAll();
-    assert(has("other-array", "future.thing", treeBlock(scene)) && has("metadata", "future.key", treeBlock(scene)) && c.custom().unread === 0, JSON.stringify(c.custom()));
+    assert(has("other-array", "future.thing", partsBlock(scene)) && has("metadata", "future.key", partsBlock(scene)) && c.custom().unread === 0, JSON.stringify(c.custom()));
     eq(await canon(c, { program: true }), await canon(await open(bytes), { program: true }));
     // 装了、什么都没改就存：块原样抄；条目、清单的键原样带着（清单的值是原来的字）
     const plain = await saved(c);
@@ -159,9 +165,9 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     assert(dec(out0.get(MANIFEST_PATH)!).includes(`"mood": {"sky": "sunny", "n": [1, 2.50]}`), dec(out0.get(MANIFEST_PATH)!));
     for (const p of [tp, COMMON_PATH]) assert(sameBytes(raw0.get(p)!, rawOdd.get(p)!), `${p} untouched → copied as it is`);
     // 改到那两块再存：照样带着
-    step(c, "edit both", (s) => { addObject(c, s, scene, mint(), scene, { name: { text: "新的" } }); addEntity(c, s, "common", mint(), { layer: { visible: 1 } }); });
+    step(c, "edit both", (s) => { addPart(c, s, scene, empty, { name: { text: "新的" } }); addEntity(c, s, "common", "77777777-0000-4000-8000-000000000001", { layer: { visible: 1 } }); });
     const r = await saveBytes(c);
-    assert(r.stats.encoded.includes(treeBlock(scene)) && r.stats.encoded.includes("common"), JSON.stringify(r.stats));
+    assert(r.stats.encoded.includes(partsBlock(scene)) && r.stats.encoded.includes("common"), JSON.stringify(r.stats));
     const out = await unzip(r.bytes);
     assert(sameBytes(out.get("extra/notes.txt")!, enc("hi")), "unknown file still there");
     const tt = readSafetensors(out.get(tp)!), ct = readSafetensors(out.get(COMMON_PATH)!);
@@ -180,20 +186,20 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
 
   it("#28 契约的号比自己新 → 明说打不开", async () => {
     const { bytes } = await base();
-    await throws(async () => open(await manifestEdit(bytes, (j) => { j.contract = 4; })), /contract 4, newer than this program/, "newer contract");
-    await throws(async () => open(await manifestEdit(bytes, (j) => { j.contract = 2; })), /contract 2; this program reads contract 3 only/, "older contract");
+    await throws(async () => open(await manifestEdit(bytes, (j) => { j.contract = 5; })), /contract 5, newer than this program/, "newer contract");
+    await throws(async () => open(await manifestEdit(bytes, (j) => { j.contract = 3; })), /contract 3; this program reads contract 4 only/, "older contract (the tree contract of draft 3)");
     await throws(async () => open(await rezip(bytes, (m) => m.delete(MANIFEST_PATH))), /no manifest\.json/, "no manifest");
   });
 
   it("#29（十八节改）断掉的引用 → 读得进来，标成断的；存、再读，还是断的，GUID 没变", async () => {
     const S = sample();
     const ghost = "deadbeef-0000-4000-8000-000000000001";
-    step(S.c, "ghost", (s) => { addObject(S.c, s, S.scene, S.mint(), S.scene, {}, { "use_geometry.geometry": ghost }); });
+    step(S.c, "ghost", (s) => { addPart(S.c, s, S.scene, ghost); });
     eq(S.c.resolve(ghost), null);
     const c2 = await open(await saved(S.c));
     eq(c2.resolve(ghost), null);
-    await c2.load(treeBlock(S.scene));
-    assert(rowOf(c2, treeBlock(S.scene), ghost) >= 0, "absent row kept");
+    await c2.load(partsBlock(S.scene));
+    assert(rowOf(c2, partsBlock(S.scene), ghost) >= 0, "absent row kept");
     eq(c2.check().length, 0, "a broken reference is not a contract problem");
     eq(c2.issues().length, 0, "nor a problem found on reading");
     const c3 = await open(await saved(c2));
@@ -219,14 +225,14 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
   });
 
   it("#30b 结构不对的几何的块换不进来、加不进来（纯函数的自检，什么都没动）", async () => {
-    const { bytes, geo } = await base();
+    const { bytes, geo, scene } = await base();
     const c = await open(bytes);
     await c.load(geoBlock(geo)); await c.load("common");
     const bad = editSafetensors(makeGeometryBlock(4), (t) => { const e = t.get("edge.point")!; (e.data as Int32Array)[3] = 999; });
     const depth = c.doc.timeline.depth;
     const s = c.doc.begin({ name: "bad" });
     await throws(() => c.replaceGeometry(s, geo, bad), (e) => e instanceof ContractError && /edge\.point/.test(e.message), "replace with a broken package");
-    await throws(() => c.addGeometry(s, "mesh", bad), (e) => e instanceof ContractError, "add a broken package");
+    await throws(() => c.addDefinition(s, { kind: "mesh", geometry: bad, livesIn: scene }), (e) => e instanceof ContractError, "add a broken package");
     s.cancel();
     eq(c.doc.timeline.depth, depth);
     assert(sameBytes(await saved(c, DESK), bytes), "nothing changed");
@@ -241,9 +247,9 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const b1 = await saved(S.c);
     const c2 = await open(b1);
     await touch(c2, "common", guidSeq(9));
-    for (const id of [S.scene, S.scene2]) await touch(c2, treeBlock(id), guidSeq(10));
+    for (const id of [S.scene, S.scene2]) await touch(c2, partsBlock(id), guidSeq(10));
     const r = await saveBytes(c2);
-    assert(r.stats.encoded.includes("common") && r.stats.encoded.includes(treeBlock(S.scene)), `re-encoded: ${r.stats.encoded}`);
+    assert(r.stats.encoded.includes("common") && r.stats.encoded.includes(partsBlock(S.scene)), `re-encoded: ${r.stats.encoded}`);
     assert(sameBytes(r.bytes, b1), "same bytes after a real re-encode");
     eq(await canon(await open(r.bytes)), await canon(S.c));
   });
@@ -253,7 +259,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     step(S.c, "edges", (s) => {
       addEntity(S.c, s, "common", S.mint(), { material: { color: [-0, 0.5, 1] } });
       addEntity(S.c, s, "common", S.mint(), { uv_layout: { width: 2147483647, height: -2147483648, cells_per_meter: -0, fit: "x", freed: [2147483647, -2147483648, 0] } });
-      addObject(S.c, s, S.scene, S.mint(), S.scene, { position: { xyz: [2147483647, -2147483648, 0] } });
+      addPart(S.c, s, S.scene, S.empty, { position: { xyz: [2147483647, -2147483648, 0] } });
     });
     const c2 = await open(await saved(S.c));
     eq(await canon(c2), await canon(S.c));
@@ -264,7 +270,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const c3 = await open(await saved(S.c));
     await c3.load("common");
     await throws(() => { const s = c3.doc.begin({ name: "nan" }); try { addEntity(c3, s, "common", S.mint(), { material: { color: [NaN, 0, 0] } }); s.commit(); } finally { if (c3.doc.openStep) c3.doc.openStep.cancel(); } }, /nan|NaN|not a number/i, "NaN");
-    step(S.c, "big", (s) => { addObject(S.c, s, S.scene, S.mint(), S.scene, { position: { xyz: [0, 2147483648, 0] } }); });
+    step(S.c, "big", (s) => { addPart(S.c, s, S.scene, S.empty, { position: { xyz: [0, 2147483648, 0] } }); });
     await throws(() => saved(S.c), /position.*xyz.*row|xyz.*row/, "out of the 32-bit range");
     eq(S.c.doc.isDirty(), true, "a refused save leaves the file dirty");
   });
@@ -295,30 +301,30 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const S = sample(opts({ devChecks: false }));
     const ghost = "deadbeef-0000-4000-8000-0000000000aa";
     const good = await saved(S.c);
-    step(S.c, "bad", (s) => { const e = S.c.refRow(s, treeBlock(S.scene), ghost); S.c.table(treeBlock(S.scene), "name").addRow(s, { entity: e, text: "boo" }); });
+    step(S.c, "bad", (s) => { const e = S.c.refRow(s, partsBlock(S.scene), ghost); S.c.table(partsBlock(S.scene), "name").addRow(s, { entity: e, text: "boo" }); });
     assert(issueOn(S.c.check(), "absent-with-components", ghost), codes(S.c.check()));
     const se = (await throws(() => saved(S.c), (x) => x instanceof ContractError, "save refuses")) as ContractError;
-    assert(issueOn(se.issues, "absent-with-components", ghost) && se.message.includes(`block ${treeBlock(S.scene)}`) && /nothing was written/.test(se.message), se.message);
+    assert(issueOn(se.issues, "absent-with-components", ghost) && se.message.includes(`block ${partsBlock(S.scene)}`) && /nothing was written/.test(se.message), se.message);
     assert(S.c.doc.isDirty(), "a refused save does not mark saved");
     assert(!!S.c.doc.timeline.undo(), "undo");
     assert(sameBytes(await saved(S.c), good), "after undo the save equals the one before");
     assert(!!S.c.doc.timeline.redo(), "redo");
-    const c2 = await open(await withRawTrees(good, S.c, [S.scene]));
-    const e = (await throws(() => c2.load(treeBlock(S.scene)), (x) => x instanceof ContractError, "load")) as ContractError;
+    const c2 = await open(await withRawParts(good, S.c, [S.scene]));
+    const e = (await throws(() => c2.load(partsBlock(S.scene)), (x) => x instanceof ContractError, "load")) as ContractError;
     assert(issueOn(e.issues, "absent-with-components", ghost) && e.message.includes(S.scene), e.message);
-    assert(!c2.isLoaded(treeBlock(S.scene)), "nothing loaded");
+    assert(!c2.isLoaded(partsBlock(S.scene)), "nothing loaded");
     assert(issueOn(c2.issues(), "absent-with-components", ghost), `issues(): ${codes(c2.issues())}`);
   });
 
-  it("#43 一类数组只缺其中几个、说明里也没有 omitted → common 缺 = 打不开；树缺 = 读的时候记成毛病、装不进来", async () => {
+  it("#43（刀 5 乙改字）一类数组只缺其中几个、说明里也没有 omitted → common 缺 = 打不开；一块部件缺 = 读的时候记成毛病、装不进来", async () => {
     const { bytes, scene } = await base();
     const noColor = await rezip(bytes, (m) => m.set(COMMON_PATH, editSafetensors(m.get(COMMON_PATH)!, (t) => { t.delete("material.color"); })));
     await throws(() => open(noColor), (e) => e instanceof FileFormatError && /material\.color/.test(e.message), "common missing material.color");
-    const tp = TP(scene);
-    const noParent = await rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t) => { t.delete("parent.parent"); })));
-    const c = await open(noParent);
-    await throws(() => c.load(treeBlock(scene)), (e) => e instanceof ContractError && /parent\.parent/.test(e.message) && issueOn(e.issues, "block-format"), "tree missing parent.parent");
-    assert(c.issues().some((i) => i.code === "block-format" && i.block === treeBlock(scene)), JSON.stringify(c.issues()));
+    const tp = PP(scene);
+    const noOf = await rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t) => { t.delete("part.of"); })));
+    const c = await open(noOf);
+    await throws(() => c.load(partsBlock(scene)), (e) => e instanceof ContractError && /part\.of/.test(e.message) && issueOn(e.issues, "block-format"), "parts missing part.of");
+    assert(c.issues().some((i) => i.code === "block-format" && i.block === partsBlock(scene)), JSON.stringify(c.issues()));
   });
 
   it("#47 省掉的列：每一行都是说明里写的值；说明里的值和登记的缺省不一样，以文件为准", async () => {
@@ -352,105 +358,123 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     assert(sameBytes(r.bytes, bytes), "same file");
   });
 
-  it("#55 树里没有父亲的物体、父亲走到别的场景 / 几何、绕成圈 → 读的时候记成毛病、装不进来，说是哪一块", async () => {
+  it("#55（刀 5 乙改）部件块里不是部件的行、部件住错块、部件在不是定义的东西里、一块里的定义绕成圈 → 读的时候记成毛病、装不进来，说是哪一块", async () => {
     const cases: [string, (S: ReturnType<typeof sample>, s: Step, g: string) => void, string][] = [
-      ["no-parent", (S, s, g) => { addEntity(S.c, s, treeBlock(S.scene), g, { name: { text: "orphan" } }); }, "no-parent"],
-      ["other scene", (S, s, g) => { const e = addEntity(S.c, s, treeBlock(S.scene), g); S.c.table(treeBlock(S.scene), "parent").addRow(s, { entity: e, parent: S.c.refRow(s, treeBlock(S.scene), S.scene2) }); }, "parent-target"],
-      ["a geometry", (S, s, g) => { const e = addEntity(S.c, s, treeBlock(S.scene), g); S.c.table(treeBlock(S.scene), "parent").addRow(s, { entity: e, parent: S.c.refRow(s, treeBlock(S.scene), S.geo) }); }, "parent-target"],
-      ["circle", (S, s, g) => {
-        const a = addEntity(S.c, s, treeBlock(S.scene), g), b = addEntity(S.c, s, treeBlock(S.scene), S.mint());
-        S.c.table(treeBlock(S.scene), "parent").addRow(s, { entity: a, parent: b });
-        S.c.table(treeBlock(S.scene), "parent").addRow(s, { entity: b, parent: a });
-      }, "parent-cycle"],
+      ["not a part", (S, s, g) => { addEntity(S.c, s, partsBlock(S.scene), g, { name: { text: "orphan" } }); }, "not-a-part"],
+      ["in scene2, stored with scene", (S, s, g) => { addPart(S.c, s, S.scene2, S.empty, {}, {}, { block: partsBlock(S.scene), guid: g }); }, "part-home"],
+      ["in a layer", (S, s, g) => { addPart(S.c, s, S.layer, S.empty, {}, {}, { block: partsBlock(S.scene), guid: g }); }, "target-kind"],
+      ["of a layer", (S, s, g) => { addPart(S.c, s, S.scene, S.layer, {}, {}, { guid: g }); }, "target-kind"],
+      ["geo2 holds geo", (S, s, g) => { addPart(S.c, s, S.geo2, S.geo, {}, {}, { guid: g }); }, "definition-cycle"],
+      ["scene holds scene", (S, s, g) => { addPart(S.c, s, S.scene, S.scene, {}, {}, { guid: g }); }, "definition-cycle"],
     ];
     for (const [what, make, code] of cases) {
       const S = sample(opts({ devChecks: false }));
       const g = S.mint();
       const good = await saved(S.c);
       step(S.c, what, (s) => make(S, s, g));
-      await throws(() => saved(S.c), (x) => x instanceof ContractError && x.issues.some((i) => i.code === code && i.block === treeBlock(S.scene)), `${what}: save refuses`);
-      const c = await open(await withRawTrees(good, S.c, [S.scene]));
-      await c.load(treeBlock(S.scene2));
-      const e = (await throws(() => c.load(treeBlock(S.scene)), (x) => x instanceof ContractError, what)) as ContractError;
-      assert(issueOn(e.issues, code, code === "parent-cycle" ? undefined : g) && e.message.includes(`block ${treeBlock(S.scene)}`), `${what}: ${e.message}`);
+      await throws(() => saved(S.c), (x) => x instanceof ContractError && x.issues.some((i) => i.code === code && i.block === partsBlock(S.scene)), `${what}: save refuses`);
+      const c = await open(await withRawParts(good, S.c, [S.scene]));
+      await c.load(partsBlock(S.scene2));
+      const e = (await throws(() => c.load(partsBlock(S.scene)), (x) => x instanceof ContractError, what)) as ContractError;
+      assert(issueOn(e.issues, code, code === "definition-cycle" ? undefined : g) && e.message.includes(`block ${partsBlock(S.scene)}`), `${what}: ${e.message}`);   // 圈报在圈上的某个部件
     }
   });
 
   it("#56 本块里没人指着的占位行 → 存的时候不写；读回来别的引用都对", async () => {
     const S = sample();
-    const before = S.c.table(treeBlock(S.scene), "entity").count;
-    step(S.c, "loose", (s) => { S.c.refRow(s, treeBlock(S.scene), "abababab-0000-4000-8000-000000000001"); });
+    const before = S.c.table(partsBlock(S.scene), "entity").count;
+    step(S.c, "loose", (s) => { S.c.refRow(s, partsBlock(S.scene), "abababab-0000-4000-8000-000000000001"); });
     const c2 = await open(await saved(S.c));
-    eq((await c2.directory(treeBlock(S.scene))).arrays.find((a) => a.name === "entity.guid")!.shape[0], before);
+    eq((await c2.directory(partsBlock(S.scene))).arrays.find((a) => a.name === "entity.guid")!.shape[0], before);
     eq(await canon(c2), await canon(S.c));
   });
 
-  it("#57 引用指着另一棵树里面的东西（不是根）→ 当成断的引用，不报错、不丢 GUID", async () => {
+  it("#57（刀 5 乙改字）部件摆着另一块里的部件（不是定义）→ 当成断的引用，不报错、不丢 GUID", async () => {
     const S = sample();
-    step(S.c, "cross", (s) => { addObject(S.c, s, S.scene2, S.mint(), S.scene2, {}, { "use_geometry.geometry": S.objs[0] }); });
-    eq(S.c.resolve(S.objs[0]), null);
+    step(S.c, "cross", (s) => { addPart(S.c, s, S.scene2, S.parts[0]); });
+    eq(S.c.resolve(S.parts[0]), null);
     const c2 = await open(await saved(S.c));
     await c2.loadAll();
     eq(c2.check().length, 0);
-    assert((await canon(c2)).includes(`absent:${S.objs[0]}`), "GUID kept");
+    assert((await canon(c2)).includes(`absent:${S.parts[0]}`), "GUID kept");
   });
 
-  it("#58 路径是数据：文件改名 + scene.file 跟着改 → 逐格一样；只改名 → 那一棵读不到、明说，别的照常", async () => {
+  it("#58（刀 5 乙改字）路径是数据：文件改名 + part_block.file 跟着改 → 逐格一样；只改名 → 那一块读不到、明说，别的照常", async () => {
     const { bytes, scene, scene2, geo } = await base();
-    const renamed = "workpiece/trees/main-renamed.safetensors";
+    const renamed = "workpiece/parts/main-renamed.safetensors";
     const c = await open(bytes);
     await c.load("common");
-    step(c, "rename", (s) => { const t = c.table("common", "scene"), e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && c.table("common", "entity").guid(e[r]) === scene) t.set(s, "file", r, renamed); });
+    step(c, "rename", (s) => { const t = c.table("common", "part_block"), e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && c.table("common", "entity").guid(e[r]) === scene) t.set(s, "file", r, renamed); });
     const moved = await saved(c);
     const z = await unzip(moved);
-    assert(z.has(renamed) && !z.has(TP(scene)), "moved in the package");
+    assert(z.has(renamed) && !z.has(PP(scene)), "moved in the package");
     const cm = await open(moved);
     const a = JSON.parse(await canon(cm)) as Record<string, unknown>, b = JSON.parse(await canon(await open(bytes))) as Record<string, unknown>;
-    eq(JSON.stringify(a[`tree ${scene} @${renamed}`]), JSON.stringify(b[`tree ${scene} @${TP(scene)}`]));
+    eq(JSON.stringify(a[`parts ${partsBlock(scene)} @${renamed}`]), JSON.stringify(b[`parts ${partsBlock(scene)} @${PP(scene)}`]));
     // 路径要在 workpiece/ 下面（第二十七节第 5 条）
     const c4 = await open(bytes, false);   // 开发模式的自检在落定那一下就拦了，这里要看的是存盘那一道
     await c4.load("common");
-    step(c4, "out of the workpiece", (s) => { const t = c4.table("common", "scene"), e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && c4.table("common", "entity").guid(e[r]) === scene) t.set(s, "file", r, "workbench/stolen.safetensors"); });
+    step(c4, "out of the workpiece", (s) => { const t = c4.table("common", "part_block"), e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && c4.table("common", "entity").guid(e[r]) === scene) t.set(s, "file", r, "workbench/stolen.safetensors"); });
     await throws(() => saved(c4), /workbench\/stolen\.safetensors/, "a block outside workpiece/ is refused");
     // 只在工程文件里改条目的名字
-    const only = await rezip(bytes, (m) => { const d = m.get(TP(scene))!; m.delete(TP(scene)); m.set("workpiece/trees/elsewhere.safetensors", d); });
+    const only = await rezip(bytes, (m) => { const d = m.get(PP(scene))!; m.delete(PP(scene)); m.set("workpiece/parts/elsewhere.safetensors", d); });
     const co = await open(only);
-    const e = (await throws(() => co.load(treeBlock(scene)), (x) => x instanceof BlockMissingError, "missing")) as BlockMissingError;
-    assert(e.block === treeBlock(scene) && e.path === TP(scene) && e.message.includes(scene), e.message);
-    await co.load(treeBlock(scene2)); await co.load(geoBlock(geo)); await co.load("common");
-    assert(co.custom().items.some((i) => i.kind === "entry" && i.name === "workpiece/trees/elsewhere.safetensors"), "the stray file is listed as an entry this program does not know");
+    const e = (await throws(() => co.load(partsBlock(scene)), (x) => x instanceof BlockMissingError, "missing")) as BlockMissingError;
+    assert(e.block === partsBlock(scene) && e.path === PP(scene) && e.message.includes(scene), e.message);
+    await co.load(partsBlock(scene2)); await co.load(geoBlock(geo)); await co.load("common");
+    assert(co.custom().items.some((i) => i.kind === "entry" && i.name === "workpiece/parts/elsewhere.safetensors"), "the stray file is listed as an entry this program does not know");
     await throws(() => saveBytes(co), (x) => x instanceof BlockMissingError, "cannot save a file whose block is missing");
   });
 
   it("#59 只装一部分来改：没装的块逐字节不变；再全部装进来，和「全部装进来再做同样的改动」逐格相等", async () => {
-    const { bytes, scene, objs } = await base();
+    const { bytes, scene, parts } = await base();
     const edit = (c: ProjectFile) => step(c, "nudge", (s) => {
-      const t = c.table(treeBlock(scene), "position"), e = t.col("entity");
-      for (let r = 0; r < t.end; r++) if (t.alive(r) && c.table(treeBlock(scene), "entity").guid(e[r]) === objs[0]) t.set(s, "xyz", r, [7, 8, 9]);
+      const t = c.table(partsBlock(scene), "position"), e = t.col("entity");
+      for (let r = 0; r < t.end; r++) if (t.alive(r) && c.table(partsBlock(scene), "entity").guid(e[r]) === parts[0]) t.set(s, "xyz", r, [7, 8, 9]);
     });
-    const part = await open(bytes); await part.load(treeBlock(scene)); edit(part);
+    const part = await open(bytes); await part.load(partsBlock(scene)); edit(part);
     const r = await saveBytes(part);
-    eq(r.stats.encoded.join(","), treeBlock(scene));
+    eq(r.stats.encoded.join(","), partsBlock(scene));
     const a = await rawEntries(bytes), b = await rawEntries(r.bytes);
-    for (const [p, raw] of a) if (p !== TP(scene)) assert(sameBytes(raw, b.get(p)!), `${p} untouched`);
+    for (const [p, raw] of a) if (p !== PP(scene)) assert(sameBytes(raw, b.get(p)!), `${p} untouched`);
     const full = await open(bytes); await full.loadAll(); edit(full);
     eq(await canon(await open(r.bytes)), await canon(full));
     assert(sameBytes(await saved(full), r.bytes), "and the same bytes");
   });
 
-  it("#60 角色不许混：每一种都报、说是哪个实体", async () => {
+  it("#60（刀 5 乙改）角色不许混、定义说清部件存在哪、种类和地址合规矩：每一种都报、说是哪个实体", async () => {
     type Mk = (S: ReturnType<typeof sample>, s: Step) => string;
+    const setCol = (c: ProjectFile, s: Step, comp: string, owner: string, col: string, v: CellValue) => {
+      const t = c.table("common", comp), e = t.col("entity"), r0 = rowOf(c, "common", owner);
+      for (let r = 0; r < t.end; r++) if (t.alive(r) && e[r] === r0) { t.set(s, col, r, v); return; }
+      throw new Error(`${owner} has no ${comp}`);
+    };
+    const X = "eeeeeeee-0000-4000-8000-000000000001";
     const cases: [string, Mk, string][] = [
-      ["资源带了父亲", (S, s) => { const e = rowOf(S.c, "common", S.geo); S.c.table("common", "parent").addRow(s, { entity: e, parent: e }); return S.geo; }, "resource-with-placement"],
+      ["定义带了位置", (S, s) => { S.c.table("common", "position").addRow(s, { entity: rowOf(S.c, "common", S.geo), xyz: [0, 0, 0] }); return S.geo; }, "resource-with-placement"],
+      ["定义带了部件行", (S, s) => { const e = rowOf(S.c, "common", S.geo); S.c.table("common", "part").addRow(s, { entity: e, in: e, of: e }); return S.geo; }, "resource-with-placement"],
       ["两种资源", (S, s) => { S.c.table("common", "layer").addRow(s, { entity: rowOf(S.c, "common", S.mat), visible: 1 }); return S.mat; }, "two-resources"],
-      ["又用几何又摆树", (S, s) => { const g = S.mint(); addObject(S.c, s, S.scene, g, S.scene, {}, { "use_geometry.geometry": S.geo, "place_tree.tree": S.scene2 }); return g; }, "geometry-and-tree"],
-      ["use_geometry 指着层", (S, s) => { const g = S.mint(); addObject(S.c, s, S.scene, g, S.scene, {}, { "use_geometry.geometry": S.layer }); return g; }, "target-kind"],
-      ["place_tree 指着几何", (S, s) => { const g = S.mint(); addObject(S.c, s, S.scene, g, S.scene, {}, { "place_tree.tree": S.geo }); return g; }, "target-kind"],
-      ["场景带了位置", (S, s) => { S.c.table("common", "position").addRow(s, { entity: rowOf(S.c, "common", S.scene), xyz: [0, 0, 0] }); return S.scene; }, "resource-with-placement"],
-      ["场景带了几何", (S, s) => { S.c.table("common", "geometry").addRow(s, { entity: rowOf(S.c, "common", S.scene), kind: "mesh", coplanar_tolerance: null, draw_frame: null, file: "workpiece/geometry/x.safetensors" }); return S.scene; }, "two-resources"],
-      ["对称不在几何上", (S, s) => { S.c.table("common", "mirror").addRow(s, { entity: rowOf(S.c, "common", S.mat), mode: "edit", axis: "x" }); return S.mat; }, "on-geometry-only"],
+      ["定义又是层", (S, s) => { S.c.table("common", "layer").addRow(s, { entity: rowOf(S.c, "common", S.geo), visible: 1 }); return S.geo; }, "two-resources"],
+      ["定义既自成一块又住在别人那里", (S, s) => { S.c.table("common", "lives_in").addRow(s, { entity: rowOf(S.c, "common", S.scene), block: rowOf(S.c, "common", S.scene2) }); return S.scene; }, "definition-home"],
+      ["定义没说部件存在哪", (S, s) => { const t = S.c.table("common", "lives_in"), e = t.col("entity"), r0 = rowOf(S.c, "common", S.empty); for (let r = 0; r < t.end; r++) if (t.alive(r) && e[r] === r0) t.deleteRow(s, r); return S.empty; }, "definition-home"],
+      ["lives_in 指着住在别人那里的定义", (S, s) => { setCol(S.c, s, "lives_in", S.geo2, "block", rowOf(S.c, "common", S.geo)); return S.geo2; }, "lives-in-target"],
+      ["lives_in 指着自己", (S, s) => { setCol(S.c, s, "lives_in", S.geo2, "block", rowOf(S.c, "common", S.geo2)); return S.geo2; }, "lives-in-target"],
+      ["lives_in 指着层", (S, s) => { setCol(S.c, s, "lives_in", S.geo2, "block", rowOf(S.c, "common", S.layer)); return S.geo2; }, "target-kind"],
+      ["part_block 不在定义上", (S, s) => { S.c.table("common", "part_block").addRow(s, { entity: rowOf(S.c, "common", S.mat), file: "workpiece/parts/m.safetensors" }); return S.mat; }, "on-definition-only"],
+      ["入口记号不在定义上", (S, s) => { S.c.table("common", "scene").addRow(s, { entity: rowOf(S.c, "common", S.mat) }); return S.mat; }, "on-definition-only"],
+      ["种类不认识", (S, s) => { setCol(S.c, s, "definition", S.geo2, "kind", "nurbs"); return S.geo2; }, "definition-kind"],
+      ["网格体没有几何的块", (S, s) => { setCol(S.c, s, "definition", S.geo2, "file", null); return S.geo2; }, "definition-file"],
+      ["空定义带了几何的块", (S, s) => { setCol(S.c, s, "definition", S.empty, "file", "workpiece/geometry/x.safetensors"); return S.empty; }, "definition-file"],
+      ["对称不在定义上", (S, s) => { S.c.table("common", "mirror").addRow(s, { entity: rowOf(S.c, "common", S.mat), mode: "edit", axis: "x" }); return S.mat; }, "on-geometry-only"],
+      ["对称在空定义上", (S, s) => { S.c.table("common", "mirror").addRow(s, { entity: rowOf(S.c, "common", S.empty), mode: "edit", axis: "x" }); return S.empty; }, "on-geometry-only"],
       ["一个实体两行同一种组件", (S, s) => { S.c.table("common", "name").addRow(s, { entity: rowOf(S.c, "common", S.mat), text: "又一个" }); return S.mat; }, "duplicate-component"],
-      ["树里住着资源", (S, s) => { const g = S.mint(); addObject(S.c, s, S.scene, g, S.scene, { layer: { visible: 1 } }); return g; }, "resource-outside-common"],
+      ["部件块里住着资源", (S, s) => addPart(S.c, s, S.scene, S.empty, { layer: { visible: 1 } }).guid, "resource-outside-common"],
+      ["common 里有部件的表", (S, s) => { const g = S.mint(); addEntity(S.c, s, "common", g, { hidden: {} }); return g; }, "part-table-in-common"],
+      ["外来的 as 不认识", (S, s) => { const f = S.mint(); const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/a.catsup" } }); addEntity(S.c, s, "common", f, { foreign: { link: xr, remote_guid: X, as: "sound" } }); return f; }, "foreign-as"],
+      ["外来的 link 指着材质", (S, s) => { const f = S.mint(); addEntity(S.c, s, "common", f, { foreign: { link: rowOf(S.c, "common", S.mat), remote_guid: X, as: "material" } }); return f; }, "target-kind"],
+      ["外面的文件往上走", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "../other/a.catsup" } }); return x; }, "external-path"],
+      ["外面的文件带盘符", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "C:/a.catsup" } }); return x; }, "external-path"],
+      ["外面的文件是网址", (S, s) => { const x = S.mint(); addEntity(S.c, s, "common", x, { external_file: { path: "https:/x.org/a.catsup" } }); return x; }, "external-path"],
     ];
     for (const [what, make, code] of cases) {
       const S = sample(opts({ devChecks: false }));
@@ -459,23 +483,21 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       const iss = S.c.check();
       assert(issueOn(iss, code, who), `${what}: want ${code} on ${who}, got ${JSON.stringify(iss)}`);
     }
-    // 树摆树绕成圈（跨两块）：check 看装着的 + 读过名单的树
+    // 定义一路摆回自己（跨两块）：scene2 里摆着 scene，再在 scene 里摆 scene2。check 看装着的 + 读过名单的块
     const S = sample(opts({ devChecks: false }));
-    step(S.c, "loop", (s) => { addObject(S.c, s, S.scene, S.mint(), S.scene, {}, { "place_tree.tree": S.scene2 }); });
-    assert(issueOn(S.c.check(), "tree-cycle"), codes(S.c.check()));
+    step(S.c, "loop", (s) => { addPart(S.c, s, S.scene, S.scene2); });
+    assert(issueOn(S.c.check(), "definition-cycle"), codes(S.c.check()));
     const c2 = await open(await saved(S.c), false);
     eq(c2.check().length, 0, "nothing loaded or scanned: nothing to see yet");
     await c2.scanUses();
-    assert(issueOn(c2.check(), "tree-cycle"), `after scanUses: ${codes(c2.check())}`);
-    // 摆自己那棵树 = 读的时候就记成毛病
-    const S3 = sample(opts({ devChecks: false }));
-    const g3 = S3.mint();
-    const good3 = await saved(S3.c);
-    step(S3.c, "self", (s) => { addObject(S3.c, s, S3.scene, g3, S3.scene, {}, { "place_tree.tree": S3.scene }); });
-    await throws(() => saved(S3.c), (x) => x instanceof ContractError && issueOn(x.issues, "tree-cycle", g3), "save refuses self placement");
-    const c3 = await open(await withRawTrees(good3, S3.c, [S3.scene]));
-    const e = (await throws(() => c3.load(treeBlock(S3.scene)), (x) => x instanceof ContractError, "self placement")) as ContractError;
-    assert(issueOn(e.issues, "tree-cycle", g3), e.message);
+    assert(issueOn(c2.check(), "definition-cycle"), `after scanUses: ${codes(c2.check())}`);
+    // 合规矩的外来的、外面的文件：不报
+    const S4 = sample();
+    step(S4.c, "fine", (s) => {
+      const xr = addEntity(S4.c, s, "common", S4.mint(), { external_file: { path: "lib/sub dir/中文.catsup" } });
+      for (const as of ["definition", "material", "texture"]) addEntity(S4.c, s, "common", S4.mint(), { foreign: { link: xr, remote_guid: X, as } });
+    });
+    eq(S4.c.check().length, 0, codes(S4.c.check()));
   });
 
   it("#61 摆放只有一种写法：每一种都报", () => {
@@ -493,13 +515,13 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     for (const [what, comps, code] of cases) {
       const S = sample(opts({ devChecks: false }));
       const g = S.mint();
-      step(S.c, what, (s) => { addObject(S.c, s, S.scene, g, S.scene, comps); });
+      step(S.c, what, (s) => { addPart(S.c, s, S.scene, S.empty, comps, {}, { guid: g }); });
       assert(issueOn(S.c.check(), code, g), `${what}: ${JSON.stringify(S.c.check())}`);
     }
     const S = sample();
     step(S.c, "ok", (s) => {
-      addObject(S.c, s, S.scene, S.mint(), S.scene, { rotation: { axis: [0, 1, -0.5], angle: 180 } });
-      addObject(S.c, s, S.scene, S.mint(), S.scene, { rotation: { axis: [0.3, -1, 0], angle: 12 }, scale: { xyz: [-1, 1, 1] } });
+      addPart(S.c, s, S.scene, S.empty, { rotation: { axis: [0, 1, -0.5], angle: 180 } });
+      addPart(S.c, s, S.scene, S.empty, { rotation: { axis: [0.3, -1, 0], angle: 12 }, scale: { xyz: [-1, 1, 1] } });
     });
     eq(S.c.check().length, 0);
   });
@@ -544,16 +566,16 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     await throws(async () => open(await manifestEdit(bytes, (j) => { delete j.conventions.angle; })), /angle: missing in the file/, "missing convention");
   });
 
-  it("#65 里面没有物体的场景 → 块文件照样有、没有数组；读回来是空的场景", async () => {
+  it("#65（刀 5 乙改字）自成一块、里面没有部件的定义 → 块文件照样有、没有数组；读回来是空的", async () => {
     const c = ProjectFile.create(opts());
     let g = "";
     step(c, "empty", (s) => { g = c.addScene(s, { name: "空" }); });
     const b = await saved(c);
-    assert((await unzip(b)).has(TP(g)), "file there");
+    assert((await unzip(b)).has(PP(g)), "file there");
     const c2 = await open(b);
-    eq((await c2.directory(treeBlock(g))).arrays.length, 0);
-    await c2.load(treeBlock(g));
-    for (const t of c2.doc.block(treeBlock(g))!.tables.values()) eq(t.count, 0, t.name);
+    eq((await c2.directory(partsBlock(g))).arrays.length, 0);
+    await c2.load(partsBlock(g));
+    for (const t of c2.doc.block(partsBlock(g))!.tables.values()) eq(t.count, 0, t.name);
   });
 
   it("#66 装载一块不进撤销栈：前后撤销栈一样、「改过了」不变；装载之后撤销以前的步照样对", async () => {
@@ -563,18 +585,18 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const before = await canonOf(c, ["common"]);
     step(c, "rename layer", (s) => { const t = c.table("common", "name"), e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && c.table("common", "entity").guid(e[r]) === layer) t.set(s, "text", r, "新名字"); });
     const d = c.doc.timeline.depth, dirty = c.doc.isDirty(), tok = c.doc.token;
-    await c.load(treeBlock(scene));
+    await c.load(partsBlock(scene));
     eq(c.doc.timeline.depth, d); eq(c.doc.isDirty(), dirty); eq(c.doc.token, tok);
     assert(!!c.doc.timeline.undo(), "undo");
     eq(await canonOf(c, ["common"]), before);
-    assert(c.isLoaded(treeBlock(scene)), "the loaded block stays");
+    assert(c.isLoaded(partsBlock(scene)), "the loaded block stays");
     assert(!!c.doc.timeline.redo(), "redo");
   });
 
   it("#67 没装不等于没有：问没装进来的表、整块字节 → 回答「没装」", async () => {
     const { bytes, scene, geo } = await base();
     const c = await open(bytes);
-    await throws(() => c.table(treeBlock(scene), "parent"), (e) => e instanceof NotLoadedError, "table");
+    await throws(() => c.table(partsBlock(scene), "part"), (e) => e instanceof NotLoadedError, "table");
     await throws(() => c.table("common", "name"), (e) => e instanceof NotLoadedError, "common table");
     await throws(() => c.bytesOf(geoBlock(geo)), (e) => e instanceof NotLoadedError, "bytes");
     eq(c.blocks().filter((b) => b.loaded).length, 0);
@@ -583,17 +605,17 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
   it("#68 只读地取几列 = 整块装进来之后读到的；点了不存在的数组名 → 明说没有", async () => {
     const { bytes, scene, geo } = await base();
     const c = await open(bytes);
-    const want = ["entity.guid", "entity.absent", "position.xyz", "parent.parent", "name.text.bytes", "name.text.end"];
+    const want = ["entity.guid", "entity.absent", "position.xyz", "part.in", "part.of", "name.text.bytes", "name.text.end"];
     const gwant = ["point.position", "face.corner_end", "material_slot.guid"];
-    const cold = await c.take(treeBlock(scene), want), gcold = await c.take(geoBlock(geo), gwant);
-    await c.load(treeBlock(scene)); await c.load(geoBlock(geo));
-    const warm = await c.take(treeBlock(scene), want), gwarm = await c.take(geoBlock(geo), gwant);
+    const cold = await c.take(partsBlock(scene), want), gcold = await c.take(geoBlock(geo), gwant);
+    await c.load(partsBlock(scene)); await c.load(geoBlock(geo));
+    const warm = await c.take(partsBlock(scene), want), gwarm = await c.take(geoBlock(geo), gwant);
     for (const n of want) eq(JSON.stringify([...warm.get(n)!.data]), JSON.stringify([...cold.get(n)!.data]), n);
     for (const n of gwant) eq(JSON.stringify([...gwarm.get(n)!.data]), JSON.stringify([...gcold.get(n)!.data]), n);
-    const pos = c.table(treeBlock(scene), "position"), tx = cold.get("position.xyz")!.data;
+    const pos = c.table(partsBlock(scene), "position"), tx = cold.get("position.xyz")!.data;
     let k = 0;
     for (let r = 0; r < pos.end; r++) if (pos.alive(r)) for (let j = 0; j < 3; j++) eq(tx[k++], pos.col("xyz")[r * 3 + j]);
-    await throws(() => c.take(treeBlock(scene), ["position.xyzw"]), /has no array position\.xyzw/, "unknown name");
+    await throws(() => c.take(partsBlock(scene), ["position.xyzw"]), /has no array position\.xyzw/, "unknown name");
     await throws(async () => (await open(bytes)).take(geoBlock(geo), ["face.nothing"]), /has no array face\.nothing/, "unknown name in a geometry");
   });
 
@@ -603,24 +625,24 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const s = c.doc.begin({ name: "try" });
     await throws(() => c.replaceGeometry(s, geo, makeGeometryBlock(2)), (e) => e instanceof NotLoadedError, "replaceGeometry");
     await throws(() => c.replaceTexture(s, tex, new Uint8Array([1])), (e) => e instanceof NotLoadedError, "replaceTexture");
-    await throws(() => c.refRow(s, treeBlock(scene), geo), (e) => e instanceof NotLoadedError, "refRow");
+    await throws(() => c.refRow(s, partsBlock(scene), geo), (e) => e instanceof NotLoadedError, "refRow");
     await throws(() => c.addScene(s), (e) => e instanceof NotLoadedError, "addScene needs common");
     s.cancel();
-    const t = (await c.take(treeBlock(scene), ["position.xyz"])).get("position.xyz")!;
+    const t = (await c.take(partsBlock(scene), ["position.xyz"])).get("position.xyz")!;
     const was = t.data[0];
     t.data[0] = was + 99;   // 在取出来的数组上乱写
-    eq((await c.take(treeBlock(scene), ["position.xyz"])).get("position.xyz")!.data[0], was, "a scribble on a taken array does not reach the file");
+    eq((await c.take(partsBlock(scene), ["position.xyz"])).get("position.xyz")!.data[0], was, "a scribble on a taken array does not reach the file");
     assert(sameBytes(await saved(c), bytes), "file unchanged");
   });
 
   it("#70 目录不读数据：只解开头（也不查规矩）", async () => {
     const S = sample();
-    step(S.c, "many", (s) => { for (let i = 0; i < 3000; i++) addObject(S.c, s, S.scene, S.mint(), S.scene, { position: { xyz: [i * 1000, i * 7, (i * 31) % 1000] }, name: { text: `物体 ${i}` } }); });
+    step(S.c, "many", (s) => { for (let i = 0; i < 3000; i++) addPart(S.c, s, S.scene, S.empty, { position: { xyz: [i * 1000, i * 7, (i * 31) % 1000] }, name: { text: `部件 ${i}` } }); });
     const b = await saved(S.c);
     const c = await open(b);
-    const size = (await entryInfo(b, TP(S.scene))).size;
+    const size = (await entryInfo(b, PP(S.scene))).size;
     const s0 = c.readStats();
-    const dir = await c.directory(treeBlock(S.scene));
+    const dir = await c.directory(partsBlock(S.scene));
     const s1 = c.readStats();
     assert(dir.arrays.length > 5, "has arrays");
     const inflated = s1.inflated - s0.inflated;
@@ -628,17 +650,21 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(s1.checkInflated, 0, "directory() does not trigger the check");
   });
 
-  it("#71 一份几何被没装的树用着 → 名单读之前「不知道」，读完有那棵树；整块装进来回答不变", async () => {
-    const { bytes, geo, scene, mat } = await base();
+  it("#71（刀 5 乙改字）一个定义被没装的那一块里的部件摆着 → 名单读之前「不知道」，读完有那一块；整块装进来回答不变；在它里面的不算用它", async () => {
+    const { bytes, geo, geo2, scene, mat } = await base();
     const c = await open(bytes);
     eq(c.usersOf(geo).complete, false);
     await c.scanUses();
     const u1 = c.usersOf(geo);
     eq(u1.complete, true);
-    assert(u1.users.includes(treeBlock(scene)), JSON.stringify(u1));
-    await c.load(treeBlock(scene));
+    assert(u1.users.includes(partsBlock(scene)), JSON.stringify(u1));
+    await c.load(partsBlock(scene));
     eq(JSON.stringify(c.usersOf(geo)), JSON.stringify(u1));
     assert(c.usersOf(mat).users.includes(geoBlock(geo)), JSON.stringify(c.usersOf(mat)));
+    // geo 里摆着 geo2（行在 scene 那一块）：geo2 被 scene 那一块用着；geo 只被 parts[0] 摆着，「在它里面」的那个部件不算用 geo
+    const c2 = await open(bytes); await c2.scanUses();
+    eq(JSON.stringify(c2.usersOf(geo).users), JSON.stringify([partsBlock(scene)]));
+    eq(JSON.stringify([...c2.linksOf(partsBlock(scene))!.places.get(geo)!]), JSON.stringify([geo2]), "geo holds geo2 (stored with scene)");
   });
 
   it("#72 读一遍名单得到的「谁用了谁」= 全部装进来之后数出来的", async () => {
@@ -649,66 +675,85 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       const la = a.linksOf(blk.id), lb = b.linksOf(blk.id);
       assert(!!la && !!lb, `${blk.id} links`);
       eq(JSON.stringify([...la!.outgoing].sort()), JSON.stringify([...lb!.outgoing].sort()), `${blk.id} outgoing`);
-      eq(JSON.stringify([...la!.places].sort()), JSON.stringify([...lb!.places].sort()), `${blk.id} places`);
+      const flat = (m: ReadonlyMap<string, ReadonlySet<string>>) => JSON.stringify([...m].map(([k, s]) => [k, [...s].sort()]).sort());
+      eq(flat(la!.places), flat(lb!.places), `${blk.id} places`);
+      eq(flat(la!.layers), flat(lb!.layers), `${blk.id} layers`);
     }
   });
 
-  it("#73 最上面一层好几个物体（模型、太阳、管理器，后两个没有位置）→ 读回逐格一样，父亲都是场景", async () => {
+  it("#73（刀 5 乙改）一个定义里好几个部件（一个摆网格体、两个摆同一个空定义，后两个没有位置）→ 读回逐格一样，都在这个定义里", async () => {
     const c = ProjectFile.create(opts());
     let sc = "";
     const g = ["33333333-0000-4000-8000-000000000001", "33333333-0000-4000-8000-000000000002", "33333333-0000-4000-8000-000000000003"];
     step(c, "top", (s) => {
-      const geo = c.addGeometry(s, "mesh", makeGeometryBlock(2));
       sc = c.addScene(s);
-      addObject(c, s, sc, g[0], sc, { position: { xyz: [1, 2, 3] }, name: { text: "模型" } }, { "use_geometry.geometry": geo });
-      addObject(c, s, sc, g[1], sc, { name: { text: "太阳" } });
-      addObject(c, s, sc, g[2], sc, { name: { text: "管理器" } });
+      const geo = c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(2), livesIn: sc });
+      const sun = c.addDefinition(s, { kind: "empty", name: "灯", livesIn: sc });
+      addPart(c, s, sc, geo, { position: { xyz: [1, 2, 3] }, name: { text: "模型" } }, {}, { guid: g[0] });
+      addPart(c, s, sc, sun, { name: { text: "太阳" } }, {}, { guid: g[1] });
+      addPart(c, s, sc, sun, { name: { text: "管理器" } }, {}, { guid: g[2] });
     });
     const c2 = await open(await saved(c));
     eq(await canon(c2), await canon(c));
-    const par = c2.table(treeBlock(sc), "parent"), ent = c2.table(treeBlock(sc), "entity");
-    for (let r = 0; r < par.end; r++) if (par.alive(r)) eq(ent.guid(par.col("parent")[r]), sc);
-    eq(c2.table(treeBlock(sc), "position").count, 1);
+    const pt = c2.table(partsBlock(sc), "part"), ent = c2.table(partsBlock(sc), "entity");
+    eq(pt.count, 3);
+    for (let r = 0; r < pt.end; r++) if (pt.alive(r)) eq(ent.guid(pt.col("in")[r]), sc);
+    eq(c2.table(partsBlock(sc), "position").count, 1);
   });
 
-  it("删资源：先知道没人用（名单不全 = 不删；有人用 = 不删），删了能撤销", async () => {
-    const { bytes, geo, geo2, scene } = await base();
+  it("删资源（刀 5 乙改）：先知道没人用（名单不全 = 不删；有人摆着 = 不删；有定义住在它那一块 = 不删）；在它里面的部件一起删；删了能撤销", async () => {
+    const { bytes, geo, geo2, scene, scene2, parts } = await base();
     const c = await open(bytes);
     await c.load("common");
-    const s = c.doc.begin({ name: "rm" });
-    await throws(() => c.removeResource(s, geo), /scanUses/, "incomplete");
+    const s0 = c.doc.begin({ name: "rm" });
+    await throws(() => c.removeResource(s0, geo), /scanUses/, "incomplete");
+    s0.cancel();
     await c.scanUses();
-    await throws(() => c.removeResource(s, geo), new RegExp(`still used by ${treeBlock(scene)}`), "used");
+    let host = "";   // 没人摆着、但有定义住在它那一块的
+    step(c, "host", (s1) => { host = c.addScene(s1); c.addDefinition(s1, { kind: "empty", livesIn: host }); });
+    const s = c.doc.begin({ name: "rm" });
+    await throws(() => c.removeResource(s, geo), new RegExp(`still used by ${partsBlock(scene)}`), "used");
+    await throws(() => c.removeResource(s, host), /stores the parts of/, "tenants");
     s.cancel();
-    await c.load(treeBlock(scene));
-    step(c, "unuse", (s2) => { const t = c.table(treeBlock(scene), "use_geometry"), g = c.table(treeBlock(scene), "entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && g.guid(t.col("geometry")[r]) === geo2) t.deleteRow(s2, r); });
-    await c.load(geoBlock(geo2));
-    step(c, "rm", (s3) => c.removeResource(s3, geo2));
-    assert(!c.blocks().some((b) => b.id === geoBlock(geo2)) && !c.isLoaded(geoBlock(geo2)), "gone");
-    assert(!(await unzip(await saved(c))).has(GP(geo2)), "not written");
-    assert(!!c.doc.timeline.undo(), "undo");
-    assert(c.blocks().some((b) => b.id === geoBlock(geo2)) && c.isLoaded(geoBlock(geo2)), "back");
+    await c.load(partsBlock(scene));
+    // 拿掉摆着 geo 的 parts[0]：geo 没人用了；删 geo = 在 geo 里面的 parts[1] 一起删，geo2 跟着没人用
+    step(c, "unuse", (s2) => { c.deleteEntity(s2, partsBlock(scene), rowOf(c, partsBlock(scene), parts[0])); });
+    await c.load(geoBlock(geo));
+    step(c, "rm geo", (s3) => c.removeResource(s3, geo));
+    assert(rowOf(c, partsBlock(scene), parts[1]) < 0, "the part inside geo went with it");
+    assert(!c.blocks().some((b) => b.id === geoBlock(geo)) && !c.isLoaded(geoBlock(geo)), "geometry block gone");
+    eq(JSON.stringify(c.usersOf(geo2).users), "[]", "geo2 is used by nobody now");
+    step(c, "rm geo2", (s4) => c.removeResource(s4, geo2));
+    const out = await unzip(await saved(c));
+    assert(!out.has(GP(geo)) && !out.has(GP(geo2)), "not written");
+    // 自成一块的：整块删掉；它里面摆着的 scene 就少了一个人用
+    step(c, "rm scene2", (s5) => c.removeResource(s5, scene2));
+    assert(!c.blocks().some((b) => b.id === partsBlock(scene2)), "its own block of parts is gone");
+    assert(!(await unzip(await saved(c))).has(PP(scene2)), "not written");
+    eq(c.check().length, 0, codes(c.check()));
+    for (let i = 0; i < 3; i++) assert(!!c.doc.timeline.undo(), `undo ${i}`);
+    assert(c.blocks().some((b) => b.id === geoBlock(geo)) && c.isLoaded(geoBlock(geo)) && rowOf(c, partsBlock(scene), parts[1]) >= 0, "back");
   });
 
   // ───────────── 第二段甲：第二十节 74–77 ─────────────
 
   it("#74（第三十三、三十七节）没装的块里有人的数组 → 存了之后这一块逐字节不变；没读过它，名单里就没有它，只算「还没看」", async () => {
     const { bytes, scene } = await base();
-    const tp = TP(scene);
+    const tp = PP(scene);
     const odd = await rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => { t.set("future.thing", { dtype: "F64", shape: [2], data: new Float64Array([1, 2]) }); meta["future.key"] = "x"; })));
     const c = await open(odd);
     const r1 = await saveBytes(c);
-    assert(!c.isLoaded(treeBlock(scene)), "the tree stays unloaded");
-    assert(r1.stats.copied.includes(treeBlock(scene)) && !r1.stats.encoded.includes(treeBlock(scene)), `copied, not re-encoded: ${JSON.stringify(r1.stats)}`);
+    assert(!c.isLoaded(partsBlock(scene)), "the block of parts stays unloaded");
+    assert(r1.stats.copied.includes(partsBlock(scene)) && !r1.stats.encoded.includes(partsBlock(scene)), `copied, not re-encoded: ${JSON.stringify(r1.stats)}`);
     const now = await rawEntries(r1.bytes), odd0 = await rawEntries(odd);
     for (const [p, raw] of odd0) assert(sameBytes(now.get(p)!, raw), `${p} unchanged`);
     const h = readSafetensors((await unzip(r1.bytes)).get(tp)!).header;
     assert(h.arrays.has("future.thing") && h.meta["future.key"] === "x", "the unknown array and metadata ride along");
     const l1 = c.custom();
-    assert(!l1.items.some((i) => i.block === treeBlock(scene)) && l1.unread >= 1, `the save did not look at the tree: ${JSON.stringify(l1)}`);
+    assert(!l1.items.some((i) => i.block === partsBlock(scene)) && l1.unread >= 1, `the save did not look at the block of parts: ${JSON.stringify(l1)}`);
     // 读到它的时候才点名；再存照样原样抄
-    await c.take(treeBlock(scene), ["entity.guid"]);
-    const l2 = c.custom().items.filter((i) => i.block === treeBlock(scene)).map((i) => `${i.kind}:${i.name}`).join(",");
+    await c.take(partsBlock(scene), ["entity.guid"]);
+    const l2 = c.custom().items.filter((i) => i.block === partsBlock(scene)).map((i) => `${i.kind}:${i.name}`).join(",");
     eq(l2, "other-array:future.thing,metadata:future.key", "named once read");
     const r2 = await saveBytes(c);
     assert(sameBytes(r2.bytes, r1.bytes), "second save identical");
@@ -762,16 +807,16 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const S = await bigFile();
     const b = S.bytes;
     const z = await unzip(b);
-    const tp = TP(S.scene);
+    const tp = PP(S.scene);
     const th = readSafetensors(z.get(tp)!).header;
     const byStart = [...th.arrays.values()].sort((x, y) => x.begin - y.begin).map((a) => a.name);
     const nf = NAMES_FIRST.filter((n) => th.arrays.has(n));
-    eq(byStart.slice(0, nf.length).join(","), nf.join(","), "tree: names first");
+    eq(byStart.slice(0, nf.length).join(","), nf.join(","), "parts: names first");
     const gp = GP(S.big);
     const gh = parseHeader(z.get(gp)!, z.get(gp)!.length);
     eq([...gh.arrays.values()].sort((x, y) => x.begin - y.begin)[0].name, "material_slot.guid", "geometry: guid arrays first");
     const c = await open(b);
-    const scannedSize = c.blocks().filter((x) => x.kind === "tree" || x.kind === "geometry").reduce((n, x) => n + z.get(x.path)!.length, 0);
+    const scannedSize = c.blocks().filter((x) => x.kind === "parts" || x.kind === "geometry").reduce((n, x) => n + z.get(x.path)!.length, 0);
     const r = await c.scanUses();
     const share = r.inflated / scannedSize;
     assert(share < 0.25, `scan inflated ${r.inflated} of ${scannedSize} bytes (${(share * 100).toFixed(1)}%)`);
@@ -781,7 +826,9 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       const la = c.linksOf(blk.id), lb = full.linksOf(blk.id);
       assert(!!la && !!lb, `${blk.id} links`);
       eq(JSON.stringify([...la!.outgoing].sort()), JSON.stringify([...lb!.outgoing].sort()), `${blk.id} outgoing`);
-      eq(JSON.stringify([...la!.places].sort()), JSON.stringify([...lb!.places].sort()), `${blk.id} places`);
+      const flat = (m: ReadonlyMap<string, ReadonlySet<string>>) => JSON.stringify([...m].map(([k, s]) => [k, [...s].sort()]).sort());
+      eq(flat(la!.places), flat(lb!.places), `${blk.id} places`);
+      eq(flat(la!.layers), flat(lb!.layers), `${blk.id} layers`);
     }
     console.log(`    #77 名单：读 ${r.compressedRead} 压过的字节、解开 ${r.inflated}，这几块解开一共 ${scannedSize}（${(share * 100).toFixed(1)}%）`);
   });
@@ -792,27 +839,27 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(first.issues.length, 0, "a clean save has no issues");
     const orig = first.bytes.slice();
     const c = await open(first.bytes, false);
-    await c.load(treeBlock(S.scene));
+    await c.load(partsBlock(S.scene));
     const g = S.mint();
-    step(c, "orphan", (s) => { addEntity(c, s, treeBlock(S.scene), g, { name: { text: "没有父亲" } }); });
-    await throws(() => saveBytes(c), (x) => x instanceof ContractError && issueOn(x.issues, "no-parent", g), "plain save refuses");
+    step(c, "orphan", (s) => { addEntity(c, s, partsBlock(S.scene), g, { name: { text: "不是部件" } }); });
+    await throws(() => saveBytes(c), (x) => x instanceof ContractError && issueOn(x.issues, "not-a-part", g), "plain save refuses");
     assert(sameBytes(first.bytes, orig), "the original bytes are untouched");
     assert(c.doc.isDirty(), "still unsaved");
     await throws(() => saveBytes(c, { writeAnyway: true }), /only for saving a copy/, "writeAnyway over the file is refused");
     const r = await saveBytes(c, { asCopy: true, writeAnyway: true });
     assert(r.receipt.asCopy, "the receipt says copy");
-    assert(issueOn(r.issues, "no-parent", g) && r.issues.every((i) => i.block === treeBlock(S.scene)), `issues: ${JSON.stringify(r.issues)}`);
+    assert(issueOn(r.issues, "not-a-part", g) && r.issues.every((i) => i.block === partsBlock(S.scene)), `issues: ${JSON.stringify(r.issues)}`);
     const back = await open(r.bytes);
-    const e = (await throws(() => back.load(treeBlock(S.scene)), (x) => x instanceof ContractError, "the copy's tree is refused on load")) as ContractError;
-    assert(issueOn(e.issues, "no-parent", g), e.message);
-    await throws(() => saveBytes(c), (x) => x instanceof ContractError && issueOn(x.issues, "no-parent", g), "plain save still refuses after writeAnyway");
+    const e = (await throws(() => back.load(partsBlock(S.scene)), (x) => x instanceof ContractError, "the copy's block of parts is refused on load")) as ContractError;
+    assert(issueOn(e.issues, "not-a-part", g), e.message);
+    await throws(() => saveBytes(c), (x) => x instanceof ContractError && issueOn(x.issues, "not-a-part", g), "plain save still refuses after writeAnyway");
     // 没装的块里有不认识的数组、而且查不过（第三十三节翻过来，原来这里要拒）：人没碰过它 → 存回原件照样成，它原样抄过去、不查
-    const tp = TP(S.scene);
-    const bad = await rezip(await withRawTrees(orig, c, [S.scene]), (m) => m.set(tp, editSafetensors(m.get(tp)!, (t) => { t.set("future.thing", { dtype: "U8", shape: [1], data: new Uint8Array([1]) }); })));
+    const tp = PP(S.scene);
+    const bad = await rezip(await withRawParts(orig, c, [S.scene]), (m) => m.set(tp, editSafetensors(m.get(tp)!, (t) => { t.set("future.thing", { dtype: "U8", shape: [1], data: new Uint8Array([1]) }); })));
     const c2 = await open(bad, false);
     const r2 = await saveBytes(c2);
     eq(r2.issues.length, 0, "not checked");
-    assert(r2.stats.copied.includes(treeBlock(S.scene)), JSON.stringify(r2.stats));
+    assert(r2.stats.copied.includes(partsBlock(S.scene)), JSON.stringify(r2.stats));
     assert(sameBytes((await rawEntries(r2.bytes)).get(tp)!, (await rawEntries(bad)).get(tp)!), "copied as it is, unknown array and all");
   });
 
@@ -829,46 +876,46 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(JSON.stringify(stray), "[]", "every read is inside the directory, the manifest or common");
     const total = src.reads.reduce((n, r) => n + r[1], 0);
     assert(total < bytes.length / 50, `read ${total} of ${bytes.length}`);
-    eq(f.blocks().length, 8, "the block list is there (common, two trees, three geometries, two textures)");
+    eq(f.blocks().length, 8, "the block list is there (common, two blocks of parts, three geometries, two textures)");
     console.log(`    #78 打开：读了 ${src.reads.length} 段、${total} 字节（整份 ${bytes.length}）`);
   });
 
   it("#79 同一块同时被要两次 → 来源只读一次，两边拿到同一份", async () => {
     const { bytes, scene } = await base();
-    const span = (await entrySpans(bytes)).get(TP(scene))!;
+    const span = (await entrySpans(bytes)).get(PP(scene))!;
     const hits = (src: { reads: readonly (readonly [number, number])[] }) => src.reads.filter((r) => overlaps(r, span)).length;
     // 装两次
     const s1 = memorySource(bytes);
     const f = await ProjectFile.open(s1, opts()); f.unlock();
-    const [a, b] = await Promise.all([f.load(treeBlock(scene)), f.load(treeBlock(scene))]);
+    const [a, b] = await Promise.all([f.load(partsBlock(scene)), f.load(partsBlock(scene))]);
     assert(a === b, "the same block");
-    eq(hits(s1), 1, "loading twice at once reads the tree once");
+    eq(hits(s1), 1, "loading twice at once reads the block once");
     // 只读地取两次 + 装一次，同时
     const s2 = memorySource(bytes);
     const g = await ProjectFile.open(s2, opts()); g.unlock();
-    const [t1, t2, p] = await Promise.all([g.take(treeBlock(scene), ["position.xyz"]), g.take(treeBlock(scene), ["position.xyz", "entity.guid"]), g.load(treeBlock(scene))]);
-    eq(hits(s2), 1, "two takes and a load at once read the tree once");
+    const [t1, t2, p] = await Promise.all([g.take(partsBlock(scene), ["position.xyz"]), g.take(partsBlock(scene), ["position.xyz", "entity.guid"]), g.load(partsBlock(scene))]);
+    eq(hits(s2), 1, "two takes and a load at once read the block once");
     eq(JSON.stringify([...t1.get("position.xyz")!.data]), JSON.stringify([...t2.get("position.xyz")!.data]));
     eq(t1.get("position.xyz")!.token, t2.get("position.xyz")!.token);
-    assert(p === g.doc.block(treeBlock(scene)), "loaded");
-    eq(g.readStats().checkInflated, (await entryInfo(bytes, TP(scene))).size, "checked once");
+    assert(p === g.doc.block(partsBlock(scene)), "loaded");
+    eq(g.readStats().checkInflated, (await entryInfo(bytes, PP(scene))).size, "checked once");
   });
 
   it("#80 装到一半来源出错 → 明说是哪一块没读到；别的块照常；再要一次能成", async () => {
     const { bytes, scene, scene2, geo } = await base();
-    const span = (await entrySpans(bytes)).get(TP(scene))!;
+    const span = (await entrySpans(bytes)).get(PP(scene))!;
     const src = switchable(bytes);
     const f = await ProjectFile.open(src, opts()); f.unlock();
     src.failIn = span;
-    const e = (await throws(() => f.load(treeBlock(scene)), (x) => x instanceof SourceReadError, "load")) as SourceReadError;
-    assert(e.path === TP(scene) && e.message.includes(scene) && /the disk went away/.test(e.message), e.message);
-    assert(!f.isLoaded(treeBlock(scene)), "nothing loaded");
-    await throws(() => f.take(treeBlock(scene), ["entity.guid"]), (x) => x instanceof SourceReadError, "take fails the same way");
-    await f.load(treeBlock(scene2)); await f.load(geoBlock(geo)); await f.load("common");
+    const e = (await throws(() => f.load(partsBlock(scene)), (x) => x instanceof SourceReadError, "load")) as SourceReadError;
+    assert(e.path === PP(scene) && e.message.includes(scene) && /the disk went away/.test(e.message), e.message);
+    assert(!f.isLoaded(partsBlock(scene)), "nothing loaded");
+    await throws(() => f.take(partsBlock(scene), ["entity.guid"]), (x) => x instanceof SourceReadError, "take fails the same way");
+    await f.load(partsBlock(scene2)); await f.load(geoBlock(geo)); await f.load("common");
     eq(f.issues().length, 0, "a read error is not a contract problem");
     src.failIn = null;
-    await f.load(treeBlock(scene));
-    assert(f.isLoaded(treeBlock(scene)), "loads on the next try");
+    await f.load(partsBlock(scene));
+    assert(f.isLoaded(partsBlock(scene)), "loads on the next try");
     eq(await canon(f), await canon(await open(bytes)));
   });
 
@@ -899,11 +946,11 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const { bytes, scene, layer } = await base();
     const f = await ProjectFile.open(memorySource(bytes), opts());
     assert(f.locked, "opens locked");
-    await throws(() => f.load(treeBlock(scene)), (x) => x instanceof LockedError, "load");
+    await throws(() => f.load(partsBlock(scene)), (x) => x instanceof LockedError, "load");
     await throws(() => f.load("common"), (x) => x instanceof LockedError, "load common");
     await throws(() => saveBytes(f), (x) => x instanceof LockedError, "save");
-    eq((await f.directory(treeBlock(scene))).block, treeBlock(scene));
-    eq((await f.take(treeBlock(scene), ["entity.guid"])).get("entity.guid")!.shape[1], 16);
+    eq((await f.directory(partsBlock(scene))).block, partsBlock(scene));
+    eq((await f.take(partsBlock(scene), ["entity.guid"])).get("entity.guid")!.shape[1], 16);
     assert(sameBytes((await saveBytes(f, { asCopy: true })).bytes, bytes), "a copy while locked");
     // 只碰工作台的步
     const SEL: TableDecl = { name: "selection", guid: false, columns: [{ name: "point", type: "i32" }] };
@@ -915,7 +962,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     assert(!!f.doc.timeline.undo(), "undo a workbench step while locked");
     // 解锁：都能做
     f.unlock();
-    await f.load("common"); await f.load(treeBlock(scene));
+    await f.load("common"); await f.load(partsBlock(scene));
     step(f, "rename", (s) => { const t = f.table("common", "name"), e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && f.table("common", "entity").guid(e[r]) === layer) t.set(s, "text", r, "改了"); });
     const r = await saveBytes(f);
     eq(r.stats.encoded.join(","), "common");
@@ -926,22 +973,22 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(f.doc.timeline.position, pos, "the cursor did not move");
     await throws(() => step(f, "write", (s) => { f.table("common", "name").set(s, "text", 0, "x"); }), (x) => x instanceof LockedError, "write while locked");
     if (f.doc.openStep) f.doc.openStep.cancel();
-    assert(f.isLoaded(treeBlock(scene)), "locking does not unload");
+    assert(f.isLoaded(partsBlock(scene)), "locking does not unload");
     f.unlock();
     assert(!!f.doc.timeline.undo(), "undo after unlocking");
     // 读到一半又锁上（问题 10）：读完那一下拒、什么都没装；解锁再装 = 行
     const g = await ProjectFile.open(memorySource(bytes), opts()); g.unlock();
-    const pending = g.load(treeBlock(scene));
+    const pending = g.load(partsBlock(scene));
     g.lock();
     await throws(() => pending, (x) => x instanceof LockedError && /locked while it was being read/.test(x.message), "a load that finishes after lock()");
-    assert(!g.isLoaded(treeBlock(scene)), "nothing was loaded");
-    g.unlock(); await g.load(treeBlock(scene));
-    assert(g.isLoaded(treeBlock(scene)), "loads after unlocking");
+    assert(!g.isLoaded(partsBlock(scene)), "nothing was loaded");
+    g.unlock(); await g.load(partsBlock(scene));
+    assert(g.isLoaded(partsBlock(scene)), "loads after unlocking");
   });
 
   it("#84 一格 1 毫米、64 位的文件 → 读得进来，世界里的位置算得对；存回去格子不变", async () => {
-    const { bytes, scene, objs } = await base();
-    const tp = TP(scene);
+    const { bytes, scene, parts } = await base();
+    const tp = PP(scene);
     const BIG = 3_000_000_000_000n;   // 3e12 mm = 3e9 m：32 位放不下
     const mm = await rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => {
       const old = t.get("position.xyz")!;
@@ -951,22 +998,22 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       meta["unit.position.xyz"] = "1e-3 m";
     })));
     const f = await open(mm);
-    const cold = (await f.take(treeBlock(scene), ["position.xyz"])).get("position.xyz")!;
+    const cold = (await f.take(partsBlock(scene), ["position.xyz"])).get("position.xyz")!;
     eq(cold.dtype, "I64"); assert(cold.data instanceof Float64Array, "I64 comes back as f64");
     eq(cold.data[0], 3e12); eq(cold.data[1], -2);
     eq(f.issues().length, 0, `no problems: ${JSON.stringify(f.issues())}`);
-    await f.load(treeBlock(scene));
-    const t = f.table(treeBlock(scene), "position");
+    await f.load(partsBlock(scene));
+    const t = f.table(partsBlock(scene), "position");
     const grid = t.grid("xyz")!;
     eq(JSON.stringify(grid), JSON.stringify({ unit: "1e-3 m", step: 0.001, bits: 64 }));
-    const row = (() => { const e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && f.table(treeBlock(scene), "entity").guid(e[r]) === objs[0]) return r; return -1; })();
+    const row = (() => { const e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && f.table(partsBlock(scene), "entity").guid(e[r]) === parts[0]) return r; return -1; })();
     eq(t.col("xyz")[row * 3] * grid.step, 3e9, "world x in metres");
     eq(t.col("xyz")[row * 3 + 1] * grid.step, -0.002, "world y in metres");
     // 存：没动 = 原样抄；动过 = 重新编码，还是 I64、还是 1 毫米
     assert(sameBytes((await rawEntries(await saved(f))).get(tp)!, (await rawEntries(mm)).get(tp)!), "copied as is");
-    await touch(f, treeBlock(scene), guidSeq(11));
+    await touch(f, partsBlock(scene), guidSeq(11));
     const r = await saveBytes(f);
-    assert(r.stats.encoded.includes(treeBlock(scene)), "re-encoded");
+    assert(r.stats.encoded.includes(partsBlock(scene)), "re-encoded");
     const back = readSafetensors((await unzip(r.bytes)).get(tp)!);
     const pt = back.tensors.get("position.xyz")!;
     eq(pt.dtype, "I64"); eq(back.header.meta["unit.position.xyz"], "1e-3 m");
@@ -1008,10 +1055,10 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
   it("#90 只读取的记号 = 装进来之后同一列的记号；整块字节的块，字节一样记号就一样", async () => {
     const { bytes, scene, geo, mat } = await base();
     const f = await open(bytes);
-    const want = ["entity.guid", "position.xyz", "parent.parent"];
-    const cold = await f.take(treeBlock(scene), want), gcold = await f.take(geoBlock(geo), ["point.position"]);
-    await f.load(treeBlock(scene)); await f.load(geoBlock(geo));
-    const warm = await f.take(treeBlock(scene), want), gwarm = await f.take(geoBlock(geo), ["point.position"]);
+    const want = ["entity.guid", "position.xyz", "part.of"];
+    const cold = await f.take(partsBlock(scene), want), gcold = await f.take(geoBlock(geo), ["point.position"]);
+    await f.load(partsBlock(scene)); await f.load(geoBlock(geo));
+    const warm = await f.take(partsBlock(scene), want), gwarm = await f.take(geoBlock(geo), ["point.position"]);
     for (const n of want) eq(warm.get(n)!.token, cold.get(n)!.token, n);
     eq(gwarm.get("point.position")!.token, gcold.get("point.position")!.token);
     eq(gcold.get("point.position")!.token, stampOfBytes(makeGeometryBlock(6, [mat])), "same bytes, same token");
@@ -1019,26 +1066,26 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     // 会记账的读：peek 只给装着的数的列（0 拷贝、只到 table.end），记号和 take 的一样；文字 / GUID 的列拒（问题 14）
     const seen: string[] = [];
     const rd = f.reads((r) => seen.push(`${r.array}@${r.token}`));
-    const pk = rd.peek(treeBlock(scene), "position.xyz");
+    const pk = rd.peek(partsBlock(scene), "position.xyz");
     assert(pk !== NOT_LOADED, "loaded → peek answers");
     if (pk !== NOT_LOADED) {
-      const t = f.table(treeBlock(scene), "position");
+      const t = f.table(partsBlock(scene), "position");
       eq(pk.data.length, t.end * 3, "only up to table.end");
       eq(pk.token, cold.get("position.xyz")!.token, "peek token = take token");
       for (let i = 0; i < pk.data.length; i++) eq(pk.data[i], t.col("xyz")[i], `value ${i}`);
     }
-    await throws(() => rd.peek(treeBlock(scene), "entity.guid"), /not a numeric array/, "guid column → take()");
-    await throws(() => rd.peek(treeBlock(scene), "name.text.bytes"), /not a numeric array/, "text column → take()");
+    await throws(() => rd.peek(partsBlock(scene), "entity.guid"), /not a numeric array/, "guid column → take()");
+    await throws(() => rd.peek(partsBlock(scene), "name.text.bytes"), /not a numeric array/, "text column → take()");
     eq(seen.length, 1, "only the successful peek is recorded");
     const cold2 = await open(bytes);
-    eq(cold2.reads(() => undefined).peek(treeBlock(scene), "position.xyz"), NOT_LOADED, "not loaded → NOT_LOADED");
+    eq(cold2.reads(() => undefined).peek(partsBlock(scene), "position.xyz"), NOT_LOADED, "not loaded → NOT_LOADED");
     // 改一格：那一列换了，别的列不变；撤销：回来
-    step(f, "move", (s) => { const t = f.table(treeBlock(scene), "position"); for (let r = 0; r < t.end; r++) if (t.alive(r)) { t.set(s, "xyz", r, [1, 1, 1]); break; } });
-    const moved = await f.take(treeBlock(scene), want);
+    step(f, "move", (s) => { const t = f.table(partsBlock(scene), "position"); for (let r = 0; r < t.end; r++) if (t.alive(r)) { t.set(s, "xyz", r, [1, 1, 1]); break; } });
+    const moved = await f.take(partsBlock(scene), want);
     assert(moved.get("position.xyz")!.token !== cold.get("position.xyz")!.token, "the changed column has a new token");
-    eq(moved.get("parent.parent")!.token, cold.get("parent.parent")!.token, "an untouched column keeps its token");
+    eq(moved.get("part.of")!.token, cold.get("part.of")!.token, "an untouched column keeps its token");
     assert(!!f.doc.timeline.undo(), "undo");
-    eq((await f.take(treeBlock(scene), want)).get("position.xyz")!.token, cold.get("position.xyz")!.token, "undo gives the token back");
+    eq((await f.take(partsBlock(scene), want)).get("position.xyz")!.token, cold.get("position.xyz")!.token, "undo gives the token back");
   });
 
   it("#91 adopt 对不上的来源 → 拒、旧来源照用；对得上 → 下次存盘没变的块从新来源抄", async () => {
@@ -1053,11 +1100,11 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     f.onEvent((e) => events.push(e));
     await throws(() => f.adopt(r.receipt, memorySource(bytes)), (x) => x instanceof AdoptMismatchError, "the old file");
     await throws(async () => f.adopt(r.receipt, memorySource(await rezip(r.bytes, (m) => m.delete("workbench/desk.json")))), (x) => x instanceof AdoptMismatchError, "an entry missing");
-    const mis = (await throws(async () => { const z = await rezip(r.bytes, (m) => m.set(TP(scene), new Uint8Array([1, 2, 3]))); await f.adopt(r.receipt, memorySource(z)); }, (x) => x instanceof AdoptMismatchError, "a block changed")) as AdoptMismatchError;
-    assert(mis.path === TP(scene), mis.message);
+    const mis = (await throws(async () => { const z = await rezip(r.bytes, (m) => m.set(PP(scene), new Uint8Array([1, 2, 3]))); await f.adopt(r.receipt, memorySource(z)); }, (x) => x instanceof AdoptMismatchError, "a block changed")) as AdoptMismatchError;
+    assert(mis.path === PP(scene), mis.message);
     eq(events.filter((e) => e.why === "source").length, 0, "nothing adopted");
     const n0 = old.reads.length;
-    await f.load(treeBlock(scene));   // 旧来源照用
+    await f.load(partsBlock(scene));   // 旧来源照用
     assert(old.reads.length > n0, "still reading the old source");
     // 对得上
     const fresh = memorySource(r.bytes);
@@ -1102,7 +1149,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
 
   it("#94 I64 的位置格数超过 2^53 → 读得到别的数组、毛病进 issues() 点名哪一行；装不进来；取那一列 = 抛、点名", async () => {
     const { bytes, scene, scene2 } = await base();
-    const tp = TP(scene);
+    const tp = PP(scene);
     const huge = await rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => {
       const old = t.get("position.xyz")!;
       const v = BigInt64Array.from(old.data as Int32Array, (x) => BigInt(x));
@@ -1111,13 +1158,13 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       meta["unit.position.xyz"] = "1e-6 m";
     })));
     const f = await open(huge);
-    eq((await f.take(treeBlock(scene), ["entity.guid"])).get("entity.guid")!.shape[1], 16, "other arrays read fine");
-    const iss = f.issues().filter((i) => i.block === treeBlock(scene));
+    eq((await f.take(partsBlock(scene), ["entity.guid"])).get("entity.guid")!.shape[1], 16, "other arrays read fine");
+    const iss = f.issues().filter((i) => i.block === partsBlock(scene));
     assert(iss.length === 1 && iss[0].code === "block-format" && /position\.xyz row 1 is 9007199254740994/.test(iss[0].detail), JSON.stringify(f.issues()));
-    await throws(() => f.take(treeBlock(scene), ["position.xyz"]), (x) => x instanceof BlockFormatError && /position\.xyz row 1/.test(x.message), "take the column");
-    const e = (await throws(() => f.load(treeBlock(scene)), (x) => x instanceof ContractError, "load")) as ContractError;
-    assert(e.message.includes(`block ${treeBlock(scene)}`) && /row 1/.test(e.message), e.message);
-    await f.load(treeBlock(scene2));
+    await throws(() => f.take(partsBlock(scene), ["position.xyz"]), (x) => x instanceof BlockFormatError && /position\.xyz row 1/.test(x.message), "take the column");
+    const e = (await throws(() => f.load(partsBlock(scene)), (x) => x instanceof ContractError, "load")) as ContractError;
+    assert(e.message.includes(`block ${partsBlock(scene)}`) && /row 1/.test(e.message), e.message);
+    await f.load(partsBlock(scene2));
   });
 
   it("#96 存到一半来源或去处出错 → 没有回执、「改过了」不变、再存一次能成", async () => {
@@ -1128,8 +1175,8 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     step(f, "rename", (s) => { const t = f.table("common", "name"), e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && f.table("common", "entity").guid(e[r]) === layer) t.set(s, "text", r, "新"); });
     const workbench = await handBack(f);
     const tok = f.doc.token;
-    // 来源出错（抄没装的那棵树的时候）
-    src.failIn = (await entrySpans(bytes)).get(TP(scene))!;
+    // 来源出错（抄没装的那一块部件的时候）
+    src.failIn = (await entrySpans(bytes)).get(PP(scene))!;
     await throws(() => f.save({ sink: memorySink(), workbench }), (x) => x instanceof SourceReadError && x.message.includes(scene), "source fails mid-save");
     eq(f.doc.isDirty(), true); eq(f.doc.token, tok);
     src.failIn = null;
@@ -1155,37 +1202,37 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(f.doc.isDirty(), false);
   });
 
-  it("#97 一份不合规矩的文件（一个物体又用几何又摆树）→ 锁着打开、读得到、issues() 点名；解锁装它 = 拒；别的块照常装；另存一份 = 行", async () => {
+  it("#97（刀 5 乙改字）一份不合规矩的文件（一个部件在 scene 里、行却存在 scene2 那一块）→ 锁着打开、读得到、issues() 点名；解锁装它 = 拒；别的块照常装；另存一份 = 行", async () => {
     const S = sample(opts({ devChecks: false }));
     const good = await saved(S.c, DESK);
     const g = S.mint();
-    step(S.c, "both", (s) => { addObject(S.c, s, S.scene2, g, S.scene2, {}, { "use_geometry.geometry": S.geo, "place_tree.tree": S.scene }); });
-    const bad = await withRawTrees(good, S.c, [S.scene2]);
+    step(S.c, "misplaced", (s) => { addPart(S.c, s, S.scene, S.empty, {}, {}, { block: partsBlock(S.scene2), guid: g }); });
+    const bad = await withRawParts(good, S.c, [S.scene2]);
     const f = await ProjectFile.open(memorySource(bad), opts());
     assert(f.locked, "opens locked");
-    eq(f.issues().length, 0, "common is clean; the tree is not read yet");
+    eq(f.issues().length, 0, "common is clean; the block of parts is not read yet");
     const events: FileEvent[] = [];
     f.onEvent((e) => events.push(e));
-    await f.directory(treeBlock(S.scene2)); await f.scanUses();
+    await f.directory(partsBlock(S.scene2)); await f.scanUses();
     eq(f.issues().length, 0, "directory() and scanUses() do not check");
-    const got = (await f.take(treeBlock(S.scene2), ["entity.guid"])).get("entity.guid")!;
+    const got = (await f.take(partsBlock(S.scene2), ["entity.guid"])).get("entity.guid")!;
     assert(got.shape[0] >= 2, "the block reads fine");
-    assert(issueOn(f.issues(), "geometry-and-tree", g), JSON.stringify(f.issues()));
+    assert(issueOn(f.issues(), "part-home", g), JSON.stringify(f.issues()));
     eq(events.filter((e) => e.why === "issues").length, 1, "one event");
     const extra = f.readStats().checkInflated;
-    eq(extra, (await entryInfo(bad, TP(S.scene2))).size, "the check read the tree once, whole");
-    await f.take(treeBlock(S.scene2), ["entity.guid"]);
+    eq(extra, (await entryInfo(bad, PP(S.scene2))).size, "the check read the block once, whole");
+    await f.take(partsBlock(S.scene2), ["entity.guid"]);
     eq(f.readStats().checkInflated, extra, "checked once");
     f.unlock();
-    const e = (await throws(() => f.load(treeBlock(S.scene2)), (x) => x instanceof ContractError, "load the bad tree")) as ContractError;
-    assert(issueOn(e.issues, "geometry-and-tree", g) && e.message.includes(S.scene2), e.message);
-    await f.load(treeBlock(S.scene)); await f.load(geoBlock(S.geo)); await f.load("common");
+    const e = (await throws(() => f.load(partsBlock(S.scene2)), (x) => x instanceof ContractError, "load the bad block")) as ContractError;
+    assert(issueOn(e.issues, "part-home", g) && e.message.includes(S.scene2), e.message);
+    await f.load(partsBlock(S.scene)); await f.load(geoBlock(S.geo)); await f.load("common");
     const copy = await saveBytes(f, { asCopy: true });
     assert(sameBytes(copy.bytes, bad), "a copy of the file as it is");
     const again = await open(copy.bytes);
-    await again.take(treeBlock(S.scene2), ["entity.guid"]);
-    assert(issueOn(again.issues(), "geometry-and-tree", g), "the copy says the same");
-    console.log(`    #97 查规矩多读的：那棵树整块 ${extra} 字节（只一次）`);
+    await again.take(partsBlock(S.scene2), ["entity.guid"]);
+    assert(issueOn(again.issues(), "part-home", g), "the copy says the same");
+    console.log(`    #97 查规矩多读的：那一块部件整块 ${extra} 字节（只一次）`);
   });
 
   it("#97 之二（施工自加，第二十八节「common 打开时查」）common 不合规矩 → 一打开 issues() 就点名；装 common = 拒；别的块照常装；另存 = 原样", async () => {
@@ -1199,18 +1246,18 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     f.unlock();
     const e = (await throws(() => f.load("common"), (x) => x instanceof ContractError, "load common")) as ContractError;
     assert(issueOn(e.issues, "two-resources", g), e.message);
-    await f.load(treeBlock(S.scene));
+    await f.load(partsBlock(S.scene));
     assert(sameBytes((await saveBytes(f, { asCopy: true })).bytes, bad), "a copy of the file as it is");
   });
 
   it("resolve（施工自加，守 commonIndex）：common 里占位的行不算住在 common；锁着和装进来以后查到的一样；common 改一步、撤销，查到的种类跟着变", async () => {
     const S = sample(opts({ devChecks: false }));
     const shelf = S.mint(), stranger = S.mint();
-    step(S.c, "shelf", (s) => { addEntity(S.c, s, "common", shelf, { shelf_item: { kind: "object", target: S.c.refRow(s, "common", S.objs[0]), order: 0 } }); });
+    step(S.c, "shelf", (s) => { addEntity(S.c, s, "common", shelf, { shelf_item: { kind: "object", target: S.c.refRow(s, "common", S.parts[0]), order: 0 } }); });
     const bytes = await saved(S.c, DESK);
     const f = await ProjectFile.open(memorySource(bytes), opts());
-    const kinds = (): string => JSON.stringify([S.objs[0], S.layer, S.geo, S.tex, shelf, stranger].map((x) => f.resolve(x)));
-    const want = JSON.stringify([null, "layer", "geometry", "texture", "other", null]);
+    const kinds = (): string => JSON.stringify([S.parts[0], S.layer, S.geo, S.tex, shelf, stranger].map((x) => f.resolve(x)));
+    const want = JSON.stringify([null, "layer", "definition", "texture", "other", null]);
     eq(kinds(), want, "locked (the reader's index)");
     f.unlock(); await f.load("common");
     eq(kinds(), want, "after loading common (built from the loaded block)");
@@ -1227,52 +1274,52 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const S = sample(opts({ devChecks: false }));
     const good = await saved(S.c, DESK);
     const g = S.mint();
-    step(S.c, "both", (s) => { addObject(S.c, s, S.scene2, g, S.scene2, {}, { "use_geometry.geometry": S.geo, "place_tree.tree": S.scene }); });
-    const tp2 = TP(S.scene2);
-    const bad = await rezip(await withRawTrees(good, S.c, [S.scene2]), (m) => m.set(tp2, editSafetensors(m.get(tp2)!, (t, meta) => { t.set("future.thing", { dtype: "I32", shape: [1], data: new Int32Array([7]) }); meta["future.key"] = "y"; })));
+    step(S.c, "misplaced", (s) => { addPart(S.c, s, S.scene, S.empty, {}, {}, { block: partsBlock(S.scene2), guid: g }); });
+    const tp2 = PP(S.scene2);
+    const bad = await rezip(await withRawParts(good, S.c, [S.scene2]), (m) => m.set(tp2, editSafetensors(m.get(tp2)!, (t, meta) => { t.set("future.thing", { dtype: "I32", shape: [1], data: new Int32Array([7]) }); meta["future.key"] = "y"; })));
     const f = await open(bad);
     // 人改的是别的块
-    await f.load(treeBlock(S.scene));
-    step(f, "elsewhere", (s) => { addObject(f, s, S.scene, S.mint(), S.scene, { name: { text: "别处" } }); });
+    await f.load(partsBlock(S.scene));
+    step(f, "elsewhere", (s) => { addPart(f, s, S.scene, S.empty, { name: { text: "别处" } }); });
     const r1 = await saveBytes(f);
-    assert(r1.stats.copied.includes(treeBlock(S.scene2)) && r1.stats.encoded.includes(treeBlock(S.scene)), JSON.stringify(r1.stats));
+    assert(r1.stats.copied.includes(partsBlock(S.scene2)) && r1.stats.encoded.includes(partsBlock(S.scene)), JSON.stringify(r1.stats));
     eq(r1.issues.length, 0, "nothing checked, nothing listed");
-    assert(sameBytes((await rawEntries(r1.bytes)).get(tp2)!, (await rawEntries(bad)).get(tp2)!), "the bad tree is copied byte for byte");
+    assert(sameBytes((await rawEntries(r1.bytes)).get(tp2)!, (await rawEntries(bad)).get(tp2)!), "the bad block is copied byte for byte");
     // 读过它（毛病点了名）也一样：没装 = 没改过
-    await f.take(treeBlock(S.scene2), ["entity.guid"]);
-    assert(issueOn(f.issues(), "geometry-and-tree", g), JSON.stringify(f.issues()));
+    await f.take(partsBlock(S.scene2), ["entity.guid"]);
+    assert(issueOn(f.issues(), "part-home", g), JSON.stringify(f.issues()));
     const r2 = await saveBytes(f);
-    assert(r2.stats.copied.includes(treeBlock(S.scene2)), JSON.stringify(r2.stats));
+    assert(r2.stats.copied.includes(partsBlock(S.scene2)), JSON.stringify(r2.stats));
     assert(sameBytes((await rawEntries(r2.bytes)).get(tp2)!, (await rawEntries(bad)).get(tp2)!), "still copied after reading it");
   });
 
   it("#99 装了没改的块里有不认识的数组 → 存了之后这一块逐字节不变（改了又撤销回去也一样）", async () => {
-    const { bytes, scene, mint } = await base();
-    const tp = TP(scene);
+    const { bytes, scene, empty, mint } = await base();
+    const tp = PP(scene);
     const odd = await rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => { t.set("future.thing", { dtype: "F64", shape: [2], data: new Float64Array([1, 2]) }); meta["future.key"] = "x"; })));
     const c = await open(odd);
-    await c.load(treeBlock(scene)); await c.load("common");
-    assert(c.custom().items.some((i) => i.block === treeBlock(scene) && i.name === "future.thing"), "named when it was read");
+    await c.load(partsBlock(scene)); await c.load("common");
+    assert(c.custom().items.some((i) => i.block === partsBlock(scene) && i.name === "future.thing"), "named when it was read");
     step(c, "common only", (s) => { addEntity(c, s, "common", mint(), { layer: { visible: 0 } }); });
     const want = (await rawEntries(odd)).get(tp)!;
     const r1 = await saveBytes(c);
-    assert(r1.stats.copied.includes(treeBlock(scene)) && !r1.stats.encoded.includes(treeBlock(scene)), JSON.stringify(r1.stats));
+    assert(r1.stats.copied.includes(partsBlock(scene)) && !r1.stats.encoded.includes(partsBlock(scene)), JSON.stringify(r1.stats));
     assert(sameBytes((await rawEntries(r1.bytes)).get(tp)!, want), "loaded, untouched → copied as it is");
-    step(c, "tree", (s) => { addObject(c, s, scene, mint(), scene, { name: { text: "一下" } }); });
+    step(c, "parts", (s) => { addPart(c, s, scene, empty, { name: { text: "一下" } }); });
     assert(!!c.doc.timeline.undo(), "undo");
     const r2 = await saveBytes(c);
-    assert(r2.stats.copied.includes(treeBlock(scene)), `undone back to the loaded token → copied: ${JSON.stringify(r2.stats)}`);
+    assert(r2.stats.copied.includes(partsBlock(scene)), `undone back to the loaded token → copied: ${JSON.stringify(r2.stats)}`);
     assert(sameBytes((await rawEntries(r2.bytes)).get(tp)!, want), "still the same bytes");
   });
 
   it("#100（第三十七节翻）装了、改了的块里有人的数组 → 存了之后那个数组原样还在", async () => {
     const { bytes, scene, mint } = await base();
-    const tp = TP(scene);
+    const tp = PP(scene);
     const odd = await rezip(bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => { t.set("future.thing", { dtype: "F64", shape: [2], data: new Float64Array([1, 2]) }); meta["future.key"] = "x"; })));
     const c = await open(odd);
-    await touch(c, treeBlock(scene), mint);
+    await touch(c, partsBlock(scene), mint);
     const r = await saveBytes(c);
-    assert(r.stats.encoded.includes(treeBlock(scene)), JSON.stringify(r.stats));
+    assert(r.stats.encoded.includes(partsBlock(scene)), JSON.stringify(r.stats));
     const st = readSafetensors((await unzip(r.bytes)).get(tp)!);
     eq(Array.from(st.tensors.get("future.thing")!.data as Float64Array).join(","), "1,2", "the person's array carried");
     eq(st.header.meta["future.key"], "x", "unknown metadata carried");
@@ -1282,12 +1329,12 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
 
   it("#101 守卫：只改一小块再存 → 这一次存盘解开的字节是零，也没去读任何没改过的块的头", async () => {
     const F = await bigFile();
-    const tp = TP(F.scene);
-    // 没装的大树里带着不认识的东西：以前的存盘会去看它的头
+    const tp = PP(F.scene);
+    // 没装的大块部件里带着不认识的东西：以前的存盘会去看它的头
     const odd = await rezip(F.bytes, (m) => m.set(tp, editSafetensors(m.get(tp)!, (t) => { t.set("future.thing", { dtype: "I32", shape: [1], data: new Int32Array([1]) }); })));
     const c = await open(odd);
-    await c.load(treeBlock(F.scene2));
-    step(c, "small", (s) => { addObject(c, s, F.scene2, F.mint(), F.scene2, { name: { text: "小" } }); });
+    await c.load(partsBlock(F.scene2));
+    step(c, "small", (s) => { addPart(c, s, F.scene2, F.empty, { name: { text: "小" } }); });
     const workbench = await handBack(c);   // 桌面条目交回是上层读的（34 字节的 desk.json），不算这次存盘
     const s0 = c.readStats();
     const r = await saveBytes(c, { workbench });
@@ -1297,8 +1344,122 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     eq(s1.directoryBytes - s0.directoryBytes, 0, "header bytes");
     eq(s1.checkInflated - s0.checkInflated, 0, "rule checks");
     assert(s1.rawCopied - s0.rawCopied > 3 << 20, `copied as raw ranges: ${s1.rawCopied - s0.rawCopied}`);
-    eq(r.stats.encoded.join(","), treeBlock(F.scene2), "only the changed block is encoded");
+    eq(r.stats.encoded.join(","), partsBlock(F.scene2), "only the changed block is encoded");
     console.log(`    #101 只改一小块再存：解开 0、读头 0、按段原样抄 ${s1.rawCopied - s0.rawCopied} 字节`);
+  });
+
+  // ───────────── 刀 5 乙新加：契约第四稿第三、七节，施工单第四十节 102–105 ─────────────
+
+  it("#102（刀 5 乙新加，第七节第 7 条）孤儿 = 从入口和素材架出发、顺着程序认识的引用走不到的资源；copied_from 不算用着；名单不全 = 答不了；锁着读名单和装进来答的一样", async () => {
+    const S = sample();
+    const want: string[] = [];
+    let shelved = "";
+    step(S.c, "extras", (s) => {
+      const tex2 = S.c.addTexture(s, { value: "color", content: "paint", media_type: "image/png", ext: "png", bytes: new Uint8Array([137, 80, 78, 71, 7]) });
+      const mat2 = S.mint(); addEntity(S.c, s, "common", mat2, { material: { color: [1, 0, 0], color_texture: rowOf(S.c, "common", tex2) } });
+      const x = S.mint(), xr = addEntity(S.c, s, "common", x, { external_file: { path: "lib/a.catsup" } });
+      const f = S.mint(); addEntity(S.c, s, "common", f, { foreign: { link: xr, remote_guid: "eeeeeeee-0000-4000-8000-000000000002", as: "material" } });
+      const loose = S.c.addDefinition(s, { kind: "empty", livesIn: S.scene });
+      const inner = S.c.addDefinition(s, { kind: "empty", livesIn: S.scene });
+      addPart(S.c, s, loose, inner);   // 只在一个孤儿里面摆着 = 也是孤儿
+      shelved = S.c.addDefinition(s, { kind: "empty", livesIn: S.scene });
+      addEntity(S.c, s, "common", S.mint(), { shelf_item: { kind: "object", target: rowOf(S.c, "common", shelved), order: 0 } });
+      const mat3 = S.mint(); addEntity(S.c, s, "common", mat3, { material: { color: [0, 1, 0] } });
+      S.c.table("common", "copied_from").addRow(s, { entity: rowOf(S.c, "common", S.geo), source_guid: mat3 });   // 只是一栏 GUID，不救 mat3
+      const layer2 = S.mint(); addEntity(S.c, s, "common", layer2, { layer: { visible: 1 } });
+      want.push(`texture ${tex2}`, `material ${mat2}`, `external_file ${x}`, `foreign ${f}`, `definition ${loose}`, `definition ${inner}`, `material ${mat3}`, `layer ${layer2}`);
+    });
+    const list = (a: { complete: boolean; orphans: readonly { guid: string; kind: string }[] }) => { assert(a.complete, "complete"); return JSON.stringify(a.orphans.map((o) => `${o.kind} ${o.guid}`).sort()); };
+    const expected = JSON.stringify(want.sort());
+    eq(list(S.c.orphans()), expected, "built in memory");
+    assert(!expected.includes(S.mat) && !expected.includes(S.tex) && !expected.includes(shelved), "reached through the geometry, through a material, from the shelf");
+    const bytes = await saved(S.c);
+    const c = await open(bytes);
+    eq(JSON.stringify(c.orphans()), JSON.stringify({ complete: false, orphans: [] }), "nothing scanned: cannot tell");
+    await c.scanUses();
+    eq(list(c.orphans()), expected, "names only, common not loaded");
+    await c.load("common");
+    eq(list(c.orphans()), expected, "common loaded");
+    await c.loadAll();
+    eq(list(c.orphans()), expected, "everything loaded");
+  });
+
+  it("#103（刀 5 乙新加，第三节）外面的文件、外来的资源、copied_from：存了读回逐格一样；部件可以摆外来的定义，摆外来的材质 = 报", async () => {
+    const R1 = "eeeeeeee-0000-4000-8000-000000000011", R2 = "eeeeeeee-0000-4000-8000-000000000012";
+    const S = sample();
+    let x = "", fd = "", fm = "";
+    step(S.c, "foreign", (s) => {
+      x = S.mint(); const xr = addEntity(S.c, s, "common", x, { external_file: { path: "lib/零件 库/螺丝.catsup" } });
+      fd = S.mint(); addEntity(S.c, s, "common", fd, { foreign: { link: xr, remote_guid: R1, as: "definition" }, name: { text: "螺丝" } });
+      fm = S.mint(); addEntity(S.c, s, "common", fm, { foreign: { link: xr, remote_guid: R2, as: "material" } });
+      S.c.table("common", "copied_from").addRow(s, { entity: rowOf(S.c, "common", S.geo2), source_guid: R1 });
+      addPart(S.c, s, S.scene, fd, { position: { xyz: [9, 9, 9] } });
+    });
+    eq(S.c.check().length, 0, codes(S.c.check()));
+    const c2 = await open(await saved(S.c));
+    eq(await canon(c2), await canon(S.c));
+    await c2.load("common");
+    const ft = c2.table("common", "foreign"), fe = ft.col("entity");
+    const got = [];
+    for (let r = 0; r < ft.end; r++) if (ft.alive(r)) got.push(`${c2.table("common", "entity").guid(fe[r])} ${ft.guidAt("remote_guid", r)} ${ft.text("as", r)}`);
+    eq(JSON.stringify(got.sort()), JSON.stringify([`${fd} ${R1} definition`, `${fm} ${R2} material`].sort()));
+    await c2.scanUses();
+    eq(JSON.stringify(c2.orphans().orphans.map((o) => o.guid)), JSON.stringify([fm]), "the placed foreign definition and its file are reached; the foreign material is not");
+    const B = sample(opts({ devChecks: false }));
+    let g = "";
+    step(B.c, "of a foreign material", (s) => {
+      const xr = addEntity(B.c, s, "common", B.mint(), { external_file: { path: "lib/a.catsup" } });
+      const m = B.mint(); addEntity(B.c, s, "common", m, { foreign: { link: xr, remote_guid: R2, as: "material" } });
+      g = addPart(B.c, s, B.scene, m).guid;
+    });
+    assert(issueOn(B.c.check(), "target-kind", g), codes(B.c.check()));
+  });
+
+  it("#104（刀 5 乙新加）建定义、加部件的门：种类不认识、该给几何没给 / 不该给给了、住进不自成一块的东西、部件的老家没装、在不是定义的东西里加部件 → 抛，什么都没动", async () => {
+    const { bytes, scene, geo, empty, layer } = await base();
+    const c = await open(bytes);
+    await c.load("common");
+    const depth = c.doc.timeline.depth;
+    const s = c.doc.begin({ name: "gates" });
+    await throws(() => c.addDefinition(s, { kind: "nurbs" as unknown as "empty" }), /not one of/, "kind");
+    await throws(() => c.addDefinition(s, { kind: "mesh", livesIn: scene }), /needs its geometry/, "mesh without geometry");
+    await throws(() => c.addDefinition(s, { kind: "empty", geometry: makeGeometryBlock(2), livesIn: scene }), /has no geometry/, "empty with geometry");
+    await throws(() => c.addDefinition(s, { kind: "empty", livesIn: geo }), /stores parts of its own/, "live in a definition that lives elsewhere");
+    await throws(() => c.addDefinition(s, { kind: "empty", livesIn: layer }), /stores parts of its own/, "live in a layer");
+    await throws(() => c.addPart(s, scene, geo), (e) => e instanceof NotLoadedError, "the home block is not loaded");
+    await throws(() => c.addPart(s, layer, geo), /is not a definition whose parts/, "in a layer");
+    s.cancel();
+    eq(c.doc.timeline.depth, depth);
+    assert(sameBytes(await saved(c, DESK), bytes), "nothing changed");
+    eq(c.homeOf(geo), scene); eq(c.homeOf(scene), scene); eq(c.homeOf(layer), null);
+    await c.load(partsBlock(scene));
+    const got: { p?: { readonly block: BlockId; readonly guid: string } } = {};
+    step(c, "in geo", (s2) => { got.p = c.addPart(s2, geo, empty); });
+    eq(got.p!.block, partsBlock(scene), "a part in geo goes to the block geo lives in");
+    eq(c.check().length, 0, codes(c.check()));
+  });
+
+  it("#105（刀 5 乙新加，第四十节第 1 条）一个定义既有几何又自成一块 → 两块，身份 = 种类 + 谁的；存了读回还是这两块；删它两块一起走", async () => {
+    const S = sample();
+    let d = "", placing = "";
+    step(S.c, "both", (s) => {
+      d = S.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(4), name: "车" });
+      addPart(S.c, s, d, S.geo2, { position: { xyz: [0, 0, 1] } });
+      placing = addPart(S.c, s, S.scene, d).guid;
+    });
+    const mine = (c: ProjectFile) => JSON.stringify(c.blocks().filter((b) => b.owner === d).map((b) => `${b.kind} ${b.id} ${b.path}`).sort());
+    const want = JSON.stringify([`geometry ${geoBlock(d)} ${GP(d)}`, `parts ${partsBlock(d)} ${PP(d)}`]);
+    eq(mine(S.c), want);
+    const c2 = await open(await saved(S.c));
+    eq(mine(c2), want);
+    eq(await canon(c2), await canon(S.c));
+    await c2.loadAll();
+    step(c2, "unplace", (s) => { c2.deleteEntity(s, partsBlock(S.scene), rowOf(c2, partsBlock(S.scene), placing)); });
+    step(c2, "rm", (s) => c2.removeResource(s, d));
+    eq(mine(c2), "[]");
+    const out = await unzip(await saved(c2));
+    assert(!out.has(GP(d)) && !out.has(PP(d)), "neither block is written");
+    eq(c2.check().length, 0, codes(c2.check()));
   });
 
   it("第三十五节：每类条目的压法——清单、表的块、几何的块、桌面的 JSON、派生的数据 → 压；图片、ora、缩略图 → 存着；不认识的条目照原来的", async () => {
@@ -1317,13 +1478,13 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const z = await ZipReader.open(memorySource(r.bytes), nodeZipCodec);
     const method = (p: string) => z.info(p).method;
     const want: [string, 0 | 8][] = [
-      [MANIFEST_PATH, 8], [COMMON_PATH, 8], [TP(S.scene), 8], [GP(S.geo), 8],
+      [MANIFEST_PATH, 8], [COMMON_PATH, 8], [PP(S.scene), 8], [GP(S.geo), 8],
       [defaultBlockPath("texture", S.tex, "png"), 0], [defaultBlockPath("texture", ora, "ora"), 0], [defaultBlockPath("texture", bin, "bin"), 8],
       ["workbench/desk.json", 8], [THUMBNAIL_PATH, 0], ["derived/cache.bin", 8], ["derived/look.png", 0],
       ["extra/a.txt", 8], ["extra/b.png", 0],
     ];
     eq(want.map(([p]) => `${p} ${method(p)}`).join("\n"), want.map(([p, m]) => `${p} ${m}`).join("\n"));
-    assert(r.stats.encoded.includes("common") && r.stats.copied.includes(treeBlock(S.scene)), JSON.stringify(r.stats));
+    assert(r.stats.encoded.includes("common") && r.stats.copied.includes(partsBlock(S.scene)), JSON.stringify(r.stats));
   });
 });
 

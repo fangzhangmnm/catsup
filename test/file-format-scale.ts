@@ -6,8 +6,11 @@
 //
 // 造的文件（合成的，不是真作品）：
 //   村庄 = 1471 份小几何（每份 30 张四边形面，侦察报告里村庄平均一个零件约 30 面）、40 张图（每张 256 KB 不好压的字节）、40 个材质、
-//          一棵树 1471 个物体（每个用一份几何）。
-//   城   = 3000 份小几何、40 张图、40 个材质、一棵树 2 万个实体（200 个空的组 + 19800 个物体，物体挂在随机一个组下或根下、随机用一份几何）。
+//          一个场景 1471 个部件（每个摆一份几何）。
+//   城   = 3000 份小几何、40 张图、40 个材质、一个场景那一块 2 万个部件（200 个组 = 空的定义，场景里各摆一次；19800 个部件摆着几何，
+//          在场景里或随机一个组里）。
+//   刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：照契约第四稿换成定义 + 部件；几何的定义和组都住在场景那一块，所以部件只有一块，
+//   和以前「一棵树」可比（以前组是树里的物体、物体挂在组下面；现在组是定义、组里的部件写着 in = 那个组）。下文「树」= 存部件的那一块。
 // 量的：
 //   ① 全部存一次多久、多大；② 只打开（读清单 + common）读了多少；
 //   ③ 把所有块的名单读一遍（scanUses）多久、读了多少字节，按树和几何分开（第二段甲起名单的数组排在每块最前面，只解开头）；
@@ -22,7 +25,7 @@ import type { Block } from "../lib/undo-tables/index.ts";
 const encodeTablesBlockForScale = (p: Block): Uint8Array => encodeTablesBlock(p, { what: "scale" });
 import { ZipReader, memorySink, memorySource, type ByteSink } from "../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "../tools/convert-legacy/node-zip-codec.ts";
-import { geoBlock, guidSeq, handBack, makeGeometryBlock as meshPackage, opts, saveBytes, treeBlock } from "./file-format/kit.ts";
+import { geoBlock, guidSeq, handBack, makeGeometryBlock as meshPackage, opts, partsBlock, saveBytes } from "./file-format/kit.ts";
 
 type Cartridge = ProjectFile;
 async function openF(bytes: Uint8Array): Promise<ProjectFile> { const f = await ProjectFile.open(memorySource(bytes), opts({ devChecks: false })); f.unlock(); return f; }
@@ -59,35 +62,33 @@ function build(sp: Spec): { c: Cartridge; scene: string; geos: string[] } {
     c.table("common", "material").addRow(s, { entity: e, color: [0.5, 0.5, 0.5], color_texture: commonRow.get(texs[i % texs.length])! });
     mats.push(g);
   }
-  const geos: string[] = [];
-  for (let i = 0; i < sp.geos; i++) geos.push(c.addGeometry(s, "mesh", meshPackage(30, [mats[i % mats.length]], i + 1)));
+  // 刀 5 乙：场景 = 自成一块的空定义；几何的定义、组（空的定义）都住在场景那一块；部件全在这一块里
   const scene = c.addScene(s);
-  const te = c.table(treeBlock(scene), "entity"), rows = new Map<string, number>();
+  const geos: string[] = [];
+  for (let i = 0; i < sp.geos; i++) geos.push(c.addDefinition(s, { kind: "mesh", geometry: meshPackage(30, [mats[i % mats.length]], i + 1), livesIn: scene }));
+  const groups: string[] = [];
+  for (let i = 0; i < sp.groups; i++) groups.push(c.addDefinition(s, { kind: "empty", livesIn: scene }));
+  const PB = partsBlock(scene);
+  const te = c.table(PB, "entity"), rows = new Map<string, number>();
   const ref = (g: string): number => { let r = rows.get(g); if (r === undefined) { r = te.addRow(s, { guid: g, absent: 1 }); rows.set(g, r); } return r; };
-  const root = ref(scene);
-  const par = c.table(treeBlock(scene), "parent"), posT = c.table(treeBlock(scene), "position"), rotT = c.table(treeBlock(scene), "rotation"), nameT = c.table(treeBlock(scene), "name"), useT = c.table(treeBlock(scene), "use_geometry");
-  const groups: number[] = [];
+  const partT = c.table(PB, "part"), posT = c.table(PB, "position"), rotT = c.table(PB, "rotation"), nameT = c.table(PB, "name");
   let k = 0;
-  const add = (parent: number): number => {
+  const add = (inDef: string, ofDef: string): void => {
     const e = te.addRow(s, { guid: mint(), absent: 0 });
-    par.addRow(s, { entity: e, parent });
+    partT.addRow(s, { entity: e, in: ref(inDef), of: ref(ofDef) });
     posT.addRow(s, { entity: e, xyz: [(k * 7919) % 2_000_000 - 1_000_000, (k * 104729) % 2_000_000 - 1_000_000, (k % 50) * 1000] });
     if (k % 2 === 0) rotT.addRow(s, { entity: e, axis: [0, 0, 1], angle: (k * 37) % 179 + 0.5 });
     if (k % 3 === 0) nameT.addRow(s, { entity: e, text: `物件 ${k}` });
     k++;
-    return e;
   };
-  for (let i = 0; i < sp.groups; i++) groups.push(add(root));
-  for (let i = 0; i < sp.objs; i++) {
-    const e = add(groups.length && i % 5 !== 0 ? groups[(i * 31) % groups.length] : root);
-    useT.addRow(s, { entity: e, geometry: ref(geos[sp.objs === sp.geos ? i : (i * 7) % geos.length]) });
-  }
+  for (const g of groups) add(scene, g);
+  for (let i = 0; i < sp.objs; i++) add(groups.length && i % 5 !== 0 ? groups[(i * 31) % groups.length] : scene, geos[sp.objs === sp.geos ? i : (i * 7) % geos.length]);
   s.commit();
   return { c, scene, geos };
 }
 
 async function run(sp: Spec): Promise<void> {
-  console.log(`\n── ${sp.name}：${sp.geos} 份几何、${sp.texs} 张图、树里 ${sp.groups + sp.objs} 个实体 ──`);
+  console.log(`\n── ${sp.name}：${sp.geos} 份几何、${sp.texs} 张图、存部件的那一块 ${sp.groups + sp.objs} 个部件 ──`);
   let t = performance.now();
   const { c, scene, geos } = build(sp);
   console.log(`造（一步落定，开发检查关）：${ms(performance.now() - t)}`);
@@ -107,7 +108,7 @@ async function run(sp: Spec): Promise<void> {
     for (const b of blocks) if (b.kind === kind) { const e = zip.info(b.path); n++; cs += e.compressedSize; us += e.size; }
     return { n, c: cs, u: us };
   };
-  const tr = sizes("tree"), ge = sizes("geometry"), tx = sizes("texture"), co = sizes("common");
+  const tr = sizes("parts"), ge = sizes("geometry"), tx = sizes("texture"), co = sizes("common");
   console.log(`① 全部存一次（编码 + 压缩每一块 + common 和树的契约自检）：${ms(saves[0])}；整个工程文件 ${kb(b0.length)}`);
   console.log(`   打开后什么都不装再存（全部按段原样抄；没改过的块不看头、不解开，第三十三节）：${ms(saves[1])}、${ms(saves[2])}`);
   {
@@ -147,24 +148,24 @@ async function run(sp: Spec): Promise<void> {
     for (const b of a.blocks()) if (b.kind === "geometry") await a.load(b.id);
     const rt = await a.scanUses();
     const g2 = await openF(b0);
-    await g2.load(treeBlock(scene));
+    await g2.load(partsBlock(scene));
     const rg = await g2.scanUses();
     console.log(`   单量树：${ms(rt.ms)}（${rt.blocks} 块）读压过的 ${kb(rt.compressedRead)} / ${kb(tr.c)}、解出 ${kb(rt.inflated)} / ${kb(tr.u)}（${pct(rt.inflated, tr.u)}）`);
     console.log(`   单量几何：${ms(rg.ms)}（${rg.blocks} 块）读压过的 ${kb(rg.compressedRead)} / ${kb(ge.c)}、解出 ${kb(rg.inflated)} / ${kb(ge.u)}（${pct(rg.inflated, ge.u)}）`);
   }
   {
     const a = await openF(b0);
-    const hdr = await a.directory(treeBlock(scene));
+    const hdr = await a.directory(partsBlock(scene));
     const nameBytes = hdr.arrays.filter((x) => (NAMES_FIRST as readonly string[]).includes(x.name)).reduce((n, x) => n + x.bytes, 0);
-    await a.load(treeBlock(scene));
-    const te = a.table(treeBlock(scene), "entity"), ab = te.col("absent");
+    await a.load(partsBlock(scene));
+    const te = a.table(partsBlock(scene), "entity"), ab = te.col("absent");
     let absent = 0, live = 0;
     for (let q = 0; q < te.end; q++) if (te.alive(q)) { if (ab[q]) absent++; else live++; }
     console.log(`   树里 ${live} 个住在这里的实体、${absent} 行占位；名单用的数组一共 ${kb(nameBytes)}（entity.guid 是每个实体都有一行，不只占位的），整棵树解开 ${kb(tr.u)}`);
   }
   {
     const a = await openF(b0);
-    const hdr = await a.directory(treeBlock(scene));
+    const hdr = await a.directory(partsBlock(scene));
     const names = hdr.arrays.map((x) => `${x.name}(${x.dtype})`);
     console.log(`   树块里的数组顺序：${names.join("、")}`);
   }
@@ -187,8 +188,8 @@ async function run(sp: Spec): Promise<void> {
   // ⑤ 只改树里一个物体再存（树要重新编码 + 存盘时的契约自检）
   {
     const a = await openF(b0);
-    await a.load(treeBlock(scene));
-    const pos = a.table(treeBlock(scene), "position");
+    await a.load(partsBlock(scene));
+    const pos = a.table(partsBlock(scene), "position");
     let row = -1;
     for (let q = 0; q < pos.end; q++) if (pos.alive(q)) { row = q; break; }
     const times: number[] = [];
@@ -203,7 +204,7 @@ async function run(sp: Spec): Promise<void> {
       last = { enc: out.stats.encoded.length, copied: out.stats.copied.length };
     }
     // 分开量：这棵树编码、压缩、解开（存盘时的契约自检先解开再查）；剩下的 ≈ 自检本身 + 写 zip
-    const tree = a.doc.block(treeBlock(scene))!;
+    const tree = a.doc.block(partsBlock(scene))!;
     t = performance.now();
     const enc = encodeTablesBlockForScale(tree);
     const tEnc = performance.now() - t;
@@ -211,7 +212,7 @@ async function run(sp: Spec): Promise<void> {
     nodeZipCodec.deflateRaw(enc);
     const tZip = performance.now() - t;
     t = performance.now();
-    decodeTablesBlock(enc, "scale", stampOfBytes(enc), scene);
+    decodeTablesBlock(enc, "scale", stampOfBytes(enc), partsBlock(scene));
     const tDec = performance.now() - t;
     console.log(`⑤ 只改树里一个物体再存：${times.map(ms).join(" / ")}；重新编码 ${last.enc} 块、原样抄 ${last.copied}`);
     console.log(`   这棵树（${kb(enc.length)}）编码 ${ms(tEnc)}、压缩 ${ms(tZip)}、为自检解开 ${ms(tDec)}；剩下的 ≈ 契约自检本身 + 写 zip`);
@@ -240,10 +241,10 @@ async function run(sp: Spec): Promise<void> {
     const a = await ProjectFile.open(memorySource(b0), opts({ devChecks: false }));
     const s0 = a.readStats();
     t = performance.now();
-    await a.take(treeBlock(scene), ["position.xyz"]);
+    await a.take(partsBlock(scene), ["position.xyz"]);
     const t1 = performance.now() - t, s1 = a.readStats();
     t = performance.now();
-    await a.take(treeBlock(scene), ["position.xyz"]);
+    await a.take(partsBlock(scene), ["position.xyz"]);
     const t2 = performance.now() - t;
     console.log(`⑦ 锁着只读地取树的一列：第一次 ${ms(t1)}（查规矩多解开 ${kb(s1.checkInflated - s0.checkInflated)}，这一列本身另算）；第二次 ${ms(t2)}；毛病 ${a.issues().length} 条`);
   }

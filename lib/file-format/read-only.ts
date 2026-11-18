@@ -7,9 +7,9 @@ export { BlockMissingError, ContractError, FileFormatError, NotLoadedError, Adop
 export { BlockFormatError, guidBytes, guidText, type PlainColumn, type PlainTable } from "./table-arrays.ts";
 export { decodeTablesBlock, geometryCustomItems, NO_CUSTOM, sourceOrder, type BlockCustom, type CarryItem, type CustomColumnMeta, type CustomItem, type CustomKind, type DecodedBlock } from "./custom.ts";
 export { BREP_MARKS, CUSTOM_META, ENTITY_HOOK, GEOMETRY_ARRAYS, MESH_MARKS, declaredCustom, isDeclaredCustom, isReservedGeometryArray, isReservedTableArray } from "./names.ts";
-export { checkBlock, decodedView, blockLinks, findCycles, type BlockLinks, type BlockView, type ContractIssue } from "./rules.ts";
+export { checkBlock, decodedView, blockLinks, findCycles, findOrphans, type BlockLinks, type BlockView, type ContractIssue, type OrphanAnswer } from "./rules.ts";
 export { checkGeometryBlock, CURVE_HAS_GROUP, type GeometryIssue } from "./geometry-check.ts";
 export { fillOmitted, omittedText, parseOmitted, type Omitted } from "./omitted.ts";
 export { columnStamp, parseStamp, rowsStamp, stampOf, stampOfBytes, type Token } from "./stamps.ts";
-export { BLOCK_OWNERS, COMMON_BLOCK, COMMON_PATH, blockId, blockKindOf, blockOwner, CONTRACT, CONVENTIONS, DERIVED_DIR, MANIFEST_PATH, NAMES_FIRST, PADDING, THUMBNAIL_PATH, WORKBENCH_DIR, WORKPIECE_DIR, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockId, type BlockKind } from "./paths.ts";
-export { BLOCK_TABLES, COMPONENT_TABLES, ENTITY_TABLE, GEOMETRY_KINDS, NEW_POSITION_GRID, RESOURCE_COMPONENTS, TREE_COMPONENTS, cellSize, makeGrid, type SchemaColumn, type SchemaGrid, type SchemaTable } from "./schema.ts";
+export { BLOCK_OWNERS, COMMON_BLOCK, COMMON_PATH, blockId, blockKindOf, blockOwner, CONTRACT, CONVENTIONS, DERIVED_DIR, MANIFEST_PATH, NAMES_FIRST, PADDING, THUMBNAIL_PATH, WORKBENCH_DIR, WORKPIECE_DIR, defaultBlockPath, externalPathProblem, isDeskPath, isDerivedPath, pathProblem, type BlockId, type BlockKind } from "./paths.ts";
+export { BLOCK_TABLES, COMPONENT_TABLES, DEFINITION_KINDS, ENTITY_TABLE, FOREIGN_AS, GEOMETRY_KINDS, NEW_POSITION_GRID, ON_DEFINITION_ONLY, PART_COMPONENTS, RESOURCE_COMPONENTS, cellSize, makeGrid, type SchemaColumn, type SchemaGrid, type SchemaTable } from "./schema.ts";

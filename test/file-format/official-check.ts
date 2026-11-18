@@ -3,11 +3,12 @@
 // 第二段乙后一半（edited by Claude Opus 5.5 2026-11-17）：换成异步的存盘和 zip；多一份 64 位整数格的样本（第 84 条那种，带 padding）。
 // 名单的数组排到最前面以后（施工单第二十节第 1 条），后面的 F64 / I32 不一定对齐在自己的宽度上。这里造样本，
 // 用我们自己的读法把每个数组的 sha256 记进 <输出>/ours.json；official-check.py 用官方库读同一份、比哈希。
+// 刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：照契约第四稿换成定义 + 部件；② 里再加外面的文件、外来的资源、copied_from（当数据存着的 GUID 列）、部件的层。
 // 用法：node test/file-format/official-check.ts <输出文件夹>
 //       ~/venvs/pytorch/bin/python -I test/file-format/official-check.py <输出文件夹>
 import { ZipReader, memorySource, readSafetensors } from "../../lib/binary-layout/index.ts";
 import { defaultBlockPath } from "../../lib/file-format/index.ts";
-import { addObject, editSafetensors, makeGeometryBlock as meshPackage, nodeZipCodec, rezip, sample, saved } from "./kit.ts";
+import { addEntity, addPart, editSafetensors, makeGeometryBlock as meshPackage, nodeZipCodec, rezip, rowOf, sample, saved } from "./kit.ts";
 
 interface NodeFs { mkdirSync(p: string, o: { recursive: boolean }): void; writeFileSync(p: string, d: Uint8Array | string): void }
 interface NodeCrypto { createHash(a: string): { update(d: Uint8Array): { digest(e: string): string } } }
@@ -21,19 +22,24 @@ fs.mkdirSync(out, { recursive: true });
 const files = new Map<string, Uint8Array>();
 // ① 测试的样本
 { const S = sample(); files.set("sample.catsup", await saved(S.c)); }
-// ② 单数个实体（名单之后的数组错开）+ 带旋转（F64）、缩放（F64）、一份大几何
+// ② 单数个实体（名单之后的数组错开）+ 带旋转（F64）、缩放（F64）、一份大几何；外面的文件、外来的资源、copied_from（U8 每行 16 个的 GUID 列）、部件的层
 {
   const S = sample();
   const s = S.c.doc.begin({ name: "many" });
-  const big = S.c.addGeometry(s, "mesh", meshPackage(1001, [S.mat], 3));
-  for (let i = 0; i < 1001; i++) addObject(S.c, s, S.scene, S.mint(), S.scene, { position: { xyz: [i, 2 * i, 3] }, rotation: { axis: [0, 0, 1], angle: 1 + (i % 179) }, scale: { xyz: [1.5, 2, 0.25 + i] }, name: { text: `物 ${i}` } }, { "use_geometry.geometry": i % 2 ? big : S.geo });
+  const big = S.c.addDefinition(s, { kind: "mesh", geometry: meshPackage(1001, [S.mat], 3), livesIn: S.scene });
+  for (let i = 0; i < 1001; i++) addPart(S.c, s, S.scene, i % 2 ? big : S.geo, { position: { xyz: [i, 2 * i, 3] }, rotation: { axis: [0, 0, 1], angle: 1 + (i % 179) }, scale: { xyz: [1.5, 2, 0.25 + i] }, name: { text: `物 ${i}` } }, i % 3 ? {} : { "in_layer.layer": S.layer });
+  const xr = addEntity(S.c, s, "common", S.mint(), { external_file: { path: "lib/零件.catsup" } });
+  const fd = S.mint();
+  addEntity(S.c, s, "common", fd, { foreign: { link: xr, remote_guid: "eeeeeeee-0000-4000-8000-000000000021", as: "definition" } });
+  addPart(S.c, s, S.scene, fd);
+  S.c.table("common", "copied_from").addRow(s, { entity: rowOf(S.c, "common", big), source_guid: "eeeeeeee-0000-4000-8000-000000000022" });
   s.commit();
   files.set("odd.catsup", await saved(S.c));
 }
 // ③ 64 位整数格（一格 1 毫米）的位置：I64 数组、单位写在说明里、前面要垫齐
 {
   const S = sample();
-  const tp = defaultBlockPath("tree", S.scene);
+  const tp = defaultBlockPath("parts", S.scene);
   files.set("i64.catsup", await rezip(await saved(S.c), (m) => m.set(tp, editSafetensors(m.get(tp)!, (t, meta) => {
     const old = t.get("position.xyz")!;
     const v = BigInt64Array.from(old.data as Int32Array, (x) => BigInt(x));

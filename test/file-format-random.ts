@@ -9,18 +9,19 @@
 //   node test/file-format-random.ts --seed=123456789 --case=17   重放那一个案子
 //
 // 每一个案子：
-//   ① 随机造一份内容（层、画、材质、贴图坐标的排法、素材架、几何的块〔直接生成数组，第十九节第 1 条〕、几棵树、物体带随机的组件、
-//      断的引用、树摆树只摆编号更小的那棵〔不绕圈〕），一步落定（开发模式：落定之后跑契约的自检）。
+//   ① 随机造一份内容（层、画、材质、贴图坐标的排法、素材架、几何的块〔直接生成数组，第十九节第 1 条〕、
+//      刀 5 乙起照契约第四稿：场景、有几何的定义、空的定义〔自成一块或住进别的定义那一块〕、部件带随机的组件和层、
+//      外面的文件和外来的资源、copied_from、断的引用；定义打乱排个先后，部件只摆排在前面的〔不绕圈〕），一步落定（开发模式：落定之后跑契约的自检）。
 //   ② 存 → 读 → 全部装进来，按 GUID 逐格比；契约的自检、数据层的自检都干净。
 //   ③ 不装、全装各存一次 → 和原文件逐字节一样（第 63 条）。
-//   ④ 把名单读一遍得到的「谁用了谁」= 全部装进来之后数出来的（第 72 条）。
+//   ④ 把名单读一遍得到的「谁用了谁」「谁里面摆着谁」「部件用着哪些层」= 全部装进来之后数出来的（第 72 条）。
 //   ⑤ 随机一串改动，同时打在「只装用到的块」和「全部装进来」两份上：
 //      重新编码的块 = 被改过的块（两份都是）；两份存出来逐字节一样；读回来逐格一样（第 59 条）；读回再存逐字节一样。
 
-import { ContractError, ProjectFile, type BlockId } from "../lib/file-format/index.ts";
+import { ContractError, ProjectFile, blockOwner, type BlockId } from "../lib/file-format/index.ts";
 import { memorySource } from "../lib/binary-layout/index.ts";
 import type { CellValue, Step } from "../lib/undo-tables/index.ts";
-import { addEntity, addObject, canon, geoBlock, guidSeq, makeGeometryBlock as meshPackage, opts, rowOf, sameBytes, saveBytes, texBlock, treeBlock } from "./file-format/kit.ts";
+import { addEntity, addPart, canon, geoBlock, guidSeq, makeGeometryBlock as meshPackage, opts, partsBlock, rowOf, sameBytes, saveBytes, texBlock } from "./file-format/kit.ts";
 
 type Cartridge = ProjectFile;
 /** 打开、解锁（mint 给了就用它铸 GUID）。 */
@@ -71,12 +72,21 @@ const color = (r: Rng): number[] => [0, 1, 2].map(() => (r.chance(0.05) ? -0 : r
 
 // ───────────── 造一份内容 ─────────────
 
-interface World { readonly c: Cartridge; readonly scenes: string[]; readonly geos: string[]; readonly texs: string[]; readonly mats: string[]; readonly layers: string[] }
+/**
+ * 刀 5 乙：没有树了。定义（场景、网格体 / 实体的定义、空的定义）打乱排一个先后 order：部件只摆排在自己前面的定义（不绕圈），
+ * 外来的定义谁都能摆、自己不摆别人；加出来的场景不在 order 里（不摆别人、也没人摆）。
+ */
+interface World {
+  readonly c: Cartridge; readonly scenes: string[]; readonly geos: string[]; readonly texs: string[]; readonly mats: string[]; readonly layers: string[];
+  readonly order: Map<string, number>; readonly foreignDefs: string[];
+}
+
+const broken = (r: Rng, head: string): string => `${head}-0000-4000-8000-${r.int(1e9).toString(16).padStart(12, "0")}`;
 
 function build(r: Rng, tag: number): World {
   const mint = guidSeq(tag);
   const c = ProjectFile.create(opts({ mintGuid: mint }));
-  const w: World = { c, scenes: [], geos: [], texs: [], mats: [], layers: [] };
+  const w: World = { c, scenes: [], geos: [], texs: [], mats: [], layers: [], order: new Map(), foreignDefs: [] };
   const s = c.doc.begin({ name: "build" });
   for (let i = r.int(4); i > 0; i--) { const g = mint(); addEntity(c, s, "common", g, { layer: { visible: r.int(2) }, ...(r.chance(0.6) ? { name: { text: text(r) } } : {}) }); w.layers.push(g); }
   for (let i = r.int(3); i > 0; i--) w.texs.push(c.addTexture(s, { value: "color", content: r.pick(["paint", "photo"]), media_type: "image/png", ext: "png", bytes: Uint8Array.from({ length: 4 + r.int(40) }, () => r.int(256)), ...(r.chance(0.5) ? { name: text(r) } : {}) }));
@@ -91,35 +101,74 @@ function build(r: Rng, tag: number): World {
     addEntity(c, s, "common", g, { material: { color: color(r), color_texture: tx }, ...(r.chance(0.5) ? { name: { text: text(r) } } : {}) });
     w.mats.push(g);
   }
+  // 自成一块的定义：场景先有，别的定义可以住进去
+  for (let i = 1 + r.int(3); i > 0; i--) w.scenes.push(c.addScene(s, r.chance(0.5) ? { name: text(r) } : undefined));
+  const homes = [...w.scenes];
+  const defs: string[] = [...w.scenes];
   for (let i = r.int(5); i > 0; i--) {
     const slots = w.mats.filter(() => r.chance(0.5));
-    if (r.chance(0.15)) slots.push(`eeeeeeee-0000-4000-8000-${r.int(1e9).toString(16).padStart(12, "0")}`);
-    const g = c.addGeometry(s, r.chance(0.8) ? "mesh" : "brep", meshPackage(1 + r.int(30), slots, r.int(1000)), r.chance(0.5) ? { name: text(r) } : undefined);
+    if (r.chance(0.15)) slots.push(broken(r, "eeeeeeee"));
+    const own = r.chance(0.25);
+    const g = c.addDefinition(s, { kind: r.chance(0.8) ? "mesh" : "brep", geometry: meshPackage(1 + r.int(30), slots, r.int(1000)), ...(r.chance(0.5) ? { name: text(r) } : {}), ...(own ? {} : { livesIn: r.pick(homes) }) });
     const e = rowOf(c, "common", g);
     if (r.chance(0.3)) c.table("common", "mirror").addRow(s, { entity: e, mode: r.pick(["edit", "symmetric"]), axis: r.pick(["x", "y", "z"]) });
     if (r.chance(0.3)) c.table("common", "smooth_default").addRow(s, { entity: e, mode: r.pick(["angle", "all", "none"]), angle: r.next() * 180 });
-    if (r.chance(0.3)) c.table("common", "geometry").set(s, "coplanar_tolerance", compRow(c, "common", "geometry", g), r.next() * 1e-3);
-    w.geos.push(g);
+    if (r.chance(0.3)) c.table("common", "definition").set(s, "coplanar_tolerance", compRow(c, "common", "definition", g), r.next() * 1e-3);
+    if (own) homes.push(g);
+    w.geos.push(g); defs.push(g);
   }
-  for (let i = 1 + r.int(3); i > 0; i--) w.scenes.push(c.addScene(s, r.chance(0.5) ? { name: text(r) } : undefined));
+  for (let i = r.int(3); i > 0; i--) {
+    const own = r.chance(0.3);
+    const g = c.addDefinition(s, { kind: "empty", ...(r.chance(0.5) ? { name: text(r) } : {}), ...(own ? {} : { livesIn: r.pick(homes) }) });
+    if (own) homes.push(g);
+    defs.push(g);
+  }
+  // 外面的文件、外来的资源（定义能被摆；材质、贴图只是列着）
+  if (r.chance(0.4)) {
+    const xr = addEntity(c, s, "common", mint(), { external_file: { path: r.pick(["lib/a.catsup", "零件/螺丝 1.catsup", "x"]) } });
+    for (let i = 1 + r.int(3); i > 0; i--) {
+      const f = mint(), as = r.pick(["definition", "definition", "material", "texture"]);
+      addEntity(c, s, "common", f, { foreign: { link: xr, remote_guid: broken(r, "ffffffff"), as }, ...(r.chance(0.5) ? { name: { text: text(r) } } : {}) });
+      if (as === "definition") w.foreignDefs.push(f);
+    }
+  }
+  // copied_from：只是一栏 GUID，挂在随便哪个资源上
+  const resources = [...defs, ...w.mats, ...w.texs, ...w.layers];
+  for (let i = r.int(3); i > 0 && resources.length; i--) {
+    const e = rowOf(c, "common", r.pick(resources));
+    const t = c.table("common", "copied_from"), en = t.col("entity");
+    let has = false; for (let q = 0; q < t.end; q++) if (t.alive(q) && en[q] === e) has = true;
+    if (!has) t.addRow(s, { entity: e, source_guid: r.chance(0.5) ? r.pick(resources) : broken(r, "cccccccc") });
+  }
   if (r.chance(0.4)) {
     const f = mint();
     addEntity(c, s, "common", f, { shelf_folder: { parent_folder: null }, name: { text: text(r) } });
-    const targets = [...w.geos, ...w.mats, ...w.scenes];
-    for (let i = r.int(4); i > 0 && targets.length; i--) addEntity(c, s, "common", mint(), { shelf_item: { kind: r.pick(["geometry", "material", "scene"]), target: rowOf(c, "common", r.pick(targets)), folder: r.chance(0.5) ? rowOf(c, "common", f) : null, order: r.int(2 ** 31) - 2 ** 30 } });
+    const targets = [...defs, ...w.mats];
+    for (let i = r.int(4); i > 0 && targets.length; i--) addEntity(c, s, "common", mint(), { shelf_item: { kind: r.pick(["definition", "material", "scene"]), target: rowOf(c, "common", r.pick(targets)), folder: r.chance(0.5) ? rowOf(c, "common", f) : null, order: r.int(2 ** 31) - 2 ** 30 } });
   }
-  w.scenes.forEach((sc, si) => {
-    const objs: string[] = [];
-    for (let i = r.int(16); i > 0; i--) addRandomObject(r, w, s, sc, si, objs, mint);
-  });
+  // 先后：打乱
+  for (let i = defs.length - 1; i > 0; i--) { const j = r.int(i + 1); [defs[i], defs[j]] = [defs[j], defs[i]]; }
+  defs.forEach((g, i) => w.order.set(g, i));
+  for (const g of defs) {
+    for (let i = r.int(w.scenes.includes(g) ? 12 : 4); i > 0; i--) {
+      const of = pickOf(r, w, g);
+      if (of !== null) addPart(c, s, g, of, ...partFields(r, w));
+    }
+  }
   s.commit();
   return w;
 }
 
-function addRandomObject(r: Rng, w: World, s: Step, sc: string, si: number, objs: string[], mint: () => string): string {
-  const { c } = w;
-  const g = mint();
-  const parent = objs.length && r.chance(0.5) ? r.pick(objs) : sc;
+/** 在 inDef 里能摆谁：排在它前面的定义、外来的定义，偶尔一个断的。都没有 = null。 */
+function pickOf(r: Rng, w: World, inDef: string): string | null {
+  const at = w.order.get(inDef) ?? Infinity;
+  const can = [...[...w.order].filter(([, i]) => i < at).map(([g]) => g).sort(), ...w.foreignDefs];
+  if (r.chance(0.08)) return broken(r, "dddddddd");   // 断的引用
+  return can.length ? r.pick(can) : null;
+}
+
+/** 一个部件随机的组件和引用（只看 r 和 w，不看块里现在有什么）。 */
+function partFields(r: Rng, w: World): [Record<string, Record<string, CellValue>>, Record<string, string>] {
   const comps: Record<string, Record<string, CellValue>> = {};
   if (r.chance(0.7)) comps.position = { xyz: pos(r) };
   if (r.chance(0.4)) comps.rotation = rot(r);
@@ -128,100 +177,80 @@ function addRandomObject(r: Rng, w: World, s: Step, sc: string, si: number, objs
   if (r.chance(0.1)) comps.hidden = {};
   if (r.chance(0.1)) comps.locked = {};
   const refs: Record<string, string> = {};
-  const earlier = w.scenes.slice(0, si);
-  const k = r.int(10);
-  if (k < 5 && w.geos.length) refs["use_geometry.geometry"] = r.pick(w.geos);
-  else if (k < 6) refs["use_geometry.geometry"] = `dddddddd-0000-4000-8000-${r.int(1e9).toString(16).padStart(12, "0")}`;   // 断的引用
-  else if (k < 8 && earlier.length) refs["place_tree.tree"] = r.pick(earlier);
   if (w.layers.length && r.chance(0.3)) refs["in_layer.layer"] = r.pick(w.layers);
-  addObject(c, s, sc, g, parent, comps, refs);
-  objs.push(g);
-  return g;
+  return [comps, refs];
 }
 
 // ───────────── 改动（具体的值先定好，再打在两份上）─────────────
 
 type Edit =
-  | { op: "pos"; scene: string; obj: string; xyz: number[] }
+  | { op: "pos"; block: BlockId; part: string; xyz: number[] }
   | { op: "rename"; guid: string; text: string }
   | { op: "vis"; layer: string; v: number }
   | { op: "geo"; geo: string; bytes: Uint8Array }
   | { op: "tex"; tex: string; bytes: Uint8Array }
-  | { op: "addObj"; scene: string; seed: number }
-  | { op: "delObj"; scene: string; obj: string }
+  | { op: "addPart"; block: BlockId; inDef: string; ofDef: string; seed: number }
+  | { op: "delPart"; block: BlockId; part: string }
   | { op: "addScene" };
 
 /** 照全部装进来的那一份（ref）挑具体的改动。 */
 function pickEdit(r: Rng, ref: Cartridge, w: World): Edit | null {
   const live = (block: BlockId): string[] => { const t = ref.table(block, "entity"), out: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q) && t.col("absent")[q] === 0) out.push(t.guid(q)); return out.sort(); };
-  const scenes = ref.blocks().filter((b) => b.kind === "tree").map((b) => b.owner!).sort();
+  const blocks = ref.blocks().filter((b) => b.kind === "parts").map((b) => b.id).sort();
   switch (r.int(8)) {
-    case 0: { const sc = r.pick(scenes), o = live(treeBlock(sc)); return o.length ? { op: "pos", scene: sc, obj: r.pick(o), xyz: pos(r) } : null; }
+    case 0: { const b = r.pick(blocks), o = live(b); return o.length ? { op: "pos", block: b, part: r.pick(o), xyz: pos(r) } : null; }
     case 1: { const t = ref.table("common", "name"), e = t.col("entity"), gs: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q)) gs.push(ref.table("common", "entity").guid(e[q])); return gs.length ? { op: "rename", guid: r.pick(gs.sort()), text: text(r) } : null; }
     case 2: return w.layers.length ? { op: "vis", layer: r.pick(w.layers), v: r.int(2) } : null;
     case 3: return w.geos.length ? { op: "geo", geo: r.pick(w.geos), bytes: meshPackage(1 + r.int(20), w.mats.filter(() => r.chance(0.5)), r.int(1000)) } : null;
     case 4: return w.texs.length ? { op: "tex", tex: r.pick(w.texs), bytes: Uint8Array.from({ length: 4 + r.int(40) }, () => r.int(256)) } : null;
-    case 5: return { op: "addObj", scene: r.pick(scenes), seed: r.int(2 ** 31) };
-    case 6: {
-      const sc = r.pick(scenes), par = ref.table(treeBlock(sc), "parent"), ent = ref.table(treeBlock(sc), "entity");
-      const hasKids = new Set<string>(); for (let q = 0; q < par.end; q++) if (par.alive(q)) hasKids.add(ent.guid(par.col("parent")[q]));
-      const leaves = live(treeBlock(sc)).filter((g) => !hasKids.has(g));
-      return leaves.length ? { op: "delObj", scene: sc, obj: r.pick(leaves) } : null;
+    case 5: {
+      const b = r.pick(blocks), owner = blockOwner(b)!;
+      const dt = ref.table("common", "definition"), de = dt.col("entity"), ins: string[] = [];
+      for (let q = 0; q < dt.end; q++) if (dt.alive(q)) { const g = ref.table("common", "entity").guid(de[q]); if (ref.homeOf(g) === owner) ins.push(g); }
+      if (!ins.length) return null;
+      const inDef = r.pick(ins.sort()), ofDef = pickOf(r, w, inDef);
+      return ofDef === null ? null : { op: "addPart", block: b, inDef, ofDef, seed: r.int(2 ** 31) };
     }
+    case 6: { const b = r.pick(blocks), o = live(b); return o.length ? { op: "delPart", block: b, part: r.pick(o) } : null; }
     default: return { op: "addScene" };
   }
 }
 
 /** 打一个改动。lazy = 先把要用的块装进来。返回被改的块。 */
-async function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean, mint: () => string): Promise<string[]> {
+async function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean): Promise<string[]> {
   // 先把要用的块装进来（装载是异步的，不能在一步里面等）
   if (lazy) {
-    const want: BlockId = d.op === "pos" || d.op === "addObj" || d.op === "delObj" ? treeBlock(d.scene) : d.op === "geo" ? geoBlock(d.geo) : d.op === "tex" ? texBlock(d.tex) : "common";
+    const want: BlockId = d.op === "pos" || d.op === "addPart" || d.op === "delPart" ? d.block : d.op === "geo" ? geoBlock(d.geo) : d.op === "tex" ? texBlock(d.tex) : "common";
     await c.load(want);
   }
-  const need = (_id: string): void => {};
   const s = c.doc.begin({ name: d.op });
   let touched: string[];
   switch (d.op) {
     case "pos": {
-      need(d.scene);
-      const t = c.table(treeBlock(d.scene), "position"), e = t.col("entity"), row = rowOf(c, treeBlock(d.scene), d.obj);
+      const t = c.table(d.block, "position"), e = t.col("entity"), row = rowOf(c, d.block, d.part);
       let q = -1; for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) q = i;
       if (q >= 0) t.set(s, "xyz", q, d.xyz); else t.addRow(s, { entity: row, xyz: d.xyz });
-      touched = [treeBlock(d.scene)]; break;
+      touched = [d.block]; break;
     }
     case "rename": {
-      need("common");
       const t = c.table("common", "name"), e = t.col("entity"), row = rowOf(c, "common", d.guid);
       for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) t.set(s, "text", i, d.text);
       touched = ["common"]; break;
     }
     case "vis": {
-      need("common");
       const t = c.table("common", "layer"), e = t.col("entity"), row = rowOf(c, "common", d.layer);
       for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) t.set(s, "visible", i, d.v);
       touched = ["common"]; break;
     }
-    case "geo": need(d.geo); c.replaceGeometry(s, d.geo, d.bytes); touched = [geoBlock(d.geo)]; break;
-    case "tex": need(d.tex); c.replaceTexture(s, d.tex, d.bytes); touched = [texBlock(d.tex)]; break;
-    case "addObj": {
-      need(d.scene);
-      const r = new Rng(d.seed), ent = c.table(treeBlock(d.scene), "entity"), objs: string[] = [];
-      for (let q = 0; q < ent.end; q++) if (ent.alive(q) && ent.col("absent")[q] === 0) objs.push(ent.guid(q));
-      objs.sort();
-      const scenesInOrder = w.scenes;   // 只摆比自己早的场景（加出来的场景不算：它们不摆别人、也没人摆）
-      const si = Math.max(0, scenesInOrder.indexOf(d.scene));
-      addRandomObject(r, { ...w, c, scenes: scenesInOrder }, s, d.scene, si < 0 ? 0 : si, objs, mint);
-      touched = [treeBlock(d.scene)]; break;
+    case "geo": c.replaceGeometry(s, d.geo, d.bytes); touched = [geoBlock(d.geo)]; break;
+    case "tex": c.replaceTexture(s, d.tex, d.bytes); touched = [texBlock(d.tex)]; break;
+    case "addPart": {
+      const p = addPart(c, s, d.inDef, d.ofDef, ...partFields(new Rng(d.seed), w));
+      must(p.block === d.block, "addPart-home", `${d.inDef} went to ${p.block}, picked ${d.block}`);
+      touched = [d.block]; break;
     }
-    case "delObj": {
-      need(d.scene);
-      const row = rowOf(c, treeBlock(d.scene), d.obj);
-      for (const t of c.doc.block(treeBlock(d.scene))!.tables.values()) { if (t.name === "entity" || !t.columns.some((x) => x.name === "entity")) continue; /* 没有 entity 列的（带着的 carry 表）不挂实体 */ const e = t.col("entity"); for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) t.deleteRow(s, i); }
-      c.table(treeBlock(d.scene), "entity").deleteRow(s, row);
-      touched = [treeBlock(d.scene)]; break;
-    }
-    case "addScene": { need("common"); const g = c.addScene(s); touched = ["common", treeBlock(g)]; break; }
+    case "delPart": c.deleteEntity(s, d.block, rowOf(c, d.block, d.part)); touched = [d.block]; break;
+    case "addScene": { const g = c.addScene(s); touched = ["common", partsBlock(g)]; break; }
   }
   s.commit();
   return touched;
@@ -253,7 +282,8 @@ async function runCase(seed: number): Promise<{ ok: true } | { ok: false; at: st
     const sc = await openF(b0); await sc.scanUses();
     for (const b of sc.blocks()) {
       const a = sc.linksOf(b.id), z = c1.linksOf(b.id);
-      must(!!a && !!z && JSON.stringify([...a.outgoing].sort()) === JSON.stringify([...z.outgoing].sort()) && JSON.stringify([...a.places].sort()) === JSON.stringify([...z.places].sort()), "links", `block ${b.id}`);
+      const flat = (m: ReadonlyMap<string, ReadonlySet<string>>) => JSON.stringify([...m].map(([k, x]) => [k, [...x].sort()]).sort());
+      must(!!a && !!z && JSON.stringify([...a.outgoing].sort()) === JSON.stringify([...z.outgoing].sort()) && flat(a.places) === flat(z.places) && flat(a.layers) === flat(z.layers), "links", `block ${b.id}`);
     }
     // ⑤ 两份：只装用到的 / 全部装进来
     const mintP = guidSeq(seed ^ 0x5a5a), mintF = guidSeq(seed ^ 0x5a5a);
@@ -265,7 +295,7 @@ async function runCase(seed: number): Promise<{ ok: true } | { ok: false; at: st
       const d = pickEdit(r, full, w);
       if (!d) continue;
       at = `edit ${i} ${d.op}`;
-      const tp = await applyEdit(part, w, d, true, mintP), tf = await applyEdit(full, w, d, false, mintF);
+      const tp = await applyEdit(part, w, d, true), tf = await applyEdit(full, w, d, false);
       must(tp.join() === tf.join(), "edit-touch", `${tp} vs ${tf}`);
       for (const x of tp) touched.add(x);
     }

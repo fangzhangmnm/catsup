@@ -1,4 +1,4 @@
-// lib/file-format/table-arrays.ts —— 一块（common、一棵树）的表在 .safetensors 里是哪些数组；整块解成普通的数组（第 2 集刀 3；第二段乙从 block-codec.ts 拆出来）。
+// lib/file-format/table-arrays.ts —— 一块（common、一块部件）的表在 .safetensors 里是哪些数组；整块解成普通的数组（第 2 集刀 3；第二段乙从 block-codec.ts 拆出来）。
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 为什么拆出来（施工单第二十八节）：只读的路也要整块解开、查规矩，它不许碰 lib/undo-tables（连 import type 也不许）。
 // 解出来的样子（PlainTable / PlainColumn）和 lib/undo-tables 的 LoadTable / LoadColumn 结构上一样：能改的那条路直接递给 Doc.loadBlock。
@@ -190,7 +190,7 @@ export function decodeReserved(h: SafeHeader, bytes: Uint8Array, what: string, s
       const has = c.optional ? fixedOf(`${base}.has`, specs, present, omitted, n) as Uint8Array : undefined;
       if (c.type === "guid") {
         const d = n ? present.get(base)!.data as Uint8Array : new Uint8Array(0);
-        columns.set(c.name, { vals: Array.from({ length: n }, (_, i) => guidText(d, i * 16)), token });
+        columns.set(c.name, { vals: Array.from({ length: n }, (_, i) => guidText(d, i * 16)), has, token });
       } else if (c.type === "text") {
         const b = n ? present.get(`${base}.bytes`)!.data as Uint8Array : new Uint8Array(0), e = n ? present.get(`${base}.end`)!.data as Int32Array : new Int32Array(0);
         columns.set(c.name, { vals: textRows(b, e, n, `${what}: ${base}`), has, token });

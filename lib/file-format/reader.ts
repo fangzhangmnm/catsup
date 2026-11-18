@@ -6,7 +6,9 @@
 // · 打开只读文件末尾的目录、清单、workpiece/common.safetensors（块的名单）。别的一个字节都不碰。
 //   读不出块的名单（common 的数组坏了）= 打不开；别的毛病都不拒读（第二十八节第 3 条）。
 // · 规矩的检查（rules.ts，和能改的那条路同一份）什么时候做（第二十八节第 2 条）：
-//   common 打开时查；别的块（树、几何）第一次被取数时整块读一遍、查、记着（只查一次）；directory()、scanUses() 不触发。
+//   common 打开时查；别的块（存部件的块、几何）第一次被取数时整块读一遍、查、记着（只查一次）；directory()、scanUses() 不触发。
+//   刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：照契约第四稿——块的名单从 definition.file（带 .has）、part_block.file、texture.file 来；
+//   存部件的块只解开头就数得出「在哪个定义里摆着谁、用哪一层」（paths.ts NAMES_FIRST），孤儿（orphans）靠它。
 //   查出来的毛病进 issues()，并发一份 why: "issues" 的单子；数据照样给。整块读的那一遍算在 readStats().checkInflated 里。
 // · 取（take）：只解到最后一个点了名的数组为止（第一次取除外，见上一条）；省掉的照说明铺满；I64 交回 Float64Array（精确，超 ±2^53 = 抛、点名哪一行）。
 //   记号：表的块 = 这一列的戳（stamps.ts，和装进来之后同一列的记号一样）；几何的块 = 这一块的戳。
@@ -23,7 +25,7 @@ import { BlockFormatError, arraySpec, exactI64, guidText } from "./table-arrays.
 import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type CustomItem, type DecodedBlock } from "./custom.ts";
 import { declaredCustom, isDeclaredCustom, isReservedTableArray } from "./names.ts";
 import { fillOmitted, parseOmitted } from "./omitted.ts";
-import { blockLinks, checkBlock, commonIndex, decodedView, type BlockLinks, type ContractIssue } from "./rules.ts";
+import { EMPTY_LINKS, blockLinks, checkBlock, commonIndex, decodedView, definitionHomes, findOrphans, type BlockLinks, type ContractIssue, type OrphanAnswer } from "./rules.ts";
 import { checkGeometryBlock, guidArraysOf } from "./geometry-check.ts";
 import { columnStamp, stampOf, type Token } from "./stamps.ts";
 import { BlockMissingError, FileFormatError } from "./errors.ts";
@@ -48,7 +50,7 @@ export interface BlockInfo {
 }
 
 export interface Directory {
-  readonly block: string;
+  readonly block: BlockId;
   readonly path: string;
   /** owner：reserved = 程序的（契约定义了、文件又没写明是人的）；custom = 人的（是哪一种看 custom()，那要读数据，这里只看头）。 */
   readonly arrays: readonly { readonly name: string; readonly dtype: AnyDtype; readonly shape: readonly number[]; readonly bytes: number; readonly owner: "reserved" | "custom" }[];
@@ -59,7 +61,7 @@ export interface Directory {
 export interface TakenRaw { readonly dtype: AnyDtype; readonly shape: readonly number[]; readonly raw: Uint8Array; readonly token: Token }
 
 /** 名单（第三十七节第 15 条）：只有读过的块。unread = 还没看的块（scanCustom 去看）；unreadable = 看了、结构读不懂的块（毛病在 issues() 里）。 */
-export interface CustomListing { readonly items: readonly CustomItem[]; readonly unread: number; readonly unreadable: readonly string[] }
+export interface CustomListing { readonly items: readonly CustomItem[]; readonly unread: number; readonly unreadable: readonly BlockId[] }
 
 /** 清单里不认识的一个键：原样的字。 */
 export interface ManifestKey { readonly key: string; readonly raw: string; readonly duplicated: boolean }
@@ -86,11 +88,11 @@ export interface ReadStats { readonly compressedRead: number; readonly inflated:
 /** 状态变化的单子（不是 Doc 里的变化）。 */
 export type FileEvent =
   /** 装进来一块（记号 = 文件的戳，内容没变）。 */
-  | { readonly why: "load"; readonly block: string; readonly token: Token }
+  | { readonly why: "load"; readonly block: BlockId; readonly token: Token }
   /** 换了来源（adopt）：没装的块里戳变了的那些。 */
-  | { readonly why: "source"; readonly restamped: readonly { readonly block: string; readonly from: Token; readonly to: Token }[] }
+  | { readonly why: "source"; readonly restamped: readonly { readonly block: BlockId; readonly from: Token; readonly to: Token }[] }
   /** 查出了规矩的毛病（第二十八节第 3 条）：数据照样给，毛病在这里、也在 issues()。 */
-  | { readonly why: "issues"; readonly block: string; readonly issues: readonly ContractIssue[] };
+  | { readonly why: "issues"; readonly block: BlockId; readonly issues: readonly ContractIssue[] };
 
 /** 手上没有（没装的块）：peek / bytes 的回答。 */
 export const NOT_LOADED: unique symbol = Symbol("not loaded");
@@ -165,12 +167,11 @@ function readManifest(bytes: Uint8Array): ManifestKey[] {
 
 // ───────────── 只读的工程文件 ─────────────
 
-/** geo = 几何的块：common 里 geometry.kind 那一格（哪些名字是保留的跟着它）。 */
+/** geo = 几何的块：common 里 definition.kind 那一格（哪些名字是保留的跟着它）。 */
 interface FileBlock { readonly kind: Exclude<BlockKind, "common">; readonly owner: string; readonly path: string; readonly geo?: string }
 
 /** 没装的块取头时第一次解多少：头一般比这短；整块比这短就整块一次解完（规模报数第二段甲）。 */
 const HEAD_GUESS = 4096;
-const EMPTY_LINKS: BlockLinks = Object.freeze({ outgoing: new Set<string>(), places: new Set<string>() });
 
 export class ProjectReader {
   readonly source: ByteSource;
@@ -180,6 +181,8 @@ export class ProjectReader {
   private readonly _common: DecodedBlock;
   private readonly _fileBlocks = new Map<BlockId, FileBlock>();
   private readonly _index = new Map<string, string>();
+  /** 每个定义的部件存在哪一块（所属定义的 GUID；rules.ts definitionHomes）。 */
+  private readonly _homes: ReadonlyMap<string, string>;
   private readonly _desk: string[] = [];
   private readonly _derived: string[] = [];
   /** 不认识的条目（存盘原样抄）。 */
@@ -206,12 +209,14 @@ export class ProjectReader {
     this._manifestKeys = readManifest(manifest);
     const v = decodedView(common.tables);
     for (const [g, k] of commonIndex(v)) this._index.set(g, k);
+    this._homes = definitionHomes(v);
     this._customOf.set("common", brokenPersonRefs(common.items, v, personEntityRefs(common.decls), (g) => this.resolve(g)));
-    for (const comp of ["scene", "geometry", "texture"] as const) {
-      const ent = v.num(comp, "entity");
+    for (const [comp, kind] of Object.entries(BLOCK_OWNERS) as [keyof typeof BLOCK_OWNERS, Exclude<BlockKind, "common">][]) {
+      const ent = v.num(comp, "entity"), has = comp === "definition" ? v.has(comp, "file") : null;
       for (const r of v.rows(comp)) {
-        const owner = v.guid(ent[r]), kind = BLOCK_OWNERS[comp];
-        this._fileBlocks.set(blockId(kind, owner), { kind, owner, path: v.text(comp, "file", r), ...(comp === "geometry" ? { geo: v.text(comp, "kind", r) } : {}) });
+        if (has && has[r] !== 1) continue;   // 空的定义没有几何的块
+        const owner = v.guid(ent[r]);
+        this._fileBlocks.set(blockId(kind, owner), { kind, owner, path: v.text(comp, "file", r), ...(comp === "definition" ? { geo: v.text(comp, "kind", r) } : {}) });
       }
     }
     const known = new Set([MANIFEST_PATH, COMMON_PATH, ...[...this._fileBlocks.values()].map((b) => b.path)]);
@@ -266,7 +271,7 @@ export class ProjectReader {
   stamp(id: BlockId): Token { const e = this._zip.info(this._pathOf(id)); return stampOf(e.crc32, e.size); }
 
   /**
-   * 人的东西的名单（第三十七节第 15 条）：清单里不认识的键、不认识的条目、读过的块里的（common 打开时读过；树、几何第一次被取数时读）。
+   * 人的东西的名单（第三十七节第 15 条）：清单里不认识的键、不认识的条目、读过的块里的（common 打开时读过；存部件的块、几何第一次被取数时读）。
    * 不为它去读块：unread = 还有几块没看（scanCustom 去看）。存的时候都原样带着（人删了的除外）。
    */
   custom(): CustomListing {
@@ -282,7 +287,7 @@ export class ProjectReader {
     }
     return { items, unread, unreadable: [...this._unreadable] };
   }
-  /** 把还没看的块看一遍（人点了才跑）：树整块读一遍、查规矩（只查一次，和第一次取数一样）；几何只解开头。能中断（signal：抛 AbortError，看过的记着）。 */
+  /** 把还没看的块看一遍（人点了才跑）：存部件的块整块读一遍、查规矩（只查一次，和第一次取数一样）；几何只解开头。能中断（signal：抛 AbortError，看过的记着）。 */
   async scanCustom(opts?: { readonly signal?: AbortSignal }): Promise<CustomListing> {
     for (const b of this.blocks()) {
       if (b.kind === "texture" || b.kind === "common" || this._customOf.has(b.id) || this._unreadable.has(b.id)) continue;
@@ -338,21 +343,26 @@ export class ProjectReader {
 
   // ───────────── 引用 ─────────────
 
-  /** 一个 GUID 在来源的 common 里是什么（带哪种资源类的组件；"other" = 住在 common、不是资源）。找不到 = null（断的引用）。 */
+  /** 一个 GUID 在来源的 common 里是什么（带哪种资源类的表；外来的 = "foreign:<as>"；"other" = 住在 common、不是资源）。找不到 = null（断的引用）。 */
   resolve(guid: string): string | null { return this._index.get(guid) ?? null; }
+  /** 一个定义的部件存在哪一块：那一块所属定义的 GUID（自成一块的 = 它自己）。不是定义、没写对 = null。 */
+  homeOf(definition: string): string | null { return this._homes.get(definition) ?? null; }
 
   /** 一块用到了外面的谁。没读过名单 = null。 */
   linksOf(id: BlockId): BlockLinks | null {
     const b = this.block(id);
     if (b.kind === "texture") return EMPTY_LINKS;
-    if (b.kind === "common") return (this._commonLinks ??= blockLinks(decodedView(this._common.tables), "common", null));
+    if (b.kind === "common") return (this._commonLinks ??= blockLinks(decodedView(this._common.tables), "common"));
     return this._scanned.get(id) ?? null;
   }
 
   /** 把块的名单读一遍（只解开头，不查规矩）。返回读了多少。 */
   scanUses(): Promise<ScanStats> { return this._scanIds(this.blocks().map((b) => b.id)); }
 
-  /** 谁在用这个 GUID（哪几块的名单里有它）。还有没读过的块 = complete false。 */
+  /**
+   * 谁在用这个 GUID（哪几块的名单里有它）。还有没读过的块 = complete false。
+   * 存部件的块里只经 part.in 指着它的不算（那是这个定义里面的部件，不是用它；施工单第四十节第 8 处）。
+   */
   usersOf(guid: string): UsersAnswer {
     let complete = true;
     const users: BlockId[] = [];
@@ -362,6 +372,18 @@ export class ProjectReader {
       if (l.outgoing.has(guid)) users.push(b.id);
     }
     return { complete, users: users.sort() };
+  }
+
+  /** 孤儿（契约第四稿第七节第 7 条；rules.ts findOrphans）。还有没读过名单的块 = complete false、名单空（先 scanUses）。 */
+  orphans(): OrphanAnswer {
+    const parts: BlockLinks[] = [], geo = new Map<string, ReadonlySet<string>>();
+    for (const b of this.blocks()) {
+      if (b.kind === "common" || b.kind === "texture") continue;
+      const l = this.linksOf(b.id);
+      if (!l) return { complete: false, orphans: [] };
+      if (b.kind === "parts") parts.push(l); else geo.set(b.owner!, l.outgoing);
+    }
+    return { complete: true, orphans: findOrphans(decodedView(this._common.tables), parts, geo) };
   }
 
   // ───────────── 桌面、派生 ─────────────
@@ -387,16 +409,16 @@ export class ProjectReader {
   /** 读过的块里人的东西（没读过 = undefined）。 */
   _customItems(id: BlockId): readonly CustomItem[] | undefined { return this._customOf.get(id); }
   _isUnreadable(id: BlockId): boolean { return this._unreadable.has(id); }
-  /** 看一块里人的东西（scanCustom 的一块）：树整块读、查；几何只解开头。 */
+  /** 看一块里人的东西（scanCustom 的一块）：存部件的块整块读、查；几何只解开头。 */
   async _customScanOne(id: BlockId): Promise<void> {
     const b = this.block(id);
     if (this._customOf.has(id) || this._unreadable.has(id)) return;
-    if (b.kind === "tree") { await this._checkOnce(id); return; }
+    if (b.kind === "parts") { await this._checkOnce(id); return; }
     if (b.kind !== "geometry") return;
     try { const { header } = await this._head(id); this._customOf.set(id, geometryCustomItems(header, this._geo(id), id)); }
     catch (e) { if (!(e instanceof FileFormatError)) throw e; this._unreadable.add(id); }
   }
-  /** 几何的块的种类（common 里 geometry.kind）；不是几何 = null。 */
+  /** 几何的块的种类（common 里 definition.kind）；不是几何 = null。 */
   _geo(id: BlockId): string | null { return this._fileBlocks.get(id)?.geo ?? null; }
   /** 这一块里哪些名字归程序。 */
   _mineOf(id: BlockId, h: SafeHeader): (name: string) => boolean {
@@ -434,7 +456,7 @@ export class ProjectReader {
       const b = this.block(id);
       if (b.kind === "common" || b.kind === "texture" || this._scanned.has(id)) continue;
       if (!b.inFile) throw new BlockMissingError(id, b.kind, b.path);
-      this._scanned.set(id, b.kind === "tree" ? await this._treeLinks(id) : await this._geometryLinks(id));
+      this._scanned.set(id, b.kind === "parts" ? await this._partLinks(id) : await this._geometryLinks(id));
       n++;
     }
     const s1 = this.readStats();
@@ -460,12 +482,12 @@ export class ProjectReader {
     const bytes = await this._readWhole(id);
     this._checkInflated += bytes.length;
     let issues: ContractIssue[] = [];
-    if (b.kind === "tree") {
+    if (b.kind === "parts") {
       try {
         const dec = decodeTablesBlock(bytes, `${id} (${b.path})`, this.stamp(id), id);
         const dv = decodedView(dec.tables);
         this._customOf.set(id, brokenPersonRefs(dec.items, dv, personEntityRefs(dec.decls), (g) => this.resolve(g)));
-        issues = checkBlock(dv, { block: id, kind: "tree", sceneGuid: this._fileBlocks.get(id)!.owner, resolve: (g) => this.resolve(g) });
+        issues = checkBlock(dv, { block: id, kind: "parts", owner: this._fileBlocks.get(id)!.owner, resolve: (g) => this.resolve(g), home: (g) => this.homeOf(g) });
       } catch (e) {
         if (!(e instanceof BlockFormatError)) throw e;
         this._unreadable.add(id);
@@ -509,8 +531,12 @@ export class ProjectReader {
     } catch (e) { throw asFileError(e, `block ${id} (${path})`); }
   }
 
-  /** 一棵树用到了外面的谁：只解开头的名单（place_tree.tree、entity.guid、entity.absent）。 */
-  private async _treeLinks(id: BlockId): Promise<BlockLinks> {
+  /**
+   * 一块部件用到了外面的谁：只解开头的名单（paths.ts NAMES_FIRST：part 的 entity / in / of、in_layer 的 entity / layer、entity 的 guid / absent）。
+   * 和装进来以后 rules.ts blockLinks 数的一样（两边只看这几列）：占位行里被 part.of、in_layer.layer 指着的 = 用到的；
+   * part.in 指着的 = 这一块存着谁的部件（places / layers 的 key），不算用。
+   */
+  private async _partLinks(id: BlockId): Promise<BlockLinks> {
     const { header, bytes } = await this._head(id, () => NAMES_FIRST);
     const what: string = id;
     const col = (n: string): Tensor | null => {
@@ -521,24 +547,40 @@ export class ProjectReader {
       try { o = parseOmitted(m, `${what} omitted.${n}`); } catch (e) { throw new FileFormatError(e instanceof Error ? e.message : String(e)); }
       return fillOmitted(o, rowsInHeader(header, n, id, tableMine(header)));
     };
-    const guids = col("entity.guid"), absent = col("entity.absent"), tree = col("place_tree.tree");
-    const outgoing = new Set<string>(), places = new Set<string>();
-    if (!guids) return { outgoing, places };
+    const guids = col("entity.guid"), absent = col("entity.absent");
+    const outgoing = new Set<string>(), places = new Map<string, Set<string>>(), layers = new Map<string, Set<string>>();
+    if (!guids) return { outgoing, places, layers };
     const rows = guids.shape[0] ?? 0;
     if (guids.dtype !== "U8" || guids.shape[1] !== 16) throw new FileFormatError(`${what}: entity.guid is not [rows, 16] U8`);
     if (absent && (absent.shape[0] ?? 0) !== rows) throw new FileFormatError(`${what}: entity.absent has ${absent.shape[0]} rows, entity.guid has ${rows}`);
     const g = (r: number): string => guidText(guids.data as Uint8Array, r * 16);
-    const self = this._fileBlocks.get(id)!.owner;
-    // 占位的行 = 这一块用到了外面的谁（这棵树所属的场景不算）。编码时没人指着的占位行不写（第 56 条），所以规范的文件里和装进来数的一样。
-    for (let r = 0; r < rows; r++) if (absent && absent.data[r] === 1) { const x = g(r); if (x !== self) outgoing.add(x); }
-    if (tree) for (let i = 0; i < tree.data.length; i++) {
-      const r = Number(tree.data[i]);
-      if (r < 0 || r >= rows) throw new FileFormatError(`${what}: place_tree.tree row ${i} points at entity row ${r}, which has ${rows} rows`);
-      if (!absent || absent.data[r] !== 1) continue;
-      const x = g(r);
-      if (x !== self) places.add(x);
+    const isAbsent = (r: number): boolean => !!absent && absent.data[r] === 1;
+    /** 一个引用的数组：每一格是实体的行号，出界 = 读不懂。 */
+    const refs = (n: string): number[] => {
+      const t = col(n);
+      if (!t) return [];
+      const out = Array.from(t.data as ArrayLike<number>, Number);
+      out.forEach((r, i) => { if (!(r >= 0 && r < rows)) throw new FileFormatError(`${what}: ${n} row ${i} points at entity row ${r}, which has ${rows} rows`); });
+      return out;
+    };
+    const add = (m: Map<string, Set<string>>, k: string, x: string) => { let s = m.get(k); if (!s) { s = new Set(); m.set(k, s); } s.add(x); };
+    const pe = refs("part.entity"), pin = refs("part.in"), pof = refs("part.of");
+    if (pin.length !== pe.length || pof.length !== pe.length) throw new FileFormatError(`${what}: part.entity, part.in, part.of have ${pe.length}, ${pin.length}, ${pof.length} rows`);
+    const inOf = new Map<number, string>();
+    for (let k = 0; k < pe.length; k++) {
+      const i = g(pin[k]);
+      add(places, i, g(pof[k]));
+      if (isAbsent(pof[k])) outgoing.add(g(pof[k]));
+      inOf.set(pe[k], i);
     }
-    return { outgoing, places };
+    const le = refs("in_layer.entity"), ll = refs("in_layer.layer");
+    if (ll.length !== le.length) throw new FileFormatError(`${what}: in_layer.entity has ${le.length} rows, in_layer.layer has ${ll.length}`);
+    for (let k = 0; k < le.length; k++) {
+      if (isAbsent(ll[k])) outgoing.add(g(ll[k]));
+      const i = inOf.get(le[k]);
+      if (i !== undefined) add(layers, i, g(ll[k]));
+    }
+    return { outgoing, places, layers };
   }
   /** 一份几何用到了外面的谁：它的 `<T>.guid` 数组（排在最前面，只解开头）。 */
   private async _geometryLinks(id: BlockId): Promise<BlockLinks> {
@@ -560,7 +602,7 @@ export function parseHeaderOf(bytes: Uint8Array, id: string, size = bytes.length
   try { return parseHeader(bytes, size); } catch (e) { throw new FileFormatError(`block ${id}: ${e instanceof Error ? e.message : String(e)}`); }
 }
 
-export function directoryOf(id: string, path: string, header: SafeHeader, mine: (name: string) => boolean): Directory {
+export function directoryOf(id: BlockId, path: string, header: SafeHeader, mine: (name: string) => boolean): Directory {
   return {
     block: id, path,
     arrays: [...header.arrays.values()].map((a) => ({ name: a.name, dtype: a.dtype, shape: a.shape, bytes: a.end - a.begin, owner: mine(a.name) ? "reserved" as const : "custom" as const })),
@@ -623,11 +665,11 @@ export function takeRawArrays(id: string, header: SafeHeader, bytes: Uint8Array,
   return out;
 }
 
-/** 几何的名单：每个程序的 `<T>.guid` 里的 GUID（kind = geometry.kind）。bytes 只要解到这几个数组的结尾。 */
+/** 几何的名单：每个程序的 `<T>.guid` 里的 GUID（kind = definition.kind）。bytes 只要解到这几个数组的结尾。 */
 export function guidLinks(h: SafeHeader, bytes: Uint8Array, kind: string | null): BlockLinks {
   const out = new Set<string>();
   for (const a of guidArraysOf(h, kind)) { const d = tensorAt(bytes, h, a.name).data as Uint8Array; for (let i = 0; i < d.length; i += 16) out.add(guidText(d, i)); }
-  return { outgoing: out, places: new Set() };
+  return { outgoing: out, places: EMPTY_LINKS.places, layers: EMPTY_LINKS.layers };
 }
 
 /** 清单里不认识的一个键 → 名单的一项。 */

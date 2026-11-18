@@ -2,6 +2,7 @@
 // ① lib/binary-layout 只 import 自己目录里的文件（不认识表，也不认识契约）。
 // ② lib/file-format 只 import 自己目录里的文件、lib/undo-tables 和 lib/binary-layout（只经它们的 index.ts）。
 // ③ 两个库都不 import 包（node: 也不行）：压缩、解压由调的人递进来（第十九节第 4 条）。
+//    认 import 的写法要求 from / import 前面是词的边界（刀 5 乙，edited by Claude Opus 5.5 2026-11-17：表名 copied_from 后面接引号被当成过一句 import）。
 // ④ lib/binary-layout 里没有手写的解压（第十九节第 4 条：「只解开开头」写进递进来的接口）。
 // ⑤ 只读的路（lib/file-format/read-only.ts 顺着 import 走到的每一个文件，import type、export … from 都算）碰不到 lib/undo-tables（第 83 条；第二十七节第 2 条）。
 //    edited by Claude Opus 5.5 2026-11-17（第二段乙后一半）
@@ -28,7 +29,7 @@ function badImports(lib: URL, allowed: readonly string[]): string[] {
   const bad: string[] = [];
   for (const u of walk(lib)) {
     const rel = u.href.slice(ROOT.href.length);
-    for (const m of code(fs.readFileSync(u, "utf8")).matchAll(/(?:from\s*|import\s*\(?\s*)["']([^"']+)["']/g)) {
+    for (const m of code(fs.readFileSync(u, "utf8")).matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)) {
       const spec = m[1];
       if (!spec.startsWith(".")) { bad.push(`${rel} → ${spec}（不许 import 包）`); continue; }
       const target = new URL(spec, u).href;
@@ -48,7 +49,7 @@ function chainsInto(entry: URL, forbidden: URL): string[] {
   const out: string[] = [];
   while (queue.length) {
     const cur = queue.shift()!;
-    for (const m of code(fs.readFileSync(new URL(cur), "utf8")).matchAll(/(?:from\s*|import\s*\(?\s*)["']([^"']+)["']/g)) {
+    for (const m of code(fs.readFileSync(new URL(cur), "utf8")).matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)) {
       if (!m[1].startsWith(".")) continue;
       const t = new URL(m[1], cur).href;
       if (t.startsWith(forbidden.href)) {

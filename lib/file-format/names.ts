@@ -24,7 +24,7 @@ const SLOT_ARRAYS = ["face.material_index", "face.material_index.has", "material
 const CURVE_PARAMS = ["center", "radius", "normal", "xaxis", "segments"].flatMap((n) => [`curve.${n}`, `curve.${n}.has`]);
 
 /**
- * 一份几何的块里程序认识的数组名，按几何的种类（common 里 geometry.kind 那一格）列。
+ * 一份几何的块里程序认识的数组名，按几何的种类（common 里 definition.kind 那一格）列。
  * 哪些名字是保留的从这里来；保留的数组怎么读照旧照文件里的说明（第三十七节第 13 条改第十九节第 5 条）。
  */
 export const GEOMETRY_ARRAYS: Readonly<Record<"mesh" | "brep", readonly string[]>> = Object.freeze({

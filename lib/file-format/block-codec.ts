@@ -1,4 +1,4 @@
-// lib/file-format/block-codec.ts —— 内存里的一块（common、一棵树）→ 一份 .safetensors 的字节；一份几何的块的排法（第 2 集刀 3）。
+// lib/file-format/block-codec.ts —— 内存里的一块（common、一块部件）→ 一份 .safetensors 的字节；一份几何的块的排法（第 2 集刀 3）。
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 契约第三稿第三节 + 第一稿第三节的写法；施工单第十二节第 7 条（省列）、第十六节「写」、第十九节第 5 条（ref. / range. 写进说明）。
 // 读（decodeTablesBlock）在 table-arrays.ts：只读的路也要整块解开，不许经 lib/undo-tables（施工单第二十八节）。两边共用同一张 SPECS。
@@ -7,7 +7,7 @@
 // · 去掉空位、行号按原来的先后排紧，本块里的引用跟着换（第 25 条）。
 // · 没人指着的占位行不写（第 56 条）。零行的表一个数组都不写（第 26 条）。
 // · 说明：`unit.<数组>`（声明了单位的）、`ref.<数组>` = 指着的表（引用列）、`omitted.<数组>` = 省掉的数组的类型、每行的形状、那个值（omitted.ts）。
-// · 数组的先后：名单用的那几个（NAMES_FIRST：place_tree.tree、entity.guid、entity.absent，按每个数的字节数从大到小）排最前面，
+// · 数组的先后：名单用的那几个（NAMES_FIRST：part 的 entity / in / of、in_layer 的 entity / layer、entity.guid、entity.absent，按每个数的字节数从大到小）排最前面，
 //   后面一个 padding（U8 全零，把后面的垫到 8 的倍数；用不着就不写），别的照官方库的排法接在后面——每个数组都从它每个数的字节数的整数倍开始
 //   （施工单第二十六节第 2 条、第二十七节第 11、12 条）。取名单只解开头。
 // · 省列（我定的写法，报统筹）：只省「定长的数 / 真假」数组（含 `.has`），而且整列每个数都等于登记的缺省（fill，没有就是 0；
@@ -74,16 +74,24 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
       if (n === 0) continue;   // 程序自己的表零行不写（第 26 条）
       const base = `${t.name}.${c.name}`;
       const at = (k: number) => `${what} table ${t.name} column ${c.name} row ${keep[k]}`;
+      // 可选的 GUID / 文本 / 整数串（刀 5 乙，edited by Claude Opus 5.5 2026-11-17：第四稿 definition.file 是第一个可选的文本列）：没有的格写空、另写 .has
+      const hasOf = c.optional && (c.type === "guid" || c.type === "text" || c.type === "ints") ? t.has(c.name) : null;
+      const absentAt = (k: number): boolean => hasOf !== null && hasOf[keep[k]] === 0;
+      if (hasOf) {
+        const h = new Uint8Array(n);
+        for (let k = 0; k < n; k++) h[k] = hasOf[keep[k]];
+        putFixed(tensors, meta, `${base}.has`, specs.get(`${base}.has`)!, h, n, 1);
+      }
       if (c.type === "guid") {
-        const d = new Uint8Array(n * 16);
-        for (let k = 0; k < n; k++) d.set(guidBytes(t.guid(keep[k])), k * 16);
+        const d = new Uint8Array(n * 16);   // 声明出来的 GUID 列（foreign.remote_guid 等）照列取，不是这一行自己的身份
+        for (let k = 0; k < n; k++) if (!absentAt(k)) d.set(guidBytes(t.guidAt(c.name, keep[k])), k * 16);
         tensors.set(base, { dtype: "U8", shape: [n, 16], data: d });
         continue;
       }
       if (c.type === "text") {
         const enc = new TextEncoder(), parts: Uint8Array[] = [], ends = new Int32Array(n);
         let len = 0;
-        for (let k = 0; k < n; k++) { const b = enc.encode(t.text(c.name, keep[k])); parts.push(b); len += b.length; ends[k] = len; }
+        for (let k = 0; k < n; k++) { const b = absentAt(k) ? new Uint8Array(0) : enc.encode(t.text(c.name, keep[k])); parts.push(b); len += b.length; ends[k] = len; }
         const bytes = new Uint8Array(len);
         let o = 0;
         for (const b of parts) { bytes.set(b, o); o += b.length; }
@@ -92,7 +100,7 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
       } else if (c.type === "ints") {
         const ends = new Int32Array(n), flat: number[] = [];
         for (let k = 0; k < n; k++) {
-          for (const x of t.ints(c.name, keep[k])) { if (!Number.isInteger(x) || x < -2147483648 || x > 2147483647) throw new BlockFormatError(`${at(k)}: ${x} is not a 32-bit integer`); flat.push(x); }
+          if (!absentAt(k)) for (const x of t.ints(c.name, keep[k])) { if (!Number.isInteger(x) || x < -2147483648 || x > 2147483647) throw new BlockFormatError(`${at(k)}: ${x} is not a 32-bit integer`); flat.push(x); }
           ends[k] = flat.length;
         }
         tensors.set(`${base}.data`, { dtype: "I32", shape: [flat.length], data: Int32Array.from(flat) });

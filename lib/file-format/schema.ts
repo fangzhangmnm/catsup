@@ -1,11 +1,14 @@
-// lib/file-format/schema.ts —— 契约第三稿第四节的组件：每一块（common、每棵树）有哪些表、哪些列（第 2 集刀 3；第二段乙从 decls.ts 改成普通的数据）。
+// lib/file-format/schema.ts —— 契约的表：每一块（common、每一块部件）有哪些表、哪些列（第 2 集刀 3；第二段乙从 decls.ts 改成普通的数据）。
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：照契约第四稿第四节换成「定义 + 部件」：没有存着的树、没有 parent / use_geometry / place_tree；
+// 定义（definition）挂几何、自成一块（part_block）或住在别的定义那一块（lives_in）、入口记号（scene）；部件（part：in、of）住在存部件的块里。
+// 词照第四稿第〇节：表 = 定义属性、部件属性在文件里的样子；部件是存着的一行，物体是展开之后出现的东西（文件里没有）。
 // 为什么是普通的数据（施工单第二十八节第 1 条）：只读的路也要整块解开、查规矩，它不许碰 lib/undo-tables（连 import type 也不许）。
 // 这里的类型和 lib/undo-tables 的 TableDecl / ColumnDecl 结构上一样（只是少几样可选的键）：能改的那条路把同一份声明直接递给 Doc，
 // 对不上的话类型检查在递的那一处就红（project-file.ts 里的 TABLE_DECLS）。
-// · 每一块都是同一套表：一张实体的表（entity：guid + absent）+ 每种组件一张表（都有一列 entity 指着本块实体的表）。
-//   树的块里也声明了资源类的组件：文件里真出现了，读得进来，由规矩的检查报「资源只能在 common」（第七节第 1 条）。
-// · 这一刀不建：edit_settings（统筹 11-17 晚：设置先放桌面状态）、script、做游戏的人自己定的组件。文件里出现了 = 没理的东西。
+// · 每一块都是同一套表：一张身份的表（entity：guid + absent）+ 每种属性一张表（都有一列 entity 指着本块身份的表）。
+//   存部件的块里也声明了资源类的表：文件里真出现了，读得进来，由规矩的检查报「资源只能在 common」（第七节第 1 条）。
+// · 这一刀不建：edit_settings（统筹 11-17 晚：设置先放桌面状态）、script（第四十节第 12 处）、LOD 的最粗一档（列没定）。文件里出现了 = 自定义属性块。
 // · 格子（整数格的列）：unit 的字怎么读只在 cellSize 一处（lib/undo-tables 不认米，第二段乙）。
 // 本文件不 import 任何东西。
 
@@ -48,35 +51,39 @@ export function makeGrid(unit: string, bits: 32 | 64): SchemaGrid {
 const ENTITY_COL: SchemaColumn = Object.freeze({ name: "entity", type: "i32", ref: "entity" });
 const comp = (name: string, cols: readonly SchemaColumn[]): SchemaTable => Object.freeze({ name, guid: false, columns: Object.freeze([ENTITY_COL, ...cols]) });
 
-/** 实体的表：只有 GUID 和「不住在这一块」。 */
+/** 身份的表（代码里叫 entity）：只有 GUID 和「不住在这一块」。 */
 export const ENTITY_TABLE: SchemaTable = Object.freeze({ name: "entity", guid: true, columns: Object.freeze([{ name: "absent", type: "bool" } as SchemaColumn]) });
 
-/** 树里用的（第四节）。 */
-export const TREE_COMPONENTS = Object.freeze(["parent", "position", "rotation", "scale", "use_geometry", "place_tree", "in_layer", "locked", "hidden"] as const);
-/** 资源类的（第七节第 1 条）：一个实体最多带一种，只在 common。 */
-export const RESOURCE_COMPONENTS = Object.freeze(["scene", "geometry", "material", "layer", "texture", "uv_layout"] as const);
+/** 存部件的块里用的（第四节「部件用的」）。在 common 里出现 = 毛病。 */
+export const PART_COMPONENTS = Object.freeze(["part", "position", "rotation", "scale", "in_layer", "locked", "hidden"] as const);
+/** 摆放：资源（含定义）不许带（第七节第 2 条）。 */
+export const PLACEMENT_COMPONENTS = Object.freeze(["part", "position", "rotation", "scale"] as const);
+/** 资源类的（第七节第 1 条）：一个身份最多带一种，只在 common。script 这一刀不建。 */
+export const RESOURCE_COMPONENTS = Object.freeze(["definition", "material", "layer", "texture", "uv_layout", "foreign"] as const);
+/** 只挂在定义上（第七节第 5 条）。 */
+export const ON_DEFINITION_ONLY = Object.freeze(["part_block", "lives_in", "scene"] as const);
 
 /** 新建的文件里位置的格子：1 微米、32 位（第二十一节第 1 条：明着写进文件；读的时候照文件）。 */
 export const NEW_POSITION_GRID: SchemaGrid = makeGrid("1e-6 m", 32);
 
 export const COMPONENT_TABLES: readonly SchemaTable[] = Object.freeze([
-  comp("parent", [{ name: "parent", type: "i32", ref: "entity" }]),
+  comp("part", [{ name: "in", type: "i32", ref: "entity" }, { name: "of", type: "i32", ref: "entity" }]),
   comp("position", [{ name: "xyz", type: "f64", width: 3, grid: NEW_POSITION_GRID }]),
   comp("rotation", [{ name: "axis", type: "f64", width: 3 }, { name: "angle", type: "f64", unit: "1 deg" }]),
   comp("scale", [{ name: "xyz", type: "f64", width: 3 }]),
-  comp("use_geometry", [{ name: "geometry", type: "i32", ref: "entity" }]),
-  comp("place_tree", [{ name: "tree", type: "i32", ref: "entity" }]),
   comp("in_layer", [{ name: "layer", type: "i32", ref: "entity" }]),
   comp("locked", []),
   comp("hidden", []),
   comp("name", [{ name: "text", type: "text" }]),
-  comp("scene", [{ name: "file", type: "text" }]),
-  comp("geometry", [
+  comp("definition", [
     { name: "kind", type: "text" },
     { name: "coplanar_tolerance", type: "f64", optional: true, unit: "1 m" },
     { name: "draw_frame", type: "f64", width: 12, optional: true, unit: "1 m" },
-    { name: "file", type: "text" },
+    { name: "file", type: "text", optional: true },
   ]),
+  comp("part_block", [{ name: "file", type: "text" }]),
+  comp("lives_in", [{ name: "block", type: "i32", ref: "entity" }]),
+  comp("scene", []),
   comp("mirror", [{ name: "mode", type: "text" }, { name: "axis", type: "text" }]),
   comp("smooth_default", [{ name: "mode", type: "text" }, { name: "angle", type: "f64", unit: "1 deg" }]),
   comp("material", [{ name: "color", type: "f64", width: 3 }, { name: "color_texture", type: "i32", ref: "entity", optional: true }]),
@@ -96,6 +103,9 @@ export const COMPONENT_TABLES: readonly SchemaTable[] = Object.freeze([
     { name: "fit", type: "text" },
     { name: "freed", type: "ints", unit: "1 cell" },
   ]),
+  comp("foreign", [{ name: "link", type: "i32", ref: "entity" }, { name: "remote_guid", type: "guid" }, { name: "as", type: "text" }]),   // 列名 guid 只留给这一行自己的身份，当数据存着的 GUID 另起名字（施工单第四十四节）
+  comp("external_file", [{ name: "path", type: "text" }]),
+  comp("copied_from", [{ name: "source_guid", type: "guid" }]),   // 同上（第四十四节）
   comp("shelf_folder", [{ name: "parent_folder", type: "i32", ref: "entity", optional: true }]),
   comp("shelf_item", [
     { name: "kind", type: "text" },
@@ -105,22 +115,31 @@ export const COMPONENT_TABLES: readonly SchemaTable[] = Object.freeze([
   ]),
 ]);
 
-/** 一块（common 或一棵树）的全部表。 */
+/** 一块（common 或一块部件）的全部表。 */
 export const BLOCK_TABLES: readonly SchemaTable[] = Object.freeze([ENTITY_TABLE, ...COMPONENT_TABLES]);
 
-/** 引用列指着的东西该带哪种组件（第七节第 4 条）。parent 另说（本块的物体，或者这一块所属的场景）。 */
-export const REF_TARGETS: Readonly<Record<string, string>> = Object.freeze({
-  "use_geometry.geometry": "geometry",
-  "place_tree.tree": "scene",
-  "in_layer.layer": "layer",
-  "material.color_texture": "texture",
-  "texture.uv_layout": "uv_layout",
-  "shelf_folder.parent_folder": "shelf_folder",
-  "shelf_item.folder": "shelf_folder",
+/**
+ * 引用列指着的东西该是什么（第七节第 3 条等）：可以是哪几种。"foreign:<as>" = as 是那一种的外来的资源。
+ * 指着不是资源的表（文件夹、外面的文件）的，看那个身份带不带那张表。
+ */
+export const REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  "part.in": Object.freeze(["definition"]),
+  "part.of": Object.freeze(["definition", "foreign:definition"]),
+  "lives_in.block": Object.freeze(["definition"]),
+  "in_layer.layer": Object.freeze(["layer"]),
+  "material.color_texture": Object.freeze(["texture"]),
+  "texture.uv_layout": Object.freeze(["uv_layout"]),
+  "foreign.link": Object.freeze(["external_file"]),
+  "shelf_folder.parent_folder": Object.freeze(["shelf_folder"]),
+  "shelf_item.folder": Object.freeze(["shelf_folder"]),
 });
 
-/** geometry.kind 的名字。 */
+/** 有几何的定义的种类（几何的块里哪些名字是保留的跟着它）。 */
 export const GEOMETRY_KINDS = Object.freeze(["mesh", "brep"] as const);
+/** definition.kind 的名字：有几何的那几种 + 空的（第四节：多一种 empty；空的定义没有 file）。实例群还没有代码。 */
+export const DEFINITION_KINDS = Object.freeze(["empty", ...GEOMETRY_KINDS] as const);
+/** foreign.as 的名字（第三节：写明它是定义、材质还是贴图）。 */
+export const FOREIGN_AS = Object.freeze(["definition", "material", "texture"] as const);
 
-/** 这几个组件只能挂在带 geometry 的实体上（第七节第 9 条）。 */
+/** 这几张表只挂在有几何的定义上（第七节第 6 条）：程序定的定义属性，部件不能盖。 */
 export const ON_GEOMETRY_ONLY = Object.freeze(["mirror", "smooth_default"] as const);

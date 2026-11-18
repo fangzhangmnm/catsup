@@ -23,7 +23,7 @@ import { dtypeSize, parseHeader, rawAt, type AnyDtype, type ArrayInfo, type Safe
 import { BLOCK_TABLES, type SchemaColumn, type SchemaTable } from "./schema.ts";
 import { ALL_SPECS, BlockFormatError, META_KINDS, SPECS, allCols, decodeReserved, splitMeta, type PlainColumn, type PlainTable } from "./table-arrays.ts";
 import { CUSTOM_META, ENTITY_HOOK, declaredCustom, isDeclaredCustom, isReservedGeometryArray } from "./names.ts";
-import { PADDING } from "./paths.ts";
+import { PADDING, type BlockId } from "./paths.ts";
 import { columnStamp, rowsStamp, type Token } from "./stamps.ts";
 import type { BlockView } from "./rules.ts";
 
@@ -32,8 +32,8 @@ import type { BlockView } from "./rules.ts";
 export type CustomKind = "table-column" | "person-table" | "other-array" | "metadata" | "manifest-key" | "entry";
 /** 名单里的一样。 */
 export interface CustomItem {
-  /** 块的 id；清单的键、条目 = null。 */
-  readonly block: string | null;
+  /** 块的身份（paths.ts）；清单的键、条目 = null。 */
+  readonly block: BlockId | null;
   readonly kind: CustomKind;
   /** 数组名 / 说明的键 / 清单的键 / 条目路径；人的列 = `<表>.<列>`；人的表 = 表名。 */
   readonly name: string;
@@ -120,7 +120,7 @@ const MAX_ROW_BYTES = 65536;
  * .safetensors 的字节 → 程序的表（照旧查结构）+ 人的东西（照上面分好）。程序的数组结构不对 = BlockFormatError；人的东西不对 = 降级、名单写原因，不抛。
  * block = 块的 id（名单里写它）；stamp = 这一块的戳。
  */
-export function decodeTablesBlock(bytes: Uint8Array, what: string, stamp: Token, block: string): DecodedBlock {
+export function decodeTablesBlock(bytes: Uint8Array, what: string, stamp: Token, block: BlockId): DecodedBlock {
   let h: SafeHeader;
   try { h = parseHeader(bytes, bytes.length); } catch (e) { throw new BlockFormatError(`${what}: ${e instanceof Error ? e.message : String(e)}`); }
   const declared = declaredCustom(h.meta);
@@ -148,7 +148,7 @@ export const sourceOrder = (a: ArrayInfo): number => a.begin + (a.end > a.begin 
 /** 一维 I32 的字节 → 数（拷一份，对齐）。 */
 const i32s = (raw: Uint8Array): Int32Array => new Int32Array(raw.slice().buffer);
 
-function classifyTables(h: SafeHeader, bytes: Uint8Array, stamp: Token, block: string, declared: readonly string[], mine: (n: string) => boolean, program: Map<string, PlainTable>): DecodedBlock {
+function classifyTables(h: SafeHeader, bytes: Uint8Array, stamp: Token, block: BlockId, declared: readonly string[], mine: (n: string) => boolean, program: Map<string, PlainTable>): DecodedBlock {
   const raw = (a: ArrayInfo): Uint8Array => rawAt(bytes, h, a.name);
   const others: { a: ArrayInfo; note: string }[] = [];
   const toOther = (arrs: Iterable<ArrayInfo>, note: string) => { for (const a of arrs) others.push({ a, note }); };
@@ -250,16 +250,17 @@ function classifyTables(h: SafeHeader, bytes: Uint8Array, stamp: Token, block: s
     }
     persons.set(t, { hook, cols: keep, refMeta: rv !== undefined });
   }
-  // 照契约的办法声明的引用（第 7 条）
+  // 照契约的办法声明的引用（第 7 条）。只认指着身份那张表（entity）的（施工单第四十节，刀 5 乙，edited by Claude Opus 5.5 2026-11-17）：
+  // 引用只指着有 GUID 的那一行；指着别的表（程序的别的表、人的表）的行号不算引用，原样带着、名单里写明。
   const refNotes = new Map<Col, string>();
-  const rowsOfTable = (x: string): number | null => (SPECS.has(x) ? program.get(x)!.rows : persons.has(x) ? persons.get(x)!.hook.rows : null);
+  const rowsOfTable = (x: string): number | null => (x === ENTITY_HOOK ? program.get(ENTITY_HOOK)!.rows : null);
   for (const c of [...onProgram, ...[...persons.values()].flatMap((p) => p.cols)]) {
     const k = `ref.${c.t}.${c.c}`, x = h.meta[k];
     if (x === undefined) continue;
     let why: string | null = null;
     const lim = rowsOfTable(x);
     if (c.form !== "fixed") why = "a list per row is not followed as a reference";
-    else if (lim === null) why = `${x} is not a table of this block`;
+    else if (lim === null) why = SPECS.has(x) || persons.has(x) ? `${x} is not the table of identities (${ENTITY_HOOK}); a reference only points at a row with a GUID` : `${x} is not a table of this block`;
     else if (c.value!.dtype !== "I32" || c.value!.shape.length !== 1) why = "a reference must be a one-dimensional I32 array";
     else { const v = i32s(raw(c.value!)); for (let i = 0; i < v.length; i++) { if (c.hasVals && c.hasVals[i] === 0) continue; if (v[i] < 0 || v[i] >= lim) { why = `row ${i} points at row ${v[i]} of ${x}, which has ${lim} rows`; break; } } }
     if (why) { refNotes.set(c, `${k} says it points into ${x}, but ${why}; not followed (row numbers are not rewritten), carried as written`); continue; }
@@ -351,7 +352,7 @@ function classifyTables(h: SafeHeader, bytes: Uint8Array, stamp: Token, block: s
 }
 
 /** carry 的一样 → 名单的一样。 */
-export function carryItemOf(block: string, x: CarryItem, row: number): CustomItem {
+export function carryItemOf(block: BlockId, x: CarryItem, row: number): CustomItem {
   return x.kind === "array"
     ? { block, kind: "other-array", name: x.name, arrays: [x.name], bytes: x.raw.length, note: x.note, carryRow: row }
     : { block, kind: "metadata", name: x.key, arrays: [], bytes: new TextEncoder().encode(x.key + x.value).length, note: x.note, carryRow: row };
@@ -361,9 +362,9 @@ export function carryItemOf(block: string, x: CarryItem, row: number): CustomIte
 
 /**
  * 几何的块里人的东西：不在这种几何的保留名单上的数组（或文件写明是人的）、不是说程序的数组的说明。只看头。
- * kind = common 里这份几何的 geometry.kind（不认识 = 只有 padding 是保留的）。这一段只列、不删；换几何时带不带归以后的几何内核。
+ * kind = common 里这份几何的 definition.kind（不认识 = 只有 padding 是保留的）。这一段只列、不删；换几何时带不带归以后的几何内核。
  */
-export function geometryCustomItems(h: SafeHeader, kind: string | null, block: string): CustomItem[] {
+export function geometryCustomItems(h: SafeHeader, kind: string | null, block: BlockId): CustomItem[] {
   const declared = declaredCustom(h.meta);
   const mine = (n: string) => isReservedGeometryArray(kind, n) && !isDeclaredCustom(declared, n);
   const out: CustomItem[] = [];

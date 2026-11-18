@@ -1,7 +1,8 @@
 // lib/file-format 的测试工具（第 2 集刀 3）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 第二段乙后一半（edited by Claude Opus 5.5 2026-11-17）：换成异步的 ProjectFile；整份字节只在测试里拼（来源 = memorySource、去处 = memorySink）。
 // · 确定的 GUID、node 的压缩递进件、直接生成几何的块（第十九节第 1 条：几何的数组直接算出来；排法走 encodeGeometryBlock，名单的数组在最前面）。
-// · canon：把整份工程文件全部装进来，按 GUID 展开成一段文字（行号不算内容：引用换成 GUID、每张组件表按内容排）。逐格相等 = 这段文字相等。
+// · canon：把整份工程文件全部装进来，按 GUID 展开成一段文字（行号不算内容：引用换成 GUID、每张表按内容排）。逐格相等 = 这段文字相等。
+// 刀 5 乙（edited by Claude Opus 5.5 2026-11-17）：样本换成契约第四稿的定义 + 部件（sample 的说明在 Sample 上）。
 // · rezip / editSafetensors：在条目这一层动手脚（改名、加不认识的条目和数组、改清单）。editSafetensors 写回去照官方库的排法（名单不在最前也读得开）。
 import { BLOCK_TABLES, ProjectFile, blockId, encodeGeometryBlock, type BlockId, type ProjectFileOptions, type SaveOptions, type SaveResult } from "../../lib/file-format/index.ts";
 import { ZipReader, ZipWriter, memorySink, memorySource, parseHeader, readSafetensors, tensorAt, writeSafetensors, type ByteSource, type Tensor } from "../../lib/binary-layout/index.ts";
@@ -22,7 +23,8 @@ export function opts(extra?: Partial<ProjectFileOptions>): ProjectFileOptions {
 
 /** 打开一份字节（来源 = 内存）。unlocked = 打开后顺手解锁（老的测试都是在能改的文件上做的）。 */
 export async function openBytes(bytes: Uint8Array, o: { readonly dev?: boolean; readonly unlocked?: boolean; readonly source?: ByteSource } = {}): Promise<ProjectFile> {
-  const f = await ProjectFile.open(o.source ?? memorySource(bytes), opts({ devChecks: o.dev ?? true }));
+  // 打开的文件另起一串 GUID（刀 5 乙）：和样本那一串（00c0ffee…）不撞；两次打开造出来的一样，逐字节比较照旧
+  const f = await ProjectFile.open(o.source ?? memorySource(bytes), opts({ devChecks: o.dev ?? true, mintGuid: guidSeq(0x0be0be00) }));
   if (o.unlocked ?? true) f.unlock();
   return f;
 }
@@ -87,16 +89,16 @@ function hexGuid(s: string): Uint8Array {
 
 // ───────────── 块的身份（刀 5 甲：种类 + 谁的；paths.ts blockId）─────────────
 
-/** 场景 g 的树那一块。 */
-export const treeBlock = (g: string): BlockId => blockId("tree", g);
-/** 几何资源 g 那一块。 */
+/** 定义 g 自成一块时，它那一块部件。 */
+export const partsBlock = (g: string): BlockId => blockId("parts", g);
+/** 定义 g 的几何那一块。 */
 export const geoBlock = (g: string): BlockId => blockId("geometry", g);
 /** 画 g 那一块。 */
 export const texBlock = (g: string): BlockId => blockId("texture", g);
 
 // ───────────── 建东西 ─────────────
 
-/** 在一块里加一个住在这里的实体，带几种组件（每种一行，entity 自动填）。返回实体的行。 */
+/** 在一块里加一个住在这里的实体，带几种表（每种一行，entity 自动填）。返回实体的行。 */
 export function addEntity(c: ProjectFile, s: Step, block: BlockId, guid: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}): number {
   const e = c.table(block, "entity").addRow(s, { guid, absent: 0 });
   for (const [comp, vals] of Object.entries(comps)) c.table(block, comp).addRow(s, { entity: e, ...vals });
@@ -108,20 +110,38 @@ export function rowOf(c: ProjectFile, block: BlockId, guid: string): number {
   for (let r = 0; r < t.end; r++) if (t.alive(r) && t.guid(r) === guid) return r;
   return -1;
 }
-/** 场景 scene 的树里加一个物体：父亲是场景（parent === 场景的 GUID）或本树里的物体。refs = 组件里要换成行号的引用：{ "use_geometry.geometry": GUID }。 */
-export function addObject(c: ProjectFile, s: Step, scene: string, guid: string, parent: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}, refs: Readonly<Record<string, string>> = {}): number {
-  const tree = treeBlock(scene);
-  const pr = parent === scene ? c.refRow(s, tree, scene) : rowOf(c, tree, parent);
-  if (pr < 0) throw new Error(`no parent ${parent} in tree ${tree}`);
-  const all: Record<string, Record<string, CellValue>> = { parent: { parent: pr } };
+/** refs 的样子：表里要换成行号的引用 { "in_layer.layer": GUID }（换成那一块里的行，占位的照要加）。 */
+function withRefs(c: ProjectFile, s: Step, block: BlockId, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>>, refs: Readonly<Record<string, string>>): Record<string, Record<string, CellValue>> {
+  const all: Record<string, Record<string, CellValue>> = {};
   for (const [k, v] of Object.entries(comps)) all[k] = { ...v };
-  for (const [k, g] of Object.entries(refs)) { const [comp, col] = k.split("."); all[comp] = { ...(all[comp] ?? {}), [col]: c.refRow(s, tree, g) }; }
-  return addEntity(c, s, tree, guid, all);
+  for (const [k, g] of Object.entries(refs)) { const [comp, col] = k.split("."); all[comp] = { ...(all[comp] ?? {}), [col]: c.refRow(s, block, g) }; }
+  return all;
+}
+/**
+ * 在定义 inDef 里放一个摆着 ofDef 的部件（走 ProjectFile.addPart：行放进 inDef 的老家那一块），再加几种表（comps、refs）。
+ * at = 测试要故意放错地方 / 指定 GUID 时：直接在那一块写行（不走 addPart）。
+ */
+export function addPart(c: ProjectFile, s: Step, inDef: string, ofDef: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}, refs: Readonly<Record<string, string>> = {}, at?: { readonly block?: BlockId; readonly guid: string }): { readonly block: BlockId; readonly row: number; readonly guid: string } {
+  let p: { readonly block: BlockId; readonly row: number; readonly guid: string };
+  if (!at) p = c.addPart(s, inDef, ofDef);
+  else {
+    const block = at.block ?? partsBlock(c.homeOf(inDef) ?? inDef), guid = at.guid;
+    const row = c.table(block, "entity").addRow(s, { guid, absent: 0 });
+    c.table(block, "part").addRow(s, { entity: row, in: c.refRow(s, block, inDef), of: c.refRow(s, block, ofDef) });
+    p = { block, row, guid };
+  }
+  for (const [comp, vals] of Object.entries(withRefs(c, s, p.block, comps, refs))) c.table(p.block, comp).addRow(s, { entity: p.row, ...vals });
+  return p;
 }
 
-export interface Sample { readonly c: ProjectFile; readonly scene: string; readonly scene2: string; readonly geo: string; readonly geo2: string; readonly tex: string; readonly mat: string; readonly layer: string; readonly objs: readonly string[]; readonly mint: () => string }
+/**
+ * 样本里的东西。scene、scene2 = 自成一块、带入口记号的空定义；geo、geo2 = 网格体的定义，住在 scene 那一块；empty = 空的定义，也住在 scene 那一块。
+ * parts = 四个部件的 GUID：[0] 在 scene 里摆 geo（位置、旋转、名字、在 layer 那一层）；[1] 在 geo 里摆 geo2（行在 scene 那一块；位置、缩放）；
+ * [2] 在 scene 里摆 empty（藏着）；[3] 在 scene2 里摆 scene（位置、锁着）。
+ */
+export interface Sample { readonly c: ProjectFile; readonly scene: string; readonly scene2: string; readonly geo: string; readonly geo2: string; readonly empty: string; readonly tex: string; readonly mat: string; readonly layer: string; readonly parts: readonly string[]; readonly mint: () => string }
 
-/** 一份小的工程文件：两个场景（第二个摆第一个）、两份几何、一张画、一个材质、一层、几个物体。新建的不锁。 */
+/** 一份小的工程文件（Sample 说的那些）。新建的不锁。 */
 export function sample(o: ProjectFileOptions = opts()): Sample {
   const mint = o.mintGuid!;
   const c = ProjectFile.create({ ...o, mintGuid: mint });
@@ -132,17 +152,19 @@ export function sample(o: ProjectFileOptions = opts()): Sample {
   const mat = mint();
   const texRow = rowOf(c, "common", tex);
   addEntity(c, s, "common", mat, { material: { color: [0.5, 0.25, 1], color_texture: texRow }, name: { text: "红" } });
-  const geo = c.addGeometry(s, "mesh", makeGeometryBlock(6, [mat]), { name: "box" });
-  const geo2 = c.addGeometry(s, "mesh", makeGeometryBlock(3, [], 2));
   const scene = c.addScene(s, { name: "main" });
   const scene2 = c.addScene(s, { name: "showroom" });
-  const objs = [mint(), mint(), mint(), mint()];
-  addObject(c, s, scene, objs[0], scene, { position: { xyz: [1000, -2000, 3] }, rotation: { axis: [0, 0, 1], angle: 90 }, name: { text: "坦克" } }, { "use_geometry.geometry": geo, "in_layer.layer": layer });
-  addObject(c, s, scene, objs[1], objs[0], { position: { xyz: [0, 0, 500] }, scale: { xyz: [-1, 2, 2] } }, { "use_geometry.geometry": geo2 });
-  addObject(c, s, scene, objs[2], scene, { hidden: {} });
-  addObject(c, s, scene2, objs[3], scene2, { position: { xyz: [5, 5, 5] }, locked: {} }, { "place_tree.tree": scene });
+  const geo = c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(6, [mat]), name: "box", livesIn: scene });
+  const geo2 = c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(3, [], 2), livesIn: scene });
+  const empty = c.addDefinition(s, { kind: "empty", livesIn: scene });
+  const parts = [
+    addPart(c, s, scene, geo, { position: { xyz: [1000, -2000, 3] }, rotation: { axis: [0, 0, 1], angle: 90 }, name: { text: "坦克" } }, { "in_layer.layer": layer }).guid,
+    addPart(c, s, geo, geo2, { position: { xyz: [0, 0, 500] }, scale: { xyz: [-1, 2, 2] } }).guid,
+    addPart(c, s, scene, empty, { hidden: {} }).guid,
+    addPart(c, s, scene2, scene, { position: { xyz: [5, 5, 5] }, locked: {} }).guid,
+  ];
   s.commit();
-  return { c, scene, scene2, geo, geo2, tex, mat, layer, objs, mint };
+  return { c, scene, scene2, geo, geo2, empty, tex, mat, layer, parts, mint };
 }
 
 // ───────────── 逐格展开 ─────────────
