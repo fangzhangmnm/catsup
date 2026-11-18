@@ -1,10 +1,12 @@
 // tools/convert-legacy/verify.ts —— 新文件经新库读回来（ProjectFile.open → 解锁 → 全部装进来），和现行读法 readCatsup 读出来的老文件逐项比。
-// 不看 convert.ts 的中间结果：从老文件那一侧按契约第三稿第六节的规矩自己推「应该是什么」（身份的算法照 conventions.ts），再去新文件里找。
-// 比的范围：树的形状（每棵树 = 一个场景 + 一个最上面的物体、身份怎么分）、每个摆放、每份几何每一列、材质、层、贴图原字节、排法、工作台（设置 / 尺度参考 / 开着哪棵树 / 桌面态 / 参考窗）、缩略图。
+// 不看 convert.ts 的中间结果：从老文件那一侧按契约第四稿第八节的规矩自己推「应该是什么」，再去新文件里找。
+// 比的范围：每个定义（GUID、名字、种类、scene / 自成一块 / 住在哪、几何每一列）、每个部件（在哪个定义里、摆谁、名字、位置、层、锁、藏）、
+// 材质、层（默认层不转）、贴图原字节、排法、工作台（设置 / 尺度参考 / 开着哪个场景 / 桌面态 / 参考窗）、缩略图。
 // 容差（施工单第十六节第 3 条）：位置差 ≤ 1 µm；旋转和缩放乘回矩阵，每个数和老的差 ≤ 1e-9；自由建模的点 < 1 µm（取整）；别的一位不差。
 // 已经点名不带的几类单独数（known），不算失败，并和转换时记的数对一遍。
 // created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）
 // 第二段丙（2026-11-17，Claude Opus 5.5，Catsup小弟）：整份改写——读回走新库，规矩照第三稿。
+// 刀 5 丁（2026-11-18，Claude Opus 5.5，Catsup小弟）：改成第四稿——没有树和最上面的物体；定义转成定义、部件转成部件；没有默认层（第四十一节）。
 import type { CatsupDocument, DefinitionDoc, GuidesDoc } from "../../src/format/document.ts";
 import { paintLayoutUvSet, isOldPaintRow } from "../../src/format/document.ts";
 import { settingsNow } from "../../src/format/migrate/settings.ts";
@@ -13,15 +15,15 @@ import { GEOMETRY_ARRAYS, ProjectFile, THUMBNAIL_PATH, blockId, fillOmitted, gui
 import { memorySource, readSafetensors, type Tensor } from "../../lib/binary-layout/index.ts";
 import type { Table } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
-import { BREP_MARKS, DESK_PATH, EXT_OF_MEDIA, MESH_MARKS, REFERENCES_DIR, ident } from "./conventions.ts";
-import { isRealMaterial, newGuidOf } from "./builtins.ts";
+import { BREP_MARKS, DESK_PATH, EXT_OF_MEDIA, MESH_MARKS, REFERENCES_DIR } from "./conventions.ts";
+import { OLD_DEFAULT_LAYER, isRealMaterial } from "./builtins.ts";
 
 export interface VerifyResult {
   checks: number; diffs: string[]; known: Record<string, number>;
   maxPointErrorM: number; maxPositionErrorM: number; maxMatrixError: number;
   /** 数据层名单里人的东西（自定义属性块、不认识的条目、清单里不认识的键；第三十七节：转换出来的应该一样都没有）。 */
   custom: readonly string[];
-  /** 有不止一个孩子的地方：行的先后和老文件里孩子的先后一样的有几处（第三稿没有放先后的列，只是照写）。 */
+  /** 有不止一个部件的定义：部件的行的先后和老文件里孩子的先后一样的有几个（第四稿没有放先后的列，只是照写）。 */
   siblingGroups: number; siblingRowOrderKept: number;
 }
 
@@ -40,7 +42,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
 const frame12 = (f: { origin: { x: number; y: number; z: number }; x: { x: number; y: number; z: number }; y: { x: number; y: number; z: number }; z: { x: number; y: number; z: number } }): number[] => [f.origin, f.x, f.y, f.z].flatMap((p) => [p.x, p.y, p.z]);
 const isIdentityFrame = (a: readonly number[]): boolean => a.every((v, i) => v === [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1][i] && !Object.is(v, -0));
 
-/** 一块（common 或一棵树）读成好查的样子：实体按 GUID、每种组件按实体。 */
+/** 一块（common 或存部件的块）读成好查的样子：实体按 GUID、每种表按实体。 */
 class View {
   readonly ent: Table; readonly rowOf = new Map<string, number>(); readonly live: number[] = [];
   private readonly comps = new Map<string, Map<number, number>>();
@@ -93,64 +95,13 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   check(fileIssues.length === 0, `全部装进来以后查规矩：${fileIssues.map((i) => `${i.code} ${i.block} ${i.detail}`).join("；")}`);
   const C = new View(f, "common");
 
-  // ---- 身份怎么分（第三稿第六节） ----
-  const placed = new Map<string, number>();
-  for (const x of d.definitions) for (const it of x.instances) placed.set(it.definition, (placed.get(it.definition) ?? 0) + 1);
-  const times = (x: DefinitionDoc): number => placed.get(x.guid) ?? 0;
-  const isTree = (x: DefinitionDoc): boolean => x === d.root || times(x) !== 1;
-  const kindOf = (x: DefinitionDoc): string => x.kind ?? "brep";
-  const geometryGuidOf = (x: DefinitionDoc): string | null => (kindOf(x) === "empty" ? null : isTree(x) ? ident.treeGeometry(x.guid) : x.guid);
-  const byGuid = new Map(d.definitions.map((x) => [x.guid, x]));
-  const treeDefs = d.definitions.filter(isTree);
-  const resGuids = (comp: string): string[] => C.live.filter((e) => !C.absent(e) && C.get(comp, e) !== undefined).map((e) => C.guid(e));
-  const scenes = resGuids("scene");
-  check(scenes.length === treeDefs.length && treeDefs.every((x) => scenes.includes(x.guid)), `场景 ${scenes.length} 个，应该是 ${treeDefs.length} 个（根、摆了多次的、没摆的定义各一个，GUID 用定义的）`);
-  const treeBlocks = f.blocks().filter((b) => b.kind === "tree").map((b) => b.id);
-  check(treeBlocks.length === treeDefs.length && treeDefs.every((x) => treeBlocks.includes(blockId("tree", x.guid))), `树的块 ${treeBlocks.length} 个，对不上场景`);
-  for (const x of treeDefs) { const e = C.rowOf.get(x.guid); if (e !== undefined) check(C.name(e) === x.name, `场景「${x.name}」的名字是「${C.name(e)}」`); }
-  for (const x of d.definitions) if (!isTree(x)) check(!scenes.includes(x.guid), `只摆一次的定义「${x.name}」不该成场景`);
-
-  // ---- 几何 ----
-  const geoChecked = new Set<string>();
-  const geometryOf = (x: DefinitionDoc, g: string | null, where: string): void => {
-    const want = geometryGuidOf(x);
-    check(g === want, `${where} 的几何是 ${g}，应该是 ${want}`);
-    if (g === null || g !== want || geoChecked.has(g)) return;
-    geoChecked.add(g);
-    const e = C.rowOf.get(g);
-    if (e === undefined || C.absent(e) || C.get("geometry", e) === undefined) { check(false, `几何 ${g}（「${x.name}」）不在 common 里`); return; }
-    const gr = C.get("geometry", e)!, gt = C.t("geometry"), kind = kindOf(x);
-    check(gt.text("kind", gr) === kind, `「${x.name}」种类 ${gt.text("kind", gr)} ≠ ${kind}`);
-    check(C.get("name", e) === undefined, `「${x.name}」的几何带了名字（名字在物体 / 场景上）`);
-    const wantFrame = x === d.root ? (isIdentityFrame(frame12(d.axes)) ? null : frame12(d.axes)) : x.drawFrame ? frame12(x.drawFrame) : null;
-    const hasFrame = !!gt.has("draw_frame")[gr];
-    check(wantFrame === null ? !hasFrame : hasFrame && sameArr(C.vec("geometry", "draw_frame", gr, 12), wantFrame), `「${x.name}」绘图轴不一样`);
-    const hasTol = !!gt.has("coplanar_tolerance")[gr];
-    if (kind === "brep") check(hasTol && same(gt.col("coplanar_tolerance")[gr], x.brep.coplanarTol), `「${x.name}」共面容差不一样`);
-    else check(!hasTol, `「${x.name}」网格体带了共面容差`);
-    const mi = C.get("mirror", e), sd = C.get("smooth_default", e);
-    if (kind === "mesh") {
-      const o = x.mesh!;
-      check(o.mirror ? mi !== undefined && C.t("mirror").text("mode", mi) === o.mirror.mode && C.t("mirror").text("axis", mi) === "xyz"[o.mirror.axis] : mi === undefined, `「${x.name}」对称不一样`);
-      check(o.smoothDefault ? sd !== undefined && C.t("smooth_default").text("mode", sd) === o.smoothDefault.mode && same(C.t("smooth_default").col("angle")[sd], o.smoothDefault.deg) : sd === undefined, `「${x.name}」默认平滑不一样`);
-    } else check(mi === undefined && sd === undefined, `「${x.name}」硬表面带了对称 / 默认平滑`);
-    const path = gt.text("file", gr), blk = f.blocks().find((b) => b.id === blockId("geometry", g));
-    check(!!blk && blk.kind === "geometry" && blk.path === path, `「${x.name}」几何的块不在 file 写的地方（${path}）`);
-    let arrays: Arrays;
-    try { arrays = new Arrays(f.bytesOf(blockId("geometry", g))); } catch (err) { check(false, `「${x.name}」几何的块读不了：${(err as Error).message}`); return; }
-    if (kind === "mesh") compareMesh(x, arrays); else compareBrep(x, arrays);
-    compareGuides(x.name, x.guides, arrays);
-    const allowed = new Set(GEOMETRY_ARRAYS[kind]);
-    const extra = [...arrays.names].filter((n) => !allowed.has(n));
-    check(extra.length === 0, `「${x.name}」几何的块里有这一种几何不该有的数组：${extra.join("、")}`);
-  };
   const slotGuidAt = (a: Arrays, i: number): string | null => {
     const has = a.opt("face.material_index.has", "BOOL"); if (!has || !has[i]) return null;
     const idx = a.need("face.material_index", "I32")[i], slots = a.guids("material_slot.guid");
     return slots[idx] ?? `?${idx}`;
   };
   /** 老槽号在新文件里应该指着什么：负数、空槽、内置正面 / 背面材质 = 空（第三十七节）。 */
-  const oldSlotGuid = (x: DefinitionDoc, v: number): string | null => (v >= 0 && isRealMaterial(x.materialSlots[v]) ? newGuidOf(x.materialSlots[v]!) : null);
+  const oldSlotGuid = (x: DefinitionDoc, v: number): string | null => (v >= 0 && isRealMaterial(x.materialSlots[v]) ? x.materialSlots[v]! : null);
   const compareMesh = (x: DefinitionDoc, a: Arrays): void => {
     const o = x.mesh!;
     check(a.meta["unit.point.position"] === "1e-6 m", `「${x.name}」点的单位 ${a.meta["unit.point.position"]}`);
@@ -258,73 +209,104 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     if (nonDefault) know("guideIdNotDefault", nonDefault);
   };
 
-  // ---- 树：每棵 = 一个场景 + 一个最上面的物体；从老定义往下展开逐个对 ----
-  const layerGuidOfId = new Map(d.layers.map((l) => [l.id, newGuidOf(l.guid)]));
-  let nodes = 0;
-  for (const x of treeDefs) {
-    if (!treeBlocks.includes(blockId("tree", x.guid))) continue;
-    const T = new View(f, blockId("tree", x.guid));
-    const sceneRow = T.rowOf.get(x.guid);
-    check(sceneRow !== undefined && T.absent(sceneRow), `树「${x.name}」里没有指着自己场景的那一行`);
-    const childrenOf = (row: number): number[] => T.live.filter((e) => !T.absent(e) && T.get("parent", e) !== undefined && T.t("parent").col("parent")[T.get("parent", e)!] === row);
-    const tops = sceneRow === undefined ? [] : childrenOf(sceneRow);
-    check(tops.length === 1, `树「${x.name}」最上面的物体 ${tops.length} 个，应该 1 个`);
-    const reached = new Set<number>();
-    if (tops.length === 1) {
-      const top = tops[0]; reached.add(top);
-      check(T.guid(top) === ident.topObject(x.guid), `树「${x.name}」最上面的物体 GUID ${T.guid(top)} 不是算出来的那个`);
-      const extra = ["position", "rotation", "scale", "name", "in_layer", "locked", "hidden", "place_tree"].filter((c) => T.get(c, top) !== undefined);
-      check(extra.length === 0, `树「${x.name}」最上面的物体带着 ${extra.join("、")}（它没有位置、旋转、缩放，第三稿 1.63）`);
-      geometryOf(x, T.refGuid("use_geometry", "geometry", top), `树「${x.name}」最上面的物体`);
-      const walk = (def: DefinitionDoc, row: number, path: string, depth: number): void => {
-        if (depth > 64) { check(false, `${path} 摆得太深`); return; }
-        const kids = childrenOf(row);
-        const kidGuids = kids.map((k) => T.guid(k)), want = def.instances.map((it) => it.guid);
-        check(kidGuids.length === want.length && want.every((g) => kidGuids.includes(g)), `${path} 下面 ${kids.length} 个，老文件 ${want.length} 个（或者不是同样那几个）`);
-        if (want.length > 1) { r.siblingGroups++; if (kidGuids.join() === want.join()) r.siblingRowOrderKept++; }
-        for (const it of def.instances) {
-          const k = T.rowOf.get(it.guid);
-          if (k === undefined || T.absent(k) || !kids.includes(k)) continue;
-          reached.add(k); nodes++;
-          const Td = byGuid.get(it.definition)!;
-          const here = `${path} / ${it.name ?? Td.name}`;
-          const wantName = times(Td) === 1 ? it.name ?? Td.name : it.name ?? "";
-          check(T.name(k) === wantName, `${here}：名字「${T.name(k)}」`);
-          comparePlacement(T, k, it.xform, here);
-          check(T.refGuid("in_layer", "layer", k) === (it.layer === undefined ? null : layerGuidOfId.get(it.layer) ?? "?"), `${here}：层不一样`);
-          check((T.get("locked", k) !== undefined) === !!it.locked && (T.get("hidden", k) !== undefined) === !!it.hidden, `${here}：锁 / 藏不一样`);
-          if (times(Td) === 1) {
-            check(T.get("place_tree", k) === undefined, `${here}：只摆一次的不该摆树`);
-            geometryOf(Td, T.refGuid("use_geometry", "geometry", k), here);
-            walk(Td, k, here, depth + 1);
-          } else {
-            check(T.get("use_geometry", k) === undefined, `${here}：摆树的物体不该自己带几何`);
-            const tg = T.refGuid("place_tree", "tree", k);
-            check(tg === Td.guid && f.resolve(Td.guid) === "scene", `${here}：应该摆树「${Td.name}」（${Td.guid}），摆的是 ${tg}`);
-            check(T.get("parent", k) !== undefined && childrenOf(k).length === 0, `${here}：摆树的物体下面不该有孩子（内容在那棵树里）`);
-          }
-        }
-      };
-      walk(x, top, x === d.root ? (x.name || "根") : `树「${x.name}」`, 0);
-    }
-    const living = T.live.filter((e) => !T.absent(e));
-    check(reached.size === living.length, `树「${x.name}」里 ${living.length - reached.size} 个物体哪里都挂不上`);
-    for (const e of T.live) if (T.absent(e)) check(f.resolve(T.guid(e)) !== null, `树「${x.name}」里的占位 ${T.guid(e)} 在 common 里找不到`);
+  const byGuid = new Map(d.definitions.map((x) => [x.guid, x]));
+  /** 一个定义那一行和它的几何（第四稿第四节：种类、共面容差、绘图轴在定义那一行；对称、默认平滑挂在定义上；几何的块的 GUID = 定义的）。 */
+  const definitionOf = (x: DefinitionDoc, e: number): void => {
+    const dt = C.t("definition"), dr = C.get("definition", e)!, kind = kindOf(x), name = x.name || "根";
+    check(dt.text("kind", dr) === kind, `「${name}」种类 ${dt.text("kind", dr)} ≠ ${kind}`);
+    const wantFrame = x === d.root ? (isIdentityFrame(frame12(d.axes)) ? null : frame12(d.axes)) : x.drawFrame ? frame12(x.drawFrame) : null;
+    const hasFrame = !!dt.has("draw_frame")[dr];
+    check(wantFrame === null ? !hasFrame : hasFrame && sameArr(C.vec("definition", "draw_frame", dr, 12), wantFrame), `「${name}」绘图轴不一样`);
+    const hasTol = !!dt.has("coplanar_tolerance")[dr];
+    if (kind === "brep") check(hasTol && same(dt.col("coplanar_tolerance")[dr], x.brep.coplanarTol), `「${name}」共面容差不一样`);
+    else check(!hasTol, `「${name}」不是硬表面却带了共面容差`);
+    const mi = C.get("mirror", e), sd = C.get("smooth_default", e);
+    if (kind === "mesh") {
+      const o = x.mesh!;
+      check(o.mirror ? mi !== undefined && C.t("mirror").text("mode", mi) === o.mirror.mode && C.t("mirror").text("axis", mi) === "xyz"[o.mirror.axis] : mi === undefined, `「${name}」对称不一样`);
+      check(o.smoothDefault ? sd !== undefined && C.t("smooth_default").text("mode", sd) === o.smoothDefault.mode && same(C.t("smooth_default").col("angle")[sd], o.smoothDefault.deg) : sd === undefined, `「${name}」默认平滑不一样`);
+    } else check(mi === undefined && sd === undefined, `「${name}」不是网格体却带了对称 / 默认平滑`);
+    const hasFile = !!dt.has("file")[dr];
+    if (kind === "empty") { check(!hasFile && !f.blocks().some((b) => b.id === blockId("geometry", x.guid)), `空的定义「${name}」带了几何`); return; }
+    const path = hasFile ? dt.text("file", dr) : "", blk = f.blocks().find((b) => b.id === blockId("geometry", x.guid));
+    check(hasFile && !!blk && blk.kind === "geometry" && blk.path === path, `「${name}」几何的块不在 file 写的地方（${path || "没写 file"}）`);
+    if (!blk) return;
+    let arrays: Arrays;
+    try { arrays = new Arrays(f.bytesOf(blk.id)); } catch (err) { check(false, `「${name}」几何的块读不了：${(err as Error).message}`); return; }
+    if (kind === "mesh") compareMesh(x, arrays); else compareBrep(x, arrays);
+    compareGuides(name, x.guides, arrays);
+    const allowed = new Set(GEOMETRY_ARRAYS[kind as "mesh" | "brep"]);
+    const extra = [...arrays.names].filter((n) => !allowed.has(n));
+    check(extra.length === 0, `「${name}」几何的块里有这一种几何不该有的数组：${extra.join("、")}`);
+  };
+  // ---- 定义（第四稿第八节：定义转成定义，GUID 照旧；根带 scene、自成一块；别的住在根那一块） ----
+  const placed = new Map<string, number>();
+  for (const x of d.definitions) for (const it of x.instances) placed.set(it.definition, (placed.get(it.definition) ?? 0) + 1);
+  const kindOf = (x: DefinitionDoc): string => x.kind ?? "brep";
+  const resGuids = (comp: string): string[] => C.live.filter((e) => !C.absent(e) && C.get(comp, e) !== undefined).map((e) => C.guid(e));
+  const defsNew = resGuids("definition");
+  check(defsNew.length === d.definitions.length && d.definitions.every((x) => defsNew.includes(x.guid)), `定义 ${defsNew.length} 个，老文件 ${d.definitions.length} 个（或者 GUID 不是老定义的）`);
+  check(resGuids("scene").join() === d.root.guid, `带 scene 记号的是 ${resGuids("scene").join("、") || "没有"}，应该只有根定义 ${d.root.guid}（一次都没摆的不加，第四十节第 7 条）`);
+  check(resGuids("part_block").join() === d.root.guid, `自成一块的定义是 ${resGuids("part_block").join("、") || "没有"}，应该只有根`);
+  const RB = blockId("parts", d.root.guid);
+  const partBlocks = f.blocks().filter((b) => b.kind === "parts");
+  const rootE = C.rowOf.get(d.root.guid), pbr = rootE === undefined ? undefined : C.get("part_block", rootE);
+  check(partBlocks.length === 1 && partBlocks[0].id === RB && pbr !== undefined && partBlocks[0].path === C.t("part_block").text("file", pbr), `存部件的块 ${partBlocks.map((b) => b.path).join("、")}，应该只有根那一块、在 part_block 写的地方`);
+  for (const x of d.definitions) {
+    const e = C.rowOf.get(x.guid);
+    if (e === undefined || C.absent(e) || C.get("definition", e) === undefined) { check(false, `定义「${x.name}」（${x.guid}）不在 common 里`); continue; }
+    check(C.name(e) === x.name, `定义「${x.name}」的名字是「${C.name(e)}」`);
+    if (x !== d.root) check(C.refGuid("lives_in", "block", e) === d.root.guid, `定义「${x.name}」应该住在根那一块，lives_in 是 ${C.refGuid("lives_in", "block", e)}`);
+    definitionOf(x, e);
   }
-  const geoInCommon = resGuids("geometry");
-  check(geoChecked.size === geoInCommon.length, `common 里几何 ${geoInCommon.length} 份，树里走到 ${geoChecked.size} 份`);
+  const geoBlocks = f.blocks().filter((b) => b.kind === "geometry");
+  const wantGeo = d.definitions.filter((x) => kindOf(x) !== "empty");
+  check(geoBlocks.length === wantGeo.length && wantGeo.every((x) => geoBlocks.some((b) => b.id === blockId("geometry", x.guid))), `几何的块 ${geoBlocks.length} 个，有几何的定义 ${wantGeo.length} 个（几何的块的 GUID 要是定义的）`);
+
+  // ---- 部件（第四稿第八节：部件转成部件，GUID 照旧；都在根那一块） ----
+  const layerGuidOfId = new Map(d.layers.map((l) => [l.id, l.guid === OLD_DEFAULT_LAYER || l.id === 0 ? null : l.guid]));
+  let nodes = 0, onDefault = 0;
+  if (partBlocks.some((b) => b.id === RB)) {
+    const P = new View(f, RB), pt = P.t("part");
+    const living = P.live.filter((e) => !P.absent(e));
+    const nInst = d.definitions.reduce((a, x) => a + x.instances.length, 0);
+    check(living.length === nInst && living.every((e) => P.get("part", e) !== undefined), `根那一块住着 ${living.length} 行，老文件摆放 ${nInst} 个（每一行都该是部件）`);
+    const inOf = (k: number): string | null => { const pr = P.get("part", k); return pr === undefined ? null : P.guid(pt.col("in")[pr]); };
+    for (const x of d.definitions) {
+      const mine = living.filter((k) => inOf(k) === x.guid).map((k) => P.guid(k)), want = x.instances.map((it) => it.guid);
+      check(mine.length === want.length && want.every((g) => mine.includes(g)), `定义「${x.name}」里 ${mine.length} 个部件，老文件 ${want.length} 个（或者不是同样那几个）`);
+      if (want.length > 1) { r.siblingGroups++; if (mine.join() === want.join()) r.siblingRowOrderKept++; }
+      for (const it of x.instances) {
+        const k = P.rowOf.get(it.guid);
+        const Td = byGuid.get(it.definition)!;
+        const here = `「${x.name || "根"}」/「${it.name ?? Td.name}」（${it.guid}）`;
+        if (k === undefined || P.absent(k) || P.get("part", k) === undefined) { check(false, `${here}：不是根那一块里的部件`); continue; }
+        nodes++;
+        check(P.refGuid("part", "of", k) === it.definition, `${here}：摆的是 ${P.refGuid("part", "of", k)}，应该是「${Td.name}」（${it.definition}）`);
+        check(P.name(k) === (it.name ?? ""), `${here}：名字「${P.name(k)}」，老文件这一份的名字「${it.name ?? ""}」`);
+        comparePlacement(P, k, it.xform, here);
+        const wantLayer = it.layer === undefined ? null : layerGuidOfId.has(it.layer) ? layerGuidOfId.get(it.layer)! : "?";
+        if (it.layer !== undefined && wantLayer === null) onDefault++;
+        check(P.refGuid("in_layer", "layer", k) === wantLayer, `${here}：层是 ${P.refGuid("in_layer", "layer", k)}，应该是 ${wantLayer ?? "没写（默认层不转，第四十一节）"}`);
+        check((P.get("locked", k) !== undefined) === !!it.locked && (P.get("hidden", k) !== undefined) === !!it.hidden, `${here}：锁 / 藏不一样`);
+      }
+    }
+    for (const e of P.live) if (P.absent(e)) { const k = f.resolve(P.guid(e)); check(k === "definition" || k === "layer", `根那一块里的占位 ${P.guid(e)} 在 common 里是 ${k ?? "找不到"}`); }
+  }
+  if (onDefault) know("onDefaultLayer", onDefault);
 
   // ---- 材质 / 层 / 贴图 / 排法 ----
   const mats = resGuids("material");
   check(mats.length === d.materials.length, `材质 ${mats.length} 张，老文件 ${d.materials.length} 张`);
   for (const o of d.materials) {
-    const e = C.rowOf.get(newGuidOf(o.guid)), mr = e === undefined ? undefined : C.get("material", e);
+    const e = C.rowOf.get(o.guid), mr = e === undefined ? undefined : C.get("material", e);
     check(e !== undefined && mr !== undefined && C.name(e) === o.name && sameArr(C.vec("material", "color", mr, 3), o.color) && C.refGuid("material", "color_texture", e) === ((o.channels?.color ?? [])[0] ?? null), `材质「${o.name}」不一样`);
     check(Object.keys(o.channels ?? {}).every((k) => k === "color") && (o.channels?.color ?? []).length <= 1, `材质「${o.name}」有新格式放不下的通道`);
   }
-  const layers = resGuids("layer");
-  check(layers.join() === d.layers.map((l) => newGuidOf(l.guid)).join() && d.layers.every((l) => { const e = C.rowOf.get(newGuidOf(l.guid))!; return C.name(e) === l.name && C.t("layer").col("visible")[C.get("layer", e)!] === (l.visible ? 1 : 0); }), "层不一样");
-  const colored = d.layers.filter((l) => l.color).length; if (colored) know("layerColor", colored);
+  const layers = resGuids("layer"), userLayers = d.layers.filter((l) => layerGuidOfId.get(l.id) !== null);
+  check(!layers.includes(OLD_DEFAULT_LAYER) && !C.rowOf.has(OLD_DEFAULT_LAYER), "默认层那一行转过来了（第四十一节：不转）");
+  check(layers.join() === userLayers.map((l) => l.guid).join() && userLayers.every((l) => { const e = C.rowOf.get(l.guid)!; return C.name(e) === l.name && C.t("layer").col("visible")[C.get("layer", e)!] === (l.visible ? 1 : 0); }), "层不一样");
+  const colored = userLayers.filter((l) => l.color).length; if (colored) know("layerColor", colored);
   const texs = resGuids("texture");
   check(texs.length === d.textures.length, `贴图 ${texs.length} 张，老文件 ${d.textures.length} 张`);
   const tt = C.t("texture");
@@ -353,7 +335,7 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     if (byTex) know("absentLayout"); else if (byMat) know("absentTexture");
   }
   const livingCommon = C.live.filter((e) => !C.absent(e)).length;
-  check(livingCommon === scenes.length + geoInCommon.length + mats.length + layers.length + texs.length + lays.length, `common 里住着 ${livingCommon} 个实体，对不上资源的总数`);
+  check(livingCommon === defsNew.length + mats.length + layers.length + texs.length + lays.length, `common 里住着 ${livingCommon} 个实体，对不上资源的总数`);
 
   // ---- 工作台 / 缩略图 ----
   const wantEntries = [DESK_PATH, ...d.references.files.map((x) => `${REFERENCES_DIR}${x.path}`), ...(d.thumbnail ? [THUMBNAIL_PATH] : [])].sort();
@@ -362,7 +344,7 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     const desk = JSON.parse(new TextDecoder().decode(await f.readEntry(DESK_PATH))) as Record<string, unknown>;
     const { scaleRefs, ...settings } = settingsNow(d.settings);
     check(Object.keys(desk).sort().join() === "desk,open_scene,scale_references,settings", `工作台的 desk.json 键是 ${Object.keys(desk).join("、")}`);
-    check(desk.open_scene === d.root.guid, `开着的树 ${String(desk.open_scene)} 不是根定义 ${d.root.guid}`);
+    check(desk.open_scene === d.root.guid, `开着的场景 ${String(desk.open_scene)} 不是根定义 ${d.root.guid}`);
     check(deepEqual(desk.settings, settings), "设置和现行读法读出来的不一样");
     check(deepEqual(desk.scale_references, [...(scaleRefs ?? DEFAULT_SCALE_REFS)]), "尺度参考和现行读法读出来的不一样");
     const strip = (v: unknown): unknown => { if (!v || typeof v !== "object" || Array.isArray(v)) return v; const o: Record<string, unknown> = {}; for (const [k, y] of Object.entries(v)) if (k !== "extra" && y !== undefined) o[k] = strip(y); return o; };
@@ -372,8 +354,8 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   if (d.thumbnail && f.workbenchEntries().includes(THUMBNAIL_PATH)) check(sameBytes(await f.readEntry(THUMBNAIL_PATH), d.thumbnail.bytes), "缩略图不一样");
   if (d.final || d.finalRev !== undefined) know("final");
 
-  for (const k of new Set([...Object.keys(convertKnown), ...Object.keys(r.known)])) if (["wireOnFace", "curveOnly", "curveUnmarked", "oldPaintDefinition", "final", "absentLayout", "absentTexture"].includes(k)) check((convertKnown[k] ?? 0) === (r.known[k] ?? 0), `点名的「${k}」转换时数 ${convertKnown[k] ?? 0}、核对时数 ${r.known[k] ?? 0}`);
-  r.known.treeNodes = nodes;
+  for (const k of new Set([...Object.keys(convertKnown), ...Object.keys(r.known)])) if (["wireOnFace", "curveOnly", "curveUnmarked", "oldPaintDefinition", "final", "absentLayout", "absentTexture", "onDefaultLayer"].includes(k)) check((convertKnown[k] ?? 0) === (r.known[k] ?? 0), `点名的「${k}」转换时数 ${convertKnown[k] ?? 0}、核对时数 ${r.known[k] ?? 0}`);
+  r.known.parts = nodes;
   return r;
 
   /** 摆放：位置 / 旋转 / 缩放各自合不合约定，乘回去和老矩阵比。 */
@@ -421,7 +403,7 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
 /** 一个几何的块的数组：写着的照读，省掉的照 omitted.<名字> 铺回来（行数 = 同一张表里写着的数组的行数）。 */
 /** 契约用的四种数在内存里的样子（BOOL 和 U8 一样是一个字节一个）。 */
 interface DataOf { F64: Float64Array; I32: Int32Array; U8: Uint8Array; BOOL: Uint8Array }
-class Arrays {
+export class Arrays {
   readonly tensors: ReadonlyMap<string, Tensor>; readonly meta: Readonly<Record<string, string>>; readonly names: Set<string>;
   constructor(bytes: Uint8Array) {
     const { header, tensors } = readSafetensors(bytes);

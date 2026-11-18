@@ -1,24 +1,27 @@
-// tools/convert-legacy/convert.ts —— 老文件（现行读法 readCatsup 读出来的 CatsupDocument）→ 契约第三稿的工程文件。只读老文件、不改 src/。
-// 读写只走 lib/file-format（ProjectFile：建行、建几何块、建贴图块、存盘）和 lib/binary-layout（几何块的排法经 encodeGeometryBlock）；
-// 这里只管「老数据去哪」：去向照契约第三稿第六节（第一稿第六节、第十一节的规矩照旧），稿里没写的不猜：碰到这一轮不转的东西直接抛，说清是哪一样。
+// tools/convert-legacy/convert.ts —— 老文件（现行读法 readCatsup 读出来的 CatsupDocument）→ 契约第四稿的工程文件。只读老文件、不改 src/。
+// 读写只走 lib/file-format（ProjectFile：建定义、放部件、建贴图块、存盘）和 lib/binary-layout（几何块的排法经 encodeGeometryBlock）；
+// 这里只管「老数据去哪」：去向照契约第四稿第八节（第三稿、第一稿没被它改到的照旧），稿里没写的不猜：碰到这一轮不转的东西直接抛，说清是哪一样。
 // 每一份都记三类话给转换报告：转了什么、没带过来的（逐项点名）、这一份特有的事。verify.ts 另外经新库把文件读回来、对现行读法逐项核，不信这里的话。
 // created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）
 // 第二段丙（2026-11-17，Claude Opus 5.5，Catsup小弟）：整份改写到第三稿 + 新库。自己的读写（codec.ts / zip.ts / safetensors.ts）删了。
-//   · 树：根定义、摆了多次的定义、一次都没摆的定义各成一棵树（一个场景 + 一个最上面的物体，第六节、1.63）；只摆一次的并成普通物体。
-//   · 摆放矩阵拆成位置 / 旋转 / 缩放（placement.ts）；有切变 = 这一份不转，报告里点名。
-//   · 默认层照 builtins.ts 的对照表换 GUID；材质槽里指着老的内置正面 / 背面材质的那一格转成空（第三十七节）。
-import type { CatsupDocument, DefinitionDoc, InstanceDoc, MeshDoc, GuidesDoc, TextureDoc } from "../../src/format/document.ts";
+// 刀 5 丁（2026-11-18，Claude Opus 5.5，Catsup小弟；施工单第四十六节）：改成第四稿。
+//   · 定义转成定义（GUID 照旧），部件转成部件（GUID 照旧）。根定义自成一块、带 scene 的记号；别的定义都住在根那一块（lives_in，第四十节第 5 条）。
+//   · 一次都没摆的定义不加 scene，照实转；转完照库的 orphans() 点名孤儿（第四十节第 7 条）。
+//   · 没有默认层（第四十一节）：老文件的默认层那一行不转；在默认层上的部件不写 in_layer。默认层藏着 = 这一份不转（转过来那些东西会显示出来）。
+//   · 几何挂在定义上（几何的块的 GUID = 定义的 GUID）；共面容差、绘图轴写在定义那一行；对称、默认平滑挂在定义上。
+//   · 摆放矩阵拆成位置 / 旋转 / 缩放（placement.ts）；有切变 = 这一份不转，报告里点名。材质槽里指着老的内置正面 / 背面材质的那一格转成空（第三十七节）。
+import type { CatsupDocument, DefinitionDoc, MeshDoc, GuidesDoc, TextureDoc } from "../../src/format/document.ts";
 import { paintLayoutUvSet, isOldPaintRow } from "../../src/format/document.ts";
 import type { BrepSnapshot } from "../../src/kernel/kernel.ts";
 import { settingsNow } from "../../src/format/migrate/settings.ts";
 import { DEFAULT_SCALE_REFS } from "../../src/editor/scale-ref.ts";
-import { ProjectFile, blockId, encodeGeometryBlock, guidBytes, THUMBNAIL_PATH, WORKBENCH_DIR, type BlockId } from "../../lib/file-format/index.ts";
+import { ProjectFile, encodeGeometryBlock, guidBytes, THUMBNAIL_PATH, type BlockId } from "../../lib/file-format/index.ts";
 import type { CellValue, Step } from "../../lib/undo-tables/index.ts";
 import { memorySink, type Tensor } from "../../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
 import type { Guid } from "./mint.ts";
-import { BREP_MARKS, DESK_PATH, EXT_OF_MEDIA, MEDIA_OF_SUFFIX, MESH_MARKS, REFERENCES_DIR, ident } from "./conventions.ts";
-import { OLD_BUILTIN_MATERIALS, isRealMaterial, newGuidOf } from "./builtins.ts";
+import { BREP_MARKS, DESK_PATH, EXT_OF_MEDIA, MEDIA_OF_SUFFIX, MESH_MARKS, REFERENCES_DIR } from "./conventions.ts";
+import { OLD_BUILTIN_MATERIALS, OLD_DEFAULT_LAYER, isRealMaterial } from "./builtins.ts";
 import { decompose, type Placement } from "./placement.ts";
 
 export interface Notes { converted: string[]; dropped: string[]; special: string[]; /** 给 verify 对数的：已经点名、读回来会和现行读法对不上的几类。 */ known: Record<string, number> }
@@ -77,7 +80,7 @@ function slotsInto(a: Arrays, def: DefinitionDoc, values: ArrayLike<number>, wid
   const real = (v: number): boolean => v >= 0 && isRealMaterial(slotGuid(v));
   const used = [...new Set(Array.from(values).filter(real))].sort((x, y) => x - y);
   if (!used.length) return;
-  const slots = used.map((s) => newGuidOf(slotGuid(s)));
+  const slots = used.map(slotGuid);
   const at = new Map(used.map((s, i) => [s, i]));
   a.i32("face.material_index", Array.from(values, (v) => (real(v) ? at.get(v)! : 0)), width);
   a.bool("face.material_index.has", Array.from(values, (v) => (real(v) ? 1 : 0)), width);
@@ -199,13 +202,21 @@ function deskOf(d: CatsupDocument, notes: Notes): Record<string, unknown> {
 }
 const json = (v: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(v, null, 2) + "\n");
 
-export interface Converted { bytes: Uint8Array; notes: Notes; /** 打开时看到的那棵树（根定义的场景）。 */ openScene: Guid }
+/** 一个孤儿（第四稿第七节第 7 条）：转完照库的 orphans() 点名。 */
+export interface OrphanNote { guid: Guid; kind: string; name: string }
+export interface Converted {
+  bytes: Uint8Array; notes: Notes;
+  /** 打开时看到的那个场景（根定义）。 */
+  openScene: Guid;
+  /** 定义几个、部件几个、孤儿是哪些（给汇总）。 */
+  counts: { definitions: number; parts: number }; orphans: OrphanNote[];
+}
 
 export async function convert(d: CatsupDocument, savedBy: string): Promise<Converted> {
   const notes: Notes = { converted: [], dropped: [], special: [], known: {} };
   const defs = d.definitions, byGuid = new Map(defs.map((x) => [x.guid, x]));
   for (const x of defs) {
-    if (x.groups.length) throw new Error(`「${x.name}」has ${x.groups.length} group(s); groups are decided in the hard-surface episode, this round does not convert files with groups`);
+    if (x.groups.length) throw new Error(`「${x.name}」has ${x.groups.length} group(s); geometry groups are not decided yet (contract draft 4 section 6), files with groups are not converted`);
     for (const it of x.instances) if (it.parent !== null) throw new Error(`「${x.name}」places something inside a group`);
     if (x.extras && Object.keys(x.extras).length) notes.dropped.push(`「${x.name}」定义上带着的 extras：${Object.keys(x.extras).join("、")}（不带）`);
   }
@@ -222,20 +233,17 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
   const carried = Object.entries({ topLevel: d.carry.topLevel, extensions: d.carry.extensions, documentExtra: d.carry.documentExtra, definitionsExtra: d.carry.definitionsExtra, uvSetsExtra: d.carry.uvSetsExtra ?? {}, texturesExtra: d.carry.texturesExtra ?? {}, brepKeep: keepReal }).filter(([, v]) => Object.keys(v).length);
   if (carried.length) notes.dropped.push(`「原样带回」的东西：${carried.map(([k, v]) => `${k}（${Object.keys(v).join("、")}）`).join("；")}（不带，第一稿第七节）`);
 
-  // 定义摆了几次 → 哪些成树（第三稿第六节）
   const placed = new Map<Guid, number>();
   for (const x of defs) for (const it of x.instances) placed.set(it.definition, (placed.get(it.definition) ?? 0) + 1);
   const times = (x: DefinitionDoc): number => placed.get(x.guid) ?? 0;
-  const isTree = (x: DefinitionDoc): boolean => x === d.root || times(x) !== 1;
   const kindOf = (x: DefinitionDoc): "mesh" | "brep" | "empty" => { const k = x.kind ?? "brep"; if (k !== "mesh" && k !== "brep" && k !== "empty") throw new Error(`「${x.name}」kind ${k} is not in the contract`); return k; };
-  const geometryGuid = (x: DefinitionDoc): Guid | null => (kindOf(x) === "empty" ? null : isTree(x) ? ident.treeGeometry(x.guid) : x.guid);
   for (const x of defs) for (const it of x.instances) {
     const T = byGuid.get(it.definition);
     if (!T) throw new Error(`placement ${it.guid} points at a definition that is not in the file`);
     if (T === d.root) throw new Error("the root definition is placed somewhere");
   }
 
-  // 新库铸的 GUID 一律由这里给（场景 = 定义的 GUID、几何 = 上面那张表、贴图 = 老贴图的 GUID）：同一份老文件转两次，字节一样
+  // 新库铸的 GUID 一律由这里给（定义 = 老定义的 GUID、部件 = 老摆放的 GUID、贴图 = 老贴图的 GUID）：同一份老文件转两次，字节一样
   const queue: Guid[] = [];
   const f = ProjectFile.create({ codec: nodeZipCodec, savedBy, devChecks: true, mintGuid: () => { const g = queue.shift(); if (g === undefined) throw new Error("the library minted a GUID the converter did not plan"); return g; } });
   const s: Step = f.doc.begin({ name: "convert a legacy file" });
@@ -245,15 +253,22 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
   const entity = (block: BlockId, g: Guid): number => addRow(block, "entity", { guid: g, absent: 0 });
   const named = (block: BlockId, e: number, name: string | undefined): void => { if (name) addRow(block, "name", { entity: e, text: name }); };
 
-  // 层（照老的先后）
-  const layerGuidOfId = new Map<number, Guid>();
+  // 层（照老的先后）。默认层那一行不转（第四十一节）：老文件里它的 GUID 是写死的那个、id 是 0。
+  const isDefaultLayer = (l: { id: number; guid: Guid }): boolean => l.guid === OLD_DEFAULT_LAYER || l.id === 0;
+  const defaultLayers = d.layers.filter(isDefaultLayer);
+  if (defaultLayers.length > 1) throw new Error(`the layer table has ${defaultLayers.length} default layers`);
+  const dl = defaultLayers[0];
+  if (dl && !dl.visible) throw new Error(`the default layer「${dl.name}」is hidden; with no default layer the things on it would show, this file is not converted`);
+  if (dl && dl.name !== "默认") notes.dropped.push(`默认层的名字「${dl.name}」（默认层那一行不转，第四十一节）`);
+  if (dl?.color) notes.dropped.push(`默认层的颜色（默认层那一行不转）`);
+  const layerGuidOfId = new Map<number, Guid | null>();
   for (const l of d.layers) {
-    const g = newGuidOf(l.guid);
+    if (isDefaultLayer(l)) { layerGuidOfId.set(l.id, null); continue; }
     if (OLD_BUILTIN_MATERIALS.has(l.guid)) throw new Error(`layer「${l.name}」uses a builtin material's GUID`);
-    layerGuidOfId.set(l.id, g);
-    const e = entity("common", g); addRow("common", "layer", { entity: e, visible: l.visible ? 1 : 0 }); named("common", e, l.name);
+    layerGuidOfId.set(l.id, l.guid);
+    const e = entity("common", l.guid); addRow("common", "layer", { entity: e, visible: l.visible ? 1 : 0 }); named("common", e, l.name);
   }
-  const colored = d.layers.filter((l) => l.color).map((l) => `「${l.name}」`);
+  const colored = d.layers.filter((l) => l.color && !isDefaultLayer(l)).map((l) => `「${l.name}」`);
   if (colored.length) notes.dropped.push(`层的颜色：${colored.join("、")}（没人写也没人读，不带）`);
   // 排法
   for (const u of d.uvSets) {
@@ -303,96 +318,71 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
     const list = ch.color ?? [];
     if (list.length > 1) throw new Error(`material「${m.name}」has ${list.length} pictures in one channel; the contract keeps one`);
     if (m.color.length !== 3 || m.color.some((x) => typeof x !== "number")) throw new Error(`material「${m.name}」color`);
-    const g = newGuidOf(m.guid);
     if (OLD_BUILTIN_MATERIALS.has(m.guid)) throw new Error(`material「${m.name}」is a builtin material in the material table`);
     let tex: number | null = null;
     if (list.length) {
       if (!haveTexture.has(list[0])) { haveTexture.add(list[0]); notes.special.push(`common 里写了一行占位的贴图（${list[0]}，断的引用）：材质「${m.name}」指着它，它不在这个文件里`); notes.known.absentTexture = (notes.known.absentTexture ?? 0) + 1; }
       tex = ref("common", list[0]);
     }
-    const e = entity("common", g);
+    const e = entity("common", m.guid);
     addRow("common", "material", { entity: e, color: [m.color[0], m.color[1], m.color[2]], color_texture: tex }); named("common", e, m.name);
   }
-  // 几何（照定义的先后）
-  const geoTable = common("geometry");
-  let nMesh = 0, nBrep = 0;
-  for (const x of defs) {
-    const kind = kindOf(x), g = geometryGuid(x);
-    if (kind === "empty" || g === null) continue;
-    const bytes = kind === "mesh" ? meshBlock(x, notes) : brepBlock(x, notes);
-    queue.push(g);
-    f.addGeometry(s, kind, bytes);
-    const row = rowOfGuid(f, "common", g, "geometry"), e = geoTable.col("entity")[row];
-    if (kind === "brep") geoTable.set(s, "coplanar_tolerance", row, x.brep.coplanarTol);
-    const frame = x === d.root ? (isIdentityFrame(frame12(d.axes)) ? null : frame12(d.axes)) : x.drawFrame ? frame12(x.drawFrame) : null;
-    if (frame) geoTable.set(s, "draw_frame", row, frame);
+
+  // 定义（第四稿第八节）：先根（自成一块、带 scene），再照老的先后，别的都住在根那一块（第四十节第 5 条）
+  const defTable = common("definition");
+  let nMesh = 0, nBrep = 0, nEmpty = 0;
+  for (const x of [d.root, ...defs.filter((y) => y !== d.root)]) {
+    const kind = kindOf(x);
+    const geometry = kind === "mesh" ? meshBlock(x, notes) : kind === "brep" ? brepBlock(x, notes) : undefined;
+    queue.push(x.guid);
+    const isRoot = x === d.root;
+    f.addDefinition(s, { kind, geometry, name: x.name || undefined, scene: isRoot, livesIn: isRoot ? undefined : d.root.guid });
+    const row = rowOfGuid(f, "common", x.guid, "definition"), e = defTable.col("entity")[row];
+    if (kind === "brep") defTable.set(s, "coplanar_tolerance", row, x.brep.coplanarTol);
+    const frame = isRoot ? (isIdentityFrame(frame12(d.axes)) ? null : frame12(d.axes)) : x.drawFrame ? frame12(x.drawFrame) : null;
+    if (frame) defTable.set(s, "draw_frame", row, frame);
     if (kind === "mesh") {
       nMesh++;
       const mi = x.mesh!.mirror, sd = x.mesh!.smoothDefault;
       if (mi) { const axis = AXES[mi.axis]; if (!axis) throw new Error(`「${x.name}」mirror axis ${mi.axis}`); addRow("common", "mirror", { entity: e, mode: mi.mode, axis }); }
       if (sd) addRow("common", "smooth_default", { entity: e, mode: sd.mode, angle: sd.deg });
-    } else nBrep++;
-    if (kind === "brep" && !x.brep.faces.length && !x.brep.edges.length && !x.brep.vertices.length) notes.special.push(`「${x.name}」是还没画东西的硬表面：种类不变，common 里照样一行几何，几何的块零行${frame ? "；它的绘图轴放在这一行的 draw_frame" : ""}（第一稿第十一节第 6 条）`);
+    } else if (kind === "brep") nBrep++;
+    else nEmpty++;
+    if (kind === "brep" && !x.brep.faces.length && !x.brep.edges.length && !x.brep.vertices.length) notes.special.push(`「${x.name || "根"}」是还没画东西的硬表面：种类不变，几何的块零行${frame ? "；它的绘图轴写在定义那一行的 draw_frame" : ""}（第一稿第十一节第 6 条）`);
   }
 
-  // 树：先根，再按碰到的先后，最后是一次都没摆的
-  const trees: DefinitionDoc[] = [d.root];
-  const wantTree = (x: DefinitionDoc): void => { if (!trees.includes(x)) trees.push(x); };
-  let nPlain = 0, nPlacing = 0, nSiblingGroups = 0;
-  const placeOne = (tree: BlockId, it: InstanceDoc, parent: number, depth: number): void => {
-    if (depth > 64) throw new Error("placements nest deeper than 64 (a loop?)");
-    const T = byGuid.get(it.definition)!;
-    if (it.layer !== undefined && !layerGuidOfId.has(it.layer)) throw new Error(`placement ${it.guid} layer ${it.layer} is not in the layer table`);
-    const here = `「${it.name ?? T.name}」（${it.guid}）`;
-    let p: Placement;
-    try { p = decompose(it.xform); } catch (err) { throw new Error(`placement ${here}: ${(err as Error).message}; this file is not converted`); }
-    const e = entity(tree, it.guid);
-    addRow(tree, "parent", { entity: e, parent });
-    if (p.position) addRow(tree, "position", { entity: e, xyz: p.position });
-    if (p.rotation) addRow(tree, "rotation", { entity: e, axis: p.rotation.axis, angle: p.rotation.angle });
-    if (p.scale) addRow(tree, "scale", { entity: e, xyz: p.scale });
-    if (it.layer !== undefined) addRow(tree, "in_layer", { entity: e, layer: ref(tree, layerGuidOfId.get(it.layer)!) });
-    if (it.locked) addRow(tree, "locked", { entity: e });
-    if (it.hidden) addRow(tree, "hidden", { entity: e });
-    if (times(T) === 1) {
-      nPlain++;
-      named(tree, e, it.name ?? T.name);
-      const g = geometryGuid(T);
-      if (g) addRow(tree, "use_geometry", { entity: e, geometry: ref(tree, g) });
-      contentOf(tree, T, e, depth);
-    } else {
-      nPlacing++;
-      named(tree, e, it.name);
-      addRow(tree, "place_tree", { entity: e, tree: ref(tree, T.guid) });
-      wantTree(T);
-    }
-  };
-  const contentOf = (tree: BlockId, x: DefinitionDoc, row: number, depth: number): void => {
+  // 部件：照定义的先后、每个定义里照老的先后（行的先后不带意思，第四稿第三节；只是照写）
+  let nParts = 0, nSiblingGroups = 0, onDefault = 0;
+  for (const x of [d.root, ...defs.filter((y) => y !== d.root)]) {
     if (x.instances.length > 1) nSiblingGroups++;
-    for (const it of x.instances) placeOne(tree, it, row, depth + 1);
-  };
-  const orphans = defs.filter((x) => x !== d.root && times(x) === 0);
-  for (let i = 0; i < trees.length || orphans.length; i++) {
-    if (i >= trees.length) trees.push(orphans.shift()!);
-    const T = trees[i];
-    const k = orphans.indexOf(T); if (k >= 0) orphans.splice(k, 1);
-    queue.push(T.guid);
-    f.addScene(s, { name: T.name || undefined });
-    const tb = blockId("tree", T.guid);
-    const top = entity(tb, ident.topObject(T.guid));
-    addRow(tb, "parent", { entity: top, parent: ref(tb, T.guid) });
-    const g = geometryGuid(T);
-    if (g) addRow(tb, "use_geometry", { entity: top, geometry: ref(tb, g) });
-    contentOf(tb, T, top, 0);
+    for (const it of x.instances) {
+      const T = byGuid.get(it.definition)!;
+      if (it.layer !== undefined && !layerGuidOfId.has(it.layer)) throw new Error(`placement ${it.guid} layer ${it.layer} is not in the layer table`);
+      const here = `「${it.name ?? T.name}」（${it.guid}）`;
+      let p: Placement;
+      try { p = decompose(it.xform); } catch (err) { throw new Error(`placement ${here}: ${(err as Error).message}; this file is not converted`); }
+      queue.push(it.guid);
+      const { block, row: e } = f.addPart(s, x.guid, it.definition);
+      nParts++;
+      named(block, e, it.name);
+      if (p.position) addRow(block, "position", { entity: e, xyz: p.position });
+      if (p.rotation) addRow(block, "rotation", { entity: e, axis: p.rotation.axis, angle: p.rotation.angle });
+      if (p.scale) addRow(block, "scale", { entity: e, xyz: p.scale });
+      const lg = it.layer === undefined ? null : layerGuidOfId.get(it.layer)!;
+      if (lg) addRow(block, "in_layer", { entity: e, layer: ref(block, lg) });
+      else if (it.layer !== undefined) onDefault++;
+      if (it.locked) addRow(block, "locked", { entity: e });
+      if (it.hidden) addRow(block, "hidden", { entity: e });
+    }
   }
   if (queue.length) throw new Error(`planned GUIDs the library never asked for: ${queue.join(", ")}`);
-  for (const x of defs) if (x !== d.root && times(x) > 1) notes.special.push(`「${x.name}」摆了 ${times(x)} 份：转成一棵树（场景用定义的 GUID），加 ${times(x)} 个摆它的物体`);
-  for (const x of defs) if (x !== d.root && times(x) === 0) notes.special.push(`「${x.name}」一次都没摆：转成一棵没人摆的树（第一稿第十一节第 7 条；第三稿第七节第 8 条：没人摆的场景不是孤儿）`);
-  notes.converted.push(`树 ${trees.length} 棵（根 1；摆了多次的 ${trees.filter((x) => x !== d.root && times(x) > 1).length}；没摆的 ${trees.filter((x) => x !== d.root && times(x) === 0).length}），每棵 = 一个场景 + 一个最上面的物体；只摆一次的定义并成普通物体 ${nPlain} 个；摆树的物体 ${nPlacing} 个`);
-  notes.converted.push(`几何 ${nMesh + nBrep} 份（硬表面 ${nBrep}、自由建模 ${nMesh}）；材质 ${d.materials.length}；层 ${d.layers.length}；贴图 ${d.textures.length}；排法 ${d.uvSets.length}`);
-  if (nSiblingGroups) notes.special.push(`${nSiblingGroups} 处有不止一个孩子：老文件里孩子有先后（存盘的顺序，换父亲 / 同级排序会改它）；第三稿没有放先后的列（行的位置不是内容），新文件里只是照老的先后写行`);
+  notes.converted.push(`定义 ${defs.length} 个（根 1 个带 scene 的记号、自成一块；别的都住在根那一块）：硬表面 ${nBrep}、自由建模 ${nMesh}、空的 ${nEmpty}；部件 ${nParts} 个`);
+  notes.converted.push(`材质 ${d.materials.length}；层 ${d.layers.length - defaultLayers.length}（默认层那一行不转）；贴图 ${d.textures.length}；排法 ${d.uvSets.length}`);
+  if (onDefault) { notes.special.push(`${onDefault} 个部件老文件里写着在默认层上：转成没写在哪一层（第四十一节）`); notes.known.onDefaultLayer = onDefault; }
+  for (const x of defs) if (x !== d.root && times(x) === 0) notes.special.push(`「${x.name}」一次都没摆：照实转成定义，不加 scene 的记号（第四十节第 7 条）`);
+  if (nSiblingGroups) notes.special.push(`${nSiblingGroups} 个定义里有不止一个部件：老文件里孩子有先后（存盘的顺序，换父亲 / 同级排序会改它）；第四稿没有放先后的列（行的先后不带意思），新文件里只是照老的先后写行`);
 
-  // 设置、尺度参考、开着哪棵树 → 工作台（第三稿第三节 1.68）；照现行读法读出来、明着写进去（第一稿第十一节第 11 条）
+  // 设置、尺度参考、开着哪个场景 → 工作台（第三稿第三节 1.68）；照现行读法读出来、明着写进去（第一稿第十一节第 11 条）
   const sraw = d.settings as Record<string, unknown>;
   const { scaleRefs, ...settings } = settingsNow(d.settings);
   const legacy = ["displayUnit", "gridStep", "gridSubdiv", "gridPreset", "scaleRef"].filter((k) => sraw[k] !== undefined);
@@ -426,10 +416,16 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
   s.commit();
   const problems = f.check();
   if (problems.length) throw new Error(`the converted file breaks the contract: ${problems.slice(0, 5).map((p) => `${p.code} ${p.block} ${p.detail}`).join("; ")}${problems.length > 5 ? ` (+${problems.length - 5})` : ""}`);
+  // 孤儿（第四十节第 7 条）：从带 scene 的定义和素材架出发走不到的资源，照库的算法；名字从 common 的 name 表取
+  const oa = f.orphans();
+  if (!oa.complete) throw new Error("the library could not tell the orphans of a file it just built");
+  const nameOf = (g: Guid): string => { const ent = common("entity"), nt = common("name"); let e = -1; for (let r = 0; r < ent.end; r++) if (ent.alive(r) && ent.guid(r) === g) { e = r; break; } for (let r = 0; r < nt.end; r++) if (nt.alive(r) && nt.col("entity")[r] === e) return nt.text("text", r); return ""; };
+  const orphans: OrphanNote[] = oa.orphans.map((o) => ({ guid: o.guid, kind: o.kind, name: nameOf(o.guid) }));
+  if (orphans.length) notes.special.push(`孤儿 ${orphans.length} 个（从场景走不到，由人清；第四十节第 7 条）：${orphans.map((o) => `${o.kind}「${o.name || "没名字"}」（${o.guid}）`).join("、")}`);
   const sink = memorySink();
   const r = await f.save({ sink, workbench });
   if (r.issues.length) throw new Error(`saving the converted file reported: ${r.issues.slice(0, 5).map((p) => `${p.code} ${p.block} ${p.detail}`).join("; ")}`);
-  return { bytes: sink.bytes(), notes, openScene: d.root.guid };
+  return { bytes: sink.bytes(), notes, openScene: d.root.guid, counts: { definitions: defs.length, parts: nParts }, orphans };
 }
 
 /** common 里一个 GUID 的行（要住在这里、带着那种组件），返回那种组件的行。 */

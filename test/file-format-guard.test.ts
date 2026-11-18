@@ -9,7 +9,12 @@
 // ⑥ tools/ 里没有自己的读写（第二段丙，施工单第十六节第 3 条「只有一份读写实现」）：不写 zip 的签名、不碰 safetensors 的头、不自己定义 readZip / writeSafetensors 这类、
 //    node:zlib 只许出现在递给库的压缩解压（node-zip-codec.ts）；转换工具得经 lib/file-format 读写。check-official.py 是拿别人的实现对照的那一份，不在这里管。
 //    added by Claude Opus 5.5 2026-11-17（第二段丙）
+// ⑦ 几何的块里程序保留的 `<T>.guid`（网格、硬表面两份名单）每一个都在 GEOMETRY_REF_TARGETS 里有一行（刀 5 丁第 0 步，施工单第四十六节）：
+//    新加一个往外指的槽却忘了说它该指着什么 = 红。人加的 `<T>.guid`（自定义属性块）不归这张表。
+//    added by Claude Opus 5.5 2026-11-18（刀 5 丁）
 import { describe, it, eq } from "./runner.mjs";
+import { GEOMETRY_ARRAYS } from "../lib/file-format/names.ts";
+import { GEOMETRY_REF_TARGETS } from "../lib/file-format/schema.ts";
 interface Dirent { name: string; isDirectory(): boolean }
 const fs = (await import("node:fs" as string)) as { readdirSync(u: URL, o: { withFileTypes: true }): Dirent[]; readFileSync(u: URL, enc: "utf8"): string; existsSync(u: URL): boolean };
 
@@ -109,5 +114,33 @@ describe("数据层 lib/binary-layout、lib/file-format 的边界", () => {
       if (/huffman|lengthBase|distBase|BTYPE|fixedLit/i.test(s)) bad.push(rel);
     }
     eq(bad.join("、"), "");
+  });
+});
+
+/** 名单里的 `<T>.guid` 中，在 targets 里没有一行的那些（写成「种类 名字」）。 */
+function unregisteredRefs(lists: Readonly<Record<string, readonly string[]>>, targets: Readonly<Record<string, readonly string[]>>): string[] {
+  const out: string[] = [];
+  for (const [kind, names] of Object.entries(lists)) for (const n of names) {
+    const m = /^([^.]+)\.guid$/.exec(n);
+    if (m && !(m[1] in targets)) out.push(`${kind} ${n}`);
+  }
+  return out;
+}
+
+describe("几何往外指的槽都登记了该指着什么（刀 5 丁第 0 步）", () => {
+  it("网格、硬表面两份保留名单里的每个 <T>.guid 都在 GEOMETRY_REF_TARGETS 里", () => {
+    eq(unregisteredRefs(GEOMETRY_ARRAYS, GEOMETRY_REF_TARGETS).join("、"), "");
+  });
+  it("名单里确实有往外指的槽（材质槽两种几何都有，排法的槽只在网格里）", () => {
+    eq(GEOMETRY_ARRAYS.mesh.filter((n) => n.endsWith(".guid")).sort().join(), "layout_slot.guid,material_slot.guid");
+    eq(GEOMETRY_ARRAYS.brep.filter((n) => n.endsWith(".guid")).join(), "material_slot.guid");
+  });
+  it("排法的槽只收本文件的排法（没有外来的排法）", () => {
+    eq(GEOMETRY_REF_TARGETS.layout_slot.join(), "uv_layout");
+  });
+  it("对照：表里少一行 / 名单里多一个没登记的槽，守卫点得出名字", () => {
+    const { layout_slot: _, ...less } = GEOMETRY_REF_TARGETS;
+    eq(unregisteredRefs(GEOMETRY_ARRAYS, less).join("、"), "mesh layout_slot.guid");
+    eq(unregisteredRefs({ ...GEOMETRY_ARRAYS, brep: [...GEOMETRY_ARRAYS.brep, "texture_slot.guid"] }, GEOMETRY_REF_TARGETS).join("、"), "brep texture_slot.guid");
   });
 });

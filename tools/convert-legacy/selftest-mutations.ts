@@ -5,21 +5,27 @@
 // 三、拆矩阵：随机的位置 / 旋转（含 180 度、极小角、绕斜轴）/ 缩放（含镜像）拼成矩阵 → 拆 → 照第三稿的约定乘回去，差 ≤ 1e-9、约定都守；有切变、缩成零的必须抛。
 // 四、内置材质转成空（第三十七节）：挑一份网格体有面上了材质的，把它用的一个槽改成老的内置背面材质 → 转换 → 核对全对上，
 //    而且新文件里用那一槽的面 .has 是假（直接数几何块里的 .has，不经 verify 的推法）。22 份真文件里没有指着内置材质的面，这一条替它们走一遍。
+// 五、没有默认层（第四十一节）：挑一份有两个以上摆放的老文件，加一个人建的层，一个摆放明写在默认层上、一个写在人建的层上 → 转换 → 核对全对上，
+//    而且直接数新文件：层表里只有人建的那一行、没有老的默认层 GUID；in_layer 只有一行、指着人建的层。默认层藏着的老文件 = 转换拒收。22 份真文件都只有默认层，这一条替它们走一遍。
+// 六、展开比内容自己也抓得到（施工单第四十六节第 3 条）：拿第一条里几种会改变「路径、世界位置、几何」的改坏，只过 expand.ts 的比对（不经 verify），必须报。
 // 一条都没抓到 = 退出码 1。某一条在给的文件里找不到能改的东西 = 跳过、照实报。只读老文件，不写任何东西。
 // created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）
 // 第二段丙（2026-11-17，Claude Opus 5.5，Catsup小弟）：整份改写——改坏走新库（表 / 几何 / 贴图 / 工作台各自的写口），zip 那几条用 lib/binary-layout 的 ZipReader / ZipWriter。
+// 刀 5 丁（2026-11-18，Claude Opus 5.5，Catsup小弟）：第四稿——树、最上面的物体、摆树那几条换成部件的；几何的属性在定义那一行；加第五条（默认层）。
 import fs from "node:fs";
 import path from "node:path";
 import { readLegacy, type LegacyDoc } from "./read-legacy.ts";
 import { convert } from "./convert.ts";
 import { verify } from "./verify.ts";
+import { compareExpansions } from "./expand.ts";
 import { decompose } from "./placement.ts";
 import { DESK_PATH } from "./conventions.ts";
-import { ProjectFile, blockId, blockOwner, encodeGeometryBlock, THUMBNAIL_PATH, type BlockId } from "../../lib/file-format/index.ts";
+import { ProjectFile, blockId, encodeGeometryBlock, THUMBNAIL_PATH, type BlockId } from "../../lib/file-format/index.ts";
 import { memorySink, memorySource, readSafetensors, ZipReader, ZipWriter, type Tensor } from "../../lib/binary-layout/index.ts";
 import type { Step, Table } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
 import { BUILTIN_BACK_GUID } from "../../src/identity/guid.ts";
+import { OLD_DEFAULT_LAYER } from "./builtins.ts";
 
 const args: string[] = process.argv.slice(2);
 const inDir = args.find((a) => !a.startsWith("--"));
@@ -29,23 +35,24 @@ const files = (fs.readdirSync(inDir) as string[]).filter((f) => /\.(glb|catsup)$
 
 // ───────────── 找东西的小工具 ─────────────
 const live = (t: Table): number[] => { const out: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) out.push(r); return out; };
-const trees = (f: ProjectFile): BlockId[] => f.blocks().filter((b) => b.kind === "tree").map((b) => b.id);
-/** 某棵树里某种组件的第一行（还要满足 pred）。 */
+const partBlocks = (f: ProjectFile): BlockId[] => f.blocks().filter((b) => b.kind === "parts").map((b) => b.id);
+/** 存部件的块里某张表的第一行（还要满足 pred）。 */
 function firstIn(f: ProjectFile, comp: string, pred: (t: Table, r: number, block: BlockId) => boolean = () => true): { block: BlockId; t: Table; r: number } | null {
-  for (const b of trees(f)) { const t = f.table(b, comp); for (const r of live(t)) if (pred(t, r, b)) return { block: b, t, r }; }
+  for (const b of partBlocks(f)) { const t = f.table(b, comp); for (const r of live(t)) if (pred(t, r, b)) return { block: b, t, r }; }
   return null;
 }
-/** 实体 e 在这一块里有没有某种组件。 */
+/** 实体 e 在这一块里有没有某张表的行。 */
 const hasComp = (f: ProjectFile, block: BlockId, comp: string, e: number): boolean => live(f.table(block, comp)).some((r) => f.table(block, comp).col("entity")[r] === e);
-/** 树的最上面那个物体（parent 指着场景那一行的）。 */
-function topOf(f: ProjectFile, block: BlockId): number {
-  const ent = f.table(block, "entity"), par = f.table(block, "parent"), sg = blockOwner(block);
-  const scene = live(ent).find((r) => ent.guid(r) === sg)!;
-  return par.col("entity")[live(par).find((r) => par.col("parent")[r] === scene)!];
-}
-/** common 里某种几何的 GUID。 */
-const geometries = (f: ProjectFile, kind: string): string[] => { const g = f.table("common", "geometry"), e = f.table("common", "entity"); return live(g).filter((r) => g.text("kind", r) === kind).map((r) => e.guid(g.col("entity")[r])); };
+/** common 里某种几何的定义的 GUID（几何的块的 GUID = 定义的）。 */
+const geometries = (f: ProjectFile, kind: string): string[] => { const g = f.table("common", "definition"), e = f.table("common", "entity"); return live(g).filter((r) => g.text("kind", r) === kind).map((r) => e.guid(g.col("entity")[r])); };
+const definitions = (f: ProjectFile): string[] => { const g = f.table("common", "definition"), e = f.table("common", "entity"); return live(g).map((r) => e.guid(g.col("entity")[r])); };
 const row = (f: ProjectFile, comp: string, pred: (t: Table, r: number) => boolean = () => true): number | null => { const t = f.table("common", comp); for (const r of live(t)) if (pred(t, r)) return r; return null; };
+/** 一个部件 part.in / part.of 指着的定义的 GUID。 */
+const inOf = (f: ProjectFile, block: BlockId, pr: number, col: "in" | "of"): string => f.table(block, "entity").guid(f.table(block, "part").col(col)[pr]);
+/** 带 scene 记号的实体那几行。 */
+const sceneEnts = (f: ProjectFile): Set<number> => { const t = f.table("common", "scene"); return new Set(live(t).map((r) => t.col("entity")[r])); };
+/** 带 scene 记号的那个定义（转出来的文件里只有根）。 */
+const scene = (f: ProjectFile): string => f.table("common", "entity").guid(f.table("common", "scene").col("entity")[live(f.table("common", "scene"))[0]]);
 
 /** 改一份几何的数组：拷一份（不碰库里的字节）、改、重新编码、replaceGeometry（它会先查规矩，不合 = 库拒收）。 */
 type Arr = Map<string, Tensor>;
@@ -76,21 +83,23 @@ const setArr = (a: Arr, n: string, dtype: Tensor["dtype"], data: Tensor["data"],
 // ───────────── 一、改内容 ─────────────
 type Mutate = (f: ProjectFile, s: Step, wb: Map<string, Uint8Array | null>) => boolean;
 const CASES: [string, Mutate][] = [
-  ["物体的位置挪 2 µm", (f, s) => { const x = firstIn(f, "position"); if (!x) return false; const v = cell(x.t, "xyz", x.r, 3); v[0] += 2; x.t.set(s, "xyz", x.r, v); return true; }],
+  ["部件的位置挪 2 µm", (f, s) => { const x = firstIn(f, "position"); if (!x) return false; const v = cell(x.t, "xyz", x.r, 3); v[0] += 2; x.t.set(s, "xyz", x.r, v); return true; }],
   ["旋转角改 1e-6 度", (f, s) => { const x = firstIn(f, "rotation", (t, r) => t.col("angle")[r] < 180); const y = x ?? firstIn(f, "rotation"); if (!y) return false; y.t.set(s, "angle", y.r, y.t.col("angle")[y.r] - 1e-6); return true; }],
   ["旋转轴歪一点（1e-8）", (f, s) => { const x = firstIn(f, "rotation"); if (!x) return false; const v = cell(x.t, "axis", x.r, 3); v[0] += 1e-8; x.t.set(s, "axis", x.r, v); return true; }],
-  ["给一个物体加缩放 1 + 1e-8", (f, s) => { const x = firstIn(f, "parent", (t, r, b) => t.col("entity")[r] !== topOf(f, b) && !hasComp(f, b, "scale", t.col("entity")[r])); if (!x) return false; f.table(x.block, "scale").addRow(s, { entity: x.t.col("entity")[x.r], xyz: [1 + 1e-8, 1, 1] }); return true; }],
-  ["物体改名", (f, s) => { const x = firstIn(f, "name"); if (!x) return false; x.t.set(s, "text", x.r, x.t.text("text", x.r) + "x"); return true; }],
-  ["最上面的物体加名字", (f, s) => { const b = trees(f)[0]; f.table(b, "name").addRow(s, { entity: topOf(f, b), text: "top" }); return true; }],
-  ["最上面的物体加位置", (f, s) => { const b = trees(f)[0]; f.table(b, "position").addRow(s, { entity: topOf(f, b), xyz: [1, 0, 0] }); return true; }],
-  ["物体加锁", (f, s) => { const x = firstIn(f, "parent", (t, r, b) => t.col("entity")[r] !== topOf(f, b) && !hasComp(f, b, "locked", t.col("entity")[r])); if (!x) return false; f.table(x.block, "locked").addRow(s, { entity: x.t.col("entity")[x.r] }); return true; }],
-  ["物体放进一个层", (f, s) => { const l = row(f, "layer"); const x = firstIn(f, "parent", (t, r, b) => t.col("entity")[r] !== topOf(f, b) && !hasComp(f, b, "in_layer", t.col("entity")[r])); if (l === null || !x) return false; const g = f.table("common", "entity").guid(f.table("common", "layer").col("entity")[l]); f.table(x.block, "in_layer").addRow(s, { entity: x.t.col("entity")[x.r], layer: f.refRow(s, x.block, g) }); return true; }],
-  ["物体换父亲（挂到最上面那个下面）", (f, s) => { const x = firstIn(f, "parent", (t, r, b) => { const p = t.col("parent")[r]; return p !== topOf(f, b) && f.table(b, "entity").col("absent")[p] === 0; }); if (!x) return false; x.t.set(s, "parent", x.r, topOf(f, x.block)); return true; }],
-  ["摆树的物体去掉摆树、改用几何", (f, s) => { const x = firstIn(f, "place_tree"); const g = row(f, "geometry"); if (!x || g === null) return false; const e = x.t.col("entity")[x.r]; x.t.deleteRow(s, x.r); f.table(x.block, "use_geometry").addRow(s, { entity: e, geometry: f.refRow(s, x.block, f.table("common", "entity").guid(f.table("common", "geometry").col("entity")[g])) }); return true; }],
-  ["物体不用几何了", (f, s) => { const x = firstIn(f, "use_geometry", (t, r, b) => t.col("entity")[r] !== topOf(f, b)); if (!x) return false; x.t.deleteRow(s, x.r); return true; }],
+  ["给一个部件加缩放 1 + 1e-8", (f, s) => { const x = firstIn(f, "part", (t, r, b) => !hasComp(f, b, "scale", t.col("entity")[r])); if (!x) return false; f.table(x.block, "scale").addRow(s, { entity: x.t.col("entity")[x.r], xyz: [1 + 1e-8, 1, 1] }); return true; }],
+  ["部件改名", (f, s) => { const x = firstIn(f, "name"); if (!x) return false; x.t.set(s, "text", x.r, x.t.text("text", x.r) + "x"); return true; }],
+  ["没名字的部件加名字", (f, s) => { const x = firstIn(f, "part", (t, r, b) => !hasComp(f, b, "name", t.col("entity")[r])); if (!x) return false; f.table(x.block, "name").addRow(s, { entity: x.t.col("entity")[x.r], text: "x" }); return true; }],
+  ["定义改名", (f, s) => { const r = row(f, "definition", (t, r) => !sceneEnts(f).has(t.col("entity")[r])); if (r === null) return false; const e = f.table("common", "definition").col("entity")[r]; const n = f.table("common", "name"); const k = live(n).find((k) => n.col("entity")[k] === e); if (k === undefined) n.addRow(s, { entity: e, text: "x" }); else n.set(s, "text", k, n.text("text", k) + "x"); return true; }],
+  ["部件加锁", (f, s) => { const x = firstIn(f, "part", (t, r, b) => !hasComp(f, b, "locked", t.col("entity")[r])); if (!x) return false; f.table(x.block, "locked").addRow(s, { entity: x.t.col("entity")[x.r] }); return true; }],
+  ["部件放进一个人建的层", (f, s) => { const x = firstIn(f, "part", (t, r, b) => !hasComp(f, b, "in_layer", t.col("entity")[r])); if (!x) return false; const g = "6c1d7a52-3e0f-4b8a-9d21-5a7e4c0b9f13"; const e = f.table("common", "entity").addRow(s, { guid: g, absent: 0 }); f.table("common", "layer").addRow(s, { entity: e, visible: 1 }); f.table(x.block, "in_layer").addRow(s, { entity: x.t.col("entity")[x.r], layer: f.refRow(s, x.block, g) }); return true; }],
+  ["部件换所在的定义（挪到根里）", (f, s) => { const sc = scene(f); const x = firstIn(f, "part", (t, r, b) => inOf(f, b, r, "in") !== sc); if (!x) return false; x.t.set(s, "in", x.r, f.refRow(s, x.block, sc)); return true; }],
+  ["部件换摆的定义", (f, s) => { const ds = definitions(f), sc = scene(f); for (const x of partBlocks(f)) { const t = f.table(x, "part"); for (const r of live(t)) { const other = ds.find((g) => g !== sc && g !== inOf(f, x, r, "of") && g !== inOf(f, x, r, "in")); if (other) { t.set(s, "of", r, f.refRow(s, x, other)); return true; } } } return false; }],
+  ["删掉一个部件", (f, s) => { const x = firstIn(f, "part"); if (!x) return false; const e = x.t.col("entity")[x.r]; for (const c of ["position", "rotation", "scale", "name", "in_layer", "locked", "hidden"]) { const t = f.table(x.block, c); for (const r of live(t)) if (t.col("entity")[r] === e) t.deleteRow(s, r); } x.t.deleteRow(s, x.r); f.table(x.block, "entity").deleteRow(s, e); return true; }],
+  ["网格体定义的种类改成硬表面", (f, s) => { const r = row(f, "definition", (t, r) => t.text("kind", r) === "mesh"); if (r === null) return false; f.table("common", "definition").set(s, "kind", r, "brep"); return true; }],
+  ["一次都没摆的定义加 scene 的记号", (f, s) => { const sc = sceneEnts(f); const r = row(f, "definition", (t, r) => !sc.has(t.col("entity")[r])); if (r === null) return false; f.table("common", "scene").addRow(s, { entity: f.table("common", "definition").col("entity")[r] }); return true; }],
   ["场景改名", (f, s) => { const sc = row(f, "scene"); if (sc === null) return false; const e = f.table("common", "scene").col("entity")[sc]; const n = f.table("common", "name"); const r = live(n).find((r) => n.col("entity")[r] === e); if (r === undefined) n.addRow(s, { entity: e, text: "x" }); else n.set(s, "text", r, n.text("text", r) + "x"); return true; }],
-  ["绘图轴挪 1e-12", (f, s) => { const g = row(f, "geometry", (t, r) => !!t.has("draw_frame")[r]); if (g === null) return false; const t = f.table("common", "geometry"); const v = cell(t, "draw_frame", g, 12); v[0] += 1e-12; t.set(s, "draw_frame", g, v); return true; }],
-  ["共面容差改", (f, s) => { const g = row(f, "geometry", (t, r) => !!t.has("coplanar_tolerance")[r]); if (g === null) return false; const t = f.table("common", "geometry"); t.set(s, "coplanar_tolerance", g, t.col("coplanar_tolerance")[g] * 2); return true; }],
+  ["绘图轴挪 1e-12", (f, s) => { const g = row(f, "definition", (t, r) => !!t.has("draw_frame")[r]); if (g === null) return false; const t = f.table("common", "definition"); const v = cell(t, "draw_frame", g, 12); v[0] += 1e-12; t.set(s, "draw_frame", g, v); return true; }],
+  ["共面容差改", (f, s) => { const g = row(f, "definition", (t, r) => !!t.has("coplanar_tolerance")[r]); if (g === null) return false; const t = f.table("common", "definition"); t.set(s, "coplanar_tolerance", g, t.col("coplanar_tolerance")[g] * 2); return true; }],
   ["对称轴换", (f, s) => { const r = row(f, "mirror"); if (r === null) return false; const t = f.table("common", "mirror"); t.set(s, "axis", r, t.text("axis", r) === "x" ? "y" : "x"); return true; }],
   ["默认平滑的角改", (f, s) => { const r = row(f, "smooth_default"); if (r === null) return false; const t = f.table("common", "smooth_default"); t.set(s, "angle", r, t.col("angle")[r] + 1); return true; }],
   ["材质颜色改 1e-12", (f, s) => { const r = row(f, "material"); if (r === null) return false; const t = f.table("common", "material"); const c = cell(t, "color", r, 3); c[2] += 1e-12; t.set(s, "color", r, c); return true; }],
@@ -116,7 +125,7 @@ const CASES: [string, Mutate][] = [
   ["几何多一个没人认的数组", editGeometry("brep", (a) => { const n = arr(a, "point.position")?.length ?? 0; if (!n) return false; setArr(a, "point.weight", "F64", new Float64Array(n / 3)); return true; })],
   ["设置改", (f, s, wb) => { void f; void s; const j = JSON.parse(new TextDecoder().decode(wb.get(DESK_PATH)!)); j.settings.absoluteGrid = !j.settings.absoluteGrid; wb.set(DESK_PATH, new TextEncoder().encode(JSON.stringify(j))); return true; }],
   ["尺度参考少一个", (f, s, wb) => { void f; void s; const j = JSON.parse(new TextDecoder().decode(wb.get(DESK_PATH)!)); if (!j.scale_references.length) return false; j.scale_references.pop(); wb.set(DESK_PATH, new TextEncoder().encode(JSON.stringify(j))); return true; }],
-  ["开着的树换成别的", (f, s, wb) => { void s; const t = trees(f); if (t.length < 2) return false; const j = JSON.parse(new TextDecoder().decode(wb.get(DESK_PATH)!)); j.open_scene = t.find((x) => x !== j.open_scene); wb.set(DESK_PATH, new TextEncoder().encode(JSON.stringify(j))); return true; }],
+  ["开着的场景换成别的定义", (f, s, wb) => { void s; const t = definitions(f); if (t.length < 2) return false; const j = JSON.parse(new TextDecoder().decode(wb.get(DESK_PATH)!)); j.open_scene = t.find((x) => x !== j.open_scene); wb.set(DESK_PATH, new TextEncoder().encode(JSON.stringify(j))); return true; }],
   ["桌面态改", (f, s, wb) => { void f; void s; const j = JSON.parse(new TextDecoder().decode(wb.get(DESK_PATH)!)); j.desk.menuTabs = { x: "y" }; wb.set(DESK_PATH, new TextEncoder().encode(JSON.stringify(j))); return true; }],
   ["缩略图丢了", (f, s, wb) => { void f; void s; if (!wb.get(THUMBNAIL_PATH)) return false; wb.set(THUMBNAIL_PATH, null); return true; }],
   ["参考窗的文件改一个字节", (f, s, wb) => { void f; void s; const k = [...wb.keys()].find((k) => k.startsWith("workbench/references/")); if (!k) return false; const b = wb.get(k)!.slice(); b[b.length - 1] ^= 1; wb.set(k, b); return true; }],
@@ -140,7 +149,7 @@ const ZIP_CASES: [string, (b: Uint8Array) => Promise<Uint8Array>][] = [
   ["多一个没人指的几何块", (b) => rezip(b, () => {}, [["workpiece/geometry/00000000-0000-4000-8000-0000000000aa.safetensors", new Uint8Array(16)]])],
   ["清单丢了", (b) => rezip(b, (p) => (p === "manifest.json" ? { skip: true } : undefined))],
   ["公共表丢了", (b) => rezip(b, (p) => (p === "workpiece/common.safetensors" ? { skip: true } : undefined))],
-  ["一棵树的块丢了", async (b) => { let done = false; return rezip(b, (p) => { if (!done && p.startsWith("workpiece/trees/")) { done = true; return { skip: true }; } }); }],
+  ["存部件的块丢了", async (b) => { let done = false; return rezip(b, (p) => { if (!done && p.startsWith("workpiece/parts/")) { done = true; return { skip: true }; } }); }],
 ];
 
 // ───────────── 三、拆矩阵 ─────────────
@@ -239,7 +248,7 @@ async function hasCount(bytes: Uint8Array): Promise<number> {
   const f = await ProjectFile.open(memorySource(bytes), { codec: nodeZipCodec, savedBy: "selftest", devChecks: true });
   f.unlock(); await f.loadAll();
   let n = 0;
-  for (const b of f.blocks()) if (b.kind === "geometry") { const h = readSafetensors(f.bytesOf(b.id)).tensors.get("face.material_index.has"); if (h) n += h.data.reduce((x: number, y: number) => x + (y ? 1 : 0), 0); }
+  for (const b of f.blocks()) if (b.kind === "geometry") { const h = readSafetensors(f.bytesOf(b.id)).tensors.get("face.material_index.has"); if (h) { const v = h.data as ArrayLike<number>; for (let i = 0; i < v.length; i++) n += v[i] ? 1 : 0; } }
   return n;
 }
 let builtinOk = false, builtinWhy = "给的文件里没有网格体的面上了材质，跳过";
@@ -260,6 +269,64 @@ for (const p of prepared) {
 }
 console.log(`${builtinOk ? "✓" : "✗"} 内置材质转成空：${builtinWhy}`);
 if (!builtinOk && !builtinWhy.endsWith("跳过")) missed++;
+
+// ───────────── 五、没有默认层（第四十一节） ─────────────
+let layerOk = false, layerWhy = "给的文件里没有两个以上摆放的，跳过";
+for (const p of prepared) {
+  if (p.d.definitions.reduce((n, x) => n + x.instances.length, 0) < 2) continue;
+  const src = new Uint8Array(fs.readFileSync(path.join(inDir, p.file)));
+  const { doc: d2 } = readLegacy(src);
+  const USER = { id: 7, guid: "2f8e6b1a-4c3d-4e5f-9a0b-1c2d3e4f5a6b", name: "人建的层", visible: true };
+  (d2.layers as unknown as (typeof USER)[]).push(USER);
+  const all = d2.definitions.flatMap((x) => x.instances) as unknown as { layer?: number }[];
+  all[0].layer = 0; all[1].layer = USER.id;
+  try {
+    const { bytes, notes } = await convert(d2, "selftest");
+    const v = await verify(d2, bytes, notes.known);
+    const f = await ProjectFile.open(memorySource(bytes), { codec: nodeZipCodec, savedBy: "selftest", devChecks: true });
+    f.unlock(); await f.loadAll();
+    const C = f.table("common", "entity"), lt = f.table("common", "layer");
+    const layerGuids = live(lt).map((r) => C.guid(lt.col("entity")[r]));
+    const oldDefault = live(C).some((r) => C.guid(r) === OLD_DEFAULT_LAYER);
+    const inLayer: string[] = [];
+    for (const b of partBlocks(f)) { const t = f.table(b, "in_layer"), e = f.table(b, "entity"); for (const r of live(t)) inLayer.push(e.guid(t.col("layer")[r])); }
+    const { doc: d3 } = readLegacy(src);
+    d3.layers.find((l) => l.id === 0)!.visible = false;
+    let hiddenRefused = false;
+    try { await convert(d3, "selftest"); } catch (e) { hiddenRefused = /default layer.*hidden/.test((e as Error).message); }
+    // 真文件转过来都没有层（只有默认层，不转），「层的可见翻」在第一条里跳过；在这里拿人建的层补上：翻它的可见，核对必须报
+    const s2 = f.doc.begin({ name: "flip layer" }); lt.set(s2, "visible", live(lt)[0], 0); s2.commit();
+    const sink = memorySink(); await f.save({ sink, workbench: new Map(await Promise.all(f.workbenchEntries().map(async (k) => [k, await f.readEntry(k)] as [string, Uint8Array]))) });
+    const flipCaught = (await verify(d2, sink.bytes(), notes.known)).diffs.some((x) => x.startsWith("层不一样"));
+    layerOk = v.diffs.length === 0 && layerGuids.join() === USER.guid && !oldDefault && inLayer.join() === USER.guid && notes.known.onDefaultLayer === 1 && hiddenRefused && flipCaught;
+    layerWhy = `${p.file}：加一个人建的层，一个摆放写在默认层上、一个写在人建的层上 → 层表 ${layerGuids.length} 行（${layerGuids.join() === USER.guid ? "只有人建的" : "不对"}）、老默认层的 GUID ${oldDefault ? "**还在**" : "不在"}、in_layer ${inLayer.length} 行（${inLayer.join() === USER.guid ? "指着人建的" : "不对"}）、记下的默认层上的部件 ${notes.known.onDefaultLayer ?? 0} 个；核对${v.diffs.length ? `对不上 ${v.diffs.length} 处：${v.diffs[0].slice(0, 160)}` : "全对上"}；默认层藏着的老文件${hiddenRefused ? "转换拒收" : "**没被拒**"}；人建的层翻可见${flipCaught ? "核对报了" : "**核对没报**"}`;
+  } catch (e) { layerWhy = `${p.file} 转不了：${(e as Error).message.slice(0, 160)}`; }
+  break;
+}
+console.log(`${layerOk ? "✓" : "✗"} 没有默认层：${layerWhy}`);
+if (!layerOk && !layerWhy.endsWith("跳过")) missed++;
+
+// ───────────── 六、展开比内容自己也抓得到 ─────────────
+const EXPAND_CASES = ["部件的位置挪 2 µm", "旋转角改 1e-6 度", "部件换所在的定义（挪到根里）", "部件换摆的定义", "删掉一个部件", "网格体点挪 2 µm", "硬表面点挪 1 µm"];
+for (const name of EXPAND_CASES) {
+  const mutate = CASES.find(([w]) => w === name)![1];
+  let said = "给的文件里都没有这样东西，跳过";
+  for (const p of prepared) {
+    const f = await ProjectFile.open(memorySource(p.bytes), { codec: nodeZipCodec, savedBy: "selftest", devChecks: true });
+    f.unlock(); await f.loadAll();
+    const wb = new Map<string, Uint8Array | null>();
+    for (const k of f.workbenchEntries()) wb.set(k, await f.readEntry(k));
+    const s = f.doc.begin({ name });
+    if (!mutate(f, s, wb)) { s.cancel(); continue; }
+    s.commit();
+    const sink = memorySink(); await f.save({ sink, workbench: wb });
+    const ex = await compareExpansions(p.d, sink.bytes(), (b) => ProjectFile.open(memorySource(b), { codec: nodeZipCodec, savedBy: "selftest", devChecks: true }));
+    if (ex.diffs.length) { caught++; said = `✓ ${p.file} ${name} → 展开报：${ex.diffs[0].slice(0, 160)}`; } else { missed++; said = `✗ ${p.file} ${name} → 展开没抓到`; }
+    break;
+  }
+  if (said.endsWith("跳过")) { skipped++; said = `- 展开 ${name}：${said}`; }
+  console.log(said);
+}
 
 const pl = placementSelftest();
 for (const b of pl.bad.slice(0, 20)) console.log(`✗ 拆矩阵 ${b}`);
