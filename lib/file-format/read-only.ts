@@ -11,5 +11,5 @@ export { checkBlock, decodedView, blockLinks, findCycles, type BlockLinks, type 
 export { checkGeometryBlock, CURVE_HAS_GROUP, type GeometryIssue } from "./geometry-check.ts";
 export { fillOmitted, omittedText, parseOmitted, type Omitted } from "./omitted.ts";
 export { columnStamp, parseStamp, rowsStamp, stampOf, stampOfBytes, type Token } from "./stamps.ts";
-export { BLOCK_OWNERS, COMMON_PATH, CONTRACT, CONVENTIONS, DERIVED_DIR, MANIFEST_PATH, NAMES_FIRST, PADDING, THUMBNAIL_PATH, WORKBENCH_DIR, WORKPIECE_DIR, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockKind } from "./paths.ts";
+export { BLOCK_OWNERS, COMMON_BLOCK, COMMON_PATH, blockId, blockKindOf, blockOwner, CONTRACT, CONVENTIONS, DERIVED_DIR, MANIFEST_PATH, NAMES_FIRST, PADDING, THUMBNAIL_PATH, WORKBENCH_DIR, WORKPIECE_DIR, defaultBlockPath, isDeskPath, isDerivedPath, pathProblem, type BlockId, type BlockKind } from "./paths.ts";
 export { BLOCK_TABLES, COMPONENT_TABLES, ENTITY_TABLE, GEOMETRY_KINDS, NEW_POSITION_GRID, RESOURCE_COMPONENTS, TREE_COMPONENTS, cellSize, makeGrid, type SchemaColumn, type SchemaGrid, type SchemaTable } from "./schema.ts";

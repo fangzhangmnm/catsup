@@ -12,7 +12,7 @@ import { paintLayoutUvSet, isOldPaintRow } from "../../src/format/document.ts";
 import type { BrepSnapshot } from "../../src/kernel/kernel.ts";
 import { settingsNow } from "../../src/format/migrate/settings.ts";
 import { DEFAULT_SCALE_REFS } from "../../src/editor/scale-ref.ts";
-import { ProjectFile, encodeGeometryBlock, guidBytes, THUMBNAIL_PATH, WORKBENCH_DIR } from "../../lib/file-format/index.ts";
+import { ProjectFile, blockId, encodeGeometryBlock, guidBytes, THUMBNAIL_PATH, WORKBENCH_DIR, type BlockId } from "../../lib/file-format/index.ts";
 import type { CellValue, Step } from "../../lib/undo-tables/index.ts";
 import { memorySink, type Tensor } from "../../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
@@ -240,10 +240,10 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
   const f = ProjectFile.create({ codec: nodeZipCodec, savedBy, devChecks: true, mintGuid: () => { const g = queue.shift(); if (g === undefined) throw new Error("the library minted a GUID the converter did not plan"); return g; } });
   const s: Step = f.doc.begin({ name: "convert a legacy file" });
   const common = (t: string) => f.table("common", t);
-  const ref = (block: string, g: Guid): number => f.refRow(s, block, g);
-  const addRow = (block: string, comp: string, values: Readonly<Record<string, CellValue>>): number => f.table(block, comp).addRow(s, values);
-  const entity = (block: string, g: Guid): number => addRow(block, "entity", { guid: g, absent: 0 });
-  const named = (block: string, e: number, name: string | undefined): void => { if (name) addRow(block, "name", { entity: e, text: name }); };
+  const ref = (block: BlockId, g: Guid): number => f.refRow(s, block, g);
+  const addRow = (block: BlockId, comp: string, values: Readonly<Record<string, CellValue>>): number => f.table(block, comp).addRow(s, values);
+  const entity = (block: BlockId, g: Guid): number => addRow(block, "entity", { guid: g, absent: 0 });
+  const named = (block: BlockId, e: number, name: string | undefined): void => { if (name) addRow(block, "name", { entity: e, text: name }); };
 
   // 层（照老的先后）
   const layerGuidOfId = new Map<number, Guid>();
@@ -339,7 +339,7 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
   const trees: DefinitionDoc[] = [d.root];
   const wantTree = (x: DefinitionDoc): void => { if (!trees.includes(x)) trees.push(x); };
   let nPlain = 0, nPlacing = 0, nSiblingGroups = 0;
-  const placeOne = (tree: Guid, it: InstanceDoc, parent: number, depth: number): void => {
+  const placeOne = (tree: BlockId, it: InstanceDoc, parent: number, depth: number): void => {
     if (depth > 64) throw new Error("placements nest deeper than 64 (a loop?)");
     const T = byGuid.get(it.definition)!;
     if (it.layer !== undefined && !layerGuidOfId.has(it.layer)) throw new Error(`placement ${it.guid} layer ${it.layer} is not in the layer table`);
@@ -367,7 +367,7 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
       wantTree(T);
     }
   };
-  const contentOf = (tree: Guid, x: DefinitionDoc, row: number, depth: number): void => {
+  const contentOf = (tree: BlockId, x: DefinitionDoc, row: number, depth: number): void => {
     if (x.instances.length > 1) nSiblingGroups++;
     for (const it of x.instances) placeOne(tree, it, row, depth + 1);
   };
@@ -378,11 +378,12 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
     const k = orphans.indexOf(T); if (k >= 0) orphans.splice(k, 1);
     queue.push(T.guid);
     f.addScene(s, { name: T.name || undefined });
-    const top = entity(T.guid, ident.topObject(T.guid));
-    addRow(T.guid, "parent", { entity: top, parent: ref(T.guid, T.guid) });
+    const tb = blockId("tree", T.guid);
+    const top = entity(tb, ident.topObject(T.guid));
+    addRow(tb, "parent", { entity: top, parent: ref(tb, T.guid) });
     const g = geometryGuid(T);
-    if (g) addRow(T.guid, "use_geometry", { entity: top, geometry: ref(T.guid, g) });
-    contentOf(T.guid, T, top, 0);
+    if (g) addRow(tb, "use_geometry", { entity: top, geometry: ref(tb, g) });
+    contentOf(tb, T, top, 0);
   }
   if (queue.length) throw new Error(`planned GUIDs the library never asked for: ${queue.join(", ")}`);
   for (const x of defs) if (x !== d.root && times(x) > 1) notes.special.push(`「${x.name}」摆了 ${times(x)} 份：转成一棵树（场景用定义的 GUID），加 ${times(x)} 个摆它的物体`);
@@ -432,7 +433,7 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
 }
 
 /** common 里一个 GUID 的行（要住在这里、带着那种组件），返回那种组件的行。 */
-function rowOfGuid(f: ProjectFile, block: string, g: Guid, comp: string): number {
+function rowOfGuid(f: ProjectFile, block: BlockId, g: Guid, comp: string): number {
   const ent = f.table(block, "entity"), t = f.table(block, comp);
   let e = -1;
   for (let r = 0; r < ent.end; r++) if (ent.alive(r) && ent.guid(r) === g) { e = r; break; }

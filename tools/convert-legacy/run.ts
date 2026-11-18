@@ -11,7 +11,7 @@ import { readLegacy } from "./read-legacy.ts";
 import { APP_VERSION } from "../../src/version.ts";
 import { convert, type Notes } from "./convert.ts";
 import { verify, type VerifyResult } from "./verify.ts";
-import { ProjectFile, encodeGeometryBlock, encodeTablesBlock } from "../../lib/file-format/index.ts";
+import { ProjectFile, blockId, encodeGeometryBlock, encodeTablesBlock, type BlockId } from "../../lib/file-format/index.ts";
 import { memorySink, memorySource, readSafetensors, ZipReader, type ZipEntryInfo } from "../../lib/binary-layout/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
 
@@ -134,12 +134,12 @@ async function checkTank(bytes: Uint8Array): Promise<string> {
   const desk = JSON.parse(new TextDecoder().decode(await f.readEntry("workbench/desk.json"))) as { open_scene: string };
   const trees = f.blocks().filter((b) => b.kind === "tree").map((b) => b.id);
   ok(trees.length === 2, `树 ${trees.length} 棵（应该 2 棵：根、轮子）`);
-  ok(trees.includes(desk.open_scene), "打开时看的是根那棵树");
+  ok(trees.includes(blockId("tree", desk.open_scene)), "打开时看的是根那棵树");
   const C = f.table("common", "entity"), geo = f.table("common", "geometry"), names = f.table("common", "name");
-  const nameOf = (block: string, e: number): string => { const t = f.table(block, "name"); for (let r = 0; r < t.end; r++) if (t.alive(r) && t.col("entity")[r] === e) return t.text("text", r); return ""; };
+  const nameOf = (block: BlockId, e: number): string => { const t = f.table(block, "name"); for (let r = 0; r < t.end; r++) if (t.alive(r) && t.col("entity")[r] === e) return t.text("text", r); return ""; };
   void names;
-  const R = desk.open_scene;
-  const ent = f.table(R, "entity"), par = f.table(R, "parent"), ug = f.table(R, "use_geometry"), pt = f.table(R, "place_tree");
+  const R = desk.open_scene, RB = blockId("tree", R);
+  const ent = f.table(RB, "entity"), par = f.table(RB, "parent"), ug = f.table(RB, "use_geometry"), pt = f.table(RB, "place_tree");
   const rowOf = (g: string): number => { for (let r = 0; r < ent.end; r++) if (ent.alive(r) && ent.guid(r) === g) return r; return -1; };
   const sceneRow = rowOf(R);
   let top = -1;
@@ -150,7 +150,7 @@ async function checkTank(bytes: Uint8Array): Promise<string> {
   for (let r = 0; r < geo.end; r++) if (geo.alive(r) && C.guid(geo.col("entity")[r]) === topGeo) gr = r;
   ok(gr >= 0 && geo.text("kind", gr) === "brep", "根最上面的物体用的是硬表面几何");
   if (gr >= 0) {
-    const a = readSafetensors(f.bytesOf(topGeo!));
+    const a = readSafetensors(f.bytesOf(blockId("geometry", topGeo!)));
     const rowsOf = (n: string): number => a.tensors.get(n)?.shape[0] ?? (a.header.meta[`omitted.${n}`] ? -1 : 0);
     ok(rowsOf("point.position") === 0 && rowsOf("edge.point") === 0 && rowsOf("face.plane") === 0, "那份几何零行（点、边、面都没有）");
     ok(!!geo.has("draw_frame")[gr], "那份几何带绘图轴（draw_frame）");
@@ -159,10 +159,10 @@ async function checkTank(bytes: Uint8Array): Promise<string> {
   for (let r = 0; r < pt.end; r++) if (pt.alive(r)) placing++;
   ok(placing === 12, `摆轮子那棵树的物体 ${placing} 个（应该 12）`);
   const plain: string[] = [];
-  for (let r = 0; r < ug.end; r++) if (ug.alive(r) && ug.col("entity")[r] !== top) plain.push(`「${nameOf(R, ug.col("entity")[r])}」`);
+  for (let r = 0; r < ug.end; r++) if (ug.alive(r) && ug.col("entity")[r] !== top) plain.push(`「${nameOf(RB, ug.col("entity")[r])}」`);
   out.push(`  根那棵树里带几何的普通物体：${plain.join("、")}`);
   ok(plain.length >= 4, `普通物体 ${plain.length} 个（炮塔、舱门、炮管、车身）`);
-  const wheel = trees.find((t) => t !== R);
+  const wheel = trees.find((t) => t !== RB);
   if (wheel) { const we = f.table(wheel, "entity"); let n = 0; for (let r = 0; r < we.end; r++) if (we.alive(r) && we.col("absent")[r] === 0) n++; out.push(`  轮子那棵树：${n} 个物体（含最上面那个）`); }
   return (bad ? "**有不对的**\n" : "全对\n") + out.join("\n");
 }

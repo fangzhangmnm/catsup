@@ -9,7 +9,7 @@ import type { CatsupDocument, DefinitionDoc, GuidesDoc } from "../../src/format/
 import { paintLayoutUvSet, isOldPaintRow } from "../../src/format/document.ts";
 import { settingsNow } from "../../src/format/migrate/settings.ts";
 import { DEFAULT_SCALE_REFS } from "../../src/editor/scale-ref.ts";
-import { GEOMETRY_ARRAYS, ProjectFile, THUMBNAIL_PATH, fillOmitted, guidText, parseOmitted } from "../../lib/file-format/index.ts";
+import { GEOMETRY_ARRAYS, ProjectFile, THUMBNAIL_PATH, blockId, fillOmitted, guidText, parseOmitted, type BlockId } from "../../lib/file-format/index.ts";
 import { memorySource, readSafetensors, type Tensor } from "../../lib/binary-layout/index.ts";
 import type { Table } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
@@ -44,8 +44,8 @@ const isIdentityFrame = (a: readonly number[]): boolean => a.every((v, i) => v =
 class View {
   readonly ent: Table; readonly rowOf = new Map<string, number>(); readonly live: number[] = [];
   private readonly comps = new Map<string, Map<number, number>>();
-  readonly f: ProjectFile; readonly id: string;
-  constructor(f: ProjectFile, id: string) {
+  readonly f: ProjectFile; readonly id: BlockId;
+  constructor(f: ProjectFile, id: BlockId) {
     this.f = f; this.id = id;
     this.ent = f.table(id, "entity");
     for (let r = 0; r < this.ent.end; r++) if (this.ent.alive(r)) { this.live.push(r); this.rowOf.set(this.ent.guid(r), r); }
@@ -106,7 +106,7 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   const scenes = resGuids("scene");
   check(scenes.length === treeDefs.length && treeDefs.every((x) => scenes.includes(x.guid)), `场景 ${scenes.length} 个，应该是 ${treeDefs.length} 个（根、摆了多次的、没摆的定义各一个，GUID 用定义的）`);
   const treeBlocks = f.blocks().filter((b) => b.kind === "tree").map((b) => b.id);
-  check(treeBlocks.length === treeDefs.length && treeDefs.every((x) => treeBlocks.includes(x.guid)), `树的块 ${treeBlocks.length} 个，对不上场景`);
+  check(treeBlocks.length === treeDefs.length && treeDefs.every((x) => treeBlocks.includes(blockId("tree", x.guid))), `树的块 ${treeBlocks.length} 个，对不上场景`);
   for (const x of treeDefs) { const e = C.rowOf.get(x.guid); if (e !== undefined) check(C.name(e) === x.name, `场景「${x.name}」的名字是「${C.name(e)}」`); }
   for (const x of d.definitions) if (!isTree(x)) check(!scenes.includes(x.guid), `只摆一次的定义「${x.name}」不该成场景`);
 
@@ -134,10 +134,10 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
       check(o.mirror ? mi !== undefined && C.t("mirror").text("mode", mi) === o.mirror.mode && C.t("mirror").text("axis", mi) === "xyz"[o.mirror.axis] : mi === undefined, `「${x.name}」对称不一样`);
       check(o.smoothDefault ? sd !== undefined && C.t("smooth_default").text("mode", sd) === o.smoothDefault.mode && same(C.t("smooth_default").col("angle")[sd], o.smoothDefault.deg) : sd === undefined, `「${x.name}」默认平滑不一样`);
     } else check(mi === undefined && sd === undefined, `「${x.name}」硬表面带了对称 / 默认平滑`);
-    const path = gt.text("file", gr), blk = f.blocks().find((b) => b.id === g);
+    const path = gt.text("file", gr), blk = f.blocks().find((b) => b.id === blockId("geometry", g));
     check(!!blk && blk.kind === "geometry" && blk.path === path, `「${x.name}」几何的块不在 file 写的地方（${path}）`);
     let arrays: Arrays;
-    try { arrays = new Arrays(f.bytesOf(g)); } catch (err) { check(false, `「${x.name}」几何的块读不了：${(err as Error).message}`); return; }
+    try { arrays = new Arrays(f.bytesOf(blockId("geometry", g))); } catch (err) { check(false, `「${x.name}」几何的块读不了：${(err as Error).message}`); return; }
     if (kind === "mesh") compareMesh(x, arrays); else compareBrep(x, arrays);
     compareGuides(x.name, x.guides, arrays);
     const allowed = new Set(GEOMETRY_ARRAYS[kind]);
@@ -262,8 +262,8 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   const layerGuidOfId = new Map(d.layers.map((l) => [l.id, newGuidOf(l.guid)]));
   let nodes = 0;
   for (const x of treeDefs) {
-    if (!treeBlocks.includes(x.guid)) continue;
-    const T = new View(f, x.guid);
+    if (!treeBlocks.includes(blockId("tree", x.guid))) continue;
+    const T = new View(f, blockId("tree", x.guid));
     const sceneRow = T.rowOf.get(x.guid);
     check(sceneRow !== undefined && T.absent(sceneRow), `树「${x.name}」里没有指着自己场景的那一行`);
     const childrenOf = (row: number): number[] => T.live.filter((e) => !T.absent(e) && T.get("parent", e) !== undefined && T.t("parent").col("parent")[T.get("parent", e)!] === row);
@@ -335,7 +335,7 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     const mt = o.content.kind === "image" ? o.content.mimeType : "image/openraster";
     check(C.name(e) === o.name && deepEqual(o.value, { kind: tt.text("value", tr) }) && tt.text("content", tr) === o.content.kind && tt.text("media_type", tr) === mt, `贴图「${o.name}」的名字 / 意思 / 种类不一样`);
     check(tt.text("file", tr).endsWith(`.${EXT_OF_MEDIA[mt]}`), `贴图「${o.name}」的块后缀不对（${tt.text("file", tr)}）`);
-    check(!!bytesOld && sameBytes(f.bytesOf(o.guid), bytesOld), `贴图「${o.name}」的字节不一样`);
+    check(!!bytesOld && sameBytes(f.bytesOf(blockId("texture", o.guid)), bytesOld), `贴图「${o.name}」的字节不一样`);
     const hasSize = !!tt.has("size")[tr];
     check(o.sizeM ? hasSize && sameArr(C.vec("texture", "size", tr, 2), o.sizeM) : !hasSize, `贴图「${o.name}」的尺寸不一样`);
     const want = o.layout === undefined ? null : paintLayoutUvSet(o.layout) ?? (isOldPaintRow(o) ? (o.layout as { uvSet: string }).uvSet : "?");

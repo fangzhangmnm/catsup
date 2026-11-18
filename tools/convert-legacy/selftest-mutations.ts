@@ -15,7 +15,7 @@ import { convert } from "./convert.ts";
 import { verify } from "./verify.ts";
 import { decompose } from "./placement.ts";
 import { DESK_PATH } from "./conventions.ts";
-import { ProjectFile, encodeGeometryBlock, THUMBNAIL_PATH } from "../../lib/file-format/index.ts";
+import { ProjectFile, blockId, blockOwner, encodeGeometryBlock, THUMBNAIL_PATH, type BlockId } from "../../lib/file-format/index.ts";
 import { memorySink, memorySource, readSafetensors, ZipReader, ZipWriter, type Tensor } from "../../lib/binary-layout/index.ts";
 import type { Step, Table } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
@@ -29,18 +29,18 @@ const files = (fs.readdirSync(inDir) as string[]).filter((f) => /\.(glb|catsup)$
 
 // ───────────── 找东西的小工具 ─────────────
 const live = (t: Table): number[] => { const out: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) out.push(r); return out; };
-const trees = (f: ProjectFile): string[] => f.blocks().filter((b) => b.kind === "tree").map((b) => b.id);
+const trees = (f: ProjectFile): BlockId[] => f.blocks().filter((b) => b.kind === "tree").map((b) => b.id);
 /** 某棵树里某种组件的第一行（还要满足 pred）。 */
-function firstIn(f: ProjectFile, comp: string, pred: (t: Table, r: number, block: string) => boolean = () => true): { block: string; t: Table; r: number } | null {
+function firstIn(f: ProjectFile, comp: string, pred: (t: Table, r: number, block: BlockId) => boolean = () => true): { block: BlockId; t: Table; r: number } | null {
   for (const b of trees(f)) { const t = f.table(b, comp); for (const r of live(t)) if (pred(t, r, b)) return { block: b, t, r }; }
   return null;
 }
 /** 实体 e 在这一块里有没有某种组件。 */
-const hasComp = (f: ProjectFile, block: string, comp: string, e: number): boolean => live(f.table(block, comp)).some((r) => f.table(block, comp).col("entity")[r] === e);
+const hasComp = (f: ProjectFile, block: BlockId, comp: string, e: number): boolean => live(f.table(block, comp)).some((r) => f.table(block, comp).col("entity")[r] === e);
 /** 树的最上面那个物体（parent 指着场景那一行的）。 */
-function topOf(f: ProjectFile, block: string): number {
-  const ent = f.table(block, "entity"), par = f.table(block, "parent");
-  const scene = live(ent).find((r) => ent.guid(r) === block)!;
+function topOf(f: ProjectFile, block: BlockId): number {
+  const ent = f.table(block, "entity"), par = f.table(block, "parent"), sg = blockOwner(block);
+  const scene = live(ent).find((r) => ent.guid(r) === sg)!;
   return par.col("entity")[live(par).find((r) => par.col("parent")[r] === scene)!];
 }
 /** common 里某种几何的 GUID。 */
@@ -52,7 +52,7 @@ type Arr = Map<string, Tensor>;
 function editGeometry(kind: string, fn: (a: Arr, meta: Record<string, string>) => boolean): Mutate {
   return (f, s) => {
     for (const g of geometries(f, kind)) {
-      const { header, tensors } = readSafetensors(f.bytesOf(g));
+      const { header, tensors } = readSafetensors(f.bytesOf(blockId("geometry", g)));
       const a: Arr = new Map();
       for (const [n, t] of tensors) if (n !== "padding") a.set(n, { ...t, shape: [...t.shape], data: t.data.slice() } as Tensor);
       const meta = { ...header.meta };
@@ -98,7 +98,7 @@ const CASES: [string, Mutate][] = [
   ["层的可见翻", (f, s) => { const r = row(f, "layer"); if (r === null) return false; const t = f.table("common", "layer"); t.set(s, "visible", r, t.col("visible")[r] ? 0 : 1); return true; }],
   ["排法宽度改", (f, s) => { const r = row(f, "uv_layout"); if (r === null) return false; const t = f.table("common", "uv_layout"); t.set(s, "width", r, t.col("width")[r] + 1); return true; }],
   ["贴图的尺寸改", (f, s) => { const r = row(f, "texture", (t, r) => !!t.has("size")[r]); if (r === null) return false; const t = f.table("common", "texture"); t.set(s, "size", r, [t.col("size")[2 * r] * 2, t.col("size")[2 * r + 1]]); return true; }],
-  ["贴图字节改一个", (f, s) => { const r = row(f, "texture"); if (r === null) return false; const g = f.table("common", "entity").guid(f.table("common", "texture").col("entity")[r]); const b = f.bytesOf(g).slice(); b[b.length - 1] ^= 1; f.replaceTexture(s, g, b); return true; }],
+  ["贴图字节改一个", (f, s) => { const r = row(f, "texture"); if (r === null) return false; const g = f.table("common", "entity").guid(f.table("common", "texture").col("entity")[r]); const b = f.bytesOf(blockId("texture", g)).slice(); b[b.length - 1] ^= 1; f.replaceTexture(s, g, b); return true; }],
   ["硬表面点挪 1 µm", editGeometry("brep", (a) => { const d = arr(a, "point.position"); if (!d?.length) return false; d[0] += 1; return true; })],
   ["硬表面边标记翻一个", editGeometry("brep", (a) => { const n = (arr(a, "edge.point")?.length ?? 0) / 2; if (!n) return false; const k = ["soft", "smooth", "fold", "hide_edge"].find((m) => a.has(`edge.${m}`)) ?? "soft"; const d = arr(a, `edge.${k}`) ?? new Uint8Array(n); d[0] ^= 1; setArr(a, `edge.${k}`, "BOOL", d); return true; })],
   ["曲线半径改最后一位", editGeometry("brep", (a) => { const h = arr(a, "curve.radius.has"), d = arr(a, "curve.radius"); if (!h || !d) return false; const i = Array.from(h).indexOf(1); if (i < 0) return false; d[i] = d[i] * (1 + 2 ** -52); return true; })],

@@ -3,7 +3,7 @@
 // · 确定的 GUID、node 的压缩递进件、直接生成几何的块（第十九节第 1 条：几何的数组直接算出来；排法走 encodeGeometryBlock，名单的数组在最前面）。
 // · canon：把整份工程文件全部装进来，按 GUID 展开成一段文字（行号不算内容：引用换成 GUID、每张组件表按内容排）。逐格相等 = 这段文字相等。
 // · rezip / editSafetensors：在条目这一层动手脚（改名、加不认识的条目和数组、改清单）。editSafetensors 写回去照官方库的排法（名单不在最前也读得开）。
-import { BLOCK_TABLES, ProjectFile, encodeGeometryBlock, type ProjectFileOptions, type SaveOptions, type SaveResult } from "../../lib/file-format/index.ts";
+import { BLOCK_TABLES, ProjectFile, blockId, encodeGeometryBlock, type BlockId, type ProjectFileOptions, type SaveOptions, type SaveResult } from "../../lib/file-format/index.ts";
 import { ZipReader, ZipWriter, memorySink, memorySource, parseHeader, readSafetensors, tensorAt, writeSafetensors, type ByteSource, type Tensor } from "../../lib/binary-layout/index.ts";
 import type { CellValue, Step, Table } from "../../lib/undo-tables/index.ts";
 import { nodeZipCodec } from "../../tools/convert-legacy/node-zip-codec.ts";
@@ -85,23 +85,33 @@ function hexGuid(s: string): Uint8Array {
   return b;
 }
 
+// ───────────── 块的身份（刀 5 甲：种类 + 谁的；paths.ts blockId）─────────────
+
+/** 场景 g 的树那一块。 */
+export const treeBlock = (g: string): BlockId => blockId("tree", g);
+/** 几何资源 g 那一块。 */
+export const geoBlock = (g: string): BlockId => blockId("geometry", g);
+/** 画 g 那一块。 */
+export const texBlock = (g: string): BlockId => blockId("texture", g);
+
 // ───────────── 建东西 ─────────────
 
 /** 在一块里加一个住在这里的实体，带几种组件（每种一行，entity 自动填）。返回实体的行。 */
-export function addEntity(c: ProjectFile, s: Step, block: string, guid: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}): number {
+export function addEntity(c: ProjectFile, s: Step, block: BlockId, guid: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}): number {
   const e = c.table(block, "entity").addRow(s, { guid, absent: 0 });
   for (const [comp, vals] of Object.entries(comps)) c.table(block, comp).addRow(s, { entity: e, ...vals });
   return e;
 }
 /** 一块里某个 GUID 的行（住在这里或占位）；没有 = -1。 */
-export function rowOf(c: ProjectFile, block: string, guid: string): number {
+export function rowOf(c: ProjectFile, block: BlockId, guid: string): number {
   const t = c.table(block, "entity");
   for (let r = 0; r < t.end; r++) if (t.alive(r) && t.guid(r) === guid) return r;
   return -1;
 }
-/** 树里加一个物体：父亲是场景（parent === 树的 GUID）或本树里的物体。refs = 组件里要换成行号的引用：{ "use_geometry.geometry": GUID }。 */
-export function addObject(c: ProjectFile, s: Step, tree: string, guid: string, parent: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}, refs: Readonly<Record<string, string>> = {}): number {
-  const pr = parent === tree ? c.refRow(s, tree, tree) : rowOf(c, tree, parent);
+/** 场景 scene 的树里加一个物体：父亲是场景（parent === 场景的 GUID）或本树里的物体。refs = 组件里要换成行号的引用：{ "use_geometry.geometry": GUID }。 */
+export function addObject(c: ProjectFile, s: Step, scene: string, guid: string, parent: string, comps: Readonly<Record<string, Readonly<Record<string, CellValue>>>> = {}, refs: Readonly<Record<string, string>> = {}): number {
+  const tree = treeBlock(scene);
+  const pr = parent === scene ? c.refRow(s, tree, scene) : rowOf(c, tree, parent);
   if (pr < 0) throw new Error(`no parent ${parent} in tree ${tree}`);
   const all: Record<string, Record<string, CellValue>> = { parent: { parent: pr } };
   for (const [k, v] of Object.entries(comps)) all[k] = { ...v };

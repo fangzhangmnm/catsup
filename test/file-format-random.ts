@@ -17,10 +17,10 @@
 //   ⑤ 随机一串改动，同时打在「只装用到的块」和「全部装进来」两份上：
 //      重新编码的块 = 被改过的块（两份都是）；两份存出来逐字节一样；读回来逐格一样（第 59 条）；读回再存逐字节一样。
 
-import { ContractError, ProjectFile } from "../lib/file-format/index.ts";
+import { ContractError, ProjectFile, type BlockId } from "../lib/file-format/index.ts";
 import { memorySource } from "../lib/binary-layout/index.ts";
 import type { CellValue, Step } from "../lib/undo-tables/index.ts";
-import { addEntity, addObject, canon, guidSeq, makeGeometryBlock as meshPackage, opts, rowOf, sameBytes, saveBytes } from "./file-format/kit.ts";
+import { addEntity, addObject, canon, geoBlock, guidSeq, makeGeometryBlock as meshPackage, opts, rowOf, sameBytes, saveBytes, texBlock, treeBlock } from "./file-format/kit.ts";
 
 type Cartridge = ProjectFile;
 /** 打开、解锁（mint 给了就用它铸 GUID）。 */
@@ -46,7 +46,7 @@ class Rng {
 }
 
 /** 一块里某个实体的某种组件那一行；没有 = -1。 */
-function compRow(c: Cartridge, block: string, comp: string, guid: string): number {
+function compRow(c: Cartridge, block: BlockId, comp: string, guid: string): number {
   const e = rowOf(c, block, guid), t = c.table(block, comp), en = t.col("entity");
   for (let q = 0; q < t.end; q++) if (t.alive(q) && en[q] === e) return q;
   return -1;
@@ -153,19 +153,19 @@ type Edit =
 
 /** 照全部装进来的那一份（ref）挑具体的改动。 */
 function pickEdit(r: Rng, ref: Cartridge, w: World): Edit | null {
-  const live = (block: string): string[] => { const t = ref.table(block, "entity"), out: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q) && t.col("absent")[q] === 0) out.push(t.guid(q)); return out.sort(); };
-  const scenes = ref.blocks().filter((b) => b.kind === "tree").map((b) => b.id).sort();
+  const live = (block: BlockId): string[] => { const t = ref.table(block, "entity"), out: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q) && t.col("absent")[q] === 0) out.push(t.guid(q)); return out.sort(); };
+  const scenes = ref.blocks().filter((b) => b.kind === "tree").map((b) => b.owner!).sort();
   switch (r.int(8)) {
-    case 0: { const sc = r.pick(scenes), o = live(sc); return o.length ? { op: "pos", scene: sc, obj: r.pick(o), xyz: pos(r) } : null; }
+    case 0: { const sc = r.pick(scenes), o = live(treeBlock(sc)); return o.length ? { op: "pos", scene: sc, obj: r.pick(o), xyz: pos(r) } : null; }
     case 1: { const t = ref.table("common", "name"), e = t.col("entity"), gs: string[] = []; for (let q = 0; q < t.end; q++) if (t.alive(q)) gs.push(ref.table("common", "entity").guid(e[q])); return gs.length ? { op: "rename", guid: r.pick(gs.sort()), text: text(r) } : null; }
     case 2: return w.layers.length ? { op: "vis", layer: r.pick(w.layers), v: r.int(2) } : null;
     case 3: return w.geos.length ? { op: "geo", geo: r.pick(w.geos), bytes: meshPackage(1 + r.int(20), w.mats.filter(() => r.chance(0.5)), r.int(1000)) } : null;
     case 4: return w.texs.length ? { op: "tex", tex: r.pick(w.texs), bytes: Uint8Array.from({ length: 4 + r.int(40) }, () => r.int(256)) } : null;
     case 5: return { op: "addObj", scene: r.pick(scenes), seed: r.int(2 ** 31) };
     case 6: {
-      const sc = r.pick(scenes), par = ref.table(sc, "parent"), ent = ref.table(sc, "entity");
+      const sc = r.pick(scenes), par = ref.table(treeBlock(sc), "parent"), ent = ref.table(treeBlock(sc), "entity");
       const hasKids = new Set<string>(); for (let q = 0; q < par.end; q++) if (par.alive(q)) hasKids.add(ent.guid(par.col("parent")[q]));
-      const leaves = live(sc).filter((g) => !hasKids.has(g));
+      const leaves = live(treeBlock(sc)).filter((g) => !hasKids.has(g));
       return leaves.length ? { op: "delObj", scene: sc, obj: r.pick(leaves) } : null;
     }
     default: return { op: "addScene" };
@@ -176,7 +176,7 @@ function pickEdit(r: Rng, ref: Cartridge, w: World): Edit | null {
 async function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean, mint: () => string): Promise<string[]> {
   // 先把要用的块装进来（装载是异步的，不能在一步里面等）
   if (lazy) {
-    const want = d.op === "pos" || d.op === "addObj" || d.op === "delObj" ? d.scene : d.op === "geo" ? d.geo : d.op === "tex" ? d.tex : "common";
+    const want: BlockId = d.op === "pos" || d.op === "addObj" || d.op === "delObj" ? treeBlock(d.scene) : d.op === "geo" ? geoBlock(d.geo) : d.op === "tex" ? texBlock(d.tex) : "common";
     await c.load(want);
   }
   const need = (_id: string): void => {};
@@ -185,10 +185,10 @@ async function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean, mint: (
   switch (d.op) {
     case "pos": {
       need(d.scene);
-      const t = c.table(d.scene, "position"), e = t.col("entity"), row = rowOf(c, d.scene, d.obj);
+      const t = c.table(treeBlock(d.scene), "position"), e = t.col("entity"), row = rowOf(c, treeBlock(d.scene), d.obj);
       let q = -1; for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) q = i;
       if (q >= 0) t.set(s, "xyz", q, d.xyz); else t.addRow(s, { entity: row, xyz: d.xyz });
-      touched = [d.scene]; break;
+      touched = [treeBlock(d.scene)]; break;
     }
     case "rename": {
       need("common");
@@ -202,26 +202,26 @@ async function applyEdit(c: Cartridge, w: World, d: Edit, lazy: boolean, mint: (
       for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) t.set(s, "visible", i, d.v);
       touched = ["common"]; break;
     }
-    case "geo": need(d.geo); c.replaceGeometry(s, d.geo, d.bytes); touched = [d.geo]; break;
-    case "tex": need(d.tex); c.replaceTexture(s, d.tex, d.bytes); touched = [d.tex]; break;
+    case "geo": need(d.geo); c.replaceGeometry(s, d.geo, d.bytes); touched = [geoBlock(d.geo)]; break;
+    case "tex": need(d.tex); c.replaceTexture(s, d.tex, d.bytes); touched = [texBlock(d.tex)]; break;
     case "addObj": {
       need(d.scene);
-      const r = new Rng(d.seed), ent = c.table(d.scene, "entity"), objs: string[] = [];
+      const r = new Rng(d.seed), ent = c.table(treeBlock(d.scene), "entity"), objs: string[] = [];
       for (let q = 0; q < ent.end; q++) if (ent.alive(q) && ent.col("absent")[q] === 0) objs.push(ent.guid(q));
       objs.sort();
       const scenesInOrder = w.scenes;   // 只摆比自己早的场景（加出来的场景不算：它们不摆别人、也没人摆）
       const si = Math.max(0, scenesInOrder.indexOf(d.scene));
       addRandomObject(r, { ...w, c, scenes: scenesInOrder }, s, d.scene, si < 0 ? 0 : si, objs, mint);
-      touched = [d.scene]; break;
+      touched = [treeBlock(d.scene)]; break;
     }
     case "delObj": {
       need(d.scene);
-      const row = rowOf(c, d.scene, d.obj);
-      for (const t of c.doc.block(d.scene)!.tables.values()) { if (t.name === "entity") continue; const e = t.col("entity"); for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) t.deleteRow(s, i); }
-      c.table(d.scene, "entity").deleteRow(s, row);
-      touched = [d.scene]; break;
+      const row = rowOf(c, treeBlock(d.scene), d.obj);
+      for (const t of c.doc.block(treeBlock(d.scene))!.tables.values()) { if (t.name === "entity" || !t.columns.some((x) => x.name === "entity")) continue; /* 没有 entity 列的（带着的 carry 表）不挂实体 */ const e = t.col("entity"); for (let i = 0; i < t.end; i++) if (t.alive(i) && e[i] === row) t.deleteRow(s, i); }
+      c.table(treeBlock(d.scene), "entity").deleteRow(s, row);
+      touched = [treeBlock(d.scene)]; break;
     }
-    case "addScene": { need("common"); const g = c.addScene(s); touched = ["common", g]; break; }
+    case "addScene": { need("common"); const g = c.addScene(s); touched = ["common", treeBlock(g)]; break; }
   }
   s.commit();
   return touched;

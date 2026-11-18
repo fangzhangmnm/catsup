@@ -57,6 +57,26 @@ export type BlockKind = "common" | "tree" | "geometry" | "texture";
 /** 资源类的组件里，大块数据在另一个条目里的：file 那一格就是那个条目在工程文件里的路径（路径是数据）。 */
 export const BLOCK_OWNERS = Object.freeze({ scene: "tree", geometry: "geometry", texture: "texture" } as const);
 
+/**
+ * 块的身份 = 哪一种 + 谁的（施工单第四十节第 1 条；刀 5 甲，edited by Claude Opus 5.5 2026-11-17）：`<种类>:<所属那一行的 GUID>`。
+ * common 只有一份，就叫 common。一个 GUID 可以有好几种块（契约第四稿：一个定义既有几何又自成一块），所以身份里一定带种类；不用路径（路径是数据，会改）。
+ * 只在这里拼（blockId）、只在这里拆（blockOwner / blockKindOf）；别处不许自己切字符串。身份不写进文件，文件里照旧只有 common 的 file 那一格。
+ */
+export type BlockId = "common" | `${Exclude<BlockKind, "common">}:${string}`;
+export const COMMON_BLOCK = "common" as const satisfies BlockId;
+export function blockId(kind: Exclude<BlockKind, "common">, owner: string): BlockId { return `${kind}:${owner}`; }
+/** 这一块是谁的（所属那一行的 GUID）；common = null。不是块的身份的写法 = null。 */
+export function blockOwner(id: string): string | null {
+  const i = id.indexOf(":");
+  return id === COMMON_BLOCK || i < 0 ? null : id.slice(i + 1);
+}
+/** 这一块是哪一种；不是块的身份的写法 = null。 */
+export function blockKindOf(id: string): BlockKind | null {
+  if (id === COMMON_BLOCK) return "common";
+  const k = id.slice(0, Math.max(0, id.indexOf(":")));
+  return k === "tree" || k === "geometry" || k === "texture" ? k : null;
+}
+
 /** 新建的块默认的路径（只是默认；块的路径是 common 里 file 那一格的数据）。 */
 export function defaultBlockPath(kind: "tree" | "geometry" | "texture", guid: string, ext = "safetensors"): string {
   const dir = kind === "tree" ? "trees" : kind === "geometry" ? "geometry" : "textures";

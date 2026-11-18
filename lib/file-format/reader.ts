@@ -18,7 +18,7 @@
 // 本文件不 import lib/undo-tables（连 import type 也不许；守卫 test/file-format-guard.test.ts）。
 
 import { ZipReader, SourceReadError, headerSize, parseHeader, rawAt, tensorAt, type AnyDtype, type ByteSource, type Dtype, type SafeHeader, type Tensor, type ZipCodec } from "../binary-layout/index.ts";
-import { BLOCK_OWNERS, COMMON_PATH, CONTRACT, CONVENTIONS, MANIFEST_PATH, NAMES_FIRST, isDeskPath, isDerivedPath, type BlockKind } from "./paths.ts";
+import { BLOCK_OWNERS, COMMON_BLOCK, COMMON_PATH, CONTRACT, CONVENTIONS, MANIFEST_PATH, NAMES_FIRST, blockId, isDeskPath, isDerivedPath, type BlockId, type BlockKind } from "./paths.ts";
 import { BlockFormatError, arraySpec, exactI64, guidText } from "./table-arrays.ts";
 import { brokenPersonRefs, decodeTablesBlock, geometryCustomItems, geometryMine, personEntityRefs, type CustomItem, type DecodedBlock } from "./custom.ts";
 import { declaredCustom, isDeclaredCustom, isReservedTableArray } from "./names.ts";
@@ -36,8 +36,11 @@ export interface ReaderOptions {
 }
 
 export interface BlockInfo {
-  readonly id: string;
+  /** 块的身份 = 种类 + 谁的（paths.ts blockId；刀 5 甲）。 */
+  readonly id: BlockId;
   readonly kind: BlockKind;
+  /** 这一块是谁的：common 里所属那一行的 GUID；common 自己 = null。 */
+  readonly owner: string | null;
   readonly path: string;
   readonly loaded: boolean;
   /** 来源里有这一块（没装的块从这里读、存盘时从这里抄）。 */
@@ -72,7 +75,7 @@ export interface Taken {
 export interface UsersAnswer {
   /** false = 还有没装、也没读过名单的块：「不知道」，不是「没人用」（第 71 条）。 */
   readonly complete: boolean;
-  readonly users: readonly string[];
+  readonly users: readonly BlockId[];
 }
 
 export interface ScanStats { readonly blocks: number; readonly compressedRead: number; readonly inflated: number; readonly ms: number }
@@ -163,7 +166,7 @@ function readManifest(bytes: Uint8Array): ManifestKey[] {
 // ───────────── 只读的工程文件 ─────────────
 
 /** geo = 几何的块：common 里 geometry.kind 那一格（哪些名字是保留的跟着它）。 */
-interface FileBlock { readonly kind: Exclude<BlockKind, "common">; readonly path: string; readonly geo?: string }
+interface FileBlock { readonly kind: Exclude<BlockKind, "common">; readonly owner: string; readonly path: string; readonly geo?: string }
 
 /** 没装的块取头时第一次解多少：头一般比这短；整块比这短就整块一次解完（规模报数第二段甲）。 */
 const HEAD_GUESS = 4096;
@@ -175,7 +178,7 @@ export class ProjectReader {
   private readonly _manifest: Uint8Array;
   /** 来源里 common 的样子（块的名单、resolve 从这里来）。不交给 Doc（装 common 时重新解一份）。 */
   private readonly _common: DecodedBlock;
-  private readonly _fileBlocks = new Map<string, FileBlock>();
+  private readonly _fileBlocks = new Map<BlockId, FileBlock>();
   private readonly _index = new Map<string, string>();
   private readonly _desk: string[] = [];
   private readonly _derived: string[] = [];
@@ -183,14 +186,14 @@ export class ProjectReader {
   private readonly _unknownEntries: string[] = [];
   private readonly _manifestKeys: readonly ManifestKey[];
   /** 读过的块里人的东西（common 打开时就有）。 */
-  private readonly _customOf = new Map<string, readonly CustomItem[]>();
+  private readonly _customOf = new Map<BlockId, readonly CustomItem[]>();
   /** 看过、结构读不懂的块。 */
-  private readonly _unreadable = new Set<string>();
-  private readonly _scanned = new Map<string, BlockLinks>();
+  private readonly _unreadable = new Set<BlockId>();
+  private readonly _scanned = new Map<BlockId, BlockLinks>();
   private _commonLinks: BlockLinks | null = null;
   /** 查过规矩的块 → 查出来的毛病（空 = 没毛病）。 */
-  private readonly _checked = new Map<string, readonly ContractIssue[]>();
-  private readonly _checking = new Map<string, Promise<Uint8Array>>();
+  private readonly _checked = new Map<BlockId, readonly ContractIssue[]>();
+  private readonly _checking = new Map<BlockId, Promise<Uint8Array>>();
   private readonly _issues: ContractIssue[] = [];
   private readonly _listeners = new Set<(e: FileEvent) => void>();
   private _checkInflated = 0;
@@ -206,7 +209,10 @@ export class ProjectReader {
     this._customOf.set("common", brokenPersonRefs(common.items, v, personEntityRefs(common.decls), (g) => this.resolve(g)));
     for (const comp of ["scene", "geometry", "texture"] as const) {
       const ent = v.num(comp, "entity");
-      for (const r of v.rows(comp)) this._fileBlocks.set(v.guid(ent[r]), { kind: BLOCK_OWNERS[comp], path: v.text(comp, "file", r), ...(comp === "geometry" ? { geo: v.text(comp, "kind", r) } : {}) });
+      for (const r of v.rows(comp)) {
+        const owner = v.guid(ent[r]), kind = BLOCK_OWNERS[comp];
+        this._fileBlocks.set(blockId(kind, owner), { kind, owner, path: v.text(comp, "file", r), ...(comp === "geometry" ? { geo: v.text(comp, "kind", r) } : {}) });
+      }
     }
     const known = new Set([MANIFEST_PATH, COMMON_PATH, ...[...this._fileBlocks.values()].map((b) => b.path)]);
     for (const e of zip.entries()) {
@@ -246,18 +252,18 @@ export class ProjectReader {
 
   /** 来源里有哪些块（common + 每个带 file 的资源）。 */
   blocks(): BlockInfo[] {
-    const out: BlockInfo[] = [{ id: "common", kind: "common", path: COMMON_PATH, loaded: false, inFile: true }];
-    for (const [id, b] of this._fileBlocks) out.push({ id, kind: b.kind, path: b.path, loaded: false, inFile: this._zip.has(b.path) });
+    const out: BlockInfo[] = [{ id: COMMON_BLOCK, kind: "common", owner: null, path: COMMON_PATH, loaded: false, inFile: true }];
+    for (const [id, b] of this._fileBlocks) out.push({ id, kind: b.kind, owner: b.owner, path: b.path, loaded: false, inFile: this._zip.has(b.path) });
     return out;
   }
-  block(id: string): BlockInfo {
-    if (id === "common") return { id, kind: "common", path: COMMON_PATH, loaded: false, inFile: true };
+  block(id: BlockId): BlockInfo {
+    if (id === COMMON_BLOCK) return { id, kind: "common", owner: null, path: COMMON_PATH, loaded: false, inFile: true };
     const b = this._fileBlocks.get(id);
     if (!b) throw new FileFormatError(`no block ${id} (blocks are common and the resources with a file)`);
-    return { id, kind: b.kind, path: b.path, loaded: false, inFile: this._zip.has(b.path) };
+    return { id, kind: b.kind, owner: b.owner, path: b.path, loaded: false, inFile: this._zip.has(b.path) };
   }
   /** 那一块的条目的戳 "z:<crc>:<长度>"（zip 目录里的，不读数据）。条目不在 = BlockMissingError。 */
-  stamp(id: string): Token { const e = this._zip.info(this._pathOf(id)); return stampOf(e.crc32, e.size); }
+  stamp(id: BlockId): Token { const e = this._zip.info(this._pathOf(id)); return stampOf(e.crc32, e.size); }
 
   /**
    * 人的东西的名单（第三十七节第 15 条）：清单里不认识的键、不认识的条目、读过的块里的（common 打开时读过；树、几何第一次被取数时读）。
@@ -296,7 +302,7 @@ export class ProjectReader {
   // ───────────── 目录、只读地取 ─────────────
 
   /** 一块里有哪些数组、各多大、归谁。只解开头（第 70 条）。不查规矩。 */
-  async directory(id: string): Promise<Directory> {
+  async directory(id: BlockId): Promise<Directory> {
     const b = this.block(id);
     if (b.kind === "texture") throw new FileFormatError(`block ${id} is a texture (${b.path}), not a set of arrays`);
     const { header } = await this._head(id);
@@ -307,7 +313,7 @@ export class ProjectReader {
    * 点名取一块的几个数组（拷贝）。没有这个数组 = 抛（第 68 条）。
    * 第一次取一块（common 以外）= 整块读一遍、查规矩（第二十八节第 2 条），从读到的那一份里给；之后只解到最后一个点了名的数组为止。
    */
-  async take(id: string, names: readonly string[]): Promise<Map<string, Taken>> {
+  async take(id: BlockId, names: readonly string[]): Promise<Map<string, Taken>> {
     const b = this.block(id);
     if (b.kind === "texture") throw new FileFormatError(`block ${id} is a texture (${b.path}), not a set of arrays`);
     const stamp = this.stamp(id);
@@ -319,7 +325,7 @@ export class ProjectReader {
   }
 
   /** 点名取一块里人的数组：原样的字节（拷贝），不解释、不铺省掉的（程序的名字用 take）。和 take 一样，第一次取一块整块读、查规矩。 */
-  async takeRaw(id: string, names: readonly string[]): Promise<Map<string, TakenRaw>> {
+  async takeRaw(id: BlockId, names: readonly string[]): Promise<Map<string, TakenRaw>> {
     const b = this.block(id);
     if (b.kind === "texture") throw new FileFormatError(`block ${id} is a texture (${b.path}), not a set of arrays`);
     const stamp = this.stamp(id);
@@ -336,7 +342,7 @@ export class ProjectReader {
   resolve(guid: string): string | null { return this._index.get(guid) ?? null; }
 
   /** 一块用到了外面的谁。没读过名单 = null。 */
-  linksOf(id: string): BlockLinks | null {
+  linksOf(id: BlockId): BlockLinks | null {
     const b = this.block(id);
     if (b.kind === "texture") return EMPTY_LINKS;
     if (b.kind === "common") return (this._commonLinks ??= blockLinks(decodedView(this._common.tables), "common", null));
@@ -349,7 +355,7 @@ export class ProjectReader {
   /** 谁在用这个 GUID（哪几块的名单里有它）。还有没读过的块 = complete false。 */
   usersOf(guid: string): UsersAnswer {
     let complete = true;
-    const users: string[] = [];
+    const users: BlockId[] = [];
     for (const b of this.blocks()) {
       const l = this.linksOf(b.id);
       if (!l) { complete = false; continue; }
@@ -379,10 +385,10 @@ export class ProjectReader {
   /** 不认识的条目。 */
   get _unknownEntryPaths(): readonly string[] { return this._unknownEntries; }
   /** 读过的块里人的东西（没读过 = undefined）。 */
-  _customItems(id: string): readonly CustomItem[] | undefined { return this._customOf.get(id); }
-  _isUnreadable(id: string): boolean { return this._unreadable.has(id); }
+  _customItems(id: BlockId): readonly CustomItem[] | undefined { return this._customOf.get(id); }
+  _isUnreadable(id: BlockId): boolean { return this._unreadable.has(id); }
   /** 看一块里人的东西（scanCustom 的一块）：树整块读、查；几何只解开头。 */
-  async _customScanOne(id: string): Promise<void> {
+  async _customScanOne(id: BlockId): Promise<void> {
     const b = this.block(id);
     if (this._customOf.has(id) || this._unreadable.has(id)) return;
     if (b.kind === "tree") { await this._checkOnce(id); return; }
@@ -391,36 +397,36 @@ export class ProjectReader {
     catch (e) { if (!(e instanceof FileFormatError)) throw e; this._unreadable.add(id); }
   }
   /** 几何的块的种类（common 里 geometry.kind）；不是几何 = null。 */
-  _geo(id: string): string | null { return this._fileBlocks.get(id)?.geo ?? null; }
+  _geo(id: BlockId): string | null { return this._fileBlocks.get(id)?.geo ?? null; }
   /** 这一块里哪些名字归程序。 */
-  _mineOf(id: string, h: SafeHeader): (name: string) => boolean {
+  _mineOf(id: BlockId, h: SafeHeader): (name: string) => boolean {
     return this.block(id).kind === "geometry" ? geometryMine(h, this._geo(id)) : tableMine(h);
   }
   /** 来源里有没有这一块的条目。 */
-  _has(id: string): boolean { if (id === "common") return true; const b = this._fileBlocks.get(id); return !!b && this._zip.has(b.path); }
+  _has(id: BlockId): boolean { if (id === COMMON_BLOCK) return true; const b = this._fileBlocks.get(id); return !!b && this._zip.has(b.path); }
   /** 来源里这一块的路径（按 GUID）。条目不在 = BlockMissingError。 */
-  _pathOf(id: string): string {
-    if (id === "common") return COMMON_PATH;
+  _pathOf(id: BlockId): string {
+    if (id === COMMON_BLOCK) return COMMON_PATH;
     const b = this._fileBlocks.get(id);
     if (!b) throw new FileFormatError(`no block ${id} in the source`);
     if (!this._zip.has(b.path)) throw new BlockMissingError(id, b.kind, b.path);
     return b.path;
   }
   /** 查过规矩的话，查出来的毛病；没查过 = undefined。 */
-  _issuesOf(id: string): readonly ContractIssue[] | undefined { return this._checked.get(id); }
+  _issuesOf(id: BlockId): readonly ContractIssue[] | undefined { return this._checked.get(id); }
   /** 整块读出来（不压的字节）；没查过规矩的顺便查、记着。 */
-  async _readChecked(id: string): Promise<Uint8Array> {
+  async _readChecked(id: BlockId): Promise<Uint8Array> {
     const whole = await this._checkOnce(id);
     return whole ?? this._readWhole(id);
   }
-  async _readWhole(id: string): Promise<Uint8Array> {
+  async _readWhole(id: BlockId): Promise<Uint8Array> {
     const path = this._pathOf(id);
     try { return await this._zip.read(path); } catch (e) { throw asFileError(e, `block ${id} (${path})`); }
   }
   /** 读过名单的话，这一块用到了谁。 */
-  _scannedLinks(id: string): BlockLinks | null { return this._scanned.get(id) ?? null; }
+  _scannedLinks(id: BlockId): BlockLinks | null { return this._scanned.get(id) ?? null; }
   /** 读这几块的名单（没读过的；common、贴图不读）。 */
-  async _scanIds(ids: readonly string[]): Promise<ScanStats> {
+  async _scanIds(ids: readonly BlockId[]): Promise<ScanStats> {
     const t0 = performance.now();
     const s0 = this.readStats();
     let n = 0;
@@ -441,7 +447,7 @@ export class ProjectReader {
    * 没查过规矩的块：整块读一遍、查、记着，返回读到的字节；查过了 = null。common 打开时查过。
    * 正在查（同一块同时被要两次，第 79 条）= 等那一次、拿它读到的那一份的拷贝（来源只读一次）；那一次出错 = 一样的错，再要能重来。
    */
-  private async _checkOnce(id: string): Promise<Uint8Array | null> {
+  private async _checkOnce(id: BlockId): Promise<Uint8Array | null> {
     if (this._checked.has(id)) return null;
     const going = this._checking.get(id);
     if (going) return (await going).slice();
@@ -449,17 +455,17 @@ export class ProjectReader {
     this._checking.set(id, p);
     return p;
   }
-  private async _checkWhole(id: string): Promise<Uint8Array> {
+  private async _checkWhole(id: BlockId): Promise<Uint8Array> {
     const b = this.block(id);
     const bytes = await this._readWhole(id);
     this._checkInflated += bytes.length;
     let issues: ContractIssue[] = [];
     if (b.kind === "tree") {
       try {
-        const dec = decodeTablesBlock(bytes, `tree ${id} (${b.path})`, this.stamp(id), id);
+        const dec = decodeTablesBlock(bytes, `${id} (${b.path})`, this.stamp(id), id);
         const dv = decodedView(dec.tables);
         this._customOf.set(id, brokenPersonRefs(dec.items, dv, personEntityRefs(dec.decls), (g) => this.resolve(g)));
-        issues = checkBlock(dv, { block: id, kind: "tree", sceneGuid: id, resolve: (g) => this.resolve(g) });
+        issues = checkBlock(dv, { block: id, kind: "tree", sceneGuid: this._fileBlocks.get(id)!.owner, resolve: (g) => this.resolve(g) });
       } catch (e) {
         if (!(e instanceof BlockFormatError)) throw e;
         this._unreadable.add(id);
@@ -472,7 +478,7 @@ export class ProjectReader {
     this._record(id, issues);
     return bytes;
   }
-  private _record(id: string, issues: readonly ContractIssue[]): void {
+  private _record(id: BlockId, issues: readonly ContractIssue[]): void {
     this._checked.set(id, issues);
     if (!issues.length) return;
     this._issues.push(...issues);
@@ -484,7 +490,7 @@ export class ProjectReader {
    * 一块的头：只解开头——先解 HEAD_GUESS 个字节（整块更小就整块），头更长再解到头的结尾；want 给了就再解到它点名的数组里最靠后的那个的结尾为止。
    * bytes = 解出来的那一段（从块的开头起）。
    */
-  async _head(id: string, want?: (h: SafeHeader) => readonly string[]): Promise<{ header: SafeHeader; bytes: Uint8Array }> {
+  async _head(id: BlockId, want?: (h: SafeHeader) => readonly string[]): Promise<{ header: SafeHeader; bytes: Uint8Array }> {
     const path = this._pathOf(id);
     const zip = this._zip;
     const size = zip.info(path).size;
@@ -504,9 +510,9 @@ export class ProjectReader {
   }
 
   /** 一棵树用到了外面的谁：只解开头的名单（place_tree.tree、entity.guid、entity.absent）。 */
-  private async _treeLinks(id: string): Promise<BlockLinks> {
+  private async _treeLinks(id: BlockId): Promise<BlockLinks> {
     const { header, bytes } = await this._head(id, () => NAMES_FIRST);
-    const what = `tree ${id}`;
+    const what: string = id;
     const col = (n: string): Tensor | null => {
       if (header.arrays.has(n)) return tensorAt(bytes, header, n);
       const m = header.meta[`omitted.${n}`];
@@ -522,19 +528,20 @@ export class ProjectReader {
     if (guids.dtype !== "U8" || guids.shape[1] !== 16) throw new FileFormatError(`${what}: entity.guid is not [rows, 16] U8`);
     if (absent && (absent.shape[0] ?? 0) !== rows) throw new FileFormatError(`${what}: entity.absent has ${absent.shape[0]} rows, entity.guid has ${rows}`);
     const g = (r: number): string => guidText(guids.data as Uint8Array, r * 16);
+    const self = this._fileBlocks.get(id)!.owner;
     // 占位的行 = 这一块用到了外面的谁（这棵树所属的场景不算）。编码时没人指着的占位行不写（第 56 条），所以规范的文件里和装进来数的一样。
-    for (let r = 0; r < rows; r++) if (absent && absent.data[r] === 1) { const x = g(r); if (x !== id) outgoing.add(x); }
+    for (let r = 0; r < rows; r++) if (absent && absent.data[r] === 1) { const x = g(r); if (x !== self) outgoing.add(x); }
     if (tree) for (let i = 0; i < tree.data.length; i++) {
       const r = Number(tree.data[i]);
       if (r < 0 || r >= rows) throw new FileFormatError(`${what}: place_tree.tree row ${i} points at entity row ${r}, which has ${rows} rows`);
       if (!absent || absent.data[r] !== 1) continue;
       const x = g(r);
-      if (x !== id) places.add(x);
+      if (x !== self) places.add(x);
     }
     return { outgoing, places };
   }
   /** 一份几何用到了外面的谁：它的 `<T>.guid` 数组（排在最前面，只解开头）。 */
-  private async _geometryLinks(id: string): Promise<BlockLinks> {
+  private async _geometryLinks(id: BlockId): Promise<BlockLinks> {
     const geo = this._geo(id);
     const { header, bytes } = await this._head(id, (h) => guidArraysOf(h, geo).map((a) => a.name));
     return guidLinks(header, bytes, geo);
