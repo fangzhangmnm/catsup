@@ -1771,7 +1771,10 @@ describe("明细（施工单第十八节）", () => {
     assert(!/\bawait\b/.test(src) && !/_readWhole|_readCodes|_codesToRead/.test(src), `save() must not wait before it takes the snapshot:\n${src}`);
     for (const k of ["_readCodes", "_codesToRead", "_slotIssues"]) assert(!(k in ProjectFile.prototype), `${k} is gone`);
     const planned = (ProjectFile.prototype as unknown as Record<string, () => unknown>)["_planSave"].toString();
-    assert(/_slotProblems\(/.test(planned), "the save-time check is the same _slotProblems the commit check uses");
+    assert(/_slotProblemsSinceSave\(/.test(planned), "save runs the save-time slot check");
+    // 存盘那一层和落定前查是同一个查法（_slotIssuesFor），只是点名不同（第 ④ 段 edited by Claude Opus 5.5 2026-11-18）
+    const proto = ProjectFile.prototype as unknown as Record<string, () => unknown>;
+    for (const k of ["_slotProblemsSinceSave", "_slotCommitCheck"]) assert(/_slotIssuesFor\(/.test(proto[k].toString()), `${k} checks through the same _slotIssuesFor`);
   });
 
   it("#118 锁着读到面上的代号找不到槽 → issues() 点名、装不进来；另存一份照样能存", async () => {
@@ -1787,6 +1790,37 @@ describe("明细（施工单第十八节）", () => {
     await throws(() => f.load(geoBlock(geo)), (e) => e instanceof ContractError && issueOn(e.issues, "slot-code-missing", geo), "loading it is refused");
     const copy = await saveBytes(f, { asCopy: true });
     assert(copy.bytes.length > 0, "a copy can still be saved");
+  });
+
+  // 第 ④ 段（施工单第二十六节、提案 8.5 第 11 条；edited by Claude Opus 5.5 2026-11-18）：落定前查槽只看这一步碰过的定义，从变动清单里挑。
+  it("#119 几何没装：一步里把槽挪给另一个定义（旧主人只在索引这一段的记录里）、改槽的代号，落定都拒；同一步改回去 = 过", async () => {
+    const B = await slotBase();
+    const c = await opened(B.bytes);
+    eq(c.isLoaded(geoBlock(B.geo)), false, "the geometry is not loaded");
+    const g2Row = rowOf(c, "common", B.g2);
+    refused(c, "move slot 1 to another definition", (s) => c.table("common", "material_slot").set(s, "entity", codeRow(c, B.geo, 1), g2Row), /slot-removed-unloaded: material_slot 1 was removed from this definition/);
+    refused(c, "renumber slot 1", (s) => c.table("common", "material_slot").set(s, "code", codeRow(c, B.geo, 1), 9), /slot-removed-unloaded: material_slot 1 was removed/);
+    step(c, "move it away and back", (s) => {
+      const t = c.table("common", "material_slot"), r = codeRow(c, B.geo, 1), home = t.col("entity")[r];
+      t.set(s, "entity", r, g2Row);
+      t.set(s, "entity", r, home);
+    });
+    eq(c.check().length, 0, JSON.stringify(c.check()));
+  });
+
+  it("#120 一步里只改了和槽无关的（材质的名字）：落定前查一个定义的槽都不翻、一块几何的代号都不数；存盘时照旧按块查", async () => {
+    const B = await slotBase();
+    const c = await opened(B.bytes);
+    await c.load(geoBlock(B.geo));
+    const proto = ProjectFile.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+    const counted = ["_slotsLost", "_codesOf"] as const, seen: Record<string, number> = { _slotsLost: 0, _codesOf: 0 }, orig = counted.map((k) => proto[k]);
+    counted.forEach((k, i) => { proto[k] = function (this: unknown, ...a: unknown[]) { seen[k]++; return orig[i].apply(this, a); }; });
+    try {
+      step(c, "rename the material", (s) => { const t = c.table("common", "name"), e = t.col("entity"); for (let r = 0; r < t.end; r++) if (t.alive(r) && c.table("common", "entity").guid(e[r]) === B.mat) t.set(s, "text", r, "新名字"); });
+      eq(seen._slotsLost + seen._codesOf, 0, `the commit check walked slots: ${JSON.stringify(seen)}`);
+      await saveBytes(c);
+      assert(seen._slotsLost > 0 && seen._codesOf > 0, `the save-time check still looks at every definition common touches: ${JSON.stringify(seen)}`);
+    } finally { counted.forEach((k, i) => { proto[k] = orig[i]; }); }
   });
 });
 

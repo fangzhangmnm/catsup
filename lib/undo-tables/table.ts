@@ -323,6 +323,9 @@ export interface LoadColumn {
   readonly grid?: Grid;
 }
 
+/** 「这一段碰过的」记录换段时留多大（Int32 个数；两个数一条）：超过的放掉。4096 = 16 KB，2048 条。 */
+const IX_LOG_KEEP = 4096;
+
 export class Table {
   readonly decl: TableDecl;
   readonly name: string;
@@ -906,6 +909,11 @@ export class Table {
     const e = this._host._ixEpoch;
     if (this._ixEpochSeen !== e) { this._ixEpochSeen = e; this._ixLogLen = 0; this._host._noteIx(this); }
   }
+  /** @internal 换段（Doc._newIxEpoch）：上一段的记录超过门槛就放掉，不超的留着下一段接着用（第 ④ 段）。 */
+  _ixRelease(): void {
+    if (this._ixLog.length > IX_LOG_KEEP) this._ixLog = new Int32Array(0);
+    this._ixLogLen = 0;
+  }
   private _ixNote(r: number, id: number): void {
     if (this.block._ixQuiet) return;
     this._ixTouch();
@@ -914,8 +922,12 @@ export class Table {
     this._ixLog[n++] = r; this._ixLog[n++] = id;
     this._ixLogLen = n;
   }
-  /** @internal 这一段碰过的（被指着的行，栏名）；落定前查用。 */
-  _ixTouched(): { row: number; table: string; column: string }[] {
+  /**
+   * 这一段（开一步或上一次退回之后；撤销、重做各是一段）里「谁指着它」变过的行：每一处引用格换了指着谁（写、加行、删行、对调），
+   * 旧的、新的两头各一条（被指着的行、哪张表、哪一栏）。同一行可以出现几次。代价 = 这一段碰过的引用格。
+   * 落定前查要它找换了主人的那几行的旧主人（提案 8.3、8.5 第 11 条；第 ④ 段 edited by Claude Opus 5.5 2026-11-18：以前叫 _ixTouched、没人用）。
+   */
+  referrersChanged(): { row: number; table: string; column: string }[] {
     if (this._ixEpochSeen !== this._host._ixEpoch) return [];
     const out: { row: number; table: string; column: string }[] = [];
     for (let i = 0; i < this._ixLogLen; i += 2) { const id = this._ixLog[i + 1]; out.push({ row: this._ixLog[i], table: this._ixSrc[id].name, column: this._ixCols[id].name }); }

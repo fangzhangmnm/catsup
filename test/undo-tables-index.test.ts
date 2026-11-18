@@ -259,3 +259,78 @@ describe("lib/undo-tables · 索引 · 空了的组回空位链", () => {
     clean(d, "after flip-flop");
   });
 });
+
+// 第 ④ 段（施工单第二十六节 QI-3、第二十九节；edited by Claude Opus 5.5 2026-11-18）
+describe("lib/undo-tables · 落定前查拿到的变动清单（QI-3）、这一段碰过的记录", () => {
+  it("交给落定前查的就是随后发布的那一份；查的时候问 referrersChanged 得到新旧两头", () => {
+    let handed: unknown = null, seenChanged = "";
+    const d = new Doc({
+      devChecks: true,
+      commitCheck: (_bs, ch) => {
+        const hit = [...ch.tables].find(([t]) => t.name === "prop");
+        if (!hit) return [];   // 建块那一步：整块是新来的，它的表不进清单
+        handed = ch.tables;
+        const [, tc] = hit;
+        const E = [...ch.tables.keys()][0].block.tables.get("entity")!;
+        seenChanged = `${tc.rows.join()}|${E.referrersChanged().map((x) => `${x.row}:${x.table}.${x.column}`).sort().join()}`;
+        return [];
+      },
+    });
+    let s = d.begin({ name: "build" });
+    const p = d.addBlock(s, "b", "x", DECLS);
+    const { E, PR } = tables(p);
+    const e0 = E.addRow(s, { guid: G(1) }), e1 = E.addRow(s, { guid: G(2) });
+    PR.addRow(s, { entity: e0, v: 1 });
+    s.commit();
+    s = d.begin({ name: "repoint" });
+    PR.set(s, "entity", 0, e1);
+    const ch = s.commit();
+    assert(handed === ch.tables, "the published list is the one the check was handed (not built a second time)");
+    eq(seenChanged, `0|${e0}:prop.entity,${e1}:prop.entity`, "the row that changed, and both the old and the new owner");
+    eq(E.referrersChanged().length, 0, "after the commit the segment is over");
+    clean(d, "after");
+  });
+
+  it("落定前查改了变动清单 = 开发模式当场抛（它是随后要发布的那一份）；不改照常", () => {
+    for (const bad of [true, false]) {
+      const d = new Doc({ devChecks: true, commitCheck: (_bs, ch) => { if (bad) for (const tc of ch.tables.values()) (tc.rows as Int32Array).fill(7); return []; } });
+      let s = d.begin({ name: "build" });
+      const p = d.addBlock(s, "b", "x", DECLS);
+      const { E, PR } = tables(p);
+      const e0 = E.addRow(s, { guid: G(1) });
+      PR.addRow(s, { entity: e0, v: 1 }); PR.addRow(s, { entity: e0, v: 2 });
+      s.commit();
+      s = d.begin({ name: "edit" });
+      PR.set(s, "v", 0, 5);
+      if (bad) { throwsLike(() => s.commit(), /commitCheck changed the change list/, "a check that writes the list"); s.cancel(); }
+      else eq([...s.commit().tables.values()].map((tc) => tc.rows.join()).join(), "0", "the list as computed");
+      clean(d, bad ? "bad" : "good");
+    }
+  });
+
+  it("一步里接很多格：落定之后那份大记录放掉（不攥到下一步）；小的留着下一段接着用；撤销、重做同样", () => {
+    let during = 0;
+    const d = new Doc({ devChecks: false, commitCheck: (bs) => { during = bs[0].tables.get("entity")!._ixLog.length; return []; } });
+    let s = d.begin({ name: "build" });
+    const p = d.addBlock(s, "b", "x", DECLS);
+    const { E, PR } = tables(p);
+    const e0 = E.addRow(s, { guid: G(1) });
+    s.commit();
+    const small = E._ixLog.length;
+    assert(small <= 4096, `a small step keeps its small array: ${small}`);
+    s = d.begin({ name: "many" });
+    for (let i = 0; i < 20000; i++) PR.addRow(s, { entity: e0, v: i });
+    s.commit();
+    assert(during >= 40000, `while checking, the record holds the step: ${during}`);
+    eq(E._ixLog.length, 0, "after the commit the big array is gone");
+    assert(!!d.timeline.undo(), "undo");
+    eq(E._ixLog.length, 0, "undo of a big step: released when the flip ends");
+    assert(!!d.timeline.redo(), "redo");
+    eq(E._ixLog.length, 0, "redo too");
+    s = d.begin({ name: "many again, cancelled" });
+    for (let i = 0; i < 20000; i++) PR.addRow(s, { entity: e0, v: i });
+    s.cancel();
+    eq(E._ixLog.length, 0, "cancel too");
+    clean(d, "after");
+  });
+});

@@ -35,6 +35,11 @@
 // 索引（施工单第二十六节；表那一边在 table.ts）：Doc 只管三件。① 分段：开一步、退回一次、每次撤销 / 重做各换一段（_ixEpoch），表按段清
 // 「这一段碰过的（被指着的行，栏）」。② 落定前查：这一步里两行活着的写着同一个身份 = 拒（why = "dup-guid"；只看这一段动过身份的表）。
 // ③ 和笨办法比：selfCheck() 整份比；开发模式装载完整块比、每一步结束（落定、取消、退回、撤销、重做）只比这一段碰过的行。正式运行不比。
+// 第 ④ 段（施工单第二十六节 QI-3、第二十九节；edited by Claude Opus 5.5 2026-11-18）：
+// · 落定时变动清单先算一次，交给上层的落定前查；落定成了就发这一份（表的那部分是同一个对象，记号是封步之后才定的、加在外面），不再算第二遍。
+//   查的人只看不改：开发模式查之前、查之后各算一个指纹比，变了 = 程序的毛病，抛。
+// · 换段时（开一步、退回、撤销、重做，还有落定、取消收尾时），上一段「碰过的」记录超过门槛的放掉
+//   （一步接了很多格之后不一直攥着那份大数组；表那一边 Table._ixRelease）。
 
 import { Workpiece, WriteRefusedError, type CollectorComponent, type WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
 import { HostedSteps } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
@@ -62,8 +67,9 @@ export interface DocOptions {
   /**
    * 上层的落定前查（施工单第三十九节第 5 处）：这一步碰过的块（写过表的、新来的）交过去，返回的毛病和这里自己查的一起拒（why = "host"）。
    * 只在这里自己查的都过了之后才问。只看、不改表；抛 = 上层自己的毛病。不给 = 不查。
+   * changes（第二十六节 QI-3）= 这一步的变动清单，落定成了随后发布的就是这一份（tokens、docToken 封步之后才有，这里是空的）。只看、不许改。
    */
-  readonly commitCheck?: (blocks: readonly Block[]) => readonly CommitProblem[];
+  readonly commitCheck?: (blocks: readonly Block[], changes: Changes) => readonly CommitProblem[];
 }
 
 export interface CommitProblem {
@@ -492,7 +498,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   }
   /** @internal */ _noteTouch(v: TouchView): void { this._touches.push(v); }
   /** @internal 这一段第一次动这张表的索引（表自己按段去重）。 */ _noteIx(t: Table): void { this._ixTables.push(t); }
-  private _newIxEpoch(): void { this._ixEpoch++; this._ixTables = []; }
+  private _newIxEpoch(): void { for (const t of this._ixTables) t._ixRelease(); this._ixEpoch++; this._ixTables = []; }
   /** 开发模式每一步结束：这一段碰过的行，索引和表对得上（只看碰过的，代价跟着它走）。 */
   private _devIndexCheck(when: string): void {
     const out: Issue[] = [];
@@ -555,6 +561,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     const ch = this._segmentChanges("cancel", true);
     this._rollback();
     if (this._devChecks) this._devIndexCheck("cancel");
+    this._newIxEpoch();
     this._restoreTokens();
     step._token.cancel();
     step._state = "closed";
@@ -567,10 +574,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** @internal */
   _commit(step: Step<H>, opts?: { counts?: boolean; label?: string; hostAfter?: H }): Changes {
     this._mustOpen(step, "commit");
-    const problems = this._commitProblems();
+    // 变动清单只算这一次：落定前查看它，落定成了发它（第 ④ 段）
+    const base = this._segmentChanges("commit", false);
+    const problems = this._commitProblems(base);
     if (problems.length) { step._state = "refused"; throw new CommitRefusedError(problems); }
     if (this._devChecks) this._devCompare("commit", true);
-    const base = this._segmentChanges("commit", false);
     const label = opts?.label ?? step.command.name;
     const rec = this._seal(!!opts?.counts);
     // 记号在交给内核之前定好（定的时候把另一边记进记录）。内核封步不会失败到半截：它抛 = 程序自己的毛病。
@@ -592,13 +600,14 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     step._state = "closed";
     this._open = null;
     if (this._devChecks) { this._devIndexCheck("commit"); this._devRefresh(); }
+    this._newIxEpoch();   // 这一步完了，「这一段碰过的」没人再读：超过门槛的这就放掉，不攥到下一步（第 ④ 段）
     const ch: Changes = { ...base, tokens, docToken: after !== before ? { from: before, to: after } : null };
     this._publish(ch);
     return ch;
   }
 
   /** 落定前查：这一步死掉的行没人指着（第十二节第 1 条）；经成批改写过的格不是 NaN（第 5 条）。代价只随这一步碰过的涨。 */
-  private _commitProblems(): CommitProblem[] {
+  private _commitProblems(changes: Changes): CommitProblem[] {
     const g = this._gen, out: CommitProblem[] = [];
     for (const t of this._tablesThisGen()) {
       if (t._bornGen === g) continue;
@@ -635,7 +644,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
       const blocks = new Set<Block>();
       for (const t of this._tablesThisGen()) if (t.block._live) blocks.add(t.block);
       for (const p of this._genCame) blocks.add(p);
-      if (blocks.size) for (const x of this._hostCheck([...blocks])) out.push({ ...x, why: "host" });
+      if (blocks.size) {
+        const fp = this._devChecks ? changesPrint(changes) : "";
+        for (const x of this._hostCheck([...blocks], changes)) out.push({ ...x, why: "host" });
+        if (this._devChecks && changesPrint(changes) !== fp) throw new Error("commitCheck changed the change list it was handed; it is to be read, not written (it is the one published after the commit)");
+      }
     }
     return out;
   }
@@ -756,11 +769,13 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     catch (e) {
       if (e instanceof FlipRolledBack) {
         if (this._devChecks) { this._devCompare(`${dir} rolled back`, false); this._devIndexCheck(`${dir} rolled back`); }
+        this._newIxEpoch();
         throw new StepFlipError(dir, e.inner);
       }
       throw e;
     } finally { this._flipDir = null; }
     if (this._devChecks) this._devIndexCheck(dir);
+    this._newIxEpoch();   // 翻完了，这一段的记录没人再读（第 ④ 段）
     const ch = this._flipChanges ?? emptyChanges(dir);
     this._flipChanges = null;
     return ch;
@@ -921,4 +936,12 @@ function recordBytes(rec: TablesRecord): number {
     if (tr.cols) for (const c of tr.cols) if (!tr.table._cols.includes(c)) sum += c.data ? c.data.byteLength : (c.vals ? valsBytes(c.vals) : 0);
   }
   return sum;
+}
+
+/** 变动清单的指纹（开发模式比「落定前查有没有改它」用；代价随清单的大小）。 */
+function changesPrint(c: Changes): string {
+  const out: string[] = [c.why];
+  for (const [t, tc] of c.tables) out.push(`${t.block.id}/${t.name}:${tc.rows.join()}|${tc.added.join()}|${tc.removed.join()}|${tc.columns.join()}|${tc.columnsAdded.join()}|${tc.columnsRemoved.join()}`);
+  out.push(c.blocksAdded.map((b) => b.id).join(), c.blocksRemoved.map((b) => b.id).join(), String(c.tokens.length), String(c.docToken !== null));
+  return out.join("\n");
 }
