@@ -6,8 +6,8 @@ export type { CellValue, ColumnDecl, ColumnType, Grid, TableDecl } from "./decl.
 export { checkColumnDecl, checkBlockDecls, checkTableDecl, gridProblem } from "./decl.ts";
 export type { Token } from "./token.ts";
 export { LockedError, mintToken } from "./token.ts";
-export type { Guid, Issue, LoadColumn, Numbers } from "./table.ts";
-export { Block, Table, TouchView } from "./table.ts";
+export type { Guid, Issue, LoadColumn, Numbers, RefGroup } from "./table.ts";
+export { Block, DuplicateGuidError, Table, TouchView } from "./table.ts";
 export type { Command, CommitProblem, DocOptions, LoadTable } from "./doc.ts";
 export { CommitRefusedError, Doc, LoadRejectedError, Step, WORKBENCH_KIND, WriteRefusedError } from "./doc.ts";
 export type { Changes, TableChanges, TokenChange } from "./changes.ts";

@@ -31,6 +31,10 @@
 //   每次问都铸一个新的（内容在变）；改过了 = 现在的 ≠ markSaved 记下的。装载一块不是改动，记号不动。
 // · 修改锁（家族标准；施工单第二十一节第 2 条）：只有 Doc 一处回答。锁着时写工件的表、加删换工件的块 = 那一下抛 LockedError，表没动、这一步照旧开着；
 //   撤销、重做翻到碰了工件的步 = LockedError、游标不动。工作台的块照常。装载（loadBlock）不在这里拦：拦不拦归上层（ProjectFile 打开时锁着也要装 common）。
+//
+// 索引（施工单第二十六节；表那一边在 table.ts）：Doc 只管三件。① 分段：开一步、退回一次、每次撤销 / 重做各换一段（_ixEpoch），表按段清
+// 「这一段碰过的（被指着的行，栏）」。② 落定前查：这一步里两行活着的写着同一个身份 = 拒（why = "dup-guid"；只看这一段动过身份的表）。
+// ③ 和笨办法比：selfCheck() 整份比；开发模式装载完整块比、每一步结束（落定、取消、退回、撤销、重做）只比这一段碰过的行。正式运行不比。
 
 import { Workpiece, WriteRefusedError, type CollectorComponent, type WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
 import { HostedSteps } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
@@ -67,7 +71,8 @@ export interface CommitProblem {
   readonly table: string;
   readonly row: number;
   /** host = 上层的落定前查（DocOptions.commitCheck）报的；它的话在 detail 里。 */
-  readonly why: "still-referenced" | "nan" | "has-but-value" | "host";
+  /** dup-guid = 这一步里两行活着的写着同一个身份（施工单第二十六节 QI-2）。 */
+  readonly why: "still-referenced" | "nan" | "has-but-value" | "dup-guid" | "host";
   readonly column?: string;
   readonly detail?: string;
 }
@@ -192,6 +197,9 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   private _bytesShadow = new WeakMap<Block, Uint8Array>();
   private _flipDir: "undo" | "redo" | null = null;
   private _flipChanges: Changes | null = null;
+  /** @internal 索引的一段（见文件头）。 */ _ixEpoch = 1;
+  /** 这一段索引动过的表。 */
+  private _ixTables: Table[] = [];
 
   constructor(opts: DocOptions) {
     this._devChecks = !!opts.devChecks;
@@ -294,6 +302,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     const issues: Issue[] = [];
     blockSelfCheck(p, issues);
     if (issues.length) throw new LoadRejectedError(id, issues);
+    if (this._devChecks) {   // QI-4：只在开发模式比（装出来的索引和从头数的不一样 = 程序的毛病，不是文件的）
+      const ix: Issue[] = [];
+      blockIndexCheck(p, ix);
+      if (ix.length) throw new Error(`block ${id}: the index built at load disagrees with counting from scratch (a program bug, not the file): ${ix.slice(0, 3).map((i) => `${i.table}${i.row !== undefined ? ` row ${i.row}` : ""}: ${i.detail}`).join("; ")}`);
+    }
     return p;
   }
   /** 装载只有一份字节的块：同上，不是一步。token = 这份字节的戳。 */
@@ -478,10 +491,19 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     this._touchedTables.push(t);
   }
   /** @internal */ _noteTouch(v: TouchView): void { this._touches.push(v); }
+  /** @internal 这一段第一次动这张表的索引（表自己按段去重）。 */ _noteIx(t: Table): void { this._ixTables.push(t); }
+  private _newIxEpoch(): void { this._ixEpoch++; this._ixTables = []; }
+  /** 开发模式每一步结束：这一段碰过的行，索引和表对得上（只看碰过的，代价跟着它走）。 */
+  private _devIndexCheck(when: string): void {
+    const out: Issue[] = [];
+    for (const t of this._ixTables) if (t.block._live) t._ixCheckTouched(out, false);
+    if (out.length) throw new Error(`ref index check (${when}): ${out.slice(0, 3).map((i) => `${i.block}/${i.table}${i.row !== undefined ? ` row ${i.row}` : ""}: ${i.detail}`).join("; ")}${out.length > 3 ? "; …" : ""}`);
+  }
   /** @internal */ _retire(t: Table, column: string, arr: Store): void { this._retired.push({ t, column, arr, copy: arr.slice() as Store }); }
 
   private _newGen(): void {
     this._gen++;
+    this._newIxEpoch();
     this._touchGen = this._gen;
     this._touchedTables = [];
     this._touches = [];
@@ -519,6 +541,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     this._mustOpen(step, "rewind");
     const ch = this._segmentChanges("rewind", true);
     this._rollback();
+    if (this._devChecks) this._devIndexCheck("rewind");
     this._restoreTokens();
     this._newGen();
     if (this._devChecks) this._devCompare("rewind", false);
@@ -531,6 +554,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     if (step._doc !== this || this._open !== step || step._state === "closed") throw new Error("cancel: the step is closed (committed or cancelled)");
     const ch = this._segmentChanges("cancel", true);
     this._rollback();
+    if (this._devChecks) this._devIndexCheck("cancel");
     this._restoreTokens();
     step._token.cancel();
     step._state = "closed";
@@ -567,7 +591,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     this._endSegment();
     step._state = "closed";
     this._open = null;
-    if (this._devChecks) this._devRefresh();
+    if (this._devChecks) { this._devIndexCheck("commit"); this._devRefresh(); }
     const ch: Changes = { ...base, tokens, docToken: after !== before ? { from: before, to: after } : null };
     this._publish(ch);
     return ch;
@@ -600,6 +624,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
         }
         for (let k = 0; k < w; k++) if (!Number.isFinite(d[r * w + k])) { out.push({ block: t.block.id, table: t.name, row: r, column: c.name, why: "nan" }); break; }
       }
+    }
+    // 同一个身份两行活着（施工单第二十六节 QI-2）：重了的只会是这一步碰过的，表上那份「重了的」平时是空的
+    for (const t of this._ixTables) {
+      if (!t.block._live) continue;
+      for (const d of t._dupGuidRows()) for (const r of d.rows) out.push({ block: t.block.id, table: t.name, row: r, column: "guid", why: "dup-guid", detail: `GUID ${d.guid} is on rows ${d.rows.join(", ")}` });
     }
     // 上层的（第三十九节第 5 处）：这一步碰过的块交过去，只在这里自己查的都过了之后
     if (this._hostCheck && !out.length) {
@@ -720,16 +749,18 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** @internal */
   _flip(dir: "undo" | "redo", run: () => void): Changes {
     if (this._devChecks) this._devCompare(dir, false);
+    this._newIxEpoch();
     this._flipDir = dir;
     this._flipChanges = null;
     try { run(); }
     catch (e) {
       if (e instanceof FlipRolledBack) {
-        if (this._devChecks) this._devCompare(`${dir} rolled back`, false);
+        if (this._devChecks) { this._devCompare(`${dir} rolled back`, false); this._devIndexCheck(`${dir} rolled back`); }
         throw new StepFlipError(dir, e.inner);
       }
       throw e;
     } finally { this._flipDir = null; }
+    if (this._devChecks) this._devIndexCheck(dir);
     const ch = this._flipChanges ?? emptyChanges(dir);
     this._flipChanges = null;
     return ch;
@@ -798,7 +829,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** 完整自检（开发和测试用；正式运行不在热路径上调）。 */
   selfCheck(): Issue[] {
     const out: Issue[] = [];
-    for (const p of this._blocks.values()) blockSelfCheck(p, out);
+    for (const p of this._blocks.values()) { blockSelfCheck(p, out); blockIndexCheck(p, out); }
     return out;
   }
 
@@ -826,6 +857,11 @@ function blockSelfCheck(p: Block, out: Issue[]): void {
   const counts = new Map<Table, Int32Array>();
   for (const t of p.tables.values()) t._countRefs(counts);
   for (const t of p.tables.values()) t._selfCheck(out, t._rc ? (counts.get(t) ?? new Int32Array(t._cap)) : null);
+}
+
+/** 一块的索引和笨办法从头数的比（提案 8.4；selfCheck、开发模式装载时用）。 */
+function blockIndexCheck(p: Block, out: Issue[]): void {
+  for (const t of p.tables.values()) { t._ixSelfCheck(out); t._gSelfCheck(out); }
 }
 
 function sameList(a: readonly Column[], b: readonly Column[]): boolean {

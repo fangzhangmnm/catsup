@@ -18,6 +18,13 @@
 //   「活着」变了（加行、删行）= 这张表每一列都算变了。可写的视图有效的期间，每次要记号都铸新的（经视图的写不走任何钩子）。
 // · 视图（第十四节红四）：拿了可写的视图之后，这张表只许经这个视图写；经别的路写了任何东西（加行、删行、单格写、设成没有、
 //   一次交一批值、加列、删列、再拿一个视图），之前交出去的视图全部失效。写之前查不过、当场抛的那一下没写，视图不失效。
+// · 索引（施工单第二十六节，提案 ai-docs/20261118-definition-graph-proposal.md 第八节）：三问 = rowOf（身份在第几行）、referrers（谁指着这一行，
+//   按栏分组）、referrersIn（只问一栏）。被指着的表每行一个头（_ixHead），挂一串组（组池 _ixPool：一组 = 某一栏里指着这一行的那几行）；
+//   组里的行用引用那一栏自己的前后链（Column.ixPrev / ixNext，节点就是源行号）。只有一个口子：_adjust（改「被几处指着」的同一处），
+//   写格、成批写、活着翻面、对调（撤销重做退回取消）、整栏加上拿掉都经过它；撤销记录里不多存东西。带 GUID 的表另有身份 → 行（_gMap），
+//   同一步里暂时两行同一个身份时多出来的记在 _gDup（平时是空的），rowOf 见到就抛。
+//   答案只跟表现在的样子有关，不跟怎么改出来的有关：组和行在问的时候排（表照块里的声明、栏照表里列的先后、行号从小到大）。
+//   自检拿一份笨办法从头数一遍来比（_ixSelfCheck / _gSelfCheck），不求快。edited by Claude Opus 5.5 2026-11-18
 // 本文件只 import ./decl.ts、./token.ts；和 doc.ts 之间只经 TablesHost 这个接口（不互相 import）。
 
 import { mintToken, type Token } from "./token.ts";
@@ -33,7 +40,7 @@ type Store = Float64Array | Int32Array | Uint8Array;
 
 /** 自检报的一条。code 是固定的英文短名，攻击清单按它预期。 */
 export interface Issue {
-  readonly code: "dangling-ref" | "ref-count" | "dup-guid" | "nan" | "range" | "has-but-value" | "bad-text" | "free-set" | "column-length";
+  readonly code: "dangling-ref" | "ref-count" | "dup-guid" | "nan" | "range" | "has-but-value" | "bad-text" | "free-set" | "column-length" | "ref-index" | "guid-index";
   readonly block: string;
   readonly table: string;
   readonly row?: number;
@@ -56,6 +63,29 @@ export interface TablesHost {
   _retire(t: Table, column: string, arr: Store): void;
   /** 记号：这一列（c = null：只是这张表的列表换了）写过了，还没铸新的。这一段第一次碰时 Doc 记下开始时的记号。 */
   _dirty(t: Table, c: Column | null): void;
+  /** 索引的一段（开一步、退回一次、每次撤销重做各换一个）：这一段里索引动过的表、碰过的（被指着的行，栏）按它清。 */
+  readonly _ixEpoch: number;
+  /** 这一段第一次动这张表的索引（反查的链或者身份 → 行）。 */
+  _noteIx(t: Table): void;
+}
+
+/** 第三问的一组：本块里 table.column 这一栏中指着这一行的行（行号从小到大）。 */
+export interface RefGroup {
+  readonly table: string;
+  readonly column: string;
+  readonly rows: readonly number[];
+}
+
+/** 同一步里暂时有两行活着的写着同一个身份时问 rowOf（落定会拒：why = "dup-guid"）。 */
+export class DuplicateGuidError extends Error {
+  readonly guid: string;
+  readonly rows: readonly number[];
+  constructor(table: string, guid: string, rows: readonly number[]) {
+    super(`table ${table}: GUID ${guid} is on ${rows.length} live rows (${rows.join(", ")}) in this step; the step cannot commit like this`);
+    this.name = "DuplicateGuidError";
+    this.guid = guid;
+    this.rows = rows;
+  }
 }
 
 const EMPTY_INTS: readonly number[] = Object.freeze([] as number[]);
@@ -104,6 +134,10 @@ export class Column {
   logNum: Store | null = null;
   logVals: unknown[] | null = null;
   logHas: Uint8Array | null = null;
+  // 索引（引用列才有）：在它指着的那张表的组池里是第几栏；同一组里的上一行、下一行（-1 = 没有）。这一栏第一次有值时才开，跟着 cap 长。
+  ixId = -1;
+  ixPrev: Int32Array | null = null;
+  ixNext: Int32Array | null = null;
 
   constructor(decl: ColumnDecl, bit: number, bornGen: number) {
     this.decl = decl;
@@ -139,9 +173,12 @@ export class Column {
       if (this.has) { h.set(this.has); old.push(this.has); }
       this.has = h;
     }
+    if (this.ixPrev) { const a = new Int32Array(cap), b = new Int32Array(cap); a.set(this.ixPrev); b.set(this.ixNext!); this.ixPrev = a; this.ixNext = b; }
     this.cap = cap;
     return old;
   }
+  /** 索引：这一栏第一次有值时开前后链。 */
+  ixAlloc(): void { if (!this.ixPrev) { this.ixPrev = new Int32Array(this.cap); this.ixNext = new Int32Array(this.cap); } }
 
   /** 把第 r 行现在的值记进这一代的日志。 */
   logPush(r: number): void {
@@ -222,6 +259,7 @@ export class Block {
   /** @internal */ _dirty = false;
   /** @internal */ _segTok: Token = "";
   /** @internal */ _listGen = 0;
+  /** @internal 装载时接链：不记进「这一段碰过的」（装载不是改动）。 */ _ixQuiet = false;
   /** 记号（同记号 ⇒ 同内容）。写过、还没铸 → 现在铸一个新的；这一块的表上有可写的视图开着时，每次都铸新的。存盘时「没变的块从来源抄」看它。 */
   get token(): Token {
     if (this._dirty) {
@@ -251,7 +289,7 @@ export class Block {
     checkBlockDecls(decls);
     this.bytes = null;
     const m = new Map<string, Table>();
-    for (const d of decls) m.set(d.name, new Table(d, this, host, bornGen));
+    for (const d of decls) { const t = new Table(d, this, host, bornGen); t._order = m.size; m.set(d.name, t); }
     this.tables = m;
     for (const t of m.values()) t._resolveRefs();
   }
@@ -261,11 +299,15 @@ export class Block {
     for (const t of this.tables.values()) for (const c of t._allColumns()) n += (c.data ? c.data.byteLength : 0) + (c.vals ? valsBytes(c.vals) : 0) + (c.has ? c.has.byteLength : 0);
     return n;
   }
-  /** @internal 装载完：每张被指着的表「被几处指着」从头数一遍，空位跟着定。 */
+  /**
+   * @internal 装载完：每个引用格逐格接进索引（和写的时候同一个口子 _adjust），顺带数出「被几处指着」、空位跟着定（提案 8.3「装载」）。
+   * 只给刚装好的块（被指着的数都还是 0）。edited by Claude Opus 5.5 2026-11-18
+   */
   _recountRefs(): void {
-    const counts = new Map<Table, Int32Array>();
-    for (const t of this.tables.values()) t._countRefs(counts);
-    for (const t of this.tables.values()) if (t._rc) t._setRc(counts.get(t) ?? new Int32Array(t._cap));
+    this._ixQuiet = true;
+    try {
+      for (const t of this.tables.values()) for (const c of t._refCols) for (let r = 0; r < t._cap; r++) { const x = t._contrib(c, r); if (x >= 0) t._adjust(c, r, -1, x); }
+    } finally { this._ixQuiet = false; }
   }
 }
 
@@ -294,6 +336,22 @@ export class Table {
   /** @internal */ _guidCol: Column | null = null;
   /** @internal */ _refCols: Column[] = [];
   /** @internal 被几处指着；只有被指着的表才有。 */ _rc: Int32Array | null = null;
+  /** @internal 在块里的声明先后（三问的答案按它排）。 */ _order = 0;
+  // 索引（被指着的表才有，和 _rc 同生同长）：每行一个头 = 第一个组（-1 = 没有）；组池一组 4 格 = 栏号、第一行、几行、同一行的下一组
+  // （空了的组：第 4 格 = 空位链的下一个）。栏号 = _ixCols 里的位置（这张表被哪些栏指着，只增：拿掉的栏撤销还会回来）。
+  /** @internal */ _ixHead: Int32Array | null = null;
+  /** @internal */ _ixPool: Int32Array | null = null;
+  /** @internal */ _ixPoolLen = 0;
+  /** @internal */ _ixFree = -1;
+  /** @internal */ _ixCols: Column[] = [];
+  /** @internal */ _ixSrc: Table[] = [];
+  // 这一段碰过的（被指着的行，栏号）：成对记，按 _host._ixEpoch 清（落定前查、开发模式每步对照用）。
+  /** @internal */ _ixEpochSeen = 0;
+  /** @internal */ _ixLog = new Int32Array(0);
+  /** @internal */ _ixLogLen = 0;
+  // 身份 → 行（带 GUID 的表才有）：活着的行一行一条；同一步里暂时重了的多出来那几行记在 _gDup（平时是空的）。
+  /** @internal */ _gMap: Map<string, number> | null = null;
+  /** @internal */ _gDup: Map<string, number[]> | null = null;
   // 空位：两层位图，1 = 空位（死了 ∧ 没人指着）。_freeHint = 下界（它前面的字都是 0）。
   private _free0 = new Uint32Array(0);
   private _free1 = new Uint32Array(0);
@@ -320,7 +378,7 @@ export class Table {
     this._aliveCol = new Column({ name: "alive", type: "bool" }, 0, bornGen);
     this._cols = allColumns(decl).map((d) => new Column(d, this._nextBit++, bornGen));
     this._maskWords = Math.max(1, Math.ceil(this._nextBit / 32));
-    if (decl.guid) this._guidCol = this._cols[0];
+    if (decl.guid) { this._guidCol = this._cols[0]; this._gMap = new Map(); }
     this._grow(MIN_CAP);
     this._rebuildIndex();
   }
@@ -334,6 +392,10 @@ export class Table {
     if (!t) throw new Error(`table ${this.name} column ${c.name}: ref ${c.decl.ref} is not a table of block ${this.block.id}`);
     c.target = t;
     if (!t._rc) t._rc = new Int32Array(t._cap);
+    if (!t._ixHead) t._ixHead = new Int32Array(t._cap).fill(-1);
+    c.ixId = t._ixCols.length;
+    t._ixCols.push(c);
+    t._ixSrc.push(this);
   }
   private _rebuildIndex(): void {
     this._byName.clear();
@@ -386,6 +448,50 @@ export class Table {
   /** 这一行现在被几处指着（活着、有值的 ref 格才算）。 */
   refCount(row: number): number { return this._rc && row >= 0 && row < this._cap ? this._rc[row] : 0; }
 
+  // ───────────── 三问（施工单第二十六节；提案 8.1）─────────────
+
+  /**
+   * 第一问：本表（带 GUID 的表）里写着这个 GUID 的那一行（活着的；占位行也是活着的行）。没有 = -1。
+   * 这一步里暂时有两行活着的写着同一个 GUID = 抛 DuplicateGuidError（落定会拒）。没有 GUID 的表 = 抛。
+   */
+  rowOf(guid: Guid): number {
+    if (!this._gMap) throw new Error(`table ${this.name} has no guid`);
+    const d = this._gDup?.get(guid);
+    if (d) throw new DuplicateGuidError(this.name, guid, [this._gMap.get(guid)!, ...d].sort((a, b) => a - b));
+    return this._gMap.get(guid) ?? -1;
+  }
+  /**
+   * 第三问：本块里谁指着这一行，按栏分组。只算活着、有值的格（和 refCount 同一个口径：各组行数加起来 = refCount(row)）。
+   * 先后：表照块里的声明先后、栏照表里列的先后、行号从小到大（问的时候排；答案只跟表现在的样子有关）。没人指着 = []。每次问都新开数组。
+   */
+  referrers(row: number): readonly RefGroup[] {
+    const head = this._ixHead;
+    if (!head || !(row >= 0 && row < this._cap)) return [];
+    const pool = this._ixPool!, found: { c: Column; src: Table; g: number }[] = [];
+    for (let g = head[row]; g >= 0; g = pool[g * 4 + 3]) found.push({ c: this._ixCols[pool[g * 4]], src: this._ixSrc[pool[g * 4]], g });
+    if (found.length > 1) found.sort((a, b) => a.src._order - b.src._order || a.src._cols.indexOf(a.c) - b.src._cols.indexOf(b.c));
+    return found.map((x) => ({ table: x.src.name, column: x.c.name, rows: this._ixRows(x.c, x.g) }));
+  }
+  /** 第三问只问一栏：本块 table.column（指着本表的引用列）里指着这一行的行，从小到大。不是这样的一栏 = 抛。 */
+  referrersIn(row: number, table: string, column: string): readonly number[] {
+    const src = this.block.tables.get(table);
+    if (!src) throw new Error(`block ${this.block.id} has no table ${String(table)}`);
+    const c = src._byName.get(column);
+    if (!c) throw new Error(`table ${table} has no column ${String(column)}`);
+    if (!c.isRef || c.target !== this) throw new Error(`table ${table} column ${column} does not point at ${this.name}`);
+    const head = this._ixHead;
+    if (!head || !(row >= 0 && row < this._cap)) return [];
+    const pool = this._ixPool!;
+    for (let g = head[row]; g >= 0; g = pool[g * 4 + 3]) if (pool[g * 4] === c.ixId) return this._ixRows(c, g);
+    return [];
+  }
+  private _ixRows(c: Column, g: number): number[] {
+    const pool = this._ixPool!, n = pool[g * 4 + 2], next = c.ixNext!, out = new Array<number>(n);
+    let r = pool[g * 4 + 1];
+    for (let i = 0; i < n; i++) { out[i] = r; r = next[r]; }
+    return n > 1 ? out.sort((a, b) => a - b) : out;
+  }
+
   private _mustCol(name: string): Column {
     const c = this._byName.get(name);
     if (!c) throw new Error(`table ${this.name} has no column ${String(name)}`);
@@ -434,6 +540,7 @@ export class Table {
     }
     const a = this._aliveCol.data!;
     for (let r = 0; r < n; r++) { a[r] = 1; this._setFree(r, false); }
+    if (this._gMap) { const gv = this._guidCol!.vals!; for (let r = 0; r < n; r++) this._gAdd(gv[r] as string, r); }
     this._count = n;
     this._end = n;
     this._aliveCol.tok = rowsToken;
@@ -442,13 +549,6 @@ export class Table {
       c.tok = g.token;
       if (g.grid) c.grid = Object.freeze({ unit: g.grid.unit, step: g.grid.step, bits: g.grid.bits });
     }
-  }
-  /** @internal 装载完：「被几处指着」换成从头数出来的那一份，空位跟着定。 */
-  _setRc(counted: Int32Array): void {
-    const rc = new Int32Array(this._cap);
-    rc.set(counted.subarray(0, this._cap));
-    this._rc = rc;
-    for (let r = 0; r < this._cap; r++) this._updFree(r);
   }
 
   // ───────────── 写（都要带着那一步）─────────────
@@ -535,7 +635,7 @@ export class Table {
       const d = c.data!;
       for (let k = 0; k < w; k++) d[r * w + k] = values[i * w + k];
       if (c.has) c.has[r] = 1;
-      if (c.isRef) this._adjust(c, b, this._contrib(c, r));
+      if (c.isRef) this._adjust(c, r, b, this._contrib(c, r));
     }
   }
 
@@ -726,17 +826,124 @@ export class Table {
 
   // ───────────── 写一格（API 和对调共用：被几处指着、空位、end、count 跟着改）─────────────
 
-  private _contrib(c: Column, r: number): number {
+  /** @internal 第 r 行这一格现在指着谁（这一栏拿掉了、这一行死着、这一格没有 = -1）。 */
+  _contrib(c: Column, r: number): number {
     if (!c.active) return -1;
     if (this._aliveCol.data![r] !== 1) return -1;
     if (c.has && c.has[r] !== 1) return -1;
     return c.data![r];
   }
-  private _adjust(c: Column, before: number, after: number): void {
+  /**
+   * @internal 唯一的口子（提案 8.3）：第 row 行的 c 那一格从指着 before 变成指着 after（-1 = 不指）。「被几处指着」和索引一起改。
+   * 写格、成批写、活着翻面、对调、整栏加上拿掉、装载都经过这里。edited by Claude Opus 5.5 2026-11-18
+   */
+  _adjust(c: Column, row: number, before: number, after: number): void {
     if (before === after) return;
     const t = c.target!;
-    if (before >= 0) t._rcAdd(before, -1);
-    if (after >= 0) t._rcAdd(after, 1);
+    if (before >= 0) { t._rcAdd(before, -1); t._ixUnlink(c, row, before); }
+    if (after >= 0) { t._rcAdd(after, 1); t._ixLink(c, row, after); }
+  }
+
+  // ───────────── 索引：接、拆（只从 _adjust 来）─────────────
+
+  /** @internal 被指着的表上：c 那一栏的第 src 行开始指着本表第 r 行。 */
+  _ixLink(c: Column, src: number, r: number): void {
+    if (r >= this._cap) return;   // 指到表外的垃圾值：和 _rcAdd 一样两头都不算，自检报 dangling-ref
+    const head = this._ixHead!, id = c.ixId;
+    let pool = this._ixPool, g = head[r];
+    while (g >= 0 && pool![g * 4] !== id) g = pool![g * 4 + 3];
+    if (g < 0) {
+      g = this._ixNewGroup(id);
+      pool = this._ixPool;
+      pool![g * 4 + 3] = head[r];
+      head[r] = g;
+    }
+    c.ixAlloc();
+    const prev = c.ixPrev!, next = c.ixNext!, f = pool![g * 4 + 1];
+    next[src] = f; prev[src] = -1;
+    if (f >= 0) prev[f] = src;
+    pool![g * 4 + 1] = src;
+    pool![g * 4 + 2]++;
+    this._ixNote(r, id);
+  }
+  /** @internal 被指着的表上：c 那一栏的第 src 行不再指着本表第 r 行。找不到它的组 = 索引已经坏了，抛（不悄悄补）。 */
+  _ixUnlink(c: Column, src: number, r: number): void {
+    if (r >= this._cap) return;
+    const head = this._ixHead!, pool = this._ixPool, id = c.ixId;
+    let pg = -1, g = head[r];
+    while (g >= 0 && pool![g * 4] !== id) { pg = g; g = pool![g * 4 + 3]; }
+    if (g < 0 || !c.ixNext) throw new Error(`ref index of ${this.block.id}/${this.name}: row ${r} has no group for column ${c.name} (unlinking row ${src}); the index is broken`);
+    const prev = c.ixPrev!, next = c.ixNext, p = prev[src], n = next[src];
+    if (p >= 0) next[p] = n; else pool![g * 4 + 1] = n;
+    if (n >= 0) prev[n] = p;
+    if (--pool![g * 4 + 2] === 0) {
+      if (pg >= 0) pool![pg * 4 + 3] = pool![g * 4 + 3]; else head[r] = pool![g * 4 + 3];
+      pool![g * 4] = -1; pool![g * 4 + 1] = -1;
+      pool![g * 4 + 3] = this._ixFree;
+      this._ixFree = g;
+    }
+    this._ixNote(r, id);
+  }
+  private _ixNewGroup(id: number): number {
+    let g = this._ixFree;
+    if (g >= 0) this._ixFree = this._ixPool![g * 4 + 3];
+    else {
+      g = this._ixPoolLen++;
+      if (!this._ixPool || g * 4 >= this._ixPool.length) {
+        const x = new Int32Array(Math.max(64, (this._ixPool ? this._ixPool.length : 0) * 2));
+        if (this._ixPool) x.set(this._ixPool);
+        this._ixPool = x;
+      }
+    }
+    const pool = this._ixPool!;
+    pool[g * 4] = id; pool[g * 4 + 1] = -1; pool[g * 4 + 2] = 0; pool[g * 4 + 3] = -1;
+    return g;
+  }
+  /** 这一段第一次动这张表的索引：告诉 Doc、清掉上一段碰过的。 */
+  private _ixTouch(): void {
+    const e = this._host._ixEpoch;
+    if (this._ixEpochSeen !== e) { this._ixEpochSeen = e; this._ixLogLen = 0; this._host._noteIx(this); }
+  }
+  private _ixNote(r: number, id: number): void {
+    if (this.block._ixQuiet) return;
+    this._ixTouch();
+    let n = this._ixLogLen;
+    if (n + 2 > this._ixLog.length) { const x = new Int32Array(Math.max(64, this._ixLog.length * 2)); x.set(this._ixLog); this._ixLog = x; }
+    this._ixLog[n++] = r; this._ixLog[n++] = id;
+    this._ixLogLen = n;
+  }
+  /** @internal 这一段碰过的（被指着的行，栏名）；落定前查用。 */
+  _ixTouched(): { row: number; table: string; column: string }[] {
+    if (this._ixEpochSeen !== this._host._ixEpoch) return [];
+    const out: { row: number; table: string; column: string }[] = [];
+    for (let i = 0; i < this._ixLogLen; i += 2) { const id = this._ixLog[i + 1]; out.push({ row: this._ixLog[i], table: this._ixSrc[id].name, column: this._ixCols[id].name }); }
+    return out;
+  }
+
+  // ───────────── 身份 → 行（只从活着翻面、身份那一格的写和对调来）─────────────
+
+  private _gAdd(g: string, r: number): void {
+    const m = this._gMap!, p = m.get(g);
+    if (p === undefined) m.set(g, r);
+    else {
+      if (!this._gDup) this._gDup = new Map();
+      const d = this._gDup.get(g);
+      if (d) d.push(r); else this._gDup.set(g, [r]);
+    }
+    if (!this.block._ixQuiet) this._ixTouch();
+  }
+  private _gDel(g: string, r: number): void {
+    const m = this._gMap!, d = this._gDup?.get(g);
+    if (m.get(g) === r) {
+      if (d) { m.set(g, d.pop()!); if (!d.length) this._gDup!.delete(g); }
+      else m.delete(g);
+    } else {
+      const i = d ? d.indexOf(r) : -1;
+      if (i < 0) throw new Error(`guid index of ${this.block.id}/${this.name}: row ${r} is not filed under ${g}; the index is broken`);
+      d!.splice(i, 1);
+      if (!d!.length) this._gDup!.delete(g);
+    }
+    if (!this.block._ixQuiet) this._ixTouch();
   }
   /** @internal */
   _rcAdd(r: number, d: number): void {
@@ -753,10 +960,11 @@ export class Table {
   }
   private _postRow(r: number): void {
     const rc = this._refCols, s = this._scratch;
-    for (let i = 0; i < rc.length; i++) this._adjust(rc[i], s[i], this._contrib(rc[i], r));
+    for (let i = 0; i < rc.length; i++) this._adjust(rc[i], r, s[i], this._contrib(rc[i], r));
   }
   private _aliveBook(r: number, was: number, now: number): void {
     if (was === now) return;
+    if (this._gMap && (was === 1) !== (now === 1)) { const g = this._guidCol!.vals![r] as string; if (now === 1) this._gAdd(g, r); else this._gDel(g, r); }
     this._count += now - was;
     if (now) { if (r >= this._end) this._end = r + 1; }
     else if (r === this._end - 1) this._endDirty = true;
@@ -773,8 +981,11 @@ export class Table {
   /** 写一格（已经扣过、查过）。 */
   private _writeCell(c: Column, r: number, n: Norm): void {
     const b = c.isRef ? this._contrib(c, r) : -1;
+    const gk = c === this._guidCol && this._aliveCol.data![r] === 1;
+    if (gk) this._gDel(c.vals![r] as string, r);
     this._store(c, r, n);
-    if (c.isRef) this._adjust(c, b, this._contrib(c, r));
+    if (gk) this._gAdd(c.vals![r] as string, r);
+    if (c.isRef) this._adjust(c, r, b, this._contrib(c, r));
   }
   private _store(c: Column, r: number, n: Norm): void {
     if (c.numeric) { const w = c.width, d = c.data!; for (let k = 0; k < w; k++) d[r * w + k] = n.num![k]; }
@@ -789,19 +1000,22 @@ export class Table {
   _swapCells(c: Column, rows: Int32Array, num: Store | null, vals: unknown[] | null, has: Uint8Array | null, n: number): void {
     if (c.cap < this._cap && c.active) c.ensure(this._cap);
     const isAlive = c === this._aliveCol;   // 记号不在这里动：退回 / 取消由 Doc 换回开始时的，撤销 / 重做和记录里的一起对调
+    const isGuid = c === this._guidCol;
     const w = c.width;
     for (let i = 0; i < n; i++) {
       const r = rows[i];
-      let b = -1, was = 0;
+      let b = -1, was = 0, gk = false;
       if (isAlive) { this._preRow(r); was = c.data![r]; }
       else if (c.isRef) b = this._contrib(c, r);
+      else if (isGuid && this._aliveCol.data![r] === 1) { gk = true; this._gDel(c.vals![r] as string, r); }
       if (c.numeric) {
         const d = c.data!;
         for (let k = 0; k < w; k++) { const t = d[r * w + k]; d[r * w + k] = num![i * w + k]; num![i * w + k] = t; }
       } else { const t = c.vals![r]; c.vals![r] = vals![i]; vals![i] = t; }
       if (has) { const t = c.has![r]; c.has![r] = has[i]; has[i] = t; }
       if (isAlive) { this._postRow(r); this._aliveBook(r, was, c.data![r]); }
-      else if (c.isRef) this._adjust(c, b, this._contrib(c, r));
+      else if (c.isRef) this._adjust(c, r, b, this._contrib(c, r));
+      else if (gk) this._gAdd(c.vals![r] as string, r);
     }
   }
 
@@ -816,11 +1030,12 @@ export class Table {
     this._invalidateViews();
     return cur;
   }
+  /** 整栏加上 / 拿掉：逐格走 _adjust（以前绕过它直接改「被几处指着」，第二十六节收掉这条旁路）。代价 = 这张表的容量。 */
   private _setActive(c: Column, on: boolean): void {
     if (c.active === on) return;
     if (c.isRef && c.target) {
-      if (!on) { for (let r = 0; r < this._cap; r++) { const t = this._contrib(c, r); if (t >= 0) c.target._rcAdd(t, -1); } c.active = false; }
-      else { c.active = true; for (let r = 0; r < this._cap; r++) { const t = this._contrib(c, r); if (t >= 0) c.target._rcAdd(t, 1); } }
+      if (!on) { for (let r = 0; r < this._cap; r++) { const t = this._contrib(c, r); if (t >= 0) this._adjust(c, r, t, -1); } c.active = false; }
+      else { c.active = true; for (let r = 0; r < this._cap; r++) { const t = this._contrib(c, r); if (t >= 0) this._adjust(c, r, -1, t); } }
     } else c.active = on;
   }
 
@@ -887,6 +1102,7 @@ export class Table {
     retire("alive", this._aliveCol.ensure(cap));
     for (const c of this._cols) retire(c.name, c.ensure(cap));
     if (this._rc) { const x = new Int32Array(cap); x.set(this._rc); this._rc = x; }
+    if (this._ixHead) { const x = new Int32Array(cap).fill(-1); x.set(this._ixHead); this._ixHead = x; }
     if (this._genArr) { const x = new Int32Array(cap); x.set(this._genArr); this._genArr = x; const m = new Uint32Array(cap * this._maskWords); m.set(this._mask!); this._mask = m; }
     if (this._stampArr) { const x = new Int32Array(cap); x.set(this._stampArr); this._stampArr = x; }
     const f0 = new Uint32Array(Math.ceil(cap / 32)); f0.set(this._free0);
@@ -964,4 +1180,146 @@ export class Table {
 
   /** @internal 开发模式的比对、规模的数：每列的数组。 */
   _allColumns(): readonly Column[] { return [this._aliveCol, ...this._cols]; }
+
+  // ───────────── 索引的自检（提案 8.4；笨办法，不求快）─────────────
+
+  /**
+   * 沿一行的头走：组链、组里的前后链自己对得上（前一个的下一个是我、行数 = 链长、不绕圈）。返回每一组（栏、行升序）。
+   * seen = 整张表比的时候：组挂在两处要报。
+   */
+  private _ixWalk(r: number, push: (detail: string, row?: number) => void, seen: Uint8Array | null): { c: Column; rows: number[] }[] {
+    const pool = this._ixPool, len = this._ixPoolLen, out: { c: Column; rows: number[] }[] = [];
+    const cols = new Set<Column>();
+    let hops = 0;
+    for (let g = this._ixHead![r]; g >= 0; g = pool![g * 4 + 3]) {
+      if (g >= len) { push(`group ${g} is past the pool (${len} groups)`, r); break; }
+      if (seen) { if (seen[g]) { push(`group ${g} hangs in two places`, r); break; } seen[g] = 1; }
+      if (++hops > this._ixCols.length) { push(`the group chain loops`, r); break; }
+      const c = this._ixCols[pool![g * 4]];
+      if (!c) { push(`group ${g} names column id ${pool![g * 4]}, which is not a column pointing here`, r); continue; }
+      if (cols.has(c)) push(`two groups for ${this._ixSrc[c.ixId].name}.${c.name}`, r);
+      cols.add(c);
+      const n = pool![g * 4 + 2], prev = c.ixPrev, next = c.ixNext;
+      if (n <= 0) push(`the group for ${this._ixSrc[c.ixId].name}.${c.name} is empty but still hangs on the row (it should be on the free list)`, r);
+      if (!prev || !next) { push(`${this._ixSrc[c.ixId].name}.${c.name} has a group but no links`, r); continue; }
+      const rows: number[] = [];
+      let x = pool![g * 4 + 1], px = -1;
+      while (x >= 0 && rows.length <= n) {
+        if (x >= prev.length) { push(`${this._ixSrc[c.ixId].name}.${c.name}: chain reaches row ${x}, past the column`, r); break; }
+        if (prev[x] !== px) { push(`${this._ixSrc[c.ixId].name}.${c.name}: row ${x} says its previous is ${prev[x]}, the chain came from ${px}`, r); break; }
+        rows.push(x); px = x; x = next[x];
+      }
+      if (rows.length !== n) push(`the group for ${this._ixSrc[c.ixId].name}.${c.name} says ${n} rows, its chain has ${rows.length}${rows.length > n ? " or more" : ""}`, r);
+      out.push({ c, rows: rows.sort((a, b) => a - b) });
+    }
+    return out;
+  }
+
+  /** @internal 反查的那一半整张比：从头数一遍谁指着本表的每一行，和头 / 组 / 链比；组的行数加起来 = 被几处指着；空位链里的组都空，没有组挂在两处、也没有丢了的组。 */
+  _ixSelfCheck(out: Issue[]): void {
+    if (!this._ixHead) return;
+    const P = this.block.id, T = this.name;
+    const push = (detail: string, row?: number) => out.push({ code: "ref-index", block: P, table: T, row, detail });
+    if (this._ixHead.length < this._cap) push(`the index head has ${this._ixHead.length} rows, the table ${this._cap}`);
+    const want = new Map<number, Map<Column, number[]>>();
+    for (const src of this.block.tables.values()) for (const c of src._cols) {
+      if (!c.isRef || c.target !== this) continue;
+      for (let r = 0; r < src._cap; r++) {
+        const x = src._contrib(c, r);
+        if (x < 0 || x >= this._cap) continue;
+        let m = want.get(x);
+        if (!m) want.set(x, (m = new Map()));
+        const a = m.get(c);
+        if (a) a.push(r); else m.set(c, [r]);
+      }
+    }
+    const len = this._ixPoolLen, seen = new Uint8Array(len);
+    for (let r = 0; r < Math.min(this._cap, this._ixHead.length); r++) {
+      const m = want.get(r), groups = this._ixWalk(r, push, seen);
+      let sum = 0;
+      for (const { c, rows } of groups) {
+        sum += rows.length;
+        const w = m?.get(c) ?? [];
+        if (rows.join() !== w.join()) push(`${this._ixSrc[c.ixId].name}.${c.name}: the index has [${rows.slice(0, 8).join(", ")}${rows.length > 8 ? ", …" : ""}], counting from scratch gives [${w.slice(0, 8).join(", ")}${w.length > 8 ? ", …" : ""}]`, r);
+      }
+      if (m) for (const [c, w] of m) if (!groups.some((x) => x.c === c)) push(`no group for ${c.name}, counting from scratch finds ${w.length} rows`, r);
+      const rc = this._rc ? this._rc[r] : 0;
+      if (sum !== rc) push(`the groups add up to ${sum} rows, refCount is ${rc}`, r);
+    }
+    const pool = this._ixPool;
+    for (let g = this._ixFree, hops = 0; g >= 0; g = pool![g * 4 + 3]) {
+      if (g >= len || seen[g] || ++hops > len) { push(`the free list reaches group ${g}, which is ${g >= len ? "past the pool" : "also on a row, or the list loops"}`); break; }
+      seen[g] = 1;
+      if (pool![g * 4 + 2] !== 0) push(`group ${g} is on the free list but not empty`);
+    }
+    let held = 0;
+    for (let g = 0; g < len; g++) held += seen[g];
+    if (held !== len) push(`${len - held} group(s) are neither on a row nor on the free list`);
+  }
+
+  /** @internal 身份 → 行整张比：活着的每一行都在、在它自己那一格写着的身份下；没有多的（死行、身份对不上的）；表里没有的 GUID 查出来是 -1。 */
+  _gSelfCheck(out: Issue[]): void {
+    const m = this._gMap;
+    if (!m) return;
+    const P = this.block.id, T = this.name;
+    const push = (detail: string, row?: number) => out.push({ code: "guid-index", block: P, table: T, row, detail });
+    const a = this._aliveCol.data!, gv = this._guidCol!.vals!, dup = this._gDup;
+    const ok = (g: string, r: number): boolean => Number.isInteger(r) && r >= 0 && r < this._cap && a[r] === 1 && gv[r] === g;
+    let filed = 0, entries = m.size;
+    for (let r = 0; r < this._cap; r++) {
+      if (a[r] !== 1) continue;
+      const g = gv[r] as string;
+      if (m.get(g) === r || (dup?.get(g)?.includes(r) ?? false)) filed++;
+      else push(`the live row is not filed under its GUID ${g}`, r);
+    }
+    for (const [g, r] of m) if (!ok(g, r)) push(`GUID ${g} is filed at row ${r}, which is ${a[r] === 1 ? "alive with another GUID" : "not alive"}`, r);
+    if (dup) for (const [g, rs] of dup) {
+      if (!rs.length) push(`the duplicate list for ${g} is empty but kept`);
+      if (!m.has(g)) push(`GUID ${g} has a duplicate list but no first row`);
+      entries += rs.length;
+      for (const r of rs) if (!ok(g, r)) push(`GUID ${g} lists row ${r} as a duplicate, which is ${a[r] === 1 ? "alive with another GUID" : "not alive"}`, r);
+    }
+    if (entries !== filed) push(`${entries} entries for ${filed} filed live rows (a row filed twice?)`);
+    const probe = "ffffffff-ffff-4fff-bfff-fffffffffffe";
+    let there = false;
+    for (let r = 0; r < this._cap && !there; r++) if (a[r] === 1 && gv[r] === probe) there = true;
+    if (!there && m.get(probe) !== undefined) push(`a GUID that is in no row is found at row ${m.get(probe)}`);
+  }
+
+  /**
+   * @internal 开发模式每一步结束（提案 8.4）：只看这一段碰过的被指着的行，代价跟着碰过的走——链和组对得上、链上每一行真的指着它、
+   * 组的行数加起来 = 被几处指着。身份表：条数 = 活着的行数；allowDup = false 时不许有重了的（一步之外不会有）。
+   */
+  _ixCheckTouched(out: Issue[], allowDup: boolean): void {
+    const P = this.block.id, T = this.name;
+    const push = (detail: string, row?: number) => out.push({ code: "ref-index", block: P, table: T, row, detail });
+    if (this._ixHead && this._ixEpochSeen === this._host._ixEpoch) {
+      const rows = new Set<number>();
+      for (let i = 0; i < this._ixLogLen; i += 2) rows.add(this._ixLog[i]);
+      for (const r of rows) {
+        if (r >= this._ixHead.length) continue;
+        let sum = 0;
+        for (const { c, rows: rs } of this._ixWalk(r, push, null)) {
+          sum += rs.length;
+          const src = this._ixSrc[c.ixId];
+          for (const x of rs) if (src._contrib(c, x) !== r) push(`${src.name}.${c.name} row ${x} is in this row's group but points at ${src._contrib(c, x)}`, r);
+        }
+        const rc = this._rc ? this._rc[r] : 0;
+        if (sum !== rc) push(`the groups add up to ${sum} rows, refCount is ${rc}`, r);
+      }
+    }
+    if (this._gMap) {
+      let n = this._gMap.size;
+      if (this._gDup) for (const rs of this._gDup.values()) n += rs.length;
+      if (n !== this._count) out.push({ code: "guid-index", block: P, table: T, detail: `${n} GUID entries for ${this._count} live rows` });
+      if (!allowDup && this._gDup && this._gDup.size) out.push({ code: "guid-index", block: P, table: T, detail: `${this._gDup.size} GUID(s) on two live rows outside a step` });
+    }
+  }
+  /** @internal 落定前查（QI-2）：这一步里暂时重了的身份（只会是这一步碰过的）。每个重了的身份报它所在的每一行。 */
+  _dupGuidRows(): { guid: string; rows: number[] }[] {
+    if (!this._gDup || !this._gDup.size) return [];
+    const out: { guid: string; rows: number[] }[] = [];
+    for (const [g, rs] of this._gDup) out.push({ guid: g, rows: [this._gMap!.get(g)!, ...rs].sort((a, b) => a - b) });
+    return out;
+  }
 }

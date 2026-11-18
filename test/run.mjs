@@ -288,6 +288,7 @@ import "./keyboard-seen.test.ts";   // 按过实体键盘吗（统筹 11-13 D）
 import "./test-tiers-guard.test.ts";   // 测试分档守卫：没登记的、测试之间互相 import、探针表（2026-11-10 Opus）
 import "./undo-tables-attacks.test.ts";   // 数据层 lib/undo-tables 的表和令牌：攻击清单（第 2 集刀 1，2026-11-17 Opus）
 import "./undo-tables-guard.test.ts";   // 数据层 lib/undo-tables 的边界：只 import 自己和画画内核那三份（第 2 集刀 1）
+import "./undo-tables-index.test.ts";   // 数据层 lib/undo-tables 的索引：三问、两行同一个身份、装载、空了的组（第 3 集刀 2 第 ① 段，2026-11-18 Opus）
 import "./file-format-attacks.test.ts";   // 数据层 lib/file-format：攻击清单文件那一组（第 2 集刀 3，2026-11-17 Opus）
 import "./file-format-guard.test.ts";   // 数据层 lib/binary-layout、lib/file-format 的边界（第 2 集刀 3）
 import "./file-format-custom.test.ts";   // 数据层 lib/file-format：人的东西那一条综合的攻击测试（第 2 集刀 3 第三段，2026-11-17 Opus）

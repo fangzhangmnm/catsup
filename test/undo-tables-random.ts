@@ -18,8 +18,11 @@
 //   ⑤ 跑法自动查的：每次发布的变动清单 = 前后逐格比的；变了的列计数变大；计数不倒退；说没改过 = 和存盘时逐格相等
 //   ⑥ 改过了没有两头都对：模型记着每个位置的内容（进栈的步清单不空 = 新内容，空 = 和下面那一格一样），存盘记下那一格，现在的那一格 ≠ 存盘的 = 改过
 //   ⑦ 翻到一半出错：表一格没变、游标没动、改过没有没变
+// 第 3 集刀 2 第 ① 段（施工单第二十六节）加：自检里本来就整份比索引（笨办法从头数）；这里另外只用公开的读法对一遍三问：
+//   ⑧ 每张被指着的表的每一行：referrers / referrersIn = 用 col / has / alive 从头算的（表照声明、栏照列的先后、行号从小到大），各组加起来 = refCount；
+//      带 GUID 的表：活着的每一行 rowOf(它的 GUID) = 它自己，表里没有的 GUID = -1。edited by Claude Opus 5.5 2026-11-18
 
-import { CommitRefusedError, StepFlipError, type ColumnDecl, type Table } from "../lib/undo-tables/index.ts";
+import { CommitRefusedError, DuplicateGuidError, StepFlipError, type ColumnDecl, type Doc, type Table } from "../lib/undo-tables/index.ts";
 import { CheckFailed, Ctx, RunnerError, describeIssue, firstDiff, snapshot, undoRedoAll, type AttackOp } from "./undo-tables/attack-runner.ts";
 import { G, SETUP } from "./undo-tables/attacks.ts";
 
@@ -314,6 +317,63 @@ function applyOne(ctx: Ctx, op: RandOp, m: Model, i: number): Red | null {
   const issues = d.selfCheck();
   const allowed = d.openStep ? issues.filter((x) => x.code !== "dangling-ref" && x.code !== "nan") : issues;
   if (allowed.length) return { tag: "selfcheck", at: i, msg: allowed.slice(0, 4).map(describeIssue).join("; ") };
+  const ix = indexOracle(d);
+  if (ix) return { tag: "index", at: i, msg: ix };
+  return null;
+}
+
+/** ⑧ 三问对公开读法从头算的。不对 = 第一处的说明；对 = null。 */
+function indexOracle(d: Doc): string | null {
+  const ABSENT = "ffffffff-ffff-4fff-bfff-fffffffffffd";
+  for (const p of d.blocks.values()) {
+    for (const t of p.tables.values()) {
+      // 从头算：谁指着 t 的哪一行（表照声明、栏照列的先后、行号从小到大——照这个次序走就是排好的）
+      const want = new Map<number, { table: string; column: string; rows: number[] }[]>();
+      let top = t.end;
+      for (const s of p.tables.values()) for (const c of s.columns) {
+        if (c.ref !== t.name) continue;
+        const v = s.col(c.name), has = c.optional ? s.has(c.name) : null;
+        for (let r = 0; r < s.end; r++) {
+          if (!s.alive(r) || (has && has[r] !== 1)) continue;
+          const x = v[r];
+          top = Math.max(top, x + 1);
+          let gs = want.get(x);
+          if (!gs) want.set(x, (gs = []));
+          const last = gs[gs.length - 1];
+          if (last && last.table === s.name && last.column === c.name) last.rows.push(r);
+          else gs.push({ table: s.name, column: c.name, rows: [r] });
+        }
+      }
+      for (let r = 0; r < top + 2; r++) {
+        const got = t.referrers(r), w = want.get(r) ?? [];
+        const a = JSON.stringify(got), b = JSON.stringify(w);
+        if (a !== b) return `${p.id}/${t.name} row ${r}: referrers = ${a.slice(0, 200)}, from scratch = ${b.slice(0, 200)}`;
+        let sum = 0;
+        for (const g of got) {
+          sum += g.rows.length;
+          const one = JSON.stringify(t.referrersIn(r, g.table, g.column));
+          if (one !== JSON.stringify(g.rows)) return `${p.id}/${t.name} row ${r}: referrersIn(${g.table}.${g.column}) = ${one}, referrers says ${JSON.stringify(g.rows)}`;
+        }
+        if (sum !== t.refCount(r)) return `${p.id}/${t.name} row ${r}: referrers add up to ${sum}, refCount = ${t.refCount(r)}`;
+      }
+      if (t.decl.guid) {
+        const seen = new Map<string, number>();
+        for (let r = 0; r < t.end; r++) if (t.alive(r)) seen.set(t.guid(r), (seen.get(t.guid(r)) ?? 0) + 1);
+        for (let r = 0; r < t.end; r++) {
+          if (!t.alive(r)) continue;
+          const g = t.guid(r);
+          try {
+            const got = t.rowOf(g);
+            if (seen.get(g)! > 1) return `${p.id}/${t.name}: GUID ${g} is on ${seen.get(g)} live rows but rowOf answered ${got} without throwing`;
+            if (got !== r) return `${p.id}/${t.name}: rowOf(${g}) = ${got}, the GUID is on row ${r}`;
+          } catch (e) {
+            if (!(e instanceof DuplicateGuidError) || seen.get(g)! < 2) return `${p.id}/${t.name}: rowOf(${g}) threw ${(e as Error).message}`;
+          }
+        }
+        if (!seen.has(ABSENT) && t.rowOf(ABSENT) !== -1) return `${p.id}/${t.name}: rowOf(a GUID in no row) = ${t.rowOf(ABSENT)}`;
+      }
+    }
+  }
   return null;
 }
 
