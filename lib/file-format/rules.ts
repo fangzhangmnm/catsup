@@ -10,7 +10,7 @@
 // 第 3 集刀 1a（edited by Claude Opus 5.5 2026-11-18；契约第十一节第 3、8 条）：foreign、copied_from 换成来历表 imports；从别处来的东西在代码里叫 alien，
 //   种类写 "alien:<as>"；来历表的几条规矩在 commonChecks。
 // 明细（edited by Claude Opus 5.5 2026-11-18；施工单第十八节）：声明上带 listing 的表一样东西可以很多行，不算 duplicate-property；
-//   材质槽、排法槽同一个定义里代号不重（slot-code-twice）；几何的面上写的代号在那个定义的槽里找不到 = slot-code-missing（checkSlotCodes）。
+//   材质槽、UV 槽同一个定义里代号不重（slot-code-twice）；几何的面上写的代号在那个定义的槽里找不到 = slot-code-missing（checkSlotCodes）。
 //   来源里有的槽、几何没装时被删 = slot-removed-unloaded（ProjectFile 落定前和存盘时查；不读盘，所以用没用都拒；施工单第二十一节）。
 //   几何的块不再指着外面：「一块用到了外面的谁」只从表里来，孤儿也只顺着表走。
 // 第 3 集刀 1c（edited by Claude Opus 5.5 2026-11-18；施工单第二十二、二十三节）：口岸块（kind embed，imports/ 下面，一份外面的文件一块）。
@@ -424,7 +424,7 @@ function definitionChecks(v: BlockView, ix: PropertyIndex, port: boolean, push: 
  * · how 是 link / embed / append 之一；
  * · 哪几栏写不写跟着 how：link 写 file、as，不写 stamp、seal；embed 写 file、as、stamp、seal；append 不写 as、stamp、seal，file 可写可不写
  *   （同一份文件里抄出来的没有 file）；
- * · as 是 definition / material / texture / uv_layout 之一（排法刀 1c 加，统筹定）；
+ * · as 是 definition / material / texture / uv_set 之一（一套 UV 刀 1c 加，统筹定）；
  * · link、embed 的这边没有内容：不带资源的表；append 的就是自己的东西：带一种资源的表；
  * · embed 的内容在它那份文件的口岸块里（刀 1c）：没有 = embed-without-content。
  * 同一个身份两行来历归 duplicate-property；file 指着的不是外面的文件归 target-kind。
@@ -477,7 +477,7 @@ function partsChecks(v: BlockView, ctx: BlockCheckContext, push: (code: Contract
 // ───────────── 块和块之间：一块用到了外面的谁 ─────────────
 
 /**
- * common 里每个定义的槽的代号（施工单第十八节）：定义的 GUID → 槽的明细（material_slot / layout_slot）→ 代号。占位行（不住在 common 的）不算。
+ * common 里每个定义的槽的代号（施工单第十八节）：定义的 GUID → 槽的明细（material_slot / uv_slot）→ 代号。占位行（不住在 common 的）不算。
  * checkSlotCodes 拿它对几何的面上写着的代号。
  */
 export function slotCodesIn(v: BlockView, port = false): Map<string, Map<string, Set<number>>> {
@@ -514,7 +514,7 @@ export function checkSlotCodes(block: BlockId, owner: string | undefined, used: 
 export interface BlockLinks {
   /**
    * 这一块用到了谁（usersOf 数的就是它）：存部件的块 = 占位行里有人指着的 GUID，不含只经 part.in 指着的（那是「在它里面」，不是用它；
-   * 施工单第四十节第 8 处：分开摆它的和在它里面的）；common = 本块的引用指着的（也算住在本块的，材质槽、排法槽的明细在这里）；
+   * 施工单第四十节第 8 处：分开摆它的和在它里面的）；common = 本块的引用指着的（也算住在本块的，材质槽、UV 槽的明细在这里）；
    * 几何 = 空（几何的块不指着外面，施工单第十八节）。
    */
   readonly outgoing: ReadonlySet<string>;
@@ -603,8 +603,8 @@ export interface OrphanAnswer {
 
 /**
  * 孤儿 = 从带 scene 的定义和素材架上的东西出发，顺着程序认识的每一种引用都走不到的资源（第七节第 7 条）。
- * 走的引用：common 里每一张表的引用列（材质用的贴图、贴图的排法、来历指着的外面的文件、lives_in……），
- * 一个定义里面的部件摆着谁、在哪一层（parts：各块存部件的块的 blockLinks）。定义的几何用着的材质、排法是 common 里槽的明细（entity = 那个定义），
+ * 走的引用：common 里每一张表的引用列（材质用的贴图、贴图的一套 UV、来历指着的外面的文件、lives_in……），
+ * 一个定义里面的部件摆着谁、在哪一层（parts：各块存部件的块的 blockLinks）。定义的几何用着的材质、UV 是 common 里槽的明细（entity = 那个定义），
  * 和别的引用列一样走（施工单第十八节：几何的块不再指着外面）。
  * 来历表的 remote_guid 不是引用（只是一栏 GUID），不算用着（以前的 copied_from 同样）；人的引用不算。外面的文件（external_file）不是资源，走不到也报，人自己清。
  * alien 没人用、也没上架 = 孤儿，种类报 "alien"（定稿 3.7）。

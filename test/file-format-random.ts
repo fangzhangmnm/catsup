@@ -9,7 +9,7 @@
 //   node test/file-format-random.ts --seed=123456789 --case=17   重放那一个案子
 //
 // 每一个案子：
-//   ① 随机造一份内容（层、画、材质、贴图坐标的排法、素材架、几何的块〔直接生成数组，第十九节第 1 条〕、
+//   ① 随机造一份内容（层、画、材质、一套套的 UV、素材架、几何的块〔直接生成数组，第十九节第 1 条〕、
 //      刀 5 乙起照契约第四稿：场景、有几何的定义、空的定义〔自成一块或住进别的定义那一块〕、部件带随机的组件和层、
 //      外面的文件和外来的资源〔刀 5 丙起材质槽、材质用的贴图也挑外来的；第 3 集刀 1a 起是来历表的链接行，地址可以以 .. 开头，素材架也摆〕、追加的来历行、断的引用；定义打乱排个先后，部件只摆排在前面的〔不绕圈〕），一步落定（开发模式：落定之后跑契约的自检）。
 //   ② 存 → 读 → 全部装进来，按 GUID 逐格比；契约的自检、数据层的自检都干净。
@@ -94,8 +94,8 @@ function build(r: Rng, tag: number): World {
   for (let i = r.int(3); i > 0; i--) w.texs.push(c.addTexture(s, { value: "color", content: r.pick(["paint", "photo"]), media_type: "image/png", ext: "png", bytes: Uint8Array.from({ length: 4 + r.int(40) }, () => r.int(256)), ...(r.chance(0.5) ? { name: text(r) } : {}) }));
   if (r.chance(0.4)) {
     const uv = mint();
-    addEntity(c, s, "common", uv, { uv_layout: { width: 1 + r.int(4096), height: 1 + r.int(4096), cells_per_meter: r.next() * 1000, fit: r.pick(["x", "y", "both"]), freed: Array.from({ length: r.int(5) }, () => r.int(1 << 20)) } });
-    if (w.texs.length && r.chance(0.7)) c.table("common", "texture").set(s, "uv_layout", compRow(c, "common", "texture", w.texs[0]), rowOf(c, "common", uv));
+    addEntity(c, s, "common", uv, { uv_set: { width: 1 + r.int(4096), height: 1 + r.int(4096), cells_per_meter: r.next() * 1000, fit: r.pick(["x", "y", "both"]), freed: Array.from({ length: r.int(5) }, () => r.int(1 << 20)) } });
+    if (w.texs.length && r.chance(0.7)) c.table("common", "texture").set(s, "uv_set", compRow(c, "common", "texture", w.texs[0]), rowOf(c, "common", uv));
   }
   // 外面的文件、外来的资源（定义能被摆；材质槽里能放外来的材质、材质能用外来的贴图）
   if (r.chance(0.4)) {

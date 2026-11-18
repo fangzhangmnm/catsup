@@ -70,15 +70,15 @@ export const PART_TABLES = Object.freeze(["part", "position", "rotation", "scale
  * 第 3 集刀 1a（edited by Claude Opus 5.5 2026-11-18；契约第十一节第 3 条）：foreign 拿掉。从别处来的东西（alien）不带资源的表，
  * 只带一行来历（imports，how = link / embed）；追加来的就是普通的自己的资源，多一行来历。来历表不算资源（追加的带着它也只是一种资源）。
  */
-export const RESOURCE_TABLES = Object.freeze(["definition", "material", "layer", "texture", "uv_layout"] as const);
+export const RESOURCE_TABLES = Object.freeze(["definition", "material", "layer", "texture", "uv_set"] as const);
 /**
  * 口岸块里许放的表（刀 1c；提案 2.2 + 统筹定）：嵌入的东西的内容（资源行和挂在它们上面的属性、明细），挂在占位行上。
  * 摆放那几张在它带的部件块里；身份、来历、外面的文件、货架、口岸块的路径、入口、层都只在 common。
  */
-export const EMBED_TABLES = Object.freeze(["definition", "part_block", "lives_in", "name", "mirror", "smooth_default", "material", "texture", "uv_layout",
-  "material_slot", "layout_slot", "guide_line", "guide_point", "guide_circle", "guide_sphere"] as const);
+export const EMBED_TABLES = Object.freeze(["definition", "part_block", "lives_in", "name", "mirror", "smooth_default", "material", "texture", "uv_set",
+  "material_slot", "uv_slot", "guide_line", "guide_point", "guide_circle", "guide_sphere"] as const);
 /** 只挂在定义上（第七节第 5 条）。 */
-export const ON_DEFINITION_ONLY = Object.freeze(["part_block", "lives_in", "scene", "material_slot", "layout_slot", "guide_line", "guide_point", "guide_circle", "guide_sphere"] as const);
+export const ON_DEFINITION_ONLY = Object.freeze(["part_block", "lives_in", "scene", "material_slot", "uv_slot", "guide_line", "guide_point", "guide_circle", "guide_sphere"] as const);
 
 /** 新建的文件里位置的格子：1 微米、32 位（第二十一节第 1 条：明着写进文件；读的时候照文件）。 */
 export const NEW_POSITION_GRID: SchemaGrid = makeGrid("1e-6 m", 32);
@@ -114,10 +114,10 @@ export const PROPERTY_TABLES: readonly SchemaTable[] = Object.freeze([
     { name: "content", type: "text" },
     { name: "media_type", type: "text" },
     { name: "size", type: "f64", width: 2, optional: true, unit: "1 m" },
-    { name: "uv_layout", type: "i32", ref: "entity", optional: true },
+    { name: "uv_set", type: "i32", ref: "entity", optional: true },
     { name: "file", type: "text" },
   ]),
-  prop("uv_layout", [
+  prop("uv_set", [
     { name: "width", type: "i32", unit: "1 cell" },
     { name: "height", type: "i32", unit: "1 cell" },
     { name: "cells_per_meter", type: "f64", unit: "1 cell/m" },
@@ -149,13 +149,13 @@ export const PROPERTY_TABLES: readonly SchemaTable[] = Object.freeze([
 
 /**
  * 明细表（listing；施工单第十八节第 2 条，edited by Claude Opus 5.5 2026-11-18）：都在 common，entity = 归哪个定义（只挂在定义上）。
- * · 材质槽：代号（code，面上写的就是它）+ 哪个材质；排法槽：代号 + 哪个排法。同一个定义里同一张槽表代号不重（slot-code-twice）。
+ * · 材质槽：代号（code，面上写的就是它）+ 哪个材质；UV 槽：代号 + 哪一套 UV。同一个定义里同一张槽表代号不重（slot-code-twice）。
  * · 参考线、参考点、参考圆、参考球：列照以前几何块里那几组数组。点的坐标和几何里点的位置同一种格子（1 微米、32 位）；方向不归一；半径是米。
  * 几何的块里不再有指着外面的东西：面上只写代号，「这一块用到了外面的谁」从这几张表来（rules.ts blockLinks）。
  */
 export const LISTING_TABLES: readonly SchemaTable[] = Object.freeze([
   listing("material_slot", [{ name: "code", type: "i32" }, { name: "material", type: "i32", ref: "entity" }]),
-  listing("layout_slot", [{ name: "code", type: "i32" }, { name: "uv_layout", type: "i32", ref: "entity" }]),
+  listing("uv_slot", [{ name: "code", type: "i32" }, { name: "uv_set", type: "i32", ref: "entity" }]),
   listing("guide_line", [{ name: "point", type: "f64", width: 3, grid: NEW_POSITION_GRID }, { name: "direction", type: "f64", width: 3 }]),
   listing("guide_point", [{ name: "point", type: "f64", width: 3, grid: NEW_POSITION_GRID }]),
   listing("guide_circle", [{ name: "center", type: "f64", width: 3, grid: NEW_POSITION_GRID }, { name: "normal", type: "f64", width: 3 }, { name: "radius", type: "f64", unit: "1 m" }]),
@@ -163,11 +163,11 @@ export const LISTING_TABLES: readonly SchemaTable[] = Object.freeze([
 ]);
 /**
  * 槽的明细和几何里写它代号的那一列（施工单第十八节）：面上的值是这张明细的 code，找的是这个几何所属的定义的那几行。
- * 几何的块里没有槽的表，那一列也不写 ref.（不是本块里的行号）。那一列不在这种几何的保留名单里（网格体以外的 face.layout_slot）= 人的，不查。
+ * 几何的块里没有槽的表，那一列也不写 ref.（不是本块里的行号）。那一列不在这种几何的保留名单里（网格体以外的 face.uv_slot）= 人的，不查。
  */
-export const SLOT_TABLES: readonly { readonly table: "material_slot" | "layout_slot"; readonly faces: string }[] = Object.freeze([
+export const SLOT_TABLES: readonly { readonly table: "material_slot" | "uv_slot"; readonly faces: string }[] = Object.freeze([
   Object.freeze({ table: "material_slot" as const, faces: "face.material_slot" }),
-  Object.freeze({ table: "layout_slot" as const, faces: "face.layout_slot" }),
+  Object.freeze({ table: "uv_slot" as const, faces: "face.uv_slot" }),
 ]);
 
 /** 一块（common 或一块部件）的全部表。 */
@@ -179,7 +179,7 @@ export const BLOCK_TABLES: readonly SchemaTable[] = Object.freeze([ENTITY_TABLE,
  * 指着不是资源的表（文件夹、外面的文件）的，看那个身份带不带那张表。
  * 第七节第 8 条（刀 5 丙，施工单第四十五节第 1 条；契约第十一节第 8 条）：用定义、材质、贴图的地方三种拿法都收（部件摆的定义、材质用的贴图；
  * 材质槽同样，施工单第十八节起是 common 里的明细）。part.in、lives_in 说的是住在本文件哪个定义里，不是用它，只收本文件自己的定义（追加来的算自己的）。
- * 刀 1c（统筹定）：用排法的两处（排法槽、贴图的排法）也收 alien:uv_layout。规矩一句话：用定义、材质、贴图、排法的地方，alien 都收。
+ * 刀 1c（统筹定）：用一套 UV 的两处（UV 槽、贴图的那套 UV）也收 alien:uv_set。规矩一句话：用定义、材质、贴图、一套 UV 的地方，alien 都收。
  * 口岸块和它带的部件块里面（刀 1c）：同一份外面的文件嵌进来的东西按内容的种类算（嵌入的定义算 definition……），别的照 common 看（rules.ts checkBlock 的 resolve）。
  */
 export const REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
@@ -189,8 +189,8 @@ export const REF_TARGETS: Readonly<Record<string, readonly string[]>> = Object.f
   "in_layer.layer": Object.freeze(["layer"]),
   "material.color_texture": Object.freeze(["texture", "alien:texture"]),
   "material_slot.material": Object.freeze(["material", "alien:material"]),
-  "layout_slot.uv_layout": Object.freeze(["uv_layout", "alien:uv_layout"]),
-  "texture.uv_layout": Object.freeze(["uv_layout", "alien:uv_layout"]),
+  "uv_slot.uv_set": Object.freeze(["uv_set", "alien:uv_set"]),
+  "texture.uv_set": Object.freeze(["uv_set", "alien:uv_set"]),
   "imports.file": Object.freeze(["external_file"]),
   "shelf_folder.parent_folder": Object.freeze(["shelf_folder"]),
   "shelf_item.folder": Object.freeze(["shelf_folder"]),
@@ -202,9 +202,9 @@ export const GEOMETRY_KINDS = Object.freeze(["mesh", "brep"] as const);
 export const DEFINITION_KINDS = Object.freeze(["empty", ...GEOMETRY_KINDS] as const);
 /**
  * imports.as 的名字（契约第十一节第 3 条：当定义、材质还是贴图用）。
- * 第 3 集刀 1c（edited by Claude Opus 5.5 2026-11-18；统筹定，施工单第二十三节）：加排法——我的面用别人的贴图，贴图坐标照那张贴图的排法写，排法槽就得指着那边的排法。
+ * 第 3 集刀 1c（edited by Claude Opus 5.5 2026-11-18；统筹定，施工单第二十三节）：加一套 UV——我的面用别人的贴图，贴图坐标照那张贴图的那套 UV 写，UV 槽就得指着那边的那套 UV。
  */
-export const ALIEN_AS = Object.freeze(["definition", "material", "texture", "uv_layout"] as const);
+export const ALIEN_AS = Object.freeze(["definition", "material", "texture", "uv_set"] as const);
 /** imports.how 的名字（契约第十一节第 3 条）：链接、嵌入、追加。 */
 export const TAKE_MODES = Object.freeze(["link", "embed", "append"] as const);
 

@@ -1,7 +1,7 @@
 // tools/convert-legacy/verify.ts —— 新文件经新库读回来（ProjectFile.open → 解锁 → 全部装进来），和现行读法 readCatsup 读出来的老文件逐项比。
 // 不看 convert.ts 的中间结果：从老文件那一侧按契约第四稿第八节的规矩自己推「应该是什么」，再去新文件里找。
 // 比的范围：每个定义（GUID、名字、种类、scene / 自成一块 / 住在哪、几何每一列）、每个部件（在哪个定义里、摆谁、名字、位置、层、锁、藏）、
-// 材质、层（默认层不转）、贴图原字节、排法、工作台（设置 / 尺度参考 / 开着哪个场景 / 桌面态 / 参考窗）、缩略图。
+// 材质、层（默认层不转）、贴图原字节、一套套的 UV、工作台（设置 / 尺度参考 / 开着哪个场景 / 桌面态 / 参考窗）、缩略图。
 // 容差（施工单第十六节第 3 条）：位置差 ≤ 1 µm；旋转和缩放乘回矩阵，每个数和老的差 ≤ 1e-9；自由建模的点 < 1 µm（取整）；别的一位不差。
 // 已经点名不带的几类单独数（known），不算失败，并和转换时记的数对一遍。
 // created 2026-11-16 by Claude Opus 5.5（统筹 11-16 夜契约稿第十节施工单）
@@ -99,7 +99,7 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
 
   // 槽在 common 的明细里（施工单第十八节）：代号 → GUID，由 definitionOf 照这个定义的行填好再比几何
   let slotsNow = { mat: new Map<number, string>(), lay: new Map<number, string>() };
-  const slotRows = (comp: "material_slot" | "layout_slot", col: string, e: number, name: string): Map<number, string> => {
+  const slotRows = (comp: "material_slot" | "uv_slot", col: string, e: number, name: string): Map<number, string> => {
     const t = C.t(comp), out = new Map<number, string>();
     for (const r of C.rowsOf(comp, e)) {
       const code = t.col("code")[r], target = t.col(col)[r];
@@ -161,12 +161,12 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     check(marksOk, `「${x.name}」边的标记不一样`); check(unknownBits === 0, `「${x.name}」${unknownBits} 条边带着不认识的标记位`);
     if (wireOnFace) know("wireOnFace", wireOnFace);
     check(looseNoWire === 0, `「${x.name}」${looseNoWire} 条不在面上的边老文件里没标裸线：新格式会把它算成线`);
-    if (!o.uv) check(!a.names.has("face.layout_slot") && !a.names.has("corner.uv_at"), `「${x.name}」多出来贴图坐标`);
+    if (!o.uv) check(!a.names.has("face.uv_slot") && !a.names.has("corner.uv_at"), `「${x.name}」多出来贴图坐标`);
     else {
-      const set = a.need("face.layout_slot", "I32"), has = a.need("face.layout_slot.has", "BOOL"), uvAt = a.need("corner.uv_at", "I32");
-      check(o.uv.sets.every((g, i) => slotsNow.lay.get(i) === g) && slotsNow.lay.size === o.uv.sets.length, `「${x.name}」排法的槽不一样`);
+      const set = a.need("face.uv_slot", "I32"), has = a.need("face.uv_slot.has", "BOOL"), uvAt = a.need("corner.uv_at", "I32");
+      check(o.uv.sets.every((g, i) => slotsNow.lay.get(i) === g) && slotsNow.lay.size === o.uv.sets.length, `「${x.name}」UV 槽不一样`);
       let setOk = set.length === nF; for (let ff = 0; ff < nF; ff++) { const s = o.uv.faceSet[ff]; if (s >= 0 ? !has[ff] || set[ff] !== s : !!has[ff] || set[ff] !== 0) setOk = false; }
-      check(setOk, `「${x.name}」每张面用哪个排法不一样`);
+      check(setOk, `「${x.name}」每张面用哪个 UV 槽不一样`);
       check(a.meta["unit.corner.uv_at"] === "0.0009765625 cell" && uvAt.length === o.uv.data.length && Array.from(o.uv.data).every((v, i) => same(uvAt[i] / 1024, v)), `「${x.name}」贴图坐标的数不一样`);
     }
   };
@@ -259,8 +259,8 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
       check(o.smoothDefault ? sd !== undefined && C.t("smooth_default").text("mode", sd) === o.smoothDefault.mode && same(C.t("smooth_default").col("angle")[sd], o.smoothDefault.deg) : sd === undefined, `「${name}」默认平滑不一样`);
     } else check(mi === undefined && sd === undefined, `「${name}」不是网格体却带了对称 / 默认平滑`);
     compareGuides(name, x.guides, e);
-    slotsNow = { mat: slotRows("material_slot", "material", e, name), lay: slotRows("layout_slot", "uv_layout", e, name) };
-    if (kind !== "mesh") check(slotsNow.lay.size === 0, `「${name}」不是网格体却带了排法槽`);
+    slotsNow = { mat: slotRows("material_slot", "material", e, name), lay: slotRows("uv_slot", "uv_set", e, name) };
+    if (kind !== "mesh") check(slotsNow.lay.size === 0, `「${name}」不是网格体却带了 UV 槽`);
     if (kind === "empty") check(slotsNow.mat.size === 0, `空的定义「${name}」带了材质槽`);
     const hasFile = !!dt.has("file")[dr];
     if (kind === "empty") { check(!hasFile && !f.blocks().some((b) => b.id === blockId("geometry", x.guid)), `空的定义「${name}」带了几何`); return; }
@@ -271,8 +271,8 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     try { arrays = new Arrays(f.bytesOf(blk.id)); } catch (err) { check(false, `「${name}」几何的块读不了：${(err as Error).message}`); return; }
     if (kind === "mesh") compareMesh(x, arrays); else compareBrep(x, arrays);
     // 几何的块不指着外面（施工单第十八节）：面上的代号不写 ref.（不是本块里的行号）；用到的代号都在槽里，槽也都有人用
-    check(!("ref.face.material_slot" in arrays.meta) && !("ref.face.layout_slot" in arrays.meta), `「${name}」面上的代号写了 ref.`);
-    for (const [arr, m] of [["face.material_slot", slotsNow.mat], ["face.layout_slot", slotsNow.lay]] as const) {
+    check(!("ref.face.material_slot" in arrays.meta) && !("ref.face.uv_slot" in arrays.meta), `「${name}」面上的代号写了 ref.`);
+    for (const [arr, m] of [["face.material_slot", slotsNow.mat], ["face.uv_slot", slotsNow.lay]] as const) {
       const v = arrays.opt(arr, "I32"), h = arrays.opt(`${arr}.has`, "BOOL"), used = new Set<number>();
       if (v) for (let i = 0; i < v.length; i++) if (!h || h[i]) used.add(v[i]);
       check([...used].every((c) => m.has(c)), `「${name}」${arr} 用了槽里没有的代号`);
@@ -338,7 +338,7 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   }
   if (onDefault) know("onDefaultLayer", onDefault);
 
-  // ---- 材质 / 层 / 贴图 / 排法 ----
+  // ---- 材质 / 层 / 贴图 / UV ----
   const mats = resGuids("material");
   check(mats.length === d.materials.length, `材质 ${mats.length} 张，老文件 ${d.materials.length} 张`);
   for (const o of d.materials) {
@@ -364,18 +364,18 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
     const hasSize = !!tt.has("size")[tr];
     check(o.sizeM ? hasSize && sameArr(C.vec("texture", "size", tr, 2), o.sizeM) : !hasSize, `贴图「${o.name}」的尺寸不一样`);
     const want = o.layout === undefined ? null : paintLayoutUvSet(o.layout) ?? (isOldPaintRow(o) ? (o.layout as { uvSet: string }).uvSet : "?");
-    check(C.refGuid("texture", "uv_layout", e) === want, `贴图「${o.name}」的排法不一样`);
+    check(C.refGuid("texture", "uv_set", e) === want, `贴图「${o.name}」用的那套 UV 不一样`);
     if (isOldPaintRow(o)) know("oldPaintDefinition");
   }
-  const lays = resGuids("uv_layout"), lt = C.t("uv_layout");
-  check(lays.length === d.uvSets.length && d.uvSets.every((u) => { const e = C.rowOf.get(u.guid); const lr = e === undefined ? undefined : C.get("uv_layout", e); return lr !== undefined && C.name(e!) === u.name && lt.col("width")[lr] === u.width && lt.col("height")[lr] === u.height && same(lt.col("cells_per_meter")[lr], u.pxPerM) && lt.text("fit", lr) === u.fit && sameArr(lt.ints("freed", lr), u.freed ?? []); }), "排法不一样");
-  // common 里占位的行：只许是断了的排法 / 贴图引用（老文件里就不在的）
+  const lays = resGuids("uv_set"), lt = C.t("uv_set");
+  check(lays.length === d.uvSets.length && d.uvSets.every((u) => { const e = C.rowOf.get(u.guid); const lr = e === undefined ? undefined : C.get("uv_set", e); return lr !== undefined && C.name(e!) === u.name && lt.col("width")[lr] === u.width && lt.col("height")[lr] === u.height && same(lt.col("cells_per_meter")[lr], u.pxPerM) && lt.text("fit", lr) === u.fit && sameArr(lt.ints("freed", lr), u.freed ?? []); }), "一套套的 UV 不一样");
+  // common 里占位的行：只许是断了的一套 UV / 贴图引用（老文件里就不在的）
   for (const e of C.live) if (C.absent(e)) {
     const g = C.guid(e);
     const byTex = d.textures.some((t) => t.layout !== undefined && (paintLayoutUvSet(t.layout) ?? (isOldPaintRow(t) ? (t.layout as { uvSet: string }).uvSet : null)) === g);
     const byMat = d.materials.some((m) => (m.channels?.color ?? [])[0] === g);
     check((byTex && !d.uvSets.some((u) => u.guid === g)) || (byMat && !d.textures.some((t) => t.guid === g)), `common 里有一行说不清来历的占位 ${g}`);
-    if (byTex) know("absentLayout"); else if (byMat) know("absentTexture");
+    if (byTex) know("absentUvSet"); else if (byMat) know("absentTexture");
   }
   const livingCommon = C.live.filter((e) => !C.absent(e)).length;
   check(livingCommon === defsNew.length + mats.length + layers.length + texs.length + lays.length, `common 里住着 ${livingCommon} 个实体，对不上资源的总数`);
@@ -398,7 +398,7 @@ export async function verify(d: CatsupDocument, bytes: Uint8Array, convertKnown:
   if (d.final || d.finalRev !== undefined) know("final");
 
   if (absentMat.size) know("absentMaterial", absentMat.size);
-  for (const k of new Set([...Object.keys(convertKnown), ...Object.keys(r.known)])) if (["wireOnFace", "curveOnly", "curveUnmarked", "oldPaintDefinition", "final", "absentLayout", "absentTexture", "absentMaterial", "guideOffGrid", "onDefaultLayer", "groupAxes"].includes(k)) check((convertKnown[k] ?? 0) === (r.known[k] ?? 0), `点名的「${k}」转换时数 ${convertKnown[k] ?? 0}、核对时数 ${r.known[k] ?? 0}`);
+  for (const k of new Set([...Object.keys(convertKnown), ...Object.keys(r.known)])) if (["wireOnFace", "curveOnly", "curveUnmarked", "oldPaintDefinition", "final", "absentUvSet", "absentTexture", "absentMaterial", "guideOffGrid", "onDefaultLayer", "groupAxes"].includes(k)) check((convertKnown[k] ?? 0) === (r.known[k] ?? 0), `点名的「${k}」转换时数 ${convertKnown[k] ?? 0}、核对时数 ${r.known[k] ?? 0}`);
   r.known.parts = nodes;
   return r;
 

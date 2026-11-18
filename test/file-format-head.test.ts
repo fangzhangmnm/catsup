@@ -79,7 +79,7 @@ const strip = (h: Head) => { const { bytesRead: _b, reads: _r, fallbacks: _f, ..
 describe("第 3 集刀 1b：公共块的头", () => {
   it("#H1 头的数组排在公共块最前面（照 COMMON_FIRST），后面接 padding；名字、明细不在头里", async () => {
     // 头的排法钉在这里：改了契约的表、头跟着变，这一条会红——看一眼是不是想要的，再改这里
-    eq(COMMON_FIRST.join(" "), "definition.entity material.entity texture.entity uv_layout.entity imports.entity imports.file imports.how.end imports.as.end imports.stamp.end imports.seal.end " +
+    eq(COMMON_FIRST.join(" "), "definition.entity material.entity texture.entity uv_set.entity imports.entity imports.file imports.how.end imports.as.end imports.stamp.end imports.seal.end " +
       "external_file.entity external_file.path.end shelf_folder.entity shelf_folder.parent_folder shelf_item.entity shelf_item.kind.end shelf_item.target shelf_item.folder shelf_item.order " +
       "entity.guid entity.absent imports.file.has imports.remote_guid imports.how.bytes imports.as.bytes imports.as.has imports.stamp.bytes imports.stamp.has imports.seal.bytes imports.seal.has " +
       "external_file.path.bytes shelf_folder.parent_folder.has shelf_item.kind.bytes shelf_item.folder.has", "COMMON_FIRST");
@@ -95,7 +95,7 @@ describe("第 3 集刀 1b：公共块的头", () => {
     const frontBytes = front.reduce((n, a) => n + h.arrays.get(a)!.end - h.arrays.get(a)!.begin, 0);
     assert(frontBytes % 8 === 0 ? after !== PADDING : after === PADDING, `after the head: ${after} (head ${frontBytes} bytes)`);
     for (const n of order.slice(front.length)) assert(!COMMON_FIRST.includes(n), `${n} is a head array but sits after the head`);
-    const late = order.filter((n) => /^(name|material_slot|layout_slot|guide_[a-z]+)\./.test(n));
+    const late = order.filter((n) => /^(name|material_slot|uv_slot|guide_[a-z]+)\./.test(n));
     assert(late.length >= 3, `names and listings are written: ${late.join(" ")}`);
     for (const n of late) assert(order.indexOf(n) >= front.length, `${n} sits in the head`);
   });

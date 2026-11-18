@@ -133,10 +133,10 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
   it("#26 零行的表不写进文件；读回来是空的", async () => {
     const { bytes, scene2 } = await base();
     const c = await open(bytes);
-    for (const n of await names(c, "common")) assert(!/^(mirror|smooth_default|shelf_folder|shelf_item|uv_layout|part|position|imports|external_file)\./.test(n), `common has ${n}`);
+    for (const n of await names(c, "common")) assert(!/^(mirror|smooth_default|shelf_folder|shelf_item|uv_set|part|position|imports|external_file)\./.test(n), `common has ${n}`);
     for (const n of await names(c, partsBlock(scene2))) assert(!/^(hidden|scale|rotation|in_layer|name)\./.test(n), `scene2 has ${n}`);
     await c.loadAll();
-    for (const t of ["mirror", "smooth_default", "shelf_item", "uv_layout"]) eq(c.table("common", t).count, 0, t);
+    for (const t of ["mirror", "smooth_default", "shelf_item", "uv_set"]) eq(c.table("common", t).count, 0, t);
     eq(c.table(partsBlock(scene2), "hidden").count, 0);
   });
 
@@ -260,7 +260,7 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
     const S = sample(opts({ devChecks: false }));
     step(S.c, "edges", (s) => {
       addEntity(S.c, s, "common", S.mint(), { material: { color: [-0, 0.5, 1] } });
-      addEntity(S.c, s, "common", S.mint(), { uv_layout: { width: 2147483647, height: -2147483648, cells_per_meter: -0, fit: "x", freed: [2147483647, -2147483648, 0] } });
+      addEntity(S.c, s, "common", S.mint(), { uv_set: { width: 2147483647, height: -2147483648, cells_per_meter: -0, fit: "x", freed: [2147483647, -2147483648, 0] } });
       addPart(S.c, s, S.scene, S.empty, { position: { xyz: [2147483647, -2147483648, 0] } });
     });
     const c2 = await open(await saved(S.c));
@@ -1537,14 +1537,14 @@ describe("数据层 lib/file-format · 攻击清单 · 文件", () => {
       const asMat = B.mint(); addEntity(B.c, s, "common", asMat, { imports: { file: xr, remote_guid: R, how: "link", as: "material" } });
       const asTex = B.mint(); addEntity(B.c, s, "common", asTex, { imports: { file: xr, remote_guid: R, how: "link", as: "texture" } });
       bm = B.mint(); addEntity(B.c, s, "common", bm, { material: { color: [0, 0, 0], color_texture: rowOf(B.c, "common", asMat) } });   // 材质用的贴图 → as 是材质
-      // 槽是 common 的明细（施工单第十八节）：材质槽 → as 是贴图、→ 层；第三格是真材质，不报；排法的槽 → 材质
+      // 槽是 common 的明细（施工单第十八节）：材质槽 → as 是贴图、→ 层；第三格是真材质，不报；UV 槽 → 材质
       bg = B.c.addDefinition(s, { kind: "mesh", geometry: makeGeometryBlock(3, [asTex, B.layer, B.mat], 2), livesIn: B.scene });
       addSlots(B.c, s, bg, [asTex, B.layer, B.mat]);
-      addSlots(B.c, s, bg, [B.mat], "layout_slot");
+      addSlots(B.c, s, bg, [B.mat], "uv_slot");
       bl = addPart(B.c, s, B.scene, asTex).guid;   // 部件摆 as 是贴图的
     });
     const want = (iss: readonly ContractIssue[]) => JSON.stringify(iss.filter((i) => i.code === "target-kind").map((i) => `${i.entity} ${i.detail.split(" points at ")[0]}`).sort());
-    const expect = JSON.stringify([`${bm} material.color_texture`, `${bg} layout_slot.uv_layout`, `${bg} material_slot.material`, `${bg} material_slot.material`, `${bl} part.of`].sort());
+    const expect = JSON.stringify([`${bm} material.color_texture`, `${bg} uv_slot.uv_set`, `${bg} material_slot.material`, `${bg} material_slot.material`, `${bl} part.of`].sort());
     eq(want(B.c.check()), expect, "in memory");
     eq(codes(B.c.check()), "target-kind", "nothing else");
     const bad = (await saveBytes(B.c, { asCopy: true, writeAnyway: true })).bytes;
@@ -1648,7 +1648,7 @@ function brepBags(o: { shareB?: boolean; bags?: readonly [number, number, number
 const geoSays = (bytes: Uint8Array, kind = "brep"): string => checkGeometryBlock(bytes, kind).map((i) => `${i.array}: ${i.detail}`).join(" | ");
 
 describe("明细（施工单第十八节）", () => {
-  // added by Claude Opus 5.5 2026-11-18（第 3 集刀 1 明细）：材质槽、排法槽、参考线 / 点 / 圆 / 球是 common 里的明细，一样东西可以很多行；几何的面上只写代号
+  // added by Claude Opus 5.5 2026-11-18（第 3 集刀 1 明细）：材质槽、UV 槽、参考线 / 点 / 圆 / 球是 common 里的明细，一样东西可以很多行；几何的面上只写代号
   const slotRows = (c: ProjectFile, def: string): number[] => { const t = c.table("common", "material_slot"), e = rowOf(c, "common", def); return Array.from({ length: t.end }, (_, r) => r).filter((r) => t.alive(r) && t.col("entity")[r] === e); };
 
   it("#112 明细一样东西很多行合规矩，属性两行照旧是毛病；明细只许挂在定义上；参考点的坐标是 1 微米的整数格，空的定义也能有参考线", () => {

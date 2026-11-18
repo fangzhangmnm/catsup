@@ -33,7 +33,7 @@ export const BREP_GROUP_ARRAYS = Object.freeze(["face.group", "face.group.has", 
  */
 export const GEOMETRY_ARRAYS: Readonly<Record<"mesh" | "brep", readonly string[]>> = Object.freeze({
   mesh: Object.freeze(["point.position", "edge.point", ...MESH_MARKS.map((m) => `edge.${m}`), "face.corner_end", "corner.point",
-    "face.material_slot", "face.material_slot.has", "face.hide_poly", "face.layout_slot", "face.layout_slot.has", "corner.uv_at"]),
+    "face.material_slot", "face.material_slot.has", "face.hide_poly", "face.uv_slot", "face.uv_slot.has", "corner.uv_at"]),
   brep: Object.freeze(["point.position", "edge.point", ...BREP_MARKS.map((m) => `edge.${m}`), "plane.normal", "plane.offset", "face.plane", "face.loop_end", "loop.corner_end", "corner.point",
     "face.material_slot", "face.material_slot.has", "face.hide_poly",
     "curve.kind.bytes", "curve.kind.end", "curve.closed", "curve.edge_end", "curve_edge.edge", ...CURVE_PARAMS, ...BREP_GROUP_ARRAYS]),

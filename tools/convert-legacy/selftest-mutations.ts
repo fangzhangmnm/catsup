@@ -105,7 +105,7 @@ const CASES: [string, Mutate][] = [
   ["材质颜色改 1e-12", (f, s) => { const r = row(f, "material"); if (r === null) return false; const t = f.table("common", "material"); const c = cell(t, "color", r, 3); c[2] += 1e-12; t.set(s, "color", r, c); return true; }],
   ["材质不用图了", (f, s) => { const r = row(f, "material", (t, r) => !!t.has("color_texture")[r]); if (r === null) return false; f.table("common", "material").set(s, "color_texture", r, null); return true; }],
   ["层的可见翻", (f, s) => { const r = row(f, "layer"); if (r === null) return false; const t = f.table("common", "layer"); t.set(s, "visible", r, t.col("visible")[r] ? 0 : 1); return true; }],
-  ["排法宽度改", (f, s) => { const r = row(f, "uv_layout"); if (r === null) return false; const t = f.table("common", "uv_layout"); t.set(s, "width", r, t.col("width")[r] + 1); return true; }],
+  ["UV 宽度改", (f, s) => { const r = row(f, "uv_set"); if (r === null) return false; const t = f.table("common", "uv_set"); t.set(s, "width", r, t.col("width")[r] + 1); return true; }],
   ["贴图的尺寸改", (f, s) => { const r = row(f, "texture", (t, r) => !!t.has("size")[r]); if (r === null) return false; const t = f.table("common", "texture"); t.set(s, "size", r, [t.col("size")[2 * r] * 2, t.col("size")[2 * r + 1]]); return true; }],
   ["贴图字节改一个", (f, s) => { const r = row(f, "texture"); if (r === null) return false; const g = f.table("common", "entity").guid(f.table("common", "texture").col("entity")[r]); const b = f.bytesOf(blockId("texture", g)).slice(); b[b.length - 1] ^= 1; f.replaceTexture(s, g, b); return true; }],
   ["硬表面点挪 1 µm", editGeometry("brep", (a) => { const d = arr(a, "point.position"); if (!d?.length) return false; d[0] += 1; return true; })],

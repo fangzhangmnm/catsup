@@ -619,7 +619,7 @@ export class ProjectFile {
   addTexture(step: Step, t: { readonly value: string; readonly content: string; readonly media_type: string; readonly ext: string; readonly bytes: Uint8Array; readonly name?: string }): string {
     if (!/^[a-z0-9]+$/.test(t.ext)) throw new FileFormatError(`texture ext "${t.ext}" must be lowercase letters and digits`);
     const g = this._mint();
-    this._addResourceRow(step, g, "texture", { value: t.value, content: t.content, media_type: t.media_type, size: null, uv_layout: null, file: defaultBlockPath("texture", g, t.ext) }, t.name);
+    this._addResourceRow(step, g, "texture", { value: t.value, content: t.content, media_type: t.media_type, size: null, uv_set: null, file: defaultBlockPath("texture", g, t.ext) }, t.name);
     this.doc.addBytesBlock(step, blockId("texture", g), "texture", t.bytes, stampOfBytes(t.bytes));
     return g;
   }

@@ -123,7 +123,7 @@ describe("数据层 lib/binary-layout、lib/file-format 的边界", () => {
 /** 几何的保留名单里往外指的名字（写成「种类 名字」）：`<T>.guid`、槽和参考线的数组（施工单第十八节：它们是 common 的明细）。 */
 function outwardNames(lists: Readonly<Record<string, readonly string[]>>): string[] {
   const out: string[] = [];
-  for (const [kind, names] of Object.entries(lists)) for (const n of names) if (/^[^.]+\.guid$/.test(n) || /^(material_slot|layout_slot|guide_[a-z]+)\./.test(n)) out.push(`${kind} ${n}`);
+  for (const [kind, names] of Object.entries(lists)) for (const n of names) if (/^[^.]+\.guid$/.test(n) || /^(material_slot|uv_slot|guide_[a-z]+)\./.test(n)) out.push(`${kind} ${n}`);
   return out;
 }
 
@@ -132,16 +132,16 @@ describe("几何的块不指着外面；槽和参考线是 common 的明细（�
     eq(outwardNames(GEOMETRY_ARRAYS).join("、"), "");
   });
   it("明细六张表都开着 listing、第一栏 entity；属性表都没开", () => {
-    eq(LISTING_TABLES.map((t) => `${t.name}:${t.listing === true}:${t.columns[0].name}`).join(), "material_slot:true:entity,layout_slot:true:entity,guide_line:true:entity,guide_point:true:entity,guide_circle:true:entity,guide_sphere:true:entity");
+    eq(LISTING_TABLES.map((t) => `${t.name}:${t.listing === true}:${t.columns[0].name}`).join(), "material_slot:true:entity,uv_slot:true:entity,guide_line:true:entity,guide_point:true:entity,guide_circle:true:entity,guide_sphere:true:entity");
     eq(PROPERTY_TABLES.filter((t) => "listing" in t).map((t) => t.name).join(), "");
   });
-  it("槽指着谁登记了：材质槽收材质和当材质用的外来，排法槽收排法和当排法用的外来（刀 1c，统筹定）", () => {
+  it("槽指着谁登记了：材质槽收材质和当材质用的外来，UV 槽收一套 UV 和当一套 UV 用的外来（刀 1c，统筹定）", () => {
     eq(REF_TARGETS["material_slot.material"].join(), "material,alien:material");
-    eq(REF_TARGETS["layout_slot.uv_layout"].join(), "uv_layout,alien:uv_layout");
-    eq(REF_TARGETS["texture.uv_layout"].join(), "uv_layout,alien:uv_layout");
+    eq(REF_TARGETS["uv_slot.uv_set"].join(), "uv_set,alien:uv_set");
+    eq(REF_TARGETS["texture.uv_set"].join(), "uv_set,alien:uv_set");
   });
-  it("面上写代号的数组在名单里（材质两种几何都有，排法只在网格里）", () => {
-    eq(SLOT_TABLES.map((x) => `${x.table}:${x.faces}:${(["mesh", "brep"] as const).filter((k) => GEOMETRY_ARRAYS[k].includes(x.faces)).join("+")}`).join(), "material_slot:face.material_slot:mesh+brep,layout_slot:face.layout_slot:mesh");
+  it("面上写代号的数组在名单里（材质两种几何都有，UV 只在网格里）", () => {
+    eq(SLOT_TABLES.map((x) => `${x.table}:${x.faces}:${(["mesh", "brep"] as const).filter((k) => GEOMETRY_ARRAYS[k].includes(x.faces)).join("+")}`).join(), "material_slot:face.material_slot:mesh+brep,uv_slot:face.uv_slot:mesh");
   });
   it("对照：名单里多一个往外指的，守卫点得出名字", () => {
     eq(outwardNames({ ...GEOMETRY_ARRAYS, brep: [...GEOMETRY_ARRAYS.brep, "material_slot.guid", "guide_line.direction"] }).join("、"), "brep material_slot.guid、brep guide_line.direction");

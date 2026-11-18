@@ -11,7 +11,7 @@
 //   · 几何挂在定义上（几何的块的 GUID = 定义的 GUID）；共面容差、绘图轴写在定义那一行；对称、默认平滑挂在定义上。
 //   · 摆放矩阵拆成位置 / 旋转 / 缩放（placement.ts）；有切变 = 这一份不转，报告里点名。材质槽里指着老的内置正面 / 背面材质的那一格转成空（第三十七节）。
 // 第 3 集刀 1 包（2026-11-18，Claude Opus 5.5，Catsup小弟；施工单第十九节）：组转成包（flatBrep），带组的老文件也转；组的绘图轴不带、逐个点名。
-// 第 3 集刀 1 明细（2026-11-18，Claude Opus 5.5，Catsup小弟；施工单第十八节）：材质槽、排法槽、参考线 / 点 / 圆 / 球从几何的块搬到 common 的明细
+// 第 3 集刀 1 明细（2026-11-18，Claude Opus 5.5，Catsup小弟；施工单第十八节）：材质槽、UV 槽、参考线 / 点 / 圆 / 球从几何的块搬到 common 的明细
 //   （entity = 那个定义）；面上照旧写代号，代号 = 以前几何块里槽表的行号，面上的数组逐字节不变。参考点的坐标落到 1 微米格（和几何的点同一种格子），
 //   不在格上的逐个数、报告里点名。空的定义的参考线以前没地方放（空的定义没有几何的块），现在照样转。
 import type { CatsupDocument, DefinitionDoc, MeshDoc, GuidesDoc, TextureDoc } from "../../src/format/document.ts";
@@ -83,7 +83,7 @@ function slotsInto(a: Arrays, def: DefinitionDoc, values: ArrayLike<number>, wid
   return used.map(slotGuid);
 }
 /** 一份几何：块的字节 + 要写进 common 的槽（按代号排的 GUID）。 */
-interface GeometryOut { readonly bytes: Uint8Array; readonly materials: readonly Guid[]; readonly layouts: readonly Guid[] }
+interface GeometryOut { readonly bytes: Uint8Array; readonly materials: readonly Guid[]; readonly uvSets: readonly Guid[] }
 const anyTrue = (v: ArrayLike<number>): boolean => Array.from(v).some((x) => x);
 
 function meshBlock(def: DefinitionDoc, notes: Notes): GeometryOut {
@@ -123,10 +123,10 @@ function meshBlock(def: DefinitionDoc, notes: Notes): GeometryOut {
   if (anyTrue(hide)) a.bool("face.hide_poly", hide);
   if (m.uv) {
     for (const s of m.uv.faceSet) if (s >= m.uv.sets.length) throw new Error(`「${def.name}」face uses texture layout slot ${s}, the table has ${m.uv.sets.length}`);
-    a.i32("face.layout_slot", Array.from(m.uv.faceSet, (s) => (s >= 0 ? s : 0))); a.bool("face.layout_slot.has", Array.from(m.uv.faceSet, (s) => (s >= 0 ? 1 : 0)));
+    a.i32("face.uv_slot", Array.from(m.uv.faceSet, (s) => (s >= 0 ? s : 0))); a.bool("face.uv_slot.has", Array.from(m.uv.faceSet, (s) => (s >= 0 ? 1 : 0)));
     a.i32("corner.uv_at", Array.from(m.uv.data, (x) => { const q = x * 1024; if (!Number.isInteger(q)) throw new Error(`「${def.name}」texture coordinate ${x} is not on the 1/1024 cell grid`); return q; }), 2, "0.0009765625 cell");
   }
-  return { bytes: a.encode(), materials, layouts: m.uv ? m.uv.sets : [] };
+  return { bytes: a.encode(), materials, uvSets: m.uv ? m.uv.sets : [] };
 }
 
 /**
@@ -229,7 +229,7 @@ function brepBlock(def: DefinitionDoc, notes: Notes): GeometryOut {
     a.i32("edge.group", flat.edgeBag.map((g) => Math.max(g, 0))); a.bool("edge.group.has", flat.edgeBag.map((g) => (g >= 0 ? 1 : 0))); a.ref("edge.group", "group");
     a.text("group.name", flat.names.map((n) => n ?? "")); a.bool("group.name.has", flat.names.map((n) => (n === undefined ? 0 : 1)));
   }
-  return { bytes: a.encode(), materials, layouts: [] };
+  return { bytes: a.encode(), materials, uvSets: [] };
 }
 
 /** 桌面态：老字段照搬（第一稿第六节 B）；读法带着的「不认识的键」那几格不带。 */
@@ -318,15 +318,15 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
   }
   const colored = d.layers.filter((l) => l.color && !isDefaultLayer(l)).map((l) => `「${l.name}」`);
   if (colored.length) notes.dropped.push(`层的颜色：${colored.join("、")}（没人写也没人读，不带）`);
-  // 排法
+  // 一套一套的 UV
   for (const u of d.uvSets) {
     if (!Number.isInteger(u.width) || !Number.isInteger(u.height)) throw new Error(`layout「${u.name}」size ${u.width}×${u.height} is not whole cells`);
-    if (u.extra) notes.dropped.push(`排法「${u.name}」上现行读法不认识的键（不带）`);
+    if (u.extra) notes.dropped.push(`一套 UV「${u.name}」上现行读法不认识的键（不带）`);
     const e = entity("common", u.guid);
-    addRow("common", "uv_layout", { entity: e, width: u.width, height: u.height, cells_per_meter: u.pxPerM, fit: u.fit, freed: [...(u.freed ?? [])] }); named("common", e, u.name);
+    addRow("common", "uv_set", { entity: e, width: u.width, height: u.height, cells_per_meter: u.pxPerM, fit: u.fit, freed: [...(u.freed ?? [])] }); named("common", e, u.name);
   }
-  const haveLayout = new Set(d.uvSets.map((u) => u.guid));
-  const layoutRef = (g: Guid, why: string): number => { if (!haveLayout.has(g)) { haveLayout.add(g); notes.special.push(`common 里写了一行占位的排法（${g}，断的引用）：${why}指着它，它不在这个文件里（第一稿第十一节第 10 条）`); notes.known.absentLayout = (notes.known.absentLayout ?? 0) + 1; } return ref("common", g); };
+  const haveUvSet = new Set(d.uvSets.map((u) => u.guid));
+  const uvSetRef = (g: Guid, why: string): number => { if (!haveUvSet.has(g)) { haveUvSet.add(g); notes.special.push(`common 里写了一行占位的一套 UV（${g}，断的引用）：${why}指着它，它不在这个文件里（第一稿第十一节第 10 条）`); notes.known.absentUvSet = (notes.known.absentUvSet ?? 0) + 1; } return ref("common", g); };
   // 贴图
   let composites = 0;
   const texRow = common("texture");
@@ -347,11 +347,11 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
     if (t.sizeM && t.layout === undefined) texRow.set(s, "size", row, [t.sizeM[0], t.sizeM[1]]);
     else if (!t.sizeM && t.layout !== undefined) {
       const lg = paintLayoutUvSet(t.layout);
-      if (lg) texRow.set(s, "uv_layout", row, layoutRef(lg, `画「${t.name}」`));
+      if (lg) texRow.set(s, "uv_set", row, uvSetRef(lg, `画「${t.name}」`));
       else if (isOldPaintRow(t)) {
         const l = t.layout as { definition: string; uvSet: string };
-        texRow.set(s, "uv_layout", row, layoutRef(l.uvSet, `旧存法的画「${t.name}」`));
-        notes.dropped.push(`旧存法的画「${t.name}」上记着的「画在哪个定义上」（${l.definition}）：贴图的排法那一格只有排法，没有地方放（现行读法也不把这一行当画，按底色显示）`);
+        texRow.set(s, "uv_set", row, uvSetRef(l.uvSet, `旧存法的画「${t.name}」`));
+        notes.dropped.push(`旧存法的画「${t.name}」上记着的「画在哪个定义上」（${l.definition}）：贴图的 uv_set 那一格只指着一套 UV，没有地方放（现行读法也不把这一行当画，按底色显示）`);
         notes.known.oldPaintDefinition = (notes.known.oldPaintDefinition ?? 0) + 1;
       } else throw new Error(`texture「${t.name}」layout ${JSON.stringify(t.layout)} has a shape this round does not know`);
     } else throw new Error(`texture「${t.name}」must have exactly one of size and layout`);
@@ -376,7 +376,7 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
     addRow("common", "material", { entity: e, color: [m.color[0], m.color[1], m.color[2]], color_texture: tex }); named("common", e, m.name);
   }
 
-  // 材质槽指着的材质不在这个文件里：common 写一行占位（断的引用），和贴图、排法一样
+  // 材质槽指着的材质不在这个文件里：common 写一行占位（断的引用），和贴图、一套 UV 一样
   const haveMaterial = new Set(d.materials.map((m) => m.guid));
   const materialRef = (g: Guid, why: string): number => {
     if (!haveMaterial.has(g)) { haveMaterial.add(g); notes.special.push(`common 里写了一行占位的材质（${g}，断的引用）：${why}指着它，它不在这个文件里`); notes.known.absentMaterial = (notes.known.absentMaterial ?? 0) + 1; }
@@ -406,7 +406,7 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
     const row = rowOfGuid(f, "common", x.guid, "definition"), e = defTable.col("entity")[row];
     // 槽和参考线：common 里的明细，entity = 这个定义（施工单第十八节）
     (geo?.materials ?? []).forEach((g, code) => addRow("common", "material_slot", { entity: e, code, material: materialRef(g, `「${x.name || "根"}」的材质槽`) }));
-    (geo?.layouts ?? []).forEach((g, code) => addRow("common", "layout_slot", { entity: e, code, uv_layout: layoutRef(g, `「${x.name || "根"}」的排法槽`) }));
+    (geo?.uvSets ?? []).forEach((g, code) => addRow("common", "uv_slot", { entity: e, code, uv_set: uvSetRef(g, `「${x.name || "根"}」的 UV 槽`) }));
     guideRows(x.guides, e, x.name || "根");
     if (kind === "brep") defTable.set(s, "coplanar_tolerance", row, x.brep.coplanarTol);
     const frame = isRoot ? (isIdentityFrame(frame12(d.axes)) ? null : frame12(d.axes)) : x.drawFrame ? frame12(x.drawFrame) : null;
@@ -447,7 +447,7 @@ export async function convert(d: CatsupDocument, savedBy: string): Promise<Conve
   }
   if (queue.length) throw new Error(`planned GUIDs the library never asked for: ${queue.join(", ")}`);
   notes.converted.push(`定义 ${defs.length} 个（根 1 个带 scene 的记号、自成一块；别的都住在根那一块）：硬表面 ${nBrep}、自由建模 ${nMesh}、空的 ${nEmpty}；部件 ${nParts} 个`);
-  notes.converted.push(`材质 ${d.materials.length}；层 ${d.layers.length - defaultLayers.length}（默认层那一行不转）；贴图 ${d.textures.length}；排法 ${d.uvSets.length}`);
+  notes.converted.push(`材质 ${d.materials.length}；层 ${d.layers.length - defaultLayers.length}（默认层那一行不转）；贴图 ${d.textures.length}；一套套的 UV ${d.uvSets.length}`);
   if (onDefault) { notes.special.push(`${onDefault} 个部件老文件里写着在默认层上：转成没写在哪一层（第四十一节）`); notes.known.onDefaultLayer = onDefault; }
   for (const x of defs) if (x !== d.root && times(x) === 0) notes.special.push(`「${x.name}」一次都没摆：照实转成定义，不加 scene 的记号（第四十节第 7 条）`);
   if (nSiblingGroups) notes.special.push(`${nSiblingGroups} 个定义里有不止一个部件：老文件里孩子有先后（存盘的顺序，换父亲 / 同级排序会改它）；第四稿没有放先后的列（行的先后不带意思），新文件里只是照老的先后写行`);

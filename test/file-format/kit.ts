@@ -80,9 +80,9 @@ export function makeGeometryBlock(quads: number, slots: readonly string[] = [], 
   }
   return encodeGeometryBlock(t, meta);
 }
-/** 定义 def 的槽（common 的明细，entity = def）：代号 i → targets[i]（材质槽收材质，排法槽收排法）。返回写的行。 */
-export function addSlots(c: ProjectFile, s: Step, def: string, targets: readonly string[], table: "material_slot" | "layout_slot" = "material_slot"): number[] {
-  const e = rowOf(c, "common", def), col = table === "material_slot" ? "material" : "uv_layout";
+/** 定义 def 的槽（common 的明细，entity = def）：代号 i → targets[i]（材质槽收材质，UV 槽收一套 UV）。返回写的行。 */
+export function addSlots(c: ProjectFile, s: Step, def: string, targets: readonly string[], table: "material_slot" | "uv_slot" = "material_slot"): number[] {
+  const e = rowOf(c, "common", def), col = table === "material_slot" ? "material" : "uv_set";
   return targets.map((g, code) => c.table("common", table).addRow(s, { entity: e, code, [col]: c.refRow(s, "common", g) }));
 }
 /** 一个网格体的定义：makeGeometryBlock(quads, materials, seed) + 它的材质槽。 */
