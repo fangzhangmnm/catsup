@@ -313,7 +313,7 @@ export function tablesBlock(kind: string, id: string, fill: (t: (n: string) => T
   return encodeTablesBlock(p, { what: id });
 }
 export interface ChairIds { readonly chair: string; readonly wood: string; readonly stone?: string }
-export interface ChairOpts { readonly woodColor?: readonly [number, number, number]; readonly slotCodes?: number; readonly living?: boolean; readonly chairAs?: string; readonly dropFile?: boolean }
+export interface ChairOpts { readonly woodColor?: readonly [number, number, number]; readonly slotCodes?: number; /** 椅子的材质槽几个（代号 0、1……都指着木头；默认 1）。 */ readonly slots?: number; readonly living?: boolean; readonly chairAs?: string; readonly dropFile?: boolean }
 export const REMOTE = (n: number): string => `0000abcd-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 /** 一把椅子（网格体，带几何和一块空的部件）+ 一种木头（椅子的材质槽 0）+ 可选的一种石头（没人用）。 */
 export function chairContent(g: ChairIds, o: ChairOpts = {}): EmbedContent {
@@ -327,7 +327,7 @@ export function chairContent(g: ChairIds, o: ChairOpts = {}): EmbedContent {
     t("name").addRow(s, { entity: c, text: "椅子" });
     t("material").addRow(s, { entity: w, color: o.woodColor ?? [0.6, 0.4, 0.2], color_texture: null });
     t("name").addRow(s, { entity: w, text: "木头" });
-    t("material_slot").addRow(s, { entity: c, code: 0, material: w });
+    for (let k = 0; k < (o.slots ?? 1); k++) t("material_slot").addRow(s, { entity: c, code: k, material: w });
     if (g.stone) t("material").addRow(s, { entity: ref(g.stone), color: [0.5, 0.5, 0.5], color_texture: null });
   });
   const files = new Map<string, Uint8Array>([[geoPath, makeGeometryBlock(4, Array<string>(o.slotCodes ?? 1).fill("x"))]]);

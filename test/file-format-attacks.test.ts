@@ -15,7 +15,7 @@ import {
   type BlockId,
 } from "../lib/file-format/index.ts";
 import { SourceReadError, ZipReader, memorySink, memorySource, parseHeader, readSafetensors, type ByteSink, type ByteSource, type Tensor } from "../lib/binary-layout/index.ts";
-import { CommitRefusedError, LockedError, WORKBENCH_KIND, type CellValue, type Step, type TableDecl } from "../lib/undo-tables/index.ts";
+import { CommitRefusedError, LockedError, WORKBENCH_KIND, type CellValue, type Step, type Table, type TableDecl } from "../lib/undo-tables/index.ts";
 import {
   addEntity, addMesh, addPart, addSlots, alignmentProblems, canon, editSafetensors, entrySpans, guidSeq, handBack, makeGeometryBlock, nodeZipCodec, openBytes, opts, rawEntries,
   rezip, rowOf, sameBytes, sample, saveBytes, saved, unzip,
@@ -1821,6 +1821,39 @@ describe("明细（施工单第十八节）", () => {
       await saveBytes(c);
       assert(seen._slotsLost > 0 && seen._codesOf > 0, `the save-time check still looks at every definition common touches: ${JSON.stringify(seen)}`);
     } finally { counted.forEach((k, i) => { proto[k] = orig[i]; }); }
+  });
+
+  // 补三（施工单第二十九节；edited by Claude Opus 5.5 2026-11-18）：落定前查槽的第 ③ 处（definition 那一张动过的行点主人的名）。
+  // 槽的答案只看槽的那几张表；definition 那一行只决定这个定义有没有几何的块。所以这一处单独抓得到的只有：这一步只动了 definition，
+  // 让一块没装的几何又有了主人，而那个定义的槽在前一步（那时没有几何、不用查）已经比来源少了。删掉 definition 的行只会让查的范围变小，单靠它造不出毛病，那一半拿掉了。
+  it("#121 几何没装：一步把定义改成没有几何的（甲 = 改成空物体，乙 = 拆成光身份）连带删它的槽 = 过；下一步只动 definition 那一张、让它重新有几何 = 落定时拒", async () => {
+    const B = await slotBase();
+    const c = await opened(B.bytes);
+    const common = (): ReadonlyMap<string, Table> => c.doc.block("common")!.tables;
+    const rowsOn = (t: Table, g: string): number[] => { const e = rowOf(c, "common", g), out: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r) && t.col("entity")[r] === e) out.push(r); return out; };
+    eq(c.isLoaded(geoBlock(B.geo)) || c.isLoaded(geoBlock(B.g2)), false, "neither geometry is loaded");
+    // 甲：改了的行。第一步改成空物体（kind = empty、没有 file、槽全删）；第二步只把 kind、file 改回来
+    const def = c.table("common", "definition"), r1 = rowsOn(def, B.geo)[0], kind1 = def.text("kind", r1), path1 = def.text("file", r1);
+    step(c, "make it an empty", (s) => {
+      def.set(s, "kind", r1, "empty");
+      def.set(s, "file", r1, null);
+      for (const r of slotRows(c, B.geo)) c.table("common", "material_slot").deleteRow(s, r);
+    });
+    refused(c, "give the geometry back (only definition changes)", (s) => { def.set(s, "kind", r1, kind1); def.set(s, "file", r1, path1); }, new RegExp(`slot-removed-unloaded: material_slot 0, material_slot 1 were removed .*load ${geoBlock(B.geo)} first`));
+    // 乙：加的行。第一步把 g2 在 common 里的行（名字以外）全删，只剩身份；第二步只加回 definition 和 lives_in
+    const keep = new Map<string, Record<string, string | number>>();
+    step(c, "strip g2 to a bare identity", (s) => {
+      for (const [n, t] of common()) {
+        if (n === "entity" || n === "name") continue;
+        for (const r of rowsOn(t, B.g2).reverse()) {
+          if (n === "definition") keep.set(n, { entity: t.col("entity")[r], kind: t.text("kind", r), file: t.text("file", r) });
+          else if (n === "lives_in") keep.set(n, { entity: t.col("entity")[r], block: t.col("block")[r] });
+          t.deleteRow(s, r);
+        }
+      }
+    });
+    eq([...keep.keys()].sort().join(" "), "definition lives_in", "g2 was a definition living in the scene block");
+    refused(c, "make it a definition again (only definition and lives_in change)", (s) => { for (const [n, row] of keep) common().get(n)!.addRow(s, row); }, new RegExp(`slot-removed-unloaded: material_slot 0 was removed .*load ${geoBlock(B.g2)} first`));
   });
 });
 

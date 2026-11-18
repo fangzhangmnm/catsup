@@ -267,6 +267,20 @@ describe("第 3 集刀 1c：口岸那一层", () => {
     refuses(S.c, (s) => S.c.replaceEmbed(s, ext, chairContent({ chair: S.geo, wood })), /already something else in this file/, "an identity that is mine");
     refuses(S.c, (s) => S.c.replaceEmbed(s, S.mat, chairContent({ chair, wood })), /not an external file/, "not an external file");
   });
+  // 补三（施工单第二十九节；edited by Claude Opus 5.5 2026-11-18）：落定前查槽原来的第 ⑤ 处（加进来的口岸块里的定义点名）拿掉了：
+  // 口岸块只有 replaceEmbed 放得进来（别的写法 embed-replaced-only 拒）；它换之前就拿新的槽把带来的每一块几何查一遍（_planEmbed），
+  // 那一家的几何又在同一步整份加进来、由第 ④ 处点名。这一条守着换之前那一查。
+  it("E14 换进来的新内容里椅子少了一个槽、几何的字节一个没变 → replaceEmbed 当场拒（slot-code-missing）、什么都不动；槽和面一起换 = 过", () => {
+    const S = sample(opts());
+    const ext = S.mint(), chair = S.mint(), wood = S.mint();
+    step(S.c, "external file", (s) => addEntity(S.c, s, "common", ext, { external_file: { path: "lib/椅子.catsup" } }));
+    step(S.c, "embed with two slots", (s) => S.c.replaceEmbed(s, ext, chairContent({ chair, wood }, { slots: 2, slotCodes: 2 })));
+    const before = chairContent({ chair, wood }, { slots: 2, slotCodes: 2 }).files, after = chairContent({ chair, wood }, { slots: 1, slotCodes: 2 }).files;
+    for (const [k, b] of before) assert(sameBytes(b, after.get(k)!), `${k}: the geometry bytes are the same`);
+    refuses(S.c, (s) => S.c.replaceEmbed(s, ext, chairContent({ chair, wood }, { slots: 1, slotCodes: 2 })), /does not fit this file; nothing was changed[\s\S]*slot-code-missing\] block geometry:\S+ entity \S+: face\.material_slot uses code 1, which is not in this definition's material_slot/, "one slot fewer, same faces");
+    step(S.c, "one slot fewer, faces too", (s) => S.c.replaceEmbed(s, ext, chairContent({ chair, wood }, { slots: 1, slotCodes: 1 })));
+    eq(S.c.check().length, 0, JSON.stringify(S.c.check()));
+  });
 });
 
 // ───────────── lib/undo-tables：在一步里加一块带行的表 ─────────────

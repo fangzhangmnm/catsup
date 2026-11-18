@@ -1085,15 +1085,17 @@ export class ProjectFile {
         const ec = t.col("entity");
         for (const r of tc.rows) ownerAt(p, ec[r]);   // ②（换了主人的两头在 ① 里）
       } else if (t.name === "definition") {
+        // ③ 改了的、加的行：这个定义可能又有了几何（file 写上 / 定义加回来），而它的槽在前面那一步（那时没有几何、不用查）已经比来源少了。
+        //   补三（施工单第二十九节；edited by Claude Opus 5.5 2026-11-18）：删掉的行不点名——槽的答案只看槽的那几张表，definition 那一行只决定有没有几何的块，
+        //   删掉它只会让查的范围变小，单靠它造不出毛病（弄坏这一半没有测试会红，拿掉了）。守着的 = test/file-format-attacks.test.ts #121。
         const ec = t.col("entity");
-        for (const rs of [tc.rows, tc.added, tc.removed]) for (const r of rs) ownerAt(p, ec[r]);   // ③ 删掉的行格子还在，主人照读
+        for (const rs of [tc.rows, tc.added]) for (const r of rs) ownerAt(p, ec[r]);
       }
     }
     for (const p of slotBlocks) for (const x of p.tables.get("entity")!.referrersChanged()) if (x.column === "entity" && SLOT_TABLE_NAMES.includes(x.table)) ownerAt(p, x.row);   // ①
-    for (const p of ch.blocksAdded) {
-      if (p.kind === "geometry") geos.add(workpieceId(p));   // ④
-      else if (p.kind === "embed" && !p.bytes) { const d = p.tables.get("definition"); if (d) { const ec = d.col("entity"); for (let r = 0; r < d.end; r++) if (d.alive(r)) ownerAt(p, ec[r]); } }   // ⑤
-    }
+    // ④ 这一步加进来的几何。补三：原来的第 ⑤ 处（加进来的口岸块里的定义点名）拿掉了——口岸块只有 replaceEmbed 放得进来（别的写法 _embedGate 拒），
+    //   它换之前就拿新的槽把带来的每一块几何查一遍（_planEmbed），那一家的几何又在同一步整份加进来、由这一处点名；弄坏 ⑤ 没有测试会红。守着的 = test/file-format-embed.test.ts E14。
+    for (const p of ch.blocksAdded) if (p.kind === "geometry") geos.add(workpieceId(p));
     return this._slotIssuesFor(geos, owners).map(({ issue: i, table }) => ({ block: i.block, table, row: -1, why: "host", detail: `${i.code}: ${i.detail}` }));
   }
   /**
