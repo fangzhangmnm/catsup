@@ -29,7 +29,8 @@ export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
   brep_loops: "first loop is the outer one; seen from the normal side outer is counter-clockwise, holes clockwise",
   texture_coordinates: "origin at top-left, v grows downwards, unit = cell",
   indices: "start at 0; a row's number is its index within its table",
-  rows: "a row's position is not content, except inside a table split by a range.<array>",
+  // 行的先后：原来这一条 + 施工单第二十二节那条 row_order 并成一条（第二十四节，统筹 11-18；edited by Claude Opus 5.5 2026-11-18）
+  rows: "a row's position is not content: in a block of tables, the order of the rows of a table this program knows means nothing and a writer may reorder them, except inside a table split by a range.<array>; an order that matters is a column of its own (shelf_item.order); a table a person added keeps the order its rows were written in",
   references: "ref.<array> = the table the array's values are row numbers of; range.<array> = the table it splits into runs (non-decreasing ends, the last equals that table's row count)",
   absent_value: "a sibling <array>.has of booleans; the value of a row without it is 0",
   absent_row: "entity.absent = true: only the GUID is meaningful, the entity lives in another block; resolved by GUID in workpiece/common.safetensors only, unresolved = a broken reference; in an embed block (imports/) the content of what is embedded from that file hangs on such rows, its identity and where it came from stay in workpiece/common.safetensors",
@@ -37,8 +38,6 @@ export const CONVENTIONS: Readonly<Record<string, string>> = Object.freeze({
   text: "<array>.bytes (UTF-8) + <array>.end; a list of integers per row: <array>.data + <array>.end",
   padding: "a U8 array of zeros named padding only aligns what follows; readers ignore it",
   folders: "workpiece/ holds the work; imports/ holds what is embedded from other files, one embed block per file (its path is embed_block.file) and the blocks that content brings along; workbench/ holds the editor's state; derived/ holds caches computed from the work and may be dropped",
-  // 行的先后（施工单第二十二节，统筹 11-18 定；edited by Claude Opus 5.5 2026-11-18）
-  row_order: "in a block of tables, the order of the rows of a table this program knows means nothing and a writer may reorder them; an order that matters is a column of its own (shelf_item.order); a table a person added keeps the order its rows were written in",
   external_file: "external_file.path is relative, with forward slashes, to the nearest folder holding a .catsupproject file, looking first in the folder this file is in and then outwards; with none, to the folder this file is in; each leading .. is one folder further out",
   slot_code: "face.material_slot and face.layout_slot in a geometry block are codes, not row numbers: the slot is the row of material_slot / layout_slot whose entity is this geometry's definition and whose code equals the value, in the block that holds the definition's content (workpiece/common.safetensors, or the embed block it was embedded with); a code with no such row is a problem",
   // 包（施工单第十九节、第二十一节第 4 件；edited by Claude Opus 5.5 2026-11-18）
