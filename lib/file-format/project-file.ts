@@ -113,6 +113,10 @@ export interface EmbedContent {
   readonly block: Uint8Array;
   readonly files: ReadonlyMap<string, Uint8Array>;
 }
+/** replaceEmbed 做成了；这一次没查的（code = not-checked：哪个口岸读不懂、哪一样没查；不拦这一步，施工单第三十一节第 2 条）。 */
+export interface EmbedOutcome {
+  readonly notChecked: readonly ContractIssue[];
+}
 
 /** 新的一个定义（addDefinition）。 */
 export interface NewDefinition {
@@ -396,6 +400,7 @@ export class ProjectFile {
       if (live.length) throw new ContractError(live, `block ${id} does not fit the current ${COMMON_PATH} and cannot be loaded for editing`);
       p = this.doc.loadBlock(id, b.kind, dec.decls, dec.tables, stamp);
       this._custom.set(p, { custom: dec.custom, items: dec.items, mayClash: customMayClash(dec.custom) });
+      src._forgetScanned(id);   // 读过的名单放掉：装着的表才是真相，留着的那份会变旧（第三十一节第 3 条，edited by Claude Opus 5.5 2026-11-18）
       // 装进来什么都不改 = 存盘从来源原样抄（第 63 条）；改了才重新编码，人的东西照 custom.ts 带着（第三十七节）
       this._srcTok.set(id, p.token);
     } else {
@@ -621,8 +626,10 @@ export class ProjectFile {
    * · 拿掉的东西还有人用（我的部件在摆、别的块指着、在架上或 common 里别的行指着）= 默认拒；release 点了名的放行：
    *   用着它的地方成了断的引用，common 里还有行指着它 = 身份那一行留成占位行。有没读过名单的块、说不清有没有人用 = 也拒（先 scanUses，或者点名）。
    * · common 要装着。旧的口岸块读不懂 = 拒（不知道里面有什么，换掉会丢）。
+   * · 别的口岸读不懂：查不了「是不是已经从它嵌过」。不拦这一步（一个读不懂的口岸不该挡住别的都嵌不进来），没查的交回来（notChecked，
+   *   每个口岸一条 not-checked；施工单第三十一节第 2 条：不许静默不查）。别的口岸身份重了照旧拒。
    */
-  replaceEmbed(step: Step, externalFile: string, content: EmbedContent | null, opts?: { readonly release?: readonly string[] }): void {
+  replaceEmbed(step: Step, externalFile: string, content: EmbedContent | null, opts?: { readonly release?: readonly string[] }): EmbedOutcome {
     const common = this.doc.block(COMMON_BLOCK);
     if (!common) throw new NotLoadedError(COMMON_BLOCK, "replaceEmbed");
     if (content && !content.items.length) throw new FileFormatError(`replaceEmbed got no items for ${externalFile}; to take out everything embedded from it, pass null`);
@@ -666,6 +673,7 @@ export class ProjectFile {
           this._custom.set(q, { custom: c.dec.custom, items: c.dec.items, mayClash: customMayClash(c.dec.custom) });
         } else q = this.doc.addBytesBlock(step, c.b.id, c.b.kind, c.bytes, c.stamp);
         this._embedTok.set(q, q.token);
+        this._src?._forgetScanned(c.b.id);   // 装着的表才是真相（第三十一节第 3 条）
       }
     }
     const ent = this.table(COMMON_BLOCK, "entity"), imp = this.table(COMMON_BLOCK, "imports"), eb = this.table(COMMON_BLOCK, "embed_block");
@@ -695,6 +703,7 @@ export class ProjectFile {
       if (ent.refCount(e) > 0) { if (ent.col("absent")[e] !== 1) ent.set(step, "absent", e, 1); }   // 点了名放行的：还有人指着 = 留成占位行，成了断的引用
       else ent.deleteRow(step, e);
     }
+    return { notChecked: plan?.notChecked ?? [] };
   }
   /** common 里活着的一行、带 external_file（kindAt 把外面的文件记成 "other"：它不是资源）。 */
   private _isExternalFile(g: string): boolean {
@@ -708,9 +717,14 @@ export class ProjectFile {
     const pv = decodedView(port);
     const got = embedContents(pv);
     const bad: string[] = [];
-    // 别的口岸：读得懂、身份没重的直接问它里面有没有；身份重了的问不了 = 说出来（不许静默不查；读不懂的口岸照旧不查）
+    // 别的口岸：读得懂、身份没重的直接问它里面有没有；身份重了的问不了 = 拒；读不懂的问不了 = 照做，没查的交回去（第三十一节第 2 条，edited by Claude Opus 5.5 2026-11-18）
     const others = lk.portOwners().filter((o) => o !== ext);
-    for (const o of others) { const st = lk.ports.state(o); if (typeof st === "object") bad.push(`cannot tell whether these are already embedded from ${o}: ${st.broken}`); }
+    const notChecked: ContractIssue[] = [];
+    for (const o of others) {
+      const st = lk.ports.state(o);
+      if (typeof st === "object") bad.push(`cannot tell whether these are already embedded from ${o}: ${st.broken}`);
+      else if (st === "unreadable") notChecked.push({ code: "not-checked", block: blockId("embed", o), entity: o, detail: `not checked this time: whether any of the ${items.size} items embedded from ${ext} is already embedded from ${o}, because its embed block cannot be read` });
+    }
     for (const [g, it] of items) {
       const k = got.get(g);
       if (k === undefined) bad.push(`${g} is listed but the block holds no content for it`);
@@ -771,7 +785,7 @@ export class ProjectFile {
     if (portClash !== undefined) where.push(`the embed block would be written to "${portPath}", which ${portClash} already has`);
     if (where.length) throw new FileFormatError(`replaceEmbed for ${ext}: ${where.slice(0, 8).join("; ")}${where.length > 8 ? "; …" : ""}`);
     if (issues.length) throw new ContractError(issues, `the content embedded from ${ext} does not fit this file; nothing was changed`);
-    return { port, portStamp, portPath, children };
+    return { port, portStamp, portPath, children, notChecked };
   }
   /** replaceEmbed 拿掉的东西还有没有人用：没点名放行的有人用 / 说不清 = 抛（family = 这个口岸那一家的块，它们跟着换，不算用的人）。 */
   private _checkReleased(removed: readonly string[], family: ReadonlySet<string>, release: ReadonlySet<string>): void {

@@ -493,6 +493,8 @@ export class ProjectReader {
   }
   /** 读过名单的话，这一块用到了谁。 */
   _scannedLinks(id: BlockId): BlockLinks | null { return this._scanned.get(id) ?? null; }
+  /** 这一块装进能改的那一份了：读过的名单放掉（装着的表才是真相，留着的会变旧；施工单第三十一节第 3 条，edited by Claude Opus 5.5 2026-11-18）。 */
+  _forgetScanned(id: BlockId): void { this._scanned.delete(id); }
   /** 读这几块的名单（没读过的存部件的块；common、几何、贴图不读）。 */
   async _scanIds(ids: readonly BlockId[]): Promise<ScanStats> {
     const t0 = performance.now();

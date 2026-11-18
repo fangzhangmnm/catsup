@@ -1855,6 +1855,20 @@ describe("明细（施工单第十八节）", () => {
     eq([...keep.keys()].sort().join(" "), "definition lives_in", "g2 was a definition living in the scene block");
     refused(c, "make it a definition again (only definition and lives_in change)", (s) => { for (const [n, row] of keep) common().get(n)!.addRow(s, row); }, new RegExp(`slot-removed-unloaded: material_slot 0 was removed .*load ${geoBlock(B.g2)} first`));
   });
+
+  it("#122 扫过名单的块装进来 → 只读那一份里它的名单放掉（施工单第三十一节第 3 条：装着的表才是真相，留着的会变旧）；「谁在用」照装着的答", async () => {
+    const S = sample(opts({ devChecks: false }));
+    const c = await open(await saved(S.c));
+    await c.scanUses();
+    const P = partsBlock(S.scene);
+    const src = (c as unknown as { _src: { _scannedLinks(id: BlockId): unknown } })._src;
+    assert(src._scannedLinks(P) !== null, "the parts block was scanned");
+    eq(c.usersOf(S.geo).complete, true, "complete from the scanned names");
+    await c.load("common"); await c.load(P);
+    eq(src._scannedLinks(P), null, "loading it drops the scanned names");
+    const u = c.usersOf(S.geo);
+    assert(u.complete && u.users.includes(P), `answered from the loaded table: ${JSON.stringify(u)}`);
+  });
 });
 
 describe("包（硬表面）", () => {

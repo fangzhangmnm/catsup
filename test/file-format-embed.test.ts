@@ -4,7 +4,7 @@
 // 施工单 ai-docs/20261118-episode3-definition-graph-workorder.md 第二十二节（验收那张表一行一条 E1–E10）+ 统筹定的五问、读不懂的口岸（E11）、
 // 拿掉还在用的（E12）、lib/undo-tables 在一步里加一块带行的表（D 开头）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { COMMON_BLOCK, ContractError, IMPORTS_DIR, ProjectFile, blockId, type BlockId, type EmbedContent, type ProjectFileOptions } from "../lib/file-format/index.ts";
+import { COMMON_BLOCK, ContractError, IMPORTS_DIR, ProjectFile, blockId, type BlockId, type EmbedContent, type EmbedOutcome, type ProjectFileOptions } from "../lib/file-format/index.ts";
 import { CommitRefusedError, Doc, LoadRejectedError, type Block, type LoadColumn, type LoadTable, type Step, type TableDecl } from "../lib/undo-tables/index.ts";
 import { REMOTE, addEntity, addPart, canon, chairContent, geoBlock, makeGeometryBlock, openBytes, opts, partsBlock, rawEntries, rezip, rowOf, sameBytes, sample, saveBytes, saved, type ChairOpts, type Sample } from "./file-format/kit.ts";
 
@@ -280,6 +280,38 @@ describe("第 3 集刀 1c：口岸那一层", () => {
     refuses(S.c, (s) => S.c.replaceEmbed(s, ext, chairContent({ chair, wood }, { slots: 1, slotCodes: 2 })), /does not fit this file; nothing was changed[\s\S]*slot-code-missing\] block geometry:\S+ entity \S+: face\.material_slot uses code 1, which is not in this definition's material_slot/, "one slot fewer, same faces");
     step(S.c, "one slot fewer, faces too", (s) => S.c.replaceEmbed(s, ext, chairContent({ chair, wood }, { slots: 1, slotCodes: 1 })));
     eq(S.c.check().length, 0, JSON.stringify(S.c.check()));
+  });
+
+  it("E15 别的口岸读不懂 → 换这一个照做，「是不是已经从它嵌过」没查的交回来（not-checked，点名那个口岸；施工单第三十一节第 2 条）；都读得懂 = 什么都不交", async () => {
+    const W = withChair();
+    const ext2 = W.mint(), lamp = W.mint(), brass = W.mint();
+    step(W.c, "second external file", (s) => addEntity(W.c, s, "common", ext2, { external_file: { path: "lib/灯.catsup" } }));
+    let out: EmbedOutcome | null = null;
+    step(W.c, "embed a lamp", (s) => { out = W.c.replaceEmbed(s, ext2, chairContent({ chair: lamp, wood: brass })); });
+    eq(out!.notChecked.length, 0, "both ports readable: nothing left unchecked");
+    const bytes = await rezip(await saved(W.c), (m) => { m.set(`${IMPORTS_DIR}${ext2}.safetensors`, new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])); });
+    const c = await openBytes(bytes);
+    await c.load(COMMON_BLOCK);
+    step(c, "replace the chair", (s) => { out = c.replaceEmbed(s, W.ext, chairContent({ chair: W.chair, wood: W.wood }, { woodColor: [0.1, 0.2, 0.3] })); });
+    const nc = out!.notChecked;
+    eq(nc.map((i) => `${i.code} ${i.block} ${i.entity}`).join("; "), `not-checked ${blockId("embed", ext2)} ${ext2}`, "the unreadable port is named");
+    assert(/already embedded from .* because its embed block cannot be read/.test(nc[0].detail), nc[0].detail);
+  });
+
+  it("E16 口岸带的存部件的块扫过名单、整块换进来新的 → 名单放掉（装着的表才是真相；施工单第三十一节第 3 条）；撤销回到没装 = 「谁在用」说答不全", async () => {
+    const W = withChair();
+    const c = await openBytes(await saved(W.c));
+    await c.scanUses();
+    const P = partsBlock(W.chair);
+    const src = (c as unknown as { _src: { _scannedLinks(id: BlockId): unknown } })._src;
+    assert(src._scannedLinks(P) !== null, "the embedded parts block was scanned");
+    await c.load(COMMON_BLOCK);
+    step(c, "replace the chair", (s) => c.replaceEmbed(s, W.ext, chairContent({ chair: W.chair, wood: W.wood }, { woodColor: [0.1, 0.2, 0.3] })));
+    eq(c.isLoaded(P), true, "the new parts block is loaded");
+    eq(src._scannedLinks(P), null, "its old scanned names are dropped");
+    assert(!!c.doc.timeline.undo(), "undo");
+    eq(c.isLoaded(P), false, "undo: back to the block in the file");
+    eq(c.usersOf(W.wood).complete, false, "not scanned any more: the answer says it is incomplete");
   });
 });
 

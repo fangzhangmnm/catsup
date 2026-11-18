@@ -4,5 +4,5 @@
 // 只 import lib/undo-tables 和 lib/binary-layout（守卫 test/file-format-guard.test.ts）。
 
 export * from "./read-only.ts";
-export { ProjectFile, blockView, type EmbedContent, type EmbedItem, type ProjectFileOptions, type ReadRecorder, type Reads, type SaveOptions, type SaveReceipt, type SaveResult } from "./project-file.ts";
+export { ProjectFile, blockView, type EmbedContent, type EmbedItem, type EmbedOutcome, type ProjectFileOptions, type ReadRecorder, type Reads, type SaveOptions, type SaveReceipt, type SaveResult } from "./project-file.ts";
 export { encodeGeometryBlock, encodeTablesBlock, type EncodeOptions } from "./block-codec.ts";
