@@ -1,0 +1,499 @@
+# 第 3 集刀 0 ②：lib/definition-graph 的接口和数据层的改法（提案）
+
+> created 2026-11-18 by Claude Opus 5.5（Catsup小弟）
+> as-of foundation-1 5be82dc8（数据层 = 刀 5 丁 f6210dfc 之后的样子；契约号 4）
+> 依据：`20261118-take-and-offer-design3.md`（定稿，下称「定稿」）；`20261117-file-contract-draft4.md` 第十一节（下称「契约 11」）；`20261118-episode3-definition-graph-workorder.md`（下称「施工单」，第十六节盖过前面）；`20261117-definition-graph-design1.md` 第一、七、八、十节（下称「设计稿」）。文件夹支持的清点 = `20261118-folder-support-inventory.md`（下称「清点」）。
+> 这份只提案，不写实现、不改库。定稿、契约 11、施工单第十六节都没写的，列在第七节「要统筹定的」，正文里标〔待定 Qn〕，按我推荐的写，统筹改了我照改。
+
+## 〇、一页看完
+
+1. **头放在公共块的最前面（乙），不另起一块（甲）。** 存盘的顺序本来就是「清单 → 公共块 → 别的按路径排」，本地头里带着大小；只要把来历表、外面的文件、货架、身份和种类那几列排到公共块的最前面，读包开头十几 KB 就够。另起一块的话，「帮我找」要的「这份文件里有哪些 GUID」还在公共块里，要么多读一块，要么抄一份（违反「真相只有一份」）。比较在 2.1。
+2. **嵌入的东西：身份和来历留在公共块，内容放进口岸里按来源文件分的一块**（`imports/<那份外面的文件那一行的 GUID>.safetensors`，加上它带的几何、贴图、部件块）。整块换 = 换掉这一块和它带的块；自己的行一行都不在里面。代价是数据层多一条规矩：口岸块里的行挂在占位行上（实体住在公共块）。比较在 2.2。〔待定 Q2、Q3〕
+3. **来历表 `imports` 取代 `foreign`、`copied_from`**，列照契约 11 第 3 条；「外来的 / alien」在代码里统一叫 alien，种类写成 `alien:<种类>`（取代 `foreign:<as>`）。
+4. **地址**：文件里写的允许最前面有 `..`；「走没走出家」要知道这份文件在哪，归 definition-graph 算，数据层只查写法。
+5. **「放成一份新文件」**：动作的结果里带 `create: NewFile[]`（家里的身份 + 要先建的文件夹 + 内存里一份没存过的 `ProjectFile`）。世界在写好之前把它当成已经在；调的人照「先建文件夹 → 写新文件 → 再存能改的那份」做，写好了告诉世界，没写成也告诉世界（链接它的地方显示成断的）。
+6. **动作的形状**：文件里的原子动作是同步的、拿调的人开的 `Step`（和 `ProjectFile` 现在一样，拖动时能一帧一帧 rewind）；要读别的文件的（拿、更新、帮我找、提出去）分两步：异步的 `prepare*` 只读、给出一份计划，同步的 `apply` 照计划写。新 GUID 一律由调的人传进来（计划里写着要几个）。拒绝是返回值 `{ ok: false, refusal }`，不抛；抛只留给用错了（没装的块、写法不对的 GUID）。
+7. **刀**：第 1、3、6、7 刀各建议再切成两段（第四节）；最大的是第 6 刀。
+
+## 一、lib/definition-graph 对外的样子（提案 .h）
+
+规矩照施工单第三节：只 import `lib/file-format`、`lib/undo-tables`（和它们转出来的 `lib/binary-layout` 的类型）；不 import `src/`、three、DOM；不读几何字节（只递块的身份）；不用 `Math.random`、`Date.now`、`crypto.randomUUID`。守卫照 `test/file-format-guard.test.ts` 的样子另起一份。
+
+```ts
+// lib/definition-graph/index.ts —— 提案 .h（第 3 集刀 0）。created 2026-11-18 by Claude Opus 5.5（Catsup小弟）
+import type { ByteSource, ZipCodec } from "../binary-layout/index.ts";
+import type { ProjectFile, ContractIssue, CustomItem, BlockId, Token } from "../file-format/index.ts";
+import type { Step, Changes } from "../undo-tables/index.ts";
+
+// ═════════════ 地址（刀 4）═════════════
+
+/** 家里的身份：家根下的相对路径，正斜杠，没有空段、. 段、.. 段（例 "city/east/house.catsup"）。家根 = ""。只由 homePath() 造。 */
+export type HomePath = string & { readonly __homePath: unique symbol };
+export function homePath(p: string): HomePath | null;            // 写法不对 = null
+/** 文件里写的地址（external_file.path）：最前面可以有几个 ".."，后面是普通的段。 */
+export type WrittenAddress = string;
+
+/** 项目文件的后缀（契约 11 第 6 条）。按整个后缀认，前面的名字随人。 */
+export const PROJECT_SUFFIX = ".catsupproject";
+
+/** 一份文件的地址从哪儿算起（定稿 3.2）。 */
+export interface AddressBase {
+  readonly file: HomePath;
+  /** 最近的项目根（有项目文件的祖先文件夹）；一个都没有 = 这份文件所在的文件夹。 */
+  readonly base: HomePath;
+  readonly kind: "project-root" | "own-folder";
+  /** 从近到远所有的项目根（最后一个 = 最外面一层）。没有 = 空。 */
+  readonly roots: readonly HomePath[];
+}
+export type AddressProblem = "bad-syntax" | "escapes-home";
+/** 地址 → 家里的身份。走出家根 = escapes-home。不碰家，纯算。 */
+export function resolveAddress(base: AddressBase, written: WrittenAddress): { readonly ok: true; readonly target: HomePath } | { readonly ok: false; readonly problem: AddressProblem };
+/** 家里的身份 → 这份文件里该写的地址（先往上到公共的祖先，再往下；最短的那一种）。 */
+export function writeAddress(base: AddressBase, target: HomePath): WrittenAddress;
+
+// ═════════════ 家和项目的口子（刀 4；由 app 用同步库实现，测试用内存里的假家）═════════════
+
+export interface FolderListing {
+  readonly folder: HomePath;
+  readonly files: readonly HomePath[];
+  readonly folders: readonly HomePath[];
+  /** 同步库的 complete:false 照实传过来：列得不全，不当「没有」用。 */
+  readonly complete: boolean;
+}
+export type Fetched =
+  | { readonly state: "here"; readonly source: ByteSource }   // 随机读的来源（同步库 openStream，清点第 2 问）
+  | { readonly state: "absent" }                              // 家里没有这一份
+  | { readonly state: "unreadable"; readonly why: "encrypted" | "offline" | "failed"; readonly detail?: string };   // 〔待定 Q5〕
+export interface HomePort {
+  /** 一个文件夹里有什么（一层，不往下走）。 */
+  list(folder: HomePath): Promise<FolderListing>;
+  /** 按家里的身份拿一份文件。同一个世界里同一个身份只问一次（施工单第二节「每个地址只读一次」由世界保证，口子不用管）。 */
+  open(path: HomePath): Promise<Fetched>;
+}
+
+// ═════════════ 头（刀 1 在 lib/file-format 里做，这里转出来用）═════════════
+
+export type AlienKind = "definition" | "material" | "texture";
+export type TakeMode = "link" | "embed" | "append";
+export interface ImportRow {
+  /** 这边是谁（本文件公共块里的 GUID）。 */
+  readonly entity: string;
+  /** 外面的文件那一行的 GUID；同一份文件里抄出来的 = null。 */
+  readonly file: string | null;
+  readonly remoteGuid: string;
+  readonly how: TakeMode;
+  /** 只有 link 有。 */
+  readonly as: AlienKind | null;
+  /** 只有 embed 有。 */
+  readonly stamp: Token | null;
+  readonly seal: Token | null;
+}
+/** 一份文件的头：读包最前面一段就拿得到的那些（第二节 2.1）。 */
+export interface Head {
+  readonly contract: number;
+  /** 住在这份文件公共块里的资源：GUID 和种类（帮我找用）。 */
+  readonly own: readonly { readonly guid: string; readonly kind: AlienKind }[];
+  readonly imports: readonly ImportRow[];
+  readonly externalFiles: readonly { readonly guid: string; readonly path: WrittenAddress }[];
+  readonly shelf: { readonly folders: readonly { readonly guid: string; readonly parent: string | null }[]; readonly items: readonly { readonly target: string; readonly kind: string; readonly folder: string | null; readonly order: number }[] };
+  /** 读了多少字节（场景 12 的验收看它）。 */
+  readonly bytesRead: number;
+}
+
+// ═════════════ 三种状态和断法（刀 4）═════════════
+
+/** 断的原因（施工单第七节四种 + 定稿 3.2 / 3.7 / 3.9 带出来的四种）。 */
+export type BrokenReason =
+  | "no-file"          // 地址上没有文件
+  | "escapes-home"     // 地址走出了家
+  | "bad-address"      // 地址的写法不对（手改出来的）
+  | "unreadable"       // 那份文件读不了：不是工程文件、契约号不对、加密〔待定 Q5〕
+  | "no-such-guid"     // 那份文件里没有这个 GUID
+  | "kind-mismatch"    // 有，但不是 as 说的那一种
+  | "duplicate-guid"   // 那份文件里这个 GUID 不止一行住着（那份文件自检的毛病）
+  | "cycle";           // 一级一级跟下去绕回来了（定稿 3.7：绕回来算断）
+export interface Where { readonly file: HomePath; readonly guid: string }
+export type AlienState =
+  | { readonly state: "here"; readonly at: Where; readonly hops: readonly Where[] }     // 跟到底的那一样；hops = 中间转手的几级
+  | { readonly state: "pending"; readonly file: HomePath }                              // 那份文件还没到
+  | { readonly state: "broken"; readonly reason: BrokenReason; readonly written: WrittenAddress | null; readonly at: Where | null };
+/** 口岸那一页每一行旁边的安静记号（定稿第六节第 3 条：不算红点）。 */
+export type PortMark = "outside-project" | "source-changed" | "hand-edited" | "gone-at-source";
+
+// ═════════════ 世界（刀 4、5）═════════════
+
+export interface WorldOptions {
+  readonly home: HomePort;
+  readonly codec: ZipCodec;
+  /** 清单里 saved_by 写什么（新建文件用）。 */
+  readonly savedBy: string;
+  readonly devChecks?: boolean;
+}
+export interface FileInfo {
+  readonly path: HomePath;
+  readonly base: AddressBase;
+  readonly state: "here" | "pending" | "absent" | "unreadable" | "new";   // new = 动作要建、调的人还没写
+  /** 这一份所在文件夹有几份项目文件（≥ 2 = 门面说不清，定稿 3.1，只标不挑）。 */
+  readonly projectFilesHere: number;
+}
+export class World {
+  static open(opts: WorldOptions, root: HomePath): Promise<World>;
+  /** 根文件：从它开始展开。 */
+  readonly root: HomePath;
+  /** 能改的那一份（同一时间最多一份）；null = 全只读。 */
+  get editable(): HomePath | null;
+  /** 能改的那份的 ProjectFile：存盘、锁、撤销都在它上面，由调的人做（这一层不存盘）。 */
+  editableFile(): ProjectFile | null;
+  /** 换能改的那一份（施工单第八节）。手上那份有没存的改动 = 拒 unsaved；要的那份还没到 = 拒 pending。 */
+  edit(path: HomePath | null): Promise<Outcome<void>>;
+  file(path: HomePath): FileInfo;
+  /** 把要的文件读进来（按需；同一个身份只读一次）。读完发一次 onChange。 */
+  fetch(paths: readonly HomePath[]): Promise<void>;
+  onChange(cb: (e: WorldEvent) => void): () => void;
+
+  // 展开（刀 2；刀 4 起跨文件）
+  expand(): Expansion;
+  // 属性（刀 3）
+  property(h: Handle, table: string): PropertyRead;
+  properties(h: Handle): readonly PropertyRead[];
+  custom(h: Handle): readonly CustomItem[];
+  // 跨文件的状态（刀 4）
+  alien(at: Where): AlienState;
+  portMarks(at: Where): readonly PortMark[];
+  // 问法（刀 3 文件里的一半；刀 6 项目的一半）
+  usersOf(guid: string): UsersInFile;
+  usersAcross(at: Where, scope?: Scope): Promise<UsersAcross>;
+  find(guid: string, scope: Scope): Promise<FindAnswer>;
+
+  // 要新建的文件（刀 7；第三节）
+  pending(): readonly NewFile[];
+  written(path: HomePath, source: ByteSource): void;
+  abandoned(path: HomePath): void;
+}
+export type Scope = "project" | "home";   // project = 最外面一层项目的文件夹树〔待定 Q7〕
+export type WorldEvent =
+  | { readonly kind: "arrived"; readonly files: readonly HomePath[] }
+  | { readonly kind: "edited"; readonly changes: Changes }   // 能改的那份落定一步：别的地方看到的是活的（施工单第七节）
+  | { readonly kind: "pending-changed" };
+
+// ═════════════ 展开（刀 2）═════════════
+
+/** 物体的句柄：跟着部件路径走；同一个会话里不复用（施工单第四节）。 */
+export type Handle = number & { readonly __handle: unique symbol };
+export interface ExpandedObject {
+  readonly handle: Handle;
+  /** 部件路径：从根定义往下，每一级是那一级定义里的部件 GUID（上下文是上一级到的那份文件，所以存成另存的副本、GUID 撞了也不乱）。 */
+  readonly path: readonly string[];
+  /** 这个物体摆的是哪个定义（跟到底之后的那一份文件里的）。 */
+  readonly definition: Where;
+  readonly kind: "mesh" | "brep" | "empty" | "placeholder";
+  /** 几何的块（不读字节）：哪份文件的哪一块。空的、占位的 = null。 */
+  readonly geometry: { readonly file: HomePath; readonly block: BlockId } | null;
+  /** 4×3（列主序，最后一列是平移），米。 */
+  readonly matrix: Float64Array;
+  /** 继承下来的层、藏、锁（施工单第四节）。 */
+  readonly layer: Where | null;
+  readonly hidden: boolean;
+  readonly locked: boolean;
+  /** 占位的为什么占位（kind = placeholder 时有）。 */
+  readonly placeholder: AlienState | null;
+  /** 往下走到这里绕回来了：这一个照样列出来、不再往下展。 */
+  readonly cycle: boolean;
+}
+export interface Expansion {
+  readonly objects: readonly ExpandedObject[];
+  byHandle(h: Handle): ExpandedObject | undefined;
+  /** 还有没到的文件（占位里有 pending）。 */
+  readonly complete: boolean;
+  /** 这一次算了几个定义、走了几个部件、复用了几个（增量的验收看它）。 */
+  readonly stats: { readonly definitionsComputed: number; readonly definitionsReused: number; readonly partsVisited: number };
+}
+
+// ═════════════ 属性（刀 3）═════════════
+
+export interface PropertyRead {
+  readonly table: string;
+  /** 读到的值；没有 = null。 */
+  readonly value: Readonly<Record<string, unknown>> | null;
+  /** 从哪来：这个物体自己的部件、它摆的定义、从外面那一层继承（层、藏、锁）、哪都没有。 */
+  readonly from: "part" | "definition" | "inherited" | "none";
+  readonly at: Where | null;
+  /** 部件上明写了「没有」（那一行在、列的 .has 是假），所以不往定义上找（设计稿第十节第 14 条）。 */
+  readonly explicitNone: boolean;
+  /** 部件上的和定义上的类型对不上：照部件的读，标出来（施工单第五节）。 */
+  readonly mismatch: boolean;
+  /** 只在定义上的（ON_DEFINITION_ONLY、ON_GEOMETRY_ONLY）：部件写了也不算，标出来。 */
+  readonly ignoredOnPart: boolean;
+}
+
+// ═════════════ 动作（刀 3 文件里的；刀 6、7 跨文件的）═════════════
+
+export type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly refusal: Refusal };
+export type RefusalCode =
+  | "not-editable"     // 不在能改的那一份里
+  | "unsaved"          // 换能改的那份时手上有没存的
+  | "pending"          // 要的文件还没到
+  | "in-use"           // 删的东西还有人用（detail = 名单）
+  | "cycle"            // 摆进去会绕回来（detail = 那一圈）
+  | "embedded"         // 嵌入的不能改：先换成追加（定稿场景 4）
+  | "wrong-kind"       // 种类不对
+  | "unknown-guid"
+  | "address"          // 地址不合（detail = AddressProblem）
+  | "not-in-project"   // 单文件项目不能提出去（定稿 3.8）
+  | "not-loaded"       // 要的块没装（调的人先 load）
+  | "contract";        // 落定前的自检不过（detail = ContractIssue[]）
+export interface Refusal { readonly code: RefusalCode; readonly message: string; readonly detail?: unknown }
+/** 动作写完的结果。create 非空 = 调的人要先把这些文件写出去（第三节）。 */
+export interface Done { readonly guids: readonly string[]; readonly create: readonly NewFile[] }
+
+// 文件里的原子动作（施工单第六节）：同步；step 由调的人在能改的那份上开、落定；新 GUID 由调的人传。
+export function newDefinition(w: World, step: Step, a: { readonly guid: string; readonly kind: "empty" | "mesh" | "brep"; readonly geometry?: Uint8Array; readonly name?: string; readonly livesIn?: string; readonly scene?: boolean }): Outcome<Done>;
+export function setDefinitionProperty(w: World, step: Step, a: { readonly definition: string; readonly table: string; readonly value: Readonly<Record<string, unknown>> | null }): Outcome<Done>;
+export function copyDefinition(w: World, step: Step, a: { readonly from: string; readonly guid: string }): Outcome<Done>;   // 记一行来历：how = append，没有 file〔待定 Q9〕
+export function deleteDefinition(w: World, step: Step, a: { readonly definition: string }): Outcome<Done>;   // 有人用 = 拒 in-use
+export function addPart(w: World, step: Step, a: { readonly guid: string; readonly in: string; readonly of: Where | string; readonly placement?: Placement }): Outcome<Done>;   // 绕回来 = 拒；查不了（那份没到）= 照做，展开时标 cycle
+export function setPart(w: World, step: Step, a: { readonly part: string; readonly set: PartPatch }): Outcome<Done>;
+export function deletePart(w: World, step: Step, a: { readonly part: string }): Outcome<Done>;
+// 组合的（施工单第六节）：一样是一步
+export function makeIndependent(w: World, step: Step, a: { readonly part: string; readonly guid: string }): Outcome<Done>;
+export function replaceDefinition(w: World, step: Step, a: { readonly parts: readonly string[]; readonly with: string }): Outcome<Done>;
+export function moveInto(w: World, step: Step, a: { readonly parts: readonly string[]; readonly into: string; readonly guids: readonly string[] }): Outcome<Done>;
+export function purgeOrphans(w: World, step: Step, a: { readonly named: readonly string[] }): Outcome<Done>;   // 只清点了名的（不自己去找）
+export function forceDelete(w: World, step: Step, a: { readonly guid: string }): Outcome<Done & { readonly users: UsersInFile }>;   // 删前的名单也回给调的人；用它的地方变断的，行一行不少
+
+// 跨文件的（刀 6、7）：先 prepare（异步、只读、每份文件只读一次），再 apply（同步、照计划写）
+export interface Plan<K extends string> { readonly kind: K; readonly needsGuids: number; readonly reads: readonly HomePath[]; readonly summary: PlanSummary }
+export function prepareTake(w: World, a: { readonly from: Where; readonly mode?: TakeMode }): Promise<Outcome<Plan<"take">>>;   // 不给 mode = 按定稿 3.5 的默认
+export function prepareChangeMode(w: World, a: { readonly alien: string; readonly to: TakeMode }): Promise<Outcome<Plan<"change-mode">>>;
+export function prepareUpdate(w: World, a: { readonly aliens: readonly string[] }): Promise<Outcome<Plan<"update">>>;
+export function prepareRepoint(w: World, a: { readonly alien: string; readonly to: Where }): Promise<Outcome<Plan<"repoint">>>;
+export function prepareExtract(w: World, a: { readonly guids: readonly string[]; readonly to: HomePath }): Promise<Outcome<Plan<"extract">>>;
+export function apply<K extends string>(w: World, step: Step, plan: Plan<K>, guids: readonly string[]): Outcome<Done>;
+/** 计划读的时候那几份文件是什么样，apply 时变了 = 拒（stale），重新 prepare。 */
+
+export interface UsersInFile {
+  readonly complete: boolean;            // 有没装、也没扫过的块 = false
+  readonly parts: readonly { readonly block: BlockId; readonly guid: string }[];
+  readonly resources: readonly string[]; // 材质用贴图这类
+  readonly shelved: boolean;
+}
+export interface UsersAcross { readonly here: UsersInFile; readonly files: readonly HomePath[]; readonly unread: readonly HomePath[] }
+export interface FindAnswer { readonly hits: readonly { readonly at: Where; readonly how: "own" | TakeMode }[]; readonly unread: readonly HomePath[] }
+
+// ═════════════ 要新建的文件（刀 7；第三节）═════════════
+export interface NewFile {
+  readonly path: HomePath;
+  /** 要先建的文件夹，从外往里（文件夹家里不先建会 404，清点第 3 问）。 */
+  readonly folders: readonly HomePath[];
+  /** 内存里新建、没存过的一份。调的人 save({sink}) 后写进家。 */
+  readonly file: ProjectFile;
+}
+```
+
+`Placement`、`PartPatch`、`PlanSummary` 是普通的数据（位置、旋转、缩放、层、藏、锁；计划里列着会碰哪几样、新建几份文件、几行变成链接），刀 3、刀 6 开工前在施工单里定细。
+
+几个形状上的选择，说一下为什么：
+
+- **原子动作拿 `Step`、同步**：和 `ProjectFile` 现在的方法一个样子，app 拖动时能一帧一帧 `rewind`；撤销、锁、存盘都还是那份文件的事（定稿 3.1「存盘、修改锁、同步、撤销的单位还是一份文件」）。
+- **跨文件的分 prepare / apply**：读别的文件是异步的、可能半路没网；写只在拿到全部要读的之后、在一步里同步做完。这样「每个地址只读一次」「落定前查好」都在一个地方，app 那边不会出现「写了一半在等网」。
+- **拒绝是返回值**：拒是正常结果（绕回来、有人用、嵌入的不能改），app 要照它出字；现在数据层抛 `FileFormatError` 的那些，世界在调之前先查掉，漏到数据层的才转成 `contract`。
+- **GUID 由调的人传**：命令是数据，同样的命令串在两台机器上得到同样的字节（设计稿第十节第 16 条）。
+
+## 二、数据层要怎么改（刀 1 做；满足契约 11）
+
+### 2.1 头怎么放：两种比
+
+现在的样子（`lib/file-format/project-file.ts` 第 753 行）：存盘时清单第一个、公共块第二个、别的块按路径排在后面；zip 的本地头里写着校验码和大小（`lib/binary-layout/zip.ts` 第 217–224 行，没有用数据描述符），所以从第 0 个字节往后一个条目一个条目走得通，不用读文件末尾的目录。公共块里现在已经把名单的几列排在最前面（`paths.ts` 的 `NAMES_FIRST`）。
+
+| | 甲：另起一块 `workpiece/head.safetensors`，排在清单后面 | 乙：还在公共块里，排在最前面（推荐） |
+|---|---|---|
+| 放什么 | 来历表、外面的文件、货架 | 同左，加上身份那两列和资源种类那几列 |
+| 帮我找（这份里有没有这个 GUID） | 头里没有，要再读公共块的开头；或者把资源的 GUID 抄一份进头（两份真相，不行） | 头里就有 |
+| 来历表的行挂在谁身上 | 挂在公共块的实体上 → 头那一块的行都挂在占位行上，要新规矩 | 和现在 `foreign` 一样，挂在本块的实体上，不用新规矩 |
+| 读开头要多少 | 头那一块很小（只和拿了几样、上架几样有关） | 公共块的 safetensors 头（列着公共块所有数组的名字，几 KB）+ 身份那一列（每个资源 16 字节）+ 来历和货架；和资源个数成正比，和部件个数无关 |
+| 没改过的块逐字节不变（设计稿不变式 8） | 头那块只在拿、上架时变，好 | 公共块本来每次改资源都重写，头跟着重写；不算新的代价 |
+| 对现在代码的改动 | 新的一种块、新的固定路径、新规矩 | 只是排列：`NAMES_FIRST` 分成「部件块用的」和「公共块用的」两份，公共块那份加上头的几列 |
+
+推荐乙。理由：一样真相只放一处；不用为来历表另立「行挂在别的块的实体上」的规矩；改动最小。代价是头的大小跟着资源个数涨（一个有两千个定义的素材库，身份那一列 32 KB）——刀 1 在村子、城、素材库三种尺寸上量出来报。
+
+**怎么读头**（刀 1 在 `lib/file-format` 加 `readHead(source, { codec })`）：从第 0 个字节走本地头：清单（读整条）→ 公共块（只解开头：`ZipReader.readPrefix` 和 `inflateRawPartial` 现成有），读到头那几列为止。条目对不上（第一个不是清单、第二个不是公共块、本地头里没写大小）= 退回去读文件末尾的目录再找；退回的次数记进 `bytesRead` 旁边，验收时看得见。同步库那边用 `openStream` 当随机读的来源（清点第 2 问、第 4 条推荐 `container: "raw"`）。
+
+为什么不读末尾的目录：目录里每个条目一行，一个有两千块几何的素材库目录就有大约 200 KB，扫一百份文件就是 20 MB（场景 12「每份只读包最前面的一段」就过不了）。
+
+头里要放哪几列，取决于「不打开整份文件要答哪些问题」：谁在用（来历表 + 外面的文件）、帮我找（身份 + 种类）、货架（货架两张表）。从别的文件挑东西时要不要不打开就列出架上东西的名字，要的话 `name` 也要排进头〔待定 Q4〕。
+
+### 2.2 嵌入的东西的行放哪
+
+要求（契约 11 第 1、4 条，定稿 3.3）：不和自己的行混在同一块；整块换；程序不改它。
+
+推荐的样子：
+
+- **嵌入的东西的身份和来历在公共块**：一行实体（住在公共块），一行 `imports`（`how = embed`、`file`、`remote_guid`、`stamp`、`seal`）。别的块照旧用占位行指着它、按 GUID 在公共块里找（「占位行只在公共块里找」那条约定不用改）。
+- **内容放进口岸**：每份外面的文件一块 `imports/<外面的文件那一行的 GUID>.safetensors`，里面是从那份文件嵌入的所有东西的资源行（定义、材质、贴图、排法、名字、镜像、平滑这些），挂在本块的占位行上；它们带的几何、贴图、部件块放在 `imports/geometry/…`、`imports/textures/…`、`imports/parts/…`。块的路径是数据：公共块里加一张 `embed_block` 表（挂在外面的文件那一行上，一列 `file`），和 `part_block` 一个样子；`BLOCK_OWNERS` 多一行。
+- **整块换** = 更新时把那份外面的文件对应的口岸块和它带的块整个换掉（数据层加一个 `replaceEmbed(step, 外面的文件, 内容)`，一步、能撤销）；表的写口对口岸块关着，别的路改了它 = 落定时拒（契约 11 第 8 条）。
+- **自检加三条**：口岸块里的实体行全是占位行；每一行内容挂着的占位行，在公共块里是 `how = embed`、`file` 正是这块的主人的那一样；来历写着嵌入、口岸里却没有它的内容 = 毛病（场景 21）。
+
+为什么按来源文件分块、不按每一样分：同一份文件来的椅子和桌子共用一种木头时，木头只有一份（定稿 3.5「来历一样就用已有的」），木头放在哪一样的块里都不对；按来源分就没有这个问题。按每一样分的好处是更新一样只换一小块；代价是一把带十种材质的椅子要十一块、共用的依赖要另想放法。〔待定 Q3〕
+
+这一条要统筹点头的地方：**「一样东西的行分在两块里」是新规矩**（身份在公共块、内容在口岸块）。现在一行属性只能挂在住在本块的实体上。另一种放法是嵌入的东西住在口岸块、公共块里放占位行，那样「按 GUID 只在公共块里找」就要改成「公共块和口岸块里找」，改得更多。〔待定 Q2〕
+
+还有一处：嵌入的东西的种类从哪看。契约 11 第 3 条说 `as` 只有 link 写；那么嵌入的种类要看口岸块里它有哪张资源表，部件块里查「摆的是不是定义」时就得先装口岸块。头里看不出种类，帮我找、谁在用都只能说「有这个 GUID」。我推荐嵌入的也写 `as`（三种拿法统一，头里就看得出种类），这是改契约 11 第 3 条〔待定 Q1〕。
+
+### 2.3 来历表 `imports` 的列
+
+照契约 11 第 3 条：
+
+| 列 | 类型 | 什么时候有 |
+|---|---|---|
+| `entity` | 指着本块的实体 | 都有 |
+| `file` | 指着本块的实体（带 `external_file` 的那一行），`.has` | 同一份文件里抄出来的没有 |
+| `remote_guid` | GUID | 都有（同一份文件里抄的 = 抄的那一样的 GUID） |
+| `how` | 名字：`link` / `embed` / `append` | 都有 |
+| `as` | 名字：`definition` / `material` / `texture`，`.has` | `link` 有（`embed` 要不要有〔待定 Q1〕） |
+| `stamp` | 字，`.has` | 只有 `embed` |
+| `seal` | 字，`.has` | 只有 `embed` |
+
+自检：`.has` 和 `how` 对不上 = 毛病；`how`、`as` 不是名单里的名字 = 毛病；同一个实体两行来历 = 毛病。
+
+`stamp`、`seal` 是什么〔待定 Q6〕。我的推荐：同一个算法 `contentStamp(一样东西)` = 它的资源行的值 + 它带的块的戳，GUID 一律按那边的写法算。拿进来时，`stamp` 算的是那边那一样，`seal` 算的是这边这一份。「那边变过了」= 现在那边那一样算出来 ≠ `stamp`；「这边被手改过」= 这边这一份 ≠ `seal`。都按一样东西算，记号照定稿第六节第 3 条按文件显示：那份文件有一样变了，那一行旁边一个安静的记号。这比「那份文件存过一次就算变」少吵——因为那份文件存了不相干的东西时不会亮。但这是收窄了第六节第 3 条的说法，所以要统筹定。查「那边变过」要读那边的公共块和几何块的戳（读文件末尾的目录），不在扫头的时候做，只在打开口岸那一页、或者更新的时候做。
+
+代码里的叫法：`foreign` 这个词从代码里拿掉，统一叫 alien（施工单第十六节的词）；`rules.ts` 里的 `"foreign:<as>"` 换成 `"alien:<as>"`，`REF_TARGETS` 里「收外来的定义」那几处跟着换，三种拿法都收（契约 11 第 8 条）；孤儿那一张里的种类 `foreign` 换成 `alien`。`copied_from` 那张表拿掉，「变成独立的」写成 `how = append`、没有 `file` 的来历行〔待定 Q9〕；找孤儿时来历不算用着（和 `copied_from` 现在一样）。
+
+### 2.4 地址的换算和检查
+
+- 数据层（`paths.ts` 的 `externalPathProblem`）只查写法：正斜杠；不空；最前面可以有几个 `..`；`..` 后面至少一段普通的；普通段里没有 `.`、`..`、空段；第一个普通段里没有冒号。原来「不许往上」那一条拿掉（契约 11 第 5 条）。
+- 换算和「走没走出家」归 definition-graph：要知道这份文件在家里哪、最近的项目根在哪（问口子：一层一层往上 `list`，看有没有后缀是 `.catsupproject` 的文件；结果在一个世界里记住）。走出家 = 断，原因 `escapes-home`；新写地址时不会写出走出家的（`writeAddress` 只写得出家里的）。
+- 地址怎么比：照写的字比、不归一（`names.ts` 的规矩）。但 OneDrive 和 Windows 上的本机文件夹不分大小写，两个只差大小写的地址是同一份文件，「只读一次」会读两次〔待定 Q8〕。
+
+### 2.5 货架指着 alien
+
+`shelf_item.target` 能指 alien（三种拿法都行；契约 11 第 7 条）。自检：货架上的东西在公共块里要么是自己的资源，要么是有来历行的 alien；别的 = 毛病。跟到底、绕回来算断，是 definition-graph 读的时候的事（定稿 3.7），数据层只查本文件。架上的算活着（找孤儿那里已经这样）。
+
+### 2.6 别的跟着改的
+
+- **契约号 4 → 5**：表变了（`foreign`、`copied_from` 没了，`imports`、`embed_block`、`imports/` 文件夹加了）。契约 4 的文件只在测试里有，app 没接，不留读 4 的路（硬规则 #9；三维「从新格式起重新算」）〔待定 Q10〕。
+- **路径的规矩**：`pathProblem` 现在要求块都在 `workpiece/` 下面；口岸块和它带的块要在 `imports/` 下面。按块的种类分：自己的在 `workpiece/`，口岸的在 `imports/`，放错 = 毛病。
+- **转换工具**（`tools/convert-legacy/`）：现在不写 `foreign`、`copied_from`（查过，没有用到），只跟着契约号和新的列排法重出 22 份，验收照旧。
+- **几何里 GUID 的改写口子**（施工单第十节，第 6 刀第一个提交，单独提交）：`lib/file-format` 加 `rewriteGeometryRefs(bytes, kind, map)`，只改 `GEOMETRY_REF_TARGETS` 里那几种 `<T>.guid` 数组，别的字节原样。嵌入、粘贴的时候用；改完再算 `seal`。
+- **施工单第十六节第 1 刀的对照**：在 f2f6db5d 上量村子、城（全存、改一处再存、读、大小、行数），刀 1 做完再量一遍，两份放在一张表里报。
+
+## 三、「放成一份新文件」怎么表达（定稿第六节第 9 条）
+
+这一层不存盘。会建新文件的动作（提出去；文件夹项目里从外面拿东西进来）的 `apply` 结果里带 `create: NewFile[]`：
+
+```text
+NewFile = { path: 家里的身份, folders: 要先建的文件夹（从外往里）, file: 内存里一份新建、没存过的 ProjectFile }
+```
+
+- **世界在写好之前把它当成已经在**：`file(path).state = "new"`，链接它的地方展开出它里面的东西，不是占位；`pending()` 列出来。
+- **调的人的顺序**（app 一处做，写进流程图）：① 对 `folders` 逐个 `files.ensureFolder`；② `NewFile.file.save({ sink })`，把字节作为新文件写进家（地址被占了 = 停，告诉世界 `abandoned`）；③ 告诉世界 `written(path, source)`，世界把它换成真的来源、`state = "here"`；④ 这时才存能改的那份。顺序反过来，能改的那份在盘上就指着一份还不存在的文件。
+- **没写成**：`abandoned(path)` → 链接它的地方变成断的（`no-file`），看得见；能改的那份里那一步还在，人可以撤销。
+- **数据层的现成的够不够**：`ProjectFile` 能在内存里新建、加定义、存盘（`addDefinition` 等，`save({ sink })`），够；新文件里的货架、来历行、口岸块要刀 1 的新接口。
+- **名字**：新文件叫什么、撞名怎么办（默认用那样东西的名字做主干，撞了加尾巴，用同步库导出的 `withStemTail`），由世界在 `prepare` 时问口子定好，写进计划〔待定 Q11〕。
+- **撤销**：提出去那一步撤销了，已经写出去的新文件留在盘上（只写新文件、不删文件）；还没写出去就撤销了，世界把它从 `pending()` 里拿掉〔待定 Q12〕。
+
+我想加一道守卫：app 的存盘路径里，世界的 `pending()` 不空时不存能改的那份（报清楚还有几份没写出去）。这是 app 层的事，刀 7 一起做〔待定 Q12〕。
+
+## 四、场景各落在哪一刀，每一刀多大
+
+### 4.1 定稿的二十二个场景
+
+| # | 场景（简） | 刀 | 说明 |
+|---|---|---|---|
+| 1 | 文件改名，一千个部件变占位；改一行地址全回来，部件块一字节不变 | 4 显示、6 验收 | 断的显示在 4；改一行 = 重新指定，在 6 |
+| 2 | 二十份经项目文件拿椅子，椅子挪了，改项目文件一行，二十份都好 | 6 | 跟到底在 4；货架指 alien 在 1 |
+| 3 | 根目录两份散着的文件，默认嵌入，删了另一份照样完整 | 6 | |
+| 4 | 嵌入的想直接改 → 拒，说先换成追加 | 1 拒、6 说明 | 落定时拒在 1；带说明的拒在 6 |
+| 5 | 那边改了点更新，GUID 不变、部件不动 | 6 | |
+| 6 | 单文件项目里同一样嵌入两次只有一份 | 6 | |
+| 7 | 三十份要外面同一把椅子，项目里只一份、三十份链接它 | 7 | 文件夹项目的口岸 |
+| 8 | 整个城拷到别处，没有断的 | 4 | |
+| 9 | 东区挪到城外：里面不断，伸出去的断了、数得出 | 4 | |
+| 10 | 别处放一份同名文件，谁都不变 | 4 | |
+| 11 | 地址走出家 → 拒 | 1 写法、4 换算 | |
+| 12 | 扫一百份文件只读开头 | 1 量、6 验收 | 头的放法和读法在 1 |
+| 13 | 两份的货架互相摆着对方拿的 → 停下标断 | 4 | |
+| 14 | 帮我找：两份都有，都列 | 6 | |
+| 15 | 帮我找找不到：不按名字给候选 | 6 | |
+| 16 | 提出去椅子，木头墙也在用 | 7 | |
+| 17 | 一个文件夹两份项目文件：照样是根，标着门面说不清 | 4 | |
+| 18 | 改项目文件的后缀：地址断了看得见，改回来全好，没字节被改 | 4 | |
+| 19 | 强制删被三个材质用着的贴图，先列名单、删后断、撤销全回 | 3 | |
+| 20 | 链接 → 嵌入 → 追加，GUID 一直不变、部件不动 | 6 | |
+| 21 | 手把来历改成嵌入、口岸里没有内容 → 自检标出 | 1 | |
+| 22 | 拿一样没上架的：拿得成，标着不在架上 | 6 | |
+
+### 4.2 设计稿第十节第 1 到 17 条
+
+| # | 场景（简） | 刀 |
+|---|---|---|
+| 1 | 方块做成组件、再摆十一份，改一处十二处变 | 2 展开、3 动作 |
+| 2 | 其中一个变成独立的，记着从哪拷的 | 3（来历行在 1） |
+| 3 | 四个轮子 × 十辆车 = 五十个物体，改左前轮十个都动 | 2 |
+| 4 | 删光十二个部件：定义成孤儿，清掉连几何没了，撤销回来 | 3 |
+| 5 | 房子里摆门，删光摆房子的部件，两个都是孤儿 | 3 |
+| 6 | 甲摆乙、乙再摆甲 → 拒 | 3 |
+| 7 | 世界文件引用三个区，进乙里改，甲丙看得见改不了 | 5 |
+| 8 | 库另存一份改成关卡，再引用原库的椅子，关卡里没有重复的 GUID | 6 |
+| 9 | 两份用同一个外来的材质，在老家改颜色，两份都变、两份没写 | 5 |
+| 10 | 跨文件的定义绕回来：停下标出，不卡死 | 4（文件里的绕回在 2） |
+| 11 | 按值粘带木头的椅子两次，马后炮列同名，选用已有的只剩一个 | 8 |
+| 12 | 跨项目粘摆着外来定义的部件，不依赖原项目的文件 | 8 |
+| 13 | 外来的定义变成自己的（= 换成追加），部件不变、GUID 不变 | 6 |
+| 14 | 定义上造价 100，一个部件上 120，部件上明写没有的读到没有 | 3 |
+| 15 | 从有毛病的文件复制来粘：不粘、说明原因，这份照样存得回去 | 8 |
+| 16 | 两台机器同样的命令串（含旋转），每一块校验值一样 | 3（随机跑在 9） |
+| 17 | 改了一个定义的几何再展开，没受影响的句柄不变 | 2 |
+
+### 4.3 每一刀多大，哪里该再切
+
+粗估，单位是「改动的行数（实现 + 测试）」，照第 2 集几刀的经验估，偏差可能有一倍。
+
+| 刀 | 内容 | 粗估 | 建议 |
+|---|---|---|---|
+| 1 | 数据层照契约 11 + 对照 | 大：1500–2200 | **切成三段**：1a 表和规矩（`imports` 换掉两张表、地址写法、货架指 alien、契约号、22 份重出）；1b 头（列的排法、`readHead`、三种尺寸量、对照表）；1c 口岸块（新块种、`embed_block`、写口关着、`replaceEmbed`、三条自检、场景 21） |
+| 2 | 展开 + 句柄 + 增量 + 树走法对照；`expand.ts` 新格式那一半搬进 test/ | 中：800–1200 | 不用切 |
+| 3 | 属性 + 文件里的原子动作 + 强制删 + 谁在用（文件里的一半） | 大：1200–1800 | **切成两段**：3a 属性 + 七个原子动作；3b 四个组合的 + 强制删 + 谁在用 |
+| 4 | 家和项目、地址、读别的文件、三种状态、跟到底、跨文件绕回 | 中到大：1000–1500 | 不用切；内存里的假家先做（后面几刀都用） |
+| 5 | 看和改：根和能改的、进去改、锁、换的时候拒、活的 | 中：500–800 | 不用切 |
+| 6 | 三种拿法 + 更新 + 重新指定 + 帮我找 + 谁在用（项目的一半）；改写口子先单独提交 | 最大：2000–3000 | **切成两段**：6a 改写口子 + 拿（三种）+ 换拿法 + 单文件项目的口岸；6b 更新 + 重新指定 + 帮我找 + 谁在用（项目） |
+| 7 | 提出去 + 文件夹项目的口岸 + 要新建的文件 | 大：1200–1800 | **切成两段**：7a 要新建的文件那一套 + 文件夹项目的口岸；7b 提出去（依赖一起走、别处在用的原地变链接） |
+| 8 | 粘贴 | 大：1200–1800 | 不切也行；施工单第十节那张按目的地分的表本身就是一刀的骨架 |
+| 9 | 随机、规模、22 份 | 中（多是测试）：600–1000，跑得久 | 规模那一档（两万个部件的城、拆成十份）先问机器空不空 |
+
+## 五、这一刀里我查过、没问题的
+
+- 存盘顺序已经是「清单 → 公共块 → 别的」（`project-file.ts` 第 753 行），头不用改顺序。
+- zip 本地头写着大小，没有数据描述符（`zip.ts` 第 217–224 行），从头往后走得通。
+- `ZipReader.readPrefix`、`ZipCodec.inflateRawPartial` 现成，只解公共块的开头已经在用（`reader.ts` 第 518 行 `_head`）。
+- 转换工具没有写 `foreign`、`copied_from` 的地方（`grep` 过 `tools/convert-legacy/`）。
+- 代码里真用到 `foreign`、`copied_from` 的只有 `lib/file-format/schema.ts`、`rules.ts` 和四个测试文件（`file-format-attacks`、`file-format-guard`、`file-format-random`、`file-format/official-check`）；`reader.ts`、`project-file.ts`、`block-codec.ts` 只在注释里提到。`src/` 里没有。刀 1 改得完。
+
+## 六、没做的
+
+- 这份 .h 没有编译过（只是提案）。刀开工时照它写，形状变了回写这一份（家规「API .h」）。
+- `Placement`、`PartPatch`、`PlanSummary` 的字段没列。
+- 粘贴（刀 8）的接口没写进 .h：施工单第十节已经写得很细，等刀 8 开工前单独出一份。
+
+## 七、要统筹定的
+
+清点里带过来的（清点第 1、3、4、5 条；第 2 条是我写错了，已更正，定稿 3.1 写了）：
+
+- **Q-清1 项目文件能不能只叫 `.catsupproject`、前面没有名字**：按同步库现在的规矩，这样的文件算隐藏的、不算文档，图库里看不见。推荐规定前面必须有名字。
+- **Q5（清点第 3 条）读别的文件时碰到加密的**：头读不了（拿到的是密文）。推荐这一集一律当「读不了」显示成断的（原因 `unreadable`，写明是加密的），不去要密码。
+- **Q-清4 文档种类表里 `container` 填 `raw` 还是 `zip`**：推荐 `raw`，只用一种读法（我们自己的 zip 读法）。
+- **Q-清5 图库里「新建文件夹」「挪文件夹」做不做、排在哪**：不做，iPad 上造不出文件夹项目。
+
+这一份新冒出来的：
+
+- **Q1 嵌入的东西也写 `as` 吗**：契约 11 第 3 条说只有链接写。推荐三种拿法都写：头里就看得出种类，查「部件摆的是不是定义」不用先装口岸块。
+- **Q2 嵌入的东西住在哪一块**：推荐身份和来历在公共块、内容在口岸块（新规矩：一行内容挂在口岸块的占位行上）。另一种是住在口岸块、公共块放占位，那样「按 GUID 找」要多找一处。
+- **Q3 口岸块按什么分**：推荐按来源文件一块；另一种是一样一块。
+- **Q4 头里要不要带名字**：从别的文件挑东西时，要不打开那份文件就列出架上东西的名字，`name` 就要排进头。
+- **Q6 戳和封条算什么**：推荐都按一样东西算内容（资源行的值 + 它带的块的戳），记号按文件显示。这比定稿第六节第 3 条「那边那份文件一存盘就亮」少吵，但改了那句的意思。
+- **Q7 「项目里」扫的范围**：谁在用、帮我找、文件夹项目的口岸找来历一样的，扫的是最外面一层项目的文件夹树（一层一层 `list`，同步库没有一次往下列到底的接口）。帮我找另外可以选「家里」（定稿 3.8）；家很大时要不要先报份数再扫。
+- **Q8 地址只差大小写**：OneDrive 和 Windows 的本机文件夹不分大小写。推荐世界在比「是不是同一份文件」时按口子说的算（口子加一个 `same(a, b)`），文件里写的字照旧不改。
+- **Q9 同一份文件里抄出来的那一行来历，`how` 写什么**：推荐 `append`（它就是自己的东西，多一行来历）。
+- **Q10 契约号升到 5、不留读 4 的路**：契约 4 的文件只在测试里有。
+- **Q11 新文件的名字**：推荐用那样东西的名字做主干，撞名加尾巴；放在 `imports/` 文件夹里（定稿 3.6 的默认）。注意项目里的 `imports/` 文件夹和包里的 `imports/` 是两回事，名字一样，界面上要分得开。
+- **Q12 新文件和撤销、存盘的先后**：撤销提出去时，已经写出去的新文件留着；还没写的从待写里拿掉。app 存能改的那份之前，待写的不空就不存。这两条都要统筹点头。
