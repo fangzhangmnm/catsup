@@ -9,6 +9,10 @@
 // · 同一个条目同时被要两次只读一次（第 79 条）：读到一半的记在一张表里，后来的拿同一次读的结果（拷一份，各用各的）。
 //   读完、读失败都从表里拿掉：失败不留，再要会重新读（第 80 条）。
 // · 来源抛了 = SourceReadError：哪个条目、哪一段，原来的错误挂在 cause 上。
+// 从本地头走（ZipWalker；第 3 集刀 1b，edited by Claude Opus 5.5 2026-11-18；提案 20261118-definition-graph-proposal.md 2.1 乙）：
+// · 不读文件末尾的目录，从第 0 个字节起一个本地头一个本地头往后走——只要包最前面的一段（清单、公共块的头）时用。
+// · 只认上面那种写法：本地头里写着 CRC 和两个大小（没有数据描述符）、压法 0 或 8、没加密；不是 = entryAt 给 null，调的人退回去读目录。
+// · 一个条目读过的压过的字节记着，往后要更多只补读没读过的那一段。
 // 写（ZipWriter）：
 // · add = 压好写一段（store = 不压；crc 给了就不再算）；copy = 从另一份 zip 原样抄一个条目压过的那一段，一段一段（chunk，默认 1 MiB），不解开。
 // · 写的先后照调的先后；finish 写中央目录。去处抛了就照样抛，这一份不算写成。
@@ -210,6 +214,87 @@ export class ZipReader {
       const next = Math.min(e.compressedSize, k * 2);
       buf = concat(buf, await this._compressed(path, k, next - k));
       k = next;
+    }
+  }
+}
+
+/** 从本地头读到的一个条目：目录里那几样（照本地头写的）+ 数据从哪开始、下一个本地头从哪开始。 */
+export interface ZipLocalEntry extends ZipEntryInfo {
+  readonly dataAt: number;
+  readonly next: number;
+}
+
+/** 从本地头一个一个往后走（文件头注释「从本地头走」）。不碰中央目录。 */
+export class ZipWalker {
+  readonly source: ByteSource;
+  readonly stats: ZipReadStats = { directoryBytes: 0, compressedRead: 0, inflated: 0, rawCopied: 0 };
+  private readonly _codec: ZipCodec;
+  /** 每个条目（按本地头的位置）已经读到手的压过的字节，从数据开头起。 */
+  private readonly _have = new Map<number, Uint8Array>();
+  constructor(source: ByteSource, codec: ZipCodec) { this.source = source; this._codec = codec; }
+
+  /**
+   * at 处的本地头。顺手把数据的开头多读 lead 个字节（少一次来回）。
+   * 不是本地头、用了数据描述符或加密、压法不认识、名字不是 UTF-8、数据越过文件末尾 = null。来源读不出来照样抛（SourceReadError）。
+   */
+  async entryAt(at: number, lead = PREFIX_MIN): Promise<ZipLocalEntry | null> {
+    const size = this.source.size;
+    if (!Number.isInteger(at) || at < 0 || at + 30 > size) return null;
+    let b = await readSpan(this.source, "(local header)", at, Math.min(size - at, 30 + 64 + Math.max(0, lead)));
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    if (v.getUint32(0, true) !== 0x04034b50) return null;
+    const flags = v.getUint16(6, true), method = v.getUint16(8, true), crc = v.getUint32(14, true);
+    const csize = v.getUint32(18, true), usize = v.getUint32(22, true), nl = v.getUint16(26, true), xl = v.getUint16(28, true);
+    if (flags & 0x0009 || (method !== 0 && method !== 8) || (method === 0 && csize !== usize)) return null;
+    const dataAt = at + 30 + nl + xl;
+    if (dataAt + csize > size) return null;
+    if (b.length < 30 + nl) b = concat(b, await readSpan(this.source, "(local header)", at + b.length, 30 + nl - b.length));
+    let path: string;
+    try { path = new TextDecoder("utf-8", { fatal: true }).decode(b.subarray(30, 30 + nl)); } catch { return null; }
+    this.stats.directoryBytes += 30 + nl + xl;
+    const from = 30 + nl + xl;
+    if (b.length > from) {
+      const lead0 = b.slice(from, Math.min(b.length, from + csize));
+      this._have.set(at, lead0);
+      this.stats.compressedRead += lead0.length;
+    }
+    return { path, method: method as 0 | 8, crc32: crc, size: usize, compressedSize: csize, headerAt: at, dataAt, next: dataAt + csize };
+  }
+
+  /** 这个条目压过的前 k 个字节：读过的不再读，只补读后面那一段。 */
+  private async _upTo(e: ZipLocalEntry, k: number): Promise<Uint8Array> {
+    let have = this._have.get(e.headerAt) ?? new Uint8Array(0);
+    if (have.length < k) {
+      const more = await readSpan(this.source, e.path, e.dataAt + have.length, k - have.length);
+      this.stats.compressedRead += more.length;
+      have = concat(have, more);
+      this._have.set(e.headerAt, have);
+    }
+    return have.length > k ? have.subarray(0, k) : have;
+  }
+
+  /** 整个条目解开，核大小和 CRC。 */
+  async read(e: ZipLocalEntry): Promise<Uint8Array> {
+    const src = await this._upTo(e, e.compressedSize);
+    const data = e.method === 0 ? src.slice() : await this._codec.inflateRaw(src, e.size);
+    this.stats.inflated += data.length;
+    this._have.delete(e.headerAt);
+    if (data.length !== e.size) throw new Error(`zip: ${e.path} is ${data.length} bytes, the local header says ${e.size}`);
+    if (crc32(data) !== e.crc32) throw new Error(`zip: ${e.path} CRC mismatch (the file is damaged)`);
+    return data;
+  }
+
+  /** 开头至少 n 个字节（n ≥ 整个条目 = read，核 CRC；不然解到够了就停，不核 CRC）。压过的一段不够就翻倍补读。 */
+  async readPrefix(e: ZipLocalEntry, n: number): Promise<Uint8Array> {
+    const want = Math.min(n, e.size);
+    if (want === e.size) return this.read(e);
+    if (e.method === 0) { const d = (await this._upTo(e, want)).slice(0, want); this.stats.inflated += d.length; return d; }
+    let k = Math.min(e.compressedSize, Math.max(PREFIX_MIN, Math.ceil(want / 4), this._have.get(e.headerAt)?.length ?? 0));
+    for (;;) {
+      const out = await this._codec.inflateRawPartial(await this._upTo(e, k));
+      if (out.length >= want) { this.stats.inflated += out.length; return out.slice(0, want); }
+      if (k >= e.compressedSize) throw new Error(`zip: ${e.path} ends after ${out.length} bytes, the local header says ${e.size}`);
+      k = Math.min(e.compressedSize, k * 2);
     }
   }
 }

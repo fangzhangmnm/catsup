@@ -4,10 +4,11 @@
 // 读（decodeTablesBlock）在 table-arrays.ts：只读的路也要整块解开，不许经 lib/undo-tables（施工单第二十八节）。两边共用同一张 SPECS。
 //
 // 写（encodeTablesBlock）：只读表，不改表（第 62 条）。
-// · 去掉空位、行号按原来的先后排紧，本块里的引用跟着换（第 25 条）。
+// · 去掉空位、排紧，本块里的引用跟着换（第 25 条）。写进去的先后照内容排（施工单第二十节第 1 条；第 3 集刀 1b，edited by Claude Opus 5.5 2026-11-18）：
+//   同样的内容不管怎么改出来的，写出来的字节一样；内存里的行不动、不排（sortWritten 说怎么排）。
 // · 没人指着的占位行不写（第 56 条）。零行的表一个数组都不写（第 26 条）。
 // · 说明：`unit.<数组>`（声明了单位的）、`ref.<数组>` = 指着的表（引用列）、`omitted.<数组>` = 省掉的数组的类型、每行的形状、那个值（omitted.ts）。
-// · 数组的先后：名单用的那几个（NAMES_FIRST：part 的 entity / in / of、in_layer 的 entity / layer、entity.guid、entity.absent，按每个数的字节数从大到小）排最前面，
+// · 数组的先后：公共块 = 头的那几个（table-arrays.ts COMMON_FIRST，第 3 集刀 1b）排最前面；存部件的块 = 名单用的那几个（NAMES_FIRST：part 的 entity / in / of、in_layer 的 entity / layer、entity.guid、entity.absent，按每个数的字节数从大到小）排最前面，
 //   后面一个 padding（U8 全零，把后面的垫到 8 的倍数；用不着就不写），别的照官方库的排法接在后面——每个数组都从它每个数的字节数的整数倍开始
 //   （施工单第二十六节第 2 条、第二十七节第 11、12 条）。取名单只解开头。
 // · 省列（我定的写法，报统筹）：只省「定长的数 / 真假」数组（含 `.has`），而且整列每个数都等于登记的缺省（fill，没有就是 0；
@@ -26,7 +27,7 @@ import type { Block, Table } from "../undo-tables/index.ts";
 import { dtypeSize, writeSafetensors, type RawTensor, type Tensor, type TensorData } from "../binary-layout/index.ts";
 import { NAMES_FIRST, PADDING } from "./paths.ts";
 import { omittedText } from "./omitted.ts";
-import { ALL_SPECS, BlockFormatError, META_KINDS, SPECS, defaultOf, gridDtype, guidBytes, omittable, splitMeta, type ArraySpec } from "./table-arrays.ts";
+import { ALL_SPECS, BlockFormatError, COMMON_FIRST, META_KINDS, SPECS, defaultOf, gridDtype, guidBytes, omittable, splitMeta, type ArraySpec } from "./table-arrays.ts";
 import { NO_CUSTOM, type BlockCustom, type CustomColumnMeta } from "./custom.ts";
 import { CUSTOM_META, isDeclaredCustom } from "./names.ts";
 
@@ -34,6 +35,8 @@ export interface EncodeOptions {
   readonly what: string;
   /** 这一块里人的东西的另一半（carry 和人的表名）；没有 = 新建的块，一样也没有。 */
   readonly custom?: BlockCustom;
+  /** 只为量规模：给了就把这一块按归谁排花的毫秒加进 sortMs（第 3 集刀 1b，edited by Claude Opus 5.5 2026-11-18）。 */
+  readonly timing?: { sortMs: number };
 }
 
 /** 内存里的一块 → .safetensors 的字节。只读，不改表。 */
@@ -50,12 +53,17 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
     const keep: number[] = [];
     const written = writtenRow(t);
     for (let r = 0; r < t.end; r++) if (written(r)) keep.push(r);
-    const m = new Int32Array(Math.max(1, t.end)).fill(-1);
-    keep.forEach((r, i) => { m[r] = i; });
-    remap.set(t.name, m);
     rows.set(t.name, keep);
   }
   const custom = opts.custom ?? NO_CUSTOM;
+  const t0 = opts.timing ? performance.now() : 0;
+  sortWritten(p, rows, custom, what);
+  if (opts.timing) opts.timing.sortMs += performance.now() - t0;
+  for (const t of p.tables.values()) {
+    const m = new Int32Array(Math.max(1, t.end)).fill(-1);
+    rows.get(t.name)!.forEach((r, i) => { m[r] = i; });
+    remap.set(t.name, m);
+  }
   const persons = new Set(custom.personTables);
   const tensors = new Map<string, Tensor | RawTensor>();
   const meta: Record<string, string> = {};
@@ -157,7 +165,75 @@ export function encodeTablesBlock(p: Block, opts: EncodeOptions): Uint8Array {
     }
   }
   tail.sort((a, b) => a.order - b.order || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return writeSafetensors(tensors, meta, { first: NAMES_FIRST, padAfterFirst: PADDING, tail: tail.map((x) => x.name) });
+  return writeSafetensors(tensors, meta, { first: p.kind === "common" ? COMMON_FIRST : NAMES_FIRST, padAfterFirst: PADDING, tail: tail.map((x) => x.name) });
+}
+
+/**
+ * 写进文件的行照内容排（施工单第二十节第 1 条；第 3 集刀 1b，edited by Claude Opus 5.5 2026-11-18）。要的是：同样的内容不管怎么改出来的，写出来的字节一样。
+ * · entity：存部件的块先按「这个部件在哪个定义里」（part.in 指着的那一行的 GUID）分到一起，不是部件的行（占位行）组是空的、排在最前；
+ *   同一组里按自己的 GUID。common 只按 GUID。
+ * · 别的程序的表（属性表、明细表）：先按归谁（entity 排好以后的行号），同一个主人里面照契约里列的先后逐列比——引用列比它指着的那一行排好以后的行号，
+ *   可以没有的列没有值的排在有值的前面，数照大小（-0 在 0 前面，NaN 在最后），文字、GUID 照字面，一串整数逐个比。
+ *   属性表一个实体最多一行（第二行 = duplicate-property），只看 entity 就定了；明细同一个主人里面：槽按代号（槽表 entity 后面第一列），参考线这些照它们的值。
+ *   比到最后都一样的两行，程序的列一模一样，谁先谁后写出来的字节一样；只有程序的表上带着人的列、而两行人的列不一样时才分不出先后（人的列不参加比）。
+ * · 人的表、带着的 carry 照原来的先后：不认识的东西不替人排。
+ * 排的是 rows（每张表要写的行），内存里的表一行都不动。
+ */
+function sortWritten(p: Block, rows: Map<string, number[]>, custom: BlockCustom, what: string): void {
+  const et = p.tables.get("entity")!;
+  const ek = rows.get("entity")!;
+  const id: string[] = [], group: string[] = [];
+  for (const r of ek) { id[r] = et.guid(r); group[r] = ""; }
+  const pt = p.kind === "parts" ? p.tables.get("part") : undefined;
+  if (pt) { const pe = pt.col("entity"), pin = pt.col("in"); for (const r of rows.get("part")!) if (group[pe[r]] !== undefined) group[pe[r]] = et.guid(pin[r]); }
+  ek.sort((a, b) => cmpText(group[a], group[b]) || cmpText(id[a], id[b]));
+  const eNew = new Int32Array(Math.max(1, et.end)).fill(-1);
+  ek.forEach((r, i) => { eNew[r] = i; });
+  const persons = new Set(custom.personTables);
+  for (const t of p.tables.values()) {
+    if (t.name === "entity" || t.name === custom.carryTable || persons.has(t.name) || !SPECS.has(t.name)) continue;
+    const keep = rows.get(t.name)!;
+    if (keep.length > 1) keep.sort(rowOrder(t, eNew, what));
+  }
+}
+const cmpText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** 数的全序：照大小；-0 在 0 前面；NaN 在最后（两个 NaN 算一样）。 */
+function cmpNum(x: number, y: number): number {
+  if (x < y) return -1;
+  if (x > y) return 1;
+  if (x === y) return Object.is(x, y) ? 0 : Object.is(x, -0) ? -1 : 1;
+  return Number.isNaN(x) ? (Number.isNaN(y) ? 0 : 1) : -1;
+}
+/** 一张程序的表的两行照契约里列的先后逐列比（sortWritten）。引用只有指着 entity 的（现在的契约就是这样）；指着别的表 = 程序的毛病，明说。 */
+function rowOrder(t: Table, eNew: Int32Array, what: string): (a: number, b: number) => number {
+  const cmps: ((a: number, b: number) => number)[] = [];
+  for (const c of t.columns) {
+    if (c.meta?.custom) continue;
+    const name = c.name;
+    let f: (a: number, b: number) => number;
+    if (c.type === "guid") f = (a, b) => cmpText(t.guidAt(name, a), t.guidAt(name, b));
+    else if (c.type === "text") f = (a, b) => cmpText(t.text(name, a), t.text(name, b));
+    else if (c.type === "ints") f = (a, b) => {
+      const x = t.ints(name, a), y = t.ints(name, b);
+      for (let j = 0; j < Math.min(x.length, y.length); j++) { const d = cmpNum(x[j], y[j]); if (d) return d; }
+      return x.length - y.length;
+    };
+    else {
+      if (c.ref !== undefined && c.ref !== "entity") throw new BlockFormatError(`${what}: ${t.name}.${name} points into ${c.ref}; only references into entity can be sorted (a program bug)`);
+      const v = t.col(name), w = c.width ?? 1, ref = c.ref !== undefined;
+      f = (a, b) => {
+        for (let j = 0; j < w; j++) {
+          const x = v[a * w + j], y = v[b * w + j];
+          const d = ref ? cmpNum(eNew[x] ?? -1, eNew[y] ?? -1) : cmpNum(x, y);
+          if (d) return d;
+        }
+        return 0;
+      };
+    }
+    if (c.optional) { const has = t.has(name); cmps.push((a, b) => (has[a] - has[b]) || (has[a] ? f(a, b) : 0)); }
+    else cmps.push(f);
+  }
+  return (a, b) => { for (const f of cmps) { const d = f(a, b); if (d) return d; } return 0; };
 }
 
 /** 这张表的第 r 行写不写进文件：活着的写；没人指着的占位行不写（第 56 条）。编码和下面的名字检查共用这一条。 */

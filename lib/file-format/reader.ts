@@ -147,7 +147,7 @@ export function topLevelEntries(text: string): ManifestKey[] {
 const KNOWN_MANIFEST = new Set(["contract", "saved_by", "conventions"]);
 
 /** 读清单：契约的号、约定逐条比。不对 = 明说打不开（第 28、64 条）。返回不认识的键（原样的字）。 */
-function readManifest(bytes: Uint8Array): ManifestKey[] {
+export function readManifest(bytes: Uint8Array): ManifestKey[] {
   let m: unknown, text: string;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); m = JSON.parse(text); } catch (e) { throw new FileFormatError(`${MANIFEST_PATH} is not JSON: ${e instanceof Error ? e.message : String(e)}`); }
   if (!m || typeof m !== "object" || Array.isArray(m)) throw new FileFormatError(`${MANIFEST_PATH} is not an object`);
@@ -171,7 +171,7 @@ function readManifest(bytes: Uint8Array): ManifestKey[] {
 interface FileBlock { readonly kind: Exclude<BlockKind, "common">; readonly owner: string; readonly path: string; readonly geo?: string }
 
 /** 没装的块取头时第一次解多少：头一般比这短；整块比这短就整块一次解完（规模报数第二段甲）。 */
-const HEAD_GUESS = 4096;
+export const HEAD_GUESS = 4096;
 
 export class ProjectReader {
   readonly source: ByteSource;

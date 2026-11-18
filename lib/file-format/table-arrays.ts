@@ -20,8 +20,8 @@
 // · 引用的行号在不在范围里这里先拦（说是哪个数组）；角色、摆放、父亲链这些规矩归 rules.ts。
 // 本文件只 import lib/binary-layout 和本目录的 schema.ts、omitted.ts、stamps.ts、errors.ts。
 
-import { tensorAt, type Dtype, type SafeHeader, type Tensor } from "../binary-layout/index.ts";
-import { BLOCK_TABLES, cellSize, type SchemaColumn, type SchemaGrid, type SchemaTable } from "./schema.ts";
+import { dtypeSize, tensorAt, type Dtype, type SafeHeader, type Tensor } from "../binary-layout/index.ts";
+import { ALIEN_AS, BLOCK_TABLES, cellSize, type SchemaColumn, type SchemaGrid, type SchemaTable } from "./schema.ts";
 import { parseOmitted } from "./omitted.ts";
 import { columnStamp, rowsStamp, type Token } from "./stamps.ts";
 import { FileFormatError } from "./errors.ts";
@@ -77,6 +77,30 @@ function arraysOf(t: SchemaTable): Map<string, ArraySpec> {
 export const SPECS: ReadonlyMap<string, ReadonlyMap<string, ArraySpec>> = new Map(BLOCK_TABLES.map((t) => [t.name, arraysOf(t)]));
 /** 数组名 → 怎么读（一块里所有声明了的数组）。 */
 export const ALL_SPECS: ReadonlyMap<string, ArraySpec> = new Map([...SPECS.values()].flatMap((m) => [...m]));
+/**
+ * 公共块的头（第 3 集刀 1b；提案 2.1 乙；施工单第二十一节，edited by Claude Opus 5.5 2026-11-18）：不打开整份文件要答的三个问题——
+ * 谁在用（来历表 imports + 外面的文件 external_file）、帮我找（身份 entity + 是哪一种资源）、货架（shelf_folder、shelf_item）——
+ * 要用的数组，排在公共块的最前面，readHead（head.ts）只解到它们为止。名字和明细不进头。
+ * HEAD_TABLES 整张表进头；HEAD_KINDS（能被别的文件拿的三种，schema.ts ALIEN_AS）只进 entity 那一列：有这张表的行 = 是这一种。
+ */
+export const HEAD_TABLES = Object.freeze(["entity", "imports", "external_file", "shelf_folder", "shelf_item"] as const);
+export const HEAD_KINDS = ALIEN_AS;
+/**
+ * 公共块里排在最前面的数组（存部件的块的那一份是 paths.ts NAMES_FIRST）：上面那几张表的全部数组、三种资源的 entity 列，
+ * 按每个数的字节数从大到小（同样大的照 HEAD_TABLES、表里列的先后，种类那三列排在 entity 后面），后面接 PADDING——每个数组都从它每个数的字节数的整数倍开始（第二十七节第 11 条）。
+ * 由声明算出来：表加了列，头跟着加。
+ */
+export const COMMON_FIRST: readonly string[] = Object.freeze((() => {
+  const listed: { name: string; size: number }[] = [];
+  const put = (name: string): void => { const s = ALL_SPECS.get(name)!; listed.push({ name, size: dtypeSize(s.dtype)! }); };
+  for (const t of HEAD_TABLES) {
+    for (const n of SPECS.get(t)!.keys()) put(n);
+    if (t === "entity") for (const k of HEAD_KINDS) put(`${k}.entity`);
+  }
+  return listed.map((x, i) => ({ ...x, i })).sort((a, b) => b.size - a.size || a.i - b.i).map((x) => x.name);
+})());
+/** 这个数组在不在公共块的头里（readHead 只解这些；说明也只看说这些的）。 */
+export const inCommonHead = (name: string): boolean => COMMON_FIRST.includes(name);
 /** 能省的数组：定长的数 / 真假、不是引用、不是 GUID。 */
 export const omittable = (s: ArraySpec): boolean => (s.part === "value" || s.part === "has") && s.col.type !== "guid" && s.col.type !== "text" && s.col.type !== "ints" && !(s.part === "value" && s.col.ref !== undefined);
 /** 登记的缺省（省列只省这个值）。 */

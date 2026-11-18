@@ -4,7 +4,8 @@
 
 export { ProjectReader, NOT_LOADED, manifestBytes, topLevelEntries, type BlockInfo, type CustomListing, type Directory, type FileEvent, type ManifestKey, type ReadStats, type ReaderOptions, type ScanStats, type Taken, type TakenRaw, type UsersAnswer } from "./reader.ts";
 export { BlockMissingError, ContractError, FileFormatError, NotLoadedError, AdoptMismatchError } from "./errors.ts";
-export { BlockFormatError, guidBytes, guidText, type PlainColumn, type PlainTable } from "./table-arrays.ts";
+export { BlockFormatError, COMMON_FIRST, HEAD_KINDS, HEAD_TABLES, guidBytes, guidText, type PlainColumn, type PlainTable } from "./table-arrays.ts";
+export { readHead, type AlienKind, type Head, type ImportRow, type TakeMode } from "./head.ts";
 export { decodeTablesBlock, geometryCustomItems, NO_CUSTOM, sourceOrder, type BlockCustom, type CarryItem, type CustomColumnMeta, type CustomItem, type CustomKind, type DecodedBlock } from "./custom.ts";
 export { BREP_MARKS, CUSTOM_META, ENTITY_HOOK, GEOMETRY_ARRAYS, MESH_MARKS, declaredCustom, isDeclaredCustom, isReservedGeometryArray, isReservedTableArray } from "./names.ts";
 export { checkBlock, decodedView, blockLinks, findCycles, findOrphans, type BlockLinks, type BlockView, type ContractIssue, type OrphanAnswer } from "./rules.ts";
