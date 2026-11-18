@@ -9,6 +9,8 @@
 //   解出来的块每一行都活着（decodedView 也这么说）。
 // · GUID → 行：Map；同一个 GUID 写在两行 = 那个 GUID 记进另一份，rowOf 问到抛（施工单第二十六节 QI-2；文件本身的毛病由 checkBlock 报 duplicate-guid）。
 // · lib/undo-tables 的自检不用这一份（QI-1：它用自己的笨办法从头数）；两条路答得一样由 test/file-format-index.test.ts 拿同一份字节对拍。
+// 第 ③ 段（施工单第二十九节；edited by Claude Opus 5.5 2026-11-18）：重了的身份建的时候就列好（duplicates，两处把关问它、不各自扫）；
+//   「只问一栏」的栏建的时候就做成查表（不再每问一次线性找表名、栏名）；段里按栏排好的，过了那一栏就停。
 // 本文件不 import lib/undo-tables（只读的路，守卫 test/file-format-guard.test.ts ⑤）。
 
 import type { PlainTable } from "./table-arrays.ts";
@@ -26,6 +28,8 @@ export interface DecodedTables {
 /** 冻住的三问（只问 entity 那一张）。 */
 export interface FrozenIndex {
   rowOf(guid: string): number;
+  /** 写在两行以上的 GUID 和那几行（文件本身的毛病；建的时候就列好，照第一行排）。没有 = 空。 */
+  readonly duplicates: readonly { readonly guid: string; readonly rows: readonly number[] }[];
   referrers(row: number): readonly RefGroup[];
   referrersIn(row: number, table: string, column: string): readonly number[];
   /** 规模：反查的两个数组 + 段起点占多少字节、GUID 表多少条（量内存用）。 */
@@ -77,14 +81,24 @@ function build(dec: DecodedTables): FrozenIndex {
     else { const d = gdup.get(g); if (d) d.push(r); else gdup.set(g, [was, r]); }
   }
 
+  // 「只问一栏」的查表：表 → 栏 → 第几个源（-1 = 声明了、指着 entity，但解出来没有值：谁也不指）；不指着 entity 的栏记成 -2
+  const bySrc = new Map<string, Map<string, number>>();
+  for (const td of dec.decls) {
+    if (!dec.tables.has(td.name)) continue;
+    const m = new Map<string, number>();
+    for (const c of td.columns) m.set(c.name, c.ref === TARGET ? -1 : -2);
+    bySrc.set(td.name, m);
+  }
+  srcs.forEach((s, si) => bySrc.get(s.table)!.set(s.column, si));
   const srcIndex = (table: string, column: string): number => {
-    const td = dec.decls.find((d) => d.name === table);
-    if (!td || !dec.tables.has(table)) throw new Error(`block has no table ${table}`);
-    const c = td.columns.find((x) => x.name === column);
-    if (!c) throw new Error(`table ${table} has no column ${column}`);
-    if (c.ref !== TARGET) throw new Error(`${table}.${column} does not point at ${TARGET}`);
-    return srcs.findIndex((s) => s.table === table && s.column === column);   // -1 = 解出来没有值的那一栏：谁也不指
+    const m = bySrc.get(table);
+    if (!m) throw new Error(`block has no table ${table}`);
+    const si = m.get(column);
+    if (si === undefined) throw new Error(`table ${table} has no column ${column}`);
+    if (si === -2) throw new Error(`${table}.${column} does not point at ${TARGET}`);
+    return si;
   };
+  const duplicates = [...gdup].map(([guid, rows]) => ({ guid, rows })).sort((a, b) => a.rows[0] - b.rows[0]);
 
   return {
     rowOf(guid) {
@@ -92,6 +106,7 @@ function build(dec: DecodedTables): FrozenIndex {
       if (d) throw new DuplicateGuidError(TARGET, guid, d);
       return gmap.get(guid) ?? -1;
     },
+    duplicates,
     referrers(row) {
       if (!(row >= 0 && row < n)) return [];
       const out: { table: string; column: string; rows: number[] }[] = [];
@@ -106,7 +121,8 @@ function build(dec: DecodedTables): FrozenIndex {
       const si = srcIndex(table, column);
       if (si < 0 || !(row >= 0 && row < n)) return [];
       const out: number[] = [];
-      for (let i = start[row]; i < start[row + 1]; i++) if (colOf[i] === si) out.push(rowOf[i]);
+      // 段里按栏的先后排好（填的时候就是这个次序）：没到跳过，过了就停
+      for (let i = start[row], end = start[row + 1]; i < end; i++) { const c = colOf[i]; if (c === si) out.push(rowOf[i]); else if (c > si) break; }
       return out;
     },
     stats: { refCells: total, refBytes: start.byteLength + colOf.byteLength + rowOf.byteLength, guids: gmap.size + [...gdup.values()].reduce((a, d) => a + d.length - 1, 0) },

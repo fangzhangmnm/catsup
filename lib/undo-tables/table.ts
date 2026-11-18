@@ -1317,8 +1317,9 @@ export class Table {
       if (!allowDup && this._gDup && this._gDup.size) out.push({ code: "guid-index", block: P, table: T, detail: `${this._gDup.size} GUID(s) on two live rows outside a step` });
     }
   }
-  /** @internal 落定前查（QI-2）：这一步里暂时重了的身份（只会是这一步碰过的）。每个重了的身份报它所在的每一行。 */
-  _dupGuidRows(): { guid: string; rows: number[] }[] {
+  /** 第一问的另一半：这一步里暂时有两行活着的写着同一个身份的那些（平时是空的；落定会拒）。代价跟着重了的个数走。
+   *  落定前查（QI-2）和 file-format 的两处把关（施工单第二十九节）都问它。edited by Claude Opus 5.5 2026-11-18 */
+  duplicateGuids(): { guid: string; rows: number[] }[] {
     if (!this._gDup || !this._gDup.size) return [];
     const out: { guid: string; rows: number[] }[] = [];
     for (const [g, rs] of this._gDup) out.push({ guid: g, rows: [this._gMap!.get(g)!, ...rs].sort((a, b) => a - b) });

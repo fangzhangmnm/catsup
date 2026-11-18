@@ -628,7 +628,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     // 同一个身份两行活着（施工单第二十六节 QI-2）：重了的只会是这一步碰过的，表上那份「重了的」平时是空的
     for (const t of this._ixTables) {
       if (!t.block._live) continue;
-      for (const d of t._dupGuidRows()) for (const r of d.rows) out.push({ block: t.block.id, table: t.name, row: r, column: "guid", why: "dup-guid", detail: `GUID ${d.guid} is on rows ${d.rows.join(", ")}` });
+      for (const d of t.duplicateGuids()) for (const r of d.rows) out.push({ block: t.block.id, table: t.name, row: r, column: "guid", why: "dup-guid", detail: `GUID ${d.guid} is on rows ${d.rows.join(", ")}` });
     }
     // 上层的（第三十九节第 5 处）：这一步碰过的块交过去，只在这里自己查的都过了之后
     if (this._hostCheck && !out.length) {
