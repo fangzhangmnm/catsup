@@ -201,16 +201,51 @@ const REF_COLS: readonly { table: string; col: string; optional: boolean }[] = D
 /** 带 file 那一格的表（块的路径）。definition.file 带 .has（空的定义没有几何的块）。 */
 const FILE_TABLES = Object.keys(BLOCK_OWNERS) as (keyof typeof BLOCK_OWNERS)[];
 
-// ───────────── 一行名下有什么（第 ③ 段：直接问，不再建属性下标表；提案 8.5 第 1 条）─────────────
+// ───────────── 一行名下有什么 ─────────────
+// 补二（施工单第二十九节；edited by Claude Opus 5.5 2026-11-18）：判断的标准——整块都要看的，整栏扫一遍；只问一样东西、只看这一步碰过的，才问索引。
+//   checkBlock、findOrphans 把一块里每个实体都看一遍：开头 scanOn 把每张有行的程序的表的 entity 那一栏扫一遍（第 ③ 段曾改成逐行问 under，两万行的块慢了一倍）。
+//   跨块按 GUID 问的那几样（kindAt / homeAt / slotsAt / importAt / contentAt，file-index.ts 先 rowOf 再问）照旧只问那一行那几栏。
 
-const DATA_SET = new Set<string>(TABLE_NAMES);
-/** 实体第 e 行名下程序的表：表 → 那几行（从小到大）。人的表不在里面。= under(e) 里程序的那几组。 */
-function propsOf(v: BlockView, e: number): Map<string, readonly number[]> {
-  const m = new Map<string, readonly number[]>();
-  for (const g of v.under(e)) if (DATA_SET.has(g.table)) m.set(g.table, g.rows);
-  return m;
+/** 一块里每个实体在程序的每张表里的第一行（整栏扫一遍得来；只活在这一次查里）。 */
+interface OnTables {
+  /** 实体 e 在 table 里的第一行；不在 = -1。 */
+  at(table: string, e: number): number;
+  /** 实体 e 名下程序的表，照 TABLE_NAMES 的先后。人的表不在里面。 */
+  tablesOf(e: number): string[];
 }
-/** 实体第 e 行在 table 里的那几行（只问一栏）。 */
+/**
+ * 整栏扫：每张有行的程序的表扫一遍 entity 那一栏（只算指着活着的实体行的）。不是明细的表一个实体有第二行 = twice(表的先后, 那一行, 实体, 表)，
+ * 照表的先后、行号从小到大报（duplicate-property 的次序）。
+ */
+function scanOn(v: BlockView, twice?: (ti: number, row: number, e: number, table: string) => void): OnTables {
+  const n = v.size("entity"), alive = new Uint8Array(n);
+  for (const e of v.rows("entity")) alive[e] = 1;
+  const first = new Map<string, Int32Array>(), used: { readonly name: string; readonly m: Int32Array }[] = [];
+  TABLE_NAMES.forEach((t, ti) => {
+    const rows = v.rows(t);
+    if (!rows.length) return;
+    const m = new Int32Array(n).fill(-1), many = LISTING_SET.has(t), ent = v.num(t, "entity");
+    for (const r of rows) {
+      const e = ent[r];
+      if (!(e >= 0 && e < n && alive[e] === 1)) continue;   // 断了、出界的归 lib/undo-tables 的自检 / 解码
+      if (m[e] < 0) m[e] = r;
+      else if (!many) twice?.(ti, r, e, t);
+    }
+    first.set(t, m);
+    used.push({ name: t, m });
+  });
+  return {
+    at: (t, e) => { const m = first.get(t); return m && e >= 0 && e < n ? m[e] : -1; },
+    tablesOf: (e) => { const out: string[] = []; for (const u of used) if (u.m[e] >= 0) out.push(u.name); return out; },
+  };
+}
+/** 住在本块的一行是什么：资源的种类（第一张资源的表）；没有资源的表、带一行链接或嵌入的来历 = "alien:<as>"；都不是 = null。 */
+function livingKindOn(v: BlockView, on: OnTables, e: number): string | null {
+  for (const c of RESOURCE_TABLES) if (on.at(c, e) >= 0) return c;
+  const im = on.at("imports", e);
+  return im >= 0 ? alienKindOfImport(v, im) : null;
+}
+/** 实体第 e 行在 table 里的那几行（只问一栏；跨块按 GUID 问的那几样用）。 */
 const rowsOn = (v: BlockView, table: string, e: number): readonly number[] => v.referrersIn(e, table, ENTITY_HOOK);
 const hasOn = (v: BlockView, table: string, e: number): boolean => rowsOn(v, table, e).length > 0;
 /** 程序的表在 TABLE_NAMES 里的先后（毛病里列表名照它排，和以前一样）。 */
@@ -226,18 +261,6 @@ function alienKindOfImport(v: BlockView, r: number): string | null {
   return v.has("imports", "as")[r] === 1 ? `alien:${v.text("imports", "as", r)}` : "alien:";
 }
 
-/** 住在本块的一行是什么（p = propsOf）：资源的种类（第一张资源的表）；没有资源的表、带一行链接或嵌入的来历 = "alien:<as>"；都不是 = null。 */
-function livingKind(v: BlockView, p: ReadonlyMap<string, readonly number[]>): string | null {
-  for (const c of RESOURCE_TABLES) if (p.has(c)) return c;
-  const im = p.get("imports");
-  return im ? alienKindOfImport(v, im[0]) : null;
-}
-/** 同 livingKind，只问那几张表的那一栏（不拿整行名下的东西；target-kind 每格问一次）。 */
-function livingKindAt(v: BlockView, e: number): string | null {
-  for (const c of RESOURCE_TABLES) if (hasOn(v, c, e)) return c;
-  const im = rowsOn(v, "imports", e);
-  return im.length ? alienKindOfImport(v, im[0]) : null;
-}
 
 // ───────────── 一块里按行直接问（跨块的那一层 file-index.ts 先 rowOf 再问这几样；第 ③ 段，提案 8.5 第 2–6 条）─────────────
 // 行号 e 由调的人拿 rowOf 问来（身份重了的块调的人先挡住，见 file-index.ts）。
@@ -327,12 +350,13 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
   const notChecked = new Map<string, string>();
   const skip = (what: string): boolean => { if (brokenWhy === null) return false; notChecked.set(what, brokenWhy); return true; };
   const dupes: { ti: number; row: number; e: number; table: string }[] = [];
+  // 整栏扫一遍（补二）：下面整块的规矩都问它；同一张表两行（不是明细的表）扫的时候就照表的先后、行号记下
+  const on = scanOn(v, (ti, row, e, table) => dupes.push({ ti, row, e, table }));
   let content = 0;
   // 每个实体的角色
   for (const e of v.rows("entity")) {
-    const p = propsOf(v, e);
-    const tables = [...p.keys()].sort((x, y) => TABLE_INDEX.get(x)! - TABLE_INDEX.get(y)!);
-    for (const t of tables) if (!LISTING_SET.has(t)) { const rs = p.get(t)!; for (let k = 1; k < rs.length; k++) dupes.push({ ti: TABLE_INDEX.get(t)!, row: rs[k], e, table: t }); }
+    const tables = on.tablesOf(e);
+    const has = (t: string): boolean => on.at(t, e) >= 0;
     if (port) {
       // 口岸块（刀 1c）：只有占位行，内容挂在上面；只许放嵌入的东西的内容那几张（人的列、人的表照带，这里只看程序的表）
       if (!v.absent(e)) { push("embed-living-row", e, `lives in an embed block; everything here is an absent row (its identity lives in ${COMMON_PATH}) carrying the content embedded from ${ctx.owner ?? "its file"}`); continue; }
@@ -343,8 +367,8 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
     const res = tables.filter((c) => RESOURCE_SET.has(c));
     if (res.length > 1) push("two-resources", e, `carries ${res.join(" and ")}; an entity is at most one kind of resource`);
     if (res.length && ctx.kind === "parts") push("resource-outside-common", e, `${res.join(", ")} only lives in ${COMMON_PATH}${ctx.embedded ? " or, embedded, in its embed block" : ""}`);
-    if (ctx.kind === "parts" && p.has("imports")) push("imports-outside-common", e, `imports (where it came from) only lives in ${COMMON_PATH}, next to its identity`);
-    if (ctx.kind === "parts" && ctx.embedded && p.has("in_layer")) push("embed-table", e, `a part of an embedded definition carries in_layer; layers of embedded things are not settled yet, an embedded block of parts carries none`);
+    if (ctx.kind === "parts" && has("imports")) push("imports-outside-common", e, `imports (where it came from) only lives in ${COMMON_PATH}, next to its identity`);
+    if (ctx.kind === "parts" && ctx.embedded && has("in_layer")) push("embed-table", e, `a part of an embedded definition carries in_layer; layers of embedded things are not settled yet, an embedded block of parts carries none`);
     if (port) {
       if (res.length) content++;
       if (!res.length) push("embed-as", e, `carries ${tables.join(", ")} but no resource table; embedded content is a ${ALIEN_AS.join(", ")}`);
@@ -358,18 +382,18 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
     }
     // 第七节第 2 条（刀 5 丙改）：位置、旋转、缩放、part、in_layer、locked、hidden 只挂在部件上，资源一样都不带。
     // alien（链接、嵌入来的）也是资源，只是内容不在这一行上（第 3 集刀 1a）：同样不许带。
-    const im = p.get("imports");
-    const alien = !!im && alienKindOfImport(v, im[0]) !== null;
+    const im = on.at("imports", e);
+    const alien = im >= 0 && alienKindOfImport(v, im) !== null;
     const asResource = res.length ? res[0] : alien ? "alien" : null;
     if (asResource) { const bad = tables.filter((c) => PART_SET.has(c)); if (bad.length) push("resource-with-part-table", e, `a ${asResource} carries ${bad.join(", ")}; these only go on a part`); }
     if (ctx.kind === "common" && !asResource) { const bad = tables.filter((c) => PART_SET.has(c)); if (bad.length) push("part-table-in-common", e, `carries ${bad.join(", ")} in ${COMMON_PATH}; parts live in a block of parts`); }
-    if (ctx.kind === "parts" && !res.length && !p.has("part")) push("not-a-part", e, `lives in this block of parts but is not a part (no part row); everything living here is a part`);
-    const def = p.get("definition"), isDef = !!def;
-    for (const c of ON_DEFINITION_ONLY) if (p.has(c) && !isDef) push("on-definition-only", e, `${c} only goes on a definition`);
-    const geoDef = isDef && GEOMETRY_SET.has(v.text("definition", "kind", def![0]));
-    for (const c of ON_GEOMETRY_ONLY) if (p.has(c) && !geoDef) push("on-geometry-only", e, `${c} only goes on a definition with geometry (${GEOMETRY_KINDS.join(", ")})`);
+    if (ctx.kind === "parts" && !res.length && !has("part")) push("not-a-part", e, `lives in this block of parts but is not a part (no part row); everything living here is a part`);
+    const def = on.at("definition", e), isDef = def >= 0;
+    for (const c of ON_DEFINITION_ONLY) if (has(c) && !isDef) push("on-definition-only", e, `${c} only goes on a definition`);
+    const geoDef = isDef && GEOMETRY_SET.has(v.text("definition", "kind", def));
+    for (const c of ON_GEOMETRY_ONLY) if (has(c) && !geoDef) push("on-geometry-only", e, `${c} only goes on a definition with geometry (${GEOMETRY_KINDS.join(", ")})`);
     if (isDef) {
-      const own = p.has("part_block"), lives = p.has("lives_in");
+      const own = has("part_block"), lives = has("lives_in");
       if (own === lives) push("definition-home", e, own ? "carries both part_block and lives_in; a definition's parts are stored in exactly one block" : "carries neither part_block nor lives_in; every definition says where its parts are stored, also one without parts");
     }
   }
@@ -382,10 +406,14 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
   // 引用指着的东西要对（第七节第 3 条等）：住在本块的照本块看；占位行按 GUID 去查（坏了不查）
   const fits = (want: readonly string[], e: number, k: string): boolean => {
     if (v.absent(e)) return want.includes(k);
-    const im = rowsOn(v, "imports", e);
-    const alien = im.length ? alienKindOfImport(v, im[0]) : null;
-    return want.some((w) => w.startsWith("alien:") ? alien === w && !RESOURCE_TABLES.some((c) => hasOn(v, c, e)) : hasOn(v, w, e));
+    const im = on.at("imports", e);
+    const alien = im >= 0 ? alienKindOfImport(v, im) : null;
+    return want.some((w) => w.startsWith("alien:") ? alien === w && !RESOURCE_TABLES.some((c) => on.at(c, e) >= 0) : on.at(w, e) >= 0);
   };
+  // 被指着的那一行是什么，这一次查里每行只解析一次（补二：两万个部件的 in、of 只指着三千来个定义；查完就丢，不跨次留）。
+  // 钥匙只用行号就够：一次 checkBlock 只有一个 ctx.resolve（调的人照这一块属于哪个口岸给的，口岸先、common 后的先后已经定了），
+  // 一行是占位行还是住在本块的也是定的，两种答案落不到同一把钥匙上。edited by Claude Opus 5.5 2026-11-18
+  const kinds = new Map<number, string | null>();
   for (const rc of REF_COLS) {
     const want = REF_TARGETS[`${rc.table}.${rc.col}`];
     if (!want) continue;
@@ -393,9 +421,9 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
     for (const r of v.rows(rc.table)) {
       if (has && has[r] === 0) continue;
       const t = vals[r];
-      let k: string | null;
-      if (v.absent(t)) { if (skip("what absent rows point at (target-kind)")) continue; k = ctx.resolve(v.guid(t)); }
-      else k = livingKindAt(v, t) ?? "other";
+      if (v.absent(t) && skip("what absent rows point at (target-kind)")) continue;
+      let k = kinds.get(t);
+      if (k === undefined) { k = v.absent(t) ? ctx.resolve(v.guid(t)) : livingKindOn(v, on, t) ?? "other"; kinds.set(t, k); }
       if (k === null) continue;   // 断的引用：不是问题
       if (!fits(want, t, k)) push("target-kind", ent[r], `${rc.table}.${rc.col} points at ${v.guid(t)}, which is ${k === "other" ? "not a resource" : `a ${k}`}; it should be ${want.join(" or ")}`);
     }
@@ -413,9 +441,9 @@ export function checkBlock(v: BlockView, ctx: BlockCheckContext): ContractIssue[
   }
   // 摆放只有一种写法（第二节）
   placementChecks(v, push);
-  if (ctx.kind === "common") commonChecks(v, ctx.ports, skip, notChecked, push);
+  if (ctx.kind === "common") commonChecks(v, on, ctx.ports, skip, notChecked, push);
   else if (port) {
-    definitionChecks(v, true, push);
+    definitionChecks(v, on, true, push);
     if (!content) push("embed-block", undefined, `holds no embedded content; with nothing embedded from ${ctx.owner ?? "its file"} the block and its embed_block row go`);
   } else partsChecks(v, ctx, skip, push);
   if (notChecked.size) push("not-checked", undefined, `not checked this time: ${[...notChecked].map(([what, why]) => `${what}, because ${why}`).join("; ")}`);
@@ -454,9 +482,9 @@ function placementChecks(v: BlockView, push: (code: ContractIssue["code"], e: nu
   }
 }
 
-function commonChecks(v: BlockView, ports: PortFacts | undefined, skip: (what: string) => boolean, notChecked: Map<string, string>, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
-  definitionChecks(v, false, push);
-  importChecks(v, ports, skip, notChecked, push);
+function commonChecks(v: BlockView, on: OnTables, ports: PortFacts | undefined, skip: (what: string) => boolean, notChecked: Map<string, string>, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
+  definitionChecks(v, on, false, push);
+  importChecks(v, on, ports, skip, notChecked, push);
   const xEnt = v.num("external_file", "entity");
   for (const r of v.rows("external_file")) {
     const p = v.text("external_file", "path", r), bad = externalPathProblem(p);
@@ -464,14 +492,14 @@ function commonChecks(v: BlockView, ports: PortFacts | undefined, skip: (what: s
   }
   // 口岸块的路径挂在外面的文件那一行上（刀 1c）
   const bEnt = v.num("embed_block", "entity");
-  for (const r of v.rows("embed_block")) if (!hasOn(v, "external_file", bEnt[r])) push("embed-block", bEnt[r], `carries embed_block but is not an external file; an embed block belongs to the file its content was embedded from`);
+  for (const r of v.rows("embed_block")) if (on.at("external_file", bEnt[r]) < 0) push("embed-block", bEnt[r], `carries embed_block but is not an external file; an embed block belongs to the file its content was embedded from`);
 }
 
 /**
  * 定义的种类和几何的块、lives_in、块的路径：common 和口岸块（刀 1c）都查。
  * 口岸块里：lives_in 只能指着同一块里嵌入的定义（统筹定，问 5）；路径在 imports/ 下面；embed_block 不在这里（embed-table 已经报）。
  */
-function definitionChecks(v: BlockView, port: boolean, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
+function definitionChecks(v: BlockView, on: OnTables, port: boolean, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
   const dEnt = v.num("definition", "entity"), dHas = v.has("definition", "file");
   for (const r of v.rows("definition")) {
     const k = v.text("definition", "kind", r), e = dEnt[r];
@@ -485,9 +513,9 @@ function definitionChecks(v: BlockView, port: boolean, push: (code: ContractIssu
     const e = lEnt[r], t = lBlk[r];
     if (t === e) { push("lives-in-target", e, "lives_in points at itself"); continue; }
     if (port) {
-      if (!hasOn(v, "definition", t)) { push("lives-in-target", e, `lives_in points at ${v.guid(t)}, which is not embedded in this block; an embedded definition's parts live with a definition embedded from the same file`); continue; }
-    } else if (v.absent(t) || !hasOn(v, "definition", t)) continue;   // 指着的不是本块的定义：target-kind 报
-    if (!hasOn(v, "part_block", t) || hasOn(v, "lives_in", t)) push("lives-in-target", e, `lives_in points at ${v.guid(t)}, which does not store parts of its own (it has no part_block); only one level is allowed`);
+      if (on.at("definition", t) < 0) { push("lives-in-target", e, `lives_in points at ${v.guid(t)}, which is not embedded in this block; an embedded definition's parts live with a definition embedded from the same file`); continue; }
+    } else if (v.absent(t) || on.at("definition", t) < 0) continue;   // 指着的不是本块的定义：target-kind 报
+    if (on.at("part_block", t) < 0 || on.at("lives_in", t) >= 0) push("lives-in-target", e, `lives_in points at ${v.guid(t)}, which does not store parts of its own (it has no part_block); only one level is allowed`);
   }
   const seen = new Map<string, number>();
   for (const tableName of FILE_TABLES) {
@@ -515,7 +543,7 @@ function definitionChecks(v: BlockView, port: boolean, push: (code: ContractIssu
  * · embed 的内容在它那份文件的口岸块里（刀 1c）：没有 = embed-without-content。
  * 同一个身份两行来历归 duplicate-property；file 指着的不是外面的文件归 target-kind。
  */
-function importChecks(v: BlockView, ports: PortFacts | undefined, skip: (what: string) => boolean, notChecked: Map<string, string>, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
+function importChecks(v: BlockView, on: OnTables, ports: PortFacts | undefined, skip: (what: string) => boolean, notChecked: Map<string, string>, push: (code: ContractIssue["code"], e: number | undefined, detail: string) => void): void {
   const fCol = v.num("imports", "file");
   const ent = v.num("imports", "entity"), fHas = v.has("imports", "file"), aHas = v.has("imports", "as"), stHas = v.has("imports", "stamp"), seHas = v.has("imports", "seal");
   for (const r of v.rows("imports")) {
@@ -530,7 +558,7 @@ function importChecks(v: BlockView, ports: PortFacts | undefined, skip: (what: s
     }
     if (got.as) { const a = v.text("imports", "as", r); if (!(ALIEN_AS as readonly string[]).includes(a)) push("alien-as", e, `imports.as "${a}" is not one of ${ALIEN_AS.join(", ")}`); }
     if (v.absent(e)) continue;   // 挂在占位行上：absent-with-properties 已经报了
-    const res = RESOURCE_TABLES.filter((c) => hasOn(v, c, e));
+    const res = RESOURCE_TABLES.filter((c) => on.at(c, e) >= 0);
     if (how === "append" && !res.length) push("import-role", e, "an append row is one's own resource with a note of where it came from, but this entity carries no resource table");
     if (how !== "append" && res.length) push("import-role", e, `a ${how} row has no content in this block (it lives ${how === "link" ? "in the other file" : "in an embed block"}), but this entity carries ${res.join(", ")}`);
     if (how === "embed" && got.file) {
@@ -549,11 +577,14 @@ function partsChecks(v: BlockView, ctx: BlockCheckContext, skip: (what: string) 
   const owner = ctx.owner!;
   const pin = v.num("part", "in"), pe = v.num("part", "entity");
   // 部件的行住在它所在的那个定义的老家那一块里（第七节第 3 条）
+  const homes = new Map<number, string | null>();   // 同一个定义的老家这一次查里只问一次（补二）
   if (ctx.home) for (const r of v.rows("part")) {
     const i = pin[r];
     if (!v.absent(i)) continue;   // 指着本块住着的行：target-kind 已经报了
     if (skip("whether parts live in the block of the definition they are in (part-home)")) break;
-    const g = v.guid(i), h = ctx.home(g);
+    const g = v.guid(i);
+    let h = homes.get(i);
+    if (h === undefined) { h = ctx.home(g); homes.set(i, h); }
     if (h !== null && h !== owner) push("part-home", pe[r], `is in ${g}, whose parts are stored in the block of ${h}, not in this block of ${owner}`);
   }
   // 这一块里的部件不许一路摆回自己（第七节第 4 条；跨块的由调的人收齐了再查）
@@ -704,8 +735,9 @@ export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>, port
   }
   for (const l of parts) { for (const [k, s] of l.places) for (const x of s) addTo(edges, k, x); for (const [k, s] of l.layers) for (const x of s) addTo(edges, k, x); }
   const roots: string[] = [];
+  const on = scanOn(common);   // common 的每个实体都要看：整栏扫一遍（补二）
   const sEnt = common.num("scene", "entity");
-  for (const r of common.rows("scene")) if (!common.absent(sEnt[r]) && hasOn(common, "definition", sEnt[r])) roots.push(common.guid(sEnt[r]));
+  for (const r of common.rows("scene")) if (!common.absent(sEnt[r]) && on.at("definition", sEnt[r]) >= 0) roots.push(common.guid(sEnt[r]));
   const tEnt = common.num("shelf_item", "target");
   for (const r of common.rows("shelf_item")) roots.push(common.guid(tEnt[r]));
   const seen = new Set<string>(roots), todo = [...roots];
@@ -713,7 +745,7 @@ export function findOrphans(common: BlockView, parts: Iterable<BlockLinks>, port
   const out: Orphan[] = [];
   for (const e of common.rows("entity")) {
     if (common.absent(e)) continue;
-    const k = livingKindAt(common, e) ?? (hasOn(common, "external_file", e) ? "external_file" : null);
+    const k = livingKindOn(common, on, e) ?? (on.at("external_file", e) >= 0 ? "external_file" : null);
     if (k === null) continue;
     const g = common.guid(e);
     if (!seen.has(g)) out.push({ guid: g, kind: k.startsWith("alien:") ? "alien" : k });
