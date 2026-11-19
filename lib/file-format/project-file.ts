@@ -557,6 +557,20 @@ export class ProjectFile {
     if (!this._src) return Promise.reject(new FileFormatError(`"${path}" is not an entry of this file (it is new)`));
     return this._src.readEntry(path);
   }
+  /**
+   * 存着的一块整块的字节（几何、贴图：不是表的那种），按它在文件里的路径找，原样交回、不解开（嵌入把它带进别的文件用；施工单第四十一节第 3 刀）。
+   * 只认存过的那一份（这份文件里新建、改过还没存的不算）；表的块不给（里面有 GUID，得照行抄）。edited by Claude Opus 5.5 2026-11-19
+   */
+  async savedWholeBlock(path: string): Promise<Uint8Array> {
+    const src = this._src;
+    if (!src) throw new FileFormatError(`"${path}" is not a saved block of this file (it is new)`);
+    const b = src.blocks().find((x) => x.path === path);
+    if (!b) throw new FileFormatError(`"${path}" is not a block of this file`);
+    if (b.kind !== "geometry" && b.kind !== "texture") throw new FileFormatError(`"${path}" is a ${b.kind} block; only whole-bytes blocks (geometry, texture) are handed out as they are`);
+    const live = this.doc.block(b.id);
+    if (live && this._srcTok.get(b.id) !== live.token) throw new FileFormatError(`"${path}" was changed after it was saved; save first`);
+    return src._readChecked(b.id);
+  }
 
   // ───────────── 建、换、删资源（和铸 GUID、定路径同一步；锁着时 Doc 拦）─────────────
 
