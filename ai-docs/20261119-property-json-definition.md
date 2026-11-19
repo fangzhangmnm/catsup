@@ -1,5 +1,7 @@
 # 定义：property 用 JSON，attribute 用数组（给施工的唯一依据）
 
+> **作废（2026-11-19，Claude Fable 5.2）**：这一份把所有属性堆成一份大 JSON，user 否了（总账 1.203 之后）。现行的是 `20261119-two-kinds-of-data-definition.md`。留着只为查经过。
+
 > created 2026-11-19 by Claude Fable 5.2（Catsup统筹）
 > as-of 分支 foundation-1 68d21c63 / 2026-11-19
 > **状态：草稿，等 user 看过例子才算数。** 出处：总账 1.199、1.201、1.202、2.226。这一份只写定义，不写机制；函数、模块、怎么分由施工的人定。定义没写的不做，列出来。
