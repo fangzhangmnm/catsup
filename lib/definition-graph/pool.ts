@@ -239,8 +239,7 @@ export class LayerPool {
       for (let i = 0; i < aff.n; i++) this._reconcile(bi, aff.rows[i], mark);
     }
     aff.clear();
-    // 六张摆放的表：三遍（上面可能新开了格，戳数组跟着格数长）
-    if (this._found.length < this._cap) { const b = new Int32Array(this._cap); b.set(this._found); this._found = b; }
+    // 六张摆放的表：三遍（戳数组 _found 和别的每格一栏一起在 _grow 里长；9.12 第 4 段挪过去，好让 grown 数得到，edited by Claude Opus 5.5 2026-11-18）
     for (let w = 0; w < ROWS; w++) {
       const T = pb.props[w];
       if (!T) continue;
@@ -468,6 +467,7 @@ export class LayerPool {
     this.ent = g32(this.ent); this.block = g32(this.block); this.partRow = g32(this.partRow); this.owner = g32(this.owner); this.of = g32(this.of);
     this.prev = g32(this.prev); this.next = g32(this.next); this.rows = g32(this.rows, ROWS);
     this.t = g64(this.t, 3); this.r = g64(this.r, 9); this.s = g64(this.s, 3);
+    this._found = g32(this._found);
     this._cap = cap;
     this.grown++;
   }
