@@ -14,7 +14,11 @@ import { cellsOf, hooked, rawCells, type RowValue } from "./rows.ts";
 export type RefusalCode =
   | "not-editable" | "in-use" | "cycle" | "embedded" | "wrong-kind" | "unknown-guid" | "not-loaded" | "contract"
   | "guid-taken"   // 给的新 GUID 这份文件里已经有行（包括强制删留下的占位）
-  | "guids";       // 给的新 GUID 个数不对（detail = { needed }）
+  | "guids"        // 给的新 GUID 个数不对（detail = { needed }）
+  // World.edit（第四十一节第 2 刀；edited by Claude Opus 5.5 2026-11-19）：
+  | "unsaved"      // 换能改的那一份时，手上那份有没存的改动或开着一步
+  | "pending"      // 要的那份文件还没到
+  | "unreadable";  // 要的那份家里没有、读不了
 export interface Refusal { readonly code: RefusalCode; readonly message: string; readonly detail?: unknown }
 export type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly refusal: Refusal };
 export interface Done { readonly guids: readonly string[] }

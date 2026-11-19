@@ -15,6 +15,7 @@
 // · 一步开着时拉的清单（Doc.openChanges）只是「这一段到现在」的样子：中间写过又写回的行下一次拉的单子里没有。所以拉过的行记下来（open），
 //   下一次收（拉也好、发布也好）连它们一起再对一遍；这一段结束（落定、取消、退回）收完就清。
 import type { Block, Changes, ReferrerChanges, Table, TableChanges } from "../undo-tables/index.ts";
+import { rotation3 } from "./placement.ts";
 import { DefTable } from "./defs.ts";
 
 /** 一块存部件的块在层池里的样子。 */
@@ -417,12 +418,7 @@ export class LayerPool {
       const o = sl * 9, m = this.r;
       if (row < 0) { m.fill(0, o, o + 9); m[o] = 1; m[o + 4] = 1; m[o + 8] = 1; return; }
       const R = pb.props[ROT]!, ax = R.col("axis");
-      const a0 = ax[3 * row], a1 = ax[3 * row + 1], a2 = ax[3 * row + 2], n = Math.hypot(a0, a1, a2);
-      const u0 = a0 / n, u1 = a1 / n, u2 = a2 / n;
-      const th = (R.col("angle")[row] * Math.PI) / 180, c = Math.cos(th), s = Math.sin(th), q = 1 - c;
-      m[o] = c + u0 * u0 * q; m[o + 1] = u0 * u1 * q - u2 * s; m[o + 2] = u0 * u2 * q + u1 * s;
-      m[o + 3] = u1 * u0 * q + u2 * s; m[o + 4] = c + u1 * u1 * q; m[o + 5] = u1 * u2 * q - u0 * s;
-      m[o + 6] = u2 * u0 * q - u1 * s; m[o + 7] = u2 * u1 * q + u0 * s; m[o + 8] = c + u2 * u2 * q;
+      rotation3(ax[3 * row], ax[3 * row + 1], ax[3 * row + 2], R.col("angle")[row], m, o);   // 式子在 placement.ts（第四十一节第 2 刀抽出来，跨文件那一层共用）
     }
     // 层、藏、锁只记行（读的时候现问）
   }

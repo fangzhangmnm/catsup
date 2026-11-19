@@ -23,6 +23,7 @@
 // · 交回变了的行：每行第一次被碰时记下那时的样子（活没活着、矩阵、旗子、层、摆的定义），sync() 结束时按行比（提案 9.1 SyncResult）。
 // · compact()：活着的行挪到前面、先后不变；所有句柄换（这一行用过几次统一抬到一个比以前都大的数）；下一次 sync() 报 renumbered。
 import { COLLAPSED, CYCLE, LOCKED, OVER_BUDGET, PLACEHOLDER, VISIBLE, type DefIndex, type DefinitionInfo, type Handle, type HomePath, type PartInfo, type SyncResult } from "./types.ts";
+import { composeChild } from "./placement.ts";
 import { KIND_BREP, KIND_MESH, KIND_NAMES, KIND_NONE, OK, type DefTable } from "./defs.ts";
 import { FLAGS, GONE, LOCAL, NEW, OF, type LayerPool } from "./pool.ts";
 import type { LayerSwitch } from "./layer-switch.ts";
@@ -594,19 +595,8 @@ export class Expansion {
 
   /** 世界矩阵：和 expand.ts 的 mul(world, [R diag(s) | t]) 同一个式子（上一级的矩阵 × 格的本地矩阵）。 */
   private _matrix(c: number): void {
-    const P = this._h!.pool, o = this._parent[c], s = this._slot[c];
-    const M = this._m, a = o * 12, b = c * 12, R = P.r, T = P.t, S = P.s, r9 = s * 9, t3 = s * 3;
-    const s0 = S[t3], s1 = S[t3 + 1], s2 = S[t3 + 2];
-    const l0 = R[r9] * s0, l1 = R[r9 + 1] * s1, l2 = R[r9 + 2] * s2, l3 = T[t3];
-    const l4 = R[r9 + 3] * s0, l5 = R[r9 + 4] * s1, l6 = R[r9 + 5] * s2, l7 = T[t3 + 1];
-    const l8 = R[r9 + 6] * s0, l9 = R[r9 + 7] * s1, l10 = R[r9 + 8] * s2, l11 = T[t3 + 2];
-    for (let i = 0; i < 12; i += 4) {
-      const x0 = M[a + i], x1 = M[a + i + 1], x2 = M[a + i + 2], x3 = M[a + i + 3];
-      M[b + i] = x0 * l0 + x1 * l4 + x2 * l8 + 0;
-      M[b + i + 1] = x0 * l1 + x1 * l5 + x2 * l9 + 0;
-      M[b + i + 2] = x0 * l2 + x1 * l6 + x2 * l10 + 0;
-      M[b + i + 3] = x0 * l3 + x1 * l7 + x2 * l11 + x3;
-    }
+    const P = this._h!.pool, s = this._slot[c];
+    composeChild(this._m, this._parent[c] * 12, this._m, c * 12, P.r, s * 9, P.s, P.t, s * 3);   // 式子在 placement.ts（跨文件那一层共用）
   }
   /** 层、藏、锁一路传下来（9.7）：只改 VISIBLE / LOCKED 和层，别的位留着。 */
   private _style(c: number): void {

@@ -10,3 +10,7 @@ export { FileLayers, type LayerSwitch } from "./layer-switch.ts";
 export { FileActions, type Done, type Outcome, type PartPatch, type Placement, type Refusal, type RefusalCode, type UsersInFile } from "./actions.ts";
 export { Properties, type PropertyRead, type PropertySource } from "./properties.ts";
 export type { RowValue } from "./rows.ts";
+// 第四十一节第 2 刀（edited by Claude Opus 5.5 2026-11-19）：地址、家口子、世界（读别的文件、三种状态、跨文件展开、能改的那一份）
+export { PROJECT_SUFFIX, childOf, folderOf, homePath, isProjectFile, resolveAddress, writeAddress, type AddressBase, type AddressProblem, type WrittenAddress } from "./address.ts";
+export { World, type AlienState, type BrokenReason, type Fetched, type FileInfo, type FileState, type FolderListing, type HomePort, type WorldEvent, type WorldExpansion, type WorldObject, type WorldOptions } from "./world.ts";
+export { composeChild, rotation3 } from "./placement.ts";
