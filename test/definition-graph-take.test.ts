@@ -223,6 +223,33 @@ describe("定义图 · 拿进来和写出去（第四十一节第 3 刀）", () 
     inStep(f, (s) => { same(code(t.switchHow(s, again)), "contract"); });
   });
 
+  it("粘贴：项目里的部件照链接、项目外的照嵌入把用到的定义拿进来，位置照抄、部件 GUID 新铸、展得开；撤销回去；拒的", async () => {
+    const T = await town(), w = await T.world(), t = T.take(w), f = w.editableFile()!;
+    await w.fetch([H("shop/chair.catsup"), H("proj/parts/house.catsup"), H("proj/lib/door.catsup")]);
+    await w.expandAll(T.ids.S, { maxObjects: 100 });
+    const before = rowsOf(w, T.ids.S);
+    same(code(await t.preparePaste({ from: H("proj/main.catsup"), parts: [T.ids.p1], into: T.ids.S })), "wrong-kind");
+    same(code(await t.preparePaste({ from: H("shop/chair.catsup"), parts: [G()], into: T.ids.S })), "unknown-guid");
+    // 房子里摆门的那个部件（门在房子里是链接来的）：照链接，跟到门
+    const p1 = okv(await t.preparePaste({ from: H("proj/parts/house.catsup"), parts: [T.ids.q1], into: T.ids.S }), "prepare paste door part");
+    inStep(f, (s) => { okv(t.paste(s, p1), "paste door part"); });
+    const pasted = p1.parts[0].guid;
+    assert(pasted !== T.ids.q1, "a pasted part gets a new GUID");
+    same([t.origin(p1.parts[0].of)!.how, t.origin(p1.parts[0].of)!.written, t.origin(p1.parts[0].of)!.remote], ["link", "parts/house.catsup", T.ids.DL]);
+    await w.expandAll(T.ids.S, { maxObjects: 100 });
+    assert(rowsOf(w, T.ids.S).includes("1|proj/lib/door.catsup|0,2,0|"), `the pasted door part sits where it sat: ${JSON.stringify(rowsOf(w, T.ids.S))}`);
+    // 椅子的腿那个部件：项目外，照嵌入
+    const p2 = okv(await t.preparePaste({ from: H("shop/chair.catsup"), parts: [T.ids.c1], into: T.ids.S }), "prepare paste leg part");
+    inStep(f, (s) => { okv(t.paste(s, p2), "paste leg part"); });
+    same(t.origin(p2.parts[0].of)!.how, "embed");
+    const after = rowsOf(w, T.ids.S);
+    assert(after.includes("1|proj/main.catsup|0,0,1|"), `the pasted leg part sits where it sat: ${JSON.stringify(after)}`);
+    f.doc.timeline.undo(); f.doc.timeline.undo();
+    same(rowsOf(w, T.ids.S), before);
+    f.doc.timeline.redo(); f.doc.timeline.redo();
+    same(rowsOf(w, T.ids.S), after);
+  });
+
   it("文件夹项目的口岸：项目外的椅子放成项目里 imports/ 下一份新文件（嵌着它），这边链接它、摆上去展得开；项目里的拒、已经有了拒、家不放拒", async () => {
     const T = await town(), w = await T.world(), t = T.take(w), f = w.editableFile()!;
     await w.fetch([H("shop/chair.catsup"), H("proj/lib/door.catsup")]);

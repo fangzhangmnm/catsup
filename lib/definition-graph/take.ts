@@ -35,6 +35,12 @@ export interface TakePlan {
   readonly reuse: string | null;
   readonly embed: Sliced | null;
 }
+/** 粘贴照抄的部件上的行（位置、转、缩放、藏、锁）。 */
+const PASTE_ROWS: ReadonlySet<string> = new Set(["position", "rotation", "scale", "hidden", "locked"]);
+export interface PastePart { readonly guid: string; readonly of: string; readonly rows: readonly { readonly table: string; readonly cells: Record<string, unknown> }[] }
+interface PasteLink { readonly guid: string; readonly remote: string; readonly as: string }
+/** preparePaste 交回的计划：parts 里的 of 已经是这边的 GUID。 */
+export interface PastePlan { readonly file: HomePath; readonly writes: number; readonly into: string; readonly how: How; readonly written: string; readonly links: readonly PasteLink[]; readonly embed: Sliced | null; readonly parts: readonly PastePart[] }
 /** preparePort 交回的计划：path 上放 bytes（项目里的新文件），放成了照 link 链接它。 */
 export interface PortPlan { readonly path: HomePath; readonly bytes: Uint8Array; readonly link: TakePlan }
 /** prepareSwitch 交回的计划。content = 换完之后从那份文件嵌着的整份（嵌入 → 链接后一样都不剩 = null）。 */
@@ -195,6 +201,89 @@ export class Take {
       }
     } catch (e) { return no("contract", (e as Error).message); }
     return { ok: true, value: undefined };
+  }
+
+  /**
+   * 粘贴的第一步（定稿 3.5「拿和粘贴的时候不弹窗：照默认做完，马后炮里能换拿法」；异步，什么都不写）：
+   * 别的文件里的几个部件（那份文件里部件的 GUID）摆进这边的定义 into；部件用到的定义照默认拿法拿进来（来历一样的用已有那一份），
+   * 部件的位置、转、缩放、藏、锁照抄，部件的 GUID 新铸。
+   * 拒：没有能改的；从自己粘（wrong-kind：一份文件之内是复制）；那份没读到；那份里没有这个部件（unknown-guid）；部件在层上（contract：层不跨文件带）；
+   * 要嵌入的那一份切片拒的（同 prepare）。into 不对、绕圈：第二步里 addPart 拒。
+   */
+  async preparePaste(a: { readonly from: HomePath; readonly parts: readonly string[]; readonly into: string }): Promise<Outcome<PastePlan>> {
+    const me = this._w.editable, f = me === null ? null : this._w.projectFile(me);
+    if (me === null || !f) return no("not-editable", "there is no editable file in this world");
+    if (a.from === me) return no("wrong-kind", "pasting from the editable file itself is copying, not taking");
+    const src = this._source(a.from);
+    if (!src.ok) return src;
+    const how = this.defaultHow(a.from), written = writeAddress(this._w.file(me)!.base!, a.from);
+    const parts: PastePart[] = [], ofs: string[] = [];
+    for (const pg of a.parts) {
+      let hit: { block: Block; row: number } | null = null;
+      for (const b of src.value.blocks()) {
+        if (b.kind !== "parts") continue;
+        const B = src.value.doc.block(b.id);
+        const r = B ? B.tables.get("entity")!.rowOf(pg) : -1;
+        if (B && r >= 0) { hit = { block: B, row: r }; break; }
+      }
+      if (!hit) return no("unknown-guid", `${a.from} has no part ${pg} (or its parts are not loaded)`);
+      const PE = hit.block.tables.get("entity")!, PT = hit.block.tables.get("part")!;
+      let of: string | null = null;
+      const rows: { table: string; cells: Record<string, unknown> }[] = [];
+      for (const h of hooked(hit.block, hit.row)) {
+        const T = hit.block.tables.get(h.table)!;
+        if (h.table === "part") { of = PE.guid(PT.col("of")[h.row]); continue; }
+        if (h.table === "in_layer") return no("contract", `part ${pg} is on a layer; layers are not carried across files`);
+        if (!PASTE_ROWS.has(h.table)) return no("wrong-kind", `part ${pg} carries ${h.table}; pasting carries only ${[...PASTE_ROWS].join(", ")}`);
+        rows.push({ table: h.table, cells: rawCells(T, h.row) });
+      }
+      if (of === null) return no("unknown-guid", `${pg} in ${a.from} is not a part`);
+      if (!ofs.includes(of)) ofs.push(of);
+      parts.push({ guid: this._mint(), of, rows });
+    }
+    // 用到的定义：链接的各自一行（已有就用已有的）；嵌入的和以前从那份嵌过的一起切一次（replaceEmbed 整份换）
+    const local = new Map<string, string>(), links: PasteLink[] = [];
+    let embed: Sliced | null = null;
+    if (how === "link") {
+      for (const of of ofs) {
+        const k = src.value.resolve(of);
+        if (k === null) return no("unknown-guid", `${a.from} has no ${of}`);
+        const as = k.startsWith("alien:") ? k.slice(6) : k;
+        const have = this._find(f, written, of, "link");
+        const g = have ?? this._mint();
+        local.set(of, g);
+        if (!have) links.push({ guid: g, remote: of, as });
+      }
+    } else {
+      const ext = findExternalFile(f, written);
+      const keep = ext === null ? new Map<string, string>() : embeddedFrom(f, ext);
+      const sl = await slice(src.value, [...new Set([...keep.keys(), ...ofs])], keep, this._mint);
+      if (!sl.ok) return sl;
+      embed = sl.value;
+      for (const of of ofs) local.set(of, sl.value.local.get(of)!);
+    }
+    return { ok: true, value: { file: me, writes: f.doc.writeCount, into: a.into, how, written, links, embed, parts: parts.map((p) => ({ ...p, of: local.get(p.of)! })) } };
+  }
+  /**
+   * 粘贴的第二步（一步里写）。计划之后这份又改过 = 拒 contract（重新 preparePaste）。
+   * 先写来历和口岸，再一个个摆部件；addPart 拒（into 不对、绕圈……）= 原样交回，这一步已经写了一半，调的人取消这一步。数据层抛的原样抛。
+   */
+  paste(step: Step, plan: PastePlan): Outcome<{ readonly parts: readonly string[] }> {
+    const f = this._w.editable === plan.file ? this._w.projectFile(plan.file) : null, A = this._w.actions();
+    if (!f || !A) return no("not-editable", `${plan.file} is no longer the editable file`);
+    if (f.doc.writeCount !== plan.writes) return no("contract", "the editable file changed after this was prepared; prepare again");
+    if (plan.links.length || plan.embed) {
+      const ext = this._externalFile(step, f, plan.written);
+      for (const l of plan.links) addImport(step, f, l.guid, { file: ext, remote: l.remote, how: "link", as: l.as });
+      if (plan.embed) f.replaceEmbed(step, ext, plan.embed.content);
+    }
+    for (const p of plan.parts) {
+      const r = A.addPart(step, { guid: p.guid, in: plan.into, of: p.of });
+      if (!r.ok) return r;
+      const P = f.doc.block(blockId("parts", f.homeOf(plan.into)!))!, e = P.tables.get("entity")!.rowOf(p.guid);
+      for (const x of p.rows) P.tables.get(x.table)!.addRow(step, { entity: e, ...x.cells });
+    }
+    return { ok: true, value: { parts: plan.parts.map((p) => p.guid) } };
   }
 
   /**
