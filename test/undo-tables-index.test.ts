@@ -291,6 +291,11 @@ describe("lib/undo-tables · 落定前查拿到的变动清单（QI-3）、这�
     eq(seenChanged, `0|${e0}:prop.entity,${e1}:prop.entity`, "the row that changed, and both the old and the new owner");
     s = d.begin({ name: "nothing" });
     eq(s.commit().referrers.size, 0, "after the commit the segment is over: the next step does not see it");
+    // 施工单第三十三节补 3：sources 表上留一份，栏没变就不重做（拖动时每帧发布一次）。edited by Claude Opus 5.5 2026-11-18
+    const Et = E as unknown as object;
+    s = d.begin({ name: "back" }); PR.set(s, "entity", 0, e0); const s1 = [...s.commit().referrers].find(([t]) => t === Et)![1].sources;
+    s = d.begin({ name: "again" }); PR.set(s, "entity", 0, e1); const s2 = [...s.commit().referrers].find(([t]) => t === Et)![1].sources;
+    assert(s1 === s2, "two publishes on the same table share one sources list (no new small objects per frame)");
     clean(d, "after");
   });
 

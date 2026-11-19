@@ -926,14 +926,18 @@ export class Table {
    * @internal 这一段（开一步或上一次退回之后；撤销、重做各是一段）里「谁指着它」变过的行，收成变动清单里的一份（Doc 发布时调）：
    * 每一处引用格换了指着谁（写、加行、删行、对调），旧的、新的两头各一条。同一行可以出现几次。代价 = 这一段碰过的引用格。没有 = null。
    * 施工单第三十二节、提案 9.5（edited by Claude Opus 5.5 2026-11-18）：原来的公开问法 referrersChanged() 拿掉，用的人改读 Changes.referrers。
+   * 只由 Doc 对「这一段碰过的表」（_ixTables）调，那几张表的 _ixEpochSeen 一定是这一段的；换段时 _newIxEpoch 把它们的长度清零，
+   * 所以这里不再查换段记号（施工单第三十三节补 2：弄坏它不红、给不出只有它抓得到的场景）。
+   * sources 表上留一份（_ixCols 只增），栏没多就不重做（施工单第三十三节补 3：拖动时每帧发布一次）。
    */
-  _ixSegment(): { rows: Int32Array; source: Int32Array; sources: { table: string; column: string }[] } | null {   // 形状 = changes.ts ReferrerChanges（本文件不 import 它）
-    if (this._ixEpochSeen !== this._host._ixEpoch || this._ixLogLen === 0) return null;
+  _ixSegment(): { rows: Int32Array; source: Int32Array; sources: readonly { readonly table: string; readonly column: string }[] } | null {   // 形状 = changes.ts ReferrerChanges（本文件不 import 它）
+    if (this._ixLogLen === 0) return null;
     const n = this._ixLogLen >> 1, rows = new Int32Array(n), source = new Int32Array(n);
     for (let i = 0; i < n; i++) { rows[i] = this._ixLog[2 * i]; source[i] = this._ixLog[2 * i + 1]; }
-    const sources = this._ixCols.map((c, i) => ({ table: this._ixSrc[i].name, column: c.name }));
-    return { rows, source, sources };
+    if (this._ixSources.length !== this._ixCols.length) this._ixSources = Object.freeze(this._ixCols.map((c, i) => Object.freeze({ table: this._ixSrc[i].name, column: c.name })));
+    return { rows, source, sources: this._ixSources };
   }
+  private _ixSources: readonly { readonly table: string; readonly column: string }[] = [];
 
   // ───────────── 身份 → 行（只从活着翻面、身份那一格的写和对调来）─────────────
 
