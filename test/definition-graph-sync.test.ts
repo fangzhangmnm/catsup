@@ -5,7 +5,7 @@
 // 比的三样：① 每次 sync() 之后，按路径和笨办法一样（矩阵逐位、旗子、层），和整份重开的 complete 一样；② sync() 交回的四样 = 上一次 sync() 时每行的样子
 // 和现在按行比出来的差（句柄变了 = 删一个加一个）；③ 链（孩子、实例、格）都对得上。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { type ProjectFile } from "../lib/file-format/index.ts";
+import { BLOCK_TABLES, type ProjectFile } from "../lib/file-format/index.ts";
 import { CommitRefusedError, DuplicateGuidError, WORKBENCH_KIND, type Step, type Table } from "../lib/undo-tables/index.ts";
 import { Expansion, FileGraph, OVER_BUDGET, PLACEHOLDER, type DefIndex, type Handle, type SyncResult } from "../lib/definition-graph/index.ts";
 import { addEntity, addPart, guidSeq, makeGeometryBlock, openBytes, opts, partsBlock, rowOf, sample, saveBytes } from "./file-format/kit.ts";
@@ -223,7 +223,7 @@ function edit1(W: World, s: Step, rnd: (n: number) => number, only?: number): vo
 
 describe("定义图 · 增量（9.12 第 3 段）", () => {
   it("随机的步（落定、被拒、取消、退回、撤销、重做、一步开着时写一半就 sync、加块拿块、关层、改身份、重复的行、收起展开、compact、关了再开）：每次 sync = 笨办法 = 整份重开；交回的四样 = 按行比的差", () => {
-    let checks = 0, compared = 0, refused = 0, pulls = 0, compacts = 0, rounds = 0;
+    let checks = 0, compared = 0, refused = 0, pulls = 0, compacts = 0, rounds = 0, fitCapped = 0;
     for (let seed = 1; seed <= 40; seed++) {
       let st = (seed * 2654435761) >>> 0;
       const rnd = (n: number): number => { st = (Math.imul(st, 1664525) + 1013904223) >>> 0; return st % n; };
@@ -245,6 +245,8 @@ describe("定义图 · 增量（9.12 第 3 段）", () => {
       }
       const max = 50000;
       const g = graph(c);
+      /** 从头展开放得下（没有 OVER_BUDGET）：上限下的展开也得完整、和笨办法逐位一样（第三十八节第 1 件）。 */
+      const fits = (root: string, cap: number): boolean => { const f = graph(c), y = f.expand(root, { maxObjects: cap }), ok = y.budget.overBudget === 0; f.dispose(); return ok; };
       // 第三个展开有上限（小的、随机的）：加孩子撞上上限的那条路
       const roots = [S.scene2, S.scene, S.scene], caps = [max, max, 4 + rnd(12)];
       const xs = roots.map((r, i) => g.expand(r, { maxObjects: caps[i] }));
@@ -257,7 +259,8 @@ describe("定义图 · 增量（9.12 第 3 段）", () => {
           snaps[i] = sn;
           if (res.stats.pulledOpen) pulls++;
           chains(g, xs[i], m);
-          if (caps[i] === max ? agree(c, xs[i], roots[i], max, m) : subset(c, xs[i], roots[i], caps[i], m) >= 0) compared++;
+          if (caps[i] !== max && fits(roots[i], caps[i])) { if (agree(c, xs[i], roots[i], caps[i], `${m} capped but fits`)) { compared++; fitCapped++; } }
+          else if (caps[i] === max ? agree(c, xs[i], roots[i], max, m) : subset(c, xs[i], roots[i], caps[i], m) >= 0) compared++;
         }
         checks++;
       };
@@ -333,6 +336,7 @@ describe("定义图 · 增量（9.12 第 3 段）", () => {
     // 下限 = 2026-11-18 量的数往下留一点（5340 次对拍、拒 18、拉 373、compact 39）：写法改了让覆盖掉下去 = 红
     assert(compared >= 5000, `compared ${compared} of ${checks * 3}`);
     assert(refused >= 10 && pulls >= 300 && compacts >= 30, `refused ${refused}, pulls ${pulls}, compacts ${compacts}`);
+    console.log(`  fuzz: compared ${compared}, capped-but-fits ${fitCapped}, refused ${refused}, pulls ${pulls}, compacts ${compacts}`);
     void rounds;
   });
 
@@ -397,6 +401,7 @@ describe("定义图 · 增量（9.12 第 3 段）", () => {
         eq(res.stats.pulledOpen, true, "pulled (the view may have written)");
         eq(res.added.length + res.removed.length + res.moved.length + res.restyled.length, 0, "nothing for the expansion");
         eq(res.stats.lookups, 0, "no index questions");
+        eq(res.stats.pulledTables, 0, "the pulled list has no tables (the sculpt block is not one the graph reads)");
       }
       s.cancel();
       g.dispose();
@@ -412,6 +417,7 @@ describe("定义图 · 增量（9.12 第 3 段）", () => {
       t.set(s, "xyz", rowsFor(t, e)[0], [1, 2, 3]);
       ({ res: r, snap: a } = synced(x, a, "dragged"));
       eq(r.stats.pulledOpen, true, "pulled");
+      eq(r.stats.pulledTables, 1, "one table in the pulled list (position)");
       eq(r.moved.length, 2, "the tank and what it carries");
       r = x.sync();
       eq(r.stats.pulledOpen, false, "no new write: no pull");
@@ -441,6 +447,204 @@ describe("定义图 · 增量（9.12 第 3 段）", () => {
       x.expandChildren(tank);
       synced(x, a, "expanded again");
       eq(diff(x, naiveExpand(c, S.scene)).join("\n"), "", "back to naive");
+      g.dispose();
+    });
+    // 施工单第三十八节第 1 件：上限空出来的行要补（edited by Claude Opus 5.5 2026-11-18）
+    /** 按路径的样子（定义、矩阵逐位、旗子、层）：两张单子比这个。 */
+    const shape = (x: Expansion): Map<string, string> => {
+      const m = new Map<string, string>();
+      for (const [p, r] of byPath(x)) m.set(p, `${x.def[r]}|${Array.from(x.matrix.subarray(r * 12, r * 12 + 12), (v) => (Object.is(v, -0) ? "-0" : v)).join(",")}|${x.flags[r]}|${x.layer[r]}`);
+      return m;
+    };
+    const sameShape = (a: Map<string, string>, b: Map<string, string>, msg: string): void => {
+      const bad: string[] = [];
+      for (const [p, v] of a) if (b.get(p) !== v) bad.push(`"${p}": ${v} vs ${b.get(p) ?? "missing"}`);
+      for (const p of b.keys()) if (!a.has(p)) bad.push(`"${p}": extra`);
+      eq(bad.slice(0, 5).join("\n"), "", `${msg} (${bad.length} differ)`);
+    };
+    it("同一轮里先撞上限、后空出行来（前一格换摆大的、后一格换摆小的）：这一轮结束时放得下 = 完整、和从头展开一样", () => {
+      const S = sample(), c = S.c;
+      let scene = "", small = "", big = "", ea = -1, eb = -1;
+      step(c, "build", (s) => {
+        scene = c.addScene(s, { name: "swap" });
+        small = c.addDefinition(s, { kind: "empty", livesIn: scene });
+        big = c.addDefinition(s, { kind: "empty", livesIn: scene });
+        addPart(c, s, small, S.geo2);
+        for (let i = 0; i < 6; i++) addPart(c, s, big, S.geo2, { position: { xyz: [i, 0, 0] } });
+        ea = addPart(c, s, scene, small).row; eb = addPart(c, s, scene, big).row;
+      });
+      const max = 10, g = graph(c), x = g.expand(scene, { maxObjects: max });   // 根 + 摆小的 + 1 + 摆大的 + 6
+      eq(x.complete, true, "fits at the start");
+      let a = snap(x);
+      void x.sync();
+      const blk = partsBlock(scene), P = c.table(blk, "part"), pa = rowsFor(P, ea)[0], pb = rowsFor(P, eb)[0];
+      assert(pa < pb, "the slot that grows is taken first");
+      step(c, "swap", (s) => { P.set(s, "of", pa, c.refRow(s, blk, big)); P.set(s, "of", pb, c.refRow(s, blk, small)); });
+      ({ snap: a } = synced(x, a, "swapped"));
+      eq(x.live, 10, "all ten");
+      eq(x.budget.overBudget, 0, "nothing left over budget");
+      eq(x.complete, true, "complete");
+      eq(diff(x, naiveExpand(c, scene)).join("\n"), "", "same as naive");
+      const f = graph(c);
+      sameShape(shape(x), shape(f.expand(scene, { maxObjects: max })), "same as from scratch");
+      f.dispose(); g.dispose();
+    });
+    it("撞上上限 → 撤销：回到撞之前那一批（按路径逐位一样）；不超上限；收起来的不补", () => {
+      const S = sample(), c = S.c;
+      let scene = "", l2 = "";
+      step(c, "levels", (s) => {
+        scene = c.addScene(s, { name: "levels" });
+        const l1 = c.addDefinition(s, { kind: "empty", livesIn: scene });
+        l2 = c.addDefinition(s, { kind: "empty", livesIn: scene });
+        const l3 = c.addDefinition(s, { kind: "empty", livesIn: scene });
+        for (let i = 0; i < 3; i++) {
+          addPart(c, s, l1, S.geo2, { position: { xyz: [i, 0, 0] } });
+          addPart(c, s, l2, l1, { position: { xyz: [0, i, 0] } });
+          addPart(c, s, l3, l2, { position: { xyz: [0, 0, i] } });
+        }
+        addPart(c, s, scene, l3);
+      });
+      const max = 20, g = graph(c), x = g.expand(scene, { maxObjects: max });   // 全展开 41 个
+      eq(x.live, 20, "cut at the limit");
+      const before = shape(x), over0 = x.budget.overBudget;
+      assert(over0 > 0, "some over budget");
+      let a = snap(x);
+      void x.sync();
+      step(c, "one more under l2", (s) => { addPart(c, s, l2, S.geo2); });
+      ({ snap: a } = synced(x, a, "over"));
+      assert(x.live <= max, `live ${x.live}`);
+      // 撞上之后单子里有空洞：compact 重新编号，标着的链跟着换号
+      x.compact();
+      ({ snap: a } = synced(x, a, "compacted"));
+      c.doc.timeline.undo();
+      ({ snap: a } = synced(x, a, "undone"));
+      eq(x.live, 20, "back to twenty");
+      eq(x.budget.overBudget, over0, "the same number over budget");
+      sameShape(shape(x), before, "the same batch as before the step");
+      // 收起一个摆着孩子的 l1（三个叶子）：空出三行，这一轮没有标记也补——链头那个 l1 摆上三个孩子
+      const depth = (q: number): number => { let k = 0; for (let p = x.parent[q]; p >= 0; p = x.parent[p]) k++; return k; };
+      const r0 = [...byPath(x).values()].find((q) => depth(q) === 3 && x.firstChild[q] >= 0)!;   // 根 → l3 → l2 → l1
+      x.collapse(r0);
+      eq(x.live, 17, "three freed");
+      ({ snap: a } = synced(x, a, "collapsed one l1"));
+      eq(x.live, 20, "refilled on a round with no marks");
+      eq(x.budget.overBudget, over0 - 1, "one fewer over budget");
+      eq(x.firstChild[r0], -1, "the collapsed one stays without children");
+      // 收起来的不补：标着 OVER_BUDGET 的全收起来，再收一个摆着孩子的空出行来，sync 之后什么都不补
+      const overs = [...byPath(x).values()].filter((q) => (x.flags[q] & OVER_BUDGET) !== 0);
+      for (const q of overs) x.collapse(q);
+      eq(x.budget.overBudget, 0, "collapsed = no longer over budget");
+      const r = [...byPath(x).values()].find((q) => x.parent[q] >= 0 && x.firstChild[q] >= 0 && x.firstChild[x.firstChild[q]] >= 0)!;
+      x.collapse(r);
+      const live = x.live;
+      ({ snap: a } = synced(x, a, "collapsed"));
+      eq(x.live, live, "nothing refilled");
+      for (const q of [...overs, r]) eq(x.firstChild[q], -1, "a collapsed one stays without children");
+      synced(x, a, "again");
+      eq(x.live, live, "still nothing refilled");
+      g.dispose();
+    });
+    it("compact 之后补：标着的物体换了号，链跟着换（第三十八节第 1 件）", () => {
+      const S = sample(), c = S.c;
+      let scene = "", bp: ReturnType<typeof addPart> | null = null;
+      const tops: number[] = [];
+      step(c, "build", (s) => {
+        scene = c.addScene(s, { name: "renumber" });
+        const med = c.addDefinition(s, { kind: "empty", livesIn: scene });
+        const big = c.addDefinition(s, { kind: "empty", livesIn: scene });
+        const l2 = c.addDefinition(s, { kind: "empty", livesIn: scene });
+        for (let i = 0; i < 2; i++) addPart(c, s, med, S.geo2, { position: { xyz: [i, 0, 0] } });
+        for (let i = 0; i < 6; i++) bp = addPart(c, s, big, S.geo2, { position: { xyz: [0, i, 0] } });
+        addPart(c, s, l2, med); addPart(c, s, l2, big);
+        for (let k = 1; k <= 2; k++) tops.push(addPart(c, s, scene, l2, { position: { xyz: [0, 0, k] } }).row);
+      });
+      // 两个 l2 各摆 med（2 个叶子）和 big（6 个）：上限 11 = 根 + 2 + 4 + 两个 med 的叶子；两个 big 标着（后标上的在链头）
+      const max = 11, g = graph(c), x = g.expand(scene, { maxObjects: max });
+      eq(x.live, 11, "cut at the limit");
+      eq(x.budget.overBudget, 2, "both bigs over budget");
+      let a = snap(x);
+      void x.sync();
+      // 拿掉行号小的那个 l2：它下面空出来，另一个 l2 下面标着的 big 在空洞上面，compact 会给它换号
+      let low = -1;
+      for (let r = x.firstChild[x.root]; r >= 0; r = x.nextSibling[r]) if (low < 0 || r < low) low = r;
+      const which = x.matrix[low * 12 + 11] === 1 ? 0 : 1;
+      step(c, "drop the lower l2", (s) => c.deleteEntity(s, partsBlock(scene), tops[which]));
+      ({ snap: a } = synced(x, a, "dropped"));
+      eq(x.live, 6, "the other l2, its med with two leaves, its big; nothing refilled (six do not fit in five)");
+      eq(x.budget.overBudget, 1, "its big stays marked");
+      const over = [...byPath(x).values()].find((q) => (x.flags[q] & OVER_BUDGET) !== 0)!;
+      x.compact();
+      ({ snap: a } = synced(x, a, "compacted"));
+      const over2 = [...byPath(x).values()].find((q) => (x.flags[q] & OVER_BUDGET) !== 0)!;
+      assert(over2 !== over, `the marked big moved (${over} → ${over2})`);
+      step(c, "big loses a part", (s) => c.deleteEntity(s, bp!.block, bp!.row));
+      ({ snap: a } = synced(x, a, "big needs five now"));
+      eq(x.live, 11, "the big refilled after compact");
+      eq(x.complete, true, "fits: complete");
+      agree(c, x, scene, max, "same as from scratch");
+      g.dispose();
+    });
+    it("一步里每块挪一个部件（20 块）：开着拉两次再取消、落定两次，每次都和笨办法一样（每块的戳和旗子；第三十八节第 2 件）", () => {
+      const S = sample(), c = S.c, N = 20;
+      let scene = "";
+      const parts: { blk: ReturnType<typeof addPart>["block"]; guid: string }[] = [];
+      step(c, "blocks", (s) => {
+        scene = c.addScene(s, { name: "many" });
+        for (let i = 0; i < N; i++) {   // 每个小场景住自己的块：一步里的二十处写落在二十块里
+          const d = c.addScene(s, { name: `piece ${i}` });
+          const p = addPart(c, s, d, S.geo2, { position: { xyz: [0, 0, 0] } });
+          parts.push({ blk: p.block, guid: p.guid });
+          addPart(c, s, scene, d, { position: { xyz: [i, 0, 0] } });
+        }
+      });
+      const g = graph(c), x = g.expand(scene, { maxObjects: 1000 });
+      let a = snap(x);
+      void x.sync();
+      const moveAll = (s: Parameters<typeof addPart>[1], z: number): void => {
+        for (const { blk, guid } of parts) { const t = c.table(blk, "position"); t.set(s, "xyz", rowsFor(t, rowOf(c, blk, guid))[0], [0, 0, z]); }
+      };
+      const check = (msg: string, moved: number): void => {
+        const r = synced(x, a, msg); a = r.snap;
+        eq(r.res.moved.length, moved, `${msg}: moved`);
+        eq(diff(x, naiveExpand(c, scene)).join("\n"), "", `${msg}: same as naive`);
+      };
+      const s = c.doc.begin({ name: "drag" });
+      moveAll(s, 1); check("open 1", N);
+      moveAll(s, 2); check("open 2", N);
+      s.cancel(); check("cancelled", N);
+      step(c, "move 1", (t) => moveAll(t, 3)); check("commit 1", N);
+      step(c, "move 2", (t) => moveAll(t, 4)); check("commit 2", N);
+      const s2 = c.doc.begin({ name: "drag again" });
+      moveAll(s2, 5); check("open again", N);
+      moveAll(s2, 4); check("put back inside the open step (the pulled list may drop the tables; the blocks pulled before are checked again)", N);
+      s2.cancel(); check("cancelled again", 0);
+      g.dispose();
+    });
+    it("同一块第二次在一步开着时进来又出去：照样认出它不在了（每块的旗子收尾要清；第三十八节第 2 件）", () => {
+      const S = sample(opts({ devChecks: false })), c = S.c;
+      const g = graph(c), x = g.expand(S.scene, { maxObjects: 1000 });
+      let a = snap(x);
+      void x.sync();
+      const check = (msg: string): void => {
+        a = synced(x, a, msg).snap;
+        eq(diff(x, naiveExpand(c, S.scene)).join("\n"), "", `${msg}: same as naive`);
+      };
+      let X = "";
+      const s1 = c.doc.begin({ name: "add a scene" });
+      X = c.addScene(s1, { name: "X" });
+      addPart(c, s1, X, S.geo2);
+      addPart(c, s1, S.scene, X);
+      check("added inside an open step");
+      s1.commit(); check("committed");
+      const xb = partsBlock(X);
+      step(c, "drop its block", (s) => c.doc.removeBlock(s, xb));
+      check("its block is gone");
+      const s3 = c.doc.begin({ name: "back and gone again" });
+      c.doc.addBlock(s3, xb, "parts", BLOCK_TABLES);
+      check("the same block again, inside an open step");
+      c.doc.removeBlock(s3, xb);
+      check("and gone again inside the same step");
+      s3.cancel(); check("cancelled");
       g.dispose();
     });
     it("同一个部件两行（一步当中）：两条路都认行号最小的那一行；删小的那一行就换成下一行、加一行更小的不算", () => {

@@ -8,6 +8,8 @@
 //   一步开着、写了没发布（doc.writeCount 变了 = 拉一份 openChanges，只拉展开要看的那几张表；雕几何这种只写别的块的步，拉出来是空的）。
 // · 整块进出：存部件的块进来 = 整块扫进层池（同一个身份用回原来的块号），出去 = 它的格全还掉；common 换了一块 = 抛（这份图要重开）。
 // · 收单子的规矩见 pool.ts 文件头；common 的那几张表变了 = 定义表整栏重扫一遍（少见）。
+// · 收单子不随块数平方涨（施工单第三十八节第 2 件，edited by Claude Opus 5.5 2026-11-18）：「这一份碰过这一块没有」= 每块一个戳（这一次收的代号）、
+//   「一步开着时拉过的块」两样 = 每块一格旗子；以前是在数组里 includes 找。
 import type { Block, Changes, Doc, Table } from "../undo-tables/index.ts";
 import { COMMON_BLOCK } from "../file-format/index.ts";
 import { DefTable } from "./defs.ts";
@@ -26,6 +28,12 @@ export interface FileGraphOptions {
 /** common 里定义表要看的表（rules.ts homeAt 那几张 + 来历）。 */
 const DEF_TABLES: ReadonlySet<string> = new Set(["definition", "part_block", "lives_in", "imports"]);
 
+/** 这张表在变动清单里加过列、删过列（= 这一块要整块重扫）。 */
+function colsChanged(ch: Changes, t: Table | null): boolean {
+  const tc = t ? ch.tables.get(t) : undefined;
+  return !!tc && (tc.columnsAdded.length > 0 || tc.columnsRemoved.length > 0);
+}
+
 export class FileGraph implements ExpansionHost {
   readonly doc: Doc;
   readonly path: HomePath;
@@ -39,12 +47,19 @@ export class FileGraph implements ExpansionHost {
   private _index = new Map<string, number>();
   private _writes: number;
   private _loads: number;
-  /** 这一段里一步开着时拉进来的块（下一次收时看还在不在）、拉的时候 common 动过。 */
-  private _openBlocks: string[] = [];
+  /** 这一段里一步开着时拉进来的块（按块号；下一次收时看还在不在）、拉的时候 common 动过。 */
+  private _openBlocks: number[] = [];
   private _openCommon = false;
   private _touched: number[] = [];
   /** 一步开着时拉过行的块（下一次收时连它们记下的行一起对）。 */
   private _openTouched: number[] = [];
+  /** 每块：这一次收碰过没有（= _gen）。 */
+  private _stamp = new Int32Array(0);
+  private _gen = 0;
+  /** 每块：在 _openBlocks 里（1）、在 _openTouched 里（2）。 */
+  private _inOpen = new Uint8Array(0);
+  private _grown = 0;
+  private _pulledTables = 0;
   private _unsub: () => void;
   private _unwatch: () => void;
   private _disposed = false;
@@ -74,6 +89,7 @@ export class FileGraph implements ExpansionHost {
     parts.forEach(([id], i) => this._index.set(id, i));
     this.defs.build((id) => this._blockIndex(id));
     for (const [id, b] of parts) this.pool.addBlock(id, b);
+    this._stamp = new Int32Array(Math.max(8, parts.length)); this._inOpen = new Uint8Array(this._stamp.length);
     this._writes = doc.writeCount;
     this._loads = doc.loadCount;
     this._unsub = doc.onChanges((c) => this._absorb(c, false));
@@ -94,7 +110,9 @@ export class FileGraph implements ExpansionHost {
   /** 开着的展开有几个（dispose 掉的不算）。 */
   get openExpansions(): number { return this._open.length; }
   get lookups(): number { return this.pool.lookups; }
-  get grown(): number { return this.pool.grown + this.defs.grown; }
+  /** 一步开着时拉的变动清单里一共有过几张表（含指着别人的那一份；第三十八节第 3 件）：雕几何这种只写别的块的步 = 0。只增不减，展开按差算。 */
+  get pulledTables(): number { return this._pulledTables; }
+  get grown(): number { return this.pool.grown + this.defs.grown + this._grown; }
   get disposed(): boolean { return this._disposed; }
   /** 关掉整张图：开着的展开一起关，不再收变动清单。 */
   dispose(): void {
@@ -116,7 +134,9 @@ export class FileGraph implements ExpansionHost {
     if (!d.openStep) return false;
     const w = d.writeCount;
     if (w === this._writes) return false;
-    this._absorb(d.openChanges(this._only)!, true);
+    const ch = d.openChanges(this._only)!;
+    this._pulledTables += ch.tables.size + ch.referrers.size;
+    this._absorb(ch, true);
     this._writes = w;
     return true;
   }
@@ -138,15 +158,19 @@ export class FileGraph implements ExpansionHost {
       if (b.kind !== "parts") continue;
       this._place(b);
       defs = true;
-      if (open && !this._openBlocks.includes(b.id)) this._openBlocks.push(b.id);
+      if (open) {
+        const bi = this._index.get(b.id)!;
+        this._sized();
+        if (!(this._inOpen[bi] & 1)) { this._inOpen[bi] |= 1; this._openBlocks.push(bi); }
+      }
     }
     // 一步开着时拉进来过、现在不在了的块
     if (this._openBlocks.length) {
-      for (const id of this._openBlocks) {
-        const bi = this._index.get(id)!, pb = P.blocks[bi];
-        if (pb.live && this.doc.block(id) !== pb.block) { P.releaseBlock(bi, this._mark); defs = true; }
+      for (const bi of this._openBlocks) {
+        const pb = P.blocks[bi];
+        if (pb.live && this.doc.block(pb.id) !== pb.block) { P.releaseBlock(bi, this._mark); defs = true; }
       }
-      if (!open) this._openBlocks.length = 0;
+      if (!open) { for (const bi of this._openBlocks) this._inOpen[bi] &= ~1; this._openBlocks.length = 0; }
     }
     // common（一步开着时拉的时候动过 = 之后每次收都整个重来一遍，直到这一段结束）
     let commonTouched = false;
@@ -161,31 +185,38 @@ export class FileGraph implements ExpansionHost {
     if (defs || ents) for (const d of this.defs.refresh()) for (const x of this._open) x._markDef(d);
     if (ents) P.recheckLayers(this._mark);
     if ((lays || ents) && this.layers instanceof FileLayers) this.layers.apply();
-    // 存部件的块：这一份里有它的表的，和一步开着时拉过行的
-    const touched = this._touched;
+    // 存部件的块：这一份里有它的表的，和一步开着时拉过行的（这一次收 = 一个新戳；戳是这一次的 = 已经记下了）
+    this._sized();
+    const touched = this._touched, stamp = this._stamp, inOpen = this._inOpen, g = ++this._gen;
     for (const t of ch.tables.keys()) {
       const b = t.block;
       if (b === this._common || b.kind !== "parts" || !PART_TABLES.has(t.name)) continue;
       const bi = this._index.get(b.id);
-      if (bi === undefined || !P.blocks[bi].live || P.blocks[bi].block !== b || touched.includes(bi)) continue;
-      touched.push(bi);
+      if (bi === undefined || !P.blocks[bi].live || P.blocks[bi].block !== b || stamp[bi] === g) continue;
+      stamp[bi] = g; touched.push(bi);
     }
-    for (const bi of this._openTouched) if (P.blocks[bi].live && !touched.includes(bi)) touched.push(bi);
-    if (open) { for (const bi of touched) if (!this._openTouched.includes(bi)) this._openTouched.push(bi); }
-    else this._openTouched.length = 0;
+    for (const bi of this._openTouched) if (P.blocks[bi].live && stamp[bi] !== g) { stamp[bi] = g; touched.push(bi); }
+    if (open) { for (const bi of touched) if (!(inOpen[bi] & 2)) { inOpen[bi] |= 2; this._openTouched.push(bi); } }
+    else { for (const bi of this._openTouched) inOpen[bi] &= ~2; this._openTouched.length = 0; }
     for (const bi of touched) {
       const pb = P.blocks[bi];
       // 列换了（格子、加列删列）= 整块重扫
-      let cols = false;
-      for (const t of [pb.ent, pb.part, ...pb.props]) {
-        const tc = t ? ch.tables.get(t) : undefined;
-        if (tc && (tc.columnsAdded.length || tc.columnsRemoved.length)) { cols = true; break; }
-      }
+      let cols = colsChanged(ch, pb.ent) || colsChanged(ch, pb.part);
+      for (let i = 0; !cols && i < pb.props.length; i++) cols = colsChanged(ch, pb.props[i]);
       if (cols) { P.releaseBlock(bi, this._mark); P.addBlock(pb.id, pb.block, bi, this._mark); }
       else P.absorbBlock(bi, ch, open, this._mark);
     }
     touched.length = 0;
     if (!open) this._writes = this.doc.writeCount;
+  }
+  /** 每块的戳和旗子跟上层池的块数（翻倍长）。 */
+  private _sized(): void {
+    const n = this.pool.blocks.length;
+    if (n <= this._stamp.length) return;
+    const cap = Math.max(8, this._stamp.length * 2, n);
+    const s = new Int32Array(cap); s.set(this._stamp); this._stamp = s;
+    const f = new Uint8Array(cap); f.set(this._inOpen); this._inOpen = f;
+    this._grown++;
   }
 
   /** 一块存部件的块进来了（或要重扫）：同一个身份用回原来的块号。 */

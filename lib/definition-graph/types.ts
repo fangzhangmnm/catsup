@@ -72,6 +72,8 @@ export interface SyncStats {
   readonly objectsAdded: number; readonly objectsRemoved: number; readonly objectsMoved: number; readonly objectsRestyled: number;
   /** 这一次拉了开着的那一步（9.4 末）。 */
   readonly pulledOpen: boolean;
+  /** 上一次 sync() 之后一步开着时拉的变动清单里一共有几张表（含指着别人的那一份；施工单第三十八节第 3 件）。雕几何这种只写别的块的步应是 0。 */
+  readonly pulledTables: number;
   /** 上一次 sync() 之后图问了几次索引（referrerIn、referrersIn、rowOf；收单子的时候问的也算）。一步挪一万个部件时应是 0。 */
   readonly lookups: number;
   /** 上一次 sync() 之后数组按倍数长了几次（层池、定义表、单子、标记、交回的数组）。 */

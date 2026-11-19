@@ -157,7 +157,7 @@ describe("定义图 · 整份展开（9.12 第 2 段）", () => {
       eq(x.complete, false, "not complete");
       eq(x.budget.max, 1000, "max");
       eq(x.live + x.budget.missing(), T.total, "live + missing = total");
-      assert(x.budget.missing() >= 1e10, "missing ≥ 1e10");
+      assert(x.budget.missing() > 2 ** 32, "missing past 32 bits");   // 第三十八节第 2 件：线 = 全展开 − live（上一行）且 > 2^32（edited by Claude Opus 5.5 2026-11-18）
       let maxPlaced = 0, minOver = Infinity, over = 0;
       for (let r = 0; r < x.rows; r++) {
         if (x.def[r] < 0) continue;

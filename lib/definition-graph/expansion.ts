@@ -1,7 +1,7 @@
 // lib/definition-graph/expansion.ts —— 一个根展开出来的单子（提案 9.1、9.3、9.7）。created 2026-11-18 by Claude Opus 5.5（Catsup小弟；9.12 第 2 段）
 // · 每个物体一行，成片的数组；行号在物体活着的时候不变，没了的行进空位链（nextSibling 那一栏串着）。句柄 = 行号 + 这一行用过几次 × 2^28。
 // · 一层一层往下摆（广度优先）：一个物体要么把它的定义的每一格都摆出孩子，要么一个都不摆、标 OVER_BUDGET（剩下的行放不下它的全部孩子时）。
-//   前一层先摆完，超了上限时截掉的是最深的那一层（QE-8）。
+//   前一层先摆完，超了上限时截掉的是最深的那一层（QE-8；增量之后见下面「补」）。
 // · 绕圈（这一段定的读法，和提案 9.3 第 3 条不同，报统筹）：一个物体摆的定义在它上面那条路上（含上一级）已经出现过 = CYCLE，算一个、不往下展。
 //   只看这一条路，和摆的先后、从哪个根开始、格链的次序都无关，整份展开和增量答得一样；对拍的笨办法同一个规矩。
 // · 世界矩阵 W(o) = W(上一级) · [R diag(s) | t]：拼法和乘法都和 tools/convert-legacy/expand.ts 同一个式子（连「+ 0」也一样），逐位一样。
@@ -13,7 +13,13 @@
 // · 一轮的次序：① 没了的格：它的物体连同下面整枝放掉；② 已有的物体：本地变了的格重算世界矩阵、层藏锁变了的格重算旗子和层（各自往下整枝）；
 //   ③ 换了摆的定义的格：物体放掉下面整枝、换定义和实例链、再往下摆；④ 能不能往下展翻过来的定义：它的物体变占位（放掉下面）或者不再是占位（往下摆）；
 //   ⑤ 新格：主人那个定义的每个实例添一个孩子再往下摆（这一轮里刚生的、刚摆过的跳过：它们是照现在的层池摆的）。
-//   超上限：添这个孩子时没有行了 = 这个实例下面整枝放掉、标 OVER_BUDGET（每个物体仍是「孩子全有或全无」；截的不一定是最深那一层，和整份展开不同，报统筹）。
+//   超上限：添这个孩子时没有行了 = 这个实例下面整枝放掉、标 OVER_BUDGET（每个物体仍是「孩子全有或全无」）。
+//   放不下的时候截的不一定是最深那一层（和整份展开不同）；放得下的时候这一轮末尾补齐，和整份展开一样（下一条）。
+// · 补（施工单第三十八节第 1 件，edited by Claude Opus 5.5 2026-11-18）：OVER_BUDGET = 「到了上限所以没展开」，有地方了就该展开。每一轮末尾（_step 里，
+//   这一轮有没有标记都一样）有空的行、有标着的 = 补：从最近标上的开始，它的全部孩子放得下就摆一层、孩子排进队，放不下就停、不往后找；
+//   队里的再照 _placeFrom 一层一层往下摆（照旧可能再标）。标着的串成一条双向链（最近标上的在头），不跟着步数涨。
+//   守的性质：从头展开放得下 ⇒ sync() 之后完整、按路径和从头展开一样（每一轮末尾单子是全展开的一个子集，所以链头总放得下）。
+//   做一步、撤一步：撞上上限时收起来的是最近标上的，撤了之后先补回它们，再往后的放不下就停，回到同一批。COLLAPSED 是调的人收的，不在链上、不补。
 // · 交回变了的行：每行第一次被碰时记下那时的样子（活没活着、矩阵、旗子、层、摆的定义），sync() 结束时按行比（提案 9.1 SyncResult）。
 // · compact()：活着的行挪到前面、先后不变；所有句柄换（这一行用过几次统一抬到一个比以前都大的数）；下一次 sync() 报 renumbered。
 import { COLLAPSED, CYCLE, LOCKED, OVER_BUDGET, PLACEHOLDER, VISIBLE, type DefIndex, type DefinitionInfo, type Handle, type HomePath, type PartInfo, type SyncResult } from "./types.ts";
@@ -39,6 +45,8 @@ export interface ExpansionHost {
   /** 问了几次索引、数组长了几次（只增）。 */
   readonly lookups: number;
   readonly grown: number;
+  /** 一步开着时拉的变动清单里一共有过几张表（只增）。 */
+  readonly pulledTables: number;
   release(x: Expansion): void;
   /** 读单子之前补上不发布的（装载、一步开着时写了没发布的）；交回拉了没有。 */
   _catchUp(): boolean;
@@ -72,6 +80,10 @@ export class Expansion {
   private _instHead = new Int32Array(0);
   private _overByDef = new Int32Array(0);
   private _overBudget = 0;
+  /** 标着 OVER_BUDGET 的物体串成的双向链（按行；最近标上的在头）：每一轮末尾从头补。 */
+  private _obPrev = new Int32Array(0);
+  private _obNext = new Int32Array(0);
+  private _obHead = -1;
   private _placeholders = 0;
   private _queue = new Int32Array(64);
   private _stack = new Int32Array(64);
@@ -105,6 +117,7 @@ export class Expansion {
   private _cSC = 0;
   private _pulled = false;
   private _lookups0 = 0;
+  private _pulled0 = 0;
   private _grown = 0;
   private _grown0 = 0;
 
@@ -124,7 +137,7 @@ export class Expansion {
     this._root = r;
     this._placeFrom(r);
     this._tOn = true;
-    this._lookups0 = host.lookups;
+    this._lookups0 = host.lookups; this._pulled0 = host.pulledTables;
     this._grown0 = host.grown + this._grown;
   }
 
@@ -138,6 +151,7 @@ export class Expansion {
     const z32 = new Int32Array(0);
     this._def = z32; this._parent = z32; this._slot = z32; this._m = new Float64Array(0); this._flags = new Uint8Array(0); this._layer = z32;
     this._first = z32; this._nextSib = z32; this._prevSib = z32; this._uses = z32; this._sPrev = z32; this._sNext = z32; this._iPrev = z32; this._iNext = z32;
+    this._obPrev = z32; this._obNext = z32; this._obHead = -1;
     this._slotHead = z32; this._instHead = z32; this._overByDef = z32; this._queue = z32; this._stack = z32; this._scratch = z32;
     this._mk = new Uint8Array(0); this._mkList = z32; this._dmk = new Uint8Array(0); this._dmkList = z32; this._mkN = 0; this._dmkN = 0;
     this._tIdx = z32; this._tRows = z32; this._tA = new Uint8Array(0); this._tF = new Uint8Array(0); this._tL = z32; this._tD = z32; this._tR = z32; this._tM = new Float64Array(0); this._tN = 0;
@@ -176,11 +190,11 @@ export class Expansion {
       stats: {
         slotsAdded: this._cSA, slotsRemoved: this._cSR, slotsChanged: this._cSC,
         objectsAdded: na, objectsRemoved: nr, objectsMoved: nm, objectsRestyled: ns,
-        pulledOpen: this._pulled, lookups: h.lookups - this._lookups0, grown: h.grown + this._grown - this._grown0,
+        pulledOpen: this._pulled, pulledTables: h.pulledTables - this._pulled0, lookups: h.lookups - this._lookups0, grown: h.grown + this._grown - this._grown0,
       },
     };
     this._renumbered = false; this._pulled = false; this._cSA = 0; this._cSR = 0; this._cSC = 0;
-    this._lookups0 = h.lookups; this._grown0 = h.grown + this._grown;
+    this._lookups0 = h.lookups; this._pulled0 = h.pulledTables; this._grown0 = h.grown + this._grown;
     return res;
   }
 
@@ -207,11 +221,13 @@ export class Expansion {
       D[t] = D[r]; this._slot[t] = this._slot[r]; this._flags[t] = this._flags[r]; this._layer[t] = this._layer[r];
       this._parent[t] = re(this._parent[r]); this._first[t] = re(this._first[r]); this._nextSib[t] = re(this._nextSib[r]); this._prevSib[t] = re(this._prevSib[r]);
       this._sPrev[t] = re(this._sPrev[r]); this._sNext[t] = re(this._sNext[r]); this._iPrev[t] = re(this._iPrev[r]); this._iNext[t] = re(this._iNext[r]);
+      this._obPrev[t] = re(this._obPrev[r]); this._obNext[t] = re(this._obNext[r]);
       if (t !== r) M.copyWithin(t * 12, r * 12, r * 12 + 12);
     }
     D.fill(-1, k, n);
     for (let s = 0; s < this._slotHead.length; s++) this._slotHead[s] = re(this._slotHead[s]);
     for (let d = 0; d < this._instHead.length; d++) this._instHead[d] = re(this._instHead[d]);
+    this._obHead = re(this._obHead);
     this._root = map[this._root];
     U.fill(floor);
     this._usesFloor = floor;
@@ -304,10 +320,13 @@ export class Expansion {
   firstOfSlot(slot: number): number { this._host(); return slot >= 0 && slot < this._slotHead.length ? this._slotHead[slot] : -1; }
   nextOfSlot(row: number): number { this._host(); return this._sNext[row]; }
 
-  /** 补齐这个物体缺的孩子（清掉 COLLAPSED / OVER_BUDGET，照上限往下摆，放不下的照样标）。已经有孩子、绕圈、占位的 = 不动。 */
+  /**
+   * 补齐这个物体缺的孩子（清掉 COLLAPSED / OVER_BUDGET，照上限往下摆，放不下的照样标）。已经有孩子、绕圈、占位的 = 不动。
+   * 先收标记、不补别的：空着的行先给这一个（调的人点名要的）；剩下的下一轮末尾再补。
+   */
   expandChildren(row: number): void {
     this._host();
-    this._step();
+    this._step(false);
     if (!this._alive(row)) throw new RangeError(`row ${row} holds no object`);
     if (this._flags[row] & NO_CHILDREN || this._first[row] >= 0) return;
     this._touch(row);
@@ -331,7 +350,7 @@ export class Expansion {
     this._host();
     return this._def.byteLength + this._parent.byteLength + this._slot.byteLength + this._m.byteLength + this._flags.byteLength + this._layer.byteLength
       + this._first.byteLength + this._nextSib.byteLength + this._prevSib.byteLength + this._uses.byteLength
-      + this._sPrev.byteLength + this._sNext.byteLength + this._iPrev.byteLength + this._iNext.byteLength
+      + this._sPrev.byteLength + this._sNext.byteLength + this._iPrev.byteLength + this._iNext.byteLength + this._obPrev.byteLength + this._obNext.byteLength
       + this._slotHead.byteLength + this._instHead.byteLength + this._overByDef.byteLength + this._queue.byteLength + this._stack.byteLength + this._scratch.byteLength
       + this._mk.byteLength + this._mkList.byteLength + this._dmk.byteLength + this._dmkList.byteLength
       + this._tIdx.byteLength + this._tRows.byteLength + this._tA.byteLength + this._tF.byteLength + this._tL.byteLength + this._tD.byteLength + this._tR.byteLength + this._tM.byteLength
@@ -340,11 +359,34 @@ export class Expansion {
 
   // ───────────── 一轮：把标记收进来 ─────────────
 
-  /** 补上图那边不发布的，再把攒着的标记收进来。 */
-  private _step(): void {
+  /** 补上图那边不发布的，再把攒着的标记收进来；refill = 末尾补上限空出来的行（第三十八节第 1 件）。 */
+  private _step(refill = true): void {
     const h = this._h!;
     if (h._catchUp()) this._pulled = true;
     if (this._mkN || this._dmkN) this._apply();
+    if (refill) this._refill();
+  }
+  /**
+   * 有空的行、有标着 OVER_BUDGET 的 = 补：从链头（最近标上的）开始，它的全部孩子放得下就摆一层、孩子排进队，放不下就停、不往后找；
+   * 队里的再照 _placeFrom 一层一层往下摆（照旧可能再标）。花的时间跟着补出来的物体；没东西可补 = 看一眼链头。
+   */
+  private _refill(): void {
+    if (this._overBudget === 0 || this._live >= this._max) return;
+    const h = this._h!, D = h.defs, P = h.pool;
+    let q = this._queue, tail = 0;
+    for (let o = this._obHead; o >= 0; o = this._obHead) {
+      const d = this._def[o];
+      if (this._live + D.slotCount[d] > this._max) break;
+      this._setOver(o, false);
+      for (let s = D.slotHead[d]; s >= 0; s = P.next[s]) {
+        const c = this._child(o, s);
+        if (!(this._flags[c] & NO_CHILDREN) && D.slotCount[this._def[c]] > 0) {
+          if (tail === q.length) { const b = new Int32Array(q.length * 2); b.set(q); q = this._queue = b; this._grown++; }
+          q[tail++] = c;
+        }
+      }
+    }
+    if (tail) this._spread(0, tail);
   }
   private _apply(): void {
     const h = this._h!, P = h.pool, mk = this._mk, list = this._mkList, n = this._mkN;
@@ -496,11 +538,15 @@ export class Expansion {
 
   /** 从 start 往下一层一层摆（start 自己已经在单子里、还没有孩子）。 */
   private _placeFrom(start: number): void {
-    const h = this._h!, D = h.defs, P = h.pool;
     const k = this._touch(start);
     if (k >= 0) this._tR[k] = this._round;   // 照现在的层池摆的：这一轮的新格不用再给它添
-    let q = this._queue, head = 0, tail = 0;
-    q[tail++] = start;
+    this._queue[0] = start;
+    this._spread(0, 1);
+  }
+  /** 队里 [head, tail) 的物体（都在单子里、还没有孩子）一层一层往下摆：放不下全部孩子的标 OVER_BUDGET。 */
+  private _spread(head: number, tail: number): void {
+    const h = this._h!, D = h.defs, P = h.pool;
+    let q = this._queue;
     while (head < tail) {
       const o = q[head++];
       const d = this._def[o], n = D.slotCount[d];
@@ -592,8 +638,19 @@ export class Expansion {
     if (was === on) return;
     this._touch(o);
     const d = this._def[o];
-    if (on) { this._flags[o] |= OVER_BUDGET; this._overBudget++; this._overByDef[d]++; }
-    else { this._flags[o] &= ~OVER_BUDGET; this._overBudget--; this._overByDef[d]--; }
+    if (on) {
+      this._flags[o] |= OVER_BUDGET; this._overBudget++; this._overByDef[d]++;
+      const h = this._obHead;
+      this._obPrev[o] = -1; this._obNext[o] = h;
+      if (h >= 0) this._obPrev[h] = o;
+      this._obHead = o;
+    } else { this._flags[o] &= ~OVER_BUDGET; this._overBudget--; this._overByDef[d]--; this._obUnlink(o); }
+  }
+  /** 从标着 OVER_BUDGET 的链上摘掉。 */
+  private _obUnlink(o: number): void {
+    const p = this._obPrev[o], n = this._obNext[o];
+    if (p >= 0) this._obNext[p] = n; else this._obHead = n;
+    if (n >= 0) this._obPrev[n] = p;
   }
 
   /** 放掉 row 下面整枝（row 自己留着）。 */
@@ -621,7 +678,7 @@ export class Expansion {
     this._unlinkInst(o);
     const f = this._flags[o];
     if (f & PLACEHOLDER) this._placeholders--;
-    if (f & OVER_BUDGET) { this._overBudget--; this._overByDef[d]--; }
+    if (f & OVER_BUDGET) { this._overBudget--; this._overByDef[d]--; this._obUnlink(o); }
     this._def[o] = -1; this._flags[o] = 0; this._first[o] = -1;
     this._live--;
     const u = ++this._uses[o];
@@ -658,6 +715,7 @@ export class Expansion {
     this._first = g32(this._first); this._nextSib = g32(this._nextSib); this._prevSib = g32(this._prevSib); this._uses = g32(this._uses, this._usesFloor);
     this._tIdx = g32(this._tIdx);
     this._sPrev = g32(this._sPrev); this._sNext = g32(this._sNext); this._iPrev = g32(this._iPrev); this._iNext = g32(this._iNext);
+    this._obPrev = g32(this._obPrev); this._obNext = g32(this._obNext);
     const m = new Float64Array(cap * 12); m.set(this._m); this._m = m;
     const f = new Uint8Array(cap); f.set(this._flags); this._flags = f;
     this._cap = cap;
