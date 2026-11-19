@@ -59,15 +59,15 @@ describe("lib/binary-layout · 按范围读、一段一段写的 zip", () => {
     for (const e of ENTRIES) assert(sameBytes(await z.read(e.path), e.data), e.path);
   });
 
-  it("打开只读末尾：目录的结尾 22 字节 + 中央目录，一共两次读；条目照写的先后", async () => {
+  it("打开只读末尾：最后 98 字节（目录的结尾 + 放得下 zip64 的两份记录）+ 中央目录，一共两次读；条目照写的先后", async () => {
     const bytes = await build();
     const src = memorySource(bytes);
     const z = await ZipReader.open(src, nodeZipCodec);
     eq(src.reads.length, 2);
-    eq(JSON.stringify(src.reads[0]), JSON.stringify([bytes.length - 22, 22]));
+    eq(JSON.stringify(src.reads[0]), JSON.stringify([bytes.length - 98, 98]));   // 第三十七节：22 → 98（edited by Claude Opus 5.5 2026-11-18）
     const [cdAt, cdLen] = src.reads[1];
     eq(cdAt + cdLen, bytes.length - 22, "the directory sits right before the end record");
-    eq(z.stats.directoryBytes, cdLen + 22);
+    eq(z.stats.directoryBytes, cdLen + 98);
     eq(z.entries().map((e) => e.path).join("|"), ENTRIES.map((e) => e.path).join("|"));
     eq(z.info("textures/a.png").method, 0); eq(z.info("common.safetensors").method, 8);
   });
