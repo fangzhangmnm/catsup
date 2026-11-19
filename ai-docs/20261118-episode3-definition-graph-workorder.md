@@ -225,6 +225,13 @@
 
 （小弟每刀做完在这里记一笔：做了什么、提交、数。）
 
+**9.12 第 2 段：整份展开**（11-18，Claude Opus 5.5；提交说明以「9.12 第 2 段」开头，提交号记在下一笔）
+- 做了：`lib/definition-graph/`（定义表、层池、单子、按层摆 + 上限、层 / 藏 / 锁往里传、`LayerSwitch`、句柄 + 退休、`dispose`）；守卫 `test/definition-graph-guard.test.ts`；对拍 `test/definition-graph-expand.test.ts` + 笨办法 `test/definition-graph/naive.ts`（只经 ProjectFile 的问法）。还没有 `sync` / `compact`（第 3 段）。
+- 数：两个测试文件 27 过；数据层 11 个文件 224 过 0 红。十层文件上限 1000：live 992、OVER_BUDGET 892、live + missing = 11,111,111,112（= 全展开）、截在最深那一层。随机 60 个种子、两个根，含重复行 / 绕圈 / 断的引用 / 关着的层，和笨办法按路径逐位一样。真作品 23 份（$T 重转，原件只读）23 个场景 58 个物体，和 `expandNew`、笨办法三方 0 差，最慢一次展开 0.30 ms。
+- 弄坏清单 29 处 29 红（头一遍 4 处不红：裸 `import "x"` 守卫的正则漏了 ×2、句柄重用后旧句柄没查、「住哪说不清」没场景；都补了测试再跑）。
+- 定下的（报统筹）：绕圈按路径算（格上不记「闭环」）；所有表行号最小算数；common 里身份重了 = 全部定义断了（跟 FileLookup）；占位的 `kind` = null；这一段只有 `FileGraph(doc, path)`，World 以后再包。
+- 下一步：第 3 段 = 两边索引加 `referrerIn`、Doc 加 `openChanges`（只算展开看的表）、收单子 + `sync()` + `compact()`，随机测试和从头展开逐步比。
+
 ## 十六、11-18 定稿之后的改版（以这一节为准）
 
 写的人：Claude Fable 5.2（统筹，2026-11-18）。依据 = `20261118-take-and-offer-design3.md`（user 逐条拍过；它的第六节是拍板之后攻的一遍）和契约第四稿第十一节。前面各节和这一节、和那份稿子打架的，以它们为准。user 定的顺序：拍板、攻击、开做，一步一步走；user 11-18 看过攻击的结果，说「开始做吧」（总账 1.160），刀 0 开工。

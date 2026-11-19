@@ -1,7 +1,7 @@
 # 第 3 集刀 0 ②：lib/definition-graph 的接口和数据层的改法（提案）
 
 > created 2026-11-18 by Claude Opus 5.5（Catsup小弟）
-> as-of foundation-1 f89f4a21（数据层 = 刀 5 丁 f6210dfc 之后的样子；契约号 4；契约 11 读到第 12 条）；第八节 as-of foundation-1 237de54c（edited by Claude Opus 5.5 2026-11-18）；第九节 as-of foundation-1 52ba34e6（施工单第三十二节改稿；edited by Claude Opus 5.5 2026-11-18）
+> as-of foundation-1 f89f4a21（数据层 = 刀 5 丁 f6210dfc 之后的样子；契约号 4；契约 11 读到第 12 条）；第八节 as-of foundation-1 237de54c（edited by Claude Opus 5.5 2026-11-18）；第九节 as-of foundation-1 045ed082 + 9.12 第 2 段（9.2 / 9.3 / 9.11 / 9.13 照实现改了几句；edited by Claude Opus 5.5 2026-11-18）
 > 依据：`20261118-take-and-offer-design3.md`（定稿，下称「定稿」）；`20261117-file-contract-draft4.md` 第十一节（下称「契约 11」）；`20261118-episode3-definition-graph-workorder.md`（下称「施工单」，第十六节盖过前面）；`20261117-definition-graph-design1.md` 第一、七、八、十节（下称「设计稿」）。文件夹支持的清点 = `20261118-folder-support-inventory.md`（下称「清点」）。
 > 这份只提案，不写实现、不改库。定稿、契约 11、施工单第十六节都没写的，列在第七节「要统筹定的」，正文里标〔待定 Qn〕，按我推荐的写，统筹改了我照改。
 
@@ -685,7 +685,7 @@ interface BlockView {
 
 ## 九、刀 2 第二步：展开（提案；施工单第三十节、第三十一节、第三十二节，只写不做）
 
-> as-of foundation-1 52ba34e6 / 2026-11-18（第三十二节改稿；edited by Claude Opus 5.5 2026-11-18）。量的脚本不进仓；城的造法照第二十六节 `before.ts city` 那一档，另造一座「重复多」的城。
+> as-of foundation-1 52ba34e6 / 2026-11-18（第三十二节改稿）；9.12 第 2 段实现后照实现改了 9.2 / 9.3 / 9.11 / 9.13 几句（edited by Claude Opus 5.5 2026-11-18）。量的脚本不进仓；城的造法照第二十六节 `before.ts city` 那一档，另造一座「重复多」的城。
 > 这一节取代第一节 .h 里「展开（刀 2）」那一段：那里的 `ExpandedObject[]` 是每个物体一个对象，第三十节第 2 条不许。
 
 **第三十二节改稿改了什么**（统筹审的是 5fcb7264；这一稿逐条对第三十二节的六处和两句）：
@@ -817,7 +817,7 @@ export interface SyncStats {
   readonly slotsAdded: number; readonly slotsRemoved: number; readonly slotsChanged: number;
   readonly objectsAdded: number; readonly objectsRemoved: number; readonly objectsMoved: number; readonly objectsRestyled: number;
   readonly pulledOpen: boolean;      // 这一次拉了开着的那一步（9.4 末）
-  readonly lookups: number;          // 调了几次 referrerIn1（9.4；一步改一万个时应是 0）
+  readonly lookups: number;          // 调了几次 referrerIn（9.4；一步改一万个时应是 0）
 }
 
 // World 上（取代 expand(): Expansion）：
@@ -833,7 +833,7 @@ export interface SyncStats {
 // Changes["why"] 多一个 "open"（只从 openChanges() 来，不会发布）。
 // Table 上（只读的冻结索引同样加）：
 //   /** 第 row 行被 table.column 指着的任意一行；没有 = -1。不新开数组。 */
-//   referrerIn1(row: number, table: string, column: string): number;
+//   referrerIn(row: number, table: string, column: string): number;
 ```
 
 ### 9.2 里面存什么
@@ -842,7 +842,7 @@ export interface SyncStats {
 
 | 东西 | 每格存什么 | 每样多大 | 是什么 |
 |---|---|---|---|
-| 格 | 部件的 entity 行、在哪一块、主人（`in` 的 DefIndex）、摆的定义（`of` 的 DefIndex）、主人那条格链的前后；平移 3 个 f64（格点 × step，米）、旋转 3×3 的 9 个 f64、缩放 3 个 f64；自己写的层（没写 = -1）；藏、锁、「闭环」三位 | 约 150 B / 部件 | 派生；施工单要的「每个定义那一层只算一次」 |
+| 格 | 部件的 entity 行、在哪一块、主人（`in` 的 DefIndex）、摆的定义（`of` 的 DefIndex）、主人那条格链的前后；平移 3 个 f64（格点 × step，米）、旋转 3×3 的 9 个 f64、缩放 3 个 f64；自己写的层（没写 = -1）；藏、锁两位（「闭环」那一位第 2 段拿掉了：绕圈按路径算，见 9.3 第 4 条） | 约 150 B / 部件 | 派生；施工单要的「每个定义那一层只算一次」 |
 | 空格链 | 空格用「前后」那一列串起来 | 0 | 加部件时拿、删时还 |
 | 每块两张反查 | `part` 的行 → 格；entity 的行 → 格（部件的身份行）或定义（占位行），一个 Int32 编两种 | 约 8 B / 部件 | 层池的索引，不是第二份数据 |
 | 定义表 | DefIndex → 文件、GUID、种类、几何块、占位的状态、格链的头、有几格；外加一张 Map：（文件，GUID）→ DefIndex | 每个定义几十字节 | 派生 |
@@ -867,22 +867,22 @@ $$\text{local} = \big[\,R\,\mathrm{diag}(s) \;\big|\; t\,\big]$$
 ### 9.3 第一次整份展开
 
 1. **定义表**：把 common 里的 `definition`、`scene` 整栏扫一遍。
+   - 同一个定义在 `definition` / `part_block` / `lives_in` / `imports` 里几行 = 行号最小的那一行算数。部件住哪一块照 `rules.ts` homeAt 的规矩，整栏扫着算，不逐个问 `homeOf`（对拍测试拿 `ProjectFile.homeOf` 对）。
+   - common 里有两行写着同一个 GUID（坏文件，或一步当中暂时的）：和 `FileLookup` 一样，整块 common 按 GUID 问不了，**所有定义都断了**（`ProjectFile.homeOf` 这时对谁都答 null），连根也是占位；两条路答得一样。（第 2 段定的，edited by Claude Opus 5.5 2026-11-18）
 2. **层池**（第一个展开建，后面的共用）。每个存部件的块：
    - entity 表整栏扫一遍：占位行 → DefIndex，写进反查。
    - `part` 整栏扫一遍：每个活着的行拿一个格，记下 entity / 主人 / 摆的定义，挂进主人的格链；两张反查写上。
-   - `position`、`rotation`、`scale`、`in_layer`、`hidden`、`locked` 各整栏扫一遍：这一行的 entity → 反查 → 格，把那一样写进格里（旋转在这里算成 3×3）。同一个部件在同一张表里两行（坏文件，`duplicate-property`）= 后扫到的算数。
+   - `position`、`rotation`、`scale`、`in_layer`、`hidden`、`locked` 各整栏扫一遍：这一行的 entity → 反查 → 格，把那一样写进格里（旋转在这里算成 3×3）。同一个部件在同一张表里两行（坏文件 `duplicate-property`，或一步当中暂时的）= **行号最小的那一行算数**（施工单第三十三节补 1）；`part` 两行也一样，第二行不另开一格；common 里层的开关（`layer` 表）同样。
    - 不排序（QE-3）。
-3. **数**：每个定义往下一共几个物体，**封顶**：
-   - 饱和加法，到 `maxObjects + 1` 就不再往上加，不会溢出。
-   - 每个定义只数一次（记下来）。
-   - 定义图里绕回来的那条边（深度优先时碰到还在路上的定义）：那一格标「闭环」，摆出来的物体标 `CYCLE`、算 1 个、不往下展。
+3. **数**（第 2 段改：不在摆之前数，只在问 `budget.missing()` 时数）：每个定义往下一共几个物体，每个定义只数一次（深度优先、显式栈），绕回来的那条边（碰到还在路上的定义）算 1 个；饱和加法，封顶 $2^{53}-1$。花的时间跟着定义和格数，不跟着物体。
 
-   $$\text{size}(D) = \min\Big(M+1,\; 1 + \sum_{s \in \text{slots}(D)} \text{size}(\text{of}(s))\Big), \qquad M = \texttt{maxObjects}$$
+   $$\text{size}(D) = 1 + \sum_{s \in \text{slots}(D)} \text{size}(\text{of}(s)), \qquad \text{missing} = \sum_{o\,\in\,\text{OVER\_BUDGET}} \big(\text{size}(\text{def}(o)) - 1\big)$$
 
-4. **摆**：单子一次开 $\min(\text{size}(\text{root}), M)$ 行。从根开始**一层一层往下摆**（广度优先，复用的 Int32 队列）：
+4. **摆**：单子的行按需要翻倍长（不先数，所以不是一次开 $\min(\text{size}(\text{root}), M)$ 行）。从根开始**一层一层往下摆**（广度优先，复用的 Int32 队列）：
    - 一个物体要么把它的定义的每一格都摆出孩子，要么一个都不摆、标 `OVER_BUDGET`（剩下的行放不下它的全部孩子时）。
    - 前一层都摆完了才摆下一层。超了上限时被截掉的是最深的那一层，各枝一样深，不会一枝摆到底、别的枝一个都没有。
-   - 占位的定义（没到、断了）：物体标 `PLACEHOLDER`，不往下展。
+   - 占位的定义（从别处来的、部件那一块没装、断了）：物体标 `PLACEHOLDER`，不往下展；9.1 的 `DefinitionInfo.kind` 这时是 null（种类读不到），`placeholder` 写明是哪一种、为什么。
+   - **绕圈**（第 2 段定的读法，和改稿原来写的「深度优先碰到还在路上的定义、格上标闭环」不同）：一个物体摆的定义在它上面那条路上（含上一级、含根）已经出现过 = 标 `CYCLE`，算 1 个、不往下展。只看路径，所以答案和先摆哪一枝无关，整份展开和增量答得一样，格上不用记东西；一个定义被两条不相干的路摆到（菱形）不算绕圈。往上走一遍的花费 = 深度。
 5. 第三十节第 2 条要求不逐个身份反查，这条路上一次都没有。
 
 ### 9.4 改一处之后
@@ -896,7 +896,7 @@ $$\text{local} = \big[\,R\,\mathrm{diag}(s) \;\big|\; t\,\big]$$
 - **`position`、`rotation`、`scale`、`in_layer`、`hidden`、`locked`**（第三十二节第 6 条），分三遍：
   1. 这张表在 `ch.referrers` 里的那几条（entity 表那一份，源是这张表的 entity 栏）：删掉的行、换了主人的行，旧主人新主人都在这里 → 格；把（格，这张表）记成「要重新找」。
   2. 这张表加了的、改了的行 r：读 r 现在的 entity → 反查 → 格，把 r 的值写进格里那一样，记成「找到了」；标「本地变了」（前三张）或「旗子变了」（后三张）。
-  3. 记成「要重新找」、这一遍没找到的（格）：格还活着，就问一次 `referrerIn1(部件的 entity 行, 表, "entity")`（O(1)，不新开数组）。有 = 读那一行；没有 = 那一样回到「没写」。这一遍只有「一个活着的部件丢了一行」时才走（比如退回一帧里新加的位置行），一步挪很多个部件不走。
+  3. 记成「要重新找」、这一遍没找到的（格）：格还活着，就问一次 `referrerIn(部件的 entity 行, 表, "entity")`（O(1)，不新开数组）。有 = 读那一行；没有 = 那一样回到「没写」。这一遍只有「一个活着的部件丢了一行」时才走（比如退回一帧里新加的位置行），一步挪很多个部件不走。
   - 这样一步挪一万个不同的部件 = 一万次「读 entity、读值、写格」，不问索引，不新开数组。
 - **entity 表**：加了占位行、GUID 变了 → 补上反查。
 - **common**：
@@ -977,7 +977,7 @@ $$W(o) = W(\text{parent}(o)) \cdot \big[\,R_s\,\mathrm{diag}(s_s) \;\big|\; t_s\
   - 文件到了（`WorldEvent` arrived）：那个定义建格、标上，走它的实例链，只补那几枝。和本地加部件是同一条路。
 - **挪到别的线程**：单子、层池、反查、定义表，除了 GUID 那张 Map，都是成片的数组，能整份交过去（transfer），或者放进共享内存。GUID → DefIndex 那张 Map 留在主线程，另一边只用 DefIndex。不用推倒。
 - **分块、只留附近的**（大世界）：单子按「根下面第一层的物体」分，就是天然的块。卸掉一块 = 那一枝标 `COLLAPSED`，行进空位链、句柄作废，回来时是新句柄。要是想回来时还用原来的句柄，就得加一张路径 → 句柄的表，那是以后的事。
-- **别的文件里的定义**（刀 4）：建格只看一块的表。接口上换成「一块的表」的小口子，能改的 `Table` 和只读解出来的 `PlainTable` 都满足它（只读那边也加 `referrerIn1`），外面文件的定义一样进层池。
+- **别的文件里的定义**（刀 4）：建格只看一块的表。接口上换成「一块的表」的小口子，能改的 `Table` 和只读解出来的 `PlainTable` 都满足它（只读那边也加 `referrerIn`），外面文件的定义一样进层池。
 - **重复很深时停在实例那一级**（9.10 第 1 条）：`OVER_BUDGET` 已经是「停下、标出来」；以后按定义实例化，是在这个口子上让渲染按 `def` 分组画，不用推倒。
 
 ### 9.7 层、藏、锁往里传（第二十七节）
@@ -1050,7 +1050,7 @@ $$W(o) = W(\text{parent}(o)) \cdot \big[\,R_s\,\mathrm{diag}(s_s) \;\big|\; t_s\
    - 改一处：跟着三样——这一步碰过的格（收单子）、受影响的物体（走格的物体链、实例链，不扫世界）、新摆出来的那几枝。不跟着一层有多少部件。
 2. **常走的路上不新开小对象**：
    - 单子、层池、反查、待办、变了的行，都是成片的数组，要长的时候按倍数长。
-   - 收单子不问索引；只有「活着的部件丢了一行」时问一次 `referrerIn1`，它不新开数组。原来 9.9 第 2 条说的「重建一层每个部件问索引六次」，这一稿没有了。
+   - 收单子不问索引；只有「活着的部件丢了一行」时问一次 `referrerIn`，它不新开数组。原来 9.9 第 2 条说的「重建一层每个部件问索引六次」，这一稿没有了。
    - `path()` 只在有人要的时候才开数组。
 3. **内存还不还**：
    - 物体没了：行进空位链，下次再用；数组不缩。要缩就由调的人调 `compact()`（行号、句柄全换，报 `renumbered`）。
@@ -1085,7 +1085,7 @@ $$W(o) = W(\text{parent}(o)) \cdot \big[\,R_s\,\mathrm{diag}(s_s) \;\big|\; t_s\
   - 单件多（造法同第二十六节 `before.ts city`）：3000 份几何、200 个组各摆一次、两万个部件，三分之一带转角。
   - 重复多：定义 H 里只摆一份几何，场景里把 H 摆一万次，每次带转角。
 - 平铺的场景：根定义里直接摆两万个（另一档二十万个）部件，每个摆一份几何。
-- 十层的文件：第 1 层定义摆一份几何；第 k 层定义把第 k−1 层摆十次；场景摆第 10 层。一百来行，展开是 $\sum_{k=0}^{10} 10^k \approx 1.1\times10^{10}$ 个物体。
+- 十层的文件：第 1 层定义摆一份几何（第 2 段的测试用的是第 1 层摆十份几何的那种，全展开 $1+\sum_{k=0}^{10}10^k$ 个，上限 1000 时 live 992、OVER_BUDGET 892；第 4 段量时照这里写的造）；第 k 层定义把第 k−1 层摆十次；场景摆第 10 层。一百来行，展开是 $\sum_{k=0}^{10} 10^k \approx 1.1\times10^{10}$ 个物体。
 - 笨办法 = 第二十二节定的「当成一棵树走一遍」：照 `tools/convert-legacy/expand.ts` 的 `expandNew`，去掉读几何。
 - 每样 9 次取中位；机器空闲时量（先 `free -m`）。
 - 「展开这一侧」= 收单子 + `sync()`，不含 Doc 自己写格、落定、退回的时间（那些另报一个数）。
@@ -1124,10 +1124,10 @@ $$W(o) = W(\text{parent}(o)) \cdot \big[\,R_s\,\mathrm{diag}(s_s) \;\big|\; t_s\
 每段都能自己测、自己交。每条要求配一个会红的场景，写在测试里。
 
 1. ~~**lib/undo-tables：`Changes.referrers`**~~ = 52ba34e6（9.5 第 6 条）。
-2. **整份展开**：层池（格、空格链、两张反查）、单子（行、空位链、句柄 = 行 + 次数）、按层摆 + 上限、层往里传、`LayerSwitch`、`dispose`。
+2. **整份展开**（做完，施工单第十五节记了数）：层池（格、空格链、两张反查）、单子（行、空位链、句柄 = 行 + 次数）、按层摆 + 上限、层往里传、`LayerSwitch`、`dispose`。
    - 测试：9.7 那六条场景；十层文件（上限 → `OVER_BUDGET`、`missing()`、不崩）；一行用满次数后退休、不回绕（把上限调小来测）。
    - 对拍：和 `tools/convert-legacy/expand.ts` 那个笨办法**按部件路径**逐个物体比（QE-3：不按先后），矩阵逐位一样；用 23 份真文件和随机文件。
-3. **增量**：收单子、`sync()` 交回变了的行、`compact()`；lib/undo-tables 加 `openChanges()` / `writeCount`、两边的索引加 `referrerIn1`。
+3. **增量**：收单子、`sync()` 交回变了的行、`compact()`；lib/undo-tables 加 `openChanges()` / `writeCount`、两边的索引加 `referrerIn`。
    - 随机测试里每一步之后（落定、退回、取消、撤销、重做之后，以及一步开着、写了几下之后），把增量得到的单子和从头展开的按路径逐个比。
    - 同时查：没受影响的物体行号、句柄都不变（第 2 条）；`SyncResult` 的四张表正好是前后两份按行比出来的差（第 3 条）；没调 `compact()` 时行号从不挪。
    - 会红的场景：平铺两万个加一个部件，stats 报碰过的格 = 1、物体 = 1（第 1 条）；一步挪一万个，`lookups` = 0（第 6 条）；一步开着写了没 `sync()` 前后各读一次（第 5 条）。
@@ -1158,4 +1158,4 @@ $$W(o) = W(\text{parent}(o)) \cdot \big[\,R_s\,\mathrm{diag}(s_s) \;\big|\; t_s\
 - **QE-8 上限到了先截哪里**：
   - 推荐：一层一层往下摆，截最深的那一层；一个物体的孩子要么全摆、要么一个不摆（9.3 第 4 条）。增量加东西时放不下的那个实例标 `OVER_BUDGET`，空出来的行不自己补。
   - 另一种：深度优先，先到先得（一枝摆到底，后面的枝一个都没有）。
-- **QE-9 索引加 `referrerIn1`**：只在「活着的部件丢了一行」时用，O(1)、不新开数组；能改的那边和只读的冻结索引都加。推荐加（9.9 第 2 条原来的候选名）。
+- **QE-9 索引加 `referrerIn`**（统筹定了：叫 `referrerIn`，意思 = 这一栏里指着这一行的、行号最小的那一行，没有 = -1）：只在「活着的部件丢了一行」时用，O(1)、不新开数组；能改的那边和只读的冻结索引都加。推荐加（9.9 第 2 条原来的候选名）。

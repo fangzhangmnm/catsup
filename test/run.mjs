@@ -296,6 +296,8 @@ import "./file-format-head.test.ts";
 import "./file-format-embed.test.ts";   // 数据层 lib/file-format：包里的口岸那一层（imports/、replaceEmbed、自检；第 3 集刀 1c，2026-11-18 Opus）
 import "./file-format-index.test.ts";   // 数据层 lib/file-format 的三问：两条路（能改 / 只读）同一份字节逐行答得一样（第 3 集刀 2 第 ② 段，2026-11-18 Opus）
 import "./binary-layout.test.ts";   // 数据层 lib/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）
+import "./definition-graph-guard.test.ts";   // lib/definition-graph 的边界：只 import 数据层的三个 index、不碰 src / 包 / DOM、不读几何字节、「visible」只在层的开关里（第 3 集刀 2 第 2 段，2026-11-18 Opus）
+import "./definition-graph-expand.test.ts";   // lib/definition-graph 整份展开：和笨办法按路径对拍、层传、上限、句柄、占位、绕圈（9.12 第 2 段，2026-11-18 Opus）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。
 
