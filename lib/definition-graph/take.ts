@@ -35,19 +35,32 @@ export interface TakePlan {
   readonly reuse: string | null;
   readonly embed: Sliced | null;
 }
-/** 一份文件里自己的一个定义，照行读出来（追加读那边的、提出去读这边的）。 */
-interface OwnDef { readonly kind: string; readonly name: string | undefined; readonly geometry: Uint8Array | undefined; readonly parts: readonly { readonly guid: string; readonly of: string; readonly rows: PastePart["rows"] }[] }
+/**
+ * 一份文件里自己的一个定义，照行读出来（追加读那边的、提出去读这边的）。内容 = 挂在它名下的全部行（定义第 3 条）：
+ * definition / name / part_block 各有专门的写法；别的（材质槽、UV 槽、对称、参考线、人的表……）照行带，引用栏换成 GUID（refs）。
+ * 不带的只有那份文件自己的安排：场景那一行、住在哪、货架、来历（SKIP_OWN）；部件上的层那一行（契约第十一节第 18 条）。edited by Claude Opus 5.5 2026-11-19
+ */
+interface OwnRow { readonly table: string; readonly cells: Record<string, unknown>; readonly refs: Readonly<Record<string, string>> }
+interface OwnDef { readonly kind: string; readonly name: string | undefined; readonly geometry: Uint8Array | undefined; readonly rows: readonly OwnRow[]; readonly parts: readonly { readonly guid: string; readonly of: string; readonly rows: PastePart["rows"] }[] }
+const SKIP_OWN: ReadonlySet<string> = new Set(["definition", "name", "part_block", "lives_in", "scene", "imports", "shelf_item", "shelf_folder"]);
+/** 一行照抄：引用栏拿出来换成 GUID（指着自己的那一栏 entity 不算）。 */
+function ownRow(B: Block, table: string, row: number): OwnRow {
+  const T = B.tables.get(table)!, cells = rawCells(T, row), refs: Record<string, string> = {};
+  for (const c of T.columns) if (c.ref !== undefined && c.name !== "entity" && c.name in cells) { refs[c.name] = B.tables.get(c.ref)!.guid(cells[c.name] as number); delete cells[c.name]; }
+  return { table, cells, refs };
+}
 async function readOwn(f: ProjectFile, guid: string): Promise<Outcome<OwnDef>> {
   const C = f.doc.block(COMMON_BLOCK);
   if (!C) return no("not-loaded", "the common block is not loaded");
   const e = C.tables.get("entity")!.rowOf(guid);
   if (e < 0) return no("unknown-guid", `${guid} has no row`);
   let kind = "", name: string | undefined, geo: string | null = null;
+  const own: OwnRow[] = [];
   for (const h of hooked(C, e)) {
     const cells = rawCells(C.tables.get(h.table)!, h.row);
     if (h.table === "definition") { kind = String(cells.kind); geo = cells.file == null ? null : String(cells.file); }
     else if (h.table === "name") name = String(cells.text);
-    else if (h.table !== "part_block") return no("wrong-kind", `${guid} carries ${h.table}; only a definition with its name, geometry and parts moves this way (not carried yet: scene, lives_in, mirror, smoothing, slots, guides)`);
+    else if (!SKIP_OWN.has(h.table)) own.push(ownRow(C, h.table, h.row));
   }
   const bid = blockId("parts", guid), B = f.doc.block(bid);
   if (!B) return no("not-loaded", `block ${bid} is not loaded`, );
@@ -56,29 +69,29 @@ async function readOwn(f: ProjectFile, guid: string): Promise<Outcome<OwnDef>> {
     if (PE.guid(PT.col("in")[r]) !== guid) continue;
     const pe = PT.col("entity")[r], pg = PE.guid(pe), rows: { table: string; cells: Record<string, unknown> }[] = [];
     for (const h of hooked(B, pe)) {
-      if (h.table === "part") continue;
-      if (h.table === "in_layer") return no("contract", `part ${pg} is on a layer; layers are not carried across files`);
-      if (!PASTE_ROWS.has(h.table)) return no("wrong-kind", `part ${pg} carries ${h.table}; only ${[...PASTE_ROWS].join(", ")} are carried`);
-      rows.push({ table: h.table, cells: rawCells(B.tables.get(h.table)!, h.row) });
+      if (h.table === "part" || h.table === "in_layer") continue;
+      const x = ownRow(B, h.table, h.row);
+      if (Object.keys(x.refs).length) return no("contract", `part ${pg} carries ${h.table}, which points at other things; rows on parts that point elsewhere are not carried yet`);
+      rows.push({ table: h.table, cells: x.cells });
     }
     parts.push({ guid: pg, of: PE.guid(PT.col("of")[r]), rows });
   }
   let geometry: Uint8Array | undefined;
   if (geo !== null) geometry = f.doc.block(blockId("geometry", guid))?.bytes ?? await f.savedWholeBlock(geo);
-  return { ok: true, value: { kind, name, geometry, parts } };
+  return { ok: true, value: { kind, name, geometry, rows: own, parts } };
 }
 /** prepareAppend 交回的计划。 */
-export interface AppendPlan { readonly file: HomePath; readonly writes: number; readonly guid: string; readonly how: How; readonly written: string; readonly kind: string; readonly name: string | undefined; readonly geometry: Uint8Array | undefined; readonly rest: EmbedContent | null; readonly links: readonly PasteLink[]; readonly parts: readonly PastePart[] }
+export interface AppendPlan { readonly file: HomePath; readonly writes: number; readonly guid: string; readonly how: How; readonly written: string; readonly kind: string; readonly name: string | undefined; readonly geometry: Uint8Array | undefined; readonly rest: EmbedContent | null; readonly links: readonly PasteLink[]; readonly parts: readonly PastePart[]; readonly rows: readonly OwnRow[] }
 /** prepareExtract 交回的计划：新文件的身份和字节 + 这边换成链接要的。 */
 export interface ExtractPlan { readonly path: HomePath; readonly bytes: Uint8Array; readonly file: HomePath; readonly writes: number; readonly guid: string; readonly written: string }
-/** 粘贴照抄的部件上的行（位置、转、缩放、藏、锁）。 */
+/** 部件那一块一定有的表（程序的摆放表）；别的表要那一块自己声明着才写得进去。 */
 const PASTE_ROWS: ReadonlySet<string> = new Set(["position", "rotation", "scale", "hidden", "locked"]);
 export interface PastePart { readonly guid: string; readonly of: string; readonly rows: readonly { readonly table: string; readonly cells: Record<string, unknown> }[] }
 interface PasteLink { readonly guid: string; readonly remote: string; readonly as: string }
 /** preparePaste 交回的计划：parts 里的 of 已经是这边的 GUID。 */
 export interface PastePlan { readonly file: HomePath; readonly writes: number; readonly into: string; readonly how: How; readonly written: string; readonly links: readonly PasteLink[]; readonly embed: Sliced | null; readonly parts: readonly PastePart[] }
 /** preparePort 交回的计划：path 上放 bytes（项目里的新文件），放成了照 link 链接它。 */
-export interface PortPlan { readonly path: HomePath; readonly bytes: Uint8Array; readonly link: TakePlan }
+export interface PortPlan { readonly path: HomePath; readonly bytes: Uint8Array | null; readonly link: TakePlan }
 /** prepareSwitch 交回的计划。content = 换完之后从那份文件嵌着的整份（嵌入 → 链接后一样都不剩 = null）。 */
 export interface SwitchPlan { readonly file: HomePath; readonly writes: number; readonly guid: string; readonly to: How; readonly externalFile: string; readonly remote: string; readonly as: string; readonly content: EmbedContent | null }
 export interface Sliced { readonly content: EmbedContent; readonly local: ReadonlyMap<string, string> }
@@ -267,11 +280,12 @@ export class Take {
       let of: string | null = null;
       const rows: { table: string; cells: Record<string, unknown> }[] = [];
       for (const h of hooked(hit.block, hit.row)) {
-        const T = hit.block.tables.get(h.table)!;
         if (h.table === "part") { of = PE.guid(PT.col("of")[h.row]); continue; }
-        if (h.table === "in_layer") return no("contract", `part ${pg} is on a layer; layers are not carried across files`);
-        if (!PASTE_ROWS.has(h.table)) return no("wrong-kind", `part ${pg} carries ${h.table}; pasting carries only ${[...PASTE_ROWS].join(", ")}`);
-        rows.push({ table: h.table, cells: rawCells(T, h.row) });
+        if (h.table === "in_layer") continue;   // 层不跨文件、不拒（契约第十一节第 18 条；edited by Claude Opus 5.5 2026-11-19）
+        const x = ownRow(hit.block, h.table, h.row);
+        if (Object.keys(x.refs).length) return no("contract", `part ${pg} carries ${h.table}, which points at other things; rows on parts that point elsewhere are not carried yet`);
+        if (!f.doc.block(blockId("parts", f.homeOf(a.into) ?? a.into))?.tables.has(h.table) && !PASTE_ROWS.has(h.table)) return no("contract", `part ${pg} carries ${h.table}, which the parts block here does not declare; declaring a table in a step is not in the data layer`);
+        rows.push({ table: h.table, cells: x.cells });
       }
       if (of === null) return no("unknown-guid", `${pg} in ${a.from} is not a part`);
       if (!ofs.includes(of)) ofs.push(of);
@@ -334,7 +348,7 @@ export class Take {
     if (src.value.resolve(o.remote) !== "definition") return no("embedded", `${o.remote} in ${o.file} is not that file's own; append from where it lives`);
     const d = await readOwn(src.value, o.remote);
     if (!d.ok) return d;
-    const parts: PastePart[] = [], links: PasteLink[] = [];
+    const parts: PastePart[] = [], links: PasteLink[] = [], refsLocal = new Map<string, string>();
     let rest: EmbedContent | null = null;
     if (o.how === "embed") {
       const ext = findExternalFile(f, o.written!)!, keep = embeddedFrom(f, ext);
@@ -348,7 +362,12 @@ export class Take {
       for (const p of d.value.parts) {
         const local = keep.get(p.of);
         if (local === undefined) return no("contract", `${p.of} is not embedded next to ${a.guid}`);
-        parts.push({ guid: this._mint(), of: local, rows: p.rows });
+        parts.push({ guid: p.guid, of: local, rows: p.rows });
+      }
+      for (const x of d.value.rows) for (const [c, g] of Object.entries(x.refs)) {
+        const local = keep.get(g);
+        if (local === undefined) return no("contract", `${a.guid} carries ${x.table}.${c} → ${g}, which is not embedded next to it`);
+        refsLocal.set(g, local);
       }
     } else {
       const made = new Map<string, string>();
@@ -360,10 +379,24 @@ export class Take {
           local = this._mint(); made.set(p.of, local);
           links.push({ guid: local, remote: p.of, as: k.startsWith("alien:") ? k.slice(6) : k });
         }
-        parts.push({ guid: this._mint(), of: local, rows: p.rows });
+        parts.push({ guid: p.guid, of: local, rows: p.rows });
+      }
+      // 内容里指着的别的东西（材质槽 → 材质……）：这边已经有来历一样的就用它，没有就照这份的拿法（链接）拿进来（定义第 1 条：别的东西各自的拿法不动）
+      for (const x of d.value.rows) for (const g of Object.values(x.refs)) {
+        let local = this._find(f, o.written!, g, "link") ?? made.get(g) ?? null;
+        if (local === null) {
+          const k = src.value.resolve(g);
+          if (k === null) return no("unknown-guid", `${o.file} has no ${g}`);
+          local = this._mint(); made.set(g, local);
+          links.push({ guid: local, remote: g, as: k.startsWith("alien:") ? k.slice(6) : k });
+        }
+        refsLocal.set(g, local);
       }
     }
-    return { ok: true, value: { file: me, writes: f.doc.writeCount, guid: a.guid, how: o.how === "embed" ? "embed" : "link", written: o.written!, kind: d.value.kind, name: d.value.name, geometry: d.value.geometry, rest, links, parts } };
+    const C = f.doc.block(COMMON_BLOCK)!;
+    for (const x of d.value.rows) if (!C.tables.has(x.table)) return no("contract", `${a.guid} carries ${x.table}, which this file does not declare; declaring a table in a step is not in the data layer`);
+    const rows = d.value.rows.map((x) => ({ table: x.table, cells: x.cells, refs: Object.fromEntries(Object.entries(x.refs).map(([c, g]) => [c, refsLocal.get(g)!])) }));
+    return { ok: true, value: { file: me, writes: f.doc.writeCount, guid: a.guid, how: o.how === "embed" ? "embed" : "link", written: o.written!, kind: d.value.kind, name: d.value.name, geometry: d.value.geometry, rest, links, parts, rows } };
   }
   /**
    * 追加的第二步（一步里写；不包 try / catch：数据层抛的原样抛）：数据层 ownTaken 换身份，再加链接行、摆部件。
@@ -378,6 +411,7 @@ export class Take {
       const ext = this._externalFile(step, f, plan.written);
       for (const l of plan.links) addImport(step, f, l.guid, { file: ext, remote: l.remote, how: "link", as: l.as });
     }
+    writeOwnRows(step, f, plan.guid, plan.rows);
     return this._placeParts(step, f, A, plan.guid, plan.parts);
   }
 
@@ -392,24 +426,31 @@ export class Take {
     const b = this._w.file(me)!.base!;
     if (b.kind !== "project-root") return no("no-project", `${me} is not in a project; extracting writes a new project file`);
     if (f.resolve(a.guid) !== "definition" || this.origin(a.guid)) return no("wrong-kind", `${a.guid} is not a definition of this file's own`);
+    // 场景那一行是这份文件自己的安排、不随东西走（定义第 3 条），可它也不能挂在链接上（只挂在定义上）：换完的样子算不出来 = 拒。edited by Claude Opus 5.5 2026-11-19
+    { const C = f.doc.block(COMMON_BLOCK); if (C && hooked(C, C.tables.get("entity")!.rowOf(a.guid)).some((h) => h.table === "scene")) return no("wrong-kind", `${a.guid} is an entry (scene) of this file; the entry stays here and cannot hang on a link`); }
     const d = await readOwn(f, a.guid);
     if (!d.ok) return d;
     const folder = folderOf(me), path = childOf(folder, `${a.guid}${MODEL_SUFFIX}`);
     if ((await this._w.listFolder(folder)).files.includes(path)) return no("guid-taken", `${path} is already in the home`);
     const nb = { file: path, base: b.base, kind: "project-root" as const, roots: b.roots, complete: true };
     const deps: { local: string; written: string; remote: string; as: string }[] = [], made = new Map<string, string>();
-    for (const p of d.value.parts) {
-      if (made.has(p.of)) continue;
-      const k = f.resolve(p.of), o = this.origin(p.of);
-      if (k === null) return no("unknown-guid", `${me} has no ${p.of}`);
-      if (o && o.how !== "link") return no("embedded", `${a.guid} uses ${p.of}, which is embedded here; embedded things do not travel by link`);
-      if (o && o.file === null) return no("not-loaded", `the file ${p.of} is linked from is not known (${o.written})`);
-      const local = this._mint(); made.set(p.of, local);
-      deps.push(o ? { local, written: writeAddress(nb, o.file!), remote: o.remote, as: o.as ?? "definition" } : { local, written: writeAddress(nb, me), remote: p.of, as: k });
+    // 它用到的：部件摆着的、内容里的行指着的（材质槽 → 材质……）。这份自己的 = 链接回这份；链接来的 = 链接到同一份；嵌入的 = 拒
+    const used = [...d.value.parts.map((p) => p.of), ...d.value.rows.flatMap((x) => Object.values(x.refs))];
+    for (const g of used) {
+      if (made.has(g)) continue;
+      const k = f.resolve(g), o = this.origin(g);
+      if (k === null) return no("unknown-guid", `${me} has no ${g}`);
+      if (o && o.how !== "link") return no("embedded", `${a.guid} uses ${g}, which is embedded here; embedded things do not travel by link`);
+      if (o && o.file === null) return no("not-loaded", `the file ${g} is linked from is not known (${o.written})`);
+      const local = this._mint(); made.set(g, local);
+      deps.push(o ? { local, written: writeAddress(nb, o.file!), remote: o.remote, as: o.as ?? "definition" } : { local, written: writeAddress(nb, me), remote: g, as: k });
     }
-    const nf = this._w.newFile(), s = nf.doc.begin({ name: "extract" });
+    const nf = this._w.newFile();
+    { const NC = nf.doc.block(COMMON_BLOCK)!; for (const x of d.value.rows) if (!NC.tables.has(x.table)) return no("contract", `${a.guid} carries ${x.table}, which a new file does not declare; declaring a table in a step is not in the data layer`); }
+    const s = nf.doc.begin({ name: "extract" });
     for (const x of deps) addImport(s, nf, x.local, { file: this._externalFile(s, nf, x.written), remote: x.remote, how: "link", as: x.as });
     nf.addDefinition(s, { guid: a.guid, kind: d.value.kind, geometry: d.value.geometry, name: d.value.name });
+    writeOwnRows(s, nf, a.guid, d.value.rows.map((x) => ({ ...x, refs: Object.fromEntries(Object.entries(x.refs).map(([c, g]) => [c, made.get(g)!])) })));
     for (const p of d.value.parts) {
       const r = nf.addPart(s, a.guid, made.get(p.of)!, p.guid), P = nf.doc.block(r.block)!;
       for (const x of p.rows) P.tables.get(x.table)!.addRow(s, { entity: r.row, ...x.cells });
@@ -460,9 +501,29 @@ export class Take {
     const k = src.value.resolve(a.from.guid);
     if (k === null) return no("unknown-guid", `${a.from.file} has no ${a.from.guid}`);
     if (!AS.has(k)) return no(k.startsWith("alien:") ? "embedded" : "wrong-kind", `${a.from.guid} in ${a.from.file} is a ${k}; the port carries only what that file has itself`);
+    // 定稿 3.6：项目里已经有来历一样的（某份文件嵌着那份里的这一样）就链接那一份，不再放第二份。认它靠头里的来历，不靠它在哪个文件夹。
+    // 扫得不全（有的没读到 / 列得不全）又没找到 = 说不准有没有：拒，不放第二份。edited by Claude Opus 5.5 2026-11-19
+    const scan = await this._w.projectFiles(me);
+    await this._w.fetch(scan.files);
+    let unread = !scan.complete;
+    for (const p of scan.files) {
+      if (p === me) continue;
+      const pf = this._w.projectFile(p);
+      if (!pf) { unread = true; continue; }
+      const E = pf.table(COMMON_BLOCK, "imports"), CE = pf.table(COMMON_BLOCK, "entity");
+      for (let r = 0; r < E.end; r++) {
+        if (!E.alive(r) || E.text("how", r) !== "embed" || E.guidAt("remote_guid", r) !== a.from.guid) continue;
+        const g = CE.guid(E.col("entity")[r]), o = originIn(this._w, pf, p, g);
+        if (o && o.file === a.from.file) {
+          const reuse = this._find(f, writeAddress(b, p), g, "link");
+          return { ok: true, value: { path: p, bytes: null, link: { file: me, writes: f.doc.writeCount, how: "link", written: writeAddress(b, p), root: g, reuse, as: k, embed: null } } };
+        }
+      }
+    }
+    if (unread) return no("not-loaded", `not every file of the project was read; cannot tell whether ${a.from.guid} from ${a.from.file} is already in it`);
     const folder = childOf(outer, "imports"), path = childOf(folder, `${a.from.guid}${MODEL_SUFFIX}`);
     const there = await this._w.listFolder(folder);
-    if (there.files.includes(path)) return no("guid-taken", `${path} is already in the home`);
+    if (there.files.includes(path)) return no("guid-taken", `${path} is already in the home and does not carry ${a.from.guid} from ${a.from.file}`);
     const sl = await slice(src.value, [a.from.guid], new Map(), this._mint);
     if (!sl.ok) return sl;
     // 新文件在内存里编好：它的地址从项目根算起（它就在根下的 imports/ 里）
@@ -470,6 +531,8 @@ export class Take {
     const s = nf.doc.begin({ name: "port" });
     const ext = this._externalFile(s, nf, writeAddress({ file: path, base: outer, kind: "project-root", roots: [outer], complete: true }, a.from.file));
     nf.replaceEmbed(s, ext, sl.value.content);
+    // 摆在它自己的货架上（定稿 3.6）
+    nf.table(COMMON_BLOCK, "shelf_item").addRow(s, { entity: nf.table(COMMON_BLOCK, "entity").addRow(s, { guid: this._mint(), absent: 0 }), kind: k, target: nf.table(COMMON_BLOCK, "entity").rowOf(sl.value.local.get(a.from.guid)!), order: 0 });
     s.commit();
     const parts: Uint8Array[] = [];
     await nf.save({ sink: { write: (c: Uint8Array) => { parts.push(c.slice()); return Promise.resolve(); } }, workbench: new Map() });
@@ -483,7 +546,8 @@ export class Take {
    * 口岸第二步：把新文件放进家（家的 put）。家不放 = 拒 not-placed（detail = 家回的为什么）；家抛的原样抛。
    * 放成了再在一步里 take(step, plan.link)：这边链接它。只写新文件和手上这一份，别的文件一个字节不动。
    */
-  async placePort(plan: { readonly path: HomePath; readonly bytes: Uint8Array }): Promise<Outcome<void>> {
+  async placePort(plan: { readonly path: HomePath; readonly bytes: Uint8Array | null }): Promise<Outcome<void>> {
+    if (plan.bytes === null) return { ok: true, value: undefined };   // 项目里已经有那一份：不放
     const r = await this._w.place(plan.path, plan.bytes);
     if (!r.ok) return { ok: false, refusal: { code: "not-placed", message: `the home did not take ${plan.path} (${r.why}${r.detail ? `: ${r.detail}` : ""})`, detail: r } };
     return { ok: true, value: undefined };
@@ -583,6 +647,15 @@ export class Take {
 
 // ───────────── 来历行 ─────────────
 
+/** 照行写进 common：挂在 guid 名下，引用栏照 GUID 找这边的行（prepare 已经查过都在）。 */
+function writeOwnRows(step: Step, f: ProjectFile, guid: string, rows: readonly OwnRow[]): void {
+  const C = f.doc.block(COMMON_BLOCK)!, CE = C.tables.get("entity")!, e = CE.rowOf(guid);
+  for (const x of rows) {
+    const refs: Record<string, number> = {};
+    for (const [c, g] of Object.entries(x.refs)) refs[c] = CE.rowOf(g);
+    C.tables.get(x.table)!.addRow(step, { ...x.cells, ...refs, entity: e });
+  }
+}
 function findExternalFile(f: ProjectFile, written: string): string | null {
   const X = f.table(COMMON_BLOCK, "external_file"), E = f.table(COMMON_BLOCK, "entity");
   for (let r = 0; r < X.end; r++) if (X.alive(r) && X.text("path", r) === written) return E.guid(X.col("entity")[r]);
@@ -626,7 +699,8 @@ function embeddedFrom(f: ProjectFile, ext: string): Map<string, string> {
 // ───────────── 切一片（嵌入的内容）─────────────
 
 /** 嵌入的东西的定义、材质、贴图、UV 这几样在口岸块里不写的表（换成口岸自己的写法）。 */
-const NOT_IN_PORT: ReadonlySet<string> = new Set(["lives_in", "part_block", "shelf", "imports", "external_file", "embed_block"]);
+// 不随东西走的：那份文件自己的安排（场景那一行、住在哪、货架、来历）——定义第 3 条；edited by Claude Opus 5.5 2026-11-19
+const NOT_IN_PORT: ReadonlySet<string> = new Set(["lives_in", "part_block", "scene", "shelf", "shelf_item", "shelf_folder", "imports", "external_file", "embed_block"]);
 const PORT_OK: ReadonlySet<string> = new Set<string>(EMBED_TABLES);
 
 /**
@@ -667,7 +741,7 @@ async function slice(src: ProjectFile, roots: readonly string[], keep: ReadonlyM
         if (!PT.alive(r) || PE.guid(pin[r]) !== g) continue;
         rows.push(r);
         for (const h of hooked(P, pe[r])) {
-          if (h.table === "in_layer") return no("contract", `a part of ${g} is on a layer; layers are not carried by embedding`);
+          if (h.table === "in_layer") continue;   // 层是那份文件自己的分类（契约第十一节第 18 条：跨文件只认「这东西是什么」那一类栏）：不带、不拒
           const T = P.tables.get(h.table)!;
           for (const c of T.columns) if (c.ref !== undefined && c.name !== "entity" && !(c.optional && T.has(c.name)[h.row] !== 1)) {
             const x = T.col(c.name)[h.row];
@@ -705,7 +779,7 @@ async function slice(src: ProjectFile, roots: readonly string[], keep: ReadonlyM
       if (parts) {
         const p = defaultBlockPath("parts", L(g), "safetensors", "imports");
         t("part_block").addRow(s, { entity: ref(L(g)), file: p });
-        files.set(p, partsBlockBytes(parts.block, parts.rows, L, mint));
+        files.set(p, partsBlockBytes(parts.block, parts.rows, L));
       }
     }
   });
@@ -718,16 +792,20 @@ async function slice(src: ProjectFile, roots: readonly string[], keep: ReadonlyM
   return { ok: true, value: { local, content: { items, block: port, files } } };
 }
 
-/** 一个定义的部件（那一块里 in = 它的那几行）抄成一块新的部件块：部件换新 GUID，in / of 换成这边的。 */
-function partsBlockBytes(P: Block | null, rows: readonly number[], L: (g: string) => string, mint: () => string): Uint8Array {
+/**
+ * 一个定义的部件（那一块里 in = 它的那几行）抄成一块新的部件块：in / of 换成这边的；部件的 GUID 照那边的（定义第 2 条：部件不在来历表里，
+ * 换拿法、重切都不换身份）。层那一行不带（同上）。edited by Claude Opus 5.5 2026-11-19
+ */
+function partsBlockBytes(P: Block | null, rows: readonly number[], L: (g: string) => string): Uint8Array {
   return buildBlock("parts", "parts:new", (t, s, ref) => {
     if (!P) return;
     const PE = P.tables.get("entity")!, PT = P.tables.get("part")!;
     for (const r of rows) {
       const e = PT.col("entity")[r];
-      const me = ref(mint());
+      const me = ref(PE.guid(e));
       t("entity").set(s, "absent", me, 0);
       for (const h of hooked(P, e)) {
+        if (h.table === "in_layer") continue;
         const T = P.tables.get(h.table)!;
         const cells = rawCells(T, h.row, (x) => (x === e ? me : ref(L(PE.guid(x)))));
         t(h.table).addRow(s, { ...cells, entity: me });

@@ -25,7 +25,7 @@
 //   谁就把「开机秒开」变回「开机等一次 Graph」。登录落地后的新鲜度由 session.refreshOpenDoc（pullIfClean，trustHints:false）后台补。
 import { createStore, createOneDriveProvider, createFolderProvider, requestStoragePersistence, isCached, isDirty, scanAppNamespace, DEFAULT_GRAPH_TIMEOUTS } from "@internal/store";
 import type { Store, RawFile, DocKind, GraphTransportOptions, Collection } from "@internal/store";
-import { APP_ID, AUTHORITY, CLIENT_ID, DOC_EXT, HIDDEN_NAME_RE, LEGACY_DOC_EXT, MSAL_URL, SCOPES } from "./config.ts";
+import { APP_ID, AUTHORITY, CLIENT_ID, DOC_EXT, HIDDEN_NAME_RE, LEGACY_DOC_EXT, MSAL_URL, PROJECT_EXT, SCOPES } from "./config.ts";
 import { storeUI } from "./store-ui.ts";
 import { appEncryption } from "./encryption.ts";
 import { getPassword } from "./crypto-state.ts";   // 口令接缝：store 非交互取（解锁循环在 app/unlock.ts，busy 外）
@@ -36,7 +36,8 @@ import { NotLandedError, type HomeMovePorts, type VerifiedWritePorts, type Verif
 
 /** 文档种类表（store 0.16）：同一种文档两种拼法（库：「几行可以是同一个 kind」）——.catsup（2026-10-28 起新文档都写它，账本 UX39）+ 老的 .glb 工程（永远照开、不改名）。
  *  kind 标签沿用 "glb"（缩略图 kinds / 名册都认这个词，换标签没好处）。裸文件不是 zip。图库包据它认文档 / 切主干 / 改名只编辑主干（后缀保留）。 */
-export const DOC_KINDS: readonly DocKind[] = [{ kind: "glb", suffix: DOC_EXT, container: "raw" }, { kind: "glb", suffix: LEGACY_DOC_EXT, container: "raw" }];
+// .catsupproject 一行照 .catsup 那一行写（user 11-19 批；edited by Claude Opus 5.5 2026-11-19）
+export const DOC_KINDS: readonly DocKind[] = [{ kind: "glb", suffix: DOC_EXT, container: "raw" }, { kind: "glb", suffix: LEGACY_DOC_EXT, container: "raw" }, { kind: "glb", suffix: PROJECT_EXT, container: "raw" }];
 
 // Graph 传输层三个显式开关（store 0.17.2 默认全关 = 行为变更默认关、消费方显式开；WeebPaint v0.14.39 user 10-21「没问题」开了同三个；CatsUp 的取舍 = 迁库 doc §4）：
 //   timeouts：每个 Graph 请求带超时（meta 30 s / 一块 120 s / byte-range 60 s / 整文件 15 min）。iPad 锁屏后在途 fetch 常常永远挂着；

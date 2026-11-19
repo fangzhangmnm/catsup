@@ -15,6 +15,9 @@ export const SITE_URL = "https://catsup.weebpaint.com";
 export const DOC_EXT = ".catsup";
 /** 老工程文件的后缀（≤ v0.16.7 写的 .glb 工程）：永远照开、不改名（改叫法不迁移旧数据）；认工程靠内容（CATSUP_document），不靠后缀。 */
 export const LEGACY_DOC_EXT = ".glb";
+/** 项目文件的后缀（契约第十一节第 6 条；和 lib/definition-graph/address.ts 的 PROJECT_SUFFIX 同一个字）：文件夹里有它 = 这个文件夹是项目根。
+ *  只进云库的文档种类表（user 11-19 批了这一行）；不进 DOC_EXTS（打开 / 另存认的是模型）。edited by Claude Opus 5.5 2026-11-19 */
+export const PROJECT_EXT = ".catsupproject";
 /** 认得的工程后缀（新的在前）。 */
 export const DOC_EXTS: readonly string[] = [DOC_EXT, LEGACY_DOC_EXT];
 /** 图库里不当文档、也不当杂物显示的名字：写入方半成品。 */

@@ -199,7 +199,8 @@ export class World {
   async place(path: HomePath, bytes: Uint8Array): Promise<Placed> {
     if (!this._o.home.put) return { ok: false, why: "read-only" };
     const r = await this._o.home.put(path, bytes);
-    if (r.ok) this._lists.delete(folderOf(path));
+    // 放成了：它所在的文件夹、以及往上每一层都重新列（新文件可能带出一个新的子文件夹，上一层的列表里还没有它）。edited by Claude Opus 5.5 2026-11-19
+    if (r.ok) for (let d: HomePath = folderOf(path); ; d = folderOf(d)) { this._lists.delete(d); if (d === "") break; }
     return r;
   }
   /** 一份空的新工程文件，选项和这个世界读文件用的一样（口岸、提出去在内存里先编好）。 */
