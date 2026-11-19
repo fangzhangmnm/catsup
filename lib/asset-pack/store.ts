@@ -97,6 +97,8 @@ export function geometryProblem(columns: ReadonlyMap<string, Tensor>, meta: Reco
   for (const [n, t] of columns) {
     const k = kindOf(n);
     if (!k) return `column ${n} has no kind (name is <kind>.<column>)`;
+    // 名字多于两段的（<种类>.<列>.<部分>，比如文字列的 .bytes）是一列的一部分，不是一列：不按图元个数核长度（定义没写到，见施工记录）
+    if (n.indexOf(".") !== n.lastIndexOf(".")) continue;
     const l = t.shape[0] ?? 0;
     if (len.has(k) && len.get(k) !== l) return `kind ${k}: column ${n} has ${l} rows, another column has ${len.get(k)}`;
     len.set(k, l);
