@@ -13,6 +13,7 @@
 //   「只问一栏」的栏建的时候就做成查表（不再每问一次线性找表名、栏名）；段里按栏排好的，过了那一栏就停。
 // 补二（施工单第二十九节；edited by Claude Opus 5.5 2026-11-18）：只问一栏二分到那一栏的起点（被几千行指着的行，从段头走 = 每问几千步）；
 //   没有 = 共用的空数组。身份（GUID 表）和反查两半各自问到才建：checkBlock 开头只问重了的身份，不为它建反查。
+// 9.12 第 3 段（施工单第三十三节 QE-9；edited by Claude Opus 5.5 2026-11-18）：加 referrerIn（只要行号最小的那一行，不新开数组）。
 // 本文件不 import lib/undo-tables（只读的路，守卫 test/file-format-guard.test.ts ⑤）。
 
 import type { PlainTable } from "./table-arrays.ts";
@@ -36,6 +37,8 @@ export interface FrozenIndex {
   readonly duplicates: readonly { readonly guid: string; readonly rows: readonly number[] }[];
   referrers(row: number): readonly RefGroup[];
   referrersIn(row: number, table: string, column: string): readonly number[];
+  /** 只问一栏、只要一行：指着这一行的、行号最小的那一行；没有 = -1（施工单第三十三节 QE-9；和 lib/undo-tables Table.referrerIn 答得一样）。 */
+  referrerIn(row: number, table: string, column: string): number;
   /** 规模：反查的两个数组 + 段起点占多少字节、GUID 表多少条（量内存用）。 */
   readonly stats: { readonly refCells: number; readonly refBytes: number; readonly guids: number };
 }
@@ -90,6 +93,16 @@ function build(dec: DecodedTables): FrozenIndex {
       const out = new Array<number>(j - lo);
       for (let i = lo; i < j; i++) out[i - lo] = rowOf[i];
       return out;
+    },
+    referrerIn(row, table, column) {
+      const { srcIndex, start, colOf, rowOf } = refs();
+      const si = srcIndex(table, column);
+      if (si < 0 || !(row >= 0 && row < n)) return -1;
+      // 段里同一栏的行从小到大填进去：这一栏的第一个就是最小的
+      let lo = start[row], hi = start[row + 1];
+      const end = hi;
+      while (lo < hi) { const m = (lo + hi) >>> 1; if (colOf[m] < si) lo = m + 1; else hi = m; }
+      return lo < end && colOf[lo] === si ? rowOf[lo] : -1;
     },
     get stats() {
       const { start, colOf, rowOf } = refs(), { gmap, gdup } = guids();

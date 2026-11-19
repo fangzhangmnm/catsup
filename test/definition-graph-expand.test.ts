@@ -10,63 +10,7 @@ import { type Step, type Table } from "../lib/undo-tables/index.ts";
 import { COLLAPSED, CYCLE, Expansion, FileGraph, LOCKED, OVER_BUDGET, PLACEHOLDER, VISIBLE, type DefIndex, type Handle, type HomePath } from "../lib/definition-graph/index.ts";
 import { addEntity, addPart, guidSeq, makeGeometryBlock, openBytes, opts, partsBlock, rowOf, sample, saveBytes } from "./file-format/kit.ts";
 import { naiveExpand, type NaiveOut } from "./definition-graph/naive.ts";
-
-const HOME = "test.catsup" as HomePath;
-const BIG = 1 << 22;
-function graph(c: ProjectFile, maxUses?: number): FileGraph { return new FileGraph(c.doc, HOME, maxUses === undefined ? {} : { maxUses }); }
-function step(c: ProjectFile, name: string, fn: (s: Step) => void): void { const s = c.doc.begin({ name }); fn(s); s.commit(); }
-/** 一步开着、fn 写完不落定就读（坏文件、绕圈这些落定会拒的样子），读完取消。 */
-function midStep<T>(c: ProjectFile, fn: (s: Step) => void, read: () => T): T {
-  const s = c.doc.begin({ name: "mid" });
-  try { fn(s); return read(); } finally { s.cancel(); }
-}
-const pathOf = (x: Expansion, r: number): string => x.path(r).join("/");
-/** 路径 → 行。 */
-function byPath(x: Expansion): Map<string, number> {
-  const m = new Map<string, number>();
-  for (let r = 0; r < x.rows; r++) if (x.def[r] >= 0) m.set(pathOf(x, r), r);
-  return m;
-}
-/** 和笨办法按路径对：交回不一样的地方（空 = 一样）。 */
-function diff(x: Expansion, n: NaiveOut): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (let r = 0; r < x.rows; r++) {
-    if (x.def[r] < 0) continue;
-    const p = pathOf(x, r), o = n.objects.get(p);
-    if (!o) { out.push(`extra object at "${p}"`); continue; }
-    seen.add(p);
-    const g = x.definition(x.def[r] as DefIndex).where.guid;
-    if (g !== o.def) out.push(`"${p}": def ${g} vs ${o.def}`);
-    for (let k = 0; k < 12; k++) if (!Object.is(x.matrix[r * 12 + k], o.world[k])) { out.push(`"${p}": matrix[${k}] ${x.matrix[r * 12 + k]} vs ${o.world[k]}`); break; }
-    const f = x.flags[r] & (VISIBLE | LOCKED | CYCLE | PLACEHOLDER);
-    if (f !== o.flags) out.push(`"${p}": flags ${f} vs ${o.flags}`);
-    if (x.layer[r] !== o.layer) out.push(`"${p}": layer ${x.layer[r]} vs ${o.layer}`);
-  }
-  for (const p of n.objects.keys()) if (!seen.has(p)) out.push(`missing object at "${p}"`);
-  return out;
-}
-/** max：对拍时给的上限要大过正确答案（不起作用）；绕圈的、随机的给一个兜底的数，算法要是绕不出来就撞上限、和笨办法对不上，不会把内存吃满。 */
-function same(c: ProjectFile, root: string, msg: string, g = graph(c), max = BIG): Expansion {
-  const x = g.expand(root, { maxObjects: max });
-  const n = naiveExpand(c, root);
-  assert(!n.truncated, `${msg}: naive truncated`);
-  eq(diff(x, n).slice(0, 8).join("\n"), "", msg);
-  eq(x.live, n.objects.size, `${msg}: live`);
-  return x;
-}
-/** common 里这一层在 layer 表里行号最小的那一行。 */
-function layerRow(c: ProjectFile, guid: string): number {
-  const t = c.table("common", "layer"), e = rowOf(c, "common", guid), ent = t.col("entity");
-  for (let r = 0; r < t.end; r++) if (t.alive(r) && ent[r] === e) return r;
-  return -1;
-}
-/** 这块这张表里 entity = e 的活着的行（从小到大）。 */
-function rowsFor(t: Table, e: number): number[] {
-  const out: number[] = [], ent = t.col("entity");
-  for (let r = 0; r < t.end; r++) if (t.alive(r) && ent[r] === e) out.push(r);
-  return out;
-}
+import { BIG, HOME, byPath, diff, graph, layerRow, midStep, pathOf, rowsFor, same, step } from "./definition-graph/compare.ts";
 
 describe("定义图 · 整份展开（9.12 第 2 段）", () => {
   it("样本的两个场景和笨办法按路径一样（矩阵逐位、旗子、层）；根没有路径", () => {

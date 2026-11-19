@@ -1393,6 +1393,7 @@ class LiveView implements BlockView {
   duplicateGuids() { return this._t("entity").duplicateGuids(); }
   referrers(r: number) { return this._t("entity").referrers(r); }
   referrersIn(r: number, tb: string, c: string) { return this._t("entity").referrersIn(r, tb, c); }
+  referrerIn(r: number, tb: string, c: string) { return this._t("entity").referrerIn(r, tb, c); }
   under(r: number) { return underOf(this._t("entity").referrers(r)); }
   size(n: string): number { return this._t(n).end; }
   rows(n: string): readonly number[] {

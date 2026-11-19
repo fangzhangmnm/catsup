@@ -30,7 +30,11 @@ function answers(v: BlockView, refCols: readonly (readonly [string, string])[]):
   const n = v.size("entity"), out: string[] = [];
   for (let r = -1; r < n + 2; r++) {
     const parts = [`#${r} referrers ${JSON.stringify(v.referrers(r))}`, `under ${JSON.stringify(v.under(r))}`];
-    for (const [t, c] of refCols) parts.push(`${t}.${c} ${JSON.stringify(v.referrersIn(r, t, c))}`);
+    for (const [t, c] of refCols) {
+      const all = v.referrersIn(r, t, c), one = v.referrerIn(r, t, c);
+      if (one !== (all.length ? all[0] : -1)) throw new Error(`row ${r} ${t}.${c}: referrerIn = ${one}, referrersIn = ${JSON.stringify(all)}`);
+      parts.push(`${t}.${c} ${JSON.stringify(all)} first ${one}`);
+    }
     out.push(parts.join(" | "));
   }
   for (const r of v.rows("entity")) out.push(`rowOf ${v.guid(r)} = ${v.rowOf(v.guid(r))}`);
@@ -98,6 +102,8 @@ describe("数据层 lib/file-format · 三问两条路答得一样（第二十�
     const v = decodedView(dec);
     const bad = (fn: () => unknown, re: RegExp, what: string) => { try { fn(); } catch (e) { assert(re.test((e as Error).message), `${what}: ${(e as Error).message}`); return; } throw new Error(`${what}: did not throw`); };
     bad(() => v.referrersIn(0, "nope", "entity"), /has no table nope/, "no table");
+    bad(() => v.referrerIn(0, "nope", "entity"), /has no table nope/, "no table (referrerIn)");
+    bad(() => v.referrerIn(0, "name", "text"), /does not point at entity/, "not a ref (referrerIn)");
     bad(() => v.referrersIn(0, "name", "nope"), /has no column nope/, "no column");
     bad(() => v.referrersIn(0, "name", "text"), /does not point at entity/, "not a ref");
     // 改一份头：common 的第 1 行写成第 0 行的 GUID（文件本身的毛病）

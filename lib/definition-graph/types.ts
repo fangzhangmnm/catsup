@@ -49,3 +49,31 @@ export interface DefinitionInfo {
  * 往下传的时候，那个 GUID 不在 common 里 = 当没写（跟上一级）；在 common 里但不是一层 = 一直开着。
  */
 export interface PartInfo { readonly where: Where; readonly layer: Where | null; readonly hidden: boolean; readonly locked: boolean }
+
+/**
+ * sync() 交回的（提案 9.1；9.12 第 3 段，created by Claude Opus 5.5 2026-11-18）。四个成片的数组是复用的、到下一次 sync() 前有效：
+ * 从上一次 sync()（或展开刚建好）到现在，按行比出来的差。一行在一次里只进每张表一次；先放掉又拿来用的行，removed 和 added 里都有（先看 removed）。
+ * moved / restyled 不列 added 里的行。expandChildren / collapse 改的也算在下一次 sync() 里。
+ */
+export interface SyncResult {
+  readonly added: Int32Array;
+  readonly removed: Int32Array;
+  /** 世界矩阵变了（逐个数比，Object.is）。 */
+  readonly moved: Int32Array;
+  /** flags、传下来的层或摆的定义变了（摆的定义变了行号不变；这一条是这一段的读法，报统筹）。 */
+  readonly restyled: Int32Array;
+  /** 上一次 sync() 之后有人 compact() 过：上面四个是空的，整张单子重读。 */
+  readonly renumbered: boolean;
+  readonly stats: SyncStats;
+}
+export interface SyncStats {
+  /** 收进来的格的标记：新格、没了的格、别的变了的格（换主人的格算一个没了加一个新的）。 */
+  readonly slotsAdded: number; readonly slotsRemoved: number; readonly slotsChanged: number;
+  readonly objectsAdded: number; readonly objectsRemoved: number; readonly objectsMoved: number; readonly objectsRestyled: number;
+  /** 这一次拉了开着的那一步（9.4 末）。 */
+  readonly pulledOpen: boolean;
+  /** 上一次 sync() 之后图问了几次索引（referrerIn、referrersIn、rowOf；收单子的时候问的也算）。一步挪一万个部件时应是 0。 */
+  readonly lookups: number;
+  /** 上一次 sync() 之后数组按倍数长了几次（层池、定义表、单子、标记、交回的数组）。 */
+  readonly grown: number;
+}

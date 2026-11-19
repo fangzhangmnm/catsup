@@ -16,11 +16,32 @@ export class FileLayers implements LayerSwitch {
   /** common 的 entity 行 → layer 表的行（行号最小的那一行；没有 = -1）。 */
   private _rowOf: Int32Array = new Int32Array(0);
   private _watchers: ((layer: number) => void)[] = [];
+  /** 上一次 apply 时每个 common 的 entity 行开没开（1 = 开）。 */
+  private _snap: Uint8Array = new Uint8Array(0);
   constructor(common: Block) {
     this._t = common.tables.get("layer") ?? null;
     this.rebuild();
+    this._snap = this._onAll();
   }
-  /** 整张表重扫一遍（层很少；第 3 段起按变动清单改，这里留给整份重来）。 */
+  /**
+   * common 的 layer 表或 entity 表变了之后（图收单子时调；9.12 第 3 段）：整张重扫，和上一次比，开关变了的层逐个告诉 watch 的人。
+   * 花的时间跟着 common 的行数（这种步少见）。created by Claude Opus 5.5 2026-11-18
+   */
+  apply(): void {
+    this.rebuild();
+    const cur = this._onAll(), prev = this._snap, n = Math.max(cur.length, prev.length);
+    this._snap = cur;
+    for (let L = 0; L < n; L++) {
+      const a = L < prev.length ? prev[L] : 1, b = L < cur.length ? cur[L] : 1;
+      if (a !== b) for (const w of this._watchers.slice()) w(L);
+    }
+  }
+  private _onAll(): Uint8Array {
+    const n = this._rowOf.length, out = new Uint8Array(n);
+    for (let L = 0; L < n; L++) out[L] = this.on(L) ? 1 : 0;
+    return out;
+  }
+  /** 整张表重扫一遍（层很少）。 */
   rebuild(): void {
     const t = this._t;
     const ent = t ? t.block.tables.get("entity") : undefined;

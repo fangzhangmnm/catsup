@@ -490,6 +490,28 @@ export class Table {
     for (let g = head[row]; g >= 0; g = pool[g * 4 + 3]) if (pool[g * 4] === c.ixId) return this._ixRows(c, g);
     return [];
   }
+  /**
+   * 第三问只问一栏、只要一行：本块 table.column 里指着这一行的、行号最小的那一行；没有 = -1（施工单第三十三节 QE-9）。
+   * 答案只跟表现在的样子有关（和冻结索引答得一样）。不新开数组；代价 = 这一组有几行。不是这样的一栏 = 抛。created by Claude Opus 5.5 2026-11-18
+   */
+  referrerIn(row: number, table: string, column: string): number {
+    const src = this.block.tables.get(table);
+    if (!src) throw new Error(`block ${this.block.id} has no table ${String(table)}`);
+    const c = src._byName.get(column);
+    if (!c) throw new Error(`table ${table} has no column ${String(column)}`);
+    if (!c.isRef || c.target !== this) throw new Error(`table ${table} column ${column} does not point at ${this.name}`);
+    const head = this._ixHead;
+    if (!head || !(row >= 0 && row < this._cap)) return -1;
+    const pool = this._ixPool!;
+    for (let g = head[row]; g >= 0; g = pool[g * 4 + 3]) {
+      if (pool[g * 4] !== c.ixId) continue;
+      const n = pool[g * 4 + 2], next = c.ixNext!;
+      let r = pool[g * 4 + 1], m = r;
+      for (let i = 1; i < n; i++) { r = next[r]; if (r < m) m = r; }
+      return n > 0 ? m : -1;
+    }
+    return -1;
+  }
   private _ixRows(c: Column, g: number): number[] {
     const pool = this._ixPool!, n = pool[g * 4 + 2], next = c.ixNext!, out = new Array<number>(n);
     let r = pool[g * 4 + 1];

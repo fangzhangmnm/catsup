@@ -20,6 +20,7 @@
 //   ⑦ 翻到一半出错：表一格没变、游标没动、改过没有没变
 // 第 3 集刀 2 第 ① 段（施工单第二十六节）加：自检里本来就整份比索引（笨办法从头数）；这里另外只用公开的读法对一遍三问：
 //   ⑧ 每张被指着的表的每一行：referrers / referrersIn = 用 col / has / alive 从头算的（表照声明、栏照列的先后、行号从小到大），各组加起来 = refCount；
+//      每一栏的 referrerIn = 那一组最小的一行，没有 = -1（第三十三节 QE-9）；
 //      带 GUID 的表：活着的每一行 rowOf(它的 GUID) = 它自己，表里没有的 GUID = -1。edited by Claude Opus 5.5 2026-11-18
 
 import { CommitRefusedError, DuplicateGuidError, StepFlipError, type ColumnDecl, type Doc, type Table } from "../lib/undo-tables/index.ts";
@@ -329,9 +330,11 @@ function indexOracle(d: Doc): string | null {
     for (const t of p.tables.values()) {
       // 从头算：谁指着 t 的哪一行（表照声明、栏照列的先后、行号从小到大——照这个次序走就是排好的）
       const want = new Map<number, { table: string; column: string; rows: number[] }[]>();
+      const srcCols: [string, string][] = [];
       let top = t.end;
       for (const s of p.tables.values()) for (const c of s.columns) {
         if (c.ref !== t.name) continue;
+        srcCols.push([s.name, c.name]);
         const v = s.col(c.name), has = c.optional ? s.has(c.name) : null;
         for (let r = 0; r < s.end; r++) {
           if (!s.alive(r) || (has && has[r] !== 1)) continue;
@@ -355,6 +358,11 @@ function indexOracle(d: Doc): string | null {
           if (one !== JSON.stringify(g.rows)) return `${p.id}/${t.name} row ${r}: referrersIn(${g.table}.${g.column}) = ${one}, referrers says ${JSON.stringify(g.rows)}`;
         }
         if (sum !== t.refCount(r)) return `${p.id}/${t.name} row ${r}: referrers add up to ${sum}, refCount = ${t.refCount(r)}`;
+        // 只要一行（第三十三节 QE-9）：每一栏都问，没人指着 = -1（edited by Claude Opus 5.5 2026-11-18）
+        for (const [st, sc] of srcCols) {
+          const g = got.find((x) => x.table === st && x.column === sc), one = t.referrerIn(r, st, sc), w1 = g ? g.rows[0] : -1;
+          if (one !== w1) return `${p.id}/${t.name} row ${r}: referrerIn(${st}.${sc}) = ${one}, smallest from referrers = ${w1}`;
+        }
       }
       if (t.decl.guid) {
         const seen = new Map<string, number>();

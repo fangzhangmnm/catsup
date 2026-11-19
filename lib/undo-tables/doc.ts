@@ -206,6 +206,10 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** @internal 索引的一段（见文件头）。 */ _ixEpoch = 1;
   /** 这一段索引动过的表。 */
   private _ixTables: Table[] = [];
+  /** 写过几次（只增；9.12 第 3 段）。 */
+  private _writes = 0;
+  /** 装载过几块（只增；9.12 第 3 段）。 */
+  private _loads = 0;
 
   constructor(opts: DocOptions) {
     this._devChecks = !!opts.devChecks;
@@ -324,6 +328,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     return p;
   }
   private _loadIn(p: Block): void {
+    this._loads++;
     p._live = true;
     this._blocks.set(p.id, p);
     if (this._devChecks) for (const t of p.tables.values()) this._shadowTable(t);
@@ -332,11 +337,13 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
 
   // 这一代加进来 / 拿掉的块：同一代里加了又拿掉的不留痕迹。
   private _came(p: Block): void {
+    this._writes++;
     this._attach(p);
     this._genCame.add(p);
     if (p.kind !== WORKBENCH_KIND) this._docTouchedGen = this._gen;
   }
   private _gone(p: Block): void {
+    this._writes++;
     this._detach(p);
     if (p.kind !== WORKBENCH_KIND) this._docTouchedGen = this._gen;
     if (this._genCame.has(p)) this._genCame.delete(p);
@@ -367,6 +374,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
 
   /** @internal 表写过一列（c = null：只是列的名单变了）。这一代第一次碰的记进名单、记下开始时的记号。 */
   _dirty(t: Table, c: Column | null): void {
+    this._writes++;
     const g = this._gen;
     if (c) {
       if (c.listGen !== g) { c.listGen = g; c.segTok = c.tok; this._segCols.push({ t, c }); }
@@ -395,6 +403,30 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     if (locked && this._open && this._docTouchedGen === this._gen) throw new Error(`cannot lock: the open step (${this._open.command.name}) has written the workpiece; commit or cancel it first`);
     this._locked = locked;
   }
+  /**
+   * 写过几次（只增）：表上每一次写（写格、成批写、加行删行、加列删列、拿成批改的视图）和一步里加、拿掉一块各 +1。
+   * 经成批改的视图写的格数不出来（视图交出去的是裸数组）：所以这一段里还有能写的视图时，每问一次都 +1（当成变了），视图失效之后照常。
+   * 读的人看它没变，就不用再拉 openChanges()（提案 9.4 末；9.12 第 3 段，created by Claude Opus 5.5 2026-11-18）。
+   */
+  get writeCount(): number {
+    const v = this._touches;
+    for (let i = v.length - 1; i >= 0; i--) if (v[i].valid) { this._writes++; break; }
+    return this._writes;
+  }
+  /**
+   * 装载过几块（只增）。装载不是一步、不发布清单（loadBlock 的说明），跟着表的人看它变了，就去 blocks 里找新来的块（9.12 第 3 段，created by Claude Opus 5.5 2026-11-18）。
+   */
+  get loadCount(): number { return this._loads; }
+  /**
+   * 一步开着时，这一段（开步或上一次退回之后）到现在的清单，why = "open"；不发布、不清记录、不动记号。没有开着的步 = null。
+   * 和退回、落定时算清单的是同一段代码。only 给了 = 只算它点头的表（tables、referrers 都按被算的那张表筛；整块进出照列）：
+   * 读的人只看几张表时（展开只看存部件的块和 common 的几张），一步里写别的表（比如雕一份几何）不为它算清单，
+   * 花的时间跟着这一段碰过几张表走，不跟着写了多少格（施工单第三十三节 QE-7）。created by Claude Opus 5.5 2026-11-18
+   */
+  openChanges(only?: (t: Table) => boolean): Changes | null {
+    if (!this._open) return null;
+    return this._segmentChanges("open", false, only);
+  }
   /** 每次发布都发（落定、取消、退回、撤销、重做）。返回 = 不再听。 */
   onChanges(cb: (c: Changes) => void): () => void {
     this._listeners.push(cb);
@@ -403,19 +435,20 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   private _publish(c: Changes): void { for (const l of this._listeners.slice()) l(c); }
 
   /** 这一段（开一步或上一次退回之后，到现在）的清单：旧值 = 这一代的日志。reverse = 退回、取消（先算、再对调回去）。 */
-  private _segmentChanges(why: Changes["why"], reverse: boolean): Changes {
+  private _segmentChanges(why: Changes["why"], reverse: boolean, only?: (t: Table) => boolean): Changes {
     const g = this._gen;
     const added = [...this._genCame], removed = [...this._genGone];
     const tables = new Map<Table, TableChanges>();
     for (const t of this._tablesThisGen()) {
       if (!t.block._live || this._genCame.has(t.block)) continue;
+      if (only && !only(t)) continue;
       const olds: OldCells[] = [];
       for (const c of t._touchedCols) if (c.logGen === g && c.logLen) olds.push(logOf(c));
       const tc = tableChanges(t, olds, t._structGen === g ? t._colsAtGenStart : null, reverse);
       if (tc) tables.set(t, tc);
     }
     // 退回、取消在对调回去之前算：这时的记录是这一段往前写的那些，旧的、新的两头都在，翻过来还是这些（第三十二节）
-    return { why, tables, blocksAdded: reverse ? removed : added, blocksRemoved: reverse ? added : removed, referrers: this._referrerChanges(this._genCame), tokens: [], docToken: null };
+    return { why, tables, blocksAdded: reverse ? removed : added, blocksRemoved: reverse ? added : removed, referrers: this._referrerChanges(this._genCame, only), tokens: [], docToken: null };
   }
 
   /** 退回、取消：这一段碰过的记号全换回开始时的。 */
@@ -501,10 +534,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** @internal 这一段第一次动这张表的索引（表自己按段去重）。 */ _noteIx(t: Table): void { this._ixTables.push(t); }
   private _newIxEpoch(): void { for (const t of this._ixTables) t._ixRelease(); this._ixEpoch++; this._ixTables = []; }
   /** 这一段索引的记录收成清单里的 referrers（施工单第三十二节、提案 9.5）：按被指着的表分；整块进出的块（没接着的、这一段才来的）不列。代价 = 这一段碰过的引用格。 */
-  private _referrerChanges(came: ReadonlySet<Block>): Map<Table, ReferrerChanges> {
+  private _referrerChanges(came: ReadonlySet<Block>, only?: (t: Table) => boolean): Map<Table, ReferrerChanges> {
     const out = new Map<Table, ReferrerChanges>();
     for (const t of this._ixTables) {
       if (!t.block._live || came.has(t.block)) continue;
+      if (only && !only(t)) continue;
       const rc = t._ixSegment();
       if (rc) out.set(t, rc);
     }

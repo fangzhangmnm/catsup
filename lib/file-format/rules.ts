@@ -82,6 +82,8 @@ export interface BlockView {
   referrers(row: number): readonly RefGroup[];
   /** 第三问只问一栏：table.column 里指着这一行的行，从小到大。没有这张表 / 这一栏、这一栏不指着 entity = 抛。 */
   referrersIn(row: number, table: string, column: string): readonly number[];
+  /** 只问一栏、只要一行：table.column 里指着这一行的、行号最小的那一行；没有 = -1（施工单第三十三节 QE-9）。抛的情形同 referrersIn。 */
+  referrerIn(row: number, table: string, column: string): number;
   /** 第二问：这一行名下有什么 = underOf(referrers(row))。 */
   under(row: number): readonly RefGroup[];
   /**
@@ -120,6 +122,7 @@ function makeDecodedView(dec: DecodedTables): BlockView {
     rowOf: (g) => ix().rowOf(g),
     referrers: (r) => ix().referrers(r),
     referrersIn: (r, tb, col) => ix().referrersIn(r, tb, col),
+    referrerIn: (r, tb, col) => ix().referrerIn(r, tb, col),
     under: (r) => underOf(ix().referrers(r)),
     duplicateGuids: () => ix().duplicates,
   };

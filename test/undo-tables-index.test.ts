@@ -220,7 +220,9 @@ describe("lib/undo-tables · 索引 · 装载、一步里加带行的块", () =>
   };
   it("loadBlock：每一栏都接进索引，身份 → 行齐", () => {
     const d = new Doc({ devChecks: true });
+    const l0 = d.loadCount;
     const p = d.loadBlock("l", "x", DECLS, data(), "blk");
+    eq(d.loadCount, l0 + 1, "a load counts once (9.12 seg 3)");
     want(tables(p).E);
     clean(d, "loaded");
     // 装进来的块照常改、撤销
@@ -339,6 +341,99 @@ describe("lib/undo-tables · 落定前查拿到的变动清单（QI-3）、这�
     for (let i = 0; i < 20000; i++) PR.addRow(s, { entity: e0, v: i });
     s.cancel();
     eq(E._ixLog.length, 0, "cancel too");
+    clean(d, "after");
+  });
+});
+
+// 9.12 第 3 段（施工单第三十三节 QE-7 / QE-9；edited by Claude Opus 5.5 2026-11-18）
+describe("lib/undo-tables · 一步开着时拉清单（openChanges）、写过几次（writeCount）、只要一行（referrerIn）", () => {
+  const rowsOf = (ch: { tables: ReadonlyMap<Table, { rows: Int32Array; added: Int32Array }> }, t: Table): string => {
+    const tc = ch.tables.get(t);
+    return tc ? `${[...tc.rows].join()}/${[...tc.added].join()}` : "-";
+  };
+  it("没有开着的步 = null；开着的步：why = open，和随后落定发布的同一段；拉两次一样、不清记录", () => {
+    const { d, p, e: [, e1, e2] } = build("plain");
+    const { E, PR } = tables(p);
+    eq(d.openChanges(), null, "no open step");
+    const s = d.begin({ name: "drag" });
+    eq(d.openChanges()!.tables.size, 0, "nothing written yet");
+    PR.set(s, "v", 1, 9);
+    PR.set(s, "entity", 0, e1);
+    const o1 = d.openChanges()!, o2 = d.openChanges()!;
+    eq(o1.why, "open");
+    eq(rowsOf(o1, PR), "0,1/", "the rows written so far");
+    eq(rowsOf(o2, PR), rowsOf(o1, PR), "pulling twice gives the same");
+    const rc = o1.referrers.get(E)!;
+    eq([...rc.rows].sort().join(), [e1, e2].sort().join(), "both owners of the re-pointed row (it pointed at e2, now at e1)");
+    const c = s.commit();
+    eq(rowsOf(c, PR), "0,1/", "the commit publishes the same segment (openChanges cleared nothing)");
+    clean(d, "after");
+  });
+  it("退回之后只算退回之后写的；only 只算它点头的表（referrers 也按被指着的表筛）", () => {
+    const { d, p, e: [e0, e1] } = build("plain");
+    const { E, PR, L } = tables(p);
+    const s = d.begin({ name: "two" });
+    PR.set(s, "v", 0, 7);
+    s.rewind();
+    L.set(s, "to", 0, e1);
+    PR.set(s, "v", 2, 8);
+    const all = d.openChanges()!;
+    eq(rowsOf(all, PR), "2/", "only what was written after the rewind");
+    eq(rowsOf(all, L), "0/");
+    const onlyL = d.openChanges((t) => t === L)!;
+    eq(rowsOf(onlyL, PR), "-", "prop was not asked for");
+    eq(rowsOf(onlyL, L), "0/");
+    eq(onlyL.referrers.size, 0, "referrers are keyed by the pointed-at table (entity), which was not asked for");
+    const onlyE = d.openChanges((t) => t === E)!;
+    eq(onlyE.tables.size, 0, "entity itself was not written");
+    eq([...onlyE.referrers.get(E)!.rows].sort().join(), [e0, e1].sort().join(), "but who points at it changed");
+    s.cancel();
+    clean(d, "after");
+  });
+  it("writeCount：每一次写 +1，读、拉清单不加；还有能写的视图时每问一次都算变了（视图里写了什么看不见）；视图失效后回稳；加块 +1；loadCount 只跟装载", () => {
+    const { d, p } = build("plain");
+    const { PR } = tables(p);
+    const w0 = d.writeCount, l0 = d.loadCount;
+    const s = d.begin({ name: "w" });
+    eq(d.writeCount, w0, "opening a step is not a write");
+    PR.set(s, "v", 0, 1);
+    const w1 = d.writeCount;
+    assert(w1 > w0, "a set counts");
+    void PR.col("v")[0]; d.openChanges(); PR.referrers(0);
+    eq(d.writeCount, w1, "reads and pulls do not count");
+    const v = PR.touch(s, "v", [0, 1, 2]);
+    const w2 = d.writeCount;
+    assert(w2 > w1, "taking a view counts");
+    v.set(0, 5); v.set(1, 6); v.data[2] = 7;
+    assert(d.writeCount > w2, "while a view can still write, every read counts as changed");
+    eq(rowsOf(d.openChanges()!, PR), "0,1,2/", "and the pull sees what went through it");
+    s.commit();
+    const w3 = d.writeCount;
+    eq(d.writeCount, w3, "the view died with the step: reads are stable again");
+    const s2 = d.begin({ name: "add a block" });
+    eq(d.writeCount, w3, "a new step with no view yet");
+    d.addBlock(s2, "b2", "x", DECLS);
+    assert(d.writeCount > w3, "adding a block counts");
+    s2.commit();
+    eq(d.loadCount, l0, "steps never count as loads");
+    clean(d, "after");
+  });
+  it("referrerIn = 那一栏最小的一行；没有 = -1；不是指着它的栏 = 抛", () => {
+    const { d, p, e: [e0, e1, e2] } = build("shuffled");
+    const { E, PR } = tables(p);
+    eq(E.referrerIn(e0, "prop", "entity"), 1);
+    eq(E.referrerIn(e0, "entity", "parent"), e1);
+    eq(E.referrerIn(e2, "entity", "parent"), -1);
+    eq(E.referrerIn(e0, "link", "to"), 0);
+    eq(E.referrerIn(99, "link", "to"), -1);
+    throwsLike(() => E.referrerIn(e0, "prop", "v"), /does not point at entity/, "not a ref");
+    throwsLike(() => PR.referrerIn(0, "link", "from"), /does not point at prop/, "points elsewhere");
+    const s = d.begin({ name: "move the smallest away" });
+    PR.set(s, "entity", 1, e2);
+    eq(E.referrerIn(e0, "prop", "entity"), 2, "the next smallest");
+    eq(E.referrerIn(e2, "prop", "entity"), 0, "e2 now has rows 0 and 1: the smallest is 0");
+    s.cancel();
+    eq(E.referrerIn(e0, "prop", "entity"), 1, "cancelled: back to before");
     clean(d, "after");
   });
 });

@@ -50,7 +50,8 @@ export interface ReferrerChanges {
 }
 /** 一次发布（落定 / 取消 / 退回 / 撤销 / 重做）动了什么。 */
 export interface Changes {
-  readonly why: "commit" | "cancel" | "rewind" | "undo" | "redo";
+  /** "open" 只从 Doc.openChanges() 来：一步开着时这一段到现在的样子，不发布（提案 9.4 末；9.12 第 3 段，edited by Claude Opus 5.5 2026-11-18）。 */
+  readonly why: "commit" | "cancel" | "rewind" | "undo" | "redo" | "open";
   readonly tables: ReadonlyMap<Table, TableChanges>;
   readonly blocksAdded: readonly Block[];
   readonly blocksRemoved: readonly Block[];

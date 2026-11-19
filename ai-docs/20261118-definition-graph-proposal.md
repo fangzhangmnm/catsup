@@ -1,7 +1,7 @@
 # 第 3 集刀 0 ②：lib/definition-graph 的接口和数据层的改法（提案）
 
 > created 2026-11-18 by Claude Opus 5.5（Catsup小弟）
-> as-of foundation-1 f89f4a21（数据层 = 刀 5 丁 f6210dfc 之后的样子；契约号 4；契约 11 读到第 12 条）；第八节 as-of foundation-1 237de54c（edited by Claude Opus 5.5 2026-11-18）；第九节 as-of foundation-1 045ed082 + 9.12 第 2 段（9.2 / 9.3 / 9.11 / 9.13 照实现改了几句；edited by Claude Opus 5.5 2026-11-18）
+> as-of foundation-1 f89f4a21（数据层 = 刀 5 丁 f6210dfc 之后的样子；契约号 4；契约 11 读到第 12 条）；第八节 as-of foundation-1 237de54c（edited by Claude Opus 5.5 2026-11-18）；第九节 as-of foundation-1 045ed082 + 9.12 第 2、3 段（9.2 / 9.3 / 9.11 / 9.12 / 9.13 照实现改了几句；edited by Claude Opus 5.5 2026-11-18）
 > 依据：`20261118-take-and-offer-design3.md`（定稿，下称「定稿」）；`20261117-file-contract-draft4.md` 第十一节（下称「契约 11」）；`20261118-episode3-definition-graph-workorder.md`（下称「施工单」，第十六节盖过前面）；`20261117-definition-graph-design1.md` 第一、七、八、十节（下称「设计稿」）。文件夹支持的清点 = `20261118-folder-support-inventory.md`（下称「清点」）。
 > 这份只提案，不写实现、不改库。定稿、契约 11、施工单第十六节都没写的，列在第七节「要统筹定的」，正文里标〔待定 Qn〕，按我推荐的写，统筹改了我照改。
 
@@ -1127,7 +1127,7 @@ $$W(o) = W(\text{parent}(o)) \cdot \big[\,R_s\,\mathrm{diag}(s_s) \;\big|\; t_s\
 2. **整份展开**（做完，施工单第十五节记了数）：层池（格、空格链、两张反查）、单子（行、空位链、句柄 = 行 + 次数）、按层摆 + 上限、层往里传、`LayerSwitch`、`dispose`。
    - 测试：9.7 那六条场景；十层文件（上限 → `OVER_BUDGET`、`missing()`、不崩）；一行用满次数后退休、不回绕（把上限调小来测）。
    - 对拍：和 `tools/convert-legacy/expand.ts` 那个笨办法**按部件路径**逐个物体比（QE-3：不按先后），矩阵逐位一样；用 23 份真文件和随机文件。
-3. **增量**：收单子、`sync()` 交回变了的行、`compact()`；lib/undo-tables 加 `openChanges()` / `writeCount`、两边的索引加 `referrerIn`。
+3. **增量**（做完，施工单第十五节记了数和弄坏清单；edited by Claude Opus 5.5 2026-11-18）：收单子、`sync()` 交回变了的行、`compact()`；lib/undo-tables 加 `openChanges(only?)` / `writeCount` / `loadCount`、两边的索引加 `referrerIn`。测试 = `test/definition-graph-sync.test.ts`。
    - 随机测试里每一步之后（落定、退回、取消、撤销、重做之后，以及一步开着、写了几下之后），把增量得到的单子和从头展开的按路径逐个比。
    - 同时查：没受影响的物体行号、句柄都不变（第 2 条）；`SyncResult` 的四张表正好是前后两份按行比出来的差（第 3 条）；没调 `compact()` 时行号从不挪。
    - 会红的场景：平铺两万个加一个部件，stats 报碰过的格 = 1、物体 = 1（第 1 条）；一步挪一万个，`lookups` = 0（第 6 条）；一步开着写了没 `sync()` 前后各读一次（第 5 条）。
