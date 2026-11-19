@@ -7,6 +7,8 @@ import type { HomePath } from "./types.ts";
 
 /** 项目文件的后缀（契约第十一节第 6 条）：按整个后缀认，前面的名字随人。 */
 export const PROJECT_SUFFIX = ".catsupproject";
+/** 模型文件的后缀（第 3 刀：「帮我找」「谁在用它」只扫这一种）。 */
+export const MODEL_SUFFIX = ".catsup";
 /** 文件里写的地址（external_file.path）：最前面可以有几个 ".."，后面是普通的段。 */
 export type WrittenAddress = string;
 

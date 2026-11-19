@@ -3,7 +3,7 @@
 // · 同一份文件只问家一次（open 的 promise 记住）；同一个文件夹只列一次。读到了 = 开一个 ProjectFile（锁着），装 common 和全部部件块，几何不装。
 // · 地址从哪儿算起：从这份文件所在的文件夹往上一层一层列，有项目文件（后缀 .catsupproject）的文件夹 = 项目根；最近的那个是起点，一个都没有 = 自己的文件夹。
 // · 链接的三种状态（AlienState）：here 跟到底了；pending 那份文件还没到（或者它的地址起点还说不准）；broken 断了，写明为什么。
-//   转手（那边那个也是链接）一级一级跟下去；绕回来 = 断（cycle）。嵌入的 = here，就在这份文件里（内容在口岸块里，这一刀不展开）。
+//   转手（那边那个也是链接）一级一级跟下去；绕回来 = 断（cycle）。嵌入的 = here，就在这份文件里（内容在口岸块里；第 3 刀起照样往下展）。
 // · 跨文件展开（这一刀）：从根往下整棵走一遍（不增量）。一份文件里的增量展开照旧是 FileGraph / Expansion；跨文件的增量是以后的事。
 // · 根和能改的分开：根定死在开世界时；能改的那一份由 edit() 换（同一时间最多一份，换的时候手上那份有没存的改动 = 拒）。
 //   能改的那一份和读的是同一个 ProjectFile，所以别的地方看到的就是活的。
@@ -11,7 +11,7 @@ import type { ByteSource, ZipCodec } from "../binary-layout/index.ts";
 import { COMMON_BLOCK, ProjectFile, blockId } from "../file-format/index.ts";
 import type { Block } from "../undo-tables/index.ts";
 import { FileActions, type Outcome, type Refusal } from "./actions.ts";
-import { folderOf, isProjectFile, resolveAddress, type AddressBase, type WrittenAddress } from "./address.ts";
+import { MODEL_SUFFIX, folderOf, isProjectFile, resolveAddress, type AddressBase, type WrittenAddress } from "./address.ts";
 import { composeChild, rotation3 } from "./placement.ts";
 import type { HomePath, Where } from "./types.ts";
 
@@ -97,8 +97,8 @@ export interface WorldObject {
   readonly alien: AlienState | null;
   /** 这一样在它上面那条路上已经出现过：照样列出来，不再往下展。 */
   readonly cycle: boolean;
-  /** 不往下展的别的原因：部件那一块没装、部件住哪一块说不清（unloaded）；嵌入的内容这一刀不展开（embedded）；到了物体数的上限（over-budget）。 */
-  readonly stopped: "unloaded" | "embedded" | "over-budget" | null;
+  /** 不往下展的别的原因：部件那一块没装、部件住哪一块说不清（unloaded）；到了物体数的上限（over-budget）。嵌入的照样展（第 3 刀）。 */
+  readonly stopped: "unloaded" | "over-budget" | null;
 }
 export interface WorldExpansion {
   readonly objects: readonly WorldObject[];
@@ -109,7 +109,7 @@ export interface WorldExpansion {
 }
 
 interface Slot { state: FileState; base: AddressBase | null; projectFilesHere: number; why?: string; file: ProjectFile | null }
-interface ImportFacts { readonly how: string; readonly as: string | null; readonly remote: string; readonly path: string | null }
+interface ImportFacts { readonly how: string; readonly as: string | null; readonly remote: string; readonly path: string | null; /** 外面那份文件那一行的 GUID（口岸块的身份）。 */ readonly file: string | null }
 interface PartFacts { readonly guid: string; readonly of: string; readonly t: number[]; readonly r: Float64Array; readonly s: number[]; readonly hidden: boolean; readonly locked: boolean }
 
 const IDENTITY = (): Float64Array => Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0);
@@ -157,7 +157,7 @@ export class World {
       f.unlock();
       try {
         await f.load(COMMON_BLOCK);
-        for (const b of f.blocks()) if (b.kind === "parts" && !b.broken) { try { await f.load(b.id); } catch { /* 读不出的块留着没装：展开到这里标 unloaded */ } }
+        for (const b of f.blocks()) if ((b.kind === "parts" || b.kind === "embed") && !b.broken) { try { await f.load(b.id); } catch { /* 读不出的块留着没装：展开到这里标 unloaded */ } }
       } finally { f.lock(); }
       slot.file = f; slot.state = "here";
     } catch (e) { slot.state = "unreadable"; slot.why = `failed: ${(e as Error).message}`; }
@@ -182,6 +182,28 @@ export class World {
     }
     const base = roots.length ? roots[0] : folderOf(file);
     return { base: { file, base, kind: roots.length ? "project-root" : "own-folder", roots, complete }, here };
+  }
+
+  /** 一个文件夹里有什么（同一个文件夹只列一次）。 */
+  listFolder(folder: HomePath): Promise<FolderListing> { return this._list(folder); }
+  /**
+   * 一份文件所在的那个项目（最外面一层项目根）往下所有的模型文件（后缀 .catsup，第 3 刀「帮我找」「谁在用它」用）。
+   * 不在任何项目里 = 只有它自己。complete = 往下列的每一层都列全了。
+   */
+  async projectFiles(of: HomePath): Promise<{ readonly files: readonly HomePath[]; readonly complete: boolean }> {
+    await this.fetch([of]);
+    const b = this.file(of)!.base!;
+    if (b.kind !== "project-root") return { files: [of], complete: b.complete };
+    const files: HomePath[] = [];
+    let complete = true;
+    const walk = async (folder: HomePath): Promise<void> => {
+      const l = await this._list(folder);
+      if (!l.complete) complete = false;
+      for (const f of l.files) if (f.endsWith(MODEL_SUFFIX)) files.push(f);
+      for (const d of l.folders) await walk(d);
+    };
+    await walk(b.roots[b.roots.length - 1]);
+    return { files: files.sort(), complete };
   }
 
   file(path: HomePath): FileInfo | null {
@@ -273,12 +295,13 @@ export class World {
     const rs = E.referrersIn(e, "imports", "entity");
     if (!rs.length) return null;
     const I = c.tables.get("imports")!, r = rs[0];
-    let path: string | null = null;
+    let path: string | null = null, file: string | null = null;
     if (I.has("file")[r] === 1) {
       const fr = I.col("file")[r], xs = E.referrersIn(fr, "external_file", "entity");
+      file = E.guid(fr);
       if (xs.length) path = c.tables.get("external_file")!.text("path", xs[0]);
     }
-    return { how: I.text("how", r), as: I.has("as")[r] === 1 ? I.text("as", r) : null, remote: I.guidAt("remote_guid", r), path };
+    return { how: I.text("how", r), as: I.has("as")[r] === 1 ? I.text("as", r) : null, remote: I.guidAt("remote_guid", r), path, file };
   }
 
   // ───────────── 跨文件展开 ─────────────
@@ -297,7 +320,8 @@ export class World {
         if (k === "definition") def = { file, guid };
         else {
           alien = this.alien({ file, guid });
-          if (alien.state === "here") { if (alien.how === "embed") stopped = "embedded"; else if (this._slots.get(alien.at.file)!.file!.resolve(alien.at.guid) === "definition") def = alien.at; else alien = { state: "broken", reason: "kind-mismatch", written: null, at: alien.at }; }
+          // 嵌入的（第 3 刀）：内容在这份文件的口岸里，照普通定义往下展（种类在口岸块里、部件块挂在口岸下面）
+          if (alien.state === "here") { if (alien.how === "embed" || this._slots.get(alien.at.file)!.file!.resolve(alien.at.guid) === "definition") def = alien.at; else alien = { state: "broken", reason: "kind-mismatch", written: null, at: alien.at }; }
         }
       }
       if (alien?.state === "pending") { complete = false; if (!this._asked.has(alien.file)) wanted.add(alien.file); }
@@ -328,7 +352,12 @@ export class World {
     }
   }
   private _kindOf(d: Where): "mesh" | "brep" | "empty" | null {
-    const c = this._slots.get(d.file)!.file!.doc.block(COMMON_BLOCK)!, E = c.tables.get("entity")!, e = E.rowOf(d.guid);
+    const f = this._slots.get(d.file)!.file!;
+    // 自己的定义：common 里那一行；嵌入的：它那个口岸块里那一行（口岸没装 = 说不清）
+    const im = this._import(f, d.guid);
+    const c = im?.how === "embed" && im.file !== null ? f.doc.block(blockId("embed", im.file)) : f.doc.block(COMMON_BLOCK);
+    if (!c) return null;
+    const E = c.tables.get("entity")!, e = E.rowOf(d.guid);
     const rs = e < 0 ? [] : E.referrersIn(e, "definition", "entity");
     if (!rs.length) return null;
     const k = c.tables.get("definition")!.text("kind", rs[0]);

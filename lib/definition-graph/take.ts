@@ -1,0 +1,390 @@
+// lib/definition-graph/take.ts —— 拿进来（链接、嵌入）、更新、重新指定、帮我找、谁在用它（项目里别的文件）（定稿第三稿 3.5、3.8；施工单第四十一节第 3 刀）。
+// created 2026-11-19 by Claude Opus 5.5（Catsup小弟）
+// · 写的只有世界里能改的那一份（World.editable）；别的文件只读。拒绝是返回值，先查完再写。
+// · 默认拿法：那份文件在我所在的最外面一层项目之内 = 链接；伸到外面（或者我不在任何项目里）= 嵌入。
+// · 是不是同一个按来历认：同一份文件（同一个地址）、同一个 GUID、同一种拿法 = 用已有的那一份，不比内容。
+// · 嵌入 = 从那份文件切一片：它和它用到的东西（定义的部件摆着的、材质槽指着的、材质指着的贴图……）全带进来，每样换一个这边的 GUID、各记各的来历；
+//   部件自己的 GUID 也换新的（同一样东西从两份文件嵌两次不撞）。切片要那份文件存过（读的是存着的字节）；用到的东西里有它自己拿来的（alien）= 拒（这一刀不做）。
+// · 追加、换拿法、提出去、项目的口岸（放成一份新文件）、粘贴和马后炮：这一刀没做（施工记录写着）。
+import { ALIEN_AS, BLOCK_TABLES, COMMON_BLOCK, ProjectFile, blockId, defaultBlockPath, encodeTablesBlock, stampOfBytes, type EmbedContent, type EmbedItem } from "../file-format/index.ts";
+import { Doc, type Block, type Step, type Table, type TableDecl } from "../undo-tables/index.ts";
+import type { Outcome, Refusal } from "./actions.ts";
+import { resolveAddress, writeAddress } from "./address.ts";
+import { hooked, rawCells } from "./rows.ts";
+import type { HomePath, Where } from "./types.ts";
+import type { World } from "./world.ts";
+
+export type How = "link" | "embed";
+export interface Taken {
+  /** 这边的 GUID（部件摆它、材质槽指它都用这个）。 */
+  readonly guid: string;
+  readonly how: How;
+  /** 来历一样的已经有了，用的是那一份。 */
+  readonly reused: boolean;
+}
+/** prepare 交回的计划（take 照它写）。 */
+export interface TakePlan {
+  readonly file: HomePath;
+  /** 计划时那份文件的写计数（写之前核对没变）。 */
+  readonly writes: number;
+  readonly how: How;
+  readonly written: string;
+  readonly root: string;
+  readonly as: string;
+  /** 来历一样的已经有了：这边的 GUID。 */
+  readonly reuse: string | null;
+  readonly embed: Sliced | null;
+}
+export interface Sliced { readonly content: EmbedContent; readonly local: ReadonlyMap<string, string> }
+/** 这份文件里一样拿来的东西的来历。 */
+export interface Origin { readonly guid: string; readonly how: string; readonly as: string | null; readonly remote: string; readonly written: string | null; readonly file: HomePath | null; readonly externalFile: string | null }
+
+const no = (code: Refusal["code"], message: string): Outcome<never> => ({ ok: false, refusal: { code, message } });
+const AS: ReadonlySet<string> = new Set(ALIEN_AS);
+
+export class Take {
+  private readonly _w: World;
+  private readonly _mint: () => string;
+  /** mint = 新 GUID 从哪来（这一层不碰随机数；app 给 crypto 的，测试给确定的）。 */
+  constructor(world: World, mint: () => string) { this._w = world; this._mint = mint; }
+
+  // ───────────── 问 ─────────────
+
+  /** 默认拿法（定稿 3.5）：from 在能改的那份所在的最外面一层项目之内 = link；否则 embed。 */
+  defaultHow(from: HomePath): How {
+    const me = this._w.editable;
+    const b = me === null ? null : this._w.file(me)?.base ?? null;
+    if (!b || b.kind !== "project-root") return "embed";
+    const outer = b.roots[b.roots.length - 1];
+    return outer === "" || from.startsWith(`${outer}/`) ? "link" : "embed";
+  }
+  /** 能改的那份里一样东西的来历（不是拿来的 = null）。 */
+  origin(guid: string): Origin | null {
+    const me = this._w.editable, f = me === null ? null : this._w.projectFile(me);
+    return f && me !== null ? originIn(this._w, f, me, guid) : null;
+  }
+
+  // ───────────── 拿进来 ─────────────
+
+  /**
+   * 拿进来的第一步（异步，什么都不写）：查完、要嵌入就从那份文件切好一片、读好字节，交回一个计划。how 不给 = 默认拿法。
+   * 拒：没有能改的（not-editable）；那份没读到（pending / unreadable）；那份文件里没有它（unknown-guid）；不是能拿的种类、从自己拿（wrong-kind）；
+   * 嵌入时那份有没存的改动（unsaved）、用到的东西里有拿来的（embedded）、部件在层上（contract）。
+   */
+  async prepare(a: { readonly from: Where; readonly how?: How }): Promise<Outcome<TakePlan>> {
+    const me = this._w.editable, f = me === null ? null : this._w.projectFile(me);
+    if (me === null || !f) return no("not-editable", "there is no editable file in this world");
+    if (a.from.file === me) return no("wrong-kind", `${a.from.guid} is in the editable file itself; taking is from another file`);
+    const src = this._source(a.from.file);
+    if (!src.ok) return src;
+    const k = src.value.resolve(a.from.guid);
+    if (k === null) return no("unknown-guid", `${a.from.file} has no ${a.from.guid}`);
+    const as = k.startsWith("alien:") ? k.slice(6) : k;
+    if (!AS.has(as)) return no("wrong-kind", `${a.from.guid} in ${a.from.file} is a ${k}; only ${[...AS].join(", ")} are taken`);
+    const how = a.how ?? this.defaultHow(a.from.file);
+    const written = writeAddress(this._w.file(me)!.base!, a.from.file);
+    const at = { file: me, writes: f.doc.writeCount };
+    const have = this._find(f, written, a.from.guid, how);
+    if (have) return { ok: true, value: { ...at, how, written, root: a.from.guid, reuse: have, as, embed: null } };
+    if (how === "link") return { ok: true, value: { ...at, how, written, root: a.from.guid, reuse: null, as, embed: null } };
+    // 嵌入：这份文件以前从那边嵌过的连同这一样一起重新切（replaceEmbed 是整份换），以前的这边 GUID 不变
+    const ext = findExternalFile(f, written);
+    const keep = ext === null ? new Map<string, string>() : embeddedFrom(f, ext);
+    const sl = await slice(src.value, [...keep.keys(), a.from.guid], keep, this._mint);
+    if (!sl.ok) return sl;
+    return { ok: true, value: { ...at, how, written, root: a.from.guid, reuse: null, as, embed: sl.value } };
+  }
+  /** 拿进来的第二步（一步里写）：照计划写。计划之后这份文件又改过、换了能改的那份 = 拒 contract（重新 prepare）。 */
+  take(step: Step, plan: TakePlan): Outcome<Taken> {
+    const f = this._w.editable === plan.file ? this._w.projectFile(plan.file) : null;
+    if (!f) return no("not-editable", `${plan.file} is no longer the editable file`);
+    if (f.doc.writeCount !== plan.writes) return no("contract", "the editable file changed after this was prepared; prepare again");
+    if (plan.reuse !== null) return { ok: true, value: { guid: plan.reuse, how: plan.how, reused: true } };
+    try {
+      const ext = this._externalFile(step, f, plan.written);
+      if (plan.how === "link") {
+        const g = this._mint();
+        addImport(step, f, g, { file: ext, remote: plan.root, how: "link", as: plan.as });
+        return { ok: true, value: { guid: g, how: "link", reused: false } };
+      }
+      f.replaceEmbed(step, ext, plan.embed!.content);
+      return { ok: true, value: { guid: plan.embed!.local.get(plan.root)!, how: "embed", reused: false } };
+    } catch (e) { return no("contract", (e as Error).message); }
+  }
+
+  /**
+   * 更新的第一步（异步，不写）：嵌入的照来历回那份文件重新切一遍，这边的 GUID 不变。链接的不用更新（value = null）。
+   * 拒：不是拿来的（unknown-guid）；那份没读到（pending / unreadable）；那边没有这样东西了（unknown-guid；「留着、标着那边没有了」这一刀没做）。
+   */
+  async prepareUpdate(guid: string): Promise<Outcome<TakePlan | null>> {
+    const me = this._w.editable, f = me === null ? null : this._w.projectFile(me);
+    if (me === null || !f) return no("not-editable", "there is no editable file in this world");
+    const o = originIn(this._w, f, me, guid);
+    if (!o) return no("unknown-guid", `${guid} is not taken from another file`);
+    if (o.how !== "embed") return { ok: true, value: null };
+    if (o.file === null || o.externalFile === null || o.written === null) return no("unreadable", `the origin of ${guid} does not resolve to a file in the home`);
+    const src = this._source(o.file);
+    if (!src.ok) return src;
+    const keep = embeddedFrom(f, o.externalFile);
+    const gone = [...keep.keys()].filter((r) => src.value.resolve(r) === null);
+    if (gone.length) return no("unknown-guid", `${o.file} no longer has ${gone.join(", ")}`);
+    const sl = await slice(src.value, [...keep.keys()], keep, this._mint);
+    if (!sl.ok) return sl;
+    return { ok: true, value: { file: me, writes: f.doc.writeCount, how: "embed", written: o.written, root: o.remote, reuse: null, as: o.as ?? "definition", embed: sl.value } };
+  }
+
+  /**
+   * 重新指定（定稿 3.8）：改一样拿来的东西指着的文件、或者那边的 GUID。链接的两样都能改；嵌入的只改那边的 GUID
+   * （换文件 = 口岸跟着换，这一刀没做 = 拒 embedded）。
+   */
+  retarget(step: Step, a: { readonly guid: string; readonly file?: HomePath; readonly remote?: string }): Outcome<void> {
+    const me = this._w.editable, f = me === null ? null : this._w.projectFile(me);
+    if (me === null || !f) return no("not-editable", "there is no editable file in this world");
+    const o = originIn(this._w, f, me, a.guid);
+    if (!o) return no("unknown-guid", `${a.guid} is not taken from another file`);
+    if (a.file !== undefined && o.how === "embed") return no("embedded", `${a.guid} is embedded; pointing it at another file is not done in this knife (only its remote GUID)`);
+    try {
+      const I = f.table(COMMON_BLOCK, "imports"), r = importRow(f, a.guid)!;
+      if (a.remote !== undefined) I.set(step, "remote_guid", r, a.remote);
+      if (a.file !== undefined) {
+        const ext = this._externalFile(step, f, writeAddress(this._w.file(me)!.base!, a.file));
+        I.set(step, "file", r, f.table(COMMON_BLOCK, "entity").rowOf(ext));
+      }
+    } catch (e) { return no("contract", (e as Error).message); }
+    return { ok: true, value: undefined };
+  }
+
+  // ───────────── 扫项目里别的文件 ─────────────
+
+  /**
+   * 帮我找（定稿 3.8）：项目里（不在项目里 = 只有自己）哪几份文件里自己有这个 GUID（不是拿来的那种）。几份都有就都列，不替人挑；
+   * 不按名字给候选。unread = 没读到的那几份。
+   */
+  async find(guid: string): Promise<{ readonly found: readonly HomePath[]; readonly unread: readonly HomePath[]; readonly complete: boolean }> {
+    const me = this._w.editable ?? this._w.root;
+    const { files, complete } = await this._w.projectFiles(me);
+    await this._w.fetch(files);
+    const found: HomePath[] = [], unread: HomePath[] = [];
+    for (const p of files) {
+      const f = this._w.projectFile(p);
+      if (!f) { unread.push(p); continue; }
+      const k = f.resolve(guid);
+      if (k !== null && !k.startsWith("alien:")) found.push(p);
+    }
+    return { found, unread, complete };
+  }
+  /**
+   * 谁在用它（项目里别的文件那一半，定稿 3.8）：项目里哪几份文件拿了 at（链接或嵌入，来历指着 at.file 里的 at.guid）。
+   * 这份文件之内谁在用 = FileActions.usersOf。unread = 没读到的那几份。
+   */
+  async usersInProject(at: Where): Promise<{ readonly files: readonly HomePath[]; readonly unread: readonly HomePath[]; readonly complete: boolean }> {
+    const { files, complete } = await this._w.projectFiles(at.file);
+    await this._w.fetch(files);
+    const out: HomePath[] = [], unread: HomePath[] = [];
+    for (const p of files) {
+      if (p === at.file) continue;
+      const f = this._w.projectFile(p);
+      if (!f) { unread.push(p); continue; }
+      const I = f.table(COMMON_BLOCK, "imports"), E = f.table(COMMON_BLOCK, "entity");
+      for (let r = 0; r < I.end; r++) {
+        if (!I.alive(r)) continue;
+        const o = originIn(this._w, f, p, E.guid(I.col("entity")[r]));
+        if (o && o.file === at.file && o.remote === at.guid) { out.push(p); break; }
+      }
+    }
+    return { files: out, unread, complete };
+  }
+
+  // ───────────── 内部 ─────────────
+
+  private _source(p: HomePath): Outcome<ProjectFile> {
+    const i = this._w.file(p);
+    if (!i || i.state === "pending") return no("pending", `${p} has not arrived yet; fetch it first`);
+    const f = this._w.projectFile(p);
+    if (!f) return no("unreadable", `${p} is ${i.state}${i.why ? ` (${i.why})` : ""}`);
+    return { ok: true, value: f };
+  }
+  /** 这份文件里来历一样的那一样（地址照字比、同一个 GUID、同一种拿法）。 */
+  private _find(f: ProjectFile, written: string, remote: string, how: How): string | null {
+    const I = f.table(COMMON_BLOCK, "imports"), E = f.table(COMMON_BLOCK, "entity");
+    for (let r = 0; r < I.end; r++) {
+      if (!I.alive(r) || I.text("how", r) !== how || I.guidAt("remote_guid", r) !== remote || I.has("file")[r] !== 1) continue;
+      if (pathOf(f, E.guid(I.col("file")[r])) === written) return E.guid(I.col("entity")[r]);
+    }
+    return null;
+  }
+  /** 写着这个地址的外面的文件那一行（没有就加一行）；返回它的 GUID。 */
+  private _externalFile(step: Step, f: ProjectFile, written: string): string {
+    const have = findExternalFile(f, written);
+    if (have !== null) return have;
+    const X = f.table(COMMON_BLOCK, "external_file"), E = f.table(COMMON_BLOCK, "entity");
+    const g = this._mint();
+    const e = E.addRow(step, { guid: g, absent: 0 });
+    X.addRow(step, { entity: e, path: written });
+    return g;
+  }
+}
+
+// ───────────── 来历行 ─────────────
+
+function findExternalFile(f: ProjectFile, written: string): string | null {
+  const X = f.table(COMMON_BLOCK, "external_file"), E = f.table(COMMON_BLOCK, "entity");
+  for (let r = 0; r < X.end; r++) if (X.alive(r) && X.text("path", r) === written) return E.guid(X.col("entity")[r]);
+  return null;
+}
+function importRow(f: ProjectFile, guid: string): number | null {
+  const E = f.table(COMMON_BLOCK, "entity"), e = E.rowOf(guid);
+  if (e < 0) return null;
+  const rs = E.referrersIn(e, "imports", "entity");
+  return rs.length ? rs[0] : null;
+}
+function pathOf(f: ProjectFile, ext: string): string | null {
+  const E = f.table(COMMON_BLOCK, "entity"), e = E.rowOf(ext);
+  const xs = e < 0 ? [] : E.referrersIn(e, "external_file", "entity");
+  return xs.length ? f.table(COMMON_BLOCK, "external_file").text("path", xs[0]) : null;
+}
+function originIn(w: World, f: ProjectFile, at: HomePath, guid: string): Origin | null {
+  const r = importRow(f, guid);
+  if (r === null) return null;
+  const I = f.table(COMMON_BLOCK, "imports"), E = f.table(COMMON_BLOCK, "entity");
+  const ext = I.has("file")[r] === 1 ? E.guid(I.col("file")[r]) : null;
+  const written = ext === null ? null : pathOf(f, ext);
+  const base = w.file(at)?.base ?? null;
+  const ra = written !== null && base ? resolveAddress(base, written) : null;
+  return { guid, how: I.text("how", r), as: I.has("as")[r] === 1 ? I.text("as", r) : null, remote: I.guidAt("remote_guid", r), written, file: ra?.ok ? ra.target : null, externalFile: ext };
+}
+function addImport(step: Step, f: ProjectFile, guid: string, a: { readonly file: string; readonly remote: string; readonly how: How; readonly as: string }): void {
+  const E = f.table(COMMON_BLOCK, "entity");
+  const e = E.addRow(step, { guid, absent: 0 });
+  f.table(COMMON_BLOCK, "imports").addRow(step, { entity: e, file: E.rowOf(a.file), remote_guid: a.remote, how: a.how, as: a.as });
+}
+/** 这份文件从外面那份文件（ext）嵌进来的：那边的 GUID → 这边的 GUID。 */
+function embeddedFrom(f: ProjectFile, ext: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const E = f.table(COMMON_BLOCK, "entity"), I = f.table(COMMON_BLOCK, "imports"), x = E.rowOf(ext);
+  if (x < 0) return out;
+  for (const r of E.referrersIn(x, "imports", "file")) if (I.alive(r) && I.text("how", r) === "embed") out.set(I.guidAt("remote_guid", r), E.guid(I.col("entity")[r]));
+  return out;
+}
+
+// ───────────── 切一片（嵌入的内容）─────────────
+
+/** 嵌入的东西的定义、材质、贴图、UV 这几样在口岸块里不写的表（换成口岸自己的写法）。 */
+const NOT_IN_PORT: ReadonlySet<string> = new Set(["lives_in", "part_block", "shelf", "imports", "external_file", "embed_block"]);
+
+/**
+ * 从 src 把 roots 和它们用到的东西切出来，编成口岸块 + 它带的块（replaceEmbed 吃的样子）。keep = 以前嵌过的（那边 GUID → 这边 GUID），不变；别的新铸。
+ * 用到的东西：common 里挂在它名下的行指着的（材质槽 → 材质、材质 → 贴图……）；定义的部件摆着的。层不带（部件在层上 = 拒）。
+ */
+async function slice(src: ProjectFile, roots: readonly string[], keep: ReadonlyMap<string, string>, mint: () => string): Promise<Outcome<Sliced>> {
+  if (src.doc.isDirty()) return no("unsaved", "the file to take from has changes that are not saved; embedding reads its saved bytes");
+  const C = src.doc.block(COMMON_BLOCK);
+  if (!C) return no("not-loaded", "the common block of the file to take from is not loaded");
+  const CE = C.tables.get("entity")!;
+  const order: string[] = [], kinds = new Map<string, string>(), seen = new Set<string>(), queue = [...roots];
+  const partsOf = new Map<string, { block: Block | null; rows: number[] }>();
+  while (queue.length) {
+    const g = queue.shift()!;
+    if (seen.has(g)) continue;
+    seen.add(g);
+    const k = src.resolve(g);
+    if (k === null) return no("unknown-guid", `the file to take from has no ${g}`);
+    if (k.startsWith("alien:")) return no("embedded", `${g} is itself taken from another file; embedding what it uses is not done in this knife`);
+    if (!AS.has(k)) return no("wrong-kind", `${g} is a ${k}; what is embedded uses only ${[...AS].join(", ")}`);
+    order.push(g); kinds.set(g, k);
+    for (const { table, row } of hooked(C, CE.rowOf(g))) {
+      if (NOT_IN_PORT.has(table)) continue;
+      const T = C.tables.get(table)!;
+      for (const c of T.columns) if (c.ref !== undefined && c.name !== "entity" && !(c.optional && T.has(c.name)[row] !== 1)) queue.push(C.tables.get(c.ref)!.guid(T.col(c.name)[row]));
+    }
+    if (k === "definition") {
+      const home = src.homeOf(g);
+      if (home === null) continue;
+      const P = src.doc.block(blockId("parts", home));
+      if (!P) return no("not-loaded", `the parts of ${g} are not loaded`);
+      const PE = P.tables.get("entity")!, PT = P.tables.get("part")!, pin = PT.col("in"), pof = PT.col("of"), pe = PT.col("entity");
+      const rows: number[] = [];
+      for (let r = 0; r < PT.end; r++) {
+        if (!PT.alive(r) || PE.guid(pin[r]) !== g) continue;
+        rows.push(r);
+        for (const h of hooked(P, pe[r])) {
+          if (h.table === "in_layer") return no("contract", `a part of ${g} is on a layer; layers are not carried by embedding`);
+          const T = P.tables.get(h.table)!;
+          for (const c of T.columns) if (c.ref !== undefined && c.name !== "entity" && !(c.optional && T.has(c.name)[h.row] !== 1)) {
+            const x = T.col(c.name)[h.row];
+            if (x !== pe[r] && !(h.table === "part" && c.name === "in")) queue.push(P.tables.get(c.ref)!.guid(x));
+          }
+        }
+      }
+      if (rows.length) partsOf.set(g, { block: P, rows });
+    }
+  }
+  const local = new Map<string, string>();
+  for (const g of order) local.set(g, keep.get(g) ?? mint());
+  const L = (g: string): string => local.get(g)!;
+
+  // 口岸块：每样一行占位（absent），挂在它名下的行照抄（引用换成这边的、带文件的栏换成 imports/ 下的路径）
+  const files = new Map<string, Uint8Array>();
+  const pending: { path: string; from: string }[] = [];
+  const port = buildBlock("embed", "embed:new", (t, s, ref) => {
+    for (const g of order) {
+      ref(L(g));
+      for (const { table, row } of hooked(C, CE.rowOf(g))) {
+        if (NOT_IN_PORT.has(table)) continue;
+        const T = C.tables.get(table)!;
+        const cells = rawCells(T, row, (r) => ref(L(CE.guid(r))));
+        if ("file" in cells && typeof cells.file === "string") {
+          const ext = cells.file.slice(cells.file.lastIndexOf(".") + 1);
+          const p = defaultBlockPath(table === "texture" ? "texture" : "geometry", L(g), ext, "imports");
+          pending.push({ path: p, from: cells.file });
+          cells.file = p;
+        }
+        t(table).addRow(s, { entity: ref(L(g)), ...cells });
+      }
+      // 每个定义都说部件住哪（契约：没有部件的也带一块空的部件块）
+      const parts = partsOf.get(g) ?? (kinds.get(g) === "definition" ? { block: null, rows: [] } : null);
+      if (parts) {
+        const p = defaultBlockPath("parts", L(g), "safetensors", "imports");
+        t("part_block").addRow(s, { entity: ref(L(g)), file: p });
+        files.set(p, partsBlockBytes(parts.block, parts.rows, L, mint));
+      }
+    }
+  });
+  // 几何、贴图：读那份文件存着的字节原样带（几何里不写 GUID：材质槽是表里的行，第十八节）
+  for (const x of pending) {
+    try { files.set(x.path, await src.readEntry(x.from)); }
+    catch (e) { return no("unreadable", `cannot read ${x.from} from the file to take from: ${(e as Error).message}`); }
+  }
+  const items = order.map((g): EmbedItem => ({ guid: L(g), remoteGuid: g, as: kinds.get(g)!, stamp: stampOfBytes(port), seal: stampOfBytes(port) }));
+  return { ok: true, value: { local, content: { items, block: port, files } } };
+}
+
+/** 一个定义的部件（那一块里 in = 它的那几行）抄成一块新的部件块：部件换新 GUID，in / of 换成这边的。 */
+function partsBlockBytes(P: Block | null, rows: readonly number[], L: (g: string) => string, mint: () => string): Uint8Array {
+  return buildBlock("parts", "parts:new", (t, s, ref) => {
+    if (!P) return;
+    const PE = P.tables.get("entity")!, PT = P.tables.get("part")!;
+    for (const r of rows) {
+      const e = PT.col("entity")[r];
+      const me = ref(mint());
+      t("entity").set(s, "absent", me, 0);
+      for (const h of hooked(P, e)) {
+        const T = P.tables.get(h.table)!;
+        const cells = rawCells(T, h.row, (x) => (x === e ? me : ref(L(PE.guid(x)))));
+        t(h.table).addRow(s, { ...cells, entity: me });
+      }
+    }
+  });
+}
+/** 一块表的字节：fill 往里写；ref(g) = 那个 GUID 的行（没有就加一行占位）。 */
+function buildBlock(kind: string, id: string, fill: (t: (n: string) => Table, s: Step, ref: (g: string) => number) => void): Uint8Array {
+  const d = new Doc({ devChecks: false });
+  const s = d.begin({ name: "slice" });
+  const p = d.addBlock(s, id, kind, BLOCK_TABLES as readonly TableDecl[]);
+  const t = (n: string): Table => p.tables.get(n)!;
+  const rows = new Map<string, number>();
+  const ref = (g: string): number => { let r = rows.get(g); if (r === undefined) { r = t("entity").addRow(s, { guid: g, absent: 1 }); rows.set(g, r); } return r; };
+  fill(t, s, ref);
+  s.commit();
+  return encodeTablesBlock(p, { what: id });
+}
