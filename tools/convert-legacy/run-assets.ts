@@ -9,7 +9,7 @@ import { toAssets } from "./to-assets.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
 import { ProjectFile } from "../../lib/file-format/index.ts";
 import { memorySink, memorySource, ZipWriter } from "../../lib/binary-layout/index.ts";
-import { AssetStore, ZipPack, ZipPackWriter, type JsonObject } from "../../lib/asset-pack/index.ts";
+import { AssetStore, MemorySlot, ZipFile, type JsonObject } from "../../lib/asset-pack/index.ts";
 import { expand, summarize } from "../../lib/asset-graph/index.ts";
 
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string): Uint8Array; writeFileSync(p: string, b: Uint8Array): void; mkdirSync(p: string, o: { recursive: boolean }): void };
@@ -28,7 +28,7 @@ function matOf(t: JsonObject | undefined): M {
   }
   return [0, 1, 2].flatMap((i) => [rm[3 * i] * s[0], rm[3 * i + 1] * s[1], rm[3 * i + 2] * s[2], p[i]]);
 }
-let n = 0, okCount = 0;
+let n = 0, okCount = 0, guideCount = 0;
 for (const name of fs.readdirSync(dir).filter((x) => /\.(glb|catsup)$/.test(x)).sort()) {
   n++;
   try {
@@ -43,7 +43,8 @@ for (const name of fs.readdirSync(dir).filter((x) => /\.(glb|catsup)$/.test(x)).
     const bytes = sink.bytes();
     fs.writeFileSync(`${out}/${name.replace(/\.(glb|catsup)$/, "")}.catsup`, bytes);
     let k = 0;
-    const s = await AssetStore.open(await ZipPack.open(memorySource(bytes), nodeZipCodec), { mint: () => `x${k++}`, summarize, writtenBy: "check" });
+    const slot = new MemorySlot(bytes);
+    const s = await AssetStore.open(await ZipFile.open(slot, nodeZipCodec), { mint: () => `x${k++}`, summarize, writtenBy: "check" });
     const probs = s.problems();
     let geoBad = 0;
     for (const a of s.all()) if (a.hasGeometry) { const g = await s.loadGeometry(a.guid); if (!g.ok) { geoBad++; if (geoBad < 3) console.log("   geo", a.guid, g.detail); } }
@@ -72,13 +73,16 @@ for (const name of fs.readdirSync(dir).filter((x) => /\.(glb|catsup)$/.test(x)).
         if (d > 1e-6) diffs.push(`${a.path}: world differs by ${d}`);
       }
     }
-    // 不改再存一次：只该重写 manifest（每次存都写），别的 asset 版本不动、字节原样抄
-    const re = await s.save(memorySink(), new ZipPackWriter(nodeZipCodec));
-    if (re.written.some((p) => p !== "manifest.json")) diffs.push(`resave rewrote ${re.written.filter((p) => p !== "manifest.json").length} asset file(s)`);
+    // 不改再存一次：什么都不写，文件不换（补刀第 7 条）
+    const re = await s.save();
+    if (re.written.length || slot.value !== bytes) diffs.push(`resave rewrote ${re.written.length} asset(s)`);
+    // 参考线成了 geometry 里的图元；贴图写着用 corner.uv
+    for (const a of s.all()) if (a.type === "textures") { await s.load(a.guid); if (s.property(a.guid, "uv") !== "corner.uv") diffs.push(`texture ${a.guid} uv is ${s.property(a.guid, "uv")}`); }
+    for (const a of s.all()) if (a.type === "definitions") { await s.loadGeometry(a.guid); if (s.columnsOf(a.guid, "corner").includes("corner.uv_at")) diffs.push(`${a.guid} still has corner.uv_at`); guideCount += s.count(a.guid, "guide_line"); }
     const ok = diffs.length === 0 && geoBad === 0 && scenes.length === 1;
     if (ok) okCount++;
     console.log(`${ok ? "✓" : "✗"} ${name}: ${s.all().length} assets, ${ex.objects.length} objects, problems ${probs.length}, geometry unreadable ${geoBad}, scenes ${scenes.length}${diffs.length ? `, diffs ${diffs.length}: ${diffs.slice(0, 3).join("; ")}` : ""}${notes.length ? `\n   notes: ${[...new Set(notes)].slice(0, 4).join(" | ")}` : ""}`);
     for (const p of probs.slice(0, 3)) console.log("   problem", p.guid, p.what);
   } catch (e) { console.log(`✗ ${name}: ${(e as Error).message}`); }
 }
-console.log(`${okCount} / ${n} ok`);
+console.log(`${okCount} / ${n} ok; guide_line elements ${guideCount}`);

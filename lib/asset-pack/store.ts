@@ -4,8 +4,8 @@
 // 引用的写法 { "ref": GUID }（第一节第 11 条）、列名 <种类>.<列名> 里的那个点（第一节第 4 条）、列的说明里的 index_of（照第七之二节「编号不越界」要知道哪列是编号，统筹没写在哪说，见施工记录）。
 // 打开：扫一遍每个 asset 的 JSON，只留小表，JSON 读完就忘；geometry 不读（第三节第 1 条）。用到时按 GUID 取（load / loadGeometry）。
 // 内存：读进来的 property 按名字一栏一栏放（每栏 GUID → 值），改的是这里；存的时候只写改过的、版本加一、戳换新（第三节第 5 条）。
-import { readSafetensors, writeSafetensors, type ByteSink, type Tensor } from "../binary-layout/index.ts";
-import type { PackReader, PackWriter } from "./pack-io.ts";
+import { readSafetensors, writeSafetensors, type Tensor } from "../binary-layout/index.ts";
+import type { PackFile } from "./pack-io.ts";
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 export type JsonObject = { [k: string]: Json };
@@ -56,14 +56,16 @@ interface Row {
   version: number; etag: string; hasGeometry: boolean; keys: string[]; refs: Ref[]; summary: unknown; bad: string | null;
 }
 /** 读进来的 geometry：一列一张数组（不可变，改 = 换一张新的）+ 说明。 */
-interface Geo { columns: Map<string, Tensor>; meta: Record<string, string>; savedBytes: Uint8Array | null }
+interface Geo { columns: Map<string, Tensor>; meta: Record<string, string> }
 
 type Rec =
   | { k: "prop"; guid: string; name: string; before: Json | undefined; after: Json | undefined }
   | { k: "item"; guid: string; name: string; index: number; before: Json | undefined; after: Json | undefined }
   | { k: "asset"; guid: string; before: Snap | null; after: Snap | null }
-  | { k: "col"; guid: string; name: string; before: Tensor | undefined; after: Tensor | undefined; beforeMeta: string | undefined; afterMeta: string | undefined };
-interface Snap { row: Row; props: Map<string, Json>; order: string[]; geo: Geo | null; savedText: string | null }
+  | { k: "col"; guid: string; name: string; before: Tensor | undefined; after: Tensor | undefined; beforeMeta: string | undefined; afterMeta: string | undefined }
+  /** 删一个被隔离的（按类型文件夹 + GUID 指定；补刀第 2 条）。 */
+  | { k: "quarantine"; guid: string; row: Row };
+interface Snap { row: Row; props: Map<string, Json>; order: string[]; geo: Geo | null; loaded: boolean }
 export interface StepInfo { readonly label: string; readonly touched: readonly string[] }
 interface StepRec { label: string; recs: Rec[] }
 
@@ -118,11 +120,12 @@ export class AssetStore {
   private readonly quarantined: Row[] = [];
   private readonly problemList: Problem[] = [];
   /** 打开时每个 GUID 的文件（存盘时删掉的 asset 照它删文件）。 */
-  private readonly originalFiles = new Map<string, string[]>();
   /** 读进来的 property：名字 → (GUID → 值)。 */
   private readonly columns = new Map<string, Map<string, Json>>();
   /** 读进来的 asset：property 的先后、上次存的样子（null = 新建、没存过）。 */
-  private readonly live = new Map<string, { order: string[]; savedText: string | null }>();
+  private readonly live = new Map<string, { order: string[] }>();
+  /** 这次存盘以来碰过的 asset 文件夹（存盘只看它们，第七条）。 */
+  private readonly touchedFolders = new Set<string>();
   private readonly geos = new Map<string, Geo>();
   private manifest: JsonObject | null;
   private readonly done: StepRec[] = [];
@@ -130,25 +133,21 @@ export class AssetStore {
   private current: StepRec | null = null;
   private readonly checks: ((touched: ReadonlySet<string>) => string | null)[] = [];
   /** 存过之后写出去的字节（下一次读、下一次存都先看这里；null = 删了）。底下的包不换。 */
-  private readonly written = new Map<string, Uint8Array | null>();
-  private async read(path: string): Promise<Uint8Array> {
-    const w = this.written.get(path);
-    if (w) return w;
-    if (w === null || !this.base) throw new Error(`no file ${path}`);
-    return this.base.read(path);
-  }
-
-  private readonly base: PackReader | null;
+  /** 那一份文件（第七节第 1 条：不另捏一份打开时的包，也不另记存过的字节；要字节就回它那里取）。 */
+  private readonly file: PackFile;
+  private read(path: string): Promise<Uint8Array> { return this.file.read(path); }
   private readonly opts: StoreOptions;
-  private constructor(base: PackReader | null, opts: StoreOptions, manifest: JsonObject | null) { this.base = base; this.opts = opts; this.manifest = manifest; }
+  private constructor(file: PackFile, opts: StoreOptions, manifest: JsonObject | null) { this.file = file; this.opts = opts; this.manifest = manifest; }
 
   /** 新建一份空的。 */
-  static create(opts: StoreOptions, conventions: JsonObject): AssetStore {
-    return new AssetStore(null, opts, { contract: CONTRACT, written_by: opts.writtenBy, conventions: clone(conventions) });
+  static create(file: PackFile, opts: StoreOptions, conventions: JsonObject): AssetStore {
+    const s = new AssetStore(file, opts, { contract: CONTRACT, written_by: opts.writtenBy, conventions: clone(conventions) });
+    s.manifestDirty = true;
+    return s;
   }
 
   /** 打开：扫一遍每个 asset 的 JSON，只留小表。号比程序新 = 不开（第七之二节）。 */
-  static async open(base: PackReader, opts: StoreOptions): Promise<AssetStore> {
+  static async open(base: PackFile, opts: StoreOptions): Promise<AssetStore> {
     let manifest: JsonObject | null = null;
     const problems: Problem[] = [];
     const paths = base.paths();
@@ -186,14 +185,13 @@ export class AssetStore {
       if (row.bad) s.problemList.push({ guid: row.guid, type: row.type, what: row.bad });
       const dup = seen.get(f.guid);
       if (dup) {
-        if (s.rows.get(f.guid) === dup) { s.rows.delete(f.guid); s.originalFiles.delete(f.guid); s.quarantined.push(dup); }
+        if (s.rows.get(f.guid) === dup) { s.rows.delete(f.guid); s.quarantined.push(dup); }
         s.quarantined.push(row);
         s.problemList.push({ guid: f.guid, type: row.type, what: "the same GUID has more than one folder: all of them quarantined" });
         continue;
       }
       seen.set(f.guid, row);
       s.rows.set(f.guid, row);
-      s.originalFiles.set(f.guid, f.files);
     }
     return s;
   }
@@ -236,9 +234,7 @@ export class AssetStore {
     const j = JSON.parse(dec.decode(await this.read(r.folder + ASSET_FILES[r.type]))) as JsonObject;
     const order: string[] = [];
     for (const [k, v] of Object.entries(j)) { if (k === "version" || k === "etag") continue; order.push(k); this.col(k).set(guid, v); }
-    const lv = { order, savedText: "" };
-    this.live.set(guid, lv);
-    lv.savedText = canon(this.propsOf(guid));
+    this.live.set(guid, { order });
     return { ok: true, value: true };
   }
   private col(name: string): Map<string, Json> { let c = this.columns.get(name); if (!c) this.columns.set(name, (c = new Map())); return c; }
@@ -263,10 +259,10 @@ export class AssetStore {
     if (!r) return { ok: false, why: "not-found" };
     if (r.bad) return { ok: false, why: "unreadable", detail: r.bad };
     if (this.geos.has(guid)) return this.geoOk(guid);
-    if (!r.hasGeometry) { this.geos.set(guid, { columns: new Map(), meta: {}, savedBytes: null }); return { ok: true, value: true }; }
+    if (!r.hasGeometry) { this.geos.set(guid, { columns: new Map(), meta: {} }); return { ok: true, value: true }; }
     const bytes = await this.read(r.folder + GEOMETRY_FILE);
     let g: Geo;
-    try { const s = readSafetensors(bytes); g = { columns: new Map(s.tensors), meta: { ...s.header.meta }, savedBytes: bytes }; }
+    try { const s = readSafetensors(bytes); g = { columns: new Map(s.tensors), meta: { ...s.header.meta } }; }
     catch (e) { return { ok: false, why: "unreadable", detail: `geometry does not read: ${(e as Error).message}` }; }
     this.geos.set(guid, g);
     return this.geoOk(guid);
@@ -331,6 +327,7 @@ export class AssetStore {
   /** 记一笔并做掉。 */
   _do(r: Rec): void { if (!this.current) throw new Error("not inside an edit"); this.current.recs.push(r); this.apply(r, true); }
   _row(guid: string): Row | undefined { return this.rows.get(guid); }
+  _quarantined(type: AssetType, guid: string): Row | undefined { return this.quarantined.find((q) => q.type === type && q.guid === guid); }
   _geoOf(guid: string): Geo { return this.geo(guid); }
   _mint(): string { return this.opts.mint(); }
   _snap(guid: string): Snap | null {
@@ -338,11 +335,18 @@ export class AssetStore {
     const lv = this.live.get(guid);
     const props = new Map<string, Json>();
     if (lv) for (const k of lv.order) props.set(k, this.columns.get(k)!.get(guid)!);
-    return { row: { ...r, files: r.files.slice(), keys: r.keys.slice(), refs: r.refs.slice() }, props, order: lv ? lv.order.slice() : [], geo: this.geos.get(guid) ?? null, savedText: lv ? lv.savedText : null };
+    return { row: { ...r, files: r.files.slice(), keys: r.keys.slice(), refs: r.refs.slice() }, props, order: lv ? lv.order.slice() : [], geo: this.geos.get(guid) ?? null, loaded: !!lv };
   }
 
   private apply(r: Rec, forward: boolean): void {
     const pick = <X>(b: X, a: X): X => (forward ? a : b);
+    this.touchedFolders.add(r.k === "quarantine" ? r.row.folder : r.k === "asset" ? (r.before ?? r.after)!.row.folder : this.rows.get(r.guid)!.folder);
+    if (r.k === "quarantine") {
+      const at = this.quarantined.indexOf(r.row);
+      if (forward && at >= 0) this.quarantined.splice(at, 1);
+      else if (!forward && at < 0) this.quarantined.push(r.row);
+      return;
+    }
     if (r.k === "prop") this.setProp(r.guid, r.name, pick(r.before, r.after));
     else if (r.k === "item") {
       const list = (this.columns.get(r.name)?.get(r.guid) as Json[] | undefined)?.slice() ?? [];
@@ -356,7 +360,7 @@ export class AssetStore {
       const g = this.geo(r.guid), t = pick(r.before, r.after), m = pick(r.beforeMeta, r.afterMeta);
       if (t === undefined) g.columns.delete(r.name); else g.columns.set(r.name, t);
       if (m === undefined) delete g.meta[r.name]; else g.meta[r.name] = m;
-      this.rows.get(r.guid)!.hasGeometry = g.columns.size > 0 || g.savedBytes !== null;
+      this.rows.get(r.guid)!.hasGeometry = g.columns.size > 0;
     }
   }
   private setProp(guid: string, name: string, v: Json | undefined): void {
@@ -377,43 +381,67 @@ export class AssetStore {
     this.live.delete(guid); this.geos.delete(guid); this.rows.delete(guid);
     if (!s) return;
     this.rows.set(guid, { ...s.row });
-    if (s.props.size || s.savedText !== null || !this.originalFiles.has(guid)) {
+    if (s.loaded) {
       for (const [k, v] of s.props) this.col(k).set(guid, v);
-      this.live.set(guid, { order: s.order.slice(), savedText: s.savedText });
+      this.live.set(guid, { order: s.order.slice() });
     }
     if (s.geo) this.geos.set(guid, s.geo);
   }
 
   // ───────────── 存 ─────────────
-  /** 改过的 asset：版本加一、戳换新、写回；没改的不重写（原样抄字节）；没装进来的不碰。 */
-  async save(sink: ByteSink, writer: PackWriter): Promise<{ readonly written: readonly string[] }> {
-    const changed = new Map<string, Uint8Array | null>(this.written);
-    const m: JsonObject = { ...(this.manifest ?? {}), contract: CONTRACT, written_by: this.opts.writtenBy };
-    if (!isObj(m.conventions)) m.conventions = {};
-    changed.set(MANIFEST, enc.encode(JSON.stringify(m, null, 2) + "\n"));
-    const written: string[] = [];
-    for (const [guid, files] of this.originalFiles) if (!this.rows.has(guid)) for (const f of files) changed.set(f, null);
-    for (const [guid, lv] of this.live) {
-      const r = this.rows.get(guid)!, props = this.propsOf(guid), text = canon(props);
+  /** 文件头要不要写（新建的还没有文件头）。 */
+  private manifestDirty = false;
+  /** 存盘时删掉的文件夹的字节：撤销把它带回来之后，下次存盘照原样写回去（文件只有一份，删了就只剩这里；只给撤销用）。 */
+  private readonly grave = new Map<string, Uint8Array>();
+  /**
+   * 存盘（第七节第 1 条 + 补刀第 7 条）：只看这次存盘以来碰过的 asset，跟文件里现在那份比；一样 = 不写。
+   * 改过的版本加一、戳换新；没碰的原样抄；什么都没改 = 不换文件、不写文件头。换不成就抛，文件和内存都还是原来的。
+   */
+  async save(): Promise<{ readonly written: readonly string[] }> {
+    const changed = new Map<string, Uint8Array | null>();
+    const paths = new Set(this.file.paths());
+    const now = async (p: string): Promise<Uint8Array | null> => { const c = changed.get(p); if (c !== undefined) return c; return paths.has(p) ? this.file.read(p) : null; };
+    const bumps: { r: Row; version: number; etag: string }[] = [];
+    const graveNew = new Map<string, Uint8Array>();
+    for (const folder of [...this.touchedFolders].sort()) {
+      const guid = folder.slice(WORKPIECE.length).split("/")[1];
+      const r = this.rows.get(guid);
+      if (!r || r.folder !== folder) {
+        const q = this.quarantined.find((x) => x.folder === folder);
+        if (q) { for (const f of q.files) if (!paths.has(f) && this.grave.has(f)) changed.set(f, this.grave.get(f)!); continue; }
+        for (const p of paths) if (p.startsWith(folder)) { graveNew.set(p, await this.file.read(p)); changed.set(p, null); }
+        continue;
+      }
+      for (const f of r.files) if (!paths.has(f) && this.grave.has(f)) changed.set(f, this.grave.get(f)!);
+      const lv = this.live.get(guid);
+      if (!lv) continue;
+      const props = this.propsOf(guid), main = folder + ASSET_FILES[r.type], gp = folder + GEOMETRY_FILE;
+      let fileText: string | null = null;
+      const mb = await now(main);
+      if (mb) { try { const j = JSON.parse(dec.decode(mb)); if (isObj(j)) { delete j.version; delete j.etag; fileText = canon(j); } } catch { fileText = null; } }
       const g = this.geos.get(guid);
       let geoBytes: Uint8Array | null | undefined;
       if (g) {
-        const now = g.columns.size ? writeSafetensors(g.columns, g.meta) : null;
-        const same = now === null ? g.savedBytes === null : g.savedBytes !== null && now.length === g.savedBytes.length && now.every((b, i) => b === g.savedBytes![i]);
-        if (!same) geoBytes = now;
+        const want = g.columns.size ? writeSafetensors(g.columns, g.meta) : null, have = await now(gp);
+        const same = want === null ? have === null : have !== null && want.length === have.length && want.every((b, i) => b === have[i]);
+        if (!same) geoBytes = want;
       }
-      if (text === lv.savedText && geoBytes === undefined) continue;
-      r.version += 1; r.etag = this.opts.mint();
-      changed.set(r.folder + ASSET_FILES[r.type], enc.encode(JSON.stringify({ version: r.version, etag: r.etag, ...props }, null, 2) + "\n"));
-      if (geoBytes !== undefined) { changed.set(r.folder + GEOMETRY_FILE, geoBytes); g!.savedBytes = geoBytes; }
-      lv.savedText = text;
-      written.push(guid);
+      if (canon(props) === fileText && geoBytes === undefined) continue;
+      const version = r.version + 1, etag = this.opts.mint();
+      changed.set(main, enc.encode(JSON.stringify({ version, etag, ...props }, null, 2) + "\n"));
+      if (geoBytes !== undefined) changed.set(gp, geoBytes);
+      bumps.push({ r, version, etag });
     }
-    await writer.write(this.base, changed, sink);
-    for (const [p, b] of changed) this.written.set(p, b);
-    this.manifest = m;
-    for (const [guid] of this.live) { const r = this.rows.get(guid)!; if (!this.originalFiles.has(guid)) this.originalFiles.set(guid, [r.folder + ASSET_FILES[r.type], ...(this.geos.get(guid)?.savedBytes ? [r.folder + GEOMETRY_FILE] : [])]); }
-    return { written: written.sort() };
+    if (!changed.size && !this.manifestDirty) { this.touchedFolders.clear(); return { written: [] }; }
+    const m: JsonObject = { ...(this.manifest ?? {}), contract: CONTRACT, written_by: this.opts.writtenBy };
+    if (!isObj(m.conventions)) m.conventions = {};
+    changed.set(MANIFEST, enc.encode(JSON.stringify(m, null, 2) + "\n"));
+    await this.file.replace(changed);
+    this.manifest = m; this.manifestDirty = false; this.touchedFolders.clear();
+    for (const [p, b] of graveNew) this.grave.set(p, b);
+    const after = this.file.paths();
+    for (const b of bumps) { b.r.version = b.version; b.r.etag = b.etag; b.r.files = after.filter((p) => p.startsWith(b.r.folder)); }
+    return { written: bumps.map((b) => b.r.guid).sort() };
   }
 
   /** 新建一个 asset 的那一行（给 Edit 用）。 */
@@ -468,7 +496,7 @@ export class Edit {
     const guid = this.s._mint();
     if (this.s._row(guid)) throw new Refused(`minted GUID ${guid} is taken`);
     const row = this.s._newRow(type, guid);
-    this.s._do({ k: "asset", guid, before: null, after: { row, props: new Map(), order: [], geo: { columns: new Map(), meta: {}, savedBytes: null }, savedText: null } });
+    this.s._do({ k: "asset", guid, before: null, after: { row, props: new Map(), order: [], geo: { columns: new Map(), meta: {} }, loaded: true } });
     for (const [k, v] of Object.entries(props)) this.setProperty(guid, k, v);
     return guid;
   }
@@ -477,6 +505,12 @@ export class Edit {
     const before = this.s._snap(guid);
     if (!before) throw new Refused(`asset ${guid} is not found`);
     this.s._do({ k: "asset", guid, before, after: null });
+  }
+  /** 删一个被隔离的：按它在哪个类型的文件夹加 GUID 指定（定义第七之二节末尾）。 */
+  removeQuarantined(type: AssetType, guid: string): void {
+    const row = this.s._quarantined(type, guid);
+    if (!row) throw new Refused(`${type}/${guid} is not quarantined`);
+    this.s._do({ k: "quarantine", guid, row });
   }
   /** 加一列或者换掉一整列（种类 = 列名点前面那段；新种类 = 加一种）。meta = 这一列的说明（undefined = 不改）。 */
   setColumn(guid: string, name: string, t: Tensor, meta?: string): void {

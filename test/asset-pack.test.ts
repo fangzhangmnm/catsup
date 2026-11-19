@@ -1,10 +1,10 @@
 // test/asset-pack.test.ts —— 筑基第一刀：存储 + 一份文件之内的定义图（定义第三稿第十一节第 1、3、4、5 条）。
 // created 2026-11-19 by Claude Opus 5.5（Catsup小弟）
 // 例子一读进来、存出去、再读进来；改过的版本加一、没改的不变。专戳一（没见过的 property / 图元 / 列）、专戳二（打开不读几何和图片；例子三一份文件之内的捣乱）。
-// 第四节每一行一条。最后是边界守卫（存储层不认识 property 和图元种类的名字；两层各自只 import 该 import 的）。
+// 第四节每一行一条。最后是边界守卫（谁能 import 谁；不碰随机数、时钟、界面。查名字的那一行 user 定了删掉，edited by Claude Opus 5.5 2026-11-19）。
 import { describe, it, eq, assert, todo } from "./runner.mjs";
-import { memorySink, memorySource, writeSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
-import { AssetStore, ZipPack, ZipPackWriter, type Json, type PackReader } from "../lib/asset-pack/index.ts";
+import { writeSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
+import { AssetStore, MemorySlot, ZipFile, type Json, type PackFile } from "../lib/asset-pack/index.ts";
 import { FileActions, expand, objectProperty, summarize, type Summary } from "../lib/asset-graph/index.ts";
 import { nodeZipCodec, unzip, zipOf } from "./file-format/kit.ts";
 
@@ -37,8 +37,8 @@ function example1(): Map<string, Uint8Array> {
     ["manifest.json", J({ contract: 6, written_by: "CatsUp 2.0.0", conventions: { up: "+Z", length: "m", angle: "deg", color: "sRGB" } })],
     [`${W}definitions/HOUSE/properties.json`, J({ version: 4, etag: "k3f9", name: "房子", scene: {}, parts: [
       { guid: "LEFT", of: { ref: "CHAIR" }, override: { transform: { position: [1.2, 0, 0] }, name: "主人的椅子" } },
-      { guid: "RIGHT", of: { ref: "CHAIR" }, override: { transform: { position: [-1.2, 0, 0], rotation: { axis: [0, 0, 1], angle: 90 } }, materials: [{ code: 0, material: { ref: "RED" } }] } }] })],
-    [`${W}definitions/CHAIR/properties.json`, J({ version: 7, etag: "x81b", name: "椅子", materials: [{ code: 0, material: { ref: "WOOD" } }], 价格: { 元: 199 } })],
+      { guid: "RIGHT", of: { ref: "CHAIR" }, override: { transform: { position: [-1.2, 0, 0], rotation: { axis: [0, 0, 1], angle: 90 } }, material_slots: [{ code: 0, material: { ref: "RED" } }] } }] })],
+    [`${W}definitions/CHAIR/properties.json`, J({ version: 7, etag: "x81b", name: "椅子", material_slots: [{ code: 0, material: { ref: "WOOD" } }], 价格: { 元: 199 } })],
     [`${W}definitions/CHAIR/geometry.safetensors`, chairGeometry()],
     [`${W}materials/WOOD/material.json`, J({ version: 2, etag: "p0q2", name: "木头", color: [0.6, 0.4, 0.2], color_texture: { ref: "GRAIN" } })],
     [`${W}materials/RED/material.json`, J({ version: 1, etag: "r1", name: "红漆", color: [0.8, 0.1, 0.1] })],
@@ -47,23 +47,33 @@ function example1(): Map<string, Uint8Array> {
   ]);
 }
 /** 记下读过哪些路径的包。 */
-class Spy implements PackReader {
+class Spy implements PackFile {
   readonly reads: string[] = [];
-  private readonly p: PackReader;
-  constructor(p: PackReader) { this.p = p; }
+  private readonly p: PackFile;
+  constructor(p: PackFile) { this.p = p; }
   paths(): readonly string[] { return this.p.paths(); }
   read(path: string): Promise<Uint8Array> { this.reads.push(path); return this.p.read(path); }
+  replace(changed: ReadonlyMap<string, Uint8Array | null>): Promise<void> { return this.p.replace(changed); }
 }
-async function openMap(m: ReadonlyMap<string, Uint8Array>): Promise<{ s: AssetStore; spy: Spy }> {
-  const spy = new Spy(await ZipPack.open(memorySource(await zipOf(m)), nodeZipCodec));
-  return { s: await AssetStore.open(spy, OPTS), spy };
+/** 每个 store 背后那一份（内存里的）文件。 */
+const slots = new WeakMap<AssetStore, MemorySlot>();
+async function openMap(m: ReadonlyMap<string, Uint8Array>): Promise<{ s: AssetStore; spy: Spy; slot: MemorySlot }> {
+  const slot = new MemorySlot(await zipOf(m));
+  const spy = new Spy(await ZipFile.open(slot, nodeZipCodec));
+  const s = await AssetStore.open(spy, OPTS);
+  slots.set(s, slot);
+  return { s, spy, slot };
 }
+/** 存盘 = 把那一份文件换成新的；bytes = 换完之后的那一份。 */
 async function save(s: AssetStore): Promise<{ bytes: Uint8Array; written: readonly string[] }> {
-  const sink = memorySink();
-  const r = await s.save(sink, new ZipPackWriter(nodeZipCodec));
-  return { bytes: sink.bytes(), written: r.written };
+  const r = await s.save();
+  return { bytes: slots.get(s)!.value!, written: r.written };
 }
-async function reopen(bytes: Uint8Array): Promise<AssetStore> { return AssetStore.open(await ZipPack.open(memorySource(bytes), nodeZipCodec), OPTS); }
+async function reopen(bytes: Uint8Array): Promise<AssetStore> {
+  const slot = new MemorySlot(bytes), s = await AssetStore.open(await ZipFile.open(slot, nodeZipCodec), OPTS);
+  slots.set(s, slot);
+  return s;
+}
 const jsonAt = (m: Map<string, Uint8Array>, p: string): Json => JSON.parse(dec.decode(m.get(p)!));
 async function loadAll(s: AssetStore): Promise<void> { for (const a of s.all()) if (!a.bad) await s.load(a.guid); }
 function contentOf(s: AssetStore): string {
@@ -78,7 +88,8 @@ function contentOf(s: AssetStore): string {
 
 describe("存储 · 例子一", () => {
   it("读进来、存出去、再读进来，内容一样；没改的版本和字节都不变", async () => {
-    const { s } = await openMap(example1());
+    const { s, slot } = await openMap(example1());
+    const file0 = slot.value;
     eqj(s.problems().length, 0, JSON.stringify(s.problems()));
     eqj(s.ofType("definitions"), ["CHAIR", "HOUSE"]);
     eqj(s.withProperty("scene"), ["HOUSE"]);
@@ -90,6 +101,7 @@ describe("存储 · 例子一", () => {
     const before = contentOf(s);
     const a = await save(s);
     eqj(a.written, [], "nothing changed, nothing rewritten");
+    assert(slot.value === file0, "nothing changed: the file is not replaced, the manifest not rewritten (补刀第 7 条)");
     const m0 = example1(), m1 = await unzip(a.bytes);
     for (const [p, b] of m0) if (p !== "manifest.json") assert(dec.decode(m1.get(p)!) === dec.decode(b), `${p} changed`);
     const s2 = await reopen(a.bytes); await loadAll(s2);
@@ -147,11 +159,13 @@ describe("存储 · 专戳一：没见过的 property / 图元 / 列", () => {
     assert(s2.edit("delete red", (e) => e.remove("RED")).ok);
     eqj(s2.asset("RED"), null);
     await s2.load("HOUSE");
-    const mat = objectProperty(s2, "HOUSE", "RIGHT", "materials") as { material: { ref: string } }[];
+    const mat = objectProperty(s2, "HOUSE", "RIGHT", "material_slots") as { material: { ref: string } }[];
     eqj(mat[0].material.ref, "RED"); eqj(s2.asset(mat[0].material.ref), null, "the reference stays, the thing is not found");
     const saved = await unzip((await save(s2)).bytes);
     assert(![...saved.keys()].some((p) => p.includes("/RED/")), "the folder is gone");
     s2.undo(); assert(s2.asset("RED") !== null, "undo brings it back");
+    const back = await unzip((await save(s2)).bytes);
+    eqj(dec.decode(back.get(`${W}materials/RED/material.json`)!), dec.decode(example1().get(`${W}materials/RED/material.json`)!), "saved again after the undo: the folder is back as it was");
   });
 });
 
@@ -188,6 +202,14 @@ describe("存储 · 专戳二：打开不读几何和图片；一份文件之内
     // 读不懂的，人来删
     assert(s.edit("delete broken", (e) => e.remove("BROKEN")).ok, "delete broken ok");
     assert(!(await unzip((await save(s)).bytes)).has(`${W}materials/BROKEN/material.json`), "broken gone");
+    // 被隔离的，人来删：按类型文件夹 + GUID 指定（补刀第 2 条）
+    assert(!s.edit("drop a twin", (e) => e.removeQuarantined("materials", "NOPE")).ok, "not quarantined = refused");
+    assert(s.edit("drop a twin", (e) => e.removeQuarantined("materials", "TWIN")).ok);
+    eqj(s.quarantine().map((q) => q.type), ["definitions"]);
+    const after = await unzip((await save(s)).bytes);
+    assert(!after.has(`${W}materials/TWIN/material.json`) && after.has(`${W}definitions/TWIN/properties.json`), "only that one is gone");
+    s.undo(); eqj(s.quarantine().map((q) => q.type).sort(), ["definitions", "materials"]);
+    assert((await unzip((await save(s)).bytes)).has(`${W}materials/TWIN/material.json`), "undo + save brings its bytes back");
   });
   it("文件头的号比程序新：不开；文件头没了：照现行的读、说一句", async () => {
     const m = example1(); m.set("manifest.json", J({ contract: 7 }));
@@ -205,8 +227,8 @@ describe("定义图 · 展开和一个物体的 property", () => {
     eqj(objects.map((o) => `${o.path.join("/")}:${o.of}:${o.status}`), [":HOUSE:ok", "LEFT:CHAIR:ok", "RIGHT:CHAIR:ok"]);
     eqj(objectProperty(s, "HOUSE", "LEFT", "name"), "主人的椅子");
     eqj(objectProperty(s, "HOUSE", "RIGHT", "name"), "椅子");
-    eqj((objectProperty(s, "HOUSE", "LEFT", "materials") as { material: { ref: string } }[])[0].material.ref, "WOOD");
-    eqj((objectProperty(s, "HOUSE", "RIGHT", "materials") as { material: { ref: string } }[])[0].material.ref, "RED");
+    eqj((objectProperty(s, "HOUSE", "LEFT", "material_slots") as { material: { ref: string } }[])[0].material.ref, "WOOD");
+    eqj((objectProperty(s, "HOUSE", "RIGHT", "material_slots") as { material: { ref: string } }[])[0].material.ref, "RED");
   });
 });
 
@@ -240,7 +262,7 @@ describe("定义图 · 第四节每一行", () => {
     const fresh = r.ok ? r.value : "";
     const parts = s.property("HOUSE", "parts") as { guid: string; of: { ref: string } }[];
     eqj(parts.map((p) => p.of.ref), ["CHAIR", fresh]);
-    eqj(s.property(fresh, "materials"), s.property("CHAIR", "materials"), "materials still point at the original (one level)");
+    eqj(s.property(fresh, "material_slots"), s.property("CHAIR", "material_slots"), "material slots still point at the original (one level)");
     eqj(s.ofType("materials"), ["RED", "WOOD"]);
     eqj([...s.column(fresh, "point.position")!.data], [...s.column("CHAIR", "point.position")!.data]);
     const out = await save(s);
@@ -250,7 +272,7 @@ describe("定义图 · 第四节每一行", () => {
     assert(um.has(`${W}definitions/${fresh}/geometry.safetensors`));
     s.undo(); eqj(s.asset(fresh), null);
   });
-  todo("在 geometry 里复制面（列跟着走、材质槽号照 materials 对上）：第一刀没做到");
+  todo("在 geometry 里复制面（列跟着走、材质槽号照 material_slots 对上）：补刀也没做到");
   it("粘贴之后变成自己摆自己：落定时拒，什么都没写", async () => {
     const m = example1();
     m.set(`${W}definitions/SHED/properties.json`, J({ version: 1, etag: "s", parts: [{ guid: "H", of: { ref: "HOUSE" } }] }));
@@ -266,7 +288,7 @@ describe("定义图 · 第四节每一行", () => {
 });
 
 describe("存储 · 边界", () => {
-  it("存储层没有 property 和图元种类的名字；两层各自只 import 该 import 的；不碰 DOM 和随机数", async () => {
+  it("两层各自只 import 该 import 的；不碰随机数、时钟、界面", async () => {
     const nfs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
     const code = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
     const root = decodeURIComponent(new URL("../", import.meta.url).pathname);
@@ -275,8 +297,6 @@ describe("存储 · 边界", () => {
         const src = code(nfs.readFileSync(root + dir + f, "utf8"));
         for (const m of src.matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']/g)) assert((allowed as readonly string[]).includes(m[1] ?? m[2]), `${dir}${f} imports ${m[1] ?? m[2]}`);
         for (const bad of [/\bMath\.random\b/, /\bDate\.now\b/, /\bnew Date\b/, /\bcrypto\b/, /\bdocument\b/, /\bwindow\b/]) assert(!bad.test(src), `${dir}${f}: ${bad}`);
-        if (dir === "lib/asset-pack/") // materials 也是定义第二节第 1 条固定的文件夹名（存储层只当文件夹名用），不在这张单子里
-        for (const name of ["parts", "scene", "name", "transform", "override", "point", "edge", "face", "corner"]) assert(!new RegExp(`["'\`]${name}["'\`.]`).test(src), `${dir}${f} names ${name}`);
       }
     }
   });

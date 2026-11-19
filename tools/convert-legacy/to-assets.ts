@@ -3,9 +3,11 @@
 // 照定义第八节那张表：公共块里挂在定义上的表 → 定义的 properties.json 里的键；part 表加位置、旋转、缩放、层、锁、藏、名字 → parts 里的一项（都是盖的）；
 // material_slot → 定义的 materials；材质、贴图、层 → 各一个 asset；scene → 定义的一个 property；几何块的数组不变（字节原样拷成 geometry.safetensors）。
 // 没有了的（照第八节）：uv_set / uv_slot、记位置的表（part_block / lives_in / definition.file / texture.file）、身份表。没定的（货架）和口岸那几张：有行就停下报，不转。
-// 参考线这些「geometry 里各一种图元」这一刀没转：有行就记进 notes（见施工记录）。
+// 参考线这些 = 它所在定义的 geometry 里各一种图元（`guide_line.point` …，一行一个图元）；贴图坐标那一列 corner.uv_at 改叫 corner.uv，贴图的 JSON 写 uv: "corner.uv"（补刀第 4 条，edited by Claude Opus 5.5 2026-11-19）。
+// 定义上放材质槽的 property 叫 material_slots（补刀第 3 条）。
 import { ProjectFile, blockId, type BlockId } from "../../lib/file-format/index.ts";
 import type { Json, JsonObject } from "../../lib/asset-pack/index.ts";
+import { readSafetensors, writeSafetensors, type Tensor } from "../../lib/binary-layout/index.ts";
 
 const enc = new TextEncoder();
 const J = (v: Json): Uint8Array => enc.encode(JSON.stringify(v, null, 2) + "\n");
@@ -28,6 +30,8 @@ export async function toAssets(f: ProjectFile, writtenBy: string, etag: (guid: s
   const files = new Map<string, Uint8Array>();
   const rowsOf = new Map<string, Row[]>();
   const partsIn = new Map<string, { guid: string; of: string }[]>();
+  /** 定义 → 参考几何的列（列名 → 每个图元几个数、平铺的值）。 */
+  const guidesOf = new Map<string, Map<string, { width: number; values: number[] }>>();
   const live = (t: { end: number; alive(r: number): boolean }): number[] => { const o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
   for (const b of f.blocks()) {
     if (b.kind !== "common" && b.kind !== "parts") continue;
@@ -38,7 +42,20 @@ export async function toAssets(f: ProjectFile, writtenBy: string, etag: (guid: s
       const rows = live(t);
       if (!rows.length || GONE.has(name)) continue;
       if (NOT_NOW.has(name)) throw new Error(`table ${name} has ${rows.length} row(s): imports / shelf are not in this cut`);
-      if (GUIDES.has(name)) { notes.push(`${name}: ${rows.length} 行没转（参考几何 = geometry 里一种图元，第一刀没做）`); continue; }
+      if (GUIDES.has(name)) {
+        for (const r of rows) {
+          const owner = E.guid(t.col("entity")[r]);
+          if (!guidesOf.has(owner)) guidesOf.set(owner, new Map());
+          const kind = guidesOf.get(owner)!;
+          for (const c of t.columns) {
+            if (c.name === "entity") continue;
+            const key = `${name}.${c.name}`, w = c.width ?? 1, data = t.col(c.name);
+            if (!kind.has(key)) kind.set(key, { width: w, values: [] });
+            for (let k = 0; k < w; k++) kind.get(key)!.values.push(data[w * r + k]);
+          }
+        }
+        continue;
+      }
       const cols = t.columns.filter((c) => c.name !== "entity" && c.name !== "file" && !(name === "definition" && c.name === "kind"));
       for (const r of rows) {
         const owner = E.guid(t.col("entity")[r]);
@@ -91,7 +108,7 @@ export async function toAssets(f: ProjectFile, writtenBy: string, etag: (guid: s
     const p = props(d.guid, new Set(["material_slot"]));
     if (Object.prototype.hasOwnProperty.call(p, "scene")) scenes.push(d.guid);
     const slots = (rowsOf.get(d.guid) ?? []).filter((x) => x.table === "material_slot").map((x) => ({ code: x.value.code, material: x.value.material }));
-    if (slots.length) p.materials = slots as Json;
+    if (slots.length) p.material_slots = slots as Json;
     const parts = (partsIn.get(d.guid) ?? []).map((x) => {
       const ov = props(x.guid, new Set());
       const transform: JsonObject = {};
@@ -102,10 +119,17 @@ export async function toAssets(f: ProjectFile, writtenBy: string, etag: (guid: s
     });
     if (parts.length) p.parts = parts;
     files.set(`${W}definitions/${d.guid}/properties.json`, J({ version: 1, etag: etag(d.guid), ...p }));
-    if (d.kind !== "empty") {
-      const geo = f.bytesOf(blockId("geometry", d.guid));
-      files.set(`${W}definitions/${d.guid}/geometry.safetensors`, geo);
+    let geo: Uint8Array | null = d.kind !== "empty" ? f.bytesOf(blockId("geometry", d.guid)) : null;
+    const guides = guidesOf.get(d.guid);
+    if (guides || (geo && readSafetensors(geo).tensors.has("corner.uv_at"))) {
+      const st = geo ? readSafetensors(geo) : null;
+      const cols = new Map<string, Tensor>(st ? st.tensors : []), meta: Record<string, string> = { ...(st ? st.header.meta : {}) };
+      const uv = cols.get("corner.uv_at");
+      if (uv) { cols.delete("corner.uv_at"); cols.set("corner.uv", uv); if (meta["corner.uv_at"] !== undefined) { meta["corner.uv"] = meta["corner.uv_at"]; delete meta["corner.uv_at"]; } }
+      for (const [key, c] of guides ?? []) { const n = c.values.length / c.width; cols.set(key, { dtype: "F64", shape: c.width === 1 ? [n] : [n, c.width], data: Float64Array.from(c.values) }); }
+      geo = writeSafetensors(cols, meta);
     }
+    if (geo) files.set(`${W}definitions/${d.guid}/geometry.safetensors`, geo);
   }
   const res = async (table: string, folder: string, file: string): Promise<void> => {
     const T = f.table("common", table);
@@ -118,7 +142,7 @@ export async function toAssets(f: ProjectFile, writtenBy: string, etag: (guid: s
         const media = String(t.media_type ?? "");
         const ext = media === "image/png" ? "png" : media === "image/jpeg" ? "jpg" : media === "image/openraster" ? "ora" : "bin";
         files.set(`${W}${folder}/${g}/image.${ext}`, f.bytesOf(blockId("texture", g)));
-        notes.push(`贴图 ${g}：uv_set 没有了；texture.json 里没写用哪一列 UV（转换工具不知道该写哪个列名）`);
+        t.uv = "corner.uv";
       }
       const body = p[table] as JsonObject | undefined;
       delete p[table];
