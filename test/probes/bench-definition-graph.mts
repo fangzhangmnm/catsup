@@ -29,11 +29,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const proc = process;
 const SELF = fileURLToPath(import.meta.url);
 const HERE_ROOT = path.resolve(path.dirname(SELF), "../..");
-const GROUPS = ["city-A", "city-B", "village", "flat-20000", "flat-200000", "arrays", "sculpt", "ten-10", "ten-1", "blocks-1000", "blocks-10000", "chain-1000"];
+const GROUPS = ["city-A", "city-B", "village", "flat-20000", "flat-200000", "arrays", "sculpt", "ten-10", "ten-1", "blocks-1000", "blocks-10000", "blocks-30000", "blocks-30000-every3", "chain-1000"];
 /** 量伸缩的线：分子、分母（同一份代码、同一轮里两组的最小值）、说的是什么。 */
 const RATIOS: [string, string, string][] = [
   ["blocks-10000.step", "blocks-1000.step", "一步里每块挪一个部件（落定的一步）：一万块 ÷ 一千块"],
+  // 第三档是三万块不是十万块（施工单第四十节第 3 条的退路）：十万块造到第 29 秒子进程 8 GiB 的堆就满了（一块部件块约 145–175 KB 堆：不管用到几张，都建全套 30 张表），造一次也超过一分钟。
+  // 所以最大两档只差三倍：线看单价（每块多少微秒）三档比，不看这一个倍数（edited by Claude Opus 5.5 2026-11-18）
+  ["blocks-30000.step", "blocks-10000.step", "一步里每块挪一个部件（落定的一步）：三万块 ÷ 一万块（只差三倍，看单价）"],
   ["blocks-10000.open", "blocks-1000.open", "一步开着、每帧 sync() 拉单子：一万块 ÷ 一千块"],
+  ["blocks-30000.open", "blocks-10000.open", "一步开着、每帧 sync() 拉单子：三万块 ÷ 一万块（只差三倍，看单价）"],
   ["flat-200000.add", "flat-20000.add", "平铺一步加一个：二十万 ÷ 两万"],
   ["flat-200000.del", "flat-20000.del", "平铺一步删一个：二十万 ÷ 两万"],
   ["flat-200000.move10000", "flat-20000.move10000", "平铺一步挪一万个：二十万 ÷ 两万"],
@@ -663,7 +667,10 @@ async function runChild(group: string, R: string): Promise<void> {
 
   if (group.startsWith("blocks-")) {
     // 每个小场景住自己的块（摆一份几何），都摆在一个场景里；一步里每块挪一个部件
-    const N = Number(group.slice(7));
+    // blocks-N-everyK = 世界照样 N 块，一步里只挪每第 K 块（施工单第四十节：分开「跟世界多大涨」和「跟一步挪多少涨」；edited by Claude Opus 5.5 2026-11-18）
+    const gm = /^blocks-(\d+)(?:-every(\d+))?$/.exec(group);
+    if (!gm) throw new Error(`group ${group}: expected blocks-N or blocks-N-everyK`);
+    const N = Number(gm[1]), EVERY = gm[2] ? Number(gm[2]) : 1;
     const S = kit.sample(opts({ devChecks: false })), c = S.c;
     let scene = "";
     const pos: { t: any; r: number }[] = [];
@@ -681,7 +688,8 @@ async function runChild(group: string, R: string): Promise<void> {
     out(`${N} 个小场景各住一块、都摆在一个场景里：造 ${f(now() - tb)}`);
     const att = attach(c), x = att.g.expand(scene, { maxObjects: 1 << 20 });
     x.sync();
-    const moveAll = (s: any, z: number): void => { for (const { t, r } of pos) t.set(s, "xyz", r, [0, 0, z]); };
+    const moved = pos.filter((_, i) => i % EVERY === 0), M = moved.length;
+    const moveAll = (s: any, z: number): void => { for (const { t, r } of moved) t.set(s, "xyz", r, [0, 0, z]); };
     const com: Timed[] = [], open: number[] = [];
     let pulled = "";
     for (let k = 0; k < REPS; k++) {
@@ -694,8 +702,13 @@ async function runChild(group: string, R: string): Promise<void> {
     }
     report("一步里每块挪一个部件（落定的一步）", com, `；最小 ${f(min(com.map(side)))}`);
     out(`  一步开着、每帧 sync() 拉单子：中位 ${f(med(open))}、最小 ${f(min(open))}（${pulled}）`);
+    // 单价（施工单第四十节第 4 条：报每档每块多少微秒，拿三档的单价说多出来的是台阶还是跟着数量翻；edited by Claude Opus 5.5 2026-11-18）
+    out(`  每块（最小值 ÷ 挪的 ${M} 块；世界 ${N} 块）：落定的一步 ${(min(com.map(side)) * 1000 / M).toFixed(2)} µs、一步开着拉单子 ${(min(open) * 1000 / M).toFixed(2)} µs`);
     rec("step", com.map(side)); rec("open", open);
-    att.g.dispose();
+    // 每块占多少堆（量完时间之后才 gc，不影响上面的数；第四十节：十万块造不出来的原因要说得出数）
+    const heap = (): number => { gc!(); return process.memoryUsage().heapUsed; };
+    const withX = heap(); att.g.dispose(); const dataOnly = heap();
+    out(`  堆（量完之后 gc）：数据层 + 展开 ${(withX / N / 1024).toFixed(1)} KB / 块，只剩数据层（含造的那一步的撤销记录）${(dataOnly / N / 1024).toFixed(1)} KB / 块`);
   }
 
   if (group.startsWith("chain-")) {

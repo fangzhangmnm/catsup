@@ -1,7 +1,7 @@
 # 第 3 集刀 0 ②：lib/definition-graph 的接口和数据层的改法（提案）
 
 > created 2026-11-18 by Claude Opus 5.5（Catsup小弟）
-> as-of foundation-1 f89f4a21（数据层 = 刀 5 丁 f6210dfc 之后的样子；契约号 4；契约 11 读到第 12 条）；第八节 as-of foundation-1 237de54c（edited by Claude Opus 5.5 2026-11-18）；第九节 as-of foundation-1 045ed082 + 9.12 第 2、3 段（9.2 / 9.3 / 9.11 / 9.12 / 9.13 照实现改了几句；edited by Claude Opus 5.5 2026-11-18）；9.10、9.11 as-of 9.12 第 4 段（量出来的数、内存表；edited by Claude Opus 5.5 2026-11-18）
+> as-of foundation-1 f89f4a21（数据层 = 刀 5 丁 f6210dfc 之后的样子；契约号 4；契约 11 读到第 12 条）；第八节 as-of foundation-1 237de54c（edited by Claude Opus 5.5 2026-11-18）；第九节 as-of foundation-1 045ed082 + 9.12 第 2、3 段（9.2 / 9.3 / 9.11 / 9.12 / 9.13 照实现改了几句；edited by Claude Opus 5.5 2026-11-18）；9.10、9.11 as-of 9.12 第 4 段（量出来的数、内存表；edited by Claude Opus 5.5 2026-11-18）；第十节（刀 3 方案）和 9.11 末尾的三档 as-of foundation-1 c0f36a44（edited by Claude Opus 5.5 2026-11-18）
 > 依据：`20261118-take-and-offer-design3.md`（定稿，下称「定稿」）；`20261117-file-contract-draft4.md` 第十一节（下称「契约 11」）；`20261118-episode3-definition-graph-workorder.md`（下称「施工单」，第十六节盖过前面）；`20261117-definition-graph-design1.md` 第一、七、八、十节（下称「设计稿」）。文件夹支持的清点 = `20261118-folder-support-inventory.md`（下称「清点」）。
 > 这份只提案，不写实现、不改库。定稿、契约 11、施工单第十六节都没写的，列在第七节「要统筹定的」，正文里标〔待定 Qn〕，按我推荐的写，统筹改了我照改。
 
@@ -1217,6 +1217,15 @@ $$W(o) = W(\text{parent}(o)) \cdot \big[\,R_s\,\mathrm{diag}(s_s) \;\big|\; t_s\
   - 带 `--gc-each-step`（第三十八节的量法）：落定 6.3 / 6.5 / 7.2（最小值 31.0–32.4 / 4.32–5.04 ms；中位 42.3–50.7 / 5.28–5.43 ms，和第三十八节的 44–65 / 5.2–5.8 对得上）；开着 9.9 / 10.5 / 10.6。
   - 改前（不 gc，同一次交替跑）：落定 20.9 / 20.8 / 21.6（一万块最小 58.4–59.3 ms），开着 28.3 / 26.3 / 29.0（一万块 116–120 ms）；同一次里改后是 12.4 / 11.0 / 12.8 和 17.0 / 14.7 / 16.7。
   - 两种量法差在一千块那一档：每步之前 gc，一千块慢一倍（最小 4.3–5.0 对 2.1–2.4 ms），一万块差得少（31–32 对 28–30 ms）。不 gc 时按块算：一千块 2.2 µs / 块，一万块 2.8 µs / 块。换 `--max-semi-space-size=128` 两档都不变（不是新生代 GC）；多出来的那两成是什么，没查。**所以「一万 ÷ 一千 ≤ 12」过不过取决于量法：每步之前 gc 稳过（6–7），不 gc 贴着线（11–13）。** 交统筹定（9.13 QE-10）。
+  - **第四十节补的三档**（edited by Claude Opus 5.5 2026-11-18；脚本加了 `blocks-30000`、`blocks-30000-every3` 两组和每块单价、每块占的堆两行）：
+    - 第三档是三万块，不是十万块：一块空的部件块在堆里约 145–175 KB（见下面「每块的堆」），十万块造到第 29 秒子进程 8 GiB 的堆就满了，造一次也超过一分钟。三万块和一万块只差三倍，所以看单价，不看这一个倍数。
+    - 每块多少 µs（每档 9 次取最小值、不 gc；括号里是几次分开跑各自的最小值的范围，共四到七次）：
+      - 落定的一步：一千块 2.3–3.4，一万块 2.8–3.4，三万块 3.1–4.1。
+      - 一步开着拉单子：一千块 3.4–5.8，一万块 5.5–7.0，三万块 6.2–7.2。
+    - 只看三档分不清：照第四十节的两种读法推到三万块，台阶约 3.1、还剩平方约 4.1，量到的正好落在中间。
+    - 分清它的是一个对照：世界照样三万块，一步里只挪每第三块（一万块）。同一次跑：一万块的世界挪一万块 2.97 µs / 块；三万块的世界挪三万块 3.09；三万块的世界挪一万块 4.03。挪的块数一样、世界大了，单价涨三成多；挪的块数多了三倍、单价几乎不涨（隔着挪反而更贵）。所以多出来的跟着世界（堆）有多大走，不跟着一步挪了多少走。代码对得上：收单子只走这一步碰过的表（`graph.ts` 第 190–207 行），没有每一步扫全部块的地方。
+    - **多出来的是内存层级**：每块碰到的那几个对象散在几个 GB 的堆里，世界越大越容易落到内存上。这是我的读法，没用硬件计数器量缓存落空。不是平方。
+    - **每块的堆**（量完时间之后 gc 再量）：一千块 175 KB、一万块 163 KB、三万块 162 KB / 块，几乎全在数据层，展开只占零头。来源：部件块不管用到几张表，都建全套 30 张（`addDefinition` 用 `TABLE_DECLS`，`project-file.ts` 第 579 行），一块 258 栏、297 个小数组，真正的数据只有 6.4 KB，剩下约 140 KB 是空表、空栏的固定开销（连 `imports`、`shelf_item` 这种放在部件块里没意思的表也建了）。这一条不在刀 3 追，记给刀 4（第十节 QA-12）。
 - ◆ 重量（改前改后交替三轮，不 gc）：平铺两万加一个 改后 46–61 / 改前 46–76 µs，删一个 36–41 / 37–54 µs；二十万加一个 53–94 / 53–90 µs，删一个 44–84 / 41–80 µs；挪一万个两档都在 1.3–2.0 ms。分不出。第三十八节写的「二十万那一档改后稳定多 3–7 µs」这次看不出来。
 
 ### 9.12 实现分几段
@@ -1261,3 +1270,473 @@ $$W(o) = W(\text{parent}(o)) \cdot \big[\,R_s\,\mathrm{diag}(s_s) \;\big|\; t_s\
   - 另一种：深度优先，先到先得（一枝摆到底，后面的枝一个都没有）。
 - **QE-9 索引加 `referrerIn`**（统筹定了：叫 `referrerIn`，意思 = 这一栏里指着这一行的、行号最小的那一行，没有 = -1）：只在「活着的部件丢了一行」时用，O(1)、不新开数组；能改的那边和只读的冻结索引都加。推荐加（9.9 第 2 条原来的候选名）。
 - **QE-10 量伸缩的线时，每一步之前 gc 不 gc**（第三十九节重量时发现的；要统筹定）：脚本默认不 gc——gc 完紧接着的那一步缓存是冷的，小的那一档被拖慢一倍，倍数被压低。按默认，「一步里每块挪一个部件」一万 ÷ 一千是 11–13，贴着 12 的线；带 `--gc-each-step`（第三十八节的量法）是 6–7。刀 3 的验收（一步里加 / 删 / 挪一千和一万个部件）也用这条线。推荐：默认不 gc、线照 12 不动；块那一条按「贴线」记下，等刀 4 把这一层的入口换成跨文件、碰收单子的时候再查多出来的两成（每块的常数在 `pool.absorbBlock`，还是缓存）。（edited by Claude Opus 5.5 2026-11-18）
+
+## 十、刀 3：属性和一份文件里的动作（提案；施工单第三十九节、第四十节，只写不做）
+
+> created 2026-11-18 by Claude Opus 5.5（Catsup小弟）；as-of foundation-1 c0f36a44。范围照施工单第十六节和 4.3：3a = 属性的读法 + 七个原子动作；3b = 四个组合的动作 + 强制删 + 谁在用它（这份文件里的那一半）。第一节那段 .h 是起点，照现在的实现改；10.2 取代第一节里「属性」「动作（文件里的）」两段。
+
+### 10.0 一页看完
+
+1. **属性照 9.8 读，不另做一套。** 部件上写了那张表就用部件的，一张表算一个单位：那一行在、某一栏没有值 = 明写「没有」，不往定义上找。没写就用定义的。层、藏、锁拿展开里传下来的。程序定的、描述几何的表只看定义。引用栏读出来是 GUID，不交行号。
+2. **动作只写表**，放在 `lib/definition-graph/actions/`，只从数据层 import 值，展开只许 import 类型（守卫）。展开照变动清单跟，刀 2 已经有了。
+3. **两处不扫整份**：
+   - 加部件查绕回来：从要摆的那个定义往下走，一步里记着走过的（两种记法，10.5）。
+   - 「有人用」和强制删的名单：文件一级加一张反查，记每个 GUID 在哪几块里有占位行（10.6）。这是数据层的改动，要统筹点头。
+4. **强制删**：删掉它自己的表和块。common 里它那一行，还有人指着就留成占位，指着它的行一行不动，变成断的。撤销全回来。替换材质 = 改槽行指着谁（`retarget`，10.7）。
+5. **现在的代码里有四处跟着文件大小翻（10.9 第 1 条）**：
+   - `usersOf` 每问一次扫全部块；
+   - `deleteEntity` 在块里有人的引用栏时，每删一个扫一遍那几栏；
+   - `addDefinition`、`addPart` 自己铸 GUID；
+   - 每个自成一块的定义都建全套 30 张表（约 145 KB）。
+   前三处在刀 3 里改，第四处记给刀 4（QA-12）。
+6. **验收照第四十节的新线**：一步里加、删、挪一千、一万、十万个部件，两种摆法（都在一块里；摊在一千块里），报三档单价。
+
+### 10.1 用法的表
+
+**谁来读属性：**
+
+| 谁 | 读什么 | 一次几样 | 多久一次 | 走哪条 |
+|---|---|---|---|---|
+| 属性面板 | 选中那几样的全部表（程序的、人的） | 1 到几百（多选） | 选中变了；每次 `sync()` 之后，选中的行在 moved / restyled / removed 里 | `properties(x, row)` |
+| 画出来 | 不读属性：矩阵、旗子、层、几何的块都在单子里。材质槽按定义读 | 每个定义一次 | 装载；变动清单里这个定义的 `material_slot` 变了 | `definitionProperty(def, "material_slot")` |
+| 导出 | 每个物体的名字，每个定义的材质槽 | 全部物体（两万到几十万），一遍 | 点导出的时候 | `property(x, row, "name")`，每次 O(1) |
+| 落定前的检查 | 不经这一层：规矩在数据层查表 | 这一步碰过的行 | 每次落定 | — |
+| 动作自己 | 「变成独立的」要读定义的全部表来抄；替换要读部件摆的是谁 | 一样 | 每个动作 | 数据层的 `under()`、`rowOf` |
+
+**每个动作落在哪几个场景**（定稿的二十二个里只有第 19 个落在刀 3，其余见 4.1）：
+
+| 动作 | 场景 |
+|---|---|
+| `newDefinition` | 设计稿 10.1（方块做成定义）、10.16（同样的命令串同样的字节） |
+| `setDefinitionProperty` | 10.14（定义上造价 100）；定稿 19（材质用贴图 = 材质的属性） |
+| `copyDefinition` | 10.2 |
+| `deleteDefinition` | 10.4、10.5（清掉孤儿）；定稿 19（不强制时拒） |
+| `addPart` | 10.1、10.3、10.6（绕回来就拒）、10.16 |
+| `setPart` | 10.1（挪）、10.14（部件上 120、部件上明写没有）、10.17 |
+| `deletePart` | 10.4、10.5 |
+| `makeIndependent` | 10.2 |
+| `replaceDefinition` | 施工单第六节「替换」（乙是外来的那一半在刀 6） |
+| `moveInto` | 施工单第六节「挪进另一个定义」 |
+| `purgeOrphans` | 10.4、10.5 |
+| `forceDelete` / `retarget` | 定稿 19；施工单第二十一节第 1 件（强制删材质留着槽行，替换 = 改槽行） |
+| `usersOf` | 定稿 19（先列名单）；10.4、10.5（孤儿名单） |
+
+### 10.2 对外的样子（.h，取代第一节「属性」「动作（文件里的）」两段）
+
+```ts
+// ═════════════ 属性（刀 3）═════════════
+
+export type PropertySource = "part" | "definition" | "inherited" | "none";
+export interface PropertyRead {
+  readonly table: string;
+  /** 属性（一样最多一行）：那一行的值，按栏名；引用栏 = 指着的那一样的 GUID；栏没有值 = null。没有那一行 = null。明细表 = null。 */
+  readonly value: Readonly<Record<string, unknown>> | null;
+  /** 明细（一样可以很多行，只在定义上）：每一行的值，照行号的先后。属性表 = null。 */
+  readonly rows: readonly Readonly<Record<string, unknown>>[] | null;
+  readonly from: PropertySource;
+  /** 从哪一样上读来的：部件、定义、传下来时写它的那一级部件。none = null。 */
+  readonly at: Where | null;
+  /** 部件上那一行在，但栏都没有值：读到「没有」，不往定义上找（设计稿第十节第 14 条）。没有栏的表（藏、锁）不会是 true。 */
+  readonly explicitNone: boolean;
+  /** 部件那一块和 common 里同名的表，这几栏的类型或宽度对不上：照部件的读（施工单第五节）。空 = 对得上。 */
+  readonly mismatch: readonly string[];
+  /** 只许在定义上的表，部件上也写了：不算（规矩会拒，正常的文件里没有）。 */
+  readonly ignoredOnPart: boolean;
+  /** 人的表（这个程序不认识的）；或者程序的表上有人的栏（customColumns 列出是哪几栏）。 */
+  readonly custom: boolean;
+  readonly customColumns: readonly string[];
+}
+/** 一份文件的属性读法。只读表和展开的单子，不存任何值（9.9 第 4 条：不留第二份）。 */
+export class Properties {
+  constructor(file: ProjectFile, home: HomePath);
+  /** 单子里第 row 行那个物体的一张表。根物体只有定义上的。 */
+  read(x: Expansion, row: number, table: string): PropertyRead;
+  /** 这个物体有的全部表：照表的声明排，程序的在前、人的在后（QI-5）。 */
+  all(x: Expansion, row: number): readonly PropertyRead[];
+  /** 不经物体，直接问一个定义（画出来读材质槽、导出读名字）。 */
+  definition(def: string, table: string): PropertyRead;
+}
+
+// ═════════════ 动作（刀 3，一份文件里的）═════════════
+
+export type RefusalCode =
+  | /* 第一节那十二种 */ "not-editable" | "unsaved" | "pending" | "in-use" | "cycle" | "embedded" | "wrong-kind" | "unknown-guid" | "address" | "not-in-project" | "not-loaded" | "contract"
+  | "guid-taken"   // 给的新 GUID 这份文件里已经有行（包括强制删留下的占位：不许借新建把断的接回去）
+  | "guids";       // 给的新 GUID 个数不对（detail = { needed }）
+export interface Placement {
+  /** undefined = 不动；null = 拿掉那一行（= 没写）。 */
+  readonly position?: readonly [number, number, number] | null;   // 米
+  readonly rotation?: { readonly axis: readonly [number, number, number]; readonly angle: number } | null;   // 度
+  readonly scale?: readonly [number, number, number] | null;
+  readonly layer?: string | null;   // 层的 GUID
+  readonly hidden?: boolean;        // 藏、锁是有没有那一行
+  readonly locked?: boolean;
+}
+export interface PartPatch extends Placement {
+  readonly of?: string;   // 摆的换成谁（定义或外来的定义的 GUID）
+  readonly in?: string;   // 挪到哪个定义里（同一份文件；GUID 不变）
+}
+export interface UsersInFile {
+  /** 有没装、也没读过名单的块 = false（这时 parts 只列得出读过的块里的）。 */
+  readonly complete: boolean;
+  /** 摆着它的部件。 */
+  readonly parts: readonly { readonly block: BlockId; readonly guid: string }[];
+  /** 指着它的资源（材质用贴图、槽行指着材质：报槽所在的定义）。 */
+  readonly resources: readonly string[];
+  readonly shelved: boolean;
+  /** 碰了几块（验收和常驻测试看它：等于提到它的块数，不等于全部块数）。 */
+  readonly blocksVisited: number;
+}
+
+/** 一份能改的文件上的动作。记着这一步里查绕回来用的东西（10.5），别的不存。刀 5 起由 World 交出（edit() 换文件时换一个）。 */
+export class FileActions {
+  constructor(file: ProjectFile, home: HomePath);
+  // 七个原子的（3a）。新 GUID 一律由调的人给；要几个，guidsNeeded 先问。
+  newDefinition(step: Step, a: { readonly guid: string; readonly kind: "empty" | "mesh" | "brep"; readonly geometry?: Uint8Array; readonly name?: string; readonly livesIn?: string; readonly scene?: boolean }): Outcome<Done>;
+  setDefinitionProperty(step: Step, a: { readonly definition: string; readonly table: string; readonly value: Readonly<Record<string, unknown>> | null }): Outcome<Done>;
+  copyDefinition(step: Step, a: { readonly from: string; readonly guid: string; readonly partGuids: readonly string[] }): Outcome<Done>;
+  deleteDefinition(step: Step, a: { readonly definition: string }): Outcome<Done>;
+  addPart(step: Step, a: { readonly guid: string; readonly in: string; readonly of: string; readonly placement?: Placement }): Outcome<Done>;
+  setPart(step: Step, a: { readonly part: string; readonly set: PartPatch }): Outcome<Done>;
+  deletePart(step: Step, a: { readonly part: string }): Outcome<Done>;
+  // 组合的（3b）：一样是调的人开的那一步
+  makeIndependent(step: Step, a: { readonly part: string; readonly guid: string; readonly partGuids: readonly string[] }): Outcome<Done>;
+  replaceDefinition(step: Step, a: { readonly with: string } & ({ readonly parts: readonly string[] } | { readonly from: string })): Outcome<Done>;
+  moveInto(step: Step, a: { readonly parts: readonly string[]; readonly into: string; readonly placements?: readonly Placement[] }): Outcome<Done>;   // GUID 不变〔QA-9〕
+  purgeOrphans(step: Step, a: { readonly named: readonly string[] }): Outcome<Done>;
+  forceDelete(step: Step, a: { readonly guid: string }): Outcome<Done & { readonly users: UsersInFile }>;
+  retarget(step: Step, a: { readonly from: string; readonly to: string }): Outcome<Done>;   // 资源（材质、贴图、UV）：指着 from 的引用改指 to〔QA-7〕
+  // 问法
+  usersOf(guid: string): UsersInFile;
+  guidsNeeded(a: { readonly copy: string }): number;   // copyDefinition / makeIndependent 要几个部件的 GUID
+}
+```
+
+和第一节比，改了的几处：
+
+- 动作从自由函数 `addPart(w, step, …)` 改成 `FileActions` 上的方法：查绕回来的记忆要跟着一份文件、一步走（10.5），放在 World 上就成了整个世界共用的状态〔QA-1〕。
+- `custom(h)` 拿掉：人的表、人的栏已经在 `all()` 里（`custom`、`customColumns`）；块一级的人的东西（原样带着的数组、说明）不是哪一样东西的，照旧走 `ProjectFile.custom()`〔QA-11〕。
+- `PropertyRead` 加了 `rows`（明细）、`custom`；`mismatch` 从真假换成栏名的列表。
+- 读属性用单子的行号，不用句柄（和 9.1 的问法一样；句柄换行号 = `x.rowOf(h)`）。
+- `moveInto` 不收新 GUID：同一份文件里挪，身份不变；换身份的是跨文件的「搬家」（设计稿第三节，刀 6 以后）。
+- `copyDefinition`、`makeIndependent` 要部件的 GUID：抄出来的定义里每个部件一个新身份，个数先问 `guidsNeeded`，给错 = 拒 `guids`。命令串里写着这些 GUID，两台机器跑出来一样（设计稿 10.16）。
+- `retarget` 是新加的：强制删材质之后换一个材质，改的是槽行（10.7）。
+
+### 10.3 属性的读法
+
+一样东西 = 单子里的一行。根物体没有部件，只有它摆的定义。
+
+1. **找部件那一行**：`x.partAt(row).where.guid` → 上一级物体摆的定义的老家那一块（`homeOf`）→ 那一块的 `rowOf(guid)`。都是问索引，O(1)。
+2. **分四类表**：
+
+| 哪类 | 表 | 怎么读 |
+|---|---|---|
+| 摆放 | `position`、`rotation`、`scale` | 只看部件。没写 = `none`（没写是什么意思归契约，这里不垫值） |
+| 往里传的 | `in_layer`、`hidden`、`locked` | 部件自己写了 = `part`；没写、往上找到写了的那一级 = `inherited`，`at` = 那一级的部件；一路都没写 = `none`。往上找走 `parent`，深度通常不到 10。值和单子里传下来的一致（`layer[row]`、`LOCKED`；`hidden` 往上找第一个写了的） |
+| 只许在定义上 | `ON_DEFINITION_ONLY`、`ON_GEOMETRY_ONLY` 和资源表 | 只看定义。部件上有那一行 = `ignoredOnPart`，照样不算 |
+| 别的（名字、人的表……） | 其余的 | 部件上那一行在 = `part`（栏没有值的就是 null；全没有值 = `explicitNone`）；不在 = 看定义，在 = `definition`；都不在 = `none` |
+
+3. **一张表算一个单位〔QA-2〕**：部件上那一行在，就整行用部件的，不按栏一栏一栏回去找定义的。理由：属性 = 一样最多一行，一行是一个意思；按栏拼会出现「造价是部件的、币种是定义的」这种两边各取一半的值，界面上说不清它从哪来。
+4. **类型对不上**：同名的表在部件那一块和 common 里各声明一份（人的表是按块声明的，可能不一样）。逐栏比类型和宽度，对不上的栏名进 `mismatch`，值照部件的读。
+5. **「这样东西有什么」**（`all`）：照 9.8 问索引——部件那一行 `under(row)`，定义那一行 `under(row)`，合起来照表的声明排（QI-5 的次序，程序的在前、人的在后），再加上从上一级传下来、自己没写的层、藏、锁。不另做一套表的清单。
+6. **明细**（材质槽、UV 槽、辅助线）：只在定义上，`rows` 照行号的先后列出来。
+7. **不认识的表**：人的表在 `under()` 里本来就有（声明在程序的表后面），`custom = true`。程序的表上的人的栏在 `customColumns` 里，值照样进 `value`。
+8. **代价**：`read` = 两三次索引 + 那一行的几栏 + 往上找的那几级；`all` = 这一样挂了几张表。都不扫整块。导出两万到几十万个物体，每个一次 `read`，跟着物体数线性。
+
+### 10.4 每个动作一张小表
+
+共同的：
+
+- 每个动作开头查能不能改：不在能改的那份里 = `not-editable`；嵌入进来的 = `embedded`。拒的时候这一步一格都没写（常驻测试 P10）。
+- 落定前的查照数据层现有的三样（名字、槽、口岸块），刀 3 加一样：这一步新加的边里没有绕回来〔QA-5〕。
+- 「一步里调一万次」那一栏说的是改完之后的样子，括号里是现在的代码。
+
+**`newDefinition`**
+
+| | |
+|---|---|
+| 写 | common：`entity`（住着）、`definition`、`name`、`part_block` 或 `lives_in`、`scene`。块：几何（有几何的种类，字节照给的，不拷）；自成一块的加一块空的部件块 |
+| 拒 | GUID 这份文件里已经有行 = `guid-taken`（问 10.6 的反查，O(1)）；种类不对、`livesIn` 指着的不是自成一块的定义 = `wrong-kind`；几何的结构不过 = `contract` |
+| 一万次 | common 的行跟着次数线性。**自成一块的每个约 145 KB 堆**（全套 30 张表，9.11 末尾），一万个约 1.4 GB；`livesIn` 住进别人那一块的没有这笔。这一条记给刀 4（QA-12） |
+
+**`setDefinitionProperty`**
+
+| | |
+|---|---|
+| 写 | common 里挂在定义上的那一行：有就改，没有就加，`value = null` 就删 |
+| 拒 | 摆放那几张表、往里传的那几张（只在部件上）、资源表本身、不认识的表名 = `wrong-kind`；只在几何上的表写在空的定义上 = `wrong-kind` |
+| 一万次 | 每次 `rowOf` + `under()` 找那一行，O(栏数)，线性 |
+
+**`copyDefinition`**
+
+| | |
+|---|---|
+| 写 | common：新身份 + 挂在 `from` 上的行各抄一份（名字、槽、UV 槽、对称、平滑、人的表，第三十七节第 4 条「拷实体要带着挂着的」）；一行来历（`imports`，how = append，没有 file）〔Q9〕。几何：新的一块，字节对象和 `from` 的同一个（内存里不多一份；文件里是两个条目）。部件：`from` 自成一块的，新的一块；住在别人那一块的，抄进同一块。每个部件新身份（`partGuids` 的先后 = `from` 里部件的行号先后），挂着的行一起抄，占位行用 `refRow` |
+| 拒 | `from` 不是这份文件的定义 = `unknown-guid`；外来的 = `wrong-kind`（外来的变成自己的 = 换成追加，刀 6）；`partGuids` 个数不对 = `guids` |
+| 绕回来 | 不用查：抄出来的那份还没人摆，它下面的和 `from` 一样 |
+| 一万次 | 跟着抄的行数（挂着的行走 `under()`）；自成一块的每份一块，同 `newDefinition` 的 145 KB |
+
+**`deleteDefinition`**
+
+| | |
+|---|---|
+| 写 | 照现在的 `removeResource`：common 里的行和挂着的行；它里面的部件（自成一块的整块删，住在别人那一块的删它那几个部件和用不着了的占位行）；几何的块 |
+| 拒 | 有部件摆着、有资源指着 = `in-use`（`detail` = 10.6 的名单）；有别的定义住在它那一块 = `in-use`（`detail` = 住客）；名单不完整（有没装、没读过的块）= `not-loaded`（`detail` = 那几块）；嵌入的、带着口岸块的 = `embedded` |
+| 一万次 | 10.6 的反查之后：每次跟着提到它的块数（**现在：每次 `usersOf` 扫全部块，还要先建一份全部块的名单；一步删一万个、一万块的文件 = 一亿次**） |
+| 施工时核 | 自成一块的那一块没装时，现在的代码只删装着的块（`removeResource` 末行），没装的那一块会不会留在文件里 |
+
+**`addPart`**
+
+| | |
+|---|---|
+| 写 | `in` 的老家那一块：`entity`（新身份）、`part`（`in`、`of` 指着本块的占位行，`refRow`）、`placement` 里给了的摆放、层、藏、锁 |
+| 落定前 | 这一步新加的边里没有绕回来（第二层，QA-5） |
+| 拒 | `in` 不是有部件块的定义、`of` 不是定义也不是外来的定义 = `wrong-kind`；`in` 的那一块没装 = `not-loaded`；摆进去会绕回来 = `cycle`（`detail` = 那一圈的 GUID，从 `in` 开始）；GUID 已经有 = `guid-taken` |
+| 一万次 | 写的部分 O(1)。查绕回来见 10.5 |
+
+**`setPart`**
+
+| | |
+|---|---|
+| 写 | 摆放、层、藏、锁：那几张表的一行，改、加或删。`of`：`part.of` 指另一个占位行，旧的占位没人指着了就删。`in`：同一块里的另一个定义 = 改 `part.in`；老家在另一块 = 这个部件连挂着的行搬过去，GUID 不变，旧块里的删掉 |
+| 拒 | 部件找不到 = `unknown-guid`；换 `of` / `in` 会绕回来 = `cycle`；要搬去的那一块没装 = `not-loaded` |
+| 一万次 | 找部件在哪块：10.6 的反查（这份文件里部件的 GUID 只住一块），O(1)。改摆放 O(1)。搬块跟着挂着的行数 |
+
+**`deletePart`**
+
+| | |
+|---|---|
+| 写 | `deleteEntity`：挂着的行（`under()`）、它那一行；`in`、`of` 的占位行没人指着了一起删（`_deletePartsIn` 已经这么做；`deleteEntity` 现在不删，施工时核留下的占位规矩认不认） |
+| 拒 | 找不到 = `unknown-guid` |
+| 一万次 | 跟着挂着的行。**现在：块里有人的引用栏时，`_personRefsTo` 每删一个扫一遍那几栏的全部行，一块里删一万个 = 平方。** 改成问索引（人的引用栏也是 ref 栏，`table.ts` 第 395–403 行全部进索引）：`referrersIn(row, 表, 栏)` |
+
+**`makeIndependent`** = `copyDefinition(of(part))` + `setPart(of = 新的)`。来历行照 `copyDefinition`（设计稿 10.2「记着从哪拷的」）。一万次跟着抄的行数。
+
+**`replaceDefinition`**：给 `parts` = 那几个；给 `from` = 摆着 `from` 的全部（问 10.6 的名单）。每个改 `of`，查绕回来用 10.5 的第二种记法：`with` 往下能到的整个算一次，之后每个部件 O(1)。拒：`with` 不是定义 = `wrong-kind`；有一个会绕回来 = 整个拒 `cycle`。一万个 = 一次往下走 + 一万次 O(1)。
+
+**`moveInto`**：每个部件改 `in` = `into`（见 `setPart` 的 `in`），GUID 不变；`placements` 给了就同时改摆放（世界位置要不要保持，调的人算好传进来：同一个定义可能摆了好几处，动作不知道照哪一处保持）。查绕回来用第一种记法（`into` 不变，10.5）。一万个跟着「`of` 们往下走到的不同定义的个数」，每个只走一次。
+
+**`purgeOrphans`**：只删点了名的。先照依赖排：名单里谁也没被名单外的用着的先删（房子摆着门，先删房子再删门，设计稿 10.5）；点了名的有一样已经不是孤儿（名单外有人用着、在架上、是场景）= 整个拒 `in-use`，`detail` 说是哪几样〔QA-10〕。一万个跟着名单里的引用数（10.6 的名单）。
+
+**`forceDelete`**、**`retarget`**：见 10.7。
+
+**`usersOf`**：见 10.6。
+
+### 10.5 加部件：「摆进去会绕回来」怎么查
+
+把定义当成点，「定义甲里有一个摆乙的部件」当成从甲到乙的边。加一个「甲里摆乙」= 加边甲 → 乙。会绕回来，当且仅当乙就是甲，或者从乙往下走得到甲。
+
+1. **只从乙往下走**：乙的孩子 = 乙的老家那一块里乙的占位行 → `referrersIn(那一行, "part", "in")` → 每个部件的 `of` → 那个定义。碰到的只有乙下面那一枝，上面的世界一样都不碰。每个定义只走一次：走过的记在一张表里，键是 GUID，值是第几次查。
+2. **叶子当场答**：乙下面没有部件（老家那一块里没有 `part.in` 指着它）= 不会绕回来，O(1)。大多数加的是几何的定义，都是叶子。
+3. **外来的定义当叶子**：它的部件在别的文件里，刀 3 不跟过去。施工单第六节：要读的那份文件还没到就放行，展开时标 `CYCLE` 兜底；跨文件的绕回来在刀 4。
+4. **路上有没装的块** = 拒 `not-loaded`，`detail` = 那几块，调的人装上再试〔QA-4〕。另一种做法是照读过的名单算：那一块要是住着好几个定义，名单分不出哪条边是谁的，只能往大里算，会把不绕的也拒掉。
+5. **一步里的两种记法**（`FileActions` 里，只活在这一步）：
+   - **甲 不变的时候**（一直往同一个定义里加：搭一个场景、`moveInto`）：记「已经知道走不到甲的定义」。往下走时碰到记着的就不再往下。只要后来加的边都是从甲出发，这张表一直对：新边从甲出发，到甲的路一条都不会多。加了别的起点的边就清掉。
+   - **乙 不变的时候**（同一个乙摆进很多个定义：`replaceDefinition`）：乙第二次来时整个往下走一遍，记下乙能到的全部定义，之后每次只问「甲在不在里面」。只要后来加的边，起点都不在这张表里，它一直对；加了的边起点在表里，它就变大，清掉。被接受的边「某某 → 乙」起点一定不在表里（在的话就绕回来了，会被拒），所以 `replaceDefinition` 一路用同一张。
+   - **什么时候清**：删边（删部件、改 `of`、改 `in`）时清乙那张（它可能变小，留着会把不绕的拒掉）；甲那张删边不用清（删边只会让路更少）。退回（`rewind`）、取消、落定、换一步时两张都清。开头看 `doc.writeCount` 和上一个动作写完时记下的不一样（有别的写的人）也两张都清。
+6. **代价**（一步里加 N 个）：
+   - 都往同一个定义里加：所有的乙往下走到的不同定义，每个只走一次，跟着 N 加上那些定义的个数。
+   - 同一个乙摆进 N 个定义：乙下面走一次，之后每个 O(1)。
+   - 每次都换甲、乙下面又都摆着同一大片：每次都要往下走，跟着 N 乘那一片的大小。这是最坏的情形，如实写在这里。例：一万个不同的甲，每个摆一个底下有一千个定义的库，就是一千万次一步一步走（约一秒）。
+   - 以后要是真碰上最坏的情形，可以换成随着改动维护的先后次序（每个定义一个序号，边总是从小指到大，加边时只重排两头之间那一段）。接口不用变。现在不做：要多一份跟着整份文件的派生状态，没装的块又让序号说不准。
+7. **第二层**〔QA-5〕：数据层落定前，照变动清单拿出这一步新加、改过的 `part` 行，用同一个查法查一遍。不经过 `FileActions`、直接调 `ProjectFile.addPart` 的（测试、转换工具、以后的粘贴）也拦得住。代价跟着这一步新加的边。有了这一层，存盘时就不会再碰到「块里绕回来了，拒存」。
+
+### 10.6 「有人用」和名单：问反查，不扫整份
+
+**现在**：`usersOf(guid)` 先建一份全部块的名单，再对每一块问 `rowOf(guid)` 和「那一行算不算被用着」。一次 = 全部块数；删的时候每个都问一次，就是平方。
+
+**提议**：文件一级加一张反查：**每个 GUID 在哪几块里有占位行**。「有人用」只看这几块，加上 common 里指着它那一行的引用。
+
+- **怎么建**〔QA-3〕：
+  - **乙（推荐）**：在 `lib/file-format` 里，只记占位行（`absent = 1`），跟着变动清单走（和展开同一个做法：`writeCount` 变了就拉 `openChanges()`，装载看 `loadCount`）。没装、读过名单的块，把读过的名单反过来放进同一张。自检时和从头建的比。
+  - 甲：在 `lib/undo-tables` 的 Doc 上，跟着 guid 那一栏的写一起改（和每张表自己的 `rowOf` 同一处），连住着的行都记，不会漂；代价是每一行实体多一份反查的位置。
+- **完整不完整**：记一个数，「没装、也没读过名单的部件块有几块」。不是 0 = `complete: false`。
+- **名单里的部件**：每个提到它的块里，那个占位行 → `referrersIn(行, "part", "of")` → 部件的身份。`resources` = common 里指着它的那几栏（`material.texture`、槽行的 `material`……）。
+- **代价**：跟着提到它的块数和名单的长度。`blocksVisited` 报出来，常驻测试守它（P4）。
+- **内存**：每个（GUID，块）一格。占位行本来就是「这一块提到外面的谁」，个数和读过的名单同一个量级。
+- **用它的地方**：`deleteDefinition` 的「有人用」、`forceDelete` 的名单、`purgeOrphans` 的「还是不是孤儿」、`replaceDefinition({ from })`、`setPart` 找部件在哪块、`newDefinition` 的 `guid-taken`。
+- 列表页（很多样一起问）照旧整份扫一遍、反着建（9.8 第 5 条，刀 5 的事）；孤儿的整份名单照旧用 `ProjectFile.orphans()`。
+
+### 10.7 强制删
+
+**做法**：
+
+1. 先拿名单（10.6），名单不完整 = 拒 `not-loaded`。
+2. 删它自己的：挂在它上面的行、它的块（几何、贴图、自成一块的部件块）、它里面的部件。
+3. common 里它那一行：common 里还有引用指着它，就留成占位（`absent = 1`，GUID 留着）；没有就删。
+4. 指着它的行一行不动：
+   - 别的块里的占位行照旧，现在 common 里找不到住着的了 = 断的引用（第 57 条：合法）；
+   - common 里指着它那一行的（材质的 `texture`、槽行的 `material`）现在指着占位 = 断的。
+5. 交回删之前的名单。
+
+**拒**：嵌入的 = `embedded`。有别的定义住在它那一块 = `in-use`（`detail` = 住客）：删了那一块，住客的部件就没了，违反「行一行不少」。
+
+**撤销**：一步，全回来（常驻测试 P5：撤销后整份存出来的字节和删之前一样）。
+
+**定稿场景 19**：强制删被三个材质用着的贴图。
+
+- 名单 = 三个材质；
+- 贴图的块和它挂着的行没了，它在 common 那一行留成占位（三处指着）；
+- 三个材质的行、栏一格不变，`texture` 指着的变成断的；
+- 撤销全回。
+
+**施工单第二十一节第 1 件**：强制删材质。
+
+- 槽行都留着，指着占位；
+- 面上存的是槽的编号，几何的块不碰、不用装。
+- 替换 = `retarget({ from: 旧材质, to: 新材质 })`：`referrersIn(旧那一行, "material_slot", "material")` 逐行改指新的，跟着槽行数；旧的占位没人指着了，同一步删掉。
+- 不碰面、不读几何。
+
+**和「不自愈」**：断了就是断了，不拿默认的顶上。用同一个 GUID 新建一个，不许把断的悄悄接回去：`newDefinition` 撞上占位 = `guid-taken`（P6）。接回去只有两条路：撤销，或者 `retarget`。
+
+**要数据层加的**：`removeResource(step, guid, { force: true })`：跳过「有人用」那一查，第 3 步的占位照上面留。另外契约要写明，common 里没有来历行的占位 = 这份文件里被强制删掉的东西，断的〔QA-6〕。施工时先核现在的规矩认不认槽行、`material.texture` 指着这种占位。
+
+### 10.8 动作不碰展开：怎么守
+
+- 动作的代码放在 `lib/definition-graph/actions/` 下。
+- **守卫**（照 `test/file-format-guard.test.ts` 的样子，加进 definition-graph 的守卫）：`actions/` 下的文件，值的 import 只许来自 `lib/file-format`、`lib/undo-tables`；`expansion.ts`、`pool.ts`、`graph.ts` 只许 `import type`；不许出现 `.sync(`、`.expand(`。
+- **常驻**：随机测试里每一步之后，增量的展开等于从头展开（刀 2 已有的对拍，接上动作）。
+- `Properties` 是读的，可以读单子（它要 `parent`、`layer`、`flags`）。它不写表、不写展开，守卫里单独一条：`properties.ts` 不调任何写的方法（`addRow`、`set`、`deleteRow`、`touch`、`begin`）。
+
+### 10.9 四句
+
+1. **开销跟着什么涨**：
+   - 每个动作跟着它写的行（都问索引）。两处例外：查绕回来跟着 10.5 的那几种；「有人用」跟着提到它的块数（10.6）。
+   - 现在的代码里跟着文件大小翻的四处，刀 3 改前三处：
+     1. `usersOf`、`removeResource` 每次扫全部块，还先建一份全部块的名单 → 10.6；
+     2. `deleteEntity` 的 `_personRefsTo` 在块里有人的引用栏时每次扫那几栏的全部行 → 问索引；
+     3. `addDefinition`、`addPart` 自己铸 GUID（`crypto.randomUUID`）→ 改成参数里给（〇第 6 条早定了「GUID 由调的人传」，这里只是落到数据层的签名上）；
+     4. 每个自成一块的定义建全套 30 张表 → 刀 4（QA-12）。
+2. **常走的路上新开什么**：
+   - 每次动作一个 `Outcome` 和一个 `Done.guids` 数组；一万次就是一万个小对象，可以接受。
+   - `hookedRows` 每次新开一个 `Set` 和一个 `Map`：改成直接走 `under()`，不新开。
+   - 查绕回来的两张表跟着这一步走到的定义数，不跟着次数。
+   - `read` 每次一个结果对象加一个值的记录，导出几十万个就是几十万个，读完就丢。
+3. **内存还不还**：
+   - 两张记忆在落定、取消、退回、换步时放掉。
+   - 反查里一格跟着占位行走，行没了格就没了。
+   - 强制删留下的占位，最后一个指着它的走了就删（`retarget`、`deletePart` 里顺手）。
+   - 删掉的行留在撤销记录里，那是撤销的事，跟着撤销的深度。
+4. **同一份有没有两份**：
+   - 抄出来的定义：内存里几何的字节是同一个对象，文件里是两个条目（是两个定义，应当两份）。
+   - 反查是索引，不是数据。
+   - `Properties` 不缓存任何值，每次读表。
+   - 展开自己那一份摆放（层池）照 9.9。
+
+### 10.10 验收（照第四十节的线；和常驻测试分开）
+
+量法：三档，每档差十倍；每档至少 5 次取最小值；每步之前不 gc；报每档单价（时间 ÷ 个数）；线看最大的两档，十倍的量 ≤ 12 倍，超了用三档的单价说明多出来的是什么。脚本加在 `test/probes/bench-definition-graph.mts`（新的几组），不进 `npm test`。
+
+1. **一步里加、删、挪 N 个部件**，N = 一千、一万、十万。每个摆同一个几何定义（叶子）。分开报三段：动作（写表）、落定、展开那一侧（收单子 + `sync`）。两种摆法：
+   - 甲：都在一个场景里（一块）。
+   - 乙：摊在一千块里（每块 N ÷ 1000 个）。十万个部件放在一千块里就够，不用十万块（每块 145 KB，十万块造不出来，9.11 末尾）。
+2. **一步里删 N 个没人用的定义**，N = 一千、一万、十万：住进三十个共用的块里（`livesIn`），不各自成块（同上）。这一条看的是 10.6：改之前是平方，改之后单价不涨。报 `blocksVisited` 的和。
+3. **一步里往同一个定义里加一万个部件，每个摆的是一棵底下有一百个定义的树**：单价不跟着 N 涨（10.5 第一种记法）。再量一档「每次都换甲」的，报单价，不设线（10.5 第 6 条的最坏情形，只报数）。
+4. **`replaceDefinition` 一千、一万、十万个部件**：查绕回来只走一次（报走过的定义数）。
+5. **属性**：导出式地对一千、一万、十万个物体各 `read` 一次名字，单价不涨；`all` 对一个挂了二十张表的物体，报一次多少微秒。
+6. **定稿场景 19、第二十一节第 1 件**：照 10.7 的步子走，数行数（删之前、强制删之后、撤销之后），存出来的字节撤销后和删之前逐字节一样。
+7. **23 份真文件**（只读检疫目录里那一份，内存里改，不写回、不进仓）：每份跑一串随机的动作带撤销重做，展开和从头展开按路径比 0 差，表的自检 0 条。只报数。
+8. 内存只报数：每步之后的堆、撤销记录多大。
+
+### 10.11 常驻测试（每条性质配一个会红的场景）
+
+| # | 性质 | 会红的场景 |
+|---|---|---|
+| P1 | 加部件会绕回来就拒 | 甲摆乙、再乙摆甲 → 第二下拒，`detail` = 甲乙甲；自己摆自己；三层绕回来；跨块绕回来；摆外来的照做 |
+| P2 | 记忆不说错 | 同一步里先往甲里加、再往丙里加一个摆甲的（甲那张该清），然后乙摆丙要拒；删了一条边之后，原来会绕的现在要放行（乙那张该清）；退回之后两张都清 |
+| P3 | 有人用就拒，名单不多不少 | 删被三个部件摆着的定义 → `in-use`，名单正好那三个（块 + GUID）；住着别人的定义 → `in-use`，`detail` 是住客 |
+| P4 | 名单问反查，不扫整份 | 一万块的文件里问一个只在两块里出现的 GUID：`blocksVisited` = 2 |
+| P5 | 强制删不丢行，撤销全回 | 场景 19 和强制删材质（10.7）：行和栏逐格比；几何块的记号不变；撤销后存出来的字节和删之前一样；重做后和删之后一样 |
+| P6 | 新 GUID 撞了就拒 | 撞上住着的；撞上强制删留下的占位 |
+| P7 | 属性的读法 | 设计稿 10.14 三格（定义 100、部件 120、部件明写没有）；层、藏、锁传下来的 `from = inherited`、`at` = 写它的那一级；只许在定义上的只看定义；类型对不上照部件的读、`mismatch` 列出那一栏；人的表列出来、排在程序的表后面；引用栏读出来是 GUID |
+| P8 | 动作不碰展开 | 守卫（10.8）；随机里展开 = 从头展开 |
+| P9 | 同样的命令串同样的字节 | 同一串动作在两个新文件上跑，存出来逐字节一样（设计稿 10.16） |
+| P10 | 拒的时候什么都没写 | 每一种拒之后 `doc.writeCount` 没动 |
+| P11 | 没装的块说出来 | 路上有没装的块时加部件 → `not-loaded`，`detail` 里有那一块；`usersOf` 的 `complete = false` |
+| P12 | 第二层拦得住 | 绕过 `FileActions` 直接调 `ProjectFile.addPart` 做出一圈 → 落定被拒 |
+
+**随机**：十三个动作，参数随机（会被拒的也出），夹着撤销、重做、退回、取消。每一步之后查：
+
+- 表的自检 0 条；
+- `file.check()` 0 条（随机里故意做的断只剩强制删的那几种，单独数）；
+- 增量的展开等于从头展开（按部件路径）；
+- 反查等于从头建的；
+- 每次拒之后什么都没写。
+
+**弄坏清单**（每一处改坏都要有一条红）：
+
+1. 甲那张不清 → P2；
+2. 乙那张删边不清 → P2；
+3. 跳过「有人用」 → P3；
+4. 反查漏跟一种写（撤销、装载） → 随机里反查对不上；
+5. 强制删把 common 那一行删了 → P5；
+6. 新建不查撞 GUID → P6；
+7. 属性按栏回去找定义 → P7；
+8. `actions/` 里值 import 了展开 → 守卫；
+9. 删部件不删用不着的占位 → 随机里的自检（施工时先定规矩认不认）；
+10. 落定前那一层关掉 → P12；
+11. 拒的分支先写了一格再拒 → P10。
+
+### 10.12 刀 3 末尾的两件小事（总账 2.216）
+
+**① 戳的计数器过 2^31**
+
+现在有四处，计数器都是普通的数，戳存在 32 位的数组里：
+
+| 地方 | 计数器 | 什么时候加一 |
+|---|---|---|
+| `table.ts` | `_stampN` / `_stampArr` | 每次 `touch` |
+| `graph.ts` | `_gen` / `_stamp` | 每次收单子 |
+| `pool.ts` | `_stamp` | 每次成批重找 |
+| `expansion.ts` | `_round` / `_tR` | 每次 `sync` |
+
+- 过了 2^31，存进数组的变成负数，比较永远不等：
+  - `touch` 之后经视图写 = 抛「这一行没声明」；
+  - 别的几处是同一块记两遍（白干）。
+- 过了 2^32 又回到旧值，比较会错着说「这一轮记过了」= 真的漏。
+- 一秒 60 轮，四百多天才到 2^31；页面重开归零。
+- **推荐**：一个小函数，到 2^31 − 1 时把那个数组整个清成 0、计数器从 1 重来（2^31 轮才清一次，摊下来是零）。
+- **测试**：把计数器直接设到 2^31 − 3，再跑五轮，结果照样对。
+
+**② 裸数组的可写视图和引用栏**
+
+核过了，引用栏拿不到可写视图，索引不用跟：
+
+- 引用栏只许 i32、宽度 1（`decl.ts` 第 100 行）；
+- `touch` 只给 f64 栏（`table.ts` 的 `touch`，不是 f64 = 抛；`test/undo-tables/attacks.ts` 第 509 行守着）。
+
+剩一个口子：`col()` 交回的是那一栏的数组本身，类型上只读（`Numbers`），运行时强转了能写。
+
+- 开发模式下，每次发布都把每张表每一栏（引用栏在内）和上一次的影子逐格比，没走表的写 = 抛（`doc.ts` 第 866–882 行）。
+- 自检会拿索引和从头建的比。
+
+**推荐**：不改代码，补一条常驻测试——开发模式下强转写 `part.of` 一格，下一次落定抛「unrecorded write」（现有那条测的不是引用栏）。以后要是 `touch` 放开给 i32，引用栏要排除，写进那一处的注释。
+
+### 10.13 要统筹定的、要 user 定的
+
+**要统筹定的**（这一节新冒出来的；正文按推荐写的）：
+
+- **QA-1 动作的形状**：一份能改的文件一个 `FileActions`，记忆跟着它；刀 5 由 World 交出。第一节的自由函数换成方法。
+- **QA-2 部件盖定义按整张表，还是按栏**：推荐按整张表（10.3 第 3 条）。
+- **QA-3 文件一级的反查**：推荐乙（`lib/file-format`，只记占位行，照变动清单跟，自检和从头建的比）；另一种是甲（`lib/undo-tables`，跟着 guid 的写，连住着的都记）。都是数据层的改动。
+- **QA-4 加部件的路上有没装的块**：推荐拒 `not-loaded`；另一种是照读过的名单往大里算。
+- **QA-5 落定前的第二层**（这一步新加的边里没有绕回来，在数据层）：推荐加。
+- **QA-6 强制删在 common 留下的占位**：契约要写一句它是什么意思（10.7）。是契约的改动。
+- **QA-7 `retarget` 进不进 3b**：推荐进（第二十一节第 1 件的「替换 = 改槽行」靠它）。
+- **QA-8 两处施工时要核的旧行为**：删定义时没装的自成一块的部件块怎么走；删部件后用不着的占位行规矩认不认。核完报，不顺手改规矩。
+- **QA-9 `moveInto` 不换 GUID**：推荐不换，`.h` 里原来的 `guids` 参数拿掉。
+- **QA-10 清孤儿点了名的已经不是孤儿了**：推荐整个拒、说是哪几样；另一种是跳过它、照删别的、报出来。
+- **QA-11 `custom(h)` 拿掉**：并进 `all()`（`custom`、`customColumns`）。
+- **QA-12 刀 4 开工的第一件候选**：部件块只建用到的表，不建全套 30 张。每块约 145 KB 降到几 KB，十万块那一档靠它才造得出来（9.11 末尾）。数据层的改动，契约里「一块有哪些表、没建的表等于什么」要说清。
+- **QA-13 两件小事**：① 推荐到头清一次；② 推荐不改代码、补一条测试（10.12）。
+- **Q9**（第七节挂着的）：`copyDefinition` 的来历行写 `how = append`、没有 file。设计稿 10.2「记着从哪拷的」已经定了要记；这里只剩写法。
+
+**要 user 定的**：没有新的。用法、场景都在定稿和设计稿里。
+
+**刀 3 怎么切**（照 4.3）：
+
+- 数据层先单独一个提交：GUID 由调的人传、10.6 的反查、`_personRefsTo` 问索引、`removeResource` 的 `force`、落定前的第二层。
+- 然后 3a：`Properties` + 七个原子的 + 10.5。
+- 然后 3b：四个组合的 + 强制删 + `retarget` + `usersOf` 的名单。
+- 两件小事放在 3b 末尾。
+- 粗估：数据层 400–700 行，3a 900–1300 行，3b 700–1000 行（实现 + 测试，偏差可能有一倍）。
