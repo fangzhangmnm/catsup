@@ -600,13 +600,60 @@ export class ProjectFile {
     if (d.guid !== undefined && this.table(COMMON_BLOCK, "entity").rowOf(g) >= 0) throw new FileFormatError(`${g} already has a row in ${COMMON_PATH}`);
     d = { ...d, geometry: bytes };
     if (d.geometry && d.geometryOf === undefined) this._checkGeometry(blockId("geometry", g), d.geometry, d.kind);
-    const e = this._addResourceRow(step, g, "definition", { kind: d.kind, coplanar_tolerance: null, draw_frame: null, file: geo ? defaultBlockPath("geometry", g) : null }, d.name);
+    this._hangDefinition(step, this.table(COMMON_BLOCK, "entity").addRow(step, { guid: g, absent: 0 }), g, d);
+    return g;
+  }
+  /** 在 common 的实体行 e（GUID g）上挂一个定义：定义行、名字、part_block 或 lives_in、scene、几何块、空的部件块。查都在调的人那边做完了。 */
+  private _hangDefinition(step: Step, e: number, g: string, d: { readonly kind: string; readonly geometry?: Uint8Array; readonly name?: string; readonly livesIn?: string; readonly scene?: boolean }): void {
+    const geo = (GEOMETRY_KINDS as readonly string[]).includes(d.kind);
+    this.table(COMMON_BLOCK, "definition").addRow(step, { entity: e, kind: d.kind, coplanar_tolerance: null, draw_frame: null, file: geo ? defaultBlockPath("geometry", g) : null });
+    if (d.name !== undefined) this.table(COMMON_BLOCK, "name").addRow(step, { entity: e, text: d.name });
     if (d.livesIn === undefined) this.table(COMMON_BLOCK, "part_block").addRow(step, { entity: e, file: defaultBlockPath("parts", g) });
     else this.table(COMMON_BLOCK, "lives_in").addRow(step, { entity: e, block: this.refRow(step, COMMON_BLOCK, d.livesIn) });
     if (d.scene) this.table(COMMON_BLOCK, "scene").addRow(step, { entity: e });
     if (d.geometry) this.doc.addBytesBlock(step, blockId("geometry", g), "geometry", d.geometry, stampOfBytes(d.geometry));
     if (d.livesIn === undefined) this.doc.addBlock(step, blockId("parts", g), "parts", TABLE_DECLS);
-    return g;
+  }
+
+  /**
+   * 拿来的变成自己的（一步；追加用，施工单第四十一节第 3 刀续，统筹 11-19 定）：common 里这个 GUID 的身份不换（指着它的引用不断），
+   * 拿掉它的来历（链接的 = 那一行来历；嵌入的 = 口岸照 rest 换掉、把它放掉），在同一个 GUID 上挂定义（同 addDefinition：自成一块、空的部件块）。
+   * 不是拿来的定义、种类不对、几何不过、嵌入的没给 rest、rest 换口岸不过 = 抛，什么都没动。newDefinition 照旧拒占过的 GUID，这是另一个入口。edited by Claude Opus 5.5 2026-11-19
+   */
+  ownTaken(step: Step, guid: string, d: { readonly kind: string; readonly geometry?: Uint8Array; readonly name?: string }, rest?: EmbedContent | null): void {
+    const f = this._lookup().importOf(guid);
+    if (!f || f.as !== "definition") throw new FileFormatError(`${guid} is not a definition taken into this file`);
+    if (!(DEFINITION_KINDS as readonly string[]).includes(d.kind)) throw new FileFormatError(`definition kind "${d.kind}" is not one of ${DEFINITION_KINDS.join(", ")}`);
+    const geo = (GEOMETRY_KINDS as readonly string[]).includes(d.kind);
+    if (geo !== (d.geometry !== undefined)) throw new FileFormatError(geo ? `a ${d.kind} definition needs its geometry bytes` : "an empty definition has no geometry");
+    if (d.geometry) this._checkGeometry(blockId("geometry", guid), d.geometry, d.kind);
+    if (f.how === "embed" && rest === undefined) throw new FileFormatError(`${guid} is embedded from ${f.file}; give what stays embedded from it (rest, null = nothing)`);
+    const E = this.table(COMMON_BLOCK, "entity");
+    if (f.how === "embed") { if (f.file === null) throw new FileFormatError(`${guid} is embedded from a file this file does not name`); this.replaceEmbed(step, f.file, rest ?? null, { release: [guid] }); }
+    else this.table(COMMON_BLOCK, "imports").deleteRow(step, E.referrersIn(E.rowOf(guid), "imports", "entity")[0]);
+    let e = E.rowOf(guid);
+    if (e < 0) e = E.addRow(step, { guid, absent: 0 });
+    else if (E.col("absent")[e] === 1) E.set(step, "absent", e, 0);
+    this._hangDefinition(step, e, guid, d);
+  }
+  /**
+   * 自己的变成拿来的（一步；提出去用，同上）：common 里这个 GUID 的身份不换（别处摆着它的部件不动），
+   * 拿掉挂在它名下的行（定义、名字、part_block……）和它的几何块、部件块，在同一个 GUID 上挂一行链接来历（链到 externalFile 那份里的 remote）。
+   * 不是这份文件自己的定义、还有定义住在它的部件块里、它的块列着没装、externalFile 不是外面的文件 = 抛，什么都没动。edited by Claude Opus 5.5 2026-11-19
+   */
+  linkOwn(step: Step, guid: string, link: { readonly externalFile: string; readonly remote: string }): void {
+    const lk = this._lookup();
+    if (this.resolve(guid) !== "definition" || lk.importOf(guid)) throw new FileFormatError(`${guid} is not a definition of this file's own`);
+    if (!this._isExternalFile(link.externalFile)) throw new FileFormatError(`${link.externalFile} is not an external file in ${COMMON_PATH}`);
+    const E = this.table(COMMON_BLOCK, "entity"), e = E.rowOf(guid);
+    if (E.referrersIn(e, "lives_in", "block").length) throw new FileFormatError(`definitions live in the parts block of ${guid}; it cannot become a link while they do`);
+    const listed = new Set(this.blocks().map((b) => b.id));
+    const blocks = [blockId("geometry", guid), blockId("parts", guid)].filter((id) => listed.has(id) || this.doc.block(id));
+    for (const id of blocks) if (!this.doc.block(id)) throw new NotLoadedError(id, "linkOwn");
+    const hooks = [...(this._hooksOf(COMMON_BLOCK, new Set([e])).get(e) ?? [])].sort((a, b) => b.row - a.row);
+    for (const h of hooks) this.table(COMMON_BLOCK, h.table).deleteRow(step, h.row);
+    for (const id of blocks) this.doc.removeBlock(step, id);
+    this.table(COMMON_BLOCK, "imports").addRow(step, { entity: e, file: E.rowOf(link.externalFile), remote_guid: link.remote, how: "link", as: "definition" });
   }
   /** 新的场景 = 一个空的、自成一块、带入口记号的定义。返回 GUID。 */
   addScene(step: Step, opts?: { readonly name?: string }): string { return this.addDefinition(step, { kind: "empty", scene: true, name: opts?.name }); }

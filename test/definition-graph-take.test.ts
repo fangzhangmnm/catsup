@@ -80,6 +80,12 @@ async function town(legZ = 1) {
   };
   return { home, ids, chair, world, take: (w: World) => new Take(w, guidSeq(tag++)) };
 }
+/** 这份文件里来历是那边的 remote 的那几行的 GUID。 */
+function takenAs(t: Take, f: { table(b: string, t: string): { count: number; guid(r: number): string } }, remote: string): string[] {
+  const E = f.table("common", "entity"), out: string[] = [];
+  for (let r = 0; r < E.count; r++) { const g = E.guid(r); if (t.origin(g)?.remote === remote) out.push(g); }
+  return out;
+}
 const rowsOf = (w: World, S: string): string[] => w.expand(S, { maxObjects: 100 }).objects.map((o) => `${o.path.length}|${o.definition ? o.definition.file : "-"}|${tx(o).join(",")}|${o.stopped ?? ""}`);
 
 describe("定义图 · 拿进来和写出去（第四十一节第 3 刀）", () => {
@@ -248,6 +254,48 @@ describe("定义图 · 拿进来和写出去（第四十一节第 3 刀）", () 
     same(rowsOf(w, T.ids.S), before);
     f.doc.timeline.redo(); f.doc.timeline.redo();
     same(rowsOf(w, T.ids.S), after);
+  });
+
+  it("追加和提出去：链接的房子追加成自己的（GUID 不动、门照链接跟着）→ 再提出去成项目里一份新文件、这边链接它；嵌入的椅子追加后腿留在口岸；撤销重做；拒的", async () => {
+    const T = await town(), w = await T.world(), t = T.take(w), f = w.editableFile()!;
+    await w.fetch([H("shop/chair.catsup"), H("proj/parts/house.catsup"), H("proj/lib/door.catsup")]);
+    await w.expandAll(T.ids.S, { maxObjects: 100 });
+    const before = rowsOf(w, T.ids.S);
+    same(code(await t.prepareAppend({ guid: T.ids.S })), "wrong-kind");
+    // 链接的房子 → 自己的
+    const ap = okv(await t.prepareAppend({ guid: T.ids.L1 }), "prepare append house");
+    inStep(f, (s) => { okv(t.append(s, ap), "append house"); });
+    same([t.origin(T.ids.L1), f.resolve(T.ids.L1)], [null, "definition"]);
+    await w.expandAll(T.ids.S, { maxObjects: 100 });
+    const owned = rowsOf(w, T.ids.S);
+    same(owned, before.map((r) => r.replace("proj/parts/house.catsup", "proj/main.catsup")));
+    // 提出去：项目里一份新文件，这边换成链接它，GUID 和摆着它的部件不动
+    same(code(await t.prepareExtract({ guid: T.ids.S })), "wrong-kind");
+    const ex = okv(await t.prepareExtract({ guid: T.ids.L1 }), "prepare extract");
+    same([ex.path, T.home.files.has(ex.path)], [`proj/${T.ids.L1}.catsup`, false]);
+    okv(await t.placeExtract(ex), "place extract");
+    inStep(f, (s) => { okv(t.extract(s, ex), "extract"); });
+    same([t.origin(T.ids.L1)!.how, t.origin(T.ids.L1)!.written], ["link", `${T.ids.L1}.catsup`]);
+    await w.expandAll(T.ids.S, { maxObjects: 100 });
+    const out = rowsOf(w, T.ids.S);
+    same(out, before.map((r) => r.replace("proj/parts/house.catsup", `proj/${T.ids.L1}.catsup`)));
+    same(code(await t.prepareExtract({ guid: T.ids.L1 })), "wrong-kind");
+    f.doc.timeline.undo(); f.doc.timeline.undo();
+    same(rowsOf(w, T.ids.S), before);
+    f.doc.timeline.redo(); f.doc.timeline.redo();
+    same(rowsOf(w, T.ids.S), out);
+    // 嵌入的椅子 → 自己的，腿还在口岸里
+    const cp = okv(await t.prepare({ from: { file: H("shop/chair.catsup"), guid: T.ids.CH } }), "prepare chair");
+    let ch = "";
+    inStep(f, (s) => { ch = okv(t.take(s, cp), "take chair").guid; okv(w.actions()!.addPart(s, { guid: G(), in: T.ids.S, of: ch, placement: { position: [3, 0, 0] } }), "place chair"); });
+    await w.expandAll(T.ids.S, { maxObjects: 100 });
+    const withChair = rowsOf(w, T.ids.S);
+    const legs = takenAs(t, f, T.ids.LEG);
+    const cap = okv(await t.prepareAppend({ guid: ch }), "prepare append chair");
+    inStep(f, (s) => { okv(t.append(s, cap), "append chair"); });
+    same([t.origin(ch), legs.map((g) => t.origin(g)?.how)], [null, ["embed"]]);
+    await w.expandAll(T.ids.S, { maxObjects: 100 });
+    same(rowsOf(w, T.ids.S), withChair);
   });
 
   it("文件夹项目的口岸：项目外的椅子放成项目里 imports/ 下一份新文件（嵌着它），这边链接它、摆上去展得开；项目里的拒、已经有了拒、家不放拒", async () => {

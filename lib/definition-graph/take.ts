@@ -8,8 +8,8 @@
 // · 追加、换拿法、提出去、项目的口岸（放成一份新文件）、粘贴和马后炮：这一刀没做（施工记录写着）。
 import { ALIEN_AS, BLOCK_TABLES, COMMON_BLOCK, EMBED_TABLES, ProjectFile, blockId, defaultBlockPath, encodeTablesBlock, stampOfBytes, type EmbedContent, type EmbedItem } from "../file-format/index.ts";
 import { Doc, type Block, type Step, type Table, type TableDecl } from "../undo-tables/index.ts";
-import type { Outcome, Refusal } from "./actions.ts";
-import { MODEL_SUFFIX, childOf, resolveAddress, writeAddress } from "./address.ts";
+import type { FileActions, Outcome, Refusal } from "./actions.ts";
+import { MODEL_SUFFIX, childOf, folderOf, resolveAddress, writeAddress } from "./address.ts";
 import { hooked, rawCells } from "./rows.ts";
 import type { HomePath, Where } from "./types.ts";
 import type { World } from "./world.ts";
@@ -35,6 +35,42 @@ export interface TakePlan {
   readonly reuse: string | null;
   readonly embed: Sliced | null;
 }
+/** 一份文件里自己的一个定义，照行读出来（追加读那边的、提出去读这边的）。 */
+interface OwnDef { readonly kind: string; readonly name: string | undefined; readonly geometry: Uint8Array | undefined; readonly parts: readonly { readonly guid: string; readonly of: string; readonly rows: PastePart["rows"] }[] }
+async function readOwn(f: ProjectFile, guid: string): Promise<Outcome<OwnDef>> {
+  const C = f.doc.block(COMMON_BLOCK);
+  if (!C) return no("not-loaded", "the common block is not loaded");
+  const e = C.tables.get("entity")!.rowOf(guid);
+  if (e < 0) return no("unknown-guid", `${guid} has no row`);
+  let kind = "", name: string | undefined, geo: string | null = null;
+  for (const h of hooked(C, e)) {
+    const cells = rawCells(C.tables.get(h.table)!, h.row);
+    if (h.table === "definition") { kind = String(cells.kind); geo = cells.file == null ? null : String(cells.file); }
+    else if (h.table === "name") name = String(cells.text);
+    else if (h.table !== "part_block") return no("wrong-kind", `${guid} carries ${h.table}; only a definition with its name, geometry and parts moves this way (not carried yet: scene, lives_in, mirror, smoothing, slots, guides)`);
+  }
+  const bid = blockId("parts", guid), B = f.doc.block(bid);
+  if (!B) return no("not-loaded", `block ${bid} is not loaded`, );
+  const PE = B.tables.get("entity")!, PT = B.tables.get("part")!, parts: OwnDef["parts"][number][] = [];
+  for (let r = 0; r < PT.count; r++) {
+    if (PE.guid(PT.col("in")[r]) !== guid) continue;
+    const pe = PT.col("entity")[r], pg = PE.guid(pe), rows: { table: string; cells: Record<string, unknown> }[] = [];
+    for (const h of hooked(B, pe)) {
+      if (h.table === "part") continue;
+      if (h.table === "in_layer") return no("contract", `part ${pg} is on a layer; layers are not carried across files`);
+      if (!PASTE_ROWS.has(h.table)) return no("wrong-kind", `part ${pg} carries ${h.table}; only ${[...PASTE_ROWS].join(", ")} are carried`);
+      rows.push({ table: h.table, cells: rawCells(B.tables.get(h.table)!, h.row) });
+    }
+    parts.push({ guid: pg, of: PE.guid(PT.col("of")[r]), rows });
+  }
+  let geometry: Uint8Array | undefined;
+  if (geo !== null) geometry = f.doc.block(blockId("geometry", guid))?.bytes ?? await f.savedWholeBlock(geo);
+  return { ok: true, value: { kind, name, geometry, parts } };
+}
+/** prepareAppend 交回的计划。 */
+export interface AppendPlan { readonly file: HomePath; readonly writes: number; readonly guid: string; readonly how: How; readonly written: string; readonly kind: string; readonly name: string | undefined; readonly geometry: Uint8Array | undefined; readonly rest: EmbedContent | null; readonly links: readonly PasteLink[]; readonly parts: readonly PastePart[] }
+/** prepareExtract 交回的计划：新文件的身份和字节 + 这边换成链接要的。 */
+export interface ExtractPlan { readonly path: HomePath; readonly bytes: Uint8Array; readonly file: HomePath; readonly writes: number; readonly guid: string; readonly written: string }
 /** 粘贴照抄的部件上的行（位置、转、缩放、藏、锁）。 */
 const PASTE_ROWS: ReadonlySet<string> = new Set(["position", "rotation", "scale", "hidden", "locked"]);
 export interface PastePart { readonly guid: string; readonly of: string; readonly rows: readonly { readonly table: string; readonly cells: Record<string, unknown> }[] }
@@ -277,13 +313,133 @@ export class Take {
       for (const l of plan.links) addImport(step, f, l.guid, { file: ext, remote: l.remote, how: "link", as: l.as });
       if (plan.embed) f.replaceEmbed(step, ext, plan.embed.content);
     }
-    for (const p of plan.parts) {
-      const r = A.addPart(step, { guid: p.guid, in: plan.into, of: p.of });
+    return this._placeParts(step, f, A, plan.into, plan.parts);
+  }
+
+  /**
+   * 追加的第一步（定稿 3.7「变成这份文件自己的」；异步，什么都不写）：这份文件拿来的一个定义（链接的、嵌入的），照那边的行抄进来变成自己的，GUID 不动。
+   * 抄：种类、名字、几何、它的部件（部件 GUID 新铸，位置等照抄）；部件摆的东西照原来的拿法——嵌入的还在口岸里（口岸照剩下的重切），链接的用已有那一行或新加一行。
+   * 拒：不是拿来的定义（wrong-kind）；那份没读到 / 没存（同 prepare）；那边的它也是拿来的（embedded）；那边它身上有别的（场景、住在别人块里、镜像、槽……= wrong-kind）；
+   * 部件在层上（contract）；口岸里别的东西用着它（in-use：它得留在口岸里）。
+   */
+  async prepareAppend(a: { readonly guid: string }): Promise<Outcome<AppendPlan>> {
+    const me = this._w.editable, f = me === null ? null : this._w.projectFile(me);
+    if (me === null || !f) return no("not-editable", "there is no editable file in this world");
+    const o = this.origin(a.guid);
+    if (!o || o.as !== "definition") return no("wrong-kind", `${a.guid} is not a definition taken into this file`);
+    if (o.file === null) return no("not-loaded", `the file ${a.guid} is taken from is not known (${o.written})`);
+    const src = this._source(o.file);
+    if (!src.ok) return src;
+    if (src.value.doc.isDirty()) return no("unsaved", "the file to take from has changes that are not saved; appending reads its saved rows");
+    if (src.value.resolve(o.remote) !== "definition") return no("embedded", `${o.remote} in ${o.file} is not that file's own; append from where it lives`);
+    const d = await readOwn(src.value, o.remote);
+    if (!d.ok) return d;
+    const parts: PastePart[] = [], links: PasteLink[] = [];
+    let rest: EmbedContent | null = null;
+    if (o.how === "embed") {
+      const ext = findExternalFile(f, o.written!)!, keep = embeddedFrom(f, ext);
+      const others = [...keep.keys()].filter((g) => g !== o.remote);
+      if (others.length) {
+        const sl = await slice(src.value, others, keep, this._mint);
+        if (!sl.ok) return sl;
+        if (sl.value.local.has(o.remote)) return no("in-use", `other things embedded from ${o.file} use ${a.guid}; it stays embedded with them`);
+        rest = sl.value.content;
+      }
+      for (const p of d.value.parts) {
+        const local = keep.get(p.of);
+        if (local === undefined) return no("contract", `${p.of} is not embedded next to ${a.guid}`);
+        parts.push({ guid: this._mint(), of: local, rows: p.rows });
+      }
+    } else {
+      const made = new Map<string, string>();
+      for (const p of d.value.parts) {
+        let local = this._find(f, o.written!, p.of, "link") ?? made.get(p.of) ?? null;
+        if (local === null) {
+          const k = src.value.resolve(p.of);
+          if (k === null) return no("unknown-guid", `${o.file} has no ${p.of}`);
+          local = this._mint(); made.set(p.of, local);
+          links.push({ guid: local, remote: p.of, as: k.startsWith("alien:") ? k.slice(6) : k });
+        }
+        parts.push({ guid: this._mint(), of: local, rows: p.rows });
+      }
+    }
+    return { ok: true, value: { file: me, writes: f.doc.writeCount, guid: a.guid, how: o.how === "embed" ? "embed" : "link", written: o.written!, kind: d.value.kind, name: d.value.name, geometry: d.value.geometry, rest, links, parts } };
+  }
+  /**
+   * 追加的第二步（一步里写；不包 try / catch：数据层抛的原样抛）：数据层 ownTaken 换身份，再加链接行、摆部件。
+   * 计划之后这份又改过 = 拒 contract。addPart 拒 = 原样交回（这一步写了一半，调的人取消这一步）。
+   */
+  append(step: Step, plan: AppendPlan): Outcome<{ readonly parts: readonly string[] }> {
+    const f = this._w.editable === plan.file ? this._w.projectFile(plan.file) : null, A = this._w.actions();
+    if (!f || !A) return no("not-editable", `${plan.file} is no longer the editable file`);
+    if (f.doc.writeCount !== plan.writes) return no("contract", "the editable file changed after this was prepared; prepare again");
+    f.ownTaken(step, plan.guid, { kind: plan.kind, geometry: plan.geometry, name: plan.name }, plan.how === "embed" ? plan.rest : undefined);
+    if (plan.links.length) {
+      const ext = this._externalFile(step, f, plan.written);
+      for (const l of plan.links) addImport(step, f, l.guid, { file: ext, remote: l.remote, how: "link", as: l.as });
+    }
+    return this._placeParts(step, f, A, plan.guid, plan.parts);
+  }
+
+  /**
+   * 提出去的第一步（定稿 3.8；异步，什么都不写）：这份文件自己的一个定义搬进项目里一份新文件（这份文件所在的文件夹，名字 = 它的 GUID），这边变成链接它，GUID 和摆着它的部件不动。
+   * 新文件里：它自己（同一个 GUID，种类、名字、几何、部件照抄、部件 GUID 不变）；它摆的东西——这份文件自己的 = 链接回这份文件，这份文件链接来的 = 链接到同一份，嵌入的 = 拒 embedded。
+   * 拒：不在项目里（no-project）；不是这份文件自己的定义 / 身上有别的（wrong-kind）；块没装（not-loaded）；新文件那个名字已经有了（guid-taken）。
+   */
+  async prepareExtract(a: { readonly guid: string }): Promise<Outcome<ExtractPlan>> {
+    const me = this._w.editable, f = me === null ? null : this._w.projectFile(me);
+    if (me === null || !f) return no("not-editable", "there is no editable file in this world");
+    const b = this._w.file(me)!.base!;
+    if (b.kind !== "project-root") return no("no-project", `${me} is not in a project; extracting writes a new project file`);
+    if (f.resolve(a.guid) !== "definition" || this.origin(a.guid)) return no("wrong-kind", `${a.guid} is not a definition of this file's own`);
+    const d = await readOwn(f, a.guid);
+    if (!d.ok) return d;
+    const folder = folderOf(me), path = childOf(folder, `${a.guid}${MODEL_SUFFIX}`);
+    if ((await this._w.listFolder(folder)).files.includes(path)) return no("guid-taken", `${path} is already in the home`);
+    const nb = { file: path, base: b.base, kind: "project-root" as const, roots: b.roots, complete: true };
+    const deps: { local: string; written: string; remote: string; as: string }[] = [], made = new Map<string, string>();
+    for (const p of d.value.parts) {
+      if (made.has(p.of)) continue;
+      const k = f.resolve(p.of), o = this.origin(p.of);
+      if (k === null) return no("unknown-guid", `${me} has no ${p.of}`);
+      if (o && o.how !== "link") return no("embedded", `${a.guid} uses ${p.of}, which is embedded here; embedded things do not travel by link`);
+      if (o && o.file === null) return no("not-loaded", `the file ${p.of} is linked from is not known (${o.written})`);
+      const local = this._mint(); made.set(p.of, local);
+      deps.push(o ? { local, written: writeAddress(nb, o.file!), remote: o.remote, as: o.as ?? "definition" } : { local, written: writeAddress(nb, me), remote: p.of, as: k });
+    }
+    const nf = this._w.newFile(), s = nf.doc.begin({ name: "extract" });
+    for (const x of deps) addImport(s, nf, x.local, { file: this._externalFile(s, nf, x.written), remote: x.remote, how: "link", as: x.as });
+    nf.addDefinition(s, { guid: a.guid, kind: d.value.kind, geometry: d.value.geometry, name: d.value.name });
+    for (const p of d.value.parts) {
+      const r = nf.addPart(s, a.guid, made.get(p.of)!, p.guid), P = nf.doc.block(r.block)!;
+      for (const x of p.rows) P.tables.get(x.table)!.addRow(s, { entity: r.row, ...x.cells });
+    }
+    s.commit();
+    const out: Uint8Array[] = [];
+    await nf.save({ sink: { write: async (c: Uint8Array) => { out.push(c.slice()); } }, workbench: new Map() });
+    const bytes = new Uint8Array(out.reduce((n, c) => n + c.length, 0));
+    let at = 0; for (const c of out) { bytes.set(c, at); at += c.length; }
+    return { ok: true, value: { path, bytes, file: me, writes: f.doc.writeCount, guid: a.guid, written: writeAddress(b, path) } };
+  }
+  /** 提出去的第二步：放进家（同 placePort）。 */
+  placeExtract(plan: ExtractPlan): Promise<Outcome<void>> { return this.placePort(plan); }
+  /** 提出去的第三步（一步里写；不包 try / catch）：数据层 linkOwn 换身份。计划之后这份又改过 = 拒 contract。 */
+  extract(step: Step, plan: ExtractPlan): Outcome<void> {
+    const f = this._w.editable === plan.file ? this._w.projectFile(plan.file) : null;
+    if (!f) return no("not-editable", `${plan.file} is no longer the editable file`);
+    if (f.doc.writeCount !== plan.writes) return no("contract", "the editable file changed after this was prepared; prepare again");
+    f.linkOwn(step, plan.guid, { externalFile: this._externalFile(step, f, plan.written), remote: plan.guid });
+    return { ok: true, value: undefined };
+  }
+
+  private _placeParts(step: Step, f: ProjectFile, A: FileActions, into: string, parts: readonly PastePart[]): Outcome<{ readonly parts: readonly string[] }> {
+    for (const p of parts) {
+      const r = A.addPart(step, { guid: p.guid, in: into, of: p.of });
       if (!r.ok) return r;
-      const P = f.doc.block(blockId("parts", f.homeOf(plan.into)!))!, e = P.tables.get("entity")!.rowOf(p.guid);
+      const P = f.doc.block(blockId("parts", f.homeOf(into)!))!, e = P.tables.get("entity")!.rowOf(p.guid);
       for (const x of p.rows) P.tables.get(x.table)!.addRow(step, { entity: e, ...x.cells });
     }
-    return { ok: true, value: { parts: plan.parts.map((p) => p.guid) } };
+    return { ok: true, value: { parts: parts.map((p) => p.guid) } };
   }
 
   /**
@@ -327,7 +483,7 @@ export class Take {
    * 口岸第二步：把新文件放进家（家的 put）。家不放 = 拒 not-placed（detail = 家回的为什么）；家抛的原样抛。
    * 放成了再在一步里 take(step, plan.link)：这边链接它。只写新文件和手上这一份，别的文件一个字节不动。
    */
-  async placePort(plan: PortPlan): Promise<Outcome<void>> {
+  async placePort(plan: { readonly path: HomePath; readonly bytes: Uint8Array }): Promise<Outcome<void>> {
     const r = await this._w.place(plan.path, plan.bytes);
     if (!r.ok) return { ok: false, refusal: { code: "not-placed", message: `the home did not take ${plan.path} (${r.why}${r.detail ? `: ${r.detail}` : ""})`, detail: r } };
     return { ok: true, value: undefined };
