@@ -6,7 +6,7 @@
 // · 嵌入 = 从那份文件切一片：它和它用到的东西（定义的部件摆着的、材质槽指着的、材质指着的贴图……）全带进来，每样换一个这边的 GUID、各记各的来历；
 //   部件自己的 GUID 也换新的（同一样东西从两份文件嵌两次不撞）。切片要那份文件存过（读的是存着的字节）；用到的东西里有它自己拿来的（alien）= 拒（这一刀不做）。
 // · 追加、换拿法、提出去、项目的口岸（放成一份新文件）、粘贴和马后炮：这一刀没做（施工记录写着）。
-import { ALIEN_AS, BLOCK_TABLES, COMMON_BLOCK, ProjectFile, blockId, defaultBlockPath, encodeTablesBlock, stampOfBytes, type EmbedContent, type EmbedItem } from "../file-format/index.ts";
+import { ALIEN_AS, BLOCK_TABLES, COMMON_BLOCK, EMBED_TABLES, ProjectFile, blockId, defaultBlockPath, encodeTablesBlock, stampOfBytes, type EmbedContent, type EmbedItem } from "../file-format/index.ts";
 import { Doc, type Block, type Step, type Table, type TableDecl } from "../undo-tables/index.ts";
 import type { Outcome, Refusal } from "./actions.ts";
 import { resolveAddress, writeAddress } from "./address.ts";
@@ -35,6 +35,8 @@ export interface TakePlan {
   readonly reuse: string | null;
   readonly embed: Sliced | null;
 }
+/** prepareSwitch 交回的计划。content = 换完之后从那份文件嵌着的整份（嵌入 → 链接后一样都不剩 = null）。 */
+export interface SwitchPlan { readonly file: HomePath; readonly writes: number; readonly guid: string; readonly to: How; readonly externalFile: string; readonly remote: string; readonly as: string; readonly content: EmbedContent | null }
 export interface Sliced { readonly content: EmbedContent; readonly local: ReadonlyMap<string, string> }
 /** 这份文件里一样拿来的东西的来历。 */
 export interface Origin { readonly guid: string; readonly how: string; readonly as: string | null; readonly remote: string; readonly written: string | null; readonly file: HomePath | null; readonly externalFile: string | null }
@@ -131,6 +133,66 @@ export class Take {
     const sl = await slice(src.value, [...keep.keys()], keep, this._mint);
     if (!sl.ok) return sl;
     return { ok: true, value: { file: me, writes: f.doc.writeCount, how: "embed", written: o.written, root: o.remote, reuse: null, as: o.as ?? "definition", embed: sl.value } };
+  }
+
+  /**
+   * 换拿法的第一步（异步，不写；定稿 3.5「马后炮」：拿进来、粘贴之后改主意也走这里）：链接 ↔ 嵌入，这边的 GUID 不变，摆着它的部件不动。
+   * 已经是 to = value null（不用换）。拒：不是拿来的（unknown-guid）；那份没读到（pending / unreadable）；那边没有了（unknown-guid）；
+   * 嵌入 → 链接时，从那份嵌着的别的东西还用着它（in-use：先换那一样）；链接 → 嵌入时，这份文件 common 里还有别的行指着它（in-use：这一刀只换部件摆着的）；
+   * 那边已经以别的 GUID 嵌着同一样（guid-taken）。追加（append）这一刀没做。
+   */
+  async prepareSwitch(guid: string, to: How): Promise<Outcome<SwitchPlan | null>> {
+    const me = this._w.editable, f = me === null ? null : this._w.projectFile(me);
+    if (me === null || !f) return no("not-editable", "there is no editable file in this world");
+    const o = originIn(this._w, f, me, guid);
+    if (!o) return no("unknown-guid", `${guid} is not taken from another file`);
+    if (o.how === to) return { ok: true, value: null };
+    if (o.how !== "link" && o.how !== "embed") return no("wrong-kind", `${guid} is taken as ${o.how}; only link and embed switch in this knife`);
+    if (o.file === null || o.externalFile === null) return no("unreadable", `the origin of ${guid} does not resolve to a file in the home`);
+    const src = this._source(o.file);
+    if (!src.ok) return src;
+    if (src.value.resolve(o.remote) === null) return no("unknown-guid", `${o.file} no longer has ${o.remote}`);
+    const keep = new Map(embeddedFrom(f, o.externalFile));
+    const at = { file: me, writes: f.doc.writeCount, guid, to, externalFile: o.externalFile, remote: o.remote, as: o.as ?? "definition" };
+    if (to === "link") {
+      keep.delete(o.remote);
+      if (!keep.size) return { ok: true, value: { ...at, content: null } };
+      const sl = await slice(src.value, [...keep.keys()], keep, this._mint);
+      if (!sl.ok) return sl;
+      if (sl.value.local.has(o.remote)) return no("in-use", `something else embedded from ${o.file} uses ${guid}; switch that first`);
+      return { ok: true, value: { ...at, content: sl.value.content } };
+    }
+    const E = f.table(COMMON_BLOCK, "entity"), e = E.rowOf(guid);
+    const others = e < 0 ? [] : E.referrers(e).filter((g) => !(g.table === "imports" && g.column === "entity"));
+    if (others.some((g) => g.rows.length)) return no("in-use", `rows in this file's common point at ${guid} (${others.map((g) => `${g.table}.${g.column}`).join(", ")}); only what parts place switches in this knife`);
+    const twin = keep.get(o.remote);
+    if (twin !== undefined) return no("guid-taken", `${o.remote} from ${o.file} is already embedded here as ${twin}`);
+    keep.set(o.remote, guid);
+    const sl = await slice(src.value, [...keep.keys()], keep, this._mint);
+    if (!sl.ok) return sl;
+    return { ok: true, value: { ...at, content: sl.value.content } };
+  }
+  /** 换拿法的第二步（一步里写）。计划之后这份文件又改过 = 拒 contract（重新 prepareSwitch）。 */
+  switchHow(step: Step, plan: SwitchPlan): Outcome<void> {
+    const f = this._w.editable === plan.file ? this._w.projectFile(plan.file) : null;
+    if (!f) return no("not-editable", `${plan.file} is no longer the editable file`);
+    if (f.doc.writeCount !== plan.writes) return no("contract", "the editable file changed after this was prepared; prepare again");
+    try {
+      const E = f.table(COMMON_BLOCK, "entity"), I = f.table(COMMON_BLOCK, "imports");
+      if (plan.to === "link") {
+        f.replaceEmbed(step, plan.externalFile, plan.content, { release: [plan.guid] });
+        let e = E.rowOf(plan.guid);
+        if (e < 0) e = E.addRow(step, { guid: plan.guid, absent: 0 });
+        else E.set(step, "absent", e, 0);
+        I.addRow(step, { entity: e, file: E.rowOf(plan.externalFile), remote_guid: plan.remote, how: "link", as: plan.as });
+      } else {
+        const r = importRow(f, plan.guid)!;
+        I.deleteRow(step, r);
+        E.deleteRow(step, E.rowOf(plan.guid));
+        f.replaceEmbed(step, plan.externalFile, plan.content);
+      }
+    } catch (e) { return no("contract", (e as Error).message); }
+    return { ok: true, value: undefined };
   }
 
   /**
@@ -271,6 +333,7 @@ function embeddedFrom(f: ProjectFile, ext: string): Map<string, string> {
 
 /** 嵌入的东西的定义、材质、贴图、UV 这几样在口岸块里不写的表（换成口岸自己的写法）。 */
 const NOT_IN_PORT: ReadonlySet<string> = new Set(["lives_in", "part_block", "shelf", "imports", "external_file", "embed_block"]);
+const PORT_OK: ReadonlySet<string> = new Set<string>(EMBED_TABLES);
 
 /**
  * 从 src 把 roots 和它们用到的东西切出来，编成口岸块 + 它带的块（replaceEmbed 吃的样子）。keep = 以前嵌过的（那边 GUID → 这边 GUID），不变；别的新铸。
@@ -294,6 +357,8 @@ async function slice(src: ProjectFile, roots: readonly string[], keep: ReadonlyM
     order.push(g); kinds.set(g, k);
     for (const { table, row } of hooked(C, CE.rowOf(g))) {
       if (NOT_IN_PORT.has(table)) continue;
+      // 口岸块只装契约名单上的表（schema EMBED_TABLES）；别的（场景的 scene 那一行……）不悄悄丢，整件拒
+      if (!PORT_OK.has(table)) return no("wrong-kind", `${g} carries ${table}; an embed block carries only ${EMBED_TABLES.join(", ")} (link it instead)`);
       const T = C.tables.get(table)!;
       for (const c of T.columns) if (c.ref !== undefined && c.name !== "entity" && !(c.optional && T.has(c.name)[row] !== 1)) queue.push(C.tables.get(c.ref)!.guid(T.col(c.name)[row]));
     }
@@ -352,7 +417,7 @@ async function slice(src: ProjectFile, roots: readonly string[], keep: ReadonlyM
   });
   // 几何、贴图：读那份文件存着的字节原样带（几何里不写 GUID：材质槽是表里的行，第十八节）
   for (const x of pending) {
-    try { files.set(x.path, await src.readEntry(x.from)); }
+    try { files.set(x.path, await src.savedWholeBlock(x.from)); }
     catch (e) { return no("unreadable", `cannot read ${x.from} from the file to take from: ${(e as Error).message}`); }
   }
   const items = order.map((g): EmbedItem => ({ guid: L(g), remoteGuid: g, as: kinds.get(g)!, stamp: stampOfBytes(port), seal: stampOfBytes(port) }));

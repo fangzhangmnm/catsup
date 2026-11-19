@@ -49,7 +49,7 @@ const tx = (o: WorldObject): number[] => [o.matrix[3], o.matrix[7], o.matrix[11]
  */
 async function town(legZ = 1) {
   const S = G(), HOUSE = G(), DOOR = G(), L1 = G(), DL = G(), CH = G(), LEG = G();
-  const ids = { S, HOUSE, DOOR, L1, DL, CH, LEG, p1: G(), q1: G(), c1: G() };
+  const ids = { S, HOUSE, DOOR, L1, DL, CH, LEG, p1: G(), q1: G(), c1: G(), STAGE: G() };
   const home = new FakeHome();
   home.files.set("proj/town.catsupproject", new Uint8Array([1]));
   { const { c, a } = newFile(); inStep(c, (s) => { okv(a.newDefinition(s, { guid: DOOR, kind: "empty" }), "door"); }); home.files.set("proj/lib/door.catsup", await saved(c)); }
@@ -61,7 +61,7 @@ async function town(legZ = 1) {
     }); home.files.set("proj/main.catsup", await saved(c)); }
   const chair = async (z: number): Promise<Uint8Array> => {
     const { c, a } = newFile();
-    inStep(c, (s) => { okv(a.newDefinition(s, { guid: CH, kind: "empty" }), "chair"); okv(a.newDefinition(s, { guid: LEG, kind: "empty" }), "leg"); okv(a.addPart(s, { guid: ids.c1, in: CH, of: LEG, placement: { position: [0, 0, z] } }), "c1"); });
+    inStep(c, (s) => { okv(a.newDefinition(s, { guid: CH, kind: "empty" }), "chair"); okv(a.newDefinition(s, { guid: LEG, kind: "empty" }), "leg"); okv(a.addPart(s, { guid: ids.c1, in: CH, of: LEG, placement: { position: [0, 0, z] } }), "c1"); okv(a.newDefinition(s, { guid: ids.STAGE, kind: "empty", scene: true }), "stage"); });
     return saved(c);
   };
   home.files.set("shop/chair.catsup", await chair(legZ));
@@ -145,6 +145,8 @@ describe("定义图 · 拿进来和写出去（第四十一节第 3 刀）", () 
     const T = await town(), w = await T.world(), t = T.take(w), f = w.editableFile()!;
     await w.fetch([H("shop/chair.catsup"), H("proj/parts/house.catsup")]);
     same(code(await t.prepare({ from: { file: H("proj/parts/house.catsup"), guid: T.ids.HOUSE }, how: "embed" })), "embedded");
+    // 场景带着 scene 那一行，口岸块按契约不装：整件拒，不悄悄丢那一行（真文件随机跑里撞出来的，第 3 刀）
+    same(code(await t.prepare({ from: { file: H("shop/chair.catsup"), guid: T.ids.STAGE }, how: "embed" })), "wrong-kind");
     const plan = okv(await t.prepare({ from: { file: H("shop/chair.catsup"), guid: T.ids.CH } }), "prepare chair");
     let ch = "";
     const part = G();
@@ -184,6 +186,33 @@ describe("定义图 · 拿进来和写出去（第四十一节第 3 刀）", () 
     let ch = "";
     inStep(f, (s) => { ch = okv(t.take(s, plan), "take").guid; });
     inStep(f, (s) => { same(code(t.retarget(s, { guid: ch, file: H("proj/lib/door.catsup") })), "embedded"); });
+  });
+
+  it("换拿法（马后炮）：嵌入的椅子换成链接、展开改从那份文件来；再换回嵌入；GUID 和摆着它的部件不变；撤销回去；拒的", async () => {
+    const T = await town(), w = await T.world(), t = T.take(w), f = w.editableFile()!;
+    await w.fetch([H("shop/chair.catsup")]);
+    const plan = okv(await t.prepare({ from: { file: H("shop/chair.catsup"), guid: T.ids.CH } }), "prepare chair");
+    let ch = "";
+    inStep(f, (s) => { ch = okv(t.take(s, plan), "take").guid; okv(w.actions()!.addPart(s, { guid: G(), in: T.ids.S, of: ch, placement: { position: [3, 0, 0] } }), "place"); });
+    await w.expandAll(T.ids.S, { maxObjects: 100 });
+    const embedded = rowsOf(w, T.ids.S);
+    same(okv(await t.prepareSwitch(ch, "embed"), "already"), null);
+    same(code(await t.prepareSwitch(T.ids.S, "link")), "unknown-guid");
+    const toLink = okv(await t.prepareSwitch(ch, "link"), "prepare to link")!;
+    inStep(f, (s) => { okv(t.switchHow(s, toLink), "to link"); });
+    same([t.origin(ch)!.how, t.origin(ch)!.written, t.origin(ch)!.remote], ["link", "../shop/chair.catsup", T.ids.CH]);
+    await w.expandAll(T.ids.S, { maxObjects: 100 });
+    const linked = rowsOf(w, T.ids.S);
+    assert(linked.includes("1|shop/chair.catsup|3,0,0|") && linked.includes("2|shop/chair.catsup|3,0,1|"), `linked chair expands from its file: ${JSON.stringify(linked)}`);
+    const toEmbed = okv(await t.prepareSwitch(ch, "embed"), "prepare to embed")!;
+    inStep(f, (s) => { okv(t.switchHow(s, toEmbed), "to embed"); });
+    same([t.origin(ch)!.how, rowsOf(w, T.ids.S)], ["embed", embedded]);
+    f.doc.timeline.undo();
+    same([t.origin(ch)!.how, rowsOf(w, T.ids.S)], ["link", linked]);
+    // 计划之后又改过 = 拒
+    const again = okv(await t.prepareSwitch(ch, "embed"), "prepare again")!;
+    inStep(f, (s) => { okv(w.actions()!.addPart(s, { guid: G(), in: T.ids.S, of: ch }), "another part"); });
+    inStep(f, (s) => { same(code(t.switchHow(s, again)), "contract"); });
   });
 
   it("帮我找、谁在用它：只扫项目里的模型文件，几份都有就都列，拿来的不算；读不了的列出来", async () => {
