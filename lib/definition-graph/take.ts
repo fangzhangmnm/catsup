@@ -9,7 +9,7 @@
 import { ALIEN_AS, BLOCK_TABLES, COMMON_BLOCK, EMBED_TABLES, ProjectFile, blockId, defaultBlockPath, encodeTablesBlock, stampOfBytes, type EmbedContent, type EmbedItem } from "../file-format/index.ts";
 import { Doc, type Block, type Step, type Table, type TableDecl } from "../undo-tables/index.ts";
 import type { Outcome, Refusal } from "./actions.ts";
-import { resolveAddress, writeAddress } from "./address.ts";
+import { MODEL_SUFFIX, childOf, resolveAddress, writeAddress } from "./address.ts";
 import { hooked, rawCells } from "./rows.ts";
 import type { HomePath, Where } from "./types.ts";
 import type { World } from "./world.ts";
@@ -35,6 +35,8 @@ export interface TakePlan {
   readonly reuse: string | null;
   readonly embed: Sliced | null;
 }
+/** preparePort 交回的计划：path 上放 bytes（项目里的新文件），放成了照 link 链接它。 */
+export interface PortPlan { readonly path: HomePath; readonly bytes: Uint8Array; readonly link: TakePlan }
 /** prepareSwitch 交回的计划。content = 换完之后从那份文件嵌着的整份（嵌入 → 链接后一样都不剩 = null）。 */
 export interface SwitchPlan { readonly file: HomePath; readonly writes: number; readonly guid: string; readonly to: How; readonly externalFile: string; readonly remote: string; readonly as: string; readonly content: EmbedContent | null }
 export interface Sliced { readonly content: EmbedContent; readonly local: ReadonlyMap<string, string> }
@@ -192,6 +194,53 @@ export class Take {
         f.replaceEmbed(step, plan.externalFile, plan.content);
       }
     } catch (e) { return no("contract", (e as Error).message); }
+    return { ok: true, value: undefined };
+  }
+
+  /**
+   * 文件夹项目的口岸第一步（定稿 3.6；异步，什么都不写）：项目外面的一样东西切好，编成项目根下 imports/ 里一份新文件的字节
+   * （普通工程文件：只有一个口岸，嵌着它、记着来历），再备好这边链接它的计划。新文件的名字 = 那边的 GUID + .catsup。
+   * 拒：没有能改的（not-editable）；能改的那份不在项目里（no-project：单文件项目用 prepare 嵌进自己）；那份在项目里（wrong-kind：项目里的用链接）；
+   * 那个路径上已经有文件（guid-taken：项目里找来历一样的那一份链接过去，这一刀没做）；那份没读到、没有它、切片拒的（同 prepare）。
+   */
+  async preparePort(a: { readonly from: Where }): Promise<Outcome<PortPlan>> {
+    const me = this._w.editable, f = me === null ? null : this._w.projectFile(me);
+    if (me === null || !f) return no("not-editable", "there is no editable file in this world");
+    const b = this._w.file(me)!.base!;
+    if (b.kind !== "project-root") return no("no-project", `${me} is not in a project; embed into the file itself instead`);
+    const outer = b.roots[b.roots.length - 1];
+    if (outer === "" || a.from.file.startsWith(`${outer}/`)) return no("wrong-kind", `${a.from.file} is inside the project; link it instead`);
+    const src = this._source(a.from.file);
+    if (!src.ok) return src;
+    const k = src.value.resolve(a.from.guid);
+    if (k === null) return no("unknown-guid", `${a.from.file} has no ${a.from.guid}`);
+    if (!AS.has(k)) return no(k.startsWith("alien:") ? "embedded" : "wrong-kind", `${a.from.guid} in ${a.from.file} is a ${k}; the port carries only what that file has itself`);
+    const folder = childOf(outer, "imports"), path = childOf(folder, `${a.from.guid}${MODEL_SUFFIX}`);
+    const there = await this._w.listFolder(folder);
+    if (there.files.includes(path)) return no("guid-taken", `${path} is already in the home`);
+    const sl = await slice(src.value, [a.from.guid], new Map(), this._mint);
+    if (!sl.ok) return sl;
+    // 新文件在内存里编好：它的地址从项目根算起（它就在根下的 imports/ 里）
+    const nf = this._w.newFile();
+    const s = nf.doc.begin({ name: "port" });
+    const ext = this._externalFile(s, nf, writeAddress({ file: path, base: outer, kind: "project-root", roots: [outer], complete: true }, a.from.file));
+    nf.replaceEmbed(s, ext, sl.value.content);
+    s.commit();
+    const parts: Uint8Array[] = [];
+    await nf.save({ sink: { write: (c: Uint8Array) => { parts.push(c.slice()); return Promise.resolve(); } }, workbench: new Map() });
+    const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) { bytes.set(p, at); at += p.length; }
+    const link: TakePlan = { file: me, writes: f.doc.writeCount, how: "link", written: writeAddress(b, path), root: sl.value.local.get(a.from.guid)!, reuse: null, as: k, embed: null };
+    return { ok: true, value: { path, bytes, link } };
+  }
+  /**
+   * 口岸第二步：把新文件放进家（家的 put）。家不放 = 拒 not-placed（detail = 家回的为什么）；家抛的原样抛。
+   * 放成了再在一步里 take(step, plan.link)：这边链接它。只写新文件和手上这一份，别的文件一个字节不动。
+   */
+  async placePort(plan: PortPlan): Promise<Outcome<void>> {
+    const r = await this._w.place(plan.path, plan.bytes);
+    if (!r.ok) return { ok: false, refusal: { code: "not-placed", message: `the home did not take ${plan.path} (${r.why}${r.detail ? `: ${r.detail}` : ""})`, detail: r } };
     return { ok: true, value: undefined };
   }
 

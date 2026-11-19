@@ -18,7 +18,10 @@ export type RefusalCode =
   // World.edit（第四十一节第 2 刀；edited by Claude Opus 5.5 2026-11-19）：
   | "unsaved"      // 换能改的那一份时，手上那份有没存的改动或开着一步
   | "pending"      // 要的那份文件还没到
-  | "unreadable";  // 要的那份家里没有、读不了
+  | "unreadable"   // 要的那份家里没有、读不了
+  // 文件夹项目的口岸（第四十一节第 3 刀续；edited by Claude Opus 5.5 2026-11-19）：
+  | "no-project"   // 能改的那份不在任何项目里（单文件项目：嵌进自己）
+  | "not-placed";  // 家没把新文件放进去（detail = 家回的为什么）
 export interface Refusal { readonly code: RefusalCode; readonly message: string; readonly detail?: unknown }
 export type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly refusal: Refusal };
 export interface Done { readonly guids: readonly string[] }

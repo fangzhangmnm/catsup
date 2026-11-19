@@ -5,7 +5,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import { ProjectFile } from "../lib/file-format/index.ts";
 import { memorySource } from "../lib/binary-layout/index.ts";
 import type { Step } from "../lib/undo-tables/index.ts";
-import { FileActions, Take, World, homePath, type FolderListing, type HomePath, type HomePort, type Outcome, type WorldObject } from "../lib/definition-graph/index.ts";
+import { FileActions, Take, World, homePath, type FolderListing, type HomePath, type HomePort, type Outcome, type Placed, type WorldObject } from "../lib/definition-graph/index.ts";
 import { addEntity, guidSeq, opts, saveBytes, saved } from "./file-format/kit.ts";
 
 const H = (p: string): HomePath => { const h = homePath(p); if (h === null) throw new Error(`bad home path ${p}`); return h; };
@@ -14,6 +14,14 @@ let tag = 0x300;
 
 class FakeHome implements HomePort {
   readonly files = new Map<string, Uint8Array | null>();
+  /** 假的家只读（put 回 read-only）。 */
+  readOnly = false;
+  async put(path: HomePath, bytes: Uint8Array): Promise<Placed> {
+    if (this.readOnly) return { ok: false, why: "read-only" };
+    if (this.files.has(path)) return { ok: false, why: "exists" };
+    this.files.set(path, bytes);
+    return { ok: true };
+  }
   async list(folder: HomePath): Promise<FolderListing> {
     const pre = folder === "" ? "" : `${folder}/`, files: HomePath[] = [], folders = new Set<string>();
     for (const p of this.files.keys()) {
@@ -213,6 +221,29 @@ describe("定义图 · 拿进来和写出去（第四十一节第 3 刀）", () 
     const again = okv(await t.prepareSwitch(ch, "embed"), "prepare again")!;
     inStep(f, (s) => { okv(w.actions()!.addPart(s, { guid: G(), in: T.ids.S, of: ch }), "another part"); });
     inStep(f, (s) => { same(code(t.switchHow(s, again)), "contract"); });
+  });
+
+  it("文件夹项目的口岸：项目外的椅子放成项目里 imports/ 下一份新文件（嵌着它），这边链接它、摆上去展得开；项目里的拒、已经有了拒、家不放拒", async () => {
+    const T = await town(), w = await T.world(), t = T.take(w), f = w.editableFile()!;
+    await w.fetch([H("shop/chair.catsup"), H("proj/lib/door.catsup")]);
+    same(code(await t.preparePort({ from: { file: H("proj/lib/door.catsup"), guid: T.ids.DOOR } })), "wrong-kind");
+    same(code(await t.preparePort({ from: { file: H("shop/chair.catsup"), guid: T.ids.STAGE } })), "wrong-kind");
+    const before = f.doc.writeCount;
+    const plan = okv(await t.preparePort({ from: { file: H("shop/chair.catsup"), guid: T.ids.CH } }), "prepare port");
+    same([plan.path, f.doc.writeCount, T.home.files.has(plan.path)], [`proj/imports/${T.ids.CH}.catsup`, before, false]);
+    okv(await t.placePort(plan), "place");
+    assert(T.home.files.has(plan.path), "the new file is in the home");
+    let ch = "";
+    inStep(f, (s) => { ch = okv(t.take(s, plan.link), "link it").guid; okv(w.actions()!.addPart(s, { guid: G(), in: T.ids.S, of: ch, placement: { position: [3, 0, 0] } }), "place it"); });
+    same([t.origin(ch)!.how, t.origin(ch)!.written], ["link", `imports/${T.ids.CH}.catsup`]);
+    await w.expandAll(T.ids.S, { maxObjects: 100 });
+    const rows = rowsOf(w, T.ids.S);
+    assert(rows.includes(`1|proj/imports/${T.ids.CH}.catsup|3,0,0|`) && rows.includes(`2|proj/imports/${T.ids.CH}.catsup|3,0,1|`), `the port file carries the chair: ${JSON.stringify(rows)}`);
+    // 已经有了（放成了以后那个文件夹重新列）= 拒；家只读 = 拒 not-placed，什么都没放
+    same(code(await t.preparePort({ from: { file: H("shop/chair.catsup"), guid: T.ids.CH } })), "guid-taken");
+    T.home.readOnly = true;
+    const leg = okv(await t.preparePort({ from: { file: H("shop/chair.catsup"), guid: T.ids.LEG } }), "prepare leg");
+    same([code(await t.placePort(leg)), T.home.files.has(leg.path)], ["not-placed", false]);
   });
 
   it("帮我找、谁在用它：只扫项目里的模型文件，几份都有就都列，拿来的不算；读不了的列出来", async () => {

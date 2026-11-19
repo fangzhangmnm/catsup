@@ -33,7 +33,16 @@ export interface HomePort {
   list(folder: HomePath): Promise<FolderListing>;
   /** 按家里的身份拿一份文件。同一个世界里同一个身份只问一次（世界保证）。 */
   open(path: HomePath): Promise<Fetched>;
+  /**
+   * 往家里放一份新文件（第四十一节第 3 刀续：口岸、提出去用）。只放新的：那个身份上已经有东西 = 不放、回 exists，不覆盖。
+   * 没有这一项 = 这个家只读（World.place 回 read-only）。真的实现（同步库、文件夹）是以后接线的事；这一层只定接口。edited by Claude Opus 5.5 2026-11-19
+   */
+  put?(path: HomePath, bytes: Uint8Array): Promise<Placed>;
 }
+/** 家放没放进去；不成的为什么。 */
+export type Placed =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly why: "exists" | "read-only" | "offline" | "denied" | "failed"; readonly detail?: string };
 
 // ═════════════ 三种状态和断法 ═════════════
 
@@ -186,6 +195,17 @@ export class World {
 
   /** 一个文件夹里有什么（同一个文件夹只列一次）。 */
   listFolder(folder: HomePath): Promise<FolderListing> { return this._list(folder); }
+  /** 往家里放一份新文件（家的 put）。放成了就忘掉那个文件夹列过的结果，下次重新列。家抛的原样抛。 */
+  async place(path: HomePath, bytes: Uint8Array): Promise<Placed> {
+    if (!this._o.home.put) return { ok: false, why: "read-only" };
+    const r = await this._o.home.put(path, bytes);
+    if (r.ok) this._lists.delete(folderOf(path));
+    return r;
+  }
+  /** 一份空的新工程文件，选项和这个世界读文件用的一样（口岸、提出去在内存里先编好）。 */
+  newFile(): ProjectFile {
+    return ProjectFile.create({ codec: this._o.codec, savedBy: this._o.savedBy, devChecks: this._o.devChecks, ...(this._o.mintGuid ? { mintGuid: this._o.mintGuid } : {}) });
+  }
   /**
    * 一份文件所在的那个项目（最外面一层项目根）往下所有的模型文件（后缀 .catsup，第 3 刀「帮我找」「谁在用它」用）。
    * 不在任何项目里 = 只有它自己。complete = 往下列的每一层都列全了。
