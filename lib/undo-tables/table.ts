@@ -375,6 +375,7 @@ export class Table {
   // 成批改
   /** @internal */ _views: TouchView[] = [];
   /** @internal */ _stampArr: Int32Array | null = null;
+  // 戳的计数器过 2^31 存进 Int32Array 会变负、过 2^32 回旧值会漏记；graph.ts _gen、pool.ts _stamp、expansion.ts _round 同样，一秒 60 轮四百多天才到，到时候清一次数组从 1 重来（提案 10.12 ①；edited by Claude Opus 5.5 2026-11-19）
   private _stampN = 0;
   private _scratch = new Int32Array(4);
 
@@ -432,6 +433,7 @@ export class Table {
   hasColumn(name: string): boolean { return this._byName.has(name); }
   get columns(): readonly ColumnDecl[] { return this._cols.map((c) => c.decl); }
   /** 整列，行号 × width + 分量。0 拷贝；表长大以后要重新取。空位那几格的值没有意义。 */
+  // 类型上只读，运行时强转了能写（引用栏也是）：不走表的写由开发模式发布时逐格比影子抓、自检拿索引和从头建的比（提案 10.12 ②；edited by Claude Opus 5.5 2026-11-19）
   col(name: string): Numbers {
     const c = this._mustCol(name);
     if (!c.numeric) throw new Error(`table ${this.name} column ${name} is ${c.type}; read it with text() / ints() / guid()`);

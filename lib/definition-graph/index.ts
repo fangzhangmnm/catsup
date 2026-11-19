@@ -6,3 +6,7 @@ export type { DefIndex, DefinitionInfo, ExpandOptions, Handle, HomePath, PartInf
 export { FileGraph, type FileGraphOptions } from "./graph.ts";
 export { Expansion, MAX_USES, ROW_SPAN } from "./expansion.ts";
 export { FileLayers, type LayerSwitch } from "./layer-switch.ts";
+// 第四十一节第 1 刀（edited by Claude Opus 5.5 2026-11-19）：一份文件里的动作和属性的读法（提案第十节）
+export { FileActions, type Done, type Outcome, type PartPatch, type Placement, type Refusal, type RefusalCode, type UsersInFile } from "./actions.ts";
+export { Properties, type PropertyRead, type PropertySource } from "./properties.ts";
+export type { RowValue } from "./rows.ts";

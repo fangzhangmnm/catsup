@@ -132,6 +132,13 @@ export interface NewDefinition {
    * 给 = 住在那个定义那一块（lives_in；那个定义要自成一块）。第四节：新建的定义住在它被创建时所在的那一块，归上层定。
    */
   readonly livesIn?: string;
+  /**
+   * 第 3 集第四十一节第 1 刀（edited by Claude Opus 5.5 2026-11-19）：GUID 由调的人给（命令串在两台机器上得到同样的字节）。
+   * 不给 = 照旧铸一个（老的调用点）。给的 GUID 这份文件的 common 里已经有一行（住着的、占位的都算）= 抛，什么都没动。
+   */
+  readonly guid?: string;
+  /** 几何照抄另一个定义的那一块（抄一份定义用；字节是同一个对象，不拷）。那一块要装着；和 geometry 只给一样。 */
+  readonly geometryOf?: string;
 }
 
 /** 每读一个数组，连同它的记号报一次（算派生数据的人记下读了什么）。 */
@@ -566,10 +573,19 @@ export class ProjectFile {
   addDefinition(step: Step, d: NewDefinition): string {
     if (!(DEFINITION_KINDS as readonly string[]).includes(d.kind)) throw new FileFormatError(`definition kind "${d.kind}" is not one of ${DEFINITION_KINDS.join(", ")}`);
     const geo = (GEOMETRY_KINDS as readonly string[]).includes(d.kind);
-    if (geo !== (d.geometry !== undefined)) throw new FileFormatError(geo ? `a ${d.kind} definition needs its geometry bytes` : "an empty definition has no geometry");
+    if (d.geometry !== undefined && d.geometryOf !== undefined) throw new FileFormatError("give geometry or geometryOf, not both");
+    let bytes = d.geometry;
+    if (d.geometryOf !== undefined) {
+      const p = this.doc.block(blockId("geometry", d.geometryOf));
+      if (!p || !p.bytes) throw new NotLoadedError(blockId("geometry", d.geometryOf), "addDefinition geometryOf");
+      bytes = p.bytes;
+    }
+    if (geo !== (bytes !== undefined)) throw new FileFormatError(geo ? `a ${d.kind} definition needs its geometry bytes` : "an empty definition has no geometry");
     if (d.livesIn !== undefined && (this.resolve(d.livesIn) !== "definition" || this.homeOf(d.livesIn) !== d.livesIn)) throw new FileFormatError(`${d.livesIn} is not a definition that stores parts of its own (part_block); a definition lives in one of those`);
-    const g = this._mint();
-    if (d.geometry) this._checkGeometry(blockId("geometry", g), d.geometry, d.kind);
+    const g = d.guid ?? this._mint();
+    if (d.guid !== undefined && this.table(COMMON_BLOCK, "entity").rowOf(g) >= 0) throw new FileFormatError(`${g} already has a row in ${COMMON_PATH}`);
+    d = { ...d, geometry: bytes };
+    if (d.geometry && d.geometryOf === undefined) this._checkGeometry(blockId("geometry", g), d.geometry, d.kind);
     const e = this._addResourceRow(step, g, "definition", { kind: d.kind, coplanar_tolerance: null, draw_frame: null, file: geo ? defaultBlockPath("geometry", g) : null }, d.name);
     if (d.livesIn === undefined) this.table(COMMON_BLOCK, "part_block").addRow(step, { entity: e, file: defaultBlockPath("parts", g) });
     else this.table(COMMON_BLOCK, "lives_in").addRow(step, { entity: e, block: this.refRow(step, COMMON_BLOCK, d.livesIn) });
@@ -585,14 +601,16 @@ export class ProjectFile {
    * 在定义 inDef 里放一个摆着 ofDef 的部件（一步）：行放进 inDef 的老家那一块（要装着），in、of 是那一块里的占位行。返回那一块、部件那一行和它的 GUID。
    * 位置、旋转、缩放、层这些由调的人往同一块里加。inDef 的老家查不到 = 抛。
    */
-  addPart(step: Step, inDef: string, ofDef: string): { readonly block: BlockId; readonly row: number; readonly guid: string } {
+  addPart(step: Step, inDef: string, ofDef: string, given?: string): { readonly block: BlockId; readonly row: number; readonly guid: string } {
     const home = this.homeOf(inDef);
     if (home === null) throw new FileFormatError(`${inDef} is not a definition whose parts have a block (it needs part_block, or lives_in pointing at one that has)`);
     const block = blockId("parts", home);
     const port = this._portOf(block);
     if (port !== undefined) throw new FileFormatError(`${inDef} is embedded from ${port}; what is embedded is only replaced whole (replaceEmbed), its parts are not added to`);
     if (!this.doc.block(block)) throw new NotLoadedError(block, "addPart");
-    const guid = this._mint();
+    // given：GUID 由调的人给（第四十一节第 1 刀）；这一块里已经有这个 GUID 的一行 = 抛
+    if (given !== undefined && this.table(block, "entity").rowOf(given) >= 0) throw new FileFormatError(`${given} already has a row in block ${block}`);
+    const guid = given ?? this._mint();
     const row = this.table(block, "entity").addRow(step, { guid, absent: 0 });
     this.table(block, "part").addRow(step, { entity: row, in: this.refRow(step, block, inDef), of: this.refRow(step, block, ofDef) });
     return { block, row, guid };
@@ -830,7 +848,7 @@ export class ProjectFile {
    * 它里面的部件一起删：自成一块的连那一块整个删；住在别人那一块的，那一块要装着（NotLoadedError），在那里删掉它的部件（部件身上挂的行一起），
    * 它的占位行没人指着了也删。
    */
-  removeResource(step: Step, guid: string): void {
+  removeResource(step: Step, guid: string, opts?: { readonly force?: boolean }): void {
     // 刀 1c：嵌入的东西只整块换；外面的文件挂着口岸块 = 先把嵌进来的拿掉（删它会连带 embed_block 那一行，口岸那一家一声不响地没了）
     const lk = this._lookup();
     const im = lk.importOf(guid);
@@ -841,7 +859,7 @@ export class ProjectFile {
     const others = u.users.filter((x) => x !== COMMON_BLOCK);
     // 删实体之前问：它的块（一个 GUID 可以有几种；第 ③ 段：每一种直接问，不建整份名单）
     const owned = (["parts", "geometry", "texture"] as const).map((k) => blockId(k, guid)).filter((id) => lk.entry(id) !== null);
-    if (others.length) throw new FileFormatError(`${guid} is still used by ${others.join(", ")}`);
+    if (others.length && !opts?.force) throw new FileFormatError(`${guid} is still used by ${others.join(", ")}`);
     const ent = this.table(COMMON_BLOCK, "entity"), r0 = ent.rowOf(guid);
     const row = r0 >= 0 && ent.col("absent")[r0] === 0 ? r0 : -1;
     if (row < 0) throw new FileFormatError(`${guid} is not an entity of ${COMMON_PATH}`);
@@ -853,7 +871,11 @@ export class ProjectFile {
       const home = this.homeOf(guid);
       if (home !== null && home !== guid) this._deletePartsIn(step, blockId("parts", home), guid);
     }
-    this.deleteEntity(step, COMMON_BLOCK, row);
+    if (opts?.force) {
+      // 强制删（第四十一节第 1 刀；提案 10.7）：挂着的行删掉；common 里还有引用指着它就留成占位（GUID 留着），指着它的行一行不动、变成断的
+      for (const h of this.hookedRows(COMMON_BLOCK, row)) this.table(COMMON_BLOCK, h.table).deleteRow(step, h.row);
+      if (ent.refCount(row) > 0) ent.set(step, "absent", row, 1); else ent.deleteRow(step, row);
+    } else this.deleteEntity(step, COMMON_BLOCK, row);
     for (const id of owned) if (this.doc.block(id)) this.doc.removeBlock(step, id);
   }
   /** 删一块部件里所有在定义 def 里的部件（连挂着的行），再删没人指着了的 def 的占位行。块要装着。 */
@@ -910,12 +932,13 @@ export class ProjectFile {
   }
   /** 本块里人的、跟着行号走、指着实体的引用里，有几格指着实体第 row 行（活着、有值的）。 */
   private _personRefsTo(block: BlockId, row: number): number {
+    // 第四十一节第 1 刀（edited by Claude Opus 5.5 2026-11-19）：问现成的索引（人的引用栏也是 ref 栏，都进索引），不扫那几栏的全部行
     let n = 0;
-    for (const t of this.doc.block(block)!.tables.values()) for (const c of t.columns) {
-      const cm = c.meta?.custom as CustomColumnMeta | undefined;
-      if (!cm || c.ref !== "entity" || (cm.form !== "ref" && cm.form !== "hook")) continue;
-      const v = t.col(c.name), has = c.optional ? t.has(c.name) : null;
-      for (let r = 0; r < t.end; r++) if (t.alive(r) && (!has || has[r] === 1) && v[r] === row) n++;
+    const p = this.doc.block(block)!;
+    for (const g of this.table(block, "entity").referrers(row)) {
+      const c = p.tables.get(g.table)?.columns.find((x) => x.name === g.column);
+      const cm = c?.meta?.custom as CustomColumnMeta | undefined;
+      if (cm && (cm.form === "ref" || cm.form === "hook")) n += g.rows.length;
     }
     return n;
   }
