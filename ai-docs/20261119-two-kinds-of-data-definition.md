@@ -208,10 +208,10 @@ workpiece/textures/<木纹>/image.ora
 { "version": 2, "etag": "p0q2…", "name": "木头", "color": [0.6, 0.4, 0.2], "color_texture": { "ref": "<木纹>" } }
 
 // textures/<木纹>/texture.json
-{ "version": 1, "etag": "m7d4…", "name": "木纹", "size": [0.5, 0.5], "uv": "corner.uv_at" }
+{ "version": 1, "etag": "m7d4…", "name": "木纹", "size": [0.5, 0.5], "uv": "corner.uv" }
 ```
 
-椅子的 geometry 里的列：`point.position`、`edge.point`、`face.corner_end`、`corner.point`、`face.material_slot`（值是 `material_slots` 里的 `code`）、`corner.uv_at`，加人自己加的列和图元。
+椅子的 geometry 里的列：`point.position`、`edge.point`、`face.corner_end`、`corner.point`、`face.material_slot`（值是 `material_slots` 里的 `code`）、`corner.uv`，加人自己加的列和图元。
 
 ### 例子二：一座城，分成几份文件
 
