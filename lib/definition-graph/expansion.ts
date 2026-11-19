@@ -375,6 +375,8 @@ export class Expansion {
     const h = this._h!, D = h.defs, P = h.pool;
     let q = this._queue, tail = 0;
     for (let o = this._obHead; o >= 0; o = this._obHead) {
+      // 链头一定是活着的、标着 OVER_BUDGET 的物体；不是 = 内部的链坏了。抛，不修、不跳过（施工单第三十九节第 3 条：卡死变成看得见的错；edited by Claude Opus 5.5 2026-11-18）
+      if (!this._alive(o) || !(this._flags[o] & OVER_BUDGET)) throw new Error(`internal: the over-budget chain is broken (head row ${o} is not a live object marked OVER_BUDGET)`);
       const d = this._def[o];
       if (this._live + D.slotCount[d] > this._max) break;
       this._setOver(o, false);
