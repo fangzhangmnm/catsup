@@ -923,15 +923,16 @@ export class Table {
     this._ixLogLen = n;
   }
   /**
-   * 这一段（开一步或上一次退回之后；撤销、重做各是一段）里「谁指着它」变过的行：每一处引用格换了指着谁（写、加行、删行、对调），
-   * 旧的、新的两头各一条（被指着的行、哪张表、哪一栏）。同一行可以出现几次。代价 = 这一段碰过的引用格。
-   * 落定前查要它找换了主人的那几行的旧主人（提案 8.3、8.5 第 11 条；第 ④ 段 edited by Claude Opus 5.5 2026-11-18：以前叫 _ixTouched、没人用）。
+   * @internal 这一段（开一步或上一次退回之后；撤销、重做各是一段）里「谁指着它」变过的行，收成变动清单里的一份（Doc 发布时调）：
+   * 每一处引用格换了指着谁（写、加行、删行、对调），旧的、新的两头各一条。同一行可以出现几次。代价 = 这一段碰过的引用格。没有 = null。
+   * 施工单第三十二节、提案 9.5（edited by Claude Opus 5.5 2026-11-18）：原来的公开问法 referrersChanged() 拿掉，用的人改读 Changes.referrers。
    */
-  referrersChanged(): { row: number; table: string; column: string }[] {
-    if (this._ixEpochSeen !== this._host._ixEpoch) return [];
-    const out: { row: number; table: string; column: string }[] = [];
-    for (let i = 0; i < this._ixLogLen; i += 2) { const id = this._ixLog[i + 1]; out.push({ row: this._ixLog[i], table: this._ixSrc[id].name, column: this._ixCols[id].name }); }
-    return out;
+  _ixSegment(): { rows: Int32Array; source: Int32Array; sources: { table: string; column: string }[] } | null {   // 形状 = changes.ts ReferrerChanges（本文件不 import 它）
+    if (this._ixEpochSeen !== this._host._ixEpoch || this._ixLogLen === 0) return null;
+    const n = this._ixLogLen >> 1, rows = new Int32Array(n), source = new Int32Array(n);
+    for (let i = 0; i < n; i++) { rows[i] = this._ixLog[2 * i]; source[i] = this._ixLog[2 * i + 1]; }
+    const sources = this._ixCols.map((c, i) => ({ table: this._ixSrc[i].name, column: c.name }));
+    return { rows, source, sources };
   }
 
   // ───────────── 身份 → 行（只从活着翻面、身份那一格的写和对调来）─────────────

@@ -262,7 +262,7 @@ describe("lib/undo-tables · 索引 · 空了的组回空位链", () => {
 
 // 第 ④ 段（施工单第二十六节 QI-3、第二十九节；edited by Claude Opus 5.5 2026-11-18）
 describe("lib/undo-tables · 落定前查拿到的变动清单（QI-3）、这一段碰过的记录", () => {
-  it("交给落定前查的就是随后发布的那一份；查的时候问 referrersChanged 得到新旧两头", () => {
+  it("交给落定前查的就是随后发布的那一份；它的 referrers 里有新旧两头（第三十二节）", () => {
     let handed: unknown = null, seenChanged = "";
     const d = new Doc({
       devChecks: true,
@@ -272,7 +272,9 @@ describe("lib/undo-tables · 落定前查拿到的变动清单（QI-3）、这�
         handed = ch.tables;
         const [, tc] = hit;
         const E = [...ch.tables.keys()][0].block.tables.get("entity")!;
-        seenChanged = `${tc.rows.join()}|${E.referrersChanged().map((x) => `${x.row}:${x.table}.${x.column}`).sort().join()}`;
+        const rc = ch.referrers.get(E);
+        const refs = rc ? [...rc.rows].map((r, i) => { const s = rc.sources[rc.source[i]]; return `${r}:${s.table}.${s.column}`; }) : [];
+        seenChanged = `${tc.rows.join()}|${refs.sort().join()}`;
         return [];
       },
     });
@@ -287,7 +289,8 @@ describe("lib/undo-tables · 落定前查拿到的变动清单（QI-3）、这�
     const ch = s.commit();
     assert(handed === ch.tables, "the published list is the one the check was handed (not built a second time)");
     eq(seenChanged, `0|${e0}:prop.entity,${e1}:prop.entity`, "the row that changed, and both the old and the new owner");
-    eq(E.referrersChanged().length, 0, "after the commit the segment is over");
+    s = d.begin({ name: "nothing" });
+    eq(s.commit().referrers.size, 0, "after the commit the segment is over: the next step does not see it");
     clean(d, "after");
   });
 

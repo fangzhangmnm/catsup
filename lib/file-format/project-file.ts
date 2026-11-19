@@ -1082,7 +1082,7 @@ export class ProjectFile {
   }
   /**
    * 交给 Doc 的落定前查：只查这一步碰过的（提案 8.5 第 11 条，第 ④ 段），代价跟着这一步碰过的走，不跟着模型涨。点名的定义 =
-   * ① 槽的表（material_slot / uv_slot）里 entity 那一栏指着的人变了的：新旧两个主人都在那一块 entity 表这一段的记录里（referrersChanged）；
+   * ① 槽的表（material_slot / uv_slot）里 entity 那一栏指着的人变了的：新旧两个主人都在变动清单的 referrers 里（那一块的 entity 表；第三十二节）；
    * ② 槽的表里还活着、格子变了的行（代号变了）的主人；
    * ③ definition 那一行加了、删了、格子变了（种类、file）的；
    * ④ 这一步加进来、换掉的几何块（换字节 = 旧块走、新块来）——点名的是块本身；
@@ -1106,7 +1106,10 @@ export class ProjectFile {
         for (const rs of [tc.rows, tc.added]) for (const r of rs) ownerAt(p, ec[r]);
       }
     }
-    for (const p of slotBlocks) for (const x of p.tables.get("entity")!.referrersChanged()) if (x.column === "entity" && SLOT_TABLE_NAMES.includes(x.table)) ownerAt(p, x.row);   // ①
+    for (const p of slotBlocks) {   // ①（施工单第三十二节 QE-4：从变动清单里读，edited by Claude Opus 5.5 2026-11-18）
+      const rc = ch.referrers.get(p.tables.get("entity")!);
+      if (rc) for (let i = 0; i < rc.rows.length; i++) { const src = rc.sources[rc.source[i]]; if (src.column === "entity" && SLOT_TABLE_NAMES.includes(src.table)) ownerAt(p, rc.rows[i]); }
+    }
     // ④ 这一步加进来的几何。补三：原来的第 ⑤ 处（加进来的口岸块里的定义点名）拿掉了——口岸块只有 replaceEmbed 放得进来（别的写法 _embedGate 拒），
     //   它换之前就拿新的槽把带来的每一块几何查一遍（_planEmbed），那一家的几何又在同一步整份加进来、由这一处点名；弄坏 ⑤ 没有测试会红。守着的 = test/file-format-embed.test.ts E14。
     for (const p of ch.blocksAdded) if (p.kind === "geometry") geos.add(workpieceId(p));

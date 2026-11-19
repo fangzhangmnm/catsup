@@ -46,7 +46,7 @@ import { HostedSteps } from "../../src/paint/kernel/src/backend/workpiece/hosted
 import type { TableDecl } from "./decl.ts";
 import { Block, valsBytes, type Column, type Issue, type LoadColumn, type Table, type TablesHost, type TouchView } from "./table.ts";
 import { Timeline, StepFlipError, type Command, type StepMeta, type TimelineDocHooks } from "./timeline.ts";
-import { emptyChanges, sameOld, tableChanges, type Changes, type OldCells, type TableChanges, type TokenChange } from "./changes.ts";
+import { emptyChanges, sameOld, tableChanges, type Changes, type OldCells, type ReferrerChanges, type TableChanges, type TokenChange } from "./changes.ts";
 import { LockedError, mintToken, type Token } from "./token.ts";
 
 export { WriteRefusedError };
@@ -414,7 +414,8 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
       const tc = tableChanges(t, olds, t._structGen === g ? t._colsAtGenStart : null, reverse);
       if (tc) tables.set(t, tc);
     }
-    return { why, tables, blocksAdded: reverse ? removed : added, blocksRemoved: reverse ? added : removed, tokens: [], docToken: null };
+    // 退回、取消在对调回去之前算：这时的记录是这一段往前写的那些，旧的、新的两头都在，翻过来还是这些（第三十二节）
+    return { why, tables, blocksAdded: reverse ? removed : added, blocksRemoved: reverse ? added : removed, referrers: this._referrerChanges(this._genCame), tokens: [], docToken: null };
   }
 
   /** 退回、取消：这一段碰过的记号全换回开始时的。 */
@@ -499,6 +500,16 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** @internal */ _noteTouch(v: TouchView): void { this._touches.push(v); }
   /** @internal 这一段第一次动这张表的索引（表自己按段去重）。 */ _noteIx(t: Table): void { this._ixTables.push(t); }
   private _newIxEpoch(): void { for (const t of this._ixTables) t._ixRelease(); this._ixEpoch++; this._ixTables = []; }
+  /** 这一段索引的记录收成清单里的 referrers（施工单第三十二节、提案 9.5）：按被指着的表分；整块进出的块（没接着的、这一段才来的）不列。代价 = 这一段碰过的引用格。 */
+  private _referrerChanges(came: ReadonlySet<Block>): Map<Table, ReferrerChanges> {
+    const out = new Map<Table, ReferrerChanges>();
+    for (const t of this._ixTables) {
+      if (!t.block._live || came.has(t.block)) continue;
+      const rc = t._ixSegment();
+      if (rc) out.set(t, rc);
+    }
+    return out;
+  }
   /** 开发模式每一步结束：这一段碰过的行，索引和表对得上（只看碰过的，代价跟着它走）。 */
   private _devIndexCheck(when: string): void {
     const out: Issue[] = [];
@@ -747,7 +758,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
       }
     }
     for (const x of rec.blockToks) if (x.block._live && !justCame.has(x.block)) tokens.push({ block: x.block, table: null, column: null, from: x.other, to: x.block._tok });
-    return { why, tables, blocksAdded: added, blocksRemoved: removed, tokens, docToken: null };
+    return { why, tables, blocksAdded: added, blocksRemoved: removed, referrers: this._referrerChanges(justCame), tokens, docToken: null };
   }
 
   // ───────────── 时间线要的 ─────────────
@@ -942,6 +953,7 @@ function recordBytes(rec: TablesRecord): number {
 function changesPrint(c: Changes): string {
   const out: string[] = [c.why];
   for (const [t, tc] of c.tables) out.push(`${t.block.id}/${t.name}:${tc.rows.join()}|${tc.added.join()}|${tc.removed.join()}|${tc.columns.join()}|${tc.columnsAdded.join()}|${tc.columnsRemoved.join()}`);
+  for (const [t, rc] of c.referrers) out.push(`ref ${t.block.id}/${t.name}:${rc.rows.join()}|${rc.source.join()}|${rc.sources.map((x) => `${x.table}.${x.column}`).join()}`);
   out.push(c.blocksAdded.map((b) => b.id).join(), c.blocksRemoved.map((b) => b.id).join(), String(c.tokens.length), String(c.docToken !== null));
   return out.join("\n");
 }

@@ -4,6 +4,7 @@
 //   （「中间存一次、读回来逐格相等」是刀 3 的事，到时候加进来。）
 // 刀 2 起每一步还自动查（不用每条清单写）：
 //   · 每次发布（落定、取消、退回、撤销、重做）给的变动清单 = 前后逐格比出来的（第 23 条），而且 onChanges 正好发了这一份；
+//     清单里的 referrers 盖住前后逐格比出来的「引用格换了指着谁」（旧的、新的两头），整块进出的块不出现（施工单第三十二节；edited by Claude Opus 5.5 2026-11-18）；
 //   · 存过盘、现在没有开着的步、又说「没改过」的时候，工件（工作台以外的块）和存盘那一刻逐格相等。
 // 第二段乙（提案第八、九节、十三节第 89 条）：计数换成记号，「只增」那两处改成：
 //   · 每次发布：和这一段开始时（撤销、重做 = 翻之前）比，每一列、每张表的行、每一块、整份工件——内容变了 ⇔ 记号变了；
@@ -227,6 +228,8 @@ export class Ctx {
     const a = structSnap(d);
     const want = canonRaw(actualChanges(why, b, a)), have = canonChanges(got);
     if (want !== have) throw new CheckFailed("changes", `${why}: change list is not what changed.\n  list:   ${have}\n  actual: ${want}`);
+    const rp = referrersProblem(got, b, a, tb);
+    if (rp) throw new CheckFailed("changes", `${why}: ${rp}`);
     const bad = tokensVsContent(tb, a);
     if (bad) throw new CheckFailed("tokens", `${why}: ${bad}`);
     const wantT = canonTokens(expectedTokenChanges(tb, a)), haveT = canonTokens(got.tokens);
@@ -484,7 +487,7 @@ export function firstDiff(a: string[], b: string[]): string | null {
 
 // ───────────── 变动清单：前后逐格比出来的（第 23 条的对照）─────────────
 
-interface TSnap { readonly cols: readonly object[]; readonly names: ReadonlyMap<object, string>; readonly alive: readonly boolean[]; readonly cells: ReadonlyMap<string, readonly string[]>; readonly rt: Token; readonly ct: ReadonlyMap<object, Token> }
+interface TSnap { readonly cols: readonly object[]; readonly names: ReadonlyMap<object, string>; readonly refTo: ReadonlyMap<object, string>; readonly cap: number; readonly alive: readonly boolean[]; readonly cells: ReadonlyMap<string, readonly string[]>; readonly rt: Token; readonly ct: ReadonlyMap<object, Token> }
 interface PSnap { readonly id: string; readonly kind: string; readonly bt: Token; readonly tables: ReadonlyMap<Table, TSnap> }
 /** 前后比用的样子：按对象认块、表、列（删了又加回一个同名的 = 两样东西）。 */
 export interface Struct { readonly blocks: ReadonlyMap<Block, PSnap>; readonly dt: Token }
@@ -494,15 +497,15 @@ export function structSnap(d: Doc): Struct {
   for (const p of d.blocks.values()) {
     const tables = new Map<Table, TSnap>();
     for (const t of p.tables.values()) {
-      const cols = t._cols.slice(), names = new Map<object, string>(), ct = new Map<object, Token>();
-      for (const c of cols) { names.set(c, c.name); ct.set(c, t.token(c.name)); }
+      const cols = t._cols.slice(), names = new Map<object, string>(), ct = new Map<object, Token>(), refTo = new Map<object, string>();
+      for (const c of cols) { names.set(c, c.name); ct.set(c, t.token(c.name)); if (c.isRef) refTo.set(c, c.target!.name); }
       const alive: boolean[] = [], cells = new Map<string, string[]>();
       for (const c of t.columns) cells.set(c.name, []);
       for (let r = 0; r < t.end; r++) {
         alive.push(t.alive(r));
         for (const c of t.columns) cells.get(c.name)!.push(t.alive(r) ? fmt(readCell(t, c.name, r)) : "");
       }
-      tables.set(t, { cols, names, alive, cells, rt: t.rowsToken, ct });
+      tables.set(t, { cols, names, refTo, cap: t._cap, alive, cells, rt: t.rowsToken, ct });
     }
     blocks.set(p, { id: p.id, kind: p.kind, bt: p.token, tables });
   }
@@ -542,6 +545,68 @@ export function actualChanges(why: string, b: Struct, a: Struct): RawChanges {
     }
   }
   return out;
+}
+
+/**
+ * 前后两个样子逐格比：哪些引用格换了指着谁（施工单第三十二节）。一条 = 「被指着的表 被指着的行 来源表.来源栏」；旧的、新的两头各一条。
+ * 只看前后都在的块（整块进出的不列）；只算指着 [0, 那张表的容量) 的——容量取这一段开始、发布前、发布后三处最小的（容量只涨不缩，
+ * 这以下的值写的时候一定过了索引；那以上的垃圾值索引可能记也可能不记，不要求）。被指着的行活不活不管（索引也不管：删了被指着的行，引用格没变）。
+ */
+export function actualReferrers(b: Struct, a: Struct, start: Struct = b): Set<string> {
+  const out = new Set<string>();
+  for (const [p, pa] of a.blocks) {
+    const pb = b.blocks.get(p);
+    if (!pb) continue;
+    const ps0 = start.blocks.get(p);
+    const capOf = (name: string): number => {
+      let m = Infinity;
+      for (const ps of [pb, pa, ps0]) if (ps) for (const [t, ts] of ps.tables) if (t.name === name) m = Math.min(m, ts.cap);
+      return m === Infinity ? 0 : m;
+    };
+    for (const [t, ta] of pa.tables) {
+      const tb = pb.tables.get(t)!;
+      for (const c of new Set([...tb.cols, ...ta.cols])) {
+        const target = ta.refTo.get(c) ?? tb.refTo.get(c);
+        if (target === undefined) continue;
+        const cap = capOf(target);
+        const points = (ts: TSnap, r: number): number => {
+          if (!ts.cols.includes(c) || !ts.alive[r]) return -1;
+          const cell = ts.cells.get(ts.names.get(c)!)![r];
+          if (cell === "null") return -1;
+          const x = Number(cell);
+          return x >= 0 && x < cap ? x : -1;
+        };
+        const n = Math.max(ta.alive.length, tb.alive.length), name = (ta.names.get(c) ?? tb.names.get(c))!;
+        for (let r = 0; r < n; r++) {
+          const x = points(tb, r), y = points(ta, r);
+          if (x === y) continue;
+          if (x >= 0) out.add(`${pa.id}/${target} ${x} ${t.name}.${name}`);
+          if (y >= 0) out.add(`${pa.id}/${target} ${y} ${t.name}.${name}`);
+        }
+      }
+    }
+  }
+  return out;
+}
+/** 清单里的 referrers：盖住逐格比出来的；整块进出的块不出现；每条的来源是那一块里一张表指着这张表的引用栏。不对 = 说哪里不对。 */
+function referrersProblem(got: Changes, b: Struct, a: Struct, start: Struct): string | null {
+  const have = new Set<string>();
+  for (const [t, rc] of got.referrers) {
+    const pb = b.blocks.get(t.block), pa = a.blocks.get(t.block);
+    if (!pb || !pa) return `referrers lists ${t.block.id}/${t.name}, but its block came or went whole in this publish`;
+    if (rc.rows.length !== rc.source.length) return `referrers for ${t.block.id}/${t.name}: ${rc.rows.length} rows but ${rc.source.length} sources`;
+    for (let i = 0; i < rc.rows.length; i++) {
+      const src = rc.sources[rc.source[i]];
+      if (!src) return `referrers for ${t.block.id}/${t.name}: source ${rc.source[i]} is not in its source list`;
+      if (rc.rows[i] < 0) return `referrers for ${t.block.id}/${t.name}: row ${rc.rows[i]}`;
+      let ok = false;
+      for (const ps of [pb, pa]) for (const [st, ts] of ps.tables) if (st.name === src.table) for (const [c, to] of ts.refTo) if (to === t.name && ts.names.get(c) === src.column) ok = true;
+      if (!ok) return `referrers for ${t.block.id}/${t.name} names ${src.table}.${src.column}, which does not point at it`;
+      have.add(`${t.block.id}/${t.name} ${rc.rows[i]} ${src.table}.${src.column}`);
+    }
+  }
+  const missing = [...actualReferrers(b, a, start)].filter((x) => !have.has(x));
+  return missing.length ? `referrers miss ${missing.length} change(s) the cells show: ${missing.slice(0, 6).join("; ")}` : null;
 }
 
 const list = (xs: Iterable<number | string>): string => [...xs].map(String).sort((x, y) => (/^-?\d+$/.test(x) && /^-?\d+$/.test(y) ? Number(x) - Number(y) : x < y ? -1 : x > y ? 1 : 0)).join(",");

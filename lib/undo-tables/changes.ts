@@ -14,6 +14,9 @@
 //   from / to 从上一次发布接到这一次发布：一段当中有人要记号时铸的新记号不进单子（要的人当场就拿到了）。
 //   所以退回、取消的单子里 tokens 是空的（记号回到这一段开始时的，和上一次发布时一样）；整块进出的块和它的表不列（只在 blocksAdded / blocksRemoved）；
 //   这一下加上、拿掉的列不列（只在 columnsAdded / columnsRemoved）。
+// 第 3 集刀 2 第二步第 1 段（施工单第三十二节、提案 9.5；edited by Claude Opus 5.5 2026-11-18）：每份单子再带上 referrers——这一段里引用格换了指着谁，
+//   旧的、新的两头各一条，按被指着的那张表分。来源是索引这一段的记录（Table 上的 _ixLog），发布那一刻收成数组交出去；
+//   写了又写回的也在里面（不去重，用的人要的是「真变了的」的超集）。整块进出的块的表不列（和 tables 一样）。
 // 本文件只 import table.ts、token.ts 的类型。
 
 import type { Column, Block, Table } from "./table.ts";
@@ -39,12 +42,20 @@ export interface TokenChange {
   readonly to: Token;
 }
 
+/** 一张表这一段里「谁指着它」变过的：第 i 条 = 本表第 rows[i] 行，指着它的是 sources[source[i]] 那一栏（旧的、新的两头各一条，同一行可以出现几次）。 */
+export interface ReferrerChanges {
+  readonly rows: Int32Array;
+  readonly source: Int32Array;
+  readonly sources: readonly { readonly table: string; readonly column: string }[];
+}
 /** 一次发布（落定 / 取消 / 退回 / 撤销 / 重做）动了什么。 */
 export interface Changes {
   readonly why: "commit" | "cancel" | "rewind" | "undo" | "redo";
   readonly tables: ReadonlyMap<Table, TableChanges>;
   readonly blocksAdded: readonly Block[];
   readonly blocksRemoved: readonly Block[];
+  /** 引用格换了指着谁（写、加行、删行、对调；旧的、新的两头各一条），按被指着的那张表分。代价 = 这一段碰过的引用格。整块进出的不列。 */
+  readonly referrers: ReadonlyMap<Table, ReferrerChanges>;
   /** 碰过的记号从哪个变成哪个（从上一次发布到这一次）。 */
   readonly tokens: readonly TokenChange[];
   /** 整份工件的记号变了（只有碰了工件的步落定、撤销、重做它才会变）。没变 = null。 */
@@ -126,5 +137,5 @@ export function tableChanges(t: Table, olds: readonly OldCells[], colsBefore: re
 
 /** @internal 什么都没动的清单。 */
 export function emptyChanges(why: Changes["why"]): Changes {
-  return { why, tables: new Map(), blocksAdded: [], blocksRemoved: [], tokens: [], docToken: null };
+  return { why, tables: new Map(), blocksAdded: [], blocksRemoved: [], referrers: new Map(), tokens: [], docToken: null };
 }
