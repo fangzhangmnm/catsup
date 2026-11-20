@@ -77,6 +77,16 @@ export class Embedded implements WorkpieceComponent {
     this._m.delete(guid);
   }
 
+  /** 第三刀第四节：setBlob 放进来一份登记了内核的格式 = 收着的一格（换掉原来的）。 */
+  put(step: DocStep, guid: string, format: string, bytes: Uint8Array): void {
+    const s = this._m.get(guid);
+    if (s?.token) throw new Error(`embedded ${guid} is being changed in this step; replace it in another step`);
+    this._doc.containerWrite(step, this, `embedded ${guid}`);
+    if (!this._old.has(guid)) this._old.set(guid, s);
+    const n = new Slot(guid, format, new Uint8Array(0));
+    n.bytes = bytes;
+    this._m.set(guid, n);
+  }
   /** 抄一份（第二刀 4.2）：新的一格拿着同一份字节（收着的状态）。调的人先查过「手上的字节不旧」。 */
   copy(step: DocStep, from: string, to: string): void {
     const s = this._m.get(from);

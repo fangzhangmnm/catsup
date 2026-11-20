@@ -210,7 +210,7 @@ class StepImpl {
     if (!TYPES[type]) throw new Error(`addAsset: unknown type ${type}`);
     const gp = guidProblem(guid); if (gp) throw new Error(`addAsset: ${gp}`);
     if (c.meta.has(guid)) throw new Error(`addAsset: ${guid} already exists`);
-    for (const [k, v] of Object.entries(properties)) { const p = k === "parts" ? PARTS_NOT_A_PROPERTY : propertyProblem(k, v); if (p) throw new Error(`addAsset: ${p}`); }
+    for (const [k, v] of Object.entries(properties)) { const p = k === "parts" && parseParts(v) ? PARTS_NOT_A_PROPERTY : propertyProblem(k, v); if (p) throw new Error(`addAsset: ${p}`); }
     c.meta.write(this.#ds, guid, Object.freeze({ type, etag: null, timestamp: null, imported: null }));
     c.props.write(this.#ds, guid, Properties.list(Object.entries(properties)));
   }
@@ -226,7 +226,9 @@ class StepImpl {
   }
   setProperty(guid: Guid, name: string, value: Json | undefined): void {
     this.#row("setProperty", guid);
-    if (name === "parts" && !(value === undefined && arguments.length >= 3 && this.#unreadableParts(guid))) throw new Error(`setProperty: ${this.#unreadableParts(guid) ? "an unreadable parts can only be removed whole (value undefined)" : PARTS_NOT_A_PROPERTY}`);
+    // 第三刀第四节：parts 只归一边。没有部件、值认不出 = 普通 property；值认得出（空列表也算）、或者有部件 = 拒
+    if (name === "parts" && this.#core.parts.rowsOf(guid).length) throw new Error(`setProperty: ${guid} has parts; ${PARTS_NOT_A_PROPERTY}`);
+    if (name === "parts" && value !== undefined && parseParts(value)) throw new Error(`setProperty: this parts is readable; ${PARTS_NOT_A_PROPERTY}`);
     if (value !== undefined || arguments.length < 3) { const p = propertyProblem(name, value); if (p) throw new Error(`setProperty: ${p}`); }
     else { const p = propertyNameProblem(name); if (p) throw new Error(`setProperty: ${p}`); }
     const c = this.#core;
@@ -270,10 +272,25 @@ class StepImpl {
     this.#row("addGeometryKind", guid); this.#core.attrs.addGeometryKind(this.#ds, guid, kind, rows, columns);
   }
   /** 递进来的字节之后归工件（不拷）。 */
+  /** 第三刀第四节：格式登记了内核的 = 收着的 embedded workpiece，没登记的 = blob；一个 asset 至多一份，放一样就把另一样拿掉；null = 拿掉现有的那一份。 */
   setBlob(guid: Guid, blob: { format: string; bytes: Uint8Array } | null): void {
     this.#row("setBlob", guid);
+    const c = this.#core;
+    if (blob && c.emb.handles(blob.format)) {
+      if (c.blobs.get(guid)) c.blobs.write(this.#ds, guid, undefined);
+      c.emb.put(this.#ds, guid, blob.format, blob.bytes);
+      return;
+    }
+    if (c.emb.get(guid)) c.emb.remove(this.#ds, guid);
     const v: BlobValue | undefined = blob ? Object.freeze({ format: blob.format, bytes: blob.bytes }) : undefined;
-    this.#core.blobs.write(this.#ds, guid, v);
+    if (v || c.blobs.get(guid)) c.blobs.write(this.#ds, guid, v);
+  }
+  /** 第三刀第四节：部件这一项里别的普通键；不给值 = 拿掉；name 不许是 guid、of、override。 */
+  setPartExtra(owner: Guid, part: Guid, name: string, value: Json | undefined): void {
+    this.#owner("setPartExtra", owner);
+    if (name === "guid" || name === "of" || name === "override") throw new Error(`setPartExtra: ${name} is not an extra key`);
+    if (value !== undefined) { const p = jsonValueProblem(value, `extra ${name}`); if (p) throw new Error(`setPartExtra: ${p}`); }
+    this.#core.parts.setExtra(this.#ds, owner, part, name, value === undefined ? undefined : structuredClone(value));
   }
   inner(guid: Guid): unknown {
     this.#row("inner", guid);
@@ -293,8 +310,12 @@ class StepImpl {
   addPart(owner: Guid, part: { guid: Guid; of: Guid; transform?: Transform; override?: Readonly<Record<string, Json>>; extra?: Readonly<Record<string, Json>> }, before?: Guid): number {
     this.#owner("addPart", owner);
     if (!part || typeof part !== "object") throw new Error("addPart: a part is { guid, of, transform?, override?, extra? }");
-    const p = guidProblem(part.guid) ?? guidProblem(part.of) ?? transformProblem(part.transform) ?? recordProblem(part.override, "override", ["transform"]) ?? recordProblem(part.extra, "extra", ["guid", "of", "override"]);
+    const p = guidProblem(part.guid) ?? guidProblem(part.of) ?? transformProblem(part.transform) ?? recordProblem(part.override, "override", []) ?? recordProblem(part.extra, "extra", ["guid", "of", "override"]);
     if (p) throw new Error(`addPart: ${p}`);
+    // 第三刀第四节：override 里的 transform 只收认不出的，而且这一行三样都没写
+    const ot = part.override?.transform;
+    if (ot !== undefined && parseTransform(ot)) throw new Error("addPart: override.transform is readable; give it as transform");
+    if (ot !== undefined && part.transform) throw new Error("addPart: a part with transform cells cannot also carry an unreadable override.transform");
     return this.#core.parts.add(this.#ds, owner, {
       guid: part.guid, of: part.of, ...(part.transform ? { transform: parseTransform(part.transform as Json)! } : {}),
       override: pairs(part.override), extra: pairs(part.extra),
@@ -317,10 +338,9 @@ class StepImpl {
     if (!["position", "rotation_axis", "rotation_angle", "scale"].includes(column)) throw new Error(`setPartCells: ${String(column)} is not position / rotation_axis / rotation_angle / scale`);
     this.#core.parts.setCells(this.#ds, column, rows, values);
   }
-  /** 不给值 = 拿掉；name 不许是 transform。 */
+  /** 不给值 = 拿掉。name 是 transform 时只收认不出的值，而且这一行三样都没写（第三刀第四节）。 */
   setPartOverride(owner: Guid, part: Guid, name: string, value: Json | undefined): void {
     this.#owner("setPartOverride", owner);
-    if (name === "transform") throw new Error("setPartOverride: transform goes through setPartCells");
     if (value !== undefined) { const p = jsonValueProblem(value, `override ${name}`); if (p) throw new Error(`setPartOverride: ${p}`); }
     this.#core.parts.setOverride(this.#ds, owner, part, name, value === undefined ? undefined : structuredClone(value));
   }
@@ -384,7 +404,7 @@ function propertyProblem(name: string, value: unknown): string | null {
 }
 
 /** 一步：十一个动作 + 退回、落定、取消。只能从 Workpiece.begin 拿到。 */
-export type Step = Pick<StepImpl, "addAsset" | "removeAsset" | "setProperty" | "addColumn" | "removeColumn" | "setNote" | "addRows" | "removeRows" | "setCells" | "touchCells" | "addGeometryKind" | "setBlob" | "inner" | "addPart" | "removePart" | "movePart" | "setPartOf" | "setPartCells" | "setPartOverride" | "copyAsset" | "rewind" | "commit" | "cancel">;
+export type Step = Pick<StepImpl, "addAsset" | "removeAsset" | "setProperty" | "addColumn" | "removeColumn" | "setNote" | "addRows" | "removeRows" | "setCells" | "touchCells" | "addGeometryKind" | "setBlob" | "inner" | "addPart" | "removePart" | "movePart" | "setPartOf" | "setPartCells" | "setPartOverride" | "setPartExtra" | "copyAsset" | "rewind" | "commit" | "cancel">;
 
 const CORE = new WeakMap<Workpiece, Core>();
 
@@ -612,7 +632,7 @@ export function freeze(wp: Workpiece, opts: { writtenBy?: string } = {}): Frozen
     const head: [string, Json][] = [];
     if (m.etag !== null) head.push(["_etag", m.etag]);
     if (m.timestamp !== null) head.push(["_timestamp", m.timestamp]);
-    const parts: [string, Uint8Array | Promise<Uint8Array>][] = [[folder + t.main, enc.encode(formatObject([...head, ...(c.props.get(g) ?? []), ...(c.parts.owns(g) ? [["parts", c.parts.items(g)] as [string, Json]] : [])]))]];
+    const parts: [string, Uint8Array | Promise<Uint8Array>][] = [[folder + t.main, enc.encode(formatObject([...head, ...(c.props.get(g) ?? []), ...(c.parts.rowsOf(g).length ? [["parts", c.parts.items(g)] as [string, Json]] : [])]))]];
     const geo = c.attrs.view(g);
     if (geo) parts.push([folder + "geometry.safetensors", writeGeometry(geo)]);
     const b = c.blobs.get(g);

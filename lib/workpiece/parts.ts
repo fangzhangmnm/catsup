@@ -174,10 +174,9 @@ export class Parts implements WorkpieceComponent {
     if (t.has("position")[row]) tr.push(["position", v3("position")]);
     if (t.has("rotation_axis")[row] && t.has("rotation_angle")[row]) tr.push(["rotation", { axis: v3("rotation_axis"), angle: t.col("rotation_angle")[row] }]);
     if (t.has("scale")[row]) tr.push(["scale", v3("scale")]);
-    // 认不出的 transform 原样留在普通数据里，写回时也排最前（3.3）
-    const tj = j.o.find(([k]) => k === "transform");
-    if (tr.length) ov.push(["transform", Object.fromEntries(tr)]); else if (tj) ov.push(tj);
-    ov.push(...j.o.filter(([k]) => k !== "transform"));
+    // 认得出的排最前；认不出的 transform 是普通数据里普通的键，留在它原来的位置（第三刀第四节）
+    if (tr.length) ov.push(["transform", Object.fromEntries(tr)]);
+    ov.push(...j.o);
     const out: (readonly [string, Json])[] = [["guid", this.guid(row)], ["of", { ref: this.of(row) }]];
     if (ov.length) out.push(["override", Object.fromEntries(ov)]);
     out.push(...j.x);
@@ -335,8 +334,20 @@ export class Parts implements WorkpieceComponent {
   }
   setOverride(step: DocStep, owner: Guid, part: Guid, name: string, value: Json | undefined): void {
     const r = this._need(owner, part);
+    // 第三刀第四节：transform 只归一边。认不出、这一行三样都没写 = 收（普通的键）；认得出的走 addPart 的 transform 和 setPartCells
+    if (name === "transform" && value !== undefined) {
+      if (parseTransform(value)) throw new Error("setPartOverride: this transform is readable; it goes through addPart's transform and setPartCells");
+      if (this.hasCells(r)) throw new Error("setPartOverride: this part has transform cells written; an unreadable transform would make a second one");
+    }
     this._setData(step, r, withPair(this._data(r).o, name, value), this._data(r).x);
   }
+  /** 第三刀第四节：这一项里别的普通键；不给值 = 拿掉。 */
+  setExtra(step: DocStep, owner: Guid, part: Guid, name: string, value: Json | undefined): void {
+    const r = this._need(owner, part);
+    this._setData(step, r, this._data(r).o, withPair(this._data(r).x, name, value));
+  }
+  /** 摆在哪的三样有没有写着的。 */
+  hasCells(r: number): boolean { return !!(this._t.has("position")[r] || this._t.has("rotation_axis")[r] || this._t.has("scale")[r]); }
   /** 写这一行的普通数据：没变（同一个）就不写。 */
   private _setData(step: DocStep, r: number, o: Pairs, x: Pairs): void {
     const j = this._data(r);

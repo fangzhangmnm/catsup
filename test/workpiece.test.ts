@@ -407,4 +407,23 @@ describe("刀一之二 工件", () => {
     { const s = wp.begin({ name: "copy changed" }); throws(() => s.copyAsset(PA, "00000000-0000-4000-8000-0000000001a3"), /unfolded and changed/); s.cancel(); }
     { const s = wp.begin({ name: "change and copy" }); addLayer(s, PA); throws(() => s.copyAsset(PA, "00000000-0000-4000-8000-0000000001a4"), /unfolded and changed/); s.cancel(); }
   });
+
+  it("第三刀 8 setBlob 分流：登记了内核的格式是 embedded、没登记的是 blob；给 null 拿掉；换过之后只剩一样；存出来再读进来一样", async () => {
+    const T4 = "00000000-0000-4000-8000-000000000004", T5 = "00000000-0000-4000-8000-000000000005";
+    const wp = openEx();
+    assert(wp.asset(T4)!.blob && !wp.asset(T4)!.embedded, "T4 starts as a blob");
+    edit(wp, "to ora", (s) => s.setBlob(T4, { format: "ora", bytes: EMPTY_ORA.slice() }));
+    assert(wp.asset(T4)!.embedded && !wp.asset(T4)!.blob, "blob → embedded: only one left");
+    edit(wp, "to png", (s) => s.setBlob(T5, { format: "png", bytes: Uint8Array.of(1, 2) }));
+    assert(wp.asset(T5)!.blob && !wp.asset(T5)!.embedded, "embedded → blob");
+    const saved = await save(wp);
+    assert(saved.has(W + `textures/${T4}/image.ora`) && !saved.has(W + `textures/${T4}/image.png`), "T4 saved as ora");
+    const w2 = openEx(saved);
+    assert(w2.asset(T4)!.embedded && !w2.asset(T4)!.blob && w2.asset(T5)!.blob && !w2.asset(T5)!.embedded, "reloaded the same");
+    eq(sameFiles(await save(w2), saved), null, "same files");
+    edit(wp, "none", (s) => { s.setBlob(T4, null); s.setBlob(T5, null); });
+    assert(!wp.asset(T4)!.embedded && !wp.asset(T4)!.blob && !wp.asset(T5)!.blob, "null removes");
+    wp.undo(); wp.undo(); wp.undo();
+    assert(wp.asset(T4)!.blob && !wp.asset(T4)!.embedded && wp.asset(T5)!.embedded, "undone");
+  });
 });

@@ -105,10 +105,14 @@ export class Attributes {
   }
   removeColumn(step: DocStep, guid: string, kind: string, name: string): void {
     const n = this._need(guid);
-    this.table(guid, kind).removeColumn(step, name);
+    const t = this.table(guid, kind);
+    t.removeColumn(step, name);
     const columns = { ...n.columns };
     delete columns[ck(kind, name)];
-    this.notes.write(step, guid, deepFreeze({ ...n, columns }));
+    // 第三刀第四节：删掉最后一列，这种图元就没有了（它是从列的名字推出来的，不是一样存着的东西）
+    const last = t.columns.length === 0;
+    if (last) this._doc.removeBlock(step, bid(guid, kind));
+    this.notes.write(step, guid, deepFreeze({ ...n, kinds: last ? n.kinds.filter((k) => k !== kind) : n.kinds, columns }));
   }
   setNote(step: DocStep, guid: string, where: "geometry" | { kind: string; column: string }, note: Json): void {
     const n = this.notes.get(guid) ?? { kinds: [], note: {}, columns: {} };

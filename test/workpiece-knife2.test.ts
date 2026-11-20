@@ -683,11 +683,7 @@ describe("第二刀 上报和听、部件、依赖图", () => {
       for (const n of pv.overrideNames(r)) override[n] = pv.override(r, n)!;
       for (const n of pv.extraNames(r)) extra[n] = pv.extra(r, n)!;
       const part = { guid: pv.guid(r), of: pv.of(r), ...(Object.keys(transform).length ? { transform } : {}), override, extra };
-      if ("transform" in override) {
-        // 读不懂的 transform 在 override 里，addPart 不收（见施工记录「别扭」）：这里照实证明它被拒，再不带它放进来
-        throws(() => s.addPart(g, part), /transform/, "an unreadable transform cannot go through addPart");
-        delete override.transform;
-      }
+      // 第三刀第四节：读不懂的 transform 是 override 里普通的键，addPart 收（这一行三样都没写）
       s.addPart(g, part);
     }
   }
@@ -706,8 +702,8 @@ describe("第二刀 上报和听、部件、依赖图", () => {
       if (k === "manifest.json" || !take.some((g) => k.includes(g))) continue;
       if (k.endsWith(".json")) {
         const a = strip(brought, k), b = strip(theirFiles, k);
-        if (k.includes(G.房子)) { b.parts[3].override = { ...b.parts[3].override }; delete b.parts[3].override.transform; if (!Object.keys(b.parts[3].override).length) delete b.parts[3].override; }
-        eq(a, b, k);
+        // 第三刀第七节第 4 条：「怪」的 transform 连 pivot 都在、在原来的位置，note 在——整份一样（键的先后也比：JSON 文字比）
+        eq(JSON.stringify(a), JSON.stringify(b), k);
       } else eq(same(brought.get(k), theirFiles.get(k)), true, k);
     }
     eq(sorted(graphOf(mine, take)), sorted(graphOf(theirs, take)), "same edges");
@@ -844,5 +840,78 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     calls.length = 0;
     edit(wd, "edit", (s) => s.setProperty(G.木头, "x", 1));
     eq(calls, [{ fresh: [G.木头], edited: false }], "devChecks: editing what is there is checked like a border");
+  });
+
+  it("第三刀 5 parts 只归一边：认不出的值是普通 property；有部件、认得出的值（含 []）被拒；拿掉之后能加部件", () => {
+    const wp = openEx();
+    const cab = wp.asset(G.柜子)!.property("parts")!;
+    const D1 = K3(31), D2 = K3(32);
+    edit(wp, "defs", (s) => { s.addAsset("definitions", D1, { name: "甲" }); s.addAsset("definitions", D2, { name: "乙" }); });
+    edit(wp, "set", (s) => s.setProperty(D1, "parts", cab));
+    eq(wp.asset(D1)!.parts, "unreadable");
+    { const s = wp.begin({ name: "x" }); throws(() => s.addPart(D1, { guid: K3(1), of: G.椅子 }), /cannot read/, "addPart refused"); s.cancel(); }
+    edit(wp, "drop", (s) => s.setProperty(D1, "parts", undefined));
+    edit(wp, "add", (s) => s.addPart(D1, { guid: K3(1), of: G.椅子 }));
+    { const s = wp.begin({ name: "x" }); throws(() => s.setProperty(D1, "parts", cab), /has parts/, "has parts: refused"); throws(() => s.setProperty(G.房子, "parts", "x"), /has parts/, "房子 too"); s.cancel(); }
+    { const s = wp.begin({ name: "x" }); throws(() => s.setProperty(D2, "parts", []), /readable/, "[] refused"); throws(() => s.setProperty(D2, "parts", [{ guid: K3(2), of: { ref: G.椅子 } }]), /readable/, "readable refused"); s.cancel(); }
+    { const s = wp.begin({ name: "x" }); throws(() => s.addAsset("definitions", K3(33), { parts: [] }), /parts/, "addAsset [] refused"); s.addAsset("definitions", K3(34), { parts: cab }); s.commit(); }
+    eq(wp.asset(K3(34))!.parts, "unreadable");
+  });
+
+  it("第三刀 6 transform 只归一边：认不出的经 setPartOverride 收；那一行 setPartCells 拒；拿掉之后收；写着的时候再设认不出的拒；认得出的拒", () => {
+    const wp = openEx();
+    edit(wp, "add", (s) => s.addPart(G.房子, { guid: K3(1), of: G.椅子 }));
+    const r = wp.parts.rowOf(G.房子, K3(1))!;
+    edit(wp, "odd", (s) => s.setPartOverride(G.房子, K3(1), "transform", { pivot: [1, 0, 0] }));
+    eq(wp.parts.override(r, "transform"), { pivot: [1, 0, 0] });
+    { const s = wp.begin({ name: "x" }); throws(() => s.setPartCells("position", [r], [1, 2, 3]), /cannot read/, "cells refused"); s.cancel(); }
+    edit(wp, "drop", (s) => s.setPartOverride(G.房子, K3(1), "transform", undefined));
+    edit(wp, "cells", (s) => s.setPartCells("position", [r], [1, 2, 3]));
+    { const s = wp.begin({ name: "x" }); throws(() => s.setPartOverride(G.房子, K3(1), "transform", { pivot: [0, 0, 1] }), /cells written/, "written: refused"); s.cancel(); }
+    { const s = wp.begin({ name: "x" }); throws(() => s.setPartOverride(G.房子, K3(1), "transform", { position: [0, 0, 1] }), /readable/, "readable refused"); s.cancel(); }
+  });
+
+  it("第三刀 7 setPartExtra：设、改、拿掉；先后不乱；撤销回去；写出文件在那一项里", async () => {
+    const wp = openEx();
+    const r = wp.parts.rowOf(G.房子, G.怪)!;
+    const before = await save(wp);
+    eq(wp.parts.extraNames(r), ["note"]);
+    edit(wp, "a", (s) => s.setPartExtra(G.房子, G.怪, "tag", 1));
+    edit(wp, "b", (s) => s.setPartExtra(G.房子, G.怪, "note", "改了"));
+    eq(wp.parts.extraNames(r), ["note", "tag"]); eq(wp.parts.extra(r, "note"), "改了");
+    const house = JSON.parse(dec.decode((await save(wp)).get(sub(W + "definitions/<房子>/properties.json"))!));
+    eq(Object.keys(house.parts[3]).slice(-2), ["note", "tag"]); eq(house.parts[3].tag, 1);
+    edit(wp, "c", (s) => s.setPartExtra(G.房子, G.怪, "tag", undefined));
+    eq(wp.parts.extraNames(r), ["note"]);
+    { const s = wp.begin({ name: "x" }); for (const n of ["guid", "of", "override"]) throws(() => s.setPartExtra(G.房子, G.怪, n, 1), /not an extra key/, n); s.cancel(); }
+    wp.undo(); wp.undo(); wp.undo();
+    eq(sameFiles(await save(wp), before), null, "undone");
+  });
+
+  it("第三刀 9 没有部件不写：删光存盘没有 parts 键；手写的 [] 读进来再存也没有；撤销之后又有", async () => {
+    const wp = openEx();
+    const hk = sub(W + "definitions/<房子>/properties.json");
+    edit(wp, "clear", (s) => { for (const p of [G.左, G.右, G.丢, G.怪]) s.removePart(G.房子, p); });
+    eq("parts" in JSON.parse(dec.decode((await save(wp)).get(hk)!)), false, "no parts key");
+    wp.undo();
+    eq(JSON.parse(dec.decode((await save(wp)).get(hk)!)).parts.length, 4, "undo: back");
+    const m = example(); const t = dec.decode(m.get(hk)!);
+    const o = JSON.parse(t); o.parts = []; m.set(hk, enc.encode(JSON.stringify(o)));
+    const w2 = openEx(m);
+    eq(w2.asset(G.房子)!.parts.length, 0);
+    eq("parts" in JSON.parse(dec.decode((await save(w2)).get(hk)!)), false, "[] read, saved without");
+  });
+
+  it("第三刀 10 最后一列：删掉椅子 corner 的每一列，corner 就没有了；存出来再读进来一样；撤销回来", async () => {
+    const wp = openEx();
+    const cols = wp.asset(G.椅子)!.geometry!.columns("corner").map((c) => c.name);
+    edit(wp, "rm", (s) => { for (const c of cols) s.removeColumn(G.椅子, "corner", c); });
+    eq(wp.asset(G.椅子)!.geometry!.kinds().includes("corner"), false, "gone");
+    const saved = await save(wp);
+    const w2 = open(saved, [], { sources: sources() });
+    eq(w2.asset(G.椅子)!.geometry!.kinds(), wp.asset(G.椅子)!.geometry!.kinds(), "reloaded");
+    eq(sameFiles(await save(w2), saved), null, "same files");
+    wp.undo();
+    eq(wp.asset(G.椅子)!.geometry!.kinds().includes("corner"), true, "undo: back");
   });
 });
