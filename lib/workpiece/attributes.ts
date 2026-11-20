@@ -11,6 +11,12 @@ import type { ColumnInfo, Geometry, Json, ReadonlyNumbers, ReportSink, RowsChang
 export interface GeoNotes { readonly kinds: readonly string[]; readonly note: { readonly [k: string]: string }; readonly columns: { readonly [k: string]: Json } }
 export interface NewColumn { readonly name: string; readonly type: "f64" | "i32" | "u8"; readonly width?: number; readonly optional?: boolean; readonly note?: Json }
 
+/** 把一列的前 n 格拷成一条新的（抄一份时用；不碰原来那一条）。 */
+function copyOut(type: string, xs: ArrayLike<number>, n: number): Float64Array | Int32Array | Uint8Array {
+  const o = type === "f64" ? new Float64Array(n) : type === "i32" ? new Int32Array(n) : new Uint8Array(n);
+  for (let i = 0; i < n; i++) o[i] = xs[i];
+  return o;
+}
 const bid = (guid: string, kind: string): string => `${guid}\u0000${kind}`;
 const ck = (kind: string, col: string): string => `${kind}\u0000${col}`;
 
@@ -167,7 +173,7 @@ export class Attributes {
         const w = c.width ?? 1;
         return {
           info: { name: c.name, type: c.type as NewColumn["type"], ...(w !== 1 ? { width: w } : {}), ...(c.optional ? { optional: true } : {}) },
-          data: (t.col(c.name) as unknown as Float64Array).slice(0, rows * w), ...(c.optional ? { has: (t.has(c.name) as unknown as Uint8Array).slice(0, rows) } : {}),
+          data: copyOut(c.type, t.col(c.name), rows * w), ...(c.optional ? { has: copyOut("u8", t.has(c.name), rows) } : {}),
         };
       });
       this.addGeometryKind(step, to, k, rows, cols);

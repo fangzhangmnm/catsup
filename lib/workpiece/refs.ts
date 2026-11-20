@@ -72,6 +72,20 @@ export class RefsGraph implements Listener<RefGraph> {
     seen.delete(g);
     return seen;
   }
+  /** 从 from 沿着这一种走，走得到 target 吗（from 自己不算走到，除非绕回来）。 */
+  reaches(from: Guid, target: Guid, kind: string): boolean {
+    const seen = new Set<Guid>(), todo = [from];
+    while (todo.length) {
+      const x = todo.pop()!;
+      for (const k of this._edges("out", x).keys()) {
+        const [to, kd] = k.split("\u0000");
+        if (kd !== kind) continue;
+        if (to === target) return true;
+        if (!seen.has(to)) { seen.add(to); todo.push(to); }
+      }
+    }
+    return false;
+  }
   state(): RefGraph {
     const out = new Map<Guid, Map<string, number>>();
     for (const g of new Set([...this._out.keys(), ...(this._open?.out.keys() ?? [])])) { const e = this._edges("out", g); if (e.size) out.set(g, e); }

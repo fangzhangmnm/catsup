@@ -343,11 +343,15 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     eq(Object.keys(e1).filter((g) => e1[g] !== e0[g]), [G.房子]);
     eq([...c1.changed.keys()], [G.房子]); eq(c1.changed.get(G.房子)!.parts, true); eq(c1.changed.get(G.房子)!.properties, []);
     eq(c1.parts!.columns, ["position"]); eq(c1.refs, [], "moving it does not change who points at whom");
-    const c2 = edit(wp, "over", (s) => s.movePart(G.房子, G.右, G.椅子));
+    // 挪进椅子自己 = 椅子摆椅子，第四段的规矩拒；挪进一个新加的空定义
+    const DESK = "00000000-0000-4000-8000-0000000000d1";
+    edit(wp, "desk", (s) => s.addAsset("definitions", DESK, { name: "桌子" }));
+    const e1b = etags();
+    const c2 = edit(wp, "over", (s) => s.movePart(G.房子, G.右, DESK));
     const e2 = etags();
-    eq(Object.keys(e2).filter((g) => e2[g] !== e1[g]).sort(), [G.房子, G.椅子].sort());
-    eq(partGuids(wp, G.椅子), [G.右]); eq(partGuids(wp, G.房子), [G.左, G.丢, G.怪]);
-    eq(c2.refs.map((r) => `${r.from === G.房子 ? "房" : "椅"}>${r.to === G.椅子 ? "椅" : "漆"}:${r.kind}${r.delta}`).sort(), ["房>椅:place-1", "房>漆:mention-1", "椅>椅:place1", "椅>漆:mention1"]);
+    eq(Object.keys(e2).filter((g) => e2[g] !== e1b[g]).sort(), [G.房子, DESK].sort());
+    eq(partGuids(wp, DESK), [G.右]); eq(partGuids(wp, G.房子), [G.左, G.丢, G.怪]);
+    eq(c2.refs.map((r) => `${r.from === G.房子 ? "房" : "桌"}>${r.to === G.椅子 ? "椅" : "漆"}:${r.kind}${r.delta}`).sort(), ["房>椅:place-1", "房>漆:mention-1", "桌>椅:place1", "桌>漆:mention1"]);
     wp.undo();
     edit(wp, "drop middle", (s) => s.removePart(G.房子, G.右));
     eq(partGuids(wp, G.房子), [G.左, G.丢, G.怪]);
@@ -549,7 +553,7 @@ describe("第二刀 上报和听、部件、依赖图", () => {
           else if (k === 10) { s.setProperty(pick(all), "y", nested(pick(targets))); checkGraph(wp, `open ${i}`); s.rewind(); checkGraph(wp, `rewound ${i}`); s.setProperty(pick(all), "z", nested(pick(targets))); }
           checkGraph(wp, `open step ${i}`);
           c = s.commit();
-        } catch (e) { try { s.cancel(); } catch { /* */ } if (!/no part|already|not a part|place different|unreadable|cannot read/.test(String((e as Error).message))) throw e; }
+        } catch (e) { try { s.cancel(); } catch { /* */ } if (!/no part|already|not a part|place different|unreadable|cannot read|places itself/.test(String((e as Error).message))) throw e; }
       }
       if (c) undone++;
       checkGraph(wp, `after ${i}`);
@@ -562,5 +566,164 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     }
     assert(undone > 200, `${undone} steps actually happened`);
     eq(sorted(saveCount(await save(wp))), sorted(dumb(wp)), "count from the saved files");
+  });
+
+  // ───────────── 第四段：规矩，和拼出口岸 ─────────────
+  const D = (n: number) => `00000000-0000-4000-8000-0000000001${n.toString(16).padStart(2, "0")}`;
+  const P = (n: number) => `00000000-0000-4000-9000-0000000001${n.toString(16).padStart(2, "0")}`;
+  /** 落定被拒；这一步还开着（openChanges 还在、还能接着写）；交回去让调的人改。 */
+  function refused(wp: Workpiece, s: Step, re: RegExp, msg: string): void {
+    throws(() => s.commit(), re, msg);
+    assert(wp.openChanges() !== null, `${msg}: the step is still open`);
+  }
+
+  it("7 圈：直接、隔一层、隔三层都被拒，什么都没写、这一步还开着，改掉之后能落定；经过不存在的、两个材质互相指着不算；scene 的定义不许有几何", async () => {
+    const wp = openEx();
+    edit(wp, "chain", (s) => { for (const n of [1, 2, 3]) s.addAsset("definitions", D(n), { name: `链${n}` }); s.addPart(D(1), { guid: P(1), of: D(2) }); s.addPart(D(2), { guid: P(2), of: D(3) }); });
+    const before = await save(wp);
+    const cases: [string, (s: Step) => void, (s: Step) => void][] = [
+      ["direct", (s) => s.addPart(G.椅子, { guid: P(9), of: G.椅子 }), (s) => s.setPartOf(G.椅子, P(9), G.不存在)],
+      ["one layer", (s) => s.addPart(G.椅子, { guid: P(9), of: G.房子 }), (s) => s.removePart(G.椅子, P(9))],
+      ["three layers", (s) => s.addPart(D(3), { guid: P(9), of: D(1) }), (s) => s.setPartOf(D(3), P(9), G.椅子)],
+      ["moved in", (s) => { s.addPart(D(3), { guid: P(9), of: G.椅子 }); s.movePart(G.房子, G.左, G.椅子); }, (s) => s.removePart(G.椅子, G.左)],
+      ["repointed", (s) => repoint(wp, s, new Map([[G.椅子, G.房子]]), [G.房子]), (s) => repoint(wp, s, new Map([[G.房子, G.不存在]]), [G.房子])],
+    ];
+    for (const [n, bad, fix] of cases) {
+      const s = wp.begin({ name: n });
+      bad(s);
+      refused(wp, s, /place-loop/, n);
+      s.cancel();
+      eq(sameFiles(await save(wp), before), null, `${n}: nothing written`);
+      const t = wp.begin({ name: `${n} fixed` });
+      bad(t); refused(wp, t, /place-loop/, `${n} again`);
+      fix(t);
+      t.commit();
+      wp.undo();
+      eq(sameFiles(await save(wp), before), null, `${n}: undone`);
+    }
+    // 经过不存在的不算圈；木头和红漆互相 mention 不算
+    edit(wp, "through missing", (s) => { s.addPart(G.椅子, { guid: P(10), of: G.不存在 }); s.setProperty(G.木头, "x", 1); s.setProperty(G.红漆, "x", 1); });
+    // 后来把不存在的那个加进来、让它摆椅子：现在才是圈
+    { const s = wp.begin({ name: "now a loop" }); s.addAsset("definitions", G.不存在, {}); s.addPart(G.不存在, { guid: P(11), of: G.椅子 }); refused(wp, s, /place-loop/, "via the newly added one"); s.cancel(); }
+    // 带 scene 的定义没有几何
+    const pos = [{ info: { name: "position", type: "f64" as const, width: 3 }, data: Float64Array.of(0, 0, 0) }];
+    { const s = wp.begin({ name: "scene geo" }); s.addGeometryKind(G.房子, "point", 1, pos); refused(wp, s, /scene-no-geometry/, "add geometry to 房子"); s.cancel(); }
+    { const s = wp.begin({ name: "scene on chair" }); s.setProperty(G.椅子, "scene", {}); refused(wp, s, /scene-no-geometry/, "scene on 椅子"); s.setProperty(G.椅子, "scene", undefined); s.commit(); }
+  });
+
+  it("15 坏文件：坏十到坏十五的结局照表", () => {
+    const at = (ps: { at: string }[]) => ps.map((p) => p.at);
+    const bad = (fn: (m: Map<string, Uint8Array>) => void) => { const m = example(); fn(m); return m; };
+    const text = (m: Map<string, Uint8Array>, k: string, a: string, b: string) => { const t = dec.decode(m.get(sub(k))!); assert(t.includes(sub(a)), `${k} has ${a}`); m.set(sub(k), enc.encode(t.replace(sub(a), sub(b)))); };
+    const chair = W + "definitions/<椅子>/properties.json", house = W + "definitions/<房子>/properties.json", wood = W + "materials/<木头>/material.json";
+    const b10 = bad((m) => text(m, chair, `"name":"椅子",`, `"name":"椅子", "parts": [ { "guid": "<左>", "of": { "ref": "<房子>" } } ],`));
+    const b11 = bad((m) => text(m, house, `"guid": "<右>"`, `"guid": "<左>"`));
+    const b12 = bad((m) => m.set(sub(W + "definitions/<房子>/geometry.safetensors"), chairGeometry()));
+    const b13 = bad((m) => m.set(W + "materials/WOOD2/material.json", enc.encode("{}")));
+    const b14 = bad((m) => text(m, wood, `"name": "木头",`, `"name": "木头", "_secret": 1,`));
+    const b15 = bad((m) => m.set(sub(W + "definitions/<椅子>/geometry.safetensors"), chairGeometry({ "point.position": "x" })));
+    for (const [n, m] of [["坏十", b10], ["坏十一", b11], ["坏十二", b12]] as const) {
+      const r = inspect(m);
+      assert(r.ambiguous.length >= 1 && r.ambiguous.every((p) => p.reason.length > 0), `${n} ambiguous: ${JSON.stringify(r)}`);
+      throws(() => openEx(m, at(r.droppable)), /cannot open/, n);
+    }
+    for (const [n, m, want] of [["坏十三", b13, W + "materials/WOOD2/"], ["坏十四", b14, sub(W + "materials/<木头>/")], ["坏十五", b15, sub(W + "definitions/<椅子>/")]] as const) {
+      const r = inspect(m);
+      eq(r.ambiguous, [], `${n} not ambiguous`);
+      eq(at(r.droppable), [want], n);
+      throws(() => openEx(m), /dropped first/, `${n} without the drop`);
+      assert(openEx(m, [want]).asset(G.房子), `${n} opens with the drop`);
+    }
+  });
+
+  it("1 证件（第二刀那一半）：copyAsset、addGeometryKind 不拿一步、锁着都被拒，什么都没动", async () => {
+    const wp = openEx();
+    const before = await save(wp);
+    const pos = [{ info: { name: "position", type: "f64" as const, width: 3 }, data: Float64Array.of(0, 0, 0) }];
+    const s = wp.begin({ name: "x" }); s.commit();
+    throws(() => s.copyAsset(G.椅子, D(1)), /step is over/, "copyAsset"); throws(() => s.addGeometryKind(G.椅子, "edge", 1, pos), /step is over/, "addGeometryKind");
+    throws(() => repoint(wp, s, new Map([[G.木头, D(1)]])), /step is over/, "repoint");
+    wp.setLocked(true);
+    const t = wp.begin({ name: "locked" });
+    throws(() => t.copyAsset(G.椅子, D(1)), undefined, "locked copyAsset"); throws(() => t.addGeometryKind(G.椅子, "edge", 1, pos), undefined, "locked addGeometryKind");
+    t.cancel(); wp.setLocked(false);
+    eq(sameFiles(await save(wp), before), null);
+  });
+
+  // 拼出口岸：只用一步上的动词，在测试里拼
+  const typed = (t: string, xs: ArrayLike<number>, n: number) => { const a = Array.from({ length: n }, (_, i) => xs[i]); return t === "f64" ? Float64Array.from(a) : t === "i32" ? Int32Array.from(a) : Uint8Array.from(a); };
+  function bringIn(from: Workpiece, s: Step, g: string): void {
+    const a = from.asset(g)!;
+    const props: Record<string, Json> = {};
+    for (const n of a.propertyNames()) props[n] = a.property(n)!;
+    s.addAsset(a.type, g, props);
+    if (a.geometry) for (const k of a.geometry.kinds()) {
+      const geo = a.geometry, rows = geo.rows(k);
+      s.addGeometryKind(g, k, rows, geo.columns(k).map((c) => ({ info: { name: c.name, type: c.type, ...(c.width !== 1 ? { width: c.width } : {}), ...(c.optional ? { optional: true } : {}), ...(c.note !== null && c.note !== undefined ? { note: c.note } : {}) }, data: typed(c.type, geo.column(k, c.name), rows * c.width), ...(c.optional ? { has: typed("u8", geo.has(k, c.name)!, rows) } : {}) })));
+    }
+    if (a.geometry && a.geometry.note && typeof a.geometry.note === "object" && Object.keys(a.geometry.note).length) s.setNote(g, "geometry", a.geometry.note);
+    if (a.blob) s.setBlob(g, { format: a.blob.format, bytes: a.blob.bytes.slice() });
+    if (a.parts !== "unreadable") for (let i = 0; i < a.parts.length; i++) {
+      const r = a.parts[i], pv = from.parts;
+      const v3 = (c: "position" | "scale", h: "position" | "scale") => pv.has(h)[r] ? [0, 1, 2].map((j) => pv.column(c)[r * 3 + j]) as [number, number, number] : undefined;
+      const transform = { ...(v3("position", "position") ? { position: v3("position", "position") } : {}), ...(pv.has("rotation")[r] ? { rotation: { axis: [0, 1, 2].map((j) => pv.column("rotation_axis")[r * 3 + j]) as [number, number, number], angle: pv.column("rotation_angle")[r] } } : {}), ...(v3("scale", "scale") ? { scale: v3("scale", "scale") } : {}) };
+      const override: Record<string, Json> = {}, extra: Record<string, Json> = {};
+      for (const n of pv.overrideNames(r)) override[n] = pv.override(r, n)!;
+      for (const n of pv.extraNames(r)) extra[n] = pv.extra(r, n)!;
+      const part = { guid: pv.guid(r), of: pv.of(r), ...(Object.keys(transform).length ? { transform } : {}), override, extra };
+      if ("transform" in override) {
+        // 读不懂的 transform 在 override 里，addPart 不收（见施工记录「别扭」）：这里照实证明它被拒，再不带它放进来
+        throws(() => s.addPart(g, part), /transform/, "an unreadable transform cannot go through addPart");
+        delete override.transform;
+      }
+      s.addPart(g, part);
+    }
+  }
+  const strip = (files: ReadonlyMap<string, Uint8Array>, k: string) => { const o = JSON.parse(dec.decode(files.get(k)!)); delete o._etag; delete o._timestamp; return o; };
+  function emptyWp(): Workpiece { return open(new Map([["manifest.json", enc.encode(RAW[0][1])]]), [], { sources: sources(), devChecks: true }); }
+
+  it("14 拼出口岸：带进来、更新、变成自己的，各自做完、撤销、重做都对得上；更新之后指着它的照样接着", async () => {
+    const theirs = openEx(), theirFiles = await save(theirs);
+    // 带进来：房子和它用到的全部（找得到的）
+    const mine = emptyWp(), empty = await save(mine);
+    const take = [G.房子, ...[...theirs.refs.uses(G.房子)].filter((g) => theirs.asset(g))];
+    eq(take.length, 5, "房子 + 椅子 木头 红漆 木纹");
+    edit(mine, "bring in", (s) => { for (const g of take) bringIn(theirs, s, g); });
+    const brought = await save(mine);
+    for (const k of theirFiles.keys()) {
+      if (k === "manifest.json" || !take.some((g) => k.includes(g))) continue;
+      if (k.endsWith(".json")) {
+        const a = strip(brought, k), b = strip(theirFiles, k);
+        if (k.includes(G.房子)) { b.parts[3].override = { ...b.parts[3].override }; delete b.parts[3].override.transform; if (!Object.keys(b.parts[3].override).length) delete b.parts[3].override; }
+        eq(a, b, k);
+      } else eq(same(brought.get(k), theirFiles.get(k)), true, k);
+    }
+    eq(sorted(graphOf(mine, take)), sorted(graphOf(theirs, take)), "same edges");
+    mine.undo(); eq(sameFiles(await save(mine), empty), null, "undo bring in");
+    mine.redo(); eq(sameFiles(await save(mine), brought), null, "redo bring in");
+
+    // 更新：同一步里把木头拿掉、用同一个 GUID 加一个不一样的
+    const wp = openEx(), before = await save(wp);
+    edit(wp, "update", (s) => { s.removeAsset(G.木头); s.addAsset("materials", G.木头, { name: "新木头", color: [0.5, 0.5, 0.5] }); });
+    eq(wp.asset(G.木头)!.property("name"), "新木头");
+    eq(wp.refs.to(G.木头).map((e) => e.from).sort(), [G.椅子, G.红漆].sort(), "who pointed at it still does");
+    eq(wp.refs.from(G.木头), [], "the new one points at nothing");
+    checkGraph(wp, "after update");
+    const updated = await save(wp);
+    wp.undo(); eq(sameFiles(await save(wp), before), null, "undo update"); checkGraph(wp, "undo update");
+    wp.redo(); eq(sameFiles(await save(wp), updated), null, "redo update");
+
+    // 变成自己的：duplicate 到新 GUID、repoint、拿掉旧的
+    const N = "00000000-0000-4000-8000-0000000001ee";
+    const wp2 = openEx(), before2 = await save(wp2);
+    edit(wp2, "own", (s) => { duplicate(wp2, s, new Map([[G.木头, N]])); repoint(wp2, s, new Map([[G.木头, N]])); s.removeAsset(G.木头); });
+    eq(wp2.asset(G.木头), undefined);
+    eq(wp2.refs.to(G.木头), []);
+    eq(wp2.refs.to(N).map((e) => e.from).sort(), [G.椅子, G.红漆].sort());
+    eq(wp2.asset(N)!.property("自定义"), theirs.asset(G.木头)!.property("自定义"), "content copied as is (it points at 红漆, not at itself)");
+    checkGraph(wp2, "own");
+    const owned = await save(wp2);
+    wp2.undo(); eq(sameFiles(await save(wp2), before2), null, "undo own");
+    wp2.redo(); eq(sameFiles(await save(wp2), owned), null, "redo own");
   });
 });

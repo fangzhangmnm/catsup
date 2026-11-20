@@ -390,4 +390,21 @@ describe("刀一之二 工件", () => {
     eq(decodePainting(b.get(W + "textures/00000000-0000-4000-8000-000000000005/image.ora")!).nodes.length, 2);
     eq(decodePainting(b.get(W + "textures/00000000-0000-4000-8000-000000000006/image.ora")!).nodes.length, 2);
   });
+
+  // 第二刀（施工单 ai-docs/20261120-knife2-workorder.md 第八节第 8 条末句；放在这里是因为解开画的帮手在这一页）。edited 2026-11-20 by Claude Opus 5.5
+  it("第二刀 8：画解开着、改过之后 copyAsset 被拒；收着的、解开了没改过的照抄字节", async () => {
+    const PA = "00000000-0000-4000-8000-000000000005", N1 = "00000000-0000-4000-8000-0000000001a1", N2 = "00000000-0000-4000-8000-0000000001a2";
+    const wp = openEx();
+    const orig = (await (async () => new Map(await encode(freeze(wp))))());
+    const key = (g: string) => [...orig.keys()].find((k) => k.includes(PA) && !k.endsWith(".json"))!.replace(PA, g);
+    edit(wp, "copy folded", (s) => s.copyAsset(PA, N1));
+    await unfolded(wp, PA);
+    edit(wp, "copy unfolded clean", (s) => s.copyAsset(PA, N2));
+    const saved = new Map(await encode(freeze(wp)));
+    eq(same(saved.get(key(N1)), orig.get(key(PA))), true, "folded copy = same bytes");
+    eq(same(saved.get(key(N2)), orig.get(key(PA))), true, "clean unfolded copy = same bytes");
+    edit(wp, "change", (s) => addLayer(s, PA));
+    { const s = wp.begin({ name: "copy changed" }); throws(() => s.copyAsset(PA, "00000000-0000-4000-8000-0000000001a3"), /unfolded and changed/); s.cancel(); }
+    { const s = wp.begin({ name: "change and copy" }); addLayer(s, PA); throws(() => s.copyAsset(PA, "00000000-0000-4000-8000-0000000001a4"), /unfolded and changed/); s.cancel(); }
+  });
 });

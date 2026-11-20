@@ -131,12 +131,12 @@ class Core {
   collect(why: Changes["why"], docCh: DocChanges | null): { changes: Changes; touched: Guid[] } {
     const col = new Collector();
     this.attrs.docChanges = docCh; this.parts.docChanges = docCh;
-    try { for (const comp of this.components()) comp.report(col); }
+    try { for (const r of this.reporters()) r.report(col); }
     finally { this.attrs.docChanges = null; this.parts.docChanges = null; }
     const alive = (g: Guid) => this.meta.has(g);
     return { changes: col.changes(why, alive), touched: col.touched(alive) };
   }
-  components(): readonly { report(out: ReportSink): void }[] { return [this.meta, this.props, this.attrs, this.blobs, this.emb, this.parts]; }
+  reporters(): readonly { report(out: ReportSink): void }[] { return [this.meta, this.props, this.attrs, this.blobs, this.emb, this.parts]; }
   /** 发一份清单：问上报 → 清掉翻过的记账 → 叫听的。 */
   publish(why: Changes["why"], docCh: DocChanges | null): Changes {
     const { changes } = this.collect(why, docCh);
@@ -337,7 +337,8 @@ class StepImpl {
     const pre = c.collect("commit", c.doc.openChanges());
     const touched = new Set<Guid>(pre.touched);
     const problems: RuleProblem[] = [];
-    const ctx = { asset: (g: Guid) => c.asset(g), touched, added: new Set(pre.changes.added) };
+    const gr = c.refs();
+    const ctx = { asset: (g: Guid) => c.asset(g), touched, added: new Set(pre.changes.added), placesItself: (g: Guid) => gr.reaches(g, g, "place") };
     for (const r of RULES) problems.push(...r.check(ctx));
     if (problems.length) throw new RuleRefusedError(problems);
     // 里面的先落定（封好的步交到 embedded 那一格；这时才知道里面那一步是不是只动了看法）
@@ -496,7 +497,23 @@ function scan(files: ReadonlyMap<string, Uint8Array>): Scan {
     if (broken) continue;
     for (const x of extras) droppable.push({ at: folder + x, reason: `${f.type} folders do not have ${x}` });
     const props = Object.entries(o).filter(([k]) => !RESERVED.has(k)) as [string, Json][];
+    // 第二刀 5.1 进门那一半：一张孩子列表里部件 GUID 重、带 scene 的定义有几何 = 有歧义（圈在下面整份一起看）
+    const items = o.parts !== undefined ? parseParts(o.parts) : null;
+    if (items) { const seen = new Set<Guid>(); for (const it of items) { if (seen.has(it.guid)) ambiguous.push({ at: folder, reason: `parts has the part ${it.guid} twice` }); seen.add(it.guid); } }
+    if (o.scene !== undefined && geometry) ambiguous.push({ at: folder, reason: "a definition with a scene has geometry" });
     assets.push({ type: f.type, guid: f.guid, folder, etag: (o._etag as string | undefined) ?? null, timestamp: (o._timestamp as string | undefined) ?? null, props, geometry, content });
+  }
+  // 圈：只看认得出的 parts 的 of（place）；经过找不到的走不下去
+  const places = new Map<Guid, Guid[]>();
+  for (const a of assets) { const pv = a.props.find(([k]) => k === "parts")?.[1]; const it = pv !== undefined ? parseParts(pv) : null; if (it) places.set(a.guid, it.map((x) => x.of)); }
+  for (const a of assets) {
+    const seen = new Set<Guid>(), todo = [...(places.get(a.guid) ?? [])];
+    while (todo.length) {
+      const x = todo.pop()!;
+      if (x === a.guid) { ambiguous.push({ at: a.folder, reason: `${a.guid} places itself around a loop` }); break; }
+      if (seen.has(x)) continue;
+      seen.add(x); todo.push(...(places.get(x) ?? []));
+    }
   }
   return { ambiguous, droppable, assets, manifest };
 }
