@@ -56,7 +56,7 @@
 
 | WorkpieceComponent | 管什么 | 在包里是哪个文件 |
 |---|---|---|
-| 元 | 这个 asset 在不在、是哪一类、戳、时刻 | 等你定，见下面第 5 条 |
+| 元 | 这个 asset 在不在、是哪一类、戳、时刻 | 戳和时刻是 asset 自己那个 JSON 的头两个键；在不在、哪一类看文件夹 |
 | properties | 每个 asset 的 property：名字、`transform`、`parts`、`material_slots`、自定义的 | asset 文件夹里的 `properties.json`、`material.json`、`texture.json` 这一个 |
 | attributes | 定义的几何：一种图元一张表，一列一个 attribute | `geometry.safetensors` |
 | blobs | 里面没有工件内核的整块字节：PNG 贴图的图、音频的声音、文本的文字 | `image.png` 这类 |
@@ -72,11 +72,10 @@
    - 落定：工件问每个管内容的「这一步你碰了哪些 GUID」（从它们封的记录里出），再给这些 GUID 在元里换戳和时刻。
    - 落定前查规矩。
    这三处各配一条会红的测试（第七节）。除此之外没有纪律要守。
-5. **元在文件里放哪，等你定**（现在定的是第一种）：
-   - 和 property 写在同一个 JSON 里，最前面两个键。这是 1.250 定的写法。毛病：元和内容混在一个对象里；property 不能叫 `etag`、`timestamp`；读和写的时候要把一个文件拆给两个 WorkpieceComponent。
-   - 还是那一个文件，分两格：`{ "etag": …, "timestamp": …, "properties": { … } }`。不多文件；名字不抢了；还是两个 WorkpieceComponent 合用一个文件。
-   - 每个 asset 文件夹里单独一个小文件放元（名字你定，比如 `meta.json`）。一个 WorkpieceComponent 对一个文件，property 那个文件里只有 property。代价：每个 asset 多一个小文件。入关记录本来就是这样单放的。
-   - 统筹提第三种。
+5. **元在文件里：和 property 写在同一个 JSON 里，最前面两个键 `etag`、`timestamp`。**【你定的 1.275：倾向这一种，不应该太碎；Unity 的 .meta 看着就烦】
+   - 存进文件的元只有这两样。在不在、是哪一类不用存：看文件夹在不在、在哪个类型的文件夹下。replica 另有入关记录，已经定了单放。以后要往元里加东西，要你拍。
+   - property 不能叫 `etag`、`timestamp`。
+   - 内存里照旧分开：元一个 WorkpieceComponent，properties 一个。进门的函数把头两个键交给元、其余交给 properties；存盘的函数合回去。拆和合只在这两个函数里。
 6. **工件知道类型到什么程度**【提议】：工件只知道每个 asset 有一个类型的名字（就是它在哪个文件夹下），不知道这个名字是什么意思。「哪一类能带哪几样」（比如只有定义能带 attributes）不写在工件里，是登记的规矩里的一条。文件叫什么名字只有进门和存盘两个函数知道。
 7. **戳和时刻由工件在落定时铸。**【你定的 1.274：行】随机数和时钟的来源在建工件时递进来，库自己不碰。撤销不铸（时光机）。记进 undo history 的命令里写着铸出来的戳和时刻。
 8. **行管什么**：身份（GUID）；动作的入口；「这一步碰了谁」；变动清单。
