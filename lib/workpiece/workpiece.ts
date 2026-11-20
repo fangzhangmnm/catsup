@@ -117,7 +117,7 @@ export class WpStep {
     if (!r.asset) return;
     for (const id of [...this._wp.doc.blocks.keys()]) if (id.startsWith(folderOf(type, guid))) this._wp.doc.removeBlock(this._s, id);
     this._jw(`recovering ${guid}`);
-    this._wp.json.addAsset(r.asset);
+    this._wp.json.addAsset(r.asset, true);
     this._wp._placeFiles(this._s, type, guid, files, r, true);
     // 不盖新戳：它的内容没变（第一节第 13 条），只是又能读了；存盘时照内存写、戳还是文件里那个
   }

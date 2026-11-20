@@ -20,7 +20,7 @@ export interface AssetJson {
 const ABSENT = Symbol("absent");
 type Val = Json | typeof ABSENT;
 type Entry =
-  | { k: "asset"; guid: string; other: AssetJson | undefined }
+  | { k: "asset"; guid: string; other: AssetJson | undefined; quiet?: true }
   | { k: "prop"; obj: AssetJson; name: string; other: Val }
   | { k: "stamp"; obj: AssetJson; other: { etag: string | null; timestamp: string | null } }
   /** property 的先后（文件里照这个写）：一段里第一次写这个 asset 之前记一次；换完值之后照它排。 */
@@ -69,10 +69,11 @@ export class JsonProps implements DocContainer {
   }
 
   // —— 写（上层已经问过 Doc.containerWrite）——
-  addAsset(a: AssetJson): void {
+  /** recovered = 被隔离的那个又能读了（第九节）：进撤销记录，但不算这一步改过它（不盖新戳）。 */
+  addAsset(a: AssetJson, recovered = false): void {
     if (this.assets.has(a.guid)) throw new Error(`asset ${a.guid} already exists`);
     for (const v of a.props.values()) deepFreeze(v);
-    this._log.push({ k: "asset", guid: a.guid, other: undefined });
+    this._log.push(recovered ? { k: "asset", guid: a.guid, other: undefined, quiet: true } : { k: "asset", guid: a.guid, other: undefined });
     this.assets.set(a.guid, a);
   }
   removeAsset(guid: string): AssetJson {
@@ -103,7 +104,7 @@ export class JsonProps implements DocContainer {
     const out = new Set<AssetJson>();
     for (const e of this._log) {
       if (e.k === "prop") { const now = e.obj.props.has(e.name) ? e.obj.props.get(e.name)! : ABSENT; if (!same(now, e.other) && this.assets.get(e.obj.guid) === e.obj) out.add(e.obj); }
-      else if (e.k === "asset") { const now = this.assets.get(e.guid); if (now) out.add(now); }
+      else if (e.k === "asset") { const now = this.assets.get(e.guid); if (now && !e.quiet) out.add(now); }
       else if (e.k === "order") { if (this.assets.get(e.obj.guid) === e.obj && e.other.join("\u0000") !== [...e.obj.props.keys()].join("\u0000")) out.add(e.obj); }
     }
     return out;
