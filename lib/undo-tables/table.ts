@@ -516,6 +516,20 @@ export class Table {
     }
     return -1;
   }
+  /** 本块 table.column（指着本表的引用栏）里，指着这一行的有几行。和 referrersIn(row, table, column).length 答得一样；不新开数组（组池里现成记着每一组有几行）。只读，不进撤销。不是这样的一栏 = 抛。
+   *  第三刀之二第三节；created 2026-11-20 by Claude Opus 5.5（Catsup小弟）。 */
+  referrerCountIn(row: number, table: string, column: string): number {
+    const src = this.block.tables.get(table);
+    if (!src) throw new Error(`block ${this.block.id} has no table ${String(table)}`);
+    const c = src._byName.get(column);
+    if (!c) throw new Error(`table ${table} has no column ${String(column)}`);
+    if (!c.isRef || c.target !== this) throw new Error(`table ${table} column ${column} does not point at ${this.name}`);
+    const head = this._ixHead;
+    if (!head || !(row >= 0 && row < this._cap)) return 0;
+    const pool = this._ixPool!;
+    for (let g = head[row]; g >= 0; g = pool[g * 4 + 3]) if (pool[g * 4] === c.ixId) return pool[g * 4 + 2];
+    return 0;
+  }
   private _ixRows(c: Column, g: number): number[] {
     const pool = this._ixPool!, n = pool[g * 4 + 2], next = c.ixNext!, out = new Array<number>(n);
     let r = pool[g * 4 + 1];

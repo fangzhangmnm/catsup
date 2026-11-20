@@ -150,10 +150,19 @@ export class Parts implements WorkpieceComponent {
   owns(owner: Guid): boolean { return this._lists.has(owner); }
   /** 真的那一条，不抄，只读。 */
   rowsOf(owner: Guid): readonly number[] { return this._lists.get(owner) ?? EMPTY; }
+  /** 第三刀之二第三节：两条路走短的那条——owner 那一条先后有多长，对「叫这个 GUID 的部件有几行」；顺着短的那一边找。 */
   rowOf(owner: Guid, part: Guid): number | undefined {
     const ho = this.handle(owner), hp = this.handle(part);
     if (ho === undefined || hp === undefined) return undefined;
-    for (const r of this._h.referrersIn(hp, "parts", "part")) if (this._t.col("owner")[r] === ho) return r;
+    const list = this._lists.get(owner);
+    if (!list) return undefined;
+    if (list.length <= this._h.referrerCountIn(hp, "parts", "part")) {
+      const pc = this._t.col("part");
+      for (const r of list) if (pc[r] === hp) return r;
+      return undefined;
+    }
+    const oc = this._t.col("owner");
+    for (const r of this._h.referrersIn(hp, "parts", "part")) if (oc[r] === ho) return r;
     return undefined;
   }
   placedBy(of: Guid): readonly number[] { const h = this.handle(of); return h === undefined ? EMPTY : this._h.referrersIn(h, "parts", "of"); }
@@ -257,7 +266,7 @@ export class Parts implements WorkpieceComponent {
   private _drop(step: DocStep, ...hs: number[]): void {
     for (const h of new Set(hs)) {
       if (!this._h.alive(h)) continue;
-      if (this._h.referrersIn(h, "parts", "part").length || this._h.referrersIn(h, "parts", "owner").length || this._h.referrersIn(h, "parts", "of").length) continue;
+      if (this._h.refCount(h) > 0) continue;   // 第三刀之二第三节：有没有人指着 = 撤销库现成的 refCount，一下
       this._h.deleteRow(step, h);
     }
   }

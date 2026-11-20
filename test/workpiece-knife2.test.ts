@@ -994,4 +994,31 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     edit(wp, "two fewer", (s) => { s.removePart(G.房子, K3(120)); s.removePart(G.房子, G.左); });
     eq(seen[1], { same: true, chairs: 2 }, "sees the removals");
   });
+
+  it("第三刀之二 6 句柄：一个定义被摆两次；删一个句柄还在、再删一个没有了；撤销两次都回来", () => {
+    const wp = openEx(), Q = K3(130);
+    edit(wp, "q", (s) => { s.addAsset("definitions", Q, {}); s.addPart(G.房子, { guid: K3(131), of: Q }); s.addPart(G.房子, { guid: K3(132), of: Q }); });
+    const h = wp.parts.handle(Q);
+    assert(h !== undefined, "placed twice: has a handle");
+    edit(wp, "one", (s) => s.removePart(G.房子, K3(131)));
+    eq(wp.parts.handle(Q), h, "one left: same handle");
+    edit(wp, "two", (s) => s.removePart(G.房子, K3(132)));
+    eq(wp.parts.handle(Q), undefined, "none left: gone");
+    wp.undo(); assert(wp.parts.handle(Q) !== undefined, "undo: back");
+    eq(wp.parts.placedBy(Q).length, 1, "undo: placed once");
+    wp.undo(); eq(wp.parts.placedBy(Q).length, 2, "undo twice: placed twice");
+  });
+
+  it("第三刀之二 7 rowOf 两条路：owner 部件多、GUID 只此一份；GUID 在很多抄出来的 asset 里、owner 只有一两个；都找到自己那一行，没有的答 undefined", () => {
+    const wp = openEx(), S = K3(140), many = Array.from({ length: 40 }, (_, i) => K3(400 + i));
+    edit(wp, "long list", (s) => { for (let i = 0; i < 50; i++) s.addPart(G.房子, { guid: K3(150 + i), of: G.椅子 }); s.addAsset("definitions", S, {}); s.addPart(S, { guid: G.左, of: G.木头 }); s.addPart(S, { guid: K3(149), of: G.椅子 }); });
+    edit(wp, "copies", (s) => { for (const g of many) s.copyAsset(S, g); });
+    const truth = (owner: string, part: string): number | undefined => Array.from(wp.parts.rowsOf(owner)).find((r) => wp.parts.guid(r) === part);
+    for (const part of [K3(150), K3(175), K3(199), G.左, G.怪]) { const r = wp.parts.rowOf(G.房子, part); assert(r !== undefined, `房子 ${part}`); eq(r, truth(G.房子, part), `房子 ${part}`); }
+    for (const owner of [S, ...many]) for (const part of [G.左, K3(149)]) { const r = wp.parts.rowOf(owner, part); assert(r !== undefined, `${owner} ${part}`); eq(r, truth(owner, part), `${owner} ${part}`); eq(wp.parts.owner(r!), owner, "its own row"); }
+    eq(wp.parts.rowOf(G.房子, K3(999)), undefined, "no such part");
+    eq(wp.parts.rowOf(many[3], K3(150)), undefined, "a part of another owner");
+    eq(wp.parts.rowOf(K3(998), G.左), undefined, "no such owner");
+    eq(wp.parts.rowOf(G.房子, G.椅子), undefined, "a definition, not a part");
+  });
 });

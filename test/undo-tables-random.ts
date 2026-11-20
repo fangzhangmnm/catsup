@@ -362,6 +362,9 @@ function indexOracle(d: Doc): string | null {
         for (const [st, sc] of srcCols) {
           const g = got.find((x) => x.table === st && x.column === sc), one = t.referrerIn(r, st, sc), w1 = g ? g.rows[0] : -1;
           if (one !== w1) return `${p.id}/${t.name} row ${r}: referrerIn(${st}.${sc}) = ${one}, smallest from referrers = ${w1}`;
+          // 第三刀之二第七节第 7 条：有几行 = referrersIn 的长度（edited by Claude Opus 5.5 2026-11-20）
+          const nIn = t.referrerCountIn(r, st, sc), wn = t.referrersIn(r, st, sc).length;
+          if (nIn !== wn) return `${p.id}/${t.name} row ${r}: referrerCountIn(${st}.${sc}) = ${nIn}, referrersIn has ${wn}`;
         }
       }
       if (t.decl.guid) {
