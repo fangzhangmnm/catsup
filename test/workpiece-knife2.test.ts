@@ -1021,4 +1021,24 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     eq(wp.parts.rowOf(K3(998), G.左), undefined, "no such owner");
     eq(wp.parts.rowOf(G.房子, G.椅子), undefined, "a definition, not a part");
   });
+  // 第三刀之二第七节第 9 条（Claude Opus 5.5，2026-11-20）：property 的值进门抄一次、冻住，之后共用；比的时候先看是不是同一个。
+  it("第三刀之二 9 property 共用：改一个不动别的项；进来的值抄过、冻住；写回一样的内容不算变", () => {
+    const wp = openEx();
+    const P = wp.asset(G.椅子)!.property("价格"), S = wp.asset(G.椅子)!.property("material_slots");
+    assert(P !== undefined && S !== undefined && Object.isFrozen(P) && Object.isFrozen(S), "frozen on open");
+    const c1 = edit(wp, "rename", (s) => s.setProperty(G.椅子, "name", "新椅子"));
+    assert(wp.asset(G.椅子)!.property("价格") === P && wp.asset(G.椅子)!.property("material_slots") === S, "other entries are the same objects");
+    eq(c1.changed.get(G.椅子)!.properties, ["name"]); eq(c1.refs, [], "no ref entries for a name change");
+    const x = { a: [1] };
+    edit(wp, "x", (s) => s.setProperty(G.椅子, "x", x));
+    x.a.push(2);
+    const got = wp.asset(G.椅子)!.property("x") as { a: number[] };
+    eq(got, { a: [1] }, "copied on the way in"); assert(Object.isFrozen(got) && Object.isFrozen(got.a), "frozen on the way in");
+    edit(wp, "x again", (s) => s.setProperty(G.椅子, "x", { a: [1] }));
+    assert(wp.asset(G.椅子)!.property("价格") === P, "still shared after another write");
+    const c3 = edit(wp, "same content", (s) => s.setProperty(G.椅子, "价格", { "元": 199 }));
+    assert(!c3.changed.has(G.椅子), "same content written back = not changed");
+    wp.undo(); wp.undo();
+    assert(wp.asset(G.椅子)!.property("价格") === P, "undo brings the same object back");
+  });
 });
