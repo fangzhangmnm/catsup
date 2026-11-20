@@ -266,7 +266,7 @@
       | 一个 asset 的文件夹：在哪个类型下、GUID | 加一个；删一个 |
       | 戳和时刻 | 不由动作写，落定时铸。别人文件里的戳怎么带进来，口岸那一刀定 |
       | asset 的 JSON 里的普通键：名字、值、先后 | 设一个 property（新的排最后；要换先后，拿掉再设）|
-      | 认不出的整张 `parts` | 设一个 property（它就是普通键）|
+      | 认不出的整张 `parts` | 设一个 property（它就是普通键）。有部件的时候，普通的口不碰 `parts` 这个名字，不给值（拿掉）也拒；要删光走删部件【统筹定的，第三刀小弟问的】|
       | 孩子列表：有哪些部件、先后 | 加部件、删部件、挪部件 |
       | 一个部件摆的是谁 | 改摆的是谁 |
       | 一个部件摆在哪（三样各自写没写）| 加部件时给；成批改摆在哪（能改成没写）|
@@ -336,7 +336,7 @@
         readonly rule: string; readonly guid: Guid; readonly detail: string;
         readonly reach: "one" | "many";       // 只看这一个 asset 就判得出 / 要看两样以上的东西
       }
-      function checkRules(view: RuleView, scope: RuleScope): RuleProblem[];   // 唯一的入口。标着 border 的规矩只拿到 fresh
+      function checkRules(rules: readonly Rule[], view: RuleView, scope: RuleScope): RuleProblem[];   // 唯一的入口。rules = 这一层自带的加上建工件时递进来的。标着 border 的规矩只拿到 fresh
       ```
 
       - 落定：有一条就拒这一步。
