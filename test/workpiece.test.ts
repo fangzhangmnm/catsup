@@ -124,7 +124,7 @@ describe("刀一之二 工件", () => {
     eq(sameFiles(await save(wp), before), null, "nothing changed");
     // 公开的面就是签名那几样
     const pub = Object.getOwnPropertyNames(Workpiece.prototype).filter((k) => k !== "constructor").sort();
-    eq(pub.join(","), "asset,assets,begin,embeddedState,history,isDirty,locked,need,onChanges,openChanges,redo,setLocked,undo", "Workpiece surface");
+    eq(pub.join(","), "asset,assets,begin,embeddedState,history,isDirty,locked,need,onChanges,openChanges,parts,redo,setLocked,undo", "Workpiece surface");
     throws(() => new Workpiece({}), /only comes from open/);
     const price = wp.asset("00000000-0000-4000-8000-000000000002")!.property("价格") as { 元: number };
     throws(() => { (price as { 元: number }).元 = 1; }, TypeError, "frozen property");
@@ -254,7 +254,7 @@ describe("刀一之二 工件", () => {
     const wp = openEx(b1, [W + "materials/00000000-0000-4000-8000-000000000003/"]);
     eq(wp.asset("00000000-0000-4000-8000-000000000003"), undefined);
     eq(JSON.stringify(wp.asset("00000000-0000-4000-8000-000000000002")!.property("material_slots")), '[{"code":0,"material":{"ref":"00000000-0000-4000-8000-000000000003"}}]', "the slot still points at 00000000-0000-4000-8000-000000000003");
-    eq(wp.asset("00000000-0000-4000-8000-000000000001")!.property("parts") && (wp.asset("00000000-0000-4000-8000-000000000001")!.property("parts") as unknown[]).length, 3, "00000000-0000-4000-8000-000000000001 → 00000000-0000-4000-8000-0000000000ff opens normally");
+    eq((wp.asset("00000000-0000-4000-8000-000000000001")!.parts as ArrayLike<number>).length, 3, "00000000-0000-4000-8000-000000000001 → 00000000-0000-4000-8000-0000000000ff opens normally");
   });
 
   it("6 随机 100 步：十个动作 + 在嵌着的工件里改，每样至少一次；撤销、重做、存盘重开都对得上；压紧后 corner.point 对得上", async () => {

@@ -17,7 +17,8 @@ import { RULES, TYPES, geometryProblems, type RuleProblem } from "./rules.ts";
 import { formatObject, parseGeometry, writeGeometry } from "./codec.ts";
 import { deepFreeze } from "./keyed.ts";
 import { Collector, geometryNoteProblem, guidProblem, jsonValueProblem, propertyNameProblem } from "./report.ts";
-import type { Changes, Command, Geometry, Guid, Json, ReadonlyNumbers, ReportSink, Sources } from "./types.ts";
+import { Parts, parseParts, parseTransform, transformProblem, type CellColumn, type PartItem } from "./parts.ts";
+import type { Changes, Command, Geometry, Guid, Json, PartsView, ReadonlyNumbers, ReportSink, Sources, Transform } from "./types.ts";
 
 export const CONTRACT = 7;
 
@@ -30,6 +31,8 @@ export interface Asset {
   readonly geometry: Geometry | null;
   readonly blob: { readonly format: string; readonly bytes: Uint8Array } | null;
   readonly embedded: { readonly format: string; readonly state: "folded" | "unfolding" | "unfolded" } | null;
+  /** 这个定义的孩子的行号，按先后；没有 = 空的；文件里的 parts 认不出 = "unreadable"（那时它是一个普通 property）。 */
+  readonly parts: ReadonlyNumbers | "unreadable";
 }
 export interface HistoryEntry { readonly commands: readonly Command[]; readonly etag: string; readonly at: string }
 export interface WorkpieceOptions {
@@ -70,6 +73,7 @@ class Core {
   readonly attrs: Attributes;
   readonly blobs: Blobs;
   readonly emb: Embedded;
+  readonly parts: Parts;
   readonly sources: Sources;
   readonly cap: number;
   manifest: { conventions: Json; writtenBy: Json } = { conventions: {}, writtenBy: "" };
@@ -89,6 +93,7 @@ class Core {
     this.attrs = new Attributes(this.doc);
     this.blobs = new Blobs(this.doc);
     this.emb = new Embedded(this.doc, o.embedded ?? []);
+    this.parts = new Parts(this.doc);
     this.emb.onRefsDropped = () => queueMicrotask(() => this.settle());
     this.sources = o.sources;
     this.cap = o.cap ?? 8;
@@ -106,19 +111,20 @@ class Core {
       geometry: this.attrs.view(guid),
       blob: b ? Object.freeze({ format: b.format, bytes: b.bytes }) : null,
       embedded: s ? Object.freeze({ format: s.format, state: s.state }) : null,
+      parts: props.some(([k]) => k === "parts") ? "unreadable" as const : this.parts.rowsOf(guid),
     });
   }
 
   /** 第二刀 2.1：问一次每一样数据，收成一份清单。docCh = 撤销库这一次发布（或者开着的这一段）的清单，几何那一样照它报。 */
   collect(why: Changes["why"], docCh: DocChanges | null): { changes: Changes; touched: Guid[] } {
     const col = new Collector();
-    this.attrs.docChanges = docCh;
+    this.attrs.docChanges = docCh; this.parts.docChanges = docCh;
     try { for (const comp of this.components()) comp.report(col); }
-    finally { this.attrs.docChanges = null; }
+    finally { this.attrs.docChanges = null; this.parts.docChanges = null; }
     const alive = (g: Guid) => this.meta.has(g);
     return { changes: col.changes(why, alive), touched: col.touched(alive) };
   }
-  components(): readonly { report(out: ReportSink): void }[] { return [this.meta, this.props, this.attrs, this.blobs, this.emb]; }
+  components(): readonly { report(out: ReportSink): void }[] { return [this.meta, this.props, this.attrs, this.blobs, this.emb, this.parts]; }
   /** 发一份清单：问上报 → 清掉翻过的记账 → 叫听的。 */
   publish(why: Changes["why"], docCh: DocChanges | null): Changes {
     const { changes } = this.collect(why, docCh);
@@ -126,7 +132,7 @@ class Core {
     for (const cb of [...this.listeners]) cb(changes);
     return changes;
   }
-  clearFlips(): void { this.meta.lastFlip = []; this.props.lastFlip = []; this.attrs.notes.lastFlip = []; this.blobs.lastFlip = []; this.emb.lastFlip = []; }
+  clearFlips(): void { this.meta.lastFlip = []; this.props.lastFlip = []; this.attrs.notes.lastFlip = []; this.blobs.lastFlip = []; this.emb.lastFlip = []; this.parts.lists.lastFlip = []; }
 
   flip(dir: "undo" | "redo"): Changes | null {
     if (this.step) throw new Error(`${dir}: a step is open; commit or cancel it first`);
@@ -183,7 +189,7 @@ class StepImpl {
     if (!TYPES[type]) throw new Error(`addAsset: unknown type ${type}`);
     const gp = guidProblem(guid); if (gp) throw new Error(`addAsset: ${gp}`);
     if (c.meta.has(guid)) throw new Error(`addAsset: ${guid} already exists`);
-    for (const [k, v] of Object.entries(properties)) { const p = propertyProblem(k, v); if (p) throw new Error(`addAsset: ${p}`); }
+    for (const [k, v] of Object.entries(properties)) { const p = k === "parts" ? PARTS_NOT_A_PROPERTY : propertyProblem(k, v); if (p) throw new Error(`addAsset: ${p}`); }
     c.meta.write(this.#ds, guid, Object.freeze({ type, etag: null, timestamp: null, imported: null }));
     c.props.write(this.#ds, guid, Properties.list(Object.entries(properties)));
   }
@@ -195,9 +201,11 @@ class StepImpl {
     c.attrs.removeAll(this.#ds, guid);
     if (c.blobs.has(guid)) c.blobs.write(this.#ds, guid, undefined);
     c.emb.remove(this.#ds, guid);
+    c.parts.removeOwner(this.#ds, guid);
   }
   setProperty(guid: Guid, name: string, value: Json | undefined): void {
     this.#row("setProperty", guid);
+    if (name === "parts" && !(value === undefined && arguments.length >= 3 && this.#unreadableParts(guid))) throw new Error(`setProperty: ${this.#unreadableParts(guid) ? "an unreadable parts can only be removed whole (value undefined)" : PARTS_NOT_A_PROPERTY}`);
     if (value !== undefined || arguments.length < 3) { const p = propertyProblem(name, value); if (p) throw new Error(`setProperty: ${p}`); }
     else { const p = propertyNameProblem(name); if (p) throw new Error(`setProperty: ${p}`); }
     const c = this.#core;
@@ -227,6 +235,47 @@ class StepImpl {
     const inner = c.emb.innerFor(this.#ds, guid, this.#command.name);
     c.emb.get(guid)!.used = ++c.clock;
     return inner;
+  }
+
+  // —— 部件（第二刀施工单 3.5）：查都在这里做完，parts.ts 只写 ——
+  #unreadableParts(guid: Guid): boolean { return (this.#core.props.get(guid) ?? []).some(([k]) => k === "parts"); }
+  #owner(what: string, guid: Guid): void {
+    this.#row(what, guid);
+    if (this.#unreadableParts(guid)) throw new Error(`${what}: ${guid} has a parts this program cannot read, so it has no parts; remove it first (setProperty(${guid}, "parts", undefined))`);
+  }
+  addPart(owner: Guid, part: { guid: Guid; of: Guid; transform?: Transform; override?: Readonly<Record<string, Json>>; extra?: Readonly<Record<string, Json>> }, before?: Guid): number {
+    this.#owner("addPart", owner);
+    if (!part || typeof part !== "object") throw new Error("addPart: a part is { guid, of, transform?, override?, extra? }");
+    const p = guidProblem(part.guid) ?? guidProblem(part.of) ?? transformProblem(part.transform) ?? recordProblem(part.override, "override", ["transform"]) ?? recordProblem(part.extra, "extra", ["guid", "of", "override"]);
+    if (p) throw new Error(`addPart: ${p}`);
+    return this.#core.parts.add(this.#ds, owner, {
+      guid: part.guid, of: part.of, ...(part.transform ? { transform: parseTransform(part.transform as Json)! } : {}),
+      override: pairs(part.override), extra: pairs(part.extra),
+    }, before);
+  }
+  removePart(owner: Guid, part: Guid): void { this.#owner("removePart", owner); this.#core.parts.remove(this.#ds, owner, part); }
+  /** 换一张孩子列表，或者同一张里换先后；GUID 不换。 */
+  movePart(owner: Guid, part: Guid, to: Guid, before?: Guid): void {
+    this.#owner("movePart", owner); this.#owner("movePart", to);
+    this.#core.parts.move(this.#ds, owner, part, to, before);
+  }
+  setPartOf(owner: Guid, part: Guid, of: Guid): void {
+    this.#owner("setPartOf", owner);
+    const p = guidProblem(of); if (p) throw new Error(`setPartOf: ${p}`);
+    this.#core.parts.setOf(this.#ds, owner, part, of);
+  }
+  /** null = 改成没写。 */
+  setPartCells(column: CellColumn, rows: ArrayLike<number>, values: ArrayLike<number> | null): void {
+    this.#live("setPartCells");
+    if (!["position", "rotation_axis", "rotation_angle", "scale"].includes(column)) throw new Error(`setPartCells: ${String(column)} is not position / rotation_axis / rotation_angle / scale`);
+    this.#core.parts.setCells(this.#ds, column, rows, values);
+  }
+  /** 不给值 = 拿掉；name 不许是 transform。 */
+  setPartOverride(owner: Guid, part: Guid, name: string, value: Json | undefined): void {
+    this.#owner("setPartOverride", owner);
+    if (name === "transform") throw new Error("setPartOverride: transform goes through setPartCells");
+    if (value !== undefined) { const p = jsonValueProblem(value, `override ${name}`); if (p) throw new Error(`setPartOverride: ${p}`); }
+    this.#core.parts.setOverride(this.#ds, owner, part, name, value === undefined ? undefined : structuredClone(value));
   }
 
   rewind(): Changes {
@@ -273,13 +322,21 @@ class StepImpl {
   }
 }
 
+const PARTS_NOT_A_PROPERTY = "parts is not a property; change it with addPart / removePart / movePart / setPartOf / setPartCells / setPartOverride";
+function recordProblem(r: unknown, what: string, banned: readonly string[]): string | null {
+  if (r === undefined) return null;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return `${what} is an object`;
+  for (const [k, v] of Object.entries(r)) { if (banned.includes(k)) return `${what} cannot have the key ${k}`; const p = jsonValueProblem(v, `${what}.${k}`); if (p) return p; }
+  return null;
+}
+const pairs = (r: Readonly<Record<string, Json>> | undefined): [string, Json][] => Object.entries(structuredClone(r ?? {})) as [string, Json][];
 function propertyProblem(name: string, value: unknown): string | null {
   if (RESERVED.has(name)) return `${name} is not a property; it follows the step`;
   return propertyNameProblem(name) ?? jsonValueProblem(value, `property ${name}`);
 }
 
 /** 一步：十一个动作 + 退回、落定、取消。只能从 Workpiece.begin 拿到。 */
-export type Step = Pick<StepImpl, "addAsset" | "removeAsset" | "setProperty" | "addColumn" | "removeColumn" | "setNote" | "addRows" | "removeRows" | "setCells" | "touchCells" | "addGeometryKind" | "setBlob" | "inner" | "rewind" | "commit" | "cancel">;
+export type Step = Pick<StepImpl, "addAsset" | "removeAsset" | "setProperty" | "addColumn" | "removeColumn" | "setNote" | "addRows" | "removeRows" | "setCells" | "touchCells" | "addGeometryKind" | "setBlob" | "inner" | "addPart" | "removePart" | "movePart" | "setPartOf" | "setPartCells" | "setPartOverride" | "rewind" | "commit" | "cancel">;
 
 const CORE = new WeakMap<Workpiece, Core>();
 
@@ -290,6 +347,8 @@ export class Workpiece {
   }
   #c(): Core { return CORE.get(this)!; }
   asset(guid: Guid): Asset | undefined { return this.#c().asset(guid); }
+  /** 部件（3.4）。 */
+  get parts(): PartsView { return this.#c().parts; }
   *assets(): Iterable<Asset> { const c = this.#c(); for (const g of [...c.meta.keys()]) yield c.asset(g)!; }
   begin(command: Command): Step {
     const c = this.#c();
@@ -412,9 +471,15 @@ export function open(files: ReadonlyMap<string, Uint8Array>, drop: readonly stri
   if (left.length) throw new OpenRefusedError("open needs these dropped first", left);
   const c = new Core(opts);
   c.manifest = s.manifest!;
+  const owners: { owner: Guid; items: PartItem[] }[] = [];
   for (const a of s.assets) {
     c.meta.load(a.guid, Object.freeze({ type: a.type, etag: a.etag, timestamp: a.timestamp, imported: null }));
-    c.props.load(a.guid, Properties.list(a.props));
+    // 认得出的 parts 进部件那张表；认不出的整个原样留在 properties 里（3.2）
+    let props = a.props;
+    const pi = props.findIndex(([k]) => k === "parts");
+    const items = pi >= 0 ? parseParts(props[pi][1]) : null;
+    if (items) { owners.push({ owner: a.guid, items }); props = props.filter((_, i) => i !== pi); }
+    c.props.load(a.guid, Properties.list(props));
     if (a.geometry) c.attrs.load(a.guid, a.geometry.notes, a.geometry.kinds);
     if (a.content) {
       if (c.emb.handles(a.content.format)) { c.emb.load(a.guid, a.content.format, a.content.bytes.slice()); c.encoded.set(a.guid, a.etag); }
@@ -422,6 +487,7 @@ export function open(files: ReadonlyMap<string, Uint8Array>, drop: readonly stri
     }
     c.saved.set(a.guid, a.etag);
   }
+  c.parts.load(owners);
   return new Workpiece(c);
 }
 
@@ -446,7 +512,7 @@ export function freeze(wp: Workpiece, opts: { writtenBy?: string } = {}): Frozen
     const head: [string, Json][] = [];
     if (m.etag !== null) head.push(["_etag", m.etag]);
     if (m.timestamp !== null) head.push(["_timestamp", m.timestamp]);
-    const parts: [string, Uint8Array | Promise<Uint8Array>][] = [[folder + t.main, enc.encode(formatObject([...head, ...(c.props.get(g) ?? [])]))]];
+    const parts: [string, Uint8Array | Promise<Uint8Array>][] = [[folder + t.main, enc.encode(formatObject([...head, ...(c.props.get(g) ?? []), ...(c.parts.owns(g) ? [["parts", c.parts.items(g)] as [string, Json]] : [])]))]];
     const geo = c.attrs.view(g);
     if (geo) parts.push([folder + "geometry.safetensors", writeGeometry(geo)]);
     const b = c.blobs.get(g);

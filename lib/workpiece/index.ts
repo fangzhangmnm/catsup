@@ -1,5 +1,5 @@
 // lib/workpiece —— 对外的出口（签名 = ai-docs/20261119-workpiece-interface.md 第八节 + 第二刀施工单 ai-docs/20261120-knife2-workorder.md）。created 2026-11-19 by Claude Opus 5.5（Catsup小弟，刀一）· edited 2026-11-20（刀一之二；第二刀）
-export type { AssetChange, Changes, ColumnInfo, Command, Geometry, Guid, Json, ReadonlyNumbers, RefDelta, ReportSink, RowsChange, Sources } from "./types.ts";
+export type { AssetChange, Changes, ColumnInfo, Command, Geometry, Guid, Json, PartsView, ReadonlyNumbers, RefDelta, ReportSink, RowsChange, Sources, Transform } from "./types.ts";
 export type { Asset, Frozen, HistoryEntry, Problem, Step, WorkpieceOptions } from "./workpiece.ts";
 export { CONTRACT, OpenRefusedError, RuleRefusedError, Workpiece, encode, freeze, inspect, open } from "./workpiece.ts";
 export type { EmbeddedKind } from "./embedded.ts";

@@ -258,4 +258,123 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     wp.redo();
     eq(wp.asset(G.椅子)!.geometry!.kinds().includes("edge"), true);
   });
+
+  // ───────────── 第二段：部件 ─────────────
+  const partGuids = (wp: Workpiece, owner: string): string[] => { const a = wp.asset(owner)!.parts; return a === "unreadable" ? ["unreadable"] : Array.from({ length: a.length }, (_, i) => wp.parts.guid(a[i])); };
+  const sortKeys = (v: unknown): unknown => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys((v as Record<string, unknown>)[k])])) : v;
+
+  it("1 证件（部件那一半）：一步结束后六个动作都报错、什么都没动；setProperty(房子, parts) 拒；锁着时都拒", async () => {
+    const wp = openEx();
+    const before = await save(wp);
+    const s = wp.begin({ name: "x" }); s.commit();
+    const acts: [string, () => unknown][] = [
+      ["addPart", () => s.addPart(G.房子, { guid: "00000000-0000-4000-9000-0000000000aa", of: G.椅子 })],
+      ["removePart", () => s.removePart(G.房子, G.左)],
+      ["movePart", () => s.movePart(G.房子, G.左, G.椅子)],
+      ["setPartOf", () => s.setPartOf(G.房子, G.左, G.木头)],
+      ["setPartCells", () => s.setPartCells("position", [0], [1, 2, 3])],
+      ["setPartOverride", () => s.setPartOverride(G.房子, G.左, "name", "x")],
+    ];
+    for (const [n, fn] of acts) throws(fn, /step is over/, n);
+    for (const v of [[], undefined, { a: 1 }]) { const t = wp.begin({ name: "p" }); throws(() => t.setProperty(G.房子, "parts", v as never), /parts/, "setProperty parts"); t.cancel(); }
+    { const t = wp.begin({ name: "p" }); throws(() => t.addAsset("definitions", "00000000-0000-4000-8000-0000000000aa", { parts: [] }), /parts/, "addAsset with parts"); t.cancel(); }
+    wp.setLocked(true);
+    const t = wp.begin({ name: "locked" });
+    for (const [n, fn] of [
+      ["addPart", () => t.addPart(G.房子, { guid: "00000000-0000-4000-9000-0000000000aa", of: G.椅子 })],
+      ["removePart", () => t.removePart(G.房子, G.左)], ["movePart", () => t.movePart(G.房子, G.左, G.椅子)],
+      ["setPartOf", () => t.setPartOf(G.房子, G.左, G.木头)], ["setPartCells", () => t.setPartCells("position", [0], [1, 2, 3])],
+      ["setPartOverride", () => t.setPartOverride(G.房子, G.左, "name", "x")],
+    ] as [string, () => unknown][]) throws(fn, undefined, `locked ${n}`);
+    t.cancel(); wp.setLocked(false);
+    eq(sameFiles(await save(wp), before), null, "nothing changed");
+  });
+
+  it("2 来回：值和先后同手写；柜子的 parts 认不出原样带着；怪的 transform、note；右转 90；椅子 199；第二次存一个字节不差", async () => {
+    const files = example();
+    const wp = openEx(files);
+    eq(partGuids(wp, G.房子), [G.左, G.右, G.丢, G.怪]);
+    eq(wp.asset(G.柜子)!.parts, "unreadable"); eq(wp.asset(G.柜子)!.property("parts"), [{ guid: G.左, of: G.椅子 }]);
+    eq(wp.asset(G.房子)!.property("parts"), undefined, "a readable parts is not a property");
+    const r右 = wp.parts.rowOf(G.房子, G.右)!, r怪 = wp.parts.rowOf(G.房子, G.怪)!, r丢 = wp.parts.rowOf(G.房子, G.丢)!;
+    eq(wp.parts.column("rotation_angle")[r右], 90); eq(wp.parts.has("rotation")[r右], 1); eq(wp.parts.has("scale")[r右], 0);
+    eq(wp.parts.has("position")[r怪], 0, "an unreadable transform writes nothing into the columns");
+    eq(wp.parts.override(r怪, "transform"), { position: [0, 2, 0], pivot: [0, 0, 1] }); eq(wp.parts.extraNames(r怪), ["note"]);
+    eq(wp.parts.of(r丢), G.不存在); eq(wp.parts.overrideNames(r丢), []);
+    eq(arr(wp.parts.placedBy(G.椅子)), [wp.parts.rowOf(G.房子, G.左)!, r右, r怪]);
+    const once = await save(wp);
+    for (const [k, v] of files) {
+      if (!k.endsWith(".json")) continue;
+      const a = JSON.parse(dec.decode(v)), b = JSON.parse(dec.decode(once.get(k)!));
+      eq(sortKeys(b), sortKeys(a), `values of ${k}`);
+    }
+    const house = JSON.parse(dec.decode(once.get(sub(W + "definitions/<房子>/properties.json"))!));
+    eq(Object.keys(house), ["_etag", "_timestamp", "name", "scene", "parts"]);
+    eq(house.parts.map((p: { guid: string }) => p.guid), [G.左, G.右, G.丢, G.怪]);
+    eq(Object.keys(house.parts[0].override), ["transform", "name"]);
+    eq(Object.keys(house.parts[1].override), ["transform", "material_slots"]); eq(Object.keys(house.parts[1].override.transform), ["position", "rotation"]);
+    eq(house.parts[1].override.transform.rotation.angle, 90);
+    eq(Object.keys(house.parts[2]), ["guid", "of"], "no override written when there is none");
+    eq(Object.keys(house.parts[3]), ["guid", "of", "override", "note"]); eq(house.parts[3].override.transform, { position: [0, 2, 0], pivot: [0, 0, 1] });
+    eq(JSON.parse(dec.decode(once.get(sub(W + "definitions/<柜子>/properties.json"))!)).parts, [{ guid: G.左, of: G.椅子 }]);
+    eq(JSON.parse(dec.decode(once.get(sub(W + "definitions/<椅子>/properties.json"))!)).价格.元, 199);
+    eq(sameFiles(await save(openEx(once)), once), null, "second save is byte-identical");
+  });
+
+  it("3.2 认不出的 parts：没有孩子；部件动作拒、说原因；setProperty(…, parts, undefined) 整个拿掉之后就能加", () => {
+    const wp = openEx();
+    for (const [n, fn] of [
+      ["addPart", (s: Step) => s.addPart(G.柜子, { guid: "00000000-0000-4000-9000-0000000000aa", of: G.椅子 })],
+      ["removePart", (s: Step) => s.removePart(G.柜子, G.左)],
+      ["move into it", (s: Step) => s.movePart(G.房子, G.左, G.柜子)],
+    ] as [string, (s: Step) => void][]) { const s = wp.begin({ name: n }); throws(() => fn(s), /cannot read/, n); s.cancel(); }
+    const c = edit(wp, "drop it", (s) => { s.setProperty(G.柜子, "parts", undefined); s.addPart(G.柜子, { guid: G.左, of: G.椅子, transform: { position: [1, 2, 3] } }); });
+    eq(c.changed.get(G.柜子)!.properties, ["parts"]); eq(c.changed.get(G.柜子)!.parts, true);
+    eq(partGuids(wp, G.柜子), [G.左], "the same part GUID can live in two lists");
+    eq(c.refs.filter((r) => r.from === G.柜子).map((r) => `${r.kind}${r.delta}`), ["place1"]);
+  });
+
+  it("12 部件的戳和先后：改一个部件换它所在的定义；挪到别的列表两个都换；删中间的再撤销先后照旧", () => {
+    const wp = openEx();
+    const etags = () => Object.fromEntries([...wp.assets()].map((a) => [a.guid, a.etag]));
+    const e0 = etags();
+    const c1 = edit(wp, "move left", (s) => s.setPartCells("position", [wp.parts.rowOf(G.房子, G.左)!], [5, 0, 0]));
+    const e1 = etags();
+    eq(Object.keys(e1).filter((g) => e1[g] !== e0[g]), [G.房子]);
+    eq([...c1.changed.keys()], [G.房子]); eq(c1.changed.get(G.房子)!.parts, true); eq(c1.changed.get(G.房子)!.properties, []);
+    eq(c1.parts!.columns, ["position"]); eq(c1.refs, [], "moving it does not change who points at whom");
+    const c2 = edit(wp, "over", (s) => s.movePart(G.房子, G.右, G.椅子));
+    const e2 = etags();
+    eq(Object.keys(e2).filter((g) => e2[g] !== e1[g]).sort(), [G.房子, G.椅子].sort());
+    eq(partGuids(wp, G.椅子), [G.右]); eq(partGuids(wp, G.房子), [G.左, G.丢, G.怪]);
+    eq(c2.refs.map((r) => `${r.from === G.房子 ? "房" : "椅"}>${r.to === G.椅子 ? "椅" : "漆"}:${r.kind}${r.delta}`).sort(), ["房>椅:place-1", "房>漆:mention-1", "椅>椅:place1", "椅>漆:mention1"]);
+    wp.undo();
+    edit(wp, "drop middle", (s) => s.removePart(G.房子, G.右));
+    eq(partGuids(wp, G.房子), [G.左, G.丢, G.怪]);
+    const u = wp.undo()!;
+    eq(partGuids(wp, G.房子), [G.左, G.右, G.丢, G.怪], "order comes back");
+    eq(u.changed.get(G.房子)!.parts, true); eq(arr(u.parts!.added).length, 1);
+    edit(wp, "reorder", (s) => s.movePart(G.房子, G.怪, G.房子, G.左));
+    eq(partGuids(wp, G.房子), [G.怪, G.左, G.右, G.丢]);
+    edit(wp, "add", (s) => s.addPart(G.房子, { guid: "00000000-0000-4000-9000-0000000000aa", of: G.柜子, override: { name: "柜" }, extra: { 说明: [1] } }, G.右));
+    eq(partGuids(wp, G.房子), [G.怪, G.左, "00000000-0000-4000-9000-0000000000aa", G.右, G.丢]);
+    for (const [n, fn] of [
+      ["same GUID twice in one list", (s: Step) => s.addPart(G.房子, { guid: G.左, of: G.椅子 })],
+      ["move onto a list that has it", (s: Step) => { s.setProperty(G.柜子, "parts", undefined); s.addPart(G.柜子, { guid: G.左, of: G.椅子 }); s.movePart(G.房子, G.左, G.柜子); }],
+      ["transform through override", (s: Step) => s.setPartOverride(G.房子, G.左, "transform", {})],
+      ["bad transform", (s: Step) => s.addPart(G.房子, { guid: "00000000-0000-4000-9000-0000000000bb", of: G.椅子, transform: { position: [1, 2] } as never })],
+      ["cells of an unreadable transform", (s: Step) => s.setPartCells("position", [wp.parts.rowOf(G.房子, G.怪)!], [0, 0, 0])],
+      ["before a part not in the list", (s: Step) => s.addPart(G.房子, { guid: "00000000-0000-4000-9000-0000000000bb", of: G.椅子 }, G.不存在)],
+    ] as [string, (s: Step) => void][]) { const s = wp.begin({ name: n }); throws(() => fn(s), undefined, n); s.cancel(); }
+  });
+
+  it("removeAsset：拿掉它自己那张孩子列表；别人摆着它的部件不动、变成找不到；撤销都回来", async () => {
+    const wp = openEx();
+    const before = await save(wp);
+    const c = edit(wp, "rm", (s) => { s.removeAsset(G.房子); s.removeAsset(G.椅子); });
+    eq(c.removed.slice().sort(), [G.房子, G.椅子].sort());
+    eq(wp.parts.rowsOf(G.房子).length, 0); eq(wp.asset(G.柜子)!.property("parts"), [{ guid: G.左, of: G.椅子 }]);
+    wp.undo();
+    eq(sameFiles(await save(wp), before), null);
+  });
 });

@@ -60,3 +60,22 @@ export interface ReportSink {
   /** 谁多指了谁一次、少指了谁一次。 */
   ref(from: Guid, to: Guid, kind: string, delta: 1 | -1): void;
 }
+
+/** 部件（第二刀施工单 3.4）：wp.parts。所有定义的孩子在一张表里，一行一个部件；owner、of 栏存句柄（带 GUID 那张表的行号）。 */
+export interface PartsView {
+  rows(): number; alive(row: number): boolean;
+  guid(row: number): Guid; owner(row: number): Guid; of(row: number): Guid;
+  rowOf(owner: Guid, part: Guid): number | undefined;
+  /** 这个定义的孩子，按先后。 */
+  rowsOf(owner: Guid): ReadonlyNumbers;
+  /** 摆着它的那些行。 */
+  placedBy(of: Guid): ReadonlyNumbers;
+  /** 整栏，真的那一条；owner、of 是句柄。 */
+  column(name: "owner" | "of" | "position" | "rotation_axis" | "rotation_angle" | "scale"): ReadonlyNumbers;
+  has(name: "position" | "rotation" | "scale"): ReadonlyNumbers;
+  override(row: number, name: string): Json | undefined; overrideNames(row: number): readonly string[];
+  /** 这一项里不认识的键。 */
+  extra(row: number, name: string): Json | undefined; extraNames(row: number): readonly string[];
+  handle(guid: Guid): number | undefined; guidOf(handle: number): Guid;
+}
+export type Transform = { position?: [number, number, number]; rotation?: { axis: [number, number, number]; angle: number }; scale?: [number, number, number] };
