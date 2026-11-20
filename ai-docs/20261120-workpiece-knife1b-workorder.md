@@ -151,3 +151,49 @@ workpiece/textures/PAINT_B/texture.json
 ## 施工记录
 
 （小弟写在下面。）
+
+### 刀一之二（2026-11-20 00:58–01:25，Claude Opus 5.5 / Catsup小弟）
+
+**开头两件事**
+- 画画内核的 PaintingWorkpiece 在没有显卡的测试里立得起来：内核自己的 node 测试就是拿 UndoStack / HostedSteps 构造它的；这一刀的测试用的就是真的 PaintingWorkpiece（摊开 = `new` + `load`，加层、选区、`exportData` 都在 node 里跑）。
+- 三维仓里的内核拷贝和画画仓现在那份是同一版：画画仓 HEAD 2300f59（v0.14.89）= `KERNEL-MANIFEST.json` 记的来源，184 个文件的哈希全对，没有缺的。只看只报，没动。
+
+**三段**：骨架做完、进门和存盘做完、嵌着的做完。**没有每段提交一次**：三段在同一个提交 3dc152f5 里（五个容器要一起立，工件这一层是一份，中间没有能单独跑绿的点）——照实报，这一条没照施工单做。
+
+**第六节七条**（`test/workpiece.test.ts`，第 7 条拆成两个，8 个全过）：1 凭证 过 · 2 戳 过 · 3 三处耦合 过 · 4 存盘 过 · 5 打开 过 · 6 随机 100 步 过（十一样每样至少一次，前 11 步每样各来一次再随机；改了又改回原样、没留 history 的那几步核对过存出来不变）· 7 嵌着的工件 过。
+
+**提交**：3dc152f5（代码 + 测试）、本段施工记录另一个提交。**全套**跑了一次：3248 过、1 红——红的是旧守卫「lib 里不出现 component」（下面第 3 条）；改了守卫之后只重跑了这两个文件（23 过），全套没再跑。
+
+**和定义不一样的地方**（定义 / 签名说 → 我做的 → 为什么）
+1. 签名 `EmbeddedKind.unfold(bytes)` → 多一个参数 `undo`（StepSink）→ 内核工件的步要交给外层，构造时就得给它去处（内核的 HostedSteps）。
+2. 签名的 `EmbeddedKind` 没有判「只改看法」的口 → 多一个可选的 `viewOnly(inner, step)` → 内核的组件登记只有 `{undo:"recorded"}`，不带「内容 / 看法」的标记，工件这层判不出选区那一步，只能问这一种工件。
+3. 旧守卫（总账 1.167）「lib 里不出现 component」 → 守卫只多放行定义第五稿第〇节定下、不翻译的 `WorkpieceComponent` 这一个词；五个类名不带 Component（Meta / Properties / Attributes / Blobs / Embedded）→ 定义和守卫冲突，照定义；**改的是守卫，请统筹看**。
+4. 签名 `touchCells` 交回数组 → 交回令牌库的 TouchView（`rows` / `width` / `data`）→ 令牌库的面就是这个，直接给数组会丢掉「只许写声明的行、过期就失效」那道检查。
+5. 签名的 Geometry → 多一个 `has(kind, column)`（可选列的有没有）→ 不给就读不到 `.has`，存盘和压紧没法测。
+6. 签名 `freeze(wp)` → 多一个可选的 `{ writtenBy }` → manifest 的 `written_by` 要有人填；不给 = 照读进来的带着。
+7. `imported` 一律是 null → 副本的细节归第五刀，这一刀不碰。
+
+**定义没写到、照什么读法做的**
+- 一步只铸一对戳和时刻，这一步碰到的 asset 都用同一对；改了又改回原样 = 没碰，不换戳、不进 history。
+- 只改看法的里面那一步（选区）：不换戳；照样进 history，条目的 etag / at 是空串。
+- 戳和时刻住在元里；JSON 里写在最前面（`_etag`、`_timestamp`）；文件里没写的，内存里是 null，存出去也不写。
+- JSON 写法：两格缩进，一个值连着缩进、键、逗号放得进 160 个 UTF-16 码元就写一行，否则一项一行；数用 JS 最短写法；没有结尾换行。manifest 紧凑写一行。
+- blob 还是 embedded：看这个格式有没有登记 EmbeddedKind。内容文件名：textures = `image.<格式>`，audio = `audio.<格式>`，texts = `text.<格式>`；imports 的主文件叫 `import.json`。
+- 进门：同一个 GUID 两个文件夹 = 不开；文件夹里主文件缺 / 不是 JSON / `_etag`、`_timestamp` 不是字符串 / 几何读不懂 / 几何指着不在的行 = 整个文件夹能丢；不认识的文件、不认识的类型文件夹、不在 `workpiece/<类型>/<GUID>/<文件>` 形状里的 = 那个文件能丢。指着不在的 asset 的 ref 不查（HOUSE → NOWHERE 照常开）。
+- 规矩拒了 = 抛 RuleRefusedError，这一步还开着。有一步开着时 `freeze` = 抛。
+- 摊开时内核 `load` 自己那一步扔掉（等于内核装载完清栈）。
+- need list 以外最多留 cap 份摊开着（默认 8）；超了挑最久没用的：从最老的步挤起，挤到它不再被 history 用着再折回。折回时编不编看戳：手上那份字节对应的戳 = 现在的戳就不编。
+- 一份嵌着的工件在这一步里开着令牌时，同一步里删它 = 抛（另开一步删）。
+- `isDirty` = 有 asset 的戳和上次存盘时不一样，或者加了、删了；`encode` 成功才算存过。
+
+**看见没修的洞**
+- 上限挤 history 的时候，被挤掉的步里别的 asset 的改动也一起撤不回了；要不要先问，定义没说。
+- 记录的字节数按 JSON 长度估（Keyed），不准；配额挤步按这个数。
+- 读进来的数不查 NaN、不查行数大得离谱；几何只读 F64 / I32 / U8 三种，别的当这个文件夹坏了。
+- 「fold 调的那一下就定样子」靠 EmbeddedKind 自己守，工件这一层查不了。
+- 测试里的 ora 编码是确定的 JSON，不是真的 ora；接真的 ora 读写归以后。
+- 摊开到一半（unfolding）时用户的各种动作只测了「没摊开 = 报错」这一条。
+
+**想加特殊处理的地方**：没有。
+
+**另外**：`lib/asset-pack`、`lib/asset-graph` 除了它们自己的测试没人用，照施工单删了（连同 `test/asset-pack.test.ts`）；刀一的 `lib/workpiece/props.ts` 拆进 meta 和 properties。`lib/undo-tables` 只加了 `Timeline.steps()` / `dropOldest()` 两个接口和改名，没动第一次碰的那套逻辑。
