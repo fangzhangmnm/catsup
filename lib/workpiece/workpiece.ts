@@ -19,6 +19,7 @@ import { deepFreeze } from "./keyed.ts";
 import { Collector, geometryNoteProblem, guidProblem, jsonValueProblem, propertyNameProblem } from "./report.ts";
 import { Parts, parseParts, parseTransform, transformProblem, type CellColumn, type PartItem } from "./parts.ts";
 import type { Changes, Command, Geometry, Guid, Json, PartsView, ReadonlyNumbers, ReportSink, Sources, Transform } from "./types.ts";
+import { RefsGraph, type RefsView } from "./refs.ts";
 
 export const CONTRACT = 7;
 
@@ -63,6 +64,7 @@ export class OpenRefusedError extends Error {
 }
 
 const RESERVED = new Set(["_etag", "_timestamp"]);
+const REPOINT = Symbol("repoint");
 
 // ───────────── 里面：工件这一层的东西都在 Core 上，对外只露 Workpiece 和 Step ─────────────
 
@@ -85,6 +87,7 @@ class Core {
   need = new Set<string>();
   clock = 0;
   listeners = new Set<(c: Changes) => void>();
+  graph: RefsGraph | null = null;
 
   constructor(o: WorkpieceOptions) {
     this.doc = new Doc({ devChecks: !!o.devChecks, quotaBytes: o.quotaBytes, onTokenLeak: () => {} });
@@ -115,6 +118,15 @@ class Core {
     });
   }
 
+  /** 这个 GUID 在每一样数据里指着谁（4.1；元、attributes、blobs、embedded 没有）。 */
+  refsOf(g: Guid, out: (to: Guid, kind: string) => void): void { this.props.refs(g, out); this.parts.refs(g, out); }
+  /** 依赖图读之前先补齐（2.3 第 2 条）。 */
+  refs(): RefsGraph {
+    const gr = this.graph!;
+    if (this.step) gr.mark(this.collect("open", this.doc.openChanges()).changes);
+    gr.sync();
+    return gr;
+  }
   /** 第二刀 2.1：问一次每一样数据，收成一份清单。docCh = 撤销库这一次发布（或者开着的这一段）的清单，几何那一样照它报。 */
   collect(why: Changes["why"], docCh: DocChanges | null): { changes: Changes; touched: Guid[] } {
     const col = new Collector();
@@ -175,6 +187,7 @@ class Core {
 }
 
 class StepImpl {
+  static core(s: StepImpl): Core { return s.#core; }
   readonly #core: Core;
   readonly #ds: DocStep;
   readonly #command: Command;
@@ -210,6 +223,32 @@ class StepImpl {
     else { const p = propertyNameProblem(name); if (p) throw new Error(`setProperty: ${p}`); }
     const c = this.#core;
     c.props.write(this.#ds, guid, Properties.with(c.props.get(guid) ?? [], name, value === undefined ? undefined : deepFreeze(structuredClone(value))));
+  }
+  /** 加一个同类的 asset，每一样数据把 from 的东西抄给 to（4.2）：只抄一层；部件的 GUID 照抄；元不抄（戳落定时铸）。 */
+  copyAsset(from: Guid, to: Guid): void {
+    const m = this.#row("copyAsset", from), c = this.#core;
+    const gp = guidProblem(to); if (gp) throw new Error(`copyAsset: ${gp}`);
+    if (c.meta.has(to)) throw new Error(`copyAsset: ${to} already exists`);
+    const s = c.emb.get(from);
+    if (s && (s.token || (s.state === "unfolded" && c.encoded.get(from) !== m.etag))) throw new Error(`copyAsset: ${from} is unfolded and changed, so the bytes in hand are old; it can be copied once it is folded back`);
+    c.meta.write(this.#ds, to, Object.freeze({ type: m.type, etag: null, timestamp: null, imported: null }));
+    c.props.copy(this.#ds, from, to);
+    c.attrs.copy(this.#ds, from, to);
+    const b = c.blobs.get(from); if (b) c.blobs.write(this.#ds, to, b);
+    if (s) c.emb.copy(this.#ds, from, to);
+    c.parts.copy(this.#ds, from, to);
+  }
+  /** repoint() 用（4.2）：照依赖图找出指着表里旧 GUID 的 asset，只改这些（within 之内）。 */
+  [REPOINT](map: ReadonlyMap<Guid, Guid>, within?: Iterable<Guid>): void {
+    const c = this.#live("repoint");
+    for (const [a, b] of map) { const p = guidProblem(a) ?? guidProblem(b); if (p) throw new Error(`repoint: ${p}`); }
+    const w = within ? new Set(within) : null, gr = c.refs(), who = new Set<Guid>();
+    for (const old of map.keys()) for (const e of gr.to(old)) who.add(e.from);
+    for (const g of who) {
+      if ((w && !w.has(g)) || !c.meta.has(g)) continue;
+      c.props.repoint(this.#ds, g, map);
+      c.parts.repoint(this.#ds, g, map);
+    }
   }
   addColumn(guid: Guid, kind: string, column: NewColumn): void { this.#row("addColumn", guid); this.#core.attrs.addColumn(this.#ds, guid, kind, column); }
   removeColumn(guid: Guid, kind: string, name: string): void { this.#row("removeColumn", guid); this.#core.attrs.removeColumn(this.#ds, guid, kind, name); }
@@ -330,13 +369,14 @@ function recordProblem(r: unknown, what: string, banned: readonly string[]): str
   return null;
 }
 const pairs = (r: Readonly<Record<string, Json>> | undefined): [string, Json][] => Object.entries(structuredClone(r ?? {})) as [string, Json][];
+const stepCore = (s: StepImpl): Core => StepImpl.core(s);
 function propertyProblem(name: string, value: unknown): string | null {
   if (RESERVED.has(name)) return `${name} is not a property; it follows the step`;
   return propertyNameProblem(name) ?? jsonValueProblem(value, `property ${name}`);
 }
 
 /** 一步：十一个动作 + 退回、落定、取消。只能从 Workpiece.begin 拿到。 */
-export type Step = Pick<StepImpl, "addAsset" | "removeAsset" | "setProperty" | "addColumn" | "removeColumn" | "setNote" | "addRows" | "removeRows" | "setCells" | "touchCells" | "addGeometryKind" | "setBlob" | "inner" | "addPart" | "removePart" | "movePart" | "setPartOf" | "setPartCells" | "setPartOverride" | "rewind" | "commit" | "cancel">;
+export type Step = Pick<StepImpl, "addAsset" | "removeAsset" | "setProperty" | "addColumn" | "removeColumn" | "setNote" | "addRows" | "removeRows" | "setCells" | "touchCells" | "addGeometryKind" | "setBlob" | "inner" | "addPart" | "removePart" | "movePart" | "setPartOf" | "setPartCells" | "setPartOverride" | "copyAsset" | "rewind" | "commit" | "cancel">;
 
 const CORE = new WeakMap<Workpiece, Core>();
 
@@ -347,6 +387,11 @@ export class Workpiece {
   }
   #c(): Core { return CORE.get(this)!; }
   asset(guid: Guid): Asset | undefined { return this.#c().asset(guid); }
+  /** 依赖图（4.1）。 */
+  get refs(): RefsView {
+    const c = this.#c();
+    return { from: (g) => c.refs().from(g), to: (g) => c.refs().to(g), uses: (g) => c.refs().uses(g) };
+  }
   /** 部件（3.4）。 */
   get parts(): PartsView { return this.#c().parts; }
   *assets(): Iterable<Asset> { const c = this.#c(); for (const g of [...c.meta.keys()]) yield c.asset(g)!; }
@@ -488,7 +533,31 @@ export function open(files: ReadonlyMap<string, Uint8Array>, drop: readonly stri
     c.saved.set(a.guid, a.etag);
   }
   c.parts.load(owners);
+  const gr = c.graph = new RefsGraph(() => c.meta.keys(), (g, out) => c.refsOf(g, out));
+  c.listeners.add((ch) => gr.mark(ch));
   return new Workpiece(c);
+}
+
+// ───────────── 拼出来的动作（4.2）：只用一步上的动词 ─────────────
+
+/** 照表整批改指；within = 只改这几个 asset 身上的。找不到的、不在表里的原样。 */
+export function repoint(wp: Workpiece, step: Step, map: ReadonlyMap<Guid, Guid>, within?: Iterable<Guid>): void {
+  if (!(step instanceof StepImpl) || CORE.get(wp) !== stepCore(step)) throw new Error("repoint: the step is not this workpiece's");
+  step[REPOINT](map, within);
+}
+/** 抄一组（旧 → 新），它们之间的引用改指新的，指着外面的不动。 */
+export function duplicate(wp: Workpiece, step: Step, pairs: ReadonlyMap<Guid, Guid>): void {
+  for (const [a, b] of pairs) step.copyAsset(a, b);
+  repoint(wp, step, pairs, pairs.values());
+}
+/** 这几个部件摆的得是同一个；抄它一份，只让这几个部件改指新的。 */
+export function makeUnique(wp: Workpiece, step: Step, owner: Guid, parts: readonly Guid[], to: Guid): void {
+  if (!parts.length) throw new Error("makeUnique: no parts given");
+  const ofs = new Set<Guid>();
+  for (const p of parts) { const r = wp.parts.rowOf(owner, p); if (r === undefined) throw new Error(`makeUnique: ${owner} has no part ${p}`); ofs.add(wp.parts.of(r)); }
+  if (ofs.size !== 1) throw new Error("makeUnique: the parts place different things");
+  step.copyAsset([...ofs][0], to);
+  for (const p of parts) step.setPartOf(owner, p, to);
 }
 
 // ───────────── 存盘：先钉（同步），再编（可以等）。从内存写，写法定死，不铸东西 ─────────────

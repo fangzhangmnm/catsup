@@ -77,6 +77,16 @@ export class Embedded implements WorkpieceComponent {
     this._m.delete(guid);
   }
 
+  /** 抄一份（第二刀 4.2）：新的一格拿着同一份字节（收着的状态）。调的人先查过「手上的字节不旧」。 */
+  copy(step: DocStep, from: string, to: string): void {
+    const s = this._m.get(from);
+    if (!s) return;
+    this._doc.containerWrite(step, this, `embedded ${to}`);
+    if (!this._old.has(to)) this._old.set(to, this._m.get(to));
+    const n = new Slot(to, s.format, new Uint8Array(0));
+    n.bytes = s.bytes;
+    this._m.set(to, n);
+  }
   /** 外层一步里要改里面：开里面的令牌（一步里同一份只开一次）。 */
   innerFor(step: DocStep, guid: string, label: string): KernelWorkpiece {
     const s = this._m.get(guid);

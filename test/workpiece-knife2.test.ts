@@ -2,7 +2,7 @@
 // created 2026-11-20 by Claude Opus 5.5（Catsup小弟，第二刀）。只用施工单签名里的面。例子文件照抄第七节（椅子那个 JSON 的怪写法原样，第二、三行开头是 TAB）。
 import { describe, it, eq as eq0, assert } from "./runner.mjs";
 import { writeSafetensors, readSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
-import { encode, follow, freeze, inspect, open, type Changes, type Listener, type Step, type Workpiece } from "../lib/workpiece/index.ts";
+import { duplicate, encode, follow, freeze, inspect, makeUnique, open, repoint, type Changes, type Json, type Listener, type Step, type Workpiece } from "../lib/workpiece/index.ts";
 
 const eq = (a: unknown, b: unknown, m?: string): void => eq0(JSON.stringify(a), JSON.stringify(b), m);
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -376,5 +376,191 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     eq(wp.parts.rowsOf(G.房子).length, 0); eq(wp.asset(G.柜子)!.property("parts"), [{ guid: G.左, of: G.椅子 }]);
     wp.undo();
     eq(sameFiles(await save(wp), before), null);
+  });
+
+  // ───────────── 第三段：依赖图和拼出来的动作 ─────────────
+  // 更笨的办法：只用读的那一面，从每个 asset 的 property 和部件现数（JSON 引用 = 恰好一个键 ref、值是文字）
+  const isRef = (v: unknown): v is { ref: string } => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 1 && typeof (v as { ref?: unknown }).ref === "string";
+  const walk = (v: unknown, out: (to: string) => void): void => { if (!v || typeof v !== "object") return; if (isRef(v)) { out(v.ref); return; } for (const x of Object.values(v)) walk(x, out); };
+  function dumb(wp: Workpiece): Map<string, number> {
+    const m = new Map<string, number>(), add = (k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+    for (const a of wp.assets()) {
+      for (const n of a.propertyNames()) walk(a.property(n), (to) => add(`${a.guid}>${to}:mention`));
+      if (a.parts === "unreadable") continue;
+      for (let i = 0; i < a.parts.length; i++) {
+        const r = a.parts[i];
+        add(`${a.guid}>${wp.parts.of(r)}:place`);
+        for (const n of wp.parts.overrideNames(r)) walk(wp.parts.override(r, n), (to) => add(`${a.guid}>${to}:mention`));
+        for (const n of wp.parts.extraNames(r)) walk(wp.parts.extra(r, n), (to) => add(`${a.guid}>${to}:mention`));
+      }
+    }
+    return m;
+  }
+  function graphOf(wp: Workpiece, guids: Iterable<string>): Map<string, number> {
+    const m = new Map<string, number>();
+    for (const g of guids) for (const e of wp.refs.from(g)) m.set(`${e.from}>${e.to}:${e.kind}`, e.count);
+    return m;
+  }
+  const sorted = (m: Map<string, number>) => [...m].sort();
+  function checkGraph(wp: Workpiece, msg: string): void {
+    const d = dumb(wp), gs = new Set([...wp.assets()].map((a) => a.guid));
+    eq(sorted(graphOf(wp, gs)), sorted(d), `from: ${msg}`);
+    const to = new Map<string, number>();
+    for (const g of new Set([...d.keys()].map((k) => k.split(">")[1].split(":")[0]))) for (const e of wp.refs.to(g)) if (gs.has(e.from)) to.set(`${e.from}>${e.to}:${e.kind}`, e.count);
+    eq(sorted(to), sorted(d), `to: ${msg}`);
+  }
+  function saveCount(files: ReadonlyMap<string, Uint8Array>): Map<string, number> {
+    const m = new Map<string, number>(), add = (k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+    for (const [k, v] of files) {
+      const g = /^workpiece\/[^/]+\/([^/]+)\/[^/]+\.json$/.exec(k)?.[1];
+      if (!g) continue;
+      const o = JSON.parse(dec.decode(v)) as Record<string, unknown>;
+      const parts = o.parts, readable = Array.isArray(parts) && parts.every((p) => p && typeof p === "object" && isRef((p as { of?: unknown }).of) && typeof (p as { guid?: unknown }).guid === "string" && /^[0-9a-f-]{36}$/.test((p as { guid: string }).guid) && /^[0-9a-f-]{36}$/.test(((p as { of: { ref: string } }).of).ref));
+      for (const [n, x] of Object.entries(o)) {
+        if (n.startsWith("_")) continue;
+        if (n === "parts" && readable) for (const p of parts as { of: { ref: string }; [k: string]: unknown }[]) { add(`${g}>${p.of.ref}:place`); for (const [pk, pv] of Object.entries(p)) if (pk !== "guid" && pk !== "of") walk(pv, (to) => add(`${g}>${to}:mention`)); }
+        else walk(x, (to) => add(`${g}>${to}:mention`));
+      }
+    }
+    return m;
+  }
+
+  it("13 uses：房子是第七节那六个；木头里有红漆、没有木头自己，不死循环", () => {
+    const wp = openEx();
+    eq([...wp.refs.uses(G.房子)].sort(), [G.椅子, G.红漆, G.不存在, G.木头, G.木纹, "not-a-guid"].sort());
+    eq([...wp.refs.uses(G.木头)].sort(), [G.木纹, G.红漆, "not-a-guid"].sort());
+    eq(wp.refs.from(G.房子).filter((e) => e.to === G.椅子 && e.kind === "place")[0].count, 3);
+    eq(wp.refs.to(G.木头).map((e) => `${e.from === G.椅子 ? "椅" : "漆"}:${e.kind}`).sort(), ["椅:mention", "漆:mention"]);
+    checkGraph(wp, "open");
+  });
+
+  it("10 整批改指：深处的、部件摆的、部件盖的都改；多一个键的、裸字符串的不改；within 之外不改；柜子认不出的不变", async () => {
+    const N1 = "00000000-0000-4000-8000-0000000000a1", N2 = "00000000-0000-4000-8000-0000000000a2";
+    const wp = openEx();
+    const before = await save(wp);
+    edit(wp, "within", (s) => repoint(wp, s, new Map([[G.红漆, N1]]), [G.房子]));
+    eq(JSON.stringify(wp.asset(G.木头)!.property("自定义")).includes(N1), false, "outside within untouched");
+    wp.undo();
+    edit(wp, "all", (s) => repoint(wp, s, new Map([[G.红漆, N1], [G.椅子, N2]])));
+    const wood = wp.asset(G.木头)!.property("自定义") as { 配套: { 深: { ref: string } }[]; 不是引用: { ref: string }; 也不是: string };
+    eq(wood.配套[0].深.ref, N1); eq(wood.不是引用.ref, G.红漆); eq(wood.也不是, G.红漆);
+    const r右 = wp.parts.rowOf(G.房子, G.右)!;
+    eq(wp.parts.of(r右), N2); eq((wp.parts.override(r右, "material_slots") as { material: { ref: string } }[])[0].material.ref, N1);
+    eq(wp.asset(G.柜子)!.property("parts"), [{ guid: G.左, of: G.椅子 }]);
+    eq(wp.parts.of(wp.parts.rowOf(G.房子, G.丢)!), G.不存在);
+    checkGraph(wp, "after repoint");
+    wp.undo();
+    eq(sameFiles(await save(wp), before), null, "one undo");
+  });
+
+  it("9 做成唯一：左、右改指新的；怪还指旧的；一次撤销全回去", async () => {
+    const N = "00000000-0000-4000-8000-0000000000a3";
+    const wp = openEx();
+    const before = await save(wp);
+    edit(wp, "unique", (s) => makeUnique(wp, s, G.房子, [G.左, G.右], N));
+    eq([G.左, G.右, G.怪].map((p) => wp.parts.of(wp.parts.rowOf(G.房子, p)!)), [N, N, G.椅子]);
+    eq(wp.asset(N)!.property("name"), "椅子");
+    checkGraph(wp, "unique");
+    { const s = wp.begin({ name: "mixed" }); throws(() => makeUnique(wp, s, G.房子, [G.左, G.丢], "00000000-0000-4000-8000-0000000000a4"), /different/); s.cancel(); }
+    wp.undo();
+    eq(sameFiles(await save(wp), before), null);
+  });
+
+  it("8 抄一份：每一样内容一样（部件连同 GUID）；用到的还指原来的；戳新铸；改新的不动旧的", async () => {
+    const H = "00000000-0000-4000-8000-0000000000b1", C = "00000000-0000-4000-8000-0000000000b2", T = "00000000-0000-4000-8000-0000000000b3";
+    const wp = openEx();
+    const c = edit(wp, "copy", (s) => { s.copyAsset(G.房子, H); s.copyAsset(G.椅子, C); s.copyAsset(G.木纹, T); });
+    eq(c.added, [H, C, T]);
+    const once = await save(wp);
+    const strip = (k: string) => { const o = JSON.parse(dec.decode(once.get(k)!)); delete o._etag; delete o._timestamp; return o; };
+    eq(strip(W + `definitions/${H}/properties.json`), strip(sub(W + "definitions/<房子>/properties.json")));
+    eq(strip(W + `definitions/${C}/properties.json`), strip(sub(W + "definitions/<椅子>/properties.json")));
+    eq(same(once.get(W + `definitions/${C}/geometry.safetensors`), once.get(sub(W + "definitions/<椅子>/geometry.safetensors"))), true, "geometry");
+    eq(same(once.get(W + `textures/${T}/image.png`), once.get(sub(W + "textures/<木纹>/image.png"))), true, "blob");
+    eq(partGuids(wp, H), [G.左, G.右, G.丢, G.怪], "part GUIDs copied");
+    eq(wp.asset(H)!.etag, wp.asset(C)!.etag); assert(wp.asset(H)!.etag !== wp.asset(G.房子)!.etag, "new stamp");
+    eq(wp.refs.to(G.椅子).filter((e) => e.from === H)[0].count, 3, "still points at the old chair");
+    const old = await save(wp);
+    edit(wp, "change copies", (s) => {
+      s.setCells(C, "point", "position", [0], [9, 9, 9]);
+      s.movePart(H, G.左, H, G.怪);
+      s.setProperty(H, "name", "新房子");
+      s.setPartCells("position", [wp.parts.rowOf(H, G.右)!], [7, 7, 7]);
+    });
+    const now = await save(wp);
+    for (const k of old.keys()) if (!k.includes(H) && !k.includes(C)) eq(same(now.get(k), old.get(k)), true, `old untouched: ${k}`);
+    eq(partGuids(wp, G.房子), [G.左, G.右, G.丢, G.怪]);
+    checkGraph(wp, "copies");
+    // 抄完的再存再读：值一样
+    eq(sameFiles(await save(openEx(now)), now), null);
+  });
+
+  it("6 断引用：指着不存在的过每一个动作，那一处一个字不变；之后加进来，to 立刻有它", () => {
+    const wp = openEx();
+    const r = () => wp.parts.rowOf(G.房子, G.丢)!;
+    edit(wp, "go", (s) => {
+      s.copyAsset(G.房子, "00000000-0000-4000-8000-0000000000c1");
+      makeUnique(wp, s, G.房子, [G.左], "00000000-0000-4000-8000-0000000000c2");
+      repoint(wp, s, new Map([[G.木头, "00000000-0000-4000-8000-0000000000c3"]]));
+      s.movePart(G.房子, G.丢, G.房子, G.左);
+      s.setProperty(G.房子, "name", "x");
+    });
+    eq(wp.parts.of(r()), G.不存在); eq(wp.parts.of(wp.parts.rowOf("00000000-0000-4000-8000-0000000000c1", G.丢)!), G.不存在);
+    eq(JSON.stringify(wp.asset(G.木纹)!.property("来源")), `{"ref":"not-a-guid"}`);
+    eq(wp.refs.to(G.不存在).map((e) => e.from).sort(), [G.房子, "00000000-0000-4000-8000-0000000000c1"].sort());
+    edit(wp, "add it", (s) => s.addAsset("definitions", G.不存在, { name: "来了" }));
+    eq(wp.refs.to(G.不存在).length, 2); eq([...wp.refs.uses(G.房子)].includes(G.不存在), true);
+    checkGraph(wp, "after adding");
+  });
+
+  it("5 + 4 随机三百步：每步依赖图和笨办法一样；清单的加一减一加起来 = 前后之差；加了谁没了谁对得上；最后和存出来的从头数一样", async () => {
+    let seed = 20261120;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 2 ** 32; };
+    const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+    const wp = openEx();
+    let n = 0;
+    const fresh = () => `00000000-0000-4000-a000-${(++n).toString(16).padStart(12, "0")}`;
+    const nested = (to: string): Json => pick<Json>([{ ref: to }, { a: [{ b: { ref: to } }] }, [1, { ref: to }, "x"], { ref: to, more: 1 }, to]);
+    const net = (c: Changes) => { const m = new Map<string, number>(); for (const r of c.refs) { const k = `${r.from}>${r.to}:${r.kind}`; m.set(k, (m.get(k) ?? 0) + r.delta); } for (const [k, v] of m) if (!v) m.delete(k); return m; };
+    const diff = (a: Map<string, number>, b: Map<string, number>) => { const m = new Map<string, number>(); for (const k of new Set([...a.keys(), ...b.keys()])) { const d = (b.get(k) ?? 0) - (a.get(k) ?? 0); if (d) m.set(k, d); } return m; };
+    let undone = 0;
+    for (let i = 0; i < 300; i++) {
+      const before = dumb(wp), had = new Set([...wp.assets()].map((a) => a.guid));
+      const defs = [...wp.assets()].filter((a) => a.type === "definitions" && a.parts !== "unreadable").map((a) => a.guid);
+      const all = [...wp.assets()].map((a) => a.guid);
+      const targets = [...all, G.不存在, "00000000-0000-4000-8000-0000000000fe"];
+      let c: Changes | null = null;
+      if (i % 10 === 9) c = rnd() < 0.6 ? wp.undo() : wp.redo();
+      else {
+        const s = wp.begin({ name: `r${i}` });
+        try {
+          const k = Math.floor(rnd() * 11);
+          const withParts = defs.filter((d) => wp.parts.rowsOf(d).length);
+          if (k === 0 && defs.length) s.addPart(pick(defs), { guid: fresh(), of: pick(targets), ...(rnd() < 0.5 ? { override: { m: nested(pick(targets)) } } : {}) });
+          else if (k === 1 && withParts.length) { const o = pick(withParts); s.removePart(o, wp.parts.guid(pick(Array.from(wp.parts.rowsOf(o))))); }
+          else if (k === 2 && withParts.length) { const o = pick(withParts); s.movePart(o, wp.parts.guid(pick(Array.from(wp.parts.rowsOf(o)))), pick(defs)); }
+          else if (k === 3 && withParts.length) { const o = pick(withParts); s.setPartOf(o, wp.parts.guid(pick(Array.from(wp.parts.rowsOf(o)))), pick(targets)); }
+          else if (k === 4) s.setProperty(pick(all), "x", nested(pick(targets)));
+          else if (k === 5 && withParts.length) { const o = pick(withParts); s.setPartOverride(o, wp.parts.guid(pick(Array.from(wp.parts.rowsOf(o)))), "m", rnd() < 0.3 ? undefined : nested(pick(targets))); }
+          else if (k === 6) s.copyAsset(pick(all), fresh());
+          else if (k === 7 && withParts.length) { const o = pick(withParts); const of = wp.parts.of(wp.parts.rowsOf(o)[0]); if (wp.asset(of)) makeUnique(wp, s, o, [wp.parts.guid(wp.parts.rowsOf(o)[0])], fresh()); }
+          else if (k === 8) repoint(wp, s, new Map([[pick(targets), pick(targets)]]), rnd() < 0.5 ? undefined : [pick(all)]);
+          else if (k === 9 && all.length > 4) s.removeAsset(pick(all));
+          else if (k === 10) { s.setProperty(pick(all), "y", nested(pick(targets))); checkGraph(wp, `open ${i}`); s.rewind(); checkGraph(wp, `rewound ${i}`); s.setProperty(pick(all), "z", nested(pick(targets))); }
+          checkGraph(wp, `open step ${i}`);
+          c = s.commit();
+        } catch (e) { try { s.cancel(); } catch { /* */ } if (!/no part|already|not a part|place different|unreadable|cannot read/.test(String((e as Error).message))) throw e; }
+      }
+      if (c) undone++;
+      checkGraph(wp, `after ${i}`);
+      if (c) {
+        eq(sorted(net(c)), sorted(diff(before, dumb(wp))), `refs net ${i} (${c.why})`);
+        const now = new Set([...wp.assets()].map((a) => a.guid));
+        eq([...c.added].sort(), [...now].filter((g) => !had.has(g)).sort(), `added ${i}`);
+        eq([...c.removed].sort(), [...had].filter((g) => !now.has(g)).sort(), `removed ${i}`);
+      }
+    }
+    assert(undone > 200, `${undone} steps actually happened`);
+    eq(sorted(saveCount(await save(wp))), sorted(dumb(wp)), "count from the saved files");
   });
 });

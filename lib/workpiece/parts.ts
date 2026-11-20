@@ -286,6 +286,8 @@ export class Parts {
     if (of !== undefined) this._t.set(step, "of", r, this._hOf(step, of));
     this._setList(step, owner, this.rowsOf(owner));
   }
+  /** 照表改掉这个定义的部件摆的是谁、部件那一小段 JSON 里的引用（4.1）。 */
+  repoint(step: DocStep, owner: Guid, map: ReadonlyMap<Guid, Guid>): void { for (const r of this.rowsOf(owner)) this.repointRow(step, owner, r, map); }
   /** 删一个 asset：拿掉它自己那张孩子列表里的部件。 */
   removeOwner(step: DocStep, owner: Guid): void {
     if (!this.lists.has(owner)) return;

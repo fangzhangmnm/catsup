@@ -3,7 +3,8 @@
 import type { Doc } from "../undo-tables/index.ts";
 import { Keyed, deepFreeze, sameJson, jsonSize } from "./keyed.ts";
 import type { Guid, Json, ReportSink } from "./types.ts";
-import { jsonRefs } from "./report.ts";
+import { jsonRefs, jsonRepoint } from "./report.ts";
+import type { Step as DocStep } from "../undo-tables/index.ts";
 
 export type PropList = readonly (readonly [string, Json])[];
 
@@ -25,6 +26,16 @@ export class Properties extends Keyed<PropList> {
   }
   /** 这个 GUID 在我这里指着谁（4.1）。 */
   refs(guid: Guid, out: (to: Guid, kind: string) => void): void { for (const [, v] of this.get(guid) ?? []) jsonRefs(v, (to) => out(to, "mention")); }
+  /** 照表改掉这个 GUID 在我这里指着的（4.1）；找不到的、不在表里的原样。 */
+  repoint(step: DocStep, guid: Guid, map: ReadonlyMap<Guid, Guid>): void {
+    const l = this.get(guid);
+    if (!l) return;
+    let ch = false;
+    const out = l.map(([k, v]) => { const y = jsonRepoint(v, map); if (y !== v) ch = true; return [k, y] as const; });
+    if (ch) this.write(step, guid, Properties.list(out));
+  }
+  /** 抄一份（4.2）：值本来就是冻住的整份，共用。 */
+  copy(step: DocStep, from: Guid, to: Guid): void { this.write(step, to, this.get(from) ?? Properties.list([])); }
   static list(entries: Iterable<readonly [string, Json]>): PropList {
     return deepFreeze([...entries].map(([k, v]) => [k, structuredClone(v)] as const));
   }

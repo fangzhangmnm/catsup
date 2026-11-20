@@ -157,6 +157,26 @@ export class Attributes {
     this._doc.addLoadedBlock(step, bid(guid, kind), "attributes", [{ name: kind, guid: false, columns: decls }], new Map([[kind, { rows, columns: load, rowsToken: mintToken() }]]), mintToken());
     this.notes.write(step, guid, deepFreeze({ kinds: [...n.kinds, kind], note: n.note, columns: colNotes }));
   }
+  /** 抄一份（第二刀 4.2）：每一种整块放进来（死行照样带着、同一步里再删掉，行号不变）；说明整份照抄。 */
+  copy(step: DocStep, from: string, to: string): void {
+    const n = this.notes.get(from);
+    if (!n) return;
+    for (const k of n.kinds) {
+      const t = this.table(from, k), rows = t.end;
+      const cols = t.columns.map((c) => {
+        const w = c.width ?? 1;
+        return {
+          info: { name: c.name, type: c.type as NewColumn["type"], ...(w !== 1 ? { width: w } : {}), ...(c.optional ? { optional: true } : {}) },
+          data: (t.col(c.name) as unknown as Float64Array).slice(0, rows * w), ...(c.optional ? { has: (t.has(c.name) as unknown as Uint8Array).slice(0, rows) } : {}),
+        };
+      });
+      this.addGeometryKind(step, to, k, rows, cols);
+      const dead: number[] = [];
+      for (let r = 0; r < rows; r++) if (!t.alive(r)) dead.push(r);
+      if (dead.length) this.removeRows(step, to, k, dead);
+    }
+    this.notes.write(step, to, n);
+  }
   /** 加删 asset 时工件叫的：把这一行交出来（撤销时放回去由撤销本身做）。 */
   removeAll(step: DocStep, guid: string): void {
     const n = this.notes.get(guid);
