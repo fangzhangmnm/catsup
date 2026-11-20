@@ -217,15 +217,18 @@ interface Asset {                                     // 一行的只读的样�
   readonly imported: Json | null;
   property(name: string): Json | undefined; propertyNames(): readonly string[];
   readonly geometry: Geometry | null;
-  readonly blob: { readonly format: string; readonly bytes: Uint8Array } | null;
+  readonly blob: { readonly format: string; readonly bytes: ReadonlyNumbers } | null;   // 真的那一块，不拷；类型上只读
   readonly embedded: { readonly format: string; readonly state: "folded" | "unfolding" | "unfolded" } | null;
 }
+/** 读出来的数组：真的那一条，不复制。类型上只读（写一格编译不过）；运行时拦不住，靠开发时的检查（落定时查有没有人没拿证件就写了，开发时开着）。
+ *  现在用撤销库的 Numbers（下标和长度）；刀三接渲染之前换成「定宽数组去掉会写的方法」，好直接交给显卡。 */
+type ReadonlyNumbers = { readonly length: number; readonly [i: number]: number };
 interface Geometry {
   readonly note: Json;
   kinds(): readonly string[];
   rows(kind: string): number; alive(kind: string, row: number): boolean;
   columns(kind: string): readonly ColumnInfo[];
-  column(kind: string, name: string): Float64Array | Int32Array | Uint8Array;   // 整列，不拷，只读
+  column(kind: string, name: string): ReadonlyNumbers;   // 整列，真的那一条，不拷（user 1.280 定）；类型上只读（提议，user 问的方向）
 }
 
 
