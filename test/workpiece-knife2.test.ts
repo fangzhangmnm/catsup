@@ -726,4 +726,77 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     wp2.undo(); eq(sameFiles(await save(wp2), before2), null, "undo own");
     wp2.redo(); eq(sameFiles(await save(wp2), owned), null, "redo own");
   });
+
+  // ───────────── 第三刀（ai-docs/20261120-knife3-fixup-workorder.md 第七节；edited 2026-11-20 by Claude Opus 5.5） ─────────────
+  const K3 = (i: number): string => `00000000-0000-4000-a000-${String(i).padStart(12, "0")}`;
+  const orderOf = (wp: Workpiece, g: string = G.房子): string[] => Array.from(wp.parts.rowsOf(g), (r) => wp.parts.guid(r));
+  async function savedOrder(wp: Workpiece, g: string = G.房子): Promise<string[]> { return orderOf(open(await save(wp), [], { sources: sources() }), g); }
+
+  it("第三刀 1 先后：加三个、挪到中间、删一个；每一下之后退回、取消、撤销、重做，先后都和存出来再读进来一样", async () => {
+    const wp = openEx();
+    const ops: [string, (s: Step) => void][] = [
+      ["add1", (s) => s.addPart(G.房子, { guid: K3(1), of: G.椅子 })],
+      ["add2", (s) => s.addPart(G.房子, { guid: K3(2), of: G.椅子 }, G.左)],
+      ["add3", (s) => s.addPart(G.房子, { guid: K3(3), of: G.木头 })],
+      ["mid", (s) => s.movePart(G.房子, K3(3), G.房子, G.右)],
+      ["del", (s) => s.removePart(G.房子, K3(1))],
+    ];
+    for (const [n, op] of ops) {
+      const before = orderOf(wp);
+      eq(before, await savedOrder(wp), `${n} before`);
+      const s = wp.begin({ name: n });
+      op(s); s.rewind(); eq(orderOf(wp), before, `${n} rewind`);
+      op(s); s.cancel(); eq(orderOf(wp), before, `${n} cancel`);
+      edit(wp, n, op);
+      const after = orderOf(wp);
+      eq(after, await savedOrder(wp), `${n} commit`);
+      wp.undo(); eq(orderOf(wp), before, `${n} undo`); eq(before, await savedOrder(wp), `${n} undo saved`);
+      wp.redo(); eq(orderOf(wp), after, `${n} redo`); eq(after, await savedOrder(wp), `${n} redo saved`);
+    }
+    eq(orderOf(wp), [K3(2), G.左, K3(3), G.右, G.丢, G.怪]);
+  });
+
+  it("第三刀 2 引用的账：改摆的是谁、改普通数据里的引用、挪到另一个 asset、删一个 asset、抄一个 asset；落定、取消、退回、撤销、重做、一步开着时各比一次", () => {
+    const wp = openEx();
+    const N = K3(9), DESK = K3(10);
+    edit(wp, "desk", (s) => s.addAsset("definitions", DESK, { name: "桌子" }));   // 柜子的 parts 认不出，挪不进去，另起一个
+    const ops: [string, (s: Step) => void][] = [
+      ["of", (s) => s.setPartOf(G.房子, G.左, G.木头)],
+      ["override", (s) => s.setPartOverride(G.房子, G.右, "提到", [{ ref: G.红漆 }, { ref: G.红漆 }])],
+      ["move", (s) => s.movePart(G.房子, G.右, DESK)],
+      ["remove asset", (s) => s.removeAsset(G.椅子)],
+      ["copy", (s) => s.copyAsset(G.房子, N)],
+    ];
+    checkGraph(wp, "open");
+    for (const [n, op] of ops) {
+      const s = wp.begin({ name: n });
+      op(s); checkGraph(wp, `${n} open step`);
+      s.rewind(); checkGraph(wp, `${n} rewind`);
+      op(s); checkGraph(wp, `${n} open again`);
+      s.cancel(); checkGraph(wp, `${n} cancel`);
+      edit(wp, n, op); checkGraph(wp, `${n} commit`);
+      wp.undo(); checkGraph(wp, `${n} undo`);
+      wp.redo(); checkGraph(wp, `${n} redo`);
+    }
+  });
+
+  it("第三刀 12 句柄：加一个摆着不存在的部件再删掉，句柄没有了；撤销，又有", () => {
+    // 例子里「丢」已经摆着「不存在」，这里换一个文件里没有的 GUID（见施工记录）
+    const NONE = K3(77);
+    const wp = openEx();
+    eq(wp.parts.handle(NONE), undefined, "not there at open");
+    edit(wp, "add", (s) => s.addPart(G.房子, { guid: K3(1), of: NONE }));
+    assert(wp.parts.handle(NONE) !== undefined, "there after add");
+    edit(wp, "remove", (s) => s.removePart(G.房子, K3(1)));
+    eq(wp.parts.handle(NONE), undefined, "gone after remove");
+    eq(wp.parts.handle(K3(1)), undefined, "the part guid gone too");
+    wp.undo();
+    assert(wp.parts.handle(NONE) !== undefined, "back after undo");
+    wp.redo();
+    eq(wp.parts.handle(NONE), undefined, "gone after redo");
+    edit(wp, "of", (s) => s.setPartOf(G.房子, G.丢, G.椅子));
+    eq(wp.parts.handle(G.不存在), undefined, "setPartOf drops the old one");
+    wp.undo();
+    assert(wp.parts.handle(G.不存在) !== undefined, "and undo brings it back");
+  });
 });

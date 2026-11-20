@@ -99,7 +99,7 @@ export function valsBytes(vals: readonly unknown[]): number {
   return n;
 }
 const makeStore = (t: ColumnType, n: number): Store => (t === "f64" ? new Float64Array(n) : t === "i32" ? new Int32Array(n) : new Uint8Array(n));
-const zeroVal = (t: ColumnType): unknown => (t === "ints" ? EMPTY_INTS : t === "bytes" ? EMPTY_BYTES : "");
+const zeroVal = (t: ColumnType): unknown => (t === "ints" ? EMPTY_INTS : t === "bytes" ? EMPTY_BYTES : t === "json" ? null : "");
 const MIN_CAP = 8;
 
 /** 一列（内部；不在公开接口里）。数组住在列对象上：删列 = 把整个对象交给记录，撤销时原样放回来。 */
@@ -448,6 +448,8 @@ export class Table {
   text(name: string, row: number): string { const c = this._mustCol(name); if (c.type !== "text") throw new Error(`table ${this.name} column ${name} is ${c.type}, not text`); return c.vals![row] as string; }
   ints(name: string, row: number): readonly number[] { const c = this._mustCol(name); if (c.type !== "ints") throw new Error(`table ${this.name} column ${name} is ${c.type}, not ints`); return c.vals![row] as readonly number[]; }
   /** bytes 列的一格（表里的那一份，不拷：不许改它，要换就整格 set）。 */
+  /** json 列的一格：交进来的那个冻住的值本身（不抄）。 */
+  json(name: string, row: number): unknown { const c = this._mustCol(name); if (c.type !== "json") throw new Error(`table ${this.name} column ${name} is ${c.type}, not json`); return c.vals![row]; }
   bytesAt(name: string, row: number): Uint8Array { const c = this._mustCol(name); if (c.type !== "bytes") throw new Error(`table ${this.name} column ${name} is ${c.type}, not bytes`); return c.vals![row] as Uint8Array; }
   guid(row: number): Guid { if (!this._guidCol) throw new Error(`table ${this.name} has no guid`); return this._guidCol.vals![row] as string; }
   /** 某一列（任何类型）的 guid 值。 */
@@ -776,6 +778,10 @@ export class Table {
       if (!isGuidText(value)) throw new Error(`${where}: ${JSON.stringify(value)} is not a lowercase GUID`);
       return { num: null, val: value, has: 1 };
     }
+    if (c.type === "json") {
+      if (typeof value === "object" && !Object.isFrozen(value)) throw new Error(`${where}: a json cell takes a frozen value (freeze it before handing it over)`);
+      return { num: null, val: value, has: 1 };
+    }
     if (c.type === "bytes") {
       if (!(value instanceof Uint8Array)) throw new Error(`${where}: expected a Uint8Array`);
       return { num: null, val: value.length ? value.slice() : EMPTY_BYTES, has: 1 };   // 拷一份：交进来之后调的人再改也不影响表
@@ -803,7 +809,7 @@ export class Table {
   private _normIsZero(c: Column, n: Norm): boolean {
     if (n.has && c.has) return false;
     if (c.numeric) return n.num!.every((x) => Object.is(x, 0));
-    return c.type === "ints" ? (n.val as readonly number[]).length === 0 : c.type === "bytes" ? (n.val as Uint8Array).length === 0 : n.val === "";
+    return c.type === "ints" ? (n.val as readonly number[]).length === 0 : c.type === "bytes" ? (n.val as Uint8Array).length === 0 : c.type === "json" ? n.val === null : n.val === "";
   }
 
   // ───────────── 扣旧值 ─────────────
@@ -1196,7 +1202,7 @@ export class Table {
           else if (c.type === "ints") { if (!Array.isArray(v) || v.some((x) => numberProblem("i32", x) !== null)) push("range", `not a list of i32`, r, c.name); }
           else if (c.type === "guid" && hasV) { if (!isGuidText(v)) push("bad-text", `${JSON.stringify(v)} is not a lowercase GUID`, r, c.name); }
           else if (c.type === "bytes") { if (!(v instanceof Uint8Array)) push("range", `not a Uint8Array`, r, c.name); }
-          const empty = c.type === "ints" ? Array.isArray(v) && v.length === 0 : c.type === "bytes" ? v instanceof Uint8Array && v.length === 0 : v === "";
+          const empty = c.type === "ints" ? Array.isArray(v) && v.length === 0 : c.type === "bytes" ? v instanceof Uint8Array && v.length === 0 : c.type === "json" ? v === null : v === "";
           if (!empty && c !== this._guidCol && !hasV) push("has-but-value", `value where there should be none`, r, c.name);
         }
       }

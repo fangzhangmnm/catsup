@@ -12,7 +12,8 @@
 //   u8 列的 width 上限放到 65536（自定义的定宽列按「每行几个字节」装进 u8，一行可以很宽）。
 // 本文件不 import 任何东西。
 
-export type ColumnType = "f64" | "i32" | "u8" | "bool" | "guid" | "text" | "ints" | "bytes";
+// 第三刀（edited 2026-11-20 by Claude Opus 5.5）：加一种 json = 每格一个不可变的值（由交进来的人冻好），只许整格换；比两格先看是不是同一个，不是才逐样比。和 bytes 一个路数。
+export type ColumnType = "f64" | "i32" | "u8" | "bool" | "guid" | "text" | "ints" | "bytes" | "json";
 
 export interface ColumnDecl {
   readonly name: string;
@@ -47,7 +48,9 @@ export interface TableDecl {
 }
 
 /** 一格的值：数 / 一小串数（width > 1 或 ints）/ 文字 / GUID / 一段字节（bytes）/ null（optional 的「没有」）。 */
-export type CellValue = number | readonly number[] | string | Uint8Array | null;
+export type CellValue = number | readonly number[] | string | Uint8Array | null | JsonCell;
+/** json 列的一格：交进来之前冻好的值。 */
+export type JsonCell = boolean | readonly unknown[] | object;
 
 export const NUMERIC_TYPES: readonly ColumnType[] = Object.freeze(["f64", "i32", "u8", "bool"]);
 export const isNumeric = (t: ColumnType): boolean => t === "f64" || t === "i32" || t === "u8" || t === "bool";
@@ -90,7 +93,7 @@ export function checkColumnDecl(d: ColumnDecl, table: string): void {
   const where = `table ${table} column ${String(d?.name)}`;
   const np = nameProblem(d?.name); if (np) throw new Error(`${where}: ${np}`);
   if (AUTO_NAMES.has(d.name)) throw new Error(`${where}: guid comes with guid tables, do not declare it`);
-  if (!["f64", "i32", "u8", "bool", "guid", "text", "ints", "bytes"].includes(d.type)) throw new Error(`${where}: unknown type ${String(d.type)}`);
+  if (!["f64", "i32", "u8", "bool", "guid", "text", "ints", "bytes", "json"].includes(d.type)) throw new Error(`${where}: unknown type ${String(d.type)}`);
   const w = widthOf(d);
   const maxW = d.type === "u8" ? MAX_WIDTH_U8 : MAX_WIDTH;
   if (!Number.isInteger(w) || w < 1 || w > maxW) throw new Error(`${where}: width must be an integer 1–${maxW}`);
@@ -109,6 +112,7 @@ export function checkColumnDecl(d: ColumnDecl, table: string): void {
   if (d.unit !== undefined && (typeof d.unit !== "string" || !d.unit)) throw new Error(`${where}: unit must be a non-empty string`);
   if (d.type === "guid" && d.fill !== undefined) throw new Error(`${where}: a guid column has no fill`);
   if (d.type === "bytes" && d.fill !== undefined && d.fill !== null) throw new Error(`${where}: a bytes column has no fill (a new row is empty)`);
+  if (d.type === "json" && d.fill !== undefined && d.fill !== null) throw new Error(`${where}: a json column has no fill (a new row is null)`);
   const f = d.fill;
   if (f === null) { if (!d.optional) throw new Error(`${where}: fill null (no value) needs optional: true`); }
   else if (f !== undefined) {

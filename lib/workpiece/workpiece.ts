@@ -144,7 +144,7 @@ class Core {
     for (const cb of [...this.listeners]) cb(changes);
     return changes;
   }
-  clearFlips(): void { this.meta.lastFlip = []; this.props.lastFlip = []; this.attrs.notes.lastFlip = []; this.blobs.lastFlip = []; this.emb.lastFlip = []; this.parts.lists.lastFlip = []; }
+  clearFlips(): void { this.meta.lastFlip = []; this.props.lastFlip = []; this.attrs.notes.lastFlip = []; this.blobs.lastFlip = []; this.emb.lastFlip = []; this.parts.clearFlip(); }
 
   flip(dir: "undo" | "redo"): Changes | null {
     if (this.step) throw new Error(`${dir}: a step is open; commit or cancel it first`);

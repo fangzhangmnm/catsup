@@ -82,6 +82,7 @@ export function sameOld(c: Column, o: OldCells, i: number, r: number): boolean {
     for (let k = 0; k < x.length; k++) if (!Object.is(x[k], y[k])) return false;
     return true;
   }
+  if (c.type === "json") return sameJsonCell(a, b);
   if (c.type === "bytes") {
     const x = a as Uint8Array, y = b as Uint8Array;
     if (x.length !== y.length) return false;
@@ -89,6 +90,17 @@ export function sameOld(c: Column, o: OldCells, i: number, r: number): boolean {
     return true;
   }
   return false;
+}
+
+/** json 列：先看是不是同一个，不是才逐样比（键的先后算数）。 */
+export function sameJsonCell(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return Object.is(a, b);
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i] || !sameJsonCell((a as Record<string, unknown>)[ka[i]], (b as Record<string, unknown>)[kb[i]])) return false;
+  return true;
 }
 
 let stampSeq = 0;
