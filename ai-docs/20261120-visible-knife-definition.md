@@ -1,7 +1,7 @@
 # 定义：看得见（第一稿）
 
 > created 2026-11-20 by Claude Fable 5.2（Catsup统筹）· as-of 分支 foundation-1 提交 b1a7db16（代码 = 158a1177，第三刀之二停了之后）
-> 状态：第一稿。**没有施工，等 user 看第一节和第二节。** 第三到九节是给施工的会话的，「展开」那一刀的定义写全了；「上屏」那一刀只有大样，统筹在「展开」施工时写全。
+> 状态：第一稿。**11-20 傍晚 user 看过，要改稿（总账 1.316、2.333）：分刀、增量的展开（第五节的存法和签名）、上限、第二节那六问，都作废；改成先直白写法通一遍、渲染器逼形状。改稿之前不要照这一页施工。** 第四节的模型（物体是什么、四种不往下摆的、怎么往下传）和第八节照旧可用。
 > 依据：定义第六稿（`20261119-two-kinds-of-data-definition.md`，下面说「定义第几条」都指它）；总账 2.330（读到的现状）、1.311、1.314、1.315；层的规矩（总账 1.173 到 1.179）。
 > 写之前读过的：`lib/workpiece` 读的那一面（`types.ts`、`listen.ts`、`Asset`、`Workpiece`）；老的展开（`lib/definition-graph/expansion.ts` 的说明、`types.ts`、`placement.ts`）；渲染的接口（`src/minccino/contract/` 五个文件）；内核显示契约和现有显示网格的开头（`src/scene/kernel-view.ts`、`src/editor/pool-mesh.ts`、`stream-provider.ts`）；转换工具的说明和 `to-assets.ts`、`run-assets.ts` 的开头；11-17 的渲染草稿。没读完的：`pool-mesh.ts` 的正文（「上屏」写全之前读）。
 > 标记：【你定的】= user 的原话。【提议】= 统筹的，没点头不算数。【照旧】= 以前定过。
