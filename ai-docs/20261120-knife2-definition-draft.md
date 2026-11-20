@@ -23,7 +23,7 @@
 **文件上的**
 
 1. **GUID 的写法 = 小写的标准 UUID**（`8-4-4-4-12` 那种）。撤销库的表本来就只收这种；它当文件夹名是安全的（没有 `..`、斜杠、只差大小写的）。上一刀的例子里用的 `HOUSE`、`CHAIR` 这种短名字要换掉。
-2. **什么算引用**：一个对象，恰好一个键 `ref`，值是 GUID 的写法。多一个键、值不是 GUID 的，都不算，是普通数据。
+2. **什么算引用**：一个对象，恰好一个键 `ref`，值是一段文字。多一个键、值不是文字的，不算，是普通数据。文字不是标准写法的 GUID 也算引用，只是永远找不到，而且看得见（攻击之后改的：手写错一个 GUID，不该悄悄变成「不是引用」）。
 3. **`parts` 认不出时**：照第一节第 15 条（认识的 property 值的形状不对：原样带着、不解释）。整个 `parts` 要么全认出来，要么整个原样带着；不认一半。原样带着的那个定义，部件的动作被拒，说明原因。
 
 **内存里的**
@@ -104,7 +104,8 @@ interface Step {
   addPart(owner: Guid, part: { guid: Guid; of: Guid; transform?: Transform; override?: Readonly<Record<string, Json>> }, before?: Guid): number;
   removePart(owner: Guid, part: Guid): void;
   movePart(owner: Guid, part: Guid, to: Guid, before?: Guid): void;      // 换一张孩子列表，或者同一张里换先后；GUID 不换
-  setPartCells(column: "of" | "position" | "rotation_axis" | "rotation_angle" | "scale", rows: ArrayLike<number>, values: ArrayLike<number> | null): void;   // null = 改成没写；成批
+  setPartOf(owner: Guid, part: Guid, of: Guid): void;                    // 改摆的是谁；给 GUID，句柄是里面的事
+  setPartCells(column: "position" | "rotation_axis" | "rotation_angle" | "scale", rows: ArrayLike<number>, values: ArrayLike<number> | null): void;   // 改摆在哪；null = 改成没写；成批
   setPartOverride(owner: Guid, part: Guid, name: string, value: Json | undefined): void;   // 不给值 = 拿掉；name 不许是 transform
 }
 type Transform = { position?: [number, number, number]; rotation?: { axis: [number, number, number]; angle: number }; scale?: [number, number, number] };
@@ -115,12 +116,13 @@ type Transform = { position?: [number, number, number]; rotation?: { axis: [numb
   - **不删它摆着的那些定义。** 删房子，椅子这个定义还在。没有连坐。
   - 别的定义里摆着它的部件也不动，变成找不到。
   - 所以删不用知道引用。【你 1.292 问的】
-- 改摆的是谁，给的是句柄；要指一个还没有句柄的 GUID，先 `wp.parts.handle()` 问不到，就用 `addPart`、或者下面 `repoint`。（这一处接口统筹不满意，施工时碰到别扭就停下来报。）
+- **改一个部件，换戳的是它所在的那个定义**（部件是那个定义的内容）。把部件挪到另一张孩子列表，两个定义都换。
+- 认不出的 `parts` 可以整个拿掉：`setProperty(定义, "parts", undefined)` 只在它认不出的时候许。这是逃生口。
 
 ## 二、管引用的模块
 
 1. **引用只活在两处**：property 的 JSON 里（任何深度），和部件里（摆的是谁；部件那一小段 JSON 里）。attributes 里没有【你定的 1.281】；blob 和 embedded workpiece 里面也没有【提议】。
-2. **什么算引用**：一个对象，恰好一个键 `ref`，值是 GUID 的写法。【提议】
+2. **什么算引用**：一个对象，恰好一个键 `ref`，值是一段文字。文字不是标准写法的 GUID 也算，永远找不到、看得见。【提议】
 3. **找不到的引用原样留着。** 任何动作碰到它都不清、不改、不补。之后那个 GUID 进来了，指着它的地方自己就接上。【一处断，一处修】
 4. 四个本事，加一个给口岸用的：
 
@@ -138,7 +140,11 @@ function duplicate(step: Step, pairs: ReadonlyMap<Guid, Guid>): void;           
 ```
 
 5. 裸的字符串里写着同一个 GUID 的，不算引用，改指时不管。【你定的 1.253】
-5½. **这个模块是听的，不是被调的。** 它的反查表只靠变动清单更新（落定、取消、退回、撤销、重做都发清单）。工件和十六个原子动作都不知道有它。
+5½. **反查分两种，住在两处**（会诊之后改的）：
+   - **「摆」这一种**（部件摆的是谁）：反查住在部件自己那一层，跟着每一次写一起更新，一步开着的时候就是准的。查圈的规矩在落定前要用它，展开以后也用它。撤销库现成有这个索引。
+   - **JSON 里的引用**：反查是听变动清单更新的（落定、取消、退回、撤销、重做都发清单）。规矩不用它。
+   - 工件和原子动作都不知道有管引用的模块。落定前工件只叫「登记的规矩」，不知道规矩里面读了什么。
+5¾. **复制一份碰上画**：贴图的画解开着而且改过，手上的字节是旧的，一步里又等不了编码。这一刀里这种复制被拒并说明原因（先让它收回）。怎么放开留给接真画板的那一刀。【会诊查出来的】
 6. **以后会给部件换 GUID 的动作**（打散、复制一组部件），要把「旧部件 GUID 对新部件 GUID」的表一起交给这个模块，哪怕今天没有引用用得上。这一刀里没有这种动作，这一条写在这儿留着。【你定的 1.292：可以】
 
 ### 拼出来的动作
@@ -198,7 +204,7 @@ interface Changes {
     readonly blob: boolean; readonly embedded: boolean;
   }>;
   readonly parts: RowsChange | null;                                // 部件的表：哪几行变了、加了、没了、哪几栏
-  readonly refs: readonly { readonly site: RefSite; readonly was: Guid | null }[];   // 哪些引用换了指着谁（现在指着的在 site.target；加出来的 was = null；没了的 site.target 写原来的、另列在 removedRefs）
+  readonly refs: readonly { readonly site: RefSite; readonly was: Guid | null }[];   // JSON 里的引用换了指着谁（加出来的 was = null）。部件摆的是谁变了不列在这儿，看 parts 那一栏
   readonly removedRefs: readonly RefSite[];
 }
 interface RowsChange { readonly rows: ReadonlyNumbers; readonly added: ReadonlyNumbers; readonly removed: ReadonlyNumbers; readonly columns: readonly string[]; readonly columnsAdded: readonly string[]; readonly columnsRemoved: readonly string[] }
@@ -221,6 +227,13 @@ interface RowsChange { readonly rows: ReadonlyNumbers; readonly added: ReadonlyN
 9. **名字和值**：第四节第 2 条那四种，动作拒、什么都没动；同样的东西写在文件里，进门时列进能丢的单子。
 10. **变动清单**：每一步交出来的清单，和「这一步前后各存一份、逐样比」对得上。
 11. 上一刀的七条照旧过（例子换成标准写法的 GUID）。
+12. **用这一刀的动词拼出口岸的三件事**【你 1.295 想要的】，各自撤销、重做对得上：
+    - 带进来：另开一份工件当「别人的文件」，从它读出一样东西和它用到的全部，用加 asset、整块放几何、换 blob、加部件放进这一份。
+    - 更新：同一步里把那个 GUID 删掉，再用同一个 GUID 加一个内容不一样的。指着它的地方不用动，照样接着。
+    - 变成自己的：复制一份到新 GUID，整批改指，删掉旧的。
+13. 两个材质的自定义 property 互相指着：`uses` 不死循环，两个都列出来。
+14. 删掉孩子列表中间的一个部件，再撤销：先后和原来一样。
+15. 改一个部件：换戳的是它所在的定义，别的定义不换。挪到另一张列表：两个定义都换。
 
 ## 六、给施工的会话的指导意见（不是硬要求，不写成测试；统筹读代码时查）【你定的 1.290】
 
@@ -240,4 +253,9 @@ interface RowsChange { readonly rows: ReadonlyNumbers; readonly added: ReadonlyN
 - 没人指着的东西怎么算（要先定哪些东西算「根」）。
 - 合并几何时号怎么重新对、归谁。【你 1.283：遇到了再说】
 - 指着部件的引用。【总账 2.302】
-- replica 的戳和「落定时铸新戳」顶着。【总账 2.304，口岸那一刀】
+- replica 的两个戳：我这一行的戳照常由落定来铸；主人那边的戳是入关记录里的东西。这样不顶着，口岸那一刀定。【总账 2.310】
+- 悬停时的预览、一直开着的预览：用叠在上面的，不占着一步。【总账 2.310，预演那一刀】
+
+## 八、会诊和攻击（11-20，统筹一个人分科做的，只攻了一遍）
+
+记录在总账 2.310。查出来、已经改进上面的：查圈要用的反查住在部件那一层；什么算引用放宽成「值是文字」；改摆的是谁给 GUID 不给句柄；改部件换的是哪个定义的戳；认不出的 `parts` 的逃生口；清单里的 `refs` 只列 JSON 里的；复制碰上解开着的画；多出四条去攻的（第 12 到 15 条）。
