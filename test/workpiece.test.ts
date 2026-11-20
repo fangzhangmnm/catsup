@@ -459,4 +459,21 @@ describe("刀一之二 工件", () => {
     wp.undo();
     eq(sameFiles(await save(wp), before), null, "undo the copy");
   });
+  // 第三刀之二第七节第 11 条（Claude Opus 5.5，2026-11-20）：setBlob 放进来的 .ora 再抄一份；两份字节一样；改一份另一份不变。
+  it("第三刀之二 11 放进来的 .ora 再抄：存出来两份一样；解开一份画一笔，另一份不变", async () => {
+    const T4 = "00000000-0000-4000-8000-000000000004", N = "00000000-0000-4000-8000-0000000002b1";
+    const wp = openEx();
+    edit(wp, "to ora", (s) => s.setBlob(T4, { format: "ora", bytes: EMPTY_ORA.slice() }));
+    edit(wp, "copy", (s) => s.copyAsset(T4, N));
+    const a = await save(wp), k = (g: string) => W + `textures/${g}/image.ora`;
+    assert(a.has(k(T4)) && a.has(k(N)), "both saved as ora");
+    eq(same(a.get(k(N)), a.get(k(T4))), true, "same bytes");
+    await unfolded(wp, N);
+    edit(wp, "draw on the copy", (s) => addLayer(s, N));
+    const b = await save(wp);
+    eq(same(b.get(k(T4)), a.get(k(T4))), true, "the other one is unchanged");
+    eq(same(b.get(k(N)), a.get(k(N))), false, "the copy changed");
+    await unfolded(wp, T4);
+    eq(layers(wp, N), layers(wp, T4) + 1, "one more layer on the copy only");
+  });
 });
