@@ -98,6 +98,8 @@ describe("刀一（工件）：文件和工件之间一对纯函数", () => {
     s.removeRaw(`${W}textures/TWIN/`);
     s.commit();
     eq(wp.asset("TWIN")?.type, "materials", "the other twin is back");
+    eq(wp.asset("TWIN")?.etag, "t1", "its etag is the one in the file (content did not change)");
+    eq(wp.isDirty(), true, "a folder went away");
     eq(wp.problems().filter((p) => p.guid === "TWIN").length, 0);
     const out = writeWorkpiece(wp, f, BY);
     eq(out.has(`${W}textures/TWIN/texture.json`), false);

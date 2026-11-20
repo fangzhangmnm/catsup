@@ -119,7 +119,7 @@ export class WpStep {
     this._jw(`recovering ${guid}`);
     this._wp.json.addAsset(r.asset);
     this._wp._placeFiles(this._s, type, guid, files, r, true);
-    this._blockTouched.add(guid);
+    // 不盖新戳：它的内容没变（第一节第 13 条），只是又能读了；存盘时照内存写、戳还是文件里那个
   }
   /** 退回这一步开始时的样子，这一步还开着（预演）。 */
   rewind(): WpChanges { const before = this._wp.json.touchedThisSegment(); const ch = this._s.rewind(); this._blockTouched.clear(); this._added.clear(); this._refused = false; return this._wp._changes("rewind", ch, before); }
