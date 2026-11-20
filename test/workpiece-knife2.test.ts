@@ -1036,9 +1036,11 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     eq(got, { a: [1] }, "copied on the way in"); assert(Object.isFrozen(got) && Object.isFrozen(got.a), "frozen on the way in");
     edit(wp, "x again", (s) => s.setProperty(G.椅子, "x", { a: [1] }));
     assert(wp.asset(G.椅子)!.property("价格") === P, "still shared after another write");
+    edit(wp, "copy", (s) => s.copyAsset(G.椅子, "00000000-0000-4000-8000-0000000002c1"));
+    assert(wp.asset("00000000-0000-4000-8000-0000000002c1")!.property("价格") === P, "the copy shares it too");
     const c3 = edit(wp, "same content", (s) => s.setProperty(G.椅子, "价格", { "元": 199 }));
     assert(!c3.changed.has(G.椅子), "same content written back = not changed");
-    wp.undo(); wp.undo();
+    wp.undo(); wp.undo(); wp.undo();
     assert(wp.asset(G.椅子)!.property("价格") === P, "undo brings the same object back");
   });
 });
