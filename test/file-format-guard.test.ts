@@ -159,6 +159,8 @@ function componentWords(files: Iterable<[string, string]>): string[] {
     text.split("\n").forEach((line, i) => {
       for (const m of line.matchAll(/[A-Za-z0-9_$]*component[A-Za-z0-9_$]*/gi)) {
         if (rel === KERNEL_FACING && KERNEL_WORDS.has(m[0])) continue;
+        // 定义第五稿第〇节：「WorkpieceComponent」是定下的词、不翻译（工件上管一类数据的 system）——只放行这一个词，照原样（edited by Claude Opus 5.5 2026-11-20 刀一之二）
+        if (m[0] === "WorkpieceComponent") continue;
         out.push(`${rel}:${i + 1} ${m[0]}`);
       }
     });
@@ -179,5 +181,6 @@ describe("component 这个词退役（总账 1.167）", () => {
     eq(componentWords([["lib/undo-tables/table.ts", "type X = CollectorComponent;"]]).join(), "lib/undo-tables/table.ts:1 CollectorComponent");
     eq(componentWords([[KERNEL_FACING, "// a Component table"]]).join(), `${KERNEL_FACING}:1 Component`);
     eq(componentWords([["lib/file-format/x.ts", "const COMPONENT_TABLES = 1;"]]).join(), "lib/file-format/x.ts:1 COMPONENT_TABLES");
+    eq(componentWords([["lib/workpiece/x.ts", "class A implements WorkpieceComponent {} class MetaComponent {}"]]).join(), "lib/workpiece/x.ts:1 MetaComponent");
   });
 });

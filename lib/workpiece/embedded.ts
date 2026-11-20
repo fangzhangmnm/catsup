@@ -1,0 +1,163 @@
+// lib/workpiece/embedded.ts —— embedded workpieces（定义第五稿第三节第 18 条）：每一行至多一份嵌着的工件（.ora 的画）。created 2026-11-20 by Claude Opus 5.5（Catsup小弟，刀一之二）
+// 折着的时候只是一段字节；要用时摊开成一份内核的工件（画画内核的 PaintingWorkpiece），它的每一步不进自己的栈，交给外层（内核现成的 HostedSteps）：
+//   外层一步里改了里面 = 外层落定时把里面那一步封好，记成外层这一步的一部分（哪一个、哪一步）；外层撤销 / 重做 = 叫 HostedSteps 把那一步翻过去。
+//   外层取消、退回 = 里面的令牌取消。摊开、折回不是改动：不开步、不进撤销。
+// 这里只管自己的数据：什么时候摊开、折回、编不编，归工件那一层（要看戳）。不知道戳，不认识别的容器。
+import type { Doc, Step as DocStep, WorkpieceComponent } from "../undo-tables/index.ts";
+import { HostedSteps, type StepHost } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
+import type { Workpiece as KernelWorkpiece, WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
+import type { StepSink, UndoStep } from "../../src/paint/kernel/src/backend/workpiece/undo-stack.ts";
+
+/** 一种嵌着的工件怎么摊开、折回、放掉。构造工件时交进来。 */
+export interface EmbeddedKind {
+  readonly format: string;
+  /** 摊开：undo = 这份内核工件要用的步的去处（交给它的构造）。 */
+  unfold(bytes: Uint8Array, undo: StepSink): Promise<KernelWorkpiece>;
+  /** 折回 = 编成字节。调的那一下就把当时的样子定下来（之后再改不影响这一份）；等的只是编。 */
+  fold(inner: KernelWorkpiece): Promise<Uint8Array>;
+  close(inner: KernelWorkpiece): void;
+  /** 这一步只改了看法（选区之类）、没改内容。不给 = 每一步都算内容。 */
+  viewOnly?(inner: KernelWorkpiece, step: UndoStep): boolean;
+}
+
+export class Slot {
+  readonly guid: string;
+  readonly format: string;
+  bytes: Uint8Array | Promise<Uint8Array>;
+  state: "folded" | "unfolding" | "unfolded" = "folded";
+  inner: KernelWorkpiece | null = null;
+  hosted: HostedSteps | null = null;
+  token: WriteToken | null = null;
+  /** undo history 里还有几份记录带着这里面的步。 */
+  refs = 0;
+  /** 最近一次被用到（越大越近）。 */
+  used = 0;
+  constructor(guid: string, format: string, bytes: Uint8Array) { this.guid = guid; this.format = format; this.bytes = bytes; }
+}
+
+interface InnerEntry { readonly slot: Slot; readonly step: UndoStep; readonly content: boolean }
+interface Rec { readonly slots: Map<string, Slot | undefined> | null; readonly inner: readonly InnerEntry[] }
+
+export class Embedded implements WorkpieceComponent {
+  readonly kind = "embedded";
+  readonly workpiece = true;
+  private readonly _doc: Doc;
+  private readonly _kinds: ReadonlyMap<string, EmbeddedKind>;
+  private _m = new Map<string, Slot>();
+  private _old = new Map<string, Slot | undefined>();
+  private _inner: InnerEntry[] = [];
+  private _open = new Set<Slot>();
+  lastFlip: string[] = [];
+  /** 有记录离开了 history（配额挤掉、截掉重做段）：工件那一层借这一下看看谁可以折回了。 */
+  onRefsDropped: (() => void) | null = null;
+
+  constructor(doc: Doc, kinds: readonly EmbeddedKind[]) {
+    this._doc = doc;
+    this._kinds = new Map(kinds.map((k) => [k.format, k]));
+    doc.attach(this);
+  }
+
+  handles(format: string): boolean { return this._kinds.has(format); }
+  get(guid: string): Slot | undefined { return this._m.get(guid); }
+  has(guid: string): boolean { return this._m.has(guid); }
+  slots(): IterableIterator<Slot> { return this._m.values(); }
+
+  load(guid: string, format: string, bytes: Uint8Array): void {
+    if (!this._kinds.has(format)) throw new Error(`no embedded kind for ${format}`);
+    this._m.set(guid, new Slot(guid, format, bytes));
+  }
+  /** 加删 asset 时工件叫的：把这一行交出来。 */
+  remove(step: DocStep, guid: string): void {
+    const s = this._m.get(guid);
+    if (!s) return;
+    if (s.token) throw new Error(`embedded ${guid} is being changed in this step; remove it in another step`);
+    this._doc.containerWrite(step, this, `embedded ${guid}`);
+    if (!this._old.has(guid)) this._old.set(guid, s);
+    this._m.delete(guid);
+  }
+
+  /** 外层一步里要改里面：开里面的令牌（一步里同一份只开一次）。 */
+  innerFor(step: DocStep, guid: string, label: string): KernelWorkpiece {
+    const s = this._m.get(guid);
+    if (!s) throw new Error(`asset ${guid} has no embedded workpiece`);
+    if (s.state !== "unfolded" || !s.inner) throw new Error(`embedded ${guid} is ${s.state}; unfold it first (need it), outside a step`);
+    this._doc.containerWrite(step, this, `embedded ${guid}`);
+    if (!s.token) { s.token = s.inner.begin(label); this._open.add(s); }
+    return s.inner;
+  }
+  isOpen(s: Slot): boolean { return !!s.token; }
+  /** 外层落定之前：里面的令牌一个个落定（封好的步经 HostedSteps 交到这里）。 */
+  commitInner(): void { for (const s of this._open) { const t = s.token!; s.token = null; t.commit(); } this._open.clear(); }
+  cancelInner(): void { for (const s of this._open) { const t = s.token!; s.token = null; t.cancel(); } this._open.clear(); }
+  /** 这一段里改了内容的（只改看法的不算）。 */
+  contentTouched(): string[] { return [...new Set(this._inner.filter((e) => e.content).map((e) => e.slot.guid))]; }
+  innerTouched(): string[] { return [...new Set(this._inner.map((e) => e.slot.guid))]; }
+
+  // —— 摊开、折回（不是改动：不开步、不进撤销）——
+  async unfold(s: Slot): Promise<void> {
+    if (s.state !== "folded") return;
+    s.state = "unfolding";
+    const kind = this._kinds.get(s.format)!;
+    const bytes = await s.bytes;
+    // 摊开时内核的 load 也是一步：这一步不是改动，扔掉（等于内核自己装载完清栈）。
+    let hosted: HostedSteps | null = null;
+    hosted = new HostedSteps(this._host(s, () => hosted!));
+    const inner = await kind.unfold(bytes, hosted);
+    s.hosted = hosted; s.inner = inner; s.state = "unfolded";
+  }
+  /** 现在的样子编一份（摊开着的照样摊开着）。调的那一下定样子。 */
+  encodeNow(s: Slot): Promise<Uint8Array> { return this._kinds.get(s.format)!.fold(s.inner!); }
+  /** 折回：changed = 要重编；否则用手上那份字节。 */
+  release(s: Slot, changed: boolean): void {
+    const kind = this._kinds.get(s.format)!, inner = s.inner!;
+    if (changed) s.bytes = kind.fold(inner);
+    s.inner = null; s.hosted = null; s.state = "folded";
+    void Promise.resolve(s.bytes).then(() => kind.close(inner));
+  }
+
+  // —— WorkpieceComponent ——
+  sealRecord(): unknown | null {
+    const slots = new Map<string, Slot | undefined>();
+    for (const [k, o] of this._old) if (o !== this._m.get(k)) slots.set(k, o);
+    const rec: Rec = { slots: slots.size ? slots : null, inner: this._inner };
+    this._old = new Map(); this._inner = [];
+    if (!rec.slots && !rec.inner.length) return null;
+    for (const e of rec.inner) e.slot.refs++;
+    return rec;
+  }
+  rollback(): void {
+    for (const [k, o] of this._old) { if (o) this._m.set(k, o); else this._m.delete(k); }
+    this._old = new Map(); this._inner = [];
+  }
+  swapRecord(rec: unknown): unknown {
+    const r = rec as Rec;
+    let slots: Map<string, Slot | undefined> | null = null;
+    if (r.slots) {
+      slots = new Map();
+      for (const [k, v] of r.slots) { slots.set(k, this._m.get(k)); if (v) this._m.set(k, v); else this._m.delete(k); this.lastFlip.push(k); }
+    }
+    for (const e of r.inner) { e.slot.hosted!.flip(e.step); this.lastFlip.push(e.slot.guid); }
+    return { slots, inner: r.inner } satisfies Rec;
+  }
+  recordBytes(rec: unknown): number {
+    let n = 64;
+    for (const e of (rec as Rec).inner) n += 64 + (e.slot.hosted?.bytes(e.step) ?? 0);
+    return n;
+  }
+  disposeRecord(rec: unknown): void {
+    const r = rec as Rec;
+    for (const e of r.inner) { e.slot.hosted?.drop(e.step); e.slot.refs--; }
+    if (r.inner.length) this.onRefsDropped?.();
+  }
+
+  private _host(s: Slot, hosted: () => HostedSteps): StepHost {
+    return {
+      onStep: (step) => {
+        if (s.state !== "unfolded") { hosted().drop(step); return; }
+        const k = this._kinds.get(s.format)!;
+        this._inner.push({ slot: s, step, content: !(k.viewOnly?.(s.inner!, step) ?? false) });
+      },
+      onReset: () => { /* 摊开时的装载：之前没有步 */ },
+    };
+  }
+}

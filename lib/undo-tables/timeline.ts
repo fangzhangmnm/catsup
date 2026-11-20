@@ -109,6 +109,16 @@ export class Timeline<H = unknown> implements StepHost {
     }
   }
   onReset(): void { this._steps = []; this._cursor = 0; this._usage = 0; }
+  /** 挤掉最老的一步（工件的嵌着的工件超了上限时用；edited by Claude Opus 5.5 2026-11-20 刀一之二）。游标在栈底 = 从重做那一头最远的丢。没有步 = false。 */
+  dropOldest(): boolean {
+    if (!this._steps.length) return false;
+    let e: Entry<H>;
+    if (this._cursor > 0) { e = this._steps.shift()!; this._cursor--; this._evicted++; }
+    else e = this._steps.pop()!;
+    this._usage -= e.bytes;
+    this._hosted!.drop(e.k);
+    return true;
+  }
 
   // —— 上层用的那一面 ——
   /** 撤销一步。有一步开着 = 抛、什么都没动；锁着、这一步碰了工件 = LockedError、什么都没动；翻到一半出错 = StepFlipError（已翻回去）；没得撤 = null。返回 host = 这一步开始前上层交来的那一份。 */
@@ -151,6 +161,8 @@ export class Timeline<H = unknown> implements StepHost {
     this._quota = bytes;
     this._evict();
   }
+  /** 整条 undo history，从最老到最新（游标 = position）。只读。edited by Claude Opus 5.5 2026-11-20（刀一之二：工件的 history） */
+  steps(): readonly TimelineStep<H>[] { return this._steps.map((s) => s.pub); }
   /** 下一次撤销 / 重做要翻的那一步。 */
   peek(dir: "undo" | "redo"): TimelineStep<H> | undefined { return (dir === "undo" ? this._steps[this._cursor - 1] : this._steps[this._cursor])?.pub; }
   /** @internal 调试：那一步在内核里的样子。 */

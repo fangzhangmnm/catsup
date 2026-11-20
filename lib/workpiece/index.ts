@@ -1,5 +1,8 @@
-// lib/workpiece —— 内存里的工件（定义第四稿第三、四节）。created 2026-11-19 by Claude Opus 5.5（Catsup小弟，刀一（工件））
-// 只 import lib/undo-tables 和 lib/binary-layout。不碰时钟、随机数、界面。
-export { JsonProps, type AssetJson, type Json, type PropChange } from "./props.ts";
-export { RULES, type Rule, type RuleCtx, type RuleProblem } from "./rules.ts";
-export { TYPES, Workpiece, WpStep, RuleRefusedError, readWorkpiece, writeWorkpiece, parseFolder, type FlipCommand, type Problem, type WorkpieceOptions, type WpChanges, type WpCommand } from "./workpiece.ts";
+// lib/workpiece —— 对外的出口（签名 = ai-docs/20261119-workpiece-interface.md 第八节）。created 2026-11-19 by Claude Opus 5.5（Catsup小弟，刀一）· edited 2026-11-20（刀一之二）
+export type { Changes, ColumnInfo, Command, Geometry, Guid, Json, Sources } from "./types.ts";
+export type { Asset, Frozen, HistoryEntry, Problem, Step, WorkpieceOptions } from "./workpiece.ts";
+export { CONTRACT, OpenRefusedError, RuleRefusedError, Workpiece, encode, freeze, inspect, open } from "./workpiece.ts";
+export type { EmbeddedKind } from "./embedded.ts";
+export type { NewColumn } from "./attributes.ts";
+export { RULES, TYPES } from "./rules.ts";
+export { LockedError } from "../undo-tables/index.ts";

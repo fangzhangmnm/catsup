@@ -1,0 +1,86 @@
+// lib/workpiece/keyed.ts —— 按 GUID 存一样东西的 WorkpieceComponent 底子（元、properties、blobs、几何的说明都用它）。created 2026-11-20 by Claude Opus 5.5（Catsup小弟，刀一之二）
+// 定义第五稿第三节：每个容器按 GUID 存自己的数据；只给碰过的记旧值；写之前问工件要令牌（Doc.containerWrite）。
+// 值一律当不可变的整份换（写 = 换一份新的进来），所以旧值就是被换下来的那一份，撤销 = 换回去（自反）。不知道戳，不认识别的容器。
+import type { Doc, Step as DocStep, WorkpieceComponent } from "../undo-tables/index.ts";
+
+export interface Flip<V> { readonly key: string; readonly before: V | undefined; readonly after: V | undefined }
+
+export class Keyed<V> implements WorkpieceComponent {
+  readonly kind: string;
+  readonly workpiece = true;
+  private readonly _doc: Doc;
+  private readonly _same: (a: V | undefined, b: V | undefined) => boolean;
+  private readonly _size: (v: V | undefined) => number;
+  private _m = new Map<string, V>();
+  private _old = new Map<string, V | undefined>();
+  /** 最近一次撤销 / 重做对调了哪些（工件拿去拼变动清单）。 */
+  lastFlip: Flip<V>[] = [];
+
+  constructor(kind: string, doc: Doc, same: (a: V | undefined, b: V | undefined) => boolean, size: (v: V | undefined) => number) {
+    this.kind = kind; this._doc = doc; this._same = same; this._size = size;
+    doc.attach(this);
+  }
+
+  get(key: string): V | undefined { return this._m.get(key); }
+  has(key: string): boolean { return this._m.has(key); }
+  keys(): IterableIterator<string> { return this._m.keys(); }
+
+  /** 打开文件时放进去（不是一步，不进撤销）。 */
+  load(key: string, v: V): void {
+    if (this._m.has(key)) throw new Error(`${this.kind}: ${key} loaded twice`);
+    this._m.set(key, v);
+  }
+
+  /** 一步里写：undefined = 这一行在这一列没有东西。 */
+  write(step: DocStep, key: string, v: V | undefined): void {
+    this._doc.containerWrite(step, this, `${this.kind} ${key}`);
+    if (!this._old.has(key)) this._old.set(key, this._m.get(key));
+    if (v === undefined) this._m.delete(key); else this._m.set(key, v);
+  }
+
+  /** 这一段开始时它的值（这一段没写过 = 现在的值）。 */
+  before(key: string): V | undefined { return this._old.has(key) ? this._old.get(key) : this._m.get(key); }
+  /** 这一段里真变了的（写过、又改回原样的不算）。 */
+  changed(): string[] {
+    const out: string[] = [];
+    for (const [k, o] of this._old) if (!this._same(o, this._m.get(k))) out.push(k);
+    return out;
+  }
+
+  sealRecord(): unknown | null {
+    const rec = new Map<string, V | undefined>();
+    for (const [k, o] of this._old) if (!this._same(o, this._m.get(k))) rec.set(k, o);
+    this._old = new Map();
+    return rec.size ? rec : null;
+  }
+  rollback(): void {
+    for (const [k, o] of this._old) this._put(k, o);
+    this._old = new Map();
+  }
+  swapRecord(rec: unknown): unknown {
+    const out = new Map<string, V | undefined>();
+    for (const [k, v] of rec as Map<string, V | undefined>) {
+      const now = this._m.get(k);
+      out.set(k, now);
+      this._put(k, v);
+      this.lastFlip.push({ key: k, before: now, after: v });
+    }
+    return out;
+  }
+  recordBytes(rec: unknown): number {
+    let n = 0;
+    for (const v of (rec as Map<string, V | undefined>).values()) n += 64 + this._size(v);
+    return n;
+  }
+  disposeRecord(): void { /* 只有 JS 对象，交给 GC */ }
+
+  private _put(k: string, v: V | undefined): void { if (v === undefined) this._m.delete(k); else this._m.set(k, v); }
+}
+
+/** JSON 值深冻住（读出来的 property 不许被改）。 */
+export function deepFreeze<T>(v: T): T {
+  if (v && typeof v === "object" && !Object.isFrozen(v)) { Object.freeze(v); for (const x of Object.values(v as object)) deepFreeze(x); }
+  return v;
+}
+export const sameJson = (a: unknown, b: unknown): boolean => a === b || (a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b));
+export const jsonSize = (v: unknown): number => (v === undefined ? 0 : JSON.stringify(v).length * 2);
