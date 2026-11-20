@@ -5,6 +5,7 @@ export { CONTRACT, OpenRefusedError, RuleRefusedError, Workpiece, duplicate, enc
 export { RefsGraph, sameGraph, type RefEdge, type RefGraph, type RefsView } from "./refs.ts";
 export type { EmbeddedKind } from "./embedded.ts";
 export type { NewColumn } from "./attributes.ts";
-export { RULES, TYPES } from "./rules.ts";
+export { RULES, TYPES, checkRules } from "./rules.ts";
+export type { Rule, RuleProblem, RuleScope, RuleView } from "./rules.ts";
 export { follow, type Listener } from "./listen.ts";
 export { LockedError } from "../undo-tables/index.ts";

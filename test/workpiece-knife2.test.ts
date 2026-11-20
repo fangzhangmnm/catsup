@@ -2,7 +2,7 @@
 // created 2026-11-20 by Claude Opus 5.5（Catsup小弟，第二刀）。只用施工单签名里的面。例子文件照抄第七节（椅子那个 JSON 的怪写法原样，第二、三行开头是 TAB）。
 import { describe, it, eq as eq0, assert } from "./runner.mjs";
 import { writeSafetensors, readSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
-import { duplicate, encode, follow, freeze, inspect, makeUnique, open, repoint, type Changes, type Json, type Listener, type Step, type Workpiece } from "../lib/workpiece/index.ts";
+import { duplicate, encode, follow, freeze, inspect, makeUnique, open, repoint, type Changes, type Json, type Listener, type Rule, type Step, type Workpiece } from "../lib/workpiece/index.ts";
 
 const eq = (a: unknown, b: unknown, m?: string): void => eq0(JSON.stringify(a), JSON.stringify(b), m);
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -65,7 +65,19 @@ function example(): Map<string, Uint8Array> {
   return m;
 }
 function sources() { let n = 0, t = 0; return { mintEtag: () => `e${++n}`, now: () => `2026-11-20T00:00:${String(++t).padStart(2, "0")}Z` }; }
-const openEx = (files = example(), drop: string[] = []): Workpiece => open(files, drop, { sources: sources(), devChecks: true });
+/** 第三刀第三节第 8 条：「带 scene 的定义没有几何」这一层不认得，测试自己写一条（edit、many），经 rules 递进来。 */
+const SCENE: Rule = {
+  name: "scene-no-geometry", level: "edit",
+  check(view, scope) {
+    const gs = new Set<string>(scope.fresh);
+    if (scope.edited) { for (const g of scope.edited.added) gs.add(g); for (const g of scope.edited.changed.keys()) gs.add(g); }
+    const out = [];
+    for (const g of gs) { const a = view.asset(g); if (a && a.property("scene") !== undefined && a.geometry) out.push({ rule: "scene-no-geometry", guid: g, detail: `${g} has a scene and geometry`, reach: "many" as const }); }
+    return out;
+  },
+};
+const OPTS = (rules: Rule[] = [SCENE]) => ({ sources: sources(), devChecks: true, rules });
+const openEx = (files = example(), drop: string[] = [], rules: Rule[] = [SCENE]): Workpiece => open(files, drop, OPTS(rules));
 async function save(wp: Workpiece): Promise<Map<string, Uint8Array>> { return new Map(await encode(freeze(wp))); }
 const same = (a: Uint8Array | undefined, b: Uint8Array | undefined): boolean => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
 function sameFiles(a: ReadonlyMap<string, Uint8Array>, b: ReadonlyMap<string, Uint8Array>): string | null {
@@ -238,10 +250,10 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     const b13 = bad((m) => m.set(W + "materials/WOOD2/material.json", enc.encode("{}")));
     const b14 = bad((m) => m.set(wood, enc.encode(dec.decode(m.get(wood)!).replace(`"name": "木头",`, `"name": "木头", "_secret": 1,`))));
     const b15 = bad((m) => m.set(sub(W + "definitions/<椅子>/geometry.safetensors"), chairGeometry({ "point.position": "x" })));
-    eq(inspect(b13).droppable.map((p) => p.at), [W + "materials/WOOD2/"]);
-    eq(inspect(b14).droppable.map((p) => p.at), [sub(W + "materials/<木头>/")]);
-    eq(inspect(b15).droppable.map((p) => p.at), [sub(W + "definitions/<椅子>/")]);
-    for (const m of [b13, b14, b15]) { const r = inspect(m); eq(r.ambiguous, []); const w = openEx(m, r.droppable.map((p) => p.at)); assert(w.asset(G.房子), "opens with the drop"); }
+    eq(inspect(b13, OPTS()).droppable.map((p) => p.at), [W + "materials/WOOD2/"]);
+    eq(inspect(b14, OPTS()).droppable.map((p) => p.at), [sub(W + "materials/<木头>/")]);
+    eq(inspect(b15, OPTS()).droppable.map((p) => p.at), [sub(W + "definitions/<椅子>/")]);
+    for (const m of [b13, b14, b15]) { const r = inspect(m, OPTS()); eq(r.ambiguous, []); const w = openEx(m, r.droppable.map((p) => p.at)); assert(w.asset(G.房子), "opens with the drop"); }
   });
 
   it("2.5 第 3 条 几何整块放进来：撤销 = 整块拿掉；清单报这一种的行全加了", async () => {
@@ -623,12 +635,12 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     const b14 = bad((m) => text(m, wood, `"name": "木头",`, `"name": "木头", "_secret": 1,`));
     const b15 = bad((m) => m.set(sub(W + "definitions/<椅子>/geometry.safetensors"), chairGeometry({ "point.position": "x" })));
     for (const [n, m] of [["坏十", b10], ["坏十一", b11], ["坏十二", b12]] as const) {
-      const r = inspect(m);
+      const r = inspect(m, OPTS());
       assert(r.ambiguous.length >= 1 && r.ambiguous.every((p) => p.reason.length > 0), `${n} ambiguous: ${JSON.stringify(r)}`);
       throws(() => openEx(m, at(r.droppable)), /cannot open/, n);
     }
     for (const [n, m, want] of [["坏十三", b13, W + "materials/WOOD2/"], ["坏十四", b14, sub(W + "materials/<木头>/")], ["坏十五", b15, sub(W + "definitions/<椅子>/")]] as const) {
-      const r = inspect(m);
+      const r = inspect(m, OPTS());
       eq(r.ambiguous, [], `${n} not ambiguous`);
       eq(at(r.droppable), [want], n);
       throws(() => openEx(m), /dropped first/, `${n} without the drop`);
@@ -798,5 +810,39 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     eq(wp.parts.handle(G.不存在), undefined, "setPartOf drops the old one");
     wp.undo();
     assert(wp.parts.handle(G.不存在) !== undefined, "and undo brings it back");
+  });
+
+  it("第三刀 11 检查的入口：场景那条递了才查；border 的规矩只在边境被叫、拿到的 fresh 对；圈见第 7 条", () => {
+    const house = sub(W + "definitions/<房子>/properties.json");
+    const b12 = example(); b12.set(sub(W + "definitions/<房子>/geometry.safetensors"), chairGeometry());
+    assert(inspect(b12, OPTS([SCENE])).ambiguous.some((p) => p.at.includes(G.房子)), "坏十二 with the scene rule: ambiguous");
+    throws(() => openEx(b12, [], [SCENE]), /cannot open/, "坏十二 with the rule");
+    eq(inspect(b12, OPTS([])), { ambiguous: [], droppable: [] }, "坏十二 without the rule");
+    assert(openEx(b12, [], []).asset(G.房子)!.geometry, "坏十二 opens without the rule");
+    assert(example().has(house));
+    const pos = [{ info: { name: "position", type: "f64" as const, width: 3 }, data: Float64Array.of(0, 0, 0) }];
+    { const wp = openEx(); const s = wp.begin({ name: "g" }); s.addGeometryKind(G.房子, "point", 1, pos); throws(() => s.commit(), /scene-no-geometry/, "commit with the rule"); s.cancel(); }
+    { const wp = openEx(example(), [], []); edit(wp, "g", (s) => s.addGeometryKind(G.房子, "point", 1, pos)); assert(wp.asset(G.房子)!.geometry, "commit without the rule"); }
+    // 一条标着 border 的假规矩：数自己被叫了几次、拿到了谁
+    const calls: { fresh: string[]; edited: boolean }[] = [];
+    const spy: Rule = { name: "spy", level: "border", check(_v, sc) { calls.push({ fresh: [...sc.fresh].sort(), edited: sc.edited !== null }); return []; } };
+    const all = [...openEx().assets()].map((a) => a.guid).sort();
+    const wp = open(example(), [], { sources: sources(), rules: [spy] });
+    eq(calls, [{ fresh: all, edited: false }], "open: called once with everything");
+    calls.length = 0;
+    edit(wp, "edit", (s) => s.setProperty(G.木头, "x", 1));
+    eq(calls, [], "editing what is there: not called");
+    const N = K3(20);
+    edit(wp, "new", (s) => { s.addAsset("definitions", N, { name: "新" }); s.setProperty(G.木头, "x", 2); });
+    eq(calls, [{ fresh: [N], edited: false }], "a new asset: called with only the new one");
+    calls.length = 0;
+    wp.undo(); wp.redo();
+    eq(calls, [], "undo / redo: not called");
+    { const s = wp.begin({ name: "open step" }); s.setProperty(G.木头, "x", 3); wp.refs.from(G.木头); s.cancel(); }
+    eq(calls, [], "in the middle of a step: not called");
+    const wd = open(example(), [], { sources: sources(), devChecks: true, rules: [spy] });
+    calls.length = 0;
+    edit(wd, "edit", (s) => s.setProperty(G.木头, "x", 1));
+    eq(calls, [{ fresh: [G.木头], edited: false }], "devChecks: editing what is there is checked like a border");
   });
 });

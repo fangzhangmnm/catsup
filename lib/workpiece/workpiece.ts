@@ -13,7 +13,7 @@ import { Properties } from "./properties.ts";
 import { Attributes, type NewColumn } from "./attributes.ts";
 import { Blobs, type BlobValue } from "./blobs.ts";
 import { Embedded, type EmbeddedKind, type Slot } from "./embedded.ts";
-import { RULES, TYPES, geometryProblems, type RuleProblem } from "./rules.ts";
+import { RULES, TYPES, checkRules, type Rule, type RuleProblem, type RuleView } from "./rules.ts";
 import { formatObject, parseGeometry, writeGeometry } from "./codec.ts";
 import { deepFreeze } from "./keyed.ts";
 import { Collector, geometryNoteProblem, guidProblem, jsonValueProblem, propertyNameProblem } from "./report.ts";
@@ -45,6 +45,8 @@ export interface WorkpieceOptions {
   readonly cap?: number;
   /** 原样交给撤销库（开着 = 写了不该写的地方会被抓到；测试都开着）。 */
   readonly devChecks?: boolean;
+  /** 上层递进来的规矩；和这一层自带的一起查（第三刀第三节）。 */
+  readonly rules?: readonly Rule[];
 }
 export interface Problem { readonly at: string; readonly reason: string }
 
@@ -89,7 +91,11 @@ class Core {
   listeners = new Set<(c: Changes) => void>();
   graph: RefsGraph | null = null;
 
+  /** 这一层自带的加上上层递进来的。 */
+  readonly rules: readonly Rule[];
+  readonly devChecks: boolean;
   constructor(o: WorkpieceOptions) {
+    this.rules = [...RULES, ...(o.rules ?? [])]; this.devChecks = !!o.devChecks;
     this.doc = new Doc({ devChecks: !!o.devChecks, quotaBytes: o.quotaBytes, onTokenLeak: () => {} });
     this.meta = new Meta(this.doc);
     this.props = new Properties(this.doc);
@@ -120,6 +126,8 @@ class Core {
 
   /** 这个 GUID 在每一样数据里指着谁（4.1；元、attributes、blobs、embedded 没有）。 */
   refsOf(g: Guid, out: (to: Guid, kind: string) => void): void { this.props.refs(g, out); this.parts.refs(g, out); }
+  /** 规矩看到的工件（只读）。 */
+  ruleView(): RuleView { const c = this; return { asset: (g) => c.asset(g), parts: c.parts, get refs() { return c.refs(); } }; }
   /** 依赖图读之前先补齐（2.3 第 2 条）。 */
   refs(): RefsGraph {
     const gr = this.graph!;
@@ -335,11 +343,10 @@ class StepImpl {
     const c = this.#live("commit");
     // ③ 规矩：要在里面的令牌落定之前查（拒了这一步还开着），所以先问一次上报（里面开着令牌的也算碰过）
     const pre = c.collect("commit", c.doc.openChanges());
-    const touched = new Set<Guid>(pre.touched);
-    const problems: RuleProblem[] = [];
-    const gr = c.refs();
-    const ctx = { asset: (g: Guid) => c.asset(g), touched, added: new Set(pre.changes.added), placesItself: (g: Guid) => gr.reaches(g, g, "place") };
-    for (const r of RULES) problems.push(...r.check(ctx));
+    // 第三刀第三节：只调一个入口。fresh = 这一步新来的整样东西；devChecks 开着时加上这一步碰过的（等于每一步都按边境查碰过的）
+    const fresh = new Set<Guid>(pre.changes.added);
+    if (c.devChecks) for (const g of pre.touched) fresh.add(g);
+    const problems = checkRules(c.rules, c.ruleView(), { fresh, edited: pre.changes });
     if (problems.length) throw new RuleRefusedError(problems);
     // 里面的先落定（封好的步交到 embedded 那一格；这时才知道里面那一步是不是只动了看法）
     c.emb.commitInner();
@@ -486,8 +493,6 @@ function scan(files: ReadonlyMap<string, Uint8Array>): Scan {
         try { geometry = parseGeometry(files.get(folder + name)!); } catch (e) { bad(`geometry: ${(e as Error).message}`); broken = true; break; }
         const np = geometryNoteProblem(geometry.notes.note, geometry.view.kinds().flatMap((k) => geometry!.view.columns(k).map((c) => `${k}.${c.name}`)));
         if (np) { bad(`geometry: ${np}`); broken = true; break; }
-        const ps = geometryProblems(geometry.view);
-        if (ps.length) { bad(`geometry: ${ps[0]}`); broken = true; break; }
         continue;
       }
       const cm = t.content ? new RegExp(`^${t.content}\\.([^/]+)$`).exec(name) : null;
@@ -497,44 +502,18 @@ function scan(files: ReadonlyMap<string, Uint8Array>): Scan {
     if (broken) continue;
     for (const x of extras) droppable.push({ at: folder + x, reason: `${f.type} folders do not have ${x}` });
     const props = Object.entries(o).filter(([k]) => !RESERVED.has(k)) as [string, Json][];
-    // 第二刀 5.1 进门那一半：一张孩子列表里部件 GUID 重、带 scene 的定义有几何 = 有歧义（圈在下面整份一起看）
-    const items = o.parts !== undefined ? parseParts(o.parts) : null;
-    if (items) { const seen = new Set<Guid>(); for (const it of items) { if (seen.has(it.guid)) ambiguous.push({ at: folder, reason: `parts has the part ${it.guid} twice` }); seen.add(it.guid); } }
-    if (o.scene !== undefined && geometry) ambiguous.push({ at: folder, reason: "a definition with a scene has geometry" });
     assets.push({ type: f.type, guid: f.guid, folder, etag: (o._etag as string | undefined) ?? null, timestamp: (o._timestamp as string | undefined) ?? null, props, geometry, content });
-  }
-  // 圈：只看认得出的 parts 的 of（place）；经过找不到的走不下去
-  const places = new Map<Guid, Guid[]>();
-  for (const a of assets) { const pv = a.props.find(([k]) => k === "parts")?.[1]; const it = pv !== undefined ? parseParts(pv) : null; if (it) places.set(a.guid, it.map((x) => x.of)); }
-  for (const a of assets) {
-    const seen = new Set<Guid>(), todo = [...(places.get(a.guid) ?? [])];
-    while (todo.length) {
-      const x = todo.pop()!;
-      if (x === a.guid) { ambiguous.push({ at: a.folder, reason: `${a.guid} places itself around a loop` }); break; }
-      if (seen.has(x)) continue;
-      seen.add(x); todo.push(...(places.get(x) ?? []));
-    }
   }
   return { ambiguous, droppable, assets, manifest };
 }
 
-/** 检查一次、列全：不开的（ambiguous）和丢掉就能开的（droppable）分开交出来。 */
-export function inspect(files: ReadonlyMap<string, Uint8Array>): { readonly ambiguous: Problem[]; readonly droppable: Problem[] } {
-  const s = scan(files);
-  return { ambiguous: s.ambiguous, droppable: s.droppable };
-}
-
-/** 打开：还有 ambiguous、或者 droppable 里有没写进 drop 的 = 抛（什么都没打开）。 */
-export function open(files: ReadonlyMap<string, Uint8Array>, drop: readonly string[], opts: WorkpieceOptions): Workpiece {
-  const s = scan(files);
-  if (s.ambiguous.length) throw new OpenRefusedError("cannot open", s.ambiguous);
-  const d = new Set(drop);
-  const left = s.droppable.filter((p) => !d.has(p.at));
-  if (left.length) throw new OpenRefusedError("open needs these dropped first", left);
+/** 第三刀第三节：打开分两段。先读（scan，读的那一段报的照旧）；再查：读得进来的装成工件，调 checkRules 查全部；reach one 进 droppable，many 进 ambiguous。 */
+function assemble(s: Scan, opts: WorkpieceOptions, skip: ReadonlySet<Guid>): Core {
   const c = new Core(opts);
   c.manifest = s.manifest!;
   const owners: { owner: Guid; items: PartItem[] }[] = [];
   for (const a of s.assets) {
+    if (skip.has(a.guid)) continue;
     c.meta.load(a.guid, Object.freeze({ type: a.type, etag: a.etag, timestamp: a.timestamp, imported: null }));
     // 认得出的 parts 进部件那张表；认不出的整个原样留在 properties 里（3.2）
     let props = a.props;
@@ -552,6 +531,41 @@ export function open(files: ReadonlyMap<string, Uint8Array>, drop: readonly stri
   c.parts.load(owners);
   const gr = c.graph = new RefsGraph(() => c.meta.keys(), (g, out) => c.refsOf(g, out));
   c.listeners.add((ch) => gr.mark(ch));
+  return c;
+}
+/** 查全部规矩，按 reach 分进两边（at = 那个 asset 的文件夹）。 */
+function checkAll(s: Scan, c: Core): { ambiguous: Problem[]; droppable: Problem[] } {
+  const folder = new Map(s.assets.map((a) => [a.guid, a.folder] as const));
+  const ambiguous: Problem[] = [], droppable: Problem[] = [];
+  for (const p of checkRules(c.rules, c.ruleView(), { fresh: [...c.meta.keys()], edited: null })) {
+    (p.reach === "one" ? droppable : ambiguous).push({ at: folder.get(p.guid) ?? p.guid, reason: `${p.rule}: ${p.detail}` });
+  }
+  return { ambiguous, droppable };
+}
+
+/** 检查一次、列全：不开的（ambiguous）和丢掉就能开的（droppable）分开交出来。 */
+export function inspect(files: ReadonlyMap<string, Uint8Array>, opts: WorkpieceOptions): { readonly ambiguous: Problem[]; readonly droppable: Problem[] } {
+  const s = scan(files);
+  if (s.ambiguous.length || !s.manifest) return { ambiguous: s.ambiguous, droppable: s.droppable };
+  const r = checkAll(s, assemble(s, opts, new Set()));
+  return { ambiguous: [...s.ambiguous, ...r.ambiguous], droppable: [...s.droppable, ...r.droppable] };
+}
+
+/** 打开：还有 ambiguous、或者 droppable 里有没写进 drop 的 = 抛（什么都没打开）。 */
+export function open(files: ReadonlyMap<string, Uint8Array>, drop: readonly string[], opts: WorkpieceOptions): Workpiece {
+  const s = scan(files);
+  if (s.ambiguous.length) throw new OpenRefusedError("cannot open", s.ambiguous);
+  let c = assemble(s, opts, new Set());
+  const r = checkAll(s, c);
+  if (r.ambiguous.length) throw new OpenRefusedError("cannot open", r.ambiguous);
+  const d = new Set(drop);
+  const left = [...s.droppable, ...r.droppable].filter((p) => !d.has(p.at));
+  if (left.length) throw new OpenRefusedError("open needs these dropped first", left);
+  // 规矩说丢掉就好的那几个 asset：不带它们重装一遍
+  if (r.droppable.length) {
+    const skip = new Set(s.assets.filter((a) => r.droppable.some((p) => p.at === a.folder)).map((a) => a.guid));
+    c = assemble(s, opts, skip);
+  }
   return new Workpiece(c);
 }
 

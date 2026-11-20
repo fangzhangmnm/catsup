@@ -187,7 +187,7 @@ describe("刀一之二 工件", () => {
       assert(!/\bDate\b|\bperformance\b|Math\.random/.test(src), `${f} uses the clock or randomness`);
     }
     const files = example();
-    assert(inspect(files).ambiguous.length === 0 && inspect(files).droppable.length === 0, "the example (00000000-0000-4000-8000-000000000001 → 00000000-0000-4000-8000-0000000000ff) opens with no problems");
+    assert(inspect(files, { sources: sources() }).ambiguous.length === 0 && inspect(files, { sources: sources() }).droppable.length === 0, "the example (00000000-0000-4000-8000-000000000001 → 00000000-0000-4000-8000-0000000000ff) opens with no problems");
     const wp = openEx(files);
     const a = await save(wp), b = await save(wp);
     eq(sameFiles(a, b), null, "same memory twice = same bytes");
@@ -237,7 +237,7 @@ describe("刀一之二 工件", () => {
       [b4, [W + "definitions/00000000-0000-4000-8000-000000000002/notes.txt"]], [b5, [W + "gizmos/X/thing.bin"]], [b9, [W + "definitions/00000000-0000-4000-8000-000000000002/notes.txt", W + "materials/00000000-0000-4000-8000-000000000003/"]],
     ];
     for (const [m, want] of droppable) {
-      const r = inspect(m);
+      const r = inspect(m, { sources: sources() });
       eq(r.ambiguous, [], "not ambiguous");
       eq(at(r.droppable).sort(), want.sort());
       for (const p of r.droppable) assert(p.reason.length > 0, "a reason");
@@ -246,11 +246,11 @@ describe("刀一之二 工件", () => {
       assert(wp.asset("00000000-0000-4000-8000-000000000001"), "opens with the drop");
     }
     for (const m of [b6, b7, b8]) {
-      const r = inspect(m);
+      const r = inspect(m, { sources: sources() });
       assert(r.ambiguous.length === 1 && r.ambiguous[0].reason.length > 0, `ambiguous: ${JSON.stringify(r)}`);
       throws(() => openEx(m, at(r.droppable)), /cannot open/);
     }
-    eq(inspect(b6).ambiguous[0].at.includes("00000000-0000-4000-8000-000000000003"), true);
+    eq(inspect(b6, { sources: sources() }).ambiguous[0].at.includes("00000000-0000-4000-8000-000000000003"), true);
     const wp = openEx(b1, [W + "materials/00000000-0000-4000-8000-000000000003/"]);
     eq(wp.asset("00000000-0000-4000-8000-000000000003"), undefined);
     eq(JSON.stringify(wp.asset("00000000-0000-4000-8000-000000000002")!.property("material_slots")), '[{"code":0,"material":{"ref":"00000000-0000-4000-8000-000000000003"}}]', "the slot still points at 00000000-0000-4000-8000-000000000003");
