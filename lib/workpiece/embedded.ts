@@ -4,6 +4,7 @@
 //   外层取消、退回 = 里面的令牌取消。摊开、折回不是改动：不开步、不进撤销。
 // 这里只管自己的数据：什么时候摊开、折回、编不编，归工件那一层（要看戳）。不知道戳，不认识别的容器。
 import type { Doc, Step as DocStep, WorkpieceComponent } from "../undo-tables/index.ts";
+import type { ReportSink } from "./types.ts";
 import { HostedSteps, type StepHost } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
 import type { Workpiece as KernelWorkpiece, WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { StepSink, UndoStep } from "../../src/paint/kernel/src/backend/workpiece/undo-stack.ts";
@@ -89,8 +90,12 @@ export class Embedded implements WorkpieceComponent {
   /** 外层落定之前：里面的令牌一个个落定（封好的步经 HostedSteps 交到这里）。 */
   commitInner(): void { for (const s of this._open) { const t = s.token!; s.token = null; t.commit(); } this._open.clear(); }
   cancelInner(): void { for (const s of this._open) { const t = s.token!; s.token = null; t.cancel(); } this._open.clear(); }
-  /** 这一段里改了内容的（只改看法的不算）。 */
-  contentTouched(): string[] { return [...new Set(this._inner.filter((e) => e.content).map((e) => e.slot.guid))]; }
+  /** 第二刀 2.1：哪个 asset 里面的画变了（这一段落定了的里面的步，或者刚翻过的）；只动了看法的不算。 */
+  report(out: ReportSink): void {
+    const gs = new Set<string>(this.lastFlip);
+    for (const e of this._inner) if (e.content) gs.add(e.slot.guid);
+    for (const g of gs) out.embedded(g);
+  }
   innerTouched(): string[] { return [...new Set(this._inner.map((e) => e.slot.guid))]; }
 
   // —— 摊开、折回（不是改动：不开步、不进撤销）——
@@ -134,9 +139,9 @@ export class Embedded implements WorkpieceComponent {
     let slots: Map<string, Slot | undefined> | null = null;
     if (r.slots) {
       slots = new Map();
-      for (const [k, v] of r.slots) { slots.set(k, this._m.get(k)); if (v) this._m.set(k, v); else this._m.delete(k); this.lastFlip.push(k); }
+      for (const [k, v] of r.slots) { slots.set(k, this._m.get(k)); if (v) this._m.set(k, v); else this._m.delete(k); }
     }
-    for (const e of r.inner) { e.slot.hosted!.flip(e.step); this.lastFlip.push(e.slot.guid); }
+    for (const e of r.inner) { e.slot.hosted!.flip(e.step); if (e.content) this.lastFlip.push(e.slot.guid); }
     return { slots, inner: r.inner } satisfies Rec;
   }
   recordBytes(rec: unknown): number {

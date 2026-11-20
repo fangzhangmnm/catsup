@@ -1,9 +1,11 @@
 // lib/workpiece/attributes.ts —— attributes（定义第五稿第三节）：每一行至多一份 geometry = 按图元种类分的表，一列一条定宽稠密的数组。created 2026-11-20 by Claude Opus 5.5（Catsup小弟，刀一之二）
 // 表住令牌库（lib/undo-tables）：一种图元一块，块的名字 = GUID + 种类（不再是包里的路径）。几何的说明、列的说明、有哪几种图元另存在一份按 GUID 的说明里（Keyed）。
 // 行号在一次打开里稳定：删掉留洞，新行先填洞（令牌库本来就这样）；存盘只写活着的行、重新编号（在 geometry-codec 里）。不知道戳，不认识别的容器。
-import type { Doc, Step as DocStep, Table, TableDecl, LoadTable, ColumnDecl, TouchView } from "../undo-tables/index.ts";
+// 第二刀（edited 2026-11-20 by Claude Opus 5.5）：上报照撤销库这一次发布的清单（写了又写回原值的不算）；读出来的列是真的那一条，不抄；整块放进来（addGeometryKind）。
+import { mintToken, type Changes as DocChanges, type Doc, type Step as DocStep, type Table, type TableDecl, type LoadTable, type LoadColumn, type ColumnDecl, type TouchView } from "../undo-tables/index.ts";
 import { Keyed, deepFreeze, sameJson, jsonSize } from "./keyed.ts";
-import type { ColumnInfo, Geometry, Json } from "./types.ts";
+import { emptyRows, geometryNoteProblem } from "./report.ts";
+import type { ColumnInfo, Geometry, Json, ReadonlyNumbers, ReportSink, RowsChange } from "./types.ts";
 
 /** columns 的键 = `种类\u0000列名`。note 是几何整份的说明（safetensors 头里的 __metadata__，值都是字符串）。 */
 export interface GeoNotes { readonly kinds: readonly string[]; readonly note: { readonly [k: string]: string }; readonly columns: { readonly [k: string]: Json } }
@@ -15,14 +17,41 @@ const ck = (kind: string, col: string): string => `${kind}\u0000${col}`;
 export class Attributes {
   readonly notes: Keyed<GeoNotes>;
   private readonly _doc: Doc;
-  private _touched = new Set<string>();
+  /** 这一次发布撤销库给的清单（工件在问上报之前递进来；施工单的 report(out) 只有一个参数，见施工记录）。 */
+  docChanges: DocChanges | null = null;
 
   constructor(doc: Doc) { this._doc = doc; this.notes = new Keyed<GeoNotes>("attributes", doc, sameJson, jsonSize); }
 
   has(guid: string): boolean { return this.notes.has(guid); }
-  /** 这一段里写过表的、说明真变了的。 */
-  touched(): string[] { return [...new Set([...this._touched, ...this.notes.changed()])]; }
-  endSegment(): void { this._touched.clear(); }
+
+  /** 第二刀 2.1：哪个 asset 的哪种图元哪几行、哪几栏；说明变了的栏也算那一栏变了；几何整块的说明变了单报。 */
+  report(out: ReportSink): void {
+    const per = new Map<string, Map<string, RowsChange>>();
+    const put = (g: string, k: string, c: RowsChange) => { let m = per.get(g); if (!m) per.set(g, (m = new Map())); m.set(k, c); };
+    const dc = this.docChanges;
+    if (dc) {
+      for (const [t, c] of dc.tables) {
+        if (t.block.kind !== "attributes") continue;
+        const [g, k] = t.block.id.split("\u0000");
+        put(g, k, c);
+      }
+      for (const b of dc.blocksAdded) if (b.kind === "attributes") { const [g, k] = b.id.split("\u0000"); const t = b.tables?.get(k); put(g, k, t ? allRows(t, "added") : emptyRows()); }
+      for (const b of dc.blocksRemoved) if (b.kind === "attributes") { const [g, k] = b.id.split("\u0000"); const t = b.tables?.get(k); put(g, k, t ? allRows(t, "removed") : emptyRows()); }
+    }
+    for (const f of this.notes.diffs()) {
+      const a = f.before, b = f.after;
+      if (!a || !b) { if (!per.has(f.key)) out.geometryNote(f.key); continue; }
+      if (!sameJson(a.note, b.note)) out.geometryNote(f.key);
+      for (const key of new Set([...Object.keys(a.columns), ...Object.keys(b.columns)])) {
+        if (sameJson(a.columns[key], b.columns[key])) continue;
+        const [k, col] = key.split("\u0000");
+        const prev = per.get(f.key)?.get(k);
+        if (prev?.columns.includes(col) || prev?.columnsAdded.includes(col) || prev?.columnsRemoved.includes(col)) continue;
+        put(f.key, k, prev ? { ...prev, columns: [...prev.columns, col] } : { ...emptyRows(), columns: [col] });
+      }
+    }
+    for (const [g, m] of per) for (const [k, c] of m) out.rows(g, k, c);
+  }
 
   /** 打开文件时放进去（不是一步）。 */
   load(guid: string, notes: GeoNotes, kinds: ReadonlyMap<string, { decl: TableDecl; data: LoadTable }>): void {
@@ -46,15 +75,14 @@ export class Attributes {
       rows: (k: string) => self.table(guid, k).end,
       alive: (k: string, r: number) => self.table(guid, k).alive(r),
       columns: (k: string): readonly ColumnInfo[] => self.table(guid, k).columns.map((c) => ({ name: c.name, type: c.type as ColumnInfo["type"], width: c.width ?? 1, optional: !!c.optional, note: n.columns[ck(k, c.name)] ?? null })),
-      column: (k: string, name: string) => {
-        const t = self.table(guid, k), c = t.columns.find((x) => x.name === name);
-        if (!c) throw new Error(`${k} has no column ${name}`);
-        const xs = Array.prototype.slice.call(t.col(name), 0, t.end * (c.width ?? 1)) as number[];
-        return c.type === "f64" ? Float64Array.from(xs) : c.type === "i32" ? Int32Array.from(xs) : Uint8Array.from(xs);
+      column: (k: string, name: string): ReadonlyNumbers => {
+        const t = self.table(guid, k);
+        if (!t.hasColumn(name)) throw new Error(`${k} has no column ${name}`);
+        return t.col(name);
       },
-      has: (k: string, name: string) => {
+      has: (k: string, name: string): ReadonlyNumbers | null => {
         const t = self.table(guid, k), c = t.columns.find((x) => x.name === name);
-        return c?.optional ? Uint8Array.from(Array.prototype.slice.call(t.has(name), 0, t.end) as number[]) : null;
+        return c?.optional ? t.has(name) : null;
       },
     });
   }
@@ -68,7 +96,6 @@ export class Attributes {
     const columns = { ...n.columns };
     if (c.note !== undefined && c.note !== null) columns[ck(kind, c.name)] = structuredClone(c.note);
     this.notes.write(step, guid, deepFreeze({ kinds, note: n.note, columns }));
-    this._touched.add(guid);
   }
   removeColumn(step: DocStep, guid: string, kind: string, name: string): void {
     const n = this._need(guid);
@@ -76,12 +103,13 @@ export class Attributes {
     const columns = { ...n.columns };
     delete columns[ck(kind, name)];
     this.notes.write(step, guid, deepFreeze({ ...n, columns }));
-    this._touched.add(guid);
   }
   setNote(step: DocStep, guid: string, where: "geometry" | { kind: string; column: string }, note: Json): void {
     const n = this.notes.get(guid) ?? { kinds: [], note: {}, columns: {} };
     if (where === "geometry") {
       if (!note || typeof note !== "object" || Array.isArray(note) || Object.values(note).some((v) => typeof v !== "string")) throw new Error("the geometry note is an object of strings (it is the safetensors header metadata)");
+      const p = geometryNoteProblem(note as { [k: string]: unknown }, n.kinds.flatMap((k) => this.table(guid, k).columns.map((c) => `${k}.${c.name}`)));
+      if (p) throw new Error(`setNote: ${p}`);
       this.notes.write(step, guid, deepFreeze({ ...n, note: structuredClone(note) as { [k: string]: string } }));
     } else {
       this.table(guid, where.kind);
@@ -90,27 +118,44 @@ export class Attributes {
       if (note === null) delete columns[ck(where.kind, where.column)]; else columns[ck(where.kind, where.column)] = structuredClone(note);
       this.notes.write(step, guid, deepFreeze({ ...n, columns }));
     }
-    this._touched.add(guid);
   }
   addRows(step: DocStep, guid: string, kind: string, count: number): number[] {
     const t = this.table(guid, kind), out: number[] = [];
     for (let i = 0; i < count; i++) out.push(t.addRow(step));
-    this._touched.add(guid);
     return out;
   }
   removeRows(step: DocStep, guid: string, kind: string, rows: ArrayLike<number>): void {
     const t = this.table(guid, kind);
     for (let i = 0; i < rows.length; i++) t.deleteRow(step, rows[i]);
-    this._touched.add(guid);
   }
   setCells(step: DocStep, guid: string, kind: string, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void {
     this.table(guid, kind).setMany(step, column, rows, values);
-    this._touched.add(guid);
   }
   touchCells(step: DocStep, guid: string, kind: string, column: string, rows: ArrayLike<number>): TouchView {
     const v = this.table(guid, kind).touch(step, column, rows);
-    this._touched.add(guid);
     return v;
+  }
+  /** 一种图元整块放进来（第二刀 2.5 第 3 条）：递进来的数组之后归工件（不拷）；撤销 = 整块拿掉。 */
+  addGeometryKind(step: DocStep, guid: string, kind: string, rows: number, columns: readonly { info: NewColumn; data: ReadonlyNumbers; has?: ReadonlyNumbers }[]): void {
+    const n = this.notes.get(guid) ?? { kinds: [], note: {}, columns: {} };
+    if (n.kinds.includes(kind)) throw new Error(`addGeometryKind: ${guid} already has ${kind}`);
+    if (!Number.isInteger(rows) || rows < 0) throw new Error(`addGeometryKind: rows ${rows} is not a count`);
+    const p = geometryNoteProblem(n.note, columns.map((c) => `${kind}.${c.info.name}`));
+    if (p) throw new Error(`addGeometryKind: ${p}`);
+    const decls: ColumnDecl[] = [], load = new Map<string, LoadColumn>(), colNotes = { ...n.columns };
+    for (const { info: c, data, has } of columns) {
+      const w = c.width ?? 1;
+      const want = c.type === "f64" ? Float64Array : c.type === "i32" ? Int32Array : Uint8Array;
+      if (!(data instanceof want)) throw new Error(`addGeometryKind: ${kind}.${c.name} is ${c.type}; hand in a ${want.name}`);
+      if (data.length !== rows * w) throw new Error(`addGeometryKind: ${kind}.${c.name} has ${data.length} numbers, not ${rows} × ${w}`);
+      if (!!c.optional !== !!has) throw new Error(`addGeometryKind: ${kind}.${c.name} ${c.optional ? "is optional and needs has" : "is not optional and takes no has"}`);
+      if (has && (!(has instanceof Uint8Array) || has.length !== rows)) throw new Error(`addGeometryKind: ${kind}.${c.name}.has is not a Uint8Array of ${rows}`);
+      decls.push({ name: c.name, type: c.type, ...(w !== 1 ? { width: w } : {}), ...(c.optional ? { optional: true } : {}) });
+      load.set(c.name, { num: data as Float64Array | Int32Array | Uint8Array, ...(has ? { has: has as Uint8Array } : {}), token: mintToken() });
+      if (c.note !== undefined && c.note !== null) colNotes[ck(kind, c.name)] = structuredClone(c.note);
+    }
+    this._doc.addLoadedBlock(step, bid(guid, kind), "attributes", [{ name: kind, guid: false, columns: decls }], new Map([[kind, { rows, columns: load, rowsToken: mintToken() }]]), mintToken());
+    this.notes.write(step, guid, deepFreeze({ kinds: [...n.kinds, kind], note: n.note, columns: colNotes }));
   }
   /** 加删 asset 时工件叫的：把这一行交出来（撤销时放回去由撤销本身做）。 */
   removeAll(step: DocStep, guid: string): void {
@@ -118,8 +163,16 @@ export class Attributes {
     if (!n) return;
     for (const k of n.kinds) this._doc.removeBlock(step, bid(guid, k));
     this.notes.write(step, guid, undefined);
-    this._touched.add(guid);
   }
 
   private _need(guid: string): GeoNotes { const n = this.notes.get(guid); if (!n) throw new Error(`asset ${guid} has no geometry`); return n; }
+}
+
+function allRows(t: Table, side: "added" | "removed"): RowsChange {
+  const rs: number[] = [];
+  for (let r = 0; r < t.end; r++) if (t.alive(r)) rs.push(r);
+  const names = t.columns.map((c) => c.name), E = new Int32Array(0), R = Int32Array.from(rs);
+  return side === "added"
+    ? { rows: E, added: R, removed: E, columns: [], columnsAdded: names, columnsRemoved: [] }
+    : { rows: E, added: E, removed: R, columns: [], columnsAdded: [], columnsRemoved: names };
 }

@@ -1,9 +1,12 @@
 // lib/workpiece/types.ts —— 签名里的几样共用的类型（接口文档第八节）。created 2026-11-20 by Claude Opus 5.5（Catsup小弟，刀一之二）
+// edited 2026-11-20 by Claude Opus 5.5（Catsup小弟，第二刀）：清单换成第二刀施工单 2.2 的形状；上报口 ReportSink（2.1）；读出来的数组是真的那一条、类型上只读（2.5 第 1 条）。
 export type Guid = string;
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [k: string]: Json };
 export interface Command { readonly name: string; readonly args?: Json }
 /** 戳和时刻的来源：构造时交进来，工件这一层不碰时钟和随机数。 */
 export interface Sources { mintEtag(): string; now(): string }
+/** 只读的一串数：只有下标读和长度（写一格编译不过）。读出来的是真的那一条，只用到下一次变动为止。 */
+export interface ReadonlyNumbers { readonly length: number; readonly [i: number]: number }
 export interface ColumnInfo { readonly name: string; readonly type: "f64" | "i32" | "u8"; readonly width: number; readonly optional: boolean; readonly note: Json }
 export interface Geometry {
   readonly note: Json;
@@ -11,13 +14,49 @@ export interface Geometry {
   rows(kind: string): number;
   alive(kind: string, row: number): boolean;
   columns(kind: string): readonly ColumnInfo[];
-  column(kind: string, name: string): Float64Array | Int32Array | Uint8Array;
-  has(kind: string, name: string): Uint8Array | null;
+  /** 整列（行号 × width + 分量），真的那一条；长度可能比 rows × width 长，多出来的没有意义。 */
+  column(kind: string, name: string): ReadonlyNumbers;
+  has(kind: string, name: string): ReadonlyNumbers | null;
 }
+
+/** 行这一层动了什么（意思照撤销库 TableChanges）。 */
+export interface RowsChange {
+  readonly rows: ReadonlyNumbers; readonly added: ReadonlyNumbers; readonly removed: ReadonlyNumbers;
+  readonly columns: readonly string[]; readonly columnsAdded: readonly string[]; readonly columnsRemoved: readonly string[];
+}
+export interface AssetChange {
+  readonly properties: readonly string[];
+  /** 按图元种类；只动了几何整块的说明 = 一张空的表（不是 null）。 */
+  readonly geometry: ReadonlyMap<string, RowsChange> | null;
+  readonly blob: boolean; readonly embedded: boolean;
+  /** 它的孩子列表动了。 */
+  readonly parts: boolean;
+}
+export interface RefDelta { readonly from: Guid; readonly to: Guid; readonly kind: string; readonly delta: 1 | -1 }
 /** 变动清单：对外唯一的消息。 */
 export interface Changes {
-  readonly why: "commit" | "cancel" | "rewind" | "undo" | "redo";
+  readonly why: "commit" | "cancel" | "rewind" | "undo" | "redo" | "open";
   readonly added: readonly Guid[];
   readonly removed: readonly Guid[];
-  readonly changed: readonly Guid[];
+  /** 不含 added、removed 里的。 */
+  readonly changed: ReadonlyMap<Guid, AssetChange>;
+  /** 部件的表。 */
+  readonly parts: RowsChange | null;
+  readonly refs: readonly RefDelta[];
+}
+
+/** 收上报的那一头（sink）。每一样数据把「这一段里我这里哪些 asset 真变了、各变了什么」说给它。 */
+export interface ReportSink {
+  /** 只有元叫。 */
+  added(guid: Guid): void; removed(guid: Guid): void;
+  properties(guid: Guid, names: readonly string[]): void;
+  /** attributes。 */
+  rows(guid: Guid, kind: string, change: RowsChange): void;
+  /** attributes：几何整块的说明变了（施工单没有这一句；见施工记录「和这一页不一样的地方」）。 */
+  geometryNote(guid: Guid): void;
+  parts(change: RowsChange, owners: readonly Guid[]): void;
+  blob(guid: Guid): void;
+  embedded(guid: Guid): void;
+  /** 谁多指了谁一次、少指了谁一次。 */
+  ref(from: Guid, to: Guid, kind: string, delta: 1 | -1): void;
 }

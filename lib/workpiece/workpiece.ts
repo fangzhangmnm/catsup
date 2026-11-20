@@ -5,8 +5,9 @@
 //   ① 加、删一个 asset：先改元，再叫四个管内容的把这一行交出来 / 放回去（放回去 = 撤销本身）。
 //   ② 落定时换戳：问四个管内容的这一段碰了哪些 GUID，在元里给它们换上这一步铸的戳和时刻（一步一对，来源是构造时交进来的 Sources）。
 //   ③ 落定前查规矩（rules.ts 的登记处）：不守 = 拒，什么都不写，这一步还开着（只能退回、改、再落定，或者取消）。
+// 第二刀（edited 2026-11-20 by Claude Opus 5.5）：各样数据各自的报法收成一个口（report → Collector）；落定换戳、清单、取消、退回、撤销、重做、openChanges 都从它出。
 // 改工件只有一条路：begin 拿到一步，十一个动作都在这一步上。对上层的面是按行的只读的样子（asset(GUID)）。这一层不碰时钟、随机数、界面。
-import { Doc, LockedError, type Step as DocStep, type TouchView } from "../undo-tables/index.ts";
+import { Doc, LockedError, type Changes as DocChanges, type Step as DocStep, type TouchView } from "../undo-tables/index.ts";
 import { Meta, type MetaRow } from "./meta.ts";
 import { Properties } from "./properties.ts";
 import { Attributes, type NewColumn } from "./attributes.ts";
@@ -15,7 +16,8 @@ import { Embedded, type EmbeddedKind, type Slot } from "./embedded.ts";
 import { RULES, TYPES, geometryProblems, type RuleProblem } from "./rules.ts";
 import { formatObject, parseGeometry, writeGeometry } from "./codec.ts";
 import { deepFreeze } from "./keyed.ts";
-import type { Changes, Command, Geometry, Guid, Json, Sources } from "./types.ts";
+import { Collector, geometryNoteProblem, guidProblem, jsonValueProblem, propertyNameProblem } from "./report.ts";
+import type { Changes, Command, Geometry, Guid, Json, ReadonlyNumbers, ReportSink, Sources } from "./types.ts";
 
 export const CONTRACT = 7;
 
@@ -37,6 +39,8 @@ export interface WorkpieceOptions {
   readonly quotaBytes?: number;
   /** need list 以外最多留几份摊开着。 */
   readonly cap?: number;
+  /** 原样交给撤销库（开着 = 写了不该写的地方会被抓到；测试都开着）。 */
+  readonly devChecks?: boolean;
 }
 export interface Problem { readonly at: string; readonly reason: string }
 
@@ -56,7 +60,6 @@ export class OpenRefusedError extends Error {
 }
 
 const RESERVED = new Set(["_etag", "_timestamp"]);
-const GUID_RE = /^[^/\u0000]+$/;
 
 // ───────────── 里面：工件这一层的东西都在 Core 上，对外只露 Workpiece 和 Step ─────────────
 
@@ -80,7 +83,7 @@ class Core {
   listeners = new Set<(c: Changes) => void>();
 
   constructor(o: WorkpieceOptions) {
-    this.doc = new Doc({ devChecks: false, quotaBytes: o.quotaBytes, onTokenLeak: () => {} });
+    this.doc = new Doc({ devChecks: !!o.devChecks, quotaBytes: o.quotaBytes, onTokenLeak: () => {} });
     this.meta = new Meta(this.doc);
     this.props = new Properties(this.doc);
     this.attrs = new Attributes(this.doc);
@@ -101,34 +104,27 @@ class Core {
       property: (n: string) => props.find(([k]) => k === n)?.[1],
       propertyNames: () => props.map(([k]) => k),
       geometry: this.attrs.view(guid),
-      blob: b ? Object.freeze({ format: b.format, bytes: b.bytes.slice() }) : null,
+      blob: b ? Object.freeze({ format: b.format, bytes: b.bytes }) : null,
       embedded: s ? Object.freeze({ format: s.format, state: s.state }) : null,
     });
   }
 
-  /** 这一段里：加进来的、拿掉的、内容变了的（不含加进来的）。 */
-  touchedNow(): { added: Guid[]; removed: Guid[]; changed: Guid[] } {
-    const added: Guid[] = [], removed: Guid[] = [], other = new Set<Guid>();
-    for (const g of this.meta.changed()) {
-      const now = this.meta.get(g), was = this.meta.before(g);
-      if (now && !was) added.push(g); else if (!now && was) removed.push(g); else other.add(g);
-    }
-    for (const g of [...this.props.changed(), ...this.attrs.touched(), ...this.blobs.changed(), ...this.emb.contentTouched()]) other.add(g);
-    const skip = new Set([...added, ...removed]);
-    return { added, removed, changed: [...other].filter((g) => !skip.has(g) && this.meta.has(g)) };
+  /** 第二刀 2.1：问一次每一样数据，收成一份清单。docCh = 撤销库这一次发布（或者开着的这一段）的清单，几何那一样照它报。 */
+  collect(why: Changes["why"], docCh: DocChanges | null): { changes: Changes; touched: Guid[] } {
+    const col = new Collector();
+    this.attrs.docChanges = docCh;
+    try { for (const comp of this.components()) comp.report(col); }
+    finally { this.attrs.docChanges = null; }
+    const alive = (g: Guid) => this.meta.has(g);
+    return { changes: col.changes(why, alive), touched: col.touched(alive) };
   }
-
-  emit(c: Changes): Changes { for (const cb of [...this.listeners]) cb(c); return c; }
-
-  flipChanges(why: "undo" | "redo", tablesTouched: Iterable<string>): Changes {
-    const added: Guid[] = [], removed: Guid[] = [], other = new Set<Guid>(tablesTouched);
-    for (const f of this.meta.lastFlip) {
-      if (f.after && !f.before) added.push(f.key); else if (!f.after && f.before) removed.push(f.key); else other.add(f.key);
-    }
-    for (const c of [this.props, this.attrs.notes, this.blobs] as const) for (const f of c.lastFlip) other.add(f.key);
-    for (const g of this.emb.lastFlip) other.add(g);
-    const skip = new Set([...added, ...removed]);
-    return { why, added, removed, changed: [...other].filter((g) => !skip.has(g) && this.meta.has(g)) };
+  components(): readonly { report(out: ReportSink): void }[] { return [this.meta, this.props, this.attrs, this.blobs, this.emb]; }
+  /** 发一份清单：问上报 → 清掉翻过的记账 → 叫听的。 */
+  publish(why: Changes["why"], docCh: DocChanges | null): Changes {
+    const { changes } = this.collect(why, docCh);
+    this.clearFlips();
+    for (const cb of [...this.listeners]) cb(changes);
+    return changes;
   }
   clearFlips(): void { this.meta.lastFlip = []; this.props.lastFlip = []; this.attrs.notes.lastFlip = []; this.blobs.lastFlip = []; this.emb.lastFlip = []; }
 
@@ -137,9 +133,7 @@ class Core {
     this.clearFlips();
     const r = dir === "undo" ? this.doc.timeline.undo() : this.doc.timeline.redo();
     if (!r) return null;
-    const tables = [...r.changes.tables.keys()].map((t) => t.block.id.split("\u0000")[0]);
-    const c = this.flipChanges(dir, tables);
-    this.emit(c);
+    const c = this.publish(dir, r.changes);
     this.settle();
     return c;
   }
@@ -187,9 +181,9 @@ class StepImpl {
   addAsset(type: string, guid: Guid, properties: Readonly<Record<string, Json>> = {}): void {
     const c = this.#live("addAsset");
     if (!TYPES[type]) throw new Error(`addAsset: unknown type ${type}`);
-    if (typeof guid !== "string" || !GUID_RE.test(guid)) throw new Error(`addAsset: bad GUID ${String(guid)}`);
+    const gp = guidProblem(guid); if (gp) throw new Error(`addAsset: ${gp}`);
     if (c.meta.has(guid)) throw new Error(`addAsset: ${guid} already exists`);
-    for (const k of Object.keys(properties)) if (RESERVED.has(k)) throw new Error(`addAsset: ${k} is not a property; it follows the step`);
+    for (const [k, v] of Object.entries(properties)) { const p = propertyProblem(k, v); if (p) throw new Error(`addAsset: ${p}`); }
     c.meta.write(this.#ds, guid, Object.freeze({ type, etag: null, timestamp: null, imported: null }));
     c.props.write(this.#ds, guid, Properties.list(Object.entries(properties)));
   }
@@ -204,7 +198,8 @@ class StepImpl {
   }
   setProperty(guid: Guid, name: string, value: Json | undefined): void {
     this.#row("setProperty", guid);
-    if (RESERVED.has(name)) throw new Error(`setProperty: ${name} is not a property; it follows the step`);
+    if (value !== undefined || arguments.length < 3) { const p = propertyProblem(name, value); if (p) throw new Error(`setProperty: ${p}`); }
+    else { const p = propertyNameProblem(name); if (p) throw new Error(`setProperty: ${p}`); }
     const c = this.#core;
     c.props.write(this.#ds, guid, Properties.with(c.props.get(guid) ?? [], name, value === undefined ? undefined : deepFreeze(structuredClone(value))));
   }
@@ -215,9 +210,14 @@ class StepImpl {
   removeRows(guid: Guid, kind: string, rows: ArrayLike<number>): void { this.#row("removeRows", guid); this.#core.attrs.removeRows(this.#ds, guid, kind, rows); }
   setCells(guid: Guid, kind: string, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void { this.#row("setCells", guid); this.#core.attrs.setCells(this.#ds, guid, kind, column, rows, values); }
   touchCells(guid: Guid, kind: string, column: string, rows: ArrayLike<number>): TouchView { this.#row("touchCells", guid); return this.#core.attrs.touchCells(this.#ds, guid, kind, column, rows); }
+  /** 一种图元整块放进来：递进来的数组之后归工件；撤销 = 整块拿掉。 */
+  addGeometryKind(guid: Guid, kind: string, rows: number, columns: readonly { info: NewColumn; data: ReadonlyNumbers; has?: ReadonlyNumbers }[]): void {
+    this.#row("addGeometryKind", guid); this.#core.attrs.addGeometryKind(this.#ds, guid, kind, rows, columns);
+  }
+  /** 递进来的字节之后归工件（不拷）。 */
   setBlob(guid: Guid, blob: { format: string; bytes: Uint8Array } | null): void {
     this.#row("setBlob", guid);
-    const v: BlobValue | undefined = blob ? Object.freeze({ format: blob.format, bytes: blob.bytes.slice() }) : undefined;
+    const v: BlobValue | undefined = blob ? Object.freeze({ format: blob.format, bytes: blob.bytes }) : undefined;
     this.#core.blobs.write(this.#ds, guid, v);
   }
   inner(guid: Guid): unknown {
@@ -231,38 +231,31 @@ class StepImpl {
 
   rewind(): Changes {
     const c = this.#live("rewind");
-    const t = c.touchedNow();
     c.emb.cancelInner();
-    this.#ds.rewind();
-    c.attrs.endSegment();
-    return c.emit({ why: "rewind", ...t });
+    return c.publish("rewind", this.#ds.rewind());
   }
   cancel(): Changes {
     const c = this.#live("cancel");
-    const t = c.touchedNow();
     c.emb.cancelInner();
-    this.#ds.cancel();
-    c.attrs.endSegment();
+    const dch = this.#ds.cancel();
     this.#open = false; c.step = null;
-    const out = c.emit({ why: "cancel", ...t });
+    const out = c.publish("cancel", dch);
     c.settle();
     return out;
   }
   commit(): Changes {
     const c = this.#live("commit");
-    // ③ 规矩：这一步改了的（里面开着令牌的也算碰过）
-    const t0 = c.touchedNow();
-    const touched = new Set<Guid>([...t0.added, ...t0.changed, ...c.emb.innerTouched()]);
-    for (const s of c.emb.slots()) if (c.emb.isOpen(s)) touched.add(s.guid);
+    // ③ 规矩：要在里面的令牌落定之前查（拒了这一步还开着），所以先问一次上报（里面开着令牌的也算碰过）
+    const pre = c.collect("commit", c.doc.openChanges());
+    const touched = new Set<Guid>(pre.touched);
     const problems: RuleProblem[] = [];
-    const ctx = { asset: (g: Guid) => c.asset(g), touched, added: new Set(t0.added) };
+    const ctx = { asset: (g: Guid) => c.asset(g), touched, added: new Set(pre.changes.added) };
     for (const r of RULES) problems.push(...r.check(ctx));
     if (problems.length) throw new RuleRefusedError(problems);
-    // 里面的先落定（封好的步交到 embedded 那一格）
+    // 里面的先落定（封好的步交到 embedded 那一格；这时才知道里面那一步是不是只动了看法）
     c.emb.commitInner();
-    // ② 换戳
-    const t = c.touchedNow();
-    const stampOn = [...t.added, ...t.changed];
+    // ② 换戳和清单用同一份上报
+    const { changes, touched: stampOn } = c.collect("commit", c.doc.openChanges());
     let stamp: { etag: string; at: string } | null = null;
     if (stampOn.length) {
       stamp = { etag: c.sources.mintEtag(), at: c.sources.now() };
@@ -272,16 +265,21 @@ class StepImpl {
     this.#ds.commit();
     const top = c.doc.timeline.peek("undo");
     if (stamp && top && top.id !== before) c.stamps.set(top.id, stamp);
-    c.attrs.endSegment();
     this.#open = false; c.step = null;
-    const out = c.emit({ why: "commit", ...t });
+    c.clearFlips();
+    for (const cb of [...c.listeners]) cb(changes);
     c.settle();
-    return out;
+    return changes;
   }
 }
 
+function propertyProblem(name: string, value: unknown): string | null {
+  if (RESERVED.has(name)) return `${name} is not a property; it follows the step`;
+  return propertyNameProblem(name) ?? jsonValueProblem(value, `property ${name}`);
+}
+
 /** 一步：十一个动作 + 退回、落定、取消。只能从 Workpiece.begin 拿到。 */
-export type Step = Pick<StepImpl, "addAsset" | "removeAsset" | "setProperty" | "addColumn" | "removeColumn" | "setNote" | "addRows" | "removeRows" | "setCells" | "touchCells" | "setBlob" | "inner" | "rewind" | "commit" | "cancel">;
+export type Step = Pick<StepImpl, "addAsset" | "removeAsset" | "setProperty" | "addColumn" | "removeColumn" | "setNote" | "addRows" | "removeRows" | "setCells" | "touchCells" | "addGeometryKind" | "setBlob" | "inner" | "rewind" | "commit" | "cancel">;
 
 const CORE = new WeakMap<Workpiece, Core>();
 
@@ -318,6 +316,8 @@ export class Workpiece {
     return false;
   }
   onChanges(cb: (c: Changes) => void): () => void { const c = this.#c(); c.listeners.add(cb); return () => { c.listeners.delete(cb); }; }
+  /** 一步开着时：这一段到现在的清单（why = "open"）；不发、不清记录。没有开着的步 = null。 */
+  openChanges(): Changes | null { const c = this.#c(); return c.step ? c.collect("open", c.doc.openChanges()).changes : null; }
 }
 
 // ───────────── 进门：先检查（一次列全），再打开 ─────────────
@@ -371,12 +371,16 @@ function scan(files: ReadonlyMap<string, Uint8Array>): Scan {
     const o = obj as Record<string, Json>;
     if (o._etag !== undefined && typeof o._etag !== "string") { bad("_etag is not a string"); continue; }
     if (o._timestamp !== undefined && typeof o._timestamp !== "string") { bad("_timestamp is not a string"); continue; }
+    { const gp = guidProblem(f.guid); if (gp) { bad(gp); continue; } }
+    { let pp: string | null = null; for (const [k, v] of Object.entries(o)) if (!RESERVED.has(k) && (pp = propertyProblem(k, v))) break; if (pp) { bad(pp); continue; } }
     let geometry: ParsedAsset["geometry"] = null, content: ParsedAsset["content"] = null, broken = false;
     const extras: string[] = [];
     for (const name of f.files) {
       if (name === t.main) continue;
       if (t.geometry && name === "geometry.safetensors") {
         try { geometry = parseGeometry(files.get(folder + name)!); } catch (e) { bad(`geometry: ${(e as Error).message}`); broken = true; break; }
+        const np = geometryNoteProblem(geometry.notes.note, geometry.view.kinds().flatMap((k) => geometry!.view.columns(k).map((c) => `${k}.${c.name}`)));
+        if (np) { bad(`geometry: ${np}`); broken = true; break; }
         const ps = geometryProblems(geometry.view);
         if (ps.length) { bad(`geometry: ${ps[0]}`); broken = true; break; }
         continue;

@@ -1,5 +1,6 @@
 // lib/workpiece/keyed.ts —— 按 GUID 存一样东西的 WorkpieceComponent 底子（元、properties、blobs、几何的说明都用它）。created 2026-11-20 by Claude Opus 5.5（Catsup小弟，刀一之二）
 // 定义第五稿第三节：每个容器按 GUID 存自己的数据；只给碰过的记旧值；写之前问工件要令牌（Doc.containerWrite）。
+// 第二刀（edited 2026-11-20 by Claude Opus 5.5）：退回、取消也记 lastFlip，上报（diffs）从同一个口出。
 // 值一律当不可变的整份换（写 = 换一份新的进来），所以旧值就是被换下来的那一份，撤销 = 换回去（自反）。不知道戳，不认识别的容器。
 import type { Doc, Step as DocStep, WorkpieceComponent } from "../undo-tables/index.ts";
 
@@ -40,10 +41,11 @@ export class Keyed<V> implements WorkpieceComponent {
 
   /** 这一段开始时它的值（这一段没写过 = 现在的值）。 */
   before(key: string): V | undefined { return this._old.has(key) ? this._old.get(key) : this._m.get(key); }
-  /** 这一段里真变了的（写过、又改回原样的不算）。 */
-  changed(): string[] {
-    const out: string[] = [];
-    for (const [k, o] of this._old) if (!this._same(o, this._m.get(k))) out.push(k);
+  /** 上报用（第二刀 2.1）：这一段里（开着的步：_old 对现在；退回、取消、撤销、重做之后：lastFlip）真变了的，各是从什么变成什么。写了又写回原值的不算。 */
+  diffs(): Flip<V>[] {
+    const out: Flip<V>[] = [];
+    for (const [k, o] of this._old) { const now = this._m.get(k); if (!this._same(o, now)) out.push({ key: k, before: o, after: now }); }
+    for (const f of this.lastFlip) if (!this._same(f.before, f.after)) out.push(f);
     return out;
   }
 
@@ -54,7 +56,7 @@ export class Keyed<V> implements WorkpieceComponent {
     return rec.size ? rec : null;
   }
   rollback(): void {
-    for (const [k, o] of this._old) this._put(k, o);
+    for (const [k, o] of this._old) { const now = this._m.get(k); this._put(k, o); this.lastFlip.push({ key: k, before: now, after: o }); }
     this._old = new Map();
   }
   swapRecord(rec: unknown): unknown {
