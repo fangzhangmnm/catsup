@@ -207,7 +207,7 @@ export class Parts implements WorkpieceComponent {
     for (const [g, old] of this._old) if (!sameRows(old, this._lists.get(g))) owners.add(g);
     for (const m of [this._refs, this._flipRefs]) for (const [k, n] of m) {
       const [from, to, kind] = k.split(SEP);
-      for (let i = 0; i < Math.abs(n); i++) out.ref(from, to, kind, n > 0 ? 1 : -1);
+      if (n) out.ref(from, to, kind, n);
     }
     const tc = this.docChanges?.tables.get(this._t) ?? null;
     if (tc) for (const xs of [tc.rows, tc.added]) for (let i = 0; i < xs.length; i++) { const r = xs[i]; if (this._t.alive(r)) owners.add(this.owner(r)); }

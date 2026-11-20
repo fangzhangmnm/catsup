@@ -127,14 +127,23 @@ const noPlaceLoop: Rule = {
     const places = (g: Guid): Guid[] => view.refs.from(g).filter((e) => e.kind === "place").map((e) => e.to);
     const bad = (g: Guid) => out.push({ rule: "place-loop", guid: g, detail: `${g} places itself, directly or around a loop`, reach: "many" });
     if (scope.edited) {
-      const seenFrom = new Set<Guid>();
+      // 第三刀之二第二节第 4 条：只看 place、delta 大于零、而且是新出现的（现在的次数 = delta，这一步之前一次都没有）；按出发点分
+      const fresh = new Map<Guid, Guid[]>();
       for (const e of scope.edited.refs) {
-        if (e.kind !== "place" || e.delta !== 1 || seenFrom.has(e.from)) continue;
-        // 从这条新边的那一头走，走得回它的出发点 = 新的圈
-        const todo = [e.to], seen = new Set<Guid>();
+        if (e.kind !== "place" || e.delta <= 0) continue;
+        let l = fresh.get(e.from); if (!l) fresh.set(e.from, (l = []));
+        l.push(e.to);
+      }
+      for (const [from, tos] of fresh) {
+        const now = new Map<Guid, number>();
+        for (const x of view.refs.from(from)) if (x.kind === "place") now.set(x.to, x.count);
+        const delta = new Map<Guid, number>();
+        for (const e of scope.edited.refs) if (e.from === from && e.kind === "place" && e.delta > 0) delta.set(e.to, e.delta);
+        // 一个出发点的全部新边一起走一遍，共用走过的；走得回出发点 = 圈，只报一次
+        const todo = tos.filter((t) => now.get(t) === delta.get(t)), seen = new Set<Guid>();
         while (todo.length) {
           const x = todo.pop()!;
-          if (x === e.from) { bad(e.from); seenFrom.add(e.from); break; }
+          if (x === from) { bad(from); break; }
           if (seen.has(x)) continue;
           seen.add(x); todo.push(...places(x));
         }

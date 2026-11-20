@@ -15,7 +15,7 @@ export class Collector implements ReportSink {
   private _emb = new Set<Guid>();
   private _partsOwners = new Set<Guid>();
   private _parts: RowsChange | null = null;
-  private _refs = new Map<string, RefDelta & { n: number }>();
+  private _refs = new Map<string, { from: Guid; to: Guid; kind: string; n: number }>();
 
   added(g: Guid): void { this.addedSet.add(g); }
   removed(g: Guid): void { this.removedSet.add(g); }
@@ -29,11 +29,14 @@ export class Collector implements ReportSink {
   parts(c: RowsChange, owners: readonly Guid[]): void { this._parts = c; for (const o of owners) this._partsOwners.add(o); }
   blob(g: Guid): void { this._blob.add(g); }
   embedded(g: Guid): void { this._emb.add(g); }
-  ref(from: Guid, to: Guid, kind: string, delta: 1 | -1): void {
+  ref(from: Guid, to: Guid, kind: string, delta: number): void {
+    if (!delta) return;
     const k = `${from}\u0000${to}\u0000${kind}`;
     const e = this._refs.get(k);
-    if (e) e.n += delta; else this._refs.set(k, { from, to, kind, delta, n: delta });
+    if (e) e.n += delta; else this._refs.set(k, { from, to, kind, n: delta });
   }
+  /** 第三刀之二第二节第 1 条第 ③ 下：里面的画落定之后只补问 embedded 那一样——先把它原来报的清掉。 */
+  resetEmbedded(): void { this._emb.clear(); }
   private _geoOf(g: Guid): Map<string, RowsChange> { let m = this._geo.get(g); if (!m) this._geo.set(g, (m = new Map())); return m; }
 
   /** 这一段里有东西真变了的 asset（加进来的、内容变了的；拿掉的不算——它没有行可以换戳）。 */
@@ -54,11 +57,9 @@ export class Collector implements ReportSink {
         blob: this._blob.has(g), embedded: this._emb.has(g), parts: this._partsOwners.has(g),
       }));
     }
+    // 第三刀之二第二节第 3 条：同一组至多一条，净数是零的不出现
     const refs: RefDelta[] = [];
-    for (const e of this._refs.values()) {
-      const d: 1 | -1 = e.n > 0 ? 1 : -1;
-      for (let i = 0; i < Math.abs(e.n); i++) refs.push(Object.freeze({ from: e.from, to: e.to, kind: e.kind, delta: d }));
-    }
+    for (const e of this._refs.values()) if (e.n) refs.push(Object.freeze({ from: e.from, to: e.to, kind: e.kind, delta: e.n }));
     return Object.freeze({ why, added: Object.freeze([...this.addedSet]), removed: Object.freeze([...this.removedSet]), changed, parts: this._parts, refs: Object.freeze(refs) });
   }
 }

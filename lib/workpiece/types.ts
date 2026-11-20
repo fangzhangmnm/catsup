@@ -32,7 +32,8 @@ export interface AssetChange {
   /** 它的孩子列表动了。 */
   readonly parts: boolean;
 }
-export interface RefDelta { readonly from: Guid; readonly to: Guid; readonly kind: string; readonly delta: 1 | -1 }
+/** 第三刀之二第二节第 3 条：同一组（from、to、kind）在一份清单里至多一条；delta = 净多指了几次（不为零的整数，负的 = 少了几次）。 */
+export interface RefDelta { readonly from: Guid; readonly to: Guid; readonly kind: string; readonly delta: number }
 /** 变动清单：对外唯一的消息。 */
 export interface Changes {
   readonly why: "commit" | "cancel" | "rewind" | "undo" | "redo" | "open";
@@ -58,7 +59,8 @@ export interface ReportSink {
   blob(guid: Guid): void;
   embedded(guid: Guid): void;
   /** 谁多指了谁一次、少指了谁一次。 */
-  ref(from: Guid, to: Guid, kind: string, delta: 1 | -1): void;
+  /** 报净数（不为零的整数）；同一组报几次由收的那头合并。 */
+  ref(from: Guid, to: Guid, kind: string, delta: number): void;
 }
 
 /** 部件（第二刀施工单 3.4）：wp.parts。所有定义的孩子在一张表里，一行一个部件；owner、of 栏存句柄（带 GUID 那张表的行号）。 */

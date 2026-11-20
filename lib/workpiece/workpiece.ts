@@ -127,7 +127,14 @@ class Core {
   /** 这个 GUID 在每一样数据里指着谁（4.1；元、attributes、blobs、embedded 没有）。 */
   refsOf(g: Guid, out: (to: Guid, kind: string) => void): void { this.props.refs(g, out); this.parts.refs(g, out); }
   /** 规矩看到的工件（只读）。 */
-  ruleView(): RuleView { const c = this; return { asset: (g) => c.asset(g), parts: c.parts, get refs() { return c.refs(); } }; }
+  /** 第三刀之二第二节第 2 条：一次查规矩看到的是同一个时刻。refs 在这里补齐一次（落定前的图叠上 open 这份清单里引用的变动，叠一次），之后取多少次都是这一个对象，取它、读它都不收上报。
+   *  open = null：没有开着的步（打开文件时）。 */
+  ruleView(open: Changes | null): RuleView {
+    const gr = this.graph!;
+    gr.sync();
+    if (open) gr.overlay(open.refs);
+    return Object.freeze({ asset: (g: Guid) => this.asset(g), parts: this.parts, refs: gr as RefsView });
+  }
   /** 依赖图读之前先补齐（2.3 第 2 条）。 */
   refs(): RefsGraph {
     const gr = this.graph!;
@@ -137,12 +144,16 @@ class Core {
   }
   /** 第二刀 2.1：问一次每一样数据，收成一份清单。docCh = 撤销库这一次发布（或者开着的这一段）的清单，几何那一样照它报。 */
   collect(why: Changes["why"], docCh: DocChanges | null): { changes: Changes; touched: Guid[] } {
+    const col = this.ask(docCh), alive = (g: Guid) => this.meta.has(g);
+    return { changes: col.changes(why, alive), touched: col.touched(alive) };
+  }
+  /** 六样数据各问一次，收进一个 Collector。 */
+  ask(docCh: DocChanges | null): Collector {
     const col = new Collector();
     this.attrs.docChanges = docCh; this.parts.docChanges = docCh;
     try { for (const r of this.reporters()) r.report(col); }
     finally { this.attrs.docChanges = null; this.parts.docChanges = null; }
-    const alive = (g: Guid) => this.meta.has(g);
-    return { changes: col.changes(why, alive), touched: col.touched(alive) };
+    return col;
   }
   reporters(): readonly { report(out: ReportSink): void }[] { return [this.meta, this.props, this.attrs, this.blobs, this.emb, this.parts]; }
   /** 发一份清单：问上报 → 清掉翻过的记账 → 叫听的。 */
@@ -361,17 +372,18 @@ class StepImpl {
   }
   commit(): Changes {
     const c = this.#live("commit");
-    // ③ 规矩：要在里面的令牌落定之前查（拒了这一步还开着），所以先问一次上报（里面开着令牌的也算碰过）
-    const pre = c.collect("commit", c.doc.openChanges());
-    // 第三刀第三节：只调一个入口。fresh = 这一步新来的整样东西；devChecks 开着时加上这一步碰过的（等于每一步都按边境查碰过的）
-    const fresh = new Set<Guid>(pre.changes.added);
-    if (c.devChecks) for (const g of pre.touched) fresh.add(g);
-    const problems = checkRules(c.rules, c.ruleView(), { fresh, edited: pre.changes });
+    // 第三刀之二第二节第 1 条。① 收一次：六样数据各问一次，得到这一步的清单（一个值，后面都用它）
+    const col = c.ask(c.doc.openChanges()), alive = (g: Guid) => c.meta.has(g);
+    const pre = col.changes("commit", alive);
+    // ② 查规矩：只调一个入口（第三刀第三节）。fresh = 这一步新来的整样东西；devChecks 开着时加上这一步碰过的
+    const fresh = new Set<Guid>(pre.added);
+    if (c.devChecks) for (const g of col.touched(alive)) fresh.add(g);
+    const problems = checkRules(c.rules, c.ruleView(pre), { fresh, edited: pre });
     if (problems.length) throw new RuleRefusedError(problems);
-    // 里面的先落定（封好的步交到 embedded 那一格；这时才知道里面那一步是不是只动了看法）
+    // ③ 里面的画落定（这时才知道里面那一步是不是只动了看法）；只补问 embedded 那一样，用它的答案改清单里 embedded 的那几项和「谁真变了」
     c.emb.commitInner();
-    // ② 换戳和清单用同一份上报
-    const { changes, touched: stampOn } = c.collect("commit", c.doc.openChanges());
+    col.resetEmbedded(); c.emb.report(col);
+    const changes = col.changes("commit", alive), stampOn = col.touched(alive);
     let stamp: { etag: string; at: string } | null = null;
     if (stampOn.length) {
       stamp = { etag: c.sources.mintEtag(), at: c.sources.now() };
@@ -557,7 +569,7 @@ function assemble(s: Scan, opts: WorkpieceOptions, skip: ReadonlySet<Guid>): Cor
 function checkAll(s: Scan, c: Core): { ambiguous: Problem[]; droppable: Problem[] } {
   const folder = new Map(s.assets.map((a) => [a.guid, a.folder] as const));
   const ambiguous: Problem[] = [], droppable: Problem[] = [];
-  for (const p of checkRules(c.rules, c.ruleView(), { fresh: [...c.meta.keys()], edited: null })) {
+  for (const p of checkRules(c.rules, c.ruleView(null), { fresh: [...c.meta.keys()], edited: null })) {
     (p.reach === "one" ? droppable : ambiguous).push({ at: folder.get(p.guid) ?? p.guid, reason: `${p.rule}: ${p.detail}` });
   }
   return { ambiguous, droppable };

@@ -39,14 +39,15 @@ export class RefsGraph implements Listener<RefGraph> {
     for (const g of all()) _refsOf(g, (to, kind) => { bump(this._out, g, to, kind, 1); bump(this._in, to, g, kind, 1); });
   }
   mark(c: Changes): void {
-    if (c.why === "open") {
-      const o = { out: new Map() as Adj, in: new Map() as Adj };
-      for (const r of c.refs) { bump(o.out, r.from, r.to, r.kind, r.delta); bump(o.in, r.to, r.from, r.kind, r.delta); }
-      this._open = o;
-      return;
-    }
+    if (c.why === "open") { this.overlay(c.refs); return; }
     this._open = null;
     if (c.why !== "cancel" && c.why !== "rewind") this._pending.push(c);
+  }
+  /** 第三刀之二第二节第 1 条第 ② 下：把一步开着时这一段引用的变动叠在底子上（换掉上一次叠的；不改底子）。先 sync。 */
+  overlay(refs: Changes["refs"]): void {
+    const o = { out: new Map() as Adj, in: new Map() as Adj };
+    for (const r of refs) { bump(o.out, r.from, r.to, r.kind, r.delta); bump(o.in, r.to, r.from, r.kind, r.delta); }
+    this._open = o;
   }
   sync(): void {
     for (const c of this._pending) for (const r of c.refs) { bump(this._out, r.from, r.to, r.kind, r.delta); bump(this._in, r.to, r.from, r.kind, r.delta); }

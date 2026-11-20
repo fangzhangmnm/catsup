@@ -21,7 +21,7 @@ export class Properties extends Keyed<PropList> {
       const d = new Map<Guid, number>();
       for (const [, v] of a) jsonRefs(v, (to) => d.set(to, (d.get(to) ?? 0) - 1));
       for (const [, v] of b) jsonRefs(v, (to) => d.set(to, (d.get(to) ?? 0) + 1));
-      for (const [to, n] of d) for (let i = 0; i < Math.abs(n); i++) out.ref(f.key, to, "mention", n > 0 ? 1 : -1);
+      for (const [to, n] of d) if (n) out.ref(f.key, to, "mention", n);
     }
   }
   /** 这个 GUID 在我这里指着谁（4.1）。 */

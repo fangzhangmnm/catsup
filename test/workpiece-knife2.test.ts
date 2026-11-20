@@ -914,4 +914,84 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     wp.undo();
     eq(wp.asset(G.椅子)!.geometry!.kinds().includes("corner"), true, "undo: back");
   });
+
+  // ───────────── 第三刀之二（ai-docs/20261120-knife3b-fixup-workorder.md 第七节）；created 2026-11-20 by Claude Opus 5.5（Catsup小弟，第三刀之二） ─────────────
+  const refsOf = (c: Changes | null, from: string, to: string, kind: string) => (c?.refs ?? []).filter((r) => r.from === from && r.to === to && r.kind === kind);
+  /** 落定被拒，交出 problems；这一步还开着。 */
+  function problemsOf(wp: Workpiece, s: Step): { rule: string; guid: string }[] {
+    try { s.commit(); } catch (e) { assert(wp.openChanges() !== null, "still open"); return [...((e as { problems?: { rule: string; guid: string }[] }).problems ?? [])]; }
+    throw new Error("expected the commit to be refused");
+  }
+
+  it("第三刀之二 1 引用的变动合并：加三个一条净 3；加两个删一个净 1；加一个删一个没有；一个 property 提到同一个 GUID 两次一条净 2", () => {
+    const wp = openEx();
+    const three = edit(wp, "three", (s) => { for (const i of [1, 2, 3]) s.addPart(G.房子, { guid: K3(100 + i), of: G.椅子 }); });
+    eq(refsOf(three, G.房子, G.椅子, "place").map((r) => r.delta), [3], "three: one entry, net 3");
+    for (const r of three.refs) assert(Number.isInteger(r.delta) && r.delta !== 0, "deltas are non-zero integers");
+    eq(new Set(three.refs.map((r) => `${r.from} ${r.to} ${r.kind}`)).size, three.refs.length, "at most one entry per (from, to, kind)");
+    {
+      const s = wp.begin({ name: "two minus one" });
+      s.addPart(G.房子, { guid: K3(104), of: G.椅子 }); s.addPart(G.房子, { guid: K3(105), of: G.椅子 }); s.removePart(G.房子, K3(104));
+      eq(refsOf(wp.openChanges(), G.房子, G.椅子, "place").map((r) => r.delta), [1], "open: net 1");
+      eq(refsOf(s.commit(), G.房子, G.椅子, "place").map((r) => r.delta), [1], "commit: net 1");
+    }
+    const zero = edit(wp, "plus one minus one", (s) => { s.addPart(G.房子, { guid: K3(106), of: G.椅子 }); s.removePart(G.房子, K3(106)); });
+    eq(refsOf(zero, G.房子, G.椅子, "place").length, 0, "net 0: no entry");
+    const twice = edit(wp, "twice", (s) => s.setProperty(G.椅子, "配色", [{ ref: G.红漆 }, { 再一次: { ref: G.红漆 } }]));
+    eq(refsOf(twice, G.椅子, G.红漆, "mention").map((r) => r.delta), [2], "mention twice: net 2");
+    eq(refsOf(wp.undo(), G.椅子, G.红漆, "mention").map((r) => r.delta), [-2], "undo: net -2");
+  });
+
+  it("第三刀之二 3 查圈：原来就摆着的再多摆不拒；造了圈再拆不拒；两个出发点各报一条；一个出发点两条绕回来的新边只报一条", () => {
+    const wp = openEx();
+    edit(wp, "one more chair", (s) => s.addPart(G.房子, { guid: K3(110), of: G.椅子 }));
+    edit(wp, "loop then undone", (s) => { s.addPart(G.椅子, { guid: K3(111), of: G.房子 }); s.removePart(G.椅子, K3(111)); });
+    const [A, B, C, E, X, Y, Z] = [201, 202, 203, 204, 205, 206, 207].map(K3);
+    edit(wp, "chains", (s) => {
+      for (const g of [A, B, C, E, X, Y, Z]) s.addAsset("definitions", g, {});
+      s.addPart(A, { guid: K3(301), of: B }); s.addPart(C, { guid: K3(302), of: E });
+      s.addPart(Y, { guid: K3(303), of: X }); s.addPart(Z, { guid: K3(304), of: X });
+    });
+    {
+      const s = wp.begin({ name: "two origins" });
+      s.addPart(B, { guid: K3(305), of: A }); s.addPart(E, { guid: K3(306), of: C });
+      const ps = problemsOf(wp, s).filter((p) => p.rule === "place-loop");
+      eq(ps.map((p) => p.guid).sort(), [B, E].sort(), "one problem per origin");
+      s.cancel();
+    }
+    {
+      const s = wp.begin({ name: "one origin two edges" });
+      s.addPart(X, { guid: K3(307), of: Y }); s.addPart(X, { guid: K3(308), of: Z });
+      const ps = problemsOf(wp, s).filter((p) => p.rule === "place-loop");
+      eq(ps.map((p) => p.guid), [X], "reported once");
+      s.removePart(X, K3(307)); s.removePart(X, K3(308));
+      s.commit();
+    }
+    {
+      // 原来就有的边多摆一次（次数 ≠ delta）不看；新的那条照样看
+      const s = wp.begin({ name: "old edge plus new loop" });
+      s.addPart(A, { guid: K3(309), of: B });
+      s.addPart(E, { guid: K3(310), of: C });
+      eq(problemsOf(wp, s).filter((p) => p.rule === "place-loop").map((p) => p.guid), [E], "only the new edge");
+      s.removePart(E, K3(310)); s.commit();
+    }
+  });
+
+  it("第三刀之二 4 规矩看同一个时刻：check 里取两次 view.refs 是同一个对象；读到的 from 已经含这一步的变动", () => {
+    const seen: { same: boolean; chairs: number }[] = [];
+    const PROBE: Rule = {
+      name: "probe", level: "edit",
+      check(view) {
+        const a = view.refs, b = view.refs;
+        seen.push({ same: a === b, chairs: a.from(G.房子).find((e) => e.to === G.椅子 && e.kind === "place")?.count ?? 0 });
+        return [];
+      },
+    };
+    const wp = openEx(example(), [], [SCENE, PROBE]);
+    seen.length = 0;
+    edit(wp, "one more", (s) => s.addPart(G.房子, { guid: K3(120), of: G.椅子 }));
+    eq(seen, [{ same: true, chairs: 4 }], "same object; sees this step");
+    edit(wp, "two fewer", (s) => { s.removePart(G.房子, K3(120)); s.removePart(G.房子, G.左); });
+    eq(seen[1], { same: true, chairs: 2 }, "sees the removals");
+  });
 });
