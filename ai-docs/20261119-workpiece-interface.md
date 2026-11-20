@@ -24,7 +24,7 @@
 
 1. **全对** → 开。
 2. **有多出来的东西** → 列出来，问一次：「丢掉并打开」还是「不打开」。默认不打开。
-   - 多出来的东西 = 自己一个就看得出坏的 asset 文件夹（主 JSON 写坏、主文件缺、放错类型文件夹、几何读不出或者自己对不上），和包里不认识的文件。
+   - 多出来的东西 = 自己一个就看得出坏的 asset 文件夹（它自己那个 JSON 写坏、那个 JSON 缺、放错类型文件夹、几何读不出或者自己对不上），和包里不认识的文件。
    - 丢的单位永远是一整个 asset 文件夹，或者那一个不认识的文件。真丢，不挪、不隔离。
    - 指着被丢的东西的地方变成找不到（洋红）。文件要到存盘才真的变；想救就选不打开，去修文件。
 3. **有歧义** → 不开，一次列全。
@@ -41,55 +41,51 @@
 
 ## 三、内存里的工件：一张表格，行是 asset，列是 WorkpieceComponent
 
-**词**：`WorkpieceComponent` 不翻译。「部件」在三维的词表里是 part（`parts` 里摆着的每一项），只指它。统筹前几轮把 WorkpieceComponent 写成「部件」，两个意思撞了，这一版改掉。
-
-**你的词各归谁：**
-
-| 你的词 | 是什么 | 在文件夹里 | 归哪个 WorkpieceComponent |
-|---|---|---|---|
-| property | asset 的 JSON 属性：名字、`transform`、`parts`、`material_slots`、自定义的 | 主 JSON | 第 1 个：管主 JSON 的 |
-| 戳、时刻、类型、在不在 | | 主 JSON 最前面两个键，和文件夹的位置 | 第 1 个 |
-| attribute | 图元的列：`point.position`、`corner.uv` | 几何的数组文件 | 第 2 个：管几何的 |
-| part（部件） | `parts` 这个 property 里的每一项 | 现在在主 JSON 里 | 现在第 1 个；刀三把定死的那几栏搬进数组，那时多一个专管它的 |
-| 贴图的图（.ora 或 PNG）、音频的声音、文本的文字 | 统筹叫它「内容」，**这是新词**：asset 的文件夹里既不是 property 也不是 attribute 的那个文件本身 | `image.ora` 这类文件 | 第 3 个：管内容的。.ora 归它 |
-| 选区 | | 不进 `workpiece` 文件夹 | 以后单独一个（接界面那一刀） |
-| 工作台：视角、工具、面板 | | `workbench/` | **不是 WorkpieceComponent**。壳自己拿着，存盘时递给装包的函数（照画画软件） |
+**词**【你定的 1.273】：property、attributes、blob、embedded workpiece。`WorkpieceComponent` 不翻译；「部件」只指 part。统筹之前用的「主 JSON」「内容」「部件」都退掉。
 
 ```
-              WorkpieceComponent（每个管一类数据，全都按 GUID 管）
-              ┌──────────┬────────┬────────┬─────────────────┐
-              │ 主 JSON   │ 几何    │ 内容    │（以后）parts 的表     │
-              │ 登记、戳、 │ 表     │ 字节或者 │ 进了数组的那几栏   │
-              │ 时刻、属性 │        │ 嵌着的工件│                 │
-   GUID 甲 ──→│    ●     │   ●    │        │                 │   ← 一行 = 一个 asset
-   GUID 乙 ──→│    ●     │        │   ●    │                 │
-              └──────────┴────────┴────────┴─────────────────┘
-   另外的WorkpieceComponent：选区这类要跟着一步走、但不进文件的
-   只在这次打开期间有的：undo history；上层报的「要开着的」名单
+              四个 WorkpieceComponent（每个管一类数据，全都按 GUID 管）
+              ┌────────────┬────────────┬────────┬────────────────────┐
+              │ properties │ attributes │ blobs  │ embedded workpieces │
+   GUID 甲 ──→│     ●      │     ●      │        │                    │   定义「椅子」
+   GUID 乙 ──→│     ●      │            │   ●    │                    │   贴图，图是一张 PNG
+   GUID 丙 ──→│     ●      │            │        │         ●          │   贴图，图是一个 .ora
+              └────────────┴────────────┴────────┴────────────────────┘
+   一行 = 一个 asset
 ```
 
-1. **`WorkpieceComponent` = 管一类数据的 system。**【你定的 1.270】工件上登记的WorkpieceComponent只有几个，和画画内核一样。几万个 asset 不各自是WorkpieceComponent。这一刀做完是三个：主 JSON、几何、内容。以后加两个：选区（接界面那一刀）、parts 的表（刀三）。每张解开的画里面另有画画内核自己的六个（图块、图层树、选区、浮层、待填色、透视）。
-2. **列管什么**：怎么放在内存里；怎么记旧值（主 JSON 按整个属性留旧值，几何按格抄旧数，内容记嵌着的工件封的那一步）；怎么从文件读、怎么写回去。WorkpieceComponent不自己管令牌，写之前问工件。
-3. **行管什么**：身份（GUID）；戳和时刻；动作的入口；「这一步碰了谁」；变动清单。每个WorkpieceComponent的记录里每一条都写着是哪个 GUID 的，所以碰了谁从记录里出，不另记。
-4. **一个 asset 在不在，只有主 JSON 那个WorkpieceComponent说了算。** 别的WorkpieceComponent只给登记过的 GUID 放数据。加一个、删一个 asset 是一个动作：各个WorkpieceComponent把这一行一起交出来、一起放回去。
-5. **对上层的面是按行的**：`asset(GUID)` 给出这一行的只读的样子。上层看不到列。
-6. 身份是 GUID。句柄只在进了数组的引用里用（parts 的表那一列，刀三）。【你定的】
-7. 名字：`WorkpieceComponent` 是画画内核里现成的名字；小弟刀一的 `DocContainer` 和定义第四稿里的「容器」退掉。【你定的 1.269】
-8. 令牌、落定、取消、把步交给宿主，用画画内核现成的那个工件类；几何那一列用撤销库现成的表。不重写。【提议】
-9. 路径只出现在进门和存盘两个函数里。内存里没有路径。【提议】
-10. 行号是下标，这次打开期间不变：删了留空位，新加的先填空位。存盘只写活着的行，号照新位置重写。行号不许留到重开之后；工作台里要存选中了哪些图元，存盘时照写出去的位置写。【提议】
-11. 选区【提议】：工件上的一个WorkpieceComponent，跟着一步走、能撤销；不进 `workpiece` 文件夹，不算文件脏。
+| WorkpieceComponent | 管什么 | 在包里是哪个文件 |
+|---|---|---|
+| properties | 每个 asset 自己的那个 JSON：名字、`transform`、`parts`、`material_slots`、自定义的 property | asset 文件夹里的 `properties.json`、`material.json`、`texture.json` 这一个 |
+| attributes | 定义的几何：一种图元一张表，一列一个 attribute | `geometry.safetensors` |
+| blobs | 里面没有工件内核的整块字节：PNG 贴图的图、音频的声音、文本的文字 | `image.png` 这类 |
+| embedded workpieces | 里面有一个小工件内核的：.ora。收着时是字节，解开时是一个画画内核的工件 | `image.ora` |
+
+**不是 WorkpieceComponent 的**：包最上面的 `manifest.json`（文件头：约定、契约的号、哪一版程序存的）；工作台；缓存；缩略图。这四样由外层装包的函数写。
+
+1. **`WorkpieceComponent` = 管一类数据的 system。**【你定的 1.270】工件上登记的只有这四个，和画画内核一样的做法。几万个 asset 不各自是 WorkpieceComponent。以后加：parts 的表（刀三，part 定死的那几栏进数组）。每个解开的 embedded workpiece 里面另有画画内核自己的六个（图块、图层树、选区、浮层、待填色、透视）。
+2. **列管什么**：怎么放在内存里；怎么记旧值（properties 按整个 property 留旧值，attributes 按格抄旧数，blobs 留旧的那一块，embedded workpieces 记里面封的那一步）；怎么从文件读、怎么写回去。WorkpieceComponent 不自己管令牌，写之前问工件。
+3. **行管什么**：身份（GUID）；戳和时刻；动作的入口；「这一步碰了谁」；变动清单。每个 WorkpieceComponent 的记录里每一条都写着是哪个 GUID 的，所以碰了谁从记录里出，不另记。
+4. **戳和时刻是一行的，不是哪一列的。**【你 1.273 问的】改这个 asset 的 property、attribute、blob、embedded workpiece，任何一样，落定时它的戳和时刻都换。它们写在这个 asset 自己那个 JSON 文件的头两个键里，所以存在 properties 这一列；但换不换看的是整行。
+5. **戳和时刻由工件铸**【提议；改了 1.256 的「谁」，等你定】：落定那一下，工件给每个碰过的 asset 铸一个新戳、取当时的时刻。随机数和时钟的来源在建工件时递进来，库自己不碰。调用的人不用带，也带不错。1.256 定下来的是「什么时候铸」（发起命令的时候，不是存盘的时候），这一点不变。撤销不铸（时光机）。记进 undo history 的命令里写着铸出来的戳和时刻。
+6. **一个 asset 在不在，只有 properties 说了算。** 别的三个只给登记过的 GUID 放数据。加一个、删一个 asset 是一个动作：四个 WorkpieceComponent 把这一行一起交出来、一起放回去。
+7. **对上层的面是按行的**：`asset(GUID)` 给出这一行的只读的样子。上层看不到列。
+8. 身份是 GUID。句柄只在进了数组的引用里用（parts 的表，刀三）。【你定的】
+9. 令牌、落定、取消、把步交给宿主，用画画内核现成的那个工件类；attributes 用撤销库现成的表。不重写。【提议】
+10. 路径只出现在进门和存盘两个函数里。内存里没有路径。【提议】
+11. 行号是下标，这次打开期间不变：删了留空位，新加的先填空位。存盘只写活着的行，号照新位置重写。行号不许留到重开之后。【提议】
+12. **工作台归壳**【你定的 1.273：「先按这个做，不留地方，以后有需求再说」】：视角、工具、面板。存盘时壳递给装包的函数，写进 `workbench/`。不进工件，不能撤销，不标脏。以后要不要让工作台进撤销是重大的界面问题，到时候不许无脑接。选区这一刀不做，接界面那一刀再定。
 
 **谁用它、要什么**（动作和读的面是照这张表定的）：
 
 | 谁 | 要什么 |
 |---|---|
 | 进门、存盘 | 一行的全部东西；写法定死 |
-| 管引用的模块（刀二） | 按 GUID 找；走遍一行的 JSON；整批改 |
+| 管引用的模块（刀二） | 按 GUID 找；走遍一行的 property；整批改 |
 | 展开和渲染（刀三） | 整列数组，不拷 |
 | 建模内核 | 加删行、加删列、成批改格子，不拷 |
-| 画画那一层 | 嵌着的工件；在外层的一步里改 |
-| 界面 | 按类型列；一行的属性；变动清单 |
+| 画画那一层 | embedded workpiece；在外层的一步里改 |
+| 界面 | 按类型列；一行的 property；变动清单 |
 | 口岸（刀五） | 一整行进、一整行换、一整行出 |
 
 ## 四、动作：十一个，都要拿着一步
@@ -97,14 +93,15 @@
 | 对谁 | 动作 |
 |---|---|
 | asset | 加一个；删一个 |
-| 属性 | 设一个属性（不给值就是拿掉） |
-| 几何 | 加一列；删一列；改说明；加行；删行；改格子 |
-| 内容 | 换内容（整个换）；在内容里面改（嵌着的工件自己的动作，在同一步里） |
+| property | 设一个 property（不给值就是拿掉） |
+| attributes | 加一列；删一列；改说明；加行；删行；改格子 |
+| blob | 换 blob（整块换） |
+| embedded workpiece | 在它里面改（它自己的动作，在同一步里）；整个换掉也算换 blob 那一类 |
 
 每个动作：
-- 不拿一步做不了。门在每种记法自己身上，照画画内核。【提议】
-- 落定时这个 asset 换成命令带来的戳和时刻；撤销时戳回去。【你定的】
-- 命令记进 undo history 时带着它的戳和时刻。【你定的：要修】
+- 不拿一步做不了。门在每个 WorkpieceComponent 自己身上，照画画内核。【提议】
+- 落定时这个 asset 换戳和时刻；撤销时一起回去。【你定的】
+- 记进 undo history 的命令带着戳和时刻。【你定的：要修】
 - 落定前查规矩；进门时查的是同一张登记表。【提议】
 - 以后建模内核坐到这些动作上，碰到哪个动作低效，立刻反馈，不许绕，也不许自己搭第二套优化。【你定的 1.269】
 
@@ -117,46 +114,46 @@
 5. **统筹收回的**：「没碰过的 asset 一个字节不变」「只交出改了的和删了的文件夹」。这两句是统筹加的，这一轮的原文留不留、文件现在那一份、两个版本会不会混，都是它带出来的。
 6. 它本来图的好处只有一样：存盘时不重编没碰过的东西。但同步库每次还是整份存、整份传，省不到大头。以后真慢了，在这个函数里面按戳记住编好的字节（戳一样字节一样），不改模型。
 7. **戳和时刻是一对，撤销时一起回到那时候的。**【你定的 1.271：「undo就是时光机」】戳一样字节就一样；撤销回到存过的样子再存，一个字节不差；撤销不铸任何东西，也不用带时刻。代价：时刻会倒退，程序里不许拿时刻比新旧、判旧没旧，只许比戳一样不一样；时刻只给人看。
-8. 内容解开着：存盘时把它编成字节；这张的戳没变就用上次编好的，不重编。
+8. embedded workpiece 解开着：存盘时把它编成字节；这个 asset 的戳没变就用上次编好的，不重编。
 9. .ora 在包里仍是一个文件，不摊开。【你定的 1.269】
-10. **存盘分两下：先钉，再编。**【你定的 1.272：做】钉 = 同步地把这一刻定死（属性是冻住的值，拿着就行；几何抄一份；解开着的画叫内核交一份冻结的拷贝）。编 = 把钉下来的东西编成字节、打成包，可以慢、可以等。编的时候人接着改，存出去的仍然是钉的那一刻。
+10. **存盘分两下：先钉，再编。**【你定的 1.272：做】钉 = 同步地把这一刻定死（property 是冻住的值，拿着就行；attributes 抄一份；blob 拿着就行；解开着的 embedded workpiece 叫内核交一份冻结的拷贝）。编 = 把钉下来的东西编成字节、打成包，可以慢、可以等。编的时候人接着改，存出去的仍然是钉的那一刻。
 11. **包分两层写**【提议】：里层只管 `workpiece` 文件夹（工件变成那些文件）；外层装包（文件头，里层的结果，壳交来的工作台、缓存、缩略图）。进门也分两层：外层认包里最上面那几样，里层查 `workpiece` 文件夹。
-12. **工作台照画画软件**【提议】：画画软件的桌面状态不是 WorkpieceComponent，是壳自己的一份东西，内核不解释它；存盘时壳把它序列化好递给编码函数写进包里，打开时原样交回给壳。它不能撤销，不标脏。画画软件里选区是工件上的一个 WorkpieceComponent（能撤销）。我们一样：工作台归壳，选区是 WorkpieceComponent。
+12. **工作台照画画软件**【你定的 1.273】：画画软件的桌面状态不是 WorkpieceComponent，是壳自己的一份东西，内核不解释它；存盘时壳把它序列化好递给编码函数写进包里，打开时原样交回给壳。它不能撤销，不标脏。画画软件里选区是工件上的一个 WorkpieceComponent（能撤销）。我们一样：工作台归壳，选区是 WorkpieceComponent。
 
-## 六、管内容的WorkpieceComponent，和嵌着的工件
+## 六、embedded workpieces 这个 WorkpieceComponent
 
-不是每张画一个常驻的WorkpieceComponent。是一个管内容的WorkpieceComponent，里面按需把画解开。【你定的 1.270】工件当WorkpieceComponent用只差令牌，这个WorkpieceComponent替它补上，不改画画内核。【你定的：做】
+不是每个 .ora 一个常驻的 WorkpieceComponent。是一个管理器，里面按需解开。【你定的 1.270】工件当 WorkpieceComponent 用只差令牌，这个管理器替它补上，不改画画内核。和外层合用同一步、同一条 undo history。【你定的 1.273：合租同意】
 
 **传进去的只有两样：**
 
 | 传什么 | 谁传 | 什么时候 |
 |---|---|---|
-| 每种格式一对函数：怎么解开、怎么编回去 | app 里画画那一层。画的这一对里面攥着显卡接口和共用的图块池，工件的库看不见它们 | 建工件时，一次 |
-| 「要开着这几张」的名单 | 上层（进了画画工作台、换了正在编辑的东西时） | 每次变化时 |
+| 一对函数：怎么解开、怎么编回去 | app 里画画那一层。这一对里面攥着显卡接口和共用的图块池，工件的库看不见它们 | 建工件时，一次 |
+| 「要开着这几个」的名单 | 上层 | 进画画的模式、切层级时【你定的 1.273】 |
 
-**不经过工件的两样**（现状就是这样，照旧）：图块在内存里压不压，是共用的图块池自己按额度和空闲做的；哪几张在显卡上，是画画那一层每帧报给画板的。
+**不经过工件的两样**（照现状）：图块在内存里压不压，是共用的图块池自己按额度和空闲做的；哪几个在显卡上，是画画那一层每帧报给画板的。
 
-1. 外层的一步过了门，才替内层开令牌。外层落定，内层封步，那一步就是它在外层这一步里的记录。外层取消或者退回这一步的起点，内层取消。
-2. 一步能碰好几张画。记录里是一串「哪张画、内核的哪一步」。【你定的：要能多开】
-3. 内层变了内容，这个 asset 换戳。内层的一步只动了看法（比如它自己的选区），不换戳。哪些算看法，由传进来的那一对函数的同一家说。【提议】
-4. 外层锁着，内层的门也关着。replica 的内容不许改。
-5. **解开要在一步之外做完**（量过：一张 1024 × 1280 两层的画 19 到 113 毫秒）。「一步里不能等」说的不是不许卡：卡着把活干完可以；不行的是一步开着、手却松开去等别的，因为手一松别的事会插进来。现在解包和解图用的是要松手的那种接口，所以上层先报名单，等它解开了再开那一步。没解开就落了笔怎么办，归画画那一层：宁可卡一下，这一笔不丢。【后一句你定的 1.271、1.272；接界面那一刀做】传进来的那一对函数里，「怎么解开」可以另给一个同步的；给了，管内容的 WorkpieceComponent 在一步里碰到没解开的就卡着解开。同步的解码要改画画内核（它现在解包、解图都是要等的接口），不在这一刀。【提议】
+1. 外层的一步过了门，才替里面开令牌。外层落定，里面封步，那一步就是它在外层这一步里的记录。外层取消或者退回这一步的起点，里面取消。
+2. 一步能碰好几个 embedded workpiece。记录里是一串「哪一个、内核的哪一步」。【你定的：要能多开】
+3. 里面变了画，这个 asset 换戳。里面的一步只动了看法（比如它自己的选区），不换戳。哪些算看法，由传进来那一对函数的同一家说。【提议】
+4. 外层锁着，里面的门也关着。replica 的不许改。
+5. **解开要在一步之外做完**（量过：一张 1024 × 1280 两层的画 19 到 113 毫秒）。解开的时候 app 可以等一下。没解开的，这一步里改不了。同步的解开不做（代价在画画内核那边）。没解开就落了笔怎么办，碰到了再由 user 拍。【你定的 1.273】
 6. **解开和收回**【方向是你定的；规则是提议】
    - 要开着的 = 上层报的名单，加上撤销历史还用得着的。两边都不要了才收。
-   - 收 = 改过就编成字节放回这一行，没改过用原来的字节；再放掉内核对象。
+   - 收 = 改过就编成字节，没改过用原来的字节；再放掉内核对象。
    - 解开和收回不算改动：不开一步，不换戳，不进撤销。
-   - 名单外还开着的画有总量的上限。超了，从最老的步挤起，挤到最久没用的那张不再被用得着，收回它。
+   - 名单外还开着的有总量的上限。超了，从最老的步挤起，挤到最久没用的那个不再被用得着，收回它。
 7. 画的一笔现在记不成能重放的命令（只有名字，没有参数）。这是任务单里没排期的那件，不在这一刀；这里明着记一笔，不算漏。
 
 ## 七、这一刀做什么
 
-名字：把刀一收干净，加上画的适配。给小弟，一刀三段，段和段之间不停，到点就停。
+名字：把刀一收干净，加上 embedded workpieces。给小弟，一刀三段，段和段之间不停，到点就停。
 
 | 段 | 做什么 |
 |---|---|
-| 一、模型和动作 | 第三、四节。一张 GUID → asset；十一个动作里前十个；门在每种记法自己身上；记录写着主人；命令带戳和时刻 |
+| 一、模型和动作 | 第三、四节。四个 WorkpieceComponent 都按 GUID 管，对上层按行；动作补全；门在每个 WorkpieceComponent 自己身上；记录写着 GUID；戳和时刻、命令 |
 | 二、进门和存盘 | 第二、五节。检查并一次列全；能丢的和不开的分开交出来；存盘从内存写、写法定死；删过行的写出去是压实的 |
-| 三、画的适配 | 第六节。一步管着内层的令牌；一步碰多张；换戳；锁；名单和收回 |
+| 三、embedded workpieces | 第六节。外层的一步管着里面的令牌；一步碰多个；换戳；锁；名单和收回 |
 
 **怎么算做对**（都是攻击；例子文件由统筹写在施工单里，不由小弟造）：
 
@@ -170,7 +167,7 @@
 
 **不做**：引用的模块，认 `parts` 和 `scene` 的那三条规矩（刀二，它们一登记进门时也跟着查）；句柄（刀三）；replica 的细节（口岸那一刀）；把适配接到真的画板和显卡上（接界面那一刀）；转换工具；攒着的那几件（落定时整栏查号、额度少算、只认三种数）。
 
-**限时**【提议】：六十分钟。比刀一多一段画的适配。
+**限时**【提议】：六十分钟。比刀一多一段 embedded workpieces。
 
 **报告多一栏**：「和这一页不一样的地方」，写明这一页怎么写、他怎么做、为什么。
 
@@ -179,7 +176,9 @@
 ```ts
 type Guid = string;
 type Json = null | boolean | number | string | readonly Json[] | { readonly [k: string]: Json };
-interface Command { readonly name: string; readonly args?: Json; readonly etag: string; readonly at: string }
+interface Command { readonly name: string; readonly args?: Json }          // 戳和时刻由工件在落定时铸；记进历史时写上
+/** 建工件时递进来的两个来源；库自己不碰随机数和时钟。 */
+interface Sources { mintEtag(): string; now(): string }
 
 interface Workpiece {
   asset(guid: Guid): Asset | undefined;
@@ -187,9 +186,9 @@ interface Workpiece {
   begin(command: Command): Step;                      // 改的唯一入口
   undo(): Changes | null;                             // 时光机：戳和时刻一起回去，不铸东西
   redo(): Changes | null;
-  readonly history: readonly { readonly commands: readonly Command[] }[];
-  need(contents: Iterable<Guid>): void;               // 上层汇报：这几张内容要解开着
-  contentState(guid: Guid): "folded" | "unfolding" | "unfolded" | undefined;
+  readonly history: readonly { readonly commands: readonly Command[]; readonly etag: string; readonly at: string }[];
+  need(embedded: Iterable<Guid>): void;               // 上层汇报：这几个 embedded workpiece 要解开着
+  embeddedState(guid: Guid): "folded" | "unfolding" | "unfolded" | undefined;
   readonly locked: boolean; setLocked(v: boolean): void;
   isDirty(): boolean;
   onChanges(cb: (c: Changes) => void): () => void;
@@ -208,7 +207,8 @@ interface Asset {                                     // 一行的只读的样�
   readonly imported: Json | null;
   property(name: string): Json | undefined; propertyNames(): readonly string[];
   readonly geometry: Geometry | null;
-  readonly content: Content | null;
+  readonly blob: { readonly format: string; readonly bytes: Uint8Array } | null;
+  readonly embedded: { readonly format: string; readonly state: "folded" | "unfolding" | "unfolded" } | null;
 }
 interface Geometry {
   readonly note: Json;
@@ -217,9 +217,7 @@ interface Geometry {
   columns(kind: string): readonly ColumnInfo[];
   column(kind: string, name: string): Float64Array | Int32Array | Uint8Array;   // 整列，不拷，只读
 }
-type Content =
-  | { readonly state: "folded"; readonly format: string; readonly bytes: Uint8Array }
-  | { readonly state: "unfolded"; readonly format: string; readonly inner: unknown };
+
 
 interface Step {
   addAsset(type: string, guid: Guid, properties?: Readonly<Record<string, Json>>): void;
@@ -232,8 +230,8 @@ interface Step {
   removeRows(guid: Guid, kind: string, rows: ArrayLike<number>): void;
   setCells(guid: Guid, kind: string, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
   touchCells(guid: Guid, kind: string, column: string, rows: ArrayLike<number>): Float64Array;   // 先声明再直接写
-  setContent(guid: Guid, content: { format: string; bytes: Uint8Array } | null): void;
-  inner(guid: Guid): unknown;                         // 这张内容的嵌着的工件；这一步里才能改它
+  setBlob(guid: Guid, blob: { format: string; bytes: Uint8Array } | null): void;     // embedded workpiece 整个换也走它
+  inner(guid: Guid): unknown;                         // 这个 asset 的 embedded workpiece；这一步里才能改它
   rewind(): Changes; commit(): Changes; cancel(): Changes;
 }
 
@@ -248,7 +246,6 @@ function encode(frozen: Frozen): Promise<ReadonlyMap<string, Uint8Array>>;
 interface EmbeddedKind {
   readonly format: string;
   unfold(bytes: Uint8Array): Promise<unknown>;         // 要等，所以在一步之外
-  unfoldSync?(bytes: Uint8Array): unknown;             // 有的话：一步里碰到没解开的就卡着解开
   fold(inner: unknown): Promise<Uint8Array>;
   close(inner: unknown): void;
 }
