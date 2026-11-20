@@ -129,6 +129,24 @@ class TablesWorkpiece extends Workpiece {
     super({ undo: sink, onTokenLeak });
     this.register(comp, { undo: "recorded" });
   }
+  /** 挂一个别的容器（Doc.attach）。 */
+  add(comp: CollectorComponent): void { this.register(comp, { undo: "recorded" }); }
+}
+
+/**
+ * 别的容器（定义第四稿第三节第 13 条；刀一（工件），edited by Claude Opus 5.5 2026-11-19）：挂进同一步、同一条撤销线。
+ * 写之前调 Doc.containerWrite(step, c, …)（问锁、问这一步还开着）；退回、取消时 Doc 叫 rollback（把这一段对调回去）；
+ * 落定时 Doc 叫 seal（null = 这一段没变，不进栈）；撤销、重做时内核调 swapRecord（自反）。估大小、放掉资源照内核的组件。
+ */
+export interface DocContainer {
+  readonly kind: string;
+  /** 碰它算不算碰了工件（false = 工作台那一类：锁着照常、不换整份工件的记号）。 */
+  readonly workpiece: boolean;
+  seal(): unknown | null;
+  rollback(): void;
+  swapRecord(rec: unknown): unknown;
+  recordBytes(rec: unknown): number;
+  disposeRecord(rec: unknown): void;
 }
 
 export class Step<H = unknown> {
@@ -210,6 +228,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   private _writes = 0;
   /** 装载过几块（只增；9.12 第 3 段）。 */
   private _loads = 0;
+  // 挂上来的别的容器（DocContainer）：内核那边的组件、这一代写过的、落定时封好等内核来取的
+  private _containers = new Map<DocContainer, CollectorComponent>();
+  private _containerGen = 0;
+  private _genContainers: DocContainer[] = [];
+  private _sealedExtra = new Map<DocContainer, unknown>();
 
   constructor(opts: DocOptions) {
     this._devChecks = !!opts.devChecks;
@@ -228,6 +251,35 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     this._wp = new TablesWorkpiece(this._comp, hosted, opts.onTokenLeak);
     this._wp.writeGate = (label) => (this.writeGate ? this.writeGate(label ?? "") : null);
   }
+
+  // ───────────── 别的容器 ─────────────
+
+  /** 挂一个别的容器（只在没有一步开着时）。 */
+  attach(c: DocContainer): void {
+    if (this._open) throw new Error("attach: a step is open");
+    if (this._containers.has(c)) throw new Error(`container ${c.kind} attached twice`);
+    const comp: CollectorComponent = {
+      kind: c.kind,
+      sealRecord: () => { if (!this._sealedExtra.has(c)) return null; const r = this._sealedExtra.get(c); this._sealedExtra.delete(c); return r as never; },
+      swapRecord: (rec) => c.swapRecord(rec),
+      recordBytes: (rec) => c.recordBytes(rec),
+      disposeRecord: (rec) => c.disposeRecord(rec),
+    };
+    this._wp.add(comp);
+    this._containers.set(c, comp);
+  }
+  /** 容器写之前问这里：这一步还开着；锁着时碰工件的容器 = LockedError（什么都没动）。 */
+  containerWrite(step: Step<H>, c: DocContainer, what: string): void {
+    const comp = this._containers.get(c);
+    if (!comp) throw new Error(`container ${c.kind} is not attached to this doc`);
+    if (!(step instanceof Step)) throw new Error("tokenless write rejected: begin() a step and pass it to the write");
+    this._mustOpen(step, what);
+    if (this._locked && c.workpiece) throw new LockedError(what);
+    this._wp._componentWrite(comp);
+    if (this._containerGen !== this._gen) { this._containerGen = this._gen; this._genContainers = []; }
+    if (!this._genContainers.includes(c)) this._genContainers.push(c);
+  }
+  private _containersThisGen(): DocContainer[] { return this._containerGen === this._gen ? this._genContainers : []; }
 
   // ───────────── 块 ─────────────
 
@@ -584,6 +636,9 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     this._genCame = new Set();
     this._genGone = new Set();
     for (const t of tables) t._fixEnd();
+    const cs = this._containersThisGen();
+    for (let i = cs.length - 1; i >= 0; i--) cs[i].rollback();
+    this._genContainers = [];
     this._endSegment();
   }
 
@@ -626,20 +681,22 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     if (this._devChecks) this._devCompare("commit", true);
     const label = opts?.label ?? step.command.name;
     const rec = this._seal(!!opts?.counts);
+    const extra: DocContainer[] = [];
+    for (const c of this._containersThisGen()) { const r = c.seal(); if (r !== null) { this._sealedExtra.set(c, r); extra.push(c); } }
     // 记号在交给内核之前定好（定的时候把另一边记进记录）。内核封步不会失败到半截：它抛 = 程序自己的毛病。
     const tokens = this._resolveCommit(rec);
     const before = this._docTok;
     let after = before;
-    if (rec) {
-      const touches = recordTouchesDoc(rec);
+    if (rec || extra.length) {
+      const touches = (rec ? recordTouchesDoc(rec) : false) || extra.some((c) => c.workpiece);
       if (touches) after = mintToken();
       const meta: StepMeta<H> = { label, commands: step.commands.slice(), hostBefore: step.hostBefore, hostAfter: opts?.hostAfter, touchesDoc: touches, tokenBefore: before, tokenAfter: after };
       this.timeline._expect(meta);
-      if (!step._kernelTouched) { this._wp._componentWrite(this._comp); step._kernelTouched = true; }
+      if (rec && !step._kernelTouched) { this._wp._componentWrite(this._comp); step._kernelTouched = true; }
     }
     this._sealed = rec;
     try { step._token.commit({ label }); }
-    finally { this._sealed = null; this.timeline._expect(null); }
+    finally { this._sealed = null; this._sealedExtra.clear(); this._genContainers = []; this.timeline._expect(null); }
     this._docTok = after;
     this._endSegment();
     step._state = "closed";

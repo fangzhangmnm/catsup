@@ -8,7 +8,7 @@ export type { Token } from "./token.ts";
 export { LockedError, mintToken } from "./token.ts";
 export type { Guid, Issue, LoadColumn, Numbers, RefGroup } from "./table.ts";
 export { Block, DuplicateGuidError, Table, TouchView } from "./table.ts";
-export type { Command, CommitProblem, DocOptions, LoadTable } from "./doc.ts";
+export type { Command, CommitProblem, DocContainer, DocOptions, LoadTable } from "./doc.ts";
 export { CommitRefusedError, Doc, LoadRejectedError, Step, WORKBENCH_KIND, WriteRefusedError } from "./doc.ts";
 export type { Changes, ReferrerChanges, TableChanges, TokenChange } from "./changes.ts";
 export type { TimelineStep } from "./timeline.ts";

@@ -302,6 +302,7 @@ import "./definition-graph-expand.test.ts";   // lib/definition-graph 整份展�
 import "./definition-graph-sync.test.ts";   // lib/definition-graph 增量：收单子、sync() 交回按行比的差、compact、一步开着时拉单子；随机和笨办法 / 整份重开对拍（9.12 第 3 段，2026-11-18 Opus）
 import "./definition-graph-actions.test.ts";   // lib/definition-graph 一份文件里的动作和属性的读法：每个动作一条通、一条拒（什么都没写）；随机动作带撤销重做和笨办法对拍（第 3 集第四十一节第 1 刀，2026-11-19 Opus）
 import "./asset-pack.test.ts";   // 筑基第一刀：存储（lib/asset-pack）+ 一份文件之内的定义图（lib/asset-graph），定义第三稿第十一节（2026-11-19 Opus）
+import "./workpiece.test.ts";    // 刀一（工件）：内存里的工件 + 文件和工件之间一对纯函数（lib/workpiece），定义第四稿第三、四节（2026-11-19 Opus）
 import "./definition-graph-world.test.ts";   // lib/definition-graph 世界：地址、判项目、同一份只读一次、三种状态、转手、绕回来算断、跨文件展开、根和能改的分开（第 3 集第四十一节第 2 刀，2026-11-19 Opus）
 import "./definition-graph-take.test.ts";   // lib/definition-graph 拿进来：默认拿法、按来历认同一份、嵌入切片展得开、撤销重做对拍、更新、重新指定、帮我找、谁在用它（第 3 集第四十一节第 3 刀，2026-11-19 Opus）
 import { run } from "./runner.mjs";
