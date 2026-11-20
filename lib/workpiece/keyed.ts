@@ -2,7 +2,23 @@
 // 定义第五稿第三节：每个容器按 GUID 存自己的数据；只给碰过的记旧值；写之前问工件要令牌（Doc.containerWrite）。
 // 第二刀（edited 2026-11-20 by Claude Opus 5.5）：退回、取消也记 lastFlip，上报（diffs）从同一个口出。
 // 值一律当不可变的整份换（写 = 换一份新的进来），所以旧值就是被换下来的那一份，撤销 = 换回去（自反）。不知道戳，不认识别的容器。
-import type { Doc, Step as DocStep, WorkpieceComponent } from "../undo-tables/index.ts";
+import type { Changes as DocChanges, Doc, Step as DocStep, WorkpieceComponent } from "../undo-tables/index.ts";
+import type { ReportSink } from "./types.ts";
+
+/** 第三刀之二第四节：每一样数据都实现这五个口，没有的答空。工件按固定的先后（元、properties、attributes、blobs、embedded、parts）挨个问，不点名。
+ *  加第七样数据时，工件里收上报、数指着谁、照表改指、抄一份、删一个这五处不用改。edited 2026-11-20 by Claude Opus 5.5（Catsup小弟，第三刀之二） */
+export interface AssetData {
+  /** tables = 撤销库这一段的清单（几何、部件照它报）。 */
+  report(out: ReportSink, tables: DocChanges | null): void;
+  /** 这个 GUID 在我这里指着谁。 */
+  refs(guid: string, out: (to: string, kind: string) => void): void;
+  /** 照表改掉这个 GUID 在我这里指着的。 */
+  repoint(step: DocStep, guid: string, map: ReadonlyMap<string, string>): void;
+  /** 抄一份：from 在我这里的东西给 to。 */
+  copy(step: DocStep, from: string, to: string): void;
+  /** 删一个 asset 时，拿掉自己那一份。 */
+  remove(step: DocStep, guid: string): void;
+}
 
 export interface Flip<V> { readonly key: string; readonly before: V | undefined; readonly after: V | undefined }
 
@@ -38,6 +54,13 @@ export class Keyed<V> implements WorkpieceComponent {
     if (!this._old.has(key)) this._old.set(key, this._m.get(key));
     if (v === undefined) this._m.delete(key); else this._m.set(key, v);
   }
+
+  // —— 五个口（AssetData）的底子：元、properties、blobs 用；没有引用的答空 ——
+  refs(_guid: string, _out: (to: string, kind: string) => void): void { /* 没有引用 */ }
+  repoint(_step: DocStep, _guid: string, _map: ReadonlyMap<string, string>): void { /* 没有引用 */ }
+  /** 抄一份：值是冻住的整份，共用。from 没有 = 不写。 */
+  copy(step: DocStep, from: string, to: string): void { const v = this._m.get(from); if (v !== undefined) this.write(step, to, v); }
+  remove(step: DocStep, guid: string): void { if (this._m.has(guid)) this.write(step, guid, undefined); }
 
   /** 这一段开始时它的值（这一段没写过 = 现在的值）。 */
   before(key: string): V | undefined { return this._old.has(key) ? this._old.get(key) : this._m.get(key); }

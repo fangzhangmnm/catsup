@@ -4,6 +4,7 @@
 // parts = 一行一个部件：part / owner / of 存句柄的行号（指着 handles 的栏），摆在哪的三样各带「写没写」，部件的普通数据放在 data 那一栏（json 列：解好的、冻住的值 { o: override 里除了认得出的 transform 的键, x: 这一项里别的键 }，有先后）。
 // 第三刀（edited 2026-11-20 by Claude Opus 5.5，第二节）：单位是行。先后 = 每个有部件的 asset 一条数组（行号，按先后），一步里第一次动它时抄一份旧的留给撤销，之后原地改；
 // 「指着谁」不另存：每写一行，写之前、写之后各数一次这一行指着谁，加一减一攒在这一步里；落定时跟着撤销记录走，撤销 / 重做反着报。不知道戳，不认识别的容器。
+import type { AssetData } from "./keyed.ts";
 import { mintToken, type Changes as DocChanges, type Doc, type Step as DocStep, type Table, type TableDecl, type LoadColumn, type WorkpieceComponent } from "../undo-tables/index.ts";
 import { deepFreeze } from "./keyed.ts";
 import { emptyRows, isStandardGuid, jsonRefs, jsonRepoint, jsonValueProblem } from "./report.ts";
@@ -82,7 +83,7 @@ export function transformProblem(t: unknown): string | null {
 // ───────────── 那一样数据 ─────────────
 
 const SEP = "\u0000";
-export class Parts implements WorkpieceComponent {
+export class Parts implements WorkpieceComponent, AssetData {
   readonly kind = "part-order";
   readonly workpiece = true;
   private readonly _doc: Doc;
@@ -95,7 +96,6 @@ export class Parts implements WorkpieceComponent {
   /** 退回、取消、撤销、重做之后：哪几条先后变了、引用的加一减一（上报用，publish 之后清掉）。 */
   private _flipOwners = new Set<Guid>();
   private _flipRefs = new Map<string, number>();
-  docChanges: DocChanges | null = null;
 
   constructor(doc: Doc) { this._doc = doc; doc.attach(this); }
   private get _h(): Table { return this._doc.block(BLOCK)!.tables!.get("handles")!; }
@@ -211,14 +211,14 @@ export class Parts implements WorkpieceComponent {
   }
 
   /** 第二刀 2.1：部件的表哪几行、哪几栏；哪几个 asset 的先后动了；指着谁的加一减一。 */
-  report(out: ReportSink): void {
+  report(out: ReportSink, tables: DocChanges | null): void {
     const owners = new Set<Guid>(this._flipOwners);
     for (const [g, old] of this._old) if (!sameRows(old, this._lists.get(g))) owners.add(g);
     for (const m of [this._refs, this._flipRefs]) for (const [k, n] of m) {
       const [from, to, kind] = k.split(SEP);
       if (n) out.ref(from, to, kind, n);
     }
-    const tc = this.docChanges?.tables.get(this._t) ?? null;
+    const tc = tables?.tables.get(this._t) ?? null;
     if (tc) for (const xs of [tc.rows, tc.added]) for (let i = 0; i < xs.length; i++) { const r = xs[i]; if (this._t.alive(r)) owners.add(this.owner(r)); }
     if (tc || owners.size) out.parts(tc ?? emptyRows(), [...owners]);
   }
@@ -292,7 +292,7 @@ export class Parts implements WorkpieceComponent {
     this._list(step, owner).splice(at, 0, r);
     return r;
   }
-  remove(step: DocStep, owner: Guid, part: Guid): void {
+  removePart(step: DocStep, owner: Guid, part: Guid): void {
     const r = this._need(owner, part);
     const hs = [this._t.col("part")[r], this._t.col("owner")[r], this._t.col("of")[r]];
     const l = this._list(step, owner);
@@ -383,6 +383,7 @@ export class Parts implements WorkpieceComponent {
   /** 照表改掉这个 asset 的部件摆的是谁、部件普通数据里的引用（4.1）。 */
   repoint(step: DocStep, owner: Guid, map: ReadonlyMap<Guid, Guid>): void { for (const r of this.rowsOf(owner)) this.repointRow(step, owner, r, map); }
   /** 删一个 asset：拿掉它自己的部件和那一条先后。 */
+  remove(step: DocStep, guid: Guid): void { this.removeOwner(step, guid); }
   removeOwner(step: DocStep, owner: Guid): void {
     if (!this._lists.has(owner)) return;
     const l = this._list(step, owner), hs: number[] = [];

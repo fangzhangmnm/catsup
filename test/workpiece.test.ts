@@ -426,4 +426,37 @@ describe("刀一之二 工件", () => {
     wp.undo(); wp.undo(); wp.undo();
     assert(wp.asset(T4)!.blob && !wp.asset(T4)!.embedded && wp.asset(T5)!.embedded, "undone");
   });
+
+  // 第三刀之二第七节第 8 条（Claude Opus 5.5，2026-11-20）：五个口在六样数据上——抄一份、删一个、撤销。
+  // 房子（properties + parts）、椅子（几何 + 指着材质）、材质（指着贴图）、木纹（blob）、画甲（收着的画），连元一共六样都碰到。
+  it("第三刀之二 8 五个口：六样数据都抄过去、都删干净、撤销回来", async () => {
+    const SRC = ["01", "02", "03", "04", "05"].map((x) => `00000000-0000-4000-8000-0000000000${x}`);
+    const DST = SRC.map((_, i) => `00000000-0000-4000-8000-0000000002a${i}`);
+    const wp = openEx();
+    const before = await save(wp);
+    edit(wp, "copy all", (s) => SRC.forEach((g, i) => s.copyAsset(g, DST[i])));
+    const copied = await save(wp);
+    const strip = (b: Uint8Array): unknown => { const o = JSON.parse(dec.decode(b)); delete o._etag; delete o._timestamp; return o; };
+    let n = 0;
+    for (const [k, v] of before) {
+      const i = SRC.findIndex((g) => k.includes(g)); if (i < 0) continue;
+      const k2 = k.replace(SRC[i], DST[i]); n++;
+      assert(copied.has(k2), `copied ${k2}`);
+      if (k.endsWith(".json")) eq(strip(copied.get(k2)!), strip(v), k2); else eq(same(copied.get(k2), v), true, `same bytes ${k2}`);
+    }
+    eq(n, 8, "files of the five assets: 房子 1 · 椅子 2 · 材质 1 · 木纹 2 · 画甲 2");
+    for (let i = 0; i < SRC.length; i++) {
+      const a = wp.asset(SRC[i])!, b = wp.asset(DST[i])!;
+      eq([b.type, !!b.blob, !!b.embedded], [a.type, !!a.blob, !!a.embedded], `meta ${i}`);
+      assert(b.etag !== a.etag, `new stamp ${i}`);
+    }
+    eq(wp.refs.from(DST[1]).map((e) => e.to), wp.refs.from(SRC[1]).map((e) => e.to), "the copied chair points where the old one does");
+    edit(wp, "remove copies", (s) => DST.forEach((g) => s.removeAsset(g)));
+    for (const g of DST) assert(!wp.asset(g) && wp.refs.from(g).length === 0 && wp.refs.to(g).length === 0, `${g} gone`);
+    eq(sameFiles(await save(wp), before), null, "all six kinds gone: same files as before the copy");
+    wp.undo();
+    eq(sameFiles(await save(wp), copied), null, "undo the remove: copies back");
+    wp.undo();
+    eq(sameFiles(await save(wp), before), null, "undo the copy");
+  });
 });

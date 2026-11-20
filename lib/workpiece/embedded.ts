@@ -5,6 +5,7 @@
 // 这里只管自己的数据：什么时候摊开、折回、编不编，归工件那一层（要看戳）。不知道戳，不认识别的容器。
 import type { Doc, Step as DocStep, WorkpieceComponent } from "../undo-tables/index.ts";
 import type { ReportSink } from "./types.ts";
+import type { AssetData } from "./keyed.ts";
 import { HostedSteps, type StepHost } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
 import type { Workpiece as KernelWorkpiece, WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { StepSink, UndoStep } from "../../src/paint/kernel/src/backend/workpiece/undo-stack.ts";
@@ -39,7 +40,7 @@ export class Slot {
 interface InnerEntry { readonly slot: Slot; readonly step: UndoStep; readonly content: boolean }
 interface Rec { readonly slots: Map<string, Slot | undefined> | null; readonly inner: readonly InnerEntry[] }
 
-export class Embedded implements WorkpieceComponent {
+export class Embedded implements WorkpieceComponent, AssetData {
   readonly kind = "embedded";
   readonly workpiece = true;
   private readonly _doc: Doc;
@@ -88,6 +89,9 @@ export class Embedded implements WorkpieceComponent {
     this._m.set(guid, n);
   }
   /** 抄一份（第二刀 4.2）：新的一格拿着同一份字节（收着的状态）。调的人先查过「手上的字节不旧」。 */
+  /** 收着的画里没有工件这一层的引用（第三刀之二第四节：没有的答空）。 */
+  refs(_guid: string, _out: (to: string, kind: string) => void): void { /* 没有引用 */ }
+  repoint(_step: DocStep, _guid: string, _map: ReadonlyMap<string, string>): void { /* 没有引用 */ }
   copy(step: DocStep, from: string, to: string): void {
     const s = this._m.get(from);
     if (!s) return;
@@ -111,7 +115,7 @@ export class Embedded implements WorkpieceComponent {
   commitInner(): void { for (const s of this._open) { const t = s.token!; s.token = null; t.commit(); } this._open.clear(); }
   cancelInner(): void { for (const s of this._open) { const t = s.token!; s.token = null; t.cancel(); } this._open.clear(); }
   /** 第二刀 2.1：哪个 asset 里面的画变了（这一段落定了的里面的步，或者刚翻过的）；只动了看法的不算。 */
-  report(out: ReportSink): void {
+  report(out: ReportSink, _tables: unknown = null): void {
     const gs = new Set<string>(this.lastFlip);
     for (const e of this._inner) if (e.content) gs.add(e.slot.guid);
     for (const g of gs) out.embedded(g);

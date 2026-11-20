@@ -1,17 +1,17 @@
 // lib/workpiece/properties.ts —— properties（定义第五稿第三节）：每一行一份有先后的 property，值是不用声明的 JSON。created 2026-11-20 by Claude Opus 5.5（Catsup小弟，刀一之二）
 // 一行存成一份冻住的 [名字, 值] 表（先后就在表里，撤销时跟着回来）；改一个 property = 换一份新表。不知道戳，不认识别的容器。
 import type { Doc } from "../undo-tables/index.ts";
-import { Keyed, deepFreeze, sameJson, jsonSize } from "./keyed.ts";
+import { Keyed, deepFreeze, sameJson, jsonSize, type AssetData } from "./keyed.ts";
 import type { Guid, Json, ReportSink } from "./types.ts";
 import { jsonRefs, jsonRepoint } from "./report.ts";
 import type { Step as DocStep } from "../undo-tables/index.ts";
 
 export type PropList = readonly (readonly [string, Json])[];
 
-export class Properties extends Keyed<PropList> {
+export class Properties extends Keyed<PropList> implements AssetData {
   constructor(doc: Doc) { super("properties", doc, sameJson, jsonSize); }
   /** 第二刀 2.1：哪个 asset 的哪几个 property（值变了、或者在表里的位置变了）；JSON 里的引用多了、少了各报一次（4.1）。 */
-  report(out: ReportSink): void {
+  report(out: ReportSink, _tables: unknown = null): void {
     for (const f of this.diffs()) {
       const a = f.before ?? [], b = f.after ?? [], names: string[] = [];
       const ia = new Map(a.map(([k], i) => [k, i])), ib = new Map(b.map(([k], i) => [k, i]));
@@ -25,9 +25,9 @@ export class Properties extends Keyed<PropList> {
     }
   }
   /** 这个 GUID 在我这里指着谁（4.1）。 */
-  refs(guid: Guid, out: (to: Guid, kind: string) => void): void { for (const [, v] of this.get(guid) ?? []) jsonRefs(v, (to) => out(to, "mention")); }
+  override refs(guid: Guid, out: (to: Guid, kind: string) => void): void { for (const [, v] of this.get(guid) ?? []) jsonRefs(v, (to) => out(to, "mention")); }
   /** 照表改掉这个 GUID 在我这里指着的（4.1）；找不到的、不在表里的原样。 */
-  repoint(step: DocStep, guid: Guid, map: ReadonlyMap<Guid, Guid>): void {
+  override repoint(step: DocStep, guid: Guid, map: ReadonlyMap<Guid, Guid>): void {
     const l = this.get(guid);
     if (!l) return;
     let ch = false;
@@ -35,7 +35,7 @@ export class Properties extends Keyed<PropList> {
     if (ch) this.write(step, guid, Properties.list(out));
   }
   /** 抄一份（4.2）：值本来就是冻住的整份，共用。 */
-  copy(step: DocStep, from: Guid, to: Guid): void { this.write(step, to, this.get(from) ?? Properties.list([])); }
+  override copy(step: DocStep, from: Guid, to: Guid): void { this.write(step, to, this.get(from) ?? Properties.list([])); }
   static list(entries: Iterable<readonly [string, Json]>): PropList {
     return deepFreeze([...entries].map(([k, v]) => [k, structuredClone(v)] as const));
   }

@@ -15,7 +15,7 @@ import { Blobs, type BlobValue } from "./blobs.ts";
 import { Embedded, type EmbeddedKind, type Slot } from "./embedded.ts";
 import { RULES, TYPES, checkRules, type Rule, type RuleProblem, type RuleView } from "./rules.ts";
 import { formatObject, parseGeometry, writeGeometry } from "./codec.ts";
-import { deepFreeze } from "./keyed.ts";
+import { deepFreeze, type AssetData } from "./keyed.ts";
 import { Collector, geometryNoteProblem, guidProblem, jsonValueProblem, propertyNameProblem } from "./report.ts";
 import { Parts, parseParts, parseTransform, transformProblem, type CellColumn, type PartItem } from "./parts.ts";
 import type { Changes, Command, Geometry, Guid, Json, PartsView, ReadonlyNumbers, ReportSink, Sources, Transform } from "./types.ts";
@@ -125,7 +125,7 @@ class Core {
   }
 
   /** 这个 GUID 在每一样数据里指着谁（4.1；元、attributes、blobs、embedded 没有）。 */
-  refsOf(g: Guid, out: (to: Guid, kind: string) => void): void { this.props.refs(g, out); this.parts.refs(g, out); }
+  refsOf(g: Guid, out: (to: Guid, kind: string) => void): void { for (const d of this.data()) d.refs(g, out); }
   /** 规矩看到的工件（只读）。 */
   /** 第三刀之二第二节第 2 条：一次查规矩看到的是同一个时刻。refs 在这里补齐一次（落定前的图叠上 open 这份清单里引用的变动，叠一次），之后取多少次都是这一个对象，取它、读它都不收上报。
    *  open = null：没有开着的步（打开文件时）。 */
@@ -150,12 +150,12 @@ class Core {
   /** 六样数据各问一次，收进一个 Collector。 */
   ask(docCh: DocChanges | null): Collector {
     const col = new Collector();
-    this.attrs.docChanges = docCh; this.parts.docChanges = docCh;
-    try { for (const r of this.reporters()) r.report(col); }
-    finally { this.attrs.docChanges = null; this.parts.docChanges = null; }
+    for (const d of this.data()) d.report(col, docCh);
     return col;
   }
-  reporters(): readonly { report(out: ReportSink): void }[] { return [this.meta, this.props, this.attrs, this.blobs, this.emb, this.parts]; }
+  /** 第三刀之二第四节：六样数据，固定的先后；收上报、数指着谁、照表改指、抄一份、删一个都按这个先后挨个问，不点名。 */
+  data(): readonly AssetData[] { return this._data ??= [this.meta, this.props, this.attrs, this.blobs, this.emb, this.parts]; }
+  private _data: readonly AssetData[] | null = null;
   /** 发一份清单：问上报 → 清掉翻过的记账 → 叫听的。 */
   publish(why: Changes["why"], docCh: DocChanges | null): Changes {
     const { changes } = this.collect(why, docCh);
@@ -227,13 +227,7 @@ class StepImpl {
   }
   removeAsset(guid: Guid): void {
     this.#row("removeAsset", guid);
-    const c = this.#core;
-    c.meta.write(this.#ds, guid, undefined);
-    c.props.write(this.#ds, guid, undefined);
-    c.attrs.removeAll(this.#ds, guid);
-    if (c.blobs.has(guid)) c.blobs.write(this.#ds, guid, undefined);
-    c.emb.remove(this.#ds, guid);
-    c.parts.removeOwner(this.#ds, guid);
+    for (const d of this.#core.data()) d.remove(this.#ds, guid);
   }
   setProperty(guid: Guid, name: string, value: Json | undefined): void {
     this.#row("setProperty", guid);
@@ -252,12 +246,7 @@ class StepImpl {
     if (c.meta.has(to)) throw new Error(`copyAsset: ${to} already exists`);
     const s = c.emb.get(from);
     if (s && (s.token || (s.state === "unfolded" && c.encoded.get(from) !== m.etag))) throw new Error(`copyAsset: ${from} is unfolded and changed, so the bytes in hand are old; it can be copied once it is folded back`);
-    c.meta.write(this.#ds, to, Object.freeze({ type: m.type, etag: null, timestamp: null, imported: null }));
-    c.props.copy(this.#ds, from, to);
-    c.attrs.copy(this.#ds, from, to);
-    const b = c.blobs.get(from); if (b) c.blobs.write(this.#ds, to, b);
-    if (s) c.emb.copy(this.#ds, from, to);
-    c.parts.copy(this.#ds, from, to);
+    for (const d of c.data()) d.copy(this.#ds, from, to);
   }
   /** repoint() 用（4.2）：照依赖图找出指着表里旧 GUID 的 asset，只改这些（within 之内）。 */
   [REPOINT](map: ReadonlyMap<Guid, Guid>, within?: Iterable<Guid>): void {
@@ -267,8 +256,7 @@ class StepImpl {
     for (const old of map.keys()) for (const e of gr.to(old)) who.add(e.from);
     for (const g of who) {
       if ((w && !w.has(g)) || !c.meta.has(g)) continue;
-      c.props.repoint(this.#ds, g, map);
-      c.parts.repoint(this.#ds, g, map);
+      for (const d of c.data()) d.repoint(this.#ds, g, map);
     }
   }
   addColumn(guid: Guid, kind: string, column: NewColumn): void { this.#row("addColumn", guid); this.#core.attrs.addColumn(this.#ds, guid, kind, column); }
@@ -332,7 +320,7 @@ class StepImpl {
       override: pairs(part.override), extra: pairs(part.extra),
     }, before);
   }
-  removePart(owner: Guid, part: Guid): void { this.#owner("removePart", owner); this.#core.parts.remove(this.#ds, owner, part); }
+  removePart(owner: Guid, part: Guid): void { this.#owner("removePart", owner); this.#core.parts.removePart(this.#ds, owner, part); }
   /** 换一张孩子列表，或者同一张里换先后；GUID 不换。 */
   movePart(owner: Guid, part: Guid, to: Guid, before?: Guid): void {
     this.#owner("movePart", owner); this.#owner("movePart", to);
@@ -382,7 +370,7 @@ class StepImpl {
     if (problems.length) throw new RuleRefusedError(problems);
     // ③ 里面的画落定（这时才知道里面那一步是不是只动了看法）；只补问 embedded 那一样，用它的答案改清单里 embedded 的那几项和「谁真变了」
     c.emb.commitInner();
-    col.resetEmbedded(); c.emb.report(col);
+    col.resetEmbedded(); c.emb.report(col, null);
     const changes = col.changes("commit", alive), stampOn = col.touched(alive);
     let stamp: { etag: string; at: string } | null = null;
     if (stampOn.length) {

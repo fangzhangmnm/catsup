@@ -3,7 +3,7 @@
 // 行号在一次打开里稳定：删掉留洞，新行先填洞（令牌库本来就这样）；存盘只写活着的行、重新编号（在 geometry-codec 里）。不知道戳，不认识别的容器。
 // 第二刀（edited 2026-11-20 by Claude Opus 5.5）：上报照撤销库这一次发布的清单（写了又写回原值的不算）；读出来的列是真的那一条，不抄；整块放进来（addGeometryKind）。
 import { mintToken, type Changes as DocChanges, type Doc, type Step as DocStep, type Table, type TableDecl, type LoadTable, type LoadColumn, type ColumnDecl, type TouchView } from "../undo-tables/index.ts";
-import { Keyed, deepFreeze, sameJson, jsonSize } from "./keyed.ts";
+import { Keyed, deepFreeze, sameJson, jsonSize, type AssetData } from "./keyed.ts";
 import { emptyRows, geometryNoteProblem } from "./report.ts";
 import type { ColumnInfo, Geometry, Json, ReadonlyNumbers, ReportSink, RowsChange } from "./types.ts";
 
@@ -20,21 +20,19 @@ function copyOut(type: string, xs: ArrayLike<number>, n: number): Float64Array |
 const bid = (guid: string, kind: string): string => `${guid}\u0000${kind}`;
 const ck = (kind: string, col: string): string => `${kind}\u0000${col}`;
 
-export class Attributes {
+export class Attributes implements AssetData {
   readonly notes: Keyed<GeoNotes>;
   private readonly _doc: Doc;
-  /** 这一次发布撤销库给的清单（工件在问上报之前递进来；施工单的 report(out) 只有一个参数，见施工记录）。 */
-  docChanges: DocChanges | null = null;
 
   constructor(doc: Doc) { this._doc = doc; this.notes = new Keyed<GeoNotes>("attributes", doc, sameJson, jsonSize); }
 
   has(guid: string): boolean { return this.notes.has(guid); }
 
   /** 第二刀 2.1：哪个 asset 的哪种图元哪几行、哪几栏；说明变了的栏也算那一栏变了；几何整块的说明变了单报。 */
-  report(out: ReportSink): void {
+  report(out: ReportSink, tables: DocChanges | null): void {
     const per = new Map<string, Map<string, RowsChange>>();
     const put = (g: string, k: string, c: RowsChange) => { let m = per.get(g); if (!m) per.set(g, (m = new Map())); m.set(k, c); };
-    const dc = this.docChanges;
+    const dc = tables;
     if (dc) {
       for (const [t, c] of dc.tables) {
         if (t.block.kind !== "attributes") continue;
@@ -188,6 +186,10 @@ export class Attributes {
     this.notes.write(step, to, n);
   }
   /** 加删 asset 时工件叫的：把这一行交出来（撤销时放回去由撤销本身做）。 */
+  /** 几何里没有引用（第三刀之二第四节：没有的答空）。 */
+  refs(_guid: string, _out: (to: string, kind: string) => void): void { /* 没有引用 */ }
+  repoint(_step: DocStep, _guid: string, _map: ReadonlyMap<string, string>): void { /* 没有引用 */ }
+  remove(step: DocStep, guid: string): void { this.removeAll(step, guid); }
   removeAll(step: DocStep, guid: string): void {
     const n = this.notes.get(guid);
     if (!n) return;
