@@ -206,6 +206,7 @@ describe("工件的保存点（第六刀之三第二段）", () => {
         }
       }
     }
+    console.log(`    [9] ${cases} cases, ${sps} savepoints, ${rws} rewinds, ${refused} savepoints refused (inner step open)`);
     assert(sps > 150 && rws > 80, `coverage: ${cases} cases, ${sps} savepoints, ${rws} rewinds, ${refused} refused (inner open)`);
   });
 
