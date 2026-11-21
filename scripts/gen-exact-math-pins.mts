@@ -1,7 +1,7 @@
 // scripts/gen-exact-math-pins.mts —— 生成 test/fixtures/exact-math/pins.json（弥补刀第三段第 18 条：钉住每个做了的函数的输入、结果的二进制位）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。先过第 17 条（和原生比、差不超过一个最小刻度）再跑这个；只在有意改算法时重跑，并在施工记录里写为什么。
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import * as EM from "../lib/exact-math/index.ts";
+import * as EM from "../lib/exact-math/exact.ts";   // 钉位、和原生比：直接对着实现（口在 index.ts）
 const b = new Float64Array(1), u = new BigUint64Array(b.buffer);
 const bits = (x: number): string => { b[0] = x; return u[0].toString(16).padStart(16, "0"); };
 const fromBits = (h: bigint): number => { u[0] = h; return b[0]; };

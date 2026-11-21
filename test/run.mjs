@@ -307,6 +307,7 @@ import "./workpiece-knife5.test.ts";   // 第五刀（数据收口）：施工�
 import "./workpiece-knife6b.test.ts";   // 弥补刀（第六刀之二）：施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第六节（2026-11-21 Opus）
 import "./workpiece-knife6b-source.test.ts";   // 弥补刀第四段：交数据那一头收窄（第六节第 20–24 条；2026-11-21 Opus）
 import "./exact-math.test.ts";   // 弥补刀第三段：处处一样的数学小库（第六节第 17–19 条；2026-11-21 Opus）
+import "./exact-math-switch.test.ts";   // 第六刀之五：数学小库的开关（施工单 ai-docs/20261121-knife6e-math-switch-boxing-workorder.md 第五节第 20–24 条；2026-11-21 Opus）
 import "./workpiece-display.test.ts";   // 第六刀第二段（显示几何 src/workpiece-view/display-geometry.ts）：施工单 ai-docs/20261121-knife6-display-rewrite-workorder.md 第七节第 1–5、19 条（2026-11-21 Opus）
 import "./workpiece-scene-source.test.ts";   // 第六刀第三段（上游那一头 src/workpiece-view/scene-source.ts）：施工单第七节第 6–10、12、14–16、20、21 条（2026-11-21 Opus）
 import "./workpiece-mirror.test.ts";   // 第六刀第四段（对账用的假引擎 src/workpiece-view/mirror.ts）：施工单第七节第 11、13 条（2026-11-21 Opus）

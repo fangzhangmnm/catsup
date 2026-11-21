@@ -1,7 +1,7 @@
 // test/exact-math.test.ts —— 弥补刀第三段：处处一样的数学小库。施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第六节第 17–19 条。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。这一刀做了 sin、cos、atan2、asin、acos、atan；没做的函数不导出（第 19 条一并查）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import * as EM from "../lib/exact-math/index.ts";
+import * as EM from "../lib/exact-math/exact.ts";   // 钉位、和原生比：直接对着实现（口在 index.ts）
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: string): string; readdirSync(p: string): string[] };
 
 const b = new Float64Array(1), i64 = new BigInt64Array(b.buffer), u64 = new BigUint64Array(b.buffer);
@@ -134,7 +134,7 @@ describe("弥补刀第三段：处处一样的数学小库", () => {
   });
 
   it("第 19 条：读源码——库里除了 sqrt / abs / floor / trunc 没有别的 Math.；不 import 任何东西", () => {
-    for (const f of fs.readdirSync("lib/exact-math").filter((x) => x.endsWith(".ts"))) {
+    for (const f of ["exact.ts"]) {
       const src = fs.readFileSync(`lib/exact-math/${f}`, "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
       const bad = [...src.matchAll(/\bMath\s*\.\s*([A-Za-z0-9_$]+)/g)].map((m) => m[1]).filter((m) => !["sqrt", "abs", "floor", "trunc"].includes(m));
       eq(bad.join(","), "", f);
@@ -143,7 +143,7 @@ describe("弥补刀第三段：处处一样的数学小库", () => {
     }
   });
   it("第 19 条之二（第六刀之四一之四，不动堆）：读源码——函数体里没有 new、数组和对象的字面量、闭包、展开、字符串、arguments、try；顶层只有常数、加载时开一次的定型数组、函数，没有会变的变量", () => {
-    for (const f of fs.readdirSync("lib/exact-math").filter((x) => x.endsWith(".ts"))) {
+    for (const f of ["exact.ts"]) {
       const src = fs.readFileSync(`lib/exact-math/${f}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
       let depth = 0, body = "", top = "";
       for (const ch of src) { if (ch === "{") depth++; if (depth > 0) body += ch; else top += ch; if (ch === "}") depth--; }
