@@ -454,3 +454,34 @@ export function log10(x: number): number {
   const z = y * log10_2lo + ivln10 * log(x);
   return z + y * log10_2hi;
 }
+
+// —— cbrt（第六刀之四）：FreeBSD msun s_cbrt.c 改写（V8 的 ieee754.cc 同一份）：先粗到 5 位、多项式到 23 位、往外舍到 23 位、一步牛顿到 53 位。
+// 误差界：FreeBSD 注明 < 0.667 ulp。
+const B1 = 715094163, B2 = 696219795,
+  CP0 = 1.87595182427177009643, CP1 = -1.88497979543377169875, CP2 = 1.621429720105354466140,
+  CP3 = -0.758397934778766047437, CP4 = 0.145996192886612446982;
+export function cbrt(x: number): number {
+  let hx = hi(x);
+  const low = lo(x), sign = hx & 0x80000000;
+  hx ^= sign;
+  if (hx >= 0x7ff00000) return x + x;
+  let t: number;
+  if (hx < 0x00100000) {
+    if ((hx | low) === 0) return x;
+    t = two54 * x;
+    t = fromHiLo(sign | (Math.floor((hi(t) & 0x7fffffff) / 3) + B2), 0);
+  } else t = fromHiLo(sign | (Math.floor(hx / 3) + B1), 0);
+  let r = (t * t) * (t / x);
+  t = t * ((CP0 + r * (CP1 + r * CP2)) + ((r * r) * r) * (CP3 + r * CP4));
+  // 往外舍到 23 位：64 位的 bits + 0x80000000，再清掉低 30 位（拆成两个 32 位字做，进位自己带）
+  let th = hi(t);
+  let tl = (lo(t) >>> 0) + 0x80000000;
+  if (tl >= 0x100000000) { tl -= 0x100000000; th += 1; }
+  t = fromHiLo(th, tl & 0xc0000000);
+  const s = t * t;
+  r = x / s;
+  const w = t + t;
+  r = (r - t) / (w + r);
+  t = t + t * r;   // 牛顿一步
+  return t;
+}

@@ -59,6 +59,11 @@ out.hypot = hyp;
   const xs = [...SP, 1e-310, 1e-300, 1e-5, 0.1, 10, 100, 1e5, 1e15, 1e22, 1e23, 1e300, next(1, 1), next(1, -1), 3, 7, Number.MAX_VALUE, -10]; for (let k = 0; k < 150; k++) xs.push(g(q, k));
   out.log10 = xs.map((x) => [bits(x), bits(EM.log10(x))]);
 }
+{ // 第六刀之四：cbrt（自己的随机数序列，不挤动别人）
+  let w = 40002; const q = () => ((w = (w * 1103515245 + 12345) >>> 0) / 2 ** 32); const g = (q) => (q() * 2 - 1) * 10 ** (Math.floor(q() * 628) - 320);
+  const xs = [...SP, 8, -8, 27, -27, 64, 1e-310, -1e-310, 2 ** -1074, 1e-300, 3, 0.001, 1e300, Number.MAX_VALUE, -Number.MAX_VALUE, 1728, 9.261e18]; for (let k = 0; k < 150; k++) xs.push(g(q, k));
+  out.cbrt = xs.map((x) => [bits(x), bits(EM.cbrt(x))]);
+}
 // 已经钉过的函数原样留着，只给新函数加：所有函数共用一个随机数序列，前面加了函数会挤动后面的随机输入（弥补刀第三段查出 atan2 被这样重写过一次）。
 // 有意改了某个函数的算法、要重钉它：带 --repin=<函数名>。
 const PATH = "test/fixtures/exact-math/pins.json";

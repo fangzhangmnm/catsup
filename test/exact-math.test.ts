@@ -11,7 +11,7 @@ const bits = (x: number): string => { b[0] = x; return u64[0].toString(16).padSt
 const fromBits = (h: string): number => { u64[0] = BigInt("0x" + h); return b[0]; };
 const same = (a: number, c: number): boolean => Object.is(a, c) || (Number.isNaN(a) && Number.isNaN(c));
 
-const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin], acos: [EM.acos, Math.acos], atan: [EM.atan, Math.atan], tan: [EM.tan, Math.tan], exp: [EM.exp, Math.exp], log: [EM.log, Math.log], log2: [EM.log2, Math.log2], log10: [EM.log10, Math.log10] };
+const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin], acos: [EM.acos, Math.acos], atan: [EM.atan, Math.atan], tan: [EM.tan, Math.tan], exp: [EM.exp, Math.exp], log: [EM.log, Math.log], log2: [EM.log2, Math.log2], log10: [EM.log10, Math.log10], cbrt: [EM.cbrt, Math.cbrt] };
 const NOT_YET = ["pow"];
 /** 随机输入的范围：三角 = ±1 到 ±100 万；asin、acos = 定义域 [-1, 1]（整段、很小的、贴近 ±1 的各三分之一）。 */
 const SAMPLE: Record<string, (r: () => number, k: number) => number> = {
@@ -29,6 +29,7 @@ SAMPLE.exp = (r, k) => (k % 5 === 4 ? (r() * 2 - 1) * 1e-9 : (r() * 2 - 1) * [1,
 SAMPLE.atan = (r, k) => (k % 2 ? (r() * 2 - 1) * 3 : (r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20));
 SAMPLE.log2 = (r, k) => (k % 4 === 0 ? 1 + (r() * 2 - 1) * 1e-6 : k % 4 === 1 ? r() * 4 : r() * 10 ** (Math.floor(r() * 628) - 320));   // 第六刀之四
 SAMPLE.log10 = (r, k) => (k % 4 === 0 ? 1 + (r() * 2 - 1) * 1e-6 : k % 4 === 1 ? r() * 20 : r() * 10 ** (Math.floor(r() * 628) - 320));   // 第六刀之四
+SAMPLE.cbrt = (r) => (r() * 2 - 1) * 10 ** (Math.floor(r() * 628) - 320);   // 第六刀之四
 const BINARY: Record<string, [(y: number, x: number) => number, (y: number, x: number) => number]> = { atan2: [EM.atan2, Math.atan2], hypot: [EM.hypot, Math.hypot] };
 /** 二元函数的随机输入（缺 = atan2 那一套：两边各 1e-20 到 1e20）；和原生比的口径（缺 = 1 个最小刻度）。hypot、pow 原生自己也只是近似，允许 2（第六刀之四施工单第 8 条）。 */
 const wide = (r: () => number) => (r() * 2 - 1) * 10 ** (Math.floor(r() * 640) - 320);
@@ -130,5 +131,8 @@ describe("弥补刀第三段：处处一样的数学小库", () => {
   });
   it("第六刀之四：log10 在 10 的整数次幂上交回精确的整数（1e-311 到 1e308；1e-312 再往下是次正规数，那里的双精度数离 10^k 已经远了，真值不是整数，照真值交）", () => {
     for (let k = -311; k <= 308; k++) eq(EM.log10(Number("1e" + k)), k, `log10(1e${k})`);
+  });
+  it("第六刀之四：cbrt 在整数的立方上交回那个整数（±2^21 以内的整数，也就是立方不超过约 9.2e18）", () => {
+    for (let n = -2097151; n <= 2097151; n++) if (EM.cbrt(n * n * n) !== n) eq(EM.cbrt(n * n * n), n, `cbrt(${n}^3)`);
   });
 });
