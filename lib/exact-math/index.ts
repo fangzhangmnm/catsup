@@ -276,3 +276,45 @@ export function tan(x: number): number {
   const n = remPio2(x);
   return kTan(y0, y1, 1 - ((n & 1) << 1));
 }
+
+// —— exp（第六刀之四）：fdlibm 5.3 e_exp.c 改写。误差界：fdlibm 注明 < 1 ulp。
+const halF = [0.5, -0.5], huge = 1.0e300, twom1000 = 9.33263618503218878990e-302,
+  o_threshold = 7.09782712893383973096e+02, u_threshold = -7.45133219101941108420e+02,
+  ln2HI = [6.93147180369123816490e-01, -6.93147180369123816490e-01], ln2LO = [1.90821492927058770002e-10, -1.90821492927058770002e-10],
+  invln2 = 1.44269504088896338700e+00,
+  P1 = 1.66666666666666019037e-01, P2 = -2.77777777770155933842e-03, P3 = 6.61375632143793436117e-05,
+  P4 = -1.65339022054652515390e-06, P5 = 4.13813679705723846039e-08;
+/** y 的指数字段加 n（结果必须还是正规数）。 */
+function addExp(y: number, n: number): number { const l = lo(y), h = hi(y); return fromHiLo(h + (n << 20), l); }
+export function exp(x: number): number {
+  let hx = hi(x);
+  const xsb = (hx >>> 31) & 1;
+  hx &= 0x7fffffff;
+  let k = 0, h = 0, l = 0;
+  if (hx >= 0x40862e42) {   // |x| ≥ 709.78
+    if (hx >= 0x7ff00000) {
+      if (((hx & 0xfffff) | lo(x)) !== 0) return x + x;   // NaN
+      return xsb === 0 ? x : 0;   // exp(±∞) = ∞, 0
+    }
+    if (x > o_threshold) return huge * huge;
+    if (x < u_threshold) return twom1000 * twom1000;
+  }
+  if (hx > 0x3fd62e42) {   // |x| > ln2/2
+    if (hx < 0x3ff0a2b2) {
+      // exp(1)：fdlibm 这里算出 2.7182818284590455，最后一位错（真值 2.71828182845904523…，离 2.718281828459045 更近）。
+      // V8 的 fdlibm 移植（src/base/ieee754.cc，rtoy 的 TODO）在这里单独交 E；照它。
+      if (x === 1) return 2.718281828459045;
+      h = x - ln2HI[xsb]; l = ln2LO[xsb]; k = 1 - xsb - xsb;
+    }
+    else { k = (invln2 * x + halF[xsb]) | 0; const t = k; h = x - t * ln2HI[0]; l = t * ln2LO[0]; }
+    x = h - l;
+  } else if (hx < 0x3e300000) {   // |x| < 2^-28
+    if (huge + x > 1) return 1 + x;
+  } else k = 0;
+  const t = x * x;
+  const c = x - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
+  if (k === 0) return 1 - ((x * c) / (c - 2.0) - x);
+  const y = 1 - ((l - (x * c) / (2.0 - c)) - h);
+  if (k >= -1021) return addExp(y, k);
+  return addExp(y, k + 1000) * twom1000;
+}

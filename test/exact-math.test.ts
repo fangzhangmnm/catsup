@@ -11,8 +11,8 @@ const bits = (x: number): string => { b[0] = x; return u64[0].toString(16).padSt
 const fromBits = (h: string): number => { u64[0] = BigInt("0x" + h); return b[0]; };
 const same = (a: number, c: number): boolean => Object.is(a, c) || (Number.isNaN(a) && Number.isNaN(c));
 
-const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin], acos: [EM.acos, Math.acos], atan: [EM.atan, Math.atan], tan: [EM.tan, Math.tan] };
-const NOT_YET = ["exp", "log", "pow", "hypot"];
+const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin], acos: [EM.acos, Math.acos], atan: [EM.atan, Math.atan], tan: [EM.tan, Math.tan], exp: [EM.exp, Math.exp] };
+const NOT_YET = ["log", "pow", "hypot"];
 /** 随机输入的范围：三角 = ±1 到 ±100 万；asin、acos = 定义域 [-1, 1]（整段、很小的、贴近 ±1 的各三分之一）。 */
 const SAMPLE: Record<string, (r: () => number, k: number) => number> = {
   sin: (r) => (r() * 2 - 1) * [1, 10, 1e3, 1e6][Math.floor(r() * 4)],
@@ -21,6 +21,8 @@ const SAMPLE: Record<string, (r: () => number, k: number) => number> = {
 };
 SAMPLE.acos = SAMPLE.asin;
 SAMPLE.tan = SAMPLE.sin;   // 第六刀之四：和 sin、cos 同一个范围
+/** exp：±1、±10、±100、±750（盖住上溢、下溢和次正规的结果）+ 很小的。 */
+SAMPLE.exp = (r, k) => (k % 5 === 4 ? (r() * 2 - 1) * 1e-9 : (r() * 2 - 1) * [1, 10, 100, 750][k % 4]);
 /** atan：分段的几个边（7/16、11/16、19/16、39/16）附近 + 1e-20 到 1e20 各量级。 */
 SAMPLE.atan = (r, k) => (k % 2 ? (r() * 2 - 1) * 3 : (r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20));
 const BINARY: Record<string, [(y: number, x: number) => number, (y: number, x: number) => number]> = { atan2: [EM.atan2, Math.atan2] };
