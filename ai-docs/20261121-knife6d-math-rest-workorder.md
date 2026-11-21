@@ -103,3 +103,48 @@ export function atanh(x: number): number;
 ## 施工记录
 
 （施工的会话写在下面。）
+
+### 第六刀之四做完（11-21 12:55 → 13:32，Claude Opus 5.5（Catsup小弟）；没合没推，在 foundation-1）
+
+**① 每个函数的状态和提交**（一个函数一个提交，全部导出，`NOT_YET` 空了）：tan `d088ebf8` · exp `a761eef6` · log `6bf8f48f` · hypot `6af17ca2` · log2 `7b46db6c` · log10 `14eb1993` · cbrt `d967aa19` · expm1 `014cf3c4` · log1p `b139da4e` · sinh `10448887` · cosh `b3ce19c4` · tanh `1e4a5c07` · asinh `a020ab4d` · acosh `832165f8` · atanh `b733438b` · pow `70f6ca22` · 一之四整改 + 守卫 `5a7fffd7` · 量法脚本 + 这份记录 = 本提交。每次新钉之后都比过：已经钉过的函数一位没变。
+
+**② 和原生比（第 17 条，十万个随机输入）**：tan、exp、log 各 0 处不同；新的十一个（log2、log10、cbrt、expm1、log1p、sinh、cosh、tanh、asinh、acosh、atanh）在临时副本里用另一套种子各比十万个，也都是 0 处不同、特殊输入全部一样，仓里的第 17 条按 ≤ 1 个最小刻度过。hypot：两个参数、三个参数各十万个，和原生最多差 2；另拿三千组对精确真值（分数精确平方和再开方）最多差 0.4999，即正确舍入（原生不是正确舍入）。pow：十万个里 9000 个差 1、其余 0，最多差 1；专门那一批（|y| 在 2^31–2^62、|x − 1| 在 2^-52–2^-20）两万个对 Python 60 位十进制真值，我们最多差 0.72，没有超过 1 的（原生最多 0.50）；以前那 49 个差 10 以上的没有了，最差的两个（差 349、170）现在等于真值，写进了测试。
+
+**③ 全套**：`npm test` 一次 = 311 个文件、3289 过、0 红、5 待办（老的那 5 个），墙上 32.8 秒。
+
+**④ 每个函数的出处和误差界**（注释里也写了）：
+- tan = fdlibm 5.3 k_tan.c + 现有 remPio2（< 1 ulp）。exp = fdlibm e_exp.c（< 1 ulp）。log = fdlibm e_log.c（< 1 ulp）。
+- hypot = 自己写的：排序、整体缩放到 [2, 4)、Dekker 拆分做精确平方、两段数求和、开方后修一次；两参数 ≤ 0.5 ulp + 2^-100 量级，结果是次正规数时 ≤ 1 ulp；三参数同一条路，同一个界；不写 z 等于 z = 0，逐位相同。
+- log2 = FreeBSD msun e_log2.c + k_log.h（< 1 ulp；fdlibm 没有 log2）。log10 = fdlibm e_log10.c（< 1 ulp）。cbrt = FreeBSD s_cbrt.c（< 0.667 ulp）。
+- expm1 = fdlibm s_expm1.c，k = 1024 那一处照 FreeBSD 乘 2·2^1023（< 1 ulp）。log1p = fdlibm s_log1p.c，分支的边照 FreeBSD 用 0xbfd2bec4（< 1 ulp）。
+- sinh、cosh = fdlibm e_sinh.c / e_cosh.c；tanh = fdlibm s_tanh.c，很小那一支照 FreeBSD（|x| < 2^-28 交 x）；asinh、acosh、atanh = fdlibm 同名文件。fdlibm 只给 tanh 写了界（< 2.5 ulp），别的五个没写；实测和原生十万个 0 处不同。
+- pow = fdlibm e_pow.c（主路 < 1 ulp 量级）；改了一处，见 ⑤。
+- V8 的 Math 这几个函数就是同一批 fdlibm / FreeBSD 的移植，所以和原生 0 处不同；pow 不一样（原生不是这份，9% 差 1）。
+
+**⑤ 和施工单不一样的地方**：
+1. exp(1) 交 2.718281828459045（= Math.E），照 V8 ieee754.cc 的特例（fdlibm 原样会差 1）；别的 V8 特例：log2、log10 对 1 交 0 是 fdlibm 本来就有的，没有别的加出来的特例。
+2. hypot(3e200, 4e200) 交 4.9999999999999995e200，不是施工单写的 5e200：两个输入并不正好是 3·10^200、4·10^200，精确算真值在两个数的中点下面，最近的就是这个（Python 的 math.hypot 也交它）；测试照真值写。
+3. log10 在 10 的整数次幂上交整数只做到 1e-311 到 1e308；1e-312 到 1e-323 这 12 个是次正规数，那里的双精度数离 10^k 已经远了，真值本来就不是整数，照真值交（和原生一样）。cbrt 测了 ±(2^21 − 1) 以内所有整数的立方，全交回整数。log2 在 2^-1074 到 2^1023 全交整数。
+4. pow：|y| > 2^31 且 |x − 1| ≤ 2^-20 那一支，fdlibm 用 24 位的 ivln2_h 乘 t（t 最多 33 位，乘积不精确，再被很大的 y 放大）；照统筹的第一种办法，删掉这一支的近似，改走主路的双字长 log2，那一支只留上溢、下溢的判定。pow 的补丁没进仓（施工单要求），只改后的版本进了仓。
+5. 加载时判大小端原来是一个立即执行的箭头函数，为了守卫的口径改成「函数 + 常数」，意思不变。
+6. 多碰了一个文件：`scripts/exact-math-measure.mts`（一之三第 2 条说量的脚本放 scripts/；不进 npm test）。
+
+**⑥ 改坏一处看红不红**（每个都改回来之后再提交）：tan 改分段的边 → 红；exp 把 l 取反 → 红；log 把 k 的累加去掉 → 红；hypot 把开方后修的那一下乘 0 → 第 18 条红；log2 改 ivln2lo → 红；log10 改 log10_2lo → 红；cbrt 去掉牛顿那一步 → 红；expm1 改 Q2 → 红；log1p 把 s 的分母改成 2.0001 → 红；sinh、cosh、tanh 各改中段的算式 → 红；asinh 去掉 ln2 → 红；acosh 把 2t + t² 改成 2t − t² → 红；atanh 把 1 − x 改成 1 + x → 红；pow 改 cp_l → 红；第 19 条之二：顶层加一个 let → 红，函数体里开一个数组 → 红。全部红了，没有漏的。
+
+**一之三（效率）量的数**（Node v24.21.0，`node --expose-gc --max-semi-space-size=64 --min-semi-space-size=64 scripts/exact-math-measure.mts`；我们 / 原生，每次调用多少纳秒，三轮里最快的一轮）：
+
+| 函数 | 常见输入 | 很大的输入 |
+|---|---|---|
+| sin / cos / tan | 1.25× / 1.47× / 1.52× | 54.9× / 100.6× / 52.7× |
+| asin / acos / atan | 1.37× / 1.21× / 1.41× | 0.92× / 1.22× / 0.98× |
+| exp / expm1 | 1.90× / 1.36× | 1.84× / 1.18× |
+| log / log2 / log10 / log1p | 1.94× / 2.55× / 2.49× / 2.16× | 2.06× / 2.32× / 2.46× / 2.43× |
+| cbrt | 2.81× | 2.65× |
+| sinh / cosh / tanh | 1.62× / 1.71× / 1.68× | 1.61× / 1.51× / 1.62× |
+| asinh / acosh / atanh | 1.61× / 1.62× / 2.57× | 2.34× / 2.28× / 2.61× |
+| atan2 / hypot / pow | 1.50× / 3.69× / 5.97× | 1.48× / 3.66× / 5.77× |
+
+慢五倍以上的：sin、cos、tan 在很大的角上（1e300 量级）53–101 倍，慢在 remPio2 的大角那一段（逐段乘 2/π 的长表），那是已经钉过的路，没动；pow 约 6 倍，**没来得及看为什么**。
+
+**一之四（不动堆）**：第 1、2 条做了（`5a7fffd7`）：`let y0, y1` → `const Y = new Float64Array(2)`，`let sqH, sqL` → `const SQ = new Float64Array(2)`，钉过的位一位没变；第 19 条之二守卫加上了。第 3 条只量了第一种情形（热身之后在循环里直接叫，一千万次）：**不是 0**。我们的函数每次 6–64 字节（sin 51、cos 6、tan 13、asin / acos 32、atan 47、exp / expm1 48、log 32、log2 32、log10 64、log1p 48、cbrt 32、sinh / cosh / tanh 约 12、asinh 60、acosh 51、atanh 24、atan2 22、hypot 48、pow 45）；同一个量法量原生 Math.sin、一行乘法、Math.abs 都是 0.4–0.6，量法本身不开。我的推测（没逐步核对）：库里的内部小函数（kSin、kCos、kTan、fromHiLo、noLow、log10 里叫的 log、sinh 里叫的 expm1……）交回小数，引擎没把它们嵌进来时交回的数要装盒（一个 16 字节）；每次 16 的整数倍或接近，和这个对得上。没改，也没找到是哪一步，到点停了。第二种情形照收窄不量；系数表没动。
+
