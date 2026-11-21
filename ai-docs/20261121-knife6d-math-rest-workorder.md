@@ -6,7 +6,7 @@
 
 ## 〇、先读这五条
 
-1. **上限二十分钟。** 照先后做：`tan`、`exp`、`log`、`pow`、`hypot`。一个函数连同它的测试和钉位是一个边界，做完一个提交一个。到点停在边界上；做到一半的那个不导出、不提交。
+1. **上限二十分钟（11-21 追加了十一个函数之后改成四十五分钟，见一之二）。** 照先后做：`tan`、`exp`、`log`、`pow`、`hypot`，然后是一之二的十一个。一个函数连同它的测试和钉位是一个边界，做完一个提交一个。到点停在边界上；做到一半的那个不导出、不提交。
 2. 只动 `lib/exact-math/index.ts`、`test/exact-math.test.ts`、`scripts/gen-exact-math-pins.mts`、`test/fixtures/exact-math/pins.json`。已经钉过的六个函数的钉位一个位都不许变。
 3. 两句话顶着、或者第 8 条里说的「超过了」：停下来报，不要改算法去凑、不要挑输入。
 4. 每个函数至少故意弄坏一处，看红不红。全套最后跑一次，报数。
@@ -36,6 +36,30 @@ export function hypot(x: number, y: number, z?: number): number;
    - 有超过的：停在这个函数，不导出它，把输入和两边的值列出来报。
 9. `pow` 的特殊输入照 `Math.pow`，不是照 C99：指数是 NaN 交 NaN（指数是正负零交 1 在它前面）；底的绝对值是 1、指数是正负无穷，交 NaN。
 10. `hypot`：中间不许提前溢出或者下溢（`hypot(3e200, 4e200)` 是 `5e200`）。两个参数照第 2 条。三个参数的 fdlibm 没有，做法你定，误差界写在注释里，可以到两个最小刻度【统筹定的】。`z` 不给和给 0 一样。
+
+## 一之二、追加的十一个（user 11-21：「还有别的什么相关的函数也都一起做一下。对，让小弟做」；总账 1.358）
+
+**往这个库里放什么的标准【统筹定的】**：语言自带的 `Math` 里，标准只要求「近似」的函数，这个库每个都有一份。照这条，前面十一个之外还差下面这些。标准要求每一位都对的（`sqrt`、`abs`、`floor`、`ceil`、`round`、`trunc`、`sign`、`min`、`max`、`fround`、`imul`、`clz32`）不进这个库，用原生的。
+
+```ts
+export function log2(x: number): number;
+export function log10(x: number): number;
+export function cbrt(x: number): number;
+export function expm1(x: number): number;
+export function log1p(x: number): number;
+export function sinh(x: number): number;
+export function cosh(x: number): number;
+export function tanh(x: number): number;
+export function asinh(x: number): number;
+export function acosh(x: number): number;
+export function atanh(x: number): number;
+```
+
+- 排在前面五个之后，照上面的先后接着做。还是一个函数一个边界、做完一个提交一个、做到哪算哪、没做的不导出。
+- **上限改成四十五分钟（从这一刀开工算）【统筹定的：user 给的二十分钟是按五个函数给的，加了十一个】。**
+- 第一节第 1 到 6 条照旧。和原生比的口径：这十一个都是一个最小刻度；有超过的照第 8 条（停在这个函数、不导出、列出来报）。
+- `log2` 在 2 的整数次幂上要交回精确的整数（`log2(8)` 是 `3`）；`log10` 在 10 的整数次幂上同理；`cbrt` 在整数的立方上交回那个整数。做不到的写进报告。
+- 第二节第 17、18、19 条照样每个函数都做；第三节的报告照样每个函数都列。
 
 ## 二、去攻的（接着弥补刀第六节的号）
 
