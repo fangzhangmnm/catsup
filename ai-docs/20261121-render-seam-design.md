@@ -3,7 +3,7 @@
 > created 2026-11-21 by Claude Fable 5.2（Catsup统筹）· as-of 分支 foundation-1 提交 ee654f37（代码 = 05a57193）
 > user 11-21：「其实当时的渲染器也不聪明，不用念旧，以后可以重写。现在先把重写的接口定好」「显示这一刀也可以不用全量workbench，只是没接的东西都记好账就行」「材质纪元做。现在可以先sunset颜色」（总账 1.327）
 > 写之前重读了引擎现在的接口（`src/minccino/contract/` 七个文件，482 行）和第四刀做出来的喂渲染的那一头。前人那一栏是凭记忆写的，没有上网查。
-> 状态：**提案，没有施工。** 标【你定的】的是 user 的原话；别的都是统筹的。
+> 状态：**没有施工。** 放置是平的，user 11-21 定了：「平舒服，可以记账以后碰到性能了再想想」「因为反正以后statistical batching也会拍平」（总账 1.329；statistical 统筹读作 static）。同一天照自己攻出来的第 2、6 条改了两处：戳从接口里拿掉；「不再画的」只留一处说。标【你定的】的是 user 的原话；别的都是统筹的。
 
 ## 〇、一页看完
 
@@ -65,13 +65,13 @@ export interface SceneSource {
   /** 第 since 号之后变了什么。说不清（隔太久）= null，引擎全部重拿。since = 0 永远是 null。 */
   changedSince(since: number): SceneDelta | null;
 
-  /** 现在要画的几何有哪些（asset 的 GUID）。全部重拿时用。 */
+  /** 现在要画的几何有哪些（asset 的 GUID）= 放置不是零个的那些。全部重拿时用。 */
   pools(): readonly Guid[];
 
   /** 一份几何的顶点数据。现算；交出去之后上游不留，引擎传上显卡之后也不留。这个 asset 现在不画（没有几何、不认得的种类、读不懂）= null。 */
   geometry(pool: Guid): PoolGeometry | null;
 
-  /** 一份几何的全部放置。 */
+  /** 一份几何的全部放置。零个 = 这份几何不画了，引擎可以把它放掉。 */
   placements(pool: Guid): PoolPlacements;
 
   /** 第 i 个放置是哪个物体：从根下来的部件 GUID。拾取、高亮要用时才问。 */
@@ -81,15 +81,11 @@ export interface SceneSource {
 export interface SceneDelta {
   /** 顶点数据要重拿的。 */
   readonly geometry: readonly Guid[];
-  /** 放置要重拿的。 */
+  /** 放置要重拿的。一份几何不再画了，也在这里面：重拿回来是零个。 */
   readonly placements: readonly Guid[];
-  /** 不再画的（引擎可以放掉）。 */
-  readonly gone: readonly Guid[];
 }
 
 export interface PoolGeometry {
-  /** 这份顶点数据是照 asset 的哪个戳算的。一步开着时戳不变、内容在变：引擎只认 changedSince，不拿戳当「没变」的证据。 */
-  readonly etag: string;
   /** 三角形。属性按名字带；现在只有 position（每顶点 3 个单精度，米，asset 自己的坐标）和 normal。 */
   readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>; readonly index?: Uint32Array };
   /** 三角形按材质槽号分的段（面上的槽号，没有槽 = -1）。引擎现在不看。 */
@@ -149,7 +145,7 @@ export interface PoolPlacements {
 | 缩略图 | 引擎离屏画一帧 | 不动 |
 | 预算、血槽、降档 | 引擎的另一面 | 不动 |
 
-## 六、要你看的取舍：放置是平的，不是套着的
+## 六、放置是平的，不是套着的【你 11-21 定了：平的；套着的记账，碰到性能再想】
 
 **套着的**是什么：把「椅子里有四条腿、房间里有一千把椅子」原样交给引擎，引擎自己一层层乘。改一条腿只改一条记录。
 
@@ -193,4 +189,4 @@ export interface PoolPlacements {
 5. **线只交了「哪一种线」，没交「是哪条边」。** 选中一条边要高亮时接不上。归在没接的账里（高亮那一行），那时要加东西。
 6. **`pools()` 和 `gone` 有重复的意思。** 一份几何不画了，既可以从 `gone` 知道，也可以从 `pools()` 里没有它知道。两处说同一件事，容易对不上。可以只留一处。
 
-第 2、6 条我倾向直接改掉；第 3 条要你知道；别的记着。
+第 2、6 条 11-21 改掉了（接口里没有戳；「不再画的」只由放置是零个来说）。第 3 条记在总账第四节第 57 条，碰到性能再想。别的记着。
