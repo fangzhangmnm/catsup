@@ -308,6 +308,7 @@ import "./expansion.test.ts";   // 第四刀第三段（走法 lib/expansion）�
 import "./workpiece-view.test.ts";   // 第四刀第四段（显示用的网格 src/workpiece-view/display-mesh.ts）：施工单第七节第 4、12 条（2026-11-20 Opus）
 import "./workpiece-knife5.test.ts";   // 第五刀（数据收口）：施工单 ai-docs/20261121-knife5-data-closeout-workorder.md 第六节（2026-11-21 Opus）
 import "./workpiece-display.test.ts";   // 第六刀第二段（显示几何 src/workpiece-view/display-geometry.ts）：施工单 ai-docs/20261121-knife6-display-rewrite-workorder.md 第七节第 1–5、19 条（2026-11-21 Opus）
+import "./workpiece-scene-source.test.ts";   // 第六刀第三段（上游那一头 src/workpiece-view/scene-source.ts）：施工单第七节第 6–10、12、14–16、20、21 条（2026-11-21 Opus）
 import "./workpiece-stream.test.ts";   // 第四刀第五段（喂渲染的那一头 src/workpiece-view/stream.ts）：施工单第七节第 13、14 条（2026-11-20 Opus）
 import "./definition-graph-world.test.ts";   // lib/definition-graph 世界：地址、判项目、同一份只读一次、三种状态、转手、绕回来算断、跨文件展开、根和能改的分开（第 3 集第四十一节第 2 刀，2026-11-19 Opus）
 import "./definition-graph-take.test.ts";   // lib/definition-graph 拿进来：默认拿法、按来历认同一份、嵌入切片展得开、撤销重做对拍、更新、重新指定、帮我找、谁在用它（第 3 集第四十一节第 3 刀，2026-11-19 Opus）
