@@ -7,9 +7,13 @@
 //   定义自己身上的藏、层、锁（老文件里有的话）照部件同一条改成 display / edit（施工单没写到定义上的，读法见施工记录）。
 //   默认层不转、内置材质的槽是空的、GUID 用老文件里的：前半段（convert.ts）已经做了，这里照搬。
 // 戳和时刻由调的人递进来（Sources），同一份老文件转两次字节一样。
+// 第五刀第四段（edited 2026-11-21 by Claude Opus 5.5，Catsup小弟）：列的类型照类型表认（BOOL → bool，不改数）；定义的种类写成定义的 property definition_type（mesh / brep / empty）；
+//   硬表面 [行, 2] 的 face.material_slot 拆成 face.material_slot（正面）和 face.material_slot_back（背面），各自按行的「有没有」；别的列的「有没有」是逐格的 = 整份跳过、点名那一列；
+//   列改了名，`<前缀>.<种类>.<列>` 的说明键跟着改。
 import { ProjectFile, blockId, type BlockId } from "../../lib/file-format/index.ts";
 import { readSafetensors, type Tensor } from "../../lib/binary-layout/index.ts";
 import { CONTRACT, encode, freeze, open, type Json, type NewColumn, type Sources, type Step, type Transform, type Workpiece } from "../../lib/workpiece/index.ts";
+import { typeOfDtype } from "../../lib/undo-tables/index.ts";
 
 type JsonObject = { [k: string]: Json };
 /** 部件身上的表 → override 里的 property。 */
@@ -20,7 +24,10 @@ const GONE = new Set(["entity", "part", "part_block", "lives_in", "uv_set", "uv_
 const NOT_NOW = new Set(["imports", "external_file", "embed_block", "shelf_folder", "shelf_item"]);
 /** 参考几何：定义说是 geometry 里的图元。 */
 const GUIDES = new Set(["guide_line", "guide_point", "guide_circle", "guide_sphere"]);
-const DT: Record<string, NewColumn["type"]> = { F64: "f64", I32: "i32", U8: "u8" };
+/** 列改了名（老 → 新，`<种类>.<列>`）：数组、它的「有没有」、`<前缀>.<种类>.<列>` 这样的说明键一起改（第五刀第四段第 4 条）。 */
+const RENAMED: readonly (readonly [string, string])[] = [["corner.uv_at", "corner.uv"]];
+/** 正反面两格拆成两列（第五刀第四段第 2 条）：第 0 格留在原名，第 1 格进这一列。 */
+const SPLIT: readonly (readonly [string, string])[] = [["face.material_slot", "face.material_slot_back"]];
 
 interface Row { readonly table: string; readonly value: JsonObject }
 
@@ -155,6 +162,7 @@ export async function toWorkpiece(f: ProjectFile, opts: { sources: Sources; writ
       const p = props(d.guid, new Set(["material_slot"]));
       controls(p);
       if (Object.prototype.hasOwnProperty.call(p, "scene")) scenes.push(d.guid);
+      p.definition_type = d.kind;
       const slots = (rowsOf.get(d.guid) ?? []).filter((x) => x.table === "material_slot").map((x) => ({ code: x.value.code, material: x.value.material }));
       if (slots.length) p.material_slots = slots as Json;
       s.addAsset("definitions", d.guid, p);
@@ -188,16 +196,49 @@ function addGeometry(s: Step, guid: string, bytes: Uint8Array | null, guides: Ma
   if (!bytes && !guides) return;
   const st = bytes ? readSafetensors(bytes) : null;
   const tensors = new Map<string, Tensor>(st ? st.tensors : []), meta: Record<string, string> = { ...(st ? st.header.meta : {}) };
-  const uv = tensors.get("corner.uv_at");
-  if (uv) {
-    tensors.delete("corner.uv_at"); tensors.set("corner.uv", uv);
-    const h = tensors.get("corner.uv_at.has"); if (h) { tensors.delete("corner.uv_at.has"); tensors.set("corner.uv.has", h); }
-    if (meta["corner.uv_at"] !== undefined) { meta["corner.uv"] = meta["corner.uv_at"]; delete meta["corner.uv_at"]; }
+  /** 说明键跟着列名改：key 是那一列本身，或者以「.那一列」结尾。 */
+  const renameKey = (k: string, from: string, to: string): string | null => (k === from ? to : k.endsWith(`.${from}`) ? k.slice(0, -from.length) + to : null);
+  for (const [from, to] of RENAMED) {
+    const t = tensors.get(from);
+    if (!t) continue;
+    tensors.delete(from); tensors.set(to, t);
+    const h = tensors.get(`${from}.has`); if (h) { tensors.delete(`${from}.has`); tensors.set(`${to}.has`, h); }
+    for (const k of Object.keys(meta)) { const n = renameKey(k, from, to); if (n !== null) { meta[n] = meta[k]; delete meta[k]; } }
+  }
+  for (const [front, back] of SPLIT) {
+    const t = tensors.get(front);
+    if (!t || t.shape.length !== 2) continue;                       // 自由建模的一行一格：不动
+    if (t.shape[1] !== 2) throw new Error(`${guid}: column ${front} is [rows, ${t.shape[1]}]; only [rows, 2] (front, back) splits`);
+    type Nums = Float64Array | Int32Array | Uint8Array;
+    const src = t.data as Nums, n = t.shape[0], Ctor = src.constructor as new (n: number) => Nums, f0 = new Ctor(n), f1 = new Ctor(n);
+    for (let r = 0; r < n; r++) { f0[r] = src[2 * r]; f1[r] = src[2 * r + 1]; }
+    tensors.set(front, { dtype: t.dtype, shape: [n], data: f0 }); tensors.set(back, { dtype: t.dtype, shape: [n], data: f1 });
+    const h = tensors.get(`${front}.has`);
+    if (h) {
+      const h0 = new Uint8Array(n), h1 = new Uint8Array(n), cells = h.shape.length === 2 ? h.shape[1] : 1;
+      const hd = h.data as Uint8Array;
+      for (let r = 0; r < n; r++) { h0[r] = hd[cells * r]; h1[r] = hd[cells * r + cells - 1]; }
+      tensors.set(`${front}.has`, { dtype: h.dtype, shape: [n], data: h0 }); tensors.set(`${back}.has`, { dtype: h.dtype, shape: [n], data: h1 });
+    }
+    // 说明两列各抄一份：那一列自己的说明（值里名字带着列名的键跟着改），和 `<前缀>.<种类>.<列>` 的说明键
+    const col = front.slice(front.indexOf(".") + 1), colBack = back.slice(back.indexOf(".") + 1);
+    for (const k of Object.keys(meta)) {
+      const nk = renameKey(k, front, back);
+      if (nk === null) continue;
+      let v = meta[k];
+      if (k === front) { const o = JSON.parse(v) as Json; if (o && typeof o === "object" && !Array.isArray(o)) v = JSON.stringify(Object.fromEntries(Object.entries(o).map(([kk, vv]) => [kk.split(col).join(colBack), vv]))); }
+      meta[nk] = v;
+    }
   }
   for (const [key, c] of guides ?? []) { const n = c.values.length / c.width; tensors.set(key, { dtype: "F64", shape: c.width === 1 ? [n] : [n, c.width], data: Float64Array.from(c.values) }); }
   const kinds = new Map<string, { name: string; t: Tensor; has: Tensor | null }[]>();
   for (const [n, t] of tensors) {
-    if (n.endsWith(".has") && tensors.has(n.slice(0, -4))) continue;
+    // 文字列（`<种类>.<列>.bytes` + `.end`）：工件的列只有四种数，这一份整份跳过、点名那一列（施工单没写到，读法见施工记录）
+    if (n.endsWith(".bytes") && tensors.has(`${n.slice(0, -6)}.end`)) throw new Error(`${guid}: column ${n.slice(0, -6)} is text (.bytes + .end); the workpiece has only F64 / I32 / U8 / BOOL columns, this file is skipped`);
+    if (n.endsWith(".has") && tensors.has(n.slice(0, -4))) {
+      if (t.shape.length === 2 && t.shape[1] !== 1) throw new Error(`${guid}: column ${n.slice(0, -4)} has a per-cell has (${t.shape.join("x")}); the workpiece keeps one has per row, this file is skipped`);
+      continue;
+    }
     const dot = n.indexOf(".");
     if (dot <= 0) throw new Error(`${guid}: column ${n} has no <kind>.<column> name`);
     const kind = n.slice(0, dot);
@@ -209,7 +250,7 @@ function addGeometry(s: Step, guid: string, bytes: Uint8Array | null, guides: Ma
   for (const [kind, cols] of kinds) {
     const rows = cols.length ? cols[0].t.shape[0] : 0;
     s.addGeometryKind(guid, kind, rows, cols.map((c) => {
-      const type = DT[c.t.dtype];
+      const type = typeOfDtype(c.t.dtype);
       if (!type) throw new Error(`${guid}: column ${kind}.${c.name} is ${c.t.dtype}`);
       const w = c.t.shape.length === 2 ? c.t.shape[1] : 1, colNote = meta[`${kind}.${c.name}`];
       const info: NewColumn = { name: c.name, type, ...(w !== 1 ? { width: w } : {}), ...(c.has ? { optional: true } : {}), ...(colNote !== undefined ? { note: JSON.parse(colNote) as Json } : {}) };
