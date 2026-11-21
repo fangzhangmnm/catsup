@@ -385,11 +385,32 @@ class StepImpl {
     this.#core.parts.setOverride(this.#ds, owner, part, name, value === undefined ? undefined : structuredClone(value));
   }
 
-  /** 弥补刀第一段第 3 条：照旧交回这一下的清单，但不记进 changesSince 那一串、changeSeq 不加；openSeq 照旧加一。 */
-  rewind(): Changes {
+  /** 保存点（第六刀之三，edited 2026-11-21 by Claude Opus 5.5）：立一个，交回它是第几个（第一个 = 1）。不加 openSeq；里面的画开着一步 = 抛、什么都没动。 */
+  savepoint(): number { this.#live("savepoint"); return this.#ds.savepoint(); }
+  get savepoints(): number { return this.#open ? this.#ds.savepoints : 0; }
+  /** 弥补刀第一段第 3 条：照旧交回这一下的清单，但不记进 changesSince 那一串、changeSeq 不加；openSeq 照旧加一。
+   *  to = k（1 ≤ k ≤ 立过的个数）：退到第 k 个刚立好时（第六刀之三）；清单只有这一下真变了的。to = 0 / 不给 = 退到开头。 */
+  rewind(to?: number): Changes {
+    if (to !== undefined && to !== 0) return this.#rewindTo(to);
     const c = this.#live("rewind");
     c.emb.cancelInner();
     const { changes } = c.collect("rewind", this.#ds.rewind());
+    c.clearFlips();
+    c.tell(changes);
+    c.openSeq++;
+    return changes;
+  }
+  #rewindTo(k: number): Changes {
+    const c = this.#live("rewind");
+    const n = this.#ds.savepoints;
+    if (!Number.isInteger(k) || k < 0 || k > n) throw new Error(`rewind: there is no savepoint ${k} (this step has ${n})`);
+    c.clearFlips();
+    c.parts.beforeRewind(k);
+    const dch = this.#ds.rewind(k);
+    const flipsOnly = [c.meta, c.props, c.attrs.notes, c.blobs, c.emb, c.parts];
+    for (const x of flipsOnly) x.flipsOnly = true;
+    let changes: Changes;
+    try { changes = c.collect("rewind", dch).changes; } finally { for (const x of flipsOnly) x.flipsOnly = false; }
     c.clearFlips();
     c.tell(changes);
     c.openSeq++;
@@ -459,7 +480,7 @@ function propertyProblem(name: string, value: unknown): string | null {
 }
 
 /** 一步：十一个动作 + 退回、落定、取消。只能从 Workpiece.begin 拿到。 */
-export type Step = Pick<StepImpl, (typeof STEP_ACTIONS)[number] | "rewind" | "commit" | "cancel">;
+export type Step = Pick<StepImpl, (typeof STEP_ACTIONS)[number] | "rewind" | "commit" | "cancel" | "savepoint" | "savepoints">;
 
 // 第五刀第二段：一步里改数据的动作做成了（没抛），openSeq 加一。包在原型上一处，不在每个动作里各写一句。
 const STEP_ACTIONS = ["addAsset", "removeAsset", "setProperty", "addColumn", "removeColumn", "setNote", "addRows", "removeRows", "setCells", "touchCells", "addGeometryKind", "setBlob", "inner", "addPart", "removePart", "movePart", "setPartOf", "setPartCells", "setPartOverride", "setPartExtra", "copyAsset"] as const satisfies readonly (keyof StepImpl)[];

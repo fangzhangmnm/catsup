@@ -52,6 +52,10 @@ export class Embedded implements WorkpieceComponent, AssetData {
   onInnerStep: (() => void) | null = null;
   private _open = new Set<Slot>();
   lastFlip: string[] = [];
+  /** 保存点（第六刀之三，edited 2026-11-21 by Claude Opus 5.5）：每段记这一段第一次动每一格之前的那一格、这一段才进 _old 的、立的时候里面封好了几步。 */
+  private _sp: { first: Map<string, Slot | undefined>; fresh: string[]; inner: number }[] = [];
+  /** 退到保存点那一下的上报只看翻过的。 */
+  flipsOnly = false;
   /** 有记录离开了 history（配额挤掉、截掉重做段）：工件那一层借这一下看看谁可以折回了。 */
   onRefsDropped: (() => void) | null = null;
 
@@ -76,7 +80,7 @@ export class Embedded implements WorkpieceComponent, AssetData {
     if (!s) return;
     if (s.token) throw new Error(`embedded ${guid} is being changed in this step; remove it in another step`);
     this._doc.containerWrite(step, this, `embedded ${guid}`);
-    if (!this._old.has(guid)) this._old.set(guid, s);
+    this._note(guid);
     this._m.delete(guid);
   }
 
@@ -85,7 +89,7 @@ export class Embedded implements WorkpieceComponent, AssetData {
     const s = this._m.get(guid);
     if (s?.token) throw new Error(`embedded ${guid} is being changed in this step; replace it in another step`);
     this._doc.containerWrite(step, this, `embedded ${guid}`);
-    if (!this._old.has(guid)) this._old.set(guid, s);
+    this._note(guid);
     const n = new Slot(guid, format, new Uint8Array(0));
     n.bytes = bytes;
     this._m.set(guid, n);
@@ -98,7 +102,7 @@ export class Embedded implements WorkpieceComponent, AssetData {
     const s = this._m.get(from);
     if (!s) return;
     this._doc.containerWrite(step, this, `embedded ${to}`);
-    if (!this._old.has(to)) this._old.set(to, this._m.get(to));
+    this._note(to);
     const n = new Slot(to, s.format, new Uint8Array(0));
     n.bytes = s.bytes;
     this._m.set(to, n);
@@ -119,7 +123,7 @@ export class Embedded implements WorkpieceComponent, AssetData {
   /** 第二刀 2.1：哪个 asset 里面的画变了（这一段落定了的里面的步，或者刚翻过的）；只动了看法的不算。 */
   report(out: ReportSink, _tables: unknown = null): void {
     const gs = new Set<string>(this.lastFlip);
-    for (const e of this._inner) if (e.content) gs.add(e.slot.guid);
+    if (!this.flipsOnly) for (const e of this._inner) if (e.content) gs.add(e.slot.guid);
     for (const g of gs) out.embedded(g);
   }
   innerTouched(): string[] { return [...new Set(this._inner.map((e) => e.slot.guid))]; }
@@ -180,6 +184,36 @@ export class Embedded implements WorkpieceComponent, AssetData {
     for (const e of r.inner) { e.slot.hosted?.drop(e.step); e.slot.refs--; }
     if (r.inner.length) this.onRefsDropped?.();
   }
+
+  /** 这一格要换之前：步一级第一次动它记进 _old；有保存点时这一段第一次动它记进段里。 */
+  private _note(guid: string): void {
+    const seg = this._sp.length ? this._sp[this._sp.length - 1] : null;
+    if (seg && !seg.first.has(guid)) seg.first.set(guid, this._m.get(guid));
+    if (!this._old.has(guid)) { this._old.set(guid, this._m.get(guid)); seg?.fresh.push(guid); }
+  }
+
+  // —— 保存点的四个口 ——
+  savepointRefusal(): string | null {
+    for (const s of this._open) return `the embedded workpiece ${s.guid} has an inner step open; commit or cancel the step first (a savepoint inside an inner paint step is not supported)`;
+    return null;
+  }
+  savepoint(): void { this._sp.push({ first: new Map(), fresh: [], inner: this._inner.length }); }
+  /** 立了之后开的里面的令牌一律取消（立的时候一个都没开着）；立了之后里面封好的步倒着翻回去扔掉；格子取最早那一段记下的。 */
+  rewindToSavepoint(k: number): void {
+    this.cancelInner();
+    const mark = this._sp[k - 1].inner;
+    for (let i = this._inner.length - 1; i >= mark; i--) { const e = this._inner[i]; e.slot.hosted!.flip(e.step); e.slot.hosted!.drop(e.step); if (e.content) this.lastFlip.push(e.slot.guid); }
+    this._inner.length = mark;
+    const back = new Map<string, Slot | undefined>();
+    for (let j = k - 1; j < this._sp.length; j++) {
+      const s = this._sp[j];
+      for (const [g, v] of s.first) if (!back.has(g)) back.set(g, v);
+      for (const g of s.fresh) this._old.delete(g);
+    }
+    for (const [g, v] of back) { if (this._m.get(g) !== v) this.lastFlip.push(g); if (v) this._m.set(g, v); else this._m.delete(g); }
+    this._sp.length = k; this._sp[k - 1] = { first: new Map(), fresh: [], inner: mark };
+  }
+  dropSavepoints(): void { this._sp = []; }
 
   private _host(s: Slot, hosted: () => HostedSteps): StepHost {
     return {

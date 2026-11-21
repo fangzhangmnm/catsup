@@ -100,6 +100,12 @@ export class Parts implements WorkpieceComponent, AssetData {
   /** 弥补刀第一段第 8 条：这一段第一次动某一条时，那一条的部件 GUID 照先后（_old 的 GUID 版）；退回、取消、撤销、重做之后名单变了的。 */
   private _oldSeq = new Map<Guid, readonly Guid[]>();
   private _flipOrder = new Set<Guid>();
+  /** 保存点（第六刀之三，edited 2026-11-21 by Claude Opus 5.5）：每段记这一段第一次动每一条之前的行号、这一段才进 _old 的、立的时候引用的净数。 */
+  private _sp: { first: Map<Guid, number[] | undefined>; fresh: Guid[]; refs: Map<string, number> }[] = [];
+  /** 退到保存点之前工件那一层先叫 beforeRewind：那时表还没换回去，记下要换的那几条现在的 GUID 先后（上报「先后变没变」用）。 */
+  private _preSeq: Map<Guid, readonly Guid[]> | null = null;
+  /** 退到保存点那一下的上报只看翻过的。 */
+  flipsOnly = false;
 
   constructor(doc: Doc) { this._doc = doc; doc.attach(this); }
   private get _h(): Table { return this._doc.block(BLOCK)!.tables!.get("handles")!; }
@@ -217,8 +223,8 @@ export class Parts implements WorkpieceComponent, AssetData {
   /** 第二刀 2.1：部件的表哪几行、哪几栏；哪几个 asset 的先后动了；指着谁的加一减一。 */
   report(out: ReportSink, tables: DocChanges | null): void {
     const owners = new Set<Guid>(this._flipOwners), ordered = new Set<Guid>(this._flipOrder);
-    for (const [g, old] of this._old) if (!sameRows(old, this._lists.get(g))) { owners.add(g); if (this._orderChanged(g)) ordered.add(g); }
-    for (const m of [this._refs, this._flipRefs]) for (const [k, n] of m) {
+    if (!this.flipsOnly) for (const [g, old] of this._old) if (!sameRows(old, this._lists.get(g))) { owners.add(g); if (this._orderChanged(g)) ordered.add(g); }
+    for (const m of this.flipsOnly ? [this._flipRefs] : [this._refs, this._flipRefs]) for (const [k, n] of m) {
       const [from, to, kind] = k.split(SEP);
       if (n) out.ref(from, to, kind, n);
     }
@@ -261,6 +267,37 @@ export class Parts implements WorkpieceComponent, AssetData {
     return n;
   }
   disposeRecord(): void { /* 只有 JS 对象，交给 GC */ }
+  // —— 保存点的四个口 ——
+  savepointRefusal(): string | null { return null; }
+  savepoint(): void { this._sp.push({ first: new Map(), fresh: [], refs: new Map(this._refs) }); }
+  /** 工件那一层退到第 k 个之前叫（表还没换回去）。 */
+  beforeRewind(k: number): void {
+    const pre = new Map<Guid, readonly Guid[]>();
+    for (let j = k - 1; j < this._sp.length; j++) for (const g of this._sp[j].first.keys()) if (!pre.has(g)) pre.set(g, this._seq(this._lists.get(g)));
+    this._preSeq = pre;
+  }
+  rewindToSavepoint(k: number): void {
+    const pre = this._preSeq; this._preSeq = null;
+    const back = new Map<Guid, number[] | undefined>();
+    for (let j = k - 1; j < this._sp.length; j++) {
+      const s = this._sp[j];
+      for (const [g, v] of s.first) if (!back.has(g)) back.set(g, v);
+      for (const g of s.fresh) { this._old.delete(g); this._oldSeq.delete(g); }
+    }
+    for (const [g, v] of back) {
+      // 行号一串一样、GUID 先后却变了也有：这一步里删掉的行号会被新加的部件用上。所以两样各比各的
+      const order = !pre || !sameSeq(pre.get(g) ?? EMPTY_SEQ, this._seq(v));
+      if (order || !sameRows(v, this._lists.get(g))) this._flipOwners.add(g);
+      if (order) this._flipOrder.add(g);
+      this._put(g, v);
+    }
+    const snap = this._sp[k - 1].refs;
+    for (const [key, n] of this._refs) addTo(this._flipRefs, key, (snap.get(key) ?? 0) - n);
+    for (const [key, n] of snap) if (!this._refs.has(key)) addTo(this._flipRefs, key, n);
+    this._refs = new Map(snap);
+    this._sp.length = k; this._sp[k - 1] = { first: new Map(), fresh: [], refs: new Map(snap) };
+  }
+  dropSavepoints(): void { this._sp = []; this._preSeq = null; }
   private _put(g: Guid, v: number[] | undefined): void { if (v === undefined) this._lists.delete(g); else this._lists.set(g, v); }
 
   // —— 写（都带着那一步；查在工件那一层先做完；每个动作先查完再写） ——
@@ -268,7 +305,9 @@ export class Parts implements WorkpieceComponent, AssetData {
   private _list(step: DocStep, owner: Guid): number[] {
     this._w(step, `parts of ${owner}`);
     let l = this._lists.get(owner);
-    if (!this._old.has(owner)) { this._old.set(owner, l?.slice()); this._oldSeq.set(owner, this._seq(l)); }
+    const seg = this._sp.length ? this._sp[this._sp.length - 1] : null;
+    if (seg && !seg.first.has(owner)) seg.first.set(owner, l?.slice());
+    if (!this._old.has(owner)) { this._old.set(owner, l?.slice()); this._oldSeq.set(owner, this._seq(l)); seg?.fresh.push(owner); }
     if (!l) this._lists.set(owner, (l = []));
     return l;
   }

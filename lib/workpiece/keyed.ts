@@ -32,6 +32,10 @@ export class Keyed<V> implements WorkpieceComponent {
   private _old = new Map<string, V | undefined>();
   /** 最近一次撤销 / 重做对调了哪些（工件拿去拼变动清单）。 */
   lastFlip: Flip<V>[] = [];
+  /** 保存点（第六刀之三，edited 2026-11-21 by Claude Opus 5.5）：每立一个一段；段里记每个键这一段第一次写之前的值、这一段才进 _old 的键。 */
+  private _sp: { first: Map<string, V | undefined>; fresh: string[] }[] = [];
+  /** 退到保存点那一下的上报只看翻过的（_old 里立保存点之前的那些这一下没变）。 */
+  flipsOnly = false;
 
   constructor(kind: string, doc: Doc, same: (a: V | undefined, b: V | undefined) => boolean, size: (v: V | undefined) => number) {
     this.kind = kind; this._doc = doc; this._same = same; this._size = size;
@@ -51,7 +55,9 @@ export class Keyed<V> implements WorkpieceComponent {
   /** 一步里写：undefined = 这一行在这一列没有东西。 */
   write(step: DocStep, key: string, v: V | undefined): void {
     this._doc.containerWrite(step, this, `${this.kind} ${key}`);
-    if (!this._old.has(key)) this._old.set(key, this._m.get(key));
+    const seg = this._sp.length ? this._sp[this._sp.length - 1] : null;
+    if (seg && !seg.first.has(key)) seg.first.set(key, this._m.get(key));
+    if (!this._old.has(key)) { this._old.set(key, this._m.get(key)); seg?.fresh.push(key); }
     if (v === undefined) this._m.delete(key); else this._m.set(key, v);
   }
 
@@ -67,7 +73,7 @@ export class Keyed<V> implements WorkpieceComponent {
   /** 上报用（第二刀 2.1）：这一段里（开着的步：_old 对现在；退回、取消、撤销、重做之后：lastFlip）真变了的，各是从什么变成什么。写了又写回原值的不算。 */
   diffs(): Flip<V>[] {
     const out: Flip<V>[] = [];
-    for (const [k, o] of this._old) { const now = this._m.get(k); if (!this._same(o, now)) out.push({ key: k, before: o, after: now }); }
+    if (!this.flipsOnly) for (const [k, o] of this._old) { const now = this._m.get(k); if (!this._same(o, now)) out.push({ key: k, before: o, after: now }); }
     for (const f of this.lastFlip) if (!this._same(f.before, f.after)) out.push(f);
     return out;
   }
@@ -98,6 +104,22 @@ export class Keyed<V> implements WorkpieceComponent {
     return n;
   }
   disposeRecord(): void { /* 只有 JS 对象，交给 GC */ }
+
+  // —— 保存点的四个口（撤销库 WorkpieceComponent）——
+  savepointRefusal(): string | null { return null; }
+  savepoint(): void { this._sp.push({ first: new Map(), fresh: [] }); }
+  /** 段 k..n 里每个键取最早那一段记下的值（= 立第 k 个那一刻），一个键翻一次。 */
+  rewindToSavepoint(k: number): void {
+    const back = new Map<string, V | undefined>();
+    for (let j = k - 1; j < this._sp.length; j++) {
+      const s = this._sp[j];
+      for (const [key, v] of s.first) if (!back.has(key)) back.set(key, v);
+      for (const key of s.fresh) this._old.delete(key);
+    }
+    for (const [key, v] of back) { const now = this._m.get(key); this._put(key, v); this.lastFlip.push({ key, before: now, after: v }); }
+    this._sp.length = k; this._sp[k - 1] = { first: new Map(), fresh: [] };
+  }
+  dropSavepoints(): void { this._sp = []; }
 
   private _put(k: string, v: V | undefined): void { if (v === undefined) this._m.delete(k); else this._m.set(k, v); }
 }

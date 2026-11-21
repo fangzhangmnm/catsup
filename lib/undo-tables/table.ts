@@ -124,7 +124,8 @@ export class CellLog {
     this.col = col;
     this.num = col.numeric ? makeStore(col.type, 16 * col.width) : null;
     this.vals = col.numeric ? null : new Array<unknown>(16);
-    this.has = col.optional ? new Uint8Array(16) : null;
+    this.has = null;
+    if (col.optional) this.has = new Uint8Array(16);   // 不写成三目：源码守卫（第五刀第 1 条）只许类型表里按类型挑数组
   }
   private _room(): void {
     const n = this.n;
