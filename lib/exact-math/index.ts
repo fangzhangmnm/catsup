@@ -485,3 +485,53 @@ export function cbrt(x: number): number {
   t = t + t * r;   // 牛顿一步
   return t;
 }
+
+// —— expm1（第六刀之四）：fdlibm 5.3 s_expm1.c 改写；k = 1024 那一处照 FreeBSD msun（V8 的 ieee754.cc 同一份）改成乘 2·2^1023（fdlibm 原样会把指数加爆）。
+// 误差界：fdlibm 注明 < 1 ulp。
+const Q1 = -3.33333333333331316428e-02, Q2 = 1.58730158725481460165e-03, Q3 = -7.93650757867487942473e-05,
+  Q4 = 4.00821782732936239552e-06, Q5 = -2.01099218183624371326e-07, etiny = 1.0e-300;
+export function expm1(x: number): number {
+  let hx = hi(x);
+  const xsb = hx & 0x80000000;
+  hx &= 0x7fffffff;
+  let k: number, c = 0, t: number, y: number;
+  if (hx >= 0x4043687a) {   // |x| ≥ 56·ln2
+    if (hx >= 0x40862e42) {
+      if (hx >= 0x7ff00000) {
+        if (((hx & 0xfffff) | lo(x)) !== 0) return x + x;
+        return xsb === 0 ? x : -1.0;
+      }
+      if (x > o_threshold) return huge * huge;
+    }
+    if (xsb !== 0 && x + etiny < 0.0) return etiny - 1;
+  }
+  if (hx > 0x3fd62e42) {
+    let h: number, l: number;
+    if (hx < 0x3ff0a2b2) {
+      if (xsb === 0) { h = x - ln2_hi; l = ln2_lo; k = 1; } else { h = x + ln2_hi; l = -ln2_lo; k = -1; }
+    } else {
+      k = (invln2 * x + (xsb === 0 ? 0.5 : -0.5)) | 0;
+      t = k; h = x - t * ln2_hi; l = t * ln2_lo;
+    }
+    x = h - l;
+    c = (h - x) - l;
+  } else if (hx < 0x3c900000) return x;   // |x| < 2^-54
+  else k = 0;
+  const hfx = 0.5 * x, hxs = x * hfx;
+  const r1 = 1 + hxs * (Q1 + hxs * (Q2 + hxs * (Q3 + hxs * (Q4 + hxs * Q5))));
+  t = 3.0 - r1 * hfx;
+  let e = hxs * ((r1 - t) / (6.0 - x * t));
+  if (k === 0) return x - (x * e - hxs);
+  e = (x * (e - c) - c);
+  e -= hxs;
+  if (k === -1) return 0.5 * (x - e) - 0.5;
+  if (k === 1) return x < -0.25 ? -2.0 * (e - (x + 0.5)) : 1 + 2.0 * (x - e);
+  if (k <= -2 || k > 56) {
+    y = 1 - (e - x);
+    y = k === 1024 ? y * 2.0 * pow2(1023) : addExp(y, k);
+    return y - 1;
+  }
+  if (k < 20) { t = fromHiLo(0x3ff00000 - (0x200000 >> k), 0); y = addExp(t - (e - x), k); }
+  else { t = fromHiLo((0x3ff - k) << 20, 0); y = (x - (e + t)) + 1; y = addExp(y, k); }
+  return y;
+}
