@@ -132,4 +132,33 @@ openChanges(): Changes | null;
 
 ## 施工记录
 
-（施工的会话写在下面。）
+Claude Opus 5.5（Catsup小弟，第五刀）2026-11-21，01:21 开工、01:42 停（user 定的半小时）。
+
+**四段都做完**：第一段 fe243260 · 第二段 d5c1851c · 第三段 0c1c9949 · 第四段 bb988658。没推、没合。
+
+**第六节**：1–15 全过。1–12 在 `test/workpiece-knife5.test.ts`；13、14 在 `test/workpiece-convert.test.ts`（两个冻样本文件夹）；15 = 全套。弄坏过 10 处，每处都只红对应的那一两条：M1、M2（类型表）· M3 去掉 openChanges 缓存、M4 follow 不标、M5 留 64 份 · M6 换回老 readTransform、M7 认不出的退回默认 · M8 正反两格对调、M9 说明键不改名、M10 不写 definition_type（M10 红两条，同文件另一条也读它）。
+
+**全套跑了一次**（第四段之后）：310 个文件 · 3319 过 · 0 红 · 8 待办 · 红线守卫过 · 画画内核 637 过 · 33.6 秒。之前每段只点名跑相关的（第二段后 6 个文件 67 过；第三段后 17 过；第四段后 7 个文件 78 过）。
+
+**真文件那一批**（检疫桶 `cloud-20261116`，23 份；转出的东西没进仓）：转过来 20 份（第四刀是 10）。跳过 3 份，都是同一列：20261022-144c、20261024-d1e6、20261025-tonk 有文字列 `curve.kind`。转过来的里面，物体对 `expandOld`：19 份对上；20261027-c709 一个摆放的世界矩阵差 4.18e-7，正好是位置 0.23379558207702245 取整到 1 µm 的差（取整在 `convert.ts`，契约 5 那一段，这一刀没动）。冻样本：v1 3/3；最新文件夹 19/26（第四刀 12/26），物体 36 个、矩阵差 0；跳过 7 = 文字列 4（cylinder、grouped 是 `curve.kind`；drawFramed、hidden 是 `group.name`）+ 参考几何挂在组上 2（compassed、guided）+ 引用文件后缀 1（referenced），后两类第四刀就有。脚本头注释已改成和代码一样（只比物体，不比几何）。
+
+**和这一页不一样的地方 / 这一页没写到、照什么读法做的**
+- 没写到文字列（`<种类>.<列>.bytes` + `.end`）→ 和逐格的 has 一样整份跳过、点名那一列 → 类型表只有四种数，不能悄悄丢、也不能塞成 u8。
+- 拆列时 has 只有一格（[行]）的 → 正反两列都用这一格 → 没写到；老文件里没见到这种。
+- 「说明里名字带列名的键跟着改」→ 两处都做：那一列自己的说明（一个 JSON）里键名带 `material_slot` 的换成 `material_slot_back`；`<前缀>.face.material_slot` 抄一份成 `<前缀>.face.material_slot_back`。
+- 「物体对得上 expandOld」→ 路径的集合一样、每条路径摆的定义一样、世界矩阵差 ≤ 1e-9 → 页上没给公差。c709 就是被这个公差抓到的。
+- 第二段：follow 拿到 null 以后进「丢了」，之后每次都交 `rebuilt()`（Listener 没有重来的口子）；一步里嵌入的内层步也加 openSeq；抛错的动作不加；退回是先发再加；加 openSeq 是在 StepImpl 的原型上包一次（`STEP_ACTIONS` 一张表），不是每个方法里各写一行。
+- 第三段：`parseTransform` 沿用原名，从 `lib/workpiece/index.ts` 交出去。
+- 第一段：has 的预检读头用 `parseHeader`。
+
+**类型表之外还认具体类型名的地方**：`parts.ts` 部件表写死的几列（固定结构，不是按类型挑）· `table.ts` 约 694 行「只碰 f64」那一处 · 整数用 `numberProblem("i32")` · 活着那一列 `type: "bool"` · 转换工具拆 has 时直接 `new Uint8Array`（bool 的数据就是它）。都是「这一列就是这个类型」，不是「按类型三选一」。
+
+**因为改了面而改的老测试**：`test/workpiece.test.ts`（夹具 has U8 → BOOL；出口名单去掉 onChanges、加 changeSeq / changesSince / openChanges / openSeq）· `test/workpiece-knife2.test.ts`（夹具 has U8 → BOOL；3a 改读 changesSince）· `test/workpiece-convert.test.ts`（跳过名单 14 → 7，加 13、14）。`src/workpiece-view/stream.ts` 改读 changeSeq / openSeq，两个「环」的分支没动；它的测试没改。
+
+**看见没修的洞**
+- 要定：文字列（`curve.kind`、`group.name`）挡着 4 份冻样本、3 份真文件。类型表里没有文字，放哪要统筹定。
+- 要定：转换工具把摆放的位置取整到 1 µm（c709）。人摆的位置被悄悄改了数，按硬规则 #9 算不算静默转换，要统筹看。
+- `run-workpiece.ts` 只比物体，不比几何；第四刀记下的「真文件自由建模的点被取整、没查格点」（753 处）还在。
+- `tools/selftest-mutations.ts` 还写老格式的 U8 has，那是老格式，没动。
+- 新状态：工件上留最近 32 份变动、按 openSeq 缓存一份 openChanges；follow 多了「丢了」这一态。没加别的缓存。
+
