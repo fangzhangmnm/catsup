@@ -1,9 +1,9 @@
 // lib/exact-math/index.ts —— 弥补刀第三段：处处一样的数学小库（施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第四节）。不 import 任何东西。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。
 // 只用加减乘除、Math.sqrt / abs / floor / trunc、比较、位运算、Float64Array / Uint32Array 拆位、写死的常数（守卫 test/exact-math.test.ts 第 19 条）。
-// 这一刀做到 sin、cos、atan2；施工单列的其余函数（asin、acos、atan、tan、exp、log、pow、hypot）没做，不导出（atan 在库里给 atan2 用，轮到它之前不导出）。
+// 这一刀做到 sin、cos、atan2、asin、acos；施工单列的其余函数（atan、tan、exp、log、pow、hypot）没做，不导出（atan 在库里给 atan2 用，轮到它之前不导出）。
 //
-// sin / cos / atan2 的算法和常数照 Sun 的 fdlibm 5.3（k_sin.c、k_cos.c、s_sin.c、s_cos.c、e_rem_pio2.c 的中等大小那一支、s_atan.c、e_atan2.c），改写成 TypeScript。原版权声明：
+// sin / cos / atan2 的算法和常数照 Sun 的 fdlibm 5.3（k_sin.c、k_cos.c、s_sin.c、s_cos.c、e_rem_pio2.c 的中等大小那一支、s_atan.c、e_atan2.c、e_asin.c、e_acos.c），改写成 TypeScript。原版权声明：
 //
 // ====================================================
 // Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -199,4 +199,34 @@ export function asin(x: number): number {
     r = pio4_hi - (pp - qq);
   }
   return hx > 0 ? r : -r;
+}
+
+// e_acos.c（常数和 asin 共用）
+export function acos(x: number): number {
+  const hx = hi(x), ix = hx & 0x7fffffff;
+  if (ix >= 0x3ff00000) {   // |x| ≥ 1（含 NaN、无穷大）
+    if (x === 1) return 0;
+    if (x === -1) return pi + 2 * pio2_lo;
+    return (x - x) / (x - x);   // NaN
+  }
+  if (ix < 0x3fe00000) {   // |x| < 0.5
+    if (ix <= 0x3c600000) return pio2_hi + pio2_lo;   // |x| < 2^-57
+    const z = x * x;
+    const p = z * (pS0 + z * (pS1 + z * (pS2 + z * (pS3 + z * (pS4 + z * pS5)))));
+    const q = 1 + z * (qS1 + z * (qS2 + z * (qS3 + z * qS4)));
+    return pio2_hi - (x - (pio2_lo - x * (p / q)));
+  }
+  if (hx < 0) {   // x < −0.5
+    const z = (1 + x) * 0.5;
+    const p = z * (pS0 + z * (pS1 + z * (pS2 + z * (pS3 + z * (pS4 + z * pS5)))));
+    const q = 1 + z * (qS1 + z * (qS2 + z * (qS3 + z * qS4)));
+    const s = Math.sqrt(z), w = (p / q) * s - pio2_lo;
+    return pi - 2 * (s + w);
+  }
+  const z = (1 - x) * 0.5, s = Math.sqrt(z);   // x > 0.5
+  const df = fromHiLo(hi(s), 0);   // s 的低 32 位清零
+  const c = (z - df * df) / (s + df);
+  const p = z * (pS0 + z * (pS1 + z * (pS2 + z * (pS3 + z * (pS4 + z * pS5)))));
+  const q = 1 + z * (qS1 + z * (qS2 + z * (qS3 + z * qS4)));
+  return 2 * (df + ((p / q) * s + c));
 }

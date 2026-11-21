@@ -18,6 +18,7 @@ for (const name of DONE) out[name] = inputs.map((x) => [bits(x), bits((EM as Rec
 const ain: number[] = [0, -0, 5e-324, -5e-324, 1e-300, 2 ** -27, next(2 ** -27, -1), 1e-8, 0.25, 0.5, next(0.5, -1), -0.5, 0.75, 0.975, next(0.975, 1), -0.975, 0.99, 0.999999, next(1, -1), next(-1, 1), 1, -1, next(1, 1), 2, -2, Infinity, -Infinity, NaN];
 for (let k = 0; k < 200; k++) ain.push(k % 2 ? r() * 2 - 1 : (1 - r() * 0.05) * (k % 4 ? 1 : -1));
 out.asin = ain.map((x) => [bits(x), bits(EM.asin(x))]);
+out.acos = [...ain, 1e-17, -1e-17, 2 ** -57].map((x) => [bits(x), bits(EM.acos(x))]);
 // atan2：两个输入 [y, x, 结果]。特殊值两两配 + 象限边上 + 写死种子的随机
 const SP = [0, -0, 5e-324, -5e-324, 1e-300, -1e-300, 1, -1, 2, -2, 1e300, -1e300, Infinity, -Infinity, NaN, 0.5, -0.5];
 const pairs: [number, number][] = [];

@@ -1,5 +1,5 @@
 // test/exact-math.test.ts —— 弥补刀第三段：处处一样的数学小库。施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第六节第 17–19 条。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。这一刀做了 sin、cos、atan2、asin；没做的函数不导出（第 19 条一并查）。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。这一刀做了 sin、cos、atan2、asin、acos；没做的函数不导出（第 19 条一并查）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as EM from "../lib/exact-math/index.ts";
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: string): string; readdirSync(p: string): string[] };
@@ -11,14 +11,15 @@ const bits = (x: number): string => { b[0] = x; return u64[0].toString(16).padSt
 const fromBits = (h: string): number => { u64[0] = BigInt("0x" + h); return b[0]; };
 const same = (a: number, c: number): boolean => Object.is(a, c) || (Number.isNaN(a) && Number.isNaN(c));
 
-const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin] };
-const NOT_YET = ["acos", "atan", "tan", "exp", "log", "pow", "hypot"];
-/** 随机输入的范围：三角 = ±1 到 ±100 万；asin = 定义域 [-1, 1]（整段、很小的、贴近 ±1 的各三分之一）。 */
+const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin], acos: [EM.acos, Math.acos] };
+const NOT_YET = ["atan", "tan", "exp", "log", "pow", "hypot"];
+/** 随机输入的范围：三角 = ±1 到 ±100 万；asin、acos = 定义域 [-1, 1]（整段、很小的、贴近 ±1 的各三分之一）。 */
 const SAMPLE: Record<string, (r: () => number, k: number) => number> = {
   sin: (r) => (r() * 2 - 1) * [1, 10, 1e3, 1e6][Math.floor(r() * 4)],
   cos: (r) => (r() * 2 - 1) * [1, 10, 1e3, 1e6][Math.floor(r() * 4)],
   asin: (r, k) => (k % 3 === 0 ? r() * 2 - 1 : k % 3 === 1 ? (r() * 2 - 1) * 1e-6 : (1 - r() * 0.05) * (r() < 0.5 ? -1 : 1)),
 };
+SAMPLE.acos = SAMPLE.asin;
 const BINARY: Record<string, [(y: number, x: number) => number, (y: number, x: number) => number]> = { atan2: [EM.atan2, Math.atan2] };
 
 describe("弥补刀第三段：处处一样的数学小库", () => {
