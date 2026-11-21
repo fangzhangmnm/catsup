@@ -614,3 +614,16 @@ export function tanh(x: number): number {
   } else z = 1;
   return jx >= 0 ? z : -z;
 }
+
+// —— asinh（第六刀之四）：fdlibm 5.3 s_asinh.c 改写（V8 的 ieee754.cc 同一份）。误差界：fdlibm 没写；按 log / log1p < 1 ulp 再加一步算 < 2 ulp，实测见施工记录。
+const ln2 = 6.93147180559945286227e-01;
+export function asinh(x: number): number {
+  const hx = hi(x), ix = hx & 0x7fffffff;
+  if (ix >= 0x7ff00000) return x + x;
+  if (ix < 0x3e300000) return x;   // |x| < 2^-28
+  let w: number;
+  if (ix > 0x41b00000) w = log(Math.abs(x)) + ln2;   // |x| > 2^28
+  else if (ix > 0x40000000) { const t = Math.abs(x); w = log(2.0 * t + 1 / (Math.sqrt(x * x + 1) + t)); }
+  else { const t = x * x; w = log1p(Math.abs(x) + t / (1 + Math.sqrt(1 + t))); }
+  return hx > 0 ? w : -w;
+}
