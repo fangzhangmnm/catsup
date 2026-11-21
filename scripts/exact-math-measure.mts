@@ -41,9 +41,11 @@ const BI: Record<string, [() => [number, number], () => [number, number]]> = {
   hypot: [() => [pm(10), pm(10)], () => [pm(1e300), pm(1e300)]],
   pow: [() => [r() * 10, pm(10)], () => [1 + pm(2 ** -30), pm(2 ** 40)]],
 };
-// 每个（函数, 哪一份）各开一个循环，调用处单态
-const loopU = (): ((f: U, xs: Float64Array, n: number) => number) => new Function("f", "xs", "n", "let a = 0; for (let i = 0; i < n; i++) a += f(xs[i & 4095]); return a;") as (f: U, xs: Float64Array, n: number) => number;
-const loopB = (): ((f: B, xs: Float64Array, ys: Float64Array, n: number) => number) => new Function("f", "xs", "ys", "n", "let a = 0; for (let i = 0; i < n; i++) { const j = i & 4095; a += f(xs[j], ys[j]); } return a;") as (f: B, xs: Float64Array, ys: Float64Array, n: number) => number;
+// 每个（函数, 哪一份）各开一个循环，调用处单态。源码末尾带一句各不相同的注释：源码一样的话引擎的编译缓存会让这些循环共用一份函数信息，
+//   调用 f 的那一处就见过好几个函数、不再单态、不嵌了（第六刀之五查出来的：以前同一跑里排第一个的函数最省，后面的原生 cos 也装盒 32 字节）。
+let loopNo = 0;
+const loopU = (): ((f: U, xs: Float64Array, n: number) => number) => new Function("f", "xs", "n", `let a = 0; for (let i = 0; i < n; i++) a += f(xs[i & 4095]); return a; // ${++loopNo}`) as (f: U, xs: Float64Array, n: number) => number;
+const loopB = (): ((f: B, xs: Float64Array, ys: Float64Array, n: number) => number) => new Function("f", "xs", "ys", "n", `let a = 0; for (let i = 0; i < n; i++) { const j = i & 4095; a += f(xs[j], ys[j]); } return a; // ${++loopNo}`) as (f: B, xs: Float64Array, ys: Float64Array, n: number) => number;
 
 function heapPerCall(run: (n: number) => number): number {
   for (let w = 0; w < 400; w++) run(10_000);   // 热身：整个循环函数叫很多次，让它整个进最高一档
