@@ -61,6 +61,9 @@ export interface TimelineDocHooks {
   _afterFlip(token: Token, changes: Changes): Changes;
 }
 
+/** 命令清单写成 JSON 的长度乘二（JS 的字一个两字节）。写不成 JSON 的参数不该走到这里（上层查过）；走到了按 0 算。 */
+function commandsBytes(cs: readonly Command[]): number { try { return 2 * JSON.stringify(cs).length; } catch { return 0; } }
+
 interface Entry<H> { pub: TimelineStep<H>; k: UndoStep; bytes: number; tokenBefore: Token; tokenAfter: Token }
 
 export class Timeline<H = unknown> implements StepHost {
@@ -87,7 +90,8 @@ export class Timeline<H = unknown> implements StepHost {
     if (!meta) throw new Error("timeline: the kernel handed over a step the doc did not announce");
     const dropped = this._steps.splice(this._cursor);
     for (const e of dropped) { this._usage -= e.bytes; this._hosted!.drop(e.k); }
-    const bytes = this._hosted!.bytes(step);
+    // 弥补刀第一段第 7 条（edited 2026-11-21 by Claude Opus 5.5）：一条历史占多少 = 记录的，加上它的命令清单写成 JSON 的长度乘二；落定时估一次
+    const bytes = this._hosted!.bytes(step) + commandsBytes(meta.commands);
     const pub: TimelineStep<H> = { id: this._nextId++, label: meta.label, commands: meta.commands, hostBefore: meta.hostBefore, hostAfter: meta.hostAfter, touchesDoc: meta.touchesDoc };
     this._steps.push({ pub, k: step, bytes, tokenBefore: meta.tokenBefore, tokenAfter: meta.tokenAfter });
     this._usage += bytes;

@@ -32,6 +32,8 @@ export interface AssetChange {
   readonly blob: boolean; readonly embedded: boolean;
   /** 它的孩子列表动了。 */
   readonly parts: boolean;
+  /** 孩子的名单变了：多了、少了、换了先后（部件的 GUID 照先后排成的一串，这一段前后不一样）。只是某个孩子的格子、覆盖、摆的是谁、别的键变了 = false。弥补刀第一段第 8 条（edited 2026-11-21 by Claude Opus 5.5）。 */
+  readonly partsOrder: boolean;
 }
 /** 第三刀之二第二节第 3 条：同一组（from、to、kind）在一份清单里至多一条；delta = 净多指了几次（不为零的整数，负的 = 少了几次）。 */
 export interface RefDelta { readonly from: Guid; readonly to: Guid; readonly kind: string; readonly delta: number }
@@ -56,7 +58,8 @@ export interface ReportSink {
   rows(guid: Guid, kind: string, change: RowsChange): void;
   /** attributes：几何整块的说明变了（施工单没有这一句；见施工记录「和这一页不一样的地方」）。 */
   geometryNote(guid: Guid): void;
-  parts(change: RowsChange, owners: readonly Guid[]): void;
+  /** owners = 孩子有任何变动的；ordered = 其中孩子的名单（GUID 照先后）这一段前后不一样的（弥补刀第一段第 8 条加的第三个参数）。 */
+  parts(change: RowsChange, owners: readonly Guid[], ordered?: readonly Guid[]): void;
   blob(guid: Guid): void;
   embedded(guid: Guid): void;
   /** 谁多指了谁一次、少指了谁一次。 */

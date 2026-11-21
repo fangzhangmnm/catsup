@@ -33,8 +33,10 @@ export class RefsGraph implements Listener<RefGraph> {
   private _open: { out: Adj; in: Adj } | null = null;
   private readonly _all: () => Iterable<Guid>;
   private readonly _refsOf: (g: Guid, out: (to: Guid, kind: string) => void) => void;
-  constructor(all: () => Iterable<Guid>, refsOf: (g: Guid, out: (to: Guid, kind: string) => void) => void) {
-    this._all = all; this._refsOf = refsOf;
+  private readonly _openNow: () => Changes | null;
+  /** openNow = 一步开着时这一段的清单（reset 用：底子是落定过的样子，开着的那一段另叠）；不给 = 当成没有开着的。 */
+  constructor(all: () => Iterable<Guid>, refsOf: (g: Guid, out: (to: Guid, kind: string) => void) => void, openNow: () => Changes | null = () => null) {
+    this._all = all; this._refsOf = refsOf; this._openNow = openNow;
     const _refsOf = refsOf;
     for (const g of all()) _refsOf(g, (to, kind) => { bump(this._out, g, to, kind, 1); bump(this._in, to, g, kind, 1); });
   }
@@ -91,6 +93,14 @@ export class RefsGraph implements Listener<RefGraph> {
     const out = new Map<Guid, Map<string, number>>();
     for (const g of new Set([...this._out.keys(), ...(this._open?.out.keys() ?? [])])) { const e = this._edges("out", g); if (e.size) out.set(g, e); }
     return out;
+  }
+  /** 弥补刀第一段第 6 条：照工件现在的样子从头建（底子、等着补的、开着那一段叠的都换掉）。 */
+  reset(): void {
+    this._out = new Map(); this._in = new Map(); this._pending = []; this._open = null;
+    for (const g of this._all()) this._refsOf(g, (to, kind) => { bump(this._out, g, to, kind, 1); bump(this._in, to, g, kind, 1); });
+    // 一步开着：现在的样子里带着开着的那一段；底子减掉它、再叠上（不然下一次叠开着的清单就重了）
+    const o = this._openNow();
+    if (o) { for (const r of o.refs) { bump(this._out, r.from, r.to, r.kind, -r.delta); bump(this._in, r.to, r.from, r.kind, -r.delta); } this.overlay(o.refs); }
   }
   rebuilt(): RefGraph {
     const out: Adj = new Map();

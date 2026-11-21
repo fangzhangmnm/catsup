@@ -16,8 +16,8 @@ const throws = (fn: () => unknown, re: RegExp): void => {
 };
 const A = "00000000-0000-4000-a500-000000000001", B = "00000000-0000-4000-a500-000000000002", C = "00000000-0000-4000-a500-000000000003";
 let k = 0;
-const OPTS = () => ({ sources: { mintEtag: () => `e${++k}`, now: () => "2026-11-21T00:00:00Z" }, devChecks: true });
-const blank = (): Workpiece => open(new Map([["manifest.json", enc.encode(MANIFEST)]]), [], OPTS());
+const OPTS = (more: { logBytes?: number } = {}) => ({ ...more, sources: { mintEtag: () => `e${++k}`, now: () => "2026-11-21T00:00:00Z" }, devChecks: true });
+const blank = (more: { logBytes?: number } = {}): Workpiece => open(new Map([["manifest.json", enc.encode(MANIFEST)]]), [], OPTS(more));
 /** 一列的前 n 个数（读出来的数组按容量开，比行数长）。 */
 const str = (xs: ArrayLike<number> | null, n = 3): string => (xs ? Array.from(xs).slice(0, n).join(",") : "null");
 const geoPath = (g: Guid): string => `workpiece/definitions/${g}/geometry.safetensors`;
@@ -25,8 +25,8 @@ const sameBytes = (a: ReadonlyMap<string, Uint8Array>, b: ReadonlyMap<string, Ui
   a.size === b.size && [...a].every(([n, v]) => { const w = b.get(n); return !!w && w.length === v.length && w.every((x, i) => x === v[i]); });
 
 /** 一个定义 A：edge 三行，一列 bool（smooth）、一列可选的 i32（id，带「有没有」）；一个定义 B 是空的。 */
-function sample(): Workpiece {
-  const wp = blank(), s = wp.begin({ name: "建" });
+function sample(more: { logBytes?: number } = {}): Workpiece {
+  const wp = blank(more), s = wp.begin({ name: "建" });
   s.addAsset("definitions", A, { name: "甲" });
   s.addAsset("definitions", B, { name: "乙" });
   s.addGeometryKind(A, "edge", 3, [
@@ -128,13 +128,14 @@ function idSum(wp: Workpiece): Listener<number> {
     sync() { if (stale) { have = calc(); stale = false; } },
     state: () => have,
     rebuilt: calc,
+    reset() { have = calc(); stale = false; },   // 弥补刀第一段第 6 条
   };
 }
 /** 一个小随机数（种子定死）。 */
 const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
 
 describe("第五刀第二段：变动的日志", () => {
-  it("第 6 条：号——打开 0；落定、取消、退回、撤销、重做各加一；问当前号 = 空；交回的就是当时发的那份", () => {
+  it("第 6 条：号——打开 0；落定、取消、撤销、重做各加一（弥补刀第一段第 3 条：退回不加、不进那一串）；问当前号 = 空；交回的就是当时发的那份", () => {
     const wp = sample(), at = wp.changeSeq;
     eq(blank().changeSeq, 0, "打开时 0");
     eq(at, 1, "sample 落定过一次");
@@ -142,27 +143,32 @@ describe("第五刀第二段：变动的日志", () => {
     const got: Changes[] = [];
     let s = wp.begin({ name: "一" }); s.setCells(A, "edge", "id", [0], [1]); got.push(s.commit());
     s = wp.begin({ name: "二" }); s.setCells(A, "edge", "id", [0], [2]); got.push(s.cancel());
-    s = wp.begin({ name: "三" }); s.setCells(A, "edge", "id", [0], [3]); got.push(s.rewind()); got.push(s.commit());
+    s = wp.begin({ name: "三" }); s.setCells(A, "edge", "id", [0], [3]); const rw = s.rewind(); got.push(s.commit());
+    eq(rw.why, "rewind", "退回照旧交回它那份清单");
     got.push(wp.undo()!); got.push(wp.redo()!);
-    eq(wp.changeSeq, at + 6);
+    eq(wp.changeSeq, at + 5);
     const cs = wp.changesSince(at)!;
-    eq(cs.length, 6);
+    eq(cs.length, 5);
     cs.forEach((c, i) => assert(c === got[i], `第 ${i} 份是当时交回的那个对象`));
+    assert(!cs.includes(rw), "退回那份不在那一串里");
     eq(wp.changesSince(wp.changeSeq)!.length, 0);
-    eq(wp.changesSince(at + 4)!.length, 2);
+    eq(wp.changesSince(at + 3)!.length, 2);
     eq(wp.changesSince(wp.changeSeq + 1), null, "比现在还新 = null");
     eq(wp.changesSince(-1), null); eq(wp.changesSince(1.5), null);
-    assert(wp.undo() !== null && wp.changeSeq === at + 7, "撤成了加一");
+    assert(wp.undo() !== null && wp.changeSeq === at + 6, "撤成了加一");
     const e = blank(); eq(e.undo(), null); eq(e.changeSeq, 0, "没东西可撤 = 没发清单、不加");
   });
 
-  it("第 7 条：留的不够答 null——做四十步，changesSince(0) 是 null，changesSince(changeSeq - 32) 不是", () => {
+  it("第 7 条（弥补刀第一段第 4 条改口径：按字节的预算留，不按 32 份）：缺省预算下四十步都问得到；预算设小，留的不够答 null、留着的是最近那一段", () => {
     const wp = sample();
     for (let i = 0; i < 40; i++) { const s = wp.begin({ name: `步${i}` }); s.setCells(A, "edge", "id", [0], [i]); s.commit(); }
     eq(wp.changeSeq, 41);
-    eq(wp.changesSince(0), null);
-    eq(wp.changesSince(wp.changeSeq - 33), null);
-    eq(wp.changesSince(wp.changeSeq - 32)!.length, 32);
+    eq(wp.changesSince(0)!.length, 41, "4 兆的预算装得下");
+    const small = sample({ logBytes: 2000 });
+    for (let i = 0; i < 40; i++) { const s = small.begin({ name: `步${i}` }); s.setCells(A, "edge", "id", [0], [i]); s.commit(); }
+    eq(small.changesSince(0), null);
+    let k = 0; while (small.changesSince(small.changeSeq - k - 1) !== null) k++;
+    assert(k >= 1 && k < 41, `留了最近 ${k} 份`);
   });
 
   it("第 8 条：开着的一步——没开 0 / null；三个动作 = 3；同一个号两次是同一个对象；退回之后变了；落定之后 0", () => {
@@ -188,7 +194,7 @@ describe("第五刀第二段：变动的日志", () => {
   });
 
   it("第 9 条：随机 100 步，三个跟着的隔 1 / 5 / 40 步来拉一次，每次 check 都过（隔 40 的拿到 null 从头算）", () => {
-    const wp = sample(), r = rng(9), fs3 = [1, 5, 40].map((every) => ({ every, f: follow(wp, idSum(wp), (a, b) => a === b) }));
+    const wp = sample({ logBytes: 4000 }), r = rng(9), fs3 = [1, 5, 40].map((every) => ({ every, f: follow(wp, idSum(wp), (a, b) => a === b) }));   // 弥补刀：预算设小，隔 40 的才会跟丢
     let lost = false;
     for (let i = 1; i <= 100; i++) {
       const x = r();

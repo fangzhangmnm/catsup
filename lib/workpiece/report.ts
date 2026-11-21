@@ -14,6 +14,7 @@ export class Collector implements ReportSink {
   private _blob = new Set<Guid>();
   private _emb = new Set<Guid>();
   private _partsOwners = new Set<Guid>();
+  private _partsOrder = new Set<Guid>();
   private _parts: RowsChange | null = null;
   private _refs = new Map<string, { from: Guid; to: Guid; kind: string; n: number }>();
 
@@ -26,7 +27,7 @@ export class Collector implements ReportSink {
   }
   rows(g: Guid, kind: string, c: RowsChange): void { this._geoOf(g).set(kind, c); }
   geometryNote(g: Guid): void { this._geoOf(g); }
-  parts(c: RowsChange, owners: readonly Guid[]): void { this._parts = c; for (const o of owners) this._partsOwners.add(o); }
+  parts(c: RowsChange, owners: readonly Guid[], ordered: readonly Guid[] = []): void { this._parts = c; for (const o of owners) this._partsOwners.add(o); for (const o of ordered) { this._partsOwners.add(o); this._partsOrder.add(o); } }
   blob(g: Guid): void { this._blob.add(g); }
   embedded(g: Guid): void { this._emb.add(g); }
   ref(from: Guid, to: Guid, kind: string, delta: number): void {
@@ -54,7 +55,7 @@ export class Collector implements ReportSink {
       changed.set(g, Object.freeze({
         properties: Object.freeze([...(this._props.get(g) ?? [])]),
         geometry: this._geo.get(g) ?? null,
-        blob: this._blob.has(g), embedded: this._emb.has(g), parts: this._partsOwners.has(g),
+        blob: this._blob.has(g), embedded: this._emb.has(g), parts: this._partsOwners.has(g), partsOrder: this._partsOrder.has(g),
       }));
     }
     // 第三刀之二第二节第 3 条：同一组至多一条，净数是零的不出现

@@ -302,6 +302,7 @@ import "./workpiece-knife2.test.ts";   // 第二刀（上报和听、部件、�
 import "./workpiece-convert.test.ts";   // 第四刀第二段（老样本转成工件）：施工单 ai-docs/20261120-knife4-run-through-workorder.md 第七节第 2 条（2026-11-20 Opus）
 import "./expansion.test.ts";   // 第四刀第三段（走法 lib/expansion）：施工单 ai-docs/20261120-knife4-run-through-workorder.md 第七节第 3、5–11、15 条（2026-11-20 Opus）
 import "./workpiece-knife5.test.ts";   // 第五刀（数据收口）：施工单 ai-docs/20261121-knife5-data-closeout-workorder.md 第六节（2026-11-21 Opus）
+import "./workpiece-knife6b.test.ts";   // 弥补刀（第六刀之二）：施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第六节（2026-11-21 Opus）
 import "./workpiece-display.test.ts";   // 第六刀第二段（显示几何 src/workpiece-view/display-geometry.ts）：施工单 ai-docs/20261121-knife6-display-rewrite-workorder.md 第七节第 1–5、19 条（2026-11-21 Opus）
 import "./workpiece-scene-source.test.ts";   // 第六刀第三段（上游那一头 src/workpiece-view/scene-source.ts）：施工单第七节第 6–10、12、14–16、20、21 条（2026-11-21 Opus）
 import "./workpiece-mirror.test.ts";   // 第六刀第四段（对账用的假引擎 src/workpiece-view/mirror.ts）：施工单第七节第 11、13 条（2026-11-21 Opus）

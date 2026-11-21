@@ -135,6 +135,8 @@ function boxListener(wp: Workpiece, guid: string): Listener<Box> & { stale: Set<
       return out;
     },
     rebuilt: fromScratch,
+    /** 弥补刀第一段第 6 条：Listener 加了 reset——整份标旧，下一次 sync 从头拷。 */
+    reset(): void { self.stale = "all"; self.sync(); },
   };
   return self;
 }

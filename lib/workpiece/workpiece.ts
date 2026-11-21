@@ -18,7 +18,7 @@ import { formatObject, parseGeometry, writeGeometry } from "./codec.ts";
 import { deepFreeze, type AssetData } from "./keyed.ts";
 import { Collector, geometryNoteProblem, guidProblem, jsonValueProblem, propertyNameProblem } from "./report.ts";
 import { Parts, parseParts, parseTransform, transformProblem, type CellColumn, type PartItem } from "./parts.ts";
-import type { Changes, Command, Geometry, Guid, Json, PartsView, ReadonlyNumbers, ReportSink, Sources, Transform } from "./types.ts";
+import type { Changes, Command, Geometry, Guid, Json, PartsView, ReadonlyNumbers, ReportSink, RowsChange, Sources, Transform } from "./types.ts";
 import { RefsGraph, type RefsView } from "./refs.ts";
 
 export const CONTRACT = 7;
@@ -43,6 +43,8 @@ export interface WorkpieceOptions {
   readonly quotaBytes?: number;
   /** need list 以外最多留几份摊开着。 */
   readonly cap?: number;
+  /** 留着的变动清单总共最多占这么多字节（估法见 changesBytes）。缺省 4 * 1024 * 1024。弥补刀第一段第 4 条（缺省是统筹定的；只管快慢，不管对错）。 */
+  readonly logBytes?: number;
   /** 原样交给撤销库（开着 = 写了不该写的地方会被抓到；测试都开着）。 */
   readonly devChecks?: boolean;
   /** 上层递进来的规矩；和这一层自带的一起查（第三刀第三节）。 */
@@ -70,8 +72,20 @@ const REPOINT = Symbol("repoint");
 
 // ───────────── 里面：工件这一层的东西都在 Core 上，对外只露 Workpiece 和 Step ─────────────
 
-/** 第五刀第二段：留最近几份清单（施工单定的 32）。 */
-const RETAIN = 32;
+/** 弥补刀第一段第 4 条：留着的清单按字节的预算留（原来写死的 32 份拿掉）。 */
+const LOG_BYTES = 4 * 1024 * 1024;
+/** 一份清单记进去时估的大小：行号数组的字节数，加名单里每一项 64（弥补刀第一段第 4 条）。 */
+export function changesBytes(c: Changes): number {
+  const arr = (xs: ReadonlyNumbers): number => ((xs as { byteLength?: number }).byteLength ?? xs.length * 8);
+  const rows = (r: RowsChange): number => arr(r.rows) + arr(r.added) + arr(r.removed) + 64 * (r.columns.length + r.columnsAdded.length + r.columnsRemoved.length);
+  let n = 64 * (c.added.length + c.removed.length + c.refs.length + c.changed.size);
+  for (const a of c.changed.values()) {
+    n += 64 * a.properties.length;
+    if (a.geometry) for (const r of a.geometry.values()) n += 64 + rows(r);
+  }
+  if (c.parts) n += rows(c.parts);
+  return n;
+}
 class Core {
   readonly doc: Doc;
   readonly meta: Meta;
@@ -82,6 +96,7 @@ class Core {
   readonly parts: Parts;
   readonly sources: Sources;
   readonly cap: number;
+  readonly logBytes: number;
   manifest: { conventions: Json; writtenBy: Json } = { conventions: {}, writtenBy: "" };
   step: StepImpl | null = null;
   stamps = new Map<number, { etag: string; at: string }>();
@@ -92,19 +107,24 @@ class Core {
   clock = 0;
   /** 工件里面自己听的（依赖图）。外面的人不挂在这里：问 changeSeq / changesSince / openSeq（第五刀第二段）。 */
   listeners = new Set<(c: Changes) => void>();
-  /** 第五刀第二段：打开时是 0；每落定、取消、退回、撤销、重做加一。log = 最近 RETAIN 份清单，最后一份是第 changeSeq 份。 */
+  /** 第五刀第二段：打开时是 0；每落定、取消、撤销、重做加一（弥补刀第一段第 3 条：退回不加）。log = 留着的清单（按字节的预算），最后一份是第 changeSeq 份；logSize = 每一份估的大小。 */
   changeSeq = 0;
   readonly log: Changes[] = [];
+  readonly logSize: number[] = [];
+  logTotal = 0;
   /** 一步里每个改数据的动作、每次退回、里面每封好一步加一；落定、取消之后回 0。openCache = 这个号上收过的那份。 */
   openSeq = 0;
   openCache: { readonly seq: number; readonly changes: Changes } | null = null;
   /** 发一份清单：记进留存的那一串、叫里面听的。 */
   emit(changes: Changes): void {
     this.changeSeq++;
-    this.log.push(changes);
-    if (this.log.length > RETAIN) this.log.shift();
+    const n = changesBytes(changes);
+    this.log.push(changes); this.logSize.push(n); this.logTotal += n;
+    while (this.logTotal > this.logBytes && this.log.length > 1) { this.log.shift(); this.logTotal -= this.logSize.shift()!; }   // 最新的一份不管多大都留着
     for (const cb of [...this.listeners]) cb(changes);
   }
+  /** 弥补刀第一段第 3 条：退回只叫里面听的（依赖图），不进留着的那一串、changeSeq 不加。 */
+  tell(changes: Changes): void { for (const cb of [...this.listeners]) cb(changes); }
   /** 一步结束（落定 / 取消）：开着的那一段的号回 0。 */
   closeOpen(): void { this.openSeq = 0; this.openCache = null; }
   graph: RefsGraph | null = null;
@@ -125,6 +145,8 @@ class Core {
     this.emb.onInnerStep = () => { if (this.step) this.openSeq++; };
     this.sources = o.sources;
     this.cap = o.cap ?? 8;
+    if (o.logBytes !== undefined && !(o.logBytes > 0)) throw new Error(`logBytes must be a positive number of bytes, got ${o.logBytes}`);
+    this.logBytes = o.logBytes ?? LOG_BYTES;
   }
 
   asset(guid: Guid): Asset | undefined {
@@ -363,12 +385,15 @@ class StepImpl {
     this.#core.parts.setOverride(this.#ds, owner, part, name, value === undefined ? undefined : structuredClone(value));
   }
 
+  /** 弥补刀第一段第 3 条：照旧交回这一下的清单，但不记进 changesSince 那一串、changeSeq 不加；openSeq 照旧加一。 */
   rewind(): Changes {
     const c = this.#live("rewind");
     c.emb.cancelInner();
-    const out = c.publish("rewind", this.#ds.rewind());
+    const { changes } = c.collect("rewind", this.#ds.rewind());
+    c.clearFlips();
+    c.tell(changes);
     c.openSeq++;
-    return out;
+    return changes;
   }
   cancel(): Changes {
     const c = this.#live("cancel");
@@ -379,8 +404,16 @@ class StepImpl {
     c.settle();
     return out;
   }
-  commit(): Changes {
+  /** 弥补刀第一段第 1 条：commands 给了 = 历史里这一条记这几条（换掉开步时给的那一条）；不给 = 照旧。给空的 = 抛，什么都没动。 */
+  commit(commands?: readonly Command[]): Changes {
     const c = this.#live("commit");
+    if (commands !== undefined) {
+      if (!Array.isArray(commands) || !commands.length) throw new Error("commit: commands, when given, is a non-empty list");
+      for (const [i, x] of commands.entries()) {
+        if (!x || typeof x.name !== "string" || !x.name) throw new Error(`commit: commands[${i}] has no name`);
+        if (x.args !== undefined) { const p = jsonValueProblem(x.args, `commands[${i}].args`); if (p) throw new Error(`commit: ${p}`); }
+      }
+    }
     // 第三刀之二第二节第 1 条。① 收一次：六样数据各问一次，得到这一步的清单（一个值，后面都用它）
     const col = c.ask(c.doc.openChanges()), alive = (g: Guid) => c.meta.has(g);
     const pre = col.changes("commit", alive);
@@ -399,6 +432,7 @@ class StepImpl {
       for (const g of stampOn) c.meta.write(this.#ds, g, Object.freeze({ ...c.meta.get(g)!, etag: stamp.etag, timestamp: stamp.at }));
     }
     const before = c.doc.timeline.peek("undo")?.id;
+    if (commands !== undefined) this.#ds.commands.splice(0, this.#ds.commands.length, ...commands.map((x) => Object.freeze({ name: x.name, ...(x.args !== undefined ? { args: deepFreeze(structuredClone(x.args)) } : {}) })));
     this.#ds.commit();
     const top = c.doc.timeline.peek("undo");
     if (stamp && top && top.id !== before) c.stamps.set(top.id, stamp);
@@ -435,6 +469,10 @@ for (const name of STEP_ACTIONS) {
 }
 
 const CORE = new WeakMap<Workpiece, Core>();
+function entryOf(c: Core, s: { readonly id: number; readonly commands: readonly unknown[] }): HistoryEntry {
+  const st = c.stamps.get(s.id);
+  return Object.freeze({ commands: s.commands as readonly Command[], etag: st?.etag ?? "", at: st?.at ?? "" });
+}
 
 export class Workpiece {
   constructor(core: unknown) {
@@ -463,7 +501,13 @@ export class Workpiece {
   redo(): Changes | null { return this.#c().flip("redo"); }
   get history(): readonly HistoryEntry[] {
     const c = this.#c();
-    return c.doc.timeline.steps().map((s) => { const st = c.stamps.get(s.id); return Object.freeze({ commands: s.commands as readonly Command[], etag: st?.etag ?? "", at: st?.at ?? "" }); });
+    return c.doc.timeline.steps().map((s) => entryOf(c, s));
+  }
+  /** 弥补刀第一段第 2 条：从上往下数第 back 条历史；0 = 下一次撤销会翻的那一条。不给 = 0；没有那么多条 = undefined。不动任何东西；有一步开着时照样答。 */
+  peekUndo(back = 0): HistoryEntry | undefined {
+    if (!Number.isInteger(back) || back < 0) throw new Error(`peekUndo: back is a whole number ≥ 0, got ${back}`);
+    const c = this.#c(), tl = c.doc.timeline, i = tl.position - 1 - back;
+    return i < 0 ? undefined : entryOf(c, tl.steps()[i]);
   }
   need(embedded: Iterable<Guid>): void { this.#c().setNeed(embedded); }
   embeddedState(guid: Guid): "folded" | "unfolding" | "unfolded" | undefined { return this.#c().emb.get(guid)?.state; }
@@ -475,9 +519,9 @@ export class Workpiece {
     for (const g of c.saved.keys()) if (!c.meta.has(g)) return true;
     return false;
   }
-  /** 第五刀第二段：打开时 0；每落定、取消、退回、撤销、重做加一。 */
+  /** 第五刀第二段：打开时 0；每落定、取消、撤销、重做加一（弥补刀第一段第 3 条：退回不加）。 */
   get changeSeq(): number { return this.#c().changeSeq; }
-  /** since 之后的那几份清单（先后照发生的先后）；since === changeSeq = 空的；留着的不够（只留最近 RETAIN 份）或者 since 不是 0..changeSeq 的整数 = null。 */
+  /** since 之后的那几份清单（先后照发生的先后）；since === changeSeq = 空的；留着的不够（按字节的预算留，logBytes）或者 since 不是 0..changeSeq 的整数 = null。 */
   changesSince(since: number): readonly Changes[] | null {
     const c = this.#c(), n = c.changeSeq - since;
     if (!Number.isInteger(since) || n < 0 || n > c.log.length) return null;
@@ -592,7 +636,7 @@ function assemble(s: Scan, opts: WorkpieceOptions, skip: ReadonlySet<Guid>): Cor
     c.saved.set(a.guid, a.etag);
   }
   c.parts.load(owners);
-  const gr = c.graph = new RefsGraph(() => c.meta.keys(), (g, out) => c.refsOf(g, out));
+  const gr = c.graph = new RefsGraph(() => c.meta.keys(), (g, out) => c.refsOf(g, out), () => (c.step ? c.collect("open", c.doc.openChanges()).changes : null));
   c.listeners.add((ch) => gr.mark(ch));
   return c;
 }

@@ -15,7 +15,8 @@ type Pairs = readonly (readonly [string, Json])[];
 export interface PartItem { readonly guid: Guid; readonly of: Guid; readonly transform: Transform | null; readonly override: Pairs; readonly extra: Pairs }
 /** 部件的普通数据那一格：冻住的。 */
 interface Data { readonly o: Pairs; readonly x: Pairs }
-interface Rec { readonly lists: Map<Guid, number[] | undefined>; readonly refs: Map<string, number> }
+/** ordered = 这一步里名单（GUID 照先后）变了的那几条（弥补刀第一段第 8 条）。 */
+interface Rec { readonly lists: Map<Guid, number[] | undefined>; readonly refs: Map<string, number>; readonly ordered: ReadonlySet<Guid> }
 
 const BLOCK = "parts";
 const HDECL: TableDecl = { name: "handles", guid: true, columns: [] };
@@ -96,6 +97,9 @@ export class Parts implements WorkpieceComponent, AssetData {
   /** 退回、取消、撤销、重做之后：哪几条先后变了、引用的加一减一（上报用，publish 之后清掉）。 */
   private _flipOwners = new Set<Guid>();
   private _flipRefs = new Map<string, number>();
+  /** 弥补刀第一段第 8 条：这一段第一次动某一条时，那一条的部件 GUID 照先后（_old 的 GUID 版）；退回、取消、撤销、重做之后名单变了的。 */
+  private _oldSeq = new Map<Guid, readonly Guid[]>();
+  private _flipOrder = new Set<Guid>();
 
   constructor(doc: Doc) { this._doc = doc; doc.attach(this); }
   private get _h(): Table { return this._doc.block(BLOCK)!.tables!.get("handles")!; }
@@ -212,36 +216,43 @@ export class Parts implements WorkpieceComponent, AssetData {
 
   /** 第二刀 2.1：部件的表哪几行、哪几栏；哪几个 asset 的先后动了；指着谁的加一减一。 */
   report(out: ReportSink, tables: DocChanges | null): void {
-    const owners = new Set<Guid>(this._flipOwners);
-    for (const [g, old] of this._old) if (!sameRows(old, this._lists.get(g))) owners.add(g);
+    const owners = new Set<Guid>(this._flipOwners), ordered = new Set<Guid>(this._flipOrder);
+    for (const [g, old] of this._old) if (!sameRows(old, this._lists.get(g))) { owners.add(g); if (this._orderChanged(g)) ordered.add(g); }
     for (const m of [this._refs, this._flipRefs]) for (const [k, n] of m) {
       const [from, to, kind] = k.split(SEP);
       if (n) out.ref(from, to, kind, n);
     }
     const tc = tables?.tables.get(this._t) ?? null;
     if (tc) for (const xs of [tc.rows, tc.added]) for (let i = 0; i < xs.length; i++) { const r = xs[i]; if (this._t.alive(r)) owners.add(this.owner(r)); }
-    if (tc || owners.size) out.parts(tc ?? emptyRows(), [...owners]);
+    if (tc || owners.size) out.parts(tc ?? emptyRows(), [...owners], [...ordered]);
   }
-  clearFlip(): void { this._flipOwners = new Set(); this._flipRefs = new Map(); }
+  clearFlip(): void { this._flipOwners = new Set(); this._flipRefs = new Map(); this._flipOrder = new Set(); }
+  /** 这一条的 GUID 照先后。 */
+  private _seq(rows: readonly number[] | undefined): Guid[] { return (rows ?? EMPTY).map((r) => this.guid(r)); }
+  /** 这一段里这一条的名单（GUID 照先后）和第一次动它之前比，变了没有。 */
+  private _orderChanged(g: Guid): boolean { return !sameSeq(this._oldSeq.get(g) ?? EMPTY_SEQ, this._seq(this._lists.get(g))); }
 
   // —— 撤销库那一头（WorkpieceComponent） ——
   sealRecord(): unknown | null {
     const lists = new Map<Guid, number[] | undefined>();
-    for (const [g, old] of this._old) if (!sameRows(old, this._lists.get(g))) lists.set(g, old);
+    const ordered = new Set<Guid>();
+    for (const [g, old] of this._old) if (!sameRows(old, this._lists.get(g))) { lists.set(g, old); if (this._orderChanged(g)) ordered.add(g); }
     const refs = this._refs;
-    this._old = new Map(); this._refs = new Map();
-    return lists.size || refs.size ? ({ lists, refs } satisfies Rec) : null;
+    this._old = new Map(); this._refs = new Map(); this._oldSeq = new Map();
+    return lists.size || refs.size ? ({ lists, refs, ordered } satisfies Rec) : null;
   }
   rollback(): void {
-    for (const [g, old] of this._old) { if (!sameRows(old, this._lists.get(g))) this._flipOwners.add(g); this._put(g, old); }
+    for (const [g, old] of this._old) { if (!sameRows(old, this._lists.get(g))) { this._flipOwners.add(g); if (this._orderChanged(g)) this._flipOrder.add(g); } this._put(g, old); }
     for (const [k, n] of this._refs) addTo(this._flipRefs, k, -n);
-    this._old = new Map(); this._refs = new Map();
+    this._old = new Map(); this._refs = new Map(); this._oldSeq = new Map();
   }
+  /** 名单变没变是对称的：落定时变了，撤销把它变回去、重做再变过来，都是变了（记录里带着那几条）。 */
   swapRecord(rec: unknown): unknown {
     const r = rec as Rec, lists = new Map<Guid, number[] | undefined>(), refs = new Map<string, number>();
     for (const [g, v] of r.lists) { lists.set(g, this._lists.get(g)); this._put(g, v); this._flipOwners.add(g); }
+    for (const g of r.ordered) this._flipOrder.add(g);
     for (const [k, n] of r.refs) { addTo(this._flipRefs, k, -n); refs.set(k, -n); }
-    return { lists, refs } satisfies Rec;
+    return { lists, refs, ordered: r.ordered } satisfies Rec;
   }
   recordBytes(rec: unknown): number {
     let n = 0;
@@ -257,7 +268,7 @@ export class Parts implements WorkpieceComponent, AssetData {
   private _list(step: DocStep, owner: Guid): number[] {
     this._w(step, `parts of ${owner}`);
     let l = this._lists.get(owner);
-    if (!this._old.has(owner)) this._old.set(owner, l?.slice());
+    if (!this._old.has(owner)) { this._old.set(owner, l?.slice()); this._oldSeq.set(owner, this._seq(l)); }
     if (!l) this._lists.set(owner, (l = []));
     return l;
   }
@@ -415,6 +426,8 @@ function sameRows(a: readonly number[] | undefined, b: readonly number[] | undef
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
+const EMPTY_SEQ: readonly Guid[] = Object.freeze([]);
+function sameSeq(a: readonly Guid[], b: readonly Guid[]): boolean { return a.length === b.length && a.every((x, i) => x === b[i]); }
 function addTo(m: Map<string, number>, k: string, n: number): void { const v = (m.get(k) ?? 0) + n; if (v) m.set(k, v); else m.delete(k); }
 /** 外面交进来的值：抄一份再冻（之后只共用）；已经冻住的（读出来的、别的格里的）原样共用。 */
 function freezeData(o: Pairs, x: Pairs): Data {

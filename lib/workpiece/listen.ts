@@ -11,7 +11,12 @@ export interface Listener<S> {
   state(): S;
   /** 从头算的样子。 */
   rebuilt(): S;
+  /** 把自己留着的换成照工件现在的样子从头算的（弥补刀第一段第 6 条：跟丢了用它接回来）。 */
+  reset(): void;
 }
+// 弥补刀第一段第 5、6 条配套的两句（edited 2026-11-21 by Claude Opus 5.5）：
+// · 同一份清单标两次不算错（跟着走的会把上一次开着时标过的那一份再标一遍）。
+// · 清单里说加进来的东西，补的时候可能已经不在了（后来又删了、退回了）：以工件现在的样子为准。
 
 /** 只要工件的这几个面（不 import workpiece.ts，免得绕圈）。第五刀第二段：不再挂回调，来读的时候自己拉。 */
 export interface Followable {
@@ -22,19 +27,27 @@ export interface Followable {
 }
 
 /** 跟着走：记下看到第几号；读的时候把那之后的清单一份份 mark，开着的那一段号变了（或者中间有落定、撤销这些）拉一次 openChanges，再 sync。
- *  拉到 null（留着的不够）：这个跟着的从此每次读都交 rebuilt()——Listener 的四个方法里没有「换成从头算的那一份」的口，接不回去了；结果一定对，代价是每次从头算（第五刀施工记录里报了，等统筹定要不要加口）。 */
+ *  弥补刀第一段（edited 2026-11-21 by Claude Opus 5.5）：
+ *  第 5 条：上一次读时标过一份开着的清单，就留着它；下一次读，openSeq 或者 changeSeq 变了，先把它再 mark 一遍（退回不进留着的清单，它碰过的只能靠这一份补），再标新的。
+ *  第 6 条：拉到 null（留着的不够）：叫一次 l.reset()，看到的号记成现在的，这一次交 l.state()；之后照常跟（一步开着时把这一刻的开着的清单当成「上一次标过的」留着）。 */
 export function follow<S>(wp: Followable, l: Listener<S>, same: (a: S, b: S) => boolean): { read(): S; check(): void; stop(): void } {
-  let seen = wp.changeSeq, seenOpen = 0, seenOpenAt = seen, lost = false, stopped = false;
+  let seen = wp.changeSeq, seenOpen = 0, lastOpen: Changes | null = null, stopped = false;
   const read = (): S => {
     if (stopped) throw new Error("follow: stopped");
-    if (lost) return l.rebuilt();
     const cs = wp.changesSince(seen);
-    if (cs === null) { lost = true; return l.rebuilt(); }
-    for (const c of cs) l.mark(c);
-    seen = wp.changeSeq;
+    if (cs === null) {
+      l.reset();
+      seen = wp.changeSeq; seenOpen = wp.openSeq; lastOpen = seenOpen ? wp.openChanges() : null;
+      return l.state();
+    }
     const os = wp.openSeq;
-    if (os !== 0 && (os !== seenOpen || seenOpenAt !== seen)) { const o = wp.openChanges(); if (o) l.mark(o); }
-    seenOpen = os; seenOpenAt = seen;
+    if (cs.length || os !== seenOpen) {
+      if (lastOpen) l.mark(lastOpen);
+      for (const c of cs) l.mark(c);
+      lastOpen = os !== 0 ? wp.openChanges() : null;
+      if (lastOpen) l.mark(lastOpen);
+    }
+    seen = wp.changeSeq; seenOpen = os;
     l.sync();
     return l.state();
   };
