@@ -570,3 +570,21 @@ export function log1p(x: number): number {
   if (k === 0) return f - (hfsq - s * (hfsq + R));
   return k * ln2_hi - ((hfsq - (s * (hfsq + R) + (k * ln2_lo + c))) - f);
 }
+
+// —— sinh（第六刀之四）：fdlibm 5.3 e_sinh.c 改写（V8 的 ieee754.cc 同一份）。误差界：fdlibm 没写；按它的三段（expm1 / exp 各 < 1 ulp，再做一两次加乘）算 < 2 ulp，实测见施工记录。
+const shuge = 1.0e307;
+export function sinh(x: number): number {
+  const jx = hi(x), ix = jx & 0x7fffffff;
+  if (ix >= 0x7ff00000) return x + x;
+  const h = jx < 0 ? -0.5 : 0.5;
+  if (ix < 0x40360000) {   // |x| < 22
+    if (ix < 0x3e300000) return x;   // |x| < 2^-28
+    const t = expm1(Math.abs(x));
+    if (ix < 0x3ff00000) return h * (2.0 * t - t * t / (t + 1));
+    return h * (t + t / (t + 1));
+  }
+  if (ix < 0x40862e42) return h * exp(Math.abs(x));
+  const lx = lo(x) >>> 0;
+  if (ix < 0x408633ce || (ix === 0x408633ce && lx <= 0x8fb9f87d)) { const w = exp(0.5 * Math.abs(x)), t = h * w; return t * w; }
+  return x * shuge;
+}
