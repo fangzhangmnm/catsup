@@ -359,3 +359,43 @@ export function log(x: number): number {
   if (k === 0) return f - s * (f - R);
   return dk * ln2_hi - ((s * (f - R) - dk * ln2_lo) - f);
 }
+
+// —— hypot（第六刀之四）：自己写（没用 fdlibm e_hypot，因为三个参数它没有；两个参数和三个参数走同一条路，z 不给 = 0）。
+// 做法：按大小排 a ≥ b ≥ c，把 a 精确缩放到 [2, 4)（乘 2 的整数次幂；次正规先乘 2^54）；平方用 Dekker 拆分（2^27 + 1）精确算成两段，
+// 平方和用两段数（double-double）加；r = sqrt(高段)，再用 r² 的精确两段修一次：r + ((H − r²) + L) / (2r)；最后乘 2 的整数次幂放回去。
+// 中间不会提前溢出或下溢（hypot(3e200, 4e200) 交 4.9999999999999995e200：两个输入并不正好是 3·10^200、4·10^200，精确算真值在中点下面，这个才是最近的）。误差界：两个、三个参数都是 0.5 ulp 再加 2^-100 量级（修正之前 r 差不到 1 ulp，
+// 修正项本身的舍入远小于 0.5 ulp）；结果落进次正规时放回去那一乘再舍入一次，≤ 1 ulp。比它小 2^-1024 倍以上的分量平方下溢丢掉，不影响结果。
+const SPLIT = 134217729;   // 2^27 + 1
+let sqH = 0, sqL = 0;
+/** v² 精确成两段（|v| < 2^996）。 */
+function square(v: number): void {
+  const p = v * v, t = SPLIT * v, vh = t - (t - v), vl = v - vh;
+  sqH = p; sqL = ((vh * vh - p) + 2 * vh * vl) + vl * vl;
+}
+/** 2^k，k ∈ [-1022, 1023]。 */
+function pow2(k: number): number { return fromHiLo((k + 1023) << 20, 0); }
+export function hypot(x: number, y: number, z?: number): number {
+  let a = Math.abs(x), b = Math.abs(y), c = z === undefined ? 0 : Math.abs(z);
+  if (a === Infinity || b === Infinity || c === Infinity) return Infinity;   // 有一个是无穷大 = 无穷大（压过 NaN，和原生的规矩一样）
+  if (a !== a || b !== b || c !== c) return NaN;
+  if (a < b) { const t = a; a = b; b = t; }
+  if (b < c) { const t = b; b = c; c = t; }
+  if (a < b) { const t = a; a = b; b = t; }
+  if (a === 0) return 0;
+  let e = (hi(a) >>> 20) & 0x7ff, shift = 0;
+  if (e === 0) { a *= two54; b *= two54; c *= two54; shift = 54; e = (hi(a) >>> 20) & 0x7ff; }
+  const k = 1024 - e, sk = pow2(k);
+  shift += k;
+  a *= sk; b *= sk; c *= sk;
+  square(a); const aH = sqH, aL = sqL;
+  square(b); const bH = sqH, bL = sqL;
+  square(c); const cH = sqH, cL = sqL;
+  const s1 = aH + bH, v1 = s1 - aH, e1 = (aH - (s1 - v1)) + (bH - v1);
+  const s2 = s1 + cH, v2 = s2 - s1, e2 = (s1 - (s2 - v2)) + (cH - v2);
+  const l0 = ((aL + bL) + cL) + (e1 + e2);
+  const H = s2 + l0, L = l0 - (H - s2);
+  let r = Math.sqrt(H);
+  square(r);
+  r += ((H - sqH) - sqL + L) / (2 * r);
+  return shift <= 1022 ? r * pow2(-shift) : (r * pow2(-1000)) * pow2(1000 - shift);
+}

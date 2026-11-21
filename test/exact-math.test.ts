@@ -12,7 +12,7 @@ const fromBits = (h: string): number => { u64[0] = BigInt("0x" + h); return b[0]
 const same = (a: number, c: number): boolean => Object.is(a, c) || (Number.isNaN(a) && Number.isNaN(c));
 
 const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin], acos: [EM.acos, Math.acos], atan: [EM.atan, Math.atan], tan: [EM.tan, Math.tan], exp: [EM.exp, Math.exp], log: [EM.log, Math.log] };
-const NOT_YET = ["pow", "hypot"];
+const NOT_YET = ["pow"];
 /** 随机输入的范围：三角 = ±1 到 ±100 万；asin、acos = 定义域 [-1, 1]（整段、很小的、贴近 ±1 的各三分之一）。 */
 const SAMPLE: Record<string, (r: () => number, k: number) => number> = {
   sin: (r) => (r() * 2 - 1) * [1, 10, 1e3, 1e6][Math.floor(r() * 4)],
@@ -27,7 +27,13 @@ SAMPLE.log = (r, k) => (k % 5 === 0 ? 1 + (r() * 2 - 1) * 1e-6 : k % 5 === 1 ? r
 SAMPLE.exp = (r, k) => (k % 5 === 4 ? (r() * 2 - 1) * 1e-9 : (r() * 2 - 1) * [1, 10, 100, 750][k % 4]);
 /** atan：分段的几个边（7/16、11/16、19/16、39/16）附近 + 1e-20 到 1e20 各量级。 */
 SAMPLE.atan = (r, k) => (k % 2 ? (r() * 2 - 1) * 3 : (r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20));
-const BINARY: Record<string, [(y: number, x: number) => number, (y: number, x: number) => number]> = { atan2: [EM.atan2, Math.atan2] };
+const BINARY: Record<string, [(y: number, x: number) => number, (y: number, x: number) => number]> = { atan2: [EM.atan2, Math.atan2], hypot: [EM.hypot, Math.hypot] };
+/** 二元函数的随机输入（缺 = atan2 那一套：两边各 1e-20 到 1e20）；和原生比的口径（缺 = 1 个最小刻度）。hypot、pow 原生自己也只是近似，允许 2（第六刀之四施工单第 8 条）。 */
+const wide = (r: () => number) => (r() * 2 - 1) * 10 ** (Math.floor(r() * 640) - 320);
+const BSAMPLE: Record<string, (r: () => number, k: number) => [number, number]> = {
+  hypot: (r, k) => { if (k % 3 === 0) return [wide(r), wide(r)]; const m = 10 ** (Math.floor(r() * 600) - 300); return [(r() * 2 - 1) * m, (r() * 2 - 1) * m * (k % 3 === 1 ? 1 : 1e-8)]; },
+};
+const TOL: Record<string, number> = { hypot: 2 };
 
 describe("弥补刀第三段：处处一样的数学小库", () => {
   it("导出的只有做了的那几个（没做的不留转调原生的假的）", () => {
@@ -53,18 +59,46 @@ describe("弥补刀第三段：处处一样的数学小库", () => {
       const r = () => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32);
       const mag = () => 10 ** (Math.floor(r() * 40) - 20);
       for (let k = 0; k < 100_000; k++) {
-        const y = (r() * 2 - 1) * mag(), x = (r() * 2 - 1) * mag(), d = ulp(f(y, x), g(y, x));
+        const [y, x] = BSAMPLE[name] ? BSAMPLE[name](r, k) : [(r() * 2 - 1) * mag(), (r() * 2 - 1) * mag()];
+        const d = ulp(f(y, x), g(y, x));
         if (d > max) max = d;
-        assert(d <= 1, `${name}(${y}, ${x}) = ${f(y, x)}，原生 ${g(y, x)}，差 ${d}`);
+        assert(d <= (TOL[name] ?? 1), `${name}(${y}, ${x}) = ${f(y, x)}，原生 ${g(y, x)}，差 ${d}`);
       }
       const SP = [NaN, Infinity, -Infinity, 0, -0, 1, -1, 5e-324, -5e-324, 1e300, -1e300, 2, -2];
-      for (const y of SP) for (const x of SP) assert(same(f(y, x), g(y, x)), `${name}(${y}, ${x})：${f(y, x)} ≠ 原生 ${g(y, x)}`);
+      // 特殊输入：交回 NaN、无穷大、零的逐位对；别的（有口径的函数）照口径
+      const okSp = (a: number, c: number) => same(a, c) || (TOL[name] !== undefined && Number.isFinite(c) && c !== 0 && ulp(a, c) <= TOL[name]);
+      for (const y of SP) for (const x of SP) assert(okSp(f(y, x), g(y, x)), `${name}(${y}, ${x})：${f(y, x)} ≠ 原生 ${g(y, x)}`);
       console.log(`    [第 17 条] ${name}：十万个随机输入最多差 ${max} 个最小刻度`);
     }
     assert(Object.is(EM.sin(-0), -0) && Object.is(EM.sin(0), 0), "sin 保住正负零");
     eq(EM.cos(-0), 1);
     // 很大的角：不保证准，但处处一样、结果在 [-1, 1]
     for (const x of [1e7, 1e15, 1e300, -1e300, Number.MAX_VALUE]) for (const f of [EM.sin, EM.cos]) { const v = f(x); assert(v >= -1 && v <= 1, `${x} → ${v}`); eq(bits(f(x)), bits(v)); }
+  });
+
+  it("第六刀之四：hypot 三个参数十万个随机输入和原生比，差不超过两个最小刻度；z 不给 = 给 ±0；中间不提前溢出、下溢", () => {
+    let s = 19, max = 0;
+    const r = () => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32);
+    for (let k = 0; k < 100_000; k++) {
+      let x: number, y: number, z: number;
+      if (k % 3 === 0) { x = wide(r); y = wide(r); z = wide(r); }
+      else { const m = 10 ** (Math.floor(r() * 600) - 300); x = (r() * 2 - 1) * m; y = (r() * 2 - 1) * m; z = (r() * 2 - 1) * m * (k % 3 === 1 ? 1 : 1e-5); }
+      const d = ulp(EM.hypot(x, y, z), Math.hypot(x, y, z));
+      if (d > max) max = d;
+      assert(d <= 2, `hypot(${x}, ${y}, ${z}) = ${EM.hypot(x, y, z)}，原生 ${Math.hypot(x, y, z)}，差 ${d}`);
+      eq(bits(EM.hypot(x, y)), bits(EM.hypot(x, y, 0)), "z 不给 = 给 0");
+      eq(bits(EM.hypot(x, y)), bits(EM.hypot(x, y, -0)), "z 不给 = 给 -0");
+    }
+    console.log(`    [第六刀之四] hypot 三个参数：十万个随机输入最多差 ${max} 个最小刻度`);
+    // 不提前溢出、下溢：3e200、4e200 不正好是 3·10^200、4·10^200，精确算的真值在 5e200 和它下面那个数的中点之下，最近的是 4.9999999999999995e200（Python 的 math.hypot 也交这个）
+    eq(EM.hypot(3e200, 4e200), 4.9999999999999995e200); eq(EM.hypot(3e-200, 4e-200), 5e-200); eq(EM.hypot(3, 4, 12), 13); eq(EM.hypot(1e308, 1e308, 1e308), Math.hypot(1e308, 1e308, 1e308));
+    eq(EM.hypot(5e-324, 5e-324), Math.hypot(5e-324, 5e-324)); eq(EM.hypot(Number.MAX_VALUE, Number.MAX_VALUE), Infinity);
+    const SP = [NaN, Infinity, -Infinity, 0, -0, 1, -1, 5e-324, 1e300, -1e-300];
+    for (const x of SP) for (const y of SP) for (const z of SP) {
+      const a = EM.hypot(x, y, z), c = Math.hypot(x, y, z);
+      assert(same(a, c) || (Number.isFinite(c) && c !== 0 && ulp(a, c) <= 2), `hypot(${x}, ${y}, ${z})：${a} ≠ 原生 ${c}`);
+    }
+    assert(Object.is(EM.hypot(-0, -0), 0) && Object.is(EM.hypot(-0, -0, -0), 0), "交 +0");
   });
 
   it("第 18 条：写死的输入和结果的二进制位逐位比（合起来不少于四百个）", () => {
@@ -74,7 +108,8 @@ describe("弥补刀第三段：处处一样的数学小库", () => {
     for (const [name, list] of Object.entries(pins)) for (const e of list) {
       n++;
       if (e.length === 2) eq(bits(DONE[name][0](fromBits(e[0]))), e[1], `${name}(${fromBits(e[0])})`);
-      else eq(bits(BINARY[name][0](fromBits(e[0]), fromBits(e[1]))), e[2], `${name}(${fromBits(e[0])}, ${fromBits(e[1])})`);
+      else if (e.length === 3) eq(bits(BINARY[name][0](fromBits(e[0]), fromBits(e[1]))), e[2], `${name}(${fromBits(e[0])}, ${fromBits(e[1])})`);
+      else eq(bits(EM.hypot(fromBits(e[0]), fromBits(e[1]), fromBits(e[2]))), e[3], `hypot(${fromBits(e[0])}, ${fromBits(e[1])}, ${fromBits(e[2])})`);
     }
     assert(n >= 400, `只有 ${n} 个`);
   });

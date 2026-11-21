@@ -40,6 +40,15 @@ const lin: number[] = [0, -0, 5e-324, 1e-310, 2 ** -1022, next(2 ** -1022, -1), 
 for (let k = -1074; k <= 1023; k += 37) lin.push(2 ** k);
 for (let k = 0; k < 200; k++) lin.push(k % 2 ? r() * 4 : r() * 10 ** (Math.floor(r() * 628) - 320));
 out.log = lin.map((x) => [bits(x), bits(EM.log(x))]);
+// hypot（第六刀之四）：两个参数 [x, y, 结果] + 三个参数 [x, y, z, 结果]。特殊值两两配 + 很大 / 很小（不许提前溢出、下溢）+ 写死种子的随机
+const HS = [0, -0, 5e-324, 1e-310, 1e-300, 1, -1, 3, 4, 1e300, -1e300, Number.MAX_VALUE, Infinity, -Infinity, NaN];
+const hyp: string[][] = [];
+for (const x of HS) for (const y of HS) hyp.push([bits(x), bits(y), bits(EM.hypot(x, y))]);
+for (const [x, y] of [[3e200, 4e200], [3e-200, 4e-200], [3e-310, 4e-310], [1e308, 1e308], [1e-320, 1e300], [1, 2 ** -60], [1, 2 ** -27]]) hyp.push([bits(x), bits(y), bits(EM.hypot(x, y))]);
+for (let k = 0; k < 120; k++) { const x = (r() * 2 - 1) * 10 ** (Math.floor(r() * 640) - 320), y = (r() * 2 - 1) * 10 ** (Math.floor(r() * 640) - 320); hyp.push([bits(x), bits(y), bits(EM.hypot(x, y))]); }
+for (const [x, y, z] of [[3, 4, 12], [1e308, 1e308, 1e308], [1e-310, 1e-310, 1e-310], [1, 1, 1], [Infinity, NaN, 1], [NaN, 0, 0], [0, -0, -0]]) hyp.push([bits(x), bits(y), bits(z), bits(EM.hypot(x, y, z))]);
+for (let k = 0; k < 120; k++) { const m = 10 ** (Math.floor(r() * 600) - 300); const x = (r() * 2 - 1) * m, y = (r() * 2 - 1) * m, z = (r() * 2 - 1) * m; hyp.push([bits(x), bits(y), bits(z), bits(EM.hypot(x, y, z))]); }
+out.hypot = hyp;
 // 已经钉过的函数原样留着，只给新函数加：所有函数共用一个随机数序列，前面加了函数会挤动后面的随机输入（弥补刀第三段查出 atan2 被这样重写过一次）。
 // 有意改了某个函数的算法、要重钉它：带 --repin=<函数名>。
 const PATH = "test/fixtures/exact-math/pins.json";
