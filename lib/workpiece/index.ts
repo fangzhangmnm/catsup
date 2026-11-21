@@ -8,4 +8,6 @@ export type { NewColumn } from "./attributes.ts";
 export { RULES, TYPES, checkRules } from "./rules.ts";
 export type { Rule, RuleProblem, RuleScope, RuleView } from "./rules.ts";
 export { follow, type Listener } from "./listen.ts";
+/** 第五刀第三段：认 transform 的读法（定义第 29 条）只有这一份。认得出 = Transform；认不出 = null。 */
+export { parseTransform } from "./parts.ts";
 export { LockedError } from "../undo-tables/index.ts";

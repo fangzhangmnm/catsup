@@ -4,6 +4,7 @@
 // 只用工件公开的面（wp.parts、wp.asset），不 import lib/workpiece 里面的文件，不 import src/。一步开着时照样能走，走到的是那一刻的样子。
 // 走一遍的代价跟着走到的物体数走：矩阵按层放在一条数组里（只在长深时变长），交给来的人的 matrix 和那个物体都是复用的同一份。
 import type { Guid, Json, ReadonlyNumbers, Workpiece } from "../workpiece/index.ts";
+import { parseTransform } from "../workpiece/index.ts";
 import { composeChild, rotation3 } from "./placement.ts";
 
 export interface ExpandedObject {
@@ -22,7 +23,6 @@ export interface ExpandedObject {
 export type Answer = "descend" | "skip" | "stop";   // 往下 / 这一枝不走了 / 全停
 
 const isObj = (v: Json | undefined): v is { [k: string]: Json } => !!v && typeof v === "object" && !Array.isArray(v);
-const vec3 = (v: Json | undefined): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x));
 
 /** 一个物体的一个 property：部件盖了用盖的，没盖用它摆的那个 asset 自己的。part = 部件表的行号，根 = -1；of = 它摆的是谁。
  *  覆盖以整个 property 为单位，不往里面补；认不出不认得出由读的人判断（这里原样交回）。transform：部件的三样在数组里，写了任何一样就是部件盖了，交回 { position?, rotation?, scale? }。 */
@@ -50,22 +50,14 @@ function partCells(P: Workpiece["parts"], r: number): Json | null {
   return o;
 }
 
-/** 认得出的 transform（定义第 29 条：只有 position / rotation / scale 三个键，各自的样子对）；认不出 = null（当没写：不动）。
- *  lib/workpiece 里有一份同样的读法（parts.ts 的 parseTransform），没有从出口交出来，这里照定义另写一份（施工记录里记着）。 */
+/** transform 的值 → 旋转、缩放、平移。读法用 lib/workpiece 出口的 parseTransform（第五刀第三段：只留一份）；认不出 = null = 当没写：不动。 */
 function readTransform(v: Json | undefined, R: Float64Array, S: Float64Array, T: Float64Array): void {
   R.fill(0); R[0] = R[4] = R[8] = 1; S.fill(1); T.fill(0);
-  if (!isObj(v)) return;
-  let ok = true;
-  for (const [k, x] of Object.entries(v)) {
-    if (k === "position" || k === "scale") { if (!vec3(x)) ok = false; }
-    else if (k === "rotation") { if (!isObj(x) || Object.keys(x).length !== 2 || !vec3(x.axis) || typeof x.angle !== "number" || !Number.isFinite(x.angle)) ok = false; }
-    else ok = false;
-  }
-  if (!ok) return;
-  const p = v.position as number[] | undefined, s = v.scale as number[] | undefined, ro = v.rotation as { axis: number[]; angle: number } | undefined;
-  if (p) { T[0] = p[0]; T[1] = p[1]; T[2] = p[2]; }
-  if (s) { S[0] = s[0]; S[1] = s[1]; S[2] = s[2]; }
-  if (ro) rotation3(ro.axis[0], ro.axis[1], ro.axis[2], ro.angle, R, 0);
+  const t = v === undefined ? null : parseTransform(v);
+  if (!t) return;
+  if (t.position) { T[0] = t.position[0]; T[1] = t.position[1]; T[2] = t.position[2]; }
+  if (t.scale) { S[0] = t.scale[0]; S[1] = t.scale[1]; S[2] = t.scale[2]; }
+  if (t.rotation) rotation3(t.rotation.axis[0], t.rotation.axis[1], t.rotation.axis[2], t.rotation.angle, R, 0);
 }
 
 /** 部件的 transform 直接读数组（规则和 effectiveProperty 同一条，不经 JSON）。部件没盖：用它摆的那个 asset 自己的。 */
