@@ -627,3 +627,14 @@ export function asinh(x: number): number {
   else { const t = x * x; w = log1p(Math.abs(x) + t / (1 + Math.sqrt(1 + t))); }
   return hx > 0 ? w : -w;
 }
+
+// —— acosh（第六刀之四）：fdlibm 5.3 e_acosh.c 改写（V8 的 ieee754.cc 同一份）。误差界：fdlibm 没写；按 log / log1p < 1 ulp 再加一步算 < 2 ulp，实测见施工记录。
+export function acosh(x: number): number {
+  const hx = hi(x);
+  if (hx < 0x3ff00000) return (x - x) / (x - x);   // x < 1
+  if (hx >= 0x41b00000) { if (hx >= 0x7ff00000) return x + x; return log(x) + ln2; }   // x > 2^28
+  if (((hx - 0x3ff00000) | lo(x)) === 0) return 0;   // acosh(1) = 0
+  if (hx > 0x40000000) { const t = x * x; return log(2.0 * x - 1 / (x + Math.sqrt(t - 1))); }
+  const t = x - 1;
+  return log1p(t + Math.sqrt(2.0 * t + t * t));
+}
