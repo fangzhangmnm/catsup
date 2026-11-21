@@ -588,3 +588,15 @@ export function sinh(x: number): number {
   if (ix < 0x408633ce || (ix === 0x408633ce && lx <= 0x8fb9f87d)) { const w = exp(0.5 * Math.abs(x)), t = h * w; return t * w; }
   return x * shuge;
 }
+
+// —— cosh（第六刀之四）：fdlibm 5.3 e_cosh.c 改写（V8 的 ieee754.cc 同一份）。误差界：fdlibm 没写；按三段算 < 2 ulp，实测见施工记录。
+export function cosh(x: number): number {
+  const ix = hi(x) & 0x7fffffff;
+  if (ix >= 0x7ff00000) return x * x;
+  if (ix < 0x3fd62e43) { const t = expm1(Math.abs(x)), w = 1 + t; if (ix < 0x3c800000) return w; return 1 + (t * t) / (w + w); }
+  if (ix < 0x40360000) { const t = exp(Math.abs(x)); return 0.5 * t + 0.5 / t; }
+  if (ix < 0x40862e42) return 0.5 * exp(Math.abs(x));
+  const lx = lo(x) >>> 0;
+  if (ix < 0x408633ce || (ix === 0x408633ce && lx <= 0x8fb9f87d)) { const w = exp(0.5 * Math.abs(x)), t = 0.5 * w; return t * w; }
+  return huge * huge;
+}
