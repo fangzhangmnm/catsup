@@ -90,8 +90,8 @@ export interface PoolGeometry {
   readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>; readonly index?: Uint32Array };
   /** 三角形按材质槽号分的段（面上的槽号，没有槽 = -1）。引擎现在不看。 */
   readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];
-  /** 线段：每段两个端点；kind 说它是哪一种线（面的边、不在面上的线、接缝……），怎么画归引擎的画风。 */
-  readonly lines: { readonly count: number; readonly position: Float32Array; readonly kind: Uint8Array };
+  /** 线段，一条边一段。属性按名字带，每段一格：两个端点、两侧的面往面里走的方向、挨着几张面和安静不安静、是不是接缝。怎么画归引擎的画风。（11-21 写第六刀时改的：原来只交「哪一种线」，画外轮廓时接不上。）*/
+  readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>> };
 }
 export interface AttrArray { readonly array: Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array; readonly size: number; readonly normalized?: boolean }
 
