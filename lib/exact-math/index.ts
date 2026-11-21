@@ -651,3 +651,141 @@ export function atanh(x: number): number {
   else t = 0.5 * log1p((x + x) / (1 - x));
   return hx >= 0 ? t : -t;
 }
+
+// —— pow（第六刀之四）：fdlibm 5.3 e_pow.c 改写。特殊输入照 Math.pow（施工单第 9 条），正好是 fdlibm 5.3 的规矩：
+// 指数是 ±0 交 1（排在 NaN 前面）；指数是 NaN 交 NaN；(±1)^(±∞) 交 NaN。误差界：fdlibm 注明「近乎正确舍入」，整数的整数次方能表示时精确；按 < 1 ulp 算。
+const bp = [1.0, 1.5], dp_h = [0.0, 5.84962487220764160156e-01], dp_l = [0.0, 1.35003920212974897128e-08],
+  two53 = 9007199254740992.0, ptiny = 1.0e-300,
+  L1 = 5.99999999999994648725e-01, L2 = 4.28571428578550184252e-01, L3 = 3.33333329818377432918e-01,
+  L4 = 2.72728123808534006489e-01, L5 = 2.30660745775561754067e-01, L6 = 2.06975017800338417784e-01,
+  lg2 = 6.93147180559945286227e-01, lg2_h = 6.93147182464599609375e-01, lg2_l = -1.90465429995776804525e-09,
+  ovt = 8.0085662595372944372e-17, cp = 9.61796693925975554329e-01, cp_h = 9.61796700954437255859e-01, cp_l = -7.02846165095275826516e-09,
+  ivln2 = 1.44269504088896338700e+00, ivln2_h = 1.44269502162933349609e+00, ivln2_l = 1.92596299112661746887e-08,
+  twom54 = 5.55111512312578270212e-17;
+/** 只给 pow 收尾用：z 是正的正规数、乘 2^n 之后落进次正规（或更小）。fdlibm s_scalbn.c 的那一支。 */
+function scalbnDown(z: number, n: number): number {
+  const hz = hi(z), k = ((hz & 0x7ff00000) >> 20) + n;
+  if (k <= -54) return ptiny * ptiny;
+  return fromHiLo((hz & 0x800fffff) | ((k + 54) << 20), lo(z)) * twom54;
+}
+export function pow(x: number, y: number): number {
+  const hx = hi(x), lx = lo(x) >>> 0, hy = hi(y), ly = lo(y) >>> 0;
+  let ix = hx & 0x7fffffff;
+  const iy = hy & 0x7fffffff;
+  if ((iy | ly) === 0) return 1;   // x^±0 = 1，x 是 NaN 也一样
+  if (ix > 0x7ff00000 || (ix === 0x7ff00000 && lx !== 0) || iy > 0x7ff00000 || (iy === 0x7ff00000 && ly !== 0)) return x + y;   // NaN
+  // yisint：0 = 不是整数，1 = 奇数，2 = 偶数（只在 x < 0 时要）
+  let yisint = 0;
+  if (hx < 0) {
+    if (iy >= 0x43400000) yisint = 2;
+    else if (iy >= 0x3ff00000) {
+      const k = (iy >> 20) - 0x3ff;
+      if (k > 20) { const j = ly >>> (52 - k); if (((j << (52 - k)) >>> 0) === ly) yisint = 2 - (j & 1); }
+      else if (ly === 0) { const j = iy >> (20 - k); if ((j << (20 - k)) === iy) yisint = 2 - (j & 1); }
+    }
+  }
+  if (ly === 0) {
+    if (iy === 0x7ff00000) {   // y = ±∞
+      if (((ix - 0x3ff00000) | lx) === 0) return y - y;   // (±1)^(±∞) = NaN
+      if (ix >= 0x3ff00000) return hy >= 0 ? y : 0;
+      return hy < 0 ? -y : 0;
+    }
+    if (iy === 0x3ff00000) return hy < 0 ? 1 / x : x;   // y = ±1
+    if (hy === 0x40000000) return x * x;   // y = 2
+    if (hy === 0x3fe00000 && hx >= 0) return Math.sqrt(x);   // y = 0.5，x ≥ +0
+  }
+  let ax = Math.abs(x);
+  if (lx === 0 && (ix === 0x7ff00000 || ix === 0 || ix === 0x3ff00000)) {   // x = ±0、±∞、±1
+    let z = ax;
+    if (hy < 0) z = 1 / z;
+    if (hx < 0) {
+      if (((ix - 0x3ff00000) | yisint) === 0) z = (z - z) / (z - z);   // (-1)^非整数 = NaN
+      else if (yisint === 1) z = -z;
+    }
+    return z;
+  }
+  let n = (hx >> 31) + 1;
+  if ((n | yisint) === 0) return (x - x) / (x - x);   // 负数的非整数次方 = NaN
+  let s = 1;
+  if ((n | (yisint - 1)) === 0) s = -1;   // 负数的奇数次方
+  let t1: number, t2: number;
+  if (iy > 0x41e00000) {   // |y| > 2^31
+    if (iy > 0x43f00000) {   // |y| > 2^64：一定上溢或下溢
+      if (ix <= 0x3fefffff) return hy < 0 ? huge * huge : ptiny * ptiny;
+      if (ix >= 0x3ff00000) return hy > 0 ? huge * huge : ptiny * ptiny;
+    }
+    if (ix < 0x3fefffff) return hy < 0 ? s * huge * huge : s * ptiny * ptiny;
+    if (ix > 0x3ff00000) return hy > 0 ? s * huge * huge : s * ptiny * ptiny;
+    // 剩下的是 |1 - x| ≤ 2^-20：fdlibm 在这里拿 24 位的 ivln2_h 乘 t（t 最多 33 位，乘积不精确，再被很大的 y 放大，第六刀之四查出最多差 349 ulp）。
+    // 改成和别的 x 一样走下面主路的双字长 log2（统筹 11-21）；这一支只留上溢、下溢的判定。
+  }
+  {
+    n = 0;
+    if (ix < 0x00100000) { ax *= two53; n -= 53; ix = hi(ax); }
+    n += (ix >> 20) - 0x3ff;
+    const j = ix & 0x000fffff;
+    let k: number;
+    ix = j | 0x3ff00000;
+    if (j <= 0x3988e) k = 0;
+    else if (j < 0xbb67a) k = 1;
+    else { k = 0; n += 1; ix -= 0x00100000; }
+    ax = fromHiLo(ix, lo(ax));
+    let u = ax - bp[k];
+    let v = 1 / (ax + bp[k]);
+    const ss = u * v, s_h = noLow(ss);
+    let t_h = fromHiLo(((ix >> 1) | 0x20000000) + 0x00080000 + (k << 18), 0);
+    let t_l = ax - (t_h - bp[k]);
+    const s_l = v * ((u - s_h * t_h) - s_h * t_l);
+    let s2 = ss * ss;
+    let r = s2 * s2 * (L1 + s2 * (L2 + s2 * (L3 + s2 * (L4 + s2 * (L5 + s2 * L6)))));
+    r += s_l * (s_h + ss);
+    s2 = s_h * s_h;
+    t_h = noLow(3.0 + s2 + r);
+    t_l = r - ((t_h - 3.0) - s2);
+    u = s_h * t_h;
+    v = s_l * t_h + t_l * ss;
+    const p_h = noLow(u + v), p_l = v - (p_h - u);
+    const z_h = cp_h * p_h, z_l = cp_l * p_h + p_l * cp + dp_l[k];
+    const t = n;
+    t1 = noLow(((z_h + z_l) + dp_h[k]) + t);
+    t2 = z_l - (((t1 - t) - dp_h[k]) - z_h);
+  }
+  // (y1 + y2)·(t1 + t2)
+  const y1 = noLow(y);
+  const p_l = (y - y1) * t1 + y * t2;
+  let p_h = y1 * t1;
+  let z = p_l + p_h;
+  let j = hi(z);
+  let i = lo(z);
+  if (j >= 0x40900000) {   // z ≥ 1024
+    if (((j - 0x40900000) | i) !== 0) return s * huge * huge;
+    if (p_l + ovt > z - p_h) return s * huge * huge;
+  } else if ((j & 0x7fffffff) >= 0x4090cc00) {   // z ≤ -1075
+    if (((j - 0xc090cc00) | i) !== 0) return s * ptiny * ptiny;
+    if (p_l <= z - p_h) return s * ptiny * ptiny;
+  }
+  // 2^(p_h + p_l)
+  i = j & 0x7fffffff;
+  let k = (i >> 20) - 0x3ff;
+  n = 0;
+  if (i > 0x3fe00000) {   // |z| > 0.5：n = [z + 0.5]
+    n = j + (0x00100000 >> (k + 1));
+    k = ((n & 0x7fffffff) >> 20) - 0x3ff;
+    const t = fromHiLo(n & ~(0x000fffff >> k), 0);
+    n = ((n & 0x000fffff) | 0x00100000) >> (20 - k);
+    if (j < 0) n = -n;
+    p_h -= t;
+  }
+  const t = noLow(p_l + p_h);
+  const u = t * lg2_h, v = (p_l - (t - p_h)) * lg2 + t * lg2_l;
+  z = u + v;
+  const w = v - (z - u);
+  const tt = z * z;
+  const tq = z - tt * (P1 + tt * (P2 + tt * (P3 + tt * (P4 + tt * P5))));
+  const r = (z * tq) / (tq - 2) - (w + z * w);
+  z = 1 - (r - z);
+  j = hi(z) + (n << 20);
+  if ((j >> 20) <= 0) z = scalbnDown(z, n);
+  else z = fromHiLo(j, lo(z));
+  return s * z;
+}
