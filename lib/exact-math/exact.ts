@@ -74,40 +74,39 @@ function remPio2(x: number): number {
   let t = Math.abs(x), ix = hx & 0x7fffffff;
   if (ix >= 0x414921fb) { t = fmodPos(t, TWO_PI_D); ix = hi(t) & 0x7fffffff; }
   const fn = Math.floor(t * invpio2 + 0.5), n = fn | 0;
-  let r = t - fn * pio2_1, w = fn * pio2_1t;
-  Y[0] = r - w;
-  const j = ix >>> 20;
-  let i = j - ((hi(Y[0]) >>> 20) & 0x7ff);
-  if (i > 16) {   // 第二轮，118 位
-    let u = r; w = fn * pio2_2; r = u - w; w = fn * pio2_2t - ((u - r) - w); Y[0] = r - w;
-    i = j - ((hi(Y[0]) >>> 20) & 0x7ff);
-    if (i > 49) { u = r; w = fn * pio2_3; r = u - w; w = fn * pio2_3t - ((u - r) - w); Y[0] = r - w; }   // 第三轮，151 位
-  }
-  Y[1] = (r - Y[0]) - w;
+  const r = t - fn * pio2_1, w = fn * pio2_1t, y0 = r - w, j = ix >>> 20;
+  if (j - ((hi(y0) >>> 20) & 0x7ff) > 16) remPio2More(r, fn, j);   // 抵消得太多：再算一两轮（很少走到，单放一个函数，平常这条路小，叫它的 sin / cos / tan 才嵌得进去）
+  else { Y[0] = y0; Y[1] = (r - y0) - w; }
   if (hx < 0) { Y[0] = -Y[0]; Y[1] = -Y[1]; return -n; }
   return n;
 }
+/** remPio2 的第二轮（118 位），还不够再第三轮（151 位）；r0 = 第一轮减完的那一段。写 Y[0]、Y[1]。 */
+function remPio2More(r0: number, fn: number, j: number): void {
+  let u = r0, w = fn * pio2_2, r = u - w;
+  w = fn * pio2_2t - ((u - r) - w);
+  let y0 = r - w;
+  if (j - ((hi(y0) >>> 20) & 0x7ff) > 49) { u = r; w = fn * pio2_3; r = u - w; w = fn * pio2_3t - ((u - r) - w); y0 = r - w; }
+  Y[0] = y0; Y[1] = (r - y0) - w;
+}
 
+// sin / cos / tan 约角之后每个内核只叫一处，正负号另算（第六刀之五：每多一处调用，引擎就多算一份嵌进去的大小，超了就不嵌，参数和交回的小数都要装盒）。
+// 和 fdlibm 的 switch (n & 3) 逐条对过：|x| ≤ π/4 时 n = 0、尾巴 0、kSin 的 iy = 0，和原来那一支一样。
 export function sin(x: number): number {
   const ix = hi(x) & 0x7fffffff;
-  if (ix <= 0x3fe921fb) return kSin(x, 0, 0);
   if (ix >= 0x7ff00000) return x - x;   // NaN、无穷大 → NaN
-  const n = remPio2(x) & 3;
-  if (n === 0) return kSin(Y[0], Y[1], 1);
-  if (n === 1) return kCos(Y[0], Y[1]);
-  if (n === 2) return -kSin(Y[0], Y[1], 1);
-  return -kCos(Y[0], Y[1]);
+  let n = 0, a = x, b = 0, iy = 0;
+  if (ix > 0x3fe921fb) { n = remPio2(x) & 3; a = Y[0]; b = Y[1]; iy = 1; }
+  const r = (n & 1) === 0 ? kSin(a, b, iy) : kCos(a, b);
+  return (n & 2) === 0 ? r : -r;   // n = 0 sin、1 cos、2 −sin、3 −cos
 }
 
 export function cos(x: number): number {
   const ix = hi(x) & 0x7fffffff;
-  if (ix <= 0x3fe921fb) return kCos(x, 0);
   if (ix >= 0x7ff00000) return x - x;
-  const n = remPio2(x) & 3;
-  if (n === 0) return kCos(Y[0], Y[1]);
-  if (n === 1) return -kSin(Y[0], Y[1], 1);
-  if (n === 2) return -kCos(Y[0], Y[1]);
-  return kSin(Y[0], Y[1], 1);
+  let n = 0, a = x, b = 0;
+  if (ix > 0x3fe921fb) { n = remPio2(x) & 3; a = Y[0]; b = Y[1]; }
+  const r = (n & 1) === 0 ? kCos(a, b) : kSin(a, b, 1);
+  return ((n + 1) & 2) === 0 ? r : -r;   // n = 0 cos、1 −sin、2 −cos、3 sin
 }
 
 // s_atan.c
@@ -273,10 +272,10 @@ function kTan(x: number, y: number, iy: number): number {
 }
 export function tan(x: number): number {
   const ix = hi(x) & 0x7fffffff;
-  if (ix <= 0x3fe921fb) return kTan(x, 0, 1);
   if (ix >= 0x7ff00000) return x - x;
-  const n = remPio2(x);
-  return kTan(Y[0], Y[1], 1 - ((n & 1) << 1));
+  let a = x, b = 0, k = 1;
+  if (ix > 0x3fe921fb) { const n = remPio2(x); a = Y[0]; b = Y[1]; k = 1 - ((n & 1) << 1); }
+  return kTan(a, b, k);
 }
 
 // —— exp（第六刀之四）：fdlibm 5.3 e_exp.c 改写。误差界：fdlibm 注明 < 1 ulp。
