@@ -1,14 +1,14 @@
 # 第五刀施工单：数据收口（类型表、变动的日志、读法只留一份、转换工具跟上）
 
 > created 2026-11-21 by Claude Fable 5.2（Catsup统筹）· as-of 分支 foundation-1 提交 6194e449（代码 = 05a57193，第四刀停下时）
-> **状态：草稿，没有发。user 说开才发。**
+> **状态：正式，11-21 发了。** user：「跑五，30min，你写六」（总账 1.330）。
 > user 11-21 定的（总账 1.327、1.328）：「加bool」「前提是先收成一张表。 做」「不用做的太全。一张表+先做能用到的更好，不然以后又要难受backward compatibility」「正反面拆成两列，定不定。 定」「object_type，不过我们这里如果叫definition的话应该叫definition_type吧」。
 > 写之前重读了：`lib/workpiece/{types,listen,index,attributes,codec}.ts`、`lib/undo-tables/decl.ts` 里认类型的那几处、`tools/convert-legacy/to-workpiece.ts`、`lib/expansion/index.ts`。
 > **这一刀只认这一页。** 这一页没说到的，照定义第六稿（连同它第十二节「第九轮」）和前四刀做出来的样子。
 
 ## 〇、先读这七条
 
-1. **限时四十五分钟。** 做完就停，照实报。
+1. **限时三十分钟，三十分钟必须停。**【user 定的】做完就停，照实报。
 2. **分四段，按先后做。每一段类型检查干净、点名的测试绿了才提交。** 到时间了在段的边界停。
 3. **这一刀只动数据这一层和转换工具**：`lib/workpiece`、`lib/undo-tables`、`lib/binary-layout`（只许加真假这一种的读写，如果缺的话）、`lib/expansion`（第三段点名的那一处）、`tools/convert-legacy`。
 4. **不碰的**：画画内核那份拷贝；老的 app（`src/` 里除了 `src/workpiece-view` 被第二段带着改的那几行）；`lib/file-format`、`lib/definition-graph`（老库，不往上长东西）；显示用的网格和喂渲染的那一头的做法（下一刀整个重写，这一刀只许为了编译得过改它们的调用）。
