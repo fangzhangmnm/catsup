@@ -70,6 +70,8 @@ const REPOINT = Symbol("repoint");
 
 // ───────────── 里面：工件这一层的东西都在 Core 上，对外只露 Workpiece 和 Step ─────────────
 
+/** 第五刀第二段：留最近几份清单（施工单定的 32）。 */
+const RETAIN = 32;
 class Core {
   readonly doc: Doc;
   readonly meta: Meta;
@@ -88,7 +90,23 @@ class Core {
   encoded = new Map<string, string | null>();
   need = new Set<string>();
   clock = 0;
+  /** 工件里面自己听的（依赖图）。外面的人不挂在这里：问 changeSeq / changesSince / openSeq（第五刀第二段）。 */
   listeners = new Set<(c: Changes) => void>();
+  /** 第五刀第二段：打开时是 0；每落定、取消、退回、撤销、重做加一。log = 最近 RETAIN 份清单，最后一份是第 changeSeq 份。 */
+  changeSeq = 0;
+  readonly log: Changes[] = [];
+  /** 一步里每个改数据的动作、每次退回、里面每封好一步加一；落定、取消之后回 0。openCache = 这个号上收过的那份。 */
+  openSeq = 0;
+  openCache: { readonly seq: number; readonly changes: Changes } | null = null;
+  /** 发一份清单：记进留存的那一串、叫里面听的。 */
+  emit(changes: Changes): void {
+    this.changeSeq++;
+    this.log.push(changes);
+    if (this.log.length > RETAIN) this.log.shift();
+    for (const cb of [...this.listeners]) cb(changes);
+  }
+  /** 一步结束（落定 / 取消）：开着的那一段的号回 0。 */
+  closeOpen(): void { this.openSeq = 0; this.openCache = null; }
   graph: RefsGraph | null = null;
 
   /** 这一层自带的加上上层递进来的。 */
@@ -104,6 +122,7 @@ class Core {
     this.emb = new Embedded(this.doc, o.embedded ?? []);
     this.parts = new Parts(this.doc);
     this.emb.onRefsDropped = () => queueMicrotask(() => this.settle());
+    this.emb.onInnerStep = () => { if (this.step) this.openSeq++; };
     this.sources = o.sources;
     this.cap = o.cap ?? 8;
   }
@@ -160,7 +179,7 @@ class Core {
   publish(why: Changes["why"], docCh: DocChanges | null): Changes {
     const { changes } = this.collect(why, docCh);
     this.clearFlips();
-    for (const cb of [...this.listeners]) cb(changes);
+    this.emit(changes);
     return changes;
   }
   clearFlips(): void { this.meta.lastFlip = []; this.props.lastFlip = []; this.attrs.notes.lastFlip = []; this.blobs.lastFlip = []; this.emb.lastFlip = []; this.parts.clearFlip(); }
@@ -347,13 +366,15 @@ class StepImpl {
   rewind(): Changes {
     const c = this.#live("rewind");
     c.emb.cancelInner();
-    return c.publish("rewind", this.#ds.rewind());
+    const out = c.publish("rewind", this.#ds.rewind());
+    c.openSeq++;
+    return out;
   }
   cancel(): Changes {
     const c = this.#live("cancel");
     c.emb.cancelInner();
     const dch = this.#ds.cancel();
-    this.#open = false; c.step = null;
+    this.#open = false; c.step = null; c.closeOpen();
     const out = c.publish("cancel", dch);
     c.settle();
     return out;
@@ -381,9 +402,9 @@ class StepImpl {
     this.#ds.commit();
     const top = c.doc.timeline.peek("undo");
     if (stamp && top && top.id !== before) c.stamps.set(top.id, stamp);
-    this.#open = false; c.step = null;
+    this.#open = false; c.step = null; c.closeOpen();
     c.clearFlips();
-    for (const cb of [...c.listeners]) cb(changes);
+    c.emit(changes);
     c.settle();
     return changes;
   }
@@ -404,7 +425,14 @@ function propertyProblem(name: string, value: unknown): string | null {
 }
 
 /** 一步：十一个动作 + 退回、落定、取消。只能从 Workpiece.begin 拿到。 */
-export type Step = Pick<StepImpl, "addAsset" | "removeAsset" | "setProperty" | "addColumn" | "removeColumn" | "setNote" | "addRows" | "removeRows" | "setCells" | "touchCells" | "addGeometryKind" | "setBlob" | "inner" | "addPart" | "removePart" | "movePart" | "setPartOf" | "setPartCells" | "setPartOverride" | "setPartExtra" | "copyAsset" | "rewind" | "commit" | "cancel">;
+export type Step = Pick<StepImpl, (typeof STEP_ACTIONS)[number] | "rewind" | "commit" | "cancel">;
+
+// 第五刀第二段：一步里改数据的动作做成了（没抛），openSeq 加一。包在原型上一处，不在每个动作里各写一句。
+const STEP_ACTIONS = ["addAsset", "removeAsset", "setProperty", "addColumn", "removeColumn", "setNote", "addRows", "removeRows", "setCells", "touchCells", "addGeometryKind", "setBlob", "inner", "addPart", "removePart", "movePart", "setPartOf", "setPartCells", "setPartOverride", "setPartExtra", "copyAsset"] as const satisfies readonly (keyof StepImpl)[];
+for (const name of STEP_ACTIONS) {
+  const proto = StepImpl.prototype as unknown as Record<string, (...a: unknown[]) => unknown>, f = proto[name];
+  proto[name] = function (this: StepImpl, ...a: unknown[]) { const r = f.apply(this, a); stepCore(this).openSeq++; return r; };
+}
 
 const CORE = new WeakMap<Workpiece, Core>();
 
@@ -447,9 +475,24 @@ export class Workpiece {
     for (const g of c.saved.keys()) if (!c.meta.has(g)) return true;
     return false;
   }
-  onChanges(cb: (c: Changes) => void): () => void { const c = this.#c(); c.listeners.add(cb); return () => { c.listeners.delete(cb); }; }
+  /** 第五刀第二段：打开时 0；每落定、取消、退回、撤销、重做加一。 */
+  get changeSeq(): number { return this.#c().changeSeq; }
+  /** since 之后的那几份清单（先后照发生的先后）；since === changeSeq = 空的；留着的不够（只留最近 RETAIN 份）或者 since 不是 0..changeSeq 的整数 = null。 */
+  changesSince(since: number): readonly Changes[] | null {
+    const c = this.#c(), n = c.changeSeq - since;
+    if (!Number.isInteger(since) || n < 0 || n > c.log.length) return null;
+    return Object.freeze(c.log.slice(c.log.length - n));
+  }
+  /** 一步开着时：每个改数据的动作、每次退回、嵌着的画里每封好一步加一；没开着、落定或取消之后 = 0。 */
+  get openSeq(): number { return this.#c().openSeq; }
   /** 一步开着时：这一段到现在的清单（why = "open"）；不发、不清记录。没有开着的步 = null。 */
-  openChanges(): Changes | null { const c = this.#c(); return c.step ? c.collect("open", c.doc.openChanges()).changes : null; }
+  /** 同一个 openSeq 给同一个对象（第五刀第二段：一个号只收一次）。 */
+  openChanges(): Changes | null {
+    const c = this.#c();
+    if (!c.step) return null;
+    if (c.openCache?.seq !== c.openSeq) c.openCache = { seq: c.openSeq, changes: c.collect("open", c.doc.openChanges()).changes };
+    return c.openCache.changes;
+  }
 }
 
 // ───────────── 进门：先检查（一次列全），再打开 ─────────────

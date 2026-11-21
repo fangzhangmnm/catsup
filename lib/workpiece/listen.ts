@@ -13,17 +13,28 @@ export interface Listener<S> {
   rebuilt(): S;
 }
 
-/** 只要工件的这两个面（不 import workpiece.ts，免得绕圈）。 */
+/** 只要工件的这几个面（不 import workpiece.ts，免得绕圈）。第五刀第二段：不再挂回调，来读的时候自己拉。 */
 export interface Followable {
-  onChanges(cb: (c: Changes) => void): () => void;
+  readonly changeSeq: number;
+  changesSince(since: number): readonly Changes[] | null;
+  readonly openSeq: number;
   openChanges(): Changes | null;
 }
 
+/** 跟着走：记下看到第几号；读的时候把那之后的清单一份份 mark，开着的那一段号变了（或者中间有落定、撤销这些）拉一次 openChanges，再 sync。
+ *  拉到 null（留着的不够）：这个跟着的从此每次读都交 rebuilt()——Listener 的四个方法里没有「换成从头算的那一份」的口，接不回去了；结果一定对，代价是每次从头算（第五刀施工记录里报了，等统筹定要不要加口）。 */
 export function follow<S>(wp: Followable, l: Listener<S>, same: (a: S, b: S) => boolean): { read(): S; check(): void; stop(): void } {
-  const off = wp.onChanges((c) => l.mark(c));
+  let seen = wp.changeSeq, seenOpen = 0, seenOpenAt = seen, lost = false, stopped = false;
   const read = (): S => {
-    const o = wp.openChanges();
-    if (o) l.mark(o);
+    if (stopped) throw new Error("follow: stopped");
+    if (lost) return l.rebuilt();
+    const cs = wp.changesSince(seen);
+    if (cs === null) { lost = true; return l.rebuilt(); }
+    for (const c of cs) l.mark(c);
+    seen = wp.changeSeq;
+    const os = wp.openSeq;
+    if (os !== 0 && (os !== seenOpen || seenOpenAt !== seen)) { const o = wp.openChanges(); if (o) l.mark(o); }
+    seenOpen = os; seenOpenAt = seen;
     l.sync();
     return l.state();
   };
@@ -33,6 +44,6 @@ export function follow<S>(wp: Followable, l: Listener<S>, same: (a: S, b: S) => 
       const a = read(), b = l.rebuilt();
       if (!same(a, b)) throw new Error("follow: what the listener kept differs from rebuilding it from scratch");
     },
-    stop: off,
+    stop(): void { stopped = true; },
   };
 }

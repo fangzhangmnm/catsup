@@ -145,10 +145,9 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     const wp = openEx();
     const f = follow(wp, boxListener(wp, G.椅子), sameBox);
     f.check();
-    const got: Changes[] = [];
-    wp.onChanges((c) => got.push(c));
+    const before = wp.changeSeq;   // 第五刀：工件上没有 onChanges 了，改拉 changesSince
     edit(wp, "move one", (s) => s.setCells(G.椅子, "point", "position", [1], [5, 0, 0]));
-    const c = got.at(-1)!;
+    const c = wp.changesSince(before)!.at(-1)!;
     eq([...c.changed.keys()], [G.椅子], "only the chair");
     eq(c.added, []); eq(c.removed, []);
     const ch = c.changed.get(G.椅子)!;

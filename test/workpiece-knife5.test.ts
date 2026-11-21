@@ -2,7 +2,7 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第五刀）。只用工件的公开面（lib/workpiece/index.ts）和 safetensors 的读写。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { readSafetensors, writeSafetensors, parseHeader, type Tensor, type RawTensor } from "../lib/binary-layout/index.ts";
-import { encode, freeze, inspect, open, type Guid, type Workpiece } from "../lib/workpiece/index.ts";
+import { encode, follow, freeze, inspect, open, type Changes, type Guid, type Listener, type Workpiece } from "../lib/workpiece/index.ts";
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e?: string): string | Uint8Array };
 
 const MANIFEST = `{"contract":7,"written_by":"hand","conventions":{"up":"+Z","length":"m","angle":"deg","color":"sRGB"}}`;
@@ -115,5 +115,103 @@ describe("第五刀第一段：数的四种一张表", () => {
       assert(/edge\.weight/.test(r.droppable[0].reason) && r.droppable[0].reason.includes(dt), r.droppable[0].reason);
       assert(!!open(bad, [`workpiece/definitions/${A}/`], OPTS()).asset(B), "别的 asset 照常");
     }
+  });
+});
+
+/** 跟 A 的 id 列之和：收到清单只标旧，补的时候才重算；从头算的笨办法另算一份。标漏了 = 跟出来的和从头算的不一样。 */
+function idSum(wp: Workpiece): Listener<number> {
+  const calc = (): number => { const g = wp.asset(A)?.geometry; if (!g || !g.kinds().includes("edge")) return -1; const v = g.column("edge", "id"), h = g.has("edge", "id"); let t = 0; for (let r = 0; r < g.rows("edge"); r++) if (g.alive("edge", r) && (!h || h[r])) t += v[r]; return t; };
+  let stale = true, have = 0;
+  return {
+    mark(c: Changes) { if (c.changed.has(A) || c.added.includes(A) || c.removed.includes(A)) stale = true; },
+    sync() { if (stale) { have = calc(); stale = false; } },
+    state: () => have,
+    rebuilt: calc,
+  };
+}
+/** 一个小随机数（种子定死）。 */
+const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+
+describe("第五刀第二段：变动的日志", () => {
+  it("第 6 条：号——打开 0；落定、取消、退回、撤销、重做各加一；问当前号 = 空；交回的就是当时发的那份", () => {
+    const wp = sample(), at = wp.changeSeq;
+    eq(blank().changeSeq, 0, "打开时 0");
+    eq(at, 1, "sample 落定过一次");
+    eq(wp.changesSince(at)!.length, 0);
+    const got: Changes[] = [];
+    let s = wp.begin({ name: "一" }); s.setCells(A, "edge", "id", [0], [1]); got.push(s.commit());
+    s = wp.begin({ name: "二" }); s.setCells(A, "edge", "id", [0], [2]); got.push(s.cancel());
+    s = wp.begin({ name: "三" }); s.setCells(A, "edge", "id", [0], [3]); got.push(s.rewind()); got.push(s.commit());
+    got.push(wp.undo()!); got.push(wp.redo()!);
+    eq(wp.changeSeq, at + 6);
+    const cs = wp.changesSince(at)!;
+    eq(cs.length, 6);
+    cs.forEach((c, i) => assert(c === got[i], `第 ${i} 份是当时交回的那个对象`));
+    eq(wp.changesSince(wp.changeSeq)!.length, 0);
+    eq(wp.changesSince(at + 4)!.length, 2);
+    eq(wp.changesSince(wp.changeSeq + 1), null, "比现在还新 = null");
+    eq(wp.changesSince(-1), null); eq(wp.changesSince(1.5), null);
+    assert(wp.undo() !== null && wp.changeSeq === at + 7, "撤成了加一");
+    const e = blank(); eq(e.undo(), null); eq(e.changeSeq, 0, "没东西可撤 = 没发清单、不加");
+  });
+
+  it("第 7 条：留的不够答 null——做四十步，changesSince(0) 是 null，changesSince(changeSeq - 32) 不是", () => {
+    const wp = sample();
+    for (let i = 0; i < 40; i++) { const s = wp.begin({ name: `步${i}` }); s.setCells(A, "edge", "id", [0], [i]); s.commit(); }
+    eq(wp.changeSeq, 41);
+    eq(wp.changesSince(0), null);
+    eq(wp.changesSince(wp.changeSeq - 33), null);
+    eq(wp.changesSince(wp.changeSeq - 32)!.length, 32);
+  });
+
+  it("第 8 条：开着的一步——没开 0 / null；三个动作 = 3；同一个号两次是同一个对象；退回之后变了；落定之后 0", () => {
+    const wp = sample();
+    eq(wp.openSeq, 0); eq(wp.openChanges(), null);
+    const s = wp.begin({ name: "开" });
+    eq(wp.openSeq, 0, "开了还没动");
+    s.setCells(A, "edge", "id", [0], [5]); s.setCells(A, "edge", "smooth", [1], [0]); s.setProperty(B, "name", "丙");
+    eq(wp.openSeq, 3);
+    const o1 = wp.openChanges(), o2 = wp.openChanges();
+    assert(o1 !== null && o1 === o2, "同一个号只收一次");
+    assert(o1!.changed.has(A) && o1!.changed.has(B), "收到的是开着的这一段");
+    throws(() => s.setCells(A, "edge", "smooth", [1], [2]), /smooth/);
+    eq(wp.openSeq, 3, "抛了的动作不算");
+    s.rewind();
+    assert(wp.openSeq !== 3, "退回之后变了");
+    const o3 = wp.openChanges();
+    assert(o3 !== o1, "换了号就重收");
+    s.commit();
+    eq(wp.openSeq, 0); eq(wp.openChanges(), null);
+    const s2 = wp.begin({ name: "取消" }); s2.setCells(A, "edge", "id", [0], [6]); s2.cancel();
+    eq(wp.openSeq, 0, "取消之后 0");
+  });
+
+  it("第 9 条：随机 100 步，三个跟着的隔 1 / 5 / 40 步来拉一次，每次 check 都过（隔 40 的拿到 null 从头算）", () => {
+    const wp = sample(), r = rng(9), fs3 = [1, 5, 40].map((every) => ({ every, f: follow(wp, idSum(wp), (a, b) => a === b) }));
+    let lost = false;
+    for (let i = 1; i <= 100; i++) {
+      const x = r();
+      if (x < 0.15) wp.undo();
+      else if (x < 0.25) wp.redo();
+      else {
+        const s = wp.begin({ name: `随${i}` }), n = 1 + Math.floor(r() * 3);
+        for (let j = 0; j < n; j++) s.setCells(A, "edge", "id", [Math.floor(r() * 3)], [Math.floor(r() * 100)]);
+        if (r() < 0.3) for (const { f } of fs3) f.check();   // 一步开着时来拉
+        const y = r();
+        if (y < 0.15) s.cancel(); else { if (y < 0.3) s.rewind(); s.commit(); }
+      }
+      for (const { every, f } of fs3) if (i % every === 0) f.check();
+      if (wp.changesSince(wp.changeSeq - 33) === null) lost = true;
+    }
+    for (const { f } of fs3) f.check();
+    assert(lost && wp.changeSeq > 40, `走够了：${wp.changeSeq} 份`);
+  });
+
+  it("第 10 条：onChanges 不在工件公开的面上（类型和运行时都没有）", () => {
+    const wp = sample();
+    // @ts-expect-error 第五刀第二段：公开的面上没有 onChanges
+    void wp.onChanges;
+    assert(!("onChanges" in wp), "运行时也没有");
+    eq(typeof (wp as unknown as Record<string, unknown>).changesSince, "function");
   });
 });

@@ -48,6 +48,8 @@ export class Embedded implements WorkpieceComponent, AssetData {
   private _m = new Map<string, Slot>();
   private _old = new Map<string, Slot | undefined>();
   private _inner: InnerEntry[] = [];
+  /** 第五刀第二段：里面封好一步就叫一下（外层拿它给 openSeq 加一）。 */
+  onInnerStep: (() => void) | null = null;
   private _open = new Set<Slot>();
   lastFlip: string[] = [];
   /** 有记录离开了 history（配额挤掉、截掉重做段）：工件那一层借这一下看看谁可以折回了。 */
@@ -185,6 +187,7 @@ export class Embedded implements WorkpieceComponent, AssetData {
         if (s.state !== "unfolded") { hosted().drop(step); return; }
         const k = this._kinds.get(s.format)!;
         this._inner.push({ slot: s, step, content: !(k.viewOnly?.(s.inner!, step) ?? false) });
+        this.onInnerStep?.();
       },
       onReset: () => { /* 摊开时的装载：之前没有步 */ },
     };

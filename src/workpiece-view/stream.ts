@@ -3,7 +3,7 @@
 // 直白写法：每次 pull 用走法（lib/expansion）走一遍；藏着的、层关着的答跳过；每个摆着自由建模几何的物体一个 Placement；
 // 每个用到的 asset 新建一个现成的 PoolMesh，吃第四段的显示契约（displayView），整份同步一次，出块。不留上一帧的池网格、不做增量。
 // 现成的池网格把颜色烤进顶点，所以一份几何的块读了它自己和它的材质（材质的底色）；调色板和现有提供者（editor/stream-provider.ts）同一套。
-// 留下来的状态只有三样：工件每变一次加一的数、块版本的计数（引擎契约要它全局单调）、材质 GUID → 交给引擎的材质引用（契约要同一个材质每次给同一个对象）。
+// 留下来的状态只有两样（第五刀第二段起「工件变了几次」改读工件的 changeSeq、「一步开没开着」改读 openSeq）：块版本的计数（引擎契约要它全局单调）、材质 GUID → 交给引擎的材质引用（契约要同一个材质每次给同一个对象）。
 import type { Guid, Workpiece } from "../../lib/workpiece/index.ts";
 import { walk } from "../../lib/expansion/index.ts";
 import type { Chunk, ChunkAttr, MaterialRef, Placement, StreamFrame, StreamProvider, StreamQuery, Vec3 } from "../minccino/index.ts";
@@ -22,8 +22,6 @@ export class WorkpieceStreamProvider implements StreamProvider {
   private readonly wp: Workpiece;
   private readonly root: Guid;
   private readonly eye: LayerEye;
-  /** 工件每落定 / 撤销 / 重做一次加一（onChanges 只做这一件事）。 */
-  private changes = 0;
   /** 一步开着时 contentKey 每次都不一样。 */
   private openTicks = 0;
   /** 上一次 pull 走到过的层：contentKey 问眼睛只问这些（层的眼睛变了 = 键变）。 */
@@ -36,12 +34,11 @@ export class WorkpieceStreamProvider implements StreamProvider {
 
   constructor(wp: Workpiece, root: Guid, eye?: LayerEye) {
     this.wp = wp; this.root = root; this.eye = eye ?? (() => true);
-    wp.onChanges(() => { this.changes++; });
   }
 
   contentKey(): string {
-    const open = this.wp.openChanges() !== null ? `:open${++this.openTicks}` : "";
-    return `${this.changes}${open}|${this.layersSeen.map((l) => (this.eye(l) ? 1 : 0)).join("")}`;
+    const open = this.wp.openSeq !== 0 ? `:open${++this.openTicks}` : "";
+    return `${this.wp.changeSeq}${open}|${this.layersSeen.map((l) => (this.eye(l) ? 1 : 0)).join("")}`;
   }
 
   private refOf(m: Material): MaterialRef {
@@ -111,8 +108,8 @@ export class WorkpieceStreamProvider implements StreamProvider {
 
   /** 场景包围球：照现有提供者的算法（所有画出来的点的世界坐标取轴对齐的盒子，球心 = 盒子中心，半径 = 半条对角线）。工件没变就用上次算的。 */
   bounds(): { c: Vec3; r: number } | null {
-    const at = `${this.changes}|${this.layersSeen.map((l) => (this.eye(l) ? 1 : 0)).join("")}`;
-    if (this.wp.openChanges() === null && this.sphere && this.sphere.at === at) return this.sphere.s;
+    const at = `${this.wp.changeSeq}|${this.layersSeen.map((l) => (this.eye(l) ? 1 : 0)).join("")}`;
+    if (this.wp.openSeq === 0 && this.sphere && this.sphere.at === at) return this.sphere.s;
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     this.each((pool, m) => {
       const geo = this.wp.asset(pool)!.geometry!, q = geo.column("point", "position"), n = geo.rows("point");
@@ -122,7 +119,7 @@ export class WorkpieceStreamProvider implements StreamProvider {
       }
     });
     const s = Number.isFinite(lo[0]) ? { c: { x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2 }, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 } : null;
-    this.sphere = { at: `${this.changes}|${this.layersSeen.map((l) => (this.eye(l) ? 1 : 0)).join("")}`, s };
+    this.sphere = { at: `${this.wp.changeSeq}|${this.layersSeen.map((l) => (this.eye(l) ? 1 : 0)).join("")}`, s };
     return s;
   }
 }
