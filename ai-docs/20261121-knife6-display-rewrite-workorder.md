@@ -5,7 +5,7 @@
 > user 11-21 定的（总账 1.327 到 1.329）：「留着老内核这条路 no」；现成的显示算法改写成读新格式列的新函数、老的当标准答案：「可以」；邻接「好，做呗。不用留内存吧」；「现在可以先sunset颜色」；「现在先把重写的接口定好」；放置「平舒服」；老的定义图库「确定没人用了删」。
 > 接口为什么长这样、每个决定的理由、没接的东西的账 = `20261121-render-seam-design.md`。老东西的清单 = `20261121-old-code-under-new-line.md`。
 > 写之前重读了老的那条线：`src/editor/pool-mesh.ts` 的面和边的记录、`src/scene/fan-normal.ts`、`src/mesh/edge-smooth.ts`、`src/mesh/mesh-view.ts`、`src/format/triangulate.ts`、`src/editor/profile-edges.ts` 里往面里走的方向；第四刀的 `src/workpiece-view/{display-mesh,stream}.ts`、`lib/expansion/index.ts`。
-> **11-21 会诊过两轮**（统筹一个人分科做，没有开子代理）。第二轮请的是隔得远但天天出事的六科（浏览器和移动端、坏的输入、JS 的内存、出了事怎么查、数值、接口会被怎么用错；总账 2.359），改了四处：坏的输入怎么办；引擎可以分几帧拿；清单不重复；加两条测试。第一轮六科（总账 2.358）改了七处——顶点的位置带一个原点；「哪些变了」的表加两行；放置的数组每次新开；线的面数和零长的角照老的写清；随机一百步加四种动作和写死的种子；点名要弄坏的几处；写明一次拉取里工件不变。
+> **11-21 会诊过两轮**（统筹一个人分科做，没有开子代理）。第二轮请的是隔得远但天天出事的六科（浏览器和移动端、坏的输入、JS 的内存、出了事怎么查、数值、接口会被怎么用错；总账 2.359），改了四处：坏的输入怎么办；引擎可以分几帧拿；清单不重复；加两条测试。第一轮六科（总账 2.358）改了七处——顶点的位置过接口是双精度（先加过一个「原点」的参数，同一天收回，总账 2.360）；「哪些变了」的表加两行；放置的数组每次新开；线的面数和零长的角照老的写清；随机一百步加四种动作和写死的种子；点名要弄坏的几处；写明一次拉取里工件不变。
 > **这一刀只认这一页。**
 
 ## 〇、先读这八条
@@ -50,9 +50,8 @@ export interface SceneSource {
   changedSince(since: number): SceneDelta | null;
   /** 现在要画的几何 = 放置不是零个的那些。全部重拿时用。 */
   pools(): readonly PoolId[];
-  /** 一份几何的顶点数据。现算；交出去之后上游不留、不再碰。这个 asset 现在画不了 = null。
-   *  origin = 引擎挑的一个原点（这份几何自己的坐标，米）：位置是在双精度里减掉它之后再变成单精度的。不给 = 几何自己的原点。 */
-  geometry(pool: PoolId, origin?: readonly [number, number, number]): PoolGeometry | null;
+  /** 一份几何的顶点数据。现算；交出去之后上游不留、不再碰。这个 asset 现在画不了 = null。 */
+  geometry(pool: PoolId): PoolGeometry | null;
   /** 一份几何的全部放置。零个 = 这份几何不画了，引擎可以放掉。 */
   placements(pool: PoolId): PoolPlacements;
   /** 第 i 个放置是哪个物体：从根下来的部件 GUID。 */
@@ -64,13 +63,13 @@ export interface SceneDelta {
   /** 放置要重拿的。不再画的也在这里面：重拿回来是零个。 */
   readonly placements: readonly PoolId[];
 }
-export interface AttrArray { readonly array: Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array; readonly size: number; readonly normalized?: boolean }
+export interface AttrArray { readonly array: Float64Array | Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array; readonly size: number; readonly normalized?: boolean }
 export interface PoolGeometry {
-  /** 三角形，每个三个顶点，不共用顶点。属性按名字带，每顶点一格。这一刀有 position（3，米，相对 origin）和 normal（3）。 */
+  /** 三角形，每个三个顶点，不共用顶点。属性按名字带，每顶点一格。这一刀有 position（3，米，这份几何自己的坐标，**双精度**）和 normal（3，单精度）。**位置过这道接口一律双精度**；怎么变成显卡要的单精度（相对哪个原点，还是拆成高低两个数）是引擎里面的事，不在接口上。 */
   readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>> };
   /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
   readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];
-  /** 线段，一条边一段。属性按名字带，每段一格。这一刀有 a、b（各 3）、w1、w2（各 3）、flag（1）、seam（1）。 */
+  /** 线段，一条边一段。属性按名字带，每段一格。这一刀有 a、b（各 3，双精度，同上）、w1、w2（各 3）、flag（1）、seam（1）。 */
   readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>> };
 }
 export interface PoolPlacements {
@@ -91,12 +90,12 @@ export type DisplayResult =
   | { readonly kind: "drawn"; readonly geometry: PoolGeometry }
   | { readonly kind: "unreadable"; readonly detail: string };
 /** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给。 */
-export function displayGeometry(geo: Geometry, smoothDefault: Json | undefined, origin?: readonly [number, number, number]): DisplayResult;
+export function displayGeometry(geo: Geometry, smoothDefault: Json | undefined): DisplayResult;
 ```
 
 它只管自由建模这一种几何。是不是自由建模由调它的人照 `definition_type` 判，它不猜。
 
-**读什么。** 图元四种：`point`、`corner`、`face`、`edge`。必须有的列：`point.position`（宽 3，说明里的单位必须是 `1e-6 m`，算之前乘 1e-6 换成米；法线、切三角、平滑都照没减原点的米算，只有交出去的位置和线的端点在最后一步减掉 `origin` 再变成单精度）、`corner.point`、`face.corner_end`、`edge.point`（宽 2）。可以有的列：`face.material_slot`、`face.hide_poly`，边上的 `soft`、`smooth`、`sharp_edge`、`hide_edge`、`uv_seam`。标记的列是 `u8` 或者 `bool` 都认，不是零就算标着；可以没有值的列，没有值当没标。缺必须的列、单位不对、`smooth_default` 认不出：`unreadable`，说是哪一样。
+**读什么。** 图元四种：`point`、`corner`、`face`、`edge`。必须有的列：`point.position`（宽 3，说明里的单位必须是 `1e-6 m`，算之前乘 1e-6 换成米；交出去的位置和线的端点就是这个双精度的米，不变成单精度）、`corner.point`、`face.corner_end`、`edge.point`（宽 2）。可以有的列：`face.material_slot`、`face.hide_poly`，边上的 `soft`、`smooth`、`sharp_edge`、`hide_edge`、`uv_seam`。标记的列是 `u8` 或者 `bool` 都认，不是零就算标着；可以没有值的列，没有值当没标。缺必须的列、单位不对、`smooth_default` 认不出：`unreadable`，说是哪一样。
 
 **死行。** 死的面不出三角形，死的边不出线。活的面用到了死的角或者死的点、活的边用到了死的点：`unreadable`。
 
@@ -208,7 +207,7 @@ export class SourceMirror {
 
 老样本和第四刀同两个文件夹，加上第五刀之后转得过来的。
 
-1. **显示几何对老的那条线**：每个 `definition_type` 是 `mesh` 的定义。老的线 = 把几何摆成老的载荷 → 老内核 → 老的面和边的记录（只在测试里）。比：三角形按槽号分开，当成一袋比，位置逐位（单精度）、法线每个分量差不超过 1e-6；线当成一袋比，`a`、`b` 逐位，`flag`、`seam` 相等，`w1`、`w2` 每个分量差不超过 1e-6。
+1. **显示几何对老的那条线**：每个 `definition_type` 是 `mesh` 的定义。老的线 = 把几何摆成老的载荷 → 老内核 → 老的面和边的记录（只在测试里）。比：三角形按槽号分开，当成一袋比，位置变成单精度之后和老的逐位一样（老的是单精度的）、法线每个分量差不超过 1e-6；线当成一袋比，`a`、`b` 变成单精度之后逐位一样，`flag`、`seam` 相等，`w1`、`w2` 每个分量差不超过 1e-6。
 2. **手搭的一份补冻样本没有的**：按角度平滑（有的边过门槛、有的不过）；手标的棱压过默认平滑；手标平滑压过 `hard`；软边；不在面上的线；三张面共一条边；没有材质槽的面；藏着的面；藏着的边；一个点上一圈面被两条棱切成两个扇。同样对老的那条线。
 3. **死行**：删一张面的行，那张面不出三角形，别的面的法线照剩下的面算；活的面指着死的点：`unreadable`。
 4. **认不出**：缺 `corner.point`；单位不是 `1e-6 m`；`smooth_default` 是个数：各自 `unreadable`，话里说得出是哪一样。**坏的输入**也在这一条：角指着不存在的点；`face.corner_end` 往回走、是负的、超过角的个数；坐标里有不是数的和无穷的；一张面只有两个角；一张面积是零的面；一条两端是同一个点的边。每一种都不抛，照第三节那一段该读不懂的读不懂、该只少一张面的只少一张面。
@@ -226,7 +225,7 @@ export class SourceMirror {
 16. **不写工件**：开发时的检查开着跑上面全部；跑完，工件 `encode` 出来的字节和跑之前一样。
 17. **名单守卫**（第六节第 2 条）。
 18. 前五刀的测试照旧过（删掉的那几个除外，报告里列出来）。
-19. **原点**：一份几何有一个点在 1000 米外，旁边另一个点离它 1 微米。原点给在那附近：交回的两个位置分得开，差是 1 微米。不给原点：分不开。两句都写成断言（后一句是为了钉住为什么要有这个口）。法线不受原点影响。
+19. **位置是双精度**：一份几何有一个点在 1000 米外，旁边另一个点离它 1 微米。交回的两个位置的差是 1 微米（差不超过千分之一微米）。把它们变成单精度：分不开（这一句是为了钉住为什么接口上不能是单精度）。
 20. **分两次拿**：自己写一个拿法——先读号，拿一半形状，改一次工件，再拿另一半，把号记成开头读的那个。下一次照 `changedSince` 补完之后，和全部重拿的逐份一样。
 
 ## 八、前人，和我们故意不一样的地方

@@ -69,8 +69,8 @@ export interface SceneSource {
   pools(): readonly Guid[];
 
   /** 一份几何的顶点数据。现算；交出去之后上游不留，引擎传上显卡之后也不留。这个 asset 现在不画（没有几何、不认得的种类、读不懂）= null。 */
-  /** origin = 引擎挑的一个原点（这份几何自己的坐标，米）；位置是在双精度里减掉它再变成单精度的；不给 = 几何自己的原点。（11-21 加，见第十四节的普查。）*/
-  geometry(pool: Guid, origin?: readonly [number, number, number]): PoolGeometry | null;
+  /** （11-21 加过一个「原点」的参数，同一天收回：位置过接口是双精度，变单精度是引擎里面的事；见第十六节。）*/
+  geometry(pool: Guid): PoolGeometry | null;
 
   /** 一份几何的全部放置。零个 = 这份几何不画了，引擎可以把它放掉。 */
   placements(pool: Guid): PoolPlacements;
@@ -87,14 +87,14 @@ export interface SceneDelta {
 }
 
 export interface PoolGeometry {
-  /** 三角形。属性按名字带；现在只有 position（每顶点 3 个单精度，米，asset 自己的坐标）和 normal。 */
+  /** 三角形。属性按名字带；现在只有 position（每顶点 3 个**双精度**，米，asset 自己的坐标）和 normal（单精度）。 */
   readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>; readonly index?: Uint32Array };
   /** 三角形按材质槽号分的段（面上的槽号，没有槽 = -1）。引擎现在不看。 */
   readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];
   /** 线段，一条边一段。属性按名字带，每段一格：两个端点、两侧的面往面里走的方向、挨着几张面和安静不安静、是不是接缝。怎么画归引擎的画风。（11-21 写第六刀时改的：原来只交「哪一种线」，画外轮廓时接不上。）*/
   readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>> };
 }
-export interface AttrArray { readonly array: Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array; readonly size: number; readonly normalized?: boolean }
+export interface AttrArray { readonly array: Float64Array | Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array; readonly size: number; readonly normalized?: boolean }
 
 export interface PoolPlacements {
   readonly count: number;
@@ -311,7 +311,7 @@ user 的四条（总账 1.336）：世界矩阵「有的快有的慢」；大船
 | 文件和工件里点的位置 | 整数微米，放在双精度里 | 行（一份几何自己的范围到九百万公里） |
 | 走法算出来的世界矩阵 | 双精度 | 太阳系那么大时不够：离根 1 个天文单位处一格是 0.1 毫米。出路是不乘到根，乘到镜头所在的那个坐标架为止；走法本来就能从任何一处起走 |
 | 接口里放置的矩阵 | 双精度 | 行 |
-| **接口里顶点的位置** | **单精度，相对这份几何自己的原点** | **不行**：一份 100 米大的几何，远端一格是 8 微米，放大到 1 毫米视野就是好几个像素。要加一个口：引擎来要顶点时说一个原点，上游从整数微米减掉它再变单精度 |
+| **接口里顶点的位置** | 第一稿是单精度，相对这份几何自己的原点 | **不行，改了**：位置过接口是双精度。怎么变成显卡要的单精度是引擎里面的事（第十六节）|
 | 接口里线的端点 | 同上 | 同上 |
 | 法线、往面里走的方向 | 单精度 | 行（是方向，不是位置） |
 | 老的显示那条线（对数用的标准答案） | 顶点是单精度，相对几何的原点 | 和上面同一个毛病，老版本一直有；第六刀照它对数没问题，因为样本都小 |
@@ -330,3 +330,13 @@ user 的四条（总账 1.336）：世界矩阵「有的快有的慢」；大船
 | 接口会被怎么用错 | 调的人不看说明，照最顺手的方式用 | 清单里同一样东西出现两次、拿到的数组留着以后再用 | 写明清单不重复；数组每次新开，留着也不会被改 |
 
 另外一条是这一轮里几科一起指出来的：**一份很大的几何，现算一次要好几秒，会卡住画面。** 接口本身接得住（现在答「没有」，算好了再报它变了），但第六刀是同步算的。记着，等真有这么大的几何。
+
+## 十六、为什么是单精度，和它该出现在哪（11-21；user 问「你为什么说必须要单精度」）
+
+- **必须单精度的只有显卡。** 浏览器里的显卡接口（现在的 WebGL2，以后的 WebGPU）没有双精度：顶点的数、着色器里的运算都是单精度。电脑上的原生显卡接口有双精度，但慢，而且浏览器和平板用不到。
+- **接口不必，也不该。** 统筹先把「原点」做成了接口上的一个参数，等于把引擎的事漏到了接口上，还把引擎锁死在一种办法里。收回。
+- **显卡上拿单精度表示很大的坐标，有两种现成的办法**（凭记忆；地球仪那类引擎两种都用）：
+  - 相对一个原点：每份东西记一个双精度的原点，顶点存「相对原点」的单精度。省内存；一份很大的东西离原点远的那头会不准，镜头凑近时要换原点重传。
+  - 拆成高低两个单精度：每个坐标存两个数，着色器里和镜头的位置（也是高低两个）相减。永远不用重传；位置占两倍的显存。
+- **选哪种是引擎第一版的事。** 接口上位置是双精度，两种都做得了。
+- 代价：交接的那一下多一条双精度的过渡数组（上传完就丢），引擎多一趟转换。只在几何变了的时候发生。
