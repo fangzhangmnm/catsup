@@ -15,7 +15,7 @@
 // · 一步开着时拉的清单（Doc.openChanges）只是「这一段到现在」的样子：中间写过又写回的行下一次拉的单子里没有。所以拉过的行记下来（open），
 //   下一次收（拉也好、发布也好）连它们一起再对一遍；这一段结束（落定、取消、退回）收完就清。
 import type { Block, Changes, ReferrerChanges, Table, TableChanges } from "../undo-tables/index.ts";
-import { rotation3 } from "./placement.ts";
+import { rotation3 } from "../expansion/placement.ts";
 import { DefTable } from "./defs.ts";
 
 /** 一块存部件的块在层池里的样子。 */

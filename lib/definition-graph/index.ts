@@ -14,4 +14,4 @@ export type { RowValue } from "./rows.ts";
 export { MODEL_SUFFIX, PROJECT_SUFFIX, childOf, folderOf, homePath, isProjectFile, resolveAddress, writeAddress, type AddressBase, type AddressProblem, type WrittenAddress } from "./address.ts";
 export { World, type AlienState, type BrokenReason, type Fetched, type FileInfo, type FileState, type FolderListing, type HomePort, type Placed, type WorldEvent, type WorldExpansion, type WorldObject, type WorldOptions } from "./world.ts";
 export { Take, type How, type AppendPlan, type ExtractPlan, type Origin, type PastePlan, type PortPlan, type Sliced, type SwitchPlan, type TakePlan, type Taken } from "./take.ts";
-export { composeChild, rotation3 } from "./placement.ts";
+export { composeChild, rotation3 } from "../expansion/placement.ts";

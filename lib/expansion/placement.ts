@@ -1,5 +1,6 @@
-// lib/definition-graph/placement.ts —— 部件摆放的式子（一份文件里的层池和跨文件的那一层共用；施工单第四十一节第 2 刀抽出来）。
+// lib/expansion/placement.ts —— 部件摆放的式子（一份文件里的层池和跨文件的那一层共用；施工单第四十一节第 2 刀抽出来）。
 // created 2026-11-19 by Claude Opus 5.5（Catsup小弟）
+// 第四刀第三段（2026-11-20，Claude Opus 5.5，Catsup小弟）：从 lib/definition-graph/ 搬到这里（施工单第四节第 6 条），式子没改；定义图从这里 import。
 // 和测试里的笨办法 expand.ts 一字不差（pool.ts 原来那一段搬过来，没改式子）。
 
 /** 轴（不用是单位长）+ 角度（度）→ 3×3 旋转，行优先，写进 m[o..o+9]。 */

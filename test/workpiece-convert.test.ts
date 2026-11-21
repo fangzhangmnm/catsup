@@ -5,7 +5,12 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { encode, freeze, inspect, open } from "../lib/workpiece/index.ts";
 import { toWorkpiece } from "../tools/convert-legacy/to-workpiece.ts";
-import { convertSources, legacyToProject, sameFiles } from "../tools/convert-legacy/run-workpiece.ts";
+import type { CatsupDocument } from "../src/format/document.ts";
+import type { ProjectFile } from "../lib/file-format/index.ts";
+import type { Sources } from "../lib/workpiece/index.ts";
+// run-workpiece.ts 经 read-legacy.ts 用到 node:crypto，类型检查不认（tools/ 不在 tsconfig 里）：照 node:fs 的样子按字符串 import，类型写在这里。
+type Legacy = { convertSources(): Sources; legacyToProject(b: Uint8Array): Promise<{ doc: CatsupDocument; f: ProjectFile }>; sameFiles(a: ReadonlyMap<string, Uint8Array>, b: ReadonlyMap<string, Uint8Array>): string | null };
+const { convertSources, legacyToProject, sameFiles } = (await import("../tools/convert-legacy/run-workpiece.ts" as string)) as Legacy;
 
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string): Uint8Array };
 const ROOT = "test/fixtures/format";

@@ -23,7 +23,7 @@
 // · 交回变了的行：每行第一次被碰时记下那时的样子（活没活着、矩阵、旗子、层、摆的定义），sync() 结束时按行比（提案 9.1 SyncResult）。
 // · compact()：活着的行挪到前面、先后不变；所有句柄换（这一行用过几次统一抬到一个比以前都大的数）；下一次 sync() 报 renumbered。
 import { COLLAPSED, CYCLE, LOCKED, OVER_BUDGET, PLACEHOLDER, VISIBLE, type DefIndex, type DefinitionInfo, type Handle, type HomePath, type PartInfo, type SyncResult } from "./types.ts";
-import { composeChild } from "./placement.ts";
+import { composeChild } from "../expansion/placement.ts";
 import { KIND_BREP, KIND_MESH, KIND_NAMES, KIND_NONE, OK, type DefTable } from "./defs.ts";
 import { FLAGS, GONE, LOCAL, NEW, OF, type LayerPool } from "./pool.ts";
 import type { LayerSwitch } from "./layer-switch.ts";

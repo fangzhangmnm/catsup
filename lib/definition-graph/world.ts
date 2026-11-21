@@ -12,7 +12,7 @@ import { COMMON_BLOCK, ProjectFile, blockId } from "../file-format/index.ts";
 import type { Block } from "../undo-tables/index.ts";
 import { FileActions, type Outcome, type Refusal } from "./actions.ts";
 import { MODEL_SUFFIX, folderOf, isProjectFile, resolveAddress, type AddressBase, type WrittenAddress } from "./address.ts";
-import { composeChild, rotation3 } from "./placement.ts";
+import { composeChild, rotation3 } from "../expansion/placement.ts";
 import type { HomePath, Where } from "./types.ts";
 
 // ═════════════ 家和项目的口子（由 app 用同步库实现；测试用内存里的假家）═════════════

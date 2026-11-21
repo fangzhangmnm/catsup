@@ -12,7 +12,8 @@ const fs = (await import("node:fs" as string)) as { readdirSync(u: URL, o: { wit
 
 const ROOT = new URL("../", import.meta.url);
 const LIB = new URL("lib/definition-graph/", ROOT);
-const ALLOWED = ["lib/file-format/index.ts", "lib/undo-tables/index.ts", "lib/binary-layout/index.ts"].map((p) => new URL(p, ROOT).href);
+// lib/expansion/placement.ts：第四刀施工单第四节第 6 条把摆放的式子从这里搬过去、这里改成从新位置 import（2026-11-20 Opus，第四刀第三段）
+const ALLOWED = ["lib/file-format/index.ts", "lib/undo-tables/index.ts", "lib/binary-layout/index.ts", "lib/expansion/placement.ts"].map((p) => new URL(p, ROOT).href);
 const LAYOUT_INDEX = new URL("lib/binary-layout/index.ts", ROOT).href;
 function* walk(dir: URL): Generator<URL> {
   if (!fs.existsSync(dir)) return;
