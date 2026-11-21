@@ -5,6 +5,7 @@
 > user 11-21 定的（总账 1.327 到 1.329）：「留着老内核这条路 no」；现成的显示算法改写成读新格式列的新函数、老的当标准答案：「可以」；邻接「好，做呗。不用留内存吧」；「现在可以先sunset颜色」；「现在先把重写的接口定好」；放置「平舒服」；老的定义图库「确定没人用了删」。
 > 接口为什么长这样、每个决定的理由、没接的东西的账 = `20261121-render-seam-design.md`。老东西的清单 = `20261121-old-code-under-new-line.md`。
 > 写之前重读了老的那条线：`src/editor/pool-mesh.ts` 的面和边的记录、`src/scene/fan-normal.ts`、`src/mesh/edge-smooth.ts`、`src/mesh/mesh-view.ts`、`src/format/triangulate.ts`、`src/editor/profile-edges.ts` 里往面里走的方向；第四刀的 `src/workpiece-view/{display-mesh,stream}.ts`、`lib/expansion/index.ts`。
+> **11-21 会诊过**（六科，统筹一个人分科做，没有开子代理；总账 2.358）：照它改了七处——顶点的位置带一个原点；「哪些变了」的表加两行；放置的数组每次新开；线的面数和零长的角照老的写清；随机一百步加四种动作和写死的种子；点名要弄坏的几处；写明一次拉取里工件不变。
 > **这一刀只认这一页。**
 
 ## 〇、先读这八条
@@ -49,8 +50,9 @@ export interface SceneSource {
   changedSince(since: number): SceneDelta | null;
   /** 现在要画的几何 = 放置不是零个的那些。全部重拿时用。 */
   pools(): readonly PoolId[];
-  /** 一份几何的顶点数据。现算；交出去之后上游不留、不再碰。这个 asset 现在画不了 = null。 */
-  geometry(pool: PoolId): PoolGeometry | null;
+  /** 一份几何的顶点数据。现算；交出去之后上游不留、不再碰。这个 asset 现在画不了 = null。
+   *  origin = 引擎挑的一个原点（这份几何自己的坐标，米）：位置是在双精度里减掉它之后再变成单精度的。不给 = 几何自己的原点。 */
+  geometry(pool: PoolId, origin?: readonly [number, number, number]): PoolGeometry | null;
   /** 一份几何的全部放置。零个 = 这份几何不画了，引擎可以放掉。 */
   placements(pool: PoolId): PoolPlacements;
   /** 第 i 个放置是哪个物体：从根下来的部件 GUID。 */
@@ -64,7 +66,7 @@ export interface SceneDelta {
 }
 export interface AttrArray { readonly array: Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array; readonly size: number; readonly normalized?: boolean }
 export interface PoolGeometry {
-  /** 三角形，每个三个顶点，不共用顶点。属性按名字带，每顶点一格。这一刀有 position（3，米，asset 自己的坐标）和 normal（3）。 */
+  /** 三角形，每个三个顶点，不共用顶点。属性按名字带，每顶点一格。这一刀有 position（3，米，相对 origin）和 normal（3）。 */
   readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>> };
   /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
   readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];
@@ -73,7 +75,7 @@ export interface PoolGeometry {
 }
 export interface PoolPlacements {
   readonly count: number;
-  /** 世界矩阵，每个 12 个双精度（3×4 行优先）。先后 = 走法走到的先后。只在下一次问这个接口之前有效。 */
+  /** 世界矩阵，每个 12 个双精度（3×4 行优先）。先后 = 走法走到的先后。每次交回新开的数组。 */
   readonly matrices: Float64Array;
 }
 ```
@@ -89,12 +91,12 @@ export type DisplayResult =
   | { readonly kind: "drawn"; readonly geometry: PoolGeometry }
   | { readonly kind: "unreadable"; readonly detail: string };
 /** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给。 */
-export function displayGeometry(geo: Geometry, smoothDefault: Json | undefined): DisplayResult;
+export function displayGeometry(geo: Geometry, smoothDefault: Json | undefined, origin?: readonly [number, number, number]): DisplayResult;
 ```
 
 它只管自由建模这一种几何。是不是自由建模由调它的人照 `definition_type` 判，它不猜。
 
-**读什么。** 图元四种：`point`、`corner`、`face`、`edge`。必须有的列：`point.position`（宽 3，说明里的单位必须是 `1e-6 m`，算之前乘 1e-6 换成米）、`corner.point`、`face.corner_end`、`edge.point`（宽 2）。可以有的列：`face.material_slot`、`face.hide_poly`，边上的 `soft`、`smooth`、`sharp_edge`、`hide_edge`、`uv_seam`。标记的列是 `u8` 或者 `bool` 都认，不是零就算标着；可以没有值的列，没有值当没标。缺必须的列、单位不对、`smooth_default` 认不出：`unreadable`，说是哪一样。
+**读什么。** 图元四种：`point`、`corner`、`face`、`edge`。必须有的列：`point.position`（宽 3，说明里的单位必须是 `1e-6 m`，算之前乘 1e-6 换成米；法线、切三角、平滑都照没减原点的米算，只有交出去的位置和线的端点在最后一步减掉 `origin` 再变成单精度）、`corner.point`、`face.corner_end`、`edge.point`（宽 2）。可以有的列：`face.material_slot`、`face.hide_poly`，边上的 `soft`、`smooth`、`sharp_edge`、`hide_edge`、`uv_seam`。标记的列是 `u8` 或者 `bool` 都认，不是零就算标着；可以没有值的列，没有值当没标。缺必须的列、单位不对、`smooth_default` 认不出：`unreadable`，说是哪一样。
 
 **死行。** 死的面不出三角形，死的边不出线。活的面用到了死的角或者死的点、活的边用到了死的点：`unreadable`。
 
@@ -114,7 +116,7 @@ export function displayGeometry(geo: Geometry, smoothDefault: Json | undefined):
 
 **每个角的法线**（扇的规矩）。面 F 在点 v 上的那个角：
 1. 从 F 出发，在 v 这个点上往两边走：跨过一条挨着 v 的边到它另一边的面。只有这条边平滑、而且它恰好挨着另外一张面（不算 F 自己那张）才跨；否则这一边停。走到已经到过的面也停。每边最多走 256 步。
-2. 走到的每张面（连 F 自己），拿它的法向乘上它在 v 这个角的内角（三维里量的），加起来。
+2. 走到的每张面（连 F 自己），拿它的法向乘上它在 v 这个角的内角（三维里量的；挨着的边长是零的角当 0），加起来。
 3. 跨一条边时对朝向：两张面沿这条边走的方向相反 = 朝向一致，法向照原样加；方向相同 = 朝向相反，法向反过来加。一路跨下来的正负连乘。
 4. 一条边都没跨过：就是 F 的法向。加出来的长度小于 1e-12：也用 F 的法向。否则归一，再翻到和 F 的法向同一侧。
 
@@ -122,7 +124,7 @@ export function displayGeometry(geo: Geometry, smoothDefault: Json | undefined):
 - `a`、`b`：两个端点，照 `edge.point` 那一行的先后。
 - 挨着的面：环上有相邻两个角正好是这两个点的那些面。取面的行号最小的两张。
 - `w1`、`w2`：第一张、第二张面从这条边往面里走的方向 = σ ×（那张面的法向 × (b − a)），σ = 沿 a 到 b 走时面在左是 +1、在右是 −1。没有面 = 零。只有一张面 = `w2` 等于 `w1`。不归一。
-- `flag` = 挨着的面数（封顶 3），安静的再加 10。
+- `flag` = 挨着的面数（封顶 3；同一张面在这条边上出现两次算两次，照老的），安静的再加 10。
 - `seam` = `uv_seam` 标着是 1，否则 0。
 - 先后 = 边的行号。面用到、而边的表里没有的边：补在后面，当成什么都没标，先后照面的行号和角的先后。样本里有没有这种边，报告里写。
 
@@ -160,6 +162,8 @@ export class WorkpieceSceneSource implements SceneSource {
    | 一个 asset 自己写的 `transform`、`display`、`edit` | | 它，和它下面走得到的 |
    | 一个部件摆在哪、它盖的 `display`、`edit` | | 它摆的那个 asset，和下面走得到的 |
    | 「摆」多了或者少了一次（清单里引用的变动，`kind` 是 `place`）| 新出现在场景里的 | 被摆的那个 asset，和下面走得到的 |
+   | 一个定义的孩子的先后变了 | | 它下面走得到的（放置的先后是走法的先后，变了就要重拿）|
+   | 一个 asset 加进来、或者没了（清单的 `added`、`removed`；原来找不到、现在找到了也是这一种）| 它 | 它，和它下面走得到的 |
    | 层的眼睛 | | 全部 |
    | 别的（材质、贴图、层自己的 property，`material_slots`，名字）| | |
 
@@ -169,7 +173,8 @@ export class WorkpieceSceneSource implements SceneSource {
    - 工件的清单接不上（`changesSince` 是 null）：答 null。
    - 第 6 条开头那张表里空着的格，不许多答：改一个部件摆在哪，`geometry` 必须是空的；改一个点，`placements` 必须是空的。
 7. **留着的状态只许三样**：看到工件的第几号（连同开着的那一步上次碰过谁）；最近若干号各变了哪些（为了答 `changedSince`，留多少你定、报告里写）；层的眼睛的号。不许留：每个物体的任何东西、任何顶点数据、任何矩阵。
-8. `matrices` 可以是复用的那一条数组（接口里写了只在下一次问之前有效）。
+8. `matrices` 每次交回新开的数组，不复用（复用的那一条会跟着个数最多的那份几何涨，和第 7 条顶着）。
+9. 一次拉取（引擎从问 `changedSince` 到拿完这一批）中间工件不会变：都是同步的调用。
 
 指导意见：`placements(pool)` 的代价跟着「通到这份几何的路」走，不跟着整个场景；`changedSince` 的代价跟着这一段里变了的东西走。
 
@@ -189,7 +194,7 @@ export class SourceMirror {
 }
 ```
 
-放置是零个的几何，它从两张表里都拿掉。
+放置是零个的几何，它从两张表里都拿掉。`sync` 是一口气做完的同步调用，中间不让出去。
 
 ## 六、第五段：收尾
 
@@ -211,7 +216,7 @@ export class SourceMirror {
 8. **放置对老的提供者**：同一份老样本，老的提供者的放置（哪个定义、矩阵）和新的当成一袋比。
 9. **只走通到它的那几枝**：一个场景里一千个摆着别的东西的部件、一个摆着椅子的部件。自己写一个数走法回调次数的办法（比如包一层工件、数 `asset()` 被问了几次）：问椅子的放置时，被问到的 asset 的个数不跟着那一千个涨。做不到不改公开的面就数的话，这一条写没做、说卡在哪。
 10. **表里的每一行**：第四节第 6 条那张表，一行一条：做那个动作，`changedSince` 里该有的有；点了名不许多答的两格是空的。
-11. **随机一百步**（这道接口的另一半）：挪部件、藏、换层、加部件（摆已有的、摆新的）、删部件、改点、改默认平滑、改种类、撤销、重做、开着一步退回再跑、取消、关开层的眼睛。两个假引擎：甲每步 `sync`，乙每步 `lose` 再 `sync`。每步之后甲和乙逐份比：有哪些几何、每份的顶点数据逐位、每份的放置逐位。另有丙每七步才 `sync` 一次，来的那一步也和乙比。
+11. **随机一百步**（这道接口的另一半）：挪部件、藏、换层、加部件（摆已有的、摆新的）、删部件、改点、改默认平滑、改种类、撤销、重做、开着一步退回再跑、取消、关开层的眼睛、一步里改了又改回原值、改孩子的先后、摆一个还不在的 GUID 之后再把它加进来、被规矩拒了的一步。至少三个写死的种子，报告里写是哪三个。两个假引擎：甲每步 `sync`，乙每步 `lose` 再 `sync`。每步之后甲和乙逐份比：有哪些几何、每份的顶点数据逐位、每份的放置逐位。另有丙每七步才 `sync` 一次，来的那一步也和乙比。
 12. **说不清答 null**：隔得比留着的远，`changedSince` 是 null，不是一份不全的。`changedSince(0)` 是 null。
 13. **显卡丢了能重建**：`lose()` 之后 `sync`，和丢之前逐份一样。
 14. **上游的状态不跟着物体数涨**：同一把椅子摆一百处和摆一万处，各做同样的十步，上游对象里留着的东西（数组的总长度、表的项数）一样多。
@@ -219,6 +224,7 @@ export class SourceMirror {
 16. **不写工件**：开发时的检查开着跑上面全部；跑完，工件 `encode` 出来的字节和跑之前一样。
 17. **名单守卫**（第六节第 2 条）。
 18. 前五刀的测试照旧过（删掉的那几个除外，报告里列出来）。
+19. **原点**：一份几何有一个点在 1000 米外，旁边另一个点离它 1 微米。原点给在那附近：交回的两个位置分得开，差是 1 微米。不给原点：分不开。两句都写成断言（后一句是为了钉住为什么要有这个口）。法线不受原点影响。
 
 ## 八、前人，和我们故意不一样的地方
 
@@ -239,6 +245,7 @@ export class SourceMirror {
 - 老样本和真文件：几个自由建模的定义、多少面多少边，和老的那条线差几处；有差的写原因，原因要带「把它去掉之后对得上」的证据。
 - **和这一页不一样的地方**：全列，一条一行（这一页说 → 我做的 → 为什么）。
 - 第二段里现算的邻接是什么样的、开了多少临时的东西；没写 `smooth_default` 时老的默认是什么。
+- 第三段你至少弄坏这三处、各自红了哪条：去掉第四节第 6 条表里任意一行的回答；去掉「上一次被问时这一步碰过的」；孩子的先后变了不答。
 - 第三段留着的状态一样一样列；`changedSince` 留了多少号；哪些动作你多答了、多答到什么程度。
 - 名单守卫里最后有哪几行。老的定义图库删了没有、最后在的提交。
 - 两句话顶着、或者别扭的地方。这一页没写到、照什么读法做的。

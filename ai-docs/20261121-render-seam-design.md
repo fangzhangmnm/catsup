@@ -69,7 +69,8 @@ export interface SceneSource {
   pools(): readonly Guid[];
 
   /** 一份几何的顶点数据。现算；交出去之后上游不留，引擎传上显卡之后也不留。这个 asset 现在不画（没有几何、不认得的种类、读不懂）= null。 */
-  geometry(pool: Guid): PoolGeometry | null;
+  /** origin = 引擎挑的一个原点（这份几何自己的坐标，米）；位置是在双精度里减掉它再变成单精度的；不给 = 几何自己的原点。（11-21 加，见第十四节的普查。）*/
+  geometry(pool: Guid, origin?: readonly [number, number, number]): PoolGeometry | null;
 
   /** 一份几何的全部放置。零个 = 这份几何不画了，引擎可以把它放掉。 */
   placements(pool: Guid): PoolPlacements;
