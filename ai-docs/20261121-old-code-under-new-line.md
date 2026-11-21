@@ -38,6 +38,8 @@
 | 老的定义图库（`lib/definition-graph`，4003 行） | 跑起来时没有人用；只有 15 个测试文件在用 | 删，连同只测它的测试；删之前再确认一次跑起来时没人 import；不另开博物馆，要查从 git 历史取，删的时候在这里记下它最后在的那个提交【user 11-21：确定没人用了删】 | 第六刀收尾 |
 | 老的 app（`src/` 其余，含两个老内核、老的展开、老的提供者） | 定格当参考本（11-16 的计划） | 一集一集换到新底座上 | 接到界面那一集、两个建模内核那两集 |
 
+**2026-11-21 第六刀第五段删了（Claude Opus 5.5，Catsup小弟）**：`lib/definition-graph`（13 个文件）连同只测它的 6 个测试文件（`test/definition-graph-{guard,expand,sync,actions,world,take}.test.ts`）和测试工具 `test/definition-graph/{compare,naive}.ts`。删之前查过：lib / src / tools 的非测试文件里提到它的只剩注释（`lib/file-format/paths.ts`、`file-index.ts`、`frozen-index.ts`、`head.ts`、`lib/undo-tables/table.ts`、`lib/binary-layout/zip.ts`、`lib/expansion/placement.ts`、`src/config.ts`），没有 import；没有混着测它的测试文件。**它最后的样子 = 提交 3612054f**（2026-11-20，第四刀第三段把 placement.ts 搬到 lib/expansion 那一次）：要看就 `git show 3612054f:lib/definition-graph/<文件>`。
+
 ## 四、守着它不往回长（提议）
 
 一条测试：列出新的线允许 import 的老文件名单。**只许减不许增**；每退一样删一行，名单空了这条测试就是「新的线不踩老东西」。第六刀里做。

@@ -297,22 +297,15 @@ import "./file-format-embed.test.ts";   // 数据层 lib/file-format：包里的
 import "./file-format-index.test.ts";   // 数据层 lib/file-format 的三问：两条路（能改 / 只读）同一份字节逐行答得一样（第 3 集刀 2 第 ② 段，2026-11-18 Opus）
 import "./binary-layout.test.ts";   // 数据层 lib/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）
 import "./binary-layout-zip64.test.ts";   // 数据层 lib/binary-layout 的 zip64（常驻，一秒以内）：大数编解码、调小门槛的一组 + 默认门槛、同样内容同样字节、读的一头该拒的都拒、名字像定位记录、从本地头走（施工单第三十七节，2026-11-18 Opus；七万条目 / 真过 4 GB 是一次性验收、不在套里）
-import "./definition-graph-guard.test.ts";   // lib/definition-graph 的边界：只 import 数据层的三个 index、不碰 src / 包 / DOM、不读几何字节、「visible」只在层的开关里（第 3 集刀 2 第 2 段，2026-11-18 Opus）
-import "./definition-graph-expand.test.ts";   // lib/definition-graph 整份展开：和笨办法按路径对拍、层传、上限、句柄、占位、绕圈（9.12 第 2 段，2026-11-18 Opus）
-import "./definition-graph-sync.test.ts";   // lib/definition-graph 增量：收单子、sync() 交回按行比的差、compact、一步开着时拉单子；随机和笨办法 / 整份重开对拍（9.12 第 3 段，2026-11-18 Opus）
-import "./definition-graph-actions.test.ts";   // lib/definition-graph 一份文件里的动作和属性的读法：每个动作一条通、一条拒（什么都没写）；随机动作带撤销重做和笨办法对拍（第 3 集第四十一节第 1 刀，2026-11-19 Opus）
 import "./workpiece.test.ts";    // 刀一之二（工件收干净，连同 embedded workpieces）：五个 WorkpieceComponent + 进门 / 存盘 + 嵌着的工件，定义第五稿第三、四节（2026-11-20 Opus）
 import "./workpiece-knife2.test.ts";   // 第二刀（上报和听、部件、依赖图）：施工单 ai-docs/20261120-knife2-workorder.md 第八节（2026-11-20 Opus）
 import "./workpiece-convert.test.ts";   // 第四刀第二段（老样本转成工件）：施工单 ai-docs/20261120-knife4-run-through-workorder.md 第七节第 2 条（2026-11-20 Opus）
 import "./expansion.test.ts";   // 第四刀第三段（走法 lib/expansion）：施工单 ai-docs/20261120-knife4-run-through-workorder.md 第七节第 3、5–11、15 条（2026-11-20 Opus）
-import "./workpiece-view.test.ts";   // 第四刀第四段（显示用的网格 src/workpiece-view/display-mesh.ts）：施工单第七节第 4、12 条（2026-11-20 Opus）
 import "./workpiece-knife5.test.ts";   // 第五刀（数据收口）：施工单 ai-docs/20261121-knife5-data-closeout-workorder.md 第六节（2026-11-21 Opus）
 import "./workpiece-display.test.ts";   // 第六刀第二段（显示几何 src/workpiece-view/display-geometry.ts）：施工单 ai-docs/20261121-knife6-display-rewrite-workorder.md 第七节第 1–5、19 条（2026-11-21 Opus）
 import "./workpiece-scene-source.test.ts";   // 第六刀第三段（上游那一头 src/workpiece-view/scene-source.ts）：施工单第七节第 6–10、12、14–16、20、21 条（2026-11-21 Opus）
 import "./workpiece-mirror.test.ts";   // 第六刀第四段（对账用的假引擎 src/workpiece-view/mirror.ts）：施工单第七节第 11、13 条（2026-11-21 Opus）
-import "./workpiece-stream.test.ts";   // 第四刀第五段（喂渲染的那一头 src/workpiece-view/stream.ts）：施工单第七节第 13、14 条（2026-11-20 Opus）
-import "./definition-graph-world.test.ts";   // lib/definition-graph 世界：地址、判项目、同一份只读一次、三种状态、转手、绕回来算断、跨文件展开、根和能改的分开（第 3 集第四十一节第 2 刀，2026-11-19 Opus）
-import "./definition-graph-take.test.ts";   // lib/definition-graph 拿进来：默认拿法、按来历认同一份、嵌入切片展得开、撤销重做对拍、更新、重新指定、帮我找、谁在用它（第 3 集第四十一节第 3 刀，2026-11-19 Opus）
+import "./workpiece-view-imports-guard.test.ts";   // 第六刀第五段：工件、展开、显示三个文件夹往外 import 的名单（写死、行数只许降）：施工单第七节第 17 条（2026-11-21 Opus）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。
 
