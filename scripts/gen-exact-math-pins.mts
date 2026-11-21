@@ -99,6 +99,11 @@ out.hypot = hyp;
   const xs = [...SP, next(1, 1), 1 + 2 ** -40, 1.5, 2, next(2, 1), 3, 10, 2 ** 28, next(2 ** 28, 1), 1e10, 1e300, Number.MAX_VALUE, 0.9999, next(1, -1), -2, 0.5]; for (let k = 0; k < 150; k++) xs.push(g(q, k));
   out.acosh = xs.map((x) => [bits(x), bits(EM.acosh(x))]);
 }
+{ // 第六刀之四：atanh（自己的随机数序列，不挤动别人）
+  let w = 40010; const q = () => ((w = (w * 1103515245 + 12345) >>> 0) / 2 ** 32); const g = (q, k) => (k % 3 === 0 ? (q() * 2 - 1) * 10 ** (Math.floor(q() * 20) - 20) : k % 3 === 1 ? q() * 2 - 1 : (q() < 0.5 ? -1 : 1) * (1 - q() * 10 ** (Math.floor(q() * 15) - 16)));
+  const xs = [...SP, 2 ** -28, next(2 ** -28, -1), 0.25, 0.4999, 0.5, next(0.5, -1), 0.9, 0.99, next(1, -1), next(-1, 1), -0.5, 1e-20, 1.0000001, -1.5, 1e-310, 0.3]; for (let k = 0; k < 150; k++) xs.push(g(q, k));
+  out.atanh = xs.map((x) => [bits(x), bits(EM.atanh(x))]);
+}
 // 已经钉过的函数原样留着，只给新函数加：所有函数共用一个随机数序列，前面加了函数会挤动后面的随机输入（弥补刀第三段查出 atan2 被这样重写过一次）。
 // 有意改了某个函数的算法、要重钉它：带 --repin=<函数名>。
 const PATH = "test/fixtures/exact-math/pins.json";

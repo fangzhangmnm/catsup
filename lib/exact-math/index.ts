@@ -638,3 +638,16 @@ export function acosh(x: number): number {
   const t = x - 1;
   return log1p(t + Math.sqrt(2.0 * t + t * t));
 }
+
+// —— atanh（第六刀之四）：fdlibm 5.3 e_atanh.c 改写（V8 的 ieee754.cc 同一份）。误差界：fdlibm 没写；按 log1p < 1 ulp 再乘 0.5 算 < 2 ulp，实测见施工记录。
+export function atanh(x: number): number {
+  const hx = hi(x), lx = lo(x), ix = hx & 0x7fffffff;
+  if ((ix | (lx !== 0 ? 1 : 0)) > 0x3ff00000) return (x - x) / (x - x);   // |x| > 1
+  if (ix === 0x3ff00000) return x / 0;
+  if (ix < 0x3e300000) return x;   // |x| < 2^-28
+  x = fromHiLo(ix, lx);   // x ← |x|
+  let t: number;
+  if (ix < 0x3fe00000) { t = x + x; t = 0.5 * log1p(t + t * x / (1 - x)); }
+  else t = 0.5 * log1p((x + x) / (1 - x));
+  return hx >= 0 ? t : -t;
+}
