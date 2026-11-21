@@ -1,6 +1,6 @@
 // scripts/gen-exact-math-pins.mts —— 生成 test/fixtures/exact-math/pins.json（弥补刀第三段第 18 条：钉住每个做了的函数的输入、结果的二进制位）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。先过第 17 条（和原生比、差不超过一个最小刻度）再跑这个；只在有意改算法时重跑，并在施工记录里写为什么。
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import * as EM from "../lib/exact-math/index.ts";
 const b = new Float64Array(1), u = new BigUint64Array(b.buffer);
 const bits = (x: number): string => { b[0] = x; return u[0].toString(16).padStart(16, "0"); };
@@ -19,11 +19,22 @@ const ain: number[] = [0, -0, 5e-324, -5e-324, 1e-300, 2 ** -27, next(2 ** -27, 
 for (let k = 0; k < 200; k++) ain.push(k % 2 ? r() * 2 - 1 : (1 - r() * 0.05) * (k % 4 ? 1 : -1));
 out.asin = ain.map((x) => [bits(x), bits(EM.asin(x))]);
 out.acos = [...ain, 1e-17, -1e-17, 2 ** -57].map((x) => [bits(x), bits(EM.acos(x))]);
+// atan：分段的边两侧 + 很小 / 很大 / 特殊值 + 写死种子的随机
+const tin: number[] = [0, -0, 5e-324, 2 ** -29, next(2 ** -29, -1), 1e-8, 0.4375, next(0.4375, -1), 0.6875, next(0.6875, -1), 1, -1, 1.1875, next(1.1875, -1), 2.4375, next(2.4375, -1), 10, -10, 2 ** 66, next(2 ** 66, -1), 1e300, -1e300, Infinity, -Infinity, NaN];
+for (let k = 0; k < 200; k++) tin.push(k % 2 ? (r() * 2 - 1) * 3 : (r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20));
+out.atan = tin.map((x) => [bits(x), bits(EM.atan(x))]);
 // atan2：两个输入 [y, x, 结果]。特殊值两两配 + 象限边上 + 写死种子的随机
 const SP = [0, -0, 5e-324, -5e-324, 1e-300, -1e-300, 1, -1, 2, -2, 1e300, -1e300, Infinity, -Infinity, NaN, 0.5, -0.5];
 const pairs: [number, number][] = [];
 for (const y of SP) for (const x of SP) pairs.push([y, x]);
 for (let k = 0; k < 120; k++) pairs.push([(r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20), (r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20)]);
 out.atan2 = pairs.map(([y, x]) => [bits(y), bits(x), bits(EM.atan2(y, x))]);
-writeFileSync("test/fixtures/exact-math/pins.json", JSON.stringify({ about: "弥补刀第三段第 18 条：输入、结果的二进制位（十六进制，大端写法）。由 scripts/gen-exact-math-pins.mts 生成；有意改算法才重生成。", pins: out }, null, 1) + "\n");
-console.log(Object.keys(out).map((n) => `${n} ${out[n].length}`).join(", "));
+// 已经钉过的函数原样留着，只给新函数加：所有函数共用一个随机数序列，前面加了函数会挤动后面的随机输入（弥补刀第三段查出 atan2 被这样重写过一次）。
+// 有意改了某个函数的算法、要重钉它：带 --repin=<函数名>。
+const PATH = "test/fixtures/exact-math/pins.json";
+const repin = new Set(process.argv.filter((a) => a.startsWith("--repin=")).map((a) => a.slice(8)));
+const kept: Record<string, string[][]> = existsSync(PATH) ? JSON.parse(readFileSync(PATH, "utf8")).pins : {};
+const pins: Record<string, string[][]> = {};
+for (const k of Object.keys(out)) pins[k] = k in kept && !repin.has(k) ? kept[k] : out[k];
+writeFileSync(PATH, JSON.stringify({ about: "弥补刀第三段第 18 条：输入、结果的二进制位（十六进制，大端写法）。由 scripts/gen-exact-math-pins.mts 生成；已钉的不重写，有意改算法才用 --repin 重钉。", pins }, null, 1) + "\n");
+console.log(Object.keys(pins).map((n) => `${n} ${pins[n].length}${n in kept && !repin.has(n) ? "（留着）" : "（新钉）"}`).join(", "));

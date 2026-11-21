@@ -1,7 +1,7 @@
 // lib/exact-math/index.ts —— 弥补刀第三段：处处一样的数学小库（施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第四节）。不 import 任何东西。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。
 // 只用加减乘除、Math.sqrt / abs / floor / trunc、比较、位运算、Float64Array / Uint32Array 拆位、写死的常数（守卫 test/exact-math.test.ts 第 19 条）。
-// 这一刀做到 sin、cos、atan2、asin、acos；施工单列的其余函数（atan、tan、exp、log、pow、hypot）没做，不导出（atan 在库里给 atan2 用，轮到它之前不导出）。
+// 这一刀做到 sin、cos、atan2、asin、acos、atan；施工单列的其余函数（tan、exp、log、pow、hypot）没做，不导出。
 //
 // sin / cos / atan2 的算法和常数照 Sun 的 fdlibm 5.3（k_sin.c、k_cos.c、s_sin.c、s_cos.c、e_rem_pio2.c 的中等大小那一支、s_atan.c、e_atan2.c、e_asin.c、e_acos.c），改写成 TypeScript。原版权声明：
 //
@@ -114,7 +114,7 @@ const atanlo = [2.26987774529616870924e-17, 3.06161699786838301793e-17, 1.390331
 const aT = [3.33333333333329318027e-01, -1.99999999998764832476e-01, 1.42857142725034663711e-01, -1.11111104054623557880e-01,
   9.09088713343650656196e-02, -7.69187620504482999495e-02, 6.66107313738753120669e-02, -5.83357013379057348645e-02,
   4.97687799461593236017e-02, -3.65315727442169155270e-02, 1.62858201153657823623e-02];
-/** 给 atan2 用（轮到 atan 之前不导出）。 */
+/** atan 本体（atan2 也用它）。 */
 function atanImpl(x: number): number {
   const hx = hi(x), ix = hx & 0x7fffffff;
   let id: number;
@@ -230,3 +230,5 @@ export function acos(x: number): number {
   const q = 1 + z * (qS1 + z * (qS2 + z * (qS3 + z * qS4)));
   return 2 * (df + ((p / q) * s + c));
 }
+
+export function atan(x: number): number { return atanImpl(x); }
