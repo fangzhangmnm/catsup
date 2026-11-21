@@ -1,7 +1,7 @@
 # 第六刀施工单：显示重写（读列的显示几何、交给引擎的那道接口的上游一半、只补动过的、新的线不再踩老东西）
 
-> created 2026-11-21 by Claude Fable 5.2（Catsup统筹）· as-of 分支 foundation-1 提交 dd473a63（第五刀在做，代码还是 05a57193）
-> **状态：草稿，没有发。第五刀停了、统筹读完、user 说开才发。** 第五刀做出来的样子如果和这一页假设的不一样，发之前照它改。
+> created 2026-11-21 by Claude Fable 5.2（Catsup统筹）· as-of 分支 foundation-1 提交 4b9b4470（第五刀做完之后；代码 = bb988658）
+> **状态：正式，11-21 发了。** user：「没问题就开始做了，45-55min」（总账 1.342）。发之前照第五刀做出来的样子核过（号和清单的四个口、`definition_type`、标记的列是 `bool`、`parseTransform` 都和这一页假设的一样）。
 > user 11-21 定的（总账 1.327 到 1.329）：「留着老内核这条路 no」；现成的显示算法改写成读新格式列的新函数、老的当标准答案：「可以」；邻接「好，做呗。不用留内存吧」；「现在可以先sunset颜色」；「现在先把重写的接口定好」；放置「平舒服」；老的定义图库「确定没人用了删」。
 > 接口为什么长这样、每个决定的理由、没接的东西的账 = `20261121-render-seam-design.md`。老东西的清单 = `20261121-old-code-under-new-line.md`。
 > 写之前重读了老的那条线：`src/editor/pool-mesh.ts` 的面和边的记录、`src/scene/fan-normal.ts`、`src/mesh/edge-smooth.ts`、`src/mesh/mesh-view.ts`、`src/format/triangulate.ts`、`src/editor/profile-edges.ts` 里往面里走的方向；第四刀的 `src/workpiece-view/{display-mesh,stream}.ts`、`lib/expansion/index.ts`。
@@ -10,7 +10,7 @@
 
 ## 〇、先读这八条
 
-1. **限时六十分钟**【统筹提的，开刀时 user 定】。做完就停，照实报。
+1. **限时五十五分钟，五十五分钟必须停。**【user 定的：45 到 55 分钟】做完就停，照实报。
 2. **分五段，按先后做。每一段类型检查干净、点名的测试绿了才提交。** 到时间了在段的边界停。
 3. **新的线跑起来时不许再 import 老东西。** 做完之后 `src/workpiece-view` 里不是测试的文件，能 import 的只有：`lib/workpiece` 和 `lib/expansion` 的出口、第一段新写的接口文件、第二段点名的纯数学。**测试里**可以 import 老的那条线，拿它当标准答案。
 4. **老的显示算法是标准答案，不是要搬的代码。** 面和边的记录、扇内法线、平滑判定：照下面写的结果重写成读列的函数，不 import、不照抄结构。切三角是纯数学，不重写，见第二段。
