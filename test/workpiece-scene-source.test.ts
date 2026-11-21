@@ -189,7 +189,7 @@ describe("第六刀第三段：上游的那一头（第七节第 6–10、12、1
   });
 
   it("第 12 条：隔太久 = null；changedSince(0) = null；没变 = 两个空的", () => {
-    const wp = scene(), src = new WorkpieceSceneSource(wp, R);
+    const wp = scene(), src = new WorkpieceSceneSource(wp, R, undefined, { logBytes: 4000 });   // 弥补刀第四段：留着的号按字节预算（原来靠固定 256 个）；预算设小才「隔太久」
     eq(src.changedSince(0), null);
     const r0 = src.revision;
     eq(JSON.stringify(src.changedSince(r0)), JSON.stringify({ geometry: [], placements: [] }));

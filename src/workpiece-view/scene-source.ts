@@ -1,14 +1,15 @@
 // src/workpiece-view/scene-source.ts —— 第六刀第三段：上游的那一头（工件 → 引擎来拉的接口）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀）。规矩照 ai-docs/20261121-knife6-display-rewrite-workorder.md 第四节。
 // 只 import 工件、展开的导出、接口文件和第二段的显示几何。不留每个物体的任何东西、不留顶点、不留矩阵：
-// 留着的只有三样——①看到工件的第几号（changeSeq、openSeq），连同开着的那一步上次被问时碰过谁；②最近 LOG 个号各变了哪些；③层的眼睛的号（眼睛变一次 = 一个号，记在 ②里）。
+// 留着的只有三样——①看到工件的第几号（changeSeq、openSeq），连同开着的那一步上次被问时碰过谁；②最近的号各变了哪些（按字节预算留，弥补刀第四段）；③层的眼睛的号（眼睛变一次 = 一个号，记在 ②里）。
 import type { Changes, Guid, Workpiece } from "../../lib/workpiece/index.ts";
 import { walk, type Answer, type ExpandedObject } from "../../lib/expansion/index.ts";
 import type { PoolGeometry, PoolId, PoolPlacements, SceneDelta, SceneSource } from "../minccino/contract/scene-source.ts";
 import { displayGeometry } from "./display-geometry.ts";
 
-/** changedSince 能答多远：最近这么多个号。再早 = null（引擎全部重拿）。 */
-const LOG = 256;
+/** changedSince 能答多远：留着的号按字节预算（弥补刀第四段，缺省 1 兆【统筹定】）。估法 = 每个 GUID 64 字节，每个号本身另算 64（空的号也占地方）。最新的一个号总留着。再早 = null（引擎全部重拿）。 */
+const LOG_BYTES = 1024 * 1024;
+const entryBytes = (geometry: Set<Guid>, placements: Set<Guid>): number => 64 * (1 + geometry.size + placements.size);
 
 interface Entry { readonly rev: number; readonly geometry: Set<Guid>; readonly placements: Set<Guid>; readonly all: boolean; readonly unknown: boolean }
 interface Touch { readonly geometry: Set<Guid>; readonly placements: Set<Guid> }
@@ -21,10 +22,16 @@ export class WorkpieceSceneSource implements SceneSource {
   #lastOpen: Touch = { geometry: new Set(), placements: new Set() };
   #rev = 1;
   #log: Entry[] = [];
+  #logSize: number[] = [];
+  #logTotal = 0;
+  readonly #logBytes: number;
   #skipped = { missing: 0, notMesh: 0, unreadable: 0 };
 
-  /** eye = 这一层开着吗；null = 物体没有层。不给 = 都开着。 */
-  constructor(wp: Workpiece, root: Guid, eye?: (layer: Guid | null) => boolean) {
+  /** eye = 这一层开着吗；null = 物体没有层。不给 = 都开着。logBytes = 留着的号的字节预算（缺省 1 兆）。 */
+  constructor(wp: Workpiece, root: Guid, eye?: (layer: Guid | null) => boolean, opts?: { logBytes?: number }) {
+    const lb = opts?.logBytes ?? LOG_BYTES;
+    if (!(lb > 0)) throw new Error(`WorkpieceSceneSource: logBytes must be > 0, got ${lb}`);
+    this.#logBytes = lb;
     this.#wp = wp; this.#root = root; this.#eye = eye ?? (() => true);
     this.#seq = wp.changeSeq; this.#oseq = wp.openSeq;
     if (this.#oseq) this.#lastOpen = this.#touch(wp.openChanges());
@@ -148,7 +155,9 @@ export class WorkpieceSceneSource implements SceneSource {
   #push(geometry: Set<Guid>, placements: Set<Guid>, all: boolean, unknown: boolean): void {
     this.#rev++;
     this.#log.push({ rev: this.#rev, geometry, placements, all, unknown });
-    if (this.#log.length > LOG) this.#log.shift();
+    const b = entryBytes(geometry, placements);
+    this.#logSize.push(b); this.#logTotal += b;
+    while (this.#logTotal > this.#logBytes && this.#log.length > 1) { this.#log.shift(); this.#logTotal -= this.#logSize.shift()!; }
   }
   /** 工件的号变了没有；变了 = 算出这一号变了哪些，记一号。 */
   #sync(): void {
@@ -187,12 +196,12 @@ export class WorkpieceSceneSource implements SceneSource {
         else if (name === "definition_type") { g.add(x); self(x); }
         else if (name === "transform" || name === "display" || name === "edit") self(x);
       }
-      if (a.parts) this.#below(x, p);   // 孩子的先后（或者多了少了）：放置的先后是走法的先后
+      if (a.partsOrder) this.#below(x, p);   // 孩子的名单变了（先后、多了少了）：放置的先后是走法的先后。只挪了格子的不在这里答（弥补刀第四段）：c.parts 那一段只答它摆的那一份
     }
     if (c.parts) {
       const P = this.#wp.parts;
       for (const list of [c.parts.rows, c.parts.added]) for (let i = 0; i < list.length; i++) { const r = list[i]; if (P.alive(r)) self(P.of(r)); }
     }
-    for (const d of c.refs) if (d.kind === "place") { g.add(d.to); self(d.to); }
+    for (const d of c.refs) if (d.kind === "place") self(d.to);   // 「摆」多了少了一次：只答放置（弥补刀第四段）；引擎手上没有顶点的自己拿
   }
 }

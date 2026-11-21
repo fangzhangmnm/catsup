@@ -8,7 +8,8 @@ export type PoolId = string;   // 一份几何 = 一个 asset 的 GUID
 export interface SceneSource {
   /** 场景的版本号（现在是第几号）。内容每变一次加；一步开着时每记一次变动也加；层的眼睛变了也加。没变 = 引擎这一帧什么都不问。从 1 起。 */
   readonly revision: number;
-  /** 第 since 号之后变了什么。since 等于 revision = 两个空的。说不清（隔太久、since 是 0）= null，引擎全部重拿。 */
+  /** 第 since 号之后变了什么。since 等于 revision = 两个空的。说不清（隔太久、since 是 0）= null，引擎全部重拿。
+   *  放置从零个变成有、引擎手上没有这份顶点的，引擎自己拿；上游不为这个答 geometry。 */
   changedSince(since: number): SceneDelta | null;
   /** 现在要画的几何 = 放置不是零个的那些。全部重拿时用。 */
   pools(): readonly PoolId[];
