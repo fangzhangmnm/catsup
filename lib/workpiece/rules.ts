@@ -123,36 +123,26 @@ const typeContent: Rule = {
 const noPlaceLoop: Rule = {
   name: "place-loop", level: "edit",
   check(view, scope) {
-    const out: RuleProblem[] = [];
-    const places = (g: Guid): Guid[] => view.refs.from(g).filter((e) => e.kind === "place").map((e) => e.to);
-    const bad = (g: Guid) => out.push({ rule: "place-loop", guid: g, detail: `${g} places itself, directly or around a loop`, reach: "many" });
+    // 第四刀第二节：两种时候合起来只走一遍。出发点 = 新来的整批（打开文件时是全部）+ 已有的 asset 这一步新长出 place 的（清单里 place、delta > 0、现在的次数 = delta）。
+    // 一次带颜色的深度优先：白 → 灰（在走的这条路上）→ 黑（走完了）；碰到灰的 = 圈，报那个灰的（它在圈上），一个 asset 至多报一次。图上每个 asset、每条边至多看一次；清单只过一遍。
+    // edited by Claude Opus 5.5（Catsup小弟，第四刀）2026-11-20
+    const out: RuleProblem[] = [], reported = new Set<Guid>();
+    const places = (g: Guid): Guid[] => { const r: Guid[] = []; for (const e of view.refs.from(g)) if (e.kind === "place") r.push(e.to); return r; };
+    const bad = (g: Guid) => { if (reported.has(g)) return; reported.add(g); out.push({ rule: "place-loop", guid: g, detail: `${g} places itself, directly or around a loop`, reach: "many" }); };
+    const roots: Guid[] = [...scope.fresh];
     if (scope.edited) {
-      // 第三刀之二第二节第 4 条：只看 place、delta 大于零、而且是新出现的（现在的次数 = delta，这一步之前一次都没有）；按出发点分
-      const fresh = new Map<Guid, Guid[]>();
+      const grown = new Map<Guid, Map<Guid, number>>();   // 出发点 → (指着谁 → 这一步加了几次)
       for (const e of scope.edited.refs) {
         if (e.kind !== "place" || e.delta <= 0) continue;
-        let l = fresh.get(e.from); if (!l) fresh.set(e.from, (l = []));
-        l.push(e.to);
+        let m = grown.get(e.from); if (!m) grown.set(e.from, (m = new Map()));
+        m.set(e.to, e.delta);
       }
-      for (const [from, tos] of fresh) {
-        const now = new Map<Guid, number>();
-        for (const x of view.refs.from(from)) if (x.kind === "place") now.set(x.to, x.count);
-        const delta = new Map<Guid, number>();
-        for (const e of scope.edited.refs) if (e.from === from && e.kind === "place" && e.delta > 0) delta.set(e.to, e.delta);
-        // 一个出发点的全部新边一起走一遍，共用走过的；走得回出发点 = 圈，只报一次
-        const todo = tos.filter((t) => now.get(t) === delta.get(t)), seen = new Set<Guid>();
-        while (todo.length) {
-          const x = todo.pop()!;
-          if (x === from) { bad(from); break; }
-          if (seen.has(x)) continue;
-          seen.add(x); todo.push(...places(x));
-        }
+      for (const [from, m] of grown) {
+        for (const x of view.refs.from(from)) if (x.kind === "place" && m.get(x.to) === x.count) { roots.push(from); break; }
       }
-      return out;
     }
-    // 整张图走一遍：白 → 灰（在走的这条路上）→ 黑（走完了）；碰到灰的 = 圈
     const color = new Map<Guid, 1 | 2>();
-    for (const root of scope.fresh) {
+    for (const root of roots) {
       if (color.has(root)) continue;
       const stack: [Guid, Guid[], number][] = [[root, places(root), 0]];
       color.set(root, 1);

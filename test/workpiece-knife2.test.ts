@@ -1043,4 +1043,32 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     wp.undo(); wp.undo(); wp.undo();
     assert(wp.asset(G.椅子)!.property("价格") === P, "undo brings the same object back");
   });
+  // 第四刀第七节第 1 条（Claude Opus 5.5，2026-11-20）：查圈分两种时候之后加的三条。
+  it("第四刀 1 查圈：一百个新定义各摆着东西不拒；带进来的一批里有圈拒；已有的甲新摆新来的乙、乙摆着甲拒", () => {
+    const wp = openEx();
+    const N = (i: number) => `00000000-0000-4000-8000-0000000${(0x10000 + i).toString(16).padStart(5, "0")}`;
+    edit(wp, "hundred", (s) => {
+      for (let i = 0; i < 100; i++) s.addAsset("definitions", N(i), {});
+      for (let i = 0; i < 100; i++) { s.addPart(N(i), { guid: N(1000 + i), of: G.椅子 }); if (i) s.addPart(N(i), { guid: N(2000 + i), of: N(i - 1) }); }
+    });
+    {
+      const s = wp.begin({ name: "batch with a loop" });
+      for (let i = 0; i < 5; i++) s.addAsset("definitions", N(300 + i), {});
+      for (let i = 0; i < 5; i++) s.addPart(N(300 + i), { guid: N(3100 + i), of: N(300 + ((i + 1) % 5)) });
+      const ps = problemsOf(wp, s).filter((p) => p.rule === "place-loop");
+      eq(ps.length, 1, "one loop, reported once");
+      assert([0, 1, 2, 3, 4].map((i) => N(300 + i)).includes(ps[0].guid), "the reported one is on the loop");
+      s.cancel();
+    }
+    {
+      const s = wp.begin({ name: "old places new, new places old" });
+      s.addAsset("definitions", N(400), {});
+      s.addPart(N(400), { guid: N(4100), of: G.房子 });
+      s.addPart(G.房子, { guid: N(4101), of: N(400) });
+      const ps = problemsOf(wp, s).filter((p) => p.rule === "place-loop");
+      eq(ps.length, 1, "refused once");
+      assert([N(400), G.房子].includes(ps[0].guid), "on the loop");
+      s.cancel();
+    }
+  });
 });
