@@ -242,7 +242,8 @@ const T = [3.33333333333334091986e-01, 1.33333333333201242699e-01, 5.39682539762
   2.59073051863633712884e-05];
 const pio4 = 7.85398163397448278999e-01, pio4lo = 3.06161699786838301793e-17;
 function lo(x: number): number { F[0] = x; return U[LO] | 0; }
-function noLow(x: number): number { return fromHiLo(hi(x), 0); }
+/** 低 32 位清零（= fromHiLo(hi(x), 0)：高位原样写回那一步省掉）。不调别的函数，体量小，pow 里六处都嵌得进去（第六刀之五第四段）。 */
+function noLow(x: number): number { F[0] = x; U[LO] = 0; return F[0]; }
 function kTan(x: number, y: number, iy: number): number {
   const hx = hi(x), ix = hx & 0x7fffffff;
   let z: number, r: number, v: number, w: number, s: number;
