@@ -199,3 +199,57 @@ export function walkAll(wp: Workpiece, root: Guid): { path: Guid[]; part: number
 ## 施工记录
 
 （施工的会话写在下面。）
+
+> 2026-11-20 20:05 Claude Opus 5.5（Catsup小弟，第四刀）。五段都做完，停在第五段末。
+
+**提交**：第一段 `0cbca954`（查圈合成一遍）· 第二段 `4a23ce43`（转换工具 → 工件；删 to-assets / run-assets）· 第三段 `3612054f`（走法 `lib/expansion`，placement.ts 搬过来）· 第四段 `d9d91e80`（`src/workpiece-view/display-mesh.ts`）· 第五段 `abf66161`（`src/workpiece-view/stream.ts`；同一提交把 display-mesh 拆出 `displayView`）。没合没推，没升版本号。
+
+**第七节**：1–15 条全过。
+- 1 在 `test/workpiece-knife2.test.ts`；2 在 `test/workpiece-convert.test.ts`；3、5–11、15 在 `test/expansion.test.ts`；4、12 在 `test/workpiece-view.test.ts`；13、14 在 `test/workpiece-stream.test.ts`。
+- 老样本 = `test/fixtures/format/` 的 `v1`（3 份，全过）和最新那一个文件夹 `v3.5.0-4.2.0-8.0.0-…`（26 份过 12）。转不过来的 14 份：compassed、cylinder、drawFramed、folded、grouped、guided、hidden、meshed、painted、referenced、sharedTextures、sided、tiledPaint、twoSided（名单写死在 workpiece-convert.test）。3、4、12、13、14 只比转过来的 15 份。
+- 12：冻样本里 5 个自由建模定义、60 面、60 边，0 差。冻样本里没有按角度平滑、没材质的面、裸线三样，另搭了一份手搭的补上。
+- 13：老的 `EditorStreamProvider` 无头建得起来（`sceneFromDocument` → `new WorldView(scene, ROOT_CONTEXT)` → `setWorld` → `pull`）。15 份里比了 5 份几何、5 个放置、120 个三角形，0 差。块的分组键两边各起各的名，不比；三角形当一袋比（位置逐位）。
+- 弄坏：第一段 2 处 2 红；第三段 7 处全红（其中一处先卡死再红、一处只卡死，靠 timeout 截住）；第四段 7 处 7 红；第五段 5 处 5 红。
+
+**真文件那一批**（cloud-20261116，23 份，只在检疫桶，转出的东西没进仓）
+- 转过来 10 份：20261007-98f1、20261025-63f0、20261028-1666、20261030-7280、20261104-3c47、20261110-c4bf、20261112-dd95、20261112-e3be、20261113-49cb、20261114-0c22。
+- 跳过 13 份（括号里是先撞上的那一个）：20260922-9260、20261023-013d、20261025-tonk、20261029-91d3、20261030-f85b（`face.material_slot.has` 按元素）；20261021-3c72、20261024-d1e6、20261025-莫比乌斯环、20261027-c709、20261101-6fa1、20261111-a12b（`edge.smooth`）；20261022-144c（`curve.closed`）；20261029-8131（`edge.sharp_edge`）。
+- 撞上的数组都是 BOOL：`face.material_slot.has` [行, 2] 6 份 · `edge.smooth` [行] 9 · `edge.soft` [行] 9 · `curve.closed` [行] 3 · `group.name.has` [行] 1 · `edge.sharp_edge` [行] 1 · `edge.uv_seam` [行] 1。照统筹的话不转 BOOL、不对齐面具、工件不动。
+- 转过来的 10 份里以 `.has` 进去的 BOOL [行] 面具只有 20261110-c4bf 的 `face.material_slot.has`。跳过的那几份里还有：curve 的 center / normal / radius / segments / xaxis `.has`（144c、d1e6、tonk）、`edge.group.has` 和 `face.group.has`（d1e6）、`face.material_slot.has` 和 `face.uv_slot.has`（a12b）。
+- 转换工具改的名：`corner.uv_at` → `corner.uv`（`.has` 跟着改）；meta 键 `corner.uv_at` → `corner.uv`，但 `unit.corner.uv_at` 没改，原样留在几何的 note 里（**要统筹看**）；参考线的表变成一列一个 F64 数组 `guide_x.<列>`。
+- 第四段拿真文件比：6 个自由建模定义、261 面、568 边、22 面有材质、152 条安静的边，另有 9 个硬表面定义。有 753 处差：位置 213 面（最大 0.27 m，是切三角换了切法）、法线 162 处、边的两端 540 处；材质、旗、裸线 0 差。都出在一个地方：老文件里自由建模的点不在 1 微米的格上（例：20261028-1666 有 614 个值不在格上，最多偏 4.99e-7 m），冻住的 `convert.ts` 的 `umSym` 把它们取整了；硬表面那边有格点检查，网格体那边没有。老的点先取整再比，全部逐位一样。没修，因为 convert.ts 冻着。
+
+**全套**：收尾跑一次 `npm test` = 309 个文件、3307 过、0 红、8 待办，墙上 40 秒；类型检查干净。段与段之间只跑点名的几个文件。
+
+**和这一页不一样的地方**（这一页说 → 我做的 → 为什么）
+- 第三段说 definition-graph 只改 placement 的 import 那一行 → 改了四个文件各一行（index / expansion / pool / world）→ 这四个文件都 import placement。
+- 没说要动守卫 → `test/definition-graph-guard.test.ts` 的 ALLOWED 加了 `lib/expansion/placement.ts` → 不加的话守卫不认搬过去的新位置。
+- 第三段说只用工件公开的面 → `readTransform` 照定义第 29 条在 expansion 里另写了一份 → lib/workpiece 里有一份一样的（parts.ts 的 parseTransform），但出口没交出来。同一条规矩现在有两份。
+- 测试只走公开的面 → 测试里 tools/ 下的转换工具一律用 `await import("…" as string)` 加本地类型 → 转换工具经 read-legacy 用 node:crypto，tools/ 不在 tsconfig 里，静态 import 过不了类型检查。
+- 例子用第二刀施工单那一份 → 抄了一份进测试文件 → 测试文件之间不许互相 import（守卫）。
+- 每一段绿了才提交 → 第二段的提交 `4a23ce43` 类型检查是红的，第三段里改好了 → 我提交前漏跑了类型检查。
+- 这一页没写先后 → 几何的 note 等加完所有种类后再一次 `setNote` → 工件要求 note 里点名的列已经存在。
+- 第五段说「用现成的 PoolMesh 吃第四段的东西」 → 第四段多交一样 `displayView`（显示契约 KernelView + 槽号 → 材质），PoolMesh 吃的是它，不是第四段的 FaceRec / EdgeRec → `PoolMesh.sync` 收的是显示契约，在里面自己逐面调 buildFaceRec，喂不进现成的记录。
+
+**第四段的办法**：每次调用把数组摆成一份网格体载荷 `MeshDoc`（点坐标换成米，所以点、角、面的数组都拷了一份；边的标记打进一个字节；不在任何面上的边补上 F_WIRE 那一位），交给现成的 `kernelFromMeshDoc` 建内核，再 `new MeshView`，然后逐面 buildFaceRec、逐边 buildEdgeRec。每调用一次新建 1 个 MeshDoc、1 个 MeshKernel、1 个 MeshView；不缓存。第五段每个用到的 asset 每次 pull 另外新建 1 个 PoolMesh。
+
+**页上没写、照这样读的**
+- 部件上认不出的覆盖照样算盖了：那一样用默认的，不回落到 asset 自己写的。
+- 定义自己那一层的 hidden / layer / locked 照 display / edit 读。
+- `effectiveProperty("transform")` 从部件表的三样格子拼回 JSON 交出去。
+- 第 3 条跳过转换时就跳过的那几份。
+- 自由建模和硬表面靠有没有 `loop` 这一种分。几何上没有 kind 的 property：转换工具把 `definition.kind` 丢了（to-workpiece.ts 第 83 行），第二刀例子里的 kind 写在 note 里。
+- 没写 `smooth_default` 的，经 kernelFromMeshDoc 用老的默认。
+- 点的单位从 note 读，必须是 `"1e-6 m"`，不是就当读不懂。
+- 有死行的几何当读不懂，不画。
+- 老文件里内置的材质，比的时候当作 null。
+- 第五段：找不到的、硬表面的、读不懂的物体只计数，不出放置。
+
+**看见没修的洞**：真文件里自由建模的点被取整，转换工具没查格点（上面那 753 处）· meta 键 `unit.corner.uv_at` 没跟着改名 · run-workpiece.ts 没和 expandOld 对拍（第三节第 8 点）· 真文件 23 份里 13 份撞 BOOL 跳过 · 上一刀记下的 meta.copy M8 还在。
+
+**想加缓存、增量、新状态的地方**（这一刀都没加）
+- 走法里每到一个物体都 `wp.asset()`，每次新建一个对象。
+- 显示网格和 PoolMesh 每次都整份重建，可以按 asset + 落定次数留着。
+- bounds 每次都把所有点过一遍。
+
+第五段已经留下的状态：落定次数（靠 `onChanges` 数）；块版本的计数（引擎契约要它全局单调）；材质 GUID → 材质引用（契约要同一个材质每次给同一个对象）；上次 pull 走到过的层（contentKey 只问这几层的眼睛）；上次算的包围球（落定次数和层都没变才用）。一步开着时，contentKey 每问一次就变一次：靠 `wp.openChanges() !== null` 判断一步开着，而这个口子在收集变动清单。
