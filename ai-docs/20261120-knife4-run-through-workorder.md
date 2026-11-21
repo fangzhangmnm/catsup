@@ -83,7 +83,7 @@
 
 ```ts
 // lib/expansion/index.ts
-export interface Visit {
+export interface ExpandedObject {
   readonly depth: number;            // 根 = 0
   readonly part: number;             // 这个物体是部件表的哪一行；根 = -1
   readonly of: Guid;                 // 它摆的是谁；根 = 根自己
@@ -98,7 +98,7 @@ export interface Visit {
 }
 export type Answer = "descend" | "skip" | "stop";   // 往下 / 这一枝不走了 / 全停
 /** 从 root 往下走：深度优先，孩子照部件的先后。每到一个物体问一次来的人。 */
-export function walk(wp: Workpiece, root: Guid, visit: (o: Visit) => Answer): void;
+export function walk(wp: Workpiece, root: Guid, onObject: (o: ExpandedObject) => Answer): void;
 /** 直白写法：全往下，绕回来的不往下。对数用，只对有限的树。 */
 export function walkAll(wp: Workpiece, root: Guid): { path: Guid[]; part: number; of: Guid; matrix: number[]; hidden: boolean; locked: boolean; layer: Guid | null; missing: boolean; looped: boolean }[];
 ```
