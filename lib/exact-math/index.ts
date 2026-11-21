@@ -19,7 +19,8 @@
 
 const F = new Float64Array(1);
 const U = new Uint32Array(F.buffer);
-const LITTLE = (() => { F[0] = 1; return U[1] === 0x3ff00000; })();
+function littleEndian(): boolean { F[0] = 1; return U[1] === 0x3ff00000; }
+const LITTLE = littleEndian();   // 加载时判一次大小端
 const HI = LITTLE ? 1 : 0, LO = LITTLE ? 0 : 1;
 /** 高 32 位（带符号）。 */
 function hi(x: number): number { F[0] = x; return U[HI] | 0; }
@@ -65,24 +66,24 @@ function fmodPos(t: number, m: number): number {
   return t;
 }
 
-let y0 = 0, y1 = 0;
-/** x 有限、|x| > π/4。交回 n（只看 n & 3），y0 + y1 = x − n·π/2。 */
+const Y = new Float64Array(2);   // 约角交回的两段：Y[0] + Y[1] = x − n·π/2（加载时开一次；不用顶层的 let，第六刀之四一之四）
+/** x 有限、|x| > π/4。交回 n（只看 n & 3），Y[0] + Y[1] = x − n·π/2。 */
 function remPio2(x: number): number {
   const hx = hi(x);
   let t = Math.abs(x), ix = hx & 0x7fffffff;
   if (ix >= 0x414921fb) { t = fmodPos(t, TWO_PI_D); ix = hi(t) & 0x7fffffff; }
   const fn = Math.floor(t * invpio2 + 0.5), n = fn | 0;
   let r = t - fn * pio2_1, w = fn * pio2_1t;
-  y0 = r - w;
+  Y[0] = r - w;
   const j = ix >>> 20;
-  let i = j - ((hi(y0) >>> 20) & 0x7ff);
+  let i = j - ((hi(Y[0]) >>> 20) & 0x7ff);
   if (i > 16) {   // 第二轮，118 位
-    let u = r; w = fn * pio2_2; r = u - w; w = fn * pio2_2t - ((u - r) - w); y0 = r - w;
-    i = j - ((hi(y0) >>> 20) & 0x7ff);
-    if (i > 49) { u = r; w = fn * pio2_3; r = u - w; w = fn * pio2_3t - ((u - r) - w); y0 = r - w; }   // 第三轮，151 位
+    let u = r; w = fn * pio2_2; r = u - w; w = fn * pio2_2t - ((u - r) - w); Y[0] = r - w;
+    i = j - ((hi(Y[0]) >>> 20) & 0x7ff);
+    if (i > 49) { u = r; w = fn * pio2_3; r = u - w; w = fn * pio2_3t - ((u - r) - w); Y[0] = r - w; }   // 第三轮，151 位
   }
-  y1 = (r - y0) - w;
-  if (hx < 0) { y0 = -y0; y1 = -y1; return -n; }
+  Y[1] = (r - Y[0]) - w;
+  if (hx < 0) { Y[0] = -Y[0]; Y[1] = -Y[1]; return -n; }
   return n;
 }
 
@@ -91,10 +92,10 @@ export function sin(x: number): number {
   if (ix <= 0x3fe921fb) return kSin(x, 0, 0);
   if (ix >= 0x7ff00000) return x - x;   // NaN、无穷大 → NaN
   const n = remPio2(x) & 3;
-  if (n === 0) return kSin(y0, y1, 1);
-  if (n === 1) return kCos(y0, y1);
-  if (n === 2) return -kSin(y0, y1, 1);
-  return -kCos(y0, y1);
+  if (n === 0) return kSin(Y[0], Y[1], 1);
+  if (n === 1) return kCos(Y[0], Y[1]);
+  if (n === 2) return -kSin(Y[0], Y[1], 1);
+  return -kCos(Y[0], Y[1]);
 }
 
 export function cos(x: number): number {
@@ -102,10 +103,10 @@ export function cos(x: number): number {
   if (ix <= 0x3fe921fb) return kCos(x, 0);
   if (ix >= 0x7ff00000) return x - x;
   const n = remPio2(x) & 3;
-  if (n === 0) return kCos(y0, y1);
-  if (n === 1) return -kSin(y0, y1, 1);
-  if (n === 2) return -kCos(y0, y1);
-  return kSin(y0, y1, 1);
+  if (n === 0) return kCos(Y[0], Y[1]);
+  if (n === 1) return -kSin(Y[0], Y[1], 1);
+  if (n === 2) return -kCos(Y[0], Y[1]);
+  return kSin(Y[0], Y[1], 1);
 }
 
 // s_atan.c
@@ -274,7 +275,7 @@ export function tan(x: number): number {
   if (ix <= 0x3fe921fb) return kTan(x, 0, 1);
   if (ix >= 0x7ff00000) return x - x;
   const n = remPio2(x);
-  return kTan(y0, y1, 1 - ((n & 1) << 1));
+  return kTan(Y[0], Y[1], 1 - ((n & 1) << 1));
 }
 
 // —— exp（第六刀之四）：fdlibm 5.3 e_exp.c 改写。误差界：fdlibm 注明 < 1 ulp。
@@ -366,11 +367,11 @@ export function log(x: number): number {
 // 中间不会提前溢出或下溢（hypot(3e200, 4e200) 交 4.9999999999999995e200：两个输入并不正好是 3·10^200、4·10^200，精确算真值在中点下面，这个才是最近的）。误差界：两个、三个参数都是 0.5 ulp 再加 2^-100 量级（修正之前 r 差不到 1 ulp，
 // 修正项本身的舍入远小于 0.5 ulp）；结果落进次正规时放回去那一乘再舍入一次，≤ 1 ulp。比它小 2^-1024 倍以上的分量平方下溢丢掉，不影响结果。
 const SPLIT = 134217729;   // 2^27 + 1
-let sqH = 0, sqL = 0;
+const SQ = new Float64Array(2);   // square 交回的精确平方：SQ[0] + SQ[1] = v²（加载时开一次；不用顶层的 let，第六刀之四一之四）
 /** v² 精确成两段（|v| < 2^996）。 */
 function square(v: number): void {
   const p = v * v, t = SPLIT * v, vh = t - (t - v), vl = v - vh;
-  sqH = p; sqL = ((vh * vh - p) + 2 * vh * vl) + vl * vl;
+  SQ[0] = p; SQ[1] = ((vh * vh - p) + 2 * vh * vl) + vl * vl;
 }
 /** 2^k，k ∈ [-1022, 1023]。 */
 function pow2(k: number): number { return fromHiLo((k + 1023) << 20, 0); }
@@ -387,16 +388,16 @@ export function hypot(x: number, y: number, z?: number): number {
   const k = 1024 - e, sk = pow2(k);
   shift += k;
   a *= sk; b *= sk; c *= sk;
-  square(a); const aH = sqH, aL = sqL;
-  square(b); const bH = sqH, bL = sqL;
-  square(c); const cH = sqH, cL = sqL;
+  square(a); const aH = SQ[0], aL = SQ[1];
+  square(b); const bH = SQ[0], bL = SQ[1];
+  square(c); const cH = SQ[0], cL = SQ[1];
   const s1 = aH + bH, v1 = s1 - aH, e1 = (aH - (s1 - v1)) + (bH - v1);
   const s2 = s1 + cH, v2 = s2 - s1, e2 = (s1 - (s2 - v2)) + (cH - v2);
   const l0 = ((aL + bL) + cL) + (e1 + e2);
   const H = s2 + l0, L = l0 - (H - s2);
   let r = Math.sqrt(H);
   square(r);
-  r += ((H - sqH) - sqL + L) / (2 * r);
+  r += ((H - SQ[0]) - SQ[1] + L) / (2 * r);
   return shift <= 1022 ? r * pow2(-shift) : (r * pow2(-1000)) * pow2(1000 - shift);
 }
 

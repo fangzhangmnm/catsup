@@ -142,6 +142,21 @@ describe("弥补刀第三段：处处一样的数学小库", () => {
       assert(!/^\s*import\b|\brequire\s*\(|\bimport\s*\(/m.test(src), `${f}：不许 import`);
     }
   });
+  it("第 19 条之二（第六刀之四一之四，不动堆）：读源码——函数体里没有 new、数组和对象的字面量、闭包、展开、字符串、arguments、try；顶层只有常数、加载时开一次的定型数组、函数，没有会变的变量", () => {
+    for (const f of fs.readdirSync("lib/exact-math").filter((x) => x.endsWith(".ts"))) {
+      const src = fs.readFileSync(`lib/exact-math/${f}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+      let depth = 0, body = "", top = "";
+      for (const ch of src) { if (ch === "{") depth++; if (depth > 0) body += ch; else top += ch; if (ch === "}") depth--; }
+      eq(depth, 0, `${f}：花括号对不上`);
+      const inBody: [RegExp, string][] = [[/\bnew\b/, "new"], [/=>/, "闭包"], [/\bfunction\b/, "函数里套函数"], [/\.\.\./, "展开"], [/["'`]/, "字符串"], [/\barguments\b/, "arguments"], [/\btry\b/, "try"],
+        [/(^|[=(,:?&|!]|\breturn)\s*\[/m, "数组字面量"], [/([=(,:?]|\breturn)\s*\{/, "对象字面量"]];
+      for (const [re, what] of inBody) { const m = re.exec(body); assert(!m, `${f}：函数体里有${what}：…${m ? body.slice(Math.max(0, m.index - 40), m.index + 20) : ""}…`); }
+      assert(!/^\s*(export\s+)?(let|var|class)\b/m.test(top), `${f}：顶层不许有 let / var / class（会变的数字变量引擎可能装盒）`);
+      assert(!/=>/.test(top), `${f}：顶层不许有箭头函数`);
+      const news = [...top.matchAll(/\bnew\s+([A-Za-z0-9_$]+)/g)].map((m) => m[1]).filter((n) => !["Float64Array", "Uint32Array", "Int32Array"].includes(n));
+      eq(news.join(","), "", `${f}：顶层的 new 只许开定型数组`);
+    }
+  });
   it("第六刀之四：log2 在 2 的整数次幂上交回精确的整数（2^-1074 到 2^1023）", () => {
     for (let k = -1074; k <= 1023; k++) eq(EM.log2(2 ** k), k, `log2(2^${k})`);
   });
