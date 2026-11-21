@@ -67,6 +67,13 @@ export interface TablesHost {
   readonly _ixEpoch: number;
   /** 这一段第一次动这张表的索引（反查的链或者身份 → 行）。 */
   _noteIx(t: Table): void;
+  /** 保存点（第六刀之三）：现在有没有保存点；现在这一段的段号（立、退到保存点各换一个新的，只增）。 */
+  readonly _spOn: boolean;
+  readonly _spGen: number;
+  /** 这一段第一次扣这张表的格。 */
+  _spNoteTable(t: Table): void;
+  /** 这一段第一次动这张表的结构：动之前的列表。 */
+  _spNoteStruct(t: Table, cols: Column[]): void;
 }
 
 /** 第三问的一组：本块里 table.column 这一栏中指着这一行的行（行号从小到大）。 */
@@ -102,6 +109,54 @@ const makeStore = (t: ColumnType, n: number): Store => makeNumbers(t as NumberTy
 const zeroVal = (t: ColumnType): unknown => (t === "ints" ? EMPTY_INTS : t === "bytes" ? EMPTY_BYTES : t === "json" ? null : "");
 const MIN_CAP = 8;
 
+/**
+ * 一段的格子日志（保存点，第六刀之三）：这一段里每格第一次碰时的值，一格一条。形状和列上的步一级日志一样，
+ * 只是能交出去、摞起来（立下一个保存点时，Doc 把它收进上一个保存点的账里）。created 2026-11-21 by Claude Opus 5.5（Catsup小弟）
+ */
+export class CellLog {
+  readonly col: Column;
+  n = 0;
+  rows = new Int32Array(16);
+  num: Store | null;
+  vals: unknown[] | null;
+  has: Uint8Array | null;
+  constructor(col: Column) {
+    this.col = col;
+    this.num = col.numeric ? makeStore(col.type, 16 * col.width) : null;
+    this.vals = col.numeric ? null : new Array<unknown>(16);
+    this.has = col.optional ? new Uint8Array(16) : null;
+  }
+  private _room(): void {
+    const n = this.n;
+    if (n < this.rows.length) return;
+    const cap = n * 2, c = this.col;
+    const rows = new Int32Array(cap); rows.set(this.rows); this.rows = rows;
+    if (this.num) { const d = makeStore(c.type, cap * c.width); d.set(this.num as never); this.num = d; }
+    if (this.vals) { const v = new Array<unknown>(cap); for (let i = 0; i < n; i++) v[i] = this.vals[i]; this.vals = v; }
+    if (this.has) { const h = new Uint8Array(cap); h.set(this.has); this.has = h; }
+  }
+  /** 记下第 r 行现在的值。 */
+  push(r: number): void {
+    this._room();
+    const c = this.col, n = this.n, w = c.width;
+    this.rows[n] = r;
+    if (this.num) { const src = c.data!; for (let k = 0; k < w; k++) this.num[n * w + k] = src[r * w + k]; }
+    else this.vals![n] = c.vals![r];
+    if (this.has) this.has[n] = c.has ? c.has[r] : 0;
+    this.n = n + 1;
+  }
+  /** 抄 o 的第 i 条（并段：同一格只留最早那一段的）。 */
+  pushFrom(o: CellLog, i: number): void {
+    this._room();
+    const n = this.n, w = this.col.width;
+    this.rows[n] = o.rows[i];
+    if (this.num) for (let k = 0; k < w; k++) this.num[n * w + k] = o.num![i * w + k];
+    else this.vals![n] = o.vals![i];
+    if (this.has) this.has[n] = o.has![i];
+    this.n = n + 1;
+  }
+}
+
 /** 一列（内部；不在公开接口里）。数组住在列对象上：删列 = 把整个对象交给记录，撤销时原样放回来。 */
 export class Column {
   readonly decl: ColumnDecl;
@@ -114,6 +169,13 @@ export class Column {
   /** 在表的「扣过哪几列」位图里的位置。一张表里只增不复用（删掉的列可能被撤销放回来）。 */
   readonly bit: number;
   readonly bornGen: number;
+  /** 生在哪一段（保存点的段号）：这一段里生的不扣段的旧值（第六刀之三）。 */
+  bornSp = 0;
+  /** 这一段的日志：spGen = 它是哪一段的（不是现在这一段 = 陈的，下次碰时换新）。 */
+  spGen = 0;
+  spLog: CellLog | null = null;
+  /** 这一段第一次写它时记下了记号的段号（退到保存点换回那一刻的记号）。 */
+  spTokGen = 0;
   data: Store | null = null;
   vals: unknown[] | null = null;
   has: Uint8Array | null = null;
@@ -261,6 +323,7 @@ export class Block {
   /** @internal */ _dirty = false;
   /** @internal */ _segTok: Token = "";
   /** @internal */ _listGen = 0;
+  /** @internal 这一段第一次写它时记下了记号的段号（保存点，第六刀之三）。 */ _spTokGen = 0;
   /** @internal 装载时接链：不记进「这一段碰过的」（装载不是改动）。 */ _ixQuiet = false;
   /** 记号（同记号 ⇒ 同内容）。写过、还没铸 → 现在铸一个新的；这一块的表上有可写的视图开着时，每次都铸新的。存盘时「没变的块从来源抄」看它。 */
   get token(): Token {
@@ -378,9 +441,17 @@ export class Table {
   // 戳的计数器过 2^31 存进 Int32Array 会变负、过 2^32 回旧值会漏记；graph.ts _gen、pool.ts _stamp、expansion.ts _round 同样，一秒 60 轮四百多天才到，到时候清一次数组从 1 重来（提案 10.12 ①；edited by Claude Opus 5.5 2026-11-19）
   private _stampN = 0;
   private _scratch = new Int32Array(4);
+  // 保存点（第六刀之三）：这一段（最近的保存点到现在）每行「在哪一段扣过」+「扣过哪几列」，和步一级的两样平行；第一次扣时才分配。
+  /** @internal 生在哪一段。 */ _bornSp = 0;
+  private _spArr: Int32Array | null = null;
+  private _spMask: Uint32Array | null = null;
+  private _spWords = 0;
+  /** @internal 这一段第一次扣这张表时的段号；这一段扣过的列。 */ _spTouch = 0;
+  /** @internal */ _spCols: Column[] = [];
+  private _spStructGen = 0;
 
   constructor(decl: TableDecl, block: Block, host: TablesHost, bornGen: number) {
-    this.decl = decl; this.name = decl.name; this.block = block; this._host = host; this._bornGen = bornGen;
+    this.decl = decl; this.name = decl.name; this.block = block; this._host = host; this._bornGen = bornGen; this._bornSp = host._spGen;
     this._aliveCol = new Column({ name: "alive", type: "bool" }, 0, bornGen);
     this._cols = allColumns(decl).map((d) => new Column(d, this._nextBit++, bornGen));
     this._maskWords = Math.max(1, Math.ceil(this._nextBit / 32));
@@ -729,6 +800,7 @@ export class Table {
     if (decl.type === "guid" && !decl.optional && this._count > 0) throw new Error(`table ${this.name} column ${decl.name}: a non-optional guid column cannot be added to a table that has rows`);
     this._noteStruct();
     const c = new Column(decl, this._nextBit++, this._host._gen);
+    c.bornSp = this._host._spGen;
     this._ensureMaskWords();
     c.ensure(this._cap);
     if (this._count > 0) {
@@ -843,6 +915,7 @@ export class Table {
   }
   /** 这一代第一次碰这一格：把现在的值记进日志。这一代新加的列 / 表不扣。 */
   _capture(c: Column, r: number): void {
+    if (this._host._spOn) this._spCapture(c, r);
     const g = this._host._gen;
     if (c.bornGen === g || this._bornGen === g) return;
     if (!this._genArr) this._allocCapture();
@@ -870,7 +943,57 @@ export class Table {
     this._noteTouched();
     const g = this._host._gen;
     if (this._structGen !== g) { this._structGen = g; this._colsAtGenStart = this._cols.slice(); }
+    const h = this._host;
+    if (h._spOn && this._bornSp !== h._spGen && this._spStructGen !== h._spGen) { this._spStructGen = h._spGen; h._spNoteStruct(this, this._cols.slice()); }
   }
+
+  // ───────────── 保存点（第六刀之三；created 2026-11-21 by Claude Opus 5.5（Catsup小弟））─────────────
+
+  /** 这一段第一次碰这一格：把现在的值记进这一段的日志。这一段里新生的列 / 表不扣（保存点之前、这一步里生的照扣：退回去要回到那时的值）。 */
+  private _spCapture(c: Column, r: number): void {
+    const s = this._host._spGen;
+    if (c.bornSp === s || this._bornSp === s) return;
+    if (!this._spArr || this._spArr.length < this._cap || this._spWords !== this._maskWords) this._spAlloc();
+    const ga = this._spArr!, m = this._spMask!, w = this._spWords, base = r * w;
+    if (ga[r] !== s) { ga[r] = s; for (let k = 0; k < w; k++) m[base + k] = 0; }
+    const wi = base + (c.bit >>> 5), b = 1 << (c.bit & 31);
+    if ((m[wi] & b) !== 0) return;
+    m[wi] |= b;
+    if (this._spTouch !== s) { this._spTouch = s; this._spCols = []; this._host._spNoteTable(this); }
+    if (c.spGen !== s) { c.spGen = s; c.spLog = new CellLog(c); this._spCols.push(c); }
+    c.spLog!.push(r);
+  }
+  private _spAlloc(): void {
+    const cap = this._cap, w = this._maskWords, ga = new Int32Array(cap), m = new Uint32Array(cap * w);
+    if (this._spArr) {
+      const ow = this._spWords, n = Math.min(this._spArr.length, cap), kw = Math.min(ow, w), om = this._spMask!;
+      ga.set(this._spArr.subarray(0, n));
+      for (let r = 0; r < n; r++) for (let k = 0; k < kw; k++) m[r * w + k] = om[r * ow + k];
+    }
+    this._spArr = ga; this._spMask = m; this._spWords = w;
+  }
+  /**
+   * @internal 退到保存点：步一级的日志截回立保存点那一刻。colsLen = 那时这一代碰过这张表的几列（-1 = 那时还没碰过这张表），
+   * lens = 那几列各自的日志长度，struct = 那时这一代动没动过结构。被截掉的格把「扣过」的位清掉（之后再写要重新扣）。代价 = 截掉的格。
+   */
+  _spTruncate(colsLen: number, lens: Int32Array | null, struct: boolean): void {
+    const g = this._host._gen;
+    const cols = this._touchGen === g ? this._touchedCols : [];
+    const m = this._mask, w = this._maskWords;
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      if (c.logGen !== g) continue;
+      const keep = i < colsLen ? lens![i] : 0;
+      if (m) { const wi = c.bit >>> 5, nb = ~(1 << (c.bit & 31)); for (let j = keep; j < c.logLen; j++) m[c.logRows[j] * w + wi] &= nb; }
+      c.logLen = keep;
+      if (i >= colsLen) c.logGen = 0;
+    }
+    if (colsLen < 0) { this._touchGen = 0; this._touchedCols = []; }
+    else if (cols.length > colsLen) this._touchedCols = cols.slice(0, colsLen);
+    if (!struct && this._structGen === g) { this._structGen = 0; this._colsAtGenStart = null; }
+  }
+  /** @internal 退到保存点：索引的记录截回 len；forget = 立保存点时这一段还没碰过这张表的索引（下一次碰要重新报给 Doc）。 */
+  _ixTruncate(len: number, forget: boolean): void { this._ixLogLen = len; if (forget) this._ixEpochSeen = -1; }
 
   // ───────────── 写一格（API 和对调共用：被几处指着、空位、end、count 跟着改）─────────────
 
@@ -973,10 +1096,10 @@ export class Table {
    * 所以这里不再查换段记号（施工单第三十三节补 2：弄坏它不红、给不出只有它抓得到的场景）。
    * sources 表上留一份（_ixCols 只增），栏没多就不重做（施工单第三十三节补 3：拖动时每帧发布一次）。
    */
-  _ixSegment(): { rows: Int32Array; source: Int32Array; sources: readonly { readonly table: string; readonly column: string }[] } | null {   // 形状 = changes.ts ReferrerChanges（本文件不 import 它）
-    if (this._ixLogLen === 0) return null;
-    const n = this._ixLogLen >> 1, rows = new Int32Array(n), source = new Int32Array(n);
-    for (let i = 0; i < n; i++) { rows[i] = this._ixLog[2 * i]; source[i] = this._ixLog[2 * i + 1]; }
+  _ixSegment(from = 0): { rows: Int32Array; source: Int32Array; sources: readonly { readonly table: string; readonly column: string }[] } | null {   // 形状 = changes.ts ReferrerChanges（本文件不 import 它）；from = 从记录的第几格起（退到保存点：立它时的长度）
+    if (this._ixLogLen <= from) return null;
+    const n = (this._ixLogLen - from) >> 1, rows = new Int32Array(n), source = new Int32Array(n);
+    for (let i = 0; i < n; i++) { rows[i] = this._ixLog[from + 2 * i]; source[i] = this._ixLog[from + 2 * i + 1]; }
     if (this._ixSources.length !== this._ixCols.length) this._ixSources = Object.freeze(this._ixCols.map((c, i) => Object.freeze({ table: this._ixSrc[i].name, column: c.name })));
     return { rows, source, sources: this._ixSources };
   }

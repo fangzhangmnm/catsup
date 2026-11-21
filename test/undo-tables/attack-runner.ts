@@ -37,6 +37,8 @@ export type AttackOp =
   | ({ do: "addColumn"; decl: ColumnDecl } & At)
   | ({ do: "removeColumn"; column: string } & At)
   | { do: "rewind" }
+  | { do: "savepoint" }                                                           // 立一个保存点（第六刀之三）
+  | { do: "rewindTo"; to: number }                                                // 退到第 to 个保存点（0 = 这一步开始）
   | { do: "commit"; counts?: boolean; hostAfter?: unknown }
   | { do: "cancel" }
   | { do: "undo" }
@@ -113,6 +115,8 @@ export class Ctx {
   fault: { kind: "undo" | "redo"; nth: number } | null = null;
   /** 这一段（开一步或上一次退回之后）开始时的样子：落定的清单拿它比。 */
   private _segStart: Struct | null = null;
+  /** 每个保存点立好那一刻的样子（退到它时清单的「之后」拿它比）。 */
+  private _spSnaps: Struct[] = [];
   private _published: Changes[] = [];
   lastChanges: Changes | null = null;
   lastHost: unknown = undefined;
@@ -152,7 +156,15 @@ export class Ctx {
     switch (op.do) {
       case "block": d.addBlock(this.step!, op.id ?? "p", op.kind ?? "test", op.tables); return;
       case "removeBlock": d.removeBlock(this.step!, op.id); return;
-      case "begin": this.step = d.begin({ name: op.command ?? "test" }, op.host); this._segStart = structSnap(d); return;
+      case "begin": this.step = d.begin({ name: op.command ?? "test" }, op.host); this._segStart = structSnap(d); this._spSnaps = []; return;
+      case "savepoint": { const n = this.step!.savepoint(); if (n !== this._spSnaps.length + 1) throw new CheckFailed("savepoint", `savepoint() returned ${n}, expected ${this._spSnaps.length + 1}`); this._spSnaps.push(structSnap(d)); return; }
+      case "rewindTo": {
+        if (op.to === 0) { this._publish("rewind", null, () => this.step!.rewind(0), this._segStart); this._segStart = structSnap(d); this._spSnaps = []; return; }
+        const base = this._spSnaps[op.to - 1];
+        this._publish("rewind", null, () => this.step!.rewind(op.to), base ?? null, true);
+        this._spSnaps.length = op.to;
+        return;
+      }
       case "dropStep": this.step = null; return;
       case "add": {
         const vals: Record<string, CellValue> = {};
@@ -175,7 +187,7 @@ export class Ctx {
       }
       case "addColumn": this.table(op).addColumn(this.step, op.decl); return;
       case "removeColumn": this.table(op).removeColumn(this.step, op.column); return;
-      case "rewind": this._publish("rewind", null, () => this.step!.rewind(), this._segStart); this._segStart = structSnap(d); return;
+      case "rewind": this._publish("rewind", null, () => this.step!.rewind(), this._segStart); this._segStart = structSnap(d); this._spSnaps = []; return;
       case "commit": {
         const tl = d.timeline, u0 = tl.usageBytes(), n0 = tl.depth, e0 = tl.evictedSteps, linear = !tl.canRedo();
         this._publish("commit", this._segStart, () => this.step!.commit({ counts: op.counts, hostAfter: op.hostAfter }));
@@ -212,10 +224,11 @@ export class Ctx {
    * before = 「前」的样子（落定 = 这一段开始时；别的 = 现在）。tokBase = 记号比的「前」（退回、取消 = 这一段开始时；不给 = before）。
    * 抛了 = 一份都不许发。
    */
-  private _publish(why: Changes["why"], before: Struct | null, run: () => Changes, tokBase?: Struct | null): void {
+  /** midStepDoc = 退到保存点（k ≥ 1）：一步开着、写过工件时整份工件的记号每问一次都铸新的（doc.ts token），退回之后不可能等于立保存点时问到的那个，这一样不比；各块、各表、各列的照比。 */
+  private _publish(why: Changes["why"], before: Struct | null, run: () => Changes, tokBase?: Struct | null, midStepDoc = false): void {
     const d = this.doc;
     const b = before ?? structSnap(d);
-    const tb = tokBase ?? b;
+    let tb = tokBase ?? b;
     this._published = [];
     let got: Changes;
     try { got = run(); }
@@ -226,6 +239,7 @@ export class Ctx {
     if (this._published.length !== 1 || this._published[0] !== got) throw new CheckFailed("changes", `${why}: onChanges got ${this._published.length} lists, expected exactly the one returned`);
     if (got.why !== why) throw new CheckFailed("changes", `${why}: change list says why=${got.why}`);
     const a = structSnap(d);
+    if (midStepDoc) tb = { ...tb, dt: a.dt };
     const want = canonRaw(actualChanges(why, b, a)), have = canonChanges(got);
     if (want !== have) throw new CheckFailed("changes", `${why}: change list is not what changed.\n  list:   ${have}\n  actual: ${want}`);
     const rp = referrersProblem(got, b, a, tb);

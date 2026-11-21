@@ -44,7 +44,7 @@
 import { Workpiece, WriteRefusedError, type CollectorComponent, type WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
 import { HostedSteps } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
 import type { NumberArray, TableDecl } from "./decl.ts";
-import { Block, valsBytes, type Column, type Issue, type LoadColumn, type Table, type TablesHost, type TouchView } from "./table.ts";
+import { Block, CellLog, valsBytes, type Column, type Issue, type LoadColumn, type Table, type TablesHost, type TouchView } from "./table.ts";
 import { Timeline, StepFlipError, type Command, type StepMeta, type TimelineDocHooks } from "./timeline.ts";
 import { emptyChanges, sameOld, tableChanges, type Changes, type OldCells, type ReferrerChanges, type TableChanges, type TokenChange } from "./changes.ts";
 import { LockedError, mintToken, type Token } from "./token.ts";
@@ -147,6 +147,38 @@ export interface WorkpieceComponent {
   swapRecord(rec: unknown): unknown;
   recordBytes(rec: unknown): number;
   disposeRecord(rec: unknown): void;
+  /**
+   * 保存点的四个口（第六刀之三，created 2026-11-21 by Claude Opus 5.5（Catsup小弟））。**每一样挂上来的数据都要填这四个**：
+   * 有一个容器没填，立保存点 = 抛、什么都没动。Doc 只在一步开着时叫它们；保存点从 1 数起，0 = 这一步开始（那是 rollback 的事）。
+   *  · savepointRefusal：现在能不能立；不能 = 原因（比如嵌着的画里面还开着一步）。Doc 先问完所有容器，再叫 savepoint。
+   *  · savepoint：立下一个（第 n 个 = 已经立过的个数 + 1）。从这一刻起，这一段第一次写某样东西时记下它那时的值。不许失败。
+   *  · rewindToSavepoint(k)：回到第 k 个刚立好时（1 ≤ k ≤ 立过的个数）：之后写的全换回去，比 k 晚的作废、第 k 个留着（段的账清空）；
+   *    步一级的账（rollback、sealRecord 照的那一本）也回到那一刻。只改自己的数据，不发布什么。
+   *  · dropSavepoints：落定、取消、退到开头之前叫：段的账丢掉，步一级的账不动。
+   */
+  savepointRefusal?(): string | null;
+  savepoint?(): void;
+  rewindToSavepoint?(k: number): void;
+  dropSavepoints?(): void;
+}
+
+/** 立保存点那一刻步一级的账（退到它时截回到这里）+ 从它到下一个保存点（或者到现在）这一段的账（第六刀之三）。 */
+interface SavePoint {
+  readonly tables: number;                                                     // 这一代碰过几张表（_touchedTables 的长度）
+  readonly marks: readonly { readonly cols: number; readonly lens: Int32Array; readonly struct: boolean }[];   // 那几张表各自：碰过几列、各列日志多长、动没动过结构
+  readonly segCols: number;                                                    // 这一代碰过几列、几块（记号的名单）
+  readonly segBlocks: number;
+  readonly docTouchedGen: number;
+  readonly came: ReadonlySet<Block>;
+  readonly gone: ReadonlySet<Block>;
+  readonly ixLens: Int32Array;                                                 // 这一段碰过索引的表各自的记录长度
+  readonly touches: number;                                                    // 交出去过几个成批改的视图
+  readonly containers: number;                                                 // 这一代写过几个容器
+  cells: { readonly t: Table; readonly log: CellLog }[];                       // 这一段：每格第一次碰时的值（一列一份）
+  structs: Map<Table, Column[]>;                                               // 这一段：第一次动结构之前的列表
+  events: { readonly came: boolean; readonly b: Block }[];                     // 这一段：块的来去，按先后
+  toks: { readonly c: Column; readonly tok: Token; readonly dirty: boolean }[];   // 这一段：每列、每块第一次写之前那一刻的记号（立好之后有人读过会铸新的：内容回到那时，记号也回到那时）
+  btoks: { readonly b: Block; readonly tok: Token; readonly dirty: boolean }[];
 }
 
 export class Step<H = unknown> {
@@ -166,8 +198,15 @@ export class Step<H = unknown> {
   get state(): "open" | "refused" | "closed" { return this._state; }
   /** 一步里的又一条指令（描述）。 */
   note(command: Command): void { this._doc._mustOpen(this, "note"); checkCommand(command); this.commands.push(command); }
-  /** 退回这一步开始时的样子，令牌还开着（拖动的每一帧）。返回（也发布）这一下的变动清单。 */
-  rewind(): Changes { return this._doc._rewind(this); }
+  /** 立一个保存点。交回它是第几个：第一个是 1（0 指这一步开始时）。不改数据。挂着的容器有一个没有保存点的口、或者说现在不能立 = 抛，什么都没动。 */
+  savepoint(): number { return this._doc._savepoint(this); }
+  /** 现在有几个保存点。 */
+  get savepoints(): number { return this._doc._savepointCount(this); }
+  /**
+   * 退回，令牌还开着（拖动的每一帧）。不给 / 0 = 退到这一步开始时（照旧）。给 k = 退到第 k 个保存点刚立好时的样子：比 k 晚的保存点作废，第 k 个留着。
+   * k 不在 0 到 savepoints 之间、不是整数 = 抛，什么都没动。返回（也发布）这一下的变动清单（退到 k：只有这一下真变了的）。
+   */
+  rewind(to?: number): Changes { return to === undefined ? this._doc._rewind(this) : this._doc._rewindTo(this, to); }
   /**
    * 落定，进时间线。写了表、或者 counts（上层明说这一步算数，比如选区变了）→ 进栈；都没有 → 不进栈。
    * hostAfter = 撤销之后再重做时交回去的那一份。返回（也发布）这一步的变动清单。
@@ -226,6 +265,11 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   private _ixTables: Table[] = [];
   /** 写过几次（只增；9.12 第 3 段）。 */
   private _writes = 0;
+  // 保存点（第六刀之三）：一步开着时立的那几个；_spGen = 现在这一段的段号（立、退到保存点各换一个新的，只增）；这一段扣过格的表。
+  /** @internal */ _spGen = 0;
+  private _sps: SavePoint[] = [];
+  private _spTables: Table[] = [];
+  /** @internal */ get _spOn(): boolean { return this._sps.length > 0; }
   /** 装载过几块（只增；9.12 第 3 段）。 */
   private _loads = 0;
   // 挂上来的别的容器（WorkpieceComponent）：内核那边的组件、这一代写过的、落定时封好等内核来取的
@@ -390,12 +434,14 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   // 这一代加进来 / 拿掉的块：同一代里加了又拿掉的不留痕迹。
   private _came(p: Block): void {
     this._writes++;
+    if (this._sps.length) this._sps[this._sps.length - 1].events.push({ came: true, b: p });
     this._attach(p);
     this._genCame.add(p);
     if (p.kind !== WORKBENCH_KIND) this._docTouchedGen = this._gen;
   }
   private _gone(p: Block): void {
     this._writes++;
+    if (this._sps.length) this._sps[this._sps.length - 1].events.push({ came: false, b: p });
     this._detach(p);
     if (p.kind !== WORKBENCH_KIND) this._docTouchedGen = this._gen;
     if (this._genCame.has(p)) this._genCame.delete(p);
@@ -428,6 +474,9 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   _dirty(t: Table, c: Column | null): void {
     this._writes++;
     const g = this._gen;
+    const sp = this._sps.length ? this._sps[this._sps.length - 1] : null;
+    if (sp && c && c.spTokGen !== this._spGen) { c.spTokGen = this._spGen; sp.toks.push({ c, tok: c.tok, dirty: c.dirty }); }
+    if (sp && t.block._spTokGen !== this._spGen) { const b0 = t.block; b0._spTokGen = this._spGen; sp.btoks.push({ b: b0, tok: b0._tok, dirty: b0._dirty }); }
     if (c) {
       if (c.listGen !== g) { c.listGen = g; c.segTok = c.tok; this._segCols.push({ t, c }); }
       c.dirty = true;
@@ -642,9 +691,144 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     this._endSegment();
   }
 
+  // ───────────── 保存点（第六刀之三；施工单 ai-docs/20261121-knife6c-savepoint-workorder.md；created 2026-11-21 by Claude Opus 5.5（Catsup小弟））─────────────
+  // 步一级的账原样不动（_gen 不因保存点而变）。另记一本「从最近的保存点到现在」的账，可以摞；退到第 k 个 = 照段的账把值换回去（同一格取最早那一段的），
+  // 再把步一级的清单截回立第 k 个那一刻的长度。落定、取消、退到 0 先把段的账丢掉，然后走原来的路。
+
+  /** @internal */ _spNoteTable(t: Table): void { this._spTables.push(t); }
+  /** @internal */ _spNoteStruct(t: Table, cols: Column[]): void { const sp = this._sps[this._sps.length - 1]; if (!sp.structs.has(t)) sp.structs.set(t, cols); }
+  /** @internal */ _savepointCount(step: Step<H>): number { return step._doc === this && this._open === step ? this._sps.length : 0; }
+
+  /** 这一段每列的日志收进最近那个保存点的账（立下一个、退回之前）。代价 = 这一段碰过的列。 */
+  private _spFreeze(): void {
+    const sp = this._sps[this._sps.length - 1], s = this._spGen;
+    if (sp) for (const t of this._spTables) for (const c of t._spCols) if (c.spGen === s && c.spLog) { sp.cells.push({ t, log: c.spLog }); c.spLog = null; }
+    this._spTables = [];
+  }
+  /** 段的账全丢掉（落定、取消、退到 0）。步一级的账不动。 */
+  private _spDrop(): void {
+    if (!this._sps.length) return;
+    for (const t of this._spTables) for (const c of t._spCols) c.spLog = null;
+    this._spTables = [];
+    this._sps = [];
+    for (const c of this._containers.keys()) c.dropSavepoints!();
+  }
+
+  /** @internal */
+  _savepoint(step: Step<H>): number {
+    this._mustOpen(step, "savepoint");
+    const cs = [...this._containers.keys()];
+    for (const c of cs) if (!c.savepointRefusal || !c.savepoint || !c.rewindToSavepoint || !c.dropSavepoints) throw new Error(`savepoint: container ${c.kind} has no savepoint ports (savepointRefusal / savepoint / rewindToSavepoint / dropSavepoints)`);
+    for (const c of cs) { const why = c.savepointRefusal!(); if (why) throw new Error(`savepoint: ${c.kind}: ${why}`); }
+    this._spFreeze();
+    const g = this._gen, tables = this._tablesThisGen();
+    const marks = tables.map((t) => {
+      const cols = t._touchGen === g ? t._touchedCols : [], lens = new Int32Array(cols.length);
+      for (let i = 0; i < cols.length; i++) lens[i] = cols[i].logGen === g ? cols[i].logLen : 0;
+      return { cols: cols.length, lens, struct: t._structGen === g };
+    });
+    const ixLens = new Int32Array(this._ixTables.length);
+    for (let i = 0; i < ixLens.length; i++) ixLens[i] = this._ixTables[i]._ixLogLen;
+    const sp: SavePoint = {
+      tables: tables.length, marks,
+      segCols: this._segCols.length, segBlocks: this._segBlocks.length,
+      docTouchedGen: this._docTouchedGen,
+      came: new Set(this._genCame), gone: new Set(this._genGone),
+      ixLens, touches: this._touches.length,
+      containers: this._containerGen === g ? this._genContainers.length : 0,
+      cells: [], structs: new Map(), events: [], toks: [], btoks: [],
+    };
+    // 定义第 10 条：之前交出去的可写视图全部失效（名单留到落定：落定前查 NaN 用它）
+    for (const v of this._touches) { v._invalidate(); v._table._invalidateViews(); }   // 表上的名单也清：名单里还有视图 = 记号当它还能写、每次问都铸新的
+    for (const c of cs) c.savepoint!();
+    this._spGen++;
+    this._sps.push(sp);
+    return this._sps.length;
+  }
+
+  /** @internal 退到第 k 个保存点（k = 0 走 _rewind）。 */
+  _rewindTo(step: Step<H>, k: number): Changes {
+    this._mustOpen(step, "rewind");
+    const n = this._sps.length;
+    if (typeof k !== "number" || !Number.isInteger(k) || k < 0 || k > n) throw new Error(`rewind: there is no savepoint ${String(k)} (this step has ${n}; 0 = the start of the step)`);
+    if (k === 0) return this._rewind(step);
+    this._spFreeze();
+    const sp = this._sps[k - 1], segs = this._sps.slice(k - 1);
+    // ① 并段：同一格只留最早那一段的值（= 立第 k 个时的值）。代价 = 那之后碰过的格。
+    const merged = new Map<Column, { t: Table; log: CellLog }>(), seen = new Map<Column, Set<number>>();
+    const order: Table[] = [], inOrder = new Set<Table>(), structAt = new Map<Table, Column[]>(), firstCame = new Map<Block, boolean>();
+    const note = (t: Table): void => { if (!inOrder.has(t)) { inOrder.add(t); order.push(t); } };
+    for (const s of segs) {
+      for (const { t, log } of s.cells) {
+        let m = merged.get(log.col), sn = seen.get(log.col);
+        if (!m) { m = { t, log: new CellLog(log.col) }; merged.set(log.col, m); seen.set(log.col, (sn = new Set())); note(t); }
+        for (let i = 0; i < log.n; i++) { const r = log.rows[i]; if (sn!.has(r)) continue; sn!.add(r); m.log.pushFrom(log, i); }
+      }
+      for (const [t, cols] of s.structs) { if (!structAt.has(t)) structAt.set(t, cols); note(t); }
+      for (const e of s.events) if (!firstCame.has(e.b)) firstCame.set(e.b, e.came);
+    }
+    const liveAt = (b: Block): boolean => { const f = firstCame.get(b); return f === undefined ? b._live : !f; };
+    const byTable = new Map<Table, OldCells[]>();
+    for (const [c, m] of merged) { let a = byTable.get(m.t); if (!a) byTable.set(m.t, (a = [])); a.push({ col: c, n: m.log.n, rows: m.log.rows, num: m.log.num, vals: m.log.vals, has: m.log.has }); }
+    // ② 清单：对调之前算（这时日志里是那一刻的值，表里是现在的）。整块进出的块的表不列（和退到开头一样）。
+    const tables = new Map<Table, TableChanges>();
+    for (const t of order) {
+      if (!t.block._live || !liveAt(t.block)) continue;
+      const tc = tableChanges(t, byTable.get(t) ?? [], structAt.get(t) ?? null, true);
+      if (tc) tables.set(t, tc);
+    }
+    const added: Block[] = [], removed: Block[] = [];
+    for (const b of firstCame.keys()) { const at = liveAt(b); if (at && !b._live) added.push(b); else if (!at && b._live) removed.push(b); }
+    const referrers = new Map<Table, ReferrerChanges>();
+    for (let i = 0; i < this._ixTables.length; i++) {
+      const t = this._ixTables[i];
+      if (!t.block._live || !liveAt(t.block)) continue;
+      const rc = t._ixSegment(i < sp.ixLens.length ? sp.ixLens[i] : 0);
+      if (rc) referrers.set(t, rc);
+    }
+    // ③ 换回去：每张表先换结构、再换格子（和 _rollback 一样）；块倒着做反的那一下
+    for (const t of order) {
+      const cols = structAt.get(t);
+      if (cols) t._swapStructure(cols);
+      for (const o of byTable.get(t) ?? []) t._swapCells(o.col, o.rows, o.num, o.vals, o.has, o.n);
+    }
+    for (let j = segs.length - 1; j >= 0; j--) { const ev = segs[j].events; for (let i = ev.length - 1; i >= 0; i--) { const e = ev[i]; if (e.came) this._detach(e.b); else this._attach(e.b); } }
+    this._genCame = new Set(sp.came); this._genGone = new Set(sp.gone);
+    for (const t of order) t._fixEnd();
+    if (this._devChecks) this._devIndexCheck("rewind");
+    // ④ 步一级的账截回那一刻
+    const g = this._gen, now = this._tablesThisGen();
+    for (let i = 0; i < now.length; i++) { if (i < sp.marks.length) { const m = sp.marks[i]; now[i]._spTruncate(m.cols, m.lens, m.struct); } else now[i]._spTruncate(-1, null, false); }
+    if (this._touchGen === g) this._touchedTables.length = sp.tables;
+    for (let i = sp.segCols; i < this._segCols.length; i++) this._segCols[i].c.listGen = 0;
+    this._segCols.length = sp.segCols;
+    for (let i = sp.segBlocks; i < this._segBlocks.length; i++) this._segBlocks[i]._listGen = 0;
+    this._segBlocks.length = sp.segBlocks;
+    for (let j = segs.length - 1; j >= 0; j--) {   // 新的段先换：同一样东西最后留下的是最早那一段的（= 立第 k 个之后第一次写之前）
+      for (const e of segs[j].toks) { e.c.tok = e.tok; e.c.dirty = e.dirty; }
+      for (const e of segs[j].btoks) { e.b._tok = e.tok; e.b._dirty = e.dirty; }
+    }
+    this._docTouchedGen = sp.docTouchedGen;
+    for (let i = 0; i < this._ixTables.length; i++) { if (i < sp.ixLens.length) this._ixTables[i]._ixTruncate(sp.ixLens[i], false); else this._ixTables[i]._ixTruncate(0, true); }
+    this._ixTables.length = sp.ixLens.length;
+    for (let i = sp.touches; i < this._touches.length; i++) { this._touches[i]._invalidate(); this._touches[i]._table._invalidateViews(); }
+    this._touches.length = sp.touches;
+    if (this._containerGen === g) this._genContainers.length = sp.containers;
+    for (const c of this._containers.keys()) c.rewindToSavepoint!(k);
+    // ⑤ 比 k 晚的作废，第 k 个留着、段的账清空，换一个新段号
+    this._sps.length = k;
+    sp.cells = []; sp.structs = new Map(); sp.events = []; sp.toks = []; sp.btoks = [];
+    this._spGen++;
+    this._writes++;
+    const ch: Changes = { why: "rewind", tables, blocksAdded: added, blocksRemoved: removed, referrers, tokens: [], docToken: null };
+    this._publish(ch);
+    return ch;
+  }
+
   /** @internal */
   _rewind(step: Step<H>): Changes {
     this._mustOpen(step, "rewind");
+    this._spDrop();
     const ch = this._segmentChanges("rewind", true);
     this._rollback();
     if (this._devChecks) this._devIndexCheck("rewind");
@@ -658,6 +842,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
   /** @internal */
   _cancel(step: Step<H>): Changes {
     if (step._doc !== this || this._open !== step || step._state === "closed") throw new Error("cancel: the step is closed (committed or cancelled)");
+    this._spDrop();
     const ch = this._segmentChanges("cancel", true);
     this._rollback();
     if (this._devChecks) this._devIndexCheck("cancel");
@@ -678,6 +863,7 @@ export class Doc<H = unknown> implements TablesHost, TimelineDocHooks {
     const base = this._segmentChanges("commit", false);
     const problems = this._commitProblems(base);
     if (problems.length) { step._state = "refused"; throw new CommitRefusedError(problems); }
+    this._spDrop();
     if (this._devChecks) this._devCompare("commit", true);
     const label = opts?.label ?? step.command.name;
     const rec = this._seal(!!opts?.counts);
