@@ -433,3 +433,24 @@ export function log2(x: number): number {
   val_hi = w;
   return val_lo + val_hi;
 }
+
+// —— log10（第六刀之四）：fdlibm 5.3 e_log10.c 改写（V8 的 ieee754.cc 同一份）。误差界：fdlibm 注明 < 1 ulp，log10(10^N) = N（N = 0..22）。
+const ivln10 = 4.34294481903251816668e-01, log10_2hi = 3.01029995663611771306e-01, log10_2lo = 3.69423907715893078616e-13;
+export function log10(x: number): number {
+  let hx = hi(x);
+  const lx = lo(x);
+  let k = 0;
+  if (hx < 0x00100000) {
+    if (((hx & 0x7fffffff) | lx) === 0) return -two54 / 0;
+    if (hx < 0) return (x - x) / 0;
+    k -= 54; x *= two54; hx = hi(x);
+  }
+  if (hx >= 0x7ff00000) return x + x;
+  k += (hx >> 20) - 1023;
+  const i = k >>> 31;   // k 是负的 = 1
+  hx = (hx & 0x000fffff) | ((0x3ff - i) << 20);
+  const y = k + i;
+  x = fromHiLo(hx, lo(x));
+  const z = y * log10_2lo + ivln10 * log(x);
+  return z + y * log10_2hi;
+}
