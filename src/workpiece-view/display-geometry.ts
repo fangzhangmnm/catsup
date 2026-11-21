@@ -82,12 +82,14 @@ function compute(geo: Geometry, smoothDefault: Json | undefined): DisplayResult 
   for (let i = 0; i < 3 * nP; i++) P[i] = q[i] * 1e-6;
   const startOf = (f: number): number => (f === 0 ? 0 : ce[f - 1]);
 
-  // ---- 面：成形的面（活的、至少三个角、Newell 法向不是零）才进邻接；法向 = 环的 Newell 法向归一
-  const N = new Float64Array(3 * nF), formed = new Uint8Array(nF);
+  // ---- 面：活的、至少三个角的面进邻接（ring = 1；面积是零的也算挨着，照施工单「环上有相邻两个角正好是这两个点的那些面」）；
+  //      面积不是零的才出三角形、法向才有值（formed = 1）；法向 = 环的 Newell 法向归一，面积是零的法向留 0
+  const N = new Float64Array(3 * nF), formed = new Uint8Array(nF), ring = new Uint8Array(nF);
   for (let f = 0; f < nF; f++) {
     if (!geo.alive("face", f)) continue;
     const s = startOf(f), m = ce[f] - s;
     if (m < 3) continue;
+    ring[f] = 1;
     let nx = 0, ny = 0, nz = 0;
     for (let i = 0; i < m; i++) {
       const a = 3 * cp[s + i], b = 3 * cp[s + ((i + 1) % m)];
@@ -105,7 +107,7 @@ function compute(geo: Geometry, smoothDefault: Json | undefined): DisplayResult 
   for (let e = 0; e < nE; e++) if (geo.alive("edge", e)) { const k = key(ep[2 * e], ep[2 * e + 1]); if (!edgeOf.has(k)) edgeOf.set(k, e); }
   const ringEdge = new Int32Array(nC).fill(-1);
   for (let f = 0; f < nF; f++) {
-    if (!formed[f]) continue;
+    if (!ring[f]) continue;
     const s = startOf(f), m = ce[f] - s;
     for (let i = 0; i < m; i++) {
       const a = cp[s + i], b = cp[s + ((i + 1) % m)], k = key(a, b);
@@ -122,7 +124,7 @@ function compute(geo: Geometry, smoothDefault: Json | undefined): DisplayResult 
   for (let e = 0; e < nAll; e++) fStart[e + 1] += fStart[e];
   const fill = fStart.slice(0, nAll), fList = new Int32Array(fStart[nAll]);
   for (let f = 0; f < nF; f++) {
-    if (!formed[f]) continue;
+    if (!ring[f]) continue;
     const s = startOf(f), m = ce[f] - s;
     for (let i = 0; i < m; i++) { const e = ringEdge[s + i]; fList[fill[e]++] = f; }
   }
