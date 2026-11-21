@@ -1,7 +1,7 @@
 // lib/exact-math/index.ts —— 弥补刀第三段：处处一样的数学小库（施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第四节）。不 import 任何东西。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。
 // 只用加减乘除、Math.sqrt / abs / floor / trunc、比较、位运算、Float64Array / Uint32Array 拆位、写死的常数（守卫 test/exact-math.test.ts 第 19 条）。
-// 这一刀做到 sin、cos、atan2、asin、acos、atan；施工单列的其余函数（tan、exp、log、pow、hypot）没做，不导出。
+// 弥补刀做到 sin、cos、atan2、asin、acos、atan；第六刀之四接着补（tan 起，见下面各段）。没做的不导出。
 //
 // sin / cos / atan2 的算法和常数照 Sun 的 fdlibm 5.3（k_sin.c、k_cos.c、s_sin.c、s_cos.c、e_rem_pio2.c 的中等大小那一支、s_atan.c、e_atan2.c、e_asin.c、e_acos.c），改写成 TypeScript。原版权声明：
 //
@@ -232,3 +232,47 @@ export function acos(x: number): number {
 }
 
 export function atan(x: number): number { return atanImpl(x); }
+
+// —— tan（第六刀之四，2026-11-21 Claude Opus 5.5）：fdlibm 5.3 k_tan.c + s_tan.c 改写；约角用上面的 remPio2（很大的角和 sin、cos 同一个规矩）。
+// 误差界：fdlibm 注明 |x| ≤ π/4 时核误差 < 1 ulp（k_tan.c 头注释）；约角之后同。
+const T = [3.33333333333334091986e-01, 1.33333333333201242699e-01, 5.39682539762260521377e-02, 2.18694882948595424599e-02,
+  8.86323982359930005737e-03, 3.59207910759131235356e-03, 1.45620945432529025516e-03, 5.88041240820264096874e-04,
+  2.46463134818469906812e-04, 7.81794442939557092300e-05, 7.14072491382608190305e-05, -1.85586374855275456654e-05,
+  2.59073051863633712884e-05];
+const pio4 = 7.85398163397448278999e-01, pio4lo = 3.06161699786838301793e-17;
+function lo(x: number): number { F[0] = x; return U[LO] | 0; }
+function noLow(x: number): number { return fromHiLo(hi(x), 0); }
+function kTan(x: number, y: number, iy: number): number {
+  const hx = hi(x), ix = hx & 0x7fffffff;
+  let z: number, r: number, v: number, w: number, s: number;
+  if (ix < 0x3e300000 && (x | 0) === 0) {   // |x| < 2^-28
+    if (((ix | lo(x)) | (iy + 1)) === 0) return 1 / Math.abs(x);
+    if (iy === 1) return x;
+    z = w = x + y; z = noLow(z); v = y - (z - x);
+    let t = -1 / w; const a = t; t = noLow(t); s = 1 + t * z;
+    return t + a * (s + t * v);
+  }
+  if (ix >= 0x3fe59428) {   // |x| ≥ 0.6744
+    if (hx < 0) { x = -x; y = -y; }
+    z = pio4 - x; w = pio4lo - y; x = z + w; y = 0;
+  }
+  z = x * x; w = z * z;
+  r = T[1] + w * (T[3] + w * (T[5] + w * (T[7] + w * (T[9] + w * T[11]))));
+  v = z * (T[2] + w * (T[4] + w * (T[6] + w * (T[8] + w * (T[10] + w * T[12])))));
+  s = z * x;
+  r = y + z * (s * (r + v) + y);
+  r += T[0] * s;
+  w = x + r;
+  if (ix >= 0x3fe59428) { v = iy; return (1 - ((hx >> 30) & 2)) * (v - 2 * (x - (w * w / (w + v) - r))); }
+  if (iy === 1) return w;
+  z = noLow(w); v = r - (z - x);
+  let t = -1 / w; const a = t; t = noLow(t); s = 1 + t * z;
+  return t + a * (s + t * v);
+}
+export function tan(x: number): number {
+  const ix = hi(x) & 0x7fffffff;
+  if (ix <= 0x3fe921fb) return kTan(x, 0, 1);
+  if (ix >= 0x7ff00000) return x - x;
+  const n = remPio2(x);
+  return kTan(y0, y1, 1 - ((n & 1) << 1));
+}

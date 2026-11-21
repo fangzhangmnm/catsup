@@ -29,6 +29,8 @@ const pairs: [number, number][] = [];
 for (const y of SP) for (const x of SP) pairs.push([y, x]);
 for (let k = 0; k < 120; k++) pairs.push([(r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20), (r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20)]);
 out.atan2 = pairs.map(([y, x]) => [bits(y), bits(x), bits(EM.atan2(y, x))]);
+// tan（第六刀之四）：同 sin、cos 那一批（含四分之一圈整数倍两侧）
+out.tan = inputs.map((x) => [bits(x), bits(EM.tan(x))]);
 // 已经钉过的函数原样留着，只给新函数加：所有函数共用一个随机数序列，前面加了函数会挤动后面的随机输入（弥补刀第三段查出 atan2 被这样重写过一次）。
 // 有意改了某个函数的算法、要重钉它：带 --repin=<函数名>。
 const PATH = "test/fixtures/exact-math/pins.json";
