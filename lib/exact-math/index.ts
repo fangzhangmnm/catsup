@@ -1,9 +1,9 @@
 // lib/exact-math/index.ts —— 弥补刀第三段：处处一样的数学小库（施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第四节）。不 import 任何东西。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。
 // 只用加减乘除、Math.sqrt / abs / floor / trunc、比较、位运算、Float64Array / Uint32Array 拆位、写死的常数（守卫 test/exact-math.test.ts 第 19 条）。
-// 这一刀做到 sin、cos；施工单列的其余函数（atan2、asin、acos、atan、tan、exp、log、pow、hypot）没做，不导出。
+// 这一刀做到 sin、cos、atan2；施工单列的其余函数（asin、acos、atan、tan、exp、log、pow、hypot）没做，不导出（atan 在库里给 atan2 用，轮到它之前不导出）。
 //
-// sin / cos 的算法和常数照 Sun 的 fdlibm 5.3（k_sin.c、k_cos.c、s_sin.c、s_cos.c、e_rem_pio2.c 的中等大小那一支），改写成 TypeScript。原版权声明：
+// sin / cos / atan2 的算法和常数照 Sun 的 fdlibm 5.3（k_sin.c、k_cos.c、s_sin.c、s_cos.c、e_rem_pio2.c 的中等大小那一支、s_atan.c、e_atan2.c），改写成 TypeScript。原版权声明：
 //
 // ====================================================
 // Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -106,4 +106,62 @@ export function cos(x: number): number {
   if (n === 1) return -kSin(y0, y1, 1);
   if (n === 2) return -kCos(y0, y1);
   return kSin(y0, y1, 1);
+}
+
+// s_atan.c
+const atanhi = [4.63647609000806093515e-01, 7.85398163397448278999e-01, 9.82793723247329054082e-01, 1.57079632679489655800e+00];
+const atanlo = [2.26987774529616870924e-17, 3.06161699786838301793e-17, 1.39033110312309984516e-17, 6.12323399573676603587e-17];
+const aT = [3.33333333333329318027e-01, -1.99999999998764832476e-01, 1.42857142725034663711e-01, -1.11111104054623557880e-01,
+  9.09088713343650656196e-02, -7.69187620504482999495e-02, 6.66107313738753120669e-02, -5.83357013379057348645e-02,
+  4.97687799461593236017e-02, -3.65315727442169155270e-02, 1.62858201153657823623e-02];
+/** 给 atan2 用（轮到 atan 之前不导出）。 */
+function atanImpl(x: number): number {
+  const hx = hi(x), ix = hx & 0x7fffffff;
+  let id: number;
+  if (ix >= 0x44100000) {   // |x| ≥ 2^66
+    if (x !== x) return x + x;
+    return hx > 0 ? atanhi[3] + atanlo[3] : -atanhi[3] - atanlo[3];
+  }
+  if (ix < 0x3fdc0000) {   // |x| < 0.4375
+    if (ix < 0x3e200000) return x;   // |x| < 2^-29（保住 −0）
+    id = -1;
+  } else {
+    x = Math.abs(x);
+    if (ix < 0x3ff30000) {
+      if (ix < 0x3fe60000) { id = 0; x = (2 * x - 1) / (2 + x); } else { id = 1; x = (x - 1) / (x + 1); }
+    } else if (ix < 0x40038000) { id = 2; x = (x - 1.5) / (1 + 1.5 * x); } else { id = 3; x = -1 / x; }
+  }
+  const z = x * x, w = z * z;
+  const s1 = z * (aT[0] + w * (aT[2] + w * (aT[4] + w * (aT[6] + w * (aT[8] + w * aT[10])))));
+  const s2 = w * (aT[1] + w * (aT[3] + w * (aT[5] + w * (aT[7] + w * aT[9]))));
+  if (id < 0) return x - x * (s1 + s2);
+  const r = atanhi[id] - ((x * (s1 + s2) - atanlo[id]) - x);
+  return hx < 0 ? -r : r;
+}
+
+// e_atan2.c
+const tiny = 1.0e-300, pi_o_4 = 7.8539816339744827900e-01, pi_o_2 = 1.5707963267948965580e+00,
+  pi = 3.1415926535897931160e+00, pi_lo = 1.2246467991473531772e-16;
+
+export function atan2(y: number, x: number): number {
+  if (x !== x || y !== y) return x + y;   // NaN
+  const hx = hi(x), ix = hx & 0x7fffffff, hy = hi(y), iy = hy & 0x7fffffff;
+  if (x === 1) return atanImpl(y);
+  let m = ((hy >>> 31) & 1) | ((hx >>> 30) & 2);   // 2·sign(x) + sign(y)
+  if (y === 0) { if (m === 0 || m === 1) return y; return m === 2 ? pi + tiny : -pi - tiny; }
+  if (x === 0) return hy < 0 ? -pi_o_2 - tiny : pi_o_2 + tiny;
+  if (ix === 0x7ff00000) {   // x 是无穷大
+    if (iy === 0x7ff00000) return m === 0 ? pi_o_4 + tiny : m === 1 ? -pi_o_4 - tiny : m === 2 ? 3 * pi_o_4 + tiny : -3 * pi_o_4 - tiny;
+    return m === 0 ? 0 : m === 1 ? -0 : m === 2 ? pi + tiny : -pi - tiny;
+  }
+  if (iy === 0x7ff00000) return hy < 0 ? -pi_o_2 - tiny : pi_o_2 + tiny;
+  const k = (iy - ix) >> 20;
+  let z: number;
+  if (k > 60) { z = pi_o_2 + 0.5 * pi_lo; m &= 1; }   // |y/x| > 2^60：结果就是 ±π/2，不管 x 的正负（FreeBSD msun 对 fdlibm 的修正；原版这里少一步、差一个最小刻度）
+  else if (hx < 0 && k < -60) z = 0;   // |y|/x < −2^60
+  else z = atanImpl(Math.abs(y / x));
+  if (m === 0) return z;
+  if (m === 1) return -z;
+  if (m === 2) return pi - (z - pi_lo);
+  return (z - pi_lo) - pi;
 }

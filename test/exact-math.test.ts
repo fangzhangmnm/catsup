@@ -1,5 +1,5 @@
 // test/exact-math.test.ts —— 弥补刀第三段：处处一样的数学小库。施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第六节第 17–19 条。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。这一刀做了 sin、cos；没做的函数不导出（第 19 条一并查）。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。这一刀做了 sin、cos、atan2；没做的函数不导出（第 19 条一并查）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as EM from "../lib/exact-math/index.ts";
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: string): string; readdirSync(p: string): string[] };
@@ -12,11 +12,12 @@ const fromBits = (h: string): number => { u64[0] = BigInt("0x" + h); return b[0]
 const same = (a: number, c: number): boolean => Object.is(a, c) || (Number.isNaN(a) && Number.isNaN(c));
 
 const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos] };
-const NOT_YET = ["atan2", "asin", "acos", "atan", "tan", "exp", "log", "pow", "hypot"];
+const NOT_YET = ["asin", "acos", "atan", "tan", "exp", "log", "pow", "hypot"];
+const BINARY: Record<string, [(y: number, x: number) => number, (y: number, x: number) => number]> = { atan2: [EM.atan2, Math.atan2] };
 
 describe("弥补刀第三段：处处一样的数学小库", () => {
   it("导出的只有做了的那几个（没做的不留转调原生的假的）", () => {
-    eq(Object.keys(EM).sort().join(","), Object.keys(DONE).sort().join(","));
+    eq(Object.keys(EM).sort().join(","), [...Object.keys(DONE), ...Object.keys(BINARY)].sort().join(","));
     for (const n of NOT_YET) eq((EM as Record<string, unknown>)[n], undefined, n);
   });
 
@@ -33,6 +34,19 @@ describe("弥补刀第三段：处处一样的数学小库", () => {
       for (const x of [NaN, Infinity, -Infinity, 0, -0, 5e-324, -5e-324, 2 ** -30, -(2 ** -30), 1e-300]) assert(same(f(x), g(x)), `${name}(${x})：${f(x)} ≠ 原生 ${g(x)}`);
       console.log(`    [第 17 条] ${name}：十万个随机输入最多差 ${max} 个最小刻度`);
     }
+    for (const [name, [f, g]] of Object.entries(BINARY)) {
+      let s = 18, max = 0;
+      const r = () => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32);
+      const mag = () => 10 ** (Math.floor(r() * 40) - 20);
+      for (let k = 0; k < 100_000; k++) {
+        const y = (r() * 2 - 1) * mag(), x = (r() * 2 - 1) * mag(), d = ulp(f(y, x), g(y, x));
+        if (d > max) max = d;
+        assert(d <= 1, `${name}(${y}, ${x}) = ${f(y, x)}，原生 ${g(y, x)}，差 ${d}`);
+      }
+      const SP = [NaN, Infinity, -Infinity, 0, -0, 1, -1, 5e-324, -5e-324, 1e300, -1e300, 2, -2];
+      for (const y of SP) for (const x of SP) assert(same(f(y, x), g(y, x)), `${name}(${y}, ${x})：${f(y, x)} ≠ 原生 ${g(y, x)}`);
+      console.log(`    [第 17 条] ${name}：十万个随机输入最多差 ${max} 个最小刻度`);
+    }
     assert(Object.is(EM.sin(-0), -0) && Object.is(EM.sin(0), 0), "sin 保住正负零");
     eq(EM.cos(-0), 1);
     // 很大的角：不保证准，但处处一样、结果在 [-1, 1]
@@ -40,10 +54,14 @@ describe("弥补刀第三段：处处一样的数学小库", () => {
   });
 
   it("第 18 条：写死的输入和结果的二进制位逐位比（合起来不少于四百个）", () => {
-    const pins = JSON.parse(fs.readFileSync("test/fixtures/exact-math/pins.json", "utf8")).pins as Record<string, [string, string][]>;
-    eq(Object.keys(pins).sort().join(","), Object.keys(DONE).sort().join(","), "钉住的函数 = 做了的函数");
+    const pins = JSON.parse(fs.readFileSync("test/fixtures/exact-math/pins.json", "utf8")).pins as Record<string, string[][]>;
+    eq(Object.keys(pins).sort().join(","), [...Object.keys(DONE), ...Object.keys(BINARY)].sort().join(","), "钉住的函数 = 做了的函数");
     let n = 0;
-    for (const [name, list] of Object.entries(pins)) for (const [xi, yo] of list) { n++; eq(bits(DONE[name][0](fromBits(xi))), yo, `${name}(${fromBits(xi)})`); }
+    for (const [name, list] of Object.entries(pins)) for (const e of list) {
+      n++;
+      if (e.length === 2) eq(bits(DONE[name][0](fromBits(e[0]))), e[1], `${name}(${fromBits(e[0])})`);
+      else eq(bits(BINARY[name][0](fromBits(e[0]), fromBits(e[1]))), e[2], `${name}(${fromBits(e[0])}, ${fromBits(e[1])})`);
+    }
     assert(n >= 400, `只有 ${n} 个`);
   });
 

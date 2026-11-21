@@ -12,7 +12,13 @@ for (let k = 1; k <= 8; k++) { const x = (k * Math.PI) / 4; inputs.push(x, -x); 
 let s = 20261121; const r = () => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32);
 for (let k = 0; k < 60; k++) inputs.push((r() * 2 - 1) * 10 ** Math.floor(r() * 7));
 const DONE = ["sin", "cos"] as const;
-const out: Record<string, [string, string][]> = {};
+const out: Record<string, string[][]> = {};
 for (const name of DONE) out[name] = inputs.map((x) => [bits(x), bits((EM as Record<string, (x: number) => number>)[name](x))]);
+// atan2：两个输入 [y, x, 结果]。特殊值两两配 + 象限边上 + 写死种子的随机
+const SP = [0, -0, 5e-324, -5e-324, 1e-300, -1e-300, 1, -1, 2, -2, 1e300, -1e300, Infinity, -Infinity, NaN, 0.5, -0.5];
+const pairs: [number, number][] = [];
+for (const y of SP) for (const x of SP) pairs.push([y, x]);
+for (let k = 0; k < 120; k++) pairs.push([(r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20), (r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20)]);
+out.atan2 = pairs.map(([y, x]) => [bits(y), bits(x), bits(EM.atan2(y, x))]);
 writeFileSync("test/fixtures/exact-math/pins.json", JSON.stringify({ about: "弥补刀第三段第 18 条：输入、结果的二进制位（十六进制，大端写法）。由 scripts/gen-exact-math-pins.mts 生成；有意改算法才重生成。", pins: out }, null, 1) + "\n");
-console.log(DONE.map((n) => `${n} ${out[n].length}`).join(", "));
+console.log(Object.keys(out).map((n) => `${n} ${out[n].length}`).join(", "));
