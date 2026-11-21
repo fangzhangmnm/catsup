@@ -8,6 +8,7 @@ import type { Geometry, Guid, Json, Workpiece } from "../../lib/workpiece/index.
 import type { MeshDoc } from "../format/document.ts";
 import type { Material } from "../scene/scene.ts";
 import type { EdgeId, FaceId } from "../kernel/kernel.ts";
+import type { KernelView } from "../scene/kernel-view.ts";
 import { kernelFromMeshDoc } from "../mesh/mesh-doc.ts";
 import { MeshView } from "../mesh/mesh-view.ts";
 import { buildEdgeRec, buildFaceRec, type EdgeRec, type FaceRec } from "../editor/pool-mesh.ts";
@@ -48,6 +49,20 @@ function slotTable(slots: Json | undefined): Map<number, Guid> {
  * 面的两侧材质照 buildFaceRec：正面 = 槽号查到的材质，背面没有（网格体单面）。seams = 画不画接缝（照 buildEdgeRec）。
  */
 export function displayMesh(geo: Geometry | null, smoothDefault: Json | undefined, materialSlots: Json | undefined, material: (g: Guid) => Material | null, seams = false): DisplayMesh {
+  const v = displayView(geo, smoothDefault, materialSlots, material);
+  if (v.kind !== "freeform") return v;
+  const { view, matOf } = v;
+  const faces: FaceRec[] = [], faceIds: FaceId[] = [], edges: EdgeRec[] = [], edgeIds: EdgeId[] = [];
+  for (const f of view.faces()) { const r = buildFaceRec(view, f.id, matOf); if (r) { faces.push(r); faceIds.push(f.id); } }
+  for (const e of view.edges()) { const r = buildEdgeRec(view, e.id, seams); if (r) { edges.push(r); edgeIds.push(e.id); } }
+  return { kind: "freeform", faces, faceIds, edges, edgeIds };
+}
+
+/** 同一件事的前一半：这份几何的显示契约 + 槽号 → 材质。现成的 PoolMesh 吃的是显示契约（它在里面自己逐面 buildFaceRec），第五段把这个交给它。 */
+export type DisplayView =
+  | { readonly kind: "freeform"; readonly view: KernelView; readonly matOf: (slot: number | undefined) => Material | null }
+  | { readonly kind: "not-drawn"; readonly why: "hardsurface" | "no-geometry" | "unreadable"; readonly detail?: string };
+export function displayView(geo: Geometry | null, smoothDefault: Json | undefined, materialSlots: Json | undefined, material: (g: Guid) => Material | null): DisplayView {
   if (!geo || !geo.kinds().length) return { kind: "not-drawn", why: "no-geometry" };
   if (geo.kinds().includes("loop")) return { kind: "not-drawn", why: "hardsurface" };
   for (const [k, c] of [["point", "position"], ["corner", "point"], ["face", "corner_end"], ["edge", "point"]]) if (!hasColumn(geo, k, c)) return { kind: "not-drawn", why: "unreadable", detail: `no ${k}.${c}` };
@@ -100,8 +115,5 @@ export function displayMesh(geo: Geometry | null, smoothDefault: Json | undefine
 
   const slots = slotTable(materialSlots);
   const matOf = (slot: number | undefined): Material | null => { if (slot === undefined) return null; const g = slots.get(slot); return g === undefined ? null : material(g); };
-  const faces: FaceRec[] = [], faceIds: FaceId[] = [], edges: EdgeRec[] = [], edgeIds: EdgeId[] = [];
-  for (const f of view.faces()) { const r = buildFaceRec(view, f.id, matOf); if (r) { faces.push(r); faceIds.push(f.id); } }
-  for (const e of view.edges()) { const r = buildEdgeRec(view, e.id, seams); if (r) { edges.push(r); edgeIds.push(e.id); } }
-  return { kind: "freeform", faces, faceIds, edges, edgeIds };
+  return { kind: "freeform", view, matOf };
 }
