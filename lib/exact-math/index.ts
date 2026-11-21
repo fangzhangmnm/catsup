@@ -600,3 +600,17 @@ export function cosh(x: number): number {
   if (ix < 0x408633ce || (ix === 0x408633ce && lx <= 0x8fb9f87d)) { const w = exp(0.5 * Math.abs(x)), t = 0.5 * w; return t * w; }
   return huge * huge;
 }
+
+// —— tanh（第六刀之四）：fdlibm 5.3 s_tanh.c 改写；很小的那一支照 FreeBSD msun（V8 的 ieee754.cc 同一份）：|x| < 2^-28 交 x（fdlibm 是 |x| < 2^-55 交 x(1+x)）。
+// 误差界：fdlibm 注明 < 2.5 ulp（tanh 只这样写）；实测见施工记录。
+export function tanh(x: number): number {
+  const jx = hi(x), ix = jx & 0x7fffffff;
+  if (ix >= 0x7ff00000) return jx >= 0 ? 1 / x + 1 : 1 / x - 1;
+  let z: number;
+  if (ix < 0x40360000) {   // |x| < 22
+    if (ix < 0x3e300000) return x;
+    if (ix >= 0x3ff00000) { const t = expm1(2 * Math.abs(x)); z = 1 - 2 / (t + 2); }
+    else { const t = expm1(-2 * Math.abs(x)); z = -t / (t + 2); }
+  } else z = 1;
+  return jx >= 0 ? z : -z;
+}

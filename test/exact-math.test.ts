@@ -11,7 +11,7 @@ const bits = (x: number): string => { b[0] = x; return u64[0].toString(16).padSt
 const fromBits = (h: string): number => { u64[0] = BigInt("0x" + h); return b[0]; };
 const same = (a: number, c: number): boolean => Object.is(a, c) || (Number.isNaN(a) && Number.isNaN(c));
 
-const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin], acos: [EM.acos, Math.acos], atan: [EM.atan, Math.atan], tan: [EM.tan, Math.tan], exp: [EM.exp, Math.exp], log: [EM.log, Math.log], log2: [EM.log2, Math.log2], log10: [EM.log10, Math.log10], cbrt: [EM.cbrt, Math.cbrt], expm1: [EM.expm1, Math.expm1], log1p: [EM.log1p, Math.log1p], sinh: [EM.sinh, Math.sinh], cosh: [EM.cosh, Math.cosh] };
+const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin], acos: [EM.acos, Math.acos], atan: [EM.atan, Math.atan], tan: [EM.tan, Math.tan], exp: [EM.exp, Math.exp], log: [EM.log, Math.log], log2: [EM.log2, Math.log2], log10: [EM.log10, Math.log10], cbrt: [EM.cbrt, Math.cbrt], expm1: [EM.expm1, Math.expm1], log1p: [EM.log1p, Math.log1p], sinh: [EM.sinh, Math.sinh], cosh: [EM.cosh, Math.cosh], tanh: [EM.tanh, Math.tanh] };
 const NOT_YET = ["pow"];
 /** 随机输入的范围：三角 = ±1 到 ±100 万；asin、acos = 定义域 [-1, 1]（整段、很小的、贴近 ±1 的各三分之一）。 */
 const SAMPLE: Record<string, (r: () => number, k: number) => number> = {
@@ -34,6 +34,7 @@ SAMPLE.expm1 = (r, k) => (k % 3 === 0 ? (r() * 2 - 1) * 10 ** (Math.floor(r() * 
 SAMPLE.log1p = (r, k) => (k % 3 === 0 ? (r() * 2 - 1) * 10 ** (Math.floor(r() * 20) - 20) : k % 3 === 1 ? r() * 2 - 1 : r() * 10 ** (Math.floor(r() * 311) - 3));   // 第六刀之四
 SAMPLE.sinh = (r, k) => (k % 3 === 0 ? (r() * 2 - 1) * 10 ** (Math.floor(r() * 20) - 20) : (r() * 2 - 1) * [1, 5, 25, 715][k % 4]);   // 第六刀之四
 SAMPLE.cosh = (r, k) => (k % 3 === 0 ? (r() * 2 - 1) * 10 ** (Math.floor(r() * 20) - 20) : (r() * 2 - 1) * [1, 5, 25, 715][k % 4]);   // 第六刀之四
+SAMPLE.tanh = (r, k) => (k % 3 === 0 ? (r() * 2 - 1) * 10 ** (Math.floor(r() * 20) - 20) : (r() * 2 - 1) * [0.5, 2, 10, 25][k % 4]);   // 第六刀之四
 const BINARY: Record<string, [(y: number, x: number) => number, (y: number, x: number) => number]> = { atan2: [EM.atan2, Math.atan2], hypot: [EM.hypot, Math.hypot] };
 /** 二元函数的随机输入（缺 = atan2 那一套：两边各 1e-20 到 1e20）；和原生比的口径（缺 = 1 个最小刻度）。hypot、pow 原生自己也只是近似，允许 2（第六刀之四施工单第 8 条）。 */
 const wide = (r: () => number) => (r() * 2 - 1) * 10 ** (Math.floor(r() * 640) - 320);
