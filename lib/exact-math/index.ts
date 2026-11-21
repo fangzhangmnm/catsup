@@ -1,0 +1,109 @@
+// lib/exact-math/index.ts —— 弥补刀第三段：处处一样的数学小库（施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第四节）。不 import 任何东西。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，弥补刀）。
+// 只用加减乘除、Math.sqrt / abs / floor / trunc、比较、位运算、Float64Array / Uint32Array 拆位、写死的常数（守卫 test/exact-math.test.ts 第 19 条）。
+// 这一刀做到 sin、cos；施工单列的其余函数（atan2、asin、acos、atan、tan、exp、log、pow、hypot）没做，不导出。
+//
+// sin / cos 的算法和常数照 Sun 的 fdlibm 5.3（k_sin.c、k_cos.c、s_sin.c、s_cos.c、e_rem_pio2.c 的中等大小那一支），改写成 TypeScript。原版权声明：
+//
+// ====================================================
+// Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+//
+// Developed at SunPro, a Sun Microsystems, Inc. business.
+// Permission to use, copy, modify, and distribute this
+// software is freely granted, provided that this notice
+// is preserved.
+// ====================================================
+//
+// 和 fdlibm 不一样的地方：① 约角的中等那一支用到 |x| < 2^20·π/2（约 164 万；fdlibm 是 2^19·π/2）——fn < 2^20 时 fn × pio2_1 照样是精确的（pio2_1 只有 33 位有效）；
+// ② 再大的角不用 fdlibm 的大表（Payne–Hanek），先对「最接近 2π 的双精度数」精确取模（每一步减法都精确，Sterbenz），再走中等那一支：处处一样、结果在 [-1, 1]，但不准（施工单第四节第 2 条允许）。
+
+const F = new Float64Array(1);
+const U = new Uint32Array(F.buffer);
+const LITTLE = (() => { F[0] = 1; return U[1] === 0x3ff00000; })();
+const HI = LITTLE ? 1 : 0, LO = LITTLE ? 0 : 1;
+/** 高 32 位（带符号）。 */
+function hi(x: number): number { F[0] = x; return U[HI] | 0; }
+function fromHiLo(h: number, l: number): number { U[HI] = h >>> 0; U[LO] = l >>> 0; return F[0]; }
+
+// k_sin.c
+const S1 = -1.66666666666666324348e-01, S2 = 8.33333333332248946124e-03, S3 = -1.98412698298579493134e-04,
+  S4 = 2.75573137070700676789e-06, S5 = -2.50507602534068634195e-08, S6 = 1.58969099521155010221e-10;
+// k_cos.c
+const C1 = 4.16666666666666019037e-02, C2 = -1.38888888888741095749e-03, C3 = 2.48015872894767294178e-05,
+  C4 = -2.75573143513906633035e-07, C5 = 2.08757232129817482790e-09, C6 = -1.13596475577881948265e-11;
+// e_rem_pio2.c
+const invpio2 = 6.36619772367581382433e-01,
+  pio2_1 = 1.57079632673412561417e+00, pio2_1t = 6.07710050650619224932e-11,
+  pio2_2 = 6.07710050630396597660e-11, pio2_2t = 2.02226624879595063154e-21,
+  pio2_3 = 2.02226624871116645580e-21, pio2_3t = 8.47842766036889956997e-32;
+/** 最接近 2π 的双精度数（0x401921FB54442D18）。 */
+const TWO_PI_D = 6.283185307179586;
+
+/** |x| ≤ ~π/4；y = x 的尾巴；iy = 0 表示没有尾巴。 */
+function kSin(x: number, y: number, iy: number): number {
+  const ix = hi(x) & 0x7fffffff;
+  if (ix < 0x3e400000 && (x | 0) === 0) return x;   // |x| < 2^-27：保住 −0
+  const z = x * x, v = z * x, r = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)));
+  if (iy === 0) return x + v * (S1 + z * r);
+  return x - ((z * (0.5 * y - v * r) - y) - v * S1);
+}
+function kCos(x: number, y: number): number {
+  const ix = hi(x) & 0x7fffffff;
+  if (ix < 0x3e400000 && (x | 0) === 0) return 1;
+  const z = x * x, r = z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))));
+  if (ix < 0x3fd33333) return 1 - (0.5 * z - (z * r - x * y));   // |x| < 0.3
+  const qx = ix > 0x3fe90000 ? 0.28125 : fromHiLo(ix - 0x00200000, 0);   // x/4
+  const hz = 0.5 * z - qx, a = 1 - qx;
+  return a - (hz - (z * r - x * y));
+}
+
+/** t ≥ 0 有限；精确地对 m 取模（m·2^k ≤ t 时 t − m·2^k 精确）。 */
+function fmodPos(t: number, m: number): number {
+  let d = m;
+  while (d * 2 <= t) d *= 2;
+  while (d >= m) { if (t >= d) t -= d; d *= 0.5; }
+  return t;
+}
+
+let y0 = 0, y1 = 0;
+/** x 有限、|x| > π/4。交回 n（只看 n & 3），y0 + y1 = x − n·π/2。 */
+function remPio2(x: number): number {
+  const hx = hi(x);
+  let t = Math.abs(x), ix = hx & 0x7fffffff;
+  if (ix >= 0x414921fb) { t = fmodPos(t, TWO_PI_D); ix = hi(t) & 0x7fffffff; }
+  const fn = Math.floor(t * invpio2 + 0.5), n = fn | 0;
+  let r = t - fn * pio2_1, w = fn * pio2_1t;
+  y0 = r - w;
+  const j = ix >>> 20;
+  let i = j - ((hi(y0) >>> 20) & 0x7ff);
+  if (i > 16) {   // 第二轮，118 位
+    let u = r; w = fn * pio2_2; r = u - w; w = fn * pio2_2t - ((u - r) - w); y0 = r - w;
+    i = j - ((hi(y0) >>> 20) & 0x7ff);
+    if (i > 49) { u = r; w = fn * pio2_3; r = u - w; w = fn * pio2_3t - ((u - r) - w); y0 = r - w; }   // 第三轮，151 位
+  }
+  y1 = (r - y0) - w;
+  if (hx < 0) { y0 = -y0; y1 = -y1; return -n; }
+  return n;
+}
+
+export function sin(x: number): number {
+  const ix = hi(x) & 0x7fffffff;
+  if (ix <= 0x3fe921fb) return kSin(x, 0, 0);
+  if (ix >= 0x7ff00000) return x - x;   // NaN、无穷大 → NaN
+  const n = remPio2(x) & 3;
+  if (n === 0) return kSin(y0, y1, 1);
+  if (n === 1) return kCos(y0, y1);
+  if (n === 2) return -kSin(y0, y1, 1);
+  return -kCos(y0, y1);
+}
+
+export function cos(x: number): number {
+  const ix = hi(x) & 0x7fffffff;
+  if (ix <= 0x3fe921fb) return kCos(x, 0);
+  if (ix >= 0x7ff00000) return x - x;
+  const n = remPio2(x) & 3;
+  if (n === 0) return kCos(y0, y1);
+  if (n === 1) return -kSin(y0, y1, 1);
+  if (n === 2) return -kCos(y0, y1);
+  return kSin(y0, y1, 1);
+}
