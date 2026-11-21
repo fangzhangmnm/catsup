@@ -535,3 +535,38 @@ export function expm1(x: number): number {
   else { t = fromHiLo((0x3ff - k) << 20, 0); y = (x - (e + t)) + 1; y = addExp(y, k); }
   return y;
 }
+
+// —— log1p（第六刀之四）：fdlibm 5.3 s_log1p.c 改写；分支的边 0xbfd2bec4 照 FreeBSD msun（V8 的 ieee754.cc 同一份；fdlibm 是 ...c3）。
+// 多项式系数 Lp1..Lp7 和 log 的 Lg1..Lg7 一样，共用。误差界：fdlibm 注明 < 1 ulp。
+export function log1p(x: number): number {
+  const hx = hi(x), ax = hx & 0x7fffffff;
+  let k = 1, f = 0, c = 0, hu = 0, u = 0;
+  if (hx < 0x3fda827a) {   // x < 0.41422
+    if (ax >= 0x3ff00000) { if (x === -1.0) return -two54 / 0; return (x - x) / (x - x); }
+    if (ax < 0x3e200000) { if (two54 + x > 0 && ax < 0x3c900000) return x; return x - x * x * 0.5; }
+    if (hx > 0 || hx <= (0xbfd2bec4 | 0)) { k = 0; f = x; hu = 1; }
+  }
+  if (hx >= 0x7ff00000) return x + x;
+  if (k !== 0) {
+    if (hx < 0x43400000) {
+      u = 1.0 + x; hu = hi(u); k = (hu >> 20) - 1023;
+      c = k > 0 ? 1.0 - (u - x) : x - (u - 1.0);
+      c /= u;
+    } else { u = x; hu = hi(u); k = (hu >> 20) - 1023; c = 0; }
+    hu &= 0x000fffff;
+    if (hu < 0x6a09e) u = fromHiLo(hu | 0x3ff00000, lo(u));
+    else { k += 1; u = fromHiLo(hu | 0x3fe00000, lo(u)); hu = (0x00100000 - hu) >> 2; }
+    f = u - 1.0;
+  }
+  const hfsq = 0.5 * f * f;
+  if (hu === 0) {   // |f| < 2^-20
+    if (f === 0) { if (k === 0) return 0; c += k * ln2_lo; return k * ln2_hi + c; }
+    const R = hfsq * (1.0 - 0.66666666666666666 * f);
+    if (k === 0) return f - R;
+    return k * ln2_hi - ((R - (k * ln2_lo + c)) - f);
+  }
+  const s = f / (2.0 + f), z = s * s;
+  const R = z * (Lg1 + z * (Lg2 + z * (Lg3 + z * (Lg4 + z * (Lg5 + z * (Lg6 + z * Lg7))))));
+  if (k === 0) return f - (hfsq - s * (hfsq + R));
+  return k * ln2_hi - ((hfsq - (s * (hfsq + R) + (k * ln2_lo + c))) - f);
+}
