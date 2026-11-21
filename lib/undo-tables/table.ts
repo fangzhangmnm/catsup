@@ -29,14 +29,14 @@
 
 import { mintToken, type Token } from "./token.ts";
 import {
-  type CellValue, type ColumnDecl, type ColumnType, type Grid, type TableDecl,
+  type CellValue, type ColumnDecl, type ColumnType, type Grid, type NumberArray, type NumberType, type TableDecl, NUMBER_TYPES, isNumbersOf, makeNumbers,
   allColumns, checkColumnDecl, checkBlockDecls, gridProblem, hasLoneSurrogate, isGuidText, isNumeric, numberProblem, widthOf,
 } from "./decl.ts";
 
 /** 只读的一串数：只有下标读和长度（答 4 第 2 层：没有下标赋值、没有 set / fill）。 */
 export interface Numbers { readonly length: number; readonly [i: number]: number }
 export type Guid = string;
-type Store = Float64Array | Int32Array | Uint8Array;
+type Store = NumberArray;
 
 /** 自检报的一条。code 是固定的英文短名，攻击清单按它预期。 */
 export interface Issue {
@@ -98,7 +98,7 @@ export function valsBytes(vals: readonly unknown[]): number {
   for (const v of vals) if (v instanceof Uint8Array) n += v.byteLength;
   return n;
 }
-const makeStore = (t: ColumnType, n: number): Store => (t === "f64" ? new Float64Array(n) : t === "i32" ? new Int32Array(n) : new Uint8Array(n));
+const makeStore = (t: ColumnType, n: number): Store => makeNumbers(t as NumberType, n);
 const zeroVal = (t: ColumnType): unknown => (t === "ints" ? EMPTY_INTS : t === "bytes" ? EMPTY_BYTES : t === "json" ? null : "");
 const MIN_CAP = 8;
 
@@ -316,7 +316,7 @@ export class Block {
 /** 装载用：一列现成的数组（数值列 = num，按行连着 width 个；文字 / GUID / 一串数 = vals；可以没有的列另给 has）+ 这一列的记号（文件的戳）
  *  + 整数格的列在文件里的格子（声明了 grid 的列必须给；别的列不许给）。 */
 export interface LoadColumn {
-  readonly num?: Float64Array | Int32Array | Uint8Array;
+  readonly num?: NumberArray;
   readonly vals?: readonly unknown[];
   readonly has?: Uint8Array;
   readonly token: Token;
@@ -570,8 +570,7 @@ export class Table {
       const g = given.get(c.name);
       if (!g) throw new Error(`${where}: load is missing column ${c.name}`);
       if (c.numeric) {
-        const want = c.type === "f64" ? Float64Array : c.type === "i32" ? Int32Array : Uint8Array;
-        if (!(g.num instanceof want)) throw new Error(`${where} column ${c.name}: load wants a ${want.name}`);
+        if (!isNumbersOf(c.type as NumberType, g.num)) throw new Error(`${where} column ${c.name}: load wants a ${NUMBER_TYPES[c.type as NumberType].array.name}`);
         if (g.num.length !== n * c.width) throw new Error(`${where} column ${c.name}: load has ${g.num.length} numbers, ${n} rows × width ${c.width} wants ${n * c.width}`);
         (c.data as Float64Array).set(g.num as Float64Array);
       } else {

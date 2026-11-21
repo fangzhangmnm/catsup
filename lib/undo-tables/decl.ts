@@ -52,8 +52,32 @@ export type CellValue = number | readonly number[] | string | Uint8Array | null 
 /** json 列的一格：交进来之前冻好的值。 */
 export type JsonCell = boolean | readonly unknown[] | object;
 
-export const NUMERIC_TYPES: readonly ColumnType[] = Object.freeze(["f64", "i32", "u8", "bool"]);
-export const isNumeric = (t: ColumnType): boolean => t === "f64" || t === "i32" || t === "u8" || t === "bool";
+// 第五刀第一段（edited 2026-11-21 by Claude Opus 5.5）：数的四种收成一张表。别处不许再写「是 f64 就这样、是 i32 就那样」——都从这张表读。
+// 一行 = 名字 → 内存里的数组、文件里的 dtype、进门查什么、一行能不能有好几个数（width）、width 上限。加一种 = 加一行。
+/** 数的四种：内存里用哪种数组、文件里的 dtype、进门查什么。 */
+export const NUMBER_TYPES = Object.freeze({
+  f64: Object.freeze({ array: Float64Array, dtype: "F64", wide: true, maxWidth: 64, problem: (x: number): string | null => (Number.isFinite(x) ? null : `${x} is not a finite number`) }),
+  i32: Object.freeze({ array: Int32Array, dtype: "I32", wide: true, maxWidth: 64, problem: (x: number): string | null => (!Number.isInteger(x) ? `${x} is not an integer` : x >= -2147483648 && x <= 2147483647 ? null : `${x} is out of range for i32`) }),
+  u8: Object.freeze({ array: Uint8Array, dtype: "U8", wide: true, maxWidth: 65536, problem: (x: number): string | null => (!Number.isInteger(x) ? `${x} is not an integer` : x >= 0 && x <= 255 ? null : `${x} is out of range for u8`) }),
+  bool: Object.freeze({ array: Uint8Array, dtype: "BOOL", wide: false, maxWidth: 1, problem: (x: number): string | null => (x === 0 || x === 1 ? null : `${x} is not 0 or 1 (bool)`) }),
+});
+/** 数的四种的名字。 */
+export type NumberType = keyof typeof NUMBER_TYPES;
+/** 一列数在内存里的样子：表里各行的数组。 */
+export type NumberArray = InstanceType<(typeof NUMBER_TYPES)[NumberType]["array"]>;
+/** 文件里的 dtype（表里的那四个）。 */
+export type NumberDtype = (typeof NUMBER_TYPES)[NumberType]["dtype"];
+export const NUMERIC_TYPES: readonly ColumnType[] = Object.freeze(Object.keys(NUMBER_TYPES) as NumberType[]);
+export const isNumeric = (t: ColumnType | string): t is NumberType => Object.prototype.hasOwnProperty.call(NUMBER_TYPES, t);
+/** 一条 n 个数的新数组（这一种的）。 */
+export const makeNumbers = (t: NumberType, n: number): NumberArray => new NUMBER_TYPES[t].array(n);
+/** 交进来的数组是不是这一种用的数组。 */
+export const isNumbersOf = (t: NumberType, a: unknown): a is NumberArray => a instanceof NUMBER_TYPES[t].array;
+/** 文件里的 dtype → 这一种；表外的 = null。 */
+export function typeOfDtype(d: string): NumberType | null {
+  for (const t of Object.keys(NUMBER_TYPES) as NumberType[]) if (NUMBER_TYPES[t].dtype === d) return t;
+  return null;
+}
 /** GUID 表自带的一列。 */
 export const GUID_COLUMN: ColumnDecl = Object.freeze({ name: "guid", type: "guid" });
 const AUTO_NAMES = new Set(["guid"]);
@@ -70,7 +94,7 @@ export function nameProblem(n: unknown): string | null {
   return null;
 }
 /** u8 列一行最多几个；别的数值列最多 64。 */
-const MAX_WIDTH_U8 = 65536, MAX_WIDTH = 64;
+const MAX_WIDTH = 64;
 const GUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
@@ -80,11 +104,8 @@ export const hasLoneSurrogate = (s: string): boolean => LONE_SURROGATE.test(s);
 /** 一个数在这种类型里合不合法；合法 = null，不合 = 人话（英文，给开发看）。 */
 export function numberProblem(t: ColumnType, x: unknown): string | null {
   if (typeof x !== "number") return `${String(x)} is not a number`;
-  if (t === "f64") return Number.isFinite(x) ? null : `${x} is not a finite number`;
-  if (!Number.isInteger(x)) return `${x} is not an integer`;
-  if (t === "i32") return x >= -2147483648 && x <= 2147483647 ? null : `${x} is out of range for i32`;
-  if (t === "u8") return x >= 0 && x <= 255 ? null : `${x} is out of range for u8`;
-  if (t === "bool") return x === 0 || x === 1 ? null : `${x} is not 0 or 1 (bool)`;
+  if (isNumeric(t)) return NUMBER_TYPES[t].problem(x);
+  if (t === "ints") return NUMBER_TYPES.i32.problem(x);
   return `a number does not fit a ${t} column`;
 }
 
@@ -93,11 +114,11 @@ export function checkColumnDecl(d: ColumnDecl, table: string): void {
   const where = `table ${table} column ${String(d?.name)}`;
   const np = nameProblem(d?.name); if (np) throw new Error(`${where}: ${np}`);
   if (AUTO_NAMES.has(d.name)) throw new Error(`${where}: guid comes with guid tables, do not declare it`);
-  if (!["f64", "i32", "u8", "bool", "guid", "text", "ints", "bytes", "json"].includes(d.type)) throw new Error(`${where}: unknown type ${String(d.type)}`);
+  if (!isNumeric(d.type) && !["guid", "text", "ints", "bytes", "json"].includes(d.type)) throw new Error(`${where}: unknown type ${String(d.type)}`);
   const w = widthOf(d);
-  const maxW = d.type === "u8" ? MAX_WIDTH_U8 : MAX_WIDTH;
-  if (!Number.isInteger(w) || w < 1 || w > maxW) throw new Error(`${where}: width must be an integer 1–${maxW}`);
-  if (w !== 1 && !(d.type === "f64" || d.type === "i32" || d.type === "u8")) throw new Error(`${where}: only f64 / i32 / u8 columns have a width`);
+  const maxW = isNumeric(d.type) ? NUMBER_TYPES[d.type].maxWidth : MAX_WIDTH;
+  if (!Number.isInteger(w) || w < 1 || w > Math.max(maxW, 1)) throw new Error(`${where}: width must be an integer 1–${maxW}`);
+  if (w !== 1 && !(isNumeric(d.type) && NUMBER_TYPES[d.type].wide)) throw new Error(`${where}: only ${(Object.keys(NUMBER_TYPES) as NumberType[]).filter((t) => NUMBER_TYPES[t].wide).join(" / ")} columns have a width`);
   if (d.ref !== undefined) {
     if (nameProblem(d.ref)) throw new Error(`${where}: ref must name a table`);
     if (d.type !== "i32" || w !== 1) throw new Error(`${where}: a ref column must be i32 with width 1`);

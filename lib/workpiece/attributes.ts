@@ -2,18 +2,18 @@
 // 表住令牌库（lib/undo-tables）：一种图元一块，块的名字 = GUID + 种类（不再是包里的路径）。几何的说明、列的说明、有哪几种图元另存在一份按 GUID 的说明里（Keyed）。
 // 行号在一次打开里稳定：删掉留洞，新行先填洞（令牌库本来就这样）；存盘只写活着的行、重新编号（在 geometry-codec 里）。不知道戳，不认识别的容器。
 // 第二刀（edited 2026-11-20 by Claude Opus 5.5）：上报照撤销库这一次发布的清单（写了又写回原值的不算）；读出来的列是真的那一条，不抄；整块放进来（addGeometryKind）。
-import { mintToken, type Changes as DocChanges, type Doc, type Step as DocStep, type Table, type TableDecl, type LoadTable, type LoadColumn, type ColumnDecl, type TouchView } from "../undo-tables/index.ts";
+import { mintToken, NUMBER_TYPES, isNumeric, isNumbersOf, makeNumbers, type NumberArray, type NumberType, type Changes as DocChanges, type Doc, type Step as DocStep, type Table, type TableDecl, type LoadTable, type LoadColumn, type ColumnDecl, type TouchView } from "../undo-tables/index.ts";
 import { Keyed, deepFreeze, sameJson, jsonSize, type AssetData } from "./keyed.ts";
 import { emptyRows, geometryNoteProblem } from "./report.ts";
 import type { ColumnInfo, Geometry, Json, ReadonlyNumbers, ReportSink, RowsChange } from "./types.ts";
 
 /** columns 的键 = `种类\u0000列名`。note 是几何整份的说明（safetensors 头里的 __metadata__，值都是字符串）。 */
 export interface GeoNotes { readonly kinds: readonly string[]; readonly note: { readonly [k: string]: string }; readonly columns: { readonly [k: string]: Json } }
-export interface NewColumn { readonly name: string; readonly type: "f64" | "i32" | "u8"; readonly width?: number; readonly optional?: boolean; readonly note?: Json }
+export interface NewColumn { readonly name: string; readonly type: NumberType; readonly width?: number; readonly optional?: boolean; readonly note?: Json }
 
 /** 把一列的前 n 格拷成一条新的（抄一份时用；不碰原来那一条）。 */
-function copyOut(type: string, xs: ArrayLike<number>, n: number): Float64Array | Int32Array | Uint8Array {
-  const o = type === "f64" ? new Float64Array(n) : type === "i32" ? new Int32Array(n) : new Uint8Array(n);
+function copyOut(type: NumberType, xs: ArrayLike<number>, n: number): NumberArray {
+  const o = makeNumbers(type, n);
   for (let i = 0; i < n; i++) o[i] = xs[i];
   return o;
 }
@@ -153,13 +153,13 @@ export class Attributes implements AssetData {
     const decls: ColumnDecl[] = [], load = new Map<string, LoadColumn>(), colNotes = { ...n.columns };
     for (const { info: c, data, has } of columns) {
       const w = c.width ?? 1;
-      const want = c.type === "f64" ? Float64Array : c.type === "i32" ? Int32Array : Uint8Array;
-      if (!(data instanceof want)) throw new Error(`addGeometryKind: ${kind}.${c.name} is ${c.type}; hand in a ${want.name}`);
+      if (!isNumeric(c.type)) throw new Error(`addGeometryKind: ${kind}.${c.name} type ${String(c.type)} is not one of ${Object.keys(NUMBER_TYPES).join(" / ")}`);
+      if (!isNumbersOf(c.type, data)) throw new Error(`addGeometryKind: ${kind}.${c.name} is ${c.type}; hand in a ${NUMBER_TYPES[c.type].array.name}`);
       if (data.length !== rows * w) throw new Error(`addGeometryKind: ${kind}.${c.name} has ${data.length} numbers, not ${rows} × ${w}`);
       if (!!c.optional !== !!has) throw new Error(`addGeometryKind: ${kind}.${c.name} ${c.optional ? "is optional and needs has" : "is not optional and takes no has"}`);
       if (has && (!(has instanceof Uint8Array) || has.length !== rows)) throw new Error(`addGeometryKind: ${kind}.${c.name}.has is not a Uint8Array of ${rows}`);
       decls.push({ name: c.name, type: c.type, ...(w !== 1 ? { width: w } : {}), ...(c.optional ? { optional: true } : {}) });
-      load.set(c.name, { num: data as Float64Array | Int32Array | Uint8Array, ...(has ? { has: has as Uint8Array } : {}), token: mintToken() });
+      load.set(c.name, { num: data as NumberArray, ...(has ? { has: has as Uint8Array } : {}), token: mintToken() });
       if (c.note !== undefined && c.note !== null) colNotes[ck(kind, c.name)] = structuredClone(c.note);
     }
     this._doc.addLoadedBlock(step, bid(guid, kind), "attributes", [{ name: kind, guid: false, columns: decls }], new Map([[kind, { rows, columns: load, rowsToken: mintToken() }]]), mintToken());
@@ -175,7 +175,7 @@ export class Attributes implements AssetData {
         const w = c.width ?? 1;
         return {
           info: { name: c.name, type: c.type as NewColumn["type"], ...(w !== 1 ? { width: w } : {}), ...(c.optional ? { optional: true } : {}) },
-          data: copyOut(c.type, t.col(c.name), rows * w), ...(c.optional ? { has: copyOut("u8", t.has(c.name), rows) } : {}),
+          data: copyOut(c.type as NumberType, t.col(c.name), rows * w), ...(c.optional ? { has: copyOut("bool", t.has(c.name), rows) } : {}),
         };
       });
       this.addGeometryKind(step, to, k, rows, cols);

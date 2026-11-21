@@ -43,7 +43,7 @@
 
 import { Workpiece, WriteRefusedError, type CollectorComponent, type WriteToken } from "../../src/paint/kernel/src/backend/workpiece/workpiece.ts";
 import { HostedSteps } from "../../src/paint/kernel/src/backend/workpiece/hosted-steps.ts";
-import type { TableDecl } from "./decl.ts";
+import type { NumberArray, TableDecl } from "./decl.ts";
 import { Block, valsBytes, type Column, type Issue, type LoadColumn, type Table, type TablesHost, type TouchView } from "./table.ts";
 import { Timeline, StepFlipError, type Command, type StepMeta, type TimelineDocHooks } from "./timeline.ts";
 import { emptyChanges, sameOld, tableChanges, type Changes, type OldCells, type ReferrerChanges, type TableChanges, type TokenChange } from "./changes.ts";
@@ -98,7 +98,7 @@ export class CommitRefusedError extends Error {
 }
 
 // ── 一步的记录（内核眼里是一条纯数据；对调自反：对调一次 = 撤销，再对调一次 = 重做）──
-interface CellRec { col: Column; n: number; rows: Int32Array; num: Float64Array | Int32Array | Uint8Array | null; vals: unknown[] | null; has: Uint8Array | null }
+interface CellRec { col: Column; n: number; rows: Int32Array; num: NumberArray | null; vals: unknown[] | null; has: Uint8Array | null }
 /** 记号的另一边：翻的时候和列（含「活着」那一列）现在的记号对调。 */
 interface ColTok { col: Column; other: Token }
 interface TableRec { table: Table; cols: Column[] | null; cells: CellRec[]; toks: ColTok[] }
@@ -181,7 +181,7 @@ function checkCommand(c: Command): void {
   if (!c || typeof c.name !== "string" || !c.name) throw new Error("a command needs a non-empty name");
 }
 
-type Store = Float64Array | Int32Array | Uint8Array;
+type Store = NumberArray;
 interface ColShadow { num: Store | null; vals: unknown[] | null; has: Uint8Array | null }
 interface TableShadow { cap: number; cols: Map<Column, ColShadow> }
 

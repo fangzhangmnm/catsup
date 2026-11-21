@@ -59,7 +59,7 @@ function chairGeometry(cornerPoint = [0, 1, 2, 3]): Uint8Array {
     ["corner.uv", f64([4, 2], [0, 0, 1, 0, 1, 1, 0, 1])],
     ["face.corner_end", i32([1], [4])],
     ["face.material_slot", i32([1], [0])],
-    ["face.material_slot.has", { dtype: "U8", shape: [1], data: Uint8Array.from([1]) }],
+    ["face.material_slot.has", { dtype: "BOOL", shape: [1], data: Uint8Array.from([1]) }],
   ]), { kind: "freeform", "corner.point": JSON.stringify({ index_of: "point" }) });
 }
 function example(): Map<string, Uint8Array> {

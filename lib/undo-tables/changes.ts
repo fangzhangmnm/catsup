@@ -21,8 +21,9 @@
 
 import type { Column, Block, Table } from "./table.ts";
 import type { Token } from "./token.ts";
+import type { NumberArray } from "./decl.ts";
 
-type Store = Float64Array | Int32Array | Uint8Array;
+type Store = NumberArray;
 
 export interface TableChanges {
   readonly rows: Int32Array;

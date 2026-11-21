@@ -50,7 +50,7 @@ function chairGeometry(meta: Record<string, string> = {}): Uint8Array {
     ["corner.uv", f64([4, 2], [0, 0, 1, 0, 1, 1, 0, 1])],
     ["face.corner_end", i32([1], [4])],
     ["face.material_slot", i32([1], [0])],
-    ["face.material_slot.has", { dtype: "U8", shape: [1], data: Uint8Array.from([1]) }],
+    ["face.material_slot.has", { dtype: "BOOL", shape: [1], data: Uint8Array.from([1]) }],
   ]), { kind: "freeform", "corner.point": JSON.stringify({ index_of: "point" }), ...meta });
 }
 // 两张空画：这一刀不摊开画，字节只是一段带着走的东西（嵌着的那一样不给 kind = 当 blob 存）

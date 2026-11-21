@@ -1,5 +1,6 @@
 // lib/workpiece/types.ts —— 签名里的几样共用的类型（接口文档第八节）。created 2026-11-20 by Claude Opus 5.5（Catsup小弟，刀一之二）
 // edited 2026-11-20 by Claude Opus 5.5（Catsup小弟，第二刀）：清单换成第二刀施工单 2.2 的形状；上报口 ReportSink（2.1）；读出来的数组是真的那一条、类型上只读（2.5 第 1 条）。
+import type { NumberType } from "../undo-tables/index.ts";
 export type Guid = string;
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [k: string]: Json };
 export interface Command { readonly name: string; readonly args?: Json }
@@ -7,7 +8,7 @@ export interface Command { readonly name: string; readonly args?: Json }
 export interface Sources { mintEtag(): string; now(): string }
 /** 只读的一串数：只有下标读和长度（写一格编译不过）。读出来的是真的那一条，只用到下一次变动为止。 */
 export interface ReadonlyNumbers { readonly length: number; readonly [i: number]: number }
-export interface ColumnInfo { readonly name: string; readonly type: "f64" | "i32" | "u8"; readonly width: number; readonly optional: boolean; readonly note: Json }
+export interface ColumnInfo { readonly name: string; readonly type: NumberType; readonly width: number; readonly optional: boolean; readonly note: Json }
 export interface Geometry {
   readonly note: Json;
   kinds(): readonly string[];

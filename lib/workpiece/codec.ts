@@ -1,8 +1,8 @@
 // lib/workpiece/codec.ts —— 写法定死的 JSON，和几何（safetensors）的读写。created 2026-11-20 by Claude Opus 5.5（Catsup小弟，刀一之二）
 // 定义第五稿第四节：同一份内存写出来的字节永远一样。JSON：两格缩进；一个值连着它前面的缩进、键、后面的逗号放得进 WIDTH 个 UTF-16 码元就写成一行（对象 `{ "k": v }`、数组 `[a, b]`），
 // 放不下就一项一行；数用 JS 的最短写法（1.990e2 → 199）；没有结尾换行。几何：只写活着的行、重新编号，指着别的图元的列（说明里 index_of）跟着改号。
-import { readSafetensors, writeSafetensors, type Tensor } from "../binary-layout/safetensors.ts";
-import type { TableDecl, LoadTable } from "../undo-tables/index.ts";
+import { parseHeader, readSafetensors, writeSafetensors, type Tensor } from "../binary-layout/safetensors.ts";
+import { NUMBER_TYPES, typeOfDtype, type NumberArray, type TableDecl, type LoadTable } from "../undo-tables/index.ts";
 import type { ColumnInfo, Geometry, Json } from "./types.ts";
 import type { GeoNotes } from "./attributes.ts";
 
@@ -37,8 +37,6 @@ export function formatObject(entries: readonly (readonly [string, Json])[]): str
 
 // ───────────── 几何 ─────────────
 
-const DT: Record<string, ColumnInfo["type"]> = { F64: "f64", I32: "i32", U8: "u8" };
-const TD: Record<ColumnInfo["type"], "F64" | "I32" | "U8"> = { f64: "F64", i32: "I32", u8: "U8" };
 
 export interface ParsedGeometry {
   readonly notes: GeoNotes;
@@ -49,6 +47,14 @@ export interface ParsedGeometry {
 
 /** 字节 → 一种图元一张表。读不懂 = 抛（打开时当这个定义坏了）。 */
 export function parseGeometry(bytes: Uint8Array): ParsedGeometry {
+  // 第五刀第一段：先看头——列和「有没有」的 dtype 不在数的四种里 = 这份几何读不懂，点名哪一列、什么 dtype（不去解它的字节）。
+  {
+    const h = parseHeader(bytes, bytes.length);
+    for (const [n, a] of h.arrays) {
+      const isHas = n.endsWith(".has") && h.arrays.has(n.slice(0, -4));
+      if (isHas ? a.dtype !== NUMBER_TYPES.bool.dtype : !typeOfDtype(a.dtype)) throw new Error(isHas ? `${n} is ${a.dtype}; a has must be ${NUMBER_TYPES.bool.dtype}` : `column ${n} is ${a.dtype}; this cut reads ${Object.values(NUMBER_TYPES).map((x) => x.dtype).join(" / ")}`);
+    }
+  }
   const { header, tensors } = readSafetensors(bytes);
   const cols = new Map<string, Map<string, { t: Tensor; has: Tensor | null }>>();
   const order: string[] = [];
@@ -76,16 +82,16 @@ export function parseGeometry(bytes: Uint8Array): ParsedGeometry {
     const load = new Map<string, LoadTable["columns"] extends ReadonlyMap<string, infer C> ? C : never>();
     const data = new Map<string, Tensor>(), hasM = new Map<string, Tensor>();
     for (const [col, { t, has }] of cols.get(kind)!) {
-      const type = DT[t.dtype];
-      if (!type) throw new Error(`column ${kind}.${col} is ${t.dtype}; this cut reads F64 / I32 / U8`);
+      const type = typeOfDtype(t.dtype);
+      if (!type) throw new Error(`column ${kind}.${col} is ${t.dtype}; this cut reads ${Object.values(NUMBER_TYPES).map((x) => x.dtype).join(" / ")}`);
       if (t.shape.length < 1 || t.shape.length > 2) throw new Error(`column ${kind}.${col} has rank ${t.shape.length}`);
       const n = t.shape[0], w = t.shape.length === 2 ? t.shape[1] : 1;
       if (rows >= 0 && n !== rows) throw new Error(`${kind} columns differ in length (${rows} vs ${n} at ${col})`);
       rows = n;
-      if (has && (has.dtype !== "U8" || has.shape.length !== 1 || has.shape[0] !== n)) throw new Error(`${kind}.${col}.has does not match ${kind}.${col}`);
+      if (has && (has.dtype !== NUMBER_TYPES.bool.dtype || has.shape.length !== 1 || has.shape[0] !== n)) throw new Error(`${kind}.${col}.has does not match ${kind}.${col} (it must be ${NUMBER_TYPES.bool.dtype} [${n}], is ${has.dtype} [${has.shape.join(", ")}])`);
       columns.push({ name: col, type, ...(w !== 1 ? { width: w } : {}), ...(has ? { optional: true } : {}) });
       ci.push({ name: col, type, width: w, optional: !!has, note: colNotes[`${kind}\u0000${col}`] ?? null });
-      load.set(col, { num: t.data as Float64Array | Int32Array | Uint8Array, ...(has ? { has: has.data as Uint8Array } : {}), token: "load" });
+      load.set(col, { num: t.data as NumberArray, ...(has ? { has: has.data as Uint8Array } : {}), token: "load" });
       data.set(col, t); if (has) hasM.set(col, has);
     }
     kinds.set(kind, { decl: { name: kind, guid: false, columns }, data: { rows: Math.max(rows, 0), columns: load, rowsToken: "load" } });
@@ -97,7 +103,7 @@ export function parseGeometry(bytes: Uint8Array): ParsedGeometry {
     rows: (k) => info.get(k)!.rows,
     alive: (k, r) => r >= 0 && r < info.get(k)!.rows,
     columns: (k) => info.get(k)!.cols,
-    column: (k, c) => info.get(k)!.data.get(c)!.data as Float64Array | Int32Array | Uint8Array,
+    column: (k, c) => info.get(k)!.data.get(c)!.data as NumberArray,
     has: (k, c) => (info.get(k)!.has.get(c)?.data as Uint8Array | undefined) ?? null,
   };
   return { notes: { kinds: order, note, columns: colNotes }, kinds, view };
@@ -124,10 +130,10 @@ export function writeGeometry(g: Geometry): Uint8Array {
         const v = src[keep[i] * w + j];
         xs[i * w + j] = map && (!has || has[keep[i]] === 1) && v >= 0 && v < map.length ? map[v] : v;
       }
-      const dtype = TD[c.type];
-      const data = dtype === "F64" ? Float64Array.from(xs) : dtype === "I32" ? Int32Array.from(xs) : Uint8Array.from(xs);
+      const dtype = NUMBER_TYPES[c.type].dtype;
+      const data = NUMBER_TYPES[c.type].array.from(xs);
       out.set(`${k}.${c.name}`, { dtype, shape: w === 1 ? [n] : [n, w], data });
-      if (has) out.set(`${k}.${c.name}.has`, { dtype: "U8", shape: [n], data: Uint8Array.from(keep.map((r) => has[r])) });
+      if (has) out.set(`${k}.${c.name}.has`, { dtype: NUMBER_TYPES.bool.dtype, shape: [n], data: Uint8Array.from(keep.map((r) => has[r])) });
       if (c.note !== null) meta[`${k}.${c.name}`] = JSON.stringify(c.note);
     }
   }

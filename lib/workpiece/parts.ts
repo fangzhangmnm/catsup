@@ -5,7 +5,7 @@
 // 第三刀（edited 2026-11-20 by Claude Opus 5.5，第二节）：单位是行。先后 = 每个有部件的 asset 一条数组（行号，按先后），一步里第一次动它时抄一份旧的留给撤销，之后原地改；
 // 「指着谁」不另存：每写一行，写之前、写之后各数一次这一行指着谁，加一减一攒在这一步里；落定时跟着撤销记录走，撤销 / 重做反着报。不知道戳，不认识别的容器。
 import type { AssetData } from "./keyed.ts";
-import { mintToken, type Changes as DocChanges, type Doc, type Step as DocStep, type Table, type TableDecl, type LoadColumn, type WorkpieceComponent } from "../undo-tables/index.ts";
+import { mintToken, type Changes as DocChanges, type Doc, type Step as DocStep, type Table, type TableDecl, type LoadColumn, type NumberArray, type WorkpieceComponent } from "../undo-tables/index.ts";
 import { deepFreeze } from "./keyed.ts";
 import { emptyRows, isStandardGuid, jsonRefs, jsonRepoint, jsonValueProblem } from "./report.ts";
 import type { Guid, Json, ReadonlyNumbers, ReportSink, Transform } from "./types.ts";
@@ -126,7 +126,7 @@ export class Parts implements WorkpieceComponent, AssetData {
       lists.push([o.owner, rows]);
     }
     const tok = () => mintToken();
-    const col = (num: Float64Array | Int32Array, has?: Uint8Array): LoadColumn => ({ num, ...(has ? { has } : {}), token: tok() });
+    const col = (num: NumberArray, has?: Uint8Array): LoadColumn => ({ num, ...(has ? { has } : {}), token: tok() });
     this._doc.loadBlock(BLOCK, "parts", [HDECL, PDECL], new Map([
       ["handles", { rows: hs.length, columns: new Map([["guid", { vals: hs, token: tok() }]]), rowsToken: tok() }],
       ["parts", { rows: n, rowsToken: tok(), columns: new Map<string, LoadColumn>([
