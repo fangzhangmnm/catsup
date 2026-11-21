@@ -165,3 +165,38 @@ export function atan2(y: number, x: number): number {
   if (m === 2) return pi - (z - pi_lo);
   return (z - pi_lo) - pi;
 }
+
+// e_asin.c
+const pio2_hi = 1.57079632679489655800e+00, pio2_lo = 6.12323399573676603587e-17, pio4_hi = 7.85398163397448278999e-01,
+  pS0 = 1.66666666666666657415e-01, pS1 = -3.25565818622400915405e-01, pS2 = 2.01212532134862925881e-01,
+  pS3 = -4.00555345006794114027e-02, pS4 = 7.91534994289814532176e-04, pS5 = 3.47933107596021167570e-05,
+  qS1 = -2.40339491173441421878e+00, qS2 = 2.02094576023350569471e+00, qS3 = -6.88283971605453293030e-01, qS4 = 7.70381505559019352791e-02;
+
+export function asin(x: number): number {
+  const hx = hi(x), ix = hx & 0x7fffffff;
+  if (ix >= 0x3ff00000) {   // |x| ≥ 1（含 NaN、无穷大）
+    if (x === 1 || x === -1) return x * pio2_hi + x * pio2_lo;
+    return (x - x) / (x - x);   // NaN
+  }
+  if (ix < 0x3fe00000) {   // |x| < 0.5
+    if (ix < 0x3e400000) return x;   // |x| < 2^-27（保住 −0）
+    const t = x * x;
+    const p = t * (pS0 + t * (pS1 + t * (pS2 + t * (pS3 + t * (pS4 + t * pS5)))));
+    const q = 1 + t * (qS1 + t * (qS2 + t * (qS3 + t * qS4)));
+    return x + x * (p / q);
+  }
+  const w0 = 1 - Math.abs(x), t = w0 * 0.5;
+  const p = t * (pS0 + t * (pS1 + t * (pS2 + t * (pS3 + t * (pS4 + t * pS5)))));
+  const q = 1 + t * (qS1 + t * (qS2 + t * (qS3 + t * qS4)));
+  const s = Math.sqrt(t);
+  let r: number;
+  if (ix >= 0x3fef3333) {   // |x| > 0.975
+    r = pio2_hi - (2 * (s + s * (p / q)) - pio2_lo);
+  } else {
+    const w = fromHiLo(hi(s), 0);   // s 的低 32 位清零
+    const c = (t - w * w) / (s + w);
+    const pp = 2 * s * (p / q) - (pio2_lo - 2 * c), qq = pio4_hi - 2 * w;
+    r = pio4_hi - (pp - qq);
+  }
+  return hx > 0 ? r : -r;
+}
