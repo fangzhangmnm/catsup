@@ -399,3 +399,37 @@ export function hypot(x: number, y: number, z?: number): number {
   r += ((H - sqH) - sqL + L) / (2 * r);
   return shift <= 1022 ? r * pow2(-shift) : (r * pow2(-1000)) * pow2(1000 - shift);
 }
+
+// —— log2（第六刀之四）：FreeBSD msun e_log2.c（k_log.h 的 k_log1p）改写；V8 的 ieee754.cc 用的同一份。误差界：FreeBSD 注明 < 1 ulp。
+// 2 的整数次幂上 f = 0，只剩 k，交精确的整数。
+const ivln2hi = 1.44269504072144627571e+00, ivln2lo = 1.67517131648865118353e-10;
+function kLog1p(f: number): number {
+  const s = f / (2.0 + f), z = s * s, w = z * z;
+  const t1 = w * (Lg2 + w * (Lg4 + w * Lg6)), t2 = z * (Lg1 + w * (Lg3 + w * (Lg5 + w * Lg7)));
+  return s * (0.5 * f * f + (t2 + t1));
+}
+export function log2(x: number): number {
+  let hx = hi(x);
+  const lx = lo(x);
+  let k = 0;
+  if (hx < 0x00100000) {
+    if (((hx & 0x7fffffff) | lx) === 0) return -two54 / 0;
+    if (hx < 0) return (x - x) / 0;
+    k -= 54; x *= two54; hx = hi(x);
+  }
+  if (hx >= 0x7ff00000) return x + x;
+  if (hx === 0x3ff00000 && lx === 0) return 0;
+  k += (hx >> 20) - 1023;
+  hx &= 0x000fffff;
+  const i = (hx + 0x95f64) & 0x100000;
+  x = fromHiLo(hx | (i ^ 0x3ff00000), lo(x));
+  k += i >> 20;
+  const y = k, f = x - 1.0, hfsq = 0.5 * f * f, r = kLog1p(f);
+  const h = noLow(f - hfsq);
+  const l = (f - h) - hfsq + r;
+  let val_hi = h * ivln2hi, val_lo = (l + h) * ivln2lo + l * ivln2hi;
+  const w = y + val_hi;
+  val_lo += (y - w) + val_hi;
+  val_hi = w;
+  return val_lo + val_hi;
+}

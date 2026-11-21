@@ -11,7 +11,7 @@ const bits = (x: number): string => { b[0] = x; return u64[0].toString(16).padSt
 const fromBits = (h: string): number => { u64[0] = BigInt("0x" + h); return b[0]; };
 const same = (a: number, c: number): boolean => Object.is(a, c) || (Number.isNaN(a) && Number.isNaN(c));
 
-const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin], acos: [EM.acos, Math.acos], atan: [EM.atan, Math.atan], tan: [EM.tan, Math.tan], exp: [EM.exp, Math.exp], log: [EM.log, Math.log] };
+const DONE: Record<string, [(x: number) => number, (x: number) => number]> = { sin: [EM.sin, Math.sin], cos: [EM.cos, Math.cos], asin: [EM.asin, Math.asin], acos: [EM.acos, Math.acos], atan: [EM.atan, Math.atan], tan: [EM.tan, Math.tan], exp: [EM.exp, Math.exp], log: [EM.log, Math.log], log2: [EM.log2, Math.log2] };
 const NOT_YET = ["pow"];
 /** 随机输入的范围：三角 = ±1 到 ±100 万；asin、acos = 定义域 [-1, 1]（整段、很小的、贴近 ±1 的各三分之一）。 */
 const SAMPLE: Record<string, (r: () => number, k: number) => number> = {
@@ -27,6 +27,7 @@ SAMPLE.log = (r, k) => (k % 5 === 0 ? 1 + (r() * 2 - 1) * 1e-6 : k % 5 === 1 ? r
 SAMPLE.exp = (r, k) => (k % 5 === 4 ? (r() * 2 - 1) * 1e-9 : (r() * 2 - 1) * [1, 10, 100, 750][k % 4]);
 /** atan：分段的几个边（7/16、11/16、19/16、39/16）附近 + 1e-20 到 1e20 各量级。 */
 SAMPLE.atan = (r, k) => (k % 2 ? (r() * 2 - 1) * 3 : (r() * 2 - 1) * 10 ** (Math.floor(r() * 40) - 20));
+SAMPLE.log2 = (r, k) => (k % 4 === 0 ? 1 + (r() * 2 - 1) * 1e-6 : k % 4 === 1 ? r() * 4 : r() * 10 ** (Math.floor(r() * 628) - 320));   // 第六刀之四
 const BINARY: Record<string, [(y: number, x: number) => number, (y: number, x: number) => number]> = { atan2: [EM.atan2, Math.atan2], hypot: [EM.hypot, Math.hypot] };
 /** 二元函数的随机输入（缺 = atan2 那一套：两边各 1e-20 到 1e20）；和原生比的口径（缺 = 1 个最小刻度）。hypot、pow 原生自己也只是近似，允许 2（第六刀之四施工单第 8 条）。 */
 const wide = (r: () => number) => (r() * 2 - 1) * 10 ** (Math.floor(r() * 640) - 320);
@@ -122,5 +123,8 @@ describe("弥补刀第三段：处处一样的数学小库", () => {
       assert(!/\bMath\s*\[/.test(src), `${f}：不许用 Math[...] 绕`);
       assert(!/^\s*import\b|\brequire\s*\(|\bimport\s*\(/m.test(src), `${f}：不许 import`);
     }
+  });
+  it("第六刀之四：log2 在 2 的整数次幂上交回精确的整数（2^-1074 到 2^1023）", () => {
+    for (let k = -1074; k <= 1023; k++) eq(EM.log2(2 ** k), k, `log2(2^${k})`);
   });
 });

@@ -49,6 +49,11 @@ for (let k = 0; k < 120; k++) { const x = (r() * 2 - 1) * 10 ** (Math.floor(r() 
 for (const [x, y, z] of [[3, 4, 12], [1e308, 1e308, 1e308], [1e-310, 1e-310, 1e-310], [1, 1, 1], [Infinity, NaN, 1], [NaN, 0, 0], [0, -0, -0]]) hyp.push([bits(x), bits(y), bits(z), bits(EM.hypot(x, y, z))]);
 for (let k = 0; k < 120; k++) { const m = 10 ** (Math.floor(r() * 600) - 300); const x = (r() * 2 - 1) * m, y = (r() * 2 - 1) * m, z = (r() * 2 - 1) * m; hyp.push([bits(x), bits(y), bits(z), bits(EM.hypot(x, y, z))]); }
 out.hypot = hyp;
+{ // 第六刀之四：log2（自己的随机数序列，不挤动别人）
+  let w = 40000; const q = () => ((w = (w * 1103515245 + 12345) >>> 0) / 2 ** 32); const g = (q, k) => (k % 4 === 0 ? 1 + (q() * 2 - 1) * 1e-6 : k % 4 === 1 ? q() * 4 : q() * 10 ** (Math.floor(q() * 628) - 320));
+  const xs = [...SP, 2 ** -1074, 2 ** -1022, next(2 ** -1022, -1), 0.25, 8, 1024, 2 ** 1023, next(1, 1), next(1, -1), 1 + 2 ** -20, 3, 10, Math.SQRT2, next(Math.SQRT2, 1), Number.MAX_VALUE, -8]; for (let k = 0; k < 150; k++) xs.push(g(q, k));
+  out.log2 = xs.map((x) => [bits(x), bits(EM.log2(x))]);
+}
 // 已经钉过的函数原样留着，只给新函数加：所有函数共用一个随机数序列，前面加了函数会挤动后面的随机输入（弥补刀第三段查出 atan2 被这样重写过一次）。
 // 有意改了某个函数的算法、要重钉它：带 --repin=<函数名>。
 const PATH = "test/fixtures/exact-math/pins.json";
