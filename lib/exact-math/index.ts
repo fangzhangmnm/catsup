@@ -318,3 +318,44 @@ export function exp(x: number): number {
   if (k >= -1021) return addExp(y, k);
   return addExp(y, k + 1000) * twom1000;
 }
+
+// —— log（第六刀之四）：fdlibm 5.3 e_log.c 改写。误差界：fdlibm 注明 < 1 ulp。
+const ln2_hi = 6.93147180369123816490e-01, ln2_lo = 1.90821492927058770002e-10, two54 = 1.80143985094819840000e+16,
+  Lg1 = 6.666666666666735130e-01, Lg2 = 3.999999999940941908e-01, Lg3 = 2.857142874366239149e-01, Lg4 = 2.222219843214978396e-01,
+  Lg5 = 1.818357216161805012e-01, Lg6 = 1.531383769920937332e-01, Lg7 = 1.479819860511658591e-01;
+export function log(x: number): number {
+  let hx = hi(x);
+  const lx = lo(x);
+  let k = 0;
+  if (hx < 0x00100000) {   // x < 2^-1022（含负数、负零）
+    if (((hx & 0x7fffffff) | lx) === 0) return -two54 / 0;   // log(±0) = -∞
+    if (hx < 0) return (x - x) / 0;   // log(负数) = NaN
+    k -= 54; x *= two54; hx = hi(x);
+  }
+  if (hx >= 0x7ff00000) return x + x;
+  k += (hx >> 20) - 1023;
+  hx &= 0x000fffff;
+  const i0 = (hx + 0x95f64) & 0x100000;
+  x = fromHiLo(hx | (i0 ^ 0x3ff00000), lo(x));   // x 或 x/2 归到 [sqrt(2)/2, sqrt(2)]
+  k += i0 >> 20;
+  const f = x - 1.0;
+  if ((0x000fffff & (2 + hx)) < 3) {   // -2^-20 ≤ f < 2^-20
+    if (f === 0) { if (k === 0) return 0; const dk = k; return dk * ln2_hi + dk * ln2_lo; }
+    const R = f * f * (0.5 - 0.33333333333333333 * f);
+    if (k === 0) return f - R;
+    const dk = k; return dk * ln2_hi - ((R - dk * ln2_lo) - f);
+  }
+  const s = f / (2.0 + f), dk = k, z = s * s, w = z * z;
+  let i = hx - 0x6147a;
+  const j = 0x6b851 - hx;
+  const t1 = w * (Lg2 + w * (Lg4 + w * Lg6)), t2 = z * (Lg1 + w * (Lg3 + w * (Lg5 + w * Lg7)));
+  i |= j;
+  const R = t2 + t1;
+  if (i > 0) {
+    const hfsq = 0.5 * f * f;
+    if (k === 0) return f - (hfsq - s * (hfsq + R));
+    return dk * ln2_hi - ((hfsq - (s * (hfsq + R) + dk * ln2_lo)) - f);
+  }
+  if (k === 0) return f - s * (f - R);
+  return dk * ln2_hi - ((s * (f - R) - dk * ln2_lo) - f);
+}
