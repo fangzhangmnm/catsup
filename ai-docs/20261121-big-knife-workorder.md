@@ -47,6 +47,8 @@
 
 ## 第一刀：底盘（上限 30 分钟，到点就停）
 
+> **改过一处（11-22 00:1x，统筹）**：合同原来写的是 `Component`，和「component 这个词在新线里退役」（总账 1.167，有守卫）顶着，小弟报了。定下的词是 `WorkpieceComponent`（守卫只放行这一个；user 11-21 也这么叫，总账 1.386 第 5 条）。这一节已经照改：`Component` → `WorkpieceComponent`，`Changes.byComponent` → `Changes.reports`，`Workpiece.component()` → `Workpiece.attached()`。是统筹的定义写错了。
+
 **到点怎么停**：从你开始这一刀算 30 分钟。到点时停在最近一个测试是绿的提交上，没做完的写进施工记录。分四小段做，每一小段一个绿的提交，照下面的次序。不许为了赶完跳过合同测试。
 
 **这一刀造什么**：一个新的库 `lib/undo/` = 撤销系统 + 抽象的工件。它自己做一步和历史，一句都不借画画内核的。
@@ -58,7 +60,7 @@
 ### 1. 组件的合同（只有一份）
 
 ```ts
-export interface Component<R = unknown> {
+export interface WorkpieceComponent<R = unknown> {
   /** 在这份工件里的名字，不重。「变了什么」按它分。 */
   readonly name: string;
   /** 现在能不能立记号。能 = null；不能 = 原因。 */
@@ -93,10 +95,10 @@ export class Workpiece {
   /** 装门的口（修改锁以后装在这里）。只问内容：内容的写、撤销重做一条动过内容的历史。返回原因 = 不让，抛 RefusedError，什么都没动。看法不问。 */
   gate: ((what: string) => string | null) | null;
   /** 挂一个组件。只许在没有一步开着、历史是空的时候。名字重了 = 抛。 */
-  attach(c: Component): void;
-  component(name: string): Component | undefined;
+  attach(c: WorkpieceComponent): void;
+  attached(name: string): WorkpieceComponent | undefined;
   /** 组件写之前叫：通行证对不对；content 的话问门。 */
-  beforeWrite(c: Component, pass: WritePass, content: boolean, what: string): void;
+  beforeWrite(c: WorkpieceComponent, pass: WritePass, content: boolean, what: string): void;
   /** 开一步。已经有一步开着 = 抛。 */
   begin(): Step;
   readonly open: Step | null;
@@ -136,7 +138,7 @@ export interface Changes {
   /** 这一份里有没有内容变了。 */
   readonly content: boolean;
   /** 组件的名字 → 那个组件报的（没变的组件不在里面）。 */
-  readonly byComponent: ReadonlyMap<string, { readonly content: boolean } & object>;
+  readonly reports: ReadonlyMap<string, { readonly content: boolean } & object>;
 }
 ```
 
@@ -153,7 +155,7 @@ export interface Changes {
 **JSON**（按名字一份）
 
 ```ts
-export class JsonStore implements Component {
+export class JsonStore implements WorkpieceComponent {
   /** view = 这一整个组件是看法（没写就是内容）。 */
   constructor(wp: Workpiece, name: string, opts?: { view?: boolean });
   get(key: string): Json | undefined; has(key: string): boolean; keys(): IterableIterator<string>;
@@ -181,7 +183,7 @@ export interface ColumnSpec {
   readonly optional?: boolean;   // 带「有没有」
   readonly view?: boolean;       // 这一列是看法（没写就是内容）
 }
-export class Arrays implements Component {
+export class Arrays implements WorkpieceComponent {
   constructor(wp: Workpiece, name: string);
   names(): readonly string[]; table(name: string): ArrayTable | undefined;
   /** 打开文件时放进去：不是一步，不进历史。 */
