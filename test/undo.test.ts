@@ -116,3 +116,53 @@ describe("lib/undo JSON：值是冻住的", () => {
     eq(j.has("b"), false); s.cancel();
   });
 });
+
+describe("lib/undo 合同测试：JSON 只换一小块（第二小段）", () => {
+  for (const seed of [41, 42, 43, 44, 45, 46]) it(`种子 ${seed}：随机走 800 下，一半的写是 setIn（合规矩的、不合规矩的都有）`, () => {
+    const r = walk([jsonSubject("j", { setIn: true })], seed, 800);
+    assert(r.threw > 0, `一下都没抛，不合规矩的那种没测到（${JSON.stringify(r.moves)}）`);
+  });
+  it("path 上的那几层是新的对象，别处和原来是同一个对象（===）；没变 = 整份还是原来那个", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
+    j.load("a", { p: { q: [1, 2, { r: 3 }], s: { t: 1 } }, u: [9] });
+    const a0 = j.get("a") as { p: { q: [number, number, { r: number }]; s: object }; u: number[] };
+    const s = wp.begin();
+    j.setIn(s.pass, "a", ["p", "q", 2, "r"], 4);
+    const a1 = j.get("a") as typeof a0;
+    assert(a1 !== a0 && a1.p !== a0.p && a1.p.q !== a0.p.q && a1.p.q[2] !== a0.p.q[2], "path 上的四层是新的");
+    assert(a1.u === a0.u && a1.p.s === a0.p.s, "别处是同一个对象");
+    eq(JSON.stringify(Object.keys(a1)), JSON.stringify(Object.keys(a0)), "键的先后不变");
+    eq(a1.p.q[2].r, 4); eq(a0.p.q[2].r, 3, "原来的那一份没动（冻住的）");
+    assert(Object.isFrozen(a1) && Object.isFrozen(a1.p.q), "新的几层也冻住");
+    j.setIn(s.pass, "a", ["p", "q", 2, "r"], 4);
+    assert(j.get("a") === a1, "写一样的值 = 整份还是原来那个");
+    j.setIn(s.pass, "a", ["p", "zz"], undefined);
+    assert(j.get("a") === a1, "拿掉一个本来就没有的键 = 没变");
+    j.setIn(s.pass, "a", ["u", 1], 8);
+    eq(JSON.stringify(j.get("a")), JSON.stringify({ p: { q: [1, 2, { r: 4 }], s: { t: 1 } }, u: [9, 8] }), "接在末尾");
+    j.setIn(s.pass, "a", ["p", "s"], undefined); j.setIn(s.pass, "a", ["p", "n"], "新");
+    eq(JSON.stringify(Object.keys((j.get("a") as { p: object }).p)), JSON.stringify(["q", "n"]), "拿掉的不在了、加的接在最后");
+    const ch = s.changed().byComponent.get("j") as U.JsonChanges;
+    eq(ch.changed.length, 1); assert(ch.changed[0].before === a0, "变了什么里的 before 就是原来那个对象");
+    s.commit();
+    wp.history.undo(); assert(j.get("a") === a0, "撤销 = 原来那个对象回来");
+    wp.history.redo(); eq((j.get("a") as { u: number[] }).u.length, 2);
+  });
+  it("越界、数组里拿掉一项、path 走不通、键的类型不对、名字不在 = 抛，什么都没动", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
+    j.load("a", { l: [1, 2], o: { k: 1 }, n: 5 });
+    const a0 = j.get("a");
+    const s = wp.begin();
+    for (const [path, v, re] of [
+      [["l", 3], 0, /past the end/], [["l", 0], undefined, /cannot take an item out/], [["n", "x"], 1, /goes through a number/],
+      [["o", "k", "z"], 1, /goes through a number/], [["l", "x"], 1, /non-negative integer index/], [["o", 0], 1, /string key/],
+      [["zz", "k"], 1, /key zz is not there/], [["l", 5, "k"], 1, /past the end/], [["o", "k"], Number.NaN, /finite/],
+    ] as [(string | number)[], U.Json | undefined, RegExp][]) {
+      throws(() => j.setIn(s.pass, "a", path, v as U.Json), re);
+      assert(j.get("a") === a0, `${JSON.stringify(path)}：什么都没动`);
+    }
+    throws(() => j.setIn(s.pass, "nope", ["x"], 1), /not there/);
+    eq(s.changed().byComponent.size, 0, "这一步什么都没变");
+    s.cancel();
+  });
+});
