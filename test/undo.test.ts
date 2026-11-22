@@ -553,16 +553,16 @@ describe("lib/undo 合同测试：两个组件挂在同一份工件里（第四�
 });
 
 describe("lib/undo 守卫（第四小段）", () => {
-  it("lib/undo 只 import 自己目录里的文件；里面不出现 guid、etag、asset、paint（大小写都算，注释也算）", async () => {
+  it("lib/undo 只 import 自己目录里的文件；里面不出现 guid、etag、asset、paint、policy、save、interrupt、idle、存盘、按键（大小写都算，注释也算；后六个 = 大刀第三刀第 7 节）", async () => {
     const nfs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
     const bad: string[] = [];
     for (const f of nfs.readdirSync("lib/undo")) {
       if (!/\.ts$/.test(f)) { bad.push(`lib/undo/${f}: 不是 .ts`); continue; }
       const src = nfs.readFileSync(`lib/undo/${f}`, "utf8");
       for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)) if (!/^\.\/[^/]+\.ts$/.test(m[1])) bad.push(`lib/undo/${f}: import ${m[1]}`);
-      src.split("\n").forEach((l, i) => { const w = /guid|etag|asset|paint/i.exec(l); if (w) bad.push(`lib/undo/${f}:${i + 1}: 出现了「${w[0]}」`); });
+      src.split("\n").forEach((l, i) => { const w = /guid|etag|asset|paint|policy|save|interrupt|idle|存盘|按键/i.exec(l); if (w) bad.push(`lib/undo/${f}:${i + 1}: 出现了「${w[0]}」`); });
     }
-    eq(bad.join("\n"), "", "新的撤销库不认识身份、戳、素材、画（施工单第一刀第 4 节）");
+    eq(bad.join("\n"), "", "新的撤销库不认识身份、戳、素材、画（施工单第一刀第 4 节），也不认识小表、存盘、按键（第三刀第 7 节：那些住 lib/gesture-policy）");
   });
   it("测试只经 lib/undo/index.ts 用这个库", async () => {
     const nfs = (await import("node:fs" as string)) as { readdirSync(p: string, o?: { recursive: boolean }): string[]; readFileSync(p: string, e: "utf8"): string };

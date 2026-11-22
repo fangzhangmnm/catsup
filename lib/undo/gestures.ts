@@ -55,6 +55,10 @@ export function gestureMeta(e: Entry | undefined): GestureMeta | null {
 /** 命令越权，或者重新打开时照记下的参数重跑抛了。 */
 export class CommandMisuseError extends Error { override name = "CommandMisuseError"; }
 
+/** 每个 Gestures 用的哪张命令表（体检认名字用；check.ts 拿，不进 index.ts 的出口）。 */
+const TABLES = new WeakMap<object, CommandTable<never>>();
+export function commandTableOf<W>(g: Gestures<W>): CommandTable<W> | undefined { return TABLES.get(g) as CommandTable<W> | undefined; }
+
 export interface Gesture {
   readonly label: string;
   readonly session: string | undefined;
@@ -230,6 +234,7 @@ export class Gestures<W> {
   constructor(wp: Workpiece, table: CommandTable<W>, w: W) {
     if (!(table instanceof CommandTable)) throw new Error("Gestures: table is a CommandTable");
     this.workpiece = wp; this.#table = table;
+    TABLES.set(this, table as unknown as CommandTable<never>);
     this.#host = {
       wp, w,
       admit: (call, who) => this.#admit(call, who),
