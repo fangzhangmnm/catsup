@@ -291,17 +291,11 @@ import "./undo-tables-guard.test.ts";   // 数据层 lib/undo-tables 的边界�
 import "./undo-tables-index.test.ts";   // 数据层 lib/undo-tables 的索引：三问、两行同一个身份、装载、空了的组（第 3 集刀 2 第 ① 段，2026-11-18 Opus）
 import "./undo-tables-savepoint.test.ts";   // 撤销库一步里的保存点（第六刀之三第一段，2026-11-21 Opus）
 import "./workpiece-savepoint.test.ts";   // 工件一步里的保存点（第六刀之三第二段，2026-11-21 Opus）
-import "./file-format-attacks.test.ts";   // 数据层 lib/file-format：攻击清单文件那一组（第 2 集刀 3，2026-11-17 Opus）
-import "./file-format-guard.test.ts";   // 数据层 lib/binary-layout、lib/file-format 的边界（第 2 集刀 3）
-import "./file-format-custom.test.ts";   // 数据层 lib/file-format：人的东西那一条综合的攻击测试（第 2 集刀 3 第三段，2026-11-17 Opus）
-import "./file-format-head.test.ts";
-import "./file-format-embed.test.ts";   // 数据层 lib/file-format：包里的口岸那一层（imports/、replaceEmbed、自检；第 3 集刀 1c，2026-11-18 Opus）
-import "./file-format-index.test.ts";   // 数据层 lib/file-format 的三问：两条路（能改 / 只读）同一份字节逐行答得一样（第 3 集刀 2 第 ② 段，2026-11-18 Opus）
+import "./binary-layout-guard.test.ts";   // 数据层 lib/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）
 import "./binary-layout.test.ts";   // 数据层 lib/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）
 import "./binary-layout-zip64.test.ts";   // 数据层 lib/binary-layout 的 zip64（常驻，一秒以内）：大数编解码、调小门槛的一组 + 默认门槛、同样内容同样字节、读的一头该拒的都拒、名字像定位记录、从本地头走（施工单第三十七节，2026-11-18 Opus；七万条目 / 真过 4 GB 是一次性验收、不在套里）
 import "./workpiece.test.ts";    // 刀一之二（工件收干净，连同 embedded workpieces）：五个 WorkpieceComponent + 进门 / 存盘 + 嵌着的工件，定义第五稿第三、四节（2026-11-20 Opus）
 import "./workpiece-knife2.test.ts";   // 第二刀（上报和听、部件、依赖图）：施工单 ai-docs/20261120-knife2-workorder.md 第八节（2026-11-20 Opus）
-import "./workpiece-convert.test.ts";   // 第四刀第二段（老样本转成工件）：施工单 ai-docs/20261120-knife4-run-through-workorder.md 第七节第 2 条（2026-11-20 Opus）
 import "./expansion.test.ts";   // 第四刀第三段（走法 lib/expansion）：施工单 ai-docs/20261120-knife4-run-through-workorder.md 第七节第 3、5–11、15 条（2026-11-20 Opus）
 import "./workpiece-knife5.test.ts";   // 第五刀（数据收口）：施工单 ai-docs/20261121-knife5-data-closeout-workorder.md 第六节（2026-11-21 Opus）
 import "./workpiece-knife6b.test.ts";   // 弥补刀（第六刀之二）：施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第六节（2026-11-21 Opus）

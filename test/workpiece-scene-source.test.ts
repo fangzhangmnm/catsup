@@ -11,21 +11,10 @@ import { ROOT_CONTEXT } from "../src/scene/scene.ts";
 import { sceneFromDocument } from "../src/format/index.ts";
 import type { StreamQuery } from "../src/minccino/index.ts";
 import type { CatsupDocument } from "../src/format/document.ts";
-import type { ProjectFile } from "../lib/file-format/index.ts";
-import type { Sources } from "../lib/workpiece/index.ts";
-type Legacy = { convertSources(): Sources; legacyToProject(b: Uint8Array): Promise<{ doc: CatsupDocument; f: ProjectFile }> };
-const { convertSources, legacyToProject } = (await import("../tools/convert-legacy/run-workpiece.ts" as string)) as Legacy;
-const { toWorkpiece } = (await import("../tools/convert-legacy/to-workpiece.ts" as string)) as { toWorkpiece(f: ProjectFile, o: { sources: Sources; writtenBy: string; devChecks?: boolean }): Promise<{ wp: Workpiece }> };
-const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string): Uint8Array };
+// 大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：样本读冻住的工件（转换工具删了）。
+import { frozenSamples } from "./frozen-workpieces.ts";
 
-const DIRS = ["v1", "v3.5.0-4.2.0-8.0.0-2.0.0-1.3.0-1.6.0-1.0.0-3.0.0-1.0.0-1.3.0-1.0.0"];
-const SAMPLES: { name: string; doc: CatsupDocument; wp: Workpiece; root: Guid }[] = [];
-for (const dir of DIRS) for (const name of fs.readdirSync(`test/fixtures/format/${dir}`).filter((x) => /\.glb$/.test(x)).sort()) {
-  try {
-    const x = await legacyToProject(fs.readFileSync(`test/fixtures/format/${dir}/${name}`));
-    SAMPLES.push({ name: `${dir}/${name}`, doc: x.doc, wp: (await toWorkpiece(x.f, { sources: convertSources(), writtenBy: "t", devChecks: true })).wp, root: x.doc.definitions[x.doc.rootIndex].guid });
-  } catch { /* 转换工具跳过的 */ }
-}
+const SAMPLES: { name: string; doc: CatsupDocument; wp: Workpiece; root: Guid }[] = (await frozenSamples({ devChecks: true })).map(({ name, doc, wp, root }) => ({ name, doc, wp, root }));   // 转换工具跳过的冻的时候就没有
 
 const MANIFEST = new TextEncoder().encode(`{"contract":7,"written_by":"hand","conventions":{"up":"+Z","length":"m","angle":"deg","color":"sRGB"}}`);
 let etags = 0;

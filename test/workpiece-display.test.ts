@@ -7,20 +7,11 @@ import { displayGeometry, type DisplayResult } from "../src/workpiece-view/displ
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { oldLine } from "./display-old-line.ts";
 import type { CatsupDocument } from "../src/format/document.ts";
-import type { ProjectFile } from "../lib/file-format/index.ts";
-import type { Sources } from "../lib/workpiece/index.ts";
-type Legacy = { convertSources(): Sources; legacyToProject(b: Uint8Array): Promise<{ doc: CatsupDocument; f: ProjectFile }> };
-const { convertSources, legacyToProject } = (await import("../tools/convert-legacy/run-workpiece.ts" as string)) as Legacy;
-const { toWorkpiece } = (await import("../tools/convert-legacy/to-workpiece.ts" as string)) as { toWorkpiece(f: ProjectFile, o: { sources: Sources; writtenBy: string; devChecks?: boolean }): Promise<{ wp: Workpiece }> };
-const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string): Uint8Array };
+// 大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：样本读冻住的工件（转换工具删了）。
+import { frozenSamples } from "./frozen-workpieces.ts";
 
-const DIRS = ["v1", "v3.5.0-4.2.0-8.0.0-2.0.0-1.3.0-1.6.0-1.0.0-3.0.0-1.0.0-1.3.0-1.0.0"];
 async function samples(): Promise<{ name: string; doc: CatsupDocument; wp: Workpiece }[]> {
-  const out: { name: string; doc: CatsupDocument; wp: Workpiece }[] = [];
-  for (const dir of DIRS) for (const name of fs.readdirSync(`test/fixtures/format/${dir}`).filter((x) => /\.glb$/.test(x)).sort()) {
-    try { const x = await legacyToProject(fs.readFileSync(`test/fixtures/format/${dir}/${name}`)); out.push({ name: `${dir}/${name}`, doc: x.doc, wp: (await toWorkpiece(x.f, { sources: convertSources(), writtenBy: "t", devChecks: true })).wp }); } catch { /* 转换工具跳过的（第五刀名单） */ }
-  }
-  return out;
+  return (await frozenSamples({ devChecks: true })).map(({ name, doc, wp }) => ({ name, doc, wp }));   // 转换工具跳过的（第五刀名单）冻的时候就没有
 }
 
 const f32 = Math.fround;

@@ -5,14 +5,8 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import { writeSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
 import { RuleRefusedError, encode, freeze, open, type Step, type Workpiece } from "../lib/workpiece/index.ts";
 import { effectiveProperty, walk, walkAll, type Answer } from "../lib/expansion/index.ts";
-import { toWorkpiece } from "../tools/convert-legacy/to-workpiece.ts";
-import type { CatsupDocument } from "../src/format/document.ts";
-import type { ProjectFile } from "../lib/file-format/index.ts";
-import type { Sources } from "../lib/workpiece/index.ts";
-// run-workpiece.ts 经 read-legacy.ts 用到 node:crypto，类型检查不认（tools/ 不在 tsconfig 里）：照 node:fs 的样子按字符串 import，类型写在这里。
-type Legacy = { convertSources(): Sources; legacyToProject(b: Uint8Array): Promise<{ doc: CatsupDocument; f: ProjectFile }>; sameFiles(a: ReadonlyMap<string, Uint8Array>, b: ReadonlyMap<string, Uint8Array>): string | null };
-const { convertSources, legacyToProject } = (await import("../tools/convert-legacy/run-workpiece.ts" as string)) as Legacy;
-const { expandOld } = (await import("../tools/convert-legacy/expand.ts" as string)) as { expandOld(d: CatsupDocument): { objects: { path: string; world: readonly number[]; def: string }[] } };
+// 大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：第 3 条读冻住的工件（转换工具删了；expandOld 的物体表也冻住了）。
+import { frozenSamples } from "./frozen-workpieces.ts";
 
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e?: string): Uint8Array & string };
 const enc = new TextEncoder();
@@ -58,13 +52,10 @@ const near = (a: readonly number[], b: readonly number[], e: number): boolean =>
 describe("第四刀 · 走法（第七节第 3、5–11、15 条）", () => {
   it("3 物体对得上：转过来的每一份老样本，walkAll 和 expandOld 的路径、摆的谁、世界矩阵（位置每层 1 µm，转动缩放每层 1e-9）、藏没藏对上", async () => {
     let files = 0, objects = 0;
-    for (const dir of ["v1", "v3.5.0-4.2.0-8.0.0-2.0.0-1.3.0-1.6.0-1.0.0-3.0.0-1.0.0-1.3.0-1.0.0"]) {
-      for (const name of fs.readdirSync(`test/fixtures/format/${dir}`).filter((x) => /\.glb$/.test(x)).sort()) {
-        let doc, r;
-        try { const x = await legacyToProject(fs.readFileSync(`test/fixtures/format/${dir}/${name}`)); doc = x.doc; r = await toWorkpiece(x.f, { sources: convertSources(), writtenBy: "t" }); } catch { continue; }   // 跳过的：第七节第 2 条点名
+    {
+      for (const { name, doc, wp, scenes, objects: old } of await frozenSamples()) {   // 转不出来的那几份冻的时候就没有（第七节第 2 条点名）
         files++;
-        const got = byPath(walkAll(r.wp, r.scenes[0]));
-        const old = expandOld(doc).objects;
+        const got = byPath(walkAll(wp, scenes[0]));
         // 老的藏：一路传下来
         const oldHidden = new Map<string, boolean>();
         const byGuid = new Map(doc.definitions.map((x) => [x.guid, x]));

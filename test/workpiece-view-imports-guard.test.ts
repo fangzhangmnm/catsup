@@ -37,30 +37,10 @@ const OUT: Record<string, readonly string[]> = {
 };
 const PIN_OUT = 11;
 
-/** 往里的：线外 import 新的线的文件。 */
-const IN: Record<string, readonly string[]> = {
-  "#5 转换工具 · 老的文件格式 ↔ 新格式 · 去向：过河的桥，上岸时定去留": [
-    "tools/convert-legacy/convert.ts",
-    "tools/convert-legacy/node-zip-codec.ts",
-    "tools/convert-legacy/run-workpiece.ts",
-    "tools/convert-legacy/run.ts",
-    "tools/convert-legacy/selftest-mutations.ts",
-    "tools/convert-legacy/to-workpiece.ts",
-    "tools/convert-legacy/verify.ts",
-  ],
-  "（登记册上还没有，第七刀之三报统筹）lib/file-format：第 2 集的存盘格式层，现在只有转换工具用 · 存盘格式层 → 字节库、撤销库 · 去向：统筹定": [
-    "lib/file-format/block-codec.ts",
-    "lib/file-format/custom.ts",
-    "lib/file-format/geometry-check.ts",
-    "lib/file-format/head.ts",
-    "lib/file-format/omitted.ts",
-    "lib/file-format/project-file.ts",
-    "lib/file-format/reader.ts",
-    "lib/file-format/stamps.ts",
-    "lib/file-format/table-arrays.ts",
-  ],
-};
-const PIN_IN = 16;
+/** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
+ *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
+const IN: Record<string, readonly string[]> = {};
+const PIN_IN = 0;
 
 const onLine = (t: string) => LINE.some((x) => t === x || t.startsWith(x + "/"));
 function* files(dir: string): Generator<string> {

@@ -1,12 +1,12 @@
 // 数据层 lib/binary-layout：按范围读的 zip、一段一段写的 zip、来源 / 去处、I64、垫齐（第 2 集刀 3 第二段乙前一半）。
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）。提案 ai-docs/20261117-episode2-segment-b-proposal.md 第三节、7.2、7.3、12.2。
-// 这一层自己的口子；工程文件那一层的第 78–84 条在 file-format-attacks 里（后一半）。
+// 这一层自己的口子。（工程文件那一层的第 78–84 条原来在 file-format-attacks 里，大刀第零刀跟着上一代的格式库删了。）
 import { describe, it, eq, assert } from "./runner.mjs";
 import {
   SourceReadError, ZipReader, ZipWriter, blobSource, crc32, memorySink, memorySource, readSafetensors, writeSafetensors,
   type ByteSource, type Tensor, type ZipCodec,
 } from "../lib/binary-layout/index.ts";
-import { nodeZipCodec } from "../tools/convert-legacy/node-zip-codec.ts";
+import { nodeZipCodec } from "./node-zip-codec.ts";
 
 const enc = new TextEncoder();
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -52,7 +52,7 @@ describe("lib/binary-layout · 按范围读、一段一段写的 zip", () => {
   });
   it("写出来的再读回来逐字节一样；同样的输入写两次字节一样", async () => {
     // 第二段丙（11-17）：转换工具自己那份 zip 删了（全仓只留这一份读写，施工单第十六节第 3 条），这里不再拿它对照；
-    // 和别的实现对照交给 tools/convert-legacy/check-official.py（Python 自带的 zipfile + 官方 safetensors 库读每一份转出来的文件）。
+    // 和别的实现对照原来交给转换工具里的 check-official.py（Python 自带的 zipfile + 官方 safetensors 库；大刀第零刀跟着转换工具删了）。
     const bytes = await build();
     assert(sameBytes(bytes, await build()), "same input, same bytes");
     const z = await ZipReader.open(memorySource(bytes), nodeZipCodec);

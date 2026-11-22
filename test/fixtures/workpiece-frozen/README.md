@@ -15,4 +15,4 @@
 
 转不出来的 7 份照旧没有：`compassed`、`cylinder`、`drawFramed`、`grouped`、`guided`、`hidden`、`referenced`，都在 `v3.5.0-…` 那个目录里。
 
-**怎么再转**：检出冻数据那个提交（`git log -- test/fixtures/workpiece-frozen` 最早的那一个），在仓根跑 `node tools/convert-legacy/freeze-fixtures.ts`。
+**怎么再转**：检出冻数据那个提交 `655cf179`（`git log -- test/fixtures/workpiece-frozen` 最早的那一个），在仓根跑 `node tools/convert-legacy/freeze-fixtures.ts`。

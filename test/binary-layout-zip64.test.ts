@@ -7,7 +7,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { ZipReader, ZipWalker, ZipWriter, memorySink, memorySource, type ByteSource, type ZipEntryInfo } from "../lib/binary-layout/index.ts";
 import { _zipInternals, type Zip64Limits } from "../lib/binary-layout/zip.ts";
-import { nodeZipCodec as codec } from "../tools/convert-legacy/node-zip-codec.ts";
+import { nodeZipCodec as codec } from "./node-zip-codec.ts";
 import { REAL, expectShape, inspect, type Limits } from "./binary-layout/zip64-kit.ts";
 
 const F16 = 0xffff, F32 = 0xffffffff, MAX = Number.MAX_SAFE_INTEGER;

@@ -5,13 +5,8 @@ import { open, type Guid, type Workpiece } from "../lib/workpiece/index.ts";
 import { WorkpieceSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { SourceMirror } from "../src/workpiece-view/mirror.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
-import type { CatsupDocument } from "../src/format/document.ts";
-import type { ProjectFile } from "../lib/file-format/index.ts";
-import type { Sources } from "../lib/workpiece/index.ts";
-type Legacy = { convertSources(): Sources; legacyToProject(b: Uint8Array): Promise<{ doc: CatsupDocument; f: ProjectFile }> };
-const { convertSources, legacyToProject } = (await import("../tools/convert-legacy/run-workpiece.ts" as string)) as Legacy;
-const { toWorkpiece } = (await import("../tools/convert-legacy/to-workpiece.ts" as string)) as { toWorkpiece(f: ProjectFile, o: { sources: Sources; writtenBy: string; devChecks?: boolean }): Promise<{ wp: Workpiece }> };
-const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string): Uint8Array };
+// 大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：第 13 条的样本读冻住的工件（转换工具删了）。
+import { frozenSamples } from "./frozen-workpieces.ts";
 
 const MANIFEST = new TextEncoder().encode(`{"contract":7,"written_by":"hand","conventions":{"up":"+Z","length":"m","angle":"deg","color":"sRGB"}}`);
 let etags = 0;
@@ -127,12 +122,8 @@ describe("第六刀第四段：对账用的假引擎（第七节第 11、13 条�
 
   it("第 13 条：lose 之后 sync = 和之前一样（样本 + 手搭）", async () => {
     let n = 0;
-    for (const dir of ["v1", "v3.5.0-4.2.0-8.0.0-2.0.0-1.3.0-1.6.0-1.0.0-3.0.0-1.0.0-1.3.0-1.0.0"]) for (const name of fs.readdirSync(`test/fixtures/format/${dir}`).filter((x) => /\.glb$/.test(x)).sort()) {
-      let x: { doc: CatsupDocument; f: ProjectFile };
-      try { x = await legacyToProject(fs.readFileSync(`test/fixtures/format/${dir}/${name}`)); } catch { continue; }
-      let wp: Workpiece;
-      try { wp = (await toWorkpiece(x.f, { sources: convertSources(), writtenBy: "t", devChecks: true })).wp; } catch { continue; }
-      const src = new WorkpieceSceneSource(wp, x.doc.definitions[x.doc.rootIndex].guid), m = new SourceMirror();
+    for (const { name, wp, root } of await frozenSamples({ devChecks: true })) {   // 转不出来的冻的时候就没有
+      const src = new WorkpieceSceneSource(wp, root), m = new SourceMirror();
       m.sync(src);
       const before = dump(m);
       m.lose(); eq(m.geometry.size + m.placements.size, 0);
