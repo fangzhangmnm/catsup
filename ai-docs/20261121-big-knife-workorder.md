@@ -1045,14 +1045,15 @@ export class AssetWorkpiece {
 ## 第五刀：文件库（上限 40 分钟；到 60 分钟还没完，停下来报）
 
 > 写的人：Claude Fable 5.2（Catsup统筹），2026-11-22。user 1.403：「好，开始做下一刀吧」。上限 user 1.404 定的：「40分钟」（统筹先写的是一个小时，发出去一分钟之后他给了数，照他的改）。
-> 写之前重读的：第二稿第五、六、九、十、十四节；老的读盘写盘（`lib/workpiece/codec.ts` 全文，`workpiece.ts` 里 `scan / assemble / checkAll / inspect / open / freeze / encode / isDirty` 全文）、老的类型表和「号指着活着的行」那条规矩（`rules.ts`）、老的几何（`attributes.ts` 全文）、`report.ts` 里认引用和查名字的几个函数、`types.ts`、`meta.ts`、`blobs.ts`；字节库的出口、`source.ts` 全文、safetensors 和 zip 的文件头说明和公开的名字；冻住的真文件（两个目录 18 个 zip：里面有哪些文件、`manifest.json`、定义和贴图的 JSON、几何文件头里的说明和每一列的种类）；新的 `lib/asset-workpiece/index.ts` 全文；`lib/undo/blobs.ts` 的抽象和 `RawBytes`、`arrays.ts` 的公开的面和 `loadTable`；画的包装的 `toBytes`。**没逐行读**：老的 `embedded.ts`（只看了开头）、`keyed.ts`、`parts.ts`、zip 和 safetensors 的实现、画的包装别的部分。
+> 写之前重读的：第二稿第五、六、九、十、十四节；老的读盘写盘（`lib/workpiece/codec.ts` 全文，`workpiece.ts` 里 `scan / assemble / checkAll / inspect / open / freeze / encode / isDirty` 全文）、老的类型表和「号指着活着的行」那条规矩（`rules.ts`）、老的几何（`attributes.ts` 全文）、`report.ts` 里认引用和查名字的几个函数、`types.ts`、`meta.ts`、`blobs.ts`；字节库的出口、`source.ts` 全文、safetensors 和 zip 的文件头说明和公开的名字；冻住的样本包（两个目录 18 个 zip：里面有哪些文件、`manifest.json`、定义和贴图的 JSON、几何文件头里的说明和每一列的种类）；新的 `lib/asset-workpiece/index.ts` 全文；`lib/undo/blobs.ts` 的抽象和 `RawBytes`、`arrays.ts` 的公开的面和 `loadTable`；画的包装的 `toBytes`。**没逐行读**：老的 `embedded.ts`（只看了开头）、`keyed.ts`、`parts.ts`、zip 和 safetensors 的实现、画的包装别的部分。
 > 总则照这一页最上面的（两句话顶着就停下来报；测试只许用公开的面；每个提交之前跑 `npm run test:changed`；施工记录里有「和这一页不一样的地方」一栏；统筹的侦察不是全可信的）。
 
 **这一刀造什么**
 
 - **文件库**：新文件夹 `lib/catsup-file/`。包里的文件怎么摆、文件名、JSON 怎么排版、几何怎么写、契约号、进门检查、哪些要写、改没改过、存没存过，都在这里。字节库（`lib/binary-layout`）只有它用。
 - **开头垫底的两件**：blob 自己带一个格式名；三维的工件加「几何的说明」和「有没有一步开着」。
-- **这一刀不改文件格式**：契约号还是 7，冻住的真文件读进来再写出去，每个文件逐字节一样。
+- **这一刀不改文件格式**：契约号还是 7。
+- **靠什么知道对（user 1.406 改的，12:2x）：对的是这一页的定义。不拿那 18 个冻住的包、不拿老格式的样本、不拿老代码写出来的字节当标准。** 样本照定义新编（第 8 节）。老的 `codec.ts` 可以当参考照着搬实现，搬过来对不对看这一页。
 - 老的 `lib/workpiece`、`lib/undo-tables`、`lib/commands` 和它们的测试：**不改、不删、不 import**。
 
 **单一职责，谁是干嘛的**（接着第四刀那张表）
@@ -1120,7 +1121,7 @@ export class AssetWorkpiece {
 ```ts
 export const CONTRACT = 7;
 /** 类型 = 放它的文件夹。main = 它自己那份 JSON 的文件名；geometry = 能不能带 geometry.safetensors；
- *  content = 带一个 blob 时文件名的前半（image.png 的 image），null = 不能带。内容照老的 TYPES 抄，八行。 */
+ *  content = 带一个 blob 时文件名的前半（image.png 的 image），null = 不能带。八行，写在第 4 节。 */
 export const TYPES: Readonly<Record<string, { readonly main: string; readonly geometry: boolean; readonly content: string | null }>>;
 
 /** 包里的文件，按路径读。用它的人不假设全在内存里。 */
@@ -1202,11 +1203,12 @@ export class CatsupFile {
 export const INDEX_RULE: Rule;
 ```
 
-### 4. 包里的文件长什么样（照老的，不改）
+### 4. 包里的文件长什么样（契约号 7 的定义；这一刀不改）
 
+- 类型的八行（`TYPES`）：`definitions`（`properties.json`，能带几何）、`materials`（`material.json`）、`textures`（`texture.json`，内容文件的前半 `image`）、`audio`（`audio.json`，前半 `audio`）、`texts`（`text.json`，前半 `text`）、`layers`（`layer.json`）、`imports`（`import.json`）、`origins`（`origin.json`）。没写的 = 不能带几何、不能带内容。
 - `manifest.json`：`{"contract":7,"written_by":…,"conventions":…}`，写法是 `JSON.stringify` 的紧凑写法，键照这个先后。
 - 一样东西一个文件夹 `workpiece/<类型>/<GUID>/`，里面：
-  - `<main>`（那份 JSON）。文件里**没有** `_type`（类型就是文件夹）；`_etag`、`_timestamp` 不是 null 才写，写在最前面，照这个先后；别的键照内存里的先后。写法照老的 `formatObject`（两格缩进、160 个码元以内写成一行、没有结尾换行），搬过来，不改。
+  - `<main>`（那份 JSON）。文件里**没有** `_type`（类型就是文件夹）；`_etag`、`_timestamp` 不是 null 才写，写在最前面，照这个先后；别的键照内存里的先后。写法定死：两格缩进；一个值连着它前面的缩进、键、后面的逗号，放得进 160 个 UTF-16 码元就写成一行（对象 `{ "k": v }`、数组 `[a, b]`，空的是 `{}`、`[]`），放不下就一项一行；数用 JS 的最短写法；没有结尾换行。
   - `geometry.safetensors`：这样东西有至少一张表、或者有说明，才有。
   - `<content>.<格式名>`：这样东西有 blob 才有；格式名 = `blob.format`。
 - **读（文件 → 内存）**
@@ -1215,7 +1217,7 @@ export const INDEX_RULE: Rule;
   - 内容文件：`<content>.<格式名>` → `opts.blobs[格式名]`，没登记 = `RawBytes`。**这一刀内容文件的字节在打开时全读进内存。**
 - **写（内存 → 文件）**
   - 几何：只写活着的行、重新编号；只写内容的列（看法的列不写）；optional 的列带 `.has`；说明原样写进文件头。
-  - **改号**（照老的，只认这一种声明）：和某一列同名的那条说明，解成 JSON 之后是一个对象、里面 `index_of` 是一个字符串 = 这一列的每个数是那种图元的行号，写的时候照那种图元的新编号改（optional 的只改「有」的行）。
+  - **改号**（只认这一种声明）：和某一列同名的那条说明，解成 JSON 之后是一个对象、里面 `index_of` 是一个字符串 = 这一列的每个数是那种图元的行号，写的时候照那种图元的新编号改（optional 的只改「有」的行）。
   - 同一份内存写出来的字节永远一样。
 - **看法这一刀不进文件**：`view` 那一份、看法的列，不写，也不读。
 
@@ -1272,14 +1274,17 @@ export const INDEX_RULE: Rule;
 
 ### 7. 「号指着活着的行」这条规矩（`INDEX_RULE`）
 
-照老的 `geometryProblems` 的意思：每个标着 `index_of` 的列，每个活着的行（optional 的只看「有」的）里每个数，是那种图元里活着的一行。有问题 = `{ guid: 这样东西, detail }`。`changes` 是 null = 查全部带几何的东西；不是 null = 只查这一步几何或者说明动过的东西。代价（指导意见）：别在没动几何的步里扫数组。
+每个标着 `index_of` 的列，每个活着的行（optional 的只看「有」的）里每个数，是那种图元里活着的一行。有问题 = `{ guid: 这样东西, detail }`。`changes` 是 null = 查全部带几何的东西；不是 null = 只查这一步几何或者说明动过的东西。代价（指导意见）：别在没动几何的步里扫数组。
 
 ### 8. 测试（只用公开的面；新的夹具 `test/catsup-file-kit.ts`，测试 `test/catsup-file*.test.ts`）
 
-**冻住的真文件来回**（这一刀靠它知道对）
+**新编的样本包**（user 1.406：「你要么就照着旧文件你编几个新文件」；这一刀靠它知道对）
 
-1. 两个目录 18 个 zip，每一个：`zipFiles` → `inspect` → 没有问题 → `open()` → `dirty` 是 false → `freeze({ full: true })` → `files()`：路径的集合和原来的一样，**每个文件逐字节一样**。blob 用缺省（`RawBytes`）跑一遍；带 `image.ora` 的那几份再用画的包装当 `ora` 的工厂跑一遍（不摊开）。
-2. 同一批：刚打开就 `freeze()`：`remove` 是空的，`files()` 只有 `manifest.json`。
+- 样本在测试里照这一页的定义新编。**不读 `test/fixtures/workpiece-frozen/`，不读老格式的样本，不 import 老的 `lib/workpiece`，不拿老代码写出来的字节当标准。** 内容可以照着老样本的样子编（一个盒子；一张带洞的面；摆着两个东西的房子；带一张 PNG 贴图的材质；带一张 `ora` 的画的贴图），写法照我们的定义：哪一列是行号用 `index_of` 声明，不带转换工具留下的那些说明。
+- 两种编法都要：手写字节（`manifest.json` 和每份 JSON 的全文写在测试里；几何用字节库的 `writeSafetensors` 照手写的数造）；经公开的面造（`create` → 手势加东西 → 钉）。测试里可以用 `lib/binary-layout/index.ts` 造和拆 safetensors、zip。
+
+1. 手写的包（至少四个，上面那几样内容都要有）：`inspect` → 没有问题 → `open()` → `dirty` 是 false → 读的面上每样东西是手写的那个意思（类型、戳、property 的先后、每一列的种类宽度和数、说明、blob 的字节和格式名）→ `freeze({ full: true })` → `files()`：路径的集合和手写的一样，**每个文件和手写的逐字节一样**。JSON 的排版单独有一组手写的期望：正好 160 个码元和 161 个码元的一行、嵌套的对象和数组、空的对象和数组、数的最短写法、中文的键和值。`ora` 那一个用画的包装自己造一张空白的画交出来的字节，缺省（`RawBytes`）和拿画的包装当工厂（不摊开）各跑一遍。
+2. 刚打开就 `freeze()`：`remove` 是空的，`files()` 只有 `manifest.json`。同一份内存钉两次（中间 `discard`）字节一样；写出去 → 读回来 → 再写，字节一样。
 
 **定点**
 
@@ -1290,7 +1295,7 @@ export const INDEX_RULE: Rule;
 7. 一次只许一份：`pending` 时再钉 = 抛；`discard` 之后能钉；`confirm` 一份不是 `pending` 的 = 抛。有一步开着时钉 = 抛。
 8. 压实改号：带 `index_of` 的几何删几行 → 钉 → 再打开，和笨办法算的一样（行挤紧、号跟着改、optional 的「没有」不改）；有一个号指着死行 = 钉的时候抛；装着 `INDEX_RULE` 时同一件事在落定那一下就被拒。
 9. 几何的说明：读进来是文件头里那一份；`setGeometryNote` 之后写出去再读回来一样；`copy` 带着；删列之后那条备注还在；二维宽度 1 的列来回不变。
-10. 进门的一张表：第 5 节每一条造一个坏的包，查落在 blocking 还是 droppable、`at` 是什么。老的进门测试里有的情形照新的面搬过来。
+10. 进门的一张表：第 5 节每一条造一个坏的包，查落在 blocking 还是 droppable、`at` 是什么。期望照这一页写；老的进门测试只当想情形的清单，不当标准。
 11. 丢：`open(drop)` 之后丢掉的不在内存里、`dirty` 是 true、钉出来 `remove` 里有它们；`applySnapshot` 之后再 `inspect` 没有问题、打开是干净的。`drop` 少写一条 = 抛。
 12. `create` → 加东西 → 钉 → 写成 zip（`writeZip`）→ `zipFiles` → 打开：和内存里一样。
 13. blob 的格式名：没登记的格式原样进出；工厂建出来的格式名不对 = 抛；`Blobs` 拒没有格式名的。
@@ -1302,9 +1307,10 @@ export const INDEX_RULE: Rule;
 - `lib/catsup-file` 只 import 第 3 节说的那三个出口和自己目录里的文件。
 - `lib/` 和 `src/` 里 import `lib/binary-layout` 的只有 `lib/catsup-file` 和老的 `lib/workpiece`。
 - `lib/catsup-file` 里（连注释）不许出现：`parts`、`placement`、`transform`、`scene`、`paint`、`gesture`、`policy`、`部件`、`摆放`、`手势`、`按键`；不许出现 `.history`、`.writer`。
+- `test/catsup-file*.ts` 里不许出现 `workpiece-frozen`、`fixtures/format`、`lib/workpiece/`（不读老样本、不 import 老的）。
 - 新文件进户口；`lib/catsup-file` 进那条线的名单。
 
-### 和老的不一样的（都是有意的）
+### 和老的那份实现不一样的（记给审的人看；对不对看这一页，不看老的）
 
 - 打开是要等的，来源按路径读；检查和打开读同一遍。
 - `manifest.json` 缺键、多键 = 不开（老的缺了悄悄补空的、多了悄悄丢）。
@@ -1321,14 +1327,14 @@ export const INDEX_RULE: Rule;
 
 - 内容文件按需读（打开时不全读进内存）：要先定「存了新文件之后，旧文件上还没读的字节怎么办」。来源的口已经是按路径读的。
 - 看法在文件里放哪（选区那一集；要改契约号）。
-- 真文件里的号是用 `ref.<数组>`、`range.<数组>` 写在说明里的，这条线只认 `index_of`：删了行再存，那些列不会跟着改号。等建模内核那一刀连同「行归谁」一起解（总账 2.321 记过的尾巴）。
+- 那 18 个冻住的包、老格式的样本、读它们的测试：这一刀不碰、不用（user 1.406）。包里转换工具留下的那些说明（`ref.…`、`range.…`）在我们的格式里就是普通的字符串：程序不认，也不记成以后要认的账。
 - 工作台「本文件」那一家；接图库和网盘；真正写盘的人（照着旧的 zip 只抄没变的条目）。
 - 老的 `lib/workpiece` 的读盘写盘和它的测试：第六刀一起删。
 
 ### 五小段的次序
 
 1. 垫底两件（第 1、2 节）和它们的定点（第 9、13 条里不靠文件库的那部分）。
-2. 排版：JSON 的写法、几何的读和写（第 4 节），先拿冻住的包里单个文件来回对字节。
+2. 排版：JSON 的写法、几何的读和写（第 4 节），先拿手写的单个文件对字节。
 3. 进门：`FileSource`、`inspect`、`Door.open`、`create`、`INDEX_RULE`（第 5、7 节）；第 1、10、11 条。
 4. 钉和回话：`CatsupFile`、`Snapshot`、`applySnapshot`、zip 的两个小函数（第 6 节）；第 2 到 8、12 条。
 5. 随机走、守卫、户口、施工记录。
