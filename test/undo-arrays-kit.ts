@@ -193,6 +193,21 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
   if (q < 0.48 && st.cols.length) { const c = pick(st.cols, rnd); t.removeColumn(pass, c.spec.name); st.cols = st.cols.filter((x) => x !== c); return "ok"; }
   if (!st.cols.length || !alive.length) return expectThrow(() => t.set(pass, "nope", [0], [0]), "set on a missing column");
   const c = pick(st.cols, rnd), w = W(c.spec);
+  // 成批直接改（大刀第四刀第 1 节）：声明几行、直接写进整列；有时声明了不改，有时写回原值
+  if (q < 0.54 && c.spec.type === "f64") {
+    const ok = alive.filter((x) => c.has.get(x) === 1);
+    if (!ok.length || rnd() < 0.1) return expectThrow(() => t.touch(pass, c.spec.name, alive.length ? [alive.find((x) => c.has.get(x) !== 1) ?? endOf(st) + 3] : [0]), "touch a dead / none row");
+    const rs = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => pick(ok, rnd));
+    const v = t.touch(pass, c.spec.name, rs);
+    for (const x of v.rows) {
+      if (rnd() < 0.3) continue;
+      const nv = rnd() < 0.2 ? c.vals.get(x)!.slice() : Array.from({ length: w }, () => randVal("f64", rnd));
+      for (let j = 0; j < w; j++) v.data[x * w + j] = nv[j];
+      c.vals.set(x, nv);
+    }
+    return "ok";
+  }
+  if (q < 0.54 && c.spec.type !== "f64") return expectThrow(() => t.touch(pass, c.spec.name, [alive[0]]), "touch a column that is not f64");
   if (q < 0.6 && c.spec.optional) {
     const rs = alive.filter(() => rnd() < 0.5), on = rnd() < 0.5;
     t.setHas(pass, c.spec.name, rs, on);

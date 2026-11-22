@@ -7,7 +7,7 @@ export type { WorkpieceComponent, Entry, Changes } from "./core.ts";
 export { JsonStore, sameJson } from "./json.ts";
 export type { Json, JsonChange, JsonChanges } from "./json.ts";
 export { Arrays } from "./arrays.ts";
-export type { ArrayTable, ColumnSpec, ColumnInit, ReadonlyNumbers, TableChanges, ArraysChanges } from "./arrays.ts";
+export type { ArrayTable, ColumnSpec, ColumnInit, ReadonlyNumbers, TableChanges, ArraysChanges, TouchView } from "./arrays.ts";
 export { Blobs, RawBytes } from "./blobs.ts";
 export type { WorkpieceBlob, BlobInside, BlobHost, BlobChange, BlobsChanges } from "./blobs.ts";
 export { CommandTable, Gestures, CommandMisuseError, gestureMeta } from "./gestures.ts";

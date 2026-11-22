@@ -7,6 +7,8 @@
 //   · 两份底账（这一步的开头 / 上一次发布）：每样东西第一次被动之前的值（表对象、列对象、活不活、一格的原始值）。
 //   · 落定封的记录 = 和开头比真不一样的那几样；活不活换了的行，它在每一列的数都抄进记录（以后被别的死行操作盖掉也还原得回来）。
 // 死掉的行里的值没有意义：比、报都不看；记录里还是带着，好让对调能原样来回。
+// 成批直接改（touch，大刀第四刀第 1 节）：声明的那一下把这些行记进三本账，之后写数组不经过表；
+//   立记号、回到记号、发布、落定、取消，这张表加行、加列、删列（和整张拿掉）之后视图失效；落定时查声明过的格是不是有限的数。
 // 本文件只 import core.ts。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
@@ -25,6 +27,16 @@ export interface TableChanges {
   readonly content: boolean;
   readonly rows: Int32Array; readonly added: Int32Array; readonly removed: Int32Array;
   readonly columns: readonly string[]; readonly columnsAdded: readonly string[]; readonly columnsRemoved: readonly string[];
+}
+/** 成批直接改的视图（ArrayTable.touch 交出来的）。 */
+export interface TouchView {
+  readonly column: string;
+  readonly width: number;
+  /** 声明的行：去过重，照给的先后（拷贝，改它不影响表）。 */
+  readonly rows: Int32Array;
+  readonly valid: boolean;
+  /** 可以直接写的整列（end × width 个数）。只许写 rows 里的行。失效之后读它 = 抛。 */
+  readonly data: Float64Array;
 }
 export interface ArraysChanges {
   readonly content: boolean;
@@ -165,6 +177,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
   private _pub = new Base(K_PUB);
   /** 回到记号用的账：一段一本（第 i 段 = 第 i 个记号之后）。 */
   private _segs: Base[] = [new Base(K_SEG)];
+  /** 还有效的成批改的视图。 */
+  private _views: Touch[] = [];
+  /** 这一步里声明过的格（落定时查是不是有限的数）。 */
+  private _declared: { col: Col; rows: Int32Array }[] = [];
 
   /** @internal 开发和测试用的自查开着没有。 */ readonly _devChecks: boolean;
   /** devChecks（开发和测试用）：每次发布之前查有没有人绕过表直接改了数组；表长大时换下来的旧数组整条填毒值。 */
@@ -212,6 +228,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const tab = this._tables.get(name);
     if (!tab) throw new Error(`arrays ${this.name}: no table ${name}`);
     this._wp.beforeWrite(this, pass, true, `arrays ${this.name} removeTable ${name}`);
+    this._dropViews(tab);
     this._log.push({ t: "removeTable", name, tab, order: this.names().slice() });
     this._setTable(name, undefined, null);
   }
@@ -272,10 +289,26 @@ export class Arrays implements WorkpieceComponent<Rec> {
 
   /** @internal 一下写进日志。 */
   _logPush(e: LogEntry): void { this._log.push(e); }
+  /** @internal 交出一个成批改的视图：这些行记进三本账（这一步开头的、上一次发布以来的、这一段回到记号用的）。 */
+  _touch(col: Col, rows: Int32Array): Touch {
+    for (const r of rows) { this._noteCell(col, r); this._noteSeg(col, r); }
+    this._declared.push({ col, rows });
+    const v = new Touch(this, col, rows);
+    this._views.push(v);
+    return v;
+  }
+  /** @internal 视图失效：tab 给了 = 只是那张表的，没给 = 全部。 */
+  _dropViews(tab?: Tab): void {
+    if (!this._views.length) return;
+    const keep: Touch[] = [];
+    for (const v of this._views) { if (tab && v._col.tab !== tab) keep.push(v); else v._valid = false; }
+    this._views = keep;
+  }
 
   markRefusal(): string | null { return null; }
-  mark(): void { this._marks.push(this._log.length); this._segs.push(new Base(K_SEG)); }
+  mark(): void { this._dropViews(); this._marks.push(this._log.length); this._segs.push(new Base(K_SEG)); }
   rewindTo(k: number): void {
+    this._dropViews();
     const to = k === 0 ? 0 : this._marks[k - 1];
     if (to === undefined) throw new Error(`arrays ${this.name}: no mark ${k}`);
     // 从最后一段往回：先把这一段账上的格放回去，再倒着撤这一段的结构
@@ -300,6 +333,16 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
 
   seal(): { readonly rec: Rec; readonly content: boolean } | null {
+    this._dropViews();
+    // 成批改写进去的不是有限的数 = 落定失败（核心取消整步：回到开头之后这里再被叫一次，那时都回到原值了）
+    for (const { col, rows } of this._declared) {
+      if (col.tab._a_tables() !== col.tab) continue;
+      for (const r of rows) {
+        if (!col.tab.alive(r) || col.tab._cols.get(col.spec.name) !== col) continue;
+        for (let j = 0; j < col.w; j++) { const x = col.data[r * col.w + j]; if (!Number.isFinite(x)) throw new Error(`arrays ${this.name}.${col.tab.name}.${col.spec.name}: row ${r} holds ${x}, not a finite number (written through touch)`); }
+      }
+    }
+    this._declared = [];
     const base = this._step;
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
@@ -353,7 +396,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const base = since === "step" ? this._step : this._pub;
     if (since === "publish" && this._devChecks) this._checkPhoto();
     const ch = diff(this, base);
-    if (since === "publish") { this._pub = new Base(K_PUB); if (this._devChecks) this._takePhoto(); }
+    if (since === "publish") { this._dropViews(); this._pub = new Base(K_PUB); if (this._devChecks) this._takePhoto(); }
     return ch;
   }
 }
@@ -496,6 +539,30 @@ export interface ArrayTable {
   setHas(pass: WritePass, column: string, rows: ArrayLike<number>, has: boolean): void;
   addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
   removeColumn(pass: WritePass, name: string): void;
+  /** 成批直接改：先说要碰哪些行，表把这些行现在的值记进账，交出可以直接写的整列。只给 f64 的列。
+   *  进门：这一列是 f64；每一行活着；optional 的列每一行得是「有」。门照 set（内容的列问门，看法的列不问）。 */
+  touch(pass: WritePass, column: string, rows: ArrayLike<number>): TouchView;
+}
+
+/** 成批改的视图。 */
+class Touch implements TouchView {
+  /** @internal */ readonly _a: Arrays;
+  /** @internal */ readonly _col: Col;
+  private readonly _rows: Int32Array;
+  private readonly _data: Float64Array;
+  /** @internal */ _valid = true;
+  constructor(a: Arrays, col: Col, rows: Int32Array) {
+    this._a = a; this._col = col; this._rows = rows;
+    this._data = (col.data as Float64Array).subarray(0, col.tab.end * col.w);
+  }
+  get column(): string { return this._col.spec.name; }
+  get width(): number { return this._col.w; }
+  get rows(): Int32Array { return this._rows.slice(); }
+  get valid(): boolean { return this._valid; }
+  get data(): Float64Array {
+    if (!this._valid) throw new Error(`arrays ${this._a.name}.${this._col.tab.name} touch ${this._col.spec.name}: this view is no longer valid (a mark, a rewind, a publish, the end of the step, or rows / columns added or removed); touch again`);
+    return this._data;
+  }
 }
 
 class Tab implements ArrayTable {
@@ -525,6 +592,8 @@ class Tab implements ArrayTable {
   has(name: string): ReadonlyNumbers | null { const c = this._col(name); return c.has ? c.has.subarray(0, this._end) : null; }
 
   private _col(name: string): Col { const c = this._cols.get(name); if (!c) throw new Error(`arrays ${this._a.name}.${this.name}: no column ${name}`); return c; }
+  /** @internal 现在挂在 arrays 里叫这个名字的那张表（落定时查用）。 */
+  _a_tables(): Tab | undefined { return this._a._tables.get(this.name); }
   private _live(what: string): void { if (this._a._tables.get(this.name) !== this) throw new Error(`arrays ${this._a.name}.${this.name}: ${what} on a table that has been taken out of arrays ${this._a.name}`); }
   private _gate(pass: WritePass, content: boolean, what: string): void { this._a._wp.beforeWrite(this._a, pass, content, `arrays ${this._a.name}.${this.name} ${what}`); }
   private _rowsOk(rows: ArrayLike<number>, what: string, distinct: boolean): Int32Array {
@@ -550,6 +619,7 @@ class Tab implements ArrayTable {
     const lo = r;
     for (let x = this._end; rows.length < count; x++) rows.push(x);
     if (!rows.length) return [];
+    this._a._dropViews(this);
     this._fit(rows[rows.length - 1] + 1);
     this._a._logPush({ t: "addRows", tab: this, rows });
     for (const col of this._cols.values()) { const z = new Float64Array(col.w); for (const r of rows) writeRaw(this._a, col, r, z, 0, 0, true); }
@@ -581,6 +651,18 @@ class Tab implements ArrayTable {
     // 「没有」的格里的数永远是 0：关掉 = 清成 0；打开 = 原来是「没有」的就是 0，原来是「有」的不动
     this._writeCells(col, rs, (_i, buf, r) => { for (let j = 0; j < col.w; j++) buf[j] = has ? col.data[r * col.w + j] : 0; return has ? 1 : 0; });
   }
+  touch(pass: WritePass, column: string, rows: ArrayLike<number>): TouchView {
+    this._live("touch");
+    const col = this._col(column);
+    if (col.spec.type !== "f64") throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: only f64 columns (this one is ${col.spec.type})`);
+    const rs = this._rowsOk(rows, `touch ${column}`, false);
+    // 去重，照给的先后
+    const seen = new Set<number>(), out: number[] = [];
+    for (const r of rs) if (!seen.has(r)) { seen.add(r); out.push(r); }
+    if (col.has) for (const r of out) if (!col.has[r]) throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: row ${r} has no value (setHas it first)`);
+    this._gate(pass, !col.spec.view, `touch ${column}`);
+    return this._a._touch(col, Int32Array.from(out));
+  }
   /** fill 填好这一格的数、交回「有没有」。 */
   private _writeCells(col: Col, rs: Int32Array, fill: (i: number, buf: Float64Array, r: number) => number): void {
     if (!rs.length) return;
@@ -594,6 +676,7 @@ class Tab implements ArrayTable {
     const w = s.width ?? 1;
     if (data !== undefined) checkValues(s, data, this._end * w, `arrays ${this._a.name}.${this.name}.${s.name}`);
     this._gate(pass, !s.view, `addColumn ${s.name}`);
+    this._a._dropViews(this);
     const col = this._makeCol(s, data ?? new Float64Array(this._end * w), null, data !== undefined);
     this._a._logPush({ t: "addCol", tab: this, col });
     this._putCol(s.name, col, null);
@@ -602,6 +685,7 @@ class Tab implements ArrayTable {
     this._live("removeColumn");
     const col = this._col(name);
     this._gate(pass, !col.spec.view, `removeColumn ${name}`);
+    this._a._dropViews(this);
     this._a._logPush({ t: "removeCol", tab: this, col, order: [...this._cols.keys()] });
     this._putCol(name, undefined, null);
   }
