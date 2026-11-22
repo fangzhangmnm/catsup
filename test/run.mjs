@@ -312,6 +312,7 @@ import "./commands-policy.test.ts";   // 第七刀第三段（小表）：施工
 import "./commands-reopen.test.ts";   // 第七刀第四段（重新打开、会话、重放）：施工单第四节第 23–29 条（2026-11-21 Opus）
 import "./commands-check.test.ts";   // 第七刀第五段（体检、随机三百步）：施工单第四节第 30、31 条（2026-11-21 Opus）
 import "./workpiece-knife7b.test.ts";   // 第七刀之二第二段（复制、改指、做成唯一变成一步上的动作）：施工单 20261121-knife7b 第二节第 6、8 条（2026-11-21 Opus）
+import "./workpiece-knife7c.test.ts";   // 第七刀之三第二段（戳、时刻、记号跟着那一条历史走）：施工单 20261121-knife7c 第二节第 2、3 条（2026-11-21 Opus）
 import "./exact-math.test.ts";   // 弥补刀第三段：处处一样的数学小库（第六节第 17–19 条；2026-11-21 Opus）
 import "./exact-math-switch.test.ts";   // 第六刀之五：数学小库的开关（施工单 ai-docs/20261121-knife6e-math-switch-boxing-workorder.md 第五节第 20–24 条；2026-11-21 Opus）
 import "./workpiece-display.test.ts";   // 第六刀第二段（显示几何 src/workpiece-view/display-geometry.ts）：施工单 ai-docs/20261121-knife6-display-rewrite-workorder.md 第七节第 1–5、19 条（2026-11-21 Opus）

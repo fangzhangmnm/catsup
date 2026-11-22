@@ -106,9 +106,8 @@ class Core {
   readonly logBytes: number;
   manifest: { conventions: Json; writtenBy: Json } = { conventions: {}, writtenBy: "" };
   step: StepImpl | null = null;
-  stamps = new Map<number, { etag: string; at: string }>();
-  /** 历史里一条的会话记号（第七刀 2.2），键是时间线那一步的 id。 */
-  sessions = new Map<number, string>();
+  // 第七刀之三 1.2（edited 2026-11-21 by Claude Opus 5.5）：一条历史上挂的戳、时刻、会话记号住在那一条上（时间线那一步的 hostAfter），
+  // 那一条被挤掉、被截掉，它们跟着没；这里不再按历史那一条的编号另记表（原来的 stamps、sessions）。
   /** 第七刀第二段：落定进了一条历史就加一（撤销、重做、挤掉都不加）。 */
   historySeq = 0;
   saved = new Map<string, string | null>();
@@ -497,9 +496,10 @@ class StepImpl {
     }
     const before = c.doc.timeline.peek("undo")?.id;
     if (commands !== undefined) this.#ds.commands.splice(0, this.#ds.commands.length, ...commands.map((x) => Object.freeze({ name: x.name, ...(x.args !== undefined ? { args: deepFreeze(structuredClone(x.args)) } : {}) })));
-    this.#ds.commit();
+    const host: EntryHost = Object.freeze({ etag: stamp?.etag ?? "", at: stamp?.at ?? "", ...(session !== undefined ? { session } : {}) });
+    this.#ds.commit({ hostAfter: host });
     const top = c.doc.timeline.peek("undo");
-    if (top && top.id !== before) { c.historySeq++; if (stamp) c.stamps.set(top.id, stamp); if (session !== undefined) c.sessions.set(top.id, session); }
+    if (top && top.id !== before) c.historySeq++;
     this.#open = false; c.step = null; c.closeOpen();
     c.clearFlips();
     c.emit(changes);
@@ -533,9 +533,11 @@ for (const name of STEP_ACTIONS) {
 }
 
 const CORE = new WeakMap<Workpiece, Core>();
-function entryOf(c: Core, s: { readonly id: number; readonly commands: readonly unknown[] }): HistoryEntry {
-  const st = c.stamps.get(s.id), session = c.sessions.get(s.id);
-  return Object.freeze({ commands: s.commands as readonly Command[], etag: st?.etag ?? "", at: st?.at ?? "", ...(session !== undefined ? { session } : {}) });
+/** 一条历史上挂的三样以外的那两样（戳和时刻、会话记号）：落定时交给时间线、住在那一条的 hostAfter 上（第七刀之三 1.2）。 */
+type EntryHost = { readonly etag: string; readonly at: string; readonly session?: string };
+function entryOf(s: { readonly commands: readonly unknown[]; readonly hostAfter: unknown }): HistoryEntry {
+  const h = s.hostAfter as EntryHost | undefined;
+  return Object.freeze({ commands: s.commands as readonly Command[], etag: h?.etag ?? "", at: h?.at ?? "", ...(h?.session !== undefined ? { session: h.session } : {}) });
 }
 
 export class Workpiece {
@@ -565,13 +567,13 @@ export class Workpiece {
   redo(): Changes | null { return this.#c().flip("redo"); }
   get history(): readonly HistoryEntry[] {
     const c = this.#c();
-    return c.doc.timeline.steps().map((s) => entryOf(c, s));
+    return c.doc.timeline.steps().map((s) => entryOf(s));
   }
   /** 弥补刀第一段第 2 条：从上往下数第 back 条历史；0 = 下一次撤销会翻的那一条。不给 = 0；没有那么多条 = undefined。不动任何东西；有一步开着时照样答。 */
   peekUndo(back = 0): HistoryEntry | undefined {
     if (!Number.isInteger(back) || back < 0) throw new Error(`peekUndo: back is a whole number ≥ 0, got ${back}`);
     const c = this.#c(), tl = c.doc.timeline, i = tl.position - 1 - back;
-    return i < 0 ? undefined : entryOf(c, tl.steps()[i]);
+    return i < 0 ? undefined : entryOf(tl.steps()[i]);
   }
   /** 第七刀第二段：落定进了一条历史就加一（撤销、重做、被配额挤掉都不加）。判「这一次落定进没进历史」用它，不数条数。 */
   get historySeq(): number { return this.#c().historySeq; }
