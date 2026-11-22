@@ -1,0 +1,111 @@
+// test/asset-workpiece-kit.ts —— 三维的工件的例子命令和样子（大刀第四刀第 6 节「kit」）。不叫 .test.ts：测试文件之间不互相 import。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts 和 lib/asset-workpiece/index.ts。
+import * as U from "../lib/undo/index.ts";
+import { AssetWorkpiece, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
+
+/** 第 n 个 GUID（小写 8-4-4-4-12）。 */
+export const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+/** 三种类型：能带几何的、能带 blob 的、两样都不能带的。 */
+export const TYPES = Object.freeze({ geo: { geometry: true, blob: false }, pic: { geometry: false, blob: true }, plain: { geometry: false, blob: false } });
+
+/** 原样字节的 blob，带一个放进去时给的号（样子里按号认）。 */
+export class Tagged extends U.RawBytes {
+  readonly tag: number;
+  constructor(tag: number) { super(Uint8Array.of(tag & 255)); this.tag = tag; }
+}
+export const tagOf = (b: U.WorkpieceBlob | undefined): number | string | null => (b === undefined ? null : b instanceof Tagged ? b.tag : "?");
+
+type A = Record<string, U.Json>;
+const num = (v: U.Json | undefined, d = 0) => (typeof v === "number" ? v : d);
+interface ColArg { name: string; type: "f64" | "i32" | "u8" | "bool"; width?: number; view?: boolean; optional?: boolean; fill?: number }
+const colsOf = (cols: ColArg[], rows: number): U.ColumnInit[] => cols.map((c) => {
+  const w = c.width ?? 1, spec: U.ColumnSpec = { name: c.name, type: c.type, ...(c.width ? { width: c.width } : {}), ...(c.view ? { view: true } : {}), ...(c.optional ? { optional: true } : {}) };
+  const data = new Array<number>(rows * w).fill(c.optional ? 0 : (c.fill ?? 0));
+  return c.optional ? { spec, data, has: new Array<number>(rows).fill(0) } : { spec, data };
+});
+
+/** 例子命令表：十几条。 */
+export function commands(): U.CommandTable<AssetWriter> {
+  const t = new U.CommandTable<AssetWriter>();
+  const a = (x: U.Json | undefined) => (x ?? {}) as A;
+  t.define("add", { run: (w, p, x) => { const o = a(x); w.add(p, o.guid as string, o.type as string, o.props as Record<string, U.Json> | undefined); } });
+  t.define("remove", { run: (w, p, x) => { w.remove(p, a(x).guid as string); } });
+  t.define("setProp", { run: (w, p, x) => { const o = a(x); w.setProperty(p, o.guid as string, o.name as string, o.del ? undefined : o.value); } });
+  t.define("setIn", { run: (w, p, x) => { const o = a(x); w.setIn(p, o.guid as string, o.path as (string | number)[], o.del ? undefined : o.value); } });
+  t.define("addGeo", { run: (w, p, x) => { const o = a(x), rows = num(o.rows); w.addGeometry(p, o.guid as string, o.kind as string, rows, colsOf(o.cols as unknown as ColArg[], rows)); } });
+  t.define("removeGeo", { run: (w, p, x) => { const o = a(x); w.removeGeometry(p, o.guid as string, o.kind as string); } });
+  /** 加几行，给一列填一个数。 */
+  t.define("addRows", { run: (w, p, x) => {
+    const o = a(x), tab = w.table(o.guid as string, o.kind as string)!;
+    const rows = tab.addRows(p, num(o.n, 1));
+    if (typeof o.column === "string") { const wd = tab.columns().find((c) => c.name === o.column)?.width ?? 1; tab.set(p, o.column, rows, new Array(rows.length * wd).fill(num(o.value))); }
+    return rows;
+  } });
+  /** 成批改：照给的行，每个数加 add。 */
+  t.define("touch", { run: (w, p, x) => {
+    const o = a(x), v = w.table(o.guid as string, o.kind as string)!.touch(p, o.column as string, o.rows as number[]);
+    for (const r of v.rows) for (let j = 0; j < v.width; j++) v.data[r * v.width + j] += num(o.add, 1);
+  } });
+  /** 加行又删行：加 add 行，再删给的行和刚加的第一行。 */
+  t.define("churnRows", { run: (w, p, x) => {
+    const o = a(x), tab = w.table(o.guid as string, o.kind as string)!;
+    const fresh = tab.addRows(p, Math.max(1, num(o.add, 1)));
+    tab.removeRows(p, [...((o.remove as number[] | undefined) ?? []), fresh[0]]);
+  } });
+  t.define("setBlob", { run: (w, p, x) => { const o = a(x); w.setBlob(p, o.guid as string, typeof o.tag === "number" ? new Tagged(o.tag) : undefined); } });
+  t.define("setView", { run: (w, p, x) => { const o = a(x); w.setView(p, o.key as string, o.del ? undefined : o.value); } });
+  t.define("copy", { run: (w, p, x) => { const o = a(x); w.copy(p, o.from as string, o.to as string); } });
+  t.define("repoint", { run: (w, p, x) => { const o = a(x); return w.repoint(p, new Map(o.map as [string, string][]), o.within as string[] | undefined); } });
+  /** 写一半再抛。 */
+  t.define("halfThrow", { run: (w, p, x) => { const o = a(x); w.setProperty(p, o.guid as string, o.name as string, o.value); throw new Error("half and throw"); } });
+  return t;
+}
+
+/** 样子：每样东西的 JSON（stamps = false 时不算戳和时刻）、每张表活着的行和每一列、blob 是哪一个、看法。 */
+export function lookOf(r: AssetReader, stamps = true): string {
+  const assets: unknown[] = [];
+  for (const g of [...r.guids()].sort()) {
+    const d = r.doc(g)!;
+    let doc: Record<string, unknown> = d;
+    if (!stamps) { doc = {}; for (const k of Object.keys(d)) if (k !== "_etag" && k !== "_timestamp") Object.defineProperty(doc, k, { value: d[k], enumerable: true }); }
+    const tables = r.kinds(g).map((k) => {
+      const t = r.table(g, k)!, live: number[] = [];
+      for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
+      return [k, live, t.columns().map((c) => {
+        const w = c.width ?? 1, col = t.column(c.name), has = t.has(c.name);
+        return [c.name, c.type, w, !!c.view, !!c.optional, live.map((i) => Array.from({ length: w }, (_, j) => col[i * w + j])), has ? live.map((i) => has[i]) : null];
+      })];
+    });
+    assets.push([g, doc, tables, tagOf(r.blob(g))]);
+  }
+  const view = [...r.viewKeys()].sort().map((k) => [k, r.view(k)]);
+  return JSON.stringify({ assets, view });
+}
+
+export interface Kit { aw: AssetWorkpiece; minted: () => number; look: (stamps?: boolean) => string }
+export function fresh(opts: { rules?: readonly Rule[]; devChecks?: boolean; quotaBytes?: number } = {}): Kit {
+  let n = 0;
+  const aw = new AssetWorkpiece({
+    sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` },
+    types: TYPES, commands: commands(),
+    ...(opts.rules ? { rules: opts.rules } : {}), ...(opts.devChecks ? { devChecks: true } : {}), ...(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {}),
+  } as ConstructorParameters<typeof AssetWorkpiece>[0]);
+  return { aw, minted: () => n, look: (stamps = true) => lookOf(aw.reader, stamps) };
+}
+/** 一份放好了几样东西的：1 = geo（带两张表：pt 有内容列 p、看法列 sel、可选列 o；ed 一列 i），2 = pic（带 blob 7），3 = plain，4 = geo 空的。 */
+export function seeded(opts: Parameters<typeof fresh>[0] = {}): Kit {
+  const k = fresh(opts), L = k.aw.load;
+  L.asset(gid(1), { _type: "geo", _etag: "e0", _timestamp: "t0", name: "box", mat: { ref: gid(3) }, list: [{ ref: gid(2) }, 5, { deep: { ref: gid(3) } }] });
+  L.geometry(gid(1), "pt", 4, [
+    { spec: { name: "p", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3] },
+    { spec: { name: "sel", type: "u8", view: true }, data: [1, 0, 1, 0] },
+    { spec: { name: "o", type: "f64", optional: true }, data: [5, 0, 7, 0], has: [1, 0, 1, 0] },
+  ]);
+  L.geometry(gid(1), "ed", 2, [{ spec: { name: "i", type: "i32" }, data: [10, 20] }]);
+  L.asset(gid(2), { _type: "pic", _etag: "e0", _timestamp: "t0", name: "img" });
+  L.blob(gid(2), new Tagged(7));
+  L.asset(gid(3), { _type: "plain", _etag: null, _timestamp: null, name: "mat", tint: 3 });
+  L.asset(gid(4), { _type: "geo", _etag: "e0", _timestamp: "t0" });
+  L.view("camera", { z: 1 });
+  return k;
+}

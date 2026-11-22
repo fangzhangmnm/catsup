@@ -31,3 +31,4 @@
 - 2026-11-21 夜：第 5、6 处跟着那两个目录删了（大刀第零刀：`tools/convert-legacy/`、`lib/file-format/`；Claude Opus 5.5，Catsup小弟）。剩四处，全是往外的。守卫现在的数：往外 11 条 import，往里 0 个文件。
 - 2026-11-22：`lib/undo`（大刀第一刀新写的撤销库）进新的线，八个文件夹；守卫名单跟着加（大刀第一刀的账 ⑧；Claude Opus 5.5，Catsup小弟）。它不 import 文件夹外面的任何东西，也没有外面的文件 import 它，所以没有新的一处，表不变。守卫的数不变：往外 11 条 import，往里 0 个文件。
 - 2026-11-22：`src/paint-blob`（大刀第二刀新写的「画」）进新的线，九个文件夹；第 5 处是新的一处，施工单第二刀第 5 节定的（Claude Opus 5.5，Catsup小弟）。守卫现在的数：往外 16 条 import，往里 0 个文件；另加一条：`src/paint-blob` 往外只许指向 `lib/undo/index.ts` 和 `src/paint/kernel/`。内核那边的两条守卫（`paint-kernel-guard` ②、`paint-kernel-surface` 白名单）也只放行这一个文件、多三个名字。
+- 2026-11-22：`lib/asset-workpiece`（大刀第四刀新写的三维的工件）进新的线；它往外只 import `lib/undo/index.ts`（线里），没有外面的文件 import 它，所以没有新的一处，表不变（Claude Opus 5.5，Catsup小弟）。守卫的数不变：往外 16 条 import，往里 0 个文件；另加一条：`lib/asset-workpiece` 往外只许指向 `lib/undo/index.ts`（施工单第四刀第 6 节）。

@@ -5,6 +5,7 @@
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第一刀的账 ⑧：lib/undo 进名单，八个文件夹）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀：src/paint-blob 进名单，九个文件夹；第 5 处 = 施工单第二刀第 5 节定的）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第三刀：lib/gesture-policy 进名单，十个文件夹；它往外只许指向 lib/undo/index.ts = 施工单第三刀第 7 节，统筹点过头）。
+// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀：lib/asset-workpiece 进名单，十一个文件夹；它往外只许指向 lib/undo/index.ts = 施工单第四刀第 6 节「户口守卫」）。
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
 import { describe, it, eq } from "./runner.mjs";
@@ -12,7 +13,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/gesture-policy"];
+const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/gesture-policy", "lib/asset-workpiece"];
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -121,6 +122,15 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     }
     eq(bad.join("\n"), "");
     eq([...files("lib/gesture-policy")].length > 0, true, "lib/gesture-policy 不在了：这一条一起删");
+  });
+  it("lib/asset-workpiece 出去的 import 只许指向 lib/undo/index.ts（施工单第四刀第 6 节）", () => {
+    const bad: string[] = [];
+    for (const f of files("lib/asset-workpiece")) for (const t of targets(f)) {
+      if (t.startsWith("lib/asset-workpiece/") || t === "lib/undo/index.ts") continue;
+      bad.push(`${f} → ${t}`);
+    }
+    eq(bad.join("\n"), "");
+    eq([...files("lib/asset-workpiece")].length > 0, true, "lib/asset-workpiece 不在了：这一条一起删");
   });
   it("组名都照登记册的格式（是什么 · 两头 · 去向），一组至少一条", () => {
     for (const [k, v] of [...Object.entries(OUT), ...Object.entries(IN)]) { eq(k.split("·").length >= 3, true, k); eq(v.length > 0, true, k); }
