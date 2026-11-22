@@ -237,4 +237,36 @@ export interface ArrayTable {
 
 ## 施工记录
 
-（小弟写）
+> 写的人：Claude Opus 5.5（Catsup小弟，大刀），2026-11-22 00:13
+
+### 第零刀「清路」
+
+1. **做了什么**：655cf179 冻数据（工件冻成 JSON + 字节）；cdd63f02 删掉 `tools/convert-legacy` 和 `lib/file-format`，四个测试改成读冻住的工件，`file-format-guard` 改名 `binary-layout-guard`、加 ⑨，户口和 run.mjs / par.mjs / 探针账 / 注释跟着改。
+2. **测试**：npm test 3247 过 0 红 5 待办（5 条都是老的）。故意改坏 4 处 4 处红；删掉的目录建回来也红。
+3. **和这一页不一样的**：
+   - 冻住的 JSON 里多存了铸过的 GUID、根、场景，要不然读回来对不上。
+   - `bench-definition-graph.mts` 删了（本来就跑不起来）。
+   - 老格式库的攻击测试、和 `check-official.py` 对拍的那几条跟着库一起没了。
+   - 工件改成从编码后的字节重开。
+   - 加了一条「根的 GUID 要等于冻住的那个」：只靠原来的检查，不重放 GUID 也不红（多数样本一个 GUID 都不铸）。
+   - 户口：进来的 16 → 0，在册 6 行 → 4 行。
+   - 老的黄色提醒：`exact-math` 没进 `EXPENSIVE_FILE_READERS`，没动。
+
+### 第一刀「底盘」（23:52 开工，00:12 做完四小段，没到点）
+
+1. **做了什么**：
+   - 06749a4c 第一小段：`lib/undo/core.ts`（一步、记号、历史、发布、门、额度）、`json.ts`（整份换）、`index.ts`，合同测试的架子 `test/undo-contract.ts`、`test/undo-json-kit.ts`。
+   - 559d548a 第二小段：JSON 只换一小块（`setIn`）的测试。
+   - d56cb13f 第三小段：`lib/undo/arrays.ts` 稠密数组，`test/undo-arrays-kit.ts`。
+   - cfa59ac9 第四小段：三个组件挂在同一份工件里随机走，加守卫；`undo.test.ts` 登记进 `EXPENSIVE_FILE_READERS`。
+2. **测试**：
+   - 点名 `undo.test.ts` 44 条过 0 红。
+   - 故意改坏：第一小段 9 处 9 处红，第二小段 4 处 4 处红，第三小段 12 处 12 处红，第四小段 5 处 5 处红（三处禁词 / 往外 import，一处测试绕过 index.ts，一处对调）。
+   - **npm test 3290 过 1 红 5 待办**。红的是 `binary-layout-guard`「lib/ 里不出现 component」：这一页第一刀把合同叫 `Component`（还有 `byComponent`），和总账 1.167 顶着，**没自己改名，已发消息等统筹定**。这条红从第一小段就在（前三段只跑了点名测试），所以全套绿的最近提交严格说还是 cdd63f02。
+3. **和这一页不一样的**：
+   - 只换一小块的代码第一小段就写进去了，第二小段只补测试。
+   - `cancel` 时如果有组件在 `rewindTo(0)` 之后封出非空的记录，核心当合同错误抛出来。
+   - 稠密数组落定时，这一步里被拿掉、被换掉的表和列也比，记录里带着它们开头的样子。这样对调把它们接回来时，是开头的样子。活不活换了的行，现在挂着的每一列都抄进记录。
+   - 新加的表接在最后；撤销拿掉一张表时，表的次序也回来。
+   - 要统筹看一眼：`setHas(…, true)` 把「没有」打开成「有」时，格子里留着的是以前那个数，不清零。测试里打开之后紧跟着写值，影子才对得上。
+   - `lib/undo` 没进户口守卫的 LINE 名单（它什么都不 import），进不进由统筹定。户口没变。
