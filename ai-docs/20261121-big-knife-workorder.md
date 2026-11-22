@@ -143,7 +143,9 @@ export interface Changes {
 - 发布的时刻只有五个：`flush`、`commit`、`cancel`、`undo`、`redo`。每次发布的那一份 = 上一次发布到这一次之间真不一样的地方。`rewindTo` 自己不发布。
 - 新的一条落定时，游标上面等着重做的那几条丢掉。
 - 撤销、重做要么全做完，要么一点没做：对调到一半有组件抛了，把对调过的对调回去，再抛 `FlipError`。游标不动。
-- 额度照老的：按字节，整条驱逐，最老的先走，最新的一条一直在。
+- 额度照老的：按字节，整条驱逐，最老的先走，最新的一条一直在。不给 = 128 MB。
+- 丢掉的历史（额度挤掉的、被新的一条截掉的）里的每条记录都叫一次组件的 `dispose`。
+- 类的名字和 `lib/workpiece` 里老的那个 `Workpiece` 一样；老的那个后面的刀里重写。测试里要同时用到两个时起别名。
 - 历史里的一条只认 `meta`（原样带着）和 `content`。命令、手势是第三刀的事，这一刀不做。
 
 ### 3. 两个组件
@@ -206,6 +208,8 @@ export interface ArrayTable {
 }
 ```
 
+- `addRows` 给哪几行只看表现在的样子，和这张表以前怎么增删的无关：先填最小的洞，洞填完了接在 `end` 后面。同一个样子上再做一遍，给出来的行号一样（预演每一帧重跑同一条命令靠这个）。
+- 死掉的行里的值没有意义，拍照、比照片时不看。
 - 进门查数：照老的那张表（f64 是有限的数、i32 / u8 的范围、bool 是 0 或 1）。不对 = 抛，什么都没动。
 - 只动了看法的列 = 不算内容变了。加行、删行、加删内容的列、整张进出 = 内容变了。
 - 它报的「变了什么」：`{ content, tables: Map<表名, { content, rows, added, removed, columns, columnsAdded, columnsRemoved }>, tablesAdded, tablesRemoved }`。各栏的意思照老的 `lib/undo-tables/changes.ts` 文件头那一段（rows = 前后都活着、而且有一格真变了的行；整张进出的表只列在 `tablesAdded` / `tablesRemoved`）。
