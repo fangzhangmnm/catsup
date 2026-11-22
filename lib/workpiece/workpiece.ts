@@ -110,6 +110,8 @@ class Core {
   stamps = new Map<number, { etag: string; at: string }>();
   /** 历史里一条的会话记号（第七刀 2.2），键是时间线那一步的 id。 */
   sessions = new Map<number, string>();
+  /** 第七刀第二段：落定进了一条历史就加一（撤销、重做、挤掉都不加）。 */
+  historySeq = 0;
   saved = new Map<string, string | null>();
   /** 嵌着的那份手上的字节对应的是哪一个戳。 */
   encoded = new Map<string, string | null>();
@@ -407,6 +409,8 @@ class StepImpl {
   /** 保存点（第六刀之三，edited 2026-11-21 by Claude Opus 5.5）：立一个，交回它是第几个（第一个 = 1）。不加 openSeq；里面的画开着一步 = 抛、什么都没动。 */
   savepoint(): number { this.#live("savepoint"); return this.#ds.savepoint(); }
   get savepoints(): number { return this.#open ? this.#ds.savepoints : 0; }
+  /** 第七刀第二段：这一步还开着（没落定、没取消；落定被规矩拒了也还开着）。 */
+  get open(): boolean { return this.#open; }
   /** 弥补刀第一段第 3 条：照旧交回这一下的清单，但不记进 changesSince 那一串、changeSeq 不加；openSeq 照旧加一。
    *  to = k（1 ≤ k ≤ 立过的个数）：退到第 k 个刚立好时（第六刀之三）；清单只有这一下真变了的。to = 0 / 不给 = 退到开头。 */
   rewind(to?: number): Changes {
@@ -485,7 +489,7 @@ class StepImpl {
     if (commands !== undefined) this.#ds.commands.splice(0, this.#ds.commands.length, ...commands.map((x) => Object.freeze({ name: x.name, ...(x.args !== undefined ? { args: deepFreeze(structuredClone(x.args)) } : {}) })));
     this.#ds.commit();
     const top = c.doc.timeline.peek("undo");
-    if (top && top.id !== before) { if (stamp) c.stamps.set(top.id, stamp); if (session !== undefined) c.sessions.set(top.id, session); }
+    if (top && top.id !== before) { c.historySeq++; if (stamp) c.stamps.set(top.id, stamp); if (session !== undefined) c.sessions.set(top.id, session); }
     this.#open = false; c.step = null; c.closeOpen();
     c.clearFlips();
     c.emit(changes);
@@ -509,7 +513,7 @@ function propertyProblem(name: string, value: unknown): string | null {
 }
 
 /** 一步：十一个动作 + 退回、落定、取消。只能从 Workpiece.begin 拿到。 */
-export type Step = Pick<StepImpl, (typeof STEP_ACTIONS)[number] | "rewind" | "commit" | "cancel" | "savepoint" | "savepoints" | "check">;
+export type Step = Pick<StepImpl, (typeof STEP_ACTIONS)[number] | "rewind" | "commit" | "cancel" | "savepoint" | "savepoints" | "check" | "open">;
 
 // 第五刀第二段：一步里改数据的动作做成了（没抛），openSeq 加一。包在原型上一处，不在每个动作里各写一句。
 const STEP_ACTIONS = ["addAsset", "removeAsset", "setProperty", "addColumn", "removeColumn", "setNote", "addRows", "removeRows", "setCells", "touchCells", "addGeometryKind", "setBlob", "inner", "addPart", "removePart", "movePart", "setPartOf", "setPartCells", "setPartOverride", "setPartExtra", "copyAsset", "setWorkbench"] as const satisfies readonly (keyof StepImpl)[];
@@ -559,6 +563,8 @@ export class Workpiece {
     const c = this.#c(), tl = c.doc.timeline, i = tl.position - 1 - back;
     return i < 0 ? undefined : entryOf(c, tl.steps()[i]);
   }
+  /** 第七刀第二段：落定进了一条历史就加一（撤销、重做、被配额挤掉都不加）。判「这一次落定进没进历史」用它，不数条数。 */
+  get historySeq(): number { return this.#c().historySeq; }
   /** 工作台（第七刀 2.1）：冻住的那一份；一步开着时读到的是这一步里现在的样子。 */
   workbench(name: string): Json | undefined { return this.#c().wb.get(name); }
   /** 照名字排。 */
