@@ -3,7 +3,7 @@
 //   「一样」= look() 交回的串相等（样子里算上什么归造的人）；第 3 条「改没改过」换成「历史的条数和游标没变」；
 //   第 6 条不用哨兵命令，手势开着时直接 look。第 5 条没有例外（命令都能重放）。
 // 起点里本来就有历史也行：第 4、5 条只看这一下多出来的那一条；这一下什么都没留下 = 样子也没变，不撤不重放。
-import { commandTableOf, gestureMeta, type Call, type Gestures } from "./gestures.ts";
+import { gestureMeta, type Call, type Gestures } from "./gestures.ts";
 
 type Made<W> = { readonly gestures: Gestures<W>; readonly look: () => string | Promise<string> };
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (ArrayBuffer.isView(x) ? Array.from(x as unknown as ArrayLike<number>) : x === undefined ? null : x)) ?? "null";
@@ -19,7 +19,7 @@ export async function checkCommand<W>(make: () => Made<W>, call: Call, other?: C
   const fresh = (): Made<W> => {
     const m = make();
     if (!m || typeof m !== "object" || typeof m.look !== "function" || !m.gestures) throw new Error("checkCommand: make() returns { gestures, look }");
-    if (m.gestures.open || m.gestures.workpiece.open) throw new Error("checkCommand: make() handed back something with a gesture or a step open");
+    if (m.gestures.busy) throw new Error("checkCommand: make() handed back something with a gesture or a step open");
     return m;
   };
   const look = async (m: Made<W>): Promise<string> => {
@@ -28,11 +28,11 @@ export async function checkCommand<W>(make: () => Made<W>, call: Call, other?: C
     return s;
   };
   const same = async (k: number, what: string, a: string, b: string): Promise<void> => { if (a !== b) fail(k, `${what}: ${firstDiff(a, b)}`); };
-  const cursor = (m: Made<W>) => { const h = m.gestures.workpiece.history; return `${h.entries().length}/${h.position}`; };
-  const top = (m: Made<W>) => m.gestures.workpiece.history.peek("undo");
+  const cursor = (m: Made<W>) => { const h = m.gestures.history; return `${h.entries().length}/${h.position}`; };
+  const top = (m: Made<W>) => m.gestures.history.peek("undo");
 
-  { const m = fresh(), t = commandTableOf(m.gestures);
-    if (typeof name !== "string" || !t || !t.get(name)) throw new Error(`checkCommand: unknown command ${String(name)}`); }
+  { const m = fresh(), t = m.gestures.table;
+    if (typeof name !== "string" || !t.get(name)) throw new Error(`checkCommand: unknown command ${String(name)}`); }
 
   // 先看它跑起来抛不抛
   let throws = false;
@@ -71,8 +71,8 @@ export async function checkCommand<W>(make: () => Made<W>, call: Call, other?: C
   // 4. 撤销重做；5. 照历史那一条重放一样
   { const A = fresh(), l0 = await look(A), t0 = top(A); A.gestures.do(call); const l1 = await look(A), t1 = top(A);
     if (t1 === t0) { await same(4, "nothing was recorded but it changed something", l0, l1); return; }
-    A.gestures.workpiece.history.undo(); await same(4, "undo differs from before", l0, await look(A));
-    A.gestures.workpiece.history.redo(); await same(4, "redo differs from after", l1, await look(A));
+    A.gestures.history.undo(); await same(4, "undo differs from before", l0, await look(A));
+    A.gestures.history.redo(); await same(4, "redo differs from after", l1, await look(A));
     const meta = gestureMeta(t1); if (!meta) fail(5, "the history entry is not a gesture's");
     const B = fresh(); B.gestures.replay([meta!.calls]);
     await same(5, "replay of the history entry differs", l1, await look(B)); }

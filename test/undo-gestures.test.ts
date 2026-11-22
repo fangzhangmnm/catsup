@@ -116,8 +116,8 @@ describe("第三刀第 2 段：手势（老的第 11–18 条）", () => {
       throwsLike(() => g.begin(bad as never), () => true, `begin ${JSON.stringify(bad)}`);
     assert(g.open === null && wp.open === null, "什么都没开");
   });
-  it("老 G8 第 17 条 / 新定点 6：命令经 w 把这一步落定、取消、立了记号（还有回到记号让个数变了）= CommandMisuseError、手势关了、这一步没留下东西", () => {
-    for (const what of ["commit", "cancel", "mark", "rewind", "commit-empty"]) {
+  it("老 G8 第 17 条 / 新定点 6：命令经 w 把这一步取消、立了记号（还有回到记号让个数变了）= CommandMisuseError、手势关了、这一步没留下东西", () => {
+    for (const what of ["cancel", "mark", "rewind"]) {
       const { wp, g, look: lk } = fresh({ leak: true });
       g.do({ name: "setProp", args: { name: "k", value: 1 } }); g.do({ name: "setProp", args: { name: "k", value: 2 } }); wp.history.undo();
       const l0 = lk(), h0 = hist(wp), a0 = at(wp);
@@ -128,14 +128,30 @@ describe("第三刀第 2 段：手势（老的第 11–18 条）", () => {
       eq(lk(), l0, `${what}：这一步没留下东西`); eq(hist(wp), h0, what); eq(at(wp), a0, what); assert(wp.history.canRedo(), `${what}：重做那一头还在`);
     }
   });
-  it("老 G8 的另两种：命令里叫撤销 = 核心自己抛，照「命令抛了」走、不算越权；命令吞掉核心抛的错（撤销、落定）= 什么都没发生、不算越权（老的「吞掉了也算」不再算）", () => {
+  it("第四刀第 4 节（改了意思）：命令经 w 把这一步落定 = CommandMisuseError、手势关了，但历史里多出半截的一条（不是手势落定的，重做那一头没了）；撤它回到手势开头之前", () => {
+    // 拿掉临时换门之后，手势防不住「命令真落定了」：防它靠的是第 5 节写的面上摸不到核心。这里把会发生什么写清楚。
+    for (const what of ["commit", "commit-empty", "swallow-commit"]) {
+      const { wp, g, look: lk } = fresh({ leak: true });
+      g.do({ name: "setProp", args: { name: "k", value: 1 } }); g.do({ name: "setProp", args: { name: "k", value: 2 } }); wp.history.undo();
+      const l0 = lk(), n0 = wp.history.entries().length;
+      const x = g.begin({ label: "越权" }); x.run({ name: "place", args: { id: 2, x: 1 } });
+      throwsLike(() => x.run({ name: `abuse-${what}` }), (e) => e instanceof U.CommandMisuseError && /closed the step/.test(String(e)), what);
+      assert(x.closed && g.open === null && wp.open === null, `${what}：手势关了、这一步关了`);
+      eq(wp.history.entries().length, n0, `${what}：重做那一头那条被顶掉、多出半截的一条（条数一样）`);
+      eq(U.gestureMeta(wp.history.peek("undo")), null, `${what}：半截那条不是手势落定的`);
+      assert(!wp.history.canRedo(), `${what}：重做那一头没了`);
+      assert(lk() !== l0, `${what}：样子 = 半截落定的`);
+      wp.history.undo(); eq(lk(), l0, `${what}：撤半截那条 = 回到手势开头之前`);
+    }
+  });
+  it("老 G8 的另两种：命令里叫撤销 = 核心自己抛，照「命令抛了」走、不算越权；命令吞掉核心抛的撤销 = 什么都没发生、不算越权（吞掉落定的那条第四刀改了意思，见上一条）", () => {
     const { w, g } = fresh({ leak: true });
     const x = g.begin({ label: "x" }); x.run({ name: "place", args: { id: 2, x: 1 } });
     const l0 = look(w);
     throwsLike(() => x.run({ name: "abuse-undo" }), (e) => !(e instanceof U.CommandMisuseError) && /step is open/.test(String(e)), "撤销");
     assert(!x.closed); eq(look(w), l0); eq(x.calls.length, 1);
-    x.run({ name: "abuse-swallow-undo" }); x.run({ name: "abuse-swallow-commit" });
-    assert(!x.closed, "吞掉了 = 手势照旧开着"); eq(x.calls.length, 3); eq((w.doc.get("mat") as { x: number }).x, 1, "命令自己写的那一下照常算");
+    x.run({ name: "abuse-swallow-undo" });
+    assert(!x.closed, "吞掉了 = 手势照旧开着"); eq(x.calls.length, 2); eq((w.doc.get("mat") as { x: number }).x, 1, "命令自己写的那一下照常算");
     eq(x.commit(), "committed");
   });
   it("老 G9 第 17 条：名字不认识、参数不是 JSON = 抛，什么都没动；do 的也一样；记下的是冻住的一份，调的人之后改手上那份不影响", () => {
@@ -388,13 +404,21 @@ describe("第三刀第 3 段：重新打开（老的第 23、24、27 条）", ()
     assert(/second time/.test(String((e as Error).cause)), "cause 是原来的");
     eq(look(w), l0); eq(hist(wp), h0); eq(at(wp), a0); assert(g.open === null && wp.open === null);
   });
-  it("重新打开的手势里命令越权 = CommandMisuseError、原来那条重做回来；落定没成（CommitError）= 原来那条重做回来、再抛", () => {
-    const K = fresh({ leak: true });
-    K.g.do({ name: "setProp", args: { name: "k", value: 1 } });
-    const l0 = K.look(), h0 = hist(K.wp), a0 = at(K.wp);
-    const x = K.g.reopen()!;
-    throwsLike(() => x.run({ name: "abuse-commit" }), (e) => e instanceof U.CommandMisuseError, "越权");
-    eq(K.look(), l0); eq(hist(K.wp), h0); eq(at(K.wp), a0);
+  it("重新打开的手势里命令越权（取消、立记号）= CommandMisuseError、原来那条重做回来；命令落定了 = 原来那条被半截的顶掉（第四刀改了意思）；落定没成（CommitError）= 原来那条重做回来、再抛", () => {
+    for (const what of ["cancel", "mark"]) {
+      const K = fresh({ leak: true });
+      K.g.do({ name: "setProp", args: { name: "k", value: 1 } });
+      const l0 = K.look(), h0 = hist(K.wp), a0 = at(K.wp);
+      const x = K.g.reopen()!;
+      throwsLike(() => x.run({ name: `abuse-${what}` }), (e) => e instanceof U.CommandMisuseError, what);
+      eq(K.look(), l0, what); eq(hist(K.wp), h0, what); eq(at(K.wp), a0, what);
+    }
+    { const K = fresh({ leak: true }), l00 = K.look();
+      K.g.do({ name: "setProp", args: { name: "k", value: 1 } });
+      const x = K.g.reopen()!;
+      throwsLike(() => x.run({ name: "abuse-commit" }), (e) => e instanceof U.CommandMisuseError, "落定");
+      eq(K.wp.history.entries().length, 1); eq(U.gestureMeta(K.wp.history.peek("undo")), null, "顶上是半截的那条"); assert(!K.wp.history.canRedo(), "原来那条回不来");
+      K.wp.history.undo(); eq(K.look(), l00, "撤半截那条 = 回到原来那条之前"); }
     const { wp, c, g } = counted();
     g.do({ name: "count", args: { d: 1 } });
     const c0 = c.value, h1 = hist(wp), a1 = at(wp);
@@ -494,3 +518,20 @@ describe("第三刀第 3 段：topSession、重放（老的第 28、29 条）", 
 });
 
 void (null as unknown as W);
+
+describe("第四刀第 4 节：手势那一层露出来的面", () => {
+  it("table / history / busy 公开；workpiece 不露；命令跑的时候不动 commitGate", () => {
+    const wp = new U.Workpiece(), t = new U.CommandTable<null>();
+    let gateSeen: unknown = "unset";
+    t.define("peek", { run: () => { gateSeen = wp.commitGate; } });
+    const g = new U.Gestures(wp, t, null);
+    assert(g.table === t, "table 就是交进来的那张"); assert(g.history === wp.history, "history 就是核心的历史");
+    assert(!("workpiece" in g) && (g as unknown as Record<string, unknown>).workpiece === undefined, "workpiece 不露");
+    eq(g.busy, false);
+    const x = g.begin({ label: "a" }); eq(g.busy, true, "手势开着");
+    const mine = () => {}; wp.commitGate = mine;
+    x.run({ name: "peek" }); assert(gateSeen === mine, "命令跑的时候门还是原来那个"); wp.commitGate = null;
+    x.cancel(); eq(g.busy, false);
+    const s = wp.begin(); eq(g.busy, true, "核心有一步开着"); s.cancel(); eq(g.busy, false);
+  });
+});

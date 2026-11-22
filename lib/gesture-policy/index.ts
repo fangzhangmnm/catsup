@@ -1,7 +1,7 @@
 // lib/gesture-policy/index.ts —— 小表：开着的手势碰上撤销键、重做键、被打断、要存盘时怎么收口（大刀第三刀第 5 节；老的 lib/commands 第三段 3.4 搬出来单独住）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第三刀）。只 import lib/undo/index.ts。
 // 行为照老的 lib/commands/index.ts 第三段一格不改（老的不 import，只照着读）。两处换了调法：
-//   撤销重做叫 gestures.workpiece.history 的；老的「规矩拒了、手势还开着」= 现在的「落定抛了、手势还开着」（落定之前的门不让）。
+//   撤销重做叫 gestures.history 的（第四刀第 4 节：手势不再露出 workpiece）；老的「规矩拒了、手势还开着」= 现在的「落定抛了、手势还开着」（落定之前的门不让）。
 // 手势不带小表：哪个手势用哪张，记在这里（按手势对象认）；不是经这里开的手势 = HELD。
 
 import type { Gesture, Gestures } from "../undo/index.ts";
@@ -69,7 +69,7 @@ export class GesturePolicies<W> {
   deferredOf(g: Gesture): number { return this.#deferred.get(g) ?? 0; }
 
   undo(): { readonly closed: "cancel" | "commit" | "back" | null; readonly undone: boolean } {
-    const g = this.#g.open, h = this.#g.workpiece.history;
+    const g = this.#g.open, h = this.#g.history;
     if (!g) return { closed: null, undone: h.undo() !== null };
     const { close, thenUndo } = this.policyOf(g).undo;
     let closed: "cancel" | "commit" | "back" | null = null;
@@ -82,7 +82,7 @@ export class GesturePolicies<W> {
     return { closed, undone: g.closed && thenUndo ? h.undo() !== null : false };
   }
   redo(): { readonly closed: "cancel" | null; readonly redone: boolean } {
-    const g = this.#g.open, h = this.#g.workpiece.history;
+    const g = this.#g.open, h = this.#g.history;
     if (!g) return { closed: null, redone: h.redo() !== null };
     if (this.policyOf(g).redo === "ignore") return { closed: null, redone: false };
     g.cancel();

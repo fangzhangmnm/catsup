@@ -4,9 +4,11 @@
 // 走命令的手势的不变量：任何时候，所有组件的样子 = 手势开头时的样子，依次跑过 calls 里的每一条。
 // 怎么做到：手势的第 k 个记号 = 核心这一步的第 k 个记号（个数永远相等）；一条命令抛了 = 回到最近的记号、把那之后还算数的命令重跑一遍
 //   （它们跑过一次没抛，命令照参数重跑一模一样 = 这次也不抛；真抛了 = 越权，见 #misuse）。
-// 命令跑的那一下，落定之前的门换成一个一律不让的：命令经 w 想把这一步落定 = 核心那一下就抛、什么都没封（第 3 节「越权」）。跑完换回原来的。
+// 越权（第三刀第 3 节；第四刀第 4 节拿掉了临时换门）：命令跑完，这一步关了、或者记号的个数变了 = 手势关掉、抛 CommandMisuseError。
+//   命令真把这一步落定了 = 历史里多出半截的一条（没有手势的记录）；防它靠的是写的面上摸不到核心（第四刀第 5 节），不靠这里。
+// 手势不把核心的工件露出来：外面要的只有命令表（table）、历史（history）、忙不忙（busy）。edited 2026-11-22 by Claude Opus 5.5（大刀第四刀）
 
-import { ListenerError, RefusedError, type Changes, type Entry, type Step, type Workpiece, type WritePass } from "./core.ts";
+import { ListenerError, RefusedError, type Changes, type Entry, type History, type Step, type Workpiece, type WritePass } from "./core.ts";
 import { copyJson, sameJson, type Json } from "./json.ts";
 
 export interface Call { readonly name: string; readonly args?: Json }
@@ -54,10 +56,6 @@ export function gestureMeta(e: Entry | undefined): GestureMeta | null {
 
 /** 命令越权，或者重新打开时照记下的参数重跑抛了。 */
 export class CommandMisuseError extends Error { override name = "CommandMisuseError"; }
-
-/** 每个 Gestures 用的哪张命令表（体检认名字用；check.ts 拿，不进 index.ts 的出口）。 */
-const TABLES = new WeakMap<object, CommandTable<never>>();
-export function commandTableOf<W>(g: Gestures<W>): CommandTable<W> | undefined { return TABLES.get(g) as CommandTable<W> | undefined; }
 
 export interface Gesture {
   readonly label: string;
@@ -139,16 +137,12 @@ class GestureImpl<W> implements Gesture {
   }
   /** 跑一条（已进门）。越权 = #misuse。抛了的原样往外抛，由调的人回去。 */
   #raw(a: Admitted<W>): unknown {
-    const wp = this.#h.wp, before = this.#step.marks, prev = wp.commitGate;
-    let tripped: unknown = null;
-    wp.commitGate = () => { throw (tripped = new CommandMisuseError(`${a.call.name} tried to commit the step it was given`)); };
+    const before = this.#step.marks;
     let out: unknown, err: unknown = null, threw = false;
     try { out = a.def.run(this.#h.w, this.#step.pass, a.call.args); }
     catch (e) { err = e; threw = true; }
-    finally { wp.commitGate = prev; }
-    if (this.#step.state !== "open") this.#misuse(`${a.call.name} closed the step`);
+    if (this.#step.state !== "open") this.#misuse(`${a.call.name} closed the step (${this.#step.state})`);
     if (this.#step.marks !== before) this.#misuse(`${a.call.name} changed the marks (${before} → ${this.#step.marks})`);
-    if (threw && tripped !== null && err === tripped) this.#misuse(`${a.call.name} tried to commit the step`);
     if (threw) throw err;
     return out;
   }
@@ -226,15 +220,15 @@ class GestureImpl<W> implements Gesture {
 }
 
 export class Gestures<W> {
-  readonly workpiece: Workpiece;
-  readonly #table: CommandTable<W>;
+  /** 命令表（只读；体检认名字用）。 */
+  readonly table: CommandTable<W>;
+  readonly #wp: Workpiece;
   #open: GestureImpl<W> | null = null;
   readonly #host: Host<W>;
 
   constructor(wp: Workpiece, table: CommandTable<W>, w: W) {
     if (!(table instanceof CommandTable)) throw new Error("Gestures: table is a CommandTable");
-    this.workpiece = wp; this.#table = table;
-    TABLES.set(this, table as unknown as CommandTable<never>);
+    this.#wp = wp; this.table = table;
     this.#host = {
       wp, w,
       admit: (call, who) => this.#admit(call, who),
@@ -244,11 +238,15 @@ export class Gestures<W> {
     };
   }
   get open(): Gesture | null { const g = this.#open; return g && !g.closed ? g : null; }
+  /** 撤销、重做、历史的条目从这里走。 */
+  get history(): History { return this.#wp.history; }
+  /** 有手势开着，或者核心有一步开着。 */
+  get busy(): boolean { return this.open !== null || this.#wp.open !== null; }
 
   /** 进门：名字在表里；参数是 JSON（undefined 可以）。交回冻住的一份。不是 = 抛，什么都没动。 */
   #admit(call: Call, who: string): Admitted<W> {
     if (!call || typeof call !== "object" || typeof call.name !== "string" || !call.name) throw new Error(`${who}: a call is { name, args? }`);
-    const def = this.#table.get(call.name);
+    const def = this.table.get(call.name);
     if (!def) throw new Error(`${who}: no command named ${call.name}`);
     const args = call.args === undefined ? undefined : copyJson(call.args, `${who}: ${call.name} args`);
     return { call: Object.freeze(args === undefined ? { name: call.name } : { name: call.name, args }), def };
@@ -257,10 +255,10 @@ export class Gestures<W> {
   #free(what: string): void {
     const g = this.open;
     if (g) throw new Error(`${what}: the gesture ${g.label} is still open`);
-    if (this.workpiece.open) throw new Error(`${what}: a step is open on the workpiece`);
+    if (this.#wp.open) throw new Error(`${what}: a step is open on the workpiece`);
   }
   #start(label: string, session: string | undefined, direct: boolean, reopened: Reopened | null): GestureImpl<W> {
-    const step = this.workpiece.begin();
+    const step = this.#wp.begin();
     const g = new GestureImpl(this.#host, step, label, session, direct, reopened);
     this.#open = g;
     return g;
@@ -286,9 +284,9 @@ export class Gestures<W> {
 
   /** 把最上面那一条历史重新变成开着的手势（马后炮）。打不开 = null，什么都没动；撤的时候对调抛了（FlipError）= 原样抛。 */
   reopen(): Gesture | null {
-    if (this.open || this.workpiece.open) return null;
-    const h = this.workpiece.history, top = h.peek("undo"), m = gestureMeta(top);
-    if (!top || !m || m.direct || !m.calls.length || !m.calls.every((c) => this.#table.get(c.name) !== undefined)) return null;
+    if (this.busy) return null;
+    const h = this.#wp.history, top = h.peek("undo"), m = gestureMeta(top);
+    if (!top || !m || m.direct || !m.calls.length || !m.calls.every((c) => this.table.get(c.name) !== undefined)) return null;
     try { h.undo(); }
     catch (e) { if (e instanceof RefusedError) return null; throw e; }
     const g = this.#start(m.label, m.session, false, { calls: m.calls, id: top.id });
@@ -301,7 +299,7 @@ export class Gestures<W> {
   }
   /** 最上面那一条带会话记号 = 记号和「从最上面往下连着几条是同一个记号」；不带 = null。 */
   topSession(): { readonly session: string; readonly count: number } | null {
-    const h = this.workpiece.history, es = h.entries(), pos = h.position;
+    const h = this.#wp.history, es = h.entries(), pos = h.position;
     const s = gestureMeta(es[pos - 1])?.session;
     if (s === undefined) return null;
     let n = 1;
