@@ -219,6 +219,23 @@ describe("lib/undo 第一刀的账", () => {
     wp.history.undo(); wp.history.undo();
     s = wp.begin(); eq(t.addRows(s.pass, 2).join(","), "500,900", "撤销放回去的洞照样先填最小的"); s.commit();
   });
+  it("⑦ 开发检查：强行改读出来的整列，下一次发布抛；表长大时换下来的旧数组填毒值", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
+    a.loadTable("t", 2, [{ spec: { name: "x", type: "f64" }, data: [1, 2] }, { spec: { name: "k", type: "i32" }, data: [3, 4] }]);
+    const t = a.table("t")!;
+    let s = wp.begin(); t.set(s.pass, "x", [0], [5]); s.commit();
+    s = wp.begin(); t.set(s.pass, "x", [1], [6]); s.flush();
+    (t.column("x") as unknown as Float64Array)[0] = 99;   // 绕过表直接改
+    throws(() => s.flush(), /without going through the table/);
+    throws(() => s.cancel(), /without going through the table/, "那一格还是绕过的样子，取消那一份发布照样抛");
+    eq(s.state, "closed");
+    const wp2 = new U.Workpiece(), b = new U.Arrays(wp2, "b", { devChecks: true });
+    b.loadTable("t", 2, [{ spec: { name: "x", type: "f64" }, data: [1, 2] }, { spec: { name: "k", type: "i32" }, data: [3, 4] }]);
+    const u = b.table("t")!, oldX = u.column("x"), oldK = u.column("k");
+    const s2 = wp2.begin(); u.addRows(s2.pass, 100); s2.commit();
+    assert(Number.isNaN(oldX[0]) && oldK[0] === 2147483647, `旧的没填毒值：${oldX[0]} ${oldK[0]}`);
+    eq(u.column("x")[0], 1, "新的还是对的");
+  });
   it("② 订阅的人抛了：那一下已经做完、不回头；别的订阅的人照样叫到；都叫完之后抛 ListenerError", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     const heard: string[] = [];

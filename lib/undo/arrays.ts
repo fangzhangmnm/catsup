@@ -166,7 +166,28 @@ export class Arrays implements WorkpieceComponent<Rec> {
   /** 回到记号用的账：一段一本（第 i 段 = 第 i 个记号之后）。 */
   private _segs: Base[] = [new Base(K_SEG)];
 
-  constructor(wp: Workpiece, name: string) { this.name = name; this._wp = wp; wp.attach(this); }
+  /** @internal 开发和测试用的自查开着没有。 */ readonly _devChecks: boolean;
+  /** devChecks（开发和测试用）：每次发布之前查有没有人绕过表直接改了数组；表长大时换下来的旧数组整条填毒值。 */
+  constructor(wp: Workpiece, name: string, opts: { devChecks?: boolean } = {}) { this.name = name; this._wp = wp; this._devChecks = opts.devChecks === true; wp.attach(this); }
+  /** devChecks：上一次发布时每一列的样子（按列对象记；之后才有的列、行不查）。 */
+  private _photo = new Map<Col, { data: Typed; has: Uint8Array | null }>();
+  private _takePhoto(): void {
+    this._photo = new Map();
+    for (const t of this._tables.values()) for (const c of t._cols.values()) this._photo.set(c, { data: c.data.slice(0, t.end * c.w), has: c.has ? c.has.slice(0, t.end) : null });
+  }
+  /** devChecks：和上一次发布时不一样、又不在账上的格 = 有人绕过表改了数组，抛。 */
+  private _checkPhoto(): void {
+    for (const t of this._tables.values()) for (const c of t._cols.values()) {
+      const ph = this._photo.get(c);
+      if (!ph) continue;
+      const bk = this._pub.cells.get(c), rows = Math.min(t.end, ph.data.length / c.w);
+      for (let r = 0; r < rows; r++) {
+        let differs = !!ph.has && ph.has[r] !== c.has![r];
+        for (let j = 0; !differs && j < c.w; j++) if (!Object.is(ph.data[r * c.w + j], c.data[r * c.w + j])) differs = true;
+        if (differs && !(bk && bk.noted(r))) throw new Error(`arrays ${this.name}.${t.name}.${c.spec.name}: row ${r} changed without going through the table (someone wrote into a read-out column)`);
+      }
+    }
+  }
 
   names(): readonly string[] { return [...this._tables.keys()]; }
   table(name: string): ArrayTable | undefined { return this._tables.get(name); }
@@ -330,8 +351,9 @@ export class Arrays implements WorkpieceComponent<Rec> {
   dispose(_rec: Rec): void { /* 记录里只有数组和对象的引用，交给垃圾回收 */ }
   changes(since: "step" | "publish"): ArraysChanges | null {
     const base = since === "step" ? this._step : this._pub;
+    if (since === "publish" && this._devChecks) this._checkPhoto();
     const ch = diff(this, base);
-    if (since === "publish") this._pub = new Base(K_PUB);
+    if (since === "publish") { this._pub = new Base(K_PUB); if (this._devChecks) this._takePhoto(); }
     return ch;
   }
 }
@@ -464,7 +486,9 @@ export interface ArrayTable {
   readonly count: number;
   alive(row: number): boolean;
   columns(): readonly ColumnSpec[];
+  /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前；之后重新拿。只读，不许改。 */
   column(name: string): ReadonlyNumbers;
+  /** optional 的列的「有没有」（end 个）；不是 optional = null。有效期同 column()。 */
   has(name: string): ReadonlyNumbers | null;
   addRows(pass: WritePass, count: number): number[];
   removeRows(pass: WritePass, rows: ArrayLike<number>): void;
@@ -623,8 +647,10 @@ class Tab implements ArrayTable {
   }
   private _fitCol(c: Col): void {
     if (c.data.length >= this._cap * c.w) return;
-    const d = TYPES[c.spec.type].make(this._cap * c.w); d.set(c.data); c.data = d;
-    if (c.has) { const h = new Uint8Array(this._cap); h.set(c.has); c.has = h; }
+    const d = TYPES[c.spec.type].make(this._cap * c.w); d.set(c.data);
+    if (this._a._devChecks) c.data.fill(c.spec.type === "f64" ? NaN : c.spec.type === "i32" ? 2147483647 : 255);   // 换下来的旧数组填毒值
+    c.data = d;
+    if (c.has) { const h = new Uint8Array(this._cap); h.set(c.has); if (this._a._devChecks) c.has.fill(255); c.has = h; }
   }
   /** @internal */ _bytes(): number { let n = this._alive.byteLength; for (const c of this._cols.values()) n += c.data.byteLength + (c.has?.byteLength ?? 0); return n; }
 }
