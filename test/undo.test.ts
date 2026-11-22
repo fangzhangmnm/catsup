@@ -222,3 +222,38 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
     eq(s.changed().byComponent.size, 0); s.cancel();
   });
 });
+
+describe("lib/undo 合同测试：两个组件挂在同一份工件里（第四小段）", () => {
+  for (const seed of [61, 62, 63, 64]) it(`种子 ${seed}：JSON + 稠密数组 + 会抛的计数组件随机走 1200 下`, () => {
+    const r = walk([jsonSubject("j", { setIn: true }), arraysSubject("a"), counterSubject("n")], seed, 1200);
+    assert(r.flipErrors > 0, JSON.stringify(r));
+  });
+  it("小额度下三个组件一起走：驱逐过、dispose 对得上", () => {
+    let ev = 0;
+    for (const seed of [71, 72]) ev += walk([arraysSubject("a"), jsonSubject("j", { setIn: true }), counterSubject("n")], seed, 1200, { quotaBytes: 4000 }).evicted;
+    assert(ev > 10, `只驱逐了 ${ev} 条`);
+  });
+});
+
+describe("lib/undo 守卫（第四小段）", () => {
+  it("lib/undo 只 import 自己目录里的文件；里面不出现 guid、etag、asset、paint（大小写都算，注释也算）", async () => {
+    const nfs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
+    const bad: string[] = [];
+    for (const f of nfs.readdirSync("lib/undo")) {
+      if (!/\.ts$/.test(f)) { bad.push(`lib/undo/${f}: 不是 .ts`); continue; }
+      const src = nfs.readFileSync(`lib/undo/${f}`, "utf8");
+      for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)) if (!/^\.\/[^/]+\.ts$/.test(m[1])) bad.push(`lib/undo/${f}: import ${m[1]}`);
+      src.split("\n").forEach((l, i) => { const w = /guid|etag|asset|paint/i.exec(l); if (w) bad.push(`lib/undo/${f}:${i + 1}: 出现了「${w[0]}」`); });
+    }
+    eq(bad.join("\n"), "", "新的撤销库不认识身份、戳、素材、画（施工单第一刀第 4 节）");
+  });
+  it("测试只经 lib/undo/index.ts 用这个库", async () => {
+    const nfs = (await import("node:fs" as string)) as { readdirSync(p: string, o?: { recursive: boolean }): string[]; readFileSync(p: string, e: "utf8"): string };
+    const bad: string[] = [];
+    for (const f of nfs.readdirSync("test", { recursive: true })) {
+      if (!/\.(ts|mts|mjs)$/.test(f) || f.includes("node_modules")) continue;
+      for (const m of nfs.readFileSync(`test/${f}`, "utf8").matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)["']([^"'\n]*lib\/undo\/[^"'\n]*)["']/g)) if (!/lib\/undo\/index\.ts$/.test(m[1])) bad.push(`test/${f}: ${m[1]}`);
+    }
+    eq(bad.join("\n"), "", "合同测试只用公开的面");
+  });
+});

@@ -48,6 +48,7 @@ export const EXPENSIVE_FILE_READERS = {   // 耗时 = 2026-11-10 并行全套量
   "format-legacy-guard.test.ts": ["src/format/", "test/fixtures/"],   // 1.0 s（2026-11-14 量）；冻结样本经冻住的读法、现行的读法各读一遍对拍（筑基刀 0）
   "workpiece-scene-source.test.ts": ["test/fixtures/"],   // 1.0 s（2026-11-21 量）；冻住的工件（大刀第零刀起；原来经转换工具），和老的提供者比放置（第六刀第三段）
   "workpiece-mirror.test.ts": ["test/fixtures/"],   // 1.1 s（2026-11-21 量）；冻住的工件（大刀第零刀起；原来经转换工具），lose 之后 sync 对拍（第六刀第四段）
+  "undo.test.ts": ["lib/undo/", "test/"],   // 1.5 s（2026-11-22 量，大多是随机走）；守卫扫 lib/undo/ 的 import 和禁词、扫 test/ 里谁绕过 index.ts（大刀第一刀第四小段）
 };
 /** 读文件的测试：直接用 fs，或者经工具模块读 test/fixtures/ 下的样本（样本文件不在 import 图里）。 */
 const isFileReader = (src) => /\b(readFileSync|readdirSync|statSync|existsSync|readFile)\b|fixtures/.test(src);
