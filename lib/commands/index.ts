@@ -242,7 +242,7 @@ export class Gestures {
   begin(opts: { readonly label: string; readonly policy?: GesturePolicy; readonly session?: string }): Gesture {
     if (this.#open) throw new Error(`begin: the gesture ${this.#open.label} is still open`);
     if (!opts || typeof opts.label !== "string" || !opts.label) throw new Error("begin: a gesture has a non-empty label");
-    const pol = opts.policy ?? HELD, p = policyProblem(pol);
+    const pol = opts.policy === undefined ? HELD : opts.policy, p = policyProblem(pol);
     if (p) throw new Error(`begin: ${p}`);
     if (opts.session !== undefined && (typeof opts.session !== "string" || !opts.session)) throw new Error("begin: session, when given, is a non-empty string");
     return this.#start(opts.label, policy(pol), opts.session, null);
