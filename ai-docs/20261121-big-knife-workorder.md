@@ -45,7 +45,191 @@
 
 **做完不停，直接进第一刀**（下面那一节；你做第零刀的时候统筹在写它，做完时它已经在这一页里了。还没有的话发一句消息问）。
 
-## 第一刀：底盘（统筹正在写，见下次提交）
+## 第一刀：底盘（上限 30 分钟，到点就停）
+
+**到点怎么停**：从你开始这一刀算 30 分钟。到点时停在最近一个测试是绿的提交上，没做完的写进施工记录。分四小段做，每一小段一个绿的提交，照下面的次序。不许为了赶完跳过合同测试。
+
+**这一刀造什么**：一个新的库 `lib/undo/` = 撤销系统 + 抽象的工件。它自己做一步和历史，一句都不借画画内核的。
+
+- 老的 `lib/undo-tables/` 这一刀不改、不删。新代码不许 import 它。它跟着老的三维工件走，后面的刀里整个删。
+- 要用的东西从老的里面**搬**过来（时间线和额度、按名字存一份、定宽的列），不是 import。
+- 新的库不认识：GUID、类型、戳、引用、部件、三维、画、文件。记号（Token）那一套不搬。
+
+### 1. 组件的合同（只有一份）
+
+```ts
+export interface Component<R = unknown> {
+  /** 在这份工件里的名字，不重。「变了什么」按它分。 */
+  readonly name: string;
+  /** 现在能不能立记号。能 = null；不能 = 原因。 */
+  markRefusal(): string | null;
+  /** 立一个记号。记号从 1 数；0 指这一步的开头。不许失败。 */
+  mark(): void;
+  /** 回到第 k 个记号刚立好时的样子（0 = 开头）。比 k 晚的记号作废，第 k 个留着。 */
+  rewindTo(k: number): void;
+  /** 落定：开头到现在封成一条记录，记号全部作废。真没变 = null。content = 这一步里它的内容变没变（只有看法变 = false）。 */
+  seal(): { readonly rec: R; readonly content: boolean } | null;
+  /** 把记录和现在对调，交回反过来的那一条。对调两次 = 没动。 */
+  swap(rec: R): R;
+  /** 估这条记录占多少字节。 */
+  bytes(rec: R): number;
+  /** 这条记录不要了。 */
+  dispose(rec: R): void;
+  /** 变了什么。"step" = 这一步开头到现在（只在一步开着时问，不清账）；"publish" = 上一次发布到现在（问完清账）。
+   *  只报真不一样的：写了又写回原值的不算。什么都没变 = null。样子由组件自己定，核心只看 content。 */
+  changes(since: "step" | "publish"): ({ readonly content: boolean } & object) | null;
+}
+```
+
+- 取消 = `rewindTo(0)` 再 `seal()`（这时一定是 null）。没有另外的「退回」口。
+- 组件的每一下写都带着这一步的通行证，写之前问核心（下面的 `beforeWrite`）。不带通行证、通行证不是开着的那一步的 = 抛，什么都没动。
+- 不管是写、回到记号、还是对调，只要动了数据，「这一步」「这一段记号」「上一次发布以来」三本账都要对。怎么记你定。
+
+### 2. 核心
+
+```ts
+export class Workpiece {
+  constructor(opts?: { quotaBytes?: number });
+  /** 装门的口（修改锁以后装在这里）。只问内容：内容的写、撤销重做一条动过内容的历史。返回原因 = 不让，抛 RefusedError，什么都没动。看法不问。 */
+  gate: ((what: string) => string | null) | null;
+  /** 挂一个组件。只许在没有一步开着、历史是空的时候。名字重了 = 抛。 */
+  attach(c: Component): void;
+  component(name: string): Component | undefined;
+  /** 组件写之前叫：通行证对不对；content 的话问门。 */
+  beforeWrite(c: Component, pass: WritePass, content: boolean, what: string): void;
+  /** 开一步。已经有一步开着 = 抛。 */
+  begin(): Step;
+  readonly open: Step | null;
+  readonly history: History;
+  /** 订阅「变了什么」。交回退订的函数。空的清单不叫。 */
+  onChanges(fn: (c: Changes) => void): () => void;
+}
+export class Step {
+  readonly pass: WritePass;
+  readonly state: "open" | "closed";
+  /** 立一个记号，交回它是第几个。有组件说不能立 = 抛，什么都没动。 */
+  mark(): number;
+  readonly marks: number;
+  /** 回到第 k 个记号（0 = 开头）。k 不对 = 抛，什么都没动。不发布。 */
+  rewindTo(k: number): void;
+  /** 这一步开头到现在变了什么。不发布、不清账。 */
+  changed(): Changes;
+  /** 发布一份「上一次发布到现在」（预演的一帧做完时叫）。 */
+  flush(): Changes;
+  /** 落定：封成一条历史、发布、关掉。没有组件真变了 = 不进历史。meta 原样记在那一条上。 */
+  commit(meta?: unknown): Changes;
+  /** 取消：回到开头、发布、关掉。 */
+  cancel(): Changes;
+}
+export class History {
+  /** 有一步开着 = 抛，什么都没动。没得撤 = null。 */
+  undo(): { readonly entry: Entry; readonly changes: Changes } | null;
+  redo(): { readonly entry: Entry; readonly changes: Changes } | null;
+  canUndo(): boolean; canRedo(): boolean;
+  entries(): readonly Entry[]; readonly position: number;
+  peek(dir: "undo" | "redo"): Entry | undefined;
+  usageBytes(): number; readonly quotaBytes: number; setQuotaBytes(n: number): void; readonly evicted: number;
+}
+export interface Entry { readonly id: number; readonly meta: unknown; readonly content: boolean }
+export interface Changes {
+  readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";   // frame = flush；step = changed()
+  /** 这一份里有没有内容变了。 */
+  readonly content: boolean;
+  /** 组件的名字 → 那个组件报的（没变的组件不在里面）。 */
+  readonly byComponent: ReadonlyMap<string, { readonly content: boolean } & object>;
+}
+```
+
+- 发布的时刻只有五个：`flush`、`commit`、`cancel`、`undo`、`redo`。每次发布的那一份 = 上一次发布到这一次之间真不一样的地方。`rewindTo` 自己不发布。
+- 新的一条落定时，游标上面等着重做的那几条丢掉。
+- 撤销、重做要么全做完，要么一点没做：对调到一半有组件抛了，把对调过的对调回去，再抛 `FlipError`。游标不动。
+- 额度照老的：按字节，整条驱逐，最老的先走，最新的一条一直在。
+- 历史里的一条只认 `meta`（原样带着）和 `content`。命令、手势是第三刀的事，这一刀不做。
+
+### 3. 两个组件
+
+**JSON**（按名字一份）
+
+```ts
+export class JsonStore implements Component {
+  /** view = 这一整个组件是看法（没写就是内容）。 */
+  constructor(wp: Workpiece, name: string, opts?: { view?: boolean });
+  get(key: string): Json | undefined; has(key: string): boolean; keys(): IterableIterator<string>;
+  /** 打开文件时放进去：不是一步，不进历史。有一步开着、或者这个名字已经有了 = 抛。 */
+  load(key: string, value: Json): void;
+  /** 整份换。undefined = 拿掉。 */
+  set(pass: WritePass, key: string, value: Json | undefined): void;
+  /** 只换里面一小块。path = 一路的键和下标。 */
+  setIn(pass: WritePass, key: string, path: readonly (string | number)[], value: Json | undefined): void;
+}
+```
+
+- 值是冻住的：交进来就深冻住，读出来的不许改。
+- `setIn` 之后：path 上的那几层是新的对象，别处和原来是**同一个对象**（`===`）。对象的键：换、加、拿掉（`undefined`）。数组：换已有的下标，或者正好接在末尾；别的（越界、数组里拿掉一项）= 抛。path 走不通 = 抛。抛 = 什么都没动。
+- 两份一样不一样：同一个对象，或者逐样比都一样（键的先后也算）。
+- 它报的「变了什么」：`{ content, changed: { key, before, after }[] }`，`before` / `after` 没有 = `undefined`。
+
+**稠密数组**（按表、按列、定宽）
+
+```ts
+export interface ColumnSpec {
+  readonly name: string;
+  readonly type: "f64" | "i32" | "u8" | "bool";
+  readonly width?: number;       // 一行几个数，默认 1
+  readonly optional?: boolean;   // 带「有没有」
+  readonly view?: boolean;       // 这一列是看法（没写就是内容）
+}
+export class Arrays implements Component {
+  constructor(wp: Workpiece, name: string);
+  names(): readonly string[]; table(name: string): ArrayTable | undefined;
+  /** 打开文件时放进去：不是一步，不进历史。 */
+  loadTable(name: string, rows: number, columns: readonly { spec: ColumnSpec; data: ArrayLike<number>; has?: ArrayLike<number> }[]): void;
+  /** 一步里整张进来、整张拿掉。 */
+  addTable(pass: WritePass, name: string, rows: number, columns: readonly { spec: ColumnSpec; data: ArrayLike<number>; has?: ArrayLike<number> }[]): void;
+  removeTable(pass: WritePass, name: string): void;
+}
+export interface ArrayTable {
+  readonly name: string;
+  readonly end: number;           // 行号的上界（有洞）
+  readonly count: number;         // 活着几行
+  alive(row: number): boolean;
+  columns(): readonly ColumnSpec[];
+  /** 真的那一条，只读，不抄。 */
+  column(name: string): ReadonlyNumbers; has(name: string): ReadonlyNumbers | null;
+  /** 行号在一次打开里稳定：删掉留洞，新行先填洞。新行各格是 0（optional 的是「没有」）。 */
+  addRows(pass: WritePass, count: number): number[];
+  removeRows(pass: WritePass, rows: ArrayLike<number>): void;
+  set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
+  setHas(pass: WritePass, column: string, rows: ArrayLike<number>, has: boolean): void;
+  addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
+  removeColumn(pass: WritePass, name: string): void;
+}
+```
+
+- 进门查数：照老的那张表（f64 是有限的数、i32 / u8 的范围、bool 是 0 或 1）。不对 = 抛，什么都没动。
+- 只动了看法的列 = 不算内容变了。加行、删行、加删内容的列、整张进出 = 内容变了。
+- 它报的「变了什么」：`{ content, tables: Map<表名, { content, rows, added, removed, columns, columnsAdded, columnsRemoved }>, tablesAdded, tablesRemoved }`。各栏的意思照老的 `lib/undo-tables/changes.ts` 文件头那一段（rows = 前后都活着、而且有一格真变了的行；整张进出的表只列在 `tablesAdded` / `tablesRemoved`）。
+- 老的表里这几样不搬：身份和引用和反查、文字 / 不定长 / 字节 / JSON 的格、格子（grid）、成批改的视图（touch）、记号。
+
+### 4. 合同测试（这一刀靠它知道对）
+
+- 一个不叫 `.test.ts` 的工具文件：给它一个组件的「怎么造、怎么随机写一下、怎么拍一张能逐样比的照片、两张照片差在哪」，它就随机地走：开一步、写、立记号、回到记号、发布一帧、落定、取消、撤销、重做。
+- 每走一下，对着笨办法比。笨办法 = 每个要紧的时刻整份拍照存着（这一步的开头、每个记号、上一次发布、每一条历史的前后）：
+  - 组件现在的样子 = 笨办法说的那张照片；
+  - 每次发布的清单 = 上一次发布那张照片和现在的差；`changed()` = 这一步开头那张和现在的差；
+  - `seal` 交回 null 当且仅当这一步真没变；`content` 对；进没进历史对；
+  - 对调两次 = 没动；估的大小是正的有限数；
+  - 对调到一半出错（测试里塞一个会抛的组件）= 全部回到没动。
+- JSON、稠密数组各过一遍，再两个挂在同一份工件里过一遍。种子固定，写在测试里。
+- 守卫：`lib/undo/` 只 import 自己目录里的文件；里面不出现 `guid`、`etag`、`asset`、`paint` 这几个词（大小写都算，注释也算）。
+- 测试只经 `lib/undo/index.ts`。
+
+### 四小段的次序
+
+1. 合同、核心、合同测试的架子、JSON（整份换）过合同测试。
+2. JSON 只换一小块。
+3. 稠密数组过合同测试。
+4. 两个组件同一份工件的随机走、守卫、`npm test`。
 
 ## 施工记录
 
