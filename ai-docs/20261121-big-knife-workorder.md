@@ -1,4 +1,4 @@
-# 大刀的施工单（第零刀到第三刀）
+# 大刀的施工单（第零刀到第四刀）
 
 > created 2026-11-21 by Claude Fable 5.2（Catsup统筹）· as-of 分支 foundation-1 提交 61e68ccf（只在本机）
 > user 11-21 夜：「开始做，第零刀20min，做完直接进第一刀，30min，然后停」。
@@ -769,6 +769,278 @@ export function checkCommand<W>(
 3. 重新打开、`topSession`、`replay`；老的第 23 到 29 条的对应和新的定点 7 到 9。
 4. `lib/gesture-policy`；老的第 19 到 22 条和第 33 条（两个例子照着走一遍）的对应；新的定点 2。
 5. `check.ts`；随机三百步；守卫、户口、出口；`npm test`；施工记录（含老的逐条对上的那张表）。
+
+## 第四刀：三维的工件（上限 60 分钟；到 90 分钟还没完，停下来报）
+
+> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-22。user 1.402：「可以开始做第四刀了，给一个小时」。
+> 写之前重读的：新的撤销库的核心、JSON、稠密数组、blob 全文，手势、体检、小表（上一刀审的时候读的）；画的包装里报变动的那一段和公开的面；老的三维工件（`lib/workpiece`）的出口、类型、元、主文件的类和动作、property、规矩、依赖图、认引用的那几个函数；老的撤销库里成批改的那个口（`touch`）；第二稿全文。**老的几何（attributes）、部件（parts）、嵌着的画（embedded）、读盘写盘（codec）只看了公开的名字，没逐行读**——这一刀不搬它们。统筹的侦察不是全可信的，对不上的写进「和这一页不一样的地方」。
+> 总则照这一页最上面的（两句话顶着就停下来报；测试只许用公开的面；每个提交之前跑 `npm run test:changed`；施工记录里有「和这一页不一样的地方」一栏）。
+
+**这一刀造什么**
+
+- **开头垫底的三件**（都住在撤销库和画那边，三维的工件要用）：成批直接改数组的口；画不许漏报；核心加一个「落定时补写」的口、JSON 加一个「每一下换值都叫到」的口。
+- **手势那一层收干净**（user 1.402：「严格点」「单一职责」「开后门不好，做干净」）：拿掉命令跑的时候临时换门那一层；手势公开它用的那张命令表、删掉侧门；手势不再把核心的工件露出来。
+- **三维的工件**：新文件夹 `lib/asset-workpiece/`，新写在 `lib/undo` 上。只 import `lib/undo/index.ts` 和自己目录里的文件。
+- 老的 `lib/workpiece`、`lib/undo-tables`、`lib/commands` 和它们的测试：**不改、不删、不 import**（第六刀一起删）。
+
+**单一职责，谁是干嘛的（user 1.402 要的那张表；照它写、照它守）**
+
+| 谁 | 只干这一件 | 手上没有的 |
+|---|---|---|
+| 核心的门 `gate` | 修改锁：写内容、撤销重做动内容之前问 | — |
+| 落定之前的门 `commitGate` | 规矩：让不让落定。只看，不写 | 通行证 |
+| 落定时补写的口 `beforeSeal`（新） | 落定那一下要跟着写的（三维的工件用它换戳）。只写，不拦 | — |
+| 手势 | 这一步的一生（开、记号、落定、取消）和记命令 | 别人的口：不借门 |
+| 命令 | 照参数写 | 核心的工件、那一步、历史、手势 |
+| 写的面 `w` | 让命令（和直接写的手势）读、写这份工件 | 核心的工件、那一步、历史、手势 |
+| 小表（`lib/gesture-policy`） | 开着的手势碰到撤销键、重做键、被打断、要存盘时怎么收 | — |
+| 三维的工件 | 一样东西 = GUID + 类型；戳；JSON 里的引用；规矩的登记处；抄、改指 | 部件、摆放、画、文件夹和文件名、存盘、界面 |
+
+### 1. 成批直接改数组的口（`lib/undo/arrays.ts`；user 1.400：「同意，别忘」）
+
+```ts
+/** 成批直接改的视图。 */
+export interface TouchView {
+  readonly column: string;
+  readonly width: number;
+  /** 声明的行：去过重，照给的先后。 */
+  readonly rows: Int32Array;
+  readonly valid: boolean;
+  /** 可以直接写的整列（end × width 个数）。只许写 rows 里的行。失效之后读它 = 抛。 */
+  readonly data: Float64Array;
+}
+export interface ArrayTable {
+  /** 先说要碰哪些行，表把这些行现在的值记进账，交出可以直接写的整列。只给 f64 的列。 */
+  touch(pass: WritePass, column: string, rows: ArrayLike<number>): TouchView;
+}
+```
+
+- 进门：这一列是 f64；每一行活着；optional 的列每一行得是「有」。有一处不满足 = 抛，什么都没动。门照 `set`（内容的列问门，看法的列不问）。
+- 记账在声明的那一下：这一步开头的、上一次发布以来的、回到记号用的，三本都记（重复的行只记一次）。之后写数组不经过表。
+- **失效**：这一步立了记号、回到记号、发布了一帧、落定、取消之后；这张表加了行、加了列、删了列之后。失效之后 `valid` = false，读 `data` = 抛。要接着写 = 再 `touch` 一次。（发布一帧也失效的原因：上一次发布以来的那本账换了新的，不重新声明就会漏报。）
+- 同一张表上可以同时拿着好几个有效的视图（不同的列，或者同一列）。
+- 回到记号、取消、撤销、重做：声明过的行回到原来的值，和 `set` 写的一样。
+- 「变了什么」照旧只报真不一样的：声明了没改的行不报。
+- 不是有限的数：落定时查声明过的格，有一格不是 = 落定失败（核心的 `CommitError`，整步取消）。发布一帧时不查。
+- 写到没声明的行：开着 `devChecks` 时最晚在下一次发布抓到（现有的那道检查）。
+- 代价（指导意见）：声明 n 行 = 抄 n 行的旧值；之后每写一格没有额外的账。账不为每一格分配对象（照这个文件现有的三本账的存法）。
+- 测试：定点（写了落定、撤销重做回得去；取消无痕；立记号之后回得去；上面每一种失效；不是 f64、死行、没有值的行 = 抛；不是有限的数 = 落定失败、样子回到这一步之前；写到没声明的行被 `devChecks` 抓到；声明了没改不报；一帧一帧地声明、写、发布，每一帧报的就是那一帧改的行）。稠密数组的合同随机走里加上这个动作。
+
+### 2. 画不许漏报（`lib/undo/blobs.ts`、`src/paint-blob/painting.ts`；user 1.402：必须补）
+
+现在的毛病（统筹读的，你对一下）：笔没抬（令牌开着）时画什么都不报，两处都漏——发布一帧时订阅的人不被叫；落定时交给门的「这一步变了什么」里没有它（只画了一笔就落定，门根本不被叫）。另外装 blob 的组件每发布一次就把「上一次发布以来碰过的」清空，画只在 `begin` 那一下登记一次，第二帧起连问都不问它。
+
+定义：
+
+- 合同补一句（blob 里面）：**不许漏报，可以多报**。里面有没收口的写（画 = 令牌开着）时，被问「这一步开头到现在」和「上一次发布到现在」都要报变了；`content` = 这次写是不是内容的。
+- 装 blob 的组件：一步开着的时候，这一步里里面被写过的 blob，**每一次**被问都要问到它（不只是上一次发布以来被写过的）。
+- 「哪一块变了」这一刀不做（user 1.402：第六刀，等真正开始画贴图时做）。
+- 测试：直接写的手势加画，笔不抬——每写几个像素发布一帧，每一帧订阅的人都被叫到、报告里有这张画；`changed()` 里有它；装着落定之前的门、只画一笔就落定，门被叫到、看得见这张画；抬笔落定之后再没有东西变，不再叫。上一刀定点 4 里「只测了 `flush().why`」的那一句换成这几条。看法的令牌（`view: true`）报的 `content` 是 false。
+
+### 3. 核心和 JSON 各加一个口
+
+```ts
+// lib/undo/core.ts
+export class Workpiece {
+  /** 落定时补写的口。Step.commit 在落定之前的门让了之后、封任何组件之前叫它，
+   *  交这一步的通行证和「这一步开头到现在变了什么」（和交给门的是同一份）。它经通行证写的东西算这一步的。
+   *  这一步什么都没变 = 不叫。没装 = 不叫。取消、撤销、重做不叫。
+   *  它抛 = 原样抛出去，这一步照旧开着（它已经写了的留在这一步里，由调的人取消）。 */
+  beforeSeal: ((pass: WritePass, changes: Changes) => void) | null = null;
+}
+
+// lib/undo/json.ts
+export class JsonStore {
+  /** onPut：每一下真的换值之后叫（写、回到记号、对调、打开时放进来），交名字、之前的值、之后的值（undefined = 没有）。
+   *  同一个对象换同一个对象不叫。同步叫；它里面不许写这个 JsonStore。给上面的人维护「从值算出来的索引」用。 */
+  constructor(wp: Workpiece, name: string, opts?: { view?: boolean; onPut?: (key: string, before: Json | undefined, after: Json | undefined) => void });
+}
+```
+
+- 两个门和这个口的先后：`commitGate`（可以拒）→ `beforeSeal`（可以写）→ 封。门和补写的口装了任何一个，清单只算一次。
+- 测试：`beforeSeal` 写的东西进了那一条历史、撤销一起回去；门拒了它不被叫；空的一步、取消、撤销、重做不叫；它抛了这一步还开着。`onPut`：写、回到记号、取消、撤销、重做、`load` 每一下都叫到、前后的值对；拿它在测试里维护一个「值里有几个某个字」的计数，随机走每一步都等于从头数的。
+
+### 4. 手势那一层收干净（`lib/undo/gestures.ts`、`check.ts`、`lib/gesture-policy/index.ts`）
+
+```ts
+export class Gestures<W> {
+  constructor(wp: Workpiece, table: CommandTable<W>, w: W);
+  readonly table: CommandTable<W>;      // 新：公开，只读
+  readonly history: History;            // 新：撤销、重做、历史的条目从这里走
+  readonly busy: boolean;               // 新：有手势开着，或者核心有一步开着
+  readonly open: Gesture | null;
+  // readonly workpiece 拿掉：手势不把核心的工件露出来
+  // begin / do / reopen / topSession / replay 不变
+}
+```
+
+- **拿掉临时换门**：命令跑的时候不再动 `commitGate`。越权的查法回到上一刀定义的原样：命令跑完，这一步关了、或者记号的个数变了 = 手势关掉、抛 `CommandMisuseError`。命令真把这一步落定了 = 历史里会多出半截的一条（测试里故意漏核心的那几条照这个写清楚）；防它靠的是第 5 节：写的面上摸不到核心。
+- `commandTableOf` 和它的 WeakMap 删掉；体检用 `gestures.table`、`gestures.busy`、`gestures.history`。
+- 小表：撤销重做叫 `gestures.history`。四个口的行为不变。
+- 上一刀的测试跟着换调法；每一条的意思不变。改了意思的只有越权那几条，施工记录里列出来。
+
+### 5. 三维的工件（`lib/asset-workpiece/`）
+
+**是什么**：一份工件里有很多样东西（asset）。一样东西 = GUID + 类型 + 一份 JSON；可以带几何（按图元种类分的几张表）；可以带一个 blob。另有一份不按东西分的看法。
+
+**存法**（统筹定的；对规模敏感，照这个存）。四个撤销库的组件，构造时一次挂好，名字固定：
+
+| 名字 | 是什么 | 里面的名字 |
+|---|---|---|
+| `assets` | `JsonStore`，内容 | GUID → 这样东西的 JSON，整份冻住 |
+| `geometry` | `Arrays` | 表名 = `<GUID>/<图元种类>`（种类里不许有 `/`） |
+| `blobs` | `Blobs` | GUID → 它带的那个 blob（一样东西至多一个） |
+| `view` | `JsonStore`，看法 | 调的人自己起的名字 → JSON |
+
+- 一样东西的 JSON：头三个键是 `_type`、`_etag`、`_timestamp`，后面是它的 property，照写进来的先后。`_etag`、`_timestamp` 是字符串或者 null（新加的、抄来的还没落定过 = null）。这三个键只有三维的工件自己写；别的键（下划线开头的也算）都是普通的 property，不特殊。
+- 「变了什么」**不翻译**：外面订阅到的就是核心的 `Changes`，按上面四个名字分；谁要按东西看，用 `parseTableName` 自己对。
+- 部件列表是一个普通的 property（`parts`），这一层不认识它（第六刀归走法）。
+
+```ts
+// lib/asset-workpiece/index.ts
+import type { ArrayTable, Changes, ColumnInit, CommandTable, Gestures, History, Json, WorkpieceBlob, WritePass } from "../undo/index.ts";
+
+export type Guid = string;                       // 小写的 8-4-4-4-12
+export interface Sources { mintEtag(): string; now(): string }
+export interface TypeInfo { readonly geometry: boolean; readonly blob: boolean }
+export const STORES: { readonly assets: "assets"; readonly geometry: "geometry"; readonly blobs: "blobs"; readonly view: "view" };
+export function tableName(guid: Guid, kind: string): string;
+export function parseTableName(name: string): { readonly guid: Guid; readonly kind: string } | null;
+
+export interface AssetDoc { readonly _type: string; readonly _etag: string | null; readonly _timestamp: string | null; readonly [property: string]: Json }
+export interface RefCount { readonly guid: Guid; readonly count: number }
+export interface RefsView {
+  /** 它指着谁（照 GUID 排）。 */ from(guid: Guid): readonly RefCount[];
+  /** 谁指着它（照 GUID 排）。 */ to(guid: Guid): readonly RefCount[];
+}
+
+/** 读的面：谁都能拿。 */
+export interface AssetReader {
+  has(guid: Guid): boolean;
+  guids(): IterableIterator<Guid>;
+  doc(guid: Guid): AssetDoc | undefined;                       // 冻住的整份
+  kinds(guid: Guid): readonly string[];
+  table(guid: Guid, kind: string): ArrayTable | undefined;     // 读照 lib/undo 的表；写要通行证
+  blob(guid: Guid): WorkpieceBlob | undefined;
+  view(key: string): Json | undefined;
+  viewKeys(): IterableIterator<string>;
+  readonly refs: RefsView;
+}
+/** 写的面：命令拿到的 w，和直接写的手势用的。每个写都要通行证。上面没有核心的工件、那一步、历史、手势。 */
+export interface AssetWriter extends AssetReader {
+  add(pass: WritePass, guid: Guid, type: string, properties?: Readonly<Record<string, Json>>): void;
+  remove(pass: WritePass, guid: Guid): void;
+  setProperty(pass: WritePass, guid: Guid, name: string, value: Json | undefined): void;
+  /** 只换里面一小块。path[0] 是 property 的名字。 */
+  setIn(pass: WritePass, guid: Guid, path: readonly (string | number)[], value: Json | undefined): void;
+  addGeometry(pass: WritePass, guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): ArrayTable;
+  removeGeometry(pass: WritePass, guid: Guid, kind: string): void;
+  setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void;
+  setView(pass: WritePass, key: string, value: Json | undefined): void;
+  /** 抄一样东西。 */
+  copy(pass: WritePass, from: Guid, to: Guid): void;
+  /** 照表改指，交回改了几样东西。within = 只改这几样身上的。 */
+  repoint(pass: WritePass, map: ReadonlyMap<Guid, Guid>, within?: Iterable<Guid>): number;
+}
+
+export interface RuleProblem { readonly rule: string; readonly guid: Guid | null; readonly detail: string }
+export interface Rule {
+  readonly name: string;
+  /** view = 现在的样子（一步开着时含这一步写的）。changes = 这一步开头到现在变了什么；null = 从头查全部。 */
+  check(view: AssetReader, changes: Changes | null): readonly RuleProblem[];
+}
+export class RuleRefusedError extends Error { readonly problems: readonly RuleProblem[] }
+
+export interface AssetWorkpieceOptions {
+  readonly sources: Sources;
+  readonly types: Readonly<Record<string, TypeInfo>>;
+  readonly commands: CommandTable<AssetWriter>;
+  readonly rules?: readonly Rule[];
+  readonly quotaBytes?: number;
+  readonly devChecks?: boolean;
+}
+export class AssetWorkpiece {
+  constructor(opts: AssetWorkpieceOptions);
+  readonly reader: AssetReader;
+  readonly writer: AssetWriter;
+  readonly gestures: Gestures<AssetWriter>;
+  readonly history: History;
+  onChanges(fn: (c: Changes) => void): () => void;
+  /** 装修改锁的口，原样接到核心的 gate。 */
+  gate: ((what: string) => string | null) | null;
+  /** 打开文件时放进去：不是一步，不进历史，不换戳。有一步开着 = 抛。 */
+  readonly load: {
+    asset(guid: Guid, doc: AssetDoc): void;
+    geometry(guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): void;
+    blob(guid: Guid, blob: WorkpieceBlob): void;
+    view(key: string, value: Json): void;
+  };
+  /** 从头查全部规矩（打开文件之后用）。 */
+  problems(): readonly RuleProblem[];
+}
+```
+
+**四个面**：`reader`（读）；`writer`（写，要通行证：命令里用交进来的那一张，直接写的手势用 `gesture.pass`）；`gestures`（手势，工具拿）；`history` 和 `onChanges`（历史和「变了什么」）。**核心的工件不对外**：`AssetWorkpiece` 上、四个面上都摸不到它，也摸不到核心的那一步。
+
+**每个写的意思**（有一处不满足 = 当场抛，什么都没动）
+
+- `add`：GUID 的样子对、还没有；类型在 `types` 里；property 的名字不是那三个保留的键。新的 JSON = `_type`、`_etag: null`、`_timestamp: null`，再跟上给的 property。
+- `remove`：有这样东西。它的 JSON、它的每一张几何的表、它的 blob 一起拿掉。别的东西里指着它的引用不动（指着一个没有的东西是允许的）。
+- `setProperty` / `setIn`：有这样东西；名字（`path[0]`）不是保留的键。已有的留在原位，新的排最后，`undefined` = 拿掉。
+- `addGeometry` / `removeGeometry`：有这样东西；它的类型 `geometry` 是 true；这个种类还没有 / 有。表里面的读写直接用 `table(guid, kind)` 加通行证（`addRows`、`set`、`touch`……）。
+- `setBlob`：有这样东西；它的类型 `blob` 是 true。`undefined` = 拿掉。
+- `setView`：随便什么名字，只算看法。
+- `copy`：`from` 有，`to` 的样子对、还没有。抄的：类型、每个 property（值是冻住的，共用）、每一张几何的表——行号照原样（死行还是死行）、每一列的说明和数，**看法的列不抄**。`_etag`、`_timestamp` 是 null。**不抄 blob**（blob 怎么抄归懂它的人：调的人自己造一个新的再 `setBlob`）。`view` 里的东西不抄。
+- `repoint`：JSON 里的引用 = 恰好只有一个键 `ref`、值是字符串的对象（`{ "ref": "<GUID>" }`），任何深度。把指着表里旧 GUID 的改成新的；只动 property，保留的键不动；没变的东西还是原来那个对象。不给 `within` = 所有指着表里旧 GUID 的东西（靠依赖图找，不扫全部）。
+- `load.*`：东西得先放进来才能给它放几何和 blob；`load.asset` 交的是整份 JSON（带那三个键）。**类型不在 `types` 里的照样放得进来**（文件里可以有这个程序不认识的类型，原样带着），它带几何、带 blob 都不拦；类型在登记里的，照登记查许不许带。`add` 只收登记里的类型。
+
+**戳**：落定时，这一步里**内容**真变了、落定之后还在的每一样东西，换一对新的 `_etag`、`_timestamp`。一步铸一对（这一步里变了的东西共用同一对），来源是 `sources`。内容变了 = 它的 JSON 变了，或者它的几何有内容的变动（行、内容的列、整张表来去），或者它的 blob 变了（换了一个，或者里面报的 `content` 是 true）。只有看法变了（`view`、看法的列、blob 里面只动了看法）= 不换。落定被规矩拒了 = 不铸。撤销 = 原来的戳跟着回来；重做 = 那一步铸的那一对回来。用 `beforeSeal` 做；不许用 `commitGate`。
+
+**规矩的登记处**：构造时递进来的 `rules`，这一层自己不带。落定之前（`commitGate`）每条规矩查一次，有一条报了问题 = 抛 `RuleRefusedError`（带全部问题），这一步照旧开着。只有看法变了也照样查（规矩自己看 `changes.content`）。`problems()` = 每条规矩拿 `null` 从头查一遍。
+
+**依赖图** `refs`：从 `assets` 里每样东西的 property 里数引用（保留的键不算）。**任何时候读都是准的**：一步开着、预演到一半、回到记号之后、撤销重做之后都是。指着没有的东西也算。代价（指导意见）：一次写只看这份 JSON 里变了的那一小块（没变的部分是同一个对象，跳过），不随东西的总数涨。用第 3 节的 `onPut`。
+
+**和老的 `lib/workpiece` 不一样的**（都是有意的）：没有部件的表和它的七个动作；没有叫工作台的那一样数据；没有读盘写盘（第五刀文件库）；没有「改没改过」（第五刀）；没有留着的清单和几个号（外面订阅 `onChanges`）；清单不翻译；引用不分种类；自带的规矩没有了（类型能带什么改成写的那一下当场拒）；嵌着的画 = 一个 blob，摊开折回的名单和上限不在这里。
+
+### 6. 测试
+
+- 例子命令的 kit（新的，`test/asset-workpiece-kit.ts`）：一张命令表，十来条，至少盖到——加一样东西、删、改 property、只换一小块、加几何并加行、成批改（`touch`）、加行又删行、放一个原样字节的 blob、换看法、抄一样、改指、写一半再抛。类型登记三种：能带几何的、能带 blob 的、两样都不能带的。`look()` 交一个串：每样东西的 JSON、每张表活着的行和每一列、blob 是哪一个（按放进去时给的号认）、看法；带一个开关要不要算戳和时刻。
+- 定点：
+  1. 每个写的进门查（上面每一条「不满足 = 抛，什么都没动」）。
+  2. 戳：内容变了的换、同一步共用一对；只动看法不换；规矩拒了不铸；撤销回来、重做回来；新加的落定之前是 null；`copy` 出来的落定之前是 null；删掉的不出错；重新打开上一条改了再落定 = 新的一对，没改 = 原来那一对。
+  3. 规矩：递进来一条例子规矩（比如某个 property 不许是负数）；拒了手势还开着、改了再落定成；`problems()` 从头查。
+  4. 依赖图：加、改、只换一小块、删、`copy`、`repoint`、回到记号、取消、撤销、重做之后，都等于从头数的；指着没有的东西也在。
+  5. `copy`：看法的列不抄、行号照原样、blob 不抄。`repoint`：带和不带 `within`；交回的个数；没变的还是同一个对象。
+  6. `remove`：JSON、表、blob 一起没；撤销一起回来。
+  7. 直接写的手势：经 `writer` 和 `gesture.pass` 写 property、`touch` 数组、在 blob 的画上画（可以 import `src/paint-blob/painting.ts`）；落定一条、戳换了；笔没抬时每一帧订阅的人都被叫到。
+  8. 摸不到核心：从 `AssetWorkpiece`、`reader`、`writer`、`gestures` 出发，自己的和原型上的每个属性值，没有一个是核心的 `Workpiece`、`Step`；`gestures` 上没有 `workpiece`。（下划线开头的内部字段在运行时摸得到，这一条不管它们；它们靠「库外不碰下划线字段」，第六刀的守卫里一起看。）
+  9. `load`：放进去的不进历史、不换戳、不发布；有一步开着 = 抛。
+- 每条例子命令过体检（`checkCommand`；`look` 算上戳）。
+- 随机走对笨办法（至少二十个种子，每个三百步）：走手势（一下做完、多步、预演、记号、回到记号、取消、直接写、重新打开）、撤销、重做。每一步之后：① 这一份的样子（不算戳）= 另起一份照历史重放、再跑开着的手势的命令；② 依赖图 = 从头数的；③ 戳 = 一个笨的影子照定义算的（哪几样该换、换成这一步的那一对；撤销重做跟着回）。
+- 守卫：
+  - 户口守卫加 `lib/asset-workpiece`：往外只许指向 `lib/undo/index.ts`。
+  - `lib/asset-workpiece` 里不出现（大小写都算，注释也算）：`parts`、`placement`、`transform`、`scene`、`paint`、`policy`、`save`、`folder`、`部件`、`摆放`、`存盘`、`按键`。（`component` 照全局的守卫，只许 `WorkpieceComponent`。）
+  - `lib/undo` 的两条守卫照旧要绿。
+- `lib/undo/index.ts` 出口加 `TouchView`（类型）。
+
+### 这一刀不做、记着的
+
+- 几何整块的说明和每一列的备注在内存里住哪：第五刀（文件库）定，那时一起读老的读盘写盘。
+- blob 怎么抄；摊开折回的名单和上限：归上面一层（第六刀）。
+- 部件、摆放、「不许摆自己」、摆的那种引用进不进依赖图：第六刀（走法）。
+- 改没改过、存没存过、读盘写盘：第五刀。
+- 修改锁接上、上锁之前先收掉开着的手势：第六刀。
+- 画的「哪一块变了」：第六刀。
+- 命令经写的面拿到核心这件事从结构上没有了；上一刀记的「回到最近的记号查不出来」跟着没有了。
+
+### 六小段的次序
+
+1. 成批直接改数组的口（第 1 节）。
+2. 画不许漏报（第 2 节）；核心的 `beforeSeal`、JSON 的 `onPut`（第 3 节）。
+3. 手势那一层收干净（第 4 节）。
+4. 三维的工件前一半：四个组件、读写两个面、`load`、进门的查（第 5 节到「每个写的意思」）；kit；定点 1、5、6、9。
+5. 后一半：戳、规矩、依赖图、手势和历史那两个面；定点 2、3、4、7、8；体检。
+6. 随机走对笨办法；守卫、户口、出口；`npm test`；施工记录。
 
 ## 施工记录
 
