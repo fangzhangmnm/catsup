@@ -292,6 +292,7 @@ import "./undo-tables-index.test.ts";   // 数据层 lib/undo-tables 的索引�
 import "./undo-tables-savepoint.test.ts";   // 撤销库一步里的保存点（第六刀之三第一段，2026-11-21 Opus）
 import "./undo.test.ts";   // 大刀第一刀：新的撤销库 lib/undo（组件的合同、核心、JSON、稠密数组）的合同测试（2026-11-21 Opus）
 import "./undo-gestures.test.ts";   // 大刀第三刀：lib/undo 的命令表、手势、直接写的手势、重新打开、会话记号、重放（2026-11-22 Opus）
+import "./gesture-policy.test.ts";   // 大刀第三刀：小表 lib/gesture-policy（撤销键、重做键、被打断、要存盘时开着的手势怎么收口）（2026-11-22 Opus）
 import "./workpiece-savepoint.test.ts";   // 工件一步里的保存点（第六刀之三第二段，2026-11-21 Opus）
 import "./binary-layout-guard.test.ts";   // 数据层 lib/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）
 import "./binary-layout.test.ts";   // 数据层 lib/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）
