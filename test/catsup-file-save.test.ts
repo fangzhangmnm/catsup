@@ -148,13 +148,15 @@ describe("第五刀第 9 条：几何的说明", () => {
     const f = await openClean(holePack()), g = gid(2);
     let x = direct(f); f.workpiece.writer.setGeometryNote(x.pass, g, "author", "hand"); x.commit();
     x = direct(f); f.workpiece.writer.copy(x.pass, g, gid(40)); x.commit();
-    x = direct(f); f.workpiece.writer.table(g, "fc")!.removeColumn(x.pass, "smooth"); x.commit();
+    x = direct(f); f.workpiece.writer.table(g, "fc")!.removeColumn(x.pass, "hole"); x.commit();
     const before = JSON.stringify(f.workpiece.reader.geometryNotes(g));
     eq(JSON.stringify(f.workpiece.reader.geometryNotes(gid(40))), before, "copy 带着（删列不动说明，所以两样一样）");
-    assert(JSON.parse(before)["fc.smooth"] === undefined && Object.keys(JSON.parse(before)).includes("fc.hole"), "删的那一列没有备注；有备注的那一列还在");
+    eq(JSON.parse(before)["fc.hole"], '{"index_of":"rg"}', "删掉的那一列的备注还在");
+    eq(f.workpiece.reader.table(g, "fc")!.columns().map((c) => c.name).join(","), "smooth", "那一列确实删了");
     const again = await openClean(new Map(await fullNow(f)));
     eq(JSON.stringify(again.workpiece.reader.geometryNotes(g)), JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(before)).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "来回一样（文件头里按名字排）");
     eq(again.workpiece.reader.geometryNotes(g)!["author"], "hand");
+    eq(again.workpiece.reader.geometryNotes(g)!["fc.hole"], '{"index_of":"rg"}', "没有那一列的备注写出去再读回来还在");
     eq(JSON.stringify(again.workpiece.reader.geometryNotes(gid(40))), JSON.stringify(again.workpiece.reader.geometryNotes(g)), "copy 出来的那样东西的说明一样");
   });
 });

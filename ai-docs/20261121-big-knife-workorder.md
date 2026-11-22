@@ -1636,3 +1636,43 @@ export const INDEX_RULE: Rule;
      - 开着手势时只比已经在影子里的；新出来的该是 null。
    - **禁词**：`lib/asset-workpiece` 一个都没有；守卫带一行对照，确认真会红。`component` 照全局那条，也是 0。
 4. **户口有没有变**：多了一个文件夹 `lib/asset-workpiece`，往外只指向 `lib/undo/index.ts`（在线上），往外的条数没变，往里 0 个文件。老的 `lib/workpiece`、`lib/undo-tables`、`lib/commands` 和它们的测试没动，画画内核的拷贝没动。
+
+### 第五刀「文件库」（12:16 开工，12:43 做完五小段，没到 40 分钟的点）
+
+> 写的人：Claude Opus 5.5（Catsup小弟，大刀第五刀），2026-11-22。
+
+1. **做了什么**：
+   - 57bcf543 第 1 小段：垫底两件。
+     - `lib/undo`：`WorkpieceBlob.format`（非空、不含 `/`；`Blobs.load` / `set` 进门查，拒了什么都不动），`RawBytes(bytes, format)`。画的包装 `format` 恒为 `"ora"`。
+     - `lib/asset-workpiece`：第五个组件「几何的说明」（`STORES.geometryNotes`，读 `geometryNotes`、写 `setGeometryNote`、`load.geometryNotes`；`remove` 一起拿掉、`copy` 照抄、变了换戳问门、不进依赖图）和 `busy`。
+   - 746c9e67 第 2 小段：排版。`lib/catsup-file/types.ts`（契约号 7、八行类型表）、`format.ts`（JSON 的写法和读法、几何的读和写、`CannotWriteError`）。户口守卫的线上加 `lib/catsup-file`，登记册一行。
+   - 79f82b8c 第 3 小段：进门。`files.ts`（`FileSource`、`memoryFiles`、`zipFiles`、`writeZip`）、`rule.ts`（`INDEX_RULE`）、`options.ts`、`door.ts`（`inspect`、`Door.open(drop)`、`OpenRefusedError`）、`file.ts`（`CatsupFile`、`create`、`applySnapshot`）、`index.ts`。**`CatsupFile` 的钉和回话整个写在这个提交里**，定点留到第 4 小段。kit = `test/catsup-file-kit.ts`（手写的五个包：盒子、带洞的面、房子、带 PNG 的材质、带 ora 的画）。
+   - 861a6b45 第 4 小段：钉和回话的定点（第 2–9、12、13 条），`test/catsup-file-save.test.ts`。同一个提交里改了两处库：
+     - `format.ts` 读几何多查两样：BOOL 只有 0 / 1；optional 的「没有」那一格是 0（见第 3 条）。
+     - `door.ts` 放进试的工件时被拒的，照那个文件夹报丢得掉（见第 3 条）。
+   - 66b0683d 第 5 小段：随机走 `test/catsup-file-walk.test.ts`（20 个种子 × 300 步）；户口守卫文件里加四条；登记册一行。
+   - （跟着这一节一起提交）第 9 条补强：原来删的是没有备注的那一列，等于没测「删列之后备注还在」；改成删有备注的 `fc.hole`，写出去再读回来那条备注还在。
+2. **跑了什么、过没过**：
+   - 每个提交之前跑了 `npm run test:changed`，每次都判成全套，依次 3524、3532、3579、3594、3599 过，都是 0 红、10 待办（10 条都是第二刀就有的）；红线守卫过，画画内核那一套 637 过。`tsc` 干净。
+   - 新测试：`catsup-file-format` 8 条，`catsup-file-door` 48 条（第 10 条那张坏包的表 39 行算在里面），`catsup-file-save` 14 条，`catsup-file-walk` 1 条（20 个种子合起来至少存 200 次、做成 3000 步，不到就红），户口守卫多 4 条（现在 11 条）。
+   - 样本全是新编的：手写字节的五个包（`manifest.json` 和每份 JSON 的全文写在 kit 里，几何用 `writeSafetensors` 照手写的数造；F32 那几条 `writeSafetensors` 不收，测试里手拼文件头）；经公开的面造的在第 12 条（`create` → 手势 → 钉 → `writeZip` → `zipFiles` → 打开）和随机走。没读那 18 个冻住的包、老格式样本、老代码写的字节。
+   - 故意改坏：
+     - 存盘名单少一样（不给 `full` 时丢掉第一样）：随机走种子 7919 第 15 步红。
+     - 「没有」那一格不查：坏包表那一行红。
+     - 规矩少查一样东西：两条红（坏包表「号指着越界的行」、第 8 条落定被拒）。
+     - 四条守卫：往禁词里加 `scene`、随机走的测试 import `door.ts`、`lib/asset-workpiece` 和 `src/` 各 import 一次字节库：都红。中间两次我把相对路径写错了一层，那两次不算，改对路径重弄过才算。
+3. **和这一页不一样的、这一页没写的**：
+   - **几何的说明来回之后按名字排**：safetensors 文件头里的 `__metadata__` 写的时候排序，读回来的说明是按名字排的，不是写进去的先后。测试照排过的比。
+   - **JSON 里像整数的键先后会变**：文档是 JS 的对象，`"1"`、`"20"` 这种键 JS 自己排在最前面，写出去也就排在最前面。手写的样本里没有这种键，没测。
+   - **只有看法列的种类，写出去就没了**：看法不写，一个种类的列全是看法，文件里就没有它的数组，读回来没有这个种类。随机走里的 `k` 带着内容的列，没走到这一路。
+   - **认内容文件靠名字前缀**：文件名的前缀（点之前）是八行里某一行的内容名（`image`、`audio` ……）才当内容文件；是别的类型的内容名 = 「这个类型不带内容」，谁的都不是 = 「不是这个类型有的文件」。这一页只写了两种情况，没写怎么分。
+   - **进门试的那一份工件，内容一律放 `RawBytes`**：不叫工厂，免得一张画建两次。所以工厂建出来的格式名不对，`inspect` 看不出来，`open()` 时才抛（普通的 `Error`，不是 `OpenRefusedError`）。第 13 条照这个测的。
+   - **丢掉的那几条在 `differences()` 里 `guid` 是 null**：丢的是路径，不一定认得出是哪样东西。
+   - **「钉的时候号指着死行 = 抛」从公开的面到不了**：文件库的工件一直装着 `INDEX_RULE`，死号在落定那一下就被拒了。这一条在排版那一段（`format.ts` 的 `writeGeometry`）测。第 8 条从公开的面测的是落定被拒。
+   - **存档点的戳 = `_etag`，另外比 `_type`**：类型换了也算改过；换了类型的那样东西，`remove` 里有它原来那个类型的文件夹。
+   - **读几何多查两样**（第 4 小段加的）：BOOL 只许 0 / 1；optional 列标成「没有」的那一格必须是 0。这两样工件的表进门会查，以前这样的文件会让 `inspect` 自己抛出去。现在报成那个文件夹的问题，丢得掉。BOOL 里有 2 的包 `writeSafetensors` 不肯造，所以坏包表里只有「没有那一格不是 0」那一行；BOOL 的查法没有测试。
+   - **进门多一道保险**：放进试的工件时被拒的（照理第 5 节都查过了，不该有），报成那个文件夹丢得掉，`reason` 是 `load: …`，不让 `inspect` 抛出去。现在没有测试走到它。要不要留着由统筹定，不留就删掉那几行。
+   - **第 5 条看法的列用 f64**：`touch` 只给 f64，和第四刀的 kit 一样。
+   - **测试只经公开的面，有一个写明的例外**：第 2 小段的 `test/catsup-file-format.test.ts` 直接 import `lib/catsup-file/format.ts`，因为那里要一个字节一个字节对单个文件，公开的面上只看得到整份包。守卫里写成名单 `CATSUP_FILE_INSIDE`，只许减。这一条还没改成经公开的面，**算没做完的**；要改的话，把那 8 条拆进手写包、经 `inspect` / `freeze` 比字节。
+   - **禁词**：`lib/catsup-file` 一个都没有（大小写都算，注释也算）；守卫带一行对照，确认真会红。
+4. **户口有没有变**：多了一个文件夹 `lib/catsup-file`，往外只指向 `lib/undo/index.ts`、`lib/asset-workpiece/index.ts`、`lib/binary-layout/index.ts`（都在线上），往外 16 条、往里 0 个文件，数没变。`lib/` 和 `src/` 里 import 字节库的只有 `lib/catsup-file` 和老的 `lib/workpiece/codec.ts`。老的 `lib/workpiece`、`lib/undo-tables`、`lib/commands` 和它们的测试没动，画画内核的拷贝没动。
