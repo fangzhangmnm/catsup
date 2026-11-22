@@ -168,6 +168,27 @@ describe("lib/undo 合同测试：JSON 只换一小块（第二小段）", () =>
   });
 });
 
+describe("lib/undo 第一刀的账", () => {
+  it("② 订阅的人抛了：那一下已经做完、不回头；别的订阅的人照样叫到；都叫完之后抛 ListenerError", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
+    const heard: string[] = [];
+    wp.onChanges(() => { heard.push("一"); throw new Error("一号抛"); });
+    wp.onChanges((c) => { heard.push(`二:${c.why}`); });
+    wp.onChanges(() => { heard.push("三"); throw new Error("三号抛"); });
+    const s = wp.begin(); j.set(s.pass, "a", 1);
+    let err: unknown = null;
+    try { s.commit("m"); } catch (e) { err = e; }
+    assert(err instanceof U.ListenerError, String(err));
+    const le = err as U.ListenerError;
+    eq(heard.join(","), "一,二:commit,三");
+    eq(le.errors.length, 2); eq(le.changes.why, "commit"); eq(le.changes.reports.has("j"), true);
+    eq(s.state, "closed"); eq(wp.open, null); eq(wp.history.entries().length, 1); eq(j.get("a"), 1);
+    heard.length = 0;
+    throws(() => wp.history.undo(), /listener threw/);
+    eq(j.get("a"), undefined, "撤销也做完了"); eq(wp.history.position, 0); eq(heard.length, 3);
+  });
+});
+
 describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
   for (const seed of [51, 52, 53, 54, 55, 56, 57, 58]) it(`种子 ${seed}：随机走 800 下（加删行、改格、有没有、加删列、整张进出、不合规矩的写）`, () => {
     const r = walk([arraysSubject("a")], seed, 800);

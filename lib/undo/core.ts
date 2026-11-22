@@ -42,7 +42,15 @@ export class FlipError extends Error {
 export class CommitError extends Error {
   readonly who: string;
   readonly changes: Changes;
-  constructor(who: string, cause: unknown, changes: Changes) { super(`commit: ${who} failed; the step was cancelled, history unchanged`, { cause }); this.name = "CommitError"; this.who = who; this.changes = changes; }
+  /** 取消那一份发布时订阅的人又抛了的（没有 = 空）。 */
+  readonly listenerErrors: readonly unknown[];
+  constructor(who: string, cause: unknown, changes: Changes, listenerErrors: readonly unknown[] = []) { super(`commit: ${who} failed; the step was cancelled, history unchanged`, { cause }); this.name = "CommitError"; this.who = who; this.changes = changes; this.listenerErrors = listenerErrors; }
+}
+/** 订阅的人抛了：那一下已经做完、不回头；别的订阅的人照样叫到了。changes = 那一份，errors = 各个订阅的人抛的。 */
+export class ListenerError extends Error {
+  readonly changes: Changes;
+  readonly errors: readonly unknown[];
+  constructor(changes: Changes, errors: readonly unknown[]) { super(`a listener threw (${errors.length}); the ${changes.why} itself is done`, { cause: errors[0] }); this.name = "ListenerError"; this.changes = changes; this.errors = errors; }
 }
 
 const PASS_KEY = Symbol("pass");
@@ -119,7 +127,10 @@ export class Workpiece {
   /** @internal 发布：每个组件交「上一次发布到现在」，空的不叫订阅的。 */
   _publish(why: Changes["why"]): Changes {
     const c = this._collect(why, "publish");
-    if (c.reports.size) for (const fn of [...this._listeners]) fn(c);
+    if (!c.reports.size) return c;
+    const errors: unknown[] = [];
+    for (const fn of [...this._listeners]) { try { fn(c); } catch (e) { errors.push(e); } }
+    if (errors.length) throw new ListenerError(c, errors);
     return c;
   }
   /** @internal */
@@ -194,7 +205,9 @@ export class Step {
       // 封了的对调回去（交回的那一条 dispose 掉）；没封的（连抛的那个）回到开头
       for (let i = recs.length - 1; i >= 0; i--) { const r = recs[i]; r.c.dispose(r.c.swap(r.rec)); }
       for (let i = sealed; i < cs.length; i++) { const c = cs[i]; c.rewindTo(0); const s = c.seal(); if (s) c.dispose(s.rec); }
-      throw new CommitError(fail.who, fail.cause, this._wp._publish("cancel"));
+      let ch: Changes, le: readonly unknown[] = [];
+      try { ch = this._wp._publish("cancel"); } catch (e) { if (!(e instanceof ListenerError)) throw e; ch = e.changes; le = e.errors; }
+      throw new CommitError(fail.who, fail.cause, ch, le);
     }
     if (recs.length) this._wp.history._push(meta, content, recs, bytes);
     return this._wp._publish("commit");
