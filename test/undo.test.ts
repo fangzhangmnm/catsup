@@ -658,3 +658,88 @@ describe("lib/undo 第二刀：画的定点（摊开着的那一半）", () => {
   });
   it("没有警告", () => { eq(warnings.join(" | "), ""); });
 });
+
+// ---- 第二刀第 4 小段：画的字节那一半（真的 ora、toBytes、折回摊开、release）+ 混着走 ----
+describe("lib/undo 第二刀：画的定点（字节那一半）", () => {
+  const leavesOf = (p: Painting) => JSON.stringify((printOf(p)[0] as unknown[][]).map((l) => [l[1], l[2]]));   // 名字 + 像素（读回来层的 id 可能重编）
+  const mk = (quota?: number) => { const wp = new U.Workpiece(quota ? { quotaBytes: quota } : {}), bl = new U.Blobs(wp, "bl"), p = Painting.blank(W, H, OPTS); bl.load("a", p); return { wp, bl, p }; };
+  const leaf = (p: Painting) => p.kernel!.layerTree!.view().activeId!;
+  const paint = (p: Painting, pass: U.WritePass, v: number, x = 1) => { const t = p.begin(pass, "pixels"); p.kernel!.layerTiles.putRegion(leaf(p), x, 1, 2, 2, new Uint8ClampedArray(16).fill(v)); t.commit(); };
+  const addLayer = (p: Painting, pass: U.WritePass) => { const t = p.begin(pass, "add"); p.kernel!.layerTree!.addLayer(); t.commit(); };
+  const reopen = async (bytes: Uint8Array) => { const q = new Painting(bytes, OPTS); await q.unfold(); return q; };
+  it("1. 真的 ora 来回：toBytes → new Painting → unfold → 照片一样（两层、画过）", async () => {
+    const { wp, p } = mk();
+    const s = wp.begin(); paint(p, s.pass, 200); addLayer(p, s.pass); paint(p, s.pass, 90, 4); s.commit();
+    const q = await reopen(await p.toBytes());
+    eq(leavesOf(q), leavesOf(p));
+  });
+  it("2. toBytes：没改 = 原来那份对象；改了 = 重编（再要一次 = 同一份）；撤销回到原来 = 原来那份对象", async () => {
+    const { wp, p } = mk();
+    let s = wp.begin(); paint(p, s.pass, 200); s.commit();
+    const orig = await p.toBytes();
+    const wp2 = new U.Workpiece(), bl2 = new U.Blobs(wp2, "bl"), q = new Painting(orig, OPTS); bl2.load("a", q); await q.unfold();
+    eq((await q.toBytes()) === orig, true, "没改 = 原来那份");
+    s = wp2.begin(); paint(q, s.pass, 70, 4); s.commit();
+    const b2 = await q.toBytes();
+    eq(b2 !== orig, true, "改了 = 重编"); eq((await q.toBytes()) === b2, true, "再要一次 = 同一份");
+    wp2.history.undo();
+    eq((await q.toBytes()) === orig, true, "撤销回到原来 = 原来那份");
+    wp2.history.redo();
+    eq((await q.toBytes()) === b2, true, "重做回到改过的 = 那一份重编的");
+  });
+  it("3. toBytes 之后马上画：交回的字节是画之前的", async () => {
+    const { wp, p } = mk();
+    let s = wp.begin(); paint(p, s.pass, 200); s.commit();
+    const before = leavesOf(p);
+    const pr = p.toBytes();
+    s = wp.begin(); paint(p, s.pass, 30, 4); s.commit();
+    eq(leavesOf(await reopen(await pr)), before);
+    assert(leavesOf(p) !== before, "画上了");
+  });
+  it("9. 小额度挤掉老的历史之后 foldRefusal() 变成 null；折回、再摊开，照片一样", async () => {
+    const { wp, p } = mk(20000);
+    const js = new U.JsonStore(wp, "j");
+    let s = wp.begin(); paint(p, s.pass, 200); s.commit();
+    assert(p.foldRefusal() !== null, "历史拿着它的步");
+    for (let i = 0; i < 60 && p.foldRefusal() !== null; i++) { s = wp.begin(); js.set(s.pass, "x", "y".repeat(400) + i); s.commit(); }
+    eq(p.foldRefusal(), null, "老的被挤掉了");
+    const look = leavesOf(p);
+    p.fold(); eq(p.state, "folded"); eq(p.kernel, null);
+    await p.unfold(); eq(p.state, "unfolded"); eq(leavesOf(p), look);
+  });
+  it("10. 折回：历史还拿着它的步时抛；没改过折回 = 原来那份字节；改过 = 重编、读回来一样", async () => {
+    const { wp, p } = mk();
+    let s = wp.begin(); paint(p, s.pass, 200); s.commit();
+    throws(() => p.fold(), /history/);
+    eq(p.state, "unfolded");
+    const orig = await p.toBytes();
+    const wp2 = new U.Workpiece(), bl2 = new U.Blobs(wp2, "bl"), q = new Painting(orig, OPTS); bl2.load("a", q); await q.unfold();
+    q.fold(); eq((await q.toBytes()) === orig, true, "没改过 = 原来那份");
+    await q.unfold();
+    s = wp2.begin(); paint(q, s.pass, 50, 4); s.commit();
+    const look = leavesOf(q);
+    wp2.voidHistory(bl2, "测试：放掉历史");
+    q.fold();
+    const re = await q.toBytes();
+    eq(re !== orig, true, "改过 = 重编");
+    eq(leavesOf(await reopen(re)), look);
+  });
+  it("11. release：画拿掉、历史里拿着它的记录都没了之后 state = released", () => {
+    const { wp, bl, p } = mk();
+    let s = wp.begin(); paint(p, s.pass, 200); s.commit();
+    s = wp.begin(); bl.set(s.pass, "a", undefined); s.commit();
+    eq(p.state, "unfolded", "历史还拿着它");
+    wp.voidHistory(bl, "测试：放掉历史");
+    eq(p.state, "released");
+    throws(() => p.release());
+  });
+});
+describe("lib/undo 第二刀：混着走（JSON + 数组 + Blobs 里放 RawBytes 和画）", () => {
+  // 画的关口同上：撞上「净变化为零的写」的种子写成待办（施工记录第二刀）。
+  const MIXED_GATE = new Set<number>([45]);
+  for (const seed of [41, 42, 43, 44, 45, 46]) (MIXED_GATE.has(seed) ? todo : it)(`种子 ${seed}：400 下${seed % 2 ? "，小额度" : ""}`, () => {
+    const made: PaintH[] = [];
+    walk([jsonSubject("j"), arraysSubject("ar"), paintingsSubject("pt", made)], seed, 400, seed % 2 ? { quotaBytes: 6000 } : {});
+    paintEndCheck(made[0], eq);
+  });
+});
