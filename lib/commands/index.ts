@@ -2,7 +2,7 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第七刀）。只 import lib/workpiece 出口上的东西。
 // 不变量（3.3 第 1 条）：任何时候工件的样子 = 这一步开始时的样子，依次跑过 calls 里的每一条。
 // 手势的第 k 个保存点 = 工件这一步的第 k 个保存点（个数永远相等）；命令抛了 = 退到最后一个保存点、把那之后还算数的命令重跑一遍。
-import { RuleRefusedError, jsonValueProblem, type Command, type Json, type RuleProblem, type Step, type Workpiece } from "../workpiece/index.ts";
+import { RuleRefusedError, encode, freeze, jsonValueProblem, type Command, type Json, type RuleProblem, type Step, type Workpiece } from "../workpiece/index.ts";
 
 export type Call = Command;
 /** 命令拿到的一步：类型上没有立保存点、退回、试查、落定、取消。 */
@@ -405,3 +405,77 @@ export class Gestures {
 }
 
 export type { RuleProblem };
+
+// —— 第五段：命令的体检（3.8）——
+
+/** 「一样」= encode(freeze(wp)) 的字节逐个一样 + 工作台每个名字的值一样。 */
+interface Shot { readonly files: ReadonlyMap<string, Uint8Array>; readonly bench: string }
+async function shot(wp: Workpiece): Promise<Shot> {
+  return { files: await encode(freeze(wp, { writtenBy: "checkCommand" })), bench: JSON.stringify(wp.workbenchNames().map((n) => [n, wp.workbench(n) ?? null])) };
+}
+/** 第一处不一样（一样 = null）。 */
+function diff(a: Shot, b: Shot): string | null {
+  if (a.bench !== b.bench) return `workbench differs: ${a.bench.slice(0, 200)} vs ${b.bench.slice(0, 200)}`;
+  const ka = [...a.files.keys()].sort(), kb = [...b.files.keys()].sort();
+  if (ka.join("|") !== kb.join("|")) return `files differ: [${ka.join(", ")}] vs [${kb.join(", ")}]`;
+  for (const k of ka) { const x = a.files.get(k)!, y = b.files.get(k)!; if (x.length !== y.length || x.some((v, i) => v !== y[i])) return `bytes of ${k} differ`; }
+  return null;
+}
+/** 返回值的比法：类型化数组当数组、undefined 当 null。 */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (ArrayBuffer.isView(x) ? Array.from(x as unknown as ArrayLike<number>) : x === undefined ? null : x)) ?? "null";
+/** 体检第 6 条用的哨兵：只写工作台的一个名字（3.8 第 6 条「和调之前一样」要在手势开着时比，工件开着一步时 freeze 不了——两份各跑一条哨兵再落定、比落定之后的）。 */
+const SENTINEL = "\u0000checkCommand.sentinel";
+
+export async function checkCommand(make: () => { wp: Workpiece; table: CommandTable }, call: Call, other?: Call): Promise<void> {
+  const name = call?.name;
+  const fail = (k: number, what: string): never => { throw new Error(`checkCommand ${name}: check ${k} (${what})`); };
+  const fresh = () => { const m = make(); return { wp: m.wp, table: m.table, g: new Gestures(m.wp, m.table) }; };
+  const def = make().table.get(name);
+  if (!def) throw new Error(`checkCommand: unknown command ${name}`);
+  // 先看它跑起来抛不抛
+  let throws = false;
+  { const A = fresh(); try { A.g.do(call); } catch { throws = true; } }
+  if (throws) {
+    // 6. 抛了不留半截：手势里 run(call) 抛了之后和调之前一样、手势还开着
+    const A = fresh(), B = fresh();
+    for (const X of [A, B]) X.table.define(SENTINEL, { run: (_wp, s) => { s.setWorkbench(SENTINEL, true); } });
+    const x = A.g.begin({ label: "check 6" });
+    let threw = false; try { x.run(call); } catch { threw = true; }
+    if (!threw) fail(6, "it threw under do but not under run");
+    if (x.closed || A.g.open !== x) fail(6, "the gesture closed after the command threw");
+    if (x.calls.length !== 0) fail(6, "the call that threw was kept in calls");
+    x.run({ name: SENTINEL }); x.commit();
+    B.g.do({ name: SENTINEL });
+    const d = diff(await shot(A.wp), await shot(B.wp)); if (d) fail(6, `it left something behind after throwing: ${d}`);
+    return;
+  }
+  // 1. 跑两遍一样
+  { const A = fresh(), B = fresh(); const ra = A.g.do(call), rb = B.g.do(call);
+    const d = diff(await shot(A.wp), await shot(B.wp)); if (d) fail(1, `two runs differ: ${d}`);
+    if (canon(ra) !== canon(rb)) fail(1, `return values differ: ${canon(ra).slice(0, 200)} vs ${canon(rb).slice(0, 200)}`); }
+  // 2. 先预演别的再预演它
+  if (other !== undefined) {
+    const A = fresh(), B = fresh();
+    const x = A.g.begin({ label: "check 2" }); x.preview(other); x.preview(call); x.commit();
+    B.g.do(call);
+    const d = diff(await shot(A.wp), await shot(B.wp)); if (d) fail(2, `preview(other) then preview(call) differs from do(call): ${d}`);
+    const ha = JSON.stringify(A.wp.peekUndo()?.commands), hb = JSON.stringify(B.wp.peekUndo()?.commands);
+    if (ha !== hb) fail(2, `history entry differs: ${ha} vs ${hb}`);
+  }
+  // 3. 取消无痕
+  { const A = fresh(); const s0 = await shot(A.wp), n0 = A.wp.history.length, d0 = A.wp.isDirty();
+    const x = A.g.begin({ label: "check 3" }); x.run(call); x.cancel();
+    const d = diff(s0, await shot(A.wp)); if (d) fail(3, `cancel left a trace: ${d}`);
+    if (A.wp.history.length !== n0) fail(3, "history length changed"); if (A.wp.isDirty() !== d0) fail(3, "isDirty changed"); }
+  // 4. 撤销重做
+  { const A = fresh(); const s0 = await shot(A.wp); A.g.do(call); const s1 = await shot(A.wp);
+    A.wp.undo(); let d = diff(s0, await shot(A.wp)); if (d) fail(4, `undo differs from before: ${d}`);
+    A.wp.redo(); d = diff(s1, await shot(A.wp)); if (d) fail(4, `redo differs from after: ${d}`); }
+  // 5. 照历史重放一样（none 的命令本来就重放不出来：不查这一条）
+  if ((def.replay ?? "exact") === "exact") {
+    const A = fresh(), B = fresh(); A.g.do(call);
+    const top = A.wp.peekUndo(); if (!top) fail(5, "no history entry");
+    B.g.replay([top!.commands]);
+    const d = diff(await shot(A.wp), await shot(B.wp)); if (d) fail(5, `replay of the history entry differs: ${d}`);
+  }
+}

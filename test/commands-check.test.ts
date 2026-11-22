@@ -1,0 +1,117 @@
+// test/commands-check.test.ts —— 第七刀第五段：命令的体检、随机三百步（施工单第四节第 30、31 条、3.8）。created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第七刀）
+import { describe, it, eq, assert } from "./runner.mjs";
+import { CommandMisuseError, Gestures, HELD, HOVER, MICRO, PANEL, checkCommand, type Call, type Gesture } from "../lib/commands/index.ts";
+import { encode, freeze, type Guid, type Workpiece } from "../lib/workpiece/index.ts";
+import { G, MAT, P, bench, examples, freshWp } from "./commands-examples.ts";
+
+const make = () => ({ wp: freshWp(), table: examples() });
+const OTHER: Call = { name: "moveTo", args: { guid: P(1), to: [5, 5, 5] } };
+/** 十二条例子命令各一个调法（加、删 asset 是两条）。 */
+const CASES: Call[] = [
+  { name: "place", args: { guid: P(2), x: 1 } },
+  { name: "moveTo", args: { guid: P(1), to: [1, 2, 3] } },
+  { name: "moveBy", args: { guid: P(1), d: [1, 0, 0] } },
+  { name: "brush", args: { guids: [P(3), P(4), P(5)] } },
+  { name: "setProp", args: { guid: MAT, name: "k", value: { a: [1, 2] } } },
+  { name: "addRows", args: { count: 10000 } },
+  { name: "moveRows", args: { rows: [0, 1, 2], x: 5 } },
+  { name: "addRemoveRows", args: { add: 3, remove: [1] } },
+  { name: "addAsset", args: { guid: G(9), name: "新" } },
+  { name: "removeAsset", args: { guid: MAT } },
+  { name: "select", args: { rows: [1, 2] } },
+  { name: "throwHalf" },
+  { name: "stroke", args: { n: 1 } },
+];
+
+describe("第七刀第五段：体检（第 30 条）", () => {
+  for (const c of CASES) it(`${c.name} 过体检`, async () => { await checkCommand(make, c, OTHER); });
+  it("体检抓得到：读命令外面的状态的、不认识的名字", async () => {
+    let n = 0;
+    const bad = (def: Parameters<ReturnType<typeof examples>["define"]>[1]) => () => { const m = make(); m.table.define("bad", def); return m; };
+    const red = async (mk: () => ReturnType<typeof make>, call: Call, other?: Call): Promise<string> => { try { await checkCommand(mk, call, other); return "green"; } catch (e) { return String((e as Error).message); } };
+    // 两遍不一样：每次 make 都新建命令表、但命令读一个外面的计数
+    eq(/check 1/.test(await red(bad({ run: (_wp, s) => { s.setProperty(MAT, "n", ++n); } }), { name: "bad" })), true, "读外面的计数 = 第 1 条红");
+    eq(/check 1/.test(await red(bad({ run: (_wp, s) => { s.setWorkbench("n", ++n); } }), { name: "bad" })), true, "只写工作台的也比 = 第 1 条红");
+    // 不认识的名字
+    eq(/unknown command/.test(await red(make, { name: "nope" })), true);
+  });
+});
+
+// —— 第 31 条：随机三百步 ——
+
+function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const dec = new TextDecoder();
+async function noStamps(wp: Workpiece): Promise<string> {
+  const m = await encode(freeze(wp, { writtenBy: "test" }));
+  return [...m.keys()].sort().map((k) => { const v = m.get(k)!; return `${k}:${k.endsWith(".json") ? dec.decode(v).replace(/"_etag":\s*"[^"]*"/g, "").replace(/"_timestamp":\s*"[^"]*"/g, "") : Array.from(v).join(",")}`; }).join("|") + "#" + bench(wp);
+}
+/** 撤销那一头（不含搭起来的那条），从老到新。 */
+function applied(wp: Workpiece): (readonly Call[])[] {
+  const out: (readonly Call[])[] = [];
+  for (let i = 0; wp.peekUndo(i); i++) out.push(wp.peekUndo(i)!.commands);
+  out.pop();
+  return out.reverse();
+}
+
+async function walk(seed: number, steps: number): Promise<{ checks: number; kinds: Record<string, number> }> {
+  const r = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
+  const wp = freshWp(), g = new Gestures(wp, examples());
+  let c = 0; const placed: Guid[] = [P(1)], added: Guid[] = [];
+  const randCall = (): Call => {
+    const k = pick(["place", "moveTo", "moveBy", "setProp", "addRows", "moveRows", "addRemoveRows", "addAsset", "removeAsset", "select", "throwHalf"]);
+    const x = Math.floor(r() * 9) - 4;
+    switch (k) {
+      case "place": { const id = P(100 + ++c); placed.push(id); return { name: k, args: { guid: id, x } }; }
+      case "moveTo": return { name: k, args: { guid: pick(placed), to: [x, x * 2, 1] } };
+      case "moveBy": return { name: k, args: { guid: pick(placed), d: [1, x, 0] } };
+      case "setProp": return { name: k, args: { guid: MAT, name: pick(["a", "b"]), value: x } };
+      case "addRows": return { name: k, args: { count: 2 } };
+      case "moveRows": return { name: k, args: { rows: [0, 1], x } };
+      case "addRemoveRows": return { name: k, args: { add: 2, remove: [0] } };
+      case "addAsset": { const id = G(100 + ++c); added.push(id); return { name: k, args: { guid: id, name: `m${c}` } }; }
+      case "removeAsset": return { name: k, args: { guid: added.length ? pick(added) : G(99) } };
+      case "select": return { name: k, args: { rows: [Math.abs(x)] } };
+      default: return { name: "throwHalf" };
+    }
+  };
+  let x: Gesture | null = null, checks = 0;
+  const kinds: Record<string, number> = {};
+  for (let i = 0; i < steps; i++) {
+    if (x?.closed) x = null;
+    const open = x !== null;
+    const act = open ? pick(["run", "run", "mark", "backTo", "preview", "preview", "commit", "cancel", "undoKey", "redoKey"]) : pick(["do", "do", "begin", "begin", "reopen", "undoKey", "redoKey"]);
+    kinds[act] = (kinds[act] ?? 0) + 1;
+    try {
+      switch (act) {
+        case "do": g.do(randCall(), r() < 0.3 ? { session: pick(["s1", "s2"]) } : undefined); break;
+        case "begin": x = g.begin({ label: "随机", policy: pick([HELD, HOVER, PANEL, MICRO]), ...(r() < 0.3 ? { session: pick(["s1", "s2"]) } : {}) }); break;
+        case "reopen": x = g.reopen(1 + Math.floor(r() * 3), pick([HELD, PANEL])); break;
+        case "run": x!.run(randCall()); break;
+        case "mark": x!.mark(); break;
+        case "backTo": x!.backTo(Math.floor(r() * (x!.marks + 1))); break;
+        case "preview": x!.preview(randCall()); break;
+        case "commit": x!.commit(); break;
+        case "cancel": x!.cancel(); break;
+        case "undoKey": if (wp.peekUndo(2)) g.undo(); break;   // 搭起来的那条不撤（重放的起点就是它）；HOVER 会多撤一条，所以留两条
+        case "redoKey": g.redo(); break;
+      }
+    } catch (e) { if (e instanceof CommandMisuseError) throw new Error(`seed ${seed} step ${i} ${act}: ${e.message}`); }
+    if (x?.closed) x = null;
+    if (g.open) continue;
+    const B = freshWp(), gb = new Gestures(B, examples());
+    gb.replay(applied(wp));
+    const [a, b] = [await noStamps(wp), await noStamps(B)];
+    if (a !== b) throw new Error(`seed ${seed} step ${i} (${act}): replaying the history differs`);
+    if (JSON.stringify(applied(B)) !== JSON.stringify(applied(wp))) throw new Error(`seed ${seed} step ${i} (${act}): the replayed history entries differ`);
+    checks++;
+  }
+  return { checks, kinds };
+}
+
+describe("第七刀第五段：随机三百步（第 31 条）", () => {
+  for (const seed of [7, 2026, 1121]) it(`种子 ${seed}`, async () => {
+    const { checks, kinds } = await walk(seed, 300);
+    assert(checks >= 100, `只比了 ${checks} 次`);
+    for (const k of ["do", "begin", "reopen", "run", "mark", "backTo", "preview", "commit", "cancel", "undoKey", "redoKey"]) assert((kinds[k] ?? 0) > 0, `${k} 一次都没走到`);
+  });
+});
