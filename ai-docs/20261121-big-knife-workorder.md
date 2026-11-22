@@ -1,4 +1,4 @@
-# 大刀的施工单（第零刀到第四刀）
+# 大刀的施工单（第零刀到第五刀）
 
 > created 2026-11-21 by Claude Fable 5.2（Catsup统筹）· as-of 分支 foundation-1 提交 61e68ccf（只在本机）
 > user 11-21 夜：「开始做，第零刀20min，做完直接进第一刀，30min，然后停」。
@@ -1041,6 +1041,297 @@ export class AssetWorkpiece {
 4. 三维的工件前一半：四个组件、读写两个面、`load`、进门的查（第 5 节到「每个写的意思」）；kit；定点 1、5、6、9。
 5. 后一半：戳、规矩、依赖图、手势和历史那两个面；定点 2、3、4、7、8；体检。
 6. 随机走对笨办法；守卫、户口、出口；`npm test`；施工记录。
+
+## 第五刀：文件库（上限 60 分钟；到 90 分钟还没完，停下来报）
+
+> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-22。user 1.403：「好，开始做下一刀吧」。上限 user 这次没说，统筹先照第四刀写一个小时，他改口照他的。
+> 写之前重读的：第二稿第五、六、九、十、十四节；老的读盘写盘（`lib/workpiece/codec.ts` 全文，`workpiece.ts` 里 `scan / assemble / checkAll / inspect / open / freeze / encode / isDirty` 全文）、老的类型表和「号指着活着的行」那条规矩（`rules.ts`）、老的几何（`attributes.ts` 全文）、`report.ts` 里认引用和查名字的几个函数、`types.ts`、`meta.ts`、`blobs.ts`；字节库的出口、`source.ts` 全文、safetensors 和 zip 的文件头说明和公开的名字；冻住的真文件（两个目录 18 个 zip：里面有哪些文件、`manifest.json`、定义和贴图的 JSON、几何文件头里的说明和每一列的种类）；新的 `lib/asset-workpiece/index.ts` 全文；`lib/undo/blobs.ts` 的抽象和 `RawBytes`、`arrays.ts` 的公开的面和 `loadTable`；画的包装的 `toBytes`。**没逐行读**：老的 `embedded.ts`（只看了开头）、`keyed.ts`、`parts.ts`、zip 和 safetensors 的实现、画的包装别的部分。
+> 总则照这一页最上面的（两句话顶着就停下来报；测试只许用公开的面；每个提交之前跑 `npm run test:changed`；施工记录里有「和这一页不一样的地方」一栏；统筹的侦察不是全可信的）。
+
+**这一刀造什么**
+
+- **文件库**：新文件夹 `lib/catsup-file/`。包里的文件怎么摆、文件名、JSON 怎么排版、几何怎么写、契约号、进门检查、哪些要写、改没改过、存没存过，都在这里。字节库（`lib/binary-layout`）只有它用。
+- **开头垫底的两件**：blob 自己带一个格式名；三维的工件加「几何的说明」和「有没有一步开着」。
+- **这一刀不改文件格式**：契约号还是 7，冻住的真文件读进来再写出去，每个文件逐字节一样。
+- 老的 `lib/workpiece`、`lib/undo-tables`、`lib/commands` 和它们的测试：**不改、不删、不 import**。
+
+**单一职责，谁是干嘛的**（接着第四刀那张表）
+
+| 谁 | 只干这一件 | 手上没有的 |
+|---|---|---|
+| 文件库 | 包里的文件 ↔ 三维的工件：读进来、进门检查、钉一份要写的、改没改过、存没存过 | 历史、手势、写的面、部件、摆放、画、界面、图库和网盘 |
+| 字节库 | zip 和 safetensors 的字节 | 表、契约（照旧） |
+| 写盘的人（这一刀没有，测试里是一张路径 → 字节的表） | 把钉好的那一份写到某个地方，写成了回一句 | 工件里面 |
+| blob | 交出字节；说自己是什么格式 | 文件名、文件夹 |
+| 三维的工件 | 第四刀那一行，多一样：几何的说明 | 照旧 |
+
+### 1. 垫底：blob 带格式名（`lib/undo/blobs.ts`、`src/paint-blob/painting.ts`）
+
+```ts
+export interface WorkpieceBlob {
+  /** 格式名：这个 blob 里面是什么（"png"、"ora"）。一辈子不变。非空，不含 "/"。Blobs 不解释它。 */
+  readonly format: string;
+  // 别的照旧
+}
+export class RawBytes implements WorkpieceBlob {
+  constructor(bytes: Uint8Array, format: string);
+}
+```
+
+- `Blobs.load`、`Blobs.set` 进门多查一条：`format` 不是非空、不含 "/" 的字符串 = 抛，什么都没动。
+- 画的包装：`format` 恒为 `"ora"`。
+- 现有的测试和夹具里造 `RawBytes` 的地方补上格式名。
+- 注意 `lib/undo` 的禁词照旧（注释里也不许出现那几个词）。
+
+### 2. 垫底：三维的工件加两样（`lib/asset-workpiece/`）
+
+**几何的说明**（第四刀留下的第 71 条 V8）。**存法**（统筹定的）：第五个组件，一份 JSON（内容，不是看法），名字 `STORES.geometryNotes = "geometry-notes"`；键是 GUID，值是一个「字符串 → 字符串」的对象，**就是几何文件头里那一份说明（safetensors 的 `__metadata__`），原样，不拆、不解**。键和这样东西某一列的全名（`<种类>.<列名>`）一样的那一条，就是那一列的备注；三维的工件不解释任何一条。没有说明 = 没有这个键（不存空对象）。
+
+```ts
+export interface AssetReader {
+  /** 这样东西的几何的说明；没有 = undefined。冻住的。 */
+  geometryNotes(guid: Guid): Readonly<Record<string, string>> | undefined;
+}
+export interface AssetWriter {
+  /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。 */
+  setGeometryNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void;
+}
+// AssetWorkpiece.load 多一个：
+//   geometryNotes(guid: Guid, notes: Readonly<Record<string, string>>): void;
+export class AssetWorkpiece {
+  /** 有一步开着。 */
+  readonly busy: boolean;
+}
+```
+
+- `setGeometryNote`：这样东西得在；它的类型得登记过而且能带几何（照 `addGeometry`）；`key` 是非空的字符串；`value` 是字符串或者 `undefined`。不满足 = 当场抛，什么都没动。可以在一张表都没有的时候写说明。
+- `load.geometryNotes`：先 `load.asset`；`notes` 是非空的、值全是字符串的普通对象；类型的查法照 `load.geometry`（没登记的类型放行）。
+- `remove` 连说明一起拿掉。`copy` 说明整份照抄。
+- 说明变了算内容变了：换戳、问门。说明里的东西不进依赖图（就算长得像引用）。
+- 「变了什么」照旧不翻译：这个组件的报告在 `Changes.reports` 里它自己的名字下。
+- 列被删了，它的那条备注**不**跟着删（三维的工件不认识哪一条是备注）；留下的那一条就是一条普通的说明，原样带着。
+- `busy`：读核心的「有没有一步开着」。只读。
+- 禁词照旧（`save`、`folder` 这些在这个文件夹里连注释都不许出现）。
+
+### 3. 文件库的接口（`lib/catsup-file/index.ts`）
+
+只 import `lib/undo/index.ts`、`lib/asset-workpiece/index.ts`、`lib/binary-layout/index.ts` 和自己目录里的文件。
+
+```ts
+export const CONTRACT = 7;
+/** 类型 = 放它的文件夹。main = 它自己那份 JSON 的文件名；geometry = 能不能带 geometry.safetensors；
+ *  content = 带一个 blob 时文件名的前半（image.png 的 image），null = 不能带。内容照老的 TYPES 抄，八行。 */
+export const TYPES: Readonly<Record<string, { readonly main: string; readonly geometry: boolean; readonly content: string | null }>>;
+
+/** 包里的文件，按路径读。用它的人不假设全在内存里。 */
+export interface FileSource {
+  /** 全部路径（只是名字）。 */
+  paths(): Iterable<string>;
+  /** 整个文件。没有这个路径、读不出来 = rejected。 */
+  read(path: string): Promise<Uint8Array>;
+}
+export function memoryFiles(files: ReadonlyMap<string, Uint8Array>): FileSource;
+export function zipFiles(source: ByteSource, codec: ZipCodec): Promise<FileSource>;
+/** 照路径的字典序一个一个写进去。 */
+export function writeZip(files: ReadonlyMap<string, Uint8Array>, sink: ByteSink, codec: ZipCodec): Promise<void>;
+export { type ByteSink, type ByteSource, type ZipCodec, blobSource, memorySink, memorySource } from "../binary-layout/index.ts";
+
+export interface FileOptions extends Omit<AssetWorkpieceOptions, "types"> {
+  /** 格式名 → 怎么从字节建回一个 blob。没登记的格式 = new RawBytes(bytes, format)。建出来的 blob 的 format 不等于这个格式名 = 抛。 */
+  readonly blobs?: Readonly<Record<string, (bytes: Uint8Array) => WorkpieceBlob>>;
+}
+
+export interface Problem { readonly at: string; readonly reason: string }
+export class OpenRefusedError extends Error { readonly problems: readonly Problem[] }
+
+/** 进门检查的结果。读只读这一遍。 */
+export interface Door {
+  /** 不开的。 */
+  readonly blocking: readonly Problem[];
+  /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
+  readonly droppable: readonly Problem[];
+  /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个 Door 只能成功打开一次。 */
+  open(drop?: readonly string[]): CatsupFile;
+}
+export function inspect(source: FileSource, opts: FileOptions): Promise<Door>;
+/** 新建一份空的。conventions、writtenBy 都要给（文件库不替人定默认）。 */
+export function create(opts: FileOptions, manifest: { readonly conventions: Json; readonly writtenBy: string }): CatsupFile;
+
+/** 钉好的一份要写的。 */
+export interface Snapshot {
+  /** true = 整份：包里原来的全不要，只留 files() 这些。false = 只有和存档点不一样的。 */
+  readonly full: boolean;
+  /** 先从原来的包里删掉的：以 "/" 结尾的 = 这个文件夹下的全部；别的 = 这一个文件。照字典序，不重。full 时是空的。 */
+  readonly remove: readonly string[];
+  /** 再写进去的（路径 → 字节）。可以叫好几次，给同一份。有一个 blob 交不出字节 = rejected。 */
+  files(): Promise<ReadonlyMap<string, Uint8Array>>;
+}
+/** 照 Snapshot 的意思在一张「路径 → 字节」的表上做一遍，交出新的一张（不改 base）。 */
+export function applySnapshot(base: ReadonlyMap<string, Uint8Array>, snapshot: Snapshot): Promise<Map<string, Uint8Array>>;
+
+export interface Difference {
+  /** 包里的路径（东西的文件夹，或者打开时丢掉的那个路径）。 */
+  readonly at: string;
+  readonly guid: Guid | null;
+  /** dropped = 打开时丢掉的、文件里还留着。 */
+  readonly how: "added" | "changed" | "removed" | "dropped";
+}
+
+export class CatsupFile {
+  readonly workpiece: AssetWorkpiece;
+  /** manifest 里的 conventions，原样带着，冻住的。 */
+  readonly conventions: Json;
+  /** 文件里现在的 written_by。 */
+  readonly writtenBy: string;
+  /** 内存和文件不一样。 */
+  readonly dirty: boolean;
+  /** 不一样的那些，照 at 排。 */
+  differences(): readonly Difference[];
+  /** 钉了还没回话的那一份；没有 = null。 */
+  readonly pending: Snapshot | null;
+  freeze(opts?: { readonly full?: boolean; readonly writtenBy?: string }): Snapshot;
+  /** 这一份写成了，从现在起它就是文件。 */
+  confirm(snapshot: Snapshot): void;
+  /** 这一份不算数（没写成，或者写到别处去了）。 */
+  discard(snapshot: Snapshot): void;
+  /** 不用了：退掉订阅。之后别的口都抛。 */
+  close(): void;
+}
+
+/** 「号指着活着的行」那条规矩（名字 "geometry-index"）。文件库造工件时自己装上，排在递进来的规矩前面。 */
+export const INDEX_RULE: Rule;
+```
+
+### 4. 包里的文件长什么样（照老的，不改）
+
+- `manifest.json`：`{"contract":7,"written_by":…,"conventions":…}`，写法是 `JSON.stringify` 的紧凑写法，键照这个先后。
+- 一样东西一个文件夹 `workpiece/<类型>/<GUID>/`，里面：
+  - `<main>`（那份 JSON）。文件里**没有** `_type`（类型就是文件夹）；`_etag`、`_timestamp` 不是 null 才写，写在最前面，照这个先后；别的键照内存里的先后。写法照老的 `formatObject`（两格缩进、160 个码元以内写成一行、没有结尾换行），搬过来，不改。
+  - `geometry.safetensors`：这样东西有至少一张表、或者有说明，才有。
+  - `<content>.<格式名>`：这样东西有 blob 才有；格式名 = `blob.format`。
+- **读（文件 → 内存）**
+  - JSON → `{ _type: <文件夹的类型>, _etag: 文件里的或者 null, _timestamp: 文件里的或者 null, …别的键照文件里的先后 }`，交给 `load.asset`。
+  - 几何：数组的名字 `<种类>.<列名>`；`<种类>.<列名>.has`（BOOL，一维，和那一列一样长）是那一列的「有没有」。种类 F64 / I32 / U8 / BOOL ↔ `f64 / i32 / u8 / bool`。一维 = 不写 `width`；二维 `[n, w]` = `width: w`（**w 是 1 也照写 `width: 1`**，这样写回去还是二维）。读进来每一行都活着。文件头里的说明原样交给 `load.geometryNotes`（空的不交）。
+  - 内容文件：`<content>.<格式名>` → `opts.blobs[格式名]`，没登记 = `RawBytes`。**这一刀内容文件的字节在打开时全读进内存。**
+- **写（内存 → 文件）**
+  - 几何：只写活着的行、重新编号；只写内容的列（看法的列不写）；optional 的列带 `.has`；说明原样写进文件头。
+  - **改号**（照老的，只认这一种声明）：和某一列同名的那条说明，解成 JSON 之后是一个对象、里面 `index_of` 是一个字符串 = 这一列的每个数是那种图元的行号，写的时候照那种图元的新编号改（optional 的只改「有」的行）。
+  - 同一份内存写出来的字节永远一样。
+- **看法这一刀不进文件**：`view` 那一份、看法的列，不写，也不读。
+
+### 5. 进门检查（`inspect` → `Door`）
+
+读只读一遍：每个文件至多读一次、解一次。读盘本身失败（`read` rejected）= `inspect` rejected，不算问题。
+
+**blocking（不开）**
+
+- 没有 `manifest.json`；不是 JSON；没有 `contract` 这个数；`contract` 不等于 7（比 7 新和比 7 老都不开，原因写清是哪一种）。
+- `manifest.json` 里缺 `written_by`（字符串）或者 `conventions`（对象）；有这三个之外的键。
+- 一个 GUID 有不止一个文件夹。
+- 规矩报的问题里 `guid` 是 null 的（`at` 写 `"workpiece/"`）。
+
+**droppable（丢掉就能开）**——`at` 是那个文件或者那个文件夹
+
+- 路径不是 `manifest.json`，也不是 `workpiece/<类型>/<GUID>/<文件>` 的：那个文件。
+- 类型不在 `TYPES` 里：那个文件。
+- 文件夹里没有 `<main>`；`<main>` 不是 UTF-8、不是 JSON、不是对象；`_etag` 或 `_timestamp` 不是字符串；**里面有 `_type` 这个键**；GUID 不是小写的 8-4-4-4-12：那个文件夹。
+- 几何读不懂（`geometry: <原因>`）：那个文件夹。读不懂 = safetensors 本身坏；名字没有 `<种类>.<列名>`、多于两段；种类不是那四种；`.has` 对不上；维数不是一或二；宽度超过那一种的上限；BOOL 是二维；同一种图元的列不一样长；种类的名字不合（空、含 "/"）；和某一列同名的那条说明不是 JSON；它的 `index_of` 不是字符串、或者说的那种图元这份几何里没有。
+- 类型不能带几何却有 `geometry.safetensors`、不能带内容却有内容文件、有两个内容文件（第二个起）、别的不认识的文件：那个文件。
+- 规矩报的问题里 `guid` 不是 null 的（`<规矩名>: <细节>`）：那样东西的文件夹。
+
+**`open(drop)`**
+
+- 还有 blocking = 抛。droppable 里有一条的 `at` 不在 `drop` 里 = 抛。`drop` 里多写了不存在的 = 抛。都带全部没解决的问题。
+- 丢掉的不读进内存。丢完之后再从头查一遍规矩（`problems()`），还有问题 = 抛。
+- 丢掉的那些路径记着：它们在文件里还在，所以算「和文件不一样」（`how: "dropped"`），打开之后 `dirty` 就是 true；下一次钉的时候进 `remove`，写成了才清。
+- 存档点 = 文件里每样读进来的东西的戳（没写 = null）。
+
+### 6. 改没改过、钉、回话
+
+**改没改过**（只看内容；user 定过的：看法不算）
+
+- 一样东西「和文件不一样」：存档点里没有它（`added`）；存档点里有、现在没有（`removed`）；都有但戳不一样（`changed`）。戳一样 = 一样（撤销回到存档点 = 干净，靠的是戳跟着撤销回来）。戳不重由来源保证，文件库不防。
+- `dirty` = 有任何一样不一样，或者还有打开时丢掉的没清。
+- **存法**（统筹定的；对规模敏感）：一张「存档点的戳」（GUID → 戳）；一份「现在和它不一样的东西」的名单。名单靠订阅 `workpiece.onChanges` 维护，只看每次变动里 `assets` 那个组件报的那几样；**读 `dirty` 不许扫全部东西**。
+- 一步开着时 `dirty`、`differences()` 的值不保证；这一步落定或者取消之后是准的。
+
+**钉**（`freeze`）
+
+- 抛、什么都没钉的情况：有一步开着（`workpiece.busy`）；上一份还没回话（`pending` 不是 null）；有一样要写的东西写不出来——类型不在 `TYPES` 里；带着 blob 而类型不能带内容；和某一列同名的那条说明不是 JSON；`index_of` 说的那种图元它没有；**标着 `index_of` 的列里有一个号指着死行或者越界**（不写成 -1，抛，点名哪样东西、哪一列、哪一行）。
+- 调的那一下把样子定下来：之后再怎么改，这一份不变。JSON 和几何当场定；blob 当场叫它的 `toBytes()`，等的只是编。
+- 不给 `full`：要写的 = 每样 `added`、`changed` 的东西的整个文件夹（文件夹进 `remove`，里面现在该有的文件进 `files()`）；每样 `removed` 的文件夹、每个 `dropped` 的路径进 `remove`；`manifest.json` 每次都写。
+- `full: true`：全部东西的全部文件加 `manifest.json`；`remove` 是空的。
+- `writtenBy` 不给 = 照文件里现在的。
+- 代价（指导意见）：不给 `full` 时只随和存档点不一样的那些东西的大小涨。
+
+**回话**
+
+- `confirm(s)`：`s` 得是 `pending`，不是 = 抛。存档点换成钉那一下的戳（钉的时候在的每样东西）；打开时丢掉的清空；`writtenBy` 换成这一份写的；`pending` 清掉。钉和回话之间又改过的东西，戳和这一份不一样，照旧算不一样。
+- `discard(s)`：`s` 得是 `pending`。只清 `pending`，别的不动。
+- 没回话 = 什么都不算存过。
+
+### 7. 「号指着活着的行」这条规矩（`INDEX_RULE`）
+
+照老的 `geometryProblems` 的意思：每个标着 `index_of` 的列，每个活着的行（optional 的只看「有」的）里每个数，是那种图元里活着的一行。有问题 = `{ guid: 这样东西, detail }`。`changes` 是 null = 查全部带几何的东西；不是 null = 只查这一步几何或者说明动过的东西。代价（指导意见）：别在没动几何的步里扫数组。
+
+### 8. 测试（只用公开的面；新的夹具 `test/catsup-file-kit.ts`，测试 `test/catsup-file*.test.ts`）
+
+**冻住的真文件来回**（这一刀靠它知道对）
+
+1. 两个目录 18 个 zip，每一个：`zipFiles` → `inspect` → 没有问题 → `open()` → `dirty` 是 false → `freeze({ full: true })` → `files()`：路径的集合和原来的一样，**每个文件逐字节一样**。blob 用缺省（`RawBytes`）跑一遍；带 `image.ora` 的那几份再用画的包装当 `ora` 的工厂跑一遍（不摊开）。
+2. 同一批：刚打开就 `freeze()`：`remove` 是空的，`files()` 只有 `manifest.json`。
+
+**定点**
+
+3. 改一样东西的一个 property（经手势）→ `dirty`；`freeze()` 只有它的文件夹和 `manifest.json`；`applySnapshot(原来的, 这一份)` 和 `freeze({ full: true })` 的文件一模一样；写出来的 JSON 里 `_etag`、`_timestamp` 还在最前面，别的键先后不变。
+4. 存档点：改 → 撤销 = 干净；改 → 钉 → 回话 = 干净 → 撤销 = 不干净 → 重做 = 干净。钉和回话之间又改 = 回话之后还不干净。
+5. 只动看法（`setView`、看法的列）= 不脏；钉出来不带它们。
+6. 加一样、删一样：`differences()`、`remove`、`files()` 各是什么；删了再撤销 = 干净。
+7. 一次只许一份：`pending` 时再钉 = 抛；`discard` 之后能钉；`confirm` 一份不是 `pending` 的 = 抛。有一步开着时钉 = 抛。
+8. 压实改号：带 `index_of` 的几何删几行 → 钉 → 再打开，和笨办法算的一样（行挤紧、号跟着改、optional 的「没有」不改）；有一个号指着死行 = 钉的时候抛；装着 `INDEX_RULE` 时同一件事在落定那一下就被拒。
+9. 几何的说明：读进来是文件头里那一份；`setGeometryNote` 之后写出去再读回来一样；`copy` 带着；删列之后那条备注还在；二维宽度 1 的列来回不变。
+10. 进门的一张表：第 5 节每一条造一个坏的包，查落在 blocking 还是 droppable、`at` 是什么。老的进门测试里有的情形照新的面搬过来。
+11. 丢：`open(drop)` 之后丢掉的不在内存里、`dirty` 是 true、钉出来 `remove` 里有它们；`applySnapshot` 之后再 `inspect` 没有问题、打开是干净的。`drop` 少写一条 = 抛。
+12. `create` → 加东西 → 钉 → 写成 zip（`writeZip`）→ `zipFiles` → 打开：和内存里一样。
+13. blob 的格式名：没登记的格式原样进出；工厂建出来的格式名不对 = 抛；`Blobs` 拒没有格式名的。
+
+**随机走**：接着第四刀的随机走（它的夹具可以用），二十个种子，每个三百步。手上一直留着一张「路径 → 字节」的表当文件：每隔几步钉一份不给 `full` 的、`applySnapshot`、回话；每次都对三样——这张表和同一刻 `freeze({ full: true })`（钉完 `discard`）的文件一模一样；把这张表重新打开，读的面上每样东西（JSON、每张表活着的行照先后、说明、blob 的字节和格式名）和内存里的一样；回话之后 `dirty` 是 false。中间夹着撤销、重做、取消。
+
+**守卫和户口**
+
+- `lib/catsup-file` 只 import 第 3 节说的那三个出口和自己目录里的文件。
+- `lib/` 和 `src/` 里 import `lib/binary-layout` 的只有 `lib/catsup-file` 和老的 `lib/workpiece`。
+- `lib/catsup-file` 里（连注释）不许出现：`parts`、`placement`、`transform`、`scene`、`paint`、`gesture`、`policy`、`部件`、`摆放`、`手势`、`按键`；不许出现 `.history`、`.writer`。
+- 新文件进户口；`lib/catsup-file` 进那条线的名单。
+
+### 和老的不一样的（都是有意的）
+
+- 打开是要等的，来源按路径读；检查和打开读同一遍。
+- `manifest.json` 缺键、多键 = 不开（老的缺了悄悄补空的、多了悄悄丢）。
+- 文件的 JSON 里有 `_type` = 这样东西坏了。下划线开头的别的键是普通 property，不拒。
+- 几何的说明原样带着，不拆成「整块的」和「每列的」；「整块说明的键和列同名」不再是毛病。
+- 二维宽度 1 的列写回去还是二维（老的会写成一维）。
+- 号指着死行：钉的时候抛（老的写成 -1）。
+- `parts` 是普通 property，原样写；嵌着的画就是一个 blob，文件库不分开对待。
+- 存盘交出的是「和存档点不一样的」，不是每次整份。
+- 规矩的问题没有「丢一个 / 说不清」那一栏：有 `guid` = 丢得掉，没有 = 不开。
+- 改没改过不在工件上，在 `CatsupFile` 上。
+
+### 这一刀不做、记着的
+
+- 内容文件按需读（打开时不全读进内存）：要先定「存了新文件之后，旧文件上还没读的字节怎么办」。来源的口已经是按路径读的。
+- 看法在文件里放哪（选区那一集；要改契约号）。
+- 真文件里的号是用 `ref.<数组>`、`range.<数组>` 写在说明里的，这条线只认 `index_of`：删了行再存，那些列不会跟着改号。等建模内核那一刀连同「行归谁」一起解（总账 2.321 记过的尾巴）。
+- 工作台「本文件」那一家；接图库和网盘；真正写盘的人（照着旧的 zip 只抄没变的条目）。
+- 老的 `lib/workpiece` 的读盘写盘和它的测试：第六刀一起删。
+
+### 五小段的次序
+
+1. 垫底两件（第 1、2 节）和它们的定点（第 9、13 条里不靠文件库的那部分）。
+2. 排版：JSON 的写法、几何的读和写（第 4 节），先拿冻住的包里单个文件来回对字节。
+3. 进门：`FileSource`、`inspect`、`Door.open`、`create`、`INDEX_RULE`（第 5、7 节）；第 1、10、11 条。
+4. 钉和回话：`CatsupFile`、`Snapshot`、`applySnapshot`、zip 的两个小函数（第 6 节）；第 2 到 8、12 条。
+5. 随机走、守卫、户口、施工记录。
 
 ## 施工记录
 
