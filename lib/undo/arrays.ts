@@ -40,7 +40,7 @@ const TYPES = {
   bool: { make: (n: number): Typed => new Uint8Array(n), maxWidth: 1, problem: (x: number) => (x === 0 || x === 1 ? null : `${x} is not 0 or 1 (bool)`) },
 } as const;
 
-interface Col { readonly spec: ColumnSpec; readonly w: number; data: Typed; has: Uint8Array | null; readonly tab: Tab }
+interface Col { readonly spec: ColumnSpec; readonly w: number; data: Typed; has: Uint8Array | null; readonly tab: Tab; /** 按行的号，一种账一条（这一步开头的 / 上一次发布以来的 / 回到记号用的）；第一次被碰到时才分配。 */ readonly stamps: (Int32Array | null)[] }
 
 function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!s || typeof s.name !== "string" || !s.name) throw new Error(`${where}: a column needs a name`);
@@ -61,21 +61,88 @@ function checkBits(vals: ArrayLike<number>, n: number, where: string): void {
   for (let i = 0; i < n; i++) if (vals[i] !== 0 && vals[i] !== 1) throw new Error(`${where}: has [${i}] = ${vals[i]} is not 0 or 1`);
 }
 
-/** 两份底账之一：每样东西第一次被动之前的值。 */
+// 三本账：这一步开头的（K_STEP）、上一次发布以来的（K_PUB）、回到记号用的（K_SEG，两个记号之间一段一本）。
+// 每本账记每格第一次被动之前的值，按列放进整条的数组（行号 Int32Array + 这一列自己类型的旧值 + optional 的「有没有」），
+// 不够了成倍长大；「这一格在这本账里记过没有」看这一列按行的号（每本账一个号，换一本新账 = 号加一，不清数组）。
+// 活不活的账同样按表一条。账里不为每一格分配对象，不用「行号 → 值」的字典、集合。
+const K_STEP = 0, K_PUB = 1, K_SEG = 2;
+let BOOK_ID = 0;
+function stampsFor(arr: (Int32Array | null)[], kind: number, r: number, cap: number): Int32Array {
+  let st = arr[kind];
+  if (!st || st.length <= r) { const s = new Int32Array(Math.max(r + 1, cap, st ? st.length * 2 : 0)); if (st) s.set(st); arr[kind] = st = s; }
+  return st;
+}
+/** 一列在一本账里。 */
+class CellBook {
+  readonly col: Col; readonly kind: number; readonly id: number;
+  n = 0;
+  rows = new Int32Array(8);
+  vals: Typed;
+  has: Uint8Array | null;
+  constructor(col: Col, kind: number, id: number) {
+    this.col = col; this.kind = kind; this.id = id;
+    this.vals = TYPES[col.spec.type].make(8 * col.w);
+    this.has = col.has ? new Uint8Array(8) : null;
+  }
+  /** 这一格在这本账里还没记过 = 记下它现在的值。 */
+  note(r: number): void {
+    const c = this.col, st = stampsFor(c.stamps, this.kind, r, c.tab._capacity());
+    if (st[r] === this.id) return;
+    st[r] = this.id;
+    if (this.n === this.rows.length) {
+      const m = this.n * 2, rows = new Int32Array(m); rows.set(this.rows); this.rows = rows;
+      const v = TYPES[c.spec.type].make(m * c.w); v.set(this.vals); this.vals = v;
+      if (this.has) { const h = new Uint8Array(m); h.set(this.has); this.has = h; }
+    }
+    const i = this.n++, w = c.w;
+    this.rows[i] = r;
+    for (let j = 0; j < w; j++) this.vals[i * w + j] = c.data[r * w + j];
+    if (this.has) this.has[i] = c.has![r];
+  }
+  noted(r: number): boolean { const st = this.col.stamps[this.kind]; return !!st && r < st.length && st[r] === this.id; }
+  hasBefore(i: number): number { return this.has ? this.has[i] : 1; }
+}
+/** 一张表的活不活在一本账里。 */
+class AliveBook {
+  readonly tab: Tab; readonly kind: number; readonly id: number;
+  n = 0;
+  rows = new Int32Array(8);
+  bits = new Uint8Array(8);
+  constructor(tab: Tab, kind: number, id: number) { this.tab = tab; this.kind = kind; this.id = id; }
+  note(r: number): void {
+    const t = this.tab, cap = t._capacity(), st = stampsFor(t._aliveStamps, this.kind, r, cap);
+    if (st[r] === this.id) return;
+    const pos = stampsFor(t._alivePos, this.kind, r, cap);
+    st[r] = this.id;
+    if (this.n === this.rows.length) {
+      const m = this.n * 2, rows = new Int32Array(m); rows.set(this.rows); this.rows = rows;
+      const b = new Uint8Array(m); b.set(this.bits); this.bits = b;
+    }
+    const i = this.n++;
+    this.rows[i] = r; this.bits[i] = t._alive[r] ?? 0; pos[r] = i;
+  }
+  noted(r: number): boolean { const st = this.tab._aliveStamps[this.kind]; return !!st && r < st.length && st[r] === this.id; }
+  /** 这一行在这本账开头时活不活（没记过 = 现在的）。 */
+  before(r: number): number { return this.noted(r) ? this.bits[this.tab._alivePos[this.kind]![r]] : (this.tab._alive[r] ?? 0); }
+}
+/** 一本账：每样东西第一次被动之前的值。 */
 class Base {
+  readonly kind: number; readonly id = ++BOOK_ID;
+  constructor(kind: number) { this.kind = kind; }
   tables = new Map<string, Tab | undefined>();
   tableOrder: string[] | null = null;
-  alive = new Map<Tab, Map<number, number>>();
+  alive = new Map<Tab, AliveBook>();
   cols = new Map<Tab, Map<string, Col | undefined>>();
   colOrder = new Map<Tab, string[]>();
-  /** 一格的原始值：width 个数 + 最后一个是 has（不带 has 的列记 1）。 */
-  cells = new Map<Col, Map<number, Float64Array>>();
+  cells = new Map<Col, CellBook>();
+  noteCell(col: Col, r: number): void { let b = this.cells.get(col); if (!b) this.cells.set(col, (b = new CellBook(col, this.kind, this.id))); b.note(r); }
+  noteAlive(tab: Tab, r: number): void { let b = this.alive.get(tab); if (!b) this.alive.set(tab, (b = new AliveBook(tab, this.kind, this.id))); b.note(r); }
   empty(): boolean { return !this.tables.size && !this.tableOrder && !this.alive.size && !this.cols.size && !this.colOrder.size && !this.cells.size; }
 }
 
+// 回到记号用的日志只记结构上的几样（格子的旧值在那一段的账里）。
 type LogEntry =
-  | { t: "cells"; col: Col; rows: Int32Array; prev: Float64Array }
-  | { t: "addRows"; tab: Tab; rows: number[]; prev: { col: Col; vals: Float64Array }[] }
+  | { t: "addRows"; tab: Tab; rows: number[] }
   | { t: "removeRows"; tab: Tab; rows: Int32Array }
   | { t: "addCol"; tab: Tab; col: Col }
   | { t: "removeCol"; tab: Tab; col: Col; order: string[] }
@@ -85,7 +152,7 @@ type LogEntry =
 interface Rec {
   tables: { name: string; tab: Tab | undefined }[];
   tableOrder: string[] | null;
-  per: { tab: Tab; cols: { name: string; col: Col | undefined }[]; colOrder: string[] | null; cells: { col: Col; rows: Int32Array; vals: Float64Array }[]; alive: { rows: Int32Array; bits: Uint8Array } | null }[];
+  per: { tab: Tab; cols: { name: string; col: Col | undefined }[]; colOrder: string[] | null; cells: { col: Col; rows: Int32Array; vals: Typed; has: Uint8Array | null }[]; alive: { rows: Int32Array; bits: Uint8Array } | null }[];
 }
 
 export class Arrays implements WorkpieceComponent<Rec> {
@@ -94,8 +161,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
   /** @internal */ _tables = new Map<string, Tab>();
   private _log: LogEntry[] = [];
   private _marks: number[] = [];
-  private _step = new Base();
-  private _pub = new Base();
+  private _step = new Base(K_STEP);
+  private _pub = new Base(K_PUB);
+  /** 回到记号用的账：一段一本（第 i 段 = 第 i 个记号之后）。 */
+  private _segs: Base[] = [new Base(K_SEG)];
 
   constructor(wp: Workpiece, name: string) { this.name = name; this._wp = wp; wp.attach(this); }
 
@@ -153,7 +222,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
   /** @internal */ _noteTable(name: string): void { for (const b of this._bases()) if (!b.tables.has(name)) b.tables.set(name, this._tables.get(name)); }
   /** @internal */ _noteTableOrder(): void { for (const b of this._bases()) if (!b.tableOrder) b.tableOrder = this.names().slice(); }
   /** @internal */ _noteAlive(tab: Tab, row: number): void {
-    for (const b of this._bases()) { let m = b.alive.get(tab); if (!m) b.alive.set(tab, (m = new Map())); if (!m.has(row)) m.set(row, tab._alive[row] ?? 0); }
+    for (const b of this._bases()) b.noteAlive(tab, row);
   }
   /** @internal */ _noteCol(tab: Tab, name: string): void {
     for (const b of this._bases()) {
@@ -162,8 +231,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
     }
   }
   /** @internal */ _noteCell(col: Col, row: number): void {
-    for (const b of this._bases()) { let m = b.cells.get(col); if (!m) b.cells.set(col, (m = new Map())); if (!m.has(row)) m.set(row, rawCell(col, row)); }
+    for (const b of this._bases()) b.noteCell(col, row);
   }
+  /** @internal 写进这一段回到记号用的账（只有这一步里的写才记）。 */
+  _noteSeg(col: Col, row: number): void { this._segs[this._segs.length - 1].noteCell(col, row); }
   private _bases(): Base[] { return this._wp.open ? [this._step, this._pub] : [this._pub]; }
 
   private _setTable(name: string, tab: Tab | undefined, order: string[] | null): void {
@@ -182,21 +253,23 @@ export class Arrays implements WorkpieceComponent<Rec> {
   _logPush(e: LogEntry): void { this._log.push(e); }
 
   markRefusal(): string | null { return null; }
-  mark(): void { this._marks.push(this._log.length); }
+  mark(): void { this._marks.push(this._log.length); this._segs.push(new Base(K_SEG)); }
   rewindTo(k: number): void {
     const to = k === 0 ? 0 : this._marks[k - 1];
     if (to === undefined) throw new Error(`arrays ${this.name}: no mark ${k}`);
-    while (this._log.length > to) this._undoOne(this._log.pop()!);
+    // 从最后一段往回：先把这一段账上的格放回去，再倒着撤这一段的结构
+    while (this._segs.length > k) {
+      const i = this._segs.length - 1, seg = this._segs.pop()!;
+      for (const b of seg.cells.values()) for (let x = 0; x < b.n; x++) writeRaw(this, b.col, b.rows[x], b.vals, x * b.col.w, b.hasBefore(x), false);
+      const start = i === 0 ? 0 : this._marks[i - 1];
+      while (this._log.length > start) this._undoOne(this._log.pop()!);
+    }
+    this._segs.push(new Base(K_SEG));
     this._marks.length = k;
   }
   private _undoOne(e: LogEntry): void {
     switch (e.t) {
-      case "cells": for (let i = e.rows.length - 1; i >= 0; i--) writeRaw(this, e.col, e.rows[i], e.prev, i * (e.col.w + 1)); return;
-      case "addRows": {
-        for (const r of e.rows) e.tab._setAlive(r, 0);
-        for (const { col, vals } of e.prev) e.rows.forEach((r, i) => writeRaw(this, col, r, vals, i * (col.w + 1)));
-        return;
-      }
+      case "addRows": for (const r of e.rows) e.tab._setAlive(r, 0); return;
       case "removeRows": for (const r of e.rows) e.tab._setAlive(r, 1); return;
       case "addCol": e.tab._putCol(e.col.spec.name, undefined, null); return;
       case "removeCol": e.tab._putCol(e.col.spec.name, e.col, e.order); return;
@@ -209,7 +282,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const base = this._step;
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
-    this._log = []; this._marks = []; this._step = new Base();
+    this._log = []; this._marks = []; this._segs = [new Base(K_SEG)]; this._step = new Base(K_STEP);
     return rec && ch ? { rec, content: ch.content } : null;
   }
   swap(rec: Rec): Rec {
@@ -226,9 +299,14 @@ export class Arrays implements WorkpieceComponent<Rec> {
       for (const { name, col } of p.cols) p.tab._putCol(name, col, null);
       if (p.colOrder) p.tab._reorderCols(p.colOrder);
       for (const c of p.cells) {
-        const n = c.col.w + 1, cur = new Float64Array(c.rows.length * n);
-        c.rows.forEach((r, i) => { cur.set(rawCell(c.col, r), i * n); writeRaw(this, c.col, r, c.vals, i * n); });
-        bp.cells.push({ col: c.col, rows: c.rows, vals: cur });
+        const col = c.col, w = col.w, cur = TYPES[col.spec.type].make(c.rows.length * w), curHas = c.has ? new Uint8Array(c.rows.length) : null;
+        c.rows.forEach((r, i) => {
+          col.tab._fit(r + 1, col);
+          for (let j = 0; j < w; j++) cur[i * w + j] = col.data[r * w + j];
+          if (curHas) curHas[i] = col.has ? col.has[r] : 1;
+          writeRaw(this, col, r, c.vals, i * w, c.has ? c.has[i] : 1, false);
+        });
+        bp.cells.push({ col, rows: c.rows, vals: cur, has: curHas });
       }
       if (p.alive) {
         const cur = new Uint8Array(p.alive.rows.length);
@@ -244,7 +322,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     for (const p of rec.per) {
       n += 48;
       for (const c of p.cols) n += 32 + (c.col ? c.col.data.byteLength + (c.col.has?.byteLength ?? 0) : 0);
-      for (const c of p.cells) n += c.rows.byteLength + c.vals.byteLength + 16;
+      for (const c of p.cells) n += c.rows.byteLength + c.vals.byteLength + (c.has?.byteLength ?? 0) + 16;
       if (p.alive) n += p.alive.rows.byteLength + p.alive.bits.byteLength;
     }
     return n;
@@ -253,30 +331,37 @@ export class Arrays implements WorkpieceComponent<Rec> {
   changes(since: "step" | "publish"): ArraysChanges | null {
     const base = since === "step" ? this._step : this._pub;
     const ch = diff(this, base);
-    if (since === "publish") this._pub = new Base();
+    if (since === "publish") this._pub = new Base(K_PUB);
     return ch;
   }
 }
 
-function rawCell(col: Col, row: number): Float64Array {
-  const out = new Float64Array(col.w + 1);
-  for (let j = 0; j < col.w; j++) out[j] = col.data[row * col.w + j];
-  out[col.w] = col.has ? col.has[row] : 1;
-  return out;
-}
-function writeRaw(a: Arrays, col: Col, row: number, src: ArrayLike<number>, off: number): void {
-  a._noteCell(col, row);
+/** 写一格：先把要写的那一格记进账（这一步开头的、上一次发布以来的；seg = 这一步里的写，再记进这一段回到记号用的账），再写。 */
+function writeRaw(a: Arrays, col: Col, row: number, src: ArrayLike<number>, off: number, has: number, seg: boolean): void {
   col.tab._fit(row + 1, col);
+  a._noteCell(col, row);
+  if (seg) a._noteSeg(col, row);
   for (let j = 0; j < col.w; j++) col.data[row * col.w + j] = src[off + j];
-  if (col.has) col.has[row] = src[off + col.w];
+  if (col.has) col.has[row] = has;
 }
-/** 一格前后：有没有不一样；两边都是「没有」= 一样。 */
-function cellDiffers(before: Float64Array, col: Col, row: number): boolean {
-  const w = col.w, hb = before[w], hn = col.has ? col.has[row] : 1;
+/** 账上第 i 格和现在：有没有不一样；两边都是「没有」= 一样。 */
+function bookDiffers(b: CellBook, i: number): boolean {
+  const col = b.col, w = col.w, r = b.rows[i], hb = b.hasBefore(i), hn = col.has ? col.has[r] : 1;
   if (hb === 0 && hn === 0) return false;
-  if (hb !== hn) return true;
-  for (let j = 0; j < w; j++) if (before[j] !== col.data[row * w + j]) return true;
+  return rawDiffers(b, i);
+}
+/** 账上第 i 格和现在逐个数比（连「有没有」）。 */
+function rawDiffers(b: CellBook, i: number): boolean {
+  const col = b.col, w = col.w, r = b.rows[i];
+  if (b.hasBefore(i) !== (col.has ? col.has[r] : 1)) return true;
+  for (let j = 0; j < w; j++) if (b.vals[i * w + j] !== col.data[r * w + j]) return true;
   return false;
+}
+function sortedUnique(xs: number[]): Int32Array {
+  const a = Int32Array.from(xs).sort();
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (i === 0 || a[i] !== a[i - 1]) a[n++] = a[i];
+  return a.slice(0, n);
 }
 
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -299,7 +384,8 @@ function diff(a: Arrays, base: Base): ArraysChanges | null {
     const bt = base.tables.get(tab.name);
     if (base.tables.has(tab.name) && bt !== tab) continue;   // 整张换过的不进 tables
     const added: number[] = [], removed: number[] = [];
-    for (const [r, b] of base.alive.get(tab) ?? []) { const n = tab._alive[r] ?? 0; if (b && !n) removed.push(r); else if (!b && n) added.push(r); }
+    const ab = base.alive.get(tab);
+    if (ab) for (let i = 0; i < ab.n; i++) { const r = ab.rows[i], b = ab.bits[i], n = tab._alive[r] ?? 0; if (b && !n) removed.push(r); else if (!b && n) added.push(r); }
     const colsAdded: string[] = [], colsRemoved: string[] = [];
     let tc = added.length > 0 || removed.length > 0;
     const cb = base.cols.get(tab);
@@ -309,20 +395,21 @@ function diff(a: Arrays, base: Base): ArraysChanges | null {
       if (before) { colsRemoved.push(name); if (!before.spec.view) tc = true; }
       if (now) { colsAdded.push(name); if (!now.spec.view) tc = true; }
     }
-    const rows = new Set<number>(), cols = new Set<string>();
+    const rows: number[] = [], cols: string[] = [];
     for (const col of tab._cols.values()) {
       if (cb?.has(col.spec.name) && cb.get(col.spec.name) !== col) continue;
-      const m = base.cells.get(col);
-      if (!m) continue;
-      for (const [r, before] of m) {
-        const wasAlive = base.alive.get(tab)?.get(r) ?? tab._alive[r] ?? 0;
+      const bk = base.cells.get(col);
+      if (!bk) continue;
+      let any = false;
+      for (let i = 0; i < bk.n; i++) {
+        const r = bk.rows[i], wasAlive = ab ? ab.before(r) : (tab._alive[r] ?? 0);
         if (!wasAlive || !tab._alive[r]) continue;
-        if (cellDiffers(before, col, r)) { rows.add(r); cols.add(col.spec.name); if (!col.spec.view) tc = true; }
+        if (bookDiffers(bk, i)) { rows.push(r); any = true; if (!col.spec.view) tc = true; }
       }
+      if (any) cols.push(col.spec.name);
     }
-    if (!added.length && !removed.length && !colsAdded.length && !colsRemoved.length && !rows.size) continue;
-    const i32 = (xs: Iterable<number>) => Int32Array.from([...xs].sort((x, y) => x - y));
-    tables.set(tab.name, Object.freeze({ content: tc, rows: i32(rows), added: i32(added), removed: i32(removed), columns: Object.freeze([...cols].sort(byName)), columnsAdded: Object.freeze(colsAdded.sort(byName)), columnsRemoved: Object.freeze(colsRemoved.sort(byName)) }));
+    if (!added.length && !removed.length && !colsAdded.length && !colsRemoved.length && !rows.length) continue;
+    tables.set(tab.name, Object.freeze({ content: tc, rows: sortedUnique(rows), added: sortedUnique(added), removed: sortedUnique(removed), columns: Object.freeze(cols.sort(byName)), columnsAdded: Object.freeze(colsAdded.sort(byName)), columnsRemoved: Object.freeze(colsRemoved.sort(byName)) }));
     if (tc) content = true;
   }
   if (!tables.size && !tablesAdded.length && !tablesRemoved.length) return null;
@@ -341,26 +428,29 @@ function buildRec(a: Arrays, base: Base): Rec {
     const cols = [...(cb ?? [])].filter(([n, c]) => c !== tab._cols.get(n)).map(([name, col]) => ({ name, col }));
     const ob = base.colOrder.get(tab);
     const colOrder = ob && ob.join("\u0000") !== [...tab._cols.keys()].join("\u0000") ? ob : null;
-    const flips: number[] = [], bits: number[] = [], flipSet = new Set<number>();
-    for (const [r, b] of base.alive.get(tab) ?? []) if (b !== (tab._alive[r] ?? 0)) { flips.push(r); bits.push(b); flipSet.add(r); }
+    const ab = base.alive.get(tab);
+    const flips: number[] = [], bits: number[] = [];
+    if (ab) for (let i = 0; i < ab.n; i++) { const r = ab.rows[i]; if (ab.bits[i] !== (tab._alive[r] ?? 0)) { flips.push(r); bits.push(ab.bits[i]); } }
+    const flipped = (r: number) => !!ab && ab.noted(r) && ab.before(r) !== (tab._alive[r] ?? 0);
     const cells: Rec["per"][number]["cells"] = [];
     // 同样连被拿掉、被换掉的列也比
     const colsHere = new Set<Col>([...tab._cols.values(), ...[...base.cells.keys()].filter((c) => c.tab === tab)]);
     for (const col of colsHere) {
       const attached = tab._cols.get(col.spec.name) === col;
-      const m = base.cells.get(col);
-      const rows: number[] = [], vals: number[] = [];
-      const take = (r: number, v: ArrayLike<number>) => { rows.push(r); for (let j = 0; j <= col.w; j++) vals.push(v[j]); };
-      const seen = new Set<number>();
-      for (const [r, before] of m ?? []) {
-        const wasAlive = base.alive.get(tab)?.get(r) ?? tab._alive[r] ?? 0;
+      const bk = base.cells.get(col), w = col.w;
+      const rows: number[] = [], vals: number[] = [], hs: number[] = [];
+      const take = (r: number, src: ArrayLike<number>, off: number, h: number) => { rows.push(r); for (let j = 0; j < w; j++) vals.push(src[off + j]); hs.push(h); };
+      if (bk) for (let i = 0; i < bk.n; i++) {
+        const r = bk.rows[i], wasAlive = ab ? ab.before(r) : (tab._alive[r] ?? 0);
         if (!wasAlive && !tab._alive[r]) continue;
-        const now = rawCell(col, r);
-        if ((attached && flipSet.has(r)) || before.some((x, j) => x !== now[j])) { take(r, before); seen.add(r); }
+        if ((attached && flipped(r)) || rawDiffers(bk, i)) take(r, bk.vals, i * w, bk.hasBefore(i));
       }
-      // 活不活换了的行：现在挂着的每一列都抄进记录
-      if (attached) for (const r of flips) if (!seen.has(r)) take(r, rawCell(col, r));
-      if (rows.length) cells.push({ col, rows: Int32Array.from(rows), vals: Float64Array.from(vals) });
+      // 活不活换了的行：现在挂着的每一列都抄进记录（账上记过的上面已经抄了）
+      if (attached) for (const r of flips) if (!bk || !bk.noted(r)) take(r, col.data, r * w, col.has ? col.has[r] : 1);
+      if (rows.length) {
+        const v = TYPES[col.spec.type].make(vals.length); for (let i = 0; i < vals.length; i++) v[i] = vals[i];
+        cells.push({ col, rows: Int32Array.from(rows), vals: v, has: col.has ? Uint8Array.from(hs) : null });
+      }
     }
     if (!cols.length && !colOrder && !cells.length && !flips.length) continue;
     rec.per.push({ tab, cols, colOrder, cells, alive: flips.length ? { rows: Int32Array.from(flips), bits: Uint8Array.from(bits) } : null });
@@ -395,6 +485,9 @@ class Tab implements ArrayTable {
   /** 比它小的行全活着（找洞从这里起）。删行时往下拉，加行填完洞往上推。 */
   private _lo: number;
   /** @internal 测试用：加行时一共看过几行。 */ _looked = 0;
+  /** @internal 活不活的账：按行的号和在那本账里的位置，一种账一条。 */ readonly _aliveStamps: (Int32Array | null)[] = [null, null, null];
+  /** @internal */ readonly _alivePos: (Int32Array | null)[] = [null, null, null];
+  /** @internal */ _capacity(): number { return this._cap; }
   constructor(a: Arrays, name: string, rows: number) {
     this._a = a; this.name = name; this._cap = Math.max(4, rows);
     this._alive = new Uint8Array(this._cap); this._alive.fill(1, 0, rows);
@@ -434,9 +527,8 @@ class Tab implements ArrayTable {
     for (let x = this._end; rows.length < count; x++) rows.push(x);
     if (!rows.length) return [];
     this._fit(rows[rows.length - 1] + 1);
-    const prev = [...this._cols.values()].map((col) => { const n = col.w + 1, vals = new Float64Array(rows.length * n); rows.forEach((r, i) => vals.set(rawCell(col, r), i * n)); return { col, vals }; });
-    this._a._logPush({ t: "addRows", tab: this, rows, prev });
-    for (const col of this._cols.values()) { const z = new Float64Array(col.w + 1); for (const r of rows) writeRaw(this._a, col, r, z, 0); }
+    this._a._logPush({ t: "addRows", tab: this, rows });
+    for (const col of this._cols.values()) { const z = new Float64Array(col.w); for (const r of rows) writeRaw(this._a, col, r, z, 0, 0, true); }
     for (const x of rows) this._setAlive(x, 1);
     this._lo = Math.max(this._lo, lo);
     return rows;
@@ -454,7 +546,7 @@ class Tab implements ArrayTable {
     const col = this._col(column), rs = this._rowsOk(rows, `set ${column}`, false);
     checkValues(col.spec, values, rs.length * col.w, `arrays ${this._a.name}.${this.name}.${column}`);
     this._gate(pass, !col.spec.view, `set ${column}`);
-    this._writeCells(col, rs, (i, buf) => { for (let j = 0; j < col.w; j++) buf[j] = values[i * col.w + j]; buf[col.w] = 1; });
+    this._writeCells(col, rs, (i, buf) => { for (let j = 0; j < col.w; j++) buf[j] = values[i * col.w + j]; return 1; });
   }
   setHas(pass: WritePass, column: string, rows: ArrayLike<number>, has: boolean): void {
     this._live("setHas");
@@ -463,14 +555,13 @@ class Tab implements ArrayTable {
     const rs = this._rowsOk(rows, `setHas ${column}`, false);
     this._gate(pass, !col.spec.view, `setHas ${column}`);
     // 「没有」的格里的数永远是 0：关掉 = 清成 0；打开 = 原来是「没有」的就是 0，原来是「有」的不动
-    this._writeCells(col, rs, (_i, buf, r) => { for (let j = 0; j < col.w; j++) buf[j] = has ? col.data[r * col.w + j] : 0; buf[col.w] = has ? 1 : 0; });
+    this._writeCells(col, rs, (_i, buf, r) => { for (let j = 0; j < col.w; j++) buf[j] = has ? col.data[r * col.w + j] : 0; return has ? 1 : 0; });
   }
-  private _writeCells(col: Col, rs: Int32Array, fill: (i: number, buf: Float64Array, r: number) => void): void {
+  /** fill 填好这一格的数、交回「有没有」。 */
+  private _writeCells(col: Col, rs: Int32Array, fill: (i: number, buf: Float64Array, r: number) => number): void {
     if (!rs.length) return;
-    const n = col.w + 1, prev = new Float64Array(rs.length * n), buf = new Float64Array(n);
-    rs.forEach((r, i) => prev.set(rawCell(col, r), i * n));
-    this._a._logPush({ t: "cells", col, rows: rs, prev });
-    rs.forEach((r, i) => { fill(i, buf, r); writeRaw(this._a, col, r, buf, 0); });
+    const buf = new Float64Array(col.w);
+    rs.forEach((r, i) => { const h = fill(i, buf, r); writeRaw(this._a, col, r, buf, 0, h, true); });
   }
   addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void {
     this._live("addColumn");
@@ -497,7 +588,7 @@ class Tab implements ArrayTable {
     for (let i = 0; i < data.length; i++) arr[i] = data[i];
     let h: Uint8Array | null = null;
     if (spec.optional) { h = new Uint8Array(this._cap); if (has) for (let i = 0; i < has.length; i++) h[i] = has[i]; else if (hasDefault) h.fill(1, 0, this._end); }
-    return { spec, w, data: arr, has: h, tab: this };
+    return { spec, w, data: arr, has: h, tab: this, stamps: [null, null, null] };
   }
   /** @internal */ _putCol(name: string, col: Col | undefined, order: string[] | null): void {
     this._a._noteCol(this, name);
