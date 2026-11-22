@@ -103,6 +103,8 @@ commit(commands?: readonly Command[], opts?: { readonly session?: string }): Cha
 
 ### 2.3 试查规矩
 
+> 第七刀之二改了，见 `20261121-knife7b-reopen-one-workorder.md`（1.2：`Step.check()` 拿掉了）。
+
 ```ts
 /** 试查：现在落定会不会被规矩拒。不落定、不铸戳、不改任何东西，openSeq 不变。
  *  交回的就是这时落定会装进 RuleRefusedError.problems 的那一份；空的 = 规矩这一关不拒。 */
@@ -280,6 +282,8 @@ export function checkCommand(make: () => { wp: Workpiece; table: CommandTable },
 
 ### 3.5 重新打开最上面 n 条
 
+> 第七刀之二改了，见 `20261121-knife7b-reopen-one-workorder.md`（1.1：重新打开只收一条，`reopen` 没有 n，第 6 条整条删）。
+
 1. 打得开的条件：没有手势开着；n 是 ≥ 1 的整数；最上面有 n 条可撤销的；里面的命令名字都认识、都是 `exact`；撤销这 n 条每一条都撤得动。不满足 = 交 `null`，工件、历史和调之前逐样一样（撤到一半撤不动 = 把撤掉的重做回去）。
 2. 打开 = 撤销这 n 条，开一步，把它们的命令照原样、照先后跑上，**每一条命令后面立一个保存点**。这时工件的数据和打开之前一样（戳和时刻除外：开着的这一步还没铸）。`reopened` = 原来那 n 条各自的命令；`session` = 最上面那一条的记号。
 3. 取消、被打断时的取消、`beforeSave` 里的取消 = 取消这一步，再把那 n 条重做回来。数据、每个 asset 的戳、`history` 逐条（命令、戳、时刻、记号）都和打开之前一样；重做那一头原来有的也还在。
@@ -297,6 +301,8 @@ export function checkCommand(make: () => { wp: Workpiece; table: CommandTable },
 `replay(entries)`：有手势开着 = 抛。先查每个名字都认识、都是 `exact`，有不认识的 / `none` 的 = 动手之前抛。然后一条历史一步：照先后跑、落定（命令清单 = 那一条的）。中间哪一条抛了或者被拒：那一步取消，前面已经落成的留着，错里说清是第几条。
 
 ### 3.7 乱用的时候（各有写明的结果，在调用的地方响）
+
+> 第七刀之二改了，见 `20261121-knife7b-reopen-one-workorder.md`（「重新打开时最上面那几条」现在只有一条；`reopen` 传数字进来 = 小表不合法、抛）。
 
 | 乱用 | 写明的结果 |
 |---|---|
