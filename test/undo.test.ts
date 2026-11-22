@@ -226,11 +226,11 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
 describe("lib/undo 合同测试：两个组件挂在同一份工件里（第四小段）", () => {
   for (const seed of [61, 62, 63, 64]) it(`种子 ${seed}：JSON + 稠密数组 + 会抛的计数组件随机走 1200 下`, () => {
     const r = walk([jsonSubject("j", { setIn: true }), arraysSubject("a"), counterSubject("n")], seed, 1200);
-    assert(r.flipErrors > 0, JSON.stringify(r));
+    assert(r.flipErrors > 0 && (r.moves.commitFail ?? 0) > 0, JSON.stringify(r));
   });
   it("小额度下三个组件一起走：驱逐过、dispose 对得上", () => {
     let ev = 0;
-    for (const seed of [71, 72]) ev += walk([arraysSubject("a"), jsonSubject("j", { setIn: true }), counterSubject("n")], seed, 1200, { quotaBytes: 4000 }).evicted;
+    for (const seed of [71, 72]) ev += walk([arraysSubject("a"), jsonSubject("j", { setIn: true }), counterSubject("n")], seed, 1200, { quotaBytes: 2000 }).evicted;
     assert(ev > 10, `只驱逐了 ${ev} 条`);
   });
 });

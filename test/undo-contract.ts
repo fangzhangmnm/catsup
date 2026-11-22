@@ -27,6 +27,8 @@ export interface Subject<H = unknown> {
   liveRecords?(h: H): number;
   /** 塞一个会抛的：true = 下一次 swap 抛。 */
   arm?(h: H, on: boolean): void;
+  /** 塞一个会抛的：下一次 seal 抛（只抛一次）。 */
+  armSeal?(h: H): void;
 }
 
 export function rng(seed: number): () => number {
@@ -202,6 +204,22 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
       const diffs = subjects.map((x, i) => x.diff(stepStart![i], now[i]));
       const changed = diffs.some((d) => d), content = diffs.some((d) => d?.content);
       const meta = { n };
+      const bomb = rnd() < 0.15 ? subjects.findIndex((x) => x.armSeal) : -1;
+      if (bomb >= 0) {
+        // 落定到一半有组件抛：整步取消、历史不动、每个组件回到这一步开头、活着的记录对得上
+        at = `#${n} commit（seal 抛）`; moves.commitFail = (moves.commitFail ?? 0) + 1;
+        subjects[bomb].armSeal!(hs[bomb]);
+        let err: unknown = null;
+        try { step.commit(meta); } catch (e) { err = e; }
+        must(err instanceof U.CommitError && err.who === subjects[bomb].name, () => `${at}: 抛的不是那个组件的 CommitError：${String(err)}`);
+        must(step.state === "closed" && wp.open === null, () => `${at}: 抛了之后一步没关`);
+        restoreAll(stepStart!); checkNow();
+        published((err as U.CommitError).changes, "cancel");
+        must(wp.history.entries().length === len0 && wp.history.position === pos0, () => `${at}: 落定失败却动了历史`);
+        step = null; stepStart = null; marks = [];
+        checkHistory();
+        continue;
+      }
       const c = step.commit(meta);
       must(step.state === "closed" && wp.open === null, () => `${at}: 落定之后一步没关`);
       published(c, "commit");
@@ -246,11 +264,12 @@ export function counterSubject(name: string): Subject<{ c: Counter; shadow: numb
     norm: (r) => { const x = r as { content: boolean; from: number; to: number }; return { content: x.content, key: `${x.from}→${x.to}` }; },
     liveRecords: (h) => h.c.live.size,
     arm: (h, on) => { h.c.armed = on; },
+    armSeal: (h) => { h.c.sealBomb = true; },
   };
 }
 interface CRec { readonly id: number; readonly other: number }
 export class Counter implements U.WorkpieceComponent<CRec> {
-  readonly name: string; value = 0; armed = false;
+  readonly name: string; value = 0; armed = false; sealBomb = false;
   readonly live = new Set<CRec>();
   private readonly _wp: U.Workpiece;
   private _start = 0; private _marks: number[] = []; private _pub: number | null = null; private _n = 0; private _open = false;
@@ -265,6 +284,7 @@ export class Counter implements U.WorkpieceComponent<CRec> {
   mark(): void { if (!this._open) { this._open = true; this._start = this.value; } this._marks.push(this.value); }
   rewindTo(k: number): void { if (!this._open) return; this._set(k === 0 ? this._start : this._marks[k - 1]); this._marks.length = k; }
   seal(): { rec: CRec; content: boolean } | null {
+    if (this.sealBomb) { this.sealBomb = false; throw new Error(`counter ${this.name}: seal bomb`); }
     const was = this._open ? this._start : this.value;
     this._open = false; this._marks = [];
     if (was === this.value) return null;

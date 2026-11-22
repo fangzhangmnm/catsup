@@ -38,6 +38,13 @@ export class FlipError extends Error {
   constructor(dir: "undo" | "redo", who: string, cause: unknown) { super(`${dir}: ${who} failed to swap; nothing changed`, { cause }); this.name = "FlipError"; }
 }
 
+/** 落定时有组件在 seal / bytes 里抛了：整步取消（封了的对调回去、没封的回到开头），历史不动。who = 那个组件，cause = 它抛的，changes = 取消时发布的那一份。 */
+export class CommitError extends Error {
+  readonly who: string;
+  readonly changes: Changes;
+  constructor(who: string, cause: unknown, changes: Changes) { super(`commit: ${who} failed; the step was cancelled, history unchanged`, { cause }); this.name = "CommitError"; this.who = who; this.changes = changes; }
+}
+
 const PASS_KEY = Symbol("pass");
 /** 一步的通行证。只有核心造得出来；只在它那一步开着时有用。 */
 export class WritePass {
@@ -163,16 +170,33 @@ export class Step {
   /** 落定：封成一条历史、发布、关掉。没有组件真变了 = 不进历史。meta 原样记在那一条上。 */
   commit(meta?: unknown): Changes {
     this._live("commit");
+    const cs = this._wp._members();
     const recs: Rec[] = [];
-    let content = false;
-    for (const c of this._wp._members()) {
-      const s = c.seal();
+    let content = false, bytes = 0, sealed = 0;
+    let fail: { who: string; cause: unknown } | null = null;
+    // 要么全做完，要么整步取消：先把每个组件封好、量好，都成了才进历史
+    for (; sealed < cs.length; sealed++) {
+      const c = cs[sealed];
+      let s: ReturnType<WorkpieceComponent["seal"]>;
+      try { s = c.seal(); } catch (e) { fail = { who: c.name, cause: e }; break; }
       if (s) { recs.push({ c, rec: s.rec }); if (s.content) content = true; }
+    }
+    if (!fail) for (const r of recs) {
+      let b: number;
+      try { b = r.c.bytes(r.rec); } catch (e) { fail = { who: r.c.name, cause: e }; break; }
+      if (!(b >= 0) || !Number.isFinite(b)) { fail = { who: r.c.name, cause: new Error(`${r.c.name}: bytes() gave ${b}`) }; break; }
+      bytes += b;
     }
     this._marks = 0;
     this._state = "closed";
     this._wp._close(this);
-    if (recs.length) this._wp.history._push(meta, content, recs);
+    if (fail) {
+      // 封了的对调回去（交回的那一条 dispose 掉）；没封的（连抛的那个）回到开头
+      for (let i = recs.length - 1; i >= 0; i--) { const r = recs[i]; r.c.dispose(r.c.swap(r.rec)); }
+      for (let i = sealed; i < cs.length; i++) { const c = cs[i]; c.rewindTo(0); const s = c.seal(); if (s) c.dispose(s.rec); }
+      throw new CommitError(fail.who, fail.cause, this._wp._publish("cancel"));
+    }
+    if (recs.length) this._wp.history._push(meta, content, recs, bytes);
     return this._wp._publish("commit");
   }
   /** 取消：回到开头、发布、关掉。 */
@@ -205,10 +229,8 @@ export class History {
   constructor(wp: Workpiece, quota: number) { this._wp = wp; this._quota = quota; }
 
   /** @internal 新的一条落定：游标上面等着重做的丢掉，再按额度挤。 */
-  _push(meta: unknown, content: boolean, recs: Rec[]): void {
+  _push(meta: unknown, content: boolean, recs: Rec[], bytes: number): void {
     for (const it of this._items.splice(this._cursor)) this._drop(it);
-    let bytes = 0;
-    for (const r of recs) { const b = r.c.bytes(r.rec); if (!(b >= 0) || !Number.isFinite(b)) throw new Error(`${r.c.name}: bytes() gave ${b}`); bytes += b; }
     const pub: Entry = Object.freeze({ id: this._nextId++, meta, content });
     this._items.push({ pub, recs, bytes });
     this._usage += bytes;

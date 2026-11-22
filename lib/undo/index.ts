@@ -2,7 +2,7 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。
 // 这个库自己做一步和历史，一句都不借别的库：不认识身份、类型、戳、引用、部件、三维、画、文件。
 // 组件的合同 = WorkpieceComponent（core.ts）；两个组件 = JsonStore（json.ts）、Arrays（arrays.ts）。测试只经这里。
-export { Workpiece, Step, History, WritePass, RefusedError, FlipError } from "./core.ts";
+export { Workpiece, Step, History, WritePass, RefusedError, FlipError, CommitError } from "./core.ts";
 export type { WorkpieceComponent, Entry, Changes } from "./core.ts";
 export { JsonStore, sameJson } from "./json.ts";
 export type { Json, JsonChange, JsonChanges } from "./json.ts";
