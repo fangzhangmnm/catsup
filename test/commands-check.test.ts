@@ -1,8 +1,11 @@
-// test/commands-check.test.ts —— 第七刀第五段：命令的体检、随机三百步（施工单第四节第 30、31 条、3.8）。created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第七刀）
+// test/commands-check.test.ts —— 第七刀第五段：命令的体检、随机三百步（施工单第四节第 30、31 条、3.8）；第六段：对着假引擎、两个例子（第 32、33 条）。created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第七刀）
 import { describe, it, eq, assert } from "./runner.mjs";
 import { CommandMisuseError, Gestures, HELD, HOVER, MICRO, PANEL, checkCommand, type Call, type Gesture } from "../lib/commands/index.ts";
 import { encode, freeze, type Guid, type Workpiece } from "../lib/workpiece/index.ts";
-import { G, MAT, P, bench, examples, freshWp } from "./commands-examples.ts";
+import { G, MAT, MESH, P, ROOT, bench, examples, freshWp, hist, posOf } from "./commands-examples.ts";
+import { WorkpieceSceneSource } from "../src/workpiece-view/scene-source.ts";
+import { SourceMirror } from "../src/workpiece-view/mirror.ts";
+import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 
 const make = () => ({ wp: freshWp(), table: examples() });
 const OTHER: Call = { name: "moveTo", args: { guid: P(1), to: [5, 5, 5] } };
@@ -53,7 +56,7 @@ function applied(wp: Workpiece): (readonly Call[])[] {
   return out.reverse();
 }
 
-async function walk(seed: number, steps: number): Promise<{ checks: number; kinds: Record<string, number> }> {
+async function walk(seed: number, steps: number, after?: (wp: Workpiece, i: number, act: string) => void): Promise<{ checks: number; kinds: Record<string, number> }> {
   const r = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
   const wp = freshWp(), g = new Gestures(wp, examples());
   let c = 0; const placed: Guid[] = [P(1)], added: Guid[] = [];
@@ -97,6 +100,7 @@ async function walk(seed: number, steps: number): Promise<{ checks: number; kind
       }
     } catch (e) { if (e instanceof CommandMisuseError) throw new Error(`seed ${seed} step ${i} ${act}: ${e.message}`); }
     if (x?.closed) x = null;
+    after?.(wp, i, act);
     if (g.open) continue;
     const B = freshWp(), gb = new Gestures(B, examples());
     gb.replay(applied(wp));
@@ -113,5 +117,91 @@ describe("第七刀第五段：随机三百步（第 31 条）", () => {
     const { checks, kinds } = await walk(seed, 300);
     assert(checks >= 100, `只比了 ${checks} 次`);
     for (const k of ["do", "begin", "reopen", "run", "mark", "backTo", "preview", "commit", "cancel", "undoKey", "redoKey"]) assert((kinds[k] ?? 0) > 0, `${k} 一次都没走到`);
+  });
+});
+
+// —— 第六段：对着假引擎（第 32 条）、两个例子（第 33 条）——
+
+const bytesOf = (a: ArrayBufferView): string => Array.from(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).join(".");
+function geoKey(g: PoolGeometry | null): string {
+  if (!g) return "null";
+  const part = (x: PoolGeometry["tris"]) => `${x.count}|` + Object.keys(x.attributes).sort().map((k) => `${k}:${x.attributes[k].size}:${bytesOf(x.attributes[k].array)}`).join("|");
+  return `${part(g.tris)}#${g.groups.map((x) => `${x.slot},${x.start},${x.count}`).join(";")}#${part(g.lines)}`;
+}
+function dump(m: SourceMirror): string {
+  const keys = [...new Set([...m.geometry.keys(), ...m.placements.keys()])].sort();
+  return keys.map((k) => `${k} ${m.geometry.has(k) ? geoKey(m.geometry.get(k)!) : "-"} ${m.placements.has(k) ? bytesOf(m.placements.get(k)!) : "-"}`).join("\n");
+}
+
+describe("第七刀第六段：对着假引擎（第 32 条）", () => {
+  for (const seed of [7, 2026, 1121]) it(`种子 ${seed}：每个动作之后跟上的那份 = 丢了重拿的那份`, async () => {
+    let src: WorkpieceSceneSource | null = null, A: SourceMirror | null = null, n = 0, moved = 0;
+    let last = "";
+    await walk(seed, 300, (wp, i, act) => {
+      if (!src) { src = new WorkpieceSceneSource(wp, ROOT); A = new SourceMirror(); }
+      A!.sync(src!);
+      const B = new SourceMirror(); B.sync(src!);
+      const a = dump(A!), b = dump(B);
+      if (a !== b) throw new Error(`seed ${seed} step ${i} (${act}): the mirror that kept up differs from a fresh pull`);
+      if (a !== last) moved++;
+      last = a; n++;
+    });
+    assert(n === 300, `比了 ${n} 次`); assert(moved >= 20, `假引擎只变了 ${moved} 次`);
+  });
+});
+
+describe("第七刀第六段：两个例子照着走一遍（第 33 条）", () => {
+  const table = () => {
+    const t = examples();
+    t.define("grow", { run: (_wp, s, a) => Array.from(s.addRows(MESH, "point", (a as { count: number }).count)) });
+    t.define("lift", { run: (_wp, s, a) => { const x = a as { rows: number[]; z: number }; s.setCells(MESH, "point", "position", x.rows, x.rows.flatMap((r) => [r, 1, x.z])); } });
+    return t;
+  };
+  it("挤出再拉高：点一下 = 历史一条、两条命令；中途右键 = 退回第一个保存点再落定 = 一条命令；Esc = 什么都没有", async () => {
+    for (const how of ["click", "right", "esc"] as const) {
+      const wp = freshWp(), g = new Gestures(wp, table()), h0 = wp.history.length, b0 = await noStamps(wp);
+      const x = g.begin({ label: "挤出" });
+      const rows = x.run({ name: "grow", args: { count: 4 } }) as number[]; x.mark();
+      for (const z of [0.1, 0.5, 0.25, 0.7]) x.preview({ name: "lift", args: { rows, z } });
+      if (how === "click") { eq(x.commit(), "committed"); eq(wp.history.length, h0 + 1); eq(JSON.stringify(wp.peekUndo()!.commands.map((c) => c.name)), `["grow","lift"]`); }
+      else if (how === "right") { x.backTo(1); eq(x.commit(), "committed"); eq(wp.history.length, h0 + 1); eq(JSON.stringify(wp.peekUndo()!.commands.map((c) => c.name)), `["grow"]`); }
+      else { x.cancel(); eq(wp.history.length, h0); eq(await noStamps(wp), b0); }
+      if (how !== "esc") {
+        // 和直接做一次比
+        const B = freshWp(), gb = new Gestures(B, table());
+        gb.replay([wp.peekUndo()!.commands]);
+        eq(await noStamps(wp), await noStamps(B), how);
+      }
+    }
+  });
+  it("刀连切三刀：悬着 = HOVER 每帧预演，下点 = 落定带同一个记号；第三刀悬着时按撤销 = 悬着的取消、再退一刀；收刀之后 reopen(3) 改第一刀", async () => {
+    const wp = freshWp(), g = new Gestures(wp, table());
+    const knife = (k: number, xs: number[], down: boolean) => {
+      const x = g.begin({ label: `刀 ${k}`, policy: HOVER, session: "knife" });
+      for (const v of xs) x.preview({ name: "place", args: { guid: P(20 + k), x: v } });
+      if (down) eq(x.commit(), "committed");
+      return x;
+    };
+    knife(1, [1, 2, 3], true); knife(2, [4, 5], true);
+    const h = knife(3, [6, 7], false);
+    eq(JSON.stringify(g.undo()), `{"closed":"cancel","undone":true}`); assert(h.closed);
+    eq(JSON.stringify(g.topSession()), `{"session":"knife","count":1}`, "只剩第一刀");
+    eq(wp.parts.rowOf(ROOT, P(22)), undefined, "第二刀退掉了"); eq(wp.parts.rowOf(ROOT, P(23)), undefined, "第三刀没留下");
+    knife(2, [5], true); knife(3, [7], true);
+    eq(JSON.stringify(g.topSession()), `{"session":"knife","count":3}`);
+    const ts = g.topSession()!;
+    const y = g.reopen(ts.count)!; eq(y.session, "knife");
+    y.backTo(0);
+    y.run({ name: "place", args: { guid: P(21), x: 9 } }); y.mark();
+    y.run({ name: "place", args: { guid: P(22), x: 5 } }); y.mark();
+    y.run({ name: "place", args: { guid: P(23), x: 7 } });
+    eq(y.commit(), "committed");
+    eq(posOf(wp, P(21)).join(","), "9,0,0"); eq(JSON.stringify(g.topSession()), `{"session":"knife","count":3}`);
+    // 和从头用新落点切三刀比
+    const B = freshWp(), gb = new Gestures(B, table());
+    for (const [k, v] of [[1, 9], [2, 5], [3, 7]]) gb.do({ name: "place", args: { guid: P(20 + k), x: v } }, { session: "knife" });
+    eq(await noStamps(wp), await noStamps(B));
+    eq(JSON.stringify(wp.history.slice(-3).map((e) => [e.commands, e.session])), JSON.stringify(B.history.slice(-3).map((e) => [e.commands, e.session])));
+    void hist;
   });
 });
