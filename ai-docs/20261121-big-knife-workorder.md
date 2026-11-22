@@ -1,4 +1,4 @@
-# 大刀的施工单（第零刀、第一刀、第二刀）
+# 大刀的施工单（第零刀到第三刀）
 
 > created 2026-11-21 by Claude Fable 5.2（Catsup统筹）· as-of 分支 foundation-1 提交 61e68ccf（只在本机）
 > user 11-21 夜：「开始做，第零刀20min，做完直接进第一刀，30min，然后停」。
@@ -509,6 +509,266 @@ user 定的：过不了合同测试的那一条停下来报，不改合同去迁
 2. `Blobs`、`RawBytes`、测试里的小 blob，过合同测试。
 3. `Painting` 摊开着的那一半（`begin`、合同的几个口、作废、后门、门），过合同测试。
 4. 字节那一半（真的 ora、`toBytes`、折回摊开、`release`）；混着走；守卫和户口；`npm test`。
+
+## 第三刀：手势和命令表（上限 45 分钟；到 67 分钟还没完，停下来报）
+
+> written 2026-11-22 01:41 by Claude Fable 5.2（Catsup统筹）· user 11-22：「第三刀 45分钟，开始做」「认识存盘和按键的那张小表，第三刀搬出来单独住。 同意」。
+> 统筹重读过：`lib/undo/` 的 core / json / index 全文、arrays 的公开面；老的 `lib/commands/index.ts` 全文；老的四个手势测试的标题和例子命令（`test/commands-*.ts`）；手势的设计（`ai-docs/20261121-undo-system-gestures-design.md`）和第二稿。blobs 和画的包装是上一刀读的，这一次没重读。说法没跑过，对不上以代码为准。
+
+**到点怎么停**：从你开始算 45 分钟。到点停在最近一个绿的提交上，没做完的写进施工记录。五小段，每段一个绿的提交。不许为了赶完跳过测试。
+
+**这一刀造什么**
+
+- `lib/undo/core.ts` 加一个口：落定之前的门。
+- `lib/undo/gestures.ts`（新，只 import `core.ts`、`json.ts`）：命令表、手势。
+- `lib/undo/check.ts`（新，只 import 自己目录里的）：命令的体检。
+- `lib/gesture-policy/index.ts`（新文件夹，只 import `lib/undo/index.ts`）：认识存盘和按键的那张小表。
+- 老的 `lib/commands`、`lib/workpiece`、`lib/undo-tables` 和它们的测试：不改、不删、不 import。它们第六刀一起删。老的手势库只当「行为照它」的参照来读。
+
+**开头顺手一件**：登记册（`ai-docs/20261121-translation-registry.md`）里户口第 5 处的去向，把「去向等统筹定」改成「长期留着（设计里定的唯一一处 import 画画内核的地方）」。
+
+**和老的手势库不一样的五处（统筹定的，照这里做）**
+
+1. 命令拿到的不再是「读的面 + 一步」，是 **`w` + 通行证**。`w` 是什么由造手势的人定（第四刀定成三维的工件给命令的那一面；这一刀的测试自己定一个）。通行证上没有落定、取消、记号，所以老的那层「探子」（Proxy）不要了。
+2. 命令上「重放不出来」的标记（`replay: "none"`）**拿掉**。命令一律是照参数重跑得到一模一样的。重放不出来的只有一种东西：**直接写的手势**（设计里的「一路真改」）。一个手势要么全走命令，要么直接写，不混。
+3. 小表不在撤销库里。手势不带小表；哪个手势用哪张小表由 `lib/gesture-policy` 自己记。
+4. 命令的体检里「一样」由造的人给一个串来比（撤销库不认识字节怎么编）。
+5. 老的那一样叫「工作台」的数据，新的线里没有，例子命令不用它（看法用一个 `view` 的 `JsonStore`）。
+
+### 1. 核心：落定之前的门
+
+```ts
+export class Workpiece {
+  /** 落定之前的门（规矩以后装在这里）。Step.commit 在封任何组件之前叫它，交「这一步开头到现在变了什么」。
+   *  它抛 = 不让落定：这一步照旧开着，什么都没动（记号也在），它抛的原样抛出去。
+   *  这一步什么都没变（清单是空的）= 不叫。没装（null）= 不问，也不为它算清单。 */
+  commitGate: ((changes: Changes) => void) | null = null;
+}
+```
+
+- 和 `gate` 是两道门：`gate` 在写的那一下问（只问内容），`commitGate` 在落定的那一下问（内容、看法都交给它，它自己看 `changes.content`）。
+- 取消、撤销、重做不问它。
+
+### 2. 命令表
+
+```ts
+// lib/undo/gestures.ts
+export interface Call { readonly name: string; readonly args?: Json }
+
+export interface CommandDef<W> {
+  /** 照参数写。结果只看两样：进来时的样子、参数。返回值原样交回给调的人，手势不存。 */
+  run(w: W, pass: WritePass, args: Json | undefined): unknown;
+}
+export class CommandTable<W> {
+  define(name: string, def: CommandDef<W>): void;   // 名字空、同名第二次、没有 run = 抛
+  get(name: string): CommandDef<W> | undefined;
+  names(): readonly string[];                        // 照定义的先后
+}
+```
+
+命令表 = 「名字 → 一段能重跑的写法」的登记表（一个函数）。表可以好几份工件共用，所以工件是跑的时候交进来的（`w`）。
+
+### 3. 手势
+
+```ts
+/** 手势落定时记在那一条历史上的（Entry.meta）。冻住的。 */
+export interface GestureMeta {
+  readonly label: string;
+  readonly calls: readonly Call[];   // 直接写的手势 = 空
+  readonly direct: boolean;
+  readonly session?: string;
+}
+/** 这一条历史是不是手势落定的。不是（核心直接落定的、别人手写一个长得一样的）= null。 */
+export function gestureMeta(e: Entry | undefined): GestureMeta | null;
+
+/** 命令越权，或者重新打开时照记下的参数重跑抛了。 */
+export class CommandMisuseError extends Error {}
+
+export interface Gesture {
+  readonly label: string;
+  readonly session: string | undefined;
+  readonly direct: boolean;
+  readonly closed: boolean;
+  /** 还算数的命令，照跑的先后。 */
+  readonly calls: readonly Call[];
+  readonly marks: number;
+  /** 重新打开的手势：原来那一条的命令。不是重新打开的 = null。 */
+  readonly reopened: readonly Call[] | null;
+
+  run(call: Call): unknown;
+  preview(call: Call): unknown;
+  mark(): number;
+  backTo(k: number): void;
+  /** 只有直接写的手势拿得到：这一步的通行证。别的手势读它 = 抛。 */
+  readonly pass: WritePass;
+  /** 这一步开头到现在变了什么（核心的 Step.changed）。 */
+  changed(): Changes;
+  /** 发布一帧（核心的 Step.flush）。 */
+  flush(): Changes;
+  commit(): "committed" | "nothing" | "restored";
+  cancel(): void;
+}
+
+export class Gestures<W> {
+  constructor(wp: Workpiece, table: CommandTable<W>, w: W);
+  readonly workpiece: Workpiece;
+  readonly open: Gesture | null;
+  begin(opts: { readonly label: string; readonly session?: string; readonly direct?: boolean }): Gesture;
+  /** 开一个手势（label = 命令的名字）、跑这一条、落定，交回命令的返回值。抛了 = 什么都没变。 */
+  do(call: Call, opts?: { readonly session?: string }): unknown;
+  reopen(): Gesture | null;                                   // 第 4 节
+  topSession(): { readonly session: string; readonly count: number } | null;
+  replay(entries: readonly (readonly Call[])[]): void;
+}
+```
+
+**不变量**（走命令的手势）：任何时候，所有组件的样子 = 手势开头时的样子，依次跑过 `calls` 里的每一条。
+
+**进门**（`run`、`preview`、`do`、`replay` 共用）：名字在表里；参数是 JSON（`undefined` 可以）。不是 = 抛，什么都没动。手势记下的是自己冻住的一份，调的人之后改手上那份不影响。
+
+**五个动作**
+
+| 动作 | 做什么 | 出错 |
+|---|---|---|
+| `run(call)` | 进门、跑、记进 `calls`，交回返回值 | 命令抛了 = 原来的错往外抛；组件的样子、`calls`、`marks` 和调之前一样；手势照旧开着 |
+| `preview(call)` | = 回到最近的记号（那之后跑过的从 `calls` 里去掉），再 `run(call)` | 命令抛了 = 原来的错；样子和 `calls` 回到这一次 `preview` 之前 |
+| `mark()` | 立一个记号，交回第几个 | 有组件不让立 = 核心抛的原样抛，什么都没动 |
+| `backTo(k)` | 回到第 k 个记号（0 = 开头）；那之后跑过的从 `calls` 里去掉 | k 不对 = 抛，什么都没动 |
+| `cancel()` | 回到开头，关掉 | |
+
+**落定**
+
+- 走命令的手势、一条命令都没有 = 取消，交 `"nothing"`。
+- 别的 = 核心落定，meta = `GestureMeta`。核心没进历史（没有组件真变了）= `"nothing"`；进了 = `"committed"`。
+- 落定抛了，看这一步：还开着（落定的门不让）= 手势照旧开着、样子没变，原样抛；关了（`CommitError`、`ListenerError`）= 手势关掉，原样抛。
+
+**直接写的手势**（`direct: true`；设计里的「一路真改」）
+
+- `pass` 拿得到，工具拿它直接写组件（画就是 `painting.begin(pass, …)`）。`run`、`preview` = 抛。
+- `mark`、`backTo`、`changed`、`flush`、`cancel` 照旧。没有上面那条不变量。
+- `commit()` 一律走核心落定（`calls` 空、`direct` true）；没有组件真变了 = `"nothing"`。
+- 落定的那一条：`reopen` 打不开；`replay` 放不出来。
+
+**越权**：命令跑完之后，这一步关了，或者记号的个数变了 = 越权。这一步还开着就取消，手势关掉，抛 `CommandMisuseError`。
+
+- 命令里叫撤销重做：核心自己抛（一步开着），照「命令抛了」走，不算越权。
+- 防不住的一种，记一笔、不做：命令经 `w` 拿到核心的那一步、回到某个记号（个数没变）。这归给 `w` 的人——`w` 不许把核心的工件漏给命令（第四刀的事）。
+
+**别的**
+
+- 已经有手势开着（或者核心有一步开着）再 `begin`、`do`、`replay` = 抛，什么都没动。关了的手势上再调任何一个 = 抛。
+- `label` 是非空的串；`session` 给了就是非空的串。不是 = 抛。
+- 手势开着时历史作废：手势照旧开着（核心定过）。
+- 手势手上的东西不跟着帧数涨：预演一千帧之后，`calls` 的条数和 `marks` 和预演一帧一样。
+- 「命令抛了之后和调之前一样」怎么做到归你。提醒一处：老的做法是回到最近的记号、把那之后的重跑一遍；核心现在自己有记号。
+
+### 4. 重新打开、会话记号、重放
+
+**`reopen()`**：把最上面那一条历史重新变成开着的手势（马后炮）。
+
+- 打不开 = `null`，什么都没动：有手势开着或者核心有一步开着；撤销那一头没有；最上面那一条不是手势落定的、是直接写的、一条命令都没有、里面有表里不认识的名字；门不让撤（`RefusedError`）。
+- 撤的时候对调抛了（`FlipError`）= 原样抛（老的是吞掉交 `null`；现在不吞）。
+- 打开之后：撤销那一头少一条；那一条的命令照记下的参数依次重跑，每跑完一条立一个记号（所以 `backTo(i)` = 回到第 i 条刚跑完）；`reopened` = 原来的命令；`label`、`session` = 原来的。
+- 重跑抛了 = 这一步取消、原来那一条重做回来、抛 `CommandMisuseError`。
+
+**重新打开的手势怎么收**
+
+| 收法 | 结果 |
+|---|---|
+| 落定时 `calls` 和原来的一样（名字一样、参数 `sameJson`） | 取消，原来那一条重做回来，交 `"restored"`。历史和打开之前逐样一样（那一条的 `id` 也没变） |
+| 落定时一条命令都没有 | 取消，交 `"nothing"`。原来那一条留在重做那一头 |
+| 别的落定 | 照平常落定，`session` 用原来的。落定没成、这一步关了（`CommitError`）= 原来那一条重做回来，再抛 |
+| 取消 | 取消这一步，原来那一条重做回来 |
+
+- 「原来那一条重做回来」的前提：它还在重做那一头的最前面（按 `id` 认）。不在了（手势开着时历史作废了、额度调小把它挤掉了）= 没有可重做回来的：取消就只是取消；「和原来一样」不再交 `"restored"`，照平常落定。
+
+**`topSession()`**：最上面那一条带会话记号 = 交记号和「从最上面往下连着几条是同一个记号」；不带 = `null`。
+
+**`replay(entries)`**：一个 entry 落定成一条历史（`label` 一律是 `"replay"`）。动手之前全部进门，有一处不过 = 抛，什么都没动。中途抛 = 那一条取消，之前的留着；抛的错说清是第几条，`cause` 带原来的。
+
+### 5. 小表（搬出来单独住）
+
+```ts
+// lib/gesture-policy/index.ts —— 只 import lib/undo/index.ts
+export interface GesturePolicy { /* 五格，照老的 lib/commands 原样 */ }
+export const HELD: GesturePolicy, HOVER: GesturePolicy, PANEL: GesturePolicy, MICRO: GesturePolicy;   // 四张，格子里的值照老的原样
+
+export class GesturePolicies<W> {
+  constructor(gestures: Gestures<W>);
+  /** 小表不给 = HELD。小表不合法 = 抛，什么都没动。 */
+  begin(opts: { readonly label: string; readonly session?: string; readonly direct?: boolean; readonly policy?: GesturePolicy }): Gesture;
+  reopen(policy?: GesturePolicy): Gesture | null;
+  /** 不是经这里开的手势 = HELD。 */
+  policyOf(g: Gesture): GesturePolicy;
+  /** 这个手势让空闲时的存盘等过几次。 */
+  deferredOf(g: Gesture): number;
+  undo(): { readonly closed: "cancel" | "commit" | "back" | null; readonly undone: boolean };
+  redo(): { readonly closed: "cancel" | null; readonly redone: boolean };
+  interrupt(): "cancel" | "commit" | "stay" | null;
+  beforeSave(kind: "idle" | "explicit" | "leaving"): "go" | "wait" | "ask";
+}
+```
+
+- **行为不变**：四个口每一格照老的 `lib/commands/index.ts` 第三段，一格不改。只换两处调法：撤销重做叫 `gestures.workpiece.history` 的；老的「规矩拒了、手势还开着」= 现在的「落定抛了、手势还开着」。
+- `lib/undo` 里不出现小表、存盘、按键这些词（守卫，第 7 节）。
+
+### 6. 命令的体检
+
+```ts
+// lib/undo/check.ts
+export function checkCommand<W>(
+  make: () => { readonly gestures: Gestures<W>; readonly look: () => string | Promise<string> },
+  call: Call, other?: Call,
+): Promise<void>;
+```
+
+- `make()` 每次交一份起点一样的新的。`look()` = 这一份现在的样子，一个串；两份一样 = 串相等。样子里算上什么，归造的人。
+- 六条照老的 `checkCommand`，换三处：「一样」= `look` 的串相等；第 3 条里的「改没改过」换成「历史的条数和游标没变」；第 6 条不用哨兵命令（手势开着时直接 `look`）。第 5 条没有例外了（命令都是能重放的）。
+
+### 7. 测试
+
+**例子命令**放一个新的 kit（`test/undo-gestures-kit.ts`，不是 `.test.ts`）：一份工件 = 一个内容的 `JsonStore`、一个 `view` 的 `JsonStore`、一个 `Arrays`（一张表）；`w` = 装着这几个组件的一个对象；老的十二条例子命令照意思重写在这上面（摆、挪到、挪一段、刷一串、改一个值、加一万行、挪几行、加行删行、加一个、删一个、选区、写一半再抛）。老的 `stroke` 那一条换成直接写的手势。
+
+**老的测试逐条对上**：老的四个文件（`commands-gestures`、`commands-policy`、`commands-reopen`、`commands-check`）每一条 `it`，新的里都要有一条对应的。施工记录里给一张表：老的第几条 → 新的哪一条；对不上的写明为什么。统筹已经知道对不上的两处，照这里办：
+
+- 老的第 32 条（对着假引擎）：显示还在老的线上，这一刀不做，第六刀切换时补。
+- 老的越权里「吞掉了也算」：现在命令吞掉核心抛的错 = 什么都没发生，不算越权。
+
+**新的定点**（每条一个测试）
+
+1. 落定的门：它抛 = 这一步照旧开着、样子没变、记号还在、历史没变，抛的是它抛的那个；这一步什么都没变 = 不叫它；不抛 = 照常落定。取消、撤销、重做不叫它。
+2. 落定的门经手势：手势照旧开着、`calls` 没变；小表 `PANEL` 明着存 = `"ask"`、`MICRO` 被打断 = `"stay"`（老的第 22 条）。
+3. 直接写的手势：拿 `pass` 写 JSON 和数组；`mark`、`backTo`；取消无痕；落定的那一条 `direct` true、`calls` 空；`run`、`preview` 抛；走命令的手势读 `pass` 抛；`reopen` 交 `null`；`replay` 不认。
+4. 直接写的手势加画（测试里可以 import `src/paint-blob/painting.ts`，和 `test/undo.test.ts` 一样）：开手势、`painting.begin(pass, …)` 画几下、令牌不封、每一下 `flush()`、`commit()` = 一条历史，撤销回得去；令牌开着时 `cancel()` = 无痕；令牌开着时 `mark()` = 抛、什么都没动。
+5. 命令抛了回得去：前面跑过几条、中间有记号和没有记号两种；抛了之后 `look` 的串、`calls`、`marks` 和调之前一样，接着还能落定。
+6. 越权：命令经 `w` 把这一步落定、取消、立了记号，三种都 = `CommandMisuseError`、手势关了、这一步没留下东西。
+7. 重新打开之后历史作废：取消只是取消；不改就落定 = `"committed"`（不是 `"restored"`）。额度调小把原来那一条挤掉，同样。
+8. 重新打开时门不让撤 = `null`、什么都没动；对调抛了 = `FlipError` 原样抛。
+9. 落定时订阅的人抛了（`ListenerError`）：手势关了、历史多了一条。重新打开的手势改了再落定、订阅的人抛了：不重做回来。
+10. `gestureMeta`：核心直接落定的一条 = `null`；手势落定的 = 冻住的那一份。
+11. 预演一千帧：`calls`、`marks` 和预演一帧一样（老的第 18 条）。
+
+**随机三百步**（老的第 31 条）：随机地 `begin`（走命令的、直接写的）、`run`、`preview`、`mark`、`backTo`、`commit`、`cancel`、`reopen`、撤销、重做、小表的四个口。每一步之后查不变量：这一份的 `look` = 另起一份、把历史里游标之前每一条照它的 `calls` 重放、再把开着的手势的 `calls` 跑一遍之后的 `look`。直接写的那几步，另一份上由走的人照样直接写一遍（走的人知道自己写了什么）。种子至少二十个。
+
+**守卫和户口**
+
+- `test/undo.test.ts` 里那条读文件的守卫：`lib/undo` 的禁词加上 `policy`、`save`、`interrupt`、`idle`、`存盘`、`按键`（大小写都算，注释也算）。
+- 户口守卫（`test/workpiece-view-imports-guard.test.ts`）：`lib/gesture-policy` 进名单；它往外只许指向 `lib/undo/index.ts`。统筹点头了，照加。
+- `lib/undo/index.ts` 出口加：`CommandTable`、`Gestures`、`CommandMisuseError`、`gestureMeta`、`checkCommand`，类型 `Call`、`CommandDef`、`Gesture`、`GestureMeta`。
+
+### 这一刀不做、记着的
+
+- **原始的一步不对外**：核心的 `begin()` 还在 `lib/undo` 的出口上（组件的合同测试和手势自己要用）。「工具只拿手势」是三维的工件那一层的事（第四刀：它只交出手势和读的面，不交出核心的工件）；`src/` 里不许直接叫核心的 `begin()` 的守卫，第六刀切换时加。
+- 老的 `lib/commands` 第六刀删。
+- **第四刀开头别忘（user 11-22：「同意，别忘」）：「成批直接改数组」的口。**
+
+### 五小段的次序
+
+1. 核心的落定的门，和它的定点测试；登记册那一句。
+2. `gestures.ts`：命令表、手势的五个动作、落定、`do`、直接写的手势；例子命令的 kit；老的第 11 到 18 条的对应和新的定点 3 到 6、10、11。
+3. 重新打开、`topSession`、`replay`；老的第 23 到 29 条的对应和新的定点 7 到 9。
+4. `lib/gesture-policy`；老的第 19 到 22 条和第 33 条（两个例子照着走一遍）的对应；新的定点 2。
+5. `check.ts`；随机三百步；守卫、户口、出口；`npm test`；施工记录（含老的逐条对上的那张表）。
 
 ## 施工记录
 
