@@ -7,7 +7,7 @@
 ## 规矩
 
 1. **什么算翻译层**：同时知道两个世界的代码。「新的线」是一个世界；老程序、画画内核的拷贝、老的文件格式库、引擎，各是一个世界。
-2. **新的线是这七个文件夹**：`lib/workpiece`、`lib/undo-tables`、`lib/commands`、`lib/expansion`、`lib/exact-math`、`lib/binary-layout`、`src/workpiece-view`。
+2. **新的线是这八个文件夹**：`lib/workpiece`、`lib/undo-tables`、`lib/undo`、`lib/commands`、`lib/expansion`、`lib/exact-math`、`lib/binary-layout`、`src/workpiece-view`。
 3. **每一处都要有户口**：住哪、两头各是谁、多少行、去向。没有户口的跨世界 import，守卫红。
 4. **新增一处不许自己加**：施工的会话停下来报，统筹转给 user。
 5. **监测指标**：下面那张表的条数和行数。每一刀的报告里带一句「户口有没有变」。
@@ -28,3 +28,4 @@
 - 2026-11-21：建册，五处。
 - 2026-11-21 晚：补第 6 处。建册时统筹漏了它，小弟做守卫时查出来的（第七刀之三）。它不是新写的代码。守卫现在的数：往外 11 条 import，往里 16 个文件。守卫里第 6 处那一组的组名还写着「登记册上还没有」，下一刀顺手改。
 - 2026-11-21 夜：第 5、6 处跟着那两个目录删了（大刀第零刀：`tools/convert-legacy/`、`lib/file-format/`；Claude Opus 5.5，Catsup小弟）。剩四处，全是往外的。守卫现在的数：往外 11 条 import，往里 0 个文件。
+- 2026-11-22：`lib/undo`（大刀第一刀新写的撤销库）进新的线，八个文件夹；守卫名单跟着加（大刀第一刀的账 ⑧；Claude Opus 5.5，Catsup小弟）。它不 import 文件夹外面的任何东西，也没有外面的文件 import 它，所以没有新的一处，表不变。守卫的数不变：往外 11 条 import，往里 0 个文件。

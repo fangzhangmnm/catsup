@@ -207,6 +207,7 @@ describe("lib/undo 第一刀的账", () => {
   it("⑤ 加行不扫整张表：没有洞一行都不看；有洞只看到要填的那几个洞为止", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
     a.loadTable("t", 1000, [{ spec: { name: "x", type: "i32" }, data: new Int32Array(1000) }]);
+    // 写明的例外（统筹 11-22）：「一行都不看」不量时间就只能读表上这个测试用的内部计数，所以这里绕过公开面读 _looked。
     const t = a.table("t")!, looked = () => (t as unknown as { _looked: number })._looked;
     let s = wp.begin(); eq(t.addRows(s.pass, 5).join(","), "1000,1001,1002,1003,1004"); s.commit();
     eq(looked(), 0, "没有洞");

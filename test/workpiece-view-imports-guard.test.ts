@@ -2,14 +2,15 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀第五段：三个文件夹往外的名单）；
 // edited 2026-11-21 by Claude Opus 5.5（Catsup小弟，第七刀之三第一段：扩到整条新的线的七个文件夹、往外往里两个方向，名单按「谁和谁之间」分组，
 //   施工单 ai-docs/20261121-knife7c-registry-guard-workorder.md 1.1）。
-// 七个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
+// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第一刀的账 ⑧：lib/undo 进名单，八个文件夹）。
+// 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
 import { describe, it, eq } from "./runner.mjs";
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { withFileTypes: true }): { name: string; isDirectory(): boolean }[]; readFileSync(p: string, e: "utf8"): string; existsSync(p: string): boolean };
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/workpiece", "lib/undo-tables", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view"];
+const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view"];
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
