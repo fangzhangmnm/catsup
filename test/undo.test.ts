@@ -169,6 +169,19 @@ describe("lib/undo 合同测试：JSON 只换一小块（第二小段）", () =>
 });
 
 describe("lib/undo 第一刀的账", () => {
+  it("③ JSON 的账只随碰过的名字涨：同一个名字一步里写一万次，回到记号照样对", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
+    j.load("a", 0);
+    const s = wp.begin();
+    for (let i = 1; i <= 10000; i++) j.set(s.pass, "a", i);
+    const k = s.mark();
+    for (let i = 0; i < 10000; i++) j.set(s.pass, "a", -i);
+    eq((j as unknown as { _log: unknown[] })._log.length, 2, "两段各记一行");
+    s.rewindTo(k); eq(j.get("a"), 10000);
+    s.rewindTo(0); eq(j.get("a"), 0);
+    j.set(s.pass, "a", 5); s.commit();
+    wp.history.undo(); eq(j.get("a"), 0);
+  });
   it("② 订阅的人抛了：那一下已经做完、不回头；别的订阅的人照样叫到；都叫完之后抛 ListenerError", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     const heard: string[] = [];

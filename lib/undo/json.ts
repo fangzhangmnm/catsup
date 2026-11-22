@@ -1,6 +1,7 @@
 // lib/undo/json.ts —— JSON 组件：按名字一份冻住的值（大刀第一刀第 3 节「JSON」）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。
-// 账怎么记：一步里每一下写记一行「这个名字写之前是什么」（写的日志）；记号 = 日志的长度；回到记号 = 倒着放回去。
+// 账怎么记：两个记号之间，每个名字第一次被写时记一行「这个名字写之前是什么」（写的日志；同一段里再写不记，
+//   所以账只随「碰过的名字 ×（记号数 + 1）」涨、不随写的次数涨）；记号 = 日志的长度；回到记号 = 倒着放回去。
 //   「上一次发布到现在」另记一张：每个名字第一次被动（写、回到记号、对调）之前的值。
 //   两份一样不一样 = 同一个对象，或者逐样比都一样（键的先后也算）。
 // 本文件只 import core.ts。
@@ -57,6 +58,8 @@ export class JsonStore implements WorkpieceComponent<Map<string, Val>> {
   private _log: { key: string; prev: Val }[] = [];
   /** 第 i 个记号立的时候日志有多长。 */
   private _marks: number[] = [];
+  /** 这一段（最后一个记号以来）已经记过的名字。 */
+  private _seg = new Set<string>();
   /** 上一次发布到现在：每个名字第一次被动之前的值。 */
   private _pub = new Map<string, Val>();
 
@@ -96,7 +99,7 @@ export class JsonStore implements WorkpieceComponent<Map<string, Val>> {
 
   private _write(pass: WritePass, key: string, next: Val, what: string): void {
     this._wp.beforeWrite(this, pass, !this._view, what);
-    this._log.push({ key, prev: this._cur.get(key) });
+    if (!this._seg.has(key)) { this._seg.add(key); this._log.push({ key, prev: this._cur.get(key) }); }
     this._put(key, next);
   }
   private _put(key: string, v: Val): void {
@@ -111,17 +114,18 @@ export class JsonStore implements WorkpieceComponent<Map<string, Val>> {
   }
 
   markRefusal(): string | null { return null; }
-  mark(): void { this._marks.push(this._log.length); }
+  mark(): void { this._marks.push(this._log.length); this._seg = new Set(); }
   rewindTo(k: number): void {
     const to = k === 0 ? 0 : this._marks[k - 1];
     if (to === undefined) throw new Error(`json ${this.name}: no mark ${k}`);
     while (this._log.length > to) { const { key, prev } = this._log.pop()!; this._put(key, prev); }
     this._marks.length = k;
+    this._seg = new Set();   // 回到第 k 个记号之后，第 k 段是空的
   }
   seal(): { readonly rec: Map<string, Val>; readonly content: boolean } | null {
     const rec = new Map<string, Val>();
     for (const [key, before] of this._stepBase()) if (!sameJson(before, this._cur.get(key))) rec.set(key, before);
-    this._log = []; this._marks = [];
+    this._log = []; this._marks = []; this._seg = new Set();
     return rec.size ? { rec, content: !this._view } : null;
   }
   swap(rec: Map<string, Val>): Map<string, Val> {
