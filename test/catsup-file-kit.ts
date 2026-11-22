@@ -1,0 +1,107 @@
+// test/catsup-file-kit.ts —— 文件库的测试夹具：手写的样本包、选项、比两张「路径 → 字节」的表（大刀第五刀第 8 节）。不叫 .test.ts。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。
+// 样本照施工单第五刀第 4 节的定义新编：manifest 和每份 JSON 的全文写在这里，几何用字节库的 writeSafetensors 照手写的数造。
+// 不读老样本、不 import 老的那一份。
+import { writeSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
+import { inspect, memoryFiles, type CatsupFile, type FileOptions } from "../lib/catsup-file/index.ts";
+import { commands, gid } from "./asset-workpiece-kit.ts";
+export { gid };
+
+export const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
+export const dec = (b: Uint8Array): string => new TextDecoder().decode(b);
+export const T = (dtype: Tensor["dtype"], shape: number[], xs: number[]): Tensor =>
+  ({ dtype, shape, data: dtype === "F64" ? Float64Array.from(xs) : dtype === "I32" ? Int32Array.from(xs) : Uint8Array.from(xs) });
+export const st = (ts: Record<string, Tensor>, meta: Record<string, string> = {}): Uint8Array => writeSafetensors(new Map(Object.entries(ts)), meta);
+
+/** 选项：戳从 m1、时刻从 n1 起数；命令表借第四刀的例子命令。 */
+export function opts(extra: Partial<FileOptions> = {}): FileOptions {
+  let n = 0;
+  return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: commands(), ...extra } as FileOptions;
+}
+
+export const MANIFEST = '{"contract":7,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
+export function pack(entries: Record<string, Uint8Array | string>): Map<string, Uint8Array> {
+  return new Map(Object.entries(entries).map(([p, v]) => [p, typeof v === "string" ? enc(v) : v]));
+}
+const D = (n: number) => `workpiece/definitions/${gid(n)}/`;
+
+/** 一个盒子：八个点、六张面（四个号一张，index_of pt）、一列二维宽 1 的权重；说明里还有一条不是备注的。 */
+export function boxPack(): Map<string, Uint8Array> {
+  const p = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
+  const f = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7];
+  return pack({
+    "manifest.json": MANIFEST,
+    [D(1) + "properties.json"]: `{ "_etag": "e-box", "_timestamp": "2026-11-22T10:00:00Z", "name": "box", "size": [1, 1, 1] }`,
+    [D(1) + "geometry.safetensors"]: st({
+      "pt.p": T("F64", [8, 3], p), "pt.w": T("F64", [8, 1], [1, 1, 1, 1, 0.5, 0.5, 0.5, 0.5]),
+      "fc.v": T("I32", [6, 4], f),
+    }, { "fc.v": '{"index_of":"pt"}', about: "a unit box" }),
+  });
+}
+
+/** 一张带洞的面：外圈四个点、洞四个点；环上的点（lp，index_of pt）、每个环从哪起（rg，index_of lp）；面的「洞是第几个环」是 optional 的列（index_of rg）。 */
+export function holePack(): Map<string, Uint8Array> {
+  return pack({
+    "manifest.json": MANIFEST,
+    [D(2) + "properties.json"]: `{ "_etag": "e-hole", "_timestamp": "2026-11-22T10:01:00Z", "name": "face with a hole" }`,
+    [D(2) + "geometry.safetensors"]: st({
+      "pt.p": T("F64", [8, 2], [0, 0, 4, 0, 4, 4, 0, 4, 1, 1, 1, 3, 3, 3, 3, 1]),
+      "lp.v": T("I32", [8], [0, 1, 2, 3, 4, 5, 6, 7]),
+      "rg.start": T("I32", [2], [0, 4]),
+      "fc.hole": T("I32", [1], [1]), "fc.hole.has": T("BOOL", [1], [1]),
+      "fc.smooth": T("BOOL", [1], [0]),
+    }, { "lp.v": '{"index_of":"pt"}', "rg.start": '{"index_of":"lp"}', "fc.hole": '{"index_of":"rg"}' }),
+  });
+}
+
+/** 摆着两个东西的房子：房子的 parts 指着两个定义；一个层、一个原点。房子那份 JSON 放不进一行。 */
+export function housePack(): Map<string, Uint8Array> {
+  const part = (n: number, x: number) => `    { "definition": { "ref": "${gid(n)}" }, "layer": { "ref": "${gid(7)}" }, "at": [${x}, 0, 0] }`;
+  return pack({
+    "manifest.json": MANIFEST,
+    [D(3) + "properties.json"]: `{\n  "_etag": "e-house",\n  "_timestamp": "2026-11-22T10:02:00Z",\n  "name": "house",\n  "parts": [\n${part(4, 0)},\n${part(5, 2.5)}\n  ]\n}`,
+    [D(4) + "properties.json"]: `{ "_etag": "e-door", "_timestamp": "2026-11-22T10:02:00Z", "name": "door" }`,
+    [D(5) + "properties.json"]: `{ "_etag": "e-win", "_timestamp": "2026-11-22T10:02:00Z", "name": "window", "_note": "an underscore key is a plain property" }`,
+    [`workpiece/layers/${gid(7)}/layer.json`]: `{ "_etag": "e-layer", "_timestamp": "2026-11-22T10:02:00Z", "name": "walls", "visible": true }`,
+    [`workpiece/origins/${gid(8)}/origin.json`]: `{ "_etag": "e-origin", "_timestamp": "2026-11-22T10:02:00Z", "of": { "ref": "${gid(3)}" } }`,
+  });
+}
+
+export const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82);
+/** 带一张 PNG 贴图的材质：材质指着贴图；贴图那份 JSON 没有戳（读进来 = null）。 */
+export function materialPack(): Map<string, Uint8Array> {
+  return pack({
+    "manifest.json": MANIFEST,
+    // 一行放不下（165 个码元 > 160）：一项一行，里层的 color 放得下就一行
+    [`workpiece/materials/${gid(10)}/material.json`]: `{\n  "_etag": "e-mat",\n  "_timestamp": "2026-11-22T10:03:00Z",\n  "name": "brick",\n  "color": { "texture": { "ref": "${gid(11)}" } },\n  "size_m": 0.25\n}`,
+    [`workpiece/textures/${gid(11)}/texture.json`]: `{ "name": "bricks.png", "中文的键": "中文的值" }`,
+    [`workpiece/textures/${gid(11)}/image.png`]: PNG,
+  });
+}
+
+/** 带一张 ora 的画的贴图（画的字节由调的人给：画的包装自己造一张空白的画交出来的）。 */
+export function oraPack(ora: Uint8Array): Map<string, Uint8Array> {
+  return pack({
+    "manifest.json": MANIFEST,
+    [`workpiece/textures/${gid(12)}/texture.json`]: `{ "_etag": "e-ora", "_timestamp": "2026-11-22T10:04:00Z", "name": "face paint", "painted": true }`,
+    [`workpiece/textures/${gid(12)}/image.ora`]: ora,
+  });
+}
+
+/** 两张表一样吗：一样 = null；不一样 = 第一处说明。 */
+export function mapDiff(a: ReadonlyMap<string, Uint8Array>, b: ReadonlyMap<string, Uint8Array>): string | null {
+  const ka = [...a.keys()].sort(), kb = [...b.keys()].sort();
+  if (ka.join("\n") !== kb.join("\n")) return `paths differ: [${ka.filter((k) => !b.has(k)).join(", ")}] vs [${kb.filter((k) => !a.has(k)).join(", ")}]`;
+  for (const k of ka) {
+    const x = a.get(k)!, y = b.get(k)!;
+    if (x.length !== y.length || x.some((v, i) => v !== y[i])) return `${k} differs:\n${dec(x).slice(0, 400)}\n--- vs ---\n${dec(y).slice(0, 400)}`;
+  }
+  return null;
+}
+
+/** 进门 → 没有问题 → 打开。 */
+export async function openClean(files: ReadonlyMap<string, Uint8Array>, o: FileOptions = opts()): Promise<CatsupFile> {
+  const d = await inspect(memoryFiles(files), o);
+  if (d.blocking.length || d.droppable.length) throw new Error(`not clean: ${JSON.stringify([...d.blocking, ...d.droppable])}`);
+  return d.open();
+}

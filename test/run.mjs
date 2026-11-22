@@ -294,6 +294,7 @@ import "./undo-hooks.test.ts";   // 大刀第四刀第 3 节：核心的 beforeS
 import "./asset-workpiece.test.ts";   // 大刀第四刀第 5、6 节：三维的工件（2026-11-22 Opus）
 import "./asset-workpiece-walk.test.ts";   // 大刀第四刀第 6 节：三维的工件随机走对笨办法（2026-11-22 Opus）
 import "./catsup-file-format.test.ts";   // 大刀第五刀第 2 段：文件库的排版，手写的单个文件对字节（2026-11-22 Opus）
+import "./catsup-file-door.test.ts";   // 大刀第五刀第 3 段：文件库的进门（手写的包来回逐字节、坏包一张表、丢）（2026-11-22 Opus）
 import "./undo-touch.test.ts";   // 大刀第四刀第 1 节：稠密数组的成批直接改（touch）的定点（2026-11-22 Opus）
 import "./undo.test.ts";   // 大刀第一刀：新的撤销库 lib/undo（组件的合同、核心、JSON、稠密数组）的合同测试（2026-11-21 Opus）
 import "./undo-gestures.test.ts";   // 大刀第三刀：lib/undo 的命令表、手势、直接写的手势、重新打开、会话记号、重放（2026-11-22 Opus）
