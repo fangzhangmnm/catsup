@@ -63,19 +63,19 @@ describe("lib/undo 核心：门、通行证、挂组件", () => {
   it("挂组件：名字重了、一步开着、历史不空 = 抛", () => {
     const wp = new U.Workpiece();
     new U.JsonStore(wp, "j");
-    throws(() => new U.JsonStore(wp, "j"), /already a component named j/);
+    throws(() => new U.JsonStore(wp, "j"), /the name j is already taken/);
     const s = wp.begin();
     throws(() => new U.JsonStore(wp, "k"), /a step is open/);
-    (wp.component("j") as U.JsonStore).set(s.pass, "a", 1); s.commit();
+    (wp.attached("j") as U.JsonStore).set(s.pass, "a", 1); s.commit();
     throws(() => new Counter(wp, "n"), /history is not empty/);
-    eq(wp.component("j")?.name, "j"); eq(wp.component("k"), undefined);
+    eq(wp.attached("j")?.name, "j"); eq(wp.attached("k"), undefined);
   });
   it("立记号：有组件说不能立 = 抛、什么都没动", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), n = new Counter(wp, "n");
     const s = wp.begin(); j.set(s.pass, "a", 1);
     eq(s.mark(), 1);
     n.markRefusal = () => "正在拖";
-    throws(() => s.mark(), /component n refuses: 正在拖/);
+    throws(() => s.mark(), /mark: n refuses: 正在拖/);
     eq(s.marks, 1, "记号没多");
     j.set(s.pass, "a", 2); s.rewindTo(1); eq(j.get("a"), 1, "第 1 个记号还在、回得去");
     s.cancel(); eq(j.get("a"), undefined);
@@ -143,7 +143,7 @@ describe("lib/undo 合同测试：JSON 只换一小块（第二小段）", () =>
     eq(JSON.stringify(j.get("a")), JSON.stringify({ p: { q: [1, 2, { r: 4 }], s: { t: 1 } }, u: [9, 8] }), "接在末尾");
     j.setIn(s.pass, "a", ["p", "s"], undefined); j.setIn(s.pass, "a", ["p", "n"], "新");
     eq(JSON.stringify(Object.keys((j.get("a") as { p: object }).p)), JSON.stringify(["q", "n"]), "拿掉的不在了、加的接在最后");
-    const ch = s.changed().byComponent.get("j") as U.JsonChanges;
+    const ch = s.changed().reports.get("j") as U.JsonChanges;
     eq(ch.changed.length, 1); assert(ch.changed[0].before === a0, "变了什么里的 before 就是原来那个对象");
     s.commit();
     wp.history.undo(); assert(j.get("a") === a0, "撤销 = 原来那个对象回来");
@@ -163,7 +163,7 @@ describe("lib/undo 合同测试：JSON 只换一小块（第二小段）", () =>
       assert(j.get("a") === a0, `${JSON.stringify(path)}：什么都没动`);
     }
     throws(() => j.setIn(s.pass, "nope", ["x"], 1), /not there/);
-    eq(s.changed().byComponent.size, 0, "这一步什么都没变");
+    eq(s.changed().reports.size, 0, "这一步什么都没变");
     s.cancel();
   });
 });
@@ -219,7 +219,7 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
     throws(() => t.addColumn(s.pass, { name: "w", type: "text" as "f64" }), /unknown column type/);
     throws(() => a.addTable(s.pass, "t", 0, []), /already there/);
     throws(() => a.loadTable("z", 0, []), /step is open/);
-    eq(s.changed().byComponent.size, 0); s.cancel();
+    eq(s.changed().reports.size, 0); s.cancel();
   });
 });
 

@@ -7,7 +7,7 @@
 import * as U from "../lib/undo/index.ts";
 
 export interface Subject<H = unknown> {
-  /** 组件的名字（也是 byComponent 的键）。 */
+  /** 组件的名字（也是 reports 的键）。 */
   readonly name: string;
   /** 造出来、挂上（构造器里 attach），放好开头的数据。 */
   make(wp: U.Workpiece, rnd: () => number): H;
@@ -70,7 +70,7 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
     let content = false;
     subjects.forEach((x, i) => {
       const want = x.diff(from[i], to[i]);
-      const got = c.byComponent.get(x.name);
+      const got = c.reports.get(x.name);
       if (!want) { must(!got, () => `${at}: ${x.name} 没变，却报了 ${JSON.stringify(got && x.norm(got))}`); return; }
       must(!!got, () => `${at}: ${x.name} 变了 ${want.key}，没报`);
       const n = x.norm(got!);
@@ -78,13 +78,13 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
       if (want.content) content = true;
     });
     must(c.content === content, () => `${at}: content = ${c.content}，应该是 ${content}`);
-    must(c.byComponent.size === [...c.byComponent.keys()].filter((k) => subjects.some((s) => s.name === k)).length, () => `${at}: byComponent 里有不认识的组件`);
+    must(c.reports.size === [...c.reports.keys()].filter((k) => subjects.some((s) => s.name === k)).length, () => `${at}: reports 里有不认识的组件`);
   };
   /** 发布了一份：对上一次发布的照片，订阅的人听到的就是它（空的不叫）。 */
   const published = (c: U.Changes, why: U.Changes["why"]) => {
     const now = snaps();
     checkChanges(c, lastPub, now, why);
-    if (c.byComponent.size) must(heard.length === 1 && heard[0] === c, () => `${at}: 订阅的人听到 ${heard.length} 份（应该是交回的那一份）`);
+    if (c.reports.size) must(heard.length === 1 && heard[0] === c, () => `${at}: 订阅的人听到 ${heard.length} 份（应该是交回的那一份）`);
     else must(heard.length === 0, () => `${at}: 空的清单也叫了订阅的人`);
     heard = [];
     lastPub = now;
@@ -249,7 +249,7 @@ export function counterSubject(name: string): Subject<{ c: Counter; shadow: numb
   };
 }
 interface CRec { readonly id: number; readonly other: number }
-export class Counter implements U.Component<CRec> {
+export class Counter implements U.WorkpieceComponent<CRec> {
   readonly name: string; value = 0; armed = false;
   readonly live = new Set<CRec>();
   private readonly _wp: U.Workpiece;

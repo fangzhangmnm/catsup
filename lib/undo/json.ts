@@ -5,7 +5,7 @@
 //   两份一样不一样 = 同一个对象，或者逐样比都一样（键的先后也算）。
 // 本文件只 import core.ts。
 
-import type { Component, Workpiece, WritePass } from "./core.ts";
+import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
 
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [k: string]: Json };
 type Val = Json | undefined;
@@ -48,7 +48,7 @@ function checkFreeze(v: unknown, where: string, seen: Set<object>): Json {
 }
 const approxBytes = (v: Val): number => (v === undefined ? 8 : JSON.stringify(v).length * 2 + 16);
 
-export class JsonStore implements Component<Map<string, Val>> {
+export class JsonStore implements WorkpieceComponent<Map<string, Val>> {
   readonly name: string;
   private readonly _wp: Workpiece;
   private readonly _view: boolean;

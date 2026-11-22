@@ -9,7 +9,7 @@
 // 死掉的行里的值没有意义：比、报都不看；记录里还是带着，好让对调能原样来回。
 // 本文件只 import core.ts。
 
-import type { Component, Workpiece, WritePass } from "./core.ts";
+import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
 
 export interface ColumnSpec {
   readonly name: string;
@@ -87,7 +87,7 @@ interface Rec {
   per: { tab: Tab; cols: { name: string; col: Col | undefined }[]; colOrder: string[] | null; cells: { col: Col; rows: Int32Array; vals: Float64Array }[]; alive: { rows: Int32Array; bits: Uint8Array } | null }[];
 }
 
-export class Arrays implements Component<Rec> {
+export class Arrays implements WorkpieceComponent<Rec> {
   readonly name: string;
   /** @internal */ readonly _wp: Workpiece;
   /** @internal */ _tables = new Map<string, Tab>();
@@ -399,7 +399,7 @@ class Tab implements ArrayTable {
   has(name: string): ReadonlyNumbers | null { const c = this._col(name); return c.has ? c.has.subarray(0, this._end) : null; }
 
   private _col(name: string): Col { const c = this._cols.get(name); if (!c) throw new Error(`arrays ${this._a.name}.${this.name}: no column ${name}`); return c; }
-  private _live(what: string): void { if (this._a._tables.get(this.name) !== this) throw new Error(`arrays ${this._a.name}.${this.name}: ${what} on a table that is not in the component`); }
+  private _live(what: string): void { if (this._a._tables.get(this.name) !== this) throw new Error(`arrays ${this._a.name}.${this.name}: ${what} on a table that has been taken out of arrays ${this._a.name}`); }
   private _gate(pass: WritePass, content: boolean, what: string): void { this._a._wp.beforeWrite(this._a, pass, content, `arrays ${this._a.name}.${this.name} ${what}`); }
   private _rowsOk(rows: ArrayLike<number>, what: string, distinct: boolean): Int32Array {
     const out = new Int32Array(rows.length), seen = distinct ? new Set<number>() : null;

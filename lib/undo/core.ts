@@ -1,12 +1,12 @@
 // lib/undo/core.ts —— 撤销系统的核心：一步、记号、历史、发布、门（大刀第一刀「底盘」，施工单 ai-docs/20261121-big-knife-workorder.md 第一刀第 1、2 节）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。
-// 不认识任何具体的数据：数据住在组件里（合同 = Component），核心只管通行证、记号的次数、历史的游标和额度、发布的时刻、门。
+// 不认识任何具体的数据：数据住在组件里（合同 = WorkpieceComponent），核心只管通行证、记号的次数、历史的游标和额度、发布的时刻、门。
 // 时间线和额度照老的 lib/undo-tables/timeline.ts 搬过来（不是 import）：按字节，整条驱逐，最老的先走，最新的一条一直在；
 //   游标在栈底还超（把额度调小时会有）= 从等着重做那一头最远的丢起。丢掉的每条记录都叫一次组件的 dispose。
 // 本文件不 import 任何东西。
 
 /** 组件的合同（只有一份）。 */
-export interface Component<R = unknown> {
+export interface WorkpieceComponent<R = unknown> {
   /** 在这份工件里的名字，不重。「变了什么」按它分。 */
   readonly name: string;
   /** 现在能不能立记号。能 = null；不能 = 原因。 */
@@ -35,7 +35,7 @@ export class RefusedError extends Error {
 }
 /** 撤销、重做对调到一半有组件抛了：对调过的已经对调回去，游标没动。cause = 那个组件抛的。 */
 export class FlipError extends Error {
-  constructor(dir: "undo" | "redo", component: string, cause: unknown) { super(`${dir}: component ${component} failed to swap; nothing changed`, { cause }); this.name = "FlipError"; }
+  constructor(dir: "undo" | "redo", who: string, cause: unknown) { super(`${dir}: ${who} failed to swap; nothing changed`, { cause }); this.name = "FlipError"; }
 }
 
 const PASS_KEY = Symbol("pass");
@@ -51,20 +51,20 @@ export interface Changes {
   /** 这一份里有没有内容变了。 */
   readonly content: boolean;
   /** 组件的名字 → 那个组件报的（没变的组件不在里面）。 */
-  readonly byComponent: ReadonlyMap<string, { readonly content: boolean } & object>;
+  readonly reports: ReadonlyMap<string, { readonly content: boolean } & object>;
 }
 
 const DEFAULT_QUOTA = 128 * 1024 * 1024;
 
-interface Rec { readonly c: Component; rec: unknown }
+interface Rec { readonly c: WorkpieceComponent; rec: unknown }
 interface Item { readonly pub: Entry; recs: Rec[]; readonly bytes: number }
 
 export class Workpiece {
   /** 装门的口（修改锁以后装在这里）。只问内容：内容的写、撤销重做一条动过内容的历史。返回原因 = 不让，抛 RefusedError，什么都没动。看法不问。 */
   gate: ((what: string) => string | null) | null = null;
   readonly history: History;
-  private readonly _components: Component[] = [];
-  private readonly _byName = new Map<string, Component>();
+  private readonly _attached: WorkpieceComponent[] = [];
+  private readonly _byName = new Map<string, WorkpieceComponent>();
   private _open: Step | null = null;
   private readonly _listeners = new Set<(c: Changes) => void>();
 
@@ -75,19 +75,19 @@ export class Workpiece {
   }
 
   /** 挂一个组件。只许在没有一步开着、历史是空的时候。名字重了 = 抛。 */
-  attach(c: Component): void {
+  attach(c: WorkpieceComponent): void {
     if (this._open) throw new Error(`attach ${c.name}: a step is open`);
     if (this.history.entries().length) throw new Error(`attach ${c.name}: the history is not empty`);
-    if (typeof c.name !== "string" || !c.name) throw new Error("attach: a component needs a name");
-    if (this._byName.has(c.name)) throw new Error(`attach: there is already a component named ${c.name}`);
+    if (typeof c.name !== "string" || !c.name) throw new Error("attach: it needs a name");
+    if (this._byName.has(c.name)) throw new Error(`attach: the name ${c.name} is already taken`);
     this._byName.set(c.name, c);
-    this._components.push(c);
+    this._attached.push(c);
   }
-  component(name: string): Component | undefined { return this._byName.get(name); }
+  attached(name: string): WorkpieceComponent | undefined { return this._byName.get(name); }
 
   /** 组件写之前叫：通行证对不对；content 的话问门。 */
-  beforeWrite(c: Component, pass: WritePass, content: boolean, what: string): void {
-    if (this._byName.get(c.name) !== c) throw new Error(`${what}: component ${c.name} is not attached to this workpiece`);
+  beforeWrite(c: WorkpieceComponent, pass: WritePass, content: boolean, what: string): void {
+    if (this._byName.get(c.name) !== c) throw new Error(`${what}: ${c.name} is not attached to this workpiece`);
     if (!this._open || this._open.pass !== pass) throw new Error(`${what}: ${this._open ? "this pass is not the open step's" : "no step is open"}`);
     if (content && this.gate) { const why = this.gate(what); if (why !== null) throw new RefusedError(what, why); }
   }
@@ -107,23 +107,23 @@ export class Workpiece {
     return () => { this._listeners.delete(fn); };
   }
 
-  /** @internal */ _components_(): readonly Component[] { return this._components; }
+  /** @internal */ _members(): readonly WorkpieceComponent[] { return this._attached; }
   /** @internal */ _close(s: Step): void { if (this._open === s) this._open = null; }
   /** @internal 发布：每个组件交「上一次发布到现在」，空的不叫订阅的。 */
   _publish(why: Changes["why"]): Changes {
     const c = this._collect(why, "publish");
-    if (c.byComponent.size) for (const fn of [...this._listeners]) fn(c);
+    if (c.reports.size) for (const fn of [...this._listeners]) fn(c);
     return c;
   }
   /** @internal */
   _collect(why: Changes["why"], since: "step" | "publish"): Changes {
     const by = new Map<string, { readonly content: boolean } & object>();
     let content = false;
-    for (const c of this._components) {
+    for (const c of this._attached) {
       const x = c.changes(since);
       if (x) { by.set(c.name, x); if (x.content) content = true; }
     }
-    return Object.freeze({ why, content, byComponent: by });
+    return Object.freeze({ why, content, reports: by });
   }
 }
 
@@ -144,8 +144,8 @@ export class Step {
   /** 立一个记号，交回它是第几个。有组件说不能立 = 抛，什么都没动。 */
   mark(): number {
     this._live("mark");
-    const cs = this._wp._components_();
-    for (const c of cs) { const why = c.markRefusal(); if (why !== null) throw new Error(`mark: component ${c.name} refuses: ${why}`); }
+    const cs = this._wp._members();
+    for (const c of cs) { const why = c.markRefusal(); if (why !== null) throw new Error(`mark: ${c.name} refuses: ${why}`); }
     for (const c of cs) c.mark();
     return ++this._marks;
   }
@@ -153,7 +153,7 @@ export class Step {
   rewindTo(k: number): void {
     this._live("rewindTo");
     if (!Number.isInteger(k) || k < 0 || k > this._marks) throw new Error(`rewindTo: there is no mark ${k} (marks: ${this._marks})`);
-    for (const c of this._wp._components_()) c.rewindTo(k);
+    for (const c of this._wp._members()) c.rewindTo(k);
     this._marks = k;
   }
   /** 这一步开头到现在变了什么。不发布、不清账。 */
@@ -165,7 +165,7 @@ export class Step {
     this._live("commit");
     const recs: Rec[] = [];
     let content = false;
-    for (const c of this._wp._components_()) {
+    for (const c of this._wp._members()) {
       const s = c.seal();
       if (s) { recs.push({ c, rec: s.rec }); if (s.content) content = true; }
     }
@@ -179,7 +179,7 @@ export class Step {
   cancel(): Changes {
     this._live("cancel");
     const bad: string[] = [];
-    for (const c of this._wp._components_()) {
+    for (const c of this._wp._members()) {
       c.rewindTo(0);
       const s = c.seal();
       if (s) { c.dispose(s.rec); bad.push(c.name); }
@@ -188,7 +188,7 @@ export class Step {
     this._state = "closed";
     this._wp._close(this);
     const out = this._wp._publish("cancel");
-    if (bad.length) throw new Error(`cancel: component(s) ${bad.join(", ")} sealed a change after rewindTo(0) (contract broken)`);
+    if (bad.length) throw new Error(`cancel: ${bad.join(", ")} sealed a change after rewindTo(0) (contract broken)`);
     return out;
   }
 }
@@ -208,7 +208,7 @@ export class History {
   _push(meta: unknown, content: boolean, recs: Rec[]): void {
     for (const it of this._items.splice(this._cursor)) this._drop(it);
     let bytes = 0;
-    for (const r of recs) { const b = r.c.bytes(r.rec); if (!(b >= 0) || !Number.isFinite(b)) throw new Error(`component ${r.c.name}: bytes() gave ${b}`); bytes += b; }
+    for (const r of recs) { const b = r.c.bytes(r.rec); if (!(b >= 0) || !Number.isFinite(b)) throw new Error(`${r.c.name}: bytes() gave ${b}`); bytes += b; }
     const pub: Entry = Object.freeze({ id: this._nextId++, meta, content });
     this._items.push({ pub, recs, bytes });
     this._usage += bytes;
