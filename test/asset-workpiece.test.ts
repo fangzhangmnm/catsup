@@ -216,6 +216,15 @@ describe("第四刀定点 2：戳", () => {
     void w;
     g.do({ name: "remove", args: { guid: gid(9) } }); eq(k.minted(), 1, "只删 = 没有活着的东西要换，不铸");
   });
+  it("同一步删了又加回同一个 GUID：变动按净的算——带着戳的那份加回来戳是 null、JSON 变了 = 新的一对；本来就没戳、一字不差 = 什么都没变、不铸", () => {
+    const k = seeded(), r = k.aw.reader, g = k.aw.gestures;
+    let x = g.begin({ label: "删了又加回", direct: true });
+    k.aw.writer.remove(x.pass, gid(2)); k.aw.writer.add(x.pass, gid(2), "pic", { name: "img" });
+    eq(x.commit(), "committed"); eq(stampOf(r, 2), "e1/t1", "加回来的是新的一样东西"); eq(r.blob(gid(2)), undefined, "blob 跟着删了");
+    x = g.begin({ label: "一字不差", direct: true });
+    k.aw.writer.remove(x.pass, gid(3)); k.aw.writer.add(x.pass, gid(3), "plain", { name: "mat", tint: 3 });
+    eq(x.commit(), "nothing"); eq(stampOf(r, 3), "null/null"); eq(k.minted(), 1, "没铸");
+  });
   it("重新打开上一条：没改 = 原来那一对；改了再落定 = 新的一对", () => {
     const k = seeded(), r = k.aw.reader, g = k.aw.gestures;
     g.do({ name: "setProp", args: { guid: gid(3), name: "tint", value: 4 } }); eq(stampOf(r, 3), "e1/t1");
