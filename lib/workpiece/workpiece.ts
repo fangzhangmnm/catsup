@@ -74,7 +74,6 @@ export class OpenRefusedError extends Error {
 }
 
 const RESERVED = new Set(["_etag", "_timestamp"]);
-const REPOINT = Symbol("repoint");
 
 // ───────────── 里面：工件这一层的东西都在 Core 上，对外只露 Workpiece 和 Step ─────────────
 
@@ -302,8 +301,9 @@ class StepImpl {
     if (s && (s.token || (s.state === "unfolded" && c.encoded.get(from) !== m.etag))) throw new Error(`copyAsset: ${from} is unfolded and changed, so the bytes in hand are old; it can be copied once it is folded back`);
     for (const d of c.data()) d.copy(this.#ds, from, to);
   }
-  /** repoint() 用（4.2）：照依赖图找出指着表里旧 GUID 的 asset，只改这些（within 之内）。 */
-  [REPOINT](map: ReadonlyMap<Guid, Guid>, within?: Iterable<Guid>): void {
+  // ── 拼出来的动作（4.2；第七刀之二 1.3 起是一步上的动作，出口上那三个函数去掉了，edited 2026-11-21 by Claude Opus 5.5）──
+  /** 照表整批改指；within = 只改这几个 asset 身上的。找不到的、不在表里的原样。照依赖图找出指着表里旧 GUID 的 asset，只改这些。 */
+  repoint(map: ReadonlyMap<Guid, Guid>, within?: Iterable<Guid>): void {
     const c = this.#live("repoint");
     for (const [a, b] of map) { const p = guidProblem(a) ?? guidProblem(b); if (p) throw new Error(`repoint: ${p}`); }
     const w = within ? new Set(within) : null, gr = c.refs(), who = new Set<Guid>();
@@ -312,6 +312,22 @@ class StepImpl {
       if ((w && !w.has(g)) || !c.meta.has(g)) continue;
       for (const d of c.data()) d.repoint(this.#ds, g, map);
     }
+  }
+  /** 抄一组（旧 → 新），它们之间的引用改指新的，指着外面的不动。 */
+  duplicate(pairs: ReadonlyMap<Guid, Guid>): void {
+    this.#live("duplicate");
+    for (const [a, b] of pairs) this.copyAsset(a, b);
+    this.repoint(pairs, pairs.values());
+  }
+  /** 这几个部件摆的得是同一个；抄它一份，只让这几个部件改指新的。 */
+  makeUnique(owner: Guid, parts: readonly Guid[], to: Guid): void {
+    const pv = this.#live("makeUnique").parts;
+    if (!parts.length) throw new Error("makeUnique: no parts given");
+    const ofs = new Set<Guid>();
+    for (const p of parts) { const r = pv.rowOf(owner, p); if (r === undefined) throw new Error(`makeUnique: ${owner} has no part ${p}`); ofs.add(pv.of(r)); }
+    if (ofs.size !== 1) throw new Error("makeUnique: the parts place different things");
+    this.copyAsset([...ofs][0], to);
+    for (const p of parts) this.setPartOf(owner, p, to);
   }
   addColumn(guid: Guid, kind: string, column: NewColumn): void { this.#row("addColumn", guid); this.#core.attrs.addColumn(this.#ds, guid, kind, column); }
   removeColumn(guid: Guid, kind: string, name: string): void { this.#row("removeColumn", guid); this.#core.attrs.removeColumn(this.#ds, guid, kind, name); }
@@ -510,7 +526,7 @@ function propertyProblem(name: string, value: unknown): string | null {
 export type Step = Pick<StepImpl, (typeof STEP_ACTIONS)[number] | "rewind" | "commit" | "cancel" | "savepoint" | "savepoints" | "open">;
 
 // 第五刀第二段：一步里改数据的动作做成了（没抛），openSeq 加一。包在原型上一处，不在每个动作里各写一句。
-const STEP_ACTIONS = ["addAsset", "removeAsset", "setProperty", "addColumn", "removeColumn", "setNote", "addRows", "removeRows", "setCells", "touchCells", "addGeometryKind", "setBlob", "inner", "addPart", "removePart", "movePart", "setPartOf", "setPartCells", "setPartOverride", "setPartExtra", "copyAsset", "setWorkbench"] as const satisfies readonly (keyof StepImpl)[];
+const STEP_ACTIONS = ["addAsset", "removeAsset", "setProperty", "addColumn", "removeColumn", "setNote", "addRows", "removeRows", "setCells", "touchCells", "addGeometryKind", "setBlob", "inner", "addPart", "removePart", "movePart", "setPartOf", "setPartCells", "setPartOverride", "setPartExtra", "copyAsset", "setWorkbench", "repoint", "duplicate", "makeUnique"] as const satisfies readonly (keyof StepImpl)[];
 for (const name of STEP_ACTIONS) {
   const proto = StepImpl.prototype as unknown as Record<string, (...a: unknown[]) => unknown>, f = proto[name];
   proto[name] = function (this: StepImpl, ...a: unknown[]) { const r = f.apply(this, a); stepCore(this).openSeq++; return r; };
@@ -728,28 +744,6 @@ export function open(files: ReadonlyMap<string, Uint8Array>, drop: readonly stri
     c = assemble(s, opts, skip);
   }
   return new Workpiece(c);
-}
-
-// ───────────── 拼出来的动作（4.2）：只用一步上的动词 ─────────────
-
-/** 照表整批改指；within = 只改这几个 asset 身上的。找不到的、不在表里的原样。 */
-export function repoint(wp: Workpiece, step: Step, map: ReadonlyMap<Guid, Guid>, within?: Iterable<Guid>): void {
-  if (!(step instanceof StepImpl) || CORE.get(wp) !== stepCore(step)) throw new Error("repoint: the step is not this workpiece's");
-  step[REPOINT](map, within);
-}
-/** 抄一组（旧 → 新），它们之间的引用改指新的，指着外面的不动。 */
-export function duplicate(wp: Workpiece, step: Step, pairs: ReadonlyMap<Guid, Guid>): void {
-  for (const [a, b] of pairs) step.copyAsset(a, b);
-  repoint(wp, step, pairs, pairs.values());
-}
-/** 这几个部件摆的得是同一个；抄它一份，只让这几个部件改指新的。 */
-export function makeUnique(wp: Workpiece, step: Step, owner: Guid, parts: readonly Guid[], to: Guid): void {
-  if (!parts.length) throw new Error("makeUnique: no parts given");
-  const ofs = new Set<Guid>();
-  for (const p of parts) { const r = wp.parts.rowOf(owner, p); if (r === undefined) throw new Error(`makeUnique: ${owner} has no part ${p}`); ofs.add(wp.parts.of(r)); }
-  if (ofs.size !== 1) throw new Error("makeUnique: the parts place different things");
-  step.copyAsset([...ofs][0], to);
-  for (const p of parts) step.setPartOf(owner, p, to);
 }
 
 // ───────────── 存盘：先钉（同步），再编（可以等）。从内存写，写法定死，不铸东西 ─────────────

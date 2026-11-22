@@ -2,7 +2,7 @@
 // created 2026-11-20 by Claude Opus 5.5（Catsup小弟，第二刀）。只用施工单签名里的面。例子文件照抄第七节（椅子那个 JSON 的怪写法原样，第二、三行开头是 TAB）。
 import { describe, it, eq as eq0, assert } from "./runner.mjs";
 import { writeSafetensors, readSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
-import { duplicate, encode, follow, freeze, inspect, makeUnique, open, repoint, type Changes, type Json, type Listener, type Rule, type Step, type Workpiece } from "../lib/workpiece/index.ts";
+import { encode, follow, freeze, inspect, open, type Changes, type Json, type Listener, type Rule, type Step, type Workpiece } from "../lib/workpiece/index.ts";
 
 const eq = (a: unknown, b: unknown, m?: string): void => eq0(JSON.stringify(a), JSON.stringify(b), m);
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -455,10 +455,10 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     const N1 = "00000000-0000-4000-8000-0000000000a1", N2 = "00000000-0000-4000-8000-0000000000a2";
     const wp = openEx();
     const before = await save(wp);
-    edit(wp, "within", (s) => repoint(wp, s, new Map([[G.红漆, N1]]), [G.房子]));
+    edit(wp, "within", (s) => s.repoint(new Map([[G.红漆, N1]]), [G.房子]));
     eq(JSON.stringify(wp.asset(G.木头)!.property("自定义")).includes(N1), false, "outside within untouched");
     wp.undo();
-    edit(wp, "all", (s) => repoint(wp, s, new Map([[G.红漆, N1], [G.椅子, N2]])));
+    edit(wp, "all", (s) => s.repoint(new Map([[G.红漆, N1], [G.椅子, N2]])));
     const wood = wp.asset(G.木头)!.property("自定义") as { 配套: { 深: { ref: string } }[]; 不是引用: { ref: string }; 也不是: string };
     eq(wood.配套[0].深.ref, N1); eq(wood.不是引用.ref, G.红漆); eq(wood.也不是, G.红漆);
     const r右 = wp.parts.rowOf(G.房子, G.右)!;
@@ -474,11 +474,11 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     const N = "00000000-0000-4000-8000-0000000000a3";
     const wp = openEx();
     const before = await save(wp);
-    edit(wp, "unique", (s) => makeUnique(wp, s, G.房子, [G.左, G.右], N));
+    edit(wp, "unique", (s) => s.makeUnique(G.房子, [G.左, G.右], N));
     eq([G.左, G.右, G.怪].map((p) => wp.parts.of(wp.parts.rowOf(G.房子, p)!)), [N, N, G.椅子]);
     eq(wp.asset(N)!.property("name"), "椅子");
     checkGraph(wp, "unique");
-    { const s = wp.begin({ name: "mixed" }); throws(() => makeUnique(wp, s, G.房子, [G.左, G.丢], "00000000-0000-4000-8000-0000000000a4"), /different/); s.cancel(); }
+    { const s = wp.begin({ name: "mixed" }); throws(() => s.makeUnique(G.房子, [G.左, G.丢], "00000000-0000-4000-8000-0000000000a4"), /different/); s.cancel(); }
     wp.undo();
     eq(sameFiles(await save(wp), before), null);
   });
@@ -517,8 +517,8 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     const r = () => wp.parts.rowOf(G.房子, G.丢)!;
     edit(wp, "go", (s) => {
       s.copyAsset(G.房子, "00000000-0000-4000-8000-0000000000c1");
-      makeUnique(wp, s, G.房子, [G.左], "00000000-0000-4000-8000-0000000000c2");
-      repoint(wp, s, new Map([[G.木头, "00000000-0000-4000-8000-0000000000c3"]]));
+      s.makeUnique(G.房子, [G.左], "00000000-0000-4000-8000-0000000000c2");
+      s.repoint(new Map([[G.木头, "00000000-0000-4000-8000-0000000000c3"]]));
       s.movePart(G.房子, G.丢, G.房子, G.左);
       s.setProperty(G.房子, "name", "x");
     });
@@ -560,8 +560,8 @@ describe("第二刀 上报和听、部件、依赖图", () => {
           else if (k === 4) s.setProperty(pick(all), "x", nested(pick(targets)));
           else if (k === 5 && withParts.length) { const o = pick(withParts); s.setPartOverride(o, wp.parts.guid(pick(Array.from(wp.parts.rowsOf(o)))), "m", rnd() < 0.3 ? undefined : nested(pick(targets))); }
           else if (k === 6) s.copyAsset(pick(all), fresh());
-          else if (k === 7 && withParts.length) { const o = pick(withParts); const of = wp.parts.of(wp.parts.rowsOf(o)[0]); if (wp.asset(of)) makeUnique(wp, s, o, [wp.parts.guid(wp.parts.rowsOf(o)[0])], fresh()); }
-          else if (k === 8) repoint(wp, s, new Map([[pick(targets), pick(targets)]]), rnd() < 0.5 ? undefined : [pick(all)]);
+          else if (k === 7 && withParts.length) { const o = pick(withParts); const of = wp.parts.of(wp.parts.rowsOf(o)[0]); if (wp.asset(of)) s.makeUnique(o, [wp.parts.guid(wp.parts.rowsOf(o)[0])], fresh()); }
+          else if (k === 8) s.repoint(new Map([[pick(targets), pick(targets)]]), rnd() < 0.5 ? undefined : [pick(all)]);
           else if (k === 9 && all.length > 4) s.removeAsset(pick(all));
           else if (k === 10) { s.setProperty(pick(all), "y", nested(pick(targets))); checkGraph(wp, `open ${i}`); s.rewind(); checkGraph(wp, `rewound ${i}`); s.setProperty(pick(all), "z", nested(pick(targets))); }
           checkGraph(wp, `open step ${i}`);
@@ -599,7 +599,7 @@ describe("第二刀 上报和听、部件、依赖图", () => {
       ["one layer", (s) => s.addPart(G.椅子, { guid: P(9), of: G.房子 }), (s) => s.removePart(G.椅子, P(9))],
       ["three layers", (s) => s.addPart(D(3), { guid: P(9), of: D(1) }), (s) => s.setPartOf(D(3), P(9), G.椅子)],
       ["moved in", (s) => { s.addPart(D(3), { guid: P(9), of: G.椅子 }); s.movePart(G.房子, G.左, G.椅子); }, (s) => s.removePart(G.椅子, G.左)],
-      ["repointed", (s) => repoint(wp, s, new Map([[G.椅子, G.房子]]), [G.房子]), (s) => repoint(wp, s, new Map([[G.房子, G.不存在]]), [G.房子])],
+      ["repointed", (s) => s.repoint(new Map([[G.椅子, G.房子]]), [G.房子]), (s) => s.repoint(new Map([[G.房子, G.不存在]]), [G.房子])],
     ];
     for (const [n, bad, fix] of cases) {
       const s = wp.begin({ name: n });
@@ -655,7 +655,7 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     const pos = [{ info: { name: "position", type: "f64" as const, width: 3 }, data: Float64Array.of(0, 0, 0) }];
     const s = wp.begin({ name: "x" }); s.commit();
     throws(() => s.copyAsset(G.椅子, D(1)), /step is over/, "copyAsset"); throws(() => s.addGeometryKind(G.椅子, "edge", 1, pos), /step is over/, "addGeometryKind");
-    throws(() => repoint(wp, s, new Map([[G.木头, D(1)]])), /step is over/, "repoint");
+    throws(() => s.repoint(new Map([[G.木头, D(1)]])), /step is over/, "repoint");
     wp.setLocked(true);
     const t = wp.begin({ name: "locked" });
     throws(() => t.copyAsset(G.椅子, D(1)), undefined, "locked copyAsset"); throws(() => t.addGeometryKind(G.椅子, "edge", 1, pos), undefined, "locked addGeometryKind");
@@ -725,7 +725,7 @@ describe("第二刀 上报和听、部件、依赖图", () => {
     // 变成自己的：duplicate 到新 GUID、repoint、拿掉旧的
     const N = "00000000-0000-4000-8000-0000000001ee";
     const wp2 = openEx(), before2 = await save(wp2);
-    edit(wp2, "own", (s) => { duplicate(wp2, s, new Map([[G.木头, N]])); repoint(wp2, s, new Map([[G.木头, N]])); s.removeAsset(G.木头); });
+    edit(wp2, "own", (s) => { s.duplicate(new Map([[G.木头, N]])); s.repoint(new Map([[G.木头, N]])); s.removeAsset(G.木头); });
     eq(wp2.asset(G.木头), undefined);
     eq(wp2.refs.to(G.木头), []);
     eq(wp2.refs.to(N).map((e) => e.from).sort(), [G.椅子, G.红漆].sort());
