@@ -84,6 +84,11 @@ interface Item { readonly pub: Entry; recs: Rec[]; readonly bytes: number }
 export class Workpiece {
   /** 装门的口（修改锁以后装在这里）。只问内容：内容的写、撤销重做一条动过内容的历史。返回原因 = 不让，抛 RefusedError，什么都没动。看法不问。 */
   gate: ((what: string) => string | null) | null = null;
+  /** 落定之前的门（规矩以后装在这里；大刀第三刀第 1 节）。Step.commit 在封任何组件之前叫它，交「这一步开头到现在变了什么」。
+   *  它抛 = 不让落定：这一步照旧开着，什么都没动（记号也在），它抛的原样抛出去。
+   *  这一步什么都没变（清单是空的）= 不叫。没装（null）= 不问，也不为它算清单。取消、撤销、重做不问它。
+   *  和 gate 是两道门：gate 在写的那一下问（只问内容），它在落定的那一下问（内容、看法都交给它，它自己看 changes.content）。 */
+  commitGate: ((changes: Changes) => void) | null = null;
   readonly history: History;
   private readonly _attached: WorkpieceComponent[] = [];
   private readonly _byName = new Map<string, WorkpieceComponent>();
@@ -196,6 +201,9 @@ export class Step {
   /** 落定：封成一条历史、发布、关掉。没有组件真变了 = 不进历史。meta 原样记在那一条上。 */
   commit(meta?: unknown): Changes {
     this._live("commit");
+    // 落定之前的门：它抛 = 这一步照旧开着、什么都没动
+    const cg = this._wp.commitGate;
+    if (cg) { const ch = this._wp._collect("step", "step"); if (ch.reports.size) cg(ch); }
     const cs = this._wp._members();
     const recs: Rec[] = [];
     let content = false, bytes = 0, sealed = 0;

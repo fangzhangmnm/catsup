@@ -20,7 +20,7 @@
 | 2 | 撤销库踩着画画内核 | `lib/undo-tables/doc.ts`、`timeline.ts`，4 条 import | 撤销库 ↔ 画画内核的令牌、封步、撤销栈 | 不是翻译，是直接踩着；跨了世界所以登记 | 和画画软件抽成公共的库（任务单上不排期的那件） |
 | 3 | 喂引擎的那一头 | `src/workpiece-view/scene-source.ts`、`display-geometry.ts`、`mirror.ts`，3 条 import | 工件 ↔ 引擎的接口（`src/minccino/contract/scene-source.ts`，42 行） | 530 行 | 正经的接缝，留着 |
 | 4 | 老的切三角 | `display-geometry.ts` 的 1 条 import | 显示几何 → `src/format/triangulate.ts`（48 行，纯数学） | 1 条 | 两个建模内核那两集搬进库里 |
-| 5 | 画进撤销库 | `src/paint-blob/painting.ts`，5 条 import | 画（撤销库里的一个 blob）↔ 画画内核的拷贝（工件、封步、令牌、撤销步、ora 编解码，五个文件） | 349 行 | 施工单第二刀批的这一处（新的线里唯一 import 内核的文件）；去向等统筹定 |
+| 5 | 画进撤销库 | `src/paint-blob/painting.ts`，5 条 import | 画（撤销库里的一个 blob）↔ 画画内核的拷贝（工件、封步、令牌、撤销步、ora 编解码，五个文件） | 349 行 | 施工单第二刀批的这一处（新的线里唯一 import 内核的文件）；长期留着（设计里定的唯一一处 import 画画内核的地方） |
 
 不在新的线里、记一笔的：老程序里 `src/paint/`（4,521 行）是老程序和画画内核之间的那一层；测试里拿老版本当标准答案的那些。
 

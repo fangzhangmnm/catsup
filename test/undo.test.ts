@@ -104,6 +104,50 @@ describe("lib/undo 核心：门、通行证、挂组件", () => {
   });
 });
 
+describe("lib/undo 第三刀：落定之前的门（定点 1）", () => {
+  it("它抛 = 这一步照旧开着、样子没变、记号还在、历史没变，抛的是它抛的那个；不抛 = 照常落定，交给它的是这一步开头到现在变了什么", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v", { view: true });
+    let s = wp.begin(); j.set(s.pass, "a", 1); s.commit();
+    const seen: U.Changes[] = [], mine = new Error("规矩不让");
+    let refuse = true;
+    wp.commitGate = (c) => { seen.push(c); if (refuse) throw mine; };
+    s = wp.begin(); j.set(s.pass, "a", 2); eq(s.mark(), 1); j.set(s.pass, "b", 3); v.set(s.pass, "cam", 1);
+    const e = throws(() => s.commit());
+    assert(e === mine, "原样抛的是门抛的那个");
+    eq(s.state, "open"); assert(wp.open === s, "这一步照旧开着"); eq(s.marks, 1, "记号还在");
+    eq(j.get("a"), 2); eq(j.get("b"), 3); eq(v.get("cam"), 1, "样子没变");
+    eq(wp.history.entries().length, 1, "历史没变"); eq(wp.history.position, 1);
+    eq(seen.length, 1); eq(seen[0].why, "step"); eq(seen[0].content, true); eq([...seen[0].reports.keys()].sort().join(","), "j,v", "内容、看法都交给它");
+    s.rewindTo(1); eq(j.get("b"), undefined, "记号回得去");
+    refuse = false;
+    const c = s.commit();
+    eq(c.why, "commit"); eq(wp.history.entries().length, 2); eq(j.get("a"), 2); eq(seen.length, 2);
+    eq(JSON.stringify((seen[1].reports.get("j") as U.JsonChanges).changed.map((x) => [x.key, x.before, x.after])), `[["a",1,2]]`, "交的是这一步开头到现在");
+  });
+  it("这一步什么都没变（写了又写回原值）= 不叫它；只有看法变了 = 叫它、content 是 false", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v", { view: true });
+    const seen: U.Changes[] = [];
+    wp.commitGate = (c) => { seen.push(c); };
+    let s = wp.begin(); s.commit(); eq(seen.length, 0, "空的一步不叫");
+    s = wp.begin(); j.set(s.pass, "a", 1); j.set(s.pass, "a", undefined); s.commit();
+    eq(seen.length, 0, "写回原值 = 没变 = 不叫"); eq(wp.history.entries().length, 0);
+    s = wp.begin(); v.set(s.pass, "cam", 5); s.commit();
+    eq(seen.length, 1); eq(seen[0].content, false, "看法也交给它，它自己看 content");
+  });
+  it("取消、撤销、重做不叫它；没装 = 不问", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
+    let s = wp.begin(); j.set(s.pass, "a", 1); s.commit();
+    let n = 0;
+    wp.commitGate = () => { n++; throw new Error("一律不让"); };
+    s = wp.begin(); j.set(s.pass, "a", 2); s.cancel();
+    eq(n, 0, "取消不叫"); eq(j.get("a"), 1);
+    wp.history.undo(); eq(j.get("a"), undefined); wp.history.redo(); eq(j.get("a"), 1);
+    eq(n, 0, "撤销、重做不叫");
+    wp.commitGate = null;
+    s = wp.begin(); j.set(s.pass, "a", 3); s.commit(); eq(j.get("a"), 3);
+  });
+});
+
 describe("lib/undo JSON：值是冻住的", () => {
   it("交进来就深冻住；load 和 set 都是；不是 JSON 的抛", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
