@@ -1,4 +1,4 @@
-# 大刀的施工单（第零刀、第一刀）
+# 大刀的施工单（第零刀、第一刀、第二刀）
 
 > created 2026-11-21 by Claude Fable 5.2（Catsup统筹）· as-of 分支 foundation-1 提交 61e68ccf（只在本机）
 > user 11-21 夜：「开始做，第零刀20min，做完直接进第一刀，30min，然后停」。
@@ -273,6 +273,242 @@ export interface ArrayTable {
 8. **户口**：`lib/undo` 进户口守卫的名单，给人看的那一份登记册加一行。
 
 不在这一批里：合同上那个 `name` 要不要换词（词由 user 定，统筹去问）。
+
+## 第二刀：blob 和画（上限 40 分钟；到 60 分钟还没完，停下来报）
+
+> written 2026-11-22 00:52 by Claude Fable 5.2（Catsup统筹）· user 11-22：「第二刀，40分钟」。
+> 统筹重读过：`lib/undo/` 的 core / json / index 和合同测试；老的 `lib/workpiece/embedded.ts`；画画内核的 `workpiece.ts`、`undo-stack.ts`、`hosted-steps.ts`、`history.ts`、`painting-workpiece.ts`；`src/paint/boards.ts`、`board.ts` 里接内核的那几行。`layer-tiles.ts`、`layer-tree.ts` 没读。说法没跑过，对不上以代码为准。
+
+**到点怎么停**：从你开始算 40 分钟。到点停在最近一个绿的提交上，没做完的写进施工记录。四小段，每段一个绿的提交。不许为了赶完跳过合同测试。
+
+**这一刀造什么**
+
+- `lib/undo/core.ts` 加一个口：整条历史作废。
+- `lib/undo/blobs.ts`（新，只 import `core.ts`）：blob 的抽象、装 blob 的组件 `Blobs`、第一个实现 `RawBytes`（原样字节）。
+- `src/paint-blob/painting.ts`（新文件夹、新文件）：第二个实现 `Painting`，包着画画内核。它只许 import `lib/undo/index.ts` 和 `src/paint/kernel/` 里的文件。新的线里画画内核只在这一个文件出现。这一处跨世界的 import 是定好的，不用照总则第 1 条停下来报；别处要新增的照旧停。
+- 老的 `lib/workpiece/embedded.ts`、`lib/undo-tables/`、`src/paint/` 别的文件：不改、不删、不 import。
+
+**开头顺手一件**（上一刀的账 S5）：读 `_log` 的那条测试，照 `_looked` 那一处的写法注明是写明的例外。
+
+### 1. 核心：整条历史作废
+
+```ts
+export class Workpiece {
+  /** 组件叫：我在历史里的记录不能再用了（状态不可信）。整条历史作废。c 要挂在这份工件上，不然抛。 */
+  voidHistory(c: WorkpieceComponent, why: string): void;
+}
+export class History {
+  /** 订阅「整条历史作废了」。交回退订的函数。 */
+  onVoided(fn: (e: { readonly who: string; readonly why: string }) => void): () => void;
+}
+export class FlipError extends Error {
+  /** 这一次对调失败的同时，整条历史作废了。 */
+  readonly voided: boolean;
+}
+```
+
+- **作废** = 历史里每一条的每一份记录都叫一次 `dispose`，历史变空，游标 0，占的字节 0。之后照常能落定新的、能撤销新的。然后叫 `onVoided` 的人，每人一次；有人抛，别人照样叫到，最后把错抛出来（`AggregateError`）。
+- **作废不发布**。听到 `onVoided` 的人自己整份重读。门不问。
+- **什么时候叫都行**：
+  - 没有一步开着、也不在撤销重做当中：当场做。
+  - 一步开着、或者正在落定：当场做。那一步照旧开着；它落定之后是历史里唯一的一条。
+  - 撤销重做对调到一半，组件在自己的 `swap` 里叫的：核心照旧把已经对调过的别的组件对调回去，游标不动，然后作废，抛 `FlipError`，`voided = true`。组件在 `swap` 里叫了作废，核心就当这一次 `swap` 失败，不管它后面抛没抛。
+- 平常的 `FlipError`：`voided = false`。
+
+### 2. blob 的抽象和装它的组件
+
+**为什么是「一个组件装很多 blob」**：组件只许在历史空的时候挂（第一刀定的），而加一张图是一步里的事、要能撤销。所以和 JSON、稠密数组一样：组件挂一次，里面的东西按名字放，加删是一步里的写。blob 是里面放的那个东西，组件不知道它是什么。
+
+```ts
+/** blob：不知道里面是什么的一样东西。它自己没有「整块写」的口。 */
+export interface WorkpieceBlob {
+  /** 交出字节。调的那一下把样子定下来（之后再改不影响这一份）；等的只是编。 */
+  toBytes(): Promise<Uint8Array>;
+  /** 估它在内存里占多少字节（历史里的记录拿着它时算额度）。 */
+  memoryBytes(): number;
+  /** 再也没有人拿着它了。Blobs 叫，一个 blob 只叫一次。 */
+  release(): void;
+  /** 里面能改的 blob 才有。null = 里面永远不变。 */
+  readonly inside: BlobInside | null;
+}
+
+/** 里面能改的 blob 守的那一份。每个口的意思和 WorkpieceComponent 的同名口一样。 */
+export interface BlobInside<R = unknown> extends Omit<WorkpieceComponent<R>, "name"> {
+  /** 第一次放进 Blobs 时叫一次。host 跟着这个 blob 走。 */
+  bind(host: BlobHost): void;
+}
+
+export interface BlobHost {
+  /** blob 里面要写之前叫：通行证对不对；content 的话问门；记成这一步碰过的。blob 现在不在 Blobs 里 = 抛。 */
+  beforeWrite(pass: WritePass, content: boolean, what: string): void;
+  /** 我的记录不能再用了：整条历史作废。 */
+  voidHistory(why: string): void;
+}
+
+export interface BlobChange {
+  readonly key: string;
+  readonly before: WorkpieceBlob | undefined;
+  readonly after: WorkpieceBlob | undefined;
+  /** before === after 时：这个 blob 自己的 changes() 报的那一份。别的时候 null。 */
+  readonly inside: ({ readonly content: boolean } & object) | null;
+}
+export interface BlobsChanges { readonly content: boolean; readonly changed: readonly BlobChange[] }
+
+export class Blobs implements WorkpieceComponent {
+  constructor(wp: Workpiece, name: string);          // 构造器里 attach
+  get(key: string): WorkpieceBlob | undefined;
+  has(key: string): boolean;
+  keys(): IterableIterator<string>;
+  /** 打开文件时放进去：不是一步，不进历史。有一步开着、名字已经有了、这个 blob 已经在别的名字下 = 抛。 */
+  load(key: string, blob: WorkpieceBlob): void;
+  /** 这个名字下放一个、换一个、拿掉（undefined）。算内容。同一个 blob 已经在别的名字下 = 抛，什么都没动。 */
+  set(pass: WritePass, key: string, blob: WorkpieceBlob | undefined): void;
+}
+```
+
+**意思**
+
+- **一样不一样按对象算**：同一个名字下前后是同一个 blob 对象、它里面也没变 = 没变。字节一样的两个对象算两个。
+- **变了什么**：
+  - `before !== after`：这个名字下换了人，算内容。
+  - `before === after`：同一个 blob 里面变了；`inside` 是它报的。
+  - `content` = 有名字换了人，或者有 `inside.content`。按 `key` 排好。
+  - 已经不在 Blobs 里的 blob，它里面的变动不单报（那个名字已经报了换人）。
+- **里面的合同怎么接**：
+  - 这一步里没被写过的 blob，Blobs 不叫它的 `markRefusal`、`mark`、`rewindTo`、`seal`。
+  - 被写过的 blob 看到的记号号码和这一步的一样：它第一次被写之前立过的记号，Blobs 先替它补立（那几个都等于它这一步开头的样子）。
+  - 同一步里先改一个 blob 的里面、再把它拿掉、再放回来，都可以；合同测试的随机走里要出现。
+- **对调要么全做要么没做**：`swap` 里有 blob 抛了，Blobs 把这一次已经对调过的（名字、别的 blob）对调回去再抛。抛出去时，除了出事的那个 blob，Blobs 里别的和对调之前一样。
+- **谁拿着它**：一个 blob 交给 Blobs 之后归 Blobs 管。它在不在 Blobs 里、历史里有几份记录拿着它（记录里的旧值、它里面的记录），Blobs 数着；都没有了 = 叫它的 `release()`。一步里放进来又被回到记号退掉的，也是没人拿着了。
+- **估大小**：一份记录 = 一点固定的 + 记录里拿着的 blob 的 `memoryBytes()` + 它们里面的记录的 `bytes`。
+- **存法（对规模敏感，这是定义）**：按名字一张 `Map`。每一步的账只随这一步碰过的名字和碰过的 blob 涨，不随 Blobs 里一共有多少涨：`markRefusal`、`mark`、`rewindTo`、`seal`、`changes` 都只走碰过的。写的日志照 JSON 那一份的记法（两个记号之间每个名字第一次被写时记一行）。
+
+### 3. 原样字节
+
+```ts
+export class RawBytes implements WorkpieceBlob {
+  /** 不抄。交进来之后不许再改这一份字节。 */
+  constructor(bytes: Uint8Array);
+  readonly bytes: Uint8Array;
+  readonly inside: null;
+  toBytes(): Promise<Uint8Array>;   // 就是那一份
+  memoryBytes(): number;            // 字节数
+  release(): void;                  // 没有要还的
+}
+```
+
+### 4. 画的包装
+
+```ts
+export interface PaintingOpts {
+  /** 写进 ora 的那一句「谁写的」。 */
+  readonly wroteWith: string;
+  /** 编、解时的警告往哪说。不许吞。 */
+  readonly warn: (msg: string) => void;
+}
+
+export class Painting implements WorkpieceBlob {
+  /** 从字节建回来：收着的，不解码。 */
+  constructor(ora: Uint8Array, opts: PaintingOpts);
+  /** 新的一张空画，已经摊开。 */
+  static blank(width: number, height: number, opts: PaintingOpts): Painting;
+
+  readonly state: "folded" | "unfolding" | "unfolded" | "released";
+  /** 摊开：解码，建起画画内核的工件。不是改动，不进历史。已经摊开 = 什么都不做。读不了 = rejected，回到 folded。 */
+  unfold(): Promise<void>;
+  /** 现在能不能折回。能 = null。 */
+  foldRefusal(): string | null;
+  /** 折回。不能 = 抛，什么都没动。 */
+  fold(): void;
+
+  /** 读的面：摊开着才有，别的时候 null。只许读。 */
+  readonly kernel: PaintingWorkpiece | null;
+  /** 写的面：这一步里要改里面。交回画画内核的令牌；拿着它写内核的组件，画完自己 commit 或 cancel。 */
+  begin(pass: WritePass, label: string, opts?: { view?: boolean }): WriteToken;
+  /** 这张画的状态不可信：里面的步全部作废，整条历史作废。 */
+  distrust(why: string): void;
+
+  toBytes(): Promise<Uint8Array>;
+  memoryBytes(): number;
+  release(): void;
+  readonly inside: BlobInside;
+}
+```
+
+**怎么接画画内核**（读代码的判断）
+
+- 内核的工件用 `PaintingWorkpiece`（树模式），步的去处用 `HostedSteps`。内核自己的 `History` 类不用。
+- **令牌由包装开、包装手里拿着一份**。所以取消就是令牌自己的 `cancel()`。第二稿写的「先封一步、翻回去、丢掉」那个绕法不需要。
+- **后门用内核的写门堵**：`kernel.writeGate` 只在包装自己开令牌、摊开时装载的那一下放行。别人直接 `kernel.begin()` = 内核抛 `WriteRefusedError`。
+- 内核同时只许一个令牌开着：前一个没关又 `begin` = 内核抛。
+
+**合同里每个口对应什么**
+
+- `begin(pass, label, opts)`：没摊开 = 抛。先叫 `host.beforeWrite(pass, 是不是内容, …)`，再开内核的令牌。`view: true` = 声明这个令牌只动看法，不问门。
+- **内核封好一步**（工具 `commit` 了令牌）：记成这一步里这张画封过的一步。这一步算不算内容，看它实际碰了内核的哪些组件：**只碰了选区 = 看法，别的 = 内容**。声明了 `view` 的令牌封出来的步碰了内容 = 把那一步翻回去、丢掉、抛；画和没画一样。
+- `markRefusal()`：有令牌开着 = 不能立（笔还没抬）。
+- `mark()`：记下现在封过几步。
+- `rewindTo(k)`：有令牌开着先 `cancel` 它；第 k 个记号之后封的步，从新到旧翻回去、丢掉。
+- `seal()`：有令牌开着先 `commit` 它（收口）。这一步里封过、还在的那几步打成一捆 = 一份记录。一步都没有 = null。`content` = 这一捆里有没有内容的步。
+- `swap(rec)`：整捆翻。方向问内核（`HostedSteps.directionOf`）：撤销从新到旧，重做从旧到新。交回同一捆。
+- `bytes(rec)`：这一捆每一步的 `HostedSteps.bytes` 加起来。`dispose(rec)`：每一步 `HostedSteps.drop`。
+- `changes(since)`：`{ content }`。**变没变按位置算**：里面现在停着的那一步，和这一步开头（或者上一次发布）时停着的是不是同一步。不是同一步 = 变了；`content` = 这两个位置之间有没有内容的步。撤销又重做回来 = 同一步 = 没变。
+- **内核翻步时抛了**（不是 `StepOrderError`）= 状态不可信：照 `distrust` 做，再把错抛出去。`StepOrderError` 是我们自己弄错了顺序，内核什么都没碰，原样抛。
+- `distrust(why)`：开着的令牌 `abandon`；`HostedSteps.clear()`；`host.voidHistory(why)`。有一步开着时叫：这张画在这一步里之前的改动回不去了，它的这一步从这一下重新算起。
+- 摊开时内核的装载会清一次栈、叫一次 `onReset`：那时没有记录拿着它，什么都不用做。
+
+**字节**
+
+- 编、解用内核的真的 ora（`encodeDocToOra(paintingDataToEncodeDoc(…))`、`decodeOraToPainting`；现成的用法在 `src/paint/save.ts` 第 52 行、`src/paint/boards.ts` 第 371 行，只许照着写，不许 import 那两个文件）。
+- `toBytes()`：
+  - 收着的 = 手上那一份字节，同一个对象。
+  - 摊开着、内容和手上那份字节对得上（没改过，撤销回到了那个位置，中间只隔着看法的步）= 手上那一份，不重编。
+  - 别的（包括空画手上还没有字节）= 调的那一下用 `exportData()` 定样子，再编；编好的记成这个位置的字节。
+  - 有令牌开着时叫 = rejected。
+- `fold()`：能折的条件 = 没有令牌开着，内核那边没有活着的步（历史里没有记录拿着它里面的步，开着的一步里也没有）。内容改过 = 这一下定样子、开始编；没改过 = 还是手上那份字节。折回之后 `kernel = null`。再摊开 = 折回之前的样子。
+- `release()`：摊开着的把内核的图块还回去（现成的做法在 `src/paint/board.ts` 第 376 行附近，照着写）。之后 `state = "released"`，再用就抛。
+- `memoryBytes()`：收着 = 字节数；摊开着 = 字节数 + 宽 × 高 × 4 × 层数。是估的。
+
+### 5. 合同测试
+
+合同测试的随机走原样拿去用，不改它的判法。
+
+- **`Blobs` 自己**（不带画）：
+  - 放、换、拿掉 `RawBytes`；放回同一个对象。
+  - 一个测试里写的小 blob（里面是一个整数，带 `inside`，数得出活着几份记录，能塞会抛的）：专门压「里面的合同怎么接」那几条，包括补立记号、先改里面再拿掉再放回来、`release` 只叫一次、该叫的时候叫了。
+  - 照片里 blob 按对象算（测试给每个 blob 编号）。
+- **画**：`Blobs` 里放 `Painting`（都先摊开）。随机写 = 放一张空画、拿掉一张、加删图层、往一层里写一块像素、改选区；用内核公开的写口，不用笔刷引擎。照片 = 每张画的编号 + 每层的像素指纹 + 选区。只有选区不一样 = `content: false`。
+- **混着走**：JSON、稠密数组、`Blobs`（里面有 `RawBytes` 和 `Painting`）挂在同一份工件上。种子固定。
+- **定点的**：
+  1. 真的 ora 来回：`toBytes()` → `new Painting` → `unfold()` → 照片一样。
+  2. 没改过 `toBytes()` 是同一个对象；画一笔之后重编；撤销之后又是原来那个对象，没有再编。
+  3. `toBytes()` 调完不等、马上再画一笔：等到的字节是画之前的样子。
+  4. 后门：直接 `kernel.begin()` 抛；不开令牌写内核的组件抛；通行证不对、blob 不在 Blobs 里、没摊开时 `begin` 抛。每一种都什么都没动。
+  5. 门：门不让时 `begin` 抛 `RefusedError`，令牌没开；`view: true` 照过；声明了 `view` 却改了图层 = 抛，画没变。
+  6. 笔没抬：令牌开着时立记号抛、什么都没动；令牌开着时落定 = 那一笔进了这一条历史；令牌开着时取消 = 不留痕。
+  7. 作废：让内核翻步时抛（测试里把内核某个组件的 `swapRecord` 换成会抛的）→ 撤销抛 `FlipError` 且 `voided`；历史空；`onVoided` 听到一次；同一条历史里别的组件回到撤销之前；之后能落定新的、能撤销新的。
+  8. `distrust()`：没有一步开着时、一步开着时各一次。
+  9. 小额度挤掉老的历史之后 `foldRefusal()` 变成 null（最新的一条永远在，所以让最新的那一条不碰这张画）；折回、再摊开，照片一样。
+  10. 折回：历史还拿着它的步时抛；没改过折回 = 原来那份字节；改过 = 重编。
+  11. `release`：画拿掉、历史里拿着它的记录都没了之后，`state = "released"`。
+- **守卫**：
+  - `lib/undo` 的两条照旧（只 import 自己目录；不出现那几个词）。
+  - `src/paint-blob` 进户口守卫的名单；它出去的 import 一条一条列在放行的名单里，只许指向 `lib/undo/index.ts` 和 `src/paint/kernel/`。登记册加一行。
+- 测试只经 `lib/undo/index.ts` 和 `src/paint-blob/painting.ts`；要伸手进内核的对象（第 7 条）写明是例外。node 里的 zip 和 XML 垫片照 `test/paint-save-kit.ts` 的用法。
+
+### 6. 画的关口
+
+user 定的：过不了合同测试的那一条停下来报，不改合同去迁就。具体做法：
+
+- 哪一条照定义做不出来、或者做出来过不了合同测试：**那一条**写成待办的测试（`todo`），在施工记录里写清是哪一条、内核的哪个口挡着、你试过什么。别的照做。不许改合同，不许改笨办法的判法，不许为了让它过去挑着不出那种随机写。
+- 统筹已经看到的一条，一定要测、把结果写进施工记录：**往一层里写一块和原来一模一样的像素**。照合同「只报真不一样的」，这不该算变。上面的定义是按位置算的，内核要是照样封了一步，这里就会多报。统筹没读图块那一份，不知道内核封不封。多报了就按上一条办。
+
+### 四小段的次序
+
+1. 核心的作废口，和它的定点测试。
+2. `Blobs`、`RawBytes`、测试里的小 blob，过合同测试。
+3. `Painting` 摊开着的那一半（`begin`、合同的几个口、作废、后门、门），过合同测试。
+4. 字节那一半（真的 ora、`toBytes`、折回摊开、`release`）；混着走；守卫和户口；`npm test`。
 
 ## 施工记录
 
