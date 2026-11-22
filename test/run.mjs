@@ -309,6 +309,7 @@ import "./workpiece-knife6b-source.test.ts";   // 弥补刀第四段：交数据
 import "./workpiece-knife7.test.ts";   // 第七刀第一段（工件这一头：工作台、会话记号、试查、三处不点名）：施工单 ai-docs/20261121-knife7-preview-base-workorder.md 第四节第 1–9 条（2026-11-21 Opus）
 import "./commands-gestures.test.ts";   // 第七刀第二段（lib/commands 命令表和手势）：施工单第四节第 11–18 条（2026-11-21 Opus）
 import "./commands-policy.test.ts";   // 第七刀第三段（小表）：施工单第四节第 19–22 条（2026-11-21 Opus）
+import "./commands-reopen.test.ts";   // 第七刀第四段（重新打开、会话、重放）：施工单第四节第 23–29 条（2026-11-21 Opus）
 import "./exact-math.test.ts";   // 弥补刀第三段：处处一样的数学小库（第六节第 17–19 条；2026-11-21 Opus）
 import "./exact-math-switch.test.ts";   // 第六刀之五：数学小库的开关（施工单 ai-docs/20261121-knife6e-math-switch-boxing-workorder.md 第五节第 20–24 条；2026-11-21 Opus）
 import "./workpiece-display.test.ts";   // 第六刀第二段（显示几何 src/workpiece-view/display-geometry.ts）：施工单 ai-docs/20261121-knife6-display-rewrite-workorder.md 第七节第 1–5、19 条（2026-11-21 Opus）

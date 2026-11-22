@@ -131,8 +131,20 @@ class GestureImpl implements Gesture {
   get deferred(): number { return this.#deferred; }
   get reopened(): readonly (readonly Call[])[] | null { return this.#reopened?.calls ?? null; }
   /** 给 Gestures 用的。 */
-  static inner(x: GestureImpl): { step: Step; ran: Ran[]; defer(): void; close(): void; reopenedSessions: readonly (string | undefined)[] | null } {
-    return { step: x.#step, ran: x.#ran, defer: () => { x.#deferred++; }, close: () => { x.#close(); }, reopenedSessions: x.#reopened?.sessions ?? null };
+  static inner(x: GestureImpl) {
+    return {
+      step: x.#step, ran: x.#ran, reopened: x.#reopened,
+      defer: () => { x.#deferred++; }, close: () => { x.#close(); },
+      /** 退到开头、照 #ran 和保存点重建（落定试查失败时恢复成调落定之前的样子）。 */
+      rebuild: () => { x.#rewind(0); for (let lv = 0; lv <= x.#marks; lv++) { for (const r of x.#ran) if (r.after === lv) x.#raw(r.call, x.#g._table.get(r.call.name)!, lv); if (lv < x.#marks) x.#step.savepoint(); } },
+      /** 退到开头，照一组一组跑，每组跑完试查一次；交回第一处不空的 problems（都空 = null）。跑完这一步里没有保存点。 */
+      trial: (groups: readonly (readonly Call[])[]): readonly RuleProblem[] | null => {
+        x.#rewind(0);
+        let bad: readonly RuleProblem[] | null = null;
+        for (const grp of groups) { for (const c of grp) x.#raw(c, x.#g._table.get(c.name)!, 0); const p = x.#step.check(); if (p.length && !bad) bad = p; }
+        return bad;
+      },
+    };
   }
 
   #live(what: string): void { if (this.#closed) throw new Error(`${what}: this gesture is closed`); }
@@ -144,8 +156,7 @@ class GestureImpl implements Gesture {
     throw new CommandMisuseError(why);
   }
   /** 跑一条（已进门）；越权 = #misuse。抛了的原样往外抛，由调的人退回。 */
-  #raw(call: Call, def: CommandDef): unknown {
-    const before = this.#marks;
+  #raw(call: Call, def: CommandDef, before = this.#marks): unknown {
     let out: unknown, err: unknown = null, threw = false;
     try { out = def.run(this.#g._reader, this.#cmd, call.args); } catch (e) { err = e; threw = true; }
     if (this.#wire.tripped) this.#misuse(`${call.name} used ${this.#wire.tripped}`);
@@ -311,7 +322,86 @@ export class Gestures {
   // —— 第四段：重新打开、会话、重放（3.5、3.6）——
   /** 重做回来 n 条（取消重新打开的手势时用）。 */
   _redoBack(n: number): void { for (let i = 0; i < n; i++) this._wp.redo(); }
-  _commitReopened(_g: GestureImpl): "committed" | "nothing" | "restored" { throw new Error("reopen: not built yet (segment 4)"); }
+  /** 照名字找命令；不认识 / none = 交 null。 */
+  #exact(calls: readonly Call[]): boolean { return calls.every((c) => { const d = this._table.get(c.name); return !!d && (d.replay ?? "exact") === "exact"; }); }
+
+  reopen(n = 1, pol: GesturePolicy = HELD): Gesture | null {
+    const p = policyProblem(pol);
+    if (p) throw new Error(`reopen: ${p}`);
+    if (this.#open || !Number.isInteger(n) || n < 1) return null;
+    const wp = this._wp, picked: { calls: readonly Call[]; session: string | undefined }[] = [];
+    for (let i = n - 1; i >= 0; i--) { const h = wp.peekUndo(i); if (!h) return null; picked.push({ calls: h.commands, session: h.session }); }
+    if (!picked.every((e) => e.calls.length && this.#exact(e.calls))) return null;
+    // 撤销这 n 条；撤到一半撤不动 = 把撤掉的重做回去
+    let undone = 0;
+    for (; undone < n; undone++) { let ok = false; try { ok = wp.undo() !== null; } catch { ok = false; } if (!ok) break; }
+    if (undone < n) { this._redoBack(undone); return null; }
+    const reopened: Reopened = { calls: Object.freeze(picked.map((e) => Object.freeze([...e.calls]))), sessions: Object.freeze(picked.map((e) => e.session)) };
+    const g = this.#start(`reopen ${n}`, policy(pol), picked[n - 1].session, reopened);
+    try { for (const e of picked) for (const c of e.calls) { g.run(c); g.mark(); } }
+    catch (e) {
+      if (!g.closed) { GestureImpl.inner(g).step.cancel(); GestureImpl.inner(g).close(); }
+      this._redoBack(n);
+      throw new CommandMisuseError(`reopen: a command threw when run again with the args it was recorded with (${(e as Error).message})`);
+    }
+    return g;
+  }
+  _commitReopened(g: GestureImpl): "committed" | "nothing" | "restored" {
+    const x = GestureImpl.inner(g), orig = x.reopened!, n = orig.calls.length, now = g.calls;
+    if (sameCalls(now, orig.calls.flat())) { x.step.cancel(); x.close(); this._redoBack(n); return "restored"; }
+    if (n === 1) {
+      if (!now.length) { x.step.cancel(); x.close(); return "nothing"; }
+      const seq = this._wp.historySeq;
+      try { x.step.commit(now, g.session !== undefined ? { session: g.session } : undefined); }
+      catch (e) {
+        if (e instanceof RuleRefusedError && x.step.open) throw e;
+        if (x.step.open) x.step.cancel();
+        x.close(); this._redoBack(n);
+        throw e;
+      }
+      x.close();
+      return this._wp.historySeq === seq ? "nothing" : "committed";
+    }
+    // n > 1：照原来的分法分组
+    const counts = orig.calls.map((c) => c.length), total = counts.reduce((a, b) => a + b, 0);
+    if (now.length !== total) throw new Error(`commit: this reopened gesture splits back into ${n} history entries of ${counts.join(" + ")} commands, but it now has ${now.length}`);
+    const groups: Call[][] = []; let at = 0;
+    for (const k of counts) { groups.push(now.slice(at, at + k)); at += k; }
+    const bad = x.trial(groups);
+    if (bad) { x.rebuild(); throw new RuleRefusedError(bad); }
+    x.step.cancel(); x.close();
+    let made = 0;
+    for (const [i, grp] of groups.entries()) {
+      const s = orig.sessions[i], one = this.#start(`reopen ${i + 1}/${n}`, HELD, s, null);
+      try { for (const c of grp) one.run(c); }
+      catch (e) { if (!one.closed) one.cancel(); throw new CommandMisuseError(`commit: entry ${i + 1} threw when run for real after the trial passed (${(e as Error).message})`); }
+      let r: string;
+      try { r = one.commit(); }
+      catch (e) { if (!one.closed) one.cancel(); if (e instanceof RuleRefusedError) throw new CommandMisuseError(`commit: entry ${i + 1} was refused for real after the trial passed: ${e.message}`); throw e; }
+      if (r === "committed") made++;
+    }
+    return made ? "committed" : "nothing";
+  }
+  topSession(): { readonly session: string; readonly count: number } | null {
+    const top = this._wp.peekUndo();
+    if (!top || top.session === undefined) return null;
+    let count = 1;
+    for (let h = this._wp.peekUndo(count); h && h.session === top.session; h = this._wp.peekUndo(++count));
+    return Object.freeze({ session: top.session, count });
+  }
+  replay(entries: readonly (readonly Call[])[]): void {
+    if (this.#open) throw new Error(`replay: the gesture ${this.#open.label} is still open`);
+    if (!Array.isArray(entries)) throw new Error("replay: entries is a list of lists of calls");
+    const admitted = entries.map((e, i) => {
+      if (!Array.isArray(e)) throw new Error(`replay: entry ${i + 1} is not a list of calls`);
+      return e.map((c) => { const a = admit(this._table, c, `replay entry ${i + 1}`); if ((a.def.replay ?? "exact") !== "exact") throw new Error(`replay: entry ${i + 1}: ${c.name} cannot be replayed`); return a.call; });
+    });
+    for (const [i, e] of admitted.entries()) {
+      const g = this.#start(`replay ${i + 1}`, HELD, undefined, null);
+      try { for (const c of e) g.run(c); g.commit(); }
+      catch (err) { if (!g.closed) g.cancel(); throw new Error(`replay: entry ${i + 1} failed: ${(err as Error).message}`, { cause: err }); }
+    }
+  }
 }
 
 export type { RuleProblem };
