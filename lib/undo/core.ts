@@ -1,0 +1,266 @@
+// lib/undo/core.ts —— 撤销系统的核心：一步、记号、历史、发布、门（大刀第一刀「底盘」，施工单 ai-docs/20261121-big-knife-workorder.md 第一刀第 1、2 节）。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。
+// 不认识任何具体的数据：数据住在组件里（合同 = Component），核心只管通行证、记号的次数、历史的游标和额度、发布的时刻、门。
+// 时间线和额度照老的 lib/undo-tables/timeline.ts 搬过来（不是 import）：按字节，整条驱逐，最老的先走，最新的一条一直在；
+//   游标在栈底还超（把额度调小时会有）= 从等着重做那一头最远的丢起。丢掉的每条记录都叫一次组件的 dispose。
+// 本文件不 import 任何东西。
+
+/** 组件的合同（只有一份）。 */
+export interface Component<R = unknown> {
+  /** 在这份工件里的名字，不重。「变了什么」按它分。 */
+  readonly name: string;
+  /** 现在能不能立记号。能 = null；不能 = 原因。 */
+  markRefusal(): string | null;
+  /** 立一个记号。记号从 1 数；0 指这一步的开头。不许失败。 */
+  mark(): void;
+  /** 回到第 k 个记号刚立好时的样子（0 = 开头）。比 k 晚的记号作废，第 k 个留着。 */
+  rewindTo(k: number): void;
+  /** 落定：开头到现在封成一条记录，记号全部作废。真没变 = null。content = 这一步里它的内容变没变（只有看法变 = false）。 */
+  seal(): { readonly rec: R; readonly content: boolean } | null;
+  /** 把记录和现在对调，交回反过来的那一条。对调两次 = 没动。 */
+  swap(rec: R): R;
+  /** 估这条记录占多少字节。 */
+  bytes(rec: R): number;
+  /** 这条记录不要了。 */
+  dispose(rec: R): void;
+  /** 变了什么。"step" = 这一步开头到现在（只在一步开着时问，不清账）；"publish" = 上一次发布到现在（问完清账）。
+   *  只报真不一样的：写了又写回原值的不算。什么都没变 = null。样子由组件自己定，核心只看 content。 */
+  changes(since: "step" | "publish"): ({ readonly content: boolean } & object) | null;
+}
+
+/** 门不让 = 这个。什么都没动。 */
+export class RefusedError extends Error {
+  readonly reason: string;
+  constructor(what: string, reason: string) { super(`refused: ${what}: ${reason}`); this.name = "RefusedError"; this.reason = reason; }
+}
+/** 撤销、重做对调到一半有组件抛了：对调过的已经对调回去，游标没动。cause = 那个组件抛的。 */
+export class FlipError extends Error {
+  constructor(dir: "undo" | "redo", component: string, cause: unknown) { super(`${dir}: component ${component} failed to swap; nothing changed`, { cause }); this.name = "FlipError"; }
+}
+
+const PASS_KEY = Symbol("pass");
+/** 一步的通行证。只有核心造得出来；只在它那一步开着时有用。 */
+export class WritePass {
+  /** @internal */
+  constructor(key: symbol) { if (key !== PASS_KEY) throw new Error("WritePass: only a Step makes one"); }
+}
+
+export interface Entry { readonly id: number; readonly meta: unknown; readonly content: boolean }
+export interface Changes {
+  readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";   // frame = flush；step = changed()
+  /** 这一份里有没有内容变了。 */
+  readonly content: boolean;
+  /** 组件的名字 → 那个组件报的（没变的组件不在里面）。 */
+  readonly byComponent: ReadonlyMap<string, { readonly content: boolean } & object>;
+}
+
+const DEFAULT_QUOTA = 128 * 1024 * 1024;
+
+interface Rec { readonly c: Component; rec: unknown }
+interface Item { readonly pub: Entry; recs: Rec[]; readonly bytes: number }
+
+export class Workpiece {
+  /** 装门的口（修改锁以后装在这里）。只问内容：内容的写、撤销重做一条动过内容的历史。返回原因 = 不让，抛 RefusedError，什么都没动。看法不问。 */
+  gate: ((what: string) => string | null) | null = null;
+  readonly history: History;
+  private readonly _components: Component[] = [];
+  private readonly _byName = new Map<string, Component>();
+  private _open: Step | null = null;
+  private readonly _listeners = new Set<(c: Changes) => void>();
+
+  constructor(opts: { quotaBytes?: number } = {}) {
+    const q = opts.quotaBytes ?? DEFAULT_QUOTA;
+    if (!(q > 0) || !Number.isFinite(q)) throw new Error(`quota must be a positive number of bytes, got ${q}`);
+    this.history = new History(this, q);
+  }
+
+  /** 挂一个组件。只许在没有一步开着、历史是空的时候。名字重了 = 抛。 */
+  attach(c: Component): void {
+    if (this._open) throw new Error(`attach ${c.name}: a step is open`);
+    if (this.history.entries().length) throw new Error(`attach ${c.name}: the history is not empty`);
+    if (typeof c.name !== "string" || !c.name) throw new Error("attach: a component needs a name");
+    if (this._byName.has(c.name)) throw new Error(`attach: there is already a component named ${c.name}`);
+    this._byName.set(c.name, c);
+    this._components.push(c);
+  }
+  component(name: string): Component | undefined { return this._byName.get(name); }
+
+  /** 组件写之前叫：通行证对不对；content 的话问门。 */
+  beforeWrite(c: Component, pass: WritePass, content: boolean, what: string): void {
+    if (this._byName.get(c.name) !== c) throw new Error(`${what}: component ${c.name} is not attached to this workpiece`);
+    if (!this._open || this._open.pass !== pass) throw new Error(`${what}: ${this._open ? "this pass is not the open step's" : "no step is open"}`);
+    if (content && this.gate) { const why = this.gate(what); if (why !== null) throw new RefusedError(what, why); }
+  }
+
+  /** 开一步。已经有一步开着 = 抛。 */
+  begin(): Step {
+    if (this._open) throw new Error("begin: a step is already open");
+    const s = new Step(this, STEP_KEY);
+    this._open = s;
+    return s;
+  }
+  get open(): Step | null { return this._open; }
+
+  /** 订阅「变了什么」。交回退订的函数。空的清单不叫。 */
+  onChanges(fn: (c: Changes) => void): () => void {
+    this._listeners.add(fn);
+    return () => { this._listeners.delete(fn); };
+  }
+
+  /** @internal */ _components_(): readonly Component[] { return this._components; }
+  /** @internal */ _close(s: Step): void { if (this._open === s) this._open = null; }
+  /** @internal 发布：每个组件交「上一次发布到现在」，空的不叫订阅的。 */
+  _publish(why: Changes["why"]): Changes {
+    const c = this._collect(why, "publish");
+    if (c.byComponent.size) for (const fn of [...this._listeners]) fn(c);
+    return c;
+  }
+  /** @internal */
+  _collect(why: Changes["why"], since: "step" | "publish"): Changes {
+    const by = new Map<string, { readonly content: boolean } & object>();
+    let content = false;
+    for (const c of this._components) {
+      const x = c.changes(since);
+      if (x) { by.set(c.name, x); if (x.content) content = true; }
+    }
+    return Object.freeze({ why, content, byComponent: by });
+  }
+}
+
+const STEP_KEY = Symbol("step");
+
+export class Step {
+  readonly pass: WritePass = new WritePass(PASS_KEY);
+  private readonly _wp: Workpiece;
+  private _state: "open" | "closed" = "open";
+  private _marks = 0;
+  /** @internal */
+  constructor(wp: Workpiece, key: symbol) { if (key !== STEP_KEY) throw new Error("Step: use Workpiece.begin()"); this._wp = wp; }
+  get state(): "open" | "closed" { return this._state; }
+  get marks(): number { return this._marks; }
+
+  private _live(what: string): void { if (this._state !== "open") throw new Error(`${what}: the step is closed`); }
+
+  /** 立一个记号，交回它是第几个。有组件说不能立 = 抛，什么都没动。 */
+  mark(): number {
+    this._live("mark");
+    const cs = this._wp._components_();
+    for (const c of cs) { const why = c.markRefusal(); if (why !== null) throw new Error(`mark: component ${c.name} refuses: ${why}`); }
+    for (const c of cs) c.mark();
+    return ++this._marks;
+  }
+  /** 回到第 k 个记号（0 = 开头）。k 不对 = 抛，什么都没动。不发布。 */
+  rewindTo(k: number): void {
+    this._live("rewindTo");
+    if (!Number.isInteger(k) || k < 0 || k > this._marks) throw new Error(`rewindTo: there is no mark ${k} (marks: ${this._marks})`);
+    for (const c of this._wp._components_()) c.rewindTo(k);
+    this._marks = k;
+  }
+  /** 这一步开头到现在变了什么。不发布、不清账。 */
+  changed(): Changes { this._live("changed"); return this._wp._collect("step", "step"); }
+  /** 发布一份「上一次发布到现在」（预演的一帧做完时叫）。 */
+  flush(): Changes { this._live("flush"); return this._wp._publish("frame"); }
+  /** 落定：封成一条历史、发布、关掉。没有组件真变了 = 不进历史。meta 原样记在那一条上。 */
+  commit(meta?: unknown): Changes {
+    this._live("commit");
+    const recs: Rec[] = [];
+    let content = false;
+    for (const c of this._wp._components_()) {
+      const s = c.seal();
+      if (s) { recs.push({ c, rec: s.rec }); if (s.content) content = true; }
+    }
+    this._marks = 0;
+    this._state = "closed";
+    this._wp._close(this);
+    if (recs.length) this._wp.history._push(meta, content, recs);
+    return this._wp._publish("commit");
+  }
+  /** 取消：回到开头、发布、关掉。 */
+  cancel(): Changes {
+    this._live("cancel");
+    const bad: string[] = [];
+    for (const c of this._wp._components_()) {
+      c.rewindTo(0);
+      const s = c.seal();
+      if (s) { c.dispose(s.rec); bad.push(c.name); }
+    }
+    this._marks = 0;
+    this._state = "closed";
+    this._wp._close(this);
+    const out = this._wp._publish("cancel");
+    if (bad.length) throw new Error(`cancel: component(s) ${bad.join(", ")} sealed a change after rewindTo(0) (contract broken)`);
+    return out;
+  }
+}
+
+export class History {
+  private readonly _wp: Workpiece;
+  private _items: Item[] = [];
+  private _cursor = 0;
+  private _usage = 0;
+  private _quota: number;
+  private _evicted = 0;
+  private _nextId = 1;
+  /** @internal */
+  constructor(wp: Workpiece, quota: number) { this._wp = wp; this._quota = quota; }
+
+  /** @internal 新的一条落定：游标上面等着重做的丢掉，再按额度挤。 */
+  _push(meta: unknown, content: boolean, recs: Rec[]): void {
+    for (const it of this._items.splice(this._cursor)) this._drop(it);
+    let bytes = 0;
+    for (const r of recs) { const b = r.c.bytes(r.rec); if (!(b >= 0) || !Number.isFinite(b)) throw new Error(`component ${r.c.name}: bytes() gave ${b}`); bytes += b; }
+    const pub: Entry = Object.freeze({ id: this._nextId++, meta, content });
+    this._items.push({ pub, recs, bytes });
+    this._usage += bytes;
+    this._cursor = this._items.length;
+    this._evict();
+  }
+  private _drop(it: Item): void { this._usage -= it.bytes; for (const r of it.recs) r.c.dispose(r.rec); }
+  private _evict(): void {
+    while (this._usage > this._quota && this._items.length > 1) {
+      let it: Item;
+      if (this._cursor > 0) { it = this._items.shift()!; this._cursor--; this._evicted++; }
+      else it = this._items.pop()!;
+      this._drop(it);
+    }
+  }
+  private _flip(it: Item, dir: "undo" | "redo"): void {
+    const order = dir === "undo" ? [...it.recs.keys()].reverse() : [...it.recs.keys()];
+    const done: number[] = [];
+    for (const i of order) {
+      const r = it.recs[i];
+      let back: unknown;
+      try { back = r.c.swap(r.rec); } catch (e) {
+        for (const j of done.reverse()) { const q = it.recs[j]; q.rec = q.c.swap(q.rec); }
+        throw new FlipError(dir, r.c.name, e);
+      }
+      r.rec = back;
+      done.push(i);
+    }
+  }
+  private _turn(dir: "undo" | "redo"): { readonly entry: Entry; readonly changes: Changes } | null {
+    if (this._wp.open) throw new Error(`${dir}: a step is open`);
+    const it = dir === "undo" ? this._items[this._cursor - 1] : this._items[this._cursor];
+    if (!it) return null;
+    if (it.pub.content && this._wp.gate) { const why = this._wp.gate(dir); if (why !== null) throw new RefusedError(dir, why); }
+    this._flip(it, dir);
+    this._cursor += dir === "undo" ? -1 : 1;
+    return Object.freeze({ entry: it.pub, changes: this._wp._publish(dir) });
+  }
+  /** 有一步开着 = 抛，什么都没动。没得撤 = null。 */
+  undo(): { readonly entry: Entry; readonly changes: Changes } | null { return this._turn("undo"); }
+  redo(): { readonly entry: Entry; readonly changes: Changes } | null { return this._turn("redo"); }
+  canUndo(): boolean { return this._cursor > 0; }
+  canRedo(): boolean { return this._cursor < this._items.length; }
+  entries(): readonly Entry[] { return this._items.map((x) => x.pub); }
+  get position(): number { return this._cursor; }
+  peek(dir: "undo" | "redo"): Entry | undefined { return (dir === "undo" ? this._items[this._cursor - 1] : this._items[this._cursor])?.pub; }
+  usageBytes(): number { return this._usage; }
+  get quotaBytes(): number { return this._quota; }
+  setQuotaBytes(n: number): void {
+    if (!(n > 0) || !Number.isFinite(n)) throw new Error(`quota must be a positive number of bytes, got ${n}`);
+    this._quota = n;
+    this._evict();
+  }
+  get evicted(): number { return this._evicted; }
+}
