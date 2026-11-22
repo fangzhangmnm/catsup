@@ -4,6 +4,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { walk, counterSubject, Counter } from "./undo-contract.ts";
 import { jsonSubject } from "./undo-json-kit.ts";
+import { arraysSubject } from "./undo-arrays-kit.ts";
 
 const throws = (f: () => unknown, re?: RegExp): unknown => { let e: unknown = null; try { f(); } catch (y) { e = y; } assert(e instanceof Error, "应该抛"); if (re) assert(re.test(String(e)), String(e)); return e; };
 
@@ -164,5 +165,60 @@ describe("lib/undo 合同测试：JSON 只换一小块（第二小段）", () =>
     throws(() => j.setIn(s.pass, "nope", ["x"], 1), /not there/);
     eq(s.changed().byComponent.size, 0, "这一步什么都没变");
     s.cancel();
+  });
+});
+
+describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
+  for (const seed of [51, 52, 53, 54, 55, 56, 57, 58]) it(`种子 ${seed}：随机走 800 下（加删行、改格、有没有、加删列、整张进出、不合规矩的写）`, () => {
+    const r = walk([arraysSubject("a")], seed, 800);
+    assert(r.threw > 0 && (r.moves.commit ?? 0) > 20, JSON.stringify(r));
+  });
+  it("addRows 只看表现在的样子：先填最小的洞、再接在 end 后面；同一个样子上再做一遍给一样的行号；新行是 0、optional 的是「没有」", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
+    a.loadTable("t", 6, [{ spec: { name: "x", type: "i32" }, data: [1, 2, 3, 4, 5, 6] }, { spec: { name: "o", type: "f64", optional: true, width: 2 }, data: new Array(12).fill(1.5) }]);
+    const t = a.table("t")!;
+    let s = wp.begin(); t.removeRows(s.pass, [1, 4, 5]); s.commit();
+    eq(t.end, 4, "end = 最大的活行 + 1"); eq(t.count, 3);
+    s = wp.begin();
+    const k = s.mark();
+    const first = t.addRows(s.pass, 3);
+    eq(first.join(","), "1,4,5", "洞 1，再接 end 后面的 4、5");
+    eq([t.column("x")[1], t.column("x")[4], t.column("x")[5]].join(","), "0,0,0"); eq([t.has("o")![1], t.has("o")![4]].join(","), "0,0");
+    s.rewindTo(k);
+    eq(t.end, 4); eq(t.alive(1), false);
+    eq(t.addRows(s.pass, 3).join(","), first.join(","), "预演重跑同一条命令 = 同样的行号");
+    s.rewindTo(0); s.cancel();
+    eq(t.column("x")[1], 2, "取消之后死行里的原值都回来了（洞被填过又退回）");
+  });
+  it("看法的列只动了它 = 内容没变；加删内容的列、加删行、整张进出 = 内容变了", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
+    a.loadTable("t", 2, [{ spec: { name: "sel", type: "bool", view: true }, data: [0, 0] }, { spec: { name: "x", type: "f64" }, data: [0, 0] }]);
+    const t = a.table("t")!;
+    const run = (f: (s: U.Step) => void) => { const s = wp.begin(); f(s); return s.commit().content; };
+    eq(run((s) => t.set(s.pass, "sel", [0], [1])), false, "只动了看法的列");
+    eq(wp.history.entries().at(-1)!.content, false);
+    eq(run((s) => t.addColumn(s.pass, { name: "hl", type: "u8", view: true })), false, "加一列看法");
+    eq(run((s) => t.set(s.pass, "x", [1], [2])), true);
+    eq(run((s) => t.addColumn(s.pass, { name: "y", type: "i32" })), true, "加一列内容");
+    eq(run((s) => { t.addRows(s.pass, 1); }), true);
+    eq(run((s) => a.addTable(s.pass, "u", 0, [])), true, "整张进来");
+    wp.gate = () => "锁着";
+    const s = wp.begin();
+    t.set(s.pass, "sel", [1], [1]);
+    throws(() => t.set(s.pass, "x", [0], [9]), /refused/);
+    throws(() => t.addRows(s.pass, 1), /refused/);
+    eq(t.column("x")[0], 0); s.commit();
+  });
+  it("进门查数：f64 有限、i32 / u8 范围、bool 是 0 或 1、宽度上限；抛 = 什么都没动", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
+    a.loadTable("t", 1, [{ spec: { name: "f", type: "f64" }, data: [0] }, { spec: { name: "i", type: "i32" }, data: [0] }, { spec: { name: "u", type: "u8" }, data: [0] }, { spec: { name: "b", type: "bool" }, data: [0] }]);
+    const t = a.table("t")!, s = wp.begin();
+    for (const [c, v] of [["f", Number.NaN], ["f", -Infinity], ["i", 2 ** 31], ["i", 0.5], ["u", 256], ["u", -1], ["b", 2]] as [string, number][]) throws(() => t.set(s.pass, c, [0], [v]));
+    throws(() => t.addColumn(s.pass, { name: "w", type: "bool", width: 2 }), /width/);
+    throws(() => t.addColumn(s.pass, { name: "w", type: "f64", width: 65 }), /width/);
+    throws(() => t.addColumn(s.pass, { name: "w", type: "text" as "f64" }), /unknown column type/);
+    throws(() => a.addTable(s.pass, "t", 0, []), /already there/);
+    throws(() => a.loadTable("z", 0, []), /step is open/);
+    eq(s.changed().byComponent.size, 0); s.cancel();
   });
 });

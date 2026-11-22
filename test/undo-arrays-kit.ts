@@ -1,0 +1,220 @@
+// test/undo-arrays-kit.ts —— 稠密数组组件给合同测试用的 subject（大刀第一刀第三小段；不叫 .test.ts 的工具文件）。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 lib/undo/index.ts。
+// 影子 = 每张表：一个编号（认身份）、活着的行、每列（编号、spec、每个活行的值和有没有）。死行的值不存（没有意义）。
+// 组件那边的身份：表对象、列的 spec 对象各配一个编号（WeakMap），整张换、删了又加回同名的 = 新编号。
+import * as U from "../lib/undo/index.ts";
+import type { Subject } from "./undo-contract.ts";
+
+interface SCol { uid: number; spec: U.ColumnSpec; vals: Map<number, number[]>; has: Map<number, number> }
+interface STab { uid: number; alive: Set<number>; cols: SCol[] }
+export interface ArraysH { readonly a: U.Arrays; shadow: Map<string, STab>; readonly tabUid: WeakMap<object, number>; readonly colUid: WeakMap<object, number>; next: number }
+type Snap = [string, number, number, number, number[], [number, U.ColumnSpec, (number[] | string)[]][]][];
+const NONE = "∅";
+const pick = <T>(xs: readonly T[], rnd: () => number): T => xs[Math.floor(rnd() * xs.length)];
+const W = (s: U.ColumnSpec) => s.width ?? 1;
+const TYPES = ["f64", "i32", "u8", "bool"] as const;
+
+function randVal(t: U.ColumnSpec["type"], rnd: () => number): number {
+  switch (t) {
+    case "f64": return Math.round((rnd() * 20 - 10) * 4) / 4 || 0;
+    case "i32": return Math.floor(rnd() * 7) - 3;
+    case "u8": return Math.floor(rnd() * 4);
+    case "bool": return rnd() < 0.5 ? 0 : 1;
+  }
+}
+const BAD: Record<U.ColumnSpec["type"], number[]> = { f64: [Number.NaN, Infinity], i32: [1.5, 2 ** 31], u8: [256, -1], bool: [2, 0.5] };
+function randSpec(name: string, rnd: () => number): U.ColumnSpec {
+  const type = pick(TYPES, rnd), w = type === "bool" ? 1 : 1 + Math.floor(rnd() * 3);
+  return { name, type, ...(w !== 1 ? { width: w } : {}), ...(rnd() < 0.3 ? { optional: true } : {}), ...(rnd() < 0.25 ? { view: true } : {}) };
+}
+const endOf = (t: STab) => (t.alive.size ? Math.max(...t.alive) + 1 : 0);
+
+function photoA(h: ArraysH): string {
+  const out: Snap = [];
+  for (const name of h.a.names()) {
+    const t = h.a.table(name)!;
+    const rows: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) rows.push(r);
+    const cols = t.columns().map((spec): [number, U.ColumnSpec, (number[] | string)[]] => {
+      const d = t.column(spec.name), hs = t.has(spec.name), w = W(spec);
+      return [h.colUid.get(spec) ?? -1, spec, rows.map((r) => (hs && !hs[r] ? NONE : Array.from({ length: w }, (_, j) => d[r * w + j])))];
+    });
+    out.push([name, h.tabUid.get(t) ?? -1, t.end, t.count, rows, cols]);
+  }
+  return JSON.stringify(out);
+}
+function photoS(h: ArraysH): string {
+  const out: Snap = [];
+  for (const [name, t] of h.shadow) {
+    const rows = [...t.alive].sort((x, y) => x - y);
+    out.push([name, t.uid, endOf(t), t.alive.size, rows, t.cols.map((c): [number, U.ColumnSpec, (number[] | string)[]] => [c.uid, c.spec, rows.map((r) => (c.spec.optional && !c.has.get(r) ? NONE : c.vals.get(r)!))])]);
+  }
+  return JSON.stringify(out);
+}
+function restoreS(h: ArraysH, s: string): void {
+  const m = new Map<string, STab>();
+  for (const [name, uid, , , rows, cols] of JSON.parse(s) as Snap) {
+    m.set(name, { uid, alive: new Set(rows), cols: cols.map(([cu, spec, cells]) => {
+      const vals = new Map<number, number[]>(), has = new Map<number, number>();
+      rows.forEach((r, i) => { const c = cells[i]; if (c === NONE) { vals.set(r, new Array(W(spec)).fill(0)); has.set(r, 0); } else { vals.set(r, c as number[]); has.set(r, 1); } });
+      return { uid: cu, spec, vals, has };
+    }) });
+  }
+  h.shadow = m;
+}
+
+function expected(a: string, b: string): { content: boolean; key: string } | null {
+  const A = new Map((JSON.parse(a) as Snap).map((x) => [x[0], x])), B = new Map((JSON.parse(b) as Snap).map((x) => [x[0], x]));
+  const tablesAdded: string[] = [], tablesRemoved: string[] = [], tables: unknown[] = [];
+  let content = false;
+  for (const name of [...new Set([...A.keys(), ...B.keys()])].sort()) {
+    const ta = A.get(name), tb = B.get(name);
+    if (!ta || !tb || ta[1] !== tb[1]) { if (ta) tablesRemoved.push(name); if (tb) tablesAdded.push(name); content = true; continue; }
+    const aa = new Set(ta[4]), ab = new Set(tb[4]);
+    const added = tb[4].filter((r) => !aa.has(r)), removed = ta[4].filter((r) => !ab.has(r));
+    let tc = added.length > 0 || removed.length > 0;
+    const ca = new Map(ta[5].map((c) => [c[1].name, c])), cb = new Map(tb[5].map((c) => [c[1].name, c]));
+    const colsAdded: string[] = [], colsRemoved: string[] = [], cols = new Set<string>(), rows = new Set<number>();
+    for (const cn of [...new Set([...ca.keys(), ...cb.keys()])].sort()) {
+      const x = ca.get(cn), y = cb.get(cn);
+      if (!x || !y || x[0] !== y[0]) { if (x) { colsRemoved.push(cn); if (!x[1].view) tc = true; } if (y) { colsAdded.push(cn); if (!y[1].view) tc = true; } continue; }
+      ta[4].forEach((r, i) => {
+        const j = tb[4].indexOf(r); if (j < 0) return;
+        if (JSON.stringify(x[2][i]) !== JSON.stringify(y[2][j])) { rows.add(r); cols.add(cn); if (!x[1].view) tc = true; }
+      });
+    }
+    if (!added.length && !removed.length && !colsAdded.length && !colsRemoved.length && !rows.size) continue;
+    tables.push([name, tc, [...rows].sort((p, q) => p - q), added.sort((p, q) => p - q), removed.sort((p, q) => p - q), [...cols].sort(), colsAdded, colsRemoved]);
+    if (tc) content = true;
+  }
+  if (!tables.length && !tablesAdded.length && !tablesRemoved.length) return null;
+  return { content, key: JSON.stringify([tablesAdded, tablesRemoved, tables]) };
+}
+function normA(r: object): { content: boolean; key: string } {
+  const x = r as U.ArraysChanges;
+  const tables = [...x.tables].sort(([p], [q]) => (p < q ? -1 : 1)).map(([n, t]) => [n, t.content, [...t.rows], [...t.added], [...t.removed], [...t.columns], [...t.columnsAdded], [...t.columnsRemoved]]);
+  return { content: x.content, key: JSON.stringify([[...x.tablesAdded], [...x.tablesRemoved], tables]) };
+}
+
+/** 照影子造一张表的初始数据（loadTable / addTable 用），同时登记影子。 */
+function makeTable(h: ArraysH, name: string, rnd: () => number): { rows: number; cols: U.ColumnInit[]; st: STab } {
+  const rows = Math.floor(rnd() * 5), cols: U.ColumnInit[] = [], st: STab = { uid: ++h.next, alive: new Set(Array.from({ length: rows }, (_, i) => i)), cols: [] };
+  const names = ["p", "q", "r", "s"].filter(() => rnd() < 0.6);
+  for (const cn of names) {
+    const spec = randSpec(cn, rnd), w = W(spec);
+    const data = Array.from({ length: rows * w }, () => randVal(spec.type, rnd));
+    const has = spec.optional && rnd() < 0.7 ? Array.from({ length: rows }, () => (rnd() < 0.6 ? 1 : 0)) : undefined;
+    cols.push({ spec, data, ...(has ? { has } : {}) });
+    const vals = new Map<number, number[]>(), hm = new Map<number, number>();
+    for (let r = 0; r < rows; r++) { vals.set(r, data.slice(r * w, r * w + w)); hm.set(r, has ? has[r] : 1); }
+    st.cols.push({ uid: -1, spec, vals, has: hm });
+  }
+  return { rows, cols, st };
+}
+function register(h: ArraysH, name: string, st: STab): void {
+  const t = h.a.table(name)!;
+  h.tabUid.set(t, st.uid);
+  for (const spec of t.columns()) { const c = st.cols.find((x) => x.spec.name === spec.name)!; c.uid = ++h.next; h.colUid.set(spec, c.uid); c.spec = spec; }
+  h.shadow.set(name, st);
+}
+
+export function arraysSubject(name: string): Subject<ArraysH> {
+  return {
+    name,
+    make: (wp, rnd) => {
+      const h: ArraysH = { a: new U.Arrays(wp, name), shadow: new Map(), tabUid: new WeakMap(), colUid: new WeakMap(), next: 0 };
+      const { rows, cols, st } = makeTable(h, "t1", rnd);
+      h.a.loadTable("t1", rows, cols);
+      register(h, "t1", st);
+      return h;
+    },
+    write: (h, pass, rnd) => writeOne(h, pass, rnd),
+    snap: photoA,
+    shadow: photoS,
+    restore: restoreS,
+    diff: expected,
+    norm: normA,
+  };
+}
+
+function expectThrow(f: () => void, what: string): "threw" {
+  try { f(); } catch { return "threw"; }
+  throw new Error(`${what} should have thrown`);
+}
+
+function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "threw" {
+  const r = rnd();
+  const names = [...h.shadow.keys()];
+  if (r < 0.06 && names.length < 3) {
+    const name = pick(["t1", "t2", "t3"].filter((n) => !h.shadow.has(n)), rnd);
+    const { rows, cols, st } = makeTable(h, name, rnd);
+    h.a.addTable(pass, name, rows, cols);
+    register(h, name, st);
+    // 影子的表次序跟着组件：加的接在最后
+    return "ok";
+  }
+  if (r < 0.09 && names.length) { const name = pick(names, rnd); h.a.removeTable(pass, name); h.shadow.delete(name); return "ok"; }
+  if (!names.length) return expectThrow(() => h.a.removeTable(pass, "t1"), "removeTable of a missing table");
+  const name = pick(names, rnd), t = h.a.table(name)!, st = h.shadow.get(name)!;
+  const alive = [...st.alive].sort((x, y) => x - y);
+  const q = rnd();
+  if (q < 0.2) {
+    const k = Math.floor(rnd() * 4);
+    // 先照影子算给哪几行：最小的洞先填，填完接在 end 后面
+    const want: number[] = [], end = endOf(st);
+    for (let x = 0; x < end && want.length < k; x++) if (!st.alive.has(x)) want.push(x);
+    for (let x = end; want.length < k; x++) want.push(x);
+    const got = t.addRows(pass, k);
+    if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`addRows(${k}) gave ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+    for (const x of got) { st.alive.add(x); for (const c of st.cols) { c.vals.set(x, new Array(W(c.spec)).fill(0)); c.has.set(x, c.spec.optional ? 0 : 1); } }
+    return "ok";
+  }
+  if (q < 0.32) {
+    if (rnd() < 0.15) return expectThrow(() => t.removeRows(pass, alive.length ? [alive[0], alive[0]] : [99]), "removeRows twice / dead");
+    const rs = alive.filter(() => rnd() < 0.35);
+    t.removeRows(pass, rs);
+    for (const x of rs) st.alive.delete(x);
+    return "ok";
+  }
+  if (q < 0.4) {
+    if (st.cols.length >= 4) { const c = pick(st.cols, rnd); t.removeColumn(pass, c.spec.name); st.cols = st.cols.filter((x) => x !== c); return "ok"; }
+    const cn = pick(["p", "q", "r", "s"].filter((n) => !st.cols.some((c) => c.spec.name === n)), rnd);
+    if (rnd() < 0.1) return expectThrow(() => t.addColumn(pass, { name: cn, type: "bool", width: 2 }), "bool width 2");
+    const spec = randSpec(cn, rnd), w = W(spec), end = t.end;
+    const data = rnd() < 0.5 ? Array.from({ length: end * w }, () => randVal(spec.type, rnd)) : undefined;
+    t.addColumn(pass, spec, data);
+    const real = t.columns().find((s) => s.name === cn)!;
+    const c: SCol = { uid: ++h.next, spec: real, vals: new Map(), has: new Map() };
+    h.colUid.set(real, c.uid);
+    for (const x of st.alive) { c.vals.set(x, data ? data.slice(x * w, x * w + w) : new Array(w).fill(0)); c.has.set(x, spec.optional ? (data ? 1 : 0) : 1); }
+    st.cols.push(c);
+    return "ok";
+  }
+  if (q < 0.48 && st.cols.length) { const c = pick(st.cols, rnd); t.removeColumn(pass, c.spec.name); st.cols = st.cols.filter((x) => x !== c); return "ok"; }
+  if (!st.cols.length || !alive.length) return expectThrow(() => t.set(pass, "nope", [0], [0]), "set on a missing column");
+  const c = pick(st.cols, rnd), w = W(c.spec);
+  if (q < 0.6 && c.spec.optional) {
+    const rs = alive.filter(() => rnd() < 0.5), on = rnd() < 0.5;
+    t.setHas(pass, c.spec.name, rs, on);
+    for (const x of rs) c.has.set(x, on ? 1 : 0);
+    // 「没有」打开成「有」：后面那个数没有意义（影子不知道），紧跟着写上值
+    if (on && rs.length) {
+      const vals = rs.flatMap(() => Array.from({ length: w }, () => randVal(c.spec.type, rnd)));
+      t.set(pass, c.spec.name, rs, vals);
+      rs.forEach((x, i) => c.vals.set(x, vals.slice(i * w, i * w + w)));
+    }
+    return "ok";
+  }
+  if (q < 0.64) {
+    const pickBad = rnd();
+    if (pickBad < 0.3) return expectThrow(() => t.set(pass, c.spec.name, [endOf(st) + 2], new Array(w).fill(0)), "set on a dead row");
+    if (pickBad < 0.6) return expectThrow(() => t.set(pass, c.spec.name, [alive[0]], [pick(BAD[c.spec.type], rnd), ...new Array(w - 1).fill(0)]), "set a bad value");
+    if (!c.spec.optional) return expectThrow(() => t.setHas(pass, c.spec.name, [alive[0]], true), "setHas on a column that is not optional");
+    return expectThrow(() => t.set(pass, c.spec.name, [alive[0]], new Array(w + 1).fill(0)), "set with the wrong number of values");
+  }
+  // 换一批格子（同一行可以出现两次，后面的算数）
+  const rs = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => pick(alive, rnd));
+  const vals = rs.flatMap(() => Array.from({ length: w }, () => randVal(c.spec.type, rnd)));
+  t.set(pass, c.spec.name, rs, vals);
+  rs.forEach((x, i) => { c.vals.set(x, vals.slice(i * w, i * w + w)); c.has.set(x, 1); });
+  return "ok";
+}
