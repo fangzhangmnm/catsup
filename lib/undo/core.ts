@@ -33,9 +33,16 @@ export class RefusedError extends Error {
   readonly reason: string;
   constructor(what: string, reason: string) { super(`refused: ${what}: ${reason}`); this.name = "RefusedError"; this.reason = reason; }
 }
-/** 撤销、重做对调到一半有组件抛了：对调过的已经对调回去，游标没动。cause = 那个组件抛的。 */
+/** 撤销、重做对调到一半有组件抛了（或者在自己的 swap 里叫了作废）：对调过的已经对调回去，游标没动。cause = 那个组件抛的。 */
 export class FlipError extends Error {
-  constructor(dir: "undo" | "redo", who: string, cause: unknown) { super(`${dir}: ${who} failed to swap; nothing changed`, { cause }); this.name = "FlipError"; }
+  /** 这一次对调失败的同时，整条历史作废了。 */
+  readonly voided: boolean;
+  /** 作废时 onVoided 的人抛了的（没有 = 空）。 */
+  readonly listenerErrors: readonly unknown[];
+  constructor(dir: "undo" | "redo", who: string, cause: unknown, voided = false, listenerErrors: readonly unknown[] = []) {
+    super(voided ? `${dir}: ${who} failed to swap; the others were swapped back and the whole history was voided` : `${dir}: ${who} failed to swap; nothing changed`, { cause });
+    this.name = "FlipError"; this.voided = voided; this.listenerErrors = listenerErrors;
+  }
 }
 
 /** 落定时有组件在 seal / bytes 里抛了：整步取消（封了的对调回去、没封的回到开头），历史不动。who = 那个组件，cause = 它抛的，changes = 取消时发布的那一份。 */
@@ -99,6 +106,14 @@ export class Workpiece {
     this._attached.push(c);
   }
   attached(name: string): WorkpieceComponent | undefined { return this._byName.get(name); }
+
+  /** 组件叫：我在历史里的记录不能再用了（状态不可信）。整条历史作废。c 要挂在这份工件上，不然抛。
+   *  什么时候叫都行：一步开着照旧开着（落定之后是历史里唯一的一条）；在撤销重做的 swap 里叫 = 这一次 swap 算失败（见 FlipError.voided）。
+   *  作废不发布、门不问；onVoided 的人有抛的 = 别人照样叫到，最后抛 AggregateError。 */
+  voidHistory(c: WorkpieceComponent, why: string): void {
+    if (!c || this._byName.get(c.name) !== c) throw new Error(`voidHistory: ${c?.name} is not attached to this workpiece`);
+    this.history._void(c.name, String(why));
+  }
 
   /** 组件写之前叫：通行证对不对；content 的话问门。 */
   beforeWrite(c: WorkpieceComponent, pass: WritePass, content: boolean, what: string): void {
@@ -238,8 +253,39 @@ export class History {
   private _quota: number;
   private _evicted = 0;
   private _nextId = 1;
+  /** 正在撤销重做对调；这时有人叫作废 = 先记下，这一次 swap 算失败。 */
+  private _flipping = false;
+  private _voidAsk: { readonly who: string; readonly why: string } | null = null;
+  private _voiding = false;
+  private readonly _voidListeners = new Set<(e: { readonly who: string; readonly why: string }) => void>();
   /** @internal */
   constructor(wp: Workpiece, quota: number) { this._wp = wp; this._quota = quota; }
+
+  /** 订阅「整条历史作废了」。交回退订的函数。 */
+  onVoided(fn: (e: { readonly who: string; readonly why: string }) => void): () => void {
+    this._voidListeners.add(fn);
+    return () => { this._voidListeners.delete(fn); };
+  }
+  /** @internal Workpiece.voidHistory 叫。 */
+  _void(who: string, why: string): void {
+    if (this._flipping) { if (!this._voidAsk) this._voidAsk = { who, why }; return; }
+    const errors = this._clearAll(who, why);
+    if (errors.length) throw new AggregateError(errors, `onVoided: ${errors.length} listener(s) threw; the history is voided`);
+  }
+  /** 每一条的每一份记录 dispose，历史变空，然后叫 onVoided 的人。交回他们抛的。作废当中又叫作废 = 不再做一遍。 */
+  private _clearAll(who: string, why: string): unknown[] {
+    if (this._voiding) return [];
+    this._voiding = true;
+    try {
+      const items = this._items;
+      this._items = []; this._cursor = 0;
+      for (const it of items) this._drop(it);
+      this._usage = 0;
+    } finally { this._voiding = false; }
+    const e = Object.freeze({ who, why }), errors: unknown[] = [];
+    for (const fn of [...this._voidListeners]) { try { fn(e); } catch (x) { errors.push(x); } }
+    return errors;
+  }
 
   /** @internal 新的一条落定：游标上面等着重做的丢掉，再按额度挤。 */
   _push(meta: unknown, content: boolean, recs: Rec[], bytes: number): void {
@@ -262,16 +308,31 @@ export class History {
   private _flip(it: Item, dir: "undo" | "redo"): void {
     const order = dir === "undo" ? [...it.recs.keys()].reverse() : [...it.recs.keys()];
     const done: number[] = [];
-    for (const i of order) {
-      const r = it.recs[i];
-      let back: unknown;
-      try { back = r.c.swap(r.rec); } catch (e) {
-        for (const j of done.reverse()) { const q = it.recs[j]; q.rec = q.c.swap(q.rec); }
-        throw new FlipError(dir, r.c.name, e);
+    this._flipping = true; this._voidAsk = null;
+    let fail: { r: Rec; cause: unknown; back: unknown; threw: boolean } | null = null;
+    try {
+      for (const i of order) {
+        const r = it.recs[i];
+        let back: unknown = undefined, threw = false, cause: unknown = undefined;
+        try { back = r.c.swap(r.rec); } catch (e) { threw = true; cause = e; }
+        // 在 swap 里叫了作废 = 这一次 swap 算失败，不管它后面抛没抛
+        if (threw || this._voidAsk) {
+          for (const j of done.reverse()) { const q = it.recs[j]; q.rec = q.c.swap(q.rec); }
+          fail = { r, cause, back, threw };
+          break;
+        }
+        r.rec = back;
+        done.push(i);
       }
-      r.rec = back;
-      done.push(i);
-    }
+    } finally { this._flipping = false; }
+    if (!fail) return;
+    const ask = this._voidAsk as { readonly who: string; readonly why: string } | null;   // swap 里叫作废时写进来的
+    this._voidAsk = null;
+    if (!ask) throw new FlipError(dir, fail.r.c.name, fail.cause);
+    // 它对调完了才叫作废：手上那份记录已经换成它交回的那一份，作废时还的是交回的那一份
+    if (!fail.threw) fail.r.rec = fail.back;
+    const errors = this._clearAll(ask.who, ask.why);
+    throw new FlipError(dir, fail.r.c.name, fail.threw ? fail.cause : new Error(`${ask.who} voided the history during its swap: ${ask.why}`), true, errors);
   }
   private _turn(dir: "undo" | "redo"): { readonly entry: Entry; readonly changes: Changes } | null {
     if (this._wp.open) throw new Error(`${dir}: a step is open`);

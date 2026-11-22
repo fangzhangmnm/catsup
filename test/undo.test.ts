@@ -176,6 +176,7 @@ describe("lib/undo 第一刀的账", () => {
     for (let i = 1; i <= 10000; i++) j.set(s.pass, "a", i);
     const k = s.mark();
     for (let i = 0; i < 10000; i++) j.set(s.pass, "a", -i);
+    // 写明的例外（统筹 11-22，第二刀开头那件）：「账只随碰过的名字涨」不量时间就只能数日志的行数，所以这里绕过公开面读 _log。
     eq((j as unknown as { _log: unknown[] })._log.length, 2, "两段各记一行");
     s.rewindTo(k); eq(j.get("a"), 10000);
     s.rewindTo(0); eq(j.get("a"), 0);
@@ -227,7 +228,7 @@ describe("lib/undo 第一刀的账", () => {
     s = wp.begin(); t.set(s.pass, "x", [1], [6]); s.flush();
     (t.column("x") as unknown as Float64Array)[0] = 99;   // 绕过表直接改
     throws(() => s.flush(), /without going through the table/);
-    throws(() => s.cancel(), /without going through the table/, "那一格还是绕过的样子，取消那一份发布照样抛");
+    throws(() => s.cancel(), /without going through the table/);   // 那一格还是绕过的样子，取消那一份发布照样抛
     eq(s.state, "closed");
     const wp2 = new U.Workpiece(), b = new U.Arrays(wp2, "b", { devChecks: true });
     b.loadTable("t", 2, [{ spec: { name: "x", type: "f64" }, data: [1, 2] }, { spec: { name: "k", type: "i32" }, data: [3, 4] }]);
@@ -253,6 +254,83 @@ describe("lib/undo 第一刀的账", () => {
     heard.length = 0;
     throws(() => wp.history.undo(), /listener threw/);
     eq(j.get("a"), undefined, "撤销也做完了"); eq(wp.history.position, 0); eq(heard.length, 3);
+  });
+});
+
+/** 在自己的 swap 里叫作废的计数组件（第二刀第 1 节）。 */
+class Voider extends Counter {
+  voidInSwap = false; throwAfter = false;
+  private readonly _w: U.Workpiece;
+  constructor(wp: U.Workpiece, name: string) { super(wp, name); this._w = wp; }
+  swap(rec: Parameters<Counter["swap"]>[0]): ReturnType<Counter["swap"]> {
+    if (this.voidInSwap) { this.voidInSwap = false; this._w.voidHistory(this, "测试：状态不可信"); if (this.throwAfter) throw new Error("voider: 作废之后又抛"); }
+    return super.swap(rec);
+  }
+}
+describe("lib/undo 第二刀：整条历史作废", () => {
+  const steps = (wp: U.Workpiece, cs: Counter[], n: number) => { for (let i = 0; i < n; i++) { const s = wp.begin(); for (const c of cs) c.add(s.pass, 1); s.commit(); } };
+  it("没有一步开着：每份记录 dispose、历史空、游标 0、字节 0、onVoided 一次；之后照常落定、撤销", () => {
+    const wp = new U.Workpiece(), a = new Counter(wp, "a"), b = new Counter(wp, "b");
+    steps(wp, [a, b], 3); wp.history.undo();
+    const heard: { who: string; why: string }[] = [];
+    wp.history.onVoided((e) => heard.push({ ...e }));
+    const pubs: unknown[] = []; wp.onChanges((c) => pubs.push(c));
+    wp.voidHistory(a, "x");
+    eq(a.live.size + b.live.size, 0, "记录都还了");
+    eq(wp.history.entries().length, 0); eq(wp.history.position, 0); eq(wp.history.usageBytes(), 0);
+    eq(JSON.stringify(heard), JSON.stringify([{ who: "a", why: "x" }]));
+    eq(pubs.length, 0, "作废不发布");
+    eq(a.value, 2, "状态不动");
+    steps(wp, [a], 1); eq(wp.history.entries().length, 1);
+    wp.history.undo(); eq(a.value, 2);
+  });
+  it("一步开着：那一步照旧开着，落定之后是历史里唯一的一条", () => {
+    const wp = new U.Workpiece(), a = new Counter(wp, "a");
+    steps(wp, [a], 2);
+    const s = wp.begin(); a.add(s.pass, 5);
+    wp.voidHistory(a, "开着");
+    assert(wp.open === s && s.state === "open", "还开着");
+    a.add(s.pass, 1); s.commit();
+    eq(wp.history.entries().length, 1); eq(a.live.size, 1);
+    wp.history.undo(); eq(a.value, 2, "撤回到这一步开头");
+    eq(wp.history.undo(), null, "前面的都没了");
+  });
+  for (const throwAfter of [false, true]) it(`在自己的 swap 里叫作废${throwAfter ? "、又抛" : ""}：别的组件对调回去、游标不动、作废、FlipError voided`, () => {
+    const wp = new U.Workpiece(), v = new Voider(wp, "v"), a = new Counter(wp, "a");   // 撤销从新到旧：a 先对调，v 后
+    steps(wp, [v, a], 2);
+    let heard = 0; wp.history.onVoided(() => heard++);
+    v.voidInSwap = true; v.throwAfter = throwAfter;
+    const e = throws(() => wp.history.undo());
+    assert(e instanceof U.FlipError && (e as U.FlipError).voided === true, String(e));
+    if (throwAfter) assert(/作废之后又抛/.test(String((e as Error).cause)), String((e as Error).cause));
+    eq(a.value, 2, "a 对调回去了"); eq(heard, 1);
+    eq(wp.history.entries().length, 0); eq(wp.history.position, 0);
+    eq(a.live.size + v.live.size, 0, "记录都还了（v 交回的那一份也还了）");
+    steps(wp, [a], 1); wp.history.undo(); eq(a.value, 2); wp.history.redo(); eq(a.value, 3);
+  });
+  it("平常对调失败：voided = false，历史还在", () => {
+    const wp = new U.Workpiece(), a = new Counter(wp, "a");
+    steps(wp, [a], 2); a.armed = true;
+    const e = throws(() => wp.history.undo());
+    assert(e instanceof U.FlipError && (e as U.FlipError).voided === false, String(e));
+    eq(wp.history.entries().length, 2);
+  });
+  it("onVoided 的人抛了：别人照样叫到，最后抛 AggregateError；历史照样作废；退订了的不叫", () => {
+    const wp = new U.Workpiece(), a = new Counter(wp, "a");
+    steps(wp, [a], 2);
+    let second = 0, gone = 0;
+    wp.history.onVoided(() => { throw new Error("第一个抛"); });
+    wp.history.onVoided(() => second++);
+    const off = wp.history.onVoided(() => gone++); off();
+    const e = throws(() => wp.voidHistory(a, "y"));
+    assert(e instanceof AggregateError && (e as AggregateError).errors.length === 1, String(e));
+    eq(second, 1); eq(gone, 0); eq(wp.history.entries().length, 0);
+  });
+  it("没挂在这份工件上的组件叫 = 抛，什么都没动", () => {
+    const wp = new U.Workpiece(), a = new Counter(wp, "a"), other = new Counter(new U.Workpiece(), "a");
+    steps(wp, [a], 1);
+    throws(() => wp.voidHistory(other, "z"), /not attached/);
+    eq(wp.history.entries().length, 1);
   });
 });
 
