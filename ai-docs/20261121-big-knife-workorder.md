@@ -1042,9 +1042,9 @@ export class AssetWorkpiece {
 5. 后一半：戳、规矩、依赖图、手势和历史那两个面；定点 2、3、4、7、8；体检。
 6. 随机走对笨办法；守卫、户口、出口；`npm test`；施工记录。
 
-## 第五刀：文件库（上限 60 分钟；到 90 分钟还没完，停下来报）
+## 第五刀：文件库（上限 40 分钟；到 60 分钟还没完，停下来报）
 
-> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-22。user 1.403：「好，开始做下一刀吧」。上限 user 这次没说，统筹先照第四刀写一个小时，他改口照他的。
+> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-22。user 1.403：「好，开始做下一刀吧」。上限 user 1.404 定的：「40分钟」（统筹先写的是一个小时，发出去一分钟之后他给了数，照他的改）。
 > 写之前重读的：第二稿第五、六、九、十、十四节；老的读盘写盘（`lib/workpiece/codec.ts` 全文，`workpiece.ts` 里 `scan / assemble / checkAll / inspect / open / freeze / encode / isDirty` 全文）、老的类型表和「号指着活着的行」那条规矩（`rules.ts`）、老的几何（`attributes.ts` 全文）、`report.ts` 里认引用和查名字的几个函数、`types.ts`、`meta.ts`、`blobs.ts`；字节库的出口、`source.ts` 全文、safetensors 和 zip 的文件头说明和公开的名字；冻住的真文件（两个目录 18 个 zip：里面有哪些文件、`manifest.json`、定义和贴图的 JSON、几何文件头里的说明和每一列的种类）；新的 `lib/asset-workpiece/index.ts` 全文；`lib/undo/blobs.ts` 的抽象和 `RawBytes`、`arrays.ts` 的公开的面和 `loadTable`；画的包装的 `toBytes`。**没逐行读**：老的 `embedded.ts`（只看了开头）、`keyed.ts`、`parts.ts`、zip 和 safetensors 的实现、画的包装别的部分。
 > 总则照这一页最上面的（两句话顶着就停下来报；测试只许用公开的面；每个提交之前跑 `npm run test:changed`；施工记录里有「和这一页不一样的地方」一栏；统筹的侦察不是全可信的）。
 
