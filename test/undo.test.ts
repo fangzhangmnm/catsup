@@ -204,6 +204,20 @@ describe("lib/undo 第一刀的账", () => {
     s = wp.begin(); t.addColumn(s.pass, { name: "p", type: "i32", optional: true }); s.commit();
     eq([t.has("p")![0], t.column("p")[0]].join(","), "0,0", "加一列不给数 = 全是「没有」、0");
   });
+  it("⑤ 加行不扫整张表：没有洞一行都不看；有洞只看到要填的那几个洞为止", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
+    a.loadTable("t", 1000, [{ spec: { name: "x", type: "i32" }, data: new Int32Array(1000) }]);
+    const t = a.table("t")!, looked = () => (t as unknown as { _looked: number })._looked;
+    let s = wp.begin(); eq(t.addRows(s.pass, 5).join(","), "1000,1001,1002,1003,1004"); s.commit();
+    eq(looked(), 0, "没有洞");
+    s = wp.begin(); t.removeRows(s.pass, [900, 500]); s.commit();
+    s = wp.begin(); eq(t.addRows(s.pass, 1).join(","), "500"); s.commit();
+    eq(looked(), 1, "从最小的洞开始看");
+    s = wp.begin(); eq(t.addRows(s.pass, 2).join(","), "900,1005"); s.commit();
+    eq(looked(), 1 + 400, "只看到 900 为止");
+    wp.history.undo(); wp.history.undo();
+    s = wp.begin(); eq(t.addRows(s.pass, 2).join(","), "500,900", "撤销放回去的洞照样先填最小的"); s.commit();
+  });
   it("② 订阅的人抛了：那一下已经做完、不回头；别的订阅的人照样叫到；都叫完之后抛 ListenerError", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     const heard: string[] = [];

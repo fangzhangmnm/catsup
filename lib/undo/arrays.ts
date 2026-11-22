@@ -392,10 +392,13 @@ class Tab implements ArrayTable {
   private _cap: number;
   private _end: number;
   private _count: number;
+  /** 比它小的行全活着（找洞从这里起）。删行时往下拉，加行填完洞往上推。 */
+  private _lo: number;
+  /** @internal 测试用：加行时一共看过几行。 */ _looked = 0;
   constructor(a: Arrays, name: string, rows: number) {
     this._a = a; this.name = name; this._cap = Math.max(4, rows);
     this._alive = new Uint8Array(this._cap); this._alive.fill(1, 0, rows);
-    this._end = rows; this._count = rows;
+    this._end = rows; this._count = rows; this._lo = rows;
   }
   get end(): number { return this._end; }
   get count(): number { return this._count; }
@@ -423,15 +426,19 @@ class Tab implements ArrayTable {
     this._live("addRows");
     if (!Number.isInteger(count) || count < 0) throw new Error(`arrays ${this._a.name}.${this.name} addRows: ${count} is not a non-negative integer`);
     this._gate(pass, true, "addRows");
+    // 代价只随要加的行数和要填的洞之间的距离涨：洞的个数 = end − count，没有洞一行都不看
     const rows: number[] = [];
-    for (let r = 0; r < this._end && rows.length < count; r++) if (!this._alive[r]) rows.push(r);
-    for (let r = this._end; rows.length < count; r++) rows.push(r);
+    let holes = this._end - this._count, r = this._lo;
+    while (holes > 0 && rows.length < count && r < this._end) { this._looked++; if (!this._alive[r]) { rows.push(r); holes--; } r++; }
+    const lo = r;
+    for (let x = this._end; rows.length < count; x++) rows.push(x);
     if (!rows.length) return [];
     this._fit(rows[rows.length - 1] + 1);
     const prev = [...this._cols.values()].map((col) => { const n = col.w + 1, vals = new Float64Array(rows.length * n); rows.forEach((r, i) => vals.set(rawCell(col, r), i * n)); return { col, vals }; });
     this._a._logPush({ t: "addRows", tab: this, rows, prev });
     for (const col of this._cols.values()) { const z = new Float64Array(col.w + 1); for (const r of rows) writeRaw(this._a, col, r, z, 0); }
-    for (const r of rows) this._setAlive(r, 1);
+    for (const x of rows) this._setAlive(x, 1);
+    this._lo = Math.max(this._lo, lo);
     return rows;
   }
   removeRows(pass: WritePass, rows: ArrayLike<number>): void {
@@ -508,6 +515,7 @@ class Tab implements ArrayTable {
     this._a._noteAlive(this, r);
     this._fit(r + 1);
     this._alive[r] = bit;
+    if (!bit && r < this._lo) this._lo = r;
     this._count += bit ? 1 : -1;
     if (bit) { if (r >= this._end) this._end = r + 1; }
     else while (this._end > 0 && !this._alive[this._end - 1]) this._end--;
