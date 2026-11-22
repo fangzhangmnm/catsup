@@ -131,6 +131,14 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
       if (has && (has.dtype !== "BOOL" || has.shape.length !== 1 || has.shape[0] !== n)) return `${full}.has does not match ${full} (it must be BOOL [${n}], is ${has.dtype} [${has.shape.join(", ")}])`;
       const d = t.data as ArrayLike<number>;
       if (type === "f64") for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) return `column ${full}: [${i}] ${d[i]} is not a finite number`;
+      if (type === "bool") for (let i = 0; i < d.length; i++) if (d[i] !== 0 && d[i] !== 1) return `column ${full}: [${i}] ${d[i]} is not 0 or 1`;
+      if (has) {
+        const h = has.data as Uint8Array;
+        for (let r = 0; r < n; r++) {
+          if (h[r] !== 0 && h[r] !== 1) return `${full}.has: [${r}] ${h[r]} is not 0 or 1`;
+          if (h[r] === 0) for (let j = 0; j < w; j++) if (d[r * w + j] !== 0) return `column ${full} row ${r}: marked none but holds ${d[r * w + j]} (a none cell is 0)`;
+        }
+      }
       const ix = indexOf(notes, full);
       if (typeof ix === "string") return ix;
       const spec: ColumnSpec = { name: col, type, ...(t.shape.length === 2 ? { width: w } : {}), ...(has ? { optional: true } : {}) };

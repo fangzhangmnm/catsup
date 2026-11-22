@@ -111,10 +111,14 @@ export async function inspect(source: FileSource, opts: FileOptions): Promise<Do
 
   // 规矩：拿结构上没毛病、GUID 不重的那些造一份试的工件，从头查
   const dupe = new Set([...byGuid].filter(([, fs]) => fs.length > 1).map(([g]) => g));
-  const usable = read.filter((a) => !dupe.has(a.guid));
+  let usable = read.filter((a) => !dupe.has(a.guid));
   const folderOfGuid = new Map(usable.map((a) => [a.guid, a.folder]));
   const trial = makeWorkpiece(opts);
-  loadAll(trial, usable, opts, true);
+  for (let i = 0; i < usable.length; i++) {
+    // 保险：读的时候没查到、放进工件时被拒的（不该有），照那个文件夹丢得掉报，不让进门检查抛出去
+    try { loadAll(trial, [usable[i]], opts, true); }
+    catch (e) { droppable.push({ at: usable[i].folder, reason: `load: ${e instanceof Error ? e.message : String(e)}` }); usable.splice(i--, 1); }
+  }
   for (const p of trial.problems()) {
     if (p.guid === null) blocking.push({ at: "workpiece/", reason: `${p.rule}: ${p.detail}` });
     else droppable.push({ at: folderOfGuid.get(p.guid) ?? "workpiece/", reason: `${p.rule}: ${p.detail}` });

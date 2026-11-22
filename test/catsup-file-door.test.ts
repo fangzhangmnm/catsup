@@ -114,6 +114,7 @@ describe("第五刀第 10 条：进门的一张表（第 5 节每一条造一个
     ["同一种的列不一样长", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("F64", [2], [1, 2]), "pt.b": T("F64", [3], [1, 2, 3]) }))), "droppable", DEF, /^geometry: /],
     [".has 对不上", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("F64", [2], [1, 2]), "pt.a.has": T("BOOL", [3], [1, 1, 1]) }))), "droppable", DEF, /^geometry: /],
     ["宽度超过上限", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("F64", [1, 65], new Array(65).fill(0)) }))), "droppable", DEF, /^geometry: /],
+    ["optional 的「没有」那一格不是 0", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [2], [0, 7]), "pt.a.has": T("BOOL", [2], [1, 0]) }))), "droppable", DEF, /^geometry: column pt\.a row 1: marked none but holds 7/],
     ["说明不是 JSON", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { "pt.a": "{" }))), "droppable", DEF, /^geometry: /],
     ["index_of 不是字符串", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { "pt.a": '{"index_of":1}' }))), "droppable", DEF, /^geometry: /],
     ["index_of 说的那种这份几何里没有", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { "pt.a": '{"index_of":"zz"}' }))), "droppable", DEF, /^geometry: /],

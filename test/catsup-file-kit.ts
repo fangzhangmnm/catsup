@@ -105,3 +105,23 @@ export async function openClean(files: ReadonlyMap<string, Uint8Array>, o: FileO
   if (d.blocking.length || d.droppable.length) throw new Error(`not clean: ${JSON.stringify([...d.blocking, ...d.droppable])}`);
   return d.open();
 }
+
+/** 读的面上的样子：每样东西的 JSON、每张表活着的行照先后（每一列的种类宽度和数、有没有）、说明、blob 的格式名和字节。 */
+export async function lookOf(r: import("../lib/asset-workpiece/index.ts").AssetReader): Promise<string> {
+  const out: string[] = [];
+  for (const g of [...r.guids()].sort()) {
+    out.push(`${g} ${JSON.stringify(r.doc(g))}`);
+    for (const k of r.kinds(g).slice().sort()) {
+      const t = r.table(g, k)!, live: number[] = [];
+      for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
+      for (const c of t.columns()) {
+        if (c.view) continue;
+        const w = c.width ?? 1, d = t.column(c.name), h = t.has(c.name);
+        out.push(`  ${k}.${c.name} ${c.type}${c.width === undefined ? "" : `x${w}`} ${live.map((i) => (h && h[i] !== 1 ? "-" : Array.from(d).slice(i * w, i * w + w).join(" "))).join(",")}`);
+      }
+    }
+    const n = r.geometryNotes(g); if (n) out.push(`  notes ${JSON.stringify(n)}`);
+    const b = r.blob(g); if (b) out.push(`  blob ${b.format} ${Array.from(await b.toBytes()).join(",")}`);
+  }
+  return out.join("\n");
+}
