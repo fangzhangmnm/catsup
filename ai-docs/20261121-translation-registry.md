@@ -7,7 +7,7 @@
 ## 规矩
 
 1. **什么算翻译层**：同时知道两个世界的代码。「新的线」是一个世界；老程序、画画内核的拷贝、老的文件格式库、引擎，各是一个世界。
-2. **新的线是这八个文件夹**：`lib/workpiece`、`lib/undo-tables`、`lib/undo`、`lib/commands`、`lib/expansion`、`lib/exact-math`、`lib/binary-layout`、`src/workpiece-view`。
+2. **新的线是这九个文件夹**：`lib/workpiece`、`lib/undo-tables`、`lib/undo`、`lib/commands`、`lib/expansion`、`lib/exact-math`、`lib/binary-layout`、`src/workpiece-view`、`src/paint-blob`。
 3. **每一处都要有户口**：住哪、两头各是谁、多少行、去向。没有户口的跨世界 import，守卫红。
 4. **新增一处不许自己加**：施工的会话停下来报，统筹转给 user。
 5. **监测指标**：下面那张表的条数和行数。每一刀的报告里带一句「户口有没有变」。
@@ -20,6 +20,7 @@
 | 2 | 撤销库踩着画画内核 | `lib/undo-tables/doc.ts`、`timeline.ts`，4 条 import | 撤销库 ↔ 画画内核的令牌、封步、撤销栈 | 不是翻译，是直接踩着；跨了世界所以登记 | 和画画软件抽成公共的库（任务单上不排期的那件） |
 | 3 | 喂引擎的那一头 | `src/workpiece-view/scene-source.ts`、`display-geometry.ts`、`mirror.ts`，3 条 import | 工件 ↔ 引擎的接口（`src/minccino/contract/scene-source.ts`，42 行） | 530 行 | 正经的接缝，留着 |
 | 4 | 老的切三角 | `display-geometry.ts` 的 1 条 import | 显示几何 → `src/format/triangulate.ts`（48 行，纯数学） | 1 条 | 两个建模内核那两集搬进库里 |
+| 5 | 画进撤销库 | `src/paint-blob/painting.ts`，5 条 import | 画（撤销库里的一个 blob）↔ 画画内核的拷贝（工件、封步、令牌、撤销步、ora 编解码，五个文件） | 349 行 | 施工单第二刀批的这一处（新的线里唯一 import 内核的文件）；去向等统筹定 |
 
 不在新的线里、记一笔的：老程序里 `src/paint/`（4,521 行）是老程序和画画内核之间的那一层；测试里拿老版本当标准答案的那些。
 
@@ -29,3 +30,4 @@
 - 2026-11-21 晚：补第 6 处。建册时统筹漏了它，小弟做守卫时查出来的（第七刀之三）。它不是新写的代码。守卫现在的数：往外 11 条 import，往里 16 个文件。守卫里第 6 处那一组的组名还写着「登记册上还没有」，下一刀顺手改。
 - 2026-11-21 夜：第 5、6 处跟着那两个目录删了（大刀第零刀：`tools/convert-legacy/`、`lib/file-format/`；Claude Opus 5.5，Catsup小弟）。剩四处，全是往外的。守卫现在的数：往外 11 条 import，往里 0 个文件。
 - 2026-11-22：`lib/undo`（大刀第一刀新写的撤销库）进新的线，八个文件夹；守卫名单跟着加（大刀第一刀的账 ⑧；Claude Opus 5.5，Catsup小弟）。它不 import 文件夹外面的任何东西，也没有外面的文件 import 它，所以没有新的一处，表不变。守卫的数不变：往外 11 条 import，往里 0 个文件。
+- 2026-11-22：`src/paint-blob`（大刀第二刀新写的「画」）进新的线，九个文件夹；第 5 处是新的一处，施工单第二刀第 5 节定的（Claude Opus 5.5，Catsup小弟）。守卫现在的数：往外 16 条 import，往里 0 个文件；另加一条：`src/paint-blob` 往外只许指向 `lib/undo/index.ts` 和 `src/paint/kernel/`。内核那边的两条守卫（`paint-kernel-guard` ②、`paint-kernel-surface` 白名单）也只放行这一个文件、多三个名字。

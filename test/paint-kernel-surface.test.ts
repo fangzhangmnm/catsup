@@ -34,8 +34,11 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   "src/backend/workpiece/painting-view.ts": ["PaintingView"],   // 档口要的那一层（档口的叶从它拿）
   "src/backend/tiles/tile-layer.ts": ["LayerPixels"],   // 落层回调的参数类型，只当类型用
   // 撤销步（0-2）
-  "src/backend/workpiece/undo-stack.ts": ["StepSink"],   // 步的去处（画板交给作品的那个口）；UndoStack 在 1-8a 换成 HostedSteps 时删了（测试里照用，测试不受这张表限制）
-  "src/backend/workpiece/hosted-steps.ts": ["HostedSteps", "StepHost"],   // 宿主管撤销：内核封好的每一步交给三维的撤销栈（1-8a）
+  "src/backend/workpiece/undo-stack.ts": ["StepSink", "UndoStep"],   // 步的去处（画板交给作品的那个口）；UndoStack 在 1-8a 换成 HostedSteps 时删了（测试里照用，测试不受这张表限制）
+  "src/backend/workpiece/hosted-steps.ts": ["HostedSteps", "StepHost", "StepOrderError"],   // 宿主管撤销：内核封好的每一步交给三维的撤销栈（1-8a）
+  // 大刀第二刀（施工单 ai-docs/20261121-big-knife-workorder.md 第二刀，统筹批 src/paint-blob/painting.ts import 内核；edited 2026-11-22 by Claude Opus 5.5）：
+  //   UndoStep = 画收到的每一步的类型；StepOrderError = 翻步顺序不对（不当内核坏了）；WriteToken = 画的 begin 交回的令牌
+  "src/backend/workpiece/workpiece.ts": ["WriteToken"],
   // 建在别人的画面上 / 交出贴图句柄 / 外面的图进内核的门（0-4、v0.14.75）
   "src/shell/browser-gl2-port.ts": ["BrowserGl2Port"],   // 内核的显卡接口建在渲染器的画面上
   "src/common/gl2-port.ts": ["Gl2Port", "PooledFBO", "ExternalImage", "ExternalTexture"],   // 内核显卡接口的类型；ExternalImage / ExternalTexture = wrapExternal 交薄层

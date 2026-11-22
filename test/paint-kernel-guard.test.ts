@@ -2,6 +2,8 @@
 // ① src/paint/kernel/ 下每个文件的 sha256 = KERNEL-MANIFEST.json 里记的，不多不少（拦手改）。内核只在画画仓改；收新内核 = scripts/pull-paint-kernel.sh <提交> 再拉。
 //    只看仓内的文件和清单，不去读画画仓（家规：测试不引用仓外的东西）。
 // ② src/ 里除了 src/paint/ 自己，不许直接 import src/paint/kernel/ 的文件（要用经 src/paint/ 里自己的接缝）。
+//    例外一个文件：src/paint-blob/painting.ts（新的线里唯一 import 内核的文件；施工单 ai-docs/20261121-big-knife-workorder.md 第二刀批的，户口登记在第 5 处）。
+//    edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）
 import { describe, it, eq, assert } from "./runner.mjs";
 interface Dirent { name: string; isDirectory(): boolean }
 const fs = (await import("node:fs" as string)) as { readdirSync(u: URL, o: { withFileTypes: true }): Dirent[]; readFileSync(u: URL, enc?: "utf8"): string & Uint8Array };
@@ -30,7 +32,7 @@ describe("画画内核拷贝（src/paint/kernel/）", () => {
   it("src/paint/ 以外不直接 import 内核文件", () => {
     const bad: string[] = [];
     for (const rel of walk(SRC, SRC)) {
-      if (rel.startsWith("paint/") || !/\.(m?[jt]s)$/.test(rel)) continue;
+      if (rel.startsWith("paint/") || rel === "paint-blob/painting.ts" || !/\.(m?[jt]s)$/.test(rel)) continue;
       const text = fs.readFileSync(new URL(rel, SRC), "utf8");
       for (const m of text.matchAll(/(?:from\s*|import\s*\(?\s*)["']([^"']+)["']/g)) {
         if (!m[1].startsWith(".")) continue;

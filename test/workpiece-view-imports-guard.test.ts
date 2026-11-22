@@ -3,6 +3,7 @@
 // edited 2026-11-21 by Claude Opus 5.5（Catsup小弟，第七刀之三第一段：扩到整条新的线的七个文件夹、往外往里两个方向，名单按「谁和谁之间」分组，
 //   施工单 ai-docs/20261121-knife7c-registry-guard-workorder.md 1.1）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第一刀的账 ⑧：lib/undo 进名单，八个文件夹）。
+// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀：src/paint-blob 进名单，九个文件夹；第 5 处 = 施工单第二刀第 5 节定的）。
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
 import { describe, it, eq } from "./runner.mjs";
@@ -10,7 +11,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view"];
+const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob"];
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -35,8 +36,15 @@ const OUT: Record<string, readonly string[]> = {
   "#4 老的切三角 · 显示几何 → src/format/triangulate.ts（纯数学）· 去向：两个建模内核那两集搬进库里": [
     "src/workpiece-view/display-geometry.ts → src/format/triangulate.ts",
   ],
+  "#5 画进撤销库 · 画（src/paint-blob/painting.ts）↔ 画画内核的拷贝（它的工件、封步、令牌、撤销步、ora 编解码）· 去向：施工单第二刀批的这一处，去向等统筹定": [
+    "src/paint-blob/painting.ts → src/paint/kernel/src/backend/ora.ts",
+    "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/hosted-steps.ts",
+    "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/painting-workpiece.ts",
+    "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/undo-stack.ts",
+    "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/workpiece.ts",
+  ],
 };
-const PIN_OUT = 11;
+const PIN_OUT = 16;
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
@@ -94,6 +102,15 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq([...got].filter(([f]) => !list.includes(f)).map(([f, t]) => `新的 import（往里）：${f} → ${t.join("、")}\n  ${HOW}`).join("\n"), "", "名单外的往里 import");
     eq(list.filter((f) => !got.has(f)).join("\n"), "", "名单上有、已经不 import 新的线了：把这个文件删掉、PIN_IN 改小，登记册跟着改");
     eq(got.size, PIN_IN);
+  });
+  it("src/paint-blob 出去的 import 只许指向 lib/undo/index.ts 和 src/paint/kernel/（施工单第二刀第 5 节）", () => {
+    const bad: string[] = [];
+    for (const f of files("src/paint-blob")) for (const t of targets(f)) {
+      if (t.startsWith("src/paint-blob/") || t === "lib/undo/index.ts" || t.startsWith("src/paint/kernel/")) continue;
+      bad.push(`${f} → ${t}`);
+    }
+    eq(bad.join("\n"), "");
+    eq([...files("src/paint-blob")].length > 0, true, "src/paint-blob 不在了：这一条和名单里的第 5 处一起删");
   });
   it("组名都照登记册的格式（是什么 · 两头 · 去向），一组至少一条", () => {
     for (const [k, v] of [...Object.entries(OUT), ...Object.entries(IN)]) { eq(k.split("·").length >= 3, true, k); eq(v.length > 0, true, k); }

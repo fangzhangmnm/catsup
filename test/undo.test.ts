@@ -1,11 +1,13 @@
 // test/undo.test.ts —— 新的撤销库 lib/undo（大刀第一刀「底盘」）：合同测试 + 核心的几条定点。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 lib/undo/index.ts；随机的种子写死在这里。
-import { describe, it, eq, assert } from "./runner.mjs";
+import { describe, it, eq, assert, todo } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { walk, counterSubject, Counter } from "./undo-contract.ts";
 import { jsonSubject } from "./undo-json-kit.ts";
 import { arraysSubject } from "./undo-arrays-kit.ts";
 import { blobsSubject, TinyBlob, type BlobsH } from "./undo-blobs-kit.ts";
+import { paintingsSubject, paintEndCheck, printOf, OPTS, W, H, warnings, type PaintH } from "./undo-painting-kit.ts";
+import { Painting } from "../src/paint-blob/painting.ts";
 
 const throws = (f: () => unknown, re?: RegExp): unknown => { let e: unknown = null; try { f(); } catch (y) { e = y; } assert(e instanceof Error, "应该抛"); if (re) assert(re.test(String(e)), String(e)); return e; };
 
@@ -527,4 +529,132 @@ describe("lib/undo 守卫（第四小段）", () => {
     }
     eq(bad.join("\n"), "", "合同测试只用公开的面");
   });
+});
+
+// ---- 第二刀第 3 小段：画（摊开着的那一半）----
+describe("lib/undo 第二刀：画的合同测试（摊开着的那一半）", () => {
+  // 画的关口（施工单第二刀第 6 节）：「变没变按位置算」过不了合同「只报真不一样的」——内核把净变化为零的写也封成一步
+  //   （在已经有图块的层上写一模一样的像素、选区换成同样范围的新对象、加一层再删掉），按位置算就多报、多出一条历史。
+  //   这几个种子在 2026-11-22 撞上的正是这一类，写成待办；别的种子照跑。详见施工记录第二刀。
+  const GATE = new Set([4, 12, 13]);
+  for (const seed of [1, 2, 3, 4, 5, 6]) (GATE.has(seed) ? todo : it)(`种子 ${seed}：放空画 / 原样字节、拿掉、放回、加删图层、写像素、改选区、看法令牌改像素、后门，随机走 300 下（不写一模一样的像素）`, () => {
+    const made: PaintH[] = [];
+    const r = walk([paintingsSubject("pt", made)], seed, 300);
+    assert((r.moves.commit ?? 0) > 10 && (r.moves.undo ?? 0) > 5, JSON.stringify(r.moves));
+    paintEndCheck(made[0], eq);
+  });
+  for (const seed of [11, 12, 13]) (GATE.has(seed) ? todo : it)(`种子 ${seed}：同上，随机写里有「往一层里写一块和原来一模一样的像素」`, () => {
+    const made: PaintH[] = [];
+    walk([paintingsSubject("pt", made, { samePixels: true })], seed, 300);
+    paintEndCheck(made[0], eq);
+  });
+});
+describe("lib/undo 第二刀：画的定点（摊开着的那一半）", () => {
+  const setup = () => { const wp = new U.Workpiece(), bl = new U.Blobs(wp, "bl"), p = Painting.blank(W, H, OPTS); bl.load("a", p); return { wp, bl, p, k: p.kernel! }; };
+  const leaf0 = (p: Painting) => p.kernel!.layerTree!.view().activeId!;
+  const paint = (p: Painting, pass: U.WritePass, v = 200) => { const t = p.begin(pass, "pixels"); p.kernel!.layerTiles.putRegion(leaf0(p), 1, 1, 2, 2, new Uint8ClampedArray(16).fill(v)); t.commit(); };
+  it("往一张空画（还没有图块）里写一块和原来一模一样的像素：内核不封步、不报", () => {
+    const { wp, p, k } = setup();
+    const before = JSON.stringify(printOf(p));
+    const s = wp.begin();
+    const t = p.begin(s.pass, "same");
+    k.layerTiles.putRegion(leaf0(p), 0, 0, 2, 2, k.layerTiles.getRegion(leaf0(p), 0, 0, 2, 2));
+    t.commit();
+    const c = s.commit();
+    eq(JSON.stringify(printOf(p)), before, "像素没变");
+    const rep = c.reports.get("bl") as U.BlobsChanges | undefined;
+    eq(rep, undefined, "照合同「只报真不一样的」不该报"); eq(wp.history.entries().length, 0);
+  });
+  // 画的关口：已经有图块的层上写一模一样的像素，内核照样封一步（图块换手就收），按位置算 = 报「内容变了」、多一条历史。过不了合同，写成待办（施工记录第二刀）。
+  todo("往一层已经画过的地方写一块和原来一模一样的像素：不该报、不该多一条历史（内核照样封步）");
+  it("后门：直接 kernel.begin() 抛；不开令牌写内核的组件抛；通行证不对、blob 不在 Blobs 里、没摊开时 begin 抛；每一种都什么都没动", () => {
+    const { wp, bl, p, k } = setup();
+    const before = JSON.stringify(printOf(p));
+    throws(() => k.begin("x"), /write refused/);
+    throws(() => k.layerTiles.putRegion(leaf0(p), 0, 0, 1, 1, Uint8ClampedArray.of(1, 2, 3, 255)), /tokenless write/);
+    const other = new U.Workpiece();
+    const so = other.begin();
+    throws(() => p.begin(so.pass, "wrong pass"));
+    so.cancel();
+    let s = wp.begin(); bl.set(s.pass, "a", undefined);
+    throws(() => p.begin(s.pass, "out"), /not in blobs/);
+    s.cancel();
+    const folded = new Painting(new Uint8Array(4), OPTS);
+    bl.load("f", folded);
+    s = wp.begin(); throws(() => folded.begin(s.pass, "folded"), /begin while folded/); s.cancel();
+    eq(JSON.stringify(printOf(p)), before); eq(wp.history.entries().length, 0);
+  });
+  it("门：门不让时 begin 抛 RefusedError、令牌没开；view: true 照过；声明了 view 却改了图层 = 抛，画没变", () => {
+    const { wp, p, k } = setup();
+    wp.gate = () => "锁着";
+    const s = wp.begin();
+    throws(() => p.begin(s.pass, "pixels"), /锁着/);
+    eq(k.tokenOpen, false);
+    const t = p.begin(s.pass, "select", { view: true }); t.commit();
+    const before = JSON.stringify(printOf(p));
+    const t2 = p.begin(s.pass, "sneaky layer", { view: true }); k.layerTree!.addLayer();
+    throws(() => t2.commit(), /view-only token/);
+    eq(JSON.stringify(printOf(p)), before);
+    s.cancel();
+  });
+  it("笔没抬：令牌开着时立记号抛、什么都没动；令牌开着时落定 = 那一笔进了这一条历史；令牌开着时取消 = 不留痕", () => {
+    const { wp, p, k } = setup();
+    const before = JSON.stringify(printOf(p));
+    let s = wp.begin();
+    const t = p.begin(s.pass, "pixels"); k.layerTiles.putRegion(leaf0(p), 0, 0, 1, 1, Uint8ClampedArray.of(9, 9, 9, 255));
+    throws(() => s.mark());
+    eq(t.open, true, "令牌还开着");
+    s.commit();
+    eq(t.open, false); assert(JSON.stringify(printOf(p)) !== before, "那一笔在");
+    wp.history.undo(); eq(JSON.stringify(printOf(p)), before, "撤销 = 回到没画");
+    wp.history.redo();
+    const mid = JSON.stringify(printOf(p));
+    s = wp.begin();
+    const t3 = p.begin(s.pass, "pixels"); k.layerTiles.putRegion(leaf0(p), 3, 3, 1, 1, Uint8ClampedArray.of(5, 5, 5, 255));
+    s.cancel();
+    eq(t3.open, false); eq(JSON.stringify(printOf(p)), mid, "取消不留痕"); eq(wp.history.entries().length, 1);
+  });
+  it("作废：让内核翻步时抛 → 撤销抛 FlipError 且 voided；历史空；onVoided 听到一次；别的组件回到撤销之前；之后能落定新的、能撤销新的", () => {
+    const { wp, p, k } = setup();
+    const js = new U.JsonStore(wp, "j");
+    let s = wp.begin(); js.set(s.pass, "x", 1); paint(p, s.pass); s.commit();
+    let heard = 0; wp.history.onVoided(() => heard++);
+    // 写明的例外：伸手进内核的对象，把图块组件的 swapRecord 换成会抛的
+    const tiles = k.layerTiles as unknown as { swapRecord: (d: unknown) => unknown };
+    const orig = tiles.swapRecord.bind(tiles);
+    tiles.swapRecord = () => { throw new Error("内核坏了"); };
+    const e = throws(() => wp.history.undo());
+    tiles.swapRecord = orig;
+    assert(e instanceof U.FlipError && (e as U.FlipError).voided, String(e));
+    eq(wp.history.entries().length, 0); eq(heard, 1); eq(js.get("x"), 1, "JSON 回到撤销之前");
+    const now = JSON.stringify(printOf(p));
+    s = wp.begin(); paint(p, s.pass, 90); s.commit();
+    wp.history.undo(); eq(JSON.stringify(printOf(p)), now);
+  });
+  it("distrust()：没有一步开着时、一步开着时各一次", () => {
+    const { wp, p } = setup();
+    let s = wp.begin(); paint(p, s.pass); s.commit();
+    let heard = 0; wp.history.onVoided(() => heard++);
+    p.distrust("测试：外面");
+    eq(heard, 1); eq(wp.history.entries().length, 0); eq(p.foldRefusal(), null);
+    s = wp.begin(); paint(p, s.pass, 50); const k1 = s.mark(); paint(p, s.pass, 60);
+    p.distrust("测试：一步里");
+    eq(heard, 2);
+    const now = JSON.stringify(printOf(p));
+    s.rewindTo(k1); eq(JSON.stringify(printOf(p)), now, "之前的改动回不去了");
+    const c = s.commit();
+    assert((c.reports.get("bl") as U.BlobsChanges | undefined)?.content === true, "这一步照「内容变了」报");
+  });
+  it("只碰了选区的步 = 看法；撤销又重做回来 = 同一步 = 没变", () => {
+    const { wp, p, k } = setup();
+    let s = wp.begin();
+    const t = p.begin(s.pass, "select", { view: true }); k.selection.set(null); t.commit();
+    eq(s.commit().reports.get("bl"), undefined, "选区本来就空：内核没封步");
+    s = wp.begin(); paint(p, s.pass); const c = s.commit();
+    eq((c.reports.get("bl") as U.BlobsChanges).content, true);
+    const pub: U.Changes[] = []; wp.onChanges((x) => pub.push(x));
+    wp.history.undo(); wp.history.redo();
+    eq(pub.length, 2); eq(pub[1].reports.get("bl") !== undefined, true, "重做时报（撤销已经发布过一次）");
+  });
+  it("没有警告", () => { eq(warnings.join(" | "), ""); });
 });
