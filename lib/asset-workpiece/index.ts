@@ -4,11 +4,12 @@
 // 存法（统筹定的）：四个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ geometry（稠密数组，表名 <GUID>/<种类>）/
 //   blobs（GUID → 至多一个 blob）/ view（JSON，看法）。「变了什么」不翻译：外面订阅到的就是核心的 Changes，按这四个名字分。
 // 核心的工件、那一步不对外：这个类和四个面上都摸不到（自己的字段用 #）。
+// 戳（_etag / _timestamp）：落定时经核心的 beforeSeal 补写进同一步，一步铸一对；规矩：经核心的 commitGate，落定之前查。
 // 一样东西有哪几张表：不扫全部的表名，记一份「用过的种类」（只增不减，永远是超集），挨个问 <GUID>/<种类> 在不在 ——
 //   只随种类的个数涨，不随东西的个数涨；表只经这里的写和 load 进来，撤销、重做、回到记号带回来的也是用过的种类。
 
 import { Arrays, Blobs, Gestures, JsonStore, Workpiece } from "../undo/index.ts";
-import type { ArrayTable, Changes, ColumnInit, CommandTable, History, Json, WorkpieceBlob, WritePass } from "../undo/index.ts";
+import type { ArraysChanges, ArrayTable, BlobsChanges, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, WorkpieceBlob, WritePass } from "../undo/index.ts";
 import { RefGraph, RESERVED, rewriteDoc, type RefCount } from "./refs.ts";
 
 export type { RefCount } from "./refs.ts";
@@ -268,6 +269,7 @@ export class AssetWorkpiece {
   };
   readonly #wp: Workpiece;
   readonly #in: Inner;
+  readonly #rules: readonly Rule[];
 
   constructor(opts: AssetWorkpieceOptions) {
     if (!opts || typeof opts !== "object") throw new Error("AssetWorkpiece: opts is { sources, types, commands, quotaBytes?, devChecks? }");
@@ -290,6 +292,23 @@ export class AssetWorkpiece {
       view: new JsonStore(wp, STORES.view, { view: true }),
     };
     this.#wp = wp; this.#in = inner;
+    const rules = opts.rules ?? [];
+    if (!Array.isArray(rules)) throw new Error("AssetWorkpiece: rules is a list of { name, check }");
+    const names = new Set<string>();
+    for (const r of rules) {
+      if (!r || typeof r.name !== "string" || !r.name || typeof r.check !== "function") throw new Error("AssetWorkpiece: a rule is { name: non-empty string, check(view, changes) }");
+      if (names.has(r.name)) throw new Error(`AssetWorkpiece: two rules named ${r.name}`);
+      names.add(r.name);
+    }
+    this.#rules = Object.freeze(rules.slice());
+    if (this.#rules.length) wp.commitGate = (ch) => { const ps = this.#check(ch); if (ps.length) throw new RuleRefusedError(ps); };
+    wp.beforeSeal = (pass, ch) => {
+      const gs = stampTargets(inner, ch);
+      if (!gs.length) return;
+      const etag = src.mintEtag(), now = src.now();
+      if (typeof etag !== "string" || !etag || typeof now !== "string" || !now) throw new Error("sources: mintEtag() and now() return non-empty strings");
+      for (const g of gs) { inner.assets.setIn(pass, g, ["_etag"], etag); inner.assets.setIn(pass, g, ["_timestamp"], now); }
+    };
     this.reader = Object.freeze(new Reader(inner));
     this.writer = Object.freeze(new Writer(inner));
     this.gestures = new Gestures(wp, opts.commands, this.writer);
@@ -340,4 +359,35 @@ export class AssetWorkpiece {
     this.#wp.gate = g;
   }
   onChanges(fn: (c: Changes) => void): () => void { return this.#wp.onChanges(fn); }
+  /** 从头查全部规矩（打开文件之后用）。 */
+  problems(): readonly RuleProblem[] { return this.#check(null); }
+  #check(ch: Changes | null): readonly RuleProblem[] {
+    const out: RuleProblem[] = [];
+    for (const r of this.#rules) {
+      const ps = r.check(this.reader, ch);
+      if (!Array.isArray(ps)) throw new Error(`rule ${r.name}: check() returns a list of problems`);
+      for (const p of ps) {
+        if (!p || typeof p.detail !== "string" || (p.guid !== null && typeof p.guid !== "string")) throw new Error(`rule ${r.name}: a problem is { rule, guid: string | null, detail: string }`);
+        out.push(Object.freeze({ rule: r.name, guid: p.guid, detail: p.detail }));
+      }
+    }
+    return Object.freeze(out);
+  }
+}
+
+/** 这一步里内容真变了、落定之后还在的东西（照 GUID 排）。只有看法变了的不算。 */
+function stampTargets(inner: Inner, ch: Changes): Guid[] {
+  const out = new Set<Guid>();
+  const a = ch.reports.get(STORES.assets) as JsonChanges | undefined;
+  if (a) for (const c of a.changed) out.add(c.key);
+  const g = ch.reports.get(STORES.geometry) as ArraysChanges | undefined;
+  if (g) {
+    const add = (n: string) => { const t = parseTableName(n); if (t) out.add(t.guid); };
+    for (const n of g.tablesAdded) add(n);
+    for (const n of g.tablesRemoved) add(n);
+    for (const [n, t] of g.tables) if (t.content) add(n);
+  }
+  const b = ch.reports.get(STORES.blobs) as BlobsChanges | undefined;
+  if (b) for (const c of b.changed) if (c.before !== c.after || c.inside?.content === true) out.add(c.key);
+  return [...out].filter((k) => inner.assets.has(k)).sort();
 }

@@ -98,7 +98,7 @@ export function seeded(opts: Parameters<typeof fresh>[0] = {}): Kit {
   L.asset(gid(1), { _type: "geo", _etag: "e0", _timestamp: "t0", name: "box", mat: { ref: gid(3) }, list: [{ ref: gid(2) }, 5, { deep: { ref: gid(3) } }] });
   L.geometry(gid(1), "pt", 4, [
     { spec: { name: "p", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3] },
-    { spec: { name: "sel", type: "u8", view: true }, data: [1, 0, 1, 0] },
+    { spec: { name: "sel", type: "f64", view: true }, data: [1, 0, 1, 0] },
     { spec: { name: "o", type: "f64", optional: true }, data: [5, 0, 7, 0], has: [1, 0, 1, 0] },
   ]);
   L.geometry(gid(1), "ed", 2, [{ spec: { name: "i", type: "i32" }, data: [10, 20] }]);
@@ -108,4 +108,35 @@ export function seeded(opts: Parameters<typeof fresh>[0] = {}): Kit {
   L.asset(gid(4), { _type: "geo", _etag: "e0", _timestamp: "t0" });
   L.view("camera", { z: 1 });
   return k;
+}
+
+/** 笨办法：从头数每样东西 property 里的引用（{ ref: 串 }、任何深度、头三个保留的键不算）。交回 from / to 两张表，排好序的串。 */
+export function recount(r: AssetReader): { from: string; to: string } {
+  const from = new Map<string, Map<string, number>>(), to = new Map<string, Map<string, number>>();
+  const bump = (m: Map<string, Map<string, number>>, a: string, b: string) => { let x = m.get(a); if (!x) m.set(a, (x = new Map())); x.set(b, (x.get(b) ?? 0) + 1); };
+  const walk = (g: string, v: unknown): void => {
+    if (v === null || typeof v !== "object") return;
+    if (!Array.isArray(v)) { const ks = Object.keys(v); if (ks.length === 1 && ks[0] === "ref" && typeof (v as { ref: unknown }).ref === "string") { const t = (v as { ref: string }).ref; bump(from, g, t); bump(to, t, g); return; } }
+    for (const e of Array.isArray(v) ? v : Object.values(v)) walk(g, e);
+  };
+  for (const g of r.guids()) { const d = r.doc(g)!; for (const k of Object.keys(d)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") walk(g, d[k]); }
+  const show = (m: Map<string, Map<string, number>>) => JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => [k, [...v].sort((a, b) => (a[0] < b[0] ? -1 : 1))]));
+  return { from: show(from), to: show(to) };
+}
+/** 工件里依赖图的样子，和 recount 同一个形状（只问 recount 里出现过的、和所有东西的 GUID）。 */
+export function refsLook(r: AssetReader, extra: Iterable<string> = []): { from: string; to: string } {
+  const keys = new Set<string>([...r.guids(), ...extra]);
+  const show = (side: "from" | "to") => JSON.stringify([...keys].sort().map((k) => [k, r.refs[side](k).map((c) => [c.guid, c.count])] as const).filter(([, v]) => v.length));
+  return { from: show("from"), to: show("to") };
+}
+/** recount 里提到过的所有 GUID（被指着的、可能已经不在了）。 */
+export function mentioned(r: AssetReader): string[] {
+  const out = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (v === null || typeof v !== "object") return;
+    if (!Array.isArray(v)) { const ks = Object.keys(v); if (ks.length === 1 && ks[0] === "ref" && typeof (v as { ref: unknown }).ref === "string") { out.add((v as { ref: string }).ref); return; } }
+    for (const e of Array.isArray(v) ? v : Object.values(v)) walk(e);
+  };
+  for (const g of r.guids()) { const d = r.doc(g)!; for (const k of Object.keys(d)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") walk(d[k]); }
+  return [...out];
 }

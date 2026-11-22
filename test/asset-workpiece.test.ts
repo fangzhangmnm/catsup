@@ -1,9 +1,11 @@
 // test/asset-workpiece.test.ts —— 三维的工件的定点（大刀第四刀第 6 节）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts、lib/asset-workpiece/index.ts 和 kit。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts、lib/asset-workpiece/index.ts 和 kit；写明的例外一处：定点 7 用画（src/paint-blob/painting.ts，施工单第四刀第 6 节许的）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import { AssetWorkpiece, STORES, parseTableName, tableName, type AssetWriter } from "../lib/asset-workpiece/index.ts";
-import { TYPES, Tagged, commands, fresh, gid, seeded, tagOf } from "./asset-workpiece-kit.ts";
+import { AssetWorkpiece, RuleRefusedError, STORES, parseTableName, tableName, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
+import { TYPES, Tagged, commands, fresh, gid, mentioned, recount, refsLook, seeded, tagOf } from "./asset-workpiece-kit.ts";
+import { OPTS, W as PW, H as PH, printOf } from "./undo-painting-kit.ts";
+import { Painting } from "../src/paint-blob/painting.ts";
 
 const throwsLike = (f: () => unknown, re: RegExp, what: string): unknown => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}：${e === null ? "没抛" : String(e)}`); return e; };
 const direct = (k: ReturnType<typeof fresh>) => k.aw.gestures.begin({ label: "直接写", direct: true });
@@ -177,4 +179,194 @@ describe("第四刀：构造", () => {
     assert(aw.gestures.table.get("add") !== undefined, "命令表接上了");
     const w: AssetWriter = aw.writer; assert(Object.isFrozen(w) && Object.isFrozen(aw.reader), "两个面冻住");
   });
+});
+
+const stampOf = (r: AssetReader, n: number) => { const d = r.doc(gid(n)); return d ? `${d._etag}/${d._timestamp}` : "∅"; };
+const stamps = (r: AssetReader, ns: number[]) => ns.map((n) => stampOf(r, n)).join(" ");
+
+describe("第四刀定点 2：戳", () => {
+  it("内容变了的换、同一步共用一对；没动的不换；撤销回来、重做回来", () => {
+    const k = seeded(), r = k.aw.reader, g = k.aw.gestures;
+    eq(stamps(r, [1, 2, 3, 4]), "e0/t0 e0/t0 null/null e0/t0");
+    const x = g.begin({ label: "两样" });
+    x.run({ name: "setProp", args: { guid: gid(1), name: "name", value: "B" } });
+    x.run({ name: "setBlob", args: { guid: gid(2), tag: 8 } });
+    eq(stamps(r, [1, 2]), "e0/t0 e0/t0", "落定之前不换");
+    eq(x.commit(), "committed"); eq(k.minted(), 1, "一步铸一对");
+    eq(stamps(r, [1, 2, 3, 4]), "e1/t1 e1/t1 null/null e0/t0", "变了的两样共用一对，别的不动");
+    k.aw.history.undo(); eq(stamps(r, [1, 2]), "e0/t0 e0/t0", "撤销 = 原来的戳回来");
+    k.aw.history.redo(); eq(stamps(r, [1, 2]), "e1/t1 e1/t1", "重做 = 那一对回来"); eq(k.minted(), 1, "撤销重做不铸");
+  });
+  it("几何：内容的列、加行、整张表来去 = 换；只动看法的列 = 不换；只动看法 / 看法的令牌 = 不铸", () => {
+    const k = seeded(), r = k.aw.reader, g = k.aw.gestures;
+    g.do({ name: "touch", args: { guid: gid(1), kind: "pt", column: "sel", rows: [0, 1] } }); eq(k.minted(), 0, "看法的列"); eq(stampOf(r, 1), "e0/t0");
+    g.do({ name: "setView", args: { key: "camera", value: { z: 9 } } }); eq(k.minted(), 0, "看法");
+    g.do({ name: "touch", args: { guid: gid(1), kind: "pt", column: "p", rows: [2] } }); eq(stampOf(r, 1), "e1/t1", "内容的列");
+    g.do({ name: "addRows", args: { guid: gid(1), kind: "ed", n: 2, column: "i", value: 3 } }); eq(stampOf(r, 1), "e2/t2", "加行");
+    g.do({ name: "addGeo", args: { guid: gid(4), kind: "fc", rows: 1, cols: [{ name: "a", type: "f64" }] } }); eq(stampOf(r, 4), "e3/t3", "表来");
+    g.do({ name: "removeGeo", args: { guid: gid(4), kind: "fc" } }); eq(stampOf(r, 4), "e4/t4", "表去");
+    g.do({ name: "churnRows", args: { guid: gid(1), kind: "ed", add: 1 } }); eq(k.minted(), 4, "加了又删掉的那一行 = 没变，这一步什么都没落"); eq(stampOf(r, 1), "e2/t2");
+  });
+  it("新加的、抄出来的落定之前是 null；删掉的不出错、不换；只删 = 不铸", () => {
+    const k = seeded(), r = k.aw.reader, w = r as AssetWriter, g = k.aw.gestures;
+    const x = g.begin({ label: "加抄删", direct: true });
+    k.aw.writer.add(x.pass, gid(9), "plain", { a: 1 }); k.aw.writer.copy(x.pass, gid(1), gid(10)); k.aw.writer.remove(x.pass, gid(4));
+    eq(stamps(r, [9, 10]), "null/null null/null", "落定之前");
+    eq(x.commit(), "committed"); eq(stamps(r, [9, 10, 4]), "e1/t1 e1/t1 ∅");
+    void w;
+    g.do({ name: "remove", args: { guid: gid(9) } }); eq(k.minted(), 1, "只删 = 没有活着的东西要换，不铸");
+  });
+  it("重新打开上一条：没改 = 原来那一对；改了再落定 = 新的一对", () => {
+    const k = seeded(), r = k.aw.reader, g = k.aw.gestures;
+    g.do({ name: "setProp", args: { guid: gid(3), name: "tint", value: 4 } }); eq(stampOf(r, 3), "e1/t1");
+    let x = g.reopen()!; eq(x.commit(), "restored"); eq(stampOf(r, 3), "e1/t1", "没改"); eq(k.minted(), 1);
+    x = g.reopen()!; x.backTo(0); x.run({ name: "setProp", args: { guid: gid(3), name: "tint", value: 5 } });
+    eq(x.commit(), "committed"); eq(stampOf(r, 3), "e2/t2", "改了"); eq(k.aw.history.entries().length, 1);
+    k.aw.history.undo(); eq(stampOf(r, 3), "null/null", "撤销回到最开始");
+  });
+  it("规矩拒了 = 不铸；sources 交回的不是串 = 落定抛、手势还开着", () => {
+    const neg: Rule = { name: "tint≥0", check: (v) => { const d = v.doc(gid(3)); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: gid(3), detail: "negative" }] : []; } };
+    const k = seeded({ rules: [neg] }), g = k.aw.gestures;
+    const x = g.begin({ label: "负" }); x.run({ name: "setProp", args: { guid: gid(3), name: "tint", value: -1 } });
+    throwsLike(() => x.commit(), /refused by rules/, "拒"); eq(k.minted(), 0, "不铸"); assert(g.open === x, "手势还开着");
+    x.cancel();
+    const bad = new AssetWorkpiece({ sources: { mintEtag: () => 3 as never, now: () => "t" }, types: TYPES, commands: commands() });
+    bad.load.asset(gid(1), { _type: "plain", _etag: null, _timestamp: null });
+    const y = bad.gestures.begin({ label: "坏" }); y.run({ name: "setProp", args: { guid: gid(1), name: "a", value: 1 } });
+    throwsLike(() => y.commit(), /non-empty strings/, "坏的 sources"); assert(bad.gestures.open === y, "还开着"); y.cancel();
+  });
+});
+
+describe("第四刀定点 3：规矩", () => {
+  const neg: Rule = {
+    name: "tint≥0",
+    check: (v, ch) => {
+      const keys = ch === null ? [...v.guids()] : ((ch.reports.get(STORES.assets) as U.JsonChanges | undefined)?.changed.map((c) => c.key) ?? []);
+      return keys.flatMap((g) => { const d = v.doc(g); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: g, detail: `tint ${d.tint}` }] : []; });
+    },
+  };
+  it("拒了 = RuleRefusedError 带全部问题、手势还开着；改了再落定成；只有看法变了也问；problems() 从头查", () => {
+    let asked = 0;
+    const counter: Rule = { name: "count", check: () => { asked++; return []; } };
+    const k = seeded({ rules: [neg, counter] }), g = k.aw.gestures;
+    const x = g.begin({ label: "负" });
+    x.run({ name: "setProp", args: { guid: gid(3), name: "tint", value: -1 } });
+    x.run({ name: "add", args: { guid: gid(9), type: "plain", props: { tint: -2 } } });
+    const e = throwsLike(() => x.commit(), /refused/, "拒") as RuleRefusedError;
+    assert(e instanceof RuleRefusedError, "是 RuleRefusedError");
+    eq(JSON.stringify(e.problems), JSON.stringify([{ rule: "tint≥0", guid: gid(3), detail: "tint -1" }, { rule: "tint≥0", guid: gid(9), detail: "tint -2" }]));
+    assert(g.open === x, "手势还开着"); eq(k.aw.history.entries().length, 0);
+    x.backTo(0); x.run({ name: "setProp", args: { guid: gid(3), name: "tint", value: 1 } });
+    eq(x.commit(), "committed");
+    const n = asked; g.do({ name: "setView", args: { key: "camera", value: 2 } }); eq(asked, n + 1, "只有看法变了也问");
+    eq(k.aw.problems().length, 0);
+    const k2 = fresh({ rules: [neg] }); k2.aw.load.asset(gid(1), { _type: "plain", _etag: null, _timestamp: null, tint: -5 });
+    eq(JSON.stringify(k2.aw.problems().map((p) => p.guid)), JSON.stringify([gid(1)]), "打开之后从头查");
+  });
+  it("坏的规矩 = 构造时抛；check 交回的不是表 = 落定抛", () => {
+    const ok = { sources: { mintEtag: () => "e", now: () => "t" }, types: TYPES, commands: commands() };
+    throwsLike(() => new AssetWorkpiece({ ...ok, rules: [{ name: "", check: () => [] }] }), /rule/, "没名字");
+    throwsLike(() => new AssetWorkpiece({ ...ok, rules: [neg, neg] }), /two rules/, "重名");
+    const k = seeded({ rules: [{ name: "bad", check: () => 3 as never }] });
+    throwsLike(() => k.aw.gestures.do({ name: "setView", args: { key: "a", value: 1 } }), /returns a list/, "交回的不是表");
+  });
+});
+
+describe("第四刀定点 4：依赖图任何时候都等于从头数的", () => {
+  it("加、改、只换一小块、删、copy、repoint、回到记号、取消、撤销、重做之后；指着没有的东西也在", () => {
+    const k = seeded(), r = k.aw.reader, g = k.aw.gestures, all = Array.from({ length: 20 }, (_, i) => gid(i));
+    const same = (what: string) => { const a = recount(r), b = refsLook(r, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
+    same("打开");
+    assert(r.refs.to(gid(3)).length === 1 && r.refs.from(gid(1)).find((c) => c.guid === gid(3))?.count === 2, "1 指着 3 两次");
+    const x = g.begin({ label: "一串" });
+    x.run({ name: "add", args: { guid: gid(9), type: "plain", props: { a: { ref: gid(15) }, b: [{ ref: gid(1) }] } } }); same("加（指着没有的 15）");
+    eq(r.refs.to(gid(15)).length, 1, "指着没有的东西也在");
+    x.mark();
+    x.run({ name: "setIn", args: { guid: gid(1), path: ["list", 2, "deep"], value: { ref: gid(9) } } }); same("只换一小块");
+    x.run({ name: "setProp", args: { guid: gid(1), name: "mat", del: true } }); same("改（拿掉）");
+    x.run({ name: "copy", args: { from: gid(1), to: gid(10) } }); same("copy");
+    x.run({ name: "repoint", args: { map: [[gid(2), gid(11)], [gid(9), gid(12)]] } }); same("repoint");
+    x.run({ name: "remove", args: { guid: gid(9) } }); same("删（别人指着它的不动）");
+    x.backTo(1); same("回到记号");
+    x.cancel(); same("取消");
+    g.do({ name: "repoint", args: { map: [[gid(3), gid(4)]] } }); same("落定");
+    k.aw.history.undo(); same("撤销"); k.aw.history.redo(); same("重做");
+    eq(JSON.stringify(mentioned(r).sort()), JSON.stringify([gid(2), gid(4)].sort()));
+  });
+});
+
+describe("第四刀定点 7：直接写的手势", () => {
+  it("经 writer 和 gesture.pass 写 property、touch 数组、在 blob 的画上画；笔没抬时每一帧订阅的人都被叫到；落定一条、戳换了", () => {
+    const k = seeded(), r = k.aw.reader, w = k.aw.writer, g = k.aw.gestures;
+    const p = Painting.blank(PW, PH, OPTS), pk = p.kernel!, leaf = () => pk.layerTree!.view().activeId!;
+    k.aw.load.asset(gid(5), { _type: "pic", _etag: "e0", _timestamp: "t0" }); k.aw.load.blob(gid(5), p);
+    const before = JSON.stringify(printOf(p)), l0 = k.look();
+    const frames: U.Changes[] = []; k.aw.onChanges((c) => { frames.push(c); });
+    const x = g.begin({ label: "笔", direct: true });
+    w.setProperty(x.pass, gid(3), "tint", 7);
+    const v = w.table(gid(1), "pt")!.touch(x.pass, "p", [0]); v.data[0] = 42;
+    const t = p.begin(x.pass, "pixels");
+    for (let i = 0; i < 3; i++) {
+      pk.layerTiles.putRegion(leaf(), i, i, 1, 1, Uint8ClampedArray.of(9, 9, 9, 255));
+      const f = x.flush(); eq(frames.length, i + 1, `第 ${i + 1} 帧`);
+      const b = (f.reports.get(STORES.blobs) as U.BlobsChanges | undefined)?.changed.find((c) => c.key === gid(5));
+      assert(b?.inside?.content === true, `第 ${i + 1} 帧报告里有这张画`);
+    }
+    eq(stamps(r, [1, 3, 5]), "e0/t0 null/null e0/t0", "笔没抬不换戳");
+    eq(x.commit(), "committed"); eq(t.open, false);
+    eq(k.aw.history.entries().length, 1); eq(stamps(r, [1, 3, 5]), "e1/t1 e1/t1 e1/t1", "三样都换了同一对");
+    k.aw.history.undo(); eq(JSON.stringify(printOf(p)), before, "画撤回去"); eq(k.look(), l0, "样子撤回去");
+  });
+  it("只在画上动看法（令牌 view）= 不换戳", () => {
+    const k = fresh(), p = Painting.blank(PW, PH, OPTS);
+    k.aw.load.asset(gid(5), { _type: "pic", _etag: "e0", _timestamp: "t0" }); k.aw.load.blob(gid(5), p);
+    const x = k.aw.gestures.begin({ label: "选", direct: true });
+    const t = p.begin(x.pass, "sel", { view: true }); void t;
+    x.flush(); x.commit();
+    eq(stampOf(k.aw.reader, 5), "e0/t0"); eq(k.minted(), 0);
+  });
+});
+
+describe("第四刀定点 8：摸不到核心", () => {
+  it("AssetWorkpiece、reader、writer、gestures（和开着的手势、refs、load）上自己的和原型上的每个属性值（下划线开头的不算），没有一个是核心的 Workpiece、Step；gestures 上没有 workpiece", () => {
+    const k = seeded(), aw = k.aw;
+    const x = aw.gestures.begin({ label: "开着" });
+    const bad: string[] = [];
+    const scan = (name: string, o: object) => {
+      for (let p: object | null = o; p && p !== Object.prototype && p !== Function.prototype; p = Object.getPrototypeOf(p)) {
+        for (const key of Reflect.ownKeys(p)) {
+          if (typeof key === "string" && key.startsWith("_")) continue;   // 下划线开头的内部字段：施工单写明这一条不管（第六刀守卫里一起看）
+          let v: unknown; try { v = (o as Record<PropertyKey, unknown>)[key as string]; } catch { continue; }
+          if (v instanceof U.Workpiece || v instanceof U.Step) bad.push(`${name}.${String(key)}`);
+        }
+      }
+    };
+    for (const [n, o] of [["aw", aw], ["reader", aw.reader], ["writer", aw.writer], ["gestures", aw.gestures], ["open", x], ["refs", aw.reader.refs], ["load", aw.load], ["history", aw.history]] as const) scan(n, o);
+    eq(bad.join(", "), "");
+    eq("workpiece" in aw.gestures, false); eq("workpiece" in aw, false);
+    x.cancel();
+  });
+});
+
+describe("第四刀：每条例子命令过体检（look 算上戳）", () => {
+  const make = () => { const k = seeded(); return { gestures: k.aw.gestures, look: () => k.look(true) }; };
+  const OTHER: U.Call = { name: "setView", args: { key: "other", value: 1 } };
+  const CASES: U.Call[] = [
+    { name: "add", args: { guid: gid(9), type: "geo", props: { a: { ref: gid(1) } } } },
+    { name: "remove", args: { guid: gid(1) } },
+    { name: "setProp", args: { guid: gid(3), name: "tint", value: 5 } },
+    { name: "setIn", args: { guid: gid(1), path: ["list", 2, "deep"], value: { ref: gid(4) } } },
+    { name: "addGeo", args: { guid: gid(4), kind: "pt", rows: 3, cols: [{ name: "p", type: "f64", width: 3 }, { name: "s", type: "u8", view: true }] } },
+    { name: "removeGeo", args: { guid: gid(1), kind: "ed" } },
+    { name: "addRows", args: { guid: gid(1), kind: "pt", n: 3, column: "p", value: 2 } },
+    { name: "touch", args: { guid: gid(1), kind: "pt", column: "p", rows: [0, 3] } },
+    { name: "churnRows", args: { guid: gid(1), kind: "pt", add: 2, remove: [1] } },
+    { name: "setBlob", args: { guid: gid(2), tag: 9 } },
+    { name: "setView", args: { key: "camera", value: { z: 3 } } },
+    { name: "copy", args: { from: gid(1), to: gid(9) } },
+    { name: "repoint", args: { map: [[gid(3), gid(4)]] } },
+    { name: "halfThrow", args: { guid: gid(3), name: "tint", value: 1 } },
+    { name: "remove", args: { guid: gid(9) } },   // 没有 = 抛 → 走第 6 条
+  ];
+  for (const c of CASES) it(`${c.name}${c.name === "remove" && (c.args as { guid: string }).guid === gid(9) ? "（没有这样东西）" : ""} 过体检`, async () => { await U.checkCommand(make, c, OTHER); });
 });
