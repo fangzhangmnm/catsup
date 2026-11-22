@@ -103,6 +103,7 @@ function makeTable(h: ArraysH, name: string, rnd: () => number): { rows: number;
     const spec = randSpec(cn, rnd), w = W(spec);
     const data = Array.from({ length: rows * w }, () => randVal(spec.type, rnd));
     const has = spec.optional && rnd() < 0.7 ? Array.from({ length: rows }, () => (rnd() < 0.6 ? 1 : 0)) : undefined;
+    if (has) for (let r = 0; r < rows; r++) if (!has[r]) data.fill(0, r * w, r * w + w);   // 「没有」的格是 0
     cols.push({ spec, data, ...(has ? { has } : {}) });
     const vals = new Map<number, number[]>(), hm = new Map<number, number>();
     for (let r = 0; r < rows; r++) { vals.set(r, data.slice(r * w, r * w + w)); hm.set(r, has ? has[r] : 1); }
@@ -195,13 +196,8 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
   if (q < 0.6 && c.spec.optional) {
     const rs = alive.filter(() => rnd() < 0.5), on = rnd() < 0.5;
     t.setHas(pass, c.spec.name, rs, on);
-    for (const x of rs) c.has.set(x, on ? 1 : 0);
-    // 「没有」打开成「有」：后面那个数没有意义（影子不知道），紧跟着写上值
-    if (on && rs.length) {
-      const vals = rs.flatMap(() => Array.from({ length: w }, () => randVal(c.spec.type, rnd)));
-      t.set(pass, c.spec.name, rs, vals);
-      rs.forEach((x, i) => c.vals.set(x, vals.slice(i * w, i * w + w)));
-    }
+    // 「没有」的格是 0：关掉 = 清成 0；打开 = 原来没有的是 0、原来有的不动
+    for (const x of rs) { c.has.set(x, on ? 1 : 0); if (!on) c.vals.set(x, new Array(w).fill(0)); }
     return "ok";
   }
   if (q < 0.64) {

@@ -182,6 +182,28 @@ describe("lib/undo 第一刀的账", () => {
     j.set(s.pass, "a", 5); s.commit();
     wp.history.undo(); eq(j.get("a"), 0);
   });
+  it("④「没有」的格里的数永远是 0：关掉清成 0、打开是 0、set 同时变成「有」；进门时「没有」的格不是 0 = 抛", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
+    const spec = { name: "o", type: "f64", optional: true, width: 2 } as const;
+    throws(() => a.loadTable("bad", 2, [{ spec, data: [1, 2, 0, 3], has: [1, 0] }]), /none but holds 3/);
+    eq(a.names().length, 0, "抛了什么都没动");
+    a.loadTable("t", 2, [{ spec, data: [1, 2, 0, 0], has: [1, 0] }]);
+    const t = a.table("t")!;
+    let s = wp.begin();
+    throws(() => a.addTable(s.pass, "u", 1, [{ spec, data: [5, 0], has: [0] }]), /a none cell must be 0/);
+    t.setHas(s.pass, "o", [0], false);
+    eq([t.column("o")[0], t.column("o")[1], t.has("o")![0]].join(","), "0,0,0", "关掉 = 清成 0");
+    t.setHas(s.pass, "o", [0, 1], true);
+    eq(Array.from(t.column("o")).join(","), "0,0,0,0", "打开之后是 0");
+    t.setHas(s.pass, "o", [0], false);
+    t.set(s.pass, "o", [0], [7, 8]);
+    eq([t.has("o")![0], t.column("o")[0]].join(","), "1,7", "set = 同时变成「有」");
+    s.commit();
+    wp.history.undo();
+    eq(Array.from(t.column("o")).join(",") + "|" + Array.from(t.has("o")!).join(","), "1,2,0,0|1,0", "撤销回到原样");
+    s = wp.begin(); t.addColumn(s.pass, { name: "p", type: "i32", optional: true }); s.commit();
+    eq([t.has("p")![0], t.column("p")[0]].join(","), "0,0", "加一列不给数 = 全是「没有」、0");
+  });
   it("② 订阅的人抛了：那一下已经做完、不回头；别的订阅的人照样叫到；都叫完之后抛 ListenerError", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     const heard: string[] = [];

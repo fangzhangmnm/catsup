@@ -11,6 +11,7 @@
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
 
+/** optional 的列：「没有」的格里的数永远是 0（打开成「有」之后是 0，直到有人写；set 写 = 同时变成「有」）。 */
 export interface ColumnSpec {
   readonly name: string;
   readonly type: "f64" | "i32" | "u8" | "bool";
@@ -137,7 +138,12 @@ export class Arrays implements WorkpieceComponent<Rec> {
       seen.add(spec.name);
       const w = spec.width ?? 1;
       checkValues(spec, c.data, rows * w, `${where}.${spec.name}`);
-      if (c.has !== undefined) { if (!spec.optional) throw new Error(`${where}.${spec.name}: has given for a column that is not optional`); checkBits(c.has, rows, `${where}.${spec.name}`); }
+      if (c.has !== undefined) {
+        if (!spec.optional) throw new Error(`${where}.${spec.name}: has given for a column that is not optional`);
+        checkBits(c.has, rows, `${where}.${spec.name}`);
+        // 「没有」的格里的数永远是 0
+        for (let r = 0; r < rows; r++) if (!c.has[r]) for (let j = 0; j < w; j++) if (c.data[r * w + j] !== 0) throw new Error(`${where}.${spec.name}: row ${r} is marked none but holds ${c.data[r * w + j]} (a none cell must be 0)`);
+      }
       tab._cols.set(spec.name, tab._makeCol(spec, c.data, spec.optional ? (c.has ?? null) : null, spec.optional === true));
     }
     return tab;
@@ -449,7 +455,8 @@ class Tab implements ArrayTable {
     if (!col.has) throw new Error(`arrays ${this._a.name}.${this.name}: column ${column} is not optional`);
     const rs = this._rowsOk(rows, `setHas ${column}`, false);
     this._gate(pass, !col.spec.view, `setHas ${column}`);
-    this._writeCells(col, rs, (_i, buf, r) => { for (let j = 0; j < col.w; j++) buf[j] = col.data[r * col.w + j]; buf[col.w] = has ? 1 : 0; });
+    // 「没有」的格里的数永远是 0：关掉 = 清成 0；打开 = 原来是「没有」的就是 0，原来是「有」的不动
+    this._writeCells(col, rs, (_i, buf, r) => { for (let j = 0; j < col.w; j++) buf[j] = has ? col.data[r * col.w + j] : 0; buf[col.w] = has ? 1 : 0; });
   }
   private _writeCells(col: Col, rs: Int32Array, fill: (i: number, buf: Float64Array, r: number) => void): void {
     if (!rs.length) return;
