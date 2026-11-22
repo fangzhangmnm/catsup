@@ -2,7 +2,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { CommandMisuseError, Gestures, HELD, HOVER, MICRO, PANEL, checkCommand, type Call, type Gesture } from "../lib/commands/index.ts";
 import { encode, freeze, type Guid, type Workpiece } from "../lib/workpiece/index.ts";
-import { G, MAT, MESH, P, ROOT, bench, examples, freshWp, hist, posOf } from "./commands-examples.ts";
+import { G, MAT, MESH, P, ROOT, bench, bytes, examples, freshWp, hist, posOf } from "./commands-examples.ts";
 import { WorkpieceSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { SourceMirror } from "../src/workpiece-view/mirror.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
@@ -88,7 +88,7 @@ async function walk(seed: number, steps: number, after?: (wp: Workpiece, i: numb
       switch (act) {
         case "do": g.do(randCall(), r() < 0.3 ? { session: pick(["s1", "s2"]) } : undefined); break;
         case "begin": x = g.begin({ label: "随机", policy: pick([HELD, HOVER, PANEL, MICRO]), ...(r() < 0.3 ? { session: pick(["s1", "s2"]) } : {}) }); break;
-        case "reopen": x = g.reopen(1 + Math.floor(r() * 3), pick([HELD, PANEL])); break;
+        case "reopen": x = g.reopen(pick([HELD, PANEL])); break;   // 第七刀之二：只开一条
         case "run": x!.run(randCall()); break;
         case "mark": x!.mark(); break;
         case "backTo": x!.backTo(Math.floor(r() * (x!.marks + 1))); break;
@@ -174,14 +174,14 @@ describe("第七刀第六段：两个例子照着走一遍（第 33 条）", () 
       }
     }
   });
-  it("刀连切三刀：悬着 = HOVER 每帧预演，下点 = 落定带同一个记号；第三刀悬着时按撤销 = 悬着的取消、再退一刀；收刀之后 reopen(3) 改第一刀", async () => {
-    const wp = freshWp(), g = new Gestures(wp, table());
-    const knife = (k: number, xs: number[], down: boolean) => {
-      const x = g.begin({ label: `刀 ${k}`, policy: HOVER, session: "knife" });
-      for (const v of xs) x.preview({ name: "place", args: { guid: P(20 + k), x: v } });
-      if (down) eq(x.commit(), "committed");
-      return x;
-    };
+  const knifeOn = (g: Gestures) => (k: number, xs: number[], down: boolean) => {
+    const x = g.begin({ label: `刀 ${k}`, policy: HOVER, session: "knife" });
+    for (const v of xs) x.preview({ name: "place", args: { guid: P(20 + k), x: v } });
+    if (down) eq(x.commit(), "committed");
+    return x;
+  };
+  it("刀连切三刀：悬着 = HOVER 每帧预演，下点 = 落定带同一个记号；第三刀悬着时按撤销 = 悬着的取消、再退一刀", async () => {
+    const wp = freshWp(), g = new Gestures(wp, table()), knife = knifeOn(g);
     knife(1, [1, 2, 3], true); knife(2, [4, 5], true);
     const h = knife(3, [6, 7], false);
     eq(JSON.stringify(g.undo()), `{"closed":"cancel","undone":true}`); assert(h.closed);
@@ -189,19 +189,33 @@ describe("第七刀第六段：两个例子照着走一遍（第 33 条）", () 
     eq(wp.parts.rowOf(ROOT, P(22)), undefined, "第二刀退掉了"); eq(wp.parts.rowOf(ROOT, P(23)), undefined, "第三刀没留下");
     knife(2, [5], true); knife(3, [7], true);
     eq(JSON.stringify(g.topSession()), `{"session":"knife","count":3}`);
-    const ts = g.topSession()!;
-    const y = g.reopen(ts.count)!; eq(y.session, "knife");
-    y.backTo(0);
-    y.run({ name: "place", args: { guid: P(21), x: 9 } }); y.mark();
-    y.run({ name: "place", args: { guid: P(22), x: 5 } }); y.mark();
-    y.run({ name: "place", args: { guid: P(23), x: 7 } });
-    eq(y.commit(), "committed");
-    eq(posOf(wp, P(21)).join(","), "9,0,0"); eq(JSON.stringify(g.topSession()), `{"session":"knife","count":3}`);
-    // 和从头用新落点切三刀比
-    const B = freshWp(), gb = new Gestures(B, table());
-    for (const [k, v] of [[1, 9], [2, 5], [3, 7]]) gb.do({ name: "place", args: { guid: P(20 + k), x: v } }, { session: "knife" });
-    eq(await noStamps(wp), await noStamps(B));
-    eq(JSON.stringify(wp.history.slice(-3).map((e) => [e.commands, e.session])), JSON.stringify(B.history.slice(-3).map((e) => [e.commands, e.session])));
+  });
+  it("第七刀之二第 4 条：调上一刀 = 悬着的作废、重新打开第二刀改落点、再照现在的落点悬第三刀；落定之后三次撤销一刀一刀退回最开始", async () => {
+    const wp = freshWp(), g = new Gestures(wp, table()), knife = knifeOn(g);
+    const b0 = await bytes(wp), n0 = wp.history.length;
+    knife(1, [1], true); knife(2, [4], true);
+    const hover = knife(3, [6, 7], false);
+    // 调第二刀
+    hover.cancel();
+    const y = g.reopen()!; eq(y.session, "knife"); eq(JSON.stringify(y.reopened), JSON.stringify([{ name: "place", args: { guid: P(22), x: 4 } }]));
+    y.backTo(0); y.run({ name: "place", args: { guid: P(22), x: 9 } }); eq(y.commit(), "committed");
+    const again = knife(3, [7], false);
+    eq(wp.history.length, n0 + 2, "历史还是两刀"); eq(JSON.stringify(g.topSession()), `{"session":"knife","count":2}`, "记号还在");
+    eq(posOf(wp, P(22)).join(","), "9,0,0", "第二刀是新落点");
+    // 另一份：从头切第一刀、切第二刀（新落点）、悬第三刀
+    const B = freshWp(), gb = new Gestures(B, table()), kb = knifeOn(gb);
+    kb(1, [1], true); kb(2, [9], true); const bh = kb(3, [7], false);
+    // 悬着时一步开着，freeze 不了：先比读得到的（三刀的位置、工作台、历史），落定第三刀之后再比字节
+    for (const k of [1, 2, 3]) eq(posOf(wp, P(20 + k)).join(","), posOf(B, P(20 + k)).join(","), `第 ${k} 刀`);
+    eq(bench(wp), bench(B), "工作台");
+    eq(JSON.stringify(wp.history.map((e) => [e.commands, e.session ?? null])), JSON.stringify(B.history.map((e) => [e.commands, e.session ?? null])));
+    eq(again.commit(), "committed"); eq(bh.commit(), "committed");
+    eq(await noStamps(wp), await noStamps(B), "落定第三刀之后字节一样");
+    // 三次撤销键：一刀一刀退
+    for (const left of [2, 1]) { g.undo(); eq(JSON.stringify(g.topSession()), `{"session":"knife","count":${left}}`); }
+    g.undo(); eq(g.topSession(), null);
+    for (const k of [1, 2, 3]) eq(wp.parts.rowOf(ROOT, P(20 + k)), undefined, `第 ${k} 刀退掉了`);
+    eq(await bytes(wp), b0, "退完和最开始一样（字节连戳）");
     void hist;
   });
 });

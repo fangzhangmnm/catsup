@@ -1,12 +1,12 @@
 // lib/commands/index.ts —— 预演的底座：命令表、手势（第七刀，施工单 ai-docs/20261121-knife7-preview-base-workorder.md 第三节）。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第七刀）。只 import lib/workpiece 出口上的东西。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第七刀）。只 import lib/workpiece 出口上的东西。 第七刀之二（edited 2026-11-21 by Claude Opus 5.5）：重新打开只收一条，试查拿掉。
 // 不变量（3.3 第 1 条）：任何时候工件的样子 = 这一步开始时的样子，依次跑过 calls 里的每一条。
 // 手势的第 k 个保存点 = 工件这一步的第 k 个保存点（个数永远相等）；命令抛了 = 退到最后一个保存点、把那之后还算数的命令重跑一遍。
 import { RuleRefusedError, encode, freeze, jsonValueProblem, type Command, type Json, type RuleProblem, type Step, type Workpiece } from "../workpiece/index.ts";
 
 export type Call = Command;
-/** 命令拿到的一步：类型上没有立保存点、退回、试查、落定、取消。 */
-export type CommandStep = Omit<Step, "savepoint" | "savepoints" | "rewind" | "check" | "commit" | "cancel">;
+/** 命令拿到的一步：类型上没有立保存点、退回、落定、取消。 */
+export type CommandStep = Omit<Step, "savepoint" | "savepoints" | "rewind" | "commit" | "cancel">;
 /** 命令能读的工件的面。 */
 export type Reader = Pick<Workpiece, "asset" | "assets" | "parts" | "refs" | "workbench" | "workbenchNames">;
 
@@ -57,7 +57,7 @@ function policyProblem(p: unknown): string | null {
   return null;
 }
 
-/** 命令越权（落定、取消、撤销、立保存点、退回了这一步），或者重新打开落定时试查过了真落定却被拒。 */
+/** 命令越权（落定、取消、撤销、立保存点、退回了这一步），或者重新打开时照记下的参数重跑抛了。 */
 export class CommandMisuseError extends Error { override name = "CommandMisuseError"; }
 
 export interface Gesture {
@@ -68,7 +68,8 @@ export interface Gesture {
   readonly calls: readonly Call[];
   readonly marks: number;
   readonly deferred: number;
-  readonly reopened: readonly (readonly Call[])[] | null;
+  /** 重新打开的手势：原来那一条历史的命令；不是重新打开的 = null（第七刀之二 1.1：只收一条）。 */
+  readonly reopened: readonly Call[] | null;
   run(call: Call): unknown;
   mark(): number;
   backTo(k: number): void;
@@ -92,7 +93,7 @@ function admit(table: CommandTable, call: Call, who: string): { call: Call; def:
 }
 const sameCalls = (a: readonly Call[], b: readonly Call[]): boolean => a.length === b.length && a.every((x, i) => x.name === b[i].name && JSON.stringify(x.args) === JSON.stringify(b[i].args));
 
-const STEP_FORBIDDEN = new Set<PropertyKey>(["savepoint", "savepoints", "rewind", "check", "commit", "cancel"]);
+const STEP_FORBIDDEN = new Set<PropertyKey>(["savepoint", "savepoints", "rewind", "commit", "cancel"]);
 const READER_KEYS = new Set<PropertyKey>(["asset", "assets", "parts", "refs", "workbench", "workbenchNames"]);
 /** 越权的探子：命令碰了不该碰的就记一笔（3.7 第三行）。 */
 interface Tripwire { tripped: string | null }
@@ -112,13 +113,13 @@ function guard<T extends object>(target: T, allowed: (k: PropertyKey) => boolean
 }
 
 interface Ran { readonly call: Call; readonly after: number }   // after = 跑它时已经立了几个保存点
-type Reopened = { readonly calls: readonly (readonly Call[])[]; readonly sessions: readonly (string | undefined)[] };
+type Reopened = { readonly calls: readonly Call[] };
 
 class GestureImpl implements Gesture {
   readonly label: string; readonly policy: GesturePolicy; readonly session: string | undefined;
   #g: Gestures; #step: Step; #cmd: CommandStep; #wire: Tripwire;
   #ran: Ran[] = []; #marks = 0; #closed = false; #deferred = 0;
-  /** 重新打开的（第四段）：原来那 n 条各自的命令、各自的记号。 */
+  /** 重新打开的（第七刀之二 1.1）：原来那一条历史的命令。记号在 this.session 上。 */
   #reopened: Reopened | null;
   constructor(g: Gestures, step: Step, label: string, pol: GesturePolicy, session: string | undefined, reopened: Reopened | null) {
     this.#g = g; this.#step = step; this.label = label; this.policy = pol; this.session = session; this.#reopened = reopened;
@@ -129,21 +130,12 @@ class GestureImpl implements Gesture {
   get calls(): readonly Call[] { return Object.freeze(this.#ran.map((r) => r.call)); }
   get marks(): number { return this.#marks; }
   get deferred(): number { return this.#deferred; }
-  get reopened(): readonly (readonly Call[])[] | null { return this.#reopened?.calls ?? null; }
+  get reopened(): readonly Call[] | null { return this.#reopened?.calls ?? null; }
   /** 给 Gestures 用的。 */
   static inner(x: GestureImpl) {
     return {
       step: x.#step, ran: x.#ran, reopened: x.#reopened,
       defer: () => { x.#deferred++; }, close: () => { x.#close(); },
-      /** 退到开头、照 #ran 和保存点重建（落定试查失败时恢复成调落定之前的样子）。 */
-      rebuild: () => { x.#rewind(0); for (let lv = 0; lv <= x.#marks; lv++) { for (const r of x.#ran) if (r.after === lv) x.#raw(r.call, x.#g._table.get(r.call.name)!, lv); if (lv < x.#marks) x.#step.savepoint(); } },
-      /** 退到开头，照一组一组跑，每组跑完试查一次；交回第一处不空的 problems（都空 = null）。跑完这一步里没有保存点。 */
-      trial: (groups: readonly (readonly Call[])[]): readonly RuleProblem[] | null => {
-        x.#rewind(0);
-        let bad: readonly RuleProblem[] | null = null;
-        for (const grp of groups) { for (const c of grp) x.#raw(c, x.#g._table.get(c.name)!, 0); const p = x.#step.check(); if (p.length && !bad) bad = p; }
-        return bad;
-      },
     };
   }
 
@@ -233,7 +225,7 @@ class GestureImpl implements Gesture {
     this.#live("cancel");
     this.#step.cancel();
     this.#close();
-    if (this.#reopened) this.#g._redoBack(this.#reopened.calls.length);
+    if (this.#reopened) this.#g._redoBack();
   }
 }
 
@@ -320,67 +312,50 @@ export class Gestures {
   }
 
   // —— 第四段：重新打开、会话、重放（3.5、3.6）——
-  /** 重做回来 n 条（取消重新打开的手势时用）。 */
-  _redoBack(n: number): void { for (let i = 0; i < n; i++) this._wp.redo(); }
-  /** 照名字找命令；不认识 / none = 交 null。 */
+  /** 把重新打开时撤掉的那一条重做回来（取消、没改就落定、落定抛了别的错时用）。 */
+  _redoBack(): void { this._wp.redo(); }
+  /** 这几条命令都认识、都能照原样重跑（replay = exact）。 */
   #exact(calls: readonly Call[]): boolean { return calls.every((c) => { const d = this._table.get(c.name); return !!d && (d.replay ?? "exact") === "exact"; }); }
 
-  reopen(n = 1, pol: GesturePolicy = HELD): Gesture | null {
+  /** 重新打开最上面那一条（第七刀之二 1.1：马后炮只管上一个输入；policy 不给 = HELD）。打不开 = null，什么都没动：
+   *  有手势开着、撤销那一头一条都没有、那一条里有不认识的或 replay = none 的命令、撤不动（锁着、翻回去了）。
+   *  policy 不是小表（比如传了个数字进来）= 抛，什么都没动。 */
+  reopen(pol: GesturePolicy = HELD): Gesture | null {
     const p = policyProblem(pol);
     if (p) throw new Error(`reopen: ${p}`);
-    if (this.#open || !Number.isInteger(n) || n < 1) return null;
-    const wp = this._wp, picked: { calls: readonly Call[]; session: string | undefined }[] = [];
-    for (let i = n - 1; i >= 0; i--) { const h = wp.peekUndo(i); if (!h) return null; picked.push({ calls: h.commands, session: h.session }); }
-    if (!picked.every((e) => e.calls.length && this.#exact(e.calls))) return null;
-    // 撤销这 n 条；撤到一半撤不动 = 把撤掉的重做回去
-    let undone = 0;
-    for (; undone < n; undone++) { let ok = false; try { ok = wp.undo() !== null; } catch { ok = false; } if (!ok) break; }
-    if (undone < n) { this._redoBack(undone); return null; }
-    const reopened: Reopened = { calls: Object.freeze(picked.map((e) => Object.freeze([...e.calls]))), sessions: Object.freeze(picked.map((e) => e.session)) };
-    const g = this.#start(`reopen ${n}`, policy(pol), picked[n - 1].session, reopened);
-    try { for (const e of picked) for (const c of e.calls) { g.run(c); g.mark(); } }
+    if (this.#open) return null;
+    const wp = this._wp, top = wp.peekUndo();
+    if (!top || !top.commands.length || !this.#exact(top.commands)) return null;
+    let ok = false;
+    try { ok = wp.undo() !== null; } catch { ok = false; }
+    if (!ok) return null;
+    const reopened: Reopened = { calls: Object.freeze([...top.commands]) };
+    const g = this.#start("reopen", policy(pol), top.session, reopened);
+    try { for (const c of top.commands) { g.run(c); g.mark(); } }
     catch (e) {
       if (!g.closed) { GestureImpl.inner(g).step.cancel(); GestureImpl.inner(g).close(); }
-      this._redoBack(n);
+      this._redoBack();
       throw new CommandMisuseError(`reopen: a command threw when run again with the args it was recorded with (${(e as Error).message})`);
     }
     return g;
   }
+  /** 重新打开的手势落定（3.5 第 3–5 条，「n 条」读成「一条」）：
+   *  和原来一样 = 取消、重做回来，交 "restored"；命令全退掉 = 取消，交 "nothing"，原来那一条留在重做那一头（第七刀的读法，照旧）；
+   *  别的 = 照平常落定，记号用原来那一条的。规矩拒 = 原样抛、手势还开着；别的错 = 取消、关手势、重做回来、再抛。 */
   _commitReopened(g: GestureImpl): "committed" | "nothing" | "restored" {
-    const x = GestureImpl.inner(g), orig = x.reopened!, n = orig.calls.length, now = g.calls;
-    if (sameCalls(now, orig.calls.flat())) { x.step.cancel(); x.close(); this._redoBack(n); return "restored"; }
-    if (n === 1) {
-      if (!now.length) { x.step.cancel(); x.close(); return "nothing"; }
-      const seq = this._wp.historySeq;
-      try { x.step.commit(now, g.session !== undefined ? { session: g.session } : undefined); }
-      catch (e) {
-        if (e instanceof RuleRefusedError && x.step.open) throw e;
-        if (x.step.open) x.step.cancel();
-        x.close(); this._redoBack(n);
-        throw e;
-      }
-      x.close();
-      return this._wp.historySeq === seq ? "nothing" : "committed";
+    const x = GestureImpl.inner(g), orig = x.reopened!, now = g.calls;
+    if (sameCalls(now, orig.calls)) { x.step.cancel(); x.close(); this._redoBack(); return "restored"; }
+    if (!now.length) { x.step.cancel(); x.close(); return "nothing"; }
+    const seq = this._wp.historySeq;
+    try { x.step.commit(now, g.session !== undefined ? { session: g.session } : undefined); }
+    catch (e) {
+      if (e instanceof RuleRefusedError && x.step.open) throw e;
+      if (x.step.open) x.step.cancel();
+      x.close(); this._redoBack();
+      throw e;
     }
-    // n > 1：照原来的分法分组
-    const counts = orig.calls.map((c) => c.length), total = counts.reduce((a, b) => a + b, 0);
-    if (now.length !== total) throw new Error(`commit: this reopened gesture splits back into ${n} history entries of ${counts.join(" + ")} commands, but it now has ${now.length}`);
-    const groups: Call[][] = []; let at = 0;
-    for (const k of counts) { groups.push(now.slice(at, at + k)); at += k; }
-    const bad = x.trial(groups);
-    if (bad) { x.rebuild(); throw new RuleRefusedError(bad); }
-    x.step.cancel(); x.close();
-    let made = 0;
-    for (const [i, grp] of groups.entries()) {
-      const s = orig.sessions[i], one = this.#start(`reopen ${i + 1}/${n}`, HELD, s, null);
-      try { for (const c of grp) one.run(c); }
-      catch (e) { if (!one.closed) one.cancel(); throw new CommandMisuseError(`commit: entry ${i + 1} threw when run for real after the trial passed (${(e as Error).message})`); }
-      let r: string;
-      try { r = one.commit(); }
-      catch (e) { if (!one.closed) one.cancel(); if (e instanceof RuleRefusedError) throw new CommandMisuseError(`commit: entry ${i + 1} was refused for real after the trial passed: ${e.message}`); throw e; }
-      if (r === "committed") made++;
-    }
-    return made ? "committed" : "nothing";
+    x.close();
+    return this._wp.historySeq === seq ? "nothing" : "committed";
   }
   topSession(): { readonly session: string; readonly count: number } | null {
     const top = this._wp.peekUndo();

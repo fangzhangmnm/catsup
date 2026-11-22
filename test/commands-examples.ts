@@ -70,7 +70,7 @@ export function examples(): CommandTable {
 /** 越权的命令（3.7 第三行）：把拿到的一步 / 读面转型，调不该调的。 */
 export function abusers(t: CommandTable): void {
   const real = (s: CommandStep) => s as unknown as Record<string, () => unknown>;
-  for (const what of ["commit", "cancel", "savepoint", "rewind", "check"]) t.define(`abuse-${what}`, { run: (_wp, s) => { s.setProperty(MAT, "x", 1); return real(s)[what](); } });
+  for (const what of ["commit", "cancel", "savepoint", "rewind"]) t.define(`abuse-${what}`, { run: (_wp, s) => { s.setProperty(MAT, "x", 1); return real(s)[what](); } });
   t.define("abuse-undo", { run: (wp, s) => { s.setProperty(MAT, "x", 1); return (wp as unknown as Workpiece).undo(); } });
   t.define("abuse-swallow", { run: (_wp, s) => { s.setProperty(MAT, "x", 1); try { real(s).savepoint(); } catch { /* 吞掉 */ } } });
 }

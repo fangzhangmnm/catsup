@@ -6,7 +6,7 @@
 //   ② 落定时换戳：问四个管内容的这一段碰了哪些 GUID，在元里给它们换上这一步铸的戳和时刻（一步一对，来源是构造时交进来的 Sources）。
 //   ③ 落定前查规矩（rules.ts 的登记处）：不守 = 拒，什么都不写，这一步还开着（只能退回、改、再落定，或者取消）。
 // 第二刀（edited 2026-11-20 by Claude Opus 5.5）：各样数据各自的报法收成一个口（report → Collector）；落定换戳、清单、取消、退回、撤销、重做、openChanges 都从它出。
-// 第七刀（edited 2026-11-21 by Claude Opus 5.5）：第七样数据工作台（进撤销、不存盘）、历史里一条的会话记号、试查 check()；
+// 第七刀（edited 2026-11-21 by Claude Opus 5.5）：第七样数据工作台（进撤销、不存盘）、历史里一条的会话记号；试查 check() 第七刀之二拿掉了；
 //   「清掉翻过的记账」「退到保存点前先准备」「只报翻过的」三处照 data() 的先后挨个问，不点名（施工单 2.1–2.4）。
 // 改工件只有一条路：begin 拿到一步，十一个动作都在这一步上。对上层的面是按行的只读的样子（asset(GUID)）。这一层不碰时钟、随机数、界面。
 import { Doc, LockedError, type Changes as DocChanges, type Step as DocStep, type TouchView } from "../undo-tables/index.ts";
@@ -447,18 +447,6 @@ class StepImpl {
     c.settle();
     return out;
   }
-  /** 落定前的第 ①、② 下（第三刀之二第二节第 1 条）：收一次清单，查规矩。check() 和 commit() 共用这一份，所以试查交回的就是落定时会拒的那一份。 */
-  #rules(c: Core): { col: Collector; problems: readonly RuleProblem[] } {
-    // ① 收一次：每一样数据各问一次，得到这一步的清单（一个值，后面都用它）
-    const col = c.ask(c.doc.openChanges()), alive = (g: Guid) => c.meta.has(g);
-    const pre = col.changes("commit", alive);
-    // ② 查规矩：只调一个入口（第三刀第三节）。fresh = 这一步新来的整样东西；devChecks 开着时加上这一步碰过的
-    const fresh = new Set<Guid>(pre.added);
-    if (c.devChecks) for (const g of col.touched(alive)) fresh.add(g);
-    return { col, problems: checkRules(c.rules, c.ruleView(pre), { fresh, edited: pre }) };
-  }
-  /** 试查（第七刀 2.3）：现在落定会不会被规矩拒。不落定、不铸戳、不改任何东西，openSeq 不变。交回的就是这时落定会装进 RuleRefusedError.problems 的那一份；空的 = 规矩这一关不拒。 */
-  check(): readonly RuleProblem[] { return Object.freeze([...this.#rules(this.#live("check")).problems]); }
   /** 弥补刀第一段第 1 条：commands 给了 = 历史里这一条记这几条（换掉开步时给的那一条）；不给 = 照旧。给空的 = 抛，什么都没动。
    *  第七刀 2.2：opts.session 给了 = 这一条历史的会话记号（非空字符串；不是 = 抛，这一步还开着、什么都没变）；净变化是零、没进历史 = 记号丢掉。 */
   commit(commands?: readonly Command[], opts?: { readonly session?: string }): Changes {
@@ -473,8 +461,14 @@ class StepImpl {
         if (x.args !== undefined) { const p = jsonValueProblem(x.args, `commands[${i}].args`); if (p) throw new Error(`commit: ${p}`); }
       }
     }
-    // 第三刀之二第二节第 1 条第 ①、② 下
-    const { col, problems } = this.#rules(c), alive = (g: Guid) => c.meta.has(g);
+    // 第三刀之二第二节第 1 条第 ①、② 下（第七刀之二 1.2：试查 check() 拿掉了，这两下又只有落定一个用户，放回这里）
+    // ① 收一次：每一样数据各问一次，得到这一步的清单（一个值，后面都用它）
+    const alive = (g: Guid) => c.meta.has(g), col = c.ask(c.doc.openChanges());
+    const pre = col.changes("commit", alive);
+    // ② 查规矩：只调一个入口（第三刀第三节）。fresh = 这一步新来的整样东西；devChecks 开着时加上这一步碰过的
+    const fresh = new Set<Guid>(pre.added);
+    if (c.devChecks) for (const g of col.touched(alive)) fresh.add(g);
+    const problems = checkRules(c.rules, c.ruleView(pre), { fresh, edited: pre });
     if (problems.length) throw new RuleRefusedError(problems);
     // ③ 里面的画落定（这时才知道里面那一步是不是只动了看法）；只补问 embedded 那一样，用它的答案改清单里 embedded 的那几项和「谁真变了」
     c.emb.commitInner();
@@ -513,7 +507,7 @@ function propertyProblem(name: string, value: unknown): string | null {
 }
 
 /** 一步：十一个动作 + 退回、落定、取消。只能从 Workpiece.begin 拿到。 */
-export type Step = Pick<StepImpl, (typeof STEP_ACTIONS)[number] | "rewind" | "commit" | "cancel" | "savepoint" | "savepoints" | "check" | "open">;
+export type Step = Pick<StepImpl, (typeof STEP_ACTIONS)[number] | "rewind" | "commit" | "cancel" | "savepoint" | "savepoints" | "open">;
 
 // 第五刀第二段：一步里改数据的动作做成了（没抛），openSeq 加一。包在原型上一处，不在每个动作里各写一句。
 const STEP_ACTIONS = ["addAsset", "removeAsset", "setProperty", "addColumn", "removeColumn", "setNote", "addRows", "removeRows", "setCells", "touchCells", "addGeometryKind", "setBlob", "inner", "addPart", "removePart", "movePart", "setPartOf", "setPartCells", "setPartOverride", "setPartExtra", "copyAsset", "setWorkbench"] as const satisfies readonly (keyof StepImpl)[];

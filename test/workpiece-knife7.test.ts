@@ -162,33 +162,7 @@ describe("第七刀第一段：会话记号（第四节第 7 条）", () => {
   });
 });
 
-describe("第七刀第一段：试查（第四节第 8 条）", () => {
-  it("规矩会拒的：check() 和 commit() 抛的 problems 逐项一样；check() 前后 openSeq、数据都没变；改好之后空、落定成", () => {
-    const wp = fresh();
-    const s = wp.begin({ name: "自己摆自己" });
-    s.addPart(ROOT, { guid: P(7), of: ROOT });
-    const seq = wp.openSeq, oc = JSON.stringify(Array.from(wp.parts.rowsOf(ROOT) as ArrayLike<number>));
-    const got = s.check();
-    eq(wp.openSeq, seq, "openSeq 不变"); eq(JSON.stringify(Array.from(wp.parts.rowsOf(ROOT) as ArrayLike<number>)), oc, "数据没变");
-    assert(got.length > 0, "拒");
-    eq(s.check().length, got.length, "再查一次一样");
-    let thrown: readonly unknown[] = [];
-    try { s.commit(); } catch (e) { assert(e instanceof RuleRefusedError, "RuleRefusedError"); thrown = (e as RuleRefusedError).problems; }
-    eq(JSON.stringify(got), JSON.stringify(thrown), "逐项一样");
-    eq(wp.openSeq, seq, "被拒之后 openSeq 也没变");
-    s.removePart(ROOT, P(7));
-    eq(s.check().length, 0, "改好之后空");
-    s.setProperty(MAT, "n", 1);
-    s.commit();
-    eq(wp.asset(MAT)!.property("n"), 1, "落定成");
-  });
-  it("没开着的步不能查（一步关了再调 = 抛）", () => {
-    const wp = fresh();
-    const s = wp.begin({ name: "x" }); s.cancel();
-    let err: unknown = null; try { s.check(); } catch (e) { err = e; }
-    assert(err instanceof Error);
-  });
-});
+// 第四节第 8 条（试查）第七刀之二删了：Step.check() 拿掉了（施工单 20261121-knife7b-reopen-one-workorder.md 1.2）。
 
 describe("第七刀第一段：加一样数据不点名（第四节第 9 条，2.4 的验收）", () => {
   const src = fs.readFileSync("lib/workpiece/workpiece.ts", "utf8");

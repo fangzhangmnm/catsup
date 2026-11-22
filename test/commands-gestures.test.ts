@@ -105,8 +105,8 @@ describe("第七刀第二段：手势（第四节第 11–18 条）", () => {
     for (const [n, f] of [["run", () => x.run({ name: "select", args: { rows: [] } })], ["mark", () => x.mark()], ["backTo", () => x.backTo(0)], ["preview", () => x.preview({ name: "select", args: { rows: [] } })], ["commit", () => x.commit()], ["cancel", () => x.cancel()]] as const)
       throwsLike(f, (e) => /closed/.test(String(e)), `关了还调 ${n}`);
   });
-  it("第 17 条：命令越权（落定 / 取消 / 立保存点 / 退回 / 试查 / 撤销 / 吞掉了也算）= CommandMisuseError，这一步取消、手势关掉", async () => {
-    for (const what of ["commit", "cancel", "savepoint", "rewind", "check", "undo", "swallow"]) {
+  it("第 17 条：命令越权（落定 / 取消 / 立保存点 / 退回 / 撤销 / 吞掉了也算）= CommandMisuseError，这一步取消、手势关掉", async () => {
+    for (const what of ["commit", "cancel", "savepoint", "rewind", "undo", "swallow"]) {
       const { wp, g } = setup();
       const b0 = await bytes(wp), n0 = wp.history.length;
       const x = g.begin({ label: "越权" }); x.run({ name: "place", args: { guid: P(2), x: 1 } });
