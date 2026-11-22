@@ -1,0 +1,266 @@
+// lib/undo/blobs.ts —— 装 blob 的组件：按名字放很多个不知道里面是什么的东西（大刀第二刀第 2、3 节）。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）。本文件只 import core.ts。
+// 名字的账照 JSON 那一份记：两个记号之间每个名字第一次被写时记一行「写之前是谁」；回到记号 = 倒着放回去。
+// 里面能改的 blob（inside 不是 null）：这一步里被写过的才叫它的 markRefusal / mark / rewindTo / seal（「碰过的」）；
+//   第一次被写之前已经立过的记号，先替它补立（那几个都等于它这一步开头的样子）。
+// 谁拿着它：在 Blobs 里的名字、这一步的账里的旧值、历史里的记录（记录里的旧值、它里面的记录），一处算一份；
+//   数到 0 = 叫它的 release()，只叫一次。账只随这一步碰过的名字和碰过的 blob 涨，不随一共放了多少涨。
+import type { Workpiece, WorkpieceComponent, WritePass } from "./core.ts";
+
+/** blob：不知道里面是什么的一样东西。它自己没有「整块写」的口。 */
+export interface WorkpieceBlob {
+  /** 交出字节。调的那一下把样子定下来（之后再改不影响这一份）；等的只是编。 */
+  toBytes(): Promise<Uint8Array>;
+  /** 估它在内存里占多少字节（历史里的记录拿着它时算额度）。 */
+  memoryBytes(): number;
+  /** 再也没有人拿着它了。Blobs 叫，一个 blob 只叫一次。 */
+  release(): void;
+  /** 里面能改的 blob 才有。null = 里面永远不变。 */
+  readonly inside: BlobInside | null;
+}
+
+/** 里面能改的 blob 守的那一份。每个口的意思和 WorkpieceComponent 的同名口一样。 */
+export interface BlobInside<R = unknown> extends Omit<WorkpieceComponent<R>, "name"> {
+  /** 第一次放进 Blobs 时叫一次。host 跟着这个 blob 走。 */
+  bind(host: BlobHost): void;
+}
+
+export interface BlobHost {
+  /** blob 里面要写之前叫：通行证对不对；content 的话问门；记成这一步碰过的。blob 现在不在 Blobs 里 = 抛。 */
+  beforeWrite(pass: WritePass, content: boolean, what: string): void;
+  /** 我的记录不能再用了：整条历史作废。 */
+  voidHistory(why: string): void;
+}
+
+export interface BlobChange {
+  readonly key: string;
+  readonly before: WorkpieceBlob | undefined;
+  readonly after: WorkpieceBlob | undefined;
+  /** before === after 时：这个 blob 自己的 changes() 报的那一份。别的时候 null。 */
+  readonly inside: ({ readonly content: boolean } & object) | null;
+}
+export interface BlobsChanges { readonly content: boolean; readonly changed: readonly BlobChange[] }
+
+type B = WorkpieceBlob;
+type Val = B | undefined;
+/** 一份记录：对调时这些名字放回这些 blob；这些 blob 里面各自对调这一份。 */
+interface Rec { readonly names: Map<string, Val>; readonly inner: Map<B, unknown> }
+
+/** 每个 blob 跟着哪一个 Blobs（第一次放进去时定）。 */
+const OWNER = new WeakMap<B, Blobs>();
+const RELEASED = new WeakSet<B>();
+
+export class Blobs implements WorkpieceComponent<Rec> {
+  readonly name: string;
+  private readonly _wp: Workpiece;
+  private readonly _cur = new Map<string, B>();
+  /** 在 Blobs 里的 blob → 它的名字。 */
+  private readonly _keyOf = new Map<B, string>();
+  /** 有人拿着的 blob → 几份。 */
+  private readonly _refs = new Map<B, number>();
+  /** 这一步的写的日志：每个名字每一段第一次写之前是谁。 */
+  private _log: { key: string; prev: Val }[] = [];
+  private _marks: number[] = [];
+  private _seg = new Set<string>();
+  /** 这一步里里面被写过的 blob。 */
+  private readonly _touched = new Set<B>();
+  /** 上一次发布到现在：每个名字第一次被动之前是谁。 */
+  private _pub = new Map<string, Val>();
+  /** 上一次发布到现在里面可能变了的 blob（被写过、回到记号、对调过）。 */
+  private _pubTouched = new Set<B>();
+
+  constructor(wp: Workpiece, name: string) {
+    this.name = name; this._wp = wp;
+    wp.attach(this);
+  }
+
+  get(key: string): B | undefined { return this._cur.get(key); }
+  has(key: string): boolean { return this._cur.has(key); }
+  keys(): IterableIterator<string> { return this._cur.keys(); }
+
+  /** 打开文件时放进去：不是一步，不进历史。有一步开着、名字已经有了、这个 blob 已经在别的名字下 = 抛。 */
+  load(key: string, blob: B): void {
+    if (this._wp.open) throw new Error(`blobs ${this.name}: load ${key} while a step is open`);
+    if (this._cur.has(key)) throw new Error(`blobs ${this.name}: load ${key}: already there`);
+    this._checkPlace(key, blob, "load");
+    this._put(key, blob, false);
+  }
+
+  /** 这个名字下放一个、换一个、拿掉（undefined）。算内容。同一个 blob 已经在别的名字下 = 抛，什么都没动。 */
+  set(pass: WritePass, key: string, blob: B | undefined): void {
+    const what = `blobs ${this.name} set ${key}`;
+    if (blob !== undefined) this._checkPlace(key, blob, "set");
+    this._wp.beforeWrite(this, pass, true, what);
+    if (!this._seg.has(key)) {
+      this._seg.add(key);
+      const prev = this._cur.get(key);
+      this._log.push({ key, prev });
+      this._inc(prev);
+    }
+    this._put(key, blob);
+  }
+
+  private _checkPlace(key: string, blob: B, verb: string): void {
+    if (RELEASED.has(blob)) throw new Error(`blobs ${this.name}: ${verb} ${key}: that blob was released`);
+    const owner = OWNER.get(blob);
+    if (owner && owner !== this) throw new Error(`blobs ${this.name}: ${verb} ${key}: that blob belongs to blobs ${owner.name}`);
+    const at = this._keyOf.get(blob);
+    if (at !== undefined && at !== key) throw new Error(`blobs ${this.name}: ${verb} ${key}: that blob is already under ${at}`);
+  }
+  /** 第一次放进来：认它、给它 host。 */
+  private _bind(b: B): void {
+    if (OWNER.has(b)) return;
+    OWNER.set(b, this);
+    b.inside?.bind({
+      beforeWrite: (pass, content, what) => this._beforeInner(b, pass, content, what),
+      voidHistory: (why) => this._wp.voidHistory(this, why),
+    });
+  }
+  private _beforeInner(b: B, pass: WritePass, content: boolean, what: string): void {
+    if (!this._keyOf.has(b)) throw new Error(`${what}: that blob is not in blobs ${this.name}`);
+    this._wp.beforeWrite(this, pass, content, what);
+    if (!this._touched.has(b)) {
+      this._touched.add(b);
+      for (let i = 0; i < this._marks.length; i++) b.inside!.mark();   // 补立：它第一次被写之前立过的记号
+    }
+    this._pubTouched.add(b);
+  }
+
+  /** 名字下换人（记发布的账、数谁拿着）。先加后减，减到 0 = release。pub = false：打开文件时放进去，不进发布的账。 */
+  private _put(key: string, v: Val, pub = true): void {
+    const old = this._cur.get(key);
+    if (pub && !this._pub.has(key)) this._pub.set(key, old);
+    if (old === v) return;
+    if (v !== undefined) { this._bind(v); this._inc(v); this._keyOf.set(v, key); this._cur.set(key, v); }
+    else this._cur.delete(key);
+    if (old !== undefined) { if (this._keyOf.get(old) === key) this._keyOf.delete(old); this._dec(old); }
+  }
+  private _inc(b: Val): void { if (b !== undefined) this._refs.set(b, (this._refs.get(b) ?? 0) + 1); }
+  private _dec(b: Val): void {
+    if (b === undefined) return;
+    const n = (this._refs.get(b) ?? 0) - 1;
+    if (n > 0) { this._refs.set(b, n); return; }
+    this._refs.delete(b); this._touched.delete(b); this._pubTouched.delete(b);
+    RELEASED.add(b);
+    b.release();
+  }
+  private _recRefs(rec: Rec, d: 1 | -1): void {
+    const f = d > 0 ? (b: Val) => this._inc(b) : (b: Val) => this._dec(b);
+    for (const v of rec.names.values()) f(v);
+    for (const b of rec.inner.keys()) f(b);
+  }
+  /** 这一步里每个名字开头是谁。 */
+  private _stepBase(): Map<string, Val> {
+    const m = new Map<string, Val>();
+    for (const { key, prev } of this._log) if (!m.has(key)) m.set(key, prev);
+    return m;
+  }
+
+  markRefusal(): string | null {
+    for (const b of this._touched) { const why = b.inside!.markRefusal(); if (why !== null) return `${this._keyOf.get(b) ?? "(taken out)"}: ${why}`; }
+    return null;
+  }
+  mark(): void {
+    for (const b of this._touched) b.inside!.mark();
+    this._marks.push(this._log.length); this._seg = new Set();
+  }
+  rewindTo(k: number): void {
+    const to = k === 0 ? 0 : this._marks[k - 1];
+    if (to === undefined) throw new Error(`blobs ${this.name}: no mark ${k}`);
+    for (const b of [...this._touched]) { b.inside!.rewindTo(k); this._pubTouched.add(b); }
+    while (this._log.length > to) { const { key, prev } = this._log.pop()!; this._put(key, prev); this._dec(prev); }
+    this._marks.length = k;
+    this._seg = new Set();
+  }
+  seal(): { readonly rec: Rec; readonly content: boolean } | null {
+    const inner = new Map<B, unknown>();
+    let content = false;
+    const sealed: B[] = [];
+    for (const b of this._touched) {
+      let s: ReturnType<BlobInside["seal"]>;
+      try { s = b.inside!.seal(); } catch (e) {
+        // 要么全封，要么没封：已经封了的对调回去（交回的那一份还掉），它们这一步就算没碰过
+        for (const [sb, r] of inner) sb.inside!.dispose(sb.inside!.swap(r));
+        for (const sb of sealed) this._touched.delete(sb);
+        throw e;
+      }
+      sealed.push(b);
+      if (s) { inner.set(b, s.rec); if (s.content) content = true; }
+    }
+    const names = new Map<string, Val>();
+    for (const [key, prev] of this._stepBase()) if (prev !== this._cur.get(key)) names.set(key, prev);
+    const rec: Rec = { names, inner };
+    this._recRefs(rec, 1);
+    const log = this._log;
+    this._log = []; this._marks = []; this._seg = new Set(); this._touched.clear();
+    for (const e of log) this._dec(e.prev);
+    if (!names.size && !inner.size) return null;
+    return { rec, content: content || names.size > 0 };
+  }
+  swap(rec: Rec): Rec {
+    // 先对调里面（会抛）；有一个抛了 = 对调过的对调回去再抛
+    const back: Rec = { names: new Map(), inner: new Map() };
+    const done: B[] = [];
+    for (const [b, r] of rec.inner) {
+      let br: unknown;
+      try { br = b.inside!.swap(r); } catch (e) {
+        for (let i = done.length - 1; i >= 0; i--) { const db = done[i]; rec.inner.set(db, db.inside!.swap(back.inner.get(db))); }
+        throw e;
+      }
+      back.inner.set(b, br);
+      done.push(b);
+    }
+    for (const key of rec.names.keys()) back.names.set(key, this._cur.get(key));
+    this._recRefs(back, 1);
+    for (const [key, v] of rec.names) this._put(key, v);
+    for (const b of rec.inner.keys()) this._pubTouched.add(b);
+    this._recRefs(rec, -1);
+    return back;
+  }
+  bytes(rec: Rec): number {
+    let n = 64;
+    for (const [key, v] of rec.names) n += key.length * 2 + 32 + (v ? v.memoryBytes() : 0);
+    for (const [b, r] of rec.inner) n += 16 + b.inside!.bytes(r);
+    return n;
+  }
+  dispose(rec: Rec): void {
+    for (const [b, r] of rec.inner) b.inside!.dispose(r);
+    this._recRefs(rec, -1);
+  }
+  changes(since: "step" | "publish"): BlobsChanges | null {
+    const base = since === "step" ? this._stepBase() : this._pub;
+    const inners = since === "step" ? this._touched : this._pubTouched;
+    const changed: BlobChange[] = [];
+    const swapped = new Set<string>();
+    for (const [key, before] of base) {
+      const after = this._cur.get(key);
+      if (before !== after) { changed.push(Object.freeze({ key, before, after, inside: null })); swapped.add(key); }
+    }
+    // 里面变了的：每个都问（发布的那一份问完它自己清账）；不在 Blobs 里的、名字换了人的不单报
+    for (const b of [...inners]) {
+      const r = b.inside!.changes(since);
+      if (!r) continue;
+      const key = this._keyOf.get(b);
+      if (key === undefined || swapped.has(key)) continue;
+      changed.push(Object.freeze({ key, before: b, after: b, inside: r }));
+    }
+    if (since === "publish") { this._pub = new Map(); this._pubTouched = new Set(); }
+    if (!changed.length) return null;
+    changed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    const content = changed.some((c) => c.before !== c.after || c.inside!.content);
+    return Object.freeze({ content, changed: Object.freeze(changed) });
+  }
+}
+
+/** 原样字节：里面永远不变。 */
+export class RawBytes implements WorkpieceBlob {
+  readonly bytes: Uint8Array;
+  readonly inside = null;
+  /** 不抄。交进来之后不许再改这一份字节。 */
+  constructor(bytes: Uint8Array) { this.bytes = bytes; }
+  /** 就是那一份。 */
+  toBytes(): Promise<Uint8Array> { return Promise.resolve(this.bytes); }
+  memoryBytes(): number { return this.bytes.byteLength; }
+  /** 没有要还的。 */
+  release(): void { /* 字节由垃圾回收收 */ }
+}

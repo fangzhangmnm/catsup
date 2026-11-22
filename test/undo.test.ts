@@ -5,6 +5,7 @@ import * as U from "../lib/undo/index.ts";
 import { walk, counterSubject, Counter } from "./undo-contract.ts";
 import { jsonSubject } from "./undo-json-kit.ts";
 import { arraysSubject } from "./undo-arrays-kit.ts";
+import { blobsSubject, TinyBlob, type BlobsH } from "./undo-blobs-kit.ts";
 
 const throws = (f: () => unknown, re?: RegExp): unknown => { let e: unknown = null; try { f(); } catch (y) { e = y; } assert(e instanceof Error, "应该抛"); if (re) assert(re.test(String(e)), String(e)); return e; };
 
@@ -331,6 +332,110 @@ describe("lib/undo 第二刀：整条历史作废", () => {
     steps(wp, [a], 1);
     throws(() => wp.voidHistory(other, "z"), /not attached/);
     eq(wp.history.entries().length, 1);
+  });
+});
+
+/** 走完以后：作废整条历史（开着的一步先取消），这时不在 Blobs 里的 blob 都该 release 过、在里面的都没有；小 blob 活着的记录 0。 */
+function endCheck(h: BlobsH): void {
+  if (h.wp.open) { try { h.wp.open.cancel(); } catch { /* 走到一半的一步取消时听的人抛了也不要紧 */ } }
+  h.wp.voidHistory(h.s, "走完了");
+  const placed = new Set([...h.s.keys()].map((k) => h.s.get(k)));
+  for (const b of h.all) {
+    eq((b as TinyBlob).released, placed.has(b) ? 0 : 1, `blob #${h.ids.get(b)}：${placed.has(b) ? "还在 Blobs 里却 release 了" : "没人拿着了却没 release"}`);
+    if (b instanceof TinyBlob) eq(b.live.size, 0, `小 blob #${h.ids.get(b)} 还有活着的记录`);
+  }
+}
+describe("lib/undo 第二刀：Blobs 的合同测试（不带画）", () => {
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) it(`种子 ${seed}：放、换、拿掉、放回同一个、小 blob 里面写，随机走 600 下`, () => {
+    const made: BlobsH[] = [];
+    const r = walk([blobsSubject("bl", made)], seed, 600);
+    assert((r.moves.commit ?? 0) > 20 && (r.moves.undo ?? 0) > 10 && (r.moves.rewind ?? 0) > 10, JSON.stringify(r.moves));
+    endCheck(made[0]);
+  });
+  it("塞会抛的（swap / seal）、额度很小、和 JSON / 计数组件混着", () => {
+    let flips = 0, ev = 0, cf = 0;
+    for (const seed of [41, 42, 43, 44]) {
+      const made: BlobsH[] = [];
+      const r = walk([jsonSubject("j"), blobsSubject("bl", made), counterSubject("n")], seed, 800, { quotaBytes: seed % 2 ? 1500 : undefined });
+      flips += r.flipErrors; ev += r.evicted; cf += r.moves.commitFail ?? 0;
+      endCheck(made[0]);
+    }
+    assert(flips > 5 && ev > 10 && cf > 3, `对调出错 ${flips}、驱逐 ${ev}、落定失败 ${cf}：有一条没测到`);
+  });
+});
+describe("lib/undo 第二刀：Blobs 里面的合同怎么接（定点）", () => {
+  const setup = () => { const wp = new U.Workpiece(), bl = new U.Blobs(wp, "bl"), t = new TinyBlob(5); bl.load("a", t); return { wp, bl, t }; };
+  it("补立记号：先立两个记号再第一次写，回到第 2 个 / 第 1 个都是这一步开头的样子", () => {
+    const { wp, t } = setup();
+    const s = wp.begin(); s.mark(); s.mark();
+    t.add(s.pass, 1); eq(t.value, 6);
+    s.rewindTo(2); eq(t.value, 5);
+    t.add(s.pass, 2); const k3 = s.mark(); t.add(s.pass, 1);
+    s.rewindTo(k3); eq(t.value, 7);
+    s.rewindTo(1); eq(t.value, 5);
+    s.cancel(); eq(t.value, 5);
+  });
+  it("没被写过的 blob 不叫它的 markRefusal / mark / rewindTo / seal", () => {
+    const { wp, bl } = setup();
+    const calls: string[] = [];
+    const spy = new TinyBlob(0);
+    for (const m of ["markRefusal", "mark", "rewindTo", "seal"] as const) { const f = spy[m].bind(spy) as (...a: unknown[]) => unknown; (spy as unknown as Record<string, unknown>)[m] = (...a: unknown[]) => { calls.push(m); return f(...a); }; }
+    bl.load("b", spy);
+    const s = wp.begin(); s.mark(); s.rewindTo(0); s.mark(); s.commit();
+    eq(calls.join(","), "");
+  });
+  it("同一步里先改里面、再拿掉、再放回来：报的是里面变了；撤销重做都对", () => {
+    const { wp, bl, t } = setup();
+    const s = wp.begin(); t.add(s.pass, 3); bl.set(s.pass, "a", undefined); bl.set(s.pass, "a", t);
+    const c = s.commit().reports.get("bl") as U.BlobsChanges;
+    eq(c.changed.length, 1); assert(c.changed[0].before === t && c.changed[0].after === t && c.changed[0].inside !== null, "里面变了");
+    wp.history.undo(); eq(t.value, 5); assert(bl.get("a") === t, "还在 a");
+    wp.history.redo(); eq(t.value, 8);
+  });
+  it("release 只叫一次、该叫的时候叫：一步里放进来又被回到记号退掉的；拿掉后历史还拿着的不叫，作废之后叫；release 了的再放 = 抛", () => {
+    const { wp, bl, t } = setup();
+    const n = new TinyBlob(1);
+    let s = wp.begin(); bl.set(s.pass, "b", n); n.add(s.pass, 1); s.rewindTo(0);
+    eq(n.released, 1, "回到开头 = 没人拿着了");
+    throws(() => bl.set(s.pass, "c", n), /released/);
+    bl.set(s.pass, "a", undefined); s.commit();
+    eq(t.released, 0, "历史还拿着");
+    wp.voidHistory(bl, "测试"); eq(t.released, 1); eq(n.released, 1);
+  });
+  it("对调要么全做要么没做：一条里两个 blob，后一个抛 = 前一个对调回去", () => {
+    const { wp, bl, t } = setup();
+    const u = new TinyBlob(10); bl.load("b", u);
+    const s = wp.begin(); t.add(s.pass, 1); u.add(s.pass, 1); bl.set(s.pass, "c", new U.RawBytes(Uint8Array.of(1))); s.commit();
+    u.armed = true;
+    const e = throws(() => wp.history.undo());
+    assert(e instanceof U.FlipError && !(e as U.FlipError).voided, String(e));
+    eq(t.value, 6); eq(u.value, 11); assert(bl.has("c"), "名字也没动");
+    u.armed = false; wp.history.undo(); eq(t.value, 5); eq(u.value, 10); assert(!bl.has("c"), "撤掉了");
+  });
+  it("封要么全封要么没封：两个 blob 里面都改了，后一个 seal 抛 = 前一个封好的对调回去，整步取消，不留活着的记录", () => {
+    const { wp, bl, t } = setup();
+    const u = new TinyBlob(10); bl.load("b", u);
+    const s = wp.begin(); t.add(s.pass, 1); u.add(s.pass, 1); u.sealBomb = true;
+    const e = throws(() => s.commit());
+    assert(e instanceof U.CommitError && (e as U.CommitError).who === "bl", String(e));
+    eq(t.value, 5); eq(u.value, 10); eq(t.live.size + u.live.size, 0); eq(wp.history.entries().length, 0);
+  });
+  it("load：有一步开着、名字重了、blob 已经在别的名字下都抛；load 不进发布的账；不在 Blobs 里的 blob 里面写 = 抛", () => {
+    const { wp, bl, t } = setup();
+    throws(() => bl.load("a", new TinyBlob(0)), /already there/);
+    throws(() => bl.load("b", t), /already under a/);
+    let pubs = 0; wp.onChanges(() => pubs++);
+    let s = wp.begin(); throws(() => bl.load("z", new TinyBlob(0)), /step is open/); s.flush(); eq(pubs, 0, "load 不报");
+    bl.set(s.pass, "a", undefined);
+    throws(() => t.add(s.pass, 1), /not in blobs/);
+    s.cancel();
+    const other = new U.Blobs(new U.Workpiece(), "other");
+    throws(() => other.load("a", t), /belongs to blobs bl/);
+    s = wp.begin(); s.cancel();
+  });
+  it("RawBytes：toBytes 就是那一份、memoryBytes = 字节数、inside = null", async () => {
+    const b = new Uint8Array(17), r = new U.RawBytes(b);
+    assert((await r.toBytes()) === b && r.bytes === b, "同一份"); eq(r.memoryBytes(), 17); eq(r.inside, null);
   });
 });
 
