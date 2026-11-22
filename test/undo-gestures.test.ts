@@ -5,6 +5,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { fresh, hist, key, look, posOf, strokeDirect, PT, type W } from "./undo-gestures-kit.ts";
 import { OPTS, W as PW, H as PH, printOf } from "./undo-painting-kit.ts";
+import { Counter } from "./undo-contract.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 
 const throwsLike = (f: () => unknown, ok: (e: unknown) => boolean, what: string): unknown => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && ok(e), `${what}：${e === null ? "没抛" : String(e)}`); return e; };
@@ -260,6 +261,204 @@ describe("第三刀第 2 段：新的定点 3、4、5、10", () => {
     eq(JSON.stringify(m), `{"label":"setProp","calls":[{"name":"setProp","args":{"name":"k","value":[1]}}],"direct":false}`);
     assert(Object.isFrozen(m) && Object.isFrozen(m.calls) && Object.isFrozen(m.calls[0]) && Object.isFrozen((m.calls[0].args as { value: number[] }).value), "冻住");
     assert(m === wp.history.peek("undo")!.meta, "就是历史那一条上的那一份");
+  });
+});
+
+/** 只有一个计数组件的工件（对调失败、落定失败、门用）：命令 count 加 d。 */
+const counted = () => {
+  const wp = new U.Workpiece(), c = new Counter(wp, "c"), t = new U.CommandTable<Counter>();
+  t.define("count", { run: (w, p, a) => { w.add(p, (a as { d: number }).d); } });
+  return { wp, c, g: new U.Gestures(wp, t, c) };
+};
+
+describe("第三刀第 3 段：重新打开（老的第 23、24、27 条）", () => {
+  it("老 R1 之二第 1 条：三条历史，reopen 只打开最上面一条——撤销那一头少一条、样子和打开之前一样、label / session / reopened 是原来那条的；取消之后逐样一样", () => {
+    const { wp, w, g } = fresh();
+    g.do({ name: "place", args: { id: 2, x: 1 } }); g.do({ name: "moveTo", args: { id: 2, to: [3, 0, 0] } }); g.do({ name: "setProp", args: { name: "k", value: 1 } }, { session: "s" });
+    const l0 = look(w), h0 = hist(wp), a0 = at(wp);
+    const x = g.reopen()!;
+    assert(x !== null && g.open === x); eq(wp.history.position, 2, "撤销那一头少一条"); eq(wp.history.entries().length, 3, "原来那条在重做那一头");
+    eq(look(w), l0, "打开之后样子和打开之前一样"); eq(x.label, "setProp"); eq(x.session, "s"); eq(x.marks, 1);
+    eq(JSON.stringify(x.reopened), `[{"name":"setProp","args":{"name":"k","value":1}}]`); eq(JSON.stringify(x.calls), JSON.stringify(x.reopened));
+    x.cancel();
+    eq(look(w), l0); eq(hist(wp), h0); eq(at(wp), a0); assert(g.open === null && wp.open === null);
+  });
+  it("老 R3 第 23 条：重新打开一条 = 当初就用新参数做（样子、历史那一条的命令一样）", () => {
+    const A = fresh(), B = fresh();
+    A.g.do({ name: "moveTo", args: { id: 1, to: [1, 0, 0] } });
+    const x = A.g.reopen()!;
+    eq(posOf(A.w, 1).join(","), "1,0,0", "打开之后数据和打开之前一样");
+    x.backTo(0); x.run({ name: "moveTo", args: { id: 1, to: [2, 0, 0] } });
+    eq(x.commit(), "committed");
+    B.g.do({ name: "moveTo", args: { id: 1, to: [2, 0, 0] } });
+    eq(A.look(), B.look()); eq(A.wp.history.entries().length, B.wp.history.entries().length); eq(JSON.stringify(top(A.wp)!.calls), JSON.stringify(top(B.wp)!.calls));
+    eq(top(A.wp)!.label, "moveTo");
+  });
+  it("老 R4 第 24 条（落定、取消两种；离开、打断两种在第 4 段的小表里）：不改就落定 = restored、取消 = 一样；样子、历史逐条（连 id）都和打开之前一样；重做那一头原来的还在", () => {
+    for (const how of ["commit", "cancel", "same-calls-again"] as const) {
+      const { wp, w, g } = fresh();
+      g.do({ name: "moveTo", args: { id: 1, to: [1, 0, 0] } }, { session: "s1" });
+      g.do({ name: "select", args: { rows: [1] } }, { session: "s1" });
+      g.do({ name: "setProp", args: { name: "z", value: 3 } });
+      wp.history.undo();
+      const l0 = look(w), h0 = hist(wp), a0 = at(wp);
+      const x = g.reopen()!;
+      eq(x.session, "s1"); eq(x.marks, 1);
+      if (how === "commit") eq(x.commit(), "restored");
+      else if (how === "cancel") x.cancel();
+      else { x.backTo(0); x.run({ name: "select", args: { rows: [1] } }); x.mark(); eq(x.commit(), "restored", "改了又改回同样的命令（参数照 JSON 比）"); }
+      assert(g.open === null && wp.open === null, how);
+      eq(look(w), l0, how); eq(hist(wp), h0, how); eq(at(wp), a0, how);
+      wp.history.redo(); eq((w.doc.get("mat") as { z: number }).z, 3, `${how}：重做那一头原来的那条还在`);
+    }
+  });
+  it("老 R5 第 27 条：打不开的都交 null、什么都没动——没有历史、最上面那条是核心直接落定的 / 手写的、名字不认识、直接写的、没有命令、手势开着、核心有一步开着、门不让撤（老的「撤不动」）", () => {
+    const { wp, w, g } = fresh();
+    const snap = () => `${look(w)}#${hist(wp)}#${at(wp)}`;
+    eq(g.reopen(), null, "一条历史都没有");
+    let s = wp.begin(); w.doc.set(s.pass, "a", 1); s.commit();
+    eq(g.reopen(), null, "核心直接落定的");
+    s = wp.begin(); w.doc.set(s.pass, "a", 2); s.commit({ label: "x", calls: [{ name: "place" }], direct: false });
+    eq(g.reopen(), null, "手写一个长得一样的");
+    const other = new U.CommandTable<W>(); other.define("elsewhere", { run: (ww, p) => { ww.doc.set(p, "a", 3); } });
+    new U.Gestures(wp, other, w).do({ name: "elsewhere" });
+    eq(g.reopen(), null, "名字这张表里不认识");
+    let x = g.begin({ label: "笔", direct: true }); strokeDirect(x, w, 1); x.commit();
+    eq(g.reopen(), null, "直接写的");
+    const s0 = snap();
+    g.do({ name: "setProp", args: { name: "k", value: 1 } });
+    const s1 = snap();
+    x = g.begin({ label: "开着" }); eq(g.reopen(), null, "已经有手势开着"); x.cancel();
+    s = wp.begin(); eq(g.reopen(), null, "核心有一步开着"); s.cancel();
+    wp.gate = () => "锁着"; eq(g.reopen(), null, "门不让撤"); wp.gate = null;
+    eq(snap(), s1, "什么都没动"); assert(g.open === null && wp.open === null);
+    void s0;
+  });
+  it("老 R6：重新打开一条带会话记号的、改了再落定 = 记号照旧（用原来那条的）", () => {
+    const { wp, g } = fresh();
+    g.do({ name: "setProp", args: { name: "k", value: 1 } }, { session: "s9" });
+    const x = g.reopen()!; x.backTo(0); x.run({ name: "setProp", args: { name: "k", value: 2 } });
+    eq(x.commit(), "committed"); eq(top(wp)!.session, "s9"); eq(JSON.stringify(g.topSession()), `{"session":"s9","count":1}`);
+  });
+  it("老 R7：重新打开一条、改成一条命令都没有 = nothing，原来那条留在重做那一头", () => {
+    const { wp, w, g } = fresh();
+    g.do({ name: "place", args: { id: 2, x: 0 } });
+    g.do({ name: "setProp", args: { name: "k", value: 1 } });
+    const x = g.reopen()!; x.backTo(0); eq(x.commit(), "nothing");
+    eq(top(wp)!.label, "place", "撤销那一头少了它"); eq(wp.history.entries().length, 2, "重做那一头还在"); eq((w.doc.get("mat") as { k?: number }).k, undefined);
+    wp.history.redo(); eq((w.doc.get("mat") as { k: number }).k, 1);
+  });
+  it("重新打开时照记下的参数重跑抛了 = CommandMisuseError（带 cause）、原来那条重做回来、什么都没开", () => {
+    const { wp, w, g, table } = fresh();
+    let n = 0; table.define("flaky", { run: (ww, p) => { if (++n > 1) throw new Error("second time"); ww.doc.set(p, "f", 1); } });
+    g.do({ name: "flaky" });
+    const l0 = look(w), h0 = hist(wp), a0 = at(wp);
+    const e = throwsLike(() => g.reopen(), (x) => x instanceof U.CommandMisuseError, "重跑抛了");
+    assert(/second time/.test(String((e as Error).cause)), "cause 是原来的");
+    eq(look(w), l0); eq(hist(wp), h0); eq(at(wp), a0); assert(g.open === null && wp.open === null);
+  });
+  it("重新打开的手势里命令越权 = CommandMisuseError、原来那条重做回来；落定没成（CommitError）= 原来那条重做回来、再抛", () => {
+    const K = fresh({ leak: true });
+    K.g.do({ name: "setProp", args: { name: "k", value: 1 } });
+    const l0 = K.look(), h0 = hist(K.wp), a0 = at(K.wp);
+    const x = K.g.reopen()!;
+    throwsLike(() => x.run({ name: "abuse-commit" }), (e) => e instanceof U.CommandMisuseError, "越权");
+    eq(K.look(), l0); eq(hist(K.wp), h0); eq(at(K.wp), a0);
+    const { wp, c, g } = counted();
+    g.do({ name: "count", args: { d: 1 } });
+    const c0 = c.value, h1 = hist(wp), a1 = at(wp);
+    const y = g.reopen()!; y.backTo(0); y.run({ name: "count", args: { d: 2 } });
+    c.sealBomb = true;
+    throwsLike(() => y.commit(), (e) => e instanceof U.CommitError, "落定没成");
+    assert(y.closed && g.open === null && wp.open === null);
+    eq(c.value, c0, "重做回来了"); eq(hist(wp), h1); eq(at(wp), a1);
+  });
+});
+
+describe("第三刀第 3 段：新的定点 7、8、9", () => {
+  it("定点 7：手势开着时历史作废——手势照旧开着；取消只是取消；不改就落定 = committed（不是 restored）", () => {
+    for (const how of ["cancel", "commit"] as const) {
+      const { wp, w, g } = fresh();
+      g.do({ name: "place", args: { id: 2, x: 1 } }); g.do({ name: "setProp", args: { name: "k", value: 1 } });
+      const l0 = look(w);
+      const x = g.reopen()!;
+      wp.voidHistory(w.doc, "测试");
+      assert(!x.closed && g.open === x, `${how}：作废之后手势照旧开着`); eq(wp.history.entries().length, 0);
+      if (how === "cancel") { x.cancel(); eq(wp.history.entries().length, 0, "没有可重做回来的"); eq((w.doc.get("mat") as { k?: number }).k, undefined, "取消只是取消"); }
+      else { eq(x.commit(), "committed"); eq(look(w), l0); eq(wp.history.entries().length, 1); eq(top(wp)!.label, "setProp"); }
+    }
+  });
+  it("定点 7 的另一半（照现在的核心）：额度调小挤不到原来那一条——核心的规矩是「最新的一条一直在」，重新打开之后剩下的最新那条就是它；所以照旧 restored（和施工单这一句对不上，写进了施工记录）", () => {
+    const { wp, w, g } = fresh();
+    g.do({ name: "place", args: { id: 2, x: 1 } }); g.do({ name: "setProp", args: { name: "k", value: 1 } }); g.do({ name: "select", args: { rows: [2] } }); wp.history.undo();
+    const x = g.reopen()!;
+    const orig = wp.history.peek("redo")!.id;
+    wp.history.setQuotaBytes(1);
+    eq(wp.history.entries().length, 1, "挤到只剩一条"); eq(wp.history.peek("redo")!.id, orig, "剩下的就是原来那一条");
+    eq(x.commit(), "restored"); eq((w.doc.get("mat") as { k: number }).k, 1);
+  });
+  it("定点 8：重新打开时门不让撤 = null、什么都没动；对调抛了 = FlipError 原样抛、什么都没开", () => {
+    const { wp, c, g } = counted();
+    g.do({ name: "count", args: { d: 1 } });
+    const h0 = hist(wp), a0 = at(wp);
+    wp.gate = () => "锁着";
+    eq(g.reopen(), null); eq(c.value, 1); eq(hist(wp), h0); eq(at(wp), a0); assert(g.open === null && wp.open === null);
+    wp.gate = null; c.armed = true;
+    throwsLike(() => g.reopen(), (e) => e instanceof U.FlipError, "对调抛了");
+    assert(g.open === null && wp.open === null); eq(wp.history.entries().length, 1);
+  });
+  it("定点 9：落定时订阅的人抛了（ListenerError）——手势关了、历史多了一条；重新打开改了再落定、订阅的人抛了 = 不重做回来（新的那条在、原来的没了）", () => {
+    const { wp, w, g } = fresh();
+    g.do({ name: "setProp", args: { name: "k", value: 1 } });
+    let off = wp.onChanges(() => { throw new Error("listener"); });
+    const x = g.begin({ label: "x" }); x.run({ name: "setProp", args: { name: "k", value: 2 } });
+    throwsLike(() => x.commit(), (e) => e instanceof U.ListenerError, "ListenerError");
+    assert(x.closed && g.open === null && wp.open === null); eq(wp.history.entries().length, 2); eq((w.doc.get("mat") as { k: number }).k, 2);
+    off();
+    const y = g.reopen()!; y.backTo(0); y.run({ name: "setProp", args: { name: "k", value: 5 } });
+    off = wp.onChanges(() => { throw new Error("listener"); });
+    throwsLike(() => y.commit(), (e) => e instanceof U.ListenerError, "ListenerError");
+    off();
+    assert(y.closed && g.open === null && wp.open === null);
+    eq(wp.history.entries().length, 2); eq(wp.history.canRedo(), false, "没重做回来"); eq((w.doc.get("mat") as { k: number }).k, 5);
+    eq(JSON.stringify(top(wp)!.calls), `[{"name":"setProp","args":{"name":"k","value":5}}]`);
+  });
+});
+
+describe("第三刀第 3 段：topSession、重放（老的第 28、29 条）", () => {
+  it("老 R9 第 28 条：三条同一个记号、上面再做一条没有记号的 = null；撤销它之后 = 记号和 3", () => {
+    const { wp, g } = fresh();
+    eq(g.topSession(), null);
+    g.do({ name: "setProp", args: { name: "a", value: 0 } }, { session: "other" });
+    for (let i = 0; i < 3; i++) g.do({ name: "setProp", args: { name: "a", value: i + 1 } }, { session: "k" });
+    eq(JSON.stringify(g.topSession()), `{"session":"k","count":3}`);
+    g.do({ name: "select", args: { rows: [1] } });
+    eq(g.topSession(), null);
+    wp.history.undo(); eq(JSON.stringify(g.topSession()), `{"session":"k","count":3}`);
+    const s = wp.begin(); s.cancel(); assert(Object.isFrozen(g.topSession()));
+  });
+  it("老 R10 第 29 条：拿做出来的历史的命令在起点一样的另一份上 replay = 样子、命令一样、label 一律 replay；不认识的 / 参数不是 JSON 的 = 动手之前抛；中途一条抛 = 前面的留着、错里说第几条、带 cause；开着 = 抛", () => {
+    const A = fresh(), B = fresh();
+    const x = A.g.begin({ label: "加行再挪" });
+    const rows = x.run({ name: "addRows", args: { count: 100 } }) as number[]; x.mark();
+    x.preview({ name: "moveRows", args: { rows: rows.slice(0, 3), x: 7 } }); x.commit();
+    A.g.do({ name: "place", args: { id: 2, x: 1 } }, { session: "k" });
+    A.g.do({ name: "moveBy", args: { id: 2, d: [1, 0, 0] } }, { session: "k" });
+    const y = A.g.reopen()!; y.backTo(0); y.run({ name: "moveBy", args: { id: 2, d: [3, 0, 0] } }); y.commit();
+    const entries = A.wp.history.entries().map((e) => U.gestureMeta(e)!.calls);
+    B.g.replay(entries);
+    eq(A.look(), B.look()); eq(A.wp.history.entries().length, B.wp.history.entries().length);
+    eq(JSON.stringify(B.wp.history.entries().map((e) => U.gestureMeta(e)!.calls)), JSON.stringify(entries));
+    assert(B.wp.history.entries().every((e) => U.gestureMeta(e)!.label === "replay" && !U.gestureMeta(e)!.direct));
+    const C = fresh(), h0 = hist(C.wp), l0 = C.look();
+    for (const bad of [[[{ name: "nope" }]], [[{ name: "setProp", args: { name: "k", value: 1 } }], [{ name: "setProp", args: { name: "k", value: NaN } }]], [[{ name: "select", args: { rows: [] } }], "x"]])
+      throwsLike(() => C.g.replay(bad as never), () => true, JSON.stringify(bad)), eq(hist(C.wp), h0, "什么都没动"), eq(C.look(), l0);
+    const e = throwsLike(() => C.g.replay([[{ name: "setProp", args: { name: "k", value: 1 } }], [{ name: "throwHalf" }]]), () => true, "中途抛");
+    assert(/entry 2 of 2/.test(String(e)) && /half done/.test(String((e as Error).cause)), String(e));
+    eq((C.w.doc.get("mat") as { k: number }).k, 1); eq(C.wp.history.entries().length, 1); assert(C.g.open === null && C.wp.open === null);
+    eq(C.w.doc.has("half") || (C.w.doc.get("mat") as { half?: number }).half !== undefined, false, "抛的那一条没留下东西");
+    const D = fresh(); const o = D.g.begin({ label: "开着" }); throwsLike(() => D.g.replay([]), () => true, "开着 = 抛"); o.cancel();
+    const E = fresh(); E.g.replay([[]]); eq(E.wp.history.entries().length, 0, "一条命令都没有的 entry = 不落（照落定的规矩：没有命令 = nothing）");
   });
 });
 
