@@ -56,7 +56,7 @@ const gone = (b: U.WorkpieceBlob) => (isP(b) ? b.state === "released" : (b as Tr
 /** samePixels = 随机写里有「往一层里写一块和原来一模一样的像素」。 */
 export function paintingsSubject(name: string, made: PaintH[] = [], opts: { samePixels?: boolean } = {}): Subject<PaintH> {
   const fresh = (h: PaintH, rnd: () => number): U.WorkpieceBlob => {
-    const b = rnd() < 0.25 ? new TrackedRaw(Uint8Array.of(Math.floor(rnd() * 256))) : Painting.blank(W, H, OPTS);
+    const b = rnd() < 0.25 ? new TrackedRaw(Uint8Array.of(Math.floor(rnd() * 256)), "raw") : Painting.blank(W, H, OPTS);
     h.ids.set(b, h.ids.size + 1); h.all.push(b);
     if (isP(b)) { const l = JSON.stringify(printOf(b)); h.looks.set(h.ids.get(b)!, l); h.born.set(h.ids.get(b)!, l); }
     return b;

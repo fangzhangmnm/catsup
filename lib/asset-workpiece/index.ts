@@ -1,8 +1,9 @@
 // lib/asset-workpiece/index.ts —— 三维的工件（大刀第四刀第 5 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只 import lib/undo/index.ts 和这个目录里的文件。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；edited 同日（大刀第五刀第 2 节：几何的说明、busy）。只 import lib/undo/index.ts 和这个目录里的文件。
 // 一份工件里有很多样东西：一样 = GUID + 类型 + 一份 JSON，可以带几何（按图元种类分的几张表），可以带一个 blob；另有一份不按东西分的看法。
-// 存法（统筹定的）：四个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ geometry（稠密数组，表名 <GUID>/<种类>）/
-//   blobs（GUID → 至多一个 blob）/ view（JSON，看法）。「变了什么」不翻译：外面订阅到的就是核心的 Changes，按这四个名字分。
+// 存法（统筹定的）：五个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ geometry（稠密数组，表名 <GUID>/<种类>）/
+//   blobs（GUID → 至多一个 blob）/ view（JSON，看法）/ geometry-notes（JSON，内容：GUID → 「字符串 → 字符串」，几何的说明，
+//   原样、不拆、不解；大刀第五刀第 2 节）。「变了什么」不翻译：外面订阅到的就是核心的 Changes，按这五个名字分。
 // 核心的工件、那一步不对外：这个类和四个面上都摸不到（自己的字段用 #）。
 // 戳（_etag / _timestamp）：落定时经核心的 beforeSeal 补写进同一步，一步铸一对；规矩：经核心的 commitGate，落定之前查。
 // 一样东西有哪几张表：不扫全部的表名，记一份「用过的种类」（只增不减，永远是超集），挨个问 <GUID>/<种类> 在不在 ——
@@ -16,7 +17,7 @@ export type { RefCount } from "./refs.ts";
 export type Guid = string;
 export interface Sources { mintEtag(): string; now(): string }
 export interface TypeInfo { readonly geometry: boolean; readonly blob: boolean }
-export const STORES = Object.freeze({ assets: "assets", geometry: "geometry", blobs: "blobs", view: "view" } as const);
+export const STORES = Object.freeze({ assets: "assets", geometry: "geometry", blobs: "blobs", view: "view", geometryNotes: "geometry-notes" } as const);
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isGuid = (g: unknown): g is Guid => typeof g === "string" && GUID_RE.test(g);
@@ -46,6 +47,8 @@ export interface AssetReader {
   kinds(guid: Guid): readonly string[];
   table(guid: Guid, kind: string): ArrayTable | undefined;
   blob(guid: Guid): WorkpieceBlob | undefined;
+  /** 这样东西的几何的说明；没有 = undefined。冻住的。 */
+  geometryNotes(guid: Guid): Readonly<Record<string, string>> | undefined;
   view(key: string): Json | undefined;
   viewKeys(): IterableIterator<string>;
   readonly refs: RefsView;
@@ -59,6 +62,8 @@ export interface AssetWriter extends AssetReader {
   addGeometry(pass: WritePass, guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): ArrayTable;
   removeGeometry(pass: WritePass, guid: Guid, kind: string): void;
   setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void;
+  /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。 */
+  setGeometryNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void;
   setView(pass: WritePass, key: string, value: Json | undefined): void;
   copy(pass: WritePass, from: Guid, to: Guid): void;
   repoint(pass: WritePass, map: ReadonlyMap<Guid, Guid>, within?: Iterable<Guid>): number;
@@ -88,10 +93,10 @@ export interface AssetWorkpieceOptions {
   readonly devChecks?: boolean;
 }
 
-/** 四个组件和几份账，只在这个文件里传。 */
+/** 五个组件和几份账，只在这个文件里传。 */
 interface Inner {
   readonly wp: Workpiece;
-  readonly assets: JsonStore; readonly geometry: Arrays; readonly blobs: Blobs; readonly view: JsonStore;
+  readonly assets: JsonStore; readonly geometry: Arrays; readonly blobs: Blobs; readonly view: JsonStore; readonly notes: JsonStore;
   readonly types: ReadonlyMap<string, TypeInfo>;
   readonly refs: RefGraph;
   /** 用过的种类（只增不减）。 */
@@ -119,6 +124,7 @@ class Reader implements AssetReader {
   }
   table(guid: Guid, kind: string): ArrayTable | undefined { return isGuid(guid) && isKind(kind) ? this.#in.geometry.table(`${guid}/${kind}`) : undefined; }
   blob(guid: Guid): WorkpieceBlob | undefined { return this.#in.blobs.get(guid); }
+  geometryNotes(guid: Guid): Readonly<Record<string, string>> | undefined { return this.#in.notes.get(guid) as Readonly<Record<string, string>> | undefined; }
   view(key: string): Json | undefined { return this.#in.view.get(key); }
   viewKeys(): IterableIterator<string> { return this.#in.view.keys(); }
 }
@@ -163,6 +169,7 @@ class Writer extends Reader implements AssetWriter {
     this.#in.assets.set(pass, guid, undefined);
     for (const k of this.kinds(guid)) this.#in.geometry.removeTable(pass, `${guid}/${k}`);
     if (this.#in.blobs.has(guid)) this.#in.blobs.set(pass, guid, undefined);
+    if (this.#in.notes.has(guid)) this.#in.notes.set(pass, guid, undefined);
   }
   setProperty(pass: WritePass, guid: Guid, name: string, value: Json | undefined): void {
     const what = `setProperty ${String(guid)}`;
@@ -200,6 +207,18 @@ class Writer extends Reader implements AssetWriter {
     if (this.#info(d)?.blob !== true) throw new Error(`${what}: type ${d._type} does not carry a blob`);
     this.#in.blobs.set(pass, guid, blob);
   }
+  setGeometryNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void {
+    const what = `setGeometryNote ${String(guid)}`;
+    const d = this.#need(guid, what);
+    if (this.#info(d)?.geometry !== true) throw new Error(`${what}: type ${d._type} does not carry geometry`);
+    if (typeof key !== "string" || !key) throw new Error(`${what}: a note key is a non-empty string, got ${JSON.stringify(key)}`);
+    if (value !== undefined && typeof value !== "string") throw new Error(`${what}: a note value is a string or undefined, got ${JSON.stringify(value)}`);
+    const cur = this.#in.notes.get(guid) as Record<string, string> | undefined;
+    const next: Record<string, string> = {};
+    if (cur) for (const k of Object.keys(cur)) if (k !== key || value !== undefined) def(next, k, k === key ? value : cur[k]);
+    if (value !== undefined && !(cur && Object.prototype.hasOwnProperty.call(cur, key))) def(next, key, value);
+    this.#in.notes.set(pass, guid, Object.keys(next).length ? next : undefined);
+  }
   setView(pass: WritePass, key: string, value: Json | undefined): void {
     if (typeof key !== "string") throw new Error(`setView: a key is a string, got ${JSON.stringify(key)}`);
     this.#in.view.set(pass, key, value);
@@ -227,6 +246,8 @@ class Writer extends Reader implements AssetWriter {
       tables.push({ name: `${to}/${kind}`, rows: end, cols, dead });
     }
     this.#in.assets.set(pass, to, doc as Json);
+    const notes = this.#in.notes.get(from);
+    if (notes !== undefined) this.#in.notes.set(pass, to, notes);
     for (const t of tables) {
       this.#in.geometry.addTable(pass, t.name, t.rows, t.cols);
       if (t.dead.length) this.#in.geometry.table(t.name)!.removeRows(pass, t.dead);
@@ -265,6 +286,7 @@ export class AssetWorkpiece {
     asset(guid: Guid, doc: AssetDoc): void;
     geometry(guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): void;
     blob(guid: Guid, blob: WorkpieceBlob): void;
+    geometryNotes(guid: Guid, notes: Readonly<Record<string, string>>): void;
     view(key: string, value: Json): void;
   };
   readonly #wp: Workpiece;
@@ -290,6 +312,7 @@ export class AssetWorkpiece {
       geometry: new Arrays(wp, STORES.geometry, opts.devChecks === true ? { devChecks: true } : {}),
       blobs: new Blobs(wp, STORES.blobs),
       view: new JsonStore(wp, STORES.view, { view: true }),
+      notes: new JsonStore(wp, STORES.geometryNotes),
     };
     this.#wp = wp; this.#in = inner;
     const rules = opts.rules ?? [];
@@ -344,6 +367,17 @@ export class AssetWorkpiece {
         if (i && !i.blob) throw new Error(`load ${what}: type ${d._type} does not carry a blob`);
         inner.blobs.load(guid, blob);
       },
+      geometryNotes: (guid: Guid, notes: Readonly<Record<string, string>>): void => {
+        const what = `geometryNotes ${String(guid)}`;
+        idle(what); needGuid(guid, `load ${what}`);
+        const d = inner.assets.get(guid) as AssetDoc | undefined;
+        if (!d) throw new Error(`load ${what}: load the asset first`);
+        const i = types.get(d._type);
+        if (i && !i.geometry) throw new Error(`load ${what}: type ${d._type} does not carry geometry`);
+        if (!isPlainObject(notes) || !Object.keys(notes).length) throw new Error(`load ${what}: notes is a non-empty plain object`);
+        for (const k of Object.keys(notes)) if (typeof notes[k] !== "string") throw new Error(`load ${what}: note ${JSON.stringify(k)} is not a string`);
+        inner.notes.load(guid, notes as Json);
+      },
       view: (key: string, value: Json): void => {
         idle(`view ${String(key)}`);
         if (typeof key !== "string") throw new Error(`load view: a key is a string, got ${JSON.stringify(key)}`);
@@ -359,6 +393,8 @@ export class AssetWorkpiece {
     this.#wp.gate = g;
   }
   onChanges(fn: (c: Changes) => void): () => void { return this.#wp.onChanges(fn); }
+  /** 有一步开着。 */
+  get busy(): boolean { return this.#wp.open !== null; }
   /** 从头查全部规矩（打开文件之后用）。 */
   problems(): readonly RuleProblem[] { return this.#check(null); }
   #check(ch: Changes | null): readonly RuleProblem[] {
@@ -389,5 +425,7 @@ function stampTargets(inner: Inner, ch: Changes): Guid[] {
   }
   const b = ch.reports.get(STORES.blobs) as BlobsChanges | undefined;
   if (b) for (const c of b.changed) if (c.before !== c.after || c.inside?.content === true) out.add(c.key);
+  const n = ch.reports.get(STORES.geometryNotes) as JsonChanges | undefined;
+  if (n) for (const c of n.changed) out.add(c.key);
   return [...out].filter((k) => inner.assets.has(k)).sort();
 }

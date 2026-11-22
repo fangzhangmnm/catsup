@@ -8,6 +8,7 @@ import type { Subject } from "./undo-contract.ts";
 
 interface TRec { readonly id: number; readonly other: number }
 export class TinyBlob implements U.WorkpieceBlob, U.BlobInside<TRec> {
+  readonly format = "tiny";
   value: number; readonly view: boolean;
   released = 0; armed = false; sealBomb = false;
   readonly live = new Set<TRec>();
@@ -94,7 +95,7 @@ interface Photo { n: [string, number, number][]; v: [number, number, number][] }
 /** 造好之后交给测试（走完以后查 release）。 */
 export function blobsSubject(name: string, made: BlobsH[] = []): Subject<BlobsH> {
   const fresh = (h: BlobsH, rnd: () => number): U.WorkpieceBlob => {
-    const b = rnd() < 0.35 ? new TrackedRaw(Uint8Array.of(Math.floor(rnd() * 256))) : new TinyBlob(Math.floor(rnd() * 5), rnd() < 0.25);
+    const b = rnd() < 0.35 ? new TrackedRaw(Uint8Array.of(Math.floor(rnd() * 256)), "raw") : new TinyBlob(Math.floor(rnd() * 5), rnd() < 0.25);
     h.ids.set(b, h.ids.size + 1); h.all.push(b);
     if (isTiny(b)) { h.vals.set(h.ids.get(b)!, b.value); h.born.set(h.ids.get(b)!, b.value); }
     return b;

@@ -17,7 +17,7 @@ describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么�
     eq(JSON.stringify(parseTableName(`${gid(1)}/pt`)), JSON.stringify({ guid: gid(1), kind: "pt" }));
     for (const bad of ["x/pt", `${gid(1)}/`, `${gid(1)}`, `${gid(0xabc).toUpperCase()}/pt`, `${gid(1)}/a/b`]) eq(parseTableName(bad), null, bad);
     throwsLike(() => tableName(gid(1), "a/b"), /kind/, "种类里有 /"); throwsLike(() => tableName("nope", "a"), /GUID/, "坏 GUID");
-    eq(JSON.stringify(STORES), JSON.stringify({ assets: "assets", geometry: "geometry", blobs: "blobs", view: "view" }));
+    eq(JSON.stringify(STORES), JSON.stringify({ assets: "assets", geometry: "geometry", blobs: "blobs", view: "view", geometryNotes: "geometry-notes" }));
   });
   it("每一条坏的写：抛、样子没变、这一步什么都没报", () => {
     const k = seeded(), w = W(k), l0 = k.look();
@@ -378,4 +378,77 @@ describe("第四刀：每条例子命令过体检（look 算上戳）", () => {
     { name: "remove", args: { guid: gid(9) } },   // 没有 = 抛 → 走第 6 条
   ];
   for (const c of CASES) it(`${c.name}${c.name === "remove" && (c.args as { guid: string }).guid === gid(9) ? "（没有这样东西）" : ""} 过体检`, async () => { await U.checkCommand(make, c, OTHER); });
+});
+
+// ---- 大刀第五刀第 2 节：几何的说明、busy（定点 9、13 里不靠文件库的那部分）----
+describe("第五刀：几何的说明（第五个组件）和 busy", () => {
+  const notesOf = (r: AssetReader, n: number) => JSON.stringify(r.geometryNotes(gid(n)) ?? null);
+  it("setGeometryNote：加、改、拿掉；拿掉最后一条 = 没有这个键；键的先后照写进去的；冻住的；变了 = 换戳", () => {
+    const k = seeded(), r = k.aw.reader, w = k.aw.writer;
+    eq(notesOf(r, 1), "null", "开头没有");
+    let x = direct(k); w.setGeometryNote(x.pass, gid(1), "pt.p", '{"unit":"m"}'); w.setGeometryNote(x.pass, gid(1), "a", "1"); eq(x.commit(), "committed");
+    eq(notesOf(r, 1), '{"pt.p":"{\\"unit\\":\\"m\\"}","a":"1"}'); eq(stampOf(r, 1), "e1/t1", "说明变了算内容变了");
+    eq(Object.isFrozen(r.geometryNotes(gid(1))), true, "冻住的");
+    x = direct(k); w.setGeometryNote(x.pass, gid(1), "pt.p", "x"); x.commit(); eq(notesOf(r, 1), '{"pt.p":"x","a":"1"}', "改 = 原地");
+    x = direct(k); w.setGeometryNote(x.pass, gid(1), "pt.p", undefined); w.setGeometryNote(x.pass, gid(1), "zz", undefined); x.commit(); eq(notesOf(r, 1), '{"a":"1"}');
+    x = direct(k); w.setGeometryNote(x.pass, gid(1), "a", undefined); x.commit(); eq(notesOf(r, 1), "null", "拿掉最后一条");
+    x = direct(k); w.setGeometryNote(x.pass, gid(4), "note", "空的也能写"); eq(x.commit(), "committed"); eq(r.kinds(gid(4)).length, 0, "一张表都没有也能写说明");
+    k.aw.history.undo(); eq(notesOf(r, 4), "null", "撤销跟着回来");
+  });
+  it("setGeometryNote 进门查：东西不在 / 类型不能带几何 / key 不是非空串 / value 不是串 = 抛，什么都没动", () => {
+    const k = seeded(), w = k.aw.writer, before = k.look();
+    const x = direct(k), p = x.pass;
+    throwsLike(() => w.setGeometryNote(p, gid(9), "a", "1"), /no asset/, "不在");
+    throwsLike(() => w.setGeometryNote(p, gid(3), "a", "1"), /does not carry geometry/, "plain");
+    throwsLike(() => w.setGeometryNote(p, gid(1), "", "1"), /non-empty string/, "空键");
+    throwsLike(() => w.setGeometryNote(p, gid(1), 3 as unknown as string, "1"), /non-empty string/, "键不是串");
+    throwsLike(() => w.setGeometryNote(p, gid(1), "a", 3 as unknown as string), /string or undefined/, "值不是串");
+    eq(x.commit(), "nothing"); eq(k.look(), before);
+  });
+  it("load.geometryNotes：先 asset；非空、值全是串的普通对象；没登记的类型放行、不能带几何的拒；有一步开着拒", () => {
+    const k = fresh(), L = k.aw.load;
+    throwsLike(() => L.geometryNotes(gid(1), { a: "1" }), /load the asset first/, "东西之前");
+    L.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null });
+    L.asset(gid(2), { _type: "plain", _etag: null, _timestamp: null });
+    L.asset(gid(3), { _type: "nobody-knows", _etag: null, _timestamp: null });
+    throwsLike(() => L.geometryNotes(gid(1), {}), /non-empty plain object/, "空对象");
+    throwsLike(() => L.geometryNotes(gid(1), { a: 1 } as unknown as Record<string, string>), /not a string/, "值不是串");
+    throwsLike(() => L.geometryNotes(gid(1), [] as unknown as Record<string, string>), /plain object/, "数组");
+    throwsLike(() => L.geometryNotes(gid(2), { a: "1" }), /does not carry geometry/, "plain");
+    L.geometryNotes(gid(1), { "pt.p": '{"index_of":"pt"}', "__x": "y" }); L.geometryNotes(gid(3), { a: "b" });
+    eq(notesOf(k.aw.reader, 1), '{"pt.p":"{\\"index_of\\":\\"pt\\"}","__x":"y"}'); eq(notesOf(k.aw.reader, 3), '{"a":"b"}');
+    const x = direct(k); throwsLike(() => L.geometryNotes(gid(1), { a: "1" }), /step is open/, "一步开着"); x.cancel();
+  });
+  it("remove 连说明一起拿掉；copy 整份照抄；删列之后那条备注还在；说明不进依赖图（长得像引用也不算）", () => {
+    const k = seeded(), r = k.aw.reader, w = k.aw.writer;
+    const to3 = JSON.stringify(r.refs.to(gid(3)));
+    let x = direct(k); w.setGeometryNote(x.pass, gid(1), "pt.o", `{"ref":"${gid(3)}"}`); w.setGeometryNote(x.pass, gid(1), "ed.i", '{"index_of":"pt"}'); x.commit();
+    eq(JSON.stringify(r.refs.to(gid(3))), to3, "说明不进依赖图（长得像引用也不算）");
+    eq(JSON.stringify(refsLook(r)), JSON.stringify(recount(r)), "依赖图 = 从头数 property 的");
+    x = direct(k); w.copy(x.pass, gid(1), gid(5)); x.commit();
+    eq(notesOf(r, 5), notesOf(r, 1), "copy 照抄");
+    x = direct(k); w.removeGeometry(x.pass, gid(1), "ed"); x.commit();
+    eq(notesOf(r, 1), notesOf(r, 5), "删了列（这里删整张表），那条备注还在");
+    x = direct(k); w.remove(x.pass, gid(1)); x.commit(); eq(notesOf(r, 1), "null", "remove 一起拿掉");
+    k.aw.history.undo(); assert(notesOf(r, 1).includes("index_of"), "撤销回来");
+  });
+  it("「变了什么」照旧不翻译：说明的报告在 Changes.reports 的 geometry-notes 下；改说明 = 问门", () => {
+    const k = seeded(), w = k.aw.writer;
+    const seen: string[] = []; k.aw.onChanges((c) => { for (const n of c.reports.keys()) seen.push(n); });
+    const asked: string[] = []; k.aw.gate = (what) => { asked.push(what); return null; };
+    const x = direct(k); w.setGeometryNote(x.pass, gid(1), "a", "1"); x.commit();
+    assert(seen.includes(STORES.geometryNotes) && STORES.geometryNotes === "geometry-notes", seen.join(","));
+    assert(asked.length > 0, "问了门");
+    k.aw.gate = () => "锁着"; const y = direct(k); throwsLike(() => w.setGeometryNote(y.pass, gid(1), "b", "2"), /锁着/, "锁着拒"); y.cancel();
+  });
+  it("busy：有一步开着 = true；落定、取消之后 = false", () => {
+    const k = seeded();
+    eq(k.aw.busy, false); const x = direct(k); eq(k.aw.busy, true); x.cancel(); eq(k.aw.busy, false);
+    const y = direct(k); W(k).setProperty(y.pass, gid(3), "tint", 4); y.commit(); eq(k.aw.busy, false);
+  });
+  it("blob 的格式名原样带着（经三维的工件放进去、读出来）", () => {
+    const k = fresh(); k.aw.load.asset(gid(2), { _type: "pic", _etag: null, _timestamp: null });
+    k.aw.load.blob(gid(2), new Tagged(1, "png")); eq(k.aw.reader.blob(gid(2))!.format, "png");
+    const x = direct(k); throwsLike(() => W(k).setBlob(x.pass, gid(2), new Tagged(2, "")), /format/, "空格式名拒"); eq(x.commit(), "nothing");
+  });
 });

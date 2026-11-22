@@ -37,6 +37,8 @@ const NO_BYTES = new Uint8Array(0);
 const msgOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export class Painting implements WorkpieceBlob {
+  /** 格式名恒为 ora（大刀第五刀第 1 节）。 */
+  readonly format = "ora";
   private _state: "folded" | "unfolding" | "unfolded" | "released" = "folded";
   private readonly _opts: PaintingOpts;
   /** 收着时的字节（折回时还在编 = 那个 Promise）。 */

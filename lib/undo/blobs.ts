@@ -5,12 +5,15 @@
 //   第一次被写之前已经立过的记号，先替它补立（那几个都等于它这一步开头的样子）。
 // 谁拿着它：在 Blobs 里的名字、这一步的账里的旧值、历史里的记录（记录里的旧值、它里面的记录），一处算一份；
 //   数到 0 = 叫它的 release()，只叫一次。账只随这一步碰过的名字和碰过的 blob 涨，不随一共放了多少涨。
+// 格式名（大刀第五刀第 1 节）：每个 blob 说自己是什么格式；load / set 进门查它是非空、不含 "/" 的字符串，Blobs 不解释它。
 // 不许漏报，可以多报（大刀第四刀第 2 节）：一步开着时，这一步里里面被写过的 blob 每一次被问「上一次发布到现在」都问到它
 //   （画在笔没抬时只在 begin 那一下登记，之后直接写内核）；落定时这一步碰过的也交给落定那一次发布去问。
 import type { Workpiece, WorkpieceComponent, WritePass } from "./core.ts";
 
 /** blob：不知道里面是什么的一样东西。它自己没有「整块写」的口。 */
 export interface WorkpieceBlob {
+  /** 格式名：这个 blob 里面是什么（"png"、"ora"）。一辈子不变。非空，不含 "/"。Blobs 不解释它（大刀第五刀第 1 节）。 */
+  readonly format: string;
   /** 交出字节。调的那一下把样子定下来（之后再改不影响这一份）；等的只是编。 */
   toBytes(): Promise<Uint8Array>;
   /** 估它在内存里占多少字节（历史里的记录拿着它时算额度）。 */
@@ -103,6 +106,8 @@ export class Blobs implements WorkpieceComponent<Rec> {
   }
 
   private _checkPlace(key: string, blob: B, verb: string): void {
+    const f = (blob as { format?: unknown }).format;
+    if (typeof f !== "string" || f === "" || f.includes("/")) throw new Error(`blobs ${this.name}: ${verb} ${key}: format must be a non-empty string without "/" (got ${JSON.stringify(f)})`);
     if (RELEASED.has(blob)) throw new Error(`blobs ${this.name}: ${verb} ${key}: that blob was released`);
     const owner = OWNER.get(blob);
     if (owner && owner !== this) throw new Error(`blobs ${this.name}: ${verb} ${key}: that blob belongs to blobs ${owner.name}`);
@@ -260,9 +265,10 @@ export class Blobs implements WorkpieceComponent<Rec> {
 /** 原样字节：里面永远不变。 */
 export class RawBytes implements WorkpieceBlob {
   readonly bytes: Uint8Array;
+  readonly format: string;
   readonly inside = null;
-  /** 不抄。交进来之后不许再改这一份字节。 */
-  constructor(bytes: Uint8Array) { this.bytes = bytes; }
+  /** 不抄。交进来之后不许再改这一份字节。format 不查（放进 Blobs 时查）。 */
+  constructor(bytes: Uint8Array, format: string) { this.bytes = bytes; this.format = format; }
   /** 就是那一份。 */
   toBytes(): Promise<Uint8Array> { return Promise.resolve(this.bytes); }
   memoryBytes(): number { return this.bytes.byteLength; }

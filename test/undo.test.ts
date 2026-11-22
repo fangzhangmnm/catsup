@@ -451,7 +451,7 @@ describe("lib/undo 第二刀：Blobs 里面的合同怎么接（定点）", () =
   it("对调要么全做要么没做：一条里两个 blob，后一个抛 = 前一个对调回去", () => {
     const { wp, bl, t } = setup();
     const u = new TinyBlob(10); bl.load("b", u);
-    const s = wp.begin(); t.add(s.pass, 1); u.add(s.pass, 1); bl.set(s.pass, "c", new U.RawBytes(Uint8Array.of(1))); s.commit();
+    const s = wp.begin(); t.add(s.pass, 1); u.add(s.pass, 1); bl.set(s.pass, "c", new U.RawBytes(Uint8Array.of(1), "raw")); s.commit();
     u.armed = true;
     const e = throws(() => wp.history.undo());
     assert(e instanceof U.FlipError && !(e as U.FlipError).voided, String(e));
@@ -480,8 +480,18 @@ describe("lib/undo 第二刀：Blobs 里面的合同怎么接（定点）", () =
     s = wp.begin(); s.cancel();
   });
   it("RawBytes：toBytes 就是那一份、memoryBytes = 字节数、inside = null", async () => {
-    const b = new Uint8Array(17), r = new U.RawBytes(b);
-    assert((await r.toBytes()) === b && r.bytes === b, "同一份"); eq(r.memoryBytes(), 17); eq(r.inside, null);
+    const b = new Uint8Array(17), r = new U.RawBytes(b, "bin");
+    assert((await r.toBytes()) === b && r.bytes === b, "同一份"); eq(r.memoryBytes(), 17); eq(r.inside, null); eq(r.format, "bin");
+  });
+  it("格式名（大刀第五刀第 1 节）：load / set 拒没有格式名、空的、含 \"/\" 的，什么都没动；有的原样带着", () => {
+    const wp = new U.Workpiece(), bl = new U.Blobs(wp, "bl");
+    for (const f of [undefined, "", "a/b", 7]) {
+      const b = new U.RawBytes(Uint8Array.of(1), f as string);
+      throws(() => bl.load("x", b), /format/);
+      const s = wp.begin(); throws(() => bl.set(s.pass, "x", b), /format/); eq(bl.changes("step"), null, "set 被拒 = 什么都没动"); s.cancel();
+    }
+    eq(bl.has("x"), false);
+    const ok = new U.RawBytes(Uint8Array.of(2), "x-y.z"); bl.load("x", ok); eq(bl.get("x")!.format, "x-y.z");
   });
 });
 

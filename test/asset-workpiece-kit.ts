@@ -11,7 +11,7 @@ export const TYPES = Object.freeze({ geo: { geometry: true, blob: false }, pic: 
 /** 原样字节的 blob，带一个放进去时给的号（样子里按号认）。 */
 export class Tagged extends U.RawBytes {
   readonly tag: number;
-  constructor(tag: number) { super(Uint8Array.of(tag & 255)); this.tag = tag; }
+  constructor(tag: number, format = "tag") { super(Uint8Array.of(tag & 255), format); this.tag = tag; }
 }
 export const tagOf = (b: U.WorkpieceBlob | undefined): number | string | null => (b === undefined ? null : b instanceof Tagged ? b.tag : "?");
 
