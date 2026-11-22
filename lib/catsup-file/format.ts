@@ -1,0 +1,195 @@
+// lib/catsup-file/format.ts —— 包里单个文件的写法：JSON 的排版、一样东西那份 JSON 的读和写、几何（safetensors）的读和写。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 2 段；定义 = 施工单 ai-docs/20261121-big-knife-workorder.md 第五刀第 4 节）。
+// 只 import lib/undo/index.ts、lib/asset-workpiece/index.ts、lib/binary-layout/index.ts。
+// 实现照着老的 lib/workpiece/codec.ts 搬了一份（不 import 它）；对不对看施工单那一页，不看老的写出来什么。
+// JSON：两格缩进；一个值连着它前面的缩进、键、后面的逗号，放得进 160 个 UTF-16 码元就写成一行（对象 `{ "k": v }`、数组 `[a, b]`，
+//   空的是 `{}`、`[]`），放不下就一项一行；数用 JS 的最短写法；没有结尾换行。
+// 几何：数组的名字 <种类>.<列名>；<种类>.<列名>.has（BOOL、一维、和那一列一样长）是那一列的「有没有」。一维 = 没有 width；二维 [n, w] = width: w（w 是 1 也照写）。
+//   写：只写活着的行、重新编号；只写内容的列；说明原样进文件头；和某一列同名的那条说明解成对象、index_of 是串 = 这一列是那种图元的行号，照新编号改。
+import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
+import type { ColumnInit, ColumnSpec, Json } from "../undo/index.ts";
+import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../binary-layout/index.ts";
+
+export const WIDTH = 160;
+
+function inline(v: Json): string {
+  if (v === null || typeof v !== "object") return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map(inline).join(", ")}]`;
+  return inlineEntries(Object.entries(v));
+}
+function inlineEntries(es: readonly (readonly [string, Json])[]): string {
+  return es.length ? `{ ${es.map(([k, x]) => `${JSON.stringify(k)}: ${inline(x)}`).join(", ")} }` : "{}";
+}
+function fmt(v: Json, indent: number, pre: number, post: number): string {
+  if (v === null || typeof v !== "object") return JSON.stringify(v);
+  if (Array.isArray(v)) {
+    const s = inline(v);
+    if (!v.length || indent + pre + s.length + post <= WIDTH) return s;
+    const pad = " ".repeat(indent + 2);
+    return "[\n" + v.map((x, i) => pad + fmt(x, indent + 2, 0, i < v.length - 1 ? 1 : 0)).join(",\n") + "\n" + " ".repeat(indent) + "]";
+  }
+  return fmtEntries(Object.entries(v), indent, pre, post);
+}
+function fmtEntries(es: readonly (readonly [string, Json])[], indent: number, pre: number, post: number): string {
+  const s = inlineEntries(es);
+  if (!es.length || indent + pre + s.length + post <= WIDTH) return s;
+  const pad = " ".repeat(indent + 2);
+  return "{\n" + es.map(([k, x], i) => { const kp = JSON.stringify(k) + ": "; return pad + kp + fmt(x, indent + 2, kp.length, i < es.length - 1 ? 1 : 0); }).join(",\n") + "\n" + " ".repeat(indent) + "}";
+}
+/** 一个顶层对象（键的先后就是 entries 的先后）。 */
+export function formatObject(entries: readonly (readonly [string, Json])[]): string { return fmtEntries(entries, 0, 0, 0); }
+
+const utf8 = new TextEncoder();
+const isObj = (v: unknown): v is Record<string, Json> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** 一样东西那份 JSON → 字节：没有 _type；_etag、_timestamp 不是 null 才写、写在最前面；别的键照内存里的先后。 */
+export function writeMain(doc: AssetDoc): Uint8Array {
+  const es: [string, Json][] = [];
+  if (doc._etag !== null) es.push(["_etag", doc._etag]);
+  if (doc._timestamp !== null) es.push(["_timestamp", doc._timestamp]);
+  for (const k of Object.keys(doc)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") es.push([k, doc[k]]);
+  return utf8.encode(formatObject(es));
+}
+/** 字节 → 交给 load.asset 的那份。读不懂 = 交回原因（不抛）。 */
+export function readMain(bytes: Uint8Array, type: string): AssetDoc | string {
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return "not UTF-8"; }
+  let v: unknown;
+  try { v = JSON.parse(text); } catch (e) { return `not JSON (${e instanceof Error ? e.message : String(e)})`; }
+  if (!isObj(v)) return "not a JSON object";
+  if (Object.prototype.hasOwnProperty.call(v, "_type")) return "has a _type key (the type is the folder)";
+  for (const k of ["_etag", "_timestamp"]) if (Object.prototype.hasOwnProperty.call(v, k) && typeof v[k] !== "string") return `${k} is not a string`;
+  const doc: Record<string, Json> = { _type: type, _etag: (v._etag as string | undefined) ?? null, _timestamp: (v._timestamp as string | undefined) ?? null };
+  for (const k of Object.keys(v)) if (k !== "_etag" && k !== "_timestamp") Object.defineProperty(doc, k, { value: v[k], enumerable: true, writable: true, configurable: true });
+  return doc as AssetDoc;
+}
+
+// ───────────── 几何 ─────────────
+
+type ColType = ColumnSpec["type"];
+const DT: Record<ColType, { readonly dtype: Dtype; readonly maxWidth: number; make(n: number): Float64Array | Int32Array | Uint8Array }> = {
+  f64: { dtype: "F64", maxWidth: 64, make: (n) => new Float64Array(n) },
+  i32: { dtype: "I32", maxWidth: 64, make: (n) => new Int32Array(n) },
+  u8: { dtype: "U8", maxWidth: 65536, make: (n) => new Uint8Array(n) },
+  bool: { dtype: "BOOL", maxWidth: 1, make: (n) => new Uint8Array(n) },
+};
+const OF_DTYPE: Record<string, ColType> = { F64: "f64", I32: "i32", U8: "u8", BOOL: "bool" };
+const goodKind = (k: string) => k.length > 0 && !k.includes("/");
+
+/** index_of 的声明：和这一列同名的那条说明。没有说明 / 不是对象 / 没有 index_of = null；说明不是 JSON、index_of 不是串 = 原因。 */
+function indexOf(notes: Readonly<Record<string, string>> | undefined, full: string): { to: string } | null | string {
+  if (!notes || !Object.prototype.hasOwnProperty.call(notes, full)) return null;
+  let v: unknown;
+  try { v = JSON.parse(notes[full]); } catch { return `the note of column ${full} is not JSON`; }
+  if (!isObj(v) || !Object.prototype.hasOwnProperty.call(v, "index_of")) return null;
+  if (typeof v.index_of !== "string") return `the index_of of column ${full} is not a string`;
+  return { to: v.index_of };
+}
+
+export interface ReadGeometry {
+  /** 文件头里的说明，原样（空的 = null）。 */
+  readonly notes: Readonly<Record<string, string>> | null;
+  /** 一种图元一张表（每一行都活着）。 */
+  readonly kinds: ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ColumnInit[] }>;
+}
+
+/** 字节 → 几何。读不懂 = 交回原因（不抛）。 */
+export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
+  let header: ReturnType<typeof parseHeader>;
+  try { header = parseHeader(bytes, bytes.length); } catch (e) { return e instanceof Error ? e.message : String(e); }
+  // 先看头：种类不在四种里的不去解它的字节
+  for (const [n, a] of header.arrays) if (!OF_DTYPE[a.dtype]) return `array ${n} is ${a.dtype}; F64 / I32 / U8 / BOOL are read`;
+  let tensors: ReadonlyMap<string, Tensor>;
+  try { tensors = readSafetensors(bytes).tensors; } catch (e) { return e instanceof Error ? e.message : String(e); }
+  const cols = new Map<string, Map<string, { t: Tensor; has: Tensor | null }>>();
+  for (const [n, t] of tensors) {
+    const seg = n.split(".");
+    if (seg.length === 3 && seg[2] === "has") {
+      const base = `${seg[0]}.${seg[1]}`;
+      if (tensors.has(base)) continue;
+      return `${n} has no column ${base}`;
+    }
+    if (seg.length !== 2 || !seg[1]) return `array ${n} is not named <kind>.<column>`;
+    if (!goodKind(seg[0])) return `array ${n}: kind ${JSON.stringify(seg[0])} is empty or has "/"`;
+    let m = cols.get(seg[0]);
+    if (!m) cols.set(seg[0], (m = new Map()));
+    m.set(seg[1], { t, has: tensors.get(`${n}.has`) ?? null });
+  }
+  const notes = header.meta;
+  const kinds = new Map<string, { rows: number; columns: ColumnInit[] }>();
+  for (const [kind, m] of cols) {
+    let rows = -1;
+    const columns: ColumnInit[] = [];
+    for (const [col, { t, has }] of m) {
+      const full = `${kind}.${col}`, type = OF_DTYPE[t.dtype];
+      if (t.shape.length < 1 || t.shape.length > 2) return `column ${full} has rank ${t.shape.length}`;
+      if (type === "bool" && t.shape.length === 2) return `column ${full} is BOOL with two dimensions`;
+      const n = t.shape[0], w = t.shape.length === 2 ? t.shape[1] : 1;
+      if (w < 1 || w > DT[type].maxWidth) return `column ${full}: width ${w} is not 1..${DT[type].maxWidth} for ${t.dtype}`;
+      if (rows >= 0 && n !== rows) return `${kind} columns differ in length (${rows} vs ${n} at ${col})`;
+      rows = n;
+      if (has && (has.dtype !== "BOOL" || has.shape.length !== 1 || has.shape[0] !== n)) return `${full}.has does not match ${full} (it must be BOOL [${n}], is ${has.dtype} [${has.shape.join(", ")}])`;
+      const d = t.data as ArrayLike<number>;
+      if (type === "f64") for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) return `column ${full}: [${i}] ${d[i]} is not a finite number`;
+      const ix = indexOf(notes, full);
+      if (typeof ix === "string") return ix;
+      const spec: ColumnSpec = { name: col, type, ...(t.shape.length === 2 ? { width: w } : {}), ...(has ? { optional: true } : {}) };
+      columns.push(has ? { spec, data: d, has: has.data as Uint8Array } : { spec, data: d });
+    }
+    kinds.set(kind, { rows: Math.max(rows, 0), columns });
+  }
+  for (const [kind, k] of kinds) for (const c of k.columns) {
+    const ix = indexOf(notes, `${kind}.${c.spec.name}`);
+    if (ix && typeof ix !== "string" && !kinds.has(ix.to)) return `column ${kind}.${c.spec.name}: index_of ${JSON.stringify(ix.to)} is not a kind in this geometry`;
+  }
+  return { notes: Object.keys(notes).length ? notes : null, kinds };
+}
+
+/** 写不出来（钉的时候抛的那一种）。 */
+export class CannotWriteError extends Error { constructor(m: string) { super(m); this.name = "CannotWriteError"; } }
+
+/** 这样东西要不要写 geometry.safetensors：有至少一张表、或者有说明。 */
+export function hasGeometry(r: AssetReader, guid: Guid): boolean { return r.kinds(guid).length > 0 || r.geometryNotes(guid) !== undefined; }
+
+/** 内存里一样东西的几何 → 字节。写不出来 = 抛 CannotWriteError（点名哪样东西、哪一列、哪一行）。 */
+export function writeGeometry(r: AssetReader, guid: Guid): Uint8Array {
+  const notes = r.geometryNotes(guid);
+  const kinds = r.kinds(guid);
+  const live = new Map<string, number[]>(), renum = new Map<string, Int32Array>();
+  for (const k of kinds) {
+    const t = r.table(guid, k)!, n = t.end, ids = new Int32Array(n).fill(-1), keep: number[] = [];
+    for (let i = 0; i < n; i++) if (t.alive(i)) { ids[i] = keep.length; keep.push(i); }
+    live.set(k, keep); renum.set(k, ids);
+  }
+  const out = new Map<string, Tensor>();
+  for (const k of kinds) {
+    const t = r.table(guid, k)!, keep = live.get(k)!;
+    for (const spec of t.columns()) {
+      if (spec.view) continue;
+      const full = `${k}.${spec.name}`, w = spec.width ?? 1, n = keep.length;
+      const ix = indexOf(notes, full);
+      if (typeof ix === "string") throw new CannotWriteError(`${guid}: ${ix}`);
+      let map: Int32Array | undefined;
+      if (ix) {
+        map = renum.get(ix.to);
+        if (!map) throw new CannotWriteError(`${guid}: column ${full}: index_of ${JSON.stringify(ix.to)} is not a kind it has`);
+      }
+      const src = t.column(spec.name), has = t.has(spec.name);
+      const data = DT[spec.type].make(n * w);
+      for (let i = 0; i < n; i++) {
+        const row = keep[i], on = !has || has[row] === 1;
+        for (let j = 0; j < w; j++) {
+          const v = src[row * w + j];
+          if (map && on) {
+            const to = v >= 0 && v < map.length ? map[v] : -1;
+            if (to < 0) throw new CannotWriteError(`${guid}: column ${full} row ${row}: ${v} is not a live row of ${ix && typeof ix !== "string" ? ix.to : "?"}`);
+            data[i * w + j] = to;
+          } else data[i * w + j] = v;
+        }
+      }
+      out.set(full, { dtype: DT[spec.type].dtype, shape: spec.width === undefined ? [n] : [n, w], data });
+      if (has) { const h = new Uint8Array(n); for (let i = 0; i < n; i++) h[i] = has[keep[i]]; out.set(`${full}.has`, { dtype: "BOOL", shape: [n], data: h }); }
+    }
+  }
+  return writeSafetensors(out, notes ?? {});
+}

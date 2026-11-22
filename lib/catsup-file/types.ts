@@ -1,0 +1,22 @@
+// lib/catsup-file/types.ts —— 契约号和类型的八行（大刀第五刀第 3、4 节）。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 2 段）。
+// 类型 = 放它的文件夹。main = 它自己那份 JSON 的文件名；geometry = 能不能带 geometry.safetensors；
+//   content = 带一个 blob 时文件名的前半（image.png 的 image），null = 不能带。没写的 = 不能带几何、不能带内容。
+
+export const CONTRACT = 7;
+
+export interface FileType { readonly main: string; readonly geometry: boolean; readonly content: string | null }
+const row = (main: string, geometry = false, content: string | null = null): FileType => Object.freeze({ main, geometry, content });
+
+export const TYPES: Readonly<Record<string, FileType>> = Object.freeze({
+  definitions: row("properties.json", true),
+  materials: row("material.json"),
+  textures: row("texture.json", false, "image"),
+  audio: row("audio.json", false, "audio"),
+  texts: row("text.json", false, "text"),
+  layers: row("layer.json"),
+  imports: row("import.json"),
+  origins: row("origin.json"),
+});
+
+export const hasType = (t: string): boolean => Object.prototype.hasOwnProperty.call(TYPES, t);
