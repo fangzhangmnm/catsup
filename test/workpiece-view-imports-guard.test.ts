@@ -6,6 +6,7 @@
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀：src/paint-blob 进名单，九个文件夹；第 5 处 = 施工单第二刀第 5 节定的）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第三刀：lib/gesture-policy 进名单，十个文件夹；它往外只许指向 lib/undo/index.ts = 施工单第三刀第 7 节，统筹点过头）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀：lib/asset-workpiece 进名单，十一个文件夹；它往外只许指向 lib/undo/index.ts = 施工单第四刀第 6 节「户口守卫」）。
+// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀第 6 段：lib/asset-workpiece 的禁词守卫 + 对照）。
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
 import { describe, it, eq } from "./runner.mjs";
@@ -132,7 +133,18 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq(bad.join("\n"), "");
     eq([...files("lib/asset-workpiece")].length > 0, true, "lib/asset-workpiece 不在了：这一条一起删");
   });
+  it("lib/asset-workpiece 里不出现 parts、placement、transform、scene、paint、policy、save、folder、部件、摆放、存盘、按键（大小写都算，注释也算；施工单第四刀第 6 节）", () => {
+    const bad = [...files("lib/asset-workpiece")].flatMap((f) => assetWords(f, fs.readFileSync(f, "utf8")));
+    eq(bad.join("\n"), "", "三维的工件不认识部件、摆放、画、小表、存盘、文件夹、按键：那些住上层");
+    eq(assetWords("x.ts", "// Placement of parts\nconst ok = 1;\nfunction onSave() {}").join("；"), "x.ts:1: 出现了「Placement」；x.ts:3: 出现了「Save」", "对照：守卫点得出来");
+  });
   it("组名都照登记册的格式（是什么 · 两头 · 去向），一组至少一条", () => {
     for (const [k, v] of [...Object.entries(OUT), ...Object.entries(IN)]) { eq(k.split("·").length >= 3, true, k); eq(v.length > 0, true, k); }
   });
 });
+/** lib/asset-workpiece 的禁词（施工单第四刀第 6 节）：一行出现第一个就记一条。 */
+function assetWords(f: string, src: string): string[] {
+  const out: string[] = [];
+  src.split("\n").forEach((l, i) => { const w = /parts|placement|transform|scene|paint|policy|save|folder|部件|摆放|存盘|按键/i.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
+  return out;
+}

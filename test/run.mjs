@@ -292,6 +292,7 @@ import "./undo-tables-index.test.ts";   // 数据层 lib/undo-tables 的索引�
 import "./undo-tables-savepoint.test.ts";   // 撤销库一步里的保存点（第六刀之三第一段，2026-11-21 Opus）
 import "./undo-hooks.test.ts";   // 大刀第四刀第 3 节：核心的 beforeSeal、JSON 的 onPut（2026-11-22 Opus）
 import "./asset-workpiece.test.ts";   // 大刀第四刀第 5、6 节：三维的工件（2026-11-22 Opus）
+import "./asset-workpiece-walk.test.ts";   // 大刀第四刀第 6 节：三维的工件随机走对笨办法（2026-11-22 Opus）
 import "./undo-touch.test.ts";   // 大刀第四刀第 1 节：稠密数组的成批直接改（touch）的定点（2026-11-22 Opus）
 import "./undo.test.ts";   // 大刀第一刀：新的撤销库 lib/undo（组件的合同、核心、JSON、稠密数组）的合同测试（2026-11-21 Opus）
 import "./undo-gestures.test.ts";   // 大刀第三刀：lib/undo 的命令表、手势、直接写的手势、重新打开、会话记号、重放（2026-11-22 Opus）
