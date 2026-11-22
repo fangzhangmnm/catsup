@@ -47,6 +47,29 @@ function checkFreeze(v: unknown, where: string, seen: Set<object>): Json {
   seen.delete(v);
   return Object.freeze(v) as Json;
 }
+/** 查是不是 JSON，交回深冻住的一份新的：原来那份不动、不冻（调的人之后改它不影响这一份）。不是 = 抛。
+ *  手势记命令的参数用（大刀第三刀第 3 节「进门」；edited 2026-11-22 by Claude Opus 5.5）。规矩和上面 checkFreeze 一样。 */
+export function copyJson(v: unknown, where: string): Json { return copyIn(v, where, new Set()); }
+function copyIn(v: unknown, where: string, seen: Set<object>): Json {
+  if (v === null || typeof v === "boolean" || typeof v === "string") return v as Json;
+  if (typeof v === "number") { if (!Number.isFinite(v)) throw new Error(`${where}: ${v} is not a finite number`); return v; }
+  if (typeof v !== "object") throw new Error(`${where}: a ${typeof v} is not JSON`);
+  if (seen.has(v)) throw new Error(`${where}: a cycle is not JSON`);
+  seen.add(v);
+  let out: Json;
+  if (Array.isArray(v)) {
+    const a: Json[] = [];
+    for (let i = 0; i < v.length; i++) { if (!(i in v)) throw new Error(`${where}[${i}]: a hole is not JSON`); a.push(copyIn(v[i], `${where}[${i}]`, seen)); }
+    out = a;
+  } else if (!isPlain(v)) throw new Error(`${where}: a ${Object.prototype.toString.call(v)} is not a plain object`);
+  else {
+    const o: Record<string, Json> = {};
+    for (const k of Object.keys(v)) Object.defineProperty(o, k, { value: copyIn((v as Record<string, unknown>)[k], `${where}.${k}`, seen), enumerable: true, writable: true, configurable: true });
+    out = o;
+  }
+  seen.delete(v);
+  return Object.freeze(out) as Json;
+}
 const approxBytes = (v: Val): number => (v === undefined ? 8 : JSON.stringify(v).length * 2 + 16);
 
 export class JsonStore implements WorkpieceComponent<Map<string, Val>> {

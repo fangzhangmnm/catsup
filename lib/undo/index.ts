@@ -10,3 +10,5 @@ export { Arrays } from "./arrays.ts";
 export type { ArrayTable, ColumnSpec, ColumnInit, ReadonlyNumbers, TableChanges, ArraysChanges } from "./arrays.ts";
 export { Blobs, RawBytes } from "./blobs.ts";
 export type { WorkpieceBlob, BlobInside, BlobHost, BlobChange, BlobsChanges } from "./blobs.ts";
+export { CommandTable, Gestures, CommandMisuseError, gestureMeta } from "./gestures.ts";
+export type { Call, CommandDef, Gesture, GestureMeta } from "./gestures.ts";
