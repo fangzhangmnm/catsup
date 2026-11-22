@@ -254,17 +254,19 @@ export interface ArrayTable {
    - 户口：进来的 16 → 0，在册 6 行 → 4 行。
    - 老的黄色提醒：`exact-math` 没进 `EXPENSIVE_FILE_READERS`，没动。
 
-### 第一刀「底盘」（23:52 开工，00:12 做完四小段，没到点）
+### 第一刀「底盘」（23:52 开工，00:12 做完四小段，00:15 改完名字，没到点）
 
 1. **做了什么**：
    - 06749a4c 第一小段：`lib/undo/core.ts`（一步、记号、历史、发布、门、额度）、`json.ts`（整份换）、`index.ts`，合同测试的架子 `test/undo-contract.ts`、`test/undo-json-kit.ts`。
    - 559d548a 第二小段：JSON 只换一小块（`setIn`）的测试。
    - d56cb13f 第三小段：`lib/undo/arrays.ts` 稠密数组，`test/undo-arrays-kit.ts`。
    - cfa59ac9 第四小段：三个组件挂在同一份工件里随机走，加守卫；`undo.test.ts` 登记进 `EXPENSIVE_FILE_READERS`。
+   - 10bba77b 照统筹裁定改名：合同 `Component` → `WorkpieceComponent`，`Changes.byComponent` → `reports`，`Workpiece.component()` → `attached()`。私有名字 `_components` → `_attached`、`_components_()` → `_members()`；报错句子里不再带这个词，直接写组件的名字。测试跟着改，`binary-layout-guard` 没动。
 2. **测试**：
    - 点名 `undo.test.ts` 44 条过 0 红。
    - 故意改坏：第一小段 9 处 9 处红，第二小段 4 处 4 处红，第三小段 12 处 12 处红，第四小段 5 处 5 处红（三处禁词 / 往外 import，一处测试绕过 index.ts，一处对调）。
-   - **npm test 3290 过 1 红 5 待办**。红的是 `binary-layout-guard`「lib/ 里不出现 component」：这一页第一刀把合同叫 `Component`（还有 `byComponent`），和总账 1.167 顶着，**没自己改名，已发消息等统筹定**。这条红从第一小段就在（前三段只跑了点名测试），所以全套绿的最近提交严格说还是 cdd63f02。
+   - **改名之后 npm test 3291 过 0 红 5 待办**（5 条都是老的）；点名 `undo.test.ts` + `binary-layout-guard.test.ts` 52 条过。
+   - 改名之前 npm test 有 1 条红：`binary-layout-guard`「lib/ 里不出现 component」，因为这一页第一刀原来把合同叫 `Component`。统筹裁定是定义写错了，改名之后就绿了。**这条红从第一小段就在：前三小段我只跑了点名测试，第四小段跑全套才看到。所以四小段的提交（06749a4c、559d548a、d56cb13f、cfa59ac9）全套都不是绿的，改名之前全套绿的最近提交是第零刀的 cdd63f02；现在全套绿的是 10bba77b。**
 3. **和这一页不一样的**：
    - 只换一小块的代码第一小段就写进去了，第二小段只补测试。
    - `cancel` 时如果有组件在 `rewindTo(0)` 之后封出非空的记录，核心当合同错误抛出来。
