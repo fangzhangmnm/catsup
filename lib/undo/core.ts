@@ -89,6 +89,11 @@ export class Workpiece {
    *  这一步什么都没变（清单是空的）= 不叫。没装（null）= 不问，也不为它算清单。取消、撤销、重做不问它。
    *  和 gate 是两道门：gate 在写的那一下问（只问内容），它在落定的那一下问（内容、看法都交给它，它自己看 changes.content）。 */
   commitGate: ((changes: Changes) => void) | null = null;
+  /** 落定时补写的口（大刀第四刀第 3 节；三维的工件用它换戳）。Step.commit 在落定之前的门让了之后、封任何组件之前叫它，
+   *  交这一步的通行证和「这一步开头到现在变了什么」（和交给门的是同一份）。它经通行证写的东西算这一步的。
+   *  这一步什么都没变 = 不叫。没装 = 不叫。取消、撤销、重做不叫。
+   *  它抛 = 原样抛出去，这一步照旧开着（它已经写了的留在这一步里，由调的人取消）。只写，不拦：拦是 commitGate 的事。 */
+  beforeSeal: ((pass: WritePass, changes: Changes) => void) | null = null;
   readonly history: History;
   private readonly _attached: WorkpieceComponent[] = [];
   private readonly _byName = new Map<string, WorkpieceComponent>();
@@ -201,9 +206,12 @@ export class Step {
   /** 落定：封成一条历史、发布、关掉。没有组件真变了 = 不进历史。meta 原样记在那一条上。 */
   commit(meta?: unknown): Changes {
     this._live("commit");
-    // 落定之前的门：它抛 = 这一步照旧开着、什么都没动
-    const cg = this._wp.commitGate;
-    if (cg) { const ch = this._wp._collect("step", "step"); if (ch.reports.size) cg(ch); }
+    // 落定之前的门：它抛 = 这一步照旧开着、什么都没动；然后落定时补写的口（门和口装了任何一个，清单只算一次）
+    const cg = this._wp.commitGate, bs = this._wp.beforeSeal;
+    if (cg || bs) {
+      const ch = this._wp._collect("step", "step");
+      if (ch.reports.size) { if (cg) cg(ch); if (bs) bs(this.pass, ch); }
+    }
     const cs = this._wp._members();
     const recs: Rec[] = [];
     let content = false, bytes = 0, sealed = 0;

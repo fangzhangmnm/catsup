@@ -5,6 +5,8 @@
 //   第一次被写之前已经立过的记号，先替它补立（那几个都等于它这一步开头的样子）。
 // 谁拿着它：在 Blobs 里的名字、这一步的账里的旧值、历史里的记录（记录里的旧值、它里面的记录），一处算一份；
 //   数到 0 = 叫它的 release()，只叫一次。账只随这一步碰过的名字和碰过的 blob 涨，不随一共放了多少涨。
+// 不许漏报，可以多报（大刀第四刀第 2 节）：一步开着时，这一步里里面被写过的 blob 每一次被问「上一次发布到现在」都问到它
+//   （画在笔没抬时只在 begin 那一下登记，之后直接写内核）；落定时这一步碰过的也交给落定那一次发布去问。
 import type { Workpiece, WorkpieceComponent, WritePass } from "./core.ts";
 
 /** blob：不知道里面是什么的一样东西。它自己没有「整块写」的口。 */
@@ -192,6 +194,8 @@ export class Blobs implements WorkpieceComponent<Rec> {
     const rec: Rec = { names, inner };
     this._recRefs(rec, 1);
     const log = this._log;
+    // 落定那一次发布要问到这一步碰过的（上一次发布之后它们可能没再登记）
+    for (const b of this._touched) this._pubTouched.add(b);
     this._log = []; this._marks = []; this._seg = new Set(); this._touched.clear();
     for (const e of log) this._dec(e.prev);
     if (!names.size && !inner.size) return null;
@@ -229,7 +233,8 @@ export class Blobs implements WorkpieceComponent<Rec> {
   }
   changes(since: "step" | "publish"): BlobsChanges | null {
     const base = since === "step" ? this._stepBase() : this._pub;
-    const inners = since === "step" ? this._touched : this._pubTouched;
+    // 发布：上一次发布以来登记过的 + 这一步里碰过的（一步开着时每一次都问到）
+    const inners = since === "step" ? this._touched : new Set<B>([...this._pubTouched, ...this._touched]);
     const changed: BlobChange[] = [];
     const swapped = new Set<string>();
     for (const [key, before] of base) {

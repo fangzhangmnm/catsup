@@ -4,6 +4,7 @@
 //   所以账只随「碰过的名字 ×（记号数 + 1）」涨、不随写的次数涨）；记号 = 日志的长度；回到记号 = 倒着放回去。
 //   「上一次发布到现在」另记一张：每个名字第一次被动（写、回到记号、对调）之前的值。
 //   两份一样不一样 = 同一个对象，或者逐样比都一样（键的先后也算）。
+// onPut（大刀第四刀第 3 节）：每一下真的换值之后同步叫一次（写、回到记号、对调、打开时放进来），给上面的人维护「从值算出来的索引」。
 // 本文件只 import core.ts。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
@@ -85,11 +86,22 @@ export class JsonStore implements WorkpieceComponent<Map<string, Val>> {
   private _seg = new Set<string>();
   /** 上一次发布到现在：每个名字第一次被动之前的值。 */
   private _pub = new Map<string, Val>();
+  private readonly _onPut: ((key: string, before: Json | undefined, after: Json | undefined) => void) | null;
+  private _inPut = false;
 
-  /** view = 这一整个组件是看法（没写就是内容）。 */
-  constructor(wp: Workpiece, name: string, opts: { view?: boolean } = {}) {
+  /** view = 这一整个组件是看法（没写就是内容）。
+   *  onPut：每一下真的换值之后叫（写、回到记号、对调、打开时放进来），交名字、之前的值、之后的值（undefined = 没有）。
+   *  同一个对象换同一个对象不叫。同步叫；它里面写这个 JsonStore = 抛。它抛 = 原样抛出去（那一下已经换了）。 */
+  constructor(wp: Workpiece, name: string, opts: { view?: boolean; onPut?: (key: string, before: Json | undefined, after: Json | undefined) => void } = {}) {
     this.name = name; this._wp = wp; this._view = opts.view === true;
+    if (opts.onPut !== undefined && typeof opts.onPut !== "function") throw new Error(`json ${name}: onPut is a function`);
+    this._onPut = opts.onPut ?? null;
     wp.attach(this);
+  }
+  private _told(key: string, before: Val, after: Val): void {
+    if (!this._onPut || before === after) return;
+    this._inPut = true;
+    try { this._onPut(key, before, after); } finally { this._inPut = false; }
   }
 
   get(key: string): Json | undefined { return this._cur.get(key); }
@@ -100,7 +112,9 @@ export class JsonStore implements WorkpieceComponent<Map<string, Val>> {
   load(key: string, value: Json): void {
     if (this._wp.open) throw new Error(`json ${this.name}: load ${key} while a step is open`);
     if (this._cur.has(key)) throw new Error(`json ${this.name}: load ${key}: already there`);
-    this._cur.set(key, checkFreeze(value, `json ${this.name}.${key}`, new Set()));
+    const v = checkFreeze(value, `json ${this.name}.${key}`, new Set());
+    this._cur.set(key, v);
+    this._told(key, undefined, v);
   }
 
   /** 整份换。undefined = 拿掉。 */
@@ -121,13 +135,16 @@ export class JsonStore implements WorkpieceComponent<Map<string, Val>> {
   }
 
   private _write(pass: WritePass, key: string, next: Val, what: string): void {
+    if (this._inPut) throw new Error(`${what}: writing inside onPut is not allowed`);
     this._wp.beforeWrite(this, pass, !this._view, what);
     if (!this._seg.has(key)) { this._seg.add(key); this._log.push({ key, prev: this._cur.get(key) }); }
     this._put(key, next);
   }
   private _put(key: string, v: Val): void {
-    if (!this._pub.has(key)) this._pub.set(key, this._cur.get(key));
+    const old = this._cur.get(key);
+    if (!this._pub.has(key)) this._pub.set(key, old);
     if (v === undefined) this._cur.delete(key); else this._cur.set(key, v);
+    this._told(key, old, v);
   }
   /** 这一步里每个名字开头的值（第一次写之前）。 */
   private _stepBase(): Map<string, Val> {

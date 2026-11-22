@@ -219,19 +219,50 @@ describe("第三刀第 2 段：新的定点 3、4、5、10", () => {
     const wp = new U.Workpiece(), bl = new U.Blobs(wp, "bl"), p = Painting.blank(PW, PH, OPTS); bl.load("a", p);
     const g = new U.Gestures(wp, new U.CommandTable<null>(), null), k = p.kernel!, leaf = () => k.layerTree!.view().activeId!;
     const before = JSON.stringify(printOf(p));
+    const frames: U.Changes[] = [];
+    wp.onChanges((c) => { frames.push(c); });
     let x = g.begin({ label: "画", direct: true });
     const t = p.begin(x.pass, "pixels");
-    // 每一下 flush：不抛、交回一帧（令牌开着时画还没封步，这一帧里画不报——画的行为，第二刀定的；封了才报）
-    for (let i = 0; i < 3; i++) { k.layerTiles.putRegion(leaf(), i, i, 1, 1, Uint8ClampedArray.of(9, 9, 9, 255)); eq(x.flush().why, "frame"); }
+    // 每一下 flush：笔没抬也报（大刀第四刀第 2 节「不许漏报」；第三刀这里只测了 flush().why，换成下面几条）
+    const blobIn = (c: U.Changes) => (c.reports.get("bl") as U.BlobsChanges | undefined)?.changed.find((b) => b.key === "a");
+    for (let i = 0; i < 3; i++) {
+      k.layerTiles.putRegion(leaf(), i, i, 1, 1, Uint8ClampedArray.of(9, 9, 9, 255));
+      const f = x.flush();
+      eq(f.why, "frame"); eq(frames.length, i + 1, `第 ${i + 1} 帧订阅的人被叫到`);
+      assert(blobIn(f)?.inside?.content === true && f.content, `第 ${i + 1} 帧报告里有这张画、是内容`);
+      assert(blobIn(x.changed())?.inside?.content === true, "changed() 里有它");
+    }
     const mid = JSON.stringify(printOf(p));
     throwsLike(() => x.mark(), (e) => /stroke is still open/.test(String(e)), "令牌开着时 mark");
     eq(x.marks, 0); eq(t.open, true); eq(JSON.stringify(printOf(p)), mid, "什么都没动");
     eq(x.commit(), "committed"); eq(t.open, false);
+    eq(frames.length, 4); assert(blobIn(frames[3])?.inside?.content === true, "落定那一次发布也有这张画");
     eq(wp.history.entries().length, 1); eq(top(wp)!.direct, true);
     wp.history.undo(); eq(JSON.stringify(printOf(p)), before, "撤销回得去"); wp.history.redo(); eq(JSON.stringify(printOf(p)), mid);
     x = g.begin({ label: "画", direct: true });
     const t2 = p.begin(x.pass, "pixels"); k.layerTiles.putRegion(leaf(), 5, 5, 1, 1, Uint8ClampedArray.of(1, 2, 3, 255)); x.flush();
     x.cancel(); eq(t2.open, false); eq(JSON.stringify(printOf(p)), mid, "取消无痕"); eq(wp.history.entries().length, 1);
+  });
+  it("第四刀第 2 节：画不许漏报——只画一笔就落定，落定之前的门被叫到、看得见这张画；抬笔落定之后不再叫；看法的令牌报 content false", () => {
+    const wp = new U.Workpiece(), bl = new U.Blobs(wp, "bl"), p = Painting.blank(PW, PH, OPTS); bl.load("a", p);
+    const g = new U.Gestures(wp, new U.CommandTable<null>(), null), k = p.kernel!, leaf = () => k.layerTree!.view().activeId!;
+    const seen: U.Changes[] = [], frames: U.Changes[] = [];
+    wp.commitGate = (c) => { seen.push(c); };
+    wp.onChanges((c) => { frames.push(c); });
+    const blobIn = (c: U.Changes) => (c.reports.get("bl") as U.BlobsChanges | undefined)?.changed.find((b) => b.key === "a");
+    const x = g.begin({ label: "一笔", direct: true });
+    p.begin(x.pass, "pixels"); k.layerTiles.putRegion(leaf(), 1, 1, 1, 1, Uint8ClampedArray.of(1, 1, 1, 255));
+    eq(x.commit(), "committed");
+    eq(seen.length, 1, "门被叫到"); assert(blobIn(seen[0])?.inside?.content === true, "门看得见这张画");
+    eq(frames.length, 1); assert(blobIn(frames[0]) !== undefined, "落定那一次发布有这张画");
+    // 抬笔落定之后再没有东西变：别的手势开着、什么都不写，flush 不叫订阅的人，落定什么都不落
+    const y = g.begin({ label: "空", direct: true }); y.flush(); eq(frames.length, 1, "不再叫"); eq(y.commit(), "nothing"); eq(seen.length, 1);
+    // 看法的令牌：改选区，报的 content 是 false
+    const z = g.begin({ label: "选", direct: true });
+    p.begin(z.pass, "sel", { view: true });
+    const f = z.flush(); const r = blobIn(f);
+    assert(r !== undefined && r.inside?.content === false && f.content === false, `看法的令牌：${JSON.stringify(r?.inside)}`);
+    z.cancel();
   });
   it("定点 5：命令抛了回得去——前面跑过几条、中间有记号和没有记号两种；样子、calls、marks 和调之前一样，接着还能落定（落定的 = 另一份上照 calls 跑）", () => {
     for (const withMark of [false, true]) {

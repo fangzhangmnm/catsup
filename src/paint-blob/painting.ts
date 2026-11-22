@@ -335,15 +335,18 @@ export class Painting implements WorkpieceBlob {
     return this._contentBetween(this._pubPos, cur);
   }
 
+  /** 不许漏报，可以多报（大刀第四刀第 2 节）：令牌开着（笔没抬）= 两种问法都报变了，content = 这个令牌是不是内容的。 */
   private _changes(since: "step" | "publish"): { content: boolean } | null {
+    const tok = this._tok?.open ? !this._tokView : null;
     if (since === "step") {
       if (this._stepUnknown) return { content: true };
+      if (tok !== null) return { content: tok || this._open.some((s) => s.content) };
       return this._open.length ? { content: this._open.some((s) => s.content) } : null;
     }
     const d = this._pubDiff(), carry = this._pubCarry;
     this._pubCarry = null; this._pubUnknown = false;
     if (this._steps) this._pubPos = this._steps.cursorStepId();
-    if (d === null && carry === null) return null;
-    return { content: (d ?? false) || (carry ?? false) };
+    if (d === null && carry === null && tok === null) return null;
+    return { content: (d ?? false) || (carry ?? false) || (tok ?? false) };
   }
 }
