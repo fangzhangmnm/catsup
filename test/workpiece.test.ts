@@ -124,7 +124,7 @@ describe("刀一之二 工件", () => {
     eq(sameFiles(await save(wp), before), null, "nothing changed");
     // 公开的面就是签名那几样
     const pub = Object.getOwnPropertyNames(Workpiece.prototype).filter((k) => k !== "constructor").sort();
-    eq(pub.join(","), "asset,assets,begin,changeSeq,changesSince,embeddedState,history,isDirty,locked,need,openChanges,openSeq,parts,peekUndo,redo,refs,setLocked,undo", "Workpiece surface（弥补刀第一段：加了 peekUndo）");
+    eq(pub.join(","), "asset,assets,begin,changeSeq,changesSince,embeddedState,history,isDirty,locked,need,openChanges,openSeq,parts,peekUndo,redo,refs,setLocked,undo,workbench,workbenchNames", "Workpiece surface（弥补刀第一段：加了 peekUndo）");
     throws(() => new Workpiece({}), /only comes from open/);
     const price = wp.asset("00000000-0000-4000-8000-000000000002")!.property("价格") as { 元: number };
     throws(() => { (price as { 元: number }).元 = 1; }, TypeError, "frozen property");

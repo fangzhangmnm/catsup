@@ -1,5 +1,5 @@
 // lib/workpiece/report.ts —— 上报收成清单（第二刀施工单 2.1 / 2.2）；JSON 里的引用（4.1）；名字和值（2.5 第 2 条：动作和进门用同一张表）。
-// created 2026-11-20 by Claude Opus 5.5（Catsup小弟，第二刀）
+// created 2026-11-20 by Claude Opus 5.5（Catsup小弟，第二刀）· edited 2026-11-21（第七刀：工作台那一栏）
 import { isGuidText } from "../undo-tables/decl.ts";
 import type { AssetChange, Changes, Guid, Json, RefDelta, ReportSink, RowsChange } from "./types.ts";
 
@@ -17,6 +17,7 @@ export class Collector implements ReportSink {
   private _partsOrder = new Set<Guid>();
   private _parts: RowsChange | null = null;
   private _refs = new Map<string, { from: Guid; to: Guid; kind: string; n: number }>();
+  private _wb = new Set<string>();
 
   added(g: Guid): void { this.addedSet.add(g); }
   removed(g: Guid): void { this.removedSet.add(g); }
@@ -36,6 +37,8 @@ export class Collector implements ReportSink {
     const e = this._refs.get(k);
     if (e) e.n += delta; else this._refs.set(k, { from, to, kind, n: delta });
   }
+  /** 工作台（第七刀 2.1）：不进 touched（不换戳），只进清单的 workbench 那一栏。 */
+  workbench(name: string): void { this._wb.add(name); }
   /** 第三刀之二第二节第 1 条第 ③ 下：里面的画落定之后只补问 embedded 那一样——先把它原来报的清掉。 */
   resetEmbedded(): void { this._emb.clear(); }
   private _geoOf(g: Guid): Map<string, RowsChange> { let m = this._geo.get(g); if (!m) this._geo.set(g, (m = new Map())); return m; }
@@ -61,7 +64,7 @@ export class Collector implements ReportSink {
     // 第三刀之二第二节第 3 条：同一组至多一条，净数是零的不出现
     const refs: RefDelta[] = [];
     for (const e of this._refs.values()) if (e.n) refs.push(Object.freeze({ from: e.from, to: e.to, kind: e.kind, delta: e.n }));
-    return Object.freeze({ why, added: Object.freeze([...this.addedSet]), removed: Object.freeze([...this.removedSet]), changed, parts: this._parts, refs: Object.freeze(refs) });
+    return Object.freeze({ why, added: Object.freeze([...this.addedSet]), removed: Object.freeze([...this.removedSet]), changed, parts: this._parts, refs: Object.freeze(refs), workbench: Object.freeze([...this._wb].sort()) });
   }
 }
 

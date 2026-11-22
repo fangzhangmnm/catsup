@@ -66,6 +66,9 @@ export class Embedded implements WorkpieceComponent, AssetData {
   }
 
   handles(format: string): boolean { return this._kinds.has(format); }
+  /** 第七刀 2.4（edited 2026-11-21 by Claude Opus 5.5）。 */
+  clearFlips(): void { this.lastFlip = []; }
+  beforeRewind(_k: number): void { /* 没有要准备的 */ }
   get(guid: string): Slot | undefined { return this._m.get(guid); }
   has(guid: string): boolean { return this._m.has(guid); }
   slots(): IterableIterator<Slot> { return this._m.values(); }

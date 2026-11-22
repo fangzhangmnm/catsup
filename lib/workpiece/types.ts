@@ -1,4 +1,5 @@
 // lib/workpiece/types.ts —— 签名里的几样共用的类型（接口文档第八节）。created 2026-11-20 by Claude Opus 5.5（Catsup小弟，刀一之二）
+// edited 2026-11-21 by Claude Opus 5.5（Catsup小弟，第七刀）：Changes.workbench、ReportSink.workbench。
 // edited 2026-11-20 by Claude Opus 5.5（Catsup小弟，第二刀）：清单换成第二刀施工单 2.2 的形状；上报口 ReportSink（2.1）；读出来的数组是真的那一条、类型上只读（2.5 第 1 条）。
 import type { NumberType } from "../undo-tables/index.ts";
 export type Guid = string;
@@ -47,6 +48,8 @@ export interface Changes {
   /** 部件的表。 */
   readonly parts: RowsChange | null;
   readonly refs: readonly RefDelta[];
+  /** 第七刀 2.1：工作台这一段里真变了的名字（照名字排）；没有 = 空的（不是 undefined）。工作台不进 added / removed / changed / parts / refs。 */
+  readonly workbench: readonly string[];
 }
 
 /** 收上报的那一头（sink）。每一样数据把「这一段里我这里哪些 asset 真变了、各变了什么」说给它。 */
@@ -65,6 +68,8 @@ export interface ReportSink {
   /** 谁多指了谁一次、少指了谁一次。 */
   /** 报净数（不为零的整数）；同一组报几次由收的那头合并。 */
   ref(from: Guid, to: Guid, kind: string, delta: number): void;
+  /** 工作台（第七刀 2.1）：这个名字这一段里真变了。 */
+  workbench(name: string): void;
 }
 
 /** 部件（第二刀施工单 3.4）：wp.parts。所有定义的孩子在一张表里，一行一个部件；owner、of 栏存句柄（带 GUID 那张表的行号）。 */

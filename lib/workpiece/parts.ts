@@ -232,7 +232,8 @@ export class Parts implements WorkpieceComponent, AssetData {
     if (tc) for (const xs of [tc.rows, tc.added]) for (let i = 0; i < xs.length; i++) { const r = xs[i]; if (this._t.alive(r)) owners.add(this.owner(r)); }
     if (tc || owners.size) out.parts(tc ?? emptyRows(), [...owners], [...ordered]);
   }
-  clearFlip(): void { this._flipOwners = new Set(); this._flipRefs = new Map(); this._flipOrder = new Set(); }
+  /** 第七刀 2.4 改名（原 clearFlip）。 */
+  clearFlips(): void { this._flipOwners = new Set(); this._flipRefs = new Map(); this._flipOrder = new Set(); }
   /** 这一条的 GUID 照先后。 */
   private _seq(rows: readonly number[] | undefined): Guid[] { return (rows ?? EMPTY).map((r) => this.guid(r)); }
   /** 这一段里这一条的名单（GUID 照先后）和第一次动它之前比，变了没有。 */

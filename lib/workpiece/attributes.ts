@@ -27,6 +27,11 @@ export class Attributes implements AssetData {
   constructor(doc: Doc) { this._doc = doc; this.notes = new Keyed<GeoNotes>("attributes", doc, sameJson, jsonSize); }
 
   has(guid: string): boolean { return this.notes.has(guid); }
+  // 第七刀 2.4（edited 2026-11-21 by Claude Opus 5.5）：翻转的记账只在几何整块说明那一份里（表这一层照撤销库的清单报）
+  clearFlips(): void { this.notes.clearFlips(); }
+  beforeRewind(_k: number): void { /* 没有要准备的 */ }
+  get flipsOnly(): boolean { return this.notes.flipsOnly; }
+  set flipsOnly(v: boolean) { this.notes.flipsOnly = v; }
 
   /** 第二刀 2.1：哪个 asset 的哪种图元哪几行、哪几栏；说明变了的栏也算那一栏变了；几何整块的说明变了单报。 */
   report(out: ReportSink, tables: DocChanges | null): void {
