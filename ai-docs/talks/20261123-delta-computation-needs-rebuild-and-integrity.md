@@ -90,6 +90,13 @@ PostgreSQL 的增量物化视图（pg_ivm）：一条语句改完表，引擎把
 - [PostgreSQL 文档: amcheck](https://www.postgresql.org/docs/18/amcheck.html)
 - [Unity Entities: Version numbers](https://docs.unity3d.com/Packages/com.unity.entities@1.2/manual/systems-version-numbers.html)、[ArchetypeChunk.DidChange](https://docs.unity3d.com/Packages/com.unity.entities@1.2/api/Unity.Entities.ArchetypeChunk.DidChange.html)
 
+## user 又说了一句（11-23 下午，第十四刀做完、统筹问下一刀怎么排之后；总账 1.534）
+
+> 「不是这一刀，而是说我们这次长跑为什么跑得那么累？是因为实际上差值应该是三点零，二点零是一个比较好的撤销框架。但反正我们把这个东西给逼出来了也没事，好好的做。」
+
+- user 说的：这次长跑累，是因为差值（照差来补）其实应该是 3.0 的事；2.0 是一个比较好的撤销框架。逼出来了也没事，好好做。
+- 统筹对得上的事实（读账数的）：撤销框架自己（`lib/undo`）从第七、八刀之后一直是稳的、绿的；这两天出的毛病和三次改设计都在「撤销框架之上、照差来补」这一条线上——第十刀的摆放索引、第十二刀的减出负数、第 90 条倒回去多通知一下、第十三刀的两个起点和预演的帧、第十四刀的变慢。
+
 ## 状态
 
 - user：观察，认了要硬着头皮做；同一个中午又说「直接做v3.0差量计算没关系的」。没有立规矩。
