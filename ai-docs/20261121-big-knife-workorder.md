@@ -2641,6 +2641,102 @@ export class AssetSceneSource implements SceneSource {
 3. 随机走和三个假引擎（测试第 4 条）；守卫；老的测试的去留。
 4. 量甲、乙（第 4 节）；`npm test`；`ai-docs/20261121-old-code-under-new-line.md` 里划掉这一刀退掉的行；施工记录。**做完停下来报。**
 
+## 第十二刀：引用这一组服务——它用到的全部、谁在用它、家当和孤儿（上限 60 分钟，user 1.476 给的；到 90 分钟还没完，停下来报做到第几小段）
+
+> 统筹 11-23 凌晨写（Claude Fable 5.2）。**第十一刀做完、统筹看过之后才发；没发之前不许照做。** 写之前这一段里读过：`lib/asset-workpiece/refs.ts` 全文、`index.ts` 里读引用和 `repoint` 的那几段；蓝本 `20261119-two-kinds-of-data-definition.md` 第五节（依赖图只认 GUID；谁指着谁、哪一种、几次；读法；找不到的原样留着）、`20261118-take-and-offer-design3.md` 3.8（谁在用它、强制删）、定义图稿「清孤儿」那一行；第十刀的定义（`PlaceIndex`）。**第十刀、第十一刀实际做出来的口和这一页用的对不上：以代码为准，写进「和这一页不一样的地方」；对不上到没法照做就停下来报。**
+> user 定的：一处断一处修、找不到的引用原样留着、程序不替人选（蓝本）；删一样东西不连坐（1.292）；中间层分两族、开这一刀（1.475、1.476）。**标【统筹】的是统筹定的默认。**
+> 规矩照旧：两句话顶着就停下来报；测试只用公开的面；每个提交之前 `npm run test:changed`，每个提交整套是绿的；做完跑一次 `npm test`；施工记录里有「和这一页不一样的地方」一栏。不碰画画内核那份拷贝、老的 app、上一代的三个库、底盘和 asset 那一层。
+
+**这一刀在哪**
+
+中间层共用的那一套里的第三、第六样：引用和「谁在用它」、家当和孤儿。底下有两样原料：asset 那一层不分种类的「谁指着谁、几次」（`reader.refs`），第十刀的「谁摆着谁」（`PlaceIndex`）。这一刀把它们合成应用层能直接问的几句话，另加三条命令。
+
+**做完是什么样**
+
+- 能问：一样东西直接用到谁（分「摆」和「提到」）、谁直接在用它、它用到的全部、这份文件里的家当、从给定的根走不到的孤儿。
+- 能做：删几样东西（不连坐）、整批改指（替换）。都是命令，能撤销。
+- 新库 `lib/dependency/`【统筹】；它不留任何东西，问的时候现算。
+
+### 1. 读法（`lib/dependency/index.ts`）
+
+它认识的东西：一样东西（GUID）、用（摆、提到）、次数、根。它只读。
+
+```ts
+import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
+import type { PlaceIndex } from "../expansion/index.ts";
+
+/** 哪一种用法。place = 它的一个部件摆着那样东西；mention = 它的 JSON 里别的地方指着那样东西。 */
+export type UseKind = "place" | "mention";
+export interface Use { readonly guid: Guid; readonly kind: UseKind; readonly count: number }
+
+/** 谁在用谁。自己不留东西：每一问现读 reader.refs 和 places。 */
+export class Dependencies {
+  constructor(reader: AssetReader, places: PlaceIndex);
+  /** 它直接用到的（照 guid、再照种类排）。指着不在的东西也列着。 */
+  uses(guid: Guid): readonly Use[];
+  /** 直接在用它的（同样排法）。 */
+  usedBy(guid: Guid): readonly Use[];
+  /** 它用到的全部：一层一层走到底（两种用法都走），不含它自己，绕回来不死循环，不在的东西也列着（到它为止）。照 guid 排。 */
+  closure(guid: Guid): readonly Guid[];
+  /** 家当：这份文件里每一样东西，和它被几样别的东西直接用着（照 guid 排）。 */
+  inventory(): readonly { readonly guid: Guid; readonly type: string; readonly users: number }[];
+  /** 孤儿：从 roots 出发（两种用法都走）走不到的东西（照 guid 排）。roots 里不在的不管。
+   *  **从头数**：不用 reader.refs、不用 places，把每样东西的 JSON 现翻一遍（破坏性的动作之前不信跟着变动维护的那一份）。 */
+  orphans(roots: Iterable<Guid>): readonly Guid[];
+}
+```
+
+- 次数怎么分：一对（甲、乙）在 `reader.refs` 里的总次数，减去甲的部件摆乙的次数 = 「提到」的次数；摆的次数 = 「摆」的次数。为这个给 `PlaceIndex` 加一个读法：
+
+  ```ts
+  // PlaceIndex
+  /** owner 的部件摆 of 几次（不摆 = 0）。 */
+  count(owner: Guid, of: Guid): number;
+  ```
+- 什么算根，这个库不定：由问的人给（场景、素材架那些以后才定）。
+- `orphans` 从头数时什么算引用：照 asset 那一层的写法（恰好一个键 `ref`、值是字符串的对象，任何深度；头三个保留的键不算）。这句话已经在 asset 那一层写过一遍；这里再写一遍是有意的（两份互相对账，测试第 3 条）。
+- 引用关系表的账坏着时 `uses` / `usedBy` / `closure` / `inventory` 会抛（`reader.refs` 抛的原样出去）；`orphans` 不受影响。不为它加别的东西（user 1.464）。
+- 代价（指导意见）：`uses` / `usedBy` 随那一样东西的引用数；`closure` 随走到的东西数；`inventory` 随东西的个数；`orphans` 随整份文件。
+
+### 2. 三条命令（`lib/dependency/commands.ts`）
+
+```ts
+/** 登记进命令表。 */
+export function registerDependencyCommands(table: CommandTable<AssetWriter>): void;
+```
+
+| 命令 | 参数 | 做什么 |
+|---|---|---|
+| `asset.remove` | `guids` | 删这几样东西。不连坐：它们用到的东西不动；用着它们的地方原样留着，变成找不到 |
+| `asset.repoint` | `map`（旧 guid → 新 guid）、`within?`（guid 的清单） | 整批改指：把指着旧的都改成指着新的；给了 `within` = 只改这几样东西身上的 |
+| `asset.removeOrphans` | `guids` | 和 `asset.remove` 一样，名字不同（历史里看得出这一步是清孤儿）。**删哪些由参数写死**：界面先问 `orphans`、人勾了，再发命令；命令自己不重新算谁是孤儿 |
+
+- 每条先查后做：有一个 guid 不在 = 抛，什么都没写。
+- 强制删 = 界面先问 `usedBy` 给人看，再发 `asset.remove`；这个库不拦「还被用着」。
+
+### 3. 测试（只用公开的面；这些是去攻的，写成几条你定）
+
+1. 对笨办法：测试里自己写「把每样东西的 JSON 翻一遍数引用、数部件」，`uses`、`usedBy`、`closure`、`inventory` 逐样一样。样本：摆着的、提到的（材质、层）、部件盖的 property 里又提到别的、同一样东西又摆又提到、指着不在的、互相指着的、自己指自己。
+2. 随机走（第十刀的命令加这一刀的三条，加撤销、重做、取消），每一步之后同第 1 条对。
+3. `orphans` 和「`inventory` 里从根走不到的」两条路算出来一样；故意让一处引用只有其中一条路看得见（比如根是不在的东西），两边各自的说法对。
+4. 三条命令各一组：做了什么；撤销、重做；`checkCommand`；有一个 guid 不在 = 抛、什么都没写。删了一样被用着的东西之后：用它的地方还在、`uses` 里还列着它、`reader.has` 是 false。
+5. `asset.repoint` 之后「摆」和「提到」的次数各自对；`within` 只改给的那几样。
+6. 守卫：`lib/dependency/` 里不是测试的文件，出了自己文件夹只许 `import type` asset 那一层、走法、撤销库的出口；不许出现 `WritePass`。
+7. 前三刀的测试原样通过。
+
+### 这一刀不做、记着的
+
+- 口岸的「谁在用它」要扫项目里别的文件：口岸那一刀。
+- 素材架、什么算根：没定。
+- 「不在的样子」里「还在装」那一种：多文件和口岸之后才有。
+- 带种类的引用除了「摆」以外的种类：现在只有两种，用到再加。
+
+### 小段的次序（每段一个提交；到点停在哪一段就报哪一段）
+
+1. `PlaceIndex.count`；`Dependencies` 的五个读法（第 1 节；测试第 1、3、6 条）。
+2. 三条命令（第 2 节；测试第 4、5 条）。
+3. 随机走（测试第 2 条）；`npm test`；施工记录。**做完停下来报。**
+
 ## （作废，11-23 组会之后；不许照做）原来的第九刀草稿：部件和显示切到新的线
 
 > 统筹 11-23 凌晨写（Claude Fable 5.2）。写之前读了：`lib/expansion/` 全文；`src/workpiece-view/scene-source.ts`、`mirror.ts` 全文，`display-geometry.ts` 读数据的那一段；`lib/asset-workpiece/index.ts`、`refs.ts` 全文；`lib/undo/core.ts` 里发布和一步的口；`lib/undo/json.ts` 的文件头、账、`OldView`、「写过哪几处」怎么攒；规划那一页（`20261122-json-in-place-subscription-and-knife-plan.md` 第四到七节）、引擎接口设计稿（`20261121-render-seam-design.md`）、显示重写那一刀的施工单和施工记录（`20261121-knife6-display-rewrite-workorder.md`）。测试只搜了词，`gestures.ts` 只看了公开的面。**统筹的侦察不是全可信的：和代码对不上以代码为准，写进「和这一页不一样的地方」。**
