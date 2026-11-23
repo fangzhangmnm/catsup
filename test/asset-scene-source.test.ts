@@ -52,6 +52,9 @@ function table(): U.CommandTable<AssetWriter> {
     for (const k of Object.keys(UNIT)) w.setTableNote(p, g, k, UNIT[k]);
   } });
   t.define("note", { run(w, p, x) { const o = a(x); w.setTableNote(p, o.guid as string, o.key as string, typeof o.value === "string" ? o.value : undefined); } });
+  /** 一种表整张拿掉 / 照方块那份放回来（第 3 段加：随机走里「加了一种表」要看得见）。 */
+  t.define("dropTable", { run(w, p, x) { const o = a(x); w.removeTable(p, o.guid as string, o.kind as string); } });
+  t.define("putTable", { run(w, p, x) { const o = a(x); const [k, n, c] = cubeTables().find(([k]) => k === o.kind)!; w.addTable(p, o.guid as string, k, n, c); } });
   t.define("addCol", { run(w, p, x) { const o = a(x); w.table(o.guid as string, o.kind as string)!.addColumn(p, { name: o.name as string, type: "u8" }); } });
   t.define("delCol", { run(w, p, x) { const o = a(x); w.table(o.guid as string, o.kind as string)!.removeColumn(p, o.name as string); } });
   /** 夹具的 touch 只收 f64 的列；这里经 set，什么类型都行。 */
@@ -373,5 +376,159 @@ describe("第十一刀测试第 8 条：显示几何从 asset 那一层读", () 
     const w = world(); w.M(3, {}, "1e-3 m"); w.L(4, { definition_type: "mesh" });
     for (const [k, r, c] of cubeTables()) w.aw.load.table(gid(4), k, r, c);
     for (const g of [3, 4]) eq(displayGeometry(tablesOf(w.r, gid(g)), undefined).kind, "unreadable", `${g}`);
+  });
+});
+
+// ───── 第 4 条：随机走，三个假引擎（第 3 段加；2026-11-23 Claude Opus 5.5）
+
+/** 写死种子的随机数（mulberry32）。 */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const isDoc = (v: unknown): v is Doc => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** 一趟随机走：每一步都停在发布过的样子上（一步开着时只在帧末发布之后比）。甲每步 sync；乙每步 lose 再 sync；丙每七步 sync 一次。
+ *  每次比：甲 = 乙（有哪些形状、每份的几何逐位、每份的位置表逐位）；丙来的那一步丙 = 乙。交回每种动作做成了几次。 */
+function walkEngines(seed: number, steps: number): Record<string, number> {
+  const R0 = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R0() * xs.length)];
+  const L1 = gid(0x31), L2 = gid(0x32), off = new Set<Guid>();
+  const w = world({ rules: true });
+  w.L(1, { parts: [item(1, 2), item(2, 3, { transform: at(2) }), item(3, 6, { transform: at(0, 3) })] });
+  w.M(2, { parts: [item(4, 5, { transform: at(0, 0, 1) })] }); w.M(3); w.M(4); w.M(5);
+  w.L(6, { parts: [item(5, 4), item(6, 5, { display: { layer: { ref: L1 } } })] });
+  w.L(7, { parts: [item(7, 2, { transform: at(5) })] });
+  w.L(0x31, { _type: "layers" }); w.L(0x32, { _type: "layers" });
+  w.ready();
+  const r = w.r, g = w.aw.gestures, h = w.aw.history;
+  const src = new AssetSceneSource(w.aw, gid(1), (l) => l === null || !off.has(l));
+  const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
+  w.aw.onChanges((c) => count(`发布:${c.why}`));
+  const A = new SourceMirror(), B = new SourceMirror(), C = new SourceMirror();
+  let pn = 0x100, an = 0x100, compared = 0;
+  const trail: string[] = [], note = (x: string) => { trail.push(x); if (trail.length > 10) trail.shift(); };
+  const check = (what: string) => {
+    A.sync(src); B.lose(); B.sync(src);
+    const b = dump(B);
+    if (dump(A) !== b) throw new Error(`seed ${seed} ${what}: 甲（每步跟）和乙（丢了重拿）不一样\n甲:\n${dump(A)}\n乙:\n${b}\n最近几下：\n${trail.join("\n")}`);
+    compared++;
+    return b;
+  };
+
+  const assets = () => [...r.guids()].filter((x) => r.doc(x)?._type === "definitions");
+  const someAsset = () => (R0() < 0.9 ? pick(assets()) : gid(0xf0));
+  const meshes = () => assets().filter((x) => r.table(x, "point") !== undefined);
+  const partIds = (o: Guid): Guid[] => { const L = r.doc(o)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isDoc(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
+  const owners = () => assets().filter((x) => partIds(x).length > 0);
+  const ofOf = (o: Guid, p: Guid): Guid | null => { const L = r.doc(o)?.parts; if (!Array.isArray(L)) return null; for (const x of L) if (isDoc(x) && x.guid === p && isDoc(x.of) && typeof x.of.ref === "string") return x.of.ref; return null; };
+  const aliveRows = (m: Guid): number[] => { const t = r.table(m, "point"), out: number[] = []; if (t) for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
+  const rnd = () => Math.floor(R0() * 7) - 3;
+  const val = (name: string): Json => name === "transform" ? (R0() < 0.3 ? { position: [rnd(), rnd(), rnd()], rotation: { axis: [0, 0, 1], angle: 15 * rnd() } } : at(rnd(), rnd(), rnd()))
+    : name === "display" ? pick<Json>([{ hidden: true }, { hidden: false }, { layer: { ref: L1 } }, { layer: { ref: L2 } }, {}]) : pick<Json>([{ locked: true }, { locked: false }]);
+
+  /** 一条随机的写：七条部件命令、改自己的 property、改点、加删点、默认平滑、种类、显示不读的列、加删一样东西。 */
+  const call = (): U.Call => {
+    const n = pick(["part.add", "part.add", "part.remove", "part.move", "part.setOf", "part.setOverride", "part.setOverride", "asset.duplicate", "part.makeUnique",
+      "own", "own", "point", "point", "addPoint", "delPoint", "smooth", "kind", "unread", "unread", "note", "edgeTable", "addAsset", "removeAsset"]);
+    const os = owners(), O = os.length ? pick(os) : gid(1), ps = partIds(O), X = ps.length ? pick(ps) : P(0xfff);
+    const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(0xfff)]);
+    const M = meshes().length ? pick(meshes()) : gid(2);
+    switch (n) {
+      case "part.add": return { name: n, args: { owner: someAsset(), part: { guid: P(++pn), of: someAsset(), ...(R0() < 0.4 ? { override: { transform: val("transform") } } : {}) } } };
+      case "part.remove": return { name: n, args: { owner: O, parts: some() } };
+      case "part.move": { const to = R0() < 0.4 ? O : someAsset(), tp = partIds(to); return { name: n, args: { owner: O, part: X, to, ...(tp.length && R0() < 0.5 ? { before: pick(tp) } : {}) } }; }
+      case "part.setOf": return { name: n, args: { owner: O, parts: some(), of: someAsset() } };
+      case "part.setOverride": { const S = some(), nm = pick(["transform", "transform", "display", "edit", "material"]); return { name: n, args: { owner: O, parts: S, name: nm, values: S.map((): Json => (R0() < 0.2 ? null : val(nm))) } }; }
+      case "asset.duplicate": return { name: n, args: { pairs: [[someAsset(), gid(++an)]] } };
+      case "part.makeUnique": { const of = ofOf(O, X); return { name: n, args: { owner: O, parts: of ? ps.filter((p) => ofOf(O, p) === of).slice(0, 2) : [X], guid: gid(++an) } }; }
+      case "own": { const nm = pick(["transform", "display", "edit"]); return { name: "setProp", args: { guid: someAsset(), name: nm, ...(R0() < 0.15 ? { del: true } : { value: val(nm) }) } }; }
+      case "point": { const rows = aliveRows(M); return { name: "nudge", args: { guid: M, kind: "point", column: "position", rows: rows.length ? [pick(rows)] : [0], add: 100_000 * rnd() } }; }
+      case "addPoint": return { name: "addRows", args: { guid: M, kind: "point", n: 1, column: "position", value: 200_000 } };
+      case "delPoint": { const rows = aliveRows(M), extra = rows.filter((x) => x >= 8); return { name: "churnRows", args: { guid: M, kind: "point", add: 1, remove: extra.length && R0() < 0.8 ? [pick(extra)] : rows.length ? [pick(rows)] : [] } }; }
+      case "note": return { name: "note", args: { guid: M, key: "unit.point.position", value: pick(["1e-6 m", "1e-6 m", "2 m"]) } };   // 单位那一条说明（不对 = 读不懂，那份不出）
+      case "edgeTable": {   // 边那张表拿掉 = 没有线；放回来 = 线回来（先挑缺着的那份放回去）
+        const lacking = meshes().filter((m) => !r.table(m, "edge")), E = lacking.length && R0() < 0.7 ? pick(lacking) : M;
+        return r.table(E, "edge") ? { name: "dropTable", args: { guid: E, kind: "edge" } } : { name: "putTable", args: { guid: E, kind: "edge" } };
+      }
+      case "smooth": return { name: "setProp", args: { guid: M, name: "smooth_default", value: pick<Json>(["all", "none", "angle", 30, "认不出"]) } };
+      case "kind": return { name: "setProp", args: { guid: someAsset(), name: "definition_type", value: pick<Json>(["mesh", "mesh", "group", "empty"]) } };
+      case "unread": {   // 显示不读的列：先挑已经有这一列的那份（没有就挑一份加上）；有了的一半改、一半拿掉
+        const hasSel = (m: Guid) => !!r.table(m, "point")?.columns().some((c) => c.name === "sel"), withSel = meshes().filter(hasSel);
+        const U = withSel.length && R0() < 0.7 ? pick(withSel) : M;
+        if (!hasSel(U)) return { name: "addCol", args: { guid: U, kind: "point", name: "sel" } };
+        return R0() < 0.5 ? { name: "nudge", args: { guid: U, kind: "point", column: "sel", rows: [0], add: 1 } } : { name: "delCol", args: { guid: U, kind: "point", name: "sel" } };
+      }
+      case "addAsset": { const G = gid(++an); return R0() < 0.7 ? { name: "mesh", args: { guid: G, ...(R0() < 0.3 ? { props: { parts: [item(++pn, 5)] } } : {}) } } : { name: "add", args: { guid: G, type: "definitions", props: { parts: [item(++pn, no(pick(meshes().length ? meshes() : [gid(2)])))] } } }; }
+      default: { const cand = assets().filter((x) => x !== gid(1)); return { name: "remove", args: { guid: cand.length ? pick(cand) : gid(0xf0) } }; }
+    }
+  };
+  const tag = (c: U.Call): string => {
+    if (c.name !== "setProp") return c.name;
+    const a = c.args as Doc; return a.name === "smooth_default" ? "smooth" : a.name === "definition_type" ? "kind" : `own:${String(a.name)}`;
+  };
+  const failed = (e: unknown, what: string) => {
+    if (e instanceof U.ListenerError) throw new Error(`seed ${seed} ${what}: a listener threw: ${String(e)}\n${trail.join("\n")}`);
+    if (e instanceof Error && e.name === "RuleRefusedError") count("规矩拒了"); else count("抛了");
+    if (g.open) { g.open.cancel(); count("拒后取消"); }
+  };
+
+  for (let i = 0; i < steps; i++) {
+    const act = pick(["do", "do", "do", "do", "do", "frames", "revert", "refuse", "undo", "redo", "eye"]);
+    count(act);
+    try {
+      switch (act) {
+        case "do": { const c = call(); note(`do ${J(c)}`); g.do(c); count(`成:${tag(c)}`); break; }
+        case "frames": {   // 预演几帧（每帧 preview + flush），之后落定或者取消；每帧发布之后比一次
+          const o = g.begin({ label: "拖" }), n = 1 + Math.floor(R0() * 3);
+          for (let k = 0; k < n; k++) {
+            const c = call(); note(`preview ${J(c)}`);
+            try { o.preview(c); count(`成:${tag(c)}`); } catch (e) { if (e instanceof U.ListenerError) throw e; count("预演抛了"); }
+            o.flush(); count("帧"); check(`step ${i} frame ${k}`);
+          }
+          if (R0() < 0.5) { o.commit(); count("帧后落定"); } else { o.cancel(); count("帧后取消"); }
+          break;
+        }
+        case "revert": {   // 一步里改了又改回原值
+          const G = pick(assets()), was = r.doc(G)?.transform, o = g.begin({ label: "改了又改回" });
+          o.run({ name: "setProp", args: { guid: G, name: "transform", value: at(9, 9, 9) } });
+          o.run({ name: "setProp", args: { guid: G, name: "transform", ...(was === undefined ? { del: true } : { value: was }) } });
+          o.commit(); count("改回原值");
+          break;
+        }
+        case "refuse": {   // 被规矩拒的一步：让一个部件摆它自己的 owner（成了圈）
+          const os = owners(); if (!os.length) break;
+          const O = pick(os); note(`refuse ${no(O)}`);
+          g.do({ name: "part.setOf", args: { owner: O, parts: [pick(partIds(O))], of: O } });
+          count("没拒住");
+          break;
+        }
+        case "undo": note("undo"); h.undo(); break;
+        case "redo": note("redo"); h.redo(); break;
+        default: { const l = pick([L1, L2]); if (off.has(l)) off.delete(l); else off.add(l); note(`eye ${no(l)}`); src.eyesChanged(); count("眼睛"); }
+      }
+    } catch (e) { failed(e, `step ${i} ${act}`); }
+    const b = check(`step ${i} after ${act}`);
+    if (i % 7 === 6) {
+      C.sync(src);
+      if (dump(C) !== b) throw new Error(`seed ${seed} step ${i}: 丙（每七步跟）和乙不一样\n${trail.join("\n")}`);
+      count("丙比了");
+    }
+  }
+  if (g.open) g.open.cancel();
+  check("end");
+  kinds["比了"] = compared;
+  return kinds;
+}
+
+describe("第十一刀测试第 4 条：随机走，三个假引擎（甲每步跟、乙每步丢了重拿、丙每七步跟）", () => {
+  const need = ["成:part.add", "成:part.remove", "成:part.move", "成:part.setOf", "成:part.setOverride", "成:asset.duplicate", "成:part.makeUnique",
+    "成:own:transform", "成:own:display", "成:own:edit", "成:nudge", "成:addRows", "成:churnRows", "成:smooth", "成:kind", "成:note", "成:dropTable", "成:putTable", "成:addCol", "成:delCol", "成:mesh", "成:remove",
+    "undo", "redo", "帧", "帧后落定", "帧后取消", "改回原值", "规矩拒了", "眼睛", "丙比了", "发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame"];
+  for (const seed of [7, 2026, 1123]) it(`种子 ${seed}：三百步`, () => {
+    const k = walkEngines(seed, 300);
+    const miss = need.filter((n) => !k[n]);
+    eq(miss.join("、"), "", `没走到：${J(k)}`);
+    assert(k["比了"] >= 300, `只比了 ${k["比了"]} 次`);
+    eq(k["没拒住"] ?? 0, 0, "成圈的那一步该被拒");
   });
 });

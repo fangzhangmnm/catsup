@@ -11,6 +11,7 @@
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第九刀：文件库不从 asset 那一层拿 STORES、tableName、parseTableName，不从撤销库拿四种清单；各带对照）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀：lib/catsup-file 进名单，十二个文件夹；施工单第五刀第 8 节「守卫和户口」）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 5 段：lib/catsup-file 的出口、字节库只有谁用、禁词、测试不碰老样本 + 对照）。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 3 段：src/workpiece-view 出自己文件夹只许四个出口、asset 那一层只许类型、钉 7 行；只读只听的禁词；上一代名单钉 0；各带对照）。
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
 import { describe, it, eq } from "./runner.mjs";
@@ -229,3 +230,92 @@ function fileWords(f: string, src: string): string[] {
 /** 写明的例外：第 2 段排版的测试直接 import lib/catsup-file/format.ts（字节一个一个对，公开的面上只看得到整份包）。
  *  只许减：改成经公开的面之后从这里拿掉。 */
 const CATSUP_FILE_INSIDE = ["test/catsup-file-format.test.ts"];
+
+/** 大刀第十一刀第 1 节「守卫」：显示那一头（src/workpiece-view）只读、只听。 */
+const VIEW = "src/workpiece-view";
+/** 出了自己文件夹只许这四个：asset 那一层的出口（只许类型）、走法的出口、引擎的接口文件、切三角那一行纯数学。 */
+const VIEW_EXITS: Record<string, "type" | "any"> = {
+  "lib/asset-workpiece/index.ts": "type",
+  "lib/expansion/index.ts": "any",
+  "src/minccino/contract/scene-source.ts": "any",
+  "src/format/triangulate.ts": "any",
+};
+/** 出自己文件夹的 import 一共几行：只许降（降了一起改小）。 */
+const PIN_VIEW_OUT = 7;
+/** 上一代那一半（lib/workpiece、lib/undo-tables、lib/commands）还被这个文件夹里谁 import：只许减。第十一刀之后一个都没有。 */
+const PREVIOUS = ["lib/workpiece/", "lib/undo-tables/", "lib/commands/"];
+const VIEW_ON_PREVIOUS: readonly string[] = [];
+const PIN_VIEW_PREVIOUS = 0;
+
+/** f 里每一条 import / export … from、import()、裸 import：去向（照 f 的位置解开）+ 是不是只要类型。 */
+function importsOf(f: string, src: string): { to: string; typeOnly: boolean }[] {
+  const out: { to: string; typeOnly: boolean }[] = [];
+  const at = (spec: string) => (spec.startsWith(".") ? path.normalize(path.join(path.dirname(f), spec)) : spec);
+  for (const m of src.matchAll(/\b(?:import|export)\s+(type\s+)?([^;]*?)\s*from\s*["']([^"']+)["']/g)) {
+    const names = /\{([^}]*)\}/.exec(m[2]);
+    const allType = !!names && !/^\s*[\w$*]/.test(m[2].replace(/\{[^}]*\}/, "").replace(/,/g, "")) && names[1].split(",").map((x) => x.trim()).filter(Boolean).every((x) => /^type\s/.test(x));
+    out.push({ to: at(m[3]), typeOnly: !!m[1] || allType });
+  }
+  for (const m of src.matchAll(/import\(\s*["']([^"']+)["']/g)) out.push({ to: at(m[1]), typeOnly: false });
+  for (const m of src.matchAll(/(?:^|[;\s])import\s*["']([^"']+)["']/g)) out.push({ to: at(m[1]), typeOnly: false });
+  return out;
+}
+/** 显示那一头出自己文件夹的 import 里不合规矩的（不在四个出口里的；asset 那一层不是只要类型的）。 */
+function viewOutBad(f: string, src: string): string[] {
+  return importsOf(f, src).flatMap(({ to, typeOnly }) => {
+    if (to.startsWith(VIEW + "/")) return [];
+    const rule = VIEW_EXITS[to];
+    if (!rule) return [`${f} → ${to}：不是四个出口之一`];
+    if (rule === "type" && !typeOnly) return [`${f} → ${to}：asset 那一层只许 import 类型`];
+    return [];
+  });
+}
+/** 只读、只听：这个文件夹里不出现写的通行证和工件上写、做、撤、装、引用那几样（注释也算）。 */
+function viewWords(f: string, src: string): string[] {
+  const out: string[] = [];
+  src.split("\n").forEach((l, i) => { const w = /\bWritePass\b|\.(?:writer|gestures|history|load|refs)\b/.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
+  return out;
+}
+
+describe("大刀第十一刀：显示那一头（src/workpiece-view）只读、只听（施工单第十一刀第 1 节「守卫」）", () => {
+  it(`出了自己文件夹只许 import 四个出口，asset 那一层只许类型；一共 ${PIN_VIEW_OUT} 行，只许降`, () => {
+    const fs_ = [...files(VIEW)];
+    eq(fs_.length > 0, true, `${VIEW} 不在了：这一组一起删`);
+    const bad = fs_.flatMap((f) => viewOutBad(f, fs.readFileSync(f, "utf8")));
+    eq(bad.join("\n"), "", "显示只经 asset 那一层的类型、走法、引擎的接口、切三角读东西");
+    const n = fs_.reduce((k, f) => k + importsOf(f, fs.readFileSync(f, "utf8")).filter(({ to }) => !to.startsWith(VIEW + "/")).length, 0);
+    eq(n <= PIN_VIEW_OUT, true, `出自己文件夹的 import ${n} 行，钉的是 ${PIN_VIEW_OUT}：只许降`);
+    eq(n, PIN_VIEW_OUT, `降到 ${n} 了：把 PIN_VIEW_OUT 一起改小`);
+  });
+  it("对照：不是四个出口的、asset 那一层带值的、写成 type 花括号的、跨行的，都点得出来 / 放得过", () => {
+    const f = `${VIEW}/x.ts`;
+    const src = [
+      'import { AssetWorkpiece } from "../../lib/asset-workpiece/index.ts";',
+      'import type { AssetReader } from "../../lib/asset-workpiece/index.ts";',
+      'import { type Guid, type AssetChanges } from "../../lib/asset-workpiece/index.ts";',
+      'import { Workpiece } from "../../lib/workpiece/index.ts";',
+      'import {\n  walk,\n} from "../../lib/expansion/index.ts";',
+      'import { tablesOf } from "./display-geometry.ts";',
+      'const m = await import("../app/main.ts");',
+    ].join("\n");
+    eq(viewOutBad(f, src).join("；"), [
+      `${f} → lib/asset-workpiece/index.ts：asset 那一层只许 import 类型`,
+      `${f} → lib/workpiece/index.ts：不是四个出口之一`,
+      `${f} → src/app/main.ts：不是四个出口之一`,
+    ].join("；"));
+  });
+  it("这个文件夹里不出现 WritePass、.writer、.gestures、.history、.load、.refs（注释也算）", () => {
+    const bad = [...files(VIEW)].flatMap((f) => viewWords(f, fs.readFileSync(f, "utf8")));
+    eq(bad.join("\n"), "", "显示只读、只听发布：不拿写的通行证、不做步、不撤销、不装东西、不碰引用的账");
+    const src = ["w.writer.put();", "// aw.gestures.do()", "x.history.undo()", "aw.load.asset()", "r.refs.of(g)", "function f(p: WritePass) {}", "o.loaded; o.reference; o.historyOf; WritePassThing"].join("\n");
+    eq(viewWords("x.ts", src).join("；"), [".writer", ".gestures", ".history", ".load", ".refs", "WritePass"].map((w, i) => `x.ts:${i + 1}: 出现了「${w}」`).join("；"), "对照：六样各点得出来，最后一行不算");
+  });
+  it(`上一代那一半（${PREVIOUS.join("、")}）：这个文件夹里 import 它们的文件只许减；现在 ${PIN_VIEW_PREVIOUS} 个`, () => {
+    const got = [...files(VIEW)].filter((f) => importsOf(f, fs.readFileSync(f, "utf8")).some(({ to }) => PREVIOUS.some((p) => to.startsWith(p)))).sort();
+    eq(VIEW_ON_PREVIOUS.length <= PIN_VIEW_PREVIOUS, true, "名单只许减（减了把 PIN_VIEW_PREVIOUS 一起改小）");
+    eq(got.filter((f) => !VIEW_ON_PREVIOUS.includes(f)).join("\n"), "", "显示又踩上一代了：不许加回来");
+    eq(VIEW_ON_PREVIOUS.filter((f) => !got.includes(f)).join("\n"), "", "名单上的已经不踩了：从名单上拿掉、PIN_VIEW_PREVIOUS 改小");
+    eq(got.length, PIN_VIEW_PREVIOUS);
+    eq(fs.existsSync(`${VIEW}/previous-walk.ts`), false, "第十刀留给显示的那份上一代的走法第十一刀删了，不许回来");
+  });
+});
