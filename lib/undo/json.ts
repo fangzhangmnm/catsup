@@ -1,5 +1,5 @@
 // lib/undo/json.ts —— JSON 组件：按名字一份 JSON 值，原地改（大刀第一刀第 3 节「JSON」；第六刀「放、插、删和带身份的地址」；大刀第七刀第 2 节「原地改」）。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）；第六刀长出放 / 插 / 删、find、touched；第七刀改成原地改、当场的订阅（edited 2026-11-22 by Claude Opus 5.5）；第八刀第 5 节订阅的人抛了不往外抛、记在 fault 上（edited 2026-11-23 by Claude Opus 5.5）。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）；第六刀长出放 / 插 / 删、find、touched；第七刀改成原地改、当场的订阅（edited 2026-11-22 by Claude Opus 5.5）；第八刀第 5 节订阅的人抛了不往外抛、记在 fault 上、第 2 节写之前交核心这一条指令的地址（edited 2026-11-23 by Claude Opus 5.5）。
 // 这个组件是一本大字典（名字 → 一份 JSON 值）。它不知道名字是什么、值里的字段是什么意思。
 //
 // 读的规矩：
@@ -68,7 +68,10 @@ export interface JsonTouched {
   readonly children: { readonly by: string | null; readonly ids: readonly JsonId[]; readonly sub: JsonPath } | null;
 }
 export interface JsonChange { readonly key: string; readonly touched: readonly JsonTouched[] }
-export interface JsonChanges { readonly content: boolean; readonly changed: readonly JsonChange[] }
+export interface JsonChanges { readonly changed: readonly JsonChange[] }
+/** 写之前交给核心的 where（第八刀第 2 节）：这一条指令的地址。at 从大字典起（空 = ids 就是名字；不空 = 第一步是名字），是查过样子的那一份；
+ *  by / sub 同指令；ids 同指令（insert 给空数组：那一步是「这张清单里的某一项」，身份用不上）。一条指令一个。 */
+export interface JsonWriteSite { readonly at: JsonPath; readonly by: string | undefined; readonly ids: readonly JsonId[]; readonly sub: JsonPath }
 /** 当场的订阅：name 这个名字的值里，容器 node（null = 那本大字典，这时 key 就是 name）的 key 这一格从 before 变成 after（undefined = 没有）。
  *  容器是字典 = key 是键；是带身份的清单 = key 是那一项的身份，before / after 是那一项。都是真的对象：听的人不许留着、不许改。
  *  倒着放（回到记号、撤销、重做、落定时倒回没变的名字）时：叫的那一刻有哪些键、值是什么是准的；键的先后要到这一次倒着放做完才排回去，不许靠它。 */
@@ -283,6 +286,7 @@ function addAcc(acc: TAcc, key: string, from: Map<string, TEnt> | undefined): vo
   if (from) for (const e of from.values()) addT(acc, key, e.at, e.ids ? { by: e.by, ids: e.ids, sub: e.sub } : null);
 }
 const EMPTY: JsonPath = Object.freeze([]);
+const EMPTY_IDS: readonly JsonId[] = Object.freeze([]);
 const NONE: readonly JsonTouched[] = Object.freeze([]);
 function frozenT(m: Map<string, TEnt> | undefined): readonly JsonTouched[] {
   if (!m || !m.size) return NONE;
@@ -447,7 +451,6 @@ class OldView {
 export class JsonStore implements WorkpieceComponent<Rec> {
   readonly name: string;
   private readonly _wp: Workpiece;
-  private readonly _view: boolean;
   private readonly _cur = new Map<string, Json>();
   /** 这一步的几段：第 i 段 = 第 i 个记号到第 i + 1 个之间（第 0 段从这一步开头起）。 */
   private _segs: Book[] = [new Book()];
@@ -465,9 +468,9 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   /** 一次倒着放里，键的先后先不排：字典 → 它的键应该是什么先后（第一次碰到时取一次 Object.keys，之后只动这一串）。不在倒着放 = null。 */
   private _order: Map<MDict, string[]> | null = null;
 
-  /** view = 这一整个组件是看法（没写就是内容）。onWrite：见 JsonWriteListener 和文件头。devChecks：见文件头。 */
-  constructor(wp: Workpiece, name: string, opts: { view?: boolean; onWrite?: JsonWriteListener; devChecks?: boolean } = {}) {
-    this.name = name; this._wp = wp; this._view = opts.view === true;
+  /** onWrite：见 JsonWriteListener 和文件头。devChecks：见文件头。 */
+  constructor(wp: Workpiece, name: string, opts: { onWrite?: JsonWriteListener; devChecks?: boolean } = {}) {
+    this.name = name; this._wp = wp;
     if (opts.onWrite !== undefined && typeof opts.onWrite !== "function") throw new Error(`json ${name}: onWrite is a function`);
     this._onWrite = opts.onWrite ?? null;
     this._dev = opts.devChecks === true ? this._makeDev() : null;
@@ -554,9 +557,10 @@ export class JsonStore implements WorkpieceComponent<Rec> {
    *  字典、sub 空：键在 = 原位换，不在 = 加在最后。别的情况那一处的上面都得在。 */
   put(pass: WritePass, at: JsonPath, ids: readonly JsonId[], values: readonly Json[], opts: { readonly by?: string; readonly sub?: JsonPath } = {}): void {
     const what = `json ${this.name} put`;
-    this._enter(pass, what);
+    this._enter(what);
     const { A, S, by } = this._shape(what, at, opts);
     if (!Array.isArray(ids) || !Array.isArray(values) || ids.length !== values.length) throw new Error(`${what}: ids and values are arrays of the same length`);
+    this._before(pass, what, A, by, ids, S);
     const vs = values.map((v, i) => copyIn(v, what, "values", i));
     const c = this._container(what, A, by);
     if (!ids.length) return;
@@ -618,10 +622,11 @@ export class JsonStore implements WorkpieceComponent<Rec> {
    *  before 给了 = 得是已有的一项，新的几项照先后连着插在它前面；没给 = 加在最后。 */
   insert(pass: WritePass, at: JsonPath, items: readonly Json[], opts: { readonly by: string; readonly before?: JsonId }): void {
     const what = `json ${this.name} insert`;
-    this._enter(pass, what);
+    this._enter(what);
     if (!isDict(opts as unknown as Val) || typeof opts.by !== "string") throw new Error(`${what}: opts is { by, before? }`);
     const { A, by } = this._shape(what, at, { by: opts.by });
     if (!A.length) throw new Error(`${what}: the big dictionary is not a list`);
+    this._before(pass, what, A, by, EMPTY_IDS, EMPTY);
     if (!Array.isArray(items)) throw new Error(`${what}: items is an array`);
     const vs = items.map((v, i) => copyIn(v, what, "items", i));
     const c = this._container(what, A, by)!;
@@ -650,9 +655,10 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   /** 删：sub 空 = 拿掉这些孩子；不空 = 拿掉每个孩子里 sub 指的那一处。每个都得在。同一个 id 两次 = 抛。 */
   delete(pass: WritePass, at: JsonPath, ids: readonly JsonId[], opts: { readonly by?: string; readonly sub?: JsonPath } = {}): void {
     const what = `json ${this.name} delete`;
-    this._enter(pass, what);
+    this._enter(what);
     const { A, S, by } = this._shape(what, at, opts);
     if (!Array.isArray(ids)) throw new Error(`${what}: ids is an array`);
+    this._before(pass, what, A, by, ids, S);
     const c = this._container(what, A, by);
     if (!ids.length) return;
     const fail = (id: unknown, e: unknown): never => { throw new Error(`${what} ${showPath(A)} target ${show(id)}: ${e instanceof Bad ? e.message : String(e)}`); };
@@ -708,9 +714,12 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   }
 
   // ---- 写的里面 ----
-  private _enter(pass: WritePass, what: string): void {
+  private _enter(what: string): void {
     if (this._inWrite) throw new Error(`${what}: writing inside onWrite is not allowed`);
-    this._wp.beforeWrite(this, pass, !this._view, what);
+  }
+  /** 查过地址的样子之后、动手之前：交核心通行证和 where（这一条指令的地址，一条指令一个对象）。 */
+  private _before(pass: WritePass, what: string, A: JsonPath, by: string | undefined, ids: readonly JsonId[], S: JsonPath): void {
+    this._wp.beforeWrite(this, pass, Object.freeze({ at: A, by, ids, sub: S }), what);
   }
   private _seg(): Book { return this._segs[this._segs.length - 1]; }
   private _rep(): Rep | null { return this._onWrite ? REP : null; }
@@ -915,9 +924,9 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     this._play(() => { while (this._segs.length > k) this._rewindNames([this._segs.pop()!], null, rep); });
     this._segs.push(new Book());   // 回到第 k 个记号之后，第 k 段是空的
   }
-  seal(): { readonly rec: Rec; readonly content: boolean } | null {
+  seal(): { readonly rec: Rec } | null {
     const segs = this._segs, { changed, same } = this._named(segs);
-    let out: { readonly rec: Rec; readonly content: boolean } | null = null;
+    let out: { readonly rec: Rec } | null = null;
     if (changed.length) {
       const keep = new Set(changed), log: Entry[] = [], dirty = new Map<string, Set<object>>(), touched = new Map<string, readonly JsonTouched[]>();
       for (const b of segs) {
@@ -925,7 +934,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
         for (const [n, s] of b.dirty) if (keep.has(n)) { let t = dirty.get(n); if (!t) { t = new Set(); dirty.set(n, t); } for (const x of s) t.add(x); }
       }
       for (const n of changed) touched.set(n, frozenT(this._tStep.get(n)));
-      out = { rec: { log, dirty, touched }, content: !this._view };
+      out = { rec: { log, dirty, touched } };
     }
     // 真没变的名字：这一步里的写倒回去（施工单 2½ 第 2 条），树上留着这一步开头的那些对象
     let rep: Rep | null = null;
@@ -960,6 +969,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     const changed = names.map((key) => Object.freeze({ key, touched: frozenT(acc.get(key)) }));
     if (since === "publish") { this._pub = new Book(); this._tPub = new Map(); }
     if (!changed.length) return null;
-    return Object.freeze({ content: !this._view, changed: Object.freeze(changed) });
+    return Object.freeze({ changed: Object.freeze(changed) });
   }
 }

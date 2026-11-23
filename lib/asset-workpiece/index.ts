@@ -12,9 +12,12 @@
 // 引用关系表（大刀第八刀第 5 节）：assets 的 onWrite 喂它；它自己抛了 = 账坏了，JSON 组件接住、记在 fault 上，写照样成。
 //   坏着时：读引用关系（refs.from / to、不给 within 的 repoint）抛 RefsBrokenError；落定之前的门先查它（坏着 = 不让落定、这一步照旧开着）；
 //   撤销、重做、取消、回到记号照样做完。rebuildRefs() 照现在的树从头数一遍、清掉那个错。
+// 不算改过的地方（大刀第八刀第 3 节）：构造时按类型给一张清单（unstamped）。一下写算不算改过只有一个判法（unstampedWrite / unstampedTouch
+//   两头同一个前缀比法）：只动了不算改过的地方 = 不换戳；门（gate）不让时，不算改过的写照样能写，算改过的抛 RefusedError；
+//   撤销、重做那一条落定时记了「改过没有」（核心的 note），门不让时只拦改过的那一条。edited 2026-11-23 by Claude Opus 5.5
 
-import { Arrays, Blobs, Gestures, JsonStore, Workpiece } from "../undo/index.ts";
-import type { ArraysChanges, ArrayTable, BlobsChanges, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, WorkpieceBlob, WritePass } from "../undo/index.ts";
+import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece } from "../undo/index.ts";
+import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, WorkpieceBlob, WritePass } from "../undo/index.ts";
 import { RefGraph, RESERVED, rewriteDoc, type RefCount } from "./refs.ts";
 
 export type { RefCount } from "./refs.ts";
@@ -98,9 +101,21 @@ export class RuleRefusedError extends Error {
   }
 }
 
+/** 一种类型里不算改过的地方：只动了它们不换戳；门不让时它们照样能写。 */
+export interface UnstampedSpec {
+  /** 表里的列："<种类>.<列名>"。 */
+  readonly columns?: readonly string[];
+  /** JSON 里的地方：从这样东西的 JSON 的根起的一条路。一步 = 字典的键，或者 { by } = 对着 by 的清单里的每一项。至少一步；第一步不许是头三个保留的键。 */
+  readonly paths?: readonly (readonly (string | { readonly by: string })[])[];
+  /** 它带的 blob 里面的哪几块。 */
+  readonly areas?: readonly string[];
+}
+
 export interface AssetWorkpieceOptions {
   readonly sources: Sources;
   readonly types: Readonly<Record<string, TypeInfo>>;
+  /** 按类型：不算改过的地方。没给 = 每一处都算改过。类型没登记、样子不对 = 构造时抛。 */
+  readonly unstamped?: Readonly<Record<string, UnstampedSpec>>;
   readonly commands: CommandTable<AssetWriter>;
   readonly rules?: readonly Rule[];
   readonly quotaBytes?: number;
@@ -112,9 +127,113 @@ interface Inner {
   readonly wp: Workpiece;
   readonly assets: JsonStore; readonly geometry: Arrays; readonly blobs: Blobs; readonly view: JsonStore; readonly notes: JsonStore;
   readonly types: ReadonlyMap<string, TypeInfo>;
+  /** 类型 → 不算改过的地方（查的那一份）。 */
+  readonly unstamped: ReadonlyMap<string, Unstamped>;
   readonly refs: RefGraph;
   /** 用过的种类（只增不减）。 */
   readonly kinds: Set<string>;
+}
+
+/** 一条路上的一步：键，或者「对着 by 的清单里的一项」（is 没给 = 这张清单里的某一项，身份用不上）。 */
+type PStep = string | { readonly by: string };
+interface Unstamped { readonly columns: ReadonlySet<string>; readonly paths: readonly (readonly PStep[])[]; readonly areas: ReadonlySet<string> }
+const NO_IS: unique symbol = Symbol("no is");
+
+/** 构造时查样子、冻住：交回对外读的那一份和查的那一份。 */
+function makeUnstamped(raw: unknown, types: ReadonlyMap<string, TypeInfo>): { pub: Readonly<Record<string, UnstampedSpec>>; map: Map<string, Unstamped> } {
+  const pub: Record<string, UnstampedSpec> = {}, map = new Map<string, Unstamped>();
+  if (raw === undefined) return { pub: Object.freeze(pub), map };
+  const bad: (m: string) => never = (m) => { throw new Error(`AssetWorkpiece: unstamped: ${m}`); };
+  if (!isPlainObject(raw)) bad("a plain object of type → { columns?, paths?, areas? }");
+  for (const t of Object.keys(raw as object)) {
+    if (!types.has(t)) bad(`type ${JSON.stringify(t)} is not registered`);
+    const sp: unknown = (raw as Record<string, unknown>)[t];
+    if (!isPlainObject(sp)) bad(`${t}: a plain object of { columns?, paths?, areas? }`);
+    for (const k of Object.keys(sp)) if (k !== "columns" && k !== "paths" && k !== "areas") bad(`${t}: ${JSON.stringify(k)} is not one of columns, paths, areas`);
+    const strs = (k: string, ok: (x: string) => boolean, say: string): string[] | undefined => {
+      const v = sp[k];
+      if (v === undefined) return undefined;
+      if (!Array.isArray(v) || v.some((x) => typeof x !== "string" || !ok(x))) bad(`${t}: ${k} is a list of ${say}`);
+      return (v as string[]).slice();
+    };
+    const columns = strs("columns", (x) => { const i = x.indexOf("."); return i > 0 && i < x.length - 1 && !x.slice(0, i).includes("/"); }, `"<kind>.<column>" strings`);
+    const areas = strs("areas", (x) => x.length > 0, "non-empty strings");
+    let paths: PStep[][] | undefined;
+    if (sp.paths !== undefined) {
+      if (!Array.isArray(sp.paths)) bad(`${t}: paths is a list of paths`);
+      paths = (sp.paths as unknown[]).map((p, i) => {
+        if (!Array.isArray(p) || !p.length) bad(`${t}: paths[${i}] is a non-empty list of steps`);
+        return (p as unknown[]).map((st, j): PStep => {
+          if (typeof st === "string") { if (j === 0 && RESERVED.has(st)) bad(`${t}: paths[${i}] starts with ${st} (reserved)`); return st; }
+          if (!isPlainObject(st) || Object.keys(st).length !== 1 || typeof st.by !== "string") bad(`${t}: paths[${i}][${j}] is a key or { by }`);
+          return Object.freeze({ by: (st as { by: string }).by });
+        });
+      });
+    }
+    const one: Record<string, unknown> = {};
+    if (columns) one.columns = Object.freeze(columns);
+    if (paths) one.paths = Object.freeze(paths.map((p) => Object.freeze(p)));
+    if (areas) one.areas = Object.freeze(areas);
+    pub[t] = Object.freeze(one) as UnstampedSpec;
+    map.set(t, { columns: new Set(columns ?? []), paths: (paths ?? []) as readonly (readonly PStep[])[], areas: new Set(areas ?? []) });
+  }
+  return { pub: Object.freeze(pub), map };
+}
+/** 这样东西的类型的清单；这样东西不在、类型没清单 = undefined（= 每一处都算改过）。 */
+function unstampedOf(inner: Inner, guid: unknown): Unstamped | undefined {
+  if (typeof guid !== "string") return undefined;
+  const d = inner.assets.get(guid) as AssetDoc | undefined;
+  return d ? inner.unstamped.get(d._type) : undefined;
+}
+/** 完整的地址 = base ++ [mid] ++ sub（mid：键，或者 { by, is }；is 是 NO_IS = 这张清单里的某一项）。有一条清单里的路是它的前缀 = true。 */
+function underPath(paths: readonly (readonly PStep[])[], base: readonly JsonStep[], mid: JsonId | { readonly by: string; readonly is: JsonId | typeof NO_IS }, sub: readonly JsonStep[]): boolean {
+  const n = base.length + 1 + sub.length;
+  next: for (const p of paths) {
+    if (p.length > n) continue;
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = i < base.length ? base[i] : i === base.length ? mid : sub[i - base.length - 1];
+      if (typeof a === "string") { if (a !== b) continue next; }
+      else if (typeof b !== "object" || b === null || b.by !== a.by) continue next;
+    }
+    return true;
+  }
+  return false;
+}
+/** 写之前：这一下写算不算改过（不算 = true）。组件交来的 where 照它自己的样子读。 */
+function unstampedWrite(inner: Inner, store: string, where: unknown): boolean {
+  if (store === STORES.geometry) {
+    const w = where as ArraysWriteSite;
+    if (w.column === null) return false;
+    const t = parseTableName(w.table), u = t ? unstampedOf(inner, t.guid) : undefined;
+    return u !== undefined && u.columns.has(`${t!.kind}.${w.column}`);
+  }
+  if (store === STORES.assets) {
+    const w = where as JsonWriteSite;
+    if (!w.at.length) return false;
+    const u = unstampedOf(inner, w.at[0]);
+    if (!u || !u.paths.length) return false;
+    const base = w.at.slice(1);
+    if (!w.ids.length) return w.by === undefined || underPath(u.paths, base, { by: w.by, is: NO_IS }, w.sub);
+    for (const id of w.ids) if (!underPath(u.paths, base, w.by === undefined ? id : { by: w.by, is: id }, w.sub)) return false;
+    return true;
+  }
+  if (store === STORES.blobs) {
+    const w = where as BlobsWriteSite;
+    if (w.area === null) return false;
+    const u = unstampedOf(inner, w.key);
+    return u !== undefined && u.areas.has(w.area);
+  }
+  return store === STORES.view;   // 第八刀第 2 段：不按东西分的那一份 JSON 的写一律不算改过（第 3 段拿掉它）
+}
+/** 落定时：JSON 里这样东西「写过哪几处」有没有一处算改过（没有 = true）。和写之前同一个比法；children 是 null 的只从 at 空的写来（同写之前：算）。 */
+function unstampedTouch(u: Unstamped | undefined, touched: readonly JsonTouched[]): boolean {
+  if (!u || !u.paths.length || !touched.length) return false;
+  for (const t of touched) {
+    const c = t.children;
+    if (c === null) return false;
+    for (const id of c.ids) if (!underPath(u.paths, t.at, c.by === null ? id : { by: c.by, is: id }, c.sub)) return false;
+  }
+  return true;
 }
 
 /** 引用关系表的账坏着 = 抛 RefsBrokenError（读引用关系、不给 within 的 repoint、落定之前的门都先查它）。 */
@@ -272,7 +391,6 @@ class Writer extends Reader implements AssetWriter {
       for (let r = 0; r < end; r++) if (!t.alive(r)) dead.push(r);
       const cols: ColumnInit[] = [];
       for (const spec of t.columns()) {
-        if (spec.view) continue;   // 看法的列不抄
         const w = spec.width ?? 1, data = Float64Array.from(t.column(spec.name)), h = t.has(spec.name);
         const has = h ? Uint8Array.from(h) : undefined;
         for (const r of dead) { data.fill(0, r * w, r * w + w); if (has) has[r] = 0; }
@@ -328,9 +446,12 @@ export class AssetWorkpiece {
     geometryNotes(guid: Guid, notes: Readonly<Record<string, string>>): void;
     view(key: string, value: Json): void;
   };
+  /** 按类型：不算改过的地方（构造时给的那一份，冻住的）。 */
+  readonly unstamped: Readonly<Record<string, UnstampedSpec>>;
   readonly #wp: Workpiece;
   readonly #in: Inner;
   readonly #rules: readonly Rule[];
+  #gate: ((what: string) => string | null) | null = null;
 
   constructor(opts: AssetWorkpieceOptions) {
     if (!opts || typeof opts !== "object") throw new Error("AssetWorkpiece: opts is { sources, types, commands, quotaBytes?, devChecks? }");
@@ -343,14 +464,16 @@ export class AssetWorkpiece {
       if (!t || !i || typeof i.geometry !== "boolean" || typeof i.blob !== "boolean") throw new Error(`AssetWorkpiece: type ${JSON.stringify(t)} needs { geometry: boolean, blob: boolean }`);
       types.set(t, Object.freeze({ geometry: i.geometry, blob: i.blob }));
     }
+    const us = makeUnstamped(opts.unstamped, types);
+    this.unstamped = us.pub;
     const wp = new Workpiece(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {});
     const refs = new RefGraph();
     const inner: Inner = {
-      wp, types, refs, kinds: new Set(),
+      wp, types, unstamped: us.map, refs, kinds: new Set(),
       assets: new JsonStore(wp, STORES.assets, { onWrite: (k, node, slot, before, after) => refs.write(k, node, slot, before, after), ...(opts.devChecks === true ? { devChecks: true } : {}) }),
       geometry: new Arrays(wp, STORES.geometry, opts.devChecks === true ? { devChecks: true } : {}),
       blobs: new Blobs(wp, STORES.blobs),
-      view: new JsonStore(wp, STORES.view, { view: true, ...(opts.devChecks === true ? { devChecks: true } : {}) }),
+      view: new JsonStore(wp, STORES.view, opts.devChecks === true ? { devChecks: true } : {}),
       notes: new JsonStore(wp, STORES.geometryNotes),
     };
     this.#wp = wp; this.#in = inner;
@@ -369,14 +492,32 @@ export class AssetWorkpiece {
       if (!this.#rules.length) return;
       const ps = this.#check(ch); if (ps.length) throw new RuleRefusedError(ps);
     };
+    // 门：写之前先问门，让 = 走；不让 = 这一下不算改过才放行。撤销、重做之前同样先问；不让 = 那一条改过（或者没记）才拦
+    wp.writeHook = (store, where, what) => {
+      const g = this.#gate;
+      if (!g) return;
+      const why = g(what);
+      if (why === null || unstampedWrite(inner, store, where)) return;
+      throw new RefusedError(what, why);
+    };
+    wp.turnHook = (dir, entry) => {
+      const g = this.#gate;
+      if (!g) return;
+      const why = g(dir);
+      if (why === null || entry.note === false) return;
+      throw new RefusedError(dir, why);
+    };
+    // 落定时：改过的、还在的换戳；交回这一步有没有任何东西改过（记在那一条历史上，撤销重做时门看它）
     wp.beforeSeal = (pass, ch) => {
-      const gs = stampTargets(inner, ch);
-      if (!gs.length) return;
+      const { stamp, any } = stampTargets(inner, ch);
+      if (!stamp.length) return any;
+      const gs = stamp;
       const etag = src.mintEtag(), now = src.now();
       if (typeof etag !== "string" || !etag || typeof now !== "string" || !now) throw new Error("sources: mintEtag() and now() return non-empty strings");
       // 一共两条指令：戳一条、时刻一条，各自对着大字典带 sub（大刀第七刀第 1 节「换戳」）
       inner.assets.put(pass, [], gs, gs.map(() => etag), { sub: ["_etag"] });
       inner.assets.put(pass, [], gs, gs.map(() => now), { sub: ["_timestamp"] });
+      return any;
     };
     this.reader = Object.freeze(new Reader(inner));
     this.writer = Object.freeze(new Writer(inner));
@@ -432,11 +573,12 @@ export class AssetWorkpiece {
     });
   }
 
-  /** 装修改锁的口，原样接到核心的 gate。 */
-  get gate(): ((what: string) => string | null) | null { return this.#wp.gate; }
+  /** 门：交回原因 = 不让，null = 让。只拦算改过的（写，和改过的那一条历史的撤销重做）。
+   *  它只是问话：不算改过的写也会问到它（先问门、不让才看算不算改过），所以它不许有别的动作。 */
+  get gate(): ((what: string) => string | null) | null { return this.#gate; }
   set gate(g: ((what: string) => string | null) | null) {
     if (g !== null && typeof g !== "function") throw new Error("gate is a function or null");
-    this.#wp.gate = g;
+    this.#gate = g;
   }
   onChanges(fn: (c: Changes) => void): () => void { return this.#wp.onChanges(fn); }
   /** 照现在的树把引用关系从头数一遍（第八刀第 5 节）。数成了 = 账好了、清掉那个错，交回那个错；本来没坏 = undefined。一步开着也能叫。 */
@@ -466,21 +608,32 @@ export class AssetWorkpiece {
   }
 }
 
-/** 这一步里内容真变了、落定之后还在的东西（照 GUID 排）。只有看法变了的不算。 */
-function stampTargets(inner: Inner, ch: Changes): Guid[] {
+/** 这一步里改过的东西：stamp = 落定之后还在的（照 GUID 排，换戳）；any = 有没有任何东西改过（删掉一样东西也算）。只动了不算改过的地方 = 不算。 */
+function stampTargets(inner: Inner, ch: Changes): { stamp: Guid[]; any: boolean } {
   const out = new Set<Guid>();
   const a = ch.reports.get(STORES.assets) as JsonChanges | undefined;
-  if (a) for (const c of a.changed) out.add(c.key);
+  if (a) for (const c of a.changed) if (!unstampedTouch(unstampedOf(inner, c.key), c.touched)) out.add(c.key);
   const g = ch.reports.get(STORES.geometry) as ArraysChanges | undefined;
   if (g) {
     const add = (n: string) => { const t = parseTableName(n); if (t) out.add(t.guid); };
     for (const n of g.tablesAdded) add(n);
     for (const n of g.tablesRemoved) add(n);
-    for (const [n, t] of g.tables) if (t.content) add(n);
+    for (const [n, t] of g.tables) {
+      const tn = parseTableName(n);
+      if (!tn || out.has(tn.guid)) { add(n); continue; }
+      if (t.added.length || t.removed.length) { out.add(tn.guid); continue; }
+      const u = unstampedOf(inner, tn.guid);
+      const counts = (cols: readonly string[]) => cols.some((c) => !u || !u.columns.has(`${tn.kind}.${c}`));
+      if (counts(t.columns) || counts(t.columnsAdded) || counts(t.columnsRemoved)) out.add(tn.guid);
+    }
   }
   const b = ch.reports.get(STORES.blobs) as BlobsChanges | undefined;
-  if (b) for (const c of b.changed) if (c.before !== c.after || c.inside?.content === true) out.add(c.key);
+  if (b) for (const c of b.changed) {
+    if (c.before !== c.after) { out.add(c.key); continue; }
+    const as = c.inside?.areas, u = unstampedOf(inner, c.key);
+    if (!as || !as.length || as.some((x) => !u || !u.areas.has(x))) out.add(c.key);
+  }
   const n = ch.reports.get(STORES.geometryNotes) as JsonChanges | undefined;
   if (n) for (const c of n.changed) out.add(c.key);
-  return [...out].filter((k) => inner.assets.has(k)).sort();
+  return { stamp: [...out].filter((k) => inner.assets.has(k)).sort(), any: out.size > 0 };
 }

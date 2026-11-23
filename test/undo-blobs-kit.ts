@@ -1,6 +1,6 @@
 // test/undo-blobs-kit.ts —— Blobs 给合同测试用的 subject + 一个测试里写的小 blob（大刀第二刀第 5 节；不叫 .test.ts 的工具文件）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）。只经 lib/undo/index.ts。
-// 小 blob：里面一个整数，带 inside；数得出活着几份记录、release 叫了几次；能塞会抛的（swap / seal）；可以是看法的（里面变了 content = false）。
+// 小 blob：里面一个整数，带 inside；数得出活着几份记录、release 叫了几次；能塞会抛的（swap / seal）；可以是看法的（里面只有一块：看法的叫 "view"，别的叫 "value"；第八刀第 2 节）。
 // 照片 = 名字那一半（按名字排：[名字, 编号, 放进来的 blob 已经 release 了没有]）+ 里面那一半（每个没 release 的小 blob：[编号, 值, 是不是看法]）。
 //   blob 按对象算：测试给每个 blob 编号。不在 Blobs 里的小 blob 里面也拍（它以后会被放回来，回到记号、撤销都得把它也放对），但不算「变了」。
 import * as U from "../lib/undo/index.ts";
@@ -16,10 +16,12 @@ export class TinyBlob implements U.WorkpieceBlob, U.BlobInside<TRec> {
   readonly inside: U.BlobInside<TRec> = this;
   private _start = 0; private _marks: number[] = []; private _pub: number | null = null; private _n = 0; private _open = false;
   constructor(value: number, view = false) { this.value = value; this.view = view; }
+  /** 它里面那一块的名字。 */
+  get area(): string { return this.view ? "view" : "value"; }
   bind(h: U.BlobHost): void { if (this.host) throw new Error("tiny: bound twice"); this.host = h; }
   add(pass: U.WritePass, d: number): void {
     if (!this.host) throw new Error("tiny: not in any blobs");
-    this.host.beforeWrite(pass, !this.view, "tiny add");
+    this.host.beforeWrite(pass, this.area, "tiny add");
     if (!this._open) { this._open = true; this._start = this.value; }
     this._set(this.value + d);
   }
@@ -27,12 +29,12 @@ export class TinyBlob implements U.WorkpieceBlob, U.BlobInside<TRec> {
   markRefusal(): string | null { return null; }
   mark(): void { if (!this._open) { this._open = true; this._start = this.value; } this._marks.push(this.value); }
   rewindTo(k: number): void { if (!this._open) return; this._set(k === 0 ? this._start : this._marks[k - 1]); this._marks.length = k; }
-  seal(): { rec: TRec; content: boolean } | null {
+  seal(): { rec: TRec } | null {
     if (this.sealBomb) { this.sealBomb = false; throw new Error("tiny: seal bomb"); }
     const was = this._open ? this._start : this.value;
     this._open = false; this._marks = [];
     if (was === this.value) return null;
-    const rec = { id: ++this._n, other: was }; this.live.add(rec); return { rec, content: !this.view };
+    const rec = { id: ++this._n, other: was }; this.live.add(rec); return { rec };
   }
   swap(rec: TRec): TRec {
     if (this.armed) throw new Error("tiny: armed");
@@ -42,10 +44,10 @@ export class TinyBlob implements U.WorkpieceBlob, U.BlobInside<TRec> {
   }
   bytes(_r: TRec): number { return 40; }
   dispose(rec: TRec): void { if (!this.live.delete(rec)) throw new Error("tiny: dispose of a dead record"); }
-  changes(since: "step" | "publish"): { content: boolean; from: number; to: number } | null {
+  changes(since: "step" | "publish"): { areas: readonly string[]; from: number; to: number } | null {
     const from = since === "step" ? (this._open ? this._start : this.value) : (this._pub ?? this.value);
     if (since === "publish") this._pub = null;
-    return from === this.value ? null : { content: !this.view, from, to: this.value };
+    return from === this.value ? null : { areas: [this.area], from, to: this.value };
   }
   toBytes(): Promise<Uint8Array> { return Promise.resolve(Uint8Array.of(this.value & 255)); }
   memoryBytes(): number { return 8; }
@@ -170,24 +172,22 @@ export function blobsSubject(name: string, made: BlobsH[] = []): Subject<BlobsH>
       const na = new Map(A.n.map(([k, id]) => [k, id])), nb = new Map(Bp.n.map(([k, id]) => [k, id]));
       const va = new Map(A.v.map(([id, v, w]) => [id, [v, w]])), vb = new Map(Bp.v.map(([id, v, w]) => [id, [v, w]]));
       const out: unknown[][] = [];
-      let content = false;
       for (const k of [...new Set([...na.keys(), ...nb.keys()])].sort()) {
         const x = na.get(k) ?? null, y = nb.get(k) ?? null;
-        if (x !== y) { out.push([k, x, y]); content = true; continue; }
+        if (x !== y) { out.push([k, x, y]); continue; }
         const p = va.get(x!), q = vb.get(x!);
-        if (p && q && p[0] !== q[0]) { out.push([k, x, p[0], q[0]]); if (!p[1]) content = true; }
+        if (p && q && p[0] !== q[0]) out.push([k, x, p[0], q[0], p[1] ? "view" : "value"]);
       }
-      return out.length ? { content, key: JSON.stringify(out) } : null;
+      return out.length ? { key: JSON.stringify(out) } : null;
     },
     norm: (r) => {
       const x = r as U.BlobsChanges, h = made[made.length - 1];
       const id = (b: U.WorkpieceBlob | undefined) => (b === undefined ? null : h.ids.get(b) ?? -1);
       return {
-        content: x.content,
         key: JSON.stringify(x.changed.map((c) => {
           if (c.before !== c.after) return [c.key, id(c.before), id(c.after)];
-          const i = c.inside as unknown as { from: number; to: number };
-          return [c.key, id(c.before), i.from, i.to];
+          const i = c.inside as unknown as { areas: readonly string[]; from: number; to: number };
+          return [c.key, id(c.before), i.from, i.to, i.areas.join(",")];
         })),
       };
     },
@@ -263,7 +263,7 @@ export function rangedSubject(name: string, made: RangedH[] = []): Subject<Range
     diff: (a, b) => {
       if (a === b) return null;
       const A = unhex(a), Bb = unhex(b);
-      return { content: true, key: JSON.stringify([A.length, Bb.length, blocksDiffer(A, Bb)]) };
+      return { key: JSON.stringify([A.length, Bb.length, blocksDiffer(A, Bb), U.RANGED_BYTES_AREA]) };
     },
     norm: (rep) => {
       const x = rep as U.BlobsChanges;
@@ -271,7 +271,7 @@ export function rangedSubject(name: string, made: RangedH[] = []): Subject<Range
       const c = x.changed[0].inside as unknown as U.RangedBytesChanges;
       const bl = new Set<number>();
       for (const r of c.ranges) for (let i = Math.floor(r.offset / RB); i * RB < r.offset + r.length; i++) bl.add(i);
-      return { content: x.content, key: JSON.stringify([c.lengthBefore, c.lengthAfter, [...bl].sort((p, q) => p - q)]) };
+      return { key: JSON.stringify([c.lengthBefore, c.lengthAfter, [...bl].sort((p, q) => p - q), c.areas.join(",")]) };
     },
     liveRecords: (h) => h.s.live.size,
     arm: (h, on) => { h.f.armed = on; },

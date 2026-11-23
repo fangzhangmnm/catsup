@@ -7,6 +7,8 @@
 //   · 令牌由包装开、包装手里拿着一份：取消 = 令牌自己 cancel。
 //   · 后门：内核的写门只在包装自己开令牌、装载（摊开 / 放掉）的那一下放行；别人直接 kernel.begin() = 内核抛 WriteRefusedError。
 //   · 一步算不算内容，看内核封的那一步碰了哪些组件：只碰了选区 = 看法，别的 = 内容。
+//   · 对撤销库说的只有「写在哪一块」（大刀第八刀第 2 节，edited 2026-11-23 by Claude Opus 5.5）：两块，"selection" 和 "picture"。
+//     看法的令牌写之前报 "selection"，别的报 "picture"；变了的：只有选区 = ["selection"]，别的 = ["picture", "selection"]（分不清选区动没动，多报）。
 //   · 变没变按位置算：内核现在停着的那一步，和这一步开头（或上一次发布）停着的是不是同一步；两个位置之间有没有内容的步。
 //     位置之间的路要知道每一步的前一步和它是不是内容：自己记一张（_meta，摊开以来每封一步一行；作废 / 折回 / 放掉时清）。
 // 字节：手上留两份 = 打开（或折回）时那份 + 最近编的那份，各记着是哪个位置的（撤销回到打开时的位置 = 原来那个对象，不再编）。
@@ -24,6 +26,12 @@ export interface PaintingOpts {
   /** 编、解时的警告往哪说。不许吞。 */
   readonly warn: (msg: string) => void;
 }
+
+/** 两块的名字，和变了的两种报法。 */
+const AREA_SELECTION = "selection", AREA_PICTURE = "picture";
+const ONLY_SELECTION: readonly string[] = Object.freeze([AREA_SELECTION]);
+const PICTURE_TOO: readonly string[] = Object.freeze([AREA_PICTURE, AREA_SELECTION]);
+const areasOf = (content: boolean) => ({ areas: content ? PICTURE_TOO : ONLY_SELECTION });
 
 /** 这一步里这张画封过的一步。 */
 interface Seen { readonly step: UndoStep; readonly content: boolean }
@@ -165,7 +173,7 @@ export class Painting implements WorkpieceBlob {
     if (this._kernel!.tokenOpen) throw new Error("painting: a token is already open (commit or cancel it first)");
     if (!this._host) throw new Error("painting: not in any blobs");
     const view = opts?.view === true;
-    this._host.beforeWrite(pass, !view, label);
+    this._host.beforeWrite(pass, view ? AREA_SELECTION : AREA_PICTURE, label);
     let t: WriteToken;
     this._allow = true;
     try { t = this._kernel!.begin(label); } finally { this._allow = false; }
@@ -294,12 +302,12 @@ export class Painting implements WorkpieceBlob {
     this._marks.length = k;
   }
 
-  private _seal(): { rec: Bundle; content: boolean } | null {
+  private _seal(): { rec: Bundle } | null {
     if (this._tok?.open) this._tok.commit();   // 收口：开着的一笔落定进这一步
     const open = this._open;
     this._open = []; this._marks = []; this._stepUnknown = false;
     if (!open.length) return null;
-    return { rec: { steps: open.map((s) => s.step) }, content: open.some((s) => s.content) };
+    return { rec: { steps: open.map((s) => s.step) } };
   }
 
   private _swap(rec: Bundle): Bundle {
@@ -337,18 +345,18 @@ export class Painting implements WorkpieceBlob {
     return this._contentBetween(this._pubPos, cur);
   }
 
-  /** 不许漏报，可以多报（大刀第四刀第 2 节）：令牌开着（笔没抬）= 两种问法都报变了，content = 这个令牌是不是内容的。 */
-  private _changes(since: "step" | "publish"): { content: boolean } | null {
+  /** 不许漏报，可以多报（大刀第四刀第 2 节）：令牌开着（笔没抬）= 两种问法都报变了，算不算画面看这个令牌是不是内容的。 */
+  private _changes(since: "step" | "publish"): { areas: readonly string[] } | null {
     const tok = this._tok?.open ? !this._tokView : null;
     if (since === "step") {
-      if (this._stepUnknown) return { content: true };
-      if (tok !== null) return { content: tok || this._open.some((s) => s.content) };
-      return this._open.length ? { content: this._open.some((s) => s.content) } : null;
+      if (this._stepUnknown) return areasOf(true);
+      if (tok !== null) return areasOf(tok || this._open.some((s) => s.content));
+      return this._open.length ? areasOf(this._open.some((s) => s.content)) : null;
     }
     const d = this._pubDiff(), carry = this._pubCarry;
     this._pubCarry = null; this._pubUnknown = false;
     if (this._steps) this._pubPos = this._steps.cursorStepId();
     if (d === null && carry === null && tok === null) return null;
-    return { content: (d ?? false) || (carry ?? false) || (tok ?? false) };
+    return areasOf((d ?? false) || (carry ?? false) || (tok ?? false));
   }
 }

@@ -9,7 +9,7 @@ type J = U.Json;
 /** 照样子比（runner 的 eq 是 ===）。 */
 const eq = (a: unknown, b: unknown, msg?: string) => eqStrict(JSON.stringify(a), JSON.stringify(b), msg);
 const throws = (f: () => unknown, re?: RegExp): void => { let e: unknown = null; try { f(); } catch (y) { e = y; } assert(e instanceof Error, "应该抛"); if (re) assert(re.test(String(e)), String(e)); };
-function fresh(init: Record<string, J>, opts: { view?: boolean; onWrite?: U.JsonWriteListener } = {}) {
+function fresh(init: Record<string, J>, opts: { onWrite?: U.JsonWriteListener } = {}) {
   const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j", opts);
   for (const [k, v] of Object.entries(init)) j.load(k, v);
   return { wp, j, s: wp.begin() };
@@ -193,20 +193,30 @@ describe("第五刀之二：回到记号、撤销重做、onWrite、门", () => 
     x.j.insert(s2.pass, ["k", "parts"], [{ id: "n" }], { by: "id" });
     s2.cancel(); assert(x.j.get("k") === same, "取消回到同一个对象");
   });
-  it("门：内容的组件每条指令问一次、不让 = 什么都没做；看法的组件不问", () => {
+  it("写之前的口：每条指令叫一次，交的地址 = at / by / ids / sub（第八刀第 2 节）；它抛 = 什么都没做", () => {
     const x = fresh({ k: parts() });
-    let asked = 0, why: string | null = null;
-    x.wp.gate = () => { asked++; return why; };
+    const seen: string[] = [];
+    let why: string | null = null;
+    x.wp.writeHook = (name, where, what) => {
+      const w = where as U.JsonWriteSite;
+      assert(Object.isFrozen(w), "地址是冻住的");
+      seen.push(`${name} ${JSON.stringify([w.at, w.by ?? null, w.ids, w.sub])}`);
+      if (why) throw new U.RefusedError(what, why);
+    };
     x.j.put(x.s.pass, ["k", "parts"], ["a", "b"], [1, 2], { by: "id", sub: ["at"] });
     x.j.insert(x.s.pass, ["k", "parts"], [{ id: "q" }], { by: "id" });
+    x.j.put(x.s.pass, ["k"], ["name"], ["x"]);
     x.j.delete(x.s.pass, [], ["k"]);
-    eq(asked, 3, "每条指令一次");
+    eq(seen, [
+      `j [["k","parts"],"id",["a","b"],["at"]]`,
+      `j [["k","parts"],"id",[],[]]`,
+      `j [["k"],null,["name"],[]]`,
+      `j [[],null,["k"],[]]`,
+    ], "每条指令一次，地址对");
     why = "locked";
     refused(x, () => x.j.put(x.s.pass, [], ["z"], [1]), /locked/);
-    const y = fresh({ k: parts() }, { view: true });
-    let vAsked = 0; y.wp.gate = () => { vAsked++; return "locked"; };
-    y.j.put(y.s.pass, ["k"], ["name"], ["x"]);
-    eq(vAsked, 0); eq(y.s.changed().content, false);
+    eq(seen.length, 5, "抛的那一下也问了");
+    x.wp.writeHook = null;
     const other = new U.Workpiece(); other.begin();
     refused(x, () => x.j.put(other.open!.pass, [], ["z"], [1]), /pass/);
   });
@@ -265,8 +275,8 @@ describe("第五刀之二：JSON 的放插删随机走（旁边一份普通的 J
     const r = walk([jsonSubject("j", { ports: true }), counterSubject("n")], seed, 800);
     assert((r.moves.commit ?? 0) > 20 && (r.moves.undo ?? 0) > 10, JSON.stringify(r.moves));
   });
-  it("看法的组件、小额度", () => {
-    walk([jsonSubject("v", { ports: true, view: true })], 111, 500);
+  it("再一个种子、小额度", () => {
+    walk([jsonSubject("v", { ports: true })], 111, 500);
     walk([jsonSubject("j", { ports: true }), counterSubject("n")], 112, 600, { quotaBytes: 3000 });
   });
 });

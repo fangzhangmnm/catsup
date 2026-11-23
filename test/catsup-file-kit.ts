@@ -13,10 +13,12 @@ export const T = (dtype: Tensor["dtype"], shape: number[], xs: number[]): Tensor
   ({ dtype, shape, data: dtype === "F64" ? Float64Array.from(xs) : dtype === "I32" ? Int32Array.from(xs) : Uint8Array.from(xs) });
 export const st = (ts: Record<string, Tensor>, meta: Record<string, string> = {}): Uint8Array => writeSafetensors(new Map(Object.entries(ts)), meta);
 
-/** 选项：戳从 m1、时刻从 n1 起数；命令表借第四刀的例子命令；devChecks 默认开着（第七刀第 4 节）。 */
+/** 不算改过的地方（大刀第八刀第 3 节）：definitions 的 sel.on、pt.sel、k.s 三列（不写进文件）。 */
+export const FILE_UNSTAMPED = Object.freeze({ definitions: { columns: ["sel.on", "pt.sel", "k.s"] } });
+/** 选项：戳从 m1、时刻从 n1 起数；命令表借第四刀的例子命令；devChecks 默认开着（第七刀第 4 节）；清单 = FILE_UNSTAMPED。 */
 export function opts(extra: Partial<FileOptions> = {}): FileOptions {
   let n = 0;
-  return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: commands(), devChecks: true, ...extra } as FileOptions;
+  return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: commands(), devChecks: true, unstamped: FILE_UNSTAMPED, ...extra } as FileOptions;
 }
 
 export const MANIFEST = '{"contract":7,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
@@ -115,7 +117,7 @@ export async function lookOf(r: import("../lib/asset-workpiece/index.ts").AssetR
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
       for (const c of t.columns()) {
-        if (c.view) continue;
+        if ((FILE_UNSTAMPED as Record<string, { columns: string[] } | undefined>)[String(r.doc(g)!._type)]?.columns.includes(`${k}.${c.name}`)) continue;   // 不写进文件的列不比
         const w = c.width ?? 1, d = t.column(c.name), h = t.has(c.name);
         out.push(`  ${k}.${c.name} ${c.type}${c.width === undefined ? "" : `x${w}`} ${live.map((i) => (h && h[i] !== 1 ? "-" : Array.from(d).slice(i * w, i * w + w).join(" "))).join(",")}`);
       }

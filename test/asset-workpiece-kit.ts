@@ -7,6 +7,13 @@ import { AssetWorkpiece, type AssetReader, type AssetWriter, type Rule } from ".
 export const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 /** 三种类型：能带几何的、能带 blob 的、两样都不能带的。 */
 export const TYPES = Object.freeze({ geo: { geometry: true, blob: false }, pic: { geometry: false, blob: true }, plain: { geometry: false, blob: false } });
+/** 不算改过的地方（大刀第八刀第 3 节）：geo 的 pt.sel 一列、hl 一列、look 那条路（和带 by 的 parts 里每一项的 look）；pic 的画的选区。 */
+export const UNSTAMPED: Record<string, { columns?: string[]; paths?: (string | { by: string })[][]; areas?: string[] }> = Object.freeze({
+  geo: { columns: ["pt.sel", "pt.hl"], paths: [["look"], ["parts", { by: "id" }, "look"]] },
+  pic: { areas: ["selection"] },
+});
+/** 这一样东西的这一列在不在清单里。 */
+export const unstampedCol = (type: string, kind: string, col: string): boolean => UNSTAMPED[type]?.columns?.includes(`${kind}.${col}`) === true;
 
 /** 原样字节的 blob，带一个放进去时给的号（样子里按号认）。 */
 export class Tagged extends U.RawBytes {
@@ -17,9 +24,9 @@ export const tagOf = (b: U.WorkpieceBlob | undefined): number | string | null =>
 
 type A = Record<string, U.Json>;
 const num = (v: U.Json | undefined, d = 0) => (typeof v === "number" ? v : d);
-interface ColArg { name: string; type: "f64" | "i32" | "u8" | "bool"; width?: number; view?: boolean; optional?: boolean; fill?: number }
+interface ColArg { name: string; type: "f64" | "i32" | "u8" | "bool"; width?: number; optional?: boolean; fill?: number }
 const colsOf = (cols: ColArg[], rows: number): U.ColumnInit[] => cols.map((c) => {
-  const w = c.width ?? 1, spec: U.ColumnSpec = { name: c.name, type: c.type, ...(c.width ? { width: c.width } : {}), ...(c.view ? { view: true } : {}), ...(c.optional ? { optional: true } : {}) };
+  const w = c.width ?? 1, spec: U.ColumnSpec = { name: c.name, type: c.type, ...(c.width ? { width: c.width } : {}), ...(c.optional ? { optional: true } : {}) };
   const data = new Array<number>(rows * w).fill(c.optional ? 0 : (c.fill ?? 0));
   return c.optional ? { spec, data, has: new Array<number>(rows).fill(0) } : { spec, data };
 });
@@ -75,7 +82,7 @@ export function lookOf(r: AssetReader, stamps = true): string {
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
       return [k, live, t.columns().map((c) => {
         const w = c.width ?? 1, col = t.column(c.name), has = t.has(c.name);
-        return [c.name, c.type, w, !!c.view, !!c.optional, live.map((i) => Array.from({ length: w }, (_, j) => col[i * w + j])), has ? live.map((i) => has[i]) : null];
+        return [c.name, c.type, w, !!c.optional, live.map((i) => Array.from({ length: w }, (_, j) => col[i * w + j])), has ? live.map((i) => has[i]) : null];
       })];
     });
     assets.push([g, doc, tables, tagOf(r.blob(g))]);
@@ -86,22 +93,22 @@ export function lookOf(r: AssetReader, stamps = true): string {
 
 export interface Kit { aw: AssetWorkpiece; minted: () => number; look: (stamps?: boolean) => string }
 /** devChecks 默认开着（第七刀第 4 节：读出来的值是只读的壳）；false = 关。 */
-export function fresh(opts: { rules?: readonly Rule[]; devChecks?: boolean; quotaBytes?: number } = {}): Kit {
+export function fresh(opts: { rules?: readonly Rule[]; devChecks?: boolean; quotaBytes?: number; unstamped?: typeof UNSTAMPED } = {}): Kit {
   let n = 0;
   const aw = new AssetWorkpiece({
     sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` },
-    types: TYPES, commands: commands(),
+    types: TYPES, commands: commands(), unstamped: opts.unstamped ?? UNSTAMPED,
     ...(opts.rules ? { rules: opts.rules } : {}), ...(opts.devChecks !== false ? { devChecks: true } : {}), ...(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {}),
   } as ConstructorParameters<typeof AssetWorkpiece>[0]);
   return { aw, minted: () => n, look: (stamps = true) => lookOf(aw.reader, stamps) };
 }
-/** 一份放好了几样东西的：1 = geo（带两张表：pt 有内容列 p、看法列 sel、可选列 o；ed 一列 i），2 = pic（带 blob 7），3 = plain，4 = geo 空的。 */
+/** 一份放好了几样东西的：1 = geo（带两张表：pt 有列 p、清单里的列 sel、可选列 o；ed 一列 i），2 = pic（带 blob 7），3 = plain，4 = geo 空的。 */
 export function seeded(opts: Parameters<typeof fresh>[0] = {}): Kit {
   const k = fresh(opts), L = k.aw.load;
   L.asset(gid(1), { _type: "geo", _etag: "e0", _timestamp: "t0", name: "box", mat: { ref: gid(3) }, list: [{ ref: gid(2) }, 5, { deep: { ref: gid(3) } }] });
   L.geometry(gid(1), "pt", 4, [
     { spec: { name: "p", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3] },
-    { spec: { name: "sel", type: "f64", view: true }, data: [1, 0, 1, 0] },
+    { spec: { name: "sel", type: "f64" }, data: [1, 0, 1, 0] },
     { spec: { name: "o", type: "f64", optional: true }, data: [5, 0, 7, 0], has: [1, 0, 1, 0] },
   ]);
   L.geometry(gid(1), "ed", 2, [{ spec: { name: "i", type: "i32" }, data: [10, 20] }]);

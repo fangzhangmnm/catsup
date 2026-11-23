@@ -46,13 +46,13 @@ describe("第四刀第 3 节：beforeSeal（落定时补写的口）", () => {
     eq(s.state, "open"); eq(st.get("half"), true, "它写的留在这一步里"); eq(wp.history.entries().length, 0);
     s.cancel(); eq(st.get("half"), undefined); eq(j.get("a"), undefined);
   });
-  it("它经通行证写的照样问修改锁的门", () => {
-    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), st = new U.JsonStore(wp, "st"), v = new U.JsonStore(wp, "v", { view: true });
+  it("它经通行证写的照样过写之前的口（第八刀第 1 节：原来问门，现在问 writeHook）", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), st = new U.JsonStore(wp, "st"), v = new U.JsonStore(wp, "v");
     wp.beforeSeal = (pass) => { st.put(pass, [], ["x"], [1]); };
     const s = wp.begin(); v.put(s.pass, [], ["sel"], [1]);
-    wp.gate = () => "locked";
-    throwsLike(() => s.commit(), /refused/, "门拒了补写"); eq(s.state, "open");
-    wp.gate = null; s.cancel(); eq(j.get("a"), undefined);
+    wp.writeHook = (name, _w, what) => { if (name === "st") throw new U.RefusedError(what, "locked"); };
+    throwsLike(() => s.commit(), /refused/, "口拒了补写"); eq(s.state, "open");
+    wp.writeHook = null; s.cancel(); eq(j.get("a"), undefined);
   });
 });
 

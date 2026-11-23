@@ -135,13 +135,16 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     s = k.aw.gestures.begin({ label: "说明不是 JSON", direct: true }); k.aw.writer.setGeometryNote(s.pass, gid(1), "ed.v", "{"); s.commit();
     e = null; try { writeGeometry(r, gid(1)); } catch (x) { e = x; } assert(/not JSON/.test(String(e)), String(e));
   });
-  it("看法的列不写；删列之后那条备注还在、原样写", () => {
+  it("跳过的列不写（文件库照 aw.unstamped 交进来；第八刀第 2 节）；删列之后那条备注还在、原样写", () => {
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
-    const s = k.aw.gestures.begin({ label: "加看法列、删一列", direct: true });
-    r.table(gid(1), "pt")!.addColumn(s.pass, { name: "sel", type: "f64", view: true });
+    const s = k.aw.gestures.begin({ label: "加一列、删一列", direct: true });
+    r.table(gid(1), "pt")!.addColumn(s.pass, { name: "sel", type: "f64" });
     r.table(gid(1), "ed")!.removeColumn(s.pass, "v");
     s.commit();
-    const g = readGeometry(writeGeometry(r, gid(1)));
+    const all = readGeometry(writeGeometry(r, gid(1)));
+    if (typeof all === "string") throw new Error(all);
+    eq(all.kinds.get("pt")!.columns.map((c) => c.spec.name).sort().join(","), "c,flag,p,sel,w", "不跳 = sel 照写");
+    const g = readGeometry(writeGeometry(r, gid(1), ["pt.sel"]));
     if (typeof g === "string") throw new Error(g);
     eq(g.kinds.get("pt")!.columns.map((c) => c.spec.name).sort().join(","), "c,flag,p,w", "sel 不写");
     eq(g.kinds.get("ed")!.columns.map((c) => c.spec.name).join(","), "o");

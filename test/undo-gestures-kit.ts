@@ -16,7 +16,7 @@ export interface Kit { readonly wp: U.Workpiece; readonly w: W; readonly table: 
 /** 一份新的：p:1 摆在原点、mat 是空对象、pt 四个点。同一个调法交出一样的。 */
 export function fresh(opts: { leak?: boolean; quotaBytes?: number; table?: U.CommandTable<W> } = {}): Kit {
   const wp = new U.Workpiece(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {});
-  const doc = new U.JsonStore(wp, "doc"), view = new U.JsonStore(wp, "view", { view: true }), arr = new U.Arrays(wp, "arr");
+  const doc = new U.JsonStore(wp, "doc"), view = new U.JsonStore(wp, "view"), arr = new U.Arrays(wp, "arr");
   doc.load("p:1", [0, 0, 0]); doc.load("mat", {});
   arr.loadTable(PT, 4, [{ spec: { name: "pos", type: "f64", width: 3 }, data: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0] }]);
   const w: W = opts.leak ? { doc, view, arr, leak: wp } : { doc, view, arr };

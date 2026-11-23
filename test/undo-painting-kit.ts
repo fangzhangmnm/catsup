@@ -4,7 +4,7 @@
 //   ② 造选区要内核的 Selection 类（内核的选区组件只收现成的 Selection，没有别的公开造法）。
 // 随机写 = 放一张空画、放一份原样字节、拿掉、放回同一个、加删图层、往一层里写一块像素（可选：写一块和原来一模一样的）、改选区（一半用只动看法的令牌）、
 //   只动看法的令牌改了像素（预期抛、画没变）、绕过包装直接开内核的令牌（预期抛）。用内核公开的写口，不用笔刷引擎。
-// 照片 = 名字那一半（[名字, 编号]）+ 每张还活着的画：[编号, 每层（id、名字、整层像素的指纹）, 选区的范围]。只有选区不一样 = content: false。
+// 照片 = 名字那一半（[名字, 编号]）+ 每张还活着的画：[编号, 每层（id、名字、整层像素的指纹）, 选区的范围]。只有选区不一样 = 只报 "selection"（第八刀第 2 节）。
 // 影子：写成功之后，被写的那张画的那一份照内核现在的样子重拍（写本身对不对是内核的事；这里验的是历史）；别的画的影子不动。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
@@ -129,22 +129,19 @@ export function paintingsSubject(name: string, made: PaintH[] = [], opts: { same
       const A = JSON.parse(a) as Photo, B = JSON.parse(b) as Photo;
       const na = new Map(A.n), nb = new Map(B.n), va = new Map(A.v), vb = new Map(B.v);
       const out: unknown[][] = [];
-      let content = false;
       for (const k of [...new Set([...na.keys(), ...nb.keys()])].sort()) {
         const x = na.get(k) ?? null, y = nb.get(k) ?? null;
-        if (x !== y) { out.push([k, x, y]); content = true; continue; }
+        if (x !== y) { out.push([k, x, y]); continue; }
         const p = va.get(x!), q = vb.get(x!);
-        if (p !== undefined && q !== undefined && p !== q) {
-          out.push([k, x]);
-          if (JSON.stringify(JSON.parse(p)[0]) !== JSON.stringify(JSON.parse(q)[0])) content = true;
-        }
+        // 里面变了：画面也变了 = 两块都报（分不清选区动没动，多报）；只有选区变了 = 只报选区（第八刀第 2 节）
+        if (p !== undefined && q !== undefined && p !== q) out.push([k, x, JSON.stringify(JSON.parse(p)[0]) !== JSON.stringify(JSON.parse(q)[0]) ? "picture,selection" : "selection"]);
       }
-      return out.length ? { content, key: JSON.stringify(out) } : null;
+      return out.length ? { key: JSON.stringify(out) } : null;
     },
     norm: (r) => {
       const x = r as U.BlobsChanges, h = made[made.length - 1];
       const id = (b: U.WorkpieceBlob | undefined) => (b === undefined ? null : h.ids.get(b) ?? -1);
-      return { content: x.content, key: JSON.stringify(x.changed.map((c) => (c.before !== c.after ? [c.key, id(c.before), id(c.after)] : [c.key, id(c.before)]))) };
+      return { key: JSON.stringify(x.changed.map((c) => (c.before !== c.after ? [c.key, id(c.before), id(c.after)] : [c.key, id(c.before), c.inside!.areas.join(",")]))) };
     },
     liveRecords: (h) => h.s.live.size,
   };

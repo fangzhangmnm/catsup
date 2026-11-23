@@ -201,7 +201,7 @@ describe("第三刀第 2 段：手势（老的第 11–18 条）", () => {
     eq(look(w), l0); eq(hist(wp), h0); assert(g.open === null && wp.open === null);
     throwsLike(() => g.do({ name: "select", args: { rows: [] } }, { session: "" }), () => true, "session 空");
     eq(hist(wp), h0);
-    g.do({ name: "select", args: { rows: [3] } }); eq(JSON.stringify(w.view.get("selection")), "[3]"); eq(wp.history.peek("undo")!.content, false);
+    g.do({ name: "select", args: { rows: [3] } }); eq(JSON.stringify(w.view.get("selection")), "[3]"); eq(wp.history.peek("undo")!.note, undefined, "没装 beforeSeal = undefined");
   });
 });
 
@@ -213,7 +213,7 @@ describe("第三刀第 2 段：新的定点 3、4、5、10", () => {
     eq(x.direct, true); strokeDirect(x, w, 3); eq(x.mark(), 1); strokeDirect(x, w, 4);
     eq((w.doc.get("mat") as { stroke: number }).stroke, 4);
     x.backTo(1); eq((w.doc.get("mat") as { stroke: number }).stroke, 3); eq(w.arr.table(PT)!.column("pos")[0], 3);
-    eq(x.changed().content, true);
+    assert(x.changed().reports.has("doc"), "变的里有 doc");
     throwsLike(() => x.run({ name: "select", args: { rows: [] } }), (e) => /direct/.test(String(e)), "run");
     throwsLike(() => x.preview({ name: "select", args: { rows: [] } }), (e) => /direct/.test(String(e)), "preview");
     eq(x.calls.length, 0);
@@ -245,21 +245,21 @@ describe("第三刀第 2 段：新的定点 3、4、5、10", () => {
       k.layerTiles.putRegion(leaf(), i, i, 1, 1, Uint8ClampedArray.of(9, 9, 9, 255));
       const f = x.flush();
       eq(f.why, "frame"); eq(frames.length, i + 1, `第 ${i + 1} 帧订阅的人被叫到`);
-      assert(blobIn(f)?.inside?.content === true && f.content, `第 ${i + 1} 帧报告里有这张画、是内容`);
-      assert(blobIn(x.changed())?.inside?.content === true, "changed() 里有它");
+      assert(blobIn(f)?.inside?.areas.includes("picture") === true, `第 ${i + 1} 帧报告里有这张画、报的块里有画面`);
+      assert(blobIn(x.changed())?.inside?.areas.includes("picture") === true, "changed() 里有它");
     }
     const mid = JSON.stringify(printOf(p));
     throwsLike(() => x.mark(), (e) => /stroke is still open/.test(String(e)), "令牌开着时 mark");
     eq(x.marks, 0); eq(t.open, true); eq(JSON.stringify(printOf(p)), mid, "什么都没动");
     eq(x.commit(), "committed"); eq(t.open, false);
-    eq(frames.length, 4); assert(blobIn(frames[3])?.inside?.content === true, "落定那一次发布也有这张画");
+    eq(frames.length, 4); assert(blobIn(frames[3])?.inside?.areas.includes("picture") === true, "落定那一次发布也有这张画");
     eq(wp.history.entries().length, 1); eq(top(wp)!.direct, true);
     wp.history.undo(); eq(JSON.stringify(printOf(p)), before, "撤销回得去"); wp.history.redo(); eq(JSON.stringify(printOf(p)), mid);
     x = g.begin({ label: "画", direct: true });
     const t2 = p.begin(x.pass, "pixels"); k.layerTiles.putRegion(leaf(), 5, 5, 1, 1, Uint8ClampedArray.of(1, 2, 3, 255)); x.flush();
     x.cancel(); eq(t2.open, false); eq(JSON.stringify(printOf(p)), mid, "取消无痕"); eq(wp.history.entries().length, 1);
   });
-  it("第四刀第 2 节：画不许漏报——只画一笔就落定，落定之前的门被叫到、看得见这张画；抬笔落定之后不再叫；看法的令牌报 content false", () => {
+  it("第四刀第 2 节：画不许漏报——只画一笔就落定，落定之前的门被叫到、看得见这张画；抬笔落定之后不再叫；看法的令牌只报选区那一块（第八刀第 2 节）", () => {
     const wp = new U.Workpiece(), bl = new U.Blobs(wp, "bl"), p = Painting.blank(PW, PH, OPTS); bl.load("a", p);
     const g = new U.Gestures(wp, new U.CommandTable<null>(), null), k = p.kernel!, leaf = () => k.layerTree!.view().activeId!;
     const seen: U.Changes[] = [], frames: U.Changes[] = [];
@@ -269,15 +269,15 @@ describe("第三刀第 2 段：新的定点 3、4、5、10", () => {
     const x = g.begin({ label: "一笔", direct: true });
     p.begin(x.pass, "pixels"); k.layerTiles.putRegion(leaf(), 1, 1, 1, 1, Uint8ClampedArray.of(1, 1, 1, 255));
     eq(x.commit(), "committed");
-    eq(seen.length, 1, "门被叫到"); assert(blobIn(seen[0])?.inside?.content === true, "门看得见这张画");
+    eq(seen.length, 1, "门被叫到"); assert(blobIn(seen[0])?.inside?.areas.includes("picture") === true, "门看得见这张画");
     eq(frames.length, 1); assert(blobIn(frames[0]) !== undefined, "落定那一次发布有这张画");
     // 抬笔落定之后再没有东西变：别的手势开着、什么都不写，flush 不叫订阅的人，落定什么都不落
     const y = g.begin({ label: "空", direct: true }); y.flush(); eq(frames.length, 1, "不再叫"); eq(y.commit(), "nothing"); eq(seen.length, 1);
-    // 看法的令牌：改选区，报的 content 是 false
+    // 看法的令牌：改选区，报的块只有选区
     const z = g.begin({ label: "选", direct: true });
     p.begin(z.pass, "sel", { view: true });
     const f = z.flush(); const r = blobIn(f);
-    assert(r !== undefined && r.inside?.content === false && f.content === false, `看法的令牌：${JSON.stringify(r?.inside)}`);
+    assert(r !== undefined && r.inside?.areas.join(",") === "selection", `看法的令牌：${JSON.stringify(r?.inside)}`);
     z.cancel();
   });
   it("定点 5：命令抛了回得去——前面跑过几条、中间有记号和没有记号两种；样子、calls、marks 和调之前一样，接着还能落定（落定的 = 另一份上照 calls 跑）", () => {
@@ -377,7 +377,7 @@ describe("第三刀第 3 段：重新打开（老的第 23、24、27 条）", ()
     const s1 = snap();
     x = g.begin({ label: "开着" }); eq(g.reopen(), null, "已经有手势开着"); x.cancel();
     s = wp.begin(); eq(g.reopen(), null, "核心有一步开着"); s.cancel();
-    wp.gate = () => "锁着"; eq(g.reopen(), null, "门不让撤"); wp.gate = null;
+    wp.turnHook = (dir) => { throw new U.RefusedError(dir, "锁着"); }; eq(g.reopen(), null, "撤销之前的口不让撤"); wp.turnHook = null;
     eq(snap(), s1, "什么都没动"); assert(g.open === null && wp.open === null);
     void s0;
   });
@@ -452,13 +452,13 @@ describe("第三刀第 3 段：新的定点 7、8、9", () => {
     eq(wp.history.entries().length, 1, "挤到只剩一条"); eq(wp.history.peek("redo")!.id, orig, "剩下的就是原来那一条");
     eq(x.commit(), "restored"); eq((w.doc.get("mat") as { k: number }).k, 1);
   });
-  it("定点 8：重新打开时门不让撤 = null、什么都没动；对调抛了 = FlipError 原样抛、什么都没开", () => {
+  it("定点 8：重新打开时撤销之前的口抛 RefusedError（第八刀第 1 节：原来是门不让撤）= null、什么都没动；对调抛了 = FlipError 原样抛、什么都没开", () => {
     const { wp, c, g } = counted();
     g.do({ name: "count", args: { d: 1 } });
     const h0 = hist(wp), a0 = at(wp);
-    wp.gate = () => "锁着";
+    wp.turnHook = (dir) => { throw new U.RefusedError(dir, "锁着"); };
     eq(g.reopen(), null); eq(c.value, 1); eq(hist(wp), h0); eq(at(wp), a0); assert(g.open === null && wp.open === null);
-    wp.gate = null; c.armed = true;
+    wp.turnHook = null; c.armed = true;
     throwsLike(() => g.reopen(), (e) => e instanceof U.FlipError, "对调抛了");
     assert(g.open === null && wp.open === null); eq(wp.history.entries().length, 1);
   });

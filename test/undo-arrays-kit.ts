@@ -25,7 +25,7 @@ function randVal(t: U.ColumnSpec["type"], rnd: () => number): number {
 const BAD: Record<U.ColumnSpec["type"], number[]> = { f64: [Number.NaN, Infinity], i32: [1.5, 2 ** 31], u8: [256, -1], bool: [2, 0.5] };
 function randSpec(name: string, rnd: () => number): U.ColumnSpec {
   const type = pick(TYPES, rnd), w = type === "bool" ? 1 : 1 + Math.floor(rnd() * 3);
-  return { name, type, ...(w !== 1 ? { width: w } : {}), ...(rnd() < 0.3 ? { optional: true } : {}), ...(rnd() < 0.25 ? { view: true } : {}) };
+  return { name, type, ...(w !== 1 ? { width: w } : {}), ...(rnd() < 0.3 ? { optional: true } : {}) };
 }
 const endOf = (t: STab) => (t.alive.size ? Math.max(...t.alive) + 1 : 0);
 
@@ -62,37 +62,34 @@ function restoreS(h: ArraysH, s: string): void {
   h.shadow = m;
 }
 
-function expected(a: string, b: string): { content: boolean; key: string } | null {
+function expected(a: string, b: string): { key: string } | null {
   const A = new Map((JSON.parse(a) as Snap).map((x) => [x[0], x])), B = new Map((JSON.parse(b) as Snap).map((x) => [x[0], x]));
   const tablesAdded: string[] = [], tablesRemoved: string[] = [], tables: unknown[] = [];
-  let content = false;
   for (const name of [...new Set([...A.keys(), ...B.keys()])].sort()) {
     const ta = A.get(name), tb = B.get(name);
-    if (!ta || !tb || ta[1] !== tb[1]) { if (ta) tablesRemoved.push(name); if (tb) tablesAdded.push(name); content = true; continue; }
+    if (!ta || !tb || ta[1] !== tb[1]) { if (ta) tablesRemoved.push(name); if (tb) tablesAdded.push(name); continue; }
     const aa = new Set(ta[4]), ab = new Set(tb[4]);
     const added = tb[4].filter((r) => !aa.has(r)), removed = ta[4].filter((r) => !ab.has(r));
-    let tc = added.length > 0 || removed.length > 0;
     const ca = new Map(ta[5].map((c) => [c[1].name, c])), cb = new Map(tb[5].map((c) => [c[1].name, c]));
     const colsAdded: string[] = [], colsRemoved: string[] = [], cols = new Set<string>(), rows = new Set<number>();
     for (const cn of [...new Set([...ca.keys(), ...cb.keys()])].sort()) {
       const x = ca.get(cn), y = cb.get(cn);
-      if (!x || !y || x[0] !== y[0]) { if (x) { colsRemoved.push(cn); if (!x[1].view) tc = true; } if (y) { colsAdded.push(cn); if (!y[1].view) tc = true; } continue; }
+      if (!x || !y || x[0] !== y[0]) { if (x) colsRemoved.push(cn); if (y) colsAdded.push(cn); continue; }
       ta[4].forEach((r, i) => {
         const j = tb[4].indexOf(r); if (j < 0) return;
-        if (JSON.stringify(x[2][i]) !== JSON.stringify(y[2][j])) { rows.add(r); cols.add(cn); if (!x[1].view) tc = true; }
+        if (JSON.stringify(x[2][i]) !== JSON.stringify(y[2][j])) { rows.add(r); cols.add(cn); }
       });
     }
     if (!added.length && !removed.length && !colsAdded.length && !colsRemoved.length && !rows.size) continue;
-    tables.push([name, tc, [...rows].sort((p, q) => p - q), added.sort((p, q) => p - q), removed.sort((p, q) => p - q), [...cols].sort(), colsAdded, colsRemoved]);
-    if (tc) content = true;
+    tables.push([name, [...rows].sort((p, q) => p - q), added.sort((p, q) => p - q), removed.sort((p, q) => p - q), [...cols].sort(), colsAdded, colsRemoved]);
   }
   if (!tables.length && !tablesAdded.length && !tablesRemoved.length) return null;
-  return { content, key: JSON.stringify([tablesAdded, tablesRemoved, tables]) };
+  return { key: JSON.stringify([tablesAdded, tablesRemoved, tables]) };
 }
-function normA(r: object): { content: boolean; key: string } {
+function normA(r: object): { key: string } {
   const x = r as U.ArraysChanges;
-  const tables = [...x.tables].sort(([p], [q]) => (p < q ? -1 : 1)).map(([n, t]) => [n, t.content, [...t.rows], [...t.added], [...t.removed], [...t.columns], [...t.columnsAdded], [...t.columnsRemoved]]);
-  return { content: x.content, key: JSON.stringify([[...x.tablesAdded], [...x.tablesRemoved], tables]) };
+  const tables = [...x.tables].sort(([p], [q]) => (p < q ? -1 : 1)).map(([n, t]) => [n, [...t.rows], [...t.added], [...t.removed], [...t.columns], [...t.columnsAdded], [...t.columnsRemoved]]);
+  return { key: JSON.stringify([[...x.tablesAdded], [...x.tablesRemoved], tables]) };
 }
 
 /** 照影子造一张表的初始数据（loadTable / addTable 用），同时登记影子。 */

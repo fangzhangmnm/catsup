@@ -5,14 +5,14 @@
 export { Workpiece, Step, History, WritePass, RefusedError, FlipError, CommitError, ListenerError } from "./core.ts";
 export type { WorkpieceComponent, Entry, Changes } from "./core.ts";
 export { JsonStore, copyJson, sameJson } from "./json.ts";
-export type { Json, JsonChange, JsonChanges, JsonId, JsonStep, JsonPath, JsonTouched, JsonWriteListener } from "./json.ts";
+export type { Json, JsonChange, JsonChanges, JsonId, JsonStep, JsonPath, JsonTouched, JsonWriteListener, JsonWriteSite } from "./json.ts";
 export { Arrays } from "./arrays.ts";
-export type { ArrayTable, ColumnSpec, ColumnInit, ReadonlyNumbers, TableChanges, ArraysChanges, TouchView } from "./arrays.ts";
+export type { ArrayTable, ColumnSpec, ColumnInit, ReadonlyNumbers, TableChanges, ArraysChanges, TouchView, ArraysWriteSite } from "./arrays.ts";
 export { Blobs, RawBytes } from "./blobs.ts";
-export type { WorkpieceBlob, BlobInside, BlobHost, BlobChange, BlobsChanges } from "./blobs.ts";
+export type { WorkpieceBlob, BlobInside, BlobHost, BlobChange, BlobsChanges, BlobsWriteSite } from "./blobs.ts";
 export { CommandTable, Gestures, CommandMisuseError, gestureMeta } from "./gestures.ts";
 export type { Call, CommandDef, Gesture, GestureMeta } from "./gestures.ts";
 export { checkCommand } from "./check.ts";
 export { show } from "./show.ts";
-export { RangedBytes } from "./ranged-bytes.ts";
+export { RangedBytes, RANGED_BYTES_AREA } from "./ranged-bytes.ts";
 export type { RangedBytesChanges } from "./ranged-bytes.ts";

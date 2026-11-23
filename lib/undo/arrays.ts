@@ -11,6 +11,8 @@
 // 成批直接改（touch，大刀第四刀第 1 节）：声明的那一下把这些行记进三本账，之后写数组不经过表；
 //   立记号、回到记号、发布、落定、取消，这张表加行、加列、删列（和整张拿掉）之后视图失效；
 //   落定时照这一步旧值的账查碰过的 f64 格是不是有限的数（那里每一格只有一次，touch 多少次账都不涨）。
+// 写之前交给核心的 where（第八刀第 2 节）= ArraysWriteSite：哪张表、哪一列；不是对着一列的写（加表、删表、加行、删行）column = null。
+//   对着同一列反复写交同一个对象（列自己带一份），表那一级的也是表自己带一份。edited 2026-11-23 by Claude Opus 5.5（大刀第八刀）
 // 本文件只 import core.ts、show.ts。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
@@ -22,12 +24,12 @@ export interface ColumnSpec {
   readonly type: "f64" | "i32" | "u8" | "bool";
   readonly width?: number;       // 一行几个数，默认 1
   readonly optional?: boolean;   // 带「有没有」
-  readonly view?: boolean;       // 这一列是看法（没写就是内容）
 }
+/** 写之前交给核心的 where：这一下写在哪张表的哪一列。不是对着一列的写 = column 是 null。 */
+export interface ArraysWriteSite { readonly table: string; readonly column: string | null }
 export interface ReadonlyNumbers { readonly length: number; readonly [i: number]: number }
 export interface ColumnInit { readonly spec: ColumnSpec; readonly data: ArrayLike<number>; readonly has?: ArrayLike<number> }
 export interface TableChanges {
-  readonly content: boolean;
   readonly rows: Int32Array; readonly added: Int32Array; readonly removed: Int32Array;
   readonly columns: readonly string[]; readonly columnsAdded: readonly string[]; readonly columnsRemoved: readonly string[];
 }
@@ -42,7 +44,6 @@ export interface TouchView {
   readonly data: Float64Array;
 }
 export interface ArraysChanges {
-  readonly content: boolean;
   readonly tables: ReadonlyMap<string, TableChanges>;
   readonly tablesAdded: readonly string[]; readonly tablesRemoved: readonly string[];
 }
@@ -55,7 +56,7 @@ const TYPES = {
   bool: { make: (n: number): Typed => new Uint8Array(n), maxWidth: 1, problem: (x: number) => (x === 0 || x === 1 ? null : `${x} is not 0 or 1 (bool)`) },
 } as const;
 
-interface Col { readonly spec: ColumnSpec; readonly w: number; data: Typed; has: Uint8Array | null; readonly tab: Tab; /** 按行的号，一种账一条（这一步开头的 / 上一次发布以来的 / 回到记号用的）；第一次被碰到时才分配。 */ readonly stamps: Stamps }
+interface Col { readonly spec: ColumnSpec; readonly w: number; data: Typed; has: Uint8Array | null; readonly tab: Tab; /** 写之前交给核心的 where。 */ readonly site: ArraysWriteSite; /** 按行的号，一种账一条（这一步开头的 / 上一次发布以来的 / 回到记号用的）；第一次被碰到时才分配。 */ readonly stamps: Stamps }
 
 function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!s || typeof s.name !== "string" || !s.name) throw new Error(`${where}: a column needs a name`);
@@ -63,7 +64,7 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!t || !Object.prototype.hasOwnProperty.call(TYPES, s.type)) throw new Error(`${where}: unknown column type ${show(s.type)}`);
   const w = s.width ?? 1;
   if (!Number.isInteger(w) || w < 1 || w > t.maxWidth) throw new Error(`${where}: width ${w} is not 1..${t.maxWidth} for ${s.type}`);
-  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}), ...(s.view ? { view: true } : {}) };
+  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}) };
   return Object.freeze(out);
 }
 function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where: string): void {
@@ -265,7 +266,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     if (typeof name !== "string" || !name) throw new Error(`arrays ${this.name}: a table needs a name`);
     if (this._tables.has(name)) throw new Error(`arrays ${this.name}: table ${name} is already there`);
     const tab = this._build(name, rows, columns);
-    this._wp.beforeWrite(this, pass, true, `arrays ${this.name} addTable ${name}`);
+    this._wp.beforeWrite(this, pass, tab._site, `arrays ${this.name} addTable ${name}`);
     this._log.push({ t: "addTable", name, tab });
     this._setTable(name, tab, null);
   }
@@ -273,7 +274,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
   removeTable(pass: WritePass, name: string): void {
     const tab = this._tables.get(name);
     if (!tab) throw new Error(`arrays ${this.name}: no table ${name}`);
-    this._wp.beforeWrite(this, pass, true, `arrays ${this.name} removeTable ${name}`);
+    this._wp.beforeWrite(this, pass, tab._site, `arrays ${this.name} removeTable ${name}`);
     this._dropViews(tab);
     this._log.push({ t: "removeTable", name, tab, order: this.names().slice() });
     this._setTable(name, undefined, null);
@@ -377,7 +378,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     }
   }
 
-  seal(): { readonly rec: Rec; readonly content: boolean } | null {
+  seal(): { readonly rec: Rec } | null {
     this._dropViews();
     // 成批改写进去的不是有限的数 = 落定失败（核心取消整步：回到开头之后这里再被叫一次，那时都回到原值了）。
     // 照这一步旧值的账查：碰过的 f64 格每格只记一次；经表写的进门就查过，再查一遍也过。
@@ -394,7 +395,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
     this._log = []; this._marks = []; this._segs = [this._book(K_SEG)]; this._step = this._book(K_STEP);
-    return rec && ch ? { rec, content: ch.content } : null;
+    return rec && ch ? { rec } : null;
   }
   swap(rec: Rec): Rec {
     const back: Rec = { tables: [], tableOrder: rec.tableOrder ? this.names().slice() : null, per: [] };
@@ -482,13 +483,11 @@ function diff(a: Arrays, base: Base): ArraysChanges | null {
   if (base.empty()) return null;
   const tablesAdded: string[] = [], tablesRemoved: string[] = [];
   const tables = new Map<string, TableChanges>();
-  let content = false;
   for (const [name, before] of base.tables) {
     const now = a._tables.get(name);
     if (before === now) continue;
     if (before) tablesRemoved.push(name);
     if (now) tablesAdded.push(name);
-    content = true;
   }
   const touched = new Set<Tab>([...base.alive.keys(), ...base.cols.keys(), ...[...base.cells.keys()].map((c) => c.tab)]);
   for (const tab of touched) {
@@ -499,13 +498,12 @@ function diff(a: Arrays, base: Base): ArraysChanges | null {
     const ab = base.alive.get(tab);
     if (ab) for (let i = 0; i < ab.n; i++) { const r = ab.rows[i], b = ab.bits[i], n = tab._alive[r] ?? 0; if (b && !n) removed.push(r); else if (!b && n) added.push(r); }
     const colsAdded: string[] = [], colsRemoved: string[] = [];
-    let tc = added.length > 0 || removed.length > 0;
     const cb = base.cols.get(tab);
     for (const [name, before] of cb ?? []) {
       const now = tab._cols.get(name);
       if (before === now) continue;
-      if (before) { colsRemoved.push(name); if (!before.spec.view) tc = true; }
-      if (now) { colsAdded.push(name); if (!now.spec.view) tc = true; }
+      if (before) colsRemoved.push(name);
+      if (now) colsAdded.push(name);
     }
     const rows: number[] = [], cols: string[] = [];
     for (const col of tab._cols.values()) {
@@ -516,16 +514,15 @@ function diff(a: Arrays, base: Base): ArraysChanges | null {
       for (let i = 0; i < bk.n; i++) {
         const r = bk.rows[i], wasAlive = ab ? ab.before(r) : (tab._alive[r] ?? 0);
         if (!wasAlive || !tab._alive[r]) continue;
-        if (bookDiffers(bk, i)) { rows.push(r); any = true; if (!col.spec.view) tc = true; }
+        if (bookDiffers(bk, i)) { rows.push(r); any = true; }
       }
       if (any) cols.push(col.spec.name);
     }
     if (!added.length && !removed.length && !colsAdded.length && !colsRemoved.length && !rows.length) continue;
-    tables.set(tab.name, Object.freeze({ content: tc, rows: sortedUnique(rows), added: sortedUnique(added), removed: sortedUnique(removed), columns: Object.freeze(cols.sort(byName)), columnsAdded: Object.freeze(colsAdded.sort(byName)), columnsRemoved: Object.freeze(colsRemoved.sort(byName)) }));
-    if (tc) content = true;
+    tables.set(tab.name, Object.freeze({ rows: sortedUnique(rows), added: sortedUnique(added), removed: sortedUnique(removed), columns: Object.freeze(cols.sort(byName)), columnsAdded: Object.freeze(colsAdded.sort(byName)), columnsRemoved: Object.freeze(colsRemoved.sort(byName)) }));
   }
   if (!tables.size && !tablesAdded.length && !tablesRemoved.length) return null;
-  return Object.freeze({ content, tables, tablesAdded: Object.freeze(tablesAdded.sort(byName)), tablesRemoved: Object.freeze(tablesRemoved.sort(byName)) });
+  return Object.freeze({ tables, tablesAdded: Object.freeze(tablesAdded.sort(byName)), tablesRemoved: Object.freeze(tablesRemoved.sort(byName)) });
 }
 
 /** 落定的记录：和开头比真不一样的那几样，存「开头那一边」。 */
@@ -627,8 +624,9 @@ class Tab implements ArrayTable {
   /** @internal */ readonly _alivePos = new Stamps();
   /** @internal 按行的号现在是哪一代。 */ _gen(): number { return this._a._gen; }
   /** @internal */ _capacity(): number { return this._cap; }
+  /** @internal 写之前交给核心的 where（表那一级：column = null）。 */ readonly _site: ArraysWriteSite;
   constructor(a: Arrays, name: string, rows: number) {
-    this._a = a; this.name = name; this._cap = Math.max(4, rows);
+    this._a = a; this.name = name; this._cap = Math.max(4, rows); this._site = Object.freeze({ table: name, column: null });
     this._alive = new Uint8Array(this._cap); this._alive.fill(1, 0, rows);
     this._end = rows; this._count = rows; this._lo = rows;
   }
@@ -643,7 +641,8 @@ class Tab implements ArrayTable {
   /** @internal 现在挂在 arrays 里叫这个名字的那张表（落定时查用）。 */
   _a_tables(): Tab | undefined { return this._a._tables.get(this.name); }
   private _live(what: string): void { if (this._a._tables.get(this.name) !== this) throw new Error(`arrays ${this._a.name}.${this.name}: ${what} on a table that has been taken out of arrays ${this._a.name}`); }
-  private _gate(pass: WritePass, content: boolean, what: string): void { this._a._wp.beforeWrite(this._a, pass, content, `arrays ${this._a.name}.${this.name} ${what}`); }
+  /** 写之前：交核心这一下写在哪（表那一级的 = 表自己那一份；对着一列的 = 那一列自己那一份）。 */
+  private _before(pass: WritePass, site: ArraysWriteSite, what: string): void { this._a._wp.beforeWrite(this._a, pass, site, `arrays ${this._a.name}.${this.name} ${what}`); }
   private _rowsOk(rows: ArrayLike<number>, what: string, distinct: boolean): Int32Array {
     const out = new Int32Array(rows.length), seen = distinct ? new Set<number>() : null;
     for (let i = 0; i < rows.length; i++) {
@@ -659,7 +658,7 @@ class Tab implements ArrayTable {
   addRows(pass: WritePass, count: number): number[] {
     this._live("addRows");
     if (!Number.isInteger(count) || count < 0) throw new Error(`arrays ${this._a.name}.${this.name} addRows: ${count} is not a non-negative integer`);
-    this._gate(pass, true, "addRows");
+    this._before(pass, this._site, "addRows");
     // 代价只随要加的行数和要填的洞之间的距离涨：洞的个数 = end − count，没有洞一行都不看
     const rows: number[] = [];
     let holes = this._end - this._count, r = this._lo;
@@ -678,7 +677,7 @@ class Tab implements ArrayTable {
   removeRows(pass: WritePass, rows: ArrayLike<number>): void {
     this._live("removeRows");
     const rs = this._rowsOk(rows, "removeRows", true);
-    this._gate(pass, true, "removeRows");
+    this._before(pass, this._site, "removeRows");
     if (!rs.length) return;
     this._a._logPush({ t: "removeRows", tab: this, rows: rs });
     for (const r of rs) this._setAlive(r, 0);
@@ -687,7 +686,7 @@ class Tab implements ArrayTable {
     this._live("set");
     const col = this._col(column), rs = this._rowsOk(rows, `set ${column}`, false);
     checkValues(col.spec, values, rs.length * col.w, `arrays ${this._a.name}.${this.name}.${column}`);
-    this._gate(pass, !col.spec.view, `set ${column}`);
+    this._before(pass, col.site, `set ${column}`);
     this._writeCells(col, rs, (i, buf) => { for (let j = 0; j < col.w; j++) buf[j] = values[i * col.w + j]; return 1; });
   }
   setHas(pass: WritePass, column: string, rows: ArrayLike<number>, has: boolean): void {
@@ -695,7 +694,7 @@ class Tab implements ArrayTable {
     const col = this._col(column);
     if (!col.has) throw new Error(`arrays ${this._a.name}.${this.name}: column ${column} is not optional`);
     const rs = this._rowsOk(rows, `setHas ${column}`, false);
-    this._gate(pass, !col.spec.view, `setHas ${column}`);
+    this._before(pass, col.site, `setHas ${column}`);
     // 「没有」的格里的数永远是 0：关掉 = 清成 0；打开 = 原来是「没有」的就是 0，原来是「有」的不动
     this._writeCells(col, rs, (_i, buf, r) => { for (let j = 0; j < col.w; j++) buf[j] = has ? col.data[r * col.w + j] : 0; return has ? 1 : 0; });
   }
@@ -708,7 +707,7 @@ class Tab implements ArrayTable {
     const seen = new Set<number>(), out: number[] = [];
     for (const r of rs) if (!seen.has(r)) { seen.add(r); out.push(r); }
     if (col.has) for (const r of out) if (!col.has[r]) throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: row ${r} has no value (setHas it first)`);
-    this._gate(pass, !col.spec.view, `touch ${column}`);
+    this._before(pass, col.site, `touch ${column}`);
     return this._a._touch(col, Int32Array.from(out));
   }
   /** fill 填好这一格的数、交回「有没有」。 */
@@ -723,7 +722,7 @@ class Tab implements ArrayTable {
     if (this._cols.has(s.name)) throw new Error(`arrays ${this._a.name}.${this.name}: column ${s.name} is already there`);
     const w = s.width ?? 1;
     if (data !== undefined) checkValues(s, data, this._end * w, `arrays ${this._a.name}.${this.name}.${s.name}`);
-    this._gate(pass, !s.view, `addColumn ${s.name}`);
+    this._before(pass, Object.freeze({ table: this.name, column: s.name }), `addColumn ${s.name}`);
     this._a._dropViews(this);
     const col = this._makeCol(s, data ?? new Float64Array(this._end * w), null, data !== undefined);
     this._a._logPush({ t: "addCol", tab: this, col });
@@ -732,7 +731,7 @@ class Tab implements ArrayTable {
   removeColumn(pass: WritePass, name: string): void {
     this._live("removeColumn");
     const col = this._col(name);
-    this._gate(pass, !col.spec.view, `removeColumn ${name}`);
+    this._before(pass, col.site, `removeColumn ${name}`);
     this._a._dropViews(this);
     this._a._logPush({ t: "removeCol", tab: this, col, order: [...this._cols.keys()] });
     this._putCol(name, undefined, null);
@@ -744,7 +743,7 @@ class Tab implements ArrayTable {
     for (let i = 0; i < data.length; i++) arr[i] = data[i];
     let h: Uint8Array | null = null;
     if (spec.optional) { h = new Uint8Array(this._cap); if (has) for (let i = 0; i < has.length; i++) h[i] = has[i]; else if (hasDefault) h.fill(1, 0, this._end); }
-    return { spec, w, data: arr, has: h, tab: this, stamps: new Stamps() };
+    return { spec, w, data: arr, has: h, tab: this, site: Object.freeze({ table: this.name, column: spec.name }), stamps: new Stamps() };
   }
   /** @internal */ _putCol(name: string, col: Col | undefined, order: string[] | null): void {
     this._a._noteCol(this, name);

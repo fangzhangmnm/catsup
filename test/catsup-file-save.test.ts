@@ -76,7 +76,7 @@ describe("第五刀第 4 条：存档点", () => {
 describe("第五刀第 5 条：只动看法 = 不脏，钉出来不带它们", () => {
   it("setView 和看法的列", async () => {
     const f = await openClean(boxPack());
-    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "f64", view: true }, { name: "id", type: "i32" }] });
+    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "f64" }, { name: "id", type: "i32" }] });
     f.confirm(f.freeze()); eq(f.dirty, false);
     doCmd(f, "setView", { key: "camera", value: [1, 2, 3] }); eq(f.dirty, false, "setView 不脏");
     doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] }); eq(f.dirty, false, "看法的列不脏");

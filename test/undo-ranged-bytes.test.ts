@@ -86,13 +86,15 @@ describe("第五刀之二第 3 段：写、改长度的规矩（第 14 条）", 
     s5.cancel();
     let rejected = false; await h.toBytes().catch(() => { rejected = true; }); eq(rejected, true, "release 之后 toBytes");
   });
-  it("写都算内容：门不让 = 抛、什么都没动", () => {
+  it("写都报同一块（\"bytes\"）：写之前的口抛 = 抛、什么都没动（第八刀第 2 节）", () => {
     const { wp, f } = setup(bytes(1, 2));
-    wp.gate = () => "锁着";
+    const seen: string[] = [];
+    wp.writeHook = (name, where, what) => { const w = where as U.BlobsWriteSite; seen.push(`${name}:${w.key}:${String(w.area)}`); throw new U.RefusedError(what, "锁着"); };
     const s = wp.begin();
-    throws(() => f.write(s.pass, [0], [bytes(9)]), /锁着/, "门不让");
-    throws(() => f.setLength(s.pass, 5), /锁着/, "门不让");
-    eq(arr(f.read(0, 2)), "1,2"); s.cancel();
+    throws(() => f.write(s.pass, [0], [bytes(9)]), /锁着/, "口不让");
+    throws(() => f.setLength(s.pass, 5), /锁着/, "口不让");
+    eq(arr(f.read(0, 2)), "1,2"); eq(seen.join(" | "), `bl:f:${U.RANGED_BYTES_AREA} | bl:f:${U.RANGED_BYTES_AREA}`, "两种写都报那一块");
+    wp.writeHook = null; s.cancel();
   });
 });
 
@@ -140,7 +142,7 @@ describe("第五刀之二第 3 段：变了什么（第 17 条）", () => {
     wp.history.undo();
     const r = wp.history.redo()!.changes.reports.get("bl") as U.BlobsChanges;
     const c = r.changed[0].inside as unknown as U.RangedBytesChanges;
-    eq(c.content, true); eq(c.lengthBefore, n); eq(c.lengthAfter, n);
+    eq(c.areas.join(","), U.RANGED_BYTES_AREA); eq(c.lengthBefore, n); eq(c.lengthAfter, n);
     for (let k = 1; k < c.ranges.length; k++) assert(c.ranges[k - 1].offset + c.ranges[k - 1].length < c.ranges[k].offset, `不重叠、挨着的并了：${JSON.stringify(c.ranges)}`);
     const now = f.read(0, n);
     for (let x = 0; x < n; x++) if (now[x] !== init[x]) assert(c.ranges.some((g) => g.offset <= x && x < g.offset + g.length), `第 ${x} 个字节变了却没报`);

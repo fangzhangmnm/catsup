@@ -7,7 +7,7 @@ import type { Subject } from "./undo-contract.ts";
 type J = U.Json;
 type M = Record<string, J>;
 export interface JsonH {
-  readonly s: U.JsonStore; shadow: Map<string, J>; readonly view: boolean;
+  readonly s: U.JsonStore; shadow: Map<string, J>;
   /** 第七刀第 7 节第 8 条：只靠订阅维护的影子——每次发布只照 changed / touched 去 has / find 读回来更新；bad = 哪一次对不上。 */
   readonly mirror: Map<string, J>; bad: string | null; pubs: number;
 }
@@ -57,15 +57,14 @@ function follow(h: JsonH, r: U.JsonChanges): void {
   }
 }
 
-export function jsonSubject(name: string, opts: { setIn?: boolean; view?: boolean; ports?: boolean } = {}): Subject<JsonH> {
-  const view = opts.view === true;
+export function jsonSubject(name: string, opts: { setIn?: boolean; ports?: boolean } = {}): Subject<JsonH> {
   return {
     name,
     make: (wp, rnd) => {
-      const s = new U.JsonStore(wp, name, { devChecks: true, ...(view ? { view } : {}) });   // 第七刀第 4 节：默认开着
+      const s = new U.JsonStore(wp, name, { devChecks: true });   // 第七刀第 4 节：默认开着
       const shadow = new Map<string, J>();
       for (const k of KEYS) if (rnd() < 0.5) { const v = opts.ports ? randDoc(rnd) : randJson(rnd); s.load(k, v); shadow.set(k, clone(v)); }
-      const h: JsonH = { s, shadow, view, mirror: new Map([...shadow].map(([k, v]) => [k, clone(v)])), bad: null, pubs: 0 };
+      const h: JsonH = { s, shadow, mirror: new Map([...shadow].map(([k, v]) => [k, clone(v)])), bad: null, pubs: 0 };
       wp.onChanges((c) => {
         const r = c.reports.get(name) as U.JsonChanges | undefined;
         if (r) { follow(h, r); h.pubs++; }
@@ -98,11 +97,11 @@ export function jsonSubject(name: string, opts: { setIn?: boolean; view?: boolea
       const keys = [...new Set([...A.keys(), ...B.keys()])].sort();
       // 第七刀：报的里面只有变了的名字（和写过哪几处），不再有前后的整份
       const list = keys.filter((k) => JSON.stringify(enc(A.get(k))) !== JSON.stringify(enc(B.get(k))));
-      return list.length ? { content: !view, key: JSON.stringify(list) } : null;
+      return list.length ? { key: JSON.stringify(list) } : null;
     },
     norm: (r) => {
       const x = r as U.JsonChanges;
-      return { content: x.content, key: JSON.stringify(x.changed.map((c) => c.key)) };
+      return { key: JSON.stringify(x.changed.map((c) => c.key)) };
     },
   };
 }

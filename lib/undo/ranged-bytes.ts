@@ -8,6 +8,7 @@
 //   回到第 k 个记号 = 从最后一段倒着把记的块放回去、长度放回去。落定 = 把各段并成一条记录（每块取最早的那一份，
 //   和现在逐字节一样的不留）——所以记录和活都只随碰过的块数涨，不随整个文件的长度涨。
 // 「上一次发布到现在」另记一张：每块第一次被换之前是哪一份、长度第一次变之前是多少。
+// 它里面只有一块，叫 "bytes"：写之前交给 Blobs 的是它，变了的报 areas = ["bytes"]（第八刀第 2 节；edited 2026-11-23 by Claude Opus 5.5）。
 
 import type { BlobHost, BlobInside, WorkpieceBlob } from "./blobs.ts";
 import type { WritePass } from "./core.ts";
@@ -16,8 +17,11 @@ const BLOCK = 4096;
 const ZERO = new Uint8Array(BLOCK);   // 永远不改它（它从来不在 mine 里）
 const nb = (len: number) => Math.ceil(len / BLOCK);
 
+/** 它里面那一块的名字。 */
+export const RANGED_BYTES_AREA = "bytes";
+const AREAS: readonly string[] = Object.freeze([RANGED_BYTES_AREA]);
 export interface RangedBytesChanges {
-  readonly content: true;
+  readonly areas: readonly string[];
   readonly lengthBefore: number; readonly lengthAfter: number;
   /** 两边都有的那一段里，哪些范围的字节不一样了：照偏移排、不重叠、挨着的并起来。可以多报，不漏。 */
   readonly ranges: readonly { readonly offset: number; readonly length: number }[];
@@ -76,7 +80,7 @@ export class RangedBytes implements WorkpieceBlob, BlobInside<Rec> {
       if (!(p instanceof Uint8Array)) throw new Error(`ranged bytes: write: pieces[${k}] is not a Uint8Array`);
       if (!isLen(o, this._len) || o + p.length > this._len) throw new Error(`ranged bytes: write: piece ${k} at ${o} + ${p.length} is outside 0..${this._len} (setLength first to grow)`);
     }
-    host.beforeWrite(pass, true, "ranged bytes write");
+    host.beforeWrite(pass, RANGED_BYTES_AREA, "ranged bytes write");
     this._begin();
     for (let k = 0; k < pieces.length; k++) {
       const p = pieces[k];
@@ -90,7 +94,7 @@ export class RangedBytes implements WorkpieceBlob, BlobInside<Rec> {
   setLength(pass: WritePass, length: number): void {
     const host = this._writable("setLength");
     if (!isLen(length, this._max)) throw new Error(`ranged bytes: setLength: ${String(length)} is not an integer from 0 to ${this._max}`);
-    host.beforeWrite(pass, true, "ranged bytes setLength");
+    host.beforeWrite(pass, RANGED_BYTES_AREA, "ranged bytes setLength");
     this._begin();
     if (length === this._len) return;
     const was = nb(this._len), will = nb(length);
@@ -132,13 +136,13 @@ export class RangedBytes implements WorkpieceBlob, BlobInside<Rec> {
     this._segs[k] = { len: this._len, blocks: new Map() };
     this._mine.clear();
   }
-  seal(): { rec: Rec; content: boolean } | null {
+  seal(): { rec: Rec } | null {
     if (!this._open) return null;
     const base = this._stepBase(), len0 = this._segs[0].len;
     this._open = false; this._segs = []; this._mine.clear();
     for (const [i, b] of base) if (sameBlock(b, this._blocks[i])) base.delete(i);
     if (!base.size && len0 === this._len) return null;
-    return { rec: { len: len0, blocks: base }, content: true };
+    return { rec: { len: len0, blocks: base } };
   }
   swap(rec: Rec): Rec {
     const back: Rec = { len: this._len, blocks: new Map() };
@@ -166,7 +170,7 @@ export class RangedBytes implements WorkpieceBlob, BlobInside<Rec> {
       if (last && last.offset + last.length === off) last.length += n; else ranges.push({ offset: off, length: n });
     }
     if (len0 === this._len && !ranges.length) return null;
-    return Object.freeze({ content: true as const, lengthBefore: len0, lengthAfter: this._len, ranges: Object.freeze(ranges.map((r) => Object.freeze(r))) });
+    return Object.freeze({ areas: AREAS, lengthBefore: len0, lengthAfter: this._len, ranges: Object.freeze(ranges.map((r) => Object.freeze(r))) });
   }
 
   // ---- 里面 ----

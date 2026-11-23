@@ -97,7 +97,7 @@ export class CatsupFile {
       const T = TYPES[d._type], dir = folderOf(d._type, g), b = r.blob(g);
       if (b && T.content === null) throw new CannotWriteError(`${g}: type ${d._type} does not carry content but it has a blob`);
       fixed.set(dir + T.main, writeMain(d));
-      if (hasGeometry(r, g)) fixed.set(dir + "geometry.safetensors", writeGeometry(r, g));
+      if (hasGeometry(r, g)) fixed.set(dir + "geometry.safetensors", writeGeometry(r, g, this.#aw.unstamped[d._type]?.columns));
       if (b) {
         // 字节当场要（第七刀第 5 节；第 73 条 W4）：钉的那一下就叫 toBytes，交出来的是这一下的字节；同步抛的也留到 files() 报
         let p: Promise<Uint8Array>;

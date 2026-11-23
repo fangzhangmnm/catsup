@@ -83,7 +83,7 @@ describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么�
 });
 
 describe("第四刀定点 5：copy、repoint", () => {
-  it("copy：类型、property（抄一份，互不影响）、表（行号照原样、死行还是死行、看法的列不抄）；blob、view 不抄；_etag / _timestamp 是 null", () => {
+  it("copy：类型、property（抄一份，互不影响）、表（行号照原样、死行还是死行、清单里的列也抄）；blob、view 不抄；_etag / _timestamp 是 null", () => {
     const k = seeded(), w = W(k);
     let x = direct(k); w.table(gid(1), "pt")!.removeRows(x.pass, [1]); x.commit();
     x = direct(k);
@@ -98,7 +98,8 @@ describe("第四刀定点 5：copy、repoint", () => {
     eq(JSON.stringify(w.kinds(gid(9))), JSON.stringify(["ed", "pt"]));
     const ta = w.table(gid(1), "pt")!, tb = w.table(gid(9), "pt")!;
     eq(tb.end, ta.end); eq(tb.alive(1), false, "死行还是死行"); eq([0, 2, 3].every((r) => tb.alive(r)), true);
-    eq(JSON.stringify(tb.columns().map((c) => c.name)), JSON.stringify(["p", "o"]), "看法的列不抄");
+    eq(JSON.stringify(tb.columns().map((c) => c.name)), JSON.stringify(["p", "sel", "o"]), "清单里的列也抄（第八刀：全抄；测试第 9 条）");
+    eq(JSON.stringify(Array.from(tb.column("sel"))), JSON.stringify(Array.from(ta.column("sel")).map((v, r) => (ta.alive(r) ? v : 0))), "值一样（死行的格是 0）");
     eq(JSON.stringify(Array.from(tb.column("p"))), JSON.stringify([0, 0, 0, 0, 2, 2, 3, 3]), "死行的格是 0、活行照抄");
     eq(JSON.stringify(Array.from(tb.has("o")!)), JSON.stringify([1, 0, 1, 0]));
     eq(JSON.stringify(Array.from(w.table(gid(9), "ed")!.column("i"))), "[10,20]");
@@ -367,7 +368,7 @@ describe("第四刀定点 7：直接写的手势", () => {
       pk.layerTiles.putRegion(leaf(), i, i, 1, 1, Uint8ClampedArray.of(9, 9, 9, 255));
       const f = x.flush(); eq(frames.length, i + 1, `第 ${i + 1} 帧`);
       const b = (f.reports.get(STORES.blobs) as U.BlobsChanges | undefined)?.changed.find((c) => c.key === gid(5));
-      assert(b?.inside?.content === true, `第 ${i + 1} 帧报告里有这张画`);
+      assert(b?.inside?.areas.includes("picture") === true, `第 ${i + 1} 帧报告里有这张画（画面那一块）`);
     }
     eq(stamps(r, [1, 3, 5]), "e0/t0 null/null e0/t0", "笔没抬不换戳");
     eq(x.commit(), "committed"); eq(t.open, false);

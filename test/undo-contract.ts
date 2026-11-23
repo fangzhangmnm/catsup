@@ -20,9 +20,9 @@ export interface Subject<H = unknown> {
   /** 把影子换成这张照片。 */
   restore(h: H, s: string): void;
   /** 两张照片差在哪，整理成和 norm 一样的格式；没差 = null。 */
-  diff(a: string, b: string): { readonly content: boolean; readonly key: string } | null;
+  diff(a: string, b: string): { readonly key: string } | null;
   /** 组件报的「变了什么」整理成同一个格式。 */
-  norm(reported: object): { readonly content: boolean; readonly key: string };
+  norm(reported: object): { readonly key: string };
   /** 活着的记录有几条（组件自己数 seal / swap / dispose 的，测 dispose 用；没有就不查）。 */
   liveRecords?(h: H): number;
   /** 塞一个会抛的：true = 下一次 swap 抛。 */
@@ -69,17 +69,14 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
   /** 一份 Changes 对着两张照片的差。 */
   const checkChanges = (c: U.Changes, from: string[], to: string[], why: U.Changes["why"]) => {
     must(c.why === why, () => `${at}: why = ${c.why}，应该是 ${why}`);
-    let content = false;
     subjects.forEach((x, i) => {
       const want = x.diff(from[i], to[i]);
       const got = c.reports.get(x.name);
       if (!want) { must(!got, () => `${at}: ${x.name} 没变，却报了 ${JSON.stringify(got && x.norm(got))}`); return; }
       must(!!got, () => `${at}: ${x.name} 变了 ${want.key}，没报`);
       const n = x.norm(got!);
-      must(n.key === want.key && n.content === want.content, () => `${at}: ${x.name} 报的不对\n 报 ${n.content} ${n.key}\n 应 ${want.content} ${want.key}`);
-      if (want.content) content = true;
+      must(n.key === want.key, () => `${at}: ${x.name} 报的不对\n 报 ${n.key}\n 应 ${want.key}`);
     });
-    must(c.content === content, () => `${at}: content = ${c.content}，应该是 ${content}`);
     must(c.reports.size === [...c.reports.keys()].filter((k) => subjects.some((s) => s.name === k)).length, () => `${at}: reports 里有不认识的组件`);
   };
   /** 发布了一份：对上一次发布的照片，订阅的人听到的就是它（空的不叫）。 */
@@ -202,7 +199,7 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
       at = `#${n} commit`; moves.commit = (moves.commit ?? 0) + 1;
       const now = snaps(), len0 = wp.history.entries().length, pos0 = wp.history.position;
       const diffs = subjects.map((x, i) => x.diff(stepStart![i], now[i]));
-      const changed = diffs.some((d) => d), content = diffs.some((d) => d?.content);
+      const changed = diffs.some((d) => d);
       const meta = { n };
       const bomb = rnd() < 0.15 ? subjects.findIndex((x) => x.armSeal) : -1;
       if (bomb >= 0) {
@@ -227,7 +224,7 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
       if (changed) {
         const top = es[es.length - 1];
         must(!!top && !hist.has(top.id) && wp.history.position === es.length, () => `${at}: 真变了却没进历史（或者游标不在顶上）`);
-        must(top.meta === meta && top.content === content, () => `${at}: 这一条的 meta / content 不对（content ${top.content}，应该是 ${content}）`);
+        must(top.meta === meta && top.note === undefined, () => `${at}: 这一条的 meta / note 不对（没装 beforeSeal，note 应该是 undefined，是 ${String(top.note)}）`);
         hist.set(top.id, { before: stepStart!, after: now, has: diffs.map((d) => !!d) });
       } else {
         must(es.length === len0 && wp.history.position === pos0, () => `${at}: 没变却动了历史`);
@@ -260,8 +257,8 @@ export function counterSubject(name: string): Subject<{ c: Counter; shadow: numb
     snap: (h) => String(h.c.value),
     shadow: (h) => String(h.shadow),
     restore: (h, s) => { h.shadow = Number(s); },
-    diff: (a, b) => (a === b ? null : { content: true, key: `${a}→${b}` }),
-    norm: (r) => { const x = r as { content: boolean; from: number; to: number }; return { content: x.content, key: `${x.from}→${x.to}` }; },
+    diff: (a, b) => (a === b ? null : { key: `${a}→${b}` }),
+    norm: (r) => { const x = r as { from: number; to: number }; return { key: `${x.from}→${x.to}` }; },
     liveRecords: (h) => h.c.live.size,
     arm: (h, on) => { h.c.armed = on; },
     armSeal: (h) => { h.c.sealBomb = true; },
@@ -275,7 +272,7 @@ export class Counter implements U.WorkpieceComponent<CRec> {
   private _start = 0; private _marks: number[] = []; private _pub: number | null = null; private _n = 0; private _open = false;
   constructor(wp: U.Workpiece, name: string) { this.name = name; this._wp = wp; wp.attach(this); }
   add(pass: U.WritePass, d: number): void {
-    this._wp.beforeWrite(this, pass, true, `counter ${this.name} add`);
+    this._wp.beforeWrite(this, pass, "value", `counter ${this.name} add`);
     if (!this._open) { this._open = true; this._start = this.value; }
     this._set(this.value + d);
   }
@@ -283,12 +280,12 @@ export class Counter implements U.WorkpieceComponent<CRec> {
   markRefusal(): string | null { return null; }
   mark(): void { if (!this._open) { this._open = true; this._start = this.value; } this._marks.push(this.value); }
   rewindTo(k: number): void { if (!this._open) return; this._set(k === 0 ? this._start : this._marks[k - 1]); this._marks.length = k; }
-  seal(): { rec: CRec; content: boolean } | null {
+  seal(): { rec: CRec } | null {
     if (this.sealBomb) { this.sealBomb = false; throw new Error(`counter ${this.name}: seal bomb`); }
     const was = this._open ? this._start : this.value;
     this._open = false; this._marks = [];
     if (was === this.value) return null;
-    const rec = { id: ++this._n, other: was }; this.live.add(rec); return { rec, content: true };
+    const rec = { id: ++this._n, other: was }; this.live.add(rec); return { rec };
   }
   swap(rec: CRec): CRec {
     if (this.armed) throw new Error(`counter ${this.name}: armed`);
@@ -298,9 +295,9 @@ export class Counter implements U.WorkpieceComponent<CRec> {
   }
   bytes(_r: CRec): number { return 40; }
   dispose(rec: CRec): void { if (!this.live.delete(rec)) throw new Error(`counter ${this.name}: dispose of a dead record`); }
-  changes(since: "step" | "publish"): { content: boolean; from: number; to: number } | null {
+  changes(since: "step" | "publish"): { from: number; to: number } | null {
     const from = since === "step" ? (this._open ? this._start : this.value) : (this._pub ?? this.value);
     if (since === "publish") this._pub = null;
-    return from === this.value ? null : { content: true, from, to: this.value };
+    return from === this.value ? null : { from, to: this.value };
   }
 }

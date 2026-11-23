@@ -8,6 +8,8 @@
 // 格式名（大刀第五刀第 1 节）：每个 blob 说自己是什么格式；load / set 进门查它是非空、不含 "/" 的字符串，Blobs 不解释它。
 // 不许漏报，可以多报（大刀第四刀第 2 节）：一步开着时，这一步里里面被写过的 blob 每一次被问「上一次发布到现在」都问到它
 //   （画在笔没抬时只在 begin 那一下登记，之后直接写内核）；落定时这一步碰过的也交给落定那一次发布去问。
+// 写之前交给核心的 where（第八刀第 2 节）= BlobsWriteSite：哪一个、它里面的哪一块；整个换 = area 是 null，
+//   里面的写 = 那个 blob 自己说的一块（字符串）。里面变了的报哪几块（areas）：不许空，可以多报，不许漏。edited 2026-11-23 by Claude Opus 5.5（大刀第八刀）
 import type { Workpiece, WorkpieceComponent, WritePass } from "./core.ts";
 import { show } from "./show.ts";
 
@@ -25,15 +27,19 @@ export interface WorkpieceBlob {
   readonly inside: BlobInside | null;
 }
 
-/** 里面能改的 blob 守的那一份。每个口的意思和 WorkpieceComponent 的同名口一样。 */
-export interface BlobInside<R = unknown> extends Omit<WorkpieceComponent<R>, "name"> {
+/** 里面能改的 blob 守的那一份。每个口的意思和 WorkpieceComponent 的同名口一样；changes 多一条：报变了的是哪几块。 */
+export interface BlobInside<R = unknown> extends Omit<WorkpieceComponent<R>, "name" | "changes"> {
   /** 第一次放进 Blobs 时叫一次。host 跟着这个 blob 走。 */
   bind(host: BlobHost): void;
+  /** 同 WorkpieceComponent.changes；areas = 变了的是哪几块（这个 blob 自己的词）：不许空，可以多报，不许漏。 */
+  changes(since: "step" | "publish"): ({ readonly areas: readonly string[] } & object) | null;
 }
+/** 写之前交给核心的 where：哪一个（key）、它里面的哪一块（area；整个换 = null）。 */
+export interface BlobsWriteSite { readonly key: string; readonly area: string | null }
 
 export interface BlobHost {
-  /** blob 里面要写之前叫：通行证对不对；content 的话问门；记成这一步碰过的。blob 现在不在 Blobs 里 = 抛。 */
-  beforeWrite(pass: WritePass, content: boolean, what: string): void;
+  /** blob 里面要写之前叫：通行证对不对、写在它里面的哪一块（area，它自己的词）；记成这一步碰过的。blob 现在不在 Blobs 里 = 抛。 */
+  beforeWrite(pass: WritePass, area: string, what: string): void;
   /** 我的记录不能再用了：整条历史作废。 */
   voidHistory(why: string): void;
 }
@@ -43,9 +49,9 @@ export interface BlobChange {
   readonly before: WorkpieceBlob | undefined;
   readonly after: WorkpieceBlob | undefined;
   /** before === after 时：这个 blob 自己的 changes() 报的那一份。别的时候 null。 */
-  readonly inside: ({ readonly content: boolean } & object) | null;
+  readonly inside: ({ readonly areas: readonly string[] } & object) | null;
 }
-export interface BlobsChanges { readonly content: boolean; readonly changed: readonly BlobChange[] }
+export interface BlobsChanges { readonly changed: readonly BlobChange[] }
 
 type B = WorkpieceBlob;
 type Val = B | undefined;
@@ -92,11 +98,11 @@ export class Blobs implements WorkpieceComponent<Rec> {
     this._put(key, blob, false);
   }
 
-  /** 这个名字下放一个、换一个、拿掉（undefined）。算内容。同一个 blob 已经在别的名字下 = 抛，什么都没动。 */
+  /** 这个名字下放一个、换一个、拿掉（undefined）。同一个 blob 已经在别的名字下 = 抛，什么都没动。 */
   set(pass: WritePass, key: string, blob: B | undefined): void {
     const what = `blobs ${this.name} set ${key}`;
     if (blob !== undefined) this._checkPlace(key, blob, "set");
-    this._wp.beforeWrite(this, pass, true, what);
+    this._wp.beforeWrite(this, pass, Object.freeze({ key, area: null }), what);
     if (!this._seg.has(key)) {
       this._seg.add(key);
       const prev = this._cur.get(key);
@@ -120,13 +126,15 @@ export class Blobs implements WorkpieceComponent<Rec> {
     if (OWNER.has(b)) return;
     OWNER.set(b, this);
     b.inside?.bind({
-      beforeWrite: (pass, content, what) => this._beforeInner(b, pass, content, what),
+      beforeWrite: (pass, area, what) => this._beforeInner(b, pass, area, what),
       voidHistory: (why) => this._wp.voidHistory(this, why),
     });
   }
-  private _beforeInner(b: B, pass: WritePass, content: boolean, what: string): void {
-    if (!this._keyOf.has(b)) throw new Error(`${what}: that blob is not in blobs ${this.name}`);
-    this._wp.beforeWrite(this, pass, content, what);
+  private _beforeInner(b: B, pass: WritePass, area: string, what: string): void {
+    const key = this._keyOf.get(b);
+    if (key === undefined) throw new Error(`${what}: that blob is not in blobs ${this.name}`);
+    if (typeof area !== "string") throw new Error(`${what}: area is a string, got ${show(area)}`);
+    this._wp.beforeWrite(this, pass, Object.freeze({ key, area }), what);
     if (!this._touched.has(b)) {
       this._touched.add(b);
       for (let i = 0; i < this._marks.length; i++) b.inside!.mark();   // 补立：它第一次被写之前立过的记号
@@ -180,9 +188,8 @@ export class Blobs implements WorkpieceComponent<Rec> {
     this._marks.length = k;
     this._seg = new Set();
   }
-  seal(): { readonly rec: Rec; readonly content: boolean } | null {
+  seal(): { readonly rec: Rec } | null {
     const inner = new Map<B, unknown>();
-    let content = false;
     const sealed: B[] = [];
     for (const b of this._touched) {
       let s: ReturnType<BlobInside["seal"]>;
@@ -193,7 +200,7 @@ export class Blobs implements WorkpieceComponent<Rec> {
         throw e;
       }
       sealed.push(b);
-      if (s) { inner.set(b, s.rec); if (s.content) content = true; }
+      if (s) inner.set(b, s.rec);
     }
     const names = new Map<string, Val>();
     for (const [key, prev] of this._stepBase()) if (prev !== this._cur.get(key)) names.set(key, prev);
@@ -205,7 +212,7 @@ export class Blobs implements WorkpieceComponent<Rec> {
     this._log = []; this._marks = []; this._seg = new Set(); this._touched.clear();
     for (const e of log) this._dec(e.prev);
     if (!names.size && !inner.size) return null;
-    return { rec, content: content || names.size > 0 };
+    return { rec };
   }
   swap(rec: Rec): Rec {
     // 先对调里面（会抛）；有一个抛了 = 对调过的对调回去再抛
@@ -258,8 +265,7 @@ export class Blobs implements WorkpieceComponent<Rec> {
     if (since === "publish") { this._pub = new Map(); this._pubTouched = new Set(); }
     if (!changed.length) return null;
     changed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-    const content = changed.some((c) => c.before !== c.after || c.inside!.content);
-    return Object.freeze({ content, changed: Object.freeze(changed) });
+    return Object.freeze({ changed: Object.freeze(changed) });
   }
 }
 

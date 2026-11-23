@@ -10,7 +10,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import type { AssetReader, AssetWriter, Rule } from "../lib/asset-workpiece/index.ts";
 import { STORES } from "../lib/asset-workpiece/index.ts";
-import { Tagged, gid, recount, refsLook, seeded } from "./asset-workpiece-kit.ts";
+import { Tagged, gid, recount, refsLook, seeded, unstampedCol } from "./asset-workpiece-kit.ts";
 
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -45,7 +45,7 @@ function contentOf(r: AssetReader, ids: WeakMap<object, number>, next: { n: numb
     const tables = r.kinds(g).map((k) => {
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
-      return [k, id(t as object), live, t.columns().filter((c) => !c.view).map((c) => {
+      return [k, id(t as object), live, t.columns().filter((c) => !unstampedCol(String(d._type), k, c.name)).map((c) => {
         const w = c.width ?? 1, col = t.column(c.name), has = t.has(c.name);
         return [c.name, live.map((i) => Array.from({ length: w }, (_, j) => col[i * w + j])), has ? live.map((i) => has[i]) : null];
       })];
@@ -83,7 +83,7 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
         const value = name === "ref" && r() < 0.6 ? someGuid() : name === "extra" ? tint() : val();
         return { name: k, args: { guid: someGuid(), at, name, ...(r() < (name === "extra" ? 0.45 : 0.15) ? { del: true } : { value }) } };
       }
-      case "addGeo": { const kind = pick(["pt", "ed"]); return { name: k, args: { guid: someGuid(), kind, rows: 1 + Math.floor(r() * 3), cols: kind === "pt" ? [{ name: "p", type: "f64", width: 2 }, { name: "sel", type: "f64", view: true }] : [{ name: "i", type: "i32" }] } }; }
+      case "addGeo": { const kind = pick(["pt", "ed"]); return { name: k, args: { guid: someGuid(), kind, rows: 1 + Math.floor(r() * 3), cols: kind === "pt" ? [{ name: "p", type: "f64", width: 2 }, { name: "sel", type: "f64" }] : [{ name: "i", type: "i32" }] } }; }
       case "removeGeo": return { name: k, args: { guid: someGuid(), kind: pick(["pt", "ed"]) } };
       case "addRows": { const kind = pick(["pt", "ed"]); return { name: k, args: { guid: someGuid(), kind, n: 1 + Math.floor(r() * 2), column: kind === "pt" ? "p" : "i", value: tint() } }; }
       case "touch": return { name: k, args: { guid: someGuid(), kind: "pt", column: pick(["p", "p", "sel"]), rows: [Math.floor(r() * 3)], add: tint() } };

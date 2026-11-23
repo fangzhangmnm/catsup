@@ -1,6 +1,7 @@
 // lib/undo/core.ts —— 撤销系统的核心：一步、记号、历史、发布、门（大刀第一刀「底盘」，施工单 ai-docs/20261121-big-knife-workorder.md 第一刀第 1、2 节）。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。
-// 不认识任何具体的数据：数据住在组件里（合同 = WorkpieceComponent），核心只管通行证、记号的次数、历史的游标和额度、发布的时刻、门。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）；第八刀第 1 节：门拿掉，换成三个不带意思的口（edited 2026-11-23 by Claude Opus 5.5）。
+// 不认识任何具体的数据：数据住在组件里（合同 = WorkpieceComponent），核心只管通行证、记号的次数、历史的游标和额度、发布的时刻、
+//   和三个口（写之前、撤销重做之前、落定时补写）——口里交的是核心自己认识的东西，原样带着的值核心不看。
 // 时间线和额度照老的 lib/undo-tables/timeline.ts 搬过来（不是 import）：按字节，整条驱逐，最老的先走，最新的一条一直在；
 //   游标在栈底还超（把额度调小时会有）= 从等着重做那一头最远的丢起。丢掉的每条记录都叫一次组件的 dispose。
 // 本文件不 import 任何东西。
@@ -16,8 +17,8 @@ export interface WorkpieceComponent<R = unknown> {
   mark(): void;
   /** 回到第 k 个记号刚立好时的样子（0 = 开头）。比 k 晚的记号作废，第 k 个留着。 */
   rewindTo(k: number): void;
-  /** 落定：开头到现在封成一条记录，记号全部作废。真没变 = null。content = 这一步里它的内容变没变（只有看法变 = false）。 */
-  seal(): { readonly rec: R; readonly content: boolean } | null;
+  /** 落定：开头到现在封成一条记录，记号全部作废。真没变 = null。 */
+  seal(): { readonly rec: R } | null;
   /** 把记录和现在对调，交回反过来的那一条。对调两次 = 没动。 */
   swap(rec: R): R;
   /** 估这条记录占多少字节。 */
@@ -25,11 +26,11 @@ export interface WorkpieceComponent<R = unknown> {
   /** 这条记录不要了。 */
   dispose(rec: R): void;
   /** 变了什么。"step" = 这一步开头到现在（只在一步开着时问，不清账）；"publish" = 上一次发布到现在（问完清账）。
-   *  只报真不一样的：写了又写回原值的不算。什么都没变 = null。样子由组件自己定，核心只看 content。 */
-  changes(since: "step" | "publish"): ({ readonly content: boolean } & object) | null;
+   *  只报真不一样的：写了又写回原值的不算。什么都没变 = null。样子由组件自己定，核心不看。 */
+  changes(since: "step" | "publish"): object | null;
 }
 
-/** 门不让 = 这个。什么都没动。 */
+/** 装在口上的函数（writeHook、turnHook）用它说「不让」：什么都没动。核心自己不抛它。 */
 export class RefusedError extends Error {
   readonly reason: string;
   constructor(what: string, reason: string) { super(`refused: ${what}: ${reason}`); this.name = "RefusedError"; this.reason = reason; }
@@ -85,13 +86,12 @@ export class WritePass {
   constructor(key: symbol) { if (key !== PASS_KEY) throw new Error("WritePass: only a Step makes one"); }
 }
 
-export interface Entry { readonly id: number; readonly meta: unknown; readonly content: boolean }
+/** 历史里的一条。meta = 落定时交的；note = 落定时补写的口交回的（没装 = undefined）。两样核心都不看。 */
+export interface Entry { readonly id: number; readonly meta: unknown; readonly note: unknown }
 export interface Changes {
   readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";   // frame = flush；step = changed()
-  /** 这一份里有没有内容变了。 */
-  readonly content: boolean;
   /** 组件的名字 → 那个组件报的（没变的组件不在里面）。 */
-  readonly reports: ReadonlyMap<string, { readonly content: boolean } & object>;
+  readonly reports: ReadonlyMap<string, object>;
 }
 
 const DEFAULT_QUOTA = 128 * 1024 * 1024;
@@ -100,18 +100,24 @@ interface Rec { readonly c: WorkpieceComponent; rec: unknown; bytes: number }
 interface Item { readonly pub: Entry; recs: Rec[]; bytes: number }
 
 export class Workpiece {
-  /** 装门的口（修改锁以后装在这里）。只问内容：内容的写、撤销重做一条动过内容的历史。返回原因 = 不让，抛 RefusedError，什么都没动。看法不问。 */
-  gate: ((what: string) => string | null) | null = null;
+  /** 写之前的口。组件每一次写之前叫 beforeWrite；通行证查过之后、任何东西动之前，核心把三样原样交给它：
+   *  组件的名字；组件交来的 where（一个值，样子由组件自己定，核心不看、不留）；what（给人看的一句）。
+   *  它抛 = 这一下不写，什么都没动，它抛的原样抛出去。没装 = 不叫。 */
+  writeHook: ((name: string, where: unknown, what: string) => void) | null = null;
+  /** 撤销、重做之前的口。不管谁叫的 undo / redo：对调任何组件之前叫它，交方向和那一条。
+   *  它抛 = 不撤不做，游标没动，没有组件对调过，它抛的原样抛出去。没装 = 不叫。 */
+  turnHook: ((dir: "undo" | "redo", entry: Entry) => void) | null = null;
   /** 落定之前的门（规矩以后装在这里；大刀第三刀第 1 节）。Step.commit 在封任何组件之前叫它，交「这一步开头到现在变了什么」。
    *  它抛 = 不让落定：这一步照旧开着，什么都没动（记号也在），它抛的原样抛出去。
    *  这一步什么都没变（清单是空的）= 不叫。没装（null）= 不问，也不为它算清单。取消、撤销、重做不问它。
-   *  和 gate 是两道门：gate 在写的那一下问（只问内容），它在落定的那一下问（内容、看法都交给它，它自己看 changes.content）。 */
+   *  和 writeHook 不一样：那个在写的那一下叫，它在落定的那一下叫。 */
   commitGate: ((changes: Changes) => void) | null = null;
   /** 落定时补写的口（大刀第四刀第 3 节；三维的工件用它换戳）。Step.commit 在落定之前的门让了之后、封任何组件之前叫它，
    *  交这一步的通行证和「这一步开头到现在变了什么」（和交给门的是同一份）。它经通行证写的东西算这一步的。
    *  这一步什么都没变 = 不叫。没装 = 不叫。取消、撤销、重做不叫。
-   *  它抛 = 原样抛出去，这一步照旧开着（它已经写了的留在这一步里，由调的人取消）。只写，不拦：拦是 commitGate 的事。 */
-  beforeSeal: ((pass: WritePass, changes: Changes) => void) | null = null;
+   *  它抛 = 原样抛出去，这一步照旧开着（它已经写了的留在这一步里，由调的人取消）。只写，不拦：拦是 commitGate 的事。
+   *  它交回的值原样记在这一步落成的那一条上（Entry.note），核心不看。 */
+  beforeSeal: ((pass: WritePass, changes: Changes) => unknown) | null = null;
   readonly history: History;
   private readonly _attached: WorkpieceComponent[] = [];
   private readonly _byName = new Map<string, WorkpieceComponent>();
@@ -137,17 +143,18 @@ export class Workpiece {
 
   /** 组件叫：我在历史里的记录不能再用了（状态不可信）。整条历史作废。c 要挂在这份工件上，不然抛。
    *  什么时候叫都行：一步开着照旧开着（落定之后是历史里唯一的一条）；在撤销重做的 swap 里叫 = 这一次 swap 算失败（见 FlipError.voided）。
-   *  作废不发布、门不问；onVoided 的人有抛的 = 别人照样叫到，最后抛 AggregateError。 */
+   *  作废不发布、不叫口；onVoided 的人有抛的 = 别人照样叫到，最后抛 AggregateError。 */
   voidHistory(c: WorkpieceComponent, why: string): void {
     if (!c || this._byName.get(c.name) !== c) throw new Error(`voidHistory: ${c?.name} is not attached to this workpiece`);
     this.history._void(c.name, String(why));
   }
 
-  /** 组件写之前叫：通行证对不对；content 的话问门。 */
-  beforeWrite(c: WorkpieceComponent, pass: WritePass, content: boolean, what: string): void {
+  /** 组件写之前叫：挂没挂、通行证对不对，然后叫写之前的口（where 原样交过去）。 */
+  beforeWrite(c: WorkpieceComponent, pass: WritePass, where: unknown, what: string): void {
     if (this._byName.get(c.name) !== c) throw new Error(`${what}: ${c.name} is not attached to this workpiece`);
     if (!this._open || this._open.pass !== pass) throw new Error(`${what}: ${this._open ? "this pass is not the open step's" : "no step is open"}`);
-    if (content && this.gate) { const why = this.gate(what); if (why !== null) throw new RefusedError(what, why); }
+    const h = this.writeHook;
+    if (h) h(c.name, where, what);
   }
 
   /** 开一步。已经有一步开着 = 抛。 */
@@ -178,19 +185,18 @@ export class Workpiece {
   }
   /** @internal */
   _collect(why: Changes["why"], since: "step" | "publish"): Changes {
-    const by = new Map<string, { readonly content: boolean } & object>();
-    let content = false;
+    const by = new Map<string, object>();
     for (const c of this._attached) {
       const x = c.changes(since);
-      if (x) { by.set(c.name, x); if (x.content) content = true; }
+      if (x) by.set(c.name, x);
     }
-    return Object.freeze({ why, content, reports: by });
+    return Object.freeze({ why, reports: by });
   }
 }
 
 const STEP_KEY = Symbol("step");
 /** 取消那一份发布不出来时（组件的 changes 抛了）交给 CommitError 的空清单。 */
-const EMPTY_CANCEL: Changes = Object.freeze({ why: "cancel", content: false, reports: new Map() });
+const EMPTY_CANCEL: Changes = Object.freeze({ why: "cancel", reports: new Map() });
 
 export class Step {
   readonly pass: WritePass = new WritePass(PASS_KEY);
@@ -232,23 +238,24 @@ export class Step {
     this._live("commit");
     // 落定之前的门：它抛 = 这一步照旧开着、什么都没动；然后落定时补写的口（门和口装了任何一个，清单只算一次）
     const cg = this._wp.commitGate, bs = this._wp.beforeSeal;
+    let note: unknown = undefined;
     if (cg || bs) {
       const ch = this._wp._collect("step", "step");
       if (ch.reports.size) {
         if (cg) { cg(ch); this._stillOpen("commitGate"); }
-        if (bs) { bs(this.pass, ch); this._stillOpen("beforeSeal"); }
+        if (bs) { note = bs(this.pass, ch); this._stillOpen("beforeSeal"); }
       }
     }
     const cs = this._wp._members();
     const recs: Rec[] = [];
-    let content = false, bytes = 0, sealed = 0;
+    let bytes = 0, sealed = 0;
     let fail: { who: string; cause: unknown } | null = null;
     // 要么全做完，要么整步取消：先把每个组件封好、量好，都成了才进历史
     for (; sealed < cs.length; sealed++) {
       const c = cs[sealed];
       let s: ReturnType<WorkpieceComponent["seal"]>;
       try { s = c.seal(); } catch (e) { fail = { who: c.name, cause: e }; break; }
-      if (s) { recs.push({ c, rec: s.rec, bytes: 0 }); if (s.content) content = true; }
+      if (s) recs.push({ c, rec: s.rec, bytes: 0 });
     }
     if (!fail) for (const r of recs) {
       let b: number;
@@ -282,7 +289,7 @@ export class Step {
       try { ch = this._wp._publish("cancel"); } catch (e) { if (e instanceof ListenerError) { ch = e.changes; le.push(...e.errors); } else sup.push(e); }
       throw new CommitError(fail.who, fail.cause, ch, le, sup, stuck !== null);
     }
-    if (recs.length) this._wp.history._push(meta, content, recs, bytes);
+    if (recs.length) this._wp.history._push(meta, note, recs, bytes);
     return this._wp._publish("commit");
   }
   /** 取消：回到开头、发布、关掉。 */
@@ -350,10 +357,10 @@ export class History {
   }
 
   /** @internal 新的一条落定：游标上面等着重做的丢掉，再按额度挤。 */
-  _push(meta: unknown, content: boolean, recs: Rec[], bytes: number): void {
+  _push(meta: unknown, note: unknown, recs: Rec[], bytes: number): void {
     this._entries = null;
     for (const it of this._items.splice(this._cursor)) this._drop(it);
-    const pub: Entry = Object.freeze({ id: this._nextId++, meta, content });
+    const pub: Entry = Object.freeze({ id: this._nextId++, meta, note });
     this._items.push({ pub, recs, bytes });
     this._usage += bytes;
     this._cursor = this._items.length;
@@ -430,7 +437,8 @@ export class History {
     if (this._wp.open) throw new Error(`${dir}: a step is open`);
     const it = dir === "undo" ? this._items[this._cursor - 1] : this._items[this._cursor];
     if (!it) return null;
-    if (it.pub.content && this._wp.gate) { const why = this._wp.gate(dir); if (why !== null) throw new RefusedError(dir, why); }
+    const h = this._wp.turnHook;
+    if (h) h(dir, it.pub);
     this._flip(it, dir);
     this._cursor += dir === "undo" ? -1 : 1;
     this._evict(it);

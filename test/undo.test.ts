@@ -16,7 +16,7 @@ describe("lib/undo 合同测试：JSON（整份换）", () => {
     const r = walk([jsonSubject("j")], seed, 600);
     assert((r.moves.commit ?? 0) > 20 && (r.moves.undo ?? 0) > 10 && (r.moves.rewind ?? 0) > 10, JSON.stringify(r.moves));
   });
-  it("看法的组件：变了照报，content 是 false；历史那一条的 content 也是 false", () => { walk([jsonSubject("v", { view: true })], 11, 600); });
+  it("再一个种子（第八刀起核心不分看法、内容；原来这里是「看法的组件」）", () => { walk([jsonSubject("v")], 11, 600); });
   it("带一个会抛的组件（数得出活着的记录）：对调到一半出错全部回去；丢掉的历史每条都 dispose", () => {
     let flips = 0;
     for (const seed of [21, 22, 23, 24]) flips += walk([jsonSubject("j"), counterSubject("n")], seed, 800).flipErrors;
@@ -30,26 +30,26 @@ describe("lib/undo 合同测试：JSON（整份换）", () => {
 });
 
 describe("lib/undo 核心：门、通行证、挂组件", () => {
-  it("门只问内容：不让 = RefusedError、什么都没动；看法的写照做；撤销一条动过内容的也问", () => {
-    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v", { view: true });
+  it("写之前的口（第八刀第 1 节）：抛 = RefusedError 原样出去、什么都没动、这一步接着能写别的；撤销之前的口抛 = 游标不动", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v");
     let s = wp.begin(); j.put(s.pass, [], ["a"], [1]); s.commit();
     const asked: string[] = [];
-    wp.gate = (what) => { asked.push(what); return "锁着"; };
+    wp.writeHook = (name, _where, what) => { asked.push(name); if (name === "j") throw new U.RefusedError(what, "锁着"); };
     s = wp.begin();
     const e = throws(() => j.put(s.pass, [], ["a"], [2]));
     assert(e instanceof U.RefusedError && (e as U.RefusedError).reason === "锁着", String(e));
     eq(j.get("a"), 1, "没动");
     v.put(s.pass, [], ["cam"], [[1, 2, 3]]);
-    const c = s.commit();
-    eq(c.content, false); eq(wp.history.entries().at(-1)!.content, false, "只有看法的一条");
-    eq(wp.history.undo()!.entry.content, false, "只有看法的那条撤得动、不问门");
-    wp.history.redo();
-    wp.history.undo(); // 看法那条
-    const n = asked.length;
+    s.commit();
+    eq(asked.join(","), "j,v");
+    const first = wp.history.entries()[0].id, turned: string[] = [];
+    wp.turnHook = (dir, entry) => { turned.push(dir); if (entry.id === first) throw new U.RefusedError(dir, "锁着"); };
+    eq(wp.history.undo() !== null, true, "v 那条撤得动"); eq(v.get("cam"), undefined);
+    const n = turned.length;
     throws(() => wp.history.undo(), /refused: undo: 锁着/);
-    eq(asked.length, n + 1, "问了一次"); eq(j.get("a"), 1); eq(wp.history.position, 1, "游标不动");
-    wp.gate = null;
-    eq(wp.history.undo()!.entry.content, true); eq(j.get("a"), undefined);
+    eq(turned.length, n + 1, "问了一次"); eq(j.get("a"), 1); eq(wp.history.position, 1, "游标不动");
+    wp.turnHook = null; wp.writeHook = null;
+    eq(wp.history.undo()!.entry.id, first); eq(j.get("a"), undefined);
   });
   it("通行证：没有一步、旧的一步、别的工件的一步 = 抛，什么都没动", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), other = new U.Workpiece();
@@ -106,7 +106,7 @@ describe("lib/undo 核心：门、通行证、挂组件", () => {
 
 describe("lib/undo 第三刀：落定之前的门（定点 1）", () => {
   it("它抛 = 这一步照旧开着、样子没变、记号还在、历史没变，抛的是它抛的那个；不抛 = 照常落定，交给它的是这一步开头到现在变了什么", () => {
-    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v", { view: true });
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v");
     let s = wp.begin(); j.put(s.pass, [], ["a"], [1]); s.commit();
     const seen: U.Changes[] = [], mine = new Error("规矩不让");
     let refuse = true;
@@ -117,22 +117,22 @@ describe("lib/undo 第三刀：落定之前的门（定点 1）", () => {
     eq(s.state, "open"); assert(wp.open === s, "这一步照旧开着"); eq(s.marks, 1, "记号还在");
     eq(j.get("a"), 2); eq(j.get("b"), 3); eq(v.get("cam"), 1, "样子没变");
     eq(wp.history.entries().length, 1, "历史没变"); eq(wp.history.position, 1);
-    eq(seen.length, 1); eq(seen[0].why, "step"); eq(seen[0].content, true); eq([...seen[0].reports.keys()].sort().join(","), "j,v", "内容、看法都交给它");
+    eq(seen.length, 1); eq(seen[0].why, "step"); eq([...seen[0].reports.keys()].sort().join(","), "j,v", "两个组件都交给它");
     s.rewindTo(1); eq(j.get("b"), undefined, "记号回得去");
     refuse = false;
     const c = s.commit();
     eq(c.why, "commit"); eq(wp.history.entries().length, 2); eq(j.get("a"), 2); eq(seen.length, 2);
     eq(JSON.stringify((seen[1].reports.get("j") as U.JsonChanges).changed.map((x) => x.key)), `["a"]`, "交的是这一步开头到现在（b 写了又回到记号拿掉 = 没变）");
   });
-  it("这一步什么都没变（写了又写回原值）= 不叫它；只有看法变了 = 叫它、content 是 false", () => {
-    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v", { view: true });
+  it("这一步什么都没变（写了又写回原值）= 不叫它；只有一个组件变了 = 叫它", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v");
     const seen: U.Changes[] = [];
     wp.commitGate = (c) => { seen.push(c); };
     let s = wp.begin(); s.commit(); eq(seen.length, 0, "空的一步不叫");
     s = wp.begin(); j.put(s.pass, [], ["a"], [1]); j.delete(s.pass, [], ["a"]); s.commit();
     eq(seen.length, 0, "写回原值 = 没变 = 不叫"); eq(wp.history.entries().length, 0);
     s = wp.begin(); v.put(s.pass, [], ["cam"], [5]); s.commit();
-    eq(seen.length, 1); eq(seen[0].content, false, "看法也交给它，它自己看 content");
+    eq(seen.length, 1); eq([...seen[0].reports.keys()].join(","), "v", "交给它的只有变了的那个");
   });
   it("取消、撤销、重做不叫它；没装 = 不问", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
@@ -476,24 +476,42 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
     s.rewindTo(0); s.cancel();
     eq(t.column("x")[1], 2, "取消之后死行里的原值都回来了（洞被填过又退回）");
   });
-  it("看法的列只动了它 = 内容没变；加删内容的列、加删行、整张进出 = 内容变了", () => {
+  it("写之前的口（第八刀第 2 节）：表的九种写都叫到，交的是 { table, column }（不对着某一列 = null；同一列的写交同一个对象）；它抛 = 值、账、记号都没动", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
-    a.loadTable("t", 2, [{ spec: { name: "sel", type: "bool", view: true }, data: [0, 0] }, { spec: { name: "x", type: "f64" }, data: [0, 0] }]);
+    a.loadTable("t", 2, [{ spec: { name: "sel", type: "bool", optional: true }, data: [0, 0], has: [1, 1] }, { spec: { name: "x", type: "f64" }, data: [0, 0] }]);
     const t = a.table("t")!;
-    const run = (f: (s: U.Step) => void) => { const s = wp.begin(); f(s); return s.commit().content; };
-    eq(run((s) => t.set(s.pass, "sel", [0], [1])), false, "只动了看法的列");
-    eq(wp.history.entries().at(-1)!.content, false);
-    eq(run((s) => t.addColumn(s.pass, { name: "hl", type: "u8", view: true })), false, "加一列看法");
-    eq(run((s) => t.set(s.pass, "x", [1], [2])), true);
-    eq(run((s) => t.addColumn(s.pass, { name: "y", type: "i32" })), true, "加一列内容");
-    eq(run((s) => { t.addRows(s.pass, 1); }), true);
-    eq(run((s) => a.addTable(s.pass, "u", 0, [])), true, "整张进来");
-    wp.gate = () => "锁着";
-    const s = wp.begin();
-    t.set(s.pass, "sel", [1], [1]);
+    const seen: { name: string; where: U.ArraysWriteSite; what: string }[] = [];
+    let refuse: ((w: U.ArraysWriteSite) => boolean) | null = null;
+    wp.writeHook = (name, where, what) => {
+      const w = where as U.ArraysWriteSite; seen.push({ name, where: w, what });
+      if (refuse?.(w)) throw new U.RefusedError(what, "锁着");
+    };
+    const key = (w: U.ArraysWriteSite) => `${w.table}.${String(w.column)}`;
+    let s = wp.begin();
+    t.set(s.pass, "x", [0], [1]); t.set(s.pass, "x", [1], [2]);
+    t.setHas(s.pass, "sel", [0], false); t.touch(s.pass, "x", [0]).data[0] = 3;
+    t.addColumn(s.pass, { name: "y", type: "i32" }); t.removeColumn(s.pass, "y");
+    t.addRows(s.pass, 1); t.removeRows(s.pass, [2]);
+    a.addTable(s.pass, "u", 0, []); a.removeTable(s.pass, "u");
+    eq(seen.map((x) => key(x.where)).join(" "), "t.x t.x t.sel t.x t.y t.y t.null t.null u.null u.null", "十下（set 两下）九种都叫到");
+    assert(seen.every((x) => x.name === "a" && Object.isFrozen(x.where)), "组件的名字对、地址冻住");
+    assert(seen[0].where === seen[1].where && seen[1].where === seen[3].where, "同一列的写交同一个对象");
+    s.commit();
+    // 它抛：值、账、记号都没动；这一步接着能写别的
+    s = wp.begin(); t.set(s.pass, "sel", [1], [1]); eq(s.mark(), 1);
+    refuse = (w) => w.column === "x" || w.column === null;
+    const before = JSON.stringify([Array.from(t.column("x")), Array.from(t.column("sel")), t.end, [...a.names()]]), ch = JSON.stringify([...s.changed().reports.keys()]);
     throws(() => t.set(s.pass, "x", [0], [9]), /refused/);
+    throws(() => t.touch(s.pass, "x", [0]), /refused/);
     throws(() => t.addRows(s.pass, 1), /refused/);
-    eq(t.column("x")[0], 0); s.commit();
+    throws(() => t.removeRows(s.pass, [0]), /refused/);
+    throws(() => a.addTable(s.pass, "v", 1, []), /refused/);
+    throws(() => a.removeTable(s.pass, "t"), /refused/);
+    eq(JSON.stringify([Array.from(t.column("x")), Array.from(t.column("sel")), t.end, [...a.names()]]), before, "值没动");
+    eq(JSON.stringify([...s.changed().reports.keys()]), ch, "账没动"); eq(s.marks, 1, "记号没动");
+    t.setHas(s.pass, "sel", [1], true); refuse = null; wp.writeHook = null;
+    s.rewindTo(1); eq(Array.from(t.column("sel"))[1], 1, "回到记号照常");
+    s.commit();
   });
   it("进门查数：f64 有限、i32 / u8 范围、bool 是 0 或 1、宽度上限；抛 = 什么都没动", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
@@ -597,9 +615,10 @@ describe("lib/undo 第二刀：画的定点（摊开着的那一半）", () => {
     s = wp.begin(); throws(() => folded.begin(s.pass, "folded"), /begin while folded/); s.cancel();
     eq(JSON.stringify(printOf(p)), before); eq(wp.history.entries().length, 0);
   });
-  it("门：门不让时 begin 抛 RefusedError、令牌没开；view: true 照过；声明了 view 却改了图层 = 抛，画没变", () => {
+  it("写之前的口：画面的令牌报 \"picture\"、view: true 的报 \"selection\"（第八刀第 2 节）；口不让时 begin 抛 RefusedError、令牌没开；声明了 view 却改了图层 = 抛，画没变", () => {
     const { wp, p, k } = setup();
-    wp.gate = () => "锁着";
+    const areas: string[] = [];
+    wp.writeHook = (_name, where, what) => { const w = where as U.BlobsWriteSite; areas.push(String(w.area)); if (w.area === "picture") throw new U.RefusedError(what, "锁着"); };
     const s = wp.begin();
     throws(() => p.begin(s.pass, "pixels"), /锁着/);
     eq(k.tokenOpen, false);
@@ -608,7 +627,8 @@ describe("lib/undo 第二刀：画的定点（摊开着的那一半）", () => {
     const t2 = p.begin(s.pass, "sneaky layer", { view: true }); k.layerTree!.addLayer();
     throws(() => t2.commit(), /view-only token/);
     eq(JSON.stringify(printOf(p)), before);
-    s.cancel();
+    eq(areas.join(","), "picture,selection,selection", "报的块");
+    wp.writeHook = null; s.cancel();
   });
   it("笔没抬：令牌开着时立记号抛、什么都没动；令牌开着时落定 = 那一笔进了这一条历史；令牌开着时取消 = 不留痕", () => {
     const { wp, p, k } = setup();
@@ -656,7 +676,7 @@ describe("lib/undo 第二刀：画的定点（摊开着的那一半）", () => {
     const now = JSON.stringify(printOf(p));
     s.rewindTo(k1); eq(JSON.stringify(printOf(p)), now, "之前的改动回不去了");
     const c = s.commit();
-    assert((c.reports.get("bl") as U.BlobsChanges | undefined)?.content === true, "这一步照「内容变了」报");
+    assert((c.reports.get("bl") as U.BlobsChanges | undefined)?.changed[0]?.inside?.areas.includes("picture") === true, "这一步照「画面变了」报");
   });
   it("只碰了选区的步 = 看法；撤销又重做回来 = 同一步 = 没变", () => {
     const { wp, p, k } = setup();
@@ -664,7 +684,7 @@ describe("lib/undo 第二刀：画的定点（摊开着的那一半）", () => {
     const t = p.begin(s.pass, "select", { view: true }); k.selection.set(null); t.commit();
     eq(s.commit().reports.get("bl"), undefined, "选区本来就空：内核没封步");
     s = wp.begin(); paint(p, s.pass); const c = s.commit();
-    eq((c.reports.get("bl") as U.BlobsChanges).content, true);
+    eq((c.reports.get("bl") as U.BlobsChanges).changed[0].inside!.areas.join(","), "picture,selection");
     const pub: U.Changes[] = []; wp.onChanges((x) => pub.push(x));
     wp.history.undo(); wp.history.redo();
     eq(pub.length, 2); eq(pub[1].reports.get("bl") !== undefined, true, "重做时报（撤销已经发布过一次）");

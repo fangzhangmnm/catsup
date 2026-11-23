@@ -4,13 +4,13 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 
 const throwsLike = (f: () => unknown, re: RegExp, what: string): unknown => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}：${e === null ? "没抛" : String(e)}`); return e; };
-/** 一份：表 t 四行；p = f64 宽 2（内容），o = f64 optional（第 1 行没有），v = f64 看法，i = i32。 */
+/** 一份：表 t 四行；p = f64 宽 2，o = f64 optional（第 1 行没有），v = f64（第八刀起列不再分看法、内容），i = i32。 */
 function fresh(opts: { devChecks?: boolean } = {}) {
   const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", opts);
   a.loadTable("t", 4, [
     { spec: { name: "p", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3] },
     { spec: { name: "o", type: "f64", optional: true }, data: [5, 0, 7, 8], has: [1, 0, 1, 1] },
-    { spec: { name: "v", type: "f64", view: true }, data: [0, 0, 0, 0] },
+    { spec: { name: "v", type: "f64" }, data: [0, 0, 0, 0] },
     { spec: { name: "i", type: "i32" }, data: [1, 2, 3, 4] },
   ]);
   const t = a.table("t")!;
@@ -93,15 +93,15 @@ describe("第四刀第 1 节：成批直接改（touch）", () => {
     s.cancel(); other.cancel();
     throwsLike(() => t.touch(s.pass, "p", [0]), /no step is open/, "没有一步开着");
   });
-  it("门：内容的列问门，看法的列不问", () => {
+  it("写之前的口：交的是这张表、这一列（第八刀第 2 节）；它抛 = 拒，别的列照写", () => {
     const { wp, t } = fresh(), asked: string[] = [];
-    wp.gate = (w) => { asked.push(w); return "locked"; };
+    wp.writeHook = (name, where, what) => { const w = where as U.ArraysWriteSite; asked.push(`${name}:${w.table}.${String(w.column)}`); if (w.column === "p") throw new U.RefusedError(what, "locked"); };
     const s = wp.begin();
-    throwsLike(() => t.touch(s.pass, "p", [0]), /refused/, "内容的列被门拒");
+    throwsLike(() => t.touch(s.pass, "p", [0]), /refused/, "p 被口拒");
     const v = t.touch(s.pass, "v", [0]); v.data[0] = 3;
-    eq(asked.length, 1, "看法的列没问门");
+    eq(asked.join(" | "), "a:t.p | a:t.v", "两下都问了，交的是表和列");
     const c = s.commit();
-    eq(c.content, false, "只动了看法");
+    eq(rowsOf(c).join(","), "0", "只有 v 那一格变了");
   });
   it("不是有限的数 = 落定失败（CommitError，整步取消），样子回到这一步之前；发布一帧时不查", () => {
     const { wp, t, look } = fresh(), before = look();

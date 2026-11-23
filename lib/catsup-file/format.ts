@@ -5,7 +5,7 @@
 // JSON：两格缩进；一个值连着它前面的缩进、键、后面的逗号，放得进 160 个 UTF-16 码元就写成一行（对象 `{ "k": v }`、数组 `[a, b]`，
 //   空的是 `{}`、`[]`），放不下就一项一行；数用 JS 的最短写法；没有结尾换行。
 // 几何：数组的名字 <种类>.<列名>；<种类>.<列名>.has（BOOL、一维、和那一列一样长）是那一列的「有没有」。一维 = 没有 width；二维 [n, w] = width: w（w 是 1 也照写）。
-//   写：只写活着的行、重新编号；只写内容的列；说明原样进文件头；和某一列同名的那条说明解成对象、index_of 是串 = 这一列是那种图元的行号，照新编号改。
+//   写：只写活着的行、重新编号；不写 skip 里的列（文件库照 aw.unstamped 给；大刀第八刀，edited 2026-11-23 by Claude Opus 5.5）；说明原样进文件头；和某一列同名的那条说明解成对象、index_of 是串 = 这一列是那种图元的行号，照新编号改。
 import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { ColumnInit, ColumnSpec, Json } from "../undo/index.ts";
 import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../binary-layout/index.ts";
@@ -159,8 +159,9 @@ export class CannotWriteError extends Error { constructor(m: string) { super(m);
 /** 这样东西要不要写 geometry.safetensors：有至少一张表、或者有说明。 */
 export function hasGeometry(r: AssetReader, guid: Guid): boolean { return r.kinds(guid).length > 0 || r.geometryNotes(guid) !== undefined; }
 
-/** 内存里一样东西的几何 → 字节。写不出来 = 抛 CannotWriteError（点名哪样东西、哪一列、哪一行）。 */
-export function writeGeometry(r: AssetReader, guid: Guid): Uint8Array {
+/** 内存里一样东西的几何 → 字节。skip = 不写进文件的列（"<种类>.<列名>"；文件库照这样东西的类型在 aw.unstamped 里的 columns 给）。
+ *  写不出来 = 抛 CannotWriteError（点名哪样东西、哪一列、哪一行）。 */
+export function writeGeometry(r: AssetReader, guid: Guid, skip: readonly string[] = []): Uint8Array {
   const notes = r.geometryNotes(guid);
   const kinds = r.kinds(guid);
   const live = new Map<string, number[]>(), renum = new Map<string, Int32Array>();
@@ -173,8 +174,8 @@ export function writeGeometry(r: AssetReader, guid: Guid): Uint8Array {
   for (const k of kinds) {
     const t = r.table(guid, k)!, keep = live.get(k)!;
     for (const spec of t.columns()) {
-      if (spec.view) continue;
       const full = `${k}.${spec.name}`, w = spec.width ?? 1, n = keep.length;
+      if (skip.includes(full)) continue;
       const ix = indexOf(notes, full);
       if (typeof ix === "string") throw new CannotWriteError(`${guid}: ${ix}`);
       let map: Int32Array | undefined;
