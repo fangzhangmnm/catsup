@@ -4,13 +4,16 @@
 //   ① 样子（不算戳）= 另起一份，把游标之前的每一条照 calls 重放（直接写的照走的人记下的每一下再写一遍），再把开着的手势跑一遍；
 //   ② 依赖图 = 从头数的；
 //   ③ 戳 = 笨影子照定义算的：每落定一条，拿这一步开头和落定之后每样东西的「内容」比（JSON 不算戳、表按对象身份 + 活着的行 + 内容的列、
-//      blob 按对象身份；看法和看法的列不算），变了的、还在的 = 这一步铸的那一对，别的不动；撤销重做 = 回到那个位置记下的那一份。
+//      blob 按对象身份；清单里的列和路不算），变了的、还在的 = 这一步铸的那一对，别的不动；撤销重做 = 回到那个位置记下的那一份。
+//   第八刀第 6 节第 12 条：门随机关上、打开（只在没有手势开着时；一步当中关门见 asset-unstamped 的定点和施工记录）；
+//      关着时样子（不算清单里的）不变、新出来的那条 note = false；
+//      每隔几步 rebuildRefs()，交回 undefined、依赖图照样对上。
 //      加东西一律用没用过的 GUID：同一步里删了又加回同一个 GUID 不在这里走（那时 JSON 的戳变成了 null，定点 2 单独钉）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import type { AssetReader, AssetWriter, Rule } from "../lib/asset-workpiece/index.ts";
 import { STORES } from "../lib/asset-workpiece/index.ts";
-import { Tagged, gid, recount, refsLook, seeded, unstampedCol } from "./asset-workpiece-kit.ts";
+import { Tagged, UNSTAMPED, gid, recount, refsLook, seeded, unstampedCol } from "./asset-workpiece-kit.ts";
 
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -21,16 +24,27 @@ const NEG: Rule = {
     return keys.flatMap((g) => { const d = v.doc(g); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: g, detail: "negative" }] : []; });
   },
 };
-const make = () => seeded({ rules: [NEG] });
+/** 多放一样：7 = geo 带一个按 id 的清单 parts（每项 look 在清单里、at 不在）。 */
+const make = () => { const k = seeded({ rules: [NEG] }); k.aw.load.asset(gid(7), { _type: "geo", _etag: "e0", _timestamp: "t0", parts: [{ id: 1, look: 0, at: 0 }, { id: 2, look: 0, at: 0 }] }); return k; };
+/** 照夹具的清单（UNSTAMPED）把一样东西的 JSON 里清单的路拿掉：look、parts[by id].look 这两种形状。 */
+function stripListed(type: string, doc: Record<string, unknown>): void {
+  for (const path of UNSTAMPED[type]?.paths ?? []) {
+    if (path.length === 1 && typeof path[0] === "string") delete doc[path[0]];
+    else if (path.length === 3 && typeof path[0] === "string" && typeof path[1] === "object" && typeof path[2] === "string") {
+      const L = doc[path[0]], by = path[1].by, k = path[2];
+      if (Array.isArray(L)) doc[path[0]] = L.map((it) => { if (!it || typeof it !== "object" || Array.isArray(it) || !(by in it)) return it; const c = { ...it }; delete (c as Record<string, unknown>)[k]; return c; });
+    } else throw new Error(`stripListed: a path shape this walk does not know: ${JSON.stringify(path)}`);
+  }
+}
 
 /** 直接写的一下（走的人记下，另一份照着再写一遍）。at = 写的时候 marks 是几。 */
-type DWrite = { readonly op: "setProp" | "touch" | "setView" | "setBlob"; readonly a: Record<string, U.Json>; readonly at: number };
+type DWrite = { readonly op: "setProp" | "touch" | "setLook" | "setBlob"; readonly a: Record<string, U.Json>; readonly at: number };
 function applyDirect(w: AssetWriter, pass: U.WritePass, d: DWrite): void {
   const a = d.a as Record<string, never>;
   switch (d.op) {
     case "setProp": w.put(pass, a.guid, [], [a.name], [a.value]); break;
-    case "touch": { const v = w.table(a.guid, "pt")!.touch(pass, "p", a.rows); for (const r of v.rows) for (let j = 0; j < v.width; j++) v.data[r * v.width + j] += a.add as number; break; }
-    case "setView": w.setView(pass, a.key, a.value); break;
+    case "touch": { const v = w.table(a.guid, "pt")!.touch(pass, (a.column as string | undefined) ?? "p", a.rows); for (const r of v.rows) for (let j = 0; j < v.width; j++) v.data[r * v.width + j] += a.add as number; break; }
+    case "setLook": if (a.part !== undefined) w.put(pass, a.guid, ["parts"], [a.part], [a.value], { by: "id", sub: [a.sub] }); else w.put(pass, a.guid, [], ["look"], [a.value]); break;
     case "setBlob": w.setBlob(pass, a.guid, new Tagged(a.tag)); break;
   }
 }
@@ -42,6 +56,7 @@ function contentOf(r: AssetReader, ids: WeakMap<object, number>, next: { n: numb
   for (const g of r.guids()) {
     const d = r.doc(g)!, doc: Record<string, unknown> = {};
     for (const k of Object.keys(d)) if (k !== "_etag" && k !== "_timestamp") doc[k] = d[k];
+    stripListed(String(d._type), doc);
     const tables = r.kinds(g).map((k) => {
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
@@ -71,8 +86,10 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
   const someGuid = () => (r() < 0.85 && live().length ? pick(live()) : gid(90 + Math.floor(r() * 5)));   // 偶尔是没有的
   const tint = () => Math.floor(r() * 7) - 1;   // −1 会被规矩拒
   const val = (): U.Json => { const q = r(); return q < 0.3 ? { ref: someGuid() } : q < 0.5 ? [tint(), { ref: someGuid() }] : q < 0.7 ? { deep: { ref: someGuid() }, n: tint() } : tint(); };
+  const lookArgs = (): Record<string, U.Json> => r() < 0.4 ? { guid: pick([gid(7), gid(7), someGuid()]), part: pick([1, 2, 2, 3]), sub: pick(["look", "look", "at"]), value: tint() }
+    : { guid: someGuid(), ...(r() < 0.2 ? { del: true } : { value: val() }) };
   const randCall = (): U.Call => {
-    const k = pick(["add", "add", "remove", "setProp", "setProp", "setIn", "addGeo", "removeGeo", "addRows", "touch", "churnRows", "setBlob", "setView", "copy", "repoint", "halfThrow"]);
+    const k = pick(["add", "add", "remove", "setProp", "setProp", "setIn", "addGeo", "removeGeo", "addRows", "touch", "churnRows", "setBlob", "setLook", "setLook", "copy", "repoint", "halfThrow"]);
     switch (k) {
       case "add": return { name: k, args: { guid: gid(++fresh), type: pick(["geo", "pic", "plain"]), props: { tint: tint(), r: val() } } };
       case "remove": return { name: k, args: { guid: someGuid() } };
@@ -89,34 +106,38 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
       case "touch": return { name: k, args: { guid: someGuid(), kind: "pt", column: pick(["p", "p", "sel"]), rows: [Math.floor(r() * 3)], add: tint() } };
       case "churnRows": return { name: k, args: { guid: someGuid(), kind: pick(["pt", "ed"]), add: 1 + Math.floor(r() * 2), ...(r() < 0.5 ? { remove: [Math.floor(r() * 3)] } : {}) } };
       case "setBlob": return { name: k, args: { guid: someGuid(), ...(r() < 0.8 ? { tag: Math.floor(r() * 9) } : {}) } };
-      case "setView": return { name: k, args: { key: pick(["camera", "sel", "panel"]), ...(r() < 0.2 ? { del: true } : { value: val() }) } };
+      case "setLook": return { name: k, args: lookArgs() };
       case "copy": return { name: k, args: { from: someGuid(), to: gid(++fresh) } };
       case "repoint": return { name: k, args: { map: [[someGuid(), someGuid()]], ...(r() < 0.3 ? { within: [someGuid()] } : {}) } };
       default: return { name: "halfThrow", args: { guid: someGuid(), name: "tint", value: tint() } };
     }
   };
   const randDirect = (at: number): DWrite => {
-    const k = pick(["setProp", "setProp", "touch", "setView", "setBlob"] as const);
+    const k = pick(["setProp", "setProp", "touch", "touch", "setLook", "setLook", "setBlob"] as const);
     switch (k) {
       case "setProp": return { op: k, a: { guid: someGuid(), name: pick(["tint", "r"]), value: r() < 0.5 ? tint() : val() }, at };
-      case "touch": return { op: k, a: { guid: someGuid(), rows: [Math.floor(r() * 3)], add: tint() }, at };
-      case "setView": return { op: k, a: { key: pick(["camera", "sel"]), value: val() }, at };
+      case "touch": return { op: k, a: { guid: someGuid(), column: pick(["p", "p", "sel", "hl"]), rows: [Math.floor(r() * 3)], add: tint() }, at };
+      case "setLook": { const l = lookArgs(); return { op: k, a: l.part !== undefined ? l : { guid: l.guid, value: l.value ?? null }, at }; }
       default: return { op: k, a: { guid: someGuid(), tag: Math.floor(r() * 9) }, at };
     }
   };
   const kinds: Record<string, number> = {};
-  let checks = 0, mints = 0;
+  let checks = 0, mints = 0, closed = false;
+  A.aw.gate = () => (closed ? "锁着" : null);
   for (let i = 0; i < steps; i++) {
     const o = g.open;
     if (cur && cur.x !== o) cur = null;
-    const act = !o ? pick(["do", "do", "do", "begin", "begin", "beginDirect", "reopen", "undo", "undo", "redo"])
+    const act = !o && r() < 0.12 ? "gate" : !o ? pick(["do", "do", "do", "begin", "begin", "beginDirect", "reopen", "undo", "undo", "redo"])
       : o.direct ? pick(["write", "write", "write", "mark", "backTo", "commit", "commit", "cancel"])
       : pick(["run", "run", "run", "preview", "mark", "backTo", "commit", "commit", "cancel"]);
     kinds[act] = (kinds[act] ?? 0) + 1;
+    if (closed) kinds["关着门"] = (kinds["关着门"] ?? 0) + 1;
     const ids0 = new Set(h.entries().map((e) => e.id)), minted0 = A.minted(), was = cur;
+    const before = closed && act !== "cancel" && act !== "backTo" ? show(contentOf(R, ids, next)) : null;   // 关着门：样子不许变（取消、回到记号是倒回去，不算写）
     let refused = false;
     try {
       switch (act) {
+        case "gate": closed = !closed; break;
         case "do": g.do(randCall()); break;
         case "begin": cur = { x: g.begin({ label: "随机" }), writes: [] }; break;
         case "beginDirect": cur = { x: g.begin({ label: "直接", direct: true }), writes: [] }; break;
@@ -134,12 +155,15 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
     } catch (e) {
       if (e instanceof U.CommandMisuseError) throw new Error(`seed ${seed} step ${i} ${act}: ${e.message}`);
       if (e instanceof Error && e.name === "RuleRefusedError") { refused = true; kinds["规矩拒了"] = (kinds["规矩拒了"] ?? 0) + 1; }
+      if (e instanceof U.RefusedError) { if (!closed) throw new Error(`seed ${seed} step ${i} ${act}: refused with the gate open: ${e.message}`); refused = true; kinds["门拒了"] = (kinds["门拒了"] ?? 0) + 1; }
     }
+    if (before !== null && show(contentOf(R, ids, next)) !== before) throw new Error(`seed ${seed} step ${i} (${act}): the gate is closed but something that counts changed`);
     // 新出来的那一条（至多一条）：直接写的记下它写了哪几下；影子算它该有的戳
     const fresh1 = h.entries().filter((e) => !ids0.has(e.id));
     if (fresh1.length > 1) throw new Error(`seed ${seed} step ${i} ${act}: ${fresh1.length} entries in one step`);
     if (fresh1.length) {
       const e = fresh1[0], m = U.gestureMeta(e);
+      if (closed) { eq(e.note, false, `seed ${seed} step ${i}：关着门落定的那一条 note = false`); kinds["关着门落定"] = (kinds["关着门落定"] ?? 0) + 1; }
       if (m?.direct) { if (!was || !was.x.direct) throw new Error(`seed ${seed} step ${i}: a direct entry from nowhere`); directOf.set(e.id, was.writes.slice()); }
       const at = h.position, es = h.entries();
       if (es[at - 1]?.id !== e.id) throw new Error(`seed ${seed} step ${i}: the new entry is not right below the cursor`);
@@ -170,7 +194,8 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
     }
     const [a, b] = [A.look(false), B.look(false)];
     if (a !== b) throw new Error(`seed ${seed} step ${i} (${act}): replaying differs\n  walked:   ${a}\n  replayed: ${b}`);
-    // ② 依赖图对从头数的
+    // ② 依赖图对从头数的（每隔几步先叫一次 rebuildRefs：没坏 = undefined，数出来照样对上）
+    if (i % 7 === 3) eq(A.aw.rebuildRefs(), undefined, `seed ${seed} step ${i}：rebuildRefs 没坏 = undefined`);
     const all = Array.from({ length: fresh + 1 }, (_, n) => gid(n));
     const rc = recount(R), rl = refsLook(R, all);
     if (rc.from !== rl.from || rc.to !== rl.to) throw new Error(`seed ${seed} step ${i} (${act}): refs differ\n  graph: ${JSON.stringify(rl)}\n  count: ${JSON.stringify(rc)}`);
@@ -196,7 +221,7 @@ describe("第四刀第 6 节：三维的工件随机走对笨办法（二十个�
     for (const [k, v] of Object.entries(w.kinds)) all[k] = (all[k] ?? 0) + v;
   });
   it(`${SEEDS.length} 个种子合起来每种动作都走到过、铸过戳`, () => {
-    for (const k of ["do", "begin", "beginDirect", "reopen", "undo", "redo", "run", "preview", "write", "mark", "backTo", "commit", "cancel", "规矩拒了"]) assert((all[k] ?? 0) > 0, `${k} 一次都没走到`);
+    for (const k of ["do", "begin", "beginDirect", "reopen", "undo", "redo", "run", "preview", "write", "mark", "backTo", "commit", "cancel", "规矩拒了", "gate", "关着门", "门拒了", "关着门落定"]) assert((all[k] ?? 0) > 0, `${k} 一次都没走到`);
     assert(mints > 100, `一共铸了 ${mints} 对`);
   });
 });

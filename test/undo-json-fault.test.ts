@@ -103,7 +103,7 @@ describe("第八刀第 5 节：onWrite 抛了，七条路都不因为它抛，�
 describe("第八刀第 5 节：asset 那一层的 rebuildRefs()（第 11 条）", () => {
   it("没坏时交回 undefined，引用关系逐样没变；一步开着也能叫", () => {
     const g = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-    const aw = new AssetWorkpiece({ sources: { mintEtag: () => "e", now: () => "t" }, types: { thing: { geometry: false, blob: false } }, commands: new U.CommandTable<AssetWriter>() });
+    const aw = new AssetWorkpiece({ sources: { mintEtag: () => "e", now: () => "t" }, types: ["thing"], commands: new U.CommandTable<AssetWriter>() });
     aw.load.asset(g(1), { _type: "thing", _etag: null, _timestamp: null, a: { ref: g(2) }, L: [{ ref: g(2) }, { ref: g(3) }, { deep: { ref: g(1) } }] });
     aw.load.asset(g(2), { _type: "thing", _etag: null, _timestamp: null, b: { ref: g(3) } });
     aw.load.asset(g(3), { _type: "thing", _etag: null, _timestamp: null });

@@ -30,7 +30,7 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
       if (ds.length) { const g = pick(ds), t = r.table(g, "k")!, live: number[] = []; for (let j = 0; j < t.end; j++) if (t.alive(j)) live.push(j); ok = run("churnRows", { guid: g, kind: "k", add: 1, remove: live.length > 1 ? [pick(live)] : [] }); }
     }
     else if (x < 0.66) { const ts = ofType("textures"); if (ts.length) ok = run("setBlob", { guid: pick(ts), tag: R() < 0.2 ? undefined : Math.floor(R() * 200) }); }
-    else if (x < 0.7) ok = run("setView", { key: "cam", value: i });
+    else if (x < 0.7) { const ds = ofType("definitions").filter((g) => r.kinds(g).includes("k")); if (ds.length) ok = run("touch", { guid: pick(ds), kind: "k", column: "s", rows: [0] }); }   // 清单里的列（原来是 setView）
     else if (x < 0.78) { aw.history.undo(); ok = true; }
     else if (x < 0.84) { aw.history.redo(); ok = true; }
     else if (x < 0.88 && have.length) {

@@ -1,6 +1,6 @@
 // lib/catsup-file/options.ts —— 文件库自己的工件怎么造、内容文件的字节怎么建回 blob、读进来的东西怎么放进去（大刀第五刀第 3、5 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。
-import { AssetWorkpiece, type AssetDoc, type AssetWorkpieceOptions, type Guid, type TypeInfo } from "../asset-workpiece/index.ts";
+import { AssetWorkpiece, type AssetDoc, type AssetWorkpieceOptions, type Guid } from "../asset-workpiece/index.ts";
 import { RawBytes, type ColumnInit, type Json, type WorkpieceBlob } from "../undo/index.ts";
 import { TYPES } from "./types.ts";
 import { INDEX_RULE } from "./rule.ts";
@@ -22,12 +22,11 @@ export interface ReadAsset {
 }
 export interface Manifest { readonly conventions: Json; readonly writtenBy: string }
 
-/** 文件库自己的工件：类型照八行，INDEX_RULE 排在递进来的规矩前面。opts 不对 = 抛（AssetWorkpiece 的构造查）。 */
+/** 文件库自己的工件：类型 = 八行的名字（哪种能带什么，钉的时候文件库自己查；第八刀第 4 节），INDEX_RULE 排在递进来的规矩前面。opts 不对 = 抛（AssetWorkpiece 的构造查）。 */
 export function makeWorkpiece(opts: FileOptions): AssetWorkpiece {
   if (!opts || typeof opts !== "object") throw new Error("catsup-file: opts is { sources, commands, rules?, quotaBytes?, devChecks?, blobs? }");
   if (opts.blobs !== undefined && (opts.blobs === null || typeof opts.blobs !== "object" || Object.values(opts.blobs).some((f) => typeof f !== "function"))) throw new Error("catsup-file: opts.blobs is { <format>: (bytes) => blob }");
-  const types: Record<string, TypeInfo> = {};
-  for (const t of Object.keys(TYPES)) types[t] = { geometry: TYPES[t].geometry, blob: TYPES[t].content !== null };
+  const types = Object.keys(TYPES);
   const { blobs: _b, ...rest } = opts;
   return new AssetWorkpiece({ ...rest, types, rules: [INDEX_RULE, ...(opts.rules ?? [])] });
 }

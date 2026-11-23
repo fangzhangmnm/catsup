@@ -21,6 +21,7 @@ function rig(): { k: Kit; p: Painting; open: { on: boolean } } {
   return { k, p, open };
 }
 const sel = () => Selection.fromGray8Region(0, 0, 2, 2, new Uint8Array(4).fill(255));
+const throwsLike = (f: () => unknown, re: RegExp, what = ""): void => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e instanceof U.RefusedError && re.test(String(e)), `${what}：${e === null ? "没抛" : String(e)}`); };
 
 describe("第八刀测试第 5 条：门不让，不算改过的写照样能写", () => {
   it("清单里的列 set / touch / 加这一列 / 删这一列，清单里的路 放 / 插 / 删，画的选区；都能落定，戳一个字没变，能撤销重做", () => {
@@ -123,7 +124,7 @@ describe("第八刀测试第 8 条：同名的列、同样的路、同样的块�
     let n = 0;
     const aw = new AssetWorkpiece({
       sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` },
-      types: { geo: { geometry: true, blob: false }, geo2: { geometry: true, blob: false }, pic: { geometry: false, blob: true }, pic2: { geometry: false, blob: true }, plain: { geometry: false, blob: false } },
+      types: ["geo", "geo2", "pic", "pic2", "plain"],
       commands: new U.CommandTable<AssetWriter>(),
       unstamped: { geo: { columns: ["pt.sel"], paths: [["look"]] }, pic: { areas: ["selection"] } },
     });
@@ -199,3 +200,26 @@ describe("第八刀测试第 2、3 条：核心两个口的补", () => {
 });
 
 const J = (v: unknown) => JSON.stringify(v);
+
+describe("第八刀第 3 段：门在一步当中关上（这一页没写，施工时钉的）", () => {
+  it("先写了算改过的、再关门、落定 = RefusedError(seal)：不铸、什么都没进历史、手势还开着；取消干净；开门再落定照常", () => {
+    const { k, open } = rig(), r = k.aw.reader, l0 = k.look(true), m0 = k.minted();
+    const x = k.aw.gestures.begin({ label: "当中关门", direct: true });
+    k.aw.writer.put(x.pass, gid(3), [], ["tint"], [9]);
+    open.on = false;
+    throwsLike(() => x.commit(), /refused: seal: 锁着/, "落定被拒");
+    eq(k.minted(), m0, "不白铸一对"); eq(k.aw.history.entries().length, 0, "没进历史"); assert(k.aw.gestures.open === x, "手势还开着");
+    x.cancel(); eq(k.look(true), l0, "取消 = 回到原样");
+    open.on = true;
+    const y = k.aw.gestures.begin({ label: "当中关门又开", direct: true });
+    k.aw.writer.put(y.pass, gid(3), [], ["tint"], [9]);
+    open.on = false; throwsLike(() => y.commit(), /refused: seal/); open.on = true;
+    eq(y.commit(), "committed"); eq(r.doc(gid(3))!.tint, 9); assert(r.doc(gid(3))!._etag !== "e0", "换了戳");
+  });
+  it("这一步只删了算改过的东西（删掉的不盖戳）也拦", () => {
+    const { k, open } = rig(), l0 = k.look(true);
+    const x = k.aw.gestures.begin({ label: "删", direct: true });
+    k.aw.writer.remove(x.pass, gid(3));
+    open.on = false; throwsLike(() => x.commit(), /refused: seal/); x.cancel(); eq(k.look(true), l0);
+  });
+});

@@ -5,8 +5,8 @@ import { AssetWorkpiece, type AssetReader, type AssetWriter, type Rule } from ".
 
 /** 第 n 个 GUID（小写 8-4-4-4-12）。 */
 export const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-/** 三种类型：能带几何的、能带 blob 的、两样都不能带的。 */
-export const TYPES = Object.freeze({ geo: { geometry: true, blob: false }, pic: { geometry: false, blob: true }, plain: { geometry: false, blob: false } });
+/** 三种类型（第八刀：只是名字；哪种能带什么这一层不管，夹具里 geo 放表、pic 放 blob 只是习惯）。 */
+export const TYPES: readonly string[] = Object.freeze(["geo", "pic", "plain"]);
 /** 不算改过的地方（大刀第八刀第 3 节）：geo 的 pt.sel 一列、hl 一列、look 那条路（和带 by 的 parts 里每一项的 look）；pic 的画的选区。 */
 export const UNSTAMPED: Record<string, { columns?: string[]; paths?: (string | { by: string })[][]; areas?: string[] }> = Object.freeze({
   geo: { columns: ["pt.sel", "pt.hl"], paths: [["look"], ["parts", { by: "id" }, "look"]] },
@@ -62,7 +62,10 @@ export function commands(): U.CommandTable<AssetWriter> {
     tab.removeRows(p, [...((o.remove as number[] | undefined) ?? []), fresh[0]]);
   } });
   t.define("setBlob", { run: (w, p, x) => { const o = a(x); w.setBlob(p, o.guid as string, typeof o.tag === "number" ? new Tagged(o.tag) : undefined); } });
-  t.define("setView", { run: (w, p, x) => { const o = a(x); w.setView(p, o.key as string, o.del ? undefined : o.value); } });
+  // 写清单里的路（第八刀：原来的 setView）：look，或者 part 给了 = parts 里 id 是它的那一项的 sub（默认 look；at 不在清单里）；del = 拿掉 look
+  t.define("setLook", { run: (w, p, x) => { const o = a(x), g = o.guid as string;
+    if (o.part !== undefined) { w.put(p, g, ["parts"], [o.part as number], [o.value ?? null], { by: "id", sub: [(o.sub as string | undefined) ?? "look"] }); return; }
+    if (o.del) w.delete(p, g, [], w.doc(g)?.look !== undefined ? ["look"] : []); else w.put(p, g, [], ["look"], [o.value ?? null]); } });
   t.define("copy", { run: (w, p, x) => { const o = a(x); w.copy(p, o.from as string, o.to as string); } });
   t.define("repoint", { run: (w, p, x) => { const o = a(x); return w.repoint(p, new Map(o.map as [string, string][]), o.within as string[] | undefined); } });
   /** 写一半再抛。 */
@@ -87,8 +90,7 @@ export function lookOf(r: AssetReader, stamps = true): string {
     });
     assets.push([g, doc, tables, tagOf(r.blob(g))]);
   }
-  const view = [...r.viewKeys()].sort().map((k) => [k, r.view(k)]);
-  return JSON.stringify({ assets, view });
+  return JSON.stringify({ assets });
 }
 
 export interface Kit { aw: AssetWorkpiece; minted: () => number; look: (stamps?: boolean) => string }
@@ -116,7 +118,6 @@ export function seeded(opts: Parameters<typeof fresh>[0] = {}): Kit {
   L.blob(gid(2), new Tagged(7));
   L.asset(gid(3), { _type: "plain", _etag: null, _timestamp: null, name: "mat", tint: 3 });
   L.asset(gid(4), { _type: "geo", _etag: "e0", _timestamp: "t0" });
-  L.view("camera", { z: 1 });
   return k;
 }
 

@@ -17,7 +17,7 @@ describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么�
     eq(JSON.stringify(parseTableName(`${gid(1)}/pt`)), JSON.stringify({ guid: gid(1), kind: "pt" }));
     for (const bad of ["x/pt", `${gid(1)}/`, `${gid(1)}`, `${gid(0xabc).toUpperCase()}/pt`, `${gid(1)}/a/b`]) eq(parseTableName(bad), null, bad);
     throwsLike(() => tableName(gid(1), "a/b"), /kind/, "种类里有 /"); throwsLike(() => tableName("nope", "a"), /GUID/, "坏 GUID");
-    eq(JSON.stringify(STORES), JSON.stringify({ assets: "assets", geometry: "geometry", blobs: "blobs", view: "view", geometryNotes: "geometry-notes" }));
+    eq(JSON.stringify(STORES), JSON.stringify({ assets: "assets", geometry: "geometry", blobs: "blobs", geometryNotes: "geometry-notes" }));
   });
   it("每一条坏的写：抛、样子没变、这一步什么都没报", () => {
     const k = seeded(), w = W(k), l0 = k.look();
@@ -43,18 +43,13 @@ describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么�
       ["delete 保留的键", () => w.delete(p, gid(1), [], ["_etag"]), /reserved/],
       ["insert 路上保留的键", () => w.insert(p, gid(1), ["_type"], [{ id: 1 }], { by: "id" }), /reserved/],
       ["addGeometry 没有", () => w.addGeometry(p, gid(9), "pt", 1, cols), /no asset/],
-      ["addGeometry 类型不带几何（pic）", () => w.addGeometry(p, gid(2), "pt", 1, cols), /geometry/],
-      ["addGeometry 类型不带几何（plain）", () => w.addGeometry(p, gid(3), "pt", 1, cols), /geometry/],
       ["addGeometry 种类有 /", () => w.addGeometry(p, gid(4), "a/b", 1, cols), /kind/],
       ["addGeometry 种类空", () => w.addGeometry(p, gid(4), "", 1, cols), /kind/],
       ["addGeometry 已经有", () => w.addGeometry(p, gid(1), "pt", 1, cols), /already/],
       ["addGeometry 列不对", () => w.addGeometry(p, gid(4), "pt", 2, cols), /./],
       ["removeGeometry 没这个种类", () => w.removeGeometry(p, gid(1), "zz"), /no kind/],
-      ["removeGeometry 类型不带几何", () => w.removeGeometry(p, gid(3), "pt"), /geometry/],
-      ["setBlob 类型不带 blob", () => w.setBlob(p, gid(1), new Tagged(1)), /blob/],
+      ["removeGeometry 这样东西没有这种", () => w.removeGeometry(p, gid(3), "pt"), /no kind/],
       ["setBlob 没有", () => w.setBlob(p, gid(9), new Tagged(1)), /no asset/],
-      ["setView 名字不是串", () => w.setView(p, 1 as never, 1), /string/],
-      ["setView 值不是 JSON", () => w.setView(p, "k", (() => 1) as never), /JSON/],
       ["copy 来的没有", () => w.copy(p, gid(9), gid(10)), /no asset/],
       ["copy 去的已经有", () => w.copy(p, gid(1), gid(2)), /already/],
       ["copy 去的坏 GUID", () => w.copy(p, gid(1), "x"), /GUID/],
@@ -76,7 +71,7 @@ describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么�
     for (const [what, f] of [["add", () => w.add(x.pass, gid(9), "geo")], ["remove", () => w.remove(x.pass, gid(1))], ["copy", () => w.copy(x.pass, gid(1), gid(9))], ["setBlob", () => w.setBlob(x.pass, gid(2), undefined)]] as const) {
       throwsLike(f, /refused/, what); eq(k.look(), l0, what);
     }
-    w.setView(x.pass, "camera", { z: 2 }); eq(x.commit(), "committed");
+    w.put(x.pass, gid(1), [], ["look"], [{ z: 2 }]); eq(x.commit(), "committed");   // 清单里的路（原来是 setView）
     k.aw.gate = null;
     throwsLike(() => { k.aw.gate = 3 as never; }, /function or null/, "gate 不是函数");
   });
@@ -152,7 +147,6 @@ describe("第四刀定点 9：load", () => {
     const L = k.aw.load;
     L.asset(gid(1), { _type: "geo", _etag: "eX", _timestamp: "tX", a: 1 });
     L.geometry(gid(1), "pt", 1, [{ spec: { name: "p", type: "f64" }, data: [3] }]);
-    L.view("v", 1);
     eq(k.aw.history.entries().length, 0); eq(pub, 0); eq(k.minted(), 0); eq(k.aw.reader.doc(gid(1))!._etag, "eX");
     throwsLike(() => L.geometry(gid(2), "pt", 1, []), /load the asset first/, "表在东西之前"); throwsLike(() => L.blob(gid(2), new Tagged(1)), /load the asset first/, "blob 在东西之前");
     throwsLike(() => L.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null }), /already/, "已经有");
@@ -162,24 +156,38 @@ describe("第四刀定点 9：load", () => {
     throwsLike(() => L.asset(gid(2), { _type: "geo", _etag: null, _timestamp: null }), /step is open/, "asset");
     throwsLike(() => L.geometry(gid(1), "ed", 1, []), /step is open/, "geometry");
     throwsLike(() => L.blob(gid(1), new Tagged(1)), /step is open/, "blob");
-    throwsLike(() => L.view("w", 1), /step is open/, "view");
     x.cancel();
   });
-  it("没登记的类型照样放得进来，带几何、带 blob 都不拦；登记了的照登记查；add 只收登记了的", () => {
+  it("没登记的类型照样放得进来，带表、带 blob 都不拦；登记了的也一样（第八刀：类型只是名字）；add 只收登记了的", () => {
     const k = fresh(), L = k.aw.load;
     L.asset(gid(1), { _type: "alien", _etag: null, _timestamp: null, x: [1] });
     L.geometry(gid(1), "pt", 1, [{ spec: { name: "p", type: "f64" }, data: [1] }]); L.blob(gid(1), new Tagged(3));
     eq(tagOf(k.aw.reader.blob(gid(1))), 3); eq(k.aw.reader.kinds(gid(1)).join(), "pt");
     L.asset(gid(2), { _type: "plain", _etag: null, _timestamp: null });
-    throwsLike(() => L.geometry(gid(2), "pt", 1, []), /does not carry geometry/, "plain 带几何"); throwsLike(() => L.blob(gid(2), new Tagged(4)), /does not carry a blob/, "plain 带 blob");
+    L.geometry(gid(2), "pt", 1, [{ spec: { name: "p", type: "f64" }, data: [2] }]); L.blob(gid(2), new Tagged(4)); L.geometryNotes(gid(2), { a: "1" });
+    eq(k.aw.reader.kinds(gid(2)).join(), "pt", "plain 带表"); eq(tagOf(k.aw.reader.blob(gid(2))), 4, "plain 带 blob"); eq(k.aw.reader.geometryNotes(gid(2))?.a, "1", "plain 带说明");
     const x = direct(k); throwsLike(() => k.aw.writer.add(x.pass, gid(3), "alien"), /not registered/, "add 没登记的"); x.cancel();
+  });
+  it("第八刀第 6 节第 10 条：任何登记过的类型都能加表、放 blob、写说明（写的口），撤销回去", () => {
+    for (const type of TYPES) {
+      const k = fresh(), w = k.aw.writer, r = k.aw.reader;
+      const x = direct(k); w.add(x.pass, gid(1), type); eq(x.commit(), "committed");
+      const before = k.look();
+      const y = direct(k);
+      w.addGeometry(y.pass, gid(1), "pt", 2, [{ spec: { name: "p", type: "f64" }, data: [1, 2] }]);
+      w.setBlob(y.pass, gid(1), new Tagged(5));
+      w.setGeometryNote(y.pass, gid(1), "pt.p", "说明");
+      eq(y.commit(), "committed", type);
+      eq(r.kinds(gid(1)).join(), "pt", `${type} 带表`); eq(tagOf(r.blob(gid(1))), 5, `${type} 带 blob`); eq(r.geometryNotes(gid(1))?.["pt.p"], "说明", `${type} 带说明`);
+      k.aw.history.undo(); eq(k.look(), before, `${type} 撤销回去`);
+    }
   });
 });
 
 describe("第四刀：构造", () => {
   it("坏的 opts = 抛", () => {
     const ok = { sources: { mintEtag: () => "e", now: () => "t" }, types: TYPES, commands: commands() };
-    for (const [what, o] of [["没有 sources", { ...ok, sources: undefined }], ["types 不是对象", { ...ok, types: [] }], ["类型缺 blob", { ...ok, types: { a: { geometry: true } } }]] as const)
+    for (const [what, o] of [["没有 sources", { ...ok, sources: undefined }], ["types 不是清单", { ...ok, types: { a: {} } }], ["类型名是空串", { ...ok, types: [""] }], ["类型名不是串", { ...ok, types: [3] }], ["类型重复", { ...ok, types: ["a", "a"] }]] as const)
       throwsLike(() => new AssetWorkpiece(o as never), /AssetWorkpiece/, what);
     const aw = new AssetWorkpiece(ok);
     assert(aw.gestures.table.get("add") !== undefined, "命令表接上了");
@@ -206,7 +214,7 @@ describe("第四刀定点 2：戳", () => {
   it("几何：内容的列、加行、整张表来去 = 换；只动看法的列 = 不换；只动看法 / 看法的令牌 = 不铸", () => {
     const k = seeded(), r = k.aw.reader, g = k.aw.gestures;
     g.do({ name: "touch", args: { guid: gid(1), kind: "pt", column: "sel", rows: [0, 1] } }); eq(k.minted(), 0, "看法的列"); eq(stampOf(r, 1), "e0/t0");
-    g.do({ name: "setView", args: { key: "camera", value: { z: 9 } } }); eq(k.minted(), 0, "看法");
+    g.do({ name: "setLook", args: { guid: gid(1), value: { z: 9 } } }); eq(k.minted(), 0, "清单里的路"); eq(stampOf(r, 1), "e0/t0");
     g.do({ name: "touch", args: { guid: gid(1), kind: "pt", column: "p", rows: [2] } }); eq(stampOf(r, 1), "e1/t1", "内容的列");
     g.do({ name: "addRows", args: { guid: gid(1), kind: "ed", n: 2, column: "i", value: 3 } }); eq(stampOf(r, 1), "e2/t2", "加行");
     g.do({ name: "addGeo", args: { guid: gid(4), kind: "fc", rows: 1, cols: [{ name: "a", type: "f64" }] } }); eq(stampOf(r, 4), "e3/t3", "表来");
@@ -273,7 +281,7 @@ describe("第四刀定点 3：规矩", () => {
     assert(g.open === x, "手势还开着"); eq(k.aw.history.entries().length, 0);
     x.backTo(0); x.run({ name: "setProp", args: { guid: gid(3), name: "tint", value: 1 } });
     eq(x.commit(), "committed");
-    const n = asked; g.do({ name: "setView", args: { key: "camera", value: 2 } }); eq(asked, n + 1, "只有看法变了也问");
+    const n = asked; g.do({ name: "setLook", args: { guid: gid(1), value: 2 } }); eq(asked, n + 1, "只有清单里的变了也问");
     eq(k.aw.problems().length, 0);
     const k2 = fresh({ rules: [neg] }); k2.aw.load.asset(gid(1), { _type: "plain", _etag: null, _timestamp: null, tint: -5 });
     eq(JSON.stringify(k2.aw.problems().map((p) => p.guid)), JSON.stringify([gid(1)]), "打开之后从头查");
@@ -283,7 +291,7 @@ describe("第四刀定点 3：规矩", () => {
     throwsLike(() => new AssetWorkpiece({ ...ok, rules: [{ name: "", check: () => [] }] }), /rule/, "没名字");
     throwsLike(() => new AssetWorkpiece({ ...ok, rules: [neg, neg] }), /two rules/, "重名");
     const k = seeded({ rules: [{ name: "bad", check: () => 3 as never }] });
-    throwsLike(() => k.aw.gestures.do({ name: "setView", args: { key: "a", value: 1 } }), /returns a list/, "交回的不是表");
+    throwsLike(() => k.aw.gestures.do({ name: "setLook", args: { guid: gid(1), value: 1 } }), /returns a list/, "交回的不是表");
   });
 });
 
@@ -408,19 +416,19 @@ describe("第四刀定点 8：摸不到核心", () => {
 
 describe("第四刀：每条例子命令过体检（look 算上戳）", () => {
   const make = () => { const k = seeded(); return { gestures: k.aw.gestures, look: () => k.look(true) }; };
-  const OTHER: U.Call = { name: "setView", args: { key: "other", value: 1 } };
+  const OTHER: U.Call = { name: "setLook", args: { guid: gid(1), value: "other" } };
   const CASES: U.Call[] = [
     { name: "add", args: { guid: gid(9), type: "geo", props: { a: { ref: gid(1) } } } },
     { name: "remove", args: { guid: gid(1) } },
     { name: "setProp", args: { guid: gid(3), name: "tint", value: 5 } },
     { name: "setIn", args: { guid: gid(1), at: ["mat"], name: "ref", value: gid(4) } },
-    { name: "addGeo", args: { guid: gid(4), kind: "pt", rows: 3, cols: [{ name: "p", type: "f64", width: 3 }, { name: "s", type: "u8", view: true }] } },
+    { name: "addGeo", args: { guid: gid(4), kind: "pt", rows: 3, cols: [{ name: "p", type: "f64", width: 3 }, { name: "s", type: "u8" }] } },
     { name: "removeGeo", args: { guid: gid(1), kind: "ed" } },
     { name: "addRows", args: { guid: gid(1), kind: "pt", n: 3, column: "p", value: 2 } },
     { name: "touch", args: { guid: gid(1), kind: "pt", column: "p", rows: [0, 3] } },
     { name: "churnRows", args: { guid: gid(1), kind: "pt", add: 2, remove: [1] } },
     { name: "setBlob", args: { guid: gid(2), tag: 9 } },
-    { name: "setView", args: { key: "camera", value: { z: 3 } } },
+    { name: "setLook", args: { guid: gid(1), value: { z: 3 } } },
     { name: "copy", args: { from: gid(1), to: gid(9) } },
     { name: "repoint", args: { map: [[gid(3), gid(4)]] } },
     { name: "halfThrow", args: { guid: gid(3), name: "tint", value: 1 } },
@@ -443,17 +451,16 @@ describe("第五刀：几何的说明（第五个组件）和 busy", () => {
     x = direct(k); w.setGeometryNote(x.pass, gid(4), "note", "空的也能写"); eq(x.commit(), "committed"); eq(r.kinds(gid(4)).length, 0, "一张表都没有也能写说明");
     k.aw.history.undo(); eq(notesOf(r, 4), "null", "撤销跟着回来");
   });
-  it("setGeometryNote 进门查：东西不在 / 类型不能带几何 / key 不是非空串 / value 不是串 = 抛，什么都没动", () => {
+  it("setGeometryNote 进门查：东西不在 / key 不是非空串 / value 不是串 = 抛，什么都没动（类型不再查）", () => {
     const k = seeded(), w = k.aw.writer, before = k.look();
     const x = direct(k), p = x.pass;
     throwsLike(() => w.setGeometryNote(p, gid(9), "a", "1"), /no asset/, "不在");
-    throwsLike(() => w.setGeometryNote(p, gid(3), "a", "1"), /does not carry geometry/, "plain");
     throwsLike(() => w.setGeometryNote(p, gid(1), "", "1"), /non-empty string/, "空键");
     throwsLike(() => w.setGeometryNote(p, gid(1), 3 as unknown as string, "1"), /non-empty string/, "键不是串");
     throwsLike(() => w.setGeometryNote(p, gid(1), "a", 3 as unknown as string), /string or undefined/, "值不是串");
     eq(x.commit(), "nothing"); eq(k.look(), before);
   });
-  it("load.geometryNotes：先 asset；非空、值全是串的普通对象；没登记的类型放行、不能带几何的拒；有一步开着拒", () => {
+  it("load.geometryNotes：先 asset；非空、值全是串的普通对象；什么类型都放行；有一步开着拒", () => {
     const k = fresh(), L = k.aw.load;
     throwsLike(() => L.geometryNotes(gid(1), { a: "1" }), /load the asset first/, "东西之前");
     L.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null });
@@ -462,7 +469,7 @@ describe("第五刀：几何的说明（第五个组件）和 busy", () => {
     throwsLike(() => L.geometryNotes(gid(1), {}), /non-empty plain object/, "空对象");
     throwsLike(() => L.geometryNotes(gid(1), { a: 1 } as unknown as Record<string, string>), /not a string/, "值不是串");
     throwsLike(() => L.geometryNotes(gid(1), [] as unknown as Record<string, string>), /plain object/, "数组");
-    throwsLike(() => L.geometryNotes(gid(2), { a: "1" }), /does not carry geometry/, "plain");
+    L.geometryNotes(gid(2), { a: "1" }); eq(notesOf(k.aw.reader, 2), '{"a":"1"}', "plain 也放");
     L.geometryNotes(gid(1), { "pt.p": '{"index_of":"pt"}', "__x": "y" }); L.geometryNotes(gid(3), { a: "b" });
     eq(notesOf(k.aw.reader, 1), '{"pt.p":"{\\"index_of\\":\\"pt\\"}","__x":"y"}'); eq(notesOf(k.aw.reader, 3), '{"a":"b"}');
     const x = direct(k); throwsLike(() => L.geometryNotes(gid(1), { a: "1" }), /step is open/, "一步开着"); x.cancel();

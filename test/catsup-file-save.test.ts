@@ -73,16 +73,32 @@ describe("第五刀第 4 条：存档点", () => {
   });
 });
 
-describe("第五刀第 5 条：只动看法 = 不脏，钉出来不带它们", () => {
-  it("setView 和看法的列", async () => {
+describe("第五刀第 5 条 / 第八刀第 10 条：只动清单里的 = 不脏，钉出来不带它们", () => {
+  it("清单里的列", async () => {
     const f = await openClean(boxPack());
     doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "f64" }, { name: "id", type: "i32" }] });
     f.confirm(f.freeze()); eq(f.dirty, false);
-    doCmd(f, "setView", { key: "camera", value: [1, 2, 3] }); eq(f.dirty, false, "setView 不脏");
-    doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] }); eq(f.dirty, false, "看法的列不脏");
+    doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] }); eq(f.dirty, false, "清单里的列不脏");
     const all = await fullNow(f), geo = all.get(`workpiece/definitions/${gid(1)}/geometry.safetensors`)!;
-    assert(!dec(geo).includes("sel.on"), "看法的列不写"); assert(dec(geo).includes("sel.id"), "内容的列写");
-    assert(![...all.values()].some((b) => dec(b).includes("camera")), "看法那一份不写");
+    assert(!dec(geo).includes("sel.on"), "清单里的列不写"); assert(dec(geo).includes("sel.id"), "别的列写");
+  });
+});
+
+describe("第八刀第 6 节第 10 条：契约号 7 里不许带表 / 带内容的类型带了 = CannotWriteError，什么都没钉", () => {
+  const M = gid(10);
+  const cases: [string, (f: CatsupFile) => void, RegExp][] = [
+    ["材质加了表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "f64" }] }), /does not carry tables but it has kinds pt/],
+    ["材质只有一条说明", (f) => { const s = f.workpiece.gestures.begin({ label: "说明", direct: true }); f.workpiece.writer.setGeometryNote(s.pass, M, "a", "1"); s.commit(); }, /does not carry tables but it has table notes/],
+    ["材质放了 blob", (f) => doCmd(f, "setBlob", { guid: M, tag: 3 }), /does not carry content but it has a blob/],
+  ];
+  for (const [what, act, re] of cases) it(what, async () => {
+    const f = await openClean(materialPack());
+    act(f); assert(f.dirty, `${what}：脏了`);
+    let e: unknown = null; try { f.freeze(); } catch (x) { e = x; }
+    assert(e instanceof Error && e.name === "CannotWriteError" && re.test(e.message) && e.message.includes(M), `${what}：${String(e)}`);
+    assert(f.dirty, `${what}：还是脏的`);
+    f.workpiece.history.undo(); eq(f.dirty, false, `${what}：撤回去 = 干净`);
+    const s = f.freeze(); f.confirm(s);   // 上一次什么都没钉：不会说「上一份还没回话」
   });
 });
 
