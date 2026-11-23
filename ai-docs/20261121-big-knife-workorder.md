@@ -2916,6 +2916,173 @@ export class DependencyGraph implements GraphReads {
 3. 改用法：规矩、显示、第十二刀的问法；删 `PlaceIndex`；守卫（第 2 节；测试第 9、10、11、12 条）。
 4. 量；`npm test`；施工记录。**做完停下来报，不接下一刀。**
 
+## 第十四刀：工件发布时直接交「引用的差」；算出来的东西只听这一种清单；旧的口删掉
+
+> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-23 中午。user 1.526：「好，按照更健康的方式修，一刀做，得四十五分钟。」**上限 45 分钟（user 给的）。** 做完停下来报，不接下一刀。
+> user 1.528：「为什么上面需要知道旧值。上面真正需要知道的是delta吧」；1.529：「对，差应该是下面这一层（哪一层？）算，而不是上面每个手写。让小弟改吧」——照这两句定的形状：差在工件那一层（`lib/asset-workpiece`）算，旧值只在底层和工件这两层之间递，往上交的只有差。
+> 缘起和判据在总账 1.521 到 1.529、2.537 到 2.541。两把尺子（user 1.525）：真相是不是只有一份；算出来的东西什么时候作废，这句话有没有变长、长出特例。
+
+**词**：旧值 = 一处数据被改之前的那个值（部件从摆椅子换成摆桌子，旧值是椅子）。差 = 「椅子减一次，桌子加一次」。
+
+**现在的毛病（读代码数的）**：
+
+- 「这一处原来是什么」两处能答：底层的账（为了撤销）；比对的人自己留的旧记录（十万部件 28.6 兆），每次发布把写过的项整项重读来比。
+- 「什么算一个引用」写了两处：工件（`refs.ts` 的 `isRef`）、比对的人（`eachRef`）。
+- 算出来的东西靠四种信号更新：每一下写当场通知（`onWrite`）；发布的清单；「这一步开头到现在」；「预演的帧碰过的地方」（`#frames`）。
+- 「写到了哪」的认法两份（比对的人的 `touched`、部件图的 `partsTouched`），规矩也拿后一份自己认位置。
+- 「坏了之后怎么办」七处状态。
+
+**做完是什么样**：
+
+```
+底层的账（旧值只在这里）
+   │  这一处从什么变成了什么（只交给工件）
+   ▼
+工件（认识引用的那一层）──发布的清单里多一栏：哪些引用加了、减了──┬──▶ 依赖图
+                                                              └──▶ 部件图 ──▶ 显示
+部件这件事上「哪些主人变了」：一个纯函数，写在「一项认不认得出」旁边；部件图和规矩都用它
+```
+
+- 算出来的东西只听一种清单：**上一次发布到现在，哪些地方变了、哪些引用加了减了。**「这一刻」= 做完的样子叠上同一种清单里还没发布的那一段。
+- 没有了：每一下写当场通知、底层的引用表、「比对的人」这个模块连它的旧记录、预演的帧碰过的地方。
+- 第四节第 90 条那个毛病没有人再踩。
+
+### 1. 底层和工件
+
+**1.1 JSON 组件说得出「这一处从什么变成了什么」**（`lib/undo/json.ts`）。`JsonChange` 多一个口：
+
+```ts
+/** 一处真变了的地方。at = 从这个名字的值的根起的路。
+ *  before = 这一份清单的起点时这一处的值（那时没有 = undefined）；after = 现在的值（现在没有 = undefined）。 */
+export type JsonDiffVisit = (at: JsonPath, before: Json | undefined, after: Json | undefined) => void;
+export interface JsonChange {
+  readonly key: string;
+  readonly touched: readonly JsonTouched[];   // 不动
+  /** 把这个名字在这一段里每一处真变了的地方交给 visit。只在拿到这份清单的那一下能叫。 */
+  diff(visit: JsonDiffVisit): void;
+}
+```
+
+1. **同一个容器就往里走，换了一个就在这里报。** 起点时的样子和现在并排走，只走被写过的路。一处前后是同一个字典（或同一张清单）对象 = 往里比它的键（它的项）；前后不是同一个对象、有一边不是容器、有一边没有 = 在这一处报一次，不再往里。
+   - 字典里：加的键报 `(…键, undefined, 现在的值)`；删的键报 `(…键, 原来的值, undefined)`。
+   - 清单里：项的地址照账上那张清单的身份字段写成 `{ by, is }`；进来的项、出去的项、换掉的项各报一次。没有身份字段的数组不往里走，整个当一个值。
+2. **只报真不一样的。** before 和 after 逐样一样（和「真没变」同一个判法）= 不报。
+3. **before 是起点时的样子。** 一块东西在这一段里先被改了里面、后来整个被换下来，交出去的 before 要把里面摆回起点时的样子（现成的 `OldView` 管的就是这件事）。不需要摆回去的，交的就是账上那一块本身，不抄。
+4. before 只在 visit 这一下里能读。`devChecks` 开着时之后再读 = 当场抛。
+5. 报的地方互不包含。先后不作数。整个名字放进来、拿掉、换成另一份 = 报一次，at 是空的。
+6. 代价（指导意见）：只走被写过的路；每一处报一次；除了第 3 条那种不抄值。
+
+**这个口只给工件用。** 表和字节的清单不带（只有 JSON 里能有引用；这一处不对称是有意的）。
+
+**1.2 多一种问法：上一次发布到现在，不清账。** 组件的合同 `changes(since)` 的 `since` 多一个值 `"unpublished"`：算法和 `"publish"` 一样，只是问完不清账、可以反复问。三种容器（JSON、稠密数组、字节，连画的包装 `src/paint-blob/painting.ts`）都认。核心：`Step.unflushed(): Changes`（`why` 是 `"unflushed"`）。**画的包装那里如果不是「去掉清账那一句」这么简单，停下来报统筹，不硬做。**
+
+**1.3 工件交引用的差**（`lib/asset-workpiece/`）：
+
+```ts
+/** 一处引用的增减：这样东西的 JSON 里，at 这条路上指着 target 的引用多了一个（d = 1）或者少了一个（d = -1）。
+ *  at = 从这份 JSON 的根起、走得到的那一段路（字典的键一路往里；清单的项要这一段里是按身份写到它的才走得进）。
+ *  exact = at 正好就是这个引用所在的那一格。false = 引用在 at 里面更深的地方，中间隔着走不过去的
+ *  （没有身份的数组；被整个放进来、拿掉、换掉的清单）。 */
+export interface RefChange { readonly at: JsonPath; readonly exact: boolean; readonly target: Guid; readonly d: 1 | -1 }
+export interface AssetChange {
+  // …原来的不动…
+  /** 这一段里它的引用加了哪些、减了哪些。同一处同一个指向一加一减抵掉的不在里面。先后不作数。 */
+  readonly refs: readonly RefChange[];
+}
+/** 一份 JSON 里的每一个引用（照 asset 这一层的写法；头三个保留的键不算）。「什么算一个引用」只在这一层说。 */
+export function eachRefIn(doc: AssetDoc, f: (target: Guid) => void): void;
+class AssetWorkpiece {
+  /** 上一次发布到现在变了什么（样子同发布的清单，`refs` 也在）。只读，不清账。没有一步开着 = null。 */
+  unpublished(): AssetChanges | null;
+}
+```
+
+- `refs` 怎么来：对 `diff` 交来的每一处，before 里的每个引用减一次，after 里的每个引用加一次；路 = 这一处的路，加上值里面一路的键。当场算好（一份普通的冻住的数组），所以拿到清单的人不碰旧值、也没有「只在那一下能读」的事。
+- 三种清单（发布的、规矩拿到的「这一步开头到现在」、`unpublished()`）上都有 `refs`。
+- `pending()`（上一刀加的）拿掉。
+- 代价（指导意见）：随这一段里真变了的地方的个数，加上被整个放进来、拿掉、换掉的那些值的大小。拖动只改位置时，每一处是两串数，里面没有引用。
+
+### 2. 依赖图、部件图直接听工件；「比对的人」这个模块删掉
+
+**2.1 依赖图**（`lib/dependency/graph.ts`）：`new DependencyGraph(src)`，`src = { reader, onChanges, unpublished }`。
+
+- 建的时候照现在的样子从头数一遍（`eachRefIn`）；每次发布照每样东西的 `refs` 加减；`now()` = 做完的叠上 `src.unpublished()` 的 `refs`；`rebuild()` = 从头数（load 进来东西之后叫）。
+- `settled` / `now()` 和四个读法不变。它不看 `at`。
+
+**2.2 部件这件事上「哪些主人变了」只认一次**（写在 `lib/expansion/parts-read.ts`，紧挨着 `readableItem`；「一项认不认得出看哪几个键」只在这个文件里说）：
+
+```ts
+/** 一份清单里，部件这件事上哪些主人变了。只看每样东西 json 那一栏里落在 parts 上的写的位置，不读任何值。
+ *  roster = 部件的名单可能变了：整样东西或者 parts 本身被写；有项被整个写（进、出、换）；某一项的 guid 被写。
+ *  placing = 摆着谁、认不认得出可能变了：roster 里的，加上某一项的 of（它本身或者里面）、某一项的 override 这个键本身。
+ *  items = 要重查的项：主人 → 那几项的 guid；"all" = 整张（整样东西、parts 本身、认不出是哪一项、不是按 guid 写到的项）。
+ *  别的位置（override 里面更深的、项里别的键）= 不算。可以多报，不许漏。 */
+export function partChanges(c: AssetChanges): {
+  readonly roster: ReadonlySet<Guid>; readonly placing: ReadonlySet<Guid>;
+  readonly items: ReadonlyMap<Guid, ReadonlySet<Guid> | "all">;
+};
+```
+
+**2.3 部件图**（`lib/expansion/part-graph.ts`）：`new PartGraph(src)`，`src` 同上。
+
+- 次数的记法不变：一项最上面的 `of` 是一个引用就记一次（认不认得出另打记号、读时滤掉）。
+- 每次发布，对清单里每个主人：`partChanges(c).items` 说 `"all"` = 这个主人那一行照现在的清单重数、记号整张重查，这一次它的 `refs` 不看；否则 = 照它的 `refs` 里「`exact`，而且 `at` 正好是 `["parts", { by: "guid", is }, "of"]`」的那几条加减，记号只重查 `items` 里那几项。
+- `now()` 同样的做法，叠在 `src.unpublished()` 上，不改表。
+- `onSettled`、`scan`、读法不变。`rebuild()` = 从头来过，叫一遍听的人两个 null。`partsTouched`、`PART_SLOT` 删掉。
+
+**2.4 规矩**（`part-rules.ts`）：`part-guid-unique` 只查 `partChanges(c).roster` 里的主人；`no-place-loop` 只查 `placing` 里的主人（问 `parts.now()`；没有要查的主人就不问）。规矩不再自己看位置。从头查不变。
+
+**2.5 坏了之后一句话**（两张图都照它；写在一个小的共用件 `lib/dependency/derived.ts` 里，`lib/expansion` 可以运行时 import 这一个文件，户口守卫跟着改）：
+
+> 算出来的表更新时出了错：记下这个错（`fault`，只记第一个）；这张表从真相重算；重算也出错 = 读它就抛那个错，直到下一次重算成功。**订阅的口里不往外抛**（一次发布不因为算出来的东西出错而报错）。
+
+上一刀的 `broken`（两张图各一个）换成它。谁来看 `fault`、给人看什么，归以后接线的那一刀。
+
+**2.6 删**：`lib/dependency/diff.ts` 整个（`RefDiffer`、`KeyedSlot`、`RefAt`、`RefDelta`、`RefNow`）；`test/ref-differ.test.ts` 里还有用的搬到工件的测试里。`usesAt(dep, parts, when)`、`inventory(reader, dep)`、`orphans` 的面不变。显示的构造不变（它听 `parts.onSettled`）。接线：建工件 → `new DependencyGraph(aw)`、`new PartGraph(aw)` → 规矩在建工件时就要 `PartGraph`，所以照上一刀的先后（先建图、后接上）——**这一处你看现在的代码怎么顺就怎么定，定了写进施工记录**。
+
+### 3. 删底层旧的口（纯删；前两节做完、全套绿了再删）
+
+- `lib/undo/json.ts`：`onWrite` 这个选项、`JsonWriteListener`、`fault` / `clearFault()`、`_inWrite`、为叫它留的那几处。文件头里讲 onWrite 的那一段换成一句指到 `diff`。
+- `lib/asset-workpiece/`：`RefGraph`（`refs.ts` 里留 `RESERVED`、`isRef`、改指用的 `rewriteDoc` / `rewriteRefs`）、读的面上的 `refs`、`rebuildRefs()`、`RefsBrokenError`、`refsFault`、`needRefs`。`repoint(pass, map, within)` 的 `within` 变成必给。
+- `asset.repoint` 这条命令不给 `within` 时：范围 = 依赖图这一刻谁指着这些旧的（`dep.now().usedBy`），所以 `registerDependencyCommands` 多收依赖图。旧的可以不在、新的必须在，不变。
+- 第十二刀留的那条待办的重现测试（第 90 条）删掉，换成第 4 节第 4 条里的那一种。
+- 守卫（`lib`、`src` 的源码里不许再出现）：`onWrite`、`RefGraph`、`rebuildRefs`、`RefsBrokenError`、`refsFault`、`reader.refs`、`RefDiffer`、`pendingWrites`、`partsTouched`、工件上的 `pending(`；`.diff(` 这个口只许工件叫。
+
+### 4. 测试（只用公开的面；这些是去攻的，写成几条你定）
+
+1. **底层的「从什么变成什么」对得上**（JSON 组件的随机走）：每一种清单的起点各留一份深抄；拿到清单时——每一处的 before 和那份深抄在这条路上的值逐样一样；把每一处的 after 照路放进那份深抄，得到的和现在逐样一样；没有一处 before 和 after 逐样一样；报的地方互不包含。发布、取消、撤销、重做、预演的帧（回到记号再跑）、写了又写回、先改里面再整个换掉、清单的插删，都要走到。
+2. `"unpublished"`：问之前之后各问一次 `"step"`、再发布一次，三份都和没问过一样；三种容器各一条。
+3. before 过了那一下再读 = 抛（`devChecks` 开着）。
+4. **引用的差对笨办法**（现成的 `test/ref-walk-kit.ts`）：每一种清单的 `refs` 按「谁指着谁」加起来 = 起点和现在两次全文重数的差；`exact` 的那几条照 `at` 去读，读到的正是那个引用。随机走里要有「一步里新建一样东西、改它里面的引用、再删掉它」和「一条命令失败退回去」。
+5. **两张图对笨办法**：`settled`、`now()` 任何时候等于笨办法，发过几帧之后也是；问之前之后 `settled` 和读的面都没变。
+6. **「哪些主人变了」不漏**（对拍）：随机走的每一次落定，照 `partChanges` 查的规矩，和「每样东西都查」的规矩，判的一样；部件图的次数和记号等于整份重算。
+7. 第 3 节的守卫。显示、第十、十二刀的测试改成新的接法之后原样的断言都过。
+8. 坏了之后：让一张图补差时抛一次——错进了 `fault`、这一次发布没有报错、表重算过、读法照常对；重算也抛的那一种，读就抛。
+
+### 5. 量（数写进施工记录；代价是指导意见）
+
+脚本 `scripts/scene-drag-measure.mts`。甲（五千个部件每下全挪）、乙（十万个部件每下挪一个），各量两种走法，和第十三刀（改）的数并排：
+
+- **每一下都落定**（上两刀量的就是这一种）：`gestures.do`。
+- **真的预演**（新加）：一步里每帧 `preview` 加 `flush`，60 帧之后落定一次。每帧的数和最后落定那一下的数分开记。
+
+再量一次算出来的东西一共占多少内存（照上一刀的量法）。
+
+### 这一刀不做、记着的
+
+- 表和字节的清单带「从什么变成什么」。
+- 「谁关心哪一类改动」的声明（现在每个听的人看一眼就够）。
+- 谁来看 `fault`。
+
+### 小段的次序（每段一个提交；到点停在哪一段就报哪一段）
+
+1. 第 1 节（底层的 `diff`、`"unpublished"`；工件的 `refs`、`eachRefIn`、`unpublished()`，`pending()` 删）+ 测试第 1 到 4 条。
+2. 第 2 节（依赖图、部件图直接听工件；`partChanges`；规矩；坏了之后一句话；`diff.ts` 删）+ 测试第 5、6、8 条。
+3. 第 3 节（删底层旧的口、`asset.repoint`、守卫）+ 测试第 7 条。
+4. 量、`npm test`、施工记录。**到 38 分钟还没到这一段：停下手上的，直接做这一段，照实写做到哪。**
+
+碰到这一页没写的事，或者两句话顶着：停下来问统筹。底层那一段照现成的 `OldView` 做不出第 1.1 节第 3 条的话，先报，不绕。
+
 ## 第十三刀（改，以这一节为准）：比对的人、依赖图、部件图——三样各管一件，单向传一份清单；两个时刻都问得到（上限 60 分钟，从这一节发出算起；到 90 分钟还没完，停下来报做到第几小段）
 
 > 统筹 11-23 上午写（Claude Fable 5.2）。**上面那一节「第十三刀：依赖图做成一张」作废**：它把部件图和依赖图并成了一张，让依赖图自己去认部件清单。user 1.506 问「依赖图为什么懂“摆”？」，1.512 问「单一职责和数据共享怎么兼容」，统筹改成这一节，user 1.513 说「做」。
