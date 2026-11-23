@@ -1,16 +1,19 @@
 // test/asset-scene-source.test.ts —— 大刀第十一刀：显示接到新的线上（施工单 ai-docs/20261121-big-knife-workorder.md「第十一刀」）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 2 段）：测试第 2、3、5、6、7、8 条；第 4 条（随机走三个假引擎）第 3 段加在后面。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：显示改成收部件图、听 onSettled；接线照 ref-walk-kit.ts 的先后
+//   （两张表 → 工件〔规矩拿部件图〕→ 装 → attach → 显示）。「reset 之前的号」那一条改成「比对的人 rebuild() 之前的号」，断言没改。
 // 只经公开面：asset 那一层的出口、走法的出口、显示文件夹的两个文件（上游那一头、显示几何）、对账用的假引擎、引擎的接口。样本全是这里手写的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
-import { PlaceIndex, partRules, registerPartCommands, walk } from "../lib/expansion/index.ts";
+import { partRules, registerPartCommands, walk } from "../lib/expansion/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { SourceMirror } from "../src/workpiece-view/mirror.ts";
 import { displayGeometry, tablesOf } from "../src/workpiece-view/display-geometry.ts";
 import type { PoolGeometry, SceneDelta } from "../src/minccino/contract/scene-source.ts";
 import { commands as kitCommands, gid } from "./asset-workpiece-kit.ts";
+import { graphs } from "./ref-walk-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 /** 部件的 guid（和 asset 的 gid 分开一段）。 */
@@ -67,14 +70,15 @@ function table(): U.CommandTable<AssetWriter> {
   return t;
 }
 
-/** 一份空的：三种类型（definitions、layers、materials）；rules = 装上部件的两条规矩（规矩那份「谁摆着谁」和显示的那份各是各的）。 */
+/** 一份空的：三种类型（definitions、layers、materials）；rules = 装上部件的两条规矩（规矩和显示问同一张部件图）。
+ *  装完 ready() = 比对的人接上；显示在 ready() 之后建。 */
 function world(opts: { rules?: boolean; devChecks?: boolean } = {}) {
   let n = 0;
-  const ix = new PlaceIndex();
+  const gs = graphs();
   const aw = new AssetWorkpiece({
     sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` },
     types: ["definitions", "layers", "materials"], commands: table(),
-    ...(opts.devChecks !== false ? { devChecks: true } : {}), ...(opts.rules ? { rules: partRules(ix) } : {}),
+    ...(opts.devChecks !== false ? { devChecks: true } : {}), ...(opts.rules ? { rules: partRules(gs.parts) } : {}),
   });
   const L = (g: number, d: Doc = {}) => aw.load.asset(gid(g), { _type: "definitions", _etag: null, _timestamp: null, ...d } as never);
   /** 一个方块网格体（unit 给了 = 表的说明里写这个单位）。 */
@@ -83,9 +87,9 @@ function world(opts: { rules?: boolean; devChecks?: boolean } = {}) {
     for (const [k, r, c] of cubeTables()) aw.load.table(gid(g), k, r, c);
     aw.load.tableNotes(gid(g), { "unit.point.position": unit });
   };
-  const ready = () => { if (opts.rules) { ix.rebuild(aw.reader); aw.onChanges((c) => ix.apply(aw.reader, c)); } };
+  const ready = () => gs.differ.attach(aw);
   const run = (name: string, args: Json): unknown => aw.gestures.do({ name, args });
-  return { aw, r: aw.reader, L, M, ready, run };
+  return { aw, r: aw.reader, L, M, ready, run, parts: gs.parts, differ: gs.differ };
 }
 
 /** 1 = 根（组），摆 2、2、3（3 的层是 20）、5；2 = 椅子（网格体）摆 4；3 = 桌子、4 = 腿、6 = 没人摆的（都是网格体）；5 = 组，摆 3。 */
@@ -96,7 +100,7 @@ function scene(opts: Parameters<typeof world>[0] & { eye?: (layer: Guid | null) 
   w.M(3); w.M(4); w.M(6);
   w.L(5, { parts: [item(6, 3, { transform: at(3) })] });
   w.ready();
-  const src = new AssetSceneSource(w.aw, gid(1), opts.eye);
+  const src = new AssetSceneSource(w.aw, w.parts, gid(1), opts.eye);
   return { ...w, src };
 }
 
@@ -232,7 +236,7 @@ describe("第十一刀测试第 5 条：号", () => {
   });
   it("留不下的号（字节预算外）= 说不清；最近的照样答得出", () => {
     const w = scene();
-    const src = new AssetSceneSource(w.aw, gid(1), undefined, { logBytes: 64 * 3 });
+    const src = new AssetSceneSource(w.aw, w.parts, gid(1), undefined, { logBytes: 64 * 3 });
     const r0 = src.revision;
     for (let i = 0; i < 5; i++) w.run("nudge", { guid: gid(3), kind: "point", column: "position", rows: [0], add: 1 });
     eq(src.revision, r0 + 5);
@@ -242,11 +246,11 @@ describe("第十一刀测试第 5 条：号", () => {
     w.run("nudge", { guid: gid(3), kind: "point", column: "position", rows: [0], add: 1 });
     eq(src.revision, r0 + 5, "退订之后不再听");
   });
-  it("reset 之前的号 = 说不清；reset 之后的照常", () => {
+  it("比对的人 rebuild() 之前的号 = 说不清；之后的照常", () => {
     const s = scene(), r0 = s.src.revision;
     s.run("nudge", { guid: gid(3), kind: "point", column: "position", rows: [0], add: 1 });
     const r1 = s.src.revision;
-    s.src.reset();
+    s.differ.rebuild();
     eq(s.src.revision, r1 + 1);
     eq(s.src.changedSince(r0), null); eq(s.src.changedSince(r1), null);
     s.run("setProp", { guid: gid(2), name: "transform", value: at(3) });
@@ -285,7 +289,7 @@ describe("第十一刀测试第 6 条：留的东西不跟着物体数涨", () =
       const w = world({ devChecks: false }), parts: Doc[] = [];
       for (let i = 0; i < count; i++) parts.push(item(100 + i, 2, { transform: at(i) }));
       w.L(1, { parts }); w.M(2); w.ready();
-      const src = new AssetSceneSource(w.aw, gid(1));
+      const src = new AssetSceneSource(w.aw, w.parts, gid(1));
       eq(src.placements(gid(2)).count, count);
       const r0 = src.revision;
       for (let k = 0; k < 10; k++) w.run("part.setOverride", { owner: gid(1), parts: [P(100 + k)], name: "transform", values: [at(k, 1)] });
@@ -338,7 +342,7 @@ describe("第十一刀测试第 7 条：pathOf 和位置表对得上", () => {
       if (k === "doc") return (g: Guid) => { reads.set(g, (reads.get(g) ?? 0) + 1); return t.doc(g); };
       const v = Reflect.get(t, k, t); return typeof v === "function" ? v.bind(t) : v;
     } }) as AssetReader;
-    const src = new AssetSceneSource({ reader: counted, onChanges: (fn) => w.aw.onChanges(fn) }, gid(1));
+    const src = new AssetSceneSource({ reader: counted }, w.parts, gid(1));
     const r0 = src.revision;
     w.run("part.setOverride", { owner: gid(1), parts: [P(0x100 + 7)], name: "transform", values: [at(0, 7)] });
     eq(show(src.changedSince(r0)), J({ g: [], p: [0x2000 + 7] }));
@@ -352,7 +356,7 @@ describe("第十一刀测试第 7 条：pathOf 和位置表对得上", () => {
     w.L(1, { parts: [item(1, 2), item(2, 0x77), item(3, 5), item(4, 7)] });
     w.M(2); w.L(5, { parts: [item(5, 2)] }); w.M(7, {}, "1e-3 m");
     w.ready();
-    const src = new AssetSceneSource(w.aw, gid(1));
+    const src = new AssetSceneSource(w.aw, w.parts, gid(1));
     eq(J([...src.pools()].map(no).sort()), J([2, 7]));
     eq(J(src.skipped), J({ missing: 1, notMesh: 2, unreadable: 1 }));
     eq(src.geometry(gid(7)), null, "单位不对 = 读不懂");
@@ -369,7 +373,7 @@ describe("第十一刀测试第 8 条：显示几何从 asset 那一层读", () 
     if (res.kind !== "drawn") throw new Error(`读不懂：${res.detail}`);
     eq(res.geometry.tris.count / 3, 12, "三角");
     eq(res.geometry.lines.count, 12, "线");
-    const src = new AssetSceneSource(w.aw, gid(1));
+    const src = new AssetSceneSource(w.aw, w.parts, gid(1));
     eq(geoKey(src.geometry(gid(3))), geoKey(res.geometry), "上游那一头给的一样");
   });
   it("单位写错 = 读不懂；没写 = 读不懂", () => {
@@ -401,7 +405,7 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
   w.L(0x31, { _type: "layers" }); w.L(0x32, { _type: "layers" });
   w.ready();
   const r = w.r, g = w.aw.gestures, h = w.aw.history;
-  const src = new AssetSceneSource(w.aw, gid(1), (l) => l === null || !off.has(l));
+  const src = new AssetSceneSource(w.aw, w.parts, gid(1), (l) => l === null || !off.has(l));
   const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
   w.aw.onChanges((c) => count(`发布:${c.why}`));
   const A = new SourceMirror(), B = new SourceMirror(), C = new SourceMirror();

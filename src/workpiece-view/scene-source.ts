@@ -1,15 +1,18 @@
 // src/workpiece-view/scene-source.ts —— 上游的那一头（asset 那一层 → 引擎来拉的接口）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀第三段）；大刀第十一刀第 2 节（2026-11-23，Claude Opus 5.5，Catsup小弟）搬到新的线上：
 //   只经 asset 那一层的读的面和订阅的口、走法的出口、引擎的接口、这个文件夹的显示几何。施工单 ai-docs/20261121-big-knife-workorder.md「第十一刀」。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：构造多收一张部件图，听它的 onSettled，不再直接听工件、不再自己留索引；
+//   往上问、往下走用 parts.settled。收到两个 null（比对的人 attach / rebuild 过）= 加一号、对以前的号答「说不清」；公开的 reset() 拿掉。
 // 它认识：走法交出来的物体、一份形状（definition_type 是 mesh 的 asset）、它的表、引擎的接口。它只读、只听：不写、不开步、不碰撤销。
 // 号：从 1 起。每收到一次发布，照第 2 节那张表算出「几何要重拿的」「位置表要重拿的」两组；两组都空 = 不加号，不然加一号、记下这两组。
-//   层的眼睛变了加一号（全部位置表）；reset() 加一号（说不清）。一步开着、还没发布的那一段号不变：谁开着一步谁在帧末发布，引擎只在发布之后来拉。
+//   层的眼睛变了加一号（全部位置表）；部件图交来两个 null 加一号（说不清）。一步开着、还没发布的那一段号不变：谁开着一步谁在帧末发布，引擎只在发布之后来拉。
 // 留着的只有两样：现在是第几号；最近若干号各要重拿哪些（按字节预算留，超了最老的丢，问到丢了的 = 说不清）。
-//   另有它自己那份「谁摆着谁」（派生的，构造时从头算一遍，只在订阅的口里补；怀疑不对就 reset()）。不留每个物体的任何东西、顶点、矩阵、读出来的 JSON。
+//   「谁摆着谁」问部件图做完的那一份（parts.settled），自己不留。不留每个物体的任何东西、顶点、矩阵、读出来的 JSON。
+// 部件图的比对的人坏着：它不往下叫（这一段的发布显示听不到），往上问、往下走会抛，原样抛出去；rebuild() 之后收到两个 null = 说不清。
 // 代价（指导意见）：收到一次发布 = 随清单的长度 + 要答的那几样下面走得到的东西数（一批部件先收成不重复的一组，「下面」只走一趟）；
 //   placements / pathOf = 只走通到它的那几枝；pools = 全部走一遍；geometry = 现算那一份。
 import type { AssetChange, AssetChanges, AssetReader, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
-import { PlaceIndex, walk, type Answer, type ExpandedObject } from "../../lib/expansion/index.ts";
+import { PartGraph, walk, type Answer, type ExpandedObject, type PlaceEdge } from "../../lib/expansion/index.ts";
 import type { PoolGeometry, PoolId, PoolPlacements, SceneDelta, SceneSource } from "../minccino/contract/scene-source.ts";
 import { displayGeometry, READ_COLUMNS, tablesOf } from "./display-geometry.ts";
 
@@ -37,7 +40,7 @@ export class AssetSceneSource implements SceneSource {
   readonly #r: AssetReader;
   readonly #root: Guid;
   readonly #eye: (layer: Guid | null) => boolean;
-  readonly #ix = new PlaceIndex();
+  readonly #parts: PartGraph;
   readonly #off: () => void;
   #rev = 1;
   #log: Entry[] = [];
@@ -46,23 +49,21 @@ export class AssetSceneSource implements SceneSource {
   readonly #logBytes: number;
   #skipped = { missing: 0, notMesh: 0, unreadable: 0 };
 
-  /** src = asset 那一层读的面和订阅的口（不要写的面）。eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。
-   *  它自己留一份 PlaceIndex（构造时从头算一次），不和别人共用。logBytes = 留着的号的字节预算（缺省 1 兆）。 */
-  constructor(src: { readonly reader: AssetReader; onChanges(fn: (c: AssetChanges) => void): () => void },
+  /** src = asset 那一层读的面（不要写的面）。parts = 接在同一份工件上的部件图（比对的人已经 attach）；显示只听它。
+   *  eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。logBytes = 留着的号的字节预算（缺省 1 兆）。 */
+  constructor(src: { readonly reader: AssetReader }, parts: PartGraph,
               root: Guid, eye?: (layer: Guid | null) => boolean, opts?: { readonly logBytes?: number }) {
+    if (!(parts instanceof PartGraph)) throw new Error("AssetSceneSource: give it the PartGraph wired to the same workpiece");
     const lb = opts?.logBytes ?? LOG_BYTES;
     if (!(lb > 0)) throw new Error(`AssetSceneSource: logBytes must be > 0, got ${lb}`);
     this.#logBytes = lb;
-    this.#r = src.reader; this.#root = root; this.#eye = eye ?? (() => true);
-    this.#ix.rebuild(this.#r);
-    this.#off = src.onChanges((c) => this.#published(c));
+    this.#r = src.reader; this.#parts = parts; this.#root = root; this.#eye = eye ?? (() => true);
+    this.#off = parts.onSettled((c, edges) => this.#settled(c, edges));
   }
   /** 上一次全部走一遍（pools）时没画的，各几个物体。 */
   get skipped(): { readonly missing: number; readonly notMesh: number; readonly unreadable: number } { return { ...this.#skipped }; }
   /** 层的眼睛变了：管眼睛的人叫一声。 */
   eyesChanged(): void { this.#push(new Set(), new Set(), true, false); }
-  /** 全部重来：自己那份「谁摆着谁」从头算一遍；之后对以前的任何号都答「说不清」。load 进来东西之后叫。 */
-  reset(): void { this.#ix.rebuild(this.#r); this.#push(new Set(), new Set(), false, true); }
   /** 不再听。 */
   dispose(): void { this.#off(); }
 
@@ -150,18 +151,19 @@ export class AssetSceneSource implements SceneSource {
   /** 从「谁摆着谁」往上问：哪些 asset 摆着（一层一层）pool。跟着通到它的路走，不看整个场景。 */
   #above(pool: Guid): Set<Guid> {
     const out = new Set<Guid>(), todo = [pool];
-    while (todo.length) for (const g of this.#ix.placedBy(todo.pop()!)) if (!out.has(g)) { out.add(g); todo.push(g); }
+    const v = this.#parts.settled;
+    while (todo.length) for (const g of v.placedBy(todo.pop()!)) if (!out.has(g)) { out.add(g); todo.push(g); }
     return out;
   }
   /** self 里的每一样自己（是网格体才算），加上 from 里每一样下面（顺着「谁摆着谁」一层一层往下）走得到的网格体，收进 into。一趟走完，共用一份走过的。 */
   #meshBelow(from: Iterable<Guid>, into: Set<Guid>, self: Iterable<Guid> = from): void {
     for (const x of self) if (this.#isMesh(x)) into.add(x);
-    const seen = new Set<Guid>(), todo: Guid[] = [];
-    for (const x of from) for (const y of this.#ix.places(x)) if (!seen.has(y)) { seen.add(y); todo.push(y); }
+    const v = this.#parts.settled, seen = new Set<Guid>(), todo: Guid[] = [];
+    for (const x of from) for (const y of v.places(x)) if (!seen.has(y)) { seen.add(y); todo.push(y); }
     while (todo.length) {
       const g = todo.pop()!;
       if (this.#isMesh(g)) into.add(g);
-      for (const y of this.#ix.places(g)) if (!seen.has(y)) { seen.add(y); todo.push(y); }
+      for (const y of v.places(g)) if (!seen.has(y)) { seen.add(y); todo.push(y); }
     }
   }
 
@@ -174,9 +176,9 @@ export class AssetSceneSource implements SceneSource {
     this.#logSize.push(b); this.#logTotal += b;
     while (this.#logTotal > this.#logBytes && this.#log.length > 1) { this.#log.shift(); this.#logTotal -= this.#logSize.shift()!; }
   }
-  /** 收到一次发布：先让自己那份「谁摆着谁」补齐、拿到变了的边，再照表算出两组；两组都空 = 不加号。 */
-  #published(c: AssetChanges): void {
-    const edges = this.#ix.apply(this.#r, c);
+  /** 部件图做完一次发布：照表算出两组（变了的边由部件图交来）；两组都空 = 不加号。两个 null = 说不清。 */
+  #settled(c: AssetChanges | null, edges: readonly PlaceEdge[] | null): void {
+    if (c === null || edges === null) { this.#push(new Set(), new Set(), false, true); return; }
     const ask: Ask = { geometry: new Set(), self: new Set(), selfBelow: new Set(), below: new Set() };
     for (const [x, a] of c.assets) this.#ask(x, a, ask);
     for (const e of edges) ask.selfBelow.add(e.of);

@@ -66,7 +66,7 @@ function markOf(doc: { readonly [k: string]: unknown } | undefined): Mark | null
   return bad;
 }
 /** 这几段写碰没碰 parts：没碰 = null；只落在某几项里面 = 那几项的身份；落在 parts 本身或整份 = "whole"。 */
-function partsTouched(writes: Iterable<JsonTouched>): Set<JsonId> | "whole" | null {
+export function partsTouched(writes: Iterable<JsonTouched>): Set<JsonId> | "whole" | null {
   let ids: Set<JsonId> | null = null;
   for (const w of writes) {
     const at = w.at, ch = w.children;

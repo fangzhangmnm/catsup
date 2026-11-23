@@ -3,15 +3,23 @@
 // 场景：根是一个定义，parts 里 N 个部件，轮流摆着 K 种形状（每种 = 一个方块网格体：四张表 + 单位那一条说明）。
 // 每帧 = 一条 part.setOverride（第十刀的公开命令）改部件的 transform、gestures.do 落定发布、假引擎（SourceMirror）sync。
 //   甲：N = 5000，K = 10，每帧挪全部 N 个。  乙：N = 100000，K = 10，每帧只挪一个（轮着挪）。
-// 每帧分三段：
-//   ① 写和发布 = gestures.do 的整段，减掉显示听发布那一下；
-//   ② 显示算「哪几份要重拿」= 显示听发布那一下（PlaceIndex.apply + 按表答两组 + 记一号）+ 假引擎 sync 里调的那一次 changedSince；
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：照新的接法（比对的人 → 依赖图、部件图 → 规矩、显示），
+//   发布之后那一下拆成比对的人 / 依赖图 / 部件图 / 显示四段（施工单第十三刀（改）第 6 节）；末尾量乙那个场景建好之后比对的人那份旧记录多大。
+// 每帧分几段（都是墙上时间，performance.now）：
+//   ① 写和发布 = gestures.do 的整段，减掉发布之后那一下（④–⑦）；规矩落定时问 parts.now() 算在这里；
+//   ④ 比对的人 = 工件发布那一下到比对的人开始告诉听的人（比出「引用变了什么」）；
+//   ⑤ 依赖图、⑥ 部件图 = 各自听那一下补表（部件图不含它叫 onSettled 的听的人）；
+//   ② 显示算「哪几份要重拿」= 显示听 onSettled 那一下（按交来的边答两组 + 记一号）+ 假引擎 sync 里调的那一次 changedSince；
 //   ③ 假引擎拉 = sync 的整段，减掉里面那一次 changedSince（= pools / placements / geometry 拉过去）。
-// 规矩装着（partRules，自己一份 PlaceIndex）；开发检查关着（出货的样子）。前 WARM 帧热身不算。
-// 用法：node scripts/scene-drag-measure.mts [甲的帧数=60] [乙的帧数=60]；RULES=0 = 不装规矩（看①里规矩占多少）
+//   拆法：在比对的人、部件图上按先后插几个只记时间的听的人（工件、比对的人、部件图都照登记的先后叫听的人）。
+// 规矩装着（partRules，问接线的那一张部件图）；开发检查关着（出货的样子）。前 WARM 帧热身不算。
+// 旧记录量法：node --expose-gc 跑才量。乙那个场景建好、什么都没接时 gc 两次记 heapUsed，接上比对的人再 gc 两次记一次，
+//   差 = 比对的人那份旧记录（连它的索引）；再依次建依赖图、部件图各记一次差。没有 --expose-gc 就跳过并说一声。
+// 用法：node [--expose-gc] scripts/scene-drag-measure.mts [甲的帧数=60] [乙的帧数=60]；RULES=0 = 不装规矩（看①里规矩占多少）
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
-import { PlaceIndex, partRules, registerPartCommands } from "../lib/expansion/index.ts";
+import { PART_SLOT, PartGraph, partRules, registerPartCommands } from "../lib/expansion/index.ts";
+import { DependencyGraph, RefDiffer } from "../lib/dependency/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { SourceMirror } from "../src/workpiece-view/mirror.ts";
@@ -37,42 +45,57 @@ function cube(um: number): [string, number, U.ColumnInit[]][] {
   ];
 }
 
-interface Frame { write: number; display: number; pull: number }
-function scene(n: number) {
+interface Frame { write: number; differ: number; dep: number; parts: number; display: number; pull: number }
+const now = () => performance.now();
+/** 乙那个场景的东西（不接线）：部件图在这之前建好交给规矩。 */
+function build(n: number, parts?: PartGraph) {
   let e = 0;
-  const ix = new PlaceIndex(), t = new U.CommandTable<AssetWriter>();
+  const t = new U.CommandTable<AssetWriter>();
   registerPartCommands(t);
-  const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++e}`, now: () => `t${e}` }, types: ["definitions"], commands: t, ...(RULES ? { rules: partRules(ix) } : {}) });
+  const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++e}`, now: () => `t${e}` }, types: ["definitions"], commands: t, ...(RULES && parts ? { rules: partRules(parts) } : {}) });
   for (let k = 0; k < K; k++) {
     const g = gid(2 + k);
     aw.load.asset(g, { _type: "definitions", _etag: null, _timestamp: null, definition_type: "mesh" } as never);
     for (const [kind, rows, cols] of cube(1_000_000 + 1000 * k)) aw.load.table(g, kind, rows, cols);
     aw.load.tableNotes(g, { "unit.point.position": "1e-6 m" });
   }
-  const parts: Json[] = [];
-  for (let i = 0; i < n; i++) parts.push({ guid: pid(i + 1), of: { ref: gid(2 + (i % K)) }, override: { transform: { position: [i % 100, Math.floor(i / 100), 0] } } });
-  aw.load.asset(gid(1), { _type: "definitions", _etag: null, _timestamp: null, definition_type: "group", parts } as never);
-  ix.rebuild(aw.reader);
-  if (RULES) aw.onChanges((c) => { ix.apply(aw.reader, c); });   // 规矩那一份「谁摆着谁」（和显示的那一份各是各的）
-
-  // 显示听发布那一下单独计时：给它的 onChanges 包一层
-  let listen = 0;
-  const src = new AssetSceneSource({ reader: aw.reader, onChanges: (fn) => aw.onChanges((c) => { const t0 = performance.now(); fn(c); listen += performance.now() - t0; }) }, gid(1));
+  const list: Json[] = [];
+  for (let i = 0; i < n; i++) list.push({ guid: pid(i + 1), of: { ref: gid(2 + (i % K)) }, override: { transform: { position: [i % 100, Math.floor(i / 100), 0] } } });
+  aw.load.asset(gid(1), { _type: "definitions", _etag: null, _timestamp: null, definition_type: "group", parts: list } as never);
+  return aw;
+}
+function scene(n: number) {
+  // 接线的先后（施工单第十三刀（改）第 4 节）：比对的人 → 两张表 → 规矩（建工件时）→ 接上 → 显示；中间按先后插只记时间的听的人。
+  const T = { a: 0, b: 0, b2: 0, c: 0, d: 0, f: 0 };
+  const differ = new RefDiffer({ keyed: [PART_SLOT] });
+  differ.onDiff(() => { T.b = now(); });                 // 比对的人比完、开始告诉听的人
+  new DependencyGraph(differ);
+  differ.onDiff(() => { T.b2 = now(); });                // 依赖图补完
+  const pg = new PartGraph(differ);
+  pg.onSettled(() => { T.c = now(); });                  // 部件图补完、开始叫它的听的人
+  const aw = build(n, pg);
+  aw.onChanges(() => { T.a = now(); });                  // 工件发布（登记在比对的人前面）
+  differ.attach(aw);
+  aw.onChanges(() => { T.f = now(); });                  // 发布之后那一下全完
+  const src = new AssetSceneSource(aw, pg, gid(1));
+  pg.onSettled(() => { T.d = now(); });                  // 显示听完
   // 假引擎 sync 里那一次 changedSince 单独计时：给引擎看的面包一层
   let since = 0;
   const face: SceneSource = {
     get revision() { return src.revision; },
-    changedSince: (r) => { const t0 = performance.now(); const d = src.changedSince(r); since += performance.now() - t0; return d; },
+    changedSince: (r) => { const t0 = now(); const d = src.changedSince(r); since += now() - t0; return d; },
     pools: () => src.pools(), geometry: (p) => src.geometry(p), placements: (p) => src.placements(p), pathOf: (p, i) => src.pathOf(p, i),
   };
   const mirror = new SourceMirror();
-  const t0 = performance.now(); mirror.sync(face); const first = performance.now() - t0;
+  const t0 = now(); mirror.sync(face); const first = now() - t0;
 
   const frame = (call: U.Call): Frame & { got: { geometry: number; placements: number } } => {
-    listen = 0; since = 0;
-    let t = performance.now(); aw.gestures.do(call); const doMs = performance.now() - t;
-    t = performance.now(); const got = mirror.sync(face); const syncMs = performance.now() - t;
-    return { write: doMs - listen, display: listen + since, pull: syncMs - since, got: { geometry: got.geometry.length, placements: got.placements.length } };
+    since = 0; T.a = T.b = T.b2 = T.c = T.d = T.f = NaN;
+    let t = now(); aw.gestures.do(call); const doMs = now() - t;
+    if (Number.isNaN(T.a)) T.a = T.b = T.b2 = T.c = T.d = T.f = 0;   // 这一下没改出东西（甲第 0 帧写的就是原值）= 没发布
+    else if (!(T.a <= T.b && T.b <= T.b2 && T.b2 <= T.c && T.c <= T.d && T.d <= T.f)) throw new Error(`timing marks out of order: ${JSON.stringify(T)}`);
+    t = now(); const got = mirror.sync(face); const syncMs = now() - t;
+    return { write: doMs - (T.f - T.a), differ: T.b - T.a, dep: T.b2 - T.b, parts: T.c - T.b2, display: T.d - T.c + since, pull: syncMs - since, got: { geometry: got.geometry.length, placements: got.placements.length } };
   };
   return { frame, first, mirror };
 }
@@ -81,11 +104,12 @@ function stats(xs: number[]) { const s = [...xs].sort((a, b) => a - b); return {
 const fmt = (x: number) => x.toFixed(2);
 function report(name: string, fs: Frame[], first: number, got: string) {
   console.log(`${name}（第一次整份拉 ${fmt(first)} ms；每帧引擎拿到 ${got}）`);
-  for (const k of ["write", "display", "pull"] as const) {
+  const NAME = { write: "① 写和发布", differ: "④ 比对的人", dep: "⑤ 依赖图", parts: "⑥ 部件图", display: "② 显示算要重拿哪几份", pull: "③ 假引擎拉" } as const;
+  for (const k of ["write", "differ", "dep", "parts", "display", "pull"] as const) {
     const s = stats(fs.map((f) => f[k]));
-    console.log(`  ${{ write: "① 写和发布", display: "② 显示算要重拿哪几份", pull: "③ 假引擎拉" }[k]}：平均 ${fmt(s.mean)} / 中位 ${fmt(s.median)} / 最慢 ${fmt(s.max)} ms`);
+    console.log(`  ${NAME[k]}：平均 ${fmt(s.mean)} / 中位 ${fmt(s.median)} / 最慢 ${fmt(s.max)} ms`);
   }
-  const tot = stats(fs.map((f) => f.write + f.display + f.pull));
+  const tot = stats(fs.map((f) => f.write + f.differ + f.dep + f.parts + f.display + f.pull));
   console.log(`  一帧合计：平均 ${fmt(tot.mean)} / 中位 ${fmt(tot.median)} / 最慢 ${fmt(tot.max)} ms`);
 }
 
@@ -111,4 +135,20 @@ console.log(`node ${process.version}；形状 ${K} 种；甲 ${FRAMES_A} 帧、�
     got = `几何 ${r.got.geometry} 份、位置表 ${r.got.placements} 份`;
   }
   report(`乙：${N} 个部件，每帧挪一个`, fs, s.first, got);
+}
+{
+  // 旧记录多大：乙那个场景（十万个部件）建好，量比对的人接上之后多占的堆；再量两张表各多占的。
+  const gc = (globalThis as { gc?: () => void }).gc;
+  if (!gc) console.log("旧记录：没用 node --expose-gc 跑，跳过");
+  else {
+    const heap = () => { gc(); gc(); return process.memoryUsage().heapUsed; };
+    const N = 100000, aw = build(N), differ = new RefDiffer({ keyed: [PART_SLOT] });
+    const h0 = heap(); differ.attach(aw);
+    const h1 = heap(); const dep = new DependencyGraph(differ);
+    const h2 = heap(); const pg = new PartGraph(differ);
+    const h3 = heap();
+    const mb = (x: number) => `${(x / 1048576).toFixed(1)} MB（${Math.round(x / N)} 字节 / 部件）`;
+    console.log(`旧记录（乙 ${N} 个部件，heapUsed 差，gc 两次后量）：比对的人 ${mb(h1 - h0)}；依赖图 ${mb(h2 - h1)}；部件图 ${mb(h3 - h2)}`);
+    void dep; void pg; void aw;
+  }
 }

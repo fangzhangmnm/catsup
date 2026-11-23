@@ -1,15 +1,19 @@
 // test/dependency.test.ts —— 大刀第十二刀：引用这一组服务（lib/dependency）。施工单 ai-docs/20261121-big-knife-workorder.md「第十二刀」。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：测试第 1、3、6 条；第 2 段：测试第 4、5 条；第 3 段：测试第 2 条随机走〔两条：重数引用关系表的要绿、原样的待办〕+ 减出负数分两种说）。
 // 只经 lib/dependency/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts 的公开面；样本全是这里手写的新的。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：Dependencies 那个类拿掉；五个读法改成测试这边照新的接法拼（见「五个读法」那一节），
+//   原来的断言没改。第 2 条随机走改成不重数引用关系表的那一条（第十二刀的待办）；「减出负数时分是谁的账」那一组删了（库不再读引用关系表，
+//   负数改由 lib/expansion/uses.ts 抛，dep-part-graph.test.ts 第 8 条造过）；第 6 条守卫照第十三刀（改）的户口重写。
 // 笨办法：测试自己把每样东西的 JSON 翻一遍，数引用（恰好一个键 ref、值是字符串的对象，任何深度；最上面头三个保留的键不算）、
 //   数部件（parts 是清单、每项认得出才算，认不出整张不算），拿来和 Dependencies 的五个读法逐样对。
-import { describe, it, eq, assert, todo } from "./runner.mjs";
+import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
-import { Dependencies, registerDependencyCommands, type Use } from "../lib/dependency/index.ts";
-import { PlaceIndex, partRules, registerPartCommands } from "../lib/expansion/index.ts";
+import { inventory, orphans, registerDependencyCommands } from "../lib/dependency/index.ts";
+import { partRules, registerPartCommands, usesByKind, usedByKind, type Use } from "../lib/expansion/index.ts";
 import { fresh } from "./asset-workpiece-kit.ts";
+import { graphs, type Graphs } from "./ref-walk-kit.ts";
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
@@ -115,12 +119,31 @@ function compareAll0(r: AssetReader, d: Dependencies, extra: readonly Guid[], wh
   return n;
 }
 
+// ---- 五个读法，照第十三刀（改）的接法拼（大刀第十三刀（改）第 3 段，2026-11-23 Claude Opus 5.5）----
+// Dependencies 那个类拿掉了。下面这个是测试这边的拼法，不是库的面：两张表问 now()（没有一步开着 = settled），分摆和提到用 usesByKind；
+// 孤儿照旧从头数。原来的断言一字不改地对它跑。工件和它那两张表照 reader 记在 WIRED 里（接线照 ref-walk-kit.ts 的先后）。
+const WIRED = new WeakMap<AssetReader, Graphs>();
+function five(r: AssetReader) {
+  const gs = WIRED.get(r);
+  if (!gs) throw new Error("test: no graphs wired to this reader");
+  return Object.freeze({
+    uses: (x: Guid) => usesByKind(gs.dep.now(), gs.parts.now(), x),
+    usedBy: (x: Guid) => usedByKind(gs.dep.now(), gs.parts.now(), x),
+    closure: (x: Guid) => gs.dep.now().closure(x),
+    inventory: () => inventory(r, gs.dep.now()),
+    orphans: (roots: Iterable<Guid>) => orphans(r, roots),
+  });
+}
+type Dependencies = ReturnType<typeof five>;
+
 // ---- 样本 ----
 const TYPES = ["def", "mat", "layer", "tex"];
 function world(devChecks = true, table = new U.CommandTable<AssetWriter>()) {
   let e = 0;
   registerDependencyCommands(table);
-  return new AssetWorkpiece({ sources: { mintEtag: () => `e${++e}`, now: () => `t${e}` }, types: TYPES, commands: table, ...(devChecks ? { devChecks: true } : {}) } as ConstructorParameters<typeof AssetWorkpiece>[0]);
+  const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++e}`, now: () => `t${e}` }, types: TYPES, commands: table, ...(devChecks ? { devChecks: true } : {}) } as ConstructorParameters<typeof AssetWorkpiece>[0]);
+  WIRED.set(aw.reader, graphs());
+  return aw;
 }
 const H = (type: string, rest: Doc = {}) => ({ _type: type, _etag: null, _timestamp: null, ...rest }) as never;
 /** 手写的一份：
@@ -145,18 +168,19 @@ function sample(devChecks = true) {
   L.asset(g(8), H("def", { parts: [{ guid: P(5), of: { ref: g(2) } }, 5] }));
   L.asset(g(10), H("def", { parts: [{ guid: P(6), of: { ref: g(3) } }], extra: { ref: g(3) }, L: [[{ ref: g(5) }], { deep: { ref: g(98) } }], notRef: { ref: g(4), x: 1 }, notRef2: { ref: 5 } }));
   L.asset(g(11), H("def"));
+  WIRED.get(aw.reader)!.differ.attach(aw);
   return aw;
 }
 const use = (guid: Guid, kind: "place" | "mention", count: number) => ({ guid, kind, count });
 
 describe("第十二刀测试第 1 条：五个读法对笨办法（手写的一份）", () => {
   for (const devChecks of [true, false]) it(`devChecks ${devChecks}：uses、usedBy、closure、inventory 逐样一样`, () => {
-    const aw = sample(devChecks), d = new Dependencies(aw.reader);
+    const aw = sample(devChecks), d = five(aw.reader);
     const n = compareAll(aw.reader, d, [g(97)], "手写");
     assert(n >= 12, `对过的 guid 太少：${n}`);
   });
   it("手写的几个答案（不靠笨办法）", () => {
-    const aw = sample(), d = new Dependencies(aw.reader);
+    const aw = sample(), d = five(aw.reader);
     eq(J(d.uses(g(1))), J([use(g(2), "place", 2), use(g(4), "mention", 2), use(g(5), "mention", 1), use(g(99), "place", 1)]), "房间：摆椅子两次、材质被提到两次（自己的 + 部件盖的）、层、摆不在的");
     eq(J(d.usedBy(g(2))), J([use(g(1), "place", 2), use(g(7), "mention", 1), use(g(8), "mention", 1)]), "椅子：房间摆它两次、便签提到、部件认不出的那份算提到");
     eq(J(d.uses(g(10))), J([use(g(3), "place", 1), use(g(3), "mention", 1), use(g(5), "mention", 1), use(g(98), "mention", 1)]), "又摆又提到：同一个 guid 两行，摆在前；不算引用的两个样子不算");
@@ -176,7 +200,7 @@ describe("第十二刀测试第 1 条：五个读法对笨办法（手写的一�
     assert(Object.isFrozen(inv) && Object.isFrozen(d.uses(g(1))) && Object.isFrozen(d.uses(g(1))[0]), "交出去的是冻住的");
   });
   it("自己不留东西：写了之后马上问就是新的样子（一步开着也是）", () => {
-    const aw = sample(), d = new Dependencies(aw.reader);
+    const aw = sample(), d = five(aw.reader);
     const s = aw.gestures.begin({ label: "x", direct: true });
     aw.writer.put(s.pass, g(11), [], ["m"], [{ ref: g(4) }]);
     aw.writer.put(s.pass, g(11), [], ["parts"], [[{ guid: P(9), of: { ref: g(4) } }]]);
@@ -187,12 +211,14 @@ describe("第十二刀测试第 1 条：五个读法对笨办法（手写的一�
     compareAll(aw.reader, d, [], "取消之后");
   });
   it("参数不对 = 抛", () => {
-    const aw = sample(), d = new Dependencies(aw.reader);
+    const aw = sample(), d = five(aw.reader);
     let threw = 0;
     for (const bad of [null, "x", 5, [g(1)][0]]) try { d.orphans(bad as never); } catch { threw++; }
     eq(threw, 4, "roots 不是清单（字符串也不算）");
     try { d.orphans([5 as never]); assert(false, "根不是字符串没抛"); } catch (e) { assert(/not a GUID string/.test(String(e)), String(e)); }
-    try { new Dependencies({} as never); assert(false, "没给 reader 没抛"); } catch (e) { assert(/AssetReader/.test(String(e)), String(e)); }
+    try { inventory({} as never, WIRED.get(aw.reader)!.dep.settled); assert(false, "inventory 没给 reader 没抛"); } catch (e) { assert(/AssetReader/.test(String(e)), String(e)); }
+    try { orphans({} as never, [g(1)]); assert(false, "orphans 没给 reader 没抛"); } catch (e) { assert(/AssetReader/.test(String(e)), String(e)); }
+    try { inventory(aw.reader, {} as never); assert(false, "inventory 没给依赖图的读法没抛"); } catch (e) { assert(/DependencyGraph/.test(String(e)), String(e)); }
   });
 });
 
@@ -206,14 +232,14 @@ describe("第十二刀测试第 3 条：孤儿两条路一样", () => {
     ["只有往回看得见的引用：便签指着椅子，从椅子走不到便签", [g(2)], [1, 5, 7, 8, 10, 11].map(g)],
   ];
   for (const [what, roots, want] of cases) it(what, () => {
-    const aw = sample(), d = new Dependencies(aw.reader), r = aw.reader;
+    const aw = sample(), d = five(aw.reader), r = aw.reader;
     const o = d.orphans(roots);
     eq(J(o), J(want), "手写的答案");
     eq(J(o), J(bruteOrphans(r, roots)), "笨办法");
     eq(J(o), J(orphansViaInventory(d, r, roots)), "家当 + closure 那条路");
   });
   it("根从 Set、生成器给也行；一步开着也是那一刻的样子", () => {
-    const aw = sample(), d = new Dependencies(aw.reader);
+    const aw = sample(), d = five(aw.reader);
     eq(J(d.orphans(new Set([g(1)]))), J([7, 8, 10, 11].map(g)), "Set");
     eq(J(d.orphans((function* () { yield g(1); })())), J([7, 8, 10, 11].map(g)), "生成器");
     const s = aw.gestures.begin({ label: "x", direct: true });
@@ -239,7 +265,7 @@ function refused(aw: AssetWorkpiece, call: U.Call, re: RegExp, what: string): vo
 }
 /** 做、撤、重做：撤回来和做之前一样，重做和做完一样；每一下五个读法都对笨办法。 */
 function doUndoRedo(aw: AssetWorkpiece, call: U.Call, what: string): unknown {
-  const d = new Dependencies(aw.reader), before = lookDocs(aw.reader);
+  const d = five(aw.reader), before = lookDocs(aw.reader);
   const out = aw.gestures.do(call);
   const after = lookDocs(aw.reader);
   assert(after !== before, `${what}：变了`);
@@ -260,7 +286,7 @@ describe("第十二刀测试第 4 条：三条命令各自做什么、撤销重�
     assert(!r.has(g(11)) && !r.has(g(5)) && r.has(g(1)), "删的没了、别的在");
   });
   it("删掉还被用着的东西：不连删，用它的那些照旧指着它；uses 里还列着它，reader.has 是 false", () => {
-    const aw = sample(), r = aw.reader, d = new Dependencies(r);
+    const aw = sample(), r = aw.reader, d = five(r);
     const before1 = J(r.doc(g(1))), before7 = J(r.doc(g(7)));
     doUndoRedo(aw, RM(g(2)), "删椅子");
     eq(r.has(g(2)), false, "椅子不在了");
@@ -273,7 +299,7 @@ describe("第十二刀测试第 4 条：三条命令各自做什么、撤销重�
     assert(!d.inventory().some((x) => x.guid === g(2)), "家当里没有它");
   });
   it("asset.removeOrphans：删哪几样照参数，不现算；和 remove 一样，撤销栏里是另一个名字", () => {
-    const aw = sample(), r = aw.reader, d = new Dependencies(r);
+    const aw = sample(), r = aw.reader, d = five(r);
     const o = d.orphans([g(1)]);
     eq(J(o), J([7, 8, 10, 11].map(g)), "先问孤儿");
     eq(doUndoRedo(aw, RO(...o), "清孤儿"), 4, "交回删了几样");
@@ -318,7 +344,7 @@ describe("第十二刀测试第 4 条：三条命令各自做什么、撤销重�
 
 describe("第十二刀测试第 5 条：改指之后摆和提到各自对；within 只改那几样", () => {
   it("椅子 → 腿：摆的还是摆、提到的还是提到，次数照旧；椅子没人用了", () => {
-    const aw = sample(), r = aw.reader, d = new Dependencies(r);
+    const aw = sample(), r = aw.reader, d = five(r);
     eq(doUndoRedo(aw, RP({ [g(2)]: g(3) }), "椅子改指成腿"), 3, "改了三样（房间、便签、部件认不出的那份）");
     eq(J(d.uses(g(1))), J([use(g(3), "place", 2), use(g(4), "mention", 2), use(g(5), "mention", 1), use(g(99), "place", 1)]), "房间：摆腿两次");
     eq(J(d.uses(g(7))), J([use(g(3), "mention", 1)]), "便签：提到腿");
@@ -328,21 +354,21 @@ describe("第十二刀测试第 5 条：改指之后摆和提到各自对；with
     eq(J(d.orphans([g(1)])), J([2, 7, 8, 10, 11].map(g)), "椅子成了孤儿");
   });
   it("within：只改便签，房间和那份照旧指着椅子", () => {
-    const aw = sample(), r = aw.reader, d = new Dependencies(r);
+    const aw = sample(), r = aw.reader, d = five(r);
     eq(doUndoRedo(aw, RP({ [g(2)]: g(3) }, [g(7)]), "只改便签"), 1, "改了一样");
     eq(J(d.uses(g(7))), J([use(g(3), "mention", 1)]), "便签改了");
     eq(J(d.usedBy(g(2))), J([use(g(1), "place", 2), use(g(8), "mention", 1)]), "别的照旧");
     eq(aw.gestures.do(RP({ [g(2)]: g(3) }, [g(11)])), 0, "within 里的那样根本不指着旧的 = 改了 0 样");
   });
   it("几对一起改：一个摆的、一个提到的", () => {
-    const aw = sample(), d = new Dependencies(aw.reader);
+    const aw = sample(), d = five(aw.reader);
     doUndoRedo(aw, RP({ [g(3)]: g(11), [g(4)]: g(6) }), "腿 → 11、材质 → 贴图");
     eq(J(d.uses(g(10))), J([use(g(5), "mention", 1), use(g(11), "place", 1), use(g(11), "mention", 1), use(g(98), "mention", 1)]), "又摆又提到的那份");
     eq(J(d.uses(g(6))), J([use(g(6), "mention", 1)]), "贴图本来提到材质，现在提到自己");
     eq(J(d.usedBy(g(4))), "[]", "材质没人用了");
   });
   it("旧的不在、别处还指着它：改指之后那些地方指着新的，uses 里不再列旧的（统筹 11-23 加的一组）", () => {
-    const aw = sample(), r = aw.reader, d = new Dependencies(r);
+    const aw = sample(), r = aw.reader, d = five(r);
     eq(r.has(g(99)) || r.has(g(98)), false, "99、98 本来就不在");
     eq(doUndoRedo(aw, RP({ [g(99)]: g(11), [g(98)]: g(5) }), "不在的改指到在的"), 2, "房间、10 两样改了");
     assert(!d.uses(g(1)).some((u) => u.guid === g(99)) && d.uses(g(1)).some((u) => u.guid === g(11) && u.kind === "place" && u.count === 1), "房间：不再列 99，摆 11 一次");
@@ -369,11 +395,13 @@ function checkAll(r: AssetReader, d: Dependencies, roots: Guid[], what: string):
 }
 /** 第十刀的七条部件命令 + 这三条 + 夹具里直接改 JSON 的（加提到、整张 parts 换掉、加一样东西）；
  *  手势：开、跑、预演几帧、发一帧、落定、取消，do、撤销、重做。每一下之后都对——手势开着的中间也对（这个库不留东西，什么时候问都是那一刻的样子）。
- *  rebuild = 每一下之后、对之前先 aw.rebuildRefs()（统筹 11-23：绕开 lib/undo/json.ts 倒回去那条路的毛病，见调用处）。 */
-function walkDeps(seed: number, steps: number, rebuild: boolean): Record<string, number> {
+ *  第十三刀（改）：五个读法换成两张表的拼法之后，不再经底层那份引用关系表，所以不用每一下先 rebuildRefs()；第十二刀记成待办的那一条（不重数）就是这一条。 */
+function walkDeps(seed: number, steps: number): Record<string, number> {
   const R0 = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R0() * xs.length)];
-  const rules = seed % 2 === 0, ix = new PlaceIndex();
-  const k = fresh(rules ? { rules: partRules(ix) } : {}), A = k.aw, r = A.reader, gs = A.gestures, h = A.history, d = new Dependencies(r);
+  const rules = seed % 2 === 0, G = graphs();
+  const k = fresh(rules ? { rules: partRules(G.parts) } : {}), A = k.aw, r = A.reader, gs = A.gestures, h = A.history;
+  WIRED.set(r, G);
+  const d = five(r);
   registerPartCommands(gs.table); registerDependencyCommands(gs.table);
   const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
   let pn = 0, an = 0x20;
@@ -388,7 +416,7 @@ function walkDeps(seed: number, steps: number, rebuild: boolean): Record<string,
     for (let j = 0; j < 3; j++) if (R0() < 0.6) { const t = i + 1 + Math.floor(R0() * 4); ps.push(stored(t <= 8 ? g(t) : g(0xf0))); }
     A.load.asset(g(i), { _type: "plain", _etag: null, _timestamp: null, ...(ps.length || R0() < 0.5 ? { parts: ps } : {}), ...(R0() < 0.5 ? { mat: { ref: g(1 + Math.floor(R0() * 9)) } } : {}) } as never);
   }
-  if (rules) { ix.rebuild(r); A.onChanges((c) => { ix.apply(r, c); }); }
+  G.differ.attach(A);
   const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const call = (): U.Call => {
     const n = pick(["part.add", "part.remove", "part.move", "part.setOf", "part.setOverride", "asset.duplicate", "part.makeUnique",
@@ -437,77 +465,35 @@ function walkDeps(seed: number, steps: number, rebuild: boolean): Record<string,
     }
     if (!["run", "preview", "do"].includes(act)) note(act);
     if (gs.open) count("中间对过");
-    if (rebuild) A.rebuildRefs();
     try { checkAll(r, d, [g(1), g(1 + (i % 9))], `seed ${seed} step ${i} after ${act}${gs.open ? "（手势开着）" : ""}`); }
     catch (e) { throw new Error(`${String((e as Error).message)}\n最近几下：\n${trail.join("\n")}`); }
   }
   if (gs.open) gs.open.cancel();
-  if (rebuild) A.rebuildRefs();
   checkAll(r, d, [g(1)], `seed ${seed} end`);
   return kinds;
 }
 
-/** 待办：测试体照样过类型检查、不跑；等的东西修好了把 waiting 换成 it。 */
-const waiting = (name: string, body: () => void): void => { void body; todo(name); };
 const COVER = ["preview", "flush", "commit", "cancel", "undo", "redo", "中间对过", "抛了", "规矩拒了",
   "成:part.add", "成:part.remove", "成:part.move", "成:part.setOf", "成:part.setOverride", "成:asset.duplicate", "成:part.makeUnique",
   "成:asset.remove", "成:asset.removeOrphans", "成:asset.repoint", "成:setProp:mention", "成:setProp:parts", "成:add"];
-function walkSeeds(rebuild: boolean): void {
+function walkSeeds(): void {
   const total: Record<string, number> = {};
-  for (let s = 1; s <= 6; s++) for (const [kk, v] of Object.entries(walkDeps(s * 7919, 250, rebuild))) total[kk] = (total[kk] ?? 0) + v;
+  for (let s = 1; s <= 6; s++) for (const [kk, v] of Object.entries(walkDeps(s * 7919, 250))) total[kk] = (total[kk] ?? 0) + v;
   for (const kk of COVER) assert((total[kk] ?? 0) > 0, `随机走没走到 ${kk}：${J(total)}`);
 }
 
 describe("第十二刀测试第 2 条：随机走（第十刀的命令 + 这三条 + 撤销重做取消预演），每一下之后、手势开着的中间都对笨办法", () => {
-  // 统筹 11-23 定成两条。这一条测的是这个库自己的逻辑：每一下之后先 rebuildRefs() 把引用关系表从头数一遍，
-  //   绕开了底层引用表的那个毛病（同一步里新建、改了引用、再删掉，倒回去之后表里留下不在的东西和负数；
-  //   毛病在 lib/undo/json.ts 倒回去那条路，最短的重现在 test/asset-workpiece.test.ts 末尾的待办里）。
-  it("6 个种子各 250 步，每一下之后先把引用关系表重数一遍（绕开底层那个毛病）：五个读法、孤儿两条路一直一样，没有负数；每样都走到过", () => {
-    walkSeeds(true);
-  });
-  // 原样的随机走（不重数）：现在第 3 个种子第 166 步红（落定之后 usedBy 列着已经不在的东西）；修好之后换成 it。
-  waiting("原样的随机走（不重数引用关系表）——等 lib/undo/json.ts 倒回去那条路修好（倒回时在已经离开树的字典上发写的通知）", () => {
-    walkSeeds(false);
+  // 第十三刀（改）第 3 段：第十二刀记成待办的原样随机走（不重数引用关系表）改成这一条，要绿（施工单测试第 2 条）。
+  //   五个读法现在经比对的人和两张表，不经底层那份引用关系表；原来「每一下先 rebuildRefs()」那一条拿掉（它只是为了绕开底层的毛病）。
+  it("6 个种子各 250 步，不重数：五个读法、孤儿两条路一直一样，没有负数；每样都走到过", () => {
+    walkSeeds();
   });
 });
 
-// ---- 第 3 段：减出负数时分是谁的账（统筹 11-23；照样抛，只改说法） ----
-/** 一个照给的 JSON 和给的引用关系表答话的假 reader（只答 Dependencies 用到的 has、doc、guids、refs）：
- *  用来造「引用关系表和 JSON 对不上」的样子（真的 reader 上，只有底层的毛病才造得出来）。gone = has 说不在、JSON 还留着的。 */
-function fakeReader(docs: Record<string, Doc>, from: Record<string, [Guid, number][]>, to: Record<string, [Guid, number][]>, gone: Guid[] = []): AssetReader {
-  const list = (m: Record<string, [Guid, number][]>, x: Guid) => Object.freeze((m[x] ?? []).map(([guid, count]) => Object.freeze({ guid, count })));
-  const here = (x: Guid) => Object.prototype.hasOwnProperty.call(docs, x) && !gone.includes(x);
-  return { has: here, doc: (x: Guid) => (here(x) || gone.includes(x) ? docs[x] : undefined), guids: () => Object.keys(docs).filter(here), refs: { from: (x: Guid) => list(from, x), to: (x: Guid) => list(to, x) } } as unknown as AssetReader;
-}
-function throwsMsg(f: () => unknown, re: RegExp, what: string): void {
-  let msg = "";
-  try { f(); } catch (e) { msg = String((e as Error).message); }
-  assert(re.test(msg), `${what}：该抛 ${re}，实得 ${JSON.stringify(msg)}`);
-}
-describe("第十二刀第 3 段：减出负数时分是谁的账（统筹 11-23），照样抛", () => {
-  const A = g(0x41), B = g(0x42);
-  const placesB = (n: number) => H("def", { parts: Array.from({ length: n }, (_, i): Json => ({ guid: P(0x40 + i), of: { ref: B } })) }) as Doc;
-  const TABLE = /reference table says .* out of step with the JSON \(call rebuildRefs\(\) first\)/, MINE = /a bug in lib\/dependency/;
-  it("引用关系表给的总次数本身是负的 → 「引用关系表的账不对（先 rebuildRefs()）」", () => {
-    const d = new Dependencies(fakeReader({ [A]: H("def") as Doc, [B]: H("def") as Doc }, { [A]: [[B, -1]] }, { [B]: [[A, -1]] }));
-    throwsMsg(() => d.usedBy(B), TABLE, "usedBy");
-    throwsMsg(() => d.uses(A), TABLE, "uses");
-  });
-  it("列着的那样东西不在（JSON 还摆着它的部件）→ 「引用关系表的账不对」，写明它不在", () => {
-    const d = new Dependencies(fakeReader({ [A]: placesB(2), [B]: H("def") as Doc }, { [A]: [[B, 1]] }, { [B]: [[A, 1]] }, [A]));
-    throwsMsg(() => d.usedBy(B), /is not in this file: it is out of step with the JSON \(call rebuildRefs\(\) first\)/, "usedBy");
-  });
-  it("只有摆的比总次数多 → 「这个库自己的错」", () => {
-    const d = new Dependencies(fakeReader({ [A]: placesB(2), [B]: H("def") as Doc }, { [A]: [[B, 1]] }, { [B]: [[A, 1]] }));
-    throwsMsg(() => d.usedBy(B), MINE, "usedBy");
-    throwsMsg(() => d.uses(A), MINE, "uses");
-    throwsMsg(() => new Dependencies(fakeReader({ [A]: placesB(1), [B]: H("def") as Doc }, {}, {})).uses(A), MINE, "表里什么都没有、它却摆着");
-  });
-});
-
-// ---- 测试第 6 条：守卫 ----
+// ---- 测试第 6 条：守卫（第十三刀（改）第 3 段照施工单第 4 节「守卫」重写，2026-11-23 Claude Opus 5.5）----
 const DEP = "lib/dependency";
-const EXITS: Record<string, "type" | "partsOf"> = { "lib/asset-workpiece/index.ts": "type", "lib/undo/index.ts": "type", "lib/expansion/index.ts": "partsOf" };
+/** 出 lib/dependency 只许 import type 这两个出口；走法（lib/expansion）一概不许。 */
+const EXITS: ReadonlySet<string> = new Set(["lib/asset-workpiece/index.ts", "lib/undo/index.ts"]);
 function importsOf(f: string, src: string): { to: string; typeOnly: boolean; names: string[] | null }[] {
   const out: { to: string; typeOnly: boolean; names: string[] | null }[] = [];
   const at = (spec: string) => (spec.startsWith(".") ? path.normalize(path.join(path.dirname(f), spec)) : spec);
@@ -524,44 +510,50 @@ function importsOf(f: string, src: string): { to: string; typeOnly: boolean; nam
 }
 /** 出自己文件夹的 import 里不合规矩的。 */
 function depOutBad(f: string, src: string): string[] {
-  return importsOf(f, src).flatMap(({ to, typeOnly, names }) => {
+  return importsOf(f, src).flatMap(({ to, typeOnly }) => {
     if (to.startsWith(DEP + "/")) return [];
-    const rule = EXITS[to];
-    if (!rule) return [`${f} → ${to}：不是三个出口之一`];
-    if (rule === "type" && !typeOnly) return [`${f} → ${to}：只许 import type`];
-    if (rule === "partsOf" && (names === null || names.length !== 1 || names[0].replace(/^type\s+/, "") !== "partsOf")) return [`${f} → ${to}：从走法的出口只许拿 partsOf`];
+    if (!EXITS.has(to)) return [`${f} → ${to}：不是两个出口之一`];
+    if (!typeOnly) return [`${f} → ${to}：只许 import type`];
     return [];
   });
 }
-/** 读的那个文件里不许出现的（注释也算）。 */
-function readerWords(src: string): string[] {
-  const out: string[] = [];
-  for (const [re, what] of [[/\bWritePass\b/, "WritePass"], [/\bPlaceIndex\b/, "PlaceIndex"], [/["'`]parts["'`]/, "\"parts\" 这个字面量"]] as const) if (re.test(src)) out.push(what);
-  return out;
-}
-const depFiles = () => fs.readdirSync(DEP).filter((f: string) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f: string) => `${DEP}/${f}`);
+/** lib/dependency 里不许出现的（注释也算）：它不认摆、不认部件，不碰底层那份引用关系表。replace 里的 place 不算。 */
+const DEP_WORDS: readonly (readonly [RegExp, string])[] = [[/parts/i, "parts"], [/(?<!re)place/i, "place"], [/摆/, "摆"], [/部件/, "部件"],
+  [/\.refs\b/, ".refs"], [/\brebuildRefs\b/, "rebuildRefs"], [/\bRefsBrokenError\b/, "RefsBrokenError"]];
+/** lib/expansion、src/workpiece-view 里不许出现的（注释也算）：引用的事只经比对的人和两张表。 */
+const LINE_WORDS: readonly (readonly [RegExp, string])[] = [[/\.refs\b/, ".refs"], [/\brebuildRefs\b/, "rebuildRefs"], [/\bRefsBrokenError\b/, "RefsBrokenError"], [/\bPlaceIndex\b/, "PlaceIndex"]];
+const wordsIn = (src: string, words: readonly (readonly [RegExp, string])[]): string[] => words.filter(([re]) => re.test(src)).map(([, w]) => w);
+const nonTest = (dir: string) => fs.readdirSync(dir).filter((f: string) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f: string) => `${dir}/${f}`);
+const depFiles = () => nonTest(DEP);
 
-describe("第十二刀测试第 6 条：引用这一组服务的守卫", () => {
-  it("出自己文件夹只许：import type asset 那一层、撤销库的出口；从走法的出口只许拿 partsOf（带对照）", () => {
+describe("第十二刀测试第 6 条 / 第十三刀（改）测试第 12 条：引用这一组服务的守卫", () => {
+  it("lib/dependency 出自己文件夹只许 import type asset 那一层、撤销库的出口；不许 import 走法（带对照）", () => {
     const fsList = depFiles();
-    assert(fsList.includes(`${DEP}/index.ts`), "读的那个文件在");
+    for (const x of ["index.ts", "diff.ts", "graph.ts", "commands.ts"]) assert(fsList.includes(`${DEP}/${x}`), `${x} 在`);
     for (const f of fsList) eq(J(depOutBad(f, fs.readFileSync(f, "utf8"))), "[]", f);
     const F = `${DEP}/index.ts`;
     eq(depOutBad(F, 'import { AssetWorkpiece } from "../asset-workpiece/index.ts";').length, 1, "对照：asset 那一层带值");
     eq(depOutBad(F, 'import { CommandTable } from "../undo/index.ts";').length, 1, "对照：撤销库带值");
-    eq(depOutBad(F, 'import { partsOf, walk } from "../expansion/index.ts";').length, 1, "对照：从走法多拿一样");
-    eq(depOutBad(F, 'import { PlaceIndex } from "../expansion/index.ts";').length, 1, "对照：拿摆放索引");
-    eq(depOutBad(F, 'import * as E from "../expansion/index.ts";').length, 1, "对照：整个拿");
+    eq(depOutBad(F, 'import { partsOf } from "../expansion/index.ts";').length, 1, "对照：从走法拿东西");
+    eq(depOutBad(F, 'import type { PartReads } from "../expansion/index.ts";').length, 1, "对照：从走法只拿类型也不行");
     eq(depOutBad(F, 'import { partsIn } from "../expansion/parts-read.ts";').length, 1, "对照：绕过出口进走法的文件");
     eq(depOutBad(F, 'import { RefGraph } from "../asset-workpiece/refs.ts";').length, 1, "对照：绕过出口进 asset 那一层的文件");
-    eq(depOutBad(F, 'import { partsOf } from "../expansion/index.ts";\nimport type { Guid } from "../asset-workpiece/index.ts";').length, 0, "对照：合规矩的不红");
+    eq(depOutBad(F, 'import type { AssetReader } from "../asset-workpiece/index.ts";\nimport type { Json } from "../undo/index.ts";').length, 0, "对照：合规矩的不红");
   });
-  it("读的那个文件里没有 WritePass、PlaceIndex、\"parts\" 这个字面量（注释也算；带对照）", () => {
-    eq(J(readerWords(fs.readFileSync(`${DEP}/index.ts`, "utf8"))), "[]", "index.ts");
-    eq(readerWords("// 每帧问 PlaceIndex").length, 1, "对照：注释里写摆放索引");
-    eq(readerWords("const k = 'parts';").length, 1, "对照：单引号");
-    eq(readerWords('doc["parts"]').length, 1, "对照：双引号");
-    eq(readerWords("let p: WritePass;").length, 1, "对照：写的通行证");
-    eq(readerWords("// 部件 parts 归走法").length, 0, "对照：不带引号的字不算");
+  it("lib/dependency 里没有 parts、place、摆、部件、.refs、rebuildRefs、RefsBrokenError（注释也算；带对照）", () => {
+    for (const f of depFiles()) eq(J(wordsIn(fs.readFileSync(f, "utf8"), DEP_WORDS)), "[]", f);
+    eq(J(wordsIn("// 每帧问 PlaceIndex", DEP_WORDS)), J(["place"]), "对照：摆放索引的名字");
+    eq(J(wordsIn("const k = 'parts';", DEP_WORDS)), J(["parts"]), "对照：parts");
+    eq(J(wordsIn("// 部件摆着谁", DEP_WORDS)), J(["摆", "部件"]), "对照：中文");
+    eq(J(wordsIn("r.refs.to(g); a.rebuildRefs(); e instanceof RefsBrokenError", DEP_WORDS)), J([".refs", "rebuildRefs", "RefsBrokenError"]), "对照：底层那份");
+    eq(J(wordsIn("s.replace(a, b)", DEP_WORDS)), "[]", "对照：replace 不算");
+  });
+  it("lib/expansion、src/workpiece-view 里没有 .refs、rebuildRefs、RefsBrokenError、PlaceIndex（注释也算；带对照）", () => {
+    const fsList = [...nonTest("lib/expansion"), ...nonTest("src/workpiece-view")];
+    assert(fsList.includes("lib/expansion/part-graph.ts") && fsList.includes("src/workpiece-view/scene-source.ts"), "扫到了");
+    for (const f of fsList) eq(J(wordsIn(fs.readFileSync(f, "utf8"), LINE_WORDS)), "[]", f);
+    eq(J(wordsIn("// 照旧问 r.refs.to", LINE_WORDS)), J([".refs"]), "对照：注释里的 .refs");
+    eq(J(wordsIn("const ix = new PlaceIndex();", LINE_WORDS)), J(["PlaceIndex"]), "对照：摆放索引");
+    eq(J(wordsIn("const refsOf = 1; // 不带点的 refs 不算", LINE_WORDS)), "[]", "对照：不带点的不算");
   });
 });

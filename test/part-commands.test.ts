@@ -1,26 +1,29 @@
 // test/part-commands.test.ts —— 大刀第十刀测试第 5、6 条：部件的两条规矩、七条部件命令。施工单 ai-docs/20261121-big-knife-workorder.md「第十刀」第 3、4、5 节。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 3 段）。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：规矩拿部件图；接线照 ref-walk-kit.ts 的先后（两张表 → 工件 → 装 → attach）。
+//   原来问「用的人那份 PlaceIndex」的断言改问 parts.settled；「和从头算一样」改成对 PartGraph.scan。断言本身没改。
 // 只经 lib/expansion/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts（夹具 asset-workpiece-kit.ts）。样本全是这里手写的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import type { Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
-import { PlaceIndex, partRules, registerPartCommands, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "../lib/expansion/index.ts";
+import { PartGraph, partRules, registerPartCommands, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
+import { graphs } from "./ref-walk-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const P = (n: number): Guid => `00000000-0000-4000-9000-${n.toString(16).padStart(12, "0")}`;
 type Doc = { [k: string]: Json };
 const item = (p: number, of: number, override?: Doc): Doc => ({ guid: P(p), of: { ref: gid(of) }, ...(override ? { override } : {}) });
 
-/** 一份装好规矩和部件命令的工件；index 和规矩、发布共用一份。 */
+/** 一份装好规矩和部件命令的工件；部件图和规矩共用一张。装完 ready() = 比对的人接上。 */
 function kit() {
-  const ix = new PlaceIndex();
-  const k = fresh({ rules: partRules(ix) });
+  const gs = graphs();
+  const k = fresh({ rules: partRules(gs.parts) });
   registerPartCommands(k.aw.gestures.table);
   const L = (n: number, d: Doc) => k.aw.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
-  const ready = () => { ix.rebuild(k.aw.reader); k.aw.onChanges((c) => ix.apply(k.aw.reader, c)); };
-  return { ...k, ix, L, ready };
+  const ready = () => gs.differ.attach(k.aw);
+  return { ...k, ix: gs.parts.settled, L, ready };
 }
 /** 命令那一组用的样本：
  *  1 摆 2、3、2（P2 盖了 transform 和 display）；2 摆 3、带两个引用（3 在这一组里、4 在外面）；3 引用 2；4 没有 parts 这个键；
@@ -41,9 +44,9 @@ const make = () => { const k = sample(); return { gestures: k.aw.gestures, look:
 const OTHER: U.Call = { name: "setProp", args: { guid: gid(3), name: "tint", value: 1 } };
 const doc = (k: ReturnType<typeof kit>, n: number) => k.aw.reader.doc(gid(n)) as Doc | undefined;
 const partIds = (k: ReturnType<typeof kit>, n: number) => ((doc(k, n)?.parts ?? []) as Doc[]).map((x) => x.guid);
-/** index 和从头算的逐样一样（places、placedBy）。 */
+/** 部件图做完的那一份和从头算的逐样一样（places、placedBy）。 */
 function sameAsRebuild(k: ReturnType<typeof kit>, what: string): void {
-  const f = new PlaceIndex(); f.rebuild(k.aw.reader);
+  const f = PartGraph.scan(k.aw.reader);
   const gs = new Set<Guid>([...k.aw.reader.guids()]);
   for (const g of k.aw.reader.guids()) for (const x of f.places(g)) gs.add(x);
   for (const g of [...gs].sort()) {
