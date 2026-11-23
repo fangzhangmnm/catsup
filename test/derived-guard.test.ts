@@ -1,0 +1,62 @@
+// test/derived-guard.test.ts —— 大刀第十六刀测试第 7 条：守卫（施工单 ai-docs/20261121-big-knife-workorder.md「第十六刀」第 6 节第 7 条）。
+// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 4 段）。读源码（lib、src、scripts 里不是 .test.ts 的文件；注释也算）+ 两张真图。
+// 三条：lib/derived 只 import lib/undo 的类型；算差那一族的名字不回来；两张图上没有 settled、now。上一代 lib/workpiece 不扫（那个库不动）。
+import { describe, it, eq, assert } from "./runner.mjs";
+import { wired } from "./ref-walk-kit.ts";
+
+const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { withFileTypes: true }): { name: string; isDirectory(): boolean }[]; readFileSync(p: string, e: "utf8"): string };
+const J = (v: unknown) => JSON.stringify(v);
+const OLD_GENERATION = ["lib/workpiece/"];
+const isOld = (f: string) => OLD_GENERATION.some((d) => f.startsWith(d));
+function* walk(dir: string): Generator<string> {
+  for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = `${dir}/${d.name}`;
+    if (d.isDirectory()) { if (d.name !== "node_modules") yield* walk(p); }
+    else if (/\.(ts|mts|mjs|js)$/.test(d.name) && !d.name.endsWith(".test.ts")) yield p;
+  }
+}
+const sources = (...roots: string[]) => roots.flatMap((r) => [...walk(r)]);
+
+/** 一份源码里每一处 import（静态的、只为副作用的、动态的、require）：不合规矩的交回来。规矩 = `import type … from "../undo/…"`。 */
+function badImports(src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(/(?:^|[;\n])\s*(import\s+(type\s+)?[^;]*?\bfrom\s*["']([^"']+)["'])/g)) if (!m[2] || !/^\.\.\/undo\//.test(m[3])) out.push(m[1].replace(/\s+/g, " "));
+  for (const m of src.matchAll(/(?:^|[;\n])\s*(import\s*["'][^"']+["'])/g)) out.push(m[1]);
+  for (const m of src.matchAll(/(\bimport\s*\(|\brequire\s*\()/g)) out.push(m[1]);
+  return out;
+}
+/** 算差那一族：第十六刀第 4 节删掉的口（注释也算）。 */
+const GONE: readonly (readonly [RegExp, string])[] = [[/\bjsonDiff\b/, "jsonDiff"], [/\brefChanges\b/, "refChanges"], [/\bunpublished\b/, "unpublished"], [/\bpartsOfOwner\b/, "partsOfOwner"]];
+const wordsIn = (src: string) => GONE.filter(([re]) => re.test(src)).map(([, w]) => w);
+/** 这样东西上（自己的、原型链上的）有没有这两个名字。 */
+const twoMoments = (o: object) => ["settled", "now"].filter((k) => k in o);
+
+describe("大刀第十六刀测试第 7 条：守卫（带对照）", () => {
+  it("lib/derived 只 import lib/undo 的类型", () => {
+    const files = sources("lib/derived");
+    assert(files.includes("lib/derived/index.ts"), "扫到了");
+    for (const f of files) eq(J(badImports(fs.readFileSync(f, "utf8"))), "[]", f);
+    eq(J(badImports(`import type { JsonTouched } from "../undo/index.ts";\nimport type {\n  Json,\n} from "../undo/json.ts";`)), "[]", "对照：lib/undo 的类型（单行、多行）");
+    eq(badImports(`import { JsonStore } from "../undo/index.ts";`).length, 1, "对照：lib/undo 的值");
+    eq(badImports(`import type { Guid } from "../asset-workpiece/index.ts";`).length, 1, "对照：别的库的类型");
+    eq(badImports(`import "../undo/index.ts";`).length, 1, "对照：只为副作用");
+    eq(badImports(`const m = await import("../undo/index.ts");`).length, 1, "对照：动态的");
+  });
+  it("lib、src、scripts 里没有 jsonDiff、refChanges、unpublished、partsOfOwner（注释也算；上一代 lib/workpiece 除外）", () => {
+    const files = sources("lib", "src", "scripts");
+    assert(files.includes("lib/undo/json.ts") && files.includes("lib/asset-workpiece/index.ts") && files.includes("lib/expansion/part-commands.ts"), "扫到了");
+    assert(files.some(isOld), "例外名单里的那个库还在（不在了就把名单删掉）");
+    for (const f of files) if (!isOld(f)) eq(J(wordsIn(fs.readFileSync(f, "utf8"))), "[]", f);
+    eq(J(wordsIn("a.jsonDiff((at) => n++); const r = refChanges(c, reader);")), J(["jsonDiff", "refChanges"]), "对照：用它");
+    eq(J(wordsIn("// 照旧问 changes(\"unpublished\")；partsOfOwner 现编一张")), J(["unpublished", "partsOfOwner"]), "对照：注释里");
+    eq(J(wordsIn("const published = 1; const refChange = 2; partsOf(owner);")), "[]", "对照：别的名字不算");
+  });
+  it("依赖图、部件图上没有 settled、now（自己的、原型链上的都算）", () => {
+    const { dep, parts } = wired();
+    eq(J(twoMoments(dep)), "[]", "依赖图"); eq(J(twoMoments(parts)), "[]", "部件图");
+    eq(J(twoMoments({ settled: {} })), J(["settled"]), "对照：自己的");
+    class Old { now(): number { return 0; } }
+    eq(J(twoMoments(new Old())), J(["now"]), "对照：原型上的");
+    eq(J(twoMoments({ nowish: 1, unsettled: 2 })), "[]", "对照：别的名字不算");
+  });
+});

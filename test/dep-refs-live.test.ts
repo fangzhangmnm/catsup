@@ -1,11 +1,13 @@
 // test/dep-refs-live.test.ts —— 依赖图接在工件上，任何时候（开着、回到记号、取消、落定、撤销、重做）都等于从头数的；repoint（大刀第十五刀第 1 节）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1 段）：从 test/asset-workpiece.test.ts 搬来（工件不再认识引用，
 //   那几条原来问工件的 reader.refs，现在问一张接在同一个工件上的 DependencyGraph；第十六刀起它只有这一刻）；第十二刀发现的三条待办在新路上真跑。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 4 段）：「原地改引用之后两张图 = 笨办法」从删掉的 test/dep-ref-changes.test.ts 搬来（它只经两张图，不经算差）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { DependencyGraph } from "../lib/dependency/index.ts";
 import { repoint } from "../lib/dependency/refs.ts";
 import { fresh, gid, mentioned, recount, refsLook, seeded } from "./asset-workpiece-kit.ts";
+import { compareDep, compareParts, P, wired } from "./ref-walk-kit.ts";
 
 const throwsLike = (f: () => unknown, re: RegExp, what: string): unknown => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}：${e === null ? "没抛" : String(e)}`); return e; };
 const direct = (k: ReturnType<typeof fresh>) => k.aw.gestures.begin({ label: "直接写", direct: true });
@@ -40,7 +42,7 @@ describe("repoint（搬自工件写的面）", () => {
   });
 });
 
-describe("依赖图接工件（第七刀第 11 条，第十五刀起经 refChanges，原地改引用 = recount）", () => {
+describe("依赖图接工件（第七刀第 11 条；第十六刀起问到才补账，原地改了引用的那样东西照现在的样子重数）", () => {
   it("往一个引用里加一个键、删到只剩 ref、只改 ref 的值、整个换掉、引用在没有身份的清单里（整份换那张清单）；撤销重做", () => {
     const k = seeded(), dep = new DependencyGraph(k.aw), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
     const same = (what: string) => { const a = recount(r), b = refsLook(r, dep, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
@@ -159,5 +161,42 @@ describe("第十二刀发现的那条路（第十五刀起不再走 onWrite）�
     throwsLike(() => gs.run({ name: "remove", args: { guid: M12 } }), /no asset/, "删一样不在的东西");
     noStale(k, "跑失败、退回去之后（手势还开着）");
     gs.cancel(); noStale(k, "取消");
+  });
+});
+
+describe("原地改引用（搬自 dep-ref-changes，第十五刀 4½；第十六刀起两张图问到才补账）", () => {
+  it("原地改引用（依赖图的 link、部件图的 of）：换 ref 那一格、往引用里加键、再拿掉；每一下之后两张图 = 笨办法", () => {
+    const G = gid(1), T = gid(2), U = gid(3), I = P(1);
+    const w = wired({ load: (aw) => {
+      aw.load.asset(G, { _type: "plain", _etag: null, _timestamp: null, link: { ref: T }, parts: [{ guid: I, of: { ref: T } }] });
+      for (const x of [T, U]) aw.load.asset(x, { _type: "plain", _etag: null, _timestamp: null });
+    } });
+    const A = w.k.aw, W = A.writer, r = A.reader, at = ["parts", { by: "guid", is: I }, "of"] as const;
+    const both = (what: string) => {
+      compareDep(w.dep, r, [], `${what} dep`); compareParts(w.parts, r, [], `${what} parts`);
+    };
+    both("开头");
+    const steps: [string, (p: never) => void][] = [
+      ["换 link 的 ref", (p) => W.put(p, G, ["link"], ["ref"], [U])],
+      ["换 of 的 ref", (p) => W.put(p, G, at as never, ["ref"], [U])],
+      ["link 里加键（不再是引用）", (p) => W.put(p, G, ["link"], ["x"], [1])],
+      ["of 里加键（不再是引用）", (p) => W.put(p, G, at as never, ["x"], [1])],
+      ["link 里拿掉（又是了）", (p) => W.delete(p, G, ["link"], ["x"])],
+      ["of 里拿掉（又是了）", (p) => W.delete(p, G, at as never, ["x"])],
+      ["of 的 ref 换成数（不再是引用）", (p) => W.put(p, G, at as never, ["ref"], [5])],
+      ["of 的 ref 换回字符串", (p) => W.put(p, G, at as never, ["ref"], [T])],
+    ];
+    for (const [what, f] of steps) {
+      const x = A.gestures.begin({ label: what, direct: true });
+      f(x.pass as never);
+      both(`${what}（开着）`);
+      x.commit();
+      both(`${what}（落定）`);
+    }
+    A.history.undo(); both("撤销一步"); A.history.undo(); both("撤销两步");
+    A.history.redo(); both("重做");
+    const x = A.gestures.begin({ label: "一步里连着改", direct: true });
+    for (const [, f] of steps) { f(x.pass as never); both("一步里连着改（开着）"); }
+    x.cancel(); both("取消");
   });
 });

@@ -346,7 +346,7 @@ export class Painting implements WorkpieceBlob {
   }
 
   /** 不许漏报，可以多报（大刀第四刀第 2 节）：令牌开着（笔没抬）= 两种问法都报变了，算不算画面看这个令牌是不是内容的。 */
-  private _changes(since: "step" | "publish" | "unpublished"): { areas: readonly string[] } | null {
+  private _changes(since: "step" | "publish"): { areas: readonly string[] } | null {
     const tok = this._tok?.open ? !this._tokView : null;
     if (since === "step") {
       if (this._stepUnknown) return areasOf(true);
@@ -354,7 +354,7 @@ export class Painting implements WorkpieceBlob {
       return this._open.length ? areasOf(this._open.some((s) => s.content)) : null;
     }
     const d = this._pubDiff(), carry = this._pubCarry;
-    if (since === "publish") {   // "unpublished" = 同一个算法、不清账（大刀第十四刀第 1.2 节）
+    if (since === "publish") {
       this._pubCarry = null; this._pubUnknown = false;
       if (this._steps) this._pubPos = this._steps.cursorStepId();
     }

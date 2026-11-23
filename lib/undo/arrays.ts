@@ -440,7 +440,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     return n;
   }
   dispose(_rec: Rec): void { /* 记录里只有数组和对象的引用，交给垃圾回收 */ }
-  changes(since: "step" | "publish" | "unpublished"): ArraysChanges | null {
+  changes(since: "step" | "publish"): ArraysChanges | null {
     const base = since === "step" ? this._step : this._pub;
     if (since === "publish" && this._devChecks) this._checkPhoto();
     const ch = diff(this, base);

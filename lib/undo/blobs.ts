@@ -32,7 +32,7 @@ export interface BlobInside<R = unknown> extends Omit<WorkpieceComponent<R>, "na
   /** 第一次放进 Blobs 时叫一次。host 跟着这个 blob 走。 */
   bind(host: BlobHost): void;
   /** 同 WorkpieceComponent.changes；areas = 变了的是哪几块（这个 blob 自己的词）：不许空，可以多报，不许漏。 */
-  changes(since: "step" | "publish" | "unpublished"): ({ readonly areas: readonly string[] } & object) | null;
+  changes(since: "step" | "publish"): ({ readonly areas: readonly string[] } & object) | null;
 }
 /** 写之前交给核心的 where：哪一个（key）、它里面的哪一块（area；整个换 = null）。 */
 export interface BlobsWriteSite { readonly key: string; readonly area: string | null }
@@ -244,7 +244,7 @@ export class Blobs implements WorkpieceComponent<Rec> {
     for (const [b, r] of rec.inner) b.inside!.dispose(r);
     this._recRefs(rec, -1);
   }
-  changes(since: "step" | "publish" | "unpublished"): BlobsChanges | null {
+  changes(since: "step" | "publish"): BlobsChanges | null {
     const base = since === "step" ? this._stepBase() : this._pub;
     // 发布：上一次发布以来登记过的 + 这一步里碰过的（一步开着时每一次都问到）
     const inners = since === "step" ? this._touched : new Set<B>([...this._pubTouched, ...this._touched]);

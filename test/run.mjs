@@ -317,14 +317,12 @@ import "./workpiece-knife2.test.ts";   // 第二刀（上报和听、部件、�
 import "./expansion.test.ts";   // 第四刀第三段（走法 lib/expansion）：施工单 ai-docs/20261120-knife4-run-through-workorder.md 第七节第 3、5–11、15 条（2026-11-20 Opus）
 import "./place-index.test.ts";   // 大刀第十刀：谁摆着谁（PlaceIndex）、部件的规矩和命令（2026-11-23 Opus）
 import "./dep-part-graph.test.ts";   // 大刀第十三刀（改）：依赖图、部件图、分摆和提到（2026-11-23 Opus）
-import "./undo-json-diff.test.ts";   // 大刀第十四刀：底层的「从什么变成什么」、unpublished（2026-11-23 Opus）
-import "./dep-ref-changes.test.ts";   // 大刀第十四刀 → 第十五刀：管引用的模块翻的引用的差（refChanges）对笨办法（2026-11-23 Opus）
 import "./dep-refs-live.test.ts";   // 大刀第十五刀：依赖图接工件任何时候等于从头数的 + repoint（从 asset-workpiece 搬来，2026-11-23 Opus）
 import "./dep-refs-guard.test.ts";   // 大刀第十五刀第 3 节：工件不认识引用、旧的口不回来、isRef 只在一处（2026-11-23 Opus）
+import "./derived-guard.test.ts";   // 大刀第十六刀测试第 7 条：lib/derived 只 import lib/undo 的类型、算差那一族不回来、两张图没有 settled / now（2026-11-23 Opus）
 import "./part-changes-batch.test.ts";   // 大刀第十五刀第 4 节第 4 条：partChanges 整批判一次，规矩照样看得见每一项（2026-11-23 Opus）
 import "./undo-json-identity-cursor.test.ts";   // 大刀第十六刀测试第 1、2 条：身份表常在、游标（2026-11-23 Opus）
 import "./derived.test.ts";   // 大刀第十六刀第 3 节：lib/derived 次数表、看护（测试第 6 条零件这一层；2026-11-23 Opus）
-import "./asset-json-diff.test.ts";   // 大刀第十五刀：工件清单上的数据的差（jsonDiff）对深抄（2026-11-23 Opus）
 import "./undo-json-plain.test.ts";   // 大刀第十五刀 4½：数值的写用覆盖（plain），diff 不报（2026-11-23 Opus）
 import "./part-commands.test.ts";   // 大刀第十刀：部件的两条规矩、七条部件命令（2026-11-23 Opus）
 import "./asset-scene-source.test.ts";   // 大刀第十一刀：显示接到新的线上——上游那一头（AssetSceneSource）、显示几何的读口、随机走三个假引擎（2026-11-23 Opus）

@@ -1,8 +1,9 @@
 // lib/asset-workpiece/index.ts —— 三维的工件（大刀第四刀第 5 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；edited 同日（大刀第五刀第 2 节：表的说明、busy；
 //   大刀第七刀第 1 节：读写 JSON 的面换成 find + 放 / 插 / 删三种动作，setProperty / setIn 拿掉）。只 import lib/undo/index.ts。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1、2 段）：这一层只说数据的话——清单上交「数据的差」（jsonDiff，有人叫才算），
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1、2 段）：这一层只说数据的话——清单上交「数据的差」（有人叫才算；第十六刀拿掉了），
 //   和 JSON 里的意思有关的账、改指、通知这一层都不再有（搬去 lib/dependency）；保留的键对外叫 RESERVED_KEYS。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 4 段）：数据的差和「上一次发布到现在变了什么」那个口拿掉；清单只说写过哪里，算出来的表各开一本账（cursor()）。
 // 一份工件里有很多样东西：一样 = GUID + 类型 + 一份 JSON，可以带几张表（按图元种类分），可以带一个 blob。
 // 存法（统筹定的）：四个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ tables（稠密数组，表名 <GUID>/<种类>）/
 //   blobs（GUID → 至多一个 blob）/ table-notes（JSON，内容：GUID → 「字符串 → 字符串」，表的说明，
@@ -23,9 +24,9 @@
 //   零个目标的放、删（ids 空、没给 by）什么都不写 = 一律不算改过（第四处）。edited 2026-11-23 by Claude Opus 5.5（第八刀之后的小修）
 
 import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece } from "../undo/index.ts";
-import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonDiffVisit, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, WorkpieceBlob, WritePass } from "../undo/index.ts";
+import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, WorkpieceBlob, WritePass } from "../undo/index.ts";
 
-/** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；数据的差里路从它们起的不交。 */
+/** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_timestamp"]);
 /** 一本账（大刀第十六刀第 2 节）：从开账（或者上一次 take）到现在，哪些东西的 JSON 的哪里被写过（保留的键上的不列）。 */
 export interface AssetCursor {
@@ -101,15 +102,10 @@ export interface AssetChange {
   readonly blob: { readonly replaced: boolean; readonly areas: readonly string[] } | null;
   /** 这一段里它有没有算改过的地方（只动了不算改过的地方 = false）。 */
   readonly stamped: boolean;
-  /** 它那份 JSON 这一段里每一处真变了的地方（大刀第十五刀第 1 节）：加（before 是 undefined）、删（after 是 undefined）、换。
-   *  路从这份 JSON 的根起；路从头三个保留的键起的不交（整份加、删、换时 at 是空的，before / after 是整份，里面照样带着它们）。
-   *  规矩同底层 JsonChange 的 diff（就是那一个，换了个起点）。**有人叫才算**；只在拿到这份清单的那一下能叫（之后写过、发布过 = 抛）；
-   *  before 只在 visit 那一下里能读；at 是底层自己的数组，只在 visit 那一下里有效，要留就自己抄。JSON 没写过 = 什么都不交。 */
-  jsonDiff(visit: JsonDiffVisit): void;
 }
 /** 这一段里变了的东西（第九刀）。一样东西现在在不在，自己问 reader.has()。冻住的；assets 照 GUID 排，每样东西的 tables 照种类排。 */
 export interface AssetChanges {
-  readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step" | "unflushed";
+  readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";
   readonly assets: ReadonlyMap<Guid, AssetChange>;
 }
 
@@ -581,11 +577,6 @@ export class AssetWorkpiece {
       close(): void { c.close(); },
     });
   }
-  /** 上一次发布到现在变了什么（大刀第十四刀第 1.3 节；样子同发布的清单，jsonDiff 也在）。只读，不清账。没有一步开着 = null。 */
-  unpublished(): AssetChanges | null {
-    const o = this.#wp.open;
-    return o ? translate(this.#in, o.unflushed()) : null;
-  }
   /** 从头查全部规矩（打开文件之后用）。 */
   problems(): readonly RuleProblem[] { return this.#check(null); }
   #check(ch: AssetChanges | null): readonly RuleProblem[] {
@@ -603,9 +594,8 @@ export class AssetWorkpiece {
 }
 
 /** 翻译里一样东西攒的那几栏。 */
-interface Acc { json: readonly JsonTouched[]; diff: (visit: JsonDiffVisit) => void; tables: [string, TableChanges][] | null; added: string[] | null; removed: string[] | null; notes: boolean; blob: AssetChange["blob"] }
+interface Acc { json: readonly JsonTouched[]; tables: [string, TableChanges][] | null; added: string[] | null; removed: string[] | null; notes: boolean; blob: AssetChange["blob"] }
 const NO_TOUCH: readonly JsonTouched[] = Object.freeze([]);
-const NO_DIFF = (visit: JsonDiffVisit): void => { if (typeof visit !== "function") throw new Error("jsonDiff: visit is a function"); };
 const NO_KINDS: readonly string[] = Object.freeze([]);
 const NO_AREAS: readonly string[] = Object.freeze([]);
 const REPLACED = Object.freeze({ replaced: true, areas: NO_AREAS });
@@ -620,7 +610,7 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
   const by = new Map<Guid, Acc>();
   const acc = (g: Guid): Acc => {
     let a = by.get(g);
-    if (!a) { a = { json: NO_TOUCH, diff: NO_DIFF, tables: null, added: null, removed: null, notes: false, blob: null }; by.set(g, a); }
+    if (!a) { a = { json: NO_TOUCH, tables: null, added: null, removed: null, notes: false, blob: null }; by.set(g, a); }
     return a;
   };
   const split = (n: string) => {
@@ -632,11 +622,6 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
   if (a) for (const c of a.changed) {
     const x = acc(c.key);
     x.json = c.touched.some(onReserved) ? Object.freeze(c.touched.filter((t) => !onReserved(t))) : c.touched;
-    // 第十五刀：数据的差照底层的转手，只去掉路从保留的键起的（有人叫才算）
-    x.diff = (visit: JsonDiffVisit) => {
-      if (typeof visit !== "function") throw new Error("jsonDiff: visit is a function");
-      c.diff((at, before, after) => { if (at.length && typeof at[0] === "string" && RESERVED_KEYS.has(at[0])) return; visit(at, before, after); });
-    };
   }
   const g = ch.reports.get(STORES.tables) as ArraysChanges | undefined;
   if (g) {
@@ -657,7 +642,7 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
     let stamped = x.notes || tablesAdded.length > 0 || tablesRemoved.length > 0 || (x.json.length > 0 && !unstampedTouch(u, x.json));
     if (!stamped) for (const [kind, t] of tables) if (t.added.length || t.removed.length || counts(kind, t.columns) || counts(kind, t.columnsAdded) || counts(kind, t.columnsRemoved)) { stamped = true; break; }
     if (!stamped && x.blob) stamped = x.blob.replaced || !x.blob.areas.length || x.blob.areas.some((ar) => !u || !u.areas.has(ar));
-    assets.set(guid, Object.freeze({ json: x.json, tables, tablesAdded, tablesRemoved, notes: x.notes, blob: x.blob, stamped, jsonDiff: x.diff }));
+    assets.set(guid, Object.freeze({ json: x.json, tables, tablesAdded, tablesRemoved, notes: x.notes, blob: x.blob, stamped }));
   }
   return Object.freeze({ why: ch.why, assets });
 }

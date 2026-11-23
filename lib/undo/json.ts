@@ -27,7 +27,7 @@
 // 代价：改 n 个目标 = n 次赋值加至多 n 行账（每本），和容器里一共多少项无关；插、删 = 清单挪一次位；字典删键 = 一条指令一个字典扫一遍找位置（删几个都只扫一遍）；倒着做不扫：
 //   一次倒着放里每个加过删过键的字典取一次 Object.keys、每一行只动那一串，做完排一次（随那一个字典的键数，和放回几个键无关；第 5½ 节后半）。
 //   落定、问变了什么 = 只走被写过的路上的节点；路上的清单有插删时随那张清单的长度。
-// 谁要知道变了什么：发布时、拿到清单的那一下问 diff（JsonChange.diff；大刀第十五刀第 3 节起没有当场的订阅了）。
+// 谁要知道变了什么：发布的清单只说哪些名字、写过哪里（touched）；「这一处原来是什么」只有撤销自己的账答（大刀第十六刀第 4 节起没有算差的口）。
 //   算出来的表：每张表开一本账（openCursor；大刀第十六刀第 1.2 节），写的时候只在账上记一笔「写过哪里」，表被问到时自己 take、重算那几处。
 // 不变量（随机走靠它们）：
 //   1. 一棵树：一个名字的值里没有两处是同一个对象；不同名字之间也没有（交进来的一律抄）。
@@ -63,20 +63,12 @@ export interface JsonTouched {
    *  不是 null = at 是容器，写的是它的这些孩子（去过重）里 sub 这一处；by = 清单的身份字段，字典 = null。 */
   readonly children: { readonly by: string | null; readonly ids: readonly JsonId[]; readonly sub: JsonPath } | null;
   /** 大刀第十五刀 4½：并进这一条的写全是「数值的写」（一格换下来的和换上去的值都是纯数值：数、字符串、布尔、空，
-   *  或者只装这些的数组；原来没有、现在没有这一格都不算）。只会从 true 变成 false。diff 不走、不比、不交这种条目（覆盖：谁要现在的值自己读）。 */
+   *  或者只装这些的数组；原来没有、现在没有这一格都不算）。只会从 true 变成 false。用的人可以据此跳过（数值的写改不了结构、改不了引用；要现在的值自己读）。 */
   readonly plain: boolean;
 }
-/** 一处真变了的地方（大刀第十四刀第 1.1 节）。at = 从这个名字的值的根起的路。
- *  before = 这一份清单的起点时这一处的值（那时没有 = undefined）；after = 现在的值（现在没有 = undefined）。 */
-export type JsonDiffVisit = (at: JsonPath, before: Json | undefined, after: Json | undefined) => void;
 export interface JsonChange {
   readonly key: string;
   readonly touched: readonly JsonTouched[];
-  /** 把这个名字在这一段里每一处真变了的地方交给 visit（只走被写过的路；同一个容器就往里走，换了一个就在这里报一次；
-   *  清单的项照身份写成 { by, is }；报的地方互不包含）。只在拿到这份清单的那一下能叫（之后写过 = 抛）；
-   *  before 只在 visit 那一下里能读（devChecks 开着时之后再读 = 抛）。这个口只给工件用。
-   *  大刀第十五刀 4½：touched 里 plain 的条目（数值的写 = 覆盖）不走、不比、不报；要现在的值自己读。 */
-  diff(visit: JsonDiffVisit): void;
 }
 export interface JsonChanges { readonly changed: readonly JsonChange[] }
 /** 一本账（大刀第十六刀第 1.2 节）：从开账（或者上一次 take）到现在，哪些名字的哪里被写过。 */
@@ -391,57 +383,6 @@ function touchedBytes(ts: readonly JsonTouched[]): number {
   return n;
 }
 
-/** 第十四刀：touched 拼成一棵树（只走被写过的路）。 */
-interface TNode { kids: Map<string, { readonly step: JsonStep; readonly node: TNode }> | null }
-function trieOf(ts: readonly JsonTouched[]): TNode {
-  const root: TNode = { kids: null };
-  const kid = (n: TNode, s: JsonStep): TNode => {
-    const k = encStep(s);
-    const e = (n.kids ??= new Map()).get(k);
-    if (e) return e.node;
-    const node: TNode = { kids: null };
-    n.kids.set(k, { step: s, node });
-    return node;
-  };
-  for (const t of ts) {
-    let n = root;
-    for (const s of t.at) n = kid(n, s);
-    if (!t.children) continue;
-    const { by, ids, sub } = t.children;
-    for (const id of ids) { let m = kid(n, by === null ? String(id) : { by, is: id }); for (const s of sub) m = kid(m, s); }
-  }
-  return root;
-}
-/** 清单账开头那几项按 by 的身份 → 项（不是带身份的清单 = null；一次 diff 里一张清单一个 by 建一次）。 */
-function oldIndex(items: readonly Json[], by: string, memo: Map<string, Map<JsonId, Json> | null>): Map<JsonId, Json> | null {
-  if (memo.has(by)) return memo.get(by)!;
-  let m: Map<JsonId, Json> | null = new Map();
-  for (const it of items) {
-    const id = isDict(it) && hasOwn(it, by) ? it[by] : undefined;
-    if (!isId(id) || m.has(id)) { m = null; break; }
-    m.set(id, it);
-  }
-  memo.set(by, m);
-  return m;
-}
-/** devChecks 开着时交给 visit 的 before：一层一层的可收回的只读壳，visit 回来就全部收回（之后再读 = 抛）。 */
-function revocable(v: object, rs: (() => void)[], name: string): object {
-  const seen = new Map<object, object>();
-  const wrap = (x: unknown): unknown => {
-    if (x === null || typeof x !== "object") return x;
-    let p = seen.get(x as object);
-    if (p) return p;
-    const no = (): never => { throw new Error(`json ${name} diff: before is read-only`); };
-    const r = Proxy.revocable(x as object, {
-      get: (t, k) => wrap(Reflect.get(t, k)),
-      getOwnPropertyDescriptor: (t, k) => { const d = Reflect.getOwnPropertyDescriptor(t, k); if (d && "value" in d && d.configurable) d.value = wrap(d.value); return d; },
-      set: no, deleteProperty: no, defineProperty: no, setPrototypeOf: no, preventExtensions: no,
-    });
-    rs.push(r.revoke); seen.set(x as object, r.proxy); p = r.proxy;
-    return p;
-  };
-  return wrap(v) as object;
-}
 
 /** 照几本账（照先后）摆出「账开头的时候」的样子来比：只看账，不动活的值。 */
 class OldView {
@@ -471,25 +412,6 @@ class OldView {
   same(name: string, cur: Val): boolean {
     this._D = this.dirty.get(name) ?? new Set();
     return this._same(this.big.has(name) ? this.big.get(name) : cur, cur);
-  }
-  /** 之后的几个问法对着这个名字（第十四刀）；交回账开头时这个名字的值（还没摆回去的那一块本身）。 */
-  enter(name: string, cur: Val): Val {
-    this._D = this.dirty.get(name) ?? new Set();
-    return this.big.has(name) ? this.big.get(name) : cur;
-  }
-  /** a 照账开头读、b 照现在读，一样不一样（先 enter）。 */
-  sameAs(a: Val, b: Val): boolean { return this._same(a, b); }
-  /** 字典 d 账开头时 k 那一格的值（没有 = undefined；不摆回去）。 */
-  oldKey(d: MDict, k: string): Val { const o = this._oldDict(d); return o.has(k) ? o.get(k) : undefined; }
-  /** 清单账开头的那几项（没账 = 它自己）。 */
-  oldItems(L: MList): readonly Json[] { return this._items(L); }
-  /** 一块账开头的值摆回账开头时的样子：里面没被写过 = 它自己（不抄）；写过 = 一份摆回去的新的。 */
-  materialize(v: Val): Val {
-    if (!isObj(v) || !(this._D.has(v) || this.dicts.has(v as MDict) || this.lists.has(v as MList))) return v;
-    if (Array.isArray(v)) return this._items(v as MList).map((x) => this.materialize(x) as Json);
-    const o = this._oldDict(v as MDict), out: MDict = {};
-    for (const k of o.keys) out[k] = this.materialize(o.get(k)) as Json;
-    return out;
   }
   /** 字典账开头时的键（照先后）和值。 */
   private _oldDict(d: MDict): { readonly keys: readonly string[]; has(k: string): boolean; get(k: string): Val } {
@@ -566,8 +488,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   private readonly _dev: { shells: WeakMap<object, object>; upper: WeakMap<object, object | null>; out: WeakSet<object>; handler: ProxyHandler<object> } | null;
   /** 一次倒着放里，键的先后先不排：字典 → 它的键应该是什么先后（第一次碰到时取一次 Object.keys，之后只动这一串）。不在倒着放 = null。 */
   private _order: Map<MDict, string[]> | null = null;
-  /** 写了几下（第十四刀：diff 只在拿到清单的那一下能叫，之后写过 = 抛）。 */
-  private _gen = 0;
 
   /** devChecks：见文件头。 */
   constructor(wp: Workpiece, name: string, opts: { devChecks?: boolean } = {}) {
@@ -612,7 +532,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   private _out(v: Val, up: object | null): Json | undefined { return this._dev && isObj(v) ? (this._shell(v, up) as Json) : v; }
   /** 五种原始的写里：left 离开树、came 回到树上（只在 devChecks 开着时记）。 */
   private _moved(left: Val, came: Val): void {
-    this._gen++;
     const d = this._dev;
     if (!d) return;
     if (isObj(left)) d.out.add(left);
@@ -1063,54 +982,13 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     return n;
   }
   dispose(_rec: Rec): void { /* 记录里只有普通的值，没有要还的东西 */ }
-  changes(since: "step" | "publish" | "unpublished"): JsonChanges | null {
-    const books = since === "step" ? this._segs : [this._pub], view = new OldView(books);
-    const { changed: names } = this._named(books, view);
+  changes(since: "step" | "publish"): JsonChanges | null {
+    const books = since === "step" ? this._segs : [this._pub];
+    const { changed: names } = this._named(books);
     const acc = since === "step" ? this._tStep : this._tPub;
-    if (since === "publish") { this._pub = new Book(); this._tPub = new Map(); this._gen++; }
-    const gen = this._gen;
-    const changed = names.map((key) => {
-      const touched = frozenT(acc.get(key));
-      return Object.freeze({ key, touched, diff: (visit: JsonDiffVisit) => this._diff(view, key, touched, gen, visit) });
-    });
+    if (since === "publish") { this._pub = new Book(); this._tPub = new Map(); }
+    const changed = names.map((key) => Object.freeze({ key, touched: frozenT(acc.get(key)) }));
     if (!changed.length) return null;
     return Object.freeze({ changed: Object.freeze(changed) });
-  }
-  /** 第十四刀第 1.1 节：起点和现在并排走，只走被写过的路（照 touched 拼的那棵树）。 */
-  private _diff(old: OldView, name: string, touched: readonly JsonTouched[], gen: number, visit: JsonDiffVisit): void {
-    const what = `json ${this.name} diff`;
-    if (typeof visit !== "function") throw new Error(`${what}: visit is a function`);
-    if (gen !== this._gen) throw new Error(`${what}: the changes are only good at the moment they are handed out (the store has been written or published since)`);
-    // 第十五刀 4½：数值的写是覆盖，不进差（plain 的条目不走、不比、不交）
-    let structural: JsonTouched[] | null = null;
-    for (const t of touched) if (!t.plain) (structural ??= []).push(t);
-    if (!structural) return;
-    const root = trieOf(structural), cur = this._cur.get(name), dev = this._dev !== null;
-    const tell = (path: readonly JsonStep[], a: Val, b: Val): void => {
-      if (old.sameAs(a, b)) return;
-      const before = old.materialize(a), at = Object.freeze(path.slice());
-      if (!dev || !isObj(before)) { visit(at, before as Json | undefined, b as Json | undefined); return; }
-      const rs: (() => void)[] = [];
-      try { visit(at, revocable(before as object, rs, this.name) as Json, b as Json | undefined); } finally { for (const r of rs) r(); }
-    };
-    const walk = (path: JsonStep[], a: Val, b: Val, node: TNode): void => {
-      if (a !== b) { tell(path, a, b); return; }
-      if (!isObj(a) || !node.kids) return;
-      if (Array.isArray(a)) {
-        const olds = old.oldItems(a as MList), byOld = new Map<string, Map<JsonId, Json> | null>();
-        for (const k of node.kids.values()) if (typeof k.step === "string" || !idIndex(a, k.step.by) || !oldIndex(olds, k.step.by, byOld)) { tell(path, a, b); return; }
-        for (const k of node.kids.values()) {
-          const s = k.step as { by: string; is: JsonId };
-          path.push(s); walk(path, oldIndex(olds, s.by, byOld)!.get(s.is), idIndex(a, s.by)!.get(s.is), k.node); path.pop();
-        }
-        return;
-      }
-      for (const k of node.kids.values()) if (typeof k.step !== "string") { tell(path, a, b); return; }
-      for (const k of node.kids.values()) {
-        const s = k.step as string;
-        path.push(s); walk(path, old.oldKey(a as MDict, s), hasOwn(a as MDict, s) ? (a as MDict)[s] : undefined, k.node); path.pop();
-      }
-    };
-    walk([], old.enter(name, cur), cur, root);
   }
 }
