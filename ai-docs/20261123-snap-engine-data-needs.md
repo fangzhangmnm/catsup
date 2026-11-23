@@ -165,3 +165,13 @@
 - 自由建模接上（第十六、十七刀）时：它的小引擎可以原样留着（线以上，欠账页里记一行）；但「手里拿着的」要照来历问。
 - 设计修改器时：第七节第 4 条和来历那一栏是修改器必须填的东西。
 - 做硬表面时：第八节第 1、3、4 条要先定。
+
+## 十、老代码和经验在哪（装回去的时候从这里找）
+
+user 1.498 担心砍掉的功能装不回去，老代码里有大量摸索出来的经验。这台引擎的经验在这些地方：
+
+- **代码**：`src/editor/solver.ts`（求解、长目标、挑平面、遮挡）；`pick.ts`（拾取）；`screen-index.ts`（屏幕索引）；`increments.ts`（整格、整角）；`intent.ts`（意图门：反方向的吸附不合法）；`pp-stops.ts`（推拉的高度停靠）；`guide-curves.ts`（参考圆、参考球）；`tools/mesh-snap.ts`（自由建模的小引擎）；`pointer-frame.ts`（指针的契约）。
+- **模型和踩过的坑**：`20260901-snap-model.md`（三律、充能、幽灵对齐定理、拖拽中「手里拿着的」三条、推拉双通道的不动点定理、「旧快照禁入对齐引擎」）；`20260901-solver-math-onepager.md`；`20260901-move-spec.md`。
+- **守着它的测试和探针**：`test/solver.test.ts`、`snap-align.test.ts`、`plane-second-point.test.ts`、`pick.test.ts`；`test/probes/probe-pp-feedback.mts`、`probe-snap-jitter.mts`。
+- 搬的时候：求解那一步是纯函数，原样搬；要换的只有「从几何长出目标」那一段读几何的地方（改成读第七节那一份）。
+
