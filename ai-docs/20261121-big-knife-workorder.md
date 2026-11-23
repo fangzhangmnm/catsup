@@ -3028,7 +3028,7 @@ export class DependencyGraph {
 - **没有不说时刻的问法。** `DependencyGraph` 上只有 `settled` 和 `now()` 两个口，七个读法不直接挂在它身上。这是堵「悄悄问错时刻」的那一处。
 - 存：正着、反着两张按次数的表（一对东西一个数）。它不留任何旧值，不读工件。
 - 听到 `(c, deltas)`：照 `deltas` 加减。听到 `(null, null)`：清空，照 `differ.all()` 重建。
-- 次数减到零以下 = 抛「依赖图自己的错」。
+- 次数减到零以下 = 抛「依赖图自己的错」。**（11-23 11:25 补：抛了之后怎么办见 4½ 第 2 条。）**
 
 ### 3. 部件图（新文件 `lib/expansion/part-graph.ts`；`place-index.ts` 删掉）
 
@@ -3069,7 +3069,9 @@ export class PartGraph {
 
 **分「摆」和「提到」**（`lib/expansion/uses.ts`，新的小文件）：`usesByKind(dep: DepReads, parts: PartReads, guid)`、`usedByKind(dep, parts, guid)`，交回第十二刀那种带种类的清单（同一样东西摆在前、提到在后）。提到的次数 = 依赖图的次数减部件图的次数。**两个参数必须是同一个时刻的**（都 `settled` 或者都 `now()`）；减出负数 = 抛。
 
-**第十二刀的问法**（`lib/dependency/index.ts`）：`Dependencies` 那个类拿掉。留下：`inventory(reader, dep: DepReads)`、`orphans(reader, roots)`（照旧从头数，谁也不问）。出口加上比对的人和依赖图。它不再 import 走法。
+> **11-23 11:25 改（统筹；4½ 第 1 条）**：这两个函数不再对外。对外的只有 `usesAt(dep: DependencyGraph, parts: PartGraph, when)`。
+
+**第十二刀的问法**（`lib/dependency/index.ts`）：`Dependencies` 那个类拿掉。留下：`inventory(reader, dep: DepReads)`、`orphans(reader, roots)`（照旧从头数，谁也不问）。**11-23 11:25 改（统筹；4½ 第 1 条）：`inventory(reader, dep: DependencyGraph)`，它自己取 `dep.now()`。**出口加上比对的人和依赖图。它不再 import 走法。
 
 **部件的规矩**（`part-rules.ts`）：`partRules(parts: PartGraph)`。查圈落定时用 `parts.now()`，从头查用 `PartGraph.scan(r)`。
 
@@ -3084,6 +3086,35 @@ export class PartGraph {
 - `lib/expansion`、`src/workpiece-view` 不是测试的文件：不许出现 `.refs`、`rebuildRefs`、`RefsBrokenError`、`PlaceIndex`。
 - `DependencyGraph`、`PartGraph` 的出口上，读法只经 `settled` 和 `now()` 拿得到（照名字查原型上没有那几个读法）。
 - 户口守卫：`lib/dependency` 已经在新的线里；`lib/expansion` → `lib/dependency` 是线里对线里。显示那个文件夹出文件夹的 import 行数照实重钉。
+
+### 4½. 补两处（11-23 11:25，统筹读完第 1、2 段之后；都是定义里留的口子，不是做错）
+
+做在第 3 段之后、第 4 段之前，单独一个提交。
+
+**1. 堵「把两个时刻混着问」。** 第 4 节原来写的 `usesByKind(dep: DepReads, parts: PartReads, guid)` 让调的人自己交两份读法，交成一份 `settled` 一份 `now()` 时只有减出负数才抛，别的时候悄悄答错。这正是第十二刀定义出过的那一种错。改成：
+
+```ts
+// lib/expansion/uses.ts
+export type Moment = "settled" | "now";
+export interface UseReads {
+  uses(guid: Guid): readonly Use[];      // 原来 usesByKind 的答案
+  usedBy(guid: Guid): readonly Use[];    // 原来 usedByKind 的答案
+}
+/** 一个时刻的分种类读法。它自己在同一下从两张图各取一份（settled 取两个 settled，now 取两个 now()），调的人交不进读法。 */
+export function usesAt(dep: DependencyGraph, parts: PartGraph, when: Moment): UseReads;
+```
+
+- 收两份读法的那两个函数留在文件里面，不出口。减出负数照旧抛（现在只剩「有一张图错了」一种意思，报错的话跟着改）。
+- `inventory(reader, dep: DependencyGraph)`：`reader` 读到的永远是这一刻，所以图那一边它自己取 `dep.now()`（没有一步开着时 `now()` 就是 `settled`，不多花），不收 `DepReads`。
+- 规矩照这一条本来就是对的（`parts.now()`）。**显示例外**：它照第十一刀的合同只在发布之后拉，那一刻 `reader` 和 `settled` 是同一个样子，继续用 `parts.settled`；预演时一步一直开着，它用 `now()` 会每次把这一步碰过的地方重读一遍。
+- 以后的规矩：把 `reader` 和一张图放在一起算、又可能在一步做到一半时被叫的函数，收的是图、自己取 `now()`；把两张图放在一起算的函数，收的是两张图和一个时刻。
+
+**2. 依赖图、部件图自己出了错，之后不许接着答。** 现在它们补一次差补到一半抛了（次数减到零以下，或者别的），比对的人把这个错记在 `fault` 上，它们自己的表停在补了一半的样子，读法照常答。第 1 节写过「算出来的东西坏了只挡住用它的功能，不交错的答案」，这两张图漏了。补上：
+
+- 两个类各加 `readonly broken: { readonly error: unknown } | null`。自己处理一次 `onDiff` 时抛了 = 记在自己的 `broken` 上，照旧往外抛（比对的人照旧记 `fault`）。之后 `settled` 和 `now()` 的读法都抛「这张图坏了，先叫比对的人 rebuild()」。
+- 听到两个 null、照 `differ.all()` 重建成功 = `broken` 清掉。重建时又抛 = 还是坏的。
+- `PartGraph` 的 `onSettled` 听的人抛了不算它坏（表是对的），照现在这样往外抛。
+- 测试两条：给依赖图、部件图各接一个假的比对的人，交一条多减的差 → `broken` 记上、两个时刻的读法都抛；假的比对的人再叫一遍两个 null → 好了。真的那一套里造不出这种差，所以用假的。
 
 ### 5. 测试（只用公开的面；这些是去攻的，写成几条你定）
 
