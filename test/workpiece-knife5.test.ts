@@ -3,7 +3,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { readSafetensors, writeSafetensors, parseHeader, type Tensor, type RawTensor } from "../lib/binary-layout/index.ts";
 import { encode, follow, freeze, inspect, open, type Changes, type Guid, type Listener, type Workpiece } from "../lib/workpiece/index.ts";
-import { walk } from "../lib/expansion/index.ts";
+import { walk } from "../src/workpiece-view/previous-walk.ts";   // 大刀第十刀：上一代的走法（显示用的那份）
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e?: string): string | Uint8Array };
 
 const MANIFEST = `{"contract":7,"written_by":"hand","conventions":{"up":"+Z","length":"m","angle":"deg","color":"sRGB"}}`;
@@ -224,14 +224,17 @@ describe("第五刀第二段：变动的日志", () => {
 });
 
 describe("第五刀第三段：读法只留一份", () => {
-  it("第 11 条：源码守卫——lib/expansion 里没有自己认 position / rotation / scale 的读法", () => {
+  it("第 11 条：源码守卫——读法只留一份（大刀第十刀改：新的线上只在 lib/expansion/placement.ts；上一代的走法用 lib/workpiece 出口那一份）", () => {
     const bad: string[] = [];
     const PAT = [/[!=]==\s*"(position|rotation|scale)"/, /\bvec3\b/, /Number\.isFinite/, /typeof [^;]*\b(angle|axis)\b/, /Object\.(keys|entries)\([^)]*\)[^;]*(position|rotation|scale)/];
-    for (const f of fs.readdirSync("lib/expansion").filter((x) => x.endsWith(".ts"))) {
+    for (const f of fs.readdirSync("lib/expansion").filter((x) => x.endsWith(".ts") && x !== "placement.ts")) {
       (fs.readFileSync(`lib/expansion/${f}`, "utf8") as string).split("\n").forEach((l, i) => { if (/^\s*(\/\/|\*|\/\*\*)/.test(l)) return; for (const p of PAT) if (p.test(l)) bad.push(`lib/expansion/${f}:${i + 1}: ${l.trim().slice(0, 120)}`); });
     }
+    const prev = fs.readFileSync("src/workpiece-view/previous-walk.ts", "utf8") as string;
+    prev.split("\n").forEach((l, i) => { if (/^\s*(\/\/|\*|\/\*\*)/.test(l)) return; for (const p of PAT) if (p.test(l)) bad.push(`src/workpiece-view/previous-walk.ts:${i + 1}: ${l.trim().slice(0, 120)}`); });
     eq(bad.join("\n"), "");
-    assert(/import \{ parseTransform \} from "\.\.\/workpiece\/index\.ts"/.test(fs.readFileSync("lib/expansion/index.ts", "utf8") as string), "用的是出口的那一份");
+    assert(/export function parseTransform\(/.test(fs.readFileSync("lib/expansion/placement.ts", "utf8") as string), "新的线的那一份在 placement.ts");
+    assert(/import \{ parseTransform \} from "\.\.\/\.\.\/lib\/workpiece\/index\.ts"/.test(prev), "上一代的走法用的是 lib/workpiece 出口的那一份");
   });
 
   it("第 12 条：部件盖了一个认不出的 display = 算盖了：不藏、层跟上一级（不回落到 asset 自己写的）", () => {

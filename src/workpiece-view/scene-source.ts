@@ -3,7 +3,7 @@
 // 只 import 工件、展开的导出、接口文件和第二段的显示几何。不留每个物体的任何东西、不留顶点、不留矩阵：
 // 留着的只有三样——①看到工件的第几号（changeSeq、openSeq），连同开着的那一步上次被问时碰过谁；②最近的号各变了哪些（按字节预算留，弥补刀第四段）；③层的眼睛的号（眼睛变一次 = 一个号，记在 ②里）。
 import type { Changes, Guid, Workpiece } from "../../lib/workpiece/index.ts";
-import { walk, type Answer, type ExpandedObject } from "../../lib/expansion/index.ts";
+import { walk, type Answer, type ExpandedObject } from "./previous-walk.ts";
 import type { PoolGeometry, PoolId, PoolPlacements, SceneDelta, SceneSource } from "../minccino/contract/scene-source.ts";
 import { displayGeometry } from "./display-geometry.ts";
 

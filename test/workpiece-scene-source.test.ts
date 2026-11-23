@@ -2,7 +2,7 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀）
 import { describe, it, eq, assert } from "./runner.mjs";
 import { encode, freeze, open, type Guid, type Workpiece } from "../lib/workpiece/index.ts";
-import { walkAll } from "../lib/expansion/index.ts";
+import { walkAll } from "../src/workpiece-view/previous-walk.ts";   // 大刀第十刀：上一代的走法（显示用的那份）
 import { WorkpieceSceneSource } from "../src/workpiece-view/scene-source.ts";
 import type { SceneDelta } from "../src/minccino/contract/scene-source.ts";
 import { EditorStreamProvider } from "../src/editor/stream-provider.ts";
