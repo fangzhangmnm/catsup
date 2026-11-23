@@ -98,7 +98,12 @@ export class CatsupFile {
       if (b && T.content === null) throw new CannotWriteError(`${g}: type ${d._type} does not carry content but it has a blob`);
       fixed.set(dir + T.main, writeMain(d));
       if (hasGeometry(r, g)) fixed.set(dir + "geometry.safetensors", writeGeometry(r, g));
-      if (b) waits.push([`${dir}${T.content}.${b.format}`, Promise.resolve().then(() => b.toBytes())]);
+      if (b) {
+        // 字节当场要（第七刀第 5 节；第 73 条 W4）：钉的那一下就叫 toBytes，交出来的是这一下的字节；同步抛的也留到 files() 报
+        let p: Promise<Uint8Array>;
+        try { p = Promise.resolve(b.toBytes()); } catch (e) { p = Promise.reject(e); }
+        waits.push([`${dir}${T.content}.${b.format}`, p]);
+      }
     }
     fixed.set("manifest.json", new TextEncoder().encode(JSON.stringify({ contract: CONTRACT, written_by: writtenBy, conventions: this.#conventions })));
     for (const [, p] of waits) p.catch(() => {});   // 交不出字节在 files() 那里报

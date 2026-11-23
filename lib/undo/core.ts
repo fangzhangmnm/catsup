@@ -60,9 +60,9 @@ export class FlipError extends Error {
 export class CommitError extends Error {
   readonly who: string;
   readonly changes: Changes;
-  /** 取消那一份发布时订阅的人又抛了的（没有 = 空）。 */
+  /** 取消那一份发布时订阅的人又抛了的，和作废时 onVoided 的人抛的（没有 = 空）。 */
   readonly listenerErrors: readonly unknown[];
-  /** 取消的路上组件又抛了的、作废时 onVoided 的人抛了的（没有 = 空）。 */
+  /** 取消的路上组件又抛了的（没有 = 空）。作废时 onVoided 的人抛的在 listenerErrors 里（第七刀第 5 节）。 */
   readonly suppressed: readonly unknown[];
   /** 取消的路上有组件回不去，整条历史作废了。 */
   readonly voided: boolean;
@@ -276,9 +276,10 @@ export class Step {
         try { c.rewindTo(0); s = c.seal(); } catch (e) { sup.push(e); stuck ??= c.name; continue; }
         if (s) try { c.dispose(s.rec); } catch (e) { sup.push(e); }
       }
-      if (stuck !== null) for (const e of this._wp.history._voidNow(stuck, `cancelling a failed commit: ${stuck} could not go back`)) sup.push(e);
-      let ch: Changes = EMPTY_CANCEL, le: readonly unknown[] = [];
-      try { ch = this._wp._publish("cancel"); } catch (e) { if (e instanceof ListenerError) { ch = e.changes; le = e.errors; } else sup.push(e); }
+      // 作废时订阅作废的人抛的进 listenerErrors（和 FlipError 一样；第七刀第 5 节）；suppressed 只放组件收尾时抛的
+      const le: unknown[] = stuck !== null ? this._wp.history._voidNow(stuck, `cancelling a failed commit: ${stuck} could not go back`) : [];
+      let ch: Changes = EMPTY_CANCEL;
+      try { ch = this._wp._publish("cancel"); } catch (e) { if (e instanceof ListenerError) { ch = e.changes; le.push(...e.errors); } else sup.push(e); }
       throw new CommitError(fail.who, fail.cause, ch, le, sup, stuck !== null);
     }
     if (recs.length) this._wp.history._push(meta, content, recs, bytes);

@@ -3,9 +3,10 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { applySnapshot, create, inspect, memoryFiles, memorySink, memorySource, writeZip, zipFiles, type CatsupFile } from "../lib/catsup-file/index.ts";
 import { RuleRefusedError } from "../lib/asset-workpiece/index.ts";
-import { RawBytes } from "../lib/undo/index.ts";
+import { RawBytes, RangedBytes } from "../lib/undo/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
 import { T, boxPack, dec, enc, gid, holePack, lookOf, mapDiff, materialPack, openClean, opts, pack, MANIFEST, st } from "./catsup-file-kit.ts";
+import { commands } from "./asset-workpiece-kit.ts";
 
 const throwsLike = (f: () => unknown, re: RegExp, what: string): void => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}：${e === null ? "没抛" : String(e)}`); };
 const direct = (f: CatsupFile) => f.workpiece.gestures.begin({ label: "直接写", direct: true });
@@ -190,5 +191,26 @@ describe("第五刀第 13 条：blob 的格式名", () => {
     const f = await openClean(m);
     eq(f.workpiece.reader.blob(gid(5))!.format, "weird-fmt");
     assert(mapDiff(await fullNow(f), m) === null, "原样写回去");
+  });
+});
+
+describe("第七刀第 14 条：字节在钉的那一下就要", () => {
+  it("钉了之后再改那一块内容（能按范围改的字节），files() 交出来的是钉的那一下的字节；下一次钉的是改过的", async () => {
+    type Arg = { guid: string; bytes: number[]; at?: number };
+    const cmds = commands();
+    cmds.define("setRanged", { run: (w, p, x) => { const o = x as unknown as Arg; w.setBlob(p, o.guid, new RangedBytes(Uint8Array.from(o.bytes), "bin")); } });
+    cmds.define("writeRanged", { run: (w, p, x) => { const o = x as unknown as Arg; (w.blob(o.guid) as RangedBytes).write(p, [o.at ?? 0], [Uint8Array.from(o.bytes)]); } });
+    const f = create(opts({ commands: cmds }), { conventions: { unit: "m" }, writtenBy: "t" });
+    doCmd(f, "add", { guid: gid(2), type: "textures", props: { name: "tex" } });
+    doCmd(f, "setRanged", { guid: gid(2), bytes: [1, 2, 3, 4] });
+    const s1 = f.freeze({ full: true });
+    doCmd(f, "writeRanged", { guid: gid(2), at: 0, bytes: [9, 9] });   // 钉了之后、拿字节之前改
+    const files1 = await s1.files(), path = [...files1.keys()].find((k) => k.endsWith("/image.bin"));
+    assert(path !== undefined, `有那一块的内容：${[...files1.keys()].join(" ")}`);
+    eq(Array.from(files1.get(path!)!).join(","), "1,2,3,4", "交出来的是钉的那一下的字节");
+    f.confirm(s1);
+    const s2 = f.freeze({ full: true });
+    eq(Array.from((await s2.files()).get(path!)!).join(","), "9,9,3,4", "下一次钉的是改过的");
+    f.confirm(s2);
   });
 });

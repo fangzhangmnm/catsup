@@ -877,7 +877,7 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
       return super.swap(rec);
     }
   }
-  it("第 21 条·落定失败的取消：封了的往回对调又抛 = 别的照样收、这一步关了、历史作废、抛 CommitError（cause 第一个、suppressed 后来的 + onVoided 抛的）", () => {
+  it("第 21 条·落定失败的取消：封了的往回对调又抛 = 别的照样收、这一步关了、历史作废、抛 CommitError（cause 第一个、suppressed 后来的；onVoided 抛的在 listenerErrors = 第七刀第 15 条）", () => {
     const wp = new U.Workpiece(), a = new Flaky(wp, "a"), b = new Counter(wp, "b");
     let s = wp.begin(); a.add(s.pass, 1); s.commit();
     const voided: string[] = [];
@@ -889,9 +889,11 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
     assert(e instanceof U.CommitError, String(e));
     eq(e.who, "b"); assert(/seal bomb/.test(String(e.cause)), `cause 是第一个错：${String(e.cause)}`);
     eq(e.voided, true); assert(/whole history was voided/.test(e.message), e.message);
-    eq(e.suppressed.length, 2, "后来的两个都在");
-    assert(/flaky a: cannot swap/.test(String(e.suppressed[0])) && /听作废的人也抛/.test(String(e.suppressed[1])), e.suppressed.map(String).join(" | "));
-    assert(Object.isFrozen(e.suppressed), "只读");
+    eq(e.suppressed.length, 1, "suppressed 只放组件收尾时抛的");
+    assert(/flaky a: cannot swap/.test(String(e.suppressed[0])), e.suppressed.map(String).join(" | "));
+    eq(e.listenerErrors.length, 1, "订阅作废的人抛的在 listenerErrors（第七刀第 15 条：分栏和 FlipError 一样）");
+    assert(/听作废的人也抛/.test(String(e.listenerErrors[0])), e.listenerErrors.map(String).join(" | "));
+    assert(Object.isFrozen(e.suppressed) && Object.isFrozen(e.listenerErrors), "只读");
     eq(s.state, "closed"); eq(wp.open, null);
     eq(b.value, 0, "后面的组件照样回到开头");
     eq(wp.history.entries().length, 0, "历史作废了"); eq(voided.join(","), "a", "作废时说是回不去的那个");
@@ -918,6 +920,29 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
     eq(c.value, 7, "c 照样往回对调了"); eq(a.value, 2, "a 没动");
     eq(wp.history.entries().length, 0, "历史作废了"); eq(voided.join(","), "b", "作废时说是回不去的那个");
     eq(wp.history.canUndo(), false);
+  });
+  it("第七刀第 15 条·分栏：两条路（落定失败的收尾回不去 / 撤销对调失败往回又抛）作废时，订阅作废的人抛的都在 listenerErrors、不在 suppressed；取消那一份发布时订阅的人抛的也在 listenerErrors", () => {
+    const hear = (wp: U.Workpiece) => { wp.history.onVoided(() => { throw new Error("听作废的人抛"); }); };
+    // 落定那条路
+    let wp = new U.Workpiece(); const a = new Flaky(wp, "a"), b = new Counter(wp, "b");
+    let s = wp.begin(); a.add(s.pass, 1); s.commit();
+    hear(wp); wp.onChanges(() => { throw new Error("听发布的人抛"); });
+    s = wp.begin(); a.add(s.pass, 1); b.add(s.pass, 1); a.okSwaps = 0; b.sealBomb = true;
+    const e = throws(() => s.commit()) as U.CommitError;
+    assert(e instanceof U.CommitError && e.voided, String(e));
+    eq(e.suppressed.map(String).some((x) => /听/.test(x)), false, "suppressed 里没有订阅的人抛的");
+    eq(e.listenerErrors.length, 2, "作废的人一个 + 发布的人一个");
+    assert(/听作废的人抛/.test(String(e.listenerErrors[0])) && /听发布的人抛/.test(String(e.listenerErrors[1])), e.listenerErrors.map(String).join(" | "));
+    // 撤销那条路：同一种分栏
+    wp = new U.Workpiece(); const c = new Counter(wp, "c"), d = new Flaky(wp, "d");
+    s = wp.begin(); c.add(s.pass, 1); s.commit();
+    s = wp.begin(); c.add(s.pass, 1); d.add(s.pass, 1); s.commit();
+    hear(wp);
+    c.armed = true; d.okSwaps = 1;
+    const f = throws(() => wp.history.undo()) as U.FlipError;
+    assert(f instanceof U.FlipError && f.voided, String(f));
+    eq(f.suppressed.map(String).some((x) => /听/.test(x)), false, "suppressed 里没有订阅的人抛的");
+    eq(f.listenerErrors.length, 1); assert(/听作废的人抛/.test(String(f.listenerErrors[0])), String(f.listenerErrors[0]));
   });
   it("第 21 条·越权的收尾：取消那一步时订阅的人抛了、重做回来又抛 = 抛的还是 CommandMisuseError，那两个挂在 suppressed", () => {
     const tab = new U.CommandTable<null>(), wp = new U.Workpiece(), js = new U.JsonStore(wp, "j"), gs = new U.Gestures(wp, tab, null);
