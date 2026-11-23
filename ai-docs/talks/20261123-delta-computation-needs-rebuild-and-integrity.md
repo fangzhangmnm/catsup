@@ -33,7 +33,64 @@ user 早上问过「衍生数据是不是比较像 V3.0 的特征」，统筹答
 4. **错了最多错到哪**：这些表不进文件，每次打开都是从头算的，所以错不过一次打开；会改数据的动作又都从头数。剩下的是这一次打开期间面板上的数和规矩的判断可能不对。
 5. 现在这几样东西散在各处（两张图各自的重建、规矩的「从头查」、找孤儿、随机走的对拍）。要不要说成一条规矩，归 user。
 
+## 工业界怎么做（user 同一个中午：「可以看一下工业界是怎么做的」「直接做v3.0差量计算没关系的」；总账 1.532、1.533）
+
+> Claude Fable 5.2（Catsup统筹），2026-11-23 中午。查了六处（来源在最后）。标了「没查」的是照我知道的写的。
+> 看三件事：差由谁算；重建的路怎么留；检查对不对怎么省。
+
+### 一、差由谁算
+
+**数据库：由引擎算，用的人不写比对。**
+PostgreSQL 的增量物化视图（pg_ivm）：一条语句改完表，引擎把这条语句「删掉的行」和「新加的行」交出来，视图在同一个事务里照这两份更新。不照差补的那条路是 `REFRESH MATERIALIZED VIEW`，整个重算。
+
+这和你定的一样：差由下面一层算。「删掉的行、新加的行」就是我们说的「这一处从什么变成了什么」。
+
+**专门做增量计算的那一套（DBSP、Differential Dataflow）：差的形状就是「加一次、减一次」。**
+数据一律写成「每样东西带一个正负次数」的集合。加一行是 +1，删一行是 −1。每个查询都能机械地变成「吃差、吐差」的版本。
+
+我们的「椅子减一次、桌子加一次」是同一个形状。
+
+**Blender：每一处手写，靠打开文件时重算兜底。**
+查到的：打开文件时把每个数据块的「用户数」从头重算一遍；2020 年把读文件代码里零散的逐个加减，换成了「连完之后统一重算一次」；bug 库里有一串「用户数不对，存盘重开就好了」的报告。
+没查的：平时这个数是在每一处赋值的地方各自加一减一的。
+
+这就是你说的「上面每个手写」的下场：一串 bug，靠重开文件自己好。
+
+### 二、重建的路怎么留
+
+- **数据库**：增量和全量并存。视图有整个重算，索引有 `REINDEX`。全量那条路是定义，增量是快办法。
+- **USD（皮克斯的场景格式）**：通知分两种。「信息变了」= 某个属性的值变了，只更新那一处。「重同步」= 这样东西被加、删、改名，或者它的组成变了：它整棵子树的缓存作废重建。
+  这和这一刀部件图的切法一样：某一项摆的是谁变了，照差补；整张清单被换，把那个主人重数一遍。
+- **Blender**：打开文件就是重建。
+- （没查）Excel 有「全部重算」和「重建依赖关系再全部重算」两个键；Unity 有「全部重新导入」。重建的路是直接摆给人用的。
+
+### 三、检查对不对怎么省
+
+- **PostgreSQL 的 amcheck**（专门查索引对不对的工具）：轻的一种只查索引自己的结构。重的一种要核对表里每一行都在索引里，会挡住写，不建议在生产库上跑。文档还说：查出不对要找根因，重建不一定治本。
+  全量检查在工业界也是贵的、手动的、不常跑的。
+- **Unity 的 ECS：干脆不算精确的差。** 每一块数据带一个版本号。有人以「要写」的身份碰过这一块，号就加一，哪怕值没变。听的人比版本号，变了就把整块重算。会多算，不会漏。
+  这是中间那一档：不照差补，按块作废。它拿「多算」换掉了「差错了不会自己好」。
+- （没查）Unreal 的派生数据缓存、Unity 的资源导入：拿「输入的哈希」当钥匙。输入变了钥匙就变，旧结果自然用不到，没有「作废」这回事。
+
+### 对我们的意思
+
+1. **你定的两件和工业界一致**：差由下面一层算（数据库引擎的做法）；差是加一次减一次（DBSP 的形状）。
+2. **「整张换了就重数，单处变了照差补」** 是 USD 的做法。
+3. **兜底靠「打开时从头算」** 是 Blender 的做法。我们这些表不进文件，本来就是每次打开从头算。
+4. **全量检查，大家都当成贵的、手动的。** 常驻的防线是测试里对拍：照差补出来的结果，等于从头算的结果。
+5. **一处别家有、我们没有的**：Unity 那种按块的版本号。便宜，不会漏，只会多算。以后哪张表的差难算对，可以退到这一档，不必硬做差。
+
+### 来源
+
+- [pg_ivm（PostgreSQL 增量物化视图扩展）](https://github.com/sraoss/pg_ivm)
+- [PostgreSQL wiki: Incremental View Maintenance](https://wiki.postgresql.org/wiki/Incremental_View_Maintenance)
+- [DBSP: Automatic Incremental View Maintenance for Rich Query Languages](https://arxiv.org/abs/2203.16684)（「照差补的结果等于整个重算」是这篇论文的主张；那一句原文我没取到）
+- [OpenUSD: UsdNotice::ObjectsChanged](https://openusd.org/dev/api/class_usd_notice_1_1_objects_changed.html)
+- [Blender #73630: Remove ID refcounting handling from readfile.c](https://projects.blender.org/blender/blender/issues/73630)、[#59930 Incorrect number of users](https://developer.blender.org/T59930)、[#66290](https://developer.blender.org/T66290)
+- [PostgreSQL 文档: amcheck](https://www.postgresql.org/docs/18/amcheck.html)
+- [Unity Entities: Version numbers](https://docs.unity3d.com/Packages/com.unity.entities@1.2/manual/systems-version-numbers.html)、[ArchetypeChunk.DidChange](https://docs.unity3d.com/Packages/com.unity.entities@1.2/api/Unity.Entities.ArchetypeChunk.DidChange.html)
+
 ## 状态
 
-- user：观察，认了要硬着头皮做。没有立规矩。
+- user：观察，认了要硬着头皮做；同一个中午又说「直接做v3.0差量计算没关系的」。没有立规矩。
 - 统筹没加进第十四刀的那道防线（开发检查开着时，每次发布之后把碰过的东西从头数一遍来对）记在欠账页，归 user 定。
