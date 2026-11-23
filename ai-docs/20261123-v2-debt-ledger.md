@@ -93,7 +93,7 @@
 | 细分 | `src/mesh/ops/subdivide.ts` | 自由建模的工具定义表 | 没有（跟修改器一起） |
 | 复制、粘贴 | `src/editor/transfer.ts`、`clipboard.ts`、`paste-plan.ts`、`src/identity/`、`src/format/entry-kinds.ts` | `20261104-identity-layer-design.md`、`20261028-object-layer-and-clipboard-design.md`、`talks/20261104-paste-update-or-keep.md`（九条对抗分析） | **有**：`20261123-copy-paste-data-needs.md` |
 | 贴图和画（第二个实验室） | `src/paint/`（接到三维的那一层）、`src/mesh/unwrap.ts`、`chart-mesh.ts`、`auto-seams.ts`；画画内核的拷贝 `src/paint/kernel/` | 贴图纪元的施工方案和施工单（`20261110-*`）、画画手感的反馈账 | **有**：`20261123-texture-paint-data-needs.md` |
-| 硬表面 | `src/kernel/`（结算机 `settle.ts`）；硬表面的工具、修复 `src/editor/repairs/` | `20260902-kernel-constitution.md`（立宪页） | 没有 |
+| 硬表面 | `src/kernel/`（结算机 `settle.ts`）；硬表面的工具、修复 `src/editor/repairs/` | `20260902-kernel-constitution.md`（立宪页）、`20261114-inner-loops-roundtrip-research.md`（来回转换） | **有**：`20261123-hard-surface-data-needs.md` |
 | 导入、导出 | `src/format/`、`src/editor/obj-io.ts` | 持久化的契约和导出的设计稿 | 没有 |
 | 画风切换 | `src/minccino/preset/` 和 three 那一家 | Tron 纪元的账本、第一刀日志 | 不用：引擎本来就只认自己的契约 |
 | 参考几何（卷尺、量角器、轴）、步行和 VR、层级窗口、物体窗口、右键菜单 | `src/scene/guides.ts`、`src/player/`、`src/app/`、`src/controller/` | 各自的设计稿 | 没有 |
