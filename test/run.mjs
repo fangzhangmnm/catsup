@@ -323,6 +323,7 @@ import "./dep-refs-live.test.ts";   // 大刀第十五刀：依赖图接工件�
 import "./dep-refs-guard.test.ts";   // 大刀第十五刀第 3 节：工件不认识引用、旧的口不回来、isRef 只在一处（2026-11-23 Opus）
 import "./part-changes-batch.test.ts";   // 大刀第十五刀第 4 节第 4 条：partChanges 整批判一次，规矩照样看得见每一项（2026-11-23 Opus）
 import "./undo-json-identity-cursor.test.ts";   // 大刀第十六刀测试第 1、2 条：身份表常在、游标（2026-11-23 Opus）
+import "./derived.test.ts";   // 大刀第十六刀第 3 节：lib/derived 次数表、看护（测试第 6 条零件这一层；2026-11-23 Opus）
 import "./asset-json-diff.test.ts";   // 大刀第十五刀：工件清单上的数据的差（jsonDiff）对深抄（2026-11-23 Opus）
 import "./undo-json-plain.test.ts";   // 大刀第十五刀 4½：数值的写用覆盖（plain），diff 不报（2026-11-23 Opus）
 import "./part-commands.test.ts";   // 大刀第十刀：部件的两条规矩、七条部件命令（2026-11-23 Opus）

@@ -204,9 +204,9 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
     }
     const [a, b] = [A.look(false), B.look(false)];
     if (a !== b) throw new Error(`seed ${seed} step ${i} (${act}): replaying differs\n  walked:   ${a}\n  replayed: ${b}`);
-    // ② 依赖图（这一刻 = now()）对从头数的
+    // ② 依赖图（第十六刀起只有这一刻）对从头数的
     const all = Array.from({ length: fresh + 1 }, (_, n) => gid(n));
-    const rc = recount(R), rl = refsLook(R, dep.now(), all);
+    const rc = recount(R), rl = refsLook(R, dep, all);
     if (rc.from !== rl.from || rc.to !== rl.to) throw new Error(`seed ${seed} step ${i} (${act}): refs differ\n  graph: ${JSON.stringify(rl)}\n  count: ${JSON.stringify(rc)}`);
     // ③ 戳对影子：没有手势开着时整份对上；开着时还在影子里的照影子、新出来的是 null
     const below = h.position ? snapOf.get(h.entries()[h.position - 1].id) : snap0;

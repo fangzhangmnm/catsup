@@ -1,6 +1,6 @@
 // test/dep-refs-live.test.ts —— 依赖图接在工件上，任何时候（开着、回到记号、取消、落定、撤销、重做）都等于从头数的；repoint（大刀第十五刀第 1 节）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1 段）：从 test/asset-workpiece.test.ts 搬来（工件不再认识引用，
-//   那几条原来问工件的 reader.refs，现在问一张接在同一个工件上的 DependencyGraph 的 now()）；第十二刀发现的三条待办在新路上真跑。
+//   那几条原来问工件的 reader.refs，现在问一张接在同一个工件上的 DependencyGraph；第十六刀起它只有这一刻）；第十二刀发现的三条待办在新路上真跑。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { DependencyGraph } from "../lib/dependency/index.ts";
@@ -43,8 +43,8 @@ describe("repoint（搬自工件写的面）", () => {
 describe("依赖图接工件（第七刀第 11 条，第十五刀起经 refChanges，原地改引用 = recount）", () => {
   it("往一个引用里加一个键、删到只剩 ref、只改 ref 的值、整个换掉、引用在没有身份的清单里（整份换那张清单）；撤销重做", () => {
     const k = seeded(), dep = new DependencyGraph(k.aw), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
-    const same = (what: string) => { const a = recount(r), b = refsLook(r, dep.now(), all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
-    const n = (t: number) => dep.now().usedBy(gid(t)).reduce((x, c) => x + c.count, 0);
+    const same = (what: string) => { const a = recount(r), b = refsLook(r, dep, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
+    const n = (t: number) => dep.usedBy(gid(t)).reduce((x, c) => x + c.count, 0);
     same("打开"); eq(n(3), 2, "1 指着 3 两次");
     let x = direct(k); w.put(x.pass, gid(1), ["mat"], ["extra"], [1]); same("往引用里加一个键"); eq(n(3), 1, "mat 不再是引用");
     w.delete(x.pass, gid(1), ["mat"], ["extra"]); same("删到只剩 ref"); eq(n(3), 2, "又是引用");
@@ -58,8 +58,8 @@ describe("依赖图接工件（第七刀第 11 条，第十五刀起经 refChang
   });
   it("第 5½ 节后半：撤销放回一个 ref 键和另一个键的字典（一下一下放回，叫的那一刻有哪些键是准的）；引用数和从头数的对得上", () => {
     const k = seeded(), dep = new DependencyGraph(k.aw), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
-    const same = (what: string) => { const a = recount(r), b = refsLook(r, dep.now(), all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
-    const n = (t: number) => dep.now().usedBy(gid(t)).reduce((x, c) => x + c.count, 0);
+    const same = (what: string) => { const a = recount(r), b = refsLook(r, dep, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
+    const n = (t: number) => dep.usedBy(gid(t)).reduce((x, c) => x + c.count, 0);
     let x = direct(k); w.put(x.pass, gid(1), ["mat"], ["extra"], [1]); x.commit(); same("mat = {ref, extra}"); eq(n(3), 1, "不是引用");
     x = direct(k); w.delete(x.pass, gid(1), ["mat"], ["ref", "extra"]); x.commit(); same("删光"); eq(Object.keys((r.doc(gid(1))!.mat) as object).join(","), "");
     k.aw.history.undo(); same("撤销：先后放回 extra、ref"); eq(n(3), 1, "放回之后两个键都在 = 不是引用");
@@ -69,7 +69,7 @@ describe("依赖图接工件（第七刀第 11 条，第十五刀起经 refChang
     k.aw.history.undo(); same("撤销：放回 extra"); eq(n(3), 1);
   });  it("一步里先改一样东西里面的引用、再把它整份换掉；回到记号、取消、撤销、重做每一下都和从头数的一样（逐下叫才数得对）", () => {
     const k = seeded(), dep = new DependencyGraph(k.aw), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
-    const same = (what: string) => { const a = recount(r), b = refsLook(r, dep.now(), all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
+    const same = (what: string) => { const a = recount(r), b = refsLook(r, dep, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
     let x = direct(k); x.mark();
     w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(5)]);
     w.put(x.pass, gid(1), [], ["mat", "list"], [{ ref: gid(7) }, [{ ref: gid(8) }]]); same("改里面再整份换");
@@ -86,12 +86,12 @@ describe("依赖图接工件（第七刀第 11 条，第十五刀起经 refChang
 describe("第四刀定点 4（搬自 asset-workpiece）：依赖图任何时候都等于从头数的", () => {
   it("加、改、只换一小块、删、copy、repoint、回到记号、取消、撤销、重做之后；指着没有的东西也在", () => {
     const k = seeded(), dep = new DependencyGraph(k.aw), r = k.aw.reader, g = k.aw.gestures, all = Array.from({ length: 20 }, (_, i) => gid(i));
-    const same = (what: string) => { const a = recount(r), b = refsLook(r, dep.now(), all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
+    const same = (what: string) => { const a = recount(r), b = refsLook(r, dep, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
     same("打开");
-    assert(dep.now().usedBy(gid(3)).length === 1 && dep.now().uses(gid(1)).find((c) => c.guid === gid(3))?.count === 2, "1 指着 3 两次");
+    assert(dep.usedBy(gid(3)).length === 1 && dep.uses(gid(1)).find((c) => c.guid === gid(3))?.count === 2, "1 指着 3 两次");
     const x = g.begin({ label: "一串" });
     x.run({ name: "add", args: { guid: gid(9), type: "plain", props: { a: { ref: gid(15) }, b: [{ ref: gid(1) }] } } }); same("加（指着没有的 15）");
-    eq(dep.now().usedBy(gid(15)).length, 1, "指着没有的东西也在");
+    eq(dep.usedBy(gid(15)).length, 1, "指着没有的东西也在");
     x.mark();
     x.run({ name: "setIn", args: { guid: gid(1), at: ["mat"], name: "ref", value: gid(9) } }); same("只换一小块（引用里的那个名字）");
     x.run({ name: "setProp", args: { guid: gid(1), name: "mat", del: true } }); same("改（拿掉）");
@@ -110,10 +110,10 @@ describe("第四刀定点 4（搬自 asset-workpiece）：依赖图任何时候�
 describe("说明不进依赖图", () => {
   it("说明长得像引用也不算；依赖图 = 从头数 property 的", () => {
     const k = seeded(), dep = new DependencyGraph(k.aw), r = k.aw.reader, w = k.aw.writer;
-    const to3 = JSON.stringify(dep.now().usedBy(gid(3)));
+    const to3 = JSON.stringify(dep.usedBy(gid(3)));
     const x = direct(k); w.setTableNote(x.pass, gid(1), "pt.o", `{"ref":"${gid(3)}"}`); w.setTableNote(x.pass, gid(1), "ed.i", '{"index_of":"pt"}'); x.commit();
-    eq(JSON.stringify(dep.now().usedBy(gid(3))), to3, "说明不进依赖图（长得像引用也不算）");
-    eq(JSON.stringify(refsLook(r, dep.now())), JSON.stringify(recount(r)), "依赖图 = 从头数 property 的");
+    eq(JSON.stringify(dep.usedBy(gid(3))), to3, "说明不进依赖图（长得像引用也不算）");
+    eq(JSON.stringify(refsLook(r, dep)), JSON.stringify(recount(r)), "依赖图 = 从头数 property 的");
   });
 });
 
@@ -123,9 +123,9 @@ function twelve(): ReturnType<typeof fresh> & { dep: DependencyGraph } {
   for (const x of [Z12, Q12]) k.aw.load.asset(x, { _type: "plain", _etag: null, _timestamp: null } as never);
   return Object.assign(k, { dep: new DependencyGraph(k.aw) });
 }
-/** usedBy(Z)、usedBy(Q) 里没有 Y、没有负数；整张表 = 从头数（问 now()）。 */
+/** usedBy(Z)、usedBy(Q) 里没有 Y、没有负数；整张表 = 从头数。 */
 function noStale(k: ReturnType<typeof twelve>, what: string): void {
-  const r = k.aw.reader, v = k.dep.now();
+  const r = k.aw.reader, v = k.dep;
   for (const [t, name] of [[Z12, "Z"], [Q12, "Q"]] as const) {
     const rows = v.usedBy(t);
     assert(!rows.some((x) => x.guid === Y12), `${what}：refs.to(${name}) 里不该有 Y：${JSON.stringify(rows)}`);

@@ -120,16 +120,16 @@ function compareAll0(r: AssetReader, d: Dependencies, extra: readonly Guid[], wh
 }
 
 // ---- 五个读法，照第十三刀（改）的接法拼（大刀第十三刀（改）第 3 段，2026-11-23 Claude Opus 5.5）----
-// Dependencies 那个类拿掉了。下面这个是测试这边的拼法，不是库的面：两张表问 now()（没有一步开着 = settled），分摆和提到用 usesAt(…, "now")（4½）；
+// Dependencies 那个类拿掉了。下面这个是测试这边的拼法，不是库的面：依赖图直接问（第十六刀起只有这一刻），分摆和提到用 usesAt(dep, parts)；
 // 孤儿照旧从头数。原来的断言一字不改地对它跑。工件和它那两张表照 reader 记在 WIRED 里（接线照 ref-walk-kit.ts 的先后）。
 const WIRED = new WeakMap<AssetReader, LateGraphs>();
 function five(r: AssetReader) {
   const gs = WIRED.get(r);
   if (!gs) throw new Error("test: no graphs wired to this reader");
   return Object.freeze({
-    uses: (x: Guid) => usesAt(gs.dep, gs.parts, "now").uses(x),
-    usedBy: (x: Guid) => usesAt(gs.dep, gs.parts, "now").usedBy(x),
-    closure: (x: Guid) => gs.dep.now().closure(x),
+    uses: (x: Guid) => usesAt(gs.dep, gs.parts).uses(x),
+    usedBy: (x: Guid) => usesAt(gs.dep, gs.parts).usedBy(x),
+    closure: (x: Guid) => gs.dep.closure(x),
     inventory: () => inventory(r, gs.dep),
     orphans: (roots: Iterable<Guid>) => orphans(r, roots),
   });
@@ -219,7 +219,6 @@ describe("第十二刀测试第 1 条：五个读法对笨办法（手写的一�
     try { inventory({} as never, WIRED.get(aw.reader)!.dep); assert(false, "inventory 没给 reader 没抛"); } catch (e) { assert(/AssetReader/.test(String(e)), String(e)); }
     try { orphans({} as never, [g(1)]); assert(false, "orphans 没给 reader 没抛"); } catch (e) { assert(/AssetReader/.test(String(e)), String(e)); }
     try { inventory(aw.reader, {} as never); assert(false, "inventory 没给依赖图没抛"); } catch (e) { assert(/DependencyGraph/.test(String(e)), String(e)); }
-    try { inventory(aw.reader, WIRED.get(aw.reader)!.dep.settled as never); assert(false, "inventory 交依赖图的读法没抛（4½：不收读法）"); } catch (e) { assert(/DependencyGraph/.test(String(e)), String(e)); }
   });
 });
 
@@ -526,6 +525,7 @@ function valueNamesOk(src: string): boolean {
 function depOutBad(f: string, src: string): string[] {
   return importsOf(f, src).flatMap(({ to, typeOnly }) => {
     if (to.startsWith(DEP + "/")) return [];
+    if (to === "lib/derived/index.ts") return [];   // 大刀第十六刀第 3 节：算出来的表的公共零件，带值也行（它自己只 import 撤销库的类型）
     if (!EXITS.has(to)) return [`${f} → ${to}：不是两个出口之一`];
     if (!typeOnly && !(to.endsWith("asset-workpiece/index.ts") && valueNamesOk(src))) return [`${f} → ${to}：只许 import type`];
     return [];
@@ -542,7 +542,7 @@ const nonTest = (dir: string) => fs.readdirSync(dir).filter((f: string) => f.end
 const depFiles = () => nonTest(DEP);
 
 describe("第十二刀测试第 6 条 / 第十三刀（改）测试第 12 条：引用这一组服务的守卫", () => {
-  it("lib/dependency 出自己文件夹只许 import type asset 那一层、撤销库的出口；不许 import 走法（带对照）", () => {
+  it("lib/dependency 出自己文件夹只许 import type asset 那一层、撤销库的出口，和公共零件 lib/derived 的出口；不许 import 走法（带对照）", () => {
     const fsList = depFiles();
     for (const x of ["index.ts", "derived.ts", "graph.ts", "commands.ts"]) assert(fsList.includes(`${DEP}/${x}`), `${x} 在`);
     assert(!fsList.includes(`${DEP}/diff.ts`), "比对的人退役了（第十四刀）");
@@ -558,6 +558,8 @@ describe("第十二刀测试第 6 条 / 第十三刀（改）测试第 12 条：
     eq(depOutBad(F, 'import { partsIn } from "../expansion/parts-read.ts";').length, 1, "对照：绕过出口进走法的文件");
     eq(depOutBad(F, 'import { RefGraph } from "../asset-workpiece/refs.ts";').length, 1, "对照：绕过出口进 asset 那一层的文件");
     eq(depOutBad(F, 'import type { AssetReader } from "../asset-workpiece/index.ts";\nimport type { Json } from "../undo/index.ts";').length, 0, "对照：合规矩的不红");
+    eq(depOutBad(F, 'import { Derived, PairCounts } from "../derived/index.ts";').length, 0, "对照：公共零件 lib/derived 带值可以（第十六刀）");
+    eq(depOutBad(F, 'import { Derived } from "../derived/other.ts";').length, 1, "对照：绕过 lib/derived 的出口");
   });
   it("lib/dependency 里没有 parts、place、摆、部件、.refs、rebuildRefs、RefsBrokenError（注释也算；带对照）", () => {
     for (const f of depFiles()) eq(J(wordsIn(fs.readFileSync(f, "utf8"), DEP_WORDS)), "[]", f);

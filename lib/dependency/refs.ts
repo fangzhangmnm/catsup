@@ -69,6 +69,12 @@ export function refChanges(c: AssetChanges, reader: AssetReader): ReadonlyMap<Gu
   return res;
 }
 
+/** 一样东西写过的这几处可能改了它的引用吗（大刀第十六刀第 4 节；第十五刀 refChanges 判 "recount" 的那一条搬来）：
+ *  有一处不是数值的写（plain = 新旧两头都是普通的值）= 可能；数值的写而路的最后一步是 ref = 可能；别的数值的写 = 不可能。可以多说可能，不许漏。 */
+export function mayChangeRefs(ts: readonly JsonTouched[]): boolean {
+  for (const t of ts) if (!t.plain || endsInRef(t)) return true;
+  return false;
+}
 /** 一条 touched 的路最后一步是不是 ref（只看路）。 */
 function endsInRef(t: JsonTouched): boolean {
   const ch = t.children;

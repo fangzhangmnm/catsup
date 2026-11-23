@@ -1,0 +1,63 @@
+// lib/derived/index.ts —— 算出来的表的公共零件（大刀第十六刀第 3 节；施工单 ai-docs/20261121-big-knife-workorder.md、设计 ai-docs/20261123-derived-data-design.md）。
+// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 2 段；看护从 lib/dependency/derived.ts 搬来，加上账）。
+// 两样：两头都能查的次数表（PairCounts）；一张表的看护（Derived：账上记着写过哪里，问表之前 fresh() 把账上的补进表）。
+// 它不认识任何东西的意思：只记次数、只管什么时候补、坏了怎么办。只许 import lib/undo 的类型（守卫）。
+// 坏了：补的时候抛了 = 记下第一个错（fault）、从头重算；重算也抛 = 这张表读不了（fresh() 抛），直到下一次重算成。
+// 代价（指导意见）：没人问 = 不花；问一次 = 账上那几处；坏了 = 多一次从头重算。
+
+/** 两头都能查的次数表：a → { b: 次数 }，b → { a: 次数 }。只记，不知道意思。 */
+export class PairCounts<A, B> {
+  readonly #who: string;
+  readonly #fwd = new Map<A, Map<B, number>>();
+  readonly #rev = new Map<B, Map<A, number>>();
+  constructor(who: string) { this.#who = who; }
+  /** a → b 的次数加 d。掉到零以下 = 抛（表的毛病）；到零 = 那一对拿掉。 */
+  bump(a: A, b: B, d: number): void {
+    if (!d) return;
+    const n = (this.#fwd.get(a)?.get(b) ?? 0) + d;
+    if (n < 0) throw new Error(`${this.#who}: ${String(a)} → ${String(b)} would go below zero (a bug in the table)`);
+    put(this.#fwd, a, b, n); put(this.#rev, b, a, n);
+  }
+  /** a 那一行（没有 = undefined）。交的是表里那一份：只读，下一次改表之后跟着变。 */
+  from(a: A): ReadonlyMap<B, number> | undefined { return this.#fwd.get(a); }
+  /** 反着：谁 → b。 */
+  to(b: B): ReadonlyMap<A, number> | undefined { return this.#rev.get(b); }
+  clear(): void { this.#fwd.clear(); this.#rev.clear(); }
+}
+function put<X, Y>(m: Map<X, Map<Y, number>>, x: X, y: Y, n: number): void {
+  let row = m.get(x);
+  if (n) { if (!row) m.set(x, (row = new Map())); row.set(y, n); }
+  else if (row) { row.delete(y); if (!row.size) m.delete(x); }
+}
+
+/** 一张表的看护。take = 交出账上的并清账（没有 = null）；apply = 把它补进表；rebuild = 从头重算（先清表）。问表之前叫 fresh()。 */
+export class Derived<T> {
+  readonly #who: string;
+  readonly #take: () => T | null;
+  readonly #apply: (t: T) => void;
+  readonly #rebuild: () => void;
+  #fault: { readonly error: unknown } | null = null;
+  #dead: { readonly error: unknown } | null = null;
+  constructor(who: string, take: () => T | null, apply: (t: T) => void, rebuild: () => void) {
+    if (typeof take !== "function" || typeof apply !== "function" || typeof rebuild !== "function") throw new Error(`${who}: take, apply and rebuild are functions`);
+    this.#who = who; this.#take = take; this.#apply = apply; this.#rebuild = rebuild;
+  }
+  /** 补的时候第一次出的错（null = 没出过）。只读，不清。 */
+  get fault(): { readonly error: unknown } | null { return this.#fault; }
+  /** 把账上的补进表。补的时候抛了 = 记下第一个错、从头重算；重算也抛 = 这张表读不了，fresh() 抛，直到下一次重算成。 */
+  fresh(): void {
+    const t = this.#take();
+    if (this.#dead) this.#tryRebuild();
+    else if (t !== null) { try { this.#apply(t); } catch (e) { this.#fault ??= Object.freeze({ error: e }); this.#tryRebuild(); } }
+    const d = this.#dead;
+    if (d) throw new Error(`${this.#who}: recomputing it from the data failed, so it cannot be read until the next recompute succeeds: ${String((d.error as Error)?.message ?? d.error)}`);
+  }
+  /** 明着从头重算（load 之后）。账上的一起清掉。抛了 = 读不了，原样往外抛。 */
+  rebuild(): void {
+    this.#take();
+    try { this.#rebuild(); this.#dead = null; } catch (e) { this.#dead = Object.freeze({ error: e }); throw e; }
+  }
+  #tryRebuild(): void {
+    try { this.#rebuild(); this.#dead = null; } catch (e) { this.#fault ??= Object.freeze({ error: e }); this.#dead = Object.freeze({ error: e }); }
+  }
+}
