@@ -2247,6 +2247,245 @@ interface AssetWorkpieceOptions { /* …… */ readonly unstamped?: Readonly<Rec
 - 测试：没有测试钉着这一行（它本来就触发不了），不用加。提交之前 `npm run test:changed`，报几过几红。
 
 
+## 第九刀：部件和显示切到新的线（**草稿：user 还没说开、没给上限。没说开之前这一节不许照做。** 统筹建议上限 90 分钟，到 135 分钟还没完停下来报做到第几小段）
+
+> 统筹 11-23 凌晨写（Claude Fable 5.2）。写之前读了：`lib/expansion/` 全文；`src/workpiece-view/scene-source.ts`、`mirror.ts` 全文，`display-geometry.ts` 读数据的那一段；`lib/asset-workpiece/index.ts`、`refs.ts` 全文；`lib/undo/core.ts` 里发布和一步的口；`lib/undo/json.ts` 的文件头、账、`OldView`、「写过哪几处」怎么攒；规划那一页（`20261122-json-in-place-subscription-and-knife-plan.md` 第四到七节）、引擎接口设计稿（`20261121-render-seam-design.md`）、显示重写那一刀的施工单和施工记录（`20261121-knife6-display-rewrite-workorder.md`）。测试只搜了词，`gestures.ts` 只看了公开的面。**统筹的侦察不是全可信的：和代码对不上以代码为准，写进「和这一页不一样的地方」。**
+> user 定的：部件先用 JSON、留好迁移的口子，走法读摆放只经一处（1.436）；显示排在文件库前面（1.447）；「判断真没变从被写过的格子出发」这一刀顺手做（1.458）；定义只用那一层自己认识的词（1.460）；异常的异常不许拖垮正常的路（1.464）；交给引擎的那道接口（11-21，1.327 到 1.342，这一刀不动它）。**标【统筹】的是统筹定的默认，user 没逐条点头。**
+> 规矩照旧：两句话顶着（定义自相矛盾、照做会弄坏别的）就停下来报，不自己挑一边；测试只用公开的面（各库的 `index.ts`，`src/workpiece-view/` 各文件的导出）；每个提交之前 `npm run test:changed`，每个提交整套是绿的；做完跑一次 `npm test`；施工记录里有「和这一页不一样的地方」一栏。不碰画画内核那份拷贝、老的 app 的行为。
+
+**这一刀在哪**
+
+新的线到现在是横着铺的库。走法（`lib/expansion`）和显示（`src/workpiece-view`）还踩在上一代的工件上（`lib/workpiece`，第十二刀要删的那个）。这一刀把它们换到 asset 那一层上，原地换，不留两份。做完之后第一次有一条竖着的路：
+
+```
+asset 那一层 ──(走法：部件 → 一个个物体)──→ 显示（每份形状的三角形和线、每份形状的位置表）──→ 假引擎
+     └── 每次发布：「变了什么」+「哪些引用动过」──→ 显示算出「哪几份要重拿」
+```
+
+**做完是什么样**
+
+- `lib/expansion/`、`src/workpiece-view/` 里不是测试的文件不再 import `lib/workpiece`、`lib/undo-tables`。
+- 部件是什么意思只有走法认识：一样东西的 JSON 里 `parts` 那张清单的一项。asset 那一层照旧不知道部件。读一个部件摆在哪只经走法里的一处。
+- 显示不再翻带号的账，改成听 asset 那一层每次发布交来的两样。它自己不写任何东西。
+- 交给引擎的接口文件（`src/minccino/contract/scene-source.ts`）和假引擎（`mirror.ts`）不改。
+- JSON 组件判断「真没变」只走被写过的路。
+- 施工记录里有三组量出来的数（第 6 节）。
+
+### 1. asset 那一层：发布时带上动过的引用（`lib/asset-workpiece/`）【统筹】
+
+为什么要：发布的清单只说「哪几处被写过」，不带旧值。删掉一处引用之后，听的人照地址读不到「原来指着谁」。引用关系表是当场跟着每一下写走的，它知道。
+
+```ts
+/** 一条引用：from 这样东西的 JSON 里指着 to（指着没有的东西也算）。 */
+export interface RefEdge { readonly from: Guid; readonly to: Guid }
+
+// AssetWorkpiece
+/** 订阅「变了什么」。每次发布叫一次。c = 这一次的清单；moved = 上一次发布到现在，次数动过的引用：
+ *  一对（from、to）只出现一次；可以多报（动过又回到原数的也在里面），不许漏。load 进来的不算。
+ *  几个订阅的人拿到的是同一份。交回退订的函数。 */
+onChanges(fn: (c: Changes, moved: readonly RefEdge[]) => void): () => void;
+```
+
+- 引用关系表（`RefGraph`）：次数每动一下记一对（from、to），攒着；加一个「交出来并清空」的口。存法【统筹】：`Map<from, Set<to>>`，不为每一下造对象。
+- asset 那一层在每次发布时取一次，再交给各个订阅的人。空的清单核心不叫订阅的人，那一次不取，留给下一次。
+- `load.asset` 进来的引用不算变动：放进去之后把攒的丢掉。
+- `rebuildRefs()` 从头数的时候数到的照样记进去（等于下一次发布把全部引用都报一遍，多报无害）。不为它另加开关。
+- 别的不变：`onChanges` 原来的订阅的人（文件库）不用改；订阅的人抛了照旧是核心的 `ListenerError`。
+- 这一层的禁词照旧（`parts`、`placement`、`transform`、`scene`、`部件`、`摆放`……），这个口的名字和注释里只有「引用」。
+
+### 2. 走法（`lib/expansion/`）
+
+它认识的东西：asset（只经 `AssetReader` 读）、部件、物体、摆的是谁、盖掉的 property、`transform` / `display` / `edit` 这三个 property 的意思。它不认识：一步、通行证、历史、发布、戳、门。它只读。
+
+**部件的写法**（照 11-20 定的，不改）：一样东西的 JSON 最上面的 `parts` 键，是一张对着 `guid` 的清单。
+
+```
+"parts": [
+  { "guid": "<GUID>", "of": { "ref": "<GUID>" }, "override": { "transform": {…}, "display": {…}, "edit": {…}, … }, …别的键 }
+]
+```
+
+- 没有 `parts` 这个键 = 没有部件。
+- 认不出 = `parts` 不是数组，或者有一项不是「字典、`guid` 是字符串、`of` 是恰好一个键 `ref` 而且值是字符串的字典、`override` 没写或者是字典」。**有一项认不出 = 整张认不出，不认一半**：这样东西没有孩子，`partsOf` 交回 `"unreadable"`。
+- `guid` 重复不重复走法不查（那是规矩和文件进门的事，记账）。
+- 一个物体的一个 property：部件的 `override` 里有这个键 = 用盖的（整个 property 为单位，不往里补）；没有 = 用它摆的那个 asset 自己的。`transform` 认不出 = 当没写（不动）；读法照现在的 `parseTransform`。
+- `hidden`、`locked`、`layer` 照现在的规矩一路往下传。
+
+```ts
+import type { AssetReader, Guid, Json } from "../asset-workpiece/index.ts";
+
+export interface PartItem { readonly guid: Guid; readonly of: { readonly ref: Guid }; readonly override?: { readonly [name: string]: Json }; readonly [k: string]: Json | undefined }
+/** 一样东西的部件，照先后。读出来的是活的：不许留、不许改。 */
+export function partsOf(r: AssetReader, guid: Guid): readonly PartItem[] | "unreadable";
+
+export interface ExpandedObject {
+  readonly depth: number;            // 根 = 0
+  readonly owner: Guid | null;       // 这个部件住在谁的 parts 里；根 = null
+  readonly part: Guid | null;        // 这个部件的 guid；根 = null
+  readonly of: Guid;                 // 它摆的是谁；根 = 根自己
+  readonly matrix: Float64Array;     // 世界矩阵，12 个双精度，3×4 行优先。只在这一次回调里有效
+  readonly hidden: boolean; readonly locked: boolean; readonly layer: Guid | null;
+  readonly missing: boolean;         // of 指着的东西不在
+  readonly looped: boolean;          // of 在它上面这条路上已经出现过
+  /** 从根下来的部件 guid；根 = 空的。要的时候才拼。 */
+  path(): Guid[];
+}
+export type Answer = "descend" | "skip" | "stop";
+
+/** 从 root 往下走：深度优先，孩子照部件的先后，每到一个物体问一次 onObject。
+ *  into 给了：到一个孩子之前先拿它摆的是谁问 into；答 false = 这个孩子连同它下面都不走，不为它算任何东西，不问 onObject。
+ *  走的路上不许有人写。 */
+export function walk(r: AssetReader, root: Guid, onObject: (o: ExpandedObject) => Answer, opts?: { readonly into?: (of: Guid) => boolean }): void;
+/** 直白写法：全往下，绕回来的不往下。对数用。 */
+export function walkAll(r: AssetReader, root: Guid): { path: Guid[]; owner: Guid | null; part: Guid | null; of: Guid; matrix: number[]; hidden: boolean; locked: boolean; layer: Guid | null; missing: boolean; looped: boolean }[];
+/** 一个物体的一个 property：盖了用盖的，没盖用它摆的那个 asset 自己的。根：owner、part 给 null。 */
+export function effectiveProperty(r: AssetReader, owner: Guid | null, part: Guid | null, of: Guid, name: string): Json | undefined;
+```
+
+- **读摆放只经一处**：从一项部件和它摆的那个 asset 自己的 `transform` 得出旋转、缩放、平移的那一个函数。别处不许直接读 `override.transform`（以后摆放搬进表，只改它）。
+- `parseTransform`：新的线自己一份，放在 `lib/expansion/placement.ts`（照上一代那一份抄，读法一个字不改）。上一代那一份原样留在 `lib/workpiece` 里，跟着那个库在第十二刀一起删；两边不互相 import。
+- `into` 是为了收掉显示重写那一刀留下的洞（问一份形状的位置表时，平级的兄弟每个被读三次）。有了它，一个不通到目标的兄弟只花「读一下它摆的是谁」。
+- 代价（指导意见）：走一遍随走到的物体数；被 `into` 挡掉的孩子每个一次读、一次问。每到一样东西先查一遍它的 `parts` 认不认得出，随那张清单的长度（往下走本来也要看每一项）。
+- 走法不留读出来的任何对象（走完就放手），不建索引。
+
+### 3. 显示（`src/workpiece-view/`）
+
+它认识的东西：走法交出来的物体、一份形状（一个 `definition_type` 是 `mesh` 的 asset）、它的表、引擎的接口。它只读、只听。
+
+**显示几何**（`display-geometry.ts`）：函数体不动，只换读数据的口。
+
+- 它读的那几样写成这个文件自己的一个只读的接口（成员照它现在用到的：有哪几种表、每种的列、行数、整列、「有没有」、哪一行活着、表的说明），不再 import `lib/workpiece`。上一代的 `Geometry` 形状上正好合它，所以对着老内核对数的那个测试（`workpiece-display.test.ts`）原样能跑就留着。
+- 另写一个从 `AssetReader` 和一个 GUID 拼出这个接口的小函数。单位照旧看表的说明里 `unit.point.position` 这一条是不是 `1e-6 m`【统筹：新的线上这一条说明的键和值照上一代的写法；第十刀定契约时可以改这一处】。
+- 导出一张清单：它读哪几列（`"<种类>.<列名>"`）。下面用。
+
+**上游的那一头**（`scene-source.ts`，类名改成 `AssetSceneSource`）：
+
+```ts
+export class AssetSceneSource implements SceneSource {
+  /** src = asset 那一层读的面和订阅的口（不要写的面）。eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。 */
+  constructor(src: { readonly reader: AssetReader; onChanges(fn: (c: Changes, moved: readonly RefEdge[]) => void): () => void },
+              root: Guid, eye?: (layer: Guid | null) => boolean, opts?: { readonly logBytes?: number });
+  /** 层的眼睛变了：管眼睛的人叫一声。 */
+  eyesChanged(): void;
+  /** 全部重来：之后对以前的任何号都答「说不清」。load 进来东西之后、从头数过引用之后叫。 */
+  reset(): void;
+  /** 不再听。 */
+  dispose(): void;
+  readonly skipped: { readonly missing: number; readonly notMesh: number; readonly unreadable: number };
+}
+```
+
+- 号：从 1 起。每收到一次发布，照下面的表算出「几何要重拿的」「位置表要重拿的」两组；**两组都空 = 不加号**；不然加一号、记下这两组。`eyesChanged()` 加一号（全部位置表）。`reset()` 加一号（说不清）。
+- 一步开着、还没发布的那一段，号不变。谁开着一步，谁在这一帧做完时发布（手势的 `flush()`）；引擎只在发布之后来拉。
+- 层的眼睛住在哪这一刀不定，照旧是 `eye` 这个回调【统筹】。
+
+**收到一次发布，要答什么**。先把清单里 X 这样东西的 JSON「写过哪几处」的每一处摆成完整的地址（容器的路 ++ 那个孩子 ++ 里面的路；整处写的就是它自己的路）：
+
+| 清单里有什么 | 几何里要有 | 位置表里要有 |
+|---|---|---|
+| X 的 JSON 整份（地址是空的：加进来、没了、整份换） | X | X，和 X 下面走得到的 |
+| 地址第一步是 `smooth_default` | X | |
+| 第一步是 `definition_type` | X | X |
+| 第一步是 `transform`、`display`、`edit` | | X，和 X 下面走得到的 |
+| 地址就是 `parts`（整张换、加这个键、删这个键），或者是 `parts` 里的一项本身（插、删、整项换） | | X 下面走得到的 |
+| `parts` 里某一项的 `override`（整个），或者 `override` 里的 `transform`、`display`、`edit`，或者它们里面 | | 这一项现在摆的那个 asset，和它下面走得到的。这一项照地址读不到了 = 不答（它没了这件事另有一处会报） |
+| `parts` 里某一项的 `of` | | 这一项现在摆的那个 asset，和它下面走得到的（原来摆的那个由动过的引用报） |
+| 动过的引用（from、to），不管是哪一种引用 | | to，和 to 下面走得到的 |
+| X 的表：四种图元（点、角、面、边）的表加了、没了、行有增删；显示几何读的那几列变了、加了、没了 | X | |
+| X 的表的说明 | X | |
+| 别的（戳和时刻、别的 property、`parts` 里一项的别的键、`override` 里别的 property、显示几何不读的列、blob） | | |
+
+- 「下面走得到的」= 顺着引用关系表往下（`refs.from`，不分哪一种引用），只留 `definition_type` 是 `mesh` 的。多出来的（经材质、经层连到的）多答无害。
+- **点了名不许多答的三格**：只挪一个部件（只写它的 `override.transform`）= 几何是空的，位置表里只有它摆的那一份和它下面的，**没有它的兄弟摆的**；只改一个点 = 位置表是空的；只改显示几何不读的列 = 号不变。
+- 一次发布里很多部件一起动（五千个部件一条指令）：先把这一批摆的是谁收成不重复的一组，再各算一次「下面」。指导意见，不为它写测试。
+- 清单里不认识的组件的名字：不管。
+
+**别的照显示重写那一刀**：`placements(pool)` 只走通到它的那几枝（「谁通得到它」从引用关系表往上问 `refs.to`，交给走法的 `into`）；`pathOf` 照同一条走法数到第 i 个；`geometry` 现算、不留；`pools()` 全部走一遍；`matrices` 每次新开；引擎可以分几帧拿、号记开始拿之前的那个。
+
+**留着的状态只许两样**：现在是第几号；最近若干号各要重拿哪些（按字节预算留，超了的最老的丢，问到丢了的 = 说不清）。不许留：每个物体的任何东西、任何顶点数据、任何矩阵、读出来的任何 JSON 对象。
+
+**引用关系表的账坏着**：`refs.from` / `refs.to` 抛 `RefsBrokenError`，显示不接、原样抛出去，不为它加任何东西（user 1.464）。怎么办是接到界面那一刀的事。
+
+**守卫**（`workpiece-view-imports-guard.test.ts`）：名单分两半。上一代的那一半（`lib/workpiece` 自己的那几行）只许减。新的线的那一半这一刀重写：`lib/expansion/` 只许 `import type` asset 那一层的出口；`src/workpiece-view/` 只许 import asset 那一层的出口、撤销库的出口（只许类型）、走法的出口、引擎的接口文件、切三角那一行纯数学。钉住行数。另加一条：这两个文件夹里不是测试的文件不许出现 `WritePass`、`.writer`、`.gestures`、`.history`、`.load`（它们只读、只听）。
+
+### 4. JSON 组件：判断「真没变」只走被写过的路（`lib/undo/json.ts`；第四节第 78 条 Z3）
+
+现在的毛病：判断一个名字前后一样不一样（落定、问变了什么都用它），是从这个名字的值的根往下比；路上的每个容器把自己的每一项都看一眼，字典有加删键时还把全部的键抄一份、排一次。十万个键的字典加一个键，落定七十多毫秒。
+
+**「真没变」的意思一个字不改**（文件头里那一段），结果必须和现在逐样一样，不多报、不少报。改的只是怎么算：
+
+1. 每本账除了「路上有哪些节点」，再记「每个节点下面，路上的是哪几个孩子」。
+2. 比一个容器，它前后是同一个对象时：
+   - **它自己没有账** = 只往下比路上的那几个孩子，别的孩子不看。
+   - **字典有账** = 把这几本账里它的行按键归并，每个键得出「账开头有没有、有的话旧值是什么」和「现在有没有」。开头没有、现在有，或者开头有、现在没有 = 变了。开头没有、现在也没有 = 不管它。两头都有：中间被删过 = 这个字典照现在的老办法整个比（键的先后可能动了）；没被删过 = 比旧值和现在的值。另外，路上的孩子里自己那一格没有账的，照样往下比。
+   - **清单有账** = 只有「换掉一项」的行：比每一行的旧项和现在那一位上的项，加上路上的孩子里自己那一位没有账的。有插、删的行 = 照现在的老办法整张比。
+   - 路上的孩子已经不在这个容器的那一格里了（被换下来、删掉了）= 不单独比，它那一格的账会比到。
+3. 前后不是同一个对象（整块被换下来的）= 照现在的老办法逐样比。随那一块的大小，省不掉。
+
+- 代价（指导意见）：随被写过的格数和路上的节点数涨，不随容器里一共多少项涨。两种例外随那一个容器的项数涨，和现在一样：清单有插删；字典里有删了又放回去的键。
+- 存法【统筹】：「路上的孩子」跟着已有的「路上的节点」一起记，不为每一下写造小对象（一条指令五千个目标时尤其）。具体用什么你定，写进施工记录。
+- **拖五千项那一种不许因此明显变慢**：改之前、改之后各量一次（`scripts/json-in-place-measure.mts`）。慢了一成以上 = 停下来报，不自己挑。
+- 第四节第 83 条 A7：asset 那一层落定时分「改没改过」靠「写过哪几处」现在的样子。这一节不改「写过哪几处」报出来的样子；动到了就停下来报。
+- 这一层的禁词照旧（`guid`、`asset`、`content`、`gate`……）。
+
+### 5. 测试（只用公开的面；这些是去攻的，写成几条你定）
+
+样本一律手编新的，不拿旧文件转。夹具里登记 `definitions`、`layers`、`materials` 三种类型就够。
+
+**asset 那一层**
+
+1. 动过的引用：加引用、删引用、换指、删一样东西、撤销、重做、回到记号之后发布、取消——每次发布，测试自己在发布前后各抄一份「谁指着谁、几次」比出差，差里的每一对都在交来的那一份里。load 进来的不在里面。两个订阅的人拿到同一份。空的发布不叫。
+
+**走法**
+
+2. 对笨办法（测试里自己写的递归，直接读 JSON）：空的、一层、三层、同一样东西摆两处、绕回来的、摆着不在的东西、`parts` 认不出的（不是数组；有一项少 `guid`；有一项 `of` 不是引用）、盖了 `transform` / `display` / `edit` 的、盖的 `transform` 认不出的、藏和锁和层一路往下传的。逐个物体比路径、矩阵（逐位）、藏、锁、层、`missing`、`looped`。
+3. `into`：一千个平级的兄弟、一个通到目标。包一层 reader 数被问的次数：不通到目标的兄弟每个至多读一次它那一项，不读它摆的那个 asset。
+4. 一步开着时照样能走，走到的是那一刻的样子。
+
+**显示**
+
+5. 表里的每一行：做那个动作、发布，`changedSince` 里该有的有。点了名不许多答的三格各一条。
+6. 少答最容易出在这四种，各一条：删一个部件；把一个部件换成摆别的；删掉一样下面还摆着别的东西的 asset；摆一个还不在的 GUID、之后再把它加进来。原来在下面的、新到下面的那几份都在位置表那一组里。
+7. 随机走（这道接口的另一半）：挪部件、藏、换层、加部件（摆已有的、摆新的、摆还不在的）、删部件、换摆的是谁、改孩子的先后（删了再插到别处）、改点、加删点、改默认平滑、改种类、改显示不读的列、加删一样东西、撤销、重做、预演几帧（每帧 `preview` 加 `flush`）之后落定或者取消、一步里改了又改回原值、被门拒的一步、关开层的眼睛。三个写死的种子，每个至少三百步。三个假引擎：甲每步 `sync`，乙每步 `lose` 再 `sync`，丙每七步 `sync` 一次。每步之后甲和乙逐份比（有哪些形状、每份的顶点数据逐位、每份的位置表逐位），丙来的那一步也和乙比。
+8. 号：两组都空不加号；预算外的、`since` 是 0 的、`reset()` 之前的号 = `null`；`changedSince(现在的号)` = 两个空的。
+9. 状态不跟着物体数涨：同一把椅子摆一百处和摆一万处，各做同样的十步，上游对象里留着的东西一样多。
+10. `pathOf` 和位置表对得上：每份形状的每个 i，`pathOf` 交回的路径用走法走到那个物体，矩阵等于位置表的第 i 个。
+11. 不写：整套显示的测试跑完，没有任何一步是显示开的；守卫那两条。
+
+**JSON 组件**
+
+12. 现有的随机走和「只靠订阅维护影子」原样通过（它们就是「不多报、不少报」的对照）。
+13. 定点，每种都对「变了的名字是哪些」：十万项的清单里改一项、换一项；十万个键的字典加一个键、删一个键、改一个键；加了又删；删了又放回同一个键（它原来是最后一个 = 没变；不是最后一个 = 变了）；数字样子的键删了又放回；一块被整个换下来之后回到记号；路上的孩子被换下来之后又写它里面。
+
+**老的测试的去留**【统筹】：测走法、显示在上一代工件上的那几个文件（`expansion.test.ts`、`workpiece-scene-source.test.ts`、`workpiece-mirror.test.ts`、`workpiece-knife6b-source.test.ts`），照上面的条目在新的线上重写，旧的删掉。别的文件里顺带用到走法、显示的（`commands-check`、`exact-math-switch`、`workpiece-knife5`、`display-old-line`）：能改成不经走法和显示的就改；改不了的那几条删掉。删了哪些、各是什么理由，施工记录里一条一行。拿不准的不删，列出来报。
+
+### 6. 量（数写进施工记录；代价是指导意见，不写成量时间的测试）
+
+新脚本 `scripts/scene-drag-measure.mts`：
+
+- 甲：一个定义里五千个部件，摆着十来种形状。每帧 = 一条指令挪全部五千个、发布、假引擎 `sync`。量每帧多久，分三段：写和发布；显示算「哪几份要重拿」；假引擎拉。
+- 乙：一个定义里十万个部件，每帧只挪一个。同样三段。
+- 丙（第 4 节改之前、之后各一次）：十万个键的字典加一个键——指令、落定、撤销、重做各多久；十万项的清单里改一项，发布一次多久；`json-in-place-measure.mts` 的拖五千项。
+
+### 这一刀不做、记着的
+
+- 「谁在哪张清单里摆着谁」的索引（让问位置表只随这份形状摆了几处涨）：不做。乙那一组数量出来，连同设计由 user 定。
+- 层的眼睛住在哪、上锁时显示怎么办：第十刀、第十一刀。
+- 部件的 `guid` 在一张清单里不重复、不许摆出圈：是规矩，记给第十刀和口岸那一刀。
+- 镜头剪枝、坐标架、每份形状只补改过的面：引擎那一刀和建模内核那两集（设计稿第十三、十七节）。
+- 上一代的工件、撤销库、手势库：这一刀不改不删（第十二刀）。
+- 质量检查的第三、四处和 Z4：没排。
+
+### 小段的次序（每段一个提交；到点停在哪一段就报哪一段）
+
+1. asset 那一层：发布带上动过的引用（第 1 节；测试第 1 条）。
+2. 走法（第 2 节；测试第 2、3、4 条；`expansion.test.ts` 重写）。
+   - 走法的出口一换，显示那一头（还踩着上一代）就编不过。两种做法都行，写进施工记录：第 2、3 段并成一个提交；或者第 2 段里把上一代的走法原样另起一个文件名多留一个提交（只给 `scene-source.ts` 用），第 3 段删掉。做完这一刀时走法只有一份。
+3. 显示（第 3 节；测试第 5 到 11 条；守卫；老的测试的去留）。这一段做完，`lib/expansion`、`src/workpiece-view` 不再踩上一代。
+4. 量甲、乙，丙的「之前」（第 6 节）。
+5. JSON 组件判断「真没变」（第 4 节；测试第 12、13 条）；量丙的「之后」。
+6. `npm test`；`ai-docs/20261121-old-code-under-new-line.md` 里划掉这一刀退掉的行；施工记录（开工和做完的时刻、每段的提交、几过几红、三组数、和这一页不一样的地方、删了哪些老测试、没有测试只靠读的行）。做完停下来报。
+
 ## 施工记录
 
 > 写的人：Claude Opus 5.5（Catsup小弟，大刀），2026-11-22 00:13
