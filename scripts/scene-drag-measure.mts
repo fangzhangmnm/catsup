@@ -96,7 +96,22 @@ function scene(n: number) {
     t = now(); const got = mirror.sync(face); const syncMs = now() - t;
     return { write: doMs - (T.f - T.a), differ: T.b - T.a, dep: T.b2 - T.b, parts: T.c - T.b2, display: T.d - T.c + since, pull: syncMs - since, got: { geometry: got.geometry.length, placements: got.placements.length } };
   };
-  return { frame, first, mirror };
+  // 第十四刀第 4 段：真的预演 = 一个手势开着，每帧 preview 一条命令 + flush 发一帧（规矩不查：规矩只在落定前查），最后 commit 一次（规矩在这里查）。
+  const pframe = (o: ReturnType<typeof aw.gestures.begin>, call: U.Call): Frame => {
+    since = 0; T.a = T.b = T.b2 = T.c = T.d = T.f = NaN;
+    let t = now(); o.preview(call); o.flush(); const doMs = now() - t;
+    if (Number.isNaN(T.a)) T.a = T.b = T.b2 = T.c = T.d = T.f = 0;
+    t = now(); mirror.sync(face); const syncMs = now() - t;
+    return { write: doMs - (T.f - T.a), differ: T.b - T.a, dep: T.b2 - T.b, parts: T.c - T.b2, display: T.d - T.c + since, pull: syncMs - since };
+  };
+  const pcommit = (o: ReturnType<typeof aw.gestures.begin>): Frame => {
+    since = 0; T.a = T.b = T.b2 = T.c = T.d = T.f = NaN;
+    let t = now(); o.commit(); const doMs = now() - t;
+    if (Number.isNaN(T.a)) T.a = T.b = T.b2 = T.c = T.d = T.f = 0;
+    t = now(); mirror.sync(face); const syncMs = now() - t;
+    return { write: doMs - (T.f - T.a), differ: T.b - T.a, dep: T.b2 - T.b, parts: T.c - T.b2, display: T.d - T.c + since, pull: syncMs - since };
+  };
+  return { frame, pframe, pcommit, first, mirror, aw };
 }
 
 function stats(xs: number[]) { const s = [...xs].sort((a, b) => a - b); return { mean: xs.reduce((a, b) => a + b, 0) / xs.length, median: s[s.length >> 1], max: s[s.length - 1] }; }
@@ -134,6 +149,28 @@ console.log(`node ${process.version}；形状 ${K} 种；甲 ${FRAMES_A} 帧、�
     got = `几何 ${r.got.geometry} 份、位置表 ${r.got.placements} 份`;
   }
   report(`乙：${N} 个部件，每帧挪一个`, fs, s.first, got);
+}
+// 第十四刀第 4 段：真的预演那一种走法（甲、乙各一个手势开着，每帧 preview + flush；最后 commit 一次单独报）。
+{
+  const N = 5000, s = scene(N), ps = Array.from({ length: N }, (_, i) => pid(i + 1)), fs: Frame[] = [];
+  const o = s.aw.gestures.begin({ label: "拖" });
+  for (let f = 0; f < WARM + FRAMES_A; f++) {
+    const values: Json[] = ps.map((_, i) => ({ position: [i % 100 + f * 0.01, Math.floor(i / 100), 0] }));
+    const r = s.pframe(o, { name: "part.setOverride", args: { owner: gid(1), parts: ps, name: "transform", values } });
+    if (f >= WARM) fs.push(r);
+  }
+  report(`甲（真的预演）：${N} 个部件，每帧 preview + flush 挪全部`, fs, s.first, "—");
+  report(`甲（真的预演）最后 commit 一次`, [s.pcommit(o)], s.first, "—");
+}
+{
+  const N = 100000, s = scene(N), fs: Frame[] = [];
+  const o = s.aw.gestures.begin({ label: "拖" });
+  for (let f = 0; f < WARM + FRAMES_B; f++) {
+    const r = s.pframe(o, { name: "part.setOverride", args: { owner: gid(1), parts: [pid(1)], name: "transform", values: [{ position: [0.5, 0, f] }] } });
+    if (f >= WARM) fs.push(r);
+  }
+  report(`乙（真的预演）：${N} 个部件，每帧 preview + flush 挪同一个`, fs, s.first, "—");
+  report(`乙（真的预演）最后 commit 一次`, [s.pcommit(o)], s.first, "—");
 }
 {
   // 旧记录多大：乙那个场景（十万个部件）建好，量比对的人接上之后多占的堆；再量两张表各多占的。

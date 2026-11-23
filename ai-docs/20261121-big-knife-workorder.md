@@ -4532,3 +4532,70 @@ export class AssetSceneSource implements SceneSource {
 **统筹记账、这一刀不动的两件**（知道了）：比对的人的 `#frames` 攒的是每一帧写的原样，一次长的预演里随帧数一直涨；`partsTouched` 和比对的人的 `touched` 是同一种路径的两份认法（上面量那一节的规矩多查，是这同一类事又多了一处）。
 
 **以后的规矩照 4½ 做了**：把两张图放在一起算的函数收两张图和一个时刻（`usesAt`）；既要 reader 又要一张图、一步当中可能被叫的，收图本身、自己取 `now()`（`inventory`）。显示照旧用 `parts.settled`。
+
+### 第十四刀「工件发布时直接交引用的差，两张图直接听工件」（12:16:09 开工，12:44 做完第 1、2 段，12:46 量完，12:50 写完这一节；第 3 段没做；没到 45 分钟的上限；Claude Opus 5.5，Catsup小弟）
+
+**每段的提交**（每个提交之前跑过 `npm run test:changed`）：
+
+| 段 | 提交 | 时刻 | 全套 |
+|---|---|---|---|
+| 1. 底层交「这一处从什么变成什么」（`JsonChange.diff`，before = 起点时的样子）、`"unpublished"` 这种问法（`Step.unflushed()`）、工件算引用的差（`AssetChange.refs`、`refChangesOf`、`eachRefIn`、`AssetWorkpiece.unpublished()`） | 034bc414 | 12:31 | 绿 |
+| 2. 两张图直接听工件（`DependencyGraph(src)` / `PartGraph(src)`，src = 工件）；坏了之后的同一句话 `lib/dependency/derived.ts`；`partChanges` 分 roster / placing / items；规矩只看 `partChanges`；删比对的人（`lib/dependency/diff.ts`）、`PART_SLOT`、工件 `pending()`；量的脚本照新接法 | d9b98b1b | 12:44 | 3898 过、0 红、13 待办；红线守卫过；画画内核那一套 637 过 |
+| 3. 底层旧的口删掉（onWrite / fault / RefGraph / reader.refs / rebuildRefs / RefsBrokenError）、`repoint` 的 `within` 必给、`asset.repoint` 不给 `within` 时当场从头数（统筹 639c8032） | **没做** | — | — |
+| 4. 量两种走法；这一节 | （这一节这个提交） | 12:50 | 只改了这一页和量的脚本 |
+
+- 第 1 节两处留意的都没卡住：before 摆回起点时的样子照现成的 `OldView` 做得出来（没绕）；`"unpublished"` 就是发布那一种去掉清账那一句，三种容器 + 画各认一处（第 1 段提交里写明）。
+- `npm test`（第 2 段提交时的代码，336 个文件）：3898 过、0 红、13 待办（都是老的）。这一节的提交只多改了量的脚本（加「真的预演」那一种走法），类型检查过，没再跑全套。
+
+**第 3 段做到哪**：一行没动。还在的：工件上 onWrite / fault / `RefGraph` / `reader.refs` / `rebuildRefs` / `RefsBrokenError` 这一套（第 2 段之后已经没有 lib 里的使用者听它，守卫照旧拦 `reader.refs` / `r.refs` 在 lib/dependency、lib/expansion 里出现）；`repoint` 的 `within` 还是可选；`asset.repoint` 不给 `within` 时还在问底层引用表（统筹 639c8032 那一条没落）；第 90 条那个测试还在；守卫、测试第 7 条没写。
+
+**量**（`node --expose-gc scripts/scene-drag-measure.mts 60 60`，规矩装着、开发检查关着，60 帧平均，前 5 帧热身不算；墙上时间 ms；同一台机器，这一刀的数和第十三刀（改）不是同一次跑的，噪声几毫秒）：
+
+「每一下都落定」= 每帧 `gestures.do` 一条 `part.setOverride`（上一刀量的就是这一种；规矩每帧都查）。
+
+| | 甲 第十三刀（改） | 甲 第十四刀 | 乙 第十三刀（改） | 乙 第十四刀 |
+|---|---|---|---|---|
+| ① 写和发布 | 32.2 | 54.9 | 43.5 | 61.8 |
+| ④ 比对的人 | 9.7 | （没有了，算进 ①） | — | （没有了，算进 ①） |
+| ⑤ 依赖图 | 0.01 | 0.02 | — | 0.02 |
+| ⑥ 部件图 | 2.1 | 0.27 | — | 0.02 |
+| ② 显示算要重拿哪几份 | 2.1 | 2.0 | — | 0.04 |
+| ③ 假引擎拉 | 4.5 | 4.8 | 12.4 | 13.4 |
+| 一帧合计 | 50.6 | 61.9 | 56.0 | 75.3 |
+
+- 规矩关着（`RULES=0`）：甲 ① 53.6 / 合计 62.8；乙 ① 61.7 / 合计 74.7。第十三刀（改）规矩关着是甲 ① 18.8、乙 ① 20.6–25.0。**规矩这一刀几乎不花了**（挪部件 = 只写 transform，roster / placing 都空，两条规矩都不查也不问部件图），**多出来的是工件发布时算引用的差**：剖析（`--cpu-prof`）里 `refChangesOf` → `JsonChange.diff` 的走法占甲全程 CPU 的 39%、乙的 29%。它在 `commit` 里（`translate` 那一下），所以算进 ①。
+- 合计比上一刀多：甲 +11 ms（+22%），乙 +19 ms（+34%）。上一刀比对的人那 9.7 ms 没省下来，反而换成了更贵的一截。**照实报，不是这一刀的目标结果；怎么削交统筹定**（我能看到的：diff 按写过的地方走，甲每帧写 5000 处 transform，每处都要走到、比 before，哪怕 transform 里根本没有引用；乙只写一处也要 ~18 ms 多，说明有和整份文件或整张 parts 一起长的一截，没来得及查是哪一步）。
+
+「真的预演」= 一个手势开着，每帧 `preview` 一条命令 + `flush` 发一帧（规矩不查），60 帧之后 `commit` 一次（规矩在这里查）：
+
+| | 甲 每帧 | 甲 最后 commit 一次 | 乙 每帧 | 乙 最后 commit 一次 |
+|---|---|---|---|---|
+| ① 写和发布 | 34.3 | 28.0 | 31.9 | 13.7 |
+| ⑤ 依赖图 | 0.01 | 0.01 | 0.01 | 0.01 |
+| ⑥ 部件图 | 0.74 | 0.01 | 0.02 | 0.01 |
+| ② 显示 | 2.7 | 0.01 | 0.03 | 0.01 |
+| ③ 假引擎拉 | 5.1 | 0.01 | 10.0 | 0.01 |
+| 一帧合计 | 42.9 | 28.1 | 41.9 | 13.7 |
+
+- 最后 commit 那一下引擎拉到的是 0（这一下没有新的变化要发，最后一帧 flush 已经发过）；commit 的 ① 是规矩查 + 撤销记录收尾。规矩关着：甲每帧 ① 36.1、commit 16.3；乙每帧 32.4、commit 14.3。
+- 上一刀没有量这一种，没有可比的。
+
+**内存**：第十三刀（改）比对的人那份旧记录（乙十万个部件）28.6 MB → 没有了。两张图从头数之后各自多占的堆，乙那个场景量出来都在噪声里（依赖图 −0.1 MB、部件图 0.0 MB：十万个部件只摆着十种形状，两张表各十来行）。工件这一刀多不多占没单独量。
+
+**和这一页不一样的地方**：
+- 工件的 `pending()` 第 1 段没删、第 2 段删的（比对的人还靠它，比对的人退了一起删）。
+- 字典里只换了键的先后不报成引用的差（第 1 段的测试照这个钉的）。
+- 守卫「lib/dependency、lib/expansion 里不许出现 `.refs`」收窄成只拦 `reader.refs` / `r.refs`（工件交来的清单上那一栏也叫 `refs`，照写法拦会拦到它）；加了反例。
+- lib/dependency 许带值 import `eachRefIn`（从头数要用）；lib/expansion 许运行时 import `../dependency/derived.ts`（坏了之后的同一句话两张图共用）。`GraphSource` / `needSource` 也住 `derived.ts`。
+- 接线：规矩收「交回部件图的函数」——`partRules(() => parts)`（部件图要听工件，得等工件建好；规矩只在落定时叫，那时候已经有了）。先后 = 建工件（带规矩）→ 装 → `new DependencyGraph(aw)` → `new PartGraph(aw)`。也还收部件图本身。
+- 部件图的听的人抛了：照旧每个都叫到、往外抛第一个；从工件那边出去就是工件包的 `ListenerError`（`.cause` = 第一个）。
+- 定义里的测试第 6 条（「同一份 JSON 只读一次」那种细的）随 `test/ref-differ.test.ts` 删了，没在新文件里重写。「没登记清单」那条测试删了（这个说法没有了）。
+- 第 3 段整段没做（上面「第 3 段做到哪」）。
+
+**删了 / 改了的测试**（一条一行）：
+- `test/ref-differ.test.ts` 整个删（比对的人退役）；`test/run.mjs` 去掉它那一行。
+- `test/dep-part-graph.test.ts` 重写：两张图接一个假的来源（`fakeSource`：reader + onChanges + unpublished），照工件交的 refs 加减 / 整行重数 / 坏了之后读就抛 / 重算好了恢复。
+- `test/dependency.test.ts`：接法改成 `LateGraphs`（先建工件再 attach）；守卫文件名单换 `derived.ts`、断言 `diff.ts` 不在；`.refs` 守卫收窄 + 反例；带值 import 许 `eachRefIn` + 反例。
+- `test/expansion.test.ts`：守卫许 `../dependency/derived.ts`。
+- `test/asset-scene-source.test.ts`、`test/place-index.test.ts`、`test/part-commands.test.ts`：只改接线（`wired` / `graphs()` 照新先后）。
+- `test/ref-walk-kit.ts`（不是测试文件）：`Graphs` / `LateGraphs` / `graphs()` / `wired({rules, load})`。
