@@ -23,10 +23,12 @@
 // 放 / 插 / 删：一条指令 = 一种动作 + 一个容器 + 一串目标。每个目标都照这条指令开始之前的样子找；全部找齐、查完才动手——
 //   所以有一个目标不合法 = 抛，什么都没做。带身份的清单：对着字段 by，每一项是字典、有 by、值是字符串或有限的数、互不相同。
 //   身份 → 位置每张清单（每个 by）缓存一份：插、删之后整张作废；换掉一项作废别的字段的那几份；一项里的某个键被写作废那个字段的那一份。
-// 代价：改 n 个目标 = n 次赋值加至多 n 行账（每本），和容器里一共多少项无关；插、删 = 清单挪一次位；字典删键 = 一条指令一个字典扫一遍找位置（删几个都只扫一遍），放回第几位 = 挪一次（随那一个字典的键数）；倒着做不扫。
+// 代价：改 n 个目标 = n 次赋值加至多 n 行账（每本），和容器里一共多少项无关；插、删 = 清单挪一次位；字典删键 = 一条指令一个字典扫一遍找位置（删几个都只扫一遍）；倒着做不扫：
+//   一次倒着放里每个加过删过键的字典取一次 Object.keys、每一行只动那一串，做完排一次（随那一个字典的键数，和放回几个键无关；第 5½ 节后半）。
 //   落定、问变了什么 = 只走被写过的路上的节点；路上的清单有插删时随那张清单的长度。
 // onWrite（第七刀第 2 节「当场的订阅」）：五种原始的写（大字典里换一个名字、字典里换一个键、清单里换一项、插几项、删几项）
-//   每做完一下当场叫一次——正着写、回到记号、撤销、重做、load、落定时把没变的名字倒回去，没有例外。叫的那一刻树正好是这一下刚做完的样子。
+//   每做完一下当场叫一次——正着写、回到记号、撤销、重做、load、落定时把没变的名字倒回去，没有例外。叫的那一刻树正好是这一下刚做完的样子，
+//   只有一处例外：倒着放的时候，叫的那一刻有哪些键、值是什么是准的，字典里键的先后要到这一次倒着放做完才排回去，听的人不许靠它（第 5½ 节后半）。
 //   原始值换成 === 的同一个值 = 这一下不做（不记账、不叫）。它里面写这个组件 = 抛；它抛 = 这一下已经做完，这条指令照样做完、照样叫完，最后抛第一个。
 //   交给它的是真的对象；不为叫它造对象。
 // 不变量（随机走靠它们）：
@@ -64,7 +66,8 @@ export interface JsonTouched {
 export interface JsonChange { readonly key: string; readonly touched: readonly JsonTouched[] }
 export interface JsonChanges { readonly content: boolean; readonly changed: readonly JsonChange[] }
 /** 当场的订阅：name 这个名字的值里，容器 node（null = 那本大字典，这时 key 就是 name）的 key 这一格从 before 变成 after（undefined = 没有）。
- *  容器是字典 = key 是键；是带身份的清单 = key 是那一项的身份，before / after 是那一项。都是真的对象：听的人不许留着、不许改。 */
+ *  容器是字典 = key 是键；是带身份的清单 = key 是那一项的身份，before / after 是那一项。都是真的对象：听的人不许留着、不许改。
+ *  倒着放（回到记号、撤销、重做、落定时倒回没变的名字）时：叫的那一刻有哪些键、值是什么是准的；键的先后要到这一次倒着放做完才排回去，不许靠它。 */
 export type JsonWriteListener = (name: string, node: Json | null, key: JsonId, before: Json | undefined, after: Json | undefined) => void;
 
 /** 两份一样不一样：同一个对象，或者逐样比都一样（键的先后也算）。 */
@@ -437,6 +440,8 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   /** devChecks 开着才有：壳、壳上面是谁、拿出这个组件的那几块。 */
   private readonly _dev: { shells: WeakMap<object, object>; upper: WeakMap<object, object | null>; out: WeakSet<object>; handler: ProxyHandler<object> } | null;
   private _inWrite = false;
+  /** 一次倒着放里，键的先后先不排：字典 → 它的键应该是什么先后（第一次碰到时取一次 Object.keys，之后只动这一串）。不在倒着放 = null。 */
+  private _order: Map<MDict, string[]> | null = null;
 
   /** view = 这一整个组件是看法（没写就是内容）。onWrite：见 JsonWriteListener 和文件头。devChecks：见文件头。 */
   constructor(wp: Workpiece, name: string, opts: { view?: boolean; onWrite?: JsonWriteListener; devChecks?: boolean } = {}) {
@@ -752,12 +757,20 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     if (had && v === undefined) {
       // 删：每一下都记，带上叫的人给的位置
       if (books.length) { const e: Entry = { t: 1, name, node: d, key: k, old, op: K_DEL, pos: at }; for (const b of books) b.log.push(e); }
+      if (this._order) { const o = this._orderOf(d), i = at !== LAST && o[at] === k ? at : o.lastIndexOf(k); o.splice(i, 1); }   // 倒着放：清单里照位置拿掉（对不上 = 数字样子的键由引擎排，找）
       delete d[k];
     } else if (!had) {
       // 加：每一下都记，带上放在哪一位（这一格这本账后面的换就不用记了）
       let e: Entry | null = null;
       for (const b of books) { b.first(d, k); b.log.push(e ??= { t: 1, name, node: d, key: k, old: undefined, op: K_ADD, pos: at }); }
-      if (at === LAST) def(d, k, v);
+      if (this._order) {
+        // 倒着放：先加在最后，清单里照位置插（「最后」的数字样子的键照引擎的规矩插在前头那一段），整次倒着放做完再排
+        const o = this._orderOf(d);
+        if (at !== LAST) o.splice(Math.min(at, o.length), 0, k);
+        else if (!isIndexKey(k)) o.push(k);
+        else { let i = 0; while (i < o.length && isIndexKey(o[i]) && Number(o[i]) < Number(k)) i++; o.splice(i, 0, k); }
+        def(d, k, v);
+      } else if (at === LAST) def(d, k, v);
       else {
         const keys = Object.keys(d);
         if (at >= keys.length) def(d, k, v);
@@ -815,6 +828,29 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     if (rep) for (const it of items) this._say(rep, name, L, (it as MDict)[by] as JsonId, it, undefined);
     return items;
   }
+  private _orderOf(d: MDict): string[] {
+    let o = this._order!.get(d);
+    if (!o) { o = Object.keys(d); this._order!.set(d, o); }
+    return o;
+  }
+  /** 一次倒着放（回到记号、落定时倒回没变的名字、撤销、重做）：中间键的先后先不排，做完（抛了也做）每个记了清单的字典排一次——
+   *  和现在的 Object.keys 从头比，从第一处不一样的位置起连值拿下来、照清单放回去；没有不一样 = 不动。 */
+  private _play(fn: () => void): void {
+    this._order = new Map();
+    try { fn(); } finally {
+      const order = this._order;
+      this._order = null;
+      for (const [d, o] of order) {
+        const keys = Object.keys(d);
+        let i = 0;
+        while (i < o.length && keys[i] === o[i]) i++;
+        if (i === o.length && i === keys.length) continue;
+        const vals = new Map<string, Json>();
+        for (let j = i; j < keys.length; j++) { vals.set(keys[j], d[keys[j]]); delete d[keys[j]]; }
+        for (let j = i; j < o.length; j++) def(d, o[j], vals.get(o[j]));
+      }
+    }
+  }
   /** 把一行账倒回去（记进 books，报给 rep）；交回反过来的那一行（对调时造反过来的记录用）。 */
   private _undo(e: Entry, books: readonly Book[], rep: Rep | null): Entry {
     switch (e.t) {
@@ -857,7 +893,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     if (!Number.isInteger(k) || k < 0 || k >= this._segs.length) throw new Error(`json ${this.name}: no mark ${k}`);
     const rep = this._rep();
     // 一段一段倒着放
-    while (this._segs.length > k) this._rewindNames([this._segs.pop()!], null, rep);
+    this._play(() => { while (this._segs.length > k) this._rewindNames([this._segs.pop()!], null, rep); });
     this._segs.push(new Book());   // 回到第 k 个记号之后，第 k 段是空的
     this._tell(rep);
   }
@@ -875,14 +911,14 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     }
     // 真没变的名字：这一步里的写倒回去（施工单 2½ 第 2 条），树上留着这一步开头的那些对象
     let rep: Rep | null = null;
-    if (same.length) { rep = this._rep(); this._rewindNames(segs, new Set(same), rep); }
+    if (same.length) { rep = this._rep(); this._play(() => this._rewindNames(segs, new Set(same), rep)); }
     this._segs = [new Book()]; this._tStep = new Map();
     this._tell(rep);
     return out;
   }
   swap(rec: Rec): Rec {
     const books = [this._pub], rep = this._rep(), log: Entry[] = [];
-    for (let i = rec.log.length - 1; i >= 0; i--) log.push(this._undo(rec.log[i], books, rep));
+    this._play(() => { for (let i = rec.log.length - 1; i >= 0; i--) log.push(this._undo(rec.log[i], books, rep)); });
     for (const [n, s] of rec.dirty) { const D = this._pub.dirtyOf(n); for (const x of s) D.add(x); }
     for (const [n, ts] of rec.touched) addFrozen(this._tPub, n, ts);
     this._tell(rep);

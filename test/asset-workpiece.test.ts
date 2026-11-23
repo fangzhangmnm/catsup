@@ -301,6 +301,18 @@ describe("第七刀第 11 条：引用关系表接当场的订阅", () => {
     x.commit(); same("落定");
     k.aw.history.undo(); same("撤销"); eq(n(3), 2);
     k.aw.history.redo(); same("重做"); eq(n(8), 2);
+  });
+  it("第 5½ 节后半：撤销放回一个 ref 键和另一个键的字典（一下一下放回，叫的那一刻有哪些键是准的）；引用数和从头数的对得上", () => {
+    const k = seeded(), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
+    const same = (what: string) => { const a = recount(r), b = refsLook(r, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
+    const n = (t: number) => r.refs.to(gid(t)).reduce((x, c) => x + c.count, 0);
+    let x = direct(k); w.put(x.pass, gid(1), ["mat"], ["extra"], [1]); x.commit(); same("mat = {ref, extra}"); eq(n(3), 1, "不是引用");
+    x = direct(k); w.delete(x.pass, gid(1), ["mat"], ["ref", "extra"]); x.commit(); same("删光"); eq(Object.keys((r.doc(gid(1))!.mat) as object).join(","), "");
+    k.aw.history.undo(); same("撤销：先后放回 extra、ref"); eq(n(3), 1, "放回之后两个键都在 = 不是引用");
+    eq(Object.keys((r.doc(gid(1))!.mat) as object).join(","), "ref,extra", "先后回来了");
+    k.aw.history.redo(); same("重做"); k.aw.history.undo(); same("再撤销");
+    x = direct(k); w.delete(x.pass, gid(1), ["mat"], ["extra"]); x.commit(); same("删到只剩 ref"); eq(n(3), 2);
+    k.aw.history.undo(); same("撤销：放回 extra"); eq(n(3), 1);
   });  it("一步里先改一样东西里面的引用、再把它整份换掉；回到记号、取消、撤销、重做每一下都和从头数的一样（逐下叫才数得对）", () => {
     const k = seeded(), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
     const same = (what: string) => { const a = recount(r), b = refsLook(r, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };

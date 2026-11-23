@@ -251,7 +251,25 @@ describe("第七刀第 5½ 节：字典删键只扫一遍（倒着做不扫，�
     s = wp.begin(); j.put(s.pass, ["d"], ["7"], [1]); j.delete(s.pass, ["d"], ["7"]); j.delete(s.pass, ["d"], ["2"]); j.put(s.pass, ["d"], ["2"], [2]); s.commit();
     eq(order(j), was, "数字键删了再放回，引擎排回原位");
     eq(wp.history.entries().length, h0, "真没变 = 不进历史");
-  });  it("发布之后回到记号拿掉数字样子的键、再放回同一个值：发布出去的报「没变」（照着「最后」倒推时数字键由引擎排）", () => {
+  });  it("第 5½ 节后半：一步里删一个字典中间隔开的三个键、再加一个新键、再删一个原来的键；落定、撤销、重做、再撤销，每次键的先后都对；先立记号再做同样的事、回到记号，先后对", () => {
+    const init: Record<string, number> = {}; for (let i = 0; i < 12; i++) init[`k${i}`] = i;
+    const want0 = Object.keys(init).join(",");
+    const ref = { ...init }; delete ref.k2; delete ref.k5; delete ref.k8; ref.nw = 99; delete ref.k10;
+    const want1 = Object.keys(ref).join(",");
+    const run = (j: U.JsonStore, pass: U.WritePass) => { j.delete(pass, ["d"], ["k8", "k2", "k5"]); j.put(pass, ["d"], ["nw"], [99]); j.delete(pass, ["d"], ["k10"]); };
+    let { wp, j } = fresh({ d: { ...init } });
+    let s = wp.begin(); run(j, s.pass); s.commit();
+    eq(order(j), want1, "落定");
+    wp.history.undo(); eq(order(j), want0, "撤销"); eq(U.sameJson(j.get("d")!, init), true);
+    wp.history.redo(); eq(order(j), want1, "重做");
+    wp.history.undo(); eq(order(j), want0, "再撤销");
+    ({ wp, j } = fresh({ d: { ...init } }));
+    s = wp.begin(); s.mark(); run(j, s.pass); eq(order(j), want1);
+    s.rewindTo(1); eq(order(j), want0, "回到记号");
+    run(j, s.pass); s.rewindTo(1); eq(order(j), want0, "再做一遍、再回到记号");
+    s.cancel(); eq(order(j), want0, "取消");
+  });
+  it("发布之后回到记号拿掉数字样子的键、再放回同一个值：发布出去的报「没变」（照着「最后」倒推时数字键由引擎排）", () => {
     const { wp, j } = fresh({ d: { b: 1 } });
     const s = wp.begin(); s.mark();
     j.put(s.pass, ["d"], ["5"], [5]);
