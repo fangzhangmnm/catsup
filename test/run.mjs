@@ -319,7 +319,10 @@ import "./expansion.test.ts";   // 第四刀第三段（走法 lib/expansion）�
 import "./place-index.test.ts";   // 大刀第十刀：谁摆着谁（PlaceIndex）、部件的规矩和命令（2026-11-23 Opus）
 import "./dep-part-graph.test.ts";   // 大刀第十三刀（改）：依赖图、部件图、分摆和提到（2026-11-23 Opus）
 import "./undo-json-diff.test.ts";   // 大刀第十四刀：底层的「从什么变成什么」、unpublished（2026-11-23 Opus）
-import "./asset-ref-changes.test.ts";   // 大刀第十四刀：工件交的引用的差对笨办法（2026-11-23 Opus）
+import "./dep-ref-changes.test.ts";   // 大刀第十四刀 → 第十五刀：管引用的模块翻的引用的差（refChanges）对笨办法（2026-11-23 Opus）
+import "./dep-refs-live.test.ts";   // 大刀第十五刀：依赖图接工件任何时候等于从头数的 + repoint（从 asset-workpiece 搬来，2026-11-23 Opus）
+import "./asset-json-diff.test.ts";   // 大刀第十五刀：工件清单上的数据的差（jsonDiff）对深抄（2026-11-23 Opus）
+import "./undo-json-plain.test.ts";   // 大刀第十五刀 4½：数值的写用覆盖（plain），diff 不报（2026-11-23 Opus）
 import "./part-commands.test.ts";   // 大刀第十刀：部件的两条规矩、七条部件命令（2026-11-23 Opus）
 import "./asset-scene-source.test.ts";   // 大刀第十一刀：显示接到新的线上——上游那一头（AssetSceneSource）、显示几何的读口、随机走三个假引擎（2026-11-23 Opus）
 import "./dependency.test.ts";   // 大刀第十二刀：引用这一组服务（lib/dependency：五个读法、三条命令）（2026-11-23 Opus）

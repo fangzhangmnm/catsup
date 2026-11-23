@@ -7,8 +7,10 @@
 //   旧的可以不在（把指着已经不在的东西的引用改指到在的东西上，是正经用法），样子照查；新的必须在；
 //   map 空的、旧的和新的同一个 = 抛。within 给了 = 只改这几样东西，每样都必须在。
 // 出自己文件夹只拿类型（守卫 = 测试第 6 条）；查参数的几个小函数和走法那边的长得像，但不从那边拿。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1 段）：改指用 ./refs.ts 的 repoint；within 没给 = 当场从头数指着 map 里旧的那些的东西。
 import type { AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import type { CommandTable, Json, WritePass } from "../undo/index.ts";
+import { eachRefIn, repoint } from "./refs.ts";
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 type Args = { [k: string]: Json };
@@ -32,6 +34,13 @@ function presentList(cmd: string, w: AssetWriter, v: Json | undefined, what: str
   const out = (v as Json[]).map((x, i) => guidArg(cmd, x, `${what}[${i}]`));
   if (new Set(out).size !== out.length) bad(cmd, `${what} names a GUID twice`);
   for (const g of out) if (!w.has(g)) bad(cmd, `${what}: ${g} is not in this file`);
+  return out;
+}
+
+/** 没给 within：从头数，谁的 JSON 里有指着 map 里旧的那些的引用。 */
+function usersOf(w: AssetWriter, map: ReadonlyMap<Guid, Guid>): Guid[] {
+  const out: Guid[] = [];
+  for (const g of w.guids()) { let hit = false; eachRefIn(w.doc(g), (t) => { if (map.has(t)) hit = true; }); if (hit) out.push(g); }
   return out;
 }
 
@@ -61,8 +70,8 @@ export function registerDependencyCommands(table: CommandTable<AssetWriter>): vo
         map.set(from, to);
       }
       if (!map.size) bad(cmd, "map is empty");
-      const within = has(a, "within") ? presentList(cmd, w, a.within, "within") : undefined;
-      return w.repoint(p, map, within);
+      const within = has(a, "within") ? presentList(cmd, w, a.within, "within") : usersOf(w, map);
+      return repoint(w, p, map, within);
     },
   });
 }

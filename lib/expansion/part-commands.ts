@@ -8,6 +8,7 @@
 import type { AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import type { CommandTable, Json, WritePass } from "../undo/index.ts";
 import { isObj, partsIn, type PartItem } from "./parts-read.ts";
+import { repoint } from "../dependency/refs.ts";
 
 type Args = { readonly [k: string]: Json };
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -148,7 +149,7 @@ export function registerPartCommands(table: CommandTable<AssetWriter>): void {
       map.set(o, n); news.add(n);
     });
     for (const [o, n] of map) w.copy(p, o, n);
-    w.repoint(p, map, [...news]);
+    repoint(w, p, map, [...news]);
   } });
 
   /** owner、parts、guid（新的）：这几项摆的得是同一样东西；抄它一份成新的，这几项改成摆新的。 */

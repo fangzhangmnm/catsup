@@ -252,7 +252,6 @@ describe("第十刀测试第 2 条：into——一千个兄弟里只有一个通
     const spy: AssetReader = {
       has: (g) => (note(g), r.has(g)), guids: () => r.guids(), doc: (g) => (note(g), r.doc(g)), find: (g, p) => (note(g), r.find(g, p)),
       kinds: (g) => (note(g), r.kinds(g)), table: (g, k) => (note(g), r.table(g, k)), blob: (g) => (note(g), r.blob(g)), tableNotes: (g) => (note(g), r.tableNotes(g)),
-      refs: r.refs,
     };
     const visits: string[] = [], intoAsked: string[] = [];
     walk(spy, gid(1), (o) => { visits.push(o.of); return "descend"; }, { into: (of) => (intoAsked.push(of), of === MID || of === TARGET) });
@@ -308,6 +307,8 @@ describe("第十刀测试第 7 条：守卫——lib/expansion 往外只 import 
         if ((spec === "../asset-workpiece/index.ts" || spec === "../undo/index.ts" || spec === "../dependency/index.ts") && typeOnly) continue;
         // 大刀第十四刀第 2.5 节：lib/expansion 可以运行时 import lib/dependency/derived.ts 这一个文件（两张图坏了之后同一句话）
         if (spec === "../dependency/derived.ts") continue;
+        // 大刀第十五刀第 2 节：引用的差、改指只在 lib/dependency/refs.ts（部件图从 refChanges 拿；复制一组用这里的 repoint）
+        if (spec === "../dependency/refs.ts") continue;
         bad.push(`lib/expansion/${f}: ${m[0].trim()}`);
       }
       for (const m of src.matchAll(/import\(\s*["']([^"']+)["']/g)) bad.push(`lib/expansion/${f}: dynamic import ${m[1]}`);

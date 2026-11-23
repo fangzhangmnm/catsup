@@ -7,12 +7,13 @@
 //      blob 按对象身份；清单里的列和路不算），变了的、还在的 = 这一步铸的那一对，别的不动；撤销重做 = 回到那个位置记下的那一份。
 //   第八刀第 6 节第 12 条：门随机关上、打开（只在没有手势开着时；一步当中关门见 asset-unstamped 的定点和施工记录）；
 //      关着时样子（不算清单里的）不变、新出来的那条 note = false；
-//      每隔几步 rebuildRefs()，交回 undefined、依赖图照样对上。
+//   大刀第十五刀：② 问一张接在 A 上的依赖图（lib/dependency）的 now()，rebuildRefs 退役。
 //      加东西一律用没用过的 GUID：同一步里删了又加回同一个 GUID 不在这里走（那时 JSON 的戳变成了 null，定点 2 单独钉）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import type { AssetReader, AssetWriter, Rule } from "../lib/asset-workpiece/index.ts";
 import { Tagged, UNSTAMPED, gid, recount, refsLook, seeded, unstampedCol } from "./asset-workpiece-kit.ts";
+import { DependencyGraph } from "../lib/dependency/index.ts";
 
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -73,7 +74,7 @@ const show = (m: Map<string, string>) => JSON.stringify([...m].sort((a, b) => (a
 
 function walk(seed: number, steps: number): { checks: number; kinds: Record<string, number>; mints: number } {
   const r = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
-  const A = make(), R = A.aw.reader, g = A.aw.gestures, h = A.aw.history;
+  const A = make(), R = A.aw.reader, g = A.aw.gestures, h = A.aw.history, dep = new DependencyGraph(A.aw);
   const ids = new WeakMap<object, number>(), next = { n: 0 };
   // 影子：每个历史条目落定之后的内容和该有的戳；游标在 0 = 打开时的那一份
   const snap0 = { content: contentOf(R, ids, next), stamps: stampsOf(R) };
@@ -203,10 +204,9 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
     }
     const [a, b] = [A.look(false), B.look(false)];
     if (a !== b) throw new Error(`seed ${seed} step ${i} (${act}): replaying differs\n  walked:   ${a}\n  replayed: ${b}`);
-    // ② 依赖图对从头数的（每隔几步先叫一次 rebuildRefs：没坏 = undefined，数出来照样对上）
-    if (i % 7 === 3) eq(A.aw.rebuildRefs(), undefined, `seed ${seed} step ${i}：rebuildRefs 没坏 = undefined`);
+    // ② 依赖图（这一刻 = now()）对从头数的
     const all = Array.from({ length: fresh + 1 }, (_, n) => gid(n));
-    const rc = recount(R), rl = refsLook(R, all);
+    const rc = recount(R), rl = refsLook(R, dep.now(), all);
     if (rc.from !== rl.from || rc.to !== rl.to) throw new Error(`seed ${seed} step ${i} (${act}): refs differ\n  graph: ${JSON.stringify(rl)}\n  count: ${JSON.stringify(rc)}`);
     // ③ 戳对影子：没有手势开着时整份对上；开着时还在影子里的照影子、新出来的是 null
     const below = h.position ? snapOf.get(h.entries()[h.position - 1].id) : snap0;

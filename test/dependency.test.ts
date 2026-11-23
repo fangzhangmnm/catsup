@@ -510,8 +510,9 @@ function importsOf(f: string, src: string): { to: string; typeOnly: boolean; nam
   return out;
 }
 /** 出自己文件夹的 import 里不合规矩的。 */
-/** 第十四刀：依赖图从头数要用 asset 那一层的 eachRefIn（定义第 2.1 节）——只这一个名字许带值，别的照旧只许 import type。 */
-const VALUE_OK = new Set(["eachRefIn"]);
+/** 第十五刀：数引用要跳过工件的保留的键（定义第 1 节 RESERVED_KEYS）——只这一个名字许带值，别的照旧只许 import type。
+ *  （第十四刀许的是 eachRefIn；它搬进了 lib/dependency/refs.ts。） */
+const VALUE_OK = new Set(["RESERVED_KEYS"]);
 function valueNamesOk(src: string): boolean {
   const re = /import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g;
   let m: RegExpExecArray | null, found = false;
@@ -548,8 +549,9 @@ describe("第十二刀测试第 6 条 / 第十三刀（改）测试第 12 条：
     for (const f of fsList) eq(J(depOutBad(f, fs.readFileSync(f, "utf8"))), "[]", f);
     const F = `${DEP}/index.ts`;
     eq(depOutBad(F, 'import { AssetWorkpiece } from "../asset-workpiece/index.ts";').length, 1, "对照：asset 那一层带值");
-    eq(depOutBad(F, 'import { eachRefIn, AssetWorkpiece } from "../asset-workpiece/index.ts";').length, 1, "对照：eachRefIn 带着别的值也不行");
-    eq(depOutBad(F, 'import { eachRefIn, type Guid } from "../asset-workpiece/index.ts";').length, 0, "对照：只带 eachRefIn 的值可以（第十四刀）");
+    eq(depOutBad(F, 'import { RESERVED_KEYS, AssetWorkpiece } from "../asset-workpiece/index.ts";').length, 1, "对照：RESERVED_KEYS 带着别的值也不行");
+    eq(depOutBad(F, 'import { RESERVED_KEYS, type Guid } from "../asset-workpiece/index.ts";').length, 0, "对照：只带 RESERVED_KEYS 的值可以（第十五刀）");
+    eq(depOutBad(F, 'import { eachRefIn } from "../asset-workpiece/index.ts";').length, 1, "对照：eachRefIn 不再从工件拿（第十五刀）");
     eq(depOutBad(F, 'import { CommandTable } from "../undo/index.ts";').length, 1, "对照：撤销库带值");
     eq(depOutBad(F, 'import { partsOf } from "../expansion/index.ts";').length, 1, "对照：从走法拿东西");
     eq(depOutBad(F, 'import type { PartReads } from "../expansion/index.ts";').length, 1, "对照：从走法只拿类型也不行");

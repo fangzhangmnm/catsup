@@ -66,6 +66,9 @@ export interface JsonTouched {
   /** null = 写的就是 at 这一处（at 是空的 = 整份值）。
    *  不是 null = at 是容器，写的是它的这些孩子（去过重）里 sub 这一处；by = 清单的身份字段，字典 = null。 */
   readonly children: { readonly by: string | null; readonly ids: readonly JsonId[]; readonly sub: JsonPath } | null;
+  /** 大刀第十五刀 4½：并进这一条的写全是「数值的写」（一格换下来的和换上去的值都是纯数值：数、字符串、布尔、空，
+   *  或者只装这些的数组；原来没有、现在没有这一格都不算）。只会从 true 变成 false。diff 不走、不比、不交这种条目（覆盖：谁要现在的值自己读）。 */
+  readonly plain: boolean;
 }
 /** 一处真变了的地方（大刀第十四刀第 1.1 节）。at = 从这个名字的值的根起的路。
  *  before = 这一份清单的起点时这一处的值（那时没有 = undefined）；after = 现在的值（现在没有 = undefined）。 */
@@ -75,7 +78,8 @@ export interface JsonChange {
   readonly touched: readonly JsonTouched[];
   /** 把这个名字在这一段里每一处真变了的地方交给 visit（只走被写过的路；同一个容器就往里走，换了一个就在这里报一次；
    *  清单的项照身份写成 { by, is }；报的地方互不包含）。只在拿到这份清单的那一下能叫（之后写过 = 抛）；
-   *  before 只在 visit 那一下里能读（devChecks 开着时之后再读 = 抛）。这个口只给工件用。 */
+   *  before 只在 visit 那一下里能读（devChecks 开着时之后再读 = 抛）。这个口只给工件用。
+   *  大刀第十五刀 4½：touched 里 plain 的条目（数值的写 = 覆盖）不走、不比、不报；要现在的值自己读。 */
   diff(visit: JsonDiffVisit): void;
 }
 export interface JsonChanges { readonly changed: readonly JsonChange[] }
@@ -277,31 +281,41 @@ function insertAt(L: MList, pos: readonly number[], items: readonly Json[]): voi
 }
 
 // ---- 写过哪几处（touched，第六刀）----
-interface TEnt { readonly at: JsonPath; readonly by: string | null; readonly sub: JsonPath; readonly ids: Set<JsonId> | null }
+interface TEnt { readonly at: JsonPath; readonly by: string | null; readonly sub: JsonPath; readonly ids: Set<JsonId> | null; plain: boolean }
 type TAcc = Map<string, Map<string, TEnt>>;
 const encStep = (s: JsonStep) => (typeof s === "string" ? `s${s.length}:${s}` : `b${s.by.length}:${s.by}${typeof s.is === "string" ? `s${s.is.length}:${s.is}` : `n${s.is}`}`);
 const encPath = (p: JsonPath) => { let o = `${p.length}`; for (const s of p) o += encStep(s); return o; };
-function addT(acc: TAcc, key: string, at: JsonPath, ch: { readonly by: string | null; readonly ids: Iterable<JsonId>; readonly sub: JsonPath } | null): void {
+function addT(acc: TAcc, key: string, at: JsonPath, ch: { readonly by: string | null; readonly ids: Iterable<JsonId>; readonly sub: JsonPath } | null, plain: boolean): void {
   let m = acc.get(key);
   if (!m) { m = new Map(); acc.set(key, m); }
   const k = ch ? `c${ch.by === null ? "-" : encStep(ch.by)}${encPath(at)}|${encPath(ch.sub)}` : `n${encPath(at)}`;
   const e = m.get(k);
-  if (!e) { m.set(k, { at, by: ch ? ch.by : null, sub: ch ? ch.sub : EMPTY, ids: ch ? new Set(ch.ids) : null }); return; }
+  if (!e) { m.set(k, { at, by: ch ? ch.by : null, sub: ch ? ch.sub : EMPTY, ids: ch ? new Set(ch.ids) : null, plain }); return; }
+  if (!plain) e.plain = false;
   if (ch && e.ids) for (const id of ch.ids) e.ids.add(id);
 }
 function addFrozen(acc: TAcc, key: string, list: readonly JsonTouched[]): void {
-  for (const t of list) addT(acc, key, t.at, t.children);
+  for (const t of list) addT(acc, key, t.at, t.children, t.plain);
 }
 function addAcc(acc: TAcc, key: string, from: Map<string, TEnt> | undefined): void {
-  if (from) for (const e of from.values()) addT(acc, key, e.at, e.ids ? { by: e.by, ids: e.ids, sub: e.sub } : null);
+  if (from) for (const e of from.values()) addT(acc, key, e.at, e.ids ? { by: e.by, ids: e.ids, sub: e.sub } : null, e.plain);
 }
 const EMPTY: JsonPath = Object.freeze([]);
+/** 纯数值（第十五刀 4½）：数、字符串、布尔、空，或者只装这些的数组（可以再套数组，里面没有字典）。没有（undefined）不算。 */
+function isPlainVal(v: Val): boolean {
+  if (v === null) return true;
+  const t = typeof v;
+  if (t === "number" || t === "string" || t === "boolean") return true;
+  if (!Array.isArray(v)) return false;
+  for (const x of v) if (!isPlainVal(x)) return false;
+  return true;
+}
 const EMPTY_IDS: readonly JsonId[] = Object.freeze([]);
 const NONE: readonly JsonTouched[] = Object.freeze([]);
 function frozenT(m: Map<string, TEnt> | undefined): readonly JsonTouched[] {
   if (!m || !m.size) return NONE;
   const out: JsonTouched[] = [];
-  for (const e of m.values()) out.push(Object.freeze({ at: e.at, children: e.ids ? Object.freeze({ by: e.by, ids: Object.freeze([...e.ids]), sub: e.sub }) : null }));
+  for (const e of m.values()) out.push(Object.freeze({ at: e.at, children: e.ids ? Object.freeze({ by: e.by, ids: Object.freeze([...e.ids]), sub: e.sub }) : null, plain: e.plain }));
   return Object.freeze(out);
 }
 
@@ -691,15 +705,17 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     }
     // 查完了，动手
     const books = [this._seg(), this._pub], rep = this._rep();
+    let plain = true;
     for (let i = 0; i < ids.length; i++) {
       const s = spots[i], name = c === null ? (ids[i] as string) : (A[0] as string);
+      if (plain) plain = isPlainVal(vs[i]) && isPlainVal(s === null ? this._cur.get(name) : "d" in s ? (hasOwn(s.d, s.k) ? s.d[s.k] : undefined) : s.L[s.p]);
       if (s === null) this._big(name, vs[i], books, rep);
       else if ("d" in s) this._key(name, s.d, s.k, vs[i], books, rep);
       else this._item(name, s.L, s.by, s.id, s.p, vs[i], books, rep);
     }
     this._marks(c, A, path, roots, books);
-    if (c === null) { for (const id of new Set(ids as string[])) { addT(this._tStep, id, S, null); addT(this._tPub, id, S, null); } }
-    else { const at1 = A.slice(1), ch = { by: by ?? null, ids, sub: S }; addT(this._tStep, A[0] as string, at1, ch); addT(this._tPub, A[0] as string, at1, ch); }
+    if (c === null) { for (const id of new Set(ids as string[])) { addT(this._tStep, id, S, null, plain); addT(this._tPub, id, S, null, plain); } }
+    else { const at1 = A.slice(1), ch = { by: by ?? null, ids, sub: S }; addT(this._tStep, A[0] as string, at1, ch, plain); addT(this._tPub, A[0] as string, at1, ch, plain); }
   }
 
   /** 插：容器得是对着 by 的带身份的清单（at = [] 不行）。新的身份之间、和已有的都不许重（重了 = 抛）。
@@ -733,7 +749,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     this._ins(A[0] as string, list, by!, vs.map((_, j) => pos + j), vs, books, rep);
     this._marks(c, A, [], null, books);
     const at1 = A.slice(1), ch = { by: by!, ids: fresh, sub: EMPTY };
-    addT(this._tStep, A[0] as string, at1, ch); addT(this._tPub, A[0] as string, at1, ch);
+    addT(this._tStep, A[0] as string, at1, ch, false); addT(this._tPub, A[0] as string, at1, ch, false);
   }
 
   /** 删：sub 空 = 拿掉这些孩子；不空 = 拿掉每个孩子里 sub 指的那一处。每个都得在。同一个 id 两次 = 抛。 */
@@ -793,8 +809,8 @@ export class JsonStore implements WorkpieceComponent<Rec> {
       else this._del(name, s.L, s.by, [s.p], books, rep);
     }
     this._marks(c, A, path, roots, books);
-    if (c === null) { for (const id of ids as string[]) { addT(this._tStep, id, S, null); addT(this._tPub, id, S, null); } }
-    else { const at1 = A.slice(1), ch = { by: by ?? null, ids, sub: S }; addT(this._tStep, A[0] as string, at1, ch); addT(this._tPub, A[0] as string, at1, ch); }
+    if (c === null) { for (const id of ids as string[]) { addT(this._tStep, id, S, null, false); addT(this._tPub, id, S, null, false); } }
+    else { const at1 = A.slice(1), ch = { by: by ?? null, ids, sub: S }; addT(this._tStep, A[0] as string, at1, ch, false); addT(this._tPub, A[0] as string, at1, ch, false); }
   }
 
   // ---- 写的里面 ----
@@ -1065,7 +1081,11 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     const what = `json ${this.name} diff`;
     if (typeof visit !== "function") throw new Error(`${what}: visit is a function`);
     if (gen !== this._gen) throw new Error(`${what}: the changes are only good at the moment they are handed out (the store has been written or published since)`);
-    const root = trieOf(touched), cur = this._cur.get(name), dev = this._dev !== null;
+    // 第十五刀 4½：数值的写是覆盖，不进差（plain 的条目不走、不比、不交）
+    let structural: JsonTouched[] | null = null;
+    for (const t of touched) if (!t.plain) (structural ??= []).push(t);
+    if (!structural) return;
+    const root = trieOf(structural), cur = this._cur.get(name), dev = this._dev !== null;
     const tell = (path: readonly JsonStep[], a: Val, b: Val): void => {
       if (old.sameAs(a, b)) return;
       const before = old.materialize(a), at = Object.freeze(path.slice());

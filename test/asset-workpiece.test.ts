@@ -1,9 +1,9 @@
 // test/asset-workpiece.test.ts —— 三维的工件的定点（大刀第四刀第 6 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts、lib/asset-workpiece/index.ts 和 kit；写明的例外一处：定点 7 用画（src/paint-blob/painting.ts，施工单第四刀第 6 节许的）。
-import { describe, it, eq, assert, todo } from "./runner.mjs";
+import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, RuleRefusedError, type AssetChanges, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
-import { TYPES, Tagged, commands, fresh, gid, mentioned, recount, refsLook, seeded, tagOf } from "./asset-workpiece-kit.ts";
+import { TYPES, Tagged, commands, fresh, gid, seeded, tagOf } from "./asset-workpiece-kit.ts";
 import { OPTS, W as PW, H as PH, printOf } from "./undo-painting-kit.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 
@@ -56,8 +56,6 @@ describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么�
       ["copy 来的没有", () => w.copy(p, gid(9), gid(10)), /no asset/],
       ["copy 去的已经有", () => w.copy(p, gid(1), gid(2)), /already/],
       ["copy 去的坏 GUID", () => w.copy(p, gid(1), "x"), /GUID/],
-      ["repoint 不是 Map", () => w.repoint(p, {} as never), /Map/],
-      ["repoint within 里没有的", () => w.repoint(p, new Map([[gid(3), gid(5)]]), [gid(9)]), /no asset/],
     ];
     for (const [what, f, re] of bad) {
       throwsLike(f, re, what);
@@ -105,27 +103,6 @@ describe("第四刀定点 5：copy、repoint", () => {
     w.copy(x.pass, gid(2), gid(10)); eq(w.blob(gid(10)), undefined, "pic 的 blob 也不抄"); eq(w.doc(gid(10))!.name, "img");
     eq(x.commit(), "committed");
     k.aw.history.undo(); eq(w.has(gid(9)), false); eq(w.table(gid(9), "pt"), undefined);
-  });
-  it("repoint：不给 within = 靠依赖图找所有指着的；给 within = 只改那几样；交回改了几样；没变的还是原来那个对象；保留的键不动", () => {
-    const k = seeded(), w = W(k);
-    let x = direct(k);
-    w.add(x.pass, gid(5), "plain", { other: { ref: gid(3) }, keep: { a: [1, 2] } });
-    x.commit();
-    const d1 = w.doc(gid(1))!, d2 = w.doc(gid(2))!, d5 = w.doc(gid(5))!;
-    const keep5 = d5.keep, list0 = JSON.stringify((d1.list as U.Json[])[0]), etag1 = d1._etag;
-    x = direct(k);
-    eq(w.repoint(x.pass, new Map([[gid(3), gid(6)]])), 2, "1 和 5 指着 3");
-    const n1 = w.doc(gid(1))!, n5 = w.doc(gid(5))!;
-    eq(JSON.stringify(n1.mat), JSON.stringify({ ref: gid(6) })); eq(JSON.stringify((n1.list as U.Json[])[2]), JSON.stringify({ deep: { ref: gid(6) } }));
-    eq(JSON.stringify((n1.list as U.Json[])[0]), list0, "list 里没变的那一块值不变（第七刀：只换变了的 property，换的那一份是抄进去的）");
-    assert(n5.keep === keep5, "没变的 property 还是原来的对象"); assert(w.doc(gid(2)) === d2, "没指着的东西整份没动");
-    eq(n1._etag, etag1, "保留的键不动");
-    x.cancel();
-    x = direct(k);
-    eq(w.repoint(x.pass, new Map([[gid(3), gid(6)]]), [gid(5), gid(2)]), 1, "within：只改 5（2 没指着，不算）");
-    assert(w.doc(gid(1)) === d1, "1 不在 within 里，没动");
-    eq(w.repoint(x.pass, new Map([[gid(3), gid(3)]])), 0, "改成自己 = 没改"); eq(w.repoint(x.pass, new Map([[gid(8), gid(6)]])), 0, "没人指着");
-    x.commit();
   });
 });
 
@@ -298,72 +275,6 @@ describe("第四刀定点 3：规矩", () => {
   });
 });
 
-describe("第七刀第 11 条：引用关系表接当场的订阅", () => {
-  it("往一个引用里加一个键、删到只剩 ref、只改 ref 的值、整个换掉、引用在没有身份的清单里（整份换那张清单）；撤销重做", () => {
-    const k = seeded(), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
-    const same = (what: string) => { const a = recount(r), b = refsLook(r, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
-    const n = (t: number) => r.refs.to(gid(t)).reduce((x, c) => x + c.count, 0);
-    same("打开"); eq(n(3), 2, "1 指着 3 两次");
-    let x = direct(k); w.put(x.pass, gid(1), ["mat"], ["extra"], [1]); same("往引用里加一个键"); eq(n(3), 1, "mat 不再是引用");
-    w.delete(x.pass, gid(1), ["mat"], ["extra"]); same("删到只剩 ref"); eq(n(3), 2, "又是引用");
-    w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(5)]); same("只改 ref 的值"); eq(n(3), 1); eq(n(5), 1);
-    w.put(x.pass, gid(1), [], ["mat"], [{ ref: gid(6) }]); same("整个换掉"); eq(n(5), 0); eq(n(6), 1);
-    w.put(x.pass, gid(1), ["mat"], ["ref"], [7]); same("ref 的值不是字符串"); eq(n(6), 0);
-    w.put(x.pass, gid(1), [], ["list"], [[{ ref: gid(8) }, { ref: gid(8) }, { deep: { ref: gid(2) } }]]); same("没有身份的清单整份换"); eq(n(8), 2); eq(n(2), 1);
-    x.commit(); same("落定");
-    k.aw.history.undo(); same("撤销"); eq(n(3), 2);
-    k.aw.history.redo(); same("重做"); eq(n(8), 2);
-  });
-  it("第 5½ 节后半：撤销放回一个 ref 键和另一个键的字典（一下一下放回，叫的那一刻有哪些键是准的）；引用数和从头数的对得上", () => {
-    const k = seeded(), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
-    const same = (what: string) => { const a = recount(r), b = refsLook(r, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
-    const n = (t: number) => r.refs.to(gid(t)).reduce((x, c) => x + c.count, 0);
-    let x = direct(k); w.put(x.pass, gid(1), ["mat"], ["extra"], [1]); x.commit(); same("mat = {ref, extra}"); eq(n(3), 1, "不是引用");
-    x = direct(k); w.delete(x.pass, gid(1), ["mat"], ["ref", "extra"]); x.commit(); same("删光"); eq(Object.keys((r.doc(gid(1))!.mat) as object).join(","), "");
-    k.aw.history.undo(); same("撤销：先后放回 extra、ref"); eq(n(3), 1, "放回之后两个键都在 = 不是引用");
-    eq(Object.keys((r.doc(gid(1))!.mat) as object).join(","), "ref,extra", "先后回来了");
-    k.aw.history.redo(); same("重做"); k.aw.history.undo(); same("再撤销");
-    x = direct(k); w.delete(x.pass, gid(1), ["mat"], ["extra"]); x.commit(); same("删到只剩 ref"); eq(n(3), 2);
-    k.aw.history.undo(); same("撤销：放回 extra"); eq(n(3), 1);
-  });  it("一步里先改一样东西里面的引用、再把它整份换掉；回到记号、取消、撤销、重做每一下都和从头数的一样（逐下叫才数得对）", () => {
-    const k = seeded(), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
-    const same = (what: string) => { const a = recount(r), b = refsLook(r, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
-    let x = direct(k); x.mark();
-    w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(5)]);
-    w.put(x.pass, gid(1), [], ["mat", "list"], [{ ref: gid(7) }, [{ ref: gid(8) }]]); same("改里面再整份换");
-    x.backTo(1); same("回到记号");
-    w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(5)]); w.put(x.pass, gid(1), [], ["mat"], [{ ref: gid(9), extra: 1 }]); same("第二帧");
-    x.cancel(); same("取消");
-    x = direct(k);
-    w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(5)]); w.put(x.pass, gid(1), [], ["mat"], [{ ref: gid(7) }]); w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(8)]);
-    x.commit(); same("落定");
-    k.aw.history.undo(); same("撤销"); k.aw.history.redo(); same("重做"); k.aw.history.undo(); same("再撤销");
-  });
-});
-
-describe("第四刀定点 4：依赖图任何时候都等于从头数的", () => {
-  it("加、改、只换一小块、删、copy、repoint、回到记号、取消、撤销、重做之后；指着没有的东西也在", () => {
-    const k = seeded(), r = k.aw.reader, g = k.aw.gestures, all = Array.from({ length: 20 }, (_, i) => gid(i));
-    const same = (what: string) => { const a = recount(r), b = refsLook(r, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
-    same("打开");
-    assert(r.refs.to(gid(3)).length === 1 && r.refs.from(gid(1)).find((c) => c.guid === gid(3))?.count === 2, "1 指着 3 两次");
-    const x = g.begin({ label: "一串" });
-    x.run({ name: "add", args: { guid: gid(9), type: "plain", props: { a: { ref: gid(15) }, b: [{ ref: gid(1) }] } } }); same("加（指着没有的 15）");
-    eq(r.refs.to(gid(15)).length, 1, "指着没有的东西也在");
-    x.mark();
-    x.run({ name: "setIn", args: { guid: gid(1), at: ["mat"], name: "ref", value: gid(9) } }); same("只换一小块（引用里的那个名字）");
-    x.run({ name: "setProp", args: { guid: gid(1), name: "mat", del: true } }); same("改（拿掉）");
-    x.run({ name: "copy", args: { from: gid(1), to: gid(10) } }); same("copy");
-    x.run({ name: "repoint", args: { map: [[gid(2), gid(11)], [gid(9), gid(12)]] } }); same("repoint");
-    x.run({ name: "remove", args: { guid: gid(9) } }); same("删（别人指着它的不动）");
-    x.backTo(1); same("回到记号");
-    x.cancel(); same("取消");
-    g.do({ name: "repoint", args: { map: [[gid(3), gid(4)]] } }); same("落定");
-    k.aw.history.undo(); same("撤销"); k.aw.history.redo(); same("重做");
-    eq(JSON.stringify(mentioned(r).sort()), JSON.stringify([gid(2), gid(4)].sort()));
-  });
-});
-
 describe("第四刀定点 7：直接写的手势", () => {
   it("经 writer 和 gesture.pass 写 property、touch 数组、在 blob 的画上画；笔没抬时每一帧订阅的人都被叫到；落定一条、戳换了", () => {
     const k = seeded(), r = k.aw.reader, w = k.aw.writer, g = k.aw.gestures;
@@ -410,7 +321,7 @@ describe("第四刀定点 8：摸不到核心", () => {
         }
       }
     };
-    for (const [n, o] of [["aw", aw], ["reader", aw.reader], ["writer", aw.writer], ["gestures", aw.gestures], ["open", x], ["refs", aw.reader.refs], ["load", aw.load], ["history", aw.history]] as const) scan(n, o);
+    for (const [n, o] of [["aw", aw], ["reader", aw.reader], ["writer", aw.writer], ["gestures", aw.gestures], ["open", x], ["load", aw.load], ["history", aw.history]] as const) scan(n, o);
     eq(bad.join(", "), "");
     eq("workpiece" in aw.gestures, false); eq("workpiece" in aw, false);
     x.cancel();
@@ -477,12 +388,9 @@ describe("第五刀：几何的说明（第五个组件）和 busy", () => {
     eq(notesOf(k.aw.reader, 1), '{"pt.p":"{\\"index_of\\":\\"pt\\"}","__x":"y"}'); eq(notesOf(k.aw.reader, 3), '{"a":"b"}');
     const x = direct(k); throwsLike(() => L.tableNotes(gid(1), { a: "1" }), /step is open/, "一步开着"); x.cancel();
   });
-  it("remove 连说明一起拿掉；copy 整份照抄；删列之后那条备注还在；说明不进依赖图（长得像引用也不算）", () => {
+  it("remove 连说明一起拿掉；copy 整份照抄；删列之后那条备注还在", () => {
     const k = seeded(), r = k.aw.reader, w = k.aw.writer;
-    const to3 = JSON.stringify(r.refs.to(gid(3)));
     let x = direct(k); w.setTableNote(x.pass, gid(1), "pt.o", `{"ref":"${gid(3)}"}`); w.setTableNote(x.pass, gid(1), "ed.i", '{"index_of":"pt"}'); x.commit();
-    eq(JSON.stringify(r.refs.to(gid(3))), to3, "说明不进依赖图（长得像引用也不算）");
-    eq(JSON.stringify(refsLook(r)), JSON.stringify(recount(r)), "依赖图 = 从头数 property 的");
     x = direct(k); w.copy(x.pass, gid(1), gid(5)); x.commit();
     eq(notesOf(r, 5), notesOf(r, 1), "copy 照抄");
     x = direct(k); w.removeTable(x.pass, gid(1), "ed"); x.commit();
@@ -557,64 +465,3 @@ describe("第七刀第 1 节：asset 那一层的三种动作（第 10、13 条�
 });
 
 // ---- 大刀第十二刀发现的：同一步里新建、改了引用、再删掉，倒回去之后引用关系表对不上（待办） ----
-// added 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 3 段）。统筹 11-23 定成待办：lib/undo 这一刀不动，修不修、谁修、什么时候修由 user 定。
-// 是 test/dependency.test.ts 第 2 条随机走抓到的。
-// 表现：一个直接手势里 add(Y，m 指着 Z) → 把 m 改成指着 Q → remove(Y) → 落定（取消也一样）：
-//   refs.to(Z) = [{Y, 1}]、refs.to(Q) = [{Y, −1}]，Y 却不在了；撤销、重做都带着；开着的时候是对的。
-//   只 add 再 remove（中间不改）没事；改一样本来就在的东西再删掉它，也没事。add 换成 copy、改换成 repoint 一样出。
-// 录到的通知（临时给 RefGraph.write 套一层日志录的，没进仓）：
-//   add：名字那一层 Y：不在 → {m: Z}；put：Y 的字典里 m：Z → Q；remove：名字那一层 Y：{m: Q} → 不在；
-//   落定（seal 把开头、结尾一样的名字倒回去）/ 取消（rewindTo）时只多叫了一下：Y 原来那个字典里 m：Q → Z——
-//   那一刻 Y 不在树上，违反 lib/undo/json.ts 文件头不变量 3（「每一下原始的写发生的那一刻，它的容器在树上」）；
-//   名字那一层的放回、删掉都没叫。引用关系表照这一下记：Y→Z +1、Y→Q −1。
-//   命令手势里一条命令跑失败、整段退回去再重放：Y 收到四下，第一下同样落在离开了树的字典上。
-// 原因的读法（没逐行核）：同一段里一个名字最上面那一层只记一次旧值（不在），后面整份删掉没有另记一行；
-//   倒回时先在离开了树的字典上放里面那一行（照叫 onWrite），名字那一层「不在 → 不在」算同一个值、不做、不叫。
-// 往外的后果：refs.from / to 列着不在的东西、次数可能是负的，一直错到 rebuildRefs()；lib/dependency 的 uses / usedBy
-//   碰到负数抛「引用关系表的账不对」；inventory 的使用者数多算。树本身（has / doc）是对的。
-/** 待办：测试体照样过类型检查、不跑；lib/undo/json.ts 倒回去那条路修好了把 waiting 换成 it。 */
-const waiting = (name: string, body: () => void): void => { void body; todo(name); };
-const Z12 = gid(0x203), Q12 = gid(0x204), Y12 = gid(0x209), M12 = gid(0x277);
-function twelve(): ReturnType<typeof fresh> {
-  const k = fresh();
-  for (const x of [Z12, Q12]) k.aw.load.asset(x, { _type: "plain", _etag: null, _timestamp: null } as never);
-  return k;
-}
-/** refs.to(Z)、refs.to(Q) 里没有 Y、没有负数；整张表 = 从头数。 */
-function noStale(k: ReturnType<typeof fresh>, what: string): void {
-  const r = k.aw.reader;
-  for (const [t, name] of [[Z12, "Z"], [Q12, "Q"]] as const) {
-    const rows = r.refs.to(t);
-    assert(!rows.some((x) => x.guid === Y12), `${what}：refs.to(${name}) 里不该有 Y：${JSON.stringify(rows)}`);
-    assert(rows.every((x) => x.count > 0), `${what}：refs.to(${name}) 里不该有负数：${JSON.stringify(rows)}`);
-  }
-  eq(JSON.stringify(refsLook(r, [Y12])), JSON.stringify(recount(r)), `${what}：引用关系表 = 从头数`);
-}
-function addChangeRemove(k: ReturnType<typeof fresh>, x: ReturnType<typeof direct>): void {
-  W(k).add(x.pass, Y12, "plain", { m: { ref: Z12 } });
-  W(k).put(x.pass, Y12, [], ["m"], [{ ref: Q12 }]);
-  W(k).remove(x.pass, Y12);
-}
-
-describe("第十二刀发现：同一步里新建、改了引用、再删掉，倒回去之后引用关系表留下不在的东西和负数（待办，等 lib/undo/json.ts）", () => {
-  waiting("直接手势 add(Y→Z) → 改成 Q → remove(Y) → 落定：refs.to(Z)、refs.to(Q) 里没有 Y、没有负数", () => {
-    const k = twelve(), x = direct(k);
-    addChangeRemove(k, x); noStale(k, "开着");
-    x.commit(); noStale(k, "落定");
-  });
-  waiting("同上，取消：refs.to(Z)、refs.to(Q) 里没有 Y、没有负数", () => {
-    const k = twelve(), x = direct(k);
-    addChangeRemove(k, x);
-    x.cancel(); noStale(k, "取消");
-  });
-  waiting("命令手势里 run add(Y→Z) / setProp 改成 Q / remove(Y) 之后一条命令跑失败（退回去重放）：手势开着时 refs.to(Z)、refs.to(Q) 里没有 Y、没有负数", () => {
-    const k = twelve(), gs = k.aw.gestures.begin({ label: "命令" });
-    gs.run({ name: "add", args: { guid: Y12, type: "plain", props: { m: { ref: Z12 } } } });
-    gs.run({ name: "setProp", args: { guid: Y12, name: "m", value: { ref: Q12 } } });
-    gs.run({ name: "remove", args: { guid: Y12 } });
-    noStale(k, "三条都跑了");
-    throwsLike(() => gs.run({ name: "remove", args: { guid: M12 } }), /no asset/, "删一样不在的东西");
-    noStale(k, "跑失败、退回去之后（手势还开着）");
-    gs.cancel(); noStale(k, "取消");
-  });
-});

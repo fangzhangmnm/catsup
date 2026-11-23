@@ -9,7 +9,8 @@
 // 坏了：照 lib/dependency/derived.ts 那一句（记 fault、从头重算、叫听的人两个 null；重算也坏 = 读就抛；订阅的口里不往外抛）。
 //   onSettled 的听的人抛了不算它坏（表是对的）：别的照叫，叫完把第一个往外抛（工件照它的规矩记成听的人的错）。
 // 代价（指导意见）：一次发布随那一次 of 那一种的 refs 条数，加上要重查的项（整张 = 那一张的长度）；now() 同样随这一步；从头来过随整份文件。
-import type { AssetChange, AssetChanges, AssetReader, Guid } from "../asset-workpiece/index.ts";
+import type { AssetChanges, AssetReader, Guid } from "../asset-workpiece/index.ts";
+import { refChanges, type RefChange, type RefRow } from "../dependency/refs.ts";
 import type { JsonId } from "../undo/index.ts";
 import { Derived, needSource, type GraphSource } from "../dependency/derived.ts";
 import { isObj, partChanges, partsIn, readableItem } from "./parts-read.ts";
@@ -33,14 +34,15 @@ const EMPTY: readonly never[] = Object.freeze([]);
 /** 一项的身份是不是一个身份值（JSON 里的数一定是有限的，所以只看类型）。 */
 const isId = (v: unknown): v is JsonId => typeof v === "string" || typeof v === "number";
 type Rows = Map<Guid, Map<Guid, number>>;
+const NO_REFS: RefRow = Object.freeze([]);
 type Row = ReadonlyMap<Guid, number> | undefined;
 /** parts 认不出的记号：true = 整张认不出、说不出是哪几项；一个集合 = 认不出的那几项的身份。没有记号（null）= 认得出。 */
 type Mark = true | ReadonlySet<JsonId>;
 
 /** 一条 ref 是不是「某一项最上面的 of」：exact，at 正好是 ["parts", { by: "guid", is }, "of"]。 */
-const isOfRef = (x: AssetChange["refs"][number]) => x.exact && x.at.length === 3 && x.at[0] === KEY && x.at[2] === "of" && typeof x.at[1] === "object" && x.at[1] !== null && x.at[1].by === BY;
+const isOfRef = (x: RefChange) => x.exact && x.at.length === 3 && x.at[0] === KEY && x.at[2] === "of" && typeof x.at[1] === "object" && x.at[1] !== null && x.at[1].by === BY;
 /** 落在 parts 上、却说不出是哪一项的 ref（parts 本身被整个写、清单不是按 guid 走到的）= 这个主人要整行重数。 */
-const vagueParts = (x: AssetChange["refs"][number]) => x.at.length >= 1 && x.at[0] === KEY && (x.at.length < 2 || typeof x.at[1] !== "object" || x.at[1] === null || x.at[1].by !== BY);
+const vagueParts = (x: RefChange) => x.at.length >= 1 && x.at[0] === KEY && (x.at.length < 2 || typeof x.at[1] !== "object" || x.at[1] === null || x.at[1].by !== BY);
 /** 一样东西现在的 parts 里每一项最上面的 of 指着谁（是引用就记，认不认得出不管）。 */
 function ofRow(doc: { readonly [k: string]: unknown } | undefined): Map<Guid, number> {
   const m = new Map<Guid, number>();
@@ -173,16 +175,17 @@ export class PartGraph {
     const f: Rows = new Map(), rv: Rows = new Map(), r = this.#src.reader;
     const add = (m: Rows, a: Guid, b: Guid, n: number) => { let row = m.get(a); if (!row) m.set(a, (row = new Map())); row.set(b, (row.get(b) ?? 0) + n); };
     const pc = partChanges(u), marks = new Map<Guid, boolean>();
-    for (const [g, a] of u.assets) {
-      const t = pc.items.get(g);
-      if (t === "all" || a.refs.some(vagueParts)) {
+    const rc = refChanges(u, r);
+    for (const g of u.assets.keys()) {
+      const t = pc.items.get(g), xs = rc.get(g) ?? NO_REFS;
+      if (t === "all" || xs === "recount" || xs.some(vagueParts)) {
         const next = ofRow(r.doc(g) as { readonly [k: string]: unknown } | undefined), old = this.#fwd.get(g);
         for (const [b, n] of next) { add(f, g, b, n); add(rv, b, g, n); }
         if (old) for (const [b, n] of old) { add(f, g, b, -n); add(rv, b, g, -n); }
         marks.set(g, markOf(r.doc(g) as { readonly [k: string]: unknown } | undefined) !== null);
         continue;
       }
-      for (const x of a.refs) if (isOfRef(x)) { add(f, g, x.target, x.d); add(rv, x.target, g, x.d); }
+      for (const x of xs) if (isOfRef(x)) { add(f, g, x.target, x.d); add(rv, x.target, g, x.d); }
       if (t) marks.set(g, nextMark(r, g, t, this.#marks.get(g) ?? null) !== null);
     }
     if (!f.size && !marks.size) return this.settled;
@@ -223,17 +226,17 @@ export class PartGraph {
   #apply(c: AssetChanges): readonly PlaceEdge[] {
     const seen = new Set<string>(), edges: PlaceEdge[] = [];
     const edge = (owner: Guid, of: Guid) => { const k = `${owner}\u0001${of}`; if (!seen.has(k)) { seen.add(k); edges.push(Object.freeze({ owner, of })); } };
-    const r = this.#src.reader, pc = partChanges(c);
-    for (const [g, a] of c.assets) {
-      const t = pc.items.get(g), old = this.#marks.get(g) ?? null;
+    const r = this.#src.reader, pc = partChanges(c), rc = refChanges(c, r);
+    for (const g of c.assets.keys()) {
+      const t = pc.items.get(g), old = this.#marks.get(g) ?? null, xs = rc.get(g) ?? NO_REFS;
       let next: Mark | null;
-      if (t === "all" || a.refs.some(vagueParts)) {
+      if (t === "all" || xs === "recount" || xs.some(vagueParts)) {
         const doc = r.doc(g) as { readonly [k: string]: unknown } | undefined, now = ofRow(doc), was = this.#fwd.get(g);
         if (was) for (const [b, n] of [...was]) { bump(this.#fwd, g, b, -n); bump(this.#rev, b, g, -n); if (now.get(b) !== n) edge(g, b); }
         for (const [b, n] of now) { bump(this.#fwd, g, b, n); bump(this.#rev, b, g, n); if (!was || was.get(b) !== n) edge(g, b); }
         next = markOf(doc);
       } else {
-        for (const x of a.refs) if (isOfRef(x)) { bump(this.#fwd, g, x.target, x.d); bump(this.#rev, x.target, g, x.d); edge(g, x.target); }
+        for (const x of xs) if (isOfRef(x)) { bump(this.#fwd, g, x.target, x.d); bump(this.#rev, x.target, g, x.d); edge(g, x.target); }
         if (!t) continue;
         next = nextMark(r, g, t, old);
       }

@@ -2,7 +2,6 @@
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第八刀）。只经 lib/undo/index.ts 和 lib/asset-workpiece/index.ts。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import { AssetWorkpiece, type AssetWriter } from "../lib/asset-workpiece/index.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 
@@ -97,26 +96,5 @@ describe("第八刀第 5 节：onWrite 抛了，七条路都不因为它抛，�
     const r = rig(); r.st.boom = true;
     r.j.load("a", 1); r.j.load("b", 2);
     eq(String((r.j.fault!.error as Error).message), "boom#1", "第二次 load 抛的 boom#2 不盖");
-  });
-});
-
-describe("第八刀第 5 节：asset 那一层的 rebuildRefs()（第 11 条）", () => {
-  it("没坏时交回 undefined，引用关系逐样没变；一步开着也能叫", () => {
-    const g = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-    const aw = new AssetWorkpiece({ sources: { mintEtag: () => "e", now: () => "t" }, types: ["thing"], commands: new U.CommandTable<AssetWriter>() });
-    aw.load.asset(g(1), { _type: "thing", _etag: null, _timestamp: null, a: { ref: g(2) }, L: [{ ref: g(2) }, { ref: g(3) }, { deep: { ref: g(1) } }] });
-    aw.load.asset(g(2), { _type: "thing", _etag: null, _timestamp: null, b: { ref: g(3) } });
-    aw.load.asset(g(3), { _type: "thing", _etag: null, _timestamp: null });
-    const snap = () => J([1, 2, 3].map((n) => [aw.reader.refs.from(g(n)), aw.reader.refs.to(g(n))]));
-    const before = snap();
-    eq(aw.rebuildRefs(), undefined, "没坏 = undefined");
-    eq(snap(), before, "数出来一样");
-    const s = aw.gestures.begin({ label: "x", direct: true });
-    aw.writer.put(s.pass, g(2), [], ["c"], [{ ref: g(1) }]);
-    const mid = snap();
-    eq(aw.rebuildRefs(), undefined, "一步开着也能叫");
-    eq(snap(), mid, "开着的一步里写的也数进去了");
-    s.commit();
-    eq(snap(), mid, "落定之后一样");
   });
 });

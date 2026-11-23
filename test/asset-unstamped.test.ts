@@ -5,6 +5,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetWriter } from "../lib/asset-workpiece/index.ts";
 import { Tagged, gid, seeded, type Kit } from "./asset-workpiece-kit.ts";
+import { repoint } from "../lib/dependency/refs.ts";
 import { OPTS, W as PW, H as PH } from "./undo-painting-kit.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { Selection } from "../src/paint/kernel/src/backend/selection.ts";
@@ -77,7 +78,7 @@ describe("第八刀测试第 6 条：门不让，算改过的每一种写都被�
     ["add", (w, s) => w.add(s, gid(9), "plain")],
     ["remove", (w, s) => w.remove(s, gid(3))],
     ["copy", (w, s) => w.copy(s, gid(3), gid(9))],
-    ["repoint", (w, s) => w.repoint(s, new Map([[gid(3), gid(4)]]))],
+    ["repoint", (w, s) => repoint(w, s, new Map([[gid(3), gid(4)]]), [...w.guids()])],
   ];
   for (const [name, f] of cases) it(name, () => {
     const { k, p, open } = rig(), w = k.aw.writer;

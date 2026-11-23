@@ -51,14 +51,19 @@ function compareKinds(gs: Pick<LateGraphs, "dep" | "parts">, when: Moment, r: As
     eq(J(u.usedBy(g)), b.usedBy(g), `${what}: usesAt(${when}).usedBy(${g})`);
   }
 }
-/** 假的源：只给两张图听（真的工件里造不出「多减」的差）。docs = 建的时候 / 重算时读到的样子；fire 照登记的先后叫，交回第一个抛的。 */
+/** 假的源：只给两张图听（真的工件里造不出「多减」的差）。登记的是引用的加减，交出去的是能翻出这些加减的数据的差（第十五刀）。docs = 建的时候 / 重算时读到的样子；fire 照登记的先后叫，交回第一个抛的。 */
 type FakeRef = { readonly at: readonly unknown[]; readonly exact: boolean; readonly target: Guid; readonly d: 1 | -1 };
 function fakeSource(docs: () => Record<Guid, unknown> = () => ({})) {
   const fns: ((c: AssetChanges) => void)[] = [];
   const reader = { guids: () => Object.keys(docs()), doc: (g: Guid) => docs()[g], has: (g: Guid) => g in docs() } as unknown as AssetReader;
   const src: GraphSource = { reader, onChanges: (fn) => { fns.push(fn); return () => {}; }, unpublished: () => null };
   const fire = (refs: Record<Guid, readonly FakeRef[]>): unknown => {
-    const c = Object.freeze({ why: "commit", assets: new Map(Object.entries(refs).map(([g, rs]) => [g, { json: [], refs: rs }])) }) as unknown as AssetChanges;
+    // 大刀第十五刀：两张图从 refChanges 拿引用的差 = 照数据的差翻。这里把登记的加减写成数据的差：exact 的 = 那一格换成 / 换走一个引用，
+    // 不 exact 的 = 隔着一个数组；另一边写 null（换掉，不算加键删键 → 不读 reader，flaky 的源也翻得出）。
+    const diffOf = (rs: readonly FakeRef[]) => (visit: (at: readonly unknown[], before: unknown, after: unknown) => void) => {
+      for (const r of rs) { const v = r.exact ? { ref: r.target } : [{ ref: r.target }]; visit(r.at, r.d < 0 ? v : null, r.d > 0 ? v : null); }
+    };
+    const c = Object.freeze({ why: "commit", assets: new Map(Object.entries(refs).map(([g, rs]) => [g, { json: [], jsonDiff: diffOf(rs) }])) }) as unknown as AssetChanges;
     let first: unknown = null;
     for (const fn of fns) { try { fn(c); } catch (e) { first ??= e; } }
     return first;

@@ -4,29 +4,15 @@
 //   这个库和走法不再有任何往来。留下 inventory（问依赖图）、orphans（从头数，谁也不问）；出口加上比对的人和依赖图。
 // edited 2026-11-23 by Claude Opus 5.5（4½ 第 1 条）：inventory 收依赖图本身、自己取 dep.now()——reader 读到的永远是这一刻，图那一边不让调的人交错时刻。
 // 它认识：一样东西（GUID）、指着、次数、根。它不认识这份 JSON 里任何一个键是什么意思。
-// orphans 从头数：不问任何表，把走到的每样东西的 JSON 现翻一遍。什么算引用照 asset 那一层的写法在这里再写一遍
-//   （恰好一个键 ref、值是字符串的对象，任何深度；最上面头三个保留的键不算）——有意的：和跟着变动维护的那一份互相对账。
+// orphans 从头数：不问任何表，把走到的每样东西的 JSON 现翻一遍（./refs.ts 的 eachRefIn；大刀第十五刀第 1 节起什么算引用只在那里说）。
 // 代价（指导意见）：inventory 随东西的个数；orphans 随整份文件。这两句给面板问，不放进每帧的路上。
 import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
 import { DependencyGraph } from "./graph.ts";
+import { eachRefIn } from "./refs.ts";
 
 export interface InventoryRow { readonly guid: Guid; readonly type: string; readonly users: number }
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const KEEP_OUT = new Set(["_type", "_etag", "_timestamp"]);
-
-/** 一份 JSON 里指着的东西（从头数；照 asset 那一层的写法）。 */
-function refsIn(doc: unknown, into: Set<Guid>): void {
-  const walk = (v: unknown): void => {
-    if (v === null || typeof v !== "object") return;
-    if (Array.isArray(v)) { for (const e of v) walk(e); return; }
-    const ks = Object.keys(v);
-    if (ks.length === 1 && ks[0] === "ref" && typeof (v as { ref: unknown }).ref === "string") { into.add((v as { ref: string }).ref); return; }
-    for (const k of ks) walk((v as Record<string, unknown>)[k]);
-  };
-  if (doc === null || typeof doc !== "object") return;
-  for (const k of Object.keys(doc)) if (!KEEP_OUT.has(k)) walk((doc as Record<string, unknown>)[k]);
-}
 function needReader(r: AssetReader, who: string): void {
   if (!r || typeof r !== "object" || typeof r.doc !== "function" || typeof r.guids !== "function" || typeof r.has !== "function") throw new Error(`${who}: give it an AssetReader`);
 }
@@ -54,7 +40,7 @@ export function orphans(reader: AssetReader, roots: Iterable<Guid>): readonly Gu
   const next = new Set<Guid>();
   while (stack.length) {
     next.clear();
-    refsIn(r.doc(stack.pop()!), next);
+    eachRefIn(r.doc(stack.pop()!), (t) => next.add(t));
     for (const b of next) if (r.has(b) && !reached.has(b)) { reached.add(b); stack.push(b); }
   }
   const out: Guid[] = [];
@@ -65,3 +51,4 @@ export function orphans(reader: AssetReader, roots: Iterable<Guid>): readonly Gu
 export { registerDependencyCommands } from "./commands.ts";
 export { DependencyGraph, type DepReads, type RefCount } from "./graph.ts";
 export { Derived, type GraphSource } from "./derived.ts";
+export { isRef, eachRefIn, refChanges, rewriteRefs, repoint, type RefChange, type RefRow } from "./refs.ts";

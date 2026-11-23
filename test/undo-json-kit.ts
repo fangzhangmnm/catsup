@@ -56,8 +56,27 @@ export function checkDiff(r: U.JsonChanges | null, base: Map<string, J>, now: Ma
       void b2;
     });
   }
+  // 大刀第十五刀 4½：plain 的地方（数换数）diff 不报 = 覆盖：照「现在」的值抄过来（这一处现在不在了 = 被结构的写拿掉了，差里已经有）。
+  for (const c of r?.changed ?? []) for (const t of c.touched) if (t.plain) for (const path of placesOf(t)) {
+    let node: J | undefined = now.get(c.key);
+    for (const s of path) node = stepF(node, s as Step);
+    if (node === undefined) continue;
+    let up: J | undefined = copy.get(c.key);
+    if (!path.length) { copy.set(c.key, clone(node)); continue; }
+    for (let i = 0; i < path.length - 1; i++) up = stepF(up, path[i] as Step);
+    const s = path[path.length - 1] as Step;
+    if (typeof s === "string" && isD(up)) put1(up as M, s, clone(node));
+    else if (typeof s !== "string" && Array.isArray(up)) { const p = up.findIndex((x) => isD(x) && own(x, s.by) && x[s.by] === s.is); if (p >= 0) (up as J[])[p] = clone(node); }
+    else throw new Error(`${what} ${c.key} ${JSON.stringify(path)}: a plain place the copy can't reach`);
+  }
   for (const k of new Set([...copy.keys(), ...now.keys()])) if (canon(copy.get(k)) !== canon(now.get(k))) throw new Error(`${what}: after applying the diff ${k} is ${canon(copy.get(k))} but now it is ${canon(now.get(k))}`);
   return n;
+}
+/** 一条 touched 写过的那几处（从这个名字的根起的路）。 */
+function placesOf(t: U.JsonTouched): U.JsonStep[][] {
+  const ch = t.children;
+  if (!ch) return [[...t.at]];
+  return ch.ids.map((id) => [...t.at, ch.by === null ? String(id) : { by: ch.by, is: id }, ...ch.sub] as U.JsonStep[]);
 }
 const KEYS = ["a", "b", "c", "d", "e"];
 const NONE = "<none>";

@@ -12,6 +12,7 @@ import type { Json } from "../lib/undo/index.ts";
 import { PartGraph, partRules, registerPartCommands, type PartReads, type PlaceEdge } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
 import { graphs } from "./ref-walk-kit.ts";
+import { repoint } from "../lib/dependency/refs.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const P = (n: number): Guid => `00000000-0000-4000-9000-${n.toString(16).padStart(12, "0")}`;
@@ -125,7 +126,7 @@ function walkDirect(seed: number, steps: number): Record<string, number> {
       case "add": W.add(p, gid(++an), "plain", { parts: [item(someGuid()), item(someGuid())] }); break;
       case "remove": W.remove(p, G); break;
       case "copy": W.copy(p, G, gid(++an)); break;
-      case "repoint": W.repoint(p, new Map([[someGuid(), someGuid()]])); break;
+      case "repoint": repoint(W, p, new Map([[someGuid(), someGuid()]]), [...W.guids()]); break;
       case "bad": W.put(p, G, [], ["bad"], [true]); break;
       default: W.put(p, G, [], ["name"], [String(R0())]); break;
     }

@@ -7,7 +7,9 @@
 // 存：正着、反着两张按次数的表，一对东西一个数。次数减到零以下 = 这张表自己的错。
 // 坏了：照 derived.ts 那一句（记 fault、从头重算、重算也坏 = 读就抛；订阅的口里不往外抛）。
 // 代价（指导意见）：一次发布随那一次的 refs 的条数；uses / usedBy 随那一行的长度（排一次序）；closure 随走到的东西；now() 随这一步的 refs；rebuild 随整份文件。
-import { eachRefIn, type AssetChanges, type Guid } from "../asset-workpiece/index.ts";
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1 段）：引用的差从 ./refs.ts 的 refChanges 拿（工件只交数据的差）。
+import type { AssetChanges, Guid } from "../asset-workpiece/index.ts";
+import { eachRefIn, refChanges } from "./refs.ts";
 import { Derived, needSource, type GraphSource } from "./derived.ts";
 
 export interface RefCount { readonly guid: Guid; readonly count: number }
@@ -101,7 +103,15 @@ export class DependencyGraph {
     if (!u) return this.settled;
     const f: Rows = new Map(), r: Rows = new Map();
     const add = (m: Rows, a: Guid, b: Guid, d: number) => { let row = m.get(a); if (!row) m.set(a, (row = new Map())); row.set(b, (row.get(b) ?? 0) + d); };
-    for (const [g, a] of u.assets) for (const x of a.refs) { add(f, g, x.target, x.d); add(r, x.target, g, x.d); }
+    for (const [g, xs] of refChanges(u, this.#src.reader)) {
+      if (xs === "recount") {   // 那一行照现在的样子重数：减掉做完的那一行，加上现在数出来的
+        const old = this.#fwd.get(g);
+        if (old) for (const [t, n] of old) { add(f, g, t, -n); add(r, t, g, -n); }
+        eachRefIn(this.#src.reader.doc(g), (t) => { add(f, g, t, 1); add(r, t, g, 1); });
+        continue;
+      }
+      for (const x of xs) { add(f, g, x.target, x.d); add(r, x.target, g, x.d); }
+    }
     if (!f.size) return this.settled;
     const cf = new Map<Guid, ReadonlyMap<Guid, number> | undefined>(), cr = new Map<Guid, ReadonlyMap<Guid, number> | undefined>();
     const row = (cache: typeof cf, base: Rows, d: Rows, g: Guid) => { if (!cache.has(g)) cache.set(g, overlay(base.get(g), d.get(g), g)); return cache.get(g); };
@@ -115,6 +125,14 @@ export class DependencyGraph {
     for (const g of r.guids()) eachRefIn(r.doc(g), (t) => { bump(this.#fwd, g, t, 1, "DependencyGraph"); bump(this.#rev, t, g, 1, "DependencyGraph"); });
   }
   #apply(c: AssetChanges): void {
-    for (const [g, a] of c.assets) for (const x of a.refs) { bump(this.#fwd, g, x.target, x.d, "DependencyGraph"); bump(this.#rev, x.target, g, x.d, "DependencyGraph"); }
+    for (const [g, xs] of refChanges(c, this.#src.reader)) {
+      if (xs === "recount") {
+        const old = this.#fwd.get(g);
+        if (old) for (const [t, n] of [...old]) { bump(this.#fwd, g, t, -n, "DependencyGraph"); bump(this.#rev, t, g, -n, "DependencyGraph"); }
+        eachRefIn(this.#src.reader.doc(g), (t) => { bump(this.#fwd, g, t, 1, "DependencyGraph"); bump(this.#rev, t, g, 1, "DependencyGraph"); });
+        continue;
+      }
+      for (const x of xs) { bump(this.#fwd, g, x.target, x.d, "DependencyGraph"); bump(this.#rev, x.target, g, x.d, "DependencyGraph"); }
+    }
   }
 }

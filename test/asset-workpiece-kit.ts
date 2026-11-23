@@ -1,7 +1,9 @@
 // test/asset-workpiece-kit.ts —— 三维的工件的例子命令和样子（大刀第四刀第 6 节「kit」）。不叫 .test.ts：测试文件之间不互相 import。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts 和 lib/asset-workpiece/index.ts。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts 和 lib/asset-workpiece/index.ts；
+//   大刀第十五刀起例子命令 repoint 用 lib/dependency/refs.ts 的 repoint（工件写的面上没有了），refsLook 问一张依赖图的读法。
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
+import { repoint } from "../lib/dependency/refs.ts";
 
 /** 第 n 个 GUID（小写 8-4-4-4-12）。 */
 export const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -67,7 +69,7 @@ export function commands(): U.CommandTable<AssetWriter> {
     if (o.part !== undefined) { w.put(p, g, ["parts"], [o.part as number], [o.value ?? null], { by: "id", sub: [(o.sub as string | undefined) ?? "look"] }); return; }
     if (o.del) w.delete(p, g, [], w.doc(g)?.look !== undefined ? ["look"] : []); else w.put(p, g, [], ["look"], [o.value ?? null]); } });
   t.define("copy", { run: (w, p, x) => { const o = a(x); w.copy(p, o.from as string, o.to as string); } });
-  t.define("repoint", { run: (w, p, x) => { const o = a(x); return w.repoint(p, new Map(o.map as [string, string][]), o.within as string[] | undefined); } });
+  t.define("repoint", { run: (w, p, x) => { const o = a(x); return repoint(w, p, new Map(o.map as [string, string][]), (o.within as string[] | undefined) ?? [...w.guids()]); } });
   /** 写一半再抛。 */
   t.define("halfThrow", { run: (w, p, x) => { const o = a(x); w.put(p, o.guid as string, [], [o.name as string], [o.value]); throw new Error("half and throw"); } });
   return t;
@@ -134,10 +136,11 @@ export function recount(r: AssetReader): { from: string; to: string } {
   const show = (m: Map<string, Map<string, number>>) => JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => [k, [...v].sort((a, b) => (a[0] < b[0] ? -1 : 1))]));
   return { from: show(from), to: show(to) };
 }
-/** 工件里依赖图的样子，和 recount 同一个形状（只问 recount 里出现过的、和所有东西的 GUID）。 */
-export function refsLook(r: AssetReader, extra: Iterable<string> = []): { from: string; to: string } {
+/** 一张依赖图读法的样子，和 recount 同一个形状（问所有东西的 GUID 和 extra）。v = dep.now() 或者 dep.settled。 */
+export interface DepView { uses(g: string): readonly { guid: string; count: number }[]; usedBy(g: string): readonly { guid: string; count: number }[] }
+export function refsLook(r: AssetReader, v: DepView, extra: Iterable<string> = []): { from: string; to: string } {
   const keys = new Set<string>([...r.guids(), ...extra]);
-  const show = (side: "from" | "to") => JSON.stringify([...keys].sort().map((k) => [k, r.refs[side](k).map((c) => [c.guid, c.count])] as const).filter(([, v]) => v.length));
+  const show = (side: "from" | "to") => JSON.stringify([...keys].sort().map((k) => [k, (side === "from" ? v.uses(k) : v.usedBy(k)).map((c) => [c.guid, c.count])] as const).filter(([, x]) => x.length));
   return { from: show("from"), to: show("to") };
 }
 /** recount 里提到过的所有 GUID（被指着的、可能已经不在了）。 */
