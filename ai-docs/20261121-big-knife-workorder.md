@@ -2044,6 +2044,162 @@ onWrite?: (name: string, node: Json | null, key: JsonId, before: Json | undefine
 
 做完停。
 
+## 第八刀：asset 那一层——看法归锁、名字和类型表；通知这条缝的错往哪儿交（上限 30 分钟，user 1.458 给的；到 45 分钟还没完，停下来报做到第几小段）
+
+> 统筹 11-23 凌晨写（Claude Fable 5.2）。写之前重读了 `lib/undo/core.ts`、`lib/asset-workpiece/index.ts`、`refs.ts` 全文，`json.ts` 的文件头、通知那几处、三种动作进门的那几行，`blobs.ts`、`arrays.ts` 的合同，`lib/catsup-file/` 的 `types.ts`、`options.ts`、`rule.ts`、`file.ts`；`painting.ts`、`gestures.ts`、测试只搜了词，没逐行读。**统筹的侦察不是全可信的：和代码对不上以代码为准，写进「和这一页不一样的地方」。**
+> user 定的（总账 1.433 到 1.438、1.458）：看法是修改锁的逻辑，撤销那一层不该知道它；看法照样进历史、进文件，抄的时候照带；不一样的只有两处——锁着时让不让改、算不算改过（只动看法不换戳）；质量检查第一处（收通知的人出的错往哪儿交）这一刀顺手做。**标【统筹】的是统筹定的默认，user 没逐条点头。**
+> 规矩照旧：两句话顶着（定义自相矛盾、照做会弄坏别的）就停下来报，不自己挑一边；测试只用公开的面（三个库各自的 `index.ts`）；每个提交之前 `npm run test:changed`，每个提交整套是绿的；做完跑一次 `npm test`；施工记录里有「和这一页不一样的地方」一栏。
+
+**做完是什么样**
+
+- `lib/undo/` 里没有 `content`、`gate` 这两个词，没有叫 `view` 的字段，没有「看法」「修改锁」（细的见测试第 13 条）。它多出三个不带意思的口：写之前叫一声、撤销重做之前叫一声、落定时让上层在那一条历史上记一句。
+- 问锁、「哪些地方算看法」的表、换不换戳，都在 asset 那一层。锁着时：看法能写、能落定、能撤销重做；内容不能写，动过内容的那一条历史不能撤销重做。一步只动了看法 = 不换戳。
+- asset 那一层四个组件（专放看法的那一份 JSON 没有了）；名字里没有「几何」；不再管哪种类型许带表、许带内容。
+- 收通知的人（引用关系表）抛了：树和历史照样对得上，错有地方交。
+
+### 1. 核心（`lib/undo/core.ts`）
+
+**拿掉**
+
+- 组件的合同：`seal()` 交 `{ rec } | null`；`changes()` 交 `object | null`。都没有 `content`。
+- `Entry.content`、`Changes.content`；`Workpiece.gate`；`beforeWrite` 的 `content` 参数；撤销重做里问门的那一行。
+- `RefusedError` 留在核心（`Gestures` 重新打开时认它）：意思改成「口不让，什么都没动」。
+
+**加三个口**【统筹】（核心不看递进来、交回去的东西，只管什么时候叫、它抛了怎么办）
+
+```ts
+/** 写之前的口。每个组件每一次写，通行证查过之后、任何东西动之前叫一次。
+ *  component = 组件的名字；key = 组件里的哪一个名字（表名、blob 的名字；一条指令对着好几个名字、或者组件不按名字分 = null）；
+ *  detail = 组件自己定的「这一下写的是哪儿」，核心不看；what = 给人看的一句。
+ *  它抛 = 这一下不写，什么都没动，它抛的原样抛出去（要说「不让」就抛 RefusedError）。没装 = 不问。 */
+writeHook: ((component: string, key: string | null, detail: unknown, what: string) => void) | null;
+/** 撤销、重做之前的口。对调任何组件之前叫，交方向和那一条。它抛 = 不撤不做，游标没动，它抛的原样抛出去。
+ *  Gestures 里自己叫的撤销重做也经过它。没装 = 不问。 */
+turnHook: ((dir: "undo" | "redo", entry: Entry) => void) | null;
+/** 落定时补写的口（原来就有）：现在它交回的东西原样记在这一条历史上。 */
+beforeSeal: ((pass: WritePass, changes: Changes) => unknown) | null;
+interface Entry { readonly id: number; readonly meta: unknown; /** beforeSeal 交回的；没装 = undefined。核心不看。 */ readonly note: unknown }
+```
+
+- `Workpiece.beforeWrite(c, pass, key, detail, what)`：查挂没挂、通行证，然后叫 `writeHook`。
+- `beforeSeal` 这一步没变时不叫（照旧），那时也没有历史条目。
+
+### 2. 组件（`lib/undo/`）和画的包装
+
+每个组件把「这一下写的是哪儿」交给 `beforeWrite`，自己不再分看法和内容。
+
+| 组件 | 拿掉 | `key` | `detail` |
+|---|---|---|---|
+| 稠密数组 `arrays.ts` | `ColumnSpec.view`；`TableChanges.content`、`ArraysChanges.content` | 表名 | 对着一列的写（`set`、`setHas`、`touch`、`addColumn`、`removeColumn`）= 列名；别的（加表、删表、加行、删行）= `null` |
+| JSON `json.ts` | 构造的 `view` 选项；`JsonChanges.content` | `null` | `{ at, by, ids, sub }`（见下） |
+| blob `blobs.ts` | `BlobsChanges.content`；`BlobHost.beforeWrite` 的 `content` | blob 的名字 | `set` 整个换 = `null`；里面的写 = 那个 blob 说的「哪一块」（字符串） |
+| 能按范围改的字节 `ranged-bytes.ts` | `content: true` | — | 它写的那一块叫 `"bytes"` |
+
+- **JSON 的 detail**：`interface JsonWriteSite { readonly at: JsonPath; readonly by: string | undefined; readonly ids: readonly JsonId[]; readonly sub: JsonPath }`，从 `index.ts` 导出。`at` 从大字典起（空 = `ids` 就是名字；不空 = 第一步是名字），是查过样子的那一份；`insert` 的 `ids` 给空数组（那一步是「这张清单里的某一项」，身份用不上）。一条指令叫一次、造一个对象。叫的时刻夹在「通行证」和「动手」之间；它和查参数谁先谁后，照不弄红现有测试的那个先后排，写进施工记录。
+- **blob 里面的合同**（`BlobInside`、`BlobHost`）：`host.beforeWrite(pass, area: string, what)`；`inside.changes()` 交 `({ readonly areas: readonly string[] } & object) | null`——变了的是哪几块，不许空，可以多报、不许漏；`inside.seal()` 交 `{ rec } | null`。`BlobChange.inside` 的类型跟着改。
+- **画的包装**（`src/paint-blob/painting.ts`）【统筹】：两块，`"selection"` 和 `"picture"`。只动选区的令牌写之前报 `"selection"`，别的报 `"picture"`。`changes()`：只有选区动了 = `["selection"]`；别的 = `["picture", "selection"]`（分不清选区动没动，多报）。它对外的 `begin(pass, label, { view })` 不改名（它不在 `lib/undo/` 里）。
+- 测试夹具里的小 blob、合同测试里的假组件跟着改。
+
+### 3. asset 那一层：那张表、问锁、戳（`lib/asset-workpiece/`）
+
+**那张表**【统筹】：构造时多收一个 `views`，按类型分，冻住之后从 `AssetWorkpiece.views` 读得到。asset 那一层不懂里面的意思，只拿它分「这一下写的是不是看法」。
+
+```ts
+export interface ViewSpec {
+  /** 表里的列："<种类>.<列名>"。 */
+  readonly columns?: readonly string[];
+  /** JSON 里的地方：从这样东西的 JSON 的根起的一条路。一步 = 字典的键，或者 { by } = 对着 by 的清单里的每一项。至少一步；第一步不许是头三个保留的键。 */
+  readonly paths?: readonly (readonly (string | { readonly by: string })[])[];
+  /** 它带的 blob 里面的哪几块。 */
+  readonly areas?: readonly string[];
+}
+interface AssetWorkpieceOptions { /* …… */ readonly views?: Readonly<Record<string /* 类型 */, ViewSpec>> }
+```
+
+- 类型没登记、样子不对 = 构造时抛。没给 = 什么都不算看法。
+- **一下写算不算看法**（没写在表里的一律是内容）：
+  - 表：这样东西的类型的 `columns` 里有「种类.列名」= 看法。`detail` 是 `null`（加表、删表、行的增删）= 内容。
+  - JSON：一下写落在一条完整的地址 L 上——`at` 去掉第一步（名字）++ [那个目标] ++ `sub`；目标那一步：给了 `by` = 那张清单里的一项，没给 = 键。有一条看法的路 P 是 L 的前缀（逐步对上：键对键相等；`{ by }` 对「`by` 相同的清单项」）= 看法。L 比 P 短（把看法连同别的一起换掉）= 内容。一条指令好几个目标：全部是看法才算看法。`at` 是空的（整份放、整份删、换戳）= 内容。
+  - blob：`detail` 是 `null`（整个换）= 内容；是字符串 = 在 `areas` 里才算看法。
+  - 表的说明那一份 JSON：一律内容。这样东西不在（这条指令正在加它）= 内容。
+- **问锁**：`AssetWorkpiece.gate` 留着（意思不变：交回原因 = 不让），存在 asset 这一层，不再递给核心。
+  - 写之前：装在核心的 `writeHook` 上。没装锁 = 进门就走，什么都不算。装了：**先问锁，锁说让 = 走，不分看法内容**（平常没锁着的时候每一下写只多这一问）；锁说不让，再看这一下是不是看法——是 = 放行，不是 = 抛 `RefusedError`。所以锁的函数只是问话：看法的写也会问到它，它不许有别的动作（写进 `gate` 的注释）。
+  - 撤销重做之前：装在 `turnHook` 上。同样先问锁；锁不让、而且那一条的 `note` 说动过内容（或者没有 `note`）= 抛 `RefusedError`。
+- **戳和 note**：`beforeSeal` 里把这一步的变动按东西分一遍「动没动内容」——
+  - JSON：这样东西「写过哪几处」（`JsonTouched`：`children` 是 `null` = `at` 这一处；不是 = `at` ++ [每个 id] ++ `sub`）里有一处不算看法 = 动了内容。判法和写之前是同一个函数。
+  - 表：加表、删表、行的增删 = 内容；`columns`、`columnsAdded`、`columnsRemoved` 里有一列不算看法 = 内容。
+  - blob：换了人 = 内容；里面变了的 `areas` 里有一块不算看法 = 内容。表的说明 = 内容。
+  - 动了内容、落定之后还在的东西换戳（照旧一步一对、两条指令）；**只动了看法的不换**。
+  - **写之前和落定时，对同一下写要判得一样。** `json.ts` 报「写过哪几处」的样子（尤其是清单的插和删）和上面写的对不上时，以两头一致为准，写进「和这一页不一样的地方」。
+  - 交回 `true` / `false`（这一步有没有任何东西动了内容；删掉一样东西也算）当 `note`。
+- **拿掉**：`STORES.view`、`setView`、`view()`、`viewKeys()`、`load.view`。看法住在表的列里、JSON 的路上。
+- **抄**（`copy`）：全抄，看法的列也抄。
+- **类型**：`types` 改成名字的清单（`readonly string[]`）；`TypeInfo` 没有了；「这种类型不许带表 / 带内容 / 带说明」的检查全拿掉（写的口和 `load` 里的都拿）。
+
+### 4. 名字：「几何」改成「表」（`lib/asset-workpiece/`，文件库和测试跟上）
+
+| 原来 | 现在 |
+|---|---|
+| `addGeometry`、`removeGeometry`、`load.geometry` | `addTable`、`removeTable`、`load.table` |
+| `geometryNotes()`、`setGeometryNote`、`load.geometryNotes` | `tableNotes()`、`setTableNote`、`load.tableNotes` |
+| `STORES.geometry`（`"geometry"`） | `STORES.tables`（`"tables"`） |
+| `STORES.geometryNotes`（`"geometry-notes"`） | `STORES.tableNotes`（`"table-notes"`） |
+
+- 守卫：`lib/asset-workpiece/` 的禁词加 `geometry`、`几何`。
+- **文件库里包里的东西不改**（契约号还是 7）：`geometry.safetensors` 这个文件名、规矩的名字 `"geometry-index"`、`TYPES` 那八行都不动，第十刀再动。文件库这一刀只做三件：跟上改了的名字；钉的时候「这种类型在契约号 7 里不许带表」的东西带了表 = `CannotWriteError`、什么都没钉（和已有的「不许带内容却有 blob」并排）；看法的列照旧不写进文件——以前靠列上的标记，现在靠 `aw.views` 认。
+
+### 5. 通知这条缝：收的人抛的错往哪儿交（`lib/undo/json.ts`、`lib/asset-workpiece/`；第 77 条 Y3）
+
+现在的毛病：`onWrite` 抛了，JSON 组件做完再抛；核心收到 `swap` / `rewindTo` / `seal` 抛就当它没做成，树和历史对不上。
+
+【统筹】定成一句：**收的人出的错，是收的人自己的账坏了，不是这一下写坏了。**
+
+- **JSON 组件**：`onWrite` 抛了 = 接住，这一下照样做完、整条照样做完、后面的照样叫它。**七条路都不因为它抛**（`put`、`insert`、`delete`、`load`、`rewindTo`、`seal`、`swap`）——它们成不成只看树。第一个错记在组件上：`get fault(): { readonly error: unknown } | null`（没抛过 = `null`），`clearFault()` 清掉。
+- **asset 那一层**（引用关系表的主人）：`assets.fault` 不是 `null` = 引用关系表的账坏了。坏着的时候：
+  - 读引用关系（`refs.from`、`refs.to`、不给 `within` 的 `repoint`）= 抛 `RefsBrokenError`（`cause` = 那个错）。不交可能错的数。
+  - 落定之前的门（现在不管有没有规矩都装）先查它：坏着 = 抛 `RefsBrokenError`，这一步照旧开着。
+  - `AssetWorkpiece.rebuildRefs(): unknown`：照现在的树从头数一遍，数成了 = 账好了、清掉那个错，交回那个错（本来没坏 = `undefined`）。一步开着也能叫。`RefGraph` 为它加一个清空的口。
+  - 撤销、重做、取消、回到记号的路上坏了：那一下照样做成，树和历史一致；错在下一次读引用、下一次落定时冒出来。
+- 第七刀的测试里钉着「它抛 = 整条做完、最后抛第一个」的那几条，照这一节改。
+- asset 那一层的这几行，公开的面上触发不了（得引用关系表自己有毛病才抛）：这一半**没有测试、只靠读**，写进施工记录。
+
+### 6. 测试（只用公开的面；这些是去攻的，写成几条你定）
+
+**核心和组件**
+
+1. 写之前的口每一种写都叫到，`key`、`detail` 对：表的九种写、JSON 的三种动作（`at` 空、不空、带 `by`、带 `sub`）、blob 整个换和里面的写。它抛 = 值、账、记号都没动，这一步接着能写别的。
+2. 撤销重做之前的口：它抛 = 游标没动、没有组件对调过；`Gestures` 重新打开时它抛 `RefusedError` = 和原来门不让时一样。
+3. `Entry.note` = `beforeSeal` 交回的那个；没装 = `undefined`；撤销重做之后还是它。
+4. 通知这条缝：`onWrite` 在七条路上各抛一次（撤销、重做、落定时倒回没变的名字、回到记号都要有）——那一次操作不抛、树是做完的样子、`fault` 是第一个错、撤销重做的游标动了、同一步里别的组件也对调了；之后的写照样叫它；`clearFault()` 之后是 `null`。
+
+**asset 那一层**（夹具里登记一种类型，带一列看法的列、一条看法的路、画的 `"selection"`）
+
+5. 锁着：看法的列能 `set` / `touch` / 加这一列 / 删这一列；看法的路能放、插、删；画的选区能写。都能落定，戳一个字没变，文件库不脏；能撤销重做。
+6. 锁着，内容的每一种写都被拒（`RefusedError`，什么都没动）：不是看法的列、行的增删、加表删表、不是看法的路、写在看法那条路上面的（连同别的一起换掉）、一条指令里混着看法和内容的目标、整个换 blob、画面、表的说明、`add`、`remove`、`copy`、`repoint`。
+7. 戳：只动看法 = 不换；看法和内容都动 = 换；只动看法的那一条历史锁着能撤销，动过内容的不能。
+8. 同名的列、同样的路，在没把它登记成看法的类型上算内容。
+9. `copy` 之后看法的列也在、值一样。
+10. 任何登记过的类型都能加表、放 blob、写说明。文件库钉的时候：契约号 7 里不许带表的类型带了表 = `CannotWriteError`；看法的列不在写出来的文件里；只动看法 = 不脏。
+11. `rebuildRefs()` 没坏时交回 `undefined`，引用关系逐样没变。
+12. 随机走（`asset-workpiece-walk`）：`setView` 那几种换成写看法的列、看法的路；加随机上锁、解锁——锁着时内容的命令被拒而且样子没变，看法的命令照做；每隔几步 `rebuildRefs()` 一次、前后的引用关系一样。
+13. 守卫：`lib/undo/` 的禁词加 `content`、`gate`（整词、小写，注释也算；`commitGate` 不算）、`view` 当字段用的写法（`view:`、`view?:`、`.view`；`preview`、`TouchView`、`OldView`、`isView`、报错里说的「this view」不算）、`看法`、`修改锁`；`lib/asset-workpiece/` 加 `geometry`、`几何`；各带一条对照。
+
+### 这一刀不做、记着的
+
+- 「每条规矩查一遍是不是只看动了的」：统筹查了，现在只有一条（文件库的「号指着活着的行」）。它是「这样东西的表有任何变动，就把它所有带号的列从头扫一遍」，只挪位置也扫。不在这一刀改：第十刀这条规矩要搬家、说明要解成原生的值，那时一起改成「只在带号的列变了、或者被指的那种行有增删时才查」。
+- 类型表加「直接用的 asset」那一行、每种类型都有内容文件名、`arrays.safetensors`、看法写进文件、只动了看法还没写进文件的另记一笔：第十刀（契约号 8）。
+- 判断「真没变」从被写过的格子出发（第 78 条 Z3）：第九刀（user 1.458）。
+- 质量检查的第三、四处和 Z4：没排。
+
+### 小段的次序（每段一个提交；到 45 分钟停在哪一段就报哪一段）
+
+1. 通知这条缝（第 5 节；测试第 4、11 条）。
+2. 核心、组件、画的包装、asset 那一层的表和锁和戳（第 1、2、3 节里除了「拿掉」「抄」「类型」的；这几样得一起改才绿。专放看法的那一份 JSON 这一段先留着，它的写一律当看法）；测试第 1、2、3、5、6、7、8 条。
+3. 专放看法的那一份拿掉、抄全抄、类型的限制拿掉（第 3 节剩下的）；测试第 9、10、12 条。
+4. 改名和守卫（第 4 节）；测试第 13 条。
+5. `npm test`；量的两个脚本（`scripts/json-*.mts`）跟着改到能跑，不用重量；施工记录（开工和做完的时刻、每段的提交、几过几红、和这一页不一样的地方、没有测试只靠读的那几行）。
+
+
 ## 施工记录
 
 > 写的人：Claude Opus 5.5（Catsup小弟，大刀），2026-11-22 00:13
