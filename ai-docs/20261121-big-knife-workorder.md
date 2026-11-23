@@ -3427,7 +3427,7 @@ export class AssetSceneSource implements SceneSource {
 
 **和这一页不一样的地方**：
 1. 文件库跟着改的那两处（`rule.ts` 的「这一步哪些东西动过」、`file.ts` 的判脏）放在第 1 段，没等第 2 段：`Rule.check` 和 `onChanges` 的类型一换，这两处就编译不过。第 2 段只剩拿掉出口、守卫和测试。
-2. 出口上还多了两个类型：`JsonTouched`、`TableChanges`（照原样从撤销库转出去）。`AssetChange` 的两栏是这两个类型，用的人要能写出它们的名字。页上「只许加 `AssetChange`、`AssetChanges` 和它们的栏」算不算包括栏的类型，交统筹定。
+2. 出口上还多了两个类型：`JsonTouched`、`TableChanges`（照原样从撤销库转出去）。`AssetChange` 的两栏是这两个类型，用的人要写出它们的名字，又不许从撤销库 import 它们。页上只说出口拿掉哪三个名字，没说加不加这两个。
 3. `tableName` 在这一层里已经没人用，直接删了；`STORES`、`parseTableName` 这一层里还用，只是不出口。
 4. `asset-workpiece.test.ts` 开头那条「名字和表名的小工具」改成从读写的口钉同样的意思：`kinds` / `table` 认坏名字交空，`addTable` 坏种类、坏 GUID 照样抛。「『变了什么』照旧不翻译」那条改成「改说明 = 那样东西的 `notes` 是 true」。
 5. 订阅的人抛了，照旧是底盘的 `ListenerError`；它带的 `changes` 是底盘那一份，不是 `AssetChanges`。
