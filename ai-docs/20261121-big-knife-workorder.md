@@ -2063,39 +2063,42 @@ onWrite?: (name: string, node: Json | null, key: JsonId, before: Json | undefine
 
 - 组件的合同：`seal()` 交 `{ rec } | null`；`changes()` 交 `object | null`。都没有 `content`。
 - `Entry.content`、`Changes.content`；`Workpiece.gate`；`beforeWrite` 的 `content` 参数；撤销重做里问门的那一行。
-- `RefusedError` 留在核心（`Gestures` 重新打开时认它）：意思改成「口不让，什么都没动」。
+- `RefusedError` 留在核心，意思改成：装在下面两个口上的函数用它说「不让」；核心自己不抛它。（留在这一层的理由，不写进注释：手势那一层重新打开时要认它。）
 
-**加三个口**【统筹】（核心不看递进来、交回去的东西，只管什么时候叫、它抛了怎么办）
+**加三个口**【统筹】
+
+> user 1.460：「定义得用那一层只认识的语法写」。这三个口的定义和注释里只许出现核心自己认识的东西——工件、组件、通行证、一步、历史里的一条、原样带着的值。不许出现表、JSON、blob、手势，更不许出现上面几层的意思。统筹第一稿漏了三处（把组件交来的值拆成「名字」和「细节」两格、拿表名和 blob 的名字举例、注释里提了手势），这一版改掉了。
 
 ```ts
-/** 写之前的口。每个组件每一次写，通行证查过之后、任何东西动之前叫一次。
- *  component = 组件的名字；key = 组件里的哪一个名字（表名、blob 的名字；一条指令对着好几个名字、或者组件不按名字分 = null）；
- *  detail = 组件自己定的「这一下写的是哪儿」，核心不看；what = 给人看的一句。
- *  它抛 = 这一下不写，什么都没动，它抛的原样抛出去（要说「不让」就抛 RefusedError）。没装 = 不问。 */
-writeHook: ((component: string, key: string | null, detail: unknown, what: string) => void) | null;
-/** 撤销、重做之前的口。对调任何组件之前叫，交方向和那一条。它抛 = 不撤不做，游标没动，它抛的原样抛出去。
- *  Gestures 里自己叫的撤销重做也经过它。没装 = 不问。 */
+/** 写之前的口。组件每一次写之前叫 beforeWrite；通行证查过之后、任何东西动之前，核心把三样原样交给它：
+ *  组件的名字；组件交来的 where（一个值，样子由组件自己定，核心不看、不留）；what（给人看的一句）。
+ *  它抛 = 这一下不写，什么都没动，它抛的原样抛出去。没装 = 不叫。 */
+writeHook: ((component: string, where: unknown, what: string) => void) | null;
+/** 撤销、重做之前的口。不管谁叫的 undo / redo：对调任何组件之前叫它，交方向和那一条。
+ *  它抛 = 不撤不做，游标没动，没有组件对调过，它抛的原样抛出去。没装 = 不叫。 */
 turnHook: ((dir: "undo" | "redo", entry: Entry) => void) | null;
-/** 落定时补写的口（原来就有）：现在它交回的东西原样记在这一条历史上。 */
+/** 落定时补写的口（原来就有）。多一条：它交回的值原样记在这一步落成的那一条上，核心不看。 */
 beforeSeal: ((pass: WritePass, changes: Changes) => unknown) | null;
-interface Entry { readonly id: number; readonly meta: unknown; /** beforeSeal 交回的；没装 = undefined。核心不看。 */ readonly note: unknown }
+interface Entry { readonly id: number; readonly meta: unknown; /** beforeSeal 交回的；没装 = undefined。 */ readonly note: unknown }
 ```
 
-- `Workpiece.beforeWrite(c, pass, key, detail, what)`：查挂没挂、通行证，然后叫 `writeHook`。
+- `Workpiece.beforeWrite(c, pass, where, what)`：查挂没挂、通行证，然后叫 `writeHook`。
 - `beforeSeal` 这一步没变时不叫（照旧），那时也没有历史条目。
 
 ### 2. 组件（`lib/undo/`）和画的包装
 
-每个组件把「这一下写的是哪儿」交给 `beforeWrite`，自己不再分看法和内容。
+每个组件只说「这一下写在哪儿」，用它自己的词说，交给 `beforeWrite` 当 `where`。三种 `where` 的类型从 `index.ts` 导出。
 
-| 组件 | 拿掉 | `key` | `detail` |
-|---|---|---|---|
-| 稠密数组 `arrays.ts` | `ColumnSpec.view`；`TableChanges.content`、`ArraysChanges.content` | 表名 | 对着一列的写（`set`、`setHas`、`touch`、`addColumn`、`removeColumn`）= 列名；别的（加表、删表、加行、删行）= `null` |
-| JSON `json.ts` | 构造的 `view` 选项；`JsonChanges.content` | `null` | `{ at, by, ids, sub }`（见下） |
-| blob `blobs.ts` | `BlobsChanges.content`；`BlobHost.beforeWrite` 的 `content` | blob 的名字 | `set` 整个换 = `null`；里面的写 = 那个 blob 说的「哪一块」（字符串） |
-| 能按范围改的字节 `ranged-bytes.ts` | `content: true` | — | 它写的那一块叫 `"bytes"` |
+| 组件 | 拿掉 | 它的 `where` |
+|---|---|---|
+| 稠密数组 `arrays.ts` | 列的说明里的 `view`；两种变动报告里的 `content` | `{ table, column }`：哪张表、哪一列。不是对着一列的写（加表、删表、加行、删行）`column` = `null` |
+| JSON `json.ts` | 构造的 `view` 选项；变动报告里的 `content` | `{ at, by, ids, sub }`：这条指令的地址（见下） |
+| blob `blobs.ts` | 变动报告里的 `content`；`BlobHost.beforeWrite` 的 `content` | `{ key, area }`：哪一个、它里面的哪一块。整个换 = `area` 是 `null`；里面的写 = 那个 blob 自己说的一块（字符串） |
+| 能按范围改的字节 `ranged-bytes.ts` | `content: true` | 它写的那一块叫 `"bytes"` |
 
-- **JSON 的 detail**：`interface JsonWriteSite { readonly at: JsonPath; readonly by: string | undefined; readonly ids: readonly JsonId[]; readonly sub: JsonPath }`，从 `index.ts` 导出。`at` 从大字典起（空 = `ids` 就是名字；不空 = 第一步是名字），是查过样子的那一份；`insert` 的 `ids` 给空数组（那一步是「这张清单里的某一项」，身份用不上）。一条指令叫一次、造一个对象。叫的时刻夹在「通行证」和「动手」之间；它和查参数谁先谁后，照不弄红现有测试的那个先后排，写进施工记录。
+- **表**：`interface ArraysWriteSite { readonly table: string; readonly column: string | null }`。对着同一列反复写交同一个对象（列自己带一份），不每次造。
+- **JSON**：`interface JsonWriteSite { readonly at: JsonPath; readonly by: string | undefined; readonly ids: readonly JsonId[]; readonly sub: JsonPath }`。`at` 从大字典起（空 = `ids` 就是名字；不空 = 第一步是名字），是查过样子的那一份；`insert` 的 `ids` 给空数组（那一步是「这张清单里的某一项」，身份用不上）。一条指令叫一次、造一个对象。叫的时刻夹在「通行证」和「动手」之间；它和查参数谁先谁后，照不弄红现有测试的那个先后排，写进施工记录。
+- **blob**：`interface BlobsWriteSite { readonly key: string; readonly area: string | null }`。
 - **blob 里面的合同**（`BlobInside`、`BlobHost`）：`host.beforeWrite(pass, area: string, what)`；`inside.changes()` 交 `({ readonly areas: readonly string[] } & object) | null`——变了的是哪几块，不许空，可以多报、不许漏；`inside.seal()` 交 `{ rec } | null`。`BlobChange.inside` 的类型跟着改。
 - **画的包装**（`src/paint-blob/painting.ts`）【统筹】：两块，`"selection"` 和 `"picture"`。只动选区的令牌写之前报 `"selection"`，别的报 `"picture"`。`changes()`：只有选区动了 = `["selection"]`；别的 = `["picture", "selection"]`（分不清选区动没动，多报）。它对外的 `begin(pass, label, { view })` 不改名（它不在 `lib/undo/` 里）。
 - 测试夹具里的小 blob、合同测试里的假组件跟着改。
@@ -2118,9 +2121,9 @@ interface AssetWorkpieceOptions { /* …… */ readonly views?: Readonly<Record<
 
 - 类型没登记、样子不对 = 构造时抛。没给 = 什么都不算看法。
 - **一下写算不算看法**（没写在表里的一律是内容）：
-  - 表：这样东西的类型的 `columns` 里有「种类.列名」= 看法。`detail` 是 `null`（加表、删表、行的增删）= 内容。
-  - JSON：一下写落在一条完整的地址 L 上——`at` 去掉第一步（名字）++ [那个目标] ++ `sub`；目标那一步：给了 `by` = 那张清单里的一项，没给 = 键。有一条看法的路 P 是 L 的前缀（逐步对上：键对键相等；`{ by }` 对「`by` 相同的清单项」）= 看法。L 比 P 短（把看法连同别的一起换掉）= 内容。一条指令好几个目标：全部是看法才算看法。`at` 是空的（整份放、整份删、换戳）= 内容。
-  - blob：`detail` 是 `null`（整个换）= 内容；是字符串 = 在 `areas` 里才算看法。
+  - 表（`where` 是 `{ table, column }`）：这样东西的类型的 `columns` 里有「种类.列名」= 看法。`column` 是 `null`（加表、删表、行的增删）= 内容。
+  - JSON（`where` 是 `{ at, by, ids, sub }`）：一下写落在一条完整的地址 L 上——`at` 去掉第一步（名字）++ [那个目标] ++ `sub`；目标那一步：给了 `by` = 那张清单里的一项，没给 = 键。有一条看法的路 P 是 L 的前缀（逐步对上：键对键相等；`{ by }` 对「`by` 相同的清单项」）= 看法。L 比 P 短（把看法连同别的一起换掉）= 内容。一条指令好几个目标：全部是看法才算看法。`at` 是空的（整份放、整份删、换戳）= 内容。
+  - blob（`where` 是 `{ key, area }`）：`area` 是 `null`（整个换）= 内容；是字符串 = 在 `areas` 里才算看法。
   - 表的说明那一份 JSON：一律内容。这样东西不在（这条指令正在加它）= 内容。
 - **问锁**：`AssetWorkpiece.gate` 留着（意思不变：交回原因 = 不让），存在 asset 这一层，不再递给核心。
   - 写之前：装在核心的 `writeHook` 上。没装锁 = 进门就走，什么都不算。装了：**先问锁，锁说让 = 走，不分看法内容**（平常没锁着的时候每一下写只多这一问）；锁说不让，再看这一下是不是看法——是 = 放行，不是 = 抛 `RefusedError`。所以锁的函数只是问话：看法的写也会问到它，它不许有别的动作（写进 `gate` 的注释）。
@@ -2167,7 +2170,7 @@ interface AssetWorkpieceOptions { /* …… */ readonly views?: Readonly<Record<
 
 **核心和组件**
 
-1. 写之前的口每一种写都叫到，`key`、`detail` 对：表的九种写、JSON 的三种动作（`at` 空、不空、带 `by`、带 `sub`）、blob 整个换和里面的写。它抛 = 值、账、记号都没动，这一步接着能写别的。
+1. 写之前的口每一种写都叫到，交的组件的名字和 `where` 对：表的九种写、JSON 的三种动作（`at` 空、不空、带 `by`、带 `sub`）、blob 整个换和里面的写。它抛 = 值、账、记号都没动，这一步接着能写别的。
 2. 撤销重做之前的口：它抛 = 游标没动、没有组件对调过；`Gestures` 重新打开时它抛 `RefusedError` = 和原来门不让时一样。
 3. `Entry.note` = `beforeSeal` 交回的那个；没装 = `undefined`；撤销重做之后还是它。
 4. 通知这条缝：`onWrite` 在七条路上各抛一次（撤销、重做、落定时倒回没变的名字、回到记号都要有）——那一次操作不抛、树是做完的样子、`fault` 是第一个错、撤销重做的游标动了、同一步里别的组件也对调了；之后的写照样叫它；`clearFault()` 之后是 `null`。
