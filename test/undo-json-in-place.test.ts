@@ -77,6 +77,20 @@ describe("第七刀第 4、5 条：记录只有变动、账不随写的次数涨
     assert(a > 0 && b < a * 1.5 && b < 2000, `改一项：一万 ${a} / 十万 ${b}`);
     assert(c > 0 && d < c * 1.5 && d < 2000, `删一项：一万 ${c} / 十万 ${d}`);
   });
+  it("一万个键的字典里删一个键：这一条占的额度和键数无关（第 2c 段：账里不带字典全部的键，只带被删的那个和它排第几）；撤销回到原来那一位", () => {
+    const dict = (n: number) => { const o: Record<string, U.Json> = {}; for (let i = 0; i < n; i++) o[`key${i}`] = i; return o; };
+    const one = (n: number) => {
+      const { wp, j } = fresh({ d: dict(n) });
+      const u0 = wp.history.usageBytes(), s = wp.begin(); j.delete(s.pass, ["d"], ["key5"]); s.commit();
+      const used = wp.history.usageBytes() - u0;
+      wp.history.undo(); eq(Object.keys(j.get("d") as object).slice(4, 7).join(","), "key4,key5,key6", "撤销放回原来那一位");
+      wp.history.redo(); eq(hasKey(j.get("d"), "key5"), false); wp.history.undo();
+      return used;
+    };
+    const hasKey = (v: U.Json | undefined, k: string) => !!v && typeof v === "object" && Object.prototype.hasOwnProperty.call(v, k);
+    const a = one(10), b = one(10000);
+    assert(a > 0 && b === a, `十个键 ${a} / 一万个键 ${b}`);
+  });
   it("一步里对同一批目标写一百次 = 写一次的额度；预演一百帧（每帧回到记号再写）落定也一样", () => {
     const ids = ["p1", "p2", "p3"];
     const once = cost(1000, (j, p) => j.put(p, ["k", "parts"], ids, [1, 2, 3], { by: "id", sub: ["at"] }));
