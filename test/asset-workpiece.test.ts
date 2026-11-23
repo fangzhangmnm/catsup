@@ -301,6 +301,19 @@ describe("第七刀第 11 条：引用关系表接当场的订阅", () => {
     x.commit(); same("落定");
     k.aw.history.undo(); same("撤销"); eq(n(3), 2);
     k.aw.history.redo(); same("重做"); eq(n(8), 2);
+  });  it("一步里先改一样东西里面的引用、再把它整份换掉；回到记号、取消、撤销、重做每一下都和从头数的一样（逐下叫才数得对）", () => {
+    const k = seeded(), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
+    const same = (what: string) => { const a = recount(r), b = refsLook(r, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
+    let x = direct(k); x.mark();
+    w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(5)]);
+    w.put(x.pass, gid(1), [], ["mat", "list"], [{ ref: gid(7) }, [{ ref: gid(8) }]]); same("改里面再整份换");
+    x.backTo(1); same("回到记号");
+    w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(5)]); w.put(x.pass, gid(1), [], ["mat"], [{ ref: gid(9), extra: 1 }]); same("第二帧");
+    x.cancel(); same("取消");
+    x = direct(k);
+    w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(5)]); w.put(x.pass, gid(1), [], ["mat"], [{ ref: gid(7) }]); w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(8)]);
+    x.commit(); same("落定");
+    k.aw.history.undo(); same("撤销"); k.aw.history.redo(); same("重做"); k.aw.history.undo(); same("再撤销");
   });
 });
 

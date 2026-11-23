@@ -1,11 +1,12 @@
 // lib/asset-workpiece/refs.ts —— JSON 里的引用：认、数、改指（大刀第四刀第 5 节「依赖图」「repoint」）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；第七刀第 3 节接当场的订阅（edited 2026-11-22 by Claude Opus 5.5）。不 import 任何东西。
 // 引用 = 恰好只有一个键 ref、值是字符串的对象（{ "ref": "<GUID>" }），任何深度；头三个保留的键不算。
-// 依赖图靠 JsonStore 的 onWrite 维护：每一处写，旧值里的引用减、新值里的引用加，所以一次写只随写进、换下来的那几块涨。
-//   容器是那本大字典（null）= 整份数，头三个保留的键不算；容器是这样东西最上面那个字典 = 保留的键不算，别的照数；
-//   容器是别的字典：写之前、写之后有一头是引用 = 整个字典按写之前减、按写之后加；都不是 = 只数这一格。
-//   听的人被叫的时候容器已经是做完的样子：同一个字典在这一次里被写了几格，就把那几格一起倒回去看「写之前」
-//   （先用「有没有 ref 这个键、写的是不是 ref」挡掉绝大多数）。
+// 依赖图靠 JsonStore 的 onWrite 维护：每一下写（当场叫，树正好是这一下刚做完的样子），旧值里的引用减、新值里的引用加，
+//   所以一下写只随写进、换下来的那一块涨。
+//   容器是那本大字典（null）= 整份数，头三个保留的键不算；容器是这样东西最上面那个字典 = 保留的键不算，别的照数；容器是清单 = 照数；
+//   容器是别的字典：写的不是 ref、它现在也没有 ref 这个键 = 只数这一格（绝大多数走这里）；
+//   不然看这个字典写之前（= 现在的样子把这一格换回 before）、写之后各是不是引用：都不是 = 只数这一格；有一头是 = 整个字典按写之前减、按写之后加。
+//   「最上面那个字典」自己记（照 node === null 那一下的 after），不去问 JsonStore。
 
 export const RESERVED: ReadonlySet<string> = new Set(["_type", "_etag", "_timestamp"]);
 type V = unknown;
@@ -28,13 +29,6 @@ function countDoc(v: V, d: Map<string, number>, sign: number): void {
   if (v === null || typeof v !== "object") return;
   for (const k of Object.keys(v)) if (!RESERVED.has(k)) count((v as Record<string, V>)[k], d, sign);
 }
-/** JsonStore 交给 onWrite 的那四条数组（这里不 import 它，只照形状认）。 */
-export interface RefWrites {
-  readonly nodes: readonly unknown[];
-  readonly keys: readonly (string | number)[];
-  readonly befores: readonly unknown[];
-  readonly afters: readonly unknown[];
-}
 export interface RefCount { readonly guid: string; readonly count: number }
 const listOf = (m: Map<string, number> | undefined): readonly RefCount[] =>
   Object.freeze(m ? [...m].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map(([guid, count]) => Object.freeze({ guid, count })) : []);
@@ -45,48 +39,29 @@ export class RefGraph {
   readonly #to = new Map<string, Map<string, number>>();
   /** 每样东西现在的整份（最上面那个字典）：认「容器是不是最上面那个」用。只留现在的，换掉就丢。 */
   readonly #top = new Map<string, object>();
-  /** JsonStore 的 onWrite 接这里：key = 这样东西的名字，w = 这一次里每一处写（照先后）。 */
-  write(key: string, w: RefWrites): void {
-    const d = new Map<string, number>(), n = w.nodes.length;
-    // 第一趟：哪些字典要整个看（这一次里写过 ref，或者现在有 ref 这个键）
-    let special: Set<object> | null = null;
-    for (let i = 0; i < n; i++) {
-      const node = w.nodes[i];
-      if (node !== null && typeof node === "object" && !Array.isArray(node) && (w.keys[i] === "ref" || own(node, "ref"))) (special ??= new Set()).add(node);
-    }
-    let top: object | undefined = this.#top.get(key);
-    const groups = new Map<Record<string, V>, Map<string, V>>();   // 字典 → 这一次里每个写过的键第一次写之前的值
-    for (let i = 0; i < n; i++) {
-      const node = w.nodes[i], b = w.befores[i], a = w.afters[i];
-      if (node === null) { countDoc(b, d, -1); countDoc(a, d, +1); top = a !== null && typeof a === "object" ? a : undefined; continue; }
-      if (Array.isArray(node)) { count(b, d, -1); count(a, d, +1); continue; }
-      const k = String(w.keys[i]);
-      if (node === top) { if (!RESERVED.has(k)) { count(b, d, -1); count(a, d, +1); } continue; }
-      if (special && special.has(node as object)) {
-        let g = groups.get(node as Record<string, V>);
-        if (!g) groups.set(node as Record<string, V>, (g = new Map()));
-        if (!g.has(k)) g.set(k, b);
-        continue;
-      }
-      count(b, d, -1); count(a, d, +1);
-    }
-    for (const [D, first] of groups) this.#dict(D, first, d);
-    if (top === undefined) this.#top.delete(key); else this.#top.set(key, top);
+  /** JsonStore 的 onWrite 接这里：key = 这样东西的名字；容器 node 的 slot 这一格从 before 变成 after。 */
+  write(key: string, node: unknown, slot: string | number, before: unknown, after: unknown): void {
+    const d = new Map<string, number>();
+    if (node === null) {
+      countDoc(before, d, -1); countDoc(after, d, +1);
+      if (after !== null && typeof after === "object") this.#top.set(key, after); else this.#top.delete(key);
+    } else if (Array.isArray(node)) { count(before, d, -1); count(after, d, +1); }
+    else if (node === this.#top.get(key)) { if (!RESERVED.has(String(slot))) { count(before, d, -1); count(after, d, +1); } }
+    else if (slot !== "ref" && !own(node as object, "ref")) { count(before, d, -1); count(after, d, +1); }
+    else this.#dict(node as Record<string, V>, String(slot), before, d);
     for (const [t, c] of d) { this.#bump(this.#from, key, t, c); this.#bump(this.#to, t, key, c); }
   }
-  /** 一个字典这一次里被写了几格：first = 每格第一次写之前的值（undefined = 原来没有）。 */
-  #dict(D: Record<string, V>, first: ReadonlyMap<string, V>, d: Map<string, number>): void {
-    const startKeys: string[] = [];
-    for (const k of Object.keys(D)) if (!first.has(k) || first.get(k) !== undefined) startKeys.push(k);
-    for (const [k, b] of first) if (b !== undefined && !own(D, k)) startKeys.push(k);
-    const startOf = (k: string) => (first.has(k) ? first.get(k) : D[k]);
-    const startRef = startKeys.length === 1 && startKeys[0] === "ref" && typeof startOf("ref") === "string";
-    if (startRef || isRef(D)) {
-      if (startRef) bump(d, startOf("ref") as string, -1); else for (const k of startKeys) count(startOf(k), d, -1);
-      count(D, d, +1);
-      return;
-    }
-    for (const [k, b] of first) { count(b, d, -1); count(own(D, k) ? D[k] : undefined, d, +1); }
+  /** 一个字典的 k 这一格刚从 before 变成现在的样子，而且碰到了 ref：写之前、写之后有一头是引用 = 整个字典重数。 */
+  #dict(D: Record<string, V>, k: string, before: V, d: Map<string, number>): void {
+    const keys = Object.keys(D), had = own(D, k);
+    // 写之前的键：现在的键，去掉 k（原来没有）或者加上 k（原来有、现在没了）
+    const n0 = keys.length - (had ? 1 : 0) + (before !== undefined ? 1 : 0);
+    const startRef = n0 === 1 && (k === "ref" ? typeof before === "string" : own(D, "ref") && typeof D.ref === "string");
+    const nowRef = isRef(D);
+    if (!startRef && !nowRef) { count(before, d, -1); count(had ? D[k] : undefined, d, +1); return; }
+    if (startRef) bump(d, (k === "ref" ? before : D.ref) as string, -1);
+    else { for (const x of keys) if (x !== k) count(D[x], d, -1); count(before, d, -1); }
+    count(D, d, +1);
   }
   #bump(m: Map<string, Map<string, number>>, a: string, b: string, n: number): void {
     let inner = m.get(a);

@@ -56,60 +56,62 @@ describe("第四刀第 3 节：beforeSeal（落定时补写的口）", () => {
   });
 });
 
-describe("第七刀第 2 节：JSON 的 onWrite（当场的订阅；第四刀的 onPut 换成它）", () => {
+describe("第七刀第 2 节：JSON 的 onWrite（当场的订阅，逐下叫；第四刀的 onPut 换成它；第 7 条）", () => {
   const J = (v: unknown) => JSON.stringify(v) ?? "∅";
-  const logOf = (log: string[]) => (name: string, w: U.JsonWrites) => {
-    const parts: string[] = [];
-    for (let i = 0; i < w.nodes.length; i++) parts.push(`${w.nodes[i] === null ? "" : "·"}${w.keys[i]}:${J(w.befores[i])}→${J(w.afters[i])}`);
-    log.push(`${name}{${parts.join(" ")}}`);
+  const logOf = (log: string[]) => (name: string, node: U.Json | null, key: U.JsonId, before: U.Json | undefined, after: U.Json | undefined) => {
+    log.push(`${name}{${node === null ? "" : "·"}${key}:${J(before)}→${J(after)}}`);
   };
-  it("写、回到记号、取消、撤销、重做、load 都叫到，前后的值对；放同一份进去也是真的写，照样叫", () => {
+  it("写、回到记号、取消、撤销、重做、load 每一下都叫；一条指令写 n 个目标 = 叫 n 次；同一处写第二次照样叫；原始值换成同一个值不叫；放同一份对象 = 抄进去，照样叫", () => {
     const wp = new U.Workpiece(), log: string[] = [];
     const j = new U.JsonStore(wp, "j", { onWrite: logOf(log) });
     j.load("a", 1); eq(log.splice(0).join(" "), "a{a:∅→1}", "load");
     let s = wp.begin();
-    j.put(s.pass, [], ["a"], [2]); j.put(s.pass, [], ["b"], [{ x: 1 }]); eq(log.splice(0).join(" "), 'a{a:1→2} b{b:∅→{"x":1}}', "写：一条指令一次");
+    j.put(s.pass, [], ["a", "c"], [2, 7]); j.put(s.pass, [], ["b"], [{ x: 1 }]); eq(log.splice(0).join(" "), 'a{a:1→2} c{c:∅→7} b{b:∅→{"x":1}}', "写：一个目标一次");
+    j.put(s.pass, [], ["a"], [2]); eq(log.splice(0).join(" "), "", "原始值换成同一个值：不叫");
     const same = j.get("b")!; j.put(s.pass, [], ["b"], [same]); eq(log.splice(0).join(" "), 'b{b:{"x":1}→{"x":1}}', "放同一份 = 抄进去、换了对象，照样叫");
-    s.mark(); j.put(s.pass, [], ["a"], [3]); j.put(s.pass, [], ["a"], [4]); eq(log.splice(0).join(" "), "a{a:2→3} a{a:3→4}", "同一格在一本账里写第二次也叫");
-    s.rewindTo(1); eq(log.splice(0).join(" "), "a{a:4→2}", "回到记号：叫一次（账只记了第一次，倒回去一下就到）");
-    s.cancel(); eq(log.splice(0).join(" "), 'b{b:{"x":1}→∅} a{a:2→1}', "取消");
+    s.mark(); j.put(s.pass, [], ["a"], [3]); j.put(s.pass, [], ["a"], [4]); eq(log.splice(0).join(" "), "a{a:2→3} a{a:3→4}", "同一格在一段里写第二次也叫");
+    s.rewindTo(1); eq(log.splice(0).join(" "), "a{a:4→2}", "回到记号：放回一格叫一次（账只记了第一次，倒回去一下就到）");
+    s.cancel(); eq(log.splice(0).join(" "), 'b{b:{"x":1}→∅} c{c:7→∅} a{a:2→1}', "取消：每放回一格一次");
     s = wp.begin(); j.put(s.pass, [], ["a"], [5]); s.commit(); log.length = 0;
     wp.history.undo(); eq(log.splice(0).join(" "), "a{a:5→1}", "撤销");
     wp.history.redo(); eq(log.splice(0).join(" "), "a{a:1→5}", "重做");
   });
-  it("三种动作各自交的四条数组；做完才叫（听的人照地址读到的是做完的样子）；容器是真的对象", () => {
+  it("三种动作各一个例子：交的五样对得上；叫的那一刻照地址读到的是这一下刚做完的样子（后面的目标还没写）；容器是真的对象", () => {
     const wp = new U.Workpiece(), log: string[] = [], seen: string[] = [];
     let j!: U.JsonStore;
-    j = new U.JsonStore(wp, "j", { onWrite: (name, w) => { logOf(log)(name, w); seen.push(J(j.find(["d"]))); for (const n of w.nodes) if (n !== null) assert(n === j.find(["d"]) || n === j.find(["d", "L"]) || (j.find(["d", "L"]) as U.Json[]).includes(n), "容器是组件里那个真的对象"); } });
+    j = new U.JsonStore(wp, "j", { onWrite: (name, node, key, before, after) => {
+      logOf(log)(name, node, key, before, after); seen.push(J(j.find(["d"])));
+      if (node !== null) assert(node === j.find(["d"]) || node === j.find(["d", "L"]) || (j.find(["d", "L"]) as U.Json[]).includes(node), "容器是组件里那个真的对象");
+    } });
     j.load("d", { p: 1, q: 2, L: [{ id: "a", v: 1 }, { id: "b", v: 2 }] }); log.length = 0; seen.length = 0;
     const s = wp.begin();
     j.put(s.pass, ["d"], ["p", "q"], [10, 20]);
-    eq(log.splice(0).join(" "), "d{·p:1→10 ·q:2→20}", "放：一个字典里两格，一次叫");
-    eq(seen.splice(0)[0], '{"p":10,"q":20,"L":[{"id":"a","v":1},{"id":"b","v":2}]}', "叫的时候两格都写完了");
+    eq(log.splice(0).join(" "), "d{·p:1→10} d{·q:2→20}", "放：一个字典里两格，叫两次");
+    eq(seen.splice(0).join(" | "), '{"p":10,"q":2,"L":[{"id":"a","v":1},{"id":"b","v":2}]} | {"p":10,"q":20,"L":[{"id":"a","v":1},{"id":"b","v":2}]}', "第一下叫的时候第二格还没写");
     j.insert(s.pass, ["d", "L"], [{ id: "c", v: 3 }, { id: "e", v: 4 }], { by: "id", before: "b" });
-    eq(log.splice(0).join(" "), 'd{·c:∅→{"id":"c","v":3} ·e:∅→{"id":"e","v":4}}', "插：keys 是身份，afters 是那一项");
+    eq(log.splice(0).join(" "), 'd{·c:∅→{"id":"c","v":3}} d{·e:∅→{"id":"e","v":4}}', "插：一项一次，key 是身份、after 是那一项");
+    eq(seen.splice(0)[0], '{"p":10,"q":20,"L":[{"id":"a","v":1},{"id":"c","v":3},{"id":"e","v":4},{"id":"b","v":2}]}', "插是一下：叫的时候几项都插好了");
     j.delete(s.pass, ["d", "L"], ["a", "e"], { by: "id" });
-    eq(log.splice(0).join(" "), 'd{·a:{"id":"a","v":1}→∅ ·e:{"id":"e","v":4}→∅}', "删：befores 是那一项");
+    eq(log.splice(0).join(" "), 'd{·a:{"id":"a","v":1}→∅} d{·e:{"id":"e","v":4}→∅}', "删：一项一次，before 是那一项");
     j.put(s.pass, ["d", "L"], ["b"], [5], { by: "id", sub: ["v"] });
     eq(log.splice(0).join(" "), "d{·v:2→5}", "放进一项的里面：容器是那一项（字典）");
     s.commit(); log.length = 0;
     wp.history.undo();
-    eq(log.length, 1, "撤销叫一次"); eq(J(j.find(["d"])), '{"p":1,"q":2,"L":[{"id":"a","v":1},{"id":"b","v":2}]}', "撤回去了");
+    eq(log.join(" "), 'd{·v:5→2} d{·a:∅→{"id":"a","v":1}} d{·e:∅→{"id":"e","v":4}} d{·c:{"id":"c","v":3}→∅} d{·e:{"id":"e","v":4}→∅} d{·q:20→2} d{·p:10→1}', "撤销：倒着每放回一格一次（插回 = 一项一次）"); eq(J(j.find(["d"])), '{"p":1,"q":2,"L":[{"id":"a","v":1},{"id":"b","v":2}]}', "撤回去了");
   });
-  it("倒着放的路上要往刚报成「之后」的那一块里面写：先把攒着的叫掉（听的人看到的「之后」不会又变）", () => {
-    const wp = new U.Workpiece(), batches: { after: string; at: string }[][] = [];
-    const j = new U.JsonStore(wp, "j", { onWrite: (_n, w) => { batches.push(w.nodes.map((_, i) => ({ after: J(w.afters[i]), at: J(w.afters[i]) }))); } });
+  it("一步里先改一块的里面、再把这一块整份换掉：撤销时先放回那一块（这时里面还是改过的样子），再放回里面那一格——每一下的 before / after 都是那一刻的", () => {
+    const wp = new U.Workpiece(), log: string[] = [];
+    const j = new U.JsonStore(wp, "j", { onWrite: logOf(log) });
     j.load("k", { b: { c: 1 } });
     const s = wp.begin();
     j.put(s.pass, ["k", "b"], ["c"], [2]);   // 先改旧的那一块里面
     j.put(s.pass, [], ["k"], [{ z: 0 }]);    // 再整块换掉
-    s.commit(); batches.length = 0;
+    s.commit(); log.length = 0;
     wp.history.undo();
-    eq(batches.length, 2, "分成两次叫");
-    eq(batches[0][0].after, '{"b":{"c":2}}', "第一次：旧的那一块放回去，叫的时候里面还是那一步写的 2");
+    eq(log.join(" "), 'k{k:{"z":0}→{"b":{"c":2}}} k{·c:2→1}', "两下，各是那一刻的样子");
     eq(J(j.get("k")), '{"b":{"c":1}}', "最后撤干净了");
   });
-  it("它里面写这个 JsonStore = 抛；它抛 = 那一下做完了、别的名字照样叫、最后抛第一个；不是函数 = 构造时抛", () => {
+  it("它里面写这个 JsonStore = 抛；它抛 = 这一下做完了、这条指令照样做完叫完、最后抛第一个；不是函数 = 构造时抛", () => {
     const wp = new U.Workpiece();
     let pass: U.WritePass | null = null;
     const j: U.JsonStore = new U.JsonStore(wp, "j", { onWrite: (k) => { if (k === "a" && pass) j.put(pass, [], ["z"], [1]); } });
@@ -132,7 +134,7 @@ describe("第七刀第 2 节：JSON 的 onWrite（当场的订阅；第四刀的
     const count = (v: U.Json | undefined): number => (v === "x" ? 1 : Array.isArray(v) ? v.reduce((n: number, e) => n + count(e), 0) : v && typeof v === "object" ? Object.values(v).reduce((n: number, e) => n + count(e as U.Json), 0) : 0);
     const wp = new U.Workpiece({ quotaBytes: 4000 });
     let idx = 0;
-    const j = new U.JsonStore(wp, "j", { onWrite: (_k, w) => { for (let i = 0; i < w.nodes.length; i++) idx += count(w.afters[i]) - count(w.befores[i]); } });
+    const j = new U.JsonStore(wp, "j", { onWrite: (_k, _node, _key, before, after) => { idx += count(after) - count(before); } });
     const vals = (): U.Json => { const q = rnd(); return q < 0.3 ? "x" : q < 0.5 ? ["x", rnd() < 0.5 ? "x" : 1] : q < 0.7 ? { a: "x", b: { c: rnd() < 0.5 ? "x" : null } } : Math.floor(rnd() * 5); };
     j.load("k0", vals());
     const keys = ["k0", "k1", "k2", "k3"];
