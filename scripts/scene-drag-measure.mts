@@ -18,8 +18,8 @@
 // 用法：node [--expose-gc] scripts/scene-drag-measure.mts [甲的帧数=60] [乙的帧数=60]；RULES=0 = 不装规矩（看①里规矩占多少）
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
-import { PART_SLOT, PartGraph, partRules, registerPartCommands } from "../lib/expansion/index.ts";
-import { DependencyGraph, RefDiffer } from "../lib/dependency/index.ts";
+import { PartGraph, partRules, registerPartCommands } from "../lib/expansion/index.ts";
+import { DependencyGraph } from "../lib/dependency/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { SourceMirror } from "../src/workpiece-view/mirror.ts";
@@ -48,7 +48,7 @@ function cube(um: number): [string, number, U.ColumnInit[]][] {
 interface Frame { write: number; differ: number; dep: number; parts: number; display: number; pull: number }
 const now = () => performance.now();
 /** 乙那个场景的东西（不接线）：部件图在这之前建好交给规矩。 */
-function build(n: number, parts?: PartGraph) {
+function build(n: number, parts?: () => PartGraph) {
   let e = 0;
   const t = new U.CommandTable<AssetWriter>();
   registerPartCommands(t);
@@ -65,17 +65,16 @@ function build(n: number, parts?: PartGraph) {
   return aw;
 }
 function scene(n: number) {
-  // 接线的先后（施工单第十三刀（改）第 4 节）：比对的人 → 两张表 → 规矩（建工件时）→ 接上 → 显示；中间按先后插只记时间的听的人。
+  // 接线的先后（第十四刀）：建工件（规矩拿交回部件图的函数）→ 装 → 两张表直接听工件 → 显示；中间按先后插只记时间的听的人。
+  // ② 这一栏第十四刀起没有了（比对的人退役）：T.b 记在工件发布那一下，② = 0；③ = 依赖图照 refs 加减。
   const T = { a: 0, b: 0, b2: 0, c: 0, d: 0, f: 0 };
-  const differ = new RefDiffer({ keyed: [PART_SLOT] });
-  differ.onDiff(() => { T.b = now(); });                 // 比对的人比完、开始告诉听的人
-  new DependencyGraph(differ);
-  differ.onDiff(() => { T.b2 = now(); });                // 依赖图补完
-  const pg = new PartGraph(differ);
+  let pg!: PartGraph;
+  const aw = build(n, () => pg);
+  aw.onChanges(() => { T.a = now(); T.b = T.a; });       // 工件发布（登记在两张表前面）
+  new DependencyGraph(aw);
+  aw.onChanges(() => { T.b2 = now(); });                 // 依赖图补完
+  pg = new PartGraph(aw);
   pg.onSettled(() => { T.c = now(); });                  // 部件图补完、开始叫它的听的人
-  const aw = build(n, pg);
-  aw.onChanges(() => { T.a = now(); });                  // 工件发布（登记在比对的人前面）
-  differ.attach(aw);
   aw.onChanges(() => { T.f = now(); });                  // 发布之后那一下全完
   const src = new AssetSceneSource(aw, pg, gid(1));
   pg.onSettled(() => { T.d = now(); });                  // 显示听完
@@ -142,13 +141,12 @@ console.log(`node ${process.version}；形状 ${K} 种；甲 ${FRAMES_A} 帧、�
   if (!gc) console.log("旧记录：没用 node --expose-gc 跑，跳过");
   else {
     const heap = () => { gc(); gc(); return process.memoryUsage().heapUsed; };
-    const N = 100000, aw = build(N), differ = new RefDiffer({ keyed: [PART_SLOT] });
-    const h0 = heap(); differ.attach(aw);
-    const h1 = heap(); const dep = new DependencyGraph(differ);
-    const h2 = heap(); const pg = new PartGraph(differ);
+    const N = 100000, aw = build(N);
+    const h0 = heap(), h1 = h0; const dep = new DependencyGraph(aw);
+    const h2 = heap(); const pg = new PartGraph(aw);
     const h3 = heap();
     const mb = (x: number) => `${(x / 1048576).toFixed(1)} MB（${Math.round(x / N)} 字节 / 部件）`;
-    console.log(`旧记录（乙 ${N} 个部件，heapUsed 差，gc 两次后量）：比对的人 ${mb(h1 - h0)}；依赖图 ${mb(h2 - h1)}；部件图 ${mb(h3 - h2)}`);
+    console.log(`旧记录（乙 ${N} 个部件，heapUsed 差，gc 两次后量）：比对的人 ${mb(h1 - h0)}（第十四刀起没有了）；依赖图 ${mb(h2 - h1)}；部件图 ${mb(h3 - h2)}`);
     void dep; void pg; void aw;
   }
 }

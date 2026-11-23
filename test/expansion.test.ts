@@ -306,6 +306,8 @@ describe("第十刀测试第 7 条：守卫——lib/expansion 往外只 import 
         if (spec.startsWith("./")) continue;
         // 大刀第十三刀（改）：lib/expansion → lib/dependency 是线里对线里（部件图听比对的人、分摆和提到读依赖图），也只许 import type 它的出口
         if ((spec === "../asset-workpiece/index.ts" || spec === "../undo/index.ts" || spec === "../dependency/index.ts") && typeOnly) continue;
+        // 大刀第十四刀第 2.5 节：lib/expansion 可以运行时 import lib/dependency/derived.ts 这一个文件（两张图坏了之后同一句话）
+        if (spec === "../dependency/derived.ts") continue;
         bad.push(`lib/expansion/${f}: ${m[0].trim()}`);
       }
       for (const m of src.matchAll(/import\(\s*["']([^"']+)["']/g)) bad.push(`lib/expansion/${f}: dynamic import ${m[1]}`);

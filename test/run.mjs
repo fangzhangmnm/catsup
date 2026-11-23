@@ -317,7 +317,6 @@ import "./workpiece.test.ts";    // 刀一之二（工件收干净，连同 embe
 import "./workpiece-knife2.test.ts";   // 第二刀（上报和听、部件、依赖图）：施工单 ai-docs/20261120-knife2-workorder.md 第八节（2026-11-20 Opus）
 import "./expansion.test.ts";   // 第四刀第三段（走法 lib/expansion）：施工单 ai-docs/20261120-knife4-run-through-workorder.md 第七节第 3、5–11、15 条（2026-11-20 Opus）
 import "./place-index.test.ts";   // 大刀第十刀：谁摆着谁（PlaceIndex）、部件的规矩和命令（2026-11-23 Opus）
-import "./ref-differ.test.ts";   // 大刀第十三刀（改）：比对的人（2026-11-23 Opus）
 import "./dep-part-graph.test.ts";   // 大刀第十三刀（改）：依赖图、部件图、分摆和提到（2026-11-23 Opus）
 import "./undo-json-diff.test.ts";   // 大刀第十四刀：底层的「从什么变成什么」、unpublished（2026-11-23 Opus）
 import "./asset-ref-changes.test.ts";   // 大刀第十四刀：工件交的引用的差对笨办法（2026-11-23 Opus）

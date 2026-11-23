@@ -19,11 +19,11 @@ const item = (p: number, of: number, override?: Doc): Doc => ({ guid: P(p), of: 
 /** 一份装好规矩和部件命令的工件；部件图和规矩共用一张。装完 ready() = 比对的人接上。 */
 function kit() {
   const gs = graphs();
-  const k = fresh({ rules: partRules(gs.parts) });
+  const k = fresh({ rules: partRules(() => gs.parts) });
   registerPartCommands(k.aw.gestures.table);
   const L = (n: number, d: Doc) => k.aw.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
-  const ready = () => gs.differ.attach(k.aw);
-  return { ...k, ix: gs.parts.settled, L, ready };
+  const ready = () => gs.attach(k.aw);
+  return { ...k, get ix() { return gs.parts.settled; }, L, ready };
 }
 /** 命令那一组用的样本：
  *  1 摆 2、3、2（P2 盖了 transform 和 display）；2 摆 3、带两个引用（3 在这一组里、4 在外面）；3 引用 2；4 没有 parts 这个键；

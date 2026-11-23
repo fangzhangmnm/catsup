@@ -1,14 +1,14 @@
-// lib/dependency/graph.ts —— 依赖图：谁直接指着谁、各几次（大刀第十三刀（改）第 2 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
+// lib/dependency/graph.ts —— 依赖图：谁直接指着谁、各几次（大刀第十三刀（改）第 2 节；大刀第十四刀第 2.1 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 2 段；读法和按次数记从第 1 段的 lib/expansion/graph.ts 搬来重排）。
-// 它认识：一样东西、指着、次数。它只听比对的人交来的差，自己不留任何旧值、不读工件。
-// 两个时刻：settled = 上一次发布时的样子；now() = settled 叠上比对的人现比的 pending()。读法只经这两个口拿得到（堵「悄悄问错时刻」）。
-// 存：正着、反着两张按次数的表，一对东西一个数。次数减到零以下 = 抛「依赖图自己的错」。
-// 比对的人坏着：两个时刻的读法都抛「先 rebuild()」。
-// 自己坏了（11-23 4½ 第 2 条，Claude Opus 5.5）：补一次差、或者从头来过补到一半抛了 = 记在 broken 上、照旧往外抛；之后两个时刻的读法都抛，
-//   再来的差不往补了一半的表上叠；听到两个 null、从头来过成功 = 清掉。
-// 代价（指导意见）：一次发布随那一次的差的条数；uses / usedBy 随那一行的长度（排一次序）；closure 随走到的东西；now() 随这一步的差的条数。
-import type { Guid } from "../asset-workpiece/index.ts";
-import type { RefDelta, RefDiffer } from "./diff.ts";
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十四刀第 2 段）：直接听工件——建的时候从头数一遍（eachRefIn），每次发布照每样东西的 refs 加减；
+//   now() = 做完的叠上 src.unpublished() 的 refs；rebuild() = 从头数。它不看 refs 的 at。比对的人退役。
+// 它认识：一样东西、指着、次数。自己不留任何旧值。
+// 两个时刻：settled = 上一次发布时的样子；now() = settled 叠上这一步到现在的差。读法只经这两个口拿得到（堵「悄悄问错时刻」）。
+// 存：正着、反着两张按次数的表，一对东西一个数。次数减到零以下 = 这张表自己的错。
+// 坏了：照 derived.ts 那一句（记 fault、从头重算、重算也坏 = 读就抛；订阅的口里不往外抛）。
+// 代价（指导意见）：一次发布随那一次的 refs 的条数；uses / usedBy 随那一行的长度（排一次序）；closure 随走到的东西；now() 随这一步的 refs；rebuild 随整份文件。
+import { eachRefIn, type AssetChanges, type Guid } from "../asset-workpiece/index.ts";
+import { Derived, needSource, type GraphSource } from "./derived.ts";
 
 export interface RefCount { readonly guid: Guid; readonly count: number }
 export interface DepReads {
@@ -71,59 +71,50 @@ function overlay(base: ReadonlyMap<Guid, number> | undefined, d: ReadonlyMap<Gui
   return m.size ? m : undefined;
 }
 
-/** 依赖图。只在一处被喂：建的时候自己去听比对的人。 */
+/** 依赖图。只在一处被喂：建的时候自己去听工件。 */
 export class DependencyGraph {
-  readonly #differ: RefDiffer;
+  readonly #src: GraphSource;
   readonly #fwd: Rows = new Map();
   readonly #rev: Rows = new Map();
+  readonly #d = new Derived("DependencyGraph");
   /** 做完的：上一次发布时的样子。 */
   readonly settled: DepReads;
-  #broken: { readonly error: unknown } | null = null;
 
-  /** 自己去听比对的人。比对的人接上工件之前、之后建都行。 */
-  constructor(differ: RefDiffer) {
-    if (!differ || typeof differ.onDiff !== "function") throw new Error("DependencyGraph: give it a RefDiffer");
-    this.#differ = differ;
-    const ok = () => this.#ok();
-    this.settled = Object.freeze(new Reads((g) => this.#fwd.get(g), (g) => this.#rev.get(g), ok));
-    differ.onDiff((c, ds) => {
-      if (c === null || ds === null) { this.#guard(() => this.#rebuild()); this.#broken = null; }
-      else if (!this.#broken) this.#guard(() => this.#apply(ds));
-    });
-    if (differ.attached && !differ.broken) this.#rebuild();
+  /** 建的时候照现在的样子从头数一遍，之后听工件的每次发布。 */
+  constructor(src: GraphSource) {
+    needSource(src, "DependencyGraph");
+    this.#src = src;
+    this.settled = Object.freeze(new Reads((g) => this.#fwd.get(g), (g) => this.#rev.get(g), () => this.#d.ok()));
+    this.#d.recompute(() => this.#rebuild());
+    src.onChanges((c) => { this.#d.update(() => this.#apply(c), () => this.#rebuild()); });
   }
 
-  /** 这张图自己补差补到一半抛了的那一个（null = 好的）。坏着时两个时刻的读法都抛；比对的人 rebuild() 之后好。 */
-  get broken(): { readonly error: unknown } | null { return this.#broken; }
+  /** 补差出过的第一个错（null = 没出过）。出错之后这张表已经从头重算过。 */
+  get fault(): { readonly error: unknown } | null { return this.#d.fault; }
+  /** 从头数（load 进来东西之后叫）。抛了 = 读就抛，直到下一次数成。 */
+  rebuild(): void { this.#d.recompute(() => this.#rebuild()); }
 
-  /** 这一刻：做完的，叠上比对的人的 pending()。不改表。用完就扔。 */
+  /** 这一刻：做完的，叠上这一步到现在的 refs。不改表。用完就扔。 */
   now(): DepReads {
-    this.#ok();
-    const ds = this.#differ.pending();
-    if (!ds.length) return this.settled;
+    this.#d.ok();
+    const u = this.#src.unpublished();
+    if (!u) return this.settled;
     const f: Rows = new Map(), r: Rows = new Map();
     const add = (m: Rows, a: Guid, b: Guid, d: number) => { let row = m.get(a); if (!row) m.set(a, (row = new Map())); row.set(b, (row.get(b) ?? 0) + d); };
-    for (const x of ds) { add(f, x.user, x.target, x.d); add(r, x.target, x.user, x.d); }
+    for (const [g, a] of u.assets) for (const x of a.refs) { add(f, g, x.target, x.d); add(r, x.target, g, x.d); }
+    if (!f.size) return this.settled;
     const cf = new Map<Guid, ReadonlyMap<Guid, number> | undefined>(), cr = new Map<Guid, ReadonlyMap<Guid, number> | undefined>();
     const row = (cache: typeof cf, base: Rows, d: Rows, g: Guid) => { if (!cache.has(g)) cache.set(g, overlay(base.get(g), d.get(g), g)); return cache.get(g); };
-    return Object.freeze(new Reads((g) => row(cf, this.#fwd, f, g), (g) => row(cr, this.#rev, r, g), () => this.#ok()));
+    return Object.freeze(new Reads((g) => row(cf, this.#fwd, f, g), (g) => row(cr, this.#rev, r, g), () => this.#d.ok()));
   }
 
   // ---- 里面 ----
-  #ok(): void {
-    const b = this.#differ.broken;
-    if (b) throw new Error(`DependencyGraph: the RefDiffer is broken (call rebuild() on it first): ${String((b.error as Error)?.message ?? b.error)}`);
-    const m = this.#broken;
-    if (m) throw new Error(`DependencyGraph is broken (call rebuild() on the RefDiffer first): ${String((m.error as Error)?.message ?? m.error)}`);
-  }
-  #guard(f: () => void): void {
-    try { f(); } catch (e) { this.#broken = Object.freeze({ error: e }); throw e; }
-  }
   #rebuild(): void {
     this.#fwd.clear(); this.#rev.clear();
-    for (const x of this.#differ.all()) { bump(this.#fwd, x.user, x.target, 1, "DependencyGraph"); bump(this.#rev, x.target, x.user, 1, "DependencyGraph"); }
+    const r = this.#src.reader;
+    for (const g of r.guids()) eachRefIn(r.doc(g), (t) => { bump(this.#fwd, g, t, 1, "DependencyGraph"); bump(this.#rev, t, g, 1, "DependencyGraph"); });
   }
-  #apply(ds: readonly RefDelta[]): void {
-    for (const x of ds) { bump(this.#fwd, x.user, x.target, x.d, "DependencyGraph"); bump(this.#rev, x.target, x.user, x.d, "DependencyGraph"); }
+  #apply(c: AssetChanges): void {
+    for (const [g, a] of c.assets) for (const x of a.refs) { bump(this.#fwd, g, x.target, x.d, "DependencyGraph"); bump(this.#rev, x.target, g, x.d, "DependencyGraph"); }
   }
 }

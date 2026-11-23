@@ -626,12 +626,6 @@ export class AssetWorkpiece {
   }
   /** 有一步开着。 */
   get busy(): boolean { return this.#wp.open !== null; }
-  /** 一步开着：这一步开头到现在变了什么（就是落定前交给规矩的那一种清单，why = "step"）。没有一步开着 = null。只读，不清账。
-   *  （大刀第十三刀第 0 节：唯一加的口；不是新的钩子，是把落定前交给规矩的那份清单多给一个读的口。） */
-  pending(): AssetChanges | null {
-    const o = this.#wp.open;
-    return o ? translate(this.#in, o.changed()) : null;
-  }
   /** 上一次发布到现在变了什么（大刀第十四刀第 1.3 节；样子同发布的清单，refs 也在）。只读，不清账。没有一步开着 = null。 */
   unpublished(): AssetChanges | null {
     const o = this.#wp.open;

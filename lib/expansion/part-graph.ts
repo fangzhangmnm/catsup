@@ -1,27 +1,19 @@
-// lib/expansion/part-graph.ts —— 部件图：谁的部件摆着谁、各几次（大刀第十三刀（改）第 3 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
+// lib/expansion/part-graph.ts —— 部件图：谁的部件摆着谁、各几次（大刀第十三刀（改）第 3 节；大刀第十四刀第 2.3 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 2 段；按次数记、变了的边、走得到走不到从第 1 段的 lib/expansion/graph.ts 搬来重排）。
-// 它认识：parts 那张对着 guid 的清单、部件的 of、摆。它只听比对的人交来的差里「某个部件的 of」那一种
-//   （at.key 是 parts、at.item 不是 null、at.field 是 of、direct），别的不看；自己不留任何旧值（换摆的是谁时，旧的那一条从差里的「少了」来）。
-// 认不出的 parts 照走法的认法（parts-read.ts：不是数组、或者有一项认不出 = 这样东西没有部件），不照比对的人的：
-//   次数照差一直记着；另记一个记号「哪些东西的 parts 现在认不出」（说得出是哪几项认不出的，记那几项的身份；说不出的记「整张」）。
-//   读的时候有记号的东西当它什么都不摆（正着是空的，反着把它滤掉）。认得出、认不出来回变只改记号，不重数。
-//   记号怎么跟上：那一次发布里这样东西的 parts 被写过——只落在某几项里面 = 只查这几项；落在 parts 本身或整份 = 整张查一遍。
-//   记号变了 = 它摆着的每一样都算「摆变了的边」。
-// 两个时刻：settled = 上一次发布时的样子；now() = settled 叠上比对的人 pending() 里它收的那一种，
-//   比对的人 pendingWrites() 里碰过 parts 的东西的记号现查。读法只经这两个口拿得到。
-// 比对的人坏着：两个时刻的读法都抛。
-// 自己坏了（11-23 4½ 第 2 条，Claude Opus 5.5）：补一次差、或者从头来过补到一半抛了 = 记在 broken 上、照旧往外抛，这一次不叫 onSettled 的听的人；
-//   之后两个时刻的读法都抛，再来的差不往补了一半的表上叠、也不叫听的人（和比对的人坏着时一样）；听到两个 null、从头来过成功 = 清掉、照旧叫两个 null。
-//   onSettled 的听的人抛了不算它坏（表是对的）。onSettled 的听的人抛了：别的照叫，叫完把第一个往外抛（比对的人记在它的 fault 上）。
-// 代价（指导意见）：一次发布随那一次的差里 of 那一种的条数，加上 parts 被写过的东西（写在项里 = 那几项；写在整张 = 那一张的长度）；
-//   now() 随这一步的差和这一步碰过 parts 的东西；从头来过随整份文件。
-import type { AssetChanges, AssetReader, Guid } from "../asset-workpiece/index.ts";
-import type { JsonId, JsonTouched } from "../undo/index.ts";
-import type { KeyedSlot, RefDelta, RefDiffer } from "../dependency/index.ts";
-import { isObj, partsIn, readableItem } from "./parts-read.ts";
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十四刀第 2 段）：直接听工件。每次发布对清单里每个主人：partChanges 说 "all"
+//   （或者它的 refs 里有落在 parts 上、却说不出是哪一项的那种）= 那一行照现在的清单重数、记号整张重查；否则照它的 refs 里
+//   「exact，而且 at 正好是 ["parts", { by: "guid", is }, "of"]」的那几条加减，记号只重查 items 里那几项。now() 同样的做法叠在 unpublished() 上。
+// 它认识：parts 那张对着 guid 的清单、部件的 of、摆。自己不留任何旧值（换摆的是谁时，旧的那一条从 refs 里的「少了」来）。
+// 次数的记法：一项最上面的 of 是一个引用就记一次（认不认得出另打记号、读时滤掉：有记号的东西当它什么都不摆）。
+//   记号：哪些东西的 parts 现在认不出（说得出是哪几项的记那几项的身份；说不出的记「整张」）。记号变了 = 它摆着的每一样都算「摆变了的边」。
+// 坏了：照 lib/dependency/derived.ts 那一句（记 fault、从头重算、叫听的人两个 null；重算也坏 = 读就抛；订阅的口里不往外抛）。
+//   onSettled 的听的人抛了不算它坏（表是对的）：别的照叫，叫完把第一个往外抛（工件照它的规矩记成听的人的错）。
+// 代价（指导意见）：一次发布随那一次 of 那一种的 refs 条数，加上要重查的项（整张 = 那一张的长度）；now() 同样随这一步；从头来过随整份文件。
+import type { AssetChange, AssetChanges, AssetReader, Guid } from "../asset-workpiece/index.ts";
+import type { JsonId } from "../undo/index.ts";
+import { Derived, needSource, type GraphSource } from "../dependency/derived.ts";
+import { isObj, partChanges, partsIn, readableItem } from "./parts-read.ts";
 
-/** 建 RefDiffer 时交给它的那一句：parts 是一张对着 guid 的清单。 */
-export const PART_SLOT: KeyedSlot = Object.freeze({ key: "parts", by: "guid" });
 export interface PlaceEdge { readonly owner: Guid; readonly of: Guid }
 export interface PartReads {
   /** owner 的部件直接摆着的东西（去过重，照 guid 排）。parts 认不出 = 空的。 */
@@ -35,7 +27,7 @@ export interface PartReads {
 }
 type Settled = (c: AssetChanges | null, edges: readonly PlaceEdge[] | null) => void;
 
-const KEY = PART_SLOT.key, BY = PART_SLOT.by;
+const KEY = "parts", BY = "guid";
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const EMPTY: readonly never[] = Object.freeze([]);
 /** 一项的身份是不是一个身份值（JSON 里的数一定是有限的，所以只看类型）。 */
@@ -45,7 +37,23 @@ type Row = ReadonlyMap<Guid, number> | undefined;
 /** parts 认不出的记号：true = 整张认不出、说不出是哪几项；一个集合 = 认不出的那几项的身份。没有记号（null）= 认得出。 */
 type Mark = true | ReadonlySet<JsonId>;
 
-const ofDelta = (x: RefDelta) => x.at.key === KEY && x.at.item !== null && x.at.field === "of" && x.at.direct;
+/** 一条 ref 是不是「某一项最上面的 of」：exact，at 正好是 ["parts", { by: "guid", is }, "of"]。 */
+const isOfRef = (x: AssetChange["refs"][number]) => x.exact && x.at.length === 3 && x.at[0] === KEY && x.at[2] === "of" && typeof x.at[1] === "object" && x.at[1] !== null && x.at[1].by === BY;
+/** 落在 parts 上、却说不出是哪一项的 ref（parts 本身被整个写、清单不是按 guid 走到的）= 这个主人要整行重数。 */
+const vagueParts = (x: AssetChange["refs"][number]) => x.at.length >= 1 && x.at[0] === KEY && (x.at.length < 2 || typeof x.at[1] !== "object" || x.at[1] === null || x.at[1].by !== BY);
+/** 一样东西现在的 parts 里每一项最上面的 of 指着谁（是引用就记，认不认得出不管）。 */
+function ofRow(doc: { readonly [k: string]: unknown } | undefined): Map<Guid, number> {
+  const m = new Map<Guid, number>();
+  const L = doc && Object.prototype.hasOwnProperty.call(doc, KEY) ? doc[KEY] : undefined;
+  if (Array.isArray(L)) for (const it of L) {
+    if (!isObj(it)) continue;
+    const of = it.of;
+    if (!isObj(of)) continue;
+    const ks = Object.keys(of);
+    if (ks.length === 1 && ks[0] === "ref" && typeof of.ref === "string") m.set(of.ref, (m.get(of.ref) ?? 0) + 1);
+  }
+  return m;
+}
 
 function bump(m: Rows, a: Guid, b: Guid, d: number): void {
   let row = m.get(a);
@@ -68,31 +76,10 @@ function markOf(doc: { readonly [k: string]: unknown } | undefined): Mark | null
   }
   return bad;
 }
-/** 这几段写碰没碰 parts：没碰 = null；只落在某几项里面 = 那几项的身份；落在 parts 本身或整份 = "whole"。 */
-export function partsTouched(writes: Iterable<JsonTouched>): Set<JsonId> | "whole" | null {
-  let ids: Set<JsonId> | null = null;
-  for (const w of writes) {
-    const at = w.at, ch = w.children;
-    if (at.length === 0) {
-      if (ch === null || ch.by !== null || ch.ids.includes(KEY)) return "whole";
-      continue;
-    }
-    if (at[0] !== KEY) continue;
-    if (at.length === 1) {
-      if (ch === null || ch.by !== BY) return "whole";
-      for (const id of ch.ids) (ids ??= new Set()).add(id);
-      continue;
-    }
-    const s = at[1];
-    if (typeof s !== "object" || s === null || s.by !== BY) return "whole";
-    (ids ??= new Set()).add(s.is);
-  }
-  return ids;
-}
 /** 这样东西被写过 parts 之后的记号。old = 之前的记号。 */
-function nextMark(r: AssetReader, g: Guid, t: Set<JsonId> | "whole", old: Mark | null): Mark | null {
+function nextMark(r: AssetReader, g: Guid, t: ReadonlySet<JsonId> | "all", old: Mark | null): Mark | null {
   const doc = r.doc(g) as { readonly [k: string]: unknown } | undefined;
-  if (t === "whole" || old === true || !doc || !Array.isArray(doc[KEY])) return markOf(doc);
+  if (t === "all" || old === true || !doc || !Array.isArray(doc[KEY])) return markOf(doc);
   const bad = new Set(old ?? []);
   for (const id of t) {
     const v = r.find(g, [KEY, { by: BY, is: id }]);
@@ -149,48 +136,59 @@ function overlay(base: Row, d: Row, a: Guid): Row {
   return m.size ? m : undefined;
 }
 
-/** 部件图。只在一处被喂：建的时候自己去听比对的人。 */
+/** 部件图。只在一处被喂：建的时候自己去听工件。 */
 export class PartGraph {
-  readonly #differ: RefDiffer;
+  readonly #src: GraphSource;
   readonly #fwd: Rows = new Map();
   readonly #rev: Rows = new Map();
   readonly #marks = new Map<Guid, Mark>();
   readonly #fns: Settled[] = [];
+  readonly #d = new Derived("PartGraph");
   /** 做完的：上一次发布时的样子。 */
   readonly settled: PartReads;
-  #broken: { readonly error: unknown } | null = null;
 
-  /** 自己去听比对的人（建比对的人时要交 PART_SLOT）。比对的人接上工件之前、之后建都行。 */
-  constructor(differ: RefDiffer) {
-    if (!differ || typeof differ.onDiff !== "function") throw new Error("PartGraph: give it a RefDiffer");
-    this.#differ = differ;
-    this.settled = Object.freeze(new Reads((g) => this.#fwd.get(g), (g) => this.#rev.get(g), (g) => this.#marks.has(g), () => this.#ok()));
-    differ.onDiff((c, ds) => {
-      if (c === null || ds === null) { this.#guard(() => this.#rebuild()); this.#broken = null; this.#tell(null, null); }
-      else if (!this.#broken) { let e: readonly PlaceEdge[] = []; this.#guard(() => { e = this.#apply(c, ds); }); this.#tell(c, e); }
+  /** 建的时候照现在的样子从头数一遍，之后听工件的每次发布。 */
+  constructor(src: GraphSource) {
+    needSource(src, "PartGraph");
+    this.#src = src;
+    this.settled = Object.freeze(new Reads((g) => this.#fwd.get(g), (g) => this.#rev.get(g), (g) => this.#marks.has(g), () => this.#d.ok()));
+    this.#d.recompute(() => this.#rebuild());
+    src.onChanges((c) => {
+      let e: readonly PlaceEdge[] = [];
+      const again = this.#d.update(() => { e = this.#apply(c); }, () => this.#rebuild());
+      if (again) this.#tell(null, null); else this.#tell(c, e);
     });
-    if (differ.attached && !differ.broken) this.#rebuild();
   }
 
-  /** 这张图自己补差补到一半抛了的那一个（null = 好的）。坏着时两个时刻的读法都抛；比对的人 rebuild() 之后好。 */
-  get broken(): { readonly error: unknown } | null { return this.#broken; }
+  /** 补差出过的第一个错（null = 没出过）。出错之后这张表已经从头重算过、听的人听到过两个 null。 */
+  get fault(): { readonly error: unknown } | null { return this.#d.fault; }
+  /** 从头来过（load 进来东西之后叫），叫一遍听的人两个 null。重数抛了 = 读就抛，原样往外抛（不叫听的人）。 */
+  rebuild(): void { this.#d.recompute(() => this.#rebuild()); this.#tell(null, null); }
 
-  /** 这一刻：做完的，叠上比对的人 pending() 里某个部件的 of 那一种；这一步碰过 parts 的东西的记号现查。不改表。用完就扔。 */
+  /** 这一刻：做完的，叠上这一步到现在的 refs 里 of 那一种；这一步碰过的项的记号现查。不改表。用完就扔。 */
   now(): PartReads {
-    this.#ok();
-    const d = this.#differ, ds = d.pending(), ws = d.pendingWrites();
-    const f: Rows = new Map(), rv: Rows = new Map();
+    this.#d.ok();
+    const u = this.#src.unpublished();
+    if (!u) return this.settled;
+    const f: Rows = new Map(), rv: Rows = new Map(), r = this.#src.reader;
     const add = (m: Rows, a: Guid, b: Guid, n: number) => { let row = m.get(a); if (!row) m.set(a, (row = new Map())); row.set(b, (row.get(b) ?? 0) + n); };
-    for (const x of ds) if (ofDelta(x)) { add(f, x.user, x.target, x.d); add(rv, x.target, x.user, x.d); }
-    const marks = new Map<Guid, boolean>(), r = d.reader;
-    for (const [g, xs] of ws) {
-      const t = partsTouched(xs);
+    const pc = partChanges(u), marks = new Map<Guid, boolean>();
+    for (const [g, a] of u.assets) {
+      const t = pc.items.get(g);
+      if (t === "all" || a.refs.some(vagueParts)) {
+        const next = ofRow(r.doc(g) as { readonly [k: string]: unknown } | undefined), old = this.#fwd.get(g);
+        for (const [b, n] of next) { add(f, g, b, n); add(rv, b, g, n); }
+        if (old) for (const [b, n] of old) { add(f, g, b, -n); add(rv, b, g, -n); }
+        marks.set(g, markOf(r.doc(g) as { readonly [k: string]: unknown } | undefined) !== null);
+        continue;
+      }
+      for (const x of a.refs) if (isOfRef(x)) { add(f, g, x.target, x.d); add(rv, x.target, g, x.d); }
       if (t) marks.set(g, nextMark(r, g, t, this.#marks.get(g) ?? null) !== null);
     }
     if (!f.size && !marks.size) return this.settled;
     const cf = new Map<Guid, Row>(), cr = new Map<Guid, Row>();
     const row = (cache: Map<Guid, Row>, base: Rows, dd: Rows, g: Guid) => { if (!cache.has(g)) cache.set(g, overlay(base.get(g), dd.get(g), g)); return cache.get(g); };
-    return Object.freeze(new Reads((g) => row(cf, this.#fwd, f, g), (g) => row(cr, this.#rev, rv, g), (g) => marks.get(g) ?? this.#marks.has(g), () => this.#ok()));
+    return Object.freeze(new Reads((g) => row(cf, this.#fwd, f, g), (g) => row(cr, this.#rev, rv, g), (g) => marks.get(g) ?? this.#marks.has(g), () => this.#d.ok()));
   }
 
   /** 每次发布补完之后叫。c = 那一次的清单；edges = 那一次里「摆」变了的边（一对只出现一次，可以多报不许漏）。两个 null = 从头来过。交回退订的函数。 */
@@ -213,30 +211,32 @@ export class PartGraph {
   }
 
   // ---- 里面 ----
-  #ok(): void {
-    const b = this.#differ.broken;
-    if (b) throw new Error(`PartGraph: the RefDiffer is broken (call rebuild() on it first): ${String((b.error as Error)?.message ?? b.error)}`);
-    const m = this.#broken;
-    if (m) throw new Error(`PartGraph is broken (call rebuild() on the RefDiffer first): ${String((m.error as Error)?.message ?? m.error)}`);
-  }
-  #guard(f: () => void): void {
-    try { f(); } catch (e) { this.#broken = Object.freeze({ error: e }); throw e; }
-  }
   #rebuild(): void {
     this.#fwd.clear(); this.#rev.clear(); this.#marks.clear();
-    const d = this.#differ, r = d.reader;
-    for (const x of d.all()) if (x.at.key === KEY && x.at.item !== null && x.at.field === "of" && x.at.direct) { bump(this.#fwd, x.user, x.target, 1); bump(this.#rev, x.target, x.user, 1); }
-    for (const g of r.guids()) { const m = markOf(r.doc(g) as { readonly [k: string]: unknown } | undefined); if (m) this.#marks.set(g, m); }
+    const r = this.#src.reader;
+    for (const g of r.guids()) {
+      const doc = r.doc(g) as { readonly [k: string]: unknown } | undefined;
+      for (const [b, n] of ofRow(doc)) { bump(this.#fwd, g, b, n); bump(this.#rev, b, g, n); }
+      const m = markOf(doc); if (m) this.#marks.set(g, m);
+    }
   }
-  #apply(c: AssetChanges, ds: readonly RefDelta[]): readonly PlaceEdge[] {
+  #apply(c: AssetChanges): readonly PlaceEdge[] {
     const seen = new Set<string>(), edges: PlaceEdge[] = [];
     const edge = (owner: Guid, of: Guid) => { const k = `${owner}\u0001${of}`; if (!seen.has(k)) { seen.add(k); edges.push(Object.freeze({ owner, of })); } };
-    for (const x of ds) if (ofDelta(x)) { bump(this.#fwd, x.user, x.target, x.d); bump(this.#rev, x.target, x.user, x.d); edge(x.user, x.target); }
-    const r = this.#differ.reader;
+    const r = this.#src.reader, pc = partChanges(c);
     for (const [g, a] of c.assets) {
-      const t = partsTouched(a.json);
-      if (!t) continue;
-      const old = this.#marks.get(g) ?? null, next = nextMark(r, g, t, old);
+      const t = pc.items.get(g), old = this.#marks.get(g) ?? null;
+      let next: Mark | null;
+      if (t === "all" || a.refs.some(vagueParts)) {
+        const doc = r.doc(g) as { readonly [k: string]: unknown } | undefined, now = ofRow(doc), was = this.#fwd.get(g);
+        if (was) for (const [b, n] of [...was]) { bump(this.#fwd, g, b, -n); bump(this.#rev, b, g, -n); if (now.get(b) !== n) edge(g, b); }
+        for (const [b, n] of now) { bump(this.#fwd, g, b, n); bump(this.#rev, b, g, n); if (!was || was.get(b) !== n) edge(g, b); }
+        next = markOf(doc);
+      } else {
+        for (const x of a.refs) if (isOfRef(x)) { bump(this.#fwd, g, x.target, x.d); bump(this.#rev, x.target, g, x.d); edge(g, x.target); }
+        if (!t) continue;
+        next = nextMark(r, g, t, old);
+      }
       if (next) this.#marks.set(g, next); else this.#marks.delete(g);
       if ((old === null) !== (next === null)) { const row = this.#fwd.get(g); if (row) for (const of of row.keys()) edge(g, of); }
     }

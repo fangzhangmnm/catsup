@@ -65,7 +65,7 @@ function bruteCounts(r: AssetReader): Map<string, number> {
 }
 /** 第十一刀测试第 1 条：before → after 的差里的每一对都在 got 里；got 里一对只出现一次。交回差了几对（给计数用）。 */
 function edgesCover(before: Map<string, number>, after: Map<string, number>, got: readonly PlaceEdge[] | null, what: string): number {
-  if (got === null) throw new Error(`${what}: the part graph started over (the differ was rebuilt) in the middle of a walk`);
+  if (got === null) throw new Error(`${what}: the part graph started over (it was recomputed) in the middle of a walk`);
   const have = new Set<string>();
   for (const e of got) { const k = `${e.owner} ${e.of}`; if (have.has(k)) throw new Error(`${what}: edge ${k} reported twice`); have.add(k); }
   let n = 0;
@@ -88,7 +88,7 @@ function walkDirect(seed: number, steps: number): Record<string, number> {
   let pn = 0, an = 20;
   const item = (of: Guid): Doc => ({ guid: P(++pn), of: { ref: of }, ...(R0() < 0.4 ? { override: { transform: { position: [1, 0, 0] } } } : {}) });
   for (let i = 1; i <= 6; i++) A.load.asset(gid(i), { _type: "plain", _etag: null, _timestamp: null, parts: [item(gid(1 + Math.floor(R0() * 7))), item(gid(1 + Math.floor(R0() * 7)))] } as never);
-  GS.differ.attach(A);
+  GS.attach(A);
   const ix = GS.parts.settled;
   let pubs = 0, last = "";
   let snap = bruteCounts(r);
@@ -173,7 +173,7 @@ function bruteLegal(r: AssetReader, what: string): void {
 function walkCommands(seed: number, steps: number): Record<string, number> {
   const R0 = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R0() * xs.length)];
   const GS = graphs();
-  const k = fresh({ rules: partRules(GS.parts) }), A = k.aw, r = A.reader, g = A.gestures, h = A.history;
+  const k = fresh({ rules: partRules(() => GS.parts) }), A = k.aw, r = A.reader, g = A.gestures, h = A.history;
   registerPartCommands(g.table);
   const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
   let pn = 0, an = 20, pubs = 0;
@@ -184,7 +184,7 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
     for (let j = 0; j < 3; j++) if (R0() < 0.6) { const t = i + 1 + Math.floor(R0() * 4); ps.push(stored(t <= 8 ? gid(t) : gid(0xf0))); }
     A.load.asset(gid(i), { _type: "plain", _etag: null, _timestamp: null, ...(ps.length || R0() < 0.5 ? { parts: ps } : {}), ...(R0() < 0.4 ? { link: { ref: gid(1 + Math.floor(R0() * 8)) } } : {}) } as never);
   }
-  GS.differ.attach(A);
+  GS.attach(A);
   const ix = GS.parts.settled;
   let snap = bruteCounts(r);
   GS.parts.onSettled((c, got) => {
@@ -269,7 +269,7 @@ describe("第十刀测试第 4 条（前一半）：谁摆着谁只靠清单补�
     L(4, { parts: "坏的", ref: { ref: gid(1) } });     // 认不出 + 只是引用（不算摆）
     L(5, { parts: [it(7, 0xff)] });
     L(6, { parts: [it(8, 6)] });                       // 摆自己
-    GS.differ.attach(k.aw);
+    GS.attach(k.aw);
     const ix = GS.parts.settled;
     eq(J(ix.places(gid(1))), J([gid(2), gid(3), gid(0xff)]), "去重、照 GUID 排、不在的也列");
     eq(J(ix.places(gid(4))), "[]", "认不出 = 空的");
@@ -307,7 +307,7 @@ describe("第十一刀测试第 1 条：onSettled 交回变了的边（第十三
     L(1, { parts: [it(1, 2), it(2, 3), it(3, 3)] });
     L(2, { parts: [it(4, 3)] });
     L(3, {}); L(4, {});
-    GS.differ.attach(A);
+    GS.attach(A);
     let last: readonly PlaceEdge[] | null = null, snap = bruteCounts(r);
     GS.parts.onSettled((c, got) => { last = got; const now = bruteCounts(r); edgesCover(snap, now, got, `publish ${c?.why}`); snap = now; });
     const key = (e: PlaceEdge) => `${e.owner} ${e.of}`;

@@ -78,7 +78,7 @@ function world(opts: { rules?: boolean; devChecks?: boolean } = {}) {
   const aw = new AssetWorkpiece({
     sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` },
     types: ["definitions", "layers", "materials"], commands: table(),
-    ...(opts.devChecks !== false ? { devChecks: true } : {}), ...(opts.rules ? { rules: partRules(gs.parts) } : {}),
+    ...(opts.devChecks !== false ? { devChecks: true } : {}), ...(opts.rules ? { rules: partRules(() => gs.parts) } : {}),
   });
   const L = (g: number, d: Doc = {}) => aw.load.asset(gid(g), { _type: "definitions", _etag: null, _timestamp: null, ...d } as never);
   /** 一个方块网格体（unit 给了 = 表的说明里写这个单位）。 */
@@ -87,9 +87,9 @@ function world(opts: { rules?: boolean; devChecks?: boolean } = {}) {
     for (const [k, r, c] of cubeTables()) aw.load.table(gid(g), k, r, c);
     aw.load.tableNotes(gid(g), { "unit.point.position": unit });
   };
-  const ready = () => gs.differ.attach(aw);
+  const ready = () => gs.attach(aw);
   const run = (name: string, args: Json): unknown => aw.gestures.do({ name, args });
-  return { aw, r: aw.reader, L, M, ready, run, parts: gs.parts, differ: gs.differ };
+  return { aw, r: aw.reader, L, M, ready, run, get parts() { return gs.parts; }, graphs: gs };
 }
 
 /** 1 = 根（组），摆 2、2、3（3 的层是 20）、5；2 = 椅子（网格体）摆 4；3 = 桌子、4 = 腿、6 = 没人摆的（都是网格体）；5 = 组，摆 3。 */
@@ -250,7 +250,7 @@ describe("第十一刀测试第 5 条：号", () => {
     const s = scene(), r0 = s.src.revision;
     s.run("nudge", { guid: gid(3), kind: "point", column: "position", rows: [0], add: 1 });
     const r1 = s.src.revision;
-    s.differ.rebuild();
+    s.graphs.rebuild();
     eq(s.src.revision, r1 + 1);
     eq(s.src.changedSince(r0), null); eq(s.src.changedSince(r1), null);
     s.run("setProp", { guid: gid(2), name: "transform", value: at(3) });
