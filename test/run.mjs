@@ -295,6 +295,7 @@ import "./asset-workpiece.test.ts";   // 大刀第四刀第 5、6 节：三维�
 import "./asset-workpiece-walk.test.ts";   // 大刀第四刀第 6 节：三维的工件随机走对笨办法（2026-11-22 Opus）
 import "./asset-unstamped.test.ts";   // 大刀第八刀第 3 节：不算改过的地方——门和戳（2026-11-23 Opus）
 import "./asset-changes.test.ts";   // 大刀第九刀：asset 那一层用「东西」的话说变了什么（2026-11-23 Opus）
+import "./asset-changes-walk.test.ts";   // 大刀第九刀测试第 1 条：影子只靠 onChanges 的清单维护（2026-11-23 Opus）
 import "./undo-json-fault.test.ts";   // 大刀第八刀第 5 节：onWrite 抛了七条路都不抛、fault、rebuildRefs（2026-11-23 Opus）
 import "./catsup-file-format.test.ts";   // 大刀第五刀第 2 段：文件库的排版，手写的单个文件对字节（2026-11-22 Opus）
 import "./catsup-file-door.test.ts";   // 大刀第五刀第 3 段：文件库的进门（手写的包来回逐字节、坏包一张表、丢）（2026-11-22 Opus）
