@@ -1949,3 +1949,41 @@ user 1.430：「尽量在进出存储之外不要有json字符串」「存盘系
    - **测试只经公开的面，有一个写明的例外**：第 2 小段的 `test/catsup-file-format.test.ts` 直接 import `lib/catsup-file/format.ts`，因为那里要一个字节一个字节对单个文件，公开的面上只看得到整份包。守卫里写成名单 `CATSUP_FILE_INSIDE`，只许减。这一条还没改成经公开的面，**算没做完的**；要改的话，把那 8 条拆进手写包、经 `inspect` / `freeze` 比字节。
    - **禁词**：`lib/catsup-file` 一个都没有（大小写都算，注释也算）；守卫带一行对照，确认真会红。
 4. **户口有没有变**：多了一个文件夹 `lib/catsup-file`，往外只指向 `lib/undo/index.ts`、`lib/asset-workpiece/index.ts`、`lib/binary-layout/index.ts`（都在线上），往外 16 条、往里 0 个文件，数没变。`lib/` 和 `src/` 里 import 字节库的只有 `lib/catsup-file` 和老的 `lib/workpiece/codec.ts`。老的 `lib/workpiece`、`lib/undo-tables`、`lib/commands` 和它们的测试没动，画画内核的拷贝没动。
+
+### 第五刀之二「撤销库的口子」（19:24:29 开工，20:06:43 做完五小段并跑完 `npm test`，没到 1 小时的点）
+
+> 写的人：Claude Opus 5.5（Catsup小弟，大刀第五刀之二），2026-11-22。
+
+1. **做了什么**（一段一个提交，都在 `lib/undo/` 和测试里）：
+   - 5513d508（19:35:43）第 1 段：JSON 组件的口子。放 / 插 / 删、带身份的地址、`find`、变动报告每个名字带 `touched`；`show.ts`（报错里显示值）。测试 = 新文件 `test/undo-json-ports.test.ts`（第 7 节第 1–10 条）+ `undo-json-kit` 的随机走。
+   - 6eab2486（19:43:46）第 2 段：额度和「什么算 JSON」。记录估多大不再转字符串，撤销重做之后重新估；`checkFreeze` / `copyJson` 并成一个走法（U11），冻过的值按对象记下；`check.ts` 逐样比、拿掉 `canon`；`arrays.ts`、`blobs.ts` 报错里的 `JSON.stringify` 换成 `show`。测试第 11、12、23、24 条。
+   - 9b5ab202（19:50:37）第 3 段：新文件 `lib/undo/ranged-bytes.ts`（`RangedBytes`，4096 字节一块、改哪块抄哪块），`index.ts` 出口加 `RangedBytes`、`RangedBytesChanges`。测试 = 新文件 `test/undo-ranged-bytes.test.ts`（第 13–17 条）+ `undo-blobs-kit` 的 `rangedSubject` 随机走。
+   - e9aae57b（19:54:25）第 4 段：热循环。arrays 不再另记「声明了哪些行」，落定时照这一步旧值的账查碰过的 f64 格；`TouchView.rows` 同一个数组；进过门的命令再进门原样用；`Gesture.calls`、`History.entries()` 没变时交回同一个冻住的数组。测试第 18–20 条（`test/undo.test.ts`）。
+   - 5ac5aa20（20:05:52）第 5 段：收尾的路上再出错 + 定义没写到的几处。
+     - `core.ts`：`CommitError` 多 `suppressed`、`voided`；`FlipError` 多 `suppressed`；落定失败的取消、撤销重做往回对调，每一下都包起来，别的照样收，回不去 = 经核心内部的 `History._voidNow` 作废整条历史（叫 `onVoided`）；U12 门 / 口叫完查这一步还开着没有。
+     - `gestures.ts`：`CommandMisuseError(message, { cause, suppressed })`；越权的收尾把取消、重做回来抛的收下挂上；U4、U9 在 `reopen()`。
+     - `arrays.ts`：S2 账本的号每个 `Arrays` 自己数、快用完换一轮（`_setBookSeqForTest` 是测试用的下划线口）；S3 `loadTable` 放进来就拍照。
+     - 测试第 21 条（表的三行各一条）、第 22 条（U4、U9、U12、S3 各一条，S2 两条：一条定点、一条随机走）。
+2. **跑了什么、过没过**：
+   - 每段提交之前跑了 `npm run test:changed`，都是 0 红。第 3、4、5 段那几次都判成全套：3644、3647、3656 过，10 待办（都是以前就有的），红线守卫过，画画内核那一套 637 过。第 1、2 段是压缩之前做的，当时的条数这里没留下，不写。
+   - 最后 `npm test`：327 个文件，3656 过，0 红，10 待办，红线守卫过，画画内核 637 过；`tsc` 0 错。末尾有一条和这一刀无关的提醒：`exact-math.test.ts` 读文件花了 2.2 秒、没进 `test/par.mjs` 的 `EXPENSIVE_FILE_READERS`。没动它。
+   - `test:changed` 末尾建议跑探针 `probe-autosave-resume-race`（同步那边的）。这一刀没碰 `src/`，没跑。
+   - 故意改坏（第 5 段）：换轮时列的账不重新盖号 → S2 定点那条红；`loadTable` 不拍照 → S3 那条红。改坏之后都还原了。
+   - 禁词（`guid|etag|asset|paint|policy|save|interrupt|idle|存盘|按键`，注释也算）和 `JSON.stringify` / `JSON.parse` 在 `lib/undo/` 里都是 0 处。
+3. **和这一页不一样的、这一页没写的**：
+   - 第 1 段：清单里那一项的身份字段不许经键改掉、拿掉（改了就不再是带身份的清单）。对着大字典一次写好几个名字时 `onPut` 抛了，别的名字照样写完，最后抛第一个。地址里有一步写坏了 = 抛。`ids` 是空的也问门。
+   - 第 2 段：额度估计里节点的每一格算 8 字节。所以长清单里改一项，估的数随清单长度涨，第 11 条用窄的骨架测。撤销重做之后重新估时抛了，当对调失败处理。第三刀那条「`look()` 必须交字符串」照第 6 节拿掉了。
+   - 第 3 段：发布之后，「这一段自己抄过的块」也清空。不然发布交出去的那一份会被原地改掉，下一次报不出变化。release 是经「把历史挤掉」测的。
+   - 第 4 段：这一步旧值的账里也有普通写法写的格，落定时再查一遍不碍事。optional 列「没有」的格跳过。`backTo` 什么都没去掉时 `calls` 还是同一个数组。进过门的命令按对象认，历史里记的就是那几个对象。
+   - 第 5 段：
+     - **S5 没动**：`test/undo.test.ts` 读 `_log` 那条旁边的注释第二刀已经写了。
+     - **落定失败的取消**：封了的那份记录往回对调抛了，就不再 `dispose` 它（它的状态不可信，历史也作废了）。`dispose` 抛的只挂在 `suppressed` 上，不算回不去。取消那一份发布不是订阅的人抛的（是组件的 `changes` 抛了），也挂在 `suppressed` 上，`CommitError.changes` 交一份空清单。
+     - **作废时说是谁**：落定和对调两处都写回不去的那个组件，`why` 写清是哪一下回不去。
+     - **`onVoided` 的人抛的，两处放的地方不一样**：落定那条挂在 `CommitError.suppressed` 上，排在组件的错后面（`CommitError.listenerErrors` 原来就是取消那一份发布的订阅者，没挪）；对调那条照旧在 `FlipError.listenerErrors`，`suppressed` 只放往回对调抛的。要不要统一由统筹定。
+     - **U4 之后命令重跑又抛**：抛 `CommandMisuseError`，撤销时那个 `ListenerError` 挂在 `suppressed` 的第一个。
+     - **U9 取消的路上订阅的人又抛了**：没有地方挂，丢了。拒的那个错是原样抛的，不能往它身上加东西。没有测试走到这一路。
+     - **U12** 抛的是普通的 `Error`（不是 `RefusedError`、`CommitError`）。口里面那次落定已经进了历史，外面不再封第二条。
+     - **S2 号的做法**：以前是整个文件一个全局计数，现在每个 `Arrays` 自己数。按行的号带「第几代」。换一轮 = 代数加一、号从头数，还开着的账（这一步的、发布以来的、每段的）换新号、把记过的行重新盖上；别的按行的号代数对不上，下次被碰到时整条清掉。改坏「列不重新盖号」时，只有定点那条红，随机走那条没红：随机走没走到「同一行在换轮前后都写、再回到记号」。
+     - **S3 抓到之后**：照片不重拍，这一步之后的取消那一次发布也会再抛同一处。这是开发检查原来就有的样子，没改。
+     - `CommandMisuseError` 的构造改成 `(message, { cause?, suppressed? })`，以前的 `new CommandMisuseError(msg, { cause })` 照样能用。
+4. **户口有没有变**：没有新文件夹。`lib/undo/` 里的文件还是只 import 同一个文件夹里的 `./x.ts`；多的文件是 `ranged-bytes.ts`、`show.ts`。`lib/asset-workpiece`、`lib/catsup-file`、`src/paint-blob`、`lib/gesture-policy` 没动，老的 `lib/workpiece`、`lib/undo-tables`、`lib/commands` 和画画内核的拷贝没动。
