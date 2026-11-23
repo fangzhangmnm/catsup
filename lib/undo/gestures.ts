@@ -8,6 +8,7 @@
 //   命令真把这一步落定了 = 历史里多出半截的一条（没有手势的记录）；防它靠的是写的面上摸不到核心（第四刀第 5 节），不靠这里。
 // 手势不把核心的工件露出来：外面要的只有命令表（table）、历史（history）、忙不忙（busy）。edited 2026-11-22 by Claude Opus 5.5（大刀第四刀）
 // 越权的收尾路上订阅的人又抛 = 照抛 CommandMisuseError、那几个挂在 suppressed；重新打开时撤销那一下订阅的人抛了 = 手势照开、命令照跑、最后再抛；立记号被拒 = 取消、原样抛（第五刀之二第 5 节）。edited 2026-11-22 by Claude Opus 5.5（大刀第五刀之二）
+// 重跑（命令抛了之后回到记号重跑、重新打开时照记下的参数重跑）被口拒了（RefusedError）= 不算命令用错了：收尾照旧，抛的是那个 RefusedError；重新打开的 = 交回 null（第八刀之后的小修第二处）。edited 2026-11-23 by Claude Opus 5.5
 
 import { ListenerError, RefusedError, type Changes, type Entry, type History, type Step, type Workpiece, type WritePass } from "./core.ts";
 import { copyJson, sameJson, type Json } from "./json.ts";
@@ -160,6 +161,13 @@ class GestureImpl<W> implements Gesture {
     const sup = this.#endCollect(true);
     throw new CommandMisuseError(why, { suppressed: sup });
   }
+  /** 重跑时口说不让（RefusedError）：不算命令用错了。收尾照旧（取消这一步、手势关掉、重新打开的那一条重做回来），抛出去的是那个 RefusedError 本身；
+   *  收尾的路上又有抛的 = 抛 CommandMisuseError，cause 是那个 RefusedError，路上抛的挂在 suppressed。 */
+  #refused(e: RefusedError): never {
+    const sup = this.#endCollect(true);
+    if (sup.length) throw new CommandMisuseError(`refused when run again, and the cleanup threw (${msgOf(e)})`, { cause: e, suppressed: sup });
+    throw e;
+  }
   /** 跑一条（已进门）。越权 = #misuse。抛了的原样往外抛，由调的人回去。 */
   #raw(a: Admitted<W>): unknown {
     const before = this.#step.marks;
@@ -180,6 +188,7 @@ class GestureImpl<W> implements Gesture {
       let bad: unknown = null, threw = false;
       try { this.#raw(this.#h.admit(r.call, "run again")); }
       catch (e) { if (this.#closed) throw e; bad = e; threw = true; }
+      if (threw && bad instanceof RefusedError) this.#refused(bad);
       if (threw) this.#misuse(`${r.call.name} threw when run again with the same args (${msgOf(bad)})`);
     }
   }
@@ -311,7 +320,7 @@ export class Gestures<W> {
     return out;
   }
 
-  /** 把最上面那一条历史重新变成开着的手势（马后炮）。打不开 = null，什么都没动；撤的时候对调抛了（FlipError）= 原样抛。 */
+  /** 把最上面那一条历史重新变成开着的手势（马后炮）。打不开 = null，什么都没动（撤的那一下、或者重跑记下来的命令被口拒了也是）；撤的时候对调抛了（FlipError）= 原样抛。 */
   reopen(): Gesture | null {
     if (this.busy) return null;
     const h = this.#wp.history, top = h.peek("undo"), m = gestureMeta(top);
@@ -326,6 +335,11 @@ export class Gestures<W> {
       catch (e) {
         // 取消 = 原来那一条重做回来（越权的那条路已经重做回来了）；路上又抛了的挂在 suppressed
         const sup = [...(late ? [late] : []), ...g._abandon()];
+        // 重跑时口说不让 = 打不开，什么都没动（和撤的那一下被口拒一样）；收尾的路上有抛的、或者攒着撤销时订阅的人抛的 = 照旧抛，cause 是它
+        if (e instanceof RefusedError) {
+          if (!sup.length) return null;
+          throw new CommandMisuseError(`reopen: refused when run again with the args it was recorded with (${msgOf(e)})`, { cause: e, suppressed: sup });
+        }
         throw new CommandMisuseError(`reopen: a command threw when run again with the args it was recorded with (${msgOf(e)})`, { cause: e, suppressed: sup });
       }
       // 立记号被组件拒了（U9）：取消（原来那一条重做回来），拒的那个错原样抛出去，不说成「命令重跑时抛了」

@@ -223,3 +223,47 @@ describe("第八刀第 3 段：门在一步当中关上（这一页没写，施�
     open.on = false; throwsLike(() => x.commit(), /refused: seal/); x.cancel(); eq(k.look(true), l0);
   });
 });
+
+describe("第八刀之后的小修第一、四处：拦在落定之前的门里；零个目标的放、删不算改过", () => {
+  const make = () => {
+    const calls = { etag: 0, now: 0 };
+    const aw = new AssetWorkpiece({
+      sources: { mintEtag: () => `e${++calls.etag}`, now: () => `t${++calls.now}` },
+      types: ["plain", "geo"], commands: new U.CommandTable<AssetWriter>(), unstamped: { geo: { paths: [["look"]] } },
+    });
+    aw.load.asset(gid(1), { _type: "plain", _etag: "e0", _timestamp: "t0", a: { b: 1 } });
+    const open = { on: true };
+    aw.gate = () => (open.on ? null : "锁着");
+    return { aw, calls, open };
+  };
+  it("被拒的那一下：铸戳、取时刻的来源都没被叫；这一步照旧开着；开门再落定 = 铸一对", () => {
+    const { aw, calls, open } = make();
+    const x = aw.gestures.begin({ label: "当中关门", direct: true });
+    aw.writer.put(x.pass, gid(1), [], ["c"], [2]);
+    open.on = false;
+    throwsLike(() => x.commit(), /refused: seal: 锁着/, "落定被拒");
+    eq(`${calls.etag},${calls.now}`, "0,0", "两个来源都没被叫");
+    assert(aw.gestures.open === x, "这一步还开着");
+    open.on = true;
+    eq(x.commit(), "committed"); eq(`${calls.etag},${calls.now}`, "1,1", "开门再落定 = 铸一对");
+    eq(aw.reader.doc(gid(1))!._etag, "e1");
+  });
+  it("门不让时：清单里没有路的类型，零个目标的放和删、删一条本来就没有的表的说明都不抛；落定什么都不换", () => {
+    const { aw, calls, open } = make();
+    open.on = false;
+    const y = aw.gestures.begin({ label: "零个目标", direct: true });
+    aw.writer.put(y.pass, gid(1), [], [], []);
+    aw.writer.put(y.pass, gid(1), ["a"], [], []);
+    aw.writer.delete(y.pass, gid(1), [], []);
+    aw.writer.delete(y.pass, gid(1), ["a"], []);
+    aw.writer.setTableNote(y.pass, gid(1), "k", undefined);
+    y.commit();
+    eq(`${calls.etag},${calls.now}`, "0,0", "没铸");
+    eq(aw.history.entries().length, 0, "什么都没进历史");
+    eq(aw.reader.doc(gid(1))!._etag, "e0");
+    // 给了 by 的零个目标照旧照清单比：这一类没有清单 = 拒
+    const z = aw.gestures.begin({ label: "带 by", direct: true });
+    let e: unknown = null; try { aw.writer.delete(z.pass, gid(1), ["a"], [], { by: "id" }); } catch (q) { e = q; }
+    assert(e instanceof U.RefusedError, "带 by 的照旧拒"); z.cancel();
+  });
+});

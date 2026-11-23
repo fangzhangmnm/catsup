@@ -127,11 +127,12 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
   for (let i = 0; i < steps; i++) {
     const o = g.open;
     if (cur && cur.x !== o) cur = null;
-    const act = !o && r() < 0.12 ? "gate" : !o ? pick(["do", "do", "do", "begin", "begin", "beginDirect", "reopen", "undo", "undo", "redo"])
+    const act = r() < 0.1 ? "gate" : !o ? pick(["do", "do", "do", "begin", "begin", "beginDirect", "reopen", "undo", "undo", "redo"])
       : o.direct ? pick(["write", "write", "write", "mark", "backTo", "commit", "commit", "cancel"])
       : pick(["run", "run", "run", "preview", "mark", "backTo", "commit", "commit", "cancel"]);
     kinds[act] = (kinds[act] ?? 0) + 1;
     if (closed) kinds["关着门"] = (kinds["关着门"] ?? 0) + 1;
+    if (o && act === "gate") kinds["手势开着时开关门"] = (kinds["手势开着时开关门"] ?? 0) + 1;
     const ids0 = new Set(h.entries().map((e) => e.id)), minted0 = A.minted(), was = cur;
     const before = closed && act !== "cancel" && act !== "backTo" ? show(contentOf(R, ids, next)) : null;   // 关着门：样子不许变（取消、回到记号是倒回去，不算写）
     let refused = false;
@@ -153,11 +154,20 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
         case "cancel": o!.cancel(); break;
       }
     } catch (e) {
-      if (e instanceof U.CommandMisuseError) throw new Error(`seed ${seed} step ${i} ${act}: ${e.message}`);
+      // 重新打开的手势重跑被口拒、收尾时重做回来又被门拒 = CommandMisuseError，cause 是那个 RefusedError（第八刀之后的小修第二处）
+      const viaGate = e instanceof U.CommandMisuseError && closed && e.cause instanceof U.RefusedError;
+      if (viaGate) kinds["重跑被拒收尾又拒"] = (kinds["重跑被拒收尾又拒"] ?? 0) + 1;
+      if (e instanceof U.CommandMisuseError && !viaGate) throw new Error(`seed ${seed} step ${i} ${act}: ${e.message}`);
       if (e instanceof Error && e.name === "RuleRefusedError") { refused = true; kinds["规矩拒了"] = (kinds["规矩拒了"] ?? 0) + 1; }
       if (e instanceof U.RefusedError) { if (!closed) throw new Error(`seed ${seed} step ${i} ${act}: refused with the gate open: ${e.message}`); refused = true; kinds["门拒了"] = (kinds["门拒了"] ?? 0) + 1; }
     }
-    if (before !== null && show(contentOf(R, ids, next)) !== before) throw new Error(`seed ${seed} step ${i} (${act}): the gate is closed but something that counts changed`);
+    // 手势开着时关了门：这几样是倒回去、不是写，不查「样子不许变」（重放和戳那两道照查）——
+    //   重跑被口拒 = 手势关掉、这一步取消；预演先把上一次预演倒回去；重新打开的落定成「恢复」= 取消、重做回来又被门拒
+    const ended = o !== null && g.open !== o;
+    const reran = ended && (act === "run" || act === "preview");
+    if (reran) kinds["重跑被拒"] = (kinds["重跑被拒"] ?? 0) + 1;
+    const reverts = reran || act === "preview" || (ended && act === "commit");
+    if (before !== null && !reverts && show(contentOf(R, ids, next)) !== before) throw new Error(`seed ${seed} step ${i} (${act}): the gate is closed but something that counts changed`);
     // 新出来的那一条（至多一条）：直接写的记下它写了哪几下；影子算它该有的戳
     const fresh1 = h.entries().filter((e) => !ids0.has(e.id));
     if (fresh1.length > 1) throw new Error(`seed ${seed} step ${i} ${act}: ${fresh1.length} entries in one step`);
@@ -221,7 +231,7 @@ describe("第四刀第 6 节：三维的工件随机走对笨办法（二十个�
     for (const [k, v] of Object.entries(w.kinds)) all[k] = (all[k] ?? 0) + v;
   });
   it(`${SEEDS.length} 个种子合起来每种动作都走到过、铸过戳`, () => {
-    for (const k of ["do", "begin", "beginDirect", "reopen", "undo", "redo", "run", "preview", "write", "mark", "backTo", "commit", "cancel", "规矩拒了", "gate", "关着门", "门拒了", "关着门落定"]) assert((all[k] ?? 0) > 0, `${k} 一次都没走到`);
+    for (const k of ["do", "begin", "beginDirect", "reopen", "undo", "redo", "run", "preview", "write", "mark", "backTo", "commit", "cancel", "规矩拒了", "gate", "关着门", "门拒了", "关着门落定", "手势开着时开关门", "重跑被拒"]) assert((all[k] ?? 0) > 0, `${k} 一次都没走到`);
     assert(mints > 100, `一共铸了 ${mints} 对`);
   });
 });

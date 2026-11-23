@@ -13,10 +13,14 @@
 //   只随种类的个数涨，不随东西的个数涨；表只经这里的写和 load 进来，撤销、重做、回到记号带回来的也是用过的种类。
 // 引用关系表（大刀第八刀第 5 节）：assets 的 onWrite 喂它；它自己抛了 = 账坏了，JSON 组件接住、记在 fault 上，写照样成。
 //   坏着时：读引用关系（refs.from / to、不给 within 的 repoint）抛 RefsBrokenError；落定之前的门先查它（坏着 = 不让落定、这一步照旧开着）；
-//   撤销、重做、取消、回到记号照样做完。rebuildRefs() 照现在的树从头数一遍、清掉那个错。
+//   撤销、重做、取消、回到记号照样做完。rebuildRefs() 照现在的树从头数一遍、清掉那个错；它自己数到一半抛了 = 这一层记成坏的（refsFault），
+//   查账两处都看（JSON 组件的 fault、这一层的 refsFault），数成了两处都清（第八刀之后的小修第三处）。
 // 不算改过的地方（大刀第八刀第 3 节）：构造时按类型给一张清单（unstamped）。一下写算不算改过只有一个判法（unstampedWrite / unstampedTouch
 //   两头同一个前缀比法）：只动了不算改过的地方 = 不换戳；门（gate）不让时，不算改过的写照样能写，算改过的抛 RefusedError；
 //   撤销、重做那一条落定时记了「改过没有」（核心的 note），门不让时只拦改过的那一条。edited 2026-11-23 by Claude Opus 5.5
+// 落定（第八刀之后的小修第一处）：落定之前的门依次查 账坏没坏 → 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；
+//   「改没改过」只分一次，门里分完记在手上，补写戳的口认交来的是不是同一份清单、是就接着用；补写的口只写戳、交回 note，不拦。
+//   零个目标的放、删（ids 空、没给 by）什么都不写 = 一律不算改过（第四处）。edited 2026-11-23 by Claude Opus 5.5（第八刀之后的小修）
 
 import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece } from "../undo/index.ts";
 import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, WorkpieceBlob, WritePass } from "../undo/index.ts";
@@ -129,6 +133,8 @@ interface Inner {
   /** 类型 → 不算改过的地方（查的那一份）。 */
   readonly unstamped: ReadonlyMap<string, Unstamped>;
   readonly refs: RefGraph;
+  /** rebuildRefs() 数到一半抛了 = 记在这里（JSON 组件的 fault 只记收通知时抛的）；数成了清掉。 */
+  refsFault: { readonly error: unknown } | null;
   /** 用过的种类（只增不减）。 */
   readonly kinds: Set<string>;
 }
@@ -200,6 +206,8 @@ function underPath(paths: readonly (readonly PStep[])[], base: readonly JsonStep
 }
 /** 写之前：这一下写算不算改过（不算 = true）。组件交来的 where 照它自己的样子读。 */
 function unstampedWrite(inner: Inner, store: string, where: unknown): boolean {
+  // 零个目标的放、删（ids 空、没给 by）什么都不写：一律不算改过，排在别的判断前面；两份 JSON 都一样（insert 总带 by，不在此列）
+  if (store === STORES.assets || store === STORES.tableNotes) { const w = where as JsonWriteSite; if (!w.ids.length && w.by === undefined) return true; }
   if (store === STORES.tables) {
     const w = where as ArraysWriteSite;
     if (w.column === null) return false;
@@ -212,7 +220,7 @@ function unstampedWrite(inner: Inner, store: string, where: unknown): boolean {
     const u = unstampedOf(inner, w.at[0]);
     if (!u || !u.paths.length) return false;
     const base = w.at.slice(1);
-    if (!w.ids.length) return w.by === undefined || underPath(u.paths, base, { by: w.by, is: NO_IS }, w.sub);
+    if (!w.ids.length) return underPath(u.paths, base, { by: w.by!, is: NO_IS }, w.sub);
     for (const id of w.ids) if (!underPath(u.paths, base, w.by === undefined ? id : { by: w.by, is: id }, w.sub)) return false;
     return true;
   }
@@ -237,7 +245,7 @@ function unstampedTouch(u: Unstamped | undefined, touched: readonly JsonTouched[
 
 /** 引用关系表的账坏着 = 抛 RefsBrokenError（读引用关系、不给 within 的 repoint、落定之前的门都先查它）。 */
 function needRefs(inner: Inner): RefGraph {
-  const f = inner.assets.fault;
+  const f = inner.assets.fault ?? inner.refsFault;
   if (f) throw new RefsBrokenError(f.error);
   return inner.refs;
 }
@@ -437,6 +445,8 @@ export class AssetWorkpiece {
   readonly #in: Inner;
   readonly #rules: readonly Rule[];
   #gate: ((what: string) => string | null) | null = null;
+  /** 落定之前的门分好的「改没改过」，补写戳的口认同一份清单接着用。 */
+  #sorted: { readonly ch: Changes; readonly t: { stamp: Guid[]; any: boolean } } | null = null;
 
   constructor(opts: AssetWorkpieceOptions) {
     if (!opts || typeof opts !== "object") throw new Error("AssetWorkpiece: opts is { sources, types, commands, quotaBytes?, devChecks? }");
@@ -454,7 +464,7 @@ export class AssetWorkpiece {
     const wp = new Workpiece(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {});
     const refs = new RefGraph();
     const inner: Inner = {
-      wp, types, unstamped: us.map, refs, kinds: new Set(),
+      wp, types, unstamped: us.map, refs, refsFault: null, kinds: new Set(),
       assets: new JsonStore(wp, STORES.assets, { onWrite: (k, node, slot, before, after) => refs.write(k, node, slot, before, after), ...(opts.devChecks === true ? { devChecks: true } : {}) }),
       tables: new Arrays(wp, STORES.tables, opts.devChecks === true ? { devChecks: true } : {}),
       blobs: new Blobs(wp, STORES.blobs),
@@ -471,10 +481,15 @@ export class AssetWorkpiece {
     }
     this.#rules = Object.freeze(rules.slice());
     // 落定之前的门：不管有没有规矩都装——先查引用关系表的账（坏着 = 不让落定，这一步照旧开着），再查规矩
+    // 落定之前的门：依次查 引用关系表的账（坏着 = 抛）→ 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；抛了这一步照旧开着。
+    //   「改没改过」在这里分一次，记在手上给补写戳的口接着用（它认交来的是不是同一份清单）
     wp.commitGate = (ch) => {
       needRefs(inner);
-      if (!this.#rules.length) return;
-      const ps = this.#check(ch); if (ps.length) throw new RuleRefusedError(ps);
+      const t = stampTargets(inner, ch);
+      const g = this.#gate, why = t.any && g ? g("seal") : null;
+      if (why !== null) throw new RefusedError("seal", why);
+      if (this.#rules.length) { const ps = this.#check(ch); if (ps.length) throw new RuleRefusedError(ps); }
+      this.#sorted = { ch, t };
     };
     // 门：写之前先问门，让 = 走；不让 = 这一下不算改过才放行。撤销、重做之前同样先问；不让 = 那一条改过（或者没记）才拦
     wp.writeHook = (store, where, what) => {
@@ -493,10 +508,8 @@ export class AssetWorkpiece {
     };
     // 落定时：改过的、还在的换戳；交回这一步有没有任何东西改过（记在那一条历史上，撤销重做时门看它）
     wp.beforeSeal = (pass, ch) => {
-      const { stamp, any } = stampTargets(inner, ch);
-      // 门在这一步当中关上了、这一步又有算改过的：落定之前就拒（不白铸一对戳；删掉的东西不盖戳，也照样拦）
-      const g = this.#gate, why = any && g ? g("seal") : null;
-      if (why !== null) throw new RefusedError("seal", why);
+      const kept = this.#sorted; this.#sorted = null;
+      const { stamp, any } = kept && kept.ch === ch ? kept.t : stampTargets(inner, ch);
       if (!stamp.length) return any;
       const gs = stamp;
       const etag = src.mintEtag(), now = src.now();
@@ -557,13 +570,16 @@ export class AssetWorkpiece {
     this.#gate = g;
   }
   onChanges(fn: (c: Changes) => void): () => void { return this.#wp.onChanges(fn); }
-  /** 照现在的树把引用关系从头数一遍（第八刀第 5 节）。数成了 = 账好了、清掉那个错，交回那个错；本来没坏 = undefined。一步开着也能叫。 */
+  /** 照现在的树把引用关系从头数一遍（第八刀第 5 节）。数成了 = 账好了、两处的错都清掉，交回原来坏着的那个错（两处都有 = JSON 组件记的那个）；
+   *  本来没坏 = undefined。数到一半抛了 = 记成坏的（这一层记这一次抛的）、原样抛出去，直到下一次数成。一步开着也能叫。 */
   rebuildRefs(): unknown {
     const inner = this.#in, g = inner.refs;
-    g.clear();
-    for (const guid of inner.assets.keys()) g.recount(guid, inner.assets.get(guid));
-    const f = inner.assets.fault;
-    inner.assets.clearFault();
+    try {
+      g.clear();
+      for (const guid of inner.assets.keys()) g.recount(guid, inner.assets.get(guid));
+    } catch (e) { inner.refsFault = { error: e }; throw e; }
+    const f = inner.assets.fault ?? inner.refsFault;
+    inner.assets.clearFault(); inner.refsFault = null;
     return f ? f.error : undefined;
   }
   /** 有一步开着。 */

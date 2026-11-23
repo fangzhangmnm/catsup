@@ -535,3 +535,55 @@ describe("第四刀第 4 节：手势那一层露出来的面", () => {
     const s = wp.begin(); eq(g.busy, true, "核心有一步开着"); s.cancel(); eq(g.busy, false);
   });
 });
+
+describe("第八刀之后的小修第二处：重跑时口说不让 = RefusedError，不贴「命令用错了」", () => {
+  const rig = () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
+    j.load("a", 0); j.load("b", 0);
+    const t = new U.CommandTable<U.JsonStore>();
+    t.define("set", { run: (s, p, x) => { const { k, v } = x as { k: string; v: number }; s.put(p, [], [k], [v]); } });
+    const g = new U.Gestures(wp, t, j);
+    const gate = { write: true, redo: true };
+    wp.writeHook = (_n, _w, what) => { if (!gate.write) throw new U.RefusedError(what, "不让"); };
+    wp.turnHook = (dir) => { if (dir === "redo" && !gate.redo) throw new U.RefusedError(dir, "不让"); };
+    return { wp, g, gate, look: () => `${j.get("a")},${j.get("b")}` };
+  };
+  const set = (k: string, v: number) => ({ name: "set", args: { k, v } });
+  it("先跑一条、口从此不让、再跑一条 = 抛的是 RefusedError 本身；手势关了；样子回到手势开始之前；没进历史", () => {
+    const r = rig(), x = r.g.begin({ label: "两条" });
+    x.run(set("a", 1));
+    r.gate.write = false;
+    throwsLike(() => x.run(set("b", 2)), (e) => e instanceof U.RefusedError && !(e instanceof U.CommandMisuseError), "抛的是 RefusedError");
+    assert(x.closed, "手势关了"); eq(r.g.open, null); eq(r.look(), "0,0"); eq(at(r.wp), "0@0");
+  });
+  it("预演也一样：上一次预演的那一条重跑被拒 = RefusedError、手势关了、样子回到开头", () => {
+    const r = rig(), x = r.g.begin({ label: "预演" });
+    x.preview(set("a", 1));
+    r.gate.write = false;
+    throwsLike(() => x.preview(set("a", 2)), (e) => e instanceof U.RefusedError, "抛的是 RefusedError");
+    assert(x.closed); eq(r.look(), "0,0"); eq(at(r.wp), "0@0");
+  });
+  it("重新打开的那一种：重跑被拒 = RefusedError、手势关了、原来那一条回来了", () => {
+    const r = rig(), x = r.g.begin({ label: "原来的" }); x.run(set("a", 1)); x.commit();
+    const y = r.g.reopen()!; assert(y !== null, "打开了");
+    y.run(set("b", 2));
+    r.gate.write = false;
+    throwsLike(() => y.run(set("a", 3)), (e) => e instanceof U.RefusedError && !(e instanceof U.CommandMisuseError), "抛的是 RefusedError");
+    assert(y.closed); eq(r.look(), "1,0", "原来那一条回来了"); eq(at(r.wp), "1@1");
+  });
+  it("收尾的路上又有抛的（重做回来被拒）= CommandMisuseError，cause 是那个 RefusedError，路上抛的在 suppressed", () => {
+    const r = rig(), x = r.g.begin({ label: "原来的" }); x.run(set("a", 1)); x.commit();
+    const y = r.g.reopen()!; y.run(set("b", 2));
+    r.gate.write = false; r.gate.redo = false;
+    const e = throwsLike(() => y.run(set("a", 3)), (z) => z instanceof U.CommandMisuseError, "CommandMisuseError") as U.CommandMisuseError;
+    assert(e.cause instanceof U.RefusedError, "cause 是 RefusedError"); eq(e.suppressed.length, 1); assert(e.suppressed[0] instanceof U.RefusedError, "路上抛的是重做被拒");
+    assert(y.closed); eq(r.look(), "0,0", "重做没回来"); eq(at(r.wp), "1@0");
+  });
+  it("reopen() 里重跑记下来的命令被口拒 = 交回 null，原来那一条重做回来，什么都没动", () => {
+    const r = rig(), x = r.g.begin({ label: "原来的" }); x.run(set("a", 1)); x.commit();
+    r.gate.write = false;
+    eq(r.g.reopen(), null, "打不开"); eq(r.g.open, null); eq(r.look(), "1,0"); eq(at(r.wp), "1@1");
+    r.gate.redo = false;
+    throwsLike(() => r.g.reopen(), (e) => e instanceof U.CommandMisuseError && (e as Error).cause instanceof U.RefusedError, "收尾又被拒 = CommandMisuseError、cause 是 RefusedError");
+  });
+});
