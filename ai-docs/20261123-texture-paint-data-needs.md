@@ -108,6 +108,7 @@
 - **代码**（都在 `src/paint/`，画画内核那份拷贝 `src/paint/kernel/` 不许改）：
   - UV 怎么存：`src/scene/uv.ts`；画在场景这一层的问法：`src/scene/paint.ts`。
   - 铺法：`layout.ts`（一张面一块；按朝向连成片）。
+  - 自动展开（算法已发，没接进「开始画」）：`src/mesh/unwrap.ts`、`chart-mesh.ts`、`auto-seams.ts`；说明 `20261030-algo-uv.md`。
   - 每一格归谁：`texel-table.ts`。落点：`surface-pick.ts`。
   - 一笔：`space-stroke.ts`、`space-path.ts`、`space-paint.ts`、`space-layer.ts`、`space-fill.ts`、`tip-truth.ts`（标准答案）。
   - 画板：`board.ts`、`boards.ts`。存盘：`save.ts`。
