@@ -26,7 +26,7 @@ function make(): AssetWorkpiece {
     w.put(p, G, ["parts"], ids, vals, { by: "id", sub: ["at"] });
     add("make", t1 - t0); add("wput", performance.now() - t1);
   } });
-  const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, types: { thing: { geometry: false, blob: false } }, commands: t } as ConstructorParameters<typeof AssetWorkpiece>[0]);
+  const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, types: ["thing"], commands: t });
   aw.load.asset(G, { _type: "thing", _etag: "e0", _timestamp: "t0", name: "城", parts: ids.map((id) => ({ id, at: [id, 0, 0] })) });
   return aw;
 }

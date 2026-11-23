@@ -15,7 +15,7 @@ function make(): AssetWorkpiece {
   const ids = Array.from({ length: N }, (_, i) => i);
   t.define("moveAll", { run: (w, p, a) => { const f = (a as { f: number }).f; w.put(p, G, ["parts"], ids, ids.map((i) => [f, i, 0.5]), { by: "id", sub: ["at"] }); } });
   t.define("moveOne", { run: (w, p, a) => { const f = (a as { f: number }).f; w.put(p, G, ["parts"], [f % N], [[f, 1, 0.5]], { by: "id", sub: ["at"] }); } });
-  const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, types: { thing: { geometry: false, blob: false } }, commands: t } as ConstructorParameters<typeof AssetWorkpiece>[0]);
+  const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, types: ["thing"], commands: t });
   aw.load.asset(G, { _type: "thing", _etag: "e0", _timestamp: "t0", name: "城", parts: ids.map((id) => ({ id, at: [id, 0, 0] })) });
   return aw;
 }
