@@ -130,7 +130,7 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
 
   const partGuids = (X: Guid): Guid[] => { const L = r.doc(X)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const write = (p: U.WritePass): string => {
-    const n = pick(["insert", "insert", "delPart", "setOf", "setOf", "setOverride", "overrideDeep", "itemNote", "whole", "delParts", "add", "remove", "copy", "repoint", "own", "ownDeep", "ownInner", "ownInner", "bad", "seq", "seq"]);
+    const n = pick(["insert", "insert", "delPart", "setOf", "setOf", "setOverride", "overrideDeep", "itemNote", "whole", "delParts", "add", "remove", "copy", "repoint", "own", "ownDeep", "ownInner", "ownInner", "bad", "bad", "seq", "seq", "inPlace", "inPlace", "inPlace"]);   // bad 两份：加了 inPlace 之后「规矩拒了」别被摊薄
     const X = someGuid(), ps = partGuids(X), I = ps.length ? pick(ps) : P(999);
     switch (n) {
       case "insert": {
@@ -164,6 +164,21 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
         W.put(p, X, ["deep"], ["b"], [R0() < 0.8 ? ref(someGuid()) : 1]); break;
       }
       case "bad": W.put(p, X, [], ["bad"], [true]); break;
+      case "inPlace": {   // 大刀第十五刀 4½：引用被原地改（只换 ref 那一格、往引用里加一个键、再删掉；link 和部件的 of 两处）
+        const d = r.doc(X);
+        if (!d) break;
+        const onPart = ps.length > 0 && R0() < 0.5 && isObj((d.parts as Doc[] | undefined)?.find((x) => isObj(x) && x.guid === I)?.of);
+        const at: U.JsonPath = onPart ? ["parts", { by: "guid", is: I }, "of"] : ["link"];
+        if (!onPart && !isObj(d.link)) { W.put(p, X, [], ["link"], [ref(someGuid())]); break; }
+        const node = (onPart ? (d.parts as Doc[]).find((x) => isObj(x) && x.guid === I)!.of : d.link) as Doc;
+        const q = R0();
+        if (q < 0.4) W.put(p, X, at, ["ref"], [R0() < 0.85 ? someGuid() : 5]);                 // 只换 ref 那一格（偶尔换成数 = 不成引用了）
+        else if (q < 0.65) W.put(p, X, at, ["x"], [1]);                                         // 往引用里加一个键（不成引用了）
+        else if ("x" in node) W.delete(p, X, at, ["x"]);                                        // 再删掉（又成引用了）
+        else if ("ref" in node && R0() < 0.3) W.delete(p, X, at, ["ref"]);                     // 删掉 ref 那一格
+        else W.put(p, X, at, ["ref"], [someGuid()]);
+        break;
+      }
       default: {   // 第十二刀记下的顺序：新建或复制 → 改它里面的一处引用 → 删掉它
         const Y = gid(++an);
         if (R0() < 0.5) W.add(p, Y, "plain", { m: ref(someGuid()), parts: [item(someGuid())] });

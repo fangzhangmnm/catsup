@@ -114,7 +114,7 @@ describe("第十三刀（改）测试第 2、5、7、8 条：每次发布之后�
       for (const [n, c] of Object.entries(kinds)) sum[n] = (sum[n] ?? 0) + c;
       eq(gs.dep.fault, null, "依赖图没出过错"); eq(gs.parts.fault, null, "部件图没出过错");
     }
-    for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "边", "认得出认不出变了", "规矩拒了", "命令失败退回去", "写:seq", "写:whole", "写:remove", "写:setOf", "写:overrideDeep",
+    for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "边", "认得出认不出变了", "规矩拒了", "命令失败退回去", "写:seq", "写:whole", "写:remove", "写:setOf", "写:inPlace", "写:overrideDeep",
       "成:part.add", "成:part.setOf", "成:asset.remove", "成:setProp"]) assert((sum[n] ?? 0) > 2, `走到了 ${n}：${sum[n] ?? 0}`);
   });
 });
@@ -141,7 +141,7 @@ describe("第十三刀（改）测试第 3 条：一步开着时问这一刻（n
       });
       for (const [n, c] of Object.entries(kinds)) sum[n] = (sum[n] ?? 0) + c;
     }
-    for (const n of ["一步开着时问过", "门口问过", "规矩拒了", "命令失败退回去", "预演", "发布:frame", "写:seq", "写:whole", "写:overrideDeep"]) assert((sum[n] ?? 0) > 5, `走到了 ${n}：${sum[n] ?? 0}`);
+    for (const n of ["一步开着时问过", "门口问过", "规矩拒了", "命令失败退回去", "预演", "发布:frame", "写:seq", "写:whole", "写:overrideDeep", "写:inPlace"]) assert((sum[n] ?? 0) > 5, `走到了 ${n}：${sum[n] ?? 0}`);
   });
   it("手写：一步里新建一样摆着别人的、删掉一样被摆着的、改一项 override 里的提到——门口问 now 答这一刻，settled 照旧", () => {
     let probe: ((dep: DepReads, parts: PartReads, kinds: ReturnType<typeof usesAt>) => void) | null = null;

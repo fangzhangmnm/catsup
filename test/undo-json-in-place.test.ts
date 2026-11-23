@@ -149,8 +149,8 @@ describe("第七刀第 8 条：只靠订阅维护影子（接进 JSON 的随机�
 });
 
 describe("第七刀第 9 条：开发模式的壳", () => {
-  const dev = (on: boolean, init: Record<string, U.Json>, onWrite?: U.JsonWriteListener) => {
-    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j", { devChecks: on, ...(onWrite ? { onWrite } : {}) });
+  const dev = (on: boolean, init: Record<string, U.Json>) => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j", { devChecks: on });
     for (const [k, v] of Object.entries(init)) j.load(k, v);
     return { wp, j };
   };
@@ -202,19 +202,10 @@ describe("第七刀第 9 条：开发模式的壳", () => {
     eq(J(j.find(["k", "in", "b"])), "[1,2,3]", "把读出来的再 put 进去 = 抄了一份，改它不动原来的");
     eq(J(j.find(["copy", "in", "b"])), "[7]");
   });
-  it("关着时不包（改得动 = 真的对象）；当场的订阅拿到的永远是真的对象（不是交出去的那个壳）", () => {
+  it("关着时不包（改得动 = 真的对象）", () => {
     const off = dev(false, init());
     (off.j.get("k") as any).a = 99; (off.j.find(["k", "in", "b"]) as any[]).push(4);
     eq((off.j.get("k") as any).a, 99, "关着：get 交的就是里面那个对象"); eq(J(off.j.find(["k", "in", "b"])), "[1,2,3,4]", "关着：find 也是");
-    const got: { node: unknown; before: unknown; after: unknown }[] = [];
-    const on = dev(true, init(), (_n, node, _k, before, after) => { got.push({ node, before, after }); });
-    got.length = 0;   // load 那一下也报过
-    const kShell = on.j.get("k"), inShell = on.j.find(["k", "in"]);
-    const s = on.wp.begin(); on.j.put(s.pass, ["k"], ["in"], [{ b: [] }]); s.commit();
-    eq(got.length, 1); eq(got[0].node === kShell, false, "订阅拿到的容器不是壳"); eq(got[0].before === inShell, false, "旧值不是壳");
-    eq(got[0].after === on.j.find(["k", "in"]), false, "新值不是壳");
-    eq(J(got[0].before), '{"b":[1,2,3]}', "但内容一样");
-    on.wp.history.undo(); eq(got.length, 2); eq(got[1].after === inShell, false, "撤销时也不是壳"); eq(on.j.find(["k", "in"]) === inShell, true, "撤销放回去后读出来还是原来那个壳");
   });
 });
 

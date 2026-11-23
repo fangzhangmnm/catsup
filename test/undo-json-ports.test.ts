@@ -9,8 +9,8 @@ type J = U.Json;
 /** 照样子比（runner 的 eq 是 ===）。 */
 const eq = (a: unknown, b: unknown, msg?: string) => eqStrict(JSON.stringify(a), JSON.stringify(b), msg);
 const throws = (f: () => unknown, re?: RegExp): void => { let e: unknown = null; try { f(); } catch (y) { e = y; } assert(e instanceof Error, "应该抛"); if (re) assert(re.test(String(e)), String(e)); };
-function fresh(init: Record<string, J>, opts: { onWrite?: U.JsonWriteListener } = {}) {
-  const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j", opts);
+function fresh(init: Record<string, J>) {
+  const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
   for (const [k, v] of Object.entries(init)) j.load(k, v);
   return { wp, j, s: wp.begin() };
 }
@@ -171,25 +171,21 @@ describe("第五刀之二：带身份的清单和 find", () => {
   });
 });
 
-describe("第五刀之二：回到记号、撤销重做、onWrite、门", () => {
-  it("回到记号、取消、撤销、重做之后的值逐样对；onWrite 每一下写叫一次（第七刀：逐下叫）", () => {
-    const calls: string[] = [];
-    const x = fresh({ k: parts(), d: { a: 1 } }, { onWrite: (k) => calls.push(k) });
-    calls.length = 0;
+describe("第五刀之二：回到记号、撤销重做、门", () => {
+  it("回到记号、取消、撤销、重做之后的值逐样对（onWrite 那一半大刀第十五刀第 3 节随它删了）", () => {
+    const x = fresh({ k: parts(), d: { a: 1 } });
     const v0 = x.j.get("k"), d0 = x.j.get("d");
     x.j.put(x.s.pass, ["k", "parts"], ["a", "b", "a"], [[1], [2], [3]], { by: "id", sub: ["at"] });
-    eq(calls, ["k", "k", "k"], "一条指令写三个目标 = 叫三次（同一个目标写第二次也叫）");
     const m = x.s.mark(), v1 = x.j.get("k");
     x.j.delete(x.s.pass, [], ["d", "k"]);
-    eq(calls, ["k", "k", "k", "d", "k"]);
     x.s.rewindTo(m); assert(U.sameJson(x.j.get("k"), v1) && U.sameJson(x.j.get("d"), d0));
     x.s.commit();
     x.wp.history.undo(); assert(U.sameJson(x.j.get("k"), v0));
     x.wp.history.redo(); assert(U.sameJson(x.j.get("k"), v1));
-    const s2 = x.wp.begin(); calls.length = 0;
+    const s2 = x.wp.begin();
     const same = x.j.get("k");
     x.j.put(s2.pass, [], ["k"], [same as J]);
-    eq(calls, ["k"], "放同一份进去 = 抄进去换了对象，是真的写（第七刀）");
+    assert(x.j.get("k") !== same && U.sameJson(x.j.get("k"), same), "放同一份进去 = 抄进去换了对象，是真的写（第七刀）");
     x.j.insert(s2.pass, ["k", "parts"], [{ id: "n" }], { by: "id" });
     s2.cancel(); assert(x.j.get("k") === same, "取消回到同一个对象");
   });

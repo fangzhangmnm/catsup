@@ -296,7 +296,6 @@ import "./asset-workpiece-walk.test.ts";   // 大刀第四刀第 6 节：三维�
 import "./asset-unstamped.test.ts";   // 大刀第八刀第 3 节：不算改过的地方——门和戳（2026-11-23 Opus）
 import "./asset-changes.test.ts";   // 大刀第九刀：asset 那一层用「东西」的话说变了什么（2026-11-23 Opus）
 import "./asset-changes-walk.test.ts";   // 大刀第九刀测试第 1 条：影子只靠 onChanges 的清单维护（2026-11-23 Opus）
-import "./undo-json-fault.test.ts";   // 大刀第八刀第 5 节：onWrite 抛了七条路都不抛、fault、rebuildRefs（2026-11-23 Opus）
 import "./catsup-file-format.test.ts";   // 大刀第五刀第 2 段：文件库的排版，手写的单个文件对字节（2026-11-22 Opus）
 import "./catsup-file-door.test.ts";   // 大刀第五刀第 3 段：文件库的进门（手写的包来回逐字节、坏包一张表、丢）（2026-11-22 Opus）
 import "./catsup-file-save.test.ts";   // 大刀第五刀第 4 段：文件库的改没改过、钉、回话（2026-11-22 Opus）
@@ -321,6 +320,7 @@ import "./dep-part-graph.test.ts";   // 大刀第十三刀（改）：依赖图�
 import "./undo-json-diff.test.ts";   // 大刀第十四刀：底层的「从什么变成什么」、unpublished（2026-11-23 Opus）
 import "./dep-ref-changes.test.ts";   // 大刀第十四刀 → 第十五刀：管引用的模块翻的引用的差（refChanges）对笨办法（2026-11-23 Opus）
 import "./dep-refs-live.test.ts";   // 大刀第十五刀：依赖图接工件任何时候等于从头数的 + repoint（从 asset-workpiece 搬来，2026-11-23 Opus）
+import "./dep-refs-guard.test.ts";   // 大刀第十五刀第 3 节：工件不认识引用、旧的口不回来、isRef 只在一处（2026-11-23 Opus）
 import "./asset-json-diff.test.ts";   // 大刀第十五刀：工件清单上的数据的差（jsonDiff）对深抄（2026-11-23 Opus）
 import "./undo-json-plain.test.ts";   // 大刀第十五刀 4½：数值的写用覆盖（plain），diff 不报（2026-11-23 Opus）
 import "./part-commands.test.ts";   // 大刀第十刀：部件的两条规矩、七条部件命令（2026-11-23 Opus）
