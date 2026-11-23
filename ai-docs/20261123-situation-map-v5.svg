@@ -1,0 +1,288 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1976" width="1200" height="1976" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+<rect width="1200" height="1976" fill="#ffffff"/>
+<text x="40" y="44" font-size="25" font-weight="bold" fill="#1b1b1b" text-anchor="start">现在的局势：四层各做到哪，后面几刀</text>
+<text x="40" y="68" font-size="13" font-weight="normal" fill="#555" text-anchor="start">第五版（画风、硬表面都挪到之后；工作副本你接受了）· 2026-11-23 凌晨 · 加上了你接受的那根线、跨部门的共同地基、你加的第十三刀、命令的登记；砍掉的排在最后的 V3.0 那一段</text>
+<rect x="40" y="82" width="16" height="16" rx="3" fill="#cfeccf" stroke="#888" stroke-width="0.8"/>
+<text x="62" y="95" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">做完</text>
+<rect x="106" y="82" width="16" height="16" rx="3" fill="#fff1bf" stroke="#888" stroke-width="0.8"/>
+<text x="128" y="95" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">在做</text>
+<rect x="172" y="82" width="16" height="16" rx="3" fill="#dce9fb" stroke="#888" stroke-width="0.8"/>
+<text x="194" y="95" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">定义备好，没发</text>
+<rect x="303" y="82" width="16" height="16" rx="3" fill="#ececec" stroke="#888" stroke-width="0.8"/>
+<text x="325" y="95" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">没做</text>
+<rect x="369" y="82" width="16" height="16" rx="3" fill="#ffe3cc" stroke="#888" stroke-width="0.8"/>
+<text x="391" y="95" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">岔口，等你定</text>
+<rect x="487" y="82" width="16" height="16" rx="3" fill="#f7d6d6" stroke="#888" stroke-width="0.8"/>
+<text x="509" y="95" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">开之前要你先定东西</text>
+<text x="40" y="130" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">应用的壳（把各部门摆到界面上）</text>
+<rect x="40" y="140" width="1120" height="44" rx="8" fill="#ececec" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="168" font-size="14" font-weight="normal" fill="#1b1b1b" text-anchor="start">工具的底座和一把把工具 · 面板 · 键位 · 打开和存 · 接到真的软件　——　都没做</text>
+<text x="40" y="214" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">部门（各是一家小的引擎，自己有下层和上层；独有的知识住在自己里面）</text>
+<rect x="40" y="224" width="270" height="132" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="52" y="248" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">自由建模</text>
+<text x="52" y="270" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">内核和十九个动作文件还在老程序里，</text>
+<text x="52" y="287" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">要搬到新地基。</text>
+<text x="52" y="304" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">V2.0：老内核当一步里的工作副本。</text>
+<text x="52" y="321" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">对称、细分：这一轮不支持。</text>
+<rect x="220" y="230" width="82" height="22" rx="5" fill="#ececec" stroke="#999" stroke-width="0.8"/>
+<text x="261" y="246" font-size="12" font-weight="bold" fill="#333" text-anchor="middle">要搬</text>
+<rect x="323" y="224" width="270" height="132" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="335" y="248" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">硬表面</text>
+<text x="335" y="270" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">内核在老程序里。</text>
+<text x="335" y="287" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">这一轮搁置（你定的）。</text>
+<text x="335" y="304" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">以后先谈：它的几何在表里怎么放。</text>
+<rect x="503" y="230" width="82" height="22" rx="5" fill="#ececec" stroke="#999" stroke-width="0.8"/>
+<text x="544" y="246" font-size="12" font-weight="bold" fill="#333" text-anchor="middle">搁置</text>
+<rect x="606" y="224" width="270" height="132" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="618" y="248" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">画画</text>
+<text x="618" y="270" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">画画内核是拷来的，不动。</text>
+<text x="618" y="287" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">底层那块字节已经能装画。</text>
+<text x="618" y="304" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">贴图这样东西、画落到贴图上：</text>
+<text x="618" y="321" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">没做。</text>
+<rect x="786" y="230" width="82" height="22" rx="5" fill="#ececec" stroke="#999" stroke-width="0.8"/>
+<text x="827" y="246" font-size="12" font-weight="bold" fill="#333" text-anchor="middle">没做</text>
+<rect x="889" y="224" width="270" height="132" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="901" y="248" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">渲染引擎</text>
+<text x="901" y="270" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">接口定了，假引擎有。</text>
+<text x="901" y="287" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">V2.0：引擎本体不动，接到它</text>
+<text x="901" y="304" font-size="12.5" font-weight="normal" fill="#222" text-anchor="start">现有的喂数据的口上。</text>
+<rect x="1069" y="230" width="82" height="22" rx="5" fill="#ececec" stroke="#999" stroke-width="0.8"/>
+<text x="1110" y="246" font-size="12" font-weight="bold" fill="#333" text-anchor="middle">没做</text>
+<line x1="40" y1="380" x2="1160" y2="380" stroke="#c0392b" stroke-width="2.5" stroke-dasharray="10 6"/>
+<text x="40" y="372" font-size="13" font-weight="bold" fill="#c0392b" text-anchor="start">▲ 线以上：一个部门自己的里面、应用的壳——可以用通常的写法（借老程序的代码、写死、代价随整个物体）</text>
+<text x="40" y="400" font-size="13" font-weight="bold" fill="#c0392b" text-anchor="start">▼ 线以下：好几家都踩着的东西——照 V3.0 的标准，不让步。契约三样：文件里写的东西 · 命令的名字和参数 · 层和层之间的接口</text>
+<text x="40" y="432" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">跨部门的共同地基（硬表面和自由建模共用；你刚加的这一格）</text>
+<rect x="40" y="442" width="1120" height="44" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="470" font-size="13.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">有哪几类图元 · 列的声明和保留名 · 新长的行怎么填 · 切三角 · 两种之间互换　——　老程序里有种子，第十五刀接上</text>
+<rect x="1010" y="448" width="142" height="22" rx="5" fill="#ececec" stroke="#999" stroke-width="0.8"/>
+<text x="1081" y="464" font-size="12" font-weight="bold" fill="#333" text-anchor="middle">第十五刀</text>
+<text x="40" y="518" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">中间层（各部门都要遵守的那一套约定，加上执行它的程序）</text>
+<rect x="40" y="530" width="216" height="128" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="50" y="553" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">① 变了什么，按东西说</text>
+<text x="50" y="574.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">每次发布一份清单：哪样东西</text>
+<text x="50" y="590.5" font-size="12" font-weight="normal" fill="#222" text-anchor="start">的哪一处变了。规矩和听的人</text>
+<text x="50" y="607.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">拿同一份。</text>
+<rect x="48" y="629" width="200" height="22" rx="5" fill="#cfeccf" stroke="#999" stroke-width="0.8"/>
+<text x="56" y="645" font-size="12" font-weight="bold" fill="#333" text-anchor="start">第九刀 · 做完</text>
+<rect x="266" y="530" width="216" height="128" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="276" y="553" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">② 部件和场景</text>
+<text x="276" y="574.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">走法；谁摆着谁；两条规矩</text>
+<text x="276" y="590.5" font-size="12" font-weight="normal" fill="#222" text-anchor="start">（部件不重名、不许摆出圈）；</text>
+<text x="276" y="607.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">七条动作。</text>
+<rect x="274" y="629" width="200" height="22" rx="5" fill="#cfeccf" stroke="#999" stroke-width="0.8"/>
+<text x="282" y="645" font-size="12" font-weight="bold" fill="#333" text-anchor="start">第十刀做完 · 第十三刀收成一处</text>
+<rect x="492" y="530" width="216" height="128" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="502" y="553" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">③ 显示听的那一头</text>
+<text x="502" y="574.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">工件 → 走法 → 显示 → 假引擎，</text>
+<text x="502" y="590.5" font-size="12" font-weight="normal" fill="#222" text-anchor="start">竖着的路第一次通；只重拿</text>
+<text x="502" y="607.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">变了的那一份。</text>
+<rect x="500" y="629" width="200" height="22" rx="5" fill="#fff1bf" stroke="#999" stroke-width="0.8"/>
+<text x="508" y="645" font-size="12" font-weight="bold" fill="#333" text-anchor="start">第十一刀 · 在做</text>
+<rect x="718" y="530" width="216" height="128" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="728" y="553" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">④ 引用和依赖</text>
+<text x="728" y="574.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">谁用着谁、它用到的全部、</text>
+<text x="728" y="590.5" font-size="12" font-weight="normal" fill="#222" text-anchor="start">家当、孤儿；删、整批改指。</text>
+<rect x="726" y="629" width="200" height="22" rx="5" fill="#dce9fb" stroke="#999" stroke-width="0.8"/>
+<text x="734" y="645" font-size="12" font-weight="bold" fill="#333" text-anchor="start">第十二刀 · 备好</text>
+<rect x="944" y="530" width="216" height="128" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="954" y="553" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">⑤ 命令的登记</text>
+<text x="954" y="574.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">每条命令的参数是什么形状；</text>
+<text x="954" y="590.5" font-size="12" font-weight="normal" fill="#222" text-anchor="start">检查只在一处做；上面每一家</text>
+<text x="954" y="607.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">只经登记过的命令改东西。</text>
+<rect x="952" y="629" width="200" height="22" rx="5" fill="#ffe3cc" stroke="#999" stroke-width="0.8"/>
+<text x="960" y="645" font-size="12" font-weight="bold" fill="#333" text-anchor="start">第十四刀 · 等你点头</text>
+<rect x="40" y="668" width="216" height="128" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="50" y="691" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">⑥ 口岸</text>
+<text x="50" y="712.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">别人的东西以只读的副本住在</text>
+<text x="50" y="728.5" font-size="12" font-weight="normal" fill="#222" text-anchor="start">这边；带进来、更新、变成</text>
+<text x="50" y="745.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">自己的；复制进去复制出来。</text>
+<rect x="48" y="767" width="200" height="22" rx="5" fill="#ececec" stroke="#999" stroke-width="0.8"/>
+<text x="56" y="783" font-size="12" font-weight="bold" fill="#333" text-anchor="start">这一轮不做</text>
+<rect x="266" y="668" width="216" height="128" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="276" y="691" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">⑦ 处境和设定的住处</text>
+<text x="276" y="712.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">现在在哪一层、选中了谁、</text>
+<text x="276" y="728.5" font-size="12" font-weight="normal" fill="#222" text-anchor="start">画风、层的眼睛：要跟着撤销</text>
+<text x="276" y="745.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">走，又不属于哪样东西。</text>
+<rect x="274" y="767" width="200" height="22" rx="5" fill="#f7d6d6" stroke="#999" stroke-width="0.8"/>
+<text x="282" y="783" font-size="12" font-weight="bold" fill="#333" text-anchor="start">没设计 · 住哪要你定</text>
+<rect x="492" y="668" width="216" height="128" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="502" y="691" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">⑧ 原样和算出来的分开</text>
+<text x="502" y="712.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">改的是存着的原样；显示和拾取</text>
+<text x="502" y="728.5" font-size="12" font-weight="normal" fill="#222" text-anchor="start">读算出来的。对称的另一半</text>
+<text x="502" y="745.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">属于这一条。</text>
+<rect x="500" y="767" width="200" height="22" rx="5" fill="#ececec" stroke="#999" stroke-width="0.8"/>
+<text x="508" y="783" font-size="12" font-weight="bold" fill="#333" text-anchor="start">修改器：等你设计 · 这一轮不做</text>
+<rect x="718" y="668" width="216" height="128" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="728" y="691" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">⑨ 锁和「算不算改过」</text>
+<text x="728" y="712.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">底层有门；修改锁那一层</text>
+<text x="728" y="728.5" font-size="12" font-weight="normal" fill="#222" text-anchor="start">还没接上。</text>
+<rect x="726" y="767" width="200" height="22" rx="5" fill="#ececec" stroke="#999" stroke-width="0.8"/>
+<text x="734" y="783" font-size="12" font-weight="bold" fill="#333" text-anchor="start">没接</text>
+<rect x="944" y="668" width="216" height="128" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="954" y="691" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">⑩ 别的东西的意思</text>
+<text x="954" y="712.0" font-size="12" font-weight="normal" fill="#222" text-anchor="start">层、材质和槽、贴图各是一种</text>
+<text x="954" y="728.5" font-size="12" font-weight="normal" fill="#222" text-anchor="start">东西；找不到时是什么样子。</text>
+<rect x="952" y="767" width="200" height="22" rx="5" fill="#ececec" stroke="#999" stroke-width="0.8"/>
+<text x="960" y="783" font-size="12" font-weight="bold" fill="#333" text-anchor="start">没做</text>
+<rect x="40" y="812" width="1120" height="34" rx="8" fill="#f7f7f7" stroke="#aaa" stroke-width="0.9"/>
+<text x="54" y="834" font-size="13" font-weight="normal" fill="#333" text-anchor="start">工具（谁想用就用，不算中间层）：数学、切三角、单位换算、字节怎么排。已经有。</text>
+<text x="40" y="876" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">底层（不带意思的机制；八刀造好了）</text>
+<rect x="40" y="886" width="216" height="54" rx="8" fill="#cfeccf" stroke="#444" stroke-width="1.2"/>
+<text x="52" y="908" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">数据结构</text>
+<text x="52" y="928" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">JSON、表、一块字节</text>
+<rect x="266" y="886" width="216" height="54" rx="8" fill="#cfeccf" stroke="#444" stroke-width="1.2"/>
+<text x="278" y="908" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">工件</text>
+<text x="278" y="928" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">一步、历史、发布</text>
+<rect x="492" y="886" width="216" height="54" rx="8" fill="#cfeccf" stroke="#444" stroke-width="1.2"/>
+<text x="504" y="908" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">东西</text>
+<text x="504" y="928" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">身份 + 三种容器</text>
+<rect x="718" y="886" width="216" height="54" rx="8" fill="#cfeccf" stroke="#444" stroke-width="1.2"/>
+<text x="730" y="908" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">手势和命令表</text>
+<text x="730" y="928" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">预演、落定、撤销</text>
+<rect x="944" y="886" width="216" height="54" rx="8" fill="#cfeccf" stroke="#444" stroke-width="1.2"/>
+<text x="956" y="908" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">文件库</text>
+<text x="956" y="928" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">一份文件 = 一个文件夹</text>
+<text x="40" y="962" font-size="13" font-weight="normal" fill="#444" text-anchor="start">还欠四小件：抄一样东西时带上它那块字节 · 修改锁接上 · 文件格式下一版 · 删掉上一代的三个库</text>
+<text x="40" y="998" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">那张长的计划单，照今晚定的更新过（先后归你定；几刀是估的；四刀之后每刀做完停下来等你）</text>
+<rect x="40" y="1008" width="1120" height="28" rx="4" fill="#e4e4e4" stroke="#999" stroke-width="0.9"/>
+<text x="50" y="1027" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">刀</text>
+<text x="200" y="1027" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">做什么</text>
+<text x="650" y="1027" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">小红帽的哪一样</text>
+<text x="870" y="1027" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">线的哪一边；要你定的</text>
+<rect x="40" y="1036" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1036" width="8" height="30" rx="0" fill="#dce9fb" stroke="#dce9fb" stroke-width="0"/>
+<text x="56" y="1056" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">十一</text>
+<text x="200" y="1056" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">显示接到新地基（小弟在做）</text>
+<text x="650" y="1056" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">看得见</text>
+<text x="870" y="1056" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">线以下</text>
+<rect x="40" y="1066" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1066" width="8" height="30" rx="0" fill="#dce9fb" stroke="#dce9fb" stroke-width="0"/>
+<text x="56" y="1086" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">十二</text>
+<text x="200" y="1086" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">引用和依赖（备好，没发）</text>
+<text x="650" y="1086" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="870" y="1086" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">线以下</text>
+<rect x="40" y="1096" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1096" width="8" height="30" rx="0" fill="#dce9fb" stroke="#dce9fb" stroke-width="0"/>
+<text x="56" y="1116" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">十三</text>
+<text x="200" y="1116" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">谁摆着谁：三处收成一处（你加的）</text>
+<text x="650" y="1116" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="870" y="1116" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">线以下</text>
+<rect x="40" y="1126" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1126" width="8" height="30" rx="0" fill="#dce9fb" stroke="#dce9fb" stroke-width="0"/>
+<text x="56" y="1146" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">十四</text>
+<text x="200" y="1146" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">命令的登记：参数的形状、通用的检查、对外的口</text>
+<text x="650" y="1146" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">脚本、面板、键位都踩它</text>
+<text x="870" y="1146" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">线以下 · 等你点头</text>
+<rect x="40" y="1156" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1156" width="8" height="30" rx="0" fill="#dce9fb" stroke="#dce9fb" stroke-width="0"/>
+<text x="56" y="1176" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">十五</text>
+<text x="200" y="1176" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">几何的共同地基接上；写明自由建模的表和列</text>
+<text x="650" y="1176" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">能编辑（数据钉下来）</text>
+<text x="870" y="1176" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">线以下</text>
+<rect x="40" y="1186" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1186" width="8" height="30" rx="0" fill="#ececec" stroke="#ececec" stroke-width="0"/>
+<text x="56" y="1206" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">十六、十七</text>
+<text x="200" y="1206" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">自由建模接上（老内核当工作副本）；动作登记成命令</text>
+<text x="650" y="1206" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">能编辑</text>
+<text x="870" y="1206" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">线以上 · 你接受了，记在欠账里</text>
+<rect x="40" y="1216" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1216" width="8" height="30" rx="0" fill="#ececec" stroke="#ececec" stroke-width="0"/>
+<text x="56" y="1236" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">十八</text>
+<text x="200" y="1236" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">引擎接上（接到它现有的喂数据的口）；只用一种画风</text>
+<text x="650" y="1236" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">看得见真的画面</text>
+<text x="870" y="1236" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">线以上</text>
+<rect x="40" y="1246" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1246" width="8" height="30" rx="0" fill="#dce9fb" stroke="#dce9fb" stroke-width="0"/>
+<text x="56" y="1266" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">十九</text>
+<text x="200" y="1266" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">材质和贴图这两样东西；颜色和贴图过引擎</text>
+<text x="650" y="1266" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画一笔（看得见）</text>
+<text x="870" y="1266" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">东西在线以下</text>
+<rect x="40" y="1276" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1276" width="8" height="30" rx="0" fill="#ececec" stroke="#ececec" stroke-width="0"/>
+<text x="56" y="1296" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">二十</text>
+<text x="200" y="1296" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">展开贴图（一次性的动作）；画一笔落到贴图上</text>
+<text x="650" y="1296" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画一笔</text>
+<text x="870" y="1296" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">线以上</text>
+<rect x="40" y="1306" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1306" width="8" height="30" rx="0" fill="#cfeccf" stroke="#cfeccf" stroke-width="0"/>
+<text x="56" y="1326" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">停靠点一</text>
+<text x="200" y="1326" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">编辑、画一笔、保存：用命令和探针走通</text>
+<text x="650" y="1326" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">第十二刀之后八刀</text>
+<text x="870" y="1326" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start"></text>
+<rect x="40" y="1336" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1336" width="8" height="30" rx="0" fill="#f7d6d6" stroke="#f7d6d6" stroke-width="0"/>
+<text x="56" y="1356" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">二十一</text>
+<text x="200" y="1356" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">处境的住处；拾取（屏幕上一点问到哪个物体的哪个点线面）</text>
+<text x="650" y="1356" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">用手做：选得中</text>
+<text x="870" y="1356" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">处境住哪要你定</text>
+<rect x="40" y="1366" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1366" width="8" height="30" rx="0" fill="#ececec" stroke="#ececec" stroke-width="0"/>
+<text x="56" y="1386" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">二十二、二十三</text>
+<text x="200" y="1386" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">并排立一条薄的路：头几把工具；新建、打开、存成一个包</text>
+<text x="650" y="1386" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">用手做出来</text>
+<text x="870" y="1386" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">线以上</text>
+<rect x="40" y="1396" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1396" width="8" height="30" rx="0" fill="#cfeccf" stroke="#cfeccf" stroke-width="0"/>
+<text x="56" y="1416" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">停靠点二</text>
+<text x="200" y="1416" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在软件里用手做出来</text>
+<text x="650" y="1416" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">十一刀</text>
+<text x="870" y="1416" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start"></text>
+<rect x="40" y="1426" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1426" width="8" height="30" rx="0" fill="#ddd" stroke="#ddd" stroke-width="0"/>
+<text x="56" y="1446" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">之后 · V3.0</text>
+<text x="200" y="1446" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">修改器（你设计）→ 对称、细分、贴图自动重新展开</text>
+<text x="650" y="1446" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="870" y="1446" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">这一轮不做</text>
+<rect x="40" y="1456" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1456" width="8" height="30" rx="0" fill="#ddd" stroke="#ddd" stroke-width="0"/>
+<text x="56" y="1476" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">之后 · V3.0</text>
+<text x="200" y="1476" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">口岸 → 复制、粘贴、导入、导出</text>
+<text x="650" y="1476" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="870" y="1476" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">这一轮不做</text>
+<rect x="40" y="1486" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1486" width="8" height="30" rx="0" fill="#ddd" stroke="#ddd" stroke-width="0"/>
+<text x="56" y="1506" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">之后 · V3.0</text>
+<text x="200" y="1506" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画风切换（要先有设定的住处）</text>
+<text x="650" y="1506" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="870" y="1506" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">这一轮不做</text>
+<rect x="40" y="1516" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1516" width="8" height="30" rx="0" fill="#ddd" stroke="#ddd" stroke-width="0"/>
+<text x="56" y="1536" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">之后 · V3.0</text>
+<text x="200" y="1536" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">硬表面建模；转成硬表面再转回来（先谈它的几何在表里怎么放）</text>
+<text x="650" y="1536" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="870" y="1536" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">这一轮不做</text>
+<rect x="40" y="1546" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1546" width="8" height="30" rx="0" fill="#ddd" stroke="#ddd" stroke-width="0"/>
+<text x="56" y="1566" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">之后 · V3.0</text>
+<text x="200" y="1566" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">两个内核直接踩表（代价随改动，不随整个物体）；引擎直接认新接口</text>
+<text x="650" y="1566" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="870" y="1566" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">换线以上的实现</text>
+<rect x="40" y="1576" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1576" width="8" height="30" rx="0" fill="#ddd" stroke="#ddd" stroke-width="0"/>
+<text x="56" y="1596" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">之后 · V3.0</text>
+<text x="200" y="1596" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">通用的登记；处境和设定；收尾（删上一代、修改锁、文件格式下一版）</text>
+<text x="650" y="1596" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="870" y="1596" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">合计十几刀（估的）</text>
+<rect x="40" y="1628" width="1120" height="132" rx="8" fill="#fdeeee" stroke="#c0392b" stroke-width="1.4"/>
+<text x="54" y="1653" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">你说的风险：当初回头筑基，就是因为镜像和复制粘贴反复折腾；这张单子把它们排在最后，到时候可能还得再折腾一次</text>
+<text x="54" y="1676" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 镜像难在：算出来的那一半，人还要选、要改、要画（衍生数据的第三档）。修改器还没设计。</text>
+<text x="54" y="1695" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 复制粘贴难在：跨块搬东西，号要重新对。整样东西的复制在新地基上已经通了（第十刀）；一部分几何搬进另一个物体、跨文件，都没在新地基上跑过。</text>
+<text x="54" y="1714" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 要盯的一句话：它们到时候会不会逼着改线以下的契约。不改契约，折腾的只是线以上的一块；要改契约，就是又一次回头。</text>
+<text x="54" y="1733" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 现在能做的（不写代码）：各写一页「它会向三样契约要什么」，趁地基还没压上更多东西。做不做归你定。</text>
+<rect x="40" y="1778" width="555" height="168" rx="8" fill="#f7f7f7" stroke="#999" stroke-width="1.2"/>
+<text x="54" y="1803" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">衍生数据（算出来的东西）分三档</text>
+<text x="54" y="1826" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">一、现算现扔：每次从头算。线以上随便用。</text>
+<text x="54" y="1845" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">二、留着，脏了整份重算。粗，但不会对错时刻。线以上可以用。</text>
+<text x="54" y="1864" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">三、留着，只补变了的那一块；或者人能在算出来的样子上动手</text>
+<text x="54" y="1883" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">　　（修改器）。这是 V3.0 的特征，只放在线以下，每样只有一份。</text>
+<text x="54" y="1902" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">今晚出错的两处（第十刀卡住、第十二刀定义里的错）都在第三档：</text>
+<text x="54" y="1921" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">同一件事有三份，各是不同时刻的样子。第十三刀收的就是它。</text>
+<rect x="605" y="1778" width="555" height="168" rx="8" fill="#fff6ec" stroke="#c60" stroke-width="1.4"/>
+<text x="619" y="1803" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">还要你说一句的</text>
+<text x="619" y="1826" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 命令的登记单独一刀排第十四，行不行。</text>
+<text x="619" y="1845" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 停在哪个停靠点算这一轮跑通：</text>
+<text x="619" y="1864" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">　一 = 用命令和探针走通；二 = 在软件里用手做出来。</text>
+<text x="619" y="1883" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 镜像、复制粘贴各做一次「预检」，做不做</text>
+<text x="619" y="1902" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">　（提前列出做它时文件、命令、接口各要多出什么，</text>
+<text x="619" y="1921" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">　　现在的地基给不给得了）。</text>
+</svg>
