@@ -2496,7 +2496,7 @@ export function registerPartCommands(table: CommandTable<AssetWriter>): void;
 4. 谁摆着谁对笨办法：随机走（下面第 6 条的命令，加撤销、重做、预演几帧、取消、被规矩拒的一步、整张 `parts` 换掉、删一样东西），每次发布之后 `apply`，三个读法和「从头 `rebuild` 的另一份」逐样一样。
 5. 两条规矩：重了 guid 被拒；自己摆自己、绕两层摆回自己被拒；经过不在的东西的不算；两样东西只是互相「提到」（不是摆）不算；被拒之后取消，再做一步合法的，过。`problems()` 在一份手编的坏样本上两条都报得出。
 6. 七条命令各一组：做了什么（读出来对）；撤销、重做；预演几帧再落定；参数不对的每一种都抛而且什么都没写。每条命令过一遍现成的体检（`checkCommand`：取消无痕、撤销重做前后一样、重放一样）。
-7. 守卫：`lib/expansion/` 里不是测试的文件只许 `import type` asset 那一层和撤销库的出口；不许出现 `WritePass` 以外的写的口的名字以外的东西——具体写成：不许 import `lib/workpiece`、`lib/undo-tables`、`lib/commands`、`src/`。
+7. 守卫：`lib/expansion/` 里不是测试的文件，出了自己文件夹只许 import asset 那一层的出口和撤销库的出口（都只许 `import type`）；不许 import `lib/workpiece`、`lib/undo-tables`、`lib/commands`、`src/`。
 8. 第九刀的测试原样通过。
 
 **上一代的测试和显示那一头**【统筹】：走法的口一换，显示那一头（`src/workpiece-view/scene-source.ts`，还踩着上一代，下一刀才搬）就编不过。做法：把上一代的走法原样另起一个文件名留在 `src/workpiece-view/` 旁边（只给它用），显示那一刀删。`test/expansion.test.ts` 照上面的条目在新的线上重写。别的测试里顺带用到走法的：改成用留着的那一份上一代的；改不了的列出来报，不删。
