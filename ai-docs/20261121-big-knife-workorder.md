@@ -2349,6 +2349,172 @@ check(reader: AssetReader, changes: AssetChanges | null): readonly RuleProblem[]
 2. 文件库跟上；出口收掉三个名字；守卫（第 3 节；测试第 6、7 条）。
 3. 影子的随机走（测试第 1 条）；`npm test`；施工记录（开工和做完的时刻、每段的提交、几过几红、和这一页不一样的地方、没有测试只靠读的行）。**做完停下来报，不接着做别的。**
 
+## 第十刀：中间层共用的一套，头三样——走法搬过来、部件的规矩、部件的动作（上限 60 分钟，user 1.475 给的；到 90 分钟还没完，停下来报做到第几小段）
+
+> 统筹 11-23 凌晨写（Claude Fable 5.2）。**第九刀做完、统筹看过之后才发；没发之前不许照做。** 写之前读过：`lib/expansion/` 全文、`lib/asset-workpiece/index.ts` 全文、手势库公开的面、测试夹具里登记命令的写法；设计稿 `20261121-workpiece-as-data-structures-design.md` 第七节（部件）；蓝本 `20261119-two-kinds-of-data-definition.md` 第一节第 5、6 条、第五节；`20261120-knife2-definition-draft.md` 的部件和拼出来的动作。**统筹的侦察不是全可信的：和代码对不上以代码为准，写进「和这一页不一样的地方」。**
+> user 定的：部件用 JSON、意思只有走法懂、两条规矩归走法、摆和挪和改指和做成唯一是走法里的命令、走法自己留一份解析好的数组跟着「变了什么」只重算变了的（11-21 设计稿第七节，他看过）；中间层分两族、九样服务先这么写、开两刀（1.475）。**标【统筹】的是统筹定的默认。**
+> 规矩照旧：两句话顶着就停下来报；测试只用公开的面；每个提交之前 `npm run test:changed`，每个提交整套是绿的；做完跑一次 `npm test`；施工记录里有「和这一页不一样的地方」一栏。不碰画画内核那份拷贝、老的 app、上一代的三个库。这一刀靠第九刀做出来的 `AssetChanges`。
+
+**这一刀在哪**
+
+工件和应用之间那一层（定义、部件、引用、口岸）新的线上还没有。这一刀起它的头三样，都住在 `lib/expansion/`：读场景（走法）、部件的两条规矩、部件的动作。显示接过来、引用里「它用到的全部」、家当、口岸都不在这一刀。
+
+**做完是什么样**
+
+- `lib/expansion/` 里不是测试的文件不再 import `lib/workpiece`、`lib/undo-tables`。
+- 在新的工件上：能摆一份、挪、改摆的是谁、删部件、复制一组、做成唯一，每一条都是命令表里的一条命令，能预演、撤销、重放；自己摆自己、一张清单里部件重了 GUID，落定时被拒。
+- 走法留着一份「谁摆着谁」，只靠第九刀的清单跟上，和从头算的逐样一样。
+
+### 1. 走法搬到新的线上（`lib/expansion/`）
+
+它认识的东西：asset（只经 `AssetReader` 读）、部件、物体、摆的是谁、盖掉的 property、`transform` / `display` / `edit` 这三个 property 的意思。它不认识：一步、通行证、历史、发布、戳、门。它只读。
+
+**部件的写法**（照 11-20 定的，不改）：一样东西的 JSON 最上面的 `parts` 键，是一张对着 `guid` 的清单。
+
+```
+"parts": [
+  { "guid": "<GUID>", "of": { "ref": "<GUID>" }, "override": { "transform": {…}, "display": {…}, "edit": {…}, … }, …别的键 }
+]
+```
+
+- 没有 `parts` 这个键 = 没有部件。
+- 认不出 = `parts` 不是数组，或者有一项不是「字典、`guid` 是字符串、`of` 是恰好一个键 `ref` 而且值是字符串的字典、`override` 没写或者是字典」。**有一项认不出 = 整张认不出，不认一半**：这样东西没有孩子，`partsOf` 交回 `"unreadable"`。
+- `guid` 重复不重复，读的时候不查；它是这一刀第 3 节的一条规矩。
+- 一个物体的一个 property：部件的 `override` 里有这个键 = 用盖的（整个 property 为单位，不往里补）；没有 = 用它摆的那个 asset 自己的。`transform` 认不出 = 当没写（不动）；读法照现在的 `parseTransform`。
+- `hidden`、`locked`、`layer` 照现在的规矩一路往下传。
+
+```ts
+import type { AssetReader, Guid, Json } from "../asset-workpiece/index.ts";
+
+export interface PartItem { readonly guid: Guid; readonly of: { readonly ref: Guid }; readonly override?: { readonly [name: string]: Json }; readonly [k: string]: Json | undefined }
+/** 一样东西的部件，照先后。读出来的是活的：不许留、不许改。 */
+export function partsOf(r: AssetReader, guid: Guid): readonly PartItem[] | "unreadable";
+
+export interface ExpandedObject {
+  readonly depth: number;            // 根 = 0
+  readonly owner: Guid | null;       // 这个部件住在谁的 parts 里；根 = null
+  readonly part: Guid | null;        // 这个部件的 guid；根 = null
+  readonly of: Guid;                 // 它摆的是谁；根 = 根自己
+  readonly matrix: Float64Array;     // 世界矩阵，12 个双精度，3×4 行优先。只在这一次回调里有效
+  readonly hidden: boolean; readonly locked: boolean; readonly layer: Guid | null;
+  readonly missing: boolean;         // of 指着的东西不在
+  readonly looped: boolean;          // of 在它上面这条路上已经出现过
+  /** 从根下来的部件 guid；根 = 空的。要的时候才拼。 */
+  path(): Guid[];
+}
+export type Answer = "descend" | "skip" | "stop";
+
+/** 从 root 往下走：深度优先，孩子照部件的先后，每到一个物体问一次 onObject。
+ *  into 给了：到一个孩子之前先拿它摆的是谁问 into；答 false = 这个孩子连同它下面都不走，不为它算任何东西，不问 onObject。
+ *  走的路上不许有人写。 */
+export function walk(r: AssetReader, root: Guid, onObject: (o: ExpandedObject) => Answer, opts?: { readonly into?: (of: Guid) => boolean }): void;
+/** 直白写法：全往下，绕回来的不往下。对数用。 */
+export function walkAll(r: AssetReader, root: Guid): { path: Guid[]; owner: Guid | null; part: Guid | null; of: Guid; matrix: number[]; hidden: boolean; locked: boolean; layer: Guid | null; missing: boolean; looped: boolean }[];
+/** 一个物体的一个 property：盖了用盖的，没盖用它摆的那个 asset 自己的。根：owner、part 给 null。 */
+export function effectiveProperty(r: AssetReader, owner: Guid | null, part: Guid | null, of: Guid, name: string): Json | undefined;
+```
+
+- **读摆放只经一处**：从一项部件和它摆的那个 asset 自己的 `transform` 得出旋转、缩放、平移的那一个函数。别处不许直接读 `override.transform`（以后摆放搬进表，只改它）。
+- `parseTransform`：新的线自己一份，放在 `lib/expansion/placement.ts`（照上一代那一份抄，读法一个字不改）。上一代那一份原样留在 `lib/workpiece` 里，跟着那个库在第十二刀一起删；两边不互相 import。
+- `into` 是为了收掉显示重写那一刀留下的洞（问一份形状的位置表时，平级的兄弟每个被读三次）。有了它，一个不通到目标的兄弟只花「读一下它摆的是谁」。
+- 代价（指导意见）：走一遍随走到的物体数；被 `into` 挡掉的孩子每个一次读、一次问。每到一样东西先查一遍它的 `parts` 认不认得出，随那张清单的长度（往下走本来也要看每一项）。
+- `walk` 自己不留读出来的任何对象（走完就放手）。走法这个库留着的东西只有第 2 节那一份。
+
+### 2. 走法留的那一份：谁摆着谁（`lib/expansion/`）
+
+设计稿第七节：「走法自己留一份解析好的数组，跟着『变了什么』只重算变了的。这份数组是算出来的，不进撤销、不进文件。」这一刀先留最要紧的一样：每个部件摆的是谁。
+
+```ts
+/** 谁摆着谁。从工件算出来的：不是真相，随时能从头重算。 */
+export class PlaceIndex {
+  /** 照现在的样子从头算一遍。打开文件之后叫一次；怀疑它不对时也叫它。 */
+  rebuild(r: AssetReader): void;
+  /** 照一份清单补齐：清单里提到的地方重读一遍。同一份清单补两次和补一次一样。 */
+  apply(r: AssetReader, c: AssetChanges): void;
+  /** owner 的部件直接摆着的东西（去过重，照 GUID 排）。owner 的 parts 认不出 = 空的。 */
+  places(owner: Guid): readonly Guid[];
+  /** 直接摆着 of 的那些东西（去过重，照 GUID 排）。 */
+  placedBy(of: Guid): readonly Guid[];
+  /** 从 from 顺着「摆」走不走得到 to（一层一层；from 自己不算；经过不在的东西的那一枝到此为止）。 */
+  reaches(from: Guid, to: Guid): boolean;
+}
+```
+
+- 存法【统筹】：每个有部件的东西一张 `Map<部件的 guid, 它摆的是谁>`，加一张反过来的「谁被谁摆着、几次」。删部件、换摆的是谁时，旧的摆的是谁从第一张里查，不向下面要旧值。
+- `apply` 怎么补：清单里一样东西的 `json` 有一处落在 `parts` 上——地址就是 `parts` 或者更上面（整份）= 这样东西整张重读；地址是 `parts` 里的某几项（本身，或者它们的 `of`）= 只重读这几项（读不到 = 没了）；别的地方 = 不管。
+- 代价（指导意见）：`apply` 随清单里提到的部件数涨；整张重读随那一张的长度。`reaches` 随走到的东西数。
+- 谁叫它：用的人自己接线（`aw.onChanges((c) => index.apply(aw.reader, c))`）。第 3 节的规矩在查之前自己先 `apply` 一次这一步的清单。
+- 它坏了、不对了怎么办：它是派生的，`rebuild` 一次就好；不为它加任何别的机制（user 1.464）。
+
+### 3. 部件的两条规矩（`lib/expansion/`）
+
+```ts
+/** 部件的规矩。交给 AssetWorkpiece 的 rules。index = 用的人自己那一份 PlaceIndex。 */
+export function partRules(index: PlaceIndex): readonly Rule[];
+```
+
+| 规矩（名字） | 查什么 | 落定时 | 从头查（`problems()`）|
+|---|---|---|---|
+| `part-guid-unique` | 一张 `parts` 里部件的 `guid` 不重 | 只查这一步 `parts` 被写过的东西；重了 = 一条问题 | 每样东西都查 |
+| `no-place-loop` | 一样东西不许直接或者绕着圈摆自己 | 先照这一步的清单 `apply`；对这一步里「摆」有变动的每样东西问 `reaches(它, 它)` | 先 `rebuild`，每样有部件的东西都问 |
+
+- 圈只看「摆」（部件的 `of`），不看别的引用。经过不在的东西的不算圈。【蓝本第五节第 9 条，你定的】
+- `parts` 认不出的东西：两条都不报（它没有孩子）。
+- 被规矩拒了之后这一步照旧开着；之后取消，下一次发布的清单会把这份数组补回去（`apply` 重读的是现在的样子）。
+
+### 4. 部件的动作：登记成命令（`lib/expansion/`）
+
+```ts
+/** 把部件的动作登记进命令表。名字都以 "part." 或者 "asset." 开头。 */
+export function registerPartCommands(table: CommandTable<AssetWriter>): void;
+```
+
+新的 GUID 一律由发起的人铸好、写在参数里【蓝本：新 GUID 发起命令的时候定】。参数都是 JSON。
+
+| 命令 | 参数 | 做什么 |
+|---|---|---|
+| `part.add` | `owner`、`part`（`{ guid, of, override? }`）、`before?` | 往 owner 的 `parts` 里插一项（没有 `parts` 这个键 = 先放一张空的）；插在 `before` 那一项前面，没给 = 最后 |
+| `part.remove` | `owner`、`parts`（guid 的清单） | 删这几项 |
+| `part.move` | `owner`、`part`、`to`、`before?` | 挪到 to 的 `parts` 里（to 可以就是 owner = 只换先后）；guid 不换，那一项原样 |
+| `part.setOf` | `owner`、`parts`、`of` | 这几项改成摆 of |
+| `part.setOverride` | `owner`、`parts`、`name`、`values`（和 parts 一样长；一项是 `null` = 拿掉这一格） | 改这几项盖的那个 property。五千个部件一起挪就是这一条：`name` 是 `transform` |
+| `asset.duplicate` | `pairs`（旧 guid → 新 guid 的表） | 每样抄一份（只抄一层）；这一组里互相指着的改指新的，指着外面的不动；里面部件的 guid 照抄 |
+| `part.makeUnique` | `owner`、`parts`、`guid`（新的） | 这几项摆的得是同一样东西；抄它一份成新的，这几项改成摆新的 |
+
+- 摆一份 = `part.add`；替换 = `part.setOf`；删一样东西照旧是工件的 `remove`（不连坐：摆着它的部件原样留着，变成找不到）。
+- 每条命令先查后做：owner 不在、部件不在、`parts` 认不出、参数样子不对 = 抛，说清是哪一样，什么都没写。
+- 写只经 `AssetWriter` 的放、插、删、`copy`、`repoint`。读摆放经第 1 节那一处。
+- 不做（记着）：做成组件、炸开、挪进另一个定义时带几何的那几种（要建模内核）；口岸的那几条；清孤儿。
+
+### 5. 测试（只用公开的面；这些是去攻的，写成几条你定）
+
+样本手编新的，不拿旧文件转。
+
+1. 走法对笨办法（测试里自己写的递归，直接读 JSON）：空的、一层、三层、同一样东西摆两处、绕回来的、摆着不在的东西、`parts` 认不出的三种、盖了 `transform` / `display` / `edit` 的、盖的 `transform` 认不出的、藏和锁和层一路往下传的。逐个物体比路径、矩阵（逐位）、藏、锁、层、`missing`、`looped`。
+2. `into`：一千个平级的兄弟、一个通到目标。包一层 reader 数被问的次数：不通到目标的兄弟每个至多读一次它那一项，不读它摆的那个东西。
+3. 一步开着时照样能走，走到的是那一刻的样子。
+4. 谁摆着谁对笨办法：随机走（下面第 6 条的命令，加撤销、重做、预演几帧、取消、被规矩拒的一步、整张 `parts` 换掉、删一样东西），每次发布之后 `apply`，三个读法和「从头 `rebuild` 的另一份」逐样一样。
+5. 两条规矩：重了 guid 被拒；自己摆自己、绕两层摆回自己被拒；经过不在的东西的不算；两样东西只是互相「提到」（不是摆）不算；被拒之后取消，再做一步合法的，过。`problems()` 在一份手编的坏样本上两条都报得出。
+6. 七条命令各一组：做了什么（读出来对）；撤销、重做；预演几帧再落定；参数不对的每一种都抛而且什么都没写。每条命令过一遍现成的体检（`checkCommand`：取消无痕、撤销重做前后一样、重放一样）。
+7. 守卫：`lib/expansion/` 里不是测试的文件只许 `import type` asset 那一层和撤销库的出口；不许出现 `WritePass` 以外的写的口的名字以外的东西——具体写成：不许 import `lib/workpiece`、`lib/undo-tables`、`lib/commands`、`src/`。
+8. 第九刀的测试原样通过。
+
+**上一代的测试和显示那一头**【统筹】：走法的口一换，显示那一头（`src/workpiece-view/scene-source.ts`，还踩着上一代，下一刀才搬）就编不过。做法：把上一代的走法原样另起一个文件名留在 `src/workpiece-view/` 旁边（只给它用），显示那一刀删。`test/expansion.test.ts` 照上面的条目在新的线上重写。别的测试里顺带用到走法的：改成用留着的那一份上一代的；改不了的列出来报，不删。
+
+### 这一刀不做、记着的
+
+- 显示接到新的线上、「场景里哪些变了」怎么说给显示听：下一刀。那时用这一刀的 `PlaceIndex`。
+- 引用里「它用到的全部」、带种类的「谁在用它」、家当和孤儿、口岸：后面的刀。
+- 走法留的那一份里别的东西（解析好的摆放）：量出来慢再加。
+- 手势的 `changed()`、`flush()` 交回的清单没翻译（第九刀记的）。
+
+### 小段的次序（每段一个提交；到点停在哪一段就报哪一段）
+
+1. 走法搬过来（第 1 节；测试第 1、2、3、7 条；上一代的那一份留给显示）。
+2. 谁摆着谁（第 2 节；测试第 4 条的一半：先用直接写的手势随机走）。
+3. 规矩和命令（第 3、4 节；测试第 4 条补齐、第 5、6 条）。
+4. `npm test`；施工记录（开工和做完的时刻、每段的提交、几过几红、和这一页不一样的地方、删改了哪些老测试、没有测试只靠读的行）。**做完停下来报。**
+
 ## （作废，11-23 组会之后；不许照做）原来的第九刀草稿：部件和显示切到新的线
 
 > 统筹 11-23 凌晨写（Claude Fable 5.2）。写之前读了：`lib/expansion/` 全文；`src/workpiece-view/scene-source.ts`、`mirror.ts` 全文，`display-geometry.ts` 读数据的那一段；`lib/asset-workpiece/index.ts`、`refs.ts` 全文；`lib/undo/core.ts` 里发布和一步的口；`lib/undo/json.ts` 的文件头、账、`OldView`、「写过哪几处」怎么攒；规划那一页（`20261122-json-in-place-subscription-and-knife-plan.md` 第四到七节）、引擎接口设计稿（`20261121-render-seam-design.md`）、显示重写那一刀的施工单和施工记录（`20261121-knife6-display-rewrite-workorder.md`）。测试只搜了词，`gestures.ts` 只看了公开的面。**统筹的侦察不是全可信的：和代码对不上以代码为准，写进「和这一页不一样的地方」。**
