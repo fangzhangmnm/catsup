@@ -35,3 +35,4 @@
 - `20261109-guide-selection-lives-outside.md` —— 选中的参考线住哪：搬出选区类型、单独一份（user 11-09 拍了；施工在计划书工单 1）
 - `20261111-geometry-aware-airbrush.md` — 对几何敏感的喷枪（墙上涂鸦、模型涂装）：能不能做、五条规律、战锤涂装对照、筑基时别写死的五处。wishlist，这一轮不做。
 - `20261123-modifier-two-layers.md` — 修改器的两层（user 口述：存着的 attribute 和别人看到的之间一个纯函数；第二层吐出孩子，V2.0 数组、V3.0 迭代器）+ 统筹答的「怎么放」「和对齐引擎的顺序」。状态：他的思路，记账，没排刀。（Claude Fable 5.2 2026-11-23）
+- [20261123-delta-computation-needs-rebuild-and-integrity.md](20261123-delta-computation-needs-rebuild-and-integrity.md) — 只照差来补的东西天生要配「从头重建」，检查它对不对也不便宜（user 11-23 的观察：我们直接跳到了 3.0 的差量计算；没立规矩）
