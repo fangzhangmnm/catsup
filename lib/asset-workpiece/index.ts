@@ -12,13 +12,13 @@
 // 一样东西有哪几张表：不扫全部的表名，记一份「用过的种类」（只增不减，永远是超集），挨个问 <GUID>/<种类> 在不在 ——
 //   只随种类的个数涨，不随东西的个数涨；表只经这里的写和 load 进来，撤销、重做、回到记号带回来的也是用过的种类。
 // 引用关系表（大刀第八刀第 5 节）：assets 的 onWrite 喂它；它自己抛了 = 账坏了，JSON 组件接住、记在 fault 上，写照样成。
-//   坏着时：读引用关系（refs.from / to、不给 within 的 repoint）抛 RefsBrokenError；落定之前的门先查它（坏着 = 不让落定、这一步照旧开着）；
+//   坏着时：读引用关系（refs.from / to、不给 within 的 repoint）抛 RefsBrokenError；落定照常（账是从模型算出来的，它坏了模型没坏；第八刀之后的小修第五处）；
 //   撤销、重做、取消、回到记号照样做完。rebuildRefs() 照现在的树从头数一遍、清掉那个错；它自己数到一半抛了 = 这一层记成坏的（refsFault），
 //   查账两处都看（JSON 组件的 fault、这一层的 refsFault），数成了两处都清（第八刀之后的小修第三处）。
 // 不算改过的地方（大刀第八刀第 3 节）：构造时按类型给一张清单（unstamped）。一下写算不算改过只有一个判法（unstampedWrite / unstampedTouch
 //   两头同一个前缀比法）：只动了不算改过的地方 = 不换戳；门（gate）不让时，不算改过的写照样能写，算改过的抛 RefusedError；
 //   撤销、重做那一条落定时记了「改过没有」（核心的 note），门不让时只拦改过的那一条。edited 2026-11-23 by Claude Opus 5.5
-// 落定（第八刀之后的小修第一处）：落定之前的门依次查 账坏没坏 → 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；
+// 落定（第八刀之后的小修第一处）：落定之前的门依次查 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；
 //   「改没改过」只分一次，门里分完记在手上，补写戳的口认交来的是不是同一份清单、是就接着用；补写的口只写戳、交回 note，不拦。
 //   零个目标的放、删（ids 空、没给 by）什么都不写 = 一律不算改过（第四处）。edited 2026-11-23 by Claude Opus 5.5（第八刀之后的小修）
 
@@ -90,7 +90,7 @@ export interface Rule {
   /** reader = 现在的样子（一步开着时含这一步写的）。changes = 这一步开头到现在变了什么；null = 从头查全部。 */
   check(reader: AssetReader, changes: Changes | null): readonly RuleProblem[];
 }
-/** 引用关系表的账坏了（收通知的它自己抛过；第八刀第 5 节）：不交可能错的数、不让落定。cause = 它抛的第一个。rebuildRefs() 之后好。 */
+/** 引用关系表的账坏了（收通知的它自己抛过；第八刀第 5 节）：不交可能错的数（落定照常）。cause = 它抛的第一个。rebuildRefs() 之后好。 */
 export class RefsBrokenError extends Error {
   constructor(cause: unknown) { super("the reference table is broken (it threw while being told about a write); call rebuildRefs() first", { cause }); this.name = "RefsBrokenError"; }
 }
@@ -243,7 +243,7 @@ function unstampedTouch(u: Unstamped | undefined, touched: readonly JsonTouched[
   return true;
 }
 
-/** 引用关系表的账坏着 = 抛 RefsBrokenError（读引用关系、不给 within 的 repoint、落定之前的门都先查它）。 */
+/** 引用关系表的账坏着 = 抛 RefsBrokenError（读引用关系、不给 within 的 repoint 先查它；落定不查）。 */
 function needRefs(inner: Inner): RefGraph {
   const f = inner.assets.fault ?? inner.refsFault;
   if (f) throw new RefsBrokenError(f.error);
@@ -480,11 +480,10 @@ export class AssetWorkpiece {
       names.add(r.name);
     }
     this.#rules = Object.freeze(rules.slice());
-    // 落定之前的门：不管有没有规矩都装——先查引用关系表的账（坏着 = 不让落定，这一步照旧开着），再查规矩
-    // 落定之前的门：依次查 引用关系表的账（坏着 = 抛）→ 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；抛了这一步照旧开着。
+    // 落定之前的门：不管有没有规矩都装。依次查 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；抛了这一步照旧开着。
+    //   引用关系表的账坏着不挡落定（第八刀之后的小修第五处）。
     //   「改没改过」在这里分一次，记在手上给补写戳的口接着用（它认交来的是不是同一份清单）
     wp.commitGate = (ch) => {
-      needRefs(inner);
       const t = stampTargets(inner, ch);
       const g = this.#gate, why = t.any && g ? g("seal") : null;
       if (why !== null) throw new RefusedError("seal", why);

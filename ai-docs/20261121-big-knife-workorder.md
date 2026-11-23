@@ -2873,7 +2873,7 @@ interface AssetWorkpieceOptions { /* …… */ readonly unstamped?: Readonly<Rec
 **没有测试、只靠读的几行**（第 5 节末：得引用关系表自己有毛病才走得到，公开的面上触发不了）：
 - `lib/asset-workpiece/index.ts:239–242` `needRefs`：`assets.fault` 不是空的 = 抛 `RefsBrokenError(cause)`。
 - `:247–248` `refs.from` / `refs.to`，`:399` 不给 `within` 的 `repoint`：都先经 `needRefs`，坏着时走上面那个分支。
-- `:475` 落定之前的门里的 `needRefs(inner)`：坏着 = 不让落定、这一步照旧开着。
+- ~~`:475` 落定之前的门里的 `needRefs(inner)`：坏着 = 不让落定、这一步照旧开着。~~（第八刀之后的小修第五处拿掉了这一行：账坏着不再挡落定。）
 - `:561–567` `rebuildRefs()`：坏着时把那个错交回去、清掉它（没坏时交回 `undefined` 那一半有测试，`test/undo-json-fault.test.ts`）。
 - JSON 组件那一边（`onWrite` 抛了，七条路照样做完、第一个错记在 `fault` 上）有测试：`test/undo-json-fault.test.ts`。
 
@@ -2893,5 +2893,12 @@ interface AssetWorkpieceOptions { /* …… */ readonly unstamped?: Readonly<Rec
 
 **没有测试、只靠读的几行**（`lib/asset-workpiece/index.ts`；引用关系表自己出毛病才走得到，公开的面上触发不了）：
 - :248 `needRefs` 查账两处都看（`assets.fault ?? refsFault`）；只有这一层记着错时，走的就是这条。
-- :580 `rebuildRefs()` 数到一半抛了 = 记成坏的、原样抛出去。
-- :581–583 数成了交回原来坏着的那个、两处都清（只有 `refsFault` 有、JSON 组件没有的那一半）。
+- :579 `rebuildRefs()` 数到一半抛了 = 记成坏的、原样抛出去。
+- :580–582 数成了交回原来坏着的那个、两处都清（只有 `refsFault` 有、JSON 组件没有的那一半）。
+
+### 第八刀之后的小修第五处「账坏着不再挡落定」（01:45:49 开工，01:47 做完，没到 5 分钟的点；Claude Opus 5.5，Catsup小弟）
+
+- **提交**：这一节所在的那一个提交。落定之前的门里拿掉了 `needRefs(inner)` 那一行，门现在依次查两样：这一步有算改过的、门又不让；规矩。文件头、`RefsBrokenError`、`needRefs` 的注释里「不让落定」的说法改成「落定照常」。读引用关系、不给 `within` 的 `repoint` 照旧抛 `RefsBrokenError`；`rebuildRefs()` 没动。
+- **测试**：提交之前 `npm run test:changed` 走到了全套 = 3740 过、0 红、10 待办（老的）。照这一节没加测试。
+- **记录跟着改的**：第八刀那一节「没有测试、只靠读」里落定之前的门那一行划掉了；上一小节里 `rebuildRefs()` 的行号往上挪了一行（:579、:580–582）。
+- **和这一节不一样的地方**：没有。
