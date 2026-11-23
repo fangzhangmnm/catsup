@@ -27,6 +27,13 @@ import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWri
 
 /** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；数据的差里路从它们起的不交。 */
 export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_timestamp"]);
+/** 一本账（大刀第十六刀第 2 节）：从开账（或者上一次 take）到现在，哪些东西的 JSON 的哪里被写过（保留的键上的不列）。 */
+export interface AssetCursor {
+  /** 交出来并清账。没有 = null。可以多报，不许漏（同底层 JsonCursor）。 */
+  take(): ReadonlyMap<Guid, readonly JsonTouched[]> | null;
+  /** 不再记。 */
+  close(): void;
+}
 export type { JsonId, JsonPath, JsonStep, JsonTouched, TableChanges } from "../undo/index.ts";
 export type Guid = string;
 export interface Sources { mintEtag(): string; now(): string }
@@ -560,6 +567,20 @@ export class AssetWorkpiece {
   }
   /** 有一步开着。 */
   get busy(): boolean { return this.#wp.open !== null; }
+  /** 大刀第十六刀第 2 节：开一本「哪些东西的 JSON 的哪里被写过」的账（底层 JsonStore 的游标；保留的键上的不列）。 */
+  cursor(): AssetCursor {
+    const c = this.#in.assets.openCursor();
+    return Object.freeze({
+      take(): ReadonlyMap<Guid, readonly JsonTouched[]> | null {
+        const m = c.take();
+        if (!m) return null;
+        const out = new Map<Guid, readonly JsonTouched[]>();
+        for (const [g, ts] of m) { const kept = ts.some(onReserved) ? Object.freeze(ts.filter((t) => !onReserved(t))) : ts; if (kept.length) out.set(g, kept); }
+        return out.size ? out : null;
+      },
+      close(): void { c.close(); },
+    });
+  }
   /** 上一次发布到现在变了什么（大刀第十四刀第 1.3 节；样子同发布的清单，jsonDiff 也在）。只读，不清账。没有一步开着 = null。 */
   unpublished(): AssetChanges | null {
     const o = this.#wp.open;
