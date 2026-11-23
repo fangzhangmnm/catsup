@@ -3044,7 +3044,7 @@ export function partChanges(c: AssetChanges): {
 
 - `lib/undo/json.ts`：`onWrite` 这个选项、`JsonWriteListener`、`fault` / `clearFault()`、`_inWrite`、为叫它留的那几处。文件头里讲 onWrite 的那一段换成一句指到 `diff`。
 - `lib/asset-workpiece/`：`RefGraph`（`refs.ts` 里留 `RESERVED`、`isRef`、改指用的 `rewriteDoc` / `rewriteRefs`）、读的面上的 `refs`、`rebuildRefs()`、`RefsBrokenError`、`refsFault`、`needRefs`。`repoint(pass, map, within)` 的 `within` 变成必给。
-- `asset.repoint` 这条命令不给 `within` 时：范围 = 依赖图这一刻谁指着这些旧的（`dep.now().usedBy`），所以 `registerDependencyCommands` 多收依赖图。旧的可以不在、新的必须在，不变。
+- `asset.repoint` 这条命令不给 `within` 时：范围 = **当场从头数出来的**「谁的 JSON 里指着这些旧的」（把每样东西用 `eachRefIn` 翻一遍），不问依赖图。旧的可以不在、新的必须在，不变。**【12:2x 改，统筹】**原来写的是问 `dep.now().usedBy`。理由：依赖图现在只靠差一路加减，中间漏一条差不会自己好；改指是改数据的动作，照第十二刀找孤儿的同一条规矩——改数据之前不信跟着变动维护的那一份。`registerDependencyCommands` 不用多收依赖图。代价：随整份文件，这条命令本来就少用。
 - 第十二刀留的那条待办的重现测试（第 90 条）删掉，换成第 4 节第 4 条里的那一种。
 - 守卫（`lib`、`src` 的源码里不许再出现）：`onWrite`、`RefGraph`、`rebuildRefs`、`RefsBrokenError`、`refsFault`、`reader.refs`、`RefDiffer`、`pendingWrites`、`partsTouched`、工件上的 `pending(`；`.diff(` 这个口只许工件叫。
 
