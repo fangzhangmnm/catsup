@@ -13,6 +13,8 @@ import { TRANSFORM, composeChild, placementOf, placementValue } from "./placemen
 import { isObj, partsIn, type PartItem } from "./parts-read.ts";
 export type { PartItem } from "./parts-read.ts";
 export { PlaceIndex } from "./place-index.ts";
+export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
+export { registerPartCommands } from "./part-commands.ts";
 
 /** 一样东西的部件，照先后。这样东西不在 = 空的。读出来的是活的：不许留、不许改。 */
 export function partsOf(r: AssetReader, guid: Guid): readonly PartItem[] | "unreadable" { return partsIn(r.doc(guid)); }

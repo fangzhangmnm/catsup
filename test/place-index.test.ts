@@ -1,11 +1,11 @@
 // test/place-index.test.ts —— 大刀第十刀测试第 4 条：谁摆着谁（PlaceIndex）只靠每次发布的清单补齐，和从头算的、和笨办法对。施工单 ai-docs/20261121-big-knife-workorder.md「第十刀」。
-// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 2 段：前一半，直接写的手势）。
+// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 2 段：前一半，直接写的手势；第 3 段：后一半，命令走的）。
 // 只经 lib/expansion/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts（夹具 asset-workpiece-kit.ts）。样本全是这里手写 / 随机造的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import type { AssetReader, AssetWriter, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
-import { PlaceIndex } from "../lib/expansion/index.ts";
+import { PlaceIndex, partRules, registerPartCommands } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
@@ -126,6 +126,99 @@ function walkDirect(seed: number, steps: number): Record<string, number> {
   return kinds;
 }
 
+/** 两条规矩在落定的样子上守住了没有（笨办法）：认得出的 parts 里 guid 不重；谁都走不回自己。 */
+function bruteLegal(r: AssetReader, what: string): void {
+  for (const g of r.guids()) {
+    const ps = bruteParts(r.doc(g) as Doc | undefined).map((it) => it.guid);
+    if (new Set(ps).size !== ps.length) throw new Error(`${what}: ${g.slice(-3)} has a repeated part guid`);
+    if (bruteReaches(r, g, g)) throw new Error(`${what}: ${g.slice(-3)} places itself`);
+  }
+}
+
+/** 随机走（后一半）：七条部件命令 + 整张 parts 换掉 + 加 / 删一样东西，走命令手势（跑、预演几帧、发一帧、落定、取消）和 do、撤销、重做；
+ *  规矩装着（index 和规矩、发布共用一份）。每次发布之后和从头算、笨办法三方对；没手势开着时两条规矩在样子上守住。 */
+function walkCommands(seed: number, steps: number): Record<string, number> {
+  const R0 = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R0() * xs.length)];
+  const ix = new PlaceIndex();
+  const k = fresh({ rules: partRules(ix) }), A = k.aw, r = A.reader, g = A.gestures, h = A.history;
+  registerPartCommands(g.table);
+  const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
+  let pn = 0, an = 20, pubs = 0;
+  const stored = (of: Guid): Doc => ({ guid: P(++pn), of: { ref: of }, ...(R0() < 0.3 ? { override: { transform: { position: [1, 0, 0] } } } : {}) });
+  // 开头的样子没有圈、guid 不重：i 只摆比自己大的（大过 8 的 = 不在的）
+  for (let i = 1; i <= 8; i++) {
+    const ps: Doc[] = [];
+    for (let j = 0; j < 3; j++) if (R0() < 0.6) { const t = i + 1 + Math.floor(R0() * 4); ps.push(stored(t <= 8 ? gid(t) : gid(0xf0))); }
+    A.load.asset(gid(i), { _type: "plain", _etag: null, _timestamp: null, ...(ps.length || R0() < 0.5 ? { parts: ps } : {}), ...(R0() < 0.4 ? { link: { ref: gid(1 + Math.floor(R0() * 8)) } } : {}) } as never);
+  }
+  ix.rebuild(r);
+  A.onChanges((c) => { pubs++; count(`发布:${c.why}`); ix.apply(r, c); });
+  const someGuid = () => (R0() < 0.85 ? pick([...r.guids(), gid(1)]) : gid(0xf0 + Math.floor(R0() * 2)));
+  const newGuid = () => (R0() < 0.2 ? gid(0xf0 + Math.floor(R0() * 2)) : gid(++an));
+  const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
+  const call = (): U.Call => {
+    const n = pick(["part.add", "part.add", "part.remove", "part.move", "part.setOf", "part.setOf", "part.setOverride", "asset.duplicate", "part.makeUnique", "setParts", "remove", "add", "junk"]);
+    const G = someGuid(), ps = partGuids(G), X = ps.length ? pick(ps) : P(999);
+    const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
+    switch (n) {
+      case "part.add": return { name: n, args: { owner: G, part: { guid: P(++pn), of: someGuid(), ...(R0() < 0.3 ? { override: { display: { hidden: true } } } : {}) }, ...(ps.length && R0() < 0.4 ? { before: pick(ps) } : {}) } };
+      case "part.remove": return { name: n, args: { owner: G, parts: some() } };
+      case "part.move": { const to = R0() < 0.3 ? G : someGuid(), tp = partGuids(to); return { name: n, args: { owner: G, part: X, to, ...(tp.length && R0() < 0.5 ? { before: pick(tp) } : {}) } }; }
+      case "part.setOf": return { name: n, args: { owner: G, parts: some(), of: someGuid() } };
+      case "part.setOverride": { const S = some(); return { name: n, args: { owner: G, parts: S, name: pick(["transform", "display", "tint"]), values: S.map((): Json => (R0() < 0.3 ? null : pick<Json>([{ position: [1, 2, 3] }, { hidden: true }, 5]))) } }; }
+      case "asset.duplicate": return { name: n, args: { pairs: R0() < 0.5 ? [[G, newGuid()]] : [[G, newGuid()], [someGuid(), newGuid()]] } };
+      case "part.makeUnique": return { name: n, args: { owner: G, parts: some(), guid: newGuid() } };
+      case "setParts": {   // 整张 parts 换掉（有时 guid 重了、一项认不出、不是清单）
+        const q = R0(), L: Json[] = [stored(someGuid()), stored(someGuid())];
+        if (q < 0.15) L.push({ ...(L[0] as Doc), of: { ref: someGuid() } });
+        else if (q < 0.25) L.push({ guid: P(++pn), of: someGuid() });
+        return { name: "setProp", args: { guid: G, name: "parts", value: q > 0.92 ? { not: "a list" } : L } };
+      }
+      case "remove": return { name: "remove", args: { guid: G } };
+      case "add": return { name: "add", args: { guid: newGuid(), type: "plain", props: { parts: [stored(someGuid()), stored(someGuid())] } } };
+      default: return { name: pick(["part.add", "part.remove", "part.move", "part.setOf", "part.setOverride", "asset.duplicate", "part.makeUnique"]), args: pick<Json>([null, {}, { owner: 5 }, { owner: G, parts: [] }, { owner: G, part: X, to: G, extra: 1 }, { pairs: [[G]] }]) };
+    }
+  };
+  const tag = (c: U.Call) => (c.name === "setProp" ? "setParts" : c.name);
+  const trail: string[] = [], note = (x: string) => { trail.push(x); if (trail.length > 8) trail.shift(); };
+  A.onChanges((c) => note(`  发布 ${c.why}: ${[...c.assets.keys()].map((x) => x.slice(-2)).join(",")}`));
+  for (let i = 0; i < steps; i++) {
+    const o = g.open;
+    const act = !o ? pick(["begin", "begin", "do", "do", "undo", "redo"]) : pick(["run", "run", "run", "preview", "preview", "flush", "commit", "commit", "cancel"]);
+    count(act);
+    let published = act !== "run" && act !== "preview" && act !== "begin";
+    try {
+      switch (act) {
+        case "begin": g.begin({ label: "命令" }); break;
+        case "do": { const c = call(); note(`do ${J(c)}`); g.do(c); count(`成:${tag(c)}`); break; }
+        case "undo": h.undo(); break;
+        case "redo": h.redo(); break;
+        case "run": { const c = call(); note(`run ${J(c)}`); o!.run(c); count(`成:${tag(c)}`); break; }
+        case "preview": { const c = call(); note(`preview ${J(c)}`); o!.preview(c); count(`成:${tag(c)}`); count("预演"); break; }
+        case "flush": o!.flush(); break;
+        case "commit": o!.commit(); break;
+        case "cancel": o!.cancel(); break;
+      }
+    } catch (e) {
+      if (e instanceof U.ListenerError) throw new Error(`seed ${seed} step ${i} ${act}: a listener threw: ${String(e)}`);
+      const refused = e instanceof Error && e.name === "RuleRefusedError";
+      if (refused) { count("规矩拒了"); for (const p of (e as unknown as { problems: { rule: string }[] }).problems) count(`拒:${p.rule}`); }
+      else { count("抛了"); if (act === "commit") published = false; }
+      // 被拒：一半的时候取消，一半的时候开着接着走（开着 = 没发布，index 还是发布出去的样子，这时不对）
+      if (refused && g.open && R0() < 0.5) { g.open.cancel(); count("拒后取消"); }
+      if (refused && g.open) published = false;
+    }
+    if (!["run", "preview", "do"].includes(act)) note(act);
+    try { if (published) compare(r, ix, [gid(0xf0), gid(0xf1)], `seed ${seed} step ${i} after ${act}`); }
+    catch (e) { throw new Error(`${String((e as Error).message)}\n最近几下：\n${trail.join("\n")}`); }
+    if (!g.open && published) bruteLegal(r, `seed ${seed} step ${i} after ${act}`);
+  }
+  if (g.open) g.open.cancel();
+  compare(r, ix, [], `seed ${seed} end`); bruteLegal(r, `seed ${seed} end`);
+  count(`发布次数:${pubs > 0 ? "有" : "无"}`);
+  return kinds;
+}
+
 describe("第十刀测试第 4 条（前一半）：谁摆着谁只靠清单补齐，和从头算、笨办法对", () => {
   it("手写的：places 去重排序、placedBy、reaches（自己不算、圈、经过不在的到此为止、认不出的 parts = 空的）", () => {
     const k = fresh(), L = (n: number, d: Doc) => k.aw.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
@@ -151,5 +244,14 @@ describe("第十刀测试第 4 条（前一半）：谁摆着谁只靠清单补�
     const sum: Record<string, number> = {};
     for (let seed = 1; seed <= 16; seed++) for (const [n, c] of Object.entries(walkDirect(seed, 300))) sum[n] = (sum[n] ?? 0) + c;
     for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame", "规矩拒了", "写:whole", "写:remove", "写:setOverride", "写:itemKey", "写:repoint", "写:copy"]) assert((sum[n] ?? 0) > 3, `走到了 ${n}：${sum[n] ?? 0}`);
+  });
+});
+
+describe("第十刀测试第 4 条（后一半）：命令走的随机，规矩装着，index 和规矩、发布共用一份", () => {
+  it("随机走 12 个种子 × 300 步：七条命令 + 整张换 + 加删东西、预演几帧、取消、被拒、撤销重做；每次发布之后三方对，落定的样子两条规矩守住", () => {
+    const sum: Record<string, number> = {};
+    for (let seed = 1; seed <= 12; seed++) for (const [n, c] of Object.entries(walkCommands(seed, 300))) sum[n] = (sum[n] ?? 0) + c;
+    for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame", "预演", "规矩拒了", "拒:part-guid-unique", "拒:no-place-loop", "拒后取消", "抛了",
+      "成:part.add", "成:part.remove", "成:part.move", "成:part.setOf", "成:part.setOverride", "成:asset.duplicate", "成:part.makeUnique", "成:setParts", "成:remove", "成:add"]) assert((sum[n] ?? 0) > 3, `走到了 ${n}：${sum[n] ?? 0}`);
   });
 });
