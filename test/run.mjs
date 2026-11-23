@@ -319,6 +319,7 @@ import "./expansion.test.ts";   // 第四刀第三段（走法 lib/expansion）�
 import "./place-index.test.ts";   // 大刀第十刀：谁摆着谁（PlaceIndex）、部件的规矩和命令（2026-11-23 Opus）
 import "./part-commands.test.ts";   // 大刀第十刀：部件的两条规矩、七条部件命令（2026-11-23 Opus）
 import "./asset-scene-source.test.ts";   // 大刀第十一刀：显示接到新的线上——上游那一头（AssetSceneSource）、显示几何的读口、随机走三个假引擎（2026-11-23 Opus）
+import "./dependency.test.ts";   // 大刀第十二刀：引用这一组服务（lib/dependency：五个读法、三条命令）（2026-11-23 Opus）
 import "./workpiece-knife5.test.ts";   // 第五刀（数据收口）：施工单 ai-docs/20261121-knife5-data-closeout-workorder.md 第六节（2026-11-21 Opus）
 import "./workpiece-knife6b.test.ts";   // 弥补刀（第六刀之二）：施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第六节（2026-11-21 Opus）
 import "./workpiece-knife7.test.ts";   // 第七刀第一段（工件这一头：工作台、会话记号、试查、三处不点名）：施工单 ai-docs/20261121-knife7-preview-base-workorder.md 第四节第 1–9 条（2026-11-21 Opus）

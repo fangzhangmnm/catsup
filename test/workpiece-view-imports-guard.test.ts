@@ -12,6 +12,7 @@
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀：lib/catsup-file 进名单，十二个文件夹；施工单第五刀第 8 节「守卫和户口」）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 5 段：lib/catsup-file 的出口、字节库只有谁用、禁词、测试不碰老样本 + 对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 3 段：src/workpiece-view 出自己文件夹只许四个出口、asset 那一层只许类型、钉 7 行；只读只听的禁词；上一代名单钉 0；各带对照）。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：lib/dependency 进名单，十三个文件夹；施工单这一刀漏写「进名单」，统筹 11-23 补定；它往外只许哪几个出口由 test/dependency.test.ts 管）。
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
 import { describe, it, eq } from "./runner.mjs";
@@ -19,7 +20,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/gesture-policy", "lib/asset-workpiece", "lib/catsup-file"];
+const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/gesture-policy", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency"];
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
