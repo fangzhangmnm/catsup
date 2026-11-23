@@ -3087,6 +3087,150 @@ export function refChanges(c: AssetChanges, reader: AssetReader): ReadonlyMap<Gu
 
 碰到这一页没写的事，或者两句话顶着：停下来问统筹。**工件里还有这一页没列到的、认识引用的地方：停下来报，不自己判断留不留。**
 
+## 第十六刀：算出来的表——身份表常在、每张表一本账、问到才刷新；删掉往上带原来的值那一套
+
+> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-23 下午。user 1.554「开始做」。设计 = `ai-docs/20261123-derived-data-design.md`（user 1.550–1.553）。**上限 60 分钟**，做完停下来报，不接下一刀。
+> **和那一页有一处不一样（统筹定的，已告诉 user）**：那一页写「容器每写一行，前后各叫表一次」。读完 `json.ts` 之后改成：**容器每写一下，只在每张表的账上记一笔「写过哪里」；有人问表的时候，表才把账上的行重算。** 理由：写到一半时不跑任何别人的代码；撤销、退回、对调已经有一套「写过哪里」的账（`_tPub`），照它再记几本就行，不用给五种改到位的原子加接点；预演退回去重写的同一行只算一次。代价：表要自己记着每一行原来贡献了什么。
+
+**user 定的（照做）**：孩子是 JSON 的数组，这是真相，不改。十万个部件是照毛病用的，不为它打洞；「随文件大小涨」指总的对象数，单个对象的孩子数线性可以，但不反复数。
+
+**三类**（设计页）：表（问到的那一刻一定对）；规矩（落定前的门，问表）；事后的（显示，听发布）。
+
+**拖动一帧里谁读什么（做完之后应该是这样）**
+
+| 环节 | 读什么 | 几遍 |
+|---|---|---|
+| 命令找要改的部件 | 身份表里按身份取 | 不过清单 |
+| 底层写 | 被写的那一格 | 一遍 |
+| 底层记账 | 在每本账上记一笔 | 不读数据 |
+| 依赖图 | 没人问就不动 | 不读 |
+| 部件图（发布时刷新） | 账上的那几项，各一遍 | 一遍 |
+| 规矩（落定时） | 问部件图 | 不读清单 |
+| 显示 | 这一刀不动（同一种形状的位置表整张重拿） | 照旧 |
+
+### 1. 底层容器（`lib/undo/json.ts`）
+
+**1.1 身份表常在。** 带身份的清单的「身份 → 那一项」【统筹：记那一项的对象，不记位置】：
+
+- `_ins`、`_del`、`_item` 当场跟着改（加、拿掉、换成新的对象），不再 `INDEX.delete(L)`。撤销、重做、退回走的也是这三个，不用另管。
+- 整张清单是新对象（整个放进来、load）= 第一次用到时编一次，照旧。
+- 位置：只有整项换、删项、插在某一项前面要用，用时在清单里找（一批一起找，一遍）。按身份走进一项里面写（`sub` 不空）不许找位置。倒着放的那几种用账上记的位置，不找。
+- 不变量 5（字典里写到一个键、键名是某张清单用过的身份字段名 = 全部作废重编）照旧留着，它是兜底。
+- `find` / `stepIn` / `_container` 都走这张表。
+
+**1.2 游标：每张表一本「写过哪里」的账。**
+
+```ts
+/** 一本账：从开账（或者上一次 take）到现在，哪些名字的哪里被写过。 */
+export interface JsonCursor {
+  /** 交出来并清账。每个名字一串 JsonTouched（整个加、拿掉、换 = at 空的那一条；plain 照并的规矩）。没写过 = null。
+   *  可以多报（写了又倒回去的也在），不许漏：放、插、删、回到记号、落定时倒回没变的名字、撤销、重做都要记到。load 不记。 */
+  take(): ReadonlyMap<string, readonly JsonTouched[]> | null;
+  close(): void;
+}
+// JsonStore
+openCursor(): JsonCursor;
+```
+
+- 做法【统筹】：现在往 `_tPub` 记的每一处（`put` / `insert` / `delete` 末尾、`_rewindNames`、`swap`），同样往每本开着的账记一笔。收成一个小函数，别散着写。
+- 账只会并（同一处再写不多一条），不会无限长。没有账开着 = 一点不多花。
+
+**1.3 删（第 4 段做）**：`_diff`、`JsonChange.diff`、`JsonDiffVisit`、`trieOf`、`oldIndex`、`revocable`、`_gen`，`OldView` 里只给 `_diff` 用的那几个口（`_named` 要的留着）。`changes("unpublished")` 和核心的 `Step.unflushed()` 没人用了一起删。`plain` 留着。
+
+### 2. 工件（`lib/asset-workpiece`）
+
+```ts
+export interface AssetCursor {
+  /** 从开账（或者上一次 take）到现在，哪些东西的 JSON 的哪里被写过（保留的键上的不列）。没有 = null。 */
+  take(): ReadonlyMap<Guid, readonly JsonTouched[]> | null;
+  close(): void;
+}
+// AssetWorkpiece
+cursor(): AssetCursor;
+```
+
+- 读的面上「找一项」就是现成的 `find(guid, ["parts", { by: "guid", is }])`，不加新口。
+- 第 4 段删：`AssetChange.jsonDiff`、`unpublished()`。
+
+### 3. 公共零件（新，`lib/derived/`；只许 import `lib/undo` 的类型）
+
+```ts
+/** 两头都能查的次数表：a → { b: 次数 }，b → { a: 次数 }。只记，不知道意思。 */
+export class PairCounts<A, B> {
+  bump(a: A, b: B, d: number): void;          // 掉到零以下 = 抛（表的毛病）
+  from(a: A): ReadonlyMap<B, number> | undefined;
+  to(b: B): ReadonlyMap<A, number> | undefined;
+  clear(): void;
+}
+/** 一张表的看护（现在的 lib/dependency/derived.ts 搬过来，加上账）。问表之前叫 fresh()。 */
+export class Derived<T> {
+  constructor(who: string, take: () => T | null, apply: (t: T) => void, rebuild: () => void);
+  /** 把账上的补进表。补的时候抛了 = 记下第一个错（fault）、从头重算；重算也抛 = 这张表读不了，fresh() 抛，直到下一次重算成。 */
+  fresh(): void;
+  /** 明着从头重算（load 之后）。抛了原样往外抛。 */
+  rebuild(): void;
+  readonly fault: { readonly error: unknown } | null;
+}
+```
+
+两张图里重复的 `Rows` / `bump` / `overlay` / `Reads` 能并的并到这里。名字、里面怎么写你定，对外的意思照上面。
+
+### 4. 管引用的模块（`lib/dependency`）
+
+- `DependencyGraph(src)`，`src = { reader, cursor() }`。一张 `PairCounts<Guid, Guid>`（谁指着谁）。**行 = 一样东西。**
+- 读法直接在图上：`uses / usedBy / closure / userCount`，每个读先 `fresh()`。**没有 `settled`、`now()` 两份了，只有这一刻。**
+- 刷新：账上的每样东西 g，只要有一条不是 `plain` 的，或者有一条 `plain` 而路的最后一步是 `ref`（第十五刀 `refChanges` 里判 recount 的那一条搬过来）→ 这一行重数：减掉表里 g 那一行，照 `eachRefIn(reader.doc(g))` 加回去。g 不在了 = 减掉那一行。
+- 删（第 4 段）：`refChanges`、`RefChange`、`RefRow`、`GraphSource.unpublished`。`isRef`、`eachRefIn`、`rewriteRefs`、`repoint`、`orphans`、三条命令不动。`inventory(reader, dep)`、`usesAt(dep, parts)`（去掉 `when`）跟着改。
+
+### 5. 部件那一层（`lib/expansion`）
+
+**5.1 部件图。** `PartGraph(src)`，`src = { reader, cursor(), onChanges }`。
+
+- 表：`PairCounts<Guid, Guid>`（主人 → 摆着谁、几次）＋ 每个主人一份「每一项现在摆着谁 / 认不出」【统筹：`Map<主人, Map<部件的身份, of | 认不出>>`；整张认不出另记】。**行 = 清单的一项。**
+- 刷新：账上的每样东西，照 `partChanges` 现在的分法——整样、整张 parts、说不出哪一项 = 这个主人的每一项重来；说得出哪几项 = 只重来那几项（`reader.find` 取那一项；不在了 = 拿掉）。一项重来 = 减掉自己记着的它原来摆的，加上现在的，记下现在的。
+- 读法直接在图上：`places / placedBy / placeCount / reaches`，每个读先 `fresh()`。没有 `settled`、`now()`。`PartGraph.scan(reader)` 留着（对拍和规矩的从头查用）。
+- **往上交的差**：`onSettled(fn)` 的样子不变（`fn(c, edges)`；两个 null = 从头来过）。图听工件的发布：发布时 `fresh()`，把上一次发布以来攒下的变了的边交出去、清掉。边在每次刷新里攒（发布之间有人问过图、刷新过，也不丢）。
+- 显示（`scene-source.ts`）：`parts.settled.xxx` 改成 `parts.xxx`，别的不动。
+
+**5.2 命令（`part-commands.ts`）。** 去掉 `partsOfOwner` 那张每次现编的表和每次整张的 `partsIn`：要哪个部件就 `w.find(owner, ["parts", { by: "guid", is: id }])`，只查拿到的那几项认不认得出。要整张清单的命令（抄一组之类）照旧自己走。部件不在、清单不是带身份的清单 = 照旧报错（话可以变，测试跟着改）。
+
+**5.3 规矩（`part-rules.ts`）。**
+
+- 不许摆出圈：问 `graph().reaches`（就是这一刻），不再 `now()`。
+- 不许重号：只在整张 parts 被写、整样东西被加或者整份换的时候查那个主人（插、删一项，容器当场就拒了重的）。`partChanges` 的 `roster` 照这个收窄。
+
+### 6. 测试（只用公开的面；去攻的，写成几条你定）
+
+1. 身份表：插、删、换项、撤销、重做、回到记号、预演退回重写之后，`find` 按身份取到的都对；十万项的清单里插、删一项之后再按身份写另一项，不重编整张（给编表的那一段套一个计数的壳看）。
+2. 游标：放、插、删、回到记号、落定时倒回没变的名字、撤销、重做、取消，每一种之后 `take()` 都报到那几处；连着 `take()` 两次第二次是 null；两本账各记各的；`close()` 之后不再记。
+3. 依赖图、部件图对笨办法：随机走（现成的那两套，带原地改引用、一步里新建再删、命令失败退回），**任何时候**（一步开着写到一半、预演的帧之后、落定、取消、撤销、重做之后）读出来的 = 从头数的。
+4. 部件图交的边：每次发布交的边盖住「上一次发布和这一次之间真的变了的边」（可以多不许少）；发布之间有人读过图也一样。
+5. 命令：十万个部件的主人上挪一个，命令里不过整张清单（给 `partsIn` 套计数的壳，或者你觉得更直接的办法）。
+6. 表坏了：刷新时抛 = `fault` 记下、从头重算、读照常；重算也抛 = 读就抛，写不受影响。
+7. 守卫：`lib/derived` 只 import `lib/undo` 的类型；`lib`、`src` 里不再出现 `jsonDiff`、`refChanges`、`unpublished`、`partsOfOwner`，两张图上不再有 `settled`、`now`。原有的守卫都过。
+
+### 7. 量
+
+脚本照旧，甲、乙，两种走法，和第十三刀（改）、第十四刀、第十五刀并排四列；十万个部件加、删一个那一组也再量一遍。写清每个数是哪一种走法。对着上面「谁读什么」那张表说对不对得上。
+
+### 这一刀不做、记着的
+
+- 显示把同一种形状的位置表整张重拿。
+- 依赖图的行细到清单的一项（现在行是一样东西：有人盯着「谁用着它」的时候在很大的一样东西里拖动，每帧会把它重数一遍）。
+- 拖动的命令整个换字典（`part.setOverride`）。
+- 属性表那一边算出来的东西（显示用的几何）。
+- user 说做完这一刀之后要好好收拾一轮：这一刀里看到该收拾的，记在施工记录最后一节，不顺手做。
+
+### 小段的次序（每段一个提交、全套绿；到点停在哪一段就报哪一段）
+
+1. 第 1.1、1.2 节 + 第 2 节的 `cursor()` + 测试第 1、2 条。
+2. 第 3 节 + 第 4 节（先不删）+ 测试第 3 条依赖图那一半、第 6 条。
+3. 第 5 节 + 测试第 3 条部件图那一半、第 4、5 条。
+4. 删（1.3、第 2 节的两样、第 4 节的删）+ 守卫 + 量 + `npm test` + 施工记录。**到 50 分钟还没到这一段：停下手上的，量，照实写做到哪。**
+
+碰到这一页没写的事，或者两句话顶着：停下来问统筹。
+
+
 ## 第十四刀：工件发布时直接交「引用的差」；算出来的东西只听这一种清单；旧的口删掉
 
 > 写的人：Claude Fable 5.2（Catsup统筹），2026-11-23 中午。user 1.526：「好，按照更健康的方式修，一刀做，得四十五分钟。」**上限 45 分钟（user 给的）。** 做完停下来报，不接下一刀。
