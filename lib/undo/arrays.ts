@@ -9,9 +9,10 @@
 // 死掉的行里的值没有意义：比、报都不看；记录里还是带着，好让对调能原样来回。
 // 成批直接改（touch，大刀第四刀第 1 节）：声明的那一下把这些行记进三本账，之后写数组不经过表；
 //   立记号、回到记号、发布、落定、取消，这张表加行、加列、删列（和整张拿掉）之后视图失效；落定时查声明过的格是不是有限的数。
-// 本文件只 import core.ts。
+// 本文件只 import core.ts、show.ts。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
+import { show } from "./show.ts";
 
 /** optional 的列：「没有」的格里的数永远是 0（打开成「有」之后是 0，直到有人写；set 写 = 同时变成「有」）。 */
 export interface ColumnSpec {
@@ -57,7 +58,7 @@ interface Col { readonly spec: ColumnSpec; readonly w: number; data: Typed; has:
 function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!s || typeof s.name !== "string" || !s.name) throw new Error(`${where}: a column needs a name`);
   const t = TYPES[s.type as keyof typeof TYPES];
-  if (!t || !Object.prototype.hasOwnProperty.call(TYPES, s.type)) throw new Error(`${where}: unknown column type ${JSON.stringify(s.type)}`);
+  if (!t || !Object.prototype.hasOwnProperty.call(TYPES, s.type)) throw new Error(`${where}: unknown column type ${show(s.type)}`);
   const w = s.width ?? 1;
   if (!Number.isInteger(w) || w < 1 || w > t.maxWidth) throw new Error(`${where}: width ${w} is not 1..${t.maxWidth} for ${s.type}`);
   const out: ColumnSpec = { name: s.name, type: s.type, ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}), ...(s.view ? { view: true } : {}) };

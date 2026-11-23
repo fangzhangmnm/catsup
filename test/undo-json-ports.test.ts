@@ -270,3 +270,35 @@ describe("第五刀之二：JSON 的放插删随机走（旁边一份普通的 J
     walk([jsonSubject("j", { ports: true }), counterSubject("n")], 112, 600, { quotaBytes: 3000 });
   });
 });
+
+// —— 第五刀之二第 2 段：额度不转字符串（第 7 节第 11 条）——
+describe("第五刀之二第 2 段：JSON 的记录估多大（第 11 条）", () => {
+  const big = (n: number): J => { const o: Record<string, J> = {}; for (let i = 0; i < n; i++) o[`k${i}`] = { id: i, at: [i, i + 1, i + 2], name: `部件 ${i}` }; return o; };
+  const cost = (doc: J, edit: (j: U.JsonStore, p: U.WritePass) => void): number => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"); j.load("doc", doc);
+    const u0 = wp.history.usageBytes(), s = wp.begin(); edit(j, s.pass); s.commit();
+    return wp.history.usageBytes() - u0;
+  };
+  it("一份很大的值里改一小处：这一条占的额度不随那份值的大小涨（放大十倍差不多）", () => {
+    const edit = (j: U.JsonStore, p: U.WritePass) => j.put(p, ["doc", "small"], ["x"], [1]);
+    const a = cost({ big: big(1000), small: { x: 0 } }, edit), b = cost({ big: big(10000), small: { x: 0 } }, edit);
+    assert(a > 0 && b > 0, `都记了（${a} / ${b}）`);
+    assert(Math.abs(b - a) <= 16, `放大十倍额度差不多：${a} → ${b}`);
+  });
+  it("改掉的那份值有多大就算多大；清单里改一项 = 那份清单本身（每格一个）+ 改掉的那一项，不算别的项的内容", () => {
+    const s1 = cost({ t: "x" }, (j, p) => j.put(p, ["doc"], ["t"], ["y".repeat(1000)]));
+    const s2 = cost({ t: "x".repeat(1000) }, (j, p) => j.put(p, ["doc"], ["t"], ["y"]));
+    assert(s2 - s1 >= 1900, `记录里留着的那份长字符串算进去了：${s1} vs ${s2}`);
+    const list = (n: number): J => ({ parts: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, at: [i, 0, 0], look: { c: "#fff", note: "很长的说明".repeat(20) } })) });
+    const edit = (j: U.JsonStore, p: U.WritePass) => j.put(p, ["doc", "parts"], ["p3"], [[9, 9, 9]], { by: "id", sub: ["at"] });
+    const a = cost(list(1000), edit), b = cost(list(10000), edit);
+    assert(b - a <= 8 * 9000 + 64, `只多了清单的格（${a} → ${b}）`);
+    assert(b < 10000 * 50, `远小于整份值（${b}）`);
+  });
+  it("touched 里的 ids 也算：同样改一处，目标多的记录更大", () => {
+    const doc = (n: number): J => { const o: Record<string, J> = {}; for (let i = 0; i < n; i++) o[`name-${i}`] = 0; return o; };
+    const one = cost(doc(200), (j, p) => j.put(p, ["doc"], ["name-0"], [1]));
+    const many = cost(doc(200), (j, p) => j.put(p, ["doc"], Array.from({ length: 200 }, (_, i) => `name-${i}`), Array(200).fill(1)));
+    assert(many - one > 200 * 16, `${one} vs ${many}`);
+  });
+});

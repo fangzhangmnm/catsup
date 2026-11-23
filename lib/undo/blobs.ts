@@ -1,5 +1,5 @@
 // lib/undo/blobs.ts —— 装 blob 的组件：按名字放很多个不知道里面是什么的东西（大刀第二刀第 2、3 节）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）。本文件只 import core.ts。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）。本文件只 import core.ts、show.ts。
 // 名字的账照 JSON 那一份记：两个记号之间每个名字第一次被写时记一行「写之前是谁」；回到记号 = 倒着放回去。
 // 里面能改的 blob（inside 不是 null）：这一步里被写过的才叫它的 markRefusal / mark / rewindTo / seal（「碰过的」）；
 //   第一次被写之前已经立过的记号，先替它补立（那几个都等于它这一步开头的样子）。
@@ -9,6 +9,7 @@
 // 不许漏报，可以多报（大刀第四刀第 2 节）：一步开着时，这一步里里面被写过的 blob 每一次被问「上一次发布到现在」都问到它
 //   （画在笔没抬时只在 begin 那一下登记，之后直接写内核）；落定时这一步碰过的也交给落定那一次发布去问。
 import type { Workpiece, WorkpieceComponent, WritePass } from "./core.ts";
+import { show } from "./show.ts";
 
 /** blob：不知道里面是什么的一样东西。它自己没有「整块写」的口。 */
 export interface WorkpieceBlob {
@@ -107,7 +108,7 @@ export class Blobs implements WorkpieceComponent<Rec> {
 
   private _checkPlace(key: string, blob: B, verb: string): void {
     const f = (blob as { format?: unknown }).format;
-    if (typeof f !== "string" || f === "" || f.includes("/")) throw new Error(`blobs ${this.name}: ${verb} ${key}: format must be a non-empty string without "/" (got ${JSON.stringify(f)})`);
+    if (typeof f !== "string" || f === "" || f.includes("/")) throw new Error(`blobs ${this.name}: ${verb} ${key}: format must be a non-empty string without "/" (got ${show(f)})`);
     if (RELEASED.has(blob)) throw new Error(`blobs ${this.name}: ${verb} ${key}: that blob was released`);
     const owner = OWNER.get(blob);
     if (owner && owner !== this) throw new Error(`blobs ${this.name}: ${verb} ${key}: that blob belongs to blobs ${owner.name}`);

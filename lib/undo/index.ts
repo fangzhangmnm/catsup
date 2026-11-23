@@ -13,3 +13,4 @@ export type { WorkpieceBlob, BlobInside, BlobHost, BlobChange, BlobsChanges } fr
 export { CommandTable, Gestures, CommandMisuseError, gestureMeta } from "./gestures.ts";
 export type { Call, CommandDef, Gesture, GestureMeta } from "./gestures.ts";
 export { checkCommand } from "./check.ts";
+export { show } from "./show.ts";

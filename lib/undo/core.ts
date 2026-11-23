@@ -78,8 +78,8 @@ export interface Changes {
 
 const DEFAULT_QUOTA = 128 * 1024 * 1024;
 
-interface Rec { readonly c: WorkpieceComponent; rec: unknown }
-interface Item { readonly pub: Entry; recs: Rec[]; readonly bytes: number }
+interface Rec { readonly c: WorkpieceComponent; rec: unknown; bytes: number }
+interface Item { readonly pub: Entry; recs: Rec[]; bytes: number }
 
 export class Workpiece {
   /** 装门的口（修改锁以后装在这里）。只问内容：内容的写、撤销重做一条动过内容的历史。返回原因 = 不让，抛 RefusedError，什么都没动。看法不问。 */
@@ -221,13 +221,13 @@ export class Step {
       const c = cs[sealed];
       let s: ReturnType<WorkpieceComponent["seal"]>;
       try { s = c.seal(); } catch (e) { fail = { who: c.name, cause: e }; break; }
-      if (s) { recs.push({ c, rec: s.rec }); if (s.content) content = true; }
+      if (s) { recs.push({ c, rec: s.rec, bytes: 0 }); if (s.content) content = true; }
     }
     if (!fail) for (const r of recs) {
       let b: number;
       try { b = r.c.bytes(r.rec); } catch (e) { fail = { who: r.c.name, cause: e }; break; }
       if (!(b >= 0) || !Number.isFinite(b)) { fail = { who: r.c.name, cause: new Error(`${r.c.name}: bytes() gave ${b}`) }; break; }
-      bytes += b;
+      r.bytes = b; bytes += b;
     }
     this._marks = 0;
     this._state = "closed";
@@ -313,11 +313,13 @@ export class History {
     this._evict();
   }
   private _drop(it: Item): void { this._usage -= it.bytes; for (const r of it.recs) r.c.dispose(r.rec); }
-  private _evict(): void {
+  /** 按额度挤：最老的先走；游标在栈底还超 = 从等着重做那一头最远的丢起。protect = 刚对调的那一条，最后才轮到（最新的一条一直在）。 */
+  private _evict(protect: Item | null = null): void {
     while (this._usage > this._quota && this._items.length > 1) {
       let it: Item;
-      if (this._cursor > 0) { it = this._items.shift()!; this._cursor--; this._evicted++; }
-      else it = this._items.pop()!;
+      if (this._cursor > 0 && this._items[0] !== protect) { it = this._items.shift()!; this._cursor--; this._evicted++; }
+      else if (this._items[this._items.length - 1] !== protect) it = this._items.pop()!;
+      else break;
       this._drop(it);
     }
   }
@@ -340,6 +342,21 @@ export class History {
         r.rec = back;
         done.push(i);
       }
+      // 都对调成了：对换回来的每份记录重新估（第五刀之二第 2 节；第 69 条 T3）。估的时候抛了、或者给的不是个数 = 和对调失败一样：都对调回去
+      if (!fail) {
+        const nb: number[] = [];
+        for (const r of it.recs) {
+          let b: number, bad: unknown = null;
+          try { b = r.c.bytes(r.rec); if (!(b >= 0) || !Number.isFinite(b)) bad = new Error(`${r.c.name}: bytes() gave ${b}`); } catch (e) { bad = e; b = 0; }
+          if (bad !== null) {
+            for (const j of done.slice().reverse()) { const q = it.recs[j]; q.rec = q.c.swap(q.rec); }
+            fail = { r, cause: bad, back: undefined, threw: true };
+            break;
+          }
+          nb.push(b!);
+        }
+        if (!fail) { let sum = 0; it.recs.forEach((r, i) => { r.bytes = nb[i]; sum += nb[i]; }); this._usage += sum - it.bytes; it.bytes = sum; }
+      }
     } finally { this._flipping = false; }
     if (!fail) return;
     const ask = this._voidAsk as { readonly who: string; readonly why: string } | null;   // swap 里叫作废时写进来的
@@ -357,6 +374,7 @@ export class History {
     if (it.pub.content && this._wp.gate) { const why = this._wp.gate(dir); if (why !== null) throw new RefusedError(dir, why); }
     this._flip(it, dir);
     this._cursor += dir === "undo" ? -1 : 1;
+    this._evict(it);
     return Object.freeze({ entry: it.pub, changes: this._wp._publish(dir) });
   }
   /** 有一步开着 = 抛，什么都没动。没得撤 = null。 */

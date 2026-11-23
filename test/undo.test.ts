@@ -797,3 +797,48 @@ describe("lib/undo 第二刀：混着走（JSON + 数组 + Blobs 里放 RawBytes
     paintEndCheck(made[0], eq);
   });
 });
+
+// —— 第五刀之二第 2 段：撤销之后额度重新估（第 7 节第 12 条）、没有 JSON 字符串和 show（第 23 条）——
+describe("第五刀之二第 2 段：额度重新估、show、守卫", () => {
+  it("第 12 条：加一个大的 blob 落定、撤销：历史占的字节涨了；额度很小时照规矩挤，刚撤的那一条最后才轮到", () => {
+    const setup = (quotaBytes: number) => {
+      const wp = new U.Workpiece({ quotaBytes }), bl = new U.Blobs(wp, "bl"), j = new U.JsonStore(wp, "j");
+      j.load("a", 0);
+      let s = wp.begin(); j.set(s.pass, "a", 1); s.commit();
+      s = wp.begin(); bl.set(s.pass, "big", new U.RawBytes(new Uint8Array(1 << 20), "bin")); s.commit();
+      return { wp, bl };
+    };
+    { const { wp } = setup(1 << 30), h = wp.history;
+      const before = h.usageBytes();
+      assert(before < 4096, `落定时这一条的记录只记着「之前没有」：${before}`);
+      h.undo(); const after = h.usageBytes();
+      assert(after >= before + (1 << 20), `撤销之后记录里拿着那个大的：${before} → ${after}`);
+      h.redo(); assert(h.usageBytes() < 4096, `重做之后又小了：${h.usageBytes()}`);
+      eq(h.entries().length, 2); }
+    { const { wp, bl } = setup(512 * 1024), h = wp.history;
+      eq(h.entries().length, 2, "落定时没超");
+      h.undo();
+      eq(h.entries().length, 1, "撤销之后超了：老的那一条被挤掉");
+      eq(h.evicted, 1);
+      eq(h.canRedo(), true, "刚撤的那一条最后才轮到：还在、还能重做");
+      eq(bl.get("big"), undefined);
+      h.redo(); eq(bl.get("big")?.memoryBytes(), 1 << 20); }
+  });
+  it("第 23 条：lib/undo 里不出现 JSON.stringify、JSON.parse（注释也算）", async () => {
+    const nfs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
+    const bad: string[] = [];
+    for (const f of nfs.readdirSync("lib/undo")) nfs.readFileSync(`lib/undo/${f}`, "utf8").split("\n").forEach((l, i) => { const w = /JSON\.(stringify|parse)/.exec(l); if (w) bad.push(`lib/undo/${f}:${i + 1}: ${w[0]}`); });
+    eq(bad.join("\n"), "", "撤销库不进出存储，所以没有 JSON 字符串（第五刀之二第 6 节）");
+  });
+  it("第 23 条：show 只看类型和开头一小段，不往里走", () => {
+    let hit = 0;
+    const o: Record<string, unknown> = {};
+    for (let i = 0; i < 3; i++) Object.defineProperty(o, `g${i}`, { get() { hit++; return 1; }, enumerable: true });
+    eq(U.show(o), "object(3)"); eq(hit, 0, "getter 一个都没碰");
+    eq(U.show(new Array(100000).fill({ deep: [1, 2] })), "array(100000)");
+    eq(U.show("x".repeat(50)), `"${"x".repeat(40)}…"`); eq(U.show("短"), `"短"`);
+    eq(U.show(3.5), "3.5"); eq(U.show(true), "true"); eq(U.show(null), "null"); eq(U.show(undefined), "undefined");
+    eq(U.show(new Map([[1, 2]])), "Map"); eq(U.show(new Float32Array(4)), "Float32Array"); eq(U.show(Object.create(null)), "object(0)");
+    eq(U.show(() => 1), "function"); eq(U.show(10n), "bigint");
+  });
+});

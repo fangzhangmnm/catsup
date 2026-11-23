@@ -57,42 +57,46 @@ export function sameJson(a: Val, b: Val): boolean {
 }
 
 const isPlain = (v: object) => { const p = Object.getPrototypeOf(v); return p === Object.prototype || p === null; };
-/** 查是不是 JSON，顺手深冻住。不是 = 抛（什么都没动）。 */
-function checkFreeze(v: unknown, where: string, seen: Set<object>): Json {
+/** 这个库查过、深冻住的值（按对象认）。再交进来不重新走（第五刀之二第 5 节「什么算 JSON 只写一处」）。
+ *  只放这个库自己冻住的：里面每一层都冻住了、都查过，以后不会变。 */
+const FROZEN = new WeakSet<object>();
+/** 冻住一个由已经冻住的孩子拼成的新节点，记进 FROZEN。 */
+function fz<T extends object>(o: T): T { Object.freeze(o); FROZEN.add(o); return o; }
+/** 什么算 JSON：只这一个走法。mode = "freeze" 原地深冻住交回原来那个；"copy" 交回深冻住的一份新的，原来那份不动、不冻。
+ *  不是 JSON = 抛（freeze 时可能已经冻住了一部分——冻住不算动）。这个库冻过的值两种都原样交回。 */
+function takeJson(v: unknown, where: string, mode: "freeze" | "copy", seen: Set<object>): Json {
   if (v === null || typeof v === "boolean" || typeof v === "string") return v as Json;
   if (typeof v === "number") { if (!Number.isFinite(v)) throw new Error(`${where}: ${v} is not a finite number`); return v; }
   if (typeof v !== "object") throw new Error(`${where}: a ${typeof v} is not JSON`);
+  if (FROZEN.has(v)) return v as Json;
   if (seen.has(v)) throw new Error(`${where}: a cycle is not JSON`);
   seen.add(v);
-  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) { if (!(i in v)) throw new Error(`${where}[${i}]: a hole is not JSON`); checkFreeze(v[i], `${where}[${i}]`, seen); } }
-  else if (!isPlain(v)) throw new Error(`${where}: a ${Object.prototype.toString.call(v)} is not a plain object`);
-  else for (const k of Object.keys(v)) checkFreeze((v as Record<string, unknown>)[k], `${where}.${k}`, seen);
-  seen.delete(v);
-  return Object.freeze(v) as Json;
-}
-/** 查是不是 JSON，交回深冻住的一份新的：原来那份不动、不冻（调的人之后改它不影响这一份）。不是 = 抛。
- *  手势记命令的参数用（大刀第三刀第 3 节「进门」；edited 2026-11-22 by Claude Opus 5.5）。规矩和上面 checkFreeze 一样。 */
-export function copyJson(v: unknown, where: string): Json { return copyIn(v, where, new Set()); }
-function copyIn(v: unknown, where: string, seen: Set<object>): Json {
-  if (v === null || typeof v === "boolean" || typeof v === "string") return v as Json;
-  if (typeof v === "number") { if (!Number.isFinite(v)) throw new Error(`${where}: ${v} is not a finite number`); return v; }
-  if (typeof v !== "object") throw new Error(`${where}: a ${typeof v} is not JSON`);
-  if (seen.has(v)) throw new Error(`${where}: a cycle is not JSON`);
-  seen.add(v);
-  let out: Json;
+  let out: object;
   if (Array.isArray(v)) {
-    const a: Json[] = [];
-    for (let i = 0; i < v.length; i++) { if (!(i in v)) throw new Error(`${where}[${i}]: a hole is not JSON`); a.push(copyIn(v[i], `${where}[${i}]`, seen)); }
-    out = a;
+    const a: Json[] | null = mode === "copy" ? [] : null;
+    for (let i = 0; i < v.length; i++) {
+      if (!(i in v)) throw new Error(`${where}[${i}]: a hole is not JSON`);
+      const c = takeJson(v[i], `${where}[${i}]`, mode, seen);
+      if (a) a.push(c);
+    }
+    out = a ?? v;
   } else if (!isPlain(v)) throw new Error(`${where}: a ${Object.prototype.toString.call(v)} is not a plain object`);
   else {
-    const o: Record<string, Json> = {};
-    for (const k of Object.keys(v)) Object.defineProperty(o, k, { value: copyIn((v as Record<string, unknown>)[k], `${where}.${k}`, seen), enumerable: true, writable: true, configurable: true });
-    out = o;
+    const o: Record<string, Json> | null = mode === "copy" ? {} : null;
+    for (const k of Object.keys(v)) {
+      const c = takeJson((v as Record<string, unknown>)[k], `${where}.${k}`, mode, seen);
+      if (o) Object.defineProperty(o, k, { value: c, enumerable: true, writable: true, configurable: true });
+    }
+    out = o ?? v;
   }
   seen.delete(v);
-  return Object.freeze(out) as Json;
+  return fz(out) as Json;
 }
+/** 查是不是 JSON，顺手深冻住（原地）。不是 = 抛。 */
+const checkFreeze = (v: unknown, where: string): Json => takeJson(v, where, "freeze", new Set());
+/** 查是不是 JSON，交回深冻住的一份新的：原来那份不动、不冻（调的人之后改它不影响这一份）。不是 = 抛。
+ *  手势记命令的参数用（大刀第三刀第 3 节「进门」）。这个库冻过的值（比如进过一次门的参数）原样交回，不再抄。 */
+export function copyJson(v: unknown, where: string): Json { return takeJson(v, where, "copy", new Set()); }
 
 // ---- 地址 ----
 type Dict = { readonly [k: string]: Json };
@@ -148,22 +152,22 @@ function setKeys(d: Dict, repl: ReadonlyMap<string, Json>): Dict {
   const out: Record<string, Json> = {};
   for (const k of Object.keys(d)) def(out, k, repl.has(k) ? repl.get(k)! : d[k]);
   for (const [k, v] of repl) if (!hasOwn(d, k)) def(out, k, v);
-  return Object.freeze(out);
+  return fz(out);
 }
 function dropKeys(d: Dict, gone: ReadonlySet<string>): Dict {
   const out: Record<string, Json> = {};
   for (const k of Object.keys(d)) if (!gone.has(k)) def(out, k, d[k]);
-  return Object.freeze(out);
+  return fz(out);
 }
 function replaceAt(list: readonly Json[], at: ReadonlyMap<number, Json>): readonly Json[] {
   const out = list.slice();
   for (const [i, v] of at) out[i] = v;
-  return Object.freeze(out);
+  return fz(out);
 }
 function dropAt(list: readonly Json[], gone: ReadonlySet<number>): readonly Json[] {
   const out: Json[] = [];
   for (let i = 0; i < list.length; i++) if (!gone.has(i)) out.push(list[i]);
-  return Object.freeze(out);
+  return fz(out);
 }
 /** 把 node 里 s 那一个孩子换成 child（s 已经走得通）。 */
 function withChild(node: Json, s: JsonStep, child: Json): Json {
@@ -233,7 +237,42 @@ const WHOLE: { at: JsonPath; ch: null } = { at: EMPTY, ch: null };
 interface Row { readonly prev: Val; readonly touched: readonly JsonTouched[] }
 type Rec = Map<string, Row>;
 
-const approxBytes = (v: Val): number => (v === undefined ? 8 : JSON.stringify(v).length * 2 + 16);
+// ---- 额度（第五刀之二第 2 节）：估一条记录独占的部分，不转字符串 ----
+// 一组固定的数：字符串 = 16 + 每个码元 2；数、布尔、null、没有（undefined）= 8；每个字典和清单 = 32，每项再加 8（字典的键另按字符串算）。
+// 记录里的值和现在的值并排往下走：碰到同一个对象（或者相等的原始值）就不算、不往下走；字典逐个键并排；清单先和同一格比，对不上再看那一项
+//   在不在现在那份清单里（在 = 共用的，不算），都不是才往下走。节点自己的每一格照算（那份清单 / 字典本身是这条记录独占的）。
+//   所以活和数都随不共用的部分（一路抄出来的节点和改掉的值）涨，不随整份值涨。
+const B_STR = 16, B_CHAR = 2, B_PRIM = 8, B_NODE = 32, B_ITEM = 8;
+function ownBytes(a: Val, b: Val): number {
+  if (a === b) return 0;
+  if (a === undefined || a === null || typeof a === "number" || typeof a === "boolean") return B_PRIM;
+  if (typeof a === "string") return B_STR + B_CHAR * a.length;
+  if (Array.isArray(a)) {
+    const bl = Array.isArray(b) ? (b as readonly Json[]) : null;
+    let shared: Set<object> | null = null;   // 现在那份清单里的对象；同一格对不上时才建（插、删之后挪了位的也认得出是共用的）
+    let n = B_NODE + B_ITEM * a.length;
+    for (let i = 0; i < a.length; i++) {
+      const x = a[i];
+      if (bl && x === bl[i]) continue;
+      if (bl && x !== null && typeof x === "object") { if (!shared) { shared = new Set(); for (const y of bl) if (y !== null && typeof y === "object") shared.add(y); } if (shared.has(x)) continue; }
+      n += ownBytes(x, bl ? bl[i] : undefined);
+    }
+    return n;
+  }
+  const bd = isDict(b) ? b : null, ad = a as Dict;
+  let n = B_NODE;
+  for (const k of Object.keys(ad)) n += B_ITEM + B_STR + B_CHAR * k.length + ownBytes(ad[k], bd && hasOwn(bd, k) ? bd[k] : undefined);
+  return n;
+}
+function touchedBytes(ts: readonly JsonTouched[]): number {
+  let n = 0;
+  const path = (p: JsonPath) => { let m = 0; for (const s of p) m += B_ITEM + B_STR + B_CHAR * (typeof s === "string" ? s.length : s.by.length + (typeof s.is === "string" ? s.is.length : 4)); return m; };
+  for (const t of ts) {
+    n += B_NODE + path(t.at);
+    if (t.children) { n += B_NODE + path(t.children.sub) + (t.children.by === null ? 0 : B_STR + B_CHAR * t.children.by.length); for (const id of t.children.ids) n += B_ITEM + (typeof id === "string" ? B_STR + B_CHAR * id.length : B_PRIM); }
+  }
+  return n;
+}
 
 export class JsonStore implements WorkpieceComponent<Rec> {
   readonly name: string;
@@ -288,14 +327,14 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   load(key: string, value: Json): void {
     if (this._wp.open) throw new Error(`json ${this.name}: load ${key} while a step is open`);
     if (this._cur.has(key)) throw new Error(`json ${this.name}: load ${key}: already there`);
-    const v = checkFreeze(value, `json ${this.name}.${key}`, new Set());
+    const v = checkFreeze(value, `json ${this.name}.${key}`);
     this._cur.set(key, v);
     this._told(key, undefined, v);
   }
 
   /** 整份换。undefined = 拿掉。 */
   set(pass: WritePass, key: string, value: Json | undefined): void {
-    const v = value === undefined ? undefined : checkFreeze(value, `json ${this.name}.${key}`, new Set());
+    const v = value === undefined ? undefined : checkFreeze(value, `json ${this.name}.${key}`);
     this._enter(pass, `json ${this.name} set ${key}`);
     this._writeKey(key, v, WHOLE.at, WHOLE.ch);
   }
@@ -306,7 +345,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     const where = `json ${this.name}.${key}`;
     const root = this._cur.get(key);
     if (root === undefined) throw new Error(`${where}: setIn on a key that is not there`);
-    const v = value === undefined ? undefined : checkFreeze(value, `${where}/${path.join("/")}`, new Set());
+    const v = value === undefined ? undefined : checkFreeze(value, `${where}/${path.join("/")}`);
     const next = rebuild(root, path, 0, v, where);
     this._enter(pass, `json ${this.name} setIn ${key}`);
     this._writeKey(key, next, WHOLE.at, WHOLE.ch);
@@ -320,7 +359,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     this._enter(pass, what);
     const { A, S, by } = this._shape(what, at, opts);
     if (!Array.isArray(ids) || !Array.isArray(values) || ids.length !== values.length) throw new Error(`${what}: ids and values are arrays of the same length`);
-    const vs = values.map((v, i) => checkFreeze(v, `${what} values[${i}]`, new Set()));
+    const vs = values.map((v, i) => checkFreeze(v, `${what} values[${i}]`));
     const c = this._container(what, A, by);
     if (!ids.length) return;
     const fail = (id: unknown, e: unknown): never => { throw new Error(`${what} ${showPath(A)} target ${show(id)}: ${e instanceof Bad ? e.message : String(e)}`); };
@@ -380,7 +419,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     const { A, by } = this._shape(what, at, { by: opts.by });
     if (!A.length) throw new Error(`${what}: the big dictionary is not a list`);
     if (!Array.isArray(items)) throw new Error(`${what}: items is an array`);
-    const vs = items.map((v, i) => checkFreeze(v, `${what} items[${i}]`, new Set()));
+    const vs = items.map((v, i) => checkFreeze(v, `${what} items[${i}]`));
     const c = this._container(what, A, by)!;
     const ix = c.index!, list = c.node as readonly Json[];
     let pos = list.length;
@@ -397,7 +436,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
       if (seen.has(id) || ix.has(id)) throw new Error(`${what} ${showPath(A)}: ${by} = ${show(id)} is already taken`);
       seen.add(id); fresh.push(id);
     }
-    const next = Object.freeze([...list.slice(0, pos), ...vs, ...list.slice(pos)]);
+    const next = fz([...list.slice(0, pos), ...vs, ...list.slice(pos)]);
     this._writeKey(A[0] as string, this._rebuild(c.chain, next), A.slice(1), { by: by!, ids: fresh, sub: EMPTY });
   }
 
@@ -547,7 +586,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   }
   bytes(rec: Rec): number {
     let n = 64;
-    for (const [key, row] of rec) n += key.length * 2 + 32 + approxBytes(row.prev);
+    for (const [key, row] of rec) n += B_NODE + B_STR + B_CHAR * key.length + ownBytes(row.prev, this._cur.get(key)) + touchedBytes(row.touched);
     return n;
   }
   dispose(_rec: Rec): void { /* 记录里只有冻住的值，没有要还的东西 */ }
@@ -579,12 +618,12 @@ function rebuild(node: Json, path: readonly (string | number)[], i: number, v: V
       if (v === undefined) throw new Error(`${at}: cannot take an item out of an array`);
       if (seg > arr.length) throw new Error(`${at}: index ${seg} is past the end (${arr.length})`);
       if (seg < arr.length && sameJson(arr[seg], v)) return node;
-      const out = arr.slice(); out[seg] = v; return Object.freeze(out);
+      const out = arr.slice(); out[seg] = v; return fz(out);
     }
     if (seg >= arr.length) throw new Error(`${at}: index ${seg} is past the end (${arr.length})`);
     const child = rebuild(arr[seg], path, i + 1, v, where);
     if (child === arr[seg]) return node;
-    const out = arr.slice(); out[seg] = child; return Object.freeze(out);
+    const out = arr.slice(); out[seg] = child; return fz(out);
   }
   const obj = node as { readonly [k: string]: Json };
   if (typeof seg !== "string") throw new Error(`${at}: an object needs a string key, got ${show(seg)}`);
@@ -592,13 +631,13 @@ function rebuild(node: Json, path: readonly (string | number)[], i: number, v: V
   if (last) {
     if (v === undefined) {
       if (!has) return node;
-      const out: Record<string, Json> = { ...obj }; delete out[seg]; return Object.freeze(out);
+      const out: Record<string, Json> = { ...obj }; delete out[seg]; return fz(out);
     }
     if (has && sameJson(obj[seg], v)) return node;
-    return Object.freeze({ ...obj, [seg]: v });
+    return fz({ ...obj, [seg]: v });
   }
   if (!has) throw new Error(`${at}: key ${seg} is not there`);
   const child = rebuild(obj[seg], path, i + 1, v, where);
   if (child === obj[seg]) return node;
-  return Object.freeze({ ...obj, [seg]: child });
+  return fz({ ...obj, [seg]: child });
 }

@@ -25,7 +25,7 @@ const CASES: [U.Call, typeof make][] = [
   [{ name: "select", args: { rows: [1, 2] } }, make],
   [{ name: "throwHalf" }, make],
 ];
-const red = async (mk: () => ReturnType<typeof make>, call: U.Call, other?: U.Call): Promise<string> => { try { await U.checkCommand(mk, call, other); return "green"; } catch (e) { return String((e as Error).message); } };
+const red = async (mk: () => { readonly gestures: ReturnType<typeof make>["gestures"]; readonly look: () => unknown }, call: U.Call, other?: U.Call): Promise<string> => { try { await U.checkCommand(mk, call, other); return "green"; } catch (e) { return String((e as Error).message); } };
 const withBad = (def: U.CommandDef<ReturnType<typeof fresh>["w"]>, opts: { leak?: boolean } = {}) => () => { const t = examples(); t.define("bad", def); const K = fresh({ ...opts, table: t }); return { gestures: K.g, look: K.look }; };
 
 describe("第三刀第 5 段：体检（老 C30 第 30 条）", () => {
@@ -40,7 +40,25 @@ describe("第三刀第 5 段：体检（老 C30 第 30 条）", () => {
     eq(/check 6 \(the gesture closed/.test(await red(() => { const K = fresh({ leak: true }); return { gestures: K.g, look: K.look }; }, { name: "abuse-mark" })), true, "越权（经 w 立记号）= 第 6 条红");
     eq(/unknown command nope/.test(await red(make, { name: "nope" })), true);
     eq(/make\(\) handed back something with a gesture/.test(await red(() => { const m = make(); m.gestures.begin({ label: "开着" }); return m; }, { name: "place", args: { id: 2, x: 0 } })), true, "起点有手势开着 = 抛");
-    eq(/look\(\) returns a string/.test(await red(() => ({ gestures: fresh().g, look: () => 3 as unknown as string }), { name: "place", args: { id: 2, x: 0 } })), true);
+  });
+  // 第五刀之二第 2 段（第 7 节第 24 条）：look() 交什么都行，逐样比，报第一处的路
+  it("第 24 条：look() 交对象、带类型的数组、字符串都行；不一样时报的是第一处的路", async () => {
+    const mk = (f: (K: ReturnType<typeof fresh>) => unknown) => () => { const K = fresh(); return { gestures: K.g, look: () => f(K) }; };
+    await U.checkCommand(mk((K) => ({ s: K.look(), n: [1, { b: 2 }], t: new Float64Array([1, 2]) })), { name: "place", args: { id: 2, x: 1 } }, OTHER);
+    await U.checkCommand(mk((K) => new Float32Array([K.look().length, 0])), { name: "place", args: { id: 2, x: 1 } });
+    await U.checkCommand(mk((K) => K.look()), { name: "place", args: { id: 2, x: 1 } });
+    let n = 0;
+    const r1 = await red(mk((K) => ({ s: K.look(), a: [1, { b: ++n }] })), { name: "place", args: { id: 2, x: 1 } });
+    assert(/check 1 \(two runs differ: at \.a\[1\]\.b: \d+ vs \d+/.test(r1), r1);
+    const r2 = await red(mk(() => new Float64Array([0, 0, ++n])), { name: "place", args: { id: 2, x: 1 } });
+    assert(/at \[2\]: \d+ vs \d+/.test(r2), r2);
+    const r3 = await red(mk(() => (++n % 2 ? { x: 1, y: 2 } : { y: 2, x: 1 })), { name: "place", args: { id: 2, x: 1 } });
+    assert(/key #0 is "x" vs "y"|key #0 is "y" vs "x"/.test(r3), `键的先后也算：${r3}`);
+    const r4 = await red(mk(() => (++n % 2 ? new Float32Array(2) : new Float64Array(2))), { name: "place", args: { id: 2, x: 1 } });
+    assert(/Float32Array vs Float64Array|Float64Array vs Float32Array/.test(r4), r4);
+    const big = "y".repeat(500);
+    const r5 = await red(mk(() => big + (++n)), { name: "place", args: { id: 2, x: 1 } });
+    assert(r5.length < 300 && r5.includes("…"), `长字符串只显示开头：${r5}`);
   });
 });
 
