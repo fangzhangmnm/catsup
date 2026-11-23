@@ -1,9 +1,10 @@
 // lib/catsup-file/file.ts —— 打开之后的那一份：改没改过、钉一份要写的、写成之后回话（大刀第五刀第 6 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段起骨架，第 4 段补全）。
 // 改没改过的存法（统筹定的）：一张「存档点的戳」（GUID → 戳和类型）＋ 一份「现在和它不一样的东西」的名单；
-//   名单靠订阅 workpiece.onChanges 维护，只看每次变动里 assets 那个组件报的那几样（换戳一定在它下面）。读 dirty 不扫全部东西。
-import { STORES, type AssetWorkpiece, type Guid } from "../asset-workpiece/index.ts";
-import type { Json, JsonChanges } from "../undo/index.ts";
+//   名单靠订阅 workpiece.onChanges 维护：每次变动里报到的每一样东西都重查一遍（第九刀：按「东西」排好的清单，不靠「换戳在哪个组件下面」）。
+//   读 dirty 不扫全部东西。edited 2026-11-23 by Claude Opus 5.5（第九刀）
+import type { AssetWorkpiece, Guid } from "../asset-workpiece/index.ts";
+import type { Json } from "../undo/index.ts";
 import { CannotWriteError, hasGeometry, writeGeometry, writeMain } from "./format.ts";
 import { CONTRACT, TYPES, hasType } from "./types.ts";
 import { folderOf, loadAll, makeWorkpiece, type FileOptions, type Manifest, type ReadAsset } from "./options.ts";
@@ -50,8 +51,7 @@ export class CatsupFile {
     for (const a of assets) this.#saved.set(a.guid, { stamp: a.doc._etag, type: a.type });
     this.#dropped = Object.freeze(dropped.slice());
     this.#unsub = aw.onChanges((c) => {
-      const a = c.reports.get(STORES.assets) as JsonChanges | undefined;
-      if (a) for (const ch of a.changed) this.#recheck(ch.key);
+      for (const g of c.assets.keys()) this.#recheck(g);
     });
   }
 

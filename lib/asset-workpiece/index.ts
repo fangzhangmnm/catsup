@@ -4,7 +4,9 @@
 // 一份工件里有很多样东西：一样 = GUID + 类型 + 一份 JSON，可以带几张表（按图元种类分），可以带一个 blob。
 // 存法（统筹定的）：四个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ tables（稠密数组，表名 <GUID>/<种类>）/
 //   blobs（GUID → 至多一个 blob）/ table-notes（JSON，内容：GUID → 「字符串 → 字符串」，表的说明，
-//   原样、不拆、不解；大刀第五刀第 2 节）。「变了什么」不翻译：外面订阅到的就是核心的 Changes，按这四个名字分。
+//   原样、不拆、不解；大刀第五刀第 2 节）。四个名字和表名怎么拼只在这个文件里，不往外交。
+// 「变了什么」（第九刀，2026-11-23）：底盘按组件报的清单，这一层翻译一次（translate），往上只交按「一样东西」排好的 AssetChanges——
+//   订阅的人、规矩、换戳都拿它；「哪些东西改过、要换戳」只在翻译里分一处（每样东西的 stamped）。
 // 第八刀第 3、4 节（2026-11-23）：不按东西分的那一份拿掉了（要不换戳的地方写进东西自己的 JSON、登记在 unstamped 里）；
 //   类型只是名字的清单，哪种类型能带什么这一层不管；几张表的组件改叫 tables。
 // 核心的工件、那一步不对外：这个类和四个面上都摸不到（自己的字段用 #）。
@@ -23,11 +25,11 @@
 //   零个目标的放、删（ids 空、没给 by）什么都不写 = 一律不算改过（第四处）。edited 2026-11-23 by Claude Opus 5.5（第八刀之后的小修）
 
 import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece } from "../undo/index.ts";
-import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, WorkpieceBlob, WritePass } from "../undo/index.ts";
+import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, WorkpieceBlob, WritePass } from "../undo/index.ts";
 import { RefGraph, RESERVED, rewriteDoc, type RefCount } from "./refs.ts";
 
 export type { RefCount } from "./refs.ts";
-export type { JsonId, JsonPath, JsonStep } from "../undo/index.ts";
+export type { JsonId, JsonPath, JsonStep, JsonTouched, TableChanges } from "../undo/index.ts";
 export type Guid = string;
 export interface Sources { mintEtag(): string; now(): string }
 export const STORES = Object.freeze({ assets: "assets", tables: "tables", blobs: "blobs", tableNotes: "table-notes" } as const);
@@ -84,11 +86,35 @@ export interface AssetWriter extends AssetReader {
   repoint(pass: WritePass, map: ReadonlyMap<Guid, Guid>, within?: Iterable<Guid>): number;
 }
 
+/** 一样东西在这一段里变了什么（第九刀）。可以多报，不许漏。 */
+export interface AssetChange {
+  /** 它那份 JSON 写过的地方，地址从这份 JSON 的根起（样子同 JsonTouched）。
+   *  整份放进来、整份拿掉、整份换 = 里面有一条 at 是空的、children 是 null。
+   *  头三个保留的键（_type、_etag、_timestamp）上的写不列在这里。没写过 = 空的。 */
+  readonly json: readonly JsonTouched[];
+  /** 它的表：种类 → 那张表变了什么（样子同 TableChanges）。这一段里加的、拿掉的表不在这里，在下面两栏。 */
+  readonly tables: ReadonlyMap<string, TableChanges>;
+  readonly tablesAdded: readonly string[];
+  readonly tablesRemoved: readonly string[];
+  /** 它的表的说明变没变。 */
+  readonly notes: boolean;
+  /** 它带的 blob：没动 = null；整个换了（放上、拿掉、换成另一个）= replaced 是 true、areas 是空的；
+   *  还是同一个、里面改了 = replaced 是 false、areas 是改了的那几块。 */
+  readonly blob: { readonly replaced: boolean; readonly areas: readonly string[] } | null;
+  /** 这一段里它有没有算改过的地方（只动了不算改过的地方 = false）。 */
+  readonly stamped: boolean;
+}
+/** 这一段里变了的东西（第九刀）。一样东西现在在不在，自己问 reader.has()。冻住的；assets 照 GUID 排，每样东西的 tables 照种类排。 */
+export interface AssetChanges {
+  readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";
+  readonly assets: ReadonlyMap<Guid, AssetChange>;
+}
+
 export interface RuleProblem { readonly rule: string; readonly guid: Guid | null; readonly detail: string }
 export interface Rule {
   readonly name: string;
-  /** reader = 现在的样子（一步开着时含这一步写的）。changes = 这一步开头到现在变了什么；null = 从头查全部。 */
-  check(reader: AssetReader, changes: Changes | null): readonly RuleProblem[];
+  /** reader = 现在的样子（一步开着时含这一步写的）。changes = 这一步开头到现在变了什么（why 是 "step"）；null = 从头查全部。 */
+  check(reader: AssetReader, changes: AssetChanges | null): readonly RuleProblem[];
 }
 /** 引用关系表的账坏了（收通知的它自己抛过；第八刀第 5 节）：不交可能错的数（落定照常）。cause = 它抛的第一个。rebuildRefs() 之后好。 */
 export class RefsBrokenError extends Error {
@@ -445,8 +471,10 @@ export class AssetWorkpiece {
   readonly #in: Inner;
   readonly #rules: readonly Rule[];
   #gate: ((what: string) => string | null) | null = null;
-  /** 落定之前的门分好的「改没改过」，补写戳的口认同一份清单接着用。 */
-  #sorted: { readonly ch: Changes; readonly t: { stamp: Guid[]; any: boolean } } | null = null;
+  /** 落定之前的门翻译好的那一份，补写戳的口认同一份清单接着用。 */
+  #sorted: { readonly ch: Changes; readonly t: AssetChanges } | null = null;
+  /** 发布的那一份翻译过的（几个订阅的人拿同一个对象；底盘每次发布交同一个 Changes）。 */
+  readonly #translated = new WeakMap<Changes, AssetChanges>();
 
   constructor(opts: AssetWorkpieceOptions) {
     if (!opts || typeof opts !== "object") throw new Error("AssetWorkpiece: opts is { sources, types, commands, quotaBytes?, devChecks? }");
@@ -482,12 +510,12 @@ export class AssetWorkpiece {
     this.#rules = Object.freeze(rules.slice());
     // 落定之前的门：不管有没有规矩都装。依次查 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；抛了这一步照旧开着。
     //   引用关系表的账坏着不挡落定（第八刀之后的小修第五处）。
-    //   「改没改过」在这里分一次，记在手上给补写戳的口接着用（它认交来的是不是同一份清单）
+    //   清单在这里翻译一次（「改没改过」在翻译里分好），规矩拿的就是它；记在手上给补写戳的口接着用（它认交来的是不是同一份清单）
     wp.commitGate = (ch) => {
-      const t = stampTargets(inner, ch);
-      const g = this.#gate, why = t.any && g ? g("seal") : null;
+      const t = translate(inner, ch);
+      const g = this.#gate, why = g && anyStamped(t) ? g("seal") : null;
       if (why !== null) throw new RefusedError("seal", why);
-      if (this.#rules.length) { const ps = this.#check(ch); if (ps.length) throw new RuleRefusedError(ps); }
+      if (this.#rules.length) { const ps = this.#check(t); if (ps.length) throw new RuleRefusedError(ps); }
       this.#sorted = { ch, t };
     };
     // 门：写之前先问门，让 = 走；不让 = 这一下不算改过才放行。撤销、重做之前同样先问；不让 = 那一条改过（或者没记）才拦
@@ -508,9 +536,12 @@ export class AssetWorkpiece {
     // 落定时：改过的、还在的换戳；交回这一步有没有任何东西改过（记在那一条历史上，撤销重做时门看它）
     wp.beforeSeal = (pass, ch) => {
       const kept = this.#sorted; this.#sorted = null;
-      const { stamp, any } = kept && kept.ch === ch ? kept.t : stampTargets(inner, ch);
-      if (!stamp.length) return any;
-      const gs = stamp;
+      const t = kept && kept.ch === ch ? kept.t : translate(inner, ch);
+      // 改过的、落定之后还在的换戳（照 GUID 排，assets 本来就是排好的）；any = 有没有任何东西改过（删掉一样东西也算）
+      const gs: Guid[] = [];
+      let any = false;
+      for (const [guid, a] of t.assets) if (a.stamped) { any = true; if (inner.assets.has(guid)) gs.push(guid); }
+      if (!gs.length) return any;
       const etag = src.mintEtag(), now = src.now();
       if (typeof etag !== "string" || !etag || typeof now !== "string" || !now) throw new Error("sources: mintEtag() and now() return non-empty strings");
       // 一共两条指令：戳一条、时刻一条，各自对着大字典带 sub（大刀第七刀第 1 节「换戳」）
@@ -568,7 +599,17 @@ export class AssetWorkpiece {
     if (g !== null && typeof g !== "function") throw new Error("gate is a function or null");
     this.#gate = g;
   }
-  onChanges(fn: (c: Changes) => void): () => void { return this.#wp.onChanges(fn); }
+  /** 订阅「变了什么」。每次发布叫一次，交按「东西」排好的那一份（每次发布只翻译一次，几个订阅的人拿到同一个对象）。
+   *  空的清单底盘不叫，这里也不叫；订阅的人抛了 = 照旧是底盘的 ListenerError（别人照样叫到）。交回退订的函数。 */
+  onChanges(fn: (c: AssetChanges) => void): () => void {
+    if (typeof fn !== "function") throw new Error("onChanges: fn is a function");
+    const inner = this.#in, memo = this.#translated;
+    return this.#wp.onChanges((c) => {
+      let t = memo.get(c);
+      if (!t) { t = translate(inner, c); memo.set(c, t); }
+      fn(t);
+    });
+  }
   /** 照现在的树把引用关系从头数一遍（第八刀第 5 节）。数成了 = 账好了、两处的错都清掉，交回原来坏着的那个错（两处都有 = JSON 组件记的那个）；
    *  本来没坏 = undefined。数到一半抛了 = 记成坏的（这一层记这一次抛的）、原样抛出去，直到下一次数成。一步开着也能叫。 */
   rebuildRefs(): unknown {
@@ -585,7 +626,7 @@ export class AssetWorkpiece {
   get busy(): boolean { return this.#wp.open !== null; }
   /** 从头查全部规矩（打开文件之后用）。 */
   problems(): readonly RuleProblem[] { return this.#check(null); }
-  #check(ch: Changes | null): readonly RuleProblem[] {
+  #check(ch: AssetChanges | null): readonly RuleProblem[] {
     const out: RuleProblem[] = [];
     for (const r of this.#rules) {
       const ps = r.check(this.reader, ch);
@@ -599,32 +640,55 @@ export class AssetWorkpiece {
   }
 }
 
-/** 这一步里改过的东西：stamp = 落定之后还在的（照 GUID 排，换戳）；any = 有没有任何东西改过（删掉一样东西也算）。只动了不算改过的地方 = 不算。 */
-function stampTargets(inner: Inner, ch: Changes): { stamp: Guid[]; any: boolean } {
-  const out = new Set<Guid>();
+/** 翻译里一样东西攒的那几栏。 */
+interface Acc { json: readonly JsonTouched[]; tables: [string, TableChanges][] | null; added: string[] | null; removed: string[] | null; notes: boolean; blob: AssetChange["blob"] }
+const NO_TOUCH: readonly JsonTouched[] = Object.freeze([]);
+const NO_KINDS: readonly string[] = Object.freeze([]);
+const NO_AREAS: readonly string[] = Object.freeze([]);
+const REPLACED = Object.freeze({ replaced: true, areas: NO_AREAS });
+const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** 写在头三个保留的键上（换戳那两条指令报出来的就是 at = [保留的键]、children = null）。 */
+const onReserved = (t: JsonTouched) => t.at.length > 0 && typeof t.at[0] === "string" && RESERVED.has(t.at[0]);
+
+/** 底盘的清单 → 按「一样东西」排好的清单（第九刀）。只随这一段里变了的东西和地方涨，不扫全部的东西。
+ *  「算不算改过」（stamped）只在这里分：只动了不算改过的地方 = false；拿掉了的东西没有类型 = 每一处都算。
+ *  表名拆不出 GUID 和种类 = 抛（这一层自己从来不造这种名字）。 */
+function translate(inner: Inner, ch: Changes): AssetChanges {
+  const by = new Map<Guid, Acc>();
+  const acc = (g: Guid): Acc => {
+    let a = by.get(g);
+    if (!a) { a = { json: NO_TOUCH, tables: null, added: null, removed: null, notes: false, blob: null }; by.set(g, a); }
+    return a;
+  };
+  const split = (n: string) => {
+    const t = parseTableName(n);
+    if (!t) throw new Error(`AssetWorkpiece: the table ${JSON.stringify(n)} is not named <GUID>/<kind>`);
+    return t;
+  };
   const a = ch.reports.get(STORES.assets) as JsonChanges | undefined;
-  if (a) for (const c of a.changed) if (!unstampedTouch(unstampedOf(inner, c.key), c.touched)) out.add(c.key);
+  if (a) for (const c of a.changed) { const x = acc(c.key); x.json = c.touched.some(onReserved) ? Object.freeze(c.touched.filter((t) => !onReserved(t))) : c.touched; }
   const g = ch.reports.get(STORES.tables) as ArraysChanges | undefined;
   if (g) {
-    const add = (n: string) => { const t = parseTableName(n); if (t) out.add(t.guid); };
-    for (const n of g.tablesAdded) add(n);
-    for (const n of g.tablesRemoved) add(n);
-    for (const [n, t] of g.tables) {
-      const tn = parseTableName(n);
-      if (!tn || out.has(tn.guid)) { add(n); continue; }
-      if (t.added.length || t.removed.length) { out.add(tn.guid); continue; }
-      const u = unstampedOf(inner, tn.guid);
-      const counts = (cols: readonly string[]) => cols.some((c) => !u || !u.columns.has(`${tn.kind}.${c}`));
-      if (counts(t.columns) || counts(t.columnsAdded) || counts(t.columnsRemoved)) out.add(tn.guid);
-    }
+    for (const n of g.tablesAdded) { const t = split(n); (acc(t.guid).added ??= []).push(t.kind); }
+    for (const n of g.tablesRemoved) { const t = split(n); (acc(t.guid).removed ??= []).push(t.kind); }
+    for (const [n, tc] of g.tables) { const t = split(n); (acc(t.guid).tables ??= []).push([t.kind, tc]); }
   }
   const b = ch.reports.get(STORES.blobs) as BlobsChanges | undefined;
-  if (b) for (const c of b.changed) {
-    if (c.before !== c.after) { out.add(c.key); continue; }
-    const as = c.inside?.areas, u = unstampedOf(inner, c.key);
-    if (!as || !as.length || as.some((x) => !u || !u.areas.has(x))) out.add(c.key);
-  }
+  if (b) for (const c of b.changed) acc(c.key).blob = c.before !== c.after ? REPLACED : Object.freeze({ replaced: false, areas: Object.freeze((c.inside?.areas ?? NO_AREAS).slice()) });
   const n = ch.reports.get(STORES.tableNotes) as JsonChanges | undefined;
-  if (n) for (const c of n.changed) out.add(c.key);
-  return { stamp: [...out].filter((k) => inner.assets.has(k)).sort(), any: out.size > 0 };
+  if (n) for (const c of n.changed) acc(c.key).notes = true;
+  const assets = new Map<Guid, AssetChange>();
+  for (const guid of [...by.keys()].sort(byStr)) {
+    const x = by.get(guid)!, u = unstampedOf(inner, guid);
+    const tables = new Map((x.tables ?? []).sort((p, q) => byStr(p[0], q[0])));
+    const tablesAdded = x.added ? Object.freeze(x.added.sort(byStr)) : NO_KINDS, tablesRemoved = x.removed ? Object.freeze(x.removed.sort(byStr)) : NO_KINDS;
+    const counts = (kind: string, cols: readonly string[]) => cols.some((c) => !u || !u.columns.has(`${kind}.${c}`));
+    let stamped = x.notes || tablesAdded.length > 0 || tablesRemoved.length > 0 || (x.json.length > 0 && !unstampedTouch(u, x.json));
+    if (!stamped) for (const [kind, t] of tables) if (t.added.length || t.removed.length || counts(kind, t.columns) || counts(kind, t.columnsAdded) || counts(kind, t.columnsRemoved)) { stamped = true; break; }
+    if (!stamped && x.blob) stamped = x.blob.replaced || !x.blob.areas.length || x.blob.areas.some((ar) => !u || !u.areas.has(ar));
+    assets.set(guid, Object.freeze({ json: x.json, tables, tablesAdded, tablesRemoved, notes: x.notes, blob: x.blob, stamped }));
+  }
+  return Object.freeze({ why: ch.why, assets });
 }
+/** 这一段里有没有任何东西改过。 */
+function anyStamped(t: AssetChanges): boolean { for (const a of t.assets.values()) if (a.stamped) return true; return false; }

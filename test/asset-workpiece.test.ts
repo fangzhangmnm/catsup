@@ -2,7 +2,7 @@
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts、lib/asset-workpiece/index.ts 和 kit；写明的例外一处：定点 7 用画（src/paint-blob/painting.ts，施工单第四刀第 6 节许的）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import { AssetWorkpiece, RuleRefusedError, STORES, parseTableName, tableName, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
+import { AssetWorkpiece, RuleRefusedError, STORES, parseTableName, tableName, type AssetChanges, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
 import { TYPES, Tagged, commands, fresh, gid, mentioned, recount, refsLook, seeded, tagOf } from "./asset-workpiece-kit.ts";
 import { OPTS, W as PW, H as PH, printOf } from "./undo-painting-kit.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
@@ -264,7 +264,7 @@ describe("第四刀定点 3：规矩", () => {
   const neg: Rule = {
     name: "tint≥0",
     check: (v, ch) => {
-      const keys = ch === null ? [...v.guids()] : ((ch.reports.get(STORES.assets) as U.JsonChanges | undefined)?.changed.map((c) => c.key) ?? []);
+      const keys = ch === null ? [...v.guids()] : [...ch.assets.keys()];
       return keys.flatMap((g) => { const d = v.doc(g); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: g, detail: `tint ${d.tint}` }] : []; });
     },
   };
@@ -367,16 +367,16 @@ describe("第四刀定点 7：直接写的手势", () => {
     const p = Painting.blank(PW, PH, OPTS), pk = p.kernel!, leaf = () => pk.layerTree!.view().activeId!;
     k.aw.load.asset(gid(5), { _type: "pic", _etag: "e0", _timestamp: "t0" }); k.aw.load.blob(gid(5), p);
     const before = JSON.stringify(printOf(p)), l0 = k.look();
-    const frames: U.Changes[] = []; k.aw.onChanges((c) => { frames.push(c); });
+    const frames: AssetChanges[] = []; k.aw.onChanges((c) => { frames.push(c); });
     const x = g.begin({ label: "笔", direct: true });
     w.put(x.pass, gid(3), [], ["tint"], [7]);
     const v = w.table(gid(1), "pt")!.touch(x.pass, "p", [0]); v.data[0] = 42;
     const t = p.begin(x.pass, "pixels");
     for (let i = 0; i < 3; i++) {
       pk.layerTiles.putRegion(leaf(), i, i, 1, 1, Uint8ClampedArray.of(9, 9, 9, 255));
-      const f = x.flush(); eq(frames.length, i + 1, `第 ${i + 1} 帧`);
-      const b = (f.reports.get(STORES.blobs) as U.BlobsChanges | undefined)?.changed.find((c) => c.key === gid(5));
-      assert(b?.inside?.areas.includes("picture") === true, `第 ${i + 1} 帧报告里有这张画（画面那一块）`);
+      x.flush(); eq(frames.length, i + 1, `第 ${i + 1} 帧`);
+      const b = frames[i].assets.get(gid(5))?.blob;
+      assert(b?.replaced === false && b.areas.includes("picture"), `第 ${i + 1} 帧报告里有这张画（还是同一个、画面那一块）`);
     }
     eq(stamps(r, [1, 3, 5]), "e0/t0 null/null e0/t0", "笔没抬不换戳");
     eq(x.commit(), "committed"); eq(t.open, false);
@@ -487,12 +487,12 @@ describe("第五刀：几何的说明（第五个组件）和 busy", () => {
     x = direct(k); w.remove(x.pass, gid(1)); x.commit(); eq(notesOf(r, 1), "null", "remove 一起拿掉");
     k.aw.history.undo(); assert(notesOf(r, 1).includes("index_of"), "撤销回来");
   });
-  it("「变了什么」照旧不翻译：说明的报告在 Changes.reports 的 geometry-notes 下；改说明 = 问门", () => {
+  it("「变了什么」按东西排（第九刀）：改说明 = 那样东西的 notes 是 true；改说明 = 问门", () => {
     const k = seeded(), w = k.aw.writer;
-    const seen: string[] = []; k.aw.onChanges((c) => { for (const n of c.reports.keys()) seen.push(n); });
+    const seen: string[] = []; k.aw.onChanges((c) => { for (const [g, a] of c.assets) if (a.notes) seen.push(g); });
     const asked: string[] = []; k.aw.gate = (what) => { asked.push(what); return null; };
     const x = direct(k); w.setTableNote(x.pass, gid(1), "a", "1"); x.commit();
-    assert(seen.includes(STORES.tableNotes) && STORES.tableNotes === "table-notes", seen.join(","));
+    eq(seen.join(","), gid(1), "只有改了说明的那一样");
     assert(asked.length > 0, "问了门");
     k.aw.gate = () => "锁着"; const y = direct(k); throwsLike(() => w.setTableNote(y.pass, gid(1), "b", "2"), /锁着/, "锁着拒"); y.cancel();
   });

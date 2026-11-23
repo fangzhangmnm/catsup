@@ -12,7 +12,6 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import type { AssetReader, AssetWriter, Rule } from "../lib/asset-workpiece/index.ts";
-import { STORES } from "../lib/asset-workpiece/index.ts";
 import { Tagged, UNSTAMPED, gid, recount, refsLook, seeded, unstampedCol } from "./asset-workpiece-kit.ts";
 
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -20,7 +19,7 @@ function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b7
 const NEG: Rule = {
   name: "tint≥0",
   check: (v, ch) => {
-    const keys = ch === null ? [...v.guids()] : ((ch.reports.get(STORES.assets) as U.JsonChanges | undefined)?.changed.map((c) => c.key) ?? []);
+    const keys = ch === null ? [...v.guids()] : [...ch.assets.keys()];
     return keys.flatMap((g) => { const d = v.doc(g); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: g, detail: "negative" }] : []; });
   },
 };
