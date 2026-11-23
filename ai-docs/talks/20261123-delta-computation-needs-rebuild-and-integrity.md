@@ -172,6 +172,37 @@ PostgreSQL 的增量物化视图（pg_ivm）：一条语句改完表，引擎把
 - [NVIDIA Learn OpenUSD: Introduction to Point Instancing](https://docs.nvidia.com/learn-openusd/latest/asset-modularity-instancing/authoring-point-instancing/point-instancing-intro.html)、[OpenUSD: UsdGeomPointInstancer](https://openusd.org/dev/api/class_usd_geom_point_instancer.html)
 - [Unreal Engine: Instanced Static Mesh Component](https://dev.epicgames.com/documentation/unreal-engine/instanced-static-mesh-component-in-unreal-engine)
 
+## 造一张真的 dict：放哪、别家怎么放、有没有现成的库（user 11-23 14:4x，总账 1.548）
+
+**user**：「你是不是一直在逃避造dict？有了 dict 就没那么多问题了。」问 dict 放在每个物件上、每个物件的每一层、还是总的一张；要不要数据结构的辅助库；有没有成熟的工业方案和库。
+
+**现状（统筹读代码）**：没有一张真正的 dict，有三张临时的——底层容器的（清单进出一项就整张扔掉重编）、命令每次自己编的、算差再编的。
+
+**别家怎么放**
+
+| 谁 | 孩子怎么存 | 先后怎么存 | 对照表归谁 |
+|---|---|---|---|
+| USD 的数据层 | 一张按路径为键的表（路径 = 父亲的路径 + 孩子的名字） | 每个父亲一个有序的孩子名字清单（`primChildren`） | 数据层 |
+| Figma | 每个对象按身份存；父亲写在孩子身上 | 每个孩子带一个表示次序的分数 | 存储那一层 |
+| Redux Toolkit（entity adapter） | `entities`：身份 → 那一项 | `ids`：身份的数组 | 库 |
+| MobX-State-Tree | 活的树 | 数组 | 库：全树一张身份的对照表 |
+| TinyBase | 表、行按身份 | — | 库：索引、关系都是它维护 |
+| Blender | 每种数据一条链表 | 链表的先后 | 后来才补了名字对照表：复制一万个方块 8.7 秒 → 1.9 秒 |
+
+共同点：孩子按身份存取；对照表归存储那一层，跟着数据一起维护，上面不自己编。
+
+**统筹的看法（归 user 定）**：每一层一张，归底层容器；真相还是数组（user 1.306 定过先后用数组存）；对照表记「身份 → 那一项」，容器在插、删、整张换时跟着改，不扔；读的面加「找一项」。
+
+**来源**
+
+- [OpenUSD: SdfAbstractData](https://openusd.org/dev/api/class_sdf_abstract_data.html)、[data.h](https://openusd.org/dev/api/data_8h_source.html)
+- [How Figma's multiplayer technology works](https://madebyevan.com/figma/how-figmas-multiplayer-technology-works/)、[Realtime editing of ordered sequences](https://www.figma.com/blog/realtime-editing-of-ordered-sequences/)
+- [Redux: Normalizing State Shape](https://redux.js.org/usage/structuring-reducers/normalizing-state-shape)、[Redux Toolkit: createEntityAdapter](https://redux-toolkit.js.org/api/createEntityAdapter)
+- [MobX-State-Tree: Identifiers and references](https://mobx-state-tree.js.org/concepts/references)
+- [Yjs](https://github.com/yjs/yjs)
+- [TinyBase](https://tinybase.org/)
+- [Blender: Speedup ID unique name assignment（7f8d05131a）](https://developer.blender.org/rB7f8d05131a)
+
 ## 状态
 
 - user：观察，认了要硬着头皮做；同一个中午又说「直接做v3.0差量计算没关系的」。没有立规矩。
