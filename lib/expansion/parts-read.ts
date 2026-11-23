@@ -55,10 +55,17 @@ export function partChanges(c: { readonly assets: ReadonlyMap<Guid, { readonly j
       if (P[2] === "guid") return all();
       if (P[2] === "of" || (P[2] === "override" && P.length === 3)) { placing.add(g); return one(s.is); }
     };
+    // 大刀第十五刀第 4 节第 4 条：一条 touched 整批判一次。path 只看前三步和路的长短：id 落在第三步以后 = 整批一样，判一次；
+    // 第一步不是 parts = 整批不算；id 落在前三步 = 用同一个缓冲逐个改那一格（不为每个 id 造路）。
     for (const t of a.json) {
       if (t.children === null) { path(t.at); continue; }
-      const ch = t.children;
-      for (const id of ch.ids) path([...t.at, ch.by === null ? String(id) : { by: ch.by, is: id }, ...ch.sub]);
+      const ch = t.children, k = t.at.length;
+      if (!ch.ids.length || (k >= 1 && t.at[0] !== "parts")) continue;
+      const P: PStep[] = [...t.at, "", ...ch.sub];
+      if (k >= 3) { P[k] = ch.by === null ? String(ch.ids[0]) : { by: ch.by, is: ch.ids[0] }; path(P); continue; }
+      const slot: { by: string; is: string | number } | null = ch.by === null ? null : { by: ch.by, is: "" };
+      if (slot) P[k] = slot;
+      for (const id of ch.ids) { if (slot) slot.is = id; else P[k] = String(id); path(P); }
     }
   }
   return Object.freeze({ roster, placing, items });

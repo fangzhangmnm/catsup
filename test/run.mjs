@@ -321,6 +321,7 @@ import "./undo-json-diff.test.ts";   // 大刀第十四刀：底层的「从什�
 import "./dep-ref-changes.test.ts";   // 大刀第十四刀 → 第十五刀：管引用的模块翻的引用的差（refChanges）对笨办法（2026-11-23 Opus）
 import "./dep-refs-live.test.ts";   // 大刀第十五刀：依赖图接工件任何时候等于从头数的 + repoint（从 asset-workpiece 搬来，2026-11-23 Opus）
 import "./dep-refs-guard.test.ts";   // 大刀第十五刀第 3 节：工件不认识引用、旧的口不回来、isRef 只在一处（2026-11-23 Opus）
+import "./part-changes-batch.test.ts";   // 大刀第十五刀第 4 节第 4 条：partChanges 整批判一次，规矩照样看得见每一项（2026-11-23 Opus）
 import "./asset-json-diff.test.ts";   // 大刀第十五刀：工件清单上的数据的差（jsonDiff）对深抄（2026-11-23 Opus）
 import "./undo-json-plain.test.ts";   // 大刀第十五刀 4½：数值的写用覆盖（plain），diff 不报（2026-11-23 Opus）
 import "./part-commands.test.ts";   // 大刀第十刀：部件的两条规矩、七条部件命令（2026-11-23 Opus）
