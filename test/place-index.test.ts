@@ -90,7 +90,7 @@ function walkDirect(seed: number, steps: number): Record<string, number> {
   const item = (of: Guid): Doc => ({ guid: P(++pn), of: { ref: of }, ...(R0() < 0.4 ? { override: { transform: { position: [1, 0, 0] } } } : {}) });
   for (let i = 1; i <= 6; i++) A.load.asset(gid(i), { _type: "plain", _etag: null, _timestamp: null, parts: [item(gid(1 + Math.floor(R0() * 7))), item(gid(1 + Math.floor(R0() * 7)))] } as never);
   GS.attach(A);
-  const ix = GS.parts.settled;
+  const ix = GS.parts;
   let pubs = 0, last = "";
   let snap = bruteCounts(r);
   GS.parts.onSettled((c, got) => {
@@ -186,7 +186,7 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
     A.load.asset(gid(i), { _type: "plain", _etag: null, _timestamp: null, ...(ps.length || R0() < 0.5 ? { parts: ps } : {}), ...(R0() < 0.4 ? { link: { ref: gid(1 + Math.floor(R0() * 8)) } } : {}) } as never);
   }
   GS.attach(A);
-  const ix = GS.parts.settled;
+  const ix = GS.parts;
   let snap = bruteCounts(r);
   GS.parts.onSettled((c, got) => {
     pubs++; count(`发布:${c?.why}`);
@@ -271,7 +271,7 @@ describe("第十刀测试第 4 条（前一半）：谁摆着谁只靠清单补�
     L(5, { parts: [it(7, 0xff)] });
     L(6, { parts: [it(8, 6)] });                       // 摆自己
     GS.attach(k.aw);
-    const ix = GS.parts.settled;
+    const ix = GS.parts;
     eq(J(ix.places(gid(1))), J([gid(2), gid(3), gid(0xff)]), "去重、照 GUID 排、不在的也列");
     eq(J(ix.places(gid(4))), "[]", "认不出 = 空的");
     eq(J(ix.places(gid(0xff))), "[]", "不在 = 空的");

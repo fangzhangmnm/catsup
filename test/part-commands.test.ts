@@ -1,7 +1,7 @@
 // test/part-commands.test.ts —— 大刀第十刀测试第 5、6 条：部件的两条规矩、七条部件命令。施工单 ai-docs/20261121-big-knife-workorder.md「第十刀」第 3、4、5 节。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 3 段）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：规矩拿部件图；接线照 ref-walk-kit.ts 的先后（两张表 → 工件 → 装 → attach）。
-//   原来问「用的人那份 PlaceIndex」的断言改问 parts.settled；「和从头算一样」改成对 PartGraph.scan。断言本身没改。
+//   原来问「用的人那份 PlaceIndex」的断言改问 parts；「和从头算一样」改成对 PartGraph.scan。断言本身没改。
 // 只经 lib/expansion/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts（夹具 asset-workpiece-kit.ts）。样本全是这里手写的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
@@ -23,7 +23,7 @@ function kit() {
   registerPartCommands(k.aw.gestures.table);
   const L = (n: number, d: Doc) => k.aw.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
   const ready = () => gs.attach(k.aw);
-  return { ...k, get ix() { return gs.parts.settled; }, L, ready };
+  return { ...k, get ix() { return gs.parts; }, L, ready };
 }
 /** 命令那一组用的样本：
  *  1 摆 2、3、2（P2 盖了 transform 和 display）；2 摆 3、带两个引用（3 在这一组里、4 在外面）；3 引用 2；4 没有 parts 这个键；
@@ -106,11 +106,11 @@ describe("第十刀测试第 5 条：部件的两条规矩", () => {
       sameAsRebuild(k, "合法的一步之后");
     }
   });
-  it("一步开着时调 problems()：照现在的样子报，不改用的人那份 index（统筹 11-23 改的定义）", () => {
+  it("一步开着时调 problems()：照现在的样子报；用的人问部件图也是这一刻（第十六刀：图只有这一刻）", () => {
     const k = sample(), g = k.aw.gestures.begin({ label: "开着" });
     g.run({ name: "part.add", args: { owner: gid(3), part: { guid: P(46), of: gid(1) } } });   // 1 → 2 → 3 → 1
     eq(J(k.aw.problems().filter((p) => p.rule === NO_PLACE_LOOP).map((p) => (p.guid ?? "").slice(-2))), J(["01", "02", "03"]), "照开着的样子报");
-    eq(J(k.ix.places(gid(3))), "[]", "用的人那份还是发布出去的样子");
+    eq(J(k.ix.places(gid(3))), J([gid(1)]), "第十六刀起部件图只有这一刻：用的人问到的也是开着的样子（问不改表的答案，只把账上的补进来）");
     g.cancel();
     sameAsRebuild(k, "取消之后");
   });
@@ -269,5 +269,38 @@ describe("第十刀测试第 6 条：七条部件命令", () => {
     eq(J(k.look(true)), before, "什么都没改");
     k.aw.gestures.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(2)], name: "transform", values: [{ position: [9, 9, 9] }] } });
     eq(J(findPart(k, 1, 2)), J(item(2, 3, { transform: { position: [9, 9, 9] }, display: { hidden: true } })), "盖着别的格的：只换这一格，别的格和先后都留着");
+  });
+});
+
+// ---- 大刀第十六刀测试第 5 条（created 2026-11-23 by Claude Opus 5.5，Catsup小弟，第十六刀第 3 段）----
+// 「命令里不过整张清单」怎么看出来（只经公开的面）：① 远处放一项认不出的部件（身份照样认得出、of 认不出）——旧做法每次把整张验一遍，
+// 挪别的那一项也会被它拒；现在只看拿到的那几项，照样成。② 撤销库编身份表的计数（U.jsonIdentityBuilds）在命令前后不变 = 没有按整张重编。
+describe("大刀第十六刀测试第 5 条：十万个部件的主人上挪一个，命令不过整张清单", () => {
+  it("十万项里换先后、挪去别处、改 of、删一项：远处那一项认不出也照样成；身份表一次没重编；挪的那一项自己认不出 = 拒", () => {
+    const N = 100_000, k = kit();
+    const list: Doc[] = [];
+    for (let i = 0; i < N; i++) list.push(i === N - 7 ? { guid: P(i), of: 5 } : item(i, 2));
+    k.L(1, { parts: list }); k.L(2, {}); k.L(3, { parts: [item(N + 1, 2)] });
+    k.ready();
+    const g = k.aw.gestures;
+    const run = (c: U.Call) => { const x = g.begin({ label: c.name }); x.run(c); x.commit(); };
+    run({ name: "part.setOf", args: { owner: gid(1), parts: [P(10)], of: gid(3) } });   // 第一次按身份写：身份表编一次
+    run({ name: "part.setOf", args: { owner: gid(3), parts: [P(N + 1)], of: gid(2) } }); // 3 那张小清单也先用一次（新清单第一次用到编一次，照旧）
+    const b0 = U.jsonIdentityBuilds();
+    run({ name: "part.move", args: { owner: gid(1), part: P(50_000), to: gid(1), before: P(3) } });
+    run({ name: "part.move", args: { owner: gid(1), part: P(60_000), to: gid(3) } });
+    run({ name: "part.setOf", args: { owner: gid(1), parts: [P(70_000)], of: gid(3) } });
+    run({ name: "part.remove", args: { owner: gid(1), parts: [P(80_000)] } });
+    eq(U.jsonIdentityBuilds() - b0, 0, "四条命令：身份表一次没重编");
+    const ids = partIds(k, 1);
+    eq(J([ids.length, ids.indexOf(P(50_000)) < ids.indexOf(P(3)), ids.includes(P(60_000)), ids.includes(P(80_000))]), J([N - 2, true, false, false]), "先后、挪走、删掉都对");
+    eq(J(partIds(k, 3)), J([P(N + 1), P(60_000)]), "挪到 3 了");
+    eq(k.ix.placeCount(gid(1), gid(3)), 0, "部件图：1 有一项认不出 = 整张不摆（照规矩）");
+    eq(k.ix.placeCount(gid(3), gid(2)), 2, "部件图：3 摆 2 两次（原来的一项 + 挪过去的 P60000）");
+    sameAsRebuild(k, "四条命令之后");
+    let why = "";
+    try { run({ name: "part.move", args: { owner: gid(1), part: P(N - 7), to: gid(3) } }); } catch (e) { why = String((e as Error).message); }
+    assert(/can't be read/.test(why), `挪的那一项自己认不出 = 拒：${why}`);
+    eq(partIds(k, 3).length, 2, "拒了什么都没写");
   });
 });

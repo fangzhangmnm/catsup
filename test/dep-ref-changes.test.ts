@@ -112,8 +112,8 @@ describe("第十五刀 4½：引用被原地改 = \"recount\"；整个换掉照�
     } });
     const A = w.k.aw, W = A.writer, r = A.reader, at = ["parts", { by: "guid", is: I }, "of"] as const;
     const both = (what: string) => {
-      compareDep(w.dep, r, [], `${what} dep`); compareParts(w.parts.now(), r, [], `${what} parts.now`);
-      if (!A.gestures.open) compareParts(w.parts.settled, r, [], `${what} parts.settled`);
+      compareDep(w.dep, r, [], `${what} dep`); compareParts(w.parts, r, [], `${what} parts.now`);
+      if (!A.gestures.open) compareParts(w.parts, r, [], `${what} parts`);
     };
     both("开头");
     const steps: [string, (p: never) => void][] = [

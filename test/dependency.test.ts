@@ -544,7 +544,8 @@ const depFiles = () => nonTest(DEP);
 describe("第十二刀测试第 6 条 / 第十三刀（改）测试第 12 条：引用这一组服务的守卫", () => {
   it("lib/dependency 出自己文件夹只许 import type asset 那一层、撤销库的出口，和公共零件 lib/derived 的出口；不许 import 走法（带对照）", () => {
     const fsList = depFiles();
-    for (const x of ["index.ts", "derived.ts", "graph.ts", "commands.ts"]) assert(fsList.includes(`${DEP}/${x}`), `${x} 在`);
+    for (const x of ["index.ts", "graph.ts", "commands.ts"]) assert(fsList.includes(`${DEP}/${x}`), `${x} 在`);
+    assert(!fsList.includes(`${DEP}/derived.ts`), "看护搬去 lib/derived 了（第十六刀）");
     assert(!fsList.includes(`${DEP}/diff.ts`), "比对的人退役了（第十四刀）");
     for (const f of fsList) eq(J(depOutBad(f, fs.readFileSync(f, "utf8"))), "[]", f);
     const F = `${DEP}/index.ts`;

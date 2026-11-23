@@ -55,5 +55,5 @@ function usedByKind(dep: DepReads, parts: PartReads, guid: Guid): readonly Use[]
 export function usesAt(dep: DependencyGraph, parts: PartGraph): UseReads {
   if (!dep || typeof dep !== "object" || typeof dep.userCount !== "function" || typeof dep.rebuild !== "function" || dep instanceof PartGraph) throw new Error("usesAt: dep is the DependencyGraph");
   if (!(parts instanceof PartGraph)) throw new Error("usesAt: parts is the PartGraph");
-  return Object.freeze({ uses: (g: Guid) => usesByKind(dep, parts.now(), g), usedBy: (g: Guid) => usedByKind(dep, parts.now(), g) });
+  return Object.freeze({ uses: (g: Guid) => usesByKind(dep, parts, g), usedBy: (g: Guid) => usedByKind(dep, parts, g) });
 }

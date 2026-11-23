@@ -2,12 +2,12 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀第三段）；大刀第十一刀第 2 节（2026-11-23，Claude Opus 5.5，Catsup小弟）搬到新的线上：
 //   只经 asset 那一层的读的面和订阅的口、走法的出口、引擎的接口、这个文件夹的显示几何。施工单 ai-docs/20261121-big-knife-workorder.md「第十一刀」。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：构造多收一张部件图，听它的 onSettled，不再直接听工件、不再自己留索引；
-//   往上问、往下走用 parts.settled。收到两个 null（比对的人 attach / rebuild 过）= 加一号、对以前的号答「说不清」；公开的 reset() 拿掉。
+//   往上问、往下走用 parts。收到两个 null（比对的人 attach / rebuild 过）= 加一号、对以前的号答「说不清」；公开的 reset() 拿掉。
 // 它认识：走法交出来的物体、一份形状（definition_type 是 mesh 的 asset）、它的表、引擎的接口。它只读、只听：不写、不开步、不碰撤销。
 // 号：从 1 起。每收到一次发布，照第 2 节那张表算出「几何要重拿的」「位置表要重拿的」两组；两组都空 = 不加号，不然加一号、记下这两组。
 //   层的眼睛变了加一号（全部位置表）；部件图交来两个 null 加一号（说不清）。一步开着、还没发布的那一段号不变：谁开着一步谁在帧末发布，引擎只在发布之后来拉。
 // 留着的只有两样：现在是第几号；最近若干号各要重拿哪些（按字节预算留，超了最老的丢，问到丢了的 = 说不清）。
-//   「谁摆着谁」问部件图做完的那一份（parts.settled），自己不留。不留每个物体的任何东西、顶点、矩阵、读出来的 JSON。
+//   「谁摆着谁」问部件图（parts；第十六刀起它只有这一刻、问到才补账），自己不留。不留每个物体的任何东西、顶点、矩阵、读出来的 JSON。
 // 部件图的比对的人坏着：它不往下叫（这一段的发布显示听不到），往上问、往下走会抛，原样抛出去；rebuild() 之后收到两个 null = 说不清。
 // 代价（指导意见）：收到一次发布 = 随清单的长度 + 要答的那几样下面走得到的东西数（一批部件先收成不重复的一组，「下面」只走一趟）；
 //   placements / pathOf = 只走通到它的那几枝；pools = 全部走一遍；geometry = 现算那一份。
@@ -151,14 +151,14 @@ export class AssetSceneSource implements SceneSource {
   /** 从「谁摆着谁」往上问：哪些 asset 摆着（一层一层）pool。跟着通到它的路走，不看整个场景。 */
   #above(pool: Guid): Set<Guid> {
     const out = new Set<Guid>(), todo = [pool];
-    const v = this.#parts.settled;
+    const v = this.#parts;
     while (todo.length) for (const g of v.placedBy(todo.pop()!)) if (!out.has(g)) { out.add(g); todo.push(g); }
     return out;
   }
   /** self 里的每一样自己（是网格体才算），加上 from 里每一样下面（顺着「谁摆着谁」一层一层往下）走得到的网格体，收进 into。一趟走完，共用一份走过的。 */
   #meshBelow(from: Iterable<Guid>, into: Set<Guid>, self: Iterable<Guid> = from): void {
     for (const x of self) if (this.#isMesh(x)) into.add(x);
-    const v = this.#parts.settled, seen = new Set<Guid>(), todo: Guid[] = [];
+    const v = this.#parts, seen = new Set<Guid>(), todo: Guid[] = [];
     for (const x of from) for (const y of v.places(x)) if (!seen.has(y)) { seen.add(y); todo.push(y); }
     while (todo.length) {
       const g = todo.pop()!;

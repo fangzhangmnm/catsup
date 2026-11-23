@@ -52,16 +52,16 @@ describe("大刀第十五刀第 4 节第 4 条：partChanges 整批判一次，�
   it("部件图：一批把第二、三项的 of 写成认不出 / 再写回认得出，落定后 = 从头数（只判第一项就会漏掉后面几项的记号）", () => {
     const { k, parts } = wired({ load });
     const W = k.aw.writer, g = k.aw.gestures, r = k.aw.reader;
-    compareParts(parts.settled, r, [], "开始");
+    compareParts(parts, r, [], "开始");
     const x = g.begin({ label: "认不出", direct: true });
     W.put(x.pass, A, ["parts"], [P(1), P(2), P(3)], [{ ref: Y }, { ref: 5 }, { ref: X, also: 1 }], { by: "guid", sub: ["of"] });
     x.commit();
-    compareParts(parts.settled, r, [], "第二、三项认不出");
-    eq(parts.settled.placeCount(A, X), 0, "A 不再摆 X（第三项认不出、第一项换成了 Y）");
+    compareParts(parts, r, [], "第二、三项认不出");
+    eq(parts.placeCount(A, X), 0, "A 不再摆 X（第三项认不出、第一项换成了 Y）");
     const x2 = g.begin({ label: "认得出", direct: true });
     W.put(x2.pass, A, ["parts"], [P(1), P(2), P(3)], [{ ref: X }, { ref: X }, { ref: B }], { by: "guid", sub: ["of"] });
     x2.commit();
-    compareParts(parts.settled, r, [], "写回认得出");
-    eq(parts.settled.placeCount(A, X), 2, "A 摆两次 X");
+    compareParts(parts, r, [], "写回认得出");
+    eq(parts.placeCount(A, X), 2, "A 摆两次 X");
   });
 });

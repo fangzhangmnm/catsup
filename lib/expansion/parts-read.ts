@@ -36,13 +36,19 @@ export interface PartChanges {
 }
 type Touch = { readonly at: readonly PStep[]; readonly children: { readonly by: string | null; readonly ids: readonly (string | number)[]; readonly sub: readonly PStep[] } | null };
 /** 一份清单里，部件这件事上哪些主人变了。只看每样东西 json 那一栏里落在 parts 上的写的位置，不读任何值。
- *  roster = 部件的名单可能变了：整样东西或者 parts 本身被写；有项被整个写（进、出、换）；某一项的 guid 被写。
+ *  roster = 部件的名单可能重了号：整样东西或者 parts 本身被写；某一项的 guid 被写（大刀第十六刀第 5.3 节收窄：插、删、换一项不算，容器当场就拒了重的）。
  *  placing = 摆着谁、认不认得出可能变了：roster 里的，加上某一项的 of（它本身或者里面）、某一项的 override 这个键本身。
  *  items = 要重查的项：主人 → 那几项的 guid；"all" = 整张（整样东西、parts 本身、认不出是哪一项、不是按 guid 写到的项；某一项的 guid 被写也算整张）。
  *  别的位置（override 里面更深的、项里别的键）= 不算。可以多报，不许漏。代价：随这份清单里写的位置的条数。 */
 export function partChanges(c: { readonly assets: ReadonlyMap<Guid, { readonly json: readonly Touch[] }> }): PartChanges {
+  return scan(jsonOf(c.assets));
+}
+/** 同 partChanges，吃一本账交出来的（东西 → 写过的地方；大刀第十六刀第 5.1 节，部件图补账用）。 */
+export function partChangesIn(t: ReadonlyMap<Guid, readonly Touch[]>): PartChanges { return scan(t); }
+function* jsonOf(m: ReadonlyMap<Guid, { readonly json: readonly Touch[] }>): Generator<readonly [Guid, readonly Touch[]]> { for (const [g, a] of m) yield [g, a.json]; }
+function scan(entries: Iterable<readonly [Guid, readonly Touch[]]>): PartChanges {
   const roster = new Set<Guid>(), placing = new Set<Guid>(), items = new Map<Guid, Set<Guid> | "all">();
-  for (const [g, a] of c.assets) {
+  for (const [g, json] of entries) {
     const all = () => { roster.add(g); placing.add(g); items.set(g, "all"); };
     const one = (id: Guid) => { const s = items.get(g); if (s === "all") return; if (s) s.add(id); else items.set(g, new Set([id])); };
     const path = (P: readonly PStep[]) => {
@@ -51,13 +57,13 @@ export function partChanges(c: { readonly assets: ReadonlyMap<Guid, { readonly j
       if (P.length === 1) return all();
       const s = P[1];
       if (typeof s !== "object" || s === null || s.by !== "guid" || typeof s.is !== "string") return all();
-      if (P.length === 2) { roster.add(g); placing.add(g); return one(s.is); }
+      if (P.length === 2) { placing.add(g); return one(s.is); }
       if (P[2] === "guid") return all();
       if (P[2] === "of" || (P[2] === "override" && P.length === 3)) { placing.add(g); return one(s.is); }
     };
     // 大刀第十五刀第 4 节第 4 条：一条 touched 整批判一次。path 只看前三步和路的长短：id 落在第三步以后 = 整批一样，判一次；
     // 第一步不是 parts = 整批不算；id 落在前三步 = 用同一个缓冲逐个改那一格（不为每个 id 造路）。
-    for (const t of a.json) {
+    for (const t of json) {
       if (t.children === null) { path(t.at); continue; }
       const ch = t.children, k = t.at.length;
       if (!ch.ids.length || (k >= 1 && t.at[0] !== "parts")) continue;
