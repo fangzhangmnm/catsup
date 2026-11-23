@@ -111,19 +111,22 @@ describe("第七刀第 2 节：JSON 的 onWrite（当场的订阅，逐下叫；
     eq(log.join(" "), 'k{k:{"z":0}→{"b":{"c":2}}} k{·c:2→1}', "两下，各是那一刻的样子");
     eq(J(j.get("k")), '{"b":{"c":1}}', "最后撤干净了");
   });
-  it("它里面写这个 JsonStore = 抛；它抛 = 这一下做完了、这条指令照样做完叫完、最后抛第一个；不是函数 = 构造时抛", () => {
+  it("它里面写这个 JsonStore = 抛（算它抛的）；它抛 = 接住、这条指令照样做完叫完、第一个记在 fault 上（第八刀第 5 节）；不是函数 = 构造时抛", () => {
     const wp = new U.Workpiece();
     let pass: U.WritePass | null = null;
     const j: U.JsonStore = new U.JsonStore(wp, "j", { onWrite: (k) => { if (k === "a" && pass) j.put(pass, [], ["z"], [1]); } });
     const s = wp.begin(); pass = s.pass;
-    throwsLike(() => j.put(s.pass, [], ["a"], [1]), /inside onWrite/, "onWrite 里写");
+    j.put(s.pass, [], ["a"], [1]);   // 第八刀第 5 节：收的人抛的不往外抛，记在 fault 上
+    assert(j.fault !== null && /inside onWrite/.test(String(j.fault.error)), `onWrite 里写 = 它抛的记在 fault 上：${String(j.fault?.error)}`);
     eq(j.get("z"), undefined, "里面那一下没写进去"); eq(j.get("a"), 1, "外面那一下做完了");
+    j.clearFault(); eq(j.fault, null, "clearFault 之后是 null");
     pass = null; s.cancel();
     const heard: string[] = [];
     let boom = true;
     const wp2 = new U.Workpiece(), k = new U.JsonStore(wp2, "k", { onWrite: (n) => { heard.push(n); if (boom && n === "x") throw new Error("boom-x"); if (boom && n === "y") throw new Error("boom-y"); } });
     const s2 = wp2.begin();
-    throwsLike(() => k.put(s2.pass, [], ["x", "y", "w"], [1, 2, 3]), /boom-x/, "抛第一个");
+    k.put(s2.pass, [], ["x", "y", "w"], [1, 2, 3]);
+    assert(k.fault !== null && /boom-x/.test(String(k.fault.error)), "记下的是第一个");
     eq(heard.join(","), "x,y,w", "别的名字照样叫完"); eq(k.get("w"), 3);
     boom = false; s2.cancel();
     throwsLike(() => new U.JsonStore(new U.Workpiece(), "k", { onWrite: 3 as never }), /onWrite is a function/, "不是函数");

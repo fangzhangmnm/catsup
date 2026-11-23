@@ -1,5 +1,5 @@
 // lib/asset-workpiece/refs.ts —— JSON 里的引用：认、数、改指（大刀第四刀第 5 节「依赖图」「repoint」）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；第七刀第 3 节接当场的订阅（edited 2026-11-22 by Claude Opus 5.5）。不 import 任何东西。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；第七刀第 3 节接当场的订阅（edited 2026-11-22 by Claude Opus 5.5）；第八刀第 5 节 clear / recount（edited 2026-11-23 by Claude Opus 5.5）。不 import 任何东西。
 // 引用 = 恰好只有一个键 ref、值是字符串的对象（{ "ref": "<GUID>" }），任何深度；头三个保留的键不算。
 // 依赖图靠 JsonStore 的 onWrite 维护：每一下写（当场叫，树正好是这一下刚做完的样子），旧值里的引用减、新值里的引用加，
 //   所以一下写只随写进、换下来的那一块涨。
@@ -45,8 +45,9 @@ export class RefGraph {
   write(key: string, node: unknown, slot: string | number, before: unknown, after: unknown): void {
     this.#k = key;
     if (node === null) {
-      this.#countDoc(after, +1); this.#countDoc(before, -1);
+      // 先记「最上面那个是谁」再数：数的路上抛了，这一份也不过期（第八刀第 5 节：重数只重数次数，不重认它）
       if (isObj(after)) this.#top.set(key, after); else this.#top.delete(key);
+      this.#countDoc(after, +1); this.#countDoc(before, -1);
       return;
     }
     const plain = Array.isArray(node) || (slot !== "ref" && !own(node as object, "ref"));
@@ -88,6 +89,11 @@ export class RefGraph {
     bump(inner, b, n);
     if (!inner.size) m.delete(a);
   }
+  /** 次数全部清空（从头重数之前；第八刀第 5 节）。「最上面那个是谁」不清：它只由每一下写记（交来的是真的对象），
+   *  重数时手上拿的可能是只读的壳（devChecks），不能拿来认。 */
+  clear(): void { this.#from.clear(); this.#to.clear(); this.#k = ""; }
+  /** 重数：key 这样东西的整份按现在的样子加进去（只读，不记「最上面那个是谁」）。 */
+  recount(key: string, doc: unknown): void { this.#k = key; this.#countDoc(doc, +1); }
   from(guid: string): readonly RefCount[] { return listOf(this.#from.get(guid)); }
   to(guid: string): readonly RefCount[] { return listOf(this.#to.get(guid)); }
   /** 指着这几样里任何一样的东西（不扫全部）。 */

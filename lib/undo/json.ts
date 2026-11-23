@@ -1,5 +1,5 @@
 // lib/undo/json.ts —— JSON 组件：按名字一份 JSON 值，原地改（大刀第一刀第 3 节「JSON」；第六刀「放、插、删和带身份的地址」；大刀第七刀第 2 节「原地改」）。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）；第六刀长出放 / 插 / 删、find、touched；第七刀改成原地改、当场的订阅（edited 2026-11-22 by Claude Opus 5.5）。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）；第六刀长出放 / 插 / 删、find、touched；第七刀改成原地改、当场的订阅（edited 2026-11-22 by Claude Opus 5.5）；第八刀第 5 节订阅的人抛了不往外抛、记在 fault 上（edited 2026-11-23 by Claude Opus 5.5）。
 // 这个组件是一本大字典（名字 → 一份 JSON 值）。它不知道名字是什么、值里的字段是什么意思。
 //
 // 读的规矩：
@@ -29,7 +29,9 @@
 // onWrite（第七刀第 2 节「当场的订阅」）：五种原始的写（大字典里换一个名字、字典里换一个键、清单里换一项、插几项、删几项）
 //   每做完一下当场叫一次——正着写、回到记号、撤销、重做、load、落定时把没变的名字倒回去，没有例外。叫的那一刻树正好是这一下刚做完的样子，
 //   只有一处例外：倒着放的时候，叫的那一刻有哪些键、值是什么是准的，字典里键的先后要到这一次倒着放做完才排回去，听的人不许靠它（第 5½ 节后半）。
-//   原始值换成 === 的同一个值 = 这一下不做（不记账、不叫）。它里面写这个组件 = 抛；它抛 = 这一下已经做完，这条指令照样做完、照样叫完，最后抛第一个。
+//   原始值换成 === 的同一个值 = 这一下不做（不记账、不叫）。它里面写这个组件 = 抛（这一抛也算它抛的）。
+//   它抛（第八刀第 5 节）：收的人出的错是收的人自己的账坏了，不是这一下写坏了——接住，这一下照样做完、整条照样做完、后面的照样叫它；
+//   七条路（put、insert、delete、load、rewindTo、seal、swap）都不因为它抛，成不成只看树。第一个错记在 fault 上，clearFault() 清掉。
 //   交给它的是真的对象；不为叫它造对象。
 // 不变量（随机走靠它们）：
 //   1. 一棵树：一个名字的值里没有两处是同一个对象；不同名字之间也没有（交进来的一律抄）。
@@ -331,8 +333,9 @@ function engineOrder(keys: string[]): string[] {
 }
 interface Rec { readonly log: readonly Entry[]; readonly dirty: ReadonlyMap<string, ReadonlySet<object>>; readonly touched: ReadonlyMap<string, readonly JsonTouched[]> }
 
-/** 一条指令（或者一次倒着放）里 onWrite 抛的第一个（照样做完、最后抛）。 */
-interface Rep { err: { e: unknown } | null }
+/** 有没有人在听：有 = 这一个（不为每条指令造对象）。 */
+interface Rep { readonly on: true }
+const REP: Rep = Object.freeze({ on: true });
 
 // ---- 额度（第五刀之二第 2 节的那组数）：记录拿着的旧值有多大 + 每行账一个固定的数 ----
 const B_STR = 16, B_CHAR = 2, B_PRIM = 8, B_NODE = 32, B_ITEM = 8, B_ROW = 48;
@@ -457,6 +460,8 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   /** devChecks 开着才有：壳、壳上面是谁、拿出这个组件的那几块。 */
   private readonly _dev: { shells: WeakMap<object, object>; upper: WeakMap<object, object | null>; out: WeakSet<object>; handler: ProxyHandler<object> } | null;
   private _inWrite = false;
+  /** onWrite 抛的第一个（没抛过 = null）。 */
+  private _fault: { readonly error: unknown } | null = null;
   /** 一次倒着放里，键的先后先不排：字典 → 它的键应该是什么先后（第一次碰到时取一次 Object.keys，之后只动这一串）。不在倒着放 = null。 */
   private _order: Map<MDict, string[]> | null = null;
 
@@ -514,6 +519,10 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   get(key: string): Json | undefined { return this._out(this._cur.get(key), null); }
   has(key: string): boolean { return this._cur.has(key); }
   keys(): IterableIterator<string> { return this._cur.keys(); }
+  /** onWrite 抛过的第一个错（没抛过 = null）。它抛了 = 收的人自己的账坏了；这个组件的树和历史照样是对的。 */
+  get fault(): { readonly error: unknown } | null { return this._fault; }
+  /** 清掉 fault（收的人把自己的账重新理好之后叫）。 */
+  clearFault(): void { this._fault = null; }
 
   /** 照地址找。走不通（键不在、不是字典、不是带身份的清单、没有那一项）= undefined，不抛。空的路 = 抛。 */
   find(path: JsonPath): Json | undefined {
@@ -538,7 +547,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     const v = copyIn(value, `json ${this.name}.${key}`);
     const rep = this._rep();
     this._big(key, v, [], rep);
-    this._tell(rep);
   }
 
   /** 放：at 指着容器；没给 by = 字典（ids 是键），给了 by = 对着 by 的带身份的清单（ids 是身份的值）。
@@ -604,7 +612,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     this._marks(c, A, path, roots, books);
     if (c === null) { for (const id of new Set(ids as string[])) { addT(this._tStep, id, S, null); addT(this._tPub, id, S, null); } }
     else { const at1 = A.slice(1), ch = { by: by ?? null, ids, sub: S }; addT(this._tStep, A[0] as string, at1, ch); addT(this._tPub, A[0] as string, at1, ch); }
-    this._tell(rep);
   }
 
   /** 插：容器得是对着 by 的带身份的清单（at = [] 不行）。新的身份之间、和已有的都不许重（重了 = 抛）。
@@ -638,7 +645,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     this._marks(c, A, [], null, books);
     const at1 = A.slice(1), ch = { by: by!, ids: fresh, sub: EMPTY };
     addT(this._tStep, A[0] as string, at1, ch); addT(this._tPub, A[0] as string, at1, ch);
-    this._tell(rep);
   }
 
   /** 删：sub 空 = 拿掉这些孩子；不空 = 拿掉每个孩子里 sub 指的那一处。每个都得在。同一个 id 两次 = 抛。 */
@@ -699,7 +705,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     this._marks(c, A, path, roots, books);
     if (c === null) { for (const id of ids as string[]) { addT(this._tStep, id, S, null); addT(this._tPub, id, S, null); } }
     else { const at1 = A.slice(1), ch = { by: by ?? null, ids, sub: S }; addT(this._tStep, A[0] as string, at1, ch); addT(this._tPub, A[0] as string, at1, ch); }
-    this._tell(rep);
   }
 
   // ---- 写的里面 ----
@@ -708,15 +713,13 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     this._wp.beforeWrite(this, pass, !this._view, what);
   }
   private _seg(): Book { return this._segs[this._segs.length - 1]; }
-  private _rep(): Rep | null { return this._onWrite ? { err: null } : null; }
-  /** 一下原始的写刚做完：当场叫 onWrite；它抛 = 记下第一个，接着做。 */
+  private _rep(): Rep | null { return this._onWrite ? REP : null; }
+  /** 一下原始的写刚做完：当场叫 onWrite；它抛 = 接住，第一个记在 fault 上，接着做。 */
   private _say(rep: Rep | null, name: string, node: Json | null, key: JsonId, before: Val, after: Val): void {
     if (!rep) return;
     this._inWrite = true;
-    try { this._onWrite!(name, node, key, before as Json | undefined, after as Json | undefined); } catch (e) { rep.err ??= { e }; } finally { this._inWrite = false; }
+    try { this._onWrite!(name, node, key, before as Json | undefined, after as Json | undefined); } catch (e) { this._fault ??= Object.freeze({ error: e }); } finally { this._inWrite = false; }
   }
-  /** 整条做完：有抛过的 = 抛第一个。 */
-  private _tell(rep: Rep | null): void { if (rep?.err) throw rep.err.e; }
 
   private _shape(what: string, at: unknown, opts: { readonly by?: unknown; readonly sub?: unknown }): { A: JsonPath; S: JsonPath; by: string | undefined } {
     if (!isDict(opts as Val)) throw new Error(`${what}: opts is { by?, sub? }`);
@@ -911,7 +914,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     // 一段一段倒着放
     this._play(() => { while (this._segs.length > k) this._rewindNames([this._segs.pop()!], null, rep); });
     this._segs.push(new Book());   // 回到第 k 个记号之后，第 k 段是空的
-    this._tell(rep);
   }
   seal(): { readonly rec: Rec; readonly content: boolean } | null {
     const segs = this._segs, { changed, same } = this._named(segs);
@@ -929,7 +931,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     let rep: Rep | null = null;
     if (same.length) { rep = this._rep(); this._play(() => this._rewindNames(segs, new Set(same), rep)); }
     this._segs = [new Book()]; this._tStep = new Map();
-    this._tell(rep);
     return out;
   }
   swap(rec: Rec): Rec {
@@ -937,7 +938,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     this._play(() => { for (let i = rec.log.length - 1; i >= 0; i--) log.push(this._undo(rec.log[i], books, rep, true)!); });
     for (const [n, s] of rec.dirty) { const D = this._pub.dirtyOf(n); for (const x of s) D.add(x); }
     for (const [n, ts] of rec.touched) addFrozen(this._tPub, n, ts);
-    this._tell(rep);
     return { log, dirty: rec.dirty, touched: rec.touched };
   }
   bytes(rec: Rec): number {

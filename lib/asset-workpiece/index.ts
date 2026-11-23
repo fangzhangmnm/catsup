@@ -1,6 +1,6 @@
 // lib/asset-workpiece/index.ts —— 三维的工件（大刀第四刀第 5 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；edited 同日（大刀第五刀第 2 节：几何的说明、busy；
-//   大刀第七刀第 1 节：读写 JSON 的面换成 find + 放 / 插 / 删三种动作，setProperty / setIn 拿掉）。只 import lib/undo/index.ts 和这个目录里的文件。
+//   大刀第七刀第 1 节：读写 JSON 的面换成 find + 放 / 插 / 删三种动作，setProperty / setIn 拿掉；大刀第八刀〔2026-11-23〕：引用关系表坏了、rebuildRefs）。只 import lib/undo/index.ts 和这个目录里的文件。
 // 一份工件里有很多样东西：一样 = GUID + 类型 + 一份 JSON，可以带几何（按图元种类分的几张表），可以带一个 blob；另有一份不按东西分的看法。
 // 存法（统筹定的）：五个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ geometry（稠密数组，表名 <GUID>/<种类>）/
 //   blobs（GUID → 至多一个 blob）/ view（JSON，看法）/ geometry-notes（JSON，内容：GUID → 「字符串 → 字符串」，几何的说明，
@@ -9,6 +9,9 @@
 // 戳（_etag / _timestamp）：落定时经核心的 beforeSeal 补写进同一步，一步铸一对；规矩：经核心的 commitGate，落定之前查。
 // 一样东西有哪几张表：不扫全部的表名，记一份「用过的种类」（只增不减，永远是超集），挨个问 <GUID>/<种类> 在不在 ——
 //   只随种类的个数涨，不随东西的个数涨；表只经这里的写和 load 进来，撤销、重做、回到记号带回来的也是用过的种类。
+// 引用关系表（大刀第八刀第 5 节）：assets 的 onWrite 喂它；它自己抛了 = 账坏了，JSON 组件接住、记在 fault 上，写照样成。
+//   坏着时：读引用关系（refs.from / to、不给 within 的 repoint）抛 RefsBrokenError；落定之前的门先查它（坏着 = 不让落定、这一步照旧开着）；
+//   撤销、重做、取消、回到记号照样做完。rebuildRefs() 照现在的树从头数一遍、清掉那个错。
 
 import { Arrays, Blobs, Gestures, JsonStore, Workpiece } from "../undo/index.ts";
 import type { ArraysChanges, ArrayTable, BlobsChanges, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, WorkpieceBlob, WritePass } from "../undo/index.ts";
@@ -82,6 +85,10 @@ export interface Rule {
   /** view = 现在的样子（一步开着时含这一步写的）。changes = 这一步开头到现在变了什么；null = 从头查全部。 */
   check(view: AssetReader, changes: Changes | null): readonly RuleProblem[];
 }
+/** 引用关系表的账坏了（收通知的它自己抛过；第八刀第 5 节）：不交可能错的数、不让落定。cause = 它抛的第一个。rebuildRefs() 之后好。 */
+export class RefsBrokenError extends Error {
+  constructor(cause: unknown) { super("the reference table is broken (it threw while being told about a write); call rebuildRefs() first", { cause }); this.name = "RefsBrokenError"; }
+}
 export class RuleRefusedError extends Error {
   readonly problems: readonly RuleProblem[];
   constructor(problems: readonly RuleProblem[]) {
@@ -110,17 +117,23 @@ interface Inner {
   readonly kinds: Set<string>;
 }
 
+/** 引用关系表的账坏着 = 抛 RefsBrokenError（读引用关系、不给 within 的 repoint、落定之前的门都先查它）。 */
+function needRefs(inner: Inner): RefGraph {
+  const f = inner.assets.fault;
+  if (f) throw new RefsBrokenError(f.error);
+  return inner.refs;
+}
 class Refs implements RefsView {
-  readonly #g: RefGraph;
-  constructor(g: RefGraph) { this.#g = g; }
-  from(guid: Guid): readonly RefCount[] { return this.#g.from(guid); }
-  to(guid: Guid): readonly RefCount[] { return this.#g.to(guid); }
+  readonly #in: Inner;
+  constructor(inner: Inner) { this.#in = inner; }
+  from(guid: Guid): readonly RefCount[] { return needRefs(this.#in).from(guid); }
+  to(guid: Guid): readonly RefCount[] { return needRefs(this.#in).to(guid); }
 }
 
 class Reader implements AssetReader {
   readonly #in: Inner;
   readonly refs: RefsView;
-  constructor(inner: Inner) { this.#in = inner; this.refs = Object.freeze(new Refs(inner.refs)); }
+  constructor(inner: Inner) { this.#in = inner; this.refs = Object.freeze(new Refs(inner)); }
   has(guid: Guid): boolean { return this.#in.assets.has(guid); }
   guids(): IterableIterator<Guid> { return this.#in.assets.keys(); }
   doc(guid: Guid): AssetDoc | undefined { return this.#in.assets.get(guid) as AssetDoc | undefined; }
@@ -279,7 +292,7 @@ class Writer extends Reader implements AssetWriter {
     if (!(map instanceof Map)) throw new Error("repoint: map is a Map from GUID to GUID");
     for (const [a, b] of map) if (typeof a !== "string" || typeof b !== "string") throw new Error("repoint: map keys and values are strings");
     let targets: Guid[];
-    if (within === undefined) targets = [...this.#in.refs.referrers(map.keys())];
+    if (within === undefined) targets = [...needRefs(this.#in).referrers(map.keys())];
     else {
       if (within === null || typeof (within as Iterable<Guid>)[Symbol.iterator] !== "function") throw new Error("repoint: within is a list of GUIDs");
       targets = [...new Set(within)];
@@ -350,7 +363,12 @@ export class AssetWorkpiece {
       names.add(r.name);
     }
     this.#rules = Object.freeze(rules.slice());
-    if (this.#rules.length) wp.commitGate = (ch) => { const ps = this.#check(ch); if (ps.length) throw new RuleRefusedError(ps); };
+    // 落定之前的门：不管有没有规矩都装——先查引用关系表的账（坏着 = 不让落定，这一步照旧开着），再查规矩
+    wp.commitGate = (ch) => {
+      needRefs(inner);
+      if (!this.#rules.length) return;
+      const ps = this.#check(ch); if (ps.length) throw new RuleRefusedError(ps);
+    };
     wp.beforeSeal = (pass, ch) => {
       const gs = stampTargets(inner, ch);
       if (!gs.length) return;
@@ -421,6 +439,15 @@ export class AssetWorkpiece {
     this.#wp.gate = g;
   }
   onChanges(fn: (c: Changes) => void): () => void { return this.#wp.onChanges(fn); }
+  /** 照现在的树把引用关系从头数一遍（第八刀第 5 节）。数成了 = 账好了、清掉那个错，交回那个错；本来没坏 = undefined。一步开着也能叫。 */
+  rebuildRefs(): unknown {
+    const inner = this.#in, g = inner.refs;
+    g.clear();
+    for (const guid of inner.assets.keys()) g.recount(guid, inner.assets.get(guid));
+    const f = inner.assets.fault;
+    inner.assets.clearFault();
+    return f ? f.error : undefined;
+  }
   /** 有一步开着。 */
   get busy(): boolean { return this.#wp.open !== null; }
   /** 从头查全部规矩（打开文件之后用）。 */
