@@ -72,6 +72,7 @@
 ## 四½、已经做过的预检
 
 - **对齐、推理、吸附引擎要什么数据**：`20261123-snap-engine-data-needs.md`（user 1.496 让做的）。结论：引擎的核心只吃一张平的目标清单，不用动；向几何要的只有点、线段、平面上的多边形、三角形四样。还没有位置的六处在那一页第八节（不平的面、来历那一栏、点挨着哪些面、曲线、「能吸的样子」这个口、处境的住处）。**还砍 1（对称）、砍 9（硬表面）、做拾取和工具之前先读它。**
+- **复制、粘贴要什么数据**：`20261123-copy-paste-data-needs.md`。结论：老程序里是两种贴——贴整样东西（到新地基上 = 口岸的一个用法，大半已有位置）和贴一部分几何（完全没有位置：几何片段的形状、并表时号怎么重新对）。有一处新旧说法对不上要 user 定：跨文件贴进来的东西直接是自己的（老程序），还是先是只读的副本（11-19 蓝本）。**还砍 4（复制粘贴）、做口岸和素材架之前先读它。**
 - 自由建模现有的那台小吸附引擎，接到新地基时原样留着的话，要在第二节加一行（省事的写法）。
 
 ## 六、装回去的路（user 1.498 的担心）
@@ -85,7 +86,7 @@
 | 对齐、推理、吸附 | `src/editor/solver.ts`、`pick.ts`、`screen-index.ts`、`increments.ts`、`intent.ts`、`pp-stops.ts`、`guide-curves.ts`、`tools/mesh-snap.ts` | `20260901-snap-model.md`、`20260901-solver-math-onepager.md`、`20260901-move-spec.md`；测试 `solver`、`snap-align`、`plane-second-point`、`pick`；探针 `probe-pp-feedback`、`probe-snap-jitter` | **有**：`20261123-snap-engine-data-needs.md` |
 | 对称、镜像 | `src/mesh/mirror.ts`、`mirror-ops.ts`；编辑器里提交前改写指令的那一段 | `20261028-mirror-redo-design.md`、`20261114-symmetry-rework-workorder.md` | 没有。user 的修改器两层记在 `talks/20261123-modifier-two-layers.md` |
 | 细分 | `src/mesh/ops/subdivide.ts` | 自由建模的工具定义表 | 没有（跟修改器一起） |
-| 复制、粘贴 | `src/editor/transfer.ts`、`clipboard.ts`、`paste-plan.ts`、`src/identity/`、`src/format/entry-kinds.ts` | `20261104-identity-layer-design.md`、`20261028-object-layer-and-clipboard-design.md` | 没有 |
+| 复制、粘贴 | `src/editor/transfer.ts`、`clipboard.ts`、`paste-plan.ts`、`src/identity/`、`src/format/entry-kinds.ts` | `20261104-identity-layer-design.md`、`20261028-object-layer-and-clipboard-design.md`、`talks/20261104-paste-update-or-keep.md`（九条对抗分析） | **有**：`20261123-copy-paste-data-needs.md` |
 | 贴图和画（第二个实验室） | `src/paint/`（接到三维的那一层）、`src/mesh/unwrap.ts`、`chart-mesh.ts`、`auto-seams.ts`；画画内核的拷贝 `src/paint/kernel/` | 贴图纪元的施工方案和施工单（`20261110-*`）、画画手感的反馈账 | 没有 |
 | 硬表面 | `src/kernel/`（结算机 `settle.ts`）；硬表面的工具、修复 `src/editor/repairs/` | `20260902-kernel-constitution.md`（立宪页） | 没有 |
 | 导入、导出 | `src/format/`、`src/editor/obj-io.ts` | 持久化的契约和导出的设计稿 | 没有 |
