@@ -9,6 +9,9 @@
 // 一张 parts 里部件的 guid 重了（规矩不许，打开文件时可能有）：第一张记先出现的那一项，后面重的那几项摆的是谁另记一份，places / 反过来那张都算它们；
 //   这样东西再有逐项的写，整张重读（逐项的地址在 guid 重了的清单上走不通，JSON 那一层也不让逐项写）。
 // 代价（指导意见）：apply 随清单里提到的部件数涨；整张重读随那一张的长度；reaches 随走到的东西数；places / placedBy 第一次问时排一次序，之后改了才重排。
+// 大刀第十一刀第 1 节（2026-11-23，Claude Opus 5.5，Catsup小弟）：apply 交回这一次里变了的边——每一对（owner、of）「owner 的部件摆 of 几次」补齐前后不一样的。
+//   算法：apply 里每一次 #bump 记到一张「这一对净变了几次」的表上，补完交回净数不是零的那几对。所有改次数的路（整张重读、逐项、guid 重了的那几项、
+//   一样东西整个没了 = 整张重读读到空的、认不出）都经 #bump，所以不会漏；整张重读读回一模一样的 = 净数是零 = 不报。
 import type { AssetChange, AssetChanges, AssetReader, Guid, JsonId, JsonTouched } from "../asset-workpiece/index.ts";
 import { partsIn, readableItem } from "./parts-read.ts";
 
@@ -50,6 +53,9 @@ export function partsHit(a: AssetChange): "whole" | ReadonlySet<JsonId> | null {
 
 interface Owned { readonly map: Map<Guid, Guid>; extra: Guid[] | null; sorted: readonly Guid[] | null }
 const EMPTY: readonly Guid[] = Object.freeze([]);
+/** 一条变了的边：owner 的部件摆 of 的次数这一次动过。 */
+export interface PlaceEdge { readonly owner: Guid; readonly of: Guid }
+const NO_EDGES: readonly PlaceEdge[] = Object.freeze([]);
 
 /** 谁摆着谁。从工件算出来的：不是真相，随时能从头重算。 */
 export class PlaceIndex {
@@ -58,20 +64,33 @@ export class PlaceIndex {
   /** 被摆的 → 谁摆着它、几次。 */
   readonly #rev = new Map<Guid, Map<Guid, number>>();
   readonly #revSorted = new Map<Guid, readonly Guid[]>();
+  /** apply 进行中：owner → of → 净变了几次；不在 apply 里 = null（rebuild 不记）。 */
+  #net: Map<Guid, Map<Guid, number>> | null = null;
 
   /** 照现在的样子从头算一遍。打开文件之后叫一次；怀疑它不对时也叫它。 */
   rebuild(r: AssetReader): void {
     this.#own.clear(); this.#rev.clear(); this.#revSorted.clear();
     for (const g of r.guids()) this.#read(r, g);
   }
-  /** 照一份清单补齐：清单里提到的地方重读一遍。同一份清单补两次和补一次一样。 */
-  apply(r: AssetReader, c: AssetChanges): void {
-    for (const [g, a] of c.assets) {
-      const h = partsHit(a);
-      if (h === null) continue;
-      if (h === "whole") { this.#drop(g); this.#read(r, g); continue; }
-      this.#items(r, g, h);
+  /** 照一份清单补齐：清单里提到的地方重读一遍。同一份清单补两次和补一次一样（第二次交回空的）。
+   *  交回这一次里变了的边：owner 的部件摆 of 的次数动过（多了、少了、从有到没有、从没有到有）。一对只出现一次，照 owner、of 排；
+   *  什么都没变 = 空的。一样东西整个没了：它原来摆着的每一样各是一条。 */
+  apply(r: AssetReader, c: AssetChanges): readonly PlaceEdge[] {
+    const net = (this.#net = new Map());
+    try {
+      for (const [g, a] of c.assets) {
+        const h = partsHit(a);
+        if (h === null) continue;
+        if (h === "whole") { this.#drop(g); this.#read(r, g); continue; }
+        this.#items(r, g, h);
+      }
+    } finally { this.#net = null; }
+    const out: PlaceEdge[] = [];
+    for (const owner of [...net.keys()].sort()) {
+      const m = net.get(owner)!;
+      for (const of of [...m.keys()].sort()) if (m.get(of) !== 0) out.push(Object.freeze({ owner, of }));
     }
+    return out.length ? Object.freeze(out) : NO_EDGES;
   }
   /** owner 的部件直接摆着的东西（去过重，照 GUID 排）。owner 的 parts 认不出 = 空的。 */
   places(owner: Guid): readonly Guid[] {
@@ -116,6 +135,8 @@ export class PlaceIndex {
 
   // ---- 里面 ----
   #bump(of: Guid, owner: Guid, d: number): void {
+    const net = this.#net;
+    if (net) { let n = net.get(owner); if (!n) net.set(owner, (n = new Map())); n.set(of, (n.get(of) ?? 0) + d); }
     let m = this.#rev.get(of);
     if (!m) { if (d < 0) throw new Error(`PlaceIndex: ${of} placed by ${owner} went below zero`); this.#rev.set(of, (m = new Map())); }
     const n = (m.get(owner) ?? 0) + d;

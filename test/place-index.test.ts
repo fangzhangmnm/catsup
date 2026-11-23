@@ -1,11 +1,12 @@
 // test/place-index.test.ts —— 大刀第十刀测试第 4 条：谁摆着谁（PlaceIndex）只靠每次发布的清单补齐，和从头算的、和笨办法对。施工单 ai-docs/20261121-big-knife-workorder.md「第十刀」。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 2 段：前一半，直接写的手势；第 3 段：后一半，命令走的）。
+// 大刀第十一刀测试第 1 条（2026-11-23，Claude Opus 5.5，Catsup小弟）：apply 交回的变了的边——测试自己在每次发布前后各抄一份「谁摆着谁、几次」比出差，差里的每一对都在交回的那一份里。
 // 只经 lib/expansion/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts（夹具 asset-workpiece-kit.ts）。样本全是这里手写 / 随机造的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import type { AssetReader, AssetWriter, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
-import { PlaceIndex, partRules, registerPartCommands } from "../lib/expansion/index.ts";
+import { PlaceIndex, partRules, registerPartCommands, type PlaceEdge } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
@@ -52,6 +53,25 @@ function compare(r: AssetReader, ix: PlaceIndex, extra: readonly Guid[], what: s
   }
 }
 
+/** 笨办法：「owner 的部件摆 of 几次」整张抄一份。 */
+function bruteCounts(r: AssetReader): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const g of r.guids()) for (const it of bruteParts(r.doc(g) as Doc | undefined)) { const k = `${g} ${(it.of as Doc).ref as string}`; m.set(k, (m.get(k) ?? 0) + 1); }
+  return m;
+}
+/** 第十一刀测试第 1 条：before → after 的差里的每一对都在 got 里；got 里一对只出现一次。交回差了几对（给计数用）。 */
+function edgesCover(before: Map<string, number>, after: Map<string, number>, got: readonly PlaceEdge[], what: string): number {
+  const have = new Set<string>();
+  for (const e of got) { const k = `${e.owner} ${e.of}`; if (have.has(k)) throw new Error(`${what}: edge ${k} reported twice`); have.add(k); }
+  let n = 0;
+  for (const k of new Set([...before.keys(), ...after.keys()])) {
+    if ((before.get(k) ?? 0) === (after.get(k) ?? 0)) continue;
+    n++;
+    if (!have.has(k)) throw new Error(`${what}: edge ${k} went ${before.get(k) ?? 0} → ${after.get(k) ?? 0} but apply did not report it (got ${J(got)})`);
+  }
+  return n;
+}
+
 const BAD: Rule = { name: "no-bad", check: (r, c) => { const out = []; for (const g of c ? c.assets.keys() : r.guids()) if (r.doc(g)?.bad === true) out.push({ rule: "no-bad", guid: g, detail: "bad" }); return out; } };
 
 /** 随机走：直接写的手势（插、删、换 of、换 override、整张换、拿掉东西、加东西、拷、换引用）+ 发一帧、落定、取消、撤销、重做、规矩拒。每次发布之后补，再三方对。 */
@@ -64,7 +84,14 @@ function walkDirect(seed: number, steps: number): Record<string, number> {
   for (let i = 1; i <= 6; i++) A.load.asset(gid(i), { _type: "plain", _etag: null, _timestamp: null, parts: [item(gid(1 + Math.floor(R0() * 7))), item(gid(1 + Math.floor(R0() * 7)))] } as never);
   const ix = new PlaceIndex(); ix.rebuild(r);
   let pubs = 0, last = "";
-  A.onChanges((c) => { pubs++; count(`发布:${c.why}`); ix.apply(r, c); if (R0() < 0.1) ix.apply(r, c); });
+  let snap = bruteCounts(r);
+  A.onChanges((c) => {
+    pubs++; count(`发布:${c.why}`);
+    const got = ix.apply(r, c), now = bruteCounts(r);
+    if (edgesCover(snap, now, got, `seed ${seed} publish ${pubs} ${c.why}`)) count("边变了");
+    snap = now;
+    if (R0() < 0.1 && ix.apply(r, c).length) throw new Error(`seed ${seed}: applying the same changes twice reported edges the second time`);
+  });
   const someGuid = () => (R0() < 0.85 ? pick([...r.guids(), gid(1)]) : gid(0xf0 + Math.floor(R0() * 2)));
   const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const write = (p: U.WritePass): string => {
@@ -152,7 +179,13 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
     A.load.asset(gid(i), { _type: "plain", _etag: null, _timestamp: null, ...(ps.length || R0() < 0.5 ? { parts: ps } : {}), ...(R0() < 0.4 ? { link: { ref: gid(1 + Math.floor(R0() * 8)) } } : {}) } as never);
   }
   ix.rebuild(r);
-  A.onChanges((c) => { pubs++; count(`发布:${c.why}`); ix.apply(r, c); });
+  let snap = bruteCounts(r);
+  A.onChanges((c) => {
+    pubs++; count(`发布:${c.why}`);
+    const got = ix.apply(r, c), now = bruteCounts(r);
+    if (edgesCover(snap, now, got, `seed ${seed} publish ${pubs} ${c.why}`)) count("边变了");
+    snap = now;
+  });
   const someGuid = () => (R0() < 0.85 ? pick([...r.guids(), gid(1)]) : gid(0xf0 + Math.floor(R0() * 2)));
   const newGuid = () => (R0() < 0.2 ? gid(0xf0 + Math.floor(R0() * 2)) : gid(++an));
   const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
@@ -243,7 +276,7 @@ describe("第十刀测试第 4 条（前一半）：谁摆着谁只靠清单补�
   it("随机走 16 个种子 × 300 步：每次发布之后补（有时同一份补两次），和从头算、笨办法三方对", () => {
     const sum: Record<string, number> = {};
     for (let seed = 1; seed <= 16; seed++) for (const [n, c] of Object.entries(walkDirect(seed, 300))) sum[n] = (sum[n] ?? 0) + c;
-    for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame", "规矩拒了", "写:whole", "写:remove", "写:setOverride", "写:itemKey", "写:repoint", "写:copy"]) assert((sum[n] ?? 0) > 3, `走到了 ${n}：${sum[n] ?? 0}`);
+    for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame", "规矩拒了", "写:whole", "写:remove", "写:setOverride", "写:itemKey", "写:repoint", "写:copy", "边变了"]) assert((sum[n] ?? 0) > 3, `走到了 ${n}：${sum[n] ?? 0}`);
   });
 });
 
@@ -252,6 +285,34 @@ describe("第十刀测试第 4 条（后一半）：命令走的随机，规矩�
     const sum: Record<string, number> = {};
     for (let seed = 1; seed <= 12; seed++) for (const [n, c] of Object.entries(walkCommands(seed, 300))) sum[n] = (sum[n] ?? 0) + c;
     for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame", "预演", "规矩拒了", "拒:part-guid-unique", "拒:no-place-loop", "拒后取消", "抛了",
-      "成:part.add", "成:part.remove", "成:part.move", "成:part.setOf", "成:part.setOverride", "成:asset.duplicate", "成:part.makeUnique", "成:setParts", "成:remove", "成:add"]) assert((sum[n] ?? 0) > 3, `走到了 ${n}：${sum[n] ?? 0}`);
+      "成:part.add", "成:part.remove", "成:part.move", "成:part.setOf", "成:part.setOverride", "成:asset.duplicate", "成:part.makeUnique", "成:setParts", "成:remove", "成:add", "边变了"]) assert((sum[n] ?? 0) > 3, `走到了 ${n}：${sum[n] ?? 0}`);
+  });
+});
+
+describe("第十一刀测试第 1 条：apply 交回变了的边", () => {
+  it("手写的：加部件、删部件、换摆的是谁、整张 parts 换掉（guid 重了）、删一样东西、撤销、重做、认不出、只改盖的——每一步交回的正好是次数动过的那几对", () => {
+    const ix = new PlaceIndex();
+    const k = fresh(), A = k.aw, r = A.reader, g = A.gestures, h = A.history;   // 不装规矩：guid 重了那一步规矩会拒，这里测的是补齐
+    registerPartCommands(g.table);
+    const it = (p: number, of: number): Doc => ({ guid: P(p), of: { ref: gid(of) } });
+    const L = (n: number, d: Doc) => A.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
+    L(1, { parts: [it(1, 2), it(2, 3), it(3, 3)] });
+    L(2, { parts: [it(4, 3)] });
+    L(3, {}); L(4, {});
+    ix.rebuild(r);
+    let last: readonly PlaceEdge[] | null = null, snap = bruteCounts(r);
+    A.onChanges((c) => { last = ix.apply(r, c); const now = bruteCounts(r); edgesCover(snap, now, last, `publish ${c.why}`); snap = now; });
+    const E = (...xs: [number, number][]) => J(xs.map(([o, f]) => ({ owner: gid(o), of: gid(f) })));
+    const step = (what: string, fn: () => void, want: string) => { last = null; fn(); eq(J(last), want, what); };
+    step("加部件：1 多摆一次 4", () => g.do({ name: "part.add", args: { owner: gid(1), part: { guid: P(5), of: gid(4) } } }), E([1, 4]));
+    step("删部件：1 摆 3 从两次变一次", () => g.do({ name: "part.remove", args: { owner: gid(1), parts: [P(2)] } }), E([1, 3]));
+    step("换摆的是谁：p1 从 2 换成 3", () => g.do({ name: "part.setOf", args: { owner: gid(1), parts: [P(1)], of: gid(3) } }), E([1, 2], [1, 3]));
+    step("只改盖的：次数没动 = 空的", () => g.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(1)], name: "display", values: [{ hidden: true }] } }), "[]");
+    step("整张 parts 换掉，guid 重了（重的那一项摆 4）", () => g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: [it(6, 1), { ...it(6, 4) }] } }), E([2, 1], [2, 3], [2, 4]));
+    step("删一样东西：它原来摆着的每一样各一条", () => g.do({ name: "remove", args: { guid: gid(1) } }), E([1, 3], [1, 4]));
+    step("撤销：都回来", () => h.undo(), E([1, 3], [1, 4]));
+    step("重做：又都没了", () => h.redo(), E([1, 3], [1, 4]));
+    step("parts 换成认不出的：原来摆着的全没了", () => g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: { not: "a list" } } }), E([2, 1], [2, 4]));
+    step("整份换回一样的 parts：次数没动 = 空的", () => g.do({ name: "setProp", args: { guid: gid(3), name: "parts", value: [] } }), "[]");
   });
 });
