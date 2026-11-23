@@ -125,3 +125,5 @@ export class Dependencies {
     return Object.freeze(out.sort(byStr));
   }
 }
+
+export { registerDependencyCommands } from "./commands.ts";

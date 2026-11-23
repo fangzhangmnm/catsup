@@ -1,5 +1,5 @@
 // test/dependency.test.ts —— 大刀第十二刀：引用这一组服务（lib/dependency）。施工单 ai-docs/20261121-big-knife-workorder.md「第十二刀」。
-// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：测试第 1、3、6 条）。
+// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：测试第 1、3、6 条；第 2 段：测试第 4、5 条）。
 // 只经 lib/dependency/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts 的公开面；样本全是这里手写的新的。
 // 笨办法：测试自己把每样东西的 JSON 翻一遍，数引用（恰好一个键 ref、值是字符串的对象，任何深度；最上面头三个保留的键不算）、
 //   数部件（parts 是清单、每项认得出才算，认不出整张不算），拿来和 Dependencies 的五个读法逐样对。
@@ -7,7 +7,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
-import { Dependencies, type Use } from "../lib/dependency/index.ts";
+import { Dependencies, registerDependencyCommands, type Use } from "../lib/dependency/index.ts";
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
@@ -104,6 +104,7 @@ function compareAll(r: AssetReader, d: Dependencies, extra: readonly Guid[], wha
 const TYPES = ["def", "mat", "layer", "tex"];
 function world(devChecks = true, table = new U.CommandTable<AssetWriter>()) {
   let e = 0;
+  registerDependencyCommands(table);
   return new AssetWorkpiece({ sources: { mintEtag: () => `e${++e}`, now: () => `t${e}` }, types: TYPES, commands: table, ...(devChecks ? { devChecks: true } : {}) } as ConstructorParameters<typeof AssetWorkpiece>[0]);
 }
 const H = (type: string, rest: Doc = {}) => ({ _type: type, _etag: null, _timestamp: null, ...rest }) as never;
@@ -206,6 +207,139 @@ describe("第十二刀测试第 3 条：孤儿两条路一样", () => {
     eq(J(d.orphans([g(1)])), J(orphansViaInventory(d, aw.reader, [g(1)])), "两条路一样");
     s.commit();
     eq(J(d.orphans([g(1)])), J([7, 8, 10].map(g)), "落定之后一样");
+  });
+});
+
+// ---- 测试第 4、5 条：三条命令 ----
+const lookDocs = (r: AssetReader) => J([...r.guids()].sort(byStr).map((x) => [x, r.doc(x)]));
+const cursorOf = (aw: AssetWorkpiece) => `${aw.history.entries().length}/${aw.history.position}`;
+/** 抛、什么都没写、历史没变。 */
+function refused(aw: AssetWorkpiece, call: U.Call, re: RegExp, what: string): void {
+  const l0 = lookDocs(aw.reader), c0 = cursorOf(aw);
+  let msg = "";
+  try { aw.gestures.do(call); } catch (e) { msg = String((e as Error).message); }
+  assert(re.test(msg), `${what}：该抛 ${re}，实得 ${JSON.stringify(msg)}`);
+  eq(lookDocs(aw.reader), l0, `${what}：什么都没写`);
+  eq(cursorOf(aw), c0, `${what}：历史没变`);
+}
+/** 做、撤、重做：撤回来和做之前一样，重做和做完一样；每一下五个读法都对笨办法。 */
+function doUndoRedo(aw: AssetWorkpiece, call: U.Call, what: string): unknown {
+  const d = new Dependencies(aw.reader), before = lookDocs(aw.reader);
+  const out = aw.gestures.do(call);
+  const after = lookDocs(aw.reader);
+  assert(after !== before, `${what}：变了`);
+  compareAll(aw.reader, d, [], `${what} 之后`);
+  aw.history.undo(); eq(lookDocs(aw.reader), before, `${what}：撤销回到之前`); compareAll(aw.reader, d, [], `${what} 撤销`);
+  aw.history.redo(); eq(lookDocs(aw.reader), after, `${what}：重做回到之后`); compareAll(aw.reader, d, [], `${what} 重做`);
+  return out;
+}
+const RM = (...gs: Guid[]): U.Call => ({ name: "asset.remove", args: { guids: gs } });
+const RO = (...gs: Guid[]): U.Call => ({ name: "asset.removeOrphans", args: { guids: gs } });
+const RP = (map: Record<string, Json>, within?: Json): U.Call => ({ name: "asset.repoint", args: { map, ...(within !== undefined ? { within } : {}) } });
+
+describe("第十二刀测试第 4 条：三条命令各自做什么、撤销重做、体检、参数不对什么都不写", () => {
+  it("asset.remove：删掉列着的几样（表、说明一起），别的不动；撤销重做", () => {
+    const aw = sample(), r = aw.reader;
+    const n = doUndoRedo(aw, RM(g(11), g(5)), "删 11、5");
+    eq(n, 2, "交回删了几样");
+    assert(!r.has(g(11)) && !r.has(g(5)) && r.has(g(1)), "删的没了、别的在");
+  });
+  it("删掉还被用着的东西：不连删，用它的那些照旧指着它；uses 里还列着它，reader.has 是 false", () => {
+    const aw = sample(), r = aw.reader, d = new Dependencies(r);
+    const before1 = J(r.doc(g(1))), before7 = J(r.doc(g(7)));
+    doUndoRedo(aw, RM(g(2)), "删椅子");
+    eq(r.has(g(2)), false, "椅子不在了");
+    eq(J(r.doc(g(1))), before1, "房间一个字没动（不在这一步里改）");
+    eq(J(r.doc(g(7))), before7, "便签一个字没动");
+    eq(J(d.uses(g(1)).filter((u) => u.guid === g(2))), J([use(g(2), "place", 2)]), "房间照旧摆着它两次");
+    eq(J(d.usedBy(g(2))), J([use(g(1), "place", 2), use(g(7), "mention", 1), use(g(8), "mention", 1)]), "谁在用它照样答");
+    eq(J(d.uses(g(2))), J([]), "它自己不在了 = 用到的空");
+    assert(d.closure(g(1)).includes(g(2)) && !d.closure(g(1)).includes(g(3)), "用到的全部列着它、走到它为止（腿只经它才走得到）");
+    assert(!d.inventory().some((x) => x.guid === g(2)), "家当里没有它");
+  });
+  it("asset.removeOrphans：删哪几样照参数，不现算；和 remove 一样，撤销栏里是另一个名字", () => {
+    const aw = sample(), r = aw.reader, d = new Dependencies(r);
+    const o = d.orphans([g(1)]);
+    eq(J(o), J([7, 8, 10, 11].map(g)), "先问孤儿");
+    eq(doUndoRedo(aw, RO(...o), "清孤儿"), 4, "交回删了几样");
+    eq(J(d.orphans([g(1)])), "[]", "清完没有孤儿了");
+    eq(U.gestureMeta(aw.history.entries().at(-1))?.calls[0].name, "asset.removeOrphans", "历史那一条记的是这个名字");
+    const aw2 = sample();
+    aw2.gestures.do(RO(g(1)));   // 不是孤儿也照删：命令不现算
+    eq(aw2.reader.has(g(1)), false, "参数说删谁就删谁");
+  });
+  it("参数不对 = 抛、什么都没写（三条命令各一组）", () => {
+    const aw = sample();
+    for (const name of ["asset.remove", "asset.removeOrphans"]) {
+      refused(aw, { name, args: { guids: [g(2), g(97)] } }, /not in this file/, `${name} 有一个不在`);
+      refused(aw, { name, args: { guids: [] } }, /non-empty list/, `${name} 空的`);
+      refused(aw, { name, args: { guids: [g(2), g(2)] } }, /twice/, `${name} 重复`);
+      refused(aw, { name, args: { guids: ["X"] } }, /GUID/, `${name} 样子不对`);
+      refused(aw, { name, args: { guids: [g(2)], x: 1 } }, /unknown arg/, `${name} 多一个参数`);
+      refused(aw, { name, args: {} }, /missing arg guids/, `${name} 少参数`);
+      refused(aw, { name, args: null }, /dictionary/, `${name} 参数不是字典`);
+    }
+    refused(aw, RP({ [g(2)]: g(97) }), /not in this file/, "repoint 新的不在");
+    refused(aw, RP({}), /empty/, "repoint map 空的");
+    refused(aw, RP({ [g(2)]: g(2) }), /itself/, "repoint 旧的和新的同一个");
+    refused(aw, RP({ X: g(3) }), /GUID/, "repoint 旧的样子不对");
+    refused(aw, RP({ [g(2)]: 5 }), /GUID/, "repoint 新的不是字符串");
+    refused(aw, RP({ [g(2)]: g(3) }, [g(97)]), /not in this file/, "repoint within 有不在的");
+    refused(aw, RP({ [g(2)]: g(3) }, [g(7), g(7)]), /twice/, "repoint within 重复");
+    refused(aw, RP({ [g(2)]: g(3) }, []), /non-empty list/, "repoint within 空的");
+    refused(aw, { name: "asset.repoint", args: { map: [[g(2), g(3)]] } }, /dictionary/, "repoint map 不是字典");
+    eq(aw.history.entries().length, 0, "一条都没进历史");
+  });
+  const make = () => { const aw = sample(); return { gestures: aw.gestures, look: () => lookDocs(aw.reader) }; };
+  const OTHER: U.Call = RM(g(11));
+  const CASES: [string, U.Call][] = [
+    ["remove", RM(g(5), g(11))], ["remove 还被用着的", RM(g(2))], ["remove 有不在的（抛）", RM(g(97))],
+    ["removeOrphans", RO(g(7), g(8))], ["removeOrphans 有不在的（抛）", RO(g(7), g(97))],
+    ["repoint", RP({ [g(2)]: g(3) })], ["repoint within", RP({ [g(2)]: g(3) }, [g(7)])], ["repoint 旧的不在", RP({ [g(99)]: g(11) })],
+    ["repoint 谁都没指着旧的（什么都不写）", RP({ [g(11)]: g(5) })], ["repoint 新的不在（抛）", RP({ [g(2)]: g(97) })],
+  ];
+  for (const [what, c] of CASES) it(`体检：${what}`, async () => { await U.checkCommand(make, c, OTHER); });
+});
+
+describe("第十二刀测试第 5 条：改指之后摆和提到各自对；within 只改那几样", () => {
+  it("椅子 → 腿：摆的还是摆、提到的还是提到，次数照旧；椅子没人用了", () => {
+    const aw = sample(), r = aw.reader, d = new Dependencies(r);
+    eq(doUndoRedo(aw, RP({ [g(2)]: g(3) }), "椅子改指成腿"), 3, "改了三样（房间、便签、部件认不出的那份）");
+    eq(J(d.uses(g(1))), J([use(g(3), "place", 2), use(g(4), "mention", 2), use(g(5), "mention", 1), use(g(99), "place", 1)]), "房间：摆腿两次");
+    eq(J(d.uses(g(7))), J([use(g(3), "mention", 1)]), "便签：提到腿");
+    eq(J(d.uses(g(8))), J([use(g(3), "mention", 1)]), "部件认不出的那份：照旧算提到");
+    eq(J(d.usedBy(g(2))), "[]", "椅子没人用了");
+    eq(J(d.usedBy(g(3))), J([use(g(1), "place", 2), use(g(2), "place", 1), use(g(3), "mention", 1), use(g(7), "mention", 1), use(g(8), "mention", 1), use(g(10), "place", 1), use(g(10), "mention", 1)]), "腿被谁用");
+    eq(J(d.orphans([g(1)])), J([2, 7, 8, 10, 11].map(g)), "椅子成了孤儿");
+  });
+  it("within：只改便签，房间和那份照旧指着椅子", () => {
+    const aw = sample(), r = aw.reader, d = new Dependencies(r);
+    eq(doUndoRedo(aw, RP({ [g(2)]: g(3) }, [g(7)]), "只改便签"), 1, "改了一样");
+    eq(J(d.uses(g(7))), J([use(g(3), "mention", 1)]), "便签改了");
+    eq(J(d.usedBy(g(2))), J([use(g(1), "place", 2), use(g(8), "mention", 1)]), "别的照旧");
+    eq(aw.gestures.do(RP({ [g(2)]: g(3) }, [g(11)])), 0, "within 里的那样根本不指着旧的 = 改了 0 样");
+  });
+  it("几对一起改：一个摆的、一个提到的", () => {
+    const aw = sample(), d = new Dependencies(aw.reader);
+    doUndoRedo(aw, RP({ [g(3)]: g(11), [g(4)]: g(6) }), "腿 → 11、材质 → 贴图");
+    eq(J(d.uses(g(10))), J([use(g(5), "mention", 1), use(g(11), "place", 1), use(g(11), "mention", 1), use(g(98), "mention", 1)]), "又摆又提到的那份");
+    eq(J(d.uses(g(6))), J([use(g(6), "mention", 1)]), "贴图本来提到材质，现在提到自己");
+    eq(J(d.usedBy(g(4))), "[]", "材质没人用了");
+  });
+  it("旧的不在、别处还指着它：改指之后那些地方指着新的，uses 里不再列旧的（统筹 11-23 加的一组）", () => {
+    const aw = sample(), r = aw.reader, d = new Dependencies(r);
+    eq(r.has(g(99)) || r.has(g(98)), false, "99、98 本来就不在");
+    eq(doUndoRedo(aw, RP({ [g(99)]: g(11), [g(98)]: g(5) }), "不在的改指到在的"), 2, "房间、10 两样改了");
+    assert(!d.uses(g(1)).some((u) => u.guid === g(99)) && d.uses(g(1)).some((u) => u.guid === g(11) && u.kind === "place" && u.count === 1), "房间：不再列 99，摆 11 一次");
+    eq(J(d.uses(g(10)).filter((u) => u.guid === g(5))), J([use(g(5), "mention", 2)]), "10：98 那一处改成层，和原来那一处一起算两次");
+    eq(J(d.usedBy(g(99))), "[]", "99 没人指着了");
+    assert(!d.closure(g(1)).includes(g(99)), "用到的全部里也没有 99 了");
+  });
+  it("新的不在 = 抛、什么都没写（统筹 11-23 加的一组；旧的在不在都一样）", () => {
+    const aw = sample();
+    refused(aw, RP({ [g(2)]: g(97) }), /not in this file/, "旧的在、新的不在");
+    refused(aw, RP({ [g(99)]: g(97) }), /not in this file/, "旧的不在、新的也不在");
+    refused(aw, RP({ [g(3)]: g(11), [g(2)]: g(97) }), /not in this file/, "一对好的、一对新的不在：好的那对也没写");
   });
 });
 
