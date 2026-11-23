@@ -113,9 +113,16 @@ PostgreSQL 的增量物化视图（pg_ivm）：一条语句改完表，引擎把
    - PostgreSQL 的逻辑复制：默认只带旧行的主键；设成 FULL 才带整行旧值，代价是每次更新的日志大约翻倍。
 4. **一律带前后。** 数据库的触发器、增量物化视图（上一节查过）。
 
+**同一个软件里两种都有：USD**（后补查的）
+
+- 最底下管数据的那一层（Sdf）：改动清单里每个字段带一对（原来的值，现在的值）。
+- 往上给场景那一层的听的人（上一节查过的 ObjectsChanged）：只有路，分「信息变了」和「重同步」，不带值。
+- 就是说：原来的值只走到紧挨着数据的那一层，再往上只说「哪里、哪一类」。
+
 **对我们的意思**
 
 - user 倾向的乙（每个人记自己的）= 第 1 种，是做编辑器和引擎那几家的做法。
+- 核了代码：依赖图本来就记着每样东西「指着谁、各几次」和反过来的「被谁指着」，部件图也按主人记着一行。乙要的「自己那一行」已经在了，不用另存。
 - 乙不会让数据存很多份：每个人记的是自己算出来的那张表（本来就要有；十万个部件只摆十种形状时，依赖图就十来行），不是原数据的副本。重数的时候读的是真相。存很多份的是第十三刀那种——为了比出差，自己另留一份「每个部件原来摆的是谁」。
 - 带内容的滑坡 user 说得对：写带了，删也得带，换也得带，最后就是甲那一整套。别家的答案是不带；真有人要被删掉的东西的内容，用第 2 种「删之前先说一声」。我们现在没有人要（两张图自己那一行就够），不加；记着这是以后的门。
 - 撤销（user：「关键是undo的情况」）：乙下面撤销就是又一次发布——说「这些东西有结构的写」，听的人把那一行重数，结果一定对。要信的只有两样：撤销时「哪些地方被写了」报全了；「纯数值」的记号没有把结构的写说成数值的。统筹看了代码：记号是每一下写的时候当场判的（换下来的值和换上去的值都是纯数值才算），并的时候只许从「是」变「不是」；撤销、重做报的是落定时记下的那一份，数值的写反过来还是数值的写，结构的反过来还是结构的。
@@ -126,6 +133,7 @@ PostgreSQL 的增量物化视图（pg_ivm）：一条语句改完表，引擎把
 - [Unity: ObjectChangeKind](https://docs.unity3d.com/ScriptReference/ObjectChangeKind.html)
 - [Unreal: FPropertyChangedEvent](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/CoreUObject/FPropertyChangedEvent)
 - [Qt: QAbstractItemModel](https://doc.qt.io/qt-6/qabstractitemmodel.html)、[QTBUG-39279](https://bugreports.qt-project.org/browse/QTBUG-39279)、[KDE D11613](https://phabricator.kde.org/D11613)
+- [OpenUSD: SdfChangeList::Entry](https://openusd.org/dev/api/struct_sdf_change_list_1_1_entry.html)、[changeList.h](https://openusd.org/dev/api/change_list_8h_source.html)
 - [MDN: MutationRecord.oldValue](https://developer.mozilla.org/en-US/docs/Web/API/MutationRecord/oldValue)
 - [PostgreSQL 逻辑复制的消息格式](https://www.postgresql.org/docs/17/protocol-logicalrep-message-formats.html)、[Xata: REPLICA IDENTITY FULL 的代价](https://xata.io/blog/replica-identity-full-performance)
 
