@@ -34,6 +34,9 @@
 //   3. 每一下原始的写发生的那一刻，它的容器在树上。
 //   4. 历史里的每一条记录，轮到它对调的时候，它指着的容器都在树上（后进先出 + 第 2 条 + 落定时没变的名字倒回去）。
 //   5. 缓存着的身份对照和清单现在的样子一致（插删整张作废、换一项作废别的字段的、一项里写一个键作废那个字段的）。
+// devChecks（第七刀第 4 节）：开着时 get / find 交出去的是只读的壳（Proxy；一个对象一个壳，往下读到的也是壳）：改它 = 当场抛；
+//   读一块已经被拿出这个组件的值 = 当场抛，放回去之后又能读。拿出来的集合由五种原始的写维护（离开树的放进去、回到树上的拿出来），只在开着时维护。
+//   关着 = 交真的对象。组件里面、交给 onWrite 的一律是真的对象。
 // 本文件只 import core.ts、show.ts。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
@@ -415,17 +418,62 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   private readonly _onWrite: JsonWriteListener | null;
   /** _key 刚删的那个键删之前排第几（_undo 造反过来的那一行用）。 */
   private _dpos = -1;
+  /** devChecks 开着才有：壳、壳上面是谁、拿出这个组件的那几块。 */
+  private readonly _dev: { shells: WeakMap<object, object>; upper: WeakMap<object, object | null>; out: WeakSet<object>; handler: ProxyHandler<object> } | null;
   private _inWrite = false;
 
-  /** view = 这一整个组件是看法（没写就是内容）。onWrite：见 JsonWriteListener 和文件头。 */
-  constructor(wp: Workpiece, name: string, opts: { view?: boolean; onWrite?: JsonWriteListener } = {}) {
+  /** view = 这一整个组件是看法（没写就是内容）。onWrite：见 JsonWriteListener 和文件头。devChecks：见文件头。 */
+  constructor(wp: Workpiece, name: string, opts: { view?: boolean; onWrite?: JsonWriteListener; devChecks?: boolean } = {}) {
     this.name = name; this._wp = wp; this._view = opts.view === true;
     if (opts.onWrite !== undefined && typeof opts.onWrite !== "function") throw new Error(`json ${name}: onWrite is a function`);
     this._onWrite = opts.onWrite ?? null;
+    this._dev = opts.devChecks === true ? this._makeDev() : null;
     wp.attach(this);
   }
+  private _makeDev(): NonNullable<JsonStore["_dev"]> {
+    const shells = new WeakMap<object, object>(), upper = new WeakMap<object, object | null>(), out = new WeakSet<object>(), name = this.name;
+    const alive = (t: object, what: string) => {
+      for (let x: object | null | undefined = t; x; x = upper.get(x)) if (out.has(x)) throw new Error(`json ${name}: ${what} a value that has been taken out of this store (devChecks; copyJson it while it is still there to keep one)`);
+    };
+    const ro = (t: object, what: string): never => { alive(t, what); throw new Error(`json ${name}: a value read out of this store is read-only (devChecks): ${what}`); };
+    const dev = { shells, upper, out, handler: null as unknown as ProxyHandler<object> };
+    const wrap = (v: unknown, up: object): unknown => (v !== null && typeof v === "object" ? this._shell(v as object, up) : v);
+    dev.handler = {
+      get: (t, k) => { alive(t, "reading"); return wrap(Reflect.get(t, k), t); },
+      has: (t, k) => { alive(t, "reading"); return Reflect.has(t, k); },
+      ownKeys: (t) => { alive(t, "reading"); return Reflect.ownKeys(t); },
+      getOwnPropertyDescriptor: (t, k) => {
+        alive(t, "reading");
+        const d = Reflect.getOwnPropertyDescriptor(t, k);
+        if (d && "value" in d && d.value !== null && typeof d.value === "object" && d.configurable) d.value = wrap(d.value, t);
+        return d;
+      },
+      set: (t, k) => ro(t, `setting ${String(k)}`),
+      deleteProperty: (t, k) => ro(t, `deleting ${String(k)}`),
+      defineProperty: (t, k) => ro(t, `defining ${String(k)}`),
+      setPrototypeOf: (t) => ro(t, "setting the prototype"),
+      preventExtensions: (t) => ro(t, "preventing extensions"),
+    };
+    return dev;
+  }
+  /** 一个真的对象的壳（一个对象一个），顺手记下它上面是谁（null = 一个名字的整份）。 */
+  private _shell(v: object, up: object | null): object {
+    const d = this._dev!;
+    let sh = d.shells.get(v);
+    if (!sh) { sh = new Proxy(v, d.handler); d.shells.set(v, sh); if (!d.upper.has(v)) d.upper.set(v, up); }
+    return sh;
+  }
+  /** 出口：开着 devChecks 包一层壳，原始值直接交。 */
+  private _out(v: Val, up: object | null): Json | undefined { return this._dev && isObj(v) ? (this._shell(v, up) as Json) : v; }
+  /** 五种原始的写里：left 离开树、came 回到树上（只在 devChecks 开着时记）。 */
+  private _moved(left: Val, came: Val): void {
+    const d = this._dev;
+    if (!d) return;
+    if (isObj(left)) d.out.add(left);
+    if (isObj(came)) d.out.delete(came);
+  }
 
-  get(key: string): Json | undefined { return this._cur.get(key); }
+  get(key: string): Json | undefined { return this._out(this._cur.get(key), null); }
   has(key: string): boolean { return this._cur.has(key); }
   keys(): IterableIterator<string> { return this._cur.keys(); }
 
@@ -434,9 +482,14 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     const P = ownPath(path, `json ${this.name} find`);
     if (!P.length) throw new Error(`json ${this.name} find: the path is empty (the first step is a name)`);
     if (typeof P[0] !== "string") throw new Error(`json ${this.name} find: the first step is a name, got ${showStep(P[0])}`);
-    let node: Val = this._cur.get(P[0]);
-    for (let i = 1; i < P.length && node !== undefined; i++) node = stepIn(node, P[i]);
-    return node;
+    let node: Val = this._cur.get(P[0]), up: object | null = null;
+    if (this._dev && isObj(node)) this._shell(node, null);
+    for (let i = 1; i < P.length && node !== undefined; i++) {
+      const next = stepIn(node, P[i]);
+      if (this._dev && isObj(next)) this._shell(next, node as object);   // 走一步包一步（记下上面是谁）
+      up = node as object; node = next;
+    }
+    return this._out(node, P.length > 1 ? up : null);
   }
 
   /** 打开文件时放进去（抄一份）：不是一步，不进历史。有一步开着、或者这个名字已经有了 = 抛。 */
@@ -666,6 +719,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     let e: Entry | null = null;
     for (const b of books) if (b.first(BIG, name)) b.log.push(e ??= { t: 0, name, old });
     if (v === undefined) this._cur.delete(name); else this._cur.set(name, v);
+    this._moved(old, v);
     this._say(rep, name, null, name, old, v);
     return old;
   }
@@ -702,6 +756,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
       d[k] = v as Json;
     }
     if (isObj(v)) PARENT.set(v, d);
+    this._moved(old, v);
     const L = PARENT.get(d);
     if (Array.isArray(L)) INDEX.get(L)?.delete(k);   // d 是清单里的一项：这一项的 k 变了，那张清单按 k 的对照作废
     this._say(rep, name, d, k, old, v);
@@ -715,6 +770,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     for (const b of books) if (b.first(L, slotOf(by, id))) b.log.push(e ??= { t: 2, name, node: L, by, id, pos, old });
     L[pos] = v;
     if (isObj(v)) PARENT.set(v, L);
+    this._moved(old, v);
     const per = INDEX.get(L);
     if (per) for (const b2 of per.keys()) if (b2 !== by) per.delete(b2);
     this._say(rep, name, L, id, old, v);
@@ -723,7 +779,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   /** 清单里把这几项放到 pos（升序，放完之后的位置）。 */
   private _ins(name: string, L: MList, by: string, pos: readonly number[], items: readonly Json[], books: readonly Book[], rep: Rep | null): void {
     insertAt(L, pos, items);
-    for (const it of items) if (isObj(it)) PARENT.set(it, L);
+    for (const it of items) { if (isObj(it)) PARENT.set(it, L); this._moved(undefined, it); }
     INDEX.delete(L);
     const e: Entry = { t: 3, name, node: L, by, pos, items, ins: true };
     for (const b of books) b.log.push(e);
@@ -732,6 +788,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   /** 清单里拿掉 pos（升序）那几项。交回拿掉的。 */
   private _del(name: string, L: MList, by: string, pos: readonly number[], books: readonly Book[], rep: Rep | null): MList {
     const items = removeAt(L, pos);
+    for (const it of items) this._moved(it, undefined);
     INDEX.delete(L);
     const e: Entry = { t: 3, name, node: L, by, pos, items, ins: false };
     for (const b of books) b.log.push(e);

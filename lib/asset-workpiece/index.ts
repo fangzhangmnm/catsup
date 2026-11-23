@@ -334,10 +334,10 @@ export class AssetWorkpiece {
     const refs = new RefGraph();
     const inner: Inner = {
       wp, types, refs, kinds: new Set(),
-      assets: new JsonStore(wp, STORES.assets, { onWrite: (k, node, slot, before, after) => refs.write(k, node, slot, before, after) }),
+      assets: new JsonStore(wp, STORES.assets, { onWrite: (k, node, slot, before, after) => refs.write(k, node, slot, before, after), ...(opts.devChecks === true ? { devChecks: true } : {}) }),
       geometry: new Arrays(wp, STORES.geometry, opts.devChecks === true ? { devChecks: true } : {}),
       blobs: new Blobs(wp, STORES.blobs),
-      view: new JsonStore(wp, STORES.view, { view: true }),
+      view: new JsonStore(wp, STORES.view, { view: true, ...(opts.devChecks === true ? { devChecks: true } : {}) }),
       notes: new JsonStore(wp, STORES.geometryNotes),
     };
     this.#wp = wp; this.#in = inner;

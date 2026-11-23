@@ -85,12 +85,13 @@ export function lookOf(r: AssetReader, stamps = true): string {
 }
 
 export interface Kit { aw: AssetWorkpiece; minted: () => number; look: (stamps?: boolean) => string }
+/** devChecks 默认开着（第七刀第 4 节：读出来的值是只读的壳）；false = 关。 */
 export function fresh(opts: { rules?: readonly Rule[]; devChecks?: boolean; quotaBytes?: number } = {}): Kit {
   let n = 0;
   const aw = new AssetWorkpiece({
     sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` },
     types: TYPES, commands: commands(),
-    ...(opts.rules ? { rules: opts.rules } : {}), ...(opts.devChecks ? { devChecks: true } : {}), ...(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {}),
+    ...(opts.rules ? { rules: opts.rules } : {}), ...(opts.devChecks !== false ? { devChecks: true } : {}), ...(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {}),
   } as ConstructorParameters<typeof AssetWorkpiece>[0]);
   return { aw, minted: () => n, look: (stamps = true) => lookOf(aw.reader, stamps) };
 }

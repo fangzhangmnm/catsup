@@ -147,3 +147,73 @@ describe("第七刀第 8 条：只靠订阅维护影子（接进 JSON 的随机�
     eq(made[0].bad, null);
   });
 });
+
+describe("第七刀第 9 条：开发模式的壳", () => {
+  const dev = (on: boolean, init: Record<string, U.Json>, onWrite?: U.JsonWriteListener) => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j", { devChecks: on, ...(onWrite ? { onWrite } : {}) });
+    for (const [k, v] of Object.entries(init)) j.load(k, v);
+    return { wp, j };
+  };
+  const throwsRe = (f: () => unknown, re: RegExp, msg: string) => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e instanceof Error && re.test(e.message), `${msg}：${String(e)}`); };
+  const init = () => ({ k: { a: 1, in: { b: [1, 2, 3] }, parts: [{ id: "p1", at: [0, 0, 0] }, { id: "p2", at: [1, 1, 1] }] } });
+  it("改读出来的值的每种写法都当场抛，说清是哪个组件；里面什么都没变", () => {
+    const { j } = dev(true, init());
+    const k = j.get("k") as Record<string, any>, b = j.find(["k", "in", "b"]) as any[];
+    const ways: [string, () => unknown][] = [
+      ["设", () => { k.a = 2; }], ["设新键", () => { k.z = 2; }], ["删", () => { delete k.a; }],
+      ["定义属性", () => Object.defineProperty(k, "a", { value: 3 })], ["Object.assign", () => Object.assign(k, { a: 4 })],
+      ["往下读到的也是壳", () => { k.in.c = 1; }], ["清单里一项", () => { k.parts[0].at[0] = 9; }],
+      ["push", () => b.push(4)], ["sort", () => b.sort((x, y) => y - x)], ["splice", () => b.splice(0, 1)], ["设长度", () => { b.length = 0; }],
+      ["reverse", () => b.reverse()], ["fill", () => b.fill(0)], ["setPrototypeOf", () => Object.setPrototypeOf(k, null)],
+      ["preventExtensions", () => Object.preventExtensions(k)], ["freeze", () => Object.freeze(k)],
+    ];
+    for (const [what, f] of ways) throwsRe(f, /json j: .*read-only/, what);
+    eq(J(j.get("k")), J(init().k), "什么都没变");
+  });
+  it("读被拿掉的那一块 = 抛；撤销放回去之后又能读；删清单的一项、换掉整份同样", () => {
+    const { wp, j } = dev(true, init());
+    const inner = j.find(["k", "in"]) as Record<string, any>, deep = inner.b as any[], p1 = j.find(["k", "parts", { by: "id", is: "p1" }]) as Record<string, any>, whole = j.get("k") as Record<string, any>;
+    let s = wp.begin(); j.delete(s.pass, ["k"], ["in"]); s.commit();
+    throwsRe(() => inner.b, /taken out/, "读被拿掉的那一块");
+    throwsRe(() => deep[0], /taken out/, "它下面的也算");
+    throwsRe(() => Object.keys(inner), /taken out/, "列键也算");
+    eq(whole.a, 1, "没拿掉的照读");
+    wp.history.undo();
+    eq(J(inner), '{"b":[1,2,3]}', "撤销之后又能读"); eq(deep[2], 3);
+    s = wp.begin(); j.delete(s.pass, ["k", "parts"], ["p1"], { by: "id" }); s.commit();
+    throwsRe(() => p1.at, /taken out/, "删掉的那一项");
+    wp.history.undo(); eq(J(p1.at), "[0,0,0]", "撤销之后又能读");
+    s = wp.begin(); j.put(s.pass, [], ["k"], [{ fresh: true }]); s.commit();
+    throwsRe(() => whole.a, /taken out/, "整份换掉"); throwsRe(() => deep.length, /taken out/, "整份换掉，下面的也算");
+    eq(J(j.get("k")), '{"fresh":true}');
+    wp.history.undo(); eq(whole.a, 1); eq(deep.length, 3);
+  });
+  it("两次读出来是同一个壳；Array.isArray、Object.keys、JSON.stringify、sameJson、再 put 进去都照常", () => {
+    const { wp, j } = dev(true, init());
+    eq(j.get("k") === j.get("k"), true, "get 两次同一个");
+    eq(j.find(["k", "in", "b"]) === j.find(["k", "in", "b"]), true, "find 两次同一个");
+    eq((j.get("k") as any).in === j.find(["k", "in"]), true, "往下读和 find 是同一个");
+    eq(j.find(["k", "parts", { by: "id", is: "p2" }]) === (j.get("k") as any).parts[1], true, "按身份找和按下标读是同一个");
+    const b = j.find(["k", "in", "b"]) as any[];
+    eq(Array.isArray(b), true); eq(Object.keys(j.get("k") as object).join(","), "a,in,parts"); eq(J(j.get("k")), J(init().k));
+    eq(U.sameJson(j.get("k")!, init().k), true, "sameJson");
+    eq([...b].join(","), "1,2,3", "展开"); eq(b.map((x) => x * 2).join(","), "2,4,6", "map 交新的普通数组");
+    const s = wp.begin(); j.put(s.pass, [], ["copy"], [j.get("k")!]); j.put(s.pass, ["copy", "in"], ["b"], [[7]]); s.commit();
+    eq(J(j.find(["k", "in", "b"])), "[1,2,3]", "把读出来的再 put 进去 = 抄了一份，改它不动原来的");
+    eq(J(j.find(["copy", "in", "b"])), "[7]");
+  });
+  it("关着时不包（改得动 = 真的对象）；当场的订阅拿到的永远是真的对象（不是交出去的那个壳）", () => {
+    const off = dev(false, init());
+    (off.j.get("k") as any).a = 99; (off.j.find(["k", "in", "b"]) as any[]).push(4);
+    eq((off.j.get("k") as any).a, 99, "关着：get 交的就是里面那个对象"); eq(J(off.j.find(["k", "in", "b"])), "[1,2,3,4]", "关着：find 也是");
+    const got: { node: unknown; before: unknown; after: unknown }[] = [];
+    const on = dev(true, init(), (_n, node, _k, before, after) => { got.push({ node, before, after }); });
+    got.length = 0;   // load 那一下也报过
+    const kShell = on.j.get("k"), inShell = on.j.find(["k", "in"]);
+    const s = on.wp.begin(); on.j.put(s.pass, ["k"], ["in"], [{ b: [] }]); s.commit();
+    eq(got.length, 1); eq(got[0].node === kShell, false, "订阅拿到的容器不是壳"); eq(got[0].before === inShell, false, "旧值不是壳");
+    eq(got[0].after === on.j.find(["k", "in"]), false, "新值不是壳");
+    eq(J(got[0].before), '{"b":[1,2,3]}', "但内容一样");
+    on.wp.history.undo(); eq(got.length, 2); eq(got[1].after === inShell, false, "撤销时也不是壳"); eq(on.j.find(["k", "in"]) === inShell, true, "撤销放回去后读出来还是原来那个壳");
+  });
+});

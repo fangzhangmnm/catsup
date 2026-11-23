@@ -62,7 +62,7 @@ export function jsonSubject(name: string, opts: { setIn?: boolean; view?: boolea
   return {
     name,
     make: (wp, rnd) => {
-      const s = new U.JsonStore(wp, name, view ? { view } : {});
+      const s = new U.JsonStore(wp, name, { devChecks: true, ...(view ? { view } : {}) });   // 第七刀第 4 节：默认开着
       const shadow = new Map<string, J>();
       for (const k of KEYS) if (rnd() < 0.5) { const v = opts.ports ? randDoc(rnd) : randJson(rnd); s.load(k, v); shadow.set(k, clone(v)); }
       const h: JsonH = { s, shadow, view, mirror: new Map([...shadow].map(([k, v]) => [k, clone(v)])), bad: null, pubs: 0 };
