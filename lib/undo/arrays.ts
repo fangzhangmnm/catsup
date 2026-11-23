@@ -8,7 +8,8 @@
 //   · 落定封的记录 = 和开头比真不一样的那几样；活不活换了的行，它在每一列的数都抄进记录（以后被别的死行操作盖掉也还原得回来）。
 // 死掉的行里的值没有意义：比、报都不看；记录里还是带着，好让对调能原样来回。
 // 成批直接改（touch，大刀第四刀第 1 节）：声明的那一下把这些行记进三本账，之后写数组不经过表；
-//   立记号、回到记号、发布、落定、取消，这张表加行、加列、删列（和整张拿掉）之后视图失效；落定时查声明过的格是不是有限的数。
+//   立记号、回到记号、发布、落定、取消，这张表加行、加列、删列（和整张拿掉）之后视图失效；
+//   落定时照这一步旧值的账查碰过的 f64 格是不是有限的数（那里每一格只有一次，touch 多少次账都不涨）。
 // 本文件只 import core.ts、show.ts。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
@@ -33,7 +34,7 @@ export interface TableChanges {
 export interface TouchView {
   readonly column: string;
   readonly width: number;
-  /** 声明的行：去过重，照给的先后（拷贝，改它不影响表）。 */
+  /** 声明的行：去过重，照给的先后。每次读交回同一个数组，调的人不许改它（表的账不靠这一份）。 */
   readonly rows: Int32Array;
   readonly valid: boolean;
   /** 可以直接写的整列（end × width 个数）。只许写 rows 里的行。失效之后读它 = 抛。 */
@@ -180,8 +181,6 @@ export class Arrays implements WorkpieceComponent<Rec> {
   private _segs: Base[] = [new Base(K_SEG)];
   /** 还有效的成批改的视图。 */
   private _views: Touch[] = [];
-  /** 这一步里声明过的格（落定时查是不是有限的数）。 */
-  private _declared: { col: Col; rows: Int32Array }[] = [];
 
   /** @internal 开发和测试用的自查开着没有。 */ readonly _devChecks: boolean;
   /** devChecks（开发和测试用）：每次发布之前查有没有人绕过表直接改了数组；表长大时换下来的旧数组整条填毒值。 */
@@ -293,7 +292,6 @@ export class Arrays implements WorkpieceComponent<Rec> {
   /** @internal 交出一个成批改的视图：这些行记进三本账（这一步开头的、上一次发布以来的、这一段回到记号用的）。 */
   _touch(col: Col, rows: Int32Array): Touch {
     for (const r of rows) { this._noteCell(col, r); this._noteSeg(col, r); }
-    this._declared.push({ col, rows });
     const v = new Touch(this, col, rows);
     this._views.push(v);
     return v;
@@ -335,15 +333,17 @@ export class Arrays implements WorkpieceComponent<Rec> {
 
   seal(): { readonly rec: Rec; readonly content: boolean } | null {
     this._dropViews();
-    // 成批改写进去的不是有限的数 = 落定失败（核心取消整步：回到开头之后这里再被叫一次，那时都回到原值了）
-    for (const { col, rows } of this._declared) {
-      if (col.tab._a_tables() !== col.tab) continue;
-      for (const r of rows) {
-        if (!col.tab.alive(r) || col.tab._cols.get(col.spec.name) !== col) continue;
+    // 成批改写进去的不是有限的数 = 落定失败（核心取消整步：回到开头之后这里再被叫一次，那时都回到原值了）。
+    // 照这一步旧值的账查：碰过的 f64 格每格只记一次；经表写的进门就查过，再查一遍也过。
+    for (const b of this._step.cells.values()) {
+      const col = b.col;
+      if (col.spec.type !== "f64" || col.tab._a_tables() !== col.tab || col.tab._cols.get(col.spec.name) !== col) continue;
+      for (let i = 0; i < b.n; i++) {
+        const r = b.rows[i];
+        if (!col.tab.alive(r) || (col.has && !col.has[r])) continue;
         for (let j = 0; j < col.w; j++) { const x = col.data[r * col.w + j]; if (!Number.isFinite(x)) throw new Error(`arrays ${this.name}.${col.tab.name}.${col.spec.name}: row ${r} holds ${x}, not a finite number (written through touch)`); }
       }
     }
-    this._declared = [];
     const base = this._step;
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
@@ -558,7 +558,7 @@ class Touch implements TouchView {
   }
   get column(): string { return this._col.spec.name; }
   get width(): number { return this._col.w; }
-  get rows(): Int32Array { return this._rows.slice(); }
+  get rows(): Int32Array { return this._rows; }
   get valid(): boolean { return this._valid; }
   get data(): Float64Array {
     if (!this._valid) throw new Error(`arrays ${this._a.name}.${this._col.tab.name} touch ${this._col.spec.name}: this view is no longer valid (a mark, a rewind, a publish, the end of the step, or rows / columns added or removed); touch again`);

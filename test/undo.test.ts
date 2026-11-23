@@ -842,3 +842,69 @@ describe("第五刀之二第 2 段：额度重新估、show、守卫", () => {
     eq(U.show(() => 1), "function"); eq(U.show(10n), "bigint");
   });
 });
+
+describe("第五刀之二第 4 段：热循环里的几处（第 18–20 条）", () => {
+  const arraysOne = () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
+    a.loadTable("t", 3, [{ spec: { name: "p", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2] }]);
+    return { wp, t: a.table("t")! };
+  };
+  it("第 18 条：一步里 touch 一千次同样的行再落定 = 能落定；写进去的不是有限的数照旧落定失败", () => {
+    let { wp, t } = arraysOne();
+    let s = wp.begin();
+    for (let k = 0; k < 1000; k++) { const v = t.touch(s.pass, "p", [0, 2]); v.data[0] = k; v.data[5] = -k; }
+    s.commit();
+    eq(Array.from(t.column("p")).join(","), "999,0,1,1,2,-999");
+    ({ wp, t } = arraysOne());
+    s = wp.begin();
+    for (let k = 0; k < 1000; k++) { const v = t.touch(s.pass, "p", [1]); v.data[2] = k; }
+    t.touch(s.pass, "p", [1]).data[3] = Infinity;
+    let e: unknown = null; try { s.commit(); } catch (x) { e = x; }
+    assert(e instanceof U.CommitError && /not a finite number/.test(String((e as Error).cause)), String(e));
+    eq(Array.from(t.column("p")).join(","), "0,0,1,1,2,2", "整步取消了");
+  });
+  it("第 19 条：view.rows 两次读是同一个数组；calls、entries() 没变时是同一个数组，变了换一个", () => {
+    const { wp, t } = arraysOne(), s = wp.begin();
+    const v = t.touch(s.pass, "p", [2, 0]);
+    assert(v.rows === v.rows, "rows 同一个"); eq([...v.rows].join(","), "2,0");
+    s.cancel();
+    const tab = new U.CommandTable<{ n: number }>();
+    tab.define("add", { run: (w, _p, args) => { w.n += (args as { k: number }).k; } });
+    const w = { n: 0 }, wp2 = new U.Workpiece(), c = new U.JsonStore(wp2, "c");
+    c.load("x", 0);
+    tab.define("put", { run: (_w, p, args) => { c.set(p, "x", args as U.Json); } });
+    const gs = new U.Gestures(wp2, tab, w);
+    const g = gs.begin({ label: "试" });
+    const c0 = g.calls;
+    assert(c0 === g.calls && Object.isFrozen(c0), "没跑命令 = 同一个、冻住的");
+    g.run({ name: "put", args: 1 }); const c1 = g.calls;
+    assert(c1 !== c0 && c1 === g.calls, "跑了一条换一个，之后两次读同一个");
+    const k = g.mark(); g.run({ name: "put", args: 2 }); const c2 = g.calls;
+    g.backTo(k); assert(g.calls !== c2 && g.calls.length === 1, "回了记号换一个");
+    g.backTo(k); const c3 = g.calls; g.backTo(k); assert(g.calls === c3, "回到同一个记号、什么都没去掉 = 还是那个");
+    g.commit();
+    const e0 = wp2.history.entries();
+    assert(e0 === wp2.history.entries() && Object.isFrozen(e0), "entries 没变 = 同一个、冻住的");
+    assert(U.gestureMeta(e0[0])!.calls === c3, "落定时不再另抄 calls");
+    wp2.history.undo();
+    assert(wp2.history.entries() === e0, "撤销不改条目 = 还是那个");
+    const g2 = gs.begin({ label: "又" }); g2.run({ name: "put", args: 3 }); g2.commit();
+    assert(wp2.history.entries() !== e0, "落定一条（重做那头丢了）= 换一个");
+  });
+  it("第 20 条：进过门的命令再跑，参数是同一个对象（没再抄）；手写的照旧抄一份", () => {
+    const tab = new U.CommandTable<null>(), seen: unknown[] = [];
+    const wp = new U.Workpiece(), js = new U.JsonStore(wp, "j"), gs = new U.Gestures(wp, tab, null);
+    js.load("n", 0);
+    tab.define("see", { run: (_w, p, args) => { seen.push(args); js.set(p, "n", seen.length); } });
+    const raw = { deep: { list: [1, 2, 3] } };
+    let g = gs.begin({ label: "一" }); g.run({ name: "see", args: raw }); const first = g.calls[0]; g.commit();
+    assert(first.args !== raw && Object.isFrozen(first.args), "手写的抄了一份冻住的");
+    assert(seen[0] === first.args, "命令拿到的就是进门的那一份");
+    g = gs.begin({ label: "二" }); g.run(first); g.commit();
+    assert(seen[1] === first.args, "进过门的再跑：参数原样，没再抄");
+    const again = U.gestureMeta(wp.history.entries()[1])!.calls[0];
+    assert(again === first, "历史里记的就是进过门的那一条");
+    wp.history.undo(); const re = gs.reopen()!; re.commit();
+    assert(seen[2] === first.args, "重新打开重跑：参数原样");
+  });
+});

@@ -42,8 +42,11 @@ export interface GestureMeta {
 }
 /** 手势造出来的那几份（按对象认：别人手写一个长得一样的不算）。 */
 const METAS = new WeakSet<object>();
+/** 进过门的那一份（按对象认）：再进门原样用，不再抄、不再走（第五刀之二第 4 节）。 */
+const ADMITTED = new WeakSet<object>();
+/** calls 是手势交回的那个冻住的数组，原样记，不再抄。 */
 function makeMeta(label: string, calls: readonly Call[], direct: boolean, session: string | undefined): GestureMeta {
-  const c = Object.freeze([...calls]);
+  const c = Object.isFrozen(calls) ? calls : Object.freeze([...calls]);
   const m: GestureMeta = Object.freeze(session === undefined ? { label, calls: c, direct } : { label, calls: c, direct, session });
   METAS.add(m);
   return m;
@@ -104,12 +107,14 @@ class GestureImpl<W> implements Gesture {
   readonly label: string; readonly session: string | undefined; readonly direct: boolean;
   readonly #h: Host<W>; readonly #step: Step; readonly #reopened: Reopened | null;
   #ran: Ran[] = []; #closed = false;
+  /** calls 交出去的那一份：跑了新命令、回了记号才换。 */
+  #calls: readonly Call[] | null = null;
   constructor(h: Host<W>, step: Step, label: string, session: string | undefined, direct: boolean, reopened: Reopened | null) {
     this.#h = h; this.#step = step; this.label = label; this.session = session; this.direct = direct; this.#reopened = reopened;
   }
   /** 关了：自己关的，或者这一步在手势外面被关掉了。 */
   get closed(): boolean { return this.#closed || this.#step.state !== "open"; }
-  get calls(): readonly Call[] { return Object.freeze(this.#ran.map((r) => r.call)); }
+  get calls(): readonly Call[] { return (this.#calls ??= Object.freeze(this.#ran.map((r) => r.call))); }
   get marks(): number { return this.closed ? 0 : this.#step.marks; }
   get reopened(): readonly Call[] | null { return this.#reopened?.calls ?? null; }
   get pass(): WritePass {
@@ -165,7 +170,7 @@ class GestureImpl<W> implements Gesture {
     let out: unknown;
     try { out = this.#raw(a); }
     catch (e) { if (!this.#closed) this.#restore(); throw e; }
-    this.#ran.push({ call: a.call, after: this.#step.marks });
+    this.#ran.push({ call: a.call, after: this.#step.marks }); this.#calls = null;
     return out;
   }
   preview(call: Call): unknown {
@@ -175,15 +180,16 @@ class GestureImpl<W> implements Gesture {
     let i = this.#ran.length;
     while (i > 0 && this.#ran[i - 1].after === k) i--;
     const tail = this.#ran.splice(i);
+    if (tail.length) this.#calls = null;
     if (tail.length) this.#step.rewindTo(k);
     let out: unknown;
     try { out = this.#raw(a); }
     catch (e) {
       // 回到这一次 preview 之前的样子：上一次预演的那几条放回去、重跑
-      if (!this.#closed) { this.#ran.push(...tail); this.#restore(); }
+      if (!this.#closed) { this.#ran.push(...tail); this.#calls = null; this.#restore(); }
       throw e;
     }
-    this.#ran.push({ call: a.call, after: k });
+    this.#ran.push({ call: a.call, after: k }); this.#calls = null;
     return out;
   }
   mark(): number { this.#live("mark"); return this.#step.mark(); }
@@ -192,7 +198,7 @@ class GestureImpl<W> implements Gesture {
     this.#step.rewindTo(k);   // k 不对 = 核心抛，什么都没动
     let i = this.#ran.length;
     while (i > 0 && this.#ran[i - 1].after >= k) i--;
-    this.#ran.length = i;
+    if (i !== this.#ran.length) { this.#ran.length = i; this.#calls = null; }
   }
   changed(): Changes { this.#live("changed"); return this.#step.changed(); }
   flush(): Changes { this.#live("flush"); return this.#step.flush(); }
@@ -248,8 +254,11 @@ export class Gestures<W> {
     if (!call || typeof call !== "object" || typeof call.name !== "string" || !call.name) throw new Error(`${who}: a call is { name, args? }`);
     const def = this.table.get(call.name);
     if (!def) throw new Error(`${who}: no command named ${call.name}`);
+    if (ADMITTED.has(call)) return { call, def };
     const args = call.args === undefined ? undefined : copyJson(call.args, `${who}: ${call.name} args`);
-    return { call: Object.freeze(args === undefined ? { name: call.name } : { name: call.name, args }), def };
+    const c: Call = Object.freeze(args === undefined ? { name: call.name } : { name: call.name, args });
+    ADMITTED.add(c);
+    return { call: c, def };
   }
   /** 已经有手势开着、或者核心有一步开着 = 抛。 */
   #free(what: string): void {

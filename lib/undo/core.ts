@@ -268,6 +268,8 @@ export class History {
   private _usage = 0;
   private _quota: number;
   private _evicted = 0;
+  /** entries() 交出去的那一份：条目变了才换（第五刀之二第 4 节）。 */
+  private _entries: readonly Entry[] | null = null;
   private _nextId = 1;
   /** 正在撤销重做对调；这时有人叫作废 = 先记下，这一次 swap 算失败。 */
   private _flipping = false;
@@ -294,7 +296,7 @@ export class History {
     this._voiding = true;
     try {
       const items = this._items;
-      this._items = []; this._cursor = 0;
+      this._items = []; this._cursor = 0; this._entries = null;
       for (const it of items) this._drop(it);
       this._usage = 0;
     } finally { this._voiding = false; }
@@ -305,6 +307,7 @@ export class History {
 
   /** @internal 新的一条落定：游标上面等着重做的丢掉，再按额度挤。 */
   _push(meta: unknown, content: boolean, recs: Rec[], bytes: number): void {
+    this._entries = null;
     for (const it of this._items.splice(this._cursor)) this._drop(it);
     const pub: Entry = Object.freeze({ id: this._nextId++, meta, content });
     this._items.push({ pub, recs, bytes });
@@ -320,6 +323,7 @@ export class History {
       if (this._cursor > 0 && this._items[0] !== protect) { it = this._items.shift()!; this._cursor--; this._evicted++; }
       else if (this._items[this._items.length - 1] !== protect) it = this._items.pop()!;
       else break;
+      this._entries = null;
       this._drop(it);
     }
   }
@@ -382,7 +386,8 @@ export class History {
   redo(): { readonly entry: Entry; readonly changes: Changes } | null { return this._turn("redo"); }
   canUndo(): boolean { return this._cursor > 0; }
   canRedo(): boolean { return this._cursor < this._items.length; }
-  entries(): readonly Entry[] { return this._items.map((x) => x.pub); }
+  /** 冻住的；两次读之间历史没变 = 同一个数组。 */
+  entries(): readonly Entry[] { return (this._entries ??= Object.freeze(this._items.map((x) => x.pub))); }
   get position(): number { return this._cursor; }
   peek(dir: "undo" | "redo"): Entry | undefined { return (dir === "undo" ? this._items[this._cursor - 1] : this._items[this._cursor])?.pub; }
   usageBytes(): number { return this._usage; }
