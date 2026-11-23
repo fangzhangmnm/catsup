@@ -17,18 +17,16 @@ export function isRef(v: V): v is { readonly ref: string } {
   return ks.length === 1 && ks[0] === "ref" && typeof (v as { ref: unknown }).ref === "string";
 }
 const bump = (d: Map<string, number>, k: string, n: number) => { const x = (d.get(k) ?? 0) + n; if (x) d.set(k, x); else d.delete(k); };
-function count(v: V, d: Map<string, number>, sign: number): void {
-  if (v === null || typeof v !== "object") return;
-  if (isRef(v)) { bump(d, v.ref, sign); return; }
-  if (Array.isArray(v)) { for (const e of v) count(e, d, sign); return; }
-  for (const k of Object.keys(v)) count((v as Record<string, V>)[k], d, sign);
-}
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
-/** 一整份：头三个保留的键不算。 */
-function countDoc(v: V, d: Map<string, number>, sign: number): void {
-  if (v === null || typeof v !== "object") return;
-  for (const k of Object.keys(v)) if (!RESERVED.has(k)) count((v as Record<string, V>)[k], d, sign);
+const isObj = (v: V): v is object => v !== null && typeof v === "object";
+/** 不是数组的字典是不是引用（只有一个键 ref、值是字符串）：是 = 交回指着谁，不是 = null。不取全部的键（不造数组）。 */
+function refOf(v: object): string | null {
+  let n = 0, r: V;
+  for (const k in v) { if (!own(v, k)) continue; if (++n > 1 || k !== "ref") return null; r = (v as { ref: V }).ref; }
+  return n === 1 && typeof r === "string" ? r : null;
 }
+/** 一个字典有几个自己的键（不造数组）。 */
+function keyCount(v: object): number { let n = 0; for (const k in v) if (own(v, k)) n++; return n; }
 export interface RefCount { readonly guid: string; readonly count: number }
 const listOf = (m: Map<string, number> | undefined): readonly RefCount[] =>
   Object.freeze(m ? [...m].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map(([guid, count]) => Object.freeze({ guid, count })) : []);
@@ -39,29 +37,50 @@ export class RefGraph {
   readonly #to = new Map<string, Map<string, number>>();
   /** 每样东西现在的整份（最上面那个字典）：认「容器是不是最上面那个」用。只留现在的，换掉就丢。 */
   readonly #top = new Map<string, object>();
-  /** JsonStore 的 onWrite 接这里：key = 这样东西的名字；容器 node 的 slot 这一格从 before 变成 after。 */
+  /** 正在记的是哪样东西（write 一进门设好；#count / #add 记到它名下）。 */
+  #k = "";
+  /** JsonStore 的 onWrite 接这里：key = 这样东西的名字；容器 node 的 slot 这一格从 before 变成 after。
+   *  数到一个引用就直接记进两张表，不先收一份（第七刀的补第二步第 2 处：每叫一次不造对象）。先记加的、再记减的：
+   *  一对没变的引用中途不会掉到 0、被删了又重建。 */
   write(key: string, node: unknown, slot: string | number, before: unknown, after: unknown): void {
-    const d = new Map<string, number>();
+    this.#k = key;
     if (node === null) {
-      countDoc(before, d, -1); countDoc(after, d, +1);
-      if (after !== null && typeof after === "object") this.#top.set(key, after); else this.#top.delete(key);
-    } else if (Array.isArray(node)) { count(before, d, -1); count(after, d, +1); }
-    else if (node === this.#top.get(key)) { if (!RESERVED.has(String(slot))) { count(before, d, -1); count(after, d, +1); } }
-    else if (slot !== "ref" && !own(node as object, "ref")) { count(before, d, -1); count(after, d, +1); }
-    else this.#dict(node as Record<string, V>, String(slot), before, d);
-    for (const [t, c] of d) { this.#bump(this.#from, key, t, c); this.#bump(this.#to, t, key, c); }
+      this.#countDoc(after, +1); this.#countDoc(before, -1);
+      if (isObj(after)) this.#top.set(key, after); else this.#top.delete(key);
+      return;
+    }
+    const plain = Array.isArray(node) || (slot !== "ref" && !own(node as object, "ref"));
+    // 前后都不是对象、又不碰 ref：数不出任何引用，进门就走（碰 ref 的字典例外：{ref: "a"} 把 ref 换成 "b"、删掉别的键变成引用，前后都不是对象也会变）
+    if (plain && !isObj(before) && !isObj(after)) return;
+    if (Array.isArray(node)) { this.#count(after, +1); this.#count(before, -1); }
+    else if (node === this.#top.get(key)) { if (!RESERVED.has(String(slot))) { this.#count(after, +1); this.#count(before, -1); } }
+    else if (plain) { this.#count(after, +1); this.#count(before, -1); }
+    else this.#dict(node as Record<string, V>, String(slot), before);
+  }
+  #add(t: string, n: number): void { this.#bump(this.#from, this.#k, t, n); this.#bump(this.#to, t, this.#k, n); }
+  #count(v: V, sign: number): void {
+    if (!isObj(v)) return;
+    if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) this.#count(v[i], sign); return; }
+    const r = refOf(v);
+    if (r !== null) { this.#add(r, sign); return; }
+    for (const k in v) if (own(v, k)) this.#count((v as Record<string, V>)[k], sign);
+  }
+  /** 一整份：头三个保留的键不算。 */
+  #countDoc(v: V, sign: number): void {
+    if (!isObj(v)) return;
+    for (const k in v) if (own(v, k) && !RESERVED.has(k)) this.#count((v as Record<string, V>)[k], sign);
   }
   /** 一个字典的 k 这一格刚从 before 变成现在的样子，而且碰到了 ref：写之前、写之后有一头是引用 = 整个字典重数。 */
-  #dict(D: Record<string, V>, k: string, before: V, d: Map<string, number>): void {
-    const keys = Object.keys(D), had = own(D, k);
+  #dict(D: Record<string, V>, k: string, before: V): void {
+    const n = keyCount(D), had = own(D, k);
     // 写之前的键：现在的键，去掉 k（原来没有）或者加上 k（原来有、现在没了）
-    const n0 = keys.length - (had ? 1 : 0) + (before !== undefined ? 1 : 0);
+    const n0 = n - (had ? 1 : 0) + (before !== undefined ? 1 : 0);
     const startRef = n0 === 1 && (k === "ref" ? typeof before === "string" : own(D, "ref") && typeof D.ref === "string");
-    const nowRef = isRef(D);
-    if (!startRef && !nowRef) { count(before, d, -1); count(had ? D[k] : undefined, d, +1); return; }
-    if (startRef) bump(d, (k === "ref" ? before : D.ref) as string, -1);
-    else { for (const x of keys) if (x !== k) count(D[x], d, -1); count(before, d, -1); }
-    count(D, d, +1);
+    const nowRef = refOf(D) !== null;
+    if (!startRef && !nowRef) { this.#count(had ? D[k] : undefined, +1); this.#count(before, -1); return; }
+    this.#count(D, +1);
+    if (startRef) this.#add((k === "ref" ? before : D.ref) as string, -1);
+    else { for (const x in D) if (own(D, x) && x !== k) this.#count(D[x], -1); this.#count(before, -1); }
   }
   #bump(m: Map<string, Map<string, number>>, a: string, b: string, n: number): void {
     let inner = m.get(a);

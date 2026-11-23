@@ -281,3 +281,35 @@ describe("第七刀第 5½ 节：字典删键只扫一遍（倒着做不扫，�
     s.commit();
   });
 });
+
+describe("第七刀的补第二步第 6 处：倒着放时，一个字典从第一次「放回第几位」才开始记键的先后", () => {
+  const keys = (j: U.JsonStore) => Object.keys(j.get("k") as object).join(",");
+  it("一步里往字典加一个键：落定、撤销、重做，键的先后都对", () => {
+    const { wp, j } = fresh({ k: { a: 1, b: 2, c: 3 } });
+    const s = wp.begin(); j.put(s.pass, ["k"], ["d"], [4]); s.commit();
+    eq(keys(j), "a,b,c,d");
+    wp.history.undo(); eq(keys(j), "a,b,c", "撤销");
+    wp.history.redo(); eq(keys(j), "a,b,c,d", "重做");
+  });
+  it("同一步里加在最后、删前面的、加数字样子的键混着来：撤销、重做都回到当时的先后（倒着放中途才开始记的那个字典也对）", () => {
+    const { wp, j } = fresh({ k: { a: 1, b: 2, c: 3, d: 4 } });
+    const s = wp.begin();
+    j.put(s.pass, ["k"], ["e"], [5]); j.delete(s.pass, ["k"], ["a"]); j.put(s.pass, ["k"], ["7"], [7]); j.delete(s.pass, ["k"], ["c"]); j.put(s.pass, ["k"], ["a"], [9]);
+    s.commit();
+    eq(keys(j), "7,b,d,e,a");
+    wp.history.undo(); eq(keys(j), "a,b,c,d", "撤销：删掉的放回原来那一位，加的拿掉");
+    wp.history.redo(); eq(keys(j), "7,b,d,e,a", "重做");
+    wp.history.undo(); eq(keys(j), "a,b,c,d");
+  });
+  it("预演：每帧回到记号再加键、删键，落定之后先后对；取消回到最开始", () => {
+    const { wp, j } = fresh({ k: { a: 1, b: 2, c: 3 } });
+    let s = wp.begin(); s.mark();
+    for (let f = 0; f < 5; f++) {
+      s.rewindTo(1); eq(keys(j), "a,b,c", `第 ${f} 帧回到记号`);
+      j.put(s.pass, ["k"], [`n${f}`], [f]); if (f % 2) j.delete(s.pass, ["k"], ["b"]); s.flush();
+    }
+    s.commit(); eq(keys(j), "a,b,c,n4", "最后一帧只加了 n4");
+    wp.history.undo(); eq(keys(j), "a,b,c");
+    s = wp.begin(); s.mark(); j.delete(s.pass, ["k"], ["a"]); j.put(s.pass, ["k"], ["z"], [0]); s.rewindTo(1); eq(keys(j), "a,b,c", "回到记号"); s.cancel(); eq(keys(j), "a,b,c");
+  });
+});

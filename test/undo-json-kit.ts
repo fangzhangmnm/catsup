@@ -302,9 +302,21 @@ function portsOne(h: JsonH, pass: U.WritePass, rnd: () => number): "ok" | "threw
   if (next === null) {
     if (!threw) throw new Error(`${JSON.stringify(op)} should have thrown (${why})`);
     if (photo(h.s) !== before) throw new Error(`${JSON.stringify(op)} threw but changed something`);
+    findCheck(h, op);
     return "threw";
   }
   if (threw) throw new Error(`${JSON.stringify(op)} threw: ${String(threw)}`);
   h.shadow = next;
+  findCheck(h, op);
   return "ok";
+}
+/** 第七刀的补第二步第 1 处：每走一步，对着 id 或 k 按身份找一次，和模型比——对着一个字段找过、经另一条路（对着另一个字段、
+ *  整项换、删键、倒回去）把某一项的那个字段改掉之后，再找要是新的。用自己的随机数，不动随机走那一条（原来的走法一步不变）。 */
+let findSeed = 0x2545f491;
+function findCheck(h: JsonH, op: POp): void {
+  const r = () => { findSeed ^= findSeed << 13; findSeed ^= findSeed >>> 17; findSeed ^= findSeed << 5; return (findSeed >>> 0) / 4294967296; };
+  const k = r() < 0.6 && typeof op.at[0] === "string" ? op.at[0] : pick(KEYS, r), by = r() < 0.5 ? "id" : "k", raw = pick(IDS, r), is = by === "k" ? kOf(raw) : raw;
+  const want = stepM(stepM(h.shadow.get(k), "parts"), { by, is });
+  const got = h.s.find([k, "parts", { by, is }]);
+  if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`after ${JSON.stringify(op)}: find ${k}.parts[${by}=${String(is)}] = ${JSON.stringify(got)}, model ${JSON.stringify(want)}`);
 }

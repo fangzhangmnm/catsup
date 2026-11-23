@@ -4,7 +4,7 @@
 // 组件的合同 = WorkpieceComponent（core.ts）；两个组件 = JsonStore（json.ts）、Arrays（arrays.ts）。测试只经这里。
 export { Workpiece, Step, History, WritePass, RefusedError, FlipError, CommitError, ListenerError } from "./core.ts";
 export type { WorkpieceComponent, Entry, Changes } from "./core.ts";
-export { JsonStore, sameJson } from "./json.ts";
+export { JsonStore, copyJson, sameJson } from "./json.ts";
 export type { Json, JsonChange, JsonChanges, JsonId, JsonStep, JsonPath, JsonTouched, JsonWriteListener } from "./json.ts";
 export { Arrays } from "./arrays.ts";
 export type { ArrayTable, ColumnSpec, ColumnInit, ReadonlyNumbers, TableChanges, ArraysChanges, TouchView } from "./arrays.ts";
