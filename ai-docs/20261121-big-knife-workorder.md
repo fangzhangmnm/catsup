@@ -3666,3 +3666,41 @@ export class AssetSceneSource implements SceneSource {
 - :538 补写戳的口认不出是门里翻好的那一份清单 = 自己再翻一次。底盘的落定总是拿同一份清单先叫门、再叫补写戳的口，走不到这一半。
 - :604 `onChanges` 交进来的不是函数 = 抛。
 - 「花的时间随变了的东西涨、不随全部东西涨」：翻译只走底盘报的那几样和那几张表，`unstampedOf` 每样东西查一次。读代码看的，没量。
+
+### 第十刀「中间层共用的一套，头三样——走法搬过来、部件的规矩、部件的动作」（04:15:42 开工，04:47 做完三小段，04:48 跑完 `npm test`，04:52 写完这一节；没到 60 分钟的点；Claude Opus 5.5，Catsup小弟）
+
+**每段的提交**（每个提交之前跑过 `npm run test:changed`，每次都走到了全套）：
+
+| 段 | 提交 | 时刻 | 全套 |
+|---|---|---|---|
+| 1. 走法搬到新的线上（第 1 节；测试第 1、2、3、7 条；上一代的走法另起文件留给显示） | 4011ac9a | 04:26 | 3778 过 0 红 |
+| 2. 谁摆着谁（第 2 节；测试第 4 条前一半：直接写的手势随机走） | ea99e1f4 | 04:30 | 3780 过 0 红 |
+| 3. 两条规矩和七条命令（第 3、4 节；测试第 4 条后一半、第 5、6 条） | 14709a7e | 04:47 | 3811 过 0 红 |
+| 4. `npm test`、这一节 | （这一节另一个提交） | 04:48 | `npm test` 3811 过、0 红、10 待办（老的） |
+
+- 新测试：`test/expansion.test.ts` 10 条（第 1、2、3、7 条）；`test/place-index.test.ts` 3 条（手写的一份；直接写的手势 16 个种子 × 300 步；七条命令走的 12 个种子 × 300 步，覆盖面那一句要求七条命令、整张换、加删东西都成过，两条规矩都拒过，拒后取消、预演、几种发布各走到 3 次以上）；`test/part-commands.test.ts` 30 条（第 5 条 7 条；第 6 条七条命令各三条〔做了什么 + 撤销重做 + 预演几帧再落定；参数不对的每一种；`checkCommand` 三遍〕+ 另两条）。第 8 条 = 第九刀的测试原样绿。
+- 弄坏过（都已还原）：第 1 段五处（盖的 transform 认不出时退回那个 asset 自己的、层不往下传、问 into 之前先读了那样东西、override 不查、圈晚一层才认），每处走法那个文件红 2 条；第 2 段五处（override 这个键换掉不重读、逐项的字典写不管、拿掉时不减重了 guid 的那几项、最上面的 parts 键不管、认不出的一项当成没了），每处随机走红；第 3 段十五处（unique 落定时不查、圈不现读只问 index、圈从自己算起、`problems()` 动用的人那份、圈只看整张换的、add 不管 before、没有 parts 键不先放空的、setOverride 整个盖掉、duplicate 连外面的也改指、duplicate 不改指、makeUnique 不查同一样、add 不先查重、setOverride 的 null 不拿掉、拿掉本来没有的格、move 的 before 是自己不先查），十五处都红。第一轮判红绿的脚本有错（把「20 红」里的「0 红」当成了全绿），报了两处没红：「圈从自己算起」手动重跑是 20 红；「setOverride 整个盖掉」那时补了一条测试（已经盖着别的格的只换这一格）。改了判法之后十五处都红；第一轮 setOverride 那处本来红没红，没再查。
+
+**和这一页不一样的地方**：
+1. **【统筹 11-23 04:4x 改的定义，小弟报的】`no-place-loop` 不动用的人那份 index。** 页上原来写「落定时先照这一步的清单 `apply`」。照那样做，随机走种子 1 第 2 步和两条手写测试红：没发过帧就取消时什么都不发布，规矩补进去的 index 就停在一个从没发布出去的样子。停下来报，统筹定 A：这一步 `parts` 被写过的那几样摆着谁从 reader 现读，别的照 index 问，拼起来走圈；`problems()` 现建一份临时的 index；B、C 不做。代价：查圈时这一步碰过的每样东西把它那张 `parts` 整张读一遍，随那张清单的长度。页上第 2、3 节统筹已改（2164aedb）。
+2. 走法：`partsOf` 对不在的东西交空的。根的那个 asset 自己的 `transform` 也算进矩阵；根不问 `into`（只在到一个孩子之前问）。页上「`transform` 认不出 = 当没写（不动）」读成：盖的认不出 = 不动（单位矩阵），也算盖了，不退回它摆的那个 asset 自己的。
+3. 多了一个文件 `lib/expansion/parts-read.ts`（`parts` 认不认得出；走法、index、规矩、命令四处共用）。
+4. 上一代的走法留在 `src/workpiece-view/previous-walk.ts`：`parseTransform` 用 `lib/workpiece` 出口那一份（两份读法不互相 import，照页），但合成矩阵的式子（`composeChild`、`rotation3`）是从 `lib/expansion/placement.ts` 拿的。显示那头只换了 import，探针没跑。
+5. `PlaceIndex.apply`：除了页上的「这几项本身，或者它们的 `of`」，`override` 这个键本身被换掉也重读那一项（换成不是字典 = 整张认不出，不重读就和 `rebuild` 对不上）。一张 `parts` 里 guid 重了（规矩不许，打开文件时可能有）：重的那几项另记一份，都算进 `places` 和反过来那张；这样东西再有逐项的写 = 整张重读。
+6. 两条规矩判「这一步 `parts` 被写过」用的是和 index 同一个判法（`partsHit`，从 `place-index.ts` 出给同文件夹用）：可以多查，不漏。
+7. 命令的参数：`part.add` 的 `part.of`、`part.setOf` 的 `of` 是 GUID 字符串，存进去是 `{ "ref": … }`。GUID 的样子（小写 8-4-4-4-12）只对 owner、to、of 和新铸的（`part.guid`、`asset.duplicate` 的新旧、`makeUnique` 的 `guid`）查；指已有部件的（`parts`、`part`、`before`）只要是非空字符串（第 1 节对文件里的部件 guid 只要求字符串）。`asset.duplicate` 的 `pairs` 写成清单 `[[旧, 新], …]`，不是字典。
+8. 页上没写、做了的检查：多出来的参数名、`part` 里多出来的键、`parts` 里同一个部件写两次、`part.move` 的 `before` 就是被挪的那一项、owner 的 `parts` 里 guid 已经重了（命令一律不在坏清单上动手）——都抛。
+9. `part.setOverride` 的 `null` 落在本来就没有的格上 = 不写；全是这种 = 这一步什么都没改。
+10. 多了两个文件 `lib/expansion/part-rules.ts`、`part-commands.ts`（`index.ts` 转出口）。
+11. 随机走（测试第 4 条后一半）：被规矩拒了、手势还开着时不拿 index 对（没发布）；取消发布了之后再对。一步开着时调 `problems()` = 照开着的样子报、不改用的人那份，多写了一条测试钉住。直接写的那个随机走种子从 24 减到 16（时间）。
+
+**删改了哪些老测试**（没有删的；第九刀的测试没动）：
+- 老的 `test/expansion.test.ts` 改名 `test/expansion-previous.test.ts`，改指 `src/workpiece-view/previous-walk.ts`；第 15 条（源码守卫）改测副本：上一代走法的 import 只有 `lib/workpiece` 的出口和 `lib/expansion/placement.ts` 的式子。`test/expansion.test.ts` 照第 5 节在新的线上重写。
+- `test/workpiece-knife5.test.ts` 第 11 条（读法只留一份）：改成新的线上只在 `lib/expansion/placement.ts`，上一代的走法用 `lib/workpiece` 出口那一份。
+- `test/workpiece-scene-source.test.ts`：`walkAll` 改从 previous-walk 拿（一行）。
+
+**没有测试、只靠读的几行**：
+- `lib/expansion/place-index.ts:120、122` 反过来那张数到零以下 = 抛：自己账里的不变量，公开的面上触发不了。
+- `lib/expansion/place-index.ts:157` 逐项的身份不是字符串 = 整张重读：按 guid 的清单在这一层只交字符串。
+- `lib/expansion/index.ts:87` 矩阵数组走到第 8 层以下时翻倍：没专门测更深的；随机对笨办法那条走到几层没数过。
+- 代价（`apply` 随清单里提到的部件数；查圈随这一步碰过的那几张 `parts` 和走到的东西数；不随全部东西）：读代码看的，没量。
