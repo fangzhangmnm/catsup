@@ -7,6 +7,7 @@
 // 越权（第三刀第 3 节；第四刀第 4 节拿掉了临时换门）：命令跑完，这一步关了、或者记号的个数变了 = 手势关掉、抛 CommandMisuseError。
 //   命令真把这一步落定了 = 历史里多出半截的一条（没有手势的记录）；防它靠的是写的面上摸不到核心（第四刀第 5 节），不靠这里。
 // 手势不把核心的工件露出来：外面要的只有命令表（table）、历史（history）、忙不忙（busy）。edited 2026-11-22 by Claude Opus 5.5（大刀第四刀）
+// 越权的收尾路上订阅的人又抛 = 照抛 CommandMisuseError、那几个挂在 suppressed；重新打开时撤销那一下订阅的人抛了 = 手势照开、命令照跑、最后再抛；立记号被拒 = 取消、原样抛（第五刀之二第 5 节）。edited 2026-11-22 by Claude Opus 5.5（大刀第五刀之二）
 
 import { ListenerError, RefusedError, type Changes, type Entry, type History, type Step, type Workpiece, type WritePass } from "./core.ts";
 import { copyJson, sameJson, type Json } from "./json.ts";
@@ -57,8 +58,16 @@ export function gestureMeta(e: Entry | undefined): GestureMeta | null {
   return m !== null && typeof m === "object" && METAS.has(m) ? (m as GestureMeta) : null;
 }
 
-/** 命令越权，或者重新打开时照记下的参数重跑抛了。 */
-export class CommandMisuseError extends Error { override name = "CommandMisuseError"; }
+/** 命令越权，或者重新打开时照记下的参数重跑抛了。收尾（取消那一步、重做回来）的路上订阅的人又抛了的挂在 suppressed 上（第五刀之二第 5 节）。 */
+export class CommandMisuseError extends Error {
+  override name = "CommandMisuseError";
+  /** 收尾的路上又抛了的（没有 = 空）。 */
+  readonly suppressed: readonly unknown[];
+  constructor(message: string, opts: { readonly cause?: unknown; readonly suppressed?: readonly unknown[] } = {}) {
+    super(message, "cause" in opts ? { cause: opts.cause } : undefined);
+    this.suppressed = Object.freeze([...(opts.suppressed ?? [])]);
+  }
+}
 
 export interface Gesture {
   readonly label: string;
@@ -135,10 +144,21 @@ class GestureImpl<W> implements Gesture {
     try { if (this.#step.state === "open") this.#step.cancel(); }
     finally { if (redoBack && this.#reopened) this.#h.redoBack(this.#reopened.id); }
   }
-  /** 越权了：这一步还开着就取消，手势关掉，抛 CommandMisuseError。重新打开的 = 原来那一条重做回来（和取消一样）。 */
+  /** 收尾：关掉、取消、要的话重做回来；路上抛了的都收下交回，不往外漏（越权和重跑失败的收尾用）。 */
+  #endCollect(redoBack: boolean): unknown[] {
+    this.#close();
+    const sup: unknown[] = [];
+    try { if (this.#step.state === "open") this.#step.cancel(); } catch (e) { sup.push(e); }
+    if (redoBack && this.#reopened) { try { this.#h.redoBack(this.#reopened.id); } catch (e) { sup.push(e); } }
+    return sup;
+  }
+  /** @internal 重新打开重跑失败时用：照越权的收尾收，交回路上抛了的。 */
+  _abandon(): unknown[] { return this.#closed ? [] : this.#endCollect(true); }
+  /** 越权了：这一步还开着就取消，手势关掉，抛 CommandMisuseError。重新打开的 = 原来那一条重做回来（和取消一样）。
+   *  收尾的路上订阅的人抛了、重做回来又抛 = 抛的还是越权的那个，那几个挂在 suppressed 上。 */
   #misuse(why: string): never {
-    this.#end(true);
-    throw new CommandMisuseError(why);
+    const sup = this.#endCollect(true);
+    throw new CommandMisuseError(why, { suppressed: sup });
   }
   /** 跑一条（已进门）。越权 = #misuse。抛了的原样往外抛，由调的人回去。 */
   #raw(a: Admitted<W>): unknown {
@@ -296,14 +316,23 @@ export class Gestures<W> {
     if (this.busy) return null;
     const h = this.#wp.history, top = h.peek("undo"), m = gestureMeta(top);
     if (!top || !m || m.direct || !m.calls.length || !m.calls.every((c) => this.table.get(c.name) !== undefined)) return null;
+    // 撤掉原来那一条已经做完、订阅的人抛了（U4）：那一下不回头——手势照样开出来、命令照样重跑，都做完之后再把它抛出去（手势开着，从 open 拿）
+    let late: ListenerError | null = null;
     try { h.undo(); }
-    catch (e) { if (e instanceof RefusedError) return null; throw e; }
+    catch (e) { if (e instanceof RefusedError) return null; if (e instanceof ListenerError) late = e; else throw e; }
     const g = this.#start(m.label, m.session, false, { calls: m.calls, id: top.id });
-    try { for (const c of m.calls) { g.run(c); g.mark(); } }
-    catch (e) {
-      if (!g.closed) g.cancel();   // 取消 = 原来那一条重做回来（越权的那条路已经重做回来了）
-      throw new CommandMisuseError(`reopen: a command threw when run again with the args it was recorded with (${msgOf(e)})`, { cause: e });
+    for (const c of m.calls) {
+      try { g.run(c); }
+      catch (e) {
+        // 取消 = 原来那一条重做回来（越权的那条路已经重做回来了）；路上又抛了的挂在 suppressed
+        const sup = [...(late ? [late] : []), ...g._abandon()];
+        throw new CommandMisuseError(`reopen: a command threw when run again with the args it was recorded with (${msgOf(e)})`, { cause: e, suppressed: sup });
+      }
+      // 立记号被组件拒了（U9）：取消（原来那一条重做回来），拒的那个错原样抛出去，不说成「命令重跑时抛了」
+      try { g.mark(); }
+      catch (e) { g._abandon(); throw e; }
     }
+    if (late) throw late;
     return g;
   }
   /** 最上面那一条带会话记号 = 记号和「从最上面往下连着几条是同一个记号」；不带 = null。 */

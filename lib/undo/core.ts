@@ -4,6 +4,7 @@
 // 时间线和额度照老的 lib/undo-tables/timeline.ts 搬过来（不是 import）：按字节，整条驱逐，最老的先走，最新的一条一直在；
 //   游标在栈底还超（把额度调小时会有）= 从等着重做那一头最远的丢起。丢掉的每条记录都叫一次组件的 dispose。
 // 本文件不 import 任何东西。
+// 收尾的路上再出错（第五刀之二第 5 节）：落定失败的取消、撤销重做往回对调又抛 = 别的照样收、后来的错挂在 suppressed、回不去 = 整条历史作废；落定之前的门 / 补写的口把这一步关了 = 说清是谁。edited 2026-11-22 by Claude Opus 5.5（大刀第五刀之二）
 
 /** 组件的合同（只有一份）。 */
 export interface WorkpieceComponent<R = unknown> {
@@ -33,25 +34,42 @@ export class RefusedError extends Error {
   readonly reason: string;
   constructor(what: string, reason: string) { super(`refused: ${what}: ${reason}`); this.name = "RefusedError"; this.reason = reason; }
 }
-/** 撤销、重做对调到一半有组件抛了（或者在自己的 swap 里叫了作废）：对调过的已经对调回去，游标没动。cause = 那个组件抛的。 */
+// 收尾的路上再出错（第五刀之二第 5 节）：库已经在处理一个错的时候，收尾的路上再出的错不盖掉第一个错——
+// 抛出去的还是第一个错（或者包着它的那一个），后来的挂在 suppressed 上；收尾照样做完；收尾本身没做成（组件回不去）= 整条历史作废。
+const frozenList = (xs: readonly unknown[]): readonly unknown[] => Object.freeze([...xs]);
+
+/** 撤销、重做对调到一半有组件抛了（或者在自己的 swap 里叫了作废）：对调过的对调回去，游标没动。cause = 那个组件抛的。
+ *  往回对调的路上又有组件抛了 = 别的照样往回对调，整条历史作废（voided），后来的错在 suppressed。 */
 export class FlipError extends Error {
   /** 这一次对调失败的同时，整条历史作废了。 */
   readonly voided: boolean;
   /** 作废时 onVoided 的人抛了的（没有 = 空）。 */
   readonly listenerErrors: readonly unknown[];
-  constructor(dir: "undo" | "redo", who: string, cause: unknown, voided = false, listenerErrors: readonly unknown[] = []) {
-    super(voided ? `${dir}: ${who} failed to swap; the others were swapped back and the whole history was voided` : `${dir}: ${who} failed to swap; nothing changed`, { cause });
-    this.name = "FlipError"; this.voided = voided; this.listenerErrors = listenerErrors;
+  /** 往回对调的路上又抛了的（没有 = 空）。 */
+  readonly suppressed: readonly unknown[];
+  constructor(dir: "undo" | "redo", who: string, cause: unknown, voided = false, listenerErrors: readonly unknown[] = [], suppressed: readonly unknown[] = []) {
+    super(!voided ? `${dir}: ${who} failed to swap; nothing changed`
+      : suppressed.length ? `${dir}: ${who} failed to swap; swapping the others back also failed (${suppressed.length}), so the whole history was voided`
+      : `${dir}: ${who} failed to swap; the others were swapped back and the whole history was voided`, { cause });
+    this.name = "FlipError"; this.voided = voided; this.listenerErrors = frozenList(listenerErrors); this.suppressed = frozenList(suppressed);
   }
 }
 
-/** 落定时有组件在 seal / bytes 里抛了：整步取消（封了的对调回去、没封的回到开头），历史不动。who = 那个组件，cause = 它抛的，changes = 取消时发布的那一份。 */
+/** 落定时有组件在 seal / bytes 里抛了：整步取消（封了的对调回去、没封的回到开头），这一步关了。who = 那个组件，cause = 它抛的，changes = 取消时发布的那一份。
+ *  取消的路上又有组件抛了 = 别的组件照样收，后来的错在 suppressed；有组件回不去 = 整条历史作废（voided）。 */
 export class CommitError extends Error {
   readonly who: string;
   readonly changes: Changes;
   /** 取消那一份发布时订阅的人又抛了的（没有 = 空）。 */
   readonly listenerErrors: readonly unknown[];
-  constructor(who: string, cause: unknown, changes: Changes, listenerErrors: readonly unknown[] = []) { super(`commit: ${who} failed; the step was cancelled, history unchanged`, { cause }); this.name = "CommitError"; this.who = who; this.changes = changes; this.listenerErrors = listenerErrors; }
+  /** 取消的路上组件又抛了的、作废时 onVoided 的人抛了的（没有 = 空）。 */
+  readonly suppressed: readonly unknown[];
+  /** 取消的路上有组件回不去，整条历史作废了。 */
+  readonly voided: boolean;
+  constructor(who: string, cause: unknown, changes: Changes, listenerErrors: readonly unknown[] = [], suppressed: readonly unknown[] = [], voided = false) {
+    super(voided ? `commit: ${who} failed; cancelling the step also failed (${suppressed.length}), so the whole history was voided` : `commit: ${who} failed; the step was cancelled, history unchanged`, { cause });
+    this.name = "CommitError"; this.who = who; this.changes = changes; this.listenerErrors = frozenList(listenerErrors); this.suppressed = frozenList(suppressed); this.voided = voided;
+  }
 }
 /** 订阅的人抛了：那一下已经做完、不回头；别的订阅的人照样叫到了。changes = 那一份，errors = 各个订阅的人抛的。 */
 export class ListenerError extends Error {
@@ -171,6 +189,8 @@ export class Workpiece {
 }
 
 const STEP_KEY = Symbol("step");
+/** 取消那一份发布不出来时（组件的 changes 抛了）交给 CommitError 的空清单。 */
+const EMPTY_CANCEL: Changes = Object.freeze({ why: "cancel", content: false, reports: new Map() });
 
 export class Step {
   readonly pass: WritePass = new WritePass(PASS_KEY);
@@ -183,6 +203,10 @@ export class Step {
   get marks(): number { return this._marks; }
 
   private _live(what: string): void { if (this._state !== "open") throw new Error(`${what}: the step is closed`); }
+  /** 落定之前的门、落定时补写的口叫完：它们在里面把这一步关了（commit / cancel）= 说清是谁，不接着封（第 70 条 U12）。 */
+  private _stillOpen(who: "commitGate" | "beforeSeal"): void {
+    if (this._state !== "open") throw new Error(`commit: ${who} closed the step (it called commit or cancel on it); nothing more was sealed`);
+  }
 
   /** 立一个记号，交回它是第几个。有组件说不能立 = 抛，什么都没动。 */
   mark(): number {
@@ -210,7 +234,10 @@ export class Step {
     const cg = this._wp.commitGate, bs = this._wp.beforeSeal;
     if (cg || bs) {
       const ch = this._wp._collect("step", "step");
-      if (ch.reports.size) { if (cg) cg(ch); if (bs) bs(this.pass, ch); }
+      if (ch.reports.size) {
+        if (cg) { cg(ch); this._stillOpen("commitGate"); }
+        if (bs) { bs(this.pass, ch); this._stillOpen("beforeSeal"); }
+      }
     }
     const cs = this._wp._members();
     const recs: Rec[] = [];
@@ -233,12 +260,26 @@ export class Step {
     this._state = "closed";
     this._wp._close(this);
     if (fail) {
-      // 封了的对调回去（交回的那一条 dispose 掉）；没封的（连抛的那个）回到开头
-      for (let i = recs.length - 1; i >= 0; i--) { const r = recs[i]; r.c.dispose(r.c.swap(r.rec)); }
-      for (let i = sealed; i < cs.length; i++) { const c = cs[i]; c.rewindTo(0); const s = c.seal(); if (s) c.dispose(s.rec); }
-      let ch: Changes, le: readonly unknown[] = [];
-      try { ch = this._wp._publish("cancel"); } catch (e) { if (!(e instanceof ListenerError)) throw e; ch = e.changes; le = e.errors; }
-      throw new CommitError(fail.who, fail.cause, ch, le);
+      // 封了的对调回去（交回的那一条 dispose 掉）；没封的（连抛的那个）回到开头。
+      // 路上又有组件抛了：别的照样收，错挂在 suppressed；回不去的（swap / rewindTo / seal 抛了）= 整条历史作废
+      const sup: unknown[] = [];
+      let stuck: string | null = null;
+      for (let i = recs.length - 1; i >= 0; i--) {
+        const r = recs[i];
+        let back: unknown, ok = false;
+        try { back = r.c.swap(r.rec); ok = true; } catch (e) { sup.push(e); stuck ??= r.c.name; }
+        if (ok) try { r.c.dispose(back); } catch (e) { sup.push(e); }
+      }
+      for (let i = sealed; i < cs.length; i++) {
+        const c = cs[i];
+        let s: ReturnType<WorkpieceComponent["seal"]> = null;
+        try { c.rewindTo(0); s = c.seal(); } catch (e) { sup.push(e); stuck ??= c.name; continue; }
+        if (s) try { c.dispose(s.rec); } catch (e) { sup.push(e); }
+      }
+      if (stuck !== null) for (const e of this._wp.history._voidNow(stuck, `cancelling a failed commit: ${stuck} could not go back`)) sup.push(e);
+      let ch: Changes = EMPTY_CANCEL, le: readonly unknown[] = [];
+      try { ch = this._wp._publish("cancel"); } catch (e) { if (e instanceof ListenerError) { ch = e.changes; le = e.errors; } else sup.push(e); }
+      throw new CommitError(fail.who, fail.cause, ch, le, sup, stuck !== null);
     }
     if (recs.length) this._wp.history._push(meta, content, recs, bytes);
     return this._wp._publish("commit");
@@ -290,6 +331,8 @@ export class History {
     const errors = this._clearAll(who, why);
     if (errors.length) throw new AggregateError(errors, `onVoided: ${errors.length} listener(s) threw; the history is voided`);
   }
+  /** @internal 收尾的路上回不去时核心自己作废：不抛，交回 onVoided 的人抛的。 */
+  _voidNow(who: string, why: string): unknown[] { return this._clearAll(who, why); }
   /** 每一条的每一份记录 dispose，历史变空，然后叫 onVoided 的人。交回他们抛的。作废当中又叫作废 = 不再做一遍。 */
   private _clearAll(who: string, why: string): unknown[] {
     if (this._voiding) return [];
@@ -332,6 +375,8 @@ export class History {
     const done: number[] = [];
     this._flipping = true; this._voidAsk = null;
     let fail: { r: Rec; cause: unknown; back: unknown; threw: boolean } | null = null;
+    const sup: unknown[] = [];   // 往回对调的路上又抛了的
+    let stuck: string | null = null;   // 第一个回不去的
     try {
       for (const i of order) {
         const r = it.recs[i];
@@ -339,7 +384,7 @@ export class History {
         try { back = r.c.swap(r.rec); } catch (e) { threw = true; cause = e; }
         // 在 swap 里叫了作废 = 这一次 swap 算失败，不管它后面抛没抛
         if (threw || this._voidAsk) {
-          for (const j of done.reverse()) { const q = it.recs[j]; q.rec = q.c.swap(q.rec); }
+          stuck ??= this._swapBack(it, done, sup);
           fail = { r, cause, back, threw };
           break;
         }
@@ -353,7 +398,7 @@ export class History {
           let b: number, bad: unknown = null;
           try { b = r.c.bytes(r.rec); if (!(b >= 0) || !Number.isFinite(b)) bad = new Error(`${r.c.name}: bytes() gave ${b}`); } catch (e) { bad = e; b = 0; }
           if (bad !== null) {
-            for (const j of done.slice().reverse()) { const q = it.recs[j]; q.rec = q.c.swap(q.rec); }
+            stuck ??= this._swapBack(it, done, sup);
             fail = { r, cause: bad, back: undefined, threw: true };
             break;
           }
@@ -365,11 +410,20 @@ export class History {
     if (!fail) return;
     const ask = this._voidAsk as { readonly who: string; readonly why: string } | null;   // swap 里叫作废时写进来的
     this._voidAsk = null;
-    if (!ask) throw new FlipError(dir, fail.r.c.name, fail.cause);
+    if (!ask && !sup.length) throw new FlipError(dir, fail.r.c.name, fail.cause);
     // 它对调完了才叫作废：手上那份记录已经换成它交回的那一份，作废时还的是交回的那一份
     if (!fail.threw) fail.r.rec = fail.back;
-    const errors = this._clearAll(ask.who, ask.why);
-    throw new FlipError(dir, fail.r.c.name, fail.threw ? fail.cause : new Error(`${ask.who} voided the history during its swap: ${ask.why}`), true, errors);
+    const errors = ask ? this._clearAll(ask.who, ask.why) : this._clearAll(stuck ?? fail.r.c.name, `${dir}: after ${fail.r.c.name} failed to swap, ${stuck} could not be swapped back`);
+    throw new FlipError(dir, fail.r.c.name, fail.threw ? fail.cause : new Error(`${ask!.who} voided the history during its swap: ${ask!.why}`), true, errors, sup);
+  }
+  /** 对调过的倒着对调回去；有一个又抛了 = 记下，别的照样回去（回不去的那一份状态不可信，调的人要作废整条历史）。交回第一个回不去的。 */
+  private _swapBack(it: Item, done: readonly number[], sup: unknown[]): string | null {
+    let stuck: string | null = null;
+    for (const j of done.slice().reverse()) {
+      const q = it.recs[j];
+      try { q.rec = q.c.swap(q.rec); } catch (e) { sup.push(e); stuck ??= q.c.name; }
+    }
+    return stuck;
   }
   private _turn(dir: "undo" | "redo"): { readonly entry: Entry; readonly changes: Changes } | null {
     if (this._wp.open) throw new Error(`${dir}: a step is open`);

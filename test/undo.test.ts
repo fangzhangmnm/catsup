@@ -908,3 +908,169 @@ describe("第五刀之二第 4 段：热循环里的几处（第 18–20 条）"
     assert(seen[2] === first.args, "重新打开重跑：参数原样");
   });
 });
+
+describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和定义没写到的几处（第 22 条）", () => {
+  /** 前几次对调照常，之后再叫就抛（「第二次也抛的假组件」）。 */
+  class Flaky extends Counter {
+    okSwaps = Infinity;
+    override swap(rec: Parameters<Counter["swap"]>[0]): ReturnType<Counter["swap"]> {
+      if (this.okSwaps-- <= 0) throw new Error(`flaky ${this.name}: cannot swap`);
+      return super.swap(rec);
+    }
+  }
+  it("第 21 条·落定失败的取消：封了的往回对调又抛 = 别的照样收、这一步关了、历史作废、抛 CommitError（cause 第一个、suppressed 后来的 + onVoided 抛的）", () => {
+    const wp = new U.Workpiece(), a = new Flaky(wp, "a"), b = new Counter(wp, "b");
+    let s = wp.begin(); a.add(s.pass, 1); s.commit();
+    const voided: string[] = [];
+    wp.history.onVoided((e) => { voided.push(e.who); });
+    wp.history.onVoided(() => { throw new Error("听作废的人也抛"); });
+    s = wp.begin(); a.add(s.pass, 1); b.add(s.pass, 1);
+    a.okSwaps = 0; b.sealBomb = true;   // b 封的时候抛（第一个错）；取消时 a 往回对调又抛（后来的）
+    const e = throws(() => s.commit()) as U.CommitError;
+    assert(e instanceof U.CommitError, String(e));
+    eq(e.who, "b"); assert(/seal bomb/.test(String(e.cause)), `cause 是第一个错：${String(e.cause)}`);
+    eq(e.voided, true); assert(/whole history was voided/.test(e.message), e.message);
+    eq(e.suppressed.length, 2, "后来的两个都在");
+    assert(/flaky a: cannot swap/.test(String(e.suppressed[0])) && /听作废的人也抛/.test(String(e.suppressed[1])), e.suppressed.map(String).join(" | "));
+    assert(Object.isFrozen(e.suppressed), "只读");
+    eq(s.state, "closed"); eq(wp.open, null);
+    eq(b.value, 0, "后面的组件照样回到开头");
+    eq(wp.history.entries().length, 0, "历史作废了"); eq(voided.join(","), "a", "作废时说是回不去的那个");
+    // 收尾都顺的时候照旧：不作废、suppressed 空
+    const wp2 = new U.Workpiece(), c = new Counter(wp2, "c"), d = new Counter(wp2, "d");
+    let s2 = wp2.begin(); c.add(s2.pass, 1); s2.commit();
+    s2 = wp2.begin(); c.add(s2.pass, 1); d.add(s2.pass, 1); d.sealBomb = true;
+    const e2 = throws(() => s2.commit()) as U.CommitError;
+    eq(e2.voided, false); eq(e2.suppressed.length, 0); eq(wp2.history.entries().length, 1); eq(c.value, 1);
+  });
+  it("第 21 条·撤销对调失败、往回对调又抛：别的照样往回、历史作废、抛 FlipError（voided、suppressed）", () => {
+    const wp = new U.Workpiece(), a = new Counter(wp, "a"), b = new Flaky(wp, "b"), c = new Counter(wp, "c");
+    let s = wp.begin(); a.add(s.pass, 1); s.commit();
+    s = wp.begin(); a.add(s.pass, 1); b.add(s.pass, 5); c.add(s.pass, 7); s.commit();
+    const voided: string[] = [];
+    wp.history.onVoided((e) => { voided.push(e.who); });
+    // 撤销倒着对调：c、b 先换，a 抛（第一个错）；往回对调 b 又抛（后来的），c 照样回去
+    a.armed = true; b.okSwaps = 1;
+    const e = throws(() => wp.history.undo()) as U.FlipError;
+    assert(e instanceof U.FlipError, String(e));
+    eq(e.voided, true); assert(/armed/.test(String(e.cause)), `cause 是第一个错：${String(e.cause)}`);
+    eq(e.suppressed.length, 1); assert(/flaky b: cannot swap/.test(String(e.suppressed[0])), String(e.suppressed[0]));
+    assert(/swapping the others back also failed/.test(e.message), e.message);
+    eq(c.value, 7, "c 照样往回对调了"); eq(a.value, 2, "a 没动");
+    eq(wp.history.entries().length, 0, "历史作废了"); eq(voided.join(","), "b", "作废时说是回不去的那个");
+    eq(wp.history.canUndo(), false);
+  });
+  it("第 21 条·越权的收尾：取消那一步时订阅的人抛了、重做回来又抛 = 抛的还是 CommandMisuseError，那两个挂在 suppressed", () => {
+    const tab = new U.CommandTable<null>(), wp = new U.Workpiece(), js = new U.JsonStore(wp, "j"), gs = new U.Gestures(wp, tab, null);
+    js.load("n", 0);
+    tab.define("put", { run: (_w, p, args) => { js.set(p, "n", args as U.Json); } });
+    tab.define("abuse", { run: () => { wp.open!.mark(); } });
+    const g = gs.begin({ label: "一" }); g.run({ name: "put", args: 1 }); g.commit();
+    const re = gs.reopen()!;
+    re.flush();   // 发布一帧，取消时才有变化可报
+    let arm = false;
+    wp.onChanges((c) => { if (arm && (c.why === "cancel" || c.why === "redo")) throw new Error(`听的人在 ${c.why} 抛`); });
+    arm = true;
+    const e = throws(() => re.run({ name: "abuse" })) as U.CommandMisuseError;
+    assert(e instanceof U.CommandMisuseError && /changed the marks/.test(e.message), String(e));
+    eq(e.suppressed.length, 2, "取消、重做回来各一个");
+    assert(e.suppressed.every((x) => x instanceof U.ListenerError), e.suppressed.map(String).join(" | "));
+    assert(/cancel 抛/.test(String((e.suppressed[0] as U.ListenerError).errors[0])) && /redo 抛/.test(String((e.suppressed[1] as U.ListenerError).errors[0])), "先取消后重做");
+    assert(re.closed && gs.open === null && wp.open === null, "手势、这一步都关了");
+    eq(js.get("n"), 1, "原来那一条重做回来了"); eq(wp.history.canRedo(), false); eq(wp.history.entries().length, 1);
+    arm = false;
+    const plain = new U.CommandMisuseError("x");
+    eq(plain.suppressed.length, 0, "没有 = 空");
+  });
+
+  const gestureKit = () => {
+    const tab = new U.CommandTable<null>(), wp = new U.Workpiece(), js = new U.JsonStore(wp, "j"), n = new Counter(wp, "n"), gs = new U.Gestures(wp, tab, null);
+    js.load("n", 0);
+    tab.define("put", { run: (_w, p, args) => { js.set(p, "n", args as U.Json); } });
+    const g = gs.begin({ label: "一" }); g.run({ name: "put", args: 1 }); g.run({ name: "put", args: 2 }); g.commit();
+    return { wp, js, n, gs };
+  };
+  it("第 22 条 U4：重新打开时撤掉原来那一条已经做完、订阅的人抛了 = 手势照样开出来、命令照样重跑，最后抛那个 ListenerError", () => {
+    const { wp, js, gs } = gestureKit();
+    let arm = true;
+    wp.onChanges((c) => { if (arm && c.why === "undo") { arm = false; throw new Error("撤销时听的人抛"); } });
+    const e = throws(() => gs.reopen());
+    assert(e instanceof U.ListenerError && /撤销时听的人抛/.test(String(e.errors[0])), String(e));
+    const open = gs.open;
+    assert(open !== null && !open.closed, "手势开着，从 gestures.open 拿");
+    eq(open!.calls.length, 2); eq(js.get("n"), 2, "命令重跑了");
+    open!.run({ name: "put", args: 3 }); open!.commit();
+    eq(js.get("n"), 3); eq(wp.history.entries().length, 1, "落定 = 换掉原来那一条");
+  });
+  it("第 22 条 U9：重新打开时立记号被组件拒了 = 取消、原来那一条重做回来，拒的那个错原样抛出去", () => {
+    const { wp, js, n, gs } = gestureKit();
+    n.markRefusal = () => "正在拖";
+    const e = throws(() => gs.reopen());
+    assert(!(e instanceof U.CommandMisuseError) && /mark: n refuses: 正在拖/.test(String(e)), `原样：${String(e)}`);
+    eq(gs.open, null); eq(wp.open, null);
+    eq(js.get("n"), 2, "原来那一条重做回来了"); eq(wp.history.canRedo(), false); eq(wp.history.entries().length, 1);
+    n.markRefusal = () => null;
+    const g = gs.reopen()!; eq(g.calls.length, 2, "不拒了就打得开"); g.cancel();
+  });
+  it("第 22 条 U12：落定之前的门、落定时补写的口里面把这一步关了 = 说清是哪个口、不接着封", () => {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
+    let s = wp.begin(); j.set(s.pass, "a", 1);
+    wp.commitGate = () => { wp.open!.cancel(); };
+    throws(() => s.commit(), /commit: commitGate closed the step/);
+    eq(wp.open, null); eq(j.get("a"), undefined, "门里取消了"); eq(wp.history.entries().length, 0, "没封");
+    wp.commitGate = null;
+    let once = false;
+    wp.beforeSeal = () => { if (!once) { once = true; wp.open!.commit(); } };
+    s = wp.begin(); j.set(s.pass, "a", 2);
+    throws(() => s.commit(), /commit: beforeSeal closed the step/);
+    eq(wp.open, null); eq(j.get("a"), 2);
+    eq(wp.history.entries().length, 1, "口里面那次落定进了历史，外面没接着再封一条");
+  });
+  it("第 22 条 S2：账本的号快用完时换一轮，行为不变（定点：开着的账跨过换轮那一下，回到记号、取消都对）", () => {
+    // 写明的例外（第五刀之二第 5 节 S2）：经下划线开头的内部口 _setBookSeqForTest 把号拨到快用完；读 _gen 看换过一轮。
+    const LIMIT = 0x7fffffff;
+    const run = (bump: boolean) => {
+      const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
+      a.loadTable("t", 3, [{ spec: { name: "p", type: "f64", width: 1 }, data: [0, 0, 0] }]);
+      if (bump) a._setBookSeqForTest(LIMIT - 1);
+      const t = a.table("t")!, out: string[] = [];
+      const s = wp.begin();
+      t.touch(s.pass, "p", [0]).data[0] = 5;
+      s.mark();                                      // 拨过的：这一本拿到最后一个号
+      t.touch(s.pass, "p", [0]).data[0] = 7;
+      out.push(String(s.flush().reports.size));      // 拨过的：这里换一轮
+      t.touch(s.pass, "p", [0]).data[0] = 9; t.touch(s.pass, "p", [1]).data[1] = 4;
+      s.rewindTo(1); out.push(Array.from(t.column("p")).join(","));
+      t.touch(s.pass, "p", [0]).data[0] = 8;
+      s.cancel(); out.push(Array.from(t.column("p")).join(","));
+      const s2 = wp.begin(); t.touch(s2.pass, "p", [2]).data[2] = 3; s2.commit();
+      wp.history.undo(); out.push(Array.from(t.column("p")).join(","));
+      wp.history.redo(); out.push(Array.from(t.column("p")).join(","));
+      return { out: out.join(" | "), gen: a._gen };
+    };
+    const plain = run(false), bumped = run(true);
+    eq(bumped.gen, 1, "换过一轮"); eq(plain.gen, 0);
+    eq(bumped.out, plain.out, "行为一样");
+    eq(plain.out, "1 | 5,0,0 | 0,0,0 | 0,0,0 | 0,0,3");
+  });
+  it("第 22 条 S2：号快用完的 Arrays 随机走（加行、删行、记号、发布、撤销、重做都跨过换轮）", () => {
+    // 写明的例外同上。
+    const base = arraysSubject("a"), made: { a: U.Arrays }[] = [];
+    const bumped: typeof base = { ...base, make: (wp, rnd) => { const h = base.make(wp, rnd); h.a._setBookSeqForTest(0x7fffffff - 40); made.push(h); return h; } };
+    for (const seed of [801, 802]) walk([bumped], seed, 400);
+    assert(made.length > 0 && made.every((h) => h.a._gen >= 1), `每个都换过一轮：${made.map((h) => h.a._gen).join(",")}`);
+  });
+  it("第 22 条 S3：devChecks 开着时 loadTable 放进来就有照片，绕过表改数组在第一次发布就抓到", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
+    a.loadTable("t", 3, [{ spec: { name: "p", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2] }]);
+    const t = a.table("t")!;
+    (t.column("p") as unknown as Float64Array)[4] = 99;   // 绕过表
+    const s = wp.begin(); t.touch(s.pass, "p", [0]).data[0] = 5;
+    throws(() => s.flush(), /p: row 2 changed without going through the table/);
+    // 关着 devChecks 不查
+    const wp2 = new U.Workpiece(), a2 = new U.Arrays(wp2, "a");
+    a2.loadTable("t", 3, [{ spec: { name: "p", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2] }]);
+    (a2.table("t")!.column("p") as unknown as Float64Array)[4] = 99;
+    const s2 = wp2.begin(); a2.table("t")!.touch(s2.pass, "p", [0]).data[0] = 5; s2.flush(); s2.cancel();
+  });
+});

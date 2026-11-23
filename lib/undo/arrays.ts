@@ -1,5 +1,6 @@
 // lib/undo/arrays.ts —— 稠密数组组件：按表、按列、定宽（大刀第一刀第 3 节「稠密数组」）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。
+// 第五刀之二第 5 节：账本的号每个 Arrays 自己数、快用完换一轮（代数 + 重新盖号）；devChecks 开着时 loadTable 放进来就拍照。edited 2026-11-22 by Claude Opus 5.5（大刀第五刀之二）
 // 类型和进门查数照老的 lib/undo-tables/decl.ts 那张表搬过来（不是 import）：f64 有限、i32 / u8 范围、bool 0 或 1；宽度上限同老的。
 // 状态 = 每张表：活着哪几行（end = 最大的活行 + 1，是活行算出来的）、有哪些列（按对象认：删了又加回一个同名的 = 新的列）、每一格的数。
 // 账：
@@ -54,7 +55,7 @@ const TYPES = {
   bool: { make: (n: number): Typed => new Uint8Array(n), maxWidth: 1, problem: (x: number) => (x === 0 || x === 1 ? null : `${x} is not 0 or 1 (bool)`) },
 } as const;
 
-interface Col { readonly spec: ColumnSpec; readonly w: number; data: Typed; has: Uint8Array | null; readonly tab: Tab; /** 按行的号，一种账一条（这一步开头的 / 上一次发布以来的 / 回到记号用的）；第一次被碰到时才分配。 */ readonly stamps: (Int32Array | null)[] }
+interface Col { readonly spec: ColumnSpec; readonly w: number; data: Typed; has: Uint8Array | null; readonly tab: Tab; /** 按行的号，一种账一条（这一步开头的 / 上一次发布以来的 / 回到记号用的）；第一次被碰到时才分配。 */ readonly stamps: Stamps }
 
 function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!s || typeof s.name !== "string" || !s.name) throw new Error(`${where}: a column needs a name`);
@@ -79,16 +80,23 @@ function checkBits(vals: ArrayLike<number>, n: number, where: string): void {
 // 每本账记每格第一次被动之前的值，按列放进整条的数组（行号 Int32Array + 这一列自己类型的旧值 + optional 的「有没有」），
 // 不够了成倍长大；「这一格在这本账里记过没有」看这一列按行的号（每本账一个号，换一本新账 = 号加一，不清数组）。
 // 活不活的账同样按表一条。账里不为每一格分配对象，不用「行号 → 值」的字典、集合。
+// 号是每个 Arrays 自己数的只增整数，记在 32 位的数组里；快用完时换一轮（第五刀之二第 5 节，第 68 条 S2）：
+// 代数加一、号从头数，还开着的几本账换新号、把记过的行重新盖上；别的按行的号在下次被碰到时整条清掉（代数对不上 = 作废）。
 const K_STEP = 0, K_PUB = 1, K_SEG = 2;
-let BOOK_ID = 0;
-function stampsFor(arr: (Int32Array | null)[], kind: number, r: number, cap: number): Int32Array {
-  let st = arr[kind];
-  if (!st || st.length <= r) { const s = new Int32Array(Math.max(r + 1, cap, st ? st.length * 2 : 0)); if (st) s.set(st); arr[kind] = st = s; }
+const BOOK_LIMIT = 0x7fffffff;
+/** 一样东西（一列、一张表的活不活、位置）按行的号：一种账一条，带着是哪一代的。 */
+class Stamps { gen = -1; readonly k: (Int32Array | null)[] = [null, null, null]; }
+function stampsFor(s: Stamps, gen: number, kind: number, r: number, cap: number): Int32Array {
+  if (s.gen !== gen) { s.k[0] = s.k[1] = s.k[2] = null; s.gen = gen; }
+  let st = s.k[kind];
+  if (!st || st.length <= r) { const n = new Int32Array(Math.max(r + 1, cap, st ? st.length * 2 : 0)); if (st) n.set(st); s.k[kind] = st = n; }
   return st;
 }
+/** 只读：代数对不上 = 这一代还没记过。 */
+function stampsNow(s: Stamps, gen: number, kind: number): Int32Array | null { return s.gen === gen ? s.k[kind] : null; }
 /** 一列在一本账里。 */
 class CellBook {
-  readonly col: Col; readonly kind: number; readonly id: number;
+  readonly col: Col; readonly kind: number; id: number;
   n = 0;
   rows = new Int32Array(8);
   vals: Typed;
@@ -100,7 +108,7 @@ class CellBook {
   }
   /** 这一格在这本账里还没记过 = 记下它现在的值。 */
   note(r: number): void {
-    const c = this.col, st = stampsFor(c.stamps, this.kind, r, c.tab._capacity());
+    const c = this.col, st = stampsFor(c.stamps, c.tab._gen(), this.kind, r, c.tab._capacity());
     if (st[r] === this.id) return;
     st[r] = this.id;
     if (this.n === this.rows.length) {
@@ -113,20 +121,26 @@ class CellBook {
     for (let j = 0; j < w; j++) this.vals[i * w + j] = c.data[r * w + j];
     if (this.has) this.has[i] = c.has![r];
   }
-  noted(r: number): boolean { const st = this.col.stamps[this.kind]; return !!st && r < st.length && st[r] === this.id; }
+  noted(r: number): boolean { const st = stampsNow(this.col.stamps, this.col.tab._gen(), this.kind); return !!st && r < st.length && st[r] === this.id; }
   hasBefore(i: number): number { return this.has ? this.has[i] : 1; }
+  /** 换一轮号：换成新号，记过的行重新盖上。 */
+  restamp(id: number): void {
+    this.id = id;
+    const c = this.col, g = c.tab._gen(), cap = c.tab._capacity();
+    for (let i = 0; i < this.n; i++) { const r = this.rows[i]; stampsFor(c.stamps, g, this.kind, r, cap)[r] = id; }
+  }
 }
 /** 一张表的活不活在一本账里。 */
 class AliveBook {
-  readonly tab: Tab; readonly kind: number; readonly id: number;
+  readonly tab: Tab; readonly kind: number; id: number;
   n = 0;
   rows = new Int32Array(8);
   bits = new Uint8Array(8);
   constructor(tab: Tab, kind: number, id: number) { this.tab = tab; this.kind = kind; this.id = id; }
   note(r: number): void {
-    const t = this.tab, cap = t._capacity(), st = stampsFor(t._aliveStamps, this.kind, r, cap);
+    const t = this.tab, cap = t._capacity(), g = t._gen(), st = stampsFor(t._aliveStamps, g, this.kind, r, cap);
     if (st[r] === this.id) return;
-    const pos = stampsFor(t._alivePos, this.kind, r, cap);
+    const pos = stampsFor(t._alivePos, g, this.kind, r, cap);
     st[r] = this.id;
     if (this.n === this.rows.length) {
       const m = this.n * 2, rows = new Int32Array(m); rows.set(this.rows); this.rows = rows;
@@ -135,14 +149,20 @@ class AliveBook {
     const i = this.n++;
     this.rows[i] = r; this.bits[i] = t._alive[r] ?? 0; pos[r] = i;
   }
-  noted(r: number): boolean { const st = this.tab._aliveStamps[this.kind]; return !!st && r < st.length && st[r] === this.id; }
+  noted(r: number): boolean { const st = stampsNow(this.tab._aliveStamps, this.tab._gen(), this.kind); return !!st && r < st.length && st[r] === this.id; }
   /** 这一行在这本账开头时活不活（没记过 = 现在的）。 */
-  before(r: number): number { return this.noted(r) ? this.bits[this.tab._alivePos[this.kind]![r]] : (this.tab._alive[r] ?? 0); }
+  before(r: number): number { return this.noted(r) ? this.bits[this.tab._alivePos.k[this.kind]![r]] : (this.tab._alive[r] ?? 0); }
+  /** 换一轮号：换成新号，记过的行重新盖上（位置也重新写）。 */
+  restamp(id: number): void {
+    this.id = id;
+    const t = this.tab, g = t._gen(), cap = t._capacity();
+    for (let i = 0; i < this.n; i++) { const r = this.rows[i]; stampsFor(t._aliveStamps, g, this.kind, r, cap)[r] = id; stampsFor(t._alivePos, g, this.kind, r, cap)[r] = i; }
+  }
 }
 /** 一本账：每样东西第一次被动之前的值。 */
 class Base {
-  readonly kind: number; readonly id = ++BOOK_ID;
-  constructor(kind: number) { this.kind = kind; }
+  readonly kind: number; id: number;
+  constructor(kind: number, id: number) { this.kind = kind; this.id = id; }
   tables = new Map<string, Tab | undefined>();
   tableOrder: string[] | null = null;
   alive = new Map<Tab, AliveBook>();
@@ -175,16 +195,39 @@ export class Arrays implements WorkpieceComponent<Rec> {
   /** @internal */ _tables = new Map<string, Tab>();
   private _log: LogEntry[] = [];
   private _marks: number[] = [];
-  private _step = new Base(K_STEP);
-  private _pub = new Base(K_PUB);
+  /** @internal 按行的号这一代是第几代（换一轮加一）。 */ _gen = 0;
+  /** 账的号数到哪了（每个 Arrays 自己数）。 */
+  private _seq = 0;
+  private _step = this._book(K_STEP);
+  private _pub = this._book(K_PUB);
   /** 回到记号用的账：一段一本（第 i 段 = 第 i 个记号之后）。 */
-  private _segs: Base[] = [new Base(K_SEG)];
+  private _segs: Base[] = [this._book(K_SEG)];
   /** 还有效的成批改的视图。 */
   private _views: Touch[] = [];
 
   /** @internal 开发和测试用的自查开着没有。 */ readonly _devChecks: boolean;
   /** devChecks（开发和测试用）：每次发布之前查有没有人绕过表直接改了数组；表长大时换下来的旧数组整条填毒值。 */
   constructor(wp: Workpiece, name: string, opts: { devChecks?: boolean } = {}) { this.name = name; this._wp = wp; this._devChecks = opts.devChecks === true; wp.attach(this); }
+  /** 开一本新账：号快用完了先换一轮。 */
+  private _book(kind: number): Base {
+    if (this._seq >= BOOK_LIMIT) this._rollover();
+    return new Base(kind, ++this._seq);
+  }
+  /** 换一轮号：代数加一、号从头数；还开着的几本账换新号、把记过的行重新盖上（别的按行的号代数对不上，下次被碰到时清掉）。行为不变。 */
+  private _rollover(): void {
+    this._gen++; this._seq = 0;
+    const live = new Set<Base>([this._step, this._pub, ...this._segs].filter((b) => b !== undefined));
+    for (const b of live) {
+      b.id = ++this._seq;
+      for (const cb of b.cells.values()) cb.restamp(b.id);
+      for (const ab of b.alive.values()) ab.restamp(b.id);
+    }
+  }
+  /** @internal 测试用（写明的例外，第五刀之二第 5 节）：把账的号拨到 n，好在测试里走到「快用完」那一下。 */
+  _setBookSeqForTest(n: number): void {
+    if (!Number.isInteger(n) || n < this._seq || n > BOOK_LIMIT) throw new Error(`_setBookSeqForTest: ${n} is not between ${this._seq} and ${BOOK_LIMIT}`);
+    this._seq = n;
+  }
   /** devChecks：上一次发布时每一列的样子（按列对象记；之后才有的列、行不查）。 */
   private _photo = new Map<Col, { data: Typed; has: Uint8Array | null }>();
   private _takePhoto(): void {
@@ -212,7 +255,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
   loadTable(name: string, rows: number, columns: readonly ColumnInit[]): void {
     if (this._wp.open) throw new Error(`arrays ${this.name}: loadTable ${name} while a step is open`);
     if (this._tables.has(name)) throw new Error(`arrays ${this.name}: table ${name} is already there`);
-    this._tables.set(name, this._build(name, rows, columns));
+    const t = this._build(name, rows, columns);
+    this._tables.set(name, t);
+    // devChecks：放进来那一刻就有照片，从这时起绕过表改数组都抓得到，不用等第一次发布（第 68 条 S3）
+    if (this._devChecks) for (const c of t._cols.values()) this._photo.set(c, { data: c.data.slice(0, t.end * c.w), has: c.has ? c.has.slice(0, t.end) : null });
   }
   /** 一步里整张进来。 */
   addTable(pass: WritePass, name: string, rows: number, columns: readonly ColumnInit[]): void {
@@ -305,7 +351,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
 
   markRefusal(): string | null { return null; }
-  mark(): void { this._dropViews(); this._marks.push(this._log.length); this._segs.push(new Base(K_SEG)); }
+  mark(): void { this._dropViews(); this._marks.push(this._log.length); this._segs.push(this._book(K_SEG)); }
   rewindTo(k: number): void {
     this._dropViews();
     const to = k === 0 ? 0 : this._marks[k - 1];
@@ -317,7 +363,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
       const start = i === 0 ? 0 : this._marks[i - 1];
       while (this._log.length > start) this._undoOne(this._log.pop()!);
     }
-    this._segs.push(new Base(K_SEG));
+    this._segs.push(this._book(K_SEG));
     this._marks.length = k;
   }
   private _undoOne(e: LogEntry): void {
@@ -347,7 +393,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const base = this._step;
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
-    this._log = []; this._marks = []; this._segs = [new Base(K_SEG)]; this._step = new Base(K_STEP);
+    this._log = []; this._marks = []; this._segs = [this._book(K_SEG)]; this._step = this._book(K_STEP);
     return rec && ch ? { rec, content: ch.content } : null;
   }
   swap(rec: Rec): Rec {
@@ -397,7 +443,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const base = since === "step" ? this._step : this._pub;
     if (since === "publish" && this._devChecks) this._checkPhoto();
     const ch = diff(this, base);
-    if (since === "publish") { this._dropViews(); this._pub = new Base(K_PUB); if (this._devChecks) this._takePhoto(); }
+    if (since === "publish") { this._dropViews(); this._pub = this._book(K_PUB); if (this._devChecks) this._takePhoto(); }
     return ch;
   }
 }
@@ -577,8 +623,9 @@ class Tab implements ArrayTable {
   /** 比它小的行全活着（找洞从这里起）。删行时往下拉，加行填完洞往上推。 */
   private _lo: number;
   /** @internal 测试用：加行时一共看过几行。 */ _looked = 0;
-  /** @internal 活不活的账：按行的号和在那本账里的位置，一种账一条。 */ readonly _aliveStamps: (Int32Array | null)[] = [null, null, null];
-  /** @internal */ readonly _alivePos: (Int32Array | null)[] = [null, null, null];
+  /** @internal 活不活的账：按行的号和在那本账里的位置，一种账一条。 */ readonly _aliveStamps = new Stamps();
+  /** @internal */ readonly _alivePos = new Stamps();
+  /** @internal 按行的号现在是哪一代。 */ _gen(): number { return this._a._gen; }
   /** @internal */ _capacity(): number { return this._cap; }
   constructor(a: Arrays, name: string, rows: number) {
     this._a = a; this.name = name; this._cap = Math.max(4, rows);
@@ -697,7 +744,7 @@ class Tab implements ArrayTable {
     for (let i = 0; i < data.length; i++) arr[i] = data[i];
     let h: Uint8Array | null = null;
     if (spec.optional) { h = new Uint8Array(this._cap); if (has) for (let i = 0; i < has.length; i++) h[i] = has[i]; else if (hasDefault) h.fill(1, 0, this._end); }
-    return { spec, w, data: arr, has: h, tab: this, stamps: [null, null, null] };
+    return { spec, w, data: arr, has: h, tab: this, stamps: new Stamps() };
   }
   /** @internal */ _putCol(name: string, col: Col | undefined, order: string[] | null): void {
     this._a._noteCol(this, name);
