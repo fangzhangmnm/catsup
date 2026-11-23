@@ -2151,7 +2151,7 @@ interface AssetWorkpieceOptions { /* …… */ readonly unstamped?: Readonly<Rec
 | `STORES.geometry`（`"geometry"`） | `STORES.tables`（`"tables"`） |
 | `STORES.geometryNotes`（`"geometry-notes"`） | `STORES.tableNotes`（`"table-notes"`） |
 
-- 守卫：`lib/asset-workpiece/` 的禁词加 `geometry`、`几何`、`view`、`看法`、`修改锁`（和这一层别的禁词一样：大小写都算、注释也算）；`lib/catsup-file/` 加 `看法`、`修改锁`。
+- 守卫：`lib/asset-workpiece/` 的禁词加 `geometry`、`几何`、`看法`、`修改锁`（和这一层别的禁词一样：大小写都算、注释也算），再加整词小写的 `view`、`views` 和 `setView`、`viewKeys`、`ViewSpec`（`RefsView` 这个现成的名字不算，它说的是「读引用关系的面」）；`lib/catsup-file/` 加 `看法`、`修改锁`。
 - **文件库里包里的东西不改**（契约号还是 7）：`geometry.safetensors` 这个文件名、规矩的名字 `"geometry-index"`、`TYPES` 那八行都不动，第十刀再动。文件库这一刀只做三件：跟上改了的名字；钉的时候「这种类型在契约号 7 里不许带表」的东西带了表 = `CannotWriteError`、什么都没钉（和已有的「不许带内容却有 blob」并排）；不算改过的列照旧不写进文件——以前靠列上的标记，现在靠 `aw.unstamped` 认。
 
 ### 5. 通知这条缝：收的人抛的错往哪儿交（`lib/undo/json.ts`、`lib/asset-workpiece/`；第 77 条 Y3）
