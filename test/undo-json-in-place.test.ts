@@ -217,3 +217,49 @@ describe("第七刀第 9 条：开发模式的壳", () => {
     on.wp.history.undo(); eq(got.length, 2); eq(got[1].after === inShell, false, "撤销时也不是壳"); eq(on.j.find(["k", "in"]) === inShell, true, "撤销放回去后读出来还是原来那个壳");
   });
 });
+
+describe("第七刀第 5½ 节：字典删键只扫一遍（倒着做不扫，位置照抄）", () => {
+  const order = (j: U.JsonStore, k = "d") => Object.keys(j.get(k) as object).join(",");
+  it("一步里往一个字典加三个键、落定、撤销、重做、再撤销，每次键的先后都对", () => {
+    const { wp, j } = fresh({ d: { a: 1, b: 2, c: 3 } });
+    const s = wp.begin(); j.put(s.pass, ["d"], ["x", "y", "z"], [7, 8, 9]); s.commit();
+    eq(order(j), "a,b,c,x,y,z", "加在最后");
+    wp.history.undo(); eq(order(j), "a,b,c", "撤销");
+    wp.history.redo(); eq(order(j), "a,b,c,x,y,z", "重做（照着「最后」放回去）");
+    wp.history.undo(); eq(order(j), "a,b,c", "再撤销");
+    eq(J(j.get("d")), '{"a":1,"b":2,"c":3}');
+  });
+  it("一条指令删中间隔开的三个键（名字的先后打乱给）、撤销，先后和原来一样；重做、再撤销也一样", () => {
+    const init = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g: 6 };
+    const { wp, j } = fresh({ d: { ...init } });
+    const s = wp.begin(); j.delete(s.pass, ["d"], ["f", "b", "d"]); s.commit();
+    eq(order(j), "a,c,e,g");
+    wp.history.undo(); eq(order(j), "a,b,c,d,e,f,g", "撤销"); eq(U.sameJson(j.get("d")!, init), true);
+    wp.history.redo(); eq(order(j), "a,c,e,g", "重做");
+    wp.history.undo(); eq(order(j), "a,b,c,d,e,f,g", "再撤销");
+  });
+  it("数字样子的键混着（引擎自己排它们）：加、删、撤销、重做，先后和普通对象一样；放回原样不进历史", () => {
+    const { wp, j } = fresh({ d: { b: 1, "2": 2, a: 3, "10": 4 } });
+    const was = order(j);
+    let s = wp.begin(); j.put(s.pass, ["d"], ["5", "z"], [5, 6]); j.delete(s.pass, ["d"], ["a", "10", "2"]); s.commit();
+    const ref: Record<string, number> = { b: 1, "2": 2, a: 3, "10": 4 }; ref["5"] = 5; ref.z = 6; delete ref.a; delete ref["10"]; delete ref["2"];
+    eq(order(j), Object.keys(ref).join(","), "和普通对象做同样的事一样");
+    wp.history.undo(); eq(order(j), was, "撤销");
+    wp.history.redo(); eq(order(j), Object.keys(ref).join(","), "重做");
+    wp.history.undo();
+    const h0 = wp.history.entries().length;
+    s = wp.begin(); j.put(s.pass, ["d"], ["7"], [1]); j.delete(s.pass, ["d"], ["7"]); j.delete(s.pass, ["d"], ["2"]); j.put(s.pass, ["d"], ["2"], [2]); s.commit();
+    eq(order(j), was, "数字键删了再放回，引擎排回原位");
+    eq(wp.history.entries().length, h0, "真没变 = 不进历史");
+  });  it("发布之后回到记号拿掉数字样子的键、再放回同一个值：发布出去的报「没变」（照着「最后」倒推时数字键由引擎排）", () => {
+    const { wp, j } = fresh({ d: { b: 1 } });
+    const s = wp.begin(); s.mark();
+    j.put(s.pass, ["d"], ["5"], [5]);
+    eq(s.flush().reports.has("j"), true, "加了 = 变了");
+    s.rewindTo(1);
+    j.put(s.pass, ["d"], ["5"], [5]);
+    eq(order(j), "5,b");
+    eq(s.flush().reports.get("j") ?? null, null, "上一次发布到现在：拿掉又放回同一个值 = 没变");
+    s.commit();
+  });
+});
