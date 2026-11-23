@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1390" width="1200" height="1390" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+<rect width="1200" height="1390" fill="#ffffff"/>
+<text x="40" y="44" font-size="26" font-weight="bold" fill="#1b1b1b" text-anchor="start">CatsUp 2.0 的大局：要做什么、做到哪、偏了多少</text>
+<text x="40" y="68" font-size="13" font-weight="normal" fill="#555" text-anchor="start">第九刀开工前的体检 · 2026-11-23 凌晨 · 分支 foundation-1（只在本机，没合、没推）</text>
+<text x="40" y="104" font-size="18" font-weight="bold" fill="#1b1b1b" text-anchor="start">一、这个软件要做什么（你定过的）</text>
+<rect x="40" y="118" width="214" height="118" rx="8" fill="#dce9fb" stroke="#444" stroke-width="1.2"/>
+<text x="52" y="142" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">数据驱动的场景编辑器</text>
+<text x="52" y="166" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">以后就是游戏引擎。</text>
+<text x="52" y="184" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">量级瞄着星际公民：每样</text>
+<text x="52" y="202" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">开销只随「这一下动了</text>
+<text x="52" y="220" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">多少」涨。</text>
+<rect x="266" y="118" width="214" height="118" rx="8" fill="#dce9fb" stroke="#444" stroke-width="1.2"/>
+<text x="278" y="142" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">两种建模来回切</text>
+<text x="278" y="166" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">硬表面（照尺寸、吸附）</text>
+<text x="278" y="184" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">和自由建模（拖点、雕）</text>
+<text x="278" y="202" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">结婚。物体常打散重组。</text>
+<rect x="492" y="118" width="214" height="118" rx="8" fill="#dce9fb" stroke="#444" stroke-width="1.2"/>
+<text x="504" y="142" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">在模型上直接画</text>
+<text x="504" y="166" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画画内核是同一份。</text>
+<text x="504" y="184" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">先做方块、用笔打草稿、</text>
+<text x="504" y="202" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">再照草稿切。</text>
+<rect x="718" y="118" width="214" height="118" rx="8" fill="#dce9fb" stroke="#444" stroke-width="1.2"/>
+<text x="730" y="142" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">文件就是语义</text>
+<text x="730" y="166" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">没有隐藏数据。身份是</text>
+<text x="730" y="184" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">GUID。一处断、一处修。</text>
+<text x="730" y="202" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不迁就旧文件。</text>
+<rect x="944" y="118" width="214" height="118" rx="8" fill="#dce9fb" stroke="#444" stroke-width="1.2"/>
+<text x="956" y="142" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">平板上用笔，守红线</text>
+<text x="956" y="166" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">修改锁像车钥匙。</text>
+<text x="956" y="184" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">同步不丢东西、冲突</text>
+<text x="956" y="202" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">摆到面上。</text>
+<text x="40" y="276" font-size="18" font-weight="bold" fill="#1b1b1b" text-anchor="start">二、做到哪了：新地基一层一层（下面是底）</text>
+<rect x="40" y="292" width="700" height="50" rx="8" fill="#ececec" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="314" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">两个建模内核</text>
+<text x="54" y="333" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">自由建模 4,751 行、硬表面 6,488 行</text>
+<text x="728" y="322" font-size="13" font-weight="bold" fill="#333" text-anchor="end">第十六刀 · 没搬</text>
+<rect x="40" y="350" width="700" height="50" rx="8" fill="#ececec" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="372" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">界面和工具</text>
+<text x="54" y="391" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">编辑器 21,811 行、外壳 12,271 行</text>
+<text x="728" y="380" font-size="13" font-weight="bold" fill="#333" text-anchor="end">第十五刀 · 没搬</text>
+<rect x="40" y="408" width="700" height="50" rx="8" fill="#ececec" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="430" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">口岸：导入、导出、粘贴、跨文件</text>
+<text x="54" y="449" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">新的线上只有设计</text>
+<text x="728" y="438" font-size="13" font-weight="bold" fill="#333" text-anchor="end">第十四刀 · 没做</text>
+<rect x="40" y="466" width="700" height="50" rx="8" fill="#ececec" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="488" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">渲染引擎</text>
+<text x="54" y="507" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">老的 5,169 行；新的接口定了、实现没写</text>
+<text x="728" y="496" font-size="13" font-weight="bold" fill="#333" text-anchor="end">第十三刀 · 没搬</text>
+<rect x="40" y="524" width="700" height="50" rx="8" fill="#ececec" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="546" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">修改锁和画</text>
+<text x="54" y="565" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">画的包装有了 362 行；锁没接</text>
+<text x="728" y="554" font-size="13" font-weight="bold" fill="#333" text-anchor="end">第十一刀 · 没搬</text>
+<rect x="40" y="582" width="700" height="50" rx="8" fill="#fff1bf" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="604" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件和显示</text>
+<text x="54" y="623" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">走法 183 行、显示 530 行；踩着上一代</text>
+<text x="728" y="612" font-size="13" font-weight="bold" fill="#333" text-anchor="end">第九刀 · 下一刀</text>
+<rect x="40" y="640" width="700" height="50" rx="8" fill="#fff1bf" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="662" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">文件库</text>
+<text x="54" y="681" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">705 行；格式是第 7 版</text>
+<text x="728" y="670" font-size="13" font-weight="bold" fill="#333" text-anchor="end">第一版好了 · 第十刀定下一版</text>
+<rect x="40" y="698" width="700" height="50" rx="8" fill="#d9f0d9" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="720" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">三维的工件</text>
+<text x="54" y="739" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">758 行：一样东西 = 身份 + JSON + 表 + 一块字节</text>
+<text x="728" y="728" font-size="13" font-weight="bold" fill="#333" text-anchor="end">造好</text>
+<rect x="40" y="756" width="700" height="50" rx="8" fill="#d9f0d9" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="778" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">手势和命令</text>
+<text x="54" y="797" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">约 490 行：预演 = 回到起点再跑一遍</text>
+<text x="728" y="786" font-size="13" font-weight="bold" fill="#333" text-anchor="end">造好</text>
+<rect x="40" y="814" width="700" height="50" rx="8" fill="#d9f0d9" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="836" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">撤销的底盘</text>
+<text x="54" y="855" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">约 2,850 行：三种容器，一步、历史、发布</text>
+<text x="728" y="844" font-size="13" font-weight="bold" fill="#333" text-anchor="end">造好</text>
+<rect x="770" y="292" width="390" height="282" rx="8" fill="#fbfbfb" stroke="#444" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="786" y="318" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">真的软件（老的那一套，约 6.9 万行）</text>
+<text x="786" y="344" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">你每天用的开发版，照常跑。</text>
+<text x="786" y="364" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新地基的代码它一行都没碰。</text>
+<text x="786" y="384" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="786" y="404" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">要到第十五刀才接上。</text>
+<text x="786" y="424" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">引擎、界面、两个内核都还</text>
+<text x="786" y="444" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在这一边，按老的数据模型写的。</text>
+<text x="786" y="464" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="786" y="484" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">直接踩着老数据模型的：186 个文件、</text>
+<text x="786" y="504" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">3.3 万行。</text>
+<rect x="770" y="582" width="390" height="108" rx="8" fill="#f7d6d6" stroke="#444" stroke-width="1.2"/>
+<text x="786" y="606" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">上一代的地基（等第十二刀删）</text>
+<text x="786" y="628" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">工件 2,728 + 撤销库 3,283 + 手势 456 = 6,467 行。</text>
+<text x="786" y="646" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">11-19 到 11-21 造的，测试还在跑。</text>
+<text x="786" y="664" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">走法和显示现在还踩着它。</text>
+<rect x="770" y="698" width="390" height="166" rx="8" fill="#d9f0d9" stroke="#444" stroke-width="1.2"/>
+<text x="786" y="724" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">新地基合计约 4,800 行</text>
+<text x="786" y="748" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三千七百多条测试，都是绿的（小弟报的）。</text>
+<text x="786" y="768" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">到今天只被测试用过：没碰过屏幕，</text>
+<text x="786" y="788" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">没碰过真的软件，没被人用过。</text>
+<text x="786" y="808" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每一道接口都只有一个用它的人，</text>
+<text x="786" y="828" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">形状对不对还没被第二个人验过。</text>
+<text x="40" y="906" font-size="18" font-weight="bold" fill="#1b1b1b" text-anchor="start">三、偏了多少</text>
+<text x="40" y="932" font-size="14" font-weight="normal" fill="#1b1b1b" text-anchor="start">目标没有偏。偏的是形状：八天里地基铺了四版，每一版更干净，竖着的那条路每回往后退。</text>
+<line x1="70" y1="976" x2="720" y2="976" stroke="#666" stroke-width="2"/>
+<circle cx="90" cy="976" r="7" fill="#888"/>
+<text x="90" y="960" font-size="13" font-weight="bold" fill="#333" text-anchor="middle">11-16</text>
+<text x="90" y="1002" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="middle">物体的树</text>
+<circle cx="290" cy="976" r="7" fill="#888"/>
+<text x="290" y="960" font-size="13" font-weight="bold" fill="#333" text-anchor="middle">11-17</text>
+<text x="290" y="1002" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="middle">定义加部件</text>
+<circle cx="490" cy="976" r="7" fill="#888"/>
+<text x="490" y="960" font-size="13" font-weight="bold" fill="#333" text-anchor="middle">11-19</text>
+<text x="490" y="1002" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="middle">工件（第一版，</text>
+<text x="490" y="1019" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="middle">踩着画画内核）</text>
+<circle cx="690" cy="976" r="7" fill="#2e7d32"/>
+<text x="690" y="960" font-size="13" font-weight="bold" fill="#333" text-anchor="middle">11-21 夜</text>
+<text x="690" y="1002" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="middle">大刀：自己的底盘</text>
+<text x="690" y="1019" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="middle">（现在这一版）</text>
+<text x="770" y="950" font-size="14" font-weight="bold" fill="#1b1b1b" text-anchor="start">离「第一次碰屏幕」「接上真的软件」还差几刀</text>
+<text x="770" y="974" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">11-21 晚（上一版做到那时）</text>
+<rect x="844" y="982" width="36" height="16" fill="#7aa7e0"/>
+<text x="770" y="995" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">碰屏幕</text>
+<text x="886" y="995" font-size="12.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">1 刀</text>
+<rect x="844" y="1006" width="144" height="16" fill="#e0a070"/>
+<text x="770" y="1019" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">真的软件</text>
+<text x="994" y="1019" font-size="12.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">4 刀</text>
+<text x="770" y="1056" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">11-23 现在</text>
+<rect x="844" y="1064" width="180" height="16" fill="#7aa7e0"/>
+<text x="770" y="1077" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">碰屏幕</text>
+<text x="1030" y="1077" font-size="12.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">5 刀</text>
+<rect x="844" y="1088" width="252" height="16" fill="#e0a070"/>
+<text x="770" y="1101" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start">真的软件</text>
+<text x="1102" y="1101" font-size="12.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">7 刀</text>
+<text x="40" y="1138" font-size="18" font-weight="bold" fill="#1b1b1b" text-anchor="start">四、体检：能不能往上搭</text>
+<rect x="40" y="1152" width="364" height="150" rx="8" fill="#d9f0d9" stroke="#444" stroke-width="1.2"/>
+<text x="54" y="1176" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">结实的</text>
+<text x="54" y="1200" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三个库只往下踩，没有回头踩的。</text>
+<text x="54" y="1219" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">底盘不知道上面的意思，有禁词守着。</text>
+<text x="54" y="1238" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每个库只经一个出口被测试。</text>
+<text x="54" y="1257" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">上一代和新的没有混着用。</text>
+<text x="54" y="1276" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">「异常的异常」那一处已经拿掉。</text>
+<rect x="418" y="1152" width="364" height="150" rx="8" fill="#fff1bf" stroke="#444" stroke-width="1.2"/>
+<text x="432" y="1176" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">开工前值得先定的两件</text>
+<text x="432" y="1200" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">① 工件发布「变了什么」时，把里面</text>
+<text x="432" y="1219" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">　四个抽屉的样子原样漏给了上面。</text>
+<text x="432" y="1238" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">　已经有三处在各自拆它，显示会是</text>
+<text x="432" y="1257" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">　第四处。</text>
+<text x="432" y="1276" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">② 「判断真没变」做得比它值的重。</text>
+<rect x="796" y="1152" width="364" height="150" rx="8" fill="#ececec" stroke="#444" stroke-width="1.2"/>
+<text x="810" y="1176" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">只记账的小毛病</text>
+<text x="810" y="1200" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">底盘上四个口其实只为工件一家开。</text>
+<text x="810" y="1219" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">工件一个文件里装了六样事。</text>
+<text x="810" y="1238" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">JSON 那个文件九百多行、五样东西。</text>
+<text x="810" y="1257" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">出口上的名字多（底盘 53 个）。</text>
+<text x="810" y="1276" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">「工件」这个词有三个意思。</text>
+<text x="40" y="1334" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">结论：可以往上搭。第九刀就是该做的下一步；开工前把黄的两件定掉。</text>
+<text x="40" y="1358" font-size="13" font-weight="normal" fill="#333" text-anchor="start">上面最难的五处：工具和命令怎么分 · 硬表面内核搬家 · 引擎「画一帧」那一面 · 派生的东西（索引）怎么统一管 · 界面那个四千行的枢纽。</text>
+</svg>
