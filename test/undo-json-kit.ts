@@ -10,6 +10,54 @@ export interface JsonH {
   readonly s: U.JsonStore; shadow: Map<string, J>;
   /** 第七刀第 7 节第 8 条：只靠订阅维护的影子——每次发布只照 changed / touched 去 has / find 读回来更新；bad = 哪一次对不上。 */
   readonly mirror: Map<string, J>; bad: string | null; pubs: number;
+  /** 大刀第十四刀第 4 节第 1 条（opts.diff）：上一次发布时、这一步开头时的深抄；diffs = 查过几处。 */
+  pubBase: Map<string, J>; stepBase: Map<string, J> | null; lastPass: U.WritePass | null; diffs: number;
+}
+
+// ---- 第十四刀第 4 节第 1 条：底层的「从什么变成什么」对着深抄查 ----
+/** 比的时候：字典的键排好、数组的项排好（diff 不报先后：项的地址只有身份）。 */
+const canon = (v: J | undefined): string => {
+  const c = (x: J): unknown => (Array.isArray(x) ? x.map((y) => JSON.stringify(c(y))).sort() : isD(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, c(x[k])])) : x);
+  return v === undefined ? "<none>" : JSON.stringify(c(v));
+};
+const stepF = (node: J | undefined, s: Step): J | undefined => {
+  if (typeof s === "string") return isD(node) && own(node, s) ? node[s] : undefined;
+  return Array.isArray(node) ? node.find((x) => isD(x) && own(x, s.by) && x[s.by] === s.is) : undefined;
+};
+const cloneMap = (m: { keys(): IterableIterator<string>; get(k: string): J | undefined }) => new Map([...m.keys()].map((k) => [k, clone(m.get(k)!)]));
+/** 照 changes 把 base 的深抄改成「现在」：每一处 before 要和深抄在这条路上的一样、before ≠ after、报的地方互不包含；改完要和现在一样。交回查过几处。 */
+export function checkDiff(r: U.JsonChanges | null, base: Map<string, J>, now: Map<string, J>, what: string): number {
+  const copy = new Map([...base].map(([k, v]) => [k, clone(v)]));
+  let n = 0;
+  for (const c of r?.changed ?? []) {
+    const seen: (readonly U.JsonStep[])[] = [];
+    c.diff((at, before, after) => {
+      n++;
+      const tag = `${what} ${c.key} ${JSON.stringify(at)}`;
+      if (canon(before) === canon(after)) throw new Error(`${tag}: before and after are the same ${canon(before)}`);
+      const enc = (p: readonly U.JsonStep[]) => p.map((x) => JSON.stringify(x));
+      for (const o of seen) { const a = enc(o), b = enc(at), m = Math.min(a.length, b.length); if (a.slice(0, m).join() === b.slice(0, m).join()) throw new Error(`${tag}: contains / is inside ${JSON.stringify(o)}`); }
+      seen.push(at);
+      let node: J | undefined = copy.get(c.key);
+      for (let i = 0; i < at.length; i++) node = stepF(node, at[i] as Step);
+      if (canon(node) !== canon(before)) throw new Error(`${tag}: before ${canon(before)} but the copy has ${canon(node)}`);
+      const b2 = before === undefined ? undefined : clone(before), a2 = after === undefined ? undefined : clone(after);
+      if (!at.length) { if (a2 === undefined) copy.delete(c.key); else copy.set(c.key, a2); return; }
+      let up: J | undefined = copy.get(c.key);
+      for (let i = 0; i < at.length - 1; i++) up = stepF(up, at[i] as Step);
+      const s = at[at.length - 1] as Step;
+      if (typeof s === "string") { if (!isD(up)) throw new Error(`${tag}: the parent is not a dictionary`); if (a2 === undefined) delete (up as Record<string, J>)[s]; else put1(up as M, s, a2); }
+      else {
+        if (!Array.isArray(up)) throw new Error(`${tag}: the parent is not a list`);
+        const p = up.findIndex((x) => isD(x) && own(x, s.by) && x[s.by] === s.is);
+        if (a2 === undefined) { if (p < 0) throw new Error(`${tag}: no item to take out`); (up as J[]).splice(p, 1); }
+        else if (p >= 0) (up as J[])[p] = a2; else (up as J[]).push(a2);
+      }
+      void b2;
+    });
+  }
+  for (const k of new Set([...copy.keys(), ...now.keys()])) if (canon(copy.get(k)) !== canon(now.get(k))) throw new Error(`${what}: after applying the diff ${k} is ${canon(copy.get(k))} but now it is ${canon(now.get(k))}`);
+  return n;
 }
 const KEYS = ["a", "b", "c", "d", "e"];
 const NONE = "<none>";
@@ -57,22 +105,45 @@ function follow(h: JsonH, r: U.JsonChanges): void {
   }
 }
 
-export function jsonSubject(name: string, opts: { setIn?: boolean; ports?: boolean } = {}): Subject<JsonH> {
+export function jsonSubject(name: string, opts: { setIn?: boolean; ports?: boolean; diff?: boolean } = {}): Subject<JsonH> {
   return {
     name,
     make: (wp, rnd) => {
       const s = new U.JsonStore(wp, name, { devChecks: true });   // 第七刀第 4 节：默认开着
       const shadow = new Map<string, J>();
       for (const k of KEYS) if (rnd() < 0.5) { const v = opts.ports ? randDoc(rnd) : randJson(rnd); s.load(k, v); shadow.set(k, clone(v)); }
-      const h: JsonH = { s, shadow, mirror: new Map([...shadow].map(([k, v]) => [k, clone(v)])), bad: null, pubs: 0 };
+      const h: JsonH = { s, shadow, mirror: new Map([...shadow].map(([k, v]) => [k, clone(v)])), bad: null, pubs: 0, pubBase: cloneMap(s), stepBase: null, lastPass: null, diffs: 0 };
       wp.onChanges((c) => {
         const r = c.reports.get(name) as U.JsonChanges | undefined;
+        if (opts.diff) { h.diffs += checkDiff(r ?? null, h.pubBase, cloneMap(h.s), `publish (${c.why})`); h.pubBase = cloneMap(h.s); }
         if (r) { follow(h, r); h.pubs++; }
         if (h.bad === null && photo(h.mirror) !== photo(h.s)) h.bad = `after publish (${c.why}): mirror ${photo(h.mirror)} vs real ${photo(h.s)}${r ? ` changed ${JSON.stringify(r.changed)}` : " (no report)"}`;
       });
       return h;
     },
     write: (h, pass, rnd) => {
+      if (!opts.diff) return writeOne(h, pass, rnd);
+      if (pass !== h.lastPass) { h.lastPass = pass; h.stepBase = cloneMap(h.s); }
+      const r = writeOne(h, pass, rnd), now = cloneMap(h.s);
+      h.diffs += checkDiff(h.s.changes("unpublished"), h.pubBase, now, "unpublished");
+      h.diffs += checkDiff(h.s.changes("step"), h.stepBase!, now, "step");
+      return r;
+    },
+    snap: (h) => { if (h.bad) throw new Error(`json ${name} subscriber mirror: ${h.bad}`); return photo(h.s); },
+    shadow: (h) => photo(h.shadow),
+    restore: (h, s) => { h.shadow = new Map(JSON.parse(s) as [string, J][]); },
+    diff: (a, b) => {
+      const A = new Map(JSON.parse(a) as [string, J][]), B = new Map(JSON.parse(b) as [string, J][]);
+      const keys = [...new Set([...A.keys(), ...B.keys()])].sort();
+      const list = keys.filter((k) => JSON.stringify(enc(A.get(k))) !== JSON.stringify(enc(B.get(k))));
+      return list.length ? { key: JSON.stringify(list) } : null;
+    },
+    norm: (r) => {
+      const x = r as U.JsonChanges;
+      return { key: JSON.stringify(x.changed.map((c) => c.key)) };
+    },
+  };
+  function writeOne(h: JsonH, pass: U.WritePass, rnd: () => number): "ok" | "threw" {
       const key = pick(KEYS, rnd);
       const r = rnd();
       if (r < 0.06) {
@@ -88,22 +159,7 @@ export function jsonSubject(name: string, opts: { setIn?: boolean; ports?: boole
       if (v === undefined) h.s.delete(pass, [], h.s.has(key) ? [key] : []); else h.s.put(pass, [], [key], [v]);
       if (v === undefined) h.shadow.delete(key); else h.shadow.set(key, clone(v));
       return "ok";
-    },
-    snap: (h) => { if (h.bad) throw new Error(`json ${name} subscriber mirror: ${h.bad}`); return photo(h.s); },
-    shadow: (h) => photo(h.shadow),
-    restore: (h, s) => { h.shadow = new Map(JSON.parse(s) as [string, J][]); },
-    diff: (a, b) => {
-      const A = new Map(JSON.parse(a) as [string, J][]), B = new Map(JSON.parse(b) as [string, J][]);
-      const keys = [...new Set([...A.keys(), ...B.keys()])].sort();
-      // 第七刀：报的里面只有变了的名字（和写过哪几处），不再有前后的整份
-      const list = keys.filter((k) => JSON.stringify(enc(A.get(k))) !== JSON.stringify(enc(B.get(k))));
-      return list.length ? { key: JSON.stringify(list) } : null;
-    },
-    norm: (r) => {
-      const x = r as U.JsonChanges;
-      return { key: JSON.stringify(x.changed.map((c) => c.key)) };
-    },
-  };
+  }
 }
 
 /** 字典里放 / 删一格（大刀第七刀第 1 节把 setIn 换成这个）：合规矩的（换、加、拿掉）和不合规矩的（拿掉没有的键、

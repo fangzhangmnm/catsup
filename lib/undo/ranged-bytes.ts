@@ -155,10 +155,13 @@ export class RangedBytes implements WorkpieceBlob, BlobInside<Rec> {
   }
   bytes(rec: Rec): number { let n = 64; for (const b of rec.blocks.values()) n += 16 + (b && b !== ZERO ? BLOCK : 0); return n; }
   dispose(_rec: Rec): void { /* 块由垃圾回收收 */ }
-  changes(since: "step" | "publish"): RangedBytesChanges | null {
+  changes(since: "step" | "publish" | "unpublished"): RangedBytesChanges | null {
     let base: Map<number, Blk>, len0: number;
     if (since === "step") { if (!this._open) return null; base = this._stepBase(); len0 = this._segs[0].len; }
-    else { base = this._pubBlocks; len0 = this._pubLen ?? this._len; this._pubBlocks = new Map(); this._pubLen = null; this._mine.clear(); }   // 发布之后再写要抄：发布那本要拿得住发布时的那一份
+    else {
+      base = this._pubBlocks; len0 = this._pubLen ?? this._len;
+      if (since === "publish") { this._pubBlocks = new Map(); this._pubLen = null; this._mine.clear(); }   // "unpublished" = 同一个算法、不清账
+    }   // 发布之后再写要抄：发布那本要拿得住发布时的那一份
     const common = Math.min(len0, this._len), ranges: { offset: number; length: number }[] = [];
     for (const i of [...base.keys()].sort((a, b) => a - b)) {
       const a = base.get(i), b = this._blocks[i], start = i * BLOCK, end = Math.min(start + BLOCK, common);

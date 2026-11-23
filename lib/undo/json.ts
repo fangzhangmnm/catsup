@@ -67,7 +67,17 @@ export interface JsonTouched {
    *  不是 null = at 是容器，写的是它的这些孩子（去过重）里 sub 这一处；by = 清单的身份字段，字典 = null。 */
   readonly children: { readonly by: string | null; readonly ids: readonly JsonId[]; readonly sub: JsonPath } | null;
 }
-export interface JsonChange { readonly key: string; readonly touched: readonly JsonTouched[] }
+/** 一处真变了的地方（大刀第十四刀第 1.1 节）。at = 从这个名字的值的根起的路。
+ *  before = 这一份清单的起点时这一处的值（那时没有 = undefined）；after = 现在的值（现在没有 = undefined）。 */
+export type JsonDiffVisit = (at: JsonPath, before: Json | undefined, after: Json | undefined) => void;
+export interface JsonChange {
+  readonly key: string;
+  readonly touched: readonly JsonTouched[];
+  /** 把这个名字在这一段里每一处真变了的地方交给 visit（只走被写过的路；同一个容器就往里走，换了一个就在这里报一次；
+   *  清单的项照身份写成 { by, is }；报的地方互不包含）。只在拿到这份清单的那一下能叫（之后写过 = 抛）；
+   *  before 只在 visit 那一下里能读（devChecks 开着时之后再读 = 抛）。这个口只给工件用。 */
+  diff(visit: JsonDiffVisit): void;
+}
 export interface JsonChanges { readonly changed: readonly JsonChange[] }
 /** 写之前交给核心的 where（第八刀第 2 节）：这一条指令的地址。at 从大字典起（空 = ids 就是名字；不空 = 第一步是名字），是查过样子的那一份；
  *  by / sub 同指令；ids 同指令（insert 给空数组：那一步是「这张清单里的某一项」，身份用不上）。一条指令一个。 */
@@ -361,6 +371,58 @@ function touchedBytes(ts: readonly JsonTouched[]): number {
   return n;
 }
 
+/** 第十四刀：touched 拼成一棵树（只走被写过的路）。 */
+interface TNode { kids: Map<string, { readonly step: JsonStep; readonly node: TNode }> | null }
+function trieOf(ts: readonly JsonTouched[]): TNode {
+  const root: TNode = { kids: null };
+  const kid = (n: TNode, s: JsonStep): TNode => {
+    const k = encStep(s);
+    const e = (n.kids ??= new Map()).get(k);
+    if (e) return e.node;
+    const node: TNode = { kids: null };
+    n.kids.set(k, { step: s, node });
+    return node;
+  };
+  for (const t of ts) {
+    let n = root;
+    for (const s of t.at) n = kid(n, s);
+    if (!t.children) continue;
+    const { by, ids, sub } = t.children;
+    for (const id of ids) { let m = kid(n, by === null ? String(id) : { by, is: id }); for (const s of sub) m = kid(m, s); }
+  }
+  return root;
+}
+/** 清单账开头那几项按 by 的身份 → 项（不是带身份的清单 = null；一次 diff 里一张清单一个 by 建一次）。 */
+function oldIndex(items: readonly Json[], by: string, memo: Map<string, Map<JsonId, Json> | null>): Map<JsonId, Json> | null {
+  if (memo.has(by)) return memo.get(by)!;
+  let m: Map<JsonId, Json> | null = new Map();
+  for (const it of items) {
+    const id = isDict(it) && hasOwn(it, by) ? it[by] : undefined;
+    if (!isId(id) || m.has(id)) { m = null; break; }
+    m.set(id, it);
+  }
+  memo.set(by, m);
+  return m;
+}
+/** devChecks 开着时交给 visit 的 before：一层一层的可收回的只读壳，visit 回来就全部收回（之后再读 = 抛）。 */
+function revocable(v: object, rs: (() => void)[], name: string): object {
+  const seen = new Map<object, object>();
+  const wrap = (x: unknown): unknown => {
+    if (x === null || typeof x !== "object") return x;
+    let p = seen.get(x as object);
+    if (p) return p;
+    const no = (): never => { throw new Error(`json ${name} diff: before is read-only`); };
+    const r = Proxy.revocable(x as object, {
+      get: (t, k) => wrap(Reflect.get(t, k)),
+      getOwnPropertyDescriptor: (t, k) => { const d = Reflect.getOwnPropertyDescriptor(t, k); if (d && "value" in d && d.configurable) d.value = wrap(d.value); return d; },
+      set: no, deleteProperty: no, defineProperty: no, setPrototypeOf: no, preventExtensions: no,
+    });
+    rs.push(r.revoke); seen.set(x as object, r.proxy); p = r.proxy;
+    return p;
+  };
+  return wrap(v) as object;
+}
+
 /** 照几本账（照先后）摆出「账开头的时候」的样子来比：只看账，不动活的值。 */
 class OldView {
   private readonly big = new Map<string, Val>();
@@ -390,6 +452,47 @@ class OldView {
     this._D = this.dirty.get(name) ?? new Set();
     return this._same(this.big.has(name) ? this.big.get(name) : cur, cur);
   }
+  /** 之后的几个问法对着这个名字（第十四刀）；交回账开头时这个名字的值（还没摆回去的那一块本身）。 */
+  enter(name: string, cur: Val): Val {
+    this._D = this.dirty.get(name) ?? new Set();
+    return this.big.has(name) ? this.big.get(name) : cur;
+  }
+  /** a 照账开头读、b 照现在读，一样不一样（先 enter）。 */
+  sameAs(a: Val, b: Val): boolean { return this._same(a, b); }
+  /** 字典 d 账开头时 k 那一格的值（没有 = undefined；不摆回去）。 */
+  oldKey(d: MDict, k: string): Val { const o = this._oldDict(d); return o.has(k) ? o.get(k) : undefined; }
+  /** 清单账开头的那几项（没账 = 它自己）。 */
+  oldItems(L: MList): readonly Json[] { return this._items(L); }
+  /** 一块账开头的值摆回账开头时的样子：里面没被写过 = 它自己（不抄）；写过 = 一份摆回去的新的。 */
+  materialize(v: Val): Val {
+    if (!isObj(v) || !(this._D.has(v) || this.dicts.has(v as MDict) || this.lists.has(v as MList))) return v;
+    if (Array.isArray(v)) return this._items(v as MList).map((x) => this.materialize(x) as Json);
+    const o = this._oldDict(v as MDict), out: MDict = {};
+    for (const k of o.keys) out[k] = this.materialize(o.get(k)) as Json;
+    return out;
+  }
+  /** 字典账开头时的键（照先后）和值。 */
+  private _oldDict(d: MDict): { readonly keys: readonly string[]; has(k: string): boolean; get(k: string): Val } {
+    const m = this.dicts.get(d);
+    if (!m) return { keys: Object.keys(d), has: (k) => hasOwn(d, k), get: (k) => d[k] };
+    if (!m.moved) {
+      const o = new Map<string, Val>();
+      for (const e of m.es) if (!o.has(e.key)) o.set(e.key, e.old);
+      return { keys: Object.keys(d), has: (k) => hasOwn(d, k), get: (k) => (o.has(k) ? o.get(k) : d[k]) };
+    }
+    const keys = Object.keys(d), o = new Map<string, Val>();
+    for (const k of keys) o.set(k, d[k]);
+    for (let i = m.es.length - 1; i >= 0; i--) {
+      const e = m.es[i];
+      if (e.op === K_DEL) { if (e.pos === LAST || e.pos >= keys.length) keys.push(e.key); else keys.splice(e.pos, 0, e.key); o.set(e.key, e.old); }
+      else if (e.op === K_ADD) {
+        const at = e.pos === LAST ? keys.length - 1 : e.pos, j = keys[at] === e.key ? at : keys.indexOf(e.key);
+        if (j >= 0) keys.splice(j, 1);
+        o.delete(e.key);
+      } else o.set(e.key, e.old);
+    }
+    return { keys: engineOrder(keys), has: (k) => o.has(k), get: (k) => o.get(k) };
+  }
   /** a 照账开头的样子读，b 照现在的样子读。 */
   private _same(a: Val, b: Val): boolean {
     // 同一个对象、不在路上、也没有账（有账的容器 = 写过的，第七刀的补第二步第 5 处）= 没变
@@ -403,34 +506,12 @@ class OldView {
       return true;
     }
     if (Array.isArray(b)) return false;
-    const d = a as MDict, m = this.dicts.get(d), kb = Object.keys(b);
-    let ka: readonly string[] = Object.keys(d), old: ReadonlyMap<string, Val> | null = null;
-    if (m && !m.moved) {
-      // 只有换：键的先后没变，每格取第一行的旧值
-      const o = new Map<string, Val>();
-      for (const e of m.es) if (!o.has(e.key)) o.set(e.key, e.old);
-      old = o;
-    } else if (m) {
-      // 有加有删：照账倒推一份键的先后和旧值（临时的）
-      const keys = ka.slice(), o = new Map<string, Val>();
-      for (const k of keys) o.set(k, d[k]);
-      for (let i = m.es.length - 1; i >= 0; i--) {
-        const e = m.es[i];
-        if (e.op === K_DEL) { if (e.pos === LAST || e.pos >= keys.length) keys.push(e.key); else keys.splice(e.pos, 0, e.key); o.set(e.key, e.old); }
-        else if (e.op === K_ADD) {
-          // 那一下刚做完时它在 pos（LAST = 最后）；数字样子的键由引擎排，对不上就找
-          const at = e.pos === LAST ? keys.length - 1 : e.pos, j = keys[at] === e.key ? at : keys.indexOf(e.key);
-          if (j >= 0) keys.splice(j, 1);
-          o.delete(e.key);
-        } else o.set(e.key, e.old);
-      }
-      ka = engineOrder(keys); old = o;
-    }
+    // 字典：照账倒推键的先后和旧值（只有换 = 先后没变；有加有删 = 倒推一份临时的；那一下刚做完时它在 pos，数字样子的键由引擎排，对不上就找）
+    const o = this._oldDict(a as MDict), ka = o.keys, kb = Object.keys(b);
     if (ka.length !== kb.length) return false;
     for (let i = 0; i < ka.length; i++) {
       if (ka[i] !== kb[i]) return false;
-      const k = ka[i];
-      if (!this._same(old?.has(k) ? old.get(k) : d[k], (b as MDict)[k])) return false;
+      if (!this._same(o.get(ka[i]), (b as MDict)[ka[i]])) return false;
     }
     return true;
   }
@@ -467,6 +548,8 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   private _fault: { readonly error: unknown } | null = null;
   /** 一次倒着放里，键的先后先不排：字典 → 它的键应该是什么先后（第一次碰到时取一次 Object.keys，之后只动这一串）。不在倒着放 = null。 */
   private _order: Map<MDict, string[]> | null = null;
+  /** 写了几下（第十四刀：diff 只在拿到清单的那一下能叫，之后写过 = 抛）。 */
+  private _gen = 0;
 
   /** onWrite：见 JsonWriteListener 和文件头。devChecks：见文件头。 */
   constructor(wp: Workpiece, name: string, opts: { onWrite?: JsonWriteListener; devChecks?: boolean } = {}) {
@@ -513,6 +596,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   private _out(v: Val, up: object | null): Json | undefined { return this._dev && isObj(v) ? (this._shell(v, up) as Json) : v; }
   /** 五种原始的写里：left 离开树、came 回到树上（只在 devChecks 开着时记）。 */
   private _moved(left: Val, came: Val): void {
+    this._gen++;
     const d = this._dev;
     if (!d) return;
     if (isObj(left)) d.out.add(left);
@@ -898,8 +982,8 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     }
   }
   /** 几本账里真变了的名字（排好）和没变的名字。 */
-  private _named(books: readonly Book[]): { changed: string[]; same: string[] } {
-    const view = new OldView(books), changed: string[] = [], same: string[] = [];
+  private _named(books: readonly Book[], view = new OldView(books)): { changed: string[]; same: string[] } {
+    const changed: string[] = [], same: string[] = [];
     for (const name of view.names) (view.same(name, this._cur.get(name)) ? same : changed).push(name);
     return { changed: changed.sort(), same };
   }
@@ -963,12 +1047,50 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     return n;
   }
   dispose(_rec: Rec): void { /* 记录里只有普通的值，没有要还的东西 */ }
-  changes(since: "step" | "publish"): JsonChanges | null {
-    const { changed: names } = this._named(since === "step" ? this._segs : [this._pub]);
+  changes(since: "step" | "publish" | "unpublished"): JsonChanges | null {
+    const books = since === "step" ? this._segs : [this._pub], view = new OldView(books);
+    const { changed: names } = this._named(books, view);
     const acc = since === "step" ? this._tStep : this._tPub;
-    const changed = names.map((key) => Object.freeze({ key, touched: frozenT(acc.get(key)) }));
-    if (since === "publish") { this._pub = new Book(); this._tPub = new Map(); }
+    if (since === "publish") { this._pub = new Book(); this._tPub = new Map(); this._gen++; }
+    const gen = this._gen;
+    const changed = names.map((key) => {
+      const touched = frozenT(acc.get(key));
+      return Object.freeze({ key, touched, diff: (visit: JsonDiffVisit) => this._diff(view, key, touched, gen, visit) });
+    });
     if (!changed.length) return null;
     return Object.freeze({ changed: Object.freeze(changed) });
+  }
+  /** 第十四刀第 1.1 节：起点和现在并排走，只走被写过的路（照 touched 拼的那棵树）。 */
+  private _diff(old: OldView, name: string, touched: readonly JsonTouched[], gen: number, visit: JsonDiffVisit): void {
+    const what = `json ${this.name} diff`;
+    if (typeof visit !== "function") throw new Error(`${what}: visit is a function`);
+    if (gen !== this._gen) throw new Error(`${what}: the changes are only good at the moment they are handed out (the store has been written or published since)`);
+    const root = trieOf(touched), cur = this._cur.get(name), dev = this._dev !== null;
+    const tell = (path: readonly JsonStep[], a: Val, b: Val): void => {
+      if (old.sameAs(a, b)) return;
+      const before = old.materialize(a), at = Object.freeze(path.slice());
+      if (!dev || !isObj(before)) { visit(at, before as Json | undefined, b as Json | undefined); return; }
+      const rs: (() => void)[] = [];
+      try { visit(at, revocable(before as object, rs, this.name) as Json, b as Json | undefined); } finally { for (const r of rs) r(); }
+    };
+    const walk = (path: JsonStep[], a: Val, b: Val, node: TNode): void => {
+      if (a !== b) { tell(path, a, b); return; }
+      if (!isObj(a) || !node.kids) return;
+      if (Array.isArray(a)) {
+        const olds = old.oldItems(a as MList), byOld = new Map<string, Map<JsonId, Json> | null>();
+        for (const k of node.kids.values()) if (typeof k.step === "string" || !idIndex(a, k.step.by) || !oldIndex(olds, k.step.by, byOld)) { tell(path, a, b); return; }
+        for (const k of node.kids.values()) {
+          const s = k.step as { by: string; is: JsonId }, p = idIndex(a, s.by)!.get(s.is);
+          path.push(s); walk(path, oldIndex(olds, s.by, byOld)!.get(s.is), p === undefined ? undefined : (a as MList)[p], k.node); path.pop();
+        }
+        return;
+      }
+      for (const k of node.kids.values()) if (typeof k.step !== "string") { tell(path, a, b); return; }
+      for (const k of node.kids.values()) {
+        const s = k.step as string;
+        path.push(s); walk(path, old.oldKey(a as MDict, s), hasOwn(a as MDict, s) ? (a as MDict)[s] : undefined, k.node); path.pop();
+      }
+    };
+    walk([], old.enter(name, cur), cur, root);
   }
 }

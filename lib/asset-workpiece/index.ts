@@ -25,10 +25,11 @@
 //   零个目标的放、删（ids 空、没给 by）什么都不写 = 一律不算改过（第四处）。edited 2026-11-23 by Claude Opus 5.5（第八刀之后的小修）
 
 import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece } from "../undo/index.ts";
-import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, WorkpieceBlob, WritePass } from "../undo/index.ts";
-import { RefGraph, RESERVED, rewriteDoc, type RefCount } from "./refs.ts";
+import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonDiffVisit, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, WorkpieceBlob, WritePass } from "../undo/index.ts";
+import { RefGraph, RESERVED, rewriteDoc, refChangesOf, type RefCount, type RefChange } from "./refs.ts";
 
-export type { RefCount } from "./refs.ts";
+export type { RefCount, RefChange } from "./refs.ts";
+export { eachRefIn } from "./refs.ts";
 export type { JsonId, JsonPath, JsonStep, JsonTouched, TableChanges } from "../undo/index.ts";
 export type Guid = string;
 export interface Sources { mintEtag(): string; now(): string }
@@ -102,10 +103,12 @@ export interface AssetChange {
   readonly blob: { readonly replaced: boolean; readonly areas: readonly string[] } | null;
   /** 这一段里它有没有算改过的地方（只动了不算改过的地方 = false）。 */
   readonly stamped: boolean;
+  /** 这一段里它的引用加了哪些、减了哪些（大刀第十四刀第 1.3 节）。同一处同一个指向一加一减抵掉的不在里面。先后不作数。 */
+  readonly refs: readonly RefChange[];
 }
 /** 这一段里变了的东西（第九刀）。一样东西现在在不在，自己问 reader.has()。冻住的；assets 照 GUID 排，每样东西的 tables 照种类排。 */
 export interface AssetChanges {
-  readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";
+  readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step" | "unflushed";
   readonly assets: ReadonlyMap<Guid, AssetChange>;
 }
 
@@ -629,6 +632,11 @@ export class AssetWorkpiece {
     const o = this.#wp.open;
     return o ? translate(this.#in, o.changed()) : null;
   }
+  /** 上一次发布到现在变了什么（大刀第十四刀第 1.3 节；样子同发布的清单，refs 也在）。只读，不清账。没有一步开着 = null。 */
+  unpublished(): AssetChanges | null {
+    const o = this.#wp.open;
+    return o ? translate(this.#in, o.unflushed()) : null;
+  }
   /** 从头查全部规矩（打开文件之后用）。 */
   problems(): readonly RuleProblem[] { return this.#check(null); }
   #check(ch: AssetChanges | null): readonly RuleProblem[] {
@@ -646,8 +654,9 @@ export class AssetWorkpiece {
 }
 
 /** 翻译里一样东西攒的那几栏。 */
-interface Acc { json: readonly JsonTouched[]; tables: [string, TableChanges][] | null; added: string[] | null; removed: string[] | null; notes: boolean; blob: AssetChange["blob"] }
+interface Acc { json: readonly JsonTouched[]; refs: readonly RefChange[]; tables: [string, TableChanges][] | null; added: string[] | null; removed: string[] | null; notes: boolean; blob: AssetChange["blob"] }
 const NO_TOUCH: readonly JsonTouched[] = Object.freeze([]);
+const NO_REFS: readonly RefChange[] = Object.freeze([]);
 const NO_KINDS: readonly string[] = Object.freeze([]);
 const NO_AREAS: readonly string[] = Object.freeze([]);
 const REPLACED = Object.freeze({ replaced: true, areas: NO_AREAS });
@@ -662,7 +671,7 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
   const by = new Map<Guid, Acc>();
   const acc = (g: Guid): Acc => {
     let a = by.get(g);
-    if (!a) { a = { json: NO_TOUCH, tables: null, added: null, removed: null, notes: false, blob: null }; by.set(g, a); }
+    if (!a) { a = { json: NO_TOUCH, refs: NO_REFS, tables: null, added: null, removed: null, notes: false, blob: null }; by.set(g, a); }
     return a;
   };
   const split = (n: string) => {
@@ -671,7 +680,11 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
     return t;
   };
   const a = ch.reports.get(STORES.assets) as JsonChanges | undefined;
-  if (a) for (const c of a.changed) { const x = acc(c.key); x.json = c.touched.some(onReserved) ? Object.freeze(c.touched.filter((t) => !onReserved(t))) : c.touched; }
+  if (a) for (const c of a.changed) {
+    const x = acc(c.key);
+    x.json = c.touched.some(onReserved) ? Object.freeze(c.touched.filter((t) => !onReserved(t))) : c.touched;
+    x.refs = refChangesOf((visit) => c.diff(visit as JsonDiffVisit), inner.assets.get(c.key));   // 第十四刀：底层交「这一处从什么变成了什么」，引用的差在这里算
+  }
   const g = ch.reports.get(STORES.tables) as ArraysChanges | undefined;
   if (g) {
     for (const n of g.tablesAdded) { const t = split(n); (acc(t.guid).added ??= []).push(t.kind); }
@@ -691,7 +704,7 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
     let stamped = x.notes || tablesAdded.length > 0 || tablesRemoved.length > 0 || (x.json.length > 0 && !unstampedTouch(u, x.json));
     if (!stamped) for (const [kind, t] of tables) if (t.added.length || t.removed.length || counts(kind, t.columns) || counts(kind, t.columnsAdded) || counts(kind, t.columnsRemoved)) { stamped = true; break; }
     if (!stamped && x.blob) stamped = x.blob.replaced || !x.blob.areas.length || x.blob.areas.some((ar) => !u || !u.areas.has(ar));
-    assets.set(guid, Object.freeze({ json: x.json, tables, tablesAdded, tablesRemoved, notes: x.notes, blob: x.blob, stamped }));
+    assets.set(guid, Object.freeze({ json: x.json, tables, tablesAdded, tablesRemoved, notes: x.notes, blob: x.blob, stamped, refs: x.refs }));
   }
   return Object.freeze({ why: ch.why, assets });
 }

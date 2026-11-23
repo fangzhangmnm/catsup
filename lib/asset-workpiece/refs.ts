@@ -28,6 +28,82 @@ function refOf(v: object): string | null {
 /** 一个字典有几个自己的键（不造数组）。 */
 function keyCount(v: object): number { let n = 0; for (const k in v) if (own(v, k)) n++; return n; }
 export interface RefCount { readonly guid: string; readonly count: number }
+
+// ---- 第十四刀第 1.3 节：引用的差（「什么算一个引用」只在这一层说）----
+type Step = string | { readonly by: string; readonly is: string | number };
+type Path = readonly Step[];
+/** 一处引用的增减：这样东西的 JSON 里，at 这条路上指着 target 的引用多了一个（d = 1）或者少了一个（d = -1）。
+ *  at = 从这份 JSON 的根起、走得到的那一段路（字典的键一路往里；清单的项要这一段里是按身份写到它的才走得进）。
+ *  exact = at 正好就是这个引用所在的那一格。false = 引用在 at 里面更深的地方，中间隔着走不过去的
+ *  （没有身份的数组；被整个放进来、拿掉、换掉的清单）。 */
+export interface RefChange { readonly at: Path; readonly exact: boolean; readonly target: string; readonly d: 1 | -1 }
+/** 一份 JSON 里的每一个引用（头三个保留的键不算）。 */
+export function eachRefIn(doc: V, f: (target: string) => void): void {
+  if (typeof f !== "function") throw new Error("eachRefIn: f is a function");
+  const walk = (v: V): void => {
+    if (!isObj(v)) return;
+    if (Array.isArray(v)) { for (const x of v) walk(x); return; }
+    const r = refOf(v);
+    if (r !== null) { f(r); return; }
+    for (const k in v) if (own(v, k)) walk((v as Record<string, V>)[k]);
+  };
+  if (!isObj(doc)) return;
+  if (Array.isArray(doc)) { walk(doc); return; }
+  for (const k in doc) if (own(doc, k) && !RESERVED.has(k)) walk((doc as Record<string, V>)[k]);
+}
+/** 底层交来的「这一处从什么变成了什么」→ 引用的差（同一处同一个指向一加一减抵掉）。doc = 这样东西现在的 JSON（没有 = undefined）。
+ *  一个引用是「恰好一个键 ref、值是字符串」的字典，所以写在它里面一个键（加、删、换 ref）会让它本身变成或者不再是引用：
+ *  这种只看那一处的上一层（再上去不受影响）。代价：随报来的处数和整个放进来、拿掉、换掉的值的大小。 */
+export function refChangesOf(diff: (visit: (at: Path, before: V, after: V) => void) => void, doc: V): readonly RefChange[] {
+  const net = new Map<string, { at: Path; exact: boolean; target: string; n: number }>();
+  const add = (at: Path, exact: boolean, target: string, d: number) => {
+    const k = `${exact ? 1 : 0}${target}\u0000${JSON.stringify(at)}`, e = net.get(k);
+    if (e) e.n += d; else net.set(k, { at, exact, target, n: d });
+  };
+  const inVal = (path: Step[], v: V, d: number, exact: boolean, top: boolean): void => {
+    if (!isObj(v)) return;
+    if (Array.isArray(v)) { for (const x of v) inVal(path, x, d, false, false); return; }
+    const r = refOf(v);
+    if (r !== null) { add(Object.freeze(path.slice()), exact, r, d); return; }
+    for (const k in v) {
+      if (!own(v, k) || (top && RESERVED.has(k))) continue;
+      if (exact) { path.push(k); inVal(path, (v as Record<string, V>)[k], d, true, false); path.pop(); }
+      else inVal(path, (v as Record<string, V>)[k], d, false, false);
+    }
+  };
+  /** 上一层可能变成 / 不再是引用的：上一层的路 → 这一层报来的键 → 前后。 */
+  const ups = new Map<string, { at: Path; keys: Map<string, { before: V; after: V }> }>();
+  diff((at, before, after) => {
+    if (at.length && typeof at[0] === "string" && RESERVED.has(at[0])) return;
+    if (before !== undefined) inVal(at.slice(), before, -1, true, at.length === 0);
+    if (after !== undefined) inVal(at.slice(), after, 1, true, at.length === 0);
+    const last = at[at.length - 1];
+    if (at.length >= 2 && typeof last === "string" && (last === "ref" || before === undefined || after === undefined)) {
+      const up = at.slice(0, -1), k = JSON.stringify(up);
+      let u = ups.get(k);
+      if (!u) { u = { at: Object.freeze(up), keys: new Map() }; ups.set(k, u); }
+      u.keys.set(last, { before, after });
+    }
+  });
+  for (const u of ups.values()) {
+    let p: V = doc;
+    for (const s of u.at) {
+      if (typeof s === "string") p = isObj(p) && !Array.isArray(p) && own(p, s) ? (p as Record<string, V>)[s] : undefined;
+      else p = Array.isArray(p) ? p.find((x) => isObj(x) && !Array.isArray(x) && own(x, s.by) && (x as Record<string, V>)[s.by] === s.is) : undefined;
+      if (p === undefined) break;
+    }
+    if (!isObj(p) || Array.isArray(p)) continue;
+    const now = refOf(p), keys = new Set(Object.keys(p));
+    for (const [k, c] of u.keys) { if (c.before === undefined) keys.delete(k); if (c.after === undefined) keys.add(k); }
+    const oldRef = u.keys.has("ref") ? u.keys.get("ref")!.before : (p as Record<string, V>).ref;
+    const was = keys.size === 1 && keys.has("ref") && typeof oldRef === "string" ? oldRef : null;
+    if (was !== null) add(u.at, true, was, -1);
+    if (now !== null) add(u.at, true, now, 1);
+  }
+  const out: RefChange[] = [];
+  for (const e of net.values()) for (let i = Math.abs(e.n); i > 0; i--) out.push(Object.freeze({ at: e.at, exact: e.exact, target: e.target, d: e.n > 0 ? 1 : -1 }) as RefChange);
+  return Object.freeze(out);
+}
 const listOf = (m: Map<string, number> | undefined): readonly RefCount[] =>
   Object.freeze(m ? [...m].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map(([guid, count]) => Object.freeze({ guid, count })) : []);
 

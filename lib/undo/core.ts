@@ -25,9 +25,10 @@ export interface WorkpieceComponent<R = unknown> {
   bytes(rec: R): number;
   /** 这条记录不要了。 */
   dispose(rec: R): void;
-  /** 变了什么。"step" = 这一步开头到现在（只在一步开着时问，不清账）；"publish" = 上一次发布到现在（问完清账）。
+  /** 变了什么。"step" = 这一步开头到现在（只在一步开着时问，不清账）；"publish" = 上一次发布到现在（问完清账）；
+   *  "unpublished" = 和 "publish" 同一个算法，只是问完不清账、可以反复问（大刀第十四刀第 1.2 节）。
    *  只报真不一样的：写了又写回原值的不算。什么都没变 = null。样子由组件自己定，核心不看。 */
-  changes(since: "step" | "publish"): object | null;
+  changes(since: "step" | "publish" | "unpublished"): object | null;
 }
 
 /** 装在口上的函数（writeHook、turnHook）用它说「不让」：什么都没动。核心自己不抛它。 */
@@ -89,7 +90,7 @@ export class WritePass {
 /** 历史里的一条。meta = 落定时交的；note = 落定时补写的口交回的（没装 = undefined）。两样核心都不看。 */
 export interface Entry { readonly id: number; readonly meta: unknown; readonly note: unknown }
 export interface Changes {
-  readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";   // frame = flush；step = changed()
+  readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step" | "unflushed";   // frame = flush；step = changed()；unflushed = unflushed()
   /** 组件的名字 → 那个组件报的（没变的组件不在里面）。 */
   readonly reports: ReadonlyMap<string, object>;
 }
@@ -184,7 +185,7 @@ export class Workpiece {
     return c;
   }
   /** @internal */
-  _collect(why: Changes["why"], since: "step" | "publish"): Changes {
+  _collect(why: Changes["why"], since: "step" | "publish" | "unpublished"): Changes {
     const by = new Map<string, object>();
     for (const c of this._attached) {
       const x = c.changes(since);
@@ -231,6 +232,8 @@ export class Step {
   }
   /** 这一步开头到现在变了什么。不发布、不清账。 */
   changed(): Changes { this._live("changed"); return this._wp._collect("step", "step"); }
+  /** 上一次发布到现在变了什么（不发布、不清账，可以反复问；大刀第十四刀第 1.2 节）。 */
+  unflushed(): Changes { this._live("unflushed"); return this._wp._collect("unflushed", "unpublished"); }
   /** 发布一份「上一次发布到现在」（预演的一帧做完时叫）。 */
   flush(): Changes { this._live("flush"); return this._wp._publish("frame"); }
   /** 落定：封成一条历史、发布、关掉。没有组件真变了 = 不进历史。meta 原样记在那一条上。 */
