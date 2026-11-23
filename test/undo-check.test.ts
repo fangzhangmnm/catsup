@@ -32,11 +32,11 @@ describe("第三刀第 5 段：体检（老 C30 第 30 条）", () => {
   for (const [c, mk] of CASES) it(`${c.name}${mk === makeWithItem ? "（起点有历史）" : ""} 过体检`, async () => { await U.checkCommand(mk, c, OTHER); });
   it("老 C30b：体检抓得到——读命令外面的计数（写内容 / 只写看法 / 只在交回的值里）= 第 1 条红；只第一次抛 = 第 6 条红；越权 = 第 6 条红；不认识的名字", async () => {
     let n = 0;
-    eq(/check 1 \(two runs differ/.test(await red(withBad({ run: (w, p) => { w.doc.setIn(p, "mat", ["n"], ++n); } }), { name: "bad" })), true, "读外面的计数 = 第 1 条红");
-    eq(/check 1 \(two runs differ/.test(await red(withBad({ run: (w, p) => { w.view.set(p, "n", ++n); } }), { name: "bad" })), true, "只写看法的也比 = 第 1 条红");
-    eq(/check 1 \(return values differ/.test(await red(withBad({ run: (w, p) => { w.doc.setIn(p, "mat", ["m"], 1); return ++n; } }), { name: "bad" })), true, "交回的值不一样 = 第 1 条红");
+    eq(/check 1 \(two runs differ/.test(await red(withBad({ run: (w, p) => { w.doc.put(p, ["mat"], ["n"], [++n]); } }), { name: "bad" })), true, "读外面的计数 = 第 1 条红");
+    eq(/check 1 \(two runs differ/.test(await red(withBad({ run: (w, p) => { w.view.put(p, [], ["n"], [++n]); } }), { name: "bad" })), true, "只写看法的也比 = 第 1 条红");
+    eq(/check 1 \(return values differ/.test(await red(withBad({ run: (w, p) => { w.doc.put(p, ["mat"], ["m"], [1]); return ++n; } }), { name: "bad" })), true, "交回的值不一样 = 第 1 条红");
     let first = true;
-    eq(/check 6 \(it threw under do but not under run/.test(await red(withBad({ run: (w, p) => { w.doc.setIn(p, "mat", ["f"], 1); if (first) { first = false; throw new Error("only once"); } } }), { name: "bad" })), true, "只第一次抛 = 第 6 条红");
+    eq(/check 6 \(it threw under do but not under run/.test(await red(withBad({ run: (w, p) => { w.doc.put(p, ["mat"], ["f"], [1]); if (first) { first = false; throw new Error("only once"); } } }), { name: "bad" })), true, "只第一次抛 = 第 6 条红");
     eq(/check 6 \(the gesture closed/.test(await red(() => { const K = fresh({ leak: true }); return { gestures: K.g, look: K.look }; }, { name: "abuse-mark" })), true, "越权（经 w 立记号）= 第 6 条红");
     eq(/unknown command nope/.test(await red(make, { name: "nope" })), true);
     eq(/make\(\) handed back something with a gesture/.test(await red(() => { const m = make(); m.gestures.begin({ label: "开着" }); return m; }, { name: "place", args: { id: 2, x: 0 } })), true, "起点有手势开着 = 抛");

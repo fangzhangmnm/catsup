@@ -28,7 +28,7 @@ type DWrite = { readonly op: "setProp" | "touch" | "setView" | "setBlob"; readon
 function applyDirect(w: AssetWriter, pass: U.WritePass, d: DWrite): void {
   const a = d.a as Record<string, never>;
   switch (d.op) {
-    case "setProp": w.setProperty(pass, a.guid, a.name, a.value); break;
+    case "setProp": w.put(pass, a.guid, [], [a.name], [a.value]); break;
     case "touch": { const v = w.table(a.guid, "pt")!.touch(pass, "p", a.rows); for (const r of v.rows) for (let j = 0; j < v.width; j++) v.data[r * v.width + j] += a.add as number; break; }
     case "setView": w.setView(pass, a.key, a.value); break;
     case "setBlob": w.setBlob(pass, a.guid, new Tagged(a.tag)); break;
@@ -77,7 +77,7 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
       case "add": return { name: k, args: { guid: gid(++fresh), type: pick(["geo", "pic", "plain"]), props: { tint: tint(), r: val() } } };
       case "remove": return { name: k, args: { guid: someGuid() } };
       case "setProp": return r() < 0.15 ? { name: k, args: { guid: someGuid(), name: pick(["tint", "r", "name"]), del: true } } : { name: k, args: { guid: someGuid(), name: pick(["tint", "r", "name"]), value: pick(["tint", "x"]) === "tint" ? tint() : val() } };
-      case "setIn": return { name: k, args: { guid: someGuid(), path: pick([["list", 2, "deep"], ["r", "deep"], ["list", 0], ["r", 1]]), value: val() } };
+      case "setIn": { const [at, name] = pick<[string[], string]>([[["mat"], "ref"], [["r"], "deep"], [["list"], "x"], [["r", "deep"], "ref"]]); return { name: k, args: { guid: someGuid(), at, name, ...(r() < 0.15 ? { del: true } : { value: val() }) } }; }
       case "addGeo": { const kind = pick(["pt", "ed"]); return { name: k, args: { guid: someGuid(), kind, rows: 1 + Math.floor(r() * 3), cols: kind === "pt" ? [{ name: "p", type: "f64", width: 2 }, { name: "sel", type: "f64", view: true }] : [{ name: "i", type: "i32" }] } }; }
       case "removeGeo": return { name: k, args: { guid: someGuid(), kind: pick(["pt", "ed"]) } };
       case "addRows": { const kind = pick(["pt", "ed"]); return { name: k, args: { guid: someGuid(), kind, n: 1 + Math.floor(r() * 2), column: kind === "pt" ? "p" : "i", value: tint() } }; }

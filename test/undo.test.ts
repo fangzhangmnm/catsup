@@ -32,14 +32,14 @@ describe("lib/undo 合同测试：JSON（整份换）", () => {
 describe("lib/undo 核心：门、通行证、挂组件", () => {
   it("门只问内容：不让 = RefusedError、什么都没动；看法的写照做；撤销一条动过内容的也问", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v", { view: true });
-    let s = wp.begin(); j.set(s.pass, "a", 1); s.commit();
+    let s = wp.begin(); j.put(s.pass, [], ["a"], [1]); s.commit();
     const asked: string[] = [];
     wp.gate = (what) => { asked.push(what); return "锁着"; };
     s = wp.begin();
-    const e = throws(() => j.set(s.pass, "a", 2));
+    const e = throws(() => j.put(s.pass, [], ["a"], [2]));
     assert(e instanceof U.RefusedError && (e as U.RefusedError).reason === "锁着", String(e));
     eq(j.get("a"), 1, "没动");
-    v.set(s.pass, "cam", [1, 2, 3]);
+    v.put(s.pass, [], ["cam"], [[1, 2, 3]]);
     const c = s.commit();
     eq(c.content, false); eq(wp.history.entries().at(-1)!.content, false, "只有看法的一条");
     eq(wp.history.undo()!.entry.content, false, "只有看法的那条撤得动、不问门");
@@ -53,12 +53,12 @@ describe("lib/undo 核心：门、通行证、挂组件", () => {
   });
   it("通行证：没有一步、旧的一步、别的工件的一步 = 抛，什么都没动", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), other = new U.Workpiece();
-    const s = wp.begin(); j.set(s.pass, "a", 1); s.commit();
-    throws(() => j.set(s.pass, "a", 2), /no step is open/);
+    const s = wp.begin(); j.put(s.pass, [], ["a"], [1]); s.commit();
+    throws(() => j.put(s.pass, [], ["a"], [2]), /no step is open/);
     const t = wp.begin();
-    throws(() => j.set(s.pass, "a", 2), /not the open step/);
+    throws(() => j.put(s.pass, [], ["a"], [2]), /not the open step/);
     const o = other.begin();
-    throws(() => j.set(o.pass, "a", 2), /not the open step/);
+    throws(() => j.put(o.pass, [], ["a"], [2]), /not the open step/);
     eq(j.get("a"), 1);
     t.cancel(); o.cancel();
     throws(() => new (U.WritePass as unknown as new (k: symbol) => unknown)(Symbol("pass")), /only a Step/);
@@ -69,24 +69,24 @@ describe("lib/undo 核心：门、通行证、挂组件", () => {
     throws(() => new U.JsonStore(wp, "j"), /the name j is already taken/);
     const s = wp.begin();
     throws(() => new U.JsonStore(wp, "k"), /a step is open/);
-    (wp.attached("j") as U.JsonStore).set(s.pass, "a", 1); s.commit();
+    (wp.attached("j") as U.JsonStore).put(s.pass, [], ["a"], [1]); s.commit();
     throws(() => new Counter(wp, "n"), /history is not empty/);
     eq(wp.attached("j")?.name, "j"); eq(wp.attached("k"), undefined);
   });
   it("立记号：有组件说不能立 = 抛、什么都没动", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), n = new Counter(wp, "n");
-    const s = wp.begin(); j.set(s.pass, "a", 1);
+    const s = wp.begin(); j.put(s.pass, [], ["a"], [1]);
     eq(s.mark(), 1);
     n.markRefusal = () => "正在拖";
     throws(() => s.mark(), /mark: n refuses: 正在拖/);
     eq(s.marks, 1, "记号没多");
-    j.set(s.pass, "a", 2); s.rewindTo(1); eq(j.get("a"), 1, "第 1 个记号还在、回得去");
+    j.put(s.pass, [], ["a"], [2]); s.rewindTo(1); eq(j.get("a"), 1, "第 1 个记号还在、回得去");
     s.cancel(); eq(j.get("a"), undefined);
   });
   it("额度：不给 = 128 MB；setQuotaBytes 调小当场挤，最新的一条一直在；不是正数 = 抛", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     eq(wp.history.quotaBytes, 128 * 1024 * 1024);
-    for (let i = 0; i < 20; i++) { const s = wp.begin(); j.set(s.pass, "a", "x".repeat(100) + i); s.commit(); }
+    for (let i = 0; i < 20; i++) { const s = wp.begin(); j.put(s.pass, [], ["a"], ["x".repeat(100) + i]); s.commit(); }
     eq(wp.history.entries().length, 20);
     wp.history.setQuotaBytes(1);
     eq(wp.history.entries().length, 1, "只剩最新的一条"); eq(wp.history.evicted, 19);
@@ -95,11 +95,11 @@ describe("lib/undo 核心：门、通行证、挂组件", () => {
   });
   it("落定时游标上面等着重做的丢掉；没真变的一步不进历史、也不截掉重做", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
-    for (const x of [1, 2, 3]) { const s = wp.begin(); j.set(s.pass, "a", x); s.commit(); }
+    for (const x of [1, 2, 3]) { const s = wp.begin(); j.put(s.pass, [], ["a"], [x]); s.commit(); }
     wp.history.undo(); wp.history.undo();
-    let s = wp.begin(); j.set(s.pass, "a", 9); j.set(s.pass, "a", 1); s.commit();
+    let s = wp.begin(); j.put(s.pass, [], ["a"], [9]); j.put(s.pass, [], ["a"], [1]); s.commit();
     eq(wp.history.entries().length, 3, "写了又写回原值 = 没变"); assert(wp.history.canRedo(), "重做还在");
-    s = wp.begin(); j.set(s.pass, "a", 7); s.commit();
+    s = wp.begin(); j.put(s.pass, [], ["a"], [7]); s.commit();
     eq(wp.history.entries().map((e) => e.id).join(","), "1,4"); eq(wp.history.canRedo(), false);
   });
 });
@@ -107,11 +107,11 @@ describe("lib/undo 核心：门、通行证、挂组件", () => {
 describe("lib/undo 第三刀：落定之前的门（定点 1）", () => {
   it("它抛 = 这一步照旧开着、样子没变、记号还在、历史没变，抛的是它抛的那个；不抛 = 照常落定，交给它的是这一步开头到现在变了什么", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v", { view: true });
-    let s = wp.begin(); j.set(s.pass, "a", 1); s.commit();
+    let s = wp.begin(); j.put(s.pass, [], ["a"], [1]); s.commit();
     const seen: U.Changes[] = [], mine = new Error("规矩不让");
     let refuse = true;
     wp.commitGate = (c) => { seen.push(c); if (refuse) throw mine; };
-    s = wp.begin(); j.set(s.pass, "a", 2); eq(s.mark(), 1); j.set(s.pass, "b", 3); v.set(s.pass, "cam", 1);
+    s = wp.begin(); j.put(s.pass, [], ["a"], [2]); eq(s.mark(), 1); j.put(s.pass, [], ["b"], [3]); v.put(s.pass, [], ["cam"], [1]);
     const e = throws(() => s.commit());
     assert(e === mine, "原样抛的是门抛的那个");
     eq(s.state, "open"); assert(wp.open === s, "这一步照旧开着"); eq(s.marks, 1, "记号还在");
@@ -129,22 +129,22 @@ describe("lib/undo 第三刀：落定之前的门（定点 1）", () => {
     const seen: U.Changes[] = [];
     wp.commitGate = (c) => { seen.push(c); };
     let s = wp.begin(); s.commit(); eq(seen.length, 0, "空的一步不叫");
-    s = wp.begin(); j.set(s.pass, "a", 1); j.set(s.pass, "a", undefined); s.commit();
+    s = wp.begin(); j.put(s.pass, [], ["a"], [1]); j.delete(s.pass, [], ["a"]); s.commit();
     eq(seen.length, 0, "写回原值 = 没变 = 不叫"); eq(wp.history.entries().length, 0);
-    s = wp.begin(); v.set(s.pass, "cam", 5); s.commit();
+    s = wp.begin(); v.put(s.pass, [], ["cam"], [5]); s.commit();
     eq(seen.length, 1); eq(seen[0].content, false, "看法也交给它，它自己看 content");
   });
   it("取消、撤销、重做不叫它；没装 = 不问", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
-    let s = wp.begin(); j.set(s.pass, "a", 1); s.commit();
+    let s = wp.begin(); j.put(s.pass, [], ["a"], [1]); s.commit();
     let n = 0;
     wp.commitGate = () => { n++; throw new Error("一律不让"); };
-    s = wp.begin(); j.set(s.pass, "a", 2); s.cancel();
+    s = wp.begin(); j.put(s.pass, [], ["a"], [2]); s.cancel();
     eq(n, 0, "取消不叫"); eq(j.get("a"), 1);
     wp.history.undo(); eq(j.get("a"), undefined); wp.history.redo(); eq(j.get("a"), 1);
     eq(n, 0, "撤销、重做不叫");
     wp.commitGate = null;
-    s = wp.begin(); j.set(s.pass, "a", 3); s.commit(); eq(j.get("a"), 3);
+    s = wp.begin(); j.put(s.pass, [], ["a"], [3]); s.commit(); eq(j.get("a"), 3);
   });
 });
 
@@ -156,62 +156,19 @@ describe("lib/undo JSON：值是冻住的", () => {
     assert(Object.isFrozen(v) && Object.isFrozen(v.x) && Object.isFrozen(v.x[1]), "深冻住");
     throws(() => j.load("a", 1), /already there/);
     const s = wp.begin();
-    throws(() => j.set(s.pass, "b", { z: Number.NaN }), /not a finite number/);
-    throws(() => j.set(s.pass, "b", { z: new Uint8Array(2) } as unknown as U.Json), /not a plain object/);
+    throws(() => j.put(s.pass, [], ["b"], [{ z: Number.NaN }]), /not a finite number/);
+    throws(() => j.put(s.pass, [], ["b"], [{ z: new Uint8Array(2) } as unknown as U.Json]), /not a plain object/);
     const cyc: Record<string, unknown> = {}; cyc.me = cyc;
-    throws(() => j.set(s.pass, "b", cyc as U.Json), /cycle/);
+    throws(() => j.put(s.pass, [], ["b"], [cyc as U.Json]), /cycle/);
     throws(() => j.load("c", 1), /step is open/);
     eq(j.has("b"), false); s.cancel();
   });
 });
 
 describe("lib/undo 合同测试：JSON 只换一小块（第二小段）", () => {
-  for (const seed of [41, 42, 43, 44, 45, 46]) it(`种子 ${seed}：随机走 800 下，一半的写是 setIn（合规矩的、不合规矩的都有）`, () => {
+  for (const seed of [41, 42, 43, 44, 45, 46]) it(`种子 ${seed}：随机走 800 下，一半的写是字典里放 / 删一格（合规矩的、不合规矩的都有；第七刀第 1 节从 setIn 换过来）`, () => {
     const r = walk([jsonSubject("j", { setIn: true })], seed, 800);
     assert(r.threw > 0, `一下都没抛，不合规矩的那种没测到（${JSON.stringify(r.moves)}）`);
-  });
-  it("path 上的那几层是新的对象，别处和原来是同一个对象（===）；没变 = 整份还是原来那个", () => {
-    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
-    j.load("a", { p: { q: [1, 2, { r: 3 }], s: { t: 1 } }, u: [9] });
-    const a0 = j.get("a") as { p: { q: [number, number, { r: number }]; s: object }; u: number[] };
-    const s = wp.begin();
-    j.setIn(s.pass, "a", ["p", "q", 2, "r"], 4);
-    const a1 = j.get("a") as typeof a0;
-    assert(a1 !== a0 && a1.p !== a0.p && a1.p.q !== a0.p.q && a1.p.q[2] !== a0.p.q[2], "path 上的四层是新的");
-    assert(a1.u === a0.u && a1.p.s === a0.p.s, "别处是同一个对象");
-    eq(JSON.stringify(Object.keys(a1)), JSON.stringify(Object.keys(a0)), "键的先后不变");
-    eq(a1.p.q[2].r, 4); eq(a0.p.q[2].r, 3, "原来的那一份没动（冻住的）");
-    assert(Object.isFrozen(a1) && Object.isFrozen(a1.p.q), "新的几层也冻住");
-    j.setIn(s.pass, "a", ["p", "q", 2, "r"], 4);
-    assert(j.get("a") === a1, "写一样的值 = 整份还是原来那个");
-    j.setIn(s.pass, "a", ["p", "zz"], undefined);
-    assert(j.get("a") === a1, "拿掉一个本来就没有的键 = 没变");
-    j.setIn(s.pass, "a", ["u", 1], 8);
-    eq(JSON.stringify(j.get("a")), JSON.stringify({ p: { q: [1, 2, { r: 4 }], s: { t: 1 } }, u: [9, 8] }), "接在末尾");
-    j.setIn(s.pass, "a", ["p", "s"], undefined); j.setIn(s.pass, "a", ["p", "n"], "新");
-    eq(JSON.stringify(Object.keys((j.get("a") as { p: object }).p)), JSON.stringify(["q", "n"]), "拿掉的不在了、加的接在最后");
-    const ch = s.changed().reports.get("j") as U.JsonChanges;
-    eq(ch.changed.length, 1); assert(ch.changed[0].before === a0, "变了什么里的 before 就是原来那个对象");
-    s.commit();
-    wp.history.undo(); assert(j.get("a") === a0, "撤销 = 原来那个对象回来");
-    wp.history.redo(); eq((j.get("a") as { u: number[] }).u.length, 2);
-  });
-  it("越界、数组里拿掉一项、path 走不通、键的类型不对、名字不在 = 抛，什么都没动", () => {
-    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
-    j.load("a", { l: [1, 2], o: { k: 1 }, n: 5 });
-    const a0 = j.get("a");
-    const s = wp.begin();
-    for (const [path, v, re] of [
-      [["l", 3], 0, /past the end/], [["l", 0], undefined, /cannot take an item out/], [["n", "x"], 1, /goes through a number/],
-      [["o", "k", "z"], 1, /goes through a number/], [["l", "x"], 1, /non-negative integer index/], [["o", 0], 1, /string key/],
-      [["zz", "k"], 1, /key zz is not there/], [["l", 5, "k"], 1, /past the end/], [["o", "k"], Number.NaN, /finite/],
-    ] as [(string | number)[], U.Json | undefined, RegExp][]) {
-      throws(() => j.setIn(s.pass, "a", path, v as U.Json), re);
-      assert(j.get("a") === a0, `${JSON.stringify(path)}：什么都没动`);
-    }
-    throws(() => j.setIn(s.pass, "nope", ["x"], 1), /not there/);
-    eq(s.changed().reports.size, 0, "这一步什么都没变");
-    s.cancel();
   });
 });
 
@@ -220,14 +177,14 @@ describe("lib/undo 第一刀的账", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     j.load("a", 0);
     const s = wp.begin();
-    for (let i = 1; i <= 10000; i++) j.set(s.pass, "a", i);
+    for (let i = 1; i <= 10000; i++) j.put(s.pass, [], ["a"], [i]);
     const k = s.mark();
-    for (let i = 0; i < 10000; i++) j.set(s.pass, "a", -i);
+    for (let i = 0; i < 10000; i++) j.put(s.pass, [], ["a"], [-i]);
     // 写明的例外（统筹 11-22，第二刀开头那件）：「账只随碰过的名字涨」不量时间就只能数日志的行数，所以这里绕过公开面读 _log。
     eq((j as unknown as { _log: unknown[] })._log.length, 2, "两段各记一行");
     s.rewindTo(k); eq(j.get("a"), 10000);
     s.rewindTo(0); eq(j.get("a"), 0);
-    j.set(s.pass, "a", 5); s.commit();
+    j.put(s.pass, [], ["a"], [5]); s.commit();
     wp.history.undo(); eq(j.get("a"), 0);
   });
   it("④「没有」的格里的数永远是 0：关掉清成 0、打开是 0、set 同时变成「有」；进门时「没有」的格不是 0 = 抛", () => {
@@ -290,7 +247,7 @@ describe("lib/undo 第一刀的账", () => {
     wp.onChanges(() => { heard.push("一"); throw new Error("一号抛"); });
     wp.onChanges((c) => { heard.push(`二:${c.why}`); });
     wp.onChanges(() => { heard.push("三"); throw new Error("三号抛"); });
-    const s = wp.begin(); j.set(s.pass, "a", 1);
+    const s = wp.begin(); j.put(s.pass, [], ["a"], [1]);
     let err: unknown = null;
     try { s.commit("m"); } catch (e) { err = e; }
     assert(err instanceof U.ListenerError, String(err));
@@ -671,7 +628,7 @@ describe("lib/undo 第二刀：画的定点（摊开着的那一半）", () => {
   it("作废：让内核翻步时抛 → 撤销抛 FlipError 且 voided；历史空；onVoided 听到一次；别的组件回到撤销之前；之后能落定新的、能撤销新的", () => {
     const { wp, p, k } = setup();
     const js = new U.JsonStore(wp, "j");
-    let s = wp.begin(); js.set(s.pass, "x", 1); paint(p, s.pass); s.commit();
+    let s = wp.begin(); js.put(s.pass, [], ["x"], [1]); paint(p, s.pass); s.commit();
     let heard = 0; wp.history.onVoided(() => heard++);
     // 写明的例外：伸手进内核的对象，把图块组件的 swapRecord 换成会抛的
     const tiles = k.layerTiles as unknown as { swapRecord: (d: unknown) => unknown };
@@ -755,7 +712,7 @@ describe("lib/undo 第二刀：画的定点（字节那一半）", () => {
     const js = new U.JsonStore(wp, "j");
     let s = wp.begin(); paint(p, s.pass, 200); s.commit();
     assert(p.foldRefusal() !== null, "历史拿着它的步");
-    for (let i = 0; i < 60 && p.foldRefusal() !== null; i++) { s = wp.begin(); js.set(s.pass, "x", "y".repeat(400) + i); s.commit(); }
+    for (let i = 0; i < 60 && p.foldRefusal() !== null; i++) { s = wp.begin(); js.put(s.pass, [], ["x"], ["y".repeat(400) + i]); s.commit(); }
     eq(p.foldRefusal(), null, "老的被挤掉了");
     const look = leavesOf(p);
     p.fold(); eq(p.state, "folded"); eq(p.kernel, null);
@@ -804,7 +761,7 @@ describe("第五刀之二第 2 段：额度重新估、show、守卫", () => {
     const setup = (quotaBytes: number) => {
       const wp = new U.Workpiece({ quotaBytes }), bl = new U.Blobs(wp, "bl"), j = new U.JsonStore(wp, "j");
       j.load("a", 0);
-      let s = wp.begin(); j.set(s.pass, "a", 1); s.commit();
+      let s = wp.begin(); j.put(s.pass, [], ["a"], [1]); s.commit();
       s = wp.begin(); bl.set(s.pass, "big", new U.RawBytes(new Uint8Array(1 << 20), "bin")); s.commit();
       return { wp, bl };
     };
@@ -872,7 +829,7 @@ describe("第五刀之二第 4 段：热循环里的几处（第 18–20 条）"
     tab.define("add", { run: (w, _p, args) => { w.n += (args as { k: number }).k; } });
     const w = { n: 0 }, wp2 = new U.Workpiece(), c = new U.JsonStore(wp2, "c");
     c.load("x", 0);
-    tab.define("put", { run: (_w, p, args) => { c.set(p, "x", args as U.Json); } });
+    tab.define("put", { run: (_w, p, args) => { c.put(p, [], ["x"], [args as U.Json]); } });
     const gs = new U.Gestures(wp2, tab, w);
     const g = gs.begin({ label: "试" });
     const c0 = g.calls;
@@ -895,7 +852,7 @@ describe("第五刀之二第 4 段：热循环里的几处（第 18–20 条）"
     const tab = new U.CommandTable<null>(), seen: unknown[] = [];
     const wp = new U.Workpiece(), js = new U.JsonStore(wp, "j"), gs = new U.Gestures(wp, tab, null);
     js.load("n", 0);
-    tab.define("see", { run: (_w, p, args) => { seen.push(args); js.set(p, "n", seen.length); } });
+    tab.define("see", { run: (_w, p, args) => { seen.push(args); js.put(p, [], ["n"], [seen.length]); } });
     const raw = { deep: { list: [1, 2, 3] } };
     let g = gs.begin({ label: "一" }); g.run({ name: "see", args: raw }); const first = g.calls[0]; g.commit();
     assert(first.args !== raw && Object.isFrozen(first.args), "手写的抄了一份冻住的");
@@ -963,7 +920,7 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
   it("第 21 条·越权的收尾：取消那一步时订阅的人抛了、重做回来又抛 = 抛的还是 CommandMisuseError，那两个挂在 suppressed", () => {
     const tab = new U.CommandTable<null>(), wp = new U.Workpiece(), js = new U.JsonStore(wp, "j"), gs = new U.Gestures(wp, tab, null);
     js.load("n", 0);
-    tab.define("put", { run: (_w, p, args) => { js.set(p, "n", args as U.Json); } });
+    tab.define("put", { run: (_w, p, args) => { js.put(p, [], ["n"], [args as U.Json]); } });
     tab.define("abuse", { run: () => { wp.open!.mark(); } });
     const g = gs.begin({ label: "一" }); g.run({ name: "put", args: 1 }); g.commit();
     const re = gs.reopen()!;
@@ -986,7 +943,7 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
   const gestureKit = () => {
     const tab = new U.CommandTable<null>(), wp = new U.Workpiece(), js = new U.JsonStore(wp, "j"), n = new Counter(wp, "n"), gs = new U.Gestures(wp, tab, null);
     js.load("n", 0);
-    tab.define("put", { run: (_w, p, args) => { js.set(p, "n", args as U.Json); } });
+    tab.define("put", { run: (_w, p, args) => { js.put(p, [], ["n"], [args as U.Json]); } });
     const g = gs.begin({ label: "一" }); g.run({ name: "put", args: 1 }); g.run({ name: "put", args: 2 }); g.commit();
     return { wp, js, n, gs };
   };
@@ -1014,14 +971,14 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
   });
   it("第 22 条 U12：落定之前的门、落定时补写的口里面把这一步关了 = 说清是哪个口、不接着封", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
-    let s = wp.begin(); j.set(s.pass, "a", 1);
+    let s = wp.begin(); j.put(s.pass, [], ["a"], [1]);
     wp.commitGate = () => { wp.open!.cancel(); };
     throws(() => s.commit(), /commit: commitGate closed the step/);
     eq(wp.open, null); eq(j.get("a"), undefined, "门里取消了"); eq(wp.history.entries().length, 0, "没封");
     wp.commitGate = null;
     let once = false;
     wp.beforeSeal = () => { if (!once) { once = true; wp.open!.commit(); } };
-    s = wp.begin(); j.set(s.pass, "a", 2);
+    s = wp.begin(); j.put(s.pass, [], ["a"], [2]);
     throws(() => s.commit(), /commit: beforeSeal closed the step/);
     eq(wp.open, null); eq(j.get("a"), 2);
     eq(wp.history.entries().length, 1, "口里面那次落定进了历史，外面没接着再封一条");

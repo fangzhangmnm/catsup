@@ -26,20 +26,6 @@ export function randJson(rnd: () => number, depth = 2): J {
 const clone = (v: J): J => JSON.parse(JSON.stringify(v)) as J;
 const photo = (m: { keys(): IterableIterator<string>; get(k: string): J | undefined }) => JSON.stringify([...m.keys()].sort().map((k) => [k, m.get(k)]));
 
-/** 一路往里走到一个容器，交回 [路径, 那个容器]。 */
-function walkIn(root: J, rnd: () => number): [(string | number)[], J] {
-  const path: (string | number)[] = [];
-  let node = root;
-  while (rnd() < 0.5) {
-    const kids: (string | number)[] = Array.isArray(node) ? node.map((_, i) => i) : node && typeof node === "object" ? Object.keys(node) : [];
-    const deeper = kids.filter((k) => { const c = (node as M)[k as string]; return c !== null && typeof c === "object"; });
-    if (!deeper.length) break;
-    const k = pick(deeper, rnd);
-    path.push(k); node = (node as M)[k as string];
-  }
-  return [path, node];
-}
-
 export function jsonSubject(name: string, opts: { setIn?: boolean; view?: boolean; ports?: boolean } = {}): Subject<JsonH> {
   const view = opts.view === true;
   return {
@@ -56,14 +42,14 @@ export function jsonSubject(name: string, opts: { setIn?: boolean; view?: boolea
       if (r < 0.06) {
         // 不是 JSON 的值：抛、什么都没动
         const bad = pick<unknown>([Number.NaN, Infinity, { f: () => 1 }, new Map(), [1, , 2], { d: new Date(0) }], rnd);
-        try { h.s.set(pass, key, bad as J); } catch { return "threw"; }
-        throw new Error(`json set ${String(bad)} did not throw`);
+        try { h.s.put(pass, [], [key], [bad as J]); } catch { return "threw"; }
+        throw new Error(`json put ${String(bad)} did not throw`);
       }
       if (opts.ports && r < 0.8) return portsOne(h, pass, rnd);
       const cur = h.shadow.get(key);
       if (opts.setIn && r < 0.55 && cur !== undefined && cur !== null && typeof cur === "object") return setInOne(h, pass, key, rnd);
       const v = rnd() < 0.2 ? undefined : rnd() < 0.2 && cur !== undefined ? clone(cur) : randJson(rnd);
-      h.s.set(pass, key, v);
+      if (v === undefined) h.s.delete(pass, [], h.s.has(key) ? [key] : []); else h.s.put(pass, [], [key], [v]);
       if (v === undefined) h.shadow.delete(key); else h.shadow.set(key, clone(v));
       return "ok";
     },
@@ -83,41 +69,37 @@ export function jsonSubject(name: string, opts: { setIn?: boolean; view?: boolea
   };
 }
 
-/** setIn 一下：合规矩的（换、加、拿掉、接在末尾）和不合规矩的（越界、数组里拿掉、走过一个不是容器的）都出。 */
+/** 字典里放 / 删一格（大刀第七刀第 1 节把 setIn 换成这个）：合规矩的（换、加、拿掉）和不合规矩的（拿掉没有的键、
+ *  走过一个不是字典的、中间那一格不在）都出。只走字典的键（清单里没有身份就没有地址）。 */
 function setInOne(h: JsonH, pass: U.WritePass, key: string, rnd: () => number): "ok" | "threw" {
   const root = h.shadow.get(key)!;
-  const [path, node] = walkIn(root, rnd);
-  const v = rnd() < 0.15 ? undefined : randJson(rnd, 1);
-  let seg: string | number, legal: boolean;
-  if (Array.isArray(node)) {
-    const q = rnd();
-    if (q < 0.5 && node.length) { seg = Math.floor(rnd() * node.length); legal = v !== undefined; }
-    else if (q < 0.85) { seg = node.length; legal = v !== undefined; }
-    else { seg = node.length + 1 + Math.floor(rnd() * 3); legal = false; }
-    if (rnd() < 0.05) { seg = "x"; legal = false; }
-  } else {
-    const keys = Object.keys(node as M);
-    seg = keys.length && rnd() < 0.5 ? pick(keys, rnd) : pick(["x", "y", "z", "w", "q"], rnd);
-    legal = true;
-    if (rnd() < 0.05) { seg = 0; legal = false; }
+  const path: string[] = [];
+  let node: J = root;
+  while (rnd() < 0.5) {
+    const deeper: string[] = isD(node) ? Object.keys(node).filter((k) => isD((node as M)[k])) : [];
+    if (!deeper.length) break;
+    const k: string = pick(deeper, rnd);
+    path.push(k); node = (node as M)[k];
   }
-  // 偶尔走一条走不通的路：中间那一格不在（数组越界 / 对象里没有这个键）
-  const full = rnd() < 0.05 ? [...path, Array.isArray(node) ? node.length : "\u0000没有", seg] : [...path, seg];
-  if (full.length > path.length + 1) legal = false;
+  const del = rnd() < 0.15, v = del ? undefined : randJson(rnd, 1);
+  let seg: string, legal: boolean;
+  if (isD(node)) { const keys = Object.keys(node); seg = keys.length && rnd() < 0.5 ? pick(keys, rnd) : pick(["x", "y", "z", "w", "q"], rnd); legal = !del || own(node, seg); }
+  else { seg = "x"; legal = false; }   // 根是清单或者原始值：不是字典
+  // 偶尔走一条走不通的路：中间那一格不在
+  const at = rnd() < 0.05 ? [key, ...path, "\u0000没有"] : [key, ...path];
+  if (at.length > path.length + 1) legal = false;
   const before = photo(h.s);
-  try { h.s.setIn(pass, key, full, v); } catch (e) {
-    if (legal) throw new Error(`setIn ${JSON.stringify(full)} = ${JSON.stringify(v)} threw: ${String(e)}`);
-    if (photo(h.s) !== before) throw new Error("setIn threw but changed something");
+  try { if (del) h.s.delete(pass, at, [seg]); else h.s.put(pass, at, [seg], [v as J]); } catch (e) {
+    if (legal) throw new Error(`${del ? "delete" : "put"} ${JSON.stringify(at)} ${seg} = ${JSON.stringify(v)} threw: ${String(e)}`);
+    if (photo(h.s) !== before) throw new Error("put / delete threw but changed something");
     return "threw";
   }
-  if (!legal) throw new Error(`setIn ${JSON.stringify(full)} = ${JSON.stringify(v)} should have thrown`);
+  if (!legal) throw new Error(`${del ? "delete" : "put"} ${JSON.stringify(at)} ${seg} = ${JSON.stringify(v)} should have thrown`);
   // 影子照普通对象改
   const next = clone(root);
   let p: J = next;
-  for (const k of path) p = (p as M)[k as string];
-  if (Array.isArray(p)) (p as J[])[seg as number] = v as J;
-  else if (v === undefined) delete (p as M)[seg as string];
-  else (p as M)[seg as string] = v;
+  for (const k of path) p = (p as M)[k];
+  if (del) delete (p as M)[seg]; else (p as M)[seg] = v as J;
   h.shadow.set(key, next);
   return "ok";
 }

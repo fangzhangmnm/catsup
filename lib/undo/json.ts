@@ -12,7 +12,7 @@
 //   （改哪条路抄哪条路，别处共用；冻住的值从来不原地改），算齐了才落进去——所以有一个目标不合法 = 抛，什么都没做。
 //   带身份的清单：对着字段 by，每一项是字典、有 by、值是字符串或有限的数、互不相同。身份 → 位置按（冻住的清单, by）缓存一份。
 // onPut（大刀第四刀第 3 节）：每一下真的换值之后同步叫一次（写、回到记号、对调、打开时放进来），给上面的人维护「从值算出来的索引」。
-// set / setIn：留着、行为不变（第五刀之二第「这一刀不动的」）；下一刀第一小段删，上面的人那时换到放 / 插 / 删上。
+// set / setIn：大刀第七刀第 1 节拿掉了（上面的人都换到放 / 插 / 删上）。
 // 本文件只 import core.ts、show.ts。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
@@ -232,7 +232,6 @@ function frozenT(m: Map<string, TEnt> | undefined): readonly JsonTouched[] {
   for (const e of m.values()) out.push(Object.freeze({ at: e.at, children: e.ids ? Object.freeze({ by: e.by, ids: Object.freeze([...e.ids]), sub: e.sub }) : null }));
   return Object.freeze(out);
 }
-const WHOLE: { at: JsonPath; ch: null } = { at: EMPTY, ch: null };
 
 interface Row { readonly prev: Val; readonly touched: readonly JsonTouched[] }
 type Rec = Map<string, Row>;
@@ -330,25 +329,6 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     const v = checkFreeze(value, `json ${this.name}.${key}`);
     this._cur.set(key, v);
     this._told(key, undefined, v);
-  }
-
-  /** 整份换。undefined = 拿掉。 */
-  set(pass: WritePass, key: string, value: Json | undefined): void {
-    const v = value === undefined ? undefined : checkFreeze(value, `json ${this.name}.${key}`);
-    this._enter(pass, `json ${this.name} set ${key}`);
-    this._writeKey(key, v, WHOLE.at, WHOLE.ch);
-  }
-
-  /** 只换里面一小块。path = 一路的键和下标。 */
-  setIn(pass: WritePass, key: string, path: readonly (string | number)[], value: Json | undefined): void {
-    if (!path.length) { this.set(pass, key, value); return; }
-    const where = `json ${this.name}.${key}`;
-    const root = this._cur.get(key);
-    if (root === undefined) throw new Error(`${where}: setIn on a key that is not there`);
-    const v = value === undefined ? undefined : checkFreeze(value, `${where}/${path.join("/")}`);
-    const next = rebuild(root, path, 0, v, where);
-    this._enter(pass, `json ${this.name} setIn ${key}`);
-    this._writeKey(key, next, WHOLE.at, WHOLE.ch);
   }
 
   /** 放：at 指着容器；没给 by = 字典（ids 是键），给了 by = 对着 by 的带身份的清单（ids 是身份的值）。
@@ -603,41 +583,4 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     changed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     return Object.freeze({ content: !this._view, changed: Object.freeze(changed) });
   }
-}
-
-/** 照 path 抄出新的一份：path 上的那几层是新的对象，别处和原来是同一个对象。没变 = 交回原来那个。 */
-function rebuild(node: Json, path: readonly (string | number)[], i: number, v: Val, where: string): Json {
-  const seg = path[i];
-  const at = `${where}/${path.slice(0, i + 1).join("/")}`;
-  if (node === null || typeof node !== "object") throw new Error(`${at}: the path goes through a ${node === null ? "null" : typeof node}`);
-  const last = i === path.length - 1;
-  if (Array.isArray(node)) {
-    const arr = node as readonly Json[];
-    if (typeof seg !== "number" || !Number.isInteger(seg) || seg < 0) throw new Error(`${at}: an array needs a non-negative integer index, got ${show(seg)}`);
-    if (last) {
-      if (v === undefined) throw new Error(`${at}: cannot take an item out of an array`);
-      if (seg > arr.length) throw new Error(`${at}: index ${seg} is past the end (${arr.length})`);
-      if (seg < arr.length && sameJson(arr[seg], v)) return node;
-      const out = arr.slice(); out[seg] = v; return fz(out);
-    }
-    if (seg >= arr.length) throw new Error(`${at}: index ${seg} is past the end (${arr.length})`);
-    const child = rebuild(arr[seg], path, i + 1, v, where);
-    if (child === arr[seg]) return node;
-    const out = arr.slice(); out[seg] = child; return fz(out);
-  }
-  const obj = node as { readonly [k: string]: Json };
-  if (typeof seg !== "string") throw new Error(`${at}: an object needs a string key, got ${show(seg)}`);
-  const has = Object.prototype.hasOwnProperty.call(obj, seg);
-  if (last) {
-    if (v === undefined) {
-      if (!has) return node;
-      const out: Record<string, Json> = { ...obj }; delete out[seg]; return fz(out);
-    }
-    if (has && sameJson(obj[seg], v)) return node;
-    return fz({ ...obj, [seg]: v });
-  }
-  if (!has) throw new Error(`${at}: key ${seg} is not there`);
-  const child = rebuild(obj[seg], path, i + 1, v, where);
-  if (child === obj[seg]) return node;
-  return fz({ ...obj, [seg]: child });
 }

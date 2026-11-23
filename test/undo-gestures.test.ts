@@ -299,9 +299,9 @@ describe("第三刀第 2 段：新的定点 3、4、5、10", () => {
   it("定点 10：gestureMeta——核心直接落定的一条 = null；别人手写一个长得一样的 = null；手势落定的 = 冻住的那一份；没有那一条 = null", () => {
     const { wp, w, g } = fresh();
     eq(U.gestureMeta(undefined), null);
-    let s = wp.begin(); w.doc.set(s.pass, "a", 1); s.commit();
+    let s = wp.begin(); w.doc.put(s.pass, [], ["a"], [1]); s.commit();
     eq(U.gestureMeta(wp.history.peek("undo")), null, "核心直接落定（meta 没给）");
-    s = wp.begin(); w.doc.set(s.pass, "a", 2); s.commit({ label: "x", calls: [], direct: false });
+    s = wp.begin(); w.doc.put(s.pass, [], ["a"], [2]); s.commit({ label: "x", calls: [], direct: false });
     eq(U.gestureMeta(wp.history.peek("undo")), null, "手写一个长得一样的");
     g.do({ name: "setProp", args: { name: "k", value: [1] } });
     const m = U.gestureMeta(wp.history.peek("undo"))!;
@@ -363,11 +363,11 @@ describe("第三刀第 3 段：重新打开（老的第 23、24、27 条）", ()
     const { wp, w, g } = fresh();
     const snap = () => `${look(w)}#${hist(wp)}#${at(wp)}`;
     eq(g.reopen(), null, "一条历史都没有");
-    let s = wp.begin(); w.doc.set(s.pass, "a", 1); s.commit();
+    let s = wp.begin(); w.doc.put(s.pass, [], ["a"], [1]); s.commit();
     eq(g.reopen(), null, "核心直接落定的");
-    s = wp.begin(); w.doc.set(s.pass, "a", 2); s.commit({ label: "x", calls: [{ name: "place" }], direct: false });
+    s = wp.begin(); w.doc.put(s.pass, [], ["a"], [2]); s.commit({ label: "x", calls: [{ name: "place" }], direct: false });
     eq(g.reopen(), null, "手写一个长得一样的");
-    const other = new U.CommandTable<W>(); other.define("elsewhere", { run: (ww, p) => { ww.doc.set(p, "a", 3); } });
+    const other = new U.CommandTable<W>(); other.define("elsewhere", { run: (ww, p) => { ww.doc.put(p, [], ["a"], [3]); } });
     new U.Gestures(wp, other, w).do({ name: "elsewhere" });
     eq(g.reopen(), null, "名字这张表里不认识");
     let x = g.begin({ label: "笔", direct: true }); strokeDirect(x, w, 1); x.commit();
@@ -397,7 +397,7 @@ describe("第三刀第 3 段：重新打开（老的第 23、24、27 条）", ()
   });
   it("重新打开时照记下的参数重跑抛了 = CommandMisuseError（带 cause）、原来那条重做回来、什么都没开", () => {
     const { wp, w, g, table } = fresh();
-    let n = 0; table.define("flaky", { run: (ww, p) => { if (++n > 1) throw new Error("second time"); ww.doc.set(p, "f", 1); } });
+    let n = 0; table.define("flaky", { run: (ww, p) => { if (++n > 1) throw new Error("second time"); ww.doc.put(p, [], ["f"], [1]); } });
     g.do({ name: "flaky" });
     const l0 = look(w), h0 = hist(wp), a0 = at(wp);
     const e = throwsLike(() => g.reopen(), (x) => x instanceof U.CommandMisuseError, "重跑抛了");

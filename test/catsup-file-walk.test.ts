@@ -35,7 +35,7 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
     else if (x < 0.84) { aw.history.redo(); ok = true; }
     else if (x < 0.88 && have.length) {
       const s = aw.gestures.begin({ label: "取消的", direct: true });
-      try { aw.writer.setProperty(s.pass, pick(have), "zz", i); } catch { /* 不在了 */ }
+      try { aw.writer.put(s.pass, pick(have), [], ["zz"], [i]); } catch { /* 不在了 */ }
       s.cancel(); ok = true;
     }
     if (ok) done++;

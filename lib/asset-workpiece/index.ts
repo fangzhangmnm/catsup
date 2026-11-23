@@ -1,5 +1,6 @@
 // lib/asset-workpiece/index.ts —— 三维的工件（大刀第四刀第 5 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；edited 同日（大刀第五刀第 2 节：几何的说明、busy）。只 import lib/undo/index.ts 和这个目录里的文件。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；edited 同日（大刀第五刀第 2 节：几何的说明、busy；
+//   大刀第七刀第 1 节：读写 JSON 的面换成 find + 放 / 插 / 删三种动作，setProperty / setIn 拿掉）。只 import lib/undo/index.ts 和这个目录里的文件。
 // 一份工件里有很多样东西：一样 = GUID + 类型 + 一份 JSON，可以带几何（按图元种类分的几张表），可以带一个 blob；另有一份不按东西分的看法。
 // 存法（统筹定的）：五个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ geometry（稠密数组，表名 <GUID>/<种类>）/
 //   blobs（GUID → 至多一个 blob）/ view（JSON，看法）/ geometry-notes（JSON，内容：GUID → 「字符串 → 字符串」，几何的说明，
@@ -10,10 +11,11 @@
 //   只随种类的个数涨，不随东西的个数涨；表只经这里的写和 load 进来，撤销、重做、回到记号带回来的也是用过的种类。
 
 import { Arrays, Blobs, Gestures, JsonStore, Workpiece } from "../undo/index.ts";
-import type { ArraysChanges, ArrayTable, BlobsChanges, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, WorkpieceBlob, WritePass } from "../undo/index.ts";
+import type { ArraysChanges, ArrayTable, BlobsChanges, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, WorkpieceBlob, WritePass } from "../undo/index.ts";
 import { RefGraph, RESERVED, rewriteDoc, type RefCount } from "./refs.ts";
 
 export type { RefCount } from "./refs.ts";
+export type { JsonId, JsonPath, JsonStep } from "../undo/index.ts";
 export type Guid = string;
 export interface Sources { mintEtag(): string; now(): string }
 export interface TypeInfo { readonly geometry: boolean; readonly blob: boolean }
@@ -44,6 +46,8 @@ export interface AssetReader {
   has(guid: Guid): boolean;
   guids(): IterableIterator<Guid>;
   doc(guid: Guid): AssetDoc | undefined;
+  /** 照地址读：path 从这样东西的 JSON 的根起；空的路 = 整份（同 doc）。走不通（含这样东西不在）= undefined。 */
+  find(guid: Guid, path: JsonPath): Json | undefined;
   kinds(guid: Guid): readonly string[];
   table(guid: Guid, kind: string): ArrayTable | undefined;
   blob(guid: Guid): WorkpieceBlob | undefined;
@@ -57,8 +61,11 @@ export interface AssetReader {
 export interface AssetWriter extends AssetReader {
   add(pass: WritePass, guid: Guid, type: string, properties?: Readonly<Record<string, Json>>): void;
   remove(pass: WritePass, guid: Guid): void;
-  setProperty(pass: WritePass, guid: Guid, name: string, value: Json | undefined): void;
-  setIn(pass: WritePass, guid: Guid, path: readonly (string | number)[], value: Json | undefined): void;
+  /** 放、插、删：意思照 JSON 组件的同名口，at 从这样东西的 JSON 的根起（空的路 = 它最上面那个字典）。
+   *  这样东西不在 = 抛。头三个保留的键（_type、_etag、_timestamp）不许经这三个口写。 */
+  put(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], values: readonly Json[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void;
+  insert(pass: WritePass, guid: Guid, at: JsonPath, items: readonly Json[], opts: { readonly by: string; readonly before?: JsonId }): void;
+  delete(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void;
   addGeometry(pass: WritePass, guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): ArrayTable;
   removeGeometry(pass: WritePass, guid: Guid, kind: string): void;
   setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void;
@@ -117,6 +124,11 @@ class Reader implements AssetReader {
   has(guid: Guid): boolean { return this.#in.assets.has(guid); }
   guids(): IterableIterator<Guid> { return this.#in.assets.keys(); }
   doc(guid: Guid): AssetDoc | undefined { return this.#in.assets.get(guid) as AssetDoc | undefined; }
+  find(guid: Guid, path: JsonPath): Json | undefined {
+    if (!Array.isArray(path)) throw new Error(`find ${String(guid)}: a path is an array of steps`);
+    if (!this.#in.assets.has(guid)) return undefined;
+    return path.length ? this.#in.assets.find([guid, ...path]) : this.#in.assets.get(guid);
+  }
   kinds(guid: Guid): readonly string[] {
     const g = this.#in.geometry, out: string[] = [];
     if (isGuid(guid)) for (const k of this.#in.kinds) if (g.table(`${guid}/${k}`)) out.push(k);
@@ -151,6 +163,14 @@ class Writer extends Reader implements AssetWriter {
     if (typeof name !== "string") throw new Error(`${what}: a property name is a string, got ${JSON.stringify(name)}`);
     if (RESERVED.has(name)) throw new Error(`${what}: ${name} is reserved (only the asset workpiece writes it)`);
   }
+  /** 三种动作的地址：这样东西得在；头三个保留的键不许碰（at 空 = ids 里不许有；at 不空 = 第一步不许是）。交回 JSON 组件那边的 at。 */
+  #at(guid: Guid, at: JsonPath, ids: readonly JsonId[] | null, what: string): JsonPath {
+    this.#need(guid, what);
+    if (!Array.isArray(at)) throw new Error(`${what}: at is an array of steps`);
+    if (at.length) { if (typeof at[0] === "string" && RESERVED.has(at[0])) throw new Error(`${what}: ${at[0]} is reserved (only the asset workpiece writes it)`); }
+    else if (ids && Array.isArray(ids)) for (const id of ids) if (typeof id === "string" && RESERVED.has(id)) throw new Error(`${what}: ${id} is reserved (only the asset workpiece writes it)`);
+    return [guid, ...at];
+  }
 
   add(pass: WritePass, guid: Guid, type: string, properties?: Readonly<Record<string, Json>>): void {
     const what = `add ${String(guid)}`;
@@ -160,28 +180,25 @@ class Writer extends Reader implements AssetWriter {
     if (properties !== undefined && !isPlainObject(properties)) throw new Error(`${what}: properties is a plain object`);
     const doc: Record<string, unknown> = { _type: type, _etag: null, _timestamp: null };
     if (properties) for (const k of Object.keys(properties)) { this.#propName(k, what); def(doc, k, properties[k]); }
-    this.#in.assets.set(pass, guid, doc as Json);
+    this.#in.assets.put(pass, [], [guid], [doc as Json]);
   }
   remove(pass: WritePass, guid: Guid): void {
     const what = `remove ${String(guid)}`;
     this.#need(guid, what);
     // 先写 JSON（门、通行证不对 = 这一下就抛、什么都没动），再拿掉表和 blob
-    this.#in.assets.set(pass, guid, undefined);
+    this.#in.assets.delete(pass, [], [guid]);
     for (const k of this.kinds(guid)) this.#in.geometry.removeTable(pass, `${guid}/${k}`);
     if (this.#in.blobs.has(guid)) this.#in.blobs.set(pass, guid, undefined);
-    if (this.#in.notes.has(guid)) this.#in.notes.set(pass, guid, undefined);
+    if (this.#in.notes.has(guid)) this.#in.notes.delete(pass, [], [guid]);
   }
-  setProperty(pass: WritePass, guid: Guid, name: string, value: Json | undefined): void {
-    const what = `setProperty ${String(guid)}`;
-    this.#need(guid, what); this.#propName(name, what);
-    this.#in.assets.setIn(pass, guid, [name], value);
+  put(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], values: readonly Json[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void {
+    this.#in.assets.put(pass, this.#at(guid, at, ids, `put ${String(guid)}`), ids, values, opts);
   }
-  setIn(pass: WritePass, guid: Guid, path: readonly (string | number)[], value: Json | undefined): void {
-    const what = `setIn ${String(guid)}`;
-    this.#need(guid, what);
-    if (!Array.isArray(path) || !path.length) throw new Error(`${what}: path is a non-empty list; path[0] is the property name`);
-    this.#propName(path[0], what);
-    this.#in.assets.setIn(pass, guid, path, value);
+  insert(pass: WritePass, guid: Guid, at: JsonPath, items: readonly Json[], opts: { readonly by: string; readonly before?: JsonId }): void {
+    this.#in.assets.insert(pass, this.#at(guid, at, null, `insert ${String(guid)}`), items, opts);
+  }
+  delete(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void {
+    this.#in.assets.delete(pass, this.#at(guid, at, ids, `delete ${String(guid)}`), ids, opts);
   }
   addGeometry(pass: WritePass, guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): ArrayTable {
     const what = `addGeometry ${String(guid)}`;
@@ -213,15 +230,20 @@ class Writer extends Reader implements AssetWriter {
     if (this.#info(d)?.geometry !== true) throw new Error(`${what}: type ${d._type} does not carry geometry`);
     if (typeof key !== "string" || !key) throw new Error(`${what}: a note key is a non-empty string, got ${JSON.stringify(key)}`);
     if (value !== undefined && typeof value !== "string") throw new Error(`${what}: a note value is a string or undefined, got ${JSON.stringify(value)}`);
-    const cur = this.#in.notes.get(guid) as Record<string, string> | undefined;
-    const next: Record<string, string> = {};
-    if (cur) for (const k of Object.keys(cur)) if (k !== key || value !== undefined) def(next, k, k === key ? value : cur[k]);
-    if (value !== undefined && !(cur && Object.prototype.hasOwnProperty.call(cur, key))) def(next, key, value);
-    this.#in.notes.set(pass, guid, Object.keys(next).length ? next : undefined);
+    const notes = this.#in.notes, cur = notes.get(guid) as Readonly<Record<string, string>> | undefined;
+    const there = cur !== undefined && Object.prototype.hasOwnProperty.call(cur, key);
+    if (value !== undefined) {
+      if (cur === undefined) notes.put(pass, [], [guid], [{ [key]: value }]);
+      else notes.put(pass, [guid], [key], [value]);
+    } else if (!there) notes.delete(pass, [], []);   // 本来就没有：不动，照样过门和通行证
+    else if (Object.keys(cur!).length === 1) notes.delete(pass, [], [guid]);   // 拿掉最后一条 = 这样东西没有说明了
+    else notes.delete(pass, [guid], [key]);
   }
   setView(pass: WritePass, key: string, value: Json | undefined): void {
     if (typeof key !== "string") throw new Error(`setView: a key is a string, got ${JSON.stringify(key)}`);
-    this.#in.view.set(pass, key, value);
+    const v = this.#in.view;
+    if (value !== undefined) v.put(pass, [], [key], [value]);
+    else v.delete(pass, [], v.has(key) ? [key] : []);   // 本来就没有：不动，照样过门和通行证
   }
   copy(pass: WritePass, from: Guid, to: Guid): void {
     const what = `copy ${String(from)} → ${String(to)}`;
@@ -245,9 +267,9 @@ class Writer extends Reader implements AssetWriter {
       }
       tables.push({ name: `${to}/${kind}`, rows: end, cols, dead });
     }
-    this.#in.assets.set(pass, to, doc as Json);
+    this.#in.assets.put(pass, [], [to], [doc as Json]);
     const notes = this.#in.notes.get(from);
-    if (notes !== undefined) this.#in.notes.set(pass, to, notes);
+    if (notes !== undefined) this.#in.notes.put(pass, [], [to], [notes]);
     for (const t of tables) {
       this.#in.geometry.addTable(pass, t.name, t.rows, t.cols);
       if (t.dead.length) this.#in.geometry.table(t.name)!.removeRows(pass, t.dead);
@@ -264,15 +286,15 @@ class Writer extends Reader implements AssetWriter {
       for (const g of targets) this.#need(g, "repoint within");
     }
     targets.sort();
-    const writes: [Guid, Record<string, unknown>][] = [];
+    const ids: Guid[] = [], docs: Json[] = [];
     for (const g of targets) {
       const d = this.#in.assets.get(g) as Record<string, unknown> | undefined;
       if (!d) continue;
       const n = rewriteDoc(d, map);
-      if (n !== d) writes.push([g, n]);
+      if (n !== d) { ids.push(g); docs.push(n as Json); }
     }
-    for (const [g, n] of writes) this.#in.assets.set(pass, g, n as Json);
-    return writes.length;
+    if (ids.length) this.#in.assets.put(pass, [], ids, docs);   // 什么都不用改指 = 不写（和以前一样不过门）
+    return ids.length;
   }
 }
 
@@ -330,7 +352,9 @@ export class AssetWorkpiece {
       if (!gs.length) return;
       const etag = src.mintEtag(), now = src.now();
       if (typeof etag !== "string" || !etag || typeof now !== "string" || !now) throw new Error("sources: mintEtag() and now() return non-empty strings");
-      for (const g of gs) { inner.assets.setIn(pass, g, ["_etag"], etag); inner.assets.setIn(pass, g, ["_timestamp"], now); }
+      // 一共两条指令：戳一条、时刻一条，各自对着大字典带 sub（大刀第七刀第 1 节「换戳」）
+      inner.assets.put(pass, [], gs, gs.map(() => etag), { sub: ["_etag"] });
+      inner.assets.put(pass, [], gs, gs.map(() => now), { sub: ["_timestamp"] });
     };
     this.reader = Object.freeze(new Reader(inner));
     this.writer = Object.freeze(new Writer(inner));

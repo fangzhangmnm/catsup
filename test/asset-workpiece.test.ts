@@ -34,13 +34,14 @@ describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么�
       ["add 值不是 JSON", () => w.add(p, gid(9), "geo", { a: NaN }), /finite/],
       ["add 别人的通行证", () => w.add(other.pass, gid(9), "geo"), /pass/],
       ["remove 没有", () => w.remove(p, gid(9)), /no asset/],
-      ["setProperty 没有", () => w.setProperty(p, gid(9), "a", 1), /no asset/],
-      ["setProperty 保留的键", () => w.setProperty(p, gid(1), "_type", "plain"), /reserved/],
-      ["setProperty 名字不是串", () => w.setProperty(p, gid(1), 3 as never, 1), /string/],
-      ["setIn 空路", () => w.setIn(p, gid(1), [], 1), /non-empty/],
-      ["setIn 保留的键", () => w.setIn(p, gid(1), ["_timestamp"], "t"), /reserved/],
-      ["setIn 路穿过数", () => w.setIn(p, gid(1), ["name", "x"], 1), /goes through/],
-      ["setIn 路上没有的键", () => w.setIn(p, gid(1), ["nope", "x"], 1), /not there/],
+      ["put 没有", () => w.put(p, gid(9), [], ["a"], [1]), /no asset/],
+      ["put 保留的键", () => w.put(p, gid(1), [], ["_type"], ["plain"]), /reserved/],
+      ["put 名字不是串", () => w.put(p, gid(1), [], [3 as never], [1]), /string/],
+      ["put 路上保留的键", () => w.put(p, gid(1), ["_timestamp"], ["x"], ["t"]), /reserved/],
+      ["put 路穿过不是容器的", () => w.put(p, gid(1), ["name"], ["x"], [1]), /dictionary|list|goes through/],
+      ["put 路上没有的键", () => w.put(p, gid(1), ["nope"], ["x"], [1]), /does not go through/],
+      ["delete 保留的键", () => w.delete(p, gid(1), [], ["_etag"]), /reserved/],
+      ["insert 路上保留的键", () => w.insert(p, gid(1), ["_type"], [{ id: 1 }], { by: "id" }), /reserved/],
       ["addGeometry 没有", () => w.addGeometry(p, gid(9), "pt", 1, cols), /no asset/],
       ["addGeometry 类型不带几何（pic）", () => w.addGeometry(p, gid(2), "pt", 1, cols), /geometry/],
       ["addGeometry 类型不带几何（plain）", () => w.addGeometry(p, gid(3), "pt", 1, cols), /geometry/],
@@ -291,7 +292,7 @@ describe("第四刀定点 4：依赖图任何时候都等于从头数的", () =>
     x.run({ name: "add", args: { guid: gid(9), type: "plain", props: { a: { ref: gid(15) }, b: [{ ref: gid(1) }] } } }); same("加（指着没有的 15）");
     eq(r.refs.to(gid(15)).length, 1, "指着没有的东西也在");
     x.mark();
-    x.run({ name: "setIn", args: { guid: gid(1), path: ["list", 2, "deep"], value: { ref: gid(9) } } }); same("只换一小块");
+    x.run({ name: "setIn", args: { guid: gid(1), at: ["mat"], name: "ref", value: gid(9) } }); same("只换一小块（引用里的那个名字）");
     x.run({ name: "setProp", args: { guid: gid(1), name: "mat", del: true } }); same("改（拿掉）");
     x.run({ name: "copy", args: { from: gid(1), to: gid(10) } }); same("copy");
     x.run({ name: "repoint", args: { map: [[gid(2), gid(11)], [gid(9), gid(12)]] } }); same("repoint");
@@ -312,7 +313,7 @@ describe("第四刀定点 7：直接写的手势", () => {
     const before = JSON.stringify(printOf(p)), l0 = k.look();
     const frames: U.Changes[] = []; k.aw.onChanges((c) => { frames.push(c); });
     const x = g.begin({ label: "笔", direct: true });
-    w.setProperty(x.pass, gid(3), "tint", 7);
+    w.put(x.pass, gid(3), [], ["tint"], [7]);
     const v = w.table(gid(1), "pt")!.touch(x.pass, "p", [0]); v.data[0] = 42;
     const t = p.begin(x.pass, "pixels");
     for (let i = 0; i < 3; i++) {
@@ -364,7 +365,7 @@ describe("第四刀：每条例子命令过体检（look 算上戳）", () => {
     { name: "add", args: { guid: gid(9), type: "geo", props: { a: { ref: gid(1) } } } },
     { name: "remove", args: { guid: gid(1) } },
     { name: "setProp", args: { guid: gid(3), name: "tint", value: 5 } },
-    { name: "setIn", args: { guid: gid(1), path: ["list", 2, "deep"], value: { ref: gid(4) } } },
+    { name: "setIn", args: { guid: gid(1), at: ["mat"], name: "ref", value: gid(4) } },
     { name: "addGeo", args: { guid: gid(4), kind: "pt", rows: 3, cols: [{ name: "p", type: "f64", width: 3 }, { name: "s", type: "u8", view: true }] } },
     { name: "removeGeo", args: { guid: gid(1), kind: "ed" } },
     { name: "addRows", args: { guid: gid(1), kind: "pt", n: 3, column: "p", value: 2 } },
@@ -444,11 +445,56 @@ describe("第五刀：几何的说明（第五个组件）和 busy", () => {
   it("busy：有一步开着 = true；落定、取消之后 = false", () => {
     const k = seeded();
     eq(k.aw.busy, false); const x = direct(k); eq(k.aw.busy, true); x.cancel(); eq(k.aw.busy, false);
-    const y = direct(k); W(k).setProperty(y.pass, gid(3), "tint", 4); y.commit(); eq(k.aw.busy, false);
+    const y = direct(k); W(k).put(y.pass, gid(3), [], ["tint"], [4]); y.commit(); eq(k.aw.busy, false);
   });
   it("blob 的格式名原样带着（经三维的工件放进去、读出来）", () => {
     const k = fresh(); k.aw.load.asset(gid(2), { _type: "pic", _etag: null, _timestamp: null });
     k.aw.load.blob(gid(2), new Tagged(1, "png")); eq(k.aw.reader.blob(gid(2))!.format, "png");
     const x = direct(k); throwsLike(() => W(k).setBlob(x.pass, gid(2), new Tagged(2, "")), /format/, "空格式名拒"); eq(x.commit(), "nothing");
+  });
+});
+
+describe("第七刀第 1 节：asset 那一层的三种动作（第 10、13 条）", () => {
+  it("第 10 条：放 / 插 / 删经 writer 走通；头三个保留的键三种写法都拒；find 空的路 = 整份", () => {
+    const k = seeded(), w = W(k), r = k.aw.reader;
+    const x = direct(k);
+    w.put(x.pass, gid(3), [], ["parts"], [[{ id: 1, at: [0, 0, 0] }]]);
+    w.insert(x.pass, gid(3), ["parts"], [{ id: 2, at: [1, 1, 1] }], { by: "id" });
+    w.put(x.pass, gid(3), ["parts", { by: "id", is: 2 }], ["at"], [[5, 5, 5]]);
+    w.delete(x.pass, gid(3), ["parts"], [1], { by: "id" });
+    w.delete(x.pass, gid(3), [], ["tint"]);
+    eq(JSON.stringify(r.find(gid(3), ["parts"])), JSON.stringify([{ id: 2, at: [5, 5, 5] }]), "三种动作都落到了");
+    eq(JSON.stringify(r.find(gid(3), ["parts", { by: "id", is: 2 }, "at"])), "[5,5,5]", "find 走身份");
+    eq(JSON.stringify(r.find(gid(3), [])), JSON.stringify(r.doc(gid(3))), "空的路 = 整份");
+    eq(r.find(gid(3), [])!.hasOwnProperty("tint"), false, "删掉的不在");
+    eq(r.find(gid(9), []), undefined, "没有的东西 = undefined");
+    eq(r.find(gid(3), ["nope"]), undefined, "没有的键 = undefined");
+    throwsLike(() => r.find(gid(3), "parts" as never), /path/, "路不是数组");
+    const l0 = k.look();
+    for (const key of ["_type", "_etag", "_timestamp"]) {
+      throwsLike(() => w.put(x.pass, gid(3), [], [key], ["x"]), /reserved/, `put ${key}`);
+      throwsLike(() => w.put(x.pass, gid(3), [key], ["a"], [1]), /reserved/, `put 往 ${key} 里`);
+      throwsLike(() => w.delete(x.pass, gid(3), [], [key]), /reserved/, `delete ${key}`);
+      throwsLike(() => w.delete(x.pass, gid(3), [key], ["a"]), /reserved/, `delete 往 ${key} 里`);
+      throwsLike(() => w.insert(x.pass, gid(3), [key], [{ id: 9 }], { by: "id" }), /reserved/, `insert 进 ${key}`);
+      throwsLike(() => w.put(x.pass, gid(3), [], ["name", key], ["x", "y"]), /reserved/, `一批里夹着 ${key}`);
+    }
+    eq(k.look(), l0, "拒的那些什么都没动");
+    x.commit();
+    eq(JSON.stringify(r.find(gid(3), ["parts"])), JSON.stringify([{ id: 2, at: [5, 5, 5] }]), "落定之后还在");
+    k.aw.history.undo(); eq(r.find(gid(3), ["parts"]), undefined, "撤销回去"); eq(r.find(gid(3), ["tint"]), 3);
+  });
+  it("第 13 条：一步里改了三样东西，落定之后三样的戳是同一对新的；只动了一样的不动另两样", () => {
+    const k = seeded(), w = W(k), r = k.aw.reader;
+    const st = (n: number) => { const d = r.doc(gid(n))!; return `${d._etag}/${d._timestamp}`; };
+    let x = direct(k);
+    w.put(x.pass, gid(1), [], ["name"], ["盒"]);
+    w.put(x.pass, gid(2), [], ["name"], ["图"]);
+    w.delete(x.pass, gid(3), [], ["tint"]);
+    x.commit();
+    eq(`${st(1)} ${st(2)} ${st(3)} ${st(4)}`, "e1/t1 e1/t1 e1/t1 e0/t0", "三样同一对新戳，没动的那样不动");
+    x = direct(k); w.put(x.pass, gid(2), [], ["name"], ["图二"]); x.commit();
+    eq(`${st(1)} ${st(2)} ${st(3)} ${st(4)}`, "e1/t1 e2/t2 e1/t1 e0/t0", "只动一样，另两样不动");
+    k.aw.history.undo(); eq(`${st(1)} ${st(2)} ${st(3)}`, "e1/t1 e1/t1 e1/t1", "撤销连戳一起回去");
   });
 });

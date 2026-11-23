@@ -30,8 +30,10 @@ export function commands(): U.CommandTable<AssetWriter> {
   const a = (x: U.Json | undefined) => (x ?? {}) as A;
   t.define("add", { run: (w, p, x) => { const o = a(x); w.add(p, o.guid as string, o.type as string, o.props as Record<string, U.Json> | undefined); } });
   t.define("remove", { run: (w, p, x) => { w.remove(p, a(x).guid as string); } });
-  t.define("setProp", { run: (w, p, x) => { const o = a(x); w.setProperty(p, o.guid as string, o.name as string, o.del ? undefined : o.value); } });
-  t.define("setIn", { run: (w, p, x) => { const o = a(x); w.setIn(p, o.guid as string, o.path as (string | number)[], o.del ? undefined : o.value); } });
+  // 改一个 property（大刀第七刀第 1 节：经 writer 的放 / 删；拿掉一个本来就没有的 = 什么都不删）
+  t.define("setProp", { run: (w, p, x) => { const o = a(x), g = o.guid as string, n = o.name as string; if (o.del) w.delete(p, g, [], w.doc(g) && n in w.doc(g)! ? [n] : []); else w.put(p, g, [], [n], [o.value]); } });
+  // 往里放 / 删一格：at = 字典的路，name = 那一格（以前叫 setIn，按下标走清单的那种第七刀拿掉了）
+  t.define("setIn", { run: (w, p, x) => { const o = a(x), g = o.guid as string, at = o.at as string[]; if (o.del) w.delete(p, g, at, [o.name as string]); else w.put(p, g, at, [o.name as string], [o.value]); } });
   t.define("addGeo", { run: (w, p, x) => { const o = a(x), rows = num(o.rows); w.addGeometry(p, o.guid as string, o.kind as string, rows, colsOf(o.cols as unknown as ColArg[], rows)); } });
   t.define("removeGeo", { run: (w, p, x) => { const o = a(x); w.removeGeometry(p, o.guid as string, o.kind as string); } });
   /** 加几行，给一列填一个数。 */
@@ -57,7 +59,7 @@ export function commands(): U.CommandTable<AssetWriter> {
   t.define("copy", { run: (w, p, x) => { const o = a(x); w.copy(p, o.from as string, o.to as string); } });
   t.define("repoint", { run: (w, p, x) => { const o = a(x); return w.repoint(p, new Map(o.map as [string, string][]), o.within as string[] | undefined); } });
   /** 写一半再抛。 */
-  t.define("halfThrow", { run: (w, p, x) => { const o = a(x); w.setProperty(p, o.guid as string, o.name as string, o.value); throw new Error("half and throw"); } });
+  t.define("halfThrow", { run: (w, p, x) => { const o = a(x); w.put(p, o.guid as string, [], [o.name as string], [o.value]); throw new Error("half and throw"); } });
   return t;
 }
 

@@ -188,7 +188,7 @@ describe("第五刀之二：回到记号、撤销重做、onPut、门", () => {
     x.wp.history.redo(); assert(U.sameJson(x.j.get("k"), v1));
     const s2 = x.wp.begin(); calls.length = 0;
     const same = x.j.get("k");
-    x.j.set(s2.pass, "k", same as J);
+    x.j.put(s2.pass, [], ["k"], [same as J]);
     eq(calls, [], "同一个对象换同一个对象不叫");
     x.j.insert(s2.pass, ["k", "parts"], [{ id: "n" }], { by: "id" });
     s2.cancel(); assert(x.j.get("k") === same, "取消回到同一个对象");
@@ -221,7 +221,7 @@ describe("第五刀之二：touched（写过哪几处）", () => {
     x.j.insert(x.s.pass, ["k", "parts"], [{ id: "z" }], { by: "id" });
     x.j.delete(x.s.pass, ["k"], ["name"]);
     x.j.put(x.s.pass, [], ["m"], [1], { sub: ["stamp"] });
-    x.j.set(x.s.pass, "n", 2);
+    x.j.put(x.s.pass, [], ["n"], [2]);
     const ch = x.s.changed();
     eq(T(ch), [
       { at: ["parts"], children: { by: "id", ids: ["a", "b", 3], sub: ["at"] } },

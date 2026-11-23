@@ -45,15 +45,15 @@ const table = (w: W): U.ArrayTable => w.arr.table(PT)!;
 export function examples(): U.CommandTable<W> {
   const t = new U.CommandTable<W>();
   // 摆一个部件（已经有了 = 抛）
-  t.define("place", { run: (w, p, a) => { const k = key(arg(a).id as number); if (w.doc.has(k)) throw new Error(`${k} is already placed`); w.doc.set(p, k, [arg(a).x as number, 0, 0]); return k; } });
+  t.define("place", { run: (w, p, a) => { const k = key(arg(a).id as number); if (w.doc.has(k)) throw new Error(`${k} is already placed`); w.doc.put(p, [], [k], [[arg(a).x as number, 0, 0]]); return k; } });
   // 把部件挪到某处
-  t.define("moveTo", { run: (w, p, a) => { const k = key(arg(a).id as number); if (!w.doc.has(k)) throw new Error(`no part ${k}`); w.doc.set(p, k, arg(a).to as number[]); return k; } });
+  t.define("moveTo", { run: (w, p, a) => { const k = key(arg(a).id as number); if (!w.doc.has(k)) throw new Error(`no part ${k}`); w.doc.put(p, [], [k], [arg(a).to as number[]]); return k; } });
   // 把部件挪一段：读现在的位置再加（专门抓漏回去）
-  t.define("moveBy", { run: (w, p, a) => { const id = arg(a).id as number, d = arg(a).d as number[], q = posOf(w, id); w.doc.set(p, key(id), [q[0] + d[0], q[1] + d[1], q[2] + d[2]]); return key(id); } });
+  t.define("moveBy", { run: (w, p, a) => { const id = arg(a).id as number, d = arg(a).d as number[], q = posOf(w, id); w.doc.put(p, [], [key(id)], [[q[0] + d[0], q[1] + d[1], q[2] + d[2]]]); return key(id); } });
   // 刷一串部件
-  t.define("brush", { run: (w, p, a) => (arg(a).ids as number[]).map((id, i) => { w.doc.set(p, key(id), [i, 1, 0]); return key(id); }) });
+  t.define("brush", { run: (w, p, a) => (arg(a).ids as number[]).map((id, i) => { w.doc.put(p, [], [key(id)], [[i, 1, 0]]); return key(id); }) });
   // 改一个值（mat 里的一格）
-  t.define("setProp", { run: (w, p, a) => { w.doc.setIn(p, "mat", [arg(a).name as string], arg(a).value); } });
+  t.define("setProp", { run: (w, p, a) => { w.doc.put(p, ["mat"], [arg(a).name as string], [arg(a).value]); } });
   // 加一万行（或者 count 行）
   t.define("addRows", { run: (w, p, a) => table(w).addRows(p, arg(a).count as number) });
   // 把某几行挪到位
@@ -61,23 +61,23 @@ export function examples(): U.CommandTable<W> {
   // 加行和删行
   t.define("addRemoveRows", { run: (w, p, a) => { const got = table(w).addRows(p, arg(a).add as number); table(w).removeRows(p, arg(a).remove as number[]); return got; } });
   // 加、删一个（已经有了 / 没有 = 抛）
-  t.define("addItem", { run: (w, p, a) => { const k = `i:${arg(a).id as number}`; if (w.doc.has(k)) throw new Error(`${k} is already there`); w.doc.set(p, k, { name: arg(a).name as string }); } });
-  t.define("removeItem", { run: (w, p, a) => { const k = `i:${arg(a).id as number}`; if (!w.doc.has(k)) throw new Error(`no ${k}`); w.doc.set(p, k, undefined); } });
+  t.define("addItem", { run: (w, p, a) => { const k = `i:${arg(a).id as number}`; if (w.doc.has(k)) throw new Error(`${k} is already there`); w.doc.put(p, [], [k], [{ name: arg(a).name as string }]); } });
+  t.define("removeItem", { run: (w, p, a) => { const k = `i:${arg(a).id as number}`; if (!w.doc.has(k)) throw new Error(`no ${k}`); w.doc.delete(p, [], [k]); } });
   // 选区换成这些（只写看法）
-  t.define("select", { run: (w, p, a) => { w.view.set(p, "selection", arg(a).rows as number[]); } });
+  t.define("select", { run: (w, p, a) => { w.view.put(p, [], ["selection"], [arg(a).rows as number[]]); } });
   // 写一半再抛
-  t.define("throwHalf", { run: (w, p) => { w.doc.setIn(p, "mat", ["half"], 1); w.view.set(p, "half", true); throw new Error("half done"); } });
+  t.define("throwHalf", { run: (w, p) => { w.doc.put(p, ["mat"], ["half"], [1]); w.view.put(p, [], ["half"], [true]); throw new Error("half done"); } });
   return t;
 }
 /** 老的 stroke：直接写的手势，拿 pass 写 JSON 和数组。 */
 export function strokeDirect(g: U.Gesture, w: W, n: number): void {
-  w.doc.setIn(g.pass, "mat", ["stroke"], n);
+  w.doc.put(g.pass, ["mat"], ["stroke"], [n]);
   table(w).set(g.pass, "pos", [0], [n, n, n]);
 }
 /** 越权的命令：经 w.leak 拿到核心那一步，落定、取消、立记号、回到记号；叫撤销；吞掉核心抛的错。每条先写一下。 */
 export function abusers(t: U.CommandTable<W>): void {
   const step = (w: W) => w.leak!.open!;
-  const pre = (w: W, p: U.WritePass) => w.doc.setIn(p, "mat", ["x"], 1);
+  const pre = (w: W, p: U.WritePass) => w.doc.put(p, ["mat"], ["x"], [1]);
   t.define("abuse-commit", { run: (w, p) => { pre(w, p); step(w).commit(); } });
   t.define("abuse-cancel", { run: (w, p) => { pre(w, p); step(w).cancel(); } });
   t.define("abuse-mark", { run: (w, p) => { pre(w, p); step(w).mark(); } });
