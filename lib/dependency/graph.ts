@@ -4,6 +4,8 @@
 // 两个时刻：settled = 上一次发布时的样子；now() = settled 叠上比对的人现比的 pending()。读法只经这两个口拿得到（堵「悄悄问错时刻」）。
 // 存：正着、反着两张按次数的表，一对东西一个数。次数减到零以下 = 抛「依赖图自己的错」。
 // 比对的人坏着：两个时刻的读法都抛「先 rebuild()」。
+// 自己坏了（11-23 4½ 第 2 条，Claude Opus 5.5）：补一次差、或者从头来过补到一半抛了 = 记在 broken 上、照旧往外抛；之后两个时刻的读法都抛，
+//   再来的差不往补了一半的表上叠；听到两个 null、从头来过成功 = 清掉。
 // 代价（指导意见）：一次发布随那一次的差的条数；uses / usedBy 随那一行的长度（排一次序）；closure 随走到的东西；now() 随这一步的差的条数。
 import type { Guid } from "../asset-workpiece/index.ts";
 import type { RefDelta, RefDiffer } from "./diff.ts";
@@ -76,6 +78,7 @@ export class DependencyGraph {
   readonly #rev: Rows = new Map();
   /** 做完的：上一次发布时的样子。 */
   readonly settled: DepReads;
+  #broken: { readonly error: unknown } | null = null;
 
   /** 自己去听比对的人。比对的人接上工件之前、之后建都行。 */
   constructor(differ: RefDiffer) {
@@ -83,9 +86,15 @@ export class DependencyGraph {
     this.#differ = differ;
     const ok = () => this.#ok();
     this.settled = Object.freeze(new Reads((g) => this.#fwd.get(g), (g) => this.#rev.get(g), ok));
-    differ.onDiff((c, ds) => { if (c === null || ds === null) this.#rebuild(); else this.#apply(ds); });
+    differ.onDiff((c, ds) => {
+      if (c === null || ds === null) { this.#guard(() => this.#rebuild()); this.#broken = null; }
+      else if (!this.#broken) this.#guard(() => this.#apply(ds));
+    });
     if (differ.attached && !differ.broken) this.#rebuild();
   }
+
+  /** 这张图自己补差补到一半抛了的那一个（null = 好的）。坏着时两个时刻的读法都抛；比对的人 rebuild() 之后好。 */
+  get broken(): { readonly error: unknown } | null { return this.#broken; }
 
   /** 这一刻：做完的，叠上比对的人的 pending()。不改表。用完就扔。 */
   now(): DepReads {
@@ -104,6 +113,11 @@ export class DependencyGraph {
   #ok(): void {
     const b = this.#differ.broken;
     if (b) throw new Error(`DependencyGraph: the RefDiffer is broken (call rebuild() on it first): ${String((b.error as Error)?.message ?? b.error)}`);
+    const m = this.#broken;
+    if (m) throw new Error(`DependencyGraph is broken (call rebuild() on the RefDiffer first): ${String((m.error as Error)?.message ?? m.error)}`);
+  }
+  #guard(f: () => void): void {
+    try { f(); } catch (e) { this.#broken = Object.freeze({ error: e }); throw e; }
   }
   #rebuild(): void {
     this.#fwd.clear(); this.#rev.clear();

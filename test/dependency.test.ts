@@ -11,7 +11,7 @@ import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { inventory, orphans, registerDependencyCommands } from "../lib/dependency/index.ts";
-import { partRules, registerPartCommands, usesByKind, usedByKind, type Use } from "../lib/expansion/index.ts";
+import { partRules, registerPartCommands, usesAt, type Use } from "../lib/expansion/index.ts";
 import { fresh } from "./asset-workpiece-kit.ts";
 import { graphs, type Graphs } from "./ref-walk-kit.ts";
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
@@ -120,17 +120,17 @@ function compareAll0(r: AssetReader, d: Dependencies, extra: readonly Guid[], wh
 }
 
 // ---- 五个读法，照第十三刀（改）的接法拼（大刀第十三刀（改）第 3 段，2026-11-23 Claude Opus 5.5）----
-// Dependencies 那个类拿掉了。下面这个是测试这边的拼法，不是库的面：两张表问 now()（没有一步开着 = settled），分摆和提到用 usesByKind；
+// Dependencies 那个类拿掉了。下面这个是测试这边的拼法，不是库的面：两张表问 now()（没有一步开着 = settled），分摆和提到用 usesAt(…, "now")（4½）；
 // 孤儿照旧从头数。原来的断言一字不改地对它跑。工件和它那两张表照 reader 记在 WIRED 里（接线照 ref-walk-kit.ts 的先后）。
 const WIRED = new WeakMap<AssetReader, Graphs>();
 function five(r: AssetReader) {
   const gs = WIRED.get(r);
   if (!gs) throw new Error("test: no graphs wired to this reader");
   return Object.freeze({
-    uses: (x: Guid) => usesByKind(gs.dep.now(), gs.parts.now(), x),
-    usedBy: (x: Guid) => usedByKind(gs.dep.now(), gs.parts.now(), x),
+    uses: (x: Guid) => usesAt(gs.dep, gs.parts, "now").uses(x),
+    usedBy: (x: Guid) => usesAt(gs.dep, gs.parts, "now").usedBy(x),
     closure: (x: Guid) => gs.dep.now().closure(x),
-    inventory: () => inventory(r, gs.dep.now()),
+    inventory: () => inventory(r, gs.dep),
     orphans: (roots: Iterable<Guid>) => orphans(r, roots),
   });
 }
@@ -216,9 +216,10 @@ describe("第十二刀测试第 1 条：五个读法对笨办法（手写的一�
     for (const bad of [null, "x", 5, [g(1)][0]]) try { d.orphans(bad as never); } catch { threw++; }
     eq(threw, 4, "roots 不是清单（字符串也不算）");
     try { d.orphans([5 as never]); assert(false, "根不是字符串没抛"); } catch (e) { assert(/not a GUID string/.test(String(e)), String(e)); }
-    try { inventory({} as never, WIRED.get(aw.reader)!.dep.settled); assert(false, "inventory 没给 reader 没抛"); } catch (e) { assert(/AssetReader/.test(String(e)), String(e)); }
+    try { inventory({} as never, WIRED.get(aw.reader)!.dep); assert(false, "inventory 没给 reader 没抛"); } catch (e) { assert(/AssetReader/.test(String(e)), String(e)); }
     try { orphans({} as never, [g(1)]); assert(false, "orphans 没给 reader 没抛"); } catch (e) { assert(/AssetReader/.test(String(e)), String(e)); }
-    try { inventory(aw.reader, {} as never); assert(false, "inventory 没给依赖图的读法没抛"); } catch (e) { assert(/DependencyGraph/.test(String(e)), String(e)); }
+    try { inventory(aw.reader, {} as never); assert(false, "inventory 没给依赖图没抛"); } catch (e) { assert(/DependencyGraph/.test(String(e)), String(e)); }
+    try { inventory(aw.reader, WIRED.get(aw.reader)!.dep.settled as never); assert(false, "inventory 交依赖图的读法没抛（4½：不收读法）"); } catch (e) { assert(/DependencyGraph/.test(String(e)), String(e)); }
   });
 });
 

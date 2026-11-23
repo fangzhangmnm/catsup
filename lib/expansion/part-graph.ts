@@ -9,7 +9,10 @@
 //   记号变了 = 它摆着的每一样都算「摆变了的边」。
 // 两个时刻：settled = 上一次发布时的样子；now() = settled 叠上比对的人 pending() 里它收的那一种，
 //   比对的人 pendingWrites() 里碰过 parts 的东西的记号现查。读法只经这两个口拿得到。
-// 比对的人坏着：两个时刻的读法都抛。onSettled 的听的人抛了：别的照叫，叫完把第一个往外抛（比对的人记在它的 fault 上）。
+// 比对的人坏着：两个时刻的读法都抛。
+// 自己坏了（11-23 4½ 第 2 条，Claude Opus 5.5）：补一次差、或者从头来过补到一半抛了 = 记在 broken 上、照旧往外抛，这一次不叫 onSettled 的听的人；
+//   之后两个时刻的读法都抛，再来的差不往补了一半的表上叠、也不叫听的人（和比对的人坏着时一样）；听到两个 null、从头来过成功 = 清掉、照旧叫两个 null。
+//   onSettled 的听的人抛了不算它坏（表是对的）。onSettled 的听的人抛了：别的照叫，叫完把第一个往外抛（比对的人记在它的 fault 上）。
 // 代价（指导意见）：一次发布随那一次的差里 of 那一种的条数，加上 parts 被写过的东西（写在项里 = 那几项；写在整张 = 那一张的长度）；
 //   now() 随这一步的差和这一步碰过 parts 的东西；从头来过随整份文件。
 import type { AssetChanges, AssetReader, Guid } from "../asset-workpiece/index.ts";
@@ -155,6 +158,7 @@ export class PartGraph {
   readonly #fns: Settled[] = [];
   /** 做完的：上一次发布时的样子。 */
   readonly settled: PartReads;
+  #broken: { readonly error: unknown } | null = null;
 
   /** 自己去听比对的人（建比对的人时要交 PART_SLOT）。比对的人接上工件之前、之后建都行。 */
   constructor(differ: RefDiffer) {
@@ -162,11 +166,14 @@ export class PartGraph {
     this.#differ = differ;
     this.settled = Object.freeze(new Reads((g) => this.#fwd.get(g), (g) => this.#rev.get(g), (g) => this.#marks.has(g), () => this.#ok()));
     differ.onDiff((c, ds) => {
-      if (c === null || ds === null) { this.#rebuild(); this.#tell(null, null); }
-      else this.#tell(c, this.#apply(c, ds));
+      if (c === null || ds === null) { this.#guard(() => this.#rebuild()); this.#broken = null; this.#tell(null, null); }
+      else if (!this.#broken) { let e: readonly PlaceEdge[] = []; this.#guard(() => { e = this.#apply(c, ds); }); this.#tell(c, e); }
     });
     if (differ.attached && !differ.broken) this.#rebuild();
   }
+
+  /** 这张图自己补差补到一半抛了的那一个（null = 好的）。坏着时两个时刻的读法都抛；比对的人 rebuild() 之后好。 */
+  get broken(): { readonly error: unknown } | null { return this.#broken; }
 
   /** 这一刻：做完的，叠上比对的人 pending() 里某个部件的 of 那一种；这一步碰过 parts 的东西的记号现查。不改表。用完就扔。 */
   now(): PartReads {
@@ -209,6 +216,11 @@ export class PartGraph {
   #ok(): void {
     const b = this.#differ.broken;
     if (b) throw new Error(`PartGraph: the RefDiffer is broken (call rebuild() on it first): ${String((b.error as Error)?.message ?? b.error)}`);
+    const m = this.#broken;
+    if (m) throw new Error(`PartGraph is broken (call rebuild() on the RefDiffer first): ${String((m.error as Error)?.message ?? m.error)}`);
+  }
+  #guard(f: () => void): void {
+    try { f(); } catch (e) { this.#broken = Object.freeze({ error: e }); throw e; }
   }
   #rebuild(): void {
     this.#fwd.clear(); this.#rev.clear(); this.#marks.clear();
