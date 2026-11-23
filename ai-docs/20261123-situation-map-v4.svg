@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1976" width="1200" height="1976" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
-<rect width="1200" height="1976" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 2006" width="1200" height="2006" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+<rect width="1200" height="2006" fill="#ffffff"/>
 <text x="40" y="44" font-size="25" font-weight="bold" fill="#1b1b1b" text-anchor="start">现在的局势：四层各做到哪，后面几刀</text>
-<text x="40" y="68" font-size="13" font-weight="normal" fill="#555" text-anchor="start">第四版 · 2026-11-23 凌晨 · 加上了你接受的那根线、跨部门的共同地基、你加的第十三刀、命令的登记；砍掉的排在最后的 V3.0 那一段</text>
+<text x="40" y="68" font-size="13" font-weight="normal" fill="#555" text-anchor="start">第四版（画风也挪到之后）· 2026-11-23 凌晨 · 加上了你接受的那根线、跨部门的共同地基、你加的第十三刀、命令的登记；砍掉的排在最后的 V3.0 那一段</text>
 <rect x="40" y="82" width="16" height="16" rx="3" fill="#cfeccf" stroke="#888" stroke-width="0.8"/>
 <text x="62" y="95" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">做完</text>
 <rect x="106" y="82" width="16" height="16" rx="3" fill="#fff1bf" stroke="#888" stroke-width="0.8"/>
@@ -188,8 +188,8 @@
 <rect x="40" y="1216" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
 <rect x="40" y="1216" width="8" height="30" rx="0" fill="#ececec" stroke="#ececec" stroke-width="0"/>
 <text x="56" y="1236" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">十八</text>
-<text x="200" y="1236" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">引擎接上（接到它现有的喂数据的口）；画风切换</text>
-<text x="650" y="1236" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">切换画风</text>
+<text x="200" y="1236" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">引擎接上（接到它现有的喂数据的口）；只用一种画风</text>
+<text x="650" y="1236" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">看得见真的画面</text>
 <text x="870" y="1236" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">线以上</text>
 <rect x="40" y="1246" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
 <rect x="40" y="1246" width="8" height="30" rx="0" fill="#dce9fb" stroke="#dce9fb" stroke-width="0"/>
@@ -206,7 +206,7 @@
 <rect x="40" y="1306" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
 <rect x="40" y="1306" width="8" height="30" rx="0" fill="#cfeccf" stroke="#cfeccf" stroke-width="0"/>
 <text x="56" y="1326" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">停靠点一</text>
-<text x="200" y="1326" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">编辑、画一笔、画风、保存：用命令和探针走通</text>
+<text x="200" y="1326" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">编辑、画一笔、保存：用命令和探针走通</text>
 <text x="650" y="1326" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">第十二刀之后八刀</text>
 <text x="870" y="1326" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start"></text>
 <rect x="40" y="1336" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
@@ -218,7 +218,7 @@
 <rect x="40" y="1366" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
 <rect x="40" y="1366" width="8" height="30" rx="0" fill="#cfeccf" stroke="#cfeccf" stroke-width="0"/>
 <text x="56" y="1386" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">停靠点二</text>
-<text x="200" y="1386" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">五样全有，用命令和探针走通</text>
+<text x="200" y="1386" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">加上转成硬表面再转回来，用命令和探针走通</text>
 <text x="650" y="1386" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">十一刀</text>
 <text x="870" y="1386" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start"></text>
 <rect x="40" y="1396" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
@@ -254,35 +254,41 @@
 <rect x="40" y="1546" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
 <rect x="40" y="1546" width="8" height="30" rx="0" fill="#ddd" stroke="#ddd" stroke-width="0"/>
 <text x="56" y="1566" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">之后 · V3.0</text>
-<text x="200" y="1566" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">两个内核直接踩表（代价随改动，不随整个物体）；引擎直接认新接口</text>
+<text x="200" y="1566" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画风切换（要先有设定的住处）</text>
 <text x="650" y="1566" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
-<text x="870" y="1566" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">换线以上的实现</text>
+<text x="870" y="1566" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">这一轮不做</text>
 <rect x="40" y="1576" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
 <rect x="40" y="1576" width="8" height="30" rx="0" fill="#ddd" stroke="#ddd" stroke-width="0"/>
 <text x="56" y="1596" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">之后 · V3.0</text>
-<text x="200" y="1596" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">通用的登记；处境和设定；收尾（删上一代、修改锁、文件格式下一版）</text>
+<text x="200" y="1596" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">两个内核直接踩表（代价随改动，不随整个物体）；引擎直接认新接口</text>
 <text x="650" y="1596" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
-<text x="870" y="1596" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">合计十几刀（估的）</text>
-<rect x="40" y="1628" width="1120" height="132" rx="8" fill="#fdeeee" stroke="#c0392b" stroke-width="1.4"/>
-<text x="54" y="1653" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">你说的风险：当初回头筑基，就是因为镜像和复制粘贴反复折腾；这张单子把它们排在最后，到时候可能还得再折腾一次</text>
-<text x="54" y="1676" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 镜像难在：算出来的那一半，人还要选、要改、要画（衍生数据的第三档）。修改器还没设计。</text>
-<text x="54" y="1695" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 复制粘贴难在：跨块搬东西，号要重新对。整样东西的复制在新地基上已经通了（第十刀）；一部分几何搬进另一个物体、跨文件，都没在新地基上跑过。</text>
-<text x="54" y="1714" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 要盯的一句话：它们到时候会不会逼着改线以下的契约。不改契约，折腾的只是线以上的一块；要改契约，就是又一次回头。</text>
-<text x="54" y="1733" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 现在能做的（不写代码）：各写一页「它会向三样契约要什么」，趁地基还没压上更多东西。做不做归你定。</text>
-<rect x="40" y="1778" width="555" height="168" rx="8" fill="#f7f7f7" stroke="#999" stroke-width="1.2"/>
-<text x="54" y="1803" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">衍生数据（算出来的东西）分三档</text>
-<text x="54" y="1826" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">一、现算现扔：每次从头算。线以上随便用。</text>
-<text x="54" y="1845" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">二、留着，脏了整份重算。粗，但不会对错时刻。线以上可以用。</text>
-<text x="54" y="1864" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">三、留着，只补变了的那一块；或者人能在算出来的样子上动手</text>
-<text x="54" y="1883" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">　　（修改器）。这是 V3.0 的特征，只放在线以下，每样只有一份。</text>
-<text x="54" y="1902" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">今晚出错的两处（第十刀卡住、第十二刀定义里的错）都在第三档：</text>
-<text x="54" y="1921" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">同一件事有三份，各是不同时刻的样子。第十三刀收的就是它。</text>
-<rect x="605" y="1778" width="555" height="168" rx="8" fill="#fff6ec" stroke="#c60" stroke-width="1.4"/>
-<text x="619" y="1803" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">还要你说一句的</text>
-<text x="619" y="1826" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 「脚本」的读法：要的是一串「名字加参数」能照着放；</text>
-<text x="619" y="1845" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">　不做的是自己的脚本语言、属性上挂回调。对不对。</text>
-<text x="619" y="1864" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 命令的登记单独一刀排第十四，行不行。</text>
-<text x="619" y="1883" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 老内核当「一步里的工作副本」，接不接受。</text>
-<text x="619" y="1902" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 硬表面那三刀算不算进这一轮。</text>
-<text x="619" y="1921" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 停在哪个停靠点算这一轮跑通。</text>
+<text x="870" y="1596" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">换线以上的实现</text>
+<rect x="40" y="1606" width="1120" height="30" rx="0" fill="#ffffff" stroke="#bbb" stroke-width="0.8"/>
+<rect x="40" y="1606" width="8" height="30" rx="0" fill="#ddd" stroke="#ddd" stroke-width="0"/>
+<text x="56" y="1626" font-size="13" font-weight="bold" fill="#1b1b1b" text-anchor="start">之后 · V3.0</text>
+<text x="200" y="1626" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">通用的登记；处境和设定；收尾（删上一代、修改锁、文件格式下一版）</text>
+<text x="650" y="1626" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"></text>
+<text x="870" y="1626" font-size="12.5" font-weight="normal" fill="#7a2a00" text-anchor="start">合计十几刀（估的）</text>
+<rect x="40" y="1658" width="1120" height="132" rx="8" fill="#fdeeee" stroke="#c0392b" stroke-width="1.4"/>
+<text x="54" y="1683" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">你说的风险：当初回头筑基，就是因为镜像和复制粘贴反复折腾；这张单子把它们排在最后，到时候可能还得再折腾一次</text>
+<text x="54" y="1706" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 镜像难在：算出来的那一半，人还要选、要改、要画（衍生数据的第三档）。修改器还没设计。</text>
+<text x="54" y="1725" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 复制粘贴难在：跨块搬东西，号要重新对。整样东西的复制在新地基上已经通了（第十刀）；一部分几何搬进另一个物体、跨文件，都没在新地基上跑过。</text>
+<text x="54" y="1744" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 要盯的一句话：它们到时候会不会逼着改线以下的契约。不改契约，折腾的只是线以上的一块；要改契约，就是又一次回头。</text>
+<text x="54" y="1763" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 现在能做的（不写代码）：各写一页「它会向三样契约要什么」，趁地基还没压上更多东西。做不做归你定。</text>
+<rect x="40" y="1808" width="555" height="168" rx="8" fill="#f7f7f7" stroke="#999" stroke-width="1.2"/>
+<text x="54" y="1833" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">衍生数据（算出来的东西）分三档</text>
+<text x="54" y="1856" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">一、现算现扔：每次从头算。线以上随便用。</text>
+<text x="54" y="1875" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">二、留着，脏了整份重算。粗，但不会对错时刻。线以上可以用。</text>
+<text x="54" y="1894" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">三、留着，只补变了的那一块；或者人能在算出来的样子上动手</text>
+<text x="54" y="1913" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">　　（修改器）。这是 V3.0 的特征，只放在线以下，每样只有一份。</text>
+<text x="54" y="1932" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">今晚出错的两处（第十刀卡住、第十二刀定义里的错）都在第三档：</text>
+<text x="54" y="1951" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">同一件事有三份，各是不同时刻的样子。第十三刀收的就是它。</text>
+<rect x="605" y="1808" width="555" height="168" rx="8" fill="#fff6ec" stroke="#c60" stroke-width="1.4"/>
+<text x="619" y="1833" font-size="15" font-weight="bold" fill="#1b1b1b" text-anchor="start">还要你说一句的</text>
+<text x="619" y="1856" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 「脚本」的读法：要的是一串「名字加参数」能照着放；</text>
+<text x="619" y="1875" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">　不做的是自己的脚本语言、属性上挂回调。对不对。</text>
+<text x="619" y="1894" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 命令的登记单独一刀排第十四，行不行。</text>
+<text x="619" y="1913" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 老内核当「一步里的工作副本」，接不接受。</text>
+<text x="619" y="1932" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 硬表面那三刀算不算进这一轮。</text>
+<text x="619" y="1951" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">· 停在哪个停靠点算这一轮跑通。</text>
 </svg>
