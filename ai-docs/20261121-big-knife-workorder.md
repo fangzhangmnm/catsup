@@ -2709,7 +2709,7 @@ export function registerDependencyCommands(table: CommandTable<AssetWriter>): vo
 | `asset.repoint` | `map`（旧 guid → 新 guid）、`within?`（guid 的清单） | 整批改指：把指着旧的都改成指着新的；给了 `within` = 只改这几样东西身上的 |
 | `asset.removeOrphans` | `guids` | 和 `asset.remove` 一样，名字不同（历史里看得出这一步是清孤儿）。**删哪些由参数写死**：界面先问 `orphans`、人勾了，再发命令；命令自己不重新算谁是孤儿 |
 
-- 每条先查后做：有一个 guid 不在 = 抛，什么都没写。
+- 每条先查后做，不对就抛、什么都没写。**【11-23 05:2x 统筹改的，小弟问的】必须在的**：`asset.remove` / `asset.removeOrphans` 的 `guids`；`asset.repoint` 的 `within`；`map` 里的新 guid。**可以不在的**：`map` 里的旧 guid——把指着已经不在的东西的引用改指到一样在的东西上，是这条命令的正经用法（一处断一处修）；原来写的「有一个 guid 不在 = 抛」把它也拦了，是统筹写粗了。旧 guid 的样子照旧要查。`map` 是空的、旧的和新的是同一个、同一个旧的出现两次：抛。
 - 强制删 = 界面先问 `usedBy` 给人看，再发 `asset.remove`；这个库不拦「还被用着」。
 
 ### 3. 测试（只用公开的面；这些是去攻的，写成几条你定）
