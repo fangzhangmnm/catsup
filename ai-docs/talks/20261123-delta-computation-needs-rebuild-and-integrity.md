@@ -97,6 +97,38 @@ PostgreSQL 的增量物化视图（pg_ivm）：一条语句改完表，引擎把
 - user 说的：这次长跑累，是因为差值（照差来补）其实应该是 3.0 的事；2.0 是一个比较好的撤销框架。逼出来了也没事，好好做。
 - 统筹对得上的事实（读账数的）：撤销框架自己（`lib/undo`）从第七、八刀之后一直是稳的、绿的；这两天出的毛病和三次改设计都在「撤销框架之上、照差来补」这一条线上——第十刀的摆放索引、第十二刀的减出负数、第 90 条倒回去多通知一下、第十三刀的两个起点和预演的帧、第十四刀的变慢。
 
+## 带不带「原来的值」：别家怎么做（user 11-23 下午：「我觉得是每个人记自己的？就是乙？你想一下通知的情况，或者和工业软件对标一下」「你看一下别人是怎么做的？」；总账 1.544）
+
+> 查了六处（来源在这一节最后）。Unreal 那一条搜到的不全，标了「照统筹知道的」。
+
+**四种做法**
+
+1. **只说「谁、哪一类变了」，不带内容；听的人各自重算自己的那一份。** 做编辑器和引擎的几家都是这样。
+   - Blender：每次更新之后，对每样数据给三个真假——位置变了、几何变了、着色变了。没有原来的值。
+   - Unity 编辑器：事件只有种类（结构变了、属性变了、整棵被毁了……）加上那样东西的号。被毁的东西到事件发出时已经找不到了。
+   - Unreal（照统筹知道的；搜到的只确认了「改完之后叫、带一个改动种类」）：属性改完叫一声，带的是哪条属性、哪一种改动；另有一声「要改了」在改之前叫。
+2. **删之前先说一声。** Qt 的表格模型：删行有两声——「要删了」和「删完了」。第一声时那几行还在，要内容的人自己去读。Qt 自己的代理模型就靠第一声。
+3. **带原来的值，但要听的人开口要。**
+   - 浏览器的 MutationObserver：不特地打开那个选项，「原来的值」就是空的。
+   - PostgreSQL 的逻辑复制：默认只带旧行的主键；设成 FULL 才带整行旧值，代价是每次更新的日志大约翻倍。
+4. **一律带前后。** 数据库的触发器、增量物化视图（上一节查过）。
+
+**对我们的意思**
+
+- user 倾向的乙（每个人记自己的）= 第 1 种，是做编辑器和引擎那几家的做法。
+- 乙不会让数据存很多份：每个人记的是自己算出来的那张表（本来就要有；十万个部件只摆十种形状时，依赖图就十来行），不是原数据的副本。重数的时候读的是真相。存很多份的是第十三刀那种——为了比出差，自己另留一份「每个部件原来摆的是谁」。
+- 带内容的滑坡 user 说得对：写带了，删也得带，换也得带，最后就是甲那一整套。别家的答案是不带；真有人要被删掉的东西的内容，用第 2 种「删之前先说一声」。我们现在没有人要（两张图自己那一行就够），不加；记着这是以后的门。
+- 撤销（user：「关键是undo的情况」）：乙下面撤销就是又一次发布——说「这些东西有结构的写」，听的人把那一行重数，结果一定对。要信的只有两样：撤销时「哪些地方被写了」报全了；「纯数值」的记号没有把结构的写说成数值的。统筹看了代码：记号是每一下写的时候当场判的（换下来的值和换上去的值都是纯数值才算），并的时候只许从「是」变「不是」；撤销、重做报的是落定时记下的那一份，数值的写反过来还是数值的写，结构的反过来还是结构的。
+
+**来源**
+
+- [Blender API: DepsgraphUpdate](https://docs.blender.org/api/current/bpy.types.DepsgraphUpdate.html)、[Application Handlers](https://docs.blender.org/api/current/bpy.app.handlers.html)
+- [Unity: ObjectChangeKind](https://docs.unity3d.com/ScriptReference/ObjectChangeKind.html)
+- [Unreal: FPropertyChangedEvent](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/CoreUObject/FPropertyChangedEvent)
+- [Qt: QAbstractItemModel](https://doc.qt.io/qt-6/qabstractitemmodel.html)、[QTBUG-39279](https://bugreports.qt-project.org/browse/QTBUG-39279)、[KDE D11613](https://phabricator.kde.org/D11613)
+- [MDN: MutationRecord.oldValue](https://developer.mozilla.org/en-US/docs/Web/API/MutationRecord/oldValue)
+- [PostgreSQL 逻辑复制的消息格式](https://www.postgresql.org/docs/17/protocol-logicalrep-message-formats.html)、[Xata: REPLICA IDENTITY FULL 的代价](https://xata.io/blog/replica-identity-full-performance)
+
 ## 状态
 
 - user：观察，认了要硬着头皮做；同一个中午又说「直接做v3.0差量计算没关系的」。没有立规矩。
