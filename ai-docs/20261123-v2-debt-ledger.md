@@ -87,7 +87,7 @@
 | 砍掉的 | 老算法在哪 | 经验和坑记在哪 | 窄接口那一页 |
 |---|---|---|---|
 | 对齐、推理、吸附 | `src/editor/solver.ts`、`pick.ts`、`screen-index.ts`、`increments.ts`、`intent.ts`、`pp-stops.ts`、`guide-curves.ts`、`tools/mesh-snap.ts` | `20260901-snap-model.md`、`20260901-solver-math-onepager.md`、`20260901-move-spec.md`；测试 `solver`、`snap-align`、`plane-second-point`、`pick`；探针 `probe-pp-feedback`、`probe-snap-jitter` | **有**：`20261123-snap-engine-data-needs.md` |
-| 对称、镜像 | `src/mesh/mirror.ts`、`mirror-ops.ts`；编辑器里提交前改写指令的那一段 | `20261028-mirror-redo-design.md`、`20261114-symmetry-rework-workorder.md` | 没有。user 的修改器两层记在 `talks/20261123-modifier-two-layers.md` |
+| 对称、镜像 | `src/mesh/mirror.ts`、`mirror-ops.ts`；编辑器里提交前改写指令的那一段 | `20261028-mirror-redo-design.md`、`20261114-symmetry-discussion-summary.md`（结论单）、`20261114-symmetry-rework-workorder.md` | **有**：`20261123-mirror-data-needs.md`。user 的修改器两层记在 `talks/20261123-modifier-two-layers.md` |
 | 细分 | `src/mesh/ops/subdivide.ts` | 自由建模的工具定义表 | 没有（跟修改器一起） |
 | 复制、粘贴 | `src/editor/transfer.ts`、`clipboard.ts`、`paste-plan.ts`、`src/identity/`、`src/format/entry-kinds.ts` | `20261104-identity-layer-design.md`、`20261028-object-layer-and-clipboard-design.md`、`talks/20261104-paste-update-or-keep.md`（九条对抗分析） | **有**：`20261123-copy-paste-data-needs.md` |
 | 贴图和画（第二个实验室） | `src/paint/`（接到三维的那一层）、`src/mesh/unwrap.ts`、`chart-mesh.ts`、`auto-seams.ts`；画画内核的拷贝 `src/paint/kernel/` | 贴图纪元的施工方案和施工单（`20261110-*`）、画画手感的反馈账 | 没有 |
