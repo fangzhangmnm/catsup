@@ -137,6 +137,41 @@ PostgreSQL 的增量物化视图（pg_ivm）：一条语句改完表，引擎把
 - [MDN: MutationRecord.oldValue](https://developer.mozilla.org/en-US/docs/Web/API/MutationRecord/oldValue)
 - [PostgreSQL 逻辑复制的消息格式](https://www.postgresql.org/docs/17/protocol-logicalrep-message-formats.html)、[Xata: REPLICA IDENTITY FULL 的代价](https://xata.io/blog/replica-identity-full-performance)
 
+## 十万个部件是照毛病用的；哪些东西在循环点名；成熟的做法（user 11-23 14:2x，总账 1.546）
+
+**user 的话（要点；逐字在总账）**
+
+- 十万个部件住在一样东西里，生产里不会出现，是为了看出算法里的问题。它的优先级低于架构健康，不能为了它的性能打很多洞（房子要抗十级地震，但首先得能住人）。
+- 「随着文件大小涨」指总的对象数；单个对象的孩子数线性，有些躲不掉。
+- 要常数只有 attribute，在 JSON 上追常数等于做了两个东西。JSON 慢但灵活好改，别太差，不要反反复复地数。
+- 「我们现在做的基建实际上就是一个数据库」，看成熟的做法。
+
+**统筹读代码列的：拖动一帧谁把十万项挨个过了一遍**（十万个部件住在一样东西里、挪一个；毫秒是小弟分段量的）
+
+| 谁 | 过的是什么 | 毫秒 | 为什么 |
+|---|---|---|---|
+| 挪部件的命令 | 整张部件清单两遍：查每一项认不认得出；自己编一张身份 → 部件的对照表，顺便查重号 | 约 22 | 只为找到要改的那一个 |
+| 底层算差 | 整张旧清单编一遍索引 | 约 18 | 把旧的每一项和新的对上 |
+| 显示 | 走主人的整张清单，同一种形状的位置整张重拿 | 约 11 | 引擎的接口是「这种形状的位置表整张重拿」 |
+
+加、删一个部件另外多：底层的身份 → 位置对照表整张重编；「不许重号」的规矩落定时过一遍；不带原来的值时两张图各重数一遍。
+
+**根子**：「在一张清单里按身份找到一项」没有主人，三层各编一张对照表、用完就扔。数据库里索引只归存储引擎。
+
+**成熟的做法（查了四处）**
+
+- PostgreSQL 的 JSON 文档：建议每份文档是一个不能再分开改的原子，大小可控。
+- MongoDB：不封顶的数组放进一份文档是反模式（一份文档上限 16 MB），多了拆到另一个集合。
+- USD 的点实例（PointInstancer）：位置、朝向、用哪个原型各一个数组，「几十万个重复很紧凑」。
+- Unreal 的实例化网格组件：每个 Actor 有固定的花销，很多个同样的网格并成一个组件，位置是一个数组。
+
+**来源**
+
+- [PostgreSQL: JSON Types](https://www.postgresql.org/docs/current/datatype-json.html)
+- [MongoDB: Avoid Unbounded Arrays](https://www.mongodb.com/docs/manual/data-modeling/design-antipatterns/unbounded-arrays/)
+- [NVIDIA Learn OpenUSD: Introduction to Point Instancing](https://docs.nvidia.com/learn-openusd/latest/asset-modularity-instancing/authoring-point-instancing/point-instancing-intro.html)、[OpenUSD: UsdGeomPointInstancer](https://openusd.org/dev/api/class_usd_geom_point_instancer.html)
+- [Unreal Engine: Instanced Static Mesh Component](https://dev.epicgames.com/documentation/unreal-engine/instanced-static-mesh-component-in-unreal-engine)
+
 ## 状态
 
 - user：观察，认了要硬着头皮做；同一个中午又说「直接做v3.0差量计算没关系的」。没有立规矩。
