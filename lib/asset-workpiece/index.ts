@@ -32,7 +32,7 @@ export type { RefCount } from "./refs.ts";
 export type { JsonId, JsonPath, JsonStep, JsonTouched, TableChanges } from "../undo/index.ts";
 export type Guid = string;
 export interface Sources { mintEtag(): string; now(): string }
-export const STORES = Object.freeze({ assets: "assets", tables: "tables", blobs: "blobs", tableNotes: "table-notes" } as const);
+const STORES = Object.freeze({ assets: "assets", tables: "tables", blobs: "blobs", tableNotes: "table-notes" } as const);
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isGuid = (g: unknown): g is Guid => typeof g === "string" && GUID_RE.test(g);
@@ -40,8 +40,7 @@ const isKind = (k: unknown): k is string => typeof k === "string" && k.length > 
 function needGuid(g: unknown, what: string): asserts g is Guid { if (!isGuid(g)) throw new Error(`${what}: ${JSON.stringify(g)} is not a lowercase 8-4-4-4-12 GUID`); }
 function needKind(k: unknown, what: string): asserts k is string { if (!isKind(k)) throw new Error(`${what}: kind ${JSON.stringify(k)} is not a non-empty string without "/"`); }
 
-export function tableName(guid: Guid, kind: string): string { needGuid(guid, "tableName"); needKind(kind, "tableName"); return `${guid}/${kind}`; }
-export function parseTableName(name: string): { readonly guid: Guid; readonly kind: string } | null {
+function parseTableName(name: string): { readonly guid: Guid; readonly kind: string } | null {
   if (typeof name !== "string") return null;
   const i = name.indexOf("/");
   if (i < 0) return null;

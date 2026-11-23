@@ -8,6 +8,7 @@
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀：lib/asset-workpiece 进名单，十一个文件夹；它往外只许指向 lib/undo/index.ts = 施工单第四刀第 6 节「户口守卫」）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀第 6 段：lib/asset-workpiece 的禁词守卫 + 对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第八刀第 4 节 / 测试第 13 条：asset 那一层加 geometry、几何、看法、修改锁、整词小写 view(s)、setView、viewKeys、ViewSpec；文件库加看法、修改锁；各带对照）。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第九刀：文件库不从 asset 那一层拿 STORES、tableName、parseTableName，不从撤销库拿四种清单；各带对照）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀：lib/catsup-file 进名单，十二个文件夹；施工单第五刀第 8 节「守卫和户口」）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 5 段：lib/catsup-file 的出口、字节库只有谁用、禁词、测试不碰老样本 + 对照）。
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
@@ -155,6 +156,20 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq(bad.join("\n"), "");
     eq([...files("lib/catsup-file")].length > 0, true, "lib/catsup-file 不在了：这一条一起删");
   });
+  it("第九刀：lib/catsup-file 不从 asset 那一层 import STORES、tableName、parseTableName；asset 那一层的出口上也没有这三个名字", () => {
+    const bad = [...files("lib/catsup-file")].flatMap((f) => namedImports(f, fs.readFileSync(f, "utf8"), "lib/asset-workpiece/index.ts", ASSET_GONE));
+    eq(bad.join("\n"), "", "表名怎么拼、四个组件叫什么，只在 asset 那一层里");
+    const ex = fs.readFileSync("lib/asset-workpiece/index.ts", "utf8").split("\n").flatMap((l, i) => (/^export\b.*\b(STORES|tableName|parseTableName)\b/.test(l) ? [`lib/asset-workpiece/index.ts:${i + 1}`] : []));
+    eq(ex.join("\n"), "", "asset 那一层的出口上不再有这三个名字");
+    eq(namedImports("lib/catsup-file/x.ts", 'import { AssetWorkpiece, STORES as S, type Guid } from "../asset-workpiece/index.ts";\nimport {\n  parseTableName,\n} from "../asset-workpiece/index.ts";\nimport { tableName } from "../undo/index.ts";', "lib/asset-workpiece/index.ts", ASSET_GONE).join("；"),
+      "lib/catsup-file/x.ts: 从 lib/asset-workpiece/index.ts import 了「STORES」；lib/catsup-file/x.ts: 从 lib/asset-workpiece/index.ts import 了「parseTableName」", "对照：带 as 的、跨行的都点得出来，从别处 import 的同名不算");
+  });
+  it("第九刀：lib/catsup-file 不从撤销库 import Changes、JsonChanges、ArraysChanges、BlobsChanges（变了什么只从 asset 那一层的 AssetChanges 读）", () => {
+    const bad = [...files("lib/catsup-file")].flatMap((f) => namedImports(f, fs.readFileSync(f, "utf8"), "lib/undo/index.ts", UNDO_CHANGES));
+    eq(bad.join("\n"), "", "文件库不认识底盘按组件报的清单");
+    eq(namedImports("lib/catsup-file/x.ts", 'import type { Json, JsonChanges } from "../undo/index.ts";\nimport { type Changes, ArrayTable } from "../undo/index.ts";\nimport type { AssetChanges } from "../asset-workpiece/index.ts";', "lib/undo/index.ts", UNDO_CHANGES).join("；"),
+      "lib/catsup-file/x.ts: 从 lib/undo/index.ts import 了「JsonChanges」；lib/catsup-file/x.ts: 从 lib/undo/index.ts import 了「Changes」", "对照：两种写法都点得出来，AssetChanges 不算");
+  });
   it("lib/ 和 src/ 里 import lib/binary-layout 的只有 lib/catsup-file 和老的 lib/workpiece（施工单第五刀第 8 节）", () => {
     const bad: string[] = [];
     for (const d of ["lib", "src"]) for (const f of files(d)) {
@@ -191,6 +206,18 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
 function assetWords(f: string, src: string): string[] {
   const out: string[] = [];
   src.split("\n").forEach((l, i) => { const w = /parts|placement|transform|scene|paint|policy|save|folder|部件|摆放|存盘|按键|geometry|几何|看法|修改锁/i.exec(l) ?? /\bviews?\b|setView|viewKeys|ViewSpec/.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
+  return out;
+}
+/** 第九刀：文件库不许从 asset 那一层拿的三个名字、不许从撤销库拿的四种清单。 */
+const ASSET_GONE = new Set(["STORES", "tableName", "parseTableName"]);
+const UNDO_CHANGES = new Set(["Changes", "JsonChanges", "ArraysChanges", "BlobsChanges"]);
+/** f 里从 target（仓里的路，照 f 的位置解析相对路径）用花括号 import 的名字，在 banned 里的每个记一条（带 type、带 as、跨行都算）。 */
+function namedImports(f: string, src: string, target: string, banned: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
+    if (path.normalize(path.join(path.dirname(f), m[2])) !== target) continue;
+    for (const part of m[1].split(",")) { const name = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim(); if (banned.has(name)) out.push(`${f}: 从 ${target} import 了「${name}」`); }
+  }
   return out;
 }
 /** lib/catsup-file 的禁词（施工单第五刀第 8 节；第八刀第 4 节加看法、修改锁）：一行出现第一个就记一条。 */

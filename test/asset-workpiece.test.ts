@@ -2,7 +2,7 @@
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts、lib/asset-workpiece/index.ts 和 kit；写明的例外一处：定点 7 用画（src/paint-blob/painting.ts，施工单第四刀第 6 节许的）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import { AssetWorkpiece, RuleRefusedError, STORES, parseTableName, tableName, type AssetChanges, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
+import { AssetWorkpiece, RuleRefusedError, type AssetChanges, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
 import { TYPES, Tagged, commands, fresh, gid, mentioned, recount, refsLook, seeded, tagOf } from "./asset-workpiece-kit.ts";
 import { OPTS, W as PW, H as PH, printOf } from "./undo-painting-kit.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
@@ -12,12 +12,15 @@ const direct = (k: ReturnType<typeof fresh>) => k.aw.gestures.begin({ label: "�
 const W = (k: ReturnType<typeof fresh>) => k.aw.writer;
 
 describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么都没动）", () => {
-  it("名字和表名的小工具", () => {
-    eq(tableName(gid(1), "pt"), `${gid(1)}/pt`);
-    eq(JSON.stringify(parseTableName(`${gid(1)}/pt`)), JSON.stringify({ guid: gid(1), kind: "pt" }));
-    for (const bad of ["x/pt", `${gid(1)}/`, `${gid(1)}`, `${gid(0xabc).toUpperCase()}/pt`, `${gid(1)}/a/b`]) eq(parseTableName(bad), null, bad);
-    throwsLike(() => tableName(gid(1), "a/b"), /kind/, "种类里有 /"); throwsLike(() => tableName("nope", "a"), /GUID/, "坏 GUID");
-    eq(JSON.stringify(STORES), JSON.stringify({ assets: "assets", tables: "tables", blobs: "blobs", tableNotes: "table-notes" }));
+  it("GUID 和种类：经读写的口（第九刀起表名怎么拼不出口，这里只从外面看得见的地方钉）", () => {
+    const k = seeded(), r = k.aw.reader;
+    eq(r.kinds(gid(1)).join(","), "ed,pt", "列种类"); assert(r.table(gid(1), "pt") !== undefined, "按 GUID 和种类取表");
+    for (const [g, kind] of [["x", "pt"], [gid(1), ""], [gid(0xabc).toUpperCase(), "pt"], [gid(1), "a/b"]] as const) eq(r.table(g, kind), undefined, `${g} / ${kind}`);
+    eq(r.kinds("nope").length, 0, "坏 GUID 没有种类");
+    const x = direct(k);
+    throwsLike(() => W(k).addTable(x.pass, gid(1), "a/b", 0, []), /kind/, "种类里有 /");
+    throwsLike(() => W(k).addTable(x.pass, "nope", "a", 0, []), /GUID/, "坏 GUID");
+    x.cancel();
   });
   it("每一条坏的写：抛、样子没变、这一步什么都没报", () => {
     const k = seeded(), w = W(k), l0 = k.look();
