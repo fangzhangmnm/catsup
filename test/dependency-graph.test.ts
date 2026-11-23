@@ -119,15 +119,30 @@ function edgesCover(before: Map<string, number>, after: Map<string, number>, got
   return n;
 }
 
+/** 七个读法在这几样上的答案整个抄成一串（看图有没有被改过）。 */
+const dump = (gr: GraphReads, names: readonly Guid[]) => J(names.map((g) => [gr.uses(g), gr.usedBy(g), gr.places(g), gr.placedBy(g), gr.closure(g), gr.userCount(g)]));
+
 const BAD: Rule = { name: "no-bad", check: (r, c) => { const out = []; for (const g of c ? c.assets.keys() : r.guids()) if (r.doc(g)?.bad === true) out.push({ rule: "no-bad", guid: g, detail: "bad" }); return out; } };
 
 /** 随机走：直接写的手势和命令手势混着走。直接写 = 插删项、换 of、换 override（含里面更深的一处）、整张换、加删东西、拷、换引用、
  *  第十二刀记下的那个顺序（一步里新建或复制 → 改它里面的一处引用 → 删掉它）；命令 = 七条部件命令 + 三条引用的命令 + add / remove / setProp，
  *  手势里跑成几条命令之后再跑一条失败的。另有发一帧、落定、取消、do、撤销、重做、规矩拒。
  *  两张图：一张照常接；一张接在「每次发布有时交两遍」的口上（同一份清单补两次和补一次一样）。每次发布之后两张图的七个读法都对笨办法。 */
-function walk(seed: number, steps: number): Record<string, number> {
+function walk(seed: number, steps: number, nowCheck = false): Record<string, number> {
   const R0 = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R0() * xs.length)];
-  const k = fresh({ rules: [BAD] }), A = k.aw, r = A.reader, W: AssetWriter = A.writer, g = A.gestures, h = A.history;
+  // 测试第 2 条：规矩在落定前被叫，拿到的就是「这一步到现在变了什么」。在那一刻问 now(c)、对笨办法，问完核对图没被改；
+  //   有时拒掉，这一步接着开着（拒后有时接着写、有时取消），一步里能问好几次。
+  const NOW: Rule = { name: "now-check", check: (rr, c) => {
+    if (!c || failure) return [];
+    try {
+      const b = brute(rr, [gid(0xf0), gid(0xf1)]), before = dump(G1, b.all);
+      compare(G1.now(c), b, `seed ${seed} now(c) mid-step`);
+      if (dump(G1, b.all) !== before) throw new Error(`seed ${seed}: now(c) changed the graph`);
+      count("now:问过");
+    } catch (x) { failure = x; }
+    return R0() < 0.3 ? [{ rule: "now-check", guid: [...c.assets.keys()][0] ?? gid(1), detail: "keep the step open" }] : [];
+  } };
+  const k = fresh({ rules: nowCheck ? [BAD, NOW] : [BAD] }), A = k.aw, r = A.reader, W: AssetWriter = A.writer, g = A.gestures, h = A.history;
   registerPartCommands(g.table); registerDependencyCommands(g.table);
   const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
   let pn = 0, an = 20;
@@ -279,6 +294,7 @@ describe("第十三刀测试第 1、4 条：依赖图只靠发布补齐，七个
   it("随机走 12 个种子 × 250 步：直接写 + 命令（含第十二刀那个顺序、命令失败退回去）、发帧、预演、取消、拒、撤销重做；两张图（一张有时同一份交两遍）", () => {
     const sum: Record<string, number> = {};
     for (let seed = 1; seed <= 12; seed++) for (const [n, c] of Object.entries(walk(seed * 7919, 250))) sum[n] = (sum[n] ?? 0) + c;
+    eq(sum["now:问过"] ?? 0, 0, "这一组不装问 now 的规矩");
     for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame", "规矩拒了", "拒后取消", "命令失败退回去", "跑成三条", "预演", "边变了", "同一份交两遍",
       "写:seq", "写:overrideDeep", "写:whole", "写:remove", "写:copy", "写:repoint", "写:ownDeep", "写:ownInner", "写:itemNote",
       "成:part.add", "成:part.setOverride", "成:part.move", "成:asset.remove", "成:asset.repoint", "成:asset.removeOrphans", "成:setProp", "成:add"]) assert((sum[n] ?? 0) > 2, `走到了 ${n}：${sum[n] ?? 0}`);
@@ -305,6 +321,73 @@ describe("第十三刀测试第 1、4 条：依赖图只靠发布补齐，七个
     step("parts 换成认不出的：原来摆着的全没了", () => g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: { not: "a list" } } }), E([2, 1], [2, 4]));
     step("整份换回一样的 parts：次数没动 = 空的", () => g.do({ name: "setProp", args: { guid: gid(3), name: "parts", value: [] } }), "[]");
     compare(G, brute(r, []), "手写的边之后");
+  });
+});
+
+describe("第十三刀测试第 2、3 条：一步开着时问这一刻（now）；取消", () => {
+  it("随机走 8 个种子 × 200 步：每次落定前在门口问 now(c)，七个读法对笨办法（现读的样子），问完图一个字没变；有时拒掉、这一步接着写再问", () => {
+    const sum: Record<string, number> = {};
+    for (let seed = 1; seed <= 8; seed++) for (const [n, c] of Object.entries(walk(seed * 104729, 200, true))) sum[n] = (sum[n] ?? 0) + c;
+    for (const n of ["now:问过", "规矩拒了", "拒后取消", "写:seq", "写:overrideDeep", "写:remove", "写:whole", "成:part.setOverride", "跑成三条", "发布:frame"]) assert((sum[n] ?? 0) > 5, `走到了 ${n}：${sum[n] ?? 0}`);
+    assert(sum["now:问过"] > 120, `问了 ${sum["now:问过"]} 次`);
+  });
+  it("手写：一步里新建一样摆着别人的、删掉一样被摆着的、改一项 override 里的提到——落定前问 now 答这一刻，图（发布出去的样子）照旧", () => {
+    let G!: DependencyGraph, probe: ((v: GraphReads) => void) | null = null;
+    const k = fresh({ rules: [{ name: "probe", check: (_r, c) => { if (c && probe) probe(G.now(c)); return []; } }] }), A = k.aw, r = A.reader, g = A.gestures, W = A.writer;
+    const L = (n: number, d: Doc) => A.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
+    L(1, { parts: [{ guid: P(1), of: { ref: gid(2) }, override: { material: { ref: gid(3) } } }] }); L(2, {}); L(3, {});
+    G = new DependencyGraph(); G.attach(A);
+    const names = [gid(1), gid(2), gid(3), gid(4)], before = dump(G, names);
+    const U2 = (...xs: [number, string, number][]) => J(xs.map(([x, kind, count]) => ({ guid: gid(x), kind, count })));
+    let asked = 0;
+    probe = (v) => {
+      asked++;
+      eq(J(v.uses(gid(4))), U2([1, "place", 1], [2, "mention", 1]), "新建的 4：摆着 1、提到 2（2 这一刻已经删了，照样列着）");
+      eq(J(v.placedBy(gid(1))), J([gid(4)]), "反着：4 摆着 1");
+      eq(J(v.uses(gid(1))), U2([2, "place", 1], [4, "mention", 1]), "1 的 override 改成提到 4");
+      eq(J(v.usedBy(gid(3))), "[]", "3 这一刻没人用了");
+      eq(v.reaches(gid(4), gid(2)), true, "4 摆 1、1 摆 2");
+      eq(v.reaches(gid(1), gid(1)), false, "不绕回来");
+      eq(J(v.closure(gid(4))), J([gid(1), gid(2)]), "4 用到的全部");
+      eq(v.userCount(gid(2)), 2, "1 摆着、4 提到");
+      compare(v, brute(r, []), "这一刻对笨办法");
+      eq(dump(G, names), before, "图还是这一步开始前的样子");
+    };
+    const o = g.begin({ label: "一步", direct: true });
+    W.add(o.pass, gid(4), "plain", { parts: [{ guid: P(2), of: { ref: gid(1) } }], m: { ref: gid(2) } });
+    W.remove(o.pass, gid(2));
+    W.put(o.pass, gid(1), ["parts", { by: "guid", is: P(1) }, "override"], ["material"], [{ ref: gid(4) }]);
+    o.commit();
+    eq(asked, 1, "门口问过一次");
+    probe = null;
+    compare(G, brute(r, []), "落定之后图对笨办法");
+  });
+  it("没发过帧就取消 = 图和开始前一模一样；发过帧再取消 = 对笨办法、也回到开始前", () => {
+    const k = fresh(), A = k.aw, r = A.reader, g = A.gestures, W = A.writer;
+    const L = (n: number, d: Doc) => A.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
+    L(1, { parts: [{ guid: P(1), of: { ref: gid(2) } }] }); L(2, { m: { ref: gid(1) } }); L(3, {});
+    const G = new DependencyGraph(); G.attach(A);
+    let calls = 0; const whys: string[] = [];
+    G.onApplied((c) => { calls++; if (c) whys.push(c.why); });
+    const names = [gid(1), gid(2), gid(3), gid(9)], before = dump(G, names);
+    const o1 = g.begin({ label: "不发帧", direct: true });
+    W.insert(o1.pass, gid(1), ["parts"], [{ guid: P(2), of: { ref: gid(3) } }], { by: "guid" });
+    W.put(o1.pass, gid(2), [], ["m"], [{ ref: gid(9) }]);
+    W.remove(o1.pass, gid(3));
+    o1.cancel();
+    eq(calls, 0, "没发帧：没有发布"); eq(dump(G, names), before, "图一个字没变");
+    const o2 = g.begin({ label: "发帧", direct: true });
+    W.insert(o2.pass, gid(1), ["parts"], [{ guid: P(2), of: { ref: gid(3) } }], { by: "guid" });
+    o2.flush();
+    eq(J(G.places(gid(1))), J([gid(2), gid(3)]), "发过一帧：图跟上了这一帧");
+    W.put(o2.pass, gid(2), [], ["m"], [{ ref: gid(9) }]);
+    W.remove(o2.pass, gid(3));
+    o2.flush();
+    eq(J(G.usedBy(gid(9))), J([{ guid: gid(2), kind: "mention", count: 1 }]), "第二帧也跟上");
+    o2.cancel();
+    eq(J(whys), J(["frame", "frame", "cancel"]), "两帧 + 取消");
+    compare(G, brute(r, [gid(9)]), "发过帧再取消");
+    eq(dump(G, names), before, "回到开始前");
   });
 });
 
