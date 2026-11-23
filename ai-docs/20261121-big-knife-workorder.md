@@ -2247,7 +2247,109 @@ interface AssetWorkpieceOptions { /* …… */ readonly unstamped?: Readonly<Rec
 - 测试：没有测试钉着这一行（它本来就触发不了），不用加。提交之前 `npm run test:changed`，报几过几红。
 
 
-## 第九刀：部件和显示切到新的线（**草稿：user 还没说开、没给上限。没说开之前这一节不许照做。** 统筹建议上限 90 分钟，到 135 分钟还没完停下来报做到第几小段）
+## 第九刀：收口——工件用「东西」的话说变了什么（上限 60 分钟，user 1.475 给的；到 90 分钟还没完，停下来报做到第几小段）
+
+> 统筹 11-23 凌晨写（Claude Fable 5.2）。写之前这一段里读过：`lib/asset-workpiece/index.ts`、`refs.ts` 全文，`lib/undo/core.ts` 里清单和发布的口，`json.ts`、`arrays.ts`、`blobs.ts` 各自报「变了什么」的类型，`lib/catsup-file/file.ts` 判脏那一段、`rule.ts` 全文。测试只搜了词。**统筹的侦察不是全可信的：和代码对不上以代码为准，写进「和这一页不一样的地方」。**
+> user 定的（总账 1.473、1.475）：底层现在唯一到吹哨级别的是朝上的口太宽；中间层要给应用层搭服务；开两刀、每刀 60 分钟、这一刀做完接着做下一刀。**这一刀做什么、怎么做是统筹定的【统筹】。**
+> 规矩照旧：两句话顶着（定义自相矛盾、照做会弄坏别的）就停下来报，不自己挑一边；测试只用公开的面（各库的 `index.ts`）；每个提交之前 `npm run test:changed`，每个提交整套是绿的；做完跑一次 `npm test`；施工记录里有「和这一页不一样的地方」一栏。不碰画画内核那份拷贝、老的 app、上一代的三个库。
+
+**为什么**
+
+asset 那一层订阅的口现在只是转手：把底盘按「四个组件各报各的」排的清单原样递出去，表的名字还是 `<GUID>/<种类>` 拼出来的字符串。听的人都得知道里面有四个组件、各叫什么、名字怎么拆。现在有三处在各自拆（asset 那一层自己换戳时、文件库判脏、文件库那条规矩），上面每来一个人还要再拆一遍。这一刀让 asset 那一层拆一次，往上只说「哪样东西的哪一处」。
+
+**做完是什么样**
+
+- 订阅的人、规矩，拿到的都是按「一样东西」排好的清单。
+- `lib/catsup-file` 不再知道 asset 那一层里面有几个组件、表名怎么拼。
+- asset 那一层的出口上没有 `STORES`、`tableName`、`parseTableName`。
+- 底盘、三种组件、手势库一行不改。四个口、当场通知都不动。
+
+### 1. 清单的样子（`lib/asset-workpiece/`）
+
+这一层认识的东西：一样东西（GUID）、它那份 JSON 里的地址、它的表（种类、列、行）、表的说明、它带的 blob 和 blob 里面的块、算不算改过。只许用这些词。
+
+```ts
+/** 一样东西在这一段里变了什么。可以多报，不许漏。 */
+export interface AssetChange {
+  /** 它那份 JSON 写过的地方，地址从这份 JSON 的根起（样子同 JsonTouched）。
+   *  整份放进来、整份拿掉、整份换 = 里面有一条 at 是空的、children 是 null。
+   *  头三个保留的键（_type、_etag、_timestamp）上的写不列在这里。没写过 = 空的。 */
+  readonly json: readonly JsonTouched[];
+  /** 它的表：种类 → 那张表变了什么（样子同 TableChanges）。这一段里加的、拿掉的表不在这里，在下面两栏。 */
+  readonly tables: ReadonlyMap<string, TableChanges>;
+  readonly tablesAdded: readonly string[];
+  readonly tablesRemoved: readonly string[];
+  /** 它的表的说明变没变。 */
+  readonly notes: boolean;
+  /** 它带的 blob：没动 = null；整个换了（放上、拿掉、换成另一个）= replaced 是 true、areas 是空的；
+   *  还是同一个、里面改了 = replaced 是 false、areas 是改了的那几块。 */
+  readonly blob: { readonly replaced: boolean; readonly areas: readonly string[] } | null;
+  /** 这一段里它有没有算改过的地方（只动了不算改过的地方 = false）。 */
+  readonly stamped: boolean;
+}
+/** 这一段里变了的东西。一样东西现在在不在，自己问 reader.has()。 */
+export interface AssetChanges {
+  readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";
+  readonly assets: ReadonlyMap<Guid, AssetChange>;
+}
+```
+
+- 冻住的；`assets` 照 GUID 排，`tables` 照种类排（同样的输入逐样相同）。
+- 一样东西只要四个组件里任何一个报了它，就在 `assets` 里；哪怕它的 `json` 是空的（比如只有戳变了）。
+- 名字不是这一层的写法的条目（表名拆不出 GUID 和种类）：这一层自己从来不造这种名字，碰到了就抛（说清是哪个名字），不悄悄丢。
+- 代价（指导意见）：翻译一次随「这一段里变了的东西和地方」涨，不扫全部的东西。
+
+### 2. 谁拿到它
+
+```ts
+// AssetWorkpiece
+/** 订阅「变了什么」。每次发布叫一次，交按「东西」排好的那一份。几个订阅的人拿到的是同一份。交回退订的函数。 */
+onChanges(fn: (c: AssetChanges) => void): () => void;
+
+// Rule
+/** reader = 现在的样子。changes = 这一步开头到现在变了什么（why 是 "step"）；null = 从头查全部。 */
+check(reader: AssetReader, changes: AssetChanges | null): readonly RuleProblem[];
+```
+
+- 每次发布只翻译一次，再交给各个订阅的人。空的清单底盘不叫，这里也不叫。订阅的人抛了，照旧是底盘的 `ListenerError`（别人照样叫到）。
+- 落定之前的门、落定时补写的口：翻译一次，「哪些东西改过、要换戳」从 `stamped` 读（原来 `stampTargets` 里那一套拆法并进翻译里，只留一处）。门里翻译好的那一份记在手上给补写的口接着用，这一条照旧。
+- 规矩拿到的就是门里翻译的那一份。
+- 写之前的口（`unstampedWrite`）不在这一刀里动。
+
+### 3. 文件库跟上（`lib/catsup-file/`）
+
+- 判脏（`file.ts`）：改成对 `c.assets` 里的每一样东西重查一遍。它原来靠「换戳一定在 JSON 那个组件下面」这个里面的习惯，现在不靠了。
+- 「号指着活着的行」那条规矩（`rule.ts`）：「这一步哪些东西的表或者说明动过」改成从 `changes.assets` 读（有 `tables`、`tablesAdded`、`tablesRemoved` 或者 `notes`）。查什么、怎么查不改（总账第四节第 82 条那件不在这一刀）。
+- 做完之后，`lib/catsup-file` 里不是测试的文件：不 import `STORES`、`tableName`、`parseTableName`；不从撤销库 import `Changes`、`JsonChanges`、`ArraysChanges`、`BlobsChanges`。它别的地方要是还在拼、拆表名，改成用 `reader.kinds()` / `reader.table()`；改不了的停下来报。
+- asset 那一层的出口上拿掉 `STORES`、`tableName`、`parseTableName`。测试里还有人用：改成不用；改不了的列出来报，不为它留着出口。
+- 守卫（`workpiece-view-imports-guard.test.ts` 里文件库那一组）：加上上面两条 import 的禁令，各带一条对照。
+- 文件库的禁词照旧；这一刀在 asset 那一层新起的名字只有 `AssetChange`、`AssetChanges` 和它们的栏，不碰那一层的禁词（`parts`、`placement`、`transform`、`scene`、`geometry`、`view` ……）。
+
+### 4. 测试（只用公开的面；这些是去攻的，写成几条你定）
+
+1. **只靠这份清单维护影子**：测试旁边留一份影子（每样东西的 JSON、每张表的每一列和哪些行活着、blob 是哪一个、说明），只照 `onChanges` 交来的清单去读、去补。随机走（现成的那一套动作，加撤销、重做、预演几帧、取消、回到记号之后发布），每次发布之后影子和真的逐样对。
+2. 每一种写，清单里该有的有、栏对：JSON 的放、插、删（地址对；带身份的清单；带里面的路）；表的九种写；加表、删表；写说明、拿掉最后一条说明；blob 放上、拿掉、换成另一个、里面写（`areas` 对）；`add`、`remove`、`copy`、`repoint`。
+3. `stamped`：只动不算改过的地方 = false；两种都动 = true；只有戳变了的那一样东西也在 `assets` 里；撤销、重做之后那一次发布里的 `stamped` 照那一条历史。
+4. 规矩拿到的那一份：落定之前，规矩里只看 `changes.assets` 就数得出这一步动了哪几样东西、各动了哪种表；`problems()` 照旧交 `null`。
+5. 两个订阅的人拿到同一个对象；空的发布不叫；一个订阅的人抛了另一个照样叫到。
+6. 文件库现成的测试原样通过（判脏、钉、那条规矩）。
+7. 守卫的两条禁令。
+8. 第八刀和小修的测试原样通过（门、不算改过的地方、换戳、引用关系表）。
+
+### 这一刀不做、记着的
+
+- 底盘上的四个口、JSON 组件的当场通知：不动。
+- 手势的 `changed()`、`flush()` 交回的还是底盘的清单（工具拿得到没翻译的那一份）：记账，下一刀看要不要收。
+- 「发布时带上动过的引用」：不做。下一刀里走法自己留一份解析好的数组，旧的摆的是谁从它那里查。
+- 文件库那条规矩「不是只看动了的」（第 82 条）：不在这一刀。
+
+### 小段的次序（每段一个提交；到点停在哪一段就报哪一段）
+
+1. 清单的类型和翻译；`onChanges`、规矩、换戳都改用它（第 1、2 节；测试第 2、3、4、5、8 条）。
+2. 文件库跟上；出口收掉三个名字；守卫（第 3 节；测试第 6、7 条）。
+3. 影子的随机走（测试第 1 条）；`npm test`；施工记录（开工和做完的时刻、每段的提交、几过几红、和这一页不一样的地方、没有测试只靠读的行）。**做完停下来报，不接着做别的。**
+
+## （作废，11-23 组会之后；不许照做）原来的第九刀草稿：部件和显示切到新的线
 
 > 统筹 11-23 凌晨写（Claude Fable 5.2）。写之前读了：`lib/expansion/` 全文；`src/workpiece-view/scene-source.ts`、`mirror.ts` 全文，`display-geometry.ts` 读数据的那一段；`lib/asset-workpiece/index.ts`、`refs.ts` 全文；`lib/undo/core.ts` 里发布和一步的口；`lib/undo/json.ts` 的文件头、账、`OldView`、「写过哪几处」怎么攒；规划那一页（`20261122-json-in-place-subscription-and-knife-plan.md` 第四到七节）、引擎接口设计稿（`20261121-render-seam-design.md`）、显示重写那一刀的施工单和施工记录（`20261121-knife6-display-rewrite-workorder.md`）。测试只搜了词，`gestures.ts` 只看了公开的面。**统筹的侦察不是全可信的：和代码对不上以代码为准，写进「和这一页不一样的地方」。**
 > user 定的：部件先用 JSON、留好迁移的口子，走法读摆放只经一处（1.436）；显示排在文件库前面（1.447）；「判断真没变从被写过的格子出发」这一刀顺手做（1.458）；定义只用那一层自己认识的词（1.460）；异常的异常不许拖垮正常的路（1.464）；交给引擎的那道接口（11-21，1.327 到 1.342，这一刀不动它）。**标【统筹】的是统筹定的默认，user 没逐条点头。**
