@@ -1,6 +1,6 @@
 // test/asset-workpiece.test.ts —— 三维的工件的定点（大刀第四刀第 6 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts、lib/asset-workpiece/index.ts 和 kit；写明的例外一处：定点 7 用画（src/paint-blob/painting.ts，施工单第四刀第 6 节许的）。
-import { describe, it, eq, assert } from "./runner.mjs";
+import { describe, it, eq, assert, todo } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, RuleRefusedError, type AssetChanges, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
 import { TYPES, Tagged, commands, fresh, gid, mentioned, recount, refsLook, seeded, tagOf } from "./asset-workpiece-kit.ts";
@@ -553,5 +553,68 @@ describe("第七刀第 1 节：asset 那一层的三种动作（第 10、13 条�
     x = direct(k); w.put(x.pass, gid(2), [], ["name"], ["图二"]); x.commit();
     eq(`${st(1)} ${st(2)} ${st(3)} ${st(4)}`, "e1/t1 e2/t2 e1/t1 e0/t0", "只动一样，另两样不动");
     k.aw.history.undo(); eq(`${st(1)} ${st(2)} ${st(3)}`, "e1/t1 e1/t1 e1/t1", "撤销连戳一起回去");
+  });
+});
+
+// ---- 大刀第十二刀发现的：同一步里新建、改了引用、再删掉，倒回去之后引用关系表对不上（待办） ----
+// added 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 3 段）。统筹 11-23 定成待办：lib/undo 这一刀不动，修不修、谁修、什么时候修由 user 定。
+// 是 test/dependency.test.ts 第 2 条随机走抓到的。
+// 表现：一个直接手势里 add(Y，m 指着 Z) → 把 m 改成指着 Q → remove(Y) → 落定（取消也一样）：
+//   refs.to(Z) = [{Y, 1}]、refs.to(Q) = [{Y, −1}]，Y 却不在了；撤销、重做都带着；开着的时候是对的。
+//   只 add 再 remove（中间不改）没事；改一样本来就在的东西再删掉它，也没事。add 换成 copy、改换成 repoint 一样出。
+// 录到的通知（临时给 RefGraph.write 套一层日志录的，没进仓）：
+//   add：名字那一层 Y：不在 → {m: Z}；put：Y 的字典里 m：Z → Q；remove：名字那一层 Y：{m: Q} → 不在；
+//   落定（seal 把开头、结尾一样的名字倒回去）/ 取消（rewindTo）时只多叫了一下：Y 原来那个字典里 m：Q → Z——
+//   那一刻 Y 不在树上，违反 lib/undo/json.ts 文件头不变量 3（「每一下原始的写发生的那一刻，它的容器在树上」）；
+//   名字那一层的放回、删掉都没叫。引用关系表照这一下记：Y→Z +1、Y→Q −1。
+//   命令手势里一条命令跑失败、整段退回去再重放：Y 收到四下，第一下同样落在离开了树的字典上。
+// 原因的读法（没逐行核）：同一段里一个名字最上面那一层只记一次旧值（不在），后面整份删掉没有另记一行；
+//   倒回时先在离开了树的字典上放里面那一行（照叫 onWrite），名字那一层「不在 → 不在」算同一个值、不做、不叫。
+// 往外的后果：refs.from / to 列着不在的东西、次数可能是负的，一直错到 rebuildRefs()；lib/dependency 的 uses / usedBy
+//   碰到负数抛「引用关系表的账不对」；inventory 的使用者数多算。树本身（has / doc）是对的。
+/** 待办：测试体照样过类型检查、不跑；lib/undo/json.ts 倒回去那条路修好了把 waiting 换成 it。 */
+const waiting = (name: string, body: () => void): void => { void body; todo(name); };
+const Z12 = gid(0x203), Q12 = gid(0x204), Y12 = gid(0x209), M12 = gid(0x277);
+function twelve(): ReturnType<typeof fresh> {
+  const k = fresh();
+  for (const x of [Z12, Q12]) k.aw.load.asset(x, { _type: "plain", _etag: null, _timestamp: null } as never);
+  return k;
+}
+/** refs.to(Z)、refs.to(Q) 里没有 Y、没有负数；整张表 = 从头数。 */
+function noStale(k: ReturnType<typeof fresh>, what: string): void {
+  const r = k.aw.reader;
+  for (const [t, name] of [[Z12, "Z"], [Q12, "Q"]] as const) {
+    const rows = r.refs.to(t);
+    assert(!rows.some((x) => x.guid === Y12), `${what}：refs.to(${name}) 里不该有 Y：${JSON.stringify(rows)}`);
+    assert(rows.every((x) => x.count > 0), `${what}：refs.to(${name}) 里不该有负数：${JSON.stringify(rows)}`);
+  }
+  eq(JSON.stringify(refsLook(r, [Y12])), JSON.stringify(recount(r)), `${what}：引用关系表 = 从头数`);
+}
+function addChangeRemove(k: ReturnType<typeof fresh>, x: ReturnType<typeof direct>): void {
+  W(k).add(x.pass, Y12, "plain", { m: { ref: Z12 } });
+  W(k).put(x.pass, Y12, [], ["m"], [{ ref: Q12 }]);
+  W(k).remove(x.pass, Y12);
+}
+
+describe("第十二刀发现：同一步里新建、改了引用、再删掉，倒回去之后引用关系表留下不在的东西和负数（待办，等 lib/undo/json.ts）", () => {
+  waiting("直接手势 add(Y→Z) → 改成 Q → remove(Y) → 落定：refs.to(Z)、refs.to(Q) 里没有 Y、没有负数", () => {
+    const k = twelve(), x = direct(k);
+    addChangeRemove(k, x); noStale(k, "开着");
+    x.commit(); noStale(k, "落定");
+  });
+  waiting("同上，取消：refs.to(Z)、refs.to(Q) 里没有 Y、没有负数", () => {
+    const k = twelve(), x = direct(k);
+    addChangeRemove(k, x);
+    x.cancel(); noStale(k, "取消");
+  });
+  waiting("命令手势里 run add(Y→Z) / setProp 改成 Q / remove(Y) 之后一条命令跑失败（退回去重放）：手势开着时 refs.to(Z)、refs.to(Q) 里没有 Y、没有负数", () => {
+    const k = twelve(), gs = k.aw.gestures.begin({ label: "命令" });
+    gs.run({ name: "add", args: { guid: Y12, type: "plain", props: { m: { ref: Z12 } } } });
+    gs.run({ name: "setProp", args: { guid: Y12, name: "m", value: { ref: Q12 } } });
+    gs.run({ name: "remove", args: { guid: Y12 } });
+    noStale(k, "三条都跑了");
+    throwsLike(() => gs.run({ name: "remove", args: { guid: M12 } }), /no asset/, "删一样不在的东西");
+    noStale(k, "跑失败、退回去之后（手势还开着）");
+    gs.cancel(); noStale(k, "取消");
   });
 });

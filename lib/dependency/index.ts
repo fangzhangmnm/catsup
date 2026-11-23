@@ -1,10 +1,11 @@
 // lib/dependency/index.ts —— 谁在用谁：直接用到的、直接在用它的、用到的全部、家当、孤儿（大刀第十二刀第 1 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
-// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段）。
+// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段）。edited 2026-11-23 by Claude Opus 5.5（第 3 段：减出负数时分两种说，统筹 11-23 定）。
 // 它认识：一样东西（GUID）、用（摆、提到）、次数、根。它只读，自己不留任何东西：每一问现读 reader.refs 和走法的 partsOf。
 // 摆 = 甲的一个部件摆着乙；部件怎么认归走法，这个库只经 partsOf 问，自己不认那个键。提到 = 甲的 JSON 里别的地方指着乙。
 // 一对（甲、乙）：总次数 = reader.refs.from(甲) 里乙那一行；摆的次数 = partsOf(甲) 里 of 指着乙的项数，部件认不出 = 0
 //   （认不出的那一格是一个普通的 property，里面的引用都算提到）；提到的次数 = 总次数 − 摆的次数。
-//   两个数在同一问里接着读（同步，中间没有人写），一步开着时也是同一刻的样子；减出负数 = 这个库自己的错，抛。
+//   两个数在同一问里接着读（同步，中间没有人写），一步开着时也是同一刻的样子。减出负数 = 抛，分两种说（统筹 11-23）：
+//   refs 给的总次数本身是负的、或者列着的那样东西不在 = 引用关系表的账和 JSON 对不上（先 rebuildRefs()）；只有摆的比总次数多 = 这个库自己的错。
 // orphans 从头数：不用 reader.refs，把走到的每样东西的 JSON 现翻一遍。什么算引用照 asset 那一层的写法在这里再写一遍
 //   （恰好一个键 ref、值是字符串的对象，任何深度；最上面头三个保留的键不算）——有意的：两份互相对账。
 // 引用关系表的账坏着：uses / usedBy / closure / inventory 原样抛 reader.refs 抛的；orphans 不受影响。
@@ -37,10 +38,14 @@ function placedOne(r: AssetReader, a: Guid, b: Guid): number {
   for (const it of ps) if (it.of.ref === b) n++;
   return n;
 }
-/** 一对拆成摆、提到，照这个先后放进 out；次数是 0 的不放。 */
-function split(out: Use[], a: Guid, b: Guid, guid: Guid, total: number, place: number): void {
+/** 一对拆成摆、提到，照这个先后放进 out；次数是 0 的不放。减出负数 = 抛，分是谁的账（只在抛的路上多问一次 has）。 */
+function split(r: AssetReader, out: Use[], a: Guid, b: Guid, guid: Guid, total: number, place: number): void {
   const mention = total - place;
-  if (mention < 0) throw new Error(`Dependencies: ${a} places ${b} ${place} times but refers to it only ${total} times (a bug in lib/dependency)`);
+  if (mention < 0) {
+    const here = r.has(a);
+    if (total < 0 || !here) throw new Error(`Dependencies: the reference table says ${a} refers to ${b} ${total} times${here ? "" : `, but ${a} is not in this file`}: it is out of step with the JSON (call rebuildRefs() first)`);
+    throw new Error(`Dependencies: ${a} places ${b} ${place} times but refers to it only ${total} times (a bug in lib/dependency)`);
+  }
   if (place) out.push(Object.freeze({ guid, kind: "place" as const, count: place }));
   if (mention) out.push(Object.freeze({ guid, kind: "mention" as const, count: mention }));
 }
@@ -71,8 +76,8 @@ export class Dependencies {
     const r = this.#r, all = r.refs.from(guid);
     if (!all.length) { if (placed(r, guid).size) throw new Error(`Dependencies: ${guid} has parts but the reference table says it refers to nothing (a bug in lib/dependency)`); return EMPTY; }
     const pl = placed(r, guid), out: Use[] = [];
-    for (const { guid: b, count } of all) { split(out, guid, b, b, count, pl.get(b) ?? 0); pl.delete(b); }
-    for (const [b, n] of pl) split(out, guid, b, b, 0, n);   // 摆着、表里却没有 = 负数，抛
+    for (const { guid: b, count } of all) { split(r, out, guid, b, b, count, pl.get(b) ?? 0); pl.delete(b); }
+    for (const [b, n] of pl) split(r, out, guid, b, b, 0, n);   // 摆着、表里却没有 = 负数，抛
     return Object.freeze(out);
   }
 
@@ -81,7 +86,7 @@ export class Dependencies {
     const r = this.#r, all = r.refs.to(guid);
     if (!all.length) return EMPTY;
     const out: Use[] = [];
-    for (const { guid: a, count } of all) split(out, a, guid, a, count, placedOne(r, a, guid));
+    for (const { guid: a, count } of all) split(r, out, a, guid, a, count, placedOne(r, a, guid));
     return Object.freeze(out);
   }
 

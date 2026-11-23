@@ -1,13 +1,15 @@
 // test/dependency.test.ts —— 大刀第十二刀：引用这一组服务（lib/dependency）。施工单 ai-docs/20261121-big-knife-workorder.md「第十二刀」。
-// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：测试第 1、3、6 条；第 2 段：测试第 4、5 条）。
+// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：测试第 1、3、6 条；第 2 段：测试第 4、5 条；第 3 段：测试第 2 条随机走〔两条：重数引用关系表的要绿、原样的待办〕+ 减出负数分两种说）。
 // 只经 lib/dependency/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts 的公开面；样本全是这里手写的新的。
 // 笨办法：测试自己把每样东西的 JSON 翻一遍，数引用（恰好一个键 ref、值是字符串的对象，任何深度；最上面头三个保留的键不算）、
 //   数部件（parts 是清单、每项认得出才算，认不出整张不算），拿来和 Dependencies 的五个读法逐样对。
-import { describe, it, eq, assert } from "./runner.mjs";
+import { describe, it, eq, assert, todo } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { Dependencies, registerDependencyCommands, type Use } from "../lib/dependency/index.ts";
+import { PlaceIndex, partRules, registerPartCommands } from "../lib/expansion/index.ts";
+import { fresh } from "./asset-workpiece-kit.ts";
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
@@ -48,6 +50,15 @@ function brutePlace(d: Doc | undefined): Map<Guid, number> {
   return m;
 }
 const doc = (r: AssetReader, x: Guid) => r.doc(x) as Doc | undefined;
+/** 一次对账里的缓存（对账中间没人写；对完就扔）。 */
+let CACHE: Map<Guid, { refs: Map<Guid, number>; place: Map<Guid, number> }> | null = null;
+function info(r: AssetReader, x: Guid): { refs: Map<Guid, number>; place: Map<Guid, number> } {
+  const hit = CACHE?.get(x);
+  if (hit) return hit;
+  const v = { refs: bruteRefs(doc(r, x)), place: brutePlace(doc(r, x)) };
+  CACHE?.set(x, v);
+  return v;
+}
 function pairUses(total: number, place: number, guid: Guid): Use[] {
   const out: Use[] = [];
   if (place) out.push({ guid, kind: "place", count: place });
@@ -55,21 +66,21 @@ function pairUses(total: number, place: number, guid: Guid): Use[] {
   return out;
 }
 function bruteUses(r: AssetReader, a: Guid): Use[] {
-  const refs = bruteRefs(doc(r, a)), pl = brutePlace(doc(r, a));
+  const { refs, place: pl } = info(r, a);
   return [...refs.keys()].sort(byStr).flatMap((t) => pairUses(refs.get(t)!, pl.get(t) ?? 0, t));
 }
 function bruteUsedBy(r: AssetReader, t: Guid): Use[] {
-  return [...r.guids()].sort(byStr).flatMap((a) => { const n = bruteRefs(doc(r, a)).get(t) ?? 0; return n ? pairUses(n, brutePlace(doc(r, a)).get(t) ?? 0, a) : []; });
+  return [...r.guids()].sort(byStr).flatMap((a) => { const n = info(r, a).refs.get(t) ?? 0; return n ? pairUses(n, info(r, a).place.get(t) ?? 0, a) : []; });
 }
 function bruteClosure(r: AssetReader, a: Guid): Guid[] {
   const seen = new Set<Guid>([a]), st = [a];
-  while (st.length) for (const t of bruteRefs(doc(r, st.pop()!)).keys()) if (!seen.has(t)) { seen.add(t); st.push(t); }
+  while (st.length) for (const t of info(r, st.pop()!).refs.keys()) if (!seen.has(t)) { seen.add(t); st.push(t); }
   seen.delete(a);
   return [...seen].sort(byStr);
 }
 function bruteInventory(r: AssetReader): { guid: Guid; type: string; users: number }[] {
   const all = [...r.guids()].sort(byStr);
-  return all.map((x) => ({ guid: x, type: doc(r, x)!._type as string, users: all.filter((a) => a !== x && bruteRefs(doc(r, a)).has(x)).length }));
+  return all.map((x) => ({ guid: x, type: doc(r, x)!._type as string, users: all.filter((a) => a !== x && info(r, a).refs.has(x)).length }));
 }
 function bruteOrphans(r: AssetReader, roots: Guid[]): Guid[] {
   const seen = new Set<Guid>(), st = roots.filter((x) => r.has(x));
@@ -85,6 +96,10 @@ function orphansViaInventory(d: Dependencies, r: AssetReader, roots: Guid[]): Gu
 }
 /** 五个读法在这些 guid 上（在的、被指着的、额外给的）逐样对笨办法。 */
 function compareAll(r: AssetReader, d: Dependencies, extra: readonly Guid[], what: string): number {
+  CACHE = new Map();
+  try { return compareAll0(r, d, extra, what); } finally { CACHE = null; }
+}
+function compareAll0(r: AssetReader, d: Dependencies, extra: readonly Guid[], what: string): number {
   const gs = new Set<Guid>([...r.guids(), ...extra]);
   for (const x of r.guids()) for (const t of bruteRefs(doc(r, x)).keys()) gs.add(t);
   let n = 0;
@@ -340,6 +355,153 @@ describe("第十二刀测试第 5 条：改指之后摆和提到各自对；with
     refused(aw, RP({ [g(2)]: g(97) }), /not in this file/, "旧的在、新的不在");
     refused(aw, RP({ [g(99)]: g(97) }), /not in this file/, "旧的不在、新的也不在");
     refused(aw, RP({ [g(3)]: g(11), [g(2)]: g(97) }), /not in this file/, "一对好的、一对新的不在：好的那对也没写");
+  });
+});
+
+// ---- 测试第 2 条：随机走 ----
+function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+/** 五个读法都对笨办法（compareAll 里次数都是正数 = 没有负数），孤儿两条路一样。 */
+function checkAll(r: AssetReader, d: Dependencies, roots: Guid[], what: string): void {
+  compareAll(r, d, [g(0xf0), g(0xf1)], what);
+  const o = d.orphans(roots);
+  eq(J(o), J(bruteOrphans(r, roots)), `${what}：orphans 对笨办法`);
+  eq(J(o), J(orphansViaInventory(d, r, roots)), `${what}：orphans 对家当 + closure`);
+}
+/** 第十刀的七条部件命令 + 这三条 + 夹具里直接改 JSON 的（加提到、整张 parts 换掉、加一样东西）；
+ *  手势：开、跑、预演几帧、发一帧、落定、取消，do、撤销、重做。每一下之后都对——手势开着的中间也对（这个库不留东西，什么时候问都是那一刻的样子）。
+ *  rebuild = 每一下之后、对之前先 aw.rebuildRefs()（统筹 11-23：绕开 lib/undo/json.ts 倒回去那条路的毛病，见调用处）。 */
+function walkDeps(seed: number, steps: number, rebuild: boolean): Record<string, number> {
+  const R0 = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R0() * xs.length)];
+  const rules = seed % 2 === 0, ix = new PlaceIndex();
+  const k = fresh(rules ? { rules: partRules(ix) } : {}), A = k.aw, r = A.reader, gs = A.gestures, h = A.history, d = new Dependencies(r);
+  registerPartCommands(gs.table); registerDependencyCommands(gs.table);
+  const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
+  let pn = 0, an = 0x20;
+  const someGuid = () => (R0() < 0.85 ? pick([...r.guids(), g(1)]) : g(0xf0 + Math.floor(R0() * 2)));
+  const present = () => [...r.guids()];
+  const newGuid = () => (R0() < 0.15 ? g(0xf0 + Math.floor(R0() * 2)) : g(++an));
+  const mention = (): Json => pick<Json>([{ ref: someGuid() }, [{ ref: someGuid() }, 5], { deep: { ref: someGuid() } }, { ref: someGuid(), not: 1 }]);
+  const stored = (of: Guid): Doc => ({ guid: P(++pn), of: { ref: of }, ...(R0() < 0.4 ? { override: R0() < 0.5 ? { material: { ref: someGuid() } } : { transform: { position: [1, 0, 0] } } } : {}) });
+  // 开头：i 只摆比自己大的（大过 8 的 = 不在的），有的还提到别的
+  for (let i = 1; i <= 8; i++) {
+    const ps: Doc[] = [];
+    for (let j = 0; j < 3; j++) if (R0() < 0.6) { const t = i + 1 + Math.floor(R0() * 4); ps.push(stored(t <= 8 ? g(t) : g(0xf0))); }
+    A.load.asset(g(i), { _type: "plain", _etag: null, _timestamp: null, ...(ps.length || R0() < 0.5 ? { parts: ps } : {}), ...(R0() < 0.5 ? { mat: { ref: g(1 + Math.floor(R0() * 9)) } } : {}) } as never);
+  }
+  if (rules) { ix.rebuild(r); A.onChanges((c) => { ix.apply(r, c); }); }
+  const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
+  const call = (): U.Call => {
+    const n = pick(["part.add", "part.remove", "part.move", "part.setOf", "part.setOverride", "asset.duplicate", "part.makeUnique",
+      "asset.remove", "asset.removeOrphans", "asset.repoint", "asset.repoint", "mention", "setParts", "add", "junk"]);
+    const G = someGuid(), ps = partGuids(G), X = ps.length ? pick(ps) : P(999);
+    const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
+    switch (n) {
+      case "part.add": return { name: n, args: { owner: G, part: { guid: P(++pn), of: someGuid(), ...(R0() < 0.4 ? { override: { material: { ref: someGuid() } } } : {}) }, ...(ps.length && R0() < 0.4 ? { before: pick(ps) } : {}) } };
+      case "part.remove": return { name: n, args: { owner: G, parts: some() } };
+      case "part.move": return { name: n, args: { owner: G, part: X, to: someGuid() } };
+      case "part.setOf": return { name: n, args: { owner: G, parts: some(), of: someGuid() } };
+      case "part.setOverride": { const S = some(); return { name: n, args: { owner: G, parts: S, name: pick(["material", "transform"]), values: S.map((): Json => (R0() < 0.3 ? null : R0() < 0.6 ? { ref: someGuid() } : { position: [1, 2, 3] })) } }; }
+      case "asset.duplicate": return { name: n, args: { pairs: [[G, newGuid()]] } };
+      case "part.makeUnique": return { name: n, args: { owner: G, parts: some(), guid: newGuid() } };
+      case "asset.remove": return { name: n, args: { guids: R0() < 0.15 ? [someGuid(), g(0xf1)] : [...new Set([pick(present()), pick(present())])] } };
+      case "asset.removeOrphans": { const o = d.orphans([g(1), pick(present())]); return { name: n, args: { guids: o.length ? [...o] : [someGuid()] } }; }
+      case "asset.repoint": { const from = R0() < 0.25 ? g(0xf0 + Math.floor(R0() * 2)) : someGuid(), to = R0() < 0.1 ? g(0xf1) : pick(present()); return { name: n, args: { map: { [from]: to }, ...(R0() < 0.3 ? { within: [...new Set([pick(present()), pick(present())])] } : {}) } }; }
+      case "mention": return { name: "setProp", args: { guid: G, name: pick(["mat", "list", "tint"]), value: mention() } };
+      case "setParts": { const L: Json[] = [stored(someGuid()), stored(someGuid())]; if (R0() < 0.2) L.push(5); return { name: "setProp", args: { guid: G, name: "parts", value: L } }; }
+      case "add": return { name: "add", args: { guid: newGuid(), type: "plain", props: { parts: [stored(someGuid())], link: { ref: someGuid() } } } };
+      default: return { name: pick(["asset.remove", "asset.repoint", "asset.removeOrphans"]), args: pick<Json>([null, {}, { guids: [] }, { map: {} }, { map: { [g(1)]: g(1) } }, { guids: ["x"] }]) };
+    }
+  };
+  const tag = (c: U.Call) => (c.name === "setProp" ? `setProp:${(c.args as Doc).name === "parts" ? "parts" : "mention"}` : c.name);
+  const trail: string[] = [], note = (x: string) => { trail.push(x); if (trail.length > 8) trail.shift(); };
+  for (let i = 0; i < steps; i++) {
+    const o = gs.open;
+    const act = !o ? pick(["begin", "begin", "do", "do", "do", "undo", "redo"]) : pick(["run", "run", "run", "preview", "preview", "flush", "commit", "commit", "cancel"]);
+    count(act);
+    try {
+      switch (act) {
+        case "begin": gs.begin({ label: "命令" }); break;
+        case "do": { const c = call(); note(`do ${J(c)}`); gs.do(c); count(`成:${tag(c)}`); break; }
+        case "undo": h.undo(); break;
+        case "redo": h.redo(); break;
+        case "run": { const c = call(); note(`run ${J(c)}`); o!.run(c); count(`成:${tag(c)}`); break; }
+        case "preview": { const c = call(); note(`preview ${J(c)}`); o!.preview(c); count(`成:${tag(c)}`); break; }
+        case "flush": o!.flush(); break;
+        case "commit": o!.commit(); break;
+        case "cancel": o!.cancel(); break;
+      }
+    } catch (e) {
+      if (e instanceof U.ListenerError) throw new Error(`seed ${seed} step ${i} ${act}: a listener threw: ${String(e)}`);
+      if (e instanceof Error && e.name === "RuleRefusedError") { count("规矩拒了"); if (gs.open && R0() < 0.5) { gs.open.cancel(); count("拒后取消"); } }
+      else count("抛了");
+    }
+    if (!["run", "preview", "do"].includes(act)) note(act);
+    if (gs.open) count("中间对过");
+    if (rebuild) A.rebuildRefs();
+    try { checkAll(r, d, [g(1), g(1 + (i % 9))], `seed ${seed} step ${i} after ${act}${gs.open ? "（手势开着）" : ""}`); }
+    catch (e) { throw new Error(`${String((e as Error).message)}\n最近几下：\n${trail.join("\n")}`); }
+  }
+  if (gs.open) gs.open.cancel();
+  if (rebuild) A.rebuildRefs();
+  checkAll(r, d, [g(1)], `seed ${seed} end`);
+  return kinds;
+}
+
+/** 待办：测试体照样过类型检查、不跑；等的东西修好了把 waiting 换成 it。 */
+const waiting = (name: string, body: () => void): void => { void body; todo(name); };
+const COVER = ["preview", "flush", "commit", "cancel", "undo", "redo", "中间对过", "抛了", "规矩拒了",
+  "成:part.add", "成:part.remove", "成:part.move", "成:part.setOf", "成:part.setOverride", "成:asset.duplicate", "成:part.makeUnique",
+  "成:asset.remove", "成:asset.removeOrphans", "成:asset.repoint", "成:setProp:mention", "成:setProp:parts", "成:add"];
+function walkSeeds(rebuild: boolean): void {
+  const total: Record<string, number> = {};
+  for (let s = 1; s <= 6; s++) for (const [kk, v] of Object.entries(walkDeps(s * 7919, 250, rebuild))) total[kk] = (total[kk] ?? 0) + v;
+  for (const kk of COVER) assert((total[kk] ?? 0) > 0, `随机走没走到 ${kk}：${J(total)}`);
+}
+
+describe("第十二刀测试第 2 条：随机走（第十刀的命令 + 这三条 + 撤销重做取消预演），每一下之后、手势开着的中间都对笨办法", () => {
+  // 统筹 11-23 定成两条。这一条测的是这个库自己的逻辑：每一下之后先 rebuildRefs() 把引用关系表从头数一遍，
+  //   绕开了底层引用表的那个毛病（同一步里新建、改了引用、再删掉，倒回去之后表里留下不在的东西和负数；
+  //   毛病在 lib/undo/json.ts 倒回去那条路，最短的重现在 test/asset-workpiece.test.ts 末尾的待办里）。
+  it("6 个种子各 250 步，每一下之后先把引用关系表重数一遍（绕开底层那个毛病）：五个读法、孤儿两条路一直一样，没有负数；每样都走到过", () => {
+    walkSeeds(true);
+  });
+  // 原样的随机走（不重数）：现在第 3 个种子第 166 步红（落定之后 usedBy 列着已经不在的东西）；修好之后换成 it。
+  waiting("原样的随机走（不重数引用关系表）——等 lib/undo/json.ts 倒回去那条路修好（倒回时在已经离开树的字典上发写的通知）", () => {
+    walkSeeds(false);
+  });
+});
+
+// ---- 第 3 段：减出负数时分是谁的账（统筹 11-23；照样抛，只改说法） ----
+/** 一个照给的 JSON 和给的引用关系表答话的假 reader（只答 Dependencies 用到的 has、doc、guids、refs）：
+ *  用来造「引用关系表和 JSON 对不上」的样子（真的 reader 上，只有底层的毛病才造得出来）。gone = has 说不在、JSON 还留着的。 */
+function fakeReader(docs: Record<string, Doc>, from: Record<string, [Guid, number][]>, to: Record<string, [Guid, number][]>, gone: Guid[] = []): AssetReader {
+  const list = (m: Record<string, [Guid, number][]>, x: Guid) => Object.freeze((m[x] ?? []).map(([guid, count]) => Object.freeze({ guid, count })));
+  const here = (x: Guid) => Object.prototype.hasOwnProperty.call(docs, x) && !gone.includes(x);
+  return { has: here, doc: (x: Guid) => (here(x) || gone.includes(x) ? docs[x] : undefined), guids: () => Object.keys(docs).filter(here), refs: { from: (x: Guid) => list(from, x), to: (x: Guid) => list(to, x) } } as unknown as AssetReader;
+}
+function throwsMsg(f: () => unknown, re: RegExp, what: string): void {
+  let msg = "";
+  try { f(); } catch (e) { msg = String((e as Error).message); }
+  assert(re.test(msg), `${what}：该抛 ${re}，实得 ${JSON.stringify(msg)}`);
+}
+describe("第十二刀第 3 段：减出负数时分是谁的账（统筹 11-23），照样抛", () => {
+  const A = g(0x41), B = g(0x42);
+  const placesB = (n: number) => H("def", { parts: Array.from({ length: n }, (_, i): Json => ({ guid: P(0x40 + i), of: { ref: B } })) }) as Doc;
+  const TABLE = /reference table says .* out of step with the JSON \(call rebuildRefs\(\) first\)/, MINE = /a bug in lib\/dependency/;
+  it("引用关系表给的总次数本身是负的 → 「引用关系表的账不对（先 rebuildRefs()）」", () => {
+    const d = new Dependencies(fakeReader({ [A]: H("def") as Doc, [B]: H("def") as Doc }, { [A]: [[B, -1]] }, { [B]: [[A, -1]] }));
+    throwsMsg(() => d.usedBy(B), TABLE, "usedBy");
+    throwsMsg(() => d.uses(A), TABLE, "uses");
+  });
+  it("列着的那样东西不在（JSON 还摆着它的部件）→ 「引用关系表的账不对」，写明它不在", () => {
+    const d = new Dependencies(fakeReader({ [A]: placesB(2), [B]: H("def") as Doc }, { [A]: [[B, 1]] }, { [B]: [[A, 1]] }, [A]));
+    throwsMsg(() => d.usedBy(B), /is not in this file: it is out of step with the JSON \(call rebuildRefs\(\) first\)/, "usedBy");
+  });
+  it("只有摆的比总次数多 → 「这个库自己的错」", () => {
+    const d = new Dependencies(fakeReader({ [A]: placesB(2), [B]: H("def") as Doc }, { [A]: [[B, 1]] }, { [B]: [[A, 1]] }));
+    throwsMsg(() => d.usedBy(B), MINE, "usedBy");
+    throwsMsg(() => d.uses(A), MINE, "uses");
+    throwsMsg(() => new Dependencies(fakeReader({ [A]: placesB(1), [B]: H("def") as Doc }, {}, {})).uses(A), MINE, "表里什么都没有、它却摆着");
   });
 });
 
