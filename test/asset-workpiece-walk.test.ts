@@ -77,7 +77,12 @@ function walk(seed: number, steps: number): { checks: number; kinds: Record<stri
       case "add": return { name: k, args: { guid: gid(++fresh), type: pick(["geo", "pic", "plain"]), props: { tint: tint(), r: val() } } };
       case "remove": return { name: k, args: { guid: someGuid() } };
       case "setProp": return r() < 0.15 ? { name: k, args: { guid: someGuid(), name: pick(["tint", "r", "name"]), del: true } } : { name: k, args: { guid: someGuid(), name: pick(["tint", "r", "name"]), value: pick(["tint", "x"]) === "tint" ? tint() : val() } };
-      case "setIn": { const [at, name] = pick<[string[], string]>([[["mat"], "ref"], [["r"], "deep"], [["list"], "x"], [["r", "deep"], "ref"]]); return { name: k, args: { guid: someGuid(), at, name, ...(r() < 0.15 ? { del: true } : { value: val() }) } }; }
+      case "setIn": {
+        // 第七刀第 11 条：会碰引用的写法——往引用里加一个键、删到只剩 ref、只改 ref 的值、整个换掉
+        const [at, name] = pick<[string[], string]>([[["mat"], "ref"], [["r"], "deep"], [["list"], "x"], [["r", "deep"], "ref"], [["r"], "ref"], [["r"], "extra"], [["mat"], "extra"], [["r", "deep"], "extra"]]);
+        const value = name === "ref" && r() < 0.6 ? someGuid() : name === "extra" ? tint() : val();
+        return { name: k, args: { guid: someGuid(), at, name, ...(r() < (name === "extra" ? 0.45 : 0.15) ? { del: true } : { value }) } };
+      }
       case "addGeo": { const kind = pick(["pt", "ed"]); return { name: k, args: { guid: someGuid(), kind, rows: 1 + Math.floor(r() * 3), cols: kind === "pt" ? [{ name: "p", type: "f64", width: 2 }, { name: "sel", type: "f64", view: true }] : [{ name: "i", type: "i32" }] } }; }
       case "removeGeo": return { name: k, args: { guid: someGuid(), kind: pick(["pt", "ed"]) } };
       case "addRows": { const kind = pick(["pt", "ed"]); return { name: k, args: { guid: someGuid(), kind, n: 1 + Math.floor(r() * 2), column: kind === "pt" ? "p" : "i", value: tint() } }; }

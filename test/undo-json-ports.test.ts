@@ -9,7 +9,7 @@ type J = U.Json;
 /** 照样子比（runner 的 eq 是 ===）。 */
 const eq = (a: unknown, b: unknown, msg?: string) => eqStrict(JSON.stringify(a), JSON.stringify(b), msg);
 const throws = (f: () => unknown, re?: RegExp): void => { let e: unknown = null; try { f(); } catch (y) { e = y; } assert(e instanceof Error, "应该抛"); if (re) assert(re.test(String(e)), String(e)); };
-function fresh(init: Record<string, J>, opts: { view?: boolean; onPut?: (k: string, b: J | undefined, a: J | undefined) => void } = {}) {
+function fresh(init: Record<string, J>, opts: { view?: boolean; onWrite?: (k: string, w: U.JsonWrites) => void } = {}) {
   const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j", opts);
   for (const [k, v] of Object.entries(init)) j.load(k, v);
   return { wp, j, s: wp.begin() };
@@ -171,10 +171,10 @@ describe("第五刀之二：带身份的清单和 find", () => {
   });
 });
 
-describe("第五刀之二：回到记号、撤销重做、onPut、门", () => {
-  it("回到记号、取消、撤销、重做之后的值逐样对；onPut 每个名字每条指令至多一次", () => {
+describe("第五刀之二：回到记号、撤销重做、onWrite、门", () => {
+  it("回到记号、取消、撤销、重做之后的值逐样对；onWrite 每个名字每条指令至多一次", () => {
     const calls: string[] = [];
-    const x = fresh({ k: parts(), d: { a: 1 } }, { onPut: (k) => calls.push(k) });
+    const x = fresh({ k: parts(), d: { a: 1 } }, { onWrite: (k) => calls.push(k) });
     calls.length = 0;
     const v0 = x.j.get("k"), d0 = x.j.get("d");
     x.j.put(x.s.pass, ["k", "parts"], ["a", "b", "a"], [[1], [2], [3]], { by: "id", sub: ["at"] });
@@ -189,7 +189,7 @@ describe("第五刀之二：回到记号、撤销重做、onPut、门", () => {
     const s2 = x.wp.begin(); calls.length = 0;
     const same = x.j.get("k");
     x.j.put(s2.pass, [], ["k"], [same as J]);
-    eq(calls, [], "同一个对象换同一个对象不叫");
+    eq(calls, ["k"], "放同一份进去 = 抄进去换了对象，是真的写（第七刀）");
     x.j.insert(s2.pass, ["k", "parts"], [{ id: "n" }], { by: "id" });
     s2.cancel(); assert(x.j.get("k") === same, "取消回到同一个对象");
   });

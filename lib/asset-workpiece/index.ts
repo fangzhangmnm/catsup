@@ -286,15 +286,19 @@ class Writer extends Reader implements AssetWriter {
       for (const g of targets) this.#need(g, "repoint within");
     }
     targets.sort();
-    const ids: Guid[] = [], docs: Json[] = [];
+    // 第七刀：只换变了的那几个 property（一样东西一条指令），活随被改指的那几样涨；什么都不用改指 = 不写（和以前一样不过门）
+    let changed = 0;
     for (const g of targets) {
       const d = this.#in.assets.get(g) as Record<string, unknown> | undefined;
       if (!d) continue;
       const n = rewriteDoc(d, map);
-      if (n !== d) { ids.push(g); docs.push(n as Json); }
+      if (n === d) continue;
+      const ks: string[] = [], vs: Json[] = [];
+      for (const k of Object.keys(n)) if (n[k] !== d[k]) { ks.push(k); vs.push(n[k] as Json); }
+      this.#in.assets.put(pass, [g], ks, vs);
+      changed++;
     }
-    if (ids.length) this.#in.assets.put(pass, [], ids, docs);   // 什么都不用改指 = 不写（和以前一样不过门）
-    return ids.length;
+    return changed;
   }
 }
 
@@ -330,7 +334,7 @@ export class AssetWorkpiece {
     const refs = new RefGraph();
     const inner: Inner = {
       wp, types, refs, kinds: new Set(),
-      assets: new JsonStore(wp, STORES.assets, { onPut: (k, b, a) => refs.put(k, b, a) }),
+      assets: new JsonStore(wp, STORES.assets, { onWrite: (k, w) => refs.write(k, w) }),
       geometry: new Arrays(wp, STORES.geometry, opts.devChecks === true ? { devChecks: true } : {}),
       blobs: new Blobs(wp, STORES.blobs),
       view: new JsonStore(wp, STORES.view, { view: true }),

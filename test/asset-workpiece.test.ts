@@ -83,7 +83,7 @@ describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么�
 });
 
 describe("第四刀定点 5：copy、repoint", () => {
-  it("copy：类型、property（共用同一个冻住的值）、表（行号照原样、死行还是死行、看法的列不抄）；blob、view 不抄；_etag / _timestamp 是 null", () => {
+  it("copy：类型、property（抄一份，互不影响）、表（行号照原样、死行还是死行、看法的列不抄）；blob、view 不抄；_etag / _timestamp 是 null", () => {
     const k = seeded(), w = W(k);
     let x = direct(k); w.table(gid(1), "pt")!.removeRows(x.pass, [1]); x.commit();
     x = direct(k);
@@ -91,7 +91,10 @@ describe("第四刀定点 5：copy、repoint", () => {
     const a = w.doc(gid(1))!, b = w.doc(gid(9))!;
     eq(b._type, "geo"); eq(b._etag, null); eq(b._timestamp, null);
     eq(JSON.stringify(Object.keys(b)), JSON.stringify(["_type", "_etag", "_timestamp", "name", "mat", "list"]), "键的先后");
-    assert(b.mat === a.mat && b.list === a.list, "property 的值是同一个冻住的对象");
+    assert(b.mat !== a.mat && b.list !== a.list && JSON.stringify(b.mat) === JSON.stringify(a.mat) && JSON.stringify(b.list) === JSON.stringify(a.list), "property 抄了一份（第七刀：一份值是一棵树）");
+    w.put(x.pass, gid(9), ["mat"], ["ref"], [gid(7)]); w.put(x.pass, gid(1), [], ["list"], [[1]]);
+    eq(JSON.stringify(w.doc(gid(1))!.mat), JSON.stringify({ ref: gid(3) }), "改抄出来的那份，原来的不变（第七刀第 12 条）");
+    eq(JSON.stringify(w.doc(gid(9))!.list), JSON.stringify([{ ref: gid(2) }, 5, { deep: { ref: gid(3) } }]), "改原来的，抄出来的不变");
     eq(JSON.stringify(w.kinds(gid(9))), JSON.stringify(["ed", "pt"]));
     const ta = w.table(gid(1), "pt")!, tb = w.table(gid(9), "pt")!;
     eq(tb.end, ta.end); eq(tb.alive(1), false, "死行还是死行"); eq([0, 2, 3].every((r) => tb.alive(r)), true);
@@ -110,13 +113,14 @@ describe("第四刀定点 5：copy、repoint", () => {
     w.add(x.pass, gid(5), "plain", { other: { ref: gid(3) }, keep: { a: [1, 2] } });
     x.commit();
     const d1 = w.doc(gid(1))!, d2 = w.doc(gid(2))!, d5 = w.doc(gid(5))!;
+    const keep5 = d5.keep, list0 = JSON.stringify((d1.list as U.Json[])[0]), etag1 = d1._etag;
     x = direct(k);
     eq(w.repoint(x.pass, new Map([[gid(3), gid(6)]])), 2, "1 和 5 指着 3");
     const n1 = w.doc(gid(1))!, n5 = w.doc(gid(5))!;
     eq(JSON.stringify(n1.mat), JSON.stringify({ ref: gid(6) })); eq(JSON.stringify((n1.list as U.Json[])[2]), JSON.stringify({ deep: { ref: gid(6) } }));
-    assert((n1.list as U.Json[])[0] === (d1.list as U.Json[])[0], "list 里没变的那一块还是原来的对象");
-    assert(n5.keep === d5.keep, "没变的 property 还是原来的对象"); assert(w.doc(gid(2)) === d2, "没指着的东西整份没动");
-    eq(n1._etag, d1._etag, "保留的键不动");
+    eq(JSON.stringify((n1.list as U.Json[])[0]), list0, "list 里没变的那一块值不变（第七刀：只换变了的 property，换的那一份是抄进去的）");
+    assert(n5.keep === keep5, "没变的 property 还是原来的对象"); assert(w.doc(gid(2)) === d2, "没指着的东西整份没动");
+    eq(n1._etag, etag1, "保留的键不动");
     x.cancel();
     x = direct(k);
     eq(w.repoint(x.pass, new Map([[gid(3), gid(6)]]), [gid(5), gid(2)]), 1, "within：只改 5（2 没指着，不算）");
@@ -282,6 +286,24 @@ describe("第四刀定点 3：规矩", () => {
   });
 });
 
+describe("第七刀第 11 条：引用关系表接当场的订阅", () => {
+  it("往一个引用里加一个键、删到只剩 ref、只改 ref 的值、整个换掉、引用在没有身份的清单里（整份换那张清单）；撤销重做", () => {
+    const k = seeded(), r = k.aw.reader, w = W(k), all = Array.from({ length: 20 }, (_, i) => gid(i));
+    const same = (what: string) => { const a = recount(r), b = refsLook(r, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
+    const n = (t: number) => r.refs.to(gid(t)).reduce((x, c) => x + c.count, 0);
+    same("打开"); eq(n(3), 2, "1 指着 3 两次");
+    let x = direct(k); w.put(x.pass, gid(1), ["mat"], ["extra"], [1]); same("往引用里加一个键"); eq(n(3), 1, "mat 不再是引用");
+    w.delete(x.pass, gid(1), ["mat"], ["extra"]); same("删到只剩 ref"); eq(n(3), 2, "又是引用");
+    w.put(x.pass, gid(1), ["mat"], ["ref"], [gid(5)]); same("只改 ref 的值"); eq(n(3), 1); eq(n(5), 1);
+    w.put(x.pass, gid(1), [], ["mat"], [{ ref: gid(6) }]); same("整个换掉"); eq(n(5), 0); eq(n(6), 1);
+    w.put(x.pass, gid(1), ["mat"], ["ref"], [7]); same("ref 的值不是字符串"); eq(n(6), 0);
+    w.put(x.pass, gid(1), [], ["list"], [[{ ref: gid(8) }, { ref: gid(8) }, { deep: { ref: gid(2) } }]]); same("没有身份的清单整份换"); eq(n(8), 2); eq(n(2), 1);
+    x.commit(); same("落定");
+    k.aw.history.undo(); same("撤销"); eq(n(3), 2);
+    k.aw.history.redo(); same("重做"); eq(n(8), 2);
+  });
+});
+
 describe("第四刀定点 4：依赖图任何时候都等于从头数的", () => {
   it("加、改、只换一小块、删、copy、repoint、回到记号、取消、撤销、重做之后；指着没有的东西也在", () => {
     const k = seeded(), r = k.aw.reader, g = k.aw.gestures, all = Array.from({ length: 20 }, (_, i) => gid(i));
@@ -384,12 +406,11 @@ describe("第四刀：每条例子命令过体检（look 算上戳）", () => {
 // ---- 大刀第五刀第 2 节：几何的说明、busy（定点 9、13 里不靠文件库的那部分）----
 describe("第五刀：几何的说明（第五个组件）和 busy", () => {
   const notesOf = (r: AssetReader, n: number) => JSON.stringify(r.geometryNotes(gid(n)) ?? null);
-  it("setGeometryNote：加、改、拿掉；拿掉最后一条 = 没有这个键；键的先后照写进去的；冻住的；变了 = 换戳", () => {
+  it("setGeometryNote：加、改、拿掉；拿掉最后一条 = 没有这个键；键的先后照写进去的；变了 = 换戳", () => {
     const k = seeded(), r = k.aw.reader, w = k.aw.writer;
     eq(notesOf(r, 1), "null", "开头没有");
     let x = direct(k); w.setGeometryNote(x.pass, gid(1), "pt.p", '{"unit":"m"}'); w.setGeometryNote(x.pass, gid(1), "a", "1"); eq(x.commit(), "committed");
     eq(notesOf(r, 1), '{"pt.p":"{\\"unit\\":\\"m\\"}","a":"1"}'); eq(stampOf(r, 1), "e1/t1", "说明变了算内容变了");
-    eq(Object.isFrozen(r.geometryNotes(gid(1))), true, "冻住的");
     x = direct(k); w.setGeometryNote(x.pass, gid(1), "pt.p", "x"); x.commit(); eq(notesOf(r, 1), '{"pt.p":"x","a":"1"}', "改 = 原地");
     x = direct(k); w.setGeometryNote(x.pass, gid(1), "pt.p", undefined); w.setGeometryNote(x.pass, gid(1), "zz", undefined); x.commit(); eq(notesOf(r, 1), '{"a":"1"}');
     x = direct(k); w.setGeometryNote(x.pass, gid(1), "a", undefined); x.commit(); eq(notesOf(r, 1), "null", "拿掉最后一条");

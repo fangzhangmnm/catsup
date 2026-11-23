@@ -122,7 +122,7 @@ describe("lib/undo 第三刀：落定之前的门（定点 1）", () => {
     refuse = false;
     const c = s.commit();
     eq(c.why, "commit"); eq(wp.history.entries().length, 2); eq(j.get("a"), 2); eq(seen.length, 2);
-    eq(JSON.stringify((seen[1].reports.get("j") as U.JsonChanges).changed.map((x) => [x.key, x.before, x.after])), `[["a",1,2]]`, "交的是这一步开头到现在");
+    eq(JSON.stringify((seen[1].reports.get("j") as U.JsonChanges).changed.map((x) => x.key)), `["a"]`, "交的是这一步开头到现在（b 写了又回到记号拿掉 = 没变）");
   });
   it("这一步什么都没变（写了又写回原值）= 不叫它；只有看法变了 = 叫它、content 是 false", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v", { view: true });
@@ -148,12 +148,14 @@ describe("lib/undo 第三刀：落定之前的门（定点 1）", () => {
   });
 });
 
-describe("lib/undo JSON：值是冻住的", () => {
-  it("交进来就深冻住；load 和 set 都是；不是 JSON 的抛", () => {
+describe("lib/undo JSON：交进来的是抄进去的（第七刀：不冻、原地改）", () => {
+  it("交进来之后再改它，里面不变；load 和 put 都是；不是 JSON 的抛", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     const v = { x: [1, { y: 2 }] };
     j.load("a", v);
-    assert(Object.isFrozen(v) && Object.isFrozen(v.x) && Object.isFrozen(v.x[1]), "深冻住");
+    v.x.push(3); (v.x[1] as { y: number }).y = 9;
+    eq(JSON.stringify(j.get("a")), '{"x":[1,{"y":2}]}', "load 之后改交进去的那份，里面不变");
+    assert(!Object.isFrozen(v) && !Object.isFrozen(j.get("a")), "谁都不冻");
     throws(() => j.load("a", 1), /already there/);
     const s = wp.begin();
     throws(() => j.put(s.pass, [], ["b"], [{ z: Number.NaN }]), /not a finite number/);
@@ -181,7 +183,7 @@ describe("lib/undo 第一刀的账", () => {
     const k = s.mark();
     for (let i = 0; i < 10000; i++) j.put(s.pass, [], ["a"], [-i]);
     // 写明的例外（统筹 11-22，第二刀开头那件）：「账只随碰过的名字涨」不量时间就只能数日志的行数，所以这里绕过公开面读 _log。
-    eq((j as unknown as { _log: unknown[] })._log.length, 2, "两段各记一行");
+    eq((j as unknown as { _segs: { log: unknown[] }[] })._segs.reduce((n, b) => n + b.log.length, 0), 2, "两段各记一行（第七刀：每段一本日志）");
     s.rewindTo(k); eq(j.get("a"), 10000);
     s.rewindTo(0); eq(j.get("a"), 0);
     j.put(s.pass, [], ["a"], [5]); s.commit();

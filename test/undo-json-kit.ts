@@ -6,7 +6,11 @@ import type { Subject } from "./undo-contract.ts";
 
 type J = U.Json;
 type M = Record<string, J>;
-export interface JsonH { readonly s: U.JsonStore; shadow: Map<string, J>; readonly view: boolean }
+export interface JsonH {
+  readonly s: U.JsonStore; shadow: Map<string, J>; readonly view: boolean;
+  /** 第七刀第 7 节第 8 条：只靠订阅维护的影子——每次发布只照 changed / touched 去 has / find 读回来更新；bad = 哪一次对不上。 */
+  readonly mirror: Map<string, J>; bad: string | null; pubs: number;
+}
 const KEYS = ["a", "b", "c", "d", "e"];
 const NONE = "<none>";
 const enc = (v: J | undefined) => (v === undefined ? NONE : v);
@@ -26,6 +30,33 @@ export function randJson(rnd: () => number, depth = 2): J {
 const clone = (v: J): J => JSON.parse(JSON.stringify(v)) as J;
 const photo = (m: { keys(): IterableIterator<string>; get(k: string): J | undefined }) => JSON.stringify([...m.keys()].sort().map((k) => [k, m.get(k)]));
 
+/** 订阅的人照一次发布更新影子：只用 changed / touched 和 has / find（第七刀第 8 条）。
+ *  每一处写过的地方：容器那一条（children 不是 null）= 照 at 把那个容器整个读回来；写在一处（children 是 null）= 把那一处的上一层读回来
+ *  （键的先后也跟着）。路短的先做；真的里面已经没有的 = 影子里也拿掉。 */
+function follow(h: JsonH, r: U.JsonChanges): void {
+  for (const c of r.changed) {
+    if (!h.s.has(c.key)) { h.mirror.delete(c.key); continue; }
+    const paths = c.touched.map((t) => (t.children ? t.at : t.at.slice(0, -1))).sort((a, b) => a.length - b.length);
+    for (const at of paths) {
+      if (!at.length || !h.mirror.has(c.key)) { h.mirror.set(c.key, clone(h.s.get(c.key)!)); continue; }
+      let node: J | undefined = h.mirror.get(c.key);
+      for (let i = 0; i < at.length - 1 && node !== undefined; i++) node = stepM(node, at[i] as Step);
+      if (node === undefined) continue;   // 上面那一层没了：更短的那一条盖住
+      const real = h.s.find([c.key, ...at]), s = at[at.length - 1];
+      if (typeof s === "string") {
+        if (!isD(node)) continue;
+        if (real === undefined) delete (node as Record<string, J>)[s];
+        else if (own(node, s)) (node as Record<string, J>)[s] = clone(real);
+        else put1(node, s, clone(real));
+      } else {
+        const p = idx(node, s.by)?.get(s.is);
+        if (p === undefined) continue;
+        if (real === undefined) (node as J[]).splice(p, 1); else (node as J[])[p] = clone(real);
+      }
+    }
+  }
+}
+
 export function jsonSubject(name: string, opts: { setIn?: boolean; view?: boolean; ports?: boolean } = {}): Subject<JsonH> {
   const view = opts.view === true;
   return {
@@ -34,7 +65,13 @@ export function jsonSubject(name: string, opts: { setIn?: boolean; view?: boolea
       const s = new U.JsonStore(wp, name, view ? { view } : {});
       const shadow = new Map<string, J>();
       for (const k of KEYS) if (rnd() < 0.5) { const v = opts.ports ? randDoc(rnd) : randJson(rnd); s.load(k, v); shadow.set(k, clone(v)); }
-      return { s, shadow, view };
+      const h: JsonH = { s, shadow, view, mirror: new Map([...shadow].map(([k, v]) => [k, clone(v)])), bad: null, pubs: 0 };
+      wp.onChanges((c) => {
+        const r = c.reports.get(name) as U.JsonChanges | undefined;
+        if (r) { follow(h, r); h.pubs++; }
+        if (h.bad === null && photo(h.mirror) !== photo(h.s)) h.bad = `after publish (${c.why}): mirror ${photo(h.mirror)} vs real ${photo(h.s)}${r ? ` changed ${JSON.stringify(r.changed)}` : " (no report)"}`;
+      });
+      return h;
     },
     write: (h, pass, rnd) => {
       const key = pick(KEYS, rnd);
@@ -53,18 +90,19 @@ export function jsonSubject(name: string, opts: { setIn?: boolean; view?: boolea
       if (v === undefined) h.shadow.delete(key); else h.shadow.set(key, clone(v));
       return "ok";
     },
-    snap: (h) => photo(h.s),
+    snap: (h) => { if (h.bad) throw new Error(`json ${name} subscriber mirror: ${h.bad}`); return photo(h.s); },
     shadow: (h) => photo(h.shadow),
     restore: (h, s) => { h.shadow = new Map(JSON.parse(s) as [string, J][]); },
     diff: (a, b) => {
       const A = new Map(JSON.parse(a) as [string, J][]), B = new Map(JSON.parse(b) as [string, J][]);
       const keys = [...new Set([...A.keys(), ...B.keys()])].sort();
-      const list = keys.filter((k) => JSON.stringify(enc(A.get(k))) !== JSON.stringify(enc(B.get(k)))).map((k) => [k, enc(A.get(k)), enc(B.get(k))]);
+      // 第七刀：报的里面只有变了的名字（和写过哪几处），不再有前后的整份
+      const list = keys.filter((k) => JSON.stringify(enc(A.get(k))) !== JSON.stringify(enc(B.get(k))));
       return list.length ? { content: !view, key: JSON.stringify(list) } : null;
     },
     norm: (r) => {
       const x = r as U.JsonChanges;
-      return { content: x.content, key: JSON.stringify(x.changed.map((c) => [c.key, enc(c.before), enc(c.after)])) };
+      return { content: x.content, key: JSON.stringify(x.changed.map((c) => c.key)) };
     },
   };
 }
@@ -108,6 +146,8 @@ function setInOne(h: JsonH, pass: U.WritePass, key: string, rnd: () => number): 
 // 模型 = 普通的 JS 对象照定义原地改（先整份深拷一份，不合法 = 抛）；和库各做一遍，抛不抛要一样，不抛的话样子要一样。
 type Step = string | { by: string; is: string | number };
 const IDS: (string | number)[] = ["a", "b", "c", 1, 2];
+/** 清单的每一项还有第二个身份字段 k（和 id 一一对应）：指令轮着对 id、对 k（第七刀：一张清单两个身份字段的对照要跟着作废）。 */
+const kOf = (id: string | number): string | number => (typeof id === "number" ? id + 100 : `k${id}`);
 const isD = (v: unknown): v is M => v !== null && typeof v === "object" && !Array.isArray(v);
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const put1 = (o: M, k: string, v: J) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
@@ -115,7 +155,7 @@ const put1 = (o: M, k: string, v: J) => Object.defineProperty(o, k, { value: v, 
 /** 一份带清单的值：名字、parts（对着 id 的带身份的清单，偶尔是坏的）、d（字典）。 */
 export function randDoc(rnd: () => number): J {
   const ids = IDS.filter(() => rnd() < 0.6);
-  const parts: J[] = ids.map((id) => ({ id, at: [Math.floor(rnd() * 5)], look: { c: Math.floor(rnd() * 3) } }));
+  const parts: J[] = ids.map((id) => ({ id, k: kOf(id), at: [Math.floor(rnd() * 5)], look: { c: Math.floor(rnd() * 3) } }));
   if (rnd() < 0.08 && parts.length) parts.push(rnd() < 0.5 ? { x: 1 } : { id: (parts[0] as M).id });   // 坏的清单
   const d: M = {};
   for (const k of ["x", "y"]) if (rnd() < 0.6) d[k] = randJson(rnd, 1);
@@ -234,14 +274,15 @@ function randOp(h: JsonH, rnd: () => number): POp {
   const at = pick<Step[]>([[k, "parts"], [k, "parts"], [k, "parts"], [k], [k, "d"], [k, "parts", { by: "id", is: first }, "look"]], rnd);
   const list = at.length === 2 && at[1] === "parts";
   const kind = list ? pick<POp["kind"]>(["put", "put", "insert", "delete"], rnd) : rnd() < 0.7 ? "put" : "delete";
+  const by = pick(["id", "id", "k"], rnd), other = by === "id" ? "k" : "id", as = (id: string | number) => (by === "k" ? kOf(id) : id);
   if (kind === "insert") {
-    const items = some().map((id): J => (rnd() < 0.1 ? { x: id } : { id, at: [0] }));
-    return { kind, at, ids: [], values: items, by: "id", before: rnd() < 0.5 ? first : undefined, sub: [] };
+    const items = some().map((id): J => (rnd() < 0.1 ? { x: id } : { id, k: kOf(id), at: [0] }));
+    return { kind, at, ids: [], values: items, by, before: rnd() < 0.5 ? as(first) : undefined, sub: [] };
   }
   if (list) {
-    const ids = some(), sub = pick<Step[]>([[], ["at"], ["look", "c"], ["look"], ["id"]], rnd);
-    const values = ids.map((id): J => (sub.length ? (sub[0] === "id" ? (rnd() < 0.5 ? id : "zz") : Math.floor(rnd() * 9)) : rnd() < 0.85 ? { id, at: [9] } : { id: "zz" }));
-    return { kind, at, ids, values, by: "id", sub };
+    const orig = some(), ids = orig.map(as), sub = pick<Step[]>([[], ["at"], ["look", "c"], ["look"], [by], [other]], rnd);
+    const values = orig.map((id, i): J => (sub.length ? (sub[0] === by ? (rnd() < 0.5 ? ids[i] : "zz") : sub[0] === other ? (rnd() < 0.5 ? (by === "k" ? id : kOf(id)) : "zz") : Math.floor(rnd() * 9)) : rnd() < 0.7 ? { id, k: kOf(id), at: [9] } : rnd() < 0.5 ? { [by]: ids[i], [other]: "zz", at: [9] } : rnd() < 0.5 ? { [by]: ids[i], at: [9] } : { [by]: "zz" }));
+    return { kind, at, ids, values, by, sub };
   }
   const ids = Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => pick(["name", "d", "parts", "x", "y", "c", "q", "id"], rnd));
   return { kind, at, ids, values: ids.map(() => randJson(rnd, 1)), sub: rnd() < 0.2 ? ["c"] : [] };
