@@ -12,6 +12,7 @@ import type { Json } from "../undo/index.ts";
 import { TRANSFORM, composeChild, placementOf, placementValue } from "./placement.ts";
 import { isObj, partsIn, type PartItem } from "./parts-read.ts";
 export type { PartItem } from "./parts-read.ts";
+export { PlaceIndex } from "./place-index.ts";
 
 /** 一样东西的部件，照先后。这样东西不在 = 空的。读出来的是活的：不许留、不许改。 */
 export function partsOf(r: AssetReader, guid: Guid): readonly PartItem[] | "unreadable" { return partsIn(r.doc(guid)); }

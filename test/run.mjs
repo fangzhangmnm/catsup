@@ -317,6 +317,7 @@ import "./workpiece.test.ts";    // 刀一之二（工件收干净，连同 embe
 import "./workpiece-knife2.test.ts";   // 第二刀（上报和听、部件、依赖图）：施工单 ai-docs/20261120-knife2-workorder.md 第八节（2026-11-20 Opus）
 import "./expansion.test.ts";   // 第四刀第三段（走法 lib/expansion）：施工单 ai-docs/20261120-knife4-run-through-workorder.md 第七节第 3、5–11、15 条（2026-11-20 Opus）
 import "./expansion-previous.test.ts";   // 大刀第十刀：上一代的走法原样留给显示，老的 expansion.test.ts 改名过来测它（2026-11-23 Opus）
+import "./place-index.test.ts";   // 大刀第十刀：谁摆着谁（PlaceIndex）、部件的规矩和命令（2026-11-23 Opus）
 import "./workpiece-knife5.test.ts";   // 第五刀（数据收口）：施工单 ai-docs/20261121-knife5-data-closeout-workorder.md 第六节（2026-11-21 Opus）
 import "./workpiece-knife6b.test.ts";   // 弥补刀（第六刀之二）：施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第六节（2026-11-21 Opus）
 import "./workpiece-knife6b-source.test.ts";   // 弥补刀第四段：交数据那一头收窄（第六节第 20–24 条；2026-11-21 Opus）
