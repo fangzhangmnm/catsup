@@ -623,6 +623,12 @@ export class AssetWorkpiece {
   }
   /** 有一步开着。 */
   get busy(): boolean { return this.#wp.open !== null; }
+  /** 一步开着：这一步开头到现在变了什么（就是落定前交给规矩的那一种清单，why = "step"）。没有一步开着 = null。只读，不清账。
+   *  （大刀第十三刀第 0 节：唯一加的口；不是新的钩子，是把落定前交给规矩的那份清单多给一个读的口。） */
+  pending(): AssetChanges | null {
+    const o = this.#wp.open;
+    return o ? translate(this.#in, o.changed()) : null;
+  }
   /** 从头查全部规矩（打开文件之后用）。 */
   problems(): readonly RuleProblem[] { return this.#check(null); }
   #check(ch: AssetChanges | null): readonly RuleProblem[] {
