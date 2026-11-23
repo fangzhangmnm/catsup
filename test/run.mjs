@@ -316,12 +316,11 @@ import "./binary-layout-zip64.test.ts";   // 数据层 lib/binary-layout 的 zip
 import "./workpiece.test.ts";    // 刀一之二（工件收干净，连同 embedded workpieces）：五个 WorkpieceComponent + 进门 / 存盘 + 嵌着的工件，定义第五稿第三、四节（2026-11-20 Opus）
 import "./workpiece-knife2.test.ts";   // 第二刀（上报和听、部件、依赖图）：施工单 ai-docs/20261120-knife2-workorder.md 第八节（2026-11-20 Opus）
 import "./expansion.test.ts";   // 第四刀第三段（走法 lib/expansion）：施工单 ai-docs/20261120-knife4-run-through-workorder.md 第七节第 3、5–11、15 条（2026-11-20 Opus）
-import "./expansion-previous.test.ts";   // 大刀第十刀：上一代的走法原样留给显示，老的 expansion.test.ts 改名过来测它（2026-11-23 Opus）
 import "./place-index.test.ts";   // 大刀第十刀：谁摆着谁（PlaceIndex）、部件的规矩和命令（2026-11-23 Opus）
 import "./part-commands.test.ts";   // 大刀第十刀：部件的两条规矩、七条部件命令（2026-11-23 Opus）
+import "./asset-scene-source.test.ts";   // 大刀第十一刀：显示接到新的线上——上游那一头（AssetSceneSource）、显示几何的读口、随机走三个假引擎（2026-11-23 Opus）
 import "./workpiece-knife5.test.ts";   // 第五刀（数据收口）：施工单 ai-docs/20261121-knife5-data-closeout-workorder.md 第六节（2026-11-21 Opus）
 import "./workpiece-knife6b.test.ts";   // 弥补刀（第六刀之二）：施工单 ai-docs/20261121-knife6b-fixup-workorder.md 第六节（2026-11-21 Opus）
-import "./workpiece-knife6b-source.test.ts";   // 弥补刀第四段：交数据那一头收窄（第六节第 20–24 条；2026-11-21 Opus）
 import "./workpiece-knife7.test.ts";   // 第七刀第一段（工件这一头：工作台、会话记号、试查、三处不点名）：施工单 ai-docs/20261121-knife7-preview-base-workorder.md 第四节第 1–9 条（2026-11-21 Opus）
 import "./commands-gestures.test.ts";   // 第七刀第二段（lib/commands 命令表和手势）：施工单第四节第 11–18 条（2026-11-21 Opus）
 import "./commands-policy.test.ts";   // 第七刀第三段（小表）：施工单第四节第 19–22 条（2026-11-21 Opus）
@@ -332,8 +331,6 @@ import "./workpiece-knife7c.test.ts";   // 第七刀之三第二段（戳、时�
 import "./exact-math.test.ts";   // 弥补刀第三段：处处一样的数学小库（第六节第 17–19 条；2026-11-21 Opus）
 import "./exact-math-switch.test.ts";   // 第六刀之五：数学小库的开关（施工单 ai-docs/20261121-knife6e-math-switch-boxing-workorder.md 第五节第 20–24 条；2026-11-21 Opus）
 import "./workpiece-display.test.ts";   // 第六刀第二段（显示几何 src/workpiece-view/display-geometry.ts）：施工单 ai-docs/20261121-knife6-display-rewrite-workorder.md 第七节第 1–5、19 条（2026-11-21 Opus）
-import "./workpiece-scene-source.test.ts";   // 第六刀第三段（上游那一头 src/workpiece-view/scene-source.ts）：施工单第七节第 6–10、12、14–16、20、21 条（2026-11-21 Opus）
-import "./workpiece-mirror.test.ts";   // 第六刀第四段（对账用的假引擎 src/workpiece-view/mirror.ts）：施工单第七节第 11、13 条（2026-11-21 Opus）
 import "./workpiece-view-imports-guard.test.ts";   // 第六刀第五段：工件、展开、显示三个文件夹往外 import 的名单（写死、行数只许降）：施工单第七节第 17 条（2026-11-21 Opus）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。

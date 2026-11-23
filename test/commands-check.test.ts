@@ -3,9 +3,6 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import { CommandMisuseError, Gestures, HELD, HOVER, MICRO, PANEL, checkCommand, type Call, type Gesture } from "../lib/commands/index.ts";
 import { encode, freeze, type Guid, type Workpiece } from "../lib/workpiece/index.ts";
 import { G, MAT, MESH, P, ROOT, bench, bytes, examples, freshWp, hist, posOf } from "./commands-examples.ts";
-import { WorkpieceSceneSource } from "../src/workpiece-view/scene-source.ts";
-import { SourceMirror } from "../src/workpiece-view/mirror.ts";
-import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 
 const make = () => ({ wp: freshWp(), table: examples() });
 const OTHER: Call = { name: "moveTo", args: { guid: P(1), to: [5, 5, 5] } };
@@ -120,35 +117,9 @@ describe("第七刀第五段：随机三百步（第 31 条）", () => {
   });
 });
 
-// —— 第六段：对着假引擎（第 32 条）、两个例子（第 33 条）——
-
-const bytesOf = (a: ArrayBufferView): string => Array.from(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).join(".");
-function geoKey(g: PoolGeometry | null): string {
-  if (!g) return "null";
-  const part = (x: PoolGeometry["tris"]) => `${x.count}|` + Object.keys(x.attributes).sort().map((k) => `${k}:${x.attributes[k].size}:${bytesOf(x.attributes[k].array)}`).join("|");
-  return `${part(g.tris)}#${g.groups.map((x) => `${x.slot},${x.start},${x.count}`).join(";")}#${part(g.lines)}`;
-}
-function dump(m: SourceMirror): string {
-  const keys = [...new Set([...m.geometry.keys(), ...m.placements.keys()])].sort();
-  return keys.map((k) => `${k} ${m.geometry.has(k) ? geoKey(m.geometry.get(k)!) : "-"} ${m.placements.has(k) ? bytesOf(m.placements.get(k)!) : "-"}`).join("\n");
-}
-
-describe("第七刀第六段：对着假引擎（第 32 条）", () => {
-  for (const seed of [7, 2026, 1121]) it(`种子 ${seed}：每个动作之后跟上的那份 = 丢了重拿的那份`, async () => {
-    let src: WorkpieceSceneSource | null = null, A: SourceMirror | null = null, n = 0, moved = 0;
-    let last = "";
-    await walk(seed, 300, (wp, i, act) => {
-      if (!src) { src = new WorkpieceSceneSource(wp, ROOT); A = new SourceMirror(); }
-      A!.sync(src!);
-      const B = new SourceMirror(); B.sync(src!);
-      const a = dump(A!), b = dump(B);
-      if (a !== b) throw new Error(`seed ${seed} step ${i} (${act}): the mirror that kept up differs from a fresh pull`);
-      if (a !== last) moved++;
-      last = a; n++;
-    });
-    assert(n === 300, `比了 ${n} 次`); assert(moved >= 20, `假引擎只变了 ${moved} 次`);
-  });
-});
+// —— 第六段：两个例子（第 33 条）——
+// 大刀第十一刀（2026-11-23，Claude Opus 5.5）：「对着假引擎（第 32 条）」那一组删了——显示接到新的线上，不再读上一代的工件；
+//   新的线上同样的意思 = test/asset-scene-source.test.ts 的随机走三个假引擎（第十一刀测试第 4 条）。
 
 describe("第七刀第六段：两个例子照着走一遍（第 33 条）", () => {
   const table = () => {

@@ -3,7 +3,6 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { readSafetensors, writeSafetensors, parseHeader, type Tensor, type RawTensor } from "../lib/binary-layout/index.ts";
 import { encode, follow, freeze, inspect, open, type Changes, type Guid, type Listener, type Workpiece } from "../lib/workpiece/index.ts";
-import { walk } from "../src/workpiece-view/previous-walk.ts";   // 大刀第十刀：上一代的走法（显示用的那份）
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e?: string): string | Uint8Array };
 
 const MANIFEST = `{"contract":7,"written_by":"hand","conventions":{"up":"+Z","length":"m","angle":"deg","color":"sRGB"}}`;
@@ -224,33 +223,16 @@ describe("第五刀第二段：变动的日志", () => {
 });
 
 describe("第五刀第三段：读法只留一份", () => {
-  it("第 11 条：源码守卫——读法只留一份（大刀第十刀改：新的线上只在 lib/expansion/placement.ts；上一代的走法用 lib/workpiece 出口那一份）", () => {
+  it("第 11 条：源码守卫——读法只留一份（大刀第十刀改：新的线上只在 lib/expansion/placement.ts；大刀第十一刀：上一代的走法删了，那一半一起拿掉）", () => {
     const bad: string[] = [];
     const PAT = [/[!=]==\s*"(position|rotation|scale)"/, /\bvec3\b/, /Number\.isFinite/, /typeof [^;]*\b(angle|axis)\b/, /Object\.(keys|entries)\([^)]*\)[^;]*(position|rotation|scale)/];
     for (const f of fs.readdirSync("lib/expansion").filter((x) => x.endsWith(".ts") && x !== "placement.ts")) {
       (fs.readFileSync(`lib/expansion/${f}`, "utf8") as string).split("\n").forEach((l, i) => { if (/^\s*(\/\/|\*|\/\*\*)/.test(l)) return; for (const p of PAT) if (p.test(l)) bad.push(`lib/expansion/${f}:${i + 1}: ${l.trim().slice(0, 120)}`); });
     }
-    const prev = fs.readFileSync("src/workpiece-view/previous-walk.ts", "utf8") as string;
-    prev.split("\n").forEach((l, i) => { if (/^\s*(\/\/|\*|\/\*\*)/.test(l)) return; for (const p of PAT) if (p.test(l)) bad.push(`src/workpiece-view/previous-walk.ts:${i + 1}: ${l.trim().slice(0, 120)}`); });
     eq(bad.join("\n"), "");
     assert(/export function parseTransform\(/.test(fs.readFileSync("lib/expansion/placement.ts", "utf8") as string), "新的线的那一份在 placement.ts");
-    assert(/import \{ parseTransform \} from "\.\.\/\.\.\/lib\/workpiece\/index\.ts"/.test(prev), "上一代的走法用的是 lib/workpiece 出口的那一份");
   });
 
-  it("第 12 条：部件盖了一个认不出的 display = 算盖了：不藏、层跟上一级（不回落到 asset 自己写的）", () => {
-    const L0 = "00000000-0000-4000-a500-0000000000a0", L1 = "00000000-0000-4000-a500-0000000000a1", D = "00000000-0000-4000-a500-0000000000d0";
-    const P = (i: number): Guid => `00000000-0000-4000-a500-0000000001${i.toString(16).padStart(2, "0")}`;
-    const wp = blank(), s = wp.begin({ name: "建" });
-    s.addAsset("layers", L0, { name: "上一级的层" });
-    s.addAsset("layers", L1, { name: "它自己的层" });
-    s.addAsset("definitions", A, { name: "根", scene: {}, display: { layer: { ref: L0 } } });
-    s.addAsset("definitions", D, { name: "件", display: { hidden: true, layer: { ref: L1 } } });
-    s.addPart(A, { guid: P(1), of: D, override: { display: 5 } });
-    s.addPart(A, { guid: P(2), of: D, override: { display: { hidden: "yes" } } });
-    s.addPart(A, { guid: P(3), of: D });
-    s.commit();
-    const seen: string[] = [];
-    walk(wp, A, (o) => { seen.push(`${o.depth}:${o.hidden}:${o.layer}`); return "descend"; });
-    eq(seen.join(" "), `0:false:${L0} 1:false:${L0} 1:false:${L0} 1:true:${L1}`, "盖了认不出 = 默认（不藏、层跟上一级）；没盖 = asset 自己的");
-  });
+  // 第 12 条（部件盖了一个认不出的 display = 算盖了）大刀第十一刀删了：它测的是上一代的走法（src/workpiece-view/previous-walk.ts，这一刀删了）；
+  //   新的线上同样的意思由 test/expansion.test.ts 第十刀测试第 1 条管（盖 display 随机造、和笨办法对）。2026-11-23 Claude Opus 5.5
 });

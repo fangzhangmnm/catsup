@@ -1,11 +1,50 @@
 // src/workpiece-view/display-geometry.ts —— 第六刀第二段：一份自由建模的几何 → 交给引擎的三角形和线（读列，现算，不带颜色）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀）。规矩照 ai-docs/20261121-knife6-display-rewrite-workorder.md 第三节；
 // 老的那条线（面和边的记录、扇内法线、平滑判定）是标准答案，只在测试里对数，这里一行都不 import。切三角照旧用 src/format/triangulate.ts。
+// 大刀第十一刀第 2 节（2026-11-23，Claude Opus 5.5，Catsup小弟）：函数体不动，只换读数据的口——读的那几样写成这个文件自己的只读接口 DisplayTables
+//   （上一代的几何形状上正好合它，对着老内核对数的测试原样能跑），tablesOf 从 asset 那一层的读的面和一个 GUID 拼出它；READ_COLUMNS = 它读哪几列。
 // 现算的邻接（返回之后一样都不留）：每个角往下一个角的那条边（Int32Array，角数）；「两个点 → 边」一张数字键的 Map；
 // 每条边挨着的面（两趟：先数、再填，CSR 两条 Int32Array）；每张面的法向（Float64Array，面数 × 3）。一趟跟着点、角、边的个数走。
-import type { Geometry, Json } from "../../lib/workpiece/index.ts";
+import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
 import { triangulateFace } from "../format/triangulate.ts";
+
+/** 读出来的一列：行号 × 宽 + 分量。只读。 */
+export interface DisplayNumbers { readonly length: number; readonly [i: number]: number }
+/** 显示几何读的那几样（成员照它用到的）。种类 = 图元的种类（point、corner、face、edge）。 */
+export interface DisplayTables {
+  /** 表的说明（键 → 值）；这里只看 unit.point.position。没有 = 不是字典。 */
+  readonly note: unknown;
+  kinds(): readonly string[];
+  /** 这种表有几行（含死的）。 */
+  rows(kind: string): number;
+  alive(kind: string, row: number): boolean;
+  columns(kind: string): readonly { readonly name: string; readonly width: number }[];
+  /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
+  column(kind: string, name: string): DisplayNumbers;
+  /** 可以没有值的列的「有没有」；不是这种列 = null。 */
+  has(kind: string, name: string): DisplayNumbers | null;
+}
+/** 显示几何读的列（"<种类>.<列名>"）。上游的那一头拿它判「显示读的列变了没有」。 */
+export const READ_COLUMNS: readonly string[] = Object.freeze([
+  "point.position", "corner.point", "face.corner_end", "edge.point",
+  "edge.sharp_edge", "edge.smooth", "edge.soft", "edge.hide_edge", "edge.uv_seam", "face.hide_poly", "face.material_slot",
+]);
+
+/** 从 asset 那一层的读的面和一个 GUID 拼出 DisplayTables。拼出来的东西只在这一次现算里用（表在这期间不许变），用完就扔。 */
+export function tablesOf(r: AssetReader, g: Guid): DisplayTables {
+  const got = new Map<string, ReturnType<AssetReader["table"]>>();
+  const tab = (k: string) => { let t = got.get(k); if (t === undefined && !got.has(k)) { t = r.table(g, k); got.set(k, t); } return t; };
+  return {
+    note: r.tableNotes(g),
+    kinds: () => r.kinds(g),
+    rows: (k) => tab(k)?.end ?? 0,
+    alive: (k, row) => tab(k)?.alive(row) ?? false,
+    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1 })),
+    column: (k, n) => { const t = tab(k); if (!t) throw new Error(`tablesOf: ${g} has no ${k} table`); return t.column(n); },
+    has: (k, n) => tab(k)?.has(n) ?? null,
+  };
+}
 
 export type DisplayResult =
   | { readonly kind: "drawn"; readonly geometry: PoolGeometry }
@@ -21,17 +60,17 @@ const MAX_CELLS = 2 ** 27;
 const FAN_STEPS = 256;
 
 const bad = (detail: string): DisplayResult => ({ kind: "unreadable", detail });
-const isObj = (v: Json | undefined): v is { readonly [k: string]: Json } => !!v && typeof v === "object" && !Array.isArray(v);
+const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给。不抛：什么毛病都交回 unreadable。 */
-export function displayGeometry(geo: Geometry, smoothDefault: Json | undefined): DisplayResult {
+export function displayGeometry(geo: DisplayTables, smoothDefault: unknown): DisplayResult {
   try { return compute(geo, smoothDefault); } catch (e) {
     // 照规矩走不到这里（下面每一样先查过）；真走到了也不往外抛，交回读不懂、说是什么
     return bad(`internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`);
   }
 }
 
-function compute(geo: Geometry, smoothDefault: Json | undefined): DisplayResult {
+function compute(geo: DisplayTables, smoothDefault: unknown): DisplayResult {
   // ---- 必须有的列、单位、smooth_default
   const kinds = geo.kinds();
   const col = (kind: string, name: string) => (kinds.includes(kind) ? geo.columns(kind).find((c) => c.name === name) : undefined);

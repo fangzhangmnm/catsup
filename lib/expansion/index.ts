@@ -1,7 +1,7 @@
 // lib/expansion/index.ts —— 走法：从一样东西往下读场景（大刀第十刀第 1 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-20 by Claude Opus 5.5（Catsup小弟，第四刀第三段）；大刀第十刀（2026-11-23，Claude Opus 5.5，Catsup小弟）搬到新的线上：
 //   只经 AssetReader 读；部件 = 一样东西的 JSON 最上面的 parts 那张对着 guid 的清单的一项；walk 多一个 into；读摆放只经 placement.ts 那一处。
-//   上一代那一版原样留在 src/workpiece-view/previous-walk.ts，只给显示用（显示接到新的线上那一刀删）。
+//   上一代那一版原样留在 src/workpiece-view/previous-walk.ts，只给显示用；大刀第十一刀（显示接到新的线上）删了。
 // 它认识：asset（只读）、部件、物体、摆的是谁、盖掉的 property、transform / display / edit 的意思。不认识：一步、通行证、历史、发布、戳、门。
 // 物体 = 根；或者（上一级的物体，上一级摆的那个 asset 的一个部件）。深度优先，孩子照部件的先后；每到一个物体问一次来的人。
 // 一步开着时照样能走，走到的是那一刻的样子；走的路上不许有人写。walk 自己不留读出来的任何对象（走完就放手）。

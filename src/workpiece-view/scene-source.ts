@@ -1,25 +1,44 @@
-// src/workpiece-view/scene-source.ts —— 第六刀第三段：上游的那一头（工件 → 引擎来拉的接口）。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀）。规矩照 ai-docs/20261121-knife6-display-rewrite-workorder.md 第四节。
-// 只 import 工件、展开的导出、接口文件和第二段的显示几何。不留每个物体的任何东西、不留顶点、不留矩阵：
-// 留着的只有三样——①看到工件的第几号（changeSeq、openSeq），连同开着的那一步上次被问时碰过谁；②最近的号各变了哪些（按字节预算留，弥补刀第四段）；③层的眼睛的号（眼睛变一次 = 一个号，记在 ②里）。
-import type { Changes, Guid, Workpiece } from "../../lib/workpiece/index.ts";
-import { walk, type Answer, type ExpandedObject } from "./previous-walk.ts";
+// src/workpiece-view/scene-source.ts —— 上游的那一头（asset 那一层 → 引擎来拉的接口）。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀第三段）；大刀第十一刀第 2 节（2026-11-23，Claude Opus 5.5，Catsup小弟）搬到新的线上：
+//   只经 asset 那一层的读的面和订阅的口、走法的出口、引擎的接口、这个文件夹的显示几何。施工单 ai-docs/20261121-big-knife-workorder.md「第十一刀」。
+// 它认识：走法交出来的物体、一份形状（definition_type 是 mesh 的 asset）、它的表、引擎的接口。它只读、只听：不写、不开步、不碰撤销。
+// 号：从 1 起。每收到一次发布，照第 2 节那张表算出「几何要重拿的」「位置表要重拿的」两组；两组都空 = 不加号，不然加一号、记下这两组。
+//   层的眼睛变了加一号（全部位置表）；reset() 加一号（说不清）。一步开着、还没发布的那一段号不变：谁开着一步谁在帧末发布，引擎只在发布之后来拉。
+// 留着的只有两样：现在是第几号；最近若干号各要重拿哪些（按字节预算留，超了最老的丢，问到丢了的 = 说不清）。
+//   另有它自己那份「谁摆着谁」（派生的，构造时从头算一遍，只在订阅的口里补；怀疑不对就 reset()）。不留每个物体的任何东西、顶点、矩阵、读出来的 JSON。
+// 代价（指导意见）：收到一次发布 = 随清单的长度 + 要答的那几样下面走得到的东西数（一批部件先收成不重复的一组，「下面」只走一趟）；
+//   placements / pathOf = 只走通到它的那几枝；pools = 全部走一遍；geometry = 现算那一份。
+import type { AssetChange, AssetChanges, AssetReader, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
+import { PlaceIndex, walk, type Answer, type ExpandedObject } from "../../lib/expansion/index.ts";
 import type { PoolGeometry, PoolId, PoolPlacements, SceneDelta, SceneSource } from "../minccino/contract/scene-source.ts";
-import { displayGeometry } from "./display-geometry.ts";
+import { displayGeometry, READ_COLUMNS, tablesOf } from "./display-geometry.ts";
 
-/** changedSince 能答多远：留着的号按字节预算（弥补刀第四段，缺省 1 兆【统筹定】）。估法 = 每个 GUID 64 字节，每个号本身另算 64（空的号也占地方）。最新的一个号总留着。再早 = null（引擎全部重拿）。 */
+/** changedSince 能答多远：留着的号按字节预算（缺省 1 兆）。估法 = 每个 GUID 64 字节，每个号本身另算 64（空的号也占地方）。最新的一个号总留着。 */
 const LOG_BYTES = 1024 * 1024;
 const entryBytes = (geometry: Set<Guid>, placements: Set<Guid>): number => 64 * (1 + geometry.size + placements.size);
+/** 四种图元的表：加了、没了、行有增删 = 几何要重拿。 */
+const PRIMS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]);
+/** 表的种类 → 显示几何读的那几列。 */
+const READS: ReadonlyMap<string, ReadonlySet<string>> = (() => {
+  const m = new Map<string, Set<string>>();
+  for (const x of READ_COLUMNS) { const [k, c] = x.split("."); let s = m.get(k); if (!s) m.set(k, (s = new Set())); s.add(c); }
+  return m;
+})();
+/** 位置表里要 X 和 X 下面走得到的那三个 property。 */
+const PLACING: ReadonlySet<string> = new Set(["transform", "display", "edit"]);
 
 interface Entry { readonly rev: number; readonly geometry: Set<Guid>; readonly placements: Set<Guid>; readonly all: boolean; readonly unknown: boolean }
-interface Touch { readonly geometry: Set<Guid>; readonly placements: Set<Guid> }
+/** 一次发布里要答的：几何的；位置表：它自己（不管是不是网格体：整个加了 / 没了、种类变了，引擎手上那份得丢）、
+ *  它自己（是网格体才算）和它下面的、只要它下面的。 */
+interface Ask { readonly geometry: Set<Guid>; readonly self: Set<Guid>; readonly selfBelow: Set<Guid>; readonly below: Set<Guid> }
+const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
-export class WorkpieceSceneSource implements SceneSource {
-  readonly #wp: Workpiece;
+export class AssetSceneSource implements SceneSource {
+  readonly #r: AssetReader;
   readonly #root: Guid;
   readonly #eye: (layer: Guid | null) => boolean;
-  #seq: number; #oseq: number;
-  #lastOpen: Touch = { geometry: new Set(), placements: new Set() };
+  readonly #ix = new PlaceIndex();
+  readonly #off: () => void;
   #rev = 1;
   #log: Entry[] = [];
   #logSize: number[] = [];
@@ -27,25 +46,29 @@ export class WorkpieceSceneSource implements SceneSource {
   readonly #logBytes: number;
   #skipped = { missing: 0, notMesh: 0, unreadable: 0 };
 
-  /** eye = 这一层开着吗；null = 物体没有层。不给 = 都开着。logBytes = 留着的号的字节预算（缺省 1 兆）。 */
-  constructor(wp: Workpiece, root: Guid, eye?: (layer: Guid | null) => boolean, opts?: { logBytes?: number }) {
+  /** src = asset 那一层读的面和订阅的口（不要写的面）。eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。
+   *  它自己留一份 PlaceIndex（构造时从头算一次），不和别人共用。logBytes = 留着的号的字节预算（缺省 1 兆）。 */
+  constructor(src: { readonly reader: AssetReader; onChanges(fn: (c: AssetChanges) => void): () => void },
+              root: Guid, eye?: (layer: Guid | null) => boolean, opts?: { readonly logBytes?: number }) {
     const lb = opts?.logBytes ?? LOG_BYTES;
-    if (!(lb > 0)) throw new Error(`WorkpieceSceneSource: logBytes must be > 0, got ${lb}`);
+    if (!(lb > 0)) throw new Error(`AssetSceneSource: logBytes must be > 0, got ${lb}`);
     this.#logBytes = lb;
-    this.#wp = wp; this.#root = root; this.#eye = eye ?? (() => true);
-    this.#seq = wp.changeSeq; this.#oseq = wp.openSeq;
-    if (this.#oseq) this.#lastOpen = this.#touch(wp.openChanges());
+    this.#r = src.reader; this.#root = root; this.#eye = eye ?? (() => true);
+    this.#ix.rebuild(this.#r);
+    this.#off = src.onChanges((c) => this.#published(c));
   }
-  /** 上一次全部走一遍时没画的，各几个物体。 */
+  /** 上一次全部走一遍（pools）时没画的，各几个物体。 */
   get skipped(): { readonly missing: number; readonly notMesh: number; readonly unreadable: number } { return { ...this.#skipped }; }
-
   /** 层的眼睛变了：管眼睛的人叫一声。 */
-  eyesChanged(): void { this.#sync(); this.#push(new Set(), new Set(), true, false); }
+  eyesChanged(): void { this.#push(new Set(), new Set(), true, false); }
+  /** 全部重来：自己那份「谁摆着谁」从头算一遍；之后对以前的任何号都答「说不清」。load 进来东西之后叫。 */
+  reset(): void { this.#ix.rebuild(this.#r); this.#push(new Set(), new Set(), false, true); }
+  /** 不再听。 */
+  dispose(): void { this.#off(); }
 
-  get revision(): number { this.#sync(); return this.#rev; }
+  get revision(): number { return this.#rev; }
 
   changedSince(since: number): SceneDelta | null {
-    this.#sync();
     if (since === this.#rev) return { geometry: [], placements: [] };
     if (since <= 0 || since > this.#rev) return null;
     const first = this.#log.length ? this.#log[0].rev : this.#rev + 1;
@@ -59,14 +82,14 @@ export class WorkpieceSceneSource implements SceneSource {
       for (const x of e.geometry) g.add(x);
       for (const x of e.placements) p.add(x);
     }
-    if (all) for (const x of this.#meshReachable()) p.add(x);
+    if (all) this.#meshBelow([this.#root], p);
     return { geometry: [...g], placements: [...p] };
   }
 
   pools(): readonly PoolId[] {
     const out = new Set<PoolId>(), readable = new Map<Guid, boolean>();
     const sk = { missing: 0, notMesh: 0, unreadable: 0 };
-    walk(this.#wp, this.#root, (o) => {
+    walk(this.#r, this.#root, (o) => {
       const v = this.#visible(o);
       if (v !== "draw") { if (v === "missing") sk.missing++; return "skip"; }
       if (this.#isMesh(o.of)) {
@@ -82,10 +105,9 @@ export class WorkpieceSceneSource implements SceneSource {
   }
 
   geometry(pool: PoolId): PoolGeometry | null {
-    const a = this.#wp.asset(pool);
-    if (!a || a.property("definition_type") !== "mesh" || !a.geometry) return null;
-    const r = displayGeometry(a.geometry, a.property("smooth_default"));
-    return r.kind === "drawn" ? r.geometry : null;
+    if (!this.#isMesh(pool)) return null;
+    const res = displayGeometry(tablesOf(this.#r, pool), this.#r.doc(pool)?.smooth_default);
+    return res.kind === "drawn" ? res.geometry : null;
   }
 
   placements(pool: PoolId): PoolPlacements {
@@ -112,42 +134,35 @@ export class WorkpieceSceneSource implements SceneSource {
     if (o.missing) return "missing";
     return "draw";
   }
-  #isMesh(g: Guid): boolean { return this.#wp.asset(g)?.property("definition_type") === "mesh"; }
+  #isMesh(g: Guid): boolean { return this.#r.doc(g)?.definition_type === "mesh"; }
 
   /** 只走通到 pool 的那几枝，每摆到一次 pool（且它是网格体）叫一次 hit；hit 交回 false = 停。 */
   #walkTo(pool: Guid, hit: (o: ExpandedObject) => boolean): void {
     if (!this.#isMesh(pool)) return;
-    const up = this.#ancestors(pool);
+    const up = this.#above(pool);
     if (this.#root !== pool && !up.has(this.#root)) return;
-    walk(this.#wp, this.#root, (o): Answer => {
+    walk(this.#r, this.#root, (o): Answer => {
       if (this.#visible(o) !== "draw") return "skip";
       if (o.of === pool && !hit(o)) return "stop";
       return !o.looped && up.has(o.of) ? "descend" : "skip";
-    });
+    }, { into: (of) => of === pool || up.has(of) });
   }
-  /** 从依赖图往上问：哪些 asset 摆着（一层一层）pool。跟着通到它的路走，不看整个场景。 */
-  #ancestors(pool: Guid): Set<Guid> {
-    const out = new Set<Guid>(), todo = [pool], refs = this.#wp.refs;
+  /** 从「谁摆着谁」往上问：哪些 asset 摆着（一层一层）pool。跟着通到它的路走，不看整个场景。 */
+  #above(pool: Guid): Set<Guid> {
+    const out = new Set<Guid>(), todo = [pool];
+    while (todo.length) for (const g of this.#ix.placedBy(todo.pop()!)) if (!out.has(g)) { out.add(g); todo.push(g); }
+    return out;
+  }
+  /** self 里的每一样自己（是网格体才算），加上 from 里每一样下面（顺着「谁摆着谁」一层一层往下）走得到的网格体，收进 into。一趟走完，共用一份走过的。 */
+  #meshBelow(from: Iterable<Guid>, into: Set<Guid>, self: Iterable<Guid> = from): void {
+    for (const x of self) if (this.#isMesh(x)) into.add(x);
+    const seen = new Set<Guid>(), todo: Guid[] = [];
+    for (const x of from) for (const y of this.#ix.places(x)) if (!seen.has(y)) { seen.add(y); todo.push(y); }
     while (todo.length) {
       const g = todo.pop()!;
-      for (const e of refs.to(g)) if (e.kind === "place" && !out.has(e.from)) { out.add(e.from); todo.push(e.from); }
+      if (this.#isMesh(g)) into.add(g);
+      for (const y of this.#ix.places(g)) if (!seen.has(y)) { seen.add(y); todo.push(y); }
     }
-    return out;
-  }
-  /** 它下面（摆着的，一层一层）走得到的网格体，不含它自己。 */
-  #below(g: Guid, into: Set<Guid>): void {
-    const todo = [g], seen = new Set<Guid>([g]), refs = this.#wp.refs;
-    while (todo.length) {
-      const x = todo.pop()!;
-      for (const e of refs.from(x)) if (e.kind === "place" && !seen.has(e.to)) { seen.add(e.to); todo.push(e.to); if (this.#isMesh(e.to)) into.add(e.to); }
-    }
-  }
-  /** 眼睛变了要答的：从根往下不看藏不藏、眼睛开不开，走得到的网格体全部（多答不算错；关掉的要让引擎拿回零个）。 */
-  #meshReachable(): Set<Guid> {
-    const out = new Set<Guid>();
-    if (this.#isMesh(this.#root)) out.add(this.#root);
-    this.#below(this.#root, out);
-    return out;
   }
 
   // ───── 号和变动
@@ -159,49 +174,53 @@ export class WorkpieceSceneSource implements SceneSource {
     this.#logSize.push(b); this.#logTotal += b;
     while (this.#logTotal > this.#logBytes && this.#log.length > 1) { this.#log.shift(); this.#logTotal -= this.#logSize.shift()!; }
   }
-  /** 工件的号变了没有；变了 = 算出这一号变了哪些，记一号。 */
-  #sync(): void {
-    const wp = this.#wp, cs = wp.changeSeq, os = wp.openSeq;
-    if (cs === this.#seq && os === this.#oseq) return;
-    const g = new Set<Guid>(), p = new Set<Guid>();
-    let unknown = false;
-    if (cs !== this.#seq) {
-      const list = wp.changesSince(this.#seq);
-      if (!list) unknown = true;
-      else for (const c of list) this.#add(c, g, p);
-    }
-    // 开着那一步上次被问时碰过的：这一号一律再答一次（退回、落定、取消之后，它们可能已经回到原样）
-    for (const x of this.#lastOpen.geometry) g.add(x);
-    for (const x of this.#lastOpen.placements) p.add(x);
-    this.#lastOpen = os ? this.#touch(wp.openChanges()) : { geometry: new Set(), placements: new Set() };
-    for (const x of this.#lastOpen.geometry) g.add(x);
-    for (const x of this.#lastOpen.placements) p.add(x);
-    this.#seq = cs; this.#oseq = os;
-    this.#push(g, p, false, unknown);
+  /** 收到一次发布：先让自己那份「谁摆着谁」补齐、拿到变了的边，再照表算出两组；两组都空 = 不加号。 */
+  #published(c: AssetChanges): void {
+    const edges = this.#ix.apply(this.#r, c);
+    const ask: Ask = { geometry: new Set(), self: new Set(), selfBelow: new Set(), below: new Set() };
+    for (const [x, a] of c.assets) this.#ask(x, a, ask);
+    for (const e of edges) ask.selfBelow.add(e.of);
+    const p = new Set<Guid>(ask.self);
+    this.#meshBelow([...ask.selfBelow, ...ask.below], p, ask.selfBelow);
+    if (ask.geometry.size || p.size) this.#push(ask.geometry, p, false, false);
   }
-  #touch(c: Changes | null): Touch {
-    const t: Touch = { geometry: new Set(), placements: new Set() };
-    if (c) this.#add(c, t.geometry, t.placements);
-    return t;
-  }
-  /** 一份工件的清单 → 要重拿的几何和放置（第四节第 6 条那张表）。 */
-  #add(c: Changes, g: Set<Guid>, p: Set<Guid>): void {
-    const self = (x: Guid): void => { p.add(x); this.#below(x, p); };
-    for (const x of c.added) { g.add(x); self(x); }
-    for (const x of c.removed) { g.add(x); self(x); }
-    for (const [x, a] of c.changed) {
-      if (a.geometry) g.add(x);
-      for (const name of a.properties) {
-        if (name === "smooth_default") g.add(x);
-        else if (name === "definition_type") { g.add(x); self(x); }
-        else if (name === "transform" || name === "display" || name === "edit") self(x);
+  /** 一样东西变了的那些 → 第 2 节那张表。 */
+  #ask(x: Guid, a: AssetChange, ask: Ask): void {
+    for (const t of a.json) {
+      if (t.children === null) this.#address(x, t.at, ask);
+      else {
+        const { by, ids, sub } = t.children;
+        for (const id of ids) {
+          const step: JsonStep = by === null ? String(id) : { by, is: id };
+          this.#address(x, [...t.at, step, ...sub], ask);
+        }
       }
-      if (a.partsOrder) this.#below(x, p);   // 孩子的名单变了（先后、多了少了）：放置的先后是走法的先后。只挪了格子的不在这里答（弥补刀第四段）：c.parts 那一段只答它摆的那一份
     }
-    if (c.parts) {
-      const P = this.#wp.parts;
-      for (const list of [c.parts.rows, c.parts.added]) for (let i = 0; i < list.length; i++) { const r = list[i]; if (P.alive(r)) self(P.of(r)); }
+    for (const k of a.tablesAdded) if (PRIMS.has(k)) ask.geometry.add(x);
+    for (const k of a.tablesRemoved) if (PRIMS.has(k)) ask.geometry.add(x);
+    for (const [k, tc] of a.tables) {
+      if (!PRIMS.has(k)) continue;
+      if (tc.added.length || tc.removed.length) { ask.geometry.add(x); continue; }
+      const reads = READS.get(k);
+      if (reads && [tc.columns, tc.columnsAdded, tc.columnsRemoved].some((l) => l.some((n) => reads.has(n)))) ask.geometry.add(x);
     }
-    for (const d of c.refs) if (d.kind === "place") self(d.to);   // 「摆」多了少了一次：只答放置（弥补刀第四段）；引擎手上没有顶点的自己拿
+    if (a.notes) ask.geometry.add(x);
+  }
+  /** 一处写的完整地址 → 要答什么。 */
+  #address(x: Guid, at: JsonPath, ask: Ask): void {
+    if (at.length === 0) { ask.geometry.add(x); ask.self.add(x); ask.below.add(x); return; }
+    const k = at[0];
+    if (k === "smooth_default") { ask.geometry.add(x); return; }
+    if (k === "definition_type") { ask.geometry.add(x); ask.self.add(x); return; }
+    if (typeof k === "string" && PLACING.has(k)) { ask.selfBelow.add(x); return; }
+    if (k !== "parts") return;
+    if (at.length <= 2) { ask.below.add(x); return; }                         // parts 本身，或者 parts 里的一项本身
+    const item = at[1], key = at[2];
+    const placing = key === "of" || (key === "override" && (at.length === 3 || (typeof at[3] === "string" && PLACING.has(at[3]))));
+    if (!placing) return;                                                      // 一项的别的键、override 里别的 property
+    if (typeof item === "string") { ask.below.add(x); return; }               // parts 不是带 guid 的清单：照它整张答
+    const it = this.#r.find(x, ["parts", item]);
+    if (!isObj(it) || !isObj(it.of) || typeof it.of.ref !== "string") return;  // 这一项照地址读不到了（没了这件事另有一处会报）
+    ask.selfBelow.add(it.of.ref);
   }
 }
