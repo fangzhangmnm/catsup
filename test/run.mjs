@@ -303,6 +303,7 @@ import "./undo-gestures.test.ts";   // 大刀第三刀：lib/undo 的命令表�
 import "./gesture-policy.test.ts";   // 大刀第三刀：小表 lib/gesture-policy（撤销键、重做键、被打断、要存盘时开着的手势怎么收口）（2026-11-22 Opus）
 import "./undo-check.test.ts";   // 大刀第三刀：命令的体检 checkCommand + 随机三百步（2026-11-22 Opus）
 import "./undo-json-ports.test.ts";   // 大刀第五刀之二第 1 段：JSON 的放 / 插 / 删、带身份的地址、touched（2026-11-22 Opus）
+import "./undo-ranged-bytes.test.ts";  // 大刀第五刀之二第 3 段：能按范围改的字节（2026-11-22 Opus）
 import "./workpiece-savepoint.test.ts";   // 工件一步里的保存点（第六刀之三第二段，2026-11-21 Opus）
 import "./binary-layout-guard.test.ts";   // 数据层 lib/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）
 import "./binary-layout.test.ts";   // 数据层 lib/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）

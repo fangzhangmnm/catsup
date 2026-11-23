@@ -14,3 +14,5 @@ export { CommandTable, Gestures, CommandMisuseError, gestureMeta } from "./gestu
 export type { Call, CommandDef, Gesture, GestureMeta } from "./gestures.ts";
 export { checkCommand } from "./check.ts";
 export { show } from "./show.ts";
+export { RangedBytes } from "./ranged-bytes.ts";
+export type { RangedBytesChanges } from "./ranged-bytes.ts";

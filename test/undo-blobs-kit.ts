@@ -196,3 +196,84 @@ export function blobsSubject(name: string, made: BlobsH[] = []): Subject<BlobsH>
     armSeal: (h) => { h.s.sealBomb = h.all.filter(isTiny); },
   };
 }
+
+// —— 第五刀之二第 3 段：能按范围改的字节的随机走（第 7 节第 13 条）——
+/** 对调可以塞一个会抛的。 */
+export class ArmedRanged extends U.RangedBytes {
+  armed = false;
+  swap(rec: Parameters<U.RangedBytes["swap"]>[0]): ReturnType<U.RangedBytes["swap"]> { if (this.armed) throw new Error("ranged: armed"); return super.swap(rec); }
+}
+export interface RangedH { wp: U.Workpiece; s: CountingBlobs; f: ArmedRanged; model: Uint8Array }
+const RB = 4096;   // 定义里定的块大小（第五刀之二第 3 节「存法」）：报的 ranges 照块对
+const hex = (b: Uint8Array) => { let s = ""; for (const x of b) s += (x < 16 ? "0" : "") + x.toString(16); return s; };
+const unhex = (s: string) => { const out = new Uint8Array(s.length / 2); for (let i = 0; i < out.length; i++) out[i] = parseInt(s.slice(2 * i, 2 * i + 2), 16); return out; };
+/** 两份字节差在哪：长度 + 两边都有的那一段里有不一样字节的块。 */
+function blocksDiffer(a: Uint8Array, b: Uint8Array): number[] {
+  const n = Math.min(a.length, b.length), out: number[] = [];
+  for (let i = 0; i * RB < n; i++) { for (let x = i * RB; x < Math.min((i + 1) * RB, n); x++) if (a[x] !== b[x]) { out.push(i); break; } }
+  return out;
+}
+export function rangedSubject(name: string, made: RangedH[] = []): Subject<RangedH> {
+  const MAX = 5 * RB;
+  return {
+    name,
+    make: (wp, rnd) => {
+      const n = Math.floor(rnd() * 3 * RB), init = new Uint8Array(n);
+      for (let i = 0; i < n; i++) init[i] = Math.floor(rnd() * 4);
+      const f = new ArmedRanged(init, "bin", { maxLength: MAX });
+      const h: RangedH = { wp, s: new CountingBlobs(wp, name), f, model: init.slice() };
+      h.s.load("f", f);
+      made.push(h);
+      return h;
+    },
+    write: (h, pass, rnd) => {
+      const r = rnd(), len = h.model.length;
+      if (r < 0.55) {
+        const k = 1 + Math.floor(rnd() * 3), offs: number[] = [], ps: Uint8Array[] = [];
+        for (let i = 0; i < k; i++) {
+          const n = Math.floor(rnd() * (rnd() < 0.3 ? RB + 200 : 40)), o = Math.floor(rnd() * Math.max(1, len - n + 1));
+          if (o + n > len) { offs.push(0); ps.push(new Uint8Array(0)); continue; }
+          const p = new Uint8Array(n); const v = Math.floor(rnd() * 4); for (let x = 0; x < n; x++) p[x] = rnd() < 0.5 ? v : h.model[o + x];
+          offs.push(o); ps.push(p);
+        }
+        h.f.write(pass, offs, ps);
+        for (let i = 0; i < k; i++) h.model.set(ps[i], offs[i]);
+        return "ok";
+      }
+      if (r < 0.75) {
+        const n = Math.floor(rnd() * (MAX + 1));
+        h.f.setLength(pass, n);
+        const m = new Uint8Array(n); m.set(h.model.subarray(0, Math.min(n, len))); h.model = m;
+        return "ok";
+      }
+      if (r < 0.85) {   // 越界的写：抛、什么都没动
+        try { h.f.write(pass, [len], [Uint8Array.of(1)]); } catch { return "threw"; }
+        throw new Error("write past the end did not throw");
+      }
+      if (r < 0.92) {
+        try { h.f.setLength(pass, rnd() < 0.5 ? MAX + 1 : 1.5); } catch { return "threw"; }
+        throw new Error("bad setLength did not throw");
+      }
+      try { h.f.write(pass, [0, 0], [new Uint8Array(0)]); } catch { return "threw"; }
+      throw new Error("offsets / pieces length mismatch did not throw");
+    },
+    snap: (h) => hex(h.f.read(0, h.f.length)),
+    shadow: (h) => hex(h.model),
+    restore: (h, s) => { h.model = unhex(s); },
+    diff: (a, b) => {
+      if (a === b) return null;
+      const A = unhex(a), Bb = unhex(b);
+      return { content: true, key: JSON.stringify([A.length, Bb.length, blocksDiffer(A, Bb)]) };
+    },
+    norm: (rep) => {
+      const x = rep as U.BlobsChanges;
+      if (x.changed.length !== 1 || x.changed[0].before !== x.changed[0].after) throw new Error(`ranged: unexpected blobs report ${JSON.stringify(x.changed.map((c) => c.key))}`);
+      const c = x.changed[0].inside as unknown as U.RangedBytesChanges;
+      const bl = new Set<number>();
+      for (const r of c.ranges) for (let i = Math.floor(r.offset / RB); i * RB < r.offset + r.length; i++) bl.add(i);
+      return { content: x.content, key: JSON.stringify([c.lengthBefore, c.lengthAfter, [...bl].sort((p, q) => p - q)]) };
+    },
+    liveRecords: (h) => h.s.live.size,
+    arm: (h, on) => { h.f.armed = on; },
+  };
+}
