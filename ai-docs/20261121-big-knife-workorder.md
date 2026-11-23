@@ -2650,7 +2650,9 @@ export class AssetSceneSource implements SceneSource {
 
 **这一刀在哪**
 
-中间层共用的那一套里的第三、第六样：引用和「谁在用它」、家当和孤儿。底下有两样原料：asset 那一层不分种类的「谁指着谁、几次」（`reader.refs`），第十刀的「谁摆着谁」（`PlaceIndex`）。这一刀把它们合成应用层能直接问的几句话，另加三条命令。
+中间层共用的那一套里的第三、第六样：引用和「谁在用它」、家当和孤儿。底下有两样原料：asset 那一层不分种类的「谁指着谁、几次」（`reader.refs`，随写随准），走法的 `partsOf`（一样东西的部件各摆着谁，现读）。这一刀把它们合成应用层能直接问的几句话，另加三条命令。
+
+> **【11-23 统筹重读时改的，没发之前】原来写的是拿第十刀的 `PlaceIndex` 来分「摆」和「提到」。不行**：`PlaceIndex` 只吃发布（第十刀定的），`reader.refs` 随写随准，一步开着时这两样不是同一刻的样子，「总次数减摆的次数」会算错、能算出负数。改成两个数都现读（下面「次数怎么分」）。`Dependencies` 不拿 `PlaceIndex`，也不给 `PlaceIndex` 加 `count`。「哪一种」照蓝本由懂的人答：部件归走法，这个库只经 `partsOf` 问，不自己认 `parts` 这个键。
 
 **做完是什么样**
 
@@ -2664,15 +2666,15 @@ export class AssetSceneSource implements SceneSource {
 
 ```ts
 import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
-import type { PlaceIndex } from "../expansion/index.ts";
+import { partsOf } from "../expansion/index.ts";
 
 /** 哪一种用法。place = 它的一个部件摆着那样东西；mention = 它的 JSON 里别的地方指着那样东西。 */
 export type UseKind = "place" | "mention";
 export interface Use { readonly guid: Guid; readonly kind: UseKind; readonly count: number }
 
-/** 谁在用谁。自己不留东西：每一问现读 reader.refs 和 places。 */
+/** 谁在用谁。自己不留东西：每一问现读 reader.refs 和 partsOf。一步开着时问 = 那一刻的样子。 */
 export class Dependencies {
-  constructor(reader: AssetReader, places: PlaceIndex);
+  constructor(reader: AssetReader);
   /** 它直接用到的（照 guid、再照种类排）。指着不在的东西也列着。 */
   uses(guid: Guid): readonly Use[];
   /** 直接在用它的（同样排法）。 */
@@ -2682,22 +2684,17 @@ export class Dependencies {
   /** 家当：这份文件里每一样东西，和它被几样别的东西直接用着（照 guid 排）。 */
   inventory(): readonly { readonly guid: Guid; readonly type: string; readonly users: number }[];
   /** 孤儿：从 roots 出发（两种用法都走）走不到的东西（照 guid 排）。roots 里不在的不管。
-   *  **从头数**：不用 reader.refs、不用 places，把每样东西的 JSON 现翻一遍（破坏性的动作之前不信跟着变动维护的那一份）。 */
+   *  **从头数**：不用 reader.refs，把每样东西的 JSON 现翻一遍（破坏性的动作之前不信跟着变动维护的那一份）。 */
   orphans(roots: Iterable<Guid>): readonly Guid[];
 }
 ```
 
-- 次数怎么分：一对（甲、乙）在 `reader.refs` 里的总次数，减去甲的部件摆乙的次数 = 「提到」的次数；摆的次数 = 「摆」的次数。为这个给 `PlaceIndex` 加一个读法：
-
-  ```ts
-  // PlaceIndex
-  /** owner 的部件摆 of 几次（不摆 = 0）。 */
-  count(owner: Guid, of: Guid): number;
-  ```
+- 次数怎么分：一对（甲、乙）。总次数 = `reader.refs.from(甲)` 里乙那一行。摆的次数 = `partsOf(reader, 甲)` 里 `of` 指着乙的项数，现读；甲的 `parts` 认不出 = 0（照蓝本：认不出的 `parts` 是一个普通的 property，里面的引用都算「提到」）。提到的次数 = 总次数 − 摆的次数。两个数是同一刻读的，一步开着时也对得上；减出负数 = 这个库自己的错，抛。
+- `usedBy(乙)`：`reader.refs.to(乙)` 交出指着乙的每一样甲和总次数；对每一样甲照上一条分。
 - 什么算根，这个库不定：由问的人给（场景、素材架那些以后才定）。
 - `orphans` 从头数时什么算引用：照 asset 那一层的写法（恰好一个键 `ref`、值是字符串的对象，任何深度；头三个保留的键不算）。这句话已经在 asset 那一层写过一遍；这里再写一遍是有意的（两份互相对账，测试第 3 条）。
 - 引用关系表的账坏着时 `uses` / `usedBy` / `closure` / `inventory` 会抛（`reader.refs` 抛的原样出去）；`orphans` 不受影响。不为它加别的东西（user 1.464）。
-- 代价（指导意见）：`uses` / `usedBy` 随那一样东西的引用数；`closure` 随走到的东西数；`inventory` 随东西的个数；`orphans` 随整份文件。
+- 代价（指导意见）：`uses(甲)` 随甲的引用数加甲的部件数；`usedBy(乙)` 随指着乙的东西数，加这些东西各自的部件数（一个房间摆了十万样东西，问其中一把椅子谁在用 = 把房间那张清单读一遍）；`closure` 随走到的东西数（不分种类，不读部件）；`inventory` 随东西的个数（只数几样东西在用它，不分种类）；`orphans` 随整份文件。这几句是给面板问的，不放进每帧的路上；每帧要用的问 `PlaceIndex`。
 
 ### 2. 三条命令（`lib/dependency/commands.ts`）
 
@@ -2718,11 +2715,11 @@ export function registerDependencyCommands(table: CommandTable<AssetWriter>): vo
 ### 3. 测试（只用公开的面；这些是去攻的，写成几条你定）
 
 1. 对笨办法：测试里自己写「把每样东西的 JSON 翻一遍数引用、数部件」，`uses`、`usedBy`、`closure`、`inventory` 逐样一样。样本：摆着的、提到的（材质、层）、部件盖的 property 里又提到别的、同一样东西又摆又提到、指着不在的、互相指着的、自己指自己。
-2. 随机走（第十刀的命令加这一刀的三条，加撤销、重做、取消），每一步之后同第 1 条对。
+2. 随机走（第十刀的命令加这一刀的三条，加撤销、重做、取消、预演几帧），每一步之后同第 1 条对；**一步开着的中间也对**（每条命令写完还没落定的那一刻、预演的每一帧之后）：这时 `uses`、`usedBy` 和笨办法一样，没有负数。
 3. `orphans` 和「`inventory` 里从根走不到的」两条路算出来一样；故意让一处引用只有其中一条路看得见（比如根是不在的东西），两边各自的说法对。
 4. 三条命令各一组：做了什么；撤销、重做；`checkCommand`；有一个 guid 不在 = 抛、什么都没写。删了一样被用着的东西之后：用它的地方还在、`uses` 里还列着它、`reader.has` 是 false。
 5. `asset.repoint` 之后「摆」和「提到」的次数各自对；`within` 只改给的那几样。
-6. 守卫：`lib/dependency/` 里不是测试的文件，出了自己文件夹只许 `import type` asset 那一层、走法、撤销库的出口；不许出现 `WritePass`。
+6. 守卫：`lib/dependency/` 里不是测试的文件，出了自己文件夹只许：`import type` asset 那一层和撤销库的出口；从走法的出口只许拿 `partsOf`。读的那个文件里不许出现 `WritePass`、`PlaceIndex`、`"parts"` 这个字面量。
 7. 前三刀的测试原样通过。
 
 ### 这一刀不做、记着的
@@ -2734,7 +2731,7 @@ export function registerDependencyCommands(table: CommandTable<AssetWriter>): vo
 
 ### 小段的次序（每段一个提交；到点停在哪一段就报哪一段）
 
-1. `PlaceIndex.count`；`Dependencies` 的五个读法（第 1 节；测试第 1、3、6 条）。
+1. `Dependencies` 的五个读法（第 1 节；测试第 1、3、6 条）。
 2. 三条命令（第 2 节；测试第 4、5 条）。
 3. 随机走（测试第 2 条）；`npm test`；施工记录。**做完停下来报。**
 
