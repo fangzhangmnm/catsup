@@ -43,7 +43,7 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
     eq(r.kinds(g).slice().sort().join(","), "fc,pt");
     eq(cols(f, g, "pt"), "p:f64x3=0,0,0,1,0,0,1,1,0,0,1,0,0,0,1,1,0,1,1,1,1,0,1,1 w:f64x1=1,1,1,1,0.5,0.5,0.5,0.5");
     eq(cols(f, g, "fc"), "v:i32x4=0,3,2,1,4,5,6,7,0,1,5,4,1,2,6,5,2,3,7,6,3,0,4,7");
-    eq(JSON.stringify(r.geometryNotes(g)), '{"about":"a unit box","fc.v":"{\\"index_of\\":\\"pt\\"}"}', "说明原样（文件头里按名字排）");
+    eq(JSON.stringify(r.tableNotes(g)), '{"about":"a unit box","fc.v":"{\\"index_of\\":\\"pt\\"}"}', "说明原样（文件头里按名字排）");
     eq(JSON.stringify(f.conventions), '{"unit":"m","up":"+z"}'); eq(f.writtenBy, "hand");
   });
   it("带洞的面：一维的列、optional 的列带「有没有」、两条 index_of", async () => {

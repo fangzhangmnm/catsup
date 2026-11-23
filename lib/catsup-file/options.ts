@@ -43,8 +43,8 @@ export function makeBlob(opts: FileOptions, format: string, bytes: Uint8Array): 
 export function loadAll(aw: AssetWorkpiece, assets: Iterable<ReadAsset>, opts: FileOptions, trial = false): void {
   for (const a of assets) {
     aw.load.asset(a.guid, a.doc);
-    for (const [kind, t] of a.kinds) aw.load.geometry(a.guid, kind, t.rows, t.columns);
-    if (a.notes) aw.load.geometryNotes(a.guid, a.notes);
+    for (const [kind, t] of a.kinds) aw.load.table(a.guid, kind, t.rows, t.columns);
+    if (a.notes) aw.load.tableNotes(a.guid, a.notes);
     if (a.content) aw.load.blob(a.guid, trial ? new RawBytes(a.content.bytes, a.content.format) : makeBlob(opts, a.content.format, a.content.bytes));
   }
 }

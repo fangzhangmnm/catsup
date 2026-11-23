@@ -88,7 +88,7 @@ describe("第八刀第 6 节第 10 条：契约号 7 里不许带表 / 带内容
   const M = gid(10);
   const cases: [string, (f: CatsupFile) => void, RegExp][] = [
     ["材质加了表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "f64" }] }), /does not carry tables but it has kinds pt/],
-    ["材质只有一条说明", (f) => { const s = f.workpiece.gestures.begin({ label: "说明", direct: true }); f.workpiece.writer.setGeometryNote(s.pass, M, "a", "1"); s.commit(); }, /does not carry tables but it has table notes/],
+    ["材质只有一条说明", (f) => { const s = f.workpiece.gestures.begin({ label: "说明", direct: true }); f.workpiece.writer.setTableNote(s.pass, M, "a", "1"); s.commit(); }, /does not carry tables but it has table notes/],
     ["材质放了 blob", (f) => doCmd(f, "setBlob", { guid: M, tag: 3 }), /does not carry content but it has a blob/],
   ];
   for (const [what, act, re] of cases) it(what, async () => {
@@ -161,20 +161,20 @@ describe("第五刀第 8 条：压实改号", () => {
 });
 
 describe("第五刀第 9 条：几何的说明", () => {
-  it("setGeometryNote 之后写出去再读回来一样；copy 带着；删列之后那条备注还在", async () => {
+  it("setTableNote 之后写出去再读回来一样；copy 带着；删列之后那条备注还在", async () => {
     const f = await openClean(holePack()), g = gid(2);
-    let x = direct(f); f.workpiece.writer.setGeometryNote(x.pass, g, "author", "hand"); x.commit();
+    let x = direct(f); f.workpiece.writer.setTableNote(x.pass, g, "author", "hand"); x.commit();
     x = direct(f); f.workpiece.writer.copy(x.pass, g, gid(40)); x.commit();
     x = direct(f); f.workpiece.writer.table(g, "fc")!.removeColumn(x.pass, "hole"); x.commit();
-    const before = JSON.stringify(f.workpiece.reader.geometryNotes(g));
-    eq(JSON.stringify(f.workpiece.reader.geometryNotes(gid(40))), before, "copy 带着（删列不动说明，所以两样一样）");
+    const before = JSON.stringify(f.workpiece.reader.tableNotes(g));
+    eq(JSON.stringify(f.workpiece.reader.tableNotes(gid(40))), before, "copy 带着（删列不动说明，所以两样一样）");
     eq(JSON.parse(before)["fc.hole"], '{"index_of":"rg"}', "删掉的那一列的备注还在");
     eq(f.workpiece.reader.table(g, "fc")!.columns().map((c) => c.name).join(","), "smooth", "那一列确实删了");
     const again = await openClean(new Map(await fullNow(f)));
-    eq(JSON.stringify(again.workpiece.reader.geometryNotes(g)), JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(before)).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "来回一样（文件头里按名字排）");
-    eq(again.workpiece.reader.geometryNotes(g)!["author"], "hand");
-    eq(again.workpiece.reader.geometryNotes(g)!["fc.hole"], '{"index_of":"rg"}', "没有那一列的备注写出去再读回来还在");
-    eq(JSON.stringify(again.workpiece.reader.geometryNotes(gid(40))), JSON.stringify(again.workpiece.reader.geometryNotes(g)), "copy 出来的那样东西的说明一样");
+    eq(JSON.stringify(again.workpiece.reader.tableNotes(g)), JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(before)).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "来回一样（文件头里按名字排）");
+    eq(again.workpiece.reader.tableNotes(g)!["author"], "hand");
+    eq(again.workpiece.reader.tableNotes(g)!["fc.hole"], '{"index_of":"rg"}', "没有那一列的备注写出去再读回来还在");
+    eq(JSON.stringify(again.workpiece.reader.tableNotes(gid(40))), JSON.stringify(again.workpiece.reader.tableNotes(g)), "copy 出来的那样东西的说明一样");
   });
 });
 

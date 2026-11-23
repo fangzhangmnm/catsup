@@ -157,12 +157,12 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
 export class CannotWriteError extends Error { constructor(m: string) { super(m); this.name = "CannotWriteError"; } }
 
 /** 这样东西要不要写 geometry.safetensors：有至少一张表、或者有说明。 */
-export function hasGeometry(r: AssetReader, guid: Guid): boolean { return r.kinds(guid).length > 0 || r.geometryNotes(guid) !== undefined; }
+export function hasGeometry(r: AssetReader, guid: Guid): boolean { return r.kinds(guid).length > 0 || r.tableNotes(guid) !== undefined; }
 
 /** 内存里一样东西的几何 → 字节。skip = 不写进文件的列（"<种类>.<列名>"；文件库照这样东西的类型在 aw.unstamped 里的 columns 给）。
  *  写不出来 = 抛 CannotWriteError（点名哪样东西、哪一列、哪一行）。 */
 export function writeGeometry(r: AssetReader, guid: Guid, skip: readonly string[] = []): Uint8Array {
-  const notes = r.geometryNotes(guid);
+  const notes = r.tableNotes(guid);
   const kinds = r.kinds(guid);
   const live = new Map<string, number[]>(), renum = new Map<string, Int32Array>();
   for (const k of kinds) {

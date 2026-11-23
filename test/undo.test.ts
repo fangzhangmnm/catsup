@@ -551,6 +551,15 @@ describe("lib/undo 守卫（第四小段）", () => {
     }
     eq(bad.join("\n"), "", "新的撤销库不认识身份、戳、素材、画（施工单第一刀第 4 节），也不认识小表、存盘、按键（第三刀第 7 节：那些住 lib/gesture-policy）");
   });
+  it("第八刀第 6 节第 13 条：lib/undo 里不出现整词小写的 content、gate（commitGate 不算），view 当字段的写法（view: / view?: / .view；preview、TouchView、OldView、isView、报错里的 this view 不算），看法、修改锁（注释也算）", async () => {
+    const nfs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
+    const words = (f: string, src: string): string[] => { const out: string[] = []; src.split("\n").forEach((l, i) => { const w = UNDO_WORDS.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); }); return out; };
+    const bad = nfs.readdirSync("lib/undo").filter((f) => /\.ts$/.test(f)).flatMap((f) => words(`lib/undo/${f}`, nfs.readFileSync(`lib/undo/${f}`, "utf8")));
+    eq(bad.join("\n"), "", "撤销库不认识内容、门、看法、修改锁：那些是上面一层的说法（它只有写的钩子、翻的钩子、落定的钩子）");
+    const src = ["// content", "const gate = 1;", "{ view: 1 }", "{ view?: T }", "o.view = 2;", "// 看法", "// 修改锁",
+      "wp.commitGate = f;", "const preview = 1;", "type A = TouchView;", "type B = OldView;", "isView(x);", "throw new Error(\"this view: gone\");", "// contents gates", "// Content Gate"].join("\n");
+    eq(words("x.ts", src).join("；"), ["content", "gate", "view:", "view?:", ".view", "看法", "修改锁"].map((w, i) => `x.ts:${i + 1}: 出现了「${w}」`).join("；"), "对照：七样各点得出来，后八行不算");
+  });
   it("测试只经 lib/undo/index.ts 用这个库", async () => {
     const nfs = (await import("node:fs" as string)) as { readdirSync(p: string, o?: { recursive: boolean }): string[]; readFileSync(p: string, e: "utf8"): string };
     const bad: string[] = [];
@@ -1078,3 +1087,6 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
     const s2 = wp2.begin(); a2.table("t")!.touch(s2.pass, "p", [0]).data[0] = 5; s2.flush(); s2.cancel();
   });
 });
+
+/** lib/undo 的禁词（第八刀第 6 节第 13 条）：分大小写；content、gate 是整词，view 只拦当字段用的三种写法，报错里的「this view」放过。 */
+const UNDO_WORDS = /\bcontent\b|\bgate\b|(?<!this )\bview\??:|\.view\b|看法|修改锁/;

@@ -7,20 +7,20 @@ import type { ArraysChanges, Changes, JsonChanges } from "../undo/index.ts";
 
 function touched(ch: Changes): Set<Guid> {
   const out = new Set<Guid>();
-  const g = ch.reports.get(STORES.geometry) as ArraysChanges | undefined;
+  const g = ch.reports.get(STORES.tables) as ArraysChanges | undefined;
   if (g) {
     const add = (n: string) => { const t = parseTableName(n); if (t) out.add(t.guid); };
     for (const n of g.tablesAdded) add(n);
     for (const n of g.tablesRemoved) add(n);
     for (const n of g.tables.keys()) add(n);
   }
-  const n = ch.reports.get(STORES.geometryNotes) as JsonChanges | undefined;
+  const n = ch.reports.get(STORES.tableNotes) as JsonChanges | undefined;
   if (n) for (const c of n.changed) out.add(c.key);
   return out;
 }
 
 function checkOne(r: AssetReader, guid: Guid, out: RuleProblem[]): void {
-  const notes = r.geometryNotes(guid);
+  const notes = r.tableNotes(guid);
   if (!notes) return;
   for (const kind of r.kinds(guid)) {
     const t = r.table(guid, kind)!;

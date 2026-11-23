@@ -82,8 +82,8 @@ function loadInto(bytes: Uint8Array) {
   k.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null });
   const g = readGeometry(bytes);
   if (typeof g === "string") throw new Error(g);
-  for (const [kind, t] of g.kinds) k.aw.load.geometry(gid(1), kind, t.rows, t.columns);
-  if (g.notes) k.aw.load.geometryNotes(gid(1), g.notes);
+  for (const [kind, t] of g.kinds) k.aw.load.table(gid(1), kind, t.rows, t.columns);
+  if (g.notes) k.aw.load.tableNotes(gid(1), g.notes);
   return k;
 }
 
@@ -98,7 +98,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     eq(Array.from(pt.column("p")).join(","), "0,0,0,1,0,0,1,1,0,0,1,0");
     eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "o")), '{"name":"o","type":"i32","optional":true}');
     eq(Array.from(r.table(gid(1), "ed")!.has("o")!).join(","), "1,0,1");
-    eq(JSON.stringify(r.geometryNotes(gid(1))), JSON.stringify(Object.fromEntries(Object.entries(notes).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "说明原样（不拆、不解；文件头里的键按名字排，读进来就是那个先后）");
+    eq(JSON.stringify(r.tableNotes(gid(1))), JSON.stringify(Object.fromEntries(Object.entries(notes).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "说明原样（不拆、不解；文件头里的键按名字排，读进来就是那个先后）");
     assert(sameBytes(writeGeometry(r, gid(1)), bytes), "写回去逐字节一样");
   });
   it("删行：只写活着的行、重新编号；index_of 的列跟着改号；optional 的「没有」那几行不改", () => {
@@ -129,10 +129,10 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     s = k.aw.gestures.begin({ label: "越界", direct: true }); r.table(gid(1), "ed")!.set(s.pass, "v", [0], [99, 1]); s.commit();
     e = null; try { writeGeometry(r, gid(1)); } catch (x) { e = x; } assert(/99 is not a live row/.test(String(e)), String(e));
     k.aw.history.undo();
-    s = k.aw.gestures.begin({ label: "说的种类没有", direct: true }); k.aw.writer.setGeometryNote(s.pass, gid(1), "ed.v", '{"index_of":"nope"}'); s.commit();
+    s = k.aw.gestures.begin({ label: "说的种类没有", direct: true }); k.aw.writer.setTableNote(s.pass, gid(1), "ed.v", '{"index_of":"nope"}'); s.commit();
     e = null; try { writeGeometry(r, gid(1)); } catch (x) { e = x; } assert(/not a kind it has/.test(String(e)), String(e));
     k.aw.history.undo();
-    s = k.aw.gestures.begin({ label: "说明不是 JSON", direct: true }); k.aw.writer.setGeometryNote(s.pass, gid(1), "ed.v", "{"); s.commit();
+    s = k.aw.gestures.begin({ label: "说明不是 JSON", direct: true }); k.aw.writer.setTableNote(s.pass, gid(1), "ed.v", "{"); s.commit();
     e = null; try { writeGeometry(r, gid(1)); } catch (x) { e = x; } assert(/not JSON/.test(String(e)), String(e));
   });
   it("跳过的列不写（文件库照 aw.unstamped 交进来；第八刀第 2 节）；删列之后那条备注还在、原样写", () => {

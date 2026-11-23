@@ -122,7 +122,7 @@ export async function lookOf(r: import("../lib/asset-workpiece/index.ts").AssetR
         out.push(`  ${k}.${c.name} ${c.type}${c.width === undefined ? "" : `x${w}`} ${live.map((i) => (h && h[i] !== 1 ? "-" : Array.from(d).slice(i * w, i * w + w).join(" "))).join(",")}`);
       }
     }
-    const n = r.geometryNotes(g); if (n) out.push(`  notes ${JSON.stringify(n)}`);
+    const n = r.tableNotes(g); if (n) out.push(`  notes ${JSON.stringify(n)}`);
     const b = r.blob(g); if (b) out.push(`  blob ${b.format} ${Array.from(await b.toBytes()).join(",")}`);
   }
   return out.join("\n");

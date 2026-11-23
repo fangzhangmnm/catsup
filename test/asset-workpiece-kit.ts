@@ -41,8 +41,8 @@ export function commands(): U.CommandTable<AssetWriter> {
   t.define("setProp", { run: (w, p, x) => { const o = a(x), g = o.guid as string, n = o.name as string; if (o.del) w.delete(p, g, [], w.doc(g) && n in w.doc(g)! ? [n] : []); else w.put(p, g, [], [n], [o.value]); } });
   // 往里放 / 删一格：at = 字典的路，name = 那一格（以前叫 setIn，按下标走清单的那种第七刀拿掉了）
   t.define("setIn", { run: (w, p, x) => { const o = a(x), g = o.guid as string, at = o.at as string[]; if (o.del) w.delete(p, g, at, [o.name as string]); else w.put(p, g, at, [o.name as string], [o.value]); } });
-  t.define("addGeo", { run: (w, p, x) => { const o = a(x), rows = num(o.rows); w.addGeometry(p, o.guid as string, o.kind as string, rows, colsOf(o.cols as unknown as ColArg[], rows)); } });
-  t.define("removeGeo", { run: (w, p, x) => { const o = a(x); w.removeGeometry(p, o.guid as string, o.kind as string); } });
+  t.define("addGeo", { run: (w, p, x) => { const o = a(x), rows = num(o.rows); w.addTable(p, o.guid as string, o.kind as string, rows, colsOf(o.cols as unknown as ColArg[], rows)); } });
+  t.define("removeGeo", { run: (w, p, x) => { const o = a(x); w.removeTable(p, o.guid as string, o.kind as string); } });
   /** 加几行，给一列填一个数。 */
   t.define("addRows", { run: (w, p, x) => {
     const o = a(x), tab = w.table(o.guid as string, o.kind as string)!;
@@ -108,12 +108,12 @@ export function fresh(opts: { rules?: readonly Rule[]; devChecks?: boolean; quot
 export function seeded(opts: Parameters<typeof fresh>[0] = {}): Kit {
   const k = fresh(opts), L = k.aw.load;
   L.asset(gid(1), { _type: "geo", _etag: "e0", _timestamp: "t0", name: "box", mat: { ref: gid(3) }, list: [{ ref: gid(2) }, 5, { deep: { ref: gid(3) } }] });
-  L.geometry(gid(1), "pt", 4, [
+  L.table(gid(1), "pt", 4, [
     { spec: { name: "p", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3] },
     { spec: { name: "sel", type: "f64" }, data: [1, 0, 1, 0] },
     { spec: { name: "o", type: "f64", optional: true }, data: [5, 0, 7, 0], has: [1, 0, 1, 0] },
   ]);
-  L.geometry(gid(1), "ed", 2, [{ spec: { name: "i", type: "i32" }, data: [10, 20] }]);
+  L.table(gid(1), "ed", 2, [{ spec: { name: "i", type: "i32" }, data: [10, 20] }]);
   L.asset(gid(2), { _type: "pic", _etag: "e0", _timestamp: "t0", name: "img" });
   L.blob(gid(2), new Tagged(7));
   L.asset(gid(3), { _type: "plain", _etag: null, _timestamp: null, name: "mat", tint: 3 });

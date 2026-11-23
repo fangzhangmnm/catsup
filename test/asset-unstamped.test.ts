@@ -63,8 +63,8 @@ describe("第八刀测试第 6 条：门不让，算改过的每一种写都被�
     ["删行", (w, s) => w.table(gid(1), "pt")!.removeRows(s, [0])],
     ["加不在清单里的列", (w, s) => w.table(gid(1), "pt")!.addColumn(s, { name: "q", type: "f64" })],
     ["删不在清单里的列", (w, s) => w.table(gid(1), "pt")!.removeColumn(s, "o")],
-    ["加表", (w, s) => w.addGeometry(s, gid(4), "pt", 1, [{ spec: { name: "sel", type: "f64" }, data: [0] }])],
-    ["删表", (w, s) => w.removeGeometry(s, gid(1), "ed")],
+    ["加表", (w, s) => w.addTable(s, gid(4), "pt", 1, [{ spec: { name: "sel", type: "f64" }, data: [0] }])],
+    ["删表", (w, s) => w.removeTable(s, gid(1), "ed")],
     ["不在清单里的路", (w, s) => w.put(s, gid(1), [], ["name"], ["x"])],
     ["写在清单里那条路上面的（整项换掉）", (w, s) => w.put(s, gid(5), ["parts"], [1], [{ id: 1, look: 9, at: 0 }], { by: "id" })],
     ["写在清单里那条路上面的（整个清单换掉）", (w, s) => w.put(s, gid(5), [], ["parts"], [[]])],
@@ -73,7 +73,7 @@ describe("第八刀测试第 6 条：门不让，算改过的每一种写都被�
     ["删不在清单里的路", (w, s) => w.delete(s, gid(1), [], ["mat"])],
     ["整个换 blob", (w, s) => w.setBlob(s, gid(2), new Tagged(8))],
     ["画面", (_w, s, p) => p.begin(s, "pixels")],
-    ["表的说明", (w, s) => w.setGeometryNote(s, gid(1), "pt.p", "x")],
+    ["表的说明", (w, s) => w.setTableNote(s, gid(1), "pt.p", "x")],
     ["add", (w, s) => w.add(s, gid(9), "plain")],
     ["remove", (w, s) => w.remove(s, gid(3))],
     ["copy", (w, s) => w.copy(s, gid(3), gid(9))],
@@ -130,7 +130,7 @@ describe("第八刀测试第 8 条：同名的列、同样的路、同样的块�
     });
     const p = Painting.blank(PW, PH, OPTS);
     aw.load.asset(gid(1), { _type: "geo2", _etag: "e0", _timestamp: "t0" });
-    aw.load.geometry(gid(1), "pt", 1, [{ spec: { name: "sel", type: "f64" }, data: [0] }]);
+    aw.load.table(gid(1), "pt", 1, [{ spec: { name: "sel", type: "f64" }, data: [0] }]);
     aw.load.asset(gid(2), { _type: "plain", _etag: "e0", _timestamp: "t0" });
     aw.load.asset(gid(3), { _type: "pic2", _etag: "e0", _timestamp: "t0" }); aw.load.blob(gid(3), p);
     const st = () => [1, 2, 3].map((i) => aw.reader.doc(gid(i))!._etag).join(" ");

@@ -584,7 +584,7 @@ export interface ArrayTable {
   addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
   removeColumn(pass: WritePass, name: string): void;
   /** 成批直接改：先说要碰哪些行，表把这些行现在的值记进账，交出可以直接写的整列。只给 f64 的列。
-   *  进门：这一列是 f64；每一行活着；optional 的列每一行得是「有」。门照 set（内容的列问门，看法的列不问）。 */
+   *  进门：这一列是 f64；每一行活着；optional 的列每一行得是「有」。写之前和 set 一样先经工件问一次（这一列的写的口，第八刀第 2 节）。 */
   touch(pass: WritePass, column: string, rows: ArrayLike<number>): TouchView;
 }
 
