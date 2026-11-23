@@ -169,7 +169,7 @@ describe("第十三刀（改）测试第 10 条（比对的人那一半）：接
       assert(t, `登记写错 = 抛：${J(bad)}`);
     }
     const names = Object.getOwnPropertyNames(RefDiffer.prototype).filter((x) => x !== "constructor").sort();
-    eq(J(names), J(["all", "attach", "attached", "broken", "clearFault", "dispose", "fault", "onDiff", "pending", "reader", "rebuild"]), "公开的口就这些（没有补齐的口）");
+    eq(J(names), J(["all", "attach", "attached", "broken", "clearFault", "dispose", "fault", "onDiff", "pending", "pendingWrites", "reader", "rebuild"]), "公开的口就这些（没有补齐的口）");
   });
   it("自己比到一半抛了：broken 记上、往外抛（底层报成听的人抛了）；之后 all() / pending() 抛；发布照到但不比；rebuild() 之后好，叫一遍听的人（两个 null）", () => {
     const k = fresh(), A = k.aw, g = A.gestures;

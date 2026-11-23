@@ -13,7 +13,8 @@ import { TRANSFORM, composeChild, placementOf, placementValue } from "./placemen
 import { isObj, partsIn, type PartItem } from "./parts-read.ts";
 export type { PartItem } from "./parts-read.ts";
 export { PlaceIndex } from "./place-index.ts";
-export { DependencyGraph, type GraphReads, type PlaceEdge, type Use, type UseKind } from "./graph.ts";
+export { PartGraph, PART_SLOT, type PartReads, type PlaceEdge } from "./part-graph.ts";
+export { usesByKind, usedByKind, type Use, type UseKind } from "./uses.ts";
 export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
 export { registerPartCommands } from "./part-commands.ts";
 

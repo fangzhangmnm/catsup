@@ -133,3 +133,4 @@ export class Dependencies {
 
 export { registerDependencyCommands } from "./commands.ts";
 export { RefDiffer, type DiffSource, type KeyedSlot, type RefAt, type RefDelta, type RefNow } from "./diff.ts";
+export { DependencyGraph, type DepReads, type RefCount } from "./graph.ts";

@@ -207,16 +207,15 @@ export class RefDiffer {
   }
   /** 这一刻和上一次发布之间，引用差了什么。现比，不存，不动旧记录。没有一步开着 = 空的。 */
   pending(): readonly RefDelta[] {
-    const r = this.#good(), c = this.#src!.pending();
-    if (!c) return NONE;
-    const ws = new Map<Guid, JsonTouched[]>();
-    for (const [g, xs] of this.#frames) ws.set(g, [...xs]);
-    for (const [g, a] of c.assets) { const xs = ws.get(g); if (xs) xs.push(...a.json); else ws.set(g, [...a.json]); }
+    const r = this.#good(), ws = this.#window();
     if (!ws.size) return NONE;
     const out: RefDelta[] = [];
     for (const [g, xs] of ws) this.#diff(r, g, xs, false, out);
     return out.length ? Object.freeze(out) : NONE;
   }
+  /** 这一刻和上一次发布之间可能写过的地方（这一步开头以来的，加上这一步里帧发布过的）：每样东西 → 那几段 json 写。
+   *  只会多不会少；没有一步开着 = 空的。给听的人在 pending() 之外还要现查别的东西时用（它不知道这些写是什么意思）。 */
+  pendingWrites(): ReadonlyMap<Guid, readonly JsonTouched[]> { this.#good(); return this.#window(); }
   /** 接着的那份工件读的面。 */
   get reader(): AssetReader { return this.#need(); }
   /** 听的人抛过的第一个错（没抛过 = null）。 */
@@ -226,6 +225,13 @@ export class RefDiffer {
   get broken(): { readonly error: unknown } | null { return this.#broken; }
 
   // ---- 里面 ----
+  #window(): Map<Guid, JsonTouched[]> {
+    const c = this.#src!.pending(), ws = new Map<Guid, JsonTouched[]>();
+    if (!c) return ws;
+    for (const [g, xs] of this.#frames) ws.set(g, [...xs]);
+    for (const [g, a] of c.assets) { if (!a.json.length) continue; const xs = ws.get(g); if (xs) xs.push(...a.json); else ws.set(g, [...a.json]); }
+    return ws;
+  }
   #need(): AssetReader {
     if (!this.#src) throw new Error("RefDiffer: not attached yet (attach it to a workpiece first)");
     return this.#src.reader;

@@ -6,12 +6,13 @@
 //   全程不调 rebuildRefs()。
 // 三个口：setup = 装好起头的东西之后（接比对的人、两张表）；settled = 每次可能发布过之后；midStep = 一步开着、刚做完一下之后（写、跑、预演、失败、被拒、发帧）。
 // 笨办法：把每样东西的 JSON 翻一遍，自己写，不从 lib 里拿。
+// 第 2 段加：接线（graphs / wired，照施工单「接线的先后」）、两张表四个读法对笨办法（compareDep / compareParts）、dumpTables、placeCounts。
 import { eq } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import type { AssetReader, AssetWorkpiece, AssetWriter, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
-import { registerPartCommands } from "../lib/expansion/index.ts";
-import { registerDependencyCommands } from "../lib/dependency/index.ts";
+import { PART_SLOT, PartGraph, registerPartCommands, type PartReads } from "../lib/expansion/index.ts";
+import { DependencyGraph, RefDiffer, registerDependencyCommands, type DepReads } from "../lib/dependency/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
 
 export const J = (v: unknown) => JSON.stringify(v);
@@ -242,4 +243,65 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
   hooks.settled(`seed ${seed} end`);
   eq(g.open, null, "走完没有开着的");
   return kinds;
+}
+
+// ---- 接线（第十三刀（改）第 4 节「接线的先后」）：比对的人 → 两张表 → 建工件（规矩可以用两张表）→ 接上 ----
+export interface Graphs { readonly differ: RefDiffer; readonly dep: DependencyGraph; readonly parts: PartGraph }
+/** 比对的人（登记 parts，除非 keyed 是 false）和两张表，还没接工件。 */
+export function graphs(keyed = true): Graphs {
+  const differ = new RefDiffer(keyed ? { keyed: [PART_SLOT] } : undefined);
+  return { differ, dep: new DependencyGraph(differ), parts: new PartGraph(differ) };
+}
+/** 照先后接好：两张表 → 建工件（rules 拿得到两张表）→ 装起头的东西（load）→ 比对的人接上。 */
+export function wired(opts: { readonly rules?: (gs: Graphs) => readonly Rule[]; readonly keyed?: boolean; readonly load?: (aw: AssetWorkpiece) => void } = {}): Graphs & { readonly k: ReturnType<typeof fresh> } {
+  const gs = graphs(opts.keyed ?? true);
+  const k = fresh({ rules: opts.rules ? [...opts.rules(gs)] : [] });
+  opts.load?.(k.aw);
+  gs.differ.attach(k.aw);
+  return { ...gs, k };
+}
+
+// ---- 笨办法对两张表的读法 ----
+const sortedKeys = (m: ReadonlyMap<Guid, number> | undefined) => [...(m?.keys() ?? [])].sort(byStr);
+function revOf(m: Map<Guid, Map<Guid, number>>): Map<Guid, Map<Guid, number>> {
+  const r = new Map<Guid, Map<Guid, number>>();
+  for (const [a, row] of m) for (const [b, n] of row) { let x = r.get(b); if (!x) r.set(b, (x = new Map())); x.set(a, n); }
+  return r;
+}
+/** 依赖图的四个读法逐样对笨办法：names = 现有的东西 + extra。 */
+export function compareDep(v: DepReads, r: AssetReader, extra: readonly Guid[], what: string): void {
+  const fwd = bruteUses(r), rev = revOf(fwd), names = [...new Set([...r.guids(), ...extra])];
+  const rows = (m: ReadonlyMap<Guid, number> | undefined) => J(sortedKeys(m).map((g) => ({ guid: g, count: m!.get(g) })));
+  for (const g of names) {
+    eq(J(v.uses(g)), rows(fwd.get(g)), `${what}: dep uses(${g})`);
+    eq(J(v.usedBy(g)), rows(rev.get(g)), `${what}: dep usedBy(${g})`);
+    const seen = new Set<Guid>([g]), out: Guid[] = [], st = [g];
+    while (st.length) for (const x of fwd.get(st.pop()!)?.keys() ?? []) if (!seen.has(x)) { seen.add(x); out.push(x); st.push(x); }
+    eq(J(v.closure(g)), J(out.sort(byStr)), `${what}: dep closure(${g})`);
+    const u = rev.get(g);
+    eq(v.userCount(g), u ? u.size - (u.has(g) ? 1 : 0) : 0, `${what}: dep userCount(${g})`);
+  }
+}
+/** 部件图的四个读法逐样对笨办法（照走法的认法数）。 */
+export function compareParts(v: PartReads, r: AssetReader, extra: readonly Guid[], what: string): void {
+  const fwd = brutePlaces(r), rev = revOf(fwd), names = [...new Set([...r.guids(), ...extra])];
+  const reach = (from: Guid): Set<Guid> => { const seen = new Set<Guid>(), st = [...(fwd.get(from)?.keys() ?? [])]; while (st.length) { const x = st.pop()!; if (seen.has(x)) continue; seen.add(x); for (const y of fwd.get(x)?.keys() ?? []) st.push(y); } return seen; };
+  const probe = names.slice(0, 10);
+  for (const g of names) {
+    eq(J(v.places(g)), J(sortedKeys(fwd.get(g))), `${what}: parts places(${g})`);
+    eq(J(v.placedBy(g)), J(sortedKeys(rev.get(g))), `${what}: parts placedBy(${g})`);
+    for (const b of probe) eq(v.placeCount(g, b), fwd.get(g)?.get(b) ?? 0, `${what}: parts placeCount(${g}, ${b})`);
+    const R = reach(g);
+    for (const b of probe) eq(v.reaches(g, b), R.has(b), `${what}: parts reaches(${g}, ${b})`);
+  }
+}
+/** 两张表在一组名字上的全部答案（看问之前之后变没变）。 */
+export function dumpTables(dep: DepReads, parts: PartReads, names: readonly Guid[]): string {
+  return J(names.map((g) => [dep.uses(g), dep.usedBy(g), dep.closure(g), dep.userCount(g), parts.places(g), parts.placedBy(g), names.map((b) => [parts.placeCount(g, b), parts.reaches(g, b)])]));
+}
+/** 谁摆着谁、几次（看变了的边用）。 */
+export function placeCounts(r: AssetReader): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const [a, row] of brutePlaces(r)) for (const [b, n] of row) m.set(`${a}\u0001${b}`, n);
+  return m;
 }

@@ -304,7 +304,8 @@ describe("第十刀测试第 7 条：守卫——lib/expansion 往外只 import 
       for (const m of src.matchAll(/^\s*(import|export)\s+(type\s+)?[^;]*?from\s+"([^"]+)"/gm)) {
         const spec = m[3], typeOnly = !!m[2];
         if (spec.startsWith("./")) continue;
-        if ((spec === "../asset-workpiece/index.ts" || spec === "../undo/index.ts") && typeOnly) continue;
+        // 大刀第十三刀（改）：lib/expansion → lib/dependency 是线里对线里（部件图听比对的人、分摆和提到读依赖图），也只许 import type 它的出口
+        if ((spec === "../asset-workpiece/index.ts" || spec === "../undo/index.ts" || spec === "../dependency/index.ts") && typeOnly) continue;
         bad.push(`lib/expansion/${f}: ${m[0].trim()}`);
       }
       for (const m of src.matchAll(/import\(\s*["']([^"']+)["']/g)) bad.push(`lib/expansion/${f}: dynamic import ${m[1]}`);
