@@ -14,6 +14,7 @@
 //   一样东西整个没了 = 整张重读读到空的、认不出）都经 #bump，所以不会漏；整张重读读回一模一样的 = 净数是零 = 不报。
 import type { AssetChange, AssetChanges, AssetReader, Guid, JsonId, JsonTouched } from "../asset-workpiece/index.ts";
 import { partsIn, readableItem } from "./parts-read.ts";
+import type { PlaceEdge } from "./graph.ts";
 
 /** 一样东西的 json 上这一处写落在 parts 的哪儿：整张 / 这几项 / 不相干。 */
 type Hit = "whole" | readonly JsonId[] | null;
@@ -53,8 +54,7 @@ export function partsHit(a: AssetChange): "whole" | ReadonlySet<JsonId> | null {
 
 interface Owned { readonly map: Map<Guid, Guid>; extra: Guid[] | null; sorted: readonly Guid[] | null }
 const EMPTY: readonly Guid[] = Object.freeze([]);
-/** 一条变了的边：owner 的部件摆 of 的次数这一次动过。 */
-export interface PlaceEdge { readonly owner: Guid; readonly of: Guid }
+export type { PlaceEdge } from "./graph.ts";
 const NO_EDGES: readonly PlaceEdge[] = Object.freeze([]);
 
 /** 谁摆着谁。从工件算出来的：不是真相，随时能从头重算。 */

@@ -12,7 +12,8 @@ import type { Json } from "../undo/index.ts";
 import { TRANSFORM, composeChild, placementOf, placementValue } from "./placement.ts";
 import { isObj, partsIn, type PartItem } from "./parts-read.ts";
 export type { PartItem } from "./parts-read.ts";
-export { PlaceIndex, type PlaceEdge } from "./place-index.ts";
+export { PlaceIndex } from "./place-index.ts";
+export { DependencyGraph, type GraphReads, type PlaceEdge, type Use, type UseKind } from "./graph.ts";
 export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
 export { registerPartCommands } from "./part-commands.ts";
 
