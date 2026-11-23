@@ -107,20 +107,23 @@ const trailText = (base: Where, trail: readonly (string | number)[]) => whereTex
 const FROZEN = new WeakSet<object>();
 /** 查是不是 JSON，交回一份新的。freeze = 深冻住（copyJson 用）；不然 = 普通的、可以原地改的（组件里面放的）。
  *  调的人之后改他那一份都不影响这一份。不是 JSON = 抛，说清是哪一处。 */
-function take(v: unknown, base: Where, trail: (string | number)[], seen: Set<object>, freeze: boolean): Json {
+/** 查环：这一路上面的几层。头 ANC_SHALLOW 层放在数组 anc 里（一个一个比，层数少时比查集合便宜、放进拿出不造东西），更深的放进 seen。 */
+const ANC_SHALLOW = 32;
+function take(v: unknown, base: Where, trail: (string | number)[], anc: object[], seen: Set<object>, freeze: boolean): Json {
   if (v === null || typeof v === "boolean" || typeof v === "string") return v as Json;
   if (typeof v === "number") { if (!Number.isFinite(v)) throw new Error(`${trailText(base, trail)}: ${v} is not a finite number`); return v; }
   if (typeof v !== "object") throw new Error(`${trailText(base, trail)}: a ${typeof v} is not JSON`);
   if (freeze && FROZEN.has(v)) return v as Json;
-  if (seen.has(v)) throw new Error(`${trailText(base, trail)}: a cycle is not JSON`);
-  seen.add(v);
+  const deep = anc.length >= ANC_SHALLOW;
+  if (anc.includes(v) || (deep && seen.has(v))) throw new Error(`${trailText(base, trail)}: a cycle is not JSON`);
+  if (deep) seen.add(v); else anc.push(v);
   let out: MDict | MList;
   if (Array.isArray(v)) {
     const a: MList = [];
     for (let i = 0; i < v.length; i++) {
       if (!(i in v)) { trail.push(i); throw new Error(`${trailText(base, trail)}: a hole is not JSON`); }
       trail.push(i);
-      const c = take(v[i], base, trail, seen, freeze);
+      const c = take(v[i], base, trail, anc, seen, freeze);
       trail.pop();
       a.push(c);
     }
@@ -130,30 +133,31 @@ function take(v: unknown, base: Where, trail: (string | number)[], seen: Set<obj
     const o: MDict = {};
     for (const k of Object.keys(v)) {
       trail.push(k);
-      const c = take((v as Record<string, unknown>)[k], base, trail, seen, freeze);
+      const c = take((v as Record<string, unknown>)[k], base, trail, anc, seen, freeze);
       trail.pop();
       def(o, k, c);
     }
     out = o;
   }
-  seen.delete(v);
+  if (deep) seen.delete(v); else anc.pop();
   if (freeze) { Object.freeze(out); FROZEN.add(out); }
   return out as Json;
 }
 /** 抄进来：查是不是 JSON，交回一份普通的新的（冻过的也抄：组件里面不放冻住的）。 */
 // 抄进来一份一份地叫：查环的集合、记路的数组、「哪一处」每次开头清空重用，不为每个值新建（第七刀的补第二步第 3 处）。
 // 读交进来的值可能叫到调的人的读取器、它再叫抄进来：套着叫时里面那一次用自己新的一份，不碰外面那一次的。
-const IN_WHERE: Where = { w: "", label: null, i: 0 }, IN_TRAIL: (string | number)[] = [], IN_SEEN = new Set<object>();
+const IN_WHERE: Where = { w: "", label: null, i: 0 }, IN_TRAIL: (string | number)[] = [], IN_ANC: object[] = [], IN_SEEN = new Set<object>();
 let inBusy = false;
 const copyIn = (v: unknown, where: string, label: string | null = null, i = 0): Json => {
-  if (inBusy) return take(v, { w: where, label, i }, [], new Set(), false);
+  if (inBusy) return take(v, { w: where, label, i }, [], [], new Set(), false);
   inBusy = true;
-  IN_WHERE.w = where; IN_WHERE.label = label; IN_WHERE.i = i; IN_TRAIL.length = 0; IN_SEEN.clear();
-  try { return take(v, IN_WHERE, IN_TRAIL, IN_SEEN, false); } finally { inBusy = false; IN_SEEN.clear(); }
+  IN_WHERE.w = where; IN_WHERE.label = label; IN_WHERE.i = i; IN_TRAIL.length = 0; IN_ANC.length = 0;
+  // 走完一份 take 自己把放进去的都拿掉了，不用清；只有抛了才清（集合清一次 = 引擎换一张新表）
+  try { return take(v, IN_WHERE, IN_TRAIL, IN_ANC, IN_SEEN, false); } catch (e) { if (IN_SEEN.size) IN_SEEN.clear(); throw e; } finally { inBusy = false; }
 };
 /** 查是不是 JSON，交回深冻住的一份新的：原来那份不动、不冻（调的人之后改它不影响这一份）。不是 = 抛。
  *  手势记命令的参数用（大刀第三刀第 3 节「进门」）；要留一份不变的读出来的值也用它。它冻过的值原样交回，不再抄。 */
-export function copyJson(v: unknown, where: string): Json { return take(v, { w: where, label: null, i: 0 }, [], new Set(), true); }
+export function copyJson(v: unknown, where: string): Json { return take(v, { w: where, label: null, i: 0 }, [], [], new Set(), true); }
 
 // ---- 地址 ----
 /** 清单 → by → 身份到位置（不是带身份的清单 = null）。 */

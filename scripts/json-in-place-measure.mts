@@ -63,3 +63,23 @@ function dictDelete(keys = 100000, del = 1000, reps = Number(process.env.DICT_RE
   const r = dictDelete();
   console.log(`十万个键的字典一条指令删一千个键：指令 ${fmt(r.del)} ms / 落定 ${fmt(r.commit)} / 撤销 ${fmt(r.undo)} / 重做 ${fmt(r.redo)}（${process.env.DICT_REPS ?? 5} 次中位）`);
 }
+// 第七刀的补第二步加的一种（edited 2026-11-22 by Claude Opus 5.5）：十万个键的字典里加一个键（加在最后），落定、撤销、重做各多久（五次中位）。
+function dictAdd(keys = 100000, reps = Number(process.env.DICT_REPS ?? 5)): { add: number; commit: number; undo: number; redo: number } {
+  const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
+  const r = { add: [] as number[], commit: [] as number[], undo: [] as number[], redo: [] as number[] };
+  for (let k = 0; k < reps; k++) {
+    const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), d: Record<string, U.Json> = {};
+    for (let i = 0; i < keys; i++) d[`key${i}`] = i;
+    j.load("d", d);
+    const s = wp.begin();
+    let t = performance.now(); j.put(s.pass, ["d"], ["new"], [1]); r.add.push(performance.now() - t);
+    t = performance.now(); s.commit(); r.commit.push(performance.now() - t);
+    t = performance.now(); wp.history.undo(); r.undo.push(performance.now() - t);
+    t = performance.now(); wp.history.redo(); r.redo.push(performance.now() - t);
+  }
+  return { add: med(r.add), commit: med(r.commit), undo: med(r.undo), redo: med(r.redo) };
+}
+{
+  const r = dictAdd();
+  console.log(`十万个键的字典加一个键：指令 ${fmt(r.add)} ms / 落定 ${fmt(r.commit)} / 撤销 ${fmt(r.undo)} / 重做 ${fmt(r.redo)}（${process.env.DICT_REPS ?? 5} 次中位）`);
+}
