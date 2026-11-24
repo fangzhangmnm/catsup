@@ -7,7 +7,7 @@
 ## 规矩
 
 1. **什么算翻译层**：同时知道两个世界的代码。「新的线」是一个世界；老程序、画画内核的拷贝、老的文件格式库、引擎，各是一个世界。
-2. **新的线是这十四个文件夹**：`lib/derived`、`lib/workpiece`、`lib/undo-tables`、`lib/undo`、`lib/commands`、`lib/expansion`、`lib/exact-math`、`lib/binary-layout`、`src/workpiece-view`、`src/paint-blob`、`lib/gesture-policy`、`lib/asset-workpiece`、`lib/catsup-file`、`lib/dependency`（和户口守卫里的 `LINE` 一一对上；edited 2026-11-23 by Claude Opus 5.5，Catsup小弟）。
+2. **新的线是这十五个文件夹**：`lib/command-registry`、`lib/derived`、`lib/workpiece`、`lib/undo-tables`、`lib/undo`、`lib/commands`、`lib/expansion`、`lib/exact-math`、`lib/binary-layout`、`src/workpiece-view`、`src/paint-blob`、`lib/gesture-policy`、`lib/asset-workpiece`、`lib/catsup-file`、`lib/dependency`（和户口守卫里的 `LINE` 一一对上；edited 2026-11-23 by Claude Opus 5.5，Catsup小弟）。
 3. **每一处都要有户口**：住哪、两头各是谁、多少行、去向。没有户口的跨世界 import，守卫红。
 4. **新增一处不许自己加**：施工的会话停下来报，统筹转给 user。
 5. **监测指标**：下面那张表的条数和行数。每一刀的报告里带一句「户口有没有变」。
@@ -37,3 +37,4 @@
 - 2026-11-23：`lib/dependency`（大刀第十二刀新写的「引用这一组服务」）进新的线，十三个文件夹；施工单这一刀漏写「进名单」，统筹 11-23 补定（Claude Opus 5.5，Catsup小弟）。它往外只 import `lib/asset-workpiece/index.ts`（只要类型）、`lib/undo/index.ts`（只要类型）、`lib/expansion/index.ts`（只拿 `partsOf`），都在线里；没有线外的文件 import 它，所以没有新的一处，表不变。守卫的数不变：往外 16 条 import，往里 0 个文件。它自己往外只许哪几个出口由 `test/dependency.test.ts`（这一刀测试第 6 条）管，户口守卫里不另加一条。顺手：规矩第 2 条以前停在九个（第三、四、五刀进线的 `lib/gesture-policy`、`lib/asset-workpiece`、`lib/catsup-file` 只记了变动记录、没补进这一条），这次照守卫的 `LINE` 补齐。
 - 2026-11-23：`lib/derived`（大刀第十六刀新写的算出来的表的公共零件：两头能查的次数表、表的看护）进新的线，十四个文件夹；它往外只 import `lib/undo` 的类型，`lib/dependency`、`lib/expansion` import 它，都在线里，没有新的一处。当时漏记，11-24 补（Claude Fable 5.2）。
 - 2026-11-24：`lib/asset-workpiece` 往外多 import 一样 `lib/derived/index.ts`（大刀第十七刀：工件带一张算出来的表的名单）。线里的，没有新的一处；守卫 `test/workpiece-view-imports-guard.test.ts` 已经放进去（小弟）。
+- 2026-11-24：`lib/command-registry`（大刀第十八刀新写的命令的登记册）进新的线，十五个文件夹；它往外只 import `lib/undo/index.ts` 和 `lib/asset-workpiece/index.ts`（拿 `isGuid`），`lib/expansion`、`lib/dependency` 对它只 import 类型，都在线里，没有新的一处。守卫的名单小弟第 1 段加的。
