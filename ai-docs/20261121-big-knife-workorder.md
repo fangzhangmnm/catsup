@@ -3302,6 +3302,103 @@ export class DerivedList {
 碰到这一页没写的事，或者两句话顶着：停下来问统筹。
 
 
+## 第十八刀：命令的登记——每条命令登记参数的样子和一句说明；查参数的样子只在一处；能列出全部命令
+
+> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-24。user 1.558「如果没问题的话，我们先做一下命令的登记吧」。**上限 60 分钟**，做完停下来报，不接下一刀。
+> 来历：user 1.489（手势接的是指令，指令登记，上层用）、1.494（要的是一串「名字加参数」的命令能照着放一遍；语言不另做，就用 JavaScript）；统筹 2.508、2.510。
+> 这是线以下的契约之一：命令的名字和参数，上面每一家（手势、面板、键位、脚本、探针）都要踩。
+
+**现在的样子（统筹读的）**：底层的命令表（`lib/undo` 的 `CommandTable`）一条命令只登记名字和一段「照参数写」的程序，能列出名字。十条命令分在两家（`lib/expansion` 七条、`lib/dependency` 三条），两家各手写了一套查参数的小函数（`bad`、`argsOf`、`guidArg`、一串不许重……），长得一样。手势、落定、历史里记着每一步调了哪几条命令、马后炮，都已经有，**这一刀不动它们**。
+
+**做完之后**：
+
+- 一条命令登记四样：名字、一句说明、参数的样子（数据）、照参数写的程序。
+- 查参数的样子只在登记册一处；各家的命令只查样子之外的事（在不在这份文件里、两串是不是一样长……）。
+- 能列出全部命令和它们参数的样子（给脚本、面板、键位、探针用）。
+- 生成一页命令清单，给 user 过目。
+
+### 1. 登记册（新，`lib/command-registry/`；中间层；不动底层的命令表）
+
+```ts
+/** 参数的样子：数据，能列出来给人和脚本看。只收现在十条命令用得到的几种，以后用到再加。 */
+export type Shape =
+  | { readonly kind: "guid" }                                              // 小写 8-4-4-4-12
+  | { readonly kind: "string" }                                            // 非空的字符串
+  | { readonly kind: "number" } | { readonly kind: "boolean" }
+  | { readonly kind: "json" }                                              // 任何 JSON
+  | { readonly kind: "list"; readonly of: Shape; readonly unique?: true }  // 非空的清单；unique = 里面不许重
+  | { readonly kind: "map"; readonly keys: "guid" | "string"; readonly of: Shape }   // 非空的字典
+  | { readonly kind: "tuple"; readonly of: readonly Shape[] };             // 定长
+export interface Param { readonly shape: Shape; readonly optional?: true; readonly doc?: string }
+export interface CommandSpec<W> {
+  readonly name: string;      // "<组>.<动作>"：正好两段，字母开头
+  readonly doc: string;       // 一句说明，英文，给开发的人和脚本看（界面上的叫法以后归 i18n，照名字查，不在这里）
+  readonly params: { readonly [key: string]: Param };
+  run(w: W, pass: WritePass, args: { readonly [key: string]: Json }): unknown;
+}
+export interface CommandInfo { readonly name: string; readonly group: string; readonly doc: string; readonly params: { readonly [key: string]: Param } }
+export class CommandRegistry<W> {
+  /** 底层的那张表（交给工件）。只有登记册往里登记。 */
+  readonly table: CommandTable<W>;
+  define(spec: CommandSpec<W>): void;    // 名字不合规矩、重名、说明空、样子写错 = 抛
+  list(): readonly CommandInfo[];        // 照名字排；冻住的
+  get(name: string): CommandInfo | undefined;
+}
+```
+
+- `define` 把 `run` 包一层登记进 `table`：先照 `params` 查（参数不是字典、多出来的键、少了必有的键、样子不对 = 抛 `<名字>: …`，什么都没写），查过了才叫 `spec.run`。可省的参数没给 = `args` 里没有这个键。
+- 组 = 名字里点前面那一段，不另登记。
+- 「现在能不能做」不加问法：试跑一遍再取消就是答案（预演那一套）。
+- **「什么算 GUID 的样子」全仓只留一处**：工件里已经有的话，从工件的出口拿；没有出口就在工件加一个，登记册和别处都用它。两家命令文件里各自的 `GUID_RE` 删掉。
+- 它认识的词：名字、组、说明、参数的样子。不认识引用、部件。
+
+### 2. 十条命令搬过去
+
+- `registerPartCommands(reg)`、`registerDependencyCommands(reg)` 收登记册。各自手写的 `bad` / `argsOf` / `guidArg` / 查一串不许重 这些，能由 `params` 说的都删掉，换成 `params`。样子之外的检查（在不在、长度对不对、新旧相同……）留在 `run` 里。
+- 行为不变：同样的调用，写进去的东西一样。报错的话可以变，测试跟着改，一条一行记下。
+- 守卫：`lib`、`src` 里只有 `lib/command-registry` 叫底层的 `table.define`；各家只经登记册。
+
+### 3. 一串命令照着放一遍（证明，不加新口）
+
+- 对外跑一条命令 = 现成的 `gestures.do({ name, args })`；跑一串 = 脚本自己循环。这一刀不加新的口。
+- 测试：在一份工件上用命令做一串事（十条命令都用到，中间带撤销重做）；从历史里把每一条的调用取出来；在另一份同样起点的工件上照着跑一遍；两份存出来的文件字节一样。
+
+### 4. 命令清单（生成的）
+
+- `scripts/` 里一个小脚本，把 `reg.list()` 写成 `api/commands.md`：一条命令一节——名字、说明、每个参数的样子和可不可省。生成物，不手改，提交进仓。
+- 测试：重新生成一遍和仓里那一份比，不一样 = 红（清单过期）。
+
+### 5. 测试（只用公开的面；去攻的，写成几条你定）
+
+1. `define` 拒什么：名字不是两段、重名、说明空、样子写错（不认识的 kind、tuple 没有项……）。
+2. 查参数：每一种样子各一组对的和错的；多出来的键、少了的键、可省的没给；查不过 = 什么都没写、历史不多一条。
+3. `list()` 里的名字正好等于底层那张表的 `names()`；`group` 对。
+4. 第 3 节那一条。第 4 节那一条。
+5. 原有的十条命令的测试都过（报错的话变了的跟着改）。
+6. 第 2 节的守卫。
+
+### 6. 户口
+
+- `lib/command-registry` 进新的线（十五个文件夹）。它 import `lib/undo`（值：`CommandTable`）和工件的那一个 GUID 的出口。守卫里的名单你加；给人看的那一页（`ai-docs/20261121-translation-registry.md`）统筹补。
+- `lib/expansion`、`lib/dependency` 对登记册只 import 类型。
+
+### 这一刀不做、记着的
+
+- 「改东西只能经登记过的命令」的全仓守卫（上面的壳还没有，到做壳的时候立）。
+- 直接写的手势（画的一笔）怎么登记。
+- 界面上命令的叫法（i18n）。
+- 新命令（自由建模那十几条）：这一刀只搬现有的十条。
+
+### 小段的次序（每段一个提交、全套绿；到点停在哪一段就报哪一段）
+
+1. 第 1 节 + 测试第 1、2 条。
+2. 第 2 节 + 测试第 3、5、6 条。
+3. 第 3、4、6 节 + 测试第 4 条。
+4. `npm test`、施工记录。**到 50 分钟还没到这一段：停下手上的，照实写做到哪。**
+
+碰到这一页没写的事，或者两句话顶着：停下来问统筹。**哪一条命令的参数用这八种样子说不出来：停下来报，不自己加第九种。**
+
+
 ## 第十四刀：工件发布时直接交「引用的差」；算出来的东西只听这一种清单；旧的口删掉
 
 > 写的人：Claude Fable 5.2（Catsup统筹），2026-11-23 中午。user 1.526：「好，按照更健康的方式修，一刀做，得四十五分钟。」**上限 45 分钟（user 给的）。** 做完停下来报，不接下一刀。
