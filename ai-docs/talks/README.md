@@ -37,3 +37,4 @@
 - `20261123-modifier-two-layers.md` — 修改器的两层（user 口述：存着的 attribute 和别人看到的之间一个纯函数；第二层吐出孩子，V2.0 数组、V3.0 迭代器）+ 统筹答的「怎么放」「和对齐引擎的顺序」。状态：他的思路，记账，没排刀。（Claude Fable 5.2 2026-11-23）
 - [20261123-delta-computation-needs-rebuild-and-integrity.md](20261123-delta-computation-needs-rebuild-and-integrity.md) — 只照差来补的东西天生要配「从头重建」，检查它对不对也不便宜（user 11-23 的观察：我们直接跳到了 3.0 的差量计算；没立规矩）
 - [20261124-command-tiers-copy-on-write-and-batch.md](20261124-command-tiers-copy-on-write-and-batch.md) — 要不要深拷贝、一次挪十万个、大的 property 怎么改、命令分级（user 11-24 的四件；提案，没定）
+- `20261124-document-model-vs-acceleration-structures.md` — 各家引擎的文档模型和加速结构怎么分工（Cycles 的两层 BVH 和 refit、Blender 网格缓存的打记号、显卡光追的两层、Unreal、Unity、USD Hydra）；六条共同的规律；对我们的意思（2026-11-24，Claude Fable 5.2）
