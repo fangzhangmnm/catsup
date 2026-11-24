@@ -2,7 +2,7 @@
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第十八刀」第 1 节。
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只经 lib/command-registry/index.ts 和测试的工具文件。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：测试第 3 条（清单 = 底下那张表的名字、组对）、第 6 条（lib、src 里只有登记册叫底下那张表的 define）；
-//   第 3 条经 lib/expansion、lib/dependency 的出口登记十条命令。
+//   第 3 条经 lib/expansion、lib/dependency 的出口登记九条命令（第 3 段：asset.removeOrphans 删了、两条改名）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { CommandRegistry, type CommandSpec, type Shape } from "../lib/command-registry/index.ts";
 import { registerPartCommands } from "../lib/expansion/index.ts";
@@ -121,15 +121,15 @@ describe("大刀第十八刀测试第 2 条：九种样子；多的键、少的�
   });
 });
 
-const TEN = ["asset.duplicate", "asset.remove", "asset.removeOrphans", "asset.repoint", "part.add", "part.makeUnique", "part.move", "part.remove", "part.setOf", "part.setOverride"];
+const NINE = ["asset.remapUsers", "asset.remove", "asset.shallowCopy", "part.add", "part.makeUnique", "part.move", "part.remove", "part.setAsset", "part.setOverride"];
 
 describe("大刀第十八刀测试第 3 条：list() 的名字 = 底下那张表的名字；组 = 点前面那一段", () => {
-  it("十条命令登记进一个空的登记册", () => {
+  it("九条命令登记进一个空的登记册", () => {
     const reg = new CommandRegistry<AssetWriter>();
     registerPartCommands(reg); registerDependencyCommands(reg);
     const L = reg.list();
-    eq(J(L.map((c) => c.name)), J(TEN), "正好这十条，照名字排");
-    eq(J([...reg.table.names()].sort()), J(TEN), "底下那张表里也正好这十条");
+    eq(J(L.map((c) => c.name)), J(NINE), "正好这九条，照名字排");
+    eq(J([...reg.table.names()].sort()), J(NINE), "底下那张表里也正好这九条");
     for (const c of L) {
       eq(c.group, c.name.slice(0, c.name.indexOf(".")), `${c.name} 的组`);
       assert(c.doc.trim().length > 0 && /^[\x20-\x7e]+$/.test(c.doc), `${c.name} 的说明是一句英文`);

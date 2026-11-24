@@ -4,6 +4,7 @@
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：Dependencies 那个类拿掉；五个读法改成测试这边照新的接法拼（见「五个读法」那一节），
 //   原来的断言没改。第 2 条随机走改成不重数引用关系表的那一条（第十二刀的待办）；「减出负数时分是谁的账」那一组删了（库不再读引用关系表，
 //   负数改由 lib/expansion/uses.ts 抛，dep-part-graph.test.ts 第 8 条造过）；第 6 条守卫照第十三刀（改）的户口重写。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：asset.removeOrphans 删了（user 1.560）——用它的改成 asset.remove；清孤儿那一条改成自己起名字的手势；随机走里那一格叫 orphans、发 asset.remove。
 // 笨办法：测试自己把每样东西的 JSON 翻一遍，数引用（恰好一个键 ref、值是字符串的对象，任何深度；最上面头三个保留的键不算）、
 //   数部件（parts 是清单、每项认得出才算，认不出整张不算），拿来和 Dependencies 的五个读法逐样对。
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -276,10 +277,9 @@ function doUndoRedo(aw: AssetWorkpiece, call: U.Call, what: string): unknown {
   return out;
 }
 const RM = (...gs: Guid[]): U.Call => ({ name: "asset.remove", args: { guids: gs } });
-const RO = (...gs: Guid[]): U.Call => ({ name: "asset.removeOrphans", args: { guids: gs } });
-const RP = (map: Record<string, Json>, within?: Json): U.Call => ({ name: "asset.repoint", args: { map, ...(within !== undefined ? { within } : {}) } });
+const RP = (map: Record<string, Json>, within?: Json): U.Call => ({ name: "asset.remapUsers", args: { map, ...(within !== undefined ? { within } : {}) } });
 
-describe("第十二刀测试第 4 条：三条命令各自做什么、撤销重做、体检、参数不对什么都不写", () => {
+describe("第十二刀测试第 4 条：两条命令（asset.removeOrphans 第十八刀删了）各自做什么、撤销重做、体检、参数不对什么都不写", () => {
   it("asset.remove：删掉列着的几样（表、说明一起），别的不动；撤销重做", () => {
     const aw = sample(), r = aw.reader;
     const n = doUndoRedo(aw, RM(g(11), g(5)), "删 11、5");
@@ -299,20 +299,28 @@ describe("第十二刀测试第 4 条：三条命令各自做什么、撤销重�
     assert(d.closure(g(1)).includes(g(2)) && !d.closure(g(1)).includes(g(3)), "用到的全部列着它、走到它为止（腿只经它才走得到）");
     assert(!d.inventory().some((x) => x.guid === g(2)), "家当里没有它");
   });
-  it("asset.removeOrphans：删哪几样照参数，不现算；和 remove 一样，撤销栏里是另一个名字", () => {
+  it("清孤儿 = 先问 orphans()，开一个自己起名字的手势、里面跑 asset.remove（user 1.560：不是一条命令）；撤销栏里是手势的名字", () => {
     const aw = sample(), r = aw.reader, d = five(r);
     const o = d.orphans([g(1)]);
     eq(J(o), J([7, 8, 10, 11].map(g)), "先问孤儿");
-    eq(doUndoRedo(aw, RO(...o), "清孤儿"), 4, "交回删了几样");
+    const before = lookDocs(r), gs = aw.gestures.begin({ label: "clean up unused" });
+    eq(gs.run(RM(...o)), 4, "交回删了几样");
+    gs.commit();
+    const after = lookDocs(r);
     eq(J(d.orphans([g(1)])), "[]", "清完没有孤儿了");
-    eq(U.gestureMeta(aw.history.entries().at(-1))?.calls[0].name, "asset.removeOrphans", "历史那一条记的是这个名字");
+    compareAll(r, d, [], "清孤儿之后");
+    const m = U.gestureMeta(aw.history.entries().at(-1));
+    eq(m?.label, "clean up unused", "撤销栏里是手势自己起的名字");
+    eq(J(m?.calls.map((c) => c.name)), J(["asset.remove"]), "历史那一条记的是 asset.remove");
+    aw.history.undo(); eq(lookDocs(r), before, "撤销回到之前");
+    aw.history.redo(); eq(lookDocs(r), after, "重做回到之后");
     const aw2 = sample();
-    aw2.gestures.do(RO(g(1)));   // 不是孤儿也照删：命令不现算
+    aw2.gestures.do(RM(g(1)));   // 不是孤儿也照删：命令不现算
     eq(aw2.reader.has(g(1)), false, "参数说删谁就删谁");
   });
-  it("参数不对 = 抛、什么都没写（三条命令各一组）", () => {
+  it("参数不对 = 抛、什么都没写（两条命令各一组）", () => {
     const aw = sample();
-    for (const name of ["asset.remove", "asset.removeOrphans"]) {
+    for (const name of ["asset.remove"]) {
       refused(aw, { name, args: { guids: [g(2), g(97)] } }, /not in this file/, `${name} 有一个不在`);
       refused(aw, { name, args: { guids: [] } }, /non-empty list/, `${name} 空的`);
       refused(aw, { name, args: { guids: [g(2), g(2)] } }, /twice/, `${name} 重复`);
@@ -329,14 +337,13 @@ describe("第十二刀测试第 4 条：三条命令各自做什么、撤销重�
     refused(aw, RP({ [g(2)]: g(3) }, [g(97)]), /not in this file/, "repoint within 有不在的");
     refused(aw, RP({ [g(2)]: g(3) }, [g(7), g(7)]), /twice/, "repoint within 重复");
     refused(aw, RP({ [g(2)]: g(3) }, []), /non-empty list/, "repoint within 空的");
-    refused(aw, { name: "asset.repoint", args: { map: [[g(2), g(3)]] } }, /dictionary/, "repoint map 不是字典");
+    refused(aw, { name: "asset.remapUsers", args: { map: [[g(2), g(3)]] } }, /dictionary/, "repoint map 不是字典");
     eq(aw.history.entries().length, 0, "一条都没进历史");
   });
   const make = () => { const aw = sample(); return { gestures: aw.gestures, look: () => lookDocs(aw.reader) }; };
   const OTHER: U.Call = RM(g(11));
   const CASES: [string, U.Call][] = [
     ["remove", RM(g(5), g(11))], ["remove 还被用着的", RM(g(2))], ["remove 有不在的（抛）", RM(g(97))],
-    ["removeOrphans", RO(g(7), g(8))], ["removeOrphans 有不在的（抛）", RO(g(7), g(97))],
     ["repoint", RP({ [g(2)]: g(3) })], ["repoint within", RP({ [g(2)]: g(3) }, [g(7)])], ["repoint 旧的不在", RP({ [g(99)]: g(11) })],
     ["repoint 谁都没指着旧的（什么都不写）", RP({ [g(11)]: g(5) })], ["repoint 新的不在（抛）", RP({ [g(2)]: g(97) })],
   ];
@@ -420,25 +427,25 @@ function walkDeps(seed: number, steps: number): Record<string, number> {
   G.attach(A);
   const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const call = (): U.Call => {
-    const n = pick(["part.add", "part.remove", "part.move", "part.setOf", "part.setOverride", "asset.duplicate", "part.makeUnique",
-      "asset.remove", "asset.removeOrphans", "asset.repoint", "asset.repoint", "mention", "setParts", "add", "junk"]);
+    const n = pick(["part.add", "part.remove", "part.move", "part.setAsset", "part.setOverride", "asset.shallowCopy", "part.makeUnique",
+      "asset.remove", "orphans", "asset.remapUsers", "asset.remapUsers", "mention", "setParts", "add", "junk"]);
     const G = someGuid(), ps = partGuids(G), X = ps.length ? pick(ps) : P(999);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
     switch (n) {
       case "part.add": return { name: n, args: { owner: G, part: { guid: P(++pn), of: someGuid(), ...(R0() < 0.4 ? { override: { material: { ref: someGuid() } } } : {}) }, ...(ps.length && R0() < 0.4 ? { before: pick(ps) } : {}) } };
       case "part.remove": return { name: n, args: { owner: G, parts: some() } };
       case "part.move": return { name: n, args: { owner: G, part: X, to: someGuid() } };
-      case "part.setOf": return { name: n, args: { owner: G, parts: some(), of: someGuid() } };
+      case "part.setAsset": return { name: n, args: { owner: G, parts: some(), of: someGuid() } };
       case "part.setOverride": { const S = some(); return { name: n, args: { owner: G, parts: S, name: pick(["material", "transform"]), values: S.map((): Json => (R0() < 0.3 ? null : R0() < 0.6 ? { ref: someGuid() } : { position: [1, 2, 3] })) } }; }
-      case "asset.duplicate": return { name: n, args: { pairs: [[G, newGuid()]] } };
+      case "asset.shallowCopy": return { name: n, args: { pairs: [[G, newGuid()]] } };
       case "part.makeUnique": return { name: n, args: { owner: G, parts: some(), guid: newGuid() } };
       case "asset.remove": return { name: n, args: { guids: R0() < 0.15 ? [someGuid(), g(0xf1)] : [...new Set([pick(present()), pick(present())])] } };
-      case "asset.removeOrphans": { const o = d.orphans([g(1), pick(present())]); return { name: n, args: { guids: o.length ? [...o] : [someGuid()] } }; }
-      case "asset.repoint": { const from = R0() < 0.25 ? g(0xf0 + Math.floor(R0() * 2)) : someGuid(), to = R0() < 0.1 ? g(0xf1) : pick(present()); return { name: n, args: { map: { [from]: to }, ...(R0() < 0.3 ? { within: [...new Set([pick(present()), pick(present())])] } : {}) } }; }
+      case "orphans": { const o = d.orphans([g(1), pick(present())]); return { name: "asset.remove", args: { guids: o.length ? [...o] : [someGuid()] } }; }
+      case "asset.remapUsers": { const from = R0() < 0.25 ? g(0xf0 + Math.floor(R0() * 2)) : someGuid(), to = R0() < 0.1 ? g(0xf1) : pick(present()); return { name: n, args: { map: { [from]: to }, ...(R0() < 0.3 ? { within: [...new Set([pick(present()), pick(present())])] } : {}) } }; }
       case "mention": return { name: "setProp", args: { guid: G, name: pick(["mat", "list", "tint"]), value: mention() } };
       case "setParts": { const L: Json[] = [stored(someGuid()), stored(someGuid())]; if (R0() < 0.2) L.push(5); return { name: "setProp", args: { guid: G, name: "parts", value: L } }; }
       case "add": return { name: "add", args: { guid: newGuid(), type: "plain", props: { parts: [stored(someGuid())], link: { ref: someGuid() } } } };
-      default: return { name: pick(["asset.remove", "asset.repoint", "asset.removeOrphans"]), args: pick<Json>([null, {}, { guids: [] }, { map: {} }, { map: { [g(1)]: g(1) } }, { guids: ["x"] }]) };
+      default: return { name: pick(["asset.remove", "asset.remapUsers"]), args: pick<Json>([null, {}, { guids: [] }, { map: {} }, { map: { [g(1)]: g(1) } }, { guids: ["x"] }]) };
     }
   };
   const tag = (c: U.Call) => (c.name === "setProp" ? `setProp:${(c.args as Doc).name === "parts" ? "parts" : "mention"}` : c.name);
@@ -475,8 +482,8 @@ function walkDeps(seed: number, steps: number): Record<string, number> {
 }
 
 const COVER = ["preview", "flush", "commit", "cancel", "undo", "redo", "中间对过", "抛了", "规矩拒了",
-  "成:part.add", "成:part.remove", "成:part.move", "成:part.setOf", "成:part.setOverride", "成:asset.duplicate", "成:part.makeUnique",
-  "成:asset.remove", "成:asset.removeOrphans", "成:asset.repoint", "成:setProp:mention", "成:setProp:parts", "成:add"];
+  "成:part.add", "成:part.remove", "成:part.move", "成:part.setAsset", "成:part.setOverride", "成:asset.shallowCopy", "成:part.makeUnique",
+  "成:asset.remove", "成:asset.remapUsers", "成:setProp:mention", "成:setProp:parts", "成:add"];
 function walkSeeds(): void {
   const total: Record<string, number> = {};
   for (let s = 1; s <= 6; s++) for (const [kk, v] of Object.entries(walkDeps(s * 7919, 250))) total[kk] = (total[kk] ?? 0) + v;

@@ -191,7 +191,7 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
     return n;
   };
   const call = (): U.Call => {
-    const n = pick(["part.add", "part.remove", "part.move", "part.setOf", "part.setOverride", "asset.duplicate", "part.makeUnique", "asset.remove", "asset.repoint", "asset.removeOrphans", "setProp", "remove", "add", "junk"]);
+    const n = pick(["part.add", "part.remove", "part.move", "part.setAsset", "part.setOverride", "asset.shallowCopy", "part.makeUnique", "asset.remove", "asset.remapUsers", "setProp", "remove", "add", "junk"]);
     const X = someGuid(), ps = partGuids(X), I = ps.length ? pick(ps) : P(999);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
     const there = [...r.guids()];
@@ -199,16 +199,16 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
       case "part.add": return { name: n, args: { owner: X, part: { guid: P(++pn), of: someGuid(), ...(R0() < 0.5 ? { override: { material: ref(someGuid()) } } : {}) } } };
       case "part.remove": return { name: n, args: { owner: X, parts: some() } };
       case "part.move": return { name: n, args: { owner: X, part: I, to: R0() < 0.3 ? X : someGuid() } };
-      case "part.setOf": return { name: n, args: { owner: X, parts: some(), of: someGuid() } };
+      case "part.setAsset": return { name: n, args: { owner: X, parts: some(), of: someGuid() } };
       case "part.setOverride": { const S = some(); return { name: n, args: { owner: X, parts: S, name: pick(["transform", "material", "look"]), values: S.map((): Json => (R0() < 0.3 ? null : pick<Json>([{ position: [1, 2, 3] }, ref(someGuid()), { deep: [ref(someGuid())] }]))) } }; }
-      case "asset.duplicate": return { name: n, args: { pairs: [[X, gid(++an)]] } };
+      case "asset.shallowCopy": return { name: n, args: { pairs: [[X, gid(++an)]] } };
       case "part.makeUnique": return { name: n, args: { owner: X, parts: some(), guid: gid(++an) } };
-      case "asset.remove": case "asset.removeOrphans": return { name: n, args: { guids: there.length ? [pick(there)] : [gid(0xfe)] } };
-      case "asset.repoint": return { name: n, args: { map: { [someGuid()]: pick(there.length ? there : [gid(1)]) }, ...(R0() < 0.3 && there.length ? { within: [pick(there)] } : {}) } };
+      case "asset.remove": return { name: n, args: { guids: there.length ? [pick(there)] : [gid(0xfe)] } };
+      case "asset.remapUsers": return { name: n, args: { map: { [someGuid()]: pick(there.length ? there : [gid(1)]) }, ...(R0() < 0.3 && there.length ? { within: [pick(there)] } : {}) } };
       case "setProp": return { name: "setProp", args: { guid: X, name: pick(["parts", "link", "m"]), value: pick<Json>([[item(someGuid()), item(someGuid())], ref(someGuid()), { x: ref(someGuid()) }]) } };
       case "remove": return { name: "remove", args: { guid: X } };
       case "add": return { name: "add", args: { guid: gid(++an), type: "plain", props: { parts: [item(someGuid())], link: ref(someGuid()) } } };
-      default: return { name: pick(["part.add", "asset.remove", "asset.repoint"]), args: pick<Json>([null, {}, { guids: [gid(0xfe)] }, { map: {} }]) };
+      default: return { name: pick(["part.add", "asset.remove", "asset.remapUsers"]), args: pick<Json>([null, {}, { guids: [gid(0xfe)] }, { map: {} }]) };
     }
   };
   let mode: "direct" | "command" | null = null;

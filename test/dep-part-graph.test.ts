@@ -111,7 +111,7 @@ describe("第十三刀（改）测试第 2、5、7、8 条：每次发布之后�
       eq(gs.dep.fault, null, "依赖图没出过错"); eq(gs.parts.fault, null, "部件图没出过错");
     }
     for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "边", "认得出认不出变了", "规矩拒了", "命令失败退回去", "写:seq", "写:whole", "写:remove", "写:setOf", "写:inPlace", "写:overrideDeep",
-      "成:part.add", "成:part.setOf", "成:asset.remove", "成:setProp"]) assert((sum[n] ?? 0) > 2, `走到了 ${n}：${sum[n] ?? 0}`);
+      "成:part.add", "成:part.setAsset", "成:asset.remove", "成:setProp"]) assert((sum[n] ?? 0) > 2, `走到了 ${n}：${sum[n] ?? 0}`);
   });
 });
 
@@ -245,7 +245,7 @@ describe("第十三刀（改）测试第 5 条：变了的边（手写）", () =
     const step = (what: string, fn: () => void, wantE: string) => { last = null; fn(); eq(last === null ? null : sortEdges(last), wantE, what); eq(gs.parts.fault, null, `${what}: 没出错`); };
     step("加部件：1 多摆一次 4", () => g.do({ name: "part.add", args: { owner: gid(1), part: { guid: P(5), of: gid(4) } } }), E([1, 4]));
     step("删部件：1 摆 3 从两次变一次", () => g.do({ name: "part.remove", args: { owner: gid(1), parts: [P(2)] } }), E([1, 3]));
-    step("换摆的是谁：p1 从 2 换成 3", () => g.do({ name: "part.setOf", args: { owner: gid(1), parts: [P(1)], of: gid(3) } }), E([1, 2], [1, 3]));
+    step("换摆的是谁：p1 从 2 换成 3", () => g.do({ name: "part.setAsset", args: { owner: gid(1), parts: [P(1)], of: gid(3) } }), E([1, 2], [1, 3]));
     step("只改盖的、里面提到一种材质：摆的次数没动 = 空的", () => g.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(4) }] } }), "[]");
     step("整张 parts 换掉，guid 重了（重的那一项摆 4）", () => g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: [it2(6, 1), { ...it2(6, 4) }] } }), E([2, 1], [2, 3], [2, 4]));
     step("删一样东西：它原来摆着的每一样各一条", () => g.do({ name: "remove", args: { guid: gid(1) } }), E([1, 3], [1, 4]));

@@ -72,7 +72,7 @@ describe("第十刀测试第 5 条：部件的两条规矩", () => {
     const k = sample();
     eq(J(refusedBy(() => k.aw.gestures.do({ name: "part.add", args: { owner: gid(4), part: { guid: P(40), of: gid(4) } } }))), J([`${NO_PLACE_LOOP}@04`]), "摆自己");
     eq(J(refusedBy(() => k.aw.gestures.do({ name: "part.add", args: { owner: gid(3), part: { guid: P(41), of: gid(2) } } }))), J([`${NO_PLACE_LOOP}@03`]), "2 → 3 → 2");
-    eq(J(refusedBy(() => k.aw.gestures.do({ name: "part.setOf", args: { owner: gid(2), parts: [P(4)], of: gid(1) } }))), J([`${NO_PLACE_LOOP}@02`]), "1 → 2 → 1（换 of）");
+    eq(J(refusedBy(() => k.aw.gestures.do({ name: "part.setAsset", args: { owner: gid(2), parts: [P(4)], of: gid(1) } }))), J([`${NO_PLACE_LOOP}@02`]), "1 → 2 → 1（换 of）");
     eq(J(refusedBy(() => k.aw.gestures.do({ name: "part.move", args: { owner: gid(1), part: P(1), to: gid(2) } }))), J([`${NO_PLACE_LOOP}@02`]), "挪进去成了 2 摆 2");
     eq(J(k.ix.places(gid(3))), "[]", "被拒的都没留在 index 里");
   });
@@ -178,10 +178,10 @@ const CASES: Record<string, Case> = {
       [{ owner: gid(1), part: 7, to: gid(2) }, "part 7 is not a non-empty string"], [{ owner: gid(1), part: P(1) }, "missing arg to"],
     ],
   },
-  "part.setOf": {
-    call: { name: "part.setOf", args: { owner: gid(1), parts: [P(1), P(3)], of: gid(4) } },
+  "part.setAsset": {
+    call: { name: "part.setAsset", args: { owner: gid(1), parts: [P(1), P(3)], of: gid(4) } },
     check: (k) => first(expectEq("P1", findPart(k, 1, 1), item(1, 4)), expectEq("P3", findPart(k, 1, 3), item(3, 4)), expectEq("先后", partIds(k, 1), [P(1), P(2), P(3)])),
-    alt: { name: "part.setOf", args: { owner: gid(1), parts: [P(1)], of: gid(3) } },
+    alt: { name: "part.setAsset", args: { owner: gid(1), parts: [P(1)], of: gid(3) } },
     bad: [[{ owner: gid(1), parts: [P(1)], of: "x" }, "not a lowercase"], [{ owner: gid(1), parts: [P(99)], of: gid(4) }, "is not in the parts"], [{ owner: gid(6), parts: [P(9)], of: gid(4) }, "twice"]],
   },
   "part.setOverride": {
@@ -194,13 +194,13 @@ const CASES: Record<string, Case> = {
       [{ owner: gid(1), parts: [P(1)], name: 3, values: [1] }, "name 3 is not a non-empty string"], [{ owner: gid(1), parts: [P(1)], name: "x", values: 1 }, "values is a non-empty list"], [{ owner: gid(1), parts: [P(99)], name: "x", values: [1] }, "is not in the parts"],
     ],
   },
-  "asset.duplicate": {
-    call: { name: "asset.duplicate", args: { pairs: [[gid(2), gid(0x12)], [gid(3), gid(0x13)]] } },
+  "asset.shallowCopy": {
+    call: { name: "asset.shallowCopy", args: { pairs: [[gid(2), gid(0x12)], [gid(3), gid(0x13)]] } },
     check: (k) => first(
       expectEq("2 的那份", { ...doc(k, 0x12), _etag: 0, _timestamp: 0 }, { _type: "plain", _etag: 0, _timestamp: 0, parts: [item(4, 0x13)], link: { ref: gid(0x13) }, mat: { ref: gid(4) }, name: "two" }),
       expectEq("3 的那份", { ...doc(k, 0x13), _etag: 0, _timestamp: 0 }, { _type: "plain", _etag: 0, _timestamp: 0, name: "leaf", back: { ref: gid(0x12) } }),
       expectEq("原来的不动", [doc(k, 2)?.link, doc(k, 3)?.back, partIds(k, 2)], [{ ref: gid(3) }, { ref: gid(2) }, [P(4)]])),
-    alt: { name: "asset.duplicate", args: { pairs: [[gid(2), gid(0x12)]] } },
+    alt: { name: "asset.shallowCopy", args: { pairs: [[gid(2), gid(0x12)]] } },
     bad: [
       [{ pairs: [] }, "non-empty list"], [{ pairs: [[gid(2)]] }, "pairs[0] is a list of 2"], [{ pairs: [[gid(0x99), gid(0x12)]] }, "is not there"], [{ pairs: [[gid(2), gid(3)]] }, "is already there"],
       [{ pairs: [[gid(2), gid(0x12)], [gid(2), gid(0x13)]] }, "twice"], [{ pairs: [[gid(2), gid(0x12)], [gid(3), gid(0x12)]] }, "twice"], [{ pairs: [[gid(2), "x"]] }, "not a lowercase"],
@@ -285,12 +285,12 @@ describe("大刀第十六刀测试第 5 条：十万个部件的主人上挪一�
     k.ready();
     const g = k.aw.gestures;
     const run = (c: U.Call) => { const x = g.begin({ label: c.name }); x.run(c); x.commit(); };
-    run({ name: "part.setOf", args: { owner: gid(1), parts: [P(10)], of: gid(3) } });   // 第一次按身份写：身份表编一次
-    run({ name: "part.setOf", args: { owner: gid(3), parts: [P(N + 1)], of: gid(2) } }); // 3 那张小清单也先用一次（新清单第一次用到编一次，照旧）
+    run({ name: "part.setAsset", args: { owner: gid(1), parts: [P(10)], of: gid(3) } });   // 第一次按身份写：身份表编一次
+    run({ name: "part.setAsset", args: { owner: gid(3), parts: [P(N + 1)], of: gid(2) } }); // 3 那张小清单也先用一次（新清单第一次用到编一次，照旧）
     const b0 = U.jsonIdentityBuilds();
     run({ name: "part.move", args: { owner: gid(1), part: P(50_000), to: gid(1), before: P(3) } });
     run({ name: "part.move", args: { owner: gid(1), part: P(60_000), to: gid(3) } });
-    run({ name: "part.setOf", args: { owner: gid(1), parts: [P(70_000)], of: gid(3) } });
+    run({ name: "part.setAsset", args: { owner: gid(1), parts: [P(70_000)], of: gid(3) } });
     run({ name: "part.remove", args: { owner: gid(1), parts: [P(80_000)] } });
     eq(U.jsonIdentityBuilds() - b0, 0, "四条命令：身份表一次没重编");
     const ids = partIds(k, 1);

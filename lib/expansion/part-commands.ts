@@ -3,13 +3,16 @@
 // 名字都以 "part." 或者 "asset." 开头。参数都是 JSON；新的 GUID 一律由发起的人铸好、写在参数里。
 // 每条命令先查后做：owner 不在、部件不在、parts 认不出、参数样子不对 = 抛，说清是哪一样，什么都没写（查全在第一下写之前）。
 // 写只经 AssetWriter 的放、插、删、copy、repoint。命令不读摆放（setOverride 只是写那一格）。
-// 摆一份 = part.add；替换 = part.setOf；删一样东西照旧是工件的 remove（不连坐：摆着它的部件原样留着，变成找不到）。
+// 摆一份 = part.add；替换 = part.setAsset；删一样东西照旧是工件的 remove（不连坐：摆着它的部件原样留着，变成找不到）。
 // 不做（记着）：做成组件、炸开、挪进另一个定义时带几何的那几种；口岸的那几条；清孤儿。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 5.2 节）：去掉每次现编的那张「主人的全部部件」表和整张的 partsIn——
 //   要哪一项就 w.find(owner, ["parts", { by: "guid", is: id }])，只查拿到的那几项认不认得出；清单里别的项（认不出的、重号的）命令不看（重号归规矩）。
 //   代价（指导意见）：随参数里点到的那几项，不随清单长短。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：经登记册登记（名字、一句说明、参数的样子、run）。
 //   参数的样子（是不是字典、多的少的键、GUID 的样子、非空、不许重）登记册先查；这里只剩样子之外的：在不在、重没重、长度对不对。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：两个名字改了（统筹 11-24 转 user）——part.setOf → part.repoint、
+//   asset.duplicate → asset.shallowCopy（user 1.561）；参数、行为不变。之后又改：part.repoint → part.setAsset（统筹定的默认，user 可能再换）；
+//   说明里「指着它的一方」一律叫 user（user 定的官方字典：asset = 被用的，user = 用着它的）。说明写明是浅的：抄 JSON、表、表的说明，不抄 blob（工件的 copy 就是这样）。
 //   部件的身份照原来的要求只是非空字符串（string）；摆的、主人、新铸的 GUID 是 guid。
 import type { AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import type { CommandRegistry, Param } from "../command-registry/index.ts";
@@ -122,9 +125,9 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** owner、parts、of：这几项改成摆 of。 */
-  reg.define({ name: "part.setOf", doc: "Makes the given parts place another asset.",
+  reg.define({ name: "part.setAsset", doc: "Makes the given parts place another asset.",
     params: { owner: OWNER, parts: PART_IDS, of: { shape: { kind: "guid" }, doc: "The asset the parts will place." } }, run(w, p, a) {
-    const C = "part.setOf", owner = a.owner as Guid, ids = a.parts as Guid[], of = a.of as Guid, { keyed } = ownerOf(C, w, owner);
+    const C = "part.setAsset", owner = a.owner as Guid, ids = a.parts as Guid[], of = a.of as Guid, { keyed } = ownerOf(C, w, owner);
     needParts(C, w, owner, ids, keyed);
     w.put(p, owner, ["parts"], ids, ids.map(() => ({ ref: of })), { by: "guid", sub: ["of"] });
   } });
@@ -151,10 +154,12 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** pairs（[[旧 guid, 新 guid], …]）：每样抄一份（只抄一层）；这一组里互相指着的改指新的，指着外面的不动；里面部件的 guid 照抄。 */
-  reg.define({ name: "asset.duplicate", doc: "Copies each old asset to its new guid; references among the copied set are pointed at the copies.",
+  reg.define({ name: "asset.shallowCopy", doc: "Shallow copy: copies only the listed assets, each to its new guid (properties, tables and table notes; not the blob). "
+      + "Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). "
+      + "For a deep copy, list everything it uses (its dependency closure).",
     params: { pairs: { shape: { kind: "list", of: { kind: "tuple", of: [{ kind: "guid" }, { kind: "guid" }] } }, doc: "[old guid, new guid] pairs." } },
     run(w, p, a) {
-    const C = "asset.duplicate";
+    const C = "asset.shallowCopy";
     const map = new Map<Guid, Guid>(), news = new Set<Guid>();
     (a.pairs as [Guid, Guid][]).forEach(([o, n], i) => {
       if (!w.has(o)) bad(C, `pairs[${i}] old ${o} is not there`);

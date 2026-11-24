@@ -1,0 +1,65 @@
+// scripts/gen-commands.mts —— 生成 api/commands.md：命令清单（大刀第十八刀第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md「第十八刀」）。
+// created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）。
+// 照登记册的 list() 写：一条命令一节——名字、组、说明、每个参数的样子和可不可省。生成物，不手改，提交进仓；
+// 测试（test/command-replay.test.ts）拿 commandsPage() 重新生成一遍和仓里那一份比，不一样 = 红（清单过期，重跑：node scripts/gen-commands.mts）。
+// 登记哪几家的命令：现在是部件（lib/expansion）和引用（lib/dependency）两家；以后加一家，这里加一行。
+import { CommandRegistry, type CommandInfo, type Param, type Shape } from "../lib/command-registry/index.ts";
+import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
+import { registerPartCommands } from "../lib/expansion/index.ts";
+import { registerDependencyCommands } from "../lib/dependency/index.ts";
+
+export const OUT = "api/commands.md";
+
+/** 一个样子写成一行字。record 的键在下面一层另起几行（fieldLines）。 */
+function shapeText(s: Shape): string {
+  switch (s.kind) {
+    case "guid": case "string": case "number": case "boolean": case "json": return s.kind;
+    case "list": return `list of ${shapeText(s.of)}${s.unique ? "（不许重）" : ""}`;
+    case "map": return `map ${s.keys} → ${shapeText(s.of)}${s.allowEmpty ? "（可以空）" : ""}`;
+    case "tuple": return `tuple [${s.of.map(shapeText).join(", ")}]`;
+    case "record": return `record { ${Object.keys(s.fields).map((k) => `${k}${s.fields[k].optional ? "?" : ""}`).join(", ")} }`;
+  }
+}
+function paramLines(name: string, p: Param, indent: string): string[] {
+  const out = [`${indent}- \`${name}\`（${p.optional ? "可省" : "必有"}）：${shapeText(p.shape)}${p.doc ? ` — ${p.doc}` : ""}`];
+  if (p.shape.kind === "record") for (const k of Object.keys(p.shape.fields)) out.push(...paramLines(k, p.shape.fields[k], indent + "  "));
+  return out;
+}
+function section(c: CommandInfo): string[] {
+  const ks = Object.keys(c.params);
+  return [`## ${c.name}`, "", c.doc, "", `- 组：${c.group}`, ks.length ? "- 参数：" : "- 参数：没有", ...ks.flatMap((k) => paramLines(k, c.params[k], "  ")), ""];
+}
+
+/** 整页的字。 */
+export function render(list: readonly CommandInfo[]): string {
+  return [
+    "# 命令清单",
+    "",
+    "<!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->",
+    "",
+    `一共 ${list.length} 条，照名字排。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。`,
+    "",
+    "参数的样子（九种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 非空的清单（「不许重」= 里面不许有一样的）；"
+      + "map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）。",
+    "",
+    ...list.flatMap(section),
+  ].join("\n");
+}
+
+/** 照现在登记的命令生成这一页。 */
+export function commandsPage(): string {
+  const reg = new CommandRegistry<AssetWriter>();
+  registerPartCommands(reg); registerDependencyCommands(reg);
+  return render(reg.list());
+}
+
+const proc = (globalThis as { process?: { argv: string[] } }).process;
+if (proc?.argv[1]) {
+  const { pathToFileURL } = (await import("node:url" as string)) as { pathToFileURL(p: string): URL };
+  if (import.meta.url === pathToFileURL(proc.argv[1]).href) {
+    const { writeFileSync } = (await import("node:fs" as string)) as { writeFileSync(p: string, s: string): void };
+    const page = commandsPage();
+    writeFileSync(OUT, page);
+    console.log(`[gen-commands] ${OUT} ← ${page.split("\n").filter((l) => l.startsWith("## ")).length} 条命令`);
+  }
+}

@@ -152,7 +152,7 @@ describe("第十一刀测试第 2 条：一次发布答什么（第 2 节那张�
   row("一项的 override 整个（原来没有）：它的 of 和下面", (s) => s.run("part.setOverride", { owner: gid(5), parts: [P(6)], name: "edit", values: [{ locked: true }] }), { g: [], p: [3] });
   row("override.display（of 是组）：of 下面的网格体", (s) => s.run("part.setOverride", { owner: gid(1), parts: [P(5)], name: "display", values: [{ hidden: true }] }), { g: [], p: [3] });
   row("override 里别的 property：什么都不答", (s) => s.run("part.setOverride", { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(30) }] }), "none");
-  row("一项的 of：现在的 of 和下面 + 变了的边（原来的 of）", (s) => s.run("part.setOf", { owner: gid(1), parts: [P(3)], of: gid(6) }), { g: [], p: [3, 6] });
+  row("一项的 of：现在的 of 和下面 + 变了的边（原来的 of）", (s) => s.run("part.setAsset", { owner: gid(1), parts: [P(3)], of: gid(6) }), { g: [], p: [3, 6] });
   row("点名二：改一个点 → 位置表空", (s) => s.run("nudge", { guid: gid(3), kind: "point", column: "position", rows: [0], add: 5 }), { g: [3], p: [] });
   row("点的表加行", (s) => s.run("addRows", { guid: gid(3), kind: "point", n: 1, column: "position", value: 0 }), { g: [3], p: [] });
   row("边的表删行", (s) => s.run("churnRows", { guid: gid(3), kind: "edge", add: 1, remove: [11] }), { g: [3], p: [] });
@@ -198,7 +198,7 @@ describe("第十一刀测试第 3 条：少答一样就对不上的四种（跟�
   });
   it("部件改摆别的：原来摆的那样东西少了", () => {
     const s = scene(), A = new SourceMirror(); A.sync(s.src);
-    s.run("part.setOf", { owner: gid(1), parts: [P(1), P(2)], of: gid(3) });
+    s.run("part.setAsset", { owner: gid(1), parts: [P(1), P(2)], of: gid(3) });
     same(s, A, "改摆");
     eq(A.placements.has(gid(2)), false, "2 没人摆了"); eq(A.placements.has(gid(4)), false, "4 跟着没了");
     eq(A.placements.get(gid(3))!.length, 12 * 4, "3 摆了四次");
@@ -433,7 +433,7 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
 
   /** 一条随机的写：七条部件命令、改自己的 property、改点、加删点、默认平滑、种类、显示不读的列、加删一样东西。 */
   const call = (): U.Call => {
-    const n = pick(["part.add", "part.add", "part.remove", "part.move", "part.setOf", "part.setOverride", "part.setOverride", "asset.duplicate", "part.makeUnique",
+    const n = pick(["part.add", "part.add", "part.remove", "part.move", "part.setAsset", "part.setOverride", "part.setOverride", "asset.shallowCopy", "part.makeUnique",
       "own", "own", "point", "point", "addPoint", "delPoint", "smooth", "kind", "unread", "unread", "note", "edgeTable", "addAsset", "removeAsset"]);
     const os = owners(), O = os.length ? pick(os) : gid(1), ps = partIds(O), X = ps.length ? pick(ps) : P(0xfff);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(0xfff)]);
@@ -442,9 +442,9 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
       case "part.add": return { name: n, args: { owner: someAsset(), part: { guid: P(++pn), of: someAsset(), ...(R0() < 0.4 ? { override: { transform: val("transform") } } : {}) } } };
       case "part.remove": return { name: n, args: { owner: O, parts: some() } };
       case "part.move": { const to = R0() < 0.4 ? O : someAsset(), tp = partIds(to); return { name: n, args: { owner: O, part: X, to, ...(tp.length && R0() < 0.5 ? { before: pick(tp) } : {}) } }; }
-      case "part.setOf": return { name: n, args: { owner: O, parts: some(), of: someAsset() } };
+      case "part.setAsset": return { name: n, args: { owner: O, parts: some(), of: someAsset() } };
       case "part.setOverride": { const S = some(), nm = pick(["transform", "transform", "display", "edit", "material"]); return { name: n, args: { owner: O, parts: S, name: nm, values: S.map((): Json => (R0() < 0.2 ? null : val(nm))) } }; }
-      case "asset.duplicate": return { name: n, args: { pairs: [[someAsset(), gid(++an)]] } };
+      case "asset.shallowCopy": return { name: n, args: { pairs: [[someAsset(), gid(++an)]] } };
       case "part.makeUnique": { const of = ofOf(O, X); return { name: n, args: { owner: O, parts: of ? ps.filter((p) => ofOf(O, p) === of).slice(0, 2) : [X], guid: gid(++an) } }; }
       case "own": { const nm = pick(["transform", "display", "edit"]); return { name: "setProp", args: { guid: someAsset(), name: nm, ...(R0() < 0.15 ? { del: true } : { value: val(nm) }) } }; }
       case "point": { const rows = aliveRows(M); return { name: "nudge", args: { guid: M, kind: "point", column: "position", rows: rows.length ? [pick(rows)] : [0], add: 100_000 * rnd() } }; }
@@ -503,7 +503,7 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
         case "refuse": {   // 被规矩拒的一步：让一个部件摆它自己的 owner（成了圈）
           const os = owners(); if (!os.length) break;
           const O = pick(os); note(`refuse ${no(O)}`);
-          g.do({ name: "part.setOf", args: { owner: O, parts: [pick(partIds(O))], of: O } });
+          g.do({ name: "part.setAsset", args: { owner: O, parts: [pick(partIds(O))], of: O } });
           count("没拒住");
           break;
         }
@@ -526,7 +526,7 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
 }
 
 describe("第十一刀测试第 4 条：随机走，三个假引擎（甲每步跟、乙每步丢了重拿、丙每七步跟）", () => {
-  const need = ["成:part.add", "成:part.remove", "成:part.move", "成:part.setOf", "成:part.setOverride", "成:asset.duplicate", "成:part.makeUnique",
+  const need = ["成:part.add", "成:part.remove", "成:part.move", "成:part.setAsset", "成:part.setOverride", "成:asset.shallowCopy", "成:part.makeUnique",
     "成:own:transform", "成:own:display", "成:own:edit", "成:nudge", "成:addRows", "成:churnRows", "成:smooth", "成:kind", "成:note", "成:dropTable", "成:putTable", "成:addCol", "成:delCol", "成:mesh", "成:remove",
     "undo", "redo", "帧", "帧后落定", "帧后取消", "改回原值", "规矩拒了", "眼睛", "丙比了", "发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame"];
   for (const seed of [7, 2026, 1123]) it(`种子 ${seed}：三百步`, () => {
