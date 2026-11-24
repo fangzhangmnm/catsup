@@ -34,7 +34,7 @@
 >
 > **指路（常留在最上面）**：做拾取、吸附、工具、硬表面、对称（修改器）之前先读 `ai-docs/20261123-snap-engine-data-needs.md`（对齐引擎要什么数据；user 1.496 让留档）。做复制粘贴、口岸、素材架、导入之前先读 `ai-docs/20261123-copy-paste-data-needs.md`。设计修改器、把对称装回来之前先读 `ai-docs/20261123-mirror-data-needs.md`。开第二个实验室（贴图和画）之前先读 `ai-docs/20261123-texture-paint-data-needs.md`。谈硬表面归一、把硬表面接回来之前先读 `ai-docs/20261123-hard-surface-data-needs.md`。做导入导出之前先读 `ai-docs/20261123-import-export-data-needs.md`。V2.0 欠的账 = `ai-docs/20261123-v2-debt-ledger.md`。长计划单 = `ai-docs/20261123-situation-map-v6.svg`。修改器的思路 = `ai-docs/talks/20261123-modifier-two-layers.md`。
 >
-> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.563、2.568、第四节 98。**
+> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.564、2.569、第四节 98。**
 >
 > **四刀（第九到十二刀）11-23 05:58 做完，小弟停着。之后一刀一停：每刀的定义统筹写好先给 user 看，他说开才发。四刀的账 = 第四节 87（第九刀）、88（第十刀）、89（第十一刀）、91（第十二刀）；底层查出的毛病 = 第四节 90（没修，等 user 定并进第十三刀还是单独先修）。**
 >
@@ -4398,6 +4398,12 @@ property和attribute和asset就是json和densearray和blob
 - 原话（统筹解释完、提了 Blender 的 Remap Users 之后）：「嗯是应该有个map在里面，语义也是user，叫remapUsers」「然后asset和user这对词进官方字典」
 - **定了的（user）**：整批改指的那条命令叫 **`asset.remapUsers`**。**asset 和 user 这一对词进官方字典**（asset = 被用的那样东西；user = 用着它的那一方）。
 - 没回的：只动几个部件的那一条（原来的 `part.setOf`）叫什么。
+
+### 1.563 user：只动几个部件的那条叫 setAsset，有宾语，好懂（11-24 上午）
+
+- 原话（两行）：「part.replaceWith」「叫setasset吧，有宾语，好懂」
+- **定了的（user）**：原来的 `part.setOf` 叫 **`part.setAsset`**。他的理由：有宾语，好懂。（第一行 `part.replaceWith` 统筹读作他考虑过、没选。）
+- 没回的：部件里那一格 `of` 要不要也改叫 `asset`（文件格式里的字）。
 
 ## 二、统筹的回答和设计（提案；user 没点头的都算没定）
 
@@ -11270,6 +11276,12 @@ Opus 那一段写的：刀 5 丙、丁的审查（2.162、2.163）、第 3 集�
 - **词典**（`ai-docs/20261119-two-kinds-of-data-definition.md` 第〇节）加两行：user、remap users。
 - 记着没做的：代码里的函数名（`repoint`、`rewriteRefs`、`usedBy` 这些）这一刀不改；部件里那一格现在叫 `of`（这个部件用的是哪个 asset），要不要也改叫 `asset`——那是文件格式里的字，等 user 定。
 - 现在九条命令：`asset.remapUsers`、`asset.remove`、`asset.shallowCopy`、`part.add`、`part.makeUnique`、`part.move`、`part.remove`、`part.setAsset`、`part.setOverride`。
+
+### 2.568 回 1.563（11-24 上午）
+
+- `part.setAsset` 定了，小弟已经照这个改。
+- **起名字的一条经验（user 的理由）**：动词后面带宾语，说清动的是什么（`setAsset`、`remapUsers`、`shallowCopy` 都是）；`setOf` 不好懂是因为 `Of` 不是个东西。
+- `of` 那一格再问一次，说清牵连：改的话，文件里部件的那一格、加部件时参数里的那一格、`part.setAsset` 的参数，三处一起叫 `asset`；不改三处都还叫 `of`。统筹的看法：改（`asset` 是官方的词；新的线零兼容，现在改最便宜）。
 
 ## 三、已经否掉、收回的（别再提）
 
