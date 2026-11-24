@@ -34,7 +34,7 @@
 >
 > **指路（常留在最上面）**：做拾取、吸附、工具、硬表面、对称（修改器）之前先读 `ai-docs/20261123-snap-engine-data-needs.md`（对齐引擎要什么数据；user 1.496 让留档）。做复制粘贴、口岸、素材架、导入之前先读 `ai-docs/20261123-copy-paste-data-needs.md`。设计修改器、把对称装回来之前先读 `ai-docs/20261123-mirror-data-needs.md`。开第二个实验室（贴图和画）之前先读 `ai-docs/20261123-texture-paint-data-needs.md`。谈硬表面归一、把硬表面接回来之前先读 `ai-docs/20261123-hard-surface-data-needs.md`。做导入导出之前先读 `ai-docs/20261123-import-export-data-needs.md`。V2.0 欠的账 = `ai-docs/20261123-v2-debt-ledger.md`。长计划单 = `ai-docs/20261123-situation-map-v6.svg`。修改器的思路 = `ai-docs/talks/20261123-modifier-two-layers.md`。
 >
-> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.591、2.590、第四节 101。**
+> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.593、2.591、第四节 101。**
 >
 > **四刀（第九到十二刀）11-23 05:58 做完，小弟停着。之后一刀一停：每刀的定义统筹写好先给 user 看，他说开才发。四刀的账 = 第四节 87（第九刀）、88（第十刀）、89（第十一刀）、91（第十二刀）；底层查出的毛病 = 第四节 90（没修，等 user 定并进第十三刀还是单独先修）。**
 >
@@ -4553,6 +4553,16 @@ property和attribute和asset就是json和densearray和blob
 
 - 原话：（引了统筹那句「我去把这十条每一条在代码里实际是几下原子……」）「关键是如果拆开来正确性有问题，那么说明你拆的时候用的几个原子也不保证正确性」
 - **定了的（user）**：一条命令拆开之后正确性有问题，说明拿来拆它的那几个原子自己也不保证正确性。
+
+### 1.591 user：asset.setValues 改成 asset.setPropertyValues 这一路，统一写宾语（11-24 15:0x）
+
+- 原话：「asset.setValues」「asset.setPropertyValues, insertPropertyItems, removePropertyValues之类的，我可能弄混了，反正统一写宾语」
+- **定了的（user）**：名字统一写宾语。三条 JSON 的命令改成 asset.setPropertyValues、asset.insertPropertyItems、asset.removePropertyValues 这一路（他说自己可能弄混了具体的词，方向是统一写宾语）。
+
+### 1.592 user：geometry.addKind 里 Kind 这个词怪怪的（11-24 15:0x）
+
+- 原话：「geometry.addKind Kind这个词怪怪的」
+- 没定叫什么。
 
 ## 二、统筹的回答和设计（提案；user 没点头的都算没定）
 
@@ -11593,6 +11603,13 @@ Opus 那一段写的：刀 5 丙、丁的审查（2.162、2.163）、第 3 集�
 - **reopen**：作用在历史最上面那一条；历史里每一条本来就是落定了的手势（doCommand 也是开一个只有一条命令的手势），所以只能对手势、只能对最上面那一个；直接写的手势和命令已经不认识的打不开。
 - **gate**：修改门。壳装进来的函数；写「算改过的地方」之前、撤销重做「改过东西的那一条」之前先问它；它说原因 = 不让。元婴不认识修改锁，只认识「有人说不让」。提议改名 setWriteGate。
 - 十件等 user 定，列在契约页最后。
+
+### 2.590 回 1.591、1.592：名字照「统一写宾语」过了一遍；Kind 提议用 Blender 的 domain（11-24 15:1x）
+
+- 契约页加规矩第 4 条：组名是这样东西（asset、part、history），动词后面写清动的是它的哪一部分；读的口一律「read 加宾语」（后半句是统筹照这条提的）。
+- 改名：asset.setValues → asset.setPropertyValues；asset.insertItems → asset.insertPropertyItems；asset.removeValues → asset.removePropertyValues（user 给的方向）。统筹照同一条提的：字节 asset.setBlob、asset.removeBlob；读 hasAsset、listAssets、readProperty、listDomains、readTable、readGeometryNotes、readBlob；算出来的那边 openCursor、registerTable、listTables。都标了旧名，等 user 批。
+- 这样就不用分 property / geometry / blob 几个组了（2.588 第 1 件、2.589 第 10 件那个问题不再问）。
+- Kind：提议 domain（Blender 的 attribute domain），另一个候选 elementType；等 user 定。
 
 ## 三、已经否掉、收回的（别再提）
 
