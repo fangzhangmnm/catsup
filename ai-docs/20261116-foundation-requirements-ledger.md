@@ -34,7 +34,7 @@
 >
 > **指路（常留在最上面）**：做拾取、吸附、工具、硬表面、对称（修改器）之前先读 `ai-docs/20261123-snap-engine-data-needs.md`（对齐引擎要什么数据；user 1.496 让留档）。做复制粘贴、口岸、素材架、导入之前先读 `ai-docs/20261123-copy-paste-data-needs.md`。设计修改器、把对称装回来之前先读 `ai-docs/20261123-mirror-data-needs.md`。开第二个实验室（贴图和画）之前先读 `ai-docs/20261123-texture-paint-data-needs.md`。谈硬表面归一、把硬表面接回来之前先读 `ai-docs/20261123-hard-surface-data-needs.md`。做导入导出之前先读 `ai-docs/20261123-import-export-data-needs.md`。V2.0 欠的账 = `ai-docs/20261123-v2-debt-ledger.md`。长计划单 = `ai-docs/20261123-situation-map-v6.svg`。修改器的思路 = `ai-docs/talks/20261123-modifier-two-layers.md`。
 >
-> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.567、2.572、第四节 98。**
+> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.568、2.573、第四节 98。**
 >
 > **四刀（第九到十二刀）11-23 05:58 做完，小弟停着。之后一刀一停：每刀的定义统筹写好先给 user 看，他说开才发。四刀的账 = 第四节 87（第九刀）、88（第十刀）、89（第十一刀）、91（第十二刀）；底层查出的毛病 = 第四节 90（没修，等 user 定并进第十三刀还是单独先修）。**
 >
@@ -4420,6 +4420,12 @@ property和attribute和asset就是json和densearray和blob
 - 原话：「现在我们的词汇是owner不是parent？那么和词典对其」「relocation还是setowner」（「对其」= 对齐。）
 - **定了的（user）**：命令的名字和词典对齐——我们的词是 owner，就不用 parent（reparent 不用）。
 - 他问的：relocation 还是 setOwner。
+
+### 1.567 user：想的就是 setProperty，再加一个 revert 更舒服（11-24 上午）
+
+- 原话：「好，对，我想的就是setproperty，然后加一个revert更舒服」
+- **定了的（user）**：`part.setOverride` 拆成 `part.setProperty` 加一条 revert（`part.revertProperty`）。
+- 没明说的：`part.move` 拆成 `setOwner` 加 `reorder`；部件里那一格 `of` 改不改叫 `asset`。开头的「好，对」不当成这两件也批了（家规：句子开头的「好」不是批准）。
 
 ## 二、统筹的回答和设计（提案；user 没点头的都算没定）
 
@@ -11317,6 +11323,13 @@ Opus 那一段写的：刀 5 丙、丁的审查（2.162、2.163）、第 3 集�
 - **建议 `part.setOwner`**，不选 relocation：setOwner 带宾语，宾语就是词典里的词；relocate 没有宾语，location 又会让人想到空间里的位置，正是 user 想躲开的那种混淆。
 - 换顺序那一半照 2.570 拆出去：`part.reorder`（同一个主人里换先后）。`part.setOwner` 只管换主人、放到新主人的最后，新主人不许就是原来的。
 - `part.setOverride` 的拆法照 2.570，等 user。
+
+### 2.572 回 1.567（11-24 上午）
+
+- **`part.setProperty` ＋ `part.revertProperty`**（user 定）：前一条给这几个部件各设一个值，盖住它用的那个 asset 的同名 property，null 是普通的值；后一条拿掉这一格，回到 asset 自己的值，本来没盖的跳过。
+- **`part.setOwner` ＋ `part.reorder`**（统筹定的默认，user 没明说）：前一条换主人、放到新主人的最后，新主人不许就是原来的；后一条在同一个主人里换先后。理由见 2.570、2.571。
+- 登记的命令十一条：`asset.remapUsers`、`asset.remove`、`asset.shallowCopy`、`part.add`、`part.makeUnique`、`part.remove`、`part.reorder`、`part.revertProperty`、`part.setAsset`、`part.setOwner`、`part.setProperty`。让小弟在第十八刀里做。
+- `of` 那一格是文件格式里的字，不默认，继续等 user。
 
 ## 三、已经否掉、收回的（别再提）
 
