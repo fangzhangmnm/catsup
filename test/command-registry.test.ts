@@ -1,8 +1,12 @@
 // test/command-registry.test.ts —— 大刀第十八刀测试第 1、2 条：define 拒什么；九种样子各自对的、错的，多的键 / 少的键 / 可省的键，查不过 = 什么都没写、历史不多一条。
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第十八刀」第 1 节。
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只经 lib/command-registry/index.ts 和测试的工具文件。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：测试第 3 条（清单 = 底下那张表的名字、组对）、第 6 条（lib、src 里只有登记册叫底下那张表的 define）；
+//   第 3 条经 lib/expansion、lib/dependency 的出口登记十条命令。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { CommandRegistry, type CommandSpec, type Shape } from "../lib/command-registry/index.ts";
+import { registerPartCommands } from "../lib/expansion/index.ts";
+import { registerDependencyCommands } from "../lib/dependency/index.ts";
 import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
@@ -114,5 +118,56 @@ describe("大刀第十八刀测试第 2 条：九种样子；多的键、少的�
     k.reg.define({ name: "t.half", doc: "Writes, then throws.", params: { g: { shape: { kind: "guid" } } }, run(w, p, a) { w.add(p, a.g as string, "plain"); throw new Error("t.half: not now"); } });
     throwsRe(() => k.aw.gestures.do({ name: "t.half", args: { g: G1 } }), /^t\.half: not now$/, "run 自己的检查");
     eq(k.look(true), before, "没写"); eq(h.entries().length, 0, "历史没多");
+  });
+});
+
+const TEN = ["asset.duplicate", "asset.remove", "asset.removeOrphans", "asset.repoint", "part.add", "part.makeUnique", "part.move", "part.remove", "part.setOf", "part.setOverride"];
+
+describe("大刀第十八刀测试第 3 条：list() 的名字 = 底下那张表的名字；组 = 点前面那一段", () => {
+  it("十条命令登记进一个空的登记册", () => {
+    const reg = new CommandRegistry<AssetWriter>();
+    registerPartCommands(reg); registerDependencyCommands(reg);
+    const L = reg.list();
+    eq(J(L.map((c) => c.name)), J(TEN), "正好这十条，照名字排");
+    eq(J([...reg.table.names()].sort()), J(TEN), "底下那张表里也正好这十条");
+    for (const c of L) {
+      eq(c.group, c.name.slice(0, c.name.indexOf(".")), `${c.name} 的组`);
+      assert(c.doc.trim().length > 0 && /^[\x20-\x7e]+$/.test(c.doc), `${c.name} 的说明是一句英文`);
+      assert(reg.get(c.name) === c, `${c.name}：get 和 list 是同一份`);
+    }
+    eq(J([...new Set(L.map((c) => c.group))]), J(["asset", "part"]), "两个组");
+    eq(reg.get("part.nope"), undefined, "没有的 = undefined");
+    assert(Object.isFrozen(L) && L.every((c) => Object.isFrozen(c)), "交出去的是冻住的");
+  });
+});
+
+// ---- 测试第 6 条：守卫 ----
+const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { withFileTypes: true }): { name: string; isDirectory(): boolean }[]; readFileSync(p: string, e: "utf8"): string; existsSync(p: string): boolean };
+/** 上一代那一半（有它自己的命令表，不动）；src/vendor 是别人的代码。 */
+const EXEMPT = ["lib/workpiece/", "lib/undo-tables/", "lib/commands/", "src/vendor/"];
+function* walk(dir: string): Generator<string> {
+  for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = `${dir}/${d.name}`;
+    if (d.isDirectory()) { if (d.name !== "node_modules") yield* walk(p); }
+    else if (/\.(ts|mts|mjs|js)$/.test(d.name) && !d.name.endsWith(".test.ts")) yield p;
+  }
+}
+/** 一份源码里叫底下那张表的 define 的地方：x.define( 后面第一个参数不是一个对象（登记册的 define 只收一个对象；customElements.define 不算）。 */
+function tableDefines(f: string, src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(/\b([\w$]+)\s*\.\s*define\s*\(\s*([^\s])/g)) if (m[1] !== "customElements" && m[2] !== "{") out.push(`${f}: ${m[0]}`);
+  return out;
+}
+
+describe("大刀第十八刀测试第 6 条：守卫——lib、src 里只有 lib/command-registry 叫底下那张表的 define（带对照）", () => {
+  it("扫 lib、src 里不是 .test.ts 的文件（上一代三个库、src/vendor 除外）", () => {
+    const files = [...walk("lib"), ...walk("src")];
+    assert(files.includes("lib/command-registry/index.ts") && files.includes("lib/expansion/part-commands.ts") && files.includes("lib/dependency/commands.ts"), "扫到了");
+    for (const d of EXEMPT) assert(files.some((f) => f.startsWith(d)), `例外名单里的 ${d} 还在（不在了就从名单上删掉）`);
+    const bad = files.filter((f) => !EXEMPT.some((d) => f.startsWith(d)) && !f.startsWith("lib/command-registry/")).flatMap((f) => tableDefines(f, fs.readFileSync(f, "utf8")));
+    eq(bad.join("\n"), "", "各家只经登记册");
+    eq(tableDefines("lib/command-registry/index.ts", fs.readFileSync("lib/command-registry/index.ts", "utf8")).length, 1, "登记册自己那一处点得出来");
+    eq(tableDefines("x.ts", 'table.define("part.add", { run() {} });\nreg.table.define(name, def);\nt.define(N, d);').length, 3, "对照：三种写法都点得出来");
+    eq(tableDefines("x.ts", 'reg.define({ name: "part.add", doc: "d", params: {}, run() {} });\ncustomElements.define("x-y", C);\nObject.defineProperty(o, "k", {});').length, 0, "对照：登记册的 define、customElements、defineProperty 不算");
   });
 });

@@ -296,7 +296,7 @@ describe("第十刀测试第 3 条：一步开着时走，走到的是那一刻�
 });
 
 describe("第十刀测试第 7 条：守卫——lib/expansion 往外只 import type 两个出口", () => {
-  it("非测试文件往文件夹外只许 import type asset-workpiece 和 undo 的出口；不碰 lib/workpiece、lib/undo-tables、lib/commands、src/", () => {
+  it("非测试文件往文件夹外只许 import type asset-workpiece、undo、命令登记册（第十八刀）的出口；不碰 lib/workpiece、lib/undo-tables、lib/commands、src/", () => {
     const bad: string[] = [];
     for (const f of fs.readdirSync("lib/expansion").filter((x) => x.endsWith(".ts") && !x.endsWith(".test.ts"))) {
       const src = fs.readFileSync(`lib/expansion/${f}`, "utf8");
@@ -309,6 +309,8 @@ describe("第十刀测试第 7 条：守卫——lib/expansion 往外只 import 
         if (spec === "../derived/index.ts") continue;
         // 大刀第十五刀第 2 节：什么算引用、改指只在 lib/dependency/refs.ts（复制一组用这里的 repoint）
         if (spec === "../dependency/refs.ts") continue;
+        // 大刀第十八刀第 2 节：部件命令经命令的登记册登记，只许 import type 它的出口
+        if (spec === "../command-registry/index.ts" && typeOnly) continue;
         bad.push(`lib/expansion/${f}: ${m[0].trim()}`);
       }
       for (const m of src.matchAll(/import\(\s*["']([^"']+)["']/g)) bad.push(`lib/expansion/${f}: dynamic import ${m[1]}`);

@@ -2,6 +2,7 @@
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 3 段）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：规矩拿部件图；接线照 ref-walk-kit.ts 的先后（两张表 → 工件 → 装 → attach）。
 //   原来问「用的人那份 PlaceIndex」的断言改问 parts；「和从头算一样」改成对 PartGraph.scan。断言本身没改。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：部件命令经工件自带的登记册登记（k.reg）；参数的样子改由登记册查，五句报错的话跟着改（施工记录里一条一行）。
 // 只经 lib/expansion/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts（夹具 asset-workpiece-kit.ts）。样本全是这里手写的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
@@ -20,7 +21,7 @@ const item = (p: number, of: number, override?: Doc): Doc => ({ guid: P(p), of: 
 function kit() {
   const gs = graphs();
   const k = fresh({ rules: partRules(() => gs.parts) });
-  registerPartCommands(k.aw.gestures.table);
+  registerPartCommands(k.reg);
   const L = (n: number, d: Doc) => k.aw.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
   const ready = () => gs.attach(k.aw);
   return { ...k, get ix() { return gs.parts; }, L, ready };
@@ -174,7 +175,7 @@ const CASES: Record<string, Case> = {
       [{ owner: gid(1), part: P(99), to: gid(2) }, "is not in the parts"], [{ owner: gid(1), part: P(1), to: gid(0x99) }, "is not there"],
       [{ owner: gid(1), part: P(1), to: gid(7) }, "already in the parts"], [{ owner: gid(1), part: P(1), to: gid(1), before: P(1) }, "before is the part"],
       [{ owner: gid(1), part: P(1), to: gid(2), before: P(3) }, "is not in the parts"], [{ owner: gid(1), part: P(1), to: gid(5) }, "can't be read"],
-      [{ owner: gid(1), part: 7, to: gid(2) }, "is not a part guid"], [{ owner: gid(1), part: P(1) }, "missing arg to"],
+      [{ owner: gid(1), part: 7, to: gid(2) }, "part 7 is not a non-empty string"], [{ owner: gid(1), part: P(1) }, "missing arg to"],
     ],
   },
   "part.setOf": {
@@ -189,8 +190,8 @@ const CASES: Record<string, Case> = {
       expectEq("P2 拿掉这一格、别的格留着", findPart(k, 1, 2), item(2, 3, { display: { hidden: true } })), expectEq("P3", findPart(k, 1, 3), item(3, 2, { transform: { position: [1, 1, 1] } }))),
     alt: { name: "part.setOverride", args: { owner: gid(1), parts: [P(1), P(2), P(3)], name: "transform", values: [1, 2, 3] } },
     bad: [
-      [{ owner: gid(1), parts: [P(1)], name: "transform", values: [1, 2] }, "as long as parts"], [{ owner: gid(1), parts: [P(1)], name: "", values: [1] }, "name is"],
-      [{ owner: gid(1), parts: [P(1)], name: 3, values: [1] }, "name is"], [{ owner: gid(1), parts: [P(1)], name: "x", values: 1 }, "as long as parts"], [{ owner: gid(1), parts: [P(99)], name: "x", values: [1] }, "is not in the parts"],
+      [{ owner: gid(1), parts: [P(1)], name: "transform", values: [1, 2] }, "as long as parts"], [{ owner: gid(1), parts: [P(1)], name: "", values: [1] }, "name \"\" is not a non-empty string"],
+      [{ owner: gid(1), parts: [P(1)], name: 3, values: [1] }, "name 3 is not a non-empty string"], [{ owner: gid(1), parts: [P(1)], name: "x", values: 1 }, "values is a non-empty list"], [{ owner: gid(1), parts: [P(99)], name: "x", values: [1] }, "is not in the parts"],
     ],
   },
   "asset.duplicate": {
@@ -201,7 +202,7 @@ const CASES: Record<string, Case> = {
       expectEq("原来的不动", [doc(k, 2)?.link, doc(k, 3)?.back, partIds(k, 2)], [{ ref: gid(3) }, { ref: gid(2) }, [P(4)]])),
     alt: { name: "asset.duplicate", args: { pairs: [[gid(2), gid(0x12)]] } },
     bad: [
-      [{ pairs: [] }, "non-empty list"], [{ pairs: [[gid(2)]] }, "is [old, new]"], [{ pairs: [[gid(0x99), gid(0x12)]] }, "is not there"], [{ pairs: [[gid(2), gid(3)]] }, "is already there"],
+      [{ pairs: [] }, "non-empty list"], [{ pairs: [[gid(2)]] }, "pairs[0] is a list of 2"], [{ pairs: [[gid(0x99), gid(0x12)]] }, "is not there"], [{ pairs: [[gid(2), gid(3)]] }, "is already there"],
       [{ pairs: [[gid(2), gid(0x12)], [gid(2), gid(0x13)]] }, "twice"], [{ pairs: [[gid(2), gid(0x12)], [gid(3), gid(0x12)]] }, "twice"], [{ pairs: [[gid(2), "x"]] }, "not a lowercase"],
     ],
   },

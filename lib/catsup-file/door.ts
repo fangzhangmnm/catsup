@@ -1,8 +1,9 @@
 // lib/catsup-file/door.ts —— 进门检查（inspect → Door）和打开（大刀第五刀第 5 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：什么算 GUID 的样子改用工件的出口 isGuid（新的线里只留那一处），自己那份正则删了。
 // 读只读一遍：每个文件至多读一次、解一次（manifest、每份 JSON、每份几何、每个内容文件）。读盘本身失败（read rejected）= inspect rejected。
 // 查规矩要一份工件：用读进来的、结构上没毛病的那些造一份试的；打开时照丢掉之后的重造一份正式的，再从头查一遍规矩。
-import type { AssetWorkpiece, Guid } from "../asset-workpiece/index.ts";
+import { isGuid, type AssetWorkpiece, type Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { readGeometry, readMain } from "./format.ts";
 import { CONTRACT, TYPES, hasType } from "./types.ts";
@@ -22,7 +23,6 @@ export class OpenRefusedError extends Error {
 
 /** 「内容文件」怎么认：前半是八行里某一行的 content（image、audio、text）。 */
 const CONTENT_NAMES = new Set(Object.values(TYPES).map((t) => t.content).filter((c): c is string => c !== null));
-const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const isPlain = (v: unknown): v is Record<string, Json> => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -74,13 +74,13 @@ export async function inspect(source: FileSource, opts: FileOptions): Promise<Do
   }
   // 一个 GUID 不止一个文件夹 = 不开
   const byGuid = new Map<string, string[]>();
-  for (const [f, e] of folders) if (GUID_RE.test(e.guid)) { const l = byGuid.get(e.guid) ?? []; l.push(f); byGuid.set(e.guid, l); }
+  for (const [f, e] of folders) if (isGuid(e.guid)) { const l = byGuid.get(e.guid) ?? []; l.push(f); byGuid.set(e.guid, l); }
   for (const [g, fs] of byGuid) if (fs.length > 1) blocking.push({ at: "workpiece/", reason: `GUID ${g} has more than one folder: ${fs.join(", ")}` });
 
   const read: ReadAsset[] = [];
   for (const [folder, e] of folders) {
     const T = TYPES[e.type];
-    if (!GUID_RE.test(e.guid)) { droppable.push({ at: folder, reason: `${e.guid} is not a lowercase 8-4-4-4-12 GUID` }); continue; }
+    if (!isGuid(e.guid)) { droppable.push({ at: folder, reason: `${e.guid} is not a lowercase 8-4-4-4-12 GUID` }); continue; }
     if (!e.files.includes(T.main)) { droppable.push({ at: folder, reason: `no ${T.main}` }); continue; }
     const doc = readMain(await source.read(folder + T.main), e.type);
     if (typeof doc === "string") { droppable.push({ at: folder, reason: `${T.main}: ${doc}` }); continue; }

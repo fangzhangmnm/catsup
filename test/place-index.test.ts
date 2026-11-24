@@ -174,7 +174,7 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
   const R0 = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R0() * xs.length)];
   const GS = graphs();
   const k = fresh({ rules: partRules(() => GS.parts) }), A = k.aw, r = A.reader, g = A.gestures, h = A.history;
-  registerPartCommands(g.table);
+  registerPartCommands(k.reg);
   const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
   let pn = 0, an = 20, pubs = 0;
   const stored = (of: Guid): Doc => ({ guid: P(++pn), of: { ref: of }, ...(R0() < 0.3 ? { override: { transform: { position: [1, 0, 0] } } } : {}) });
@@ -301,7 +301,7 @@ describe("第十一刀测试第 1 条：onSettled 交回变了的边（第十三
   it("手写的：加部件、删部件、换摆的是谁、整张 parts 换掉（guid 重了）、删一样东西、撤销、重做、认不出、只改盖的——每一步交回的正好是次数动过的那几对", () => {
     const GS = graphs();
     const k = fresh(), A = k.aw, r = A.reader, g = A.gestures, h = A.history;   // 不装规矩：guid 重了那一步规矩会拒，这里测的是补齐
-    registerPartCommands(g.table);
+    registerPartCommands(k.reg);
     const it = (p: number, of: number): Doc => ({ guid: P(p), of: { ref: gid(of) } });
     const L = (n: number, d: Doc) => A.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
     L(1, { parts: [it(1, 2), it(2, 3), it(3, 3)] });

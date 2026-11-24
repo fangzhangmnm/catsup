@@ -8,33 +8,21 @@
 //   map 空的、旧的和新的同一个 = 抛。within 给了 = 只改这几样东西，每样都必须在。
 // 出自己文件夹只拿类型（守卫 = 测试第 6 条）；查参数的几个小函数和走法那边的长得像，但不从那边拿。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1 段）：改指用 ./refs.ts 的 repoint；within 没给 = 当场从头数指着 map 里旧的那些的东西。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：经登记册登记；参数的样子（字典、键、GUID 的样子、非空、不许重）登记册先查，
+//   这里只剩样子之外的：在不在、旧的和新的是不是同一个。
 import type { AssetWriter, Guid } from "../asset-workpiece/index.ts";
-import type { CommandTable, Json, WritePass } from "../undo/index.ts";
+import type { CommandRegistry, Param } from "../command-registry/index.ts";
+import type { WritePass } from "../undo/index.ts";
 import { eachRefIn, repoint } from "./refs.ts";
 
-const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-type Args = { [k: string]: Json };
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
-const isObj = (v: unknown): v is Args => !!v && typeof v === "object" && !Array.isArray(v);
+const GUIDS: Param = { shape: { kind: "list", of: { kind: "guid" }, unique: true }, doc: "Assets in this file." };
 
 function bad(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
-function argsOf(cmd: string, x: Json | undefined, keys: readonly string[], optional: readonly string[] = []): Args {
-  if (!isObj(x)) bad(cmd, "args is a dictionary");
-  for (const k of Object.keys(x)) if (!keys.includes(k) && !optional.includes(k)) bad(cmd, `unknown arg ${JSON.stringify(k)}`);
-  for (const k of keys) if (!has(x, k)) bad(cmd, `missing arg ${k}`);
-  return x;
-}
-function guidArg(cmd: string, v: unknown, what: string): Guid {
-  if (typeof v !== "string" || !GUID_RE.test(v)) bad(cmd, `${what} ${JSON.stringify(v)} is not a lowercase 8-4-4-4-12 GUID`);
-  return v as Guid;
-}
-/** 一串在的东西：非空、样子对、不重复、每样都在。 */
-function presentList(cmd: string, w: AssetWriter, v: Json | undefined, what: string): Guid[] {
-  if (!Array.isArray(v) || v.length === 0) bad(cmd, `${what} is a non-empty list of GUIDs`);
-  const out = (v as Json[]).map((x, i) => guidArg(cmd, x, `${what}[${i}]`));
-  if (new Set(out).size !== out.length) bad(cmd, `${what} names a GUID twice`);
-  for (const g of out) if (!w.has(g)) bad(cmd, `${what}: ${g} is not in this file`);
-  return out;
+/** 每样都在。 */
+function present(cmd: string, w: AssetWriter, gs: readonly Guid[], what: string): Guid[] {
+  for (const g of gs) if (!w.has(g)) bad(cmd, `${what}: ${g} is not in this file`);
+  return [...gs];
 }
 
 /** 没给 within：从头数，谁的 JSON 里有指着 map 里旧的那些的引用。 */
@@ -45,32 +33,32 @@ function usersOf(w: AssetWriter, map: ReadonlyMap<Guid, Guid>): Guid[] {
 }
 
 function removeAll(cmd: string) {
-  return {
-    run(w: AssetWriter, p: WritePass, args: Json | undefined): number {
-      const gs = presentList(cmd, w, argsOf(cmd, args, ["guids"]).guids, "guids");
-      for (const g of gs) w.remove(p, g);
-      return gs.length;
-    },
+  return (w: AssetWriter, p: WritePass, a: { readonly [k: string]: unknown }): number => {
+    const gs = present(cmd, w, a.guids as Guid[], "guids");
+    for (const g of gs) w.remove(p, g);
+    return gs.length;
   };
 }
 
-/** 登记进命令表。 */
-export function registerDependencyCommands(table: CommandTable<AssetWriter>): void {
-  table.define("asset.remove", removeAll("asset.remove"));
-  table.define("asset.removeOrphans", removeAll("asset.removeOrphans"));
-  table.define("asset.repoint", {
-    run(w: AssetWriter, p: WritePass, args: Json | undefined): number {
-      const cmd = "asset.repoint", a = argsOf(cmd, args, ["map"], ["within"]);
-      if (!isObj(a.map)) bad(cmd, "map is a dictionary from old GUID to new GUID");
+/** 经登记册登记。 */
+export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): void {
+  reg.define({ name: "asset.remove", doc: "Removes the given assets; whatever still points at them is left pointing at nothing.", params: { guids: GUIDS }, run: removeAll("asset.remove") });
+  reg.define({ name: "asset.removeOrphans", doc: "Same as asset.remove, under a name for cleaning up assets nobody uses.", params: { guids: GUIDS }, run: removeAll("asset.removeOrphans") });
+  reg.define({ name: "asset.repoint", doc: "Points references at old guids to new guids, in the given assets or in every asset that points at an old one.",
+    params: {
+      map: { shape: { kind: "map", keys: "guid", of: { kind: "guid" } }, doc: "Old guid to new guid; the old one may be gone, the new one must be in this file." },
+      within: { ...GUIDS, optional: true, doc: "Only edit these assets (default: every asset that points at an old guid)." },
+    },
+    run(w: AssetWriter, p: WritePass, a): number {
+      const cmd = "asset.repoint", m = a.map as { readonly [k: string]: Guid };
       const map = new Map<Guid, Guid>();
-      for (const k of Object.keys(a.map)) {
-        const from = guidArg(cmd, k, "map key"), to = guidArg(cmd, a.map[k], `map[${k}]`);
-        if (from === to) bad(cmd, `map[${k}] points ${k} at itself`);
-        if (!w.has(to)) bad(cmd, `map[${k}]: ${to} is not in this file`);
+      for (const from of Object.keys(m) as Guid[]) {
+        const to = m[from];
+        if (from === to) bad(cmd, `map[${from}] points ${from} at itself`);
+        if (!w.has(to)) bad(cmd, `map[${from}]: ${to} is not in this file`);
         map.set(from, to);
       }
-      if (!map.size) bad(cmd, "map is empty");
-      const within = has(a, "within") ? presentList(cmd, w, a.within, "within") : usersOf(w, map);
+      const within = has(a, "within") ? present(cmd, w, a.within as Guid[], "within") : usersOf(w, map);
       return repoint(w, p, map, within);
     },
   });

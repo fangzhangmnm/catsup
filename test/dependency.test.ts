@@ -12,6 +12,7 @@ import { AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from ".
 import type { Json } from "../lib/undo/index.ts";
 import { inventory, orphans, registerDependencyCommands } from "../lib/dependency/index.ts";
 import { partRules, registerPartCommands, usesAt, type Use } from "../lib/expansion/index.ts";
+import { CommandRegistry } from "../lib/command-registry/index.ts";
 import { fresh } from "./asset-workpiece-kit.ts";
 import { graphs, type LateGraphs } from "./ref-walk-kit.ts";
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
@@ -138,10 +139,10 @@ type Dependencies = ReturnType<typeof five>;
 
 // ---- 样本 ----
 const TYPES = ["def", "mat", "layer", "tex"];
-function world(devChecks = true, table = new U.CommandTable<AssetWriter>()) {
+function world(devChecks = true, reg = new CommandRegistry<AssetWriter>()) {
   let e = 0;
-  registerDependencyCommands(table);
-  const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++e}`, now: () => `t${e}` }, types: TYPES, commands: table, ...(devChecks ? { devChecks: true } : {}) } as ConstructorParameters<typeof AssetWorkpiece>[0]);
+  registerDependencyCommands(reg);
+  const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++e}`, now: () => `t${e}` }, types: TYPES, commands: reg.table, ...(devChecks ? { devChecks: true } : {}) } as ConstructorParameters<typeof AssetWorkpiece>[0]);
   WIRED.set(aw.reader, graphs());
   return aw;
 }
@@ -402,7 +403,7 @@ function walkDeps(seed: number, steps: number): Record<string, number> {
   const k = fresh(rules ? { rules: partRules(() => G.parts) } : {}), A = k.aw, r = A.reader, gs = A.gestures, h = A.history;
   WIRED.set(r, G);
   const d = five(r);
-  registerPartCommands(gs.table); registerDependencyCommands(gs.table);
+  registerPartCommands(k.reg); registerDependencyCommands(k.reg);
   const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
   let pn = 0, an = 0x20;
   const someGuid = () => (R0() < 0.85 ? pick([...r.guids(), g(1)]) : g(0xf0 + Math.floor(R0() * 2)));
@@ -492,8 +493,8 @@ describe("第十二刀测试第 2 条：随机走（第十刀的命令 + 这三�
 
 // ---- 测试第 6 条：守卫（第十三刀（改）第 3 段照施工单第 4 节「守卫」重写，2026-11-23 Claude Opus 5.5）----
 const DEP = "lib/dependency";
-/** 出 lib/dependency 只许 import type 这两个出口；走法（lib/expansion）一概不许。 */
-const EXITS: ReadonlySet<string> = new Set(["lib/asset-workpiece/index.ts", "lib/undo/index.ts"]);
+/** 出 lib/dependency 只许 import type 这几个出口（第十八刀加了命令的登记册）；走法（lib/expansion）一概不许。 */
+const EXITS: ReadonlySet<string> = new Set(["lib/asset-workpiece/index.ts", "lib/undo/index.ts", "lib/command-registry/index.ts"]);
 function importsOf(f: string, src: string): { to: string; typeOnly: boolean; names: string[] | null }[] {
   const out: { to: string; typeOnly: boolean; names: string[] | null }[] = [];
   const at = (spec: string) => (spec.startsWith(".") ? path.normalize(path.join(path.dirname(f), spec)) : spec);
@@ -542,7 +543,7 @@ const nonTest = (dir: string) => fs.readdirSync(dir).filter((f: string) => f.end
 const depFiles = () => nonTest(DEP);
 
 describe("第十二刀测试第 6 条 / 第十三刀（改）测试第 12 条：引用这一组服务的守卫", () => {
-  it("lib/dependency 出自己文件夹只许 import type asset 那一层、撤销库的出口，和公共零件 lib/derived 的出口；不许 import 走法（带对照）", () => {
+  it("lib/dependency 出自己文件夹只许 import type asset 那一层、撤销库、命令登记册的出口，和公共零件 lib/derived 的出口；不许 import 走法（带对照）", () => {
     const fsList = depFiles();
     for (const x of ["index.ts", "graph.ts", "commands.ts"]) assert(fsList.includes(`${DEP}/${x}`), `${x} 在`);
     assert(!fsList.includes(`${DEP}/derived.ts`), "看护搬去 lib/derived 了（第十六刀）");
@@ -561,6 +562,8 @@ describe("第十二刀测试第 6 条 / 第十三刀（改）测试第 12 条：
     eq(depOutBad(F, 'import type { AssetReader } from "../asset-workpiece/index.ts";\nimport type { Json } from "../undo/index.ts";').length, 0, "对照：合规矩的不红");
     eq(depOutBad(F, 'import { Derived, PairCounts } from "../derived/index.ts";').length, 0, "对照：公共零件 lib/derived 带值可以（第十六刀）");
     eq(depOutBad(F, 'import { Derived } from "../derived/other.ts";').length, 1, "对照：绕过 lib/derived 的出口");
+    eq(depOutBad(F, 'import type { CommandRegistry } from "../command-registry/index.ts";').length, 0, "对照：命令登记册的类型可以（第十八刀）");
+    eq(depOutBad(F, 'import { CommandRegistry } from "../command-registry/index.ts";').length, 1, "对照：命令登记册带值不行（第十八刀）");
   });
   it("lib/dependency 里没有 parts、place、摆、部件、.refs、rebuildRefs、RefsBrokenError（注释也算；带对照）", () => {
     for (const f of depFiles()) eq(J(wordsIn(fs.readFileSync(f, "utf8"), DEP_WORDS)), "[]", f);

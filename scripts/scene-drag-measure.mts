@@ -17,6 +17,7 @@ import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
 import { PartGraph, partRules, registerPartCommands } from "../lib/expansion/index.ts";
 import { DependencyGraph } from "../lib/dependency/index.ts";
+import { CommandRegistry } from "../lib/command-registry/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { SourceMirror } from "../src/workpiece-view/mirror.ts";
@@ -47,8 +48,8 @@ const now = () => performance.now();
 /** 乙那个场景的东西（不接线）：部件图在这之前建好交给规矩。 */
 function build(n: number, parts?: () => PartGraph) {
   let e = 0;
-  const t = new U.CommandTable<AssetWriter>();
-  registerPartCommands(t);
+  const reg = new CommandRegistry<AssetWriter>(), t = reg.table;
+  registerPartCommands(reg);
   const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++e}`, now: () => `t${e}` }, types: ["definitions"], commands: t, ...(RULES && parts ? { rules: partRules(parts) } : {}) });
   for (let k = 0; k < K; k++) {
     const g = gid(2 + k);

@@ -115,7 +115,7 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
   const extra = hooks.rules ? hooks.rules({ get aw() { return ctx!.aw; }, rand: R0, count }) : [];
   const k = fresh({ rules: [BAD, ...extra] }), A = k.aw, r = A.reader, W: AssetWriter = A.writer, g = A.gestures, h = A.history;
   ctx = { aw: A, rand: R0, count };
-  registerPartCommands(g.table); registerDependencyCommands(g.table);
+  registerPartCommands(k.reg); registerDependencyCommands(k.reg);
   let pn = 0, an = 20;
   const ref = (x: Guid): Json => ({ ref: x });
   const someGuid = (): Guid => (R0() < 0.85 ? pick([...r.guids(), gid(1)]) : gid(0xf0 + Math.floor(R0() * 2)));

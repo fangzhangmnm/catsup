@@ -239,7 +239,7 @@ describe("第十三刀（改）测试第 5 条：变了的边（手写）", () =
     const it2 = (p: number, of: number): Doc => ({ guid: P(p), of: { ref: gid(of) } });
     const gs = wired({ load: (A) => { L(A, 1, { parts: [it2(1, 2), it2(2, 3), it2(3, 3)] }); L(A, 2, { parts: [it2(4, 3)] }); L(A, 3, {}); L(A, 4, {}); } });
     const A = gs.k.aw, r = A.reader, g = A.gestures, h = A.history, W = A.writer;
-    registerPartCommands(g.table);
+    registerPartCommands(gs.k.reg);
     let last: readonly PlaceEdge[] | null = null, snap = placeCounts(r);
     gs.parts.onSettled((c, e) => { if (!c) return; last = e; const now = placeCounts(r); edgesCover(snap, now, e!, `publish ${c.why}`); snap = now; });
     const step = (what: string, fn: () => void, wantE: string) => { last = null; fn(); eq(last === null ? null : sortEdges(last), wantE, what); eq(gs.parts.fault, null, `${what}: 没出错`); };
@@ -310,7 +310,7 @@ describe("第十三刀（改）测试第 8 条：分摆和提到；两个时刻�
   it("部件盖的 property 里指着一种材质：「提到」；换成另一种跟上；改 override 里更深的一处跟上；删掉这一项没了；整张 parts 换掉对（第 1 段那一组搬来）", () => {
     const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) } }, { guid: P(2), of: { ref: gid(2) } }] }); L(A, 2, {}); L(A, 0x31, {}); L(A, 0x32, {}); } });
     const A = gs.k.aw, r = A.reader, g = A.gestures, W = A.writer;
-    registerPartCommands(g.table);
+    registerPartCommands(gs.k.reg);
     const U2 = (o: number) => J(usesAt(gs.dep, gs.parts).uses(gid(o)));
     eq(U2(1), want([2, "place", 2]), "开头：只摆着 2");
     g.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(0x31) }] } });
