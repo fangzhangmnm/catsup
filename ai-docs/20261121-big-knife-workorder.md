@@ -3359,6 +3359,7 @@ export class CommandRegistry<W> {
 - `registerPartCommands(reg)`、`registerDependencyCommands(reg)` 收登记册。各自手写的 `bad` / `argsOf` / `guidArg` / 查一串不许重 这些，能由 `params` 说的都删掉，换成 `params`。样子之外的检查（在不在、长度对不对、新旧相同……）留在 `run` 里。
 - 行为不变：同样的调用，写进去的东西一样。报错的话可以变，测试跟着改，一条一行记下。
 - **user 1.559 看了名字之后补的两条（11-24）**：`part.setOf` 改名成 `part.repoint`（名字不好懂；统筹定的默认，user 可能再换），参数和行为不变；`asset.duplicate` 的说明写清它是浅的（只抄列出来的；组里互相指着的改指新的；指着组外的照旧共用；抄不抄表和字节照实写）。
+- **user 1.560、1.561 又定的两条（11-24）**：删掉 `asset.removeOrphans`（它和 `asset.remove` 是同一件事的两份；撤销栏里显示什么归界面，手势的标签和命令名是两样），登记的命令剩九条；`asset.duplicate` 改名 `asset.shallowCopy`。
 - 守卫：`lib`、`src` 里只有 `lib/command-registry` 叫底层的 `table.define`；各家只经登记册。
 
 ### 3. 一串命令照着放一遍（证明，不加新口）
