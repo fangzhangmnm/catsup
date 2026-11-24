@@ -34,7 +34,7 @@
 >
 > **指路（常留在最上面）**：做拾取、吸附、工具、硬表面、对称（修改器）之前先读 `ai-docs/20261123-snap-engine-data-needs.md`（对齐引擎要什么数据；user 1.496 让留档）。做复制粘贴、口岸、素材架、导入之前先读 `ai-docs/20261123-copy-paste-data-needs.md`。设计修改器、把对称装回来之前先读 `ai-docs/20261123-mirror-data-needs.md`。开第二个实验室（贴图和画）之前先读 `ai-docs/20261123-texture-paint-data-needs.md`。谈硬表面归一、把硬表面接回来之前先读 `ai-docs/20261123-hard-surface-data-needs.md`。做导入导出之前先读 `ai-docs/20261123-import-export-data-needs.md`。V2.0 欠的账 = `ai-docs/20261123-v2-debt-ledger.md`。长计划单 = `ai-docs/20261123-situation-map-v6.svg`。修改器的思路 = `ai-docs/talks/20261123-modifier-two-layers.md`。
 >
-> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.562、2.567、第四节 98。**
+> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.563、2.568、第四节 98。**
 >
 > **四刀（第九到十二刀）11-23 05:58 做完，小弟停着。之后一刀一停：每刀的定义统筹写好先给 user 看，他说开才发。四刀的账 = 第四节 87（第九刀）、88（第十刀）、89（第十一刀）、91（第十二刀）；底层查出的毛病 = 第四节 90（没修，等 user 定并进第十三刀还是单独先修）。**
 >
@@ -4391,6 +4391,13 @@ property和attribute和asset就是json和densearray和blob
 
 - 原话：「就叫shallowcopy呗」
 - **定了的（user）**：`asset.duplicate` 改名 `asset.shallowCopy`。
+
+### 1.562 user：repoint 是什么意思、干什么的；整批的那条叫 remapUsers；asset 和 user 这对词进官方字典（11-24 上午；两条消息）
+
+- 原话：「repoint是什么意思，干什么的」
+- 原话（统筹解释完、提了 Blender 的 Remap Users 之后）：「嗯是应该有个map在里面，语义也是user，叫remapUsers」「然后asset和user这对词进官方字典」
+- **定了的（user）**：整批改指的那条命令叫 **`asset.remapUsers`**。**asset 和 user 这一对词进官方字典**（asset = 被用的那样东西；user = 用着它的那一方）。
+- 没回的：只动几个部件的那一条（原来的 `part.setOf`）叫什么。
 
 ## 二、统筹的回答和设计（提案；user 没点头的都算没定）
 
@@ -11255,6 +11262,14 @@ Opus 那一段写的：刀 5 丙、丁的审查（2.162、2.163）、第 3 集�
 - **删 `asset.removeOrphans`**：它和 `asset.remove` 做的事一模一样，第十二刀（统筹的定义）另登记一条只为了撤销栏里能写「清理没人用的」——同一样东西做了两份。撤销栏里显示什么是界面的事：手势的标签和命令的名字本来就是两样（界面开手势时自己给标签，再跑 `asset.remove`）。找孤儿的那个函数留着，界面列清单用。登记的命令剩九条。
 - **`asset.duplicate` → `asset.shallowCopy`**，参数和行为不变，说明写清浅在哪。
 - 两条都让小弟在第十八刀里做。`part.setOf` 的新名字 user 还没回，先按默认 `part.repoint`。
+
+### 2.567 回 1.562（11-24 上午）
+
+- repoint 是统筹自己起的词（改指），不是行话，user 问「是什么意思」就说明名字不好懂。解释了两条的区别：一条是所有指着旧的那个的都改（整批），一条是只动点的那几个部件。
+- **`asset.repoint` → `asset.remapUsers`**（user 定）。**只动几个部件的那一条先叫 `part.setAsset`**（统筹定的默认：repoint 这个词不用了，正好用上官方的词 asset；user 没回这一条，可能再换）。让小弟在第十八刀里改，命令的英文说明里说「谁指着它」的统一用 user / users。
+- **词典**（`ai-docs/20261119-two-kinds-of-data-definition.md` 第〇节）加两行：user、remap users。
+- 记着没做的：代码里的函数名（`repoint`、`rewriteRefs`、`usedBy` 这些）这一刀不改；部件里那一格现在叫 `of`（这个部件用的是哪个 asset），要不要也改叫 `asset`——那是文件格式里的字，等 user 定。
+- 现在九条命令：`asset.remapUsers`、`asset.remove`、`asset.shallowCopy`、`part.add`、`part.makeUnique`、`part.move`、`part.remove`、`part.setAsset`、`part.setOverride`。
 
 ## 三、已经否掉、收回的（别再提）
 

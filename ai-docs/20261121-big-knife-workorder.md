@@ -3360,6 +3360,7 @@ export class CommandRegistry<W> {
 - 行为不变：同样的调用，写进去的东西一样。报错的话可以变，测试跟着改，一条一行记下。
 - **user 1.559 看了名字之后补的两条（11-24）**：`part.setOf` 改名成 `part.repoint`（名字不好懂；统筹定的默认，user 可能再换），参数和行为不变；`asset.duplicate` 的说明写清它是浅的（只抄列出来的；组里互相指着的改指新的；指着组外的照旧共用；抄不抄表和字节照实写）。
 - **user 1.560、1.561 又定的两条（11-24）**：删掉 `asset.removeOrphans`（它和 `asset.remove` 是同一件事的两份；撤销栏里显示什么归界面，手势的标签和命令名是两样），登记的命令剩九条；`asset.duplicate` 改名 `asset.shallowCopy`。
+- **user 1.562 定的名字（11-24）**：`asset.repoint` 改名 `asset.remapUsers`；asset 和 user 这对词进官方字典，命令的说明里说「谁指着它」的统一用 user / users。原来的 `part.setOf` 先叫 `part.setAsset`（统筹定的默认，user 没回这一条）。
 - 守卫：`lib`、`src` 里只有 `lib/command-registry` 叫底层的 `table.define`；各家只经登记册。
 
 ### 3. 一串命令照着放一遍（证明，不加新口）

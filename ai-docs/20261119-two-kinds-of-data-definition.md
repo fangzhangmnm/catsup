@@ -69,6 +69,8 @@
 | 覆盖 | 部件把它摆的那个定义的某个 property 整个换掉 | override |
 | 场景 | 带着 `scene` 这个 property 的定义。不带几何 | 入口 |
 | 引用 | 指着一个 asset，写的是 GUID | |
+| user | 用着（指着）某个 asset 的那一方：另一个 asset，或者它里面的一个部件。和 asset 是一对——asset 是被用的，user 是用它的；「它的 users」= 谁指着它（11-24 user 定：这对词进官方字典） | Blender 的 users；谁用着它、谁指着它 |
+| remap users | 把指着旧的那个 asset 的 users 整批改成指着新的。命令 = `asset.remapUsers`（11-24 user 定名） | Blender 的 Remap Users；以前叫整批改指、repoint |
 | 口岸 | `workpiece/imports` 这个文件夹，和带进带出的那些动作 | 海关 |
 | replica | 口岸里的一样东西：别的文件里某个 asset 在这边的代理。只读，不是真相 | 代理 |
 | 入关记录 | replica 的文件夹里那份 `import.json`：现在只写它是从哪个来源来的 | |
