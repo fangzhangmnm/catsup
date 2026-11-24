@@ -4,13 +4,13 @@
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 2 段）：算出来的表——工件上开一本账（cursor()），写的时候账上记一笔「写过哪里」；
 //   有人问的时候（每个读先 fresh()）才把账上的东西一行一行重数。只有这一刻，没有 settled / now() 两份。
 // 它认识：一样东西、指着、次数。行 = 一样东西。
-// 重数一行：账上这样东西有一处可能改了引用（./refs.ts 的 mayChangeRefs）= 减掉表里它那一行，照 eachRefIn(它现在的 JSON) 加回去；它不在了 = 只减。
+// 重数一行（第十七刀起不再分「可能改了引用」）：账上有这样东西 = 减掉表里它那一行，照 eachRefIn(它现在的 JSON) 加回去；它不在了 = 只减。
 // 存：lib/derived 的 PairCounts（正着反着两张按次数的表）。坏了：lib/derived 的 Derived（记 fault、从头重算、重算也坏 = 读就抛）。
-// 代价（指导意见）：没人问 = 不花（写的时候只记账）；问一次 = 账上每样可能改了引用的东西的 JSON 各翻一遍；uses / usedBy 随那一行的长度（排一次序）；
+// 代价（指导意见）：没人问 = 不花（写的时候只记账）；问一次 = 账上每样东西的 JSON 各翻一遍；uses / usedBy 随那一行的长度（排一次序）；
 //   closure 随走到的东西；rebuild 随整份文件。在一样很大的东西里来回写、每次都有人问 = 每次都翻它一遍（行细到清单的一项 = 记着的，不在这一刀）。
 import type { AssetCursor, AssetReader, Guid, JsonTouched } from "../asset-workpiece/index.ts";
 import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
-import { eachRefIn, mayChangeRefs } from "./refs.ts";
+import { eachRefIn } from "./refs.ts";
 
 export interface RefCount { readonly guid: Guid; readonly count: number }
 export interface DepReads {
@@ -85,8 +85,7 @@ export class DependencyGraph implements DepReads {
   }
   #apply(t: ReadonlyMap<Guid, readonly JsonTouched[]>): void {
     const r = this.#src.reader;
-    for (const [g, ts] of t) {
-      if (!mayChangeRefs(ts)) continue;
+    for (const g of t.keys()) {
       const old = this.#t.from(g);
       if (old) for (const [b, n] of [...old]) this.#t.bump(g, b, -n);
       eachRefIn(r.doc(g), (b) => this.#t.bump(g, b, 1));

@@ -2,10 +2,10 @@
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1 段）：从 lib/asset-workpiece/refs.ts 搬来（认、数、改指）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 4 段）：引用的差拿掉——算出来的表各自记账、问到才把写过的那几样东西照现在的样子重数。
 // 引用 = 恰好只有一个键 ref、值是字符串的字典（{ "ref": "<GUID>" }），任何深度；头三个保留的键（工件的 RESERVED_KEYS）不算。
-// mayChangeRefs：只看写过的路（touched），说「这几处可能改了引用」；可以多说，不许漏。
-// 代价（指导意见）：mayChangeRefs 随写过的处数；eachRefIn 随那份 JSON；repoint 随 within 里每样东西最上面那一层。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 2 段）：「可能改了引用」的判断（mayChangeRefs）拿掉——账上有这样东西就重数那一行。
+// 代价（指导意见）：eachRefIn 随那份 JSON；repoint 随 within 里每样东西最上面那一层。
 import { RESERVED_KEYS, type AssetDoc, type AssetWriter, type Guid } from "../asset-workpiece/index.ts";
-import type { Json, JsonTouched, WritePass } from "../undo/index.ts";
+import type { Json, WritePass } from "../undo/index.ts";
 
 type V = unknown;
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -35,20 +35,6 @@ export function eachRefIn(doc: AssetDoc | undefined, f: (target: Guid) => void):
   if (!isObj(doc)) return;
   if (Array.isArray(doc)) { walk(doc); return; }
   for (const k in doc) if (own(doc, k) && !RESERVED_KEYS.has(k)) walk((doc as Record<string, V>)[k]);
-}
-
-/** 一样东西写过的这几处可能改了它的引用吗（大刀第十六刀第 4 节；第十五刀判「原地改了引用、重数那一行」的那一条搬来）：
- *  有一处不是数值的写（plain = 新旧两头都是普通的值）= 可能；数值的写而路的最后一步是 ref = 可能；别的数值的写 = 不可能。可以多说可能，不许漏。 */
-export function mayChangeRefs(ts: readonly JsonTouched[]): boolean {
-  for (const t of ts) if (!t.plain || endsInRef(t)) return true;
-  return false;
-}
-/** 一条 touched 的路最后一步是不是 ref（只看路）。 */
-function endsInRef(t: JsonTouched): boolean {
-  const ch = t.children;
-  if (!ch) return t.at.length > 0 && t.at[t.at.length - 1] === "ref";
-  if (ch.sub.length) return ch.sub[ch.sub.length - 1] === "ref";
-  return ch.by === null && ch.ids.includes("ref");
 }
 
 /** 把一个值里指着 map 里旧的那些引用换成新的；没有要换的 = 交回原来那个值本身（换了的交回新的一份，不冻）。 */

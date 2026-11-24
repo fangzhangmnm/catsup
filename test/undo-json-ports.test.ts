@@ -230,12 +230,12 @@ describe("第五刀之二：touched（写过哪几处）", () => {
     x.j.put(x.s.pass, [], ["n"], [2]);
     const ch = x.s.changed();
     eq(T(ch), [
-      { at: ["parts"], children: { by: "id", ids: ["a", "b", 3], sub: ["at"] }, plain: true },
-      { at: ["parts"], children: { by: "id", ids: ["z"], sub: [] }, plain: false },
-      { at: [], children: { by: null, ids: ["name"], sub: [] }, plain: false },
-    ], "数换数 = plain（大刀第十五刀 4½）；插、删不是");
-    eq(T(ch, "m"), [{ at: ["stamp"], children: null, plain: true }]);
-    eq(T(ch, "n"), [{ at: [], children: null, plain: true }]);
+      { at: ["parts"], children: { by: "id", ids: ["a", "b", 3], sub: ["at"] } },
+      { at: ["parts"], children: { by: "id", ids: ["z"], sub: [] } },
+      { at: [], children: { by: null, ids: ["name"], sub: [] } },
+    ], "写过的地方：清单里的项（带里面的路）、删的项、字典的键");
+    eq(T(ch, "m"), [{ at: ["stamp"], children: null }]);
+    eq(T(ch, "n"), [{ at: [], children: null }]);
     const t = T(ch)!;
     assert(Object.isFrozen(t) && Object.isFrozen(t[0]) && Object.isFrozen(t[0].children!.ids), "报出去的都是冻住的");
   });
@@ -262,7 +262,7 @@ describe("第五刀之二：touched（写过哪几处）", () => {
     }
     x.s.rewindTo(0);
     const back = T(x.s.flush());
-    eq(back, [{ at: ["parts"], children: { by: "id", ids: ["a"], sub: ["at"] }, plain: true }], "倒回去的那一处也报了");
+    eq(back, [{ at: ["parts"], children: { by: "id", ids: ["a"], sub: ["at"] } }], "倒回去的那一处也报了");
   });
 });
 

@@ -34,16 +34,16 @@ describe("第九刀测试第 2 条：每一种写，清单里该有的有、栏�
   it("JSON 的放、插、删：地址对（带身份的清单、带里面的路）；头三个保留的键上的写（换戳）不列", () => {
     const { run } = rig();
     let a = one(run((w, p) => w.put(p, gid(3), [], ["tint"], [5])), 3);
-    eq(J(a.json), J([{ at: [], children: { by: null, ids: ["tint"], sub: [] }, plain: true }]), "字典里放一个键（换戳那两条不在；数换数 = plain）");
+    eq(J(a.json), J([{ at: [], children: { by: null, ids: ["tint"], sub: [] } }]), "字典里放一个键（换戳那两条不在）");
     eq(J([a.tables.size, a.tablesAdded, a.tablesRemoved, a.notes, a.blob]), J([0, [], [], false, null]), "别的栏空着");
     a = one(run((w, p) => w.insert(p, gid(7), ["parts"], [{ id: 3, look: 0, at: 0 }], { by: "id", before: 2 })), 7);
-    eq(J(a.json), J([{ at: ["parts"], children: { by: "id", ids: [3], sub: [] }, plain: false }]), "插：带身份的清单里那一项");
+    eq(J(a.json), J([{ at: ["parts"], children: { by: "id", ids: [3], sub: [] } }]), "插：带身份的清单里那一项");
     a = one(run((w, p) => w.delete(p, gid(7), ["parts"], [1], { by: "id" })), 7);
-    eq(J(a.json), J([{ at: ["parts"], children: { by: "id", ids: [1], sub: [] }, plain: false }]), "按身份删");
+    eq(J(a.json), J([{ at: ["parts"], children: { by: "id", ids: [1], sub: [] } }]), "按身份删");
     a = one(run((w, p) => w.put(p, gid(7), ["parts"], [2], [5], { by: "id", sub: ["at"] })), 7);
-    eq(J(a.json), J([{ at: ["parts"], children: { by: "id", ids: [2], sub: ["at"] }, plain: true }]), "带里面的路");
+    eq(J(a.json), J([{ at: ["parts"], children: { by: "id", ids: [2], sub: ["at"] } }]), "带里面的路");
     a = one(run((w, p) => w.delete(p, gid(3), [], ["name"])), 3);
-    eq(J(a.json), J([{ at: [], children: { by: null, ids: ["name"], sub: [] }, plain: false }]), "字典里删一个键");
+    eq(J(a.json), J([{ at: [], children: { by: null, ids: ["name"], sub: [] } }]), "字典里删一个键");
   });
   it("表的九种写：加行、删行、写、写「有没有」、加列、删列、成批改；加表、删表（这一段里加、拿掉的表只在那两栏）", () => {
     const { run } = rig();
@@ -88,15 +88,15 @@ describe("第九刀测试第 2 条：每一种写，清单里该有的有、栏�
   it("add、remove、copy、repoint", () => {
     const { run, r } = rig();
     let c = run((w, p) => w.add(p, gid(9), "plain", { x: 1 }));
-    eq(J([keys(c), one(c, 9).json, one(c, 9).stamped]), J(["09", [{ at: [], children: null, plain: false }], true]), "add = 整份放进来");
+    eq(J([keys(c), one(c, 9).json, one(c, 9).stamped]), J(["09", [{ at: [], children: null }], true]), "add = 整份放进来");
     c = run((w, p) => w.copy(p, gid(1), gid(8)));
     const a8 = one(c, 8);
-    eq(J([keys(c), a8.json, a8.tablesAdded, a8.notes]), J(["08", [{ at: [], children: null, plain: false }], ["ed", "pt"], false]), "copy = 新的那一样整份 + 它的表");
+    eq(J([keys(c), a8.json, a8.tablesAdded, a8.notes]), J(["08", [{ at: [], children: null }], ["ed", "pt"], false]), "copy = 新的那一样整份 + 它的表");
     c = run((w, p) => { repoint(w, p, new Map([[gid(3), gid(4)]]), [...w.guids()]); });
-    eq(J([keys(c), one(c, 1).json]), J(["01,08", [{ at: [], children: { by: null, ids: ["mat", "list"], sub: [] }, plain: false }]]), "repoint = 指着它的那几样里写过的地方");
+    eq(J([keys(c), one(c, 1).json]), J(["01,08", [{ at: [], children: { by: null, ids: ["mat", "list"], sub: [] } }]]), "repoint = 指着它的那几样里写过的地方");
     c = run((w, p) => w.remove(p, gid(1)));
     const a1 = one(c, 1);
-    eq(J([keys(c), a1.json, a1.tablesRemoved, a1.stamped, r.has(gid(1))]), J(["01", [{ at: [], children: null, plain: false }], ["ed", "pt"], true, false]), "remove = 整份拿掉 + 表；在不在自己问 reader.has()");
+    eq(J([keys(c), a1.json, a1.tablesRemoved, a1.stamped, r.has(gid(1))]), J(["01", [{ at: [], children: null }], ["ed", "pt"], true, false]), "remove = 整份拿掉 + 表；在不在自己问 reader.has()");
   });
 });
 

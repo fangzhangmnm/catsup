@@ -62,9 +62,6 @@ export interface JsonTouched {
   /** null = 写的就是 at 这一处（at 是空的 = 整份值）。
    *  不是 null = at 是容器，写的是它的这些孩子（去过重）里 sub 这一处；by = 清单的身份字段，字典 = null。 */
   readonly children: { readonly by: string | null; readonly ids: readonly JsonId[]; readonly sub: JsonPath } | null;
-  /** 大刀第十五刀 4½：并进这一条的写全是「数值的写」（一格换下来的和换上去的值都是纯数值：数、字符串、布尔、空，
-   *  或者只装这些的数组；原来没有、现在没有这一格都不算）。只会从 true 变成 false。用的人可以据此跳过（数值的写改不了结构、改不了引用；要现在的值自己读）。 */
-  readonly plain: boolean;
 }
 export interface JsonChange {
   readonly key: string;
@@ -73,8 +70,8 @@ export interface JsonChange {
 export interface JsonChanges { readonly changed: readonly JsonChange[] }
 /** 一本账（大刀第十六刀第 1.2 节）：从开账（或者上一次 take）到现在，哪些名字的哪里被写过。 */
 export interface JsonCursor {
-  /** 交出来并清账。每个名字一串 JsonTouched（整个加、拿掉、换 = at 空的那一条；plain 照并的规矩）。没写过 = null。
-   *  可以多报（写了又倒回去的也在），不许漏：放、插、删、回到记号、落定时倒回没变的名字、撤销、重做都记到。load 不记。 */
+  /** 交出来并清账。每个名字一串 JsonTouched（整个加、拿掉、换 = at 空的那一条）。没写过 = null。
+   *  可以多报（写了又倒回去的也在），不许漏：放、插、删、回到记号、落定时倒回没变的名字、撤销、重做都记到；load 记一笔整个加（第十七刀）。 */
   take(): ReadonlyMap<string, readonly JsonTouched[]> | null;
   /** 不再记（之前记下没交的照样能 take）。 */
   close(): void;
@@ -288,35 +285,25 @@ function insertAt(L: MList, pos: readonly number[], items: readonly Json[]): voi
 }
 
 // ---- 写过哪几处（touched，第六刀）----
-interface TEnt { readonly at: JsonPath; readonly by: string | null; readonly sub: JsonPath; readonly ids: Set<JsonId> | null; plain: boolean }
+interface TEnt { readonly at: JsonPath; readonly by: string | null; readonly sub: JsonPath; readonly ids: Set<JsonId> | null }
 type TAcc = Map<string, Map<string, TEnt>>;
 const encStep = (s: JsonStep) => (typeof s === "string" ? `s${s.length}:${s}` : `b${s.by.length}:${s.by}${typeof s.is === "string" ? `s${s.is.length}:${s.is}` : `n${s.is}`}`);
 const encPath = (p: JsonPath) => { let o = `${p.length}`; for (const s of p) o += encStep(s); return o; };
-function addT(acc: TAcc, key: string, at: JsonPath, ch: { readonly by: string | null; readonly ids: Iterable<JsonId>; readonly sub: JsonPath } | null, plain: boolean): void {
+function addT(acc: TAcc, key: string, at: JsonPath, ch: { readonly by: string | null; readonly ids: Iterable<JsonId>; readonly sub: JsonPath } | null): void {
   let m = acc.get(key);
   if (!m) { m = new Map(); acc.set(key, m); }
   const k = ch ? `c${ch.by === null ? "-" : encStep(ch.by)}${encPath(at)}|${encPath(ch.sub)}` : `n${encPath(at)}`;
   const e = m.get(k);
-  if (!e) { m.set(k, { at, by: ch ? ch.by : null, sub: ch ? ch.sub : EMPTY, ids: ch ? new Set(ch.ids) : null, plain }); return; }
-  if (!plain) e.plain = false;
+  if (!e) { m.set(k, { at, by: ch ? ch.by : null, sub: ch ? ch.sub : EMPTY, ids: ch ? new Set(ch.ids) : null }); return; }
   if (ch && e.ids) for (const id of ch.ids) e.ids.add(id);
 }
 const EMPTY: JsonPath = Object.freeze([]);
-/** 纯数值（第十五刀 4½）：数、字符串、布尔、空，或者只装这些的数组（可以再套数组，里面没有字典）。没有（undefined）不算。 */
-function isPlainVal(v: Val): boolean {
-  if (v === null) return true;
-  const t = typeof v;
-  if (t === "number" || t === "string" || t === "boolean") return true;
-  if (!Array.isArray(v)) return false;
-  for (const x of v) if (!isPlainVal(x)) return false;
-  return true;
-}
 const EMPTY_IDS: readonly JsonId[] = Object.freeze([]);
 const NONE: readonly JsonTouched[] = Object.freeze([]);
 function frozenT(m: Map<string, TEnt> | undefined): readonly JsonTouched[] {
   if (!m || !m.size) return NONE;
   const out: JsonTouched[] = [];
-  for (const e of m.values()) out.push(Object.freeze({ at: e.at, children: e.ids ? Object.freeze({ by: e.by, ids: Object.freeze([...e.ids]), sub: e.sub }) : null, plain: e.plain }));
+  for (const e of m.values()) out.push(Object.freeze({ at: e.at, children: e.ids ? Object.freeze({ by: e.by, ids: Object.freeze([...e.ids]), sub: e.sub }) : null }));
   return Object.freeze(out);
 }
 
@@ -563,7 +550,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     if (this._cur.has(key)) throw new Error(`json ${this.name}: load ${key}: already there`);
     const v = copyIn(value, `json ${this.name}.${key}`);
     this._big(key, v, []);
-    for (const c of this._cursors) addT(c.acc, key, EMPTY, null, false);   // 第十七刀第 2 节：每本开着的账记一笔「整个加」；不记进发布的那本（load 不发布）
+    for (const c of this._cursors) addT(c.acc, key, EMPTY, null);   // 第十七刀第 2 节：每本开着的账记一笔「整个加」；不记进发布的那本（load 不发布）
   }
 
   /** 放：at 指着容器；没给 by = 字典（ids 是键），给了 by = 对着 by 的带身份的清单（ids 是身份的值）。
@@ -621,17 +608,15 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     }
     // 查完了，动手
     const books = [this._seg(), this._pub];
-    let plain = true;
     for (let i = 0; i < ids.length; i++) {
       const s = spots[i], name = c === null ? (ids[i] as string) : (A[0] as string);
-      if (plain) plain = isPlainVal(vs[i]) && isPlainVal(s === null ? this._cur.get(name) : "d" in s ? (hasOwn(s.d, s.k) ? s.d[s.k] : undefined) : s.L[s.p]);
       if (s === null) this._big(name, vs[i], books);
       else if ("d" in s) this._key(name, s.d, s.k, vs[i], books);
       else this._item(name, s.L, s.by, s.id, s.p, vs[i], books);
     }
     this._marks(c, A, path, roots, books);
-    if (c === null) { for (const id of new Set(ids as string[])) { addT(this._tStep, id, S, null, plain); this._noteT(id, S, null, plain); } }
-    else { const at1 = A.slice(1), ch = { by: by ?? null, ids, sub: S }; addT(this._tStep, A[0] as string, at1, ch, plain); this._noteT(A[0] as string, at1, ch, plain); }
+    if (c === null) { for (const id of new Set(ids as string[])) { addT(this._tStep, id, S, null); this._noteT(id, S, null); } }
+    else { const at1 = A.slice(1), ch = { by: by ?? null, ids, sub: S }; addT(this._tStep, A[0] as string, at1, ch); this._noteT(A[0] as string, at1, ch); }
   }
 
   /** 插：容器得是对着 by 的带身份的清单（at = [] 不行）。新的身份之间、和已有的都不许重（重了 = 抛）。
@@ -664,7 +649,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     this._ins(A[0] as string, list, by!, vs.map((_, j) => pos + j), vs, books);
     this._marks(c, A, [], null, books);
     const at1 = A.slice(1), ch = { by: by!, ids: fresh, sub: EMPTY };
-    addT(this._tStep, A[0] as string, at1, ch, false); this._noteT(A[0] as string, at1, ch, false);
+    addT(this._tStep, A[0] as string, at1, ch); this._noteT(A[0] as string, at1, ch);
   }
 
   /** 删：sub 空 = 拿掉这些孩子；不空 = 拿掉每个孩子里 sub 指的那一处。每个都得在。同一个 id 两次 = 抛。 */
@@ -723,8 +708,8 @@ export class JsonStore implements WorkpieceComponent<Rec> {
       else this._del(name, s.L, s.by, [s.p], books);
     }
     this._marks(c, A, path, roots, books);
-    if (c === null) { for (const id of ids as string[]) { addT(this._tStep, id, S, null, false); this._noteT(id, S, null, false); } }
-    else { const at1 = A.slice(1), ch = { by: by ?? null, ids, sub: S }; addT(this._tStep, A[0] as string, at1, ch, false); this._noteT(A[0] as string, at1, ch, false); }
+    if (c === null) { for (const id of ids as string[]) { addT(this._tStep, id, S, null); this._noteT(id, S, null); } }
+    else { const at1 = A.slice(1), ch = { by: by ?? null, ids, sub: S }; addT(this._tStep, A[0] as string, at1, ch); this._noteT(A[0] as string, at1, ch); }
   }
 
   // ---- 写的里面 ----
@@ -734,9 +719,9 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   }
   private _seg(): Book { return this._segs[this._segs.length - 1]; }
   /** 第十六刀第 1.2 节：「上一次发布以来写过哪里」和每本开着的账一起记一笔（往 _tPub 记的每一处都走这里：放、插、删、倒着放、对调）。 */
-  private _noteT(key: string, at: JsonPath, ch: { readonly by: string | null; readonly ids: Iterable<JsonId>; readonly sub: JsonPath } | null, plain: boolean): void {
-    addT(this._tPub, key, at, ch, plain);
-    for (const c of this._cursors) addT(c.acc, key, at, ch, plain);
+  private _noteT(key: string, at: JsonPath, ch: { readonly by: string | null; readonly ids: Iterable<JsonId>; readonly sub: JsonPath } | null): void {
+    addT(this._tPub, key, at, ch);
+    for (const c of this._cursors) addT(c.acc, key, at, ch);
   }
 
   /** 第十六刀第 1.2 节：开一本「写过哪里」的账。没有账开着 = 一点不多花。 */
@@ -934,7 +919,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     }
     for (const seg of segs) for (const [n, s] of seg.dirty) if (!names || names.has(n)) { const D = this._pub.dirtyOf(n); for (const x of s) D.add(x); }
     // 倒回去的写也是「上一次发布以来写过的地方」：这一步里记的那几处并进去（每个名字至少有它自己整份那一条之上的）
-    for (const n of hit) { const m = this._tStep.get(n); if (m) for (const e of m.values()) this._noteT(n, e.at, e.ids ? { by: e.by, ids: e.ids, sub: e.sub } : null, e.plain); }
+    for (const n of hit) { const m = this._tStep.get(n); if (m) for (const e of m.values()) this._noteT(n, e.at, e.ids ? { by: e.by, ids: e.ids, sub: e.sub } : null); }
   }
 
   markRefusal(): string | null { return null; }
@@ -966,7 +951,7 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     const books = [this._pub], log: Entry[] = [];
     this._play(() => { for (let i = rec.log.length - 1; i >= 0; i--) log.push(this._undo(rec.log[i], books, true)!); });
     for (const [n, s] of rec.dirty) { const D = this._pub.dirtyOf(n); for (const x of s) D.add(x); }
-    for (const [n, ts] of rec.touched) for (const t of ts) this._noteT(n, t.at, t.children, t.plain);
+    for (const [n, ts] of rec.touched) for (const t of ts) this._noteT(n, t.at, t.children);
     return { log, dirty: rec.dirty, touched: rec.touched };
   }
   bytes(rec: Rec): number {

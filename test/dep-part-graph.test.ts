@@ -62,7 +62,7 @@ function fakePartSource(docs: () => Record<Guid, unknown> = () => ({})) {
   let pending: Map<Guid, readonly unknown[]> | null = null;
   const reader = { guids: () => Object.keys(docs()), doc: (g: Guid) => docs()[g], has: (g: Guid) => g in docs(), find: () => undefined } as unknown as AssetReader;
   const src: PartSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }), onChanges: (fn) => { fns.push(fn); return () => {}; } };
-  const touch = (g: Guid) => { (pending ??= new Map()).set(g, [Object.freeze({ at: [], children: null, plain: false })]); };
+  const touch = (g: Guid) => { (pending ??= new Map()).set(g, [Object.freeze({ at: [], children: null })]); };
   const publish = (): unknown => {
     const c = Object.freeze({ why: "commit", assets: new Map() }) as unknown as AssetChanges;
     let first: unknown = null;
@@ -78,7 +78,7 @@ function fakeDepSource(docs: () => Record<Guid, unknown>) {
   let pending: Map<Guid, readonly unknown[]> | null = null;
   const reader = { guids: () => Object.keys(docs()), doc: (g: Guid) => docs()[g], has: (g: Guid) => g in docs() } as unknown as AssetReader;
   const src: DepSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }) };
-  const touch = (g: Guid) => { (pending ??= new Map()).set(g, [Object.freeze({ at: [], children: null, plain: false })]); };
+  const touch = (g: Guid) => { (pending ??= new Map()).set(g, [Object.freeze({ at: [], children: null })]); };
   return { src, touch };
 }
 const OF = (item: Guid): readonly unknown[] => Object.freeze(["parts", Object.freeze({ by: "guid", is: item }), "of"]);
