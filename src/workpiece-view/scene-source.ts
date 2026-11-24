@@ -1,5 +1,6 @@
 // src/workpiece-view/scene-source.ts —— 上游的那一头（asset 那一层 → 引擎来拉的接口）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀第三段）；大刀第十一刀搬到新的线上，第十三刀（改）起只听部件图（edited 2026-11-23）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——字段、参数名、注释跟着改。
 //   只经 asset 那一层的读的面和订阅的口、走法的出口、引擎的接口、这个文件夹的显示几何。施工单 ai-docs/20261121-big-knife-workorder.md「第十一刀」。
 // 听部件图的 onSettled；往上问、往下走用 parts。收到两个 null（部件图从头重算过）= 加一号、对以前的号答「说不清」。
 // 它认识：走法交出来的物体、一份形状（definition_type 是 mesh 的 asset）、它的表、引擎的接口。它只读、只听：不写、不开步、不碰撤销。
@@ -92,11 +93,11 @@ export class AssetSceneSource implements SceneSource {
     walk(this.#r, this.#root, (o) => {
       const v = this.#visible(o);
       if (v !== "draw") { if (v === "missing") sk.missing++; return "skip"; }
-      if (this.#isMesh(o.of)) {
-        let ok = readable.get(o.of);
-        if (ok === undefined) readable.set(o.of, (ok = this.geometry(o.of) !== null));   // 只为数「读不懂」：每个 asset 这一趟算一次，不留
+      if (this.#isMesh(o.asset)) {
+        let ok = readable.get(o.asset);
+        if (ok === undefined) readable.set(o.asset, (ok = this.geometry(o.asset) !== null));   // 只为数「读不懂」：每个 asset 这一趟算一次，不留
         if (!ok) sk.unreadable++;
-        out.add(o.of);
+        out.add(o.asset);
       } else sk.notMesh++;
       return o.looped ? "skip" : "descend";
     });
@@ -143,9 +144,9 @@ export class AssetSceneSource implements SceneSource {
     if (this.#root !== pool && !up.has(this.#root)) return;
     walk(this.#r, this.#root, (o): Answer => {
       if (this.#visible(o) !== "draw") return "skip";
-      if (o.of === pool && !hit(o)) return "stop";
-      return !o.looped && up.has(o.of) ? "descend" : "skip";
-    }, { into: (of) => of === pool || up.has(of) });
+      if (o.asset === pool && !hit(o)) return "stop";
+      return !o.looped && up.has(o.asset) ? "descend" : "skip";
+    }, { into: (asset) => asset === pool || up.has(asset) });
   }
   /** 从「谁摆着谁」往上问：哪些 asset 摆着（一层一层）pool。跟着通到它的路走，不看整个场景。 */
   #above(pool: Guid): Set<Guid> {
@@ -180,7 +181,7 @@ export class AssetSceneSource implements SceneSource {
     if (c === null || edges === null) { this.#push(new Set(), new Set(), false, true); return; }
     const ask: Ask = { geometry: new Set(), self: new Set(), selfBelow: new Set(), below: new Set() };
     for (const [x, a] of c.assets) this.#ask(x, a, ask);
-    for (const e of edges) ask.selfBelow.add(e.of);
+    for (const e of edges) ask.selfBelow.add(e.asset);
     const p = new Set<Guid>(ask.self);
     this.#meshBelow([...ask.selfBelow, ...ask.below], p, ask.selfBelow);
     if (ask.geometry.size || p.size) this.#push(ask.geometry, p, false, false);
@@ -217,11 +218,11 @@ export class AssetSceneSource implements SceneSource {
     if (k !== "parts") return;
     if (at.length <= 2) { ask.below.add(x); return; }                         // parts 本身，或者 parts 里的一项本身
     const item = at[1], key = at[2];
-    const placing = key === "of" || (key === "override" && (at.length === 3 || (typeof at[3] === "string" && PLACING.has(at[3]))));
+    const placing = key === "asset" || (key === "override" && (at.length === 3 || (typeof at[3] === "string" && PLACING.has(at[3]))));
     if (!placing) return;                                                      // 一项的别的键、override 里别的 property
     if (typeof item === "string") { ask.below.add(x); return; }               // parts 不是带 guid 的清单：照它整张答
     const it = this.#r.find(x, ["parts", item]);
-    if (!isObj(it) || !isObj(it.of) || typeof it.of.ref !== "string") return;  // 这一项照地址读不到了（没了这件事另有一处会报）
-    ask.selfBelow.add(it.of.ref);
+    if (!isObj(it) || !isObj(it.asset) || typeof it.asset.ref !== "string") return;  // 这一项照地址读不到了（没了这件事另有一处会报）
+    ask.selfBelow.add(it.asset.ref);
   }
 }

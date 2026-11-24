@@ -3,7 +3,7 @@
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第十三刀（改）」。只经 lib/dependency/index.ts、lib/expansion/index.ts、lib/asset-workpiece/index.ts 的公开面。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，第十三刀（改）4½、第十四刀、第十六刀）：两张图直接听工件、只有这一刻、问到才补账；坏了 = 源的 doc() 抛
 //   （一次 = 记 fault、重算成、部件图下一次发布叫两个 null；一直 = 读就抛、发布不往外抛）。第十七刀两个假源并成一个（edited 2026-11-24）。
-// 笨办法在 ref-walk-kit.ts：依赖图 = 每样东西的 JSON 里数引用；部件图 = 照走法的认法数认得出的 parts 里的 of。全程不调 rebuildRefs()。
+// 笨办法在 ref-walk-kit.ts：依赖图 = 每样东西的 JSON 里数引用；部件图 = 照走法的认法数认得出的 parts 里的 asset。全程不调 rebuildRefs()。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetReader, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { AssetChanges } from "../lib/asset-workpiece/index.ts";
@@ -15,11 +15,11 @@ import { J, P, type Doc, brutePlaces, bruteUses, byStr, compareDep, compareParts
 
 const EXTRA = [gid(0xf0), gid(0xf1), gid(1)];
 const L = (A: ReturnType<typeof fresh>["aw"], n: number, d: Doc) => A.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
-const sortEdges = (es: readonly PlaceEdge[]) => J([...es].map((e) => [e.owner, e.of]).sort((a, b) => byStr(a[0], b[0]) || byStr(a[1], b[1])));
+const sortEdges = (es: readonly PlaceEdge[]) => J([...es].map((e) => [e.owner, e.asset]).sort((a, b) => byStr(a[0], b[0]) || byStr(a[1], b[1])));
 const E = (...xs: [number, number][]) => J(xs.map(([o, f]) => [gid(o), gid(f)]).sort((a, b) => byStr(a[0], b[0]) || byStr(a[1], b[1])));
 const want = (...xs: [number, string, number][]) => J(xs.map(([x, kind, count]) => ({ guid: gid(x), kind, count })));
 
-/** 笨办法的分摆和提到：摆 = 认得出的 parts 里 of 的次数；提到 = 全部引用减摆。 */
+/** 笨办法的分摆和提到：摆 = 认得出的 parts 里 asset 的次数；提到 = 全部引用减摆。 */
 function bruteKinds(r: AssetReader): { uses(g: Guid): string; usedBy(g: Guid): string } {
   const all = bruteUses(r), pl = brutePlaces(r);
   const row = (a: Guid): Use[] => {
@@ -67,11 +67,11 @@ function fakeSource(docs: () => Record<Guid, unknown> = () => ({})) {
 }
 /** 什么都不指着的依赖图读法（只把部件图的表倒出来时用）。 */
 const NO_DEP: DepReads = Object.freeze({ uses: () => [], usedBy: () => [], closure: () => [], userCount: () => 0 });
-const OF = (item: Guid): readonly unknown[] => Object.freeze(["parts", Object.freeze({ by: "guid", is: item }), "of"]);
+const ASSET_AT = (item: Guid): readonly unknown[] => Object.freeze(["parts", Object.freeze({ by: "guid", is: item }), "asset"]);
 const throwsRe = (f: () => unknown, re: RegExp, what: string) => { let m = ""; try { f(); } catch (e) { m = String((e as Error).message); } assert(re.test(m), `${what}：该抛 ${re}，实得 ${J(m)}`); };
 /** 部件图交来的边盖住了发布前后「谁摆着谁、几次」的差。 */
 function edgesCover(before: Map<string, number>, after: Map<string, number>, edges: readonly PlaceEdge[], what: string): void {
-  const got = new Set(edges.map((e) => `${e.owner}\u0001${e.of}`));
+  const got = new Set(edges.map((e) => `${e.owner}\u0001${e.asset}`));
   eq(got.size, edges.length, `${what}: 一对只出现一次`);
   for (const k of new Set([...before.keys(), ...after.keys()])) if ((before.get(k) ?? 0) !== (after.get(k) ?? 0)) assert(got.has(k), `${what}: 摆变了的 ${k.replace("\u0001", " → ")} 不在边里：${sortEdges(edges)}`);
 }
@@ -155,7 +155,7 @@ describe("第十三刀（改）测试第 3 条：一步开着时问这一刻（n
     let probe: ((dep: DepReads, parts: PartReads, kinds: ReturnType<typeof usesAt>) => void) | null = null;
     const gs = wired({
       rules: (x) => [{ name: "probe", check: (_r, c) => { if (c && probe) probe(x().dep, x().parts, usesAt(x().dep, x().parts)); return []; } }],
-      load: (A) => { L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) }, override: { material: { ref: gid(3) } } }] }); L(A, 2, {}); L(A, 3, {}); },
+      load: (A) => { L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) }, override: { material: { ref: gid(3) } } }] }); L(A, 2, {}); L(A, 3, {}); },
     });
     const A = gs.k.aw, r = A.reader, g = A.gestures, W = A.writer;
     const names = [gid(1), gid(2), gid(3), gid(4)], before = dumpTables(NO_DEP, gs.parts, names);
@@ -174,7 +174,7 @@ describe("第十三刀（改）测试第 3 条：一步开着时问这一刻（n
       assert(dumpTables(NO_DEP, gs.parts, names) !== before, "第十六刀起部件图只有这一刻：门口问到的已经不是开始前的样子");
     };
     const o = g.begin({ label: "一步", direct: true });
-    W.add(o.pass, gid(4), "plain", { parts: [{ guid: P(2), of: { ref: gid(1) } }], m: { ref: gid(2) } });
+    W.add(o.pass, gid(4), "plain", { parts: [{ guid: P(2), asset: { ref: gid(1) } }], m: { ref: gid(2) } });
     W.remove(o.pass, gid(2));
     W.put(o.pass, gid(1), ["parts", { by: "guid", is: P(1) }, "override"], ["material"], [{ ref: gid(4) }]);
     o.commit();
@@ -183,7 +183,7 @@ describe("第十三刀（改）测试第 3 条：一步开着时问这一刻（n
     compareDep(gs.dep, r, [], "落定之后（dep）"); compareParts(gs.parts, r, [], "落定之后（parts）");
   });
   it("一项的 override 写成认不出的、还没落定：这一刻它什么都不摆（账上记着这一项、问到时补）；发一帧照旧；改回来又摆着；倒回去、取消都对", () => {
-    const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) } }, { guid: P(2), of: { ref: gid(3) } }] }); L(A, 2, {}); L(A, 3, {}); } });
+    const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }, { guid: P(2), asset: { ref: gid(3) } }] }); L(A, 2, {}); L(A, 3, {}); } });
     const A = gs.k.aw, r = A.reader, g = A.gestures, W = A.writer;
     const o = g.begin({ label: "一步", direct: true });
     W.put(o.pass, gid(1), ["parts", { by: "guid", is: P(1) }], ["override"], [[1]]);
@@ -208,19 +208,19 @@ describe("第十三刀（改）测试第 3 条：一步开着时问这一刻（n
 
 describe("第十三刀（改）测试第 4 条：取消", () => {
   it("没发过帧就取消 = 两张图和开始前一模一样；发过帧再取消 = 对笨办法、也回到开始前", () => {
-    const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) } }] }); L(A, 2, { m: { ref: gid(1) } }); L(A, 3, {}); } });
+    const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }] }); L(A, 2, { m: { ref: gid(1) } }); L(A, 3, {}); } });
     const A = gs.k.aw, r = A.reader, g = A.gestures, W = A.writer;
     let calls = 0; const whys: string[] = [];
     gs.parts.onSettled((c) => { calls++; if (c) whys.push(c.why); });
     const names = [gid(1), gid(2), gid(3), gid(9)], before = dumpTables(gs.dep, gs.parts, names);
     const o1 = g.begin({ label: "不发帧", direct: true });
-    W.insert(o1.pass, gid(1), ["parts"], [{ guid: P(2), of: { ref: gid(3) } }], { by: "guid" });
+    W.insert(o1.pass, gid(1), ["parts"], [{ guid: P(2), asset: { ref: gid(3) } }], { by: "guid" });
     W.put(o1.pass, gid(2), [], ["m"], [{ ref: gid(9) }]);
     W.remove(o1.pass, gid(3));
     o1.cancel();
     eq(calls, 0, "没发帧：没有发布"); eq(dumpTables(gs.dep, gs.parts, names), before, "一个字没变");
     const o2 = g.begin({ label: "发帧", direct: true });
-    W.insert(o2.pass, gid(1), ["parts"], [{ guid: P(2), of: { ref: gid(3) } }], { by: "guid" });
+    W.insert(o2.pass, gid(1), ["parts"], [{ guid: P(2), asset: { ref: gid(3) } }], { by: "guid" });
     o2.flush();
     eq(J(gs.parts.places(gid(1))), J([gid(2), gid(3)]), "发过一帧：跟上了这一帧");
     W.put(o2.pass, gid(2), [], ["m"], [{ ref: gid(9) }]);
@@ -236,16 +236,16 @@ describe("第十三刀（改）测试第 4 条：取消", () => {
 
 describe("第十三刀（改）测试第 5 条：变了的边（手写）", () => {
   it("加部件、删部件、换摆的是谁、只改盖的、整张换掉（guid 重了）、删一样东西、撤销、重做、认不出、一项认不出又改回来", () => {
-    const it2 = (p: number, of: number): Doc => ({ guid: P(p), of: { ref: gid(of) } });
+    const it2 = (p: number, asset: number): Doc => ({ guid: P(p), asset: { ref: gid(asset) } });
     const gs = wired({ load: (A) => { L(A, 1, { parts: [it2(1, 2), it2(2, 3), it2(3, 3)] }); L(A, 2, { parts: [it2(4, 3)] }); L(A, 3, {}); L(A, 4, {}); } });
     const A = gs.k.aw, r = A.reader, g = A.gestures, h = A.history, W = A.writer;
     registerPartCommands(gs.k.reg);
     let last: readonly PlaceEdge[] | null = null, snap = placeCounts(r);
     gs.parts.onSettled((c, e) => { if (!c) return; last = e; const now = placeCounts(r); edgesCover(snap, now, e!, `publish ${c.why}`); snap = now; });
     const step = (what: string, fn: () => void, wantE: string) => { last = null; fn(); eq(last === null ? null : sortEdges(last), wantE, what); eq(gs.parts.fault, null, `${what}: 没出错`); };
-    step("加部件：1 多摆一次 4", () => g.do({ name: "part.add", args: { owner: gid(1), part: { guid: P(5), of: gid(4) } } }), E([1, 4]));
+    step("加部件：1 多摆一次 4", () => g.do({ name: "part.add", args: { owner: gid(1), part: { guid: P(5), asset: gid(4) } } }), E([1, 4]));
     step("删部件：1 摆 3 从两次变一次", () => g.do({ name: "part.remove", args: { owner: gid(1), parts: [P(2)] } }), E([1, 3]));
-    step("换摆的是谁：p1 从 2 换成 3", () => g.do({ name: "part.setAsset", args: { owner: gid(1), parts: [P(1)], of: gid(3) } }), E([1, 2], [1, 3]));
+    step("换摆的是谁：p1 从 2 换成 3", () => g.do({ name: "part.setAsset", args: { owner: gid(1), parts: [P(1)], asset: gid(3) } }), E([1, 2], [1, 3]));
     step("只改盖的、里面提到一种材质：摆的次数没动 = 空的", () => g.do({ name: "part.setProperty", args: { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(4) }] } }), "[]");
     step("整张 parts 换掉，guid 重了（重的那一项摆 4）", () => g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: [it2(6, 1), { ...it2(6, 4) }] } }), E([2, 1], [2, 3], [2, 4]));
     step("删一样东西：它原来摆着的每一样各一条", () => g.do({ name: "remove", args: { guid: gid(1) } }), E([1, 3], [1, 4]));
@@ -257,7 +257,7 @@ describe("第十三刀（改）测试第 5 条：变了的边（手写）", () =
     step("给 3 加两项（摆 4、摆 2）", () => g.do({ name: "setProp", args: { guid: gid(3), name: "parts", value: [it2(7, 4), it2(8, 2)] } }), E([3, 2], [3, 4]));
     const o = g.begin({ label: "一项认不出", direct: true });
     W.put(o.pass, gid(3), ["parts", { by: "guid", is: P(7) }], ["override"], [[1]]);
-    step("只写一项的 override、写成认不出的：差里没有 of 的那一种，它摆着的每一样都在边里", () => o.commit(), E([3, 2], [3, 4]));
+    step("只写一项的 override、写成认不出的：差里没有 asset 的那一种，它摆着的每一样都在边里", () => o.commit(), E([3, 2], [3, 4]));
     const o2 = g.begin({ label: "改回来", direct: true });
     W.put(o2.pass, gid(3), ["parts", { by: "guid", is: P(7) }], ["override"], [{}]);
     step("改回来：又都在边里", () => o2.commit(), E([3, 2], [3, 4]));
@@ -267,7 +267,7 @@ describe("第十三刀（改）测试第 5 条：变了的边（手写）", () =
 
 describe("第十三刀（改）测试第 7 条：认不出的 parts；guid 重了；没登记清单", () => {
   it("parts 换成不是清单的：部件图里它什么都不摆，依赖图里引用照数（都算提到）；有一项认不出也一样；再换回来对", () => {
-    const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) }, note: { ref: gid(3) } }] }); L(A, 2, {}); L(A, 3, {}); } });
+    const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) }, note: { ref: gid(3) } }] }); L(A, 2, {}); L(A, 3, {}); } });
     const A = gs.k.aw, r = A.reader, g = A.gestures;
     const K = (x: number) => J(usesAt(gs.dep, gs.parts).uses(gid(x)));
     eq(K(1), want([2, "place", 1], [3, "mention", 1]), "开头");
@@ -275,31 +275,31 @@ describe("第十三刀（改）测试第 7 条：认不出的 parts；guid 重�
     eq(J(gs.parts.places(gid(1))), "[]", "不是清单 = 没有部件");
     eq(J(gs.dep.uses(gid(1))), J([{ guid: gid(2), count: 1 }]), "依赖图照数");
     eq(K(1), want([2, "mention", 1]), "里面的引用算提到");
-    g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(1), of: { ref: gid(2) } }, { guid: P(2), of: gid(3) }] } });
+    g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(1), asset: { ref: gid(2) } }, { guid: P(2), asset: gid(3) }] } });
     eq(J(gs.parts.places(gid(1))), "[]", "有一项认不出 = 整张认不出");
-    eq(K(1), want([2, "mention", 1]), "认得出的那一项的 of 也只算提到（gid(3) 那个裸字符串不算引用）");
+    eq(K(1), want([2, "mention", 1]), "认得出的那一项的 asset 也只算提到（gid(3) 那个裸字符串不算引用）");
     eq(J(gs.parts.placedBy(gid(2))), "[]", "反着：没人摆 2");
-    g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(1), of: { ref: gid(2) } }, { guid: P(3), of: { ref: gid(3) } }] } });
+    g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(1), asset: { ref: gid(2) } }, { guid: P(3), asset: { ref: gid(3) } }] } });
     eq(K(1), want([2, "place", 1], [3, "place", 1]), "换回来：对");
     compareParts(gs.parts, r, [], "认不出那一串之后"); compareDep(gs.dep, r, [], "认不出那一串之后（dep）");
   });
   it("一份 parts 里两项 guid 相同（load 进来的、不装规矩写出来的各一种）：部件图的四个读法等于笨办法（照走法的认法数）；再把其中一项删掉 → 对（统筹 11-23 加的一组）", () => {
-    const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) } }, { guid: P(1), of: { ref: gid(3) } }] }); L(A, 2, { parts: [{ guid: P(5), of: { ref: gid(3) } }] }); L(A, 3, {}); } });
+    const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }, { guid: P(1), asset: { ref: gid(3) } }] }); L(A, 2, { parts: [{ guid: P(5), asset: { ref: gid(3) } }] }); L(A, 3, {}); } });
     const A = gs.k.aw, r = A.reader, g = A.gestures, W = A.writer;
     const both = (what: string) => { compareParts(gs.parts, r, [], what); compareDep(gs.dep, r, [], `${what}（dep）`); compareKinds(gs, r, what); };
     both("load 进来就重");
     eq(J(gs.parts.places(gid(1))), J([gid(2), gid(3)]), "重了的两项都摆着");
     eq(gs.parts.reaches(gid(1), gid(3)), true, "走得到");
     const o = g.begin({ label: "删一项", direct: true });   // 底层不能按身份找重了的项：整张换成只剩一项
-    W.put(o.pass, gid(1), [], ["parts"], [[{ guid: P(1), of: { ref: gid(3) } }]]);
+    W.put(o.pass, gid(1), [], ["parts"], [[{ guid: P(1), asset: { ref: gid(3) } }]]);
     o.commit();
     both("删掉其中一项");
     eq(J(gs.parts.places(gid(1))), J([gid(3)]), "剩下摆 3 的那一项");
-    g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: [{ guid: P(5), of: { ref: gid(1) } }, { guid: P(5), of: { ref: gid(3) } }, { guid: P(6), of: { ref: gid(1) } }] } });
+    g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: [{ guid: P(5), asset: { ref: gid(1) } }, { guid: P(5), asset: { ref: gid(3) } }, { guid: P(6), asset: { ref: gid(1) } }] } });
     both("不装规矩写出来的重");
     eq(gs.parts.placeCount(gid(2), gid(1)), 2, "重的那一项和另一项都摆 1");
     const o2 = g.begin({ label: "再删一项", direct: true });
-    W.put(o2.pass, gid(2), [], ["parts"], [[{ guid: P(5), of: { ref: gid(1) } }, { guid: P(6), of: { ref: gid(1) } }]]);
+    W.put(o2.pass, gid(2), [], ["parts"], [[{ guid: P(5), asset: { ref: gid(1) } }, { guid: P(6), asset: { ref: gid(1) } }]]);
     o2.commit();
     both("再删掉其中一项");
     eq(J(gs.parts.places(gid(2))), J([gid(1)]), "只剩摆 1 的");
@@ -308,7 +308,7 @@ describe("第十三刀（改）测试第 7 条：认不出的 parts；guid 重�
 
 describe("第十三刀（改）测试第 8 条：分摆和提到；两个时刻交不进去（4½ 第 1 条）；两张图有一张错了 = 抛", () => {
   it("部件盖的 property 里指着一种材质：「提到」；换成另一种跟上；改 override 里更深的一处跟上；删掉这一项没了；整张 parts 换掉对（第 1 段那一组搬来）", () => {
-    const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) } }, { guid: P(2), of: { ref: gid(2) } }] }); L(A, 2, {}); L(A, 0x31, {}); L(A, 0x32, {}); } });
+    const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }, { guid: P(2), asset: { ref: gid(2) } }] }); L(A, 2, {}); L(A, 0x31, {}); L(A, 0x32, {}); } });
     const A = gs.k.aw, r = A.reader, g = A.gestures, W = A.writer;
     registerPartCommands(gs.k.reg);
     const U2 = (o: number) => J(usesAt(gs.dep, gs.parts).uses(gid(o)));
@@ -327,13 +327,13 @@ describe("第十三刀（改）测试第 8 条：分摆和提到；两个时刻�
     eq(U2(1), want([2, "place", 2], [0x32, "mention", 2]), "改 override 里更深的一处：跟上");
     g.do({ name: "part.remove", args: { owner: gid(1), parts: [P(1)] } });
     eq(U2(1), want([2, "place", 1], [0x32, "mention", 1]), "删掉一项：它盖的提到一起没了");
-    g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(9), of: { ref: gid(0x31) }, override: { material: { ref: gid(2) } } }] } });
+    g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(9), asset: { ref: gid(0x31) }, override: { material: { ref: gid(2) } } }] } });
     eq(U2(1), want([2, "mention", 1], [0x31, "place", 1]), "整张 parts 换掉：对");
     compareKinds(gs, r, "override 那一串之后");
   });
   it("一步开着：usesAt 答这一刻（已经少了一个部件）；交长得像的读法、两张都交部件图 = 抛", () => {
     const k = fresh(), A = k.aw, r = A.reader, g = A.gestures, W = A.writer;
-    L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) } }] }); L(A, 2, {});
+    L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }] }); L(A, 2, {});
     const gs = graphs(); gs.attach(A);
     const o = g.begin({ label: "删部件", direct: true });
     W.put(o.pass, gid(1), [], ["parts"], [[]]);
@@ -348,9 +348,9 @@ describe("第十三刀（改）测试第 8 条：分摆和提到；两个时刻�
 });
 
 describe("第十三刀（改）4½ / 第十四刀第 2.5 节：两张图有一张错了；两张图自己出错（fault）", () => {
-  it("依赖图读的 JSON 里没有那个部件的 of、部件图照摆着（两张图有一张错了）：分种类减出负数 = 抛", () => {
+  it("依赖图读的 JSON 里没有那个部件的 asset、部件图照摆着（两张图有一张错了）：分种类减出负数 = 抛", () => {
     const A = gid(0xa1), B = gid(0xb1);
-    const docs: Record<Guid, unknown> = { [A]: { _type: "plain", parts: [{ guid: P(1), of: { ref: B } }] }, [B]: { _type: "plain" } };
+    const docs: Record<Guid, unknown> = { [A]: { _type: "plain", parts: [{ guid: P(1), asset: { ref: B } }] }, [B]: { _type: "plain" } };
     const pdocs: Record<Guid, unknown> = { ...docs };
     const d = fakeSource(() => docs), dep = new DependencyGraph(d.src), f = fakeSource(() => pdocs), parts = new PartGraph(f.src);
     eq(J(usesAt(dep, parts).uses(A)), J([{ guid: B, kind: "place", count: 1 }]), "先对");
@@ -383,19 +383,19 @@ describe("第十三刀（改）4½ / 第十四刀第 2.5 节：两张图有一�
   it("部件图：补账时抛 → fault 记上、从真相重算、下一次发布叫两个 null；重算也坏 = 读就抛、发布不往外抛；听的人抛了不算坏、照样往外抛", () => {
     const A = gid(0xa1), B = gid(0xb1), C = gid(0xc1);
     let throwNext = 0, flaky = false;
-    const docs: Record<Guid, unknown> = { [A]: { _type: "plain", parts: [{ guid: P(1), of: { ref: B } }] }, [B]: { _type: "plain" } };
+    const docs: Record<Guid, unknown> = { [A]: { _type: "plain", parts: [{ guid: P(1), asset: { ref: B } }] }, [B]: { _type: "plain" } };
     const f = fakeSource(() => { if (flaky) throw new Error("flaky"); if (throwNext > 0) { throwNext--; throw new Error("once"); } return docs; }), parts = new PartGraph(f.src);
     const heard: string[] = [];
     parts.onSettled((c, es) => { heard.push(c === null ? "null" : J(es)); });
-    docs[A] = { _type: "plain", parts: [{ guid: P(1), of: { ref: C } }] }; f.touch(A); throwNext = 1;
+    docs[A] = { _type: "plain", parts: [{ guid: P(1), asset: { ref: C } }] }; f.touch(A); throwNext = 1;
     eq(f.publish(), null, "补账抛了：发布不往外抛");
     assert(parts.fault !== null && /once/.test(String((parts.fault.error as Error)?.message)), `fault 记的是补账时那个错：${String(parts.fault?.error)}`);
     eq(J(heard), J(["null"]), "从头重算过：叫两个 null");
     eq(J(parts.places(A)), J([C]), "从真相重算的样子");
     heard.length = 0;
-    docs[A] = { _type: "plain", parts: [{ guid: P(1), of: { ref: C } }, { guid: P(2), of: { ref: B } }] }; f.touch(A);
+    docs[A] = { _type: "plain", parts: [{ guid: P(1), asset: { ref: C } }, { guid: P(2), asset: { ref: B } }] }; f.touch(A);
     eq(f.publish(), null, "好的时候");
-    eq(J(heard), J([J([{ owner: A, of: B }])]), "交的边 = 变了的那一对");
+    eq(J(heard), J([J([{ owner: A, asset: B }])]), "交的边 = 变了的那一对");
     flaky = true; f.touch(A);
     eq(f.publish(), null, "重算也坏：发布不往外抛");
     throwsRe(() => parts.places(A), /cannot be read/, "places");
@@ -433,17 +433,17 @@ describe("第十三刀（改）测试第 9 条、第 10 条两张表那一半：
   });
   it("PartGraph.scan 照现在的样子算一份，等于笨办法（不接工件）", () => {
     const k = fresh(), A = k.aw, r = A.reader;
-    L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) } }, { guid: P(1), of: { ref: gid(2) } }] }); L(A, 2, { parts: [{ guid: P(2), of: { ref: gid(3) } }] }); L(A, 3, { parts: { no: 1 } });
+    L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }, { guid: P(1), asset: { ref: gid(2) } }] }); L(A, 2, { parts: [{ guid: P(2), asset: { ref: gid(3) } }] }); L(A, 3, { parts: { no: 1 } });
     compareParts(PartGraph.scan(r), r, [], "scan");
   });
   it("读到一半抛：部件图（发布时补账）fault 记上、重算也坏、读就抛；依赖图写的那一下不读、问到时才抛；源好了之后都好、对笨办法", () => {
     const k = fresh(), A = k.aw, r = A.reader, g = A.gestures;
-    L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) } }], m: { ref: gid(2) } }); L(A, 2, {});
+    L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }], m: { ref: gid(2) } }); L(A, 2, {});
     let flaky = false;
     const reader = new Proxy(r, { get(t, p) { const v = Reflect.get(t, p, t); if (p === "doc" && typeof v === "function") return (x: Guid) => { if (flaky) throw new Error("flaky"); return (v as (x: Guid) => unknown).call(t, x); }; return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v; } });
     const dep = new DependencyGraph({ reader, derived: A.derived, cursor: () => A.cursor() }), parts = new PartGraph({ reader, derived: A.derived, cursor: () => A.cursor(), onChanges: (fn) => A.onChanges(fn) });
     flaky = true;
-    g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(2), of: { ref: gid(1) } }] } });
+    g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(2), asset: { ref: gid(1) } }] } });
     assert(parts.fault !== null && /flaky/.test(String((parts.fault.error as Error).message)), "部件图记上了");
     eq(dep.fault, null, "依赖图写的时候不读：写的那一下没事");
     for (const [n, f] of [["parts", () => parts.places(gid(1))], ["parts.placedBy", () => parts.placedBy(gid(2))], ["dep.uses", () => dep.uses(gid(1))]] as const) throwsRe(f, /cannot be read/, n);
@@ -462,7 +462,7 @@ describe("第十三刀（改）测试第 9 条、第 10 条两张表那一半：
     const off = gs.parts.onSettled(() => { throw new Error("first"); });
     gs.parts.onSettled(() => { throw new Error("second"); });
     gs.parts.onSettled(() => { other++; });
-    const e1 = caught(() => g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(1), of: { ref: gid(2) } }] } })) as { name?: string; cause?: unknown };
+    const e1 = caught(() => g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(1), asset: { ref: gid(2) } }] } })) as { name?: string; cause?: unknown };
     eq(e1?.name, "ListenerError", "工件报成听的人抛了");
     eq(String((e1.cause as Error)?.message), "first", "往外抛的是第一个");
     eq(other, 1, "别的照叫");

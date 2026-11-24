@@ -1,6 +1,6 @@
 // test/ref-walk-kit.ts —— 大刀第十三刀（改）测试共用：随机走 + 笨办法（不叫 .test.ts，测试文件从这里拿，互相不 import）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 1 段；走法从第 1 段的 test/dependency-graph.test.ts 搬来，检查改成三个口）。
-// 走法：直接写的手势和命令手势混着走。直接写 = 插删项、换 of、换 override（含里面更深的一处）、整张换（含 guid 重了、一项认不出、不是清单）、
+// 走法：直接写的手势和命令手势混着走。直接写 = 插删项、换 asset、换 override（含里面更深的一处）、整张换（含 guid 重了、一项认不出、不是清单）、
 //   加删东西、拷、换引用、parts 以外的键和它里面、第十二刀记下的那个顺序（一步里新建或复制 → 改它里面的一处引用 → 删掉它）；
 //   命令 = 七条部件命令 + 三条引用的命令 + add / remove / setProp，手势里跑成几条命令之后再跑一条失败的。另有发一帧、落定、取消、do、撤销、重做、规矩拒。
 //   全程不调 rebuildRefs()。
@@ -75,19 +75,19 @@ export function readableParts(d: Doc): boolean {
   const L = d.parts;
   if (!Array.isArray(L)) return false;
   for (const it of L) {
-    if (!isObj(it) || typeof it.guid !== "string" || !isObj(it.of) || J(Object.keys(it.of)) !== '["ref"]' || typeof it.of.ref !== "string") return false;
+    if (!isObj(it) || typeof it.guid !== "string" || !isObj(it.asset) || J(Object.keys(it.asset)) !== '["ref"]' || typeof it.asset.ref !== "string") return false;
     if (Object.prototype.hasOwnProperty.call(it, "override") && !isObj(it.override)) return false;
   }
   return true;
 }
-/** owner → of → 摆几次。 */
+/** owner → asset → 摆几次。 */
 export function brutePlaces(r: AssetReader): Map<Guid, Map<Guid, number>> {
   const m = new Map<Guid, Map<Guid, number>>();
   for (const g of r.guids()) {
     const d = r.doc(g) as Doc;
     if (!d || !Object.prototype.hasOwnProperty.call(d, "parts") || !readableParts(d)) continue;
     const row = new Map<Guid, number>();
-    for (const it of d.parts as Doc[]) { const of = (it.of as Doc).ref as Guid; row.set(of, (row.get(of) ?? 0) + 1); }
+    for (const it of d.parts as Doc[]) { const asset = (it.asset as Doc).ref as Guid; row.set(asset, (row.get(asset) ?? 0) + 1); }
     if (row.size) m.set(g, row);
   }
   return m;
@@ -119,11 +119,11 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
   let pn = 0, an = 20;
   const ref = (x: Guid): Json => ({ ref: x });
   const someGuid = (): Guid => (R0() < 0.85 ? pick([...r.guids(), gid(1)]) : gid(0xf0 + Math.floor(R0() * 2)));
-  const item = (of: Guid): Doc => ({ guid: P(++pn), of: { ref: of }, ...(R0() < 0.4 ? { override: R0() < 0.5 ? { transform: { position: [1, 0, 0] } } : { material: ref(someGuid()) } } : {}), ...(R0() < 0.1 ? { note: [ref(someGuid())] } : {}) });
+  const item = (asset: Guid): Doc => ({ guid: P(++pn), asset: { ref: asset }, ...(R0() < 0.4 ? { override: R0() < 0.5 ? { transform: { position: [1, 0, 0] } } : { material: ref(someGuid()) } } : {}), ...(R0() < 0.1 ? { note: [ref(someGuid())] } : {}) });
   for (let i = 1; i <= 8; i++) {
     const ps: Doc[] = [];
-    for (let j = 0; j < 3; j++) if (R0() < 0.6) { const t = i + 1 + Math.floor(R0() * 4); ps.push({ guid: P(++pn), of: { ref: t <= 8 ? gid(t) : gid(0xf0) } }); }
-    if (ps.length && R0() < 0.15) ps.push({ ...ps[0], of: { ref: gid(1 + Math.floor(R0() * 8)) } });   // load 进来就有 guid 重了的
+    for (let j = 0; j < 3; j++) if (R0() < 0.6) { const t = i + 1 + Math.floor(R0() * 4); ps.push({ guid: P(++pn), asset: { ref: t <= 8 ? gid(t) : gid(0xf0) } }); }
+    if (ps.length && R0() < 0.15) ps.push({ ...ps[0], asset: { ref: gid(1 + Math.floor(R0() * 8)) } });   // load 进来就有 guid 重了的
     A.load.asset(gid(i), { _type: "plain", _etag: null, _timestamp: null, ...(ps.length || R0() < 0.5 ? { parts: ps } : {}), ...(R0() < 0.5 ? { link: { ref: gid(1 + Math.floor(R0() * 8)) } } : {}), ...(R0() < 0.3 ? { deep: { a: [{ ref: gid(1 + Math.floor(R0() * 8)) }, 1] } } : {}) } as never);
   }
   hooks.setup(ctx);
@@ -138,7 +138,7 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
         W.insert(p, X, ["parts"], [item(someGuid())], { by: "guid", ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) }); break;
       }
       case "delPart": W.delete(p, X, ["parts"], [I], { by: "guid" }); break;
-      case "setOf": W.put(p, X, ["parts"], [I], [R0() < 0.85 ? ref(someGuid()) : R0() < 0.5 ? { ref: 5 } : { ref: someGuid(), x: 1 }], { by: "guid", sub: ["of"] }); break;
+      case "setOf": W.put(p, X, ["parts"], [I], [R0() < 0.85 ? ref(someGuid()) : R0() < 0.5 ? { ref: 5 } : { ref: someGuid(), x: 1 }], { by: "guid", sub: ["asset"] }); break;
       case "setOverride": if (R0() < 0.3) W.delete(p, X, ["parts"], [I], { by: "guid", sub: ["override"] }); else W.put(p, X, ["parts"], [I], [R0() < 0.6 ? { material: ref(someGuid()) } : [1]], { by: "guid", sub: ["override"] }); break;
       case "overrideDeep": {   // override 里更深的一处
         if (!isObj((r.find(X, ["parts", { by: "guid", is: I }]) as Doc | undefined)?.override)) W.put(p, X, ["parts"], [I], [{}], { by: "guid", sub: ["override"] });
@@ -147,9 +147,9 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
       case "itemNote": W.put(p, X, ["parts", { by: "guid", is: I }], ["note"], [R0() < 0.7 ? ref(someGuid()) : 1]); break;
       case "whole": {
         const q = R0(), L: Json[] = [item(someGuid()), item(someGuid())];
-        if (q < 0.15) L.push({ ...(L[0] as Doc), of: ref(someGuid()) });                        // guid 重了
-        else if (q < 0.25) L.push({ guid: P(++pn), of: someGuid(), m: ref(someGuid()) });         // 一项认不出（里面的引用全算提到）
-        else if (q < 0.3) L.push({ of: ref(someGuid()) });                                       // 一项没有身份（不成清单）
+        if (q < 0.15) L.push({ ...(L[0] as Doc), asset: ref(someGuid()) });                        // guid 重了
+        else if (q < 0.25) L.push({ guid: P(++pn), asset: someGuid(), m: ref(someGuid()) });         // 一项认不出（里面的引用全算提到）
+        else if (q < 0.3) L.push({ asset: ref(someGuid()) });                                       // 一项没有身份（不成清单）
         W.put(p, X, [], ["parts"], [q > 0.92 ? { not: "a list", x: ref(someGuid()) } : L]); break;
       }
       case "delParts": W.delete(p, X, [], ["parts"]); break;
@@ -164,13 +164,13 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
         W.put(p, X, ["deep"], ["b"], [R0() < 0.8 ? ref(someGuid()) : 1]); break;
       }
       case "bad": W.put(p, X, [], ["bad"], [true]); break;
-      case "inPlace": {   // 大刀第十五刀 4½：引用被原地改（只换 ref 那一格、往引用里加一个键、再删掉；link 和部件的 of 两处）
+      case "inPlace": {   // 大刀第十五刀 4½：引用被原地改（只换 ref 那一格、往引用里加一个键、再删掉；link 和部件的 asset 两处）
         const d = r.doc(X);
         if (!d) break;
-        const onPart = ps.length > 0 && R0() < 0.5 && isObj((d.parts as Doc[] | undefined)?.find((x) => isObj(x) && x.guid === I)?.of);
-        const at: U.JsonPath = onPart ? ["parts", { by: "guid", is: I }, "of"] : ["link"];
+        const onPart = ps.length > 0 && R0() < 0.5 && isObj((d.parts as Doc[] | undefined)?.find((x) => isObj(x) && x.guid === I)?.asset);
+        const at: U.JsonPath = onPart ? ["parts", { by: "guid", is: I }, "asset"] : ["link"];
         if (!onPart && !isObj(d.link)) { W.put(p, X, [], ["link"], [ref(someGuid())]); break; }
-        const node = (onPart ? (d.parts as Doc[]).find((x) => isObj(x) && x.guid === I)!.of : d.link) as Doc;
+        const node = (onPart ? (d.parts as Doc[]).find((x) => isObj(x) && x.guid === I)!.asset : d.link) as Doc;
         const q = R0();
         if (q < 0.4) W.put(p, X, at, ["ref"], [R0() < 0.85 ? someGuid() : 5]);                 // 只换 ref 那一格（偶尔换成数 = 不成引用了）
         else if (q < 0.65) W.put(p, X, at, ["x"], [1]);                                         // 往引用里加一个键（不成引用了）
@@ -184,7 +184,7 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
         if (R0() < 0.5) W.add(p, Y, "plain", { m: ref(someGuid()), parts: [item(someGuid())] });
         else W.copy(p, pick([...r.guids()]), Y);
         W.put(p, Y, [], ["m"], [ref(someGuid())]);
-        if (R0() < 0.5 && partGuids(Y).length) W.put(p, Y, ["parts"], [partGuids(Y)[0]], [ref(someGuid())], { by: "guid", sub: ["of"] });
+        if (R0() < 0.5 && partGuids(Y).length) W.put(p, Y, ["parts"], [partGuids(Y)[0]], [ref(someGuid())], { by: "guid", sub: ["asset"] });
         if (R0() < 0.8) W.remove(p, Y);
       }
     }
@@ -196,11 +196,11 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
     const there = [...r.guids()];
     switch (n) {
-      case "part.add": return { name: n, args: { owner: X, part: { guid: P(++pn), of: someGuid(), ...(R0() < 0.5 ? { override: { material: ref(someGuid()) } } : {}) } } };
+      case "part.add": return { name: n, args: { owner: X, part: { guid: P(++pn), asset: someGuid(), ...(R0() < 0.5 ? { override: { material: ref(someGuid()) } } : {}) } } };
       case "part.remove": return { name: n, args: { owner: X, parts: some() } };
       case "part.setOwner": return { name: n, args: { owner: X, part: I, to: R0() < 0.15 ? X : someGuid() } };
       case "part.reorder": return { name: n, args: { owner: X, part: I, ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) } };
-      case "part.setAsset": return { name: n, args: { owner: X, parts: some(), of: someGuid() } };
+      case "part.setAsset": return { name: n, args: { owner: X, parts: some(), asset: someGuid() } };
       case "part.setProperty": { const S = some(); return { name: n, args: { owner: X, parts: S, name: pick(["transform", "material", "look"]), values: S.map((): Json => (pick<Json>([{ position: [1, 2, 3] }, ref(someGuid()), { deep: [ref(someGuid())] }]))) } }; }
       case "part.revertProperty": return { name: n, args: { owner: X, parts: some(), name: pick(["transform", "material", "look"]) } };
       case "asset.shallowCopy": return { name: n, args: { pairs: [[X, gid(++an)]] } };

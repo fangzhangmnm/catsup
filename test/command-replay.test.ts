@@ -22,7 +22,7 @@ const ELEVEN = ["asset.remapUsers", "asset.remove", "asset.shallowCopy", "part.a
 
 /** 起点：1 摆着 2、3（P1、P2）；2 指着 5；3、4 空的；5 被 2 指着；6 没人用（清孤儿那一下删）；7 要删的。 */
 function start(): Map<string, Uint8Array> {
-  const part = (p: number, of: number) => ({ guid: P(p), of: { ref: gid(of) } });
+  const part = (p: number, asset: number) => ({ guid: P(p), asset: { ref: gid(asset) } });
   return pack({
     "manifest.json": MANIFEST,
     [D(1)]: J({ name: "one", parts: [part(1, 2), part(2, 3)] }),
@@ -43,13 +43,13 @@ describe("大刀第十八刀测试第 4 条：一串命令照着放一遍", () =
   it("一份上用十一条命令做一串（中间撤销、重做；清孤儿是自己起名字的手势里跑 asset.remove）；从历史里取出每一条的调用，在另一份同样起点的上照跑；两份存出来的字节一样", async () => {
     const A = await open(), B = await open(), wa = A.workpiece, h = wa.history;
     const go = (name: string, args: Json) => wa.gestures.do({ name, args });
-    go("part.add", { owner: gid(1), part: { guid: P(3), of: gid(4), override: {} }, before: P(2) });
+    go("part.add", { owner: gid(1), part: { guid: P(3), asset: gid(4), override: {} }, before: P(2) });
     go("part.setProperty", { owner: gid(1), parts: [P(1), P(3)], name: "transform", values: [{ position: [1, 0, 0] }, null] });
     h.undo(); h.redo();
     go("part.revertProperty", { owner: gid(1), parts: [P(1)], name: "transform" });
     go("part.setOwner", { owner: gid(1), part: P(2), to: gid(4) });
     go("part.reorder", { owner: gid(1), part: P(3), before: P(1) });
-    go("part.setAsset", { owner: gid(1), parts: [P(3)], of: gid(3) });
+    go("part.setAsset", { owner: gid(1), parts: [P(3)], asset: gid(3) });
     go("asset.shallowCopy", { pairs: [[gid(2), gid(0x12)]] });
     go("part.makeUnique", { owner: gid(1), parts: [P(1)], guid: gid(0x14) });
     go("asset.remapUsers", { map: { [gid(5)]: gid(3) } });

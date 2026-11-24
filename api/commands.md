@@ -38,9 +38,9 @@ Adds one part to the owner's parts list, before the given part or at the end.
 - 组：part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `part`（必有）：record { guid, of, override? }
+  - `part`（必有）：record { guid, asset, override? }
     - `guid`（必有）：guid
-    - `of`（必有）：guid — The asset this part places.
+    - `asset`（必有）：guid — The asset this part places.
     - `override`（可省）：map string → json（可以空） — This part's own property values; each covers the property of the same name on the asset it uses.
   - `before`（可省）：string — A part's guid (a non-empty string).
 
@@ -91,7 +91,7 @@ Makes the given parts place another asset.
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-  - `of`（必有）：guid — The asset the parts will place.
+  - `asset`（必有）：guid — The asset the parts will place.
 
 ## part.setOwner
 

@@ -1,10 +1,11 @@
 // lib/expansion/part-graph.ts —— 部件图：谁的部件摆着谁、各几次（大刀第十三刀（改）第 3 节；大刀第十六刀第 5.1 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 2 段）；第十六刀改成一本账、问到才补（lib/derived）；第十七刀建的时候登记进工件的名单（edited 2026-11-24）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——字段、参数名、注释跟着改。
 // 行 = 清单的一项：每个主人记着「每一项现在摆着谁 / 认不出」；补账照 partChanges 的分法——整张 = 这个主人的每一项重来；
 //   说得出哪几项 = 只重来那几项（reader.find 取那一项；不在了 = 拿掉）。读法直接在图上，每个读先 fresh()。
 //   往上交的差：边在每次补账里攒（发布之间有人问过图也不丢），发布时 fresh() 之后把攒下的交出去、清掉。
-// 它认识：parts 那张对着 guid 的清单、部件的 of、摆。不认识别的引用。
-// 次数：认得出的项（readableItem）摆 of 就记一次。一个主人有一项认不出（或者整张不是清单）= 它什么都不摆（和走法一样，不认一半）。
+// 它认识：parts 那张对着 guid 的清单、部件的 asset、摆。不认识别的引用。
+// 次数：认得出的项（readableItem）摆 asset 就记一次。一个主人有一项认不出（或者整张不是清单）= 它什么都不摆（和走法一样，不认一半）。
 //   说不出是哪一项的（整张不是清单、有项没有身份、身份重了）= 不记每一项，碰到这个主人就整张重来。
 // 坏了：照 lib/derived（补账抛 = 记 fault、从头重算；重算也抛 = 读就抛）。从头重算过 = 下一次发布交两个 null。
 //   发布的口里不往外抛表的错；onSettled 的听的人抛了不算它坏：别的照叫，叫完把第一个往外抛（工件照它的规矩记成听的人的错）。
@@ -14,14 +15,14 @@ import type { JsonId } from "../undo/index.ts";
 import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { isObj, partChangesIn, partsIn, readableItem } from "./parts-read.ts";
 
-export interface PlaceEdge { readonly owner: Guid; readonly of: Guid }
+export interface PlaceEdge { readonly owner: Guid; readonly asset: Guid }
 export interface PartReads {
   /** owner 的部件直接摆着的东西（去过重，照 guid 排）。parts 认不出 = 空的。 */
   places(owner: Guid): readonly Guid[];
-  /** 父亲：直接摆着 of 的那些东西（去过重，照 guid 排）。 */
-  placedBy(of: Guid): readonly Guid[];
-  /** owner 的部件摆 of 几次。 */
-  placeCount(owner: Guid, of: Guid): number;
+  /** 父亲：直接摆着 asset 的那些东西（去过重，照 guid 排）。 */
+  placedBy(asset: Guid): readonly Guid[];
+  /** owner 的部件摆 asset 几次。 */
+  placeCount(owner: Guid, asset: Guid): number;
   /** 从 from 顺着「摆」走不走得到 to（from 自己不算；经过不在的东西的那一枝到此为止）。 */
   reaches(from: Guid, to: Guid): boolean;
 }
@@ -92,15 +93,15 @@ export class PartGraph implements PartReads {
   rebuild(): void { this.#d.rebuild(); this.#rebuilt = false; this.#edges.clear(); this.#tell(null, null); }
 
   places(owner: Guid): readonly Guid[] { this.#d.fresh(); return this.#places(owner); }
-  placedBy(of: Guid): readonly Guid[] {
+  placedBy(asset: Guid): readonly Guid[] {
     this.#d.fresh();
-    const m = this.#t.to(of);
+    const m = this.#t.to(asset);
     if (!m) return EMPTY;
     const out: Guid[] = [];
     for (const a of m.keys()) if (!this.#bad(a)) out.push(a);
     return out.length ? Object.freeze(out.sort(byStr)) : EMPTY;
   }
-  placeCount(owner: Guid, of: Guid): number { this.#d.fresh(); return this.#bad(owner) ? 0 : this.#t.from(owner)?.get(of) ?? 0; }
+  placeCount(owner: Guid, asset: Guid): number { this.#d.fresh(); return this.#bad(owner) ? 0 : this.#t.from(owner)?.get(asset) ?? 0; }
   reaches(from: Guid, to: Guid): boolean { this.#d.fresh(); return reachesBy((g) => this.#places(g), from, to); }
 
   /** 每次发布之后叫。c = 那一次的清单；edges = 上一次发布到这一次「摆」变了的边（一对只出现一次，可以多报不许漏）。两个 null = 从头来过。交回退订的函数。 */
@@ -117,13 +118,13 @@ export class PartGraph implements PartReads {
     for (const g of reader.guids()) {
       const ps = partsIn(reader.doc(g));
       if (ps === "unreadable") continue;
-      for (const it of ps) t.bump(g, it.of.ref, 1);
+      for (const it of ps) t.bump(g, it.asset.ref, 1);
     }
     const places = (g: Guid) => placesOf(t.from(g), false);
     return Object.freeze({
       places,
-      placedBy: (of: Guid) => { const m = t.to(of); return m ? Object.freeze([...m.keys()].sort(byStr)) : EMPTY; },
-      placeCount: (owner: Guid, of: Guid) => t.from(owner)?.get(of) ?? 0,
+      placedBy: (asset: Guid) => { const m = t.to(asset); return m ? Object.freeze([...m.keys()].sort(byStr)) : EMPTY; },
+      placeCount: (owner: Guid, asset: Guid) => t.from(owner)?.get(asset) ?? 0,
       reaches: (from: Guid, to: Guid) => reachesBy(places, from, to),
     });
   }
@@ -131,7 +132,7 @@ export class PartGraph implements PartReads {
   // ---- 里面 ----
   #bad(g: Guid): boolean { const o = this.#own.get(g); return !!o && o.bad > 0; }
   #places(owner: Guid): readonly Guid[] { return placesOf(this.#t.from(owner), this.#bad(owner)); }
-  #edge(owner: Guid, of: Guid): void { const k = `${owner}\u0001${of}`; if (!this.#edges.has(k)) this.#edges.set(k, Object.freeze({ owner, of })); }
+  #edge(owner: Guid, asset: Guid): void { const k = `${owner}\u0001${asset}`; if (!this.#edges.has(k)) this.#edges.set(k, Object.freeze({ owner, asset })); }
   #published(c: AssetChanges): void {
     try { this.#d.fresh(); } catch { this.#rebuilt = false; this.#edges.clear(); this.#tell(null, null); return; }   // 重算也坏：读就抛；发布的口里不往外抛
     if (this.#rebuilt) { this.#rebuilt = false; this.#edges.clear(); this.#tell(null, null); return; }
@@ -152,10 +153,10 @@ export class PartGraph implements PartReads {
     let items: Map<JsonId, Guid | null> | null = new Map(), bad = 0;
     for (const it of L) {
       const ok = readableItem(it);
-      if (ok) this.#t.bump(g, it.of.ref, 1); else bad++;
+      if (ok) this.#t.bump(g, it.asset.ref, 1); else bad++;
       if (items) {
         const id = isObj(it) ? it[BY] : undefined;
-        if (!isId(id) || items.has(id)) items = null; else items.set(id, ok ? it.of.ref : null);
+        if (!isId(id) || items.has(id)) items = null; else items.set(id, ok ? it.asset.ref : null);
       }
     }
     this.#own.set(g, { items, bad });
@@ -187,7 +188,7 @@ export class PartGraph implements PartReads {
       if (was !== undefined) { if (was === null) o.bad--; else this.#t.bump(g, was, -1); items.delete(id); }
       let now: Guid | null | undefined;
       if (v !== undefined) {
-        now = readableItem(v) ? v.of.ref : null;
+        now = readableItem(v) ? v.asset.ref : null;
         if (now === null) o.bad++; else this.#t.bump(g, now, 1);
         items.set(id, now);
       }

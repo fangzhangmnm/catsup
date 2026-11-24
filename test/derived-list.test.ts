@@ -40,7 +40,7 @@ describe("大刀第十七刀第 2 节：load 记进账，图建好之后再 load
     const A = gid(1), B = gid(2), C = gid(3), r = k.aw.reader;
     const heard: (readonly PlaceEdge[] | null)[] = [];
     parts.onSettled((_c, e) => { heard.push(e); });
-    plain(k.aw, A, { parts: [{ guid: P(1), of: { ref: B } }, { guid: P(2), of: { ref: B } }], m: { ref: C } });
+    plain(k.aw, A, { parts: [{ guid: P(1), asset: { ref: B } }, { guid: P(2), asset: { ref: B } }], m: { ref: C } });
     plain(k.aw, B, {}); plain(k.aw, C, { n: { ref: B } });
     compareDep(dep, r, [], "load 之后一问");
     compareParts(parts, r, [], "load 之后一问");
@@ -50,10 +50,10 @@ describe("大刀第十七刀第 2 节：load 记进账，图建好之后再 load
     const w = wired(), D = gid(4), E = gid(5);
     const heard2: (readonly PlaceEdge[] | null)[] = [];
     w.parts.onSettled((_c, e) => { heard2.push(e); });
-    plain(w.k.aw, D, { parts: [{ guid: P(3), of: { ref: E } }] }); plain(w.k.aw, E, {});
+    plain(w.k.aw, D, { parts: [{ guid: P(3), asset: { ref: E } }] }); plain(w.k.aw, E, {});
     w.k.aw.gestures.do({ name: "setProp", args: { guid: E, name: "x", value: 1 } });
     eq(heard2.length, 1, "发布了一次");
-    eq(J(heard2[0]), J([{ owner: D, of: E }]), "load 带来的边在这一次交出去");
+    eq(J(heard2[0]), J([{ owner: D, asset: E }]), "load 带来的边在这一次交出去");
     compareParts(w.parts, w.k.aw.reader, [], "发布之后");
     compareDep(w.dep, w.k.aw.reader, [], "发布之后");
   });

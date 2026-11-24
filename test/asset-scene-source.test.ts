@@ -22,7 +22,7 @@ const P = (n: number): Guid => `00000000-0000-4000-9000-${n.toString(16).padStar
 /** gid(n) / P(n) → n（报错和比对用）。 */
 const no = (g: Guid): number => parseInt(g.slice(-12), 16);
 type Doc = { [k: string]: Json };
-const item = (p: number, of: number, override?: Doc): Doc => ({ guid: P(p), of: { ref: gid(of) }, ...(override ? { override } : {}) });
+const item = (p: number, asset: number, override?: Doc): Doc => ({ guid: P(p), asset: { ref: gid(asset) }, ...(override ? { override } : {}) });
 const at = (x: number, y = 0, z = 0): Doc => ({ position: [x, y, z] });
 
 // ───── 夹具
@@ -139,20 +139,20 @@ describe("第十一刀测试第 2 条：一次发布答什么（第 2 节那张�
   row("transform：位置表 X 和它下面", (s) => s.run("setProp", { guid: gid(2), name: "transform", value: at(7) }), { g: [], p: [2, 4] });
   row("display（X 不是网格体）：只有它下面的网格体", (s) => s.run("setProp", { guid: gid(5), name: "display", value: { hidden: true } }), { g: [], p: [3] });
   row("edit：位置表 X 和它下面", (s) => s.run("setProp", { guid: gid(4), name: "edit", value: { locked: true } }), { g: [], p: [4] });
-  row("parts 本身（加一项）：X 下面的 + 变了的边", (s) => s.run("part.add", { owner: gid(1), part: { guid: P(7), of: gid(6) } }), { g: [], p: [2, 3, 4, 6] });
+  row("parts 本身（加一项）：X 下面的 + 变了的边", (s) => s.run("part.add", { owner: gid(1), part: { guid: P(7), asset: gid(6) } }), { g: [], p: [2, 3, 4, 6] });
   it("parts 里一项本身（换先后）：只要 X 下面的，不要 X（X 是网格体）", () => {
     const s = scene();
-    s.run("part.add", { owner: gid(2), part: { guid: P(9), of: gid(6) } });
+    s.run("part.add", { owner: gid(2), part: { guid: P(9), asset: gid(6) } });
     const r0 = s.src.revision;
     s.run("part.reorder", { owner: gid(2), part: P(4) });
     eq(show(s.src.changedSince(r0)), J({ g: [], p: [4, 6] }));
   });
   row("parts 里删一项：X 下面的（删掉之后）+ 变了的边", (s) => s.run("part.remove", { owner: gid(2), parts: [P(4)] }), { g: [], p: [4] });
-  row("点名一：挪一个部件的 override.transform → 几何空、位置表只要它的 of 和下面，不带兄弟", (s) => s.run("part.setProperty", { owner: gid(1), parts: [P(1)], name: "transform", values: [at(9)] }), { g: [], p: [2, 4] });
-  row("一项的 override 整个（原来没有）：它的 of 和下面", (s) => s.run("part.setProperty", { owner: gid(5), parts: [P(6)], name: "edit", values: [{ locked: true }] }), { g: [], p: [3] });
-  row("override.display（of 是组）：of 下面的网格体", (s) => s.run("part.setProperty", { owner: gid(1), parts: [P(5)], name: "display", values: [{ hidden: true }] }), { g: [], p: [3] });
+  row("点名一：挪一个部件的 override.transform → 几何空、位置表只要它的 asset 和下面，不带兄弟", (s) => s.run("part.setProperty", { owner: gid(1), parts: [P(1)], name: "transform", values: [at(9)] }), { g: [], p: [2, 4] });
+  row("一项的 override 整个（原来没有）：它的 asset 和下面", (s) => s.run("part.setProperty", { owner: gid(5), parts: [P(6)], name: "edit", values: [{ locked: true }] }), { g: [], p: [3] });
+  row("override.display（asset 是组）：asset 下面的网格体", (s) => s.run("part.setProperty", { owner: gid(1), parts: [P(5)], name: "display", values: [{ hidden: true }] }), { g: [], p: [3] });
   row("override 里别的 property：什么都不答", (s) => s.run("part.setProperty", { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(30) }] }), "none");
-  row("一项的 of：现在的 of 和下面 + 变了的边（原来的 of）", (s) => s.run("part.setAsset", { owner: gid(1), parts: [P(3)], of: gid(6) }), { g: [], p: [3, 6] });
+  row("一项的 asset：现在的 asset 和下面 + 变了的边（原来的 asset）", (s) => s.run("part.setAsset", { owner: gid(1), parts: [P(3)], asset: gid(6) }), { g: [], p: [3, 6] });
   row("点名二：改一个点 → 位置表空", (s) => s.run("nudge", { guid: gid(3), kind: "point", column: "position", rows: [0], add: 5 }), { g: [3], p: [] });
   row("点的表加行", (s) => s.run("addRows", { guid: gid(3), kind: "point", n: 1, column: "position", value: 0 }), { g: [3], p: [] });
   row("边的表删行", (s) => s.run("churnRows", { guid: gid(3), kind: "edge", add: 1, remove: [11] }), { g: [3], p: [] });
@@ -198,7 +198,7 @@ describe("第十一刀测试第 3 条：少答一样就对不上的四种（跟�
   });
   it("部件改摆别的：原来摆的那样东西少了", () => {
     const s = scene(), A = new SourceMirror(); A.sync(s.src);
-    s.run("part.setAsset", { owner: gid(1), parts: [P(1), P(2)], of: gid(3) });
+    s.run("part.setAsset", { owner: gid(1), parts: [P(1), P(2)], asset: gid(3) });
     same(s, A, "改摆");
     eq(A.placements.has(gid(2)), false, "2 没人摆了"); eq(A.placements.has(gid(4)), false, "4 跟着没了");
     eq(A.placements.get(gid(3))!.length, 12 * 4, "3 摆了四次");
@@ -211,7 +211,7 @@ describe("第十一刀测试第 3 条：少答一样就对不上的四种（跟�
   });
   it("先摆一个还不在的 GUID，再把它加上：加上那一下引擎拿到它", () => {
     const s = scene(), A = new SourceMirror(); A.sync(s.src);
-    s.run("part.add", { owner: gid(1), part: { guid: P(8), of: gid(9) } });
+    s.run("part.add", { owner: gid(1), part: { guid: P(8), asset: gid(9) } });
     same(s, A, "摆一个不在的");
     eq(A.placements.has(gid(9)), false, "还不在");
     s.run("mesh", { guid: gid(9) });
@@ -309,7 +309,7 @@ describe("第十一刀测试第 7 条：pathOf 和位置表对得上", () => {
     const out = new Map<Guid, { paths: string[]; m: number[] }>();
     walk(r, root, (o) => {
       if (o.hidden || !eye(o.layer) || o.missing) return "skip";
-      if (r.doc(o.of)?.definition_type === "mesh") { let e = out.get(o.of); if (!e) out.set(o.of, (e = { paths: [], m: [] })); e.paths.push(J(o.path())); e.m.push(...o.matrix); }
+      if (r.doc(o.asset)?.definition_type === "mesh") { let e = out.get(o.asset); if (!e) out.set(o.asset, (e = { paths: [], m: [] })); e.paths.push(J(o.path())); e.m.push(...o.matrix); }
       return o.looped ? "skip" : "descend";
     });
     return out;
@@ -317,9 +317,9 @@ describe("第十一刀测试第 7 条：pathOf 和位置表对得上", () => {
   it("每个池：个数、矩阵、第 i 个的路都和整棵走一遍的一样；超出的 = 空", () => {
     const off = new Set<Guid>([gid(20)]), eye = (l: Guid | null) => l === null || !off.has(l);
     const s = scene({ eye });
-    s.run("part.add", { owner: gid(5), part: { guid: P(10), of: gid(2), override: { transform: at(0, 0, 9) } } });
-    s.run("part.add", { owner: gid(2), part: { guid: P(11), of: gid(5) } });   // 绕回来：2 → 5 → 2
-    s.run("part.add", { owner: gid(1), part: { guid: P(12), of: gid(4), override: { display: { hidden: true } } } });
+    s.run("part.add", { owner: gid(5), part: { guid: P(10), asset: gid(2), override: { transform: at(0, 0, 9) } } });
+    s.run("part.add", { owner: gid(2), part: { guid: P(11), asset: gid(5) } });   // 绕回来：2 → 5 → 2
+    s.run("part.add", { owner: gid(1), part: { guid: P(12), asset: gid(4), override: { display: { hidden: true } } } });
     const want = brute(s.r, gid(1), eye);
     const pools = [...s.src.pools()].sort();
     eq(J(pools.map(no)), J([...want.keys()].sort().map(no)), "池");
@@ -425,7 +425,7 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
   const meshes = () => assets().filter((x) => r.table(x, "point") !== undefined);
   const partIds = (o: Guid): Guid[] => { const L = r.doc(o)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isDoc(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const owners = () => assets().filter((x) => partIds(x).length > 0);
-  const ofOf = (o: Guid, p: Guid): Guid | null => { const L = r.doc(o)?.parts; if (!Array.isArray(L)) return null; for (const x of L) if (isDoc(x) && x.guid === p && isDoc(x.of) && typeof x.of.ref === "string") return x.of.ref; return null; };
+  const assetOf = (o: Guid, p: Guid): Guid | null => { const L = r.doc(o)?.parts; if (!Array.isArray(L)) return null; for (const x of L) if (isDoc(x) && x.guid === p && isDoc(x.asset) && typeof x.asset.ref === "string") return x.asset.ref; return null; };
   const aliveRows = (m: Guid): number[] => { const t = r.table(m, "point"), out: number[] = []; if (t) for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
   const rnd = () => Math.floor(R0() * 7) - 3;
   const val = (name: string): Json => name === "transform" ? (R0() < 0.3 ? { position: [rnd(), rnd(), rnd()], rotation: { axis: [0, 0, 1], angle: 15 * rnd() } } : at(rnd(), rnd(), rnd()))
@@ -439,15 +439,15 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(0xfff)]);
     const M = meshes().length ? pick(meshes()) : gid(2);
     switch (n) {
-      case "part.add": return { name: n, args: { owner: someAsset(), part: { guid: P(++pn), of: someAsset(), ...(R0() < 0.4 ? { override: { transform: val("transform") } } : {}) } } };
+      case "part.add": return { name: n, args: { owner: someAsset(), part: { guid: P(++pn), asset: someAsset(), ...(R0() < 0.4 ? { override: { transform: val("transform") } } : {}) } } };
       case "part.remove": return { name: n, args: { owner: O, parts: some() } };
       case "part.setOwner": return { name: n, args: { owner: O, part: X, to: R0() < 0.15 ? O : someAsset() } };
       case "part.reorder": return { name: n, args: { owner: O, part: X, ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) } };
-      case "part.setAsset": return { name: n, args: { owner: O, parts: some(), of: someAsset() } };
+      case "part.setAsset": return { name: n, args: { owner: O, parts: some(), asset: someAsset() } };
       case "part.setProperty": { const S = some(), nm = pick(["transform", "transform", "display", "edit", "material"]); return { name: n, args: { owner: O, parts: S, name: nm, values: S.map((): Json => (val(nm))) } }; }
       case "part.revertProperty": return { name: n, args: { owner: O, parts: some(), name: pick(["transform", "transform", "display", "edit", "material"]) } };
       case "asset.shallowCopy": return { name: n, args: { pairs: [[someAsset(), gid(++an)]] } };
-      case "part.makeUnique": { const of = ofOf(O, X); return { name: n, args: { owner: O, parts: of ? ps.filter((p) => ofOf(O, p) === of).slice(0, 2) : [X], guid: gid(++an) } }; }
+      case "part.makeUnique": { const asset = assetOf(O, X); return { name: n, args: { owner: O, parts: asset ? ps.filter((p) => assetOf(O, p) === asset).slice(0, 2) : [X], guid: gid(++an) } }; }
       case "own": { const nm = pick(["transform", "display", "edit"]); return { name: "setProp", args: { guid: someAsset(), name: nm, ...(R0() < 0.15 ? { del: true } : { value: val(nm) }) } }; }
       case "point": { const rows = aliveRows(M); return { name: "nudge", args: { guid: M, kind: "point", column: "position", rows: rows.length ? [pick(rows)] : [0], add: 100_000 * rnd() } }; }
       case "addPoint": return { name: "addRows", args: { guid: M, kind: "point", n: 1, column: "position", value: 200_000 } };
@@ -505,7 +505,7 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
         case "refuse": {   // 被规矩拒的一步：让一个部件摆它自己的 owner（成了圈）
           const os = owners(); if (!os.length) break;
           const O = pick(os); note(`refuse ${no(O)}`);
-          g.do({ name: "part.setAsset", args: { owner: O, parts: [pick(partIds(O))], of: O } });
+          g.do({ name: "part.setAsset", args: { owner: O, parts: [pick(partIds(O))], asset: O } });
           count("没拒住");
           break;
         }

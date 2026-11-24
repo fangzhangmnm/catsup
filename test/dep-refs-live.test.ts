@@ -165,26 +165,26 @@ describe("第十二刀发现的那条路（第十五刀起不再走 onWrite）�
 });
 
 describe("原地改引用（搬自 dep-ref-changes，第十五刀 4½；第十六刀起两张图问到才补账）", () => {
-  it("原地改引用（依赖图的 link、部件图的 of）：换 ref 那一格、往引用里加键、再拿掉；每一下之后两张图 = 笨办法", () => {
+  it("原地改引用（依赖图的 link、部件图的 asset）：换 ref 那一格、往引用里加键、再拿掉；每一下之后两张图 = 笨办法", () => {
     const G = gid(1), T = gid(2), U = gid(3), I = P(1);
     const w = wired({ load: (aw) => {
-      aw.load.asset(G, { _type: "plain", _etag: null, _timestamp: null, link: { ref: T }, parts: [{ guid: I, of: { ref: T } }] });
+      aw.load.asset(G, { _type: "plain", _etag: null, _timestamp: null, link: { ref: T }, parts: [{ guid: I, asset: { ref: T } }] });
       for (const x of [T, U]) aw.load.asset(x, { _type: "plain", _etag: null, _timestamp: null });
     } });
-    const A = w.k.aw, W = A.writer, r = A.reader, at = ["parts", { by: "guid", is: I }, "of"] as const;
+    const A = w.k.aw, W = A.writer, r = A.reader, at = ["parts", { by: "guid", is: I }, "asset"] as const;
     const both = (what: string) => {
       compareDep(w.dep, r, [], `${what} dep`); compareParts(w.parts, r, [], `${what} parts`);
     };
     both("开头");
     const steps: [string, (p: never) => void][] = [
       ["换 link 的 ref", (p) => W.put(p, G, ["link"], ["ref"], [U])],
-      ["换 of 的 ref", (p) => W.put(p, G, at as never, ["ref"], [U])],
+      ["换 asset 的 ref", (p) => W.put(p, G, at as never, ["ref"], [U])],
       ["link 里加键（不再是引用）", (p) => W.put(p, G, ["link"], ["x"], [1])],
-      ["of 里加键（不再是引用）", (p) => W.put(p, G, at as never, ["x"], [1])],
+      ["asset 里加键（不再是引用）", (p) => W.put(p, G, at as never, ["x"], [1])],
       ["link 里拿掉（又是了）", (p) => W.delete(p, G, ["link"], ["x"])],
-      ["of 里拿掉（又是了）", (p) => W.delete(p, G, at as never, ["x"])],
-      ["of 的 ref 换成数（不再是引用）", (p) => W.put(p, G, at as never, ["ref"], [5])],
-      ["of 的 ref 换回字符串", (p) => W.put(p, G, at as never, ["ref"], [T])],
+      ["asset 里拿掉（又是了）", (p) => W.delete(p, G, at as never, ["x"])],
+      ["asset 的 ref 换成数（不再是引用）", (p) => W.put(p, G, at as never, ["ref"], [5])],
+      ["asset 的 ref 换回字符串", (p) => W.put(p, G, at as never, ["ref"], [T])],
     ];
     for (const [what, f] of steps) {
       const x = A.gestures.begin({ label: what, direct: true });

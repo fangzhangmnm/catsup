@@ -2,7 +2,7 @@
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 2 段：前一半，直接写的手势；第 3 段：后一半，命令走的）。
 // 大刀第十一刀测试第 1 条（2026-11-23，Claude Opus 5.5，Catsup小弟）：apply 交回的变了的边——测试自己在每次发布前后各抄一份「谁摆着谁、几次」比出差，差里的每一对都在交回的那一份里。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：PlaceIndex 拿掉——补齐的那一份 = 部件图（问到才补账），
-//   从头算的 = PartGraph.scan，交回的边 = onSettled 的 edges（照 owner、of 排了再比：部件图可以多报，这里要正好）。原来的断言留着。
+//   从头算的 = PartGraph.scan，交回的边 = onSettled 的 edges（照 owner、asset 排了再比：部件图可以多报，这里要正好）。原来的断言留着。
 // 只经 lib/expansion/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts（夹具 asset-workpiece-kit.ts）。样本全是这里手写 / 随机造的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
@@ -25,12 +25,12 @@ function bruteParts(d: Doc | undefined): Doc[] {
   const L = d.parts;
   if (!Array.isArray(L)) return [];
   for (const it of L) {
-    if (!isObj(it) || typeof it.guid !== "string" || !isObj(it.of) || J(Object.keys(it.of)) !== '["ref"]' || typeof it.of.ref !== "string") return [];
+    if (!isObj(it) || typeof it.guid !== "string" || !isObj(it.asset) || J(Object.keys(it.asset)) !== '["ref"]' || typeof it.asset.ref !== "string") return [];
     if (Object.prototype.hasOwnProperty.call(it, "override") && !isObj(it.override)) return [];
   }
   return L as Doc[];
 }
-const brutePlaces = (r: AssetReader, g: Guid): Guid[] => [...new Set(bruteParts(r.doc(g) as Doc | undefined).map((it) => (it.of as Doc).ref as Guid))].sort();
+const brutePlaces = (r: AssetReader, g: Guid): Guid[] => [...new Set(bruteParts(r.doc(g) as Doc | undefined).map((it) => (it.asset as Doc).ref as Guid))].sort();
 function bruteReaches(r: AssetReader, from: Guid, to: Guid): boolean {
   const seen = new Set<Guid>(), st = brutePlaces(r, from);
   while (st.length) { const g = st.pop()!; if (g === to) return true; if (seen.has(g)) continue; seen.add(g); st.push(...brutePlaces(r, g)); }
@@ -57,17 +57,17 @@ function compare(r: AssetReader, ix: PartReads, extra: readonly Guid[], what: st
   }
 }
 
-/** 笨办法：「owner 的部件摆 of 几次」整张抄一份。 */
+/** 笨办法：「owner 的部件摆 asset 几次」整张抄一份。 */
 function bruteCounts(r: AssetReader): Map<string, number> {
   const m = new Map<string, number>();
-  for (const g of r.guids()) for (const it of bruteParts(r.doc(g) as Doc | undefined)) { const k = `${g} ${(it.of as Doc).ref as string}`; m.set(k, (m.get(k) ?? 0) + 1); }
+  for (const g of r.guids()) for (const it of bruteParts(r.doc(g) as Doc | undefined)) { const k = `${g} ${(it.asset as Doc).ref as string}`; m.set(k, (m.get(k) ?? 0) + 1); }
   return m;
 }
 /** 第十一刀测试第 1 条：before → after 的差里的每一对都在 got 里；got 里一对只出现一次。交回差了几对（给计数用）。 */
 function edgesCover(before: Map<string, number>, after: Map<string, number>, got: readonly PlaceEdge[] | null, what: string): number {
   if (got === null) throw new Error(`${what}: the part graph started over (it was recomputed) in the middle of a walk`);
   const have = new Set<string>();
-  for (const e of got) { const k = `${e.owner} ${e.of}`; if (have.has(k)) throw new Error(`${what}: edge ${k} reported twice`); have.add(k); }
+  for (const e of got) { const k = `${e.owner} ${e.asset}`; if (have.has(k)) throw new Error(`${what}: edge ${k} reported twice`); have.add(k); }
   let n = 0;
   for (const k of new Set([...before.keys(), ...after.keys()])) {
     if ((before.get(k) ?? 0) === (after.get(k) ?? 0)) continue;
@@ -79,14 +79,14 @@ function edgesCover(before: Map<string, number>, after: Map<string, number>, got
 
 const BAD: Rule = { name: "no-bad", check: (r, c) => { const out = []; for (const g of c ? c.assets.keys() : r.guids()) if (r.doc(g)?.bad === true) out.push({ rule: "no-bad", guid: g, detail: "bad" }); return out; } };
 
-/** 随机走：直接写的手势（插、删、换 of、换 override、整张换、拿掉东西、加东西、拷、换引用）+ 发一帧、落定、取消、撤销、重做、规矩拒。每次发布之后补，再三方对。 */
+/** 随机走：直接写的手势（插、删、换 asset、换 override、整张换、拿掉东西、加东西、拷、换引用）+ 发一帧、落定、取消、撤销、重做、规矩拒。每次发布之后补，再三方对。 */
 function walkDirect(seed: number, steps: number): Record<string, number> {
   const R0 = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R0() * xs.length)];
   const GS = graphs();
   const k = fresh({ rules: [BAD] }), A = k.aw, r = A.reader, W: AssetWriter = A.writer, g = A.gestures, h = A.history;
   const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
   let pn = 0, an = 20;
-  const item = (of: Guid): Doc => ({ guid: P(++pn), of: { ref: of }, ...(R0() < 0.4 ? { override: { transform: { position: [1, 0, 0] } } } : {}) });
+  const item = (asset: Guid): Doc => ({ guid: P(++pn), asset: { ref: asset }, ...(R0() < 0.4 ? { override: { transform: { position: [1, 0, 0] } } } : {}) });
   for (let i = 1; i <= 6; i++) A.load.asset(gid(i), { _type: "plain", _etag: null, _timestamp: null, parts: [item(gid(1 + Math.floor(R0() * 7))), item(gid(1 + Math.floor(R0() * 7)))] } as never);
   GS.attach(A);
   const ix = GS.parts;
@@ -109,16 +109,16 @@ function walkDirect(seed: number, steps: number): Record<string, number> {
         W.insert(p, G, ["parts"], [item(someGuid())], { by: "guid", ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) }); break;
       }
       case "delPart": W.delete(p, G, ["parts"], [X], { by: "guid" }); break;
-      case "setOf": W.put(p, G, ["parts"], [X], [R0() < 0.85 ? { ref: someGuid() } : R0() < 0.5 ? { ref: 5 } : { ref: someGuid(), x: 1 }], { by: "guid", sub: ["of"] }); break;
-      case "setRef": W.put(p, G, ["parts"], [X], [someGuid()], { by: "guid", sub: ["of", "ref"] }); break;
+      case "setOf": W.put(p, G, ["parts"], [X], [R0() < 0.85 ? { ref: someGuid() } : R0() < 0.5 ? { ref: 5 } : { ref: someGuid(), x: 1 }], { by: "guid", sub: ["asset"] }); break;
+      case "setRef": W.put(p, G, ["parts"], [X], [someGuid()], { by: "guid", sub: ["asset", "ref"] }); break;
       case "setOverride": if (R0() < 0.3) W.delete(p, G, ["parts"], [X], { by: "guid", sub: ["override"] }); else W.put(p, G, ["parts"], [X], [R0() < 0.6 ? { transform: { position: [2, 0, 0] } } : [1]], { by: "guid", sub: ["override"] }); break;
       case "overrideInner": W.put(p, G, ["parts"], [X], [{ hidden: true }], { by: "guid", sub: ["override", "display"] }); break;
-      case "itemKey": W.put(p, G, ["parts", { by: "guid", is: X }], ["of"], [{ ref: someGuid() }]); break;
+      case "itemKey": W.put(p, G, ["parts", { by: "guid", is: X }], ["asset"], [{ ref: someGuid() }]); break;
       case "itemNote": W.put(p, G, ["parts", { by: "guid", is: X }], ["note"], [1]); break;
       case "whole": {
         const q = R0(), L: Json[] = [item(someGuid()), item(someGuid())];
-        if (q < 0.15 && L.length) L.push({ ...(L[0] as Doc), of: { ref: someGuid() } });          // guid 重了
-        else if (q < 0.25) L.push({ guid: P(++pn), of: someGuid() });                             // 一项认不出
+        if (q < 0.15 && L.length) L.push({ ...(L[0] as Doc), asset: { ref: someGuid() } });          // guid 重了
+        else if (q < 0.25) L.push({ guid: P(++pn), asset: someGuid() });                             // 一项认不出
         W.put(p, G, [], ["parts"], [q > 0.92 ? { not: "a list" } : L]); break;
       }
       case "delParts": W.delete(p, G, [], ["parts"]); break;
@@ -177,7 +177,7 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
   registerPartCommands(k.reg);
   const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
   let pn = 0, an = 20, pubs = 0;
-  const stored = (of: Guid): Doc => ({ guid: P(++pn), of: { ref: of }, ...(R0() < 0.3 ? { override: { transform: { position: [1, 0, 0] } } } : {}) });
+  const stored = (asset: Guid): Doc => ({ guid: P(++pn), asset: { ref: asset }, ...(R0() < 0.3 ? { override: { transform: { position: [1, 0, 0] } } } : {}) });
   // 开头的样子没有圈、guid 不重：i 只摆比自己大的（大过 8 的 = 不在的）
   for (let i = 1; i <= 8; i++) {
     const ps: Doc[] = [];
@@ -201,19 +201,19 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
     const G = someGuid(), ps = partGuids(G), X = ps.length ? pick(ps) : P(999);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
     switch (n) {
-      case "part.add": return { name: n, args: { owner: G, part: { guid: P(++pn), of: someGuid(), ...(R0() < 0.3 ? { override: { display: { hidden: true } } } : {}) }, ...(ps.length && R0() < 0.4 ? { before: pick(ps) } : {}) } };
+      case "part.add": return { name: n, args: { owner: G, part: { guid: P(++pn), asset: someGuid(), ...(R0() < 0.3 ? { override: { display: { hidden: true } } } : {}) }, ...(ps.length && R0() < 0.4 ? { before: pick(ps) } : {}) } };
       case "part.remove": return { name: n, args: { owner: G, parts: some() } };
       case "part.setOwner": return { name: n, args: { owner: G, part: X, to: R0() < 0.15 ? G : someGuid() } };
       case "part.reorder": return { name: n, args: { owner: G, part: X, ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) } };
-      case "part.setAsset": return { name: n, args: { owner: G, parts: some(), of: someGuid() } };
+      case "part.setAsset": return { name: n, args: { owner: G, parts: some(), asset: someGuid() } };
       case "part.setProperty": { const S = some(); return { name: n, args: { owner: G, parts: S, name: pick(["transform", "display", "tint"]), values: S.map((): Json => (pick<Json>([{ position: [1, 2, 3] }, { hidden: true }, 5]))) } }; }
       case "part.revertProperty": return { name: n, args: { owner: G, parts: some(), name: pick(["transform", "display", "tint"]) } };
       case "asset.shallowCopy": return { name: n, args: { pairs: R0() < 0.5 ? [[G, newGuid()]] : [[G, newGuid()], [someGuid(), newGuid()]] } };
       case "part.makeUnique": return { name: n, args: { owner: G, parts: some(), guid: newGuid() } };
       case "setParts": {   // 整张 parts 换掉（有时 guid 重了、一项认不出、不是清单）
         const q = R0(), L: Json[] = [stored(someGuid()), stored(someGuid())];
-        if (q < 0.15) L.push({ ...(L[0] as Doc), of: { ref: someGuid() } });
-        else if (q < 0.25) L.push({ guid: P(++pn), of: someGuid() });
+        if (q < 0.15) L.push({ ...(L[0] as Doc), asset: { ref: someGuid() } });
+        else if (q < 0.25) L.push({ guid: P(++pn), asset: someGuid() });
         return { name: "setProp", args: { guid: G, name: "parts", value: q > 0.92 ? { not: "a list" } : L } };
       }
       case "remove": return { name: "remove", args: { guid: G } };
@@ -264,7 +264,7 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
 describe("第十刀测试第 4 条（前一半）：谁摆着谁只靠清单补齐，和从头算、笨办法对", () => {
   it("手写的：places 去重排序、placedBy、reaches（自己不算、圈、经过不在的到此为止、认不出的 parts = 空的）", () => {
     const GS = graphs(), k = fresh(), L = (n: number, d: Doc) => k.aw.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
-    const it = (p: number, of: number): Doc => ({ guid: P(p), of: { ref: gid(of) } });
+    const it = (p: number, asset: number): Doc => ({ guid: P(p), asset: { ref: gid(asset) } });
     L(1, { parts: [it(1, 3), it(2, 2), it(3, 3), it(4, 0xff)] });
     L(2, { parts: [it(5, 4)] });
     L(3, { parts: [it(6, 1)] });                       // 1 → 3 → 1 圈
@@ -304,7 +304,7 @@ describe("第十一刀测试第 1 条：onSettled 交回变了的边（第十三
     const GS = graphs();
     const k = fresh(), A = k.aw, r = A.reader, g = A.gestures, h = A.history;   // 不装规矩：guid 重了那一步规矩会拒，这里测的是补齐
     registerPartCommands(k.reg);
-    const it = (p: number, of: number): Doc => ({ guid: P(p), of: { ref: gid(of) } });
+    const it = (p: number, asset: number): Doc => ({ guid: P(p), asset: { ref: gid(asset) } });
     const L = (n: number, d: Doc) => A.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...d } as never);
     L(1, { parts: [it(1, 2), it(2, 3), it(3, 3)] });
     L(2, { parts: [it(4, 3)] });
@@ -312,13 +312,13 @@ describe("第十一刀测试第 1 条：onSettled 交回变了的边（第十三
     GS.attach(A);
     let last: readonly PlaceEdge[] | null = null, snap = bruteCounts(r);
     GS.parts.onSettled((c, got) => { last = got; const now = bruteCounts(r); edgesCover(snap, now, got, `publish ${c?.why}`); snap = now; });
-    const key = (e: PlaceEdge) => `${e.owner} ${e.of}`;
-    const sorted = (xs: readonly PlaceEdge[] | null) => (xs === null ? "null" : J([...xs].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).map((e) => ({ owner: e.owner, of: e.of }))));
-    const E = (...xs: [number, number][]) => sorted(xs.map(([o, f]) => ({ owner: gid(o), of: gid(f) })));
+    const key = (e: PlaceEdge) => `${e.owner} ${e.asset}`;
+    const sorted = (xs: readonly PlaceEdge[] | null) => (xs === null ? "null" : J([...xs].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).map((e) => ({ owner: e.owner, asset: e.asset }))));
+    const E = (...xs: [number, number][]) => sorted(xs.map(([o, f]) => ({ owner: gid(o), asset: gid(f) })));
     const step = (what: string, fn: () => void, want: string) => { last = null; fn(); eq(sorted(last), want, what); };
-    step("加部件：1 多摆一次 4", () => g.do({ name: "part.add", args: { owner: gid(1), part: { guid: P(5), of: gid(4) } } }), E([1, 4]));
+    step("加部件：1 多摆一次 4", () => g.do({ name: "part.add", args: { owner: gid(1), part: { guid: P(5), asset: gid(4) } } }), E([1, 4]));
     step("删部件：1 摆 3 从两次变一次", () => g.do({ name: "part.remove", args: { owner: gid(1), parts: [P(2)] } }), E([1, 3]));
-    step("换摆的是谁：p1 从 2 换成 3", () => g.do({ name: "part.setAsset", args: { owner: gid(1), parts: [P(1)], of: gid(3) } }), E([1, 2], [1, 3]));
+    step("换摆的是谁：p1 从 2 换成 3", () => g.do({ name: "part.setAsset", args: { owner: gid(1), parts: [P(1)], asset: gid(3) } }), E([1, 2], [1, 3]));
     step("只改盖的：次数没动 = 空的", () => g.do({ name: "part.setProperty", args: { owner: gid(1), parts: [P(1)], name: "display", values: [{ hidden: true }] } }), "[]");
     step("整张 parts 换掉，guid 重了（重的那一项摆 4）", () => g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: [it(6, 1), { ...it(6, 4) }] } }), E([2, 1], [2, 3], [2, 4]));
     step("删一样东西：它原来摆着的每一样各一条", () => g.do({ name: "remove", args: { guid: gid(1) } }), E([1, 3], [1, 4]));

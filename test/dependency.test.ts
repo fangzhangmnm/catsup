@@ -45,14 +45,14 @@ function bruteParts(d: Doc | undefined): Doc[] {
   const L = d.parts;
   if (!Array.isArray(L)) return [];
   for (const it of L) {
-    if (!isObj(it) || typeof it.guid !== "string" || !isObj(it.of) || J(Object.keys(it.of)) !== '["ref"]' || typeof it.of.ref !== "string") return [];
+    if (!isObj(it) || typeof it.guid !== "string" || !isObj(it.asset) || J(Object.keys(it.asset)) !== '["ref"]' || typeof it.asset.ref !== "string") return [];
     if (Object.prototype.hasOwnProperty.call(it, "override") && !isObj(it.override)) return [];
   }
   return L as Doc[];
 }
 function brutePlace(d: Doc | undefined): Map<Guid, number> {
   const m = new Map<Guid, number>();
-  for (const it of bruteParts(d)) { const t = (it.of as Doc).ref as Guid; m.set(t, (m.get(t) ?? 0) + 1); }
+  for (const it of bruteParts(d)) { const t = (it.asset as Doc).ref as Guid; m.set(t, (m.get(t) ?? 0) + 1); }
   return m;
 }
 const doc = (r: AssetReader, x: Guid) => r.doc(x) as Doc | undefined;
@@ -160,15 +160,15 @@ const H = (type: string, rest: Doc = {}) => ({ _type: type, _etag: null, _timest
  *  11 什么都不指、谁也不指它 */
 function sample(devChecks = true) {
   const aw = world(devChecks), L = aw.load;
-  L.asset(g(1), H("def", { parts: [{ guid: P(1), of: { ref: g(2) } }, { guid: P(2), of: { ref: g(2) }, override: { material: { ref: g(4) } } }, { guid: P(3), of: { ref: g(99) } }], material: { ref: g(4) }, layer: { ref: g(5) } }));
-  L.asset(g(2), H("def", { parts: [{ guid: P(4), of: { ref: g(3) } }], material: { ref: g(4) } }));
+  L.asset(g(1), H("def", { parts: [{ guid: P(1), asset: { ref: g(2) } }, { guid: P(2), asset: { ref: g(2) }, override: { material: { ref: g(4) } } }, { guid: P(3), asset: { ref: g(99) } }], material: { ref: g(4) }, layer: { ref: g(5) } }));
+  L.asset(g(2), H("def", { parts: [{ guid: P(4), asset: { ref: g(3) } }], material: { ref: g(4) } }));
   L.asset(g(3), H("def", { note: { ref: g(3) } }));
   L.asset(g(4), H("mat", { texture: { ref: g(6) } }));
   L.asset(g(5), H("layer"));
   L.asset(g(6), H("tex", { back: { ref: g(4) } }));
   L.asset(g(7), H("def", { about: { ref: g(2) } }));
-  L.asset(g(8), H("def", { parts: [{ guid: P(5), of: { ref: g(2) } }, 5] }));
-  L.asset(g(10), H("def", { parts: [{ guid: P(6), of: { ref: g(3) } }], extra: { ref: g(3) }, L: [[{ ref: g(5) }], { deep: { ref: g(98) } }], notRef: { ref: g(4), x: 1 }, notRef2: { ref: 5 } }));
+  L.asset(g(8), H("def", { parts: [{ guid: P(5), asset: { ref: g(2) } }, 5] }));
+  L.asset(g(10), H("def", { parts: [{ guid: P(6), asset: { ref: g(3) } }], extra: { ref: g(3) }, L: [[{ ref: g(5) }], { deep: { ref: g(98) } }], notRef: { ref: g(4), x: 1 }, notRef2: { ref: 5 } }));
   L.asset(g(11), H("def"));
   WIRED.get(aw.reader)!.attach(aw);
   return aw;
@@ -205,7 +205,7 @@ describe("第十二刀测试第 1 条：五个读法对笨办法（手写的一�
     const aw = sample(), d = five(aw.reader);
     const s = aw.gestures.begin({ label: "x", direct: true });
     aw.writer.put(s.pass, g(11), [], ["m"], [{ ref: g(4) }]);
-    aw.writer.put(s.pass, g(11), [], ["parts"], [[{ guid: P(9), of: { ref: g(4) } }]]);
+    aw.writer.put(s.pass, g(11), [], ["parts"], [[{ guid: P(9), asset: { ref: g(4) } }]]);
     eq(J(d.uses(g(11))), J([use(g(4), "place", 1), use(g(4), "mention", 1)]), "开着的一步里写的马上看得见");
     compareAll(aw.reader, d, [], "一步开着");
     s.cancel();
@@ -417,7 +417,7 @@ function walkDeps(seed: number, steps: number): Record<string, number> {
   const present = () => [...r.guids()];
   const newGuid = () => (R0() < 0.15 ? g(0xf0 + Math.floor(R0() * 2)) : g(++an));
   const mention = (): Json => pick<Json>([{ ref: someGuid() }, [{ ref: someGuid() }, 5], { deep: { ref: someGuid() } }, { ref: someGuid(), not: 1 }]);
-  const stored = (of: Guid): Doc => ({ guid: P(++pn), of: { ref: of }, ...(R0() < 0.4 ? { override: R0() < 0.5 ? { material: { ref: someGuid() } } : { transform: { position: [1, 0, 0] } } } : {}) });
+  const stored = (asset: Guid): Doc => ({ guid: P(++pn), asset: { ref: asset }, ...(R0() < 0.4 ? { override: R0() < 0.5 ? { material: { ref: someGuid() } } : { transform: { position: [1, 0, 0] } } } : {}) });
   // 开头：i 只摆比自己大的（大过 8 的 = 不在的），有的还提到别的
   for (let i = 1; i <= 8; i++) {
     const ps: Doc[] = [];
@@ -432,11 +432,11 @@ function walkDeps(seed: number, steps: number): Record<string, number> {
     const G = someGuid(), ps = partGuids(G), X = ps.length ? pick(ps) : P(999);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
     switch (n) {
-      case "part.add": return { name: n, args: { owner: G, part: { guid: P(++pn), of: someGuid(), ...(R0() < 0.4 ? { override: { material: { ref: someGuid() } } } : {}) }, ...(ps.length && R0() < 0.4 ? { before: pick(ps) } : {}) } };
+      case "part.add": return { name: n, args: { owner: G, part: { guid: P(++pn), asset: someGuid(), ...(R0() < 0.4 ? { override: { material: { ref: someGuid() } } } : {}) }, ...(ps.length && R0() < 0.4 ? { before: pick(ps) } : {}) } };
       case "part.remove": return { name: n, args: { owner: G, parts: some() } };
       case "part.setOwner": return { name: n, args: { owner: G, part: X, to: R0() < 0.15 ? G : someGuid() } };
       case "part.reorder": return { name: n, args: { owner: G, part: X, ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) } };
-      case "part.setAsset": return { name: n, args: { owner: G, parts: some(), of: someGuid() } };
+      case "part.setAsset": return { name: n, args: { owner: G, parts: some(), asset: someGuid() } };
       case "part.setProperty": { const S = some(); return { name: n, args: { owner: G, parts: S, name: pick(["material", "transform"]), values: S.map((): Json => (R0() < 0.6 ? { ref: someGuid() } : { position: [1, 2, 3] })) } }; }
       case "part.revertProperty": return { name: n, args: { owner: G, parts: some(), name: pick(["material", "transform"]) } };
       case "asset.shallowCopy": return { name: n, args: { pairs: [[G, newGuid()]] } };

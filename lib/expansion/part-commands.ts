@@ -17,6 +17,7 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 4 段）：两条各拆成两条（统筹 11-24 转 user）——part.setOverride → part.setProperty（null 是普通的值）
 //   + part.revertProperty（拿掉这一格；user 1.567）；part.move → part.setOwner（换主人，放到最后；to = owner 抛）+ part.reorder（同一个主人里换先后；user 1.569）。
 //   原来「挪到别的主人并指定位置」= 调的人在一个手势里先后跑这两条。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——存的字段、part.add 的 part.asset、part.setAsset 的参数 asset。
 import type { AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import type { CommandRegistry, Param } from "../command-registry/index.ts";
 import type { Json, WritePass } from "../undo/index.ts";
@@ -80,21 +81,21 @@ function ensureParts(w: AssetWriter, p: WritePass, owner: Guid, keyed: boolean):
 
 /** 把部件的动作经登记册登记。名字都以 "part." 或者 "asset." 开头。 */
 export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
-  /** owner、part（{ guid, of, override? }）、before?：插一项（没有 parts 键 = 先放一张空的）；插在 before 前面，没给 = 最后。 */
+  /** owner、part（{ guid, asset, override? }）、before?：插一项（没有 parts 键 = 先放一张空的）；插在 before 前面，没给 = 最后。 */
   reg.define({ name: "part.add", doc: "Adds one part to the owner's parts list, before the given part or at the end.",
     params: {
       owner: OWNER,
-      part: { shape: { kind: "record", fields: { guid: GUID, of: { shape: { kind: "guid" }, doc: "The asset this part places." },
+      part: { shape: { kind: "record", fields: { guid: GUID, asset: { shape: { kind: "guid" }, doc: "The asset this part places." },
         override: { shape: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, optional: true, doc: "This part's own property values; each covers the property of the same name on the asset it uses." } } } },
       before: { ...PART_ID, optional: true },
     },
     run(w, p, a) {
     const C = "part.add", owner = a.owner as Guid, { keyed } = ownerOf(C, w, owner);
-    const pa = a.part as { readonly [k: string]: Json }, guid = pa.guid as Guid, of = pa.of as Guid;
+    const pa = a.part as { readonly [k: string]: Json }, guid = pa.guid as Guid, asset = pa.asset as Guid;
     if (partAt(C, w, owner, guid, keyed)) bad(C, `part ${guid} is already in the parts of ${owner}`);
     let before: Guid | undefined;
     if (has(a, "before")) { before = a.before as Guid; needPart(C, w, owner, before, keyed); }
-    const item: { [k: string]: Json } = { guid, of: { ref: of } };
+    const item: { [k: string]: Json } = { guid, asset: { ref: asset } };
     if (has(pa, "override")) item.override = clone(pa.override as Json);
     ensureParts(w, p, owner, keyed);
     insertPart(C, w, p, owner, item, before);
@@ -139,12 +140,12 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     insertPart(C, w, p, owner, item, before);
   } });
 
-  /** owner、parts、of：这几项改成摆 of。 */
+  /** owner、parts、asset：这几项改成摆 asset。 */
   reg.define({ name: "part.setAsset", doc: "Makes the given parts place another asset.",
-    params: { owner: OWNER, parts: PART_IDS, of: { shape: { kind: "guid" }, doc: "The asset the parts will place." } }, run(w, p, a) {
-    const C = "part.setAsset", owner = a.owner as Guid, ids = a.parts as Guid[], of = a.of as Guid, { keyed } = ownerOf(C, w, owner);
+    params: { owner: OWNER, parts: PART_IDS, asset: { shape: { kind: "guid" }, doc: "The asset the parts will place." } }, run(w, p, a) {
+    const C = "part.setAsset", owner = a.owner as Guid, ids = a.parts as Guid[], asset = a.asset as Guid, { keyed } = ownerOf(C, w, owner);
     needParts(C, w, owner, ids, keyed);
-    w.put(p, owner, ["parts"], ids, ids.map(() => ({ ref: of })), { by: "guid", sub: ["of"] });
+    w.put(p, owner, ["parts"], ids, ids.map(() => ({ ref: asset })), { by: "guid", sub: ["asset"] });
   } });
 
   /** owner、parts、name、values（和 parts 一样长）：给这几项各设这一格（整个为单位），盖住它用的那个 asset 的同名 property。null 是普通的值。 */
@@ -198,12 +199,12 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   reg.define({ name: "part.makeUnique", doc: "Copies the one asset the given parts place to a new guid and makes those parts place the copy.",
     params: { owner: OWNER, parts: PART_IDS, guid: { shape: { kind: "guid" }, doc: "The new guid for the copy." } }, run(w, p, a) {
     const C = "part.makeUnique", owner = a.owner as Guid, ids = a.parts as Guid[], guid = a.guid as Guid, { keyed } = ownerOf(C, w, owner);
-    const ofs = new Set(needParts(C, w, owner, ids, keyed).map((it) => it.of.ref));
-    if (ofs.size !== 1) bad(C, "the parts don't all place the same thing");
-    const of = [...ofs][0];
-    if (!w.has(of)) bad(C, `the parts place ${of}, which is not there`);
+    const assets = new Set(needParts(C, w, owner, ids, keyed).map((it) => it.asset.ref));
+    if (assets.size !== 1) bad(C, "the parts don't all place the same thing");
+    const asset = [...assets][0];
+    if (!w.has(asset)) bad(C, `the parts place ${asset}, which is not there`);
     if (w.has(guid)) bad(C, `guid ${guid} is already there`);
-    w.copy(p, of, guid);
-    w.put(p, owner, ["parts"], ids, ids.map(() => ({ ref: guid })), { by: "guid", sub: ["of"] });
+    w.copy(p, asset, guid);
+    w.put(p, owner, ["parts"], ids, ids.map(() => ({ ref: guid })), { by: "guid", sub: ["asset"] });
   } });
 }

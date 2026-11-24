@@ -58,7 +58,7 @@ function build(n: number, parts?: () => PartGraph) {
     aw.load.tableNotes(g, { "unit.point.position": "1e-6 m" });
   }
   const list: Json[] = [];
-  for (let i = 0; i < n; i++) list.push({ guid: pid(i + 1), of: { ref: gid(2 + (i % K)) }, override: { transform: { position: [i % 100, Math.floor(i / 100), 0] } } });
+  for (let i = 0; i < n; i++) list.push({ guid: pid(i + 1), asset: { ref: gid(2 + (i % K)) }, override: { transform: { position: [i % 100, Math.floor(i / 100), 0] } } });
   aw.load.asset(gid(1), { _type: "definitions", _etag: null, _timestamp: null, definition_type: "group", parts: list } as never);
   return aw;
 }

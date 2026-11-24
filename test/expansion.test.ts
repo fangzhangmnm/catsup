@@ -57,7 +57,7 @@ function bruteParts(d: Doc | undefined): Doc[] | null {
   const L = d.parts;
   if (!Array.isArray(L)) return null;
   for (const it of L) {
-    if (!isObj(it) || typeof it.guid !== "string" || !isObj(it.of) || J(Object.keys(it.of)) !== '["ref"]' || typeof it.of.ref !== "string") return null;
+    if (!isObj(it) || typeof it.guid !== "string" || !isObj(it.asset) || J(Object.keys(it.asset)) !== '["ref"]' || typeof it.asset.ref !== "string") return null;
     if (has(it, "override") && !isObj(it.override)) return null;
   }
   return L as Doc[];
@@ -66,16 +66,16 @@ const pick = (ov: Json | undefined, own: Doc | undefined, k: string): Json | und
 type Row = ReturnType<typeof walkAll>[number];
 function brute(r: AssetReader, root: Guid): Row[] {
   const out: Row[] = [];
-  const go = (owner: Guid | null, item: Doc | null, of: Guid, M0: number[], h0: boolean, l0: boolean, y0: Guid | null, anc: Guid[], path: Guid[]): void => {
-    const a = r.doc(of) as Doc | undefined, ov = item?.override;
+  const go = (owner: Guid | null, item: Doc | null, asset: Guid, M0: number[], h0: boolean, l0: boolean, y0: Guid | null, anc: Guid[], path: Guid[]): void => {
+    const a = r.doc(asset) as Doc | undefined, ov = item?.override;
     const M = mul(M0, localOf(pick(ov, a, "transform")));
     const disp = pick(ov, a, "display"), ed = pick(ov, a, "edit");
     const hidden = h0 || (isObj(disp) && disp.hidden === true), locked = l0 || (isObj(ed) && ed.locked === true);
     const own = isObj(disp) && isObj(disp.layer) && J(Object.keys(disp.layer)) === '["ref"]' && typeof disp.layer.ref === "string" ? disp.layer.ref : null;
-    const layer = own ?? y0, looped = anc.includes(of);
-    out.push({ path, owner, part: item ? (item.guid as Guid) : null, of, matrix: M, hidden, locked, layer, missing: !a, looped });
+    const layer = own ?? y0, looped = anc.includes(asset);
+    out.push({ path, owner, part: item ? (item.guid as Guid) : null, asset, matrix: M, hidden, locked, layer, missing: !a, looped });
     if (looped) return;
-    for (const it of bruteParts(a) ?? []) go(of, it, (it.of as Doc).ref as Guid, M, hidden, locked, layer, [...anc, of], [...path, it.guid as Guid]);
+    for (const it of bruteParts(a) ?? []) go(asset, it, (it.asset as Doc).ref as Guid, M, hidden, locked, layer, [...anc, asset], [...path, it.guid as Guid]);
   };
   go(null, null, root, I34, false, false, null, [], []);
   return out;
@@ -85,7 +85,7 @@ function same(got: Row[], want: Row[], what: string): void {
   eq(got.length, want.length, `${what}: 物体个数`);
   for (let i = 0; i < want.length; i++) {
     const g = got[i], w = want[i], tag = `${what} #${i} ${w.path.map((x) => x.slice(-3)).join("/")}`;
-    eq(J([g.path, g.owner, g.part, g.of, g.hidden, g.locked, g.layer, g.missing, g.looped]), J([w.path, w.owner, w.part, w.of, w.hidden, w.locked, w.layer, w.missing, w.looped]), tag);
+    eq(J([g.path, g.owner, g.part, g.asset, g.hidden, g.locked, g.layer, g.missing, g.looped]), J([w.path, w.owner, w.part, w.asset, w.hidden, w.locked, w.layer, w.missing, w.looped]), tag);
     for (let k = 0; k < 12; k++) if (!Object.is(g.matrix[k], w.matrix[k])) throw new Error(`${tag}: matrix[${k}] ${g.matrix[k]} != ${w.matrix[k]}`);
   }
 }
@@ -96,7 +96,7 @@ function rig() {
   const L = (n: number, props: Doc = {}) => k.aw.load.asset(gid(n), { _type: "plain", _etag: null, _timestamp: null, ...props });
   return { k, L, r: k.aw.reader };
 }
-const part = (p: number, of: Guid, override?: Doc, extra: Doc = {}): Doc => ({ guid: P(p), of: { ref: of }, ...(override ? { override } : {}), ...extra });
+const part = (p: number, asset: Guid, override?: Doc, extra: Doc = {}): Doc => ({ guid: P(p), asset: { ref: asset }, ...(override ? { override } : {}), ...extra });
 const tf = (x: number, y = 0, z = 0): Doc => ({ position: [x, y, z] });
 const LAYER_A = gid(0xa1), LAYER_B = gid(0xa2);
 
@@ -119,8 +119,8 @@ function handScene() {
   L(11, { transform: { rotation: { axis: [0, 1, 0], angle: -90 } }, edit: { locked: false }, parts: [] });
   L(4, { transform: tf(9, 9, 9) });
   L(5, { parts: { not: "a list" } });
-  L(6, { parts: [part(50, gid(2)), { guid: P(51), of: { ref: gid(2), extra: 1 } }] });       // 有一项的 of 多一个键 = 整张认不出
-  L(7, { parts: [part(52, gid(2), { transform: tf(1) }), { guid: P(53), of: { ref: gid(2) }, override: [1] }] });   // override 不是字典
+  L(6, { parts: [part(50, gid(2)), { guid: P(51), asset: { ref: gid(2), extra: 1 } }] });       // 有一项的 asset 多一个键 = 整张认不出
+  L(7, { parts: [part(52, gid(2), { transform: tf(1) }), { guid: P(53), asset: { ref: gid(2) }, override: [1] }] });   // override 不是字典
   L(8, { parts: [part(60, gid(12)), part(61, gid(12), { display: { hidden: true, layer: { ref: LAYER_A } } })] });
   L(9, { display: { layer: "坏的" }, edit: { locked: "yes" } });
   L(12, { parts: [part(70, gid(13))] });
@@ -155,14 +155,14 @@ function randomScene(seed: number) {
     else if (kind < 0.85) {
       const L: Doc[] = [], m = Math.floor(R() * 4);
       for (let j = 0; j < m; j++) {
-        const of = R() < 0.1 ? gid(0xfe) : gid(1 + Math.floor(R() * n));
+        const asset = R() < 0.1 ? gid(0xfe) : gid(1 + Math.floor(R() * n));
         const ov: Doc = {};
         if (R() < 0.4) ov.transform = someTf();
         if (R() < 0.3) ov.display = someDisp();
         if (R() < 0.2) ov.edit = { locked: R() < 0.5 };
-        L.push(part(++pn, of, R() < 0.7 ? ov : undefined));
+        L.push(part(++pn, asset, R() < 0.7 ? ov : undefined));
       }
-      if (R() < 0.05) L.push({ guid: P(++pn), of: gid(1) });   // 一项认不出
+      if (R() < 0.05) L.push({ guid: P(++pn), asset: gid(1) });   // 一项认不出
       d.parts = L;
     }
     s.L(i, d);
@@ -179,7 +179,7 @@ describe("第十刀测试第 1 条：走法和笨办法对（路径、矩阵逐�
     // 几样逐个钉住：笨办法和走法同时错的时候也看得出来
     eq(J(at([]).matrix), J(mul(I34, localOf({ position: [1, 2, 3], rotation: { axis: [0, 0, 1], angle: 30 } }))), "根自己的 transform 算进去");
     eq(J(at([]).matrix.slice(3, 12).filter((_, i) => i % 4 === 0)), "[1,2,3]", "根的平移");
-    eq(J([at([4]).missing, at([4]).of]), J([true, gid(0xff)]), "找不到");
+    eq(J([at([4]).missing, at([4]).asset]), J([true, gid(0xff)]), "找不到");
     eq(J(at([5]).matrix), J(at([]).matrix), "盖的 transform 认不出 = 不动（不退回它自己的 9,9,9）");
     eq(J([6, 7, 8].map((p) => got.filter((o) => o.path[0] === P(p)).length)), "[1,1,1]", "三种认不出的 parts：都没有孩子");
     eq(J([partsOf(r, gid(5)), partsOf(r, gid(6)), partsOf(r, gid(7))]), J(["unreadable", "unreadable", "unreadable"]), "partsOf 说认不出");
@@ -190,7 +190,7 @@ describe("第十刀测试第 1 条：走法和笨办法对（路径、矩阵逐�
     eq(J([at([2]).hidden, at([2, 20]).hidden, at([1]).hidden]), "[true,true,false]", "藏往下传；没藏的那一份不受影响");
     eq(J([at([9]).locked, at([9, 60]).locked, at([9]).layer, at([9, 60]).layer, at([9, 61]).layer]), J([true, true, LAYER_B, LAYER_B, LAYER_A]), "锁往下传；层自己有用自己的、没有跟上一级");
     eq(J([at([]).layer, at([1]).layer, at([2, 20]).layer, at([3, 30, 40]).locked]), J([LAYER_A, LAYER_A, LAYER_A, false]), "层从根传下来；认不出的层 = 没写");
-    eq(J([at([3, 30, 40]).owner, at([3, 30, 40]).part, at([3, 30, 40]).of, at([3]).owner, at([]).owner, at([]).part]), J([gid(10), P(40), gid(11), gid(1), null, null]), "owner = 上一级摆的那样东西；根 = null");
+    eq(J([at([3, 30, 40]).owner, at([3, 30, 40]).part, at([3, 30, 40]).asset, at([3]).owner, at([]).owner, at([]).part]), J([gid(10), P(40), gid(11), gid(1), null, null]), "owner = 上一级摆的那样东西；根 = null");
   });
   it("空的：只有根一个", () => {
     const { r, L } = rig();
@@ -254,20 +254,20 @@ describe("第十刀测试第 2 条：into——一千个兄弟里只有一个通
       kinds: (g) => (note(g), r.kinds(g)), table: (g, k) => (note(g), r.table(g, k)), blob: (g) => (note(g), r.blob(g)), tableNotes: (g) => (note(g), r.tableNotes(g)),
     };
     const visits: string[] = [], intoAsked: string[] = [];
-    walk(spy, gid(1), (o) => { visits.push(o.of); return "descend"; }, { into: (of) => (intoAsked.push(of), of === MID || of === TARGET) });
+    walk(spy, gid(1), (o) => { visits.push(o.asset); return "descend"; }, { into: (asset) => (intoAsked.push(asset), asset === MID || asset === TARGET) });
     eq(J(visits), J([gid(1), MID, TARGET]), "只到了根、通的那一个、要找的");
     eq(intoAsked.length, N + 1, "每个孩子问一次（根不问）");
     for (let i = 0; i < N; i++) if (i !== HIT) assert(!asked.has(gid(2000 + i)) && !asked.has(gid(4000 + i)), `兄弟 ${i} 摆的那样东西被读了`);
     eq(J([...asked.keys()].sort()), J([gid(1), MID, TARGET].sort()), "读的面只被问过这三样");
     eq(J([...asked.values()]), "[1,1,1]", "每样东西读一次");
-    const got = walkAll(r, gid(1)).find((o) => o.of === TARGET)!;
+    const got = walkAll(r, gid(1)).find((o) => o.asset === TARGET)!;
     let only: number[] = [];
-    walk(r, gid(1), (o) => { if (o.of === TARGET) only = Array.from(o.matrix); return "descend"; }, { into: (of) => of === MID || of === TARGET });
+    walk(r, gid(1), (o) => { if (o.asset === TARGET) only = Array.from(o.matrix); return "descend"; }, { into: (asset) => asset === MID || asset === TARGET });
     eq(J(only), J(got.matrix), "挡掉别的不改通的那一枝的矩阵");
   });
   it("into 答 false：那个孩子连同下面都不问 onObject", () => {
     const { r } = handScene(), out: string[] = [];
-    walk(r, gid(1), (o) => { out.push(o.path().map((x) => x.slice(-2)).join("/")); return o.looped ? "skip" : "descend"; }, { into: (of) => of !== gid(3) && of !== gid(2) });
+    walk(r, gid(1), (o) => { out.push(o.path().map((x) => x.slice(-2)).join("/")); return o.looped ? "skip" : "descend"; }, { into: (asset) => asset !== gid(3) && asset !== gid(2) });
     assert(!out.some((p) => p.startsWith("01") || p.startsWith("02") || p.startsWith("03")), "摆 2、3 的部件和它们下面都没来");
     assert(out.includes("09/3c") && out.includes("04"), "别的照走");
   });
