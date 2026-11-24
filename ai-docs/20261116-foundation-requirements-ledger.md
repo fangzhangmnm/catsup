@@ -34,7 +34,7 @@
 >
 > **指路（常留在最上面）**：做拾取、吸附、工具、硬表面、对称（修改器）之前先读 `ai-docs/20261123-snap-engine-data-needs.md`（对齐引擎要什么数据；user 1.496 让留档）。做复制粘贴、口岸、素材架、导入之前先读 `ai-docs/20261123-copy-paste-data-needs.md`。设计修改器、把对称装回来之前先读 `ai-docs/20261123-mirror-data-needs.md`。开第二个实验室（贴图和画）之前先读 `ai-docs/20261123-texture-paint-data-needs.md`。谈硬表面归一、把硬表面接回来之前先读 `ai-docs/20261123-hard-surface-data-needs.md`。做导入导出之前先读 `ai-docs/20261123-import-export-data-needs.md`。V2.0 欠的账 = `ai-docs/20261123-v2-debt-ledger.md`。长计划单 = `ai-docs/20261123-situation-map-v6.svg`。修改器的思路 = `ai-docs/talks/20261123-modifier-two-layers.md`。
 >
-> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.565、2.570、第四节 98。**
+> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.566、2.571、第四节 98。**
 >
 > **四刀（第九到十二刀）11-23 05:58 做完，小弟停着。之后一刀一停：每刀的定义统筹写好先给 user 看，他说开才发。四刀的账 = 第四节 87（第九刀）、88（第十刀）、89（第十一刀）、91（第十二刀）；底层查出的毛病 = 第四节 90（没修，等 user 定并进第十三刀还是单独先修）。**
 >
@@ -4409,6 +4409,11 @@ property和attribute和asset就是json和densearray和blob
 
 - 原话：「move会和3d的move混淆，叫什么」
 - 定了的（user）：`part.move` 这个名字要换（会和三维里的平移混）。叫什么他在问统筹。
+
+### 1.565 user：setOverride 也怪；move 他想的也是 reparent，但是换顺序呢（11-24 上午）
+
+- 原话：「setoverride也怪」「我想的也是reparent，但是换顺序呢」
+- user 的倾向：`part.move` 叫 reparent。他问的：这条命令还兼着换顺序，那一半怎么办。`part.setOverride` 这个名字他也觉得怪（没说怪在哪）。
 
 ## 二、统筹的回答和设计（提案；user 没点头的都算没定）
 
@@ -11293,6 +11298,12 @@ Opus 那一段写的：刀 5 丙、丁的审查（2.162、2.163）、第 3 集�
 - 统筹的建议：**`part.setOwner`**——这条命令是把一个部件挪到另一个主人的部件里（层级上的搬家）；带宾语，主人（owner）是词表里现成的词、参数本来就叫 owner。备选 `part.reparent`（Unity 叫 SetParent，Godot 和 USD 叫 reparent；照统筹知道的，没另查）。
 - 一处绕：它兼着「主人不变、只换先后」（`to` 填原来的主人）。让小弟在说明里写清。
 - 先让小弟按 `part.setOwner` 改，等 user 点头。
+
+### 2.570 回 1.565：两条都拆（提案，等 user 点头；11-24 上午）
+
+- **`part.move` 拆成两条**：`part.reparent`（换主人，放到新主人的最后；新主人不许就是原来的主人）＋ `part.reorder`（同一个主人里换先后：给了「插在谁前面」就插到它前面，不给 = 最后）。拖到别的主人的某个位置 = 一个手势里先后跑这两条，算一步撤销。别家也是分开叫的：Unity 是 SetParent 和 SetSiblingIndex，Godot 是 reparent 和 move_child，USD 的改名字空间里 Reparent 和 Reorder 是两种（照统筹知道的，没另查）。理由：一个名字一件事；「换到别的主人并指定位置」是两个原子拼出来的，不另留一个带位置的口。
+- **`part.setOverride` 拆成两条**：`part.setProperty`（给这几个部件各设一个值，盖住它用的那个 asset 的同名 property）＋ `part.revertProperty`（拿掉这一格，回到 asset 自己的值）。统筹读它怪在两处：被设的其实是一个 property，「override」是做法不是东西；它拿 null 兼着「拿掉」，这是一条藏着的约定（想盖成 null 就盖不了）。拆开之后 null 就是一个普通的值。Unity 的做法是一样的：在实例上改一个属性就成了覆盖，拿掉叫 Revert。
+- 让小弟先别按 `setOwner` 改，等 user 回话。2.569 的 `part.setOwner` 收回（user 想的是 reparent）。
 
 ## 三、已经否掉、收回的（别再提）
 
