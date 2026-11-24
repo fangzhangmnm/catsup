@@ -4430,6 +4430,7 @@ property和attribute和asset就是json和densearray和blob
 ### 1.568 user：of 改成 asset 可以（11-24 上午）
 
 - 原话：「of改成asset可以」
+- 原话（紧接着又发的一条）：「of改成asset，现在改文件格式还来得及」
 - **定了的（user）**：部件里那一格 `of`（这个部件用的是哪个 asset）改叫 `asset`。这是文件格式里的字。
 - 没明说的：`part.move` 拆成 `part.setOwner` 加 `part.reorder`（统筹定的默认，小弟在做）。
 
