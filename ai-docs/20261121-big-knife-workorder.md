@@ -3320,15 +3320,16 @@ export class DerivedList {
 ### 1. 登记册（新，`lib/command-registry/`；中间层；不动底层的命令表）
 
 ```ts
-/** 参数的样子：数据，能列出来给人和脚本看。只收现在十条命令用得到的几种，以后用到再加。 */
+/** 参数的样子：数据，能列出来给人和脚本看。只收现在十条命令用得到的九种，以后用到再加。 */
 export type Shape =
   | { readonly kind: "guid" }                                              // 小写 8-4-4-4-12
   | { readonly kind: "string" }                                            // 非空的字符串
   | { readonly kind: "number" } | { readonly kind: "boolean" }
   | { readonly kind: "json" }                                              // 任何 JSON
   | { readonly kind: "list"; readonly of: Shape; readonly unique?: true }  // 非空的清单；unique = 里面不许重
-  | { readonly kind: "map"; readonly keys: "guid" | "string"; readonly of: Shape }   // 非空的字典
-  | { readonly kind: "tuple"; readonly of: readonly Shape[] };             // 定长
+  | { readonly kind: "map"; readonly keys: "guid" | "string"; readonly of: Shape; readonly allowEmpty?: true }   // 字典，键随便取、值同一种样子；默认非空
+  | { readonly kind: "tuple"; readonly of: readonly Shape[] }              // 定长
+  | { readonly kind: "record"; readonly fields: { readonly [key: string]: Param } };   // 固定键的字典：多出来的键、少了必有的键 = 不对（统筹 11-24 补，小弟问的）
 export interface Param { readonly shape: Shape; readonly optional?: true; readonly doc?: string }
 export interface CommandSpec<W> {
   readonly name: string;      // "<组>.<动作>"：正好两段，字母开头
@@ -3349,7 +3350,8 @@ export class CommandRegistry<W> {
 - `define` 把 `run` 包一层登记进 `table`：先照 `params` 查（参数不是字典、多出来的键、少了必有的键、样子不对 = 抛 `<名字>: …`，什么都没写），查过了才叫 `spec.run`。可省的参数没给 = `args` 里没有这个键。
 - 组 = 名字里点前面那一段，不另登记。
 - 「现在能不能做」不加问法：试跑一遍再取消就是答案（预演那一套）。
-- **「什么算 GUID 的样子」全仓只留一处**：工件里已经有的话，从工件的出口拿；没有出口就在工件加一个，登记册和别处都用它。两家命令文件里各自的 `GUID_RE` 删掉。
+- **「什么算 GUID 的样子」新的线里只留一处**：工件里已经有 `isGuid`，加一个出口，登记册和别处都用它。两家命令文件里各自的 `GUID_RE` 删掉，`lib/catsup-file/door.ts` 那一份也换成工件的出口。老程序（`src/identity/guid.ts`）和冻住的旧读法（`src/format/legacy/guid.ts`）里的不动。
+- **第九种 `record`（统筹 11-24 补）**：`part.add` 的 `part` 是固定键的字典 `{ guid, of, override? }`，原来的八种说不出来。不拿 `json` 顶：那样清单上只写得出「json」，查样子也回到各家手写。`override` 用 `map`（键 string、值 json、`allowEmpty`）。
 - 它认识的词：名字、组、说明、参数的样子。不认识引用、部件。
 
 ### 2. 十条命令搬过去
@@ -3396,7 +3398,7 @@ export class CommandRegistry<W> {
 3. 第 3、4、6 节 + 测试第 4 条。
 4. `npm test`、施工记录。**到 50 分钟还没到这一段：停下手上的，照实写做到哪。**
 
-碰到这一页没写的事，或者两句话顶着：停下来问统筹。**哪一条命令的参数用这八种样子说不出来：停下来报，不自己加第九种。**
+碰到这一页没写的事，或者两句话顶着：停下来问统筹。**哪一条命令的参数用这九种样子说不出来：停下来报，不自己加第十种。**
 
 
 ## 第十四刀：工件发布时直接交「引用的差」；算出来的东西只听这一种清单；旧的口删掉
