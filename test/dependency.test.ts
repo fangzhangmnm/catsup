@@ -427,16 +427,18 @@ function walkDeps(seed: number, steps: number): Record<string, number> {
   G.attach(A);
   const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const call = (): U.Call => {
-    const n = pick(["part.add", "part.remove", "part.move", "part.setAsset", "part.setOverride", "asset.shallowCopy", "part.makeUnique",
+    const n = pick(["part.add", "part.remove", "part.setOwner", "part.reorder", "part.setAsset", "part.setProperty", "part.revertProperty", "asset.shallowCopy", "part.makeUnique",
       "asset.remove", "orphans", "asset.remapUsers", "asset.remapUsers", "mention", "setParts", "add", "junk"]);
     const G = someGuid(), ps = partGuids(G), X = ps.length ? pick(ps) : P(999);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
     switch (n) {
       case "part.add": return { name: n, args: { owner: G, part: { guid: P(++pn), of: someGuid(), ...(R0() < 0.4 ? { override: { material: { ref: someGuid() } } } : {}) }, ...(ps.length && R0() < 0.4 ? { before: pick(ps) } : {}) } };
       case "part.remove": return { name: n, args: { owner: G, parts: some() } };
-      case "part.move": return { name: n, args: { owner: G, part: X, to: someGuid() } };
+      case "part.setOwner": return { name: n, args: { owner: G, part: X, to: R0() < 0.15 ? G : someGuid() } };
+      case "part.reorder": return { name: n, args: { owner: G, part: X, ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) } };
       case "part.setAsset": return { name: n, args: { owner: G, parts: some(), of: someGuid() } };
-      case "part.setOverride": { const S = some(); return { name: n, args: { owner: G, parts: S, name: pick(["material", "transform"]), values: S.map((): Json => (R0() < 0.3 ? null : R0() < 0.6 ? { ref: someGuid() } : { position: [1, 2, 3] })) } }; }
+      case "part.setProperty": { const S = some(); return { name: n, args: { owner: G, parts: S, name: pick(["material", "transform"]), values: S.map((): Json => (R0() < 0.6 ? { ref: someGuid() } : { position: [1, 2, 3] })) } }; }
+      case "part.revertProperty": return { name: n, args: { owner: G, parts: some(), name: pick(["material", "transform"]) } };
       case "asset.shallowCopy": return { name: n, args: { pairs: [[G, newGuid()]] } };
       case "part.makeUnique": return { name: n, args: { owner: G, parts: some(), guid: newGuid() } };
       case "asset.remove": return { name: n, args: { guids: R0() < 0.15 ? [someGuid(), g(0xf1)] : [...new Set([pick(present()), pick(present())])] } };
@@ -482,7 +484,7 @@ function walkDeps(seed: number, steps: number): Record<string, number> {
 }
 
 const COVER = ["preview", "flush", "commit", "cancel", "undo", "redo", "中间对过", "抛了", "规矩拒了",
-  "成:part.add", "成:part.remove", "成:part.move", "成:part.setAsset", "成:part.setOverride", "成:asset.shallowCopy", "成:part.makeUnique",
+  "成:part.add", "成:part.remove", "成:part.setOwner", "成:part.reorder", "成:part.setAsset", "成:part.setProperty", "成:part.revertProperty", "成:asset.shallowCopy", "成:part.makeUnique",
   "成:asset.remove", "成:asset.remapUsers", "成:setProp:mention", "成:setProp:parts", "成:add"];
 function walkSeeds(): void {
   const total: Record<string, number> = {};

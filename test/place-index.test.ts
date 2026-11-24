@@ -197,15 +197,17 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
   const newGuid = () => (R0() < 0.2 ? gid(0xf0 + Math.floor(R0() * 2)) : gid(++an));
   const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const call = (): U.Call => {
-    const n = pick(["part.add", "part.add", "part.remove", "part.move", "part.setAsset", "part.setAsset", "part.setOverride", "asset.shallowCopy", "part.makeUnique", "setParts", "remove", "add", "junk"]);
+    const n = pick(["part.add", "part.add", "part.remove", "part.setOwner", "part.reorder", "part.setAsset", "part.setAsset", "part.setProperty", "part.revertProperty", "asset.shallowCopy", "part.makeUnique", "setParts", "remove", "add", "junk"]);
     const G = someGuid(), ps = partGuids(G), X = ps.length ? pick(ps) : P(999);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
     switch (n) {
       case "part.add": return { name: n, args: { owner: G, part: { guid: P(++pn), of: someGuid(), ...(R0() < 0.3 ? { override: { display: { hidden: true } } } : {}) }, ...(ps.length && R0() < 0.4 ? { before: pick(ps) } : {}) } };
       case "part.remove": return { name: n, args: { owner: G, parts: some() } };
-      case "part.move": { const to = R0() < 0.3 ? G : someGuid(), tp = partGuids(to); return { name: n, args: { owner: G, part: X, to, ...(tp.length && R0() < 0.5 ? { before: pick(tp) } : {}) } }; }
+      case "part.setOwner": return { name: n, args: { owner: G, part: X, to: R0() < 0.15 ? G : someGuid() } };
+      case "part.reorder": return { name: n, args: { owner: G, part: X, ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) } };
       case "part.setAsset": return { name: n, args: { owner: G, parts: some(), of: someGuid() } };
-      case "part.setOverride": { const S = some(); return { name: n, args: { owner: G, parts: S, name: pick(["transform", "display", "tint"]), values: S.map((): Json => (R0() < 0.3 ? null : pick<Json>([{ position: [1, 2, 3] }, { hidden: true }, 5]))) } }; }
+      case "part.setProperty": { const S = some(); return { name: n, args: { owner: G, parts: S, name: pick(["transform", "display", "tint"]), values: S.map((): Json => (pick<Json>([{ position: [1, 2, 3] }, { hidden: true }, 5]))) } }; }
+      case "part.revertProperty": return { name: n, args: { owner: G, parts: some(), name: pick(["transform", "display", "tint"]) } };
       case "asset.shallowCopy": return { name: n, args: { pairs: R0() < 0.5 ? [[G, newGuid()]] : [[G, newGuid()], [someGuid(), newGuid()]] } };
       case "part.makeUnique": return { name: n, args: { owner: G, parts: some(), guid: newGuid() } };
       case "setParts": {   // 整张 parts 换掉（有时 guid 重了、一项认不出、不是清单）
@@ -216,7 +218,7 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
       }
       case "remove": return { name: "remove", args: { guid: G } };
       case "add": return { name: "add", args: { guid: newGuid(), type: "plain", props: { parts: [stored(someGuid()), stored(someGuid())] } } };
-      default: return { name: pick(["part.add", "part.remove", "part.move", "part.setAsset", "part.setOverride", "asset.shallowCopy", "part.makeUnique"]), args: pick<Json>([null, {}, { owner: 5 }, { owner: G, parts: [] }, { owner: G, part: X, to: G, extra: 1 }, { pairs: [[G]] }]) };
+      default: return { name: pick(["part.add", "part.remove", "part.setOwner", "part.reorder", "part.setAsset", "part.setProperty", "part.revertProperty", "asset.shallowCopy", "part.makeUnique"]), args: pick<Json>([null, {}, { owner: 5 }, { owner: G, parts: [] }, { owner: G, part: X, to: G, extra: 1 }, { pairs: [[G]] }]) };
     }
   };
   const tag = (c: U.Call) => (c.name === "setProp" ? "setParts" : c.name);
@@ -293,7 +295,7 @@ describe("第十刀测试第 4 条（后一半）：命令走的随机，规矩�
     const sum: Record<string, number> = {};
     for (let seed = 1; seed <= 12; seed++) for (const [n, c] of Object.entries(walkCommands(seed, 300))) sum[n] = (sum[n] ?? 0) + c;
     for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame", "预演", "规矩拒了", "拒:part-guid-unique", "拒:no-place-loop", "拒后取消", "抛了",
-      "成:part.add", "成:part.remove", "成:part.move", "成:part.setAsset", "成:part.setOverride", "成:asset.shallowCopy", "成:part.makeUnique", "成:setParts", "成:remove", "成:add", "边变了"]) assert((sum[n] ?? 0) > 3, `走到了 ${n}：${sum[n] ?? 0}`);
+      "成:part.add", "成:part.remove", "成:part.setOwner", "成:part.reorder", "成:part.setAsset", "成:part.setProperty", "成:part.revertProperty", "成:asset.shallowCopy", "成:part.makeUnique", "成:setParts", "成:remove", "成:add", "边变了"]) assert((sum[n] ?? 0) > 3, `走到了 ${n}：${sum[n] ?? 0}`);
   });
 });
 
@@ -317,7 +319,7 @@ describe("第十一刀测试第 1 条：onSettled 交回变了的边（第十三
     step("加部件：1 多摆一次 4", () => g.do({ name: "part.add", args: { owner: gid(1), part: { guid: P(5), of: gid(4) } } }), E([1, 4]));
     step("删部件：1 摆 3 从两次变一次", () => g.do({ name: "part.remove", args: { owner: gid(1), parts: [P(2)] } }), E([1, 3]));
     step("换摆的是谁：p1 从 2 换成 3", () => g.do({ name: "part.setAsset", args: { owner: gid(1), parts: [P(1)], of: gid(3) } }), E([1, 2], [1, 3]));
-    step("只改盖的：次数没动 = 空的", () => g.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(1)], name: "display", values: [{ hidden: true }] } }), "[]");
+    step("只改盖的：次数没动 = 空的", () => g.do({ name: "part.setProperty", args: { owner: gid(1), parts: [P(1)], name: "display", values: [{ hidden: true }] } }), "[]");
     step("整张 parts 换掉，guid 重了（重的那一项摆 4）", () => g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: [it(6, 1), { ...it(6, 4) }] } }), E([2, 1], [2, 3], [2, 4]));
     step("删一样东西：它原来摆着的每一样各一条", () => g.do({ name: "remove", args: { guid: gid(1) } }), E([1, 3], [1, 4]));
     step("撤销：都回来", () => h.undo(), E([1, 3], [1, 4]));

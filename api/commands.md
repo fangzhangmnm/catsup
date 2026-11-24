@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 9 条，照名字排。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 11 条，照名字排。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（九种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 非空的清单（「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）。
 
@@ -41,7 +41,7 @@ Adds one part to the owner's parts list, before the given part or at the end.
   - `part`（必有）：record { guid, of, override? }
     - `guid`（必有）：guid
     - `of`（必有）：guid — The asset this part places.
-    - `override`（可省）：map string → json（可以空） — Properties this part overrides.
+    - `override`（可省）：map string → json（可以空） — This part's own property values; each covers the property of the same name on the asset it uses.
   - `before`（可省）：string — A part's guid (a non-empty string).
 
 ## part.makeUnique
@@ -54,17 +54,6 @@ Copies the one asset the given parts place to a new guid and makes those parts p
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `guid`（必有）：guid — The new guid for the copy.
 
-## part.move
-
-Moves one part into the parts list of another asset (or reorders it within the same one); the part keeps its guid.
-
-- 组：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `part`（必有）：string — A part's guid (a non-empty string).
-  - `to`（必有）：guid — The asset to move the part to (the owner itself = reorder).
-  - `before`（可省）：string — A part's guid (a non-empty string).
-
 ## part.remove
 
 Removes the given parts from the owner's parts list.
@@ -73,6 +62,26 @@ Removes the given parts from the owner's parts list.
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+
+## part.reorder
+
+Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out.
+
+- 组：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `part`（必有）：string — A part's guid (a non-empty string).
+  - `before`（可省）：string — A part's guid (a non-empty string).
+
+## part.revertProperty
+
+Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped.
+
+- 组：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+  - `name`（必有）：string — The property name.
 
 ## part.setAsset
 
@@ -84,13 +93,23 @@ Makes the given parts place another asset.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `of`（必有）：guid — The asset the parts will place.
 
-## part.setOverride
+## part.setOwner
 
-Sets (or, with null, clears) one overridden property on each of the given parts.
+Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. `to` must not be the current owner (to change the order, use part.reorder).
+
+- 组：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `part`（必有）：string — A part's guid (a non-empty string).
+  - `to`（必有）：guid — The new owner (not the current one).
+
+## part.setProperty
+
+Sets one property on each of the given parts, one value per part; it covers the property of the same name on the asset the part uses. null is a value like any other.
 
 - 组：part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `name`（必有）：string — The property name.
-  - `values`（必有）：list of json — One value per part, in the same order; null clears it.
+  - `values`（必有）：list of json — One value per part, in the same order.

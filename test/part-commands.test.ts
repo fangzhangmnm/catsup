@@ -73,7 +73,7 @@ describe("第十刀测试第 5 条：部件的两条规矩", () => {
     eq(J(refusedBy(() => k.aw.gestures.do({ name: "part.add", args: { owner: gid(4), part: { guid: P(40), of: gid(4) } } }))), J([`${NO_PLACE_LOOP}@04`]), "摆自己");
     eq(J(refusedBy(() => k.aw.gestures.do({ name: "part.add", args: { owner: gid(3), part: { guid: P(41), of: gid(2) } } }))), J([`${NO_PLACE_LOOP}@03`]), "2 → 3 → 2");
     eq(J(refusedBy(() => k.aw.gestures.do({ name: "part.setAsset", args: { owner: gid(2), parts: [P(4)], of: gid(1) } }))), J([`${NO_PLACE_LOOP}@02`]), "1 → 2 → 1（换 of）");
-    eq(J(refusedBy(() => k.aw.gestures.do({ name: "part.move", args: { owner: gid(1), part: P(1), to: gid(2) } }))), J([`${NO_PLACE_LOOP}@02`]), "挪进去成了 2 摆 2");
+    eq(J(refusedBy(() => k.aw.gestures.do({ name: "part.setOwner", args: { owner: gid(1), part: P(1), to: gid(2) } }))), J([`${NO_PLACE_LOOP}@02`]), "挪进去成了 2 摆 2");
     eq(J(k.ix.places(gid(3))), "[]", "被拒的都没留在 index 里");
   });
   it("经过不在的东西的不算圈；那个东西出现了、接上圈了 = 拒", () => {
@@ -166,16 +166,26 @@ const CASES: Record<string, Case> = {
       [{ owner: gid(1), parts: [P(1), P(1)] }, "twice"], [{ owner: gid(0x99), parts: [P(1)] }, "is not there"], [{ owner: gid(5), parts: [P(1)] }, "can't be read"], [{ owner: gid(1) }, "missing arg parts"],
     ],
   },
-  "part.move": {
-    call: { name: "part.move", args: { owner: gid(1), part: P(2), to: gid(2), before: P(4) } },
-    check: (k) => first(expectEq("1 剩下", partIds(k, 1), [P(1), P(3)]), expectEq("2", partIds(k, 2), [P(2), P(4)]),
+  "part.setOwner": {
+    call: { name: "part.setOwner", args: { owner: gid(1), part: P(2), to: gid(2) } },
+    check: (k) => first(expectEq("1 剩下", partIds(k, 1), [P(1), P(3)]), expectEq("2：放在最后", partIds(k, 2), [P(4), P(2)]),
       expectEq("那一项原样", findPart(k, 2, 2), item(2, 3, { transform: { position: [1, 0, 0] }, display: { hidden: true } }))),
-    alt: { name: "part.move", args: { owner: gid(1), part: P(2), to: gid(2) } },
+    alt: { name: "part.setOwner", args: { owner: gid(1), part: P(2), to: gid(4) } },
     bad: [
       [{ owner: gid(1), part: P(99), to: gid(2) }, "is not in the parts"], [{ owner: gid(1), part: P(1), to: gid(0x99) }, "is not there"],
-      [{ owner: gid(1), part: P(1), to: gid(7) }, "already in the parts"], [{ owner: gid(1), part: P(1), to: gid(1), before: P(1) }, "before is the part"],
-      [{ owner: gid(1), part: P(1), to: gid(2), before: P(3) }, "is not in the parts"], [{ owner: gid(1), part: P(1), to: gid(5) }, "can't be read"],
-      [{ owner: gid(1), part: 7, to: gid(2) }, "part 7 is not a non-empty string"], [{ owner: gid(1), part: P(1) }, "missing arg to"],
+      [{ owner: gid(1), part: P(1), to: gid(7) }, "already in the parts"], [{ owner: gid(1), part: P(1), to: gid(1) }, "to is the current owner"],
+      [{ owner: gid(1), part: P(1), to: gid(5) }, "can't be read"], [{ owner: gid(1), part: 7, to: gid(2) }, "part 7 is not a non-empty string"],
+      [{ owner: gid(1), part: P(1) }, "missing arg to"], [{ owner: gid(1), part: P(2), to: gid(2), before: P(4) }, "unknown arg"],
+    ],
+  },
+  "part.reorder": {
+    call: { name: "part.reorder", args: { owner: gid(1), part: P(3), before: P(1) } },
+    check: (k) => first(expectEq("先后", partIds(k, 1), [P(3), P(1), P(2)]), expectEq("那一项原样", findPart(k, 1, 3), item(3, 2))),
+    alt: { name: "part.reorder", args: { owner: gid(1), part: P(1) } },
+    bad: [
+      [{ owner: gid(1), part: P(99) }, "is not in the parts"], [{ owner: gid(1), part: P(1), before: P(1) }, "before is the part itself"],
+      [{ owner: gid(1), part: P(1), before: P(99) }, "is not in the parts"], [{ owner: gid(5), part: P(1) }, "can't be read"],
+      [{ owner: gid(0x99), part: P(1) }, "is not there"], [{ owner: gid(1), part: P(1), to: gid(2) }, "unknown arg"],
     ],
   },
   "part.setAsset": {
@@ -184,14 +194,23 @@ const CASES: Record<string, Case> = {
     alt: { name: "part.setAsset", args: { owner: gid(1), parts: [P(1)], of: gid(3) } },
     bad: [[{ owner: gid(1), parts: [P(1)], of: "x" }, "not a lowercase"], [{ owner: gid(1), parts: [P(99)], of: gid(4) }, "is not in the parts"], [{ owner: gid(6), parts: [P(9)], of: gid(4) }, "twice"]],
   },
-  "part.setOverride": {
-    call: { name: "part.setOverride", args: { owner: gid(1), parts: [P(1), P(2), P(3)], name: "transform", values: [{ position: [0, 0, 5] }, null, { position: [1, 1, 1] }] } },
-    check: (k) => first(expectEq("P1 新盖", findPart(k, 1, 1), item(1, 2, { transform: { position: [0, 0, 5] } })),
-      expectEq("P2 拿掉这一格、别的格留着", findPart(k, 1, 2), item(2, 3, { display: { hidden: true } })), expectEq("P3", findPart(k, 1, 3), item(3, 2, { transform: { position: [1, 1, 1] } }))),
-    alt: { name: "part.setOverride", args: { owner: gid(1), parts: [P(1), P(2), P(3)], name: "transform", values: [1, 2, 3] } },
+  "part.setProperty": {
+    call: { name: "part.setProperty", args: { owner: gid(1), parts: [P(1), P(2), P(3)], name: "transform", values: [{ position: [0, 0, 5] }, null, { position: [1, 1, 1] }] } },
+    check: (k) => first(expectEq("P1 新设", findPart(k, 1, 1), item(1, 2, { transform: { position: [0, 0, 5] } })),
+      expectEq("P2：null 是普通的值，这一格存成 null；别的格留着", findPart(k, 1, 2), item(2, 3, { transform: null, display: { hidden: true } })), expectEq("P3", findPart(k, 1, 3), item(3, 2, { transform: { position: [1, 1, 1] } }))),
+    alt: { name: "part.setProperty", args: { owner: gid(1), parts: [P(1), P(2), P(3)], name: "transform", values: [1, 2, 3] } },
     bad: [
       [{ owner: gid(1), parts: [P(1)], name: "transform", values: [1, 2] }, "as long as parts"], [{ owner: gid(1), parts: [P(1)], name: "", values: [1] }, "name \"\" is not a non-empty string"],
       [{ owner: gid(1), parts: [P(1)], name: 3, values: [1] }, "name 3 is not a non-empty string"], [{ owner: gid(1), parts: [P(1)], name: "x", values: 1 }, "values is a non-empty list"], [{ owner: gid(1), parts: [P(99)], name: "x", values: [1] }, "is not in the parts"],
+    ],
+  },
+  "part.revertProperty": {
+    call: { name: "part.revertProperty", args: { owner: gid(1), parts: [P(2), P(3)], name: "transform" } },
+    check: (k) => first(expectEq("P2 拿掉这一格、别的格留着", findPart(k, 1, 2), item(2, 3, { display: { hidden: true } })), expectEq("P3 本来就没有 = 跳过", findPart(k, 1, 3), item(3, 2))),
+    alt: { name: "part.revertProperty", args: { owner: gid(1), parts: [P(2)], name: "display" } },
+    bad: [
+      [{ owner: gid(1), parts: [P(99)], name: "x" }, "is not in the parts"], [{ owner: gid(1), parts: [P(1)], name: "" }, "name \"\" is not a non-empty string"],
+      [{ owner: gid(1), parts: [P(1)], name: "x", values: [1] }, "unknown arg"], [{ owner: gid(1), parts: [P(1)] }, "missing arg name"], [{ owner: gid(0x99), parts: [P(1)], name: "x" }, "is not there"],
     ],
   },
   "asset.shallowCopy": {
@@ -218,8 +237,8 @@ const CASES: Record<string, Case> = {
   },
 };
 
-describe("第十刀测试第 6 条：七条部件命令", () => {
-  eq(Object.keys(CASES).length, 7, "七条都在");
+describe("第十刀测试第 6 条：部件命令（第十八刀起九条）", () => {
+  eq(Object.keys(CASES).length, 9, "九条都在");
   for (const [name, c] of Object.entries(CASES)) {
     it(`${name}：做了什么（读出来对）；撤销、重做；预演几帧再落定`, () => {
       const k = sample(), before = J(k.look(true));
@@ -252,24 +271,31 @@ describe("第十刀测试第 6 条：七条部件命令", () => {
       await U.checkCommand(make, { name, args: c.bad[0][0] }, OTHER);
     });
   }
-  it("part.add 往没有 parts 这个键的东西里放 = 先放一张空的；part.move 到它也一样；move 只换先后", () => {
+  it("part.add 往没有 parts 这个键的东西里放 = 先放一张空的；换主人再指定位置 = 一个手势里 setOwner + reorder，一步撤销；reorder 只换先后", () => {
     const k = sample();
     k.aw.gestures.do({ name: "part.add", args: { owner: gid(4), part: { guid: P(21), of: gid(3) } } });
     eq(J(doc(k, 4)?.parts), J([item(21, 3)]), "add 到没有 parts 的");
-    k.aw.gestures.do({ name: "part.move", args: { owner: gid(1), part: P(1), to: gid(4), before: P(21) } });
-    eq(J(partIds(k, 4)), J([P(1), P(21)]), "move 到别的东西、插在 before 前面");
-    k.aw.gestures.do({ name: "part.move", args: { owner: gid(1), part: P(3), to: gid(1), before: P(2) } });
+    const g = k.aw.gestures.begin({ label: "放到 4 的 P21 前面" });
+    g.run({ name: "part.setOwner", args: { owner: gid(1), part: P(1), to: gid(4) } });
+    g.run({ name: "part.reorder", args: { owner: gid(4), part: P(1), before: P(21) } });
+    g.commit();
+    eq(J(partIds(k, 4)), J([P(1), P(21)]), "换了主人、插在 P21 前面");
+    k.aw.history.undo(); eq(J([partIds(k, 4), partIds(k, 1)]), J([[P(21)], [P(1), P(2), P(3)]]), "一步撤销两条");
+    k.aw.history.redo(); eq(J(partIds(k, 4)), J([P(1), P(21)]), "重做");
+    k.aw.gestures.do({ name: "part.reorder", args: { owner: gid(1), part: P(3), before: P(2) } });
     eq(J(partIds(k, 1)), J([P(3), P(2)]), "同一张里只换先后");
-    k.aw.gestures.do({ name: "part.move", args: { owner: gid(1), part: P(3), to: gid(1) } });
-    eq(J(partIds(k, 1)), J([P(2), P(3)]), "没给 before = 挪到最后");
+    k.aw.gestures.do({ name: "part.reorder", args: { owner: gid(1), part: P(3) } });
+    eq(J(partIds(k, 1)), J([P(2), P(3)]), "没给 before = 放到最后");
     sameAsRebuild(k, "几步之后");
   });
-  it("part.setOverride：拿掉本来就没有的格 = 不写；全是这种 = 这一步什么都没改；已经盖着别的格的只换这一格", () => {
+  it("part.revertProperty：本来就没有这一格的 = 不写；全是这种 = 这一步什么都没改；part.setProperty 在盖着别的格的项上只换这一格；null 存进去、不是拿掉", () => {
     const k = sample(), before = J(k.look(true));
-    k.aw.gestures.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(1), P(3)], name: "tint", values: [null, null] } });
+    k.aw.gestures.do({ name: "part.revertProperty", args: { owner: gid(1), parts: [P(1), P(3)], name: "tint" } });
     eq(J(k.look(true)), before, "什么都没改");
-    k.aw.gestures.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(2)], name: "transform", values: [{ position: [9, 9, 9] }] } });
+    k.aw.gestures.do({ name: "part.setProperty", args: { owner: gid(1), parts: [P(2)], name: "transform", values: [{ position: [9, 9, 9] }] } });
     eq(J(findPart(k, 1, 2)), J(item(2, 3, { transform: { position: [9, 9, 9] }, display: { hidden: true } })), "盖着别的格的：只换这一格，别的格和先后都留着");
+    k.aw.gestures.do({ name: "part.setProperty", args: { owner: gid(1), parts: [P(1)], name: "tint", values: [null] } });
+    eq(J(findPart(k, 1, 1)), J(item(1, 2, { tint: null })), "null 是一个值：存成 null");
   });
 });
 
@@ -288,8 +314,8 @@ describe("大刀第十六刀测试第 5 条：十万个部件的主人上挪一�
     run({ name: "part.setAsset", args: { owner: gid(1), parts: [P(10)], of: gid(3) } });   // 第一次按身份写：身份表编一次
     run({ name: "part.setAsset", args: { owner: gid(3), parts: [P(N + 1)], of: gid(2) } }); // 3 那张小清单也先用一次（新清单第一次用到编一次，照旧）
     const b0 = U.jsonIdentityBuilds();
-    run({ name: "part.move", args: { owner: gid(1), part: P(50_000), to: gid(1), before: P(3) } });
-    run({ name: "part.move", args: { owner: gid(1), part: P(60_000), to: gid(3) } });
+    run({ name: "part.reorder", args: { owner: gid(1), part: P(50_000), before: P(3) } });
+    run({ name: "part.setOwner", args: { owner: gid(1), part: P(60_000), to: gid(3) } });
     run({ name: "part.setAsset", args: { owner: gid(1), parts: [P(70_000)], of: gid(3) } });
     run({ name: "part.remove", args: { owner: gid(1), parts: [P(80_000)] } });
     eq(U.jsonIdentityBuilds() - b0, 0, "四条命令：身份表一次没重编");
@@ -300,7 +326,7 @@ describe("大刀第十六刀测试第 5 条：十万个部件的主人上挪一�
     eq(k.ix.placeCount(gid(3), gid(2)), 2, "部件图：3 摆 2 两次（原来的一项 + 挪过去的 P60000）");
     sameAsRebuild(k, "四条命令之后");
     let why = "";
-    try { run({ name: "part.move", args: { owner: gid(1), part: P(N - 7), to: gid(3) } }); } catch (e) { why = String((e as Error).message); }
+    try { run({ name: "part.setOwner", args: { owner: gid(1), part: P(N - 7), to: gid(3) } }); } catch (e) { why = String((e as Error).message); }
     assert(/can't be read/.test(why), `挪的那一项自己认不出 = 拒：${why}`);
     eq(partIds(k, 3).length, 2, "拒了什么都没写");
   });

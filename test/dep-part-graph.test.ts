@@ -246,7 +246,7 @@ describe("第十三刀（改）测试第 5 条：变了的边（手写）", () =
     step("加部件：1 多摆一次 4", () => g.do({ name: "part.add", args: { owner: gid(1), part: { guid: P(5), of: gid(4) } } }), E([1, 4]));
     step("删部件：1 摆 3 从两次变一次", () => g.do({ name: "part.remove", args: { owner: gid(1), parts: [P(2)] } }), E([1, 3]));
     step("换摆的是谁：p1 从 2 换成 3", () => g.do({ name: "part.setAsset", args: { owner: gid(1), parts: [P(1)], of: gid(3) } }), E([1, 2], [1, 3]));
-    step("只改盖的、里面提到一种材质：摆的次数没动 = 空的", () => g.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(4) }] } }), "[]");
+    step("只改盖的、里面提到一种材质：摆的次数没动 = 空的", () => g.do({ name: "part.setProperty", args: { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(4) }] } }), "[]");
     step("整张 parts 换掉，guid 重了（重的那一项摆 4）", () => g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: [it2(6, 1), { ...it2(6, 4) }] } }), E([2, 1], [2, 3], [2, 4]));
     step("删一样东西：它原来摆着的每一样各一条", () => g.do({ name: "remove", args: { guid: gid(1) } }), E([1, 3], [1, 4]));
     step("撤销：都回来", () => h.undo(), E([1, 3], [1, 4]));
@@ -313,13 +313,13 @@ describe("第十三刀（改）测试第 8 条：分摆和提到；两个时刻�
     registerPartCommands(gs.k.reg);
     const U2 = (o: number) => J(usesAt(gs.dep, gs.parts).uses(gid(o)));
     eq(U2(1), want([2, "place", 2]), "开头：只摆着 2");
-    g.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(0x31) }] } });
+    g.do({ name: "part.setProperty", args: { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(0x31) }] } });
     eq(U2(1), want([2, "place", 2], [0x31, "mention", 1]), "盖的材质 = 提到");
     eq(J(usesAt(gs.dep, gs.parts).usedBy(gid(0x31))), want([1, "mention", 1]), "反着也有");
-    g.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(0x32) }] } });
+    g.do({ name: "part.setProperty", args: { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(0x32) }] } });
     eq(U2(1), want([2, "place", 2], [0x32, "mention", 1]), "换成另一种：跟上");
     eq(J(usesAt(gs.dep, gs.parts).usedBy(gid(0x31))), "[]", "原来那种没人用了");
-    g.do({ name: "part.setOverride", args: { owner: gid(1), parts: [P(2)], name: "look", values: [{ layers: [{ tex: { ref: gid(0x31) } }] }] } });
+    g.do({ name: "part.setProperty", args: { owner: gid(1), parts: [P(2)], name: "look", values: [{ layers: [{ tex: { ref: gid(0x31) } }] }] } });
     eq(U2(1), want([2, "place", 2], [0x31, "mention", 1], [0x32, "mention", 1]), "另一项 look 里的贴图");
     const o = g.begin({ label: "深处", direct: true });
     W.put(o.pass, gid(1), ["parts", { by: "guid", is: P(2) }, "override", "look"], ["layers"], [[{ tex: { ref: gid(0x32) } }]]);

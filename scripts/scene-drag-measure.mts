@@ -1,7 +1,7 @@
 // scripts/scene-drag-measure.mts —— 大刀第十一刀第 4 节的量法（不进 npm test；数写进施工记录，代价是指导意见）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 4 段）。
 // 场景：根是一个定义，parts 里 N 个部件，轮流摆着 K 种形状（每种 = 一个方块网格体：四张表 + 单位那一条说明）。
-// 每帧 = 一条 part.setOverride（第十刀的公开命令）改部件的 transform、gestures.do 落定发布、假引擎（SourceMirror）sync。
+// 每帧 = 一条 part.setProperty（第十刀的公开命令）改部件的 transform、gestures.do 落定发布、假引擎（SourceMirror）sync。
 //   甲：N = 5000，K = 10，每帧挪全部 N 个。  乙：N = 100000，K = 10，每帧只挪一个（轮着挪）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，第十三刀（改）、第十四刀、第十六刀）：照新的接法拆段；第十七刀拿掉第十四刀起恒为 0 的那一栏 ④（edited 2026-11-24）。
 // 每帧分几段（都是墙上时间，performance.now）：
@@ -130,7 +130,7 @@ console.log(`node ${process.version}；形状 ${K} 种；甲 ${FRAMES_A} 帧、�
   let got = "";
   for (let f = 0; f < WARM + FRAMES_A; f++) {
     const values: Json[] = ps.map((_, i) => ({ position: [i % 100 + f * 0.01, Math.floor(i / 100), 0] }));
-    const r = s.frame({ name: "part.setOverride", args: { owner: gid(1), parts: ps, name: "transform", values } });
+    const r = s.frame({ name: "part.setProperty", args: { owner: gid(1), parts: ps, name: "transform", values } });
     if (f >= WARM) fs.push(r);
     got = `几何 ${r.got.geometry} 份、位置表 ${r.got.placements} 份`;
   }
@@ -141,7 +141,7 @@ console.log(`node ${process.version}；形状 ${K} 种；甲 ${FRAMES_A} 帧、�
   let got = "";
   for (let f = 0; f < WARM + FRAMES_B; f++) {
     const i = (f * 7919) % N;
-    const r = s.frame({ name: "part.setOverride", args: { owner: gid(1), parts: [pid(i + 1)], name: "transform", values: [{ position: [i % 100 + 0.5, Math.floor(i / 100), f] }] } });
+    const r = s.frame({ name: "part.setProperty", args: { owner: gid(1), parts: [pid(i + 1)], name: "transform", values: [{ position: [i % 100 + 0.5, Math.floor(i / 100), f] }] } });
     if (f >= WARM) fs.push(r);
     got = `几何 ${r.got.geometry} 份、位置表 ${r.got.placements} 份`;
   }
@@ -153,7 +153,7 @@ console.log(`node ${process.version}；形状 ${K} 种；甲 ${FRAMES_A} 帧、�
   const o = s.aw.gestures.begin({ label: "拖" });
   for (let f = 0; f < WARM + FRAMES_A; f++) {
     const values: Json[] = ps.map((_, i) => ({ position: [i % 100 + f * 0.01, Math.floor(i / 100), 0] }));
-    const r = s.pframe(o, { name: "part.setOverride", args: { owner: gid(1), parts: ps, name: "transform", values } });
+    const r = s.pframe(o, { name: "part.setProperty", args: { owner: gid(1), parts: ps, name: "transform", values } });
     if (f >= WARM) fs.push(r);
   }
   report(`甲（真的预演）：${N} 个部件，每帧 preview + flush 挪全部`, fs, s.first, "—");
@@ -163,7 +163,7 @@ console.log(`node ${process.version}；形状 ${K} 种；甲 ${FRAMES_A} 帧、�
   const N = 100000, s = scene(N), fs: Frame[] = [];
   const o = s.aw.gestures.begin({ label: "拖" });
   for (let f = 0; f < WARM + FRAMES_B; f++) {
-    const r = s.pframe(o, { name: "part.setOverride", args: { owner: gid(1), parts: [pid(1)], name: "transform", values: [{ position: [0.5, 0, f] }] } });
+    const r = s.pframe(o, { name: "part.setProperty", args: { owner: gid(1), parts: [pid(1)], name: "transform", values: [{ position: [0.5, 0, f] }] } });
     if (f >= WARM) fs.push(r);
   }
   report(`乙（真的预演）：${N} 个部件，每帧 preview + flush 挪同一个`, fs, s.first, "—");

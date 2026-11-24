@@ -191,16 +191,18 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
     return n;
   };
   const call = (): U.Call => {
-    const n = pick(["part.add", "part.remove", "part.move", "part.setAsset", "part.setOverride", "asset.shallowCopy", "part.makeUnique", "asset.remove", "asset.remapUsers", "setProp", "remove", "add", "junk"]);
+    const n = pick(["part.add", "part.remove", "part.setOwner", "part.reorder", "part.setAsset", "part.setProperty", "part.revertProperty", "asset.shallowCopy", "part.makeUnique", "asset.remove", "asset.remapUsers", "setProp", "remove", "add", "junk"]);
     const X = someGuid(), ps = partGuids(X), I = ps.length ? pick(ps) : P(999);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
     const there = [...r.guids()];
     switch (n) {
       case "part.add": return { name: n, args: { owner: X, part: { guid: P(++pn), of: someGuid(), ...(R0() < 0.5 ? { override: { material: ref(someGuid()) } } : {}) } } };
       case "part.remove": return { name: n, args: { owner: X, parts: some() } };
-      case "part.move": return { name: n, args: { owner: X, part: I, to: R0() < 0.3 ? X : someGuid() } };
+      case "part.setOwner": return { name: n, args: { owner: X, part: I, to: R0() < 0.15 ? X : someGuid() } };
+      case "part.reorder": return { name: n, args: { owner: X, part: I, ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) } };
       case "part.setAsset": return { name: n, args: { owner: X, parts: some(), of: someGuid() } };
-      case "part.setOverride": { const S = some(); return { name: n, args: { owner: X, parts: S, name: pick(["transform", "material", "look"]), values: S.map((): Json => (R0() < 0.3 ? null : pick<Json>([{ position: [1, 2, 3] }, ref(someGuid()), { deep: [ref(someGuid())] }]))) } }; }
+      case "part.setProperty": { const S = some(); return { name: n, args: { owner: X, parts: S, name: pick(["transform", "material", "look"]), values: S.map((): Json => (pick<Json>([{ position: [1, 2, 3] }, ref(someGuid()), { deep: [ref(someGuid())] }]))) } }; }
+      case "part.revertProperty": return { name: n, args: { owner: X, parts: some(), name: pick(["transform", "material", "look"]) } };
       case "asset.shallowCopy": return { name: n, args: { pairs: [[X, gid(++an)]] } };
       case "part.makeUnique": return { name: n, args: { owner: X, parts: some(), guid: gid(++an) } };
       case "asset.remove": return { name: n, args: { guids: there.length ? [pick(there)] : [gid(0xfe)] } };
