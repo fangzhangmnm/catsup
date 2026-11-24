@@ -3361,7 +3361,7 @@ export class CommandRegistry<W> {
 - **user 1.559 看了名字之后补的两条（11-24）**：`part.setOf` 改名成 `part.repoint`（名字不好懂；统筹定的默认，user 可能再换），参数和行为不变；`asset.duplicate` 的说明写清它是浅的（只抄列出来的；组里互相指着的改指新的；指着组外的照旧共用；抄不抄表和字节照实写）。
 - **user 1.560、1.561 又定的两条（11-24）**：删掉 `asset.removeOrphans`（它和 `asset.remove` 是同一件事的两份；撤销栏里显示什么归界面，手势的标签和命令名是两样），登记的命令剩九条；`asset.duplicate` 改名 `asset.shallowCopy`。
 - **user 1.562 定的名字（11-24）**：`asset.repoint` 改名 `asset.remapUsers`；asset 和 user 这对词进官方字典，命令的说明里说「谁指着它」的统一用 user / users。原来的 `part.setOf` 叫 `part.setAsset`（user 1.563 定）。
-- **两条命令各拆成两条（11-24）**：`part.setOverride` → `part.setProperty` ＋ `part.revertProperty`（user 1.567 定；null 是普通的值，不再表示拿掉）；`part.move` → `part.setOwner`（换主人，放到最后，新主人不许就是原来的）＋ `part.reorder`（同一个主人里换先后）（统筹定的默认；user 1.566 定了和词典对齐、用 owner 不用 parent）。登记的命令十一条。
+- **两条命令各拆成两条（11-24）**：`part.setOverride` → `part.setProperty` ＋ `part.revertProperty`（user 1.567 定；null 是普通的值，不再表示拿掉）；`part.move` → `part.setOwner`（换主人，放到最后，新主人不许就是原来的）＋ `part.reorder`（同一个主人里换先后）（user 1.569 同意；1.566 定了和词典对齐、用 owner 不用 parent）。登记的命令十一条。
 - **部件里那一格 `of` 改叫 `asset`（user 1.568 批；11-24）**：存的字段、`part.add` 参数里的那一格、`part.setAsset` 的参数、类型和函数参数里意思相同的 `of`。文件格式的号升一号，不写转换，样本重编。排在拆分之后，单独一个提交；时间不够就不开这一段，另起一刀。
 - 守卫：`lib`、`src` 里只有 `lib/command-registry` 叫底层的 `table.define`；各家只经登记册。
 

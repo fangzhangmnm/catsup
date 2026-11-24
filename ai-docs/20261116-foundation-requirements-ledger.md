@@ -34,7 +34,7 @@
 >
 > **指路（常留在最上面）**：做拾取、吸附、工具、硬表面、对称（修改器）之前先读 `ai-docs/20261123-snap-engine-data-needs.md`（对齐引擎要什么数据；user 1.496 让留档）。做复制粘贴、口岸、素材架、导入之前先读 `ai-docs/20261123-copy-paste-data-needs.md`。设计修改器、把对称装回来之前先读 `ai-docs/20261123-mirror-data-needs.md`。开第二个实验室（贴图和画）之前先读 `ai-docs/20261123-texture-paint-data-needs.md`。谈硬表面归一、把硬表面接回来之前先读 `ai-docs/20261123-hard-surface-data-needs.md`。做导入导出之前先读 `ai-docs/20261123-import-export-data-needs.md`。V2.0 欠的账 = `ai-docs/20261123-v2-debt-ledger.md`。长计划单 = `ai-docs/20261123-situation-map-v6.svg`。修改器的思路 = `ai-docs/talks/20261123-modifier-two-layers.md`。
 >
-> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.569、2.574、第四节 98。**
+> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.570、2.574、第四节 98。**
 >
 > **四刀（第九到十二刀）11-23 05:58 做完，小弟停着。之后一刀一停：每刀的定义统筹写好先给 user 看，他说开才发。四刀的账 = 第四节 87（第九刀）、88（第十刀）、89（第十一刀）、91（第十二刀）；底层查出的毛病 = 第四节 90（没修，等 user 定并进第十三刀还是单独先修）。**
 >
@@ -4433,6 +4433,12 @@ property和attribute和asset就是json和densearray和blob
 - 原话（紧接着又发的一条）：「of改成asset，现在改文件格式还来得及」
 - **定了的（user）**：部件里那一格 `of`（这个部件用的是哪个 asset）改叫 `asset`。这是文件格式里的字。
 - 没明说的：`part.move` 拆成 `part.setOwner` 加 `part.reorder`（统筹定的默认，小弟在做）。
+
+### 1.569 user：setOwner 和 reorder 同意（11-24 上午）
+
+- 原话：「setOwner和reorder同意」
+- **定了的（user）**：`part.move` 拆成 `part.setOwner`（换主人，放到新主人的最后，新主人不许就是原来的）＋ `part.reorder`（同一个主人里换先后）。
+- 到这里十一条命令的名字全是 user 定过或者点过头的：`asset.remapUsers`（1.562）、`asset.shallowCopy`（1.561）、`part.setAsset`（1.563）、`part.setProperty` ＋ `part.revertProperty`（1.567）、`part.setOwner` ＋ `part.reorder`（1.569）；删掉 `asset.removeOrphans`（1.560）；部件的 `of` 改叫 `asset`（1.568）。`asset.remove`、`part.add`、`part.makeUnique`、`part.remove` 他看过没提。
 
 ## 二、统筹的回答和设计（提案；user 没点头的都算没定）
 
