@@ -1,9 +1,7 @@
 // lib/asset-workpiece/index.ts —— 三维的工件（大刀第四刀第 5 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；edited 同日（大刀第五刀第 2 节：表的说明、busy；
-//   大刀第七刀第 1 节：读写 JSON 的面换成 find + 放 / 插 / 删三种动作，setProperty / setIn 拿掉）。只 import lib/undo/index.ts。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1、2 段）：这一层只说数据的话——清单上交「数据的差」（有人叫才算；第十六刀拿掉了），
-//   和 JSON 里的意思有关的账、改指、通知这一层都不再有（搬去 lib/dependency）；保留的键对外叫 RESERVED_KEYS。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 4 段）：数据的差和「上一次发布到现在变了什么」那个口拿掉；清单只说写过哪里，算出来的表各开一本账（cursor()）。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；第五、七、八、九、十五、十六刀改过（edited 2026-11-23）；第十七刀加算出来的表的名单（derived）、load 记进账（edited 2026-11-24）。
+// 只 import lib/undo/index.ts 和 lib/derived/index.ts。这一层只说数据的话：清单只说写过哪里，算出来的表各开一本账（cursor()）；
+//   JSON 里的意思（哪里指着哪一样、改指）在 lib/dependency。保留的键对外叫 RESERVED_KEYS。
 // 一份工件里有很多样东西：一样 = GUID + 类型 + 一份 JSON，可以带几张表（按图元种类分），可以带一个 blob。
 // 存法（统筹定的）：四个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ tables（稠密数组，表名 <GUID>/<种类>）/
 //   blobs（GUID → 至多一个 blob）/ table-notes（JSON，内容：GUID → 「字符串 → 字符串」，表的说明，

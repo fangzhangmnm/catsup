@@ -1,5 +1,5 @@
 // lib/undo/json.ts —— JSON 组件：按名字一份 JSON 值，原地改（大刀第一刀第 3 节「JSON」；第六刀「放、插、删和带身份的地址」；大刀第七刀第 2 节「原地改」）。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）；第十六刀第 1 段：身份表常在、游标（edited 2026-11-23 by Claude Opus 5.5）；第六刀长出放 / 插 / 删、find、touched；第七刀改成原地改、当场的订阅（edited 2026-11-22 by Claude Opus 5.5）；第八刀第 5 节订阅的人抛了不往外抛、记在 fault 上、第 2 节写之前交核心这一条指令的地址（edited 2026-11-23 by Claude Opus 5.5）。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）；第六、七、八、十六刀长成现在这样（edited 2026-11-22／23）；第十七刀拿掉纯数值的记号、load 记进开着的账（edited 2026-11-24）。
 // 这个组件是一本大字典（名字 → 一份 JSON 值）。它不知道名字是什么、值里的字段是什么意思。
 //
 // 读的规矩：
@@ -371,7 +371,7 @@ function touchedBytes(ts: readonly JsonTouched[]): number {
 }
 
 
-/** 照几本账（照先后）摆出「账开头的时候」的样子来比：只看账，不动活的值。 */
+/** 照几本账（照先后）摆出「账开头的时候」的样子来比：只看账，不动活的值。只有一个问法（第十七刀削过）：这个名字前后一样不一样——落定时分真变了的和倒回去的、changes() 报真变了的，都只问这个。 */
 class OldView {
   private readonly big = new Map<string, Val>();
   /** 字典 → 这几本账里它的那几行（照先后）；moved = 里面有加或者删（键的先后可能变了，比的时候倒推）。 */
@@ -401,13 +401,13 @@ class OldView {
     return this._same(this.big.has(name) ? this.big.get(name) : cur, cur);
   }
   /** 字典账开头时的键（照先后）和值。 */
-  private _oldDict(d: MDict): { readonly keys: readonly string[]; has(k: string): boolean; get(k: string): Val } {
+  private _oldDict(d: MDict): { readonly keys: readonly string[]; get(k: string): Val } {
     const m = this.dicts.get(d);
-    if (!m) return { keys: Object.keys(d), has: (k) => hasOwn(d, k), get: (k) => d[k] };
+    if (!m) return { keys: Object.keys(d), get: (k) => d[k] };
     if (!m.moved) {
       const o = new Map<string, Val>();
       for (const e of m.es) if (!o.has(e.key)) o.set(e.key, e.old);
-      return { keys: Object.keys(d), has: (k) => hasOwn(d, k), get: (k) => (o.has(k) ? o.get(k) : d[k]) };
+      return { keys: Object.keys(d), get: (k) => (o.has(k) ? o.get(k) : d[k]) };
     }
     const keys = Object.keys(d), o = new Map<string, Val>();
     for (const k of keys) o.set(k, d[k]);
@@ -420,7 +420,7 @@ class OldView {
         o.delete(e.key);
       } else o.set(e.key, e.old);
     }
-    return { keys: engineOrder(keys), has: (k) => o.has(k), get: (k) => o.get(k) };
+    return { keys: engineOrder(keys), get: (k) => o.get(k) };
   }
   /** a 照账开头的样子读，b 照现在的样子读。 */
   private _same(a: Val, b: Val): boolean {
@@ -905,8 +905,8 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     }
   }
   /** 几本账里真变了的名字（排好）和没变的名字。 */
-  private _named(books: readonly Book[], view = new OldView(books)): { changed: string[]; same: string[] } {
-    const changed: string[] = [], same: string[] = [];
+  private _named(books: readonly Book[]): { changed: string[]; same: string[] } {
+    const view = new OldView(books), changed: string[] = [], same: string[] = [];
     for (const name of view.names) (view.same(name, this._cur.get(name)) ? same : changed).push(name);
     return { changed: changed.sort(), same };
   }

@@ -1,8 +1,8 @@
 // lib/dependency/refs.ts —— 什么是引用，只在这里说（大刀第十五刀第 2 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1 段）：从 lib/asset-workpiece/refs.ts 搬来（认、数、改指）。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 4 段）：引用的差拿掉——算出来的表各自记账、问到才把写过的那几样东西照现在的样子重数。
+// 第十六刀起没有「引用的差」：算出来的表各自记账、问到才把写过的那几样东西照现在的样子重数（edited 2026-11-23）。
 // 引用 = 恰好只有一个键 ref、值是字符串的字典（{ "ref": "<GUID>" }），任何深度；头三个保留的键（工件的 RESERVED_KEYS）不算。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 2 段）：「可能改了引用」的判断（mayChangeRefs）拿掉——账上有这样东西就重数那一行。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 2 段）：「可能改了引用」的判断拿掉——账上有这样东西就重数那一行。
 // 代价（指导意见）：eachRefIn 随那份 JSON；repoint 随 within 里每样东西最上面那一层。
 import { RESERVED_KEYS, type AssetDoc, type AssetWriter, type Guid } from "../asset-workpiece/index.ts";
 import type { Json, WritePass } from "../undo/index.ts";

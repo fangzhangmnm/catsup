@@ -4,7 +4,7 @@
 //   加删东西、拷、换引用、parts 以外的键和它里面、第十二刀记下的那个顺序（一步里新建或复制 → 改它里面的一处引用 → 删掉它）；
 //   命令 = 七条部件命令 + 三条引用的命令 + add / remove / setProp，手势里跑成几条命令之后再跑一条失败的。另有发一帧、落定、取消、do、撤销、重做、规矩拒。
 //   全程不调 rebuildRefs()。
-// 三个口：setup = 装好起头的东西之后（接比对的人、两张表）；settled = 每次可能发布过之后；midStep = 一步开着、刚做完一下之后（写、跑、预演、失败、被拒、发帧）。
+// 三个口：setup = 装好起头的东西之后（接两张图）；published = 每次可能发布过之后；midStep = 一步开着、刚做完一下之后（写、跑、预演、失败、被拒、发帧）。
 // 笨办法：把每样东西的 JSON 翻一遍，自己写，不从 lib 里拿。
 // 第 2 段加：接线（graphs / wired，照施工单「接线的先后」）、两张表四个读法对笨办法（compareDep / compareParts）、dumpTables、placeCounts。
 import { eq } from "./runner.mjs";
@@ -23,7 +23,7 @@ export const isObj = (v: unknown): v is { [k: string]: Json } => !!v && typeof v
 export const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const KEEP_OUT = new Set(["_type", "_etag", "_timestamp"]);
 
-// ---- 笨办法：引用（比对的人、依赖图用） ----
+// ---- 笨办法：引用（依赖图用） ----
 /** 一个值里的引用：恰好一个键 ref、值是字符串的对象，任何深度；depth 0 = 这个引用就是这个值本身。 */
 export function refsWithDirect(v: unknown, f: (g: Guid, direct: boolean) => void, depth = 0): void {
   if (v === null || typeof v !== "object") return;
@@ -32,7 +32,7 @@ export function refsWithDirect(v: unknown, f: (g: Guid, direct: boolean) => void
   if (ks.length === 1 && ks[0] === "ref" && typeof (v as Doc).ref === "string") { f((v as Doc).ref as Guid, depth === 0); return; }
   for (const k of ks) refsWithDirect((v as Doc)[k], f, depth + 1);
 }
-/** 一处引用写成一行字（比对的人交来的和笨办法数的都写成这样再比）。 */
+/** 一处引用写成一行字（图上读到的和笨办法数的都写成这样再比）。 */
 export const enc = (user: Guid, key: string, item: unknown, field: string | null, direct: boolean, target: Guid) =>
   [user, key, item === null ? "-" : `${typeof item}:${String(item)}`, field ?? "-", direct ? 1 : 0, target].join("|");
 /** 每一处引用（照 B：登记过的键成清单 = 数组、每项是字典、有 by 字段、值是字符串或有限的数，可以重）。排好序。 */
@@ -102,7 +102,7 @@ export interface WalkHooks {
   /** 装好起头的东西之后。 */
   setup(w: WalkCtx): void;
   /** 每次可能发布过之后。 */
-  settled(what: string): void;
+  published(what: string): void;
   /** 一步开着、刚做完一下之后。 */
   midStep?(what: string): void;
 }
@@ -251,16 +251,16 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
       if (refused && g.open && R0() < 0.5) { g.open.cancel(); count("拒后取消"); }
       if (g.open && (refused || act === "commit")) published = false;
     }
-    if (published) hooks.settled(`seed ${seed} step ${i} after ${act}`);
+    if (published) hooks.published(`seed ${seed} step ${i} after ${act}`);
     if (g.open && hooks.midStep) { hooks.midStep(`seed ${seed} step ${i} mid-step after ${act}`); count("一步开着时问过"); }
   }
   if (g.open) g.open.cancel();
-  hooks.settled(`seed ${seed} end`);
+  hooks.published(`seed ${seed} end`);
   eq(g.open, null, "走完没有开着的");
   return kinds;
 }
 
-// ---- 接线（第十三刀（改）第 4 节「接线的先后」）：比对的人 → 两张表 → 建工件（规矩可以用两张表）→ 接上 ----
+// ---- 接线（第十三刀（改）第 4 节「接线的先后」）：建工件（规矩拿一个交回两张图的函数）→ 装 → 两张图接上（建的时候从头数；第十七刀起装之前接也行） ----
 export interface Graphs { readonly dep: DependencyGraph; readonly parts: PartGraph }
 /** 先拿着、工件建好之后再接（第十四刀：两张图直接听工件，建的时候从头数）。没接之前读 dep / parts = 抛。 */
 export interface LateGraphs extends Graphs { attach(aw: AssetWorkpiece): void; rebuild(): void }

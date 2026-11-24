@@ -16,7 +16,7 @@ const P = (n: number): Guid => `00000000-0000-4000-9000-${n.toString(16).padStar
 type Doc = { [k: string]: Json };
 const item = (p: number, of: number, override?: Doc): Doc => ({ guid: P(p), of: { ref: gid(of) }, ...(override ? { override } : {}) });
 
-/** 一份装好规矩和部件命令的工件；部件图和规矩共用一张。装完 ready() = 比对的人接上。 */
+/** 一份装好规矩和部件命令的工件；部件图和规矩共用一张。装完 ready() = 两张图接上。 */
 function kit() {
   const gs = graphs();
   const k = fresh({ rules: partRules(() => gs.parts) });

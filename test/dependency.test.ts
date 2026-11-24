@@ -484,7 +484,7 @@ function walkSeeds(): void {
 
 describe("第十二刀测试第 2 条：随机走（第十刀的命令 + 这三条 + 撤销重做取消预演），每一下之后、手势开着的中间都对笨办法", () => {
   // 第十三刀（改）第 3 段：第十二刀记成待办的原样随机走（不重数引用关系表）改成这一条，要绿（施工单测试第 2 条）。
-  //   五个读法现在经比对的人和两张表，不经底层那份引用关系表；原来「每一下先 rebuildRefs()」那一条拿掉（它只是为了绕开底层的毛病）。
+  //   五个读法现在经两张图，不经底层那份引用关系表；原来「每一下先 rebuildRefs()」那一条拿掉（它只是为了绕开底层的毛病）。
   it("6 个种子各 250 步，不重数：五个读法、孤儿两条路一直一样，没有负数；每样都走到过", () => {
     walkSeeds();
   });
@@ -546,7 +546,7 @@ describe("第十二刀测试第 6 条 / 第十三刀（改）测试第 12 条：
     const fsList = depFiles();
     for (const x of ["index.ts", "graph.ts", "commands.ts"]) assert(fsList.includes(`${DEP}/${x}`), `${x} 在`);
     assert(!fsList.includes(`${DEP}/derived.ts`), "看护搬去 lib/derived 了（第十六刀）");
-    assert(!fsList.includes(`${DEP}/diff.ts`), "比对的人退役了（第十四刀）");
+    assert(!fsList.includes(`${DEP}/diff.ts`), "diff.ts 不在了（第十四刀退役）");
     for (const f of fsList) eq(J(depOutBad(f, fs.readFileSync(f, "utf8"))), "[]", f);
     const F = `${DEP}/index.ts`;
     eq(depOutBad(F, 'import { AssetWorkpiece } from "../asset-workpiece/index.ts";').length, 1, "对照：asset 那一层带值");

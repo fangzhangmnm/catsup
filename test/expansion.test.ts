@@ -303,11 +303,11 @@ describe("第十刀测试第 7 条：守卫——lib/expansion 往外只 import 
       for (const m of src.matchAll(/^\s*(import|export)\s+(type\s+)?[^;]*?from\s+"([^"]+)"/gm)) {
         const spec = m[3], typeOnly = !!m[2];
         if (spec.startsWith("./")) continue;
-        // 大刀第十三刀（改）：lib/expansion → lib/dependency 是线里对线里（部件图听比对的人、分摆和提到读依赖图），也只许 import type 它的出口
+        // 大刀第十三刀（改）：lib/expansion → lib/dependency 是线里对线里（分摆和提到读依赖图），也只许 import type 它的出口
         if ((spec === "../asset-workpiece/index.ts" || spec === "../undo/index.ts" || spec === "../dependency/index.ts") && typeOnly) continue;
         // 大刀第十六刀第 3 节：算出来的表的公共零件 lib/derived 的出口（第十四刀的 lib/dependency/derived.ts 搬到这里了）
         if (spec === "../derived/index.ts") continue;
-        // 大刀第十五刀第 2 节：引用的差、改指只在 lib/dependency/refs.ts（部件图从 refChanges 拿；复制一组用这里的 repoint）
+        // 大刀第十五刀第 2 节：什么算引用、改指只在 lib/dependency/refs.ts（复制一组用这里的 repoint）
         if (spec === "../dependency/refs.ts") continue;
         bad.push(`lib/expansion/${f}: ${m[0].trim()}`);
       }

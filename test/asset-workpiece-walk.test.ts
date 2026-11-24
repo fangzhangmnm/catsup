@@ -7,7 +7,7 @@
 //      blob 按对象身份；清单里的列和路不算），变了的、还在的 = 这一步铸的那一对，别的不动；撤销重做 = 回到那个位置记下的那一份。
 //   第八刀第 6 节第 12 条：门随机关上、打开（只在没有手势开着时；一步当中关门见 asset-unstamped 的定点和施工记录）；
 //      关着时样子（不算清单里的）不变、新出来的那条 note = false；
-//   大刀第十五刀：② 问一张接在 A 上的依赖图（lib/dependency）的 now()，rebuildRefs 退役。
+//   大刀第十五刀：② 问一张接在 A 上的依赖图（lib/dependency），rebuildRefs 退役。
 //      加东西一律用没用过的 GUID：同一步里删了又加回同一个 GUID 不在这里走（那时 JSON 的戳变成了 null，定点 2 单独钉）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";

@@ -50,8 +50,7 @@ function usedByKind(dep: DepReads, parts: PartReads, guid: Guid): readonly Use[]
   return Object.freeze(out);
 }
 
-/** 这一刻的分种类读法。dep、parts 是接在同一个工件上的两张图；每一问都现问两张图（各自先把账上的补进来）。
- *  大刀第十六刀第 4 节：依赖图只有这一刻了，when 拿掉。部件图第 3 段换过去之前问它的 now()（一步没开着时就是 settled）。 */
+/** 这一刻的分种类读法。dep、parts 是接在同一个工件上的两张图；每一问都现问两张图（各自先把账上的补进来）。 */
 export function usesAt(dep: DependencyGraph, parts: PartGraph): UseReads {
   if (!dep || typeof dep !== "object" || typeof dep.userCount !== "function" || typeof dep.rebuild !== "function" || dep instanceof PartGraph) throw new Error("usesAt: dep is the DependencyGraph");
   if (!(parts instanceof PartGraph)) throw new Error("usesAt: parts is the PartGraph");

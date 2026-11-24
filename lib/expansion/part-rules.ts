@@ -1,17 +1,13 @@
 // lib/expansion/part-rules.ts —— 部件的两条规矩（大刀第十刀第 3 节；大刀第十三刀（改）第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
-// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 3 段）。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：不再自己拼「现读 + 索引」，改问部件图：
-//   落定时问 parts.now()（这一刻：做完的叠上这一步的差，这一步碰过 parts 的东西的记号现查）；从头查 = PartGraph.scan(r)。
-// part-guid-unique：一张 parts 里部件的 guid 不重。落定时只查这一步 parts 被写过的东西；从头查 = 每样东西。
+// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 3 段）；第十三刀（改）、第十四刀、第十六刀改成问部件图、只查清单上交的主人（edited 2026-11-23）。
+// part-guid-unique：一张 parts 里部件的 guid 不重。落定时只查 partChanges(c).roster 里的主人（整张 parts 被写、整样东西被加或者整份换、某一项的 guid 被写；
+//   插、删、换一项容器当场就拒了重的）；从头查 = 每样东西。
 // no-place-loop：一样东西不许直接或者绕着圈摆自己。圈只看「摆」（部件的 of），不看别的引用；经过不在的东西的不算。
+//   落定时只查 placing 里的主人，直接问部件图（问到才补账；没有要查的主人就不问）；从头查 = PartGraph.scan(r)。
+// 部件图照建工件之后才有：partRules 收一个交回它的函数（规矩只在落定时叫，那时候已经建好）。
 // parts 认不出的东西：两条都不报（它没有孩子）。被拒之后这一步照旧开着；取消、接着改都不用管部件图（它只吃发布）。
 // 部件图重算也坏着：落定时问它会抛，这一步落不下去（看得见，不悄悄换成从头查）。
-// 代价（指导意见）：落定时随这一步的差和这一步碰过的东西，再随走圈走到的东西数；从头查随整份文件。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十四刀第 2.4 节）：规矩不再自己看位置——part-guid-unique 只查 partChanges(c).roster 里的主人；
-//   no-place-loop 只查 placing 里的主人（问 parts.now()；没有要查的主人就不问）。部件图照建工件之后才有：partRules 收一个交回它的函数
-//   （规矩只在落定时叫，那时候已经建好；先后见施工记录）。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 5.3 节）：no-place-loop 直接问部件图（它只有这一刻，问到才补账）；
-//   part-guid-unique 的 roster 收窄成「整张 parts 被写、整样东西被加或者整份换、某一项的 guid 被写」（插、删、换一项容器当场就拒了重的）。
+// 代价（指导意见）：落定时随这一步的清单和这一步碰过的东西，再随走圈走到的东西数；从头查随整份文件。
 import type { AssetReader, Guid, Rule, RuleProblem } from "../asset-workpiece/index.ts";
 import { partChanges, partsIn } from "./parts-read.ts";
 import { PartGraph, type PartReads } from "./part-graph.ts";

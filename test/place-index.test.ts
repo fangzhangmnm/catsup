@@ -1,9 +1,8 @@
 // test/place-index.test.ts —— 大刀第十刀测试第 4 条：谁摆着谁（PlaceIndex）只靠每次发布的清单补齐，和从头算的、和笨办法对。施工单 ai-docs/20261121-big-knife-workorder.md「第十刀」。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 2 段：前一半，直接写的手势；第 3 段：后一半，命令走的）。
 // 大刀第十一刀测试第 1 条（2026-11-23，Claude Opus 5.5，Catsup小弟）：apply 交回的变了的边——测试自己在每次发布前后各抄一份「谁摆着谁、几次」比出差，差里的每一对都在交回的那一份里。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：PlaceIndex 拿掉，照新的三样重排——补齐的那一份 = 部件图的 settled（听比对的人），
-//   从头算的 = PartGraph.scan，交回的边 = onSettled 的 edges（照 owner、of 排了再比：部件图可以多报，这里要正好）。原来的断言留着；
-//   「同一份清单补两次，第二次交回空的」那一条删了（部件图只听比对的人，没有自己喂第二次的口）。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：PlaceIndex 拿掉——补齐的那一份 = 部件图（问到才补账），
+//   从头算的 = PartGraph.scan，交回的边 = onSettled 的 edges（照 owner、of 排了再比：部件图可以多报，这里要正好）。原来的断言留着。
 // 只经 lib/expansion/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts（夹具 asset-workpiece-kit.ts）。样本全是这里手写 / 随机造的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
@@ -245,7 +244,7 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
       const refused = e instanceof Error && e.name === "RuleRefusedError";
       if (refused) { count("规矩拒了"); for (const p of (e as unknown as { problems: { rule: string }[] }).problems) count(`拒:${p.rule}`); }
       else { count("抛了"); if (act === "commit") published = false; }
-      // 被拒：一半的时候取消，一半的时候开着接着走（开着 = 没发布，部件图的 settled 还是发布出去的样子，这时不对）
+      // 被拒：一半的时候取消，一半的时候开着接着走（开着 = 没发布，部件图交出去的边还没交，这时不比）
       if (refused && g.open && R0() < 0.5) { g.open.cancel(); count("拒后取消"); }
       if (refused && g.open) published = false;
     }

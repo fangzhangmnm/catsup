@@ -1,14 +1,8 @@
 // test/dep-part-graph.test.ts —— 大刀第十三刀（改）：依赖图、部件图、分摆和提到（测试第 2、3、4、5、7、8、9 条，第 10 条里两张表那一半）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 2 段；手写的几组从第 1 段的 test/dependency-graph.test.ts 搬来，改成新的接法）。
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第十三刀（改）」。只经 lib/dependency/index.ts、lib/expansion/index.ts、lib/asset-workpiece/index.ts 的公开面。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）4½）：分摆和提到只经 usesAt(dep, parts, 时刻)；第 8 条「混着时刻 = 抛」
-//   改成「两个时刻各自对、交不进读法」，减出负数用假的比对的人造（两张图有一张错了）；加两张图自己坏了（broken）两条。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十四刀第 2 段）：比对的人退役，两张图直接听工件。「没登记清单的比对的人」那几条拿掉（没有这个东西了）；
-//   4½ 的 broken 三条改成 fault 的说法（记第一个、从头重算、订阅的口里不往外抛、重算也坏 = 读就抛）；假的比对的人换成假的源（GraphSource）。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 2 段）：依赖图只有这一刻（问到才把账上的补进来），dep.settled / dep.now() / usesAt 的时刻拿掉；
-//   「两个时刻各自对」「交依赖图的读法」「时刻写错」拿掉（没有这些东西了）；依赖图坏了改成假的源让 doc() 抛（一次 = 记 fault 重算成；一直 = 读就抛）。
-//   部件图那一半（第 3 段）：部件图也只有这一刻（settled、now() 拿掉）；假的源换成一本假的账（docs + touch + publish）；「多减」造不出来了，
-//   部件图坏了改成源的 doc() 抛（一次 = 记 fault、重算成、下一次发布叫两个 null；一直 = 读就抛、发布不往外抛）。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，第十三刀（改）4½、第十四刀、第十六刀）：两张图直接听工件、只有这一刻、问到才补账；坏了 = 源的 doc() 抛
+//   （一次 = 记 fault、重算成、部件图下一次发布叫两个 null；一直 = 读就抛、发布不往外抛）。第十七刀两个假源并成一个（edited 2026-11-24）。
 // 笨办法在 ref-walk-kit.ts：依赖图 = 每样东西的 JSON 里数引用；部件图 = 照走法的认法数认得出的 parts 里的 of。全程不调 rebuildRefs()。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetReader, Guid, Rule } from "../lib/asset-workpiece/index.ts";
@@ -56,12 +50,12 @@ function compareKinds(gs: Pick<LateGraphs, "dep" | "parts">, r: AssetReader, wha
     eq(J(u.usedBy(g)), b.usedBy(g), `${what}: usesAt.usedBy(${g})`);
   }
 }
-/** 假的部件图的源（第十六刀）：docs = 读到的样子（可以抛）；touch(g) = 在账上记一笔 g 整份写过；publish() = 叫听发布的人，交回第一个抛的。 */
-function fakePartSource(docs: () => Record<Guid, unknown> = () => ({})) {
+/** 假的源（两张图共用一个，第十七刀并成一个）：docs = 读到的样子（可以抛）；touch(g) = 在账上记一笔 g 整份写过；publish() = 叫听发布的人，交回第一个抛的。 */
+function fakeSource(docs: () => Record<Guid, unknown> = () => ({})) {
   const fns: ((c: AssetChanges) => void)[] = [];
   let pending: Map<Guid, readonly unknown[]> | null = null;
   const reader = { guids: () => Object.keys(docs()), doc: (g: Guid) => docs()[g], has: (g: Guid) => g in docs(), find: () => undefined } as unknown as AssetReader;
-  const src: PartSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }), onChanges: (fn) => { fns.push(fn); return () => {}; } };
+  const src: PartSource & DepSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }), onChanges: (fn) => { fns.push(fn); return () => {}; } };
   const touch = (g: Guid) => { (pending ??= new Map()).set(g, [Object.freeze({ at: [], children: null })]); };
   const publish = (): unknown => {
     const c = Object.freeze({ why: "commit", assets: new Map() }) as unknown as AssetChanges;
@@ -71,16 +65,8 @@ function fakePartSource(docs: () => Record<Guid, unknown> = () => ({})) {
   };
   return { src, touch, publish };
 }
-/** 什么都不指着的依赖图读法（只看部件图 settled 的那几处用）。 */
+/** 什么都不指着的依赖图读法（只把部件图的表倒出来时用）。 */
 const NO_DEP: DepReads = Object.freeze({ uses: () => [], usedBy: () => [], closure: () => [], userCount: () => 0 });
-/** 假的依赖图的源（第十六刀）：docs = 读到的样子（可以抛）；touch(g) = 在账上记一笔 g 写过（不是数值的写）。 */
-function fakeDepSource(docs: () => Record<Guid, unknown>) {
-  let pending: Map<Guid, readonly unknown[]> | null = null;
-  const reader = { guids: () => Object.keys(docs()), doc: (g: Guid) => docs()[g], has: (g: Guid) => g in docs() } as unknown as AssetReader;
-  const src: DepSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }) };
-  const touch = (g: Guid) => { (pending ??= new Map()).set(g, [Object.freeze({ at: [], children: null })]); };
-  return { src, touch };
-}
 const OF = (item: Guid): readonly unknown[] => Object.freeze(["parts", Object.freeze({ by: "guid", is: item }), "of"]);
 const throwsRe = (f: () => unknown, re: RegExp, what: string) => { let m = ""; try { f(); } catch (e) { m = String((e as Error).message); } assert(re.test(m), `${what}：该抛 ${re}，实得 ${J(m)}`); };
 /** 部件图交来的边盖住了发布前后「谁摆着谁、几次」的差。 */
@@ -91,7 +77,7 @@ function edgesCover(before: Map<string, number>, after: Map<string, number>, edg
 }
 const unreadableSet = (r: AssetReader) => J([...r.guids()].filter((g) => !readableParts((r.doc(g) ?? {}) as Doc)).sort());
 
-describe("第十三刀（改）测试第 2、5、7、8 条：每次发布之后两张表做完的对笨办法；变了的边一条不漏；没登记清单的比对的人；分摆和提到（随机走，全程不调 rebuildRefs）", () => {
+describe("第十三刀（改）测试第 2、5、7、8 条：每次发布之后两张表做完的对笨办法；变了的边一条不漏；分摆和提到（随机走，全程不调 rebuildRefs）", () => {
   it("8 个种子 × 250 步：dep（这一刻）、parts 四个读法逐样对笨办法；usesByKind / usedByKind 对笨办法；onSettled 交来的边盖住「谁摆着谁」的差（含认得出 / 认不出来回变）；没一步开着时 parts 就是 settled", () => {
     const sum: Record<string, number> = {};
     for (let seed = 1; seed <= 8; seed++) {
@@ -114,7 +100,7 @@ describe("第十三刀（改）测试第 2、5、7、8 条：每次发布之后�
             } catch (x) { failure = x; }
           });
         },
-        settled(what) {
+        published(what) {
           if (failure) throw failure;
           compareDep(gs.dep, r, EXTRA, `${what} (dep)`);
           compareParts(gs.parts, r, EXTRA, `${what} (parts)`);
@@ -158,7 +144,7 @@ describe("第十三刀（改）测试第 3 条：一步开着时问这一刻（n
             } catch (x) { gate = x; }
           });
         },
-        settled(what) { if (gate) throw gate; void what; },
+        published(what) { if (gate) throw gate; void what; },
         midStep(what) { ask(what); },
       });
       for (const [n, c] of Object.entries(kinds)) sum[n] = (sum[n] ?? 0) + c;
@@ -221,7 +207,7 @@ describe("第十三刀（改）测试第 3 条：一步开着时问这一刻（n
 });
 
 describe("第十三刀（改）测试第 4 条：取消", () => {
-  it("没发过帧就取消 = settled 和开始前一模一样；发过帧再取消 = 对笨办法、也回到开始前", () => {
+  it("没发过帧就取消 = 两张图和开始前一模一样；发过帧再取消 = 对笨办法、也回到开始前", () => {
     const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) } }] }); L(A, 2, { m: { ref: gid(1) } }); L(A, 3, {}); } });
     const A = gs.k.aw, r = A.reader, g = A.gestures, W = A.writer;
     let calls = 0; const whys: string[] = [];
@@ -366,7 +352,7 @@ describe("第十三刀（改）4½ / 第十四刀第 2.5 节：两张图有一�
     const A = gid(0xa1), B = gid(0xb1);
     const docs: Record<Guid, unknown> = { [A]: { _type: "plain", parts: [{ guid: P(1), of: { ref: B } }] }, [B]: { _type: "plain" } };
     const pdocs: Record<Guid, unknown> = { ...docs };
-    const d = fakeDepSource(() => docs), dep = new DependencyGraph(d.src), f = fakePartSource(() => pdocs), parts = new PartGraph(f.src);
+    const d = fakeSource(() => docs), dep = new DependencyGraph(d.src), f = fakeSource(() => pdocs), parts = new PartGraph(f.src);
     eq(J(usesAt(dep, parts).uses(A)), J([{ guid: B, kind: "place", count: 1 }]), "先对");
     docs[A] = { _type: "plain", parts: [] }; d.touch(A);
     throwsRe(() => usesAt(dep, parts).uses(A), /one of the two graphs is wrong/, "uses");
@@ -376,7 +362,7 @@ describe("第十三刀（改）4½ / 第十四刀第 2.5 节：两张图有一�
     const A = gid(0xa1), B = gid(0xb1), C = gid(0xc1);
     let throwNext = 0, flaky = false;
     const docs: Record<Guid, unknown> = { [A]: { _type: "plain", m: { ref: B } }, [B]: { _type: "plain" } };
-    const d = fakeDepSource(() => { if (flaky) throw new Error("flaky"); if (throwNext > 0) { throwNext--; throw new Error("once"); } return docs; }), dep = new DependencyGraph(d.src);
+    const d = fakeSource(() => { if (flaky) throw new Error("flaky"); if (throwNext > 0) { throwNext--; throw new Error("once"); } return docs; }), dep = new DependencyGraph(d.src);
     eq(dep.fault, null, "开头好的");
     docs[A] = { _type: "plain", m: { ref: C } }; d.touch(A); throwNext = 1;
     eq(J(dep.uses(A)), J([{ guid: C, count: 1 }]), "补账抛了：从真相重算，读照常");
@@ -398,7 +384,7 @@ describe("第十三刀（改）4½ / 第十四刀第 2.5 节：两张图有一�
     const A = gid(0xa1), B = gid(0xb1), C = gid(0xc1);
     let throwNext = 0, flaky = false;
     const docs: Record<Guid, unknown> = { [A]: { _type: "plain", parts: [{ guid: P(1), of: { ref: B } }] }, [B]: { _type: "plain" } };
-    const f = fakePartSource(() => { if (flaky) throw new Error("flaky"); if (throwNext > 0) { throwNext--; throw new Error("once"); } return docs; }), parts = new PartGraph(f.src);
+    const f = fakeSource(() => { if (flaky) throw new Error("flaky"); if (throwNext > 0) { throwNext--; throw new Error("once"); } return docs; }), parts = new PartGraph(f.src);
     const heard: string[] = [];
     parts.onSettled((c, es) => { heard.push(c === null ? "null" : J(es)); });
     docs[A] = { _type: "plain", parts: [{ guid: P(1), of: { ref: C } }] }; f.touch(A); throwNext = 1;

@@ -136,7 +136,7 @@ export function recount(r: AssetReader): { from: string; to: string } {
   const show = (m: Map<string, Map<string, number>>) => JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => [k, [...v].sort((a, b) => (a[0] < b[0] ? -1 : 1))]));
   return { from: show(from), to: show(to) };
 }
-/** 一张依赖图读法的样子，和 recount 同一个形状（问所有东西的 GUID 和 extra）。v = dep.now() 或者 dep.settled。 */
+/** 一张依赖图读法的样子，和 recount 同一个形状（问所有东西的 GUID 和 extra）。v = 依赖图。 */
 export interface DepView { uses(g: string): readonly { guid: string; count: number }[]; usedBy(g: string): readonly { guid: string; count: number }[] }
 export function refsLook(r: AssetReader, v: DepView, extra: Iterable<string> = []): { from: string; to: string } {
   const keys = new Set<string>([...r.guids(), ...extra]);

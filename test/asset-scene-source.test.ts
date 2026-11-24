@@ -1,7 +1,7 @@
 // test/asset-scene-source.test.ts —— 大刀第十一刀：显示接到新的线上（施工单 ai-docs/20261121-big-knife-workorder.md「第十一刀」）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 2 段）：测试第 2、3、5、6、7、8 条；第 4 条（随机走三个假引擎）第 3 段加在后面。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：显示改成收部件图、听 onSettled；接线照 ref-walk-kit.ts 的先后
-//   （两张表 → 工件〔规矩拿部件图〕→ 装 → attach → 显示）。「reset 之前的号」那一条改成「比对的人 rebuild() 之前的号」，断言没改。
+//   （工件〔规矩拿部件图〕→ 装 → attach 两张图 → 显示）。第十七刀只改标题和注释（edited 2026-11-24）。
 // 只经公开面：asset 那一层的出口、走法的出口、显示文件夹的两个文件（上游那一头、显示几何）、对账用的假引擎、引擎的接口。样本全是这里手写的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
@@ -71,7 +71,7 @@ function table(): U.CommandTable<AssetWriter> {
 }
 
 /** 一份空的：三种类型（definitions、layers、materials）；rules = 装上部件的两条规矩（规矩和显示问同一张部件图）。
- *  装完 ready() = 比对的人接上；显示在 ready() 之后建。 */
+ *  装完 ready() = 两张图接上；显示在 ready() 之后建。 */
 function world(opts: { rules?: boolean; devChecks?: boolean } = {}) {
   let n = 0;
   const gs = graphs();
@@ -246,7 +246,7 @@ describe("第十一刀测试第 5 条：号", () => {
     w.run("nudge", { guid: gid(3), kind: "point", column: "position", rows: [0], add: 1 });
     eq(src.revision, r0 + 5, "退订之后不再听");
   });
-  it("比对的人 rebuild() 之前的号 = 说不清；之后的照常", () => {
+  it("两张图 rebuild() 之前的号 = 说不清；之后的照常", () => {
     const s = scene(), r0 = s.src.revision;
     s.run("nudge", { guid: gid(3), kind: "point", column: "position", rows: [0], add: 1 });
     const r1 = s.src.revision;

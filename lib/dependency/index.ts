@@ -1,8 +1,6 @@
-// lib/dependency/index.ts —— 谁指着谁：比对的人、依赖图、家当、孤儿（大刀第十二刀第 1 节；大刀第十三刀（改）第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
-// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段）。edited 2026-11-23 by Claude Opus 5.5（第十二刀第 3 段：减出负数时分两种说）。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：Dependencies 那个类拿掉；分种类的问法搬去 lib/expansion/uses.ts（两张表相减）；
-//   这个库和走法不再有任何往来。留下 inventory（问依赖图）、orphans（从头数，谁也不问）；出口加上比对的人和依赖图。
-// edited 2026-11-23 by Claude Opus 5.5（4½ 第 1 条）：inventory 收依赖图本身——reader 读到的永远是这一刻，图那一边不让调的人交错时刻（第十六刀起图只有这一刻）。
+// lib/dependency/index.ts —— 谁指着谁：依赖图、家当、孤儿，什么算引用（大刀第十二刀第 1 节；大刀第十三刀（改）第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
+// created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段）；第十三刀（改）起和走法不再往来，第十五刀起什么算引用只在 ./refs.ts 说（edited 2026-11-23）。
+// inventory 收依赖图本身（图只有这一刻，问到才补账）；orphans 从头数，谁也不问。
 // 它认识：一样东西（GUID）、指着、次数、根。它不认识这份 JSON 里任何一个键是什么意思。
 // orphans 从头数：不问任何表，把走到的每样东西的 JSON 现翻一遍（./refs.ts 的 eachRefIn；大刀第十五刀第 1 节起什么算引用只在那里说）。
 // 代价（指导意见）：inventory 随东西的个数；orphans 随整份文件。这两句给面板问，不放进每帧的路上。

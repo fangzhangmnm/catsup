@@ -3,18 +3,15 @@
 // 场景：根是一个定义，parts 里 N 个部件，轮流摆着 K 种形状（每种 = 一个方块网格体：四张表 + 单位那一条说明）。
 // 每帧 = 一条 part.setOverride（第十刀的公开命令）改部件的 transform、gestures.do 落定发布、假引擎（SourceMirror）sync。
 //   甲：N = 5000，K = 10，每帧挪全部 N 个。  乙：N = 100000，K = 10，每帧只挪一个（轮着挪）。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 3 段）：照新的接法（比对的人 → 依赖图、部件图 → 规矩、显示），
-//   发布之后那一下拆成比对的人 / 依赖图 / 部件图 / 显示四段（施工单第十三刀（改）第 6 节）；末尾量乙那个场景建好之后比对的人那份旧记录多大。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，第十三刀（改）、第十四刀、第十六刀）：照新的接法拆段；第十七刀拿掉第十四刀起恒为 0 的那一栏 ④（edited 2026-11-24）。
 // 每帧分几段（都是墙上时间，performance.now）：
-//   ① 写和发布 = gestures.do 的整段，减掉发布之后那一下（④–⑦）；规矩落定时问部件图（问到才补账，第十六刀）算在这里；
-//   ④ 比对的人 = 工件发布那一下到比对的人开始告诉听的人（比出「引用变了什么」）；
-//   ⑤ 依赖图、⑥ 部件图 = 各自听那一下补表（部件图不含它叫 onSettled 的听的人）；
+//   ① 写和发布 = gestures.do 的整段，减掉发布之后那一下（⑤–⑦）；规矩落定时问部件图（问到才补账）算在这里；
+//   ⑤ 依赖图、⑥ 部件图 = 各自听发布那一下（依赖图只记账；部件图补账、交边，不含它叫 onSettled 的听的人）；
 //   ② 显示算「哪几份要重拿」= 显示听 onSettled 那一下（按交来的边答两组 + 记一号）+ 假引擎 sync 里调的那一次 changedSince；
 //   ③ 假引擎拉 = sync 的整段，减掉里面那一次 changedSince（= pools / placements / geometry 拉过去）。
-//   拆法：在比对的人、部件图上按先后插几个只记时间的听的人（工件、比对的人、部件图都照登记的先后叫听的人）。
+//   拆法：在工件、部件图上按先后插几个只记时间的听的人（都照登记的先后叫听的人）。
 // 规矩装着（partRules，问接线的那一张部件图）；开发检查关着（出货的样子）。前 WARM 帧热身不算。
-// 旧记录量法：node --expose-gc 跑才量。乙那个场景建好、什么都没接时 gc 两次记 heapUsed，接上比对的人再 gc 两次记一次，
-//   差 = 比对的人那份旧记录（连它的索引）；再依次建依赖图、部件图各记一次差。没有 --expose-gc 就跳过并说一声。
+// 内存量法：node --expose-gc 跑才量。乙那个场景建好、什么都没接时 gc 两次记 heapUsed，再依次建依赖图、部件图各记一次差。没有 --expose-gc 就跳过并说一声。
 // 用法：node [--expose-gc] scripts/scene-drag-measure.mts [甲的帧数=60] [乙的帧数=60]；RULES=0 = 不装规矩（看①里规矩占多少）
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
@@ -45,7 +42,7 @@ function cube(um: number): [string, number, U.ColumnInit[]][] {
   ];
 }
 
-interface Frame { write: number; differ: number; dep: number; parts: number; display: number; pull: number }
+interface Frame { write: number; dep: number; parts: number; display: number; pull: number }
 const now = () => performance.now();
 /** 乙那个场景的东西（不接线）：部件图在这之前建好交给规矩。 */
 function build(n: number, parts?: () => PartGraph) {
@@ -66,11 +63,10 @@ function build(n: number, parts?: () => PartGraph) {
 }
 function scene(n: number) {
   // 接线的先后（第十四刀）：建工件（规矩拿交回部件图的函数）→ 装 → 两张表直接听工件 → 显示；中间按先后插只记时间的听的人。
-  // ② 这一栏第十四刀起没有了（比对的人退役）：T.b 记在工件发布那一下，② = 0；③ = 依赖图照 refs 加减。
-  const T = { a: 0, b: 0, b2: 0, c: 0, d: 0, f: 0 };
+  const T = { a: 0, b2: 0, c: 0, d: 0, f: 0 };
   let pg!: PartGraph;
   const aw = build(n, () => pg);
-  aw.onChanges(() => { T.a = now(); T.b = T.a; });       // 工件发布（登记在两张表前面）
+  aw.onChanges(() => { T.a = now(); });                  // 工件发布（登记在两张表前面）
   new DependencyGraph(aw);
   aw.onChanges(() => { T.b2 = now(); });                 // 依赖图补完
   pg = new PartGraph(aw);
@@ -89,27 +85,27 @@ function scene(n: number) {
   const t0 = now(); mirror.sync(face); const first = now() - t0;
 
   const frame = (call: U.Call): Frame & { got: { geometry: number; placements: number } } => {
-    since = 0; T.a = T.b = T.b2 = T.c = T.d = T.f = NaN;
+    since = 0; T.a = T.b2 = T.c = T.d = T.f = NaN;
     let t = now(); aw.gestures.do(call); const doMs = now() - t;
-    if (Number.isNaN(T.a)) T.a = T.b = T.b2 = T.c = T.d = T.f = 0;   // 这一下没改出东西（甲第 0 帧写的就是原值）= 没发布
-    else if (!(T.a <= T.b && T.b <= T.b2 && T.b2 <= T.c && T.c <= T.d && T.d <= T.f)) throw new Error(`timing marks out of order: ${JSON.stringify(T)}`);
+    if (Number.isNaN(T.a)) T.a = T.b2 = T.c = T.d = T.f = 0;   // 这一下没改出东西（甲第 0 帧写的就是原值）= 没发布
+    else if (!(T.a <= T.b2 && T.b2 <= T.c && T.c <= T.d && T.d <= T.f)) throw new Error(`timing marks out of order: ${JSON.stringify(T)}`);
     t = now(); const got = mirror.sync(face); const syncMs = now() - t;
-    return { write: doMs - (T.f - T.a), differ: T.b - T.a, dep: T.b2 - T.b, parts: T.c - T.b2, display: T.d - T.c + since, pull: syncMs - since, got: { geometry: got.geometry.length, placements: got.placements.length } };
+    return { write: doMs - (T.f - T.a), dep: T.b2 - T.a, parts: T.c - T.b2, display: T.d - T.c + since, pull: syncMs - since, got: { geometry: got.geometry.length, placements: got.placements.length } };
   };
   // 第十四刀第 4 段：真的预演 = 一个手势开着，每帧 preview 一条命令 + flush 发一帧（规矩不查：规矩只在落定前查），最后 commit 一次（规矩在这里查）。
   const pframe = (o: ReturnType<typeof aw.gestures.begin>, call: U.Call): Frame => {
-    since = 0; T.a = T.b = T.b2 = T.c = T.d = T.f = NaN;
+    since = 0; T.a = T.b2 = T.c = T.d = T.f = NaN;
     let t = now(); o.preview(call); o.flush(); const doMs = now() - t;
-    if (Number.isNaN(T.a)) T.a = T.b = T.b2 = T.c = T.d = T.f = 0;
+    if (Number.isNaN(T.a)) T.a = T.b2 = T.c = T.d = T.f = 0;
     t = now(); mirror.sync(face); const syncMs = now() - t;
-    return { write: doMs - (T.f - T.a), differ: T.b - T.a, dep: T.b2 - T.b, parts: T.c - T.b2, display: T.d - T.c + since, pull: syncMs - since };
+    return { write: doMs - (T.f - T.a), dep: T.b2 - T.a, parts: T.c - T.b2, display: T.d - T.c + since, pull: syncMs - since };
   };
   const pcommit = (o: ReturnType<typeof aw.gestures.begin>): Frame => {
-    since = 0; T.a = T.b = T.b2 = T.c = T.d = T.f = NaN;
+    since = 0; T.a = T.b2 = T.c = T.d = T.f = NaN;
     let t = now(); o.commit(); const doMs = now() - t;
-    if (Number.isNaN(T.a)) T.a = T.b = T.b2 = T.c = T.d = T.f = 0;
+    if (Number.isNaN(T.a)) T.a = T.b2 = T.c = T.d = T.f = 0;
     t = now(); mirror.sync(face); const syncMs = now() - t;
-    return { write: doMs - (T.f - T.a), differ: T.b - T.a, dep: T.b2 - T.b, parts: T.c - T.b2, display: T.d - T.c + since, pull: syncMs - since };
+    return { write: doMs - (T.f - T.a), dep: T.b2 - T.a, parts: T.c - T.b2, display: T.d - T.c + since, pull: syncMs - since };
   };
   return { frame, pframe, pcommit, first, mirror, aw };
 }
@@ -118,12 +114,12 @@ function stats(xs: number[]) { const s = [...xs].sort((a, b) => a - b); return {
 const fmt = (x: number) => x.toFixed(2);
 function report(name: string, fs: Frame[], first: number, got: string) {
   console.log(`${name}（第一次整份拉 ${fmt(first)} ms；每帧引擎拿到 ${got}）`);
-  const NAME = { write: "① 写和发布", differ: "④ 比对的人", dep: "⑤ 依赖图", parts: "⑥ 部件图", display: "② 显示算要重拿哪几份", pull: "③ 假引擎拉" } as const;
-  for (const k of ["write", "differ", "dep", "parts", "display", "pull"] as const) {
+  const NAME = { write: "① 写和发布", dep: "⑤ 依赖图", parts: "⑥ 部件图", display: "② 显示算要重拿哪几份", pull: "③ 假引擎拉" } as const;
+  for (const k of ["write", "dep", "parts", "display", "pull"] as const) {
     const s = stats(fs.map((f) => f[k]));
     console.log(`  ${NAME[k]}：平均 ${fmt(s.mean)} / 中位 ${fmt(s.median)} / 最慢 ${fmt(s.max)} ms`);
   }
-  const tot = stats(fs.map((f) => f.write + f.differ + f.dep + f.parts + f.display + f.pull));
+  const tot = stats(fs.map((f) => f.write + f.dep + f.parts + f.display + f.pull));
   console.log(`  一帧合计：平均 ${fmt(tot.mean)} / 中位 ${fmt(tot.median)} / 最慢 ${fmt(tot.max)} ms`);
 }
 
@@ -173,17 +169,17 @@ console.log(`node ${process.version}；形状 ${K} 种；甲 ${FRAMES_A} 帧、�
   report(`乙（真的预演）最后 commit 一次`, [s.pcommit(o)], s.first, "—");
 }
 {
-  // 旧记录多大：乙那个场景（十万个部件）建好，量比对的人接上之后多占的堆；再量两张表各多占的。
+  // 内存：乙那个场景（十万个部件）建好，量两张表各多占的堆。
   const gc = (globalThis as { gc?: () => void }).gc;
-  if (!gc) console.log("旧记录：没用 node --expose-gc 跑，跳过");
+  if (!gc) console.log("内存：没用 node --expose-gc 跑，跳过");
   else {
     const heap = () => { gc(); gc(); return process.memoryUsage().heapUsed; };
     const N = 100000, aw = build(N);
-    const h0 = heap(), h1 = h0; const dep = new DependencyGraph(aw);
+    const h1 = heap(); const dep = new DependencyGraph(aw);
     const h2 = heap(); const pg = new PartGraph(aw);
     const h3 = heap();
     const mb = (x: number) => `${(x / 1048576).toFixed(1)} MB（${Math.round(x / N)} 字节 / 部件）`;
-    console.log(`旧记录（乙 ${N} 个部件，heapUsed 差，gc 两次后量）：比对的人 ${mb(h1 - h0)}（第十四刀起没有了）；依赖图 ${mb(h2 - h1)}；部件图 ${mb(h3 - h2)}`);
+    console.log(`内存（乙 ${N} 个部件，heapUsed 差，gc 两次后量）：依赖图 ${mb(h2 - h1)}；部件图 ${mb(h3 - h2)}`);
     void dep; void pg; void aw;
   }
 }
