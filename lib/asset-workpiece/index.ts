@@ -40,7 +40,8 @@ export interface Sources { mintEtag(): string; now(): string }
 const STORES = Object.freeze({ assets: "assets", tables: "tables", blobs: "blobs", tableNotes: "table-notes" } as const);
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const isGuid = (g: unknown): g is Guid => typeof g === "string" && GUID_RE.test(g);
+/** 什么算 GUID 的样子（小写 8-4-4-4-12）：新的线里只有这一处（大刀第十八刀第 1 节；登记册、文件库都用它）。 */
+export const isGuid = (g: unknown): g is Guid => typeof g === "string" && GUID_RE.test(g);
 const isKind = (k: unknown): k is string => typeof k === "string" && k.length > 0 && !k.includes("/");
 function needGuid(g: unknown, what: string): asserts g is Guid { if (!isGuid(g)) throw new Error(`${what}: ${JSON.stringify(g)} is not a lowercase 8-4-4-4-12 GUID`); }
 function needKind(k: unknown, what: string): asserts k is string { if (!isKind(k)) throw new Error(`${what}: kind ${JSON.stringify(k)} is not a non-empty string without "/"`); }

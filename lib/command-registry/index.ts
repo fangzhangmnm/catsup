@@ -1,0 +1,168 @@
+// lib/command-registry/index.ts —— 命令的登记（大刀第十八刀第 1 节；施工单 ai-docs/20261121-big-knife-workorder.md「第十八刀」）。
+// created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只 import lib/undo/index.ts（值：CommandTable）和工件的 isGuid。
+// 一条命令登记四样：名字（「组.动作」）、一句英文说明、参数的样子（数据）、照参数写的程序。查参数的样子只在这里：
+//   参数不是字典、多出来的键、少了必有的键、样子不对 = 抛「<名字>: …」，什么都没写；查过了才叫各家的 run。样子之外的检查归各家的 run。
+// 它认识的词只有：名字、组、说明、参数的样子。
+import { CommandTable, type Json, type WritePass } from "../undo/index.ts";
+import { isGuid } from "../asset-workpiece/index.ts";
+
+/** 参数的样子：数据，能列出来给人和脚本看。九种（统筹 11-24：第九种 record 是定义漏写、后补的）。 */
+export type Shape =
+  | { readonly kind: "guid" }                                                                  // 小写 8-4-4-4-12
+  | { readonly kind: "string" }                                                                // 非空的字符串
+  | { readonly kind: "number" } | { readonly kind: "boolean" }
+  | { readonly kind: "json" }                                                                  // 任何 JSON
+  | { readonly kind: "list"; readonly of: Shape; readonly unique?: true }                      // 非空的清单；unique = 里面不许重
+  | { readonly kind: "map"; readonly keys: "guid" | "string"; readonly of: Shape; readonly allowEmpty?: true }   // 字典（默认非空）
+  | { readonly kind: "tuple"; readonly of: readonly Shape[] }                                  // 定长
+  | { readonly kind: "record"; readonly fields: { readonly [key: string]: Param } };           // 固定键的字典：多出来的、少了必有的 = 不对
+export interface Param { readonly shape: Shape; readonly optional?: true; readonly doc?: string }
+export type Args = { readonly [key: string]: Json };
+export interface CommandSpec<W> {
+  /** "<组>.<动作>"：正好两段，字母开头。 */
+  readonly name: string;
+  /** 一句说明，英文，给开发的人和脚本看（界面上的叫法以后归 i18n，照名字查，不在这里）。 */
+  readonly doc: string;
+  readonly params: { readonly [key: string]: Param };
+  run(w: W, pass: WritePass, args: Args): unknown;
+}
+export interface CommandInfo { readonly name: string; readonly group: string; readonly doc: string; readonly params: { readonly [key: string]: Param } }
+
+const NAME_RE = /^[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/;
+const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+const isDict = (v: unknown): v is { [k: string]: unknown } => v !== null && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+const isDictJson = (v: unknown): v is { readonly [k: string]: Json } => v !== null && typeof v === "object" && !Array.isArray(v);
+const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** 照着交来的样子抄一份冻住的（只收认识的键；写错 = 抛，at 说是哪一处）。 */
+function shapeOf(s: unknown, at: string): Shape {
+  if (!isDict(s)) throw new Error(`${at}: a shape is { kind, … }`);
+  const only = (...ks: string[]) => { for (const k of Object.keys(s)) if (k !== "kind" && !ks.includes(k)) throw new Error(`${at}: ${String(s.kind)} has no ${JSON.stringify(k)}`); };
+  switch (s.kind) {
+    case "guid": case "string": case "number": case "boolean": case "json": only(); return Object.freeze({ kind: s.kind });
+    case "list": {
+      only("of", "unique");
+      if (has(s, "unique") && s.unique !== true) throw new Error(`${at}: list.unique is true or left out`);
+      const of = shapeOf(s.of, `${at}.of`);
+      return Object.freeze(s.unique ? { kind: "list", of, unique: true } : { kind: "list", of });
+    }
+    case "map": {
+      only("keys", "of", "allowEmpty");
+      if (s.keys !== "guid" && s.keys !== "string") throw new Error(`${at}: map.keys is "guid" or "string"`);
+      if (has(s, "allowEmpty") && s.allowEmpty !== true) throw new Error(`${at}: map.allowEmpty is true or left out`);
+      const of = shapeOf(s.of, `${at}.of`);
+      return Object.freeze(s.allowEmpty ? { kind: "map", keys: s.keys, of, allowEmpty: true } : { kind: "map", keys: s.keys, of });
+    }
+    case "tuple": {
+      only("of");
+      if (!Array.isArray(s.of) || s.of.length === 0) throw new Error(`${at}: tuple.of is a non-empty list of shapes`);
+      return Object.freeze({ kind: "tuple", of: Object.freeze(s.of.map((x, i) => shapeOf(x, `${at}.of[${i}]`))) });
+    }
+    case "record": {
+      only("fields");
+      return Object.freeze({ kind: "record", fields: paramsOf(s.fields, `${at}.fields`, false) });
+    }
+    default: throw new Error(`${at}: unknown shape kind ${JSON.stringify(s.kind)}`);
+  }
+}
+function paramOf(p: unknown, at: string): Param {
+  if (!isDict(p)) throw new Error(`${at}: a param is { shape, optional?, doc? }`);
+  for (const k of Object.keys(p)) if (k !== "shape" && k !== "optional" && k !== "doc") throw new Error(`${at}: a param has no ${JSON.stringify(k)}`);
+  if (has(p, "optional") && p.optional !== true) throw new Error(`${at}: optional is true or left out`);
+  if (has(p, "doc") && (typeof p.doc !== "string" || !p.doc.trim())) throw new Error(`${at}: doc is a non-empty string or left out`);
+  const shape = shapeOf(p.shape, `${at}.shape`);
+  return Object.freeze({ shape, ...(p.optional ? { optional: true as const } : {}), ...(has(p, "doc") ? { doc: p.doc as string } : {}) });
+}
+/** 参数表 / record 的 fields：键非空；record 至少一个键。 */
+function paramsOf(ps: unknown, at: string, allowNone: boolean): { readonly [key: string]: Param } {
+  if (!isDict(ps)) throw new Error(`${at}: a dictionary from name to { shape, optional?, doc? }`);
+  const keys = Object.keys(ps);
+  if (!allowNone && keys.length === 0) throw new Error(`${at}: a record has at least one field`);
+  const out: { [key: string]: Param } = {};
+  for (const k of keys) { if (!k) throw new Error(`${at}: a name is a non-empty string`); out[k] = paramOf(ps[k], `${at}.${k}`); }
+  return Object.freeze(out);
+}
+
+/** 查一个值合不合样子：合 = null；不合 = 一句话（at 说是哪一处）。 */
+function mismatch(s: Shape, v: Json | undefined, at: string): string | null {
+  switch (s.kind) {
+    case "guid": return isGuid(v) ? null : `${at} ${JSON.stringify(v)} is not a lowercase 8-4-4-4-12 GUID`;
+    case "string": return typeof v === "string" && v.length > 0 ? null : `${at} ${JSON.stringify(v)} is not a non-empty string`;
+    case "number": return typeof v === "number" && Number.isFinite(v) ? null : `${at} ${JSON.stringify(v)} is not a number`;
+    case "boolean": return typeof v === "boolean" ? null : `${at} ${JSON.stringify(v)} is not true or false`;
+    case "json": return v === undefined ? `${at} is missing` : null;
+    case "list": {
+      if (!Array.isArray(v) || v.length === 0) return `${at} is a non-empty list`;
+      const seen = s.unique ? new Set<string>() : null;
+      for (let i = 0; i < v.length; i++) {
+        const x = v[i] as Json, m = mismatch(s.of, x, `${at}[${i}]`);
+        if (m) return m;
+        if (seen) { const key = typeof x === "string" ? x : `\u0000${JSON.stringify(x)}`; if (seen.has(key)) return `${at} names ${JSON.stringify(x)} twice`; seen.add(key); }
+      }
+      return null;
+    }
+    case "map": {
+      if (!isDictJson(v)) return `${at} is a dictionary`;
+      const ks = Object.keys(v);
+      if (!ks.length && !s.allowEmpty) return `${at} is a non-empty dictionary`;
+      for (const k of ks) {
+        const km = s.keys === "guid" ? (isGuid(k) ? null : `${at} key ${JSON.stringify(k)} is not a lowercase 8-4-4-4-12 GUID`) : (k ? null : `${at} has an empty key`);
+        if (km) return km;
+        const m = mismatch(s.of, v[k], `${at}[${k}]`);
+        if (m) return m;
+      }
+      return null;
+    }
+    case "tuple": {
+      if (!Array.isArray(v) || v.length !== s.of.length) return `${at} is a list of ${s.of.length}`;
+      for (let i = 0; i < s.of.length; i++) { const m = mismatch(s.of[i], v[i] as Json, `${at}[${i}]`); if (m) return m; }
+      return null;
+    }
+    case "record": {
+      if (!isDictJson(v)) return `${at} is { ${Object.keys(s.fields).join(", ")} }`;
+      return fieldsMismatch(s.fields, v, at);
+    }
+  }
+}
+/** 一张参数表对一个字典：多出来的键、少了必有的键、各自的样子。at = "" 时是整份参数。 */
+function fieldsMismatch(fields: { readonly [key: string]: Param }, v: { readonly [k: string]: Json }, at: string): string | null {
+  const where = (k: string) => (at ? `${at}.${k}` : k);
+  for (const k of Object.keys(v)) if (!has(fields, k)) return at ? `${at} has an unknown key ${JSON.stringify(k)}` : `unknown arg ${JSON.stringify(k)}`;
+  for (const k of Object.keys(fields)) {
+    if (!has(v, k)) { if (fields[k].optional) continue; return at ? `${at} is missing ${k}` : `missing arg ${k}`; }
+    const m = mismatch(fields[k].shape, v[k], where(k));
+    if (m) return m;
+  }
+  return null;
+}
+
+/** 命令的登记册：带着底层那张命令表（交给工件）。 */
+export class CommandRegistry<W> {
+  /** 底层的那张表（交给工件）。只有登记册往里登记。 */
+  readonly table = new CommandTable<W>();
+  readonly #infos = new Map<string, CommandInfo>();
+
+  /** 名字不合规矩、重名、说明空、样子写错、没有 run = 抛。 */
+  define(spec: CommandSpec<W>): void {
+    if (!spec || typeof spec !== "object") throw new Error("define: a command is { name, doc, params, run }");
+    const name = spec.name;
+    if (typeof name !== "string" || !NAME_RE.test(name)) throw new Error(`define: name ${JSON.stringify(name)} is not "<group>.<action>" (two parts, each starting with a letter)`);
+    if (this.#infos.has(name)) throw new Error(`define: ${name} is already defined`);
+    if (typeof spec.doc !== "string" || !spec.doc.trim()) throw new Error(`define ${name}: doc is a non-empty sentence`);
+    if (typeof spec.run !== "function") throw new Error(`define ${name}: no run`);
+    const params = paramsOf(spec.params, `define ${name}: params`, true);
+    const run = spec.run.bind(spec);
+    this.table.define(name, {
+      run(w: W, pass: WritePass, x: Json | undefined): unknown {
+        if (!isDictJson(x)) throw new Error(`${name}: args is a dictionary`);
+        const m = fieldsMismatch(params, x, "");
+        if (m) throw new Error(`${name}: ${m}`);
+        return run(w, pass, x);
+      },
+    });
+    this.#infos.set(name, Object.freeze({ name, group: name.slice(0, name.indexOf(".")), doc: spec.doc, params }));
+  }
+  /** 全部命令，照名字排；冻住的。 */
+  list(): readonly CommandInfo[] { return Object.freeze([...this.#infos.keys()].sort(byStr).map((n) => this.#infos.get(n)!)); }
+  get(name: string): CommandInfo | undefined { return this.#infos.get(name); }
+}

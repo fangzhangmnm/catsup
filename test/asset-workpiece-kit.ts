@@ -4,6 +4,7 @@
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
 import { repoint } from "../lib/dependency/refs.ts";
+import { CommandRegistry } from "../lib/command-registry/index.ts";
 
 /** 第 n 个 GUID（小写 8-4-4-4-12）。 */
 export const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -34,8 +35,8 @@ const colsOf = (cols: ColArg[], rows: number): U.ColumnInit[] => cols.map((c) =>
 });
 
 /** 例子命令表：十几条。 */
-export function commands(): U.CommandTable<AssetWriter> {
-  const t = new U.CommandTable<AssetWriter>();
+/** 测试用的命令直接写进表里（只在测试里；lib、src 里只有登记册往表里登记）。t 没给 = 新的一张。 */
+export function commands(t: U.CommandTable<AssetWriter> = new U.CommandTable<AssetWriter>()): U.CommandTable<AssetWriter> {
   const a = (x: U.Json | undefined) => (x ?? {}) as A;
   t.define("add", { run: (w, p, x) => { const o = a(x); w.add(p, o.guid as string, o.type as string, o.props as Record<string, U.Json> | undefined); } });
   t.define("remove", { run: (w, p, x) => { w.remove(p, a(x).guid as string); } });
@@ -95,16 +96,18 @@ export function lookOf(r: AssetReader, stamps = true): string {
   return JSON.stringify({ assets });
 }
 
-export interface Kit { aw: AssetWorkpiece; minted: () => number; look: (stamps?: boolean) => string }
+/** reg = 这份工件的命令登记册（第十八刀）：测试用的命令已经写在它的表里；十条命令要用就 registerPartCommands(k.reg) 这样登记。 */
+export interface Kit { aw: AssetWorkpiece; reg: CommandRegistry<AssetWriter>; minted: () => number; look: (stamps?: boolean) => string }
 /** devChecks 默认开着（第七刀第 4 节：读出来的值是只读的壳）；false = 关。 */
 export function fresh(opts: { rules?: readonly Rule[]; devChecks?: boolean; quotaBytes?: number; unstamped?: typeof UNSTAMPED } = {}): Kit {
   let n = 0;
+  const reg = new CommandRegistry<AssetWriter>(); commands(reg.table);
   const aw = new AssetWorkpiece({
     sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` },
-    types: TYPES, commands: commands(), unstamped: opts.unstamped ?? UNSTAMPED,
+    types: TYPES, commands: reg.table, unstamped: opts.unstamped ?? UNSTAMPED,
     ...(opts.rules ? { rules: opts.rules } : {}), ...(opts.devChecks !== false ? { devChecks: true } : {}), ...(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {}),
   } as ConstructorParameters<typeof AssetWorkpiece>[0]);
-  return { aw, minted: () => n, look: (stamps = true) => lookOf(aw.reader, stamps) };
+  return { aw, reg, minted: () => n, look: (stamps = true) => lookOf(aw.reader, stamps) };
 }
 /** 一份放好了几样东西的：1 = geo（带两张表：pt 有列 p、清单里的列 sel、可选列 o；ed 一列 i），2 = pic（带 blob 7），3 = plain，4 = geo 空的。 */
 export function seeded(opts: Parameters<typeof fresh>[0] = {}): Kit {
