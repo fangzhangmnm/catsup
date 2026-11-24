@@ -5354,7 +5354,7 @@ export class AssetSceneSource implements SceneSource {
 - `ref-walk-kit.ts` 里先建工件、后接图的那个工具和 `wired()` 看着有一截重叠，没细比。
 - 拿掉记号以后，凡是写过的东西，问到时都整行重数。这一刀量的两条路上看不出差别（见上）；以后要是出现「只改数、改得很勤、又很勤地问依赖图」的路，这里会是第一个涨的地方。
 
-### 第十八刀「命令的登记」（11:23:46 开工，11:44 做完三段，11:53 做完第 4 段，11:59 写完这一节；没到 50 分钟那个点；of → asset 那一段没开；Claude Opus 5.5，Catsup小弟）
+### 第十八刀「命令的登记」（11:23:46 开工，11:44 做完三段，11:53 做完第 4 段，11:55 写完这一节；没到 50 分钟那个点；of → asset 那一段没开；Claude Opus 5.5，Catsup小弟）
 
 | 段 | 提交 | 时间 | 全套 |
 |---|---|---|---|
@@ -5363,7 +5363,7 @@ export class AssetSceneSource implements SceneSource {
 | 3. 照着放一遍（`test/command-replay.test.ts`）；`scripts/gen-commands.mts` 生成 `api/commands.md`，清单过期 = 测试红；user 定的改名、删掉一条（见下） | 480e4e4f | 11:44 | 3915 过、0 红、10 待办 |
 | 4. 统筹 11:50 那条总的：`part.setOverride`、`part.move` 各拆成两条，一共十一条；清单重新生成；`setAsset` 那行注释改成 user 1.563 定的 | 46c324ff | 11:53 | 3921 过、0 红、10 待办 |
 | 5. 统筹 11:52 那条：部件里的 `of` 改叫 `asset` | 没做 | — | — |
-| 这一节 | 本节的提交 | 11:59 | 只改文档；全套沿用第 4 段那一遍 |
+| 这一节 | 1cfbc571 | 11:55 | 只改文档；全套沿用第 4 段那一遍 |
 
 **第 5 段为什么没开**：统筹的话是「这一段估着做不完：不要开这一段」。第 4 段 11:53:47 提交后估了一下：
 - 要改的源码：`lib` 里 5 个文件（`lib/expansion` 的 parts-read、part-commands、part-graph、index，`lib/dependency/commands.ts`；`lib/command-registry` 里的 `of` 是样子的字段，不算）。
