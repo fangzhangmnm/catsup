@@ -1,6 +1,8 @@
 // lib/derived/index.ts —— 算出来的表的公共零件（大刀第十六刀第 3 节；施工单 ai-docs/20261121-big-knife-workorder.md、设计 ai-docs/20261123-derived-data-design.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 2 段；看护从 lib/dependency/derived.ts 搬来，加上账）。
-// 两样：两头都能查的次数表（PairCounts）；一张表的看护（Derived：账上记着写过哪里，问表之前 fresh() 把账上的补进表）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 1 段）：加被动的名单 DerivedList。
+// 三样：两头都能查的次数表（PairCounts）；一张表的看护（Derived：账上记着写过哪里，问表之前 fresh() 把账上的补进表）；
+//   算出来的表的名单（DerivedList：表建的时候自己登记；名单只被问，不叫任何表做事）。
 // 它不认识任何东西的意思：只记次数、只管什么时候补、坏了怎么办。只许 import lib/undo 的类型（守卫）。
 // 坏了：补的时候抛了 = 记下第一个错（fault）、从头重算；重算也抛 = 这张表读不了（fresh() 抛），直到下一次重算成。
 // 代价（指导意见）：没人问 = 不花；问一次 = 账上那几处；坏了 = 多一次从头重算。
@@ -30,6 +32,25 @@ function put<X, Y>(m: Map<X, Map<Y, number>>, x: X, y: Y, n: number): void {
   else if (row) { row.delete(y); if (!row.size) m.delete(x); }
 }
 
+/** 名单上的一张表：能从头重算、记着第一次坏的错。 */
+export interface Listed { rebuild(): void; readonly fault: { readonly error: unknown } | null }
+
+/** 算出来的表的名单。只登记、只被问；它不叫名单里的任何东西做事（没有「全部重建」「驱动刷新」：表是问到才自己补的）。 */
+export class DerivedList {
+  readonly #rows = new Map<string, Listed>();
+  /** 登记一张表。名字重了 = 抛。 */
+  add(name: string, table: Listed): void {
+    if (typeof name !== "string" || !name) throw new Error("DerivedList.add: name is a non-empty string");
+    if (!table || typeof table !== "object" || typeof table.rebuild !== "function" || !("fault" in table)) throw new Error(`DerivedList.add ${name}: the table has rebuild() and fault`);
+    if (this.#rows.has(name)) throw new Error(`DerivedList.add: ${name} is already listed`);
+    this.#rows.set(name, table);
+  }
+  /** 有哪些表、各自坏没坏过（照名字排）。 */
+  list(): readonly { readonly name: string; readonly fault: { readonly error: unknown } | null }[] {
+    return Object.freeze([...this.#rows.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map((name) => Object.freeze({ name, fault: this.#rows.get(name)!.fault })));
+  }
+}
+
 /** 一张表的看护。take = 交出账上的并清账（没有 = null）；apply = 把它补进表；rebuild = 从头重算（先清表）。问表之前叫 fresh()。 */
 export class Derived<T> {
   readonly #who: string;
@@ -52,7 +73,7 @@ export class Derived<T> {
     const d = this.#dead;
     if (d) throw new Error(`${this.#who}: recomputing it from the data failed, so it cannot be read until the next recompute succeeds: ${String((d.error as Error)?.message ?? d.error)}`);
   }
-  /** 明着从头重算（load 之后）。账上的一起清掉。抛了 = 读不了，原样往外抛。 */
+  /** 明着从头重算（坏了手动重来、测试用）。账上的一起清掉。抛了 = 读不了，原样往外抛。 */
   rebuild(): void {
     this.#take();
     try { this.#rebuild(); this.#dead = null; } catch (e) { this.#dead = Object.freeze({ error: e }); throw e; }

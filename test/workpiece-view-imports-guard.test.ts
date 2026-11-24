@@ -6,6 +6,7 @@
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀：src/paint-blob 进名单，九个文件夹；第 5 处 = 施工单第二刀第 5 节定的）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第三刀：lib/gesture-policy 进名单，十个文件夹；它往外只许指向 lib/undo/index.ts = 施工单第三刀第 7 节，统筹点过头）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀：lib/asset-workpiece 进名单，十一个文件夹；它往外只许指向 lib/undo/index.ts = 施工单第四刀第 6 节「户口守卫」）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 1 段：lib/asset-workpiece 往外多许一样 lib/derived/index.ts——工件拿着 DerivedList；lib/derived 只 import lib/undo 的类型，不成圈）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀第 6 段：lib/asset-workpiece 的禁词守卫 + 对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第八刀第 4 节 / 测试第 13 条：asset 那一层加 geometry、几何、看法、修改锁、整词小写 view(s)、setView、viewKeys、ViewSpec；文件库加看法、修改锁；各带对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第九刀：文件库不从 asset 那一层拿 STORES、tableName、parseTableName，不从撤销库拿四种清单；各带对照）。
@@ -130,10 +131,10 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq(bad.join("\n"), "");
     eq([...files("lib/gesture-policy")].length > 0, true, "lib/gesture-policy 不在了：这一条一起删");
   });
-  it("lib/asset-workpiece 出去的 import 只许指向 lib/undo/index.ts（施工单第四刀第 6 节）", () => {
+  it("lib/asset-workpiece 出去的 import 只许指向 lib/undo/index.ts（施工单第四刀第 6 节）和 lib/derived/index.ts（第十七刀第 1 节：工件拿着算出来的表的名单）", () => {
     const bad: string[] = [];
     for (const f of files("lib/asset-workpiece")) for (const t of targets(f)) {
-      if (t.startsWith("lib/asset-workpiece/") || t === "lib/undo/index.ts") continue;
+      if (t.startsWith("lib/asset-workpiece/") || t === "lib/undo/index.ts" || t === "lib/derived/index.ts") continue;
       bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "");

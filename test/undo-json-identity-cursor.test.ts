@@ -1,5 +1,6 @@
 // test/undo-json-identity-cursor.test.ts —— 大刀第十六刀测试第 1、2 条：身份表常在；游标（每张表一本「写过哪里」的账）（施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 1 段）。只经 lib/undo、lib/asset-workpiece 的出口和测试的工具文件。
+// edited 2026-11-24 by Claude Opus 5.5（大刀第十七刀第 1 段）：load 记进账（整个加）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { RESERVED_KEYS } from "../lib/asset-workpiece/index.ts";
@@ -76,11 +77,13 @@ const ats = (m: ReadonlyMap<string, readonly U.JsonTouched[]> | null, k: string)
 const keys = (m: ReadonlyMap<string, unknown> | null) => (m === null ? "null" : J([...m.keys()].sort()));
 
 describe("大刀第十六刀测试第 2 条：游标（一本「写过哪里」的账）", () => {
-  it("放、插、删、回到记号、落定时倒回没变的名字、撤销、重做、取消之后 take 都报到；连着 take 两次第二次 null；load 不记", () => {
+  it("load（整个加）、放、插、删、回到记号、落定时倒回没变的名字、撤销、重做、取消之后 take 都报到；连着 take 两次第二次 null", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     const c = j.openCursor();
     j.load("a", { n: 1, l: [{ id: 1 }, { id: 2 }] }); j.load("b", { x: 1 });
-    eq(c.take(), null, "load 不记");
+    const t0 = c.take();
+    eq(keys(t0), J(["a", "b"]), "load 记（第十七刀第 2 节）"); eq(ats(t0, "a"), J([[[], null]]), "load = 整个加（at 空的那一条）");
+    eq(c.take(), null, "load 之后连着第二次 = null");
     const st = wp.begin();
     j.put(st.pass, ["a"], ["n"], [2]);
     const t1 = c.take();
@@ -131,7 +134,7 @@ describe("大刀第十六刀测试第 2 条：游标（一本「写过哪里」�
     const k = fresh(), A = k.aw, W = A.writer, G = gid(1);
     const c = A.cursor();
     A.load.asset(G, { _type: "plain", _etag: null, _timestamp: null, d: { x: 1 } } as never);
-    eq(c.take(), null, "load 不记");
+    eq(ats(c.take(), G), J([[[], null]]), "load 记一笔整个加（第十七刀第 2 节）");
     const x = A.gestures.begin({ label: "t", direct: true });
     W.put(x.pass, G, ["d"], ["x"], [2]);
     x.commit();

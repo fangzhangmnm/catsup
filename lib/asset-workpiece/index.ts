@@ -24,6 +24,7 @@
 //   零个目标的放、删（ids 空、没给 by）什么都不写 = 一律不算改过（第四处）。edited 2026-11-23 by Claude Opus 5.5（第八刀之后的小修）
 
 import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece } from "../undo/index.ts";
+import { DerivedList } from "../derived/index.ts";
 import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, WorkpieceBlob, WritePass } from "../undo/index.ts";
 
 /** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
@@ -411,7 +412,9 @@ export class AssetWorkpiece {
   readonly writer: AssetWriter;
   readonly gestures: Gestures<AssetWriter>;
   readonly history: History;
-  /** 打开文件时放进去：不是一步，不进历史，不换戳。有一步开着 = 抛。 */
+  /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
+  readonly derived = new DerivedList();
+  /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
   readonly load: {
     asset(guid: Guid, doc: AssetDoc): void;
     table(guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): void;

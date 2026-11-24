@@ -9,7 +9,7 @@
 // 代价（指导意见）：没人问 = 不花（写的时候只记账）；问一次 = 账上每样可能改了引用的东西的 JSON 各翻一遍；uses / usedBy 随那一行的长度（排一次序）；
 //   closure 随走到的东西；rebuild 随整份文件。在一样很大的东西里来回写、每次都有人问 = 每次都翻它一遍（行细到清单的一项 = 记着的，不在这一刀）。
 import type { AssetCursor, AssetReader, Guid, JsonTouched } from "../asset-workpiece/index.ts";
-import { Derived, PairCounts } from "../derived/index.ts";
+import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { eachRefIn, mayChangeRefs } from "./refs.ts";
 
 export interface RefCount { readonly guid: Guid; readonly count: number }
@@ -27,9 +27,11 @@ export interface DepReads {
 export interface DepSource {
   readonly reader: AssetReader;
   cursor(): AssetCursor;
+  /** 算出来的表的名单：图建的时候自己登记（大刀第十七刀第 1 节）。 */
+  readonly derived: DerivedList;
 }
 export function needDepSource(src: DepSource, who: string): void {
-  if (!src || typeof src !== "object" || typeof src.cursor !== "function" || !src.reader || typeof src.reader.doc !== "function" || typeof src.reader.guids !== "function") throw new Error(`${who}: give it the AssetWorkpiece (reader, cursor)`);
+  if (!src || typeof src !== "object" || typeof src.cursor !== "function" || !src.derived || typeof src.derived.add !== "function" || !src.reader || typeof src.reader.doc !== "function" || typeof src.reader.guids !== "function") throw new Error(`${who}: give it the AssetWorkpiece (reader, cursor)`);
 }
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -54,6 +56,7 @@ export class DependencyGraph implements DepReads {
     this.#cur = src.cursor();
     this.#d = new Derived("DependencyGraph", () => this.#cur.take(), (t) => this.#apply(t), () => this.#rebuild());
     this.#d.rebuild();
+    src.derived.add("DependencyGraph", this);
   }
 
   /** 补账时出过的第一个错（null = 没出过）。出错之后这张表已经从头重算过。 */

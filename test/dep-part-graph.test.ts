@@ -16,6 +16,7 @@ import type { AssetChanges } from "../lib/asset-workpiece/index.ts";
 import { DependencyGraph, type DepReads, type DepSource } from "../lib/dependency/index.ts";
 import { PartGraph, registerPartCommands, usesAt, type PartReads, type PartSource, type PlaceEdge, type Use } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
+import { DerivedList } from "../lib/derived/index.ts";
 import { J, P, type Doc, brutePlaces, bruteUses, byStr, compareDep, compareParts, dumpTables, graphs, placeCounts, readableParts, refWalk, wired, type LateGraphs } from "./ref-walk-kit.ts";
 
 const EXTRA = [gid(0xf0), gid(0xf1), gid(1)];
@@ -60,7 +61,7 @@ function fakePartSource(docs: () => Record<Guid, unknown> = () => ({})) {
   const fns: ((c: AssetChanges) => void)[] = [];
   let pending: Map<Guid, readonly unknown[]> | null = null;
   const reader = { guids: () => Object.keys(docs()), doc: (g: Guid) => docs()[g], has: (g: Guid) => g in docs(), find: () => undefined } as unknown as AssetReader;
-  const src: PartSource = { reader, cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }), onChanges: (fn) => { fns.push(fn); return () => {}; } };
+  const src: PartSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }), onChanges: (fn) => { fns.push(fn); return () => {}; } };
   const touch = (g: Guid) => { (pending ??= new Map()).set(g, [Object.freeze({ at: [], children: null, plain: false })]); };
   const publish = (): unknown => {
     const c = Object.freeze({ why: "commit", assets: new Map() }) as unknown as AssetChanges;
@@ -76,7 +77,7 @@ const NO_DEP: DepReads = Object.freeze({ uses: () => [], usedBy: () => [], closu
 function fakeDepSource(docs: () => Record<Guid, unknown>) {
   let pending: Map<Guid, readonly unknown[]> | null = null;
   const reader = { guids: () => Object.keys(docs()), doc: (g: Guid) => docs()[g], has: (g: Guid) => g in docs() } as unknown as AssetReader;
-  const src: DepSource = { reader, cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }) };
+  const src: DepSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }) };
   const touch = (g: Guid) => { (pending ??= new Map()).set(g, [Object.freeze({ at: [], children: null, plain: false })]); };
   return { src, touch };
 }
@@ -454,7 +455,7 @@ describe("第十三刀（改）测试第 9 条、第 10 条两张表那一半：
     L(A, 1, { parts: [{ guid: P(1), of: { ref: gid(2) } }], m: { ref: gid(2) } }); L(A, 2, {});
     let flaky = false;
     const reader = new Proxy(r, { get(t, p) { const v = Reflect.get(t, p, t); if (p === "doc" && typeof v === "function") return (x: Guid) => { if (flaky) throw new Error("flaky"); return (v as (x: Guid) => unknown).call(t, x); }; return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v; } });
-    const dep = new DependencyGraph({ reader, cursor: () => A.cursor() }), parts = new PartGraph({ reader, cursor: () => A.cursor(), onChanges: (fn) => A.onChanges(fn) });
+    const dep = new DependencyGraph({ reader, derived: A.derived, cursor: () => A.cursor() }), parts = new PartGraph({ reader, derived: A.derived, cursor: () => A.cursor(), onChanges: (fn) => A.onChanges(fn) });
     flaky = true;
     g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(2), of: { ref: gid(1) } }] } });
     assert(parts.fault !== null && /flaky/.test(String((parts.fault.error as Error).message)), "部件图记上了");

@@ -12,7 +12,7 @@
 // 代价（指导意见）：没人问、没发布 = 不花；补一次 = 账上那几个主人：说得出哪几项的随那几项，整张的随那一张的长度；从头重算随整份文件。
 import type { AssetChanges, AssetCursor, AssetReader, Guid, JsonTouched } from "../asset-workpiece/index.ts";
 import type { JsonId } from "../undo/index.ts";
-import { Derived, PairCounts } from "../derived/index.ts";
+import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { isObj, partChangesIn, partsIn, readableItem } from "./parts-read.ts";
 
 export interface PlaceEdge { readonly owner: Guid; readonly of: Guid }
@@ -30,6 +30,8 @@ export interface PartReads {
 export interface PartSource {
   readonly reader: AssetReader;
   cursor(): AssetCursor;
+  /** 算出来的表的名单：图建的时候自己登记（大刀第十七刀第 1 节）。 */
+  readonly derived: DerivedList;
   onChanges(fn: (c: AssetChanges) => void): () => void;
 }
 type Settled = (c: AssetChanges | null, edges: readonly PlaceEdge[] | null) => void;
@@ -45,7 +47,7 @@ const isId = (v: unknown): v is JsonId => typeof v === "string" || typeof v === 
 interface Own { items: Map<JsonId, Guid | null> | null; bad: number }
 
 function needPartSource(src: PartSource, who: string): void {
-  if (!src || typeof src !== "object" || typeof src.cursor !== "function" || typeof src.onChanges !== "function" || !src.reader || typeof src.reader.doc !== "function") throw new Error(`${who}: give it the AssetWorkpiece (reader, cursor, onChanges)`);
+  if (!src || typeof src !== "object" || typeof src.cursor !== "function" || !src.derived || typeof src.derived.add !== "function" || typeof src.onChanges !== "function" || !src.reader || typeof src.reader.doc !== "function") throw new Error(`${who}: give it the AssetWorkpiece (reader, cursor, onChanges)`);
 }
 
 function placesOf(row: Row, bad: boolean): readonly Guid[] { return !row || !row.size || bad ? EMPTY : Object.freeze([...row.keys()].sort(byStr)); }
@@ -80,6 +82,7 @@ export class PartGraph implements PartReads {
     this.#cur = src.cursor();
     this.#d = new Derived("PartGraph", () => this.#cur.take(), (t) => this.#apply(t), () => this.#rebuild());
     this.#d.rebuild();
+    src.derived.add("PartGraph", this);
     this.#rebuilt = false;
     src.onChanges((c) => this.#published(c));
   }

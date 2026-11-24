@@ -557,12 +557,13 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     return this._out(node, P.length > 1 ? up : null);
   }
 
-  /** 打开文件时放进去（抄一份）：不是一步，不进历史。有一步开着、或者这个名字已经有了 = 抛。 */
+  /** 打开文件时放进去（抄一份）：不是一步，不进历史，不发布；每本开着的账记一笔「整个加」。有一步开着、或者这个名字已经有了 = 抛。 */
   load(key: string, value: Json): void {
     if (this._wp.open) throw new Error(`json ${this.name}: load ${key} while a step is open`);
     if (this._cur.has(key)) throw new Error(`json ${this.name}: load ${key}: already there`);
     const v = copyIn(value, `json ${this.name}.${key}`);
     this._big(key, v, []);
+    for (const c of this._cursors) addT(c.acc, key, EMPTY, null, false);   // 第十七刀第 2 节：每本开着的账记一笔「整个加」；不记进发布的那本（load 不发布）
   }
 
   /** 放：at 指着容器；没给 by = 字典（ids 是键），给了 by = 对着 by 的带身份的清单（ids 是身份的值）。
