@@ -135,3 +135,55 @@
 
 - **guid 是空字符串的部件**：`readableItem` 只要 guid 是字符串，空的也认得出；可是所有命令的部件身份是「非空字符串」，底层命令的身份也是（string 的样子非空）。用底层命令整张换 `parts` 能写出这样一项，之后它显示正常、却没有一条命令点得到它（只能再整张换）。不坏数据，是点不到。
 - **底层命令能把 parts 写成认不出**（不是清单、某一项缺 `asset` 或者 `asset` 里多键）：允许的状态，各处照认不出待；测试第 4 条测「不崩」。
+
+（第 1 段 = f52a1cbc。统筹看过清点，回话：空字符串身份那一处这一刀就改——`readableItem` 的身份要求和命令点一个部件的要求对齐，非空字符串；空字符串、数都算认不出，和别的认不出的项同一个待遇；做进第 3 段。）
+
+#### 第 2 段：登记册的级和两种样子（12217c50）
+
+- `CommandSpec.tier: "low" | "high"` 必有，`define` 不给或者给别的 = 抛；`CommandInfo` 带着它。`asset.remove` 是 `"low"`，其余十条 `"high"`。
+- 样子加第十种 `union`（几种里合上一种就算对；合不上时一句话列出每种为什么不对），`list` 加可省的 `allowEmpty`。
+- **自己定的一处**：`union.of` 至少两种（一种的 union 就是那一种本身，写成 union 只会让报错多绕一层）。施工单没写，记在这里，统筹不同意就拿掉。
+- 测试：级的对、错、漏；union / allowEmpty 的对的、错的、写错的样子（`test/command-registry.test.ts`）。全套 3932 过 0 红。
+
+#### 第 3 段：底层命令 + `part.setProperty` 收 value + 身份非空（aacde144）
+
+- **新库 `lib/asset-commands/index.ts`**，一个出口 `registerAssetCommands(reg)`。五条都是 `"low"`：`asset.add`（写的面 `add`）、`asset.setValues`（`put`）、`asset.insertItems`（`insert`）、`asset.removeValues`（`delete`）、`asset.remove`（`remove`，从 `lib/dependency` 搬来，`lib/dependency` 只剩上层的 `asset.remapUsers`）。参数原样往下交；只多两件写的面上没有的：`setValues` 的 `values` / `value` 正好给一个；`asset.remove` 先查每样都在（搬过来时原样带着，一样不在 = 什么都没删）。
+- 路 = 可以空的清单，每一步 `string | { by: string, is: string | number }`；身份 = `string | number`。
+- `part.setProperty`：`values`（一样长）或者 `value`（一个值给全部），正好给一个；`values` 的长短照旧查。
+- `readableItem`：身份是空字符串 = 认不出（数本来就认不出）。
+- 接线：用到 `asset.remove` 的地方都加 `registerAssetCommands`（`test/ref-walk-kit.ts`、`test/dependency.test.ts` 两处、`test/command-registry.test.ts`、`test/command-replay.test.ts`、`scripts/gen-commands.mts`）。
+- **新测试 `test/asset-commands.test.ts`（13 条）**：
+  1. 每条底层命令 = 直接叫写的面：14 对各在一份新的上跑，样子（含戳）一样、真改了东西；路指到 property 里的一格、路的一步按身份找、清单里按身份找的几项、身份是字符串的清单、一批、`value` 一个值给全部。7 种错参数两边同一句话、什么都没写。`values` / `value` 都给、都不给 = 拒；`value: null` 算给了。登记册先查样子（路的一步是数、少了 `is`、身份是 `true`、`ids` 空的或重了）。`part.setProperty` 的 `value` = 每项同一个值。
+  2. 一串 12 下底层命令：撤到头、重做到底每一步都对；历史里一步一条，名字和参数就是调的那条。
+  3. 规矩照拦：`asset.setValues` 改一项的 `asset.ref`、整张换 `parts`、`asset.insertItems` 插一项，摆出圈都在落定时被拒；整张换出重号被拒；什么都没变。
+  4. 写成认不出（整张换成字符串、拿掉 P1 的 `asset`、P1 的 `asset` 多一个键、旁边一项身份是空字符串、旁边一项身份是数、对照：旁边一项 `asset` 多一个键）：不崩；读清单 = unreadable、走法只有根、部件图什么都不摆；命令点坏的那一项 = can't be read，点旁边好的那一项照改（第十刀定的「命令只查要改的那一项」——空字符串、数和原来就认不出的那种三种结果一样）；别的主人照常；撤销到头原样。命令点不着空字符串、数身份那一项（登记册先拒）。对照：非空字符串身份认得出。
+  5. 保留的键：`setValues` / `removeValues` 点最上面的三个键、路从它们起、`add` 的 properties 里写它们 = 抛、什么都没写；深一层同名的照写。
+  - 弄坏：把 `readableItem` 的收紧退回去 → 第 4 条红；放回去绿。
+- 照着放一遍改成十五条都用到（十八下，中间撤销重做三回）；登记册测试十五条、底层五条。
+- **户口守卫挪到这一段做**（施工单把它排在第 4 段）：`lib/asset-commands` 不进线，全套就红（守卫把它当成线外新的一处翻译层），所以这一段就把它放进 `LINE`（十六个文件夹），加一条「出去只许 `import type` 工件和登记册」（带对照）；给人看的户口 `ai-docs/20261121-translation-registry.md` 改成十六个、加一行。
+- 全套 3946 过 0 红 10 待办（待办是原来那 10 条）。
+
+#### 第 4 段：清单按级分两段（本段提交）
+
+- `scripts/gen-commands.mts`：`## 底层命令（5 条）` 在前、`## 上层命令（10 条）` 在后，每段一句话照三条规矩说这一级是什么；一条命令一节降成 `###`；页首的样子说明改成十种。`api/commands.md` 重新生成。
+- `test/command-replay.test.ts` 的「清单不过期」加：两段都在、底层在前、五条底层都在底层那一段、十条上层都在上层那一段。
+
+#### 自己定的（施工单没写，统筹不同意就改）
+
+1. `union.of` 至少两种（第 2 段）。
+2. `lib/asset-commands` 要用 JSON 值的类型，从写的面 `put` 的签名上取（`Parameters<AssetWriter["put"]>[4][number]`），不另 import `lib/undo`——施工单写的是它只 import 工件和登记册两样。
+3. `value: null` 算给了（`null` 是普通的值，第十八刀定的），所以 `values` / `value` 正好给一个按「有没有这个键」判。
+4. `part.setProperty` 先查 `values` / `value`，再查主人和部件（原来先查主人）——两样都是报错用的，先后只影响报哪一句。
+5. 清单里命令降成三级标题，测试和脚本的计数跟着改。
+6. 户口守卫提前到第 3 段（为了每段全套绿）。
+
+#### 以后要收拾的
+
+- **部件身份的两档宽严**（统筹定这一刀不动）：新加的部件身份要 GUID 的样子（`part.add`），已有的只要非空字符串（指已有部件的参数、`readableItem`）。
+- 顺手看到的、没动：`readableItem` 对 `asset.ref` 只要求是字符串，空字符串也算认得出（= 指着不在的东西，照「找不到」待）；部件命令给 `asset` 的都要 GUID 的样子。和身份那一处同类，要不要也对齐交统筹。
+- 路的一步是 `string`（非空），所以底层命令点不着 JSON 里键是空字符串的那一格；写的面点得着。现在没有地方写空字符串的键，记一笔。
+- 施工单「这一刀不做」那三件照旧：表的命令和二进制参数、字节、「传操作不传结果」的上层命令、抄东西时表先共用。
+
+#### 钟
+
+照 `date` 和提交时间读：开工 12:44:36，第 1 段提交 12:46、第 2 段 12:49、第 3 段 12:59、第 4 段全套跑完 13:00，在 50 分钟里。这台机器的墙上钟会被往回拨（家族备忘里记过），这里只是读数，没有别的钟可以对；中间会话压缩过一次。

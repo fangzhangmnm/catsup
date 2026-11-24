@@ -2,11 +2,15 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 15 条，照名字排。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 15 条，按级分两段（底层在前），段里照名字排。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
-参数的样子（九种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 非空的清单（「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）。
+参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
 
-## asset.add
+## 底层命令（5 条）
+
+照工件写的面一一对应，参数原样往下交，写的面抛什么就是什么。不变量不在命令里查，靠落定前的规矩。
+
+### asset.add
 
 Adds a new asset with the given type and properties.
 
@@ -16,7 +20,7 @@ Adds a new asset with the given type and properties.
   - `type`（必有）：string — The asset type (one of the registered types).
   - `properties`（可省）：map string → json（可以空） — Its properties (default: none).
 
-## asset.insertItems
+### asset.insertItems
 
 Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end.
 
@@ -28,16 +32,7 @@ Inserts items into a list with ids in an asset's properties, before the item wit
   - `items`（必有）：list of json — The items to insert, in order.
   - `before`（可省）：string | number — Insert before the item with this id (default: at the end).
 
-## asset.remapUsers
-
-Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one.
-
-- 组：asset
-- 参数：
-  - `map`（必有）：map guid → guid — Old asset guid to new asset guid; the old one may be gone, the new one must be in this file.
-  - `within`（可省）：list of guid（不许重） — Only edit these users (default: every user of an old asset).
-
-## asset.remove
+### asset.remove
 
 Removes the given assets; their users are left pointing at nothing.
 
@@ -45,7 +40,7 @@ Removes the given assets; their users are left pointing at nothing.
 - 参数：
   - `guids`（必有）：list of guid（不许重） — Assets in this file.
 
-## asset.removeValues
+### asset.removeValues
 
 Removes children from one container of an asset's properties (keys of a dictionary, or items of a list with ids), or the place given by `sub` inside each.
 
@@ -57,7 +52,7 @@ Removes children from one container of an asset's properties (keys of a dictiona
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
-## asset.setValues
+### asset.setValues
 
 Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two.
 
@@ -71,7 +66,20 @@ Sets values in one container of an asset's properties: one value per child (`val
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
-## asset.shallowCopy
+## 上层命令（10 条）
+
+一条做一件人能叫出名字的事；里面直接叫写的面，不经底层命令。里面的检查只为早一点、说得好懂一点地报错。
+
+### asset.remapUsers
+
+Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one.
+
+- 组：asset
+- 参数：
+  - `map`（必有）：map guid → guid — Old asset guid to new asset guid; the old one may be gone, the new one must be in this file.
+  - `within`（可省）：list of guid（不许重） — Only edit these users (default: every user of an old asset).
+
+### asset.shallowCopy
 
 Shallow copy: copies only the listed assets, each to its new guid (properties, tables and table notes; not the blob). Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). For a deep copy, list everything it uses (its dependency closure).
 
@@ -79,7 +87,7 @@ Shallow copy: copies only the listed assets, each to its new guid (properties, t
 - 参数：
   - `pairs`（必有）：list of tuple [guid, guid] — [old guid, new guid] pairs.
 
-## part.add
+### part.add
 
 Adds one part to the owner's parts list, before the given part or at the end.
 
@@ -92,7 +100,7 @@ Adds one part to the owner's parts list, before the given part or at the end.
     - `override`（可省）：map string → json（可以空） — This part's own property values; each covers the property of the same name on the asset it uses.
   - `before`（可省）：string — A part's guid (a non-empty string).
 
-## part.makeUnique
+### part.makeUnique
 
 Copies the one asset the given parts place to a new guid and makes those parts place the copy.
 
@@ -102,7 +110,7 @@ Copies the one asset the given parts place to a new guid and makes those parts p
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `guid`（必有）：guid — The new guid for the copy.
 
-## part.remove
+### part.remove
 
 Removes the given parts from the owner's parts list.
 
@@ -111,7 +119,7 @@ Removes the given parts from the owner's parts list.
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
 
-## part.reorder
+### part.reorder
 
 Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out.
 
@@ -121,7 +129,7 @@ Changes the place of one part in its owner's parts list: just before `before`, o
   - `part`（必有）：string — A part's guid (a non-empty string).
   - `before`（可省）：string — A part's guid (a non-empty string).
 
-## part.revertProperty
+### part.revertProperty
 
 Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped.
 
@@ -131,7 +139,7 @@ Removes the given parts' own value of one property, so each shows the value on t
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `name`（必有）：string — The property name.
 
-## part.setAsset
+### part.setAsset
 
 Makes the given parts place another asset.
 
@@ -141,7 +149,7 @@ Makes the given parts place another asset.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `asset`（必有）：guid — The asset the parts will place.
 
-## part.setOwner
+### part.setOwner
 
 Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. `to` must not be the current owner (to change the order, use part.reorder).
 
@@ -151,7 +159,7 @@ Gives one part a new owner: it goes to the end of the parts list of `to`, keepin
   - `part`（必有）：string — A part's guid (a non-empty string).
   - `to`（必有）：guid — The new owner (not the current one).
 
-## part.setProperty
+### part.setProperty
 
 Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. null is a value like any other.
 

@@ -3,6 +3,7 @@
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第十八刀第 4 段）：十一条（part.move、part.setOverride 各拆成两条），十二下调用。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第二十刀第 3 段）：十五条（多了底层四条；asset.remove 搬到 lib/asset-commands），十八下调用。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第二十刀第 4 段）：清单按级分两段（底层在前），一条命令一节降成 ###。
 // 只经公开的面：lib/command-registry、lib/expansion、lib/dependency、lib/catsup-file、lib/undo 的出口（gestureMeta），夹具 catsup-file-kit.ts，
 // 和生成清单的脚本 scripts/gen-commands.mts 的 commandsPage()（清单是那个脚本的生成物，比的就是它）。
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -86,7 +87,11 @@ describe("大刀第十八刀测试第 4 条：命令清单不过期", () => {
   it(`${OUT} = scripts/gen-commands.mts 现在生成的那一页（不一样 = 重跑 node scripts/gen-commands.mts）`, () => {
     const now = commandsPage(), file = fs.readFileSync(OUT, "utf8");
     eq(file === now, true, `${OUT} 过期了：重跑 node scripts/gen-commands.mts`);
-    for (const n of FIFTEEN) assert(now.includes(`\n## ${n}\n`), `清单里有 ${n}`);
-    assert(now.replace("## part.add", "## part.adds") !== file, "对照：改一个字就点得出来");
+    for (const n of FIFTEEN) assert(now.includes(`\n### ${n}\n`), `清单里有 ${n}`);
+    assert(now.replace("### part.add", "### part.adds") !== file, "对照：改一个字就点得出来");
+    // 第二十刀第 5 节第 5 条：按级分两段，底层在前；底层五条都在底层那一段里，上层十条都在上层那一段里
+    const lo = now.indexOf("\n## 底层命令（5 条）\n"), hi = now.indexOf("\n## 上层命令（10 条）\n");
+    assert(lo > 0 && hi > lo, "两段都在，底层在前");
+    for (const n of FIFTEEN) { const at = now.indexOf(`\n### ${n}\n`), low = at < hi; eq(low, ["asset.add", "asset.insertItems", "asset.remove", "asset.removeValues", "asset.setValues"].includes(n), `${n} 在${low ? "底层" : "上层"}那一段`); }
   });
 });
