@@ -2,31 +2,39 @@
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只 import lib/undo/index.ts（值：CommandTable）和工件的 isGuid。
 // 一条命令登记四样：名字（「组.动作」）、一句英文说明、参数的样子（数据）、照参数写的程序。查参数的样子只在这里：
 //   参数不是字典、多出来的键、少了必有的键、样子不对 = 抛「<名字>: …」，什么都没写；查过了才叫各家的 run。样子之外的检查归各家的 run。
-// 它认识的词只有：名字、组、说明、参数的样子。
+// 它认识的词只有：名字、组、级、说明、参数的样子。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：命令分两级（设计 ai-docs/20261124-command-tiers-design.md，user 1.572）——
+//   登记时必给级 tier："low"（底层：照工件写的面一一对应）或 "high"（上层：各部门打包的）；list() 里每条带着。
+//   样子加第十种 union（几种里合上一种就算对）；list 加可省的 allowEmpty（默认还是非空）。
 import { CommandTable, type Json, type WritePass } from "../undo/index.ts";
 import { isGuid } from "../asset-workpiece/index.ts";
 
-/** 参数的样子：数据，能列出来给人和脚本看。九种（统筹 11-24：第九种 record 是定义漏写、后补的）。 */
+/** 参数的样子：数据，能列出来给人和脚本看。十种（统筹 11-24：第九种 record 是定义漏写、后补的；第十种 union 是第二十刀加的）。 */
 export type Shape =
   | { readonly kind: "guid" }                                                                  // 小写 8-4-4-4-12
   | { readonly kind: "string" }                                                                // 非空的字符串
   | { readonly kind: "number" } | { readonly kind: "boolean" }
   | { readonly kind: "json" }                                                                  // 任何 JSON
-  | { readonly kind: "list"; readonly of: Shape; readonly unique?: true }                      // 非空的清单；unique = 里面不许重
+  | { readonly kind: "list"; readonly of: Shape; readonly unique?: true; readonly allowEmpty?: true }   // 清单（默认非空）；unique = 里面不许重
   | { readonly kind: "map"; readonly keys: "guid" | "string"; readonly of: Shape; readonly allowEmpty?: true }   // 字典（默认非空）
   | { readonly kind: "tuple"; readonly of: readonly Shape[] }                                  // 定长
-  | { readonly kind: "record"; readonly fields: { readonly [key: string]: Param } };           // 固定键的字典：多出来的、少了必有的 = 不对
+  | { readonly kind: "record"; readonly fields: { readonly [key: string]: Param } }            // 固定键的字典：多出来的、少了必有的 = 不对
+  | { readonly kind: "union"; readonly of: readonly Shape[] };                                // 几种里合上一种就算对
 export interface Param { readonly shape: Shape; readonly optional?: true; readonly doc?: string }
 export type Args = { readonly [key: string]: Json };
+/** 级：low = 底层命令（照工件写的面一一对应）；high = 上层命令（各部门打包的，里面直接叫写的面，不另过登记册叫底层命令）。 */
+export type Tier = "low" | "high";
 export interface CommandSpec<W> {
   /** "<组>.<动作>"：正好两段，字母开头。 */
   readonly name: string;
   /** 一句说明，英文，给开发的人和脚本看（界面上的叫法以后归 i18n，照名字查，不在这里）。 */
   readonly doc: string;
+  /** 级：必给。 */
+  readonly tier: Tier;
   readonly params: { readonly [key: string]: Param };
   run(w: W, pass: WritePass, args: Args): unknown;
 }
-export interface CommandInfo { readonly name: string; readonly group: string; readonly doc: string; readonly params: { readonly [key: string]: Param } }
+export interface CommandInfo { readonly name: string; readonly group: string; readonly tier: Tier; readonly doc: string; readonly params: { readonly [key: string]: Param } }
 
 const NAME_RE = /^[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/;
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -41,10 +49,11 @@ function shapeOf(s: unknown, at: string): Shape {
   switch (s.kind) {
     case "guid": case "string": case "number": case "boolean": case "json": only(); return Object.freeze({ kind: s.kind });
     case "list": {
-      only("of", "unique");
+      only("of", "unique", "allowEmpty");
       if (has(s, "unique") && s.unique !== true) throw new Error(`${at}: list.unique is true or left out`);
+      if (has(s, "allowEmpty") && s.allowEmpty !== true) throw new Error(`${at}: list.allowEmpty is true or left out`);
       const of = shapeOf(s.of, `${at}.of`);
-      return Object.freeze(s.unique ? { kind: "list", of, unique: true } : { kind: "list", of });
+      return Object.freeze({ kind: "list", of, ...(s.unique ? { unique: true as const } : {}), ...(s.allowEmpty ? { allowEmpty: true as const } : {}) });
     }
     case "map": {
       only("keys", "of", "allowEmpty");
@@ -61,6 +70,11 @@ function shapeOf(s: unknown, at: string): Shape {
     case "record": {
       only("fields");
       return Object.freeze({ kind: "record", fields: paramsOf(s.fields, `${at}.fields`, false) });
+    }
+    case "union": {
+      only("of");
+      if (!Array.isArray(s.of) || s.of.length < 2) throw new Error(`${at}: union.of is a list of at least two shapes`);
+      return Object.freeze({ kind: "union", of: Object.freeze(s.of.map((x, i) => shapeOf(x, `${at}.of[${i}]`))) });
     }
     default: throw new Error(`${at}: unknown shape kind ${JSON.stringify(s.kind)}`);
   }
@@ -92,7 +106,8 @@ function mismatch(s: Shape, v: Json | undefined, at: string): string | null {
     case "boolean": return typeof v === "boolean" ? null : `${at} ${JSON.stringify(v)} is not true or false`;
     case "json": return v === undefined ? `${at} is missing` : null;
     case "list": {
-      if (!Array.isArray(v) || v.length === 0) return `${at} is a non-empty list`;
+      if (!Array.isArray(v)) return s.allowEmpty ? `${at} is a list` : `${at} is a non-empty list`;
+      if (v.length === 0 && !s.allowEmpty) return `${at} is a non-empty list`;
       const seen = s.unique ? new Set<string>() : null;
       for (let i = 0; i < v.length; i++) {
         const x = v[i] as Json, m = mismatch(s.of, x, `${at}[${i}]`);
@@ -122,6 +137,11 @@ function mismatch(s: Shape, v: Json | undefined, at: string): string | null {
       if (!isDictJson(v)) return `${at} is { ${Object.keys(s.fields).join(", ")} }`;
       return fieldsMismatch(s.fields, v, at);
     }
+    case "union": {
+      const why: string[] = [];
+      for (const o of s.of) { const m = mismatch(o, v, at); if (!m) return null; why.push(m); }
+      return `${at} fits none of its ${s.of.length} shapes (${why.join("; ")})`;
+    }
   }
 }
 /** 一张参数表对一个字典：多出来的键、少了必有的键、各自的样子。at = "" 时是整份参数。 */
@@ -149,6 +169,8 @@ export class CommandRegistry<W> {
     if (typeof name !== "string" || !NAME_RE.test(name)) throw new Error(`define: name ${JSON.stringify(name)} is not "<group>.<action>" (two parts, each starting with a letter)`);
     if (this.#infos.has(name)) throw new Error(`define: ${name} is already defined`);
     if (typeof spec.doc !== "string" || !spec.doc.trim()) throw new Error(`define ${name}: doc is a non-empty sentence`);
+    const tier = spec.tier;
+    if (tier !== "low" && tier !== "high") throw new Error(`define ${name}: tier is "low" or "high"`);
     if (typeof spec.run !== "function") throw new Error(`define ${name}: no run`);
     const params = paramsOf(spec.params, `define ${name}: params`, true);
     const run = spec.run.bind(spec);
@@ -160,7 +182,7 @@ export class CommandRegistry<W> {
         return run(w, pass, x);
       },
     });
-    this.#infos.set(name, Object.freeze({ name, group: name.slice(0, name.indexOf(".")), doc: spec.doc, params }));
+    this.#infos.set(name, Object.freeze({ name, group: name.slice(0, name.indexOf(".")), tier, doc: spec.doc, params }));
   }
   /** 全部命令，照名字排；冻住的。 */
   list(): readonly CommandInfo[] { return Object.freeze([...this.#infos.keys()].sort(byStr).map((n) => this.#infos.get(n)!)); }

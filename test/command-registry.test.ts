@@ -3,6 +3,7 @@
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只经 lib/command-registry/index.ts 和测试的工具文件。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：测试第 3 条（清单 = 底下那张表的名字、组对）、第 6 条（lib、src 里只有登记册叫底下那张表的 define）；
 //   第 3 条经 lib/expansion、lib/dependency 的出口登记十一条命令（第 3 段：asset.removeOrphans 删了、两条改名；第 4 段：part.move、part.setOverride 各拆成两条）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：级 tier 必给、list() 带着；第十种样子 union、list 的 allowEmpty（对的、错的、写错的样子）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { CommandRegistry, type CommandSpec, type Shape } from "../lib/command-registry/index.ts";
 import { registerPartCommands } from "../lib/expansion/index.ts";
@@ -13,7 +14,7 @@ import { fresh, gid } from "./asset-workpiece-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const throwsRe = (f: () => unknown, re: RegExp, what: string) => { let m = ""; try { f(); } catch (e) { m = String((e as Error).message); } assert(re.test(m), `${what}：该抛 ${re}，实得 ${J(m)}`); };
-const spec = (name: string, more: Partial<CommandSpec<AssetWriter>> = {}): CommandSpec<AssetWriter> => ({ name, doc: "Does a thing.", params: {}, run() {}, ...more });
+const spec = (name: string, more: Partial<CommandSpec<AssetWriter>> = {}): CommandSpec<AssetWriter> => ({ name, doc: "Does a thing.", tier: "high", params: {}, run() {}, ...more });
 
 describe("大刀第十八刀测试第 1 条：define 拒", () => {
   it("名字不是「组.动作」、重名、说明空、没有 run、参数表不是字典 = 抛；拒了的不进清单也不进底下那张表", () => {
@@ -27,6 +28,9 @@ describe("大刀第十八刀测试第 1 条：define 拒", () => {
     throwsRe(() => reg.define(spec("part.x", { run: undefined as never })), /no run/, "没有 run");
     throwsRe(() => reg.define(spec("part.x", { params: [] as never })), /a dictionary from name/, "参数表是清单");
     throwsRe(() => reg.define(null as never), /a command is/, "不是对象");
+    throwsRe(() => reg.define(spec("part.x", { tier: undefined as never })), /tier is "low" or "high"/, "没给级");
+    throwsRe(() => reg.define(spec("part.x", { tier: "mid" as never })), /tier is "low" or "high"/, "级不认识");
+    throwsRe(() => reg.define(spec("part.x", { tier: "HIGH" as never })), /tier is "low" or "high"/, "级大写");
     eq(J(reg.list().map((c) => c.name)), J(["part.add"]), "清单里只有登记成了的");
     eq(J(reg.table.names()), J(["part.add"]), "底下那张表也只有它");
   });
@@ -47,6 +51,12 @@ describe("大刀第十八刀测试第 1 条：define 拒", () => {
       [{ kind: "record", fields: {} }, /a record has at least one field/, "空的 record"],
       [{ kind: "record", fields: { a: { shape: { kind: "string" }, required: true } } }, /a param has no "required"/, "record 里的 Param 多一个键"],
       [{ kind: "record", fields: { a: { kind: "string" } } }, /a param has no "kind"/, "record 里直接写了样子（少了 shape 一层）"],
+      [{ kind: "list", of: { kind: "string" }, allowEmpty: false }, /list\.allowEmpty is true or left out/, "list 的 allowEmpty: false"],
+      [{ kind: "union", of: [] }, /union\.of is a list of at least two shapes/, "空的 union"],
+      [{ kind: "union", of: [{ kind: "string" }] }, /union\.of is a list of at least two shapes/, "只有一种的 union"],
+      [{ kind: "union", of: { kind: "string" } }, /union\.of is a list of at least two shapes/, "union.of 不是清单"],
+      [{ kind: "union", of: [{ kind: "string" }, { kind: "x" }] }, /\.of\[1\]: unknown shape kind/, "union 第二个写错"],
+      [{ kind: "union", of: [{ kind: "string" }, { kind: "number" }], unique: true }, /union has no "unique"/, "union 多一个键"],
     ];
     for (const [s, re, what] of bad) throwsRe(() => reg.define(spec("t.x", { params: { p: { shape: s as Shape } } })), re, what);
     throwsRe(() => reg.define(spec("t.x", { params: { p: { shape: { kind: "string" }, optional: false as never } } })), /optional is true or left out/, "optional: false");
@@ -63,7 +73,7 @@ describe("大刀第十八刀测试第 1 条：define 拒", () => {
 /** 一份工件上登记一条只有一个参数 v 的命令：run 记下拿到的参数、写一样东西。交回「跑一下」。 */
 function probe(shape: Shape, optional = false) {
   const k = fresh(), seen: Json[] = [];
-  k.reg.define({ name: "t.probe", doc: "Records its args and writes one asset.", params: { v: optional ? { shape, optional: true } : { shape } },
+  k.reg.define({ name: "t.probe", doc: "Records its args and writes one asset.", tier: "high", params: { v: optional ? { shape, optional: true } : { shape } },
     run(w, p, a) { seen.push(a as Json); w.add(p, gid(0x99 + seen.length), "plain"); } });
   return { k, seen, go: (args: Json | undefined) => k.aw.gestures.do(args === undefined ? { name: "t.probe" } : { name: "t.probe", args }) };
 }
@@ -84,11 +94,20 @@ const CASES: readonly { what: string; shape: Shape; good: readonly Json[]; bad: 
     bad: [[[], /v is a dictionary/], ["x", /v is a dictionary/], [{ "": 1 }, /v has an empty key/]] },
   { what: "tuple", shape: { kind: "tuple", of: [{ kind: "guid" }, { kind: "number" }] }, good: [[G1, 1]],
     bad: [[[G1], /v is a list of 2/], [[G1, 1, 2], /list of 2/], [[1, G1], /v\[0\] 1 is not a lowercase/], [{}, /list of 2/]] },
+  { what: "list（可以空）", shape: { kind: "list", of: { kind: "number" }, allowEmpty: true }, good: [[], [1, 2]],
+    bad: [["x", /v is a list$/], [{}, /v is a list$/], [null, /v is a list$/], [["1"], /v\[0\] "1" is not a number/]] },
+  { what: "list（不许重、可以空）", shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, unique: true, allowEmpty: true }, good: [[], ["1", 1]],
+    bad: [[["a", "a"], /v names "a" twice/], [[2, 2], /v names 2 twice/]] },
+  { what: "union（字符串或者数）", shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, good: ["a", 0, -2.5],
+    bad: [["", /v fits none of its 2 shapes \(v "" is not a non-empty string; v "" is not a number\)/], [null, /fits none of its 2 shapes/], [true, /fits none/], [[], /fits none/]] },
+  { what: "union（里面有 record）", shape: { kind: "union", of: [{ kind: "string" }, { kind: "record", fields: { by: { shape: { kind: "string" } }, is: { shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] } } } }] },
+    good: ["a", { by: "guid", is: "x" }, { by: "guid", is: 3 }],
+    bad: [[{ by: "guid" }, /fits none of its 2 shapes \(.*v is missing is\)/], [{ by: "guid", is: "x", z: 1 }, /v has an unknown key "z"/], [{ by: "guid", is: true }, /v\.is fits none of its 2 shapes \(v\.is true is not a non-empty string; v\.is true is not a number\)/]] },
   { what: "record", shape: { kind: "record", fields: { a: { shape: { kind: "string" } }, b: { shape: { kind: "number" }, optional: true } } }, good: [{ a: "x" }, { a: "x", b: 1 }],
     bad: [[{}, /v is missing a/], [{ b: 1 }, /v is missing a/], [{ a: "x", c: 1 }, /v has an unknown key "c"/], [{ a: "", b: 1 }, /v\.a "" is not a non-empty string/], [{ a: "x", b: "1" }, /v\.b "1" is not a number/], [[], /v is \{ a, b \}/], [null, /v is \{ a, b \}/]] },
 ];
 
-describe("大刀第十八刀测试第 2 条：九种样子；多的键、少的键、可省的键；查不过 = 什么都没写、历史不多一条", () => {
+describe("大刀第十八刀测试第 2 条（第二十刀：十种）：样子；多的键、少的键、可省的键；查不过 = 什么都没写、历史不多一条", () => {
   for (const c of CASES) it(c.what, () => {
     const { k, seen, go } = probe(c.shape), h = k.aw.history;
     for (const v of c.good) { go({ v }); eq(J(seen[seen.length - 1]), J({ v }), `对的 ${J(v)}：run 拿到的就是它`); }
@@ -115,7 +134,7 @@ describe("大刀第十八刀测试第 2 条：九种样子；多的键、少的�
   });
   it("样子之外的检查归 run：run 抛 = 照样什么都没写", () => {
     const k = fresh(), h = k.aw.history, before = k.look(true);
-    k.reg.define({ name: "t.half", doc: "Writes, then throws.", params: { g: { shape: { kind: "guid" } } }, run(w, p, a) { w.add(p, a.g as string, "plain"); throw new Error("t.half: not now"); } });
+    k.reg.define({ name: "t.half", doc: "Writes, then throws.", tier: "high", params: { g: { shape: { kind: "guid" } } }, run(w, p, a) { w.add(p, a.g as string, "plain"); throw new Error("t.half: not now"); } });
     throwsRe(() => k.aw.gestures.do({ name: "t.half", args: { g: G1 } }), /^t\.half: not now$/, "run 自己的检查");
     eq(k.look(true), before, "没写"); eq(h.entries().length, 0, "历史没多");
   });
@@ -132,6 +151,7 @@ describe("大刀第十八刀测试第 3 条：list() 的名字 = 底下那张表
     eq(J([...reg.table.names()].sort()), J(ELEVEN), "底下那张表里也正好这十一条");
     for (const c of L) {
       eq(c.group, c.name.slice(0, c.name.indexOf(".")), `${c.name} 的组`);
+      eq(c.tier, c.name === "asset.remove" ? "low" : "high", `${c.name} 的级（第二十刀：asset.remove 是底层的，其余十条上层）`);
       assert(c.doc.trim().length > 0 && /^[\x20-\x7e]+$/.test(c.doc), `${c.name} 的说明是一句英文`);
       assert(reg.get(c.name) === c, `${c.name}：get 和 list 是同一份`);
     }

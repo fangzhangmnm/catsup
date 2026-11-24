@@ -14,10 +14,11 @@ export const OUT = "api/commands.md";
 function shapeText(s: Shape): string {
   switch (s.kind) {
     case "guid": case "string": case "number": case "boolean": case "json": return s.kind;
-    case "list": return `list of ${shapeText(s.of)}${s.unique ? "（不许重）" : ""}`;
+    case "list": return `list of ${shapeText(s.of)}${s.unique ? "（不许重）" : ""}${s.allowEmpty ? "（可以空）" : ""}`;
     case "map": return `map ${s.keys} → ${shapeText(s.of)}${s.allowEmpty ? "（可以空）" : ""}`;
     case "tuple": return `tuple [${s.of.map(shapeText).join(", ")}]`;
     case "record": return `record { ${Object.keys(s.fields).map((k) => `${k}${s.fields[k].optional ? "?" : ""}`).join(", ")} }`;
+    case "union": return s.of.map(shapeText).join(" | ");
   }
 }
 function paramLines(name: string, p: Param, indent: string): string[] {

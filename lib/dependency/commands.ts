@@ -44,8 +44,8 @@ function removeAll(cmd: string) {
 
 /** 经登记册登记。 */
 export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): void {
-  reg.define({ name: "asset.remove", doc: "Removes the given assets; their users are left pointing at nothing.", params: { guids: GUIDS }, run: removeAll("asset.remove") });
-  reg.define({ name: "asset.remapUsers", doc: "Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one.",
+  reg.define({ name: "asset.remove", tier: "low", doc: "Removes the given assets; their users are left pointing at nothing.", params: { guids: GUIDS }, run: removeAll("asset.remove") });
+  reg.define({ name: "asset.remapUsers", tier: "high", doc: "Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one.",
     params: {
       map: { shape: { kind: "map", keys: "guid", of: { kind: "guid" } }, doc: "Old asset guid to new asset guid; the old one may be gone, the new one must be in this file." },
       within: { ...GUIDS, optional: true, doc: "Only edit these users (default: every user of an old asset)." },

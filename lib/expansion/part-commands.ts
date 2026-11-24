@@ -82,7 +82,7 @@ function ensureParts(w: AssetWriter, p: WritePass, owner: Guid, keyed: boolean):
 /** 把部件的动作经登记册登记。名字都以 "part." 或者 "asset." 开头。 */
 export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   /** owner、part（{ guid, asset, override? }）、before?：插一项（没有 parts 键 = 先放一张空的）；插在 before 前面，没给 = 最后。 */
-  reg.define({ name: "part.add", doc: "Adds one part to the owner's parts list, before the given part or at the end.",
+  reg.define({ name: "part.add", tier: "high", doc: "Adds one part to the owner's parts list, before the given part or at the end.",
     params: {
       owner: OWNER,
       part: { shape: { kind: "record", fields: { guid: GUID, asset: { shape: { kind: "guid" }, doc: "The asset this part places." },
@@ -102,14 +102,14 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** owner、parts：删这几项。 */
-  reg.define({ name: "part.remove", doc: "Removes the given parts from the owner's parts list.", params: { owner: OWNER, parts: PART_IDS }, run(w, p, a) {
+  reg.define({ name: "part.remove", tier: "high", doc: "Removes the given parts from the owner's parts list.", params: { owner: OWNER, parts: PART_IDS }, run(w, p, a) {
     const C = "part.remove", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
     needParts(C, w, owner, ids, keyed);
     w.delete(p, owner, ["parts"], ids, { by: "guid" });
   } });
 
   /** owner、part、to：换主人——放到 to 的 parts 的最后；guid 不换，那一项原样。to 就是 owner = 抛（换先后用 part.reorder）。 */
-  reg.define({ name: "part.setOwner", doc: "Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. `to` must not be the current owner (to change the order, use part.reorder).",
+  reg.define({ name: "part.setOwner", tier: "high", doc: "Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. `to` must not be the current owner (to change the order, use part.reorder).",
     params: { owner: OWNER, part: PART_ID, to: { shape: { kind: "guid" }, doc: "The new owner (not the current one)." } },
     run(w, p, a) {
     const C = "part.setOwner", owner = a.owner as Guid, to = a.to as Guid, id = a.part as Guid;
@@ -124,7 +124,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** owner、part、before?：同一个主人里换先后（给了 before = 插到它前面；不给 = 最后）；guid 不换，那一项原样。 */
-  reg.define({ name: "part.reorder", doc: "Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out.",
+  reg.define({ name: "part.reorder", tier: "high", doc: "Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out.",
     params: { owner: OWNER, part: PART_ID, before: { ...PART_ID, optional: true } },
     run(w, p, a) {
     const C = "part.reorder", owner = a.owner as Guid, id = a.part as Guid;
@@ -141,7 +141,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** owner、parts、asset：这几项改成摆 asset。 */
-  reg.define({ name: "part.setAsset", doc: "Makes the given parts place another asset.",
+  reg.define({ name: "part.setAsset", tier: "high", doc: "Makes the given parts place another asset.",
     params: { owner: OWNER, parts: PART_IDS, asset: { shape: { kind: "guid" }, doc: "The asset the parts will place." } }, run(w, p, a) {
     const C = "part.setAsset", owner = a.owner as Guid, ids = a.parts as Guid[], asset = a.asset as Guid, { keyed } = ownerOf(C, w, owner);
     needParts(C, w, owner, ids, keyed);
@@ -149,7 +149,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** owner、parts、name、values（和 parts 一样长）：给这几项各设这一格（整个为单位），盖住它用的那个 asset 的同名 property。null 是普通的值。 */
-  reg.define({ name: "part.setProperty", doc: "Sets one property on each of the given parts, one value per part; it covers the property of the same name on the asset the part uses. null is a value like any other.",
+  reg.define({ name: "part.setProperty", tier: "high", doc: "Sets one property on each of the given parts, one value per part; it covers the property of the same name on the asset the part uses. null is a value like any other.",
     params: { owner: OWNER, parts: PART_IDS, name: { shape: { kind: "string" }, doc: "The property name." },
       values: { shape: { kind: "list", of: { kind: "json" } }, doc: "One value per part, in the same order." } },
     run(w, p, a) {
@@ -167,7 +167,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** owner、parts、name：拿掉这几项自己的这一格，回到它用的那个 asset 自己的值；本来就没有这一格的跳过（不报错、不写）。 */
-  reg.define({ name: "part.revertProperty", doc: "Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped.",
+  reg.define({ name: "part.revertProperty", tier: "high", doc: "Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped.",
     params: { owner: OWNER, parts: PART_IDS, name: { shape: { kind: "string" }, doc: "The property name." } },
     run(w, p, a) {
     const C = "part.revertProperty", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
@@ -177,7 +177,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** pairs（[[旧 guid, 新 guid], …]）：每样抄一份（只抄一层）；这一组里互相指着的改指新的，指着外面的不动；里面部件的 guid 照抄。 */
-  reg.define({ name: "asset.shallowCopy", doc: "Shallow copy: copies only the listed assets, each to its new guid (properties, tables and table notes; not the blob). "
+  reg.define({ name: "asset.shallowCopy", tier: "high", doc: "Shallow copy: copies only the listed assets, each to its new guid (properties, tables and table notes; not the blob). "
       + "Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). "
       + "For a deep copy, list everything it uses (its dependency closure).",
     params: { pairs: { shape: { kind: "list", of: { kind: "tuple", of: [{ kind: "guid" }, { kind: "guid" }] } }, doc: "[old guid, new guid] pairs." } },
@@ -196,7 +196,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** owner、parts、guid（新的）：这几项摆的得是同一样东西；抄它一份成新的，这几项改成摆新的。 */
-  reg.define({ name: "part.makeUnique", doc: "Copies the one asset the given parts place to a new guid and makes those parts place the copy.",
+  reg.define({ name: "part.makeUnique", tier: "high", doc: "Copies the one asset the given parts place to a new guid and makes those parts place the copy.",
     params: { owner: OWNER, parts: PART_IDS, guid: { shape: { kind: "guid" }, doc: "The new guid for the copy." } }, run(w, p, a) {
     const C = "part.makeUnique", owner = a.owner as Guid, ids = a.parts as Guid[], guid = a.guid as Guid, { keyed } = ownerOf(C, w, owner);
     const assets = new Set(needParts(C, w, owner, ids, keyed).map((it) => it.asset.ref));
