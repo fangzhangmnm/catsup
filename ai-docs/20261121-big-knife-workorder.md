@@ -5354,69 +5354,125 @@ export class AssetSceneSource implements SceneSource {
 - `ref-walk-kit.ts` 里先建工件、后接图的那个工具和 `wired()` 看着有一截重叠，没细比。
 - 拿掉记号以后，凡是写过的东西，问到时都整行重数。这一刀量的两条路上看不出差别（见上）；以后要是出现「只改数、改得很勤、又很勤地问依赖图」的路，这里会是第一个涨的地方。
 
-### 第十八刀「命令的登记」（11:23:46 开工，11:44 做完三段，11:50 写完这一节；没到 50 分钟那个点；Claude Opus 5.5，Catsup小弟）
+### 第十八刀「命令的登记」（11:23:46 开工，11:44 做完三段，11:53 做完第 4 段，11:59 写完这一节；没到 50 分钟那个点；of → asset 那一段没开；Claude Opus 5.5，Catsup小弟）
 
 | 段 | 提交 | 时间 | 全套 |
 |---|---|---|---|
-| 1. `lib/command-registry`：`CommandRegistry`（带着底层的 `CommandTable`；`define` / `list` / `get`）、九种样子（第九种 `record`、`map` 的 `allowEmpty` 是统筹看了我的问题之后补的）；工件给 `isGuid` 开了出口；测试第 1、2 条 | 37520a8e | 11:31 | 3913 过、0 红、10 待办 |
-| 2. 两家命令经登记册登记，手写的 `argsOf` / `guidArg` / `partIdArg` / `idList` / `isObj` / `GUID_RE` 删掉；`lib/catsup-file/door.ts` 的 `GUID_RE` 换成工件的 `isGuid`；守卫和测试第 3、5、6 条 | 62a6d9a1 | 11:36 | 3915 过、0 红、10 待办 |
-| 3. 照着放一遍（`test/command-replay.test.ts`）；`scripts/gen-commands.mts` → `api/commands.md` 和它的过期测试；user 定的改名、删掉一条（见下） | 480e4e4f | 11:44 | 3915 过、0 红、10 待办 |
-| 4. `setAsset` 那行注释改成 user 1.563 定的；这一节 | 本节的提交 | 11:50 | 3915 过、0 红、10 待办（最后一遍在本节提交之前跑） |
+| 1. `lib/command-registry`：`CommandRegistry`（带着底层的 `CommandTable`；`define` / `list` / `get`）、九种样子（第九种 `record` 和 `map` 的 `allowEmpty` 是统筹看了我的问题之后补的）；工件给 `isGuid` 开了出口；测试第 1、2 条 | 37520a8e | 11:31 | 3913 过、0 红、10 待办 |
+| 2. 两家命令经登记册登记；手写的 `argsOf` / `guidArg` / `partIdArg` / `idList` / `isObj` / `GUID_RE` 删掉；`lib/catsup-file/door.ts` 的 `GUID_RE` 换成工件的 `isGuid`；守卫和测试第 3、5、6 条 | 62a6d9a1 | 11:36 | 3915 过、0 红、10 待办 |
+| 3. 照着放一遍（`test/command-replay.test.ts`）；`scripts/gen-commands.mts` 生成 `api/commands.md`，清单过期 = 测试红；user 定的改名、删掉一条（见下） | 480e4e4f | 11:44 | 3915 过、0 红、10 待办 |
+| 4. 统筹 11:50 那条总的：`part.setOverride`、`part.move` 各拆成两条，一共十一条；清单重新生成；`setAsset` 那行注释改成 user 1.563 定的 | 46c324ff | 11:53 | 3921 过、0 红、10 待办 |
+| 5. 统筹 11:52 那条：部件里的 `of` 改叫 `asset` | 没做 | — | — |
+| 这一节 | 本节的提交 | 11:59 | 只改文档；全套沿用第 4 段那一遍 |
 
-**九条命令现在的名字**：`asset.remapUsers`、`asset.remove`、`asset.shallowCopy`、`part.add`、`part.makeUnique`、`part.move`、`part.remove`、`part.setAsset`、`part.setOverride`。`part.move`、`part.setOverride` 两条怎么改（改名还是一条拆成两条）在等 user，统筹说先都别动。清单 `api/commands.md` 是生成的，给 user 过目。
+**第 5 段为什么没开**：统筹的话是「这一段估着做不完：不要开这一段」。第 4 段 11:53:47 提交后估了一下：
+- 要改的源码：`lib` 里 5 个文件（`lib/expansion` 的 parts-read、part-commands、part-graph、index，`lib/dependency/commands.ts`；`lib/command-registry` 里的 `of` 是样子的字段，不算）。
+- 要改的测试：样本、调用里写着 `of` 的 32 个文件。
+- 还要升文件库的格式号：文件库在哪里记这个号我没找到（`lib/catsup-file` 里没有叫 version 的东西），得先查。
 
-弄坏过：把 `api/commands.md` 里一个词改掉，过期那条测试红；还原后绿。测试第 6 条守卫（只有登记册叫底层的 `define`）第 2 段弄坏过一处，红了，已还原。
+这些要在 12:23 前做完，还要再跑一遍全套、写完这一节，做不完。所以照统筹的话没开，一行也没改。
+
+**十一条命令现在的名字**：`asset.remapUsers`、`asset.remove`、`asset.shallowCopy`、`part.add`、`part.makeUnique`、`part.remove`、`part.reorder`、`part.revertProperty`、`part.setAsset`、`part.setOwner`、`part.setProperty`。清单 `api/commands.md` 是生成的，给 user 过目。
+
+弄坏过：
+- 把 `api/commands.md` 里改掉一个词，过期那条测试红，还原后绿。
+- 测试第 6 条的守卫（只有登记册叫底层的 `define`）第 2 段弄坏过一处，红了，已还原。
 
 **和这一页不一样的地方**
 
-- 改名、删掉一条（参数和行为都没变；说明跟着改）：
-  - `part.setOf` → `part.repoint`（user 1.559，名字不好懂）→ `part.setAsset`（user 1.563「叫setasset吧，有宾语，好懂」）。参数名 `of` 没动，要不要改叫 `asset` 统筹在问 user。
-  - `asset.duplicate` → `asset.shallowCopy`（user 1.561）。说明写明是浅的：只抄列出来的几样；这几样里一个用着另一个的，改成用它的抄本；没列出来的照旧用原来那一份（共用）；要深抄就把它用到的全部也列进来（依赖图的 closure）。没加 deep 开关。
-  - 抄不抄表和字节（统筹让我核的）：抄 JSON 属性、全部的表（死行抄过去照旧是死行）、表的说明；**blob 不抄**。我在工件上实跑过：源有 blob，抄出来的没有。工件的 `copy`（`lib/asset-workpiece/index.ts:378`）本来就只抄这三样，命令没有另外补。已写进说明。
-  - `asset.removeOrphans` 删掉（user 1.560：它和 `asset.remove` 是同一样东西两份）。清孤儿 = 界面用 `orphans()` 列出来，开一个自己起名字的手势（`begin({ label })`），里面跑 `asset.remove`。`orphans()` 没动。登记的命令剩九条。
-  - `asset.repoint` → `asset.remapUsers`（user 1.562）。asset 和 user 这对词进官方字典：九条命令的英文说明里，说到指着它的那一方，一律写 user / users，说明里不再出现 repoint 这个词。
-  - `part.move`（user 说会和三维里的平移混）、`part.setOverride`：统筹在问 user 是改名还是一条拆成两条，这一刀没动。中间我按统筹 11:45 那条改成过 `part.setOwner`，11:46 那条到了以后撤回，没提交过。
+- 改名、拆开、删掉（行为的总和没变；说明跟着改）：
+  - `part.setOf` 先改成 `part.repoint`（user 1.559，原名不好懂），再改成 `part.setAsset`（user 1.563「叫setasset吧，有宾语，好懂」）。
+  - `asset.duplicate` → `asset.shallowCopy`（user 1.561）。说明写明它是浅的：
+    - 只抄列出来的几样；
+    - 这几样里一个用着另一个的，改成用它的抄本；
+    - 没列出来的照旧用原来那一份（共用）；
+    - 要深抄，就把它用到的全部也列进来（依赖图的 closure）。
+    - 没加 deep 开关。
+  - 抄不抄表和 blob（统筹让我核的）：
+    - 抄 JSON 属性、全部的表（死行抄过去照旧是死行）、表的说明；**blob 不抄**。
+    - 我在工件上实跑过：源有 blob，抄出来的没有。
+    - 工件的 `copy`（`lib/asset-workpiece/index.ts:378`）本来就只抄这三样，命令没有另外补。已写进说明。
+  - `asset.removeOrphans` 删掉（user 1.560：它和 `asset.remove` 是同一样东西两份）。
+    - 清孤儿 = 界面用 `orphans()` 列出来，开一个自己起名字的手势（`begin({ label })`），里面跑 `asset.remove`。
+    - `orphans()` 没动。
+  - `asset.repoint` → `asset.remapUsers`（user 1.562）。
+  - `part.setOverride` 拆成两条（user 1.567「我想的就是setproperty，然后加一个revert更舒服」）：
+    - `part.setProperty { owner, parts, name, values }`：**`null` 现在是普通的值**，存成 null。以前给 null = 拿掉。
+    - `part.revertProperty { owner, parts, name }`：拿掉这一格；本来就没有这一格的照原来的做法跳过，不报错、不写。
+  - `part.move` 拆成两条（user 1.569「setOwner和reorder同意」）：
+    - `part.setOwner { owner, part, to }`：放到新主人的最后。`to` 等于 `owner` 就抛：「to is the current owner (to change the order, use part.reorder)」。
+    - `part.reorder { owner, part, before? }`：给了 `before` 插到它前面，不给就放最后。`before` 是它自己就抛。
+    - 原来「挪到别的主人并指定位置」= 调的人在一个手势里先后跑这两条（测试里就是这么做的，一步撤销）。
+  - 中间我照统筹 11:45 那条把 `part.move` 改名成过 `part.setOwner`（一条），11:46 那条一到就整个撤回了，没提交过。
+- 说明照词典写：
+  - asset = 被用的，user = 用着它的，主人 = owner。
+  - 说明里不出现 repoint、parent、move；override 不当动词用。
+  - `part.add` 参数里那个键还叫 `override`：它是文件里的键，改不改见「以后要收拾的」。
 - 守卫的名单（新的线加 `lib/command-registry`，十五个文件夹）第 1 段就加了，没等第 3 段：第 1 段一建这个文件夹，`workpiece-view-imports-guard` 就红了。
-- `part.add` 的 `part` = `record { guid: guid, of: guid, override?: map(string → json, 可以空) }`；`before`、部件的身份照原来的要求只是非空字符串（`string`），没借这一刀收紧。
+- `part.add` 的 `part` = `record { guid: string, of: guid, override?: map(string → json，可以空) }`。`before`、部件的身份照原来的要求只是非空字符串（`string`），没借这一刀收紧。
 - 有一处比原来严一点：`override` 的键是 `map` 的 `"string"`，空字符串当键现在会被拒，原来不拒。全套没有测试碰到它。
-- 查的先后变了：样子先查（登记册），在不在后查（各家的 run），所以参数里既有样子错又有东西不在的，报的是样子那一句。两种情况下都什么都没写。
+- 查的先后变了：样子先查（登记册），在不在后查（各家的 run）。所以参数里既有样子错、又有东西不在的，报的是样子那一句。两种情况都什么都没写。
 - 「什么算 GUID 的样子」：新的线里只剩工件的 `isGuid` 一处（登记册、`door.ts` 都用它）。`src/identity/guid.ts`、`src/format/legacy/guid.ts` 没动（老程序和冻住的旧读法；统筹把「全仓只留一处」收窄成了「新的线里只留一处」）。
-- 测试第 6 条守卫怎么认「叫底层的 define」：`X.define(` 后面第一个参数不是 `{`，就算叫底层的表（登记册的 `define` 收的是 `{ name, … }`）；`customElements.define` 不算。上一代 `lib/workpiece/`、`lib/undo-tables/`、`lib/commands/` 和 `src/vendor/` 不扫。只扫 `lib`、`src`，测试的夹具不在里面（见「以后要收拾的」）。
-- 照着放一遍：九条命令都用到，十下调用（`asset.remove` 两下，其中一下就是清孤儿那个自己起名字的手势）。中间撤销重做两回（`setOverride` 之后、`remapUsers` 之后）。调用从 `history.entries()` 每一条的 `gestureMeta(e).calls` 取，在同样起点的另一份上用 `gestures.do` 照跑，两份 `freeze({ full: true }).files()` 逐字节一样。对照：和起点不一样；少放最后一下就不一样。没加新的口。
-- 过期测试直接 import 脚本 `scripts/gen-commands.mts` 的 `commandsPage()` 来比。脚本里用 node 的那两样（写文件、认「是不是被直接跑」）改成动态 import：仓里的 tsconfig 没有 node 的类型。
+- 测试第 6 条的守卫怎么认「叫底层的 define」：
+  - `X.define(` 后面第一个参数不是 `{`，就算叫底层的表（登记册的 `define` 收的是 `{ name, … }`）；`customElements.define` 不算。
+  - 上一代 `lib/workpiece/`、`lib/undo-tables/`、`lib/commands/` 和 `src/vendor/` 不扫。只扫 `lib`、`src`，测试的夹具不在里面。
+- 照着放一遍：
+  - 十一条命令都用到，十二下调用（`asset.remove` 两下，其中一下就是清孤儿那个自己起名字的手势）。
+  - 中间撤销、重做两回（`setProperty` 之后、`remapUsers` 之后）。
+  - 调用从 `history.entries()` 每一条的 `gestureMeta(e).calls` 取，在同样起点的另一份上用 `gestures.do` 照跑，两份 `freeze({ full: true }).files()` 逐字节一样。
+  - 对照：和起点不一样；少放最后一下就不一样。
+  - 没加新的口。
+- 过期测试直接 import 脚本 `scripts/gen-commands.mts` 的 `commandsPage()` 来比。脚本里用 node 的那两样（写文件、认「是不是被直接跑」）改成动态 import，因为仓里的 tsconfig 没有 node 的类型。
 - 清单页首写一次九种样子各是什么意思，每个参数只写样子的名字。原来每行都写「（非空）」，套在 list 里会成「（非空）（非空，不许重）」，读着乱。
 
 **删掉 / 改了的测试**
 
-- `test/part-commands.test.ts` 五处报错的期望改了（第 2 段）：
-  - `part.move` 的 part 给 7：原「is not a part guid」→ 现「part 7 is not a non-empty string」。
-  - `setOverride` 的 name 给 ""：原「name is」→ 现「name "" is not a non-empty string」。
-  - `setOverride` 的 name 给 3：原「name is」→ 现「name 3 is not a non-empty string」。
-  - `setOverride` 的 values 给 1：原「as long as parts」→ 现「values is a non-empty list」。
-  - `duplicate` 的 pairs 给 `[[g2]]`：原「is [old, new]」→ 现「pairs[0] is a list of 2」。
+- `test/part-commands.test.ts`：
+  - 五处报错的期望改了（第 2 段）：
+    - `part.move` 的 part 给 7：「is not a part guid」→「part 7 is not a non-empty string」。
+    - `setOverride` 的 name 给 ""：「name is」→「name "" is not a non-empty string」。
+    - `setOverride` 的 name 给 3：「name is」→「name 3 is not a non-empty string」。
+    - `setOverride` 的 values 给 1：「as long as parts」→「values is a non-empty list」。
+    - `duplicate` 的 pairs 给 `[[g2]]`：「is [old, new]」→「pairs[0] is a list of 2」。
+  - 第 4 段：每条命令一格的表从七格变九格。
+    - `part.move` 那一格换成 `part.setOwner`：放到最后；坏参数加了「to 就是原来的主人」「带 before = unknown arg」。
+    - 加一格 `part.reorder`。
+    - `part.setOverride` 那一格换成 `part.setProperty`：P2 那一格原来给 null 是拿掉，现在存成 null。
+    - 加一格 `part.revertProperty`。
+  - 第 4 段：「move 到没有 parts 的东西、move 只换先后」改成在一个手势里先 `setOwner` 再 `reorder`，查一步撤销两条、重做；只换先后改用 `reorder`。
+  - 第 4 段：「setOverride：拿掉本来就没有的格 = 不写」改用 `revertProperty`，加一句「null 存进去，不是拿掉」。
+  - 第 4 段：十万部件那条，换先后用 `reorder`、挪去别处用 `setOwner`，断言没改。
+- 四处随机走（`dependency`、`asset-scene-source`、`place-index`、夹具 `ref-walk-kit`），第 4 段：
+  - `move` 一格拆成 `setOwner`、`reorder` 两格；`setOverride` 一格拆成 `setProperty`、`revertProperty` 两格。
+  - `setProperty` 不再发 null，拿掉改走 `revertProperty`。
+  - `setOwner` 有 15% 发 `to = owner`，应该抛。
+  - 覆盖清单跟着改，全绿。
+- 第 4 段，直接写的调用：
+  - `asset-scene-source` 一处「同一个主人、没给 before 的 move」改成 `reorder`。
+  - 别的直接写的 `setOverride`（值都不是 null）改成 `setProperty`，断言没改：`asset-scene-source`、`dep-part-graph` 四处、`place-index` 一处，还有脚本 `scripts/scene-drag-measure.mts`。
 - `test/dependency.test.ts`：
   - 出口守卫加 `lib/command-registry/index.ts`（只许类型），带两条对照（第 2 段）。
-  - 「asset.removeOrphans：删哪几样照参数」改成「清孤儿 = 先问 orphans()，自己起名字的手势里跑 asset.remove」：查撤销栏里是手势的名字、历史里记的是 `asset.remove`，撤销、重做，对五个读法（第 3 段）。
-  - 「参数不对」那一组去掉 `removeOrphans` 那七句。
-  - 体检去掉两条（`removeOrphans`、`removeOrphans 有不在的`）。
+  - 「asset.removeOrphans：删哪几样照参数」改成「清孤儿 = 先问 orphans()，自己起名字的手势里跑 asset.remove」（第 3 段）：查撤销栏里是手势的名字、历史里记的是 `asset.remove`，撤销、重做，对五个读法。
+  - 「参数不对」那一组去掉 `removeOrphans` 那七句；体检去掉两条（`removeOrphans`、`removeOrphans 有不在的`）。
   - 随机走里那一格改叫 `orphans`，照 `orphans()` 的结果发 `asset.remove`；覆盖清单去掉 `成:asset.removeOrphans`。
-- `test/ref-walk-kit.ts`：随机走的命令名单去掉 `removeOrphans`。抽到的次数没变，抽到什么变了。所有用它的随机走都还是绿的。
+- `test/ref-walk-kit.ts`：随机走的命令名单去掉 `removeOrphans`。
 - `test/expansion.test.ts` 守卫许 `lib/expansion` 只拿登记册的类型（第 2 段）。
 - 夹具 `test/asset-workpiece-kit.ts`：`commands(t)` 收一张表，`Kit` 带 `reg`。用它的测试改成经 `k.reg` 登记，断言没改：`asset-scene-source`、`place-index` 两处、`part-commands`、`dep-part-graph` 两处、`ref-walk-kit`、`dependency` 的 `world()`。脚本 `scripts/scene-drag-measure.mts` 也一样。
-- 九个测试文件里命令名跟着改名替换，断言没改：`part-commands`、`dependency`、`asset-scene-source`、`place-index`、`dep-part-graph`、`ref-walk-kit`、`command-registry`、`command-replay`、`run.mjs` 的注释。
+- 第 3 段的改名（`setOf`、`duplicate`、`repoint`）在九个测试文件里跟着替换，断言没改。
 - 新加的：
-  - `test/command-registry.test.ts`（17 条：define 拒什么、九种样子各一组对的错的、整份参数、可省、查不过什么都不写、九条名字等于底层表、守卫带对照）。
+  - `test/command-registry.test.ts`（17 条：define 拒什么、九种样子各一组对的错的、整份参数、可省、查不过什么都不写、十一条名字等于底层表、守卫带对照）。
   - `test/command-replay.test.ts`（2 条）。
   - `workpiece-view-imports-guard` 加一条：登记册只 import `lib/undo/index.ts`、`lib/asset-workpiece/index.ts`。
 
 **以后要收拾的（这一刀没做，只记）**
 
-- 代码里的函数名还带着 repoint：`lib/dependency/refs.ts` 的 `repoint`、`rewriteRefs`、写口 `AssetWriter.repoint`。`test/dependency.test.ts` 里的 `RP` 和「repoint …」那些中文标签也还在。统筹说这一刀不改。
-- 参数名 `of`（`part.setAsset`、`part.add` 的 `part.of`）是文件格式里的字，要不要改叫 `asset` 等 user。
-- `part.move`、`part.setOverride` 等 user 定名字或拆法（统筹那边的提法：`part.move` 拆成换主人、换先后两条；`part.setOverride` 拆成设一个值、拿掉这一格两条，`null` 不再表示拿掉）。
+- **`of` → `asset`（user 1.568 批了）没做**，规模见上面「第 5 段为什么没开」。建议另起一刀，先查文件库在哪里记格式号。
+- `part.add` 参数里、存着的部件里那个键还叫 `override`（文件里的字），说明里已经不当动词用。要不要跟 `of` 一起改名，等 user。
+- 代码里的函数名还带着 repoint：`lib/dependency/refs.ts` 的 `repoint`、`rewriteRefs`、写口 `AssetWriter.repoint`；`test/dependency.test.ts` 里的 `RP` 和「repoint …」那些中文标签也还在。统筹说这一刀不改。
 - `asset.shallowCopy` 不抄 blob：欠账页那句「抄一样东西时不带它那块字节」照旧成立。要不要带、带的话浅抄时 blob 算不算「列出来的」，没定。
 - 夹具 `test/asset-workpiece-kit.ts` 里的例子命令（`setProp`、`add`、`remove` 这些）还是直接登记在底层那张表上，不经登记册。守卫只扫 `lib`、`src`，管不到它们。
-- 守卫是按字面认的：经别名、算出来的名字去叫底层的 `define` 认不出来。
-- `scripts/gen-commands.mts` 手写着登记哪两家（部件、引用）。以后加一家要在那里加一行，不加的话清单和测试一起漏掉它，没有守卫会红。
+- 守卫是按字面认的：经别名、算出来的名字去叫底层的 `define`，认不出来。
+- `scripts/gen-commands.mts` 手写着登记哪两家（部件、引用）。以后加一家要在那里加一行；不加的话清单和测试一起漏掉它，没有守卫会红。
 - 「改东西只能经登记过的命令」的全仓守卫、直接写的手势怎么登记、i18n：照这一页，这一刀都不做。
-- `ai-docs/20261121-translation-registry.md` 补一行：`lib/command-registry` 进新的线，它只 import `lib/undo` 和工件的 `isGuid`（统筹补）。
+- 好几个只是跟着改名的测试文件头上没加 edited 那一行。
+- `ai-docs/20261121-translation-registry.md` 要补一行：`lib/command-registry` 进新的线，它只 import `lib/undo` 和工件的 `isGuid`（统筹补）。
