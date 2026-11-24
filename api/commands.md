@@ -2,9 +2,31 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 11 条，照名字排。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 15 条，照名字排。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（九种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 非空的清单（「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）。
+
+## asset.add
+
+Adds a new asset with the given type and properties.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The new asset's guid (not in this file yet).
+  - `type`（必有）：string — The asset type (one of the registered types).
+  - `properties`（可省）：map string → json（可以空） — Its properties (default: none).
+
+## asset.insertItems
+
+Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the list.
+  - `by`（必有）：string — The id field of the list's items.
+  - `items`（必有）：list of json — The items to insert, in order.
+  - `before`（可省）：string | number — Insert before the item with this id (default: at the end).
 
 ## asset.remapUsers
 
@@ -22,6 +44,32 @@ Removes the given assets; their users are left pointing at nothing.
 - 组：asset
 - 参数：
   - `guids`（必有）：list of guid（不许重） — Assets in this file.
+
+## asset.removeValues
+
+Removes children from one container of an asset's properties (keys of a dictionary, or items of a list with ids), or the place given by `sub` inside each.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the container to write in (empty = the top).
+  - `ids`（必有）：list of string | number（不许重） — The children of that container: keys of a dictionary, or ids (by `by`) of items in a list.
+  - `by`（可省）：string — The id field when the container is a list of items with ids.
+  - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
+
+## asset.setValues
+
+Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the container to write in (empty = the top).
+  - `ids`（必有）：list of string | number（不许重） — The children of that container: keys of a dictionary, or ids (by `by`) of items in a list.
+  - `values`（可省）：list of json — One value per child, in the same order as ids.
+  - `value`（可省）：json — One value for every child.
+  - `by`（可省）：string — The id field when the container is a list of items with ids.
+  - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
 ## asset.shallowCopy
 
@@ -105,11 +153,12 @@ Gives one part a new owner: it goes to the end of the parts list of `to`, keepin
 
 ## part.setProperty
 
-Sets one property on each of the given parts, one value per part; it covers the property of the same name on the asset the part uses. null is a value like any other.
+Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. null is a value like any other.
 
 - 组：part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `name`（必有）：string — The property name.
-  - `values`（必有）：list of json — One value per part, in the same order.
+  - `values`（可省）：list of json — One value per part, in the same order.
+  - `value`（可省）：json — One value for every part.

@@ -2,12 +2,14 @@
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第十八刀」第 3、4 节。
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第十八刀第 4 段）：十一条（part.move、part.setOverride 各拆成两条），十二下调用。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第二十刀第 3 段）：十五条（多了底层四条；asset.remove 搬到 lib/asset-commands），十八下调用。
 // 只经公开的面：lib/command-registry、lib/expansion、lib/dependency、lib/catsup-file、lib/undo 的出口（gestureMeta），夹具 catsup-file-kit.ts，
 // 和生成清单的脚本 scripts/gen-commands.mts 的 commandsPage()（清单是那个脚本的生成物，比的就是它）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { CommandRegistry } from "../lib/command-registry/index.ts";
 import { registerPartCommands } from "../lib/expansion/index.ts";
 import { registerDependencyCommands } from "../lib/dependency/index.ts";
+import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 import type { AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
 import { gestureMeta, type Call, type Json } from "../lib/undo/index.ts";
 import type { CatsupFile } from "../lib/catsup-file/index.ts";
@@ -18,7 +20,7 @@ const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: "
 const J = (v: unknown) => JSON.stringify(v);
 const P = (n: number): Guid => `00000000-0000-4000-9000-${n.toString(16).padStart(12, "0")}`;
 const D = (n: number) => `workpiece/definitions/${gid(n)}/properties.json`;
-const ELEVEN = ["asset.remapUsers", "asset.remove", "asset.shallowCopy", "part.add", "part.makeUnique", "part.remove", "part.reorder", "part.revertProperty", "part.setAsset", "part.setOwner", "part.setProperty"];
+const FIFTEEN = ["asset.add", "asset.insertItems", "asset.remapUsers", "asset.remove", "asset.removeValues", "asset.setValues", "asset.shallowCopy", "part.add", "part.makeUnique", "part.remove", "part.reorder", "part.revertProperty", "part.setAsset", "part.setOwner", "part.setProperty"];
 
 /** 起点：1 摆着 2、3（P1、P2）；2 指着 5；3、4 空的；5 被 2 指着；6 没人用（清孤儿那一下删）；7 要删的。 */
 function start(): Map<string, Uint8Array> {
@@ -31,16 +33,16 @@ function start(): Map<string, Uint8Array> {
     [D(5)]: J({ name: "five" }), [D(6)]: J({ name: "six" }), [D(7)]: J({ name: "seven" }),
   });
 }
-/** 同一个起点开一份：自己的登记册，十一条命令都登记。 */
+/** 同一个起点开一份：自己的登记册，十五条命令都登记。 */
 async function open(): Promise<CatsupFile> {
   const reg = new CommandRegistry<AssetWriter>();
-  registerPartCommands(reg); registerDependencyCommands(reg);
+  registerPartCommands(reg); registerDependencyCommands(reg); registerAssetCommands(reg);
   return openClean(start(), opts({ commands: reg.table }));
 }
 async function bytesOf(f: CatsupFile): Promise<ReadonlyMap<string, Uint8Array>> { const s = f.freeze({ full: true }); const m = await s.files(); f.discard(s); return m; }
 
 describe("大刀第十八刀测试第 4 条：一串命令照着放一遍", () => {
-  it("一份上用十一条命令做一串（中间撤销、重做；清孤儿是自己起名字的手势里跑 asset.remove）；从历史里取出每一条的调用，在另一份同样起点的上照跑；两份存出来的字节一样", async () => {
+  it("一份上用十五条命令做一串（中间撤销、重做；清孤儿是自己起名字的手势里跑 asset.remove）；从历史里取出每一条的调用，在另一份同样起点的上照跑；两份存出来的字节一样", async () => {
     const A = await open(), B = await open(), wa = A.workpiece, h = wa.history;
     const go = (name: string, args: Json) => wa.gestures.do({ name, args });
     go("part.add", { owner: gid(1), part: { guid: P(3), asset: gid(4), override: {} }, before: P(2) });
@@ -54,13 +56,20 @@ describe("大刀第十八刀测试第 4 条：一串命令照着放一遍", () =
     go("part.makeUnique", { owner: gid(1), parts: [P(1)], guid: gid(0x14) });
     go("asset.remapUsers", { map: { [gid(5)]: gid(3) } });
     h.undo(); h.redo();
+    go("asset.add", { guid: gid(0x16), type: "definitions", properties: { name: "sixteen", list: [{ id: 1, v: 0 }] } });
+    go("asset.setValues", { guid: gid(0x16), at: [], ids: ["name", "tint"], values: ["16", 3] });
+    go("asset.insertItems", { guid: gid(0x16), at: ["list"], by: "id", items: [{ id: 0 }], before: 1 });
+    go("asset.setValues", { guid: gid(0x16), at: ["list"], ids: [0, 1], by: "id", sub: ["v"], value: 2 });
+    h.undo(); h.redo();
+    go("asset.removeValues", { guid: gid(0x16), at: ["list"], ids: [1], by: "id" });
+    go("part.setProperty", { owner: gid(1), parts: [P(3)], name: "display", value: { hidden: true } });
     go("part.remove", { owner: gid(4), parts: [P(2)] });
     go("asset.remove", { guids: [gid(7)] });
     const gs = wa.gestures.begin({ label: "clean up unused" }); gs.run({ name: "asset.remove", args: { guids: [gid(6)] } }); gs.commit();
     // 从历史里取调用（撤销栈从底到顶 = 做的先后）
     const calls: Call[] = h.entries().flatMap((e) => gestureMeta(e)?.calls ?? []);
-    eq(J([...new Set(calls.map((c) => c.name))].sort()), J(ELEVEN), "十一条命令都用到了，历史里都记着");
-    eq(calls.length, 12, "一下一条（asset.remove 两下）");
+    eq(J([...new Set(calls.map((c) => c.name))].sort()), J(FIFTEEN), "十五条命令都用到了，历史里都记着");
+    eq(calls.length, 18, "一下一条（asset.remove、asset.setValues、part.setProperty 各两下）");
     for (const c of calls) B.workpiece.gestures.do(c);
     const a = await bytesOf(A), b = await bytesOf(B), s0 = await bytesOf(await open());
     eq(mapDiff(a, b), null, "照着放一遍：存出来的字节一样");
@@ -77,7 +86,7 @@ describe("大刀第十八刀测试第 4 条：命令清单不过期", () => {
   it(`${OUT} = scripts/gen-commands.mts 现在生成的那一页（不一样 = 重跑 node scripts/gen-commands.mts）`, () => {
     const now = commandsPage(), file = fs.readFileSync(OUT, "utf8");
     eq(file === now, true, `${OUT} 过期了：重跑 node scripts/gen-commands.mts`);
-    for (const n of ELEVEN) assert(now.includes(`\n## ${n}\n`), `清单里有 ${n}`);
+    for (const n of FIFTEEN) assert(now.includes(`\n## ${n}\n`), `清单里有 ${n}`);
     assert(now.replace("## part.add", "## part.adds") !== file, "对照：改一个字就点得出来");
   });
 });

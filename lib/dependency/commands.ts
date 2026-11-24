@@ -1,4 +1,4 @@
-// lib/dependency/commands.ts —— 引用这一组的两条命令：asset.remove、asset.remapUsers（大刀第十二刀第 2 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
+// lib/dependency/commands.ts —— 引用这一组的命令：asset.remapUsers（asset.remove 第二十刀搬到 lib/asset-commands；大刀第十二刀第 2 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 2 段）。
 // 每条命令先把参数查完（样子、在不在、重复）再写：查不过 = 抛，什么都没写。
 // 不连删：删掉还被用着的东西，用它的那些照旧指着它（变成找不到）；「还有人在用」这个库不拦——强删 = 界面先问 usedBy、再发 asset.remove。
@@ -12,6 +12,8 @@
 //   这里只剩样子之外的：在不在、旧的和新的是不是同一个。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：asset.repoint 改名 asset.remapUsers（user 定）；说明里「指着它的一方」一律叫 user（user 定的官方字典：asset = 被用的，user = 用着它的）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：asset.removeOrphans 删掉（user 1.560：和 asset.remove 是同一样东西两份；撤销栏的名字是手势的 label）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：asset.remove 是底层命令（照写的面 remove），搬到 lib/asset-commands；这里只剩 asset.remapUsers（上层）。
+//   上面第 1、4、5 行说的 asset.remove 现在住那边，意思不变。
 import type { AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import type { CommandRegistry, Param } from "../command-registry/index.ts";
 import type { WritePass } from "../undo/index.ts";
@@ -34,17 +36,8 @@ function usersOf(w: AssetWriter, map: ReadonlyMap<Guid, Guid>): Guid[] {
   return out;
 }
 
-function removeAll(cmd: string) {
-  return (w: AssetWriter, p: WritePass, a: { readonly [k: string]: unknown }): number => {
-    const gs = present(cmd, w, a.guids as Guid[], "guids");
-    for (const g of gs) w.remove(p, g);
-    return gs.length;
-  };
-}
-
 /** 经登记册登记。 */
 export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): void {
-  reg.define({ name: "asset.remove", tier: "low", doc: "Removes the given assets; their users are left pointing at nothing.", params: { guids: GUIDS }, run: removeAll("asset.remove") });
   reg.define({ name: "asset.remapUsers", tier: "high", doc: "Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one.",
     params: {
       map: { shape: { kind: "map", keys: "guid", of: { kind: "guid" } }, doc: "Old asset guid to new asset guid; the old one may be gone, the new one must be in this file." },

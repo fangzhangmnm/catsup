@@ -8,6 +8,7 @@
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀：lib/asset-workpiece 进名单，十一个文件夹；它往外只许指向 lib/undo/index.ts = 施工单第四刀第 6 节「户口守卫」）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 1 段：lib/asset-workpiece 往外多许一样 lib/derived/index.ts——工件拿着 DerivedList；lib/derived 只 import lib/undo 的类型，不成圈）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段：lib/command-registry 进名单，十五个文件夹；它往外只许指向 lib/undo/index.ts（值：CommandTable）和 lib/asset-workpiece/index.ts（isGuid）= 施工单第十八刀「户口」）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段：lib/asset-commands 进名单，十六个文件夹；它往外只许 import type 工件和登记册 = 施工单第二十刀第 5 节第 6 条）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀第 6 段：lib/asset-workpiece 的禁词守卫 + 对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第八刀第 4 节 / 测试第 13 条：asset 那一层加 geometry、几何、看法、修改锁、整词小写 view(s)、setView、viewKeys、ViewSpec；文件库加看法、修改锁；各带对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第九刀：文件库不从 asset 那一层拿 STORES、tableName、parseTableName，不从撤销库拿四种清单；各带对照）。
@@ -22,7 +23,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/gesture-policy", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry"];   // lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/gesture-policy", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands"];   // lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -149,6 +150,17 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     }
     eq(bad.join("\n"), "");
     eq([...files("lib/command-registry")].length > 0, true, "lib/command-registry 不在了：这一条一起删");
+  });
+  it("lib/asset-commands 出去的 import 只许指向 lib/asset-workpiece/index.ts 和 lib/command-registry/index.ts，而且都是 import type（施工单第二十刀第 5 节第 6 条）", () => {
+    const ok = new Set(["lib/asset-workpiece/index.ts", "lib/command-registry/index.ts"]), bad: string[] = [];
+    for (const f of files("lib/asset-commands")) {
+      for (const t of targets(f)) if (!t.startsWith("lib/asset-commands/") && !ok.has(t)) bad.push(`${f} → ${t}`);
+      for (const m of fs.readFileSync(f, "utf8").matchAll(/^\s*(import|export)\s+(?!type\b)[^;]*?from\s*["']\.\.\/[^"']+["']/gm)) bad.push(`${f}：不是 import type —— ${m[0].trim()}`);
+    }
+    eq(bad.join("\n"), "");
+    eq([...files("lib/asset-commands")].length > 0, true, "lib/asset-commands 不在了：这一条一起删");
+    const probe = 'import { CommandRegistry } from "../command-registry/index.ts";';
+    eq(/^\s*(import|export)\s+(?!type\b)[^;]*?from\s*["']\.\.\/[^"']+["']/m.test(probe), true, "对照：值的 import 认得出");
   });
   it("lib/asset-workpiece 里不出现 parts、placement、transform、scene、paint、policy、save、folder、部件、摆放、存盘、按键（大小写都算，注释也算；施工单第四刀第 6 节）", () => {
     const bad = [...files("lib/asset-workpiece")].flatMap((f) => assetWords(f, fs.readFileSync(f, "utf8")));

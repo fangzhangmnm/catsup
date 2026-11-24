@@ -1,6 +1,7 @@
 // lib/expansion/parts-read.ts —— 部件的写法认不认得出（大刀第十刀第 1 节）。走法和「谁摆着谁」共用，不往出口上放。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 1 段）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）；存着旧字 of 的一项 = 认不出。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段，统筹定）：身份是空字符串的一项 = 认不出（数本来就认不出），和命令点一个部件的要求（非空字符串）对齐。
 // 一样东西的 JSON 最上面的 parts 键 = 一张对着 guid 的清单：[{ guid, asset: { ref }, override?: {…}, …别的键 }]。
 // 没有 parts 这个键 = 没有部件；不是数组、或者有一项认不出 = 整张认不出（不认一半）。guid 重不重读的时候不查（那是一条规矩）。
 import type { Guid } from "../asset-workpiece/index.ts";
@@ -9,9 +10,9 @@ import type { Json } from "../undo/index.ts";
 export interface PartItem { readonly guid: Guid; readonly asset: { readonly ref: Guid }; readonly override?: { readonly [name: string]: Json }; readonly [k: string]: Json | undefined }
 
 export const isObj = (v: unknown): v is { readonly [k: string]: Json } => !!v && typeof v === "object" && !Array.isArray(v);
-/** 一项认不认得出：字典、guid 是字符串、asset 是恰好一个键 ref 而且值是字符串的字典、override 没写或者是字典。 */
+/** 一项认不认得出：字典、guid 是非空的字符串（和命令点一个部件的要求对齐，第二十刀）、asset 是恰好一个键 ref 而且值是字符串的字典、override 没写或者是字典。 */
 export function readableItem(v: unknown): v is PartItem {
-  if (!isObj(v) || typeof v.guid !== "string") return false;
+  if (!isObj(v) || typeof v.guid !== "string" || v.guid === "") return false;
   const asset = v.asset;
   if (!isObj(asset)) return false;
   const ks = Object.keys(asset);

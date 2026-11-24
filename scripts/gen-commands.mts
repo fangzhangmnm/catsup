@@ -7,6 +7,7 @@ import { CommandRegistry, type CommandInfo, type Param, type Shape } from "../li
 import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
 import { registerPartCommands } from "../lib/expansion/index.ts";
 import { registerDependencyCommands } from "../lib/dependency/index.ts";
+import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 
 export const OUT = "api/commands.md";
 
@@ -50,7 +51,7 @@ export function render(list: readonly CommandInfo[]): string {
 /** 照现在登记的命令生成这一页。 */
 export function commandsPage(): string {
   const reg = new CommandRegistry<AssetWriter>();
-  registerPartCommands(reg); registerDependencyCommands(reg);
+  registerPartCommands(reg); registerDependencyCommands(reg); registerAssetCommands(reg);
   return render(reg.list());
 }
 

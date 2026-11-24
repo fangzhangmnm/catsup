@@ -323,6 +323,7 @@ import "./derived-guard.test.ts";   // 大刀第十六刀测试第 7 条：lib/d
 import "./derived-list.test.ts";   // 大刀第十七刀第 1、2 节：算出来的表的名单；load 记进账、图建好之后再 load 一问就对（2026-11-24 Opus）
 import "./command-registry.test.ts";   // 大刀第十八刀测试第 1、2 条：命令的登记——define 拒什么、九种样子、查不过什么都不写（2026-11-24 Opus）
 import "./command-replay.test.ts";   // 大刀第十八刀测试第 4 条：九条命令照着放一遍字节一样；api/commands.md 不过期（2026-11-24 Opus）
+import "./asset-commands.test.ts";   // 大刀第二十刀测试第 1–4 条 + 第 5 条保留的键：底层命令 = 直接叫写的面、撤销重做、规矩照拦、写成认不出不崩（2026-11-24 Opus）
 import "./part-changes-batch.test.ts";   // 大刀第十五刀第 4 节第 4 条：partChanges 整批判一次，规矩照样看得见每一项（2026-11-23 Opus）
 import "./undo-json-identity-cursor.test.ts";   // 大刀第十六刀测试第 1、2 条：身份表常在、游标（2026-11-23 Opus）
 import "./derived.test.ts";   // 大刀第十六刀第 3 节：lib/derived 次数表、看护（测试第 6 条零件这一层；2026-11-23 Opus）

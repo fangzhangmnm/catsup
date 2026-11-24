@@ -3,11 +3,13 @@
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只经 lib/command-registry/index.ts 和测试的工具文件。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：测试第 3 条（清单 = 底下那张表的名字、组对）、第 6 条（lib、src 里只有登记册叫底下那张表的 define）；
 //   第 3 条经 lib/expansion、lib/dependency 的出口登记十一条命令（第 3 段：asset.removeOrphans 删了、两条改名；第 4 段：part.move、part.setOverride 各拆成两条）。
+//   第二十刀第 3 段：再经 lib/asset-commands 登记底层四条（asset.remove 也搬到那边），共十五条。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：级 tier 必给、list() 带着；第十种样子 union、list 的 allowEmpty（对的、错的、写错的样子）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { CommandRegistry, type CommandSpec, type Shape } from "../lib/command-registry/index.ts";
 import { registerPartCommands } from "../lib/expansion/index.ts";
 import { registerDependencyCommands } from "../lib/dependency/index.ts";
+import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
@@ -140,18 +142,21 @@ describe("大刀第十八刀测试第 2 条（第二十刀：十种）：样子�
   });
 });
 
-const ELEVEN = ["asset.remapUsers", "asset.remove", "asset.shallowCopy", "part.add", "part.makeUnique", "part.remove", "part.reorder", "part.revertProperty", "part.setAsset", "part.setOwner", "part.setProperty"];
+const FIFTEEN = ["asset.add", "asset.insertItems", "asset.remapUsers", "asset.remove", "asset.removeValues", "asset.setValues", "asset.shallowCopy", "part.add", "part.makeUnique", "part.remove", "part.reorder", "part.revertProperty", "part.setAsset", "part.setOwner", "part.setProperty"];
+/** 第二十刀：底层的五条（照工件写的面一一对应，住 lib/asset-commands），其余十条上层。 */
+const LOW = new Set(["asset.add", "asset.insertItems", "asset.remove", "asset.removeValues", "asset.setValues"]);
 
 describe("大刀第十八刀测试第 3 条：list() 的名字 = 底下那张表的名字；组 = 点前面那一段", () => {
-  it("十一条命令登记进一个空的登记册", () => {
+  it("十五条命令登记进一个空的登记册（第二十刀：多了底层四条）", () => {
     const reg = new CommandRegistry<AssetWriter>();
-    registerPartCommands(reg); registerDependencyCommands(reg);
+    registerPartCommands(reg); registerDependencyCommands(reg); registerAssetCommands(reg);
     const L = reg.list();
-    eq(J(L.map((c) => c.name)), J(ELEVEN), "正好这十一条，照名字排");
-    eq(J([...reg.table.names()].sort()), J(ELEVEN), "底下那张表里也正好这十一条");
+    eq(J(L.map((c) => c.name)), J(FIFTEEN), "正好这十五条，照名字排");
+    eq(J([...reg.table.names()].sort()), J(FIFTEEN), "底下那张表里也正好这十五条");
+    eq(L.filter((c) => c.tier === "low").length, 5, "底层五条");
     for (const c of L) {
       eq(c.group, c.name.slice(0, c.name.indexOf(".")), `${c.name} 的组`);
-      eq(c.tier, c.name === "asset.remove" ? "low" : "high", `${c.name} 的级（第二十刀：asset.remove 是底层的，其余十条上层）`);
+      eq(c.tier, LOW.has(c.name) ? "low" : "high", `${c.name} 的级（第二十刀：asset.add / insertItems / remove / removeValues / setValues 是底层的，其余十条上层）`);
       assert(c.doc.trim().length > 0 && /^[\x20-\x7e]+$/.test(c.doc), `${c.name} 的说明是一句英文`);
       assert(reg.get(c.name) === c, `${c.name}：get 和 list 是同一份`);
     }

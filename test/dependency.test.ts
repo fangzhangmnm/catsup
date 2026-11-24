@@ -12,6 +12,7 @@ import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { inventory, orphans, registerDependencyCommands } from "../lib/dependency/index.ts";
+import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 import { partRules, registerPartCommands, usesAt, type Use } from "../lib/expansion/index.ts";
 import { CommandRegistry } from "../lib/command-registry/index.ts";
 import { fresh } from "./asset-workpiece-kit.ts";
@@ -142,7 +143,7 @@ type Dependencies = ReturnType<typeof five>;
 const TYPES = ["def", "mat", "layer", "tex"];
 function world(devChecks = true, reg = new CommandRegistry<AssetWriter>()) {
   let e = 0;
-  registerDependencyCommands(reg);
+  registerDependencyCommands(reg); registerAssetCommands(reg);
   const aw = new AssetWorkpiece({ sources: { mintEtag: () => `e${++e}`, now: () => `t${e}` }, types: TYPES, commands: reg.table, ...(devChecks ? { devChecks: true } : {}) } as ConstructorParameters<typeof AssetWorkpiece>[0]);
   WIRED.set(aw.reader, graphs());
   return aw;
@@ -410,7 +411,7 @@ function walkDeps(seed: number, steps: number): Record<string, number> {
   const k = fresh(rules ? { rules: partRules(() => G.parts) } : {}), A = k.aw, r = A.reader, gs = A.gestures, h = A.history;
   WIRED.set(r, G);
   const d = five(r);
-  registerPartCommands(k.reg); registerDependencyCommands(k.reg);
+  registerPartCommands(k.reg); registerDependencyCommands(k.reg); registerAssetCommands(k.reg);
   const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
   let pn = 0, an = 0x20;
   const someGuid = () => (R0() < 0.85 ? pick([...r.guids(), g(1)]) : g(0xf0 + Math.floor(R0() * 2)));

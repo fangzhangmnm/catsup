@@ -18,6 +18,7 @@
 //   + part.revertProperty（拿掉这一格；user 1.567）；part.move → part.setOwner（换主人，放到最后；to = owner 抛）+ part.reorder（同一个主人里换先后；user 1.569）。
 //   原来「挪到别的主人并指定位置」= 调的人在一个手势里先后跑这两条。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——存的字段、part.add 的 part.asset、part.setAsset 的参数 asset。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：十条都是上层（tier "high"）；part.setProperty 也收 value（一个值给全部；values / value 正好给一个）。
 import type { AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import type { CommandRegistry, Param } from "../command-registry/index.ts";
 import type { Json, WritePass } from "../undo/index.ts";
@@ -148,13 +149,16 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     w.put(p, owner, ["parts"], ids, ids.map(() => ({ ref: asset })), { by: "guid", sub: ["asset"] });
   } });
 
-  /** owner、parts、name、values（和 parts 一样长）：给这几项各设这一格（整个为单位），盖住它用的那个 asset 的同名 property。null 是普通的值。 */
-  reg.define({ name: "part.setProperty", tier: "high", doc: "Sets one property on each of the given parts, one value per part; it covers the property of the same name on the asset the part uses. null is a value like any other.",
+  /** owner、parts、name、values（和 parts 一样长）或者 value（一个值给全部；两个正好给一个，第二十刀）：给这几项各设这一格（整个为单位），盖住它用的那个 asset 的同名 property。null 是普通的值。 */
+  reg.define({ name: "part.setProperty", tier: "high", doc: "Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. null is a value like any other.",
     params: { owner: OWNER, parts: PART_IDS, name: { shape: { kind: "string" }, doc: "The property name." },
-      values: { shape: { kind: "list", of: { kind: "json" } }, doc: "One value per part, in the same order." } },
+      values: { shape: { kind: "list", of: { kind: "json" } }, optional: true, doc: "One value per part, in the same order." },
+      value: { shape: { kind: "json" }, optional: true, doc: "One value for every part." } },
     run(w, p, a) {
-    const C = "part.setProperty", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
-    const name = a.name as string, vs = a.values as Json[];
+    const C = "part.setProperty", hv = has(a, "values"), h1 = has(a, "value");
+    if (hv === h1) bad(C, hv ? "give values or value, not both" : "give values or value");
+    const owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
+    const name = a.name as string, vs = hv ? a.values as Json[] : ids.map(() => a.value as Json);
     if (vs.length !== ids.length) bad(C, "values is a list as long as parts");
     const items = needParts(C, w, owner, ids, keyed);
     const inner: Guid[] = [], innerV: Json[] = [], fresh: Guid[] = [], freshV: Json[] = [];
