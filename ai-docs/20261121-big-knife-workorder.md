@@ -6218,3 +6218,136 @@ addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
 - `setHas` 只许标成「没有」（`has` 给 true = 抛）。一格从空着变成有，只有一条路：`set` 写值。
 - 工件写的面上对应的口跟着；测试和底座里用 `setHas(…, true)` 的地方改成直接 `set`。
 - 加在第 1 段；测试加一条：`setHas(…, true)` = 抛、什么都没变。
+
+## 第二十七刀：网格的记法；几何和字节的十二条命令；别的三件有时间就做（几何的地基收尾）
+
+> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-26 凌晨。user 1.630：「1 同意 2 甲 3 批」（面多存一列「第一个角」；画的一笔走甲；命令表的名字）。1.609：面和角之间只用行号。1.628：写真相的口要收成一个。设计 = `ai-docs/20261125-attribute-spec.md` 第六节、契约页的原子表；大厂怎么存面的第一个角 = 总账 2.626。**排在第二十六刀后面：第二十六刀报完就接着做，不用等统筹再发。上限 60 分钟。** 做完停下来报，不接下一刀。
+> **照新的做法（user 1.629 之后统筹定的）**：段不规定，你自己定怎么提交；测试只钉三类（会写坏文件的、会让文档不对的、公共的随机走）；故意弄坏只对新加的拦做一次；量只做第 6 节写的那一格；施工记录写短。碰到这一页没写的事、两句话顶着、要给对外的东西起名字：停下来问统筹。
+> **先后**：甲、乙两部分必须做完；丙、丁、戊有时间就照这个次序做，到点没做的写进施工记录，留给后面。
+
+# 甲、网格的记法
+
+**这一刀要立住的三句话**
+
+1. 一份自由建模的几何里，行和行之间的关系全部是行号列。没有「一段到哪为止」这种列（`face.corner_end` 退役）。
+2. 「这几张表认不认得出是一份网格、每张面的角照先后是哪几个」只在一处说（`lib/mesh`，新）。显示和以后的拾取、内核都问它，不各写一份。
+3. 下标都对、但不成形的数据落得下来：读的那一处交回「认不出」或者跳过那张面，不抛、不转不完。
+
+### 1. 写进文件的东西：一份自由建模的几何的列（钉在这里）
+
+| 列 | 类型 | 意思 |
+|---|---|---|
+| `point.position` | f64，宽 3 | 位置。单位写在说明里：`unit.point.position` = `1e-6 m`（照旧） |
+| `corner.point` | 行号 → `point`（可以空着，下同） | 这个角在哪个点上（照旧，上一刀已是行号列） |
+| `corner.face` | 行号 → `face` | 这个角属于哪张面（新） |
+| `corner.next` | 行号 → `corner` | 同一张面上，下一个角是谁（新） |
+| `face.corner` | 行号 → `corner` | 这张面的第一个角（新；user 1.630 同意。和 BMesh 的 `l_first`、半边结构里面存的那条半边是同一个东西） |
+| `edge.point` | 行号 → `point`，宽 2 | 边的两头（照旧） |
+| 边和面上的标记（`edge.sharp_edge`、`edge.smooth`、`edge.soft`、`edge.hide_edge`、`edge.uv_seam`、`face.hide_poly`、`face.material_slot`） | 照旧 | 照旧 |
+
+- `face.corner_end` 没有了。一张面可以一列都没有（它的行还在）。
+- 契约号 `CONTRACT` 10 → 11，零兼容：带 `face.corner_end` 的老样本不转，照新的写法重编。
+- 这三列都不许空着才算认得出（见第 2 节）；空着本身落得下来。
+
+### 2. `lib/mesh`（新）：认得出的网格，一处说
+
+```ts
+/** 读表用的那几样（就是显示原来自己的 DisplayTables，多了列的类型）。 */
+export interface MeshTables {
+  readonly note: unknown;
+  kinds(): readonly string[];
+  rows(kind: string): number;
+  alive(kind: string, row: number): boolean;
+  columns(kind: string): readonly { readonly name: string; readonly width: number; readonly type: string; readonly of?: string }[];
+  column(kind: string, name: string): { readonly length: number; readonly [i: number]: number };
+  has(kind: string, name: string): { readonly length: number; readonly [i: number]: number } | null;
+}
+/** 每张面的角，照环的先后。 */
+export interface FaceRings {
+  /** 第 f 张面的角是 corners 里 start[f] 到 start[f + 1] 这一段（死的面 = 空）。长度 = 面的行数 + 1。 */
+  readonly start: Int32Array;
+  /** 角的行号。一张面的第一个 = face.corner 指着的那个，后面照 corner.next 走。 */
+  readonly corners: Int32Array;
+}
+export type MeshRead =
+  | { readonly kind: "mesh"; readonly rings: FaceRings }
+  | { readonly kind: "unreadable"; readonly detail: string };
+/** 不抛。随点、角、面、边的个数走一趟，不转不完（顺着 next 走的步数有上限 = 那张面的角数）。 */
+export function readMesh(t: MeshTables): MeshRead;
+/** 从 asset 那一层读的面和一个 GUID 拼出 MeshTables（原来显示里的 tablesOf 搬过来）。 */
+export function meshTablesOf(r: AssetReader, g: Guid): MeshTables;
+```
+
+**认不出（整份）**：第 1 节那五列缺了、类型或宽度或 `of` 不对；单位的说明不对；一个活着的角的 `point`、`face`、`next` 有空着的；一张活着的、有角的面的 `corner` 空着，或者它指着的角不在这张面上；一个活着的角的 `next` 在另一张面上；一张活着的面的角连不成正好一圈（有几圈、有没连上的、绕不回来）。元婴已经保证行号指着活着的行，这里照样不许因为坏数据崩（当认不出）。
+**不算认不出**：一张面不到三个角、面积是零、两个角在同一个点上、没人用的点——这些面照旧只是不出三角形（现在显示里的做法不变）。
+
+`lib/mesh` 可以 import `lib/asset-workpiece` 的类型；`lib/asset-workpiece`、`lib/undo`、`lib/catsup-file` 不许 import 它（守卫）。它是肉身，不是元婴：它错了，文档还是对的。
+
+### 3. 显示改接（`src/workpiece-view/display-geometry.ts`）
+
+- 「每张面的角」从 `readMesh` 拿；自己不再读 `corner.face`、`corner.next`，也不再有 `DisplayTables`、`tablesOf`（换成 `MeshTables`、`meshTablesOf`）。别的算法（法向、扇、线）不动，只把「第 f 张面的第 i 个角」换成从 `FaceRings` 取。
+- `READ_COLUMNS` 里 `face.corner_end` 换成 `corner.face`、`corner.next`。
+- 守卫：`src` 和 `lib` 里除了 `lib/mesh`，没有别的文件出现 `corner.next`、`corner.face` 这两个名字（测试除外）。
+
+### 4. 样本、底座、别的造网格的地方
+
+测试底座、对着老内核对数的测试、量的脚本、`tools/convert-legacy`（在的话）里造这种网格的地方，全部照新的写法造。搜 `corner_end`，`lib`、`src`、`scripts`、`tools` 里一处都不剩（`lib/workpiece` 那份老的不动、不算）。
+
+### 5. 测试（只用公开的面；下面是清单，重复的可以不写，在施工记录里说一句）
+
+1. `readMesh`：正常的（三角、四边、多边、几张面共点）；第 2 节每一种认不出各一条；每一种「不算认不出」各一条；`next` 绕成死循环的不转不完。
+2. 显示：原来对着老内核对数的测试，样本换成新写法之后，原样的断言都过。
+3. 改一张面不动别的面：给一张面加一个角（加一行、改两格）、删一个角，别的面和角的行号都不变，显示出来的别的面一个数不变。
+4. 存了再开（上一刀的洞）：中间删过面和角，存、再开，每张面那一圈点（照标签比）和存之前一样。
+5. 公共的随机走里，测试命令加「造一张面 / 给面加角 / 删面」；每一下 `readMesh` 不抛。
+6. 守卫两条（第 2、3 节）。弄坏几处、几处红，照旧报。
+
+### 6. 量
+
+只量一格：十万张四边面的网格，`readMesh` 一趟多少、显示现算一趟多少（和这一刀之前比）。
+
+### 这一刀不做、记着的
+
+- 老程序的属性代码（`src/attr`）搬上来；自由建模的命令。
+- 「每张面有哪些角」现在是每次现算，不留；做成一张照账补的表等有人要。
+- 「每张面有哪些角」现在每次现算；做成照账补的表等有人要。
+
+# 乙、几何和字节的十二条命令（`lib/asset-commands`；名字 user 1.630 批的，一个字不许改）
+
+都是底层命令（原子）：单独叫、单独落定，文档还对；或者被拒、什么都没变。都只是把写的面上现成的动作登记成按名字叫的命令。
+
+| 命令 | 参数 | 做什么 |
+|---|---|---|
+| `asset.addElements` | guid、domain、count、values | 加几个图元。不可以空着的列，值必须在 values 里一起给（第二十六刀的规矩）。交回行号。这种图元的表还不在 = 这一下把它建出来（一列都没有的表） |
+| `asset.deleteElements` | guid、domain、rows | 删几个图元。还有行号指着 = 落定时被 `"index"` 拒 |
+| `asset.addAttribute` | guid、domain、spec、values? | 加一列。不可以空着的列、表里有行 = 必须带 values。这种图元的表还不在 = 这一下把它建出来 |
+| `asset.deleteAttribute` | guid、domain、name | 删一列 |
+| `asset.setAttributeValues` | guid、domain、name、rows、values | 写一列里的几格 |
+| `asset.deleteAttributeValues` | guid、domain、name、rows | 把几格变成空着（只对可以空着的列） |
+| `asset.setGeometryNote` | guid、key、value | 写一条几何的说明 |
+| `asset.deleteGeometryNote` | guid、key | 删一条 |
+| `asset.setBlob` | guid、format、bytes | 放上或者整个换掉字节（放的是按范围改的那一种，`RangedBytes`） |
+| `asset.deleteBlob` | guid | 拿掉字节 |
+| `asset.setBlobRange` | guid、offset、bytes | 盖写一段；超出现在的长度 = 拒 |
+| `asset.setBlobLength` | guid、length | 改长度：变长补 0，变短截掉 |
+
+- **没有「加一种图元」「删一种图元」的命令**（user 11-19：表不需要声明）。一种图元的表在第一次往里加图元或者加列时出现；它一行都没有、一列都没有了之后的那一次落定里拿掉【统筹定的细节，做不顺就停下来问】。
+- **参数里的一串数和字节**：登记册现在只收 JSON。给它多许一种叶子：数的数组（`Float64Array`、`Int32Array`、`Uint8Array`）；进门照旧抄一份、冻不住就不冻（命令拿到的是自己的那一份）。普通的数的数组也收。改法挑最小的；登记册的口要变样子 = 先停下来把样子发统筹。
+- `api/commands.md` 重新生成，底层那一段从 6 条变成 18 条。
+- 上两刀那套只在测试里用的 `testCols.*` 命令，能换成正式命令的换掉，换不了的（故意乱写的）留着。
+
+# 丙、直接写的手势收窄成「只能写一张画的里面」（`lib/undo`；user 1.630 选的甲）
+
+- `Gestures.begin` 的 `direct` 不再是 true / false：改成说清写哪一个——哪个装 blob 的组件、哪个名字。它交出来的通行证只让一种写过：那个名字下那个 blob **里面**的写（`BlobsWriteSite` 的 `area` 不是 null）。写 JSON、写表、换掉或者拿掉 blob、写别的 blob 的里面 = 当场拒，什么都没动。
+- 不带这个说明的直接写的手势 = 没有了。
+- 工件那一层照样转手（名字 = GUID）。**document 上现在不开这个口**，到接画那一站再开。
+- 带着这种手势落定的那一步照旧不能重新打开（现成）。
+- 测试：通行证写那张画的里面 = 过；写别的每一种 = 拒。
+
+# 丁、kind 改叫 domain（规范页第八节第 5 条；Blender 就叫 attribute domain）
+
+新的线里凡是「图元的种类」这个意思的 kind（读的面的 `kinds()`、参数名、注释里的「种类」），改成 domain（`domains()`）。别的意思的 kind（比如交回的结果里分种类的那个字段）不动。`lib/workpiece`（老的那一份）、画画内核不动。纯改名，行为不变。
+
+# 戊、读的面上的 `doc(guid)` 拿掉（契约页「要你定的」第 9 条；user 1.628「要」）
+
+它等于照空的路读（`find(guid, [])`）。调的地方换过去。纯改写，行为不变。
