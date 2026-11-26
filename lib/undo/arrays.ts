@@ -880,7 +880,7 @@ class Tab implements ArrayTable {
     const col = this._col(column), rs = this._rowsOk(rows, `set ${column}`, false);
     checkValues(col.spec, values, rs.length * col.w, `arrays ${this._a.name}.${this.name}.${column}`);
     this._before(pass, col.site, `set ${column}`);
-    this._writeCells(col, rs, (i, buf) => { for (let j = 0; j < col.w; j++) buf[j] = values[i * col.w + j]; return 1; });
+    this._writeCells(col, rs, (i, buf) => { for (let j = 0; j < col.w; j++) buf[j] = values[i * col.w + j]; return 1; }, values);
   }
   setHas(pass: WritePass, column: string, rows: ArrayLike<number>, has: boolean): void {
     this._live("setHas");
@@ -911,7 +911,8 @@ class Tab implements ArrayTable {
     return this._a._touch(col, out);
   }
   /** fill 填好这一格的数、交回「有没有」。 */
-  private _writeCells(col: Col, rs: Int32Array, fill: (i: number, buf: Float64Array, r: number) => number): void {
+  /** src 给了 = 每格的数就是 src 里那一段、「有」= 1（set 用）：行号严格递增时直接抄，连着的一段 typed array 整段抄（和逐格赋值同一套转换）。 */
+  private _writeCells(col: Col, rs: Int32Array, fill: (i: number, buf: Float64Array, r: number) => number, src?: ArrayLike<number>): void {
     if (!rs.length) return;
     this._a._noteCur(this.name, "col", col.spec.name);
     const buf = new Float64Array(col.w);
@@ -921,8 +922,19 @@ class Tab implements ArrayTable {
     if (!up) { rs.forEach((r, i) => { const h = fill(i, buf, r); writeRaw(this._a, col, r, buf, 0, h, true); }); return; }
     col.tab._fit(rs[rs.length - 1] + 1, col);
     this._a._noteCells(col, rs);
-    const w = col.w, d = col.data, has = col.has;
-    for (let i = 0; i < rs.length; i++) { const r = rs[i], h = fill(i, buf, r); for (let j = 0; j < w; j++) d[r * w + j] = buf[j]; if (has) has[r] = h; }
+    const w = col.w, d = col.data, has = col.has, n = rs.length;
+    if (!src) { for (let i = 0; i < n; i++) { const r = rs[i], h = fill(i, buf, r); for (let j = 0; j < w; j++) d[r * w + j] = buf[j]; if (has) has[r] = h; } return; }
+    // 和这一列共用一块内存的（交进来的就是列自己的一段）：整段抄和一格一格写可能不一样，照旧一格一格
+    const typed = ArrayBuffer.isView(src) && (src as Typed).buffer !== d.buffer ? (src as Typed) : null;
+    for (let i = 0; i < n; ) {
+      let j = i + 1;
+      while (j < n && rs[j] === rs[j - 1] + 1) j++;
+      const r = rs[i];
+      if (typed) d.set(typed.subarray(i * w, j * w), r * w);
+      else for (let k = i * w, o = r * w, e = j * w; k < e; k++, o++) d[o] = src[k];
+      if (has) has.fill(1, r, r + (j - i));
+      i = j;
+    }
   }
   addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void {
     this._live("addColumn");
