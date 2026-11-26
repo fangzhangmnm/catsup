@@ -8,7 +8,7 @@ import { Derived } from "../lib/derived/index.ts";
 import { RangedBytes, RawBytes, type ArrayTable, type Call, type ColumnSpec, type Json, type WorkpieceBlob } from "../lib/undo/index.ts";
 import type { AssetTouched } from "../lib/asset-workpiece/index.ts";
 import type { Document, Registration, TableSource } from "../lib/document/index.ts";
-import type { WalkAction } from "./document-walk-kit.ts";
+import { look, type WalkAction } from "./document-walk-kit.ts";
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 type ColSum = readonly [number, number];   // [活着的行上的和, 有值的行数]
@@ -225,30 +225,41 @@ export function lowCall(d: Document, rnd: () => number): Call {
     const f64 = t.columns().filter((c) => c.type === "f64").map((c) => c.name);
     switch (Math.floor(rnd() * 10)) {
       case 0: return { name: "testCols.removeTable", args: { guid: tg, kind } };
-      case 1: return { name: "testCols.addRows", args: { guid: tg, kind, n: 1 + Math.floor(rnd() * 3) } };
-      case 2: return { name: "testCols.removeRows", args: { guid: tg, kind, rows: [row()] } };
+      // 第三十刀：能换成正式的 asset.* 命令的都换了；testCols.* 只留一条命令造不出来的（一下造三列带行的表、删还有行的表、经视图写、同一步删加再指）
+      case 1: { const n = 1 + Math.floor(rnd() * 3); return { name: "asset.addElements", args: { guid: tg, domain: kind, count: n, values: mustValues(t, n) } }; }
+      case 2: return { name: "asset.deleteElements", args: { guid: tg, domain: kind, rows: [row()] } };
       case 3: { const c = pick(cols.length ? cols : ["p"]), w = t.columns().find((x) => x.name === c)?.width ?? 1;
-        return { name: "testCols.set", args: { guid: tg, kind, column: c, rows: [row()], values: Array.from({ length: w }, () => Math.floor(rnd() * 100)) } }; }
-      case 4: return { name: "testCols.setHas", args: { guid: tg, kind, column: "o", rows: [row(), row()], has: rnd() < 0.5 } };
+        return { name: "asset.setAttributeValues", args: { guid: tg, domain: kind, name: c, rows: [row()], values: Array.from({ length: w }, () => Math.floor(rnd() * 100)) } }; }
+      case 4: { const rs = [row(), row()];
+        if (rnd() < 0.5) return { name: "asset.deleteAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs } };
+        const d0 = t.columns().some((c) => c.name === "o") ? t.column("o") : null;   // 打开 = 把那几格现在的数照原样写回去
+        return { name: "asset.setAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs, values: rs.map((r) => (d0 && r < t.end ? d0[r] : 0)) } }; }
       case 5: case 6: return { name: "testCols.touch", args: { guid: tg, kind, column: pick(f64.length ? f64 : ["p"]), rows: [row(), row()], value: Math.floor(rnd() * 50) } };
-      case 7: return { name: "testCols.addColumn", args: { guid: tg, kind, column: "q" } };
-      case 8: return { name: "testCols.removeColumn", args: { guid: tg, kind, column: pick(["q", "o"]) } };
-      default: return { name: "testCols.copy", args: { from: tg, to: to() } };
+      case 7: return { name: "asset.addAttribute", args: { guid: tg, domain: kind, spec: { name: "q", type: "f64" }, values: new Array<number>(t.end).fill(5) } };
+      case 8: return { name: "asset.deleteAttribute", args: { guid: tg, domain: kind, name: pick(["q", "o"]) } };
+      default: {
+        if (rnd() >= 0.3) return { name: "asset.copy", args: { from: tg, to: to() } };
+        const have = Object.keys(d.reader.tableNotes(tg) ?? {});   // 删的多半挑真有的那条
+        return have.length && rnd() < 0.5 ? { name: "asset.deleteGeometryNote", args: { guid: tg, key: rnd() < 0.85 ? pick(have) : "nope" } }
+          : { name: "asset.setGeometryNote", args: { guid: tg, key: pick(["unit.pt.p", "author"]), value: pick(["1e-6 m", "hand"]) } };
+      }
     }
   };
+  const putBytes = (): Call => { const n = Math.floor(rnd() * 40); return { name: "asset.setBlob", args: { guid: g, format: "bin", bytes: Array.from({ length: n }, (_, i) => (i * 7 + 1) & 255) } }; };
   // 字节上的命令：挑一份真有的分段字节
   const onBytes = (): Call => {
-    if (!bytes.length || wild) return { name: "testCols.putBytes", args: { guid: g, length: Math.floor(rnd() * 40) } };
+    if (!bytes.length || wild) return putBytes();
     const bg = pick(bytes), len = (d.reader.blob(bg) as RangedBytes).length;
     const at = () => Math.max(0, Math.floor(rnd() * (len - 1)));
     switch (Math.floor(rnd() * 5)) {
-      case 0: case 1: return { name: "testCols.writeBytes", args: { guid: bg, offsets: len >= 2 ? [at(), at()] : [], pieces: len >= 2 ? [[9, 8], [Math.floor(rnd() * 256)]] : [] } };   // 位置最大 len − 2：两个字节放得下
-      case 2: return { name: "testCols.setLength", args: { guid: bg, length: Math.floor(rnd() * 60) } };
-      case 3: return { name: "testCols.removeBytes", args: { guid: bg } };
-      default: return { name: "testCols.copy", args: { from: bg, to: to() } };
+      case 0: case 1: return rnd() < 0.5 ? { name: "asset.setBlobRange", args: { guid: bg, offset: at(), bytes: len >= 2 ? [9, 8] : [] } }
+        : { name: "testCols.writeBytes", args: { guid: bg, offsets: len >= 2 ? [at(), at()] : [], pieces: len >= 2 ? [[9, 8], [Math.floor(rnd() * 256)]] : [] } };   // 一步写两段只有直接写得出   // 位置最大 len − 2：两个字节放得下
+      case 2: return { name: "asset.setBlobLength", args: { guid: bg, length: Math.floor(rnd() * 60) } };
+      case 3: return { name: "asset.deleteBlob", args: { guid: bg } };
+      default: return { name: "asset.copy", args: { from: bg, to: to() } };
     }
   };
-  if (rnd() < 0.15) return { name: "testCols.putBytes", args: { guid: g, length: Math.floor(rnd() * 40) } };
+  if (rnd() < 0.15) return putBytes();
   if (rnd() < 0.15) return { name: "testCols.addTable", args: { guid: g, kind: pick(["pt", "ed"]), rows: 1 + Math.floor(rnd() * 4) } };
   return rnd() < 0.7 ? onTable() : onBytes();
 }
@@ -259,7 +270,30 @@ const ONE: WalkAction = Object.freeze({ name: "testCols", run: (d: Document, rnd
   for (let k = 0; k < n; k++) cs.push(lowCall(d, rnd));
   d.runGesture(cs);
 } });
-export const COLUMN_SUMS_ACTIONS: readonly WalkAction[] = Object.freeze(new Array<WalkAction>(30).fill(ONE));
+/** 字节的样子（锁着拒了之后要比的那一份）。 */
+function blobsLook(d: Document): string {
+  return JSON.stringify([...d.reader.guids()].sort(byStr).map((g) => { const b = d.reader.blob(g); return b instanceof RangedBytes ? [g, b.format, Array.from(b.read(0, b.length))] : [g, b === undefined ? null : "other"]; }));
+}
+/** 红线：修改锁的门锁着时，改内容的命令一条都写不进去（第三十刀之前收测试时从删掉的工件测试里搬上来，改走 document 的口）。
+ *  没有手势开着时：锁上 → 随机一到三条命令（多半是 asset.*）runGesture → 样子（东西和戳、表、字节）和锁上之前逐字一样 → 解锁。 */
+const LOCKED: WalkAction = Object.freeze({ name: "writeLocked", run: (d: Document, rnd: () => number) => {
+  if (d.gestureOpen) return;
+  const n = 1 + Math.floor(rnd() * 3), cs: Call[] = [];
+  for (let k = 0; k < n; k++) cs.push(lowCall(d, rnd));
+  const before = look(d) + tablesLook(d) + blobsLook(d);
+  d.setWriteLock(() => "locked by the walk");
+  try { try { d.runGesture(cs); } catch { /* 拒了 = 对的 */ } }
+  finally { d.setWriteLock(null); }
+  const after = look(d) + tablesLook(d) + blobsLook(d);
+  if (after !== before) throw new LockLeak(`write lock let ${cs.map((c) => c.name).join(" + ")} change the document`);
+} });
+/** 锁漏了：走的人不吞（底座吞动作抛的错，所以这一种另记在 lockLeaks 里由测试查）。 */
+class LockLeak extends Error {}
+export const lockLeaks: string[] = [];
+const LOCKED_LOGGED: WalkAction = Object.freeze({ name: LOCKED.name, run: (d: Document, rnd: () => number) => {
+  try { LOCKED.run(d, rnd); } catch (e) { if (e instanceof LockLeak) lockLeaks.push(e.message); else throw e; }
+} });
+export const COLUMN_SUMS_ACTIONS: readonly WalkAction[] = Object.freeze([...new Array<WalkAction>(30).fill(ONE), ...new Array<WalkAction>(4).fill(LOCKED_LOGGED)]);
 
 // ——— 第二十四刀第 3 节：掺进随机走的行号命令 ———
 /** 一条随机的行号命令（四成照旧交 lowCall）：加一列行号（多半指着真有的那种、多半写活着的号；一成多指着不在的种类 zz）、
@@ -287,13 +321,13 @@ export function indexCall(d: Document, rnd: () => number): Call {
   switch (Math.floor(rnd() * 7)) {
     case 0: case 1: {
       const of = rnd() < 0.85 ? pick(kinds) : "zz", honest = rnd() < 0.85;
-      return { name: "testCols.addIndex", args: { guid: g, kind, column: pick(["x", "y"]), of, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
+      return { name: "asset.addAttribute", args: { guid: g, domain: kind, spec: { name: pick(["x", "y"]), type: "index", of, optional: true }, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
     }
     case 2: {
       const mine = ixHere.filter((x) => x[0] === kind);
       if (!mine.length || !live.length) return lowCall(d, rnd);
       const [, col, of] = pick(mine);
-      return { name: "testCols.set", args: { guid: g, kind, column: col, rows: [pick(live)], values: [value(of, rnd() < 0.5)] } };
+      return { name: "asset.setAttributeValues", args: { guid: g, domain: kind, name: col, rows: [pick(live)], values: [value(of, rnd() < 0.5)] } };
     }
     case 3: {
       if (!live.length) return lowCall(d, rnd);
@@ -306,7 +340,7 @@ export function indexCall(d: Document, rnd: () => number): Call {
       if (!ixHere.length) return lowCall(d, rnd);
       const [k2, col, of] = pick(ixHere), x = d.reader.table(g, k2)!, src = liveOf(x);
       if (!src.length || !d.reader.table(g, of)) return lowCall(d, rnd);
-      return { name: "testCols.removeRows", args: { guid: g, kind: of, rows: [x.column(col)[pick(src)]] } };
+      return { name: "asset.deleteElements", args: { guid: g, domain: of, rows: [x.column(col)[pick(src)]] } };
     }
   }
 }
@@ -343,7 +377,8 @@ export function deadIndexCell(d: Document): string | null {
  *  笨办法查出来的死号（后两样应该一条都没有）。每次轮到它、没有手势开着时先用笨办法查一遍（底座的口落定的也查得到）。 */
 export function indexActions(): { actions: readonly WalkAction[]; stats: { refusedByIndex: number; committedWithIndex: number; changedAfterRefusal: string[]; deadCells: string[] } } {
   const stats = { refusedByIndex: 0, committedWithIndex: 0, changedAfterRefusal: [] as string[], deadCells: [] as string[] };
-  const IDX = new Set(["testCols.addIndex", "testCols.deleteThenAdd", "testCols.replaceTable"]);
+  const IDX = new Set(["testCols.deleteThenAdd", "testCols.replaceTable"]);
+  const withIndex = (c: Call) => IDX.has(c.name) || (c.name === "asset.addAttribute" && (c.args as { spec?: { type?: string } }).spec?.type === "index");
   const one: WalkAction = Object.freeze({ name: "testIdx", run: (d: Document, rnd: () => number) => {
     if (d.gestureOpen) { const c = indexCall(d, rnd); d.appendCommand(c.name, c.args); return; }
     const dead = deadIndexCell(d);
@@ -351,7 +386,7 @@ export function indexActions(): { actions: readonly WalkAction[]; stats: { refus
     const n = 1 + Math.floor(rnd() * 3), cs: Call[] = [];
     for (let k = 0; k < n; k++) cs.push(indexCall(d, rnd));
     const before = tablesLook(d);
-    try { d.runGesture(cs); if (cs.some((c) => IDX.has(c.name))) stats.committedWithIndex++; } catch (e) {
+    try { d.runGesture(cs); if (cs.some(withIndex)) stats.committedWithIndex++; } catch (e) {
       const problems = (e as { problems?: readonly { rule: string }[] }).problems;
       if (Array.isArray(problems) && problems.some((p) => p.rule === "index")) stats.refusedByIndex++;
       const after = tablesLook(d);

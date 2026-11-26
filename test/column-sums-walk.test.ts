@@ -5,7 +5,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../lib/document/index.ts";
 import { walkDocument } from "./document-walk-kit.ts";
-import { COLUMN_SUMS_ACTIONS, columnSums, lowCall, type ColumnSumsBug } from "./column-sums-kit.ts";
+import { COLUMN_SUMS_ACTIONS, columnSums, lockLeaks, lowCall, type ColumnSumsBug } from "./column-sums-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
@@ -19,7 +19,10 @@ describe("第二十三刀测试第 4 条：TestColumnSums 进公共随机走", (
   it("10 组 × 150 下全绿；测试命令真的做过、也真的抛过", () => {
     const r = run([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     eq(r.steps, 1500, "10 × 150");
-    assert((r.done.testCols ?? 0) > 300, `测试命令做得够：${J(r.done)}`);
+    assert((r.done.testCols ?? 0) > 250, `测试命令做得够（第三十刀掺进锁着的动作后约 280）：${J(r.done)}`);
+    // 红线（第三十刀之前搬上来）：修改锁的门锁着时，随机的命令一条都写不进去
+    assert((r.done.writeLocked ?? 0) > 20, `锁着试过够多次：${J(r.done)}`);
+    eq(lockLeaks.join("\n"), "", "锁着没有写进去的");
   });
   it("假表在落定的文档上有东西：表和字节都进过照片", () => {
     let d: Document | null = null;
