@@ -12,7 +12,7 @@
 //   · 回去走编辑器平常换工具那一条（setTool：取消手势、清充能……），只差不收马后炮（借用结束 = 同一个动作的收尾，不算换了工具；统筹 11-13 同意）。
 // 各把工具里不许出现「我是不是借来的」：工具不认识这个模块（守卫在 test/tool-borrow.test.ts）。
 // 以后会长出来的（统筹预告）：按住某个键临时换工具、「回上一把」的键、笔的橡皮头、快捷键按的锁（空心框只管这一下）——都是这里多一种事件，不是各处加 if。
-import type { Tool } from "../editor/tool-ids.ts";
+import type { Tool } from "./ids.ts";
 
 /** 底 = 一直拿着的那把（左柱实心高亮）；借 = 快捷键临时拿起的那把（蓝色空心框；null = 没借）。现在手上的 = 借 ?? 底。 */
 export interface Hold { readonly base: Tool; readonly temp: Tool | null }

@@ -9,8 +9,8 @@
 //     操作进行到一半点了换过脸的格 = 先取消那个操作（不动选区），再跑这张脸的动作（app 的点击处理）。
 //   · 换脸的动作必须可撤销（一步）——这里只放能撤销的动作；守卫 test/rail-face.test.ts 查动作 id 在键表里、工具在那个工作台里。
 // 加一张脸 = 下面表里一行。纯数据：零 DOM / three / 内核（controller 文件夹的规矩）。
-import type { ModeId } from "../editor/mode.ts";
-import type { Tool } from "../editor/tool-ids.ts";
+import type { ModeId } from "./ids.ts";
+import type { Tool } from "./ids.ts";
 
 export interface RailCtx {
   readonly mode: ModeId;

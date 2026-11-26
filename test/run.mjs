@@ -31,6 +31,7 @@ import "./minccino-guard.test.ts";  // Minccino 引擎边界：three 围栏棘�
 import "./minccino-material.test.ts";  // Minccino 材质模块接口（开放槽表 / 翻译只写一次 / 管线 reads 守卫）+ 预算核对（步 7 / 8，2026-10-29 Fable）
 import "./minccino-preset.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
 import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
+import "./tool-base.test.ts";   // 大刀第三十八刀：工具的底座三道常驻检查（经底座跑 = 直接跑、取消不留痕、锁着能选不能动）（2026-11-26 Opus）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。
 

@@ -3,7 +3,7 @@
 // 下面的代码从老的 src/editor/solver.ts 逐字搬来（施工单「第三十六刀」：判断那一半逐字搬，不改任何规则和常数；只改 import 和类型名）。
 //   改过的只有：import 的路径；DrawPlane.face 从老内核的面编号换成「哪个摆放上的哪张面」；AlignHand 认 ElementRef 不认老的顶点 / 面编号；
 //   solvePoint 里删了一行老的性能计数（perf.last[...]，老的 src/editor/perf-stats.ts 新的线不 import）。每一段的老行号写在段头。
-// 老文件一行不改，留着当参考。常数住 src/view/feel.ts（新的线的手感表），这里照老的样子 import 再转出。
+// 老文件一行不改，留着当参考。常数住 src/controller/feel.ts（手感表只留一份，大刀第三十八刀），这里照老的样子 import 再转出。
 import { type Pt, type PlaneParams, type Pt3, add3, dist3, dot3, ptKey3, scale3, sub3 } from "../../kernel/geom.ts";
 import { closestOnAxis, rayPlane } from "../../view/camera.ts";
 import type { EpsSet, PointerFrame, Viewport } from "../../view/pointer-frame.ts";
@@ -42,7 +42,7 @@ export const TIER_EPS = [1, 0.85, 0.7] as const, TIER_DIST = [1, 1.25, 1.6] as c
 /** 秩（0.11 尺规纪元加参考几何：参考点在端点与中点之间，参考线与边同秩「线上」；线 × 线交点由合成器涌现、0-D 先于 1-D 胜出）。 */
 export const RANK = { endpoint: 90, origin: 80, poolOrigin: 80, guidePoint: 75, midpoint: 70, center: 70, intersection: 65, edge: 60, guide: 60, cross: 55, axisLine: 45, grid: 20, plane: 10 } as const;
 // ε / 半径的数值住手感表 controller/feel.ts（2026-10-28；这里转出给老调用方）
-import { EPS, SNAP_PX, HIT_PX, MESH_VERT_HIT_PX, PLANE_NEAR_PX, RAY_PARALLEL_DEG, REF_VP_H, FRAME_TAP, FRAME_DRAG } from "../../view/feel.ts";
+import { EPS, SNAP_PX, HIT_PX, MESH_VERT_HIT_PX, PLANE_NEAR_PX, RAY_PARALLEL_DEG, REF_VP_H, FRAME_TAP, FRAME_DRAG } from "../../controller/feel.ts";
 export { EPS, SNAP_PX, HIT_PX, MESH_VERT_HIT_PX, PLANE_NEAR_PX, RAY_PARALLEL_DEG, REF_VP_H };
 /** 取点基准容差 / 实体拾取容差（单位同 EPS：fovY 的 1/800；编辑器与 frameEps 共用这一份）。 */
 /** 自由建模里点的拾取半径（同一套度量：800 高视口的 px；2026-10-28 纪元账本 FM165 user「还是常量比较好」「大小成比例手感不好」）：点比边好抓，快速轻推不误点到线和面；边仍是 HIT_PX。硬表面不用它。 */

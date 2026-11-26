@@ -6,6 +6,8 @@
 // ⑦–⑫ = 大刀第三十五刀：根自己一个方块；选两张面（第二张 toggle）→ 点子部件（整个亮）→ 进去选一张面 → 退出（部件还选着）→ 再进（面还选着）→ 撤到选之前。
 // ⑬–⑳ = 大刀第三十六刀：吸附（接着 ⑫ 撤完的场景：根一个方块 + 子部件 BOX）。光标偏开几像素问；画面上红圈 = 光标、青方块 = 吸到的点 + 种类、虚线 = 提示线。
 //   硬表面（站在根上）⑬ 端点 ⑭ 中点 ⑮ 边上 ⑯ 面上 ⑰ 从锚点（根方块顶面一个角）出发的轴线；自由建模（进到子部件里）⑱ 点 ⑲ 边 ⑳ 面。
+// ㉑–㉘ = 大刀第三十八刀：工具的底座（接着 ⑳，站在子部件 BOX 里）。画面上盖的只读底座的状态：青方块 = 吸附的标记、实线 = 锁着的轴线、左下 = 提示行。
+//   ㉑ 「选」点顶面 ㉒ 「移动」拖到一半（预演）㉓ 抬起之后 ㉔ 按 X 锁轴（画出轴线）㉕ 打「1」= 沿 X 挪 1 m（回车之前）㉖ 「旋转」拖到一半 ㉗ 「缩放」拖到一半 ㉘ 撤到选之前。
 // ④⑤⑥ = 大刀第三十四刀：在屏幕上点一下（pickAt）——顶面的中间（面）、顶面一条边的中点（边）、顶面的一个角（点；画面上盖一个橙色小方块）。
 // 依赖：esbuild = tools/esbuild/esbuild（scripts/build.sh 会自动拉）；playwright 借 WeebPaint 的（家族兄弟仓 node_modules；本仓不装）。
 import { createRequire } from "node:module";
@@ -128,6 +130,44 @@ try {
   await snapShot("engine-view-18-free-point.png", "free", BOX, "point", [3, -2]);
   await snapShot("engine-view-19-free-edge.png", "free", BOX, "edge", [0, 3]);
   await snapShot("engine-view-20-free-face.png", "free", BOX, "face", [0, 0]);
+  // ㉑–㉘ 工具的底座
+  const before38 = await page.evaluate(() => globalThis.__engineView.snapshot());
+  const topMid = () => page.evaluate(([g]) => {
+    const v = globalThis.__engineView, t = v.top(g), ps = t.points.map((r) => v.pointAt(g, r));
+    return v.screenOf(ps.reduce((a, p) => ({ x: a.x + p.x / ps.length, y: a.y + p.y / ps.length, z: a.z + p.z / ps.length }), { x: 0, y: 0, z: 0 }));
+  }, [BOX]);
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  await ev(() => globalThis.__engineView.toolOpen());
+  let m = await topMid();
+  await ev(() => globalThis.__engineView.toolSet("select"));
+  await ev(([x, y]) => { const v = globalThis.__engineView; v.toolPointer("down", x, y); return v.toolPointer("up", x, y); }, [m.x, m.y]);
+  await shot("engine-view-21-tool-select-face.png", { at: m, scene: await ev(() => globalThis.__engineView.scene()) });
+  await ev(() => globalThis.__engineView.toolSet("move"));
+  await ev(([x, y]) => { const v = globalThis.__engineView; v.toolPointer("down", x, y); return v.toolPointer("move", x + 70, y - 40); }, [m.x, m.y]);
+  await shot("engine-view-22-tool-move-drag.png", {});
+  await ev(([x, y]) => globalThis.__engineView.toolPointer("up", x + 70, y - 40), [m.x, m.y]);
+  await shot("engine-view-23-tool-move-commit.png", {});
+  m = await topMid();
+  await ev(([x, y]) => { const v = globalThis.__engineView; v.toolPointer("down", x, y); v.toolPointer("move", x + 60, y + 20); return v.toolKey("x"); }, [m.x, m.y]);
+  await shot("engine-view-24-tool-move-lock-x.png", {});
+  await ev(() => { const v = globalThis.__engineView; return v.toolKey("1"); });
+  await shot("engine-view-25-tool-move-typed-1m.png", {});
+  await ev(() => globalThis.__engineView.toolKey("Enter"));
+  m = await topMid();
+  await ev(() => globalThis.__engineView.toolSet("rotate"));
+  await ev(([x, y]) => { const v = globalThis.__engineView; v.toolPointer("down", x + 50, y); v.toolKey("z"); return v.toolPointer("move", x + 20, y + 45); }, [m.x, m.y]);
+  await shot("engine-view-26-tool-rotate-drag.png", {});
+  await ev(([x, y]) => globalThis.__engineView.toolPointer("up", x + 20, y + 45), [m.x, m.y]);
+  m = await topMid();
+  await ev(() => globalThis.__engineView.toolSet("scale"));
+  await ev(([x, y]) => { const v = globalThis.__engineView; v.toolPointer("down", x + 50, y); return v.toolPointer("move", x + 95, y + 10); }, [m.x, m.y]);
+  await shot("engine-view-27-tool-scale-drag.png", {});
+  await ev(([x, y]) => globalThis.__engineView.toolPointer("up", x + 95, y + 10), [m.x, m.y]);
+  await shot("engine-view-28-tool-undo-to-start.png", await ev(([s0]) => {
+    const v = globalThis.__engineView; let n = 0;
+    while (v.snapshot() !== s0 && v.undo()) n++;
+    v.toolSet("select"); v.draw(); return { undone: n, sameAsBefore: v.snapshot() === s0 };
+  }, [before38]));
 } finally { await browser.close(); server.close(); rmSync(build, { recursive: true, force: true }); }
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log("图在", out);

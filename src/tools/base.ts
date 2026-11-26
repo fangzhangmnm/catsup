@@ -1,0 +1,202 @@
+// src/tools/base.ts —— 工具的底座（大刀第三十八刀，施工单「第三十八刀」）：指针和键进来，命令调用出去。自己不存模型的任何东西。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
+// 手势的一生只走 document 现成的口（第三十二刀写紧过的拖动那条路）：按下 = beginGesture + insertMark；每一帧 = rollbackToMark → 工具交的那几条
+//   appendCommand → publishFrame；抬起 / 回车 = commitGesture；Esc / 指针取消 / 换工具 = cancelGesture。写被拒（锁着、命令不收）= 取消这一下、提示行说为什么。
+// 笔：轻按是找、重按是落、抬笔是全部落定（ai-docs/20261113-freeform-pen-grammar.md；判重按 = src/controller/hard-press.ts，原样）。鼠标、手指按下就落。
+// 锁：X / Y / Z = 沿那根轴，同一个键再按 = 取消，Shift + 键 = 锁面（src/controller/axis-constraint.ts，原样）；方向 = 现在这一层的坐标架。
+// 对外的状态是一份算出来的数据（state），下游开账（cursor）在同步点取「哪几栏变了」，自己去读 state；不向底座要别的东西。
+import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
+import type { Call } from "../../lib/undo/index.ts";
+import { assetAtPath, readEditorScene, selectedElements } from "../../lib/editor-scene/index.ts";
+import type { Pt3 } from "../kernel/geom.ts";
+import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
+import { pickAt } from "../pick/index.ts";
+import { freeformSnap } from "../snap/freeform.ts";
+import type { SnapCache } from "../snap/cache.ts";
+import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../controller/axis-constraint.ts";
+import { pressDown, pressMove, type PressState } from "../controller/hard-press.ts";
+import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX } from "../controller/feel.ts";
+import type { Guide, PointerSample, SnapMark, Tool, ToolCtx, ToolGesture } from "./tool.ts";
+
+export interface PointerInput extends PointerSample { readonly kind: "down" | "move" | "up" | "leave" | "cancel" }
+export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
+export interface ToolState {
+  readonly tool: string;
+  readonly gesture: null | { readonly tool: string; readonly phase: string };
+  readonly locks: { readonly axis: "x" | "y" | "z" | null; readonly plane: "xy" | "yz" | "xz" | null };
+  readonly typing: string | null;
+  readonly hint: string;
+  readonly snap: null | { readonly at: Pt3; readonly kind: string };
+  readonly guides: readonly { readonly a: Pt3; readonly b: Pt3; readonly axis: "x" | "y" | "z" | null }[];
+}
+export type ToolField = keyof ToolState;
+export interface ToolCursor { take(): ReadonlySet<ToolField> | null; close(): void }
+export interface ToolBase {
+  setTool(id: string): void;
+  pointer(e: PointerInput): void;
+  key(e: KeyInput): void;
+  readonly state: ToolState;
+  cursor(): ToolCursor;
+  close(): void;
+}
+
+const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "guides"];
+const AXES = ["x", "y", "z"] as const;
+const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
+const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
+
+/** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
+export interface ToolDoc {
+  readonly reader: AssetReader;
+  readonly gestureOpen: boolean;
+  beginGesture(label: string): void;
+  insertMark(): number;
+  rollbackToMark(mark: number): void;
+  appendCommand(name: string, args?: Call["args"]): unknown;
+  publishFrame(): void;
+  commitGesture(): "committed" | "nothing";
+  cancelGesture(): void;
+}
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[] }): ToolBase {
+  const { doc, scene, snap } = deps;
+  const tools = new Map<string, Tool>();
+  for (const t of deps.tools) { if (tools.has(t.id)) throw new Error(`openToolBase: two tools are called ${t.id}`); tools.set(t.id, t); }
+  if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
+  let st: ToolState = { tool: deps.tools[0].id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, guides: [] };
+  const cursors = new Set<{ changed: Set<ToolField> | null }>();
+  let open = true;
+  // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
+  let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample } | null = null;
+  let axis: AxisState = axisBegin(1);
+  let pen: { state: PressState; armed: boolean } | null = null;
+
+  const set = (patch: Partial<ToolState>): void => {
+    const next = { ...st, ...patch } as ToolState;
+    for (const f of FIELDS) if (JSON.stringify(next[f]) !== JSON.stringify(st[f])) for (const c of cursors) c.changed?.add(f);
+    st = Object.freeze(next);
+  };
+  const frameOf = () => { const w = snap.world(readEditorScene(doc.reader, scene)?.root ?? scene, readEditorScene(doc.reader, scene)?.activePath ?? []); return w.frame; };
+  const locksOf = (): ToolState["locks"] => {
+    const c = axisConstraint(axis), F = frameOf();
+    const named = (d: Pt3) => AXES.find((k) => Math.abs(d.x * F[k].x + d.y * F[k].y + d.z * F[k].z) / (Math.hypot(F[k].x, F[k].y, F[k].z) || 1) > 1 - 1e-9) ?? null;
+    if (c.kind === "line") return { axis: named(c.dir), plane: null };
+    if (c.kind === "plane") { const a = named(c.normal); return { axis: null, plane: a ? PLANE_OF[a] : null }; }
+    if (c.kind === "planeDir") { const a = named(c.normal); return { axis: named(c.dir), plane: a ? PLANE_OF[a] : null }; }
+    return { axis: null, plane: null };
+  };
+  let marks: { m: SnapMark | null; gs: readonly Guide[]; hint: string | null } = { m: null, gs: [], hint: null };
+  const ctxOf = (): ToolCtx => {
+    const sc = readEditorScene(doc.reader, scene), layer = sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null;
+    const rows = (d: "point" | "edge" | "face") => (layer === null || !doc.reader.table(layer, d) ? [] : selectedElements(doc.reader, layer, d));
+    const world = () => snap.world(sc?.root ?? scene, sc?.activePath ?? []);
+    const index = (pf: PointerFrame, vp: Viewport) => snap.index(world(), pf, vp);
+    return {
+      reader: doc.reader, sceneGuid: scene, scene: sc, layer,
+      selection: { point: rows("point"), edge: rows("edge"), face: rows("face") },
+      world, index,
+      pick: (at) => { const w = world(); return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX, pointTolerance: MESH_VERT_HIT_PX }); },
+      snapFreeform: (at, moving) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX, moving, snap.index(w, at.pf, at.vp)); },
+      lock: axisConstraint(axis),
+      config: { snapBase: false },
+      hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; },
+    };
+  };
+  const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind } : null, guides: marks.gs, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; };
+  const endGesture = (how: "commit" | "cancel", why?: string): void => {
+    if (!g) return;
+    if (doc.gestureOpen) { if (how === "commit") doc.commitGesture(); else doc.cancelGesture(); }
+    g = null; axis = axisBegin(1);
+    marks = { m: null, gs: [], hint: null };   // 这一帧工具写了、还没交出去的提示和标记一起丢（不然下一下会盖掉「没做成」）
+    set({ gesture: null, typing: null, locks: { axis: null, plane: null }, snap: null, guides: [], ...(why ? { hint: why } : {}) });
+  };
+  /** 退回记号，跑这一份调用，发布。写被拒 / 命令抛 = 整个手势取消、提示行说为什么。 */
+  const run = (calls: readonly Call[] | null): boolean => {
+    if (!g) return false;
+    try {
+      doc.rollbackToMark(g.mark);
+      if (calls) for (const c of calls) doc.appendCommand(c.name, c.args);
+      doc.publishFrame();
+      return true;
+    } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return false; }
+  };
+  const rerun = (): void => {
+    if (!g) return;
+    const ctx = ctxOf();
+    const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing) : g.gesture.frame(ctx, g.last);
+    if (run(calls)) flushMarks();
+  };
+  const begin = (at: PointerSample): void => {
+    const tool = tools.get(st.tool)!, ctx = ctxOf(), gesture = tool.begin(ctx, at);
+    flushMarks();
+    if (!gesture) return;
+    if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
+    doc.beginGesture(gesture.label);
+    g = { gesture, tool: tool.id, mark: doc.insertMark(), last: at };
+    set({ gesture: { tool: tool.id, phase: "drag" } });
+    rerun();
+  };
+
+  return {
+    get state() { return st; },
+    setTool(id) {
+      if (!open) throw new Error("ToolBase: closed");
+      if (!tools.has(id)) throw new Error(`setTool: no tool ${id}`);
+      endGesture("cancel");
+      set({ tool: id, hint: "" });
+    },
+    pointer(e) {
+      if (!open) throw new Error("ToolBase: closed");
+      if (e.kind === "cancel" || (e.kind === "leave" && !g)) { pen = null; endGesture("cancel"); return; }
+      if (e.kind === "down") {
+        if (g) return;   // 已经在一个手势里（多指另算，归壳）
+        if (e.device === "pen") {
+          const s = pressDown({ t: e.t, p: e.pressure, x: e.x, y: e.y });
+          pen = { state: s.state, armed: !s.hit };
+          if (s.hit) begin({ ...e, x: s.hit.x, y: s.hit.y });
+          else { const tool = tools.get(st.tool)!; tool.hover?.(ctxOf(), e); flushMarks(); }   // 轻按 = 找
+          return;
+        }
+        begin(e);
+        return;
+      }
+      if (e.kind === "move") {
+        if (pen?.armed && !g) {
+          const s = pressMove(pen.state, { t: e.t, p: e.pressure, x: e.x, y: e.y });
+          pen = { state: s.state, armed: !s.hit };
+          if (s.hit) { begin({ ...e, x: s.hit.x, y: s.hit.y }); return; }   // 重按那一刻落在那一点
+        }
+        if (g) { g.last = e; rerun(); return; }
+        const tool = tools.get(st.tool)!;
+        tool.hover?.(ctxOf(), e); flushMarks();
+        return;
+      }
+      if (e.kind === "up" || e.kind === "leave") { pen = null; if (g) { g.last = e; rerun(); endGesture("commit"); } }
+    },
+    key(e) {
+      if (!open) throw new Error("ToolBase: closed");
+      if (e.kind !== "down") return;
+      if (e.key === "Escape") { endGesture("cancel", "取消了这一下"); return; }
+      if (!g) return;
+      const k = e.key.toLowerCase();
+      if (st.typing === null && (k === "x" || k === "y" || k === "z") && !e.mods.ctrl && !e.mods.alt) {
+        const F = frameOf();
+        axis = axisPress(axis, { key: k as AxisKey, shift: e.mods.shift, dir: F[k as "x" | "y" | "z"], ref: k });
+        set({ locks: locksOf() }); rerun(); return;
+      }
+      if (e.key === "Enter") { if (st.typing !== null) rerun(); endGesture("commit"); return; }
+      if (!g.gesture.typed) return;
+      if (e.key === "Backspace") { const t = (st.typing ?? "").slice(0, -1); set({ typing: t === "" ? null : t }); rerun(); return; }
+      if (TYPED.test(e.key)) { set({ typing: (st.typing ?? "") + e.key }); rerun(); }
+    },
+    cursor() {
+      const c = { changed: null as Set<ToolField> | null };
+      cursors.add(c);
+      let first = true;
+      return {
+        take() { if (first) { first = false; c.changed = new Set(); return null; } const out = c.changed!; c.changed = new Set(); return out; },
+        close() { cursors.delete(c); },
+      };
+    },
+    close() { if (!open) return; endGesture("cancel"); open = false; cursors.clear(); },
+  };
+}

@@ -27,6 +27,9 @@ import type { Vec3 } from "../../src/minccino/contract/geometry.ts";
 import { openSnapCache } from "../../src/snap/cache.ts";
 import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../../src/snap/align/index.ts";
 import { freeformSnap } from "../../src/snap/freeform.ts";
+import { openToolBase, type ToolBase, type PointerInput } from "../../src/tools/base.ts";
+import { SELECT_TOOL } from "../../src/tools/select.ts";
+import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "../../src/tools/transform.ts";
 
 export const ROOT = "00000000-0000-4000-8000-000000000001";
 export const BOX = "00000000-0000-4000-8000-000000000002";
@@ -60,11 +63,14 @@ const DIR = { x: 0.9, y: -1.4, z: 1.0 }, FOV = (45 * Math.PI) / 180;
 const cam = new OrbitCamera();
 cam.projection = "persp"; cam.fovY = FOV;
 cam.yaw = Math.atan2(DIR.y, DIR.x); cam.pitch = Math.asin(DIR.z / Math.hypot(DIR.x, DIR.y, DIR.z));
+let camFrozen = false;   // 大刀第三十八刀：工具开着时相机不跟场景重摆（拖到一半重摆 = 指针的度量变了）
 function draw(): void {
   if (fromData) { const s = selectionMarks(source, selectionView(doc.reader, SCENE)); marks = s.marks; points = s.points; } else points = [];
   const b = renderer.sceneBounds();
-  cam.target = b ? b.c : { x: 0, y: 0, z: 0 };
-  cam.halfH = Math.tan(FOV / 2) * (b ? Math.max(2, b.r * 3.2) : 4);
+  if (!camFrozen) {
+    cam.target = b ? b.c : { x: 0, y: 0, z: 0 };
+    cam.halfH = Math.tan(FOV / 2) * (b ? Math.max(2, b.r * 3.2) : 4);
+  }
   renderer.render({ camera: cam, viewport: vp, marks: () => marks });
   placeDots();
 }
@@ -113,6 +119,29 @@ function showSnap(x: number, y: number, got: { p: Vec3; kind: string | null; hin
     l.setAttribute("stroke", AXIS_COLOR[h.axis] ?? "#a040c0"); l.setAttribute("stroke-width", "2"); l.setAttribute("stroke-dasharray", "6 4");
     svg.appendChild(l);
   }
+}
+/** 大刀第三十八刀：工具的底座对外的状态画在画面上——只读 ToolState（吸附的标记、辅助线、提示行），不向底座要别的。 */
+const hintBar = Object.assign(document.createElement("div"), {});
+hintBar.style.cssText = "position:absolute;left:8px;bottom:8px;font:14px/1.3 monospace;background:#fffe;border:1px solid #888;padding:2px 6px;display:none;pointer-events:none";
+document.body.appendChild(hintBar);
+let base: ToolBase | null = null;
+function showTool(): void {
+  if (!base) return;
+  const st = base.state;
+  svg.replaceChildren(); ring.style.display = "none"; tag.style.display = "none";
+  const q = st.snap ? cam.project(st.snap.at, vp) : null;
+  if (q) { hitDot.style.left = `${q.x}px`; hitDot.style.top = `${q.y}px`; hitDot.style.display = "block"; } else hitDot.style.display = "none";
+  for (const g of st.guides) {
+    const a = cam.project(g.a, vp), b = cam.project(g.b, vp);
+    if (!a || !b) continue;
+    const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    for (const [k, v] of [["x1", a.x], ["y1", a.y], ["x2", b.x], ["y2", b.y]] as const) l.setAttribute(k, String(v));
+    l.setAttribute("stroke", AXIS_COLOR[g.axis ?? st.locks.axis ?? ""] ?? "#a040c0"); l.setAttribute("stroke-width", "2");
+    svg.appendChild(l);
+  }
+  const lock = st.locks.axis ? `锁 ${st.locks.axis.toUpperCase()}` : st.locks.plane ? `锁 ${st.locks.plane.toUpperCase()} 面` : "";
+  hintBar.textContent = [`[${st.tool}${st.gesture ? " · 拖着" : ""}]`, st.hint, lock, st.typing !== null ? `打的数：${st.typing}` : ""].filter(Boolean).join("  ");
+  hintBar.style.display = "block";
 }
 function info() {
   const pools = source.pools().map((p) => { const g = source.geometry(p); return { pool: p, tris: g?.tris.count ?? 0, lines: g?.lines.count ?? 0, placements: source.placements(p).count }; });
@@ -164,6 +193,15 @@ function info() {
     showSnap(x, y, got, sys);
     return got;
   },
+  /** 大刀第三十八刀：开工具的底座（选 / 移动 / 旋转 / 缩放），相机从此不跟场景重摆。 */
+  toolOpen(): void { draw(); camFrozen = true; base = openToolBase({ doc, scene: SCENE, snap: snapCache, tools: [SELECT_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL] }); fromData = true; },
+  toolSet(id: string): void { base!.setTool(id); showTool(); },
+  /** 一个指针事件（鼠标）：之后照数据重画、把底座的状态盖上。 */
+  toolPointer(kind: PointerInput["kind"], x: number, y: number, mods?: { shift?: boolean; ctrl?: boolean; alt?: boolean }): unknown {
+    base!.pointer({ kind, x, y, pf: cam, vp, device: "mouse", pressure: 0.5, t: performance.now(), mods: { shift: !!mods?.shift, ctrl: !!mods?.ctrl, alt: !!mods?.alt }, clicks: 1 });
+    fromData = true; draw(); showTool(); return base!.state;
+  },
+  toolKey(key: string, shift = false): unknown { base!.key({ kind: "down", key, mods: { shift, ctrl: false, alt: false } }); fromData = true; draw(); showTool(); return base!.state; },
   /** 一样东西活着的面里中心沿 dir 最远的那张：面号 + 中心（米，表里的坐标）。 */
   faceToward(guid: string, dir: Vec3): { face: number; at: Vec3 } | null {
     const r = doc.reader, f = r.table(guid, "face"), c = r.table(guid, "corner"), p = r.table(guid, "point");

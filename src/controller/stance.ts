@@ -7,9 +7,9 @@
 // 工具模块（tools/*.ts）只剩「拿到目标以后做什么」。引擎读表的地方：tools/selecting.ts（抓什么 / 布尔默认）、tool-config.ts（「选区」两档的出厂值按设备）；守卫 test/stance.test.ts（每把工具每个工作台必有一行、语法 / 锁和手势模块一致）。
 // 住在 src/controller/（user 10-28「控制器的代码单独一个文件夹 对」）：控制器 = 无头骑士，这个文件夹里不许运行时 import 内核 / 网格 / three / DOM（守卫同一个测试）；老文件碰到哪个搬哪个。
 // 这一版 = 零行为变更：每格按 v0.15.46 的现状填，出处见心智模型 §7（原话 → 格子）。还没做的（套索、选区把手…）在表里标 todo，不发明行为。
-import type { ModeId } from "../editor/mode.ts";
-import type { Tool } from "../editor/tool-ids.ts";
-import type { SelMode } from "../editor/tools.ts";
+import type { ModeId } from "./ids.ts";
+import type { Tool } from "./ids.ts";
+import type { SelMode } from "./ids.ts";
 
 /** 没选区时按下作用在谁上（= 捕捉优先级；半径见 solver.ts HIT_PX / MESH_VERT_HIT_PX）。 */
 export type Grab =

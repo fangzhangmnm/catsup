@@ -9,8 +9,8 @@
 //   · 这个文件零 DOM、零编辑器 import（只认和弦和一个只读上下文）；动作是字符串 id，app 层（main.ts）按 id 做事。守卫 test/keymap.test.ts。
 // 这一版 = v0.15.46 的 keydown 那串 if 抄成层（行为照旧），只改了 user 拍的 X（UX17）：操作工具里 X / Y / Z 永远 = 轴，选择工具里 X = 删除；
 // 另一处有意的清理：按着 Shift 的字母键不再误触工具键（以前 Shift+L 也会切到画线）。
-import type { ModeId } from "../editor/mode.ts";
-import type { Tool } from "../editor/tool-ids.ts";
+import type { ModeId } from "./ids.ts";
+import type { Tool } from "./ids.ts";
 
 export interface KeyEvt { readonly key: string; readonly code: string; readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }
 /** 查表要看的现状（app 层每次按键现算；全是只读）。 */

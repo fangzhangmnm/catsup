@@ -4,8 +4,8 @@
 //   · 切到另一种做法 = 钮角上一个字（披露）；按住对应的修饰键 = 临时换回原来那种（两档选项 tool-config.ts effective 取反 / 工具里 XOR）。
 //   · 一行 = (工作台, 工具) → 切哪个选项、另一种做法是哪个值、角标字；或者换成另一把工具（swap：矩形 ↔ 中心矩形，图标本来就不同，不要角标）。
 // 加一行 = 这张表一行；左柱（main.ts mkToolBtn）只读它，不按工具写 if。
-import type { ModeId } from "../editor/mode.ts";
-import type { Tool } from "../editor/tool-ids.ts";
+import type { ModeId } from "./ids.ts";
+import type { Tool } from "./ids.ts";
 
 export type SecondMode =
   | { readonly kind: "option"; readonly modes: readonly ModeId[]; readonly key: string; readonly alt: string | true; readonly badge: string; readonly name: string; readonly mod: "Ctrl" | "Shift" }

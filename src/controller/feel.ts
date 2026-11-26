@@ -3,7 +3,7 @@
 // user 10-28「进（设备 → 控制器） 关键是单双三击以及一些更复杂的逻辑需要一个集中整理的地方，然后鼠标和笔需要分开来调」「对，手感的连续量和路由的连续量分开来」。
 // 纪律：每个量按自己的量纲独立定义（调参纪律，user 2026-09-08）；量纲写在名字或注释里；**值一个不改**（这一版 = 从各模块搬进来，零行为变更，出处见各段注释）。
 // 这个文件零 import（除 type）——无头骑士守卫（test/stance.test.ts）管着。
-import type { EpsSet } from "../editor/pointer-frame.ts";
+import type { EpsSet } from "../view/pointer-frame.ts";
 
 // ---------- 度量基准（solver.ts，2026-09-06 user「吸附的语义还是屏幕大小…height+aspect 这个老 gl convention」）----------
 /** 桌面帧的度量单位 = fovY 的 1/800 ≡ 800 px 高视口里的 px；所有桌面 ε 按它标定，实际按 vp.h / 800 等比缩放；VR 帧的单位 = 度。 */

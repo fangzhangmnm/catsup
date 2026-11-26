@@ -4,9 +4,9 @@
 // 这里是注册表管不着的两块——左柱放的是**工具**（立场表 controller/stance.ts 的行），☰ 放的是 app 动词（保存 / 图库 / 锁上 / 设置…）。
 // 分工：**这张表 = 放哪、第几**（数据）；渲染器（app/main.ts）= 长什么样（字 / 图标 / 动态的勾和数字 / 点了做什么）。
 // 改左柱分组、改 ☰ 某页的顺序 = 改这里一行，不碰 main.ts。守卫 test/placement.test.ts。
-import type { ModeId } from "../editor/mode.ts";
-import type { Tool } from "../editor/tool-ids.ts";
-import type { Surface } from "../editor/commands/action.ts";
+import type { ModeId } from "./ids.ts";
+import type { Tool } from "./ids.ts";
+import type { Surface } from "./ids.ts";
 
 // ---------------- 左柱 ----------------
 // 2026-10-24 user 定稿（参考 SU 不照抄；「鼠标就是选择」）：第一组常驻 选择 / 画线 / 形状格 / 橡皮格；后面每组有**预算**，开局只显示常驻，

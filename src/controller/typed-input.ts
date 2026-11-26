@@ -5,7 +5,7 @@
 //   语法：gesture = units.ts quantityKey（这个量写得出来的字）；vcb = 数值小窗的老语法（数字开头；单位 / 段数 s / 阵列 x 只能跟在后面）。
 //   回车 = 定（gesture → 手势落定；vcb → 应用）；退格删一个（手势里空着也吞掉，别漏成删除选区）；Esc 只管 vcb（清空）；手势里的 Esc 归手势层。
 //   零 DOM、零编辑器 import：controller 是无头骑士（test/stance.test.ts 第四条）。
-import { quantityKey, type QuantityTag } from "../editor/units.ts";
+import { quantityKey, type QuantityTag } from "./units.ts";
 
 export type TypedTarget = "gesture" | "vcb";
 export interface TypedInputDeps {
