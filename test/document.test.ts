@@ -346,3 +346,31 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
     assert(le.length === 1 && le[0] instanceof AggregateError && ((le[0] as AggregateError).errors[0] as Error).message === "test: rule check bomb", "查规矩抛的错也交给了核心，没人听也看得见");
   });
 });
+
+describe("第二十二刀测试第 2 条：规矩说明自己问哪几张表，只许问承重的", () => {
+  const asking = (asks: unknown): Registration => ({ name: "test-asks", rules: () => [{ name: "test-asks-rule", asks: asks as readonly string[], check: () => [] }] });
+  it("自带的三张登记单装得起来；no-place-loop 写着它问 PartGraph", () => {
+    const d = make();
+    eq(J(d.tables.list().map((x) => [x.name, x.loadBearing])), J([["DependencyGraph", false], ["PartGraph", true], ["UnsavedAssets", true]]), "名单：依赖图不承重，部件图、改过的名单承重");
+    const STD = STANDARD_REGISTRATIONS.find((r) => r.name === "parts")!;
+    const rules = STD.rules!(() => { throw new Error("not asked here"); });
+    eq(J(rules.map((r) => [r.name, r.asks ?? null])), J([["part-guid-unique", null], ["no-place-loop", ["PartGraph"]]]), "只有 no-place-loop 问表");
+  });
+  it("问不承重的 DependencyGraph = 建文档抛、打开也抛；问一张不在的表 = 抛；asks 不是清单 = 抛；问承重的 = 装得起来", async () => {
+    const e1 = threw(() => make([...STANDARD_REGISTRATIONS, asking(["DependencyGraph"])]));
+    assert(e1 !== null && /rule test-asks-rule asks the table DependencyGraph, which is not load-bearing/.test(e1.message), `问不承重的：${e1?.message}`);
+    const e2 = threw(() => make([...STANDARD_REGISTRATIONS, asking(["NoSuchTable"])]));
+    assert(e2 !== null && /rule test-asks-rule asks the table NoSuchTable, which is not on the list \(on the list: DependencyGraph, PartGraph, UnsavedAssets\)/.test(e2.message), `问不在的：${e2?.message}`);
+    const e3 = threw(() => make([...STANDARD_REGISTRATIONS.filter((r) => r.name !== "parts"), asking(["PartGraph"])]));
+    assert(e3 !== null && /asks the table PartGraph, which is not on the list/.test(e3.message), `不带部件那张登记单时问 PartGraph：${e3?.message}`);
+    const e4 = threw(() => make([...STANDARD_REGISTRATIONS, asking("PartGraph")]));
+    assert(e4 !== null && /rule test-asks-rule: asks is a list of table names/.test(e4.message), `asks 是字符串：${e4?.message}`);
+    eq(threw(() => make([...STANDARD_REGISTRATIONS, asking(["PartGraph", "UnsavedAssets"])])), null, "问承重的两张：装得起来");
+    eq(threw(() => make([...STANDARD_REGISTRATIONS, asking([])])), null, "说明了一张都不问：装得起来");
+    // 打开文件也走同一道查
+    const files = await make().file.freeze({ full: true }).files();
+    const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "e", now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, asking(["DependencyGraph"])] });
+    const e5 = threw(() => door.open());
+    assert(e5 !== null && /which is not load-bearing/.test(e5.message), `打开时问不承重的：${e5?.message}`);
+  });
+});

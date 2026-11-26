@@ -8,6 +8,8 @@
 //   → 规矩从头查 → 叫 onBroken 的人（一个抛了不拖累别的；都叫完、有抛的 = 抛 AggregateError，核心照它的规矩记成作废时听的人抛的）。
 //   规矩从头查本身抛了 = onBroken 照样叫，problems 是 null、错放在 problemsError；这个错也进最后抛的 AggregateError（没人听 onBroken 也看得见）。
 //   edited 2026-11-25 by Claude Opus 5.5（第 3 段；第 4 段照统筹 11-25 改：原来查抛了就一个都叫不到，坏了反而没声音）
+// 规矩问表（第二十二刀第 2 节）：表都建好之后查每条规矩的 asks，每个名字必须在名单上、而且承重；不在 = 抛，不承重 = 抛（错里写清哪条规矩、哪张表、为什么）。
+//   edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 2 段）
 // 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
 // 手势的八个口照「一张命令清单」说，建在 lib/undo 现成的手势上（不改 lib/undo）：
 //   加一条 = 现成的 run 再 mark，所以第 k 个记号 = 跑完第 k 条之后，记号的个数永远等于清单的条数；
@@ -155,7 +157,22 @@ function finish(a: Assembly, file: CatsupFile): Document {
     }
   }
   a.ready = true;
+  checkAsks(a.fileOpts.rules ?? [], aw.derived);
   return new Doc(aw, file, a);
+}
+
+/** 规矩只许问承重的表，而且要说明自己问哪几张（第二十二刀第 2 节）。 */
+function checkAsks(rules: readonly Rule[], list: DerivedList): void {
+  const rows = new Map(list.list().map((x) => [x.name, x] as const));
+  for (const r of rules) {
+    if (r.asks === undefined) continue;
+    if (!Array.isArray(r.asks)) throw new Error(`document: rule ${r.name}: asks is a list of table names`);
+    for (const n of r.asks as readonly unknown[]) {
+      const row = typeof n === "string" ? rows.get(n) : undefined;
+      if (!row) throw new Error(`document: rule ${r.name} asks the table ${String(n)}, which is not on the list (on the list: ${[...rows.keys()].join(", ") || "none"})`);
+      if (!row.loadBearing) throw new Error(`document: rule ${r.name} asks the table ${n}, which is not load-bearing (a rule may only ask load-bearing tables)`);
+    }
+  }
 }
 
 /** 新建一份空的文档。 */
