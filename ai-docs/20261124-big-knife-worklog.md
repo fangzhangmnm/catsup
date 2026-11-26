@@ -1233,3 +1233,28 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
     - `src/controller/lock-drag.ts`、`src/tools/{base,tool,transform}.ts` → `src/kernel/geom.ts`（照 `src/snap` 的先例）；
     - `src/controller/units.ts` → `src/format/unit-systems.ts`（新的一类）。
   - 往里：`src/controller` 进线之后，老 `src/app` / `src/editor` 有 22 个文件 import 它；那条「一共 0 个，只许降」就破了。
+
+## 大刀第三十九刀「页面起来」（2026-11-26 15:24–15:38，Claude Opus 5.5，Catsup小弟）= foundation-1 12c7ec84
+
+- **做了什么**：产品入口换成新的总接线 `src/app/boot.ts`（`scripts/build.sh` 的入口跟着换；老的 `main.ts`、`session.ts` 没改、不进编译）。
+  - 界面同步点 `src/app/ui-sync.ts`：每帧先叫各零件的 `sync()`（各取自己的 cursor），再画。
+  - 手势路由 `src/app/pointer-route.ts`：从 `gestures.ts` 原样抄，只换了头和对老 Editor 的 import。规矩一条没动（单指转、双指平移加捏合、笔轻按找位置 / 重按下点、笔刚动过时的手指算手掌）。
+  - 工作台 `src/workbench/`：三个键 `editor_camera` / `tool` / `mode`，家都是「文件」，按编辑器场景各记一份，只在内存。
+  - 工具栏照放置表挑格子，只出底座登记了的工具。
+  - 撤销 / 重做：钮、键、两三指轻点。
+  - 提示行从底座的状态来。
+  - 吸附点和锁轴线走渲染器的叠加层。
+- **能不能撤销，不轮询怎么知道**：只在三种时候重问 `doc.canUndo()`——文档的 cursor 交来写过、底座的 cursor 交来手势变了、页面自己刚叫过撤销 / 重做。这一页能落定历史的只有底座和这几个钮，所以够用；document 自己没有「历史变了」的 cursor（要加得 user 批）。
+- **开机那一步在撤销历史里**：撤到头会把编辑器场景一起撤掉。持久化那一刀开文件不进历史，这一处跟着没了。
+- **验**：tsc 0；`npm test` 399 过 0 红 5 待办；户口守卫 0 红。无头拍了 ①–⑤ 加两张中间图（拍照脚本在临时目录，没进仓）：
+  - ① 开机；
+  - ② 点「移动」，高亮跟着走；
+  - ③ 笔先轻按、原地重压、再拖一张面，提示行「移动 0.3235 m」，落定后那张面成了选区；中间图 3b 是按 X 锁轴；
+  - ④ 单指环绕：脚本要等过笔的手掌保护期 600 ms，不等就被当成手掌；
+  - ⑤ 撤销。
+- **和老页面不一样的**：
+  - 锁轴线是灰的，不是红绿蓝：移动工具画线时 `axis` 填的是空，在 `src/tools/transform.ts:103`。
+  - 撤销后提示行还挂着上一下的字：撤销不经过底座。
+  - 工具栏的图标和名字是从老 `main.ts` 的 TOOL_SPEC 抄进 boot.ts 的一张表：工具接口没有图标和名字。
+  - 离线壳（service worker 注册）没接。
+- **藏起来没接的**：☰、保存、工作台下拉、右上视图挂件、版本号。手指双击进出一层、长按菜单、右键菜单都没接。
