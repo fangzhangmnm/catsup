@@ -2,7 +2,8 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀第三段）；大刀第十一刀搬到新的线上，第十三刀（改）起只听部件图（edited 2026-11-23）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——字段、参数名、注释跟着改。
 //   只经 asset 那一层的读的面和订阅的口、走法的出口、引擎的接口、这个文件夹的显示几何。施工单 ai-docs/20261121-big-knife-workorder.md「第十一刀」。
-// 听部件图的 onSettled；往上问、往下走用 parts。收到两个 null（部件图从头重算过）= 加一号、对以前的号答「说不清」。
+// 听 PlaceChanges 的 onSettled（大刀第二十二刀第 4 节：显示那一段搬出了部件图；edited 2026-11-25 Opus）；往上问、往下走用 parts（部件的读法）。
+//   收到两个 null（从头重算过）= 加一号、对以前的号答「说不清」。
 // 它认识：走法交出来的物体、一份形状（definition_type 是 mesh 的 asset）、它的表、引擎的接口。它只读、只听：不写、不开步、不碰撤销。
 // 号：从 1 起。每收到一次发布，照第 2 节那张表算出「几何要重拿的」「位置表要重拿的」两组；两组都空 = 不加号，不然加一号、记下这两组。
 //   层的眼睛变了加一号（全部位置表）；部件图交来两个 null 加一号（说不清）。一步开着、还没发布的那一段号不变：谁开着一步谁在帧末发布，引擎只在发布之后来拉。
@@ -12,7 +13,7 @@
 // 代价（指导意见）：收到一次发布 = 随清单的长度 + 要答的那几样下面走得到的东西数（一批部件先收成不重复的一组，「下面」只走一趟）；
 //   placements / pathOf = 只走通到它的那几枝；pools = 全部走一遍；geometry = 现算那一份。
 import type { AssetChange, AssetChanges, AssetReader, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
-import { PartGraph, walk, type Answer, type ExpandedObject, type PlaceEdge } from "../../lib/expansion/index.ts";
+import { walk, type Answer, type ExpandedObject, type PartReads, type PlaceEdge, type Settled } from "../../lib/expansion/index.ts";
 import type { PoolGeometry, PoolId, PoolPlacements, SceneDelta, SceneSource } from "../minccino/contract/scene-source.ts";
 import { displayGeometry, READ_COLUMNS, tablesOf } from "./display-geometry.ts";
 
@@ -40,7 +41,7 @@ export class AssetSceneSource implements SceneSource {
   readonly #r: AssetReader;
   readonly #root: Guid;
   readonly #eye: (layer: Guid | null) => boolean;
-  readonly #parts: PartGraph;
+  readonly #parts: PartReads;
   readonly #off: () => void;
   #rev = 1;
   #log: Entry[] = [];
@@ -49,16 +50,17 @@ export class AssetSceneSource implements SceneSource {
   readonly #logBytes: number;
   #skipped = { missing: 0, notMesh: 0, unreadable: 0 };
 
-  /** src = asset 那一层读的面（不要写的面）。parts = 接在同一份工件上的部件图；显示只听它。
+  /** src = asset 那一层读的面（不要写的面）。parts = 同一份工件上部件的读法；places = 同一份工件上能 onSettled 的（PlaceChanges），显示只听它。
    *  eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。logBytes = 留着的号的字节预算（缺省 1 兆）。 */
-  constructor(src: { readonly reader: AssetReader }, parts: PartGraph,
+  constructor(src: { readonly reader: AssetReader }, parts: PartReads, places: { onSettled(fn: Settled): () => void },
               root: Guid, eye?: (layer: Guid | null) => boolean, opts?: { readonly logBytes?: number }) {
-    if (!(parts instanceof PartGraph)) throw new Error("AssetSceneSource: give it the PartGraph wired to the same workpiece");
+    if (!parts || typeof parts.places !== "function" || typeof parts.placedBy !== "function") throw new Error("AssetSceneSource: parts is the parts reads (places, placedBy, …) of the same workpiece");
+    if (!places || typeof places.onSettled !== "function") throw new Error("AssetSceneSource: places is something with onSettled (PlaceChanges) on the same workpiece");
     const lb = opts?.logBytes ?? LOG_BYTES;
     if (!(lb > 0)) throw new Error(`AssetSceneSource: logBytes must be > 0, got ${lb}`);
     this.#logBytes = lb;
     this.#r = src.reader; this.#parts = parts; this.#root = root; this.#eye = eye ?? (() => true);
-    this.#off = parts.onSettled((c, edges) => this.#settled(c, edges));
+    this.#off = places.onSettled((c, edges) => this.#settled(c, edges));
   }
   /** 上一次全部走一遍（pools）时没画的，各几个物体。 */
   get skipped(): { readonly missing: number; readonly notMesh: number; readonly unreadable: number } { return { ...this.#skipped }; }

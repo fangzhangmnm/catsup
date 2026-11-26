@@ -92,7 +92,7 @@ function walkDirect(seed: number, steps: number): Record<string, number> {
   const ix = GS.parts;
   let pubs = 0, last = "";
   let snap = bruteCounts(r);
-  GS.parts.onSettled((c, got) => {
+  GS.places.onSettled((c, got) => {
     pubs++; count(`发布:${c?.why}`);
     const now = bruteCounts(r);
     if (edgesCover(snap, now, got, `seed ${seed} publish ${pubs} ${c?.why}`)) count("边变了");
@@ -187,7 +187,7 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
   GS.attach(A);
   const ix = GS.parts;
   let snap = bruteCounts(r);
-  GS.parts.onSettled((c, got) => {
+  GS.places.onSettled((c, got) => {
     pubs++; count(`发布:${c?.why}`);
     const now = bruteCounts(r);
     if (edgesCover(snap, now, got, `seed ${seed} publish ${pubs} ${c?.why}`)) count("边变了");
@@ -311,7 +311,7 @@ describe("第十一刀测试第 1 条：onSettled 交回变了的边（第十三
     L(3, {}); L(4, {});
     GS.attach(A);
     let last: readonly PlaceEdge[] | null = null, snap = bruteCounts(r);
-    GS.parts.onSettled((c, got) => { last = got; const now = bruteCounts(r); edgesCover(snap, now, got, `publish ${c?.why}`); snap = now; });
+    GS.places.onSettled((c, got) => { last = got; const now = bruteCounts(r); edgesCover(snap, now, got, `publish ${c?.why}`); snap = now; });
     const key = (e: PlaceEdge) => `${e.owner} ${e.asset}`;
     const sorted = (xs: readonly PlaceEdge[] | null) => (xs === null ? "null" : J([...xs].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).map((e) => ({ owner: e.owner, asset: e.asset }))));
     const E = (...xs: [number, number][]) => sorted(xs.map(([o, f]) => ({ owner: gid(o), asset: gid(f) })));

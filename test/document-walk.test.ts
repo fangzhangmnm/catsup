@@ -81,7 +81,7 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
     d.cancelGesture();
     eq(J(d.checkRules()), "[]", "取消之后");
     const ph = d.tables.photos();
-    eq(J(ph.map((p) => [p.name, p.loadBearing, p.error])), J([["DependencyGraph", false, null], ["PartGraph", true, null], ["UnsavedAssets", true, null]]), "名单上三张");
+    eq(J(ph.map((p) => [p.name, p.loadBearing, p.error])), J([["DependencyGraph", false, null], ["PartGraph", true, null], ["PlaceChanges", false, null], ["UnsavedAssets", true, null]]), "名单上四张");
     for (const p of ph) eq(J(p.snapshot), J(p.scratch), `${p.name} 两张一样`);
   });
 });
@@ -109,3 +109,46 @@ describe("第二十二刀测试第 5 条：devChecks 开着，写错的表在发
   });
 });
 const J = (v: unknown) => JSON.stringify(v);
+
+/** 照片 [[主人, [[被摆的, 次数], …]], …] → 「主人 被摆的」→ 次数。 */
+function pairCounts(p: Json): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const [o, row] of p as [string, [string, number][]][]) for (const [a, n] of row) m.set(`${o} ${a}`, n);
+  return m;
+}
+/** 名单上 PlaceChanges 那一张从头数出来的。 */
+function placeScratch(d: Document): Map<string, number> {
+  const p = d.tables.photos().find((x) => x.name === "PlaceChanges");
+  if (!p || p.scratch === undefined) throw new Error(`PlaceChanges: no recount from scratch (${String(p?.error)})`);
+  return pairCounts(p.scratch);
+}
+/** 每次发布：前后两次从头数的差（次数变了的那几对）都得在交的边里；两个 null = 从头来过，只换底。drop = 故意扔掉每次交的第一条边（看得红不红）。 */
+function watchEdges(d: Document, drop = false) {
+  const miss: string[] = [];
+  let before = placeScratch(d), told = 0, edges = 0;
+  d.placeChanges.onSettled((c, es) => {
+    const now = placeScratch(d);
+    if (c === null || es === null) { before = now; return; }
+    told++;
+    const got = new Set((drop ? es.slice(1) : es).map((e) => `${e.owner} ${e.asset}`));
+    edges += es.length;
+    for (const k of new Set([...before.keys(), ...now.keys()])) if (before.get(k) !== now.get(k) && !got.has(k)) miss.push(`${c.why}: ${k} ${before.get(k) ?? 0} → ${now.get(k) ?? 0}`);
+    before = now;
+  });
+  return { miss, get told() { return told; }, get edges() { return edges; } };
+}
+
+describe("第二十二刀测试第 6 条：PlaceChanges 每次发布交的边，盖得住发布前后两次从头数出来的差", () => {
+  it("底座 10 组 × 150 下，每一次发布都盖得住；真的交过边", () => {
+    const ws: ReturnType<typeof watchEdges>[] = [];
+    walkDocument({ make: (x) => { const d = maker(x); ws.push(watchEdges(d)); return d; }, seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], steps: 150 });
+    const miss = ws.flatMap((w) => w.miss), told = ws.reduce((k, w) => k + w.told, 0), edges = ws.reduce((k, w) => k + w.edges, 0);
+    eq(miss.slice(0, 5).join("\n"), "", `漏掉的边（共 ${miss.length} 处）`);
+    assert(told > 300 && edges > 100, `发布了 ${told} 次、交了 ${edges} 条边：走得够`);
+  });
+  it("对照：每次扔掉一条边 = 点得出来", () => {
+    const ws: ReturnType<typeof watchEdges>[] = [];
+    walkDocument({ make: (x) => { const d = maker(x); ws.push(watchEdges(d, true)); return d; }, seeds: [1, 2], steps: 150 });
+    assert(ws.flatMap((w) => w.miss).length > 0, "扔掉一条边就有漏的");
+  });
+});

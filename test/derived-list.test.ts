@@ -73,17 +73,17 @@ describe("大刀第十七刀第 1 节：DerivedList（被动的名单）", () =>
   });
   it("建一个工件、接上两张图：derived.list() 里正好这两张，都没坏过；同一个工件再接一张同名的 = 抛", () => {
     const { k, dep } = wired();
-    eq(J(k.aw.derived.list()), J([{ name: "DependencyGraph", loadBearing: false, fault: null }, { name: "PartGraph", loadBearing: true, fault: null }]), "正好两张：依赖图不承重、部件图承重");
+    eq(J(k.aw.derived.list()), J([{ name: "DependencyGraph", loadBearing: false, fault: null }, { name: "PartGraph", loadBearing: true, fault: null }, { name: "PlaceChanges", loadBearing: false, fault: null }]), "正好两张：依赖图不承重、部件图承重");
     throwsRe(() => new (dep.constructor as new (s: unknown) => unknown)(k.aw), /already listed/, "第二张依赖图");
   });
 });
 
 describe("大刀第十七刀第 2 节：load 记进账，图建好之后再 load", () => {
   it("建好图之后再 load：不叫 rebuild()，一问就对；部件图在下一次发布时把 load 带来的边交出去", () => {
-    const { k, dep, parts } = wired();
+    const { k, dep, parts, places } = wired();
     const A = gid(1), B = gid(2), C = gid(3), r = k.aw.reader;
     const heard: (readonly PlaceEdge[] | null)[] = [];
-    parts.onSettled((_c, e) => { heard.push(e); });
+    places.onSettled((_c, e) => { heard.push(e); });
     plain(k.aw, A, { parts: [{ guid: P(1), asset: { ref: B } }, { guid: P(2), asset: { ref: B } }], m: { ref: C } });
     plain(k.aw, B, {}); plain(k.aw, C, { n: { ref: B } });
     compareDep(dep, r, [], "load 之后一问");
@@ -93,7 +93,7 @@ describe("大刀第十七刀第 2 节：load 记进账，图建好之后再 load
     // 再建一份、这一回先 load 不问，直接发布一下别的：部件图把 load 带来的边一起交出去
     const w = wired(), D = gid(4), E = gid(5);
     const heard2: (readonly PlaceEdge[] | null)[] = [];
-    w.parts.onSettled((_c, e) => { heard2.push(e); });
+    w.places.onSettled((_c, e) => { heard2.push(e); });
     plain(w.k.aw, D, { parts: [{ guid: P(3), asset: { ref: E } }] }); plain(w.k.aw, E, {});
     w.k.aw.gestures.do({ name: "setProp", args: { guid: E, name: "x", value: 1 } });
     eq(heard2.length, 1, "发布了一次");
@@ -154,7 +154,7 @@ describe("大刀第二十二刀第 1 节：三张表上名单的五样（测试�
     eq(J(parts.snapshot()), J(parts.scratch()), "认不出的主人：两张都不列它");
     assert(!J(parts.snapshot()).includes(gid(4)) && !J(parts.snapshot()).includes(gid(5)), "认不出的主人不在部件图的照片里");
     eq(J(parts.places(gid(5))), "[]", "对照：读法里它也什么都不摆");
-    eq(J(k.aw.derived.photos().map((x) => [x.name, x.loadBearing, x.error])), J([["DependencyGraph", false, null], ["PartGraph", true, null]]), "名单上两张，依赖图不承重、部件图承重");
+    eq(J(k.aw.derived.photos().map((x) => [x.name, x.loadBearing, x.error])), J([["DependencyGraph", false, null], ["PartGraph", true, null], ["PlaceChanges", false, null]]), "名单上两张，依赖图不承重、部件图承重");
     void r;
   });
 });

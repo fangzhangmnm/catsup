@@ -9,7 +9,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetReader, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { AssetChanges } from "../lib/asset-workpiece/index.ts";
 import { DependencyGraph, type DepReads, type DepSource } from "../lib/dependency/index.ts";
-import { PartGraph, registerPartCommands, usesAt, type PartReads, type PartSource, type PlaceEdge, type Use } from "../lib/expansion/index.ts";
+import { PartGraph, PlaceChanges, registerPartCommands, usesAt, type PartReads, type PartSource, type PlaceEdge, type PlaceSource, type Use } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
 import { DerivedList } from "../lib/derived/index.ts";
 import { J, P, type Doc, brutePlaces, bruteUses, byStr, compareDep, compareParts, dumpTables, graphs, placeCounts, readableParts, refWalk, wired, type LateGraphs } from "./ref-walk-kit.ts";
@@ -56,7 +56,7 @@ function fakeSource(docs: () => Record<Guid, unknown> = () => ({})) {
   const fns: ((c: AssetChanges) => void)[] = [];
   let pending: Map<Guid, readonly unknown[]> | null = null;
   const reader = { guids: () => Object.keys(docs()), doc: (g: Guid) => docs()[g], has: (g: Guid) => g in docs(), find: () => undefined } as unknown as AssetReader;
-  const src: PartSource & DepSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }), onChanges: (fn) => { fns.push(fn); return () => {}; } };
+  const src: PlaceSource & DepSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }), onChanges: (fn) => { fns.push(fn); return () => {}; } };
   const touch = (g: Guid) => { (pending ??= new Map()).set(g, [Object.freeze({ at: [], children: null })]); };
   const publish = (): unknown => {
     const c = Object.freeze({ why: "commit", assets: new Map() }) as unknown as AssetChanges;
@@ -88,7 +88,7 @@ describe("第十三刀（改）测试第 2、5、7、8 条：每次发布之后�
           r = w.aw.reader; open = () => w.aw.gestures.open !== null;
           gs = graphs(); gs.attach(w.aw);
           let snap = placeCounts(r), bad = unreadableSet(r);
-          gs.parts.onSettled((c, e) => {
+          gs.places.onSettled((c, e) => {
             if (failure) return;
             try {
               const now = placeCounts(r), nb = unreadableSet(r);
@@ -136,7 +136,7 @@ describe("第十三刀（改）测试第 3 条：一步开着时问这一刻（n
           r = w.aw.reader; gs = graphs(); gs.attach(w.aw); w.aw.onChanges((c) => { w.count(`发布:${c.why}`); });
           // 第十六刀测试第 4 条：两次发布之间读过图（每写一下都问），发布时交的边照样盖住这两次发布之间真改了的
           let snap = placeCounts(r);
-          gs.parts.onSettled((c, e) => {
+          gs.places.onSettled((c, e) => {
             if (gate) return;
             try {
               const now = placeCounts(r);
@@ -212,7 +212,7 @@ describe("第十三刀（改）测试第 4 条：取消", () => {
     const gs = wired({ load: (A) => { L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }] }); L(A, 2, { m: { ref: gid(1) } }); L(A, 3, {}); } });
     const A = gs.k.aw, r = A.reader, g = A.gestures, W = A.writer;
     let calls = 0; const whys: string[] = [];
-    gs.parts.onSettled((c) => { calls++; if (c) whys.push(c.why); });
+    gs.places.onSettled((c) => { calls++; if (c) whys.push(c.why); });
     const names = [gid(1), gid(2), gid(3), gid(9)], before = dumpTables(gs.dep, gs.parts, names);
     const o1 = g.begin({ label: "不发帧", direct: true });
     W.insert(o1.pass, gid(1), ["parts"], [{ guid: P(2), asset: { ref: gid(3) } }], { by: "guid" });
@@ -242,7 +242,7 @@ describe("第十三刀（改）测试第 5 条：变了的边（手写）", () =
     const A = gs.k.aw, r = A.reader, g = A.gestures, h = A.history, W = A.writer;
     registerPartCommands(gs.k.reg);
     let last: readonly PlaceEdge[] | null = null, snap = placeCounts(r);
-    gs.parts.onSettled((c, e) => { if (!c) return; last = e; const now = placeCounts(r); edgesCover(snap, now, e!, `publish ${c.why}`); snap = now; });
+    gs.places.onSettled((c, e) => { if (!c) return; last = e; const now = placeCounts(r); edgesCover(snap, now, e!, `publish ${c.why}`); snap = now; });
     const step = (what: string, fn: () => void, wantE: string) => { last = null; fn(); eq(last === null ? null : sortEdges(last), wantE, what); eq(gs.parts.fault, null, `${what}: 没出错`); };
     step("加部件：1 多摆一次 4", () => g.do({ name: "part.add", args: { owner: gid(1), part: { guid: P(5), asset: gid(4) } } }), E([1, 4]));
     step("删部件：1 摆 3 从两次变一次", () => g.do({ name: "part.delete", args: { owner: gid(1), parts: [P(2)] } }), E([1, 3]));
@@ -381,37 +381,44 @@ describe("第十三刀（改）4½ / 第十四刀第 2.5 节：两张图有一�
     flaky = false; dep.rebuild();
     eq(J(dep.usedBy(B)), J([{ guid: A, count: 1 }]), "rebuild() 之后好了");
   });
-  it("部件图：补账时抛 → fault 记上、从真相重算、下一次发布叫两个 null；重算也坏 = 读就抛、发布不往外抛；听的人抛了不算坏、照样往外抛", () => {
+  it("部件图问到时补账抛 → fault 记上、从真相重算；PlaceChanges（第二十二刀第 4 节，发布时补账）：抛 → fault、下一次发布叫两个 null；重算也坏 = 拍照抛、发布不往外抛；听的人抛了不算坏、照样往外抛", () => {
     const A = gid(0xa1), B = gid(0xb1), C = gid(0xc1);
     let throwNext = 0, flaky = false;
     const docs: Record<Guid, unknown> = { [A]: { _type: "plain", parts: [{ guid: P(1), asset: { ref: B } }] }, [B]: { _type: "plain" } };
-    const f = fakeSource(() => { if (flaky) throw new Error("flaky"); if (throwNext > 0) { throwNext--; throw new Error("once"); } return docs; }), parts = new PartGraph(f.src);
+    const read = () => { if (flaky) throw new Error("flaky"); if (throwNext > 0) { throwNext--; throw new Error("once"); } return docs; };
+    // 部件图：只在问到时补账（fakeSource 的账是一份共用的，所以两张表各接一份）
+    const fp = fakeSource(read), parts = new PartGraph(fp.src);
+    docs[A] = { _type: "plain", parts: [{ guid: P(1), asset: { ref: C } }] }; fp.touch(A); throwNext = 1;
+    eq(J(parts.places(A)), J([C]), "部件图问到时补账抛了：从真相重算的样子");
+    assert(parts.fault !== null && /once/.test(String((parts.fault.error as Error)?.message)), `部件图 fault 记的是补账时那个错：${String(parts.fault?.error)}`);
+    docs[A] = { _type: "plain", parts: [{ guid: P(1), asset: { ref: B } }] };
+    // PlaceChanges：发布时补账
+    const f = fakeSource(read), places = new PlaceChanges(f.src);
     const heard: string[] = [];
-    parts.onSettled((c, es) => { heard.push(c === null ? "null" : J(es)); });
+    places.onSettled((c, es) => { heard.push(c === null ? "null" : J(es)); });
     docs[A] = { _type: "plain", parts: [{ guid: P(1), asset: { ref: C } }] }; f.touch(A); throwNext = 1;
     eq(f.publish(), null, "补账抛了：发布不往外抛");
-    assert(parts.fault !== null && /once/.test(String((parts.fault.error as Error)?.message)), `fault 记的是补账时那个错：${String(parts.fault?.error)}`);
+    assert(places.fault !== null && /once/.test(String((places.fault.error as Error)?.message)), `fault 记的是补账时那个错：${String(places.fault?.error)}`);
     eq(J(heard), J(["null"]), "从头重算过：叫两个 null");
-    eq(J(parts.places(A)), J([C]), "从真相重算的样子");
+    eq(J(places.snapshot()), J([[A, [[C, 1]]]]), "从真相重算的样子");
     heard.length = 0;
     docs[A] = { _type: "plain", parts: [{ guid: P(1), asset: { ref: C } }, { guid: P(2), asset: { ref: B } }] }; f.touch(A);
     eq(f.publish(), null, "好的时候");
     eq(J(heard), J([J([{ owner: A, asset: B }])]), "交的边 = 变了的那一对");
     flaky = true; f.touch(A);
     eq(f.publish(), null, "重算也坏：发布不往外抛");
-    throwsRe(() => parts.places(A), /cannot be read/, "places");
-    throwsRe(() => parts.placedBy(B), /cannot be read/, "placedBy");
-    assert(/once/.test(String((parts.fault?.error as Error)?.message)), "fault 还是第一个");
+    throwsRe(() => places.snapshot(), /cannot be read/, "拍照");
+    assert(/once/.test(String((places.fault?.error as Error)?.message)), "fault 还是第一个");
     flaky = false;
     heard.length = 0;
-    parts.rebuild();
+    places.rebuild();
     eq(J(heard), J(["null"]), "rebuild() 叫两个 null");
-    eq(J(parts.places(A)), J([B, C]), "好了");
-    parts.onSettled(() => { throw new Error("listener"); });
+    eq(J(places.snapshot()), J([[A, [[B, 1], [C, 1]]]]), "好了");
+    places.onSettled(() => { throw new Error("listener"); });
     f.touch(A);
     const e2 = f.publish();
     eq(String((e2 as Error)?.message), "listener", "听的人抛的照样往外抛");
-    eq(J(parts.places(A)), J([B, C]), "表照常");
+    eq(J(places.snapshot()), J([[A, [[B, 1], [C, 1]]]]), "表照常");
   });
 });
 
@@ -421,7 +428,8 @@ describe("第十三刀（改）测试第 9 条、第 10 条两张表那一半：
     const FEED = ["attach", "apply", "feed", "onApplied", "rebuildRefs"];
     const gs = graphs(); gs.attach(fresh().aw);
     eq(J(Object.getOwnPropertyNames(DependencyGraph.prototype).sort()), J(["closure", "constructor", "fault", "loadBearing", "rebuild", "scratch", "snapshot", "usedBy", "userCount", "uses"]), "依赖图的原型（四个读法、fault 只读、rebuild = 从头数、上名单的 loadBearing / snapshot / scratch（第二十二刀）；没有 settled / now）");
-    eq(J(Object.getOwnPropertyNames(PartGraph.prototype).sort()), J(["constructor", "fault", "loadBearing", "onSettled", "placeCount", "placedBy", "places", "reaches", "rebuild", "scratch", "snapshot"]), "部件图的原型（四个读法、fault、rebuild、onSettled、上名单的 loadBearing / snapshot / scratch（第二十二刀）；没有 settled / now）");
+    eq(J(Object.getOwnPropertyNames(PartGraph.prototype).sort()), J(["constructor", "fault", "loadBearing", "placeCount", "placedBy", "places", "reaches", "rebuild", "scratch", "snapshot"]), "部件图的原型（四个读法、fault、rebuild、onSettled、上名单的 loadBearing / snapshot / scratch（第二十二刀）；没有 settled / now）");
+    eq(J(Object.getOwnPropertyNames(PlaceChanges.prototype).sort()), J(["constructor", "fault", "loadBearing", "onSettled", "rebuild", "scratch", "snapshot"]), "PlaceChanges 的原型（第二十二刀第 4 节：上名单的五样 + onSettled）");
     eq(J(Object.getOwnPropertyNames(PartGraph).filter((n) => !["length", "name", "prototype"].includes(n)).sort()), J(["scan"]), "部件图的静态：只有 scan");
     for (const n of FEED) assert(!(n in gs.dep), `DependencyGraph 身上没有 ${n}`);
     for (const n of ["settled", "now"]) assert(!(n in gs.dep), `DependencyGraph 身上没有 ${n}`);
@@ -437,37 +445,39 @@ describe("第十三刀（改）测试第 9 条、第 10 条两张表那一半：
     L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }, { guid: P(1), asset: { ref: gid(2) } }] }); L(A, 2, { parts: [{ guid: P(2), asset: { ref: gid(3) } }] }); L(A, 3, { parts: { no: 1 } });
     compareParts(PartGraph.scan(r), r, [], "scan");
   });
-  it("读到一半抛：部件图（发布时补账）fault 记上、重算也坏、读就抛；依赖图写的那一下不读、问到时才抛；源好了之后都好、对笨办法", () => {
+  it("读到一半抛：部件图问到时补账、fault 记上、重算也坏、读就抛（第二十二刀第 4 节起部件图不在发布时补账）；依赖图写的那一下不读、问到时才抛；源好了之后都好、对笨办法", () => {
     const k = fresh(), A = k.aw, r = A.reader, g = A.gestures;
     L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }], m: { ref: gid(2) } }); L(A, 2, {});
     let flaky = false;
     const reader = new Proxy(r, { get(t, p) { const v = Reflect.get(t, p, t); if (p === "doc" && typeof v === "function") return (x: Guid) => { if (flaky) throw new Error("flaky"); return (v as (x: Guid) => unknown).call(t, x); }; return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v; } });
-    const dep = new DependencyGraph({ reader, derived: A.derived, cursor: () => A.cursor() }), parts = new PartGraph({ reader, derived: A.derived, cursor: () => A.cursor(), onChanges: (fn) => A.onChanges(fn) });
+    const dep = new DependencyGraph({ reader, derived: A.derived, cursor: () => A.cursor() }), parts = new PartGraph({ reader, derived: A.derived, cursor: () => A.cursor() });
     flaky = true;
     g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(2), asset: { ref: gid(1) } }] } });
-    assert(parts.fault !== null && /flaky/.test(String((parts.fault.error as Error).message)), "部件图记上了");
+    eq(parts.fault, null, "部件图写的时候不读：写的那一下没事（第二十二刀第 4 节起它不听发布）");
     eq(dep.fault, null, "依赖图写的时候不读：写的那一下没事");
     for (const [n, f] of [["parts", () => parts.places(gid(1))], ["parts.placedBy", () => parts.placedBy(gid(2))], ["dep.uses", () => dep.uses(gid(1))]] as const) throwsRe(f, /cannot be read/, n);
+    assert(parts.fault !== null && /flaky/.test(String((parts.fault.error as Error).message)), "部件图问到时补账、重算都读：记上了");
     assert(dep.fault !== null && /flaky/.test(String((dep.fault.error as Error).message)), "依赖图问到时补账、重算都读：记上了");
     flaky = false;
     compareDep(dep, r, [], "依赖图下一次读先重算：照旧对");
     parts.rebuild();
     compareParts(parts, r, [], "rebuild 之后（parts）");
   });
-  it("onSettled 的人抛了：别的照叫；往外抛第一个（工件照它的规矩报成 ListenerError）；表自己照常、不算部件图出错", () => {
+  it("onSettled 的人抛了：别的照叫；往外抛第一个（工件照它的规矩报成 ListenerError）；表自己照常、不算部件图也不算 PlaceChanges 出错", () => {
     const k = fresh(), A = k.aw, r = A.reader, g = A.gestures;
     L(A, 1, {}); L(A, 2, {});
     const gs = graphs(); gs.attach(A);
     const caught = (fn: () => void): unknown => { try { fn(); } catch (e) { return e; } return null; };
     let other = 0;
-    const off = gs.parts.onSettled(() => { throw new Error("first"); });
-    gs.parts.onSettled(() => { throw new Error("second"); });
-    gs.parts.onSettled(() => { other++; });
+    const off = gs.places.onSettled(() => { throw new Error("first"); });
+    gs.places.onSettled(() => { throw new Error("second"); });
+    gs.places.onSettled(() => { other++; });
     const e1 = caught(() => g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(1), asset: { ref: gid(2) } }] } })) as { name?: string; cause?: unknown };
     eq(e1?.name, "ListenerError", "工件报成听的人抛了");
     eq(String((e1.cause as Error)?.message), "first", "往外抛的是第一个");
     eq(other, 1, "别的照叫");
     eq(gs.parts.fault, null, "不算部件图出错");
+    eq(gs.places.fault, null, "不算 PlaceChanges 出错");
     compareParts(gs.parts, r, [], "表照常");
     off();
     const e2 = caught(() => g.do({ name: "setProp", args: { guid: gid(2), name: "x", value: 1 } })) as { cause?: unknown };

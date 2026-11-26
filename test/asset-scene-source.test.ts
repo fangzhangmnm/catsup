@@ -90,7 +90,7 @@ function world(opts: { rules?: boolean; devChecks?: boolean } = {}) {
   };
   const ready = () => gs.attach(aw);
   const run = (name: string, args: Json): unknown => aw.gestures.do({ name, args });
-  return { aw, r: aw.reader, L, M, ready, run, get parts() { return gs.parts; }, graphs: gs };
+  return { aw, r: aw.reader, L, M, ready, run, get parts() { return gs.parts; }, get places() { return gs.places; }, graphs: gs };
 }
 
 /** 1 = 根（组），摆 2、2、3（3 的层是 20）、5；2 = 椅子（网格体）摆 4；3 = 桌子、4 = 腿、6 = 没人摆的（都是网格体）；5 = 组，摆 3。 */
@@ -101,7 +101,7 @@ function scene(opts: Parameters<typeof world>[0] & { eye?: (layer: Guid | null) 
   w.M(3); w.M(4); w.M(6);
   w.L(5, { parts: [item(6, 3, { transform: at(3) })] });
   w.ready();
-  const src = new AssetSceneSource(w.aw, w.parts, gid(1), opts.eye);
+  const src = new AssetSceneSource(w.aw, w.parts, w.places, gid(1), opts.eye);
   return { ...w, src };
 }
 
@@ -237,7 +237,7 @@ describe("第十一刀测试第 5 条：号", () => {
   });
   it("留不下的号（字节预算外）= 说不清；最近的照样答得出", () => {
     const w = scene();
-    const src = new AssetSceneSource(w.aw, w.parts, gid(1), undefined, { logBytes: 64 * 3 });
+    const src = new AssetSceneSource(w.aw, w.parts, w.places, gid(1), undefined, { logBytes: 64 * 3 });
     const r0 = src.revision;
     for (let i = 0; i < 5; i++) w.run("nudge", { guid: gid(3), kind: "point", column: "position", rows: [0], add: 1 });
     eq(src.revision, r0 + 5);
@@ -290,7 +290,7 @@ describe("第十一刀测试第 6 条：留的东西不跟着物体数涨", () =
       const w = world({ devChecks: false }), parts: Doc[] = [];
       for (let i = 0; i < count; i++) parts.push(item(100 + i, 2, { transform: at(i) }));
       w.L(1, { parts }); w.M(2); w.ready();
-      const src = new AssetSceneSource(w.aw, w.parts, gid(1));
+      const src = new AssetSceneSource(w.aw, w.parts, w.places, gid(1));
       eq(src.placements(gid(2)).count, count);
       const r0 = src.revision;
       for (let k = 0; k < 10; k++) w.run("part.setProperty", { owner: gid(1), parts: [P(100 + k)], name: "transform", values: [at(k, 1)] });
@@ -343,7 +343,7 @@ describe("第十一刀测试第 7 条：pathOf 和位置表对得上", () => {
       if (k === "doc") return (g: Guid) => { reads.set(g, (reads.get(g) ?? 0) + 1); return t.doc(g); };
       const v = Reflect.get(t, k, t); return typeof v === "function" ? v.bind(t) : v;
     } }) as AssetReader;
-    const src = new AssetSceneSource({ reader: counted }, w.parts, gid(1));
+    const src = new AssetSceneSource({ reader: counted }, w.parts, w.places, gid(1));
     const r0 = src.revision;
     w.run("part.setProperty", { owner: gid(1), parts: [P(0x100 + 7)], name: "transform", values: [at(0, 7)] });
     eq(show(src.changedSince(r0)), J({ g: [], p: [0x2000 + 7] }));
@@ -357,7 +357,7 @@ describe("第十一刀测试第 7 条：pathOf 和位置表对得上", () => {
     w.L(1, { parts: [item(1, 2), item(2, 0x77), item(3, 5), item(4, 7)] });
     w.M(2); w.L(5, { parts: [item(5, 2)] }); w.M(7, {}, "1e-3 m");
     w.ready();
-    const src = new AssetSceneSource(w.aw, w.parts, gid(1));
+    const src = new AssetSceneSource(w.aw, w.parts, w.places, gid(1));
     eq(J([...src.pools()].map(no).sort()), J([2, 7]));
     eq(J(src.skipped), J({ missing: 1, notMesh: 2, unreadable: 1 }));
     eq(src.geometry(gid(7)), null, "单位不对 = 读不懂");
@@ -374,7 +374,7 @@ describe("第十一刀测试第 8 条：显示几何从 asset 那一层读", () 
     if (res.kind !== "drawn") throw new Error(`读不懂：${res.detail}`);
     eq(res.geometry.tris.count / 3, 12, "三角");
     eq(res.geometry.lines.count, 12, "线");
-    const src = new AssetSceneSource(w.aw, w.parts, gid(1));
+    const src = new AssetSceneSource(w.aw, w.parts, w.places, gid(1));
     eq(geoKey(src.geometry(gid(3))), geoKey(res.geometry), "上游那一头给的一样");
   });
   it("单位写错 = 读不懂；没写 = 读不懂", () => {
@@ -406,7 +406,7 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
   w.L(0x31, { _type: "layers" }); w.L(0x32, { _type: "layers" });
   w.ready();
   const r = w.r, g = w.aw.gestures, h = w.aw.history;
-  const src = new AssetSceneSource(w.aw, w.parts, gid(1), (l) => l === null || !off.has(l));
+  const src = new AssetSceneSource(w.aw, w.parts, w.places, gid(1), (l) => l === null || !off.has(l));
   const kinds: Record<string, number> = {}, count = (n: string) => { kinds[n] = (kinds[n] ?? 0) + 1; };
   w.aw.onChanges((c) => count(`发布:${c.why}`));
   const A = new SourceMirror(), B = new SourceMirror(), C = new SourceMirror();

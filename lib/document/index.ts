@@ -23,7 +23,7 @@ import { CommandMisuseError, type Call, type Gesture, type Json } from "../undo/
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
-import type { PartGraph, PartReads } from "../expansion/index.ts";
+import type { PartGraph, PartReads, PlaceChanges, Settled } from "../expansion/index.ts";
 import type { DerivedList, Photo } from "../derived/index.ts";
 
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
@@ -39,8 +39,8 @@ export interface Registration {
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
 export interface TableSource { readonly reader: AssetReader; cursor(): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList }
 /** 自带的三张登记单交出来的读法。 */
-export interface DocumentTables { readonly dependency: DependencyGraph; readonly parts: PartGraph }
-const TABLE_SLOTS = ["dependency", "parts"] as const;
+export interface DocumentTables { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly placeChanges: PlaceChanges }
+const TABLE_SLOTS = ["dependency", "parts", "placeChanges"] as const;
 
 export interface DocumentOptions {
   readonly sources: Sources;
@@ -96,9 +96,8 @@ export interface Document {
   onChanges(fn: (c: AssetChanges) => void): () => void;
   cursor(): AssetCursor;
   onBroken(fn: (e: Broken) => void): () => void;
-  // ---- 这一刀暂时留着的（第二十二刀收回）----
-  /** 显示还要部件图的 onSettled。第二十二刀把那一段搬出部件图之后，这个口拿掉。 */
-  readonly partGraph: PartGraph;
+  /** 每次发布之后交「摆」变了的边（显示听它；第二十二刀第 4 节）。没有登记单交 placeChanges = 读就抛。 */
+  readonly placeChanges: { onSettled(fn: Settled): () => void };
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -109,7 +108,7 @@ interface Assembly {
   readonly reg: CommandRegistry<AssetWriter>;
   readonly fileOpts: FileOptions;
   /** 第 4 步建好的读法（建好之前是空的）。 */
-  readonly built: { dependency?: DependencyGraph; parts?: PartGraph };
+  readonly built: { dependency?: DependencyGraph; parts?: PartGraph; placeChanges?: PlaceChanges };
   ready: boolean;
 }
 
@@ -155,7 +154,7 @@ function finish(a: Assembly, file: CatsupFile): Document {
   for (const r of a.regs) {
     if (!r.tables) continue;
     const t = r.tables(src);
-    if (!isPlain(t)) throw new Error(`document: registration ${r.name}: tables() returns { dependency?, parts? }`);
+    if (!isPlain(t)) throw new Error(`document: registration ${r.name}: tables() returns { dependency?, parts?, placeChanges? }`);
     for (const k of Object.keys(t)) {
       if (!(TABLE_SLOTS as readonly string[]).includes(k)) throw new Error(`document: registration ${r.name}: tables() gave ${k}, which is not one of ${TABLE_SLOTS.join(", ")}`);
       const slot = k as (typeof TABLE_SLOTS)[number];
@@ -343,7 +342,7 @@ class Doc implements Document {
   }
   get dependency(): DepReads { return this.#table("dependency"); }
   get parts(): PartReads { return this.#table("parts"); }
-  get partGraph(): PartGraph { return this.#table("parts"); }
+  get placeChanges(): { onSettled(fn: Settled): () => void } { const t = this.#table("placeChanges"); return Object.freeze({ onSettled: (fn: Settled) => t.onSettled(fn) }); }
   checkRules(): readonly RuleProblem[] { return this.#aw.problems(); }
   commands(): readonly CommandInfo[] { return this.#a.reg.list(); }
 

@@ -387,3 +387,21 @@ describe("大刀第二十一刀第 5 节：document 是唯一的装配口", () =
     eq(assemblyCalls("src/x.ts", src).join("；"), ["src/x.ts:1: new PartGraph(", "src/x.ts:2: new DependencyGraph(", "src/x.ts:3: partRules("].join("；"), "对照：三样各点得出来，定义和名字像的不算");
   });
 });
+
+/** 部件图不听发布（大刀第二十二刀第 4 节）：文件里出现 onChanges / onSettled（注释也算）就点出来。 */
+function partGraphListens(f: string, src: string): string[] {
+  const out: string[] = [];
+  src.split("\n").forEach((l, i) => { const w = /onChanges|onSettled/.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
+  return out;
+}
+describe("大刀第二十二刀第 4 节：部件图变回纯的，只在被问到时补账", () => {
+  it("lib/expansion/part-graph.ts 里没有 onChanges、onSettled（注释也算）", () => {
+    const f = "lib/expansion/part-graph.ts";
+    eq(fs.existsSync(f), true, `${f} 不在了：这一条跟着改`);
+    eq(partGraphListens(f, fs.readFileSync(f, "utf8")).join("\n"), "", "部件图不听发布、不叫人：显示那一段在 place-changes.ts");
+  });
+  it("对照：代码里、注释里出现都点得出来；别的词放得过", () => {
+    const src = ["src.onChanges((c) => x);", "// 发布之后叫 onSettled", "const onChange = 1; settled();"].join("\n");
+    eq(partGraphListens("x.ts", src).join("；"), ["x.ts:1: 出现了「onChanges」", "x.ts:2: 出现了「onSettled」"].join("；"), "两处点得出来、第三行放得过");
+  });
+});
