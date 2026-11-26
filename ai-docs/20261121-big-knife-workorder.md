@@ -6714,3 +6714,29 @@ export interface Mark { readonly pool: PoolId; readonly index: number; readonly 
 - 第二节第 2 条改成：`providers/three/live-image.ts`、`providers/three/offscreen-gpu-gl.ts`、`contract/offscreen-gpu.ts` **不删，隔离**——挪出引擎的源码目录，放到一个不参加编译的参考目录里（仓里有现成的放法就照现成的；没有就新开 `reference/minccino-texture-paint/`，加进 `tsconfig` 的 exclude），带一页说明：从哪个提交挪来的、三个文件各管什么、渲染器里原来接它们的是哪几个方法（那几个方法照旧从渲染器里删，要看去那个提交里看）。它们依赖的老类型（`TextureRef`、`LiveImage`、`ChangedCells`、`MaterialRef`）跟着放进同一个目录，不留在引擎里。
 - 引擎开一本账、画的时候取：user 1.672 同意了。
 - **内存里不留（user 1.674：「显卡上有一份……没有这个是最好的」）**：顶点数据传上显卡之后，渲染器这边的数组放掉（three 的属性默认会一直拿着数组，上传之后要放）。包围球在上传那一下算好。`face` / `edge` 两个对照比顶点小得多：留着，还是高亮指到那一份时再向上游要一遍，你定，报统筹。显示那一层照旧现算、交出去不留。
+
+## 小刀：脏归算出来的表——摆放的变动改成开账，显示那一层不被推（user 1.680 批 15 分钟；排在第三十三刀之后）
+
+> written 2026-11-26 04:0x by Claude Fable 5.2（Catsup统筹）。user：「专门一个同步点，我觉得这个思路不错」「脏不脏应该跟归 derived data」（1.678）；「好，批准。十五分钟。」（1.680，批的是 document 上那个口的改动）。
+> 统筹读过：`lib/expansion/place-changes.ts` 全文、`place-book.ts` 开头、`lib/document/index.ts` 里接它的三处、`src/workpiece-view/scene-source.ts` 攒账那一节的位置。第三十三刀做完写一句报统筹，不等回话，接着做这一把；两把都做完再停下细报。
+
+**现在**：`PlaceChanges` 每次发布被叫一次（`src.onChanges`），当场补账、把攒下的边推给 `onSettled` 的人；显示那一层被推之后当场算出「哪几份要重拿」，记进引擎开的账。写的那条路上，这两处都在干活。
+
+**改成**：谁都不在发布时干活。引擎到同步点取账，那一刻才一路补上来。
+
+1. **`PlaceChanges`（`lib/expansion/place-changes.ts`）**
+   - 拿掉：听发布（`src.onChanges`、`#published`）、`onSettled`、`#fns`、`#tell`、`Settled` 这个类型。`PlaceSource` 不再要 `onChanges`。
+   - 加：`cursor(): PlaceCursor`，`PlaceCursor = { take(): readonly PlaceEdge[] | null; close(): void }`。每本开着的账自己攒一组边（一对只记一次）和一个「全部」的记号。
+   - `take()`：先补账（现成的 `#d.fresh()`；补账时冒出来的每条边记进**每一本**开着的账），再交这本账攒下的、清掉。null = 全部重来（开账后的第一次；从头重算过）。没变 = 空的。
+   - `rebuild()`、补账坏了从头重算：每本开着的账立「全部」。重算也坏：`take()` 原样往外抛（错落在画的那一头，不在发布里）。
+   - `snapshot()` / `scratch()` / `fault` / `loadBearing` 不变；它照旧在算出来的表的名单上。没有开着的账时补账照做（拍照要用），边不攒。
+2. **document（契约，user 批了）**：`placeChanges: { onSettled(fn) }` 换成 `placeChanges: { cursor(): PlaceCursor }`。登记单拿到的 `TableSource` 照旧。
+3. **显示那一层（`src/workpiece-view/scene-source.ts`）**
+   - 构造时不再订阅任何东西。要的是：读的面、开工件的账的口（`cursor(want)`）、部件的读法、`places: { cursor(): PlaceCursor }`、根、眼睛。
+   - `cursor()`：这本账底下开两本——工件的账（只要它读的那几样：表、说明、它读的那几处 JSON）和摆放的账。
+   - `take()`：开账后的第一次 = 把底下两本取掉、交 null。之后 = 取底下两本，照原来 `#settled` 用的那张表翻成几何一组、摆放一组（`AssetChange` 换成 `AssetTouched`：整张 / 行有增删 / 写过哪几列，信息够）；摆放的账交 null = 交 null。
+   - 它自己留着的只有：开着的那几本账（各带一个「眼睛变了」的记号）。原来「攒账」那一节整段拿掉。
+   - `close()` 把底下两本一起关。
+4. **意思上变了的一处，写进文件开头**：引擎取账看到的是取的那一刻写到哪算哪，不再等发布。工具照旧在让出之前把这一帧要写的写完。
+5. **测试**：不加新的。公共乱走上现成的那一处（跟着账走的假引擎 = 现开一本账全部重拿的）就是它的守卫；确认手势开着、还没发布的时候那一处也在比。`PlaceChanges` 的拍照对拍照旧。
+6. 到 15 分钟照实报。量不做。

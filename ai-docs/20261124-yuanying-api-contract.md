@@ -272,3 +272,7 @@
 > **11-26 凌晨 user 1.625、1.627、1.628**：行号列一律可以空着（每行一个字节的「有没有」，行号从 0 数）；「没写的格就是 0」改掉（不可以空着的列加行、加列时必须把值一起给；第二十六刀）。上面几何和字节那两张原子表里的名字照 1.605 改：`removeElements` → `deleteElements`、`removeAttribute` → `deleteAttribute`、`removeBlob` → `deleteBlob`、`removeGeometryNote` → `deleteGeometryNote`；`setAttributeHas` 换成 `deleteAttributeValues`（把几格变成空着；变成有只能靠写值）。这张表 user 说要定（1.628），统筹报了，等他点头。写真相的口收成一个：他说要；画怎么办（收窄成「只能写一张画的里面」的手势，还是一笔做成命令）等他定。
 
 > **11-26 凌晨 user 1.645**：第一批建模命令的十二个名字批了（「命令同意，都做」）：`mesh.addPrimitive`、`mesh.transformPoints`、`mesh.extrudeRegion`、`mesh.cutFace`、`mesh.cutLoop`、`mesh.deleteElements`、`mesh.insetFaces`、`mesh.bevelEdges`、`mesh.mergePoints`、`mesh.fillFaces`、`mesh.setEdgeMarks`、`mesh.flipFaces`。它们是肉身里的上层命令（`src/freeform`），不在元婴里；参数的样子统筹定的，见施工单「第三十刀」。
+
+---
+
+**11-26 04:0x 改一个口（user 1.680 批）**：document 上「每次发布之后交『摆』变了的边」的订阅口 `placeChanges.onSettled(fn)`，换成 `placeChanges.cursor()`（开一本账；`take()` 交上一次取到现在「摆」变了的边，null = 全部重来）。起因是 user 1.678：「专门一个同步点」「脏不脏应该跟归 derived data」——算出来的表也给下游开账，和容器给它开账同一个机制；发布时显示和引擎这一边不干活，到同步点才补。施工 = 施工单「小刀：脏归算出来的表」。
