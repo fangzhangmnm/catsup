@@ -2,12 +2,14 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 照老的 src/editor/solver.ts 的 insideFace / faceUnderCursor / nearFaceContaining 重写（规则没改，读几何的办法换了）：
 //   · 点在不在面上 = 落在这张面的哪个三角形里（老的是投到面的基上、按环和洞判）；
-//   · 不平的面（planar = 0）当作没有面：不锁面、不当含点的面、不算「面上」（施工单）；
+//   · 不平的面（planar = 0）不锁面、不当含点的面、不出交线；首点裸落时光标射线先碰到它 = 「面上」，落点 = 碰到的那个三角形上的点
+//     （大刀第三十七刀照 user 1.695 改；第三十六刀连「面上」也不算，和 user 定的不一样）；
 //   · 面锁交出去的 DrawPlane.face = { 哪一份摆放（path）, 哪一张面（ElementRef）}。
 import { type Pt3, distToPlane, planeBasis } from "../../kernel/geom.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import type { Live, LivePart } from "../world.ts";
 import { liveOf, type SnapWorld } from "../world.ts";
+import type { ScreenIndex } from "../screen-index.ts";
 import type { DrawPlane } from "./solve.ts";
 
 /** 第 f 张面的三角形在 tris 里的范围 [lo, hi)（tris 按面的先后排）。 */
@@ -68,19 +70,25 @@ function faceIndex(lp: LivePart, row: number): number {
 }
 
 /** 光标射线先碰到的那张面（最近的）的平面；没碰到、碰到的面不平 → null（不平的面当作没有面）。 */
-export function faceUnderCursor(world: SnapWorld | Live, pf: PointerFrame, vp: Viewport, sx: number, sy: number): DrawPlane | null {
-  const L = "parts" in world && "projected" in world ? world : liveOf(world, pf.project ? (p) => pf.project!(p, vp) : undefined);
+export function faceUnderCursor(world: SnapWorld | Live, pf: PointerFrame, vp: Viewport, sx: number, sy: number, index?: ScreenIndex | null): DrawPlane | null {
+  const best = hitUnderCursor(world, pf, vp, sx, sy, index);
+  if (!best || !best.lp.shape.faces.planar[best.f]) return null;
+  return drawPlaneOf(best.lp, best.f);
+}
+/** 光标射线先碰到的那个三角形：哪一份摆放、哪张面（faces 里的下标）、碰到的那一点（世界）；没碰到 = null。按三角形算，平不平都算（大刀第三十七刀抽出来）。 */
+export function hitUnderCursor(world: SnapWorld | Live, pf: PointerFrame, vp: Viewport, sx: number, sy: number, index?: ScreenIndex | null): { lp: LivePart; f: number; p: Pt3 } | null {
+  const L = "parts" in world && "projected" in world ? world : liveOf(world, pf.project ? (p) => pf.project!(p, vp) : undefined, index?.prepare(sx, sy, 0));
   const ray = pf.ray(sx, sy, vp), o = ray.origin, d = ray.dir;
   let bt = Infinity, best: { lp: LivePart; f: number } | null = null;
   for (const lp of L.parts) {
-    const T = lp.shape.tris, C = T.corners;
-    for (let t = 0; t < T.count; t++) {
+    const T = lp.shape.tris, C = T.corners, N = lp.near?.tris;   // 有屏幕索引 = 光标那一格的三角形 + 常驻的
+    for (let j = 0, m = N ? N.length : T.count; j < m; j++) {
+      const t = N ? N[j] : j;
       const s = hitTriT(o, d, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
       if (s > 0 && s < bt) { bt = s; best = { lp, f: T.face[t] }; }
     }
   }
-  if (!best || !best.lp.shape.faces.planar[best.f]) return null;
-  return drawPlaneOf(best.lp, best.f);
+  return best ? { lp: best.lp, f: best.f, p: { x: o.x + bt * d.x, y: o.y + bt * d.y, z: o.z + bt * d.z } } : null;
 }
 function hitTriT(o: Pt3, d: Pt3, w: Float64Array, a: number, b: number, c: number): number {
   const ax = w[3 * a], ay = w[3 * a + 1], az = w[3 * a + 2];
@@ -96,12 +104,13 @@ function hitTriT(o: Pt3, d: Pt3, w: Float64Array, a: number, b: number, c: numbe
 
 /** 含 p1 的平的面里，剪影（屏幕多边形）离光标 ≤ tol 的最近一张 → 它的平面；没有 → null。
  *  无历史、纯几何（老的 2026-09-06 / 09-07 两案的规矩照旧）。 */
-export function nearFaceContaining(world: SnapWorld | Live, pf: PointerFrame, vp: Viewport, sx: number, sy: number, p1: Pt3, tol: number): DrawPlane | null {
-  const L = "parts" in world && "projected" in world ? world : liveOf(world, pf.project ? (p) => pf.project!(p, vp) : undefined);
+export function nearFaceContaining(world: SnapWorld | Live, pf: PointerFrame, vp: Viewport, sx: number, sy: number, p1: Pt3, tol: number, index?: ScreenIndex | null): DrawPlane | null {
+  const L = "parts" in world && "projected" in world ? world : liveOf(world, pf.project ? (p) => pf.project!(p, vp) : undefined, index?.prepare(sx, sy, tol));
   let best: { d: number; lp: LivePart; f: number } | null = null;
   for (const lp of L.parts) {
-    const F = lp.shape.faces;
-    for (let f = 0; f < F.count; f++) {
+    const F = lp.shape.faces, N = lp.near?.faces;   // 有屏幕索引 = 剪影离光标 tol 以内的候选
+    for (let j = 0, m = N ? N.length : F.count; j < m; j++) {
+      const f = N ? N[j] : j;
       if (!F.planar[f]) continue;
       const pl = lp.plane(f);
       if (distToPlane(p1, pl) > lp.shape.coplanarTol) continue;

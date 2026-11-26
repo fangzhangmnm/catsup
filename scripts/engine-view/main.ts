@@ -8,6 +8,8 @@
 //   pick / mark 是第三十四刀那一套（只画点中的、不写数据），用了它们就回到「照手给的标记画」。
 // 大刀第三十六刀（2026-11-26，Claude Opus 5.5）：snap(x, y, sys, anchor?) = 在屏幕 (x, y) 问一下吸附——sys = "align"（硬表面对齐：resolvePlane + 光标下的面）/
 //   "free"（自由建模：freeformSnap）。吸附世界照编辑器场景里现在在哪一层取（snapWorldOf），现算、不留。画面上盖：光标（红圈）、吸到的点（青色方块）+ 种类、提示线（硬表面的轴线等）。
+// 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：页面开一个 src/snap/cache.ts 的 cache（页面活多久开多久）：pick / click / snap 都读它留着的世界 + 屏幕索引，
+//   不再每次 snapWorldOf / 自己走一遍。作废只靠账，结果和现算的一样（常驻检查在 test/document-walk-kit.ts + test/snap-check.ts）。
 // 给探针的口：globalThis.__engineView = { run(commands), draw(), info(), top(guid), mark(marks), edgeOf, pick(x, y, opts?), screenOf(p), pointAt(guid, row),
 //   click(x, y, mode), enter(path), exit(), undo(), scene(), faceToward(guid, dir), snapshot(), snap(x, y, sys, anchor?) }。打包 / 截图 = scripts/engine-view/shot.mjs。
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../lib/document/index.ts";
@@ -22,7 +24,7 @@ import { OrbitCamera } from "../../src/view/camera.ts";
 import { pickAt, type PickHit, type PickOptions } from "../../src/pick/index.ts";
 import type { Mark } from "../../src/minccino/contract/render-provider.ts";
 import type { Vec3 } from "../../src/minccino/contract/geometry.ts";
-import { snapWorldOf } from "../../src/snap/world.ts";
+import { openSnapCache } from "../../src/snap/cache.ts";
 import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../../src/snap/align/index.ts";
 import { freeformSnap } from "../../src/snap/freeform.ts";
 
@@ -40,6 +42,9 @@ doc.runGesture([
 ] as never);
 const root = readEditorScene(doc.reader, SCENE)!.root;
 const source = new AssetSceneSource(doc, doc.parts, doc.placeChanges, root);
+// 大刀第三十七刀：吸附和拾取读同一份留着的世界 + 屏幕索引（作废只靠账；页面活多久它开多久）
+const snapCache = openSnapCache(doc, doc.placeChanges);
+const pickWorld = () => { const w = snapCache.world(root, []); return { w, ix: snapCache.index(w, cam, vp) }; };
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const vp: ViewportSize = { w: canvas.clientWidth || 800, h: canvas.clientHeight || 600 };
@@ -118,7 +123,7 @@ function info() {
   draw, info,
   /** 在屏幕 (x, y)（视口的 px）点一下：交回 pickAt 的结果；面 / 边换成标记、点盖一个小方块（下一次 draw 生效）。 */
   pick(x: number, y: number, opts?: PickOptions): PickHit | null {
-    const hit = pickAt(doc.reader, root, cam, vp, x, y, opts ?? { tolerance: 8 });
+    const { w, ix } = pickWorld(), hit = pickAt(w, ix, cam, vp, x, y, opts ?? { tolerance: 8 });
     dot.style.display = "none"; marks = []; fromData = false;
     if (hit && hit.domain !== "point") {
       const pl = source.placementOf(hit.path);
@@ -137,7 +142,7 @@ function info() {
   mark(m: readonly Mark[]): void { marks = m; fromData = false; },
   /** 大刀第三十五刀：在屏幕 (x, y) 点一下 = 选（replace / toggle）：pickAt → clickCalls → 一步（进撤销）；没有要写的 = 不开一步。之后高亮照数据。 */
   click(x: number, y: number, mode: SelectMode = "replace"): { hit: PickHit | null; calls: number } {
-    const hit = pickAt(doc.reader, root, cam, vp, x, y, { tolerance: 8 }), cs = clickCalls(doc.reader, SCENE, hit, mode);
+    const { w, ix } = pickWorld(), hit = pickAt(w, ix, cam, vp, x, y, { tolerance: 8 }), cs = clickCalls(doc.reader, SCENE, hit, mode);
     if (cs.length) doc.runGesture(cs as never);
     dot.style.display = "none"; fromData = true;
     return { hit, calls: cs.length };
@@ -150,12 +155,12 @@ function info() {
   /** 大刀第三十六刀：在屏幕 (x, y) 问一下吸附（sys = "align" 硬表面 / "free" 自由建模；anchor = 硬表面这一下的起点，给了才有从它出发的轴线）。
    *  吸附世界照现在在哪一层（编辑器场景的 activePath）现取；不写数据。交回吸到的点和种类，画面上盖出来（下一次 draw 之后照样在）。 */
   snap(x: number, y: number, sys: "align" | "free", anchor?: Vec3): { p: Vec3; kind: string | null; hints?: unknown[] } | null {
-    const path = readEditorScene(doc.reader, SCENE)?.activePath ?? [], world = snapWorldOf(doc.reader, root, path);
+    const path = readEditorScene(doc.reader, SCENE)?.activePath ?? [], world = snapCache.world(root, path), ix = snapCache.index(world, cam, vp);
     let got: { p: Vec3; kind: string | null; hints?: { a: Vec3; b: Vec3; axis: string }[] } | null;
     if (sys === "align") {
-      const s = resolvePlane(world, cam, vp, x, y, SNAP_PX, { p1: anchor, facePlane: anchor ? undefined : faceUnderCursor(world, cam, vp, x, y), hand: NO_HAND }).snap;
+      const s = resolvePlane(world, cam, vp, x, y, SNAP_PX, { p1: anchor, facePlane: anchor ? undefined : faceUnderCursor(world, cam, vp, x, y, ix), hand: NO_HAND, index: ix }).snap;
       got = { p: s.p, kind: s.kind, hints: s.hints };
-    } else got = freeformSnap(world, cam, vp, x, y, SNAP_PX, { has: () => false });
+    } else got = freeformSnap(world, cam, vp, x, y, SNAP_PX, { has: () => false }, ix);
     showSnap(x, y, got, sys);
     return got;
   },

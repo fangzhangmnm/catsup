@@ -49,8 +49,12 @@ interface Chain { readonly lp: LivePart; readonly a: number; readonly b: number;
 
 /** 每份摆放的边链：手是空的 = 一条线段一条链；手里有点 = 照老的 edgeTargets 并链（并查集：手里的点上两条反向共线的线段并成一条），链的一头在手里 = 整链退赛。 */
 function chainsOf(lp: LivePart, hand: HandView): Chain[] {
-  const S = lp.shape.segments, E = S.ends, out: Chain[] = [];
-  if (hand.empty) { for (let s = 0; s < S.count; s++) out.push({ lp, a: E[2 * s], b: E[2 * s + 1], segs: [s] }); return out; }
+  const S = lp.shape.segments, E = S.ends, out: Chain[] = [], N = lp.near?.segments;
+  if (hand.empty) {
+    // 有屏幕索引 = 只看指针附近的线段（一条线段一条链；离得远的反正过不了 nearSeg）
+    for (let j = 0, m = N ? N.length : S.count; j < m; j++) { const s = N ? N[j] : j; out.push({ lp, a: E[2 * s], b: E[2 * s + 1], segs: [s] }); }
+    return out;
+  }
   const par = new Int32Array(S.count);
   for (let s = 0; s < S.count; s++) par[s] = s;
   const find = (s: number): number => { while (par[s] !== s) { par[s] = par[par[s]]; s = par[s]; } return s; };
@@ -81,7 +85,11 @@ function chainsOf(lp: LivePart, hand: HandView): Chain[] {
     if (hand.point(lp, ends[0]) || hand.point(lp, ends[1])) continue;  // 手势边：整链退赛
     out.push({ lp, a: ends[0], b: ends[1], segs: ss });
   }
-  return out;
+  if (!N) return out;
+  // 有屏幕索引：链里至少有一条线段在指针附近才留（链是首尾相接、共线的几段：整条离光标 ≤ R ⇒ 最近的那一点落在某一段上）
+  const near = new Uint8Array(S.count);
+  for (const s of N) near[s] = 1;
+  return out.filter((c) => c.segs.some((s) => near[s]));
 }
 
 /** 一条线段挨着的面（两头都在环上、而且在环上挨着）。 */
@@ -109,8 +117,9 @@ export function buildTargets(q: TargetQuery): Constraint[] {
   const own = (p: object, o: Own): void => { q.own.set(p, o); };
   // 点（端点）：每份摆放的每个点，手里的不进
   for (const lp of L.parts) {
-    const tier = lp.part.tier, A = q.adj(lp);
-    for (let i = 0; i < lp.shape.points.count; i++) {
+    const tier = lp.part.tier, A = q.adj(lp), N = lp.near?.points;
+    for (let j = 0, m = N ? N.length : lp.shape.points.count; j < m; j++) {
+      const i = N ? N[j] : j;
       if (hand.point(lp, i)) continue;
       const s = lp.screen(i);
       if (s ? Math.hypot(s.x - q.x, s.y - q.y) > R : !nearPt(lp.pt(i))) continue;
@@ -156,8 +165,9 @@ export function buildTargets(q: TargetQuery): Constraint[] {
     // 坐标轴 × 面（只平的面；手里的面在手透明时不算）/ 坐标轴 × 边
     const AX: { axis: "x" | "y" | "z"; dir: Pt3 }[] = [{ axis: "x", dir: F.x }, { axis: "y", dir: F.y }, { axis: "z", dir: F.z }];
     for (const lp of L.parts) {
-      const Fc = lp.shape.faces;
-      for (let f = 0; f < Fc.count; f++) {
+      const Fc = lp.shape.faces, N = lp.near?.faces;
+      for (let j = 0, m = N ? N.length : Fc.count; j < m; j++) {
+        const f = N ? N[j] : j;
         if (!Fc.planar[f] || (!hand.opaque && hand.face(lp, f))) continue;
         const pl = lp.plane(f);
         for (const { axis, dir } of AX) {
@@ -219,8 +229,9 @@ export function buildTargets(q: TargetQuery): Constraint[] {
     const ray = pf.ray(q.x, q.y, vp);
     const near: { lp: LivePart; f: number; ring: Pt3[] }[] = [];
     for (const lp of L.parts) {
-      const Fc = lp.shape.faces;
-      for (let f = 0; f < Fc.count; f++) {
+      const Fc = lp.shape.faces, N = lp.near?.faces;
+      for (let j = 0, m = N ? N.length : Fc.count; j < m; j++) {
+        const f = N ? N[j] : j;
         if (!Fc.planar[f] || hand.face(lp, f)) continue;
         if (!faceNearCursor(q, lp, f)) continue;
         const ring: Pt3[] = [];

@@ -11,11 +11,15 @@ import type { ElementRef } from "./shape.ts";
 import { liveOf, type SnapWorld } from "./world.ts";
 import type { SnapKind } from "./align/solve.ts";
 import { hitTri } from "./align/occlusion.ts";
+import type { ScreenIndex } from "./screen-index.ts";
 
 export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x: number, y: number, radiusPx: number,
-  moving: { has(point: ElementRef): boolean }): { p: Pt3; kind: SnapKind } | null {
-  const own = world.parts.filter((p) => p.tier === 0);
-  const L = liveOf({ parts: own, frame: world.frame }, pf.project ? (p) => pf.project!(p, vp) : undefined);
+  moving: { has(point: ElementRef): boolean },
+  /** 屏幕索引（src/snap/cache.ts 给的）：点、线、三角形只看指针附近的格；不给 = 全扫。结果一样。 */
+  index?: ScreenIndex | null): { p: Pt3; kind: SnapKind } | null {
+  const keep = world.parts.map((p) => p.tier === 0), own = world.parts.filter((_, k) => keep[k]);
+  const prep = index?.prepare(x, y, radiusPx).filter((_, k) => keep[k]);
+  const L = liveOf({ parts: own, frame: world.frame }, pf.project ? (p) => pf.project!(p, vp) : undefined, prep);
   const mov = L.parts.map((lp) => {
     const s = lp.shape, a = new Uint8Array(s.points.count);
     for (let i = 0; i < a.length; i++) a[i] = moving.has({ asset: s.asset, domain: "point", row: s.points.row[i] }) ? 1 : 0;
@@ -24,7 +28,9 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
   let best: { p: Pt3; kind: SnapKind } | null = null, bd = radiusPx;
   // 点
   L.parts.forEach((lp, k) => {
-    for (let i = 0; i < lp.shape.points.count; i++) {
+    const N = lp.near?.points;
+    for (let j = 0, m = N ? N.length : lp.shape.points.count; j < m; j++) {
+      const i = N ? N[j] : j;
       if (mov[k][i]) continue;
       const q = lp.screen(i); if (!q) continue;
       const d = Math.hypot(q.x - x, q.y - y);
@@ -48,8 +54,9 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
   }
   // 线：线段（两头都不在 moving 里），屏幕上的最近点
   L.parts.forEach((lp, k) => {
-    const S = lp.shape.segments;
-    for (let s = 0; s < S.count; s++) {
+    const S = lp.shape.segments, N = lp.near?.segments;
+    for (let j = 0, m = N ? N.length : S.count; j < m; j++) {
+      const s = N ? N[j] : j;
       const a = S.ends[2 * s], b = S.ends[2 * s + 1];
       if (mov[k][a] || mov[k][b]) continue;
       const qa = lp.screen(a), qb = lp.screen(b); if (!qa || !qb) continue;
@@ -63,8 +70,9 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
   const ray = pf.ray(x, y, vp), o = ray.origin, dv = ray.dir;
   let bt = Infinity;
   L.parts.forEach((lp, k) => {
-    const T = lp.shape.tris, C = T.corners;
-    for (let t = 0; t < T.count; t++) {
+    const T = lp.shape.tris, C = T.corners, N = lp.near?.tris;
+    for (let j = 0, m = N ? N.length : T.count; j < m; j++) {
+      const t = N ? N[j] : j;
       const A = C[3 * t], B = C[3 * t + 1], D = C[3 * t + 2];
       if (mov[k][A] || mov[k][B] || mov[k][D]) continue;
       const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, A, B, D);

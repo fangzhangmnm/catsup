@@ -8,17 +8,49 @@
 //   · ② 中心 = 内心：三角形外面的东西离内心至少一个内切圆半径；眼睛退到内切圆在屏幕上有 96 像素的地方（吸附最大的候选圈是 24 像素）。
 //     硬表面：屏幕上离中心 64 像素以内有在这张面前面的东西、三根轴线 = 附近不干净，换一个；
 //     自由建模：离中心 16 像素以内有这一层自己的点、边、原点、轴线（会先吸它们）= 换一个；背后的面不跳（「取了最远的」要测得出来）。
-//     硬表面只挑平的面（同一张面的三角形都在一个平面上；不平的面施工单定了当作没有面）。
+//     硬表面平的、不平的面都挑（大刀第三十七刀起不平的面上首点裸落 = 落在碰到的三角形上，user 1.695；第三十六刀只挑平的）。
 // 每样各跑了几次记在 SNAP_SEEN（全被跳过还报绿 = 假绿，测试里查次数）。
+// 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：两套吸附都从留着的那一份读（src/snap/cache.ts 的 world + index）；每一问再不给索引（全扫）问一遍，
+//   交回的逐字一样，另外在随机一处多问一遍、也逐字比（SNAP_SEEN.indexSame 记次数）。snapWorldLook = 逐栏比世界用（公共乱走 ⓪ 那一道）。
 import type { Document } from "../lib/document/index.ts";
 import type { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
-import { snapWorldOf } from "../src/snap/world.ts";
+import type { SnapWorld } from "../src/snap/world.ts";
+import type { SnapCache } from "../src/snap/cache.ts";
 import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../src/snap/align/index.ts";
 import { freeformSnap } from "../src/snap/freeform.ts";
 
-export const SNAP_SEEN = { alignPoint: 0, alignFace: 0, freePoint: 0, freeFace: 0 };
+export const SNAP_SEEN = { alignPoint: 0, alignFace: 0, freePoint: 0, freeFace: 0, indexSame: 0 };
+
+/** 一份吸附世界逐栏列出来（路径、样子的每一列、矩阵、层级档、锁、帧），给比用。 */
+export function snapWorldLook(w: SnapWorld): string {
+  const A = (a: ArrayLike<number>) => Array.from(a);
+  return JSON.stringify({ frame: w.frame, parts: w.parts.map((p) => {
+    const s = p.shape;
+    return { path: p.path, tier: p.tier, locked: p.locked, matrix: A(p.matrix), asset: s.asset, tol: s.coplanarTol,
+      points: [s.points.count, A(s.points.position), A(s.points.row)], segments: [s.segments.count, A(s.segments.ends), A(s.segments.row)],
+      faces: [s.faces.count, A(s.faces.loopStart), A(s.faces.loop), A(s.faces.plane), A(s.faces.planar), A(s.faces.row)],
+      tris: [s.tris.count, A(s.tris.corners), A(s.tris.face)] };
+  }) });
+}
+/** 问一下吸附：世界和屏幕索引从 cache 来；不给索引再问一遍必须逐字一样，再在随机一处两种各问一遍。交回吸到的点 / 不一样的说明。 */
+function ask(cache: SnapCache, root: string, sys: "align" | "free", path: readonly string[], cam: OrbitCamera, at: { x: number; y: number }, r: () => number): { p: { x: number; y: number; z: number } | null; kind: string | null } | string {
+  const world = cache.world(root, path), ix = cache.index(world, cam, VP);
+  const q = (x: number, y: number, withIx: boolean) => {
+    const I = withIx ? ix : null;
+    if (sys === "align") { const s = resolvePlane(world, cam, VP, x, y, SNAP_PX, { facePlane: faceUnderCursor(world, cam, VP, x, y, I), hand: NO_HAND, index: I }); return { all: s, p: s.snap.kind ? s.snap.p : null, kind: s.snap.kind }; }
+    const s = freeformSnap(world, cam, VP, x, y, SNAP_PX, { has: () => false }, I);
+    return { all: s, p: s?.p ?? null, kind: s?.kind ?? null };
+  };
+  const got = q(at.x, at.y, true);
+  for (const [x, y] of [[at.x, at.y], [r() * VP.w, r() * VP.h]]) {
+    const a = JSON.stringify((x === at.x && y === at.y ? got : q(x, y, true)).all), b = JSON.stringify(q(x, y, false).all);
+    if (a !== b) return `${sys}: at (${x}, ${y}) the screen index gave ${a}, a full scan gave ${b}`;
+    SNAP_SEEN.indexSame++;
+  }
+  return { p: got.p, kind: got.kind };
+}
 
 type V = [number, number, number];
 interface Cand { pool: string; g: PoolGeometry; m: Float64Array; n: number }
@@ -79,7 +111,7 @@ function triPx(cam: OrbitCamera, a: V, b: V, c: V, x: number, y: number): number
 }
 
 /** 吸附那一道：两套各问 ①② 一下；不对 = 交回说明，对 / 没东西可查 = null。 */
-export function snapCheck(d: Document, root: string, src: AssetSceneSource, r: () => number): string | null {
+export function snapCheck(d: Document, root: string, src: AssetSceneSource, cache: SnapCache, r: () => number): string | null {
   const cands: Cand[] = [];
   for (const pool of src.pools()) {
     const g = src.geometry(pool), pl = src.placements(pool);
@@ -111,14 +143,10 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, r: (
       const origin: V = sys === "align" ? [0, 0, 0] : [c.m[12 * k + 3], c.m[12 * k + 7], c.m[12 * k + 11]];
       if (crowd(origin) || all.some((q) => crowd(q.a) || crowd(q.b) || crowd(q.c)) || segs.some((q) => crowd(q.a) || crowd(q.b))) continue;
       let got: { x: number; y: number; z: number } | null, kind: string | null;
-      if (sys === "align") {
-        const world = snapWorldOf(d.reader, root, []);
-        const s = resolvePlane(world, cam, VP, at.x, at.y, SNAP_PX, { facePlane: faceUnderCursor(world, cam, VP, at.x, at.y), hand: NO_HAND }).snap;
-        got = s.kind ? s.p : null; kind = s.kind; SNAP_SEEN.alignPoint++;
-      } else {
-        const world = snapWorldOf(d.reader, root, src.pathOf(c.pool, k));
-        const s = freeformSnap(world, cam, VP, at.x, at.y, SNAP_PX, { has: () => false });
-        got = s?.p ?? null; kind = s?.kind ?? null; SNAP_SEEN.freePoint++;
+      {
+        const s = ask(cache, root, sys, sys === "align" ? [] : src.pathOf(c.pool, k), cam, at, r);
+        if (typeof s === "string") return s;
+        got = s.p; kind = s.kind; if (sys === "align") SNAP_SEEN.alignPoint++; else SNAP_SEEN.freePoint++;
       }
       if (!got || Math.hypot(got.x - corner[0], got.y - corner[1], got.z - corner[2]) > ctol)
         return `${sys}: asked 3 px off a visible point ${J(corner)} (pool ${c.pool}, placement ${k}, triangle ${t}) from 1 m, got ${J(got)} (${kind})`;
@@ -132,11 +160,6 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, r: (
       const n: V = [N[0] / nl, N[1] / nl, N[2] / nl], face = c.g.tris.face[t];
       const la = len(sub(B, C)), lb = len(sub(C, A)), lc = len(sub(A, B)), per = la + lb + lc, rin = nl / per;
       const I: V = [(la * A[0] + lb * B[0] + lc * C[0]) / per, (la * A[1] + lb * B[1] + lc * C[1]) / per, (la * A[2] + lb * B[2] + lc * C[2]) / per];
-      if (sys === "align") {   // 只挑平的面：同一张面的三角形都在这个平面上
-        let flat = true;
-        for (let u = 0; u < c.g.tris.face.length && flat; u++) if (c.g.tris.face[u] === face) for (const p of tri(c, k, u)) if (Math.abs(dot(sub(p, A), n)) > 1e-6 * Math.max(1, len(p))) flat = false;
-        if (!flat) continue;
-      }
       const cam0 = new OrbitCamera(), D = (rin * VP.h) / (2 * Math.tan(cam0.fovY / 2) * 96);
       if (!(D > 1e-6)) continue;
       const cam = cameraAt(I, n, D), eye = cam.eye(), E: V = [eye.x, eye.y, eye.z];
@@ -173,14 +196,10 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, r: (
       }
       if (dirty) continue;
       let got: { x: number; y: number; z: number } | null, kind: string | null;
-      if (sys === "align") {
-        const world = snapWorldOf(d.reader, root, []);
-        const s = resolvePlane(world, cam, VP, at.x, at.y, SNAP_PX, { facePlane: faceUnderCursor(world, cam, VP, at.x, at.y), hand: NO_HAND }).snap;
-        got = s.kind ? s.p : null; kind = s.kind; SNAP_SEEN.alignFace++;
-      } else {
-        const world = snapWorldOf(d.reader, root, src.pathOf(c.pool, k));
-        const s = freeformSnap(world, cam, VP, at.x, at.y, SNAP_PX, { has: () => false });
-        got = s?.p ?? null; kind = s?.kind ?? null; SNAP_SEEN.freeFace++;
+      {
+        const s = ask(cache, root, sys, sys === "align" ? [] : src.pathOf(c.pool, k), cam, at, r);
+        if (typeof s === "string") return s;
+        got = s.p; kind = s.kind; if (sys === "align") SNAP_SEEN.alignFace++; else SNAP_SEEN.freeFace++;
       }
       if (!got) return `${sys}: asked straight at the centre ${J(I)} of a drawn triangle (pool ${c.pool}, placement ${k}, triangle ${t} of face ${face}), got nothing`;
       const g: V = [got.x, got.y, got.z], off = sub(g, E), along = dot(off, dir), across = len(sub(off, [dir[0] * along, dir[1] * along, dir[2] * along]));

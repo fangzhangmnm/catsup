@@ -16,14 +16,18 @@
 // 和显示那一层一样只认 definition_type = "mesh" 的；读不懂的几何（displayGeometry 交 unreadable）不参赛、也不挡。
 // 这一刀不带：屏幕上的索引、框选、软边和折线的规矩（边一律可拾）、面心的小点、吸附、处境、层的开关（显示那一层的 eye 这里没有）。
 // 补出来的边（显示几何里 lines.edge = -1 的，边那张表里没有这一行）：没有行号可交，不参赛。
-// 每点一下现读现算，交回之后一样都不留（一次调用里同一份几何只算一次显示几何）。
-// 代价（指导意见）：一次 = 每份摆着的网格体算一次显示几何 + 每个摆放的三角形变到世界一次 + 每个三角形和射线交一次；
-//   每个比当前最好还近的点 / 边候选，再拿全场的三角形查一次挡没挡。没有空间索引：随全场的三角形数涨。
-import type { AssetDoc, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
-import { walk, type Answer } from "../../lib/expansion/index.ts";
-import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
-import { displayGeometry } from "../workpiece-view/display-geometry.ts";
+// 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：不再自己走一遍、自己切三角形——读吸附那一份世界（src/snap/world.ts，样子 = src/snap/shape.ts，
+//   切法同显示几何的 meshCut：点得中的 = 画出来的）和屏幕索引（src/snap/screen-index.ts）；cache（src/snap/cache.ts）留着这两样。规矩一条没改：
+//   点 = 样子里活着的点；边 = 样子里的线段（边那张表里有行号、没藏、两头不同的；补出来的不进，同上）；面 = 样子里的三角形（交它那张面的行号）；
+//   挨着哪几张面 = 面的环上有它（同吸附）；挡没挡照旧不设上限（沿视线一路到底，含眼睛后面那一截）。
+//   给了索引：点、边只看指针附近格子里的候选；面只看光标那一格的三角形；挡没挡只看候选那一点投到的那一格的三角形——
+//   投影靠不住的（离眼睛比近平面还近、在背后）索引放进常驻表，候选那一点自己靠不住 = 全扫。没给索引 = 全扫。两边交回的一样。
+// 代价（指导意见）：给了索引 = 附近格子里的候选数 × 它那一格的三角形；没给 = 随全场的三角形数涨。
+import type { Guid } from "../../lib/asset-workpiece/index.ts";
 import type { PointerFrame, Ray, Viewport } from "../view/pointer-frame.ts";
+import { liveOf, type LivePart, type SnapWorld } from "../snap/world.ts";
+import { onRay, type ScreenIndex } from "../snap/screen-index.ts";
+import { adjacencyOf } from "../snap/align/occlusion.ts";
 
 type Vec3 = Ray["origin"];
 
@@ -42,36 +46,31 @@ export interface PickOptions {
   readonly xray?: boolean;
 }
 
-/** point.position 的单位：lib/mesh 认的网格写着 unit.point.position = "1e-6 m"（readMesh 查过，画得出来的才进 insts），读出来乘它 = 米（同 display-geometry.ts）。 */
-const POS_TO_M = 1e-6;
 /** 贴在面上：沿视线这么近（米）之内碰到的面不算挡（意思同老的 occludedBy 用的共面容差 10 微米）。 */
 const SURFACE = 1e-5;
 
-/** 一个摆着的、画得出来的网格体（这一次调用里的）。 */
-interface Inst {
-  readonly path: readonly string[];
-  readonly asset: Guid;
-  readonly locked: boolean;
-  readonly m: Float64Array;                 // 世界矩阵 3×4 行优先
-  readonly face: Int32Array;                // 每个三角形来自哪张面
-  readonly w: Float64Array;                 // 三角形的顶点，世界坐标，每三角形 9 个数
-  readonly la: ArrayLike<number>; readonly lb: ArrayLike<number>; readonly ledge: Int32Array; readonly nl: number;
-}
-
-export function pickAt(reader: AssetReader, root: Guid, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null {
+/** world = 吸附那一份世界（cache.world 或 snapWorldOf；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
+export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null {
   const xray = !!opts.xray, kinds = opts.kinds ?? {};
-  const insts = instances(reader, root);
+  const proj = pf.project ? (p: Vec3) => pf.project!(p, vp) : undefined;
+  const L = liveOf(world, proj, index?.prepare(x, y, Math.max(opts.tolerance, opts.pointTolerance ?? opts.tolerance)));
+  const P = L.parts, adj = adjacencyOf();
   const r = pf.ray(x, y, vp);
+  const at = (lp: LivePart, k: number, n: number): number => { const N = lp.near; return N ? (k === 0 ? N.points : k === 1 ? N.segments : N.tris)[n] : n; };
+  const count = (lp: LivePart, k: number): number => { const N = lp.near; return N ? (k === 0 ? N.points : k === 1 ? N.segments : N.tris).length : k === 0 ? lp.shape.points.count : k === 1 ? lp.shape.segments.count : lp.shape.tris.count; };
 
-  // ③④ 挡没挡：从 p 沿 viewDir 往眼睛那边，碰到别的三角形（自己挨着的面除外）= 挡住
-  const occluded = (p: Vec3, self: Inst, own: ReadonlySet<number>): boolean => {
+  // ③④ 挡没挡：从 p 沿 viewDir 往眼睛那边（不设上限），碰到别的三角形（自己挨着的面除外）= 挡住
+  const occluded = (p: Vec3, self: LivePart, own: (f: number) => boolean): boolean => {
     if (xray) return false;
     const d = pf.viewDir(p);
-    for (const it of insts) {
-      const w = it.w;
-      for (let t = 0, n = it.face.length; t < n; t++) {
-        if (it === self && own.has(it.face[t])) continue;
-        const s = hitTri(p.x, p.y, p.z, d.x, d.y, d.z, w, 9 * t);
+    let near: (Int32Array | null)[] | null = null;
+    if (index && proj) { const q = proj(p); if (q && onRay(pf, vp, p, q)) near = index.prepare(q.x, q.y, 0).map((pp) => pp.near.tris); }
+    for (let k = 0; k < P.length; k++) {
+      const lp = P[k], T = lp.shape.tris, C = T.corners, N = near ? near[k] : null;
+      for (let j = 0, m = N ? N.length : T.count; j < m; j++) {
+        const t = N ? N[j] : j;
+        if (lp === self && own(T.face[t])) continue;
+        const s = hitTri(p.x, p.y, p.z, d.x, d.y, d.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
         if (s > SURFACE) return true;
       }
     }
@@ -81,39 +80,33 @@ export function pickAt(reader: AssetReader, root: Guid, pf: PointerFrame, vp: Vi
   // 点
   if (kinds.points !== false) {
     let best: PickHit | null = null, bd = opts.pointTolerance ?? opts.tolerance;
-    for (const it of insts) {
-      const pt = reader.table(it.asset, "point");
-      if (!pt || !pt.columns().some((c) => c.name === "position")) continue;
-      const pos = pt.column("position"), has = pt.has("position");
-      let adj: Adjacency | null = null;
-      for (let i = 0; i < pt.end; i++) {
-        if (!pt.alive(i) || (has && !has[i])) continue;
-        const p = apply(it.m, pos[3 * i] * POS_TO_M, pos[3 * i + 1] * POS_TO_M, pos[3 * i + 2] * POS_TO_M);
+    for (const lp of P) {
+      const sh = lp.shape;
+      for (let n = 0, m = count(lp, 0); n < m; n++) {
+        const i = at(lp, 0, n), p = lp.pt(i);
         const dd = pf.distTo(x, y, p, vp);
         if (!(dd <= bd)) continue;
-        adj ??= adjacency(reader, it.asset);
-        if (occluded(p, it, adj.facesOfPoint(i))) continue;
-        bd = dd; best = { path: it.path, asset: it.asset, domain: "point", row: i, at: p, locked: it.locked };
+        const own = adj(lp).facesOfPoint(i);
+        if (occluded(p, lp, (f) => own.includes(f))) continue;
+        bd = dd; best = { path: lp.part.path, asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: lp.part.locked };
       }
     }
     if (best) return best;
   }
 
-  // 边：画出来的线（补出来的、没有行号的不参赛）
+  // 边：样子里的线段（补出来的、没有行号的本来就不在）
   if (kinds.edges !== false) {
     let best: PickHit | null = null, bd = opts.tolerance;
-    for (const it of insts) {
-      let adj: Adjacency | null = null;
-      for (let i = 0; i < it.nl; i++) {
-        const row = it.ledge[i];
-        if (row < 0) continue;
-        const a = apply(it.m, it.la[3 * i], it.la[3 * i + 1], it.la[3 * i + 2]), b = apply(it.m, it.lb[3 * i], it.lb[3 * i + 1], it.lb[3 * i + 2]);
+    for (const lp of P) {
+      const sh = lp.shape, E = sh.segments.ends;
+      for (let n = 0, m = count(lp, 1); n < m; n++) {
+        const s = at(lp, 1, n), ia = E[2 * s], ib = E[2 * s + 1];
+        const a = lp.pt(ia), b = lp.pt(ib);
         const { d, t } = pf.distToSeg(x, y, a, b, vp);
         if (!(d <= bd)) continue;
         const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
-        adj ??= adjacency(reader, it.asset);
-        if (occluded(q, it, adj.facesOfEdge(row))) continue;
-        bd = d; best = { path: it.path, asset: it.asset, domain: "edge", row, at: q, locked: it.locked };
+        if (occluded(q, lp, (f) => sideOf(lp, f, ia, ib))) continue;
+        bd = d; best = { path: lp.part.path, asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: lp.part.locked };
       }
     }
     if (best) return best;
@@ -124,53 +117,31 @@ export function pickAt(reader: AssetReader, root: Guid, pf: PointerFrame, vp: Vi
   // 面：沿射线最近的三角形，交它的面
   let best: PickHit | null = null, bt = Infinity;
   const o = r.origin, dv = r.dir;
-  for (const it of insts) {
-    for (let t = 0, n = it.face.length; t < n; t++) {
-      const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, it.w, 9 * t);
+  for (const lp of P) {
+    const sh = lp.shape, C = sh.tris.corners;
+    for (let n = 0, m = count(lp, 2); n < m; n++) {
+      const t = at(lp, 2, n);
+      const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
       if (s > 0 && s < bt) {
         bt = s;
-        best = { path: it.path, asset: it.asset, domain: "face", row: it.face[t], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: it.locked };
+        best = { path: lp.part.path, asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: lp.part.locked };
       }
     }
   }
   return best;
 }
 
-/** 走一趟：摆着的、没藏、指着的在、画得出来的网格体，每个摆放一份（矩阵拷下来；三角形变到世界）。 */
-function instances(reader: AssetReader, root: Guid): Inst[] {
-  const out: Inst[] = [];
-  const geo = new Map<Guid, ReturnType<typeof displayGeometry>>();
-  walk(reader, root, (o): Answer => {
-    if (o.hidden || o.missing) return "skip";
-    const doc = reader.find(o.asset, []) as AssetDoc | undefined;
-    if (doc?.definition_type === "mesh") {
-      let g = geo.get(o.asset);
-      if (!g) geo.set(o.asset, (g = displayGeometry(meshTablesOf(reader, o.asset), doc.smooth_default)));
-      if (g.kind === "drawn") {
-        const m = Float64Array.from(o.matrix), tr = g.geometry.tris, ln = g.geometry.lines;
-        const lp = tr.attributes.position.array, nt = tr.face.length, w = new Float64Array(9 * nt);
-        for (let k = 0; k < 3 * nt; k++) {
-          const px = lp[3 * k], py = lp[3 * k + 1], pz = lp[3 * k + 2];
-          w[3 * k] = m[0] * px + m[1] * py + m[2] * pz + m[3];
-          w[3 * k + 1] = m[4] * px + m[5] * py + m[6] * pz + m[7];
-          w[3 * k + 2] = m[8] * px + m[9] * py + m[10] * pz + m[11];
-        }
-        out.push({ path: o.path(), asset: o.asset, locked: o.locked, m, face: tr.face, w, la: ln.attributes.a.array, lb: ln.attributes.b.array, ledge: ln.edge, nl: ln.edge.length });
-      }
-    }
-    return o.looped ? "skip" : "descend";
-  });
-  return out;
+/** 面 f（样子里的下标）的环上 a、b 挨着（照先后相邻，首尾也算）：这条边在这张面的一侧（同老的 side）。 */
+function sideOf(lp: LivePart, f: number, a: number, b: number): boolean {
+  const F = lp.shape.faces, s0 = F.loopStart[f], n = F.loopStart[f + 1] - s0;
+  for (let j = 0; j < n; j++) { const p = F.loop[s0 + j], q = F.loop[s0 + ((j + 1) % n)]; if ((p === a && q === b) || (p === b && q === a)) return true; }
+  return false;
 }
 
-const apply = (m: Float64Array, x: number, y: number, z: number): Vec3 => ({
-  x: m[0] * x + m[1] * y + m[2] * z + m[3], y: m[4] * x + m[5] * y + m[6] * z + m[7], z: m[8] * x + m[9] * y + m[10] * z + m[11],
-});
-
-/** 射线 o + s·d 和第 k/9 个三角形（w[k..k+9)）交在哪：交到 = s（可以是负的），没交到 / 平行 = NaN。两面都算（Möller–Trumbore）。 */
-function hitTri(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, w: Float64Array, k: number): number {
-  const ax = w[k], ay = w[k + 1], az = w[k + 2];
-  const e1x = w[k + 3] - ax, e1y = w[k + 4] - ay, e1z = w[k + 5] - az, e2x = w[k + 6] - ax, e2y = w[k + 7] - ay, e2z = w[k + 8] - az;
+/** 射线 o + s·d 和三个角（w 里第 a、b、c 个点，xyz）围的三角形交在哪：交到 = s（可以是负的），没交到 / 平行 = NaN。两面都算（Möller–Trumbore；同第三十四刀）。 */
+function hitTri(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, w: Float64Array, a: number, b: number, c: number): number {
+  const ax = w[3 * a], ay = w[3 * a + 1], az = w[3 * a + 2];
+  const e1x = w[3 * b] - ax, e1y = w[3 * b + 1] - ay, e1z = w[3 * b + 2] - az, e2x = w[3 * c] - ax, e2y = w[3 * c + 1] - ay, e2z = w[3 * c + 2] - az;
   const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
   const det = e1x * px + e1y * py + e1z * pz;
   if (Math.abs(det) < 1e-300) return NaN;
@@ -181,35 +152,4 @@ function hitTri(ox: number, oy: number, oz: number, dx: number, dy: number, dz: 
   const v = (dx * qx + dy * qy + dz * qz) * inv;
   if (v < 0 || u + v > 1) return NaN;
   return (e2x * qx + e2y * qy + e2z * qz) * inv;
-}
-
-/** 点、边挨着哪几张面：从每张面的角照先后现算（readMesh 给每张面的角；角指着哪个点读 corner 表的 point 列）。一份几何算一次，这一次调用里用，不留。 */
-interface Adjacency { facesOfPoint(p: number): ReadonlySet<number>; facesOfEdge(e: number): ReadonlySet<number> }
-const NONE: ReadonlySet<number> = new Set();
-function adjacency(reader: AssetReader, asset: Guid): Adjacency {
-  const rm = readMesh(meshTablesOf(reader, asset)), c = reader.table(asset, "corner"), e = reader.table(asset, "edge"), pt = reader.table(asset, "point");
-  if (rm.kind !== "mesh" || !c || !pt) return { facesOfPoint: () => NONE, facesOfEdge: () => NONE };
-  const { start: fs, corners } = rm.rings, cp = c.column("point"), nP = pt.end, nF = fs.length - 1;
-  // 点 → 面（两趟：先数、再填；同一张面在一个点上出现几次就记几次，取的时候收成集合）
-  const start = new Int32Array(nP + 1);
-  for (let f = 0; f < nF; f++) for (let j = fs[f]; j < fs[f + 1]; j++) { const p = cp[corners[j]]; if (p >= 0 && p < nP) start[p + 1]++; }
-  for (let i = 0; i < nP; i++) start[i + 1] += start[i];
-  const at = start.slice(0, nP), list = new Int32Array(start[nP]);
-  for (let f = 0; f < nF; f++) for (let j = fs[f]; j < fs[f + 1]; j++) { const p = cp[corners[j]]; if (p >= 0 && p < nP) list[at[p]++] = f; }
-  /** 面 f 的环上 a、b 挨着（照先后相邻，首尾也算）。 */
-  const side = (f: number, a: number, b: number): boolean => {
-    const s0 = fs[f], n = fs[f + 1] - s0;
-    for (let j = 0; j < n; j++) { const p = cp[corners[s0 + j]], q = cp[corners[s0 + ((j + 1) % n)]]; if ((p === a && q === b) || (p === b && q === a)) return true; }
-    return false;
-  };
-  return {
-    facesOfPoint(p) { const s = new Set<number>(); for (let j = start[p]; j < start[p + 1]; j++) s.add(list[j]); return s; },
-    facesOfEdge(r) {
-      if (!e || !e.alive(r)) return NONE;
-      const ep = e.column("point"), a = ep[2 * r], b = ep[2 * r + 1], s = new Set<number>();
-      if (a < 0 || b < 0 || a >= nP || b >= nP) return NONE;
-      for (let j = start[a]; j < start[a + 1]; j++) if (side(list[j], a, b)) s.add(list[j]);
-      return s;
-    },
-  };
 }

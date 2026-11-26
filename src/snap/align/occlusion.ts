@@ -94,10 +94,12 @@ export function nearTris(L: Live, x: number, y: number, r: number): { tris: Int3
   if (!L.projected) return null;
   const out: number[] = [], bx: number[] = [];
   for (let k = 0; k < L.parts.length; k++) {
-    const lp = L.parts[k], T = lp.shape.tris, C = T.corners;
-    for (let t = 0; t < T.count; t++) {
+    const lp = L.parts[k], T = lp.shape.tris, C = T.corners, N = lp.near?.tris;   // 有屏幕索引 = 只看指针附近的候选（超集，同一个判定）
+    for (let j = 0, m = N ? N.length : T.count; j < m; j++) {
+      const t = N ? N[j] : j;
       const a = lp.screen(C[3 * t]), b = lp.screen(C[3 * t + 1]), c = lp.screen(C[3 * t + 2]);
-      if (!a || !b || !c) { out.push(k, t); bx.push(-Infinity, Infinity, -Infinity, Infinity); continue; }
+      // 有一个角投不上、或者投影靠不住（离眼睛比近平面还近，按近平面深度夹过；大刀第三十七刀修：以前只认 null，夹过的框是错的会被漏筛）= 算进来、框无穷大
+      if (!a || !b || !c || !lp.exact(C[3 * t]) || !lp.exact(C[3 * t + 1]) || !lp.exact(C[3 * t + 2])) { out.push(k, t); bx.push(-Infinity, Infinity, -Infinity, Infinity); continue; }
       const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), y0 = Math.min(a.y, b.y, c.y), y1 = Math.max(a.y, b.y, c.y);
       if (x0 - r > x || x1 + r < x || y0 - r > y || y1 + r < y) continue;
       out.push(k, t); bx.push(x0, x1, y0, y1);

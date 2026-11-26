@@ -11,7 +11,8 @@ import { walk, type Answer } from "../../lib/expansion/index.ts";
 import type { Pt3 } from "../kernel/geom.ts";
 import { snapShapeOf, type SnapShape } from "./shape.ts";
 
-export interface SnapPart { readonly path: readonly string[]; readonly shape: SnapShape; readonly matrix: Float64Array /* 3×4 行优先 */; readonly tier: 0 | 1 | 2 }
+export interface SnapPart { readonly path: readonly string[]; readonly shape: SnapShape; readonly matrix: Float64Array /* 3×4 行优先 */; readonly tier: 0 | 1 | 2;
+  /** 这一份一路传下来是不是锁着（拾取交出去；吸附不看）。 */ readonly locked: boolean }
 export interface SnapWorld { readonly parts: readonly SnapPart[]; readonly frame: { readonly origin: Pt3; readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 } }
 
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -29,9 +30,11 @@ export function tierOf(path: readonly string[], active: readonly string[]): 0 | 
 const WORLD = { origin: { x: 0, y: 0, z: 0 }, x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } };
 const unit = (x: number, y: number, z: number): Pt3 => { const l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
 
-export function snapWorldOf(reader: AssetReader, root: Guid, activePath: readonly string[]): SnapWorld {
+/** shapeOf = 取一样东西的样子（不给 = 现切；src/snap/cache.ts 给留着的那一份，切法同一个 snapShapeOf）。 */
+export function snapWorldOf(reader: AssetReader, root: Guid, activePath: readonly string[], shapeOf?: (asset: Guid) => SnapShape | null): SnapWorld {
   const parts: SnapPart[] = [];
   const shapes = new Map<Guid, SnapShape | null>();
+  const cut = shapeOf ?? ((g: Guid) => snapShapeOf(reader, g));
   let frame: SnapWorld["frame"] = WORLD;
   walk(reader, root, (o): Answer => {
     if (o.hidden || o.missing) return "skip";
@@ -41,8 +44,8 @@ export function snapWorldOf(reader: AssetReader, root: Guid, activePath: readonl
       frame = { origin: { x: m[3], y: m[7], z: m[11] }, x: unit(m[0], m[4], m[8]), y: unit(m[1], m[5], m[9]), z: unit(m[2], m[6], m[10]) };
     }
     let s = shapes.get(o.asset);
-    if (s === undefined) shapes.set(o.asset, (s = snapShapeOf(reader, o.asset)));
-    if (s) parts.push({ path, shape: s, matrix: Float64Array.from(o.matrix), tier: tierOf(path, activePath) });
+    if (s === undefined) shapes.set(o.asset, (s = cut(o.asset)));
+    if (s) parts.push({ path, shape: s, matrix: Float64Array.from(o.matrix), tier: tierOf(path, activePath), locked: o.locked });
     return o.looped ? "skip" : "descend";   // 绕回自己的：这一份照摆、不往下走（同拾取 / 显示）
   });
   return { parts, frame };
@@ -61,14 +64,26 @@ export interface LivePart {
   plane(f: number): { readonly n: Pt3; readonly d: number };
   /** 第 i 个点在屏幕上（pf.project）；投不上（VR 帧没有 project、在眼睛后面）= null。 */
   screen(i: number): { x: number; y: number } | null;
+  /** screen(i) 靠不靠得住（沿那一点的射线回去正好经过这一点、在眼睛前面；判法同屏幕索引 onRay）。liveOf 没给判法 = 一律 true。
+   *  帧的 project 不交 null、离眼睛比近平面还近的点会被按近平面的深度投（夹过）：屏幕上的位置不对，按屏幕框筛的地方要把它当成哪都可能（大刀第三十七刀）。 */
+  exact(i: number): boolean;
+  /** 给了屏幕索引：这一次问指针附近的候选下标（超集，照下标从小到大）；没给 = null（全扫）。 */
+  readonly near: NearPart | null;
 }
+/** 一份摆放在指针附近的候选（src/snap/screen-index.ts 交出来的超集；调用的人照旧做精确的判定）。 */
+export interface NearPart { readonly points: Int32Array; readonly segments: Int32Array; readonly tris: Int32Array; readonly faces: Int32Array }
+/** 屏幕索引替这一次问备好的：每份摆放的世界坐标、屏幕坐标（和 livePart 现算的同一套算术）+ 指针附近的候选。 */
+export interface Prepared { readonly wp: Float64Array; readonly scr: Float64Array; readonly near: NearPart }
 export interface Live { readonly world: SnapWorld; readonly parts: readonly LivePart[]; /** 帧有没有 project（VR 帧没有）。 */ readonly projected: boolean }
 
-export function liveOf(world: SnapWorld, project?: (p: Pt3) => { x: number; y: number } | null): Live {
-  return { world, parts: world.parts.map((p) => livePart(p, project)), projected: project !== undefined };
+/** prepared = 屏幕索引备好的那一份（同 world.parts 的先后）；不给 = 全部现算、全扫。 */
+export function liveOf(world: SnapWorld, project?: (p: Pt3) => { x: number; y: number } | null, prepared?: readonly Prepared[] | null,
+  exact?: (p: Pt3, q: { x: number; y: number }) => boolean): Live {
+  return { world, parts: world.parts.map((p, k) => livePart(p, project, prepared?.[k], exact)), projected: project !== undefined };
 }
 
-function livePart(part: SnapPart, project?: (p: Pt3) => { x: number; y: number } | null): LivePart {
+/** 一份摆放的点变到世界（米，xyz）。livePart 和屏幕索引都用这一个：两边的数一位不差。 */
+export function worldPoints(part: SnapPart): Float64Array {
   const s = part.shape, m = part.matrix, n = s.points.count, lp = s.points.position, wp = new Float64Array(3 * n);
   for (let i = 0; i < n; i++) {
     const x = lp[3 * i], y = lp[3 * i + 1], z = lp[3 * i + 2];
@@ -76,12 +91,17 @@ function livePart(part: SnapPart, project?: (p: Pt3) => { x: number; y: number }
     wp[3 * i + 1] = m[4] * x + m[5] * y + m[6] * z + m[7];
     wp[3 * i + 2] = m[8] * x + m[9] * y + m[10] * z + m[11];
   }
+  return wp;
+}
+
+function livePart(part: SnapPart, project?: (p: Pt3) => { x: number; y: number } | null, prep?: Prepared, exact?: (p: Pt3, q: { x: number; y: number }) => boolean): LivePart {
+  const s = part.shape, m = part.matrix, n = s.points.count, wp = prep ? prep.wp : worldPoints(part);
   // 法向的变法：A 的伴随（各列的叉积）× n，行列式是负的（镜像）就翻回来；平移不影响法向
   const a0 = { x: m[0], y: m[4], z: m[8] }, a1 = { x: m[1], y: m[5], z: m[9] }, a2 = { x: m[2], y: m[6], z: m[10] };
   const c0 = cr(a1, a2), c1 = cr(a2, a0), c2 = cr(a0, a1), sg = a0.x * c0.x + a0.y * c0.y + a0.z * c0.z < 0 ? -1 : 1;
-  let planes: Float64Array | null = null, scr: Float64Array | null = null;
-  return {
-    part, shape: s, wp,
+  let planes: Float64Array | null = null, scr: Float64Array | null = prep ? prep.scr : null, ex: Uint8Array | null = null;
+  const self: LivePart = {
+    part, shape: s, wp, near: prep ? prep.near : null,
     pt: (i) => ({ x: wp[3 * i], y: wp[3 * i + 1], z: wp[3 * i + 2] }),
     plane(f) {
       planes ??= new Float64Array(4 * s.faces.count).fill(NaN);
@@ -104,6 +124,13 @@ function livePart(part: SnapPart, project?: (p: Pt3) => { x: number; y: number }
       }
       return scr[2 * i] === Infinity ? null : { x: scr[2 * i], y: scr[2 * i + 1] };
     },
+    exact(i) {
+      if (!exact) return true;
+      ex ??= new Uint8Array(n);   // 0 = 没判过、1 = 靠得住、2 = 靠不住
+      if (ex[i] === 0) { const q = self.screen(i); ex[i] = q && exact(self.pt(i), q) ? 1 : 2; }
+      return ex[i] === 1;
+    },
   };
+  return self;
 }
 const cr = (a: Pt3, b: Pt3): Pt3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });

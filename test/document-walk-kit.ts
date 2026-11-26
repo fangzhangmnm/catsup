@@ -25,7 +25,9 @@ import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { pickAt } from "../src/pick/index.ts";
-import { snapCheck } from "./snap-check.ts";
+import { snapCheck, snapWorldLook } from "./snap-check.ts";
+import { openSnapCache, type SnapCache } from "../src/snap/cache.ts";
+import { snapWorldOf } from "../src/snap/world.ts";
 import { explainCheck } from "./naive-explanations.ts";
 import { partsOf } from "../lib/expansion/index.ts";
 
@@ -264,8 +266,9 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     let spoiled: string | null = null;   // 掺坏数那一下查出来的毛病（动作自己的抛会被下面的 try 当成「抛了」吞掉，所以另记）
     const command = (r: () => number): Call => (opts.calls && r() < 0.5 ? opts.calls(d, r) : baseCommand(r, d));
     // 显示那一道（第三十三刀）：两个根各一份上游、一个一直跟着账走的假引擎。文档没有部件图那几张登记单 = 不查。
-    let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror }[] = [];
-    try { scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror() })); } catch { scenes = []; }
+    // 大刀第三十七刀：每个根再开一个吸附的 cache（src/snap/cache.ts）——每一下之后（发布之前、手势开着时也一样）它给的世界 = 从头算的，逐栏比；拾取、吸附两道读它
+    let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror; cache: SnapCache }[] = [];
+    try { scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges) })); } catch { scenes = []; }
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
     d.runGesture([1, 2, 3, 4].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: k < 3 ? { parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } : { name: `leaf${k}` } } })));
@@ -301,6 +304,15 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       steps++;
       try { a.run(d, rnd); } catch { threw++; }
       if (spoiled !== null) fail(i, a.name, spoiled);
+      // ⓪ 吸附留着的世界 = 从头算的（发布之前比：写了还没发布的也要对上）；没变再问 = 同一个对象
+      for (const sc of scenes) {
+        let w0;
+        try { w0 = snapWorldOf(d.reader, sc.root, []); } catch { continue; }   // 从头算都算不出来（根不在等）= 不比
+        const w1 = sc.cache.world(sc.root, []);
+        const la = snapWorldLook(w1), lb = snapWorldLook(w0);
+        if (la !== lb) fail(i, a.name, `snap cache from ${sc.root}: the world it keeps differs from one walked afresh: ${firstChange(la, lb)}`);
+        if (sc.cache.world(sc.root, []) !== w1) fail(i, a.name, `snap cache from ${sc.root}: asking again with nothing written gave a different object`);
+      }
       // ① 照片：比之前，有手势开着就先发布一帧（听发布的表才跟得上）
       if (d.gestureOpen) d.publishFrame();
       for (const p of d.tables.photos()) {
@@ -318,9 +330,9 @@ export function walkDocument(opts: WalkOptions): WalkReport {
           if (!at || at.pool !== pool || at.index !== k) fail(i, a.name, `scene from ${sc.root}: placementOf(pathOf(${pool}, ${k})) = ${J(at)}`);
         }
         fresh.lose();   // 合上现开的那本账（不合上，上游会一直往里记）
-        const why = pickCheck(d, sc.root, sc.src, rng(seed * 7919 + i));   // 自己的一串随机数：不动乱走那一串
+        const why = pickCheck(d, sc.root, sc.src, sc.cache, rng(seed * 7919 + i));   // 自己的一串随机数：不动乱走那一串
         if (why) fail(i, a.name, `pick from ${sc.root}: ${why}`);
-        const why2 = snapCheck(d, sc.root, sc.src, rng(seed * 6007 + i));   // 吸附那一道（大刀第三十六刀）：自己的一串随机数
+        const why2 = snapCheck(d, sc.root, sc.src, sc.cache, rng(seed * 6007 + i));   // 吸附那一道（大刀第三十六刀）：自己的一串随机数
         if (why2) fail(i, a.name, `snap from ${sc.root}: ${why2}`);
       }
       // ①¾ 四样解释和笨办法比（自己的一串随机数）
@@ -342,8 +354,13 @@ export function walkDocument(opts: WalkOptions): WalkReport {
   }
   return Object.freeze({ steps, threw, done: Object.freeze({ ...done }) });
 }
+/** 拾取：给了索引和不给（全扫）交回的逐字一样；不一样 = 说明。 */
+function pickSame(world: ReturnType<SnapCache["world"]>, ix: ReturnType<SnapCache["index"]>, cam: OrbitCamera, vp: { w: number; h: number }, x: number, y: number, opts: Parameters<typeof pickAt>[6]): string | null {
+  const a = J(pickAt(world, ix, cam, vp, x, y, opts)), b = J(pickAt(world, null, cam, vp, x, y, opts));
+  return a === b ? null : `at (${x}, ${y}) ${J(opts)} the screen index gave ${a}, a full scan gave ${b}`;
+}
 /** 拾取那一道：挑一处画出来的面，从它前面 1 米朝它看，pickAt（只拾面）必须交回一张面、点中的地方不比它远。没有画出来的面 = 不查。不对 = 交回说明。 */
-function pickCheck(d: Document, root: string, src: AssetSceneSource, r: () => number): string | null {
+function pickCheck(d: Document, root: string, src: AssetSceneSource, cache: SnapCache, r: () => number): string | null {
   const cands: { pool: string; g: PoolGeometry; m: Float64Array; n: number }[] = [];
   for (const pool of src.pools()) {
     const g = src.geometry(pool), pl = src.placements(pool);
@@ -363,7 +380,13 @@ function pickCheck(d: Document, root: string, src: AssetSceneSource, r: () => nu
     cam.projection = "persp"; cam.target = ctr; cam.halfH = Math.tan(cam.fovY / 2) * 1;   // 眼睛离中心 1 米
     cam.yaw = Math.atan2(ny, nx); cam.pitch = Math.max(-1.5, Math.min(1.5, Math.asin(nz / nl)));   // 正朝上 / 下时相机的「右」算不出：斜一点，眼睛照样在面的正面
     const vp = { w: 800, h: 600 }, eye = cam.eye();
-    const hit = pickAt(d.reader, root, cam, vp, vp.w / 2, vp.h / 2, { tolerance: 0, kinds: { points: false, edges: false } });
+    const world = cache.world(root, []), ix = cache.index(world, cam, vp);   // 大刀第三十七刀：读留着的世界 + 屏幕索引
+    const only = { tolerance: 0, kinds: { points: false, edges: false } };
+    const hit = pickAt(world, ix, cam, vp, vp.w / 2, vp.h / 2, only);
+    // 有索引和没索引交回的一样：正中（只拾面）+ 两处随机的地方（点、边、面都拾，容差 8）
+    for (const [x, y, o] of [[vp.w / 2, vp.h / 2, only], [r() * vp.w, r() * vp.h, { tolerance: 8 }], [vp.w / 2 + (r() - 0.5) * 40, vp.h / 2 + (r() - 0.5) * 40, { tolerance: 8 }]] as const) {
+      const why = pickSame(world, ix, cam, vp, x, y, o); if (why) return why;
+    }
     const far = Math.hypot(ctr.x - eye.x, ctr.y - eye.y, ctr.z - eye.z);
     if (!hit) return `looking from 1 m in front of a drawn face (pool ${c.pool}, placement ${k}, triangle ${t} of face ${c.g.tris.face[t]}) at its centre, pickAt found nothing`;
     if (hit.domain !== "face") return `pickAt with only faces on gave a ${hit.domain}`;

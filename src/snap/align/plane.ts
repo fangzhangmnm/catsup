@@ -4,13 +4,14 @@
 //   改过的只有：import；第一个参数从老的合成视图 k 换成 SnapWorld（resolvePlane 里 k → world）；k.coplanarTol → COPLANAR（同一个数：共面容差 10 微米）；
 //   gridDrawPlane 新的线里还没有网格这份数据：位置留着、恒交 null（网格回来时接）。
 // 读几何的那一半照新数据重写（文件末尾）：光标下的面 / 含点的面 / 点在不在面上，按三角形算；不平的面当作没有面。
+import type { ScreenIndex } from "../screen-index.ts";
 import { type Pt3, COPLANAR_TOL_DEFAULT, canonicalPlane, distToPlane, dot3, planeBasis } from "../../kernel/geom.ts";
 import { closestOnAxis } from "../../view/camera.ts";
 import type { PointerFrame, Ray, Viewport } from "../../view/pointer-frame.ts";
 import { type AlignHand, type AxName, type DrawPlane, type Snap3, type ToolTarget, frameEps } from "./solve.ts";
 import type { SnapWorld } from "../world.ts";
 import { snapPoint } from "./point.ts";
-import { faceUnderCursor, nearFaceContaining } from "./faces.ts";
+import { faceUnderCursor, hitUnderCursor, nearFaceContaining } from "./faces.ts";
 
 const COPLANAR = COPLANAR_TOL_DEFAULT;
 
@@ -100,34 +101,42 @@ export function resolvePlane(
     /** 首点所在平面（如地面）：无膜承接时的兜底平面——不再按指针面向度挑轴平面（2026-09-07 VR：站着画远处地面俯仰 < 20° 就翻成竖直面 =「画线突然跳到空中」）。 */
     basePlane?: DrawPlane | null;
     /** 工具自带目标（B22；按平面基算的话由调用方按上一帧平面给）。 */
-    toolTargets?: readonly ToolTarget[] | null },
+    toolTargets?: readonly ToolTarget[] | null;
+    /** 屏幕索引（src/snap/cache.ts 给的）；不给 = 全扫。结果一样。 */
+    index?: ScreenIndex | null },
 ): { plane: DrawPlane; fixed: boolean; snap: Snap3 } {
-  const { p1, facePlane, alignSources, hand, basePlane, toolTargets } = opts;
+  const { p1, facePlane, alignSources, hand, basePlane, toolTargets } = opts, ix = opts.index ?? null;
   if (p1) {
     // 含点（膜）：光标射线命中的膜若也含锚点 → 该膜平面胜出（SU：从共享边拖进哪张面，矩形/线就躺哪张面）。
     // 2026-09-06 修（user：「一个 cube，我从侧面的底边开始往上拖 rect，结果没有吸附在侧面上，反而一直显示边上」）——
     // 此前第二点只在过锚点的三个轴平面里挑且先按俯视偏置取地面，光标穿过侧面落到地面底边附近 → 永远「边上」。
-    const under = faceUnderCursor(world, pf, vp, sx, sy);
+    const under = faceUnderCursor(world, pf, vp, sx, sy, ix);
     if (under && distToPlane(p1, under.plane) <= COPLANAR) {
-      const snap = snapPoint(world, pf, vp, sx, sy, tolPx, { plane: under, anchor: p1, alignSources, hand, toolTargets });
+      const snap = snapPoint(world, pf, vp, sx, sy, tolPx, { plane: under, anchor: p1, alignSources, hand, toolTargets }, ix);
       return { plane: under, fixed: false, snap };
     }
     // 近擦（2026-09-06 侧面拖矩形案）：光标滑出含锚点膜的剪影几个像素（如底边下方）仍算在那张膜上，
     // 否则按落底偏置挑过锚点轴平面会把矩形翻到水平面、角点飞走。纯几何无历史（黏性版 2026-09-07 撤）。
-    const near = nearFaceContaining(world, pf, vp, sx, sy, p1, frameEps(pf, vp, tolPx).planeNear);
+    const near = nearFaceContaining(world, pf, vp, sx, sy, p1, frameEps(pf, vp, tolPx).planeNear, ix);
     if (near) {
-      const snap = snapPoint(world, pf, vp, sx, sy, tolPx, { plane: near, anchor: p1, alignSources, hand, toolTargets });
+      const snap = snapPoint(world, pf, vp, sx, sy, tolPx, { plane: near, anchor: p1, alignSources, hand, toolTargets }, ix);
       return { plane: near, fixed: false, snap };
     }
     const candidates = axisPlanesThrough(p1);
     const base = basePlane ?? gridDrawPlane(world, p1) ?? pickByFacing(pf, candidates);   // 网格开着：第二点默认落网格面（画立面）
-    const snap = snapPoint(world, pf, vp, sx, sy, tolPx, { plane: base, anchor: p1, alignSources, hand, toolTargets });
+    const snap = snapPoint(world, pf, vp, sx, sy, tolPx, { plane: base, anchor: p1, alignSources, hand, toolTargets }, ix);
     if (basePlane && distToPlane(snap.p, basePlane.plane) <= COPLANAR) return { plane: basePlane, fixed: false, snap };   // 黏在首点平面上
     const containing = candidates.filter((c) => distToPlane(snap.p, c.plane) <= COPLANAR);
     return { plane: containing.length ? pickByFacing(pf, containing) : base, fixed: false, snap };
   }
   const base = facePlane ?? gridDrawPlane(world) ?? axisPlane(pf);   // 网格开着：空处首点落网格面
-  const snap = snapPoint(world, pf, vp, sx, sy, tolPx, { plane: base, alignSources, hand });
+  const snap = snapPoint(world, pf, vp, sx, sy, tolPx, { plane: base, alignSources, hand }, ix);
+  if (snap.kind === null) {
+    // 不平的面（大刀第三十七刀，user 1.695「不平的面和挡没挡住，按三角形算」）：裸落、光标射线先碰到的是一张不平的面 = 「面上」，
+    // 落点 = 碰到的那个三角形上的点；面锁不成立（不平的面不锁面），平面挂到这一点上（同下面「被低维吸附赢走」）
+    const h = hitUnderCursor(world, pf, vp, sx, sy, ix);
+    if (h && !h.lp.shape.faces.planar[h.f]) return { plane: pickByFacing(pf, axisPlanesThrough(h.p)), fixed: false, snap: { p: h.p, kind: "on-face" } };
+  }
   if (snap.kind === null || snap.kind === "on-face") return { plane: base, fixed: !!facePlane, snap };   // 裸落（含「面上」）= 面锁成立
   // 首点被低维吸附赢走：面锁作废（延迟承诺），平面挂到解析点上
   return { plane: pickByFacing(pf, axisPlanesThrough(snap.p)), fixed: false, snap };
