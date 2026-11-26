@@ -19,6 +19,8 @@ export interface WalkOptions {
   readonly steps: number;
   /** 额外的动作，和底座自己的混在一起随机挑。 */
   readonly actions?: readonly WalkAction[];
+  /** 额外的命令（第二十三刀第 3 节）：底座自己的 appendCommand / modifyPreviousCommand / runGesture 每要一条命令，一半从这里取（照文档现在的样子挑）。 */
+  readonly calls?: (d: Document, rnd: () => number) => Call;
   /** 撤到头再重做到底：隔几下查一次（默认 10）。 */
   readonly roundTripEvery?: number;
 }
@@ -44,7 +46,7 @@ const KIT_REG: Registration = {
 export const WALK_KIT_REGISTRATION: Registration = Object.freeze(KIT_REG);
 
 /** 一条随机的命令：对的、乱写的都有。 */
-function command(rnd: () => number): Call {
+function baseCommand(rnd: () => number): Call {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const G = () => gid(1 + Math.floor(rnd() * 6)), NOBODY = gid(0x99), Pd = () => pid(1 + Math.floor(rnd() * 5));
   const item = (): Json => ({ guid: Pd(), asset: { ref: rnd() < 0.85 ? G() : NOBODY } });
@@ -97,6 +99,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
   for (const seed of opts.seeds) {
     const rnd = rng(seed), d = opts.make([WALK_KIT_REGISTRATION]);
     let marks: number[] = [];
+    const command = (r: () => number): Call => (opts.calls && r() < 0.5 ? opts.calls(d, r) : baseCommand(r));
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
     d.runGesture([1, 2, 3, 4].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: k < 3 ? { parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } : { name: `leaf${k}` } } })));
