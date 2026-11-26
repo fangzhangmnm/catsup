@@ -337,6 +337,7 @@ import "./command-registry.test.ts";   // 大刀第十八刀测试第 1、2 条�
 import "./command-replay.test.ts";   // 大刀第十八刀测试第 4 条：九条命令照着放一遍字节一样；api/commands.md 不过期（2026-11-24 Opus）
 import "./asset-commands.test.ts";   // 大刀第二十刀测试第 1–4 条 + 第 5 条保留的键：底层命令 = 直接叫写的面、撤销重做、规矩照拦、写成认不出不崩（2026-11-24 Opus）
 import "./asset-geometry-commands.test.ts";   // 大刀第二十八刀乙：几何和字节十二条底层命令、写的面三个字节动作、有行没列写不出去、数的数组参数（2026-11-26 Opus）
+import "./direct-gesture-guard.test.ts";   // 大刀第二十八刀：lib/、src/ 里除 lib/undo、lib/gesture-policy 不许 direct: true（统筹 11-26 定，代替没做的丙）
 import "./document.test.ts";   // 大刀第二十一刀测试：document 的装配口、手势八个口、历史和修改门、file 只转手（2026-11-25 Opus）
 import "./document-walk.test.ts";   // 大刀第二十二刀测试第 3、4、5 条：公共的对拍底座（test/document-walk-kit.ts）和开发检查（2026-11-25 Opus）
 import "./part-changes-batch.test.ts";   // 大刀第十五刀第 4 节第 4 条：partChanges 整批判一次，规矩照样看得见每一项（2026-11-23 Opus）
