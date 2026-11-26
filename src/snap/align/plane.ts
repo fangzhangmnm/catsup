@@ -5,7 +5,7 @@
 //   gridDrawPlane 新的线里还没有网格这份数据：位置留着、恒交 null（网格回来时接）。
 // 读几何的那一半照新数据重写（文件末尾）：光标下的面 / 含点的面 / 点在不在面上，按三角形算；不平的面当作没有面。
 import type { ScreenIndex } from "../screen-index.ts";
-import { type Pt3, COPLANAR_TOL_DEFAULT, canonicalPlane, distToPlane, dot3, planeBasis } from "../../kernel/geom.ts";
+import { type Pt3, COPLANAR_TOL_DEFAULT, canonicalPlane, distToPlane, dot3, planeBasis } from "../../../lib/exact-math/vec3.ts";
 import { closestOnAxis } from "../../view/camera.ts";
 import type { PointerFrame, Ray, Viewport } from "../../view/pointer-frame.ts";
 import { type AlignHand, type AxName, type DrawPlane, type Snap3, type ToolTarget, frameEps } from "./solve.ts";

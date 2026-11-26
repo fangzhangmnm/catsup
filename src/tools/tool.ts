@@ -8,12 +8,13 @@
 // 两步的手势（大刀第四十刀，统筹 11-26 批：拉出要「抬起时说还没完」）：ToolGesture 加两个可选的口 lift / press。
 //   · 抬起时底座照常重算最后一帧，再问 lift：交 true = 还没完——不落定，state.gesture.phase 记成 "wait"；接着没按着的移动照样递 frame，
 //     再按下（笔照旧轻按找、重按才算）先递 press 再递 frame，再抬起再问一次 lift；移出画布不落定；Esc / 换工具 / 指针取消 = 取消，回车 = 落定。
+//   · 进等着的那一刻底座清掉打的字（统筹 11-26 定）：每一步各打各的数，上一步没用上的数不留到下一步当别的量用。
 //   · 不写 lift 的工具行为不变：抬起就落定（选择、移动、旋转、缩放、删除都不写）。
 // 配置（统筹 11-26）：config.options = 这把工具在配置表（src/controller/tool-config.ts）里那一行现在的值；这一刀只有默认值，改过的值以后住工作台。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import type { EditorScene } from "../../lib/editor-scene/index.ts";
-import type { Pt3 } from "../kernel/geom.ts";
+import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
 import type { PickHit } from "../pick/index.ts";
 import type { SnapWorld } from "../snap/world.ts";

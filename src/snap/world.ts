@@ -8,7 +8,7 @@
 // 上下文的帧：根上 = 世界帧（新的线里还没有绘图轴）；进了一层 = 那一层的世界矩阵的原点和三根轴（单位化）。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import { walk, type Answer } from "../../lib/expansion/index.ts";
-import type { Pt3 } from "../kernel/geom.ts";
+import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import { snapShapeOf, type SnapShape } from "./shape.ts";
 
 export interface SnapPart { readonly path: readonly string[]; readonly shape: SnapShape; readonly matrix: Float64Array /* 3×4 行优先 */; readonly tier: 0 | 1 | 2;

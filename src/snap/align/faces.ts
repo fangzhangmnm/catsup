@@ -5,7 +5,7 @@
 //   · 不平的面（planar = 0）不锁面、不当含点的面、不出交线；首点裸落时光标射线先碰到它 = 「面上」，落点 = 碰到的那个三角形上的点
 //     （大刀第三十七刀照 user 1.695 改；第三十六刀连「面上」也不算，和 user 定的不一样）；
 //   · 面锁交出去的 DrawPlane.face = { 哪一份摆放（path）, 哪一张面（ElementRef）}。
-import { type Pt3, distToPlane, planeBasis } from "../../kernel/geom.ts";
+import { type Pt3, distToPlane, planeBasis } from "../../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import type { Live, LivePart } from "../world.ts";
 import { liveOf, type SnapWorld } from "../world.ts";

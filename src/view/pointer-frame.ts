@@ -24,7 +24,7 @@
 //   forward()                     指针前向（平面挑选的「面向度」；VR = 头向）。
 //   eps?(vp)                      本帧容差集；缺省 = 桌面 px。
 
-import type { Pt3 } from "../kernel/kernel.ts";
+import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 
 export interface Viewport { w: number; h: number; }
 export interface Ray { origin: Pt3; dir: Pt3; }

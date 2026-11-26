@@ -9,7 +9,7 @@
 //   · 手里的面（手透明的时候）不挡；手不透明（pp 的帽）就照挡。
 //   · 新加的一条（施工单）：一个点不被它自己挨着的面挡；一条边上的点不被这条边挨着的面挡（按环判挨着，同拾取 src/pick）。
 // 只看光标附近的三角形（屏幕上的包围框离光标在 r 之内）：这一次问里现挑一遍，不留（不是屏幕索引）；没有 project 的帧（VR）= 全部。
-import { type Pt3, add3, cross3, dot3, scale3, sub3 } from "../../kernel/geom.ts";
+import { type Pt3, add3, cross3, dot3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
 import type { PointerFrame } from "../../view/pointer-frame.ts";
 import type { Live, LivePart } from "../world.ts";
 import type { AlignHand } from "./solve.ts";

@@ -9,8 +9,7 @@
 //      同平面邻面的「取面高度」/ 高度咬合 0 拉回去 = 推拉了个 0 = 滑掉）；没走出死区（屏上没拖够）= 还没有意图 → 全合法。
 //   ② 三维手势（移动 / 画线）：候选位移与自由位移点积 < 0（在锚点另一侧）→ 不合法；吸回锚点本身（零位移）→ 不合法；没走出死区同上。
 // 抬笔结算（A21）管的是「最后一下抖动不算」；意图门管的是「就算算，也不许跳到反方向」——两层各自承重。
-import type { Pt3 } from "../kernel/geom.ts";
-import { dot3 } from "../kernel/geom.ts";
+import { type Pt3, dot3 } from "../../lib/exact-math/vec3.ts";
 
 /** 一维：自由值 free 的符号 = 意图；候选 candidate 反号或为零 → false；|free| < dead → 全合法。 */
 export function intentAllows1D(free: number, candidate: number, dead: number): boolean {

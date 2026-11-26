@@ -4,7 +4,7 @@
 //   求解交给逐字搬来的 solvePoint；约束 → Snap3 的叙事映射（hints / kind / label）是从老文件逐字搬来的（老行号 801–842，只把 insideFace 的第一个参数换成这一次问的 Live）。
 // 老的两段网格分支（沿线的绝对格点 / 整格增量、自由落点的整角整格；老行号 745–800）没搬：新的线里还没有网格这份数据（targets.ts 文件头「没出的目标」）。
 // 现算、不留：每次问现排世界坐标、现排目标、现挑附近的三角形；问完一样都不留。
-import type { Pt3 } from "../../kernel/geom.ts";
+import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import { liveOf, type SnapWorld } from "../world.ts";
 import { type AlignQuery, type Snap3, type SnapHint, type SnapKind, frameEps, solvePoint } from "./solve.ts";

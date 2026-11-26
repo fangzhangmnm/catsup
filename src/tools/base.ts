@@ -11,12 +11,13 @@
 // 对外的状态是一份算出来的数据（state），下游开账（cursor）在同步点取「哪几栏变了」，自己去读 state；不向底座要别的东西。
 // 两步的手势（大刀第四十刀，统筹 11-26 批；规矩写在 tool.ts 文件头）：抬起时先退回记号问工具的 lift，交 true = 还没完、phase 记 "wait"；
 //   等的时候没按着的移动照递 frame，再按下先退回记号递 press 再递 frame，移出画布不落定。不写 lift 的工具走老路，一步不变。
+//   进等着的那一刻清掉打的字（统筹 11-26 定）：每一步各打各的数，上一步没用上的数不留到下一步当别的量用。
 // 配置：ToolCtx.config.options = 配置表（src/controller/tool-config.ts）里这把工具那一行现在的值。值的主人以后是工作台；这一刀装配时
 //   不给就用表里的默认值（deps.config）。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../lib/editor-scene/index.ts";
-import type { Pt3 } from "../kernel/geom.ts";
+import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
 import { pickAt } from "../pick/index.ts";
 import { freeformSnap } from "../snap/freeform.ts";
@@ -166,9 +167,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const gs = g.gesture;
     let more = false;
     if (gs.lift && !atMark(() => { more = gs.lift!(ctxOf(), at); })) return;
+    if (more) { g.waiting = true; set({ gesture: { tool: g.tool, phase: "wait" }, typing: null }); }   // 进等着就清掉打的字：每一步各打各的数（统筹 11-26 定）
     rerun();
-    if (!g) return;
-    if (more) { g.waiting = true; set({ gesture: { tool: g.tool, phase: "wait" } }); return; }
+    if (!g || more) return;
     endGesture("commit");
   };
 

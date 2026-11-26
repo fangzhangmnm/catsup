@@ -16,7 +16,7 @@ import type { Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import { walk } from "../../lib/expansion/index.ts";
 import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
-import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../kernel/geom.ts";
+import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../lib/exact-math/vec3.ts";
 import { rayPlane, worldPerPx } from "../view/camera.ts";
 import { angleAbout, axisAlignAngle } from "../controller/protractor-geom.ts";
 import { SNAP_PX, TAP_RULES } from "../controller/feel.ts";

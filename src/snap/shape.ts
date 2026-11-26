@@ -13,7 +13,7 @@
 import type { AssetDoc, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import { meshTablesOf } from "../../lib/mesh/index.ts";
 import { meshCut } from "../workpiece-view/display-geometry.ts";
-import { COPLANAR_TOL_DEFAULT } from "../kernel/geom.ts";
+import { COPLANAR_TOL_DEFAULT } from "../../lib/exact-math/vec3.ts";
 
 export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number }
 export interface SnapShape {

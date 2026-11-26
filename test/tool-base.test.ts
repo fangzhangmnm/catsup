@@ -5,7 +5,7 @@
 //   ② 取消之后一个字不变、历史不多一步（拖到一半 Esc / 指针取消 / 换工具）；
 //   ③ 锁着时能选、不能移动旋转缩放（document 的写锁：选区是看法、照写；挪点被拒 = 这一下取消、一个字不变）。
 //   第四十刀拉出（两步的手势）加三道：④ 点一下 = 配置里的尺寸（测试自己给选项的值）；⑤ 拖 → 松手等着 → 移出画布不落定 → 不按着挪 = 转朝向 → 再点一下落定，
-//      朝向 = 指针绕落点转过的角（测试自己算）；⑥ 等着的时候 Esc / 指针取消 / 换工具 = 一个字不变、历史不多一步。
+//      朝向 = 指针绕落点转过的角（测试自己算）；⑥ 等着的时候 Esc / 指针取消 / 换工具 = 一个字不变、历史不多一步；第一步打的字进等着就清掉。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../lib/document/index.ts";
 import type { Call } from "../lib/undo/index.ts";
@@ -228,8 +228,12 @@ describe("工具的底座（第三十八刀）", () => {
     for (const how of ["esc", "cancel", "switch"] as const) {
       const s0 = steps(d), l0 = look(d);
       r.base.setTool("create");
-      r.base.pointer(r.P("down", g0.x, g0.y)); r.base.pointer(r.P("move", s1.x, s1.y)); r.base.pointer(r.P("up", s1.x, s1.y));
+      r.base.pointer(r.P("down", g0.x, g0.y)); r.base.pointer(r.P("move", s1.x, s1.y));
+      r.key("3"); r.key("0");   // 第一步打的数
+      assert(r.base.state.typing !== null, `${how}：第一步打的字收到了`);
+      r.base.pointer(r.P("up", s1.x, s1.y));
       eq(r.base.state.gesture?.phase, "wait", `${how}：等着`);
+      eq(r.base.state.typing, null, `${how}：进等着清掉第一步打的字（不留到第二步当角度）`);
       assert(look(d) !== l0, `${how}：等着的时候在预演（不然取消等于没测）`);
       if (how === "esc") r.key("Escape"); else if (how === "cancel") r.base.pointer(r.P("cancel", 0, 0)); else r.base.setTool("select");
       eq(d.gestureOpen, false, `${how}：手势关了`);
