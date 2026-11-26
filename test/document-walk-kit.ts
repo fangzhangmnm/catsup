@@ -8,6 +8,7 @@
 //   再重做回来（撤了几步就重做几步）= 刚才的样子。
 // 比照片在发布之后（补第 5 件）：有手势开着就先 publishFrame()，听发布的表才跟得上。
 // 新表一上名单就自动被这套查到。哪一下不对 = 抛，错里写着种子、第几下、做的是什么、哪张表。
+// 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26；Claude Opus 5.5，Catsup小弟）：偶尔往一条正式命令的参数里掺一个坏数——见 badNumbers。
 import type { Call, Json } from "../lib/undo/index.ts";
 import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import type { Document, Registration } from "../lib/document/index.ts";
@@ -92,6 +93,105 @@ export function look(d: Document): string {
   return J([...r.guids()].sort().map((g) => [g, (r.find(g, []) as AssetDoc | undefined), r.domains(g)]));
 }
 
+/** 比 look 更细的样子：再加上每张表的每一格（含哪几行活着、哪几格有）、每样东西的字节、手势（开着没、哪几条命令）、能不能撤销 / 重做。 */
+function deepLook(d: Document): string {
+  const r = d.reader, out: unknown[] = [look(d), d.gestureOpen, d.gestureCommands, d.canUndo(), d.canRedo()];
+  for (const g of [...r.guids()].sort()) {
+    for (const k of r.domains(g)) {
+      const t = r.table(g, k)!, alive: number[] = [];
+      for (let i = 0; i < t.end; i++) if (t.alive(i)) alive.push(i);
+      out.push([g, k, t.end, alive, t.columns().map((c) => [c, Array.from(t.column(c.name), String), t.has(c.name) ? Array.from(t.has(c.name)!) : null])]);
+    }
+    const b = r.blob(g) as unknown as { format: string; bytes?: Uint8Array; length?: number; read?: (o: number, n: number) => Uint8Array; memoryBytes(): number } | undefined;
+    if (b) out.push([g, b.format, b.bytes ? Array.from(b.bytes) : b.read && typeof b.length === "number" ? Array.from(b.read(0, b.length)) : b.memoryBytes()]);
+  }
+  return J(out);
+}
+
+const SAMPLE = "walkSample";
+/** 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26）：往一条正式命令的参数里掺一个坏数（NaN、±Infinity、越界的、该是整数却不是的），
+ *  数的数组（Float64Array / Int32Array）和普通的数的清单两种都掺；命令 = 表的写值 / 加行 / 加列、字节的整份写 / 按范围写，行号也掺。
+ *  必须被拒；拒了之后东西、表的每一格、字节、戳、手势、能不能撤销重做逐样和之前一样。不对 = 交给 report（底座当这一下的错抛）。
+ *  手势关着、还没有可掺的表时，这一下先合法地造一张（f64 宽 2 / i32 / u8 三列 + 三行）和一份按范围写的字节，也算这一下。 */
+function badNumbers(report: (why: string) => void): WalkAction {
+  return Object.freeze({ name: "badNumbers", run(d: Document, rnd: () => number): void {
+    const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+    const r = d.reader, guids = [...r.guids()].sort();
+    const targets = guids.filter((g) => { const t = r.table(g, SAMPLE); return !!t && ["f", "k", "u"].every((n) => t.columns().some((c) => c.name === n)); });
+    if (!d.gestureOpen && (!targets.length || rnd() < 0.08)) {
+      const free = guids.filter((g) => !r.table(g, SAMPLE));
+      if (!free.length) return;
+      const g = pick(free);
+      d.runGesture([
+        { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "f", type: "f64", width: 2 } } },
+        { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "k", type: "i32" } } },
+        { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "u", type: "u8" } } },
+        { name: "asset.addElements", args: { guid: g, domain: SAMPLE, count: 3, values: { f: [0.5, 1, 2, 3, 4, 5], k: [-7, 0, 9], u: [0, 128, 255] } } },
+        { name: "asset.setBlob", args: { guid: g, format: "walk-bytes", bytes: [1, 2, 3, 4] } },
+      ]);
+      return;
+    }
+    if (!targets.length) return;
+    const g = pick(targets), t = r.table(g, SAMPLE)!, rows: number[] = [];
+    for (let i = 0; i < t.end; i++) if (t.alive(i)) rows.push(i);
+    // 一份对的数，再把其中一格换成坏的；按 enc 交成数组或普通清单（Int32Array 装不下的坏数就交 Float64Array）
+    const BAD = { f64: [NaN, Infinity, -Infinity], i32: [1.5, 2 ** 31, -(2 ** 31) - 1, NaN, Infinity, -0.5], u8: [256, -1, 1.5, NaN, 1000, Infinity], row: [-1, t.end + 3, 1.5, NaN, 2 ** 31, -Infinity] } as const;
+    const enc = (xs: number[], ints: boolean): Json => {
+      const e = pick(["plain", "f64", "i32"] as const), whole = xs.every((x) => Number.isInteger(x) && x >= -(2 ** 31) && x < 2 ** 31);
+      if (e === "plain") return xs as unknown as Json;
+      if (e === "i32" && ints && whole) return Int32Array.from(xs) as unknown as Json;
+      return Float64Array.from(xs) as unknown as Json;
+    };
+    const spoil = (xs: number[], bad: readonly number[]): number[] => { const ys = [...xs]; ys[Math.floor(rnd() * ys.length)] = pick(bad); return ys; };
+    const some = (): number[] => { const k = 1 + Math.floor(rnd() * Math.max(1, rows.length)); return rows.slice(0, k); };
+    const okOf = (col: "f" | "k" | "u", n: number): number[] => Array.from({ length: n * (col === "f" ? 2 : 1) }, (_, i) => (col === "f" ? i * 0.25 - 1 : col === "k" ? i - 2 : (i * 37) % 256));
+    const blob = r.blob(g) as unknown as { length?: number } | undefined;
+    let call: Call;
+    switch (rows.length ? Math.floor(rnd() * 8) : 4 + Math.floor(rnd() * 2) * 3) {
+      case 0: { const rs = some(); call = { name: "asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: "f", rows: enc(rs, true), values: enc(spoil(okOf("f", rs.length), BAD.f64), false) } }; break; }
+      case 1: { const rs = some(); call = { name: "asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: "k", rows: enc(rs, true), values: enc(spoil(okOf("k", rs.length), BAD.i32), true) } }; break; }
+      case 2: { const rs = some(); call = { name: "asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: "u", rows: enc(rs, true), values: enc(spoil(okOf("u", rs.length), BAD.u8), true) } }; break; }
+      case 3: { const rs = some(), col = pick(["f", "k", "u"] as const); call = { name: "asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: col, rows: enc(spoil(rs, BAD.row), true), values: enc(okOf(col, rs.length), col !== "f") } }; break; }
+      case 4: {
+        const n = 1 + Math.floor(rnd() * 3), col = pick(["f", "k", "u"] as const), bad = { f: BAD.f64, k: BAD.i32, u: BAD.u8 }[col];
+        const vals = { f: okOf("f", n), k: okOf("k", n), u: okOf("u", n) };
+        vals[col] = spoil(vals[col], bad);
+        call = { name: "asset.addElements", args: { guid: g, domain: SAMPLE, count: n, values: { f: enc(vals.f, false), k: enc(vals.k, true), u: enc(vals.u, true) } } };
+        break;
+      }
+      case 5: case 6: {
+        const type = pick(["f64", "i32", "u8"] as const), n = t.end, xs = Array.from({ length: Math.max(1, n) }, (_, i) => i % 200);
+        if (!n) { call = { name: "asset.setBlob", args: { guid: g, format: "walk-bytes", bytes: enc(spoil([1, 2, 3], BAD.u8), true) } }; break; }
+        call = { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: `x${Math.floor(rnd() * 1e6)}`, type }, values: enc(spoil(xs, BAD[type]), type !== "f64") } };
+        break;
+      }
+      default: {
+        const len = blob?.length ?? 0;
+        call = len > 0 && rnd() < 0.6
+          ? { name: "asset.setBlobRange", args: { guid: g, offset: 0, bytes: enc(spoil(Array.from({ length: Math.min(len, 3) }, (_, i) => i + 10), BAD.u8), true) } }
+          : { name: "asset.setBlob", args: { guid: g, format: "walk-bytes", bytes: enc(spoil([5, 6, 7, 8], BAD.u8), true) } };
+      }
+    }
+    const before = deepLook(d);
+    let refused = false;
+    try {
+      if (!d.gestureOpen) {
+        const pre: Call[] = rows.length && rnd() < 0.3 ? [{ name: "asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: "u", rows: [rows[0]], values: [7] } }] : [];
+        d.runGesture([...pre, call]);
+      } else if (d.gestureCommands!.length && rnd() < 0.5) d.modifyPreviousCommand(call.name, call.args);
+      else d.appendCommand(call.name, call.args);
+    } catch { refused = true; }
+    if (!refused) { report(`a bad number was let in: ${call.name} ${JSON.stringify(call.args)}`); return; }
+    const after = deepLook(d);
+    if (after !== before) report(`refusing ${call.name} changed something: ${firstChange(before, after)}`);
+  } });
+}
+function firstChange(a: string, b: string): string {
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return `at char ${i}: before …${a.slice(Math.max(0, i - 80), i + 80)}… after …${b.slice(Math.max(0, i - 80), i + 80)}…`;
+}
+
 /** 跑一遍。哪一下不对 = 抛（错里有种子、第几下、动作、哪张表）。交回做了多少下、抛了几次、每种动作几次。 */
 export function walkDocument(opts: WalkOptions): WalkReport {
   const every = opts.roundTripEvery ?? 10;
@@ -100,6 +200,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
   for (const seed of opts.seeds) {
     const rnd = rng(seed), d = opts.make([WALK_KIT_REGISTRATION]);
     let marks: number[] = [];
+    let spoiled: string | null = null;   // 掺坏数那一下查出来的毛病（动作自己的抛会被下面的 try 当成「抛了」吞掉，所以另记）
     const command = (r: () => number): Call => (opts.calls && r() < 0.5 ? opts.calls(d, r) : baseCommand(r));
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
@@ -121,15 +222,18 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       { name: "reopenGesture", run: (x) => { if (x.reopenGesture()) marks = Array.from({ length: x.gestureCommands!.length + 1 }, (_, k) => k); } },
       { name: "saveAndConfirm", run: (x, r) => { const s = x.file.freeze({ full: r() < 0.3 }); if (r() < 0.85) x.file.confirm(s); else x.file.discard(s); } },
     ];
+    const spoil = badNumbers((why) => { spoiled = why; });
     const all = [...own, ...(opts.actions ?? [])];
     for (let i = 0; i < opts.steps; i++) {
       // 手势开着时多半做手势里的口，关着时多半开一个或者 runGesture
       let a: WalkAction;
-      if (d.gestureOpen) a = rnd() < 0.85 ? own[1 + Math.floor(rnd() * 7)] : all[Math.floor(rnd() * all.length)];
+      if (rnd() < 0.08) a = spoil;   // 掺坏数：每一下先有 8% 的机会（手势开着、关着都一样）
+      else if (d.gestureOpen) a = rnd() < 0.85 ? own[1 + Math.floor(rnd() * 7)] : all[Math.floor(rnd() * all.length)];
       else a = rnd() < 0.6 ? pickOf(own, ["beginGesture", "runGesture", "runGesture", "undo", "redo", "saveAndConfirm"], rnd) : all[Math.floor(rnd() * all.length)];
       done[a.name] = (done[a.name] ?? 0) + 1;
       steps++;
       try { a.run(d, rnd); } catch { threw++; }
+      if (spoiled !== null) fail(i, a.name, spoiled);
       // ① 照片：比之前，有手势开着就先发布一帧（听发布的表才跟得上）
       if (d.gestureOpen) d.publishFrame();
       for (const p of d.tables.photos()) {
