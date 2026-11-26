@@ -10,6 +10,7 @@
 // 死掉的行里的值没有意义：比、报都不看；记录里还是带着，好让对调能原样来回。
 // 成批直接改（touch，大刀第四刀第 1 节）：声明的那一下把这些行记进三本账，之后写数组不经过表；
 //   第二十五刀第 1 段：声明的行严格递增就不去重；每本账一趟记完（CellBook.noteMany，和一行一行记的结果一样）。edited 2026-11-26 by Claude Opus 5.5
+//   第二十五刀第 2、3 段：比对和落定攒行号用定长数组、本来有序就不排；交出去的东西不变。edited 2026-11-26 by Claude Opus 5.5
 //   立记号、回到记号、发布、落定、取消，这张表加行、加列、删列（和整张拿掉）之后视图失效；
 //   落定时照这一步旧值的账查碰过的 f64 格是不是有限的数（那里每一格只有一次，touch 多少次账都不涨）。
 // 写之前交给核心的 where（第八刀第 2 节）= ArraysWriteSite：哪张表、哪一列；不是对着一列的写（加表、删表、加行、删行）column = null。
@@ -578,8 +579,11 @@ function writeRaw(a: Arrays, col: Col, row: number, src: ArrayLike<number>, off:
 /** 账上第 i 格和现在：有没有不一样；两边都是「没有」= 一样。 */
 function bookDiffers(b: CellBook, i: number): boolean {
   const col = b.col, w = col.w, r = b.rows[i], hb = b.hasBefore(i), hn = col.has ? col.has[r] : 1;
-  if (hb === 0 && hn === 0) return false;
-  return rawDiffers(b, i);
+  if (hb !== hn) return true;
+  if (hb === 0) return false;
+  // 「有没有」两边一样且都是「有」：逐个数比（和 rawDiffers 同一个比法，「有没有」不再比第二遍；第二十五刀第 2 段）
+  for (let j = 0; j < w; j++) if (b.vals[i * w + j] !== col.data[r * w + j]) return true;
+  return false;
 }
 /** 账上第 i 格和现在逐个数比（连「有没有」）。 */
 function rawDiffers(b: CellBook, i: number): boolean {
@@ -675,8 +679,11 @@ function buildRec(a: Arrays, base: Base): Rec {
     for (const col of colsHere) {
       const attached = tab._cols.get(col.spec.name) === col;
       const bk = base.cells.get(col), w = col.w;
-      const rows: number[] = [], vals: number[] = [], hs: number[] = [];
-      const take = (r: number, src: ArrayLike<number>, off: number, h: number) => { rows.push(r); for (let j = 0; j < w; j++) vals.push(src[off + j]); hs.push(h); };
+      // 攒在定长的数组里（够装下账上的行 + 活不活换了的行；第二十五刀第 3 段），最后交刚好这么长的一份：记录里的东西、先后、字节数都和原来一样
+      const cap = (bk ? bk.n : 0) + (attached ? flips.length : 0);
+      const rows = new Int32Array(cap), vals = TYPES[col.spec.type].make(cap * w), hs = col.has ? new Uint8Array(cap) : null;
+      let m = 0;
+      const take = (r: number, src: ArrayLike<number>, off: number, h: number) => { rows[m] = r; for (let j = 0; j < w; j++) vals[m * w + j] = src[off + j]; if (hs) hs[m] = h; m++; };
       if (bk) for (let i = 0; i < bk.n; i++) {
         const r = bk.rows[i], wasAlive = ab ? ab.before(r) : (tab._alive[r] ?? 0);
         if (!wasAlive && !tab._alive[r]) continue;
@@ -684,10 +691,7 @@ function buildRec(a: Arrays, base: Base): Rec {
       }
       // 活不活换了的行：现在挂着的每一列都抄进记录（账上记过的上面已经抄了）
       if (attached) for (const r of flips) if (!bk || !bk.noted(r)) take(r, col.data, r * w, col.has ? col.has[r] : 1);
-      if (rows.length) {
-        const v = TYPES[col.spec.type].make(vals.length); for (let i = 0; i < vals.length; i++) v[i] = vals[i];
-        cells.push({ col, rows: Int32Array.from(rows), vals: v, has: col.has ? Uint8Array.from(hs) : null });
-      }
+      if (m) cells.push({ col, rows: m === cap ? rows : rows.slice(0, m), vals: m === cap ? vals : vals.slice(0, m * w), has: hs ? (m === cap ? hs : hs.slice(0, m)) : null });
     }
     if (!cols.length && !colOrder && !cells.length && !flips.length) continue;
     rec.per.push({ tab, cols, colOrder, cells, alive: flips.length ? { rows: Int32Array.from(flips), bits: Uint8Array.from(bits) } : null });
