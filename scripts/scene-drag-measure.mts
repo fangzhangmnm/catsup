@@ -7,16 +7,18 @@
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，第十三刀（改）、第十四刀、第十六刀）：照新的接法拆段；第十七刀拿掉第十四刀起恒为 0 的那一栏 ④（edited 2026-11-24）。
 // 每帧分几段（都是墙上时间，performance.now）：
 //   ① 写和发布 = gestures.do 的整段，减掉发布之后那一下（⑤–⑦）；规矩落定时问部件图（问到才补账）算在这里；
-//   ⑤ 依赖图、⑥ 部件图 = 各自听发布那一下（依赖图只记账；部件图补账、交边，不含它叫 onSettled 的听的人）；
+//   ⑤ 依赖图、⑥ PlaceChanges = 各自听发布那一下（依赖图只记账；PlaceChanges 补账、交边，不含它叫 onSettled 的听的人）；
 //   ② 显示算「哪几份要重拿」= 显示听 onSettled 那一下（按交来的边答两组 + 记一号）+ 假引擎 sync 里调的那一次 changedSince；
+//   第二十二刀第 6 节（edited 2026-11-25 by Claude Opus 5.5，Catsup小弟）：部件图不再听发布，只在被问到时补账——显示按边问它的那一下算在 ②，规矩落定时问它算在 ①；
+//     ⑥ 从「部件图补账」换成「PlaceChanges 补账」（它自己一本账，和部件图各记一份）。
 //   ③ 假引擎拉 = sync 的整段，减掉里面那一次 changedSince（= pools / placements / geometry 拉过去）。
 //   拆法：在工件、部件图上按先后插几个只记时间的听的人（都照登记的先后叫听的人）。
 // 规矩装着（partRules，问接线的那一张部件图）；开发检查关着（出货的样子）。前 WARM 帧热身不算。
-// 内存量法：node --expose-gc 跑才量。乙那个场景建好、什么都没接时 gc 两次记 heapUsed，再依次建依赖图、部件图各记一次差。没有 --expose-gc 就跳过并说一声。
+// 内存量法：node --expose-gc 跑才量。乙那个场景建好、什么都没接时 gc 两次记 heapUsed，再依次建依赖图、部件图、PlaceChanges 各记一次差（部件图建完问一下，让它的账补齐）。没有 --expose-gc 就跳过并说一声。
 // 用法：node [--expose-gc] scripts/scene-drag-measure.mts [甲的帧数=60] [乙的帧数=60]；RULES=0 = 不装规矩（看①里规矩占多少）
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
-import { PartGraph, partRules, registerPartCommands } from "../lib/expansion/index.ts";
+import { PartGraph, PlaceChanges, partRules, registerPartCommands } from "../lib/expansion/index.ts";
 import { DependencyGraph } from "../lib/dependency/index.ts";
 import { CommandRegistry } from "../lib/command-registry/index.ts";
 import type { Json } from "../lib/undo/index.ts";
@@ -71,11 +73,12 @@ function scene(n: number) {
   aw.onChanges(() => { T.a = now(); });                  // 工件发布（登记在两张表前面）
   new DependencyGraph(aw);
   aw.onChanges(() => { T.b2 = now(); });                 // 依赖图补完
-  pg = new PartGraph(aw);
-  pg.onSettled(() => { T.c = now(); });                  // 部件图补完、开始叫它的听的人
+  pg = new PartGraph(aw);                                // 不听发布：问到才补账
+  const places = new PlaceChanges(aw);
+  places.onSettled(() => { T.c = now(); });              // PlaceChanges 补完、开始叫它的听的人
   aw.onChanges(() => { T.f = now(); });                  // 发布之后那一下全完
-  const src = new AssetSceneSource(aw, pg, gid(1));
-  pg.onSettled(() => { T.d = now(); });                  // 显示听完
+  const src = new AssetSceneSource(aw, pg, places, gid(1));
+  places.onSettled(() => { T.d = now(); });              // 显示听完
   // 假引擎 sync 里那一次 changedSince 单独计时：给引擎看的面包一层
   let since = 0;
   const face: SceneSource = {
@@ -116,7 +119,7 @@ function stats(xs: number[]) { const s = [...xs].sort((a, b) => a - b); return {
 const fmt = (x: number) => x.toFixed(2);
 function report(name: string, fs: Frame[], first: number, got: string) {
   console.log(`${name}（第一次整份拉 ${fmt(first)} ms；每帧引擎拿到 ${got}）`);
-  const NAME = { write: "① 写和发布", dep: "⑤ 依赖图", parts: "⑥ 部件图", display: "② 显示算要重拿哪几份", pull: "③ 假引擎拉" } as const;
+  const NAME = { write: "① 写和发布", dep: "⑤ 依赖图", parts: "⑥ PlaceChanges", display: "② 显示算要重拿哪几份", pull: "③ 假引擎拉" } as const;
   for (const k of ["write", "dep", "parts", "display", "pull"] as const) {
     const s = stats(fs.map((f) => f[k]));
     console.log(`  ${NAME[k]}：平均 ${fmt(s.mean)} / 中位 ${fmt(s.median)} / 最慢 ${fmt(s.max)} ms`);
@@ -178,10 +181,11 @@ console.log(`node ${process.version}；形状 ${K} 种；甲 ${FRAMES_A} 帧、�
     const heap = () => { gc(); gc(); return process.memoryUsage().heapUsed; };
     const N = 100000, aw = build(N);
     const h1 = heap(); const dep = new DependencyGraph(aw);
-    const h2 = heap(); const pg = new PartGraph(aw);
-    const h3 = heap();
+    const h2 = heap(); const pg = new PartGraph(aw); pg.places(gid(1));
+    const h3 = heap(); const places = new PlaceChanges(aw);
+    const h4 = heap();
     const mb = (x: number) => `${(x / 1048576).toFixed(1)} MB（${Math.round(x / N)} 字节 / 部件）`;
-    console.log(`内存（乙 ${N} 个部件，heapUsed 差，gc 两次后量）：依赖图 ${mb(h2 - h1)}；部件图 ${mb(h3 - h2)}`);
-    void dep; void pg; void aw;
+    console.log(`内存（乙 ${N} 个部件，heapUsed 差，gc 两次后量）：依赖图 ${mb(h2 - h1)}；部件图 ${mb(h3 - h2)}；PlaceChanges ${mb(h4 - h3)}`);
+    void dep; void pg; void places; void aw;
   }
 }
