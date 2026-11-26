@@ -236,6 +236,8 @@
 
 ### 读表的人用的
 
+> **2026-11-26 要加的两个口（user 1.733「进名单」；名字是统筹起的，user 没过目；第四十二刀做）**：`tables.add(name, listed)`——登记一样算出来的数据，交回的函数 = 从名单上拿掉；`tables.addPerAsset(name, { compute, photo, loadBearing })`——登记一样「每样东西一份、照戳留着」的数据，`compute` 只拿得到这一样东西里算改过的地方。肉身里留着的数据（能吸的样子、吸附的世界、屏幕索引，之后的邻接、切好的三角形）都经这两个口进同一张名单，乱走时自动对照。
+
 | 表 | 读法 | 承重 | |
 |---|---|---|---|
 | 谁摆着谁 | `places(owner)`、`placedBy(asset)`、`placeCount(owner, asset)`、`reaches(from, to)` | 是 | 现成 |
