@@ -5,6 +5,11 @@
 //   · frame / typed 里读到的，永远是这个手势开头的样子（真身），不是上一帧的预演——底座先退回记号、再问工具。
 //   · 没在手势里的时候（hover、begin）读到的是现在的样子。
 //   · 真需要预演之后的样子，自己照交出去的调用算，不向底座要；碰到这种情况先报统筹。
+// 两步的手势（大刀第四十刀，统筹 11-26 批：拉出要「抬起时说还没完」）：ToolGesture 加两个可选的口 lift / press。
+//   · 抬起时底座照常重算最后一帧，再问 lift：交 true = 还没完——不落定，state.gesture.phase 记成 "wait"；接着没按着的移动照样递 frame，
+//     再按下（笔照旧轻按找、重按才算）先递 press 再递 frame，再抬起再问一次 lift；移出画布不落定；Esc / 换工具 / 指针取消 = 取消，回车 = 落定。
+//   · 不写 lift 的工具行为不变：抬起就落定（选择、移动、旋转、缩放、删除都不写）。
+// 配置（统筹 11-26）：config.options = 这把工具在配置表（src/controller/tool-config.ts）里那一行现在的值；这一刀只有默认值，改过的值以后住工作台。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import type { EditorScene } from "../../lib/editor-scene/index.ts";
@@ -54,8 +59,8 @@ export interface ToolCtx {
   snapFreeform(at: PointerSample, moving: { has(p: ElementRef): boolean }): { p: Pt3; kind: string } | null;
   /** 锁（底座管：X / Y / Z 键）。 */
   readonly lock: AxisConstraint;
-  /** 这把工具在配置表里的那几项（现在只有 snapBase = 吸附的底：鼠标关、触屏跟锁钮）。 */
-  readonly config: { readonly snapBase: boolean };
+  /** 这把工具在配置表里的那几项：snapBase = 吸附的底（鼠标关、触屏跟锁钮）；options = 配置表（src/controller/tool-config.ts）里这把工具那一行现在的值，表里没有这把工具 = 空。 */
+  readonly config: { readonly snapBase: boolean; readonly options: Readonly<Record<string, string | number | boolean>> };
   hint(text: string): void;
   mark(m: SnapMark | null): void;
   guides(g: readonly Guide[]): void;
@@ -74,4 +79,8 @@ export interface ToolGesture {
   frame(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
   /** 打了数：照这个数交命令调用。不收打数的工具不写。 */
   typed?(ctx: ToolCtx, text: string): readonly Call[] | null;
+  /** 抬起（底座先重算过最后一帧）：true = 这一下还没完，不落定、等下一下（见文件头）。不写 = 抬起就落定。 */
+  lift?(ctx: ToolCtx, at: PointerSample): boolean;
+  /** 还没完的时候又按下了（笔是重按那一刻）。之后照常递 frame。 */
+  press?(ctx: ToolCtx, at: PointerSample): void;
 }

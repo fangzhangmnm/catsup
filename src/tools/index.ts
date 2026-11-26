@@ -6,5 +6,6 @@ import type { Tool } from "./tool.ts";
 import { SELECT_TOOL } from "./select.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./transform.ts";
 import { ERASE_TOOL } from "./erase.ts";
+import { CREATE_TOOL } from "./create.ts";
 
-export const TOOLS: readonly Tool[] = [SELECT_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL];
+export const TOOLS: readonly Tool[] = [SELECT_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL];

@@ -1,0 +1,319 @@
+// src/tools/create.ts —— 自由建模的「拉出」（大刀第四十刀；施工单 ai-docs/20261121-big-knife-workorder.md「第四十刀」两把工具第 1 条）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。规矩照老的 src/editor/tools/mesh-create.ts 和 src/editor/editor.ts（newObjectAnchorAt /
+// primitivePlan / primitiveDragSize / primitiveOp）原样搬，只重写碰数据的那一半（读拾取和能吸的样子、交 mesh.addPrimitive 的调用）：
+//   · 落点 = 按下那一点打到的地方：点 > 边 > 面（拾取说的那一样）> 原点（离光标 SNAP_PX 以内）> 地面（上下文坐标架的 XY 面）；都不是 = 不起手势、提示行说。
+//     法向 = 打到的那张面（朝镜头）/ 边、点连着的面的法向加起来（朝镜头）；起始朝向看边：点 = 连着它最长的那条边，边 = 这条边，面 = 外环最长的那条边。
+//   · 第一步：点一下 = 配置表「点一下的尺寸」（马前炮）、朝向不转，松手落定；按住拖 = 拖的距离 × 2 = 边长 / 直径（屏上的距离 × 落点那里一像素多长）。
+//     平的几种（圆圈 / 方框 / 平面）没锁比例（按住 Shift 反过来）= 指针落在底面上那一点在两根轴上各多远 × 2，另一边至少留大的那边的 1%。
+//   · 松手（拖过了）不落定：交 lift = true，进第二步，出一个环（一圈 48 段 + 没转时的 x 方向 + 现在的朝向）。转朝向 = 指针绕底面法向的角
+//     （起算 = 松手那一点）；每 90° 吸（3° 以内），不然贴上下文的轴吸（3°）；按住 Shift = 15° 一档；能直接打角度。
+//     第二步再按下 = 从现在的朝向接着转，挪过点按容差才开始转；再松手 = 落定。回车落定、Esc 不建（底座管）。
+//   · 拖得太短（拖过了点按容差、但量不出大小）= 不建，提示行说。
+// 和老的不一样（施工记录里列着）：右键不转直接落定没搬（底座没有右键）；落定之后的马后炮小窗没搬、新建的不留在选区里（工具拿不到命令交回的东西，
+//   下一刀统筹定那个口）；落定之后提示行不说「拉出了 X：落在 Y 上」（底座没有落定之后的口）；点一下只看挪了多远（新页面上 clicks 一直是 1）；
+//   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
+import type { Guid } from "../../lib/asset-workpiece/index.ts";
+import type { Call } from "../../lib/undo/index.ts";
+import { walk } from "../../lib/expansion/index.ts";
+import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
+import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../kernel/geom.ts";
+import { rayPlane, worldPerPx } from "../view/camera.ts";
+import { angleAbout, axisAlignAngle } from "../controller/protractor-geom.ts";
+import { SNAP_PX, TAP_RULES } from "../controller/feel.ts";
+import { fmtDeg, fmtLen, parseQuantity } from "../controller/units.ts";
+import { worldPoints, type SnapPart } from "../snap/world.ts";
+import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "./tool.ts";
+
+// ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
+type PrimitiveKind = "circleLoop" | "squareLoop" | "box" | "cylinder" | "cone" | "sphere" | "plane";
+const PRIMITIVES: Readonly<Record<PrimitiveKind, { label: string; round: boolean; measure: "边长" | "直径" }>> = {
+  circleLoop: { label: "圆圈", round: true, measure: "直径" },
+  squareLoop: { label: "方框", round: false, measure: "边长" },
+  box: { label: "立方体", round: false, measure: "边长" },
+  cylinder: { label: "圆柱", round: true, measure: "直径" },
+  cone: { label: "圆锥", round: true, measure: "直径" },
+  sphere: { label: "球", round: true, measure: "直径" },
+  plane: { label: "平面", round: false, measure: "边长" },
+};
+/** 平的（能拖出长宽比的）几种。 */
+const isFlatPrimitive = (kind: PrimitiveKind): boolean => kind === "circleLoop" || kind === "squareLoop" || kind === "plane";
+/** 一个世界长度（边长 / 直径，按 measure）→ mesh.addPrimitive 的三个尺寸；aspect = 深 / 宽（只平的几种认）。 */
+function primitiveDims(kind: PrimitiveKind, sz: number, aspect = 1): [number, number, number] {
+  switch (kind) {
+    case "box": return [sz, sz, sz];
+    case "plane": case "squareLoop": return [sz, sz * aspect, 0];
+    case "circleLoop": return [sz / 2, sz * aspect / 2, 0];
+    case "sphere": return [sz / 2, sz / 2, sz / 2];
+    default: return [sz / 2, sz / 2, sz];
+  }
+}
+
+/** 定朝向：转到和上下文某根轴平行时吸住的范围（度）；Shift 一档多少度（老的 mesh-create.ts 原样）。 */
+const AXIS_SNAP_DEG = 3, SHIFT_STEP_DEG = 15;
+/** 圆的几种交多少段（老的工具一律 16）。 */
+const SEGMENTS = 16;
+/** 定朝向的环画成多少段。 */
+const RING_SEGMENTS = 48;
+
+type M34 = ArrayLike<number>;
+type Frame = { readonly o: Pt3; readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 };
+interface Anchor { readonly p: Pt3; readonly n: Pt3 | null; readonly on: string; readonly e?: Pt3 }
+
+const applyPt = (m: M34, p: Pt3): Pt3 => ({ x: m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], y: m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], z: m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11] });
+const applyDir = (m: M34, d: Pt3): Pt3 => ({ x: m[0] * d.x + m[1] * d.y + m[2] * d.z, y: m[4] * d.x + m[5] * d.y + m[6] * d.z, z: m[8] * d.x + m[9] * d.y + m[10] * d.z });
+function inv(m: M34): number[] {
+  const [a, b, c, , d, e, f, , g, h, i] = Array.from(m), A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
+  if (!(Math.abs(det) > 0)) throw new Error("create: the layer's matrix is singular");
+  const r = [A / det, (c * h - b * i) / det, (b * f - c * e) / det, 0, B / det, (a * i - c * g) / det, (c * d - a * f) / det, 0, C / det, (b * g - a * h) / det, (a * e - b * d) / det, 0];
+  const t = applyPt(r, { x: m[3], y: m[7], z: m[11] });
+  r[3] = -t.x; r[7] = -t.y; r[11] = -t.z;
+  return r;
+}
+const samePath = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+const isPrefix = (a: readonly string[], b: readonly string[]): boolean => a.length <= b.length && a.every((x, i) => x === b[i]);
+
+/** 这一层摆在世界里的矩阵（这一层还没有几何、能吸的样子里没有它的时候也要；不在 = 单位阵）。 */
+function layerMatrix(ctx: ToolCtx): number[] {
+  const sc = ctx.scene;
+  let M: number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  if (!sc) return M;
+  walk(ctx.reader, sc.root, (o) => {
+    const path = o.path();
+    if (samePath(path, sc.activePath)) { M = Array.from(o.matrix); return "stop"; }
+    return isPrefix(path, sc.activePath) && !o.looped ? "descend" : "skip";
+  });
+  return M;
+}
+/** 一张面（能吸的样子里第 fi 张）在世界里的法向（环的绕向，Newell）和过形心的平面。 */
+function facePlaneW(part: SnapPart, wp: Float64Array, fi: number): { n: Pt3; d: number } | null {
+  const s = part.shape.faces, a = s.loopStart[fi], b = s.loopStart[fi + 1];
+  let nx = 0, ny = 0, nz = 0, cx = 0, cy = 0, cz = 0;
+  for (let i = a; i < b; i++) {
+    const p = s.loop[i], q = s.loop[i + 1 < b ? i + 1 : a];
+    const px = wp[3 * p], py = wp[3 * p + 1], pz = wp[3 * p + 2], qx = wp[3 * q], qy = wp[3 * q + 1], qz = wp[3 * q + 2];
+    nx += (py - qy) * (pz + qz); ny += (pz - qz) * (px + qx); nz += (px - qx) * (py + qy);
+    cx += px; cy += py; cz += pz;
+  }
+  const L = Math.hypot(nx, ny, nz);
+  if (!(L > 1e-12) || b <= a) return null;
+  const n = { x: nx / L, y: ny / L, z: nz / L }, k = b - a;
+  return { n, d: dot3(n, { x: cx / k, y: cy / k, z: cz / k }) };
+}
+/** 环上走过 (i, j) 这对点（不分先后）的面（能吸的样子里的下标）。 */
+function facesOfPair(part: SnapPart, i: number, j: number): number[] {
+  const s = part.shape.faces, out: number[] = [];
+  for (let f = 0; f < s.count; f++) {
+    const a = s.loopStart[f], b = s.loopStart[f + 1];
+    for (let k = a; k < b; k++) { const p = s.loop[k], q = s.loop[k + 1 < b ? k + 1 : a]; if ((p === i && q === j) || (p === j && q === i)) { out.push(f); break; } }
+  }
+  return out;
+}
+const ptW = (wp: Float64Array, i: number): Pt3 => ({ x: wp[3 * i], y: wp[3 * i + 1], z: wp[3 * i + 2] });
+
+/** 落点（老的 Editor.newObjectAnchorAt 原样：点 > 边 > 面 > 原点 > 地面）。 */
+function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
+  const ray = at.pf.ray(at.x, at.y, at.vp);
+  const toward = (v: Pt3): Pt3 => (dot3(v, ray.dir) > 0 ? scale3(v, -1) : v);
+  const hit = ctx.pick(at), world = ctx.world();
+  const part = hit ? world.parts.find((q) => samePath(q.path, hit.path) && q.shape.asset === hit.asset) : undefined;
+  if (hit && part) {
+    const sh = part.shape, wp = worldPoints(part);
+    if (hit.domain === "point") {
+      const i = sh.points.row.indexOf(hit.row);
+      if (i >= 0) {
+        const p0 = ptW(wp, i);
+        let acc = { x: 0, y: 0, z: 0 }, e: Pt3 | undefined, best = 1e-12;
+        for (let s = 0; s < sh.segments.count; s++) {
+          const a = sh.segments.ends[2 * s], b = sh.segments.ends[2 * s + 1];
+          if (a !== i && b !== i) continue;
+          for (const f of facesOfPair(part, a, b)) { const r = facePlaneW(part, wp, f); if (r) acc = add3(acc, toward(r.n)); }
+          const d = sub3(ptW(wp, a === i ? b : a), p0), L = len3(d);
+          if (L > best) { best = L; e = scale3(d, 1 / L); }
+        }
+        return { p: p0, n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: "点", ...(e ? { e } : {}) };
+      }
+    }
+    if (hit.domain === "edge") {   // 边：落在光标下边上的那一点（不是边的中点）
+      const s = sh.segments.row.indexOf(hit.row);
+      if (s >= 0) {
+        const ia = sh.segments.ends[2 * s], ib = sh.segments.ends[2 * s + 1], a = ptW(wp, ia), b = ptW(wp, ib), u = sub3(b, a), w0 = sub3(a, ray.origin);
+        const A = dot3(u, u), B = dot3(u, ray.dir), C = dot3(ray.dir, ray.dir), D = dot3(u, w0), Ee = dot3(ray.dir, w0), den = A * C - B * B;
+        const t = den > 1e-12 ? Math.max(0, Math.min(1, (B * Ee - C * D) / den)) : 0.5;
+        let acc = { x: 0, y: 0, z: 0 };
+        for (const f of facesOfPair(part, ia, ib)) { const r = facePlaneW(part, wp, f); if (r) acc = add3(acc, toward(r.n)); }
+        return { p: add3(a, scale3(u, t)), n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: "边", ...(len3(u) > 1e-12 ? { e: normalize3(u) } : {}) };
+      }
+    }
+    if (hit.domain === "face") {   // 面：光标打到的那一点——按面真正的三角形（和显示同一份切法），法向 = 打到的那个三角形的
+      const fi = sh.faces.row.indexOf(hit.row), r = fi >= 0 ? facePlaneW(part, wp, fi) : null;
+      if (fi >= 0 && r) {
+        let best: { t: number; n: Pt3 } | null = null;
+        for (let k = 0; k < sh.tris.count; k++) {
+          if (sh.tris.face[k] !== fi) continue;
+          const A0 = ptW(wp, sh.tris.corners[3 * k]), e1 = sub3(ptW(wp, sh.tris.corners[3 * k + 1]), A0), e2 = sub3(ptW(wp, sh.tris.corners[3 * k + 2]), A0), pv = cross3(ray.dir, e2), det = dot3(e1, pv);
+          if (Math.abs(det) < 1e-14) continue;
+          const tv = sub3(ray.origin, A0), uu = dot3(tv, pv) / det; if (uu < -1e-9 || uu > 1 + 1e-9) continue;
+          const qv = cross3(tv, e1), vv = dot3(ray.dir, qv) / det; if (vv < -1e-9 || uu + vv > 1 + 1e-9) continue;
+          const t = dot3(e2, qv) / det;
+          if (t > 0 && (!best || t < best.t)) best = { t, n: normalize3(cross3(e1, e2)) };
+        }
+        // 起始朝向：这张面外环最长的那条边
+        let e: Pt3 | undefined;
+        { let bl = 1e-12; const a = sh.faces.loopStart[fi], b = sh.faces.loopStart[fi + 1]; for (let k = a; k < b; k++) { const u = sub3(ptW(wp, sh.faces.loop[k + 1 < b ? k + 1 : a]), ptW(wp, sh.faces.loop[k])), L = len3(u); if (L > bl) { bl = L; e = scale3(u, 1 / L); } } }
+        if (best) return { p: add3(ray.origin, scale3(ray.dir, best.t)), n: toward(best.n), on: "面", ...(e ? { e } : {}) };
+        const p = rayPlane(ray.origin, ray.dir, r.n, r.d); if (p) return { p, n: normalize3(toward(r.n)), on: "面", ...(e ? { e } : {}) };
+      }
+    }
+  }
+  const F = world.frame, os = at.pf.project?.(F.origin, at.vp);
+  if (os && Math.hypot(os.x - at.x, os.y - at.y) <= SNAP_PX) return { p: F.origin, n: null, on: "原点" };
+  const zN = normalize3(F.z), g = rayPlane(ray.origin, ray.dir, zN, dot3(zN, F.origin));
+  if (g && dot3(sub3(g, ray.origin), ray.dir) > 0) return { p: g, n: null, on: "地面" };
+  return null;
+}
+
+/** 基本体的计划（老的 Editor.primitivePlan 原样，只留工具用的两种对齐：落在点 / 边 / 面上 = 法向，原点 / 地面 = 世界）。 */
+function planOf(kind: PrimitiveKind, A: Anchor, M: M34, F: { readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 }) {
+  const Xi = inv(M);
+  const frameW = (spin: number): Frame => {
+    let z: Pt3, x0: Pt3;
+    if (!A.n) { z = { x: 0, y: 0, z: 1 }; x0 = { x: 1, y: 0, z: 0 }; }
+    else { z = A.n; x0 = A.e ?? normalize3(F.x); }   // 法向对齐：X 顺着落点看的那条边（没有 = 上下文 X）
+    let x = sub3(x0, scale3(z, dot3(x0, z)));
+    if (len3(x) < 1e-6) { const y0 = normalize3(F.y); x = sub3(y0, scale3(z, dot3(y0, z))); }
+    x = normalize3(x);
+    if (spin) { const y0 = cross3(z, x); x = normalize3(add3(scale3(x, Math.cos(spin)), scale3(y0, Math.sin(spin)))); }
+    return { o: A.p, x, y: cross3(z, x), z };
+  };
+  const toLocal = (f: Frame): Frame => ({ o: applyPt(Xi, f.o), x: normalize3(applyDir(Xi, f.x)), y: normalize3(applyDir(Xi, f.y)), z: normalize3(applyDir(Xi, f.z)) });
+  const scaleL = len3(applyDir(Xi, { x: 1, y: 0, z: 0 })) || 1;
+  return { world: frameW(0), plan: (sizeW: number, spin = 0, aspect = 1) => ({ frame: toLocal(frameW(spin)), size: primitiveDims(kind, sizeW * scaleL, aspect) }) };
+}
+
+const xyz = (p: Pt3): [number, number, number] => [p.x, p.y, p.z];
+
+export const CREATE_TOOL: Tool = {
+  id: "create",
+  begin(ctx, at) {
+    const layer = ctx.layer;
+    if (!layer || !ctx.scene) { ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
+    if ((ctx.reader.table(layer, "point") || ctx.reader.table(layer, "face")) && readMesh(meshTablesOf(ctx.reader, layer)).kind !== "mesh") { ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
+    const A = anchorAt(ctx, at);
+    const wpp0 = A ? worldPerPx(at.pf, at.vp, A.p) : null;
+    if (!A || !wpp0) { ctx.hint("拉出：按在点 / 面 / 原点 / 地面上"); return null; }
+    const kind = String(ctx.config.options.kind) as PrimitiveKind, P = PRIMITIVES[kind];
+    if (!P) { ctx.hint(`拉出：不认识的形状 ${String(ctx.config.options.kind)}`); return null; }
+    const tapSize = Number(ctx.config.options.size), lockAspect = !!ctx.config.options.lockAspect;
+    const CF = ctx.world().frame;   // 上下文坐标架（老的 contextFrame）：按下那一刻的
+    const { world: f, plan } = planOf(kind, A, layerMatrix(ctx), CF);   // f = 底面的坐标架（还没转）：拖长宽比量在它的两根轴上，第二步的环也画在它上面
+    const slop = (TAP_RULES[at.device] ?? TAP_RULES.mouse).slop;
+    const down = { x: at.x, y: at.y };
+    const moved = (s: { x: number; y: number }, from: { x: number; y: number }): number => Math.hypot(s.x - from.x, s.y - from.y);
+
+    // 第一步
+    let dragging = false, tapped = false;
+    // 第二步：拖出来的尺寸、朝向 = base + (指针现在绕法向的角 − refAng)
+    let phase: "size" | "orient" = "size", size = 0, aspect = 1, spin = 0, base = 0, refAng: number | null = null;
+    let pressAt: { x: number; y: number } | null = null, turning = false;
+    let lastCalls: readonly Call[] | null = null;   // 第一步最后一帧交的（第一步里打了数：底座改问 typed，交回这一份，样子不变）
+
+    const callFor = (sizeW: number, sp: number, asp: number): Call => {
+      const { frame, size: sz } = plan(sizeW, sp, asp);
+      return { name: "mesh.addPrimitive", args: { guid: layer, kind, frame: { o: xyz(frame.o), x: xyz(frame.x), y: xyz(frame.y), z: xyz(frame.z) }, size: sz, ...(P.round ? { segments: SEGMENTS } : {}) } } as Call;
+    };
+    const say = (sizeW: number, sp: number, asp: number): string =>
+      `拉出${P.label}（${Math.abs(asp - 1) > 1e-9 ? `宽 ${fmtLen(sizeW)} × 深 ${fmtLen(sizeW * asp)}` : `${P.measure} ${fmtLen(sizeW)}`}${sp ? ` · 朝向 ${fmtDeg(sp)}` : ""}）`;
+    /** 拖出来的尺寸（世界长度：边长 / 直径 = 拖的距离 × 2）；没拖 / 量不出 = null。 */
+    const dragSize = (s: PointerSample): number | null => {
+      if (!dragging) return null;
+      const wpp = worldPerPx(s.pf, s.vp, A.p), d = wpp ? Math.hypot(s.x - down.x, s.y - down.y) * wpp : null;
+      return d !== null && d > 1e-9 ? 2 * d : null;
+    };
+    /** 拖出来的尺寸 + 长宽比：平的几种、没锁比例（Shift 反过来）= 指针落在底面上那一点在坐标架两根轴上各多远 × 2；别的 = 正方 / 正圆。 */
+    const dragDims = (s: PointerSample): { size: number; aspect: number } | null => {
+      const sz = dragSize(s);
+      if (sz === null) return null;
+      const lock = lockAspect !== s.mods.shift;
+      if (!isFlatPrimitive(kind) || lock) return { size: sz, aspect: 1 };
+      const r = s.pf.ray(s.x, s.y, s.vp), q = rayPlane(r.origin, r.dir, f.z, dot3(f.z, f.o));
+      if (!q) return { size: sz, aspect: 1 };   // 看底面看到侧边：退回正方
+      const d = sub3(q, f.o), w = 2 * Math.abs(dot3(d, f.x)), h = 2 * Math.abs(dot3(d, f.y)), big = Math.max(w, h);
+      if (big < 1e-9) return null;
+      const W = Math.max(w, 0.01 * big), H = Math.max(h, 0.01 * big);   // 贴着一根轴拖：另一边留 1%，不长零面积的东西
+      return { size: W, aspect: H / W };
+    };
+    /** 指针打在底面那个平面上、绕法向的角（相对没转时的 x）；看平面看到侧边 / 打不到 = null。 */
+    const angleAt = (s: PointerSample): number | null => {
+      const r = s.pf.ray(s.x, s.y, s.vp), q = rayPlane(r.origin, r.dir, f.z, dot3(f.z, f.o));
+      if (!q || Math.hypot(q.x - f.o.x, q.y - f.o.y, q.z - f.o.z) < 1e-9) return null;
+      return angleAbout(f.o, f.z, add3(f.o, f.x), q);
+    };
+    const orientTo = (s: PointerSample): void => {
+      const a = angleAt(s);
+      if (a === null) return;
+      if (refAng === null) { refAng = a; base = spin; return; }
+      const d = a - refAng;
+      let ang = base + Math.atan2(Math.sin(d), Math.cos(d));
+      if (s.mods.shift) { const step = SHIFT_STEP_DEG * Math.PI / 180; ang = Math.round(ang / step) * step; }
+      else {
+        const q = Math.PI / 2, near = Math.round(ang / q) * q;   // 先吸起始朝向（看的那条边）的 0 / 90 / 180 / 270°，再吸上下文的轴
+        if (Math.abs(ang - near) <= AXIS_SNAP_DEG * Math.PI / 180) ang = near;
+        else { const hit = axisAlignAngle(f.o, f.z, add3(f.o, f.x), CF, ang, AXIS_SNAP_DEG); if (hit) ang = hit.ang; }
+      }
+      spin = Math.atan2(Math.sin(ang), Math.cos(ang));
+    };
+    /** 定朝向的环（量角器那一圈）：套在基本体外面（方的半对角 ≈ 0.71 × 边长，圆的半径 = 0.5 × 直径）。 */
+    const ring = (c: ToolCtx, sp: number): void => {
+      const R = 0.8 * size * Math.max(1, aspect), on = (t: number): Pt3 => add3(f.o, add3(scale3(f.x, R * Math.cos(t)), scale3(f.y, R * Math.sin(t))));
+      const gs: Guide[] = [];
+      for (let i = 0; i < RING_SEGMENTS; i++) gs.push({ a: on(2 * Math.PI * i / RING_SEGMENTS), b: on(2 * Math.PI * (i + 1) / RING_SEGMENTS), axis: null });
+      gs.push({ a: f.o, b: on(0), axis: null }, { a: f.o, b: on(sp), axis: null });   // 没转时的 x 方向 + 现在的朝向
+      c.guides(gs);
+    };
+    /** 第二步的一帧：环 + 提示（还没转 = 怎么用；转了 = 现在多大、朝哪）+ 调用。 */
+    const orientCalls = (c: ToolCtx, sp: number): readonly Call[] => {
+      ring(c, sp);
+      c.hint(sp ? say(size, sp, aspect) : "拉出 ②/②：转一转定朝向（鼠标绕着环转 / 笔按下拖着转；每 90° 和贴轴会吸、Shift = 15° 一档、能直接打角度），点一下 / 回车落定；Esc 不建");
+      return [callFor(size, sp, aspect)];
+    };
+
+    const gesture: ToolGesture = {
+      label: "拉出",
+      frame(c, s) {
+        if (phase === "orient") {
+          if (pressAt && !turning) { if (moved(s, pressAt) <= slop) return orientCalls(c, spin); turning = true; }   // 笔点一下手抖 ≠ 转
+          orientTo(s);
+          return orientCalls(c, spin);
+        }
+        if (tapped) { c.hint(say(tapSize, 0, 1)); return (lastCalls = [callFor(tapSize, 0, 1)]); }
+        if (!dragging && moved(s, down) > slop) dragging = true;
+        if (!dragging) { c.hint("拉出 ①/②：拖出来定大小，松手后转朝向；点一下 = 用工具条上的尺寸"); return (lastCalls = null); }
+        const dims = dragDims(s);
+        if (!dims) { c.hint("拉出：拖得太短，没建；点一下 = 用工具条上的尺寸"); return (lastCalls = null); }
+        c.hint(say(dims.size, 0, dims.aspect));
+        return (lastCalls = [callFor(dims.size, 0, dims.aspect)]);
+      },
+      typed(c, text) {
+        if (phase !== "orient") return lastCalls;   // 第一步不收数（老的也只在第二步打角度）
+        const v = parseQuantity(text, { q: "angle" });
+        if (typeof v !== "number") { c.hint(`拉出：${v.error}`); return orientCalls(c, spin); }
+        return orientCalls(c, v);
+      },
+      lift(_c, s) {
+        if (phase === "orient") return false;   // 第二步：点一下 / 拖着转完松手 = 落定（底座照最后一帧落）
+        if (!dragging && moved(s, down) > slop) dragging = true;   // 抬起那一点也算：没有移动、直接在远处抬起 = 拖
+        if (!dragging) { tapped = true; return false; }   // 点一下 = 马前炮
+        const dims = dragDims(s);
+        if (!dims) return false;   // 拖得太短：最后一帧交的是空的，什么都不建
+        // 进第二步：从松手那一点的方向起算（不转），环出来
+        phase = "orient"; size = dims.size; aspect = dims.aspect; spin = base = 0; pressAt = null; turning = false;
+        refAng = angleAt(s);
+        return true;
+      },
+      press(_c, s) {   // 第二步再按下：从现在的朝向接着转（不跳）；挪过点按容差才开始转，松手落定
+        pressAt = { x: s.x, y: s.y }; turning = false; base = spin; refAng = angleAt(s);
+      },
+    };
+    return gesture;
+  },
+};

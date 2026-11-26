@@ -9,6 +9,10 @@
 // 笔：轻按是找、重按是落、抬笔是全部落定（ai-docs/20261113-freeform-pen-grammar.md；判重按 = src/controller/hard-press.ts，原样）。鼠标、手指按下就落。
 // 锁：X / Y / Z = 沿那根轴，同一个键再按 = 取消，Shift + 键 = 锁面（src/controller/axis-constraint.ts，原样）；方向 = 现在这一层的坐标架。
 // 对外的状态是一份算出来的数据（state），下游开账（cursor）在同步点取「哪几栏变了」，自己去读 state；不向底座要别的东西。
+// 两步的手势（大刀第四十刀，统筹 11-26 批；规矩写在 tool.ts 文件头）：抬起时先退回记号问工具的 lift，交 true = 还没完、phase 记 "wait"；
+//   等的时候没按着的移动照递 frame，再按下先退回记号递 press 再递 frame，移出画布不落定。不写 lift 的工具走老路，一步不变。
+// 配置：ToolCtx.config.options = 配置表（src/controller/tool-config.ts）里这把工具那一行现在的值。值的主人以后是工作台；这一刀装配时
+//   不给就用表里的默认值（deps.config）。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../lib/editor-scene/index.ts";
@@ -20,6 +24,7 @@ import type { SnapCache } from "../snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../controller/axis-constraint.ts";
 import { pressDown, pressMove, type PressState } from "../controller/hard-press.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX } from "../controller/feel.ts";
+import { ToolConfig, TOOL_OPTIONS, type CatsUpToolConfig } from "../controller/tool-config.ts";
 import { axisNameOf, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 
 export interface PointerInput extends PointerSample { readonly kind: "down" | "move" | "up" | "leave" | "cancel" }
@@ -60,8 +65,13 @@ export interface ToolDoc {
   commitGesture(): "committed" | "nothing";
   cancelGesture(): void;
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[] }): ToolBase {
-  const { doc, scene, snap } = deps;
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly config?: CatsUpToolConfig }): ToolBase {
+  const { doc, scene, snap } = deps, cfg: CatsUpToolConfig = deps.config ?? new ToolConfig(TOOL_OPTIONS);
+  const optionsOf = (tool: string): Readonly<Record<string, string | number | boolean>> => {
+    const row = (cfg.table as Readonly<Record<string, Readonly<Record<string, unknown>>>>)[tool], out: Record<string, string | number | boolean> = {};
+    if (row) for (const key of Object.keys(row)) out[key] = (cfg.get as (t: string, k: string) => string | number | boolean)(tool, key);
+    return out;
+  };
   const tools = new Map<string, Tool>();
   for (const t of deps.tools) { if (tools.has(t.id)) throw new Error(`openToolBase: two tools are called ${t.id}`); tools.set(t.id, t); }
   if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
@@ -69,7 +79,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const cursors = new Set<{ changed: Set<ToolField> | null }>();
   let open = true;
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
-  let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample } | null = null;
+  let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean } | null = null;
   let axis: AxisState = axisBegin(1);
   let pen: { state: PressState; armed: boolean } | null = null;
 
@@ -100,7 +110,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       pick: (at) => { const w = world(); return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX, pointTolerance: MESH_VERT_HIT_PX }); },
       snapFreeform: (at, moving) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX, moving, snap.index(w, at.pf, at.vp)); },
       lock: axisConstraint(axis),
-      config: { snapBase: false },
+      config: { snapBase: false, options: optionsOf(st.tool) },
       hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; },
     };
   };
@@ -130,9 +140,36 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!gesture) return;
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
     doc.beginGesture(gesture.label);
-    g = { gesture, tool: tool.id, mark: doc.insertMark(), last: at };
+    g = { gesture, tool: tool.id, mark: doc.insertMark(), last: at, waiting: false };
     set({ gesture: { tool: tool.id, phase: "drag" } });
     rerun();
+  };
+  /** 退回记号再问工具的一个口（lift / press 读到的也是手势开头的样子）。写被拒 = 取消这一下；交 false = 手势已经没了。 */
+  const atMark = (ask: () => void): boolean => {
+    if (!g) return false;
+    try { doc.rollbackToMark(g.mark); ask(); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return false; }
+    return true;
+  };
+  /** 等着的时候又按下了（笔 = 重按那一刻）。 */
+  const pressAgain = (at: PointerSample): void => {
+    if (!g) return;
+    const gs = g.gesture;
+    if (!atMark(() => gs.press?.(ctxOf(), at))) return;
+    g.waiting = false; g.last = at;
+    set({ gesture: { tool: g.tool, phase: "drag" } });
+    rerun();
+  };
+  /** 抬起：不写 lift = 落定（老路）；lift 交 true = 等下一下。 */
+  const lift = (at: PointerSample): void => {
+    if (!g) return;
+    g.last = at;
+    const gs = g.gesture;
+    let more = false;
+    if (gs.lift && !atMark(() => { more = gs.lift!(ctxOf(), at); })) return;
+    rerun();
+    if (!g) return;
+    if (more) { g.waiting = true; set({ gesture: { tool: g.tool, phase: "wait" } }); return; }
+    endGesture("commit");
   };
 
   return {
@@ -147,29 +184,31 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!open) throw new Error("ToolBase: closed");
       if (e.kind === "cancel" || (e.kind === "leave" && !g)) { pen = null; endGesture("cancel"); return; }
       if (e.kind === "down") {
-        if (g) return;   // 已经在一个手势里（多指另算，归壳）
+        if (g && !g.waiting) return;   // 已经在一个手势里（多指另算，归壳）
+        const press = (at: PointerSample): void => { if (g) pressAgain(at); else begin(at); };
         if (e.device === "pen") {
           const s = pressDown({ t: e.t, p: e.pressure, x: e.x, y: e.y });
           pen = { state: s.state, armed: !s.hit };
-          if (s.hit) begin({ ...e, x: s.hit.x, y: s.hit.y });
+          if (s.hit) press({ ...e, x: s.hit.x, y: s.hit.y });
+          else if (g) { g.last = e; rerun(); }   // 等着的时候轻按 = 找（照样递 frame）
           else { const tool = tools.get(st.tool)!; tool.hover?.(ctxOf(), e); flushMarks(); }   // 轻按 = 找
           return;
         }
-        begin(e);
+        press(e);
         return;
       }
       if (e.kind === "move") {
-        if (pen?.armed && !g) {
+        if (pen?.armed && (!g || g.waiting)) {
           const s = pressMove(pen.state, { t: e.t, p: e.pressure, x: e.x, y: e.y });
           pen = { state: s.state, armed: !s.hit };
-          if (s.hit) { begin({ ...e, x: s.hit.x, y: s.hit.y }); return; }   // 重按那一刻落在那一点
+          if (s.hit) { const at = { ...e, x: s.hit.x, y: s.hit.y }; if (g) pressAgain(at); else begin(at); return; }   // 重按那一刻落在那一点
         }
         if (g) { g.last = e; rerun(); return; }
         const tool = tools.get(st.tool)!;
         tool.hover?.(ctxOf(), e); flushMarks();
         return;
       }
-      if (e.kind === "up" || e.kind === "leave") { pen = null; if (g) { g.last = e; rerun(); endGesture("commit"); } }
+      if (e.kind === "up" || e.kind === "leave") { pen = null; if (g && !g.waiting) lift(e); }   // 等着的时候抬起（笔轻按又抬）、移出画布 = 接着等
     },
     key(e) {
       if (!open) throw new Error("ToolBase: closed");

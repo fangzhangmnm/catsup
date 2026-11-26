@@ -4,6 +4,8 @@
 //      顺带：每一帧问工具的时候，文档的样子 = 按下那一刻的样子（底座先退回记号再问；第四十刀统筹批的规矩）；
 //   ② 取消之后一个字不变、历史不多一步（拖到一半 Esc / 指针取消 / 换工具）；
 //   ③ 锁着时能选、不能移动旋转缩放（document 的写锁：选区是看法、照写；挪点被拒 = 这一下取消、一个字不变）。
+//   第四十刀拉出（两步的手势）加三道：④ 点一下 = 配置里的尺寸（测试自己给选项的值）；⑤ 拖 → 松手等着 → 移出画布不落定 → 不按着挪 = 转朝向 → 再点一下落定，
+//      朝向 = 指针绕落点转过的角（测试自己算）；⑥ 等着的时候 Esc / 指针取消 / 换工具 = 一个字不变、历史不多一步。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../lib/document/index.ts";
 import type { Call } from "../lib/undo/index.ts";
@@ -11,9 +13,11 @@ import { selectedElements } from "../lib/editor-scene/index.ts";
 import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { openSnapCache } from "../src/snap/cache.ts";
+import { snapShapeOf } from "../src/snap/shape.ts";
 import { openToolBase, type PointerInput } from "../src/tools/base.ts";
 import { TOOLS } from "../src/tools/index.ts";
 import type { Tool, ToolGesture } from "../src/tools/tool.ts";
+import { ToolConfig, TOOL_OPTIONS, type CatsUpToolConfig } from "../src/controller/tool-config.ts";
 import { look as jsonLook } from "./document-walk-kit.ts";
 
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-000000000003";
@@ -46,6 +50,8 @@ function recording(tools: readonly Tool[], log: { last: readonly Call[] | null }
       const same = (how: string) => { if (d) eq(look(d), at0, `${t.id} ${how}：问工具的时候读到的不是这一下开头的样子`); };
       const w: ToolGesture = { label: g.label, frame: (c, s) => { same("frame"); return (log.last = g.frame(c, s)); } };
       if (g.typed) { const ty = g.typed; (w as { typed?: ToolGesture["typed"] }).typed = (c, x) => { same("typed"); return (log.last = ty(c, x)); }; }
+      if (g.lift) { const li = g.lift; (w as { lift?: ToolGesture["lift"] }).lift = (c, s) => { same("lift"); return li(c, s); }; }   // 两步的工具：抬起 / 再按下也先退回记号再问
+      if (g.press) { const pr = g.press; (w as { press?: ToolGesture["press"] }).press = (c, s) => { same("press"); pr(c, s); }; }
       return w;
     },
   }));
@@ -66,22 +72,31 @@ const countSteps = (d: Document): number => { let n = 0; while (d.canUndo()) { d
 const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
 const ALL = TOOLS;   // 底座登记的全部工具（src/tools/index.ts）：加一把工具，① 自动跑到它
 
-function rig(d: Document, tools: readonly Tool[] = ALL) {
-  const cam = camera(), snap = openSnapCache(d, d.placeChanges), base = openToolBase({ doc: d, scene: SCENE, snap, tools });
+function rig(d: Document, tools: readonly Tool[] = ALL, config?: CatsUpToolConfig) {
+  const cam = camera(), snap = openSnapCache(d, d.placeChanges), base = openToolBase({ doc: d, scene: SCENE, snap, tools, ...(config ? { config } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   let t = 0;
   const P = (kind: PointerInput["kind"], x: number, y: number, mods = { shift: false, ctrl: false, alt: false }, clicks = 1): PointerInput =>
     ({ kind, x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods, clicks });
   const key = (k: string, shift = false) => base.key({ kind: "down", key: k, mods: { shift, ctrl: false, alt: false } });
-  return { base, snap, c, top, P, key };
+  return { base, snap, c, top, P, key, cam };
 }
+/** BOX 这张几何点那张表第 from 行往后的点，米（经能吸的样子读，和工具读的是同一份；部件没摆放 = 世界）。 */
+function pointsFrom(d: Document, from: number): { x: number; y: number; z: number }[] {
+  const sh = snapShapeOf(d.reader, BOX)!, P = sh.points, out: { x: number; y: number; z: number }[] = [];
+  for (let i = 0; i < P.count; i++) if (P.row[i] >= from) out.push({ x: P.position[3 * i], y: P.position[3 * i + 1], z: P.position[3 * i + 2] });
+  return out;
+}
+/** 地面上的一点（盒子外头，拾取打不到盒子）。 */
+const GROUND = { x: 2, y: -1, z: 0 };
 
 describe("工具的底座（第三十八刀）", () => {
   it("① 随机的指针 / 键经底座跑 = 同一串命令调用直接跑", () => {
+    let totalWaited = 0;
     for (const seed of [1, 2, 3, 4, 5]) {
       const A = makeDoc(), B = makeDoc(), log = { last: null as readonly Call[] | null };
       const r = rig(A, recording(ALL, log, A)), R = rnd(seed);
-      let committed = 0;
+      let committed = 0, waited = 0;
       for (let g = 0; g < 24; g++) {
         r.base.setTool(ALL[Math.floor(R() * ALL.length)].id);
         const x0 = r.c.x + (R() - 0.5) * 120, y0 = (r.c.y + r.top.y) / 2 + (R() - 0.5) * 120;
@@ -99,13 +114,24 @@ describe("工具的底座（第三十八刀）", () => {
         const end = R();
         if (end < 0.15) r.key("Escape"); else if (end < 0.3) r.key("Enter"); else r.base.pointer(r.P("up", x, y, mods));
         if (r.base.state.gesture) r.base.pointer(r.P("up", x, y, mods));
+        if (r.base.state.gesture?.phase === "wait") {   // 两步的工具（拉出）等着：不按着挪几下（转朝向），再随机收——点一下 / 回车 / Esc / 移出画布（接着等，回车落定）
+          waited++;
+          for (let k = 0; k < 2; k++) { x += (R() - 0.5) * 60; y += (R() - 0.5) * 60; r.base.pointer(r.P("move", x, y, mods)); }
+          if (R() < 0.2) for (const ch of String(Math.round(R() * 900) / 10)) r.key(ch);
+          const e2 = R();
+          if (e2 < 0.15) r.key("Escape"); else if (e2 < 0.3) r.key("Enter"); else if (e2 < 0.4) r.base.pointer(r.P("leave", x, y, mods));
+          else { r.base.pointer(r.P("down", x, y, mods)); if (R() < 0.5) { x += (R() - 0.5) * 60; y += (R() - 0.5) * 60; r.base.pointer(r.P("move", x, y, mods)); } r.base.pointer(r.P("up", x, y, mods)); }
+          if (r.base.state.gesture) { eq(r.base.state.gesture.phase, "wait", `种子 ${seed} 第 ${g} 下：移出画布之后接着等`); r.key("Enter"); }
+        }
         if (steps(A) === before + 1) { assert(log.last !== null, `种子 ${seed} 第 ${g} 下：多了一步却没有调用`); B.runGesture(log.last!, { label: "x" }); committed++; }
         else eq(steps(A), before, `种子 ${seed} 第 ${g} 下：步数只能不变或多一步`);
         eq(look(A), look(B), `种子 ${seed} 第 ${g} 下：经底座跑和直接跑不一样`);
       }
       assert(committed > 3, `种子 ${seed}：落定的太少（${committed}），检查等于没查`);
+      totalWaited += waited;
       r.base.close(); r.snap.close();
     }
+    if (ALL.some((t) => t.id === "create")) assert(totalWaited > 3, `两步的手势等着的太少（${totalWaited}），第二步等于没查`);
   });
 
   it("② 取消之后一个字不变、历史不多一步（Esc / 指针取消 / 换工具）", () => {
@@ -149,5 +175,68 @@ describe("工具的底座（第三十八刀）", () => {
       eq(d.gestureOpen, false, `${tool}：手势没留着`);
       assert(/没做成/.test(r.base.state.hint), `${tool}：提示行说为什么（现在：${r.base.state.hint}）`);
     }
+  });
+  it("④ 拉出：点一下 = 配置里的尺寸", () => {
+    const d = makeDoc(), cfg = new ToolConfig(TOOL_OPTIONS);
+    assert(cfg.set("create", "kind", "box") && cfg.set("create", "size", 0.5), "选项设得上");
+    const r = rig(d, ALL, cfg), at = r.cam.project(GROUND, VP)!, n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
+    r.base.setTool("create");
+    r.base.pointer(r.P("down", at.x, at.y)); r.base.pointer(r.P("up", at.x, at.y));
+    eq(r.base.state.gesture, null, "点一下就落定，不等第二步");
+    eq(steps(d), s0 + 1, "一步");
+    const ps = pointsFrom(d, n0), size = cfg.get("create", "size");
+    const ext = (k: "x" | "y" | "z") => Math.max(...ps.map((p) => p[k])) - Math.min(...ps.map((p) => p[k]));
+    for (const k of ["x", "y", "z"] as const) assert(Math.abs(ext(k) - size) < 1e-9, `${k} 方向 ${ext(k)} = 配置的 ${size}`);
+    const bottom = ps.filter((p) => Math.abs(p.z - GROUND.z) < 1e-9);
+    eq(bottom.length, 4, "底面四个点落在地面上");
+    const cx = bottom.reduce((a, p) => a + p.x, 0) / 4, cy = bottom.reduce((a, p) => a + p.y, 0) / 4;
+    assert(Math.hypot(cx - GROUND.x, cy - GROUND.y) < 1e-6, `底面中心在按下那一点（差 ${Math.hypot(cx - GROUND.x, cy - GROUND.y)}）`);
+    r.base.close(); r.snap.close();
+  });
+
+  it("⑤ 拉出两步：松手等着、移出画布不落定、不按着挪 = 转朝向、再点一下落定", () => {
+    const d = makeDoc(), cfg = new ToolConfig(TOOL_OPTIONS);
+    assert(cfg.set("create", "kind", "box"), "选项设得上");
+    const r = rig(d, ALL, cfg), n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
+    const R0 = 0.3, turn = 40 * Math.PI / 180;   // 离 0 / 90° 和贴轴都远（3° 以内才吸）
+    const on = (a: number) => r.cam.project({ x: GROUND.x + R0 * Math.cos(a), y: GROUND.y + R0 * Math.sin(a), z: GROUND.z }, VP)!;
+    const g0 = r.cam.project(GROUND, VP)!, s1 = on(0), s2 = on(turn);
+    r.base.setTool("create");
+    r.base.pointer(r.P("down", g0.x, g0.y));
+    for (let k = 1; k <= 4; k++) r.base.pointer(r.P("move", g0.x + (s1.x - g0.x) * k / 4, g0.y + (s1.y - g0.y) * k / 4));
+    r.base.pointer(r.P("up", s1.x, s1.y));
+    eq(r.base.state.gesture?.phase, "wait", "拖过了松手 = 等着转朝向");
+    assert(d.gestureOpen, "手势还开着（还没落定）");
+    r.base.pointer(r.P("leave", s1.x, s1.y));
+    eq(r.base.state.gesture?.phase, "wait", "移出画布 = 接着等");
+    r.base.pointer(r.P("move", s2.x, s2.y));   // 没按着挪：照样递 frame
+    r.base.pointer(r.P("down", s2.x, s2.y)); r.base.pointer(r.P("up", s2.x, s2.y));   // 再点一下 = 落定（再抬起照样问 lift）
+    eq(r.base.state.gesture, null, "落定了");
+    eq(steps(d), s0 + 1, "一步");
+    const bottom = pointsFrom(d, n0).filter((p) => Math.abs(p.z - GROUND.z) < 1e-9);
+    eq(bottom.length, 4, "底面四个点");
+    for (const p of bottom) {   // 方块转了 turn：四个角在 turn + 45° + k·90°
+      const a = Math.atan2(p.y - GROUND.y, p.x - GROUND.x) - turn - Math.PI / 4, q = Math.PI / 2, m = ((a % q) + q) % q;
+      assert(Math.min(m, q - m) < 1e-9, `角 ${(a * 180 / Math.PI).toFixed(6)}° 是 90° 的整数倍`);
+    }
+    r.base.close(); r.snap.close();
+  });
+
+  it("⑥ 拉出等着的时候 Esc / 指针取消 / 换工具 = 一个字不变、历史不多一步", () => {
+    const d = makeDoc(), r = rig(d);
+    const g0 = r.cam.project(GROUND, VP)!, s1 = r.cam.project({ x: GROUND.x + 0.3, y: GROUND.y + 0.1, z: GROUND.z }, VP)!;
+    for (const how of ["esc", "cancel", "switch"] as const) {
+      const s0 = steps(d), l0 = look(d);
+      r.base.setTool("create");
+      r.base.pointer(r.P("down", g0.x, g0.y)); r.base.pointer(r.P("move", s1.x, s1.y)); r.base.pointer(r.P("up", s1.x, s1.y));
+      eq(r.base.state.gesture?.phase, "wait", `${how}：等着`);
+      assert(look(d) !== l0, `${how}：等着的时候在预演（不然取消等于没测）`);
+      if (how === "esc") r.key("Escape"); else if (how === "cancel") r.base.pointer(r.P("cancel", 0, 0)); else r.base.setTool("select");
+      eq(d.gestureOpen, false, `${how}：手势关了`);
+      eq(look(d), l0, `${how}：一个字不变`);
+      eq(steps(d), s0, `${how}：历史不多一步`);
+      eq(r.base.state.gesture, null, `${how}：底座的状态里没有手势`);
+    }
+    r.base.close(); r.snap.close();
   });
 });

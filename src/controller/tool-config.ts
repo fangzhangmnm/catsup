@@ -1,0 +1,170 @@
+// src/controller/tool-config.ts —— 工具配置的规范：每个工具一张声明式选项表（大刀第四十刀，统筹 11-26 定：老的那张整张原样搬进 src/controller）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。从老的 src/editor/tool-config.ts（created 2026-10-21 by Claude Fable 5.1，规范 = ai-docs/20261021-tool-config-spec.md）原样拷来：
+//   选项的类型和 ToolConfig 这个类一字不改；老文件一个字不动、老程序照旧用它，老程序清掉时删老的那一份。
+// 表这一刀只搬了 create 一行（统筹 11-26：整张搬不干净就先只搬这一行）。没搬的行引着老东西：
+//   弧的画法 → src/editor/arc-build.ts；画画的笔 / 橡皮 → src/paint/brush-records.ts；表面指派 → src/editor/surface-assign.ts；
+//   选择那一行的默认值在加载时问 matchMedia 猜设备；整张表的类型约束引老 editor.ts 的 Tool。哪把工具进了新的线，它那一行跟着搬。
+// 值：这一刀底座只给默认值（ToolCtx.config.options = 这把工具那一行现在的值）。改过的值以后住工作台（工具的选项是工作台的东西），这一刀不接。
+// 删除的「默认溶解」（老表的 erase.action）以后也是这张表里的一项，删除工具进表时跟着搬。
+//
+// 老文件头的规矩（原样）：
+// 一句话：**每个工具一张声明式选项表**（类型 / 取值 / 默认 / scope / 修饰键），其余一切——校验、修饰键临时覆盖、订阅、
+// 持久化路由、底部选项条 UI——都从表长出来；消费方只会 `config.get(tool, key)`，UI 只会 `config.entries(tool)`。
+//
+// 规矩（第一天立）：
+//   ① 新选项 = 表里加一行，不许在工具代码里私藏 `let mode = ...`；表就是 SSoT。
+//   ② 每行必答「换台机器该跟吗？换个文档该跟吗？」→ scope = session（只活这一次）/ device（跟机器）/ doc（跟文档）。
+//      本版全部 session（没经 user 同意不开新持久化；device 路由已留接缝，改一个词 + main 递 kv 即生效；doc 归数据契约，未接）。
+//   ③ 修饰键 = **按住时的临时覆盖**（SU 同款：Ctrl 按着 = 另一种模式，松开回来），不改存的值；要锁定走选项条。
+//   ④ 值永远合法：enum 不在表里 → 忽略；number 夹到 [min, max] 并按 step 量化；bool 强转。
+//   ⑤ 模块零 DOM、零 editor import：node 直测（test/tool-config.test.ts）。
+import type { QuantityTag } from "./units.ts";
+
+export type OptionScope = "session" | "device" | "doc";
+export interface Modifiers { ctrl?: boolean; shift?: boolean; }
+
+/** 各种选项共有的两条露不露规矩（2026-10-30 从 number / bool 各自那条收到一处）。 */
+interface OptionShown {
+  /** 只在这几个工作台露（软边橡皮的「最大角度」只管硬表面：网格体的边是拓扑，标平滑不看角度；移动的「复制」自由建模的移动不认）。 */
+  readonly modes?: readonly string[];
+  /** 只在同一组里另一个选项取这几个值时才露（拉出的「锁比例」只给平的形状；手柄的「朝向」只在手柄开着时；bool 按 "true" / "false" 比）。 */
+  readonly shownWhen?: { readonly key: string; readonly in: readonly string[] };
+  /** 这个选项有自己的控件、不进工具条（画画的大小 / 浓度 = 左栏 dial 那两根竖滑条，1-7）。值、存法照旧在这张表里。 */
+  readonly elsewhere?: boolean;
+}
+export interface EnumOption extends OptionShown {
+  readonly kind: "enum";
+  readonly label: string;
+  readonly values: readonly { readonly id: string; readonly label: string; readonly hint?: string }[];
+  readonly def: string;
+  readonly scope: OptionScope;
+  /** 按住修饰键时临时成为哪个值（ctrl / shift / ctrlShift）。 */
+  readonly modifiers?: { readonly ctrl?: string; readonly shift?: string; readonly ctrlShift?: string };
+}
+export interface NumberOption extends OptionShown {
+  readonly kind: "number";
+  readonly label: string;
+  readonly def: number;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  /** 显示单位（纯标注；值的量纲由选项自己定义——调参纪律） */
+  readonly unit?: string;
+  /** 这个数是一个物理量（值存 SI：米 / 米每秒）：显示、− +、打字都按用户选的单位（units.ts；2026-10-28 user「都单位和用户选择单位对齐」）。给了它 unit 就不看。 */
+  readonly quantity?: QuantityTag;
+  readonly scope: OptionScope;
+}
+export interface BoolOption extends OptionShown {
+  readonly kind: "bool";
+  readonly label: string;
+  readonly def: boolean;
+  readonly scope: OptionScope;
+  /** 有图标 = 画成图标开关（label 当提示字；拾取 点 / 边 / 面，user 10-28 夜「最好换成icon」）。 */
+  readonly icon?: string;
+}
+export type OptionDef = EnumOption | NumberOption | BoolOption;
+export type OptionTable = Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
+
+type ValueOf<D> = D extends EnumOption ? D["values"][number]["id"] : D extends NumberOption ? number : D extends BoolOption ? boolean : never;
+
+/** 持久化接缝（device scope 用）：同步 get / set，与 app 的 device-kv 同形。 */
+export interface OptionKv { get(key: string): string | null; set(key: string, v: string | null): void; }
+
+/** 一个工具当前的全部选项（给 UI 生成用）。 */
+export interface OptionEntry { readonly key: string; readonly def: OptionDef; readonly value: string | number | boolean; }
+
+export class ToolConfig<T extends OptionTable> {
+  private readonly values = new Map<string, string | number | boolean>();
+  private readonly subs = new Set<(tool: string, key: string) => void>();
+  readonly table: T;
+  private readonly kv: OptionKv | undefined;
+  private readonly kvPrefix: string;
+  /** node strip-types 不认参数属性，故显式赋值。 */
+  constructor(table: T, kv?: OptionKv, kvPrefix = "catsup.tool.") {
+    this.table = table; this.kv = kv; this.kvPrefix = kvPrefix;
+    for (const [tool, opts] of Object.entries(table)) for (const [key, def] of Object.entries(opts as Record<string, OptionDef>)) {
+      let v: string | number | boolean = def.def;
+      if (def.scope === "device" && kv) { const raw = kv.get(this.kvKey(tool, key)); if (raw !== null) { const parsed = this.coerce(def, def.kind === "number" ? Number(raw) : def.kind === "bool" ? raw === "1" : raw); if (parsed !== undefined) v = parsed; } }
+      this.values.set(this.k(tool, key), v);
+    }
+  }
+  private k(tool: string, key: string): string { return `${tool}.${key}`; }
+  private kvKey(tool: string, key: string): string { return `${this.kvPrefix}${tool}.${key}`; }
+
+  /** 当前值（合法性由 set 保证）。 */
+  get<K extends keyof T & string, O extends keyof T[K] & string>(tool: K, key: O): ValueOf<T[K][O]> {
+    return this.values.get(this.k(tool, key)) as ValueOf<T[K][O]>;
+  }
+  /** 写值：非法值被拒（返回 false，不改）；合法则存 + 按 scope 落盘 + 通知订阅者。 */
+  set<K extends keyof T & string, O extends keyof T[K] & string>(tool: K, key: O, value: ValueOf<T[K][O]> | string | number | boolean): boolean {
+    const def = this.table[tool]?.[key] as OptionDef | undefined;
+    if (!def) return false;
+    const v = this.coerce(def, value);
+    if (v === undefined) return false;
+    if (this.values.get(this.k(tool, key)) === v) return true;
+    this.values.set(this.k(tool, key), v);
+    if (def.scope === "device" && this.kv) this.kv.set(this.kvKey(tool, key), typeof v === "boolean" ? (v ? "1" : "0") : String(v));
+    for (const fn of this.subs) fn(tool, key);
+    return true;
+  }
+  /** 回默认（一个工具的全部选项）。 */
+  reset(tool: keyof T & string): void {
+    for (const [key, def] of Object.entries(this.table[tool] ?? {})) this.set(tool, key as keyof T[typeof tool] & string, def.def);
+  }
+  /** 按住修饰键时的有效值（只对带 modifiers 的 enum 有意义；其余原样）。 */
+  effective<K extends keyof T & string, O extends keyof T[K] & string>(tool: K, key: O, mods: Modifiers): ValueOf<T[K][O]> {
+    const def = this.table[tool]?.[key] as OptionDef | undefined;
+    const base = this.get(tool, key);
+    if (!def || def.kind !== "enum" || !def.modifiers) return base;
+    const m = def.modifiers;
+    const pick = mods.ctrl && mods.shift ? m.ctrlShift : mods.ctrl ? m.ctrl : mods.shift ? m.shift : undefined;
+    // 只有两档的：按住修饰键 = 换到另一档（选项切到了那一档，按住就换回来；user 10-30「shift ctrl是模式切换覆盖，就是可以换回来？」）；三档以上 = 按住哪个就是哪一档
+    if (pick !== undefined && pick === base && def.values.length === 2) return def.values.find((x) => x.id !== base)!.id as ValueOf<T[K][O]>;
+    return (pick !== undefined && def.values.some((x) => x.id === pick) ? pick : base) as ValueOf<T[K][O]>;
+  }
+  /** 一个工具的选项条目（声明顺序），没有选项 → []。 */
+  entries(tool: string): OptionEntry[] {
+    const opts = this.table[tool];
+    if (!opts) return [];
+    return Object.entries(opts)
+      .filter(([, def]) => !def.elsewhere && !(def.shownWhen && !def.shownWhen.in.includes(String(this.values.get(this.k(tool, def.shownWhen.key))))))
+      .map(([key, def]) => ({ key, def, value: this.values.get(this.k(tool, key))! }));
+  }
+  /** 某个 enum 值的标签（UI / hint 用）。 */
+  labelOf(tool: string, key: string, value: string): string {
+    const def = this.table[tool]?.[key];
+    if (!def || def.kind !== "enum") return String(value);
+    return def.values.find((v) => v.id === value)?.label ?? String(value);
+  }
+  subscribe(fn: (tool: string, key: string) => void): () => void { this.subs.add(fn); return () => { this.subs.delete(fn); }; }
+
+  private coerce(def: OptionDef, value: unknown): string | number | boolean | undefined {
+    switch (def.kind) {
+      case "enum": return typeof value === "string" && def.values.some((v) => v.id === value) ? value : undefined;
+      case "number": {
+        const n = typeof value === "number" ? value : Number(value);
+        if (!Number.isFinite(n)) return undefined;
+        const clamped = Math.min(def.max, Math.max(def.min, n));
+        const dp = Math.max(0, -Math.floor(Math.log10(def.step) + 1e-9)) + 2;   // 浮点尾巴按步长的小数位数截掉（0.05 × 15 = 0.7500000000000001 → 0.75；工具条上原样显示过）
+        const q = Number((def.min + Math.round((clamped - def.min) / def.step) * def.step).toFixed(dp));   // 以 min 为格点原点量化
+        return Math.min(def.max, Math.max(def.min, q));                                  // 量化可能跳出 max，再夹一次
+      }
+      case "bool": return typeof value === "boolean" ? value : value === "1" || value === "true" ? true : value === "0" || value === "false" ? false : undefined;
+    }
+  }
+}
+
+// ---------------- CatsUp 的表（SSoT）----------------
+export const TOOL_OPTIONS = {
+  /** 新建（自由建模；纪元账本 FM182，user 10-27「然后能不能加一个新建的tool，就是拖动然后新建，可以马前炮和马后炮，如果你想用马前炮的尺寸就点击」）：
+   *  新建什么 + 点一下时的尺寸（= 马前炮；拖 = 拖多大就多大）。尺寸 = 边长（立方体 / 平面）或直径（圆柱 / 圆锥 / 球），存米、按显示单位显示。马后炮（对齐 / 尺寸 / 段数）照右键新建那一套。 */
+  create: {
+    // 线圈排前面、默认圆圈（2026-10-28 夜 user「新建其实更常用的是2d的edge loop」）
+    kind: { kind: "enum", label: "形状", values: [{ id: "circleLoop", label: "圆圈（只有边）" }, { id: "squareLoop", label: "方框（只有边）" }, { id: "box", label: "立方体" }, { id: "cylinder", label: "圆柱" }, { id: "cone", label: "圆锥" }, { id: "sphere", label: "球" }, { id: "plane", label: "平面" }], def: "circleLoop", scope: "session" },
+    // 平的形状拖的时候锁不锁长宽比（user 10-28 夜「拉出方框能不能拖动选择aspect，所以就是有锁aspect的和可以算aspect的」）：关 = 拖到哪长宽就多少（圆圈 = 椭圆），开 = 正方 / 正圆；按住 Shift 临时反过来
+    lockAspect: { kind: "bool", label: "锁比例", def: false, scope: "session", shownWhen: { key: "kind", in: ["circleLoop", "squareLoop", "plane"] } },
+    size: { kind: "number", label: "点一下的尺寸", def: 1, min: 0.01, max: 10000, step: 0.01, quantity: { q: "length" }, scope: "session" },   // 量化以 min 为格点原点：min = step（0.001 / 0.1 会把 0.5 量成 0.501）
+  },
+} as const satisfies Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
+
+export type CatsUpToolConfig = ToolConfig<typeof TOOL_OPTIONS>;
