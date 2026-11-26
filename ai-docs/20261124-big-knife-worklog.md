@@ -969,3 +969,25 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
 - 03:10 丁提交；
 - 03:12 戊 3 + 己提交；
 - 03:14 收尾：`npm test` 27 个文件 417 过 0 红 5 待办；`node test/par.mjs --old`（连老程序）309 个文件 3324 过 0 红 10 待办、32 秒（老程序的测试没有一个用到删掉的东西）；tsc 0 错。
+
+### 第三十二刀前一半 + 之后的小刀（03:15 开工；Claude Opus 5.5，Catsup小弟）
+
+**第三十二刀前一半（9a95e123）**：开发页面 `scripts/engine-view/`（document → AssetSceneSource → 转接 → Renderer3，手写固定斜看相机）+ `shot.mjs` 无头截两张（方块 36 个三角形顶点 / 12 条边；环切 + 顶面挤出 0.6 + 挪顶面两点 84 / 28），两张都画对了。截图在 `scripts/engine-view/out/`（不进 git）；打包产物放系统临时目录、跑完删（放进仓里会被守卫当成 scripts/ 的源码，打包后带着 document 自己装配的几行）。
+- 转接 `src/workpiece-view/stream-adapter.ts` 写完时 user 定了「渲染器的接口重写成直接拉 SceneSource」，统筹叫停；之后统筹让照样提交，文件开头写明过渡用、接口重写那一刀里删。守卫 #6 照登记：#3 往外 12 → 15，显示那一头出口加块流 / 几何的类型、出文件夹 7 → 10 行；登记册同改。
+- 没做（等接口定了再做，统筹 11-26）：公共乱走挂对照、删 `asset-scene-source.test.ts` 和没人用的工具。
+- 接这一次摸出来渲染器要的（给重写接口用）：面四个属性 position / normal / aColor / aColorB（单精度）；线两种形状，像素线每段两个顶点（position / color / aOther / aW1 / aW2 / aFlag）、粗线每段一个实例（seg / col / w1 / w2 / flag），随渲染器的线稿设定换；场景包围球（远平面和相机要，SceneSource 没有，转接自己算）；双精度转单精度现在在转接里。
+- 顺带看到：地面网格的蓝色竖轴从方块顶面透出来一截（引擎画网格的事，只记一句）。
+
+**小刀第 1 条：经 document 拖 N 个点（c68a8aa4，`scripts/document-drag-measure.mts`）**。一样东西只有 point.position（f64 宽 3），`beginGesture` → `appendCommand(asset.setAttributeValues, 全部行)` → 每帧 `modifyPreviousCommand` + `publishFrame` × 60（前 5 帧热身不算）→ `commitGesture` → `undo`。三截 = 退回记号（手势的 backTo）/ 重跑这一条（手势的 run + modifyPreviousCommand 里余下的）/ 发一帧（publishFrame）。node v24.21.0，墙上时间，每帧中位数，ms：
+
+| 行数 | 退回记号 | 重跑这一条 | 发一帧 | 一帧合计 | 落定一次 | 撤销一次 | table-touch 一帧（没账 / 开账） | table-touch 落定 / 撤销（没账） |
+|---|---|---|---|---|---|---|---|---|
+| 一万 | 0.71 | 1.50 | 0.15 | 2.42 | 2.36 | 2.58 | 0.49 / 0.39 | 4.12 / 4.14 |
+| 十万 | 8.27 | 18.33 | 1.09 | 28.33 | 12.64 | 13.61 | 2.98 / 2.44 | 17.40 / 17.27 |
+| 一百万 | 88.91 | 188.81 | 11.15 | 290.16 | 67.56 | 102.10 | 26.09 / 26.95 | 33.17 / 97.17 |
+
+- 参数交的是 Float64Array / Int32Array（拖动的工具该交的样子）。交普通的数的清单（第三个参数 `plain`）：一万 3.35、十万 35.05、一百万 478.52 ms / 帧，多出来的在手势记参数时那份深拷贝（`lib/undo/json.ts take`，一个数一个数查、一个数一个数抄；十万的剖析里占 24%）。
+- 经 document 比 table-touch 慢 5–11 倍：table-touch 每帧只是 touch + 写 + flush；document 这条路每帧要先退回记号（把上一帧写的那一百万行撤回去）、再把命令整条重跑（查参数形状、抄参数、逐行写、每行记账）。十万的剖析里大头是 `arrays.ts writeRaw` 15%、`_noteCell` 11%、`note` 5%（每一格记一笔），垃圾回收 7%。代价是指导意见，这里只报数、不改。
+
+**小刀第 2 条：`lib/expansion/placement.ts` 的 rotation3 接数学小库**：`Math.hypot / cos / sin` → `lib/exact-math` 的 `hypot / cos / sin`（`Math.PI` 是常数，不动）。`src/workpiece-view/display-geometry.ts` 那 5 处照单子不动；没加新守卫。全套 27 个文件 417 过 0 红、类型检查 0 错；用到 lib/expansion 的只有新的线，没跑 `--old`。
+- **记一句**：老内核的命令（`src/mesh` 那一套）还用引擎自己的数学，所以在老内核重写之前，命令算出来的位置在不同机器上还不保证逐位一样；摆放这一截现在逐位一样了。

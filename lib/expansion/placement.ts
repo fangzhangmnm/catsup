@@ -5,7 +5,10 @@
 //   两边不互相 import，上一代那一份跟着 lib/workpiece 在第十二刀一起删）。
 //   读摆放只经这里：一项部件和它摆的那个 asset 自己的 transform → 用哪一份（placementValue）→ 旋转、缩放、平移（placementOf）。
 //   别处不许直接读 override 里的 transform（以后摆放搬进表，只改这个文件）。
+//   大刀第三十二刀之后的小刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：rotation3 的 hypot / cos / sin 改用数学小库（lib/exact-math），各台机器算出来逐位一样。
+//   老内核的命令（src/mesh 那一套）还用引擎自己的数学，所以在老内核重写之前，命令算出来的位置在不同机器上还不保证逐位一样。
 import type { Json } from "../undo/index.ts";
+import { cos, hypot, sin } from "../exact-math/index.ts";
 
 /** 摆放的那个 property 的名字。 */
 export const TRANSFORM = "transform";
@@ -49,9 +52,9 @@ export function placementOf(override: { readonly [name: string]: Json } | undefi
 
 /** 轴（不用是单位长）+ 角度（度）→ 3×3 旋转，行优先，写进 m[o..o+9]。 */
 export function rotation3(a0: number, a1: number, a2: number, deg: number, m: Float64Array, o: number): void {
-  const n = Math.hypot(a0, a1, a2);
+  const n = hypot(a0, a1, a2);
   const u0 = a0 / n, u1 = a1 / n, u2 = a2 / n;
-  const th = (deg * Math.PI) / 180, c = Math.cos(th), s = Math.sin(th), q = 1 - c;
+  const th = (deg * Math.PI) / 180, c = cos(th), s = sin(th), q = 1 - c;
   m[o] = c + u0 * u0 * q; m[o + 1] = u0 * u1 * q - u2 * s; m[o + 2] = u0 * u2 * q + u1 * s;
   m[o + 3] = u1 * u0 * q + u2 * s; m[o + 4] = c + u1 * u1 * q; m[o + 5] = u1 * u2 * q - u0 * s;
   m[o + 6] = u2 * u0 * q - u1 * s; m[o + 7] = u2 * u1 * q + u0 * s; m[o + 8] = c + u2 * u2 * q;
