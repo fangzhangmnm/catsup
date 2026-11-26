@@ -60,9 +60,11 @@ const OUT: Record<string, readonly string[]> = {
   "#6 老的自由建模内核 · 新的表 ↔ 老内核（src/mesh/ 的 MeshKernel）和按名字读写保留名的小函数（src/mesh/reserved-columns.ts）· 去向：施工单第二十九刀定的这一处（新的线里唯一 import 老内核的文件）；src/mesh 搬家另说": [
     "src/freeform/kernel-bridge.ts → src/mesh/mesh-kernel.ts",
     "src/freeform/kernel-bridge.ts → src/mesh/reserved-columns.ts",
+    "src/freeform/commands.ts → src/mesh/ops/index.ts",   // 大刀第三十刀：十二条 mesh.* 各跑一条现成的老内核操作（施工单第三十刀定的）
+    "src/freeform/commands.ts → src/mesh/edge-smooth.ts",   // 大刀第三十刀：mesh.setEdgeMarks 走老的标记规矩 markEdges / isMarked
   ],
 };
-const PIN_OUT = 18;   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）
+const PIN_OUT = 20;   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */

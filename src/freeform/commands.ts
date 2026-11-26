@@ -1,0 +1,265 @@
+// src/freeform/commands.ts —— 大刀第三十刀：十二条 mesh.* 上层命令（施工单 ai-docs/20261121-big-knife-workorder.md「第三十刀」）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。肉身，不是契约：这里错了，文档还是对的。
+// 每条都是一层薄壳：查参数 → 把这样东西的几何读进老内核（kernel-bridge 的 loadKernel）→ 跑一条现成的老内核操作 → 把差写回表（writeBack）。
+// 不写新的建模算法；老内核和它的操作一行不改。登记 FREEFORM_REGISTRATION 只登命令，不交规矩、不建表；document 的标准登记不动。
+// 每条都一样的规矩：
+//   ① 元素用这样东西自己表里的行号指；换不成内核的号（不在、死了、不是整数、给了两遍）= 抛，什么都不动。
+//   ② 长度一律米（表里存微米，换算归转接）。边上的 t 从这条边在表里写的第一个点那头量。
+//   ③ 东西不是自由建模的几何（lib/mesh 认不出）= 抛；一张几何的表都没有的定义 = 空网格（mesh.addPrimitive 往里加，写回时建六列 + 单位注记）。
+//   ④ 老操作说不行（抛、交回原因、什么都没做成）= 带它的原因抛，什么都不动（内核是读进来的副本，写回之前表一格没动）。
+//   ⑤ 交回新长出来的元素的行号 { points, edges, faces } = 写回时新加的行（老内核删了又在同一个号上造的，转接看成「改了」，写进原来那一行，不算新的）。
+//   ⑥ 单独落定之后 lib/mesh 认得出、规矩 index 过（写回的承诺）。
+import type { AssetWriter, Guid } from "../../lib/asset-workpiece/index.ts";
+import type { CommandRegistry, Param, Shape } from "../../lib/command-registry/index.ts";
+import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
+import type { WritePass } from "../../lib/undo/index.ts";
+import { loadKernel, setCarried, writeBack, type AddedRows, type KernelWork } from "./kernel-bridge.ts";
+import {
+  addPrimitive, bevelEdges, deleteSelection, extrudeAndOffset, fillOrBridge, flipFaces, insetFaces, isFlatPrimitive, knife, knifeCheck, loopCuts,
+  makeFaceRing, mergeVerts, planMakeFace, type KnifeStop, type PrimitiveKind,
+} from "../mesh/ops/index.ts";
+import { isMarked, markEdges } from "../mesh/edge-smooth.ts";
+
+type Dom = "point" | "edge" | "face";
+type Args = Readonly<Record<string, unknown>>;
+type Pt = { x: number; y: number; z: number };
+const NONE: AddedRows = Object.freeze({ points: [], edges: [], faces: [] });
+const KINDS: readonly PrimitiveKind[] = ["box", "plane", "cylinder", "cone", "sphere", "circleLoop", "squareLoop"];
+const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
+const MICRO = 1e6;
+
+function fail(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const has = (a: Args, k: string) => Object.prototype.hasOwnProperty.call(a, k) && a[k] !== undefined;
+
+/** 读进老内核。东西不在 / 认不出 = 抛。 */
+function load(cmd: string, w: AssetWriter, g: Guid): KernelWork {
+  if (!w.has(g)) fail(cmd, `guid: ${g} is not in this file`);
+  const r = loadKernel(w, g);
+  if (r.kind !== "loaded") fail(cmd, `${g} is not freeform geometry: ${r.detail}`);
+  return r.work;
+}
+/** 行号 → 内核的号（规矩 ①）。 */
+function ids(cmd: string, work: KernelWork, d: Dom, v: unknown, field: string): number[] {
+  const out: number[] = [], seen = new Set<number>();
+  for (const r of v === undefined ? [] : Array.from(v as ArrayLike<number>)) {
+    if (!Number.isInteger(r)) fail(cmd, `${field}: ${r} is not a row number`);
+    const id = work.idOfRow(d, r);
+    if (id < 0) fail(cmd, `${field}: row ${r} is not a live ${d}`);
+    if (seen.has(id)) fail(cmd, `${field}: row ${r} is given twice (or is the same ${d} as another row given)`);
+    seen.add(id); out.push(id);
+  }
+  return out;
+}
+const finite = (cmd: string, field: string, x: unknown): number => { if (typeof x !== "number" || !Number.isFinite(x)) fail(cmd, `${field}: ${String(x)} is not a finite number`); return x; };
+const positive = (cmd: string, field: string, x: unknown): number => { const v = finite(cmd, field, x); if (!(v > 0)) fail(cmd, `${field}: ${v} must be more than 0`); return v; };
+const intIn = (cmd: string, field: string, x: unknown, lo: number, hi: number): number => {
+  if (!Number.isInteger(x) || (x as number) < lo || (x as number) > hi) fail(cmd, `${field}: ${String(x)} must be a whole number from ${lo} to ${hi}`);
+  return x as number;
+};
+const vec = (cmd: string, field: string, v: unknown): Pt => {
+  const a = v as readonly unknown[];
+  return { x: finite(cmd, `${field}[0]`, a[0]), y: finite(cmd, `${field}[1]`, a[1]), z: finite(cmd, `${field}[2]`, a[2]) };
+};
+/** 跑老操作：抛了 = 带原因再抛（规矩 ④）。 */
+function attempt<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) { return fail(cmd, `the old kernel refused: ${msg(e)}`); } }
+function finish(cmd: string, w: AssetWriter, p: WritePass, g: Guid, work: KernelWork): AddedRows {
+  try { return writeBack(w, p, g, work); } catch (e) { return fail(cmd, msg(e)); }
+}
+/** 边上的 t（规矩 ②）：表里这条边写的第一个点不是内核的 edgeA = 反过来。 */
+function tOnEdge(w: AssetWriter, g: Guid, work: KernelWork, row: number, e: number, t: number): number {
+  const first = w.table(g, "edge")!.column("point")[2 * row];
+  return work.rowAtLoad("point", work.kernel.edgeA[e]) === first ? t : 1 - t;
+}
+/** 选区三样（点 / 边 / 面），至少一样不空。 */
+function selection(cmd: string, work: KernelWork, a: Args) {
+  const s = { verts: ids(cmd, work, "point", a.points, "points"), edges: ids(cmd, work, "edge", a.edges, "edges"), faces: ids(cmd, work, "face", a.faces, "faces") };
+  if (!s.verts.length && !s.edges.length && !s.faces.length) fail(cmd, "give at least one of points, edges, faces");
+  return s;
+}
+
+const GUID: Param = { shape: { kind: "guid" }, doc: "The definition whose freeform geometry this changes." };
+const ROWS = (what: string, optional = false): Param => ({ shape: { kind: "numbers", allowEmpty: true }, ...(optional ? { optional: true as const } : {}), doc: `Row numbers of ${what} in the asset's own tables.` });
+const NUM: Shape = { kind: "number" };
+const VEC3: Shape = { kind: "tuple", of: [NUM, NUM, NUM] };
+
+/** 十二条命令登记进一本登记册。 */
+export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): void {
+  const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) =>
+    reg.define({ name, tier: "high", doc, params, run: (w, p, a) => run(w, p, a as Args, name) });
+
+  def("mesh.addPrimitive", "Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) to the freeform geometry; lengths in meters.", {
+    guid: GUID,
+    kind: { shape: { kind: "string" }, doc: `One of ${KINDS.join(", ")}.` },
+    frame: { shape: { kind: "record", fields: { o: { shape: VEC3 }, x: { shape: VEC3 }, y: { shape: VEC3 }, z: { shape: VEC3 } } }, doc: "Where it goes: origin o and the three axes x, y, z, in meters." },
+    size: { shape: VEC3, doc: "Box: width, depth, height; cylinder / cone: radius, radius, height; sphere: radius x3; plane / square loop: width, depth, 0; circle loop: x radius, y radius, 0." },
+    segments: { shape: NUM, optional: true, doc: "Segments around for round kinds (3 to 1024; the old default is 16)." },
+  }, (w, p, a, C) => {
+    const kind = a.kind as PrimitiveKind;
+    if (!KINDS.includes(kind)) fail(C, `kind: ${String(a.kind)} is not one of ${KINDS.join(", ")}`);
+    const f = a.frame as Record<string, unknown>, fr = { o: vec(C, "frame.o", f.o), x: vec(C, "frame.x", f.x), y: vec(C, "frame.y", f.y), z: vec(C, "frame.z", f.z) };
+    const det = fr.x.x * (fr.y.y * fr.z.z - fr.y.z * fr.z.y) - fr.x.y * (fr.y.x * fr.z.z - fr.y.z * fr.z.x) + fr.x.z * (fr.y.x * fr.z.y - fr.y.y * fr.z.x);
+    if (!(Math.abs(det) > 0)) fail(C, "frame: the three axes do not span space");
+    const sz = vec(C, "size", a.size), flat = isFlatPrimitive(kind);
+    positive(C, "size[0]", sz.x); positive(C, "size[1]", sz.y);
+    if (!flat) positive(C, "size[2]", sz.z);
+    const segments = has(a, "segments") ? intIn(C, "segments", a.segments, 3, 1024) : 16;
+    const work = load(C, w, a.guid as Guid);
+    attempt(C, () => addPrimitive(work.kernel, kind, fr, [sz.x, sz.y, flat ? 0 : sz.z], segments));
+    return finish(C, w, p, a.guid as Guid, work);
+  });
+
+  def("mesh.transformPoints", "Moves points by an affine transform (3x4, row major, meters). Writes point.position directly; nothing else changes.", {
+    guid: GUID, points: ROWS("the points to move"),
+    xform: { shape: { kind: "numbers" }, doc: "12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters." },
+  }, (w, p, a, C) => {
+    const g = a.guid as Guid;
+    if (!w.has(g)) fail(C, `guid: ${g} is not in this file`);
+    const m = readMesh(meshTablesOf(w, g));
+    if (m.kind === "unreadable") fail(C, `${g} is not freeform geometry: ${m.detail}`);
+    const x = Array.from(a.xform as ArrayLike<number>);
+    if (x.length !== 12) fail(C, `xform: has ${x.length} numbers, not 12`);
+    x.forEach((v, i) => finite(C, `xform[${i}]`, v));
+    const t = w.table(g, "point"), rows = Array.from(a.points as ArrayLike<number>), seen = new Set<number>();
+    for (const r of rows) {
+      if (!Number.isInteger(r) || !t || !t.alive(r)) fail(C, `points: row ${r} is not a live point`);
+      if (seen.has(r)) fail(C, `points: row ${r} is given twice`);
+      seen.add(r);
+    }
+    if (!rows.length || !t) return NONE;
+    const pos = t.column("position"), out = new Array<number>(3 * rows.length);
+    rows.forEach((r, i) => {
+      const px = pos[3 * r] / MICRO, py = pos[3 * r + 1] / MICRO, pz = pos[3 * r + 2] / MICRO;
+      out[3 * i] = (x[0] * px + x[1] * py + x[2] * pz + x[3]) * MICRO;
+      out[3 * i + 1] = (x[4] * px + x[5] * py + x[6] * pz + x[7]) * MICRO;
+      out[3 * i + 2] = (x[8] * px + x[9] * py + x[10] * pz + x[11]) * MICRO;
+    });
+    t.set(p, "position", rows, out);
+    return NONE;
+  });
+
+  def("mesh.extrudeRegion", "Extrudes faces as one region (or edges / points) and moves the new part by an offset in meters.", {
+    guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true), offset: { shape: VEC3, doc: "How far the extruded part moves, meters." },
+  }, (w, p, a, C) => {
+    const work = load(C, w, a.guid as Guid), s = selection(C, work, a), o = vec(C, "offset", a.offset);
+    attempt(C, () => extrudeAndOffset(work.kernel, s, o));
+    return finish(C, w, p, a.guid as Guid, work);
+  });
+
+  def("mesh.cutFace", "Cuts one face along a path of stops: {v: point row} | {e: edge row, t} | {p: {x, y, z} inside the face, meters}.", {
+    guid: GUID, face: { shape: NUM, doc: "Row of the face to cut." }, path: { shape: { kind: "list", of: { kind: "json" } }, doc: "The stops, from one point on the face's ring, through points inside, to another point on the ring." },
+  }, (w, p, a, C) => {
+    const g = a.guid as Guid, work = load(C, w, g), [f] = ids(C, work, "face", [a.face], "face");
+    const path: KnifeStop[] = (a.path as readonly unknown[]).map((st, i) => {
+      const s = st as Record<string, unknown>, at = `path[${i}]`;
+      if (s && typeof s === "object" && has(s, "v") && Object.keys(s).length === 1) return { v: ids(C, work, "point", [s.v], `${at}.v`)[0] };
+      if (s && typeof s === "object" && has(s, "e") && has(s, "t") && Object.keys(s).length === 2) {
+        const t = finite(C, `${at}.t`, s.t);
+        if (!(t > 0 && t < 1)) fail(C, `${at}.t: ${t} must be between 0 and 1`);
+        const e = ids(C, work, "edge", [s.e], `${at}.e`)[0];
+        return { e, t: tOnEdge(w, g, work, s.e as number, e, t) };
+      }
+      if (s && typeof s === "object" && has(s, "p") && Object.keys(s).length === 1) { const q = s.p as Record<string, unknown>; return { p: { x: finite(C, `${at}.p.x`, q?.x), y: finite(C, `${at}.p.y`, q?.y), z: finite(C, `${at}.p.z`, q?.z) } }; }
+      return fail(C, `${at}: a stop is {v}, {e, t} or {p}`);
+    });
+    const why = attempt(C, () => knifeCheck(work.kernel, f, path));
+    if (why !== null) fail(C, `the old kernel refused: ${why}`);
+    attempt(C, () => knife(work.kernel, f, path));
+    return finish(C, w, p, g, work);
+  });
+
+  def("mesh.cutLoop", "Loop cut through an edge (the old kernel's loop cut).", {
+    guid: GUID, edge: { shape: NUM, doc: "Row of the edge the loop starts from." },
+    cuts: { shape: NUM, optional: true, doc: "How many loops (1 to 64; default 1)." },
+    t: { shape: NUM, optional: true, doc: "Where on the start edge, from the first point the table writes for it (0 to 1, not the ends; default 0.5)." },
+  }, (w, p, a, C) => {
+    const g = a.guid as Guid, work = load(C, w, g), [e] = ids(C, work, "edge", [a.edge], "edge");
+    const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 1, 64) : 1;
+    const t0 = has(a, "t") ? finite(C, "t", a.t) : 0.5;
+    if (!(t0 > 0 && t0 < 1)) fail(C, `t: ${t0} must be between 0 and 1`);
+    const r = attempt(C, () => loopCuts(work.kernel, e, cuts, tOnEdge(w, g, work, a.edge as number, e, t0)));
+    if (!r.edges.length) fail(C, "the old kernel refused: there is no loop through this edge");
+    return finish(C, w, p, g, work);
+  });
+
+  def("mesh.deleteElements", "Deletes points / edges / faces (the old kernel's delete); dissolve = remove them and merge what was around them.", {
+    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+    dissolve: { shape: { kind: "boolean" }, optional: true, doc: "Dissolve instead of delete (default false)." },
+  }, (w, p, a, C) => {
+    const work = load(C, w, a.guid as Guid), s = selection(C, work, a);
+    attempt(C, () => deleteSelection(work.kernel, s, a.dissolve === true));
+    return finish(C, w, p, a.guid as Guid, work);
+  });
+
+  def("mesh.insetFaces", "Insets faces, each by the same distance in meters.", {
+    guid: GUID, faces: ROWS("the faces to inset"), distance: { shape: NUM, doc: "Inset distance, meters (more than 0)." },
+  }, (w, p, a, C) => {
+    const work = load(C, w, a.guid as Guid), fs = ids(C, work, "face", a.faces, "faces"), d = positive(C, "distance", a.distance);
+    if (!fs.length) fail(C, "faces: give at least one face");
+    attempt(C, () => insetFaces(work.kernel, fs, d));
+    return finish(C, w, p, a.guid as Guid, work);
+  });
+
+  def("mesh.bevelEdges", "Bevels edges by a width in meters, with segments.", {
+    guid: GUID, edges: ROWS("the edges to bevel"), width: { shape: NUM, doc: "Bevel width, meters (more than 0)." },
+    segments: { shape: NUM, optional: true, doc: "Segments across the bevel (1 to 64; default 1)." },
+  }, (w, p, a, C) => {
+    const work = load(C, w, a.guid as Guid), es = ids(C, work, "edge", a.edges, "edges"), wd = positive(C, "width", a.width);
+    const seg = has(a, "segments") ? intIn(C, "segments", a.segments, 1, 64) : 1;
+    if (!es.length) fail(C, "edges: give at least one edge");
+    attempt(C, () => bevelEdges(work.kernel, es, wd, seg));
+    return finish(C, w, p, a.guid as Guid, work);
+  });
+
+  def("mesh.mergePoints", "Merges points into one: at their center, at the first one given, or at a position in meters.", {
+    guid: GUID, points: ROWS("the points to merge (two or more)"),
+    target: { shape: { kind: "json" }, doc: "\"center\", \"first\", or [x, y, z] in meters." },
+  }, (w, p, a, C) => {
+    const work = load(C, w, a.guid as Guid), vs = ids(C, work, "point", a.points, "points");
+    if (vs.length < 2) fail(C, "points: give two or more points");
+    const t = a.target === "center" || a.target === "first" ? a.target : Array.isArray(a.target) && a.target.length === 3 ? vec(C, "target", a.target) : fail(C, "target: \"center\", \"first\" or [x, y, z]");
+    attempt(C, () => mergeVerts(work.kernel, vs, t));
+    return finish(C, w, p, a.guid as Guid, work);
+  });
+
+  def("mesh.fillFaces", "Makes a face from what is given, the way the old F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.", {
+    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+  }, (w, p, a, C) => {
+    const work = load(C, w, a.guid as Guid), s = selection(C, work, a), k = work.kernel;
+    const plan = attempt(C, () => planMakeFace(k, s, null));
+    if (typeof plan === "string") fail(C, `the old kernel refused: ${plan}`);
+    if (plan.kind === "fill") {
+      const r = attempt(C, () => fillOrBridge(k, s));
+      if (typeof r === "string") fail(C, `the old kernel refused: ${r}`);
+    } else {
+      const ring = plan.kind === "edge" ? [plan.a, plan.b] : [...plan.ring], r = attempt(C, () => makeFaceRing(k, ring));
+      if (typeof r === "string") fail(C, `the old kernel refused: ${r}`);
+    }
+    return finish(C, w, p, a.guid as Guid, work);
+  });
+
+  def("mesh.setEdgeMarks", "Sets or clears one mark on edges: sharp / smooth (the old hand marks: turning one on clears the other), soft, hide, seam.", {
+    guid: GUID, edges: ROWS("the edges"), mark: { shape: { kind: "string" }, doc: MARKS.join(" | ") }, on: { shape: { kind: "boolean" }, doc: "Set (true) or clear (false)." },
+  }, (w, p, a, C) => {
+    const mark = a.mark as (typeof MARKS)[number];
+    if (!MARKS.includes(mark)) fail(C, `mark: ${String(a.mark)} is not one of ${MARKS.join(", ")}`);
+    const work = load(C, w, a.guid as Guid), es = ids(C, work, "edge", a.edges, "edges"), k = work.kernel, on = a.on === true;
+    if (!es.length) fail(C, "edges: give at least one edge");
+    attempt(C, () => {
+      if (mark === "sharp" || mark === "smooth") markEdges(k, on ? es : es.filter((e) => isMarked(k, e, mark)), on ? mark : "none");   // 关 = 只清本来就是这一档的
+      else if (mark === "seam") markEdges(k, es, on ? "seam" : "unseam");
+      else for (const e of es) setCarried(work, "edge", mark === "soft" ? "soft" : "hide_edge", e, on ? 1 : 0);   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
+    });
+    return finish(C, w, p, a.guid as Guid, work);
+  });
+
+  def("mesh.flipFaces", "Flips faces (reverses their corner order).", { guid: GUID, faces: ROWS("the faces to flip") }, (w, p, a, C) => {
+    const work = load(C, w, a.guid as Guid), fs = ids(C, work, "face", a.faces, "faces");
+    if (!fs.length) fail(C, "faces: give at least one face");
+    attempt(C, () => flipFaces(work.kernel, fs));
+    return finish(C, w, p, a.guid as Guid, work);
+  });
+}
+
+/** 自由建模的登记：只登命令（mesh.* 十二条），不交规矩、不建表。形状就是 lib/document 的 Registration（新的线里别的库不许 import lib/document，这里照形状写）。 */
+export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });

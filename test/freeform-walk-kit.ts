@@ -1,0 +1,66 @@
+// test/freeform-walk-kit.ts —— 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（test/document-walk-kit.ts 的 calls）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。只经 document 的口读现在的样子、挑参数；多半挑真有的行，少数乱写（不在的行、小数、负数、样子不对）。
+import type { Call } from "../lib/undo/index.ts";
+import type { Document } from "../lib/document/index.ts";
+
+const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const KINDS = ["box", "box", "plane", "cylinder", "cone", "sphere", "circleLoop", "squareLoop"];
+const MARKS = ["sharp", "smooth", "soft", "hide", "seam"];
+
+/** 一条随机的 mesh.* 命令，照文档现在的样子挑。 */
+export function meshCall(d: Document, rnd: () => number): Call {
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+  const r = d.reader;
+  const live = (g: string, dom: string): number[] => { const t = r.table(g, dom), out: number[] = []; if (t) for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
+  const withGeo = [...r.guids()].filter((g) => live(g, "face").length > 0 || live(g, "point").length > 0).sort();
+  const g = withGeo.length && rnd() < 0.85 ? pick(withGeo) : rnd() < 0.9 ? gid(1 + Math.floor(rnd() * 4)) : "00000000-0000-4000-8000-0000000000ff";
+  const wild = rnd() < 0.1;
+  const row = (dom: string): number => { const xs = live(g, dom); return wild || !xs.length ? pick([-1, 1.5, 999, 0]) : pick(xs); };
+  const rows = (dom: string, max: number): number[] => Array.from({ length: 1 + Math.floor(rnd() * max) }, () => row(dom));
+  const uniq = (xs: number[]) => [...new Set(xs)];
+  const v3 = (s: number): number[] => [(rnd() - 0.5) * s, (rnd() - 0.5) * s, (rnd() - 0.5) * s];
+  /** 一张面的环上的点（照 face.corner → corner.next 走）。 */
+  const ring = (f: number): number[] => {
+    const fc = r.table(g, "face"), ct = r.table(g, "corner");
+    if (!fc || !ct || !fc.alive(f)) return [];
+    const c0 = fc.column("corner")[f], nx = ct.column("next"), cp = ct.column("point"), out: number[] = [];
+    for (let c = c0, k = 0; k < 64; k++) { out.push(cp[c]); c = nx[c]; if (c === c0) break; }
+    return out;
+  };
+  const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.addPrimitive" : pick([
+    "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.cutFace", "mesh.cutLoop", "mesh.cutLoop",
+    "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",
+  ]);
+  switch (name) {
+    case "mesh.addPrimitive": {
+      const s = 0.2 + rnd() * 2, kind = pick(KINDS);
+      return { name, args: { guid: g, kind: wild ? "teapot" : kind, frame: { o: v3(4), x: [1, 0, 0], y: [0, 1, 0], z: wild ? [0, 0, 0] : [0, 0, 1] }, size: [s, s * (0.5 + rnd()), /Loop|plane/.test(kind) ? 0 : s], ...(rnd() < 0.5 ? { segments: pick([3, 4, 6, 8]) } : {}) } };
+    }
+    case "mesh.transformPoints": {
+      const all = live(g, "point"), pts = rnd() < 0.3 ? all : uniq(rows("point", 6)), a = rnd() * Math.PI, c = Math.cos(a), s = Math.sin(a), t = v3(1);
+      const x = pick([[1, 0, 0, t[0], 0, 1, 0, t[1], 0, 0, 1, t[2]], [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0], [1.5, 0, 0, 0, 0, 1.5, 0, 0, 0, 0, 0.5, 0]]);
+      return { name, args: { guid: g, points: pts, xform: wild ? x.slice(0, 9) : x } };
+    }
+    case "mesh.extrudeRegion": {
+      const which = pick(["faces", "faces", "edges", "points"]);
+      return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), offset: v3(1) } };
+    }
+    case "mesh.cutFace": {
+      const f = row("face"), pts = ring(f);
+      if (pts.length < 4 || wild) return { name, args: { guid: g, face: f, path: [{ v: pts[0] ?? 0 }, { v: pts[1] ?? 1 }] } };
+      const i = Math.floor(rnd() * pts.length), j = (i + 2 + Math.floor(rnd() * (pts.length - 3))) % pts.length;
+      return { name, args: { guid: g, face: f, path: [{ v: pts[i] }, { v: pts[j] }] } };
+    }
+    case "mesh.cutLoop": return { name, args: { guid: g, edge: row("edge"), ...(rnd() < 0.4 ? { cuts: pick([1, 2, 3]) } : {}), ...(rnd() < 0.4 ? { t: wild ? 1 : 0.2 + rnd() * 0.6 } : {}) } };
+    case "mesh.deleteElements": { const which = pick(["faces", "faces", "edges", "points"]); return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...(rnd() < 0.4 ? { dissolve: true } : {}) } }; }
+    case "mesh.insetFaces": return { name, args: { guid: g, faces: uniq(rows("face", 2)), distance: wild ? -1 : 0.01 + rnd() * 0.1 } };
+    case "mesh.bevelEdges": return { name, args: { guid: g, edges: uniq(rows("edge", 2)), width: 0.01 + rnd() * 0.05, ...(rnd() < 0.5 ? { segments: pick([1, 2, 3]) } : {}) } };
+    case "mesh.mergePoints": {
+      const e = row("edge"), ep = r.table(g, "edge"), two = ep && Number.isInteger(e) && ep.alive(e) && rnd() < 0.7 ? [ep.column("point")[2 * e], ep.column("point")[2 * e + 1]] : uniq(rows("point", 3));
+      return { name, args: { guid: g, points: two, target: pick(["center", "first", v3(2), "middle"]) } };
+    }
+    case "mesh.fillFaces": { const which = pick(["edges", "points", "points"]); return { name, args: { guid: g, [which]: uniq(rows(which === "edges" ? "edge" : "point", 4)) } }; }
+    case "mesh.setEdgeMarks": return { name, args: { guid: g, edges: uniq(rows("edge", 3)), mark: wild ? "glow" : pick(MARKS), on: rnd() < 0.7 } };
+    default: return { name: "mesh.flipFaces", args: { guid: g, faces: uniq(rows("face", 3)) } };
+  }
+}

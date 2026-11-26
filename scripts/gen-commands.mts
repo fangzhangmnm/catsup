@@ -10,6 +10,7 @@
 import { CommandRegistry, type CommandInfo, type Param, type Shape } from "../lib/command-registry/index.ts";
 import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
 import { HISTORY_ACTIONS, STANDARD_REGISTRATIONS } from "../lib/document/index.ts";
+import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";   // 第三十刀：自由建模那一家（不在标准登记里，命令照样进清单）
 
 export const OUT = "api/commands.md";
 
@@ -67,7 +68,7 @@ export function render(list: readonly CommandInfo[]): string {
 /** 照现在登记的命令生成这一页。 */
 export function commandsPage(): string {
   const reg = new CommandRegistry<AssetWriter>();
-  for (const r of STANDARD_REGISTRATIONS) r.commands?.(reg);
+  for (const r of [...STANDARD_REGISTRATIONS, FREEFORM_REGISTRATION]) r.commands?.(reg);
   return render(reg.list());
 }
 

@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 28 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 40 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
 
@@ -201,7 +201,7 @@ Sets values in one container of an asset's properties: one value per child (`val
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
-## 上层命令（10 条）
+## 上层命令（22 条）
 
 一条做一件人能叫出名字的事；里面直接叫写的面，不经底层命令。里面的检查只为早一点、说得好懂一点地报错。
 
@@ -221,6 +221,139 @@ Shallow copy: copies only the listed assets, each to its new guid (properties, t
 - 组：asset
 - 参数：
   - `pairs`（必有）：list of tuple [guid, guid] — [old guid, new guid] pairs.
+
+### mesh.addPrimitive
+
+Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) to the freeform geometry; lengths in meters.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `kind`（必有）：string — One of box, plane, cylinder, cone, sphere, circleLoop, squareLoop.
+  - `frame`（必有）：record { o, x, y, z } — Where it goes: origin o and the three axes x, y, z, in meters.
+    - `o`（必有）：tuple [number, number, number]
+    - `x`（必有）：tuple [number, number, number]
+    - `y`（必有）：tuple [number, number, number]
+    - `z`（必有）：tuple [number, number, number]
+  - `size`（必有）：tuple [number, number, number] — Box: width, depth, height; cylinder / cone: radius, radius, height; sphere: radius x3; plane / square loop: width, depth, 0; circle loop: x radius, y radius, 0.
+  - `segments`（可省）：number — Segments around for round kinds (3 to 1024; the old default is 16).
+
+### mesh.bevelEdges
+
+Bevels edges by a width in meters, with segments.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to bevel in the asset's own tables.
+  - `width`（必有）：number — Bevel width, meters (more than 0).
+  - `segments`（可省）：number — Segments across the bevel (1 to 64; default 1).
+
+### mesh.cutFace
+
+Cuts one face along a path of stops: {v: point row} | {e: edge row, t} | {p: {x, y, z} inside the face, meters}.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `face`（必有）：number — Row of the face to cut.
+  - `path`（必有）：list of json — The stops, from one point on the face's ring, through points inside, to another point on the ring.
+
+### mesh.cutLoop
+
+Loop cut through an edge (the old kernel's loop cut).
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `edge`（必有）：number — Row of the edge the loop starts from.
+  - `cuts`（可省）：number — How many loops (1 to 64; default 1).
+  - `t`（可省）：number — Where on the start edge, from the first point the table writes for it (0 to 1, not the ends; default 0.5).
+
+### mesh.deleteElements
+
+Deletes points / edges / faces (the old kernel's delete); dissolve = remove them and merge what was around them.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `dissolve`（可省）：boolean — Dissolve instead of delete (default false).
+
+### mesh.extrudeRegion
+
+Extrudes faces as one region (or edges / points) and moves the new part by an offset in meters.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
+  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `offset`（必有）：tuple [number, number, number] — How far the extruded part moves, meters.
+
+### mesh.fillFaces
+
+Makes a face from what is given, the way the old F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+
+### mesh.flipFaces
+
+Flips faces (reverses their corner order).
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `faces`（必有）：numbers<f64>（可以空） — Row numbers of the faces to flip in the asset's own tables.
+
+### mesh.insetFaces
+
+Insets faces, each by the same distance in meters.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `faces`（必有）：numbers<f64>（可以空） — Row numbers of the faces to inset in the asset's own tables.
+  - `distance`（必有）：number — Inset distance, meters (more than 0).
+
+### mesh.mergePoints
+
+Merges points into one: at their center, at the first one given, or at a position in meters.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to merge (two or more) in the asset's own tables.
+  - `target`（必有）：json — "center", "first", or [x, y, z] in meters.
+
+### mesh.setEdgeMarks
+
+Sets or clears one mark on edges: sharp / smooth (the old hand marks: turning one on clears the other), soft, hide, seam.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges in the asset's own tables.
+  - `mark`（必有）：string — sharp | smooth | soft | hide | seam
+  - `on`（必有）：boolean — Set (true) or clear (false).
+
+### mesh.transformPoints
+
+Moves points by an affine transform (3x4, row major, meters). Writes point.position directly; nothing else changes.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
+  - `xform`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
 
 ### part.add
 

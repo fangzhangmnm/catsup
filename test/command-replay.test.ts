@@ -94,7 +94,7 @@ describe("大刀第十八刀测试第 4 条：命令清单不过期", () => {
     for (const n of SIXTEEN) assert(now.includes(`\n### ${n}\n`), `清单里有 ${n}`);
     assert(now.replace("### part.add", "### part.adds") !== file, "对照：改一个字就点得出来");
     // 第二十刀第 5 节第 5 条：按级分两段，底层在前；底层六条（第二十一刀多 asset.copy）都在底层那一段里，上层十条都在上层那一段里
-    const lo = now.indexOf("\n## 底层命令（18 条）\n"), hi = now.indexOf("\n## 上层命令（10 条）\n");
+    const lo = now.search(/\n## 底层命令（\d+ 条）\n/), hi = now.search(/\n## 上层命令（\d+ 条）\n/);   // 第三十刀：条数不写死（mesh.* 十二条进来了）
     assert(lo > 0 && hi > lo, "两段都在，底层在前");
     // 第二十八刀乙：几何和字节十二条也在底层那一段
     const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.deleteAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength"];

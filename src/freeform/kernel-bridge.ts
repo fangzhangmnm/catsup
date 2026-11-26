@@ -10,6 +10,9 @@
 //   裸线 = 没有面用它的边（表里没有单独一列）。表里空着 ↔ 内核里的缺省值。
 // 这几列的声明和读写只经 src/mesh/reserved-columns.ts 按名字的小函数（统筹 11-26：不直接问内核的列，守卫 paint-start-guard ⑦）；
 //   列在内核里第一次写进非缺省值时才建，读进来时不先建。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）：给命令（src/freeform/commands.ts）补三样——
+//   一样东西一张几何的表都没有 = 空网格（读进来是空的内核；写回时内核里有东西才建那六列 + 单位注记）；
+//   idOfRow：表的行号 → 内核的号（命令拿行号指元素）；writeBack 交回这一次新加的行（点 / 边 / 面）；setCarried：按表里的名字写一格接的列。
 import type { AssetReader, AssetWriter, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { ArrayTable, WritePass } from "../../lib/undo/index.ts";
 import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
@@ -38,9 +41,14 @@ export interface KernelWork {
   readonly kernel: MeshKernel;
   /** 读进来时内核的这个号是表里哪一行（不是读进来的 = −1）。给测试和以后的命令查身份用。 */
   rowAtLoad(domain: "point" | "edge" | "face", id: number): number;
+  /** 表的行号是内核的哪个号（不是活的行、没读进来的 = −1）。表里同一对点的第二、三…行指着同一条边。 */
+  idOfRow(domain: "point" | "edge" | "face", row: number): number;
   /** 内部：读进来时的样子。 */
   readonly _at: LoadState;
 }
+/** 写回这一次新加的行（加的先后）。内核删了又在同一个号上造的不算新的（转接看成「改了」，写进原来那一行）。 */
+export interface AddedRows { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] }
+const GEOMETRY = ["point", "corner", "face", "edge"] as const;
 interface LoadState {
   readonly vRow: Int32Array; readonly fRow: Int32Array; readonly eRow: Int32Array;
   readonly pos: Float64Array;
@@ -58,6 +66,7 @@ const bad = (detail: string) => ({ kind: "unreadable" as const, detail });
 /** 一样东西的几何读成老内核的一份工作副本。认不出（lib/mesh 的 readMesh 说的）= 交回原因，不抛。
  *  老内核装不下的也交回原因：一张面不到三个不同的点、一条边两头是同一个点或指着不在的点。 */
 export function loadKernel(reader: AssetReader, guid: Guid): { readonly kind: "loaded"; readonly work: KernelWork } | { readonly kind: "unreadable"; readonly detail: string } {
+  if (GEOMETRY.every((d) => !reader.table(guid, d))) return { kind: "loaded", work: workOf(new MeshKernel(), [], [], [], new Map(), [], new Set()) };   // 一张几何的表都没有 = 空网格
   const t = meshTablesOf(reader, guid), m = readMesh(t);
   if (m.kind === "unreadable") return bad(m.detail);
   const nP = t.rows("point"), nF = t.rows("face"), nE = t.rows("edge");
@@ -110,16 +119,39 @@ export function loadKernel(reader: AssetReader, guid: Guid): { readonly kind: "l
       if (val !== fill) c.set(k, kid, val);
     }
   }
+  return { kind: "loaded", work: workOf(k, vRow, fRow, eRow, cornersOf, dupRows, implicit) };
+}
+function workOf(k: MeshKernel, vRow: number[], fRow: number[], eRow: number[], cornersOf: Map<number, Map<number, number>>, dupRows: { row: number; e: number }[], implicit: Set<number>): KernelWork {
   const toI32 = (a: number[], n: number) => { const o = new Int32Array(n).fill(-1); a.forEach((r, i) => { if (r !== undefined) o[i] = r; }); return o; };
   const at: LoadState = {
     vRow: toI32(vRow, vRow.length), fRow: toI32(fRow, fRow.length), eRow: toI32(eRow, eRow.length),
     pos: k.pos.slice(0, 3 * vRow.length), cornersOf, implicit, dupRows,
   };
-  const work: KernelWork = {
+  const back = (a: Int32Array) => { const m = new Map<number, number>(); a.forEach((r, id) => { if (r >= 0) m.set(r, id); }); return m; };
+  let rev: { point: Map<number, number>; face: Map<number, number>; edge: Map<number, number> } | null = null;
+  return {
     kernel: k, _at: at,
     rowAtLoad: (d, id) => { const a = d === "point" ? at.vRow : d === "face" ? at.fRow : at.eRow; return id >= 0 && id < a.length ? a[id] : -1; },
+    idOfRow: (d, row) => {
+      if (!rev) { rev = { point: back(at.vRow), face: back(at.fRow), edge: back(at.eRow) }; for (const x of at.dupRows) rev.edge.set(x.row, x.e); }
+      return rev[d].get(row) ?? -1;
+    },
   };
-  return { kind: "loaded", work };
+}
+/** 按表里的名字写内核里一格接的列（sharp_edge、smooth、soft、hide_edge、uv_seam、hide_poly、material_slot）。 */
+export function setCarried(work: KernelWork, domain: "edge" | "face", name: string, id: number, value: number): void {
+  const c = CARRIED.find((x) => x.domain === domain && x.name === name);
+  if (!c) throw new Error(`setCarried: the bridge does not carry ${domain}.${name}`);
+  c.set(work.kernel, id, value);
+}
+/** 空网格第一次写回时建的六列（和 lib/mesh 认的一样：点的位置微米、角 / 面 / 边的行号列）。 */
+function makeGeometryTables(writer: AssetWriter, pass: WritePass, guid: Guid): void {
+  const ix = (name: string, of: string, width = 1) => ({ spec: { name, type: "index" as const, of, width, optional: true as const }, data: new Int32Array(0), has: new Uint8Array(0) });
+  writer.addTable(pass, guid, "point", 0, [{ spec: { name: "position", type: "f64", width: 3 }, data: new Float64Array(0) }]);
+  writer.addTable(pass, guid, "corner", 0, [ix("point", "point"), ix("face", "face"), ix("next", "corner")]);
+  writer.addTable(pass, guid, "face", 0, [ix("corner", "corner")]);
+  writer.addTable(pass, guid, "edge", 0, [ix("point", "point", 2)]);
+  writer.setTableNote(pass, guid, "unit.point.position", "1e-6 m");
 }
 
 const colOf = (cols: readonly { readonly name: string }[], name: string) => cols.find((c) => c.name === name);
@@ -140,8 +172,12 @@ class TablePlan {
 
 /** 把副本现在的样子和读进来时的差写回表（在一步里叫，用写的面）。没变的东西一格都不写。写完表认得出（readMesh）而且再读进来和副本一样。
  *  抛（表一格没动）：表里有转接不认识、又不可以空着的列，而这一次要给那张表加行；角上有别的列（贴图坐标那一类），而有面的角变了。 */
-export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work: KernelWork): void {
+export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work: KernelWork): AddedRows {
   const k = work.kernel, at = work._at;
+  if (GEOMETRY.every((d) => !writer.table(guid, d))) {   // 空网格：内核里还是空的 = 什么都不写；有东西了先建表
+    if (k.verts().length === 0) return { points: [], edges: [], faces: [] };
+    makeGeometryTables(writer, pass, guid);
+  }
   const tab = (d: string): ArrayTable => { const x = writer.table(guid, d); if (!x) throw new Error(`writeBack: ${guid} has no ${d} table`); return x; };
   const T = { point: tab("point"), corner: tab("corner"), face: tab("face"), edge: tab("edge") };
   const P = { point: new TablePlan(), corner: new TablePlan(), face: new TablePlan(), edge: new TablePlan() };
@@ -249,6 +285,8 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
     for (const [col, rows] of plan.clear) if (rows.length) t.setHas(pass, col, rows, false);
   }
   for (const d of ["corner", "face", "edge", "point"] as const) if (P[d].remove.length) T[d].removeRows(pass, [...new Set(P[d].remove)]);
+  const added = (d: "point" | "edge" | "face") => P[d].add.map((tmp) => real[d].get(tmp)!);
+  return { points: added("point"), edges: added("edge"), faces: added("face") };
 }
 
 function micro(k: MeshKernel, v: number): [number, number, number] { return [k.pos[3 * v] * MICRO, k.pos[3 * v + 1] * MICRO, k.pos[3 * v + 2] * MICRO]; }
