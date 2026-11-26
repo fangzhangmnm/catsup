@@ -87,16 +87,18 @@ function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => st
 const pick3 = <T>(rnd: () => number, xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
 const SCENE = gid(0x5c);
 const SEL_DOMAINS = ["point", "edge", "face"] as const;
-/** 大刀第三十五刀「选」：挑一张有行的点 / 边 / 面表，没有 select 列先加（全 0），再写几行 0 / 1；少数写到死行 / 越界（该抛）。 */
+/** 大刀第三十五刀「选」：挑一张有行的点 / 边 / 面表，没有 select 列先加（可以空着、都空着 = 都没选），再选几行（写 1）、取消几行（空着）；
+ *  少数写到死行 / 越界（该抛）。「没选」只有空着这一种写法（统筹 11-26 审第四十刀地基 A）。 */
 function selectCalls(d: Document, r: () => number): Call[] {
   const cands: [string, string, number][] = [];
   for (const g of d.reader.guids()) for (const dom of SEL_DOMAINS) { const t = d.reader.table(g, dom); if (t && t.end > 0) cands.push([g, dom, t.end]); }
   if (!cands.length) return [];
   const [g, dom, end] = cands[Math.floor(r() * cands.length)], t = d.reader.table(g, dom)!, out: Call[] = [];
-  if (!t.columns().some((c) => c.name === "select")) out.push({ name: "asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "select", type: "u8" }, values: new Array<number>(end).fill(0) } });
+  if (!t.columns().some((c) => c.name === "select")) out.push({ name: "asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "select", type: "u8", optional: true } } });
   const alive: number[] = []; for (let i = 0; i < end; i++) if (t.alive(i)) alive.push(i);
-  const rows = r() < 0.1 ? [end + 3] : alive.filter(() => r() < 0.4);
-  if (rows.length) out.push({ name: "asset.setAttributeValues", args: { guid: g, domain: dom, name: "select", rows, values: rows.map(() => (r() < 0.7 ? 1 : 0)) } });
+  const rows = r() < 0.1 ? [end + 3] : alive.filter(() => r() < 0.4), on = rows.filter(() => r() < 0.7), off = rows.filter((x) => !on.includes(x));
+  if (on.length) out.push({ name: "asset.setAttributeValues", args: { guid: g, domain: dom, name: "select", rows: on, values: on.map(() => 1) } });
+  if (off.length) out.push({ name: "asset.deleteAttributeValues", args: { guid: g, domain: dom, name: "select", rows: off } });
   if (r() < 0.05) out.push({ name: "asset.deleteAttribute", args: { guid: g, domain: dom, name: "select" } });   // 拿掉 = 都没选
   return out;
 }

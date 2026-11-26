@@ -12,7 +12,7 @@
 import type { AssetWriter, Guid } from "../../../lib/asset-workpiece/index.ts";
 import type { ArrayTable, WritePass } from "../../../lib/undo/index.ts";
 import { adjacencyOf, pairKey, type Adjacency } from "./adjacency.ts";
-import { declaredFill, newRowValues, NEW_GROWN, STRUCTURE, type Domain, type Provenance } from "./provenance.ts";
+import { newRowValues, NEW_GROWN, STRUCTURE, type Domain, type Provenance } from "./provenance.ts";
 
 export const MICRO = 1e6;
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
@@ -74,8 +74,9 @@ export interface Atoms {
   deletePoints(rows: readonly number[]): void;
   /** 翻面：环倒过来（面 = 原样；角不换行，所以角上每一列按位置原样跟着）。第一个角 = 原来的最后一个（照老内核 [...环].reverse()）。 */
   flipFaces(rows: readonly number[]): void;
-  /** 写值：上层点名写某一列（不走来历，照写）。六列不许走这里。type = 这一列不在时加的那种（可以空着）。 */
-  writeValues(domain: Domain, column: string, type: "bool" | "i32" | "u8" | "f64", rows: readonly number[], values: readonly number[]): void;
+  /** 写值：上层点名写某一列（不走来历，照写）。六列不许走这里。null = 空着（「没有」；不可以空着的列 = 抛）。
+   *  type = 这一列不在、又要写数时加的那种（可以空着）；列不在时写 null = 本来就空着，什么都不加。 */
+  writeValues(domain: Domain, column: string, type: "bool" | "i32" | "u8" | "f64", rows: readonly number[], values: readonly (number | null)[]): void;
 
   splitEdge(): never; splitFace(): never; joinFaces(): never; joinEdges(): never; weldPoints(): never; copy(): never; bringIn(): never;
 }
@@ -291,15 +292,15 @@ export function openAtoms(w: AssetWriter, pass: WritePass, g: Guid): { readonly 
       if (domain === "corner") throw new Error("atoms.writeValues: corners are not done yet");
       checkRows("writeValues", domain, rows);
       if (values.length !== rows.length) throw new Error(`atoms.writeValues: ${values.length} values for ${rows.length} rows`);
-      const t = must(domain), spec = t.columns().find((c) => c.name === column), fill = declaredFill(domain, column);
+      for (const v of values) if (v !== null && !Number.isFinite(v)) throw new Error(`atoms.writeValues: ${String(v)} is not a number or null`);
+      const t = must(domain), spec = t.columns().find((c) => c.name === column);
+      if (spec && !spec.optional && values.includes(null)) throw new Error(`atoms.writeValues: ${domain}.${column} cannot be empty`);
       const col = spec ? t.column(column) : null, has = spec ? t.has(column) : null;
       const setR: number[] = [], setV: number[] = [], clear: number[] = [];
       rows.forEach((r, i) => {
-        const v = values[i], now = !spec ? fill : has && has[r] === 0 ? fill : col![r];
+        const v = values[i], now = !spec || (has && has[r] === 0) ? null : col![r];   // null = 空着（列不在 = 都空着）
         if (now === v) return;
-        if (spec?.optional && v === fill) clear.push(r);
-        else if (!spec && v === fill) return;
-        else { setR.push(r); setV.push(v); }
+        if (v === null) clear.push(r); else { setR.push(r); setV.push(v); }
       });
       if (setR.length && !spec) t.addColumn(pass, { name: column, type, optional: true });
       if (setR.length) t.set(pass, column, setR, setV);

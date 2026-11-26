@@ -6,6 +6,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../lib/document/index.ts";
 import type { Call } from "../lib/undo/index.ts";
+import { selectedElements } from "../lib/editor-scene/index.ts";
 import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { openSnapCache } from "../src/snap/cache.ts";
@@ -136,9 +137,7 @@ describe("工具的底座（第三十八刀）", () => {
     const s0 = steps(d, gate);
     r.base.setTool("select"); r.base.pointer(r.P("down", mid.x, mid.y)); r.base.pointer(r.P("up", mid.x, mid.y));
     eq(steps(d, gate), s0 + 1, "锁着也选得上（一步）");
-    const sel = d.reader.table(BOX, "face")!.column("select");
-    let n = 0; for (let i = 0; i < d.reader.table(BOX, "face")!.end; i++) n += sel[i] ? 1 : 0;
-    eq(n, 1, "选中一张面");
+    eq(selectedElements(d.reader, BOX, "face").length, 1, "选中一张面");
     for (const tool of ["move", "rotate", "scale"]) {
       const l0 = look(d), s1 = steps(d, gate);
       r.base.setTool(tool);

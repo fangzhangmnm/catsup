@@ -15,7 +15,6 @@ import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
 import type { WritePass } from "../../lib/undo/index.ts";
 import { loadKernel, writeBack, type AddedRows, type KernelWork } from "./kernel-bridge.ts";
 import { openAtoms, type Atoms } from "./kernel/atoms.ts";
-import { declaredFill } from "./kernel/provenance.ts";
 import { faceBlocker, planMakeFace } from "./kernel/make-face.ts";
 import {
   bevelEdges, deleteSelection, extrudeAndOffset, insetFaces, knife, knifeCheck, loopCuts,
@@ -194,18 +193,19 @@ function deleteRule(A: Atoms, faces: readonly number[], edges: readonly number[]
   }
 }
 
-/** 边上的标记（照老的 src/mesh/edge-smooth.ts markValues / isMarked 原样搬）：手标三档只动手标三列，接缝两档只动接缝那一列。 */
+/** 边上的标记（照老的 src/mesh/edge-smooth.ts markValues / isMarked 原样搬）：手标三档只动手标三列，接缝两档只动接缝那一列。
+ *  「关」= 空着（null），不存 0（表里没有默认数：统筹 11-26 审地基 A）。 */
 type EdgeMark = "sharp" | "smooth" | "none" | "seam" | "unseam";
-function markValues(mark: EdgeMark): readonly (readonly [string, 0 | 1])[] {
-  if (mark === "seam" || mark === "unseam") return [["uv_seam", mark === "seam" ? 1 : 0]];
-  return mark === "sharp" ? [["sharp_edge", 1], ["smooth", 0], ["soft", 0]] : mark === "smooth" ? [["sharp_edge", 0], ["smooth", 1], ["soft", 1]] : [["sharp_edge", 0], ["smooth", 0], ["soft", 0]];
+function markValues(mark: EdgeMark): readonly (readonly [string, 1 | null])[] {
+  if (mark === "seam" || mark === "unseam") return [["uv_seam", mark === "seam" ? 1 : null]];
+  return mark === "sharp" ? [["sharp_edge", 1], ["smooth", null], ["soft", null]] : mark === "smooth" ? [["sharp_edge", null], ["smooth", 1], ["soft", 1]] : [["sharp_edge", null], ["smooth", null], ["soft", null]];
 }
-/** 一格现在的意思：列不在、空着 = 声明的缺省值。 */
-function edgeValue(w: AssetWriter, g: Guid, name: string, e: number): number {
-  const t = w.table(g, "edge")!, fill = declaredFill("edge", name) ?? 0;
-  if (!t.columns().some((c) => c.name === name)) return fill;
+/** 这条边上有没有这个标记：这一格有值并且是 1。列不在、空着 = 没有。 */
+function edgeHasMark(w: AssetWriter, g: Guid, name: string, e: number): boolean {
+  const t = w.table(g, "edge")!;
+  if (!t.columns().some((c) => c.name === name)) return false;
   const h = t.has(name);
-  return h && h[e] === 0 ? fill : t.column(name)[e];
+  return (!h || h[e] !== 0) && t.column(name)[e] === 1;
 }
 
 const GUID: Param = { shape: { kind: "guid" }, doc: "The definition whose freeform geometry this changes." };
@@ -388,14 +388,14 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const g = a.guid as Guid, A = atomsOf(C, w, p, g), es = rowsOf(C, A, "edge", a.edges, "edges"), on = a.on === true;
     if (!es.length) fail(C, "edges: give at least one edge");
     // 写值（不走来历）：这条命令点名写边上的列，列名在这里
-    const write = (rows: readonly number[], vals: readonly (readonly [string, 0 | 1])[]) => { for (const [col, v] of vals) A.writeValues("edge", col, "bool", rows, rows.map(() => v)); };
-    const isMarked = (e: number, m: EdgeMark) => markValues(m).every(([col, v]) => edgeValue(w, g, col, e) === v);
+    const write = (rows: readonly number[], vals: readonly (readonly [string, 1 | null])[]) => { for (const [col, v] of vals) A.writeValues("edge", col, "bool", rows, rows.map(() => v)); };
+    const isMarked = (e: number, m: EdgeMark) => markValues(m).every(([col, v]) => edgeHasMark(w, g, col, e) === (v === 1));
     atomic(C, () => {
       if (mark === "sharp" || mark === "smooth") {   // 开一档 = 另两档清掉；关 = 只清本来就是这一档的
         const rows = on ? es : es.filter((e) => isMarked(e, mark));
         if (rows.length) write(rows, markValues(on ? mark : "none"));
       } else if (mark === "seam") write(es, markValues(on ? "seam" : "unseam"));
-      else write(es, [[mark === "soft" ? "soft" : "hide_edge", on ? 1 : 0]]);   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
+      else write(es, [[mark === "soft" ? "soft" : "hide_edge", on ? 1 : null]]);   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
     });
     return NONE;
   });

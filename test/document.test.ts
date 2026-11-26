@@ -11,7 +11,7 @@
 // 第 8 条：存出去（freeze 全部）→ inspectDocument → open；摆出圈的包 = 不带部件那张登记单写出来再存（包里的字节不手改）。
 // 第 9 条：一个测试里写的小 blob，撤销对调它时它叫作废；再登记两张测试的表（一张数自己被重算几次，一张重算就抛），看 onBroken 交来的。
 import { describe, it, eq, assert } from "./runner.mjs";
-import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader } from "../lib/asset-workpiece/index.ts";
 import type { Call, Json } from "../lib/undo/index.ts";
 import { CatsupFile, memoryFiles } from "../lib/catsup-file/index.ts";
 import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Broken, type Document, type Registration } from "../lib/document/index.ts";
@@ -394,7 +394,9 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     return d;
   }
   const stamps = (d: Document) => J([B, S].map((g) => { const x = d.reader.find(g, []) as AssetDoc; return [x._etag, x._timestamp]; }));
-  const addSel = (dom: string): Call => ({ name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "select", type: "u8" }, values: [0, 0, 0] } });
+  const addSel = (dom: string): Call => ({ name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "select", type: "u8", optional: true } } });
+  /** 选着的行：select 这一格有值并且是 1（空着 = 没选；第四十刀地基 A：「没选」只有空着这一种写法）。 */
+  const selRows = (r: AssetReader, dom: string): string => { const t = r.table(B, dom)!, h = t.has("select"), c = t.column("select"), out: number[] = []; for (let i = 0; i < t.end; i++) if ((!h || h[i] !== 0) && c[i] === 1) out.push(i); return J(out); };
   const writeSel = (dom: string, rows: number[]): Call => ({ name: "asset.setAttributeValues", args: { guid: B, domain: dom, name: "select", rows, values: rows.map(() => 1) } });
   const view = (path: string[]): Call => ({ name: "asset.setPropertyValues", args: { guid: S, at: ["view_layer"], ids: ["active_path", "selected", "active"], values: [path, [[P(1)]], [P(1)]] } });
   const selectAll: Call[] = ["point", "edge", "face"].flatMap((dom) => [addSel(dom), writeSel(dom, [0, 2])]);
@@ -403,7 +405,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     const d = scene(), before = stamps(d), start = look(d);
     d.runGesture([...selectAll, view([P(1)])]);
     eq(stamps(d), before, "戳不变");
-    eq(J(Array.from(d.reader.table(B, "face")!.column("select") as ArrayLike<number>)), "[1,0,1]", "选区写进去了");
+    eq(selRows(d.reader, "face"), "[0,2]", "选区写进去了");
     eq(J(d.reader.find(S, ["view_layer", "active_path"])), J([P(1)]), "现在在哪一层写进去了");
     eq(d.undo(), true); eq(look(d), start, "撤一下 = 回到没选之前");
   });
@@ -420,7 +422,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     const before = stamps(d);
     d.runGesture([...selectAll, view([P(1)])]);
     eq(stamps(d), before, "落得下来、戳不变");
-    eq(J(Array.from(d.reader.table(B, "point")!.column("select") as ArrayLike<number>)), "[1,0,1]");
+    eq(selRows(d.reader, "point"), "[0,2]");
     // 拿掉 select 列 = 没有选中的（没有这一列 = 那张表里没有选中的）：也是看法，锁着也落得下来
     d.runGesture([{ name: "asset.deleteAttribute", args: { guid: B, domain: "face", name: "select" } }]);
     eq(d.reader.table(B, "face")!.columns().some((c) => c.name === "select"), false, "拿掉 select 列也落得下来");
@@ -445,7 +447,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     const door = await inspectDocument(memoryFiles(await saved(d)), { ...opened(STANDARD_REGISTRATIONS), unstamped: STANDARD_UNSTAMPED });
     eq(door.blocking.length + door.droppable.length, 0, "进门没有问题");
     const e = door.open();
-    for (const dom of ["point", "edge", "face"]) eq(J(Array.from(e.reader.table(B, dom)!.column("select") as ArrayLike<number>)), "[1,0,1]", `${dom}.select 回来了`);
+    for (const dom of ["point", "edge", "face"]) eq(selRows(e.reader, dom), "[0,2]", `${dom}.select 回来了`);
     eq(J(e.reader.find(S, [])), J(d.reader.find(S, [])), "编辑器场景回来了（连戳）");
     eq(e.reader.table(B, "face")!.columns().find((c) => c.name === "select")?.type, "u8", "还是 u8");
   });

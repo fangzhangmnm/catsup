@@ -53,11 +53,11 @@ export function assetAtPath(reader: AssetReader, root: Guid, path: readonly stri
   return at;
 }
 
-/** 那张表里 select = 1 的活着的行（按行号）。没有这张表、没有这一列 = []。 */
+/** 那张表里选着的活着的行（按行号）：select 这一格有值并且是 1；空着 = 没选。没有这张表、没有这一列 = []。 */
 export function selectedElements(reader: AssetReader, asset: Guid, domain: "point" | "edge" | "face"): number[] {
   const t = reader.table(asset, domain);
   if (!t || !t.columns().some((c) => c.name === "select")) return [];
-  const col = t.column("select"), out: number[] = [];
-  for (let i = 0; i < t.end; i++) if (t.alive(i) && col[i] === 1) out.push(i);
+  const col = t.column("select"), has = t.has("select"), out: number[] = [];
+  for (let i = 0; i < t.end; i++) if (t.alive(i) && (!has || has[i] !== 0) && col[i] === 1) out.push(i);
   return out;
 }

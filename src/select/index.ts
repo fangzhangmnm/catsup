@@ -1,8 +1,9 @@
 // src/select/index.ts —— 一下点击 → 要跑的命令（大刀第三十五刀，施工单 ai-docs/20261121-big-knife-workorder.md「第三十五刀」第 3 条）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）。
 // 纯函数：只读 reader，交回一串调用；不开手势、不写。调的人把这一串放进一步里跑（一下点击 = 一步，进撤销）。
-// 只用现成的三条底层命令：asset.addAttribute（第一次选的时候给那张表加 select 列，全填 0）、asset.setAttributeValues（写 select）、
-//   asset.setPropertyValues（写编辑器场景的 view_layer）。不加命令。
+// 只用现成的四条底层命令：asset.addAttribute（第一次选的时候给那张表加 select 列：可以空着、不给值）、asset.setAttributeValues（选中 = 写 1）、
+//   asset.deleteAttributeValues（取消 = 那一格空着）、asset.setPropertyValues（写编辑器场景的 view_layer）。不加命令。
+// select 列：空着 = 没选，选中 = 有并且是 1；「没选」只有空着这一种写法，不写 0（表里没有默认数；统筹 11-26 审地基 A 改的，第三十五刀定成不可以空着是定错了）。
 // 点中的是什么（对着现在在哪一层 = active_path）：
 //   路径 == active_path → 这一层自己的图元：写那份几何的 select 列；
 //   路径比 active_path 长、以它开头 → 这一层的一个直接部件：写 view_layer.selected，路径 = active_path + 一段，active 跟着；
@@ -31,13 +32,21 @@ function need(reader: AssetReader, scene: Guid, who: string): { sc: EditorScene;
 }
 const viewCall = (scene: Guid, selected: readonly (readonly string[])[], active: readonly string[] | null): Call =>
   ({ name: "asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["selected", "active"], values: [selected.map((p) => p.slice()), active ? active.slice() : null] } });
-const setSelect = (asset: Guid, domain: string, rows: readonly number[], v: 0 | 1): Call =>
-  ({ name: "asset.setAttributeValues", args: { guid: asset, domain, name: "select", rows: rows.slice(), values: rows.map(() => v) } });
-/** 那张表还没有 select 列 = 先加一列（全 0）。 */
+const setSelect = (asset: Guid, domain: string, rows: readonly number[], on: boolean): Call =>
+  on ? { name: "asset.setAttributeValues", args: { guid: asset, domain, name: "select", rows: rows.slice(), values: rows.map(() => 1) } }
+    : { name: "asset.deleteAttributeValues", args: { guid: asset, domain, name: "select", rows: rows.slice() } };
+/** 那张表还没有 select 列 = 先加一列（可以空着，都空着 = 都没选）。 */
 function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Call[]): void {
   const t = reader.table(asset, domain)!;
   if (t.columns().some((c) => c.name === "select")) return;
-  out.push({ name: "asset.addAttribute", args: { guid: asset, domain, spec: { name: "select", type: "u8" }, values: new Array<number>(t.end).fill(0) } });
+  out.push({ name: "asset.addAttribute", args: { guid: asset, domain, spec: { name: "select", type: "u8", optional: true } } });
+}
+/** 这一行选着没有：有 select 列、这一格有值、是 1。 */
+function selectedAt(reader: AssetReader, asset: Guid, domain: string, row: number): boolean {
+  const t = reader.table(asset, domain)!;
+  if (!t.columns().some((c) => c.name === "select")) return false;
+  const h = t.has("select");
+  return (!h || h[row] !== 0) && t.column("select")[row] === 1;
 }
 
 /** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。
@@ -61,10 +70,9 @@ export function clickCalls(reader: AssetReader, scene: Guid, hit: PickHit | null
   const out: Call[] = [];
   if (mode === "toggle") {
     if (own) {
-      const t = reader.table(layer, hit.domain)!, has = t.columns().some((c) => c.name === "select");
-      const was = has && t.column("select")[hit.row] === 1;
+      const was = selectedAt(reader, layer, hit.domain, hit.row);
       ensureColumn(reader, layer, hit.domain, out);
-      out.push(setSelect(layer, hit.domain, [hit.row], was ? 0 : 1));
+      out.push(setSelect(layer, hit.domain, [hit.row], !was));
     } else if (part) {
       const on = sc.selected.some((p) => same(p, part));
       const selected = on ? sc.selected.filter((p) => !same(p, part)) : [...sc.selected, part];
@@ -76,12 +84,12 @@ export function clickCalls(reader: AssetReader, scene: Guid, hit: PickHit | null
   // replace：先清这一层的
   for (const d of DOMAINS) {
     const rows = selectedElements(reader, layer, d).filter((r) => !(own && d === hit!.domain && r === hit!.row));
-    if (rows.length) out.push(setSelect(layer, d, rows, 0));
+    if (rows.length) out.push(setSelect(layer, d, rows, false));
   }
   if (own) {
-    const t = reader.table(layer, hit.domain)!, was = t.columns().some((c) => c.name === "select") && t.column("select")[hit.row] === 1;
+    const was = selectedAt(reader, layer, hit.domain, hit.row);
     ensureColumn(reader, layer, hit.domain, out);
-    if (!was) out.push(setSelect(layer, hit.domain, [hit.row], 1));
+    if (!was) out.push(setSelect(layer, hit.domain, [hit.row], true));
   }
   const kept = sc.selected.filter((p) => !directPart(p, lp));
   const selected = part ? [...kept, part] : kept;
