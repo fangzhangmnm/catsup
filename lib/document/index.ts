@@ -1,0 +1,305 @@
+// lib/document/index.ts —— document：新的线里唯一把「工件、规矩、命令、算出来的表」拼到一起的地方（大刀第二十一刀第 2、3 节；
+//   施工单 ai-docs/20261121-big-knife-workorder.md「第二十一刀」；设计 ai-docs/20261124-document-and-yuanying-design.md 第二节）。
+// created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 2 段）。
+// 它自己不存任何东西、不做任何判断，只装配和转手。装配的先后只写在 assemble / finish 这两处：
+//   1. 照登记单的先后叫 commands → 登记册；2. 照先后叫 rules，交一个取表的函数（这时表还没有，规矩只许存着它）；
+//   3. 经文件库造工件（create，或者 inspect 再 open），命令表、规矩一起递进去（文件库自己那一条规矩照旧排在前面）；
+//   4. 照先后叫 tables，交给它工件的那几样（TableSource）；5. 订上「历史作废」（第 4 节，第 3 段接）。
+// 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
+// 手势的八个口照「一张命令清单」说，建在 lib/undo 现成的手势上（不改 lib/undo）：
+//   加一条 = 现成的 run 再 mark，所以第 k 个记号 = 跑完第 k 条之后，记号的个数永远等于清单的条数；
+//   换最后一条 = 回到倒数第二个记号、跑新的、立记号，跑不成就把原来那一条重跑回来；退到 m = 回到第 m 个记号。
+//   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
+// lib/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
+import type { AssetChanges, AssetCursor, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Rule, RuleProblem, Sources } from "../asset-workpiece/index.ts";
+import { CommandMisuseError, type Call, type Gesture, type Json } from "../undo/index.ts";
+import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
+import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
+import type { DependencyGraph, DepReads } from "../dependency/index.ts";
+import type { PartGraph, PartReads } from "../expansion/index.ts";
+import type { DerivedList } from "../derived/index.ts";
+
+/** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
+export interface Registration {
+  readonly name: string;
+  /** 往登记册里登记命令。 */
+  commands?(reg: CommandRegistry<AssetWriter>): void;
+  /** 交规矩。tables() 在文档建好之后才叫得到东西：规矩只许把它存着，到 check 里面再叫。 */
+  rules?(tables: () => DocumentTables): readonly Rule[];
+  /** 建自己的表（建的时候表自己登记进工件的名单），交回要挂到 document 上的读法。 */
+  tables?(src: TableSource): Partial<DocumentTables>;
+}
+/** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
+export interface TableSource { readonly reader: AssetReader; cursor(): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList }
+/** 自带的三张登记单交出来的读法。 */
+export interface DocumentTables { readonly dependency: DependencyGraph; readonly parts: PartGraph }
+const TABLE_SLOTS = ["dependency", "parts"] as const;
+
+export interface DocumentOptions {
+  readonly sources: Sources;
+  readonly registrations: readonly Registration[];
+  readonly quotaBytes?: number; readonly devChecks?: boolean;
+  readonly unstamped?: AssetWorkpieceOptions["unstamped"];
+  readonly blobs?: FileOptions["blobs"];
+}
+export interface DocumentDoor { readonly blocking: readonly Problem[]; readonly droppable: readonly Problem[]; open(drop?: readonly string[]): Document }
+
+/** 整条历史作废了（第 4 节）：谁、为什么；名单上每张表从头重算成没成（error = null 是成了）；规矩从头查出来的。 */
+export interface Broken {
+  readonly who: string; readonly why: string;
+  readonly tables: readonly { readonly name: string; readonly error: unknown }[];
+  readonly problems: readonly RuleProblem[];
+}
+
+export interface Document {
+  // ---- 手势（名字 user 定的）----
+  beginGesture(label: string): void;
+  appendCommand(name: string, args?: Json): unknown;
+  modifyPreviousCommand(name: string, args?: Json): unknown;
+  insertMark(): number;
+  rollbackToMark(mark: number): void;
+  publishFrame(): void;
+  commitGesture(): "committed" | "nothing";
+  cancelGesture(): void;
+  runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[];
+  readonly gestureOpen: boolean;
+  /** 开着的手势里现在的那张命令清单（没有手势开着 = null）。 */
+  readonly gestureCommands: readonly Call[] | null;
+  // ---- 历史 ----
+  undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
+  // ---- 修改门 ----
+  setWriteLock(fn: ((what: string) => string | null) | null): void;
+  // ---- 读（这一刀原样交现成的面，不改名）----
+  readonly reader: AssetReader;
+  readonly dependency: DepReads;
+  readonly parts: PartReads;
+  readonly file: Omit<CatsupFile, "workpiece">;
+  readonly tables: { list(): readonly { readonly name: string; readonly fault: { readonly error: unknown } | null }[] };
+  commands(): readonly CommandInfo[];
+  // ---- 听 ----
+  onChanges(fn: (c: AssetChanges) => void): () => void;
+  cursor(): AssetCursor;
+  onBroken(fn: (e: Broken) => void): () => void;
+  // ---- 这一刀暂时留着的（第二十二刀收回）----
+  /** 显示还要部件图的 onSettled。第二十二刀把那一段搬出部件图之后，这个口拿掉。 */
+  readonly partGraph: PartGraph;
+}
+
+const isPlain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** 装配的第 1、2 步，和递给文件库的那一份。表在 finish 里建。 */
+interface Assembly {
+  readonly regs: readonly Registration[];
+  readonly reg: CommandRegistry<AssetWriter>;
+  readonly fileOpts: FileOptions;
+  /** 第 4 步建好的读法（建好之前是空的）。 */
+  readonly built: { dependency?: DependencyGraph; parts?: PartGraph };
+  ready: boolean;
+}
+
+function assemble(opts: DocumentOptions, who: string): Assembly {
+  if (!isPlain(opts)) throw new Error(`${who}: opts is { sources, registrations, quotaBytes?, devChecks?, unstamped?, blobs? }`);
+  const regs = opts.registrations;
+  if (!Array.isArray(regs)) throw new Error(`${who}: registrations is a list`);
+  const names = new Set<string>();
+  for (const r of regs as readonly unknown[]) {
+    if (!isPlain(r) || typeof r.name !== "string" || !r.name) throw new Error(`${who}: a registration is { name: non-empty string, commands?, rules?, tables? }`);
+    for (const k of ["commands", "rules", "tables"] as const) if (r[k] !== undefined && typeof r[k] !== "function") throw new Error(`${who}: registration ${r.name}: ${k} is a function`);
+    if (names.has(r.name)) throw new Error(`${who}: two registrations named ${r.name}`);
+    names.add(r.name);
+  }
+  const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), fileOpts: null as unknown as FileOptions, built: {}, ready: false };
+  // 1. 命令
+  for (const r of a.regs) r.commands?.(a.reg);
+  // 2. 规矩：交一个取表的函数，表建好之前叫它 = 抛
+  const tables = (): DocumentTables => {
+    if (!a.ready) throw new Error("document: the tables are not built yet (a rule asked for them outside check)");
+    return a.built as DocumentTables;
+  };
+  const rules: Rule[] = [];
+  for (const r of a.regs) {
+    if (!r.rules) continue;
+    const rs = r.rules(tables);
+    if (!Array.isArray(rs)) throw new Error(`${who}: registration ${r.name}: rules() returns a list of rules`);
+    rules.push(...rs);
+  }
+  const fo: { -readonly [K in keyof FileOptions]: FileOptions[K] } = { sources: opts.sources, commands: a.reg.table, rules };
+  if (opts.quotaBytes !== undefined) fo.quotaBytes = opts.quotaBytes;
+  if (opts.devChecks !== undefined) fo.devChecks = opts.devChecks;
+  if (opts.unstamped !== undefined) fo.unstamped = opts.unstamped;
+  if (opts.blobs !== undefined) fo.blobs = opts.blobs;
+  (a as { fileOpts: FileOptions }).fileOpts = fo;
+  return a;
+}
+
+/** 装配的第 4、5 步：照先后建表，交回文档。 */
+function finish(a: Assembly, file: CatsupFile): Document {
+  const aw = file.workpiece;
+  const src: TableSource = Object.freeze({ reader: aw.reader, cursor: () => aw.cursor(), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived });
+  for (const r of a.regs) {
+    if (!r.tables) continue;
+    const t = r.tables(src);
+    if (!isPlain(t)) throw new Error(`document: registration ${r.name}: tables() returns { dependency?, parts? }`);
+    for (const k of Object.keys(t)) {
+      if (!(TABLE_SLOTS as readonly string[]).includes(k)) throw new Error(`document: registration ${r.name}: tables() gave ${k}, which is not one of ${TABLE_SLOTS.join(", ")}`);
+      const slot = k as (typeof TABLE_SLOTS)[number];
+      if (t[slot] === undefined) continue;
+      if (a.built[slot] !== undefined) throw new Error(`document: two registrations gave ${slot}`);
+      (a.built as Record<string, unknown>)[slot] = t[slot];
+    }
+  }
+  a.ready = true;
+  return new Doc(aw, file, a);
+}
+
+/** 新建一份空的文档。 */
+export function createDocument(opts: DocumentOptions, manifest: { readonly conventions: Json; readonly writtenBy: string }): Document {
+  const a = assemble(opts, "createDocument");
+  return finish(a, create(a.fileOpts, manifest));
+}
+
+/** 进门检查；open 交回文档。blocking、droppable、open(drop) 的意思照文件库的 Door。 */
+export async function inspectDocument(source: FileSource, opts: DocumentOptions): Promise<DocumentDoor> {
+  const a = assemble(opts, "inspectDocument");
+  const door = await inspect(source, a.fileOpts);
+  return Object.freeze({
+    blocking: door.blocking, droppable: door.droppable,
+    open: (drop?: readonly string[]): Document => finish(a, door.open(drop)),
+  });
+}
+
+const callOf = (name: string, args: Json | undefined): Call => (args === undefined ? { name } : { name, args });
+
+class Doc implements Document {
+  readonly #aw: AssetWorkpiece;
+  readonly #a: Assembly;
+  readonly #broken = new Set<(e: Broken) => void>();
+  readonly reader: AssetReader;
+  readonly file: Omit<CatsupFile, "workpiece">;
+  readonly tables: Document["tables"];
+
+  constructor(aw: AssetWorkpiece, f: CatsupFile, a: Assembly) {
+    this.#aw = aw; this.#a = a;
+    this.reader = aw.reader;
+    // 文件那一份只转手：从这里摸不到工件
+    this.file = Object.freeze({
+      get conventions() { return f.conventions; },
+      get writtenBy() { return f.writtenBy; },
+      get dirty() { return f.dirty; },
+      get pending() { return f.pending; },
+      differences: () => f.differences(),
+      freeze: (o?: Parameters<CatsupFile["freeze"]>[0]) => f.freeze(o),
+      confirm: (s: Parameters<CatsupFile["confirm"]>[0]) => f.confirm(s),
+      discard: (s: Parameters<CatsupFile["discard"]>[0]) => f.discard(s),
+      close: () => f.close(),
+    });
+    this.tables = Object.freeze({ list: () => aw.derived.list() });
+  }
+
+  // ---- 手势 ----
+  get gestureOpen(): boolean { return this.#aw.gestures.open !== null; }
+  get gestureCommands(): readonly Call[] | null { return this.#aw.gestures.open?.calls ?? null; }
+  #open(what: string): Gesture {
+    const g = this.#aw.gestures.open;
+    if (!g) throw new Error(`${what}: no gesture is open`);
+    return g;
+  }
+  /** 加一条：跑、立记号。立记号被拒 = 这一条退掉（回到它之前的那个记号），原样抛。 */
+  #append(g: Gesture, c: Call): unknown {
+    const n = g.calls.length;
+    const out = g.run(c);
+    try { g.mark(); }
+    catch (e) { if (!g.closed) g.backTo(n); throw e; }
+    return out;
+  }
+  beginGesture(label: string): void {
+    if (typeof label !== "string" || !label) throw new Error("beginGesture: label is a non-empty string");
+    const g = this.#aw.gestures.open;
+    if (g) throw new Error(`beginGesture: the gesture ${g.label} is still open`);
+    this.#aw.gestures.begin({ label });
+  }
+  appendCommand(name: string, args?: Json): unknown {
+    return this.#append(this.#open("appendCommand"), callOf(name, args));
+  }
+  modifyPreviousCommand(name: string, args?: Json): unknown {
+    const g = this.#open("modifyPreviousCommand"), n = g.calls.length;
+    if (!n) throw new Error("modifyPreviousCommand: the gesture has no commands yet");
+    const old = g.calls[n - 1];
+    g.backTo(n - 1);
+    try { return this.#append(g, callOf(name, args)); }
+    catch (e) {
+      if (g.closed) throw e;
+      // 新的跑不成：把原来那一条重跑回来。同样的参数重跑也抛 = 照 lib/undo 的规矩算命令用错了：手势取消，抛
+      try { this.#append(g, old); }
+      catch (e2) {
+        const sup: unknown[] = [e];
+        if (!g.closed) { try { g.cancel(); } catch (e3) { sup.push(e3); } }
+        throw new CommandMisuseError(`modifyPreviousCommand: ${old.name} threw when run again with the same args, so the gesture was cancelled`, { cause: e2, suppressed: sup });
+      }
+      throw e;
+    }
+  }
+  insertMark(): number { return this.#open("insertMark").calls.length; }
+  rollbackToMark(mark: number): void {
+    const g = this.#open("rollbackToMark"), n = g.calls.length;
+    if (!Number.isInteger(mark) || mark < 0 || mark > n) throw new Error(`rollbackToMark: there is no mark ${String(mark)} (the gesture has ${n} commands)`);
+    g.backTo(mark);
+  }
+  publishFrame(): void { this.#open("publishFrame").flush(); }
+  commitGesture(): "committed" | "nothing" {
+    return this.#open("commitGesture").commit() === "committed" ? "committed" : "nothing";
+  }
+  cancelGesture(): void { this.#open("cancelGesture").cancel(); }
+  runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[] {
+    const open = this.#aw.gestures.open;
+    if (open) throw new Error(`runGesture: the gesture ${open.label} is still open`);
+    if (!Array.isArray(commands) || !commands.length) throw new Error("runGesture: commands is a non-empty list");
+    for (const c of commands as readonly unknown[]) if (!isPlain(c) || typeof c.name !== "string" || !c.name) throw new Error("runGesture: a command is { name, args? }");
+    if (opts !== undefined && (!isPlain(opts) || (opts.label !== undefined && (typeof opts.label !== "string" || !opts.label)))) throw new Error("runGesture: opts is { label?: non-empty string }");
+    this.beginGesture(opts?.label ?? commands[0].name);
+    const g = this.#aw.gestures.open!;
+    try {
+      const outs = commands.map((c) => this.#append(g, c));
+      g.commit();
+      return outs;
+    } catch (e) {
+      if (!g.closed) g.cancel();
+      throw e;
+    }
+  }
+
+  // ---- 历史 ----
+  #idle(what: string): void {
+    const g = this.#aw.gestures.open;
+    if (g) throw new Error(`${what}: the gesture ${g.label} is still open`);
+  }
+  undo(): boolean { this.#idle("undo"); return this.#aw.history.undo() !== null; }
+  redo(): boolean { this.#idle("redo"); return this.#aw.history.redo() !== null; }
+  canUndo(): boolean { return this.#aw.history.canUndo(); }
+  canRedo(): boolean { return this.#aw.history.canRedo(); }
+
+  // ---- 修改门 ----
+  setWriteLock(fn: ((what: string) => string | null) | null): void { this.#aw.gate = fn; }
+
+  // ---- 读 ----
+  #table<K extends (typeof TABLE_SLOTS)[number]>(k: K): DocumentTables[K] {
+    const t = this.#a.built[k];
+    if (t === undefined) throw new Error(`document: no registration gave ${k}`);
+    return t as DocumentTables[K];
+  }
+  get dependency(): DepReads { return this.#table("dependency"); }
+  get parts(): PartReads { return this.#table("parts"); }
+  get partGraph(): PartGraph { return this.#table("parts"); }
+  commands(): readonly CommandInfo[] { return this.#a.reg.list(); }
+
+  // ---- 听 ----
+  onChanges(fn: (c: AssetChanges) => void): () => void { return this.#aw.onChanges(fn); }
+  cursor(): AssetCursor { return this.#aw.cursor(); }
+  onBroken(fn: (e: Broken) => void): () => void {
+    if (typeof fn !== "function") throw new Error("onBroken: fn is a function");
+    this.#broken.add(fn);
+    return () => { this.#broken.delete(fn); };
+  }
+}
+
+export { STANDARD_REGISTRATIONS } from "./standard.ts";
