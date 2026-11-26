@@ -113,7 +113,7 @@ describe("大刀第十六刀测试第 2 条：游标（一本「写过哪里」�
     eq(keys(c.take()), J(["a"]), "取消报到");
     eq(c.take(), null, "取消之后再 take = null");
   });
-  it("两本账各记各的；close 之后不再记（之前记下没交的照样交）", () => {
+  it("两本账各记各的；close 之后不再记、take 一律交 null（之前记下没交的也不交；第二十四刀第 0 节）", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     j.load("a", { n: 1 }); j.load("b", { n: 1 });
     const c1 = j.openCursor(), st = wp.begin();
@@ -125,7 +125,7 @@ describe("大刀第十六刀测试第 2 条：游标（一本「写过哪里」�
     j.put(st.pass, ["a"], ["n"], [3]);
     c1.close();
     j.put(st.pass, ["b"], ["n"], [3]);
-    eq(keys(c1.take()), J(["a"]), "close 之前记下的照样交");
+    eq(c1.take(), null, "close 之前记下没交的也不交");
     eq(c1.take(), null, "close 之后不再记");
     eq(keys(c2.take()), J(["a", "b"]), "另一本照记");
     st.commit();

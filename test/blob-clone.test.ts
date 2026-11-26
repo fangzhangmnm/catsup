@@ -62,7 +62,7 @@ describe("第二十三刀测试第 5 条：字节抄一份（clone）", () => {
     s.cancel();
     f.release(); throws(() => f.clone(), /after release/, "放掉之后");
   });
-  it("画（摊开着）：一步开着、笔抬了时抄 = 含这一步画的；新的那一份摊开着、没有历史；取消原来那一步不碰抄的；两边各画各的", () => {
+  it("画（摊开着）：一步开着、笔抬了时抄 = 含这一步画的；新的那一份收着（第二十四刀第 0 节）、摊开后没有历史；取消原来那一步不碰抄的；两边各画各的", async () => {
     const wp = new U.Workpiece(), bl = new U.Blobs(wp, "pics"), p = Painting.blank(PW, PH, OPTS);
     bl.load("p", p);
     const leaf = (x: Painting) => x.kernel!.layerTree!.view().activeId!;
@@ -71,10 +71,12 @@ describe("第二十三刀测试第 5 条：字节抄一份（clone）", () => {
     const t = p.begin(s.pass, "pixels"); p.kernel!.layerTiles.putRegion(leaf(p), 1, 1, 2, 2, new Uint8ClampedArray(16).fill(200)); t.commit();
     const c = p.clone(), drawn = J(printOf(p));
     assert(drawn !== blank, "对照：真画上了");
-    eq(c.state, "unfolded"); eq(c.format, "ora"); eq(J(printOf(c)), drawn, "抄的样子 = 抄的那一下");
-    eq(c.foldRefusal(), null, "新的那一份没有历史（能折回）");
+    eq(c.state, "folded", "新的那一份收着，不当场建内核"); eq(c.format, "ora");
     s.cancel();
-    eq(J(printOf(p)), blank, "原来那一步取消了"); eq(J(printOf(c)), drawn, "抄的不变");
+    eq(J(printOf(p)), blank, "原来那一步取消了");
+    await c.unfold();
+    eq(J(printOf(c)), drawn, "抄的样子 = 抄的那一下（取消原来那一步不碰它）");
+    eq(c.foldRefusal(), null, "新的那一份没有历史（能折回）");
     const wp2 = new U.Workpiece(), bl2 = new U.Blobs(wp2, "other"); bl2.load("c", c);
     const s2 = wp2.begin(); const t2 = c.begin(s2.pass, "more"); c.kernel!.layerTiles.putRegion(leaf(c), 5, 5, 1, 1, Uint8ClampedArray.of(1, 2, 3, 255)); t2.commit(); s2.commit();
     eq(J(printOf(p)), blank, "画抄的，原来的不变");

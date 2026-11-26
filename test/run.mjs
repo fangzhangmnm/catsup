@@ -312,6 +312,7 @@ import "./undo-cursors.test.ts";
 import "./asset-cursor.test.ts";   // 大刀第二十三刀第 1 段：表和字节的账（2026-11-25 Opus）
 import "./column-sums-walk.test.ts";   // 大刀第二十三刀第 3 段：跟着表和字节走的假表进随机走（2026-11-25 Opus）
 import "./blob-clone.test.ts";   // 大刀第二十三刀第 4 段：字节抄一份、抄一样东西连字节一起抄（2026-11-25 Opus）
+import "./document-reopen.test.ts";   // 大刀第二十四刀第 1 段：document.reopenGesture（2026-11-25 Opus）
 import "./workpiece-savepoint.test.ts";   // 工件一步里的保存点（第六刀之三第二段，2026-11-21 Opus）
 import "./binary-layout-guard.test.ts";   // 数据层 lib/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）
 import "./binary-layout.test.ts";   // 数据层 lib/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）

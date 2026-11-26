@@ -1,7 +1,7 @@
 // test/document-walk-kit.ts —— 公共的对拍底座（大刀第二十二刀第 3 节；施工单 ai-docs/20261121-big-knife-workorder.md「第二十二刀」和「补」第 5 件）。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 3 段）。以后每一刀都用它。只经 document 的口。
 // 收一个造文档的函数（底座递进去它自己的一张登记单，造的人照自己要的登记单再加上它）、几组种子、每组几下；可以再收几种额外的动作。
-// 随机做：手势的八个口和 runGesture（命令从清单里有的命令随机挑，参数有对的也有乱写的）、撤销、重做、存一次再确认（或者不要）。
+// 随机做：手势的八个口和 runGesture、重新打开最上面那一条（第二十四刀）（命令从清单里有的命令随机挑，参数有对的也有乱写的）、撤销、重做、存一次再确认（或者不要）。
 // 乱写的有：指着不在的东西；摆出圈；同一张清单里重号；非数；参数的样子不对；一条写了一半就抛的命令（底座自己那张登记单登记的 walkKit.halfWrite）。
 // 每一下之后查三样：① 名单上每张表两张照片逐字一样、拍的时候没抛；② 没有手势开着时 checkRules() 是空的（手势里的样子可以暂时摆出圈，
 //   规矩是落定前才查；施工单「补」第 6 件）；③ 没有手势开着时（隔几下查一次）撤到头 = 开头的样子，
@@ -116,6 +116,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       { name: "runGesture", run: (x, r) => { const n = 1 + Math.floor(r() * 3), cs: Call[] = []; for (let k = 0; k < n; k++) cs.push(command(r)); x.runGesture(cs); } },
       { name: "undo", run: (x) => { x.undo(); } },
       { name: "redo", run: (x) => { x.redo(); } },
+      // 第二十四刀第 0 节：重新打开最上面那一条；打开了 = 每条命令后面一个记号（0 到 n 都是能回到的记号）
+      { name: "reopenGesture", run: (x) => { if (x.reopenGesture()) marks = Array.from({ length: x.gestureCommands!.length + 1 }, (_, k) => k); } },
       { name: "saveAndConfirm", run: (x, r) => { const s = x.file.freeze({ full: r() < 0.3 }); if (r() < 0.85) x.file.confirm(s); else x.file.discard(s); } },
     ];
     const all = [...own, ...(opts.actions ?? [])];

@@ -21,7 +21,7 @@
 //   「改没改过」只分一次，门里分完记在手上，补写戳的口认交来的是不是同一份清单、是就接着用；补写的口只写戳、交回 note，不拦。
 //   零个目标的放、删（ids 空、没给 by）什么都不写 = 一律不算改过（第四处）。edited 2026-11-23 by Claude Opus 5.5（第八刀之后的小修）
 
-import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece } from "../undo/index.ts";
+import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece, show } from "../undo/index.ts";
 import { DerivedList } from "../derived/index.ts";
 import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 
@@ -592,7 +592,7 @@ export class AssetWorkpiece {
    *  四个容器各开各的账，take 时按东西并起来；表名照 <GUID>/<种类> 翻成东西和种类（只在这个文件里拼）。 */
   cursor(want: { readonly json?: boolean; readonly tables?: boolean; readonly blob?: boolean }): AssetCursor {
     if (!want || typeof want !== "object") throw new Error("cursor: want is { json?, tables?, blob? }");
-    for (const k of Object.keys(want)) if (k !== "json" && k !== "tables" && k !== "blob") throw new Error(`cursor: want has no ${JSON.stringify(k)} (json, tables, blob)`);
+    for (const k of Object.keys(want)) if (k !== "json" && k !== "tables" && k !== "blob") throw new Error(`cursor: want has no ${show(k)} (json, tables, blob)`);
     for (const k of ["json", "tables", "blob"] as const) if (want[k] !== undefined && typeof want[k] !== "boolean") throw new Error(`cursor: want.${k} is true or false`);
     if (!want.json && !want.tables && !want.blob) throw new Error("cursor: want at least one of json, tables, blob");
     const inn = this.#in;

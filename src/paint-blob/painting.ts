@@ -209,16 +209,16 @@ export class Painting implements WorkpieceBlob {
     });
   }
 
-  /** 抄一份（大刀第二十三刀第 4 节）：样子 = 调的那一下的样子，格式名一样，新的没有历史、没放进任何 Blobs。
-   *  摊开着 = 照内核现在的样子（exportData 当场拷出像素），新的那一份也是摊开的；收着 / 正在摊开 = 共用收着的那一份
-   *  （ora 字节交进来之后不再改；还在编的那份数据只读，摊开时内核把像素抄进自己的图块）。
+  /** 抄一份（大刀第二十三刀第 4 节）：样子 = 调的那一下的样子，格式名一样，新的没有历史、没放进任何 Blobs，新的那一份一律收着。
+   *  摊开着 = 照内核现在的样子拷出一份只读数据（exportData 当场拷出像素），新的那一份拿着它收着、不当场建内核（第二十四刀第 0 节）；
+   *  收着 / 正在摊开 = 共用收着的那一份（ora 字节交进来之后不再改；还在编的那份数据只读，摊开时内核把像素抄进自己的图块）。
    *  抄不了 = 抛：笔没抬（令牌开着）、已经放掉了。 */
   clone(): Painting {
     if (this._state === "released") throw new Error("painting: clone after release");
     const p = new Painting(NO_BYTES, this._opts);
     if (this._state === "unfolded") {
       if (this._tok?.open) throw new Error("painting: clone while a stroke is open (lift the pen first)");
-      p._build(this._kernel!.exportData());
+      p._foldData = this._kernel!.exportData();
       return p;
     }
     if (this._foldData) p._foldData = this._foldData;

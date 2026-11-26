@@ -75,6 +75,11 @@ export interface Document {
   readonly gestureOpen: boolean;
   /** 开着的手势里现在的那张命令清单（没有手势开着 = null）。 */
   readonly gestureCommands: readonly Call[] | null;
+  /** 把历史最上面那一条重新打开成手势（转手 lib/undo 现成的 reopen；名字 user 定的，第二十四刀第 0 节）：撤掉它、照记下来的命令重跑一遍、每条后面一个记号。
+   *  打开了 = true：gestureOpen 是 true，gestureCommands 就是那几条，之后照平常用（改上一条、回到记号、落定、取消）。
+   *  打不开 = false，什么都没动（没有历史、最上面那一条不是命令的手势、有手势开着、被门拒了）。lib/undo 抛的原样抛。
+   *  取消 = 原来那一条回来（lib/undo 现成的）。 */
+  reopenGesture(): boolean;
   // ---- 历史 ----
   undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
   // ---- 修改门 ----
@@ -304,6 +309,10 @@ class Doc implements Document {
     return this.#open("commitGesture").commit() === "committed" ? "committed" : "nothing";
   }
   cancelGesture(): void { this.#open("cancelGesture").cancel(); }
+  reopenGesture(): boolean {
+    if (this.#aw.gestures.open) return false;
+    return this.#aw.gestures.reopen() !== null;
+  }
   runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[] {
     const open = this.#aw.gestures.open;
     if (open) throw new Error(`runGesture: the gesture ${open.label} is still open`);

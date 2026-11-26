@@ -73,7 +73,7 @@ export interface JsonCursor {
   /** 交出来并清账。每个名字一串 JsonTouched（整个加、拿掉、换 = at 空的那一条）。没写过 = null。
    *  可以多报（写了又倒回去的也在），不许漏：放、插、删、回到记号、落定时倒回没变的名字、撤销、重做都记到；load 记一笔整个加（第十七刀）。 */
   take(): ReadonlyMap<string, readonly JsonTouched[]> | null;
-  /** 不再记（之前记下没交的照样能 take）。 */
+  /** 不再记；之后 take 一律交 null（之前记下没交的也不交；三本账一样，第二十四刀第 0 节）。 */
   close(): void;
 }
 /** 写之前交给核心的 where（第八刀第 2 节）：这一条指令的地址。at 从大字典起（空 = ids 就是名字；不空 = 第一步是名字），是查过样子的那一份；
@@ -727,16 +727,17 @@ export class JsonStore implements WorkpieceComponent<Rec> {
   /** 第十六刀第 1.2 节：开一本「写过哪里」的账。没有账开着 = 一点不多花。 */
   openCursor(): JsonCursor {
     const me = { acc: new Map() as TAcc }, all = this._cursors;
+    let closed = false;
     all.add(me);
     return Object.freeze({
       take(): ReadonlyMap<string, readonly JsonTouched[]> | null {
-        if (!me.acc.size) return null;
+        if (closed || !me.acc.size) return null;
         const out = new Map<string, readonly JsonTouched[]>();
         for (const [k, m] of me.acc) out.set(k, frozenT(m));
         me.acc = new Map();
         return out;
       },
-      close(): void { all.delete(me); },
+      close(): void { closed = true; all.delete(me); me.acc = new Map(); },
     });
   }
 
