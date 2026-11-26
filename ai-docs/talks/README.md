@@ -38,3 +38,5 @@
 - [20261123-delta-computation-needs-rebuild-and-integrity.md](20261123-delta-computation-needs-rebuild-and-integrity.md) — 只照差来补的东西天生要配「从头重建」，检查它对不对也不便宜（user 11-23 的观察：我们直接跳到了 3.0 的差量计算；没立规矩）
 - [20261124-command-tiers-copy-on-write-and-batch.md](20261124-command-tiers-copy-on-write-and-batch.md) — 要不要深拷贝、一次挪十万个、大的 property 怎么改、命令分级（user 11-24 的四件；提案，没定）
 - `20261124-document-model-vs-acceleration-structures.md` — 各家引擎的文档模型和加速结构怎么分工（Cycles 的两层 BVH 和 refit、Blender 网格缓存的打记号、显卡光追的两层、Unreal、Unity、USD Hydra）；六条共同的规律；对我们的意思（2026-11-24，Claude Fable 5.2）
+
+- `20261125-table-container-has-no-block-unit.md` —— 一百万行整体挪一帧 300 毫秒暴露了什么：表这个容器没有「块」这一级（user 1.617 让想的；三个岔口归 user）。
