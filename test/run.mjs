@@ -292,6 +292,7 @@ import "./undo-tables-index.test.ts";   // 数据层 lib/undo-tables 的索引�
 import "./undo-tables-savepoint.test.ts";   // 撤销库一步里的保存点（第六刀之三第一段，2026-11-21 Opus）
 import "./undo-hooks.test.ts";   // 大刀第四刀第 3 节：核心的 beforeSeal、JSON 的 onPut（2026-11-22 Opus）
 import "./asset-workpiece.test.ts";   // 大刀第四刀第 5、6 节：三维的工件（2026-11-22 Opus）
+import "./asset-workpiece-index-rule.test.ts";   // 大刀第二十四刀第 2 节：工件自带的规矩 index + 整张目标表被顶替（2026-11-26 Opus）
 import "./asset-workpiece-walk.test.ts";   // 大刀第四刀第 6 节：三维的工件随机走对笨办法（2026-11-22 Opus）
 import "./asset-unstamped.test.ts";   // 大刀第八刀第 3 节：不算改过的地方——门和戳（2026-11-23 Opus）
 import "./asset-changes.test.ts";   // 大刀第九刀：asset 那一层用「东西」的话说变了什么（2026-11-23 Opus）

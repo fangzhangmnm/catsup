@@ -7,4 +7,3 @@ export { type ByteSink, type ByteSource, type ZipCodec, blobSource, memorySink, 
 export type { FileOptions } from "./options.ts";
 export { OpenRefusedError, inspect, type Door, type Problem } from "./door.ts";
 export { CatsupFile, applySnapshot, create, type Difference, type Snapshot } from "./file.ts";
-export { INDEX_RULE } from "./rule.ts";

@@ -5,7 +5,10 @@
 // JSON：两格缩进；一个值连着它前面的缩进、键、后面的逗号，放得进 160 个 UTF-16 码元就写成一行（对象 `{ "k": v }`、数组 `[a, b]`，
 //   空的是 `{}`、`[]`），放不下就一项一行；数用 JS 的最短写法；没有结尾换行。
 // 几何：数组的名字 <种类>.<列名>；<种类>.<列名>.has（BOOL、一维、和那一列一样长）是那一列的「有没有」。一维 = 没有 width；二维 [n, w] = width: w（w 是 1 也照写）。
-//   写：只写活着的行、重新编号；不写 skip 里的列（文件库照 aw.unstamped 给；大刀第八刀，edited 2026-11-23 by Claude Opus 5.5）；说明原样进文件头；和某一列同名的那条说明解成对象、index_of 是串 = 这一列是那种图元的行号，照新编号改。
+//   写：只写活着的行、重新编号；不写 skip 里的列（文件库照 aw.unstamped 给；大刀第八刀，edited 2026-11-23 by Claude Opus 5.5）；说明原样进文件头。
+//   行号列（大刀第二十四刀第 2 节，edited 2026-11-25 by Claude Opus 5.5）：写成 I32；文件头里保留的键 index_of = JSON 字典
+//   "<种类>.<列名>" → "<目标的种类>"（照键排好；一个行号列都没有 = 不写这个键）；写的时候照类型改号。说明的键不许叫 index_of（写的时候拒）。
+//   读：index_of 点到的列读成行号列；它不是字典、点到的列不在、那一列不是 I32、目标不是这份文件里的种类 = 读不懂。文件头里别的键都是说明。
 import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { ColumnInit, ColumnSpec, Json } from "../undo/index.ts";
 import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../binary-layout/index.ts";
@@ -77,14 +80,20 @@ const DT: Record<ColType, { readonly dtype: Dtype; readonly maxWidth: number; ma
 const OF_DTYPE: Record<string, ColType> = { F64: "f64", I32: "i32", U8: "u8", BOOL: "bool" };
 const goodKind = (k: string) => k.length > 0 && !k.includes("/");
 
-/** index_of 的声明：和这一列同名的那条说明。没有说明 / 不是对象 / 没有 index_of = null；说明不是 JSON、index_of 不是串 = 原因。 */
-function indexOf(notes: Readonly<Record<string, string>> | undefined, full: string): { to: string } | null | string {
-  if (!notes || !Object.prototype.hasOwnProperty.call(notes, full)) return null;
+/** 文件头里保留的键（第二十四刀第 2 节）：哪几列是行号列、指着哪种图元。 */
+export const INDEX_OF_KEY = "index_of";
+/** 文件头里的 index_of → 列 → 目标的种类。没有这个键 = 空的；不是字典（值不是串）= 原因。 */
+function parseIndexOf(meta: Readonly<Record<string, string>>): Map<string, string> | string {
+  const out = new Map<string, string>();
+  if (!Object.prototype.hasOwnProperty.call(meta, INDEX_OF_KEY)) return out;
   let v: unknown;
-  try { v = JSON.parse(notes[full]); } catch { return `the note of column ${full} is not JSON`; }
-  if (!isObj(v) || !Object.prototype.hasOwnProperty.call(v, "index_of")) return null;
-  if (typeof v.index_of !== "string") return `the index_of of column ${full} is not a string`;
-  return { to: v.index_of };
+  try { v = JSON.parse(meta[INDEX_OF_KEY]); } catch { return `the header key ${INDEX_OF_KEY} is not JSON`; }
+  if (!isObj(v)) return `the header key ${INDEX_OF_KEY} is not a dictionary`;
+  for (const [k, x] of Object.entries(v)) {
+    if (typeof x !== "string") return `the header key ${INDEX_OF_KEY}: ${JSON.stringify(k)} maps to ${JSON.stringify(x)}, not a kind name`;
+    out.set(k, x);
+  }
+  return out;
 }
 
 export interface ReadGeometry {
@@ -116,7 +125,16 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
     if (!m) cols.set(seg[0], (m = new Map()));
     m.set(seg[1], { t, has: tensors.get(`${n}.has`) ?? null });
   }
-  const notes = header.meta;
+  const ixOf = parseIndexOf(header.meta);
+  if (typeof ixOf === "string") return ixOf;
+  const notes: Record<string, string> = {};
+  for (const [k, v] of Object.entries(header.meta)) if (k !== INDEX_OF_KEY) notes[k] = v;
+  for (const [full, to] of ixOf) {
+    const i = full.indexOf("."), m = i > 0 ? cols.get(full.slice(0, i)) : undefined, c = m?.get(full.slice(i + 1));
+    if (!c) return `the header key ${INDEX_OF_KEY} names column ${full}, which is not in this geometry`;
+    if (c.t.dtype !== "I32") return `column ${full} is a row-number column (${INDEX_OF_KEY}) but is ${c.t.dtype}, not I32`;
+    if (!cols.has(to)) return `column ${full}: ${INDEX_OF_KEY} ${JSON.stringify(to)} is not a kind in this geometry`;
+  }
   const kinds = new Map<string, { rows: number; columns: ColumnInit[] }>();
   for (const [kind, m] of cols) {
     let rows = -1;
@@ -140,16 +158,12 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
           if (h[r] === 0) for (let j = 0; j < w; j++) if (d[r * w + j] !== 0) return `column ${full} row ${r}: marked none but holds ${d[r * w + j]} (a none cell is 0)`;
         }
       }
-      const ix = indexOf(notes, full);
-      if (typeof ix === "string") return ix;
-      const spec: ColumnSpec = { name: col, type, ...(t.shape.length === 2 ? { width: w } : {}), ...(has ? { optional: true } : {}) };
+      const to = ixOf.get(full);
+      if (to !== undefined) for (let i = 0; i < d.length; i++) if (d[i] < 0) return `column ${full}: [${i}] ${d[i]} is not a row number`;
+      const spec: ColumnSpec = { name: col, type: to !== undefined ? "index" : type, ...(to !== undefined ? { of: to } : {}), ...(t.shape.length === 2 ? { width: w } : {}), ...(has ? { optional: true } : {}) };
       columns.push(has ? { spec, data: d, has: has.data as Uint8Array } : { spec, data: d });
     }
     kinds.set(kind, { rows: Math.max(rows, 0), columns });
-  }
-  for (const [kind, k] of kinds) for (const c of k.columns) {
-    const ix = indexOf(notes, `${kind}.${c.spec.name}`);
-    if (ix && typeof ix !== "string" && !kinds.has(ix.to)) return `column ${kind}.${c.spec.name}: index_of ${JSON.stringify(ix.to)} is not a kind in this geometry`;
   }
   return { notes: Object.keys(notes).length ? notes : null, kinds };
 }
@@ -164,7 +178,8 @@ export function hasGeometry(r: AssetReader, guid: Guid): boolean { return r.kind
  *  写不出来 = 抛 CannotWriteError（点名哪样东西、哪一列、哪一行）。 */
 export function writeGeometry(r: AssetReader, guid: Guid, skip: readonly string[] = []): Uint8Array {
   const notes = r.tableNotes(guid);
-  const kinds = r.kinds(guid);
+  if (notes && Object.prototype.hasOwnProperty.call(notes, INDEX_OF_KEY)) throw new CannotWriteError(`${guid}: a table note is keyed ${INDEX_OF_KEY}, which the file header keeps for row-number columns`);
+  const kinds = r.kinds(guid), ixOf: [string, string][] = [];
   const live = new Map<string, number[]>(), renum = new Map<string, Int32Array>();
   for (const k of kinds) {
     const t = r.table(guid, k)!, n = t.end, ids = new Int32Array(n).fill(-1), keep: number[] = [];
@@ -177,12 +192,11 @@ export function writeGeometry(r: AssetReader, guid: Guid, skip: readonly string[
     for (const spec of t.columns()) {
       const full = `${k}.${spec.name}`, w = spec.width ?? 1, n = keep.length;
       if (skip.includes(full)) continue;
-      const ix = indexOf(notes, full);
-      if (typeof ix === "string") throw new CannotWriteError(`${guid}: ${ix}`);
       let map: Int32Array | undefined;
-      if (ix) {
-        map = renum.get(ix.to);
-        if (!map) throw new CannotWriteError(`${guid}: column ${full}: index_of ${JSON.stringify(ix.to)} is not a kind it has`);
+      if (spec.type === "index") {
+        map = renum.get(spec.of!);
+        if (!map) throw new CannotWriteError(`${guid}: column ${full}: of ${JSON.stringify(spec.of)} is not a kind it has`);
+        ixOf.push([full, spec.of!]);
       }
       const src = t.column(spec.name), has = t.has(spec.name);
       const data = DT[spec.type].make(n * w);
@@ -192,7 +206,7 @@ export function writeGeometry(r: AssetReader, guid: Guid, skip: readonly string[
           const v = src[row * w + j];
           if (map && on) {
             const to = v >= 0 && v < map.length ? map[v] : -1;
-            if (to < 0) throw new CannotWriteError(`${guid}: column ${full} row ${row}: ${v} is not a live row of ${ix && typeof ix !== "string" ? ix.to : "?"}`);
+            if (to < 0) throw new CannotWriteError(`${guid}: column ${full} row ${row}: ${v} is not a live row of ${spec.of}`);
             data[i * w + j] = to;
           } else data[i * w + j] = v;
         }
@@ -201,5 +215,7 @@ export function writeGeometry(r: AssetReader, guid: Guid, skip: readonly string[
       if (has) { const h = new Uint8Array(n); for (let i = 0; i < n; i++) h[i] = has[keep[i]]; out.set(`${full}.has`, { dtype: "BOOL", shape: [n], data: h }); }
     }
   }
-  return writeSafetensors(out, notes ?? {});
+  const meta: Record<string, string> = { ...(notes ?? {}) };
+  if (ixOf.length) meta[INDEX_OF_KEY] = JSON.stringify(Object.fromEntries(ixOf.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))));
+  return writeSafetensors(out, meta);
 }

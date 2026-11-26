@@ -3,7 +3,6 @@
 import { AssetWorkpiece, type AssetDoc, type AssetWorkpieceOptions, type Guid } from "../asset-workpiece/index.ts";
 import { RawBytes, type ColumnInit, type Json, type WorkpieceBlob } from "../undo/index.ts";
 import { TYPES } from "./types.ts";
-import { INDEX_RULE } from "./rule.ts";
 
 export interface FileOptions extends Omit<AssetWorkpieceOptions, "types"> {
   /** 格式名 → 怎么从字节建回一个 blob。没登记的格式 = new RawBytes(bytes, format)。建出来的 blob 的 format 不等于这个格式名 = 抛。 */
@@ -22,13 +21,13 @@ export interface ReadAsset {
 }
 export interface Manifest { readonly conventions: Json; readonly writtenBy: string }
 
-/** 文件库自己的工件：类型 = 八行的名字（哪种能带什么，钉的时候文件库自己查；第八刀第 4 节），INDEX_RULE 排在递进来的规矩前面。opts 不对 = 抛（AssetWorkpiece 的构造查）。 */
+/** 文件库自己的工件：类型 = 八行的名字（哪种能带什么，钉的时候文件库自己查；第八刀第 4 节），行号的规矩是工件自带的。opts 不对 = 抛（AssetWorkpiece 的构造查）。 */
 export function makeWorkpiece(opts: FileOptions): AssetWorkpiece {
   if (!opts || typeof opts !== "object") throw new Error("catsup-file: opts is { sources, commands, rules?, quotaBytes?, devChecks?, blobs? }");
   if (opts.blobs !== undefined && (opts.blobs === null || typeof opts.blobs !== "object" || Object.values(opts.blobs).some((f) => typeof f !== "function"))) throw new Error("catsup-file: opts.blobs is { <format>: (bytes) => blob }");
   const types = Object.keys(TYPES);
   const { blobs: _b, ...rest } = opts;
-  return new AssetWorkpiece({ ...rest, types, rules: [INDEX_RULE, ...(opts.rules ?? [])] });
+  return new AssetWorkpiece({ ...rest, types });   // 「号指着活着的行」是工件自带的规矩 "index"（第二十四刀第 2 节），这里不再装
 }
 
 /** 内容文件的字节 → blob（照工厂；没登记 = RawBytes）。格式名对不上 = 抛。 */

@@ -20,6 +20,10 @@
 // 落定（第八刀之后的小修第一处）：落定之前的门依次查 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；
 //   「改没改过」只分一次，门里分完记在手上，补写戳的口认交来的是不是同一份清单、是就接着用；补写的口只写戳、交回 note，不拦。
 //   零个目标的放、删（ids 空、没给 by）什么都不写 = 一律不算改过（第四处）。edited 2026-11-23 by Claude Opus 5.5（第八刀之后的小修）
+// 自带的规矩 "index"（大刀第二十四刀第 2 节，edited 2026-11-25 by Claude Opus 5.5）：不用装、关不掉，排在递进来的规矩前面；
+//   行号列（type "index"，of = T）：这样东西有 T 这种图元的表，每个活着的行、每个有值的格指着 T 里活着的一行；一样东西点名第一处。
+//   落定前照这一步的差查（只看表动过的东西；这一列没写过、没加行、T 的死活和整张没动过 = 不扫数组），problems() 从头查。
+//   只在照差查时多查一件（第二十四刀「补」）：T 的表这一步整张换了（既拿掉又加上），而指着它的行号列不是这一步新的、还有活着的有值的格。
 
 import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece, show } from "../undo/index.ts";
 import { DerivedList } from "../derived/index.ts";
@@ -137,6 +141,70 @@ export class RuleRefusedError extends Error {
     this.problems = Object.freeze(problems.slice());
   }
 }
+
+/** 自带的那条规矩的名字（第二十四刀第 2 节）。递进来的规矩不许叫这个。 */
+const INDEX_RULE_NAME = "index";
+/** 一张表里这一列有没有活着的、有值的格。 */
+function anyLiveValue(t: ArrayTable, column: string): boolean {
+  const has = t.has(column), end = t.end;
+  for (let r = 0; r < end; r++) if (t.alive(r) && (!has || has[r] === 1)) return true;
+  return false;
+}
+/** 一列里这些行（null = 全部活着的行）的每一格都指着 T 里活着的一行；不是 = 第一处的说法。 */
+function scanIndex(t: ArrayTable, column: string, w: number, target: ArrayTable, to: string, rows: Iterable<number> | null): string | null {
+  const data = t.column(column), has = t.has(column);
+  const one = (row: number): string | null => {
+    if (!t.alive(row) || (has && has[row] !== 1)) return null;
+    for (let j = 0; j < w; j++) { const x = data[row * w + j]; if (!target.alive(x)) return `row ${row}: ${x} is not a live row of ${to}`; }
+    return null;
+  };
+  if (rows === null) { for (let r = 0, end = t.end; r < end; r++) { const d = one(r); if (d) return d; } return null; }
+  for (const r of [...rows].sort((a, b) => a - b)) { const d = one(r); if (d) return d; }
+  return null;
+}
+/** 一样东西：a = 这一步的差里它那一份（null = 从头查）。第一处毛病的说法，没有 = null。 */
+function indexCheckOne(r: AssetReader, guid: Guid, a: AssetChange | null): string | null {
+  for (const kind of r.kinds(guid)) {
+    const t = r.table(guid, kind)!, tc = a?.tables.get(kind), kindNew = !!a && a.tablesAdded.includes(kind);
+    for (const spec of t.columns()) {
+      if (spec.type !== "index") continue;
+      const to = spec.of!, full = `${kind}.${spec.name}`, target = r.table(guid, to);
+      let rows: Iterable<number> | null = null, colNew = true;
+      if (a) {
+        colNew = kindNew || !!tc?.columnsAdded.includes(spec.name);
+        const replaced = a.tablesAdded.includes(to) && a.tablesRemoved.includes(to);
+        const wide = colNew || a.tablesAdded.includes(to) || a.tablesRemoved.includes(to) || (a.tables.get(to)?.removed.length ?? 0) > 0;
+        if (!wide) {
+          if (!tc || (!tc.columns.includes(spec.name) && !tc.added.length)) continue;   // 这一列没写过、没加行、目标的死活没动过：不扫
+          rows = new Set([...tc.rows, ...tc.added]);
+        }
+        if (target && replaced && !colNew && anyLiveValue(t, spec.name)) return `${full} still holds row numbers of the ${to} table that this step replaced`;
+      }
+      if (!target) return `${full}: of ${show(to)} is not a kind it has`;
+      const d = scanIndex(t, spec.name, spec.width ?? 1, target, to, rows);
+      if (d) return `${full} ${d}`;
+    }
+  }
+  return null;
+}
+/** 自带的规矩（第二十四刀第 2 节）。changes = null 从头查全部；不是 = 只查这一步表动过的东西。 */
+const INDEX_RULE: Rule = Object.freeze({
+  name: INDEX_RULE_NAME,
+  check(r: AssetReader, ch: AssetChanges | null): readonly RuleProblem[] {
+    const out: RuleProblem[] = [];
+    if (ch === null) {
+      for (const g of [...r.guids()].sort()) { const d = indexCheckOne(r, g, null); if (d) out.push({ rule: INDEX_RULE_NAME, guid: g, detail: d }); }
+      return out;
+    }
+    for (const [g, a] of ch.assets) {
+      if (!a.tables.size && !a.tablesAdded.length && !a.tablesRemoved.length) continue;
+      if (!r.has(g)) continue;
+      const d = indexCheckOne(r, g, a);
+      if (d) out.push({ rule: INDEX_RULE_NAME, guid: g, detail: d });
+    }
+    return out;
+  },
+});
 
 /** 一种类型里不算改过的地方：只动了它们不换戳；门不让时它们照样能写。 */
 export interface UnstampedSpec {
@@ -477,20 +545,20 @@ export class AssetWorkpiece {
     this.#wp = wp; this.#in = inner;
     const rules = opts.rules ?? [];
     if (!Array.isArray(rules)) throw new Error("AssetWorkpiece: rules is a list of { name, check }");
-    const names = new Set<string>();
+    const names = new Set<string>([INDEX_RULE_NAME]);   // 自带的那条占着这个名字
     for (const r of rules) {
       if (!r || typeof r.name !== "string" || !r.name || typeof r.check !== "function") throw new Error("AssetWorkpiece: a rule is { name: non-empty string, check(reader, changes) }");
-      if (names.has(r.name)) throw new Error(`AssetWorkpiece: two rules named ${r.name}`);
+      if (names.has(r.name)) throw new Error(r.name === INDEX_RULE_NAME ? `AssetWorkpiece: the rule ${show(INDEX_RULE_NAME)} is built in; a passed rule cannot use that name` : `AssetWorkpiece: two rules named ${r.name}`);
       names.add(r.name);
     }
-    this.#rules = Object.freeze(rules.slice());
+    this.#rules = Object.freeze([INDEX_RULE, ...rules]);
     // 落定之前的门：不管有没有规矩都装。依次查 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；抛了这一步照旧开着。
     //   清单在这里翻译一次（「改没改过」在翻译里分好），规矩拿的就是它；记在手上给补写戳的口接着用（它认交来的是不是同一份清单）
     wp.commitGate = (ch) => {
       const t = translate(inner, ch);
       const g = this.#gate, why = g && anyStamped(t) ? g("seal") : null;
       if (why !== null) throw new RefusedError("seal", why);
-      if (this.#rules.length) { const ps = this.#check(t); if (ps.length) throw new RuleRefusedError(ps); }
+      const ps = this.#check(t); if (ps.length) throw new RuleRefusedError(ps);   // 至少有自带的 index 那一条（第二十四刀），所以总是查
       this.#sorted = { ch, t };
     };
     // 门：写之前先问门，让 = 走；不让 = 这一下不算改过才放行。撤销、重做之前同样先问；不让 = 那一条改过（或者没记）才拦

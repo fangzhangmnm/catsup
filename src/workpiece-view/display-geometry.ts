@@ -3,6 +3,7 @@
 // 老的那条线（面和边的记录、扇内法线、平滑判定）是标准答案，只在测试里对数，这里一行都不 import。切三角照旧用 src/format/triangulate.ts。
 // 大刀第十一刀第 2 节（2026-11-23，Claude Opus 5.5，Catsup小弟）：函数体不动，只换读数据的口——读的那几样写成这个文件自己的只读接口 DisplayTables
 //   （上一代的几何形状上正好合它，对着老内核对数的测试原样能跑），tablesOf 从 asset 那一层的读的面和一个 GUID 拼出它；READ_COLUMNS = 它读哪几列。
+// 大刀第二十四刀第 2 节（2026-11-25，Claude Opus 5.5）：corner.point、edge.point 要是行号列、指着 point（列交出 of）；不是 = 读不懂。face.corner_end 照旧。
 // 现算的邻接（返回之后一样都不留）：每个角往下一个角的那条边（Int32Array，角数）；「两个点 → 边」一张数字键的 Map；
 // 每条边挨着的面（两趟：先数、再填，CSR 两条 Int32Array）；每张面的法向（Float64Array，面数 × 3）。一趟跟着点、角、边的个数走。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
@@ -19,7 +20,8 @@ export interface DisplayTables {
   /** 这种表有几行（含死的）。 */
   rows(kind: string): number;
   alive(kind: string, row: number): boolean;
-  columns(kind: string): readonly { readonly name: string; readonly width: number }[];
+  /** of = 行号列指着哪种图元；不是行号列 = 没有。 */
+  columns(kind: string): readonly { readonly name: string; readonly width: number; readonly of?: string }[];
   /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
   column(kind: string, name: string): DisplayNumbers;
   /** 可以没有值的列的「有没有」；不是这种列 = null。 */
@@ -40,7 +42,7 @@ export function tablesOf(r: AssetReader, g: Guid): DisplayTables {
     kinds: () => r.kinds(g),
     rows: (k) => tab(k)?.end ?? 0,
     alive: (k, row) => tab(k)?.alive(row) ?? false,
-    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1 })),
+    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1, ...(c.type === "index" ? { of: c.of } : {}) })),
     column: (k, n) => { const t = tab(k); if (!t) throw new Error(`tablesOf: ${g} has no ${k} table`); return t.column(n); },
     has: (k, n) => tab(k)?.has(n) ?? null,
   };
@@ -74,10 +76,11 @@ function compute(geo: DisplayTables, smoothDefault: unknown): DisplayResult {
   // ---- 必须有的列、单位、smooth_default
   const kinds = geo.kinds();
   const col = (kind: string, name: string) => (kinds.includes(kind) ? geo.columns(kind).find((c) => c.name === name) : undefined);
-  for (const [k, c, w] of [["point", "position", 3], ["corner", "point", 1], ["face", "corner_end", 1], ["edge", "point", 2]] as const) {
+  for (const [k, c, w, of] of [["point", "position", 3, null], ["corner", "point", 1, "point"], ["face", "corner_end", 1, null], ["edge", "point", 2, "point"]] as const) {
     const info = col(k, c);
     if (!info) return bad(`no ${k}.${c}`);
     if (info.width !== w) return bad(`${k}.${c} is ${info.width} wide, not ${w}`);
+    if (of !== null && info.of !== of) return bad(`${k}.${c} is not a row-number column of ${of}`);
   }
   const note = geo.note;
   if (!isObj(note) || note["unit.point.position"] !== POINT_UNIT) return bad(`point.position unit is not ${POINT_UNIT}`);

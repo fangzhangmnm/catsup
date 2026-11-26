@@ -40,9 +40,9 @@ function cube(um: number): [string, number, U.ColumnInit[]][] {
   for (const f of FACES) for (let i = 0; i < 4; i++) { const a = f[i], b = f[(i + 1) % 4], k = a < b ? `${a},${b}` : `${b},${a}`; if (!seen.has(k)) { seen.add(k); edges.push(a, b); } }
   return [
     ["point", 8, [{ spec: { name: "position", type: "i32", width: 3 }, data: pos }]],
-    ["corner", 24, [{ spec: { name: "point", type: "i32" }, data: FACES.flat() }]],
+    ["corner", 24, [{ spec: { name: "point", type: "index", of: "point" }, data: FACES.flat() }]],
     ["face", 6, [{ spec: { name: "corner_end", type: "i32" }, data: ends }]],
-    ["edge", 12, [{ spec: { name: "point", type: "i32", width: 2 }, data: edges }]],
+    ["edge", 12, [{ spec: { name: "point", type: "index", of: "point", width: 2 }, data: edges }]],
   ];
 }
 

@@ -67,7 +67,7 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("manifest.json")!), '{"contract":8,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
+    eq(dec((await s.files()).get("manifest.json")!), '{"contract":9,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });
@@ -140,7 +140,7 @@ describe("第五刀第 8 条：压实改号", () => {
       "pt.p": T("F64", [5], [10, 11, 12, 13, 14]),
       "ed.v": T("I32", [3, 2], [0, 4, 2, 4, 4, 4]),
       "ed.o": T("I32", [3], [2, 0, 0]), "ed.o.has": T("BOOL", [3], [1, 0, 1]),
-    }, { "ed.v": '{"index_of":"pt"}', "ed.o": '{"index_of":"pt"}' }),
+    }, { index_of: '{"ed.o":"pt","ed.v":"pt"}' }),   // 第二十四刀：行号列写在文件头保留的键里
   });
   it("删两行没人指着的点 → 钉 → 再打开：行挤紧、号跟着改、optional 的「没有」不改（「没有」的格子是 0）", async () => {
     const f = await openClean(files());
@@ -151,11 +151,11 @@ describe("第五刀第 8 条：压实改号", () => {
     eq(Array.from(t.table(gid(1), "ed")!.column("o")).join(","), "1,0,0");
     eq(Array.from(t.table(gid(1), "ed")!.has("o")!).join(","), "1,0,1");
   });
-  it("删一行有人指着的点 = 落定那一下被 INDEX_RULE 拒（钉的时候抛那一条在排版那一段测：装着 INDEX_RULE 从公开的面到不了）", async () => {
+  it("删一行有人指着的点 = 落定那一下被工件自带的规矩 index 拒（钉的时候抛那一条在排版那一段测：规矩关不掉，从公开的面到不了）", async () => {
     const f = await openClean(files());
     const x = direct(f); f.workpiece.writer.table(gid(1), "pt")!.removeRows(x.pass, [4]);
     let e: unknown = null; try { x.commit(); } catch (y) { e = y; }
-    assert(e instanceof RuleRefusedError && /geometry-index \(.*\): ed\.v row 0: 4 is not a live row of pt/.test(String(e)), String(e));
+    assert(e instanceof RuleRefusedError && /refused by rules: index \(.*\): ed\.v row 0: 4 is not a live row of pt/.test(String(e)), String(e));
     x.cancel();
   });
 });
@@ -163,17 +163,17 @@ describe("第五刀第 8 条：压实改号", () => {
 describe("第五刀第 9 条：几何的说明", () => {
   it("setTableNote 之后写出去再读回来一样；copy 带着；删列之后那条备注还在", async () => {
     const f = await openClean(holePack()), g = gid(2);
-    let x = direct(f); f.workpiece.writer.setTableNote(x.pass, g, "author", "hand"); x.commit();
+    let x = direct(f); f.workpiece.writer.setTableNote(x.pass, g, "author", "hand"); f.workpiece.writer.setTableNote(x.pass, g, "fc.hole", "which ring is the hole"); x.commit();
     x = direct(f); f.workpiece.writer.copy(x.pass, g, gid(40)); x.commit();
     x = direct(f); f.workpiece.writer.table(g, "fc")!.removeColumn(x.pass, "hole"); x.commit();
     const before = JSON.stringify(f.workpiece.reader.tableNotes(g));
     eq(JSON.stringify(f.workpiece.reader.tableNotes(gid(40))), before, "copy 带着（删列不动说明，所以两样一样）");
-    eq(JSON.parse(before)["fc.hole"], '{"index_of":"rg"}', "删掉的那一列的备注还在");
+    eq(JSON.parse(before)["fc.hole"], "which ring is the hole", "和删掉的那一列同名的说明还在");
     eq(f.workpiece.reader.table(g, "fc")!.columns().map((c) => c.name).join(","), "smooth", "那一列确实删了");
     const again = await openClean(new Map(await fullNow(f)));
     eq(JSON.stringify(again.workpiece.reader.tableNotes(g)), JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(before)).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "来回一样（文件头里按名字排）");
     eq(again.workpiece.reader.tableNotes(g)!["author"], "hand");
-    eq(again.workpiece.reader.tableNotes(g)!["fc.hole"], '{"index_of":"rg"}', "没有那一列的备注写出去再读回来还在");
+    eq(again.workpiece.reader.tableNotes(g)!["fc.hole"], "which ring is the hole", "没有那一列的说明写出去再读回来还在");
     eq(JSON.stringify(again.workpiece.reader.tableNotes(gid(40))), JSON.stringify(again.workpiece.reader.tableNotes(g)), "copy 出来的那样东西的说明一样");
   });
 });

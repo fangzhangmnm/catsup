@@ -38,9 +38,9 @@ function cubeTables(um = 1_000_000): [string, number, U.ColumnInit[]][] {
   for (const f of CUBE_FACES) for (let i = 0; i < 4; i++) { const a = f[i], b = f[(i + 1) % 4], k = a < b ? `${a},${b}` : `${b},${a}`; if (!seen.has(k)) { seen.add(k); edges.push(a, b); } }
   return [
     ["point", 8, [{ spec: { name: "position", type: "i32", width: 3 }, data: pos }]],
-    ["corner", corners.length, [{ spec: { name: "point", type: "i32" }, data: corners }]],
+    ["corner", corners.length, [{ spec: { name: "point", type: "index", of: "point" }, data: corners }]],
     ["face", 6, [{ spec: { name: "corner_end", type: "i32" }, data: ends }]],
-    ["edge", 12, [{ spec: { name: "point", type: "i32", width: 2 }, data: edges }]],
+    ["edge", 12, [{ spec: { name: "point", type: "index", of: "point", width: 2 }, data: edges }]],
   ];
 }
 const UNIT: Readonly<Record<string, string>> = Object.freeze({ "unit.point.position": "1e-6 m" });
@@ -381,6 +381,20 @@ describe("第十一刀测试第 8 条：显示几何从 asset 那一层读", () 
     const w = world(); w.M(3, {}, "1e-3 m"); w.L(4, { definition_type: "mesh" });
     for (const [k, r, c] of cubeTables()) w.aw.load.table(gid(4), k, r, c);
     for (const g of [3, 4]) eq(displayGeometry(tablesOf(w.r, gid(g)), undefined).kind, "unreadable", `${g}`);
+  });
+  it("第二十四刀：corner.point / edge.point 是普通整数列、或行号列指着别的 = 读不懂，说是哪一列", () => {
+    const why = (tabs: [string, number, U.ColumnInit[]][]): string => {
+      const w = world(); w.L(4, { definition_type: "mesh" });
+      for (const [k, r, c] of tabs) w.aw.load.table(gid(4), k, r, c);
+      w.aw.load.tableNotes(gid(4), UNIT);
+      const res = displayGeometry(tablesOf(w.r, gid(4)), undefined);
+      return res.kind === "unreadable" ? res.detail : "drawn";
+    };
+    const swap = (kind: string, spec: U.ColumnSpec) => cubeTables().map(([k, r, c]) => [k, r, k === kind ? c.map((x) => (x.spec.name === "point" ? { ...x, spec } : x)) : c] as [string, number, U.ColumnInit[]]);
+    eq(why(cubeTables()), "drawn", "照样的方块画得出来");
+    eq(why(swap("corner", { name: "point", type: "i32" })), "corner.point is not a row-number column of point");
+    eq(why(swap("edge", { name: "point", type: "i32", width: 2 })), "edge.point is not a row-number column of point");
+    eq(why(swap("edge", { name: "point", type: "index", of: "corner", width: 2 })), "edge.point is not a row-number column of point");
   });
 });
 

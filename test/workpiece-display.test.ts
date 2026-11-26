@@ -3,7 +3,7 @@
 // 老的那条线 = test/display-old-line.ts（新几何摆成老的网格体载荷 → 老内核 → 老的面和边的记录）；只在这里当标准答案。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { open, type Geometry, type Guid, type Json, type Workpiece } from "../lib/workpiece/index.ts";
-import { displayGeometry, type DisplayResult } from "../src/workpiece-view/display-geometry.ts";
+import { displayGeometry as display, type DisplayResult, type DisplayTables } from "../src/workpiece-view/display-geometry.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { oldLine } from "./display-old-line.ts";
 import type { CatsupDocument } from "../src/format/document.ts";
@@ -14,6 +14,13 @@ async function samples(): Promise<{ name: string; doc: CatsupDocument; wp: Workp
   return (await frozenSamples({ devChecks: true })).map(({ name, doc, wp }) => ({ name, doc, wp }));   // 转换工具跳过的（第五刀名单）冻的时候就没有
 }
 
+/** 大刀第二十四刀（edited 2026-11-25 by Claude Opus 5.5）：显示要 corner.point、edge.point 是指着 point 的行号列。老的工件（lib/workpiece，不动）没有行号列这个类型，
+ *  这里给这两列标上 of = point（老的那条线本来就这么当）；这份测试里的 displayGeometry 都经它。 */
+const asDisplay = (g: Geometry): DisplayTables => ({
+  note: g.note, kinds: () => g.kinds(), rows: (k) => g.rows(k), alive: (k, r) => g.alive(k, r), column: (k, n) => g.column(k, n), has: (k, n) => g.has(k, n),
+  columns: (k) => g.columns(k).map((c) => ({ name: c.name, width: c.width, ...((k === "corner" || k === "edge") && c.name === "point" ? { of: "point" } : {}) })),
+});
+const displayGeometry = (g: Geometry, sd: Json | undefined): DisplayResult => display(asDisplay(g), sd);
 const f32 = Math.fround;
 const drawn = (r: DisplayResult): PoolGeometry => { if (r.kind !== "drawn") throw new Error(`unreadable: ${r.detail}`); return r.geometry; };
 const attr = (g: PoolGeometry["tris"] | PoolGeometry["lines"], name: string): ArrayLike<number> => g.attributes[name].array;
@@ -185,6 +192,11 @@ describe("第六刀第二段：显示几何（第七节第 1–5、19 条）", (
     const real = build(tri).geo();
     const without = (kind: string, name: string): Geometry => ({ note: real.note, kinds: () => real.kinds(), rows: (k) => real.rows(k), alive: (k, r) => real.alive(k, r), columns: (k) => real.columns(k).filter((c) => !(k === kind && c.name === name)), column: (k, n) => real.column(k, n), has: (k, n) => real.has(k, n) });
     for (const [k, c] of [["point", "position"], ["corner", "point"], ["face", "corner_end"], ["edge", "point"]]) eq(why(displayGeometry(without(k, c), undefined)), `no ${k}.${c}`);
+    // 第二十四刀：corner.point / edge.point 不是指着 point 的行号列 = 读不懂（不经上面那层标注）
+    eq(why(display(real, undefined)), "corner.point is not a row-number column of point");
+    const markOnly = (kind: string, of: string): DisplayTables => ({ ...asDisplay(real), columns: (k) => asDisplay(real).columns(k).map((c) => (c.name === "point" && (k === "corner" || k === "edge") ? (k === kind ? { name: c.name, width: c.width, of } : c) : c)) });
+    eq(why(display(markOnly("edge", "corner"), undefined)), "edge.point is not a row-number column of point");
+    eq(why(display(markOnly("corner", "face"), undefined)), "corner.point is not a row-number column of point");
     // 编号越界、往回走、负的、超出角数
     eq(why(displayGeometry(build({ ...tri, faces: [[0, 1, 9]] }).geo(), undefined)), "corner 2 points at point 9, which does not exist");
     eq(why(displayGeometry(build({ ...tri, edges: [[0, 1], [1, 2], [2, 7]] }).geo(), undefined)), "edge 2 has endpoint 7, which does not exist");
