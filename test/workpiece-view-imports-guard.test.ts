@@ -18,6 +18,7 @@
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 5 段：lib/catsup-file 的出口、字节库只有谁用、禁词、测试不碰老样本 + 对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 3 段：src/workpiece-view 出自己文件夹只许五个出口、asset 那一层只许类型、钉 7 行；只读只听的禁词；上一代名单钉 0；各带对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：lib/dependency 进名单，十三个文件夹；施工单这一刀漏写「进名单」，统筹 11-23 补定；它往外只许哪几个出口由 test/dependency.test.ts 管）。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十六刀：src/snap 进名单、往外十一条登记）
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀：lib/editor-scene、src/select 进名单，照第三十四刀 src/view、src/pick 的先例；文件库禁词守卫放过类型表 editor_scenes 那一行，统筹 11-26 定）
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
@@ -26,7 +27,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/snap"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -56,9 +57,21 @@ const OUT: Record<string, readonly string[]> = {
     "src/view/camera.ts → src/kernel/kernel.ts",
     "src/view/camera.ts → src/scene/xform.ts",
     "src/view/pointer-frame.ts → src/kernel/kernel.ts",
+    // 大刀第三十六刀：吸附和对齐进 src/snap，借的向量小函数和 Pt3 的类型照旧引 src/kernel/geom.ts（施工单「第三十六刀」点名许可的纯数学；去向同上一组）
+    "src/snap/align/faces.ts → src/kernel/geom.ts",
+    "src/snap/align/occlusion.ts → src/kernel/geom.ts",
+    "src/snap/align/plane.ts → src/kernel/geom.ts",
+    "src/snap/align/point.ts → src/kernel/geom.ts",
+    "src/snap/align/solve.ts → src/kernel/geom.ts",
+    "src/snap/align/targets.ts → src/kernel/geom.ts",
+    "src/snap/freeform.ts → src/kernel/geom.ts",
+    "src/snap/increments.ts → src/kernel/geom.ts",
+    "src/snap/intent.ts → src/kernel/geom.ts",
+    "src/snap/shape.ts → src/kernel/geom.ts",
+    "src/snap/world.ts → src/kernel/geom.ts",
   ],
 };
-const PIN_OUT = 16;   // 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 27;   // 大刀第三十六刀：src/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */

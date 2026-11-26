@@ -6,8 +6,10 @@
 // 大刀第三十五刀（2026-11-26，Claude Opus 5.5）：根从编辑器场景读（SCENE）；文档带 STANDARD_UNSTAMPED。点一下 = click(x, y, mode)：pickAt → clickCalls → 一步；
 //   之后每画一帧，高亮从数据现算（selectionMarks：选区列 + view_layer），点的选区在画面上盖小方块。enter(path) / exit() / undo() 也都是一步、画的时候照数据。
 //   pick / mark 是第三十四刀那一套（只画点中的、不写数据），用了它们就回到「照手给的标记画」。
+// 大刀第三十六刀（2026-11-26，Claude Opus 5.5）：snap(x, y, sys, anchor?) = 在屏幕 (x, y) 问一下吸附——sys = "align"（硬表面对齐：resolvePlane + 光标下的面）/
+//   "free"（自由建模：freeformSnap）。吸附世界照编辑器场景里现在在哪一层取（snapWorldOf），现算、不留。画面上盖：光标（红圈）、吸到的点（青色方块）+ 种类、提示线（硬表面的轴线等）。
 // 给探针的口：globalThis.__engineView = { run(commands), draw(), info(), top(guid), mark(marks), edgeOf, pick(x, y, opts?), screenOf(p), pointAt(guid, row),
-//   click(x, y, mode), enter(path), exit(), undo(), scene(), faceToward(guid, dir), snapshot() }。打包 / 截图 = scripts/engine-view/shot.mjs。
+//   click(x, y, mode), enter(path), exit(), undo(), scene(), faceToward(guid, dir), snapshot(), snap(x, y, sys, anchor?) }。打包 / 截图 = scripts/engine-view/shot.mjs。
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../lib/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { clickCalls, enterCalls, exitCalls, selectionView, type SelectMode } from "../../src/select/index.ts";
@@ -20,6 +22,9 @@ import { OrbitCamera } from "../../src/view/camera.ts";
 import { pickAt, type PickHit, type PickOptions } from "../../src/pick/index.ts";
 import type { Mark } from "../../src/minccino/contract/render-provider.ts";
 import type { Vec3 } from "../../src/minccino/contract/geometry.ts";
+import { snapWorldOf } from "../../src/snap/world.ts";
+import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../../src/snap/align/index.ts";
+import { freeformSnap } from "../../src/snap/freeform.ts";
 
 export const ROOT = "00000000-0000-4000-8000-000000000001";
 export const BOX = "00000000-0000-4000-8000-000000000002";
@@ -79,6 +84,31 @@ function placeDots(): void {
 const dot = document.createElement("div");
 dot.style.cssText = "position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;background:#ff8c00;border:1px solid #000;display:none;pointer-events:none";
 document.body.appendChild(dot);
+/** 吸附那一下画在画面上的：光标、吸到的点、种类、提示线（都是页面上的 div / svg，不经渲染器）。 */
+const ring = Object.assign(document.createElement("div"), {}), hitDot = Object.assign(document.createElement("div"), {}), tag = Object.assign(document.createElement("div"), {});
+ring.style.cssText = "position:absolute;width:14px;height:14px;margin:-8px 0 0 -8px;border:2px solid #e0203a;border-radius:50%;display:none;pointer-events:none";
+hitDot.style.cssText = "position:absolute;width:10px;height:10px;margin:-6px 0 0 -6px;background:#00c8e0;border:1px solid #000;display:none;pointer-events:none";
+tag.style.cssText = "position:absolute;font:13px/1.2 monospace;background:#fffe;border:1px solid #888;padding:1px 4px;display:none;pointer-events:none";
+const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+svg.setAttribute("style", "position:absolute;left:0;top:0;pointer-events:none"); svg.setAttribute("width", String(vp.w)); svg.setAttribute("height", String(vp.h));
+document.body.append(ring, hitDot, tag, svg);
+const AXIS_COLOR: Record<string, string> = { x: "#e0203a", y: "#20a040", z: "#2050e0" };
+function showSnap(x: number, y: number, got: { p: Vec3; kind: string | null; hints?: readonly { a: Vec3; b: Vec3; axis: string }[] } | null, sys: string): void {
+  ring.style.left = `${x}px`; ring.style.top = `${y}px`; ring.style.display = "block";
+  svg.replaceChildren();
+  const q = got ? cam.project(got.p, vp) : null;
+  if (q) { hitDot.style.left = `${q.x}px`; hitDot.style.top = `${q.y}px`; hitDot.style.display = "block"; } else hitDot.style.display = "none";
+  tag.textContent = `${sys === "align" ? "硬表面" : "自由建模"}：${got?.kind ?? "（没吸到）"}`;
+  tag.style.left = `${(q ?? { x }).x + 12}px`; tag.style.top = `${(q ?? { y }).y + 10}px`; tag.style.display = "block";
+  for (const h of got?.hints ?? []) {
+    const a = cam.project(h.a, vp), b = cam.project(h.b, vp);
+    if (!a || !b) continue;
+    const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    for (const [k, v] of [["x1", a.x], ["y1", a.y], ["x2", b.x], ["y2", b.y]] as const) l.setAttribute(k, String(v));
+    l.setAttribute("stroke", AXIS_COLOR[h.axis] ?? "#a040c0"); l.setAttribute("stroke-width", "2"); l.setAttribute("stroke-dasharray", "6 4");
+    svg.appendChild(l);
+  }
+}
 function info() {
   const pools = source.pools().map((p) => { const g = source.geometry(p); return { pool: p, tris: g?.tris.count ?? 0, lines: g?.lines.count ?? 0, placements: source.placements(p).count }; });
   return { pools, skipped: source.skipped };
@@ -117,6 +147,18 @@ function info() {
   exit(): number { const cs = exitCalls(doc.reader, SCENE); if (cs.length) doc.runGesture(cs as never); fromData = true; return cs.length; },
   undo(): boolean { const ok = doc.undo(); fromData = true; return ok; },
   scene() { return readEditorScene(doc.reader, SCENE); },
+  /** 大刀第三十六刀：在屏幕 (x, y) 问一下吸附（sys = "align" 硬表面 / "free" 自由建模；anchor = 硬表面这一下的起点，给了才有从它出发的轴线）。
+   *  吸附世界照现在在哪一层（编辑器场景的 activePath）现取；不写数据。交回吸到的点和种类，画面上盖出来（下一次 draw 之后照样在）。 */
+  snap(x: number, y: number, sys: "align" | "free", anchor?: Vec3): { p: Vec3; kind: string | null; hints?: unknown[] } | null {
+    const path = readEditorScene(doc.reader, SCENE)?.activePath ?? [], world = snapWorldOf(doc.reader, root, path);
+    let got: { p: Vec3; kind: string | null; hints?: { a: Vec3; b: Vec3; axis: string }[] } | null;
+    if (sys === "align") {
+      const s = resolvePlane(world, cam, vp, x, y, SNAP_PX, { p1: anchor, facePlane: anchor ? undefined : faceUnderCursor(world, cam, vp, x, y), hand: NO_HAND }).snap;
+      got = { p: s.p, kind: s.kind, hints: s.hints };
+    } else got = freeformSnap(world, cam, vp, x, y, SNAP_PX, { has: () => false });
+    showSnap(x, y, got, sys);
+    return got;
+  },
   /** 一样东西活着的面里中心沿 dir 最远的那张：面号 + 中心（米，表里的坐标）。 */
   faceToward(guid: string, dir: Vec3): { face: number; at: Vec3 } | null {
     const r = doc.reader, f = r.table(guid, "face"), c = r.table(guid, "corner"), p = r.table(guid, "point");

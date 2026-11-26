@@ -1,5 +1,6 @@
 // test/document-walk-kit.ts —— 公共的对拍底座（大刀第二十二刀第 3 节；施工单 ai-docs/20261121-big-knife-workorder.md「第二十二刀」和「补」第 5 件）。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 3 段）。以后每一刀都用它。只经 document 的口。
+// edited 2026-11-26 by Claude Opus 5.5（大刀第三十六刀）：拾取那一道旁边多一道吸附（test/snap-check.ts snapCheck：两套吸附各问「正对一个看得见的点」「正对一个三角形的中心」）。
 // edited 2026-11-26 by Claude Opus 5.5（大刀第三十五刀）：多两种动作「选」（点 / 边 / 面表的 select 列）和「现在在哪一层」（编辑器场景的 view_layer）；part.setProperty 九成挑真有的部件，盖 transform / display.hidden / display.layer / edit.locked / color，挑到几次记在 SET_PROPERTY_SEEN。
 // 收一个造文档的函数（底座递进去它自己的一张登记单，造的人照自己要的登记单再加上它）、几组种子、每组几下；可以再收几种额外的动作。
 // 随机做：手势的八个口和 runGesture、重新打开最上面那一条（第二十四刀）（命令从清单里有的命令随机挑，参数有对的也有乱写的）、撤销、重做、存一次再确认（或者不要）。
@@ -24,6 +25,7 @@ import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { pickAt } from "../src/pick/index.ts";
+import { snapCheck } from "./snap-check.ts";
 import { explainCheck } from "./naive-explanations.ts";
 import { partsOf } from "../lib/expansion/index.ts";
 
@@ -318,6 +320,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         fresh.lose();   // 合上现开的那本账（不合上，上游会一直往里记）
         const why = pickCheck(d, sc.root, sc.src, rng(seed * 7919 + i));   // 自己的一串随机数：不动乱走那一串
         if (why) fail(i, a.name, `pick from ${sc.root}: ${why}`);
+        const why2 = snapCheck(d, sc.root, sc.src, rng(seed * 6007 + i));   // 吸附那一道（大刀第三十六刀）：自己的一串随机数
+        if (why2) fail(i, a.name, `snap from ${sc.root}: ${why2}`);
       }
       // ①¾ 四样解释和笨办法比（自己的一串随机数）
       { const why = explainCheck(d.reader, [gid(1), gid(2)], rng(seed * 104729 + i)); if (why) fail(i, a.name, `explanations: ${why}`); }

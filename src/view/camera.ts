@@ -58,6 +58,12 @@ export class OrbitCamera implements PointerFrame {
     if (this.projection !== "persp") return this.eyeDir();
     return normalize3(sub3(this.eye(), p));
   }
+  /** 从 p 沿 viewDir(p) 到眼睛多远（透视 = |眼睛 − p|；正交 = Infinity：眼睛在无穷远，背后没有「过了眼睛」这回事）。PointerFrame.viewDistance（大刀第三十六刀，Claude Opus 5.5 2026-11-26）。 */
+  viewDistance(p: Pt3): number {
+    if (this.projection !== "persp") return Infinity;
+    const e = this.eye();
+    return Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z);
+  }
 
   orbit(dxPx: number, dyPx: number): void {
     this.yaw -= dxPx * 0.008;

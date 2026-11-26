@@ -1,0 +1,75 @@
+// src/snap/freeform.ts —— 自由建模的吸附（大刀第三十六刀）：光标吸附圈里最近的点（含原点）> 线（边上最近的点、三根轴）> 光标射线打到的面。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
+// 判断照老的 src/editor/tools/mesh-snap.ts meshSnapTarget（user 10-27「点（包括原点）-线（包括轴）-面」），读几何的那一半照新数据重写：
+//   · 只看现在在的这一层自己的几何（层级档 0）；帧 = SnapWorld.frame（这一层的原点和三根轴）；
+//   · moving 里的点、连着它们的线段、环上有它们的面都不算；
+//   · 不判遮挡（老的也不判）；距离按屏幕（pf.project），帧没有 project（VR）= 点和线都不出，只剩面（老的也是：投不上就跳过）。
+// 和硬表面那一套（align/）是两个系统（user 定），只共用「能吸的样子」（shape.ts）。现算、不留。
+import { type Pt3, add3, dot3, normalize3, scale3, sub3 } from "../kernel/geom.ts";
+import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
+import type { ElementRef } from "./shape.ts";
+import { liveOf, type SnapWorld } from "./world.ts";
+import type { SnapKind } from "./align/solve.ts";
+import { hitTri } from "./align/occlusion.ts";
+
+export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x: number, y: number, radiusPx: number,
+  moving: { has(point: ElementRef): boolean }): { p: Pt3; kind: SnapKind } | null {
+  const own = world.parts.filter((p) => p.tier === 0);
+  const L = liveOf({ parts: own, frame: world.frame }, pf.project ? (p) => pf.project!(p, vp) : undefined);
+  const mov = L.parts.map((lp) => {
+    const s = lp.shape, a = new Uint8Array(s.points.count);
+    for (let i = 0; i < a.length; i++) a[i] = moving.has({ asset: s.asset, domain: "point", row: s.points.row[i] }) ? 1 : 0;
+    return a;
+  });
+  let best: { p: Pt3; kind: SnapKind } | null = null, bd = radiusPx;
+  // 点
+  L.parts.forEach((lp, k) => {
+    for (let i = 0; i < lp.shape.points.count; i++) {
+      if (mov[k][i]) continue;
+      const q = lp.screen(i); if (!q) continue;
+      const d = Math.hypot(q.x - x, q.y - y);
+      if (d <= bd) { bd = d; best = { p: lp.pt(i), kind: "endpoint" }; }
+    }
+  });
+  const F = world.frame, qo = pf.project?.(F.origin, vp);   // 原点也是「点」
+  if (qo) { const d = Math.hypot(qo.x - x, qo.y - y); if (d <= bd) { bd = d; best = { p: F.origin, kind: "origin" }; } }
+  if (best) return best;
+  // 线：三根轴（光标射线离轴线最近的那一点，投到屏幕上在吸附圈里）
+  {
+    const ray = pf.ray(x, y, vp);
+    for (const [ax, kind] of [[F.x, "axis-x"], [F.y, "axis-y"], [F.z, "axis-z"]] as const) {
+      const u = normalize3(ax), w0 = sub3(F.origin, ray.origin), b = dot3(u, ray.dir), cc = dot3(ray.dir, ray.dir), dd = dot3(u, w0), ee = dot3(ray.dir, w0), den = cc - b * b;
+      if (den < 1e-9) continue;
+      const t = (b * ee - cc * dd) / den, p = add3(F.origin, scale3(u, t)), q = pf.project?.(p, vp);
+      if (!q) continue;
+      const d = Math.hypot(q.x - x, q.y - y);
+      if (d <= bd) { bd = d; best = { p, kind }; }
+    }
+  }
+  // 线：线段（两头都不在 moving 里），屏幕上的最近点
+  L.parts.forEach((lp, k) => {
+    const S = lp.shape.segments;
+    for (let s = 0; s < S.count; s++) {
+      const a = S.ends[2 * s], b = S.ends[2 * s + 1];
+      if (mov[k][a] || mov[k][b]) continue;
+      const qa = lp.screen(a), qb = lp.screen(b); if (!qa || !qb) continue;
+      const ux = qb.x - qa.x, uy = qb.y - qa.y, L2 = ux * ux + uy * uy; if (L2 < 1e-9) continue;
+      const u = Math.max(0, Math.min(1, ((x - qa.x) * ux + (y - qa.y) * uy) / L2)), d = Math.hypot(qa.x + ux * u - x, qa.y + uy * u - y);
+      if (d <= bd) { bd = d; const pa = lp.pt(a), pb = lp.pt(b); best = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge" }; }
+    }
+  });
+  if (best) return best;
+  // 面：光标射线先碰到的三角形（三个角都不在 moving 里）
+  const ray = pf.ray(x, y, vp), o = ray.origin, dv = ray.dir;
+  let bt = Infinity;
+  L.parts.forEach((lp, k) => {
+    const T = lp.shape.tris, C = T.corners;
+    for (let t = 0; t < T.count; t++) {
+      const A = C[3 * t], B = C[3 * t + 1], D = C[3 * t + 2];
+      if (mov[k][A] || mov[k][B] || mov[k][D]) continue;
+      const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, A, B, D);
+      if (s > 1e-9 && s < bt) bt = s;
+    }
+  });
+  return Number.isFinite(bt) ? { p: add3(o, scale3(dv, bt)), kind: "on-face" } : null;
+}

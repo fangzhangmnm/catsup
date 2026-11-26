@@ -1,5 +1,5 @@
 // test/freeform-walk.test.ts —— 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（常驻，公共乱走那一样）。
-// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。只经 document 的口。底座每一下查的三样照旧（照片、规矩、撤到头再重做），
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。edited 同日（大刀第三十六刀）：查吸附那一道真问过几次。只经 document 的口。底座每一下查的三样照旧（照片、规矩、撤到头再重做），
 // 这里多查一样（规矩 ⑥）：没有手势开着时，每样有几何的东西 lib/mesh 都认得出。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
@@ -7,6 +7,7 @@ import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";
 import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
+import { SNAP_SEEN } from "./snap-check.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
@@ -31,6 +32,8 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
     eq(r.steps, 1200, "8 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
     assert(faces > 0, `长出过面：${J(r.done)}`);
+    // 大刀第三十六刀：吸附那一道（test/snap-check.ts）每一下之后两套各问两下；挑不出能问的就跳过，所以要查真问过几次（全跳过 = 假绿）
+    for (const k of Object.keys(SNAP_SEEN) as (keyof typeof SNAP_SEEN)[]) assert(SNAP_SEEN[k] >= 20, `吸附那一道真问过：${J(SNAP_SEEN)}`);
   });
 });
 

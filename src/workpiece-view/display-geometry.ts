@@ -10,6 +10,8 @@
 // 现算的邻接（返回之后一样都不留）：每个环上位置往下一个角的那条边（Int32Array，环上位置数）；「两个点 → 边」一张数字键的 Map；
 // 每条边挨着的面（两趟：先数、再填，CSR 两条 Int32Array）；每张面的法向（Float64Array，面数 × 3）。一趟跟着点、角、边的个数走。
 // 大刀第三十三刀（2026-11-26，Claude Opus 5.5）：多交两个行号的对照——tris.face（每个三角形来自哪张面）、lines.edge（每段线来自哪条边；补出来的 = -1）。
+// 大刀第三十六刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切三角那一半拆成 meshCut（cutWith），吸附的「能吸的样子」src/snap/shape.ts 也从这一份出——点得中、吸得到的 = 画出来的；
+//   displayGeometry 只在它上面加扇内法向和线。顺手写紧，一万张面的球算一次 40.0 → 35.1 ms（中位数）。
 import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
 import { triangulateFace } from "../format/triangulate.ts";
 import { MESH_COLUMNS, readMesh, type MeshTables } from "../../lib/mesh/index.ts";
@@ -32,7 +34,7 @@ const QUIET = 10;
 const MAX_CELLS = 2 ** 27;
 const FAN_STEPS = 256;
 
-const bad = (detail: string): DisplayResult => ({ kind: "unreadable", detail });
+const bad = (detail: string): { readonly kind: "unreadable"; readonly detail: string } => ({ kind: "unreadable", detail });
 const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给。不抛：什么毛病都交回 unreadable。 */
@@ -41,6 +43,43 @@ export function displayGeometry(geo: MeshTables, smoothDefault: unknown): Displa
     // 照规矩走不到这里（下面每一样先查过）；真走到了也不往外抛，交回读不懂、说是什么
     return bad(`internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`);
   }
+}
+
+/** 切好的一份网格体（大刀第三十六刀从 compute 拆出来，代码没改）：显示几何和吸附的「能吸的样子」都从这一份出——
+ *  切三角形只许这一处，点得中、吸得到的 = 画出来的。只读、不留，每次现算；环上的位置、点、面都是这一份表里的行号。 */
+export interface MeshCut {
+  readonly nP: number; readonly nF: number; readonly nE: number;
+  /** 点，米，每行三个（死的行是 0）。 */
+  readonly P: Float64Array;
+  /** 第 f 张面的环 = 环上位置 start[f] 到 start[f + 1]；cpr[位置] = 那个角在哪个点上（readMesh 查过：活着、有、指着活着的点）。 */
+  readonly start: Int32Array; readonly cpr: Int32Array;
+  /** 活的、至少三个角的面 = 1（进邻接）。 */
+  readonly ring: Uint8Array;
+  /** 面积不是零 = 1；N = 环的 Newell 法向归一（面积是零的留 0）。 */
+  readonly formed: Uint8Array; readonly N: Float64Array;
+  /** 画出来的面（formed、没藏、切得开）的三角形：环上的位置（相对这张面的第一个角），三个一组；画不出来 = null。 */
+  readonly faceTris: readonly ([number, number, number][] | null)[];
+  readonly triCount: number;
+  /** 藏着的面 / 边（hide_poly / hide_edge）。 */
+  readonly hideFace: (f: number) => boolean; readonly hideEdge: (e: number) => boolean;
+}
+export type CutResult = MeshCut | { readonly kind: "unreadable"; readonly detail: string };
+
+/** 只切：不算显示用的扇内法向和线（吸附用）。不抛：什么毛病都交回 unreadable（和 displayGeometry 交回的同一句）。 */
+export function meshCut(geo: MeshTables): CutResult {
+  try {
+    const rm = readMesh(geo);
+    return rm.kind === "unreadable" ? bad(rm.detail) : cutWith(geo, rm.rings);
+  } catch (e) {
+    return bad(`internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** u8 / bool 的标记列：不是零就算标着；可以没有值的列，没有值当没标；表里没有这一列 = 都没标；行号 ≥ rows（补出来的边）什么都没标。 */
+function markerOf(geo: MeshTables, domain: string, name: string, rows: number): (r: number) => boolean {
+  if (!geo.domains().includes(domain) || !geo.columns(domain).some((c) => c.name === name)) return () => false;
+  const v = geo.column(domain, name), h = geo.has(domain, name);
+  return (r) => r < rows && (!h || h[r] !== 0) && v[r] !== 0;
 }
 
 function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
@@ -56,51 +95,12 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
     mode = s.mode; deg = s.angle;
   }
   const cosMin = Math.cos((deg * Math.PI) / 180) - 1e-12;
-
-  const nP = geo.rows("point"), nC = geo.rows("corner"), nF = geo.rows("face"), nE = geo.rows("edge");
-  if (nC > MAX_CELLS / 9 || nE + nC > MAX_CELLS / 6 || nP > MAX_CELLS / 3) return bad("too large");
-  const q = geo.column("point", "position"), cp = geo.column("corner", "point"), ep = geo.column("edge", "point");
-  // 环：第 f 张面 = 环上位置 st[f] 到 st[f + 1]；cpr[位置] = 那个角在哪个点上（readMesh 查过：活着、有、指着活着的点）
-  const st = rm.rings, nR = st.corners.length, cpr = new Int32Array(nR);
-  for (let k = 0; k < nR; k++) cpr[k] = cp[st.corners[k]];
+  const c = cutWith(geo, rm.rings);
+  if ("kind" in c) return c;
+  const { nP, nF, nE, P, cpr, ring, formed, N, faceTris, triCount, hideFace: hideF, hideEdge: hideE } = c, st = { start: c.start };
+  const ep = geo.column("edge", "point");
   const startOf = (f: number): number => st.start[f], endOf = (f: number): number => st.start[f + 1];
-  const pAlive = (p: number): boolean => geo.alive("point", p);
-  const pointOk = (p: number): boolean => Number.isInteger(p) && p >= 0 && p < nP;
-
-  // ---- 编号和个数先查一遍（坏的输入不抛、不卡、不乱开数组）
-  // 第二十六刀：行号列可以空着（表里没有默认数）；一个活着的角、一条活着的边，point 那一格空着 = 认不出（不当成指着第 0 个点）
-  // 第二十六刀：一条活着的边 point 那一格空着 = 认不出（不当成指着第 0 个点）；角那一头归 readMesh
-  const eph = geo.has("edge", "point");
-  if (eph) for (let e = 0; e < nE; e++) if (eph[e] === 0 && geo.alive("edge", e)) return bad(`edge ${e} has no endpoints`);
-  for (let p = 0; p < nP; p++) if (pAlive(p)) for (let k = 0; k < 3; k++) if (!Number.isFinite(q[3 * p + k])) return bad(`point ${p} has a coordinate that is not a finite number`);
-  for (let e = 0; e < nE; e++) if (geo.alive("edge", e)) for (let k = 0; k < 2; k++) {
-    const p = ep[2 * e + k];
-    if (!pointOk(p)) return bad(`edge ${e} has endpoint ${p}, which does not exist`);
-    if (!pAlive(p)) return bad(`edge ${e} uses dead point ${p}`);
-  }
-
-  // ---- 点换成米（双精度）
-  const P = new Float64Array(3 * nP);
-  for (let i = 0; i < 3 * nP; i++) P[i] = q[i] * 1e-6;
-
-  // ---- 面：活的、至少三个角的面进邻接（ring = 1；面积是零的也算挨着，照施工单「环上有相邻两个角正好是这两个点的那些面」）；
-  //      面积不是零的才出三角形、法向才有值（formed = 1）；法向 = 环的 Newell 法向归一，面积是零的法向留 0
-  const N = new Float64Array(3 * nF), formed = new Uint8Array(nF), ring = new Uint8Array(nF);
-  for (let f = 0; f < nF; f++) {
-    if (!geo.alive("face", f)) continue;
-    const s = startOf(f), m = endOf(f) - s;
-    if (m < 3) continue;
-    ring[f] = 1;
-    let nx = 0, ny = 0, nz = 0;
-    for (let i = 0; i < m; i++) {
-      const a = 3 * cpr[s + i], b = 3 * cpr[s + ((i + 1) % m)];
-      nx += (P[a + 1] - P[b + 1]) * (P[a + 2] + P[b + 2]); ny += (P[a + 2] - P[b + 2]) * (P[a] + P[b]); nz += (P[a] - P[b]) * (P[a + 1] + P[b + 1]);
-    }
-    const l = Math.hypot(nx, ny, nz);
-    if (!(l > 0)) continue;   // 面积是零：这一张不出
-    N[3 * f] = nx / l; N[3 * f + 1] = ny / l; N[3 * f + 2] = nz / l; formed[f] = 1;
-  }
-
+  const nR = cpr.length;
   // ---- 边：表里活的边按行号；面用到、表里没有的补在后面（照面的行号、角的先后）。键 = 两个点的编号（小 × nP + 大），数字不是文字
   const key = (a: number, b: number): number => (a < b ? a * nP + b : b * nP + a);
   const edgeOf = new Map<number, number>();
@@ -132,12 +132,7 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
   const facesOf = (e: number): Int32Array => fList.subarray(fStart[e], fStart[e + 1]);
 
   // ---- 标记（u8 或 bool，不是零就算标着；可以没有值的列，没有值当没标）；补出来的边什么都没标
-  const marker = (domain: string, name: string): ((r: number) => boolean) => {
-    if (!col(domain, name)) return () => false;
-    const v = geo.column(domain, name), h = geo.has(domain, name);
-    return (r) => r < (domain === "edge" ? nE : nF) && (!h || h[r] !== 0) && v[r] !== 0;
-  };
-  const sharp = marker("edge", "sharp_edge"), smoothM = marker("edge", "smooth"), soft = marker("edge", "soft"), hideE = marker("edge", "hide_edge"), seamM = marker("edge", "uv_seam"), hideF = marker("face", "hide_poly");
+  const sharp = markerOf(geo, "edge", "sharp_edge", nE), smoothM = markerOf(geo, "edge", "smooth", nE), soft = markerOf(geo, "edge", "soft", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
   const auto = (e: number): boolean => {
     if (mode === "hard") return false;
     const fs = facesOf(e);
@@ -174,8 +169,9 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
   };
   const seen: number[] = [];
   const fan = (f: number, j: number, out: Float64Array): void => {
-    const s = startOf(f), m = endOf(f) - s, v = cpr[s + j], n0 = 3 * f, w0 = cornerAngle(f, j);
-    let ax = N[n0] * w0, ay = N[n0 + 1] * w0, az = N[n0 + 2] * w0, crossed = false;
+    const s = startOf(f), m = endOf(f) - s, v = cpr[s + j], n0 = 3 * f;
+    // 自己这张面的那一份（角度 × 法向）到真跨过一条边时才算：不跨 = 直接用面的法向，角度白算（第三十六刀写紧；加的先后不变，逐位一样）
+    let ax = 0, ay = 0, az = 0, crossed = false;
     seen.length = 0; seen.push(f);
     for (const start of [ringEdge[s + j], ringEdge[s + ((j - 1 + m) % m)]]) {
       let cur = f, sign = 1, e = start;
@@ -189,6 +185,7 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
         const la = dirAlong(cur, e), lb = dirAlong(other, e);
         if (la === 0 || lb === 0) break;
         sign *= la * lb < 0 ? 1 : -1;
+        if (!crossed) { const w0 = cornerAngle(f, j); ax = N[n0] * w0; ay = N[n0 + 1] * w0; az = N[n0 + 2] * w0; }
         seen.push(other); crossed = true;
         const os = startOf(other), om = endOf(other) - os;
         let jj = -1;
@@ -209,21 +206,6 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
   const slotOf = col("face", "material_slot")
     ? ((v, h) => (f: number): number => (!h || h[f] !== 0 ? v[f] : -1))(geo.column("face", "material_slot"), geo.has("face", "material_slot"))
     : () => -1;
-  const faceTris: ([number, number, number][] | null)[] = new Array(nF).fill(null);
-  let triCount = 0;
-  for (let f = 0; f < nF; f++) {
-    if (!formed[f] || hideF(f)) continue;
-    const s = startOf(f), m = endOf(f) - s;
-    let t: [number, number, number][];
-    if (m === 3) t = [[0, 1, 2]];
-    else {
-      const pts = [];
-      for (let i = 0; i < m; i++) { const p = 3 * cpr[s + i]; pts.push({ x: P[p], y: P[p + 1], z: P[p + 2] }); }
-      try { t = triangulateFace(pts); } catch { continue; }   // 切不开 = 这一张面不成形，不出
-    }
-    faceTris[f] = t; triCount += t.length;
-  }
-  if (9 * triCount > MAX_CELLS) return bad("too large");
   const slots = new Map<number, number[]>();
   for (let f = 0; f < nF; f++) if (faceTris[f]) { const sl = slotOf(f); let a = slots.get(sl); if (!a) slots.set(sl, (a = [])); a.push(f); }
   const triFace = new Int32Array(triCount);   // 第三十三刀：每个三角形来自哪张面（面那张表的行号）
@@ -280,4 +262,69 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
       lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge },
     },
   };
+}
+
+function cutWith(geo: MeshTables, st: { readonly start: Int32Array; readonly corners: Int32Array }): CutResult {
+  const nP = geo.rows("point"), nC = geo.rows("corner"), nF = geo.rows("face"), nE = geo.rows("edge");
+  if (nC > MAX_CELLS / 9 || nE + nC > MAX_CELLS / 6 || nP > MAX_CELLS / 3) return bad("too large");
+  const q = geo.column("point", "position"), cp = geo.column("corner", "point"), ep = geo.column("edge", "point");
+  // 环：第 f 张面 = 环上位置 st[f] 到 st[f + 1]；cpr[位置] = 那个角在哪个点上（readMesh 查过：活着、有、指着活着的点）
+  const nR = st.corners.length, cpr = new Int32Array(nR);
+  for (let k = 0; k < nR; k++) cpr[k] = cp[st.corners[k]];
+  const startOf = (f: number): number => st.start[f], endOf = (f: number): number => st.start[f + 1];
+  const pAlive = (p: number): boolean => geo.alive("point", p);
+  const pointOk = (p: number): boolean => Number.isInteger(p) && p >= 0 && p < nP;
+
+  // ---- 编号和个数先查一遍（坏的输入不抛、不卡、不乱开数组）
+  // 第二十六刀：行号列可以空着（表里没有默认数）；一个活着的角、一条活着的边，point 那一格空着 = 认不出（不当成指着第 0 个点）
+  // 第二十六刀：一条活着的边 point 那一格空着 = 认不出（不当成指着第 0 个点）；角那一头归 readMesh
+  const eph = geo.has("edge", "point");
+  if (eph) for (let e = 0; e < nE; e++) if (eph[e] === 0 && geo.alive("edge", e)) return bad(`edge ${e} has no endpoints`);
+  for (let p = 0; p < nP; p++) if (pAlive(p)) for (let k = 0; k < 3; k++) if (!Number.isFinite(q[3 * p + k])) return bad(`point ${p} has a coordinate that is not a finite number`);
+  for (let e = 0; e < nE; e++) if (geo.alive("edge", e)) for (let k = 0; k < 2; k++) {
+    const p = ep[2 * e + k];
+    if (!pointOk(p)) return bad(`edge ${e} has endpoint ${p}, which does not exist`);
+    if (!pAlive(p)) return bad(`edge ${e} uses dead point ${p}`);
+  }
+
+  // ---- 点换成米（双精度）
+  const P = new Float64Array(3 * nP);
+  for (let i = 0; i < 3 * nP; i++) P[i] = q[i] * 1e-6;
+
+  // ---- 面：活的、至少三个角的面进邻接（ring = 1；面积是零的也算挨着，照施工单「环上有相邻两个角正好是这两个点的那些面」）；
+  //      面积不是零的才出三角形、法向才有值（formed = 1）；法向 = 环的 Newell 法向归一，面积是零的法向留 0
+  const N = new Float64Array(3 * nF), formed = new Uint8Array(nF), ring = new Uint8Array(nF);
+  for (let f = 0; f < nF; f++) {
+    if (!geo.alive("face", f)) continue;
+    const s = startOf(f), m = endOf(f) - s;
+    if (m < 3) continue;
+    ring[f] = 1;
+    let nx = 0, ny = 0, nz = 0;
+    for (let i = 0; i < m; i++) {
+      const a = 3 * cpr[s + i], b = 3 * cpr[s + ((i + 1) % m)];
+      nx += (P[a + 1] - P[b + 1]) * (P[a + 2] + P[b + 2]); ny += (P[a + 2] - P[b + 2]) * (P[a] + P[b]); nz += (P[a] - P[b]) * (P[a + 1] + P[b + 1]);
+    }
+    const l = Math.hypot(nx, ny, nz);
+    if (!(l > 0)) continue;   // 面积是零：这一张不出
+    N[3 * f] = nx / l; N[3 * f + 1] = ny / l; N[3 * f + 2] = nz / l; formed[f] = 1;
+  }
+
+  const hideFace = markerOf(geo, "face", "hide_poly", nF), hideEdge = markerOf(geo, "edge", "hide_edge", nE);
+  // ---- 三角形：每张画出来的面切好（三角 = 环上的位置）
+  const faceTris: ([number, number, number][] | null)[] = new Array(nF).fill(null);
+  let triCount = 0;
+  for (let f = 0; f < nF; f++) {
+    if (!formed[f] || hideFace(f)) continue;
+    const s = startOf(f), m = endOf(f) - s;
+    let t: [number, number, number][];
+    if (m === 3) t = [[0, 1, 2]];
+    else {
+      const pts = [];
+      for (let i = 0; i < m; i++) { const p = 3 * cpr[s + i]; pts.push({ x: P[p], y: P[p + 1], z: P[p + 2] }); }
+      try { t = triangulateFace(pts); } catch { continue; }   // 切不开 = 这一张面不成形，不出
+    }
+    faceTris[f] = t; triCount += t.length;
+  }
+  if (9 * triCount > MAX_CELLS) return bad("too large");
+  return { nP, nF, nE, P, start: st.start, cpr, ring, formed, N, faceTris, triCount, hideFace, hideEdge };
 }

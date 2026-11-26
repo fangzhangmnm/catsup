@@ -19,6 +19,8 @@
 //   distToRing(x, y, ring, vp)    光标到闭合环的距离：环内 = 0，否则到最近边（近擦膜）。
 //   dirCos(x, y, anchor, dirs, vp) 锚点处「光标方向」与各世界方向的图向 |cos|（宽锥三轴）；退化 → null。
 //   viewDir(p)                    从 p 望向射线原点的单位方向（遮挡判定；可见性从拿枪的手判）。
+//   viewDistance(p)               从 p 沿 viewDir(p) 到射线原点（眼睛 / 手）多远，米；正交 = Infinity（眼睛在无穷远）。遮挡只算这一段里的面。
+//                                 （大刀第三十六刀加，Claude Opus 5.5 2026-11-26：老的遮挡只有下限、没有到眼睛为止的上限，相机背后的面也算挡住；统筹定 A。）
 //   forward()                     指针前向（平面挑选的「面向度」；VR = 头向）。
 //   eps?(vp)                      本帧容差集；缺省 = 桌面 px。
 
@@ -42,6 +44,8 @@ export interface PointerFrame {
   distToRing(x: number, y: number, ring: readonly Pt3[], vp: Viewport): number;
   dirCos(x: number, y: number, anchor: Pt3, dirs: readonly Pt3[], vp: Viewport): (number | null)[];
   viewDir(p: Pt3): Pt3;
+  /** 从 p 沿 viewDir(p) 到射线原点（眼睛 / 手）的距离，米；正交 = Infinity。遮挡判定只算 p 和它之间的面。 */
+  viewDistance(p: Pt3): number;
   forward(): Pt3;
   eps?(vp: Viewport): EpsSet;
   /** 世界点 → 屏幕点（有则可建屏幕索引 screen-index.ts；XR 帧没有）。 */

@@ -4,6 +4,8 @@
 // 用法：node scripts/engine-view/shot.mjs [出图的文件夹]（缺省 scripts/engine-view/out/，不进 git；里面只放截图）。打包的产物在系统临时目录，跑完删。
 // ① 空的形状里 mesh.addPrimitive 一个方块；② 接着环切、把顶面挤出一块、挪顶面的几个点；③ 同一个场景，选中顶面和一条边（标记）。
 // ⑦–⑫ = 大刀第三十五刀：根自己一个方块；选两张面（第二张 toggle）→ 点子部件（整个亮）→ 进去选一张面 → 退出（部件还选着）→ 再进（面还选着）→ 撤到选之前。
+// ⑬–⑳ = 大刀第三十六刀：吸附（接着 ⑫ 撤完的场景：根一个方块 + 子部件 BOX）。光标偏开几像素问；画面上红圈 = 光标、青方块 = 吸到的点 + 种类、虚线 = 提示线。
+//   硬表面（站在根上）⑬ 端点 ⑭ 中点 ⑮ 边上 ⑯ 面上 ⑰ 从锚点（根方块顶面一个角）出发的轴线；自由建模（进到子部件里）⑱ 点 ⑲ 边 ⑳ 面。
 // ④⑤⑥ = 大刀第三十四刀：在屏幕上点一下（pickAt）——顶面的中间（面）、顶面一条边的中点（边）、顶面的一个角（点；画面上盖一个橙色小方块）。
 // 依赖：esbuild = tools/esbuild/esbuild（scripts/build.sh 会自动拉）；playwright 借 WeebPaint 的（家族兄弟仓 node_modules；本仓不装）。
 import { createRequire } from "node:module";
@@ -102,6 +104,30 @@ try {
     while (v.snapshot() !== s0 && v.undo()) n++;
     v.draw(); return { undone: n, sameAsBeforeSelecting: v.snapshot() === s0, scene: v.scene() };
   }, [start]));
+  // ⑬–⑳ 吸附：at = 世界里要问的那一处（顶面的角 / 两角中间 / 一条边上 1/4 / 面中心 / 锚点外面空中），off = 光标偏开的像素
+  const snapShot = async (name, sys, g, which, off, anchor) => shot(name, await page.evaluate(([g, sys, which, off, anchor]) => {
+    const v = globalThis.__engineView, t = v.top(g), ps = t.points.map((r) => v.pointAt(g, r));
+    const lerp = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u });
+    const cen = ps.reduce((a, p) => ({ x: a.x + p.x / ps.length, y: a.y + p.y / ps.length, z: a.z + p.z / ps.length }), { x: 0, y: 0, z: 0 });
+    v.draw();
+    // 顶面的环上屏幕上最长的那条边 a→b（短的边端点离得近，光标会先吸到点：点 > 线）
+    let a = ps[0], b = ps[1], bl = -1;
+    for (let i = 0; i < ps.length; i++) { const p = v.screenOf(ps[i]), q = v.screenOf(ps[(i + 1) % ps.length]), l = Math.hypot(p.x - q.x, p.y - q.y); if (l > bl) { bl = l; a = ps[i]; b = ps[(i + 1) % ps.length]; } }
+    const at = which === "point" ? a : which === "mid" ? lerp(a, b, 0.5) : which === "edge" ? lerp(a, b, 0.3) : which === "face" ? cen
+      : { x: a.x + Math.sign(a.x - cen.x) * 0.8, y: a.y, z: a.z };   // 锚点外面空中：沿 x 离开方块 0.8 m
+    const q = v.screenOf(at), x = q.x + off[0], y = q.y + off[1];
+    const r = v.snap(x, y, sys, anchor ? a : undefined);
+    return { sys, want: which, at, cursor: { x, y }, got: r && { p: r.p, kind: r.kind, hints: (r.hints ?? []).length } };
+  }, [g, sys, which, off, anchor]));
+  await snapShot("engine-view-13-align-endpoint.png", "align", ROOT, "point", [3, -2]);
+  await snapShot("engine-view-14-align-midpoint.png", "align", ROOT, "mid", [2, 3]);
+  await snapShot("engine-view-15-align-on-edge.png", "align", ROOT, "edge", [0, 3]);
+  await snapShot("engine-view-16-align-on-face.png", "align", ROOT, "face", [0, 0]);
+  await snapShot("engine-view-17-align-anchor-axis.png", "align", ROOT, "axis", [0, 2], true);
+  await page.evaluate(([p1]) => globalThis.__engineView.enter([p1]), [P1]);
+  await snapShot("engine-view-18-free-point.png", "free", BOX, "point", [3, -2]);
+  await snapShot("engine-view-19-free-edge.png", "free", BOX, "edge", [0, 3]);
+  await snapShot("engine-view-20-free-face.png", "free", BOX, "face", [0, 0]);
 } finally { await browser.close(); server.close(); rmSync(build, { recursive: true, force: true }); }
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log("图在", out);
