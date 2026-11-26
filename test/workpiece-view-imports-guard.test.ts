@@ -25,7 +25,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/gesture-policy", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/gesture-policy", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -57,8 +57,12 @@ const OUT: Record<string, readonly string[]> = {
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/undo-stack.ts",
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/workpiece.ts",
   ],
+  "#6 老的自由建模内核 · 新的表 ↔ 老内核（src/mesh/ 的 MeshKernel）和它的保留名（src/attr/reserved.ts）· 去向：施工单第二十九刀定的这一处（新的线里唯一 import 老内核的文件）；src/mesh、src/attr 搬家另说": [
+    "src/freeform/kernel-bridge.ts → src/attr/reserved.ts",
+    "src/freeform/kernel-bridge.ts → src/mesh/mesh-kernel.ts",
+  ],
 };
-const PIN_OUT = 16;
+const PIN_OUT = 18;   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
