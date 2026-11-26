@@ -13,6 +13,9 @@ import { buildTargets } from "./targets.ts";
 import { insideFace } from "./faces.ts";
 import { onRay, type ScreenIndex } from "../screen-index.ts";
 
+/** 坐标当键：数一位不差才算同一个（-0 和 0 分开）。 */
+const numKey = (v: number): string => (Object.is(v, -0) ? "-0" : String(v));
+
 export function snapPoint(
   world: SnapWorld,
   pf: PointerFrame,
@@ -34,9 +37,17 @@ export function snapPoint(
   const C = buildTargets({ L, pf, vp, x: sx, y: sy, radiusPx, eps: E, plane: q.plane.plane, basis: q.plane.basis, anchor: q.anchor,
     alignSources: q.alignSources, chargedEdges: q.chargedEdges, toolTargets: q.toolTargets, xrayPoints: q.xrayPoints, lines: q.lines,
     hand, adj: adjacencyOf(), own });
+  // 同一个点挡没挡，一次问里只判一次（极点那 226 毫秒的小刀）：带着自己挨着的面的点（own 里有）按对象记；
+  // 别的点（两条线配出来的交点，每一对都是新对象）挡没挡只看坐标，按坐标记——极点上 142 条边两两配，九千多个交点只有几百个不同的坐标。
+  const seenObj = new WeakMap<object, boolean>(), seenAt = new Map<string, boolean>();
+  const hiddenOnce = (p: Pt3): boolean => {
+    if (own.has(p)) { let r = seenObj.get(p); if (r === undefined) seenObj.set(p, (r = occludedBy(occ, p))); return r; }
+    const k = `${numKey(p.x)},${numKey(p.y)},${numKey(p.z)}`;
+    let r = seenAt.get(k); if (r === undefined) seenAt.set(k, (r = occludedBy(occ, p))); return r;
+  };
   const sol = solvePoint({ pf, vp }, { x: sx, y: sy }, C, {
     comboEps: E.combo,
-    hidden: (p: Pt3) => occludedBy(occ, p),
+    hidden: hiddenOnce,
     spans1D: (a, dirL, tMin, tMax) => occludedSpansOnLine(occ, a, dirL, tMin, tMax),
   });
   if (!sol) return { p: q.anchor ?? { x: 0, y: 0, z: 0 }, kind: null };

@@ -111,6 +111,40 @@ export function solvePoint(
     return pf.distToSeg(s.x, s.y, a, b, vp, len === undefined).d;
   };
 
+  // ③ 字典序选择
+  // 重叠轨迹稳定裁决（user 2026-09-03：两条一直重叠的轴不许来回翻）：
+  // dist 量化 0.5px 桶——同线候选精确同距，浮点噪声不换桶；同桶再按 tag 确定性排序
+  const KIND_PRI: Record<string, number> = { endpoint: 0, origin: 0, poolOrigin: 0, midpoint: 0, center: 0, axis: 1, align: 2, "edge-align": 3, edge: 4 };
+  const tagKey = (x: Solution): string => {
+    const t = x.used[0]?.tag as { kind?: string; axis?: string; src?: Pt3 } | undefined;
+    return `${KIND_PRI[t?.kind ?? ""] ?? 9}|${t?.kind ?? ""}|${t?.axis ?? ""}|${t?.src ? ptKey3(t.src) : ""}`;
+  };
+  // 秩序（D16，2026-10-24）：强 0-D（实几何 / 参考点 / 交点 / 合成交点）> 1-D（边上 / 轴线 / 参考线）> 格点（地板：只在没别的时才赢）> 平面。
+  // 之前是纯「维度优先」——网格一开满屏格点（秩 20 的 0-D）压过锚点的轴线，竖直拖屋脊永远落到地面格点（user「开了吸附之后move没法把屋脊抬起来了」）。
+  // 显式 > 隐式（user 2026-10-24「正方形的时候格点吸附被覆盖了。我估计背后有系统性问题」）：用户开的网格是显式意图，工具自带的软目标**线**
+  // （正方形 / 黄金分割对角线）是隐式提示 → 软目标线排在格点之后；软目标**点**（半圆）与合成交点仍是强 0-D。网格关着时一切照旧。
+  const softLine = (x: Solution): boolean => x.dim === 1 && (x.used[0]?.tag as { kind?: string } | undefined)?.kind === "tool";
+  const cls = (x: Solution): number => (x.dim === 0 ? (x.rank <= RANK.grid ? 2 : 0) : x.dim === 1 ? (softLine(x) ? 2.5 : 1) : 3);
+  const order = (a: Solution, b: Solution): number =>
+    cls(a) - cls(b) || b.rank - a.rank ||
+    Math.round(a.d * 2) - Math.round(b.d * 2) ||
+    (tagKey(a) < tagKey(b) ? -1 : tagKey(a) > tagKey(b) ? 1 : 0);
+  // 先判 0 维（极点那 226 毫秒的小刀；规则、赢家不变）：0 维的目标照上面同一套排好，从最好的往下判挡，判到第一个看得见的就停。
+  // 它要是强 0 维（cls 0），秩又比每一个 1 维目标都高，后面怎么算都赢不了它：1 维的候选整类排在它后面（cls 1 / 2.5），
+  // 两条线配出来的交点秩 = 两条里大的那个 < 它；这时 1 维的遮挡裁剪、两两配对都不用算，直接交回。不满足就照下面全算一遍（判过的挡由调用方记着）。
+  {
+    const zero: Solution[] = [];
+    let max1 = -Infinity;
+    for (const c of C) {
+      const L = c.locus;
+      if (L.dim === 0) { const d = sd(L.p); if (d <= c.eps * TIER_EPS[c.tier ?? 0]) zero.push({ p: L.p, dim: 0, rank: c.rank, d: d * TIER_DIST[c.tier ?? 0], used: [c] }); }
+      else if (L.dim === 1 && c.rank > max1) max1 = c.rank;
+    }
+    zero.sort(order);
+    const hid0 = opts?.hidden;
+    const first = zero.find((z) => !(hid0 && !z.used[0].xray && hid0(z.p)));
+    if (first && cls(first) === 0 && first.rank > max1) return first;
+  }
   const cands: Solution[] = [];
   const act1: { c: Constraint; l: { a: Pt3; dir: Pt3; len?: number } }[] = [];
   const hid = opts?.hidden;
@@ -175,24 +209,7 @@ export function solvePoint(
     }
   }
   if (!cands.length) return null;
-  // ③ 字典序选择
-  // 重叠轨迹稳定裁决（user 2026-09-03：两条一直重叠的轴不许来回翻）：
-  // dist 量化 0.5px 桶——同线候选精确同距，浮点噪声不换桶；同桶再按 tag 确定性排序
-  const KIND_PRI: Record<string, number> = { endpoint: 0, origin: 0, poolOrigin: 0, midpoint: 0, center: 0, axis: 1, align: 2, "edge-align": 3, edge: 4 };
-  const tagKey = (x: Solution): string => {
-    const t = x.used[0]?.tag as { kind?: string; axis?: string; src?: Pt3 } | undefined;
-    return `${KIND_PRI[t?.kind ?? ""] ?? 9}|${t?.kind ?? ""}|${t?.axis ?? ""}|${t?.src ? ptKey3(t.src) : ""}`;
-  };
-  // 秩序（D16，2026-10-24）：强 0-D（实几何 / 参考点 / 交点 / 合成交点）> 1-D（边上 / 轴线 / 参考线）> 格点（地板：只在没别的时才赢）> 平面。
-  // 之前是纯「维度优先」——网格一开满屏格点（秩 20 的 0-D）压过锚点的轴线，竖直拖屋脊永远落到地面格点（user「开了吸附之后move没法把屋脊抬起来了」）。
-  // 显式 > 隐式（user 2026-10-24「正方形的时候格点吸附被覆盖了。我估计背后有系统性问题」）：用户开的网格是显式意图，工具自带的软目标**线**
-  // （正方形 / 黄金分割对角线）是隐式提示 → 软目标线排在格点之后；软目标**点**（半圆）与合成交点仍是强 0-D。网格关着时一切照旧。
-  const softLine = (x: Solution): boolean => x.dim === 1 && (x.used[0]?.tag as { kind?: string } | undefined)?.kind === "tool";
-  const cls = (x: Solution): number => (x.dim === 0 ? (x.rank <= RANK.grid ? 2 : 0) : x.dim === 1 ? (softLine(x) ? 2.5 : 1) : 3);
-  cands.sort((a, b) =>
-    cls(a) - cls(b) || b.rank - a.rank ||
-    Math.round(a.d * 2) - Math.round(b.d * 2) ||
-    (tagKey(a) < tagKey(b) ? -1 : tagKey(a) > tagKey(b) ? 1 : 0));
+  cands.sort(order);
   return cands[0];
 }
 
