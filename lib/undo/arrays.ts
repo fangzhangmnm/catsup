@@ -109,6 +109,13 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
 }
 function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where: string): void {
   if (vals.length !== n) throw new Error(`${where}: ${vals.length} values, expected ${n}`);
+  // 写紧一刀：数组的种类本来就保证合的整段不查（Int32Array 进 i32、Uint8Array 进 u8）；Float64Array 进 f64 内联查有限
+  //   （x - x 只有 NaN / ±Infinity 不是 0，和 Number.isFinite 一样；只对 Float64Array，普通清单里可能夹着别的，照旧一个一个问）。抛的那句话一样。
+  if ((spec.type === "i32" && vals instanceof Int32Array) || (spec.type === "u8" && vals instanceof Uint8Array)) return;
+  if (spec.type === "f64" && vals instanceof Float64Array) {
+    for (let i = 0; i < n; i++) { const x = vals[i]; if (x - x !== 0) throw new Error(`${where}: [${i}] ${x} is not a finite number`); }
+    return;
+  }
   const p = TYPES[spec.type].problem;
   for (let i = 0; i < n; i++) { const why = p(vals[i]); if (why) throw new Error(`${where}: [${i}] ${why}`); }
 }
