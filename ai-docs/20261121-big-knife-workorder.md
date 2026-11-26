@@ -6706,3 +6706,10 @@ export interface Mark { readonly pool: PoolId; readonly index: number; readonly 
 ① 接口 + 显示那一层的账 + 乱走上的对照 → ② 渲染器吃几何 + 删老的路 + 老程序出编译 + 前两张图 → ③ 高亮 + 第三张图。到点照实报做到哪一步。
 
 要动画风、后处理、辅助几何、头显、网格、截图、预算这些和几何从哪来无关的部分才接得上：停下来报，不自己改。
+
+### 补（第三十三刀）：user 批 45 分钟；贴图和画的三个显卡文件隔离，不删
+
+- user 1.673：「好，给四十五分钟。然后贴图的话和显卡文件，你先隔离起来，到时候可以参考。」
+- **时间 45 分钟**（统筹估的是 60）。照第五节的次序做，到点照实报做到哪一步；高亮那一步没做完就停在那里，不赶。
+- 第二节第 2 条改成：`providers/three/live-image.ts`、`providers/three/offscreen-gpu-gl.ts`、`contract/offscreen-gpu.ts` **不删，隔离**——挪出引擎的源码目录，放到一个不参加编译的参考目录里（仓里有现成的放法就照现成的；没有就新开 `reference/minccino-texture-paint/`，加进 `tsconfig` 的 exclude），带一页说明：从哪个提交挪来的、三个文件各管什么、渲染器里原来接它们的是哪几个方法（那几个方法照旧从渲染器里删，要看去那个提交里看）。它们依赖的老类型（`TextureRef`、`LiveImage`、`ChangedCells`、`MaterialRef`）跟着放进同一个目录，不留在引擎里。
+- 引擎开一本账、画的时候取：user 1.672 同意了。
