@@ -3,6 +3,7 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 1 段）：加被动的名单 DerivedList。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 3 段）：名单加 rebuildAll（施工单「第二十一刀」补第 1 件，统筹定）——只在坏了、全部整张重来时用。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 1 段）：名单的合同——一张表上名单要交五样（rebuild、fault、loadBearing、snapshot、scratch）；名单多一个口 photos()，名单自己不比。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，小刀「留着的数据照戳认」）：加照戳留一份（KeepByStamp）——用的人交「戳 + 这一步写过没有」的问法。
 // 三样：两头都能查的次数表（PairCounts）；一张表的看护（Derived：账上记着写过哪里，问表之前 fresh() 把账上的补进表）；
 //   算出来的表的名单（DerivedList：表建的时候自己登记；平时只被问，不调度平时的补账；只有坏了、全部整张重来时 rebuildAll 叫每张表从头重算）。
 // 它不认识任何东西的意思：只记次数、只管什么时候补、坏了怎么办。只许 import lib/undo 的类型（守卫）。
@@ -97,6 +98,40 @@ export class DerivedList {
     }
     return Object.freeze(out);
   }
+}
+
+/** 照戳留一份的问法：这样东西现在的戳（没有 = null）；它在开着的这一步里算改过的地方写过没有（工件读的面上的 touchedInStep）。 */
+export interface StampQuery<K> {
+  stamp(key: K): string | null;
+  touchedInStep(key: K): boolean;
+}
+/** 照戳留一份（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5）：每样东西留一份算好的，记着留的时候它的戳。
+ *  get(key, compute)：这一步里写过 = 现算、不留，原来留着的那份不动；没写过、戳和留的时候一样 = 交回留着的；戳不一样或者没留过 = 算、留下；
+ *  戳是 null = 现算、不留。只用传进来的问法，不读别的；不知道留的是什么。
+ *  靠的是工件的承诺：没写过 = 算改过的地方就是戳说的那一份。所以 compute 只许读算改过的地方（不算改过的地方变了，戳不换，留着的会旧）。
+ *  代价（指导意见）：问一次 = 问一次 touchedInStep + 读一次戳；留着的随用到的东西涨，不用的谁留着谁放（forgetExcept）。 */
+export class KeepByStamp<K, V> {
+  readonly #q: StampQuery<K>;
+  readonly #kept = new Map<K, { readonly stamp: string; readonly value: V }>();
+  constructor(query: StampQuery<K>) {
+    if (!query || typeof query.stamp !== "function" || typeof query.touchedInStep !== "function") throw new Error("KeepByStamp: the query is { stamp(key), touchedInStep(key) }");
+    this.#q = query;
+  }
+  get(key: K, compute: (key: K) => V): V {
+    if (this.#q.touchedInStep(key)) return compute(key);
+    const stamp = this.#q.stamp(key);
+    if (stamp === null) return compute(key);
+    const k = this.#kept.get(key);
+    if (k && k.stamp === stamp) return k.value;
+    const value = compute(key);
+    this.#kept.set(key, { stamp, value });
+    return value;
+  }
+  /** 留着的只留这几样（别的放掉）。 */
+  forgetExcept(keep: ReadonlySet<K>): void { for (const k of [...this.#kept.keys()]) if (!keep.has(k)) this.#kept.delete(k); }
+  /** 留着的那几份（量用）。 */
+  values(): IterableIterator<V> { const it = this.#kept.values(); return (function* () { for (const x of it) yield x.value; })(); }
+  clear(): void { this.#kept.clear(); }
 }
 
 /** 一张表的看护。take = 交出账上的并清账（没有 = null）；apply = 把它补进表；rebuild = 从头重算（先清表）。问表之前叫 fresh()。 */
