@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="938" viewBox="0 0 1280 938" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+<rect width="1280" height="938" fill="#fbfbf8"/>
+<text x="40.0" y="46.0" font-size="27" font-weight="bold" fill="#1b1b1b" text-anchor="start">算出来的数据（derived data）：现在有哪些</text>
+<text x="40.0" y="72.0" font-size="13.5" font-weight="normal" fill="#444" text-anchor="start">2026-11-26 傍晚 · 清点的是新的线的代码现状 · 这些都不进文件，每次打开从头算</text>
+<rect x="40.0" y="86.0" width="16.0" height="16.0" rx="3" fill="#cfeccf" stroke="#888" stroke-width="0.8"/>
+<text x="62.0" y="99.0" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">在名单上（乱走时自动对照）</text>
+<rect x="246.5" y="86.0" width="16.0" height="16.0" rx="3" fill="#fff1bf" stroke="#888" stroke-width="0.8"/>
+<text x="268.5" y="99.0" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">留着，但不在名单上</text>
+<rect x="403.0" y="86.0" width="16.0" height="16.0" rx="3" fill="#ececec" stroke="#888" stroke-width="0.8"/>
+<text x="425.0" y="99.0" font-size="12.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">不留，问一次算一次</text>
+<rect x="40.0" y="118.0" width="1200.0" height="88.0" rx="10" fill="#f3f8f1" stroke="#2f6b2f" stroke-width="2.2"/>
+<text x="58.0" y="144.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">真相（元婴）</text>
+<text x="170.0" y="144.0" font-size="13.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">每样东西 = JSON + 表 + 字节。算出来的数据只能靠下面三样信号知道自己旧了：</text>
+<rect x="58.0" y="164.0" width="347.1" height="26.0" rx="13" fill="#dce9fb" stroke="#888" stroke-width="1"/>
+<text x="68.0" y="182.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">① 发布的账：哪样东西的哪里被写过（谁要听谁开一本）</text>
+<rect x="413.1" y="164.0" width="204.1" height="26.0" rx="13" fill="#dce9fb" stroke="#888" stroke-width="1"/>
+<text x="423.1" y="182.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">② 戳：一样东西落定一次换一个</text>
+<rect x="625.2" y="164.0" width="217.1" height="26.0" rx="13" fill="#dce9fb" stroke="#888" stroke-width="1"/>
+<text x="635.2" y="182.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">③ 这一步里动过没有（今天加的）</text>
+<line x1="640.0" y1="210" x2="640.0" y2="232" stroke="#c2571a" stroke-width="3"/>
+<path d="M 633.0 230 L 640.0 240 L 647.0 230 Z" fill="#c2571a"/>
+<text x="656.0" y="230.0" font-size="13" font-weight="bold" fill="#c2571a" text-anchor="start">信号往外走；算出来的数据从来不往回写真相</text>
+<text x="40.0" y="254.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">按「怎么知道自己旧了」分成四种</text>
+<rect x="40.0" y="266.0" width="289.5" height="54.0" rx="8" fill="#dce9fb" stroke="#6f8fc0" stroke-width="1.2"/>
+<text x="52.0" y="289.0" font-size="15.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">照账补</text>
+<text x="52.0" y="309.0" font-size="12.2" font-weight="normal" fill="#333" text-anchor="start">改了哪里，补哪里</text>
+<rect x="40.0" y="328.0" width="289.5" height="74.0" rx="8" fill="#cfeccf" stroke="#777" stroke-width="1.1"/>
+<text x="52.0" y="352.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">依赖图</text>
+<rect x="274.5" y="337.0" width="47.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="298.0" y="351.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">名单上</text>
+<text x="52.0" y="373.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">整个工件一张 · 谁指着谁</text>
+<text x="52.0" y="391.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">读：改指、找孤儿</text>
+<rect x="40.0" y="410.0" width="289.5" height="74.0" rx="8" fill="#cfeccf" stroke="#777" stroke-width="1.1"/>
+<text x="52.0" y="434.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件图</text>
+<rect x="274.5" y="419.0" width="47.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="298.0" y="433.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">名单上</text>
+<text x="52.0" y="455.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">整个工件一张 · 谁摆着谁</text>
+<text x="52.0" y="473.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">读：显示、往上找主人</text>
+<rect x="40.0" y="492.0" width="289.5" height="74.0" rx="8" fill="#cfeccf" stroke="#777" stroke-width="1.1"/>
+<text x="52.0" y="516.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">摆放的变动</text>
+<rect x="274.5" y="501.0" width="47.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="298.0" y="515.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">名单上</text>
+<text x="52.0" y="537.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">整个工件一张</text>
+<text x="52.0" y="555.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">读：显示、吸附</text>
+<rect x="40.0" y="574.0" width="289.5" height="74.0" rx="8" fill="#fff1bf" stroke="#777" stroke-width="1.1"/>
+<text x="52.0" y="598.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">显卡里的网格</text>
+<rect x="274.5" y="583.0" width="47.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="298.0" y="597.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">名单外</text>
+<text x="52.0" y="619.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">每样东西一份 · 在渲染器里</text>
+<text x="52.0" y="637.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">变了哪样，重拿哪样</text>
+<rect x="343.5" y="266.0" width="289.5" height="54.0" rx="8" fill="#dce9fb" stroke="#6f8fc0" stroke-width="1.2"/>
+<text x="355.5" y="289.0" font-size="15.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">照戳留一份</text>
+<text x="355.5" y="309.0" font-size="12.2" font-weight="normal" fill="#333" text-anchor="start">戳没变、这一步没动过，就用留着的</text>
+<rect x="343.5" y="328.0" width="289.5" height="74.0" rx="8" fill="#fff1bf" stroke="#777" stroke-width="1.1"/>
+<text x="355.5" y="352.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">能吸的样子</text>
+<rect x="578.0" y="337.0" width="47.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="601.5" y="351.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">名单外</text>
+<text x="355.5" y="373.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">每样东西一份</text>
+<text x="355.5" y="391.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">读：拾取、两套吸附</text>
+<rect x="343.5" y="410.0" width="289.5" height="74.0" rx="8" fill="#fff1bf" stroke="#777" stroke-width="1.1"/>
+<text x="355.5" y="434.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">邻接</text>
+<rect x="552.5" y="419.0" width="72.5" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="588.7" y="433.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">第 41 刀起</text>
+<text x="355.5" y="455.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">每样东西一份</text>
+<text x="355.5" y="473.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">读：命令用的内核库</text>
+<rect x="647.0" y="266.0" width="289.5" height="54.0" rx="8" fill="#dce9fb" stroke="#6f8fc0" stroke-width="1.2"/>
+<text x="659.0" y="289.0" font-size="15.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">一有变动就整份重来</text>
+<text x="659.0" y="309.0" font-size="12.2" font-weight="normal" fill="#333" text-anchor="start">不问变了哪里</text>
+<rect x="647.0" y="328.0" width="289.5" height="74.0" rx="8" fill="#fff1bf" stroke="#777" stroke-width="1.1"/>
+<text x="659.0" y="352.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附的世界</text>
+<rect x="881.5" y="337.0" width="47.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="905.0" y="351.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">名单外</text>
+<text x="659.0" y="373.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">整个世界一份</text>
+<text x="659.0" y="391.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">一有变动，从根重走一遍</text>
+<rect x="647.0" y="410.0" width="289.5" height="74.0" rx="8" fill="#fff1bf" stroke="#777" stroke-width="1.1"/>
+<text x="659.0" y="434.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">屏幕索引</text>
+<rect x="881.5" y="419.0" width="47.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="905.0" y="433.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">名单外</text>
+<text x="659.0" y="455.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">每台相机一份</text>
+<text x="659.0" y="473.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">相机或世界变了就重建</text>
+<rect x="647.0" y="492.0" width="289.5" height="74.0" rx="8" fill="#fff1bf" stroke="#777" stroke-width="1.1"/>
+<text x="659.0" y="516.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">界面的每一块</text>
+<rect x="881.5" y="501.0" width="47.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="905.0" y="515.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">名单外</text>
+<text x="659.0" y="537.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">每块自己开一本账</text>
+<text x="659.0" y="555.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">账上有东西，重读那一块</text>
+<rect x="950.5" y="266.0" width="289.5" height="54.0" rx="8" fill="#dce9fb" stroke="#6f8fc0" stroke-width="1.2"/>
+<text x="962.5" y="289.0" font-size="15.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">每次现算</text>
+<text x="962.5" y="309.0" font-size="12.2" font-weight="normal" fill="#333" text-anchor="start">问一次算一次，什么都不留</text>
+<rect x="950.5" y="328.0" width="289.5" height="74.0" rx="8" fill="#ececec" stroke="#777" stroke-width="1.1"/>
+<text x="962.5" y="352.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">从根展开出物体</text>
+<rect x="1196.0" y="337.0" width="36.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="1214.0" y="351.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">不留</text>
+<text x="962.5" y="373.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">显示、吸附、拉出工具</text>
+<text x="962.5" y="391.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">各走各的，一共 5 处</text>
+<rect x="950.5" y="410.0" width="289.5" height="74.0" rx="8" fill="#ececec" stroke="#777" stroke-width="1.1"/>
+<text x="962.5" y="434.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示用的几何</text>
+<rect x="1196.0" y="419.0" width="36.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="1214.0" y="433.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">不留</text>
+<text x="962.5" y="455.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">渲染器来拿时现算</text>
+<text x="962.5" y="473.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">切三角形在这里算一遍</text>
+<rect x="950.5" y="492.0" width="289.5" height="74.0" rx="8" fill="#ececec" stroke="#777" stroke-width="1.1"/>
+<text x="962.5" y="516.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">选区和场景的读法</text>
+<rect x="1196.0" y="501.0" width="36.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="1214.0" y="515.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">不留</text>
+<text x="962.5" y="537.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">每次问都扫一遍那一列</text>
+<rect x="950.5" y="574.0" width="289.5" height="74.0" rx="8" fill="#ececec" stroke="#777" stroke-width="1.1"/>
+<text x="962.5" y="598.0" font-size="14.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">邻接（现在）</text>
+<rect x="1196.0" y="583.0" width="36.0" height="20.0" rx="10" fill="#ffffff" stroke="#888" stroke-width="0.8"/>
+<text x="1214.0" y="597.0" font-size="11" font-weight="bold" fill="#444" text-anchor="middle">不留</text>
+<text x="962.5" y="619.0" font-size="12.2" font-weight="normal" fill="#222" text-anchor="start">每条命令算一次</text>
+<text x="40.0" y="674.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">谁在读</text>
+<rect x="110.0" y="656.0" width="159.6" height="26.0" rx="13" fill="#ffffff" stroke="#888" stroke-width="1"/>
+<text x="120.0" y="674.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">渲染器 ← 显卡里的网格</text>
+<rect x="277.6" y="656.0" width="247.2" height="26.0" rx="13" fill="#ffffff" stroke="#888" stroke-width="1"/>
+<text x="287.6" y="674.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">拾取、吸附 ← 吸附的世界 + 屏幕索引</text>
+<rect x="532.9" y="656.0" width="94.6" height="26.0" rx="13" fill="#ffffff" stroke="#888" stroke-width="1"/>
+<text x="542.9" y="674.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">命令 ← 邻接</text>
+<rect x="635.5" y="656.0" width="211.6" height="26.0" rx="13" fill="#ffffff" stroke="#888" stroke-width="1"/>
+<text x="645.5" y="674.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">工具 ← 吸附的世界、选区的读法</text>
+<rect x="855.1" y="656.0" width="81.6" height="26.0" rx="13" fill="#ffffff" stroke="#888" stroke-width="1"/>
+<text x="865.1" y="674.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">界面 ← 账</text>
+<rect x="40.0" y="708.0" width="1200.0" height="200.0" rx="10" fill="#fff8ee" stroke="#c98a4b" stroke-width="1.6"/>
+<text x="58.0" y="735.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">我看到的、想和你讨论的（统筹的看法，不是结论）</text>
+<text x="58.0" y="764.0" font-size="13.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">1. 名单只管三张。留着的另有四样在名单外：显卡里的网格、能吸的样子、吸附的世界、屏幕索引。第 41 刀起再加邻接。</text>
+<text x="58.0" y="790.0" font-size="13.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">2. 同一件事算了不止一遍：切三角形（显示一遍、吸附一遍）；从根展开（5 处各走各的）。</text>
+<text x="58.0" y="816.0" font-size="13.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">3. 「怎么知道自己旧了」四种办法并存。名单上的，乱走时自动拍照对照；名单外的，各靠各的检查。</text>
+<text x="58.0" y="842.0" font-size="13.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">4. 会随整个世界变慢的：吸附的世界（一有变动整个重走）、屏幕索引、那句「这一步里动过没有」（样数 × 账）。</text>
+<text x="58.0" y="868.0" font-size="13.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">5. 没有东西拦的规矩：照戳留着的，只许读「算改过」的地方。读了别的，留着的会旧，没有任何东西报。</text>
+<text x="58.0" y="894.0" font-size="13.5" font-weight="normal" fill="#1b1b1b" text-anchor="start">6. 界面读大表的读法还没有：只取一段、只问总数（十万个部件的层级窗要用）。</text>
+</svg>
