@@ -16,6 +16,11 @@
 // 账（openCursor，大刀第二十三刀第 1 节）：每本开着的账记「上一次 take 到现在哪张表的哪一列写过」——往两份底账记一笔的每一处都往账上记一笔
 //   （一下写、回到记号 / 取消倒回去的每一处、对调记录里的每一处、打开文件放进来的一整张）。不按行记：一下写记一次，不随行数涨。
 //   成批直接改的视图：从声明到失效，每一次 take 都报它那一列；失效之后的第一次 take 再报一次。没有账开着 = 一点不多花。
+// 行号列（大刀第二十四刀第 1 节）：type "index" + of（这一列的数是哪一种东西的行号；容器不解释 of，原样带着交出来）。存成 32 位整数，
+//   一格 = 0..2147483647 的整数；没有拿 −1 当「没有」的约定（optional 的空着 = 不指着谁，格里照旧是 0）。容器不查行号指着谁。
+//   不回收：这一步里被删过的行号（不管是不是这一步里才加的），到这一步落定或者取消之前 addRows 不发出去，不够就往后长；
+//   回到记号把那一下删撤回了 = 那一行又活了，不算空号；回到记号撤回的加行交回来的号不算「删过」，可以再发（指着它的写都在记号之后，一起撤了）。
+//   没有一步开着的放进来不适用。
 //   多报的地方（可以多报，不许漏）：加列、删列那一列的名字也进 columns；对调 / 倒回去碰到的列都报，不比是不是真变了。edited 2026-11-25 by Claude Opus 5.5（大刀第二十三刀）
 // 本文件只 import core.ts、show.ts。
 
@@ -25,7 +30,9 @@ import { show } from "./show.ts";
 /** optional 的列：「没有」的格里的数永远是 0（打开成「有」之后是 0，直到有人写；set 写 = 同时变成「有」）。 */
 export interface ColumnSpec {
   readonly name: string;
-  readonly type: "f64" | "i32" | "u8" | "bool";
+  readonly type: "f64" | "i32" | "u8" | "bool" | "index";
+  /** 只在 type 是 "index" 时有，而且必须有：这一列的数是哪一种东西的行号。非空的字符串。容器不解释它，原样带着、原样交出来。 */
+  readonly of?: string;
   readonly width?: number;       // 一行几个数，默认 1
   readonly optional?: boolean;   // 带「有没有」
 }
@@ -74,6 +81,7 @@ const TYPES = {
   i32: { make: (n: number): Typed => new Int32Array(n), maxWidth: 64, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= -2147483648 && x <= 2147483647 ? null : `${x} is out of i32 range`) },
   u8: { make: (n: number): Typed => new Uint8Array(n), maxWidth: 65536, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= 0 && x <= 255 ? null : `${x} is out of u8 range`) },
   bool: { make: (n: number): Typed => new Uint8Array(n), maxWidth: 1, problem: (x: number) => (x === 0 || x === 1 ? null : `${x} is not 0 or 1 (bool)`) },
+  index: { make: (n: number): Typed => new Int32Array(n), maxWidth: 64, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= 0 && x <= 2147483647 ? null : `${x} is not a row number (0..2147483647)`) },
 } as const;
 
 interface Col { readonly spec: ColumnSpec; readonly w: number; data: Typed; has: Uint8Array | null; readonly tab: Tab; /** 写之前交给核心的 where。 */ readonly site: ArraysWriteSite; /** 按行的号，一种账一条（这一步开头的 / 上一次发布以来的 / 回到记号用的）；第一次被碰到时才分配。 */ readonly stamps: Stamps }
@@ -84,7 +92,9 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!t || !Object.prototype.hasOwnProperty.call(TYPES, s.type)) throw new Error(`${where}: unknown column type ${show(s.type)}`);
   const w = s.width ?? 1;
   if (!Number.isInteger(w) || w < 1 || w > t.maxWidth) throw new Error(`${where}: width ${w} is not 1..${t.maxWidth} for ${s.type}`);
-  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}) };
+  if (s.type === "index") { if (typeof s.of !== "string" || !s.of) throw new Error(`${where}: an index column needs of (a non-empty string naming what its numbers are rows of), got ${show(s.of)}`); }
+  else if (s.of !== undefined) throw new Error(`${where}: of is only for index columns (this one is ${s.type})`);
+  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.type === "index" ? { of: s.of } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}) };
   return Object.freeze(out);
 }
 function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where: string): void {
@@ -227,6 +237,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
   private _views: Touch[] = [];
   /** 开着的账（第二十三刀第 1 节）。 */
   private readonly _cursors = new Set<{ acc: CurAcc }>();
+  /** @internal 这一步里删过行的表（第二十四刀第 1 节；落定 / 取消时清）。 */ readonly _killedTabs = new Set<Tab>();
 
   /** @internal 开发和测试用的自查开着没有。 */ readonly _devChecks: boolean;
   /** devChecks（开发和测试用）：每次发布之前查有没有人绕过表直接改了数组；表长大时换下来的旧数组整条填毒值。 */
@@ -447,6 +458,8 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
     this._log = []; this._marks = []; this._segs = [this._book(K_SEG)]; this._step = this._book(K_STEP);
+    for (const t of this._killedTabs) t._killed = null;
+    this._killedTabs.clear();
     return rec && ch ? { rec } : null;
   }
   swap(rec: Rec): Rec {
@@ -682,6 +695,7 @@ class Tab implements ArrayTable {
   /** 比它小的行全活着（找洞从这里起）。删行时往下拉，加行填完洞往上推。 */
   private _lo: number;
   /** @internal 测试用：加行时一共看过几行。 */ _looked = 0;
+  /** @internal 这一步里被删过的行（第二十四刀第 1 节）：到这一步结束之前不发给新行。没有 = null。 */ _killed: Set<number> | null = null;
   /** @internal 活不活的账：按行的号和在那本账里的位置，一种账一条。 */ readonly _aliveStamps = new Stamps();
   /** @internal */ readonly _alivePos = new Stamps();
   /** @internal 按行的号现在是哪一代。 */ _gen(): number { return this._a._gen; }
@@ -716,17 +730,24 @@ class Tab implements ArrayTable {
     return out;
   }
 
-  /** 行号在一次打开里稳定：删掉留洞，新行先填洞（最小的先）。新行各格是 0（optional 的是「没有」）。 */
+  /** 行号在一次打开里稳定：删掉留洞，新行先填洞（最小的先）。新行各格是 0（optional 的是「没有」）。
+   *  这一步里被删过的行号不发（第二十四刀第 1 节），不够就往后长（跳过的那几个留着当洞，这一步结束之后照样先填）。 */
   addRows(pass: WritePass, count: number): number[] {
     this._live("addRows");
     if (!Number.isInteger(count) || count < 0) throw new Error(`arrays ${this._a.name}.${this.name} addRows: ${count} is not a non-negative integer`);
     this._before(pass, this._site, "addRows");
-    // 代价只随要加的行数和要填的洞之间的距离涨：洞的个数 = end − count，没有洞一行都不看
-    const rows: number[] = [];
-    let holes = this._end - this._count, r = this._lo;
-    while (holes > 0 && rows.length < count && r < this._end) { this._looked++; if (!this._alive[r]) { rows.push(r); holes--; } r++; }
-    const lo = r;
-    for (let x = this._end; rows.length < count; x++) rows.push(x);
+    // 代价只随要加的行数和要填的洞之间的距离涨：能填的洞 = end − count 减去这一步里删过、还死着的；没有能填的一行都不看
+    //（数这一步里删过的随这一步删了几行涨，不随表的行数涨）
+    const rows: number[] = [], K = this._killed;
+    let holes = this._end - this._count, r = this._lo, skip = -1;
+    if (K) for (const k of K) if (k < this._end && !this._alive[k]) holes--;
+    while (holes > 0 && rows.length < count && r < this._end) {
+      this._looked++;
+      if (!this._alive[r]) { if (K?.has(r)) { if (skip < 0) skip = r; } else { rows.push(r); holes--; } }
+      r++;
+    }
+    let lo = skip >= 0 ? skip : r;
+    for (let x = this._end; rows.length < count; x++) { if (K?.has(x)) { if (x < lo) lo = x; } else rows.push(x); }
     if (!rows.length) return [];
     this._a._dropViews(this);
     this._fit(rows[rows.length - 1] + 1);
@@ -744,7 +765,9 @@ class Tab implements ArrayTable {
     if (!rs.length) return;
     this._a._logPush({ t: "removeRows", tab: this, rows: rs });
     this._a._noteCur(this.name, "rows");
-    for (const r of rs) this._setAlive(r, 0);
+    const K = (this._killed ??= new Set());
+    this._a._killedTabs.add(this);
+    for (const r of rs) { K.add(r); this._setAlive(r, 0); }
   }
   set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void {
     this._live("set");
@@ -844,7 +867,7 @@ class Tab implements ArrayTable {
   private _fitCol(c: Col): void {
     if (c.data.length >= this._cap * c.w) return;
     const d = TYPES[c.spec.type].make(this._cap * c.w); d.set(c.data);
-    if (this._a._devChecks) c.data.fill(c.spec.type === "f64" ? NaN : c.spec.type === "i32" ? 2147483647 : 255);   // 换下来的旧数组填毒值
+    if (this._a._devChecks) c.data.fill(c.spec.type === "f64" ? NaN : c.spec.type === "i32" ? 2147483647 : c.spec.type === "index" ? -1 : 255);   // 换下来的旧数组填毒值
     c.data = d;
     if (c.has) { const h = new Uint8Array(this._cap); h.set(c.has); if (this._a._devChecks) c.has.fill(255); c.has = h; }
   }

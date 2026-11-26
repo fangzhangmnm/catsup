@@ -7,12 +7,13 @@ import type { Subject } from "./undo-contract.ts";
 
 interface SCol { uid: number; spec: U.ColumnSpec; vals: Map<number, number[]>; has: Map<number, number> }
 interface STab { uid: number; alive: Set<number>; cols: SCol[] }
-export interface ArraysH { readonly a: U.Arrays; shadow: Map<string, STab>; readonly tabUid: WeakMap<object, number>; readonly colUid: WeakMap<object, number>; next: number }
+export interface ArraysH { readonly a: U.Arrays; shadow: Map<string, STab>; readonly tabUid: WeakMap<object, number>; readonly colUid: WeakMap<object, number>; next: number;
+  /** 这一步里删过的行号，按表的编号（第二十四刀第 1 节；回到记号不还原，开新的一步清）。 */ readonly killed: Map<number, Set<number>> }
 type Snap = [string, number, number, number, number[], [number, U.ColumnSpec, (number[] | string)[]][]][];
 const NONE = "∅";
 const pick = <T>(xs: readonly T[], rnd: () => number): T => xs[Math.floor(rnd() * xs.length)];
 const W = (s: U.ColumnSpec) => s.width ?? 1;
-const TYPES = ["f64", "i32", "u8", "bool"] as const;
+const TYPES = ["f64", "i32", "u8", "bool", "index"] as const;
 
 function randVal(t: U.ColumnSpec["type"], rnd: () => number): number {
   switch (t) {
@@ -20,12 +21,13 @@ function randVal(t: U.ColumnSpec["type"], rnd: () => number): number {
     case "i32": return Math.floor(rnd() * 7) - 3;
     case "u8": return Math.floor(rnd() * 4);
     case "bool": return rnd() < 0.5 ? 0 : 1;
+    case "index": return Math.floor(rnd() * 7);
   }
 }
-const BAD: Record<U.ColumnSpec["type"], number[]> = { f64: [Number.NaN, Infinity], i32: [1.5, 2 ** 31], u8: [256, -1], bool: [2, 0.5] };
+const BAD: Record<U.ColumnSpec["type"], number[]> = { f64: [Number.NaN, Infinity], i32: [1.5, 2 ** 31], u8: [256, -1], bool: [2, 0.5], index: [-1, 1.5] };
 function randSpec(name: string, rnd: () => number): U.ColumnSpec {
   const type = pick(TYPES, rnd), w = type === "bool" ? 1 : 1 + Math.floor(rnd() * 3);
-  return { name, type, ...(w !== 1 ? { width: w } : {}), ...(rnd() < 0.3 ? { optional: true } : {}) };
+  return { name, type, ...(type === "index" ? { of: pick(["point", "corner"], rnd) } : {}), ...(w !== 1 ? { width: w } : {}), ...(rnd() < 0.3 ? { optional: true } : {}) };
 }
 const endOf = (t: STab) => (t.alive.size ? Math.max(...t.alive) + 1 : 0);
 
@@ -119,7 +121,7 @@ export function arraysSubject(name: string): Subject<ArraysH> {
   return {
     name,
     make: (wp, rnd) => {
-      const h: ArraysH = { a: new U.Arrays(wp, name, { devChecks: true }), shadow: new Map(), tabUid: new WeakMap(), colUid: new WeakMap(), next: 0 };
+      const h: ArraysH = { a: new U.Arrays(wp, name, { devChecks: true }), shadow: new Map(), tabUid: new WeakMap(), colUid: new WeakMap(), next: 0, killed: new Map() };
       const { rows, cols, st } = makeTable(h, "t1", rnd);
       h.a.loadTable("t1", rows, cols);
       register(h, "t1", st);
@@ -129,6 +131,7 @@ export function arraysSubject(name: string): Subject<ArraysH> {
     snap: photoA,
     shadow: photoS,
     restore: restoreS,
+    stepBegan: (h) => h.killed.clear(),
     diff: expected,
     norm: normA,
   };
@@ -157,10 +160,10 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
   const q = rnd();
   if (q < 0.2) {
     const k = Math.floor(rnd() * 4);
-    // 先照影子算给哪几行：最小的洞先填，填完接在 end 后面
-    const want: number[] = [], end = endOf(st);
-    for (let x = 0; x < end && want.length < k; x++) if (!st.alive.has(x)) want.push(x);
-    for (let x = end; want.length < k; x++) want.push(x);
+    // 先照影子算给哪几行：最小的洞先填，填完接在 end 后面；这一步里删过的行号跳过（第二十四刀第 1 节）
+    const want: number[] = [], end = endOf(st), K = h.killed.get(st.uid);
+    for (let x = 0; x < end && want.length < k; x++) if (!st.alive.has(x) && !K?.has(x)) want.push(x);
+    for (let x = end; want.length < k; x++) if (!K?.has(x)) want.push(x);
     const got = t.addRows(pass, k);
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`addRows(${k}) gave ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
     for (const x of got) { st.alive.add(x); for (const c of st.cols) { c.vals.set(x, new Array(W(c.spec)).fill(0)); c.has.set(x, c.spec.optional ? 0 : 1); } }
@@ -170,7 +173,9 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     if (rnd() < 0.15) return expectThrow(() => t.removeRows(pass, alive.length ? [alive[0], alive[0]] : [99]), "removeRows twice / dead");
     const rs = alive.filter(() => rnd() < 0.35);
     t.removeRows(pass, rs);
-    for (const x of rs) st.alive.delete(x);
+    let K = h.killed.get(st.uid);
+    if (!K) h.killed.set(st.uid, (K = new Set()));
+    for (const x of rs) { st.alive.delete(x); K.add(x); }
     return "ok";
   }
   if (q < 0.4) {

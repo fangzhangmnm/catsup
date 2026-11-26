@@ -72,6 +72,7 @@ const DT: Record<ColType, { readonly dtype: Dtype; readonly maxWidth: number; ma
   i32: { dtype: "I32", maxWidth: 64, make: (n) => new Int32Array(n) },
   u8: { dtype: "U8", maxWidth: 65536, make: (n) => new Uint8Array(n) },
   bool: { dtype: "BOOL", maxWidth: 1, make: (n) => new Uint8Array(n) },
+  index: { dtype: "I32", maxWidth: 64, make: (n) => new Int32Array(n) },
 };
 const OF_DTYPE: Record<string, ColType> = { F64: "f64", I32: "i32", U8: "u8", BOOL: "bool" };
 const goodKind = (k: string) => k.length > 0 && !k.includes("/");

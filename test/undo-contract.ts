@@ -23,6 +23,8 @@ export interface Subject<H = unknown> {
   diff(a: string, b: string): { readonly key: string } | null;
   /** 组件报的「变了什么」整理成同一个格式。 */
   norm(reported: object): { readonly key: string };
+  /** 开了新的一步（影子里只在一步之内有效的东西在这里清；第二十四刀：这一步里删过的行号）。没有就不叫。 */
+  stepBegan?(h: H): void;
   /** 活着的记录有几条（组件自己数 seal / swap / dispose 的，测 dispose 用；没有就不查）。 */
   liveRecords?(h: H): number;
   /** 塞一个会抛的：true = 下一次 swap 抛。 */
@@ -114,6 +116,7 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
       if (r < 0.5) {
         at = `#${n} begin`; moves.begin = (moves.begin ?? 0) + 1;
         step = wp.begin(); stepStart = snaps(); marks = [];
+        subjects.forEach((x, i) => x.stepBegan?.(hs[i]));
         must(wp.open === step && step.state === "open" && step.marks === 0, () => `${at}: 开的一步不对`);
         expectThrow(() => wp.begin(), "开着一步时再开一步");
       } else if (r < 0.62 && wp.history.canUndo() && subjects.some((x) => x.arm)) {
