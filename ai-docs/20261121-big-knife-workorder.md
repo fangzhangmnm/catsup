@@ -7345,3 +7345,22 @@ export interface ToolGesture {
 **停下来问的**：规程和老代码对不上；一条老规矩在新的表上说不通；底座的接口要加东西；溶解做不出来。
 
 **报**：三句（做了什么；测试——你跑的；和这一页不一样的地方）+ 页面上的图（拉出一个方块、转朝向、删一张面）+ 上面的数 + 原子最后有哪几个、来历做了哪几种。做完停下，等 user。
+
+## 小刀：向量小函数接上数学小库（user 批 15 分钟；第四十刀做完之后接着做）
+
+> written 2026-11-26 by Claude Fable 5.2（Catsup统筹）。user 1.724：「用新的数学库，可以现在做一个小刀接上数学库，15分钟」。做完写一句报统筹，停下。
+
+**现状**（统筹数的）：新的线里有二十来个文件从老内核借东西——`src/kernel/geom.ts` 的 `Pt3`、`add3`、`sub3`、`scale3`、`dot3`、`cross3`、`len3`、`dist3`、`normalize3`、`ptKey3`、`PlaneParams`、`canonicalPlane`、`distToPlane`、`planeBasis`、`pointInRing`、`COPLANAR_TOL_DEFAULT`；`src/kernel/kernel.ts` 的 `Pt3`；`src/scene/xform.ts` 的 `Xform`、`applyDir`、`applyPt`。每借一处在户口守卫上登记一条。另外其中 `len3`、`dist3`、`normalize3` 里面直接用的是引擎自带的 `Math.hypot`，绕过了数学小库（`lib/exact-math`：别处用数学函数只许从它拿）。
+
+**做什么**
+
+1. 数学小库里加一个向量的文件（`lib/exact-math/vec3.ts`；`index.ts` 那条「不许有函数体」的守卫不动它）：上面这些名字和类型，**名字不改**，照老的意思抄过来；里面要开方、要三角函数的地方一律从数学小库拿（`hypot` 等），不直接用 `Math.*`。矩阵那三样（`Xform`、`applyDir`、`applyPt`）同样放进来，或者并排一个文件，你定。文件头写明：老内核的那一份老程序清掉时删。
+2. 新的线里所有借老内核这几样的地方，改成引新的这一个。
+3. 户口守卫：这一类往外的登记拿掉，名单照实降。
+4. `pointInRing` 牵着老内核的精确判定（`kernel/exact/predicates.ts`）。拷得干净就一起拷；拷不干净就只留它这一条登记，报我。`COPLANAR_TOL_DEFAULT` 是一个容差的常数，放进手感表（`src/controller/feel.ts`）还是跟着向量文件，你提、报我。
+
+**要你知道的**：`len3`、`dist3`、`normalize3` 换成数学小库的开方之后，最后一两位可能和原来不一样。这是要的（每台机器每一位都一样）。哪条检查因为这个红了，先看它是不是在拿老内核算出来的位当标准；是就改检查，拿不准报我。
+
+**不许做的**：改名字；改意思；顺手把别的老文件也搬过来。
+
+**报**：一句话——换了几处、名单从多少降到多少、有没有因为最后几位红的检查。
