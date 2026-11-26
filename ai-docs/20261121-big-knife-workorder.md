@@ -6713,3 +6713,4 @@ export interface Mark { readonly pool: PoolId; readonly index: number; readonly 
 - **时间 45 分钟**（统筹估的是 60）。照第五节的次序做，到点照实报做到哪一步；高亮那一步没做完就停在那里，不赶。
 - 第二节第 2 条改成：`providers/three/live-image.ts`、`providers/three/offscreen-gpu-gl.ts`、`contract/offscreen-gpu.ts` **不删，隔离**——挪出引擎的源码目录，放到一个不参加编译的参考目录里（仓里有现成的放法就照现成的；没有就新开 `reference/minccino-texture-paint/`，加进 `tsconfig` 的 exclude），带一页说明：从哪个提交挪来的、三个文件各管什么、渲染器里原来接它们的是哪几个方法（那几个方法照旧从渲染器里删，要看去那个提交里看）。它们依赖的老类型（`TextureRef`、`LiveImage`、`ChangedCells`、`MaterialRef`）跟着放进同一个目录，不留在引擎里。
 - 引擎开一本账、画的时候取：user 1.672 同意了。
+- **内存里不留（user 1.674：「显卡上有一份……没有这个是最好的」）**：顶点数据传上显卡之后，渲染器这边的数组放掉（three 的属性默认会一直拿着数组，上传之后要放）。包围球在上传那一下算好。`face` / `edge` 两个对照比顶点小得多：留着，还是高亮指到那一份时再向上游要一遍，你定，报统筹。显示那一层照旧现算、交出去不留。
