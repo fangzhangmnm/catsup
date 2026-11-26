@@ -923,9 +923,10 @@ class Tab implements ArrayTable {
     col.tab._fit(rs[rs.length - 1] + 1, col);
     this._a._noteCells(col, rs);
     const w = col.w, d = col.data, has = col.has, n = rs.length;
-    if (!src) { for (let i = 0; i < n; i++) { const r = rs[i], h = fill(i, buf, r); for (let j = 0; j < w; j++) d[r * w + j] = buf[j]; if (has) has[r] = h; } return; }
-    // 和这一列共用一块内存的（交进来的就是列自己的一段）：整段抄和一格一格写可能不一样，照旧一格一格
-    const typed = ArrayBuffer.isView(src) && (src as Typed).buffer !== d.buffer ? (src as Typed) : null;
+    // 交进来的值和这一列共用一块内存（就是列自己的一段）：走原来那条路——每行先读进 buf 再写（一行里错开着重叠时，直接抄会读到刚写过的格）
+    const shared = !!src && ArrayBuffer.isView(src) && (src as Typed).buffer === d.buffer;
+    if (!src || shared) { for (let i = 0; i < n; i++) { const r = rs[i], h = fill(i, buf, r); for (let j = 0; j < w; j++) d[r * w + j] = buf[j]; if (has) has[r] = h; } return; }
+    const typed = ArrayBuffer.isView(src) ? (src as Typed) : null;
     for (let i = 0; i < n; ) {
       let j = i + 1;
       while (j < n && rs[j] === rs[j - 1] + 1) j++;
