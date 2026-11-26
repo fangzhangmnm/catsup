@@ -6,7 +6,8 @@
 //   3. 经文件库造工件（create，或者 inspect 再 open），命令表、规矩一起递进去（文件库自己那一条规矩照旧排在前面）；
 //   4. 照先后叫 tables，交给它工件的那几样（TableSource）；5. 订上「历史作废」（第 4 节）：名单上每张表从头重算（DerivedList.rebuildAll）
 //   → 规矩从头查 → 叫 onBroken 的人（一个抛了不拖累别的；都叫完、有抛的 = 抛 AggregateError，核心照它的规矩记成作废时听的人抛的）。
-//   规矩从头查本身抛了 = 照抛（onBroken 不叫）：定义没写，照「看得见」做。edited 2026-11-25 by Claude Opus 5.5（第 3 段）
+//   规矩从头查本身抛了 = onBroken 照样叫，problems 是 null、错放在 problemsError；这个错也进最后抛的 AggregateError（没人听 onBroken 也看得见）。
+//   edited 2026-11-25 by Claude Opus 5.5（第 3 段；第 4 段照统筹 11-25 改：原来查抛了就一个都叫不到，坏了反而没声音）
 // 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
 // 手势的八个口照「一张命令清单」说，建在 lib/undo 现成的手势上（不改 lib/undo）：
 //   加一条 = 现成的 run 再 mark，所以第 k 个记号 = 跑完第 k 条之后，记号的个数永远等于清单的条数；
@@ -50,7 +51,10 @@ export interface DocumentDoor { readonly blocking: readonly Problem[]; readonly 
 export interface Broken {
   readonly who: string; readonly why: string;
   readonly tables: readonly { readonly name: string; readonly error: unknown | null }[];
-  readonly problems: readonly RuleProblem[];
+  /** 规矩从头查出来的；查的时候抛了 = null（错在 problemsError），不拿空的冒充「没有问题」。 */
+  readonly problems: readonly RuleProblem[] | null;
+  /** 规矩从头查时抛的错；查成了 = null。 */
+  readonly problemsError: unknown | null;
 }
 
 export interface Document {
@@ -199,11 +203,13 @@ class Doc implements Document {
     // 5. 历史作废：表全部从头重算 → 规矩从头查 → 叫 onBroken 的人
     aw.history.onVoided(({ who, why }) => {
       const tables = aw.derived.rebuildAll();
-      const problems = aw.problems();
-      const b: Broken = Object.freeze({ who, why, tables, problems });
+      let problems: readonly RuleProblem[] | null = null, problemsError: unknown | null = null;
+      try { problems = aw.problems(); } catch (e) { problemsError = e ?? new Error(`the rule check threw ${String(e)}`); }
+      const b: Broken = Object.freeze({ who, why, tables, problems, problemsError });
       const errors: unknown[] = [];
       for (const fn of [...this.#broken]) { try { fn(b); } catch (x) { errors.push(x); } }
-      if (errors.length) throw new AggregateError(errors, `onBroken: ${errors.length} listener(s) threw`);
+      const said = [problemsError !== null ? "the rule check threw" : "", errors.length ? `${errors.length} onBroken listener(s) threw` : ""].filter(Boolean);
+      if (said.length) throw new AggregateError(problemsError !== null ? [problemsError, ...errors] : errors, `history voided: ${said.join("; ")}`);
     });
   }
 
@@ -314,3 +320,9 @@ class Doc implements Document {
 }
 
 export { STANDARD_REGISTRATIONS } from "./standard.ts";
+
+/** 历史的两个动作（命令清单的第三段；施工单「第二十一刀」第 3 节、补第 3 件）。它们不是编辑命令：是 document 的 undo / redo 两个口。 */
+export const HISTORY_ACTIONS: readonly { readonly name: string; readonly doc: string }[] = Object.freeze([
+  Object.freeze({ name: "history.undo", doc: "Undo the last committed gesture. Not an edit command: it does not run inside a gesture, does not enter the history, and cannot be previewed." }),
+  Object.freeze({ name: "history.redo", doc: "Redo the last undone gesture. Not an edit command: it does not run inside a gesture, does not enter the history, and cannot be previewed." }),
+]);

@@ -10,6 +10,7 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段：lib/command-registry 进名单，十五个文件夹；它往外只许指向 lib/undo/index.ts（值：CommandTable）和 lib/asset-workpiece/index.ts（isGuid）= 施工单第十八刀「户口」）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段：lib/asset-commands 进名单，十六个文件夹；它往外只许 import type 工件和登记册 = 施工单第二十刀第 5 节第 6 条）。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 2 段：lib/document 进名单，十七个文件夹——定义排在第 4 段，提前到第 2 段，不然这一段的提交就是红的；「别的库不许 import 它」那一条在第 4 段加）。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 4 段 = 施工单第 5 节：新的线里别的库不许 import lib/document；lib/、src/、scripts/ 里不许自己 new 部件图 / 依赖图、叫 partRules，三个量的脚本点名放过；各带对照）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀第 6 段：lib/asset-workpiece 的禁词守卫 + 对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第八刀第 4 节 / 测试第 13 条：asset 那一层加 geometry、几何、看法、修改锁、整词小写 view(s)、setView、viewKeys、ViewSpec；文件库加看法、修改锁；各带对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第九刀：文件库不从 asset 那一层拿 STORES、tableName、parseTableName，不从撤销库拿四种清单；各带对照）。
@@ -342,5 +343,47 @@ describe("大刀第十一刀：显示那一头（src/workpiece-view）只读、�
     eq(VIEW_ON_PREVIOUS.filter((f) => !got.includes(f)).join("\n"), "", "名单上的已经不踩了：从名单上拿掉、PIN_VIEW_PREVIOUS 改小");
     eq(got.length, PIN_VIEW_PREVIOUS);
     eq(fs.existsSync(`${VIEW}/previous-walk.ts`), false, "第十刀留给显示的那份上一代的走法第十一刀删了，不许回来");
+  });
+});
+
+// ---- 大刀第二十一刀第 5 节：document 是唯一的装配口 ----
+const DOC = "lib/document";
+/** 可以自己装配的地方：document 本身；文件库（规矩、命令表从 document 递进来，它照收）。 */
+const ASSEMBLY_OK_DIRS = ["lib/document", "lib/catsup-file"];
+/** 这一刀不搬的三个量的脚本（点名放过）；头上都写着 SCRIPT_NOTE。 */
+const ASSEMBLY_OK_SCRIPTS = ["scripts/json-batch-profile.mts", "scripts/json-in-place-measure.mts", "scripts/scene-drag-measure.mts"];
+const SCRIPT_NOTE = "没有经 document 装配，规矩是手递的";
+/** 一个文件里往 lib/document import 的（含 import type）。 */
+function docImports(f: string, src: string): string[] {
+  return importsOf(f, src).map((x) => x.to).filter((t) => t === DOC || t.startsWith(DOC + "/")).map((t) => `${f} → ${t}`);
+}
+/** 一个文件里自己装配的调用：new PartGraph(、new DependencyGraph(、partRules(（function partRules( 是定义，不算；注释也算）。 */
+function assemblyCalls(f: string, src: string): string[] {
+  const out: string[] = [];
+  src.split("\n").forEach((l, i) => {
+    for (const m of l.matchAll(/\bnew\s+(PartGraph|DependencyGraph)\s*\(|(\bfunction\s+)?\bpartRules\s*\(/g)) {
+      if (m[2]) continue;
+      out.push(`${f}:${i + 1}: ${m[1] ? `new ${m[1]}(` : "partRules("}`);
+    }
+  });
+  return out;
+}
+describe("大刀第二十一刀第 5 节：document 是唯一的装配口", () => {
+  it("新的线里别的库不许 import lib/document（类型也不许）", () => {
+    const bad = LINE.filter((d) => d !== DOC).flatMap((d) => [...files(d)].flatMap((f) => docImports(f, fs.readFileSync(f, "utf8"))));
+    eq(bad.join("\n"), "", "document 在最上面：线里别的库不知道它");
+    const src = ['import { createDocument } from "../document/index.ts";', 'import type { Document } from "../document/index.ts";', 'import { x } from "../documents/index.ts";'].join("\n");
+    eq(docImports("lib/undo/x.ts", src).join("；"), ["lib/undo/x.ts → lib/document/index.ts", "lib/undo/x.ts → lib/document/index.ts"].join("；"), "对照：值和类型各点得出来，名字像的不算");
+  });
+  it(`lib/（除了 ${ASSEMBLY_OK_DIRS.join("、")}）、src/、scripts/（除了点名的三个量的脚本）不自己装配：不 new 部件图 / 依赖图、不叫 partRules`, () => {
+    const exempt = (f: string) => ASSEMBLY_OK_DIRS.some((d) => f.startsWith(d + "/")) || ASSEMBLY_OK_SCRIPTS.includes(f);
+    const bad = ["lib", "src", "scripts"].flatMap((d) => [...files(d)].filter((f) => !exempt(f)).flatMap((f) => assemblyCalls(f, fs.readFileSync(f, "utf8"))));
+    eq(bad.join("\n"), "", "表和规矩只经 document 的登记单建");
+    for (const f of ASSEMBLY_OK_SCRIPTS) {
+      eq(fs.existsSync(f), true, `点名放过的 ${f} 还在（不在了从名单上拿掉）`);
+      eq(fs.readFileSync(f, "utf8").split("\n").slice(0, 8).some((l) => l.includes(SCRIPT_NOTE)), true, `${f} 头上写着「${SCRIPT_NOTE}」`);
+    }
+    const src = ["const g = new PartGraph(aw);", "  const d = new DependencyGraph (src);", "rules: partRules(() => pg)", "export function partRules(partsOf) {", "class MyPartGraph {}; new PartGraphs(x);"].join("\n");
+    eq(assemblyCalls("src/x.ts", src).join("；"), ["src/x.ts:1: new PartGraph(", "src/x.ts:2: new DependencyGraph(", "src/x.ts:3: partRules("].join("；"), "对照：三样各点得出来，定义和名字像的不算");
   });
 });

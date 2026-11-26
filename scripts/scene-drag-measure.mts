@@ -1,5 +1,6 @@
 // scripts/scene-drag-measure.mts —— 大刀第十一刀第 4 节的量法（不进 npm test；数写进施工记录，代价是指导意见）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 4 段）。
+// 没有经 document 装配，规矩是手递的（自己 new 部件图、依赖图，partRules 手递进工件）。大刀第二十一刀第 5 节：这一刀不搬，户口守卫点名放过。edited 2026-11-25 by Claude Opus 5.5（Catsup小弟）
 // 场景：根是一个定义，parts 里 N 个部件，轮流摆着 K 种形状（每种 = 一个方块网格体：四张表 + 单位那一条说明）。
 // 每帧 = 一条 part.setProperty（第十刀的公开命令）改部件的 transform、gestures.do 落定发布、假引擎（SourceMirror）sync。
 //   甲：N = 5000，K = 10，每帧挪全部 N 个。  乙：N = 100000，K = 10，每帧只挪一个（轮着挪）。

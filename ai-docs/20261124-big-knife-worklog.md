@@ -187,3 +187,84 @@
 #### 钟
 
 照 `date` 和提交时间读：开工 12:44:36，第 1 段提交 12:46、第 2 段 12:49、第 3 段 12:59、第 4 段全套跑完 13:00，在 50 分钟里。这台机器的墙上钟会被往回拨（家族备忘里记过），这里只是读数，没有别的钟可以对；中间会话压缩过一次。
+
+### 第二十一刀：document——唯一的装配口；手势的口换成 user 定的名字；命令改名（21:10 开工；Claude Opus 5.5，Catsup小弟）
+
+#### 第 1 段：命令改名（9104638b）
+
+- 照施工单第 1 节的对照表改名字（名字是 user 定的，一个字没动），底层多一条 `asset.copy`；清单重新生成：底层六条、上层十条，旧名字没有残留（统筹看过）。
+- 测试跟着改名；`test/asset-commands.test.ts` 多一对「抄一样」和它的两个错（`from` 不在、`to` 已经有了）。
+
+#### 第 2 段：`lib/document` + 手势的八个口 + 测试第 1–7 条（24cfa26c）
+
+- `lib/document/index.ts`：`createDocument` / `inspectDocument`（→ `DocumentDoor.open`）；装配的先后只在 `assemble`、`finish` 两处：登记命令 → 叫 `rules`（交一个取表的函数，表建好之前叫它就抛）→ 经文件库造工件 → 照先后叫 `tables`。
+- `lib/document/standard.ts`：自带三张登记单（底层命令、管引用的、部件）。`partRules(() => tables().parts)` 只在这里。
+- 手势的八个口建在 `lib/undo` 现成的手势上，**没改 `lib/undo`**：
+  - 加一条 = `run` 再 `mark`，记号的个数永远等于清单的条数；记号被拒 = 退回去、原样抛。
+  - 换最后一条 = 退到倒数第二个记号、跑新的；新的抛了，把原来那一条重跑回来。
+  - 退到 m = `backTo(m)`；`commitGesture` 把「回到原样」报成 `"nothing"`。
+  - `runGesture` 任何一条抛、落定被拒 = 取消、原样抛。
+- 测试第 1–7 条 + 「file 只转手」那一条：随机 10 组 × 150 下，每一下之后和另开一份照 `gestureCommands` 重跑的样子对。
+- 户口守卫的 `LINE` 这一段就加了 `lib/document`（施工单排在第 4 段；不加这一段就是红的）。全套 3958 过 0 红。
+
+#### 第 3 段：历史作废的那一声 + `DerivedList.rebuildAll` + 测试第 8、9 条（031c80c9）
+
+- `lib/derived`：名单加 `rebuildAll()`，照补第 1 件做；头上的注释改成「平时只被问、不调度平时的补账；只有坏了、全部整张重来时叫表做事」。
+- `lib/document`：`finish` 里订上 `history.onVoided`，先后是：重算全部 → 规矩从头查 → 叫 `onBroken` 的人。一个人抛了不拖累别的；叫完有抛的 = 抛 `AggregateError`，核心把它收进 `FlipError.listenerErrors`。
+- 测试第 8 条：
+  - 存出去（`freeze({ full: true })`）→ `inspectDocument` → `open`：样子、命令清单、两张表的全部读法都和存之前一样，摆出圈照样被拒，历史从打开那一刻起。
+  - 「包里有一处摆出圈」= 不带部件那张登记单写出来再存，没有手改包里的字节。带全三张进门 = 报 `no-place-loop`、不丢打不开；不带部件进门 = 不报（对照）。
+- 测试第 9 条：测试里的小 blob（套 `test/undo-blobs-kit.ts` 的 `TinyBlob`），在撤销对调它时叫作废；再登记两张测试的表，一张数自己被重算几次，一张重算就抛。验的是：
+  - 叫一次，名单上四张照名字排全在，没交回给 document 的那两张也在；
+  - 抛的那张记下了，别的照做；
+  - 退订的不叫，听的人抛的没吞；
+  - 之后照常写、照常撤。
+- 弄坏 7 处 7 处红：不重算、听的人互相拖累、吞错、不订作废、抛了就停、不照名字排、打开时不递规矩。全套 3961 过 0 红。
+
+#### 第 4 段：守卫、清单第三段、统筹补的一处（本段提交）
+
+- **统筹 11-25 补的一处**：规矩从头查（`aw.problems()`）自己抛了，原来 `onBroken` 一个都叫不到。现在照样叫，**放法是我定的**：
+  - `Broken.problems` 变成 `readonly RuleProblem[] | null`，查抛了 = `null`，不拿空的冒充「没有问题」；
+  - 多一格 `problemsError: unknown | null`（查成了 = `null`）；
+  - 这个错也排在最后抛的 `AggregateError` 的第一个，没人听 `onBroken` 也看得见。
+  - 测试一条：照样叫到、`problems` 是 `null`、错带上了、表照样重算、核心手上有这个错。弄坏两处（不接住、不交给核心）各红。
+- `HISTORY_ACTIONS`（`lib/document` 的出口）：`history.undo`、`history.redo`，每行 `{ name, doc }`，说明是英文的（和命令的 `doc` 一样），写明不在手势里跑、不进历史、不能预演。
+- `scripts/gen-commands.mts`：
+  - 第三段「历史（2 条）」排在上层后面，页首那句多半句「第三段是历史的 2 个动作，不是命令」。
+  - **顺手改的一处**：登记哪几家照 `STANDARD_REGISTRATIONS` 走，不再另抄三行 `register…`（同一份名单只留一处）。`api/commands.md` 重新生成，只多了第三段和页首那半句。
+- 「清单不过期」（`test/command-replay.test.ts`）多查五样：
+  - 第三段在上层后面；
+  - 两个动作的名字；
+  - 每个带着它那一句、写明不是编辑命令；
+  - 名字的后一半是 document 上的一个口（`undo` / `redo`）；
+  - 命令里没有 `history.*`。
+- 守卫两条，在 `test/workpiece-view-imports-guard.test.ts` 末尾：
+  1. 新的线里别的库不许 import `lib/document`，`import type` 也不许。
+  2. `lib/`（除了 `lib/document`、`lib/catsup-file`）、`src/`、`scripts/` 里不许出现 `new PartGraph(`、`new DependencyGraph(`、`partRules(`：
+     - `function partRules(` 是定义，不算；注释也算。
+     - 三个量的脚本点名放过，守卫同时查它们还在、头上写着那句话。
+  - 各带对照；弄坏三处（线里的库 import 它、`src` 里 new 部件图、脚本拿掉头注）各红。
+- 三个量的脚本头上加了「没有经 document 装配，规矩是手递的」：
+  - `scene-drag-measure.mts` 真的手递了 `partRules`。
+  - `json-batch-profile.mts`、`json-in-place-measure.mts` 一条规矩也没递（直接 `new AssetWorkpiece`，没有 `rules`），这两个在那句后面写明了「这个脚本一条规矩也没递」，免得那句话读成它们递了。
+  - 施工单说「那三个量的脚本」，没点名；我照「这一刀不经 document、直接造工件的量的脚本」认的这三个（`scripts/` 里另外只有 `gen-commands.mts` 碰工件，它现在经 document 的登记单）。
+- 户口页 `ai-docs/20261121-translation-registry.md`：十七个文件夹，加一行 `lib/document`。
+- 全套 3964 过 0 红 10 待办（待办是原来那 10 条）。
+
+#### 自己定的（施工单没写，统筹不同意就改）
+
+1. `Broken` 的 `problems` 查抛了给 `null` + 多一格 `problemsError`；这个错也进最后抛的 `AggregateError`（第 4 段，统筹让我定）。
+2. 生成清单的脚本照 `STANDARD_REGISTRATIONS` 登记命令（第 4 段）。
+3. 守卫也扫 `scripts/`（施工单的禁止范围写的是 `lib/`、`src/`，又说脚本「在守卫里点名放过」，所以照「扫进来、点名放过」做）；两个没递规矩的脚本头注多半句。
+4. 第 9 条造「倒不回去」用的是「对调时叫作废」（小 blob 在 `swap` 里叫 `voidHistory` 再抛），是施工单举的那一类；没有用两个组件对调回去也失败那条路。
+5. 统筹 11-25 已经同意的三件照做：换回原来那一条也抛 = 取消整个手势、抛 `CommandMisuseError`；没有登记单交 `parts` / `dependency` 时读它们抛、两张交同一样建的时候抛；`file` 是只转手的对象（测试：转手的成员 = 文件库对外的成员去掉 `workpiece`）。
+
+#### 以后要收拾的
+
+- 三个量的脚本没经 document 装配（这一刀不搬，守卫点名放过）。
+- `onBroken` 里 `problems` 是 `null` 的时候，界面要怎么说，是上面的事，这一刀没有界面。
+- 施工单「补」里排到第二十二刀的那几件照旧：表的登记带承重和拍照、规矩申报问哪张表、公共的对拍、把显示那一段从部件图里搬出来；账扩到表和字节；attribute 这一层；网格的记法。
+
+#### 钟
+
+照 `date` 和提交时间读：开工 21:10:58，第 1 段提交 21:15，第 2 段 21:24，第 3 段 21:30，第 4 段全套跑完 21:36，在 50 分钟里。这台机器的墙上钟会被往回拨（家族备忘里记过），这里只是读数。

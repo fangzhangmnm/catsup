@@ -284,8 +284,9 @@ class VoidingBlob extends TinyBlob {
     return super.swap(rec);
   }
 }
-function blobDoc(blob: VoidingBlob, counted: { n: number }): Document {
+function blobDoc(blob: VoidingBlob, counted: { n: number }, bomb: { on: boolean } = { on: false }): Document {
   const reg: Registration = {
+    rules: () => [{ name: "test-rule-bomb", check: () => { if (bomb.on) throw new Error("test: rule check bomb"); return []; } }],
     name: "test-blob",
     commands: (r) => {
       r.define({ name: "blob.put", doc: "test: put the test blob on an asset", tier: "low", params: { guid: { shape: { kind: "guid" } } }, run: (w, p, a) => { w.setBlob(p, (a as { guid: string }).guid, blob); } });
@@ -319,7 +320,7 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
     eq(J(b.tables.map((t) => t.error === null)), J([true, true, false, true]), "抛的那张记下了，别的重算成了");
     eq((b.tables[2].error as Error).message, "test: bomb");
     eq(counted.n, 1, "数的那张正好重算了一次（排在抛的那张后面也照做）");
-    eq(J(b.problems), "[]", "规矩从头查：没有问题");
+    eq(J(b.problems), "[]", "规矩从头查：没有问题"); eq(b.problemsError, null, "查成了");
     const le = e!.listenerErrors ?? [];
     assert(le.length === 1 && le[0] instanceof AggregateError && (le[0] as AggregateError).errors.length === 1, "听的人抛的没吞：核心交回一个 AggregateError，里面一个");
     eq(d.canUndo(), false, "历史空了");
@@ -327,5 +328,20 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
     d.runGesture([set(X, "name", "after")]);
     eq(d.undo(), true, "之后照常写、照常撤");
     off();
+  });
+  it("规矩从头查自己抛了：onBroken 照样叫，problems 是 null、错带上；这个错也进抛出来的 AggregateError（统筹 11-25）", () => {
+    const blob = new VoidingBlob(0), counted = { n: 0 }, bomb = { on: false }, d = blobDoc(blob, counted, bomb);
+    d.runGesture([{ name: "blob.put", args: { guid: X } }]);
+    d.runGesture([{ name: "blob.bump", args: {} }]);
+    const heard: Broken[] = []; d.onBroken((b) => { heard.push(b); });
+    blob.voidOnSwap = true; bomb.on = true;
+    const e = threw(() => d.undo()) as (Error & { voided?: boolean; listenerErrors?: readonly unknown[] }) | null;
+    assert(e !== null && e.voided === true, "整条历史作废");
+    eq(heard.length, 1, "onBroken 照样叫到");
+    eq(heard[0].problems, null, "查不出来 = null，不是空的");
+    eq((heard[0].problemsError as Error).message, "test: rule check bomb", "错带上了");
+    eq(counted.n, 1, "表照样都重算了");
+    const le = e!.listenerErrors ?? [];
+    assert(le.length === 1 && le[0] instanceof AggregateError && ((le[0] as AggregateError).errors[0] as Error).message === "test: rule check bomb", "查规矩抛的错也交给了核心，没人听也看得见");
   });
 });

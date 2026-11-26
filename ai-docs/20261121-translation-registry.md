@@ -7,7 +7,7 @@
 ## 规矩
 
 1. **什么算翻译层**：同时知道两个世界的代码。「新的线」是一个世界；老程序、画画内核的拷贝、老的文件格式库、引擎，各是一个世界。
-2. **新的线是这十六个文件夹**：`lib/asset-commands`、`lib/command-registry`、`lib/derived`、`lib/workpiece`、`lib/undo-tables`、`lib/undo`、`lib/commands`、`lib/expansion`、`lib/exact-math`、`lib/binary-layout`、`src/workpiece-view`、`src/paint-blob`、`lib/gesture-policy`、`lib/asset-workpiece`、`lib/catsup-file`、`lib/dependency`（和户口守卫里的 `LINE` 一一对上；edited 2026-11-23 by Claude Opus 5.5，Catsup小弟；edited 2026-11-24 第二十刀加 `lib/asset-commands`）。
+2. **新的线是这十七个文件夹**：`lib/document`、`lib/asset-commands`、`lib/command-registry`、`lib/derived`、`lib/workpiece`、`lib/undo-tables`、`lib/undo`、`lib/commands`、`lib/expansion`、`lib/exact-math`、`lib/binary-layout`、`src/workpiece-view`、`src/paint-blob`、`lib/gesture-policy`、`lib/asset-workpiece`、`lib/catsup-file`、`lib/dependency`（和户口守卫里的 `LINE` 一一对上；edited 2026-11-23 by Claude Opus 5.5，Catsup小弟；edited 2026-11-24 第二十刀加 `lib/asset-commands`；edited 2026-11-25 第二十一刀加 `lib/document`）。
 3. **每一处都要有户口**：住哪、两头各是谁、多少行、去向。没有户口的跨世界 import，守卫红。
 4. **新增一处不许自己加**：施工的会话停下来报，统筹转给 user。
 5. **监测指标**：下面那张表的条数和行数。每一刀的报告里带一句「户口有没有变」。
@@ -39,3 +39,4 @@
 - 2026-11-24：`lib/asset-workpiece` 往外多 import 一样 `lib/derived/index.ts`（大刀第十七刀：工件带一张算出来的表的名单）。线里的，没有新的一处；守卫 `test/workpiece-view-imports-guard.test.ts` 已经放进去（小弟）。
 - 2026-11-24：`lib/command-registry`（大刀第十八刀新写的命令的登记册）进新的线，十五个文件夹；它往外只 import `lib/undo/index.ts` 和 `lib/asset-workpiece/index.ts`（拿 `isGuid`），`lib/expansion`、`lib/dependency` 对它只 import 类型，都在线里，没有新的一处。守卫的名单小弟第 1 段加的。
 - 2026-11-24：`lib/asset-commands`（大刀第二十刀新写的底层命令：照工件写的面一一对应，`asset.remove` 从 `lib/dependency` 搬来）进新的线，十六个文件夹；它往外只 `import type` 工件和登记册，测试和 `scripts/gen-commands.mts` import 它，没有新的一处。守卫的名单和「只许 import type」那一条小弟第 3 段加的（Claude Opus 5.5）。
+- 2026-11-25：`lib/document`（大刀第二十一刀新写的唯一的装配口：照登记单造命令表、规矩、表，再经文件库造工件；手势的八个口）进新的线，十七个文件夹。它往外只 import 线里别的库的出口（`lib/asset-workpiece`、`lib/undo`、`lib/command-registry`、`lib/catsup-file`、`lib/dependency`、`lib/expansion`、`lib/asset-commands`、`lib/derived`），没有新的一处；**线里别的库不许 import 它**，`lib/`（除了它和 `lib/catsup-file`）、`src/`、`scripts/` 里不许自己 `new PartGraph(` / `new DependencyGraph(`、叫 `partRules(`，三个量的脚本（`scripts/json-batch-profile.mts`、`scripts/json-in-place-measure.mts`、`scripts/scene-drag-measure.mts`）这一刀不搬、点名放过。线外 import 它的现在有测试和 `scripts/gen-commands.mts`。守卫在 `test/workpiece-view-imports-guard.test.ts` 末尾那一组，小弟第 4 段加的（Claude Opus 5.5）。

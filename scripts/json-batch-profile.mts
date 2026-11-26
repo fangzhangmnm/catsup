@@ -1,5 +1,6 @@
 // scripts/json-batch-profile.mts —— 「第七刀的补：整批改的性能」第一步的剖析（只量，不改 lib/；不进 npm test）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟）。
+// 没有经 document 装配，规矩是手递的——这个脚本一条规矩也没递（直接 new AssetWorkpiece）。大刀第二十一刀第 5 节：这一刀不搬，户口守卫点名放过。edited 2026-11-25 by Claude Opus 5.5（Catsup小弟）
 // 场景同 scripts/json-in-place-measure.mts 的「每帧改全部」：五千项带身份的清单，一个走命令的手势每帧 preview 一条命令再 flush。
 // 三种跑法：
 //   node scripts/json-batch-profile.mts            粗的几行：在原型上包计时（每帧只叫几次的口子）+ 垃圾回收（PerformanceObserver）

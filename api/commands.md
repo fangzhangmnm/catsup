@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 16 条，按级分两段（底层在前），段里照名字排。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 16 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
 
@@ -179,3 +179,15 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `name`（必有）：string — The property name.
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
+
+## 历史（2 条）
+
+不是编辑命令：不在手势里跑、不进历史、不能预演。是 document 的 undo / redo 两个口。
+
+### history.undo
+
+Undo the last committed gesture. Not an edit command: it does not run inside a gesture, does not enter the history, and cannot be previewed.
+
+### history.redo
+
+Redo the last undone gesture. Not an edit command: it does not run inside a gesture, does not enter the history, and cannot be previewed.

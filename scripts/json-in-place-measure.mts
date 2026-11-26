@@ -1,5 +1,6 @@
 // scripts/json-in-place-measure.mts —— 大刀第七刀第 6 节的量法（不进 npm test；数写进施工记录）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第七刀）。
+// 没有经 document 装配，规矩是手递的——这个脚本一条规矩也没递（直接 new AssetWorkpiece）。大刀第二十一刀第 5 节：这一刀不搬，户口守卫点名放过。edited 2026-11-25 by Claude Opus 5.5（Catsup小弟）
 // 场景：三维的工件里一样东西，带一个五千项的带身份的清单（按 id），每项一个三个数的位置。
 // 一个走命令的手势，每帧 preview 一条命令再 flush，跑六十帧取平均。两种：每帧改全部五千项的位置；每帧只改一项。
 // 用法：node scripts/json-in-place-measure.mts [项数=5000] [帧数=60]；只量字典删键那一种：DICT_ONLY=1，次数 DICT_REPS（默认 5）
