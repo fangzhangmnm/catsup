@@ -10,6 +10,8 @@
 // 新表一上名单就自动被这套查到。哪一下不对 = 抛，错里写着种子、第几下、做的是什么、哪张表。
 // 显示那一道的账（大刀第三十三刀，Claude Opus 5.5，Catsup小弟）：每一下之后，从 gid(1)、gid(2) 两个根各看一遍——一直跟着账走的假引擎手里的 = 现开一本账全部重拿的；
 //   手势关着时再查 placementOf(pathOf(第 i 个)) 回到第 i 个。见 sceneLook。
+// 拾取那一道（大刀第三十四刀，Claude Opus 5.5，Catsup小弟）：每一下之后，从显示那一层交的几何里随机挑一个摆放的一个三角形（= 那张面上的一处），
+//   从它的中心沿法线退出去 1 米、朝中心看，pickAt 只拾面时必须交回一张面，点中的地方离眼睛不比那个中心远。见 pickCheck。
 // 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26；Claude Opus 5.5，Catsup小弟）：偶尔往一条正式命令的参数里掺一个坏数——见 badNumbers。
 import type { Call, Json } from "../lib/undo/index.ts";
 import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
@@ -17,6 +19,8 @@ import type { Document, Registration } from "../lib/document/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
+import { OrbitCamera } from "../src/view/camera.ts";
+import { pickAt } from "../src/pick/index.ts";
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
 export interface WalkOptions {
@@ -259,6 +263,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
           if (!at || at.pool !== pool || at.index !== k) fail(i, a.name, `scene from ${sc.root}: placementOf(pathOf(${pool}, ${k})) = ${J(at)}`);
         }
         fresh.lose();   // 合上现开的那本账（不合上，上游会一直往里记）
+        const why = pickCheck(d, sc.root, sc.src, rng(seed * 7919 + i));   // 自己的一串随机数：不动乱走那一串
+        if (why) fail(i, a.name, `pick from ${sc.root}: ${why}`);
       }
       // ② 规矩从头查是空的：只在没有手势开着时查（手势里的样子可以暂时不合规矩，规矩是落定前才查）
       if (!d.gestureOpen) { const ps = d.checkRules(); if (ps.length) fail(i, a.name, `checkRules() is not empty: ${J(ps)}`); }
@@ -276,6 +282,37 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     }
   }
   return Object.freeze({ steps, threw, done: Object.freeze({ ...done }) });
+}
+/** 拾取那一道：挑一处画出来的面，从它前面 1 米朝它看，pickAt（只拾面）必须交回一张面、点中的地方不比它远。没有画出来的面 = 不查。不对 = 交回说明。 */
+function pickCheck(d: Document, root: string, src: AssetSceneSource, r: () => number): string | null {
+  const cands: { pool: string; g: PoolGeometry; m: Float64Array; n: number }[] = [];
+  for (const pool of src.pools()) {
+    const g = src.geometry(pool), pl = src.placements(pool);
+    if (g && g.tris.face.length && pl.count) cands.push({ pool, g, m: pl.matrices, n: pl.count });
+  }
+  if (!cands.length) return null;
+  const c = cands[Math.floor(r() * cands.length)], k = Math.floor(r() * c.n), m = c.m.subarray(12 * k, 12 * k + 12);
+  const pos = c.g.tris.attributes.position.array, nt = c.g.tris.face.length;
+  const w = (j: number) => [0, 1, 2].map((a) => m[4 * a] * pos[3 * j] + m[4 * a + 1] * pos[3 * j + 1] + m[4 * a + 2] * pos[3 * j + 2] + m[4 * a + 3]);
+  for (let tries = 0; tries < 8; tries++) {
+    const t = Math.floor(r() * nt), [A, B, C] = [w(3 * t), w(3 * t + 1), w(3 * t + 2)];
+    const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const nx = u[1] * v[2] - u[2] * v[1], ny = u[2] * v[0] - u[0] * v[2], nz = u[0] * v[1] - u[1] * v[0], nl = Math.hypot(nx, ny, nz);
+    if (!(nl > 1e-12)) continue;   // 退化的三角形：换一个
+    const ctr = { x: (A[0] + B[0] + C[0]) / 3, y: (A[1] + B[1] + C[1]) / 3, z: (A[2] + B[2] + C[2]) / 3 };
+    const cam = new OrbitCamera();
+    cam.projection = "persp"; cam.target = ctr; cam.halfH = Math.tan(cam.fovY / 2) * 1;   // 眼睛离中心 1 米
+    cam.yaw = Math.atan2(ny, nx); cam.pitch = Math.max(-1.5, Math.min(1.5, Math.asin(nz / nl)));   // 正朝上 / 下时相机的「右」算不出：斜一点，眼睛照样在面的正面
+    const vp = { w: 800, h: 600 }, eye = cam.eye();
+    const hit = pickAt(d.reader, root, cam, vp, vp.w / 2, vp.h / 2, { tolerance: 0, kinds: { points: false, edges: false } });
+    const far = Math.hypot(ctr.x - eye.x, ctr.y - eye.y, ctr.z - eye.z);
+    if (!hit) return `looking from 1 m in front of a drawn face (pool ${c.pool}, placement ${k}, triangle ${t} of face ${c.g.tris.face[t]}) at its centre, pickAt found nothing`;
+    if (hit.domain !== "face") return `pickAt with only faces on gave a ${hit.domain}`;
+    const got = Math.hypot(hit.at.x - eye.x, hit.at.y - eye.y, hit.at.z - eye.z);
+    if (got > far * (1 + 1e-9) + 1e-9) return `pickAt hit ${J(hit)} at ${got} m from the eye, farther than the face centre (${far} m; pool ${c.pool}, face ${c.g.tris.face[t]})`;
+    return null;
+  }
+  return null;
 }
 /** 一个假引擎手里的样子（几何的数组和放置的矩阵逐个列出来），给比用。 */
 function sceneLook(m: SourceMirror): string {

@@ -1049,3 +1049,25 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
   - 确认：公共乱走里「跟着账走的 = 现开一本全部重拿的」那一处，每一步手势开着时先发布一帧再比，所以手势开着、没落定的时候也在比。
   - 弄坏两处各红：发布时不立记号、摆放的账不记边（各 1 红），已还原。
 - **全套**：`node test/par.mjs` 30 个文件 391 过 0 红 5 待办；`npx tsc --noEmit -p .` 0 错。没量。
+
+### 第三十四刀：拾取——重新做，用新的东西（04:22 开工，user 批 40 分钟；施工单最后一节「第三十四刀」；Claude Opus 5.5，Catsup小弟）
+
+- **原样搬**：`src/editor/pointer-frame.ts`、`src/editor/camera.ts` 用 `git mv` 搬到 `src/view/`，一个字没改（相对路径同一层，照旧解得开）。
+  - `src/view`、`src/pick` 进新的线。camera 往外引的 geom.ts、xform.ts、Pt3 的类型，一共四条，登记在守卫 #6 那一组（PIN_OUT 12 → 16），登记册加一行；统筹点过头。
+  - 老代码里 import 这两个文件的约四十处没改路径（已出编译）。tsconfig 另排掉 `test/format-scenes.ts`：老测试的夹具，新的测试一个都不用它，它 import 老的 pick / solver。
+  - 渲染器头注释里「相机数学在 editor/camera.ts」改成新地方。
+- **新写 `src/pick/index.ts`**：`pickAt(reader, root, pf, vp, x, y, opts)` → `PickHit | null`，形状照施工单。
+  - 物体 = walk（藏着的、指着不在的不走；转圈的不往下）；只认 `definition_type = "mesh"`、显示几何画得出来的。
+  - 三角形、线 = `displayGeometry`（一次调用里同一份只算一次）；点 = `point.position` 活着的行，乘 1e-6 换成米（表的单位是微米，readMesh 查过；同 display-geometry.ts 的做法）。
+  - 挨着哪几张面 = `readMesh` 给的每张面的角 + `corner.point`。第一版直接读了角的另几列，守卫（第二十七刀甲「认网格只在 lib/mesh」）红了，改成走 readMesh。
+  - 规矩照施工单第三节：点 > 边 > 面；点、边被别的三角形挡住不算（贴在面上 10 微米之内不算挡）；不被自己挨着的面挡；X 光不挡、只拾点和边；三个开关；藏着的不参赛也不挡。
+  - 补出来的边（`lines.edge = -1`）没有行号，不参赛。没带的：屏幕索引、框选、软边折线、面心小点、吸附、处境、层的开关（pickAt 不收 eye）。
+- **开发页**：手写相机换成 `OrbitCamera`（透视，同一个方向和视场角）。加 `pick(x, y)`、`screenOf`、`pointAt`；点中的面 / 边经 `placementOf` 换成标记，点在画面上盖一个橙色小方块（页面上的 div，不经渲染器）。
+  - `shot.mjs` 多三张：`engine-view-4-pick-face.png`（顶面中间 → 面 1）、`-5-pick-edge.png`（顶面一条边的中点 → 边 20）、`-6-pick-point.png`（顶面一角 → 点 12），三张都对。
+- **测试**：只加一处，挂在公共乱走（`test/document-walk-kit.ts` 的 pickCheck）。每一下之后两个根各挑一处显示那一层画出来的面（随机的摆放、随机的三角形），从三角形中心沿法线退 1 米朝它看，只拾面时必须交回一张面、点中的地方不比那个中心远。
+  - 用自己的一串随机数，乱走原来那一串不动。
+  - 弄坏两处各红：面那一趟永远交空、取最远的面。已还原。
+- **量（只报不改）**：球 10082 张面、800×600 透视，node 24。
+  - 点一下中位数：落在面上 42.6 ms、点在极点上（交点）48.2 ms、容差 8 点在中间（面太密，交了边）66.5 ms、X 光 48.2 ms。
+  - 其中算一次显示几何 43.3 ms：大头在每点一下都从头算显示几何。拾取本身 0–23 ms，随全场三角形数涨，没有空间索引。
+- **全套**：`node test/par.mjs` 391 过 0 红 5 待办；`npx tsc --noEmit -p .` 0 错。

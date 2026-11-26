@@ -1,13 +1,16 @@
 // scripts/engine-view/main.ts —— 只给开发看的页面：新的线里的东西第一次画到屏幕上（大刀第三十二刀）。不进产品的入口、不动 index.html。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十二刀）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十二刀」。
 // 一条路：document（标准登记 + 自由建模）→ AssetSceneSource →（setSource）Renderer3 → 画一帧。大刀第三十三刀：转接删了，渲染器直接拉 SceneSource。
-// 相机是这里手写的一个固定斜看的透视相机（结构上满足引擎的 CameraSource）；画风用渲染器缺省的。
-// 给探针的口：globalThis.__engineView = { run(commands), draw(), info(), top(guid), mark(marks) }。打包 / 截图 = scripts/engine-view/shot.mjs。
+// 大刀第三十四刀（2026-11-26，Claude Opus 5.5）：相机换成 src/view/camera.ts 的 OrbitCamera（透视、固定斜看，和原来手写的那个同一个方向和视场角）；
+//   加拾取的口 pick(x, y)：pickAt 交回的面 / 边经 placementOf 换成标记画出来；点没有标记可画，在画面上盖一个小方块（页面上的一个 div，不经渲染器）。画风用渲染器缺省的。
+// 给探针的口：globalThis.__engineView = { run(commands), draw(), info(), top(guid), mark(marks), edgeOf, pick(x, y, opts?), screenOf(p), pointAt(guid, row) }。打包 / 截图 = scripts/engine-view/shot.mjs。
 import { createDocument, STANDARD_REGISTRATIONS, type Document } from "../../lib/document/index.ts";
 import { FREEFORM_REGISTRATION } from "../../src/freeform/commands.ts";
 import { AssetSceneSource } from "../../src/workpiece-view/scene-source.ts";
 import { Renderer3 } from "../../src/minccino/providers/three/render3.ts";
-import type { CameraSource, ViewportSize } from "../../src/minccino/contract/view.ts";
+import type { ViewportSize } from "../../src/minccino/contract/view.ts";
+import { OrbitCamera } from "../../src/view/camera.ts";
+import { pickAt, type PickHit, type PickOptions } from "../../src/pick/index.ts";
 import type { Mark } from "../../src/minccino/contract/render-provider.ts";
 import type { Vec3 } from "../../src/minccino/contract/geometry.ts";
 
@@ -30,24 +33,21 @@ renderer.resize(vp, 1);
 renderer.setSource(source);
 let marks: readonly Mark[] = [];
 
-const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
-const sub = (a: Vec3, b: Vec3) => v(a.x - b.x, a.y - b.y, a.z - b.z), cross = (a: Vec3, b: Vec3) => v(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
-const unit = (a: Vec3) => { const l = Math.hypot(a.x, a.y, a.z); return v(a.x / l, a.y / l, a.z / l); };
-/** 固定斜看：Z 朝上，从 (+x, −y, +z) 那一侧看原点附近。 */
-function camera(target: Vec3, dist: number): CameraSource {
-  const dir = unit(v(0.9, -1.4, 1.0)), eye = v(target.x + dir.x * dist, target.y + dir.y * dist, target.z + dir.z * dist);
-  const fwd = unit(sub(target, eye)), right = unit(cross(fwd, v(0, 0, 1))), up = cross(right, fwd), fovY = (45 * Math.PI) / 180;
-  return {
-    projection: "persp", target, fovY, halfH: Math.tan(fovY / 2) * dist,
-    eye: () => eye, up: () => up, forward: () => fwd, right: () => right, eyeDir: () => dir, eyeDist: () => dist,
-    nearClamp: () => 0.01, halfW: (s) => (Math.tan(fovY / 2) * dist * s.w) / s.h,
-  };
-}
+/** 固定斜看：Z 朝上，从 (+x, −y, +z) 那一侧看包围球的中心（方向、视场角同大刀第三十二刀手写的那个相机）。 */
+const DIR = { x: 0.9, y: -1.4, z: 1.0 }, FOV = (45 * Math.PI) / 180;
+const cam = new OrbitCamera();
+cam.projection = "persp"; cam.fovY = FOV;
+cam.yaw = Math.atan2(DIR.y, DIR.x); cam.pitch = Math.asin(DIR.z / Math.hypot(DIR.x, DIR.y, DIR.z));
 function draw(): void {
   const b = renderer.sceneBounds();
-  const cam = camera(b ? b.c : v(0, 0, 0), b ? Math.max(2, b.r * 3.2) : 4);
+  cam.target = b ? b.c : { x: 0, y: 0, z: 0 };
+  cam.halfH = Math.tan(FOV / 2) * (b ? Math.max(2, b.r * 3.2) : 4);
   renderer.render({ camera: cam, viewport: vp, marks: () => marks });
 }
+/** 点中的点在画面上的小方块（不经渲染器）。 */
+const dot = document.createElement("div");
+dot.style.cssText = "position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;background:#ff8c00;border:1px solid #000;display:none;pointer-events:none";
+document.body.appendChild(dot);
 function info() {
   const pools = source.pools().map((p) => { const g = source.geometry(p); return { pool: p, tris: g?.tris.count ?? 0, lines: g?.lines.count ?? 0, placements: source.placements(p).count }; });
   return { pools, skipped: source.skipped };
@@ -55,6 +55,23 @@ function info() {
 (globalThis as { __engineView?: unknown }).__engineView = {
   run(commands: { name: string; args?: unknown }[]): unknown[] { return doc.runGesture(commands as never); },
   draw, info,
+  /** 在屏幕 (x, y)（视口的 px）点一下：交回 pickAt 的结果；面 / 边换成标记、点盖一个小方块（下一次 draw 生效）。 */
+  pick(x: number, y: number, opts?: PickOptions): PickHit | null {
+    const hit = pickAt(doc.reader, ROOT, cam, vp, x, y, opts ?? { tolerance: 8 });
+    dot.style.display = "none"; marks = [];
+    if (hit && hit.domain !== "point") {
+      const pl = source.placementOf(hit.path);
+      if (pl) marks = [{ pool: pl.pool, index: pl.index, domain: hit.domain, rows: [hit.row], material: hit.domain === "face" ? "faceSelected" : "edgeSelected" }];
+    } else if (hit) {
+      const q = cam.project(hit.at, vp);
+      if (q) { dot.style.left = `${q.x}px`; dot.style.top = `${q.y}px`; dot.style.display = "block"; }
+    }
+    return hit;
+  },
+  /** 世界点 → 视口的 px（探针挑「在哪点」用）。 */
+  screenOf(p: Vec3): { x: number; y: number } | null { return cam.project(p, vp); },
+  /** 一样东西第 row 个点的位置，米（表里是微米；根下面这一份没有变换：就是世界坐标）。 */
+  pointAt(guid: string, row: number): Vec3 { const pos = doc.reader.table(guid, "point")!.column("position"); return { x: pos[3 * row] * 1e-6, y: pos[3 * row + 1] * 1e-6, z: pos[3 * row + 2] * 1e-6 }; },
   /** 换一批标记（下一次 draw 生效）。 */
   mark(m: readonly Mark[]): void { marks = m; },
   /** 那张面上的一条边（两头的点都在这张面上、活着的第一条；探针挑「一条边」用）。没有 = -1。 */

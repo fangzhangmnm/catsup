@@ -3,6 +3,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十二刀）。
 // 用法：node scripts/engine-view/shot.mjs [出图的文件夹]（缺省 scripts/engine-view/out/，不进 git；里面只放截图）。打包的产物在系统临时目录，跑完删。
 // ① 空的形状里 mesh.addPrimitive 一个方块；② 接着环切、把顶面挤出一块、挪顶面的几个点；③ 同一个场景，选中顶面和一条边（标记）。
+// ④⑤⑥ = 大刀第三十四刀：在屏幕上点一下（pickAt）——顶面的中间（面）、顶面一条边的中点（边）、顶面的一个角（点；画面上盖一个橙色小方块）。
 // 依赖：esbuild = tools/esbuild/esbuild（scripts/build.sh 会自动拉）；playwright 借 WeebPaint 的（家族兄弟仓 node_modules；本仓不装）。
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
@@ -43,7 +44,7 @@ try {
   await page.goto(url, { waitUntil: "load" });
   await page.waitForFunction(() => !!globalThis.__engineView, null, { timeout: 5000 });
   const BOX = "00000000-0000-4000-8000-000000000002";
-  const step = async (name, fn) => { const info = await page.evaluate(fn, BOX); await page.waitForTimeout(100); await page.screenshot({ path: path.join(out, name) }); console.log(name, JSON.stringify(info)); };
+  const step = async (name, fn, arg = BOX) => { const info = await page.evaluate(fn, arg); await page.waitForTimeout(100); await page.screenshot({ path: path.join(out, name) }); console.log(name, JSON.stringify(info)); };
   await step("engine-view-1-box.png", (g) => {
     const v = globalThis.__engineView;
     v.run([{ name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
@@ -63,6 +64,17 @@ try {
     v.mark([{ pool: g, index: 0, domain: "face", rows: [t.face], material: "faceSelected" }, { pool: g, index: 0, domain: "edge", rows: [e], material: "edgeSelected" }]);
     v.draw(); return { ...v.info(), face: t.face, edge: e };
   });
+  // 在世界的一处点一下：先 draw（相机照场景摆好），换成屏幕的位置，pick，再 draw 一次把点中的画出来
+  const pickStep = (name, which) => step(name, ([g, w]) => {
+    const v = globalThis.__engineView, t = v.top(g), ps = t.points.map((r) => v.pointAt(g, r));
+    const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
+    const at = w === "face" ? ps.reduce((a, p) => ({ x: a.x + p.x / ps.length, y: a.y + p.y / ps.length, z: a.z + p.z / ps.length }), { x: 0, y: 0, z: 0 }) : w === "edge" ? mid(ps[0], ps[1]) : ps[0];
+    v.draw(); const q = v.screenOf(at), hit = v.pick(q.x, q.y); v.draw();
+    return { want: w, screen: q, hit };
+  }, [BOX, which]);
+  await pickStep("engine-view-4-pick-face.png", "face");
+  await pickStep("engine-view-5-pick-edge.png", "edge");
+  await pickStep("engine-view-6-pick-point.png", "point");
 } finally { await browser.close(); server.close(); rmSync(build, { recursive: true, force: true }); }
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log("图在", out);
