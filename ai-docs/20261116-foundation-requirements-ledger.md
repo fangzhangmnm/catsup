@@ -4752,6 +4752,11 @@ property和attribute和asset就是json和densearray和blob
 - user：「然后还有什么之前要拍的大的问题」
 - **定了的**：行号的「空着」用每行一个字节的「有没有」（现成的，容器不改存法）。「没写的格就是 0」改掉：不可以空着的列，加行时必须把值一起给（加列时必须带数据）。
 
+### 1.628 user：几何的写进契约——定；写真相的口收成一个——要，但是画怎么办；面的角从哪个算起——看一下大厂（11-26 00:4x）
+
+- user：「几何的写怎么进契约 定 . 写真相的口要不要收成只有一个 要 ，但是画怎么办， 一张面的角从哪个算起 看一下大厂」
+- **定了的**：写真相的口要收成只有一个（方向）。**他要统筹答的**：画怎么办；大厂怎么存面的第一个角。**他要定下来的**：几何的写的那一组命令（统筹出表，等他点头）。
+
 ## 二、统筹的回答和设计（提案；user 没点头的都算没定）
 
 ### 2.1 天天管边界情况的根子
@@ -12056,6 +12061,14 @@ Opus 那一段写的：刀 5 丙、丁的审查（2.162、2.163）、第 3 集�
   4. 网格的记法里，一张面的角从哪个算起：行号最小的那个，还是给面多存一列「第一个角」（写进文件的东西）。
   5. 对称和修改器：等他的设计（11-23 定只有一半是真的）。不挡白模。
 - **小一点的**：开账那个口的名字（他说 `openCursor` 怪）；读的口的名字；每帧发布的「真变没变」比对拿不拿掉；画画内核加共用图块的口（他说之后处理，到贴图那一站提）。
+
+### 2.626 回 1.628：大厂都在面上存一个角；画的两条路；几何和字节的命令表（统筹；11-26 00:5x；查了 Blender BMesh、OpenMesh、OpenUSD 的文档，核了 `lib/undo/gestures.ts` 的直接写的手势、`src/paint-blob/painting.ts` 的 `begin`、契约页的原子表）
+
+- **面的角从哪个算起，大厂怎么做**：带指针的结构都是在面上存一个角。Blender 编辑时用的 BMesh：面只存一个指针，指着它那一圈里的第一个角（`l_first`），角之间用 next / prev 连成一圈，每个角存着自己的面。通用的半边结构（OpenMesh）：每张面存它的一条半边，每条半边存它的面和下一条。连着的数组那一派（OpenUSD 的 `faceVertexCounts` + `faceVertexIndices`；Blender 存盘和计算用的那一份，后一句照统筹知道的，这次没查到）是靠排在第一个。**没有哪一家是「编号最小的那个」**。所以统筹改提：存。多一列 `face.corner`（行号 → `corner`，这张面的第一个角）；`corner.face`、`corner.next` 照旧。三列和 BMesh / 半边结构一一对上。「面的第一个角确实是这张面的角」不归元婴，归网格那一层的「认不认得出」。等 user 点头；草稿已改。来源：[BMesh 设计页](https://wiki.blender.org/features/objects/mesh/bmesh/)、[bmesh.types 文档](https://docs.blender.org/api/dev/bmesh.types.html)、[OpenMesh 半边结构](https://www.graphics.rwth-aachen.de/media/openflipper_static/Documentation/latest/mesh_hds.html)、[OpenUSD UsdGeomMesh](https://openusd.org/dev/api/class_usd_geom_mesh.html)。
+- **画怎么办**：核了——画的一笔要一张通行证才能开；能跨好几帧拿着通行证写的，现在只有那种「直接写的手势」。也就是说要拿掉的那个旁门，它唯一的正经用途就是画的一笔。两条路：甲 = 不关掉、收窄：这种手势开的时候说是哪一张画，它的通行证只认那张画的里面，写 JSON、写表、换字节一律拒。写真相的口 = 命令，加上「一笔」这一种。乙 = 一笔做成真正的命令（参数是笔、设置、轨迹，像素由命令算），那时才是严格的一个口；这是 user 11-13 说很重、不排期的那件。统筹倾向甲，而且现在就收窄（没人用，最便宜），document 上到接画那一站再开这个口。Blender 的一笔是一个跨帧运行的操作，撤销存图块，形状上是甲。等 user 定。
+- **`doc(guid)` 拿掉**：照「要」处理，并进后面的刀。
+- **几何和字节的命令表（等 user 点头）**：`asset.addElements`、`asset.deleteElements`、`asset.addAttribute`、`asset.deleteAttribute`、`asset.setAttributeValues`、`asset.deleteAttributeValues`（把几格变成空着；没有「标成有」）、`asset.setGeometryNote`、`asset.deleteGeometryNote`；`asset.setBlob`、`asset.deleteBlob`、`asset.setBlobRange`、`asset.setBlobLength`（最后一个 1.617 批过）。和契约页原来那张表的差：remove 一律改成 delete（1.605）；`setAttributeHas` 换成 `deleteAttributeValues`（没有默认数之后，变成有只能靠写值）。
+- **顺手补进第二十六刀的一件（统筹定，1389f3ae）**：`setHas(…, true)` 也是「没人写过的 0」，拿掉，只许标成没有。
 
 ## 三、已经否掉、收回的（别再提）
 

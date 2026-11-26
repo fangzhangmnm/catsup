@@ -268,3 +268,5 @@
 > **11-25 第二十三刀之后（Claude Fable 5.2）**：开账的口（document 上的 `cursor`，名字没定）样子变了——开账时说要哪几样（`{ json?, tables?, blob? }`，至少一样），`take()` 交回「哪样东西 → JSON 写过哪里、哪张表写过什么（整张 / 行 / 列加减 / 写过的列名）、表的说明写没写过、字节写没写过」。`asset.copy`、`asset.shallowCopy` 现在连字节一起抄；哪一种字节不会抄 = 整条被拒。表和字节的正式命令还没登记（名字等 user）。
 
 > **11-25 夜 user 1.617**：`reopenGesture` 进 document 的口（第二十四刀做：`reopenGesture(): boolean`，交回打没打开）。`asset.setBlobLength` 这个名字批了（字节那一组命令到登记时一起做）。列的类型「行号」在代码里叫 `"index"`、带 `of`，文件头里的声明是保留的键 `index_of`——这两个是统筹起的，已报 user。
+
+> **11-26 凌晨 user 1.625、1.627、1.628**：行号列一律可以空着（每行一个字节的「有没有」，行号从 0 数）；「没写的格就是 0」改掉（不可以空着的列加行、加列时必须把值一起给；第二十六刀）。上面几何和字节那两张原子表里的名字照 1.605 改：`removeElements` → `deleteElements`、`removeAttribute` → `deleteAttribute`、`removeBlob` → `deleteBlob`、`removeGeometryNote` → `deleteGeometryNote`；`setAttributeHas` 换成 `deleteAttributeValues`（把几格变成空着；变成有只能靠写值）。这张表 user 说要定（1.628），统筹报了，等他点头。写真相的口收成一个：他说要；画怎么办（收窄成「只能写一张画的里面」的手势，还是一笔做成命令）等他定。
