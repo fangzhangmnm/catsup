@@ -12,6 +12,7 @@
 // 两步的手势（大刀第四十刀，统筹 11-26 批；规矩写在 tool.ts 文件头）：抬起时先退回记号问工具的 lift，交 true = 还没完、phase 记 "wait"；
 //   等的时候没按着的移动照递 frame，再按下先退回记号递 press 再递 frame，移出画布不落定。不写 lift 的工具走老路，一步不变。
 //   进等着的那一刻清掉打的字（统筹 11-26 定）：每一步各打各的数，上一步没用上的数不留到下一步当别的量用。
+// 手势里的右键（第四十一刀）：pointer({ kind: "secondary" }) → 退回记号问工具的 secondary，交回调用 = 照它落定，没有 / null = 取消。
 // 配置：ToolCtx.config.options = 这把工具那一行现在的值。值的主人是工作台（tool_options 键）：装配的那一处递 deps.options 进来（从工作台读）；
 //   不递 = 配置表里的默认值（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）。底座只在要用时问一次，不存。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
@@ -28,7 +29,8 @@ import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX } from "../controller/feel.ts";
 import { optionRow, type OptionValue } from "../controller/tool-config.ts";
 import { axisNameOf, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 
-export interface PointerInput extends PointerSample { readonly kind: "down" | "move" | "up" | "leave" | "cancel" }
+/** secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；不在手势里 = 什么都不做（菜单归壳）。 */
+export interface PointerInput extends PointerSample { readonly kind: "down" | "move" | "up" | "leave" | "cancel" | "secondary" }
 export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
 export interface ToolState {
   readonly tool: string;
@@ -156,6 +158,18 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     set({ gesture: { tool: g.tool, phase: "drag" } });
     rerun();
   };
+  /** 手势里的右键：退回记号问 secondary；交回调用 = 照它落定，没有口 / 交回 null = 取消。写被拒 = 取消、提示行说为什么。 */
+  const secondary = (at: PointerSample): void => {
+    if (!g) return;
+    const gs = g.gesture;
+    let calls: readonly Call[] | null = null;
+    if (gs.secondary && !atMark(() => { calls = gs.secondary!(ctxOf(), at); })) return;
+    if (!calls) { endGesture("cancel", "取消了这一下"); return; }
+    try { for (const c of calls as readonly Call[]) doc.appendCommand(c.name, c.args); doc.publishFrame(); }
+    catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
+    flushMarks();
+    endGesture("commit");
+  };
   /** 抬起：不写 lift = 落定（老路）；lift 交 true = 等下一下。 */
   const lift = (at: PointerSample): void => {
     if (!g) return;
@@ -180,6 +194,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     pointer(e) {
       if (!open) throw new Error("ToolBase: closed");
       if (e.kind === "cancel" || (e.kind === "leave" && !g)) { pen = null; endGesture("cancel"); return; }
+      if (e.kind === "secondary") { pen = null; secondary(e); return; }
       if (e.kind === "down") {
         if (g && !g.waiting) return;   // 已经在一个手势里（多指另算，归壳）
         const press = (at: PointerSample): void => { if (g) pressAgain(at); else begin(at); };

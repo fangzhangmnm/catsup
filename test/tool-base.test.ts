@@ -4,6 +4,7 @@
 //      顺带：每一帧问工具的时候，文档的样子 = 按下那一刻的样子（底座先退回记号再问；第四十刀统筹批的规矩）；
 //   ② 取消之后一个字不变、历史不多一步（拖到一半 Esc / 指针取消 / 换工具）；
 //   ③ 锁着时能选、不能移动旋转缩放（document 的写锁：选区是看法、照写；挪点被拒 = 这一下取消、一个字不变）。
+//   第四十一刀：① 的随机收尾里掺进右键（有 secondary 的照它落定、没有的取消），记录照右键交回的那一份。
 //   第四十刀拉出（两步的手势）加三道：④ 点一下 = 配置里的尺寸（测试自己给选项的值）；⑤ 拖 → 松手等着 → 移出画布不落定 → 不按着挪 = 转朝向 → 再点一下落定，
 //      朝向 = 指针绕落点转过的角（测试自己算）；⑥ 等着的时候 Esc / 指针取消 / 换工具 = 一个字不变、历史不多一步；第一步打的字进等着就清掉。
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -52,6 +53,7 @@ function recording(tools: readonly Tool[], log: { last: readonly Call[] | null }
       if (g.typed) { const ty = g.typed; (w as { typed?: ToolGesture["typed"] }).typed = (c, x) => { same("typed"); return (log.last = ty(c, x)); }; }
       if (g.lift) { const li = g.lift; (w as { lift?: ToolGesture["lift"] }).lift = (c, s) => { same("lift"); return li(c, s); }; }   // 两步的工具：抬起 / 再按下也先退回记号再问
       if (g.press) { const pr = g.press; (w as { press?: ToolGesture["press"] }).press = (c, s) => { same("press"); pr(c, s); }; }
+      if (g.secondary) { const se = g.secondary; (w as { secondary?: ToolGesture["secondary"] }).secondary = (c, s) => { same("secondary"); const out = se(c, s); if (out) log.last = out; return out; }; }   // 第四十一刀：右键交回的调用 = 落定的那一份
       return w;
     },
   }));
@@ -112,14 +114,14 @@ describe("工具的底座（第三十八刀）", () => {
         }
         if (R() < 0.2) for (const ch of String(Math.round(R() * 30) / 10)) r.key(ch);
         const end = R();
-        if (end < 0.15) r.key("Escape"); else if (end < 0.3) r.key("Enter"); else r.base.pointer(r.P("up", x, y, mods));
+        if (end < 0.15) r.key("Escape"); else if (end < 0.3) r.key("Enter"); else if (end < 0.4) r.base.pointer(r.P("secondary", x, y, mods)); else r.base.pointer(r.P("up", x, y, mods));   // 右键（第四十一刀）：有 secondary 的照它落定，没有的取消
         if (r.base.state.gesture) r.base.pointer(r.P("up", x, y, mods));
         if (r.base.state.gesture?.phase === "wait") {   // 两步的工具（拉出）等着：不按着挪几下（转朝向），再随机收——点一下 / 回车 / Esc / 移出画布（接着等，回车落定）
           waited++;
           for (let k = 0; k < 2; k++) { x += (R() - 0.5) * 60; y += (R() - 0.5) * 60; r.base.pointer(r.P("move", x, y, mods)); }
           if (R() < 0.2) for (const ch of String(Math.round(R() * 900) / 10)) r.key(ch);
           const e2 = R();
-          if (e2 < 0.15) r.key("Escape"); else if (e2 < 0.3) r.key("Enter"); else if (e2 < 0.4) r.base.pointer(r.P("leave", x, y, mods));
+          if (e2 < 0.15) r.key("Escape"); else if (e2 < 0.3) r.key("Enter"); else if (e2 < 0.4) r.base.pointer(r.P("leave", x, y, mods)); else if (e2 < 0.5) r.base.pointer(r.P("secondary", x, y, mods));
           else { r.base.pointer(r.P("down", x, y, mods)); if (R() < 0.5) { x += (R() - 0.5) * 60; y += (R() - 0.5) * 60; r.base.pointer(r.P("move", x, y, mods)); } r.base.pointer(r.P("up", x, y, mods)); }
           if (r.base.state.gesture) { eq(r.base.state.gesture.phase, "wait", `种子 ${seed} 第 ${g} 下：移出画布之后接着等`); r.key("Enter"); }
         }
@@ -194,7 +196,7 @@ describe("工具的底座（第三十八刀）", () => {
     r.base.close(); r.snap.close();
   });
 
-  it("⑤ 拉出两步：松手等着、移出画布不落定、不按着挪 = 转朝向、再点一下落定", () => {
+  it("⑤ 拉出两步：松手等着、移出画布不落定、不按着挪 = 转朝向、再点一下落定；转过了按右键 = 不转直接落定", () => {
     const d = makeDoc(), cfg = withOption({}, "create", "kind", "box");
     assert(cfg, "选项设得上");
     const r = rig(d, ALL, cfg!), n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
@@ -220,6 +222,23 @@ describe("工具的底座（第三十八刀）", () => {
       assert(Math.min(m, q - m) < 1e-9, `角 ${(a * 180 / Math.PI).toFixed(6)}° 是 90° 的整数倍`);
     }
     r.base.close(); r.snap.close();
+    // 第四十一刀：手势里的右键 = 不转直接落定（老的 commitInPlace）。同样拖出、同样转过 turn，再按右键：方块照起始朝向，四个角在 45° + k·90°。
+    const d2 = makeDoc(), r2 = rig(d2, ALL, cfg!), m0 = d2.reader.table(BOX, "point")!.end, t0 = steps(d2);
+    r2.base.setTool("create");
+    r2.base.pointer(r2.P("down", g0.x, g0.y));
+    for (let k = 1; k <= 4; k++) r2.base.pointer(r2.P("move", g0.x + (s1.x - g0.x) * k / 4, g0.y + (s1.y - g0.y) * k / 4));
+    r2.base.pointer(r2.P("up", s1.x, s1.y));
+    r2.base.pointer(r2.P("move", s2.x, s2.y));
+    r2.base.pointer(r2.P("secondary", s2.x, s2.y));
+    eq(r2.base.state.gesture, null, "右键：落定了");
+    eq(steps(d2), t0 + 1, "右键：一步");
+    const b2 = pointsFrom(d2, m0).filter((p) => Math.abs(p.z - GROUND.z) < 1e-9);
+    eq(b2.length, 4, "右键：底面四个点");
+    for (const p of b2) {
+      const a = Math.atan2(p.y - GROUND.y, p.x - GROUND.x) - Math.PI / 4, q = Math.PI / 2, m = ((a % q) + q) % q;
+      assert(Math.min(m, q - m) < 1e-9, `右键：角 ${(a * 180 / Math.PI).toFixed(6)}° 是 90° 的整数倍（没转）`);
+    }
+    r2.base.close(); r2.snap.close();
   });
 
   it("⑥ 拉出等着的时候 Esc / 指针取消 / 换工具 = 一个字不变、历史不多一步", () => {

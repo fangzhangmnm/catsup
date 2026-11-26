@@ -9,7 +9,8 @@
 //     （起算 = 松手那一点）；每 90° 吸（3° 以内），不然贴上下文的轴吸（3°）；按住 Shift = 15° 一档；能直接打角度。
 //     第二步再按下 = 从现在的朝向接着转，挪过点按容差才开始转；再松手 = 落定。回车落定、Esc 不建（底座管）。
 //   · 拖得太短（拖过了点按容差、但量不出大小）= 不建，提示行说。
-// 和老的不一样（施工记录里列着）：右键不转直接落定没搬（底座没有右键）；落定之后的马后炮小窗没搬、新建的不留在选区里（工具拿不到命令交回的东西，
+// 右键 = 不转直接落定（老的 commitInPlace，第四十一刀「底座补齐」接上：ToolGesture.secondary）。
+// 和老的不一样（施工记录里列着）：落定之后的马后炮小窗没搬、新建的不留在选区里（工具拿不到命令交回的东西，
 //   下一刀统筹定那个口）；落定之后提示行不说「拉出了 X：落在 Y 上」（底座没有落定之后的口）；点一下只看挪了多远（新页面上 clicks 一直是 1）；
 //   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
 import type { Guid } from "../../lib/asset-workpiece/index.ts";
@@ -216,6 +217,7 @@ export const CREATE_TOOL: Tool = {
     let phase: "size" | "orient" = "size", size = 0, aspect = 1, spin = 0, base = 0, refAng: number | null = null;
     let pressAt: { x: number; y: number } | null = null, turning = false;
     let lastCalls: readonly Call[] | null = null;   // 第一步最后一帧交的（第一步里打了数：底座改问 typed，交回这一份，样子不变）
+    let typedAng: number | null = null;   // 第二步里打着的角度（打了数底座问 typed、不问 frame；frame 来了 = 没在打）：右键落定时按它
 
     const callFor = (sizeW: number, sp: number, asp: number): Call => {
       const { frame, size: sz } = plan(sizeW, sp, asp);
@@ -280,6 +282,7 @@ export const CREATE_TOOL: Tool = {
     const gesture: ToolGesture = {
       label: "拉出",
       frame(c, s) {
+        typedAng = null;
         if (phase === "orient") {
           if (pressAt && !turning) { if (moved(s, pressAt) <= slop) return orientCalls(c, spin); turning = true; }   // 笔点一下手抖 ≠ 转
           orientTo(s);
@@ -296,7 +299,8 @@ export const CREATE_TOOL: Tool = {
       typed(c, text) {
         if (phase !== "orient") return lastCalls;   // 第一步不收数（老的也只在第二步打角度）
         const v = parseQuantity(text, { q: "angle" });
-        if (typeof v !== "number") { c.hint(`拉出：${v.error}`); return orientCalls(c, spin); }
+        if (typeof v !== "number") { typedAng = null; c.hint(`拉出：${v.error}`); return orientCalls(c, spin); }
+        typedAng = v;
         return orientCalls(c, v);
       },
       lift(_c, s) {
@@ -309,6 +313,15 @@ export const CREATE_TOOL: Tool = {
         phase = "orient"; size = dims.size; aspect = dims.aspect; spin = base = 0; pressAt = null; turning = false;
         refAng = angleAt(s);
         return true;
+      },
+      /** 右键 = 不要环（老的 commitInPlace 原样）：拖着定大小时 / 第二步里，都按起始朝向落定，打了角度就按打的；还没拖出大小 = 取消。 */
+      secondary(c, s) {
+        if (phase === "orient") return orientCalls(c, typedAng ?? 0);
+        if (!dragging && moved(s, down) > slop) dragging = true;
+        const dims = dragDims(s);
+        if (!dims) return null;
+        c.hint(say(dims.size, 0, dims.aspect));
+        return [callFor(dims.size, 0, dims.aspect)];
       },
       press(_c, s) {   // 第二步再按下：从现在的朝向接着转（不跳）；挪过点按容差才开始转，松手落定
         pressAt = { x: s.x, y: s.y }; turning = false; base = spin; refAng = angleAt(s);

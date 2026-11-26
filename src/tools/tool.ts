@@ -10,6 +10,8 @@
 //     再按下（笔照旧轻按找、重按才算）先递 press 再递 frame，再抬起再问一次 lift；移出画布不落定；Esc / 换工具 / 指针取消 = 取消，回车 = 落定。
 //   · 进等着的那一刻底座清掉打的字（统筹 11-26 定）：每一步各打各的数，上一步没用上的数不留到下一步当别的量用。
 //   · 不写 lift 的工具行为不变：抬起就落定（选择、移动、旋转、缩放、删除都不写）。
+// 手势里的右键（第四十一刀「底座补齐」，接口统筹定、已报 user）：ToolGesture.secondary。底座收到右键 → 先退回记号问它：交回一串调用 = 照它落定
+//   （挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消这一下。不在手势里的右键不归底座（菜单那一层）。
 // 配置（统筹 11-26）：config.options = 这把工具在配置表（src/controller/tool-config.ts）里那一行现在的值；这一刀只有默认值，改过的值以后住工作台。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
@@ -84,4 +86,6 @@ export interface ToolGesture {
   lift?(ctx: ToolCtx, at: PointerSample): boolean;
   /** 还没完的时候又按下了（笔是重按那一刻）。之后照常递 frame。 */
   press?(ctx: ToolCtx, at: PointerSample): void;
+  /** 手势里按了右键。交回一串调用 = 照它落定（挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消。读到的是手势开头的样子。 */
+  secondary?(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
 }

@@ -128,7 +128,7 @@ const target: RouteTarget = {
   gestureInProgress: () => base.state.gesture !== null,
   hasActableSelection: () => false,   // 只有「笔轻 = 选、重 = 抓」用它；这一刀没开那一族（penGrab 不递），用不到
   pressKindAt: () => null,
-  rightClickInGesture: () => { if (!base.state.gesture) return false; cancelTool(); return true; },   // 老规矩：手势中右键 = 取消这一下
+  rightClickInGesture: () => { if (!base.state.gesture || !lastPtr) return false; base.pointer(toolInput("secondary", lastPtr)); return true; },   // 手势中右键归底座：工具有 secondary 就照它落定，没有 = 取消这一下（第四十一刀）
   fingerTap: () => false,                // 单指轻点 = 取消（没有工具认手指轻点）
   hierarchyTapAt: () => {},              // 手指双击进出一层：这一刀没接（见报告）
   draw: () => { dirty = true; },
