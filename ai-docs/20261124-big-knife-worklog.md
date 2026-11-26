@@ -1095,3 +1095,27 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
   - 碰到了：引用 711 次、有部件 639、没部件 634、没盖的值 730、展开出部件 1482、不在的 263、转圈 10。
   - **没碰到**：盖了 property 的部件（`part.setProperty` 点的部件号是随机的，没撞上过真有的）、认不出的 parts、主人认不出时的覆盖、transform / display.hidden / edit.locked / display.layer（底座的命令不写这些键）。照施工单不为它造新命令。
 - **全套**：`node test/par.mjs` 391 过 0 红 5 待办；`npx tsc --noEmit -p .` 0 错。
+
+### 大刀第三十五刀：选区、现在在哪一层、编辑器场景（04:40 开工，user 批 45 分钟；施工单最后几节 3d8f0223 + 统筹两处更正；Claude Opus 5.5，Catsup小弟）
+
+- **做了什么**
+  - 文件库：新类型 `editor_scenes`（文件 `editor_scene.json`，不带几何、不带内容），契约号 11 → 12。没有编辑器相机的格子（统筹更正：相机归工作台）。
+  - `lib/document/standard.ts` 加 `STANDARD_UNSTAMPED`：点 / 边 / 面表的 `select` 列 + 编辑器场景整个 `view_layer` 不算改过。
+  - `lib/editor-scene`（只读）：读编辑器场景、顺着路径走到那样东西、读一张表里选着的行。
+  - `src/select`：一下点击 → 一串调用（`clickCalls`，replace / toggle）、进 / 出一层（`enterCalls` / `exitCalls`）、画的时候要的选区（`selectionView`）。只用现成的 `asset.addAttribute` / `asset.setAttributeValues` / `asset.setPropertyValues`，没加命令。
+  - `src/workpiece-view/selection-marks.ts`：只拿路径和行号对上摆放、算标记；出自己文件夹不 import 任何东西。站在一个选中的部件里面时，它不整个标（数据里照样选着）。`scene-source.ts` 加 `placementsUnder`。
+  - 老内核的桥：`select` 列不进老内核；新加的行填 0。
+  - 开发页：根从编辑器场景读；点一下 = `pickAt` → `clickCalls` → 一步；高亮照数据现算；点的选区盖橙色小方块。
+- **测试（跑过的）**
+  - `test/document.test.ts` 新一组四条：只写了不算改过的地方 = 戳不变、撤得回；同一步改了名字 / 换了根 = 戳变；锁着时 select 列的加 / 写 / 删和 view_layer 写得进、别的七样照旧被拒；存了再开 select 列和编辑器场景原样回来（戳也一样）。守卫弄坏两处（拿掉 face.select、view_layer 的路清空）各 2 红，已还原。
+  - 公共乱走（document-walk / freeform-walk）照 `STANDARD_UNSTAMPED` 开文档，新加三样动作：选、写 view_layer、多给 `part.setProperty` 几次。10 组 × 150 下（临时脚本，不进仓）：select 33、viewLayer 36；`part.setProperty` 碰到 transform 9、display.hidden 10、color 6、edit.locked 8、display.layer 6；笨办法对照碰到「盖了」1506、hidden 186、layer 128、transform 61、locked 116、missing 305、looped 23。四样解释两边全对上，没有分歧。
+  - 桥（临时脚本，不进仓）：方块三张表各选一半，挤出一张面——留下来的 26 行一个没变，新加的 16 行全是 0。
+  - 全套 `node test/par.mjs` 396 过 0 红 5 待办（老的）；`npx tsc --noEmit -p .` 0 错。
+- **图**（`scripts/engine-view/out/`，`node scripts/engine-view/shot.mjs`，无头）：7 根这一层选两张面（第二张 toggle）· 8 点中子部件（整个亮）· 9 进到子部件里选一张面 · 10 退出（部件还选着）· 11 再进（面还选着）· 12 撤 7 下回到选之前（三样东西含戳、select 列逐字一样）。
+- **一个数**：一万零八十二张面的球上全选一下 4.6 ms（第一次要先加 select 列：12.8 ms）；算标记 0.15 ms；全选之后点空处清掉 2.1 ms；撤两步 1.3 ms（15 次取中位数）。
+- **和施工单不一样的地方**
+  - 文件库的「另记一笔」（只动了不算改过的地方 → 下一次存盘时顺手写）做了；**「锁着的时候不写」那一句没做**：文件库不认识锁。
+  - 文件里的列按对齐和名字排（safetensors），列的先后存了再开不保留；测试照名字比。
+  - **锁着时拿掉 select 列也写得进**：删列带着列名，算不算改过照列名判，所以和加列一样算看法。没有这一列 = 什么都没选，意思上说得通，留给统筹看。
+  - 画的那一半拆成两处：读选区在 `src/select selectionView`，`src/workpiece-view` 只拿路径和行号。原因是显示那一头的守卫只许五个出口（统筹 11-26 同意）。
+  - 守卫两处：`lib/editor-scene`、`src/select` 进新线的名单（照第三十四刀 `src/view`、`src/pick` 的先例）；文件库禁词守卫放过类型表 `editor_scenes: row("editor_scene.json")` 这一行（逐字比、钉 1 行、带三条对照；统筹 11-26 定，理由：这道守卫守的是「文件库不认识场景是什么」，类型表里的一行只是名字对文件名，和别的类型一样，没让文件库多知道任何事——守卫按字眼圈大了）。

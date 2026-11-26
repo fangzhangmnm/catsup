@@ -21,7 +21,7 @@ export interface ReadAsset {
 }
 export interface Manifest { readonly conventions: Json; readonly writtenBy: string }
 
-/** 文件库自己的工件：类型 = 八行的名字（哪种能带什么，钉的时候文件库自己查；第八刀第 4 节），行号的规矩是工件自带的。opts 不对 = 抛（AssetWorkpiece 的构造查）。 */
+/** 文件库自己的工件：类型 = 九行的名字（哪种能带什么，钉的时候文件库自己查；第八刀第 4 节），行号的规矩是工件自带的。opts 不对 = 抛（AssetWorkpiece 的构造查）。 */
 export function makeWorkpiece(opts: FileOptions): AssetWorkpiece {
   if (!opts || typeof opts !== "object") throw new Error("catsup-file: opts is { sources, commands, rules?, quotaBytes?, devChecks?, blobs? }");
   if (opts.blobs !== undefined && (opts.blobs === null || typeof opts.blobs !== "object" || Object.values(opts.blobs).some((f) => typeof f !== "function"))) throw new Error("catsup-file: opts.blobs is { <format>: (bytes) => blob }");

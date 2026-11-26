@@ -13,6 +13,7 @@
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）：给命令（src/freeform/commands.ts）补三样——
 //   一样东西一张几何的表都没有 = 空网格（读进来是空的内核；写回时内核里有东西才建那六列 + 单位注记）；
 //   idOfRow：表的行号 → 内核的号（命令拿行号指元素）；writeBack 交回这一次新加的行（点 / 边 / 面）；setCarried：按表里的名字写一格接的列。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）：点 / 边 / 面上的 select 列（选区）不进老内核；写回时新行填 0，留下来的行一格不写。
 import type { AssetReader, AssetWriter, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { ArrayTable, WritePass } from "../../lib/undo/index.ts";
 import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
@@ -35,6 +36,9 @@ const CARRIED: readonly Carried[] = [
 /** 这几列转接自己写（行号列 + 位置）。 */
 const STRUCT: Readonly<Record<string, readonly string[]>> = { point: ["position"], corner: ["point", "face", "next"], face: ["corner"], edge: ["point"] };
 const MICRO = 1e6;
+/** 选区的列（大刀第三十五刀，STANDARD_UNSTAMPED）：不进老内核；读进来不看，写回时留下来的行原值不动，新行填 0。 */
+const SELECT = "select";
+const VIEW_ZERO: Readonly<Record<string, readonly string[]>> = { point: [SELECT], edge: [SELECT], face: [SELECT] };
 
 /** 工作副本：老内核 + 内核的号和表的行号怎么对上 + 读进来时的样子。调的人在 kernel 上随便跑老内核的操作。 */
 export interface KernelWork {
@@ -244,7 +248,7 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
   for (const [d, plan] of Object.entries(P)) {
     if (!plan.add.length) continue;
     for (const c of T[d as keyof typeof T].columns()) {
-      if (c.optional || STRUCT[d].includes(c.name) || CARRIED.some((x) => x.domain === d && x.name === c.name)) continue;
+      if (c.optional || STRUCT[d].includes(c.name) || VIEW_ZERO[d]?.includes(c.name) || CARRIED.some((x) => x.domain === d && x.name === c.name)) continue;
       throw new Error(`writeBack: ${d}.${c.name} cannot be empty and this bridge does not know what to give a new ${d}`);
     }
   }
@@ -257,6 +261,7 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
     const given: Record<string, number[]> = {};
     for (const c of t.columns()) if (!c.optional) {
       const s = plan.sets.get(c.name), w = c.width ?? 1, out = new Array<number>(plan.add.length * w);
+      if (!s && VIEW_ZERO[d]?.includes(c.name)) { given[c.name] = out.fill(0); continue; }   // 选区：新行 = 没选
       if (!s) throw new Error(`writeBack: ${d}.${c.name} cannot be empty but nothing was planned for new rows`);
       s.rows.forEach((r, i) => { if (r < 0) for (let j = 0; j < w; j++) out[(-r - 1) * w + j] = s.values[i * w + j]; });
       given[c.name] = out;

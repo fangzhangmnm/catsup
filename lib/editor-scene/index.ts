@@ -1,0 +1,63 @@
+// lib/editor-scene/index.ts —— 编辑器场景的读法（大刀第三十五刀，施工单 ai-docs/20261121-big-knife-workorder.md「第三十五刀」第 2 条）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）。
+// 只读：不登记命令、不建表、不留东西。写全走现成的底层命令（asset.setPropertyValues、asset.addAttribute、asset.setAttributeValues）。
+// 编辑器场景 = 一样类型 editor_scenes 的东西：
+//   { "root": { "ref": <根的 GUID> },                         换根算改过
+//     "view_layer": {                                          整个 view_layer 不算改过（STANDARD_UNSTAMPED）
+//       "active_path": [部件 GUID, …],                         现在在哪一层；[] = 在根上
+//       "selected": [[部件 GUID, …], …],                       选了哪些部件，每一个都是从根下来的路径
+//       "active": [部件 GUID, …] | null } }                    最后选的那一个
+// 路径和 walk、PickHit.path、SceneSource.pathOf 交的是同一种：从根下来一层一层的部件 GUID（普通的字符串，不是引用）。
+// 图元的选区不在这里：在那份几何自己的 point / edge / face 表上一列 select（u8，0 / 1；没有这一列 = 那张表里没有选中的）。
+// 认不出 = null（照 partsOf：不修、不补）。路径断了 = 当作没选中，不清、不修。
+import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
+import { partsOf } from "../expansion/index.ts";
+
+export interface EditorScene {
+  readonly root: Guid;
+  readonly activePath: readonly string[];
+  readonly selected: readonly (readonly string[])[];
+  readonly active: readonly string[] | null;
+}
+
+const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
+const isPath = (v: unknown): v is readonly string[] => Array.isArray(v) && v.every((x) => typeof x === "string" && x !== "");
+
+/** 不在、类型不对、样子认不出 = null。 */
+export function readEditorScene(reader: AssetReader, scene: Guid): EditorScene | null {
+  const d = reader.find(scene, []) as AssetDoc | undefined;
+  if (!d || d._type !== "editor_scenes") return null;
+  const root = (d as { readonly root?: unknown }).root, v = (d as { readonly view_layer?: unknown }).view_layer;
+  if (!isObj(root) || Object.keys(root).length !== 1 || typeof root.ref !== "string" || root.ref === "") return null;
+  if (!isObj(v)) return null;
+  const ap = v.active_path, sel = v.selected, act = v.active;
+  if (!isPath(ap) || !Array.isArray(sel) || !sel.every(isPath) || !(act === null || isPath(act))) return null;
+  return Object.freeze({
+    root: root.ref, activePath: Object.freeze(ap.slice()),
+    selected: Object.freeze(sel.map((p) => Object.freeze((p as readonly string[]).slice()))),
+    active: act === null ? null : Object.freeze((act as readonly string[]).slice()),
+  });
+}
+
+/** 从 root 顺着路径一层一层往下（只问 partsOf）：走到的那样东西。[] = root 自己；哪一层认不出、没有那个部件 = null。 */
+export function assetAtPath(reader: AssetReader, root: Guid, path: readonly string[]): Guid | null {
+  let at: Guid = root;
+  if (!reader.has(at)) return null;
+  for (const seg of path) {
+    const ps = partsOf(reader, at);
+    if (ps === "unreadable") return null;
+    const p = ps.find((x) => x.guid === seg);
+    if (!p || !reader.has(p.asset.ref)) return null;
+    at = p.asset.ref;
+  }
+  return at;
+}
+
+/** 那张表里 select = 1 的活着的行（按行号）。没有这张表、没有这一列 = []。 */
+export function selectedElements(reader: AssetReader, asset: Guid, domain: "point" | "edge" | "face"): number[] {
+  const t = reader.table(asset, domain);
+  if (!t || !t.columns().some((c) => c.name === "select")) return [];
+  const col = t.column("select"), out: number[] = [];
+  for (let i = 0; i < t.end; i++) if (t.alive(i) && col[i] === 1) out.push(i);
+  return out;
+}

@@ -1,0 +1,111 @@
+// src/select/index.ts —— 一下点击 → 要跑的命令（大刀第三十五刀，施工单 ai-docs/20261121-big-knife-workorder.md「第三十五刀」第 3 条）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）。
+// 纯函数：只读 reader，交回一串调用；不开手势、不写。调的人把这一串放进一步里跑（一下点击 = 一步，进撤销）。
+// 只用现成的三条底层命令：asset.addAttribute（第一次选的时候给那张表加 select 列，全填 0）、asset.setAttributeValues（写 select）、
+//   asset.setPropertyValues（写编辑器场景的 view_layer）。不加命令。
+// 点中的是什么（对着现在在哪一层 = active_path）：
+//   路径 == active_path → 这一层自己的图元：写那份几何的 select 列；
+//   路径比 active_path 长、以它开头 → 这一层的一个直接部件：写 view_layer.selected，路径 = active_path + 一段，active 跟着；
+//   别的（不在这一层下面）或者没点中 → 空处。
+// replace：先清这一层的（那份几何三张表里选着的行、selected 里这一层的直接部件），再选点中的；空处 = 只清。
+// toggle：翻点中的那一个；空处 = 什么都不做。别的层的选区一律不碰。
+import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
+import type { Call } from "../../lib/undo/index.ts";
+import { assetAtPath, readEditorScene, selectedElements, type EditorScene } from "../../lib/editor-scene/index.ts";
+import type { PickHit } from "../pick/index.ts";
+
+export type SelectMode = "replace" | "toggle";
+const DOMAINS = ["point", "edge", "face"] as const;
+
+const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+const startsWith = (p: readonly string[], head: readonly string[]): boolean => p.length >= head.length && head.every((x, i) => x === p[i]);
+/** 这一层的直接部件：比 active_path 多一段、以它开头。 */
+const directPart = (p: readonly string[], layer: readonly string[]): boolean => p.length === layer.length + 1 && startsWith(p, layer);
+
+function need(reader: AssetReader, scene: Guid, who: string): { sc: EditorScene; layer: Guid } {
+  const sc = readEditorScene(reader, scene);
+  if (!sc) throw new Error(`${who}: ${scene} is not an editor scene this program can read`);
+  const layer = assetAtPath(reader, sc.root, sc.activePath);
+  if (layer === null) throw new Error(`${who}: the active path ${JSON.stringify(sc.activePath)} does not lead anywhere from the root ${sc.root}`);
+  return { sc, layer };
+}
+const viewCall = (scene: Guid, selected: readonly (readonly string[])[], active: readonly string[] | null): Call =>
+  ({ name: "asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["selected", "active"], values: [selected.map((p) => p.slice()), active ? active.slice() : null] } });
+const setSelect = (asset: Guid, domain: string, rows: readonly number[], v: 0 | 1): Call =>
+  ({ name: "asset.setAttributeValues", args: { guid: asset, domain, name: "select", rows: rows.slice(), values: rows.map(() => v) } });
+/** 那张表还没有 select 列 = 先加一列（全 0）。 */
+function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Call[]): void {
+  const t = reader.table(asset, domain)!;
+  if (t.columns().some((c) => c.name === "select")) return;
+  out.push({ name: "asset.addAttribute", args: { guid: asset, domain, spec: { name: "select", type: "u8" }, values: new Array<number>(t.end).fill(0) } });
+}
+
+/** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。
+ *  parts = selected 里要整个标的那些：站在一个选中的部件里面（active_path 以它开头）时它不整个标——这一层自己的图元选区要看得见；数据里它照样选着。
+ *  这一层走不通（active_path 断了）= 图元的行都是空的。 */
+export function selectionView(reader: AssetReader, scene: Guid): { parts: readonly (readonly string[])[]; layerPath: readonly string[]; face: number[]; edge: number[]; point: number[] } | null {
+  const sc = readEditorScene(reader, scene);
+  if (!sc) return null;
+  const ap = sc.activePath, layer = assetAtPath(reader, sc.root, ap);
+  const inside = (p: readonly string[]) => p.length <= ap.length && startsWith(ap, p);
+  const rows = (d: (typeof DOMAINS)[number]) => (layer === null ? [] : selectedElements(reader, layer, d));
+  return { parts: sc.selected.filter((p) => !inside(p)), layerPath: ap, face: rows("face"), edge: rows("edge"), point: rows("point") };
+}
+
+export function clickCalls(reader: AssetReader, scene: Guid, hit: PickHit | null, mode: SelectMode): readonly Call[] {
+  const C = "clickCalls";
+  if (mode !== "replace" && mode !== "toggle") throw new Error(`${C}: mode is "replace" or "toggle"`);
+  const { sc, layer } = need(reader, scene, C), lp = sc.activePath;
+  const own = hit !== null && same(hit.path, lp) && hit.asset === layer && reader.table(layer, hit.domain) !== undefined;
+  const part = hit !== null && !own && hit.path.length > lp.length && startsWith(hit.path, lp) ? hit.path.slice(0, lp.length + 1) : null;
+  const out: Call[] = [];
+  if (mode === "toggle") {
+    if (own) {
+      const t = reader.table(layer, hit.domain)!, has = t.columns().some((c) => c.name === "select");
+      const was = has && t.column("select")[hit.row] === 1;
+      ensureColumn(reader, layer, hit.domain, out);
+      out.push(setSelect(layer, hit.domain, [hit.row], was ? 0 : 1));
+    } else if (part) {
+      const on = sc.selected.some((p) => same(p, part));
+      const selected = on ? sc.selected.filter((p) => !same(p, part)) : [...sc.selected, part];
+      const active = on ? (sc.active && same(sc.active, part) ? null : sc.active) : part;
+      out.push(viewCall(scene, selected, active));
+    }
+    return out;
+  }
+  // replace：先清这一层的
+  for (const d of DOMAINS) {
+    const rows = selectedElements(reader, layer, d).filter((r) => !(own && d === hit!.domain && r === hit!.row));
+    if (rows.length) out.push(setSelect(layer, d, rows, 0));
+  }
+  if (own) {
+    const t = reader.table(layer, hit.domain)!, was = t.columns().some((c) => c.name === "select") && t.column("select")[hit.row] === 1;
+    ensureColumn(reader, layer, hit.domain, out);
+    if (!was) out.push(setSelect(layer, hit.domain, [hit.row], 1));
+  }
+  const kept = sc.selected.filter((p) => !directPart(p, lp));
+  const selected = part ? [...kept, part] : kept;
+  const active = part ? part : (sc.active && directPart(sc.active, lp) ? null : sc.active);
+  const changed = selected.length !== sc.selected.length || selected.some((p, i) => !same(p, sc.selected[i])) || (active === null ? sc.active !== null : sc.active === null || !same(active, sc.active));
+  if (changed) out.push(viewCall(scene, selected, active));
+  return out;
+}
+
+/** 进到 path 那一层：active_path = path。走不通 = 抛。已经在那一层 = []。 */
+export function enterCalls(reader: AssetReader, scene: Guid, path: readonly string[]): readonly Call[] {
+  const C = "enterCalls";
+  const sc = readEditorScene(reader, scene);
+  if (!sc) throw new Error(`${C}: ${scene} is not an editor scene this program can read`);
+  if (!Array.isArray(path) || !path.every((x) => typeof x === "string" && x !== "")) throw new Error(`${C}: path is a list of part guids`);
+  if (assetAtPath(reader, sc.root, path) === null) throw new Error(`${C}: ${JSON.stringify(path)} does not lead anywhere from the root ${sc.root}`);
+  if (same(path, sc.activePath)) return [];
+  return [{ name: "asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["active_path"], values: [path.slice()] } }];
+}
+
+/** 退一层：active_path 去掉最后一段。已经在根上 = []。 */
+export function exitCalls(reader: AssetReader, scene: Guid): readonly Call[] {
+  const sc = readEditorScene(reader, scene);
+  if (!sc) throw new Error(`exitCalls: ${scene} is not an editor scene this program can read`);
+  if (sc.activePath.length === 0) return [];
+  return [{ name: "asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["active_path"], values: [sc.activePath.slice(0, -1)] } }];
+}

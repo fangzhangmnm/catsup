@@ -155,16 +155,13 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     const g = readGeometry(writeGeometry(r, gid(1)));
     assert(typeof g !== "string" && g.notes!["ed.v"] === "{", "说明不解：原样写、原样读回");
   });
-  it("跳过的列不写（文件库照 aw.unstamped 交进来；第八刀第 2 节）；删列之后那条备注还在、原样写", () => {
+  it("不算改过的列也照写（大刀第三十五刀；pt.sel 在这一套的清单里）；删列之后那条备注还在、原样写", () => {
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
     cmds(k, "加一列、删一列", [["asset.addAttribute", { guid: gid(1), domain: "pt", spec: { name: "sel", type: "f64" }, values: [0, 0, 0, 0] }],   // 第二十六刀：表里有行，加列带数据
       ["asset.deleteAttribute", { guid: gid(1), domain: "ed", name: "v" }]]);
-    const all = readGeometry(writeGeometry(r, gid(1)));
-    if (typeof all === "string") throw new Error(all);
-    eq(all.domains.get("pt")!.columns.map((c) => c.spec.name).sort().join(","), "c,flag,p,sel,w", "不跳 = sel 照写");
-    const g = readGeometry(writeGeometry(r, gid(1), ["pt.sel"]));
+    const g = readGeometry(writeGeometry(r, gid(1)));
     if (typeof g === "string") throw new Error(g);
-    eq(g.domains.get("pt")!.columns.map((c) => c.spec.name).sort().join(","), "c,flag,p,w", "sel 不写");
+    eq(g.domains.get("pt")!.columns.map((c) => c.spec.name).sort().join(","), "c,flag,p,sel,w", "sel 照写");
     eq(g.domains.get("ed")!.columns.map((c) => c.spec.name).join(","), "o");
     eq(JSON.stringify(g.domains.get("ed")!.columns[0].spec), '{"name":"o","type":"index","of":"pt","optional":true}', "剩下的那一列照旧是行号列");
     eq(g.notes!["ed.v"], '{"index_of":"pt"}', "和删掉的列同名的那条说明还在");

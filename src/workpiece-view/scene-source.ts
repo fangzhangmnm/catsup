@@ -3,6 +3,7 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——字段、参数名、注释跟着改。
 //   只经 asset 那一层的读的面和订阅的口、走法的出口、引擎的接口、这个文件夹的显示几何。施工单 ai-docs/20261121-big-knife-workorder.md「第十一刀」。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十三刀）：号、changedSince、留着的日志拿掉，改成开账（cursor）；加 placementOf。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）：加 placementsUnder（选中的部件下面的每一份摆放）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，小刀「脏归算出来的表」）：不再被推。发布时这一层只立记号；翻账在引擎取账的那一刻。
 //   每本引擎开的账底下开两本：工件的账（只要表、说明、JSON）和摆放的账（PlaceChanges.cursor）。往上问、往下走用 parts（部件的读法）。
 // 它认识：走法交出来的物体、一份形状（definition_type 是 mesh 的 asset）、它的表、引擎的接口。它只读、只听：不写、不开步、不碰撤销。
@@ -138,6 +139,23 @@ export class AssetSceneSource implements SceneSource {
       k++; return true;
     });
     return index < 0 ? null : { pool, index };
+  }
+
+  /** 每一条路径下面（含它自己）画得出来的每一份摆放（大刀第三十五刀：选中的部件整个标出来）。全部走一遍，按 placements 的先后数号。 */
+  placementsUnder(paths: readonly (readonly string[])[]): { readonly pool: PoolId; readonly index: number }[] {
+    const out: { pool: PoolId; index: number }[] = [];
+    if (!paths.length) return out;
+    const k = new Map<Guid, number>();
+    walk(this.#r, this.#root, (o): Answer => {
+      if (this.#visible(o) !== "draw") return "skip";
+      if (this.#isMesh(o.asset)) {
+        const i = k.get(o.asset) ?? 0; k.set(o.asset, i + 1);
+        const p = o.path();
+        if (paths.some((h) => h.length <= p.length && h.every((x, j) => x === p[j]))) out.push({ pool: o.asset, index: i });
+      }
+      return o.looped ? "skip" : "descend";
+    });
+    return out;
   }
 
   pathOf(pool: PoolId, i: number): string[] {

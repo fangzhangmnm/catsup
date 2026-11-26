@@ -3,6 +3,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十二刀）。
 // 用法：node scripts/engine-view/shot.mjs [出图的文件夹]（缺省 scripts/engine-view/out/，不进 git；里面只放截图）。打包的产物在系统临时目录，跑完删。
 // ① 空的形状里 mesh.addPrimitive 一个方块；② 接着环切、把顶面挤出一块、挪顶面的几个点；③ 同一个场景，选中顶面和一条边（标记）。
+// ⑦–⑫ = 大刀第三十五刀：根自己一个方块；选两张面（第二张 toggle）→ 点子部件（整个亮）→ 进去选一张面 → 退出（部件还选着）→ 再进（面还选着）→ 撤到选之前。
 // ④⑤⑥ = 大刀第三十四刀：在屏幕上点一下（pickAt）——顶面的中间（面）、顶面一条边的中点（边）、顶面的一个角（点；画面上盖一个橙色小方块）。
 // 依赖：esbuild = tools/esbuild/esbuild（scripts/build.sh 会自动拉）；playwright 借 WeebPaint 的（家族兄弟仓 node_modules；本仓不装）。
 import { createRequire } from "node:module";
@@ -75,6 +76,32 @@ try {
   await pickStep("engine-view-4-pick-face.png", "face");
   await pickStep("engine-view-5-pick-edge.png", "edge");
   await pickStep("engine-view-6-pick-point.png", "point");
+  // ⑦–⑫ = 大刀第三十五刀：选区、现在在哪一层（点一下 = pickAt → clickCalls → 一步；高亮照数据现算）。
+  // 先给根自己一个方块（根带几何、下面摆着子部件 BOX），记下样子；之后每一下选 / 进 / 出都是一步，最后撤到这个样子。
+  const ROOT = "00000000-0000-4000-8000-000000000001", P1 = "00000000-0000-4000-9000-000000000001";
+  const clickAt = (g, dir, mode) => page.evaluate(([g, dir, mode]) => {
+    const v = globalThis.__engineView, f = v.faceToward(g, dir); v.draw(); const q = v.screenOf(f.at), r = v.click(q.x, q.y, mode); v.draw();
+    return { want: f.face, got: r.hit && { path: r.hit.path, asset: r.hit.asset, domain: r.hit.domain, row: r.hit.row }, calls: r.calls, scene: v.scene() };
+  }, [g, dir, mode]);
+  const shot = async (name, info) => { await page.waitForTimeout(100); await page.screenshot({ path: path.join(out, name) }); console.log(name, JSON.stringify(info)); };
+  const start = await page.evaluate(([g]) => {
+    const v = globalThis.__engineView;
+    v.run([{ name: "asset.setPropertyValues", args: { guid: g, at: [], ids: ["definition_type"], values: ["mesh"] } }]);
+    v.run([{ name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [-2, -1.5, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
+    v.draw(); return v.snapshot();
+  }, [ROOT]);
+  const a = await clickAt(ROOT, { x: 0, y: 0, z: 1 }, "replace"), b = await clickAt(ROOT, { x: 0, y: -1, z: 0 }, "toggle");
+  await shot("engine-view-7-root-two-faces.png", [a, b]);
+  await shot("engine-view-8-child-part.png", await clickAt(BOX, { x: 0, y: 0, z: 1 }, "replace"));
+  const entered = await page.evaluate(([p1]) => globalThis.__engineView.enter([p1]), [P1]);
+  await shot("engine-view-9-enter-child-face.png", { entered, ...(await clickAt(BOX, { x: 0, y: -1, z: -0.6 }, "replace")) });
+  await shot("engine-view-10-exit.png", await page.evaluate(() => { const v = globalThis.__engineView; const n = v.exit(); v.draw(); return { exited: n, scene: v.scene() }; }));
+  await shot("engine-view-11-reenter.png", await page.evaluate(([p1]) => { const v = globalThis.__engineView; const n = v.enter([p1]); v.draw(); return { entered: n, scene: v.scene() }; }, [P1]));
+  await shot("engine-view-12-undo-to-start.png", await page.evaluate(([s0]) => {
+    const v = globalThis.__engineView; let n = 0;
+    while (v.snapshot() !== s0 && v.undo()) n++;
+    v.draw(); return { undone: n, sameAsBeforeSelecting: v.snapshot() === s0, scene: v.scene() };
+  }, [start]));
 } finally { await browser.close(); server.close(); rmSync(build, { recursive: true, force: true }); }
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log("图在", out);

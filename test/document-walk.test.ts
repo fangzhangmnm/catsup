@@ -4,7 +4,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Json } from "../lib/undo/index.ts";
 import { Derived } from "../lib/derived/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration, type TableSource } from "../lib/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration, type TableSource } from "../lib/document/index.ts";
 import { walkDocument } from "./document-walk-kit.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -32,7 +32,7 @@ function assetSet(name: string, buggy: boolean): Registration {
 }
 function maker(extra: readonly Registration[], devChecks = false): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra], devChecks }, { conventions: {}, writtenBy: "document-walk.test" });
+  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra], unstamped: STANDARD_UNSTAMPED, devChecks }, { conventions: {}, writtenBy: "document-walk.test" });
 }
 function threw(f: () => unknown): Error | null { try { f(); return null; } catch (e) { return e as Error; } }
 /** 错和它里面的原因、听的人抛的，串成一句（开发检查的错是听的人的错，包在 ListenerError 里）。 */

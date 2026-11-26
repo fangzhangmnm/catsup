@@ -34,7 +34,7 @@ function deepFreeze<T>(v: T): T {
   return v;
 }
 /** 钉的那一下顺带记下的东西（只在这个文件里）。 */
-const META = new WeakMap<Snapshot, { readonly writtenBy: string; readonly delta: ReadonlyMap<Guid, Saved | null> }>();
+const META = new WeakMap<Snapshot, { readonly writtenBy: string; readonly delta: ReadonlyMap<Guid, Saved | null>; readonly views: ReadonlyMap<Guid, number> }>();
 
 export class CatsupFile {
   readonly #aw: AssetWorkpiece;
@@ -42,6 +42,11 @@ export class CatsupFile {
   #writtenBy: string;
   readonly #saved = new Map<Guid, Saved>();
   readonly #diff = new Set<Guid>();
+  /** 另记的一笔（大刀第三十五刀；设计稿 20261122-json-ports-and-asset-family-design.md「只动了不算改过的地方的，另记一笔、下一次存盘时顺手写」）：
+   *  和存档点比戳没变、可是动过的（只动了不算改过的地方：选区、现在在哪一层）。不算改过、不脏、不进 differences；钉的时候照样写进去。
+   *  值 = 第几次动它（钉了之后回话时，那之后又动过的留着）。 */
+  readonly #views = new Map<Guid, number>();
+  #viewTick = 0;
   #dropped: readonly string[];
   #pending: Snapshot | null = null;
   #unsub: (() => void) | null;
@@ -54,7 +59,7 @@ export class CatsupFile {
     for (const a of assets) this.#saved.set(a.guid, { stamp: a.doc._etag, type: a.type });
     this.#dropped = Object.freeze(dropped.slice());
     this.#unsub = aw.onChanges((c) => {
-      for (const g of c.assets.keys()) this.#recheck(g);
+      for (const g of c.assets.keys()) { this.#recheck(g); if (!this.#diff.has(g) && aw.reader.has(g)) this.#views.set(g, ++this.#viewTick); }
     });
     const closed = () => this.#unsub === null;
     aw.derived.add("UnsavedAssets", Object.freeze({
@@ -102,7 +107,7 @@ export class CatsupFile {
     if (this.#aw.busy) throw new Error("freeze: a step is open");
     if (this.#pending !== null) throw new Error("freeze: the last snapshot has not been answered (confirm or discard it first)");
     const full = opts.full === true, writtenBy = opts.writtenBy ?? this.#writtenBy, r = this.#aw.reader;
-    const targets = full ? [...r.guids()].sort(byStr) : [...this.#diff].filter((g) => r.has(g)).sort(byStr);
+    const targets = full ? [...r.guids()].sort(byStr) : [...new Set([...this.#diff, ...this.#views.keys()])].filter((g) => r.has(g)).sort(byStr);
     // 先全部排好（JSON、几何当场定；blob 当场叫 toBytes），有一样写不出来 = 抛，什么都没钉
     const fixed = new Map<string, Uint8Array>(), waits: [string, Promise<Uint8Array>][] = [];
     for (const g of targets) {
@@ -112,7 +117,7 @@ export class CatsupFile {
       if (b && T.content === null) throw new CannotWriteError(`${g}: type ${d._type} does not carry content but it has a blob`);
       if (!T.geometry && hasGeometry(r, g)) throw new CannotWriteError(`${g}: type ${d._type} does not carry tables but it has ${r.domains(g).length ? `domains ${r.domains(g).join(", ")}` : "table notes"}`);   // 契约号 7 里不许带表（第八刀第 4 节）
       fixed.set(dir + T.main, writeMain(d));
-      if (hasGeometry(r, g)) fixed.set(dir + "geometry.safetensors", writeGeometry(r, g, this.#aw.unstamped[d._type]?.columns));
+      if (hasGeometry(r, g)) fixed.set(dir + "geometry.safetensors", writeGeometry(r, g));
       if (b) {
         // 字节当场要（第七刀第 5 节；第 73 条 W4）：钉的那一下就叫 toBytes，交出来的是这一下的字节；同步抛的也留到 files() 报
         let p: Promise<Uint8Array>;
@@ -129,6 +134,8 @@ export class CatsupFile {
       if (d) remove.add(folderOf(d._type, g));
       delta.set(g, d ? { stamp: d._etag, type: d._type } : null);
     }
+    // 另记的那一笔：整个文件夹照现在的样子重写（戳没变，存档点不动）
+    for (const g of this.#views.keys()) { const d = (r.find(g, []) as AssetDoc | undefined); if (d && !this.#diff.has(g)) remove.add(folderOf(d._type, g)); }
     for (const p of this.#dropped) remove.add(p);
     let done: Promise<ReadonlyMap<string, Uint8Array>> | null = null;
     const snap: Snapshot = Object.freeze({
@@ -140,7 +147,7 @@ export class CatsupFile {
         return new Map([...all].sort((a, b) => byStr(a[0], b[0])));
       })()),
     });
-    META.set(snap, { writtenBy, delta });
+    META.set(snap, { writtenBy, delta, views: new Map(this.#views) });
     this.#pending = snap;
     return snap;
   }
@@ -150,6 +157,7 @@ export class CatsupFile {
     if (snapshot !== this.#pending || this.#pending === null) throw new Error("confirm: that is not the pending snapshot");
     const m = META.get(snapshot)!;
     for (const [g, s] of m.delta) { if (s) this.#saved.set(g, s); else this.#saved.delete(g); this.#recheck(g); }
+    for (const [g, k] of m.views) if (this.#views.get(g) === k) this.#views.delete(g);   // 钉的那一刻之后又动过的留着
     this.#dropped = Object.freeze([]);
     this.#writtenBy = m.writtenBy;
     this.#pending = null;

@@ -17,7 +17,7 @@ export const T = (dtype: Tensor["dtype"], shape: number[], xs: number[]): Tensor
   ({ dtype, shape, data: dtype === "F64" ? Float64Array.from(xs) : dtype === "I32" ? Int32Array.from(xs) : Uint8Array.from(xs) });
 export const st = (ts: Record<string, Tensor>, meta: Record<string, string> = {}): Uint8Array => writeSafetensors(new Map(Object.entries(ts)), meta);
 
-/** 不算改过的地方（大刀第八刀第 3 节）：definitions 的 sel.on、pt.sel、k.s 三列（不写进文件）。 */
+/** 不算改过的地方（大刀第八刀第 3 节）：definitions 的 sel.on、pt.sel、k.s 三列（第三十五刀起照写进文件）。 */
 export const FILE_UNSTAMPED = Object.freeze({ definitions: { columns: ["sel.on", "pt.sel", "k.s"] } });
 /** 选项：戳从 m1、时刻从 n1 起数；命令表借第四刀的例子命令 + 十二条 asset.* 底层命令（第三十刀之前：存盘三份改走命令）；devChecks 默认开着（第七刀第 4 节）；清单 = FILE_UNSTAMPED。 */
 export function opts(extra: Partial<FileOptions> = {}): FileOptions {
@@ -26,7 +26,7 @@ export function opts(extra: Partial<FileOptions> = {}): FileOptions {
   return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: reg.table, devChecks: true, unstamped: FILE_UNSTAMPED, ...extra } as FileOptions;
 }
 
-export const MANIFEST = '{"contract":11,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
+export const MANIFEST = '{"contract":12,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
 export function pack(entries: Record<string, Uint8Array | string>): Map<string, Uint8Array> {
   return new Map(Object.entries(entries).map(([p, v]) => [p, typeof v === "string" ? enc(v) : v]));
 }
@@ -123,8 +123,7 @@ export async function lookOf(r: import("../lib/asset-workpiece/index.ts").AssetR
     for (const k of r.domains(g).slice().sort()) {
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
-      for (const c of t.columns()) {
-        if ((FILE_UNSTAMPED as Record<string, { columns: string[] } | undefined>)[String((r.find(g, []) as AssetDoc | undefined)!._type)]?.columns.includes(`${k}.${c.name}`)) continue;   // 不写进文件的列不比
+      for (const c of [...t.columns()].sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0))) {   // 文件里列的先后按对齐和名字排，不是内存里的先后：照名字比
         const w = c.width ?? 1, d = t.column(c.name), h = t.has(c.name);
         out.push(`  ${k}.${c.name} ${c.type}${c.width === undefined ? "" : `x${w}`} ${live.map((i) => (h && h[i] !== 1 ? "-" : Array.from(d).slice(i * w, i * w + w).join(" "))).join(",")}`);
       }

@@ -1,9 +1,9 @@
-// lib/catsup-file/types.ts —— 契约号和类型的八行（大刀第五刀第 3、4 节）。
+// lib/catsup-file/types.ts —— 契约号和类型的九行（第三十五刀加了一行）（大刀第五刀第 3、4 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 2 段）。
 // 类型 = 放它的文件夹。main = 它自己那份 JSON 的文件名；geometry = 能不能带 geometry.safetensors；
 //   content = 带一个 blob 时文件名的前半（image.png 的 image），null = 不能带。没写的 = 不能带几何、不能带内容。
 
-export const CONTRACT = 11;  // 10 → 11：大刀第二十七刀甲（自由建模的面和角之间只用行号列，「一段到哪为止」的那一列退役；列名只在 lib/mesh）；9 → 10：大刀第二十六刀（行号列一律可以空着：index_of 点到的列必须带 .has）；8 → 9：第二十四刀（行号列成了列的类型，文件头的 index_of 字典）；不写转换，老号照规矩拒开
+export const CONTRACT = 12;  // 11 → 12：大刀第三十五刀（加一样类型；不算改过的列照写进文件）；10 → 11：大刀第二十七刀甲（自由建模的面和角之间只用行号列，「一段到哪为止」的那一列退役；列名只在 lib/mesh）；9 → 10：大刀第二十六刀（行号列一律可以空着：index_of 点到的列必须带 .has）；8 → 9：第二十四刀（行号列成了列的类型，文件头的 index_of 字典）；不写转换，老号照规矩拒开
 // 7 → 8：大刀第十九刀（上层存的一个键改了名，user 1.568）
 
 export interface FileType { readonly main: string; readonly geometry: boolean; readonly content: string | null }
@@ -18,6 +18,7 @@ export const TYPES: Readonly<Record<string, FileType>> = Object.freeze({
   layers: row("layer.json"),
   imports: row("import.json"),
   origins: row("origin.json"),
+  editor_scenes: row("editor_scene.json"),   // 大刀第三十五刀：现在在哪一层、选了哪些部件（不带几何、不带内容）
 });
 
 export const hasType = (t: string): boolean => Object.prototype.hasOwnProperty.call(TYPES, t);

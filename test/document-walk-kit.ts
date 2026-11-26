@@ -1,5 +1,6 @@
 // test/document-walk-kit.ts —— 公共的对拍底座（大刀第二十二刀第 3 节；施工单 ai-docs/20261121-big-knife-workorder.md「第二十二刀」和「补」第 5 件）。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 3 段）。以后每一刀都用它。只经 document 的口。
+// edited 2026-11-26 by Claude Opus 5.5（大刀第三十五刀）：多两种动作「选」（点 / 边 / 面表的 select 列）和「现在在哪一层」（编辑器场景的 view_layer）；part.setProperty 九成挑真有的部件，盖 transform / display.hidden / display.layer / edit.locked / color，挑到几次记在 SET_PROPERTY_SEEN。
 // 收一个造文档的函数（底座递进去它自己的一张登记单，造的人照自己要的登记单再加上它）、几组种子、每组几下；可以再收几种额外的动作。
 // 随机做：手势的八个口和 runGesture、重新打开最上面那一条（第二十四刀）（命令从清单里有的命令随机挑，参数有对的也有乱写的）、撤销、重做、存一次再确认（或者不要）。
 // 乱写的有：指着不在的东西；摆出圈；同一张清单里重号；非数；参数的样子不对；一条写了一半就抛的命令（底座自己那张登记单登记的 walkKit.halfWrite）。
@@ -24,6 +25,7 @@ import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { pickAt } from "../src/pick/index.ts";
 import { explainCheck } from "./naive-explanations.ts";
+import { partsOf } from "../lib/expansion/index.ts";
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
 export interface WalkOptions {
@@ -59,8 +61,53 @@ const KIT_REG: Registration = {
 };
 export const WALK_KIT_REGISTRATION: Registration = Object.freeze(KIT_REG);
 
+/** 大刀第三十五刀：part.setProperty 盖在哪几样属性上、各挑到几次（报「碰到没有」用；落没落得下来看 NAIVE_SEEN 的 walk: a transform / hidden / locked / layer）。 */
+export const SET_PROPERTY_SEEN: Record<string, number> = {};
+/** part.setProperty：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / display.hidden / display.layer / edit.locked 之一；值多半是对的样子，少数乱写。 */
+function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => string, Pd: () => string, v: () => Json): Call {
+  const real: [string, string][] = [];
+  if (d) for (const g of d.reader.guids()) { const ps = partsOf(d.reader, g); if (ps !== "unreadable") for (const p of ps) real.push([g, p.guid]); }
+  const [owner, part] = real.length && rnd() < 0.9 ? real[Math.floor(rnd() * real.length)] : [G(), Pd()];
+  const bad = rnd() < 0.15, num = () => Math.round((rnd() * 4 - 2) * 4) / 4;
+  const kinds: [string, string, () => Json][] = [
+    ["color", "color", v],
+    ["transform", "transform", () => bad ? pick3<Json>(rnd, [{ position: [1, 2] }, { rotation: { axis: [0, 0, 1] } }, "x"]) : ({ position: [num(), num(), num()], ...(rnd() < 0.5 ? { rotation: { axis: [0, 0, 1], angle: Math.round(rnd() * 8) * 45 } } : {}), ...(rnd() < 0.3 ? { scale: [2, 1, 1] } : {}) } as Json)],
+    ["display.hidden", "display", () => bad ? { hidden: "yes" } : { hidden: rnd() < 0.7 }],
+    ["display.layer", "display", () => bad ? { layer: G() } : { layer: { ref: G() }, ...(rnd() < 0.3 ? { hidden: true } : {}) }],
+    ["edit.locked", "edit", () => bad ? { locked: 1 } : { locked: rnd() < 0.7 }],
+  ];
+  const [label, name, value] = kinds[Math.floor(rnd() * kinds.length)];
+  SET_PROPERTY_SEEN[label] = (SET_PROPERTY_SEEN[label] ?? 0) + 1;
+  return { name: "part.setProperty", args: { owner, parts: [part], name, value: value() } };
+}
+const pick3 = <T>(rnd: () => number, xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+const SCENE = gid(0x5c);
+const SEL_DOMAINS = ["point", "edge", "face"] as const;
+/** 大刀第三十五刀「选」：挑一张有行的点 / 边 / 面表，没有 select 列先加（全 0），再写几行 0 / 1；少数写到死行 / 越界（该抛）。 */
+function selectCalls(d: Document, r: () => number): Call[] {
+  const cands: [string, string, number][] = [];
+  for (const g of d.reader.guids()) for (const dom of SEL_DOMAINS) { const t = d.reader.table(g, dom); if (t && t.end > 0) cands.push([g, dom, t.end]); }
+  if (!cands.length) return [];
+  const [g, dom, end] = cands[Math.floor(r() * cands.length)], t = d.reader.table(g, dom)!, out: Call[] = [];
+  if (!t.columns().some((c) => c.name === "select")) out.push({ name: "asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "select", type: "u8" }, values: new Array<number>(end).fill(0) } });
+  const alive: number[] = []; for (let i = 0; i < end; i++) if (t.alive(i)) alive.push(i);
+  const rows = r() < 0.1 ? [end + 3] : alive.filter(() => r() < 0.4);
+  if (rows.length) out.push({ name: "asset.setAttributeValues", args: { guid: g, domain: dom, name: "select", rows, values: rows.map(() => (r() < 0.7 ? 1 : 0)) } });
+  if (r() < 0.05) out.push({ name: "asset.deleteAttribute", args: { guid: g, domain: dom, name: "select" } });   // 拿掉 = 都没选
+  return out;
+}
+/** 大刀第三十五刀「现在在哪一层」：没有编辑器场景先加一个（根 = 1），再写 view_layer 的一格：路径多半是真部件拼的，少数乱写。 */
+function viewLayerCalls(d: Document, r: () => number): Call[] {
+  const path = (): Json => { const n = Math.floor(r() * 3), out: string[] = []; for (let k = 0; k < n; k++) out.push(pid(1 + Math.floor(r() * 5))); return out; };
+  if (!d.reader.has(SCENE) || r() < 0.03) return [{ name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1 + Math.floor(r() * 2)) }, view_layer: { active_path: [], selected: [], active: null } } } }];
+  const k = Math.floor(r() * 4);
+  const [id, value]: [string, Json] = k === 0 ? ["active_path", path()] : k === 1 ? ["selected", [path(), path()].slice(0, Math.floor(r() * 3))] : k === 2 ? ["active", r() < 0.5 ? null : path()] : ["active_path", "nonsense"];
+  return [{ name: "asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: [id], values: [value] } }];
+}
+const runCalls = (x: Document, cs: readonly Call[]): void => { if (!cs.length) return; if (x.gestureOpen) for (const c of cs) x.appendCommand(c.name, c.args); else x.runGesture(cs); };
+
 /** 一条随机的命令：对的、乱写的都有。 */
-function baseCommand(rnd: () => number): Call {
+function baseCommand(rnd: () => number, d?: Document): Call {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const G = () => gid(1 + Math.floor(rnd() * 6)), NOBODY = gid(0x99), Pd = () => pid(1 + Math.floor(rnd() * 5));
   const item = (): Json => ({ guid: Pd(), asset: { ref: rnd() < 0.85 ? G() : NOBODY } });
@@ -85,7 +132,7 @@ function baseCommand(rnd: () => number): Call {
     case 16: return { name: "part.revertProperty", args: { owner: G(), parts: [Pd()], name: "color" } };
     case 17: return { name: "part.setAsset", args: { owner: G(), parts: [Pd()], asset: G() } };            // 摆出圈
     case 18: return { name: "part.setOwner", args: { owner: G(), part: Pd(), to: G() } };
-    case 19: return { name: "part.setProperty", args: { owner: G(), parts: [Pd()], name: "color", value: v() } };
+    case 19: return setPropertyCall(rnd, d, G, Pd, v);
     case 20: return { name: "asset.setPropertyValues", args: { guid: G(), at: [], ids: ["name"], values: [NaN as unknown as Json] } };   // 非数
     case 21: return pick<Call>([                                                                                                    // 参数的样子不对
       { name: "asset.add", args: 42 as unknown as Json },
@@ -213,7 +260,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     const rnd = rng(seed), d = opts.make([WALK_KIT_REGISTRATION]);
     let marks: number[] = [];
     let spoiled: string | null = null;   // 掺坏数那一下查出来的毛病（动作自己的抛会被下面的 try 当成「抛了」吞掉，所以另记）
-    const command = (r: () => number): Call => (opts.calls && r() < 0.5 ? opts.calls(d, r) : baseCommand(r));
+    const command = (r: () => number): Call => (opts.calls && r() < 0.5 ? opts.calls(d, r) : baseCommand(r, d));
     // 显示那一道（第三十三刀）：两个根各一份上游、一个一直跟着账走的假引擎。文档没有部件图那几张登记单 = 不查。
     let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror }[] = [];
     try { scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror() })); } catch { scenes = []; }
@@ -235,6 +282,9 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       { name: "redo", run: (x) => { x.redo(); } },
       // 第二十四刀第 0 节：重新打开最上面那一条；打开了 = 每条命令后面一个记号（0 到 n 都是能回到的记号）
       { name: "reopenGesture", run: (x) => { if (x.reopenGesture()) marks = Array.from({ length: x.gestureCommands!.length + 1 }, (_, k) => k); } },
+      { name: "select", run: (x, r) => runCalls(x, selectCalls(x, r)) },          // 大刀第三十五刀：选区（点 / 边 / 面表上的 select 列）
+      { name: "viewLayer", run: (x, r) => runCalls(x, viewLayerCalls(x, r)) },    // 大刀第三十五刀：编辑器场景的 view_layer
+      { name: "partProperty", run: (x, r) => runCalls(x, [setPropertyCall(r, x, () => gid(1 + Math.floor(r() * 6)), () => pid(1 + Math.floor(r() * 5)), () => [1, "a", null][Math.floor(r() * 3)] as Json)]) },   // 大刀第三十五刀：多给 part.setProperty 几次（盖在真部件上）
       { name: "saveAndConfirm", run: (x, r) => { const s = x.file.freeze({ full: r() < 0.3 }); if (r() < 0.85) x.file.confirm(s); else x.file.discard(s); } },
     ];
     const spoil = badNumbers((why) => { spoiled = why; });

@@ -21,7 +21,7 @@ export class OpenRefusedError extends Error {
   }
 }
 
-/** 「内容文件」怎么认：前半是八行里某一行的 content（image、audio、text）。 */
+/** 「内容文件」怎么认：前半是九行里某一行的 content（image、audio、text）。 */
 const CONTENT_NAMES = new Set(Object.values(TYPES).map((t) => t.content).filter((c): c is string => c !== null));
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const isPlain = (v: unknown): v is Record<string, Json> => v !== null && typeof v === "object" && !Array.isArray(v);

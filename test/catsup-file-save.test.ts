@@ -77,20 +77,36 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("manifest.json")!), '{"contract":11,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
+    eq(dec((await s.files()).get("manifest.json")!), '{"contract":12,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });
 });
 
-describe("第五刀第 5 条 / 第八刀第 10 条：只动清单里的 = 不脏，钉出来不带它们", () => {
+describe("第五刀第 5 条 / 第八刀第 10 条 / 第三十五刀：只动清单里的 = 不脏，可是钉的时候照样写（另记的一笔）", () => {
   it("清单里的列", async () => {
     const f = await openClean(boxPack());
     doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "f64" }, { name: "id", type: "i32" }] });
     f.confirm(f.freeze()); eq(f.dirty, false);
     doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] }); eq(f.dirty, false, "清单里的列不脏");
-    const all = await fullNow(f), geo = all.get(`workpiece/definitions/${gid(1)}/geometry.safetensors`)!;
-    assert(!dec(geo).includes("sel.on"), "清单里的列不写"); assert(dec(geo).includes("sel.id"), "别的列写");
+    eq(f.differences().length, 0, "不进 differences");
+    const s = f.freeze(), files = await s.files(), geo = files.get(`workpiece/definitions/${gid(1)}/geometry.safetensors`);
+    assert(geo !== undefined && dec(geo).includes("sel.on") && dec(geo).includes("sel.id"), "增量钉也带上这一样，清单里的列照写");
+    assert(s.remove.includes(`workpiece/definitions/${gid(1)}/`), "那个文件夹整个重写");
+    f.confirm(s);
+    const s2 = f.freeze(); eq((await s2.files()).size, 1, "回话之后那一笔清掉：下一次只有 manifest"); f.discard(s2);
+    const all = await fullNow(f), g2 = all.get(`workpiece/definitions/${gid(1)}/geometry.safetensors`)!;
+    assert(dec(g2).includes("sel.on"), "整份钉也写");
+  });
+  it("钉了、回话之前又动了 = 那一笔留着", async () => {
+    const f = await openClean(boxPack());
+    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "f64" }] });
+    f.confirm(f.freeze());
+    doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] });
+    const s = f.freeze();
+    doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [1] });
+    f.confirm(s);
+    const s2 = f.freeze(); assert((await s2.files()).has(`workpiece/definitions/${gid(1)}/geometry.safetensors`), "钉之后又动的那一下还在下一次里"); f.discard(s2);
   });
 });
 

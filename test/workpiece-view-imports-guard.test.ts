@@ -18,6 +18,7 @@
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 5 段：lib/catsup-file 的出口、字节库只有谁用、禁词、测试不碰老样本 + 对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 3 段：src/workpiece-view 出自己文件夹只许五个出口、asset 那一层只许类型、钉 7 行；只读只听的禁词；上一代名单钉 0；各带对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：lib/dependency 进名单，十三个文件夹；施工单这一刀漏写「进名单」，统筹 11-23 补定；它往外只许哪几个出口由 test/dependency.test.ts 管）。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀：lib/editor-scene、src/select 进名单，照第三十四刀 src/view、src/pick 的先例；文件库禁词守卫放过类型表 editor_scenes 那一行，统筹 11-26 定）
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
 import { describe, it, eq } from "./runner.mjs";
@@ -25,7 +26,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -199,6 +200,10 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     const bad = [...files("lib/catsup-file")].flatMap((f) => fileWords(f, fs.readFileSync(f, "utf8")));
     eq(bad.join("\n"), "", "文件库只认识类型、文件、字节：别的住上层；它不替人做步、也不写进工件");
     eq(fileWords("x.ts", "// Scene parts\nconst ok = 1;\naw.writer.x(); h = aw.history;").join("；"), "x.ts:1: 出现了「Scene」；x.ts:3: 出现了「.writer」", "对照：守卫点得出来");
+    eq(FILE_WORDS_PASS.length, PIN_FILE_WORDS_PASS, "放过的行只许减");
+    eq(fileWords("lib/catsup-file/types.ts", '  editor_scenes: row("editor_scene.json"),   // 注释\n  scenes: row("scene.json"),').join("；"), "lib/catsup-file/types.ts:2: 出现了「scene」", "对照：只放过那一行，别的类型名照红");
+    eq(fileWords("lib/catsup-file/types.ts", '  editor_scenes: row("editor_scene.json"),   // 场景 scene').join("；"), "lib/catsup-file/types.ts:1: 出现了「scene」", "对照：那一行后面的注释里再写 scene 照红");
+    eq(fileWords("lib/catsup-file/file.ts", '  editor_scenes: row("editor_scene.json"),').join("；"), "lib/catsup-file/file.ts:1: 出现了「scene」", "对照：别的文件里照红");
   });
   it("第八刀第 4 节（测试第 13 条）：lib/catsup-file 也不出现看法、修改锁（注释也算）", () => {
     eq(fileWords("x.ts", "// 看法\nconst ok = 1;\n// 修改锁\n// 锁上、不算改过的地方").join("；"), "x.ts:1: 出现了「看法」；x.ts:3: 出现了「修改锁」", "对照：两样都点得出来，最后一行不算");
@@ -238,9 +243,13 @@ function namedImports(f: string, src: string, target: string, banned: ReadonlySe
   return out;
 }
 /** lib/catsup-file 的禁词（施工单第五刀第 8 节；第八刀第 4 节加看法、修改锁）：一行出现第一个就记一条。 */
+/** 禁词守卫放过的行：逐字比、钉 1 行（大刀第三十五刀，统筹 11-26 定）。这道守卫守的是「文件库不认识场景是什么」；
+ *  类型表里的这一行只是名字对文件名，和别的类型一样，没让文件库多知道任何事——守卫按字眼圈大了。只许减。 */
+const FILE_WORDS_PASS = ["  editor_scenes: row(\"editor_scene.json\"),"];
+const PIN_FILE_WORDS_PASS = 1;
 function fileWords(f: string, src: string): string[] {
   const out: string[] = [];
-  src.split("\n").forEach((l, i) => { const w = /parts|placement|transform|scene|paint|gesture|policy|部件|摆放|手势|按键|\.history|\.writer|看法|修改锁/i.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
+  src.split("\n").forEach((l, i) => { if (f === "lib/catsup-file/types.ts" && FILE_WORDS_PASS.some((p) => l.startsWith(p) && !/scene/i.test(l.slice(p.length)))) return; const w = /parts|placement|transform|scene|paint|gesture|policy|部件|摆放|手势|按键|\.history|\.writer|看法|修改锁/i.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
   return out;
 }
 /** 写明的例外：第 2 段排版的测试直接 import lib/catsup-file/format.ts（字节一个一个对，公开的面上只看得到整份包）。

@@ -2,6 +2,7 @@
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第二十一刀」第 6 节（和「补」那一小节第四件 ③：file 转手的成员）。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 2 段：第 1–7 条 + file 转手的成员）。
 // edited 2026-11-25 by Claude Opus 5.5（第 3 段：第 8 条打开文件也走 document、第 9 条历史作废）。
+// edited 2026-11-26 by Claude Opus 5.5（大刀第三十五刀）：末尾一节「选区和现在在哪一层」——只写不算改过的地方戳不变、锁着照样写、存了再开原样回来。
 // edited 2026-11-25 by Claude Opus 5.5（大刀第二十二刀第 1 段）：测试的两张表交上名单的五样；第 9 条的名单多一张 UnsavedAssets。
 // 只用 document 的口（样子 = 经 doc.reader 倒出来的全部东西）；文件库只拿来对「对外的成员」。样本全是这里手写的新的。
 // 一、规矩不是可选的：自带三张登记单 = 摆出圈、重号落定都被拒；不给部件那张 = 部件的命令不在清单里，同样的写落得下来。
@@ -13,7 +14,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import type { Call, Json } from "../lib/undo/index.ts";
 import { CatsupFile, memoryFiles } from "../lib/catsup-file/index.ts";
-import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, type Broken, type Document, type Registration } from "../lib/document/index.ts";
+import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Broken, type Document, type Registration } from "../lib/document/index.ts";
 import { TinyBlob } from "./undo-blobs-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
@@ -373,5 +374,79 @@ describe("第二十二刀测试第 2 条：规矩说明自己问哪几张表，�
     const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "e", now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, asking(["DependencyGraph"])] });
     const e5 = threw(() => door.open());
     assert(e5 !== null && /which is not load-bearing/.test(e5.message), `打开时问不承重的：${e5?.message}`);
+  });
+});
+
+describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_UNSTAMPED）", () => {
+  const B = gid(0x20), S = gid(0x21);
+  /** 一份几何 B（点 / 边 / 面三张表各 3 行，一列 w）+ 一个编辑器场景 S（根 = A1）。 */
+  function scene(): Document {
+    let n = 0;
+    const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS, unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "document.test" });
+    d.runGesture([...SETUP,
+      { name: "asset.add", args: { guid: B, type: "definitions", properties: { name: "box" } } },
+      ...["point", "edge", "face"].flatMap((dom): Call[] => [
+        { name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "w", type: "f64" } } },
+        { name: "asset.addElements", args: { guid: B, domain: dom, count: 3, values: { w: [1, 2, 3] } } },
+      ]),
+      { name: "asset.add", args: { guid: S, type: "editor_scenes", properties: { root: { ref: A1 }, view_layer: { active_path: [], selected: [], active: null } } } },
+    ]);
+    return d;
+  }
+  const stamps = (d: Document) => J([B, S].map((g) => { const x = d.reader.find(g, []) as AssetDoc; return [x._etag, x._timestamp]; }));
+  const addSel = (dom: string): Call => ({ name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "select", type: "u8" }, values: [0, 0, 0] } });
+  const writeSel = (dom: string, rows: number[]): Call => ({ name: "asset.setAttributeValues", args: { guid: B, domain: dom, name: "select", rows, values: rows.map(() => 1) } });
+  const view = (path: string[]): Call => ({ name: "asset.setPropertyValues", args: { guid: S, at: ["view_layer"], ids: ["active_path", "selected", "active"], values: [path, [[P(1)]], [P(1)]] } });
+  const selectAll: Call[] = ["point", "edge", "face"].flatMap((dom) => [addSel(dom), writeSel(dom, [0, 2])]);
+
+  it("一步里只写选区和 view_layer：两样东西的戳都不变；样子变了、进撤销", () => {
+    const d = scene(), before = stamps(d), start = look(d);
+    d.runGesture([...selectAll, view([P(1)])]);
+    eq(stamps(d), before, "戳不变");
+    eq(J(Array.from(d.reader.table(B, "face")!.column("select") as ArrayLike<number>)), "[1,0,1]", "选区写进去了");
+    eq(J(d.reader.find(S, ["view_layer", "active_path"])), J([P(1)]), "现在在哪一层写进去了");
+    eq(d.undo(), true); eq(look(d), start, "撤一下 = 回到没选之前");
+  });
+  it("对照：同一步里再改一个算改过的地方（B 的 name）= B 换戳；换根也算改过", () => {
+    const d = scene(), b0 = (d.reader.find(B, []) as AssetDoc)._etag, s0 = (d.reader.find(S, []) as AssetDoc)._etag;
+    d.runGesture([...selectAll, set(B, "name", "b2")]);
+    assert((d.reader.find(B, []) as AssetDoc)._etag !== b0, "B 换戳");
+    d.runGesture([{ name: "asset.setPropertyValues", args: { guid: S, at: ["root"], ids: ["ref"], values: [A2] } }]);
+    assert((d.reader.find(S, []) as AssetDoc)._etag !== s0, "换根 = S 换戳");
+  });
+  it("锁着：加 select 列、写 select、写 view_layer 都落得下来；别的照旧被拒", () => {
+    const d = scene();
+    d.setWriteLock((what) => `locked (${what})`);
+    const before = stamps(d);
+    d.runGesture([...selectAll, view([P(1)])]);
+    eq(stamps(d), before, "落得下来、戳不变");
+    eq(J(Array.from(d.reader.table(B, "point")!.column("select") as ArrayLike<number>)), "[1,0,1]");
+    // 拿掉 select 列 = 没有选中的（没有这一列 = 那张表里没有选中的）：也是看法，锁着也落得下来
+    d.runGesture([{ name: "asset.deleteAttribute", args: { guid: B, domain: "face", name: "select" } }]);
+    eq(d.reader.table(B, "face")!.columns().some((c) => c.name === "select"), false, "拿掉 select 列也落得下来");
+    eq(stamps(d), before, "戳还是不变");
+    const refused: [string, Call][] = [
+      ["改 w", { name: "asset.setAttributeValues", args: { guid: B, domain: "face", name: "w", rows: [0], values: [9] } }],
+      ["加行", { name: "asset.addElements", args: { guid: B, domain: "face", count: 1, values: { w: [4] } } }],
+      ["删行", { name: "asset.deleteElements", args: { guid: B, domain: "face", rows: [1] } }],
+      ["加别的列", { name: "asset.addAttribute", args: { guid: B, domain: "face", spec: { name: "x", type: "u8" }, values: [0, 0, 0] } }],
+      ["换根", { name: "asset.setPropertyValues", args: { guid: S, at: ["root"], ids: ["ref"], values: [A2] } }],
+      ["改名字", set(B, "name", "b2")],
+    ];
+    for (const [what, c] of refused) {
+      const start = look(d), e = threw(() => d.runGesture([c]));
+      assert(e !== null && e.name === "RefusedError", `${what}：被拒（${e?.message}）`);
+      eq(look(d), start, `${what}：什么都没变`);
+    }
+  });
+  it("存了再开：select 列和编辑器场景原样回来", async () => {
+    const d = scene();
+    d.runGesture([...selectAll, view([P(1)])]);
+    const door = await inspectDocument(memoryFiles(await saved(d)), { ...opened(STANDARD_REGISTRATIONS), unstamped: STANDARD_UNSTAMPED });
+    eq(door.blocking.length + door.droppable.length, 0, "进门没有问题");
+    const e = door.open();
+    for (const dom of ["point", "edge", "face"]) eq(J(Array.from(e.reader.table(B, dom)!.column("select") as ArrayLike<number>)), "[1,0,1]", `${dom}.select 回来了`);
+    eq(J(e.reader.find(S, [])), J(d.reader.find(S, [])), "编辑器场景回来了（连戳）");
+    eq(e.reader.table(B, "face")!.columns().find((c) => c.name === "select")?.type, "u8", "还是 u8");
   });
 });

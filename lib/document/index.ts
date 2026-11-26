@@ -366,7 +366,7 @@ class Doc implements Document {
   }
 }
 
-export { STANDARD_REGISTRATIONS } from "./standard.ts";
+export { STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED } from "./standard.ts";
 
 /** 历史的两个动作（命令清单的第三段；施工单「第二十一刀」第 3 节、补第 3 件）。它们不是编辑命令：是 document 的 undo / redo 两个口。 */
 export const HISTORY_ACTIONS: readonly { readonly name: string; readonly doc: string }[] = Object.freeze([
