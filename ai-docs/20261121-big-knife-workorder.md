@@ -6916,3 +6916,116 @@ export function pickAt(reader: AssetReader, root: Guid, pf: PointerFrame, vp: Vi
 **停下来问的**：锁着时这几处过不了门；要改 `lib/undo`、`lib/asset-workpiece`、`lib/document` 对外的口；现成的底层命令写不了这几处；桥对不上行。
 
 **报**：三句（做了什么；测试——你跑的；和这一页不一样的地方）+ 图的路径 + 一个数：一万张面的东西上全选一下多少毫秒。
+
+## 第三十六刀：吸附和对齐（user 批 60 分钟；做完停下，等 user）
+
+> written 2026-11-26 04:5x by Claude Fable 5.2（Catsup统筹）。读的是老程序的 `src/editor/solver.ts`、`tools/mesh-snap.ts`、`src/scene/world-view.ts` 的读接口，和 11-23 的留档 `ai-docs/20261123-snap-engine-data-needs.md`。老文件一行不改、不删，留着当参考（清点旧代码那一步一起处理）。
+
+**user 定的（总账 1.692、1.695；原话在那里）**
+
+- 自由建模和硬表面是**两个对齐的逻辑，两个系统**，不合成一台。
+- 每一种几何交一份很平的「能吸的样子」，两个系统读同一份。
+- 不平的面、挡没挡住，按三角形算。
+- 参考线、参考点、圆这些，现在不做，留着位置，等它们回来一起接。
+- 硬表面那一套现在没人用，顺便一口气做。
+- 规则照抄：「基本上都是规则照抄和机械翻译」。**这一刀不改任何一条吸附的规则、不改任何一个常数。**
+
+**新的线里放哪**
+
+```
+src/snap/
+  shape.ts        能吸的样子（一样东西一份，本地坐标；现算，不留）
+  world.ts        把场景里看得见的每一份摆放排成一份（世界坐标要用时现乘）
+  align/          硬表面的对齐引擎
+    solve.ts      判断：给目标清单和指针，挑出赢的那个点 —— 原样搬
+    targets.ts    从 world 长出目标清单 —— 照新的数据重写
+    occlusion.ts  挡没挡住、线上被挡的那几段 —— 按三角形重写
+    plane.ts      挑画在哪个平面上 —— 判断原样，读几何的地方重写
+  freeform.ts     自由建模的吸附：点（含原点）> 线（边、三根轴）> 面 —— 规则原样，读几何的地方重写
+  increments.ts / intent.ts / hysteresis.ts   整格整角、意图门、防抖 —— 原样搬
+```
+
+**一、能吸的样子**
+
+```ts
+// src/snap/shape.ts
+export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number }   // 来历：哪样东西、哪种图元、哪一行
+export interface SnapShape {
+  readonly asset: Guid;
+  readonly points:   { readonly count: number; readonly position: Float64Array /* 米，xyz */; readonly row: Int32Array };
+  readonly segments: { readonly count: number; readonly ends: Int32Array /* 两头各是第几个 points */; readonly row: Int32Array };
+  readonly faces:    { readonly count: number; readonly loopStart: Int32Array; readonly loop: Int32Array /* 一圈各是第几个 points */;
+                       readonly plane: Float64Array /* 法向 xyz + 距离，一张 4 个数 */; readonly planar: Uint8Array /* 这一圈点都在这张平面上（容差 coplanarTol）= 1 */;
+                       readonly row: Int32Array };
+  readonly tris:     { readonly count: number; readonly corners: Int32Array /* 三个角各是第几个 points */; readonly face: Int32Array /* 属于第几张 faces */ };
+  readonly coplanarTol: number;   // 多近算在同一个平面上（米）；照老的那把尺
+}
+/** 这样东西的几何认不出、或者它这一种几何还不会交 = null。按 definition_type 分发；现在只有 mesh 一种会交。 */
+export function snapShapeOf(reader: AssetReader, asset: Guid): SnapShape | null;
+```
+
+- 藏着的图元不进这一份（老的：藏着的不当目标、也不挡）。补出来的边（显示几何里 `edge = -1` 的）不进 `segments`。
+- 三角形和拾取、渲染是同一份切法（`displayGeometry`），不另切。
+- 表里的「第几个」只在这一份里有意思，不出这个文件夹；往外说哪一个图元，一律用 `ElementRef`（老的类型里凡是内核编号的地方都换成它，要说哪一份摆放时再加上路）。
+- 洞、圆心现在没有东西会填，不加这两栏；硬表面那种几何回来时再加。
+- **不留**：每问一次现算。屏幕索引不做。要留一份算好的 = 为了快加数据，得先报统筹和 user。
+
+```ts
+// src/snap/world.ts
+export interface SnapPart { readonly path: readonly string[]; readonly shape: SnapShape; readonly matrix: Float64Array;
+                            readonly tier: 0 | 1 | 2 /* 相对现在这一层：0 自己；1 父母、孩子、父母的孩子；2 别的 —— 老的 tierOf 的意思 */ }
+export interface SnapWorld { readonly parts: readonly SnapPart[]; readonly frame: { readonly origin: Pt3; readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 } /* 现在这一层的原点和三根轴 */ }
+/** 走 walk：藏着的、不在的不进，转圈的不往下；同一样东西的 shape 一次调用里只算一次。 */
+export function snapWorldOf(reader: AssetReader, root: Guid, activePath: readonly string[]): SnapWorld;
+```
+
+**二、硬表面的对齐引擎（`src/snap/align/`）**
+
+- **原样搬**（和老文件比，只许动 import 和类型名；报两边的行数）：`solvePoint`、`intersect1D`、`Constraint` / `Locus` / `ConTag` / `ToolTarget`、`RANK`、`EPS` / `frameEps` / `epsScale`、`TIER_EPS` / `TIER_DIST`、`carrierIntersect`、`lineFaceIntervals`、挑平面那一半里不读几何的（`mkAxisPlane`、`inferAxisByDirection`、`grazing`、`pickByFacing`、`axisPlane`、`cameraPlane`、`resolvePlane` 和 `resolveRectPlane` 的裁决次序）。`ConTag.kind` 一个不少，没数据的那几种也留着。
+- **照新的数据重写**（意思照老的逐条对，下面每条老文件里都有一段）：
+  1. 端点：每个点；手里的不算。
+  2. 中点、边上：每条线段；手里的点只是把一条旧边切开时，两侧并回一条（`edgeTargets` 的并链，那一段的注释写着为什么）；链的两头有一头在手里 = 整条不算。
+  3. 原点；从锚点、原点、充能过的点出发的三根轴线（斜面上再加面里的两个方向）；`lines: false` 时不出。
+  4. 轴 × 面、轴 × 边。**轴 × 面只对平的面出。**
+  5. 面 × 面的交线，裁到两张面的范围里。**只对平的面出。** 手里的面不出。
+  6. 充能过的边的延长线，和它跟附近的边、别的延长线的交点。
+  7. 工具自带的目标、透视点、画面平面兜底：原样。
+  8. **现在不出、位置留着**：参考点、参考线、参考圆、参考球、格点、圆心。`targets.ts` 里写一句它们各自等什么数据，欠账页我来记。
+- **挡没挡住**（`occlusion.ts`）：射线打三角形。贴在面上的点不算被那张面挡（`coplanarTol`）；不被自己挨着的面挡；手里的面透明，除非 `hand.opaque`。线上被挡的那几段（`occludedSpansOnLine`）同样按三角形。
+- **挑平面**：指针下的面是平的 = 老的面锁；**不平的 = 不出面锁，照指针下没有面往下裁**。「落在面上」的那一点按三角形算。
+- **手里拿着的**照来历问：
+
+  ```ts
+  export interface AlignHand { has(point: ElementRef): boolean; faces?(face: ElementRef): boolean; readonly opaque: boolean }
+  ```
+
+  同一样东西摆了好几份，问的是同一个 `ElementRef`，所以每一份里的那个点都算在手里。
+- 入口照老的两个：`snapPoint(world, pf, vp, x, y, tolPx, query)` 和 `resolvePlane(world, pf, vp, x, y, tolPx, opts)`；`AlignQuery` 的栏不变（`hand` 换成上面这个）。
+
+**三、自由建模的吸附（`src/snap/freeform.ts`）**
+
+`meshSnapTarget` 的规矩一条不改：吸附圈里最近的点（含原点）> 线（边上最近的点、三根轴）> 指针射线打到的面；会动的点、连着它们的边和面不算；没有遮挡；**只吸现在这一层自己的几何**（老的也是）。
+
+```ts
+export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x: number, y: number, radiusPx: number,
+                             moving: { has(point: ElementRef): boolean }): { readonly p: Pt3; readonly kind: SnapKind } | null;
+```
+
+**四、原样搬的小文件**：`increments.ts`、`intent.ts`、`snap-hysteresis.ts`。`pp-stops.ts`（推拉的高度停靠）和 `guide-curves.ts`（参考圆、参考球的数学）不搬，等推拉和参考几何回来。
+
+**规矩**
+
+- 新的文件不 import 老的 `src/editor`、`src/scene`、`src/mesh`、`src/kernel`，除了纯数学的 `geom.ts`、`xform.ts` 和 `Pt3` 这类类型（照第三十四刀登记进守卫）。
+- 不加命令，不碰元婴的口，不加任何留着的数据。
+- 碰到判断那一半里夹着读几何的、搬不动的；碰到两句话顶着；碰到要改规则才写得下去的：停下来报，不自己定。
+
+**怎么知道翻对了**
+
+- 常驻的只挂两处，都在公共乱走上，都是算出来的：① 朝一个看得见、没被挡的点正对着问（两个系统各问一次）→ 交回的点离它不超过容差；② 朝一个画出来的三角形的中心正对着问 → 交回的点在那条射线上，不比中心远。各弄坏一次确认会红。
+- 开发时怎么查你定（照老测试改几条当脚手架可以），做完不留进仓。老测试的期望值不是标准：对不上先看是老的规矩还是翻错了，拿不准报我。
+
+**开发页和图**：指针移到哪，画出吸到的点和它是哪一种（两个系统能切）。图：硬表面那一套 ① 端点 ② 中点 ③ 边上 ④ 面上 ⑤ 给一个锚点，吸在它出发的轴线上；自由建模 ⑥ 点 ⑦ 边 ⑧ 面。
+
+**量（只报，不为它改结构）**：一万张面上问一次，两个系统各多少毫秒，拆成三截：算能吸的样子、长目标、求解。另外看一眼第三十四刀量到的「算一次显示几何 43 毫秒」花在哪：有明显写得啰嗦的地方（重复分配、重复走表）可以顺手写紧并报前后的数；不加留着的数据。
+
+**报**：三句（做了什么；测试——你跑的；和这一页不一样的地方）+ 原样搬的那几段两边的行数 + 图的路径 + 上面的数 + 现在不出的目标清单。做完停下，等 user。
