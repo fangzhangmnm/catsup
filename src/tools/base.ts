@@ -2,6 +2,10 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 手势的一生只走 document 现成的口（第三十二刀写紧过的拖动那条路）：按下 = beginGesture + insertMark；每一帧 = rollbackToMark → 工具交的那几条
 //   appendCommand → publishFrame；抬起 / 回车 = commitGesture；Esc / 指针取消 / 换工具 = cancelGesture。写被拒（锁着、命令不收）= 取消这一下、提示行说为什么。
+// 每一帧先退回记号、再问工具（统筹 11-26 批）。全部工具一个规矩：
+//   · 工具在 frame / typed 里读到的，永远是这个手势开头的样子（真身），不是上一帧的预演。
+//   · 没在手势里的时候（hover、begin）读到的是现在的样子。
+//   · 工具要是真需要预演之后的样子，自己照交出去的调用算，不向底座要；碰到这种情况先报统筹。
 // 笔：轻按是找、重按是落、抬笔是全部落定（ai-docs/20261113-freeform-pen-grammar.md；判重按 = src/controller/hard-press.ts，原样）。鼠标、手指按下就落。
 // 锁：X / Y / Z = 沿那根轴，同一个键再按 = 取消，Shift + 键 = 锁面（src/controller/axis-constraint.ts，原样）；方向 = 现在这一层的坐标架。
 // 对外的状态是一份算出来的数据（state），下游开账（cursor）在同步点取「哪几栏变了」，自己去读 state；不向底座要别的东西。
@@ -108,21 +112,17 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     marks = { m: null, gs: [], hint: null };   // 这一帧工具写了、还没交出去的提示和标记一起丢（不然下一下会盖掉「没做成」）
     set({ gesture: null, typing: null, locks: { axis: null, plane: null }, snap: null, guides: [], ...(why ? { hint: why } : {}) });
   };
-  /** 退回记号，跑这一份调用，发布。写被拒 / 命令抛 = 整个手势取消、提示行说为什么。 */
-  const run = (calls: readonly Call[] | null): boolean => {
-    if (!g) return false;
-    try {
-      doc.rollbackToMark(g.mark);
-      if (calls) for (const c of calls) doc.appendCommand(c.name, c.args);
-      doc.publishFrame();
-      return true;
-    } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return false; }
-  };
+  /** 一帧：退回记号 → 问工具（读到的是手势开头的样子）→ 跑它交的调用 → 发布。写被拒 / 命令抛 = 整个手势取消、提示行说为什么。 */
   const rerun = (): void => {
     if (!g) return;
+    try { doc.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     const ctx = ctxOf();
     const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing) : g.gesture.frame(ctx, g.last);
-    if (run(calls)) flushMarks();
+    try {
+      if (calls) for (const c of calls) doc.appendCommand(c.name, c.args);
+      doc.publishFrame();
+    } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
+    flushMarks();
   };
   const begin = (at: PointerSample): void => {
     const tool = tools.get(st.tool)!, ctx = ctxOf(), gesture = tool.begin(ctx, at);

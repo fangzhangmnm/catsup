@@ -1,6 +1,7 @@
 // 大刀第三十八刀：工具的底座的三道常驻检查（施工单 ai-docs/20261121-big-knife-workorder.md「第三十八刀」第 8 条）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 //   ① 经底座跑 = 同一串命令调用直接跑（随机的指针 / 键，每个手势落定的那一份调用记下来，另一份文档 runGesture 照放，样子逐字一样）；
+//      顺带：每一帧问工具的时候，文档的样子 = 按下那一刻的样子（底座先退回记号再问；第四十刀统筹批的规矩）；
 //   ② 取消之后一个字不变、历史不多一步（拖到一半 Esc / 指针取消 / 换工具）；
 //   ③ 锁着时能选、不能移动旋转缩放（document 的写锁：选区是看法、照写；挪点被拒 = 这一下取消、一个字不变）。
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -35,15 +36,17 @@ function camera(): OrbitCamera {
   const c = new OrbitCamera(); c.projection = "persp"; c.target = { x: 0, y: 0, z: 0 }; c.halfH = Math.tan(c.fovY / 2) * 3; c.yaw = -0.8; c.pitch = 0.5;
   return c;
 }
-/** 记下每个手势落定的那一份调用（最后一次 frame / typed 交的）。 */
-function recording(tools: readonly Tool[], log: { last: readonly Call[] | null }): Tool[] {
+/** 记下每个手势落定的那一份调用（最后一次 frame / typed 交的）。给了 d：每一帧问工具时比一下文档的样子 = 按下那一刻的样子。 */
+function recording(tools: readonly Tool[], log: { last: readonly Call[] | null }, d?: Document): Tool[] {
   return tools.map((t) => ({
     id: t.id,
     begin(ctx, at) {
+      const at0 = d ? look(d) : "";
       const g = t.begin(ctx, at);
       if (!g) return null;
-      const w: ToolGesture = { label: g.label, frame: (c, s) => (log.last = g.frame(c, s)) };
-      if (g.typed) { const ty = g.typed; (w as { typed?: ToolGesture["typed"] }).typed = (c, x) => (log.last = ty(c, x)); }
+      const same = (how: string) => { if (d) eq(look(d), at0, `${t.id} ${how}：问工具的时候读到的不是这一下开头的样子`); };
+      const w: ToolGesture = { label: g.label, frame: (c, s) => { same("frame"); return (log.last = g.frame(c, s)); } };
+      if (g.typed) { const ty = g.typed; (w as { typed?: ToolGesture["typed"] }).typed = (c, x) => { same("typed"); return (log.last = ty(c, x)); }; }
       return w;
     },
   }));
@@ -78,7 +81,7 @@ describe("工具的底座（第三十八刀）", () => {
   it("① 随机的指针 / 键经底座跑 = 同一串命令调用直接跑", () => {
     for (const seed of [1, 2, 3, 4, 5]) {
       const A = makeDoc(), B = makeDoc(), log = { last: null as readonly Call[] | null };
-      const r = rig(A, recording(ALL, log)), R = rnd(seed);
+      const r = rig(A, recording(ALL, log, A)), R = rnd(seed);
       let committed = 0;
       for (let g = 0; g < 24; g++) {
         r.base.setTool(ALL[Math.floor(R() * ALL.length)].id);

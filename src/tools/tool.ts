@@ -1,6 +1,10 @@
 // src/tools/tool.ts —— 一把工具 = 一个模块（大刀第三十八刀，施工单 ai-docs/20261121-big-knife-workorder.md「第三十八刀」）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 工具只交命令调用，不碰 document：开手势、每帧退回重跑、发布、落定、取消全归底座（base.ts）。工具不留跨两次手势的东西。
+// 读到的是什么样子（统筹 11-26 批，全部工具一个规矩）：
+//   · frame / typed 里读到的，永远是这个手势开头的样子（真身），不是上一帧的预演——底座先退回记号、再问工具。
+//   · 没在手势里的时候（hover、begin）读到的是现在的样子。
+//   · 真需要预演之后的样子，自己照交出去的调用算，不向底座要；碰到这种情况先报统筹。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import type { EditorScene } from "../../lib/editor-scene/index.ts";
