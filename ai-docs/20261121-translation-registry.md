@@ -20,6 +20,7 @@
 | 4 | 老的切三角 | `display-geometry.ts` 的 1 条 import | 显示几何 → `src/format/triangulate.ts`（48 行，纯数学） | 1 条 | 两个建模内核那两集搬进库里 |
 | 5 | 画进撤销库 | `src/paint-blob/painting.ts`，5 条 import | 画（撤销库里的一个 blob）↔ 画画内核的拷贝（工件、封步、令牌、撤销步、ora 编解码，五个文件） | 349 行 | 施工单第二刀批的这一处（新的线里唯一 import 内核的文件）；长期留着（设计里定的唯一一处 import 画画内核的地方） |
 | 6 | 老的自由建模内核 | `src/freeform/kernel-bridge.ts`，2 条 import（2026-11-26 大刀第二十九刀） | 新的表 ↔ 老内核 `MeshKernel`（`src/mesh/mesh-kernel.ts`）和按名字读写保留名的小函数（`src/mesh/reserved-columns.ts`） | 约 250 行 | 统筹的定义定的这一处（新的线里唯一 import 老内核的文件）；`src/mesh` 搬家另说 |
+| 7 | 老程序引控制器的表 | 老的 `src/app`、`src/editor` 里 22 个文件（往里） | 老程序 → `src/controller`（键位、立场、手感、放置……这几张表，大刀第三十八刀进了新的线） | 22 个文件 | 老程序的文件、不在编译里；以后要么搬进新的线、要么删掉，降到 0（统筹 11-26 定） |
 
 不在新的线里、记一笔的：老程序里 `src/paint/`（4,521 行）是老程序和画画内核之间的那一层；测试里拿老版本当标准答案的那些。
 
@@ -46,3 +47,4 @@
 - 2026-11-26：大刀第三十一刀删了 `lib/workpiece`、`lib/commands`、`lib/undo-tables`、`lib/gesture-policy`（只有测试在用）；第 1 行（嵌着的画）、第 2 行（撤销库踩着画画内核）跟着库没了，往外的名单 20 → 13 条。edited by Claude Opus 5.5（Catsup小弟） 第三十一刀戊又把 `src/workpiece-view/mirror.ts` 搬去 `test/source-mirror.ts`（只有测试用），往外 13 → 12 条。
 - 2026-11-26：大刀第三十二刀加转接 `src/workpiece-view/stream-adapter.ts`（#3 往外 12 → 15 条；显示那一头出文件夹 7 → 10 行，出口多两个：块流、几何的类型）。过渡用，接口重写时删。统筹 11-26 同意登记。
 - 2026-11-26：大刀第三十三刀删了转接 `stream-adapter.ts`（渲染器直接拉 `SceneSource`），#3 往外 15 → 12 条，显示那一头出文件夹 10 → 7 行。edited by Claude Opus 5.5（Catsup小弟）
+- 2026-11-26：`src/controller`、`src/tools` 进新的线（大刀第三十八、三十九刀，统筹 11-26 定；Claude Opus 5.5，Catsup小弟）。往外 #6 加四条 `src/kernel/geom.ts`（`src/controller/lock-drag.ts`、`src/tools/{base,tool,transform}.ts`），27 → 31 条；`src/controller/units.ts → src/format/unit-systems.ts` 不登记，`unit-systems.ts` 原样拷进 `src/controller`（它不 import 任何东西，老的那一份老程序清掉时删）。新的一处 #7 = 往里 22 个文件，0 → 22，只许降。

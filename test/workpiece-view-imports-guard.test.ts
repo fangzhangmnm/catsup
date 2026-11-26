@@ -27,7 +27,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/snap"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/snap", "src/controller", "src/tools"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -69,14 +69,46 @@ const OUT: Record<string, readonly string[]> = {
     "src/snap/intent.ts → src/kernel/geom.ts",
     "src/snap/shape.ts → src/kernel/geom.ts",
     "src/snap/world.ts → src/kernel/geom.ts",
+    // 大刀第三十九刀（统筹 11-26 定，照 src/snap 的先例）：src/controller、src/tools 进新的线，借的向量小函数和 Pt3 的类型照旧引 src/kernel/geom.ts
+    "src/controller/lock-drag.ts → src/kernel/geom.ts",
+    "src/tools/base.ts → src/kernel/geom.ts",
+    "src/tools/tool.ts → src/kernel/geom.ts",
+    "src/tools/transform.ts → src/kernel/geom.ts",
   ],
 };
-const PIN_OUT = 27;   // 大刀第三十六刀：src/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 31;   // 大刀第三十九刀：src/controller、src/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
-const IN: Record<string, readonly string[]> = {};
-const PIN_IN = 0;
+const IN: Record<string, readonly string[]> = {
+  // 大刀第三十九刀（统筹 11-26 定）：src/controller 进了新的线，老程序里引它（键位、立场、手感、放置……）的 22 个文件。
+  //   它们是老程序的文件、不在编译里（tsconfig 不收）；以后要么搬进新的线、要么删掉，这张名单降到 0。
+  "#7 老程序引控制器的表 · 老的 src/app、src/editor → src/controller · 去向：老程序搬进新的线或删掉，降到 0": [
+    "src/app/context-bar.ts",
+    "src/app/gestures.ts",
+    "src/app/input-dom.ts",
+    "src/app/main.ts",
+    "src/app/mfd.ts",
+    "src/app/paint-workbench.ts",
+    "src/app/session.ts",
+    "src/app/ui/command-board.ts",
+    "src/app/view-gizmo.ts",
+    "src/editor/axis-keys.ts",
+    "src/editor/editor.ts",
+    "src/editor/plane-gizmo.ts",
+    "src/editor/solver.ts",
+    "src/editor/tap-train.ts",
+    "src/editor/tool-config.ts",
+    "src/editor/tool-handler.ts",
+    "src/editor/tools/mesh-handles.ts",
+    "src/editor/tools/mesh-pull.ts",
+    "src/editor/tools/mesh-transform.ts",
+    "src/editor/tools/selecting.ts",
+    "src/editor/transform-gizmo.ts",
+    "src/editor/xr-pointer-frame.ts",
+  ],
+};
+const PIN_IN = 22;   // 大刀第三十九刀：0 → 22（上面 #7）；只许降
 
 const onLine = (t: string) => LINE.some((x) => t === x || t.startsWith(x + "/"));
 function* files(dir: string): Generator<string> {
