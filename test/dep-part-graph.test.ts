@@ -4,6 +4,7 @@
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，第十三刀（改）4½、第十四刀、第十六刀）：两张图直接听工件、只有这一刻、问到才补账；坏了 = 源的 doc() 抛
 //   （一次 = 记 fault、重算成、部件图下一次发布叫两个 null；一直 = 读就抛、发布不往外抛）。第十七刀两个假源并成一个（edited 2026-11-24）。
 // 笨办法在 ref-walk-kit.ts：依赖图 = 每样东西的 JSON 里数引用；部件图 = 照走法的认法数认得出的 parts 里的 asset。全程不调 rebuildRefs()。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 1 段）：原型上多了上名单的三样（loadBearing、snapshot、scratch）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetReader, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { AssetChanges } from "../lib/asset-workpiece/index.ts";
@@ -419,8 +420,8 @@ describe("第十三刀（改）测试第 9 条、第 10 条两张表那一半：
     const READS = ["uses", "usedBy", "closure", "userCount", "places", "placedBy", "placeCount", "reaches"];
     const FEED = ["attach", "apply", "feed", "onApplied", "rebuildRefs"];
     const gs = graphs(); gs.attach(fresh().aw);
-    eq(J(Object.getOwnPropertyNames(DependencyGraph.prototype).sort()), J(["closure", "constructor", "fault", "rebuild", "usedBy", "userCount", "uses"]), "依赖图的原型（四个读法、fault 只读、rebuild = 从头数；没有 settled / now）");
-    eq(J(Object.getOwnPropertyNames(PartGraph.prototype).sort()), J(["constructor", "fault", "onSettled", "placeCount", "placedBy", "places", "reaches", "rebuild"]), "部件图的原型（四个读法、fault、rebuild、onSettled；没有 settled / now）");
+    eq(J(Object.getOwnPropertyNames(DependencyGraph.prototype).sort()), J(["closure", "constructor", "fault", "loadBearing", "rebuild", "scratch", "snapshot", "usedBy", "userCount", "uses"]), "依赖图的原型（四个读法、fault 只读、rebuild = 从头数、上名单的 loadBearing / snapshot / scratch（第二十二刀）；没有 settled / now）");
+    eq(J(Object.getOwnPropertyNames(PartGraph.prototype).sort()), J(["constructor", "fault", "loadBearing", "onSettled", "placeCount", "placedBy", "places", "reaches", "rebuild", "scratch", "snapshot"]), "部件图的原型（四个读法、fault、rebuild、onSettled、上名单的 loadBearing / snapshot / scratch（第二十二刀）；没有 settled / now）");
     eq(J(Object.getOwnPropertyNames(PartGraph).filter((n) => !["length", "name", "prototype"].includes(n)).sort()), J(["scan"]), "部件图的静态：只有 scan");
     for (const n of FEED) assert(!(n in gs.dep), `DependencyGraph 身上没有 ${n}`);
     for (const n of ["settled", "now"]) assert(!(n in gs.dep), `DependencyGraph 身上没有 ${n}`);

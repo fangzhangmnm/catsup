@@ -1,6 +1,7 @@
 // lib/expansion/part-graph.ts —— 部件图：谁的部件摆着谁、各几次（大刀第十三刀（改）第 3 节；大刀第十六刀第 5.1 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 2 段）；第十六刀改成一本账、问到才补（lib/derived）；第十七刀建的时候登记进工件的名单（edited 2026-11-24）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——字段、参数名、注释跟着改。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 1 段）：上名单的五样——承重；拍照 = 每个读得出东西的主人摆着谁、各几次（成对的数组、照字符串排好）。
 // 行 = 清单的一项：每个主人记着「每一项现在摆着谁 / 认不出」；补账照 partChanges 的分法——整张 = 这个主人的每一项重来；
 //   说得出哪几项 = 只重来那几项（reader.find 取那一项；不在了 = 拿掉）。读法直接在图上，每个读先 fresh()。
 //   往上交的差：边在每次补账里攒（发布之间有人问过图也不丢），发布时 fresh() 之后把攒下的交出去、清掉。
@@ -11,7 +12,7 @@
 //   发布的口里不往外抛表的错；onSettled 的听的人抛了不算它坏：别的照叫，叫完把第一个往外抛（工件照它的规矩记成听的人的错）。
 // 代价（指导意见）：没人问、没发布 = 不花；补一次 = 账上那几个主人：说得出哪几项的随那几项，整张的随那一张的长度；从头重算随整份文件。
 import type { AssetChanges, AssetCursor, AssetReader, Guid, JsonTouched } from "../asset-workpiece/index.ts";
-import type { JsonId } from "../undo/index.ts";
+import type { Json, JsonId } from "../undo/index.ts";
 import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { isObj, partChangesIn, partsIn, readableItem } from "./parts-read.ts";
 
@@ -63,6 +64,13 @@ function reachesBy(places: (g: Guid) => readonly Guid[], from: Guid, to: Guid): 
   return false;
 }
 
+/** 照片：[[主人, [[被摆的, 次数], …]], …]，只列读得出东西的主人（bad = 这个主人什么都不摆，和读法一样）；两层都照字符串排好。 */
+function photoOf(t: PairCounts<Guid, Guid>, bad: (g: Guid) => boolean): Json {
+  const out: [Guid, [Guid, number][]][] = [];
+  for (const [a, row] of t.rows()) if (!bad(a)) out.push([a, [...row].sort((x, y) => byStr(x[0], y[0]))]);
+  return out.sort((x, y) => byStr(x[0], y[0]));
+}
+
 /** 部件图。只在一处被喂：建的时候自己开一本工件的账、听工件的发布。 */
 export class PartGraph implements PartReads {
   readonly #src: PartSource;
@@ -91,6 +99,20 @@ export class PartGraph implements PartReads {
   get fault(): { readonly error: unknown } | null { return this.#d.fault; }
   /** 从头来过（load 进来东西之后叫），叫一遍听的人两个 null。重数抛了 = 读就抛，原样往外抛（不叫听的人）。 */
   rebuild(): void { this.#d.rebuild(); this.#rebuilt = false; this.#edges.clear(); this.#tell(null, null); }
+
+  /** 承重：摆不出圈那条规矩要问它（第二十二刀第 1 节）。 */
+  get loadBearing(): boolean { return true; }
+  /** 拍照：先补账，交这张表现在的样子。 */
+  snapshot(): Json { this.#d.fresh(); return photoOf(this.#t, (g) => this.#bad(g)); }
+  /** 照工件现在的样子从头数一份（不动这张表；认不出的主人整张不算，和读法一样）。 */
+  scratch(): Json {
+    const t = new PairCounts<Guid, Guid>("PartGraph.scratch"), r = this.#src.reader;
+    for (const g of r.guids()) {
+      const ps = partsIn(r.doc(g));
+      if (ps !== "unreadable") for (const it of ps) t.bump(g, it.asset.ref, 1);
+    }
+    return photoOf(t, () => false);
+  }
 
   places(owner: Guid): readonly Guid[] { this.#d.fresh(); return this.#places(owner); }
   placedBy(asset: Guid): readonly Guid[] {

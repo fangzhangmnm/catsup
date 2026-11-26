@@ -2,11 +2,14 @@
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 2 段；看护从 lib/dependency/derived.ts 搬来，加上账）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 1 段）：加被动的名单 DerivedList。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 3 段）：名单加 rebuildAll（施工单「第二十一刀」补第 1 件，统筹定）——只在坏了、全部整张重来时用。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 1 段）：名单的合同——一张表上名单要交五样（rebuild、fault、loadBearing、snapshot、scratch）；名单多一个口 photos()，名单自己不比。
 // 三样：两头都能查的次数表（PairCounts）；一张表的看护（Derived：账上记着写过哪里，问表之前 fresh() 把账上的补进表）；
 //   算出来的表的名单（DerivedList：表建的时候自己登记；平时只被问，不调度平时的补账；只有坏了、全部整张重来时 rebuildAll 叫每张表从头重算）。
 // 它不认识任何东西的意思：只记次数、只管什么时候补、坏了怎么办。只许 import lib/undo 的类型（守卫）。
+// 拍照（第二十二刀）：snapshot = 这张表现在规范的样子（先补账）；scratch = 从真相从头算一份，不动这张表、不读别的表、不读它自己记着的东西。两张逐字可比；比的人在名单外面（document）。
 // 坏了：补的时候抛了 = 记下第一个错（fault）、从头重算；重算也抛 = 这张表读不了（fresh() 抛），直到下一次重算成。
-// 代价（指导意见）：没人问 = 不花；问一次 = 账上那几处；坏了 = 多一次从头重算。
+// 代价（指导意见）：没人问 = 不花；问一次 = 账上那几处；坏了 = 多一次从头重算。拍照 = 每张表拍两张，随整份文件（只在对拍、开发检查里用）。
+import type { Json } from "../undo/index.ts";
 
 /** 两头都能查的次数表：a → { b: 次数 }，b → { a: 次数 }。只记，不知道意思。 */
 export class PairCounts<A, B> {
@@ -25,6 +28,8 @@ export class PairCounts<A, B> {
   from(a: A): ReadonlyMap<B, number> | undefined { return this.#fwd.get(a); }
   /** 反着：谁 → b。 */
   to(b: B): ReadonlyMap<A, number> | undefined { return this.#rev.get(b); }
+  /** 照 a 交出每一行 [a, 那一行]（拍照用；第二十二刀补第 1 件）。只读、不排序。空的行、次数是零的格不交——到零就拿掉了，「减到零了」和「从来没有过」一样。 */
+  *rows(): IterableIterator<readonly [A, ReadonlyMap<B, number>]> { for (const [a, row] of this.#fwd) yield [a, row]; }
   clear(): void { this.#fwd.clear(); this.#rev.clear(); }
 }
 function put<X, Y>(m: Map<X, Map<Y, number>>, x: X, y: Y, n: number): void {
@@ -33,8 +38,19 @@ function put<X, Y>(m: Map<X, Map<Y, number>>, x: X, y: Y, n: number): void {
   else if (row) { row.delete(y); if (!row.size) m.delete(x); }
 }
 
-/** 名单上的一张表：能从头重算、记着第一次坏的错。 */
-export interface Listed { rebuild(): void; readonly fault: { readonly error: unknown } | null }
+/** 名单上的一张表：能从头重算、记着第一次坏的错、说得出承不承重、拍得出两张照片。 */
+export interface Listed {
+  rebuild(): void;
+  readonly fault: { readonly error: unknown } | null;
+  /** 承不承重：规矩或者写之前要问它 = true。 */
+  readonly loadBearing: boolean;
+  /** 拍照：这张表现在规范的样子（先把账上的补进去）。普通的 JSON；同样的内容拍出来逐字一样（键、清单都排好）。 */
+  snapshot(): Json;
+  /** 从真相从头算一份照片。不动这张表；不读别的表；不读这张表自己记着的任何东西。 */
+  scratch(): Json;
+}
+/** photos() 的一行：哪张表拍的时候抛了 = error 记下、两张照片给 undefined。 */
+export interface Photo { readonly name: string; readonly loadBearing: boolean; readonly snapshot: Json | undefined; readonly scratch: Json | undefined; readonly error: unknown | null }
 
 /** 算出来的表的名单。平时只登记、只被问：表是问到才自己补的，名单不驱动刷新。
  *  只有一个口叫表做事：rebuildAll，坏了（比如整条历史作废）、全部整张重来时用。 */
@@ -43,19 +59,37 @@ export class DerivedList {
   /** 登记一张表。名字重了 = 抛。 */
   add(name: string, table: Listed): void {
     if (typeof name !== "string" || !name) throw new Error("DerivedList.add: name is a non-empty string");
-    if (!table || typeof table !== "object" || typeof table.rebuild !== "function" || !("fault" in table)) throw new Error(`DerivedList.add ${name}: the table has rebuild() and fault`);
+    if (!table || typeof table !== "object") throw new Error(`DerivedList.add ${name}: the table is an object with rebuild(), fault, loadBearing, snapshot() and scratch()`);
+    const miss: string[] = [];
+    for (const k of ["rebuild", "snapshot", "scratch"] as const) if (typeof table[k] !== "function") miss.push(`${k}() is not a function`);
+    if (!("fault" in table)) miss.push("it has no fault");
+    if (typeof table.loadBearing !== "boolean") miss.push("loadBearing is not a boolean");
+    if (miss.length) throw new Error(`DerivedList.add ${name}: ${miss.join("; ")}`);
     if (this.#rows.has(name)) throw new Error(`DerivedList.add: ${name} is already listed`);
     this.#rows.set(name, table);
   }
-  /** 有哪些表、各自坏没坏过（照名字排）。 */
-  list(): readonly { readonly name: string; readonly fault: { readonly error: unknown } | null }[] {
-    return Object.freeze([...this.#rows.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map((name) => Object.freeze({ name, fault: this.#rows.get(name)!.fault })));
+  /** 有哪些表、各自承不承重、坏没坏过（照名字排）。 */
+  list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly fault: { readonly error: unknown } | null }[] {
+    return Object.freeze(this.#names().map((name) => { const t = this.#rows.get(name)!; return Object.freeze({ name, loadBearing: t.loadBearing, fault: t.fault }); }));
   }
+  /** 照名字的先后，每张表拍两张（snapshot、scratch）。哪张抛了，error 记下（抛的是 null / undefined 也换成一个说明的错）、两张照片给 undefined，接着拍下一张。名单自己不比。 */
+  photos(): readonly Photo[] {
+    const out: Photo[] = [];
+    for (const name of this.#names()) {
+      const t = this.#rows.get(name)!;
+      let snapshot: Json | undefined, scratch: Json | undefined, error: unknown | null = null;
+      try { snapshot = t.snapshot(); scratch = t.scratch(); }
+      catch (e) { snapshot = scratch = undefined; error = e ?? new Error(`${name}: taking its photos threw ${String(e)}`); }
+      out.push(Object.freeze({ name, loadBearing: t.loadBearing, snapshot, scratch, error }));
+    }
+    return Object.freeze(out);
+  }
+  #names(): string[] { return [...this.#rows.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)); }
   /** 坏了、全部整张重来：照名字的先后把名单上每张表 rebuild() 一遍；哪张抛了，记下它的错、接着做下一张。
    *  交回每张的结果（error = null 是重算成了；抛的是 null / undefined 也算没成，换成一个说明的错）。平时的补账不经这里。 */
   rebuildAll(): readonly { readonly name: string; readonly error: unknown | null }[] {
     const out: { readonly name: string; readonly error: unknown | null }[] = [];
-    for (const name of [...this.#rows.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+    for (const name of this.#names()) {
       let error: unknown | null = null;
       try { this.#rows.get(name)!.rebuild(); }
       catch (e) { error = e ?? new Error(`${name}: rebuild() threw ${String(e)}`); }

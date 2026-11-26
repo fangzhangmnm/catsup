@@ -2,6 +2,7 @@
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第二十一刀」第 6 节（和「补」那一小节第四件 ③：file 转手的成员）。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 2 段：第 1–7 条 + file 转手的成员）。
 // edited 2026-11-25 by Claude Opus 5.5（第 3 段：第 8 条打开文件也走 document、第 9 条历史作废）。
+// edited 2026-11-25 by Claude Opus 5.5（大刀第二十二刀第 1 段）：测试的两张表交上名单的五样；第 9 条的名单多一张 UnsavedAssets。
 // 只用 document 的口（样子 = 经 doc.reader 倒出来的全部东西）；文件库只拿来对「对外的成员」。样本全是这里手写的新的。
 // 一、规矩不是可选的：自带三张登记单 = 摆出圈、重号落定都被拒；不给部件那张 = 部件的命令不在清单里，同样的写落得下来。
 // 二、手势的不变量：随机做八个口（含抛的命令、被拒的落定），每一下之后，样子 = 另开一份、从同一个开头照 gestureCommands 依次跑出来的样子。
@@ -293,8 +294,8 @@ function blobDoc(blob: VoidingBlob, counted: { n: number }, bomb: { on: boolean 
       r.define({ name: "blob.bump", doc: "test: add one inside the test blob", tier: "low", params: {}, run: (_w, p) => { blob.add(p, 1); } });
     },
     tables: (src) => {
-      src.derived.add("TestCounter", { rebuild: () => { counted.n++; }, fault: null });
-      src.derived.add("TestBomb", { rebuild: () => { throw new Error("test: bomb"); }, fault: null });
+      src.derived.add("TestCounter", { rebuild: () => { counted.n++; }, fault: null, loadBearing: false, snapshot: () => null, scratch: () => null });
+      src.derived.add("TestBomb", { rebuild: () => { throw new Error("test: bomb"); }, fault: null, loadBearing: false, snapshot: () => null, scratch: () => null });
       return {};
     },
   };
@@ -316,8 +317,8 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
     eq(heard.length, 1, "onBroken 叫了一次"); eq(gone.length, 0, "退订了的不叫");
     const b = heard[0];
     eq(b.who, "blobs"); assert(/test: this record cannot be swapped/.test(b.why), `why 带得出来（${b.why}）`);
-    eq(J(b.tables.map((t) => t.name)), J(["DependencyGraph", "PartGraph", "TestBomb", "TestCounter"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在）");
-    eq(J(b.tables.map((t) => t.error === null)), J([true, true, false, true]), "抛的那张记下了，别的重算成了");
+    eq(J(b.tables.map((t) => t.name)), J(["DependencyGraph", "PartGraph", "TestBomb", "TestCounter", "UnsavedAssets"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在；文件库的 UnsavedAssets 第二十二刀起上名单）");
+    eq(J(b.tables.map((t) => t.error === null)), J([true, true, false, true, true]), "抛的那张记下了，别的重算成了");
     eq((b.tables[2].error as Error).message, "test: bomb");
     eq(counted.n, 1, "数的那张正好重算了一次（排在抛的那张后面也照做）");
     eq(J(b.problems), "[]", "规矩从头查：没有问题"); eq(b.problemsError, null, "查成了");

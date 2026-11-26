@@ -1,5 +1,6 @@
 // lib/dependency/graph.ts —— 依赖图：谁直接指着谁、各几次（大刀第十三刀（改）第 2 节；第十四刀第 2.1 节；第十六刀第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 2 段）；第十六刀改成一本账、问到才补；第十七刀不再分「可能改了引用」、建的时候登记进工件的名单（edited 2026-11-24）。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 1 段）：上名单的五样——不承重；拍照 = 每样指着别人的东西指着谁、各几次（成对的数组、照字符串排好）。
 // 只有这一刻：工件上开一本账（cursor()），写的时候账上记一笔「写过哪里」；有人问的时候（每个读先 fresh()）才把账上的东西一行一行重数。
 // 它认识：一样东西、指着、次数。行 = 一样东西。
 // 重数一行：账上有这样东西 = 减掉表里它那一行，照 eachRefIn(它现在的 JSON) 加回去；它不在了 = 只减。
@@ -7,6 +8,7 @@
 // 代价（指导意见）：没人问 = 不花（写的时候只记账）；问一次 = 账上每样东西的 JSON 各翻一遍；uses / usedBy 随那一行的长度（排一次序）；
 //   closure 随走到的东西；rebuild 随整份文件。在一样很大的东西里来回写、每次都有人问 = 每次都翻它一遍（行细到清单的一项 = 记着的，不在这一刀）。
 import type { AssetCursor, AssetReader, Guid, JsonTouched } from "../asset-workpiece/index.ts";
+import type { Json } from "../undo/index.ts";
 import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { eachRefIn } from "./refs.ts";
 
@@ -41,6 +43,13 @@ function counts(m: ReadonlyMap<Guid, number> | undefined): readonly RefCount[] {
   return Object.freeze(out.sort((x, y) => byStr(x.guid, y.guid)));
 }
 
+/** 照片：[[谁, [[指着谁, 次数], …]], …]，两层都照字符串排好（对象的键像数字会被挪到前面，所以用成对的数组）。 */
+function photoOf(t: PairCounts<Guid, Guid>): Json {
+  const out: [Guid, [Guid, number][]][] = [];
+  for (const [a, row] of t.rows()) out.push([a, [...row].sort((x, y) => byStr(x[0], y[0]))]);
+  return out.sort((x, y) => byStr(x[0], y[0]));
+}
+
 /** 依赖图。建的时候在工件上开一本账、从头数一遍；之后每个读先把账上的补进来。 */
 export class DependencyGraph implements DepReads {
   readonly #src: DepSource;
@@ -61,6 +70,16 @@ export class DependencyGraph implements DepReads {
   get fault(): { readonly error: unknown } | null { return this.#d.fault; }
   /** 从头数（load 进来东西之后叫；load 不记账）。抛了 = 读就抛，直到下一次数成。 */
   rebuild(): void { this.#d.rebuild(); }
+  /** 不承重：规矩和写之前都不问它（第二十二刀第 1 节）。 */
+  get loadBearing(): boolean { return false; }
+  /** 拍照：先补账，交这张表现在的样子。 */
+  snapshot(): Json { this.#d.fresh(); return photoOf(this.#t); }
+  /** 照工件现在的样子从头数一份（不动这张表）。 */
+  scratch(): Json {
+    const t = new PairCounts<Guid, Guid>("DependencyGraph.scratch"), r = this.#src.reader;
+    for (const g of r.guids()) eachRefIn(r.doc(g), (b) => t.bump(g, b, 1));
+    return photoOf(t);
+  }
 
   uses(guid: Guid): readonly RefCount[] { this.#d.fresh(); return counts(this.#t.from(guid)); }
   usedBy(guid: Guid): readonly RefCount[] { this.#d.fresh(); return counts(this.#t.to(guid)); }
