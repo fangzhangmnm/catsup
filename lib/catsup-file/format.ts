@@ -186,6 +186,8 @@ export function writeGeometry(r: AssetReader, guid: Guid, skip: readonly string[
   for (const k of domains) {
     const t = r.table(guid, k)!, n = t.end, ids = new Int32Array(n).fill(-1), keep: number[] = [];
     for (let i = 0; i < n; i++) if (t.alive(i)) { ids[i] = keep.length; keep.push(i); }
+    // 大刀第二十八刀（统筹 11-26）：文件里只有列，行数没地方写；有活着的行却一列都没有 = 存了再开行就没了，不许悄悄丢。
+    if (keep.length > 0 && t.columns().length === 0) throw new CannotWriteError(`${guid}: domain ${k} has ${keep.length} live rows but no columns, which the file cannot hold`);
     live.set(k, keep); renum.set(k, ids);
   }
   const out = new Map<string, Tensor>();

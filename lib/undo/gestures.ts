@@ -11,13 +11,13 @@
 // 重跑（命令抛了之后回到记号重跑、重新打开时照记下的参数重跑）被口拒了（RefusedError）= 不算命令用错了：收尾照旧，抛的是那个 RefusedError；重新打开的 = 交回 null（第八刀之后的小修第二处）。edited 2026-11-23 by Claude Opus 5.5
 
 import { ListenerError, RefusedError, type Changes, type Entry, type History, type Step, type Workpiece, type WritePass } from "./core.ts";
-import { copyJson, sameJson, type Json } from "./json.ts";
+import { copyArgs, sameArgs, type Arg } from "./json.ts";
 
-export interface Call { readonly name: string; readonly args?: Json }
+export interface Call { readonly name: string; readonly args?: Arg }
 
 export interface CommandDef<W> {
   /** 照参数写。结果只看两样：进来时的样子、参数。返回值原样交回给调的人，手势不存。 */
-  run(w: W, pass: WritePass, args: Json | undefined): unknown;
+  run(w: W, pass: WritePass, args: Arg | undefined): unknown;
 }
 
 /** 名字 → 一段能重跑的写法。表可以好几份工件共用，所以工件是跑的时候交进来的（w）。 */
@@ -97,7 +97,7 @@ export interface Gesture {
 
 const msgOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const sameCalls = (a: readonly Call[], b: readonly Call[]): boolean =>
-  a.length === b.length && a.every((x, i) => x.name === b[i].name && sameJson(x.args, b[i].args));
+  a.length === b.length && a.every((x, i) => x.name === b[i].name && sameArgs(x.args, b[i].args));
 
 interface Admitted<W> { readonly call: Call; readonly def: CommandDef<W> }
 /** 一条命令跑的时候已经立了几个记号（= 它在第几个记号之后）。 */
@@ -284,7 +284,7 @@ export class Gestures<W> {
     const def = this.table.get(call.name);
     if (!def) throw new Error(`${who}: no command named ${call.name}`);
     if (ADMITTED.has(call)) return { call, def };
-    const args = call.args === undefined ? undefined : copyJson(call.args, `${who}: ${call.name} args`);
+    const args = call.args === undefined ? undefined : copyArgs(call.args, `${who}: ${call.name} args`);
     const c: Call = Object.freeze(args === undefined ? { name: call.name } : { name: call.name, args });
     ADMITTED.add(c);
     return { call: c, def };

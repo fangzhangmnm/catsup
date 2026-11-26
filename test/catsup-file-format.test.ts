@@ -203,7 +203,8 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     const meta = (bytes: Uint8Array) => JSON.parse(dec(bytes.subarray(8, 8 + Number(new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(0, true)))))["__metadata__"];
     eq(meta(writeGeometry(k.aw.reader, gid(1))).index_of, '{"a.x":"b","b.y":"a"}', "照键排");
     const s = k.aw.gestures.begin({ label: "拿掉两列行号", direct: true });
-    k.aw.reader.table(gid(1), "a")!.removeColumn(s.pass, "x"); k.aw.reader.table(gid(1), "b")!.removeColumn(s.pass, "y"); s.commit();
+    k.aw.reader.table(gid(1), "a")!.removeColumn(s.pass, "x"); k.aw.reader.table(gid(1), "b")!.removeColumn(s.pass, "y");
+    k.aw.reader.table(gid(1), "a")!.removeRows(s.pass, [0]); s.commit();   // 第二十八刀：有行没列的表写不出去，a 的行一起拿掉
     eq(meta(writeGeometry(k.aw.reader, gid(1)))?.index_of, undefined, "一个行号列都没有 = 不写这个键");
   });
 });

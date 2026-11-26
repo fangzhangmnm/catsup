@@ -19,7 +19,7 @@
 //   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
 // lib/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
 import type { AssetChanges, AssetCursor, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Rule, RuleProblem, Sources } from "../asset-workpiece/index.ts";
-import { CommandMisuseError, sameJson, type Call, type Gesture, type Json } from "../undo/index.ts";
+import { CommandMisuseError, sameJson, type Arg, type Call, type Gesture, type Json } from "../undo/index.ts";
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
@@ -64,8 +64,8 @@ export interface Broken {
 export interface Document {
   // ---- 手势（名字 user 定的）----
   beginGesture(label: string): void;
-  appendCommand(name: string, args?: Json): unknown;
-  modifyPreviousCommand(name: string, args?: Json): unknown;
+  appendCommand(name: string, args?: Arg): unknown;
+  modifyPreviousCommand(name: string, args?: Arg): unknown;
   insertMark(): number;
   rollbackToMark(mark: number): void;
   publishFrame(): void;
@@ -216,7 +216,7 @@ export async function inspectDocument(source: FileSource, opts: DocumentOptions)
   });
 }
 
-const callOf = (name: string, args: Json | undefined): Call => (args === undefined ? { name } : { name, args });
+const callOf = (name: string, args: Arg | undefined): Call => (args === undefined ? { name } : { name, args });
 
 class Doc implements Document {
   readonly #aw: AssetWorkpiece;
@@ -277,10 +277,10 @@ class Doc implements Document {
     if (g) throw new Error(`beginGesture: the gesture ${g.label} is still open`);
     this.#aw.gestures.begin({ label });
   }
-  appendCommand(name: string, args?: Json): unknown {
+  appendCommand(name: string, args?: Arg): unknown {
     return this.#append(this.#open("appendCommand"), callOf(name, args));
   }
-  modifyPreviousCommand(name: string, args?: Json): unknown {
+  modifyPreviousCommand(name: string, args?: Arg): unknown {
     const g = this.#open("modifyPreviousCommand"), n = g.calls.length;
     if (!n) throw new Error("modifyPreviousCommand: the gesture has no commands yet");
     const old = g.calls[n - 1];

@@ -28,7 +28,7 @@ export class Tagged extends U.RawBytes {
 export const tagOf = (b: U.WorkpieceBlob | undefined): number | string | null => (b === undefined ? null : b instanceof Tagged ? b.tag : "?");
 
 type A = Record<string, U.Json>;
-const num = (v: U.Json | undefined, d = 0) => (typeof v === "number" ? v : d);
+const num = (v: unknown, d = 0) => (typeof v === "number" ? v : d);
 interface ColArg { name: string; type: "f64" | "i32" | "u8" | "bool"; width?: number; optional?: boolean; fill?: number }
 const colsOf = (cols: ColArg[], rows: number): U.ColumnInit[] => cols.map((c) => {
   const w = c.width ?? 1, spec: U.ColumnSpec = { name: c.name, type: c.type, ...(c.width ? { width: c.width } : {}), ...(c.optional ? { optional: true } : {}) };
@@ -39,7 +39,7 @@ const colsOf = (cols: ColArg[], rows: number): U.ColumnInit[] => cols.map((c) =>
 /** 例子命令表：十几条。 */
 /** 测试用的命令直接写进表里（只在测试里；lib、src 里只有登记册往表里登记）。t 没给 = 新的一张。 */
 export function commands(t: U.CommandTable<AssetWriter> = new U.CommandTable<AssetWriter>()): U.CommandTable<AssetWriter> {
-  const a = (x: U.Json | undefined) => (x ?? {}) as A;
+  const a = (x: unknown) => (x ?? {}) as A;
   t.define("add", { run: (w, p, x) => { const o = a(x); w.add(p, o.guid as string, o.type as string, o.props as Record<string, U.Json> | undefined); } });
   t.define("remove", { run: (w, p, x) => { w.remove(p, a(x).guid as string); } });
   // 改一个 property（大刀第七刀第 1 节：经 writer 的放 / 删；拿掉一个本来就没有的 = 什么都不删）

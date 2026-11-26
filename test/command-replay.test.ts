@@ -94,9 +94,11 @@ describe("大刀第十八刀测试第 4 条：命令清单不过期", () => {
     for (const n of SIXTEEN) assert(now.includes(`\n### ${n}\n`), `清单里有 ${n}`);
     assert(now.replace("### part.add", "### part.adds") !== file, "对照：改一个字就点得出来");
     // 第二十刀第 5 节第 5 条：按级分两段，底层在前；底层六条（第二十一刀多 asset.copy）都在底层那一段里，上层十条都在上层那一段里
-    const lo = now.indexOf("\n## 底层命令（6 条）\n"), hi = now.indexOf("\n## 上层命令（10 条）\n");
+    const lo = now.indexOf("\n## 底层命令（18 条）\n"), hi = now.indexOf("\n## 上层命令（10 条）\n");
     assert(lo > 0 && hi > lo, "两段都在，底层在前");
-    for (const n of SIXTEEN) { const at = now.indexOf(`\n### ${n}\n`), low = at < hi; eq(low, ["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.setPropertyValues"].includes(n), `${n} 在${low ? "底层" : "上层"}那一段`); }
+    // 第二十八刀乙：几何和字节十二条也在底层那一段
+    const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.deleteAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength"];
+    for (const n of [...SIXTEEN, ...GEOM12]) { const at = now.indexOf(`\n### ${n}\n`); assert(at > 0, `清单里有 ${n}`); const low = at < hi; eq(low, ["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.setPropertyValues", ...GEOM12].includes(n), `${n} 在${low ? "底层" : "上层"}那一段`); }
     // 第二十一刀第 3 节：第三段「历史（2 条）」排在最后，两行从 lib/document 的 HISTORY_ACTIONS 来，名字的后一半就是 document 的口
     const hs = now.indexOf("\n## 历史（2 条）\n");
     assert(hs > hi, "第三段在上层那一段后面");

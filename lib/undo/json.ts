@@ -113,15 +113,21 @@ const trailText = (base: Where, trail: readonly (string | number)[]) => whereTex
 // ---- 什么算 JSON：只这一处查 ----
 /** copyJson 冻过的值（按对象认）：再交给 copyJson 原样交回。只给手势记的命令参数用，组件里面从来不放冻住的。 */
 const FROZEN = new WeakSet<object>();
+/** 参数模式（copyArgs）冻过、里面夹着数的数组的容器：只给 copyArgs 原样交回，copyJson 不认（它们不是 JSON）。 */
+const ARGS_FROZEN = new WeakSet<object>();
+/** 参数模式抄过几个数的数组（只增）；take 前后一比就知道这个容器里面有没有。 */
+let NUMS = 0;
 /** 查是不是 JSON，交回一份新的。freeze = 深冻住（copyJson 用）；不然 = 普通的、可以原地改的（组件里面放的）。
  *  调的人之后改他那一份都不影响这一份。不是 JSON = 抛，说清是哪一处。 */
 /** 查环：这一路上面的几层。头 ANC_SHALLOW 层放在数组 anc 里（一个一个比，层数少时比查集合便宜、放进拿出不造东西），更深的放进 seen。 */
 const ANC_SHALLOW = 32;
-function take(v: unknown, base: Where, trail: (string | number)[], anc: object[], seen: Set<object>, freeze: boolean): Json {
+function take(v: unknown, base: Where, trail: (string | number)[], anc: object[], seen: Set<object>, freeze: boolean, nums = false): Json {
+  if (nums && isNumbers(v)) { NUMS++; return v.slice() as unknown as Json; }
   if (v === null || typeof v === "boolean" || typeof v === "string") return v as Json;
   if (typeof v === "number") { if (!Number.isFinite(v)) throw new Error(`${trailText(base, trail)}: ${v} is not a finite number`); return v; }
   if (typeof v !== "object") throw new Error(`${trailText(base, trail)}: a ${typeof v} is not JSON`);
-  if (freeze && FROZEN.has(v)) return v as Json;
+  if (freeze && (FROZEN.has(v) || (nums && ARGS_FROZEN.has(v)))) return v as Json;
+  const n0 = NUMS;
   const deep = anc.length >= ANC_SHALLOW;
   if (anc.includes(v) || (deep && seen.has(v))) throw new Error(`${trailText(base, trail)}: a cycle is not JSON`);
   if (deep) seen.add(v); else anc.push(v);
@@ -131,7 +137,7 @@ function take(v: unknown, base: Where, trail: (string | number)[], anc: object[]
     for (let i = 0; i < v.length; i++) {
       if (!(i in v)) { trail.push(i); throw new Error(`${trailText(base, trail)}: a hole is not JSON`); }
       trail.push(i);
-      const c = take(v[i], base, trail, anc, seen, freeze);
+      const c = take(v[i], base, trail, anc, seen, freeze, nums);
       trail.pop();
       a.push(c);
     }
@@ -141,14 +147,14 @@ function take(v: unknown, base: Where, trail: (string | number)[], anc: object[]
     const o: MDict = {};
     for (const k of Object.keys(v)) {
       trail.push(k);
-      const c = take((v as Record<string, unknown>)[k], base, trail, anc, seen, freeze);
+      const c = take((v as Record<string, unknown>)[k], base, trail, anc, seen, freeze, nums);
       trail.pop();
       def(o, k, c);
     }
     out = o;
   }
   if (deep) seen.delete(v); else anc.pop();
-  if (freeze) { Object.freeze(out); FROZEN.add(out); }
+  if (freeze) { Object.freeze(out); (NUMS === n0 ? FROZEN : ARGS_FROZEN).add(out); }
   return out as Json;
 }
 /** 抄进来：查是不是 JSON，交回一份普通的新的（冻过的也抄：组件里面不放冻住的）。 */
@@ -166,6 +172,39 @@ const copyIn = (v: unknown, where: string, label: string | null = null, i = 0): 
 /** 查是不是 JSON，交回深冻住的一份新的：原来那份不动、不冻（调的人之后改它不影响这一份）。不是 = 抛。
  *  手势记命令的参数用（大刀第三刀第 3 节「进门」）；要留一份不变的读出来的值也用它。它冻过的值原样交回，不再抄。 */
 export function copyJson(v: unknown, where: string): Json { return take(v, { w: where, label: null, i: 0 }, [], [], new Set(), true); }
+
+// ---- 命令的参数（大刀第二十八刀乙；统筹 11-26 批的样子）----
+/** 数的数组：命令参数里可以夹的三种。 */
+export type Numbers = Float64Array | Int32Array | Uint8Array;
+/** 命令的参数 = JSON，再加上任何一层可以是数的数组。组件里面照旧只放 JSON。 */
+export type Arg = null | boolean | number | string | Numbers | readonly Arg[] | { readonly [k: string]: Arg };
+/** 是不是那三种数的数组之一（别的类型化数组、DataView 都不算）。 */
+export function isNumbers(v: unknown): v is Numbers { return v instanceof Float64Array || v instanceof Int32Array || v instanceof Uint8Array; }
+/** 手势记命令参数用：JSON 的部分同 copyJson（查、深冻）；数的数组抄一份同类型的（冻不住，不冻）。命令要拿它当存储就再抄一份。 */
+export function copyArgs(v: unknown, where: string): Arg { return take(v, { w: where, label: null, i: 0 }, [], [], new Set(), true, true) as Arg; }
+/** 两份参数一不一样：JSON 同 sameJson；数的数组要类型、长度、每个数都相等。 */
+export function sameArgs(a: Arg | undefined, b: Arg | undefined): boolean {
+  if (a === b) return true;
+  if (isNumbers(a) || isNumbers(b)) {
+    if (!isNumbers(a) || !isNumbers(b) || a.constructor !== b.constructor || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  if (a === null || b === null || a === undefined || b === undefined || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameArgs(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i]) return false;
+    if (!sameArgs((a as Record<string, Arg>)[ka[i]], (b as Record<string, Arg>)[kb[i]])) return false;
+  }
+  return true;
+}
 
 // ---- 地址 ----
 /** 清单 → by → 身份到那一项（不是带身份的清单 = null；大刀第十六刀第 1.1 节：记那一项的对象，不记位置）。

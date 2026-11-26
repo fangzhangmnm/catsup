@@ -38,7 +38,7 @@ export function posOf(w: W, id: number): number[] { const v = w.doc.get(key(id))
 export const hist = (wp: U.Workpiece): string => JSON.stringify(wp.history.entries().map((e) => { const m = U.gestureMeta(e); return m ? [e.id, m.label, m.calls, m.direct, m.session ?? null] : [e.id, "(not a gesture)"]; }));
 
 type A = Record<string, U.Json>;
-const arg = (a: U.Json | undefined): A => (a ?? {}) as A;
+const arg = (a: unknown): A => (a ?? {}) as A;
 const table = (w: W): U.ArrayTable => w.arr.table(PT)!;
 
 /** 十二条例子命令。 */

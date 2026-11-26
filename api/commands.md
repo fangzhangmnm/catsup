@@ -2,11 +2,11 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 16 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 28 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
 
-## 底层命令（6 条）
+## 底层命令（18 条）
 
 照工件写的面一一对应，参数原样往下交，写的面抛什么就是什么。不变量不在命令里查，靠落定前的规矩。
 
@@ -19,6 +19,33 @@ Adds a new asset with the given type and properties.
   - `guid`（必有）：guid — The new asset's guid (not in this file yet).
   - `type`（必有）：string — The asset type (one of the registered types).
   - `properties`（可省）：map string → json（可以空） — Its properties (default: none).
+
+### asset.addAttribute
+
+Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
+  - `spec`（必有）：record { name, type, width?, of?, optional? } — The attribute.
+    - `name`（必有）：string
+    - `type`（必有）：string — f64, i32, u8, bool or index.
+    - `width`（可省）：number — Numbers per element (default 1).
+    - `of`（可省）：string — For type index: the kind of element the numbers point at.
+    - `optional`（可省）：boolean — Cells may be empty.
+  - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (rows x width); may be left out only when there are none or it is optional.
+
+### asset.addElements
+
+Adds elements (rows) to one table of an asset; gives back their row numbers. The table must already have an attribute.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
+  - `count`（必有）：number — How many elements to add.
+  - `values`（可省）：map string → numbers<f64>（可以空） — Attribute name to values for the new rows (count x that attribute's width); every attribute that is not optional must be given.
 
 ### asset.copy
 
@@ -36,6 +63,54 @@ Removes the given assets; their users are left pointing at nothing.
 - 组：asset
 - 参数：
   - `guids`（必有）：list of guid（不许重） — Assets in this file.
+
+### asset.deleteAttribute
+
+Removes an attribute (column) from one table of an asset. Removing the last one removes the table, and is refused while the table still has elements.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
+  - `name`（必有）：string — The attribute (column) name.
+
+### asset.deleteAttributeValues
+
+Empties one optional attribute's cells on the given elements.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
+  - `name`（必有）：string — The attribute (column) name.
+  - `rows`（必有）：numbers<i32> — Row numbers in that table.
+
+### asset.deleteBlob
+
+Takes an asset's bytes away.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+
+### asset.deleteElements
+
+Removes elements (rows) from one table of an asset; the table stays even if it is left empty.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
+  - `rows`（必有）：numbers<i32> — Row numbers in that table.
+
+### asset.deleteGeometryNote
+
+Removes one note from an asset's tables.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `key`（必有）：string
 
 ### asset.deletePropertyValues
 
@@ -60,6 +135,57 @@ Inserts items into a list with ids in an asset's properties, before the item wit
   - `by`（必有）：string — The id field of the list's items.
   - `items`（必有）：list of json — The items to insert, in order.
   - `before`（可省）：string | number — Insert before the item with this id (default: at the end).
+
+### asset.setAttributeValues
+
+Sets one attribute's values on the given elements (rows x width numbers, in the order of rows).
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
+  - `name`（必有）：string — The attribute (column) name.
+  - `rows`（必有）：numbers<i32> — Row numbers in that table.
+  - `values`（必有）：numbers<f64> — rows x width numbers.
+
+### asset.setBlob
+
+Puts bytes on an asset (or replaces its bytes entirely) as the kind written by range.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `format`（必有）：string — What the bytes are.
+  - `bytes`（必有）：numbers<u8>（可以空）
+
+### asset.setBlobLength
+
+Changes the length of an asset's bytes (longer = zeros at the end); they must be the kind written by range.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `length`（必有）：number
+
+### asset.setBlobRange
+
+Writes bytes into an asset's bytes from offset on; they must be the kind written by range, and the range must lie within their length.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `offset`（必有）：number
+  - `bytes`（必有）：numbers<u8>
+
+### asset.setGeometryNote
+
+Sets one note on an asset's tables (key to text), such as the unit of an attribute.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `key`（必有）：string
+  - `value`（必有）：string
 
 ### asset.setPropertyValues
 

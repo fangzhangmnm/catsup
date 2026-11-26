@@ -6,10 +6,10 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：命令分两级（设计 ai-docs/20261124-command-tiers-design.md，user 1.572）——
 //   登记时必给级 tier："low"（底层：照工件写的面一一对应）或 "high"（上层：各部门打包的）；list() 里每条带着。
 //   样子加第十种 union（几种里合上一种就算对）；list 加可省的 allowEmpty（默认还是非空）。
-import { CommandTable, type Json, type WritePass } from "../undo/index.ts";
+import { CommandTable, isNumbers, type Arg, type WritePass } from "../undo/index.ts";
 import { isGuid } from "../asset-workpiece/index.ts";
 
-/** 参数的样子：数据，能列出来给人和脚本看。十种（统筹 11-24：第九种 record 是定义漏写、后补的；第十种 union 是第二十刀加的）。 */
+/** 参数的样子：数据，能列出来给人和脚本看。十一种（统筹 11-24：第九种 record 是定义漏写、后补的；第十种 union 是第二十刀加的；第十一种 numbers 是第二十八刀加的）。 */
 export type Shape =
   | { readonly kind: "guid" }                                                                  // 小写 8-4-4-4-12
   | { readonly kind: "string" }                                                                // 非空的字符串
@@ -19,9 +19,10 @@ export type Shape =
   | { readonly kind: "map"; readonly keys: "guid" | "string"; readonly of: Shape; readonly allowEmpty?: true }   // 字典（默认非空）
   | { readonly kind: "tuple"; readonly of: readonly Shape[] }                                  // 定长
   | { readonly kind: "record"; readonly fields: { readonly [key: string]: Param } }            // 固定键的字典：多出来的、少了必有的 = 不对
-  | { readonly kind: "union"; readonly of: readonly Shape[] };                                // 几种里合上一种就算对
+  | { readonly kind: "union"; readonly of: readonly Shape[] }                                 // 几种里合上一种就算对
+  | { readonly kind: "numbers"; readonly of?: "f64" | "i32" | "u8"; readonly allowEmpty?: true };   // 数的数组（Float64Array / Int32Array / Uint8Array 或普通的数的清单；默认非空）；of 管每个数（不写 = f64），不管是哪种数组
 export interface Param { readonly shape: Shape; readonly optional?: true; readonly doc?: string }
-export type Args = { readonly [key: string]: Json };
+export type Args = { readonly [key: string]: Arg };
 /** 级：low = 底层命令（照工件写的面一一对应）；high = 上层命令（各部门打包的，里面直接叫写的面，不另过登记册叫底层命令）。 */
 export type Tier = "low" | "high";
 export interface CommandSpec<W> {
@@ -39,7 +40,11 @@ export interface CommandInfo { readonly name: string; readonly group: string; re
 const NAME_RE = /^[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/;
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const isDict = (v: unknown): v is { [k: string]: unknown } => v !== null && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
-const isDictJson = (v: unknown): v is { readonly [k: string]: Json } => v !== null && typeof v === "object" && !Array.isArray(v);
+const isDictJson = (v: unknown): v is { readonly [k: string]: Arg } => v !== null && typeof v === "object" && !Array.isArray(v) && !isNumbers(v);
+/** 里面任何一层夹着数的数组（"json" 样子不收）。 */
+const hasNumbers = (v: unknown): boolean => isNumbers(v) || (v !== null && typeof v === "object" && Object.values(v as object).some(hasNumbers));
+const NUMBER_OK = { f64: Number.isFinite, i32: (x: number) => Number.isInteger(x) && x >= -2147483648 && x <= 2147483647, u8: (x: number) => Number.isInteger(x) && x >= 0 && x <= 255 } as const;
+const NUMBER_SAYS = { f64: "a finite number", i32: "a 32-bit integer", u8: "an integer from 0 to 255" } as const;
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** 照着交来的样子抄一份冻住的（只收认识的键；写错 = 抛，at 说是哪一处）。 */
@@ -48,6 +53,12 @@ function shapeOf(s: unknown, at: string): Shape {
   const only = (...ks: string[]) => { for (const k of Object.keys(s)) if (k !== "kind" && !ks.includes(k)) throw new Error(`${at}: ${String(s.kind)} has no ${JSON.stringify(k)}`); };
   switch (s.kind) {
     case "guid": case "string": case "number": case "boolean": case "json": only(); return Object.freeze({ kind: s.kind });
+    case "numbers": {
+      only("of", "allowEmpty");
+      if (has(s, "of") && s.of !== "f64" && s.of !== "i32" && s.of !== "u8") throw new Error(`${at}: numbers.of is "f64", "i32", "u8" or left out`);
+      if (has(s, "allowEmpty") && s.allowEmpty !== true) throw new Error(`${at}: numbers.allowEmpty is true or left out`);
+      return Object.freeze({ kind: "numbers", ...(has(s, "of") ? { of: s.of as "f64" | "i32" | "u8" } : {}), ...(s.allowEmpty ? { allowEmpty: true as const } : {}) });
+    }
     case "list": {
       only("of", "unique", "allowEmpty");
       if (has(s, "unique") && s.unique !== true) throw new Error(`${at}: list.unique is true or left out`);
@@ -98,19 +109,26 @@ function paramsOf(ps: unknown, at: string, allowNone: boolean): { readonly [key:
 }
 
 /** 查一个值合不合样子：合 = null；不合 = 一句话（at 说是哪一处）。 */
-function mismatch(s: Shape, v: Json | undefined, at: string): string | null {
+function mismatch(s: Shape, v: Arg | undefined, at: string): string | null {
   switch (s.kind) {
     case "guid": return isGuid(v) ? null : `${at} ${JSON.stringify(v)} is not a lowercase 8-4-4-4-12 GUID`;
     case "string": return typeof v === "string" && v.length > 0 ? null : `${at} ${JSON.stringify(v)} is not a non-empty string`;
     case "number": return typeof v === "number" && Number.isFinite(v) ? null : `${at} ${JSON.stringify(v)} is not a number`;
     case "boolean": return typeof v === "boolean" ? null : `${at} ${JSON.stringify(v)} is not true or false`;
-    case "json": return v === undefined ? `${at} is missing` : null;
+    case "json": return v === undefined ? `${at} is missing` : hasNumbers(v) ? `${at} is JSON (a number array is not)` : null;
+    case "numbers": {
+      const of = s.of ?? "f64", ok = NUMBER_OK[of];
+      if (!isNumbers(v) && !Array.isArray(v)) return `${at} is ${s.allowEmpty ? "" : "a non-empty "}array of numbers`;
+      if (v.length === 0 && !s.allowEmpty) return `${at} is a non-empty array of numbers`;
+      for (let i = 0; i < v.length; i++) { const x = (v as ArrayLike<unknown>)[i]; if (typeof x !== "number" || !ok(x)) return `${at}[${i}] ${JSON.stringify(x)} is not ${NUMBER_SAYS[of]}`; }
+      return null;
+    }
     case "list": {
       if (!Array.isArray(v)) return s.allowEmpty ? `${at} is a list` : `${at} is a non-empty list`;
       if (v.length === 0 && !s.allowEmpty) return `${at} is a non-empty list`;
       const seen = s.unique ? new Set<string>() : null;
       for (let i = 0; i < v.length; i++) {
-        const x = v[i] as Json, m = mismatch(s.of, x, `${at}[${i}]`);
+        const x = v[i] as Arg, m = mismatch(s.of, x, `${at}[${i}]`);
         if (m) return m;
         if (seen) { const key = typeof x === "string" ? x : `\u0000${JSON.stringify(x)}`; if (seen.has(key)) return `${at} names ${JSON.stringify(x)} twice`; seen.add(key); }
       }
@@ -130,7 +148,7 @@ function mismatch(s: Shape, v: Json | undefined, at: string): string | null {
     }
     case "tuple": {
       if (!Array.isArray(v) || v.length !== s.of.length) return `${at} is a list of ${s.of.length}`;
-      for (let i = 0; i < s.of.length; i++) { const m = mismatch(s.of[i], v[i] as Json, `${at}[${i}]`); if (m) return m; }
+      for (let i = 0; i < s.of.length; i++) { const m = mismatch(s.of[i], v[i] as Arg, `${at}[${i}]`); if (m) return m; }
       return null;
     }
     case "record": {
@@ -145,7 +163,7 @@ function mismatch(s: Shape, v: Json | undefined, at: string): string | null {
   }
 }
 /** 一张参数表对一个字典：多出来的键、少了必有的键、各自的样子。at = "" 时是整份参数。 */
-function fieldsMismatch(fields: { readonly [key: string]: Param }, v: { readonly [k: string]: Json }, at: string): string | null {
+function fieldsMismatch(fields: { readonly [key: string]: Param }, v: { readonly [k: string]: Arg }, at: string): string | null {
   const where = (k: string) => (at ? `${at}.${k}` : k);
   for (const k of Object.keys(v)) if (!has(fields, k)) return at ? `${at} has an unknown key ${JSON.stringify(k)}` : `unknown arg ${JSON.stringify(k)}`;
   for (const k of Object.keys(fields)) {
@@ -175,7 +193,7 @@ export class CommandRegistry<W> {
     const params = paramsOf(spec.params, `define ${name}: params`, true);
     const run = spec.run.bind(spec);
     this.table.define(name, {
-      run(w: W, pass: WritePass, x: Json | undefined): unknown {
+      run(w: W, pass: WritePass, x: Arg | undefined): unknown {
         if (!isDictJson(x)) throw new Error(`${name}: args is a dictionary`);
         const m = fieldsMismatch(params, x, "");
         if (m) throw new Error(`${name}: ${m}`);

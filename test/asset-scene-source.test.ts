@@ -51,7 +51,7 @@ const UNIT: Readonly<Record<string, string>> = Object.freeze({ "unit.point.posit
 /** 命令表：夹具那十几条 + 七条部件命令 + 这里的五条（造一个方块网格体、改表的说明、加 / 拿掉一列、给一列的几行每格加一个数）。 */
 function table(): U.CommandTable<AssetWriter> {
   const reg = new CommandRegistry<AssetWriter>(), t = kitCommands(reg.table); registerPartCommands(reg);   // 第十八刀：部件命令经登记册
-  const a = (x: Json | undefined) => (x ?? {}) as Record<string, Json>;
+  const a = (x: unknown) => (x ?? {}) as Record<string, Json>;
   t.define("mesh", { run(w, p, x) {
     const o = a(x), g = o.guid as string;
     w.add(p, g, "definitions", { definition_type: "mesh", ...((o.props ?? {}) as Doc) });

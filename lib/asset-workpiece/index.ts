@@ -25,7 +25,7 @@
 //   落定前照这一步的差查（只看表动过的东西；这一列没写过、没加行、T 的死活和整张没动过 = 不扫数组），problems() 从头查。
 //   只在照差查时多查一件（第二十四刀「补」）：T 的表这一步整张换了（既拿掉又加上），而指着它的行号列不是这一步新的、还有活着的有值的格。
 
-import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece, show } from "../undo/index.ts";
+import { Arrays, Blobs, Gestures, JsonStore, RangedBytes, RefusedError, Workpiece, show } from "../undo/index.ts";
 import { DerivedList } from "../derived/index.ts";
 import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 
@@ -95,6 +95,12 @@ export interface AssetWriter extends AssetReader {
   addTable(pass: WritePass, guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): ArrayTable;
   removeTable(pass: WritePass, guid: Guid, domain: string): void;
   setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void;
+  /** 放上或者整个换成一份按范围改的字节（抄一份进去，之后改交进来的那份不影响它）。这样东西不在、类型不许带字节 = 抛，什么都没动（大刀第二十八刀，统筹 11-26 定的名字）。 */
+  setBlobBytes(pass: WritePass, guid: Guid, format: string, bytes: Uint8Array): void;
+  /** 从 offset 起写进 bytes。现在的字节得是按范围改的那一种，写的范围得整个在现在的长度以内；不是 / 越界 = 抛，什么都没动。 */
+  writeBlobRange(pass: WritePass, guid: Guid, offset: number, bytes: Uint8Array): void;
+  /** 改长度（变长补 0，变短截掉）。现在的字节得是按范围改的那一种；不是 = 抛，什么都没动。 */
+  setBlobLength(pass: WritePass, guid: Guid, length: number): void;
   /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。键叫 index_of = 抛（留给行号列的声明）。 */
   setTableNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void;
   /** 抄一样东西到一个新的 GUID：JSON、表、说明、字节（字节 = blob.clone()）；抄完两边互不影响。抄不了（字节不会抄）= 抛，什么都没动。 */
@@ -444,6 +450,28 @@ class Writer extends Reader implements AssetWriter {
     const what = `setBlob ${String(guid)}`;
     this.#need(guid, what);
     this.#in.blobs.set(pass, guid, blob);
+  }
+  setBlobBytes(pass: WritePass, guid: Guid, format: string, bytes: Uint8Array): void {
+    const what = `setBlobBytes ${String(guid)}`;
+    this.#need(guid, what);
+    if (!(bytes instanceof Uint8Array)) throw new Error(`${what}: bytes must be a Uint8Array`);
+    this.#in.blobs.set(pass, guid, new RangedBytes(bytes, format));
+  }
+  writeBlobRange(pass: WritePass, guid: Guid, offset: number, bytes: Uint8Array): void {
+    const what = `writeBlobRange ${String(guid)}`;
+    if (!(bytes instanceof Uint8Array)) throw new Error(`${what}: bytes must be a Uint8Array`);
+    this.#ranged(guid, what).write(pass, [offset], [bytes]);
+  }
+  setBlobLength(pass: WritePass, guid: Guid, length: number): void {
+    this.#ranged(guid, `setBlobLength ${String(guid)}`).setLength(pass, length);
+  }
+  /** 这样东西现在的字节，得是按范围改的那一种。 */
+  #ranged(guid: Guid, what: string): RangedBytes {
+    this.#need(guid, what);
+    const b = this.#in.blobs.get(guid);
+    if (b === undefined) throw new Error(`${what}: it has no bytes`);
+    if (!(b instanceof RangedBytes)) throw new Error(`${what}: its bytes (format ${JSON.stringify(b.format)}) are not the kind written by range`);
+    return b;
   }
   setTableNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void {
     const what = `setTableNote ${String(guid)}`;

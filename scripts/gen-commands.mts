@@ -22,6 +22,7 @@ function shapeText(s: Shape): string {
     case "tuple": return `tuple [${s.of.map(shapeText).join(", ")}]`;
     case "record": return `record { ${Object.keys(s.fields).map((k) => `${k}${s.fields[k].optional ? "?" : ""}`).join(", ")} }`;
     case "union": return s.of.map(shapeText).join(" | ");
+    case "numbers": return `numbers<${s.of ?? "f64"}>${s.allowEmpty ? "（可以空）" : ""}`;
   }
 }
 function paramLines(name: string, p: Param, indent: string): string[] {

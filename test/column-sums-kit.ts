@@ -104,7 +104,7 @@ export function columnSums(opts: { readonly name?: string; readonly bug?: Column
 type A = Record<string, Json>;
 const J_ = { shape: { kind: "json" } } as const;
 const G_ = { shape: { kind: "guid" } } as const;
-const nums = (v: Json | undefined): number[] => (Array.isArray(v) ? v.map((x) => Number(x)) : []);
+const nums = (v: unknown): number[] => (Array.isArray(v) ? v.map((x) => Number(x)) : []);
 /** 新表的三列：p（f64 宽 2）、o（optional f64）、i（i32）。 */
 function initCols(rows: number) {
   return [

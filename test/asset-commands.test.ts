@@ -28,7 +28,7 @@ function kit() {
   const gs = graphs();
   const k = fresh({ rules: partRules(() => gs.parts) });
   registerPartCommands(k.reg); registerAssetCommands(k.reg);
-  const t = k.reg.table, A = (x: Json | undefined) => x as { [k: string]: never };
+  const t = k.reg.table, A = (x: unknown) => x as { [k: string]: never };
   t.define("raw.add", { run: (w: AssetWriter, p, x) => { const o = A(x); w.add(p, o.guid, o.type, o.properties); } });
   t.define("raw.put", { run: (w: AssetWriter, p, x) => { const o = A(x); w.put(p, o.guid, o.at, o.ids, o.values, o.opts); } });
   t.define("raw.insert", { run: (w: AssetWriter, p, x) => { const o = A(x); w.insert(p, o.guid, o.at, o.items, o.opts); } });
