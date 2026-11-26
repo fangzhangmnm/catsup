@@ -4,7 +4,8 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
-import { displayGeometry, tablesOf } from "../src/workpiece-view/display-geometry.ts";
+import { displayGeometry } from "../src/workpiece-view/display-geometry.ts";
+import { meshTablesOf as tablesOf } from "../lib/mesh/index.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const throwsLike = (f: () => unknown, re: RegExp, what: string): void => {
@@ -90,9 +91,10 @@ describe("第二十六刀：表里没有默认数", () => {
   it("第 4 条 新加的角 / 边不写行号 = 那一格空着，落定过（规矩只看有值的格）；显示说认不出，不会当成指着第 0 个点", () => {
     const k = fresh(), G = gid(1), L = k.aw.load;
     L.asset(G, { _type: "geo", _etag: "e0", _timestamp: "t0" });
-    L.table(G, "point", 3, [{ spec: { name: "position", type: "i32", width: 3 }, data: [0, 0, 0, 1000, 0, 0, 0, 1000, 0] }]);
-    L.table(G, "corner", 3, [{ spec: { name: "point", type: "index", of: "point", optional: true }, data: [0, 1, 2], has: [1, 1, 1] }]);
-    L.table(G, "face", 1, [{ spec: { name: "corner_end", type: "i32" }, data: [3] }]);
+    L.table(G, "point", 3, [{ spec: { name: "position", type: "f64", width: 3 }, data: [0, 0, 0, 1000, 0, 0, 0, 1000, 0] }]);
+    const ix = (name: string, of: string, data: number[]) => ({ spec: { name, type: "index" as const, of, optional: true }, data, has: data.map(() => 1) });   // 第二十七刀甲：面和角之间只用行号
+    L.table(G, "corner", 3, [ix("point", "point", [0, 1, 2]), ix("face", "face", [0, 0, 0]), ix("next", "corner", [1, 2, 0])]);
+    L.table(G, "face", 1, [ix("corner", "corner", [0])]);
     L.table(G, "edge", 3, [{ spec: { name: "point", type: "index", of: "point", width: 2, optional: true }, data: [0, 1, 1, 2, 2, 0], has: [1, 1, 1] }]);
     L.tableNotes(G, { "unit.point.position": "1e-6 m" });
     const show = () => displayGeometry(tablesOf(k.aw.reader, G), undefined);

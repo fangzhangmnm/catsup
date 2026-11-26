@@ -15,7 +15,8 @@
 import type { AssetChange, AssetChanges, AssetReader, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
 import { walk, type Answer, type ExpandedObject, type PartReads, type PlaceEdge, type Settled } from "../../lib/expansion/index.ts";
 import type { PoolGeometry, PoolId, PoolPlacements, SceneDelta, SceneSource } from "../minccino/contract/scene-source.ts";
-import { displayGeometry, READ_COLUMNS, tablesOf } from "./display-geometry.ts";
+import { displayGeometry, READ_COLUMNS } from "./display-geometry.ts";
+import { meshTablesOf } from "../../lib/mesh/index.ts";   // 大刀第二十七刀甲：拼读表的那一样搬进 lib/mesh
 
 /** changedSince 能答多远：留着的号按字节预算（缺省 1 兆）。估法 = 每个 GUID 64 字节，每个号本身另算 64（空的号也占地方）。最新的一个号总留着。 */
 const LOG_BYTES = 1024 * 1024;
@@ -109,7 +110,7 @@ export class AssetSceneSource implements SceneSource {
 
   geometry(pool: PoolId): PoolGeometry | null {
     if (!this.#isMesh(pool)) return null;
-    const res = displayGeometry(tablesOf(this.#r, pool), this.#r.doc(pool)?.smooth_default);
+    const res = displayGeometry(meshTablesOf(this.#r, pool), this.#r.doc(pool)?.smooth_default);
     return res.kind === "drawn" ? res.geometry : null;
   }
 

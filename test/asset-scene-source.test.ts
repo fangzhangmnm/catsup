@@ -11,7 +11,8 @@ import { partRules, registerPartCommands, walk } from "../lib/expansion/index.ts
 import { CommandRegistry } from "../lib/command-registry/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { SourceMirror } from "../src/workpiece-view/mirror.ts";
-import { displayGeometry, tablesOf } from "../src/workpiece-view/display-geometry.ts";
+import { displayGeometry } from "../src/workpiece-view/display-geometry.ts";
+import { meshTablesOf as tablesOf } from "../lib/mesh/index.ts";   // 大刀第二十七刀甲：拼读表的那一样搬进 lib/mesh
 import type { PoolGeometry, SceneDelta } from "../src/minccino/contract/scene-source.ts";
 import { commands as kitCommands, gid } from "./asset-workpiece-kit.ts";
 import { graphs } from "./ref-walk-kit.ts";
@@ -32,14 +33,16 @@ const CUBE_FACES = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 
 function cubeTables(um = 1_000_000): [string, number, U.ColumnInit[]][] {
   const pos: number[] = [];
   for (let i = 0; i < 8; i++) pos.push((i & 1) * um, ((i >> 1) & 1) * um, ((i >> 2) & 1) * um);
-  const corners = CUBE_FACES.flat(), ends: number[] = [];
-  let n = 0; for (const f of CUBE_FACES) ends.push((n += f.length));
+  const corners = CUBE_FACES.flat();
+  // 大刀第二十七刀甲：面和角之间只用行号——角属于哪张面、下一个角是谁、面的第一个角（face.corner_end 退役）
+  const cFace: number[] = [], cNext: number[] = [], fFirst: number[] = [];
+  { let n = 0; CUBE_FACES.forEach((ring, f) => { fFirst.push(n); for (let i = 0; i < ring.length; i++) { cFace.push(f); cNext.push(n + ((i + 1) % ring.length)); } n += ring.length; }); }
   const seen = new Set<string>(), edges: number[] = [];
   for (const f of CUBE_FACES) for (let i = 0; i < 4; i++) { const a = f[i], b = f[(i + 1) % 4], k = a < b ? `${a},${b}` : `${b},${a}`; if (!seen.has(k)) { seen.add(k); edges.push(a, b); } }
   return [
-    ["point", 8, [{ spec: { name: "position", type: "i32", width: 3 }, data: pos }]],
-    ["corner", corners.length, [{ spec: { name: "point", type: "index", of: "point", optional: true }, data: corners }]],
-    ["face", 6, [{ spec: { name: "corner_end", type: "i32" }, data: ends }]],
+    ["point", 8, [{ spec: { name: "position", type: "f64", width: 3 }, data: pos }]],
+    ["corner", corners.length, [{ spec: { name: "point", type: "index", of: "point", optional: true }, data: corners }, { spec: { name: "face", type: "index", of: "face", optional: true }, data: cFace }, { spec: { name: "next", type: "index", of: "corner", optional: true }, data: cNext }]],
+    ["face", 6, [{ spec: { name: "corner", type: "index", of: "corner", optional: true }, data: fFirst }]],
     ["edge", 12, [{ spec: { name: "point", type: "index", of: "point", width: 2, optional: true }, data: edges }]],
   ];
 }
