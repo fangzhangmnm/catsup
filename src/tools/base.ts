@@ -12,6 +12,7 @@
 // 两步的手势（大刀第四十刀，统筹 11-26 批；规矩写在 tool.ts 文件头）：抬起时先退回记号问工具的 lift，交 true = 还没完、phase 记 "wait"；
 //   等的时候没按着的移动照递 frame，再按下先退回记号递 press 再递 frame，移出画布不落定。不写 lift 的工具走老路，一步不变。
 //   进等着的那一刻清掉打的字（统筹 11-26 定）：每一步各打各的数，上一步没用上的数不留到下一步当别的量用。
+// 落定后的提示（第四十一刀）：每一帧记下各条命令交回的东西；落定成了（commitGesture 交 "committed"）再问工具的 settled，它交回的那句话进提示行。
 // 手势里的右键（第四十一刀）：pointer({ kind: "secondary" }) → 退回记号问工具的 secondary，交回调用 = 照它落定，没有 / null = 取消。
 // 配置：ToolCtx.config.options = 这把工具那一行现在的值。值的主人是工作台（tool_options 键）：装配的那一处递 deps.options 进来（从工作台读）；
 //   不递 = 配置表里的默认值（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）。底座只在要用时问一次，不存。
@@ -78,7 +79,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const cursors = new Set<{ changed: Set<ToolField> | null }>();
   let open = true;
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
-  let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean } | null = null;
+  let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用各自交回的东西（落定时给 settled）。 */ results: unknown[] } | null = null;
   let axis: AxisState = axisBegin(1);
   let pen: { state: PressState; armed: boolean } | null = null;
 
@@ -116,10 +117,17 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind } : null, guides: marks.gs, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; };
   const endGesture = (how: "commit" | "cancel", why?: string): void => {
     if (!g) return;
-    if (doc.gestureOpen) { if (how === "commit") doc.commitGesture(); else doc.cancelGesture(); }
+    const gs = g.gesture, results = g.results;
+    let committed = false;
+    if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }
     g = null; axis = axisBegin(1);
     marks = { m: null, gs: [], hint: null };   // 这一帧工具写了、还没交出去的提示和标记一起丢（不然下一下会盖掉「没做成」）
     set({ gesture: null, typing: null, locks: { axis: null, plane: null }, snap: null, guides: [], ...(why ? { hint: why } : {}) });
+    if (committed && gs.settled) {   // 落定后的提示（第四十一刀）：状态先收干净，再问；只收它交回的一句话
+      const say = gs.settled(ctxOf(), results);
+      marks = { m: null, gs: [], hint: null };
+      if (typeof say === "string") set({ hint: say });
+    }
   };
   /** 一帧：退回记号 → 问工具（读到的是手势开头的样子）→ 跑它交的调用 → 发布。写被拒 / 命令抛 = 整个手势取消、提示行说为什么。 */
   const rerun = (): void => {
@@ -127,10 +135,12 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     try { doc.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     const ctx = ctxOf();
     const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing) : g.gesture.frame(ctx, g.last);
+    const results: unknown[] = [];
     try {
-      if (calls) for (const c of calls) doc.appendCommand(c.name, c.args);
+      if (calls) for (const c of calls) results.push(doc.appendCommand(c.name, c.args));
       doc.publishFrame();
     } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
+    g.results = results;
     flushMarks();
   };
   const begin = (at: PointerSample): void => {
@@ -139,7 +149,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!gesture) return;
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
     doc.beginGesture(gesture.label);
-    g = { gesture, tool: tool.id, mark: doc.insertMark(), last: at, waiting: false };
+    g = { gesture, tool: tool.id, mark: doc.insertMark(), last: at, waiting: false, results: [] };
     set({ gesture: { tool: tool.id, phase: "drag" } });
     rerun();
   };
@@ -165,8 +175,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     let calls: readonly Call[] | null = null;
     if (gs.secondary && !atMark(() => { calls = gs.secondary!(ctxOf(), at); })) return;
     if (!calls) { endGesture("cancel", "取消了这一下"); return; }
-    try { for (const c of calls as readonly Call[]) doc.appendCommand(c.name, c.args); doc.publishFrame(); }
+    const results: unknown[] = [];
+    try { for (const c of calls as readonly Call[]) results.push(doc.appendCommand(c.name, c.args)); doc.publishFrame(); }
     catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
+    g.results = results;
     flushMarks();
     endGesture("commit");
   };

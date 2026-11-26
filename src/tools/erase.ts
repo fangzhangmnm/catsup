@@ -6,7 +6,9 @@
 //   · 按真身拾取：底座每一帧先退回记号再问工具，读到的是这一下开头的样子（预演里已经删掉的照样点得到）。悬停不高亮。
 //   · 只收这一层自己的（别的部件上的、锁着的点到了不算）。
 // 和老的不一样（施工记录里列着）：左柱钮再点一下切「默认溶解」的选项没搬（ToolCtx 没有配置项）；强行对称时另一半一起删没搬（新线还没有镜像）；
-//   溶解不了的跳过几处不报（溶解还在转接上，工具问不到）；落定之后提示行不改成「删除了 N 处」（底座没有落定之后的口）。
+//   溶解不了的跳过几处不报（溶解还在转接上，命令交回的东西里没有这个数）。
+// 落定后的提示（第四十一刀，ToolGesture.settled）：删除 = 「删除了 N 处」（N = 刮到的个数，照老的话；删除不会跳过）；
+//   溶解不说「溶解了 N 处」：跳过了几处问不到，说了可能是谎报，提示行留着预演时那句「溶解 N 处」。
 import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import type { PointerSample, Tool, ToolCtx } from "./tool.ts";
@@ -40,6 +42,10 @@ export const ERASE_TOOL: Tool = {
         if (got.face.size) args.faces = sorted(got.face);
         if (dissolve) args.dissolve = true;
         return [{ name: "mesh.deleteElements", args } as Call];
+      },
+      settled() {
+        if (dissolve) return;
+        return `删除了 ${got.point.size + got.edge.size + got.face.size} 处`;
       },
     };
   },

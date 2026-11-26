@@ -12,6 +12,8 @@
 //   · 不写 lift 的工具行为不变：抬起就落定（选择、移动、旋转、缩放、删除都不写）。
 // 手势里的右键（第四十一刀「底座补齐」，接口统筹定、已报 user）：ToolGesture.secondary。底座收到右键 → 先退回记号问它：交回一串调用 = 照它落定
 //   （挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消这一下。不在手势里的右键不归底座（菜单那一层）。
+// 落定后的提示（第四十一刀）：ToolGesture.settled。底座落定之后叫一次，results = 这一步里每条命令交回的东西（顺序同交出去的那串调用）；
+//   只许交回一句提示进提示行——这里不能再叫命令、不能写数据（ctx 只读，ctx.hint 在这里不起作用，用返回值）。没落定（什么都没交 / 取消）不叫。
 // 配置（统筹 11-26）：config.options = 这把工具在配置表（src/controller/tool-config.ts）里那一行现在的值；这一刀只有默认值，改过的值以后住工作台。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
@@ -88,4 +90,6 @@ export interface ToolGesture {
   press?(ctx: ToolCtx, at: PointerSample): void;
   /** 手势里按了右键。交回一串调用 = 照它落定（挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消。读到的是手势开头的样子。 */
   secondary?(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
+  /** 落定之后叫一次。results = 这一步里每条命令交回的东西，顺序同交出去的那串调用。只许交回一句提示；这里不能再叫命令、不能写数据。 */
+  settled?(ctx: ToolCtx, results: readonly unknown[]): string | void;
 }

@@ -178,7 +178,7 @@ describe("工具的底座（第三十八刀）", () => {
       assert(/没做成/.test(r.base.state.hint), `${tool}：提示行说为什么（现在：${r.base.state.hint}）`);
     }
   });
-  it("④ 拉出：点一下 = 配置里的尺寸", () => {
+  it("④ 拉出：点一下 = 配置里的尺寸；删除落定后提示行 = 删除了 N 处", () => {
     const d = makeDoc(), cfg = withOption(withOption({}, "create", "kind", "box")!, "create", "size", 0.5);
     assert(cfg, "选项设得上");
     const r = rig(d, ALL, cfg!), at = r.cam.project(GROUND, VP)!, n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
@@ -193,6 +193,15 @@ describe("工具的底座（第三十八刀）", () => {
     eq(bottom.length, 4, "底面四个点落在地面上");
     const cx = bottom.reduce((a, p) => a + p.x, 0) / 4, cy = bottom.reduce((a, p) => a + p.y, 0) / 4;
     assert(Math.hypot(cx - GROUND.x, cy - GROUND.y) < 1e-6, `底面中心在按下那一点（差 ${Math.hypot(cx - GROUND.x, cy - GROUND.y)}）`);
+    // 第四十一刀：落定后的提示。点一下盒子顶面正中（盒子水平方向以原点为中心）：落定之后提示行是工具 settled 交回的那句，
+    //   N = 刮到的处数（照老的话）；只刮到一张面 = 1 处、表里正好少一张面（测试自己数表）。
+    const alive = (): number => { const F = d.reader.table(BOX, "face")!; let k = 0; for (let i = 0; i < F.end; i++) if (F.alive(i)) k++; return k; };
+    const f0 = alive();
+    r.base.setTool("erase");
+    r.base.pointer(r.P("down", r.top.x, r.top.y)); r.base.pointer(r.P("up", r.top.x, r.top.y));
+    eq(r.base.state.gesture, null, "删除：落定了");
+    eq(f0 - alive(), 1, "删除：刮到的是顶面这一张");
+    eq(r.base.state.hint, "删除了 1 处", "删除：落定后提示行 = 删除了 N 处（不是预演时的「删除 1 处」）");
     r.base.close(); r.snap.close();
   });
 
