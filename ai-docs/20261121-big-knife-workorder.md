@@ -6497,3 +6497,56 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
 7. 到 10 分钟没弄完：剩下的记一句、并进第三十刀收尾，不停下来报。
 
 **第三十刀：user 批 40 分钟，两批十二条全做。** 次序照「补（第三十刀）」：十二条 `asset.*` 接进公共乱走 → 十二条 `mesh.*` → 一条龙。到点照实报做到哪。
+
+## 第三十一刀（草稿，等 user 定了标【等】的几条再发）：整理——旧测试下架、没人用的机制拿掉
+
+> written 2026-11-26 03:0x by Claude Fable 5.2（Catsup统筹）。user 1.657：「第三十一招刀，我们专门做整理，对那些旧的测试进行系统性整理，把那些有问题的旧的测试全都给下架下线，只留最精简、最重要的测试。然后第二部分是把这些被旧的测试带歪的东西整理出来，让它修。……最怕的就是说会长出很多没有必要的机制。我们好好的精简一下机制。」
+> 依据是统筹读代码清点的（只读，没跑测试；as-of 8cba6f0c）。判断「有没有人用」的办法：把每个文件的 import 解析到真文件，从 document、文件库、底层命令、显示、转接、画的包装出发往下走；另查 `src`、`tools`、`scripts`。时间等 user 批。
+> **这一刀只删、只改名单，不新写机制，不新写测试。** 每删一样跑一次全套；红的如果是内部的老测试 = 删它，如果是留下名单里的 = 停下来报。
+
+### 甲、整库删（没有任何程序 import，只有测试在用）【等】
+
+| 库 | 行 | 是什么 |
+|---|---|---|
+| `lib/workpiece` | 2728 | 筑基第一版的工件（11-16 到 11-21） |
+| `lib/commands` | 456 | 筑基第一版的命令和手势 |
+| `lib/undo-tables` | 3283 | 第 2 集的数据层（11-17），被 `lib/undo` 取代 |
+| `lib/gesture-policy` | 113 | 存盘、按键时手势开着怎么办的那张表；照 `lib/commands` 第三段一格不改搬的，没有产品文件 import |
+
+连同：import 它们的测试和夹具（清点时 20 个文件 5049 行：`commands-*`、`workpiece*.test`、`workpiece-knife*`、`workpiece-savepoint`、`undo-tables-*`、`gesture-policy.test`、`display-old-line.ts`、`frozen-workpieces.ts`）、`test/fixtures/workpiece-frozen/`、只为它们存在的守卫和脚本。别的守卫里点到这几个库名字的行跟着删。
+
+### 乙、大刀这一版的测试：留下的名单（别的都删）
+
+- 公共的随机乱走：`document-walk-kit.ts`、`document-walk.test.ts`、`column-sums-kit.ts`、`column-sums-walk.test.ts`、`index-walk.test.ts`，加第三十刀的 `freeform-walk*` 和一条龙。
+- 最外面的口：`document.test.ts`、`document-reopen.test.ts`、`command-registry.test.ts`（参数进门查不过 = 什么都没写）、`command-replay.test.ts`（只留「命令清单不过期」；重放那一半随丁 1 删）。
+- 存了再开、文件的字节：`catsup-file-kit.ts`、`catsup-file-save/walk/door/format.test.ts`、`binary-layout.test.ts`、`binary-layout-zip64.test.ts`、`node-zip-codec.ts`。
+- 撤销重做不丢东西（容器的合同，对着 `WorkpieceComponent` 那个窄的口）：`undo-contract.ts`、`undo-arrays-kit.ts`、`undo-blobs-kit.ts`、`undo-json-kit.ts`、`undo-painting-kit.ts`、`undo.test.ts`（只留合同那一半和核心的撤销重做；钉着内部口的定点删）。
+- 显示：`asset-scene-source.test.ts` 暂留到真引擎那一站（到时换成挂在公共乱走上的对照，然后删）。
+- 守卫只留按 import 查的：`workpiece-view-imports-guard`、`derived-guard`、`dep-refs-guard`、`binary-layout-guard`、`paint-kernel-guard`、`paint-kernel-surface`。按字眼查的并成一份，只留「下面一层的源码里不出现上面一层的词」那一种，注释不算。
+- 夹具：留下的测试还在用的就留，没人用的删。
+- 清点时照这个名单：留 30 个文件 7039 行，删 23 个文件约 4400 行（`asset-commands`、`asset-geometry-commands`、`derived*`、`part-commands`、`part-asset-word`、`undo-arrays-index`、`undo-cursors`、`undo-hooks`、`undo-json-in-place`、`undo-json-ports`、`undo-ranged-bytes`、`undo-touch*`、`undo-gestures*`、`kernel-bridge`、`mesh-read`、`ref-walk-kit`……）。
+
+### 丙、老程序的测试（292 个文件 31329 行，含 43 个扫源码的守卫）【等】
+
+这条分支上默认不跑：不挪文件，`par.mjs` 的名单分成两份，老程序的那一份要另给参数才跑。这条分支不改老程序。
+
+### 丁、手势这一层（`lib/undo/gestures.ts`）：document 用到的只有 `begin`、`run`、`mark`、`backTo`、`flush`、`commit`、`cancel`、`calls`、`reopen`
+
+1. 删（元婴里面的接线，统筹定）：`Gesture.preview`、`Gesture.changed`、`Gesture.marks`、`Gesture.reopened`、`Gestures.do`、`Gestures.replay`、`Gestures.busy`。document 自己用 `backTo` + `run` 做了预演和一口气跑完，这几样是照筑基第一版的测试表搬来的平行的一套。
+2. 直接写的手势（`direct`、`pass`、`GestureMeta.direct`）【等】：删。画的窄口到接画那一站在 document 上重新设计。`direct-gesture-guard`、两个量的脚本里用到的地方跟着处理。
+3. 会话记号（`session`、`topSession`）【等】：user 11-21 定过历史里要给会话做记号；现在 document 的口没接。留着还是这次拿掉，等他说。
+
+### 戊、别的没人用的
+
+1. 成批直接改（`ArrayTable.touch`，连同账里「活着时每次都报」那一路）【等】：没有一条命令在用（挪点的命令用的是普通的写）；测试里 54 处。
+2. 数学小库（`lib/exact-math` 832 行 + 测试）【等】：新的线里 7 处直接用引擎自带的数学（`lib/expansion/placement.ts`、`src/workpiece-view/display-geometry.ts`），没有一处从它拿。
+3. 小的，统筹定、直接删：`Workpiece.attached`、`RangedBytes` 上只有测试在读的 `ranges` / `lengthBefore`、`lib/expansion` 的 `walkAll`（测试专用）、`src/workpiece-view/mirror.ts`（对账用的假引擎，搬去 `test/`；留下的测试不用它就删）。
+4. **不动**（等 user 定「读这一边的边界」时一起定）：`DependencyGraph.closure`、`inventory`、`effectiveProperty`——现在没人用，但属于「各层的解释」那一类。
+
+### 己、名字
+
+`repoint` 这个词（产品 4 个文件 16 处）词典里已改叫 remap users。命令名 `asset.repoint` 是契约里的名字，改它要 user 批【等】；库里面的函数名跟着命令名走。
+
+### 统筹还没审到的（这一刀不包括）
+
+两个大容器的里面（`lib/undo/json.ts` 1020 行、`arrays.ts` 966 行，只查了对外的口）；出错时的那一套（`FlipError`、`CommitError`、`ListenerError`、`CommandMisuseError` 和它们带的三张清单，看着是照攻击清单长出来的）；文件库和字节库的里面。
