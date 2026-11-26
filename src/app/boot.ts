@@ -43,6 +43,7 @@ import { openWorkbench } from "../workbench/index.ts";
 import { EDITOR_CAMERA, MODE, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../workbench/keys.ts";
 import { optionRow } from "../controller/tool-config.ts";
 import { toolStripPart } from "./tool-strip.ts";
+import { afterthoughtPart } from "./afterthought-panel.ts";
 
 // ---------- 开机内容（临时，见文件头） ----------
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
@@ -141,8 +142,8 @@ const target: RouteTarget = {
 };
 /** 撤销 / 重做之后提示行说什么（归页面说，不经底座；照老页面的话）。文档的 undo() / redo() 只交成没成，不交那一步叫什么，所以这里说不出名字。 */
 let pageNote: string | null = null;
-const undo = (): void => { if (base.state.gesture) return; pageNote = doc.undo() ? "撤销了一步" : "没有可撤销的"; undoPart.poke(); hintPoke(); };
-const redo = (): void => { if (base.state.gesture) return; pageNote = doc.redo() ? "重做了一步" : "没有可重做的"; undoPart.poke(); hintPoke(); };
+const undo = (): void => { if (base.state.gesture) return; base.closeAfterthought(); pageNote = doc.undo() ? "撤销了一步" : "没有可撤销的"; undoPart.poke(); hintPoke(); };
+const redo = (): void => { if (base.state.gesture) return; base.closeAfterthought(); pageNote = doc.redo() ? "重做了一步" : "没有可重做的"; undoPart.poke(); hintPoke(); };
 let hintPoke = (): void => {};
 attachGestures(canvas, target, { fingerDraws: () => false, onUndo: undo, onRedo: redo });
 
@@ -260,7 +261,8 @@ for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidde
 
 const undoPart = undoButtonsPart();
 const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base });
-startUiLoop([toolbarPart(), undoPart, hintPart(), strip, drawPart()], draw);
+const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
+startUiLoop([toolbarPart(), undoPart, hintPart(), strip, afterPanel, drawPart()], draw);
 
 // 给探针的口（只读 + 两样动作；不进产品的界面）
 (globalThis as Record<string, unknown>).__boot = {

@@ -303,4 +303,38 @@ describe("工具的底座（第三十八刀）", () => {
     assert(Math.hypot(dd(moved[0], 0), dd(moved[0], 1), dd(moved[0], 2)) > 1, "真挪了");
     r.base.close(); r.snap.close();
   });
+
+  it("⑧ 落定后的小窗（第四十一刀）：改一个值 = 历史条数不变、撤销一次回到手势之前；命令拒了 = 一个字节不变、提示行有话；最上面不是那一步了 = 不改、收起", () => {
+    const d = makeDoc(), cfg = withOption(withOption({}, "create", "kind", "cylinder")!, "create", "size", 0.5);
+    assert(cfg, "选项设得上");
+    const r = rig(d, ALL, cfg!), at = r.cam.project(GROUND, VP)!, s0 = steps(d), L0 = look(d);
+    const alive = (): number => { const T = d.reader.table(BOX, "point")!; let k = 0; for (let i = 0; i < T.end; i++) if (T.alive(i)) k++; return k; };
+    const p0 = alive();
+    r.base.setTool("create");
+    r.base.pointer(r.P("down", at.x, at.y)); r.base.pointer(r.P("up", at.x, at.y));
+    const a = r.base.state.after;
+    assert(a, "落定了就有小窗");
+    eq(a!.fields.map((f) => f.key).join(","), "align,size,segments,spin", "圆柱的小窗 = 对齐、尺寸、段数、朝向（照老的）");
+    eq(a!.values.segments, 16, "段数从 16 起");
+    eq(steps(d), s0 + 1, "落定一步");
+    const d16 = alive() - p0;
+    assert(d16 > 0, "建出了点");
+    r.base.changeAfterthought("segments", 8);
+    eq(steps(d), s0 + 1, "改一个值：历史条数不变");
+    eq(r.base.state.after?.values.segments, 8, "小窗里的值跟着改");
+    eq((alive() - p0) * 2, d16, "换成 8 段：点数正好一半（是替换那一步，不是在后面又加一个）");
+    const L8 = look(d);
+    r.base.changeAfterthought("segments", 2);   // 段数合不合法归命令（3 到 1024）：工具照传，命令拒
+    eq(look(d), L8, "命令拒了：工件一个字节不变");
+    eq(steps(d), s0 + 1, "命令拒了：历史条数不变");
+    assert(/没改成/.test(r.base.state.hint), `命令拒了：提示行有话（「${r.base.state.hint}」）`);
+    eq(r.base.state.after?.values.segments, 8, "命令拒了：小窗里的值还是 8");
+    d.undo();
+    eq(look(d), L0, "撤销一次 = 回到手势之前");
+    r.base.changeAfterthought("segments", 12);   // 页面撤销时会收起小窗；这里不收，看底座自己认不认得「最上面已经不是那一步了」
+    eq(look(d), L0, "最上面不是那一步了：不改");
+    eq(steps(d), s0, "最上面不是那一步了：历史一条不多不少");
+    eq(r.base.state.after, null, "最上面不是那一步了：小窗收起");
+    r.base.close(); r.snap.close();
+  });
 });

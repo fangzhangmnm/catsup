@@ -10,7 +10,8 @@
 //     第二步再按下 = 从现在的朝向接着转，挪过点按容差才开始转；再松手 = 落定。回车落定、Esc 不建（底座管）。
 //   · 拖得太短（拖过了点按容差、但量不出大小）= 不建，提示行说。
 // 右键 = 不转直接落定（老的 commitInPlace，第四十一刀「底座补齐」接上：ToolGesture.secondary）。
-// 和老的不一样（施工记录里列着）：落定之后的马后炮小窗没搬、新建的不留在选区里（工具拿不到命令交回的东西，
+// 落定之后的马后炮小窗（第四十一刀接上：ToolGesture.afterthought）= 老的那五个字段；改了 = 底座撤掉刚才那一步、换参数重做一步。
+// 和老的不一样（施工记录里列着）：新建的不留在选区里（工具拿不到命令交回的东西，
 //   下一刀统筹定那个口）；落定之后提示行不说「拉出了 X：落在 Y 上」（底座没有落定之后的口）；点一下只看挪了多远（新页面上 clicks 一直是 1）；
 //   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
 import type { Guid } from "../../lib/asset-workpiece/index.ts";
@@ -22,6 +23,7 @@ import { rayPlane, worldPerPx } from "../view/camera.ts";
 import { angleAbout, axisAlignAngle } from "../controller/protractor-geom.ts";
 import { SNAP_PX, TAP_RULES } from "../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../controller/units.ts";
+import type { OptionDef, OptionValue } from "../controller/tool-config.ts";
 import { worldPoints, type SnapPart } from "../snap/world.ts";
 import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "./tool.ts";
 
@@ -173,13 +175,17 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
   return null;
 }
 
-/** 基本体的计划（老的 Editor.primitivePlan 原样，只留工具用的两种对齐：落在点 / 边 / 面上 = 法向，原点 / 地面 = 世界）。 */
+/** 对齐（老的马后炮「对齐」三种）：法向 = 贴着落点的面 / 点；世界 = 世界的 X Y Z；物件 = 所在物件自己的轴（上下文坐标架）。 */
+type Align = "normal" | "world" | "object";
+/** 基本体的计划（老的 Editor.primitivePlan 原样）。工具起手的对齐 = 落在点 / 边 / 面上 = 法向，原点 / 地面 = 世界（alignOf）；小窗里能换成三种的哪一种。 */
+const alignOf = (A: Anchor): Align => (A.n ? "normal" : "world");
 function planOf(kind: PrimitiveKind, A: Anchor, M: M34, F: { readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 }) {
   const Xi = inv(M);
-  const frameW = (spin: number): Frame => {
+  const frameW = (spin: number, align: Align): Frame => {
     let z: Pt3, x0: Pt3;
-    if (!A.n) { z = { x: 0, y: 0, z: 1 }; x0 = { x: 1, y: 0, z: 0 }; }
-    else { z = A.n; x0 = A.e ?? normalize3(F.x); }   // 法向对齐：X 顺着落点看的那条边（没有 = 上下文 X）
+    if (align === "world") { z = { x: 0, y: 0, z: 1 }; x0 = { x: 1, y: 0, z: 0 }; }
+    else if (align === "object") { z = normalize3(F.z); x0 = normalize3(F.x); }
+    else { z = A.n ?? normalize3(F.z); x0 = A.e ?? normalize3(F.x); }   // 法向对齐：X 顺着落点看的那条边（没有 = 上下文 X）
     let x = sub3(x0, scale3(z, dot3(x0, z)));
     if (len3(x) < 1e-6) { const y0 = normalize3(F.y); x = sub3(y0, scale3(z, dot3(y0, z))); }
     x = normalize3(x);
@@ -188,7 +194,7 @@ function planOf(kind: PrimitiveKind, A: Anchor, M: M34, F: { readonly x: Pt3; re
   };
   const toLocal = (f: Frame): Frame => ({ o: applyPt(Xi, f.o), x: normalize3(applyDir(Xi, f.x)), y: normalize3(applyDir(Xi, f.y)), z: normalize3(applyDir(Xi, f.z)) });
   const scaleL = len3(applyDir(Xi, { x: 1, y: 0, z: 0 })) || 1;
-  return { world: frameW(0), plan: (sizeW: number, spin = 0, aspect = 1) => ({ frame: toLocal(frameW(spin)), size: primitiveDims(kind, sizeW * scaleL, aspect) }) };
+  return { world: frameW(0, alignOf(A)), plan: (sizeW: number, spin = 0, aspect = 1, align = alignOf(A)) => ({ frame: toLocal(frameW(spin, align)), size: primitiveDims(kind, sizeW * scaleL, aspect) }) };
 }
 
 const xyz = (p: Pt3): [number, number, number] => [p.x, p.y, p.z];
@@ -219,10 +225,13 @@ export const CREATE_TOOL: Tool = {
     let lastCalls: readonly Call[] | null = null;   // 第一步最后一帧交的（第一步里打了数：底座改问 typed，交回这一份，样子不变）
     let typedAng: number | null = null;   // 第二步里打着的角度（打了数底座问 typed、不问 frame；frame 来了 = 没在打）：右键落定时按它
 
-    const callFor = (sizeW: number, sp: number, asp: number): Call => {
-      const { frame, size: sz } = plan(sizeW, sp, asp);
-      return { name: "mesh.addPrimitive", args: { guid: layer, kind, frame: { o: xyz(frame.o), x: xyz(frame.x), y: xyz(frame.y), z: xyz(frame.z) }, size: sz, ...(P.round ? { segments: SEGMENTS } : {}) } } as Call;
+    const align0 = alignOf(A);
+    const callOf = (sizeW: number, sp: number, asp: number, align: Align, seg: number): Call => {
+      const { frame, size: sz } = plan(sizeW, sp, asp, align);
+      return { name: "mesh.addPrimitive", args: { guid: layer, kind, frame: { o: xyz(frame.o), x: xyz(frame.x), y: xyz(frame.y), z: xyz(frame.z) }, size: sz, ...(P.round ? { segments: seg } : {}) } } as Call;
     };
+    let last: { sizeW: number; sp: number; asp: number } | null = null;   // 最近交出去的那一份的参数（落定的就是最后一帧的：小窗从它起）
+    const callFor = (sizeW: number, sp: number, asp: number): Call => { last = { sizeW, sp, asp }; return callOf(sizeW, sp, asp, align0, SEGMENTS); };
     const say = (sizeW: number, sp: number, asp: number): string =>
       `拉出${P.label}（${Math.abs(asp - 1) > 1e-9 ? `宽 ${fmtLen(sizeW)} × 深 ${fmtLen(sizeW * asp)}` : `${P.measure} ${fmtLen(sizeW)}`}${sp ? ` · 朝向 ${fmtDeg(sp)}` : ""}）`;
     /** 拖出来的尺寸（世界长度：边长 / 直径 = 拖的距离 × 2）；没拖 / 量不出 = null。 */
@@ -325,6 +334,31 @@ export const CREATE_TOOL: Tool = {
       },
       press(_c, s) {   // 第二步再按下：从现在的朝向接着转（不跳）；挪过点按容差才开始转，松手落定
         pressAt = { x: s.x, y: s.y }; turning = false; base = spin; refAng = angleAt(s);
+      },
+      /** 落定后的小窗（老的右下「刚才：」，字段照老的 Editor.addPrimitive）：对齐、尺寸（平的几种 = 宽 / 深）、段数（圆的几种）、朝向。
+       *  改了 = 同一条 mesh.addPrimitive 换参数（落点不变）。尺寸不是正数 = 做不成；段数照传，合不合法归命令（3 到 1024）。 */
+      afterthought() {
+        if (!last) return null;
+        const flat = isFlatPrimitive(kind), done = last;
+        const len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: 0.001, max: 10000, step: 0.1, quantity: { q: "length" }, scope: "session" });
+        const fields: { key: string; def: OptionDef }[] = [
+          { key: "align", def: { kind: "enum", label: "对齐", def: align0, scope: "session", values: [{ id: "normal", label: "法向", hint: "贴着点到的面 / 点（默认）" }, { id: "world", label: "世界", hint: "世界的 X Y Z" }, { id: "object", label: "物件", hint: "所在物件自己的轴" }] } },
+          { key: "size", def: len(flat ? (P.measure === "直径" ? "宽（直径）" : "宽") : P.measure, done.sizeW) },
+          ...(flat ? [{ key: "depth", def: len(P.measure === "直径" ? "深（直径）" : "深", done.sizeW * done.asp) }] : []),
+          ...(P.round ? [{ key: "segments", def: { kind: "number", label: "段数", def: SEGMENTS, min: 3, max: 128, step: 1, scope: "session" } as OptionDef }] : []),
+          { key: "spin", def: { kind: "number", label: "朝向", def: done.sp, min: -2 * Math.PI, max: 2 * Math.PI, step: Math.PI / 12, quantity: { q: "angle" }, scope: "session" } },
+        ];
+        const values: Record<string, OptionValue> = { align: align0, size: done.sizeW, spin: done.sp };
+        if (flat) values.depth = done.sizeW * done.asp;
+        if (P.round) values.segments = SEGMENTS;
+        return {
+          title: `拉出${P.label}`, fields, values,
+          changed(v) {
+            const w = Number(v.size), d = Number(v.depth), al = String(v.align) as Align;
+            if (!(w > 0) || (flat && !(d > 0)) || !(al === "normal" || al === "world" || al === "object")) return null;
+            return [callOf(w, Number(v.spin) || 0, flat ? d / w : 1, al, P.round ? Math.round(Number(v.segments)) : SEGMENTS)];
+          },
+        };
       },
     };
     return gesture;

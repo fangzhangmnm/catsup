@@ -25,6 +25,7 @@ import type { SnapWorld } from "../snap/world.ts";
 import type { ScreenIndex } from "../snap/screen-index.ts";
 import type { ElementRef } from "../snap/shape.ts";
 import type { AxisConstraint } from "../controller/axis-constraint.ts";
+import type { OptionDef, OptionValue } from "../controller/tool-config.ts";
 
 export type Device = "mouse" | "pen" | "touch";
 export interface Mods { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }
@@ -95,4 +96,15 @@ export interface ToolGesture {
   secondary?(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
   /** 落定之后叫一次。results = 这一步里每条命令交回的东西，顺序同交出去的那串调用。只许交回一句提示；这里不能再叫命令、不能写数据。 */
   settled?(ctx: ToolCtx, results: readonly unknown[]): string | void;
+  /** 落定之后叫一次（第四十一刀「落定后改参数的小窗」）：这一步可以回头改的参数。changed(values) 交回换了参数之后的那串调用（同一条命令，换参数）；
+   *  交回 null = 按这组值做不成（底座不动数据、提示行说一句）。没有这个口 / 交回 null = 不出小窗。
+   *  底座的做法：人改一个值 = 把历史最上面那一步重新打开、换成 changed 交回的那串、再落定（历史条数不变）；命令拒了 = 原来那一步原样回来。 */
+  afterthought?(ctx: ToolCtx): Afterthought | null;
+}
+/** 落定后改参数的小窗（老的右下「刚才：」）。fields 带键名，键 = values 的键（照老的 param-panel 的 ParamField；统筹 11-26 定）。 */
+export interface Afterthought {
+  readonly title: string;
+  readonly fields: readonly { readonly key: string; readonly def: OptionDef }[];
+  readonly values: Readonly<Record<string, OptionValue>>;
+  changed(values: Readonly<Record<string, OptionValue>>): readonly Call[] | null;
 }

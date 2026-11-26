@@ -30,7 +30,7 @@ import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } fr
 import { pressDown, pressMove, type PressState } from "../controller/hard-press.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX } from "../controller/feel.ts";
 import { optionRow, type OptionValue } from "../controller/tool-config.ts";
-import { axisNameOf, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
+import { axisNameOf, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 
 /** secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；不在手势里 = 什么都不做（菜单归壳）。 */
 export interface PointerInput extends PointerSample { readonly kind: "down" | "move" | "up" | "leave" | "cancel" | "secondary" }
@@ -43,6 +43,8 @@ export interface ToolState {
   readonly hint: string;
   readonly snap: null | { readonly at: Pt3; readonly kind: string };
   readonly guides: readonly { readonly a: Pt3; readonly b: Pt3; readonly axis: "x" | "y" | "z" | null }[];
+  /** 落定后改参数的小窗（第四十一刀）：刚落定的那一步还能改的参数和现在的值；没有 = null（界面开账读它，改值叫 changeAfterthought）。 */
+  readonly after: null | { readonly title: string; readonly fields: Afterthought["fields"]; readonly values: Readonly<Record<string, OptionValue>> };
 }
 export type ToolField = keyof ToolState;
 export interface ToolCursor { take(): ReadonlySet<ToolField> | null; close(): void }
@@ -52,13 +54,18 @@ export interface ToolBase {
   /** 键盘起手（第四十一刀）：换到 id 那把工具，在 at（光标最后的位置）问它的 beginAtCursor；手势直接进「等着」——不按着也每次移动问 frame，
    *  按下 = 落定（在按下那一点），Esc / 右键 / 指针取消 = 取消。手势里不起第二个；工具没有这个口 = 提示行说一句。 */
   keyboardStart(id: string, at: PointerSample, variant?: string): void;
+  /** 小窗里改了一个值（第四十一刀）：只在历史最上面那一步就是刚落定的那一步时才改——把它重新打开、换成工具 changed 交回的那串、再落定（历史条数不变）；
+   *  最上面已经不是它了 = 小窗收起；命令拒了 = 原来那一步原样回来、提示行说为什么。手势开着 / 没有小窗 = 什么都不做。 */
+  changeAfterthought(key: string, value: OptionValue): void;
+  /** 小窗收起（页面在撤销 / 重做时叫；底座自己在起新手势、换工具时收）。 */
+  closeAfterthought(): void;
   key(e: KeyInput): void;
   readonly state: ToolState;
   cursor(): ToolCursor;
   close(): void;
 }
 
-const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "guides"];
+const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "guides", "after"];
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
 
@@ -73,6 +80,10 @@ export interface ToolDoc {
   publishFrame(): void;
   commitGesture(): "committed" | "nothing";
   cancelGesture(): void;
+  /** 小窗用（第四十一刀）：开着的手势里现在的那张命令清单；把历史最上面那一步重新打开成手势；重做一步。都是文档现成的。 */
+  readonly gestureCommands: readonly Call[] | null;
+  reopenGesture(): boolean;
+  redo(): boolean;
 }
 export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>> }): ToolBase {
   const { doc, scene, snap } = deps;
@@ -80,7 +91,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const tools = new Map<string, Tool>();
   for (const t of deps.tools) { if (tools.has(t.id)) throw new Error(`openToolBase: two tools are called ${t.id}`); tools.set(t.id, t); }
   if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
-  let st: ToolState = { tool: deps.tools[0].id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, guides: [] };
+  let st: ToolState = { tool: deps.tools[0].id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, guides: [], after: null };
   const cursors = new Set<{ changed: Set<ToolField> | null }>();
   let open = true;
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
@@ -119,10 +130,14 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; },
     };
   };
+  // 落定后改参数的小窗：工具交回的那份 + 刚才落定（或最近一次改值落定）的那串命令（文档记下来的样子）
+  let after: { a: Afterthought; calls: readonly Call[] } | null = null;
+  const closeAfter = (): void => { after = null; if (st.after) set({ after: null }); };
+  const sameCalls = (x: readonly Call[] | null, y: readonly Call[] | null): boolean => !!x && !!y && JSON.stringify(x) === JSON.stringify(y);
   const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind } : null, guides: marks.gs, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; };
   const endGesture = (how: "commit" | "cancel", why?: string): void => {
     if (!g) return;
-    const gs = g.gesture, results = g.results;
+    const gs = g.gesture, results = g.results, cmds = doc.gestureCommands;
     let committed = false;
     if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }
     g = null; axis = axisBegin(1);
@@ -132,6 +147,11 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       const say = gs.settled(ctxOf(), results);
       marks = { m: null, gs: [], hint: null };
       if (typeof say === "string") set({ hint: say });
+    }
+    if (committed && gs.afterthought && cmds) {   // 落定后改参数的小窗（第四十一刀）：问一次；记下落定的那串命令（认「最上面那一步还是不是它」用）
+      const a = gs.afterthought(ctxOf());
+      marks = { m: null, gs: [], hint: null };
+      if (a) { after = { a, calls: cmds }; set({ after: { title: a.title, fields: a.fields, values: { ...a.values } } }); }
     }
   };
   /** 一帧：退回记号 → 问工具（读到的是手势开头的样子）→ 跑它交的调用 → 发布。写被拒 / 命令抛 = 整个手势取消、提示行说为什么。 */
@@ -150,6 +170,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   };
   const openGesture = (gesture: ToolGesture, tool: string, at: PointerSample, keyed: boolean): void => {
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
+    closeAfter();   // 人做了别的事（另一个手势）= 小窗收起
     doc.beginGesture(gesture.label);
     g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, results: [], keyed };
     set({ gesture: { tool, phase: keyed ? "wait" : "drag" } });
@@ -210,13 +231,14 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!open) throw new Error("ToolBase: closed");
       if (!tools.has(id)) throw new Error(`setTool: no tool ${id}`);
       endGesture("cancel");
+      if (id !== st.tool) closeAfter();   // 换工具 = 小窗收起
       set({ tool: id, hint: "" });
     },
     keyboardStart(id, at, variant) {
       if (!open) throw new Error("ToolBase: closed");
       if (!tools.has(id)) throw new Error(`keyboardStart: no tool ${id}`);
       if (g) return;   // 手势里不起第二个
-      if (st.tool !== id) { endGesture("cancel"); set({ tool: id, hint: "" }); }
+      if (st.tool !== id) { endGesture("cancel"); closeAfter(); set({ tool: id, hint: "" }); }
       const tool = tools.get(id)!;
       if (!tool.beginAtCursor) { set({ hint: "这把工具不能键盘起手" }); return; }
       const gesture = tool.beginAtCursor(ctxOf(), at, variant);
@@ -224,6 +246,34 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!gesture) return;
       openGesture(gesture, id, at, true);
     },
+    changeAfterthought(key, value) {
+      if (!open) throw new Error("ToolBase: closed");
+      const cur = after, shown = st.after;
+      if (!cur || !shown || g || doc.gestureOpen) return;
+      if (!cur.a.fields.some((f) => f.key === key)) throw new Error(`changeAfterthought: no field ${key}`);
+      if (shown.values[key] === value) return;
+      const next = { ...shown.values, [key]: value }, why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+      let calls: readonly Call[] | null;
+      try { calls = cur.a.changed(next); } catch (e) { set({ hint: `没改成：${why(e)}` }); return; }
+      if (!calls || !calls.length) { set({ hint: `${cur.a.title}：按这个值做不成，没改` }); return; }
+      // 最上面那一步还是不是刚落定的那一步：重新打开，比重跑出来的命令（不是 = 取消，原来那一条回来；小窗收起）
+      if (!doc.reopenGesture()) { closeAfter(); set({ hint: `${cur.a.title}：刚才那一步已经不在历史最上面了，没改` }); return; }
+      if (!sameCalls(doc.gestureCommands, cur.calls)) { doc.cancelGesture(); closeAfter(); set({ hint: `${cur.a.title}：刚才那一步已经不在历史最上面了，没改` }); return; }
+      let now: readonly Call[] | null;
+      try {
+        doc.rollbackToMark(0);   // 0 = 这一步的开头
+        for (const c of calls) doc.appendCommand(c.name, c.args);
+        now = doc.gestureCommands;
+      } catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `${cur.a.title}：没改成，还是原来那样（${why(e)}）` }); return; }
+      if (sameCalls(now, cur.calls)) { doc.cancelGesture(); set({ after: { ...shown, values: next } }); return; }   // 换了值、命令一个字没变：原来那一步原样回来
+      let r: "committed" | "nothing";
+      try { doc.publishFrame(); r = doc.commitGesture(); }
+      catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `${cur.a.title}：没改成，还是原来那样（${why(e)}）` }); return; }
+      if (r !== "committed") { doc.redo(); set({ hint: `${cur.a.title}：按这个值和原来一样，没改` }); return; }   // 新的那一下什么都没变：原来那一步在重做那一头，重做回来
+      after = { a: cur.a, calls: now! };
+      set({ after: { ...shown, values: next }, hint: "" });
+    },
+    closeAfterthought() { if (!open) throw new Error("ToolBase: closed"); closeAfter(); },
     pointer(e) {
       if (!open) throw new Error("ToolBase: closed");
       if (e.kind === "cancel" || (e.kind === "leave" && !g)) { pen = null; endGesture("cancel"); return; }

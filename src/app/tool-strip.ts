@@ -18,7 +18,7 @@ import { optionEntries, optionRow, withOption } from "../controller/tool-config.
 export interface ToolStripDeps {
   /** 画这一条的地方（index.html 的 #toolStrip）。 */
   readonly root: HTMLElement;
-  /** 装它的右下小窗（#vcb）：这一页里小窗只装这一条，这一条不出 = 小窗也不出。 */
+  /** 装它的右下小窗（#vcb）：小窗里还有落定后的小窗那一段（afterthought-panel.ts）；几段全藏着 = 小窗也藏。 */
   readonly panel: HTMLElement;
   readonly workbench: Workbench;
   /** 这一页的编辑器场景（工作台的键按它分开记）。 */
@@ -33,7 +33,8 @@ export function toolStripPart(d: ToolStripDeps): UiPart {
   const wc = wb.cursor(), tc = base.cursor();
   const render = (): void => {
     const tool = base.state.tool, entries = optionEntries(tool, optionRow(tool, wb.get(TOOL_OPTIONS_KEY, scene)), wb.get(MODE, scene));
-    root.hidden = panel.hidden = entries.length === 0;
+    root.hidden = entries.length === 0;
+    panel.hidden = Array.from(panel.children).every((c) => (c as HTMLElement).hidden);
     if (fieldEditing(root)) return;   // 正在就地打字：不重画
     root.replaceChildren();
     for (const e of entries) root.appendChild(fieldControl(e.def, e.value, (v) => {
