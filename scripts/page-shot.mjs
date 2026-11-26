@@ -121,6 +121,38 @@ try {
   await fire("pointerdown", s2.x, s2.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, button: 0, buttons: 1 });
   await fire("pointerup", s2.x, s2.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, button: 0, buttons: 0 });
   await shot("boot-10-create-done.png");
+  // 第四十一刀（底座补齐）落定后的小窗：形状换成圆柱，点一下 = 配置里的尺寸落定，右下出「刚才：拉出圆柱」；在小窗里把段数 16 改成 8（真的点数字、打字、回车）。
+  const after = () => page.evaluate(() => [...document.querySelectorAll("#afterStrip .vcb-params-title, #afterStrip .strip-field")].map((e) => e.textContent.trim().replace(/\s+/g, " ")));
+  await page.click("#toolStrip .strip-select");
+  await page.waitForTimeout(100);
+  await page.locator(".menu-item", { hasText: "圆柱" }).first().click();
+  await page.waitForTimeout(150);
+  const c0 = await scr({ x: G.x, y: G.y + 0.9, z: 0 });
+  await fire("pointermove", c0.x, c0.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, buttons: 0 });
+  await fire("pointerdown", c0.x, c0.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, button: 0, buttons: 1 });
+  await fire("pointerup", c0.x, c0.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, button: 0, buttons: 0 });
+  await shot("boot-11-after-cylinder-16.png");
+  console.log("  after window:", JSON.stringify(await after()));
+  const seg = page.locator("#afterStrip .strip-field", { hasText: "段数" }).locator(".strip-value");
+  await seg.click();
+  await page.locator("#afterStrip .strip-input").fill("8");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(150);
+  await shot("boot-12-after-cylinder-8.png");
+  console.log("  after window:", JSON.stringify(await after()));
+  // 键盘起手：选择工具点圆柱侧面选中它，指针挪到画面上，按 G（不按着鼠标）挪一段 = 跟着走；拍一张，再 Esc。
+  await page.click('#toolbar .tb-btn[data-tool="select"]');
+  await page.waitForTimeout(150);
+  const cs = await scr({ x: G.x, y: G.y + 0.9, z: 0.2 });
+  await fire("pointermove", cs.x, cs.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, buttons: 0 });
+  await fire("pointerdown", cs.x, cs.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, button: 0, buttons: 1 });
+  await fire("pointerup", cs.x, cs.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, button: 0, buttons: 0 });
+  await page.waitForTimeout(150);
+  await page.keyboard.press("g");
+  for (let i = 1; i <= 6; i++) { await fire("pointermove", cs.x + 15 * i, cs.y - 5 * i, { pointerId: 1, pointerType: "mouse", pressure: 0.5, buttons: 0 }); await page.waitForTimeout(20); }
+  await shot("boot-13-g-keyboard-mid.png");
+  await page.keyboard.press("Escape");
+  await shot("boot-14-g-escape.png");
 } finally {
   await browser.close(); server.close();
   console.log(errors.length ? "ERRORS:\n" + errors.join("\n") : "no page errors");
