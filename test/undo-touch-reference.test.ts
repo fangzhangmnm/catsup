@@ -160,10 +160,14 @@ function walk(seed: number, steps: number, st: Stats): void {
       const rows = al.filter(() => rnd() < 0.2), on = rnd() < 0.5;
       if (held && held.tab === "t" && held.col === "o" && !on) held = null;   // 关掉了还拿着的那几行不再写
       for (const r of rows) { if (!on) c.d[r] = 0; c.h[r] = on ? 1 : 0; }
-      a.table("t")!.setHas(s.pass, "o", rows, on);
+      // 第二十六刀：setHas 只许 false；打开 = set 当前的数（「没有」的格是 0，和以前打开之后是 0 一样）
+      if (on) a.table("t")!.set(s.pass, "o", rows, rows.map((r) => c.d[r]));
+      else a.table("t")!.setHas(s.pass, "o", rows, false);
     } else if (q < 0.59) {
       // 加行
-      const tab = rnd() < 0.8 ? "t" : "u", n = 1 + Math.floor(rnd() * 3), got = a.table(tab)!.addRows(s.pass, n), mt = cur[tab];
+      const tab = rnd() < 0.8 ? "t" : "u", n = 1 + Math.floor(rnd() * 3), mt = cur[tab], vals: Record<string, number[]> = {};
+      for (const [name, c] of Object.entries(mt.cols)) if (!c.opt) vals[name] = new Array(n * c.w).fill(0);   // 第二十六刀：不可空的列跟着新行给值
+      const got = a.table(tab)!.addRows(s.pass, n, vals);
       for (const r of got) { grow(mt, r); mt.alive[r] = 1; for (const c of Object.values(mt.cols)) { for (let j = 0; j < c.w; j++) c.d[r * c.w + j] = 0; c.h[r] = c.opt ? 0 : 1; } }
       if (held && held.tab === tab) drop();
     } else if (q < 0.65) {

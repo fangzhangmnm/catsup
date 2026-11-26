@@ -21,13 +21,14 @@ export function opts(extra: Partial<FileOptions> = {}): FileOptions {
   return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: commands(), devChecks: true, unstamped: FILE_UNSTAMPED, ...extra } as FileOptions;
 }
 
-export const MANIFEST = '{"contract":9,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
+export const MANIFEST = '{"contract":10,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
 export function pack(entries: Record<string, Uint8Array | string>): Map<string, Uint8Array> {
   return new Map(Object.entries(entries).map(([p, v]) => [p, typeof v === "string" ? enc(v) : v]));
 }
 const D = (n: number) => `workpiece/definitions/${gid(n)}/`;
 
 // 行号列（大刀第二十四刀，edited 2026-11-25 by Claude Opus 5.5）：文件头里保留的键 index_of = 「<种类>.<列名>」→ 指着的种类（照键排好）。
+// 第二十六刀（契约 10）：行号列一律可以空着，都带 .has（edited 2026-11-26 by Claude Opus 5.5）。
 /** 一个盒子：八个点、六张面（四个号一张，行号列指着 pt）、一列二维宽 1 的权重；说明里还有一条不是备注的。 */
 export function boxPack(): Map<string, Uint8Array> {
   const p = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
@@ -37,7 +38,7 @@ export function boxPack(): Map<string, Uint8Array> {
     [D(1) + "properties.json"]: `{ "_etag": "e-box", "_timestamp": "2026-11-22T10:00:00Z", "name": "box", "size": [1, 1, 1] }`,
     [D(1) + "geometry.safetensors"]: st({
       "pt.p": T("F64", [8, 3], p), "pt.w": T("F64", [8, 1], [1, 1, 1, 1, 0.5, 0.5, 0.5, 0.5]),
-      "fc.v": T("I32", [6, 4], f),
+      "fc.v": T("I32", [6, 4], f), "fc.v.has": T("BOOL", [6], [1, 1, 1, 1, 1, 1]),
     }, { index_of: '{"fc.v":"pt"}', about: "a unit box" }),
   });
 }
@@ -49,8 +50,8 @@ export function holePack(): Map<string, Uint8Array> {
     [D(2) + "properties.json"]: `{ "_etag": "e-hole", "_timestamp": "2026-11-22T10:01:00Z", "name": "face with a hole" }`,
     [D(2) + "geometry.safetensors"]: st({
       "pt.p": T("F64", [8, 2], [0, 0, 4, 0, 4, 4, 0, 4, 1, 1, 1, 3, 3, 3, 3, 1]),
-      "lp.v": T("I32", [8], [0, 1, 2, 3, 4, 5, 6, 7]),
-      "rg.start": T("I32", [2], [0, 4]),
+      "lp.v": T("I32", [8], [0, 1, 2, 3, 4, 5, 6, 7]), "lp.v.has": T("BOOL", [8], [1, 1, 1, 1, 1, 1, 1, 1]),
+      "rg.start": T("I32", [2], [0, 4]), "rg.start.has": T("BOOL", [2], [1, 1]),
       "fc.hole": T("I32", [1], [1]), "fc.hole.has": T("BOOL", [1], [1]),
       "fc.smooth": T("BOOL", [1], [0]),
     }, { index_of: '{"fc.hole":"rg","lp.v":"pt","rg.start":"lp"}' }),

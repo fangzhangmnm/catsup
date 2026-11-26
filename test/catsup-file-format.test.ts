@@ -75,6 +75,7 @@ function boxGeometry(): { bytes: Uint8Array; notes: Record<string, string> } {
     "pt.flag": T("BOOL", [4], [1, 0, 1, 0]),
     "pt.c": T("U8", [4, 4], [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 9, 9, 9, 9]),
     "ed.v": T("I32", [3, 2], [0, 1, 1, 2, 2, 3]),
+    "ed.v.has": T("BOOL", [3], [1, 1, 1]),   // 第二十六刀：行号列一律可以空着，带 .has
     "ed.o": T("I32", [3], [3, 0, 2]),
     "ed.o.has": T("BOOL", [3], [1, 0, 1]),
   }, { ...notes, index_of: IXOF });
@@ -100,7 +101,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     eq(JSON.stringify(pt.columns().find((c) => c.name === "flag")), '{"name":"flag","type":"bool"}', "一维 = 没有 width");
     eq(Array.from(pt.column("p")).join(","), "0,0,0,1,0,0,1,1,0,0,1,0");
     eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "o")), '{"name":"o","type":"index","of":"pt","optional":true}', "index_of 点到的列 = 行号列");
-    eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "v")), '{"name":"v","type":"index","of":"pt","width":2}');
+    eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "v")), '{"name":"v","type":"index","of":"pt","width":2,"optional":true}');
     eq(Array.from(r.table(gid(1), "ed")!.has("o")!).join(","), "1,0,1");
     eq(JSON.stringify(r.tableNotes(gid(1))), JSON.stringify(Object.fromEntries(Object.entries(notes).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "说明原样（不拆、不解；文件头里的键按名字排，读进来就是那个先后；index_of 不进说明）");
     assert(sameBytes(writeGeometry(r, gid(1)), bytes), "写回去逐字节一样");
@@ -118,6 +119,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
       "pt.flag": T("BOOL", [3], [0, 1, 0]),
       "pt.c": T("U8", [3, 4], [0, 255, 0, 255, 0, 0, 255, 255, 9, 9, 9, 9]),
       "ed.v": T("I32", [2, 2], [0, 1, 1, 2]),
+      "ed.v.has": T("BOOL", [2], [1, 1]),
       "ed.o": T("I32", [2], [0, 1]),
       "ed.o.has": T("BOOL", [2], [0, 1]),
     }, { ...boxGeometry().notes, index_of: IXOF });
@@ -136,7 +138,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     let e = during("删一个点（边还指着它）", (p) => r.table(gid(1), "pt")!.removeRows(p, [1]));
     assert(e instanceof CannotWriteError && /column ed\.v row 0: 1 is not a live row of pt/.test(String(e)) && String(e).includes(gid(1)), String(e));
     e = during("越界", (p) => r.table(gid(1), "ed")!.set(p, "v", [0], [99, 1])); assert(/99 is not a live row/.test(String(e)), String(e));
-    e = during("说的种类没有", (p) => r.table(gid(1), "ed")!.addColumn(p, { name: "x", type: "index", of: "nope" }, [0, 0, 0]));
+    e = during("说的种类没有", (p) => r.table(gid(1), "ed")!.addColumn(p, { name: "x", type: "index", of: "nope", optional: true }, [0, 0, 0]));
     assert(e instanceof CannotWriteError && /column ed\.x: of "nope" is not a kind it has/.test(String(e)), String(e));
     // 说明的键叫 index_of：写的面当场就拒（工件那一层，第二十四刀统筹审后）；这里是第二层，只有放进来的路（load 不查）摆得出这种样子
     const k2 = fresh(); k2.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null }); k2.aw.load.tableNotes(gid(1), { index_of: '{"ed.v":"pt"}' });
@@ -149,7 +151,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
   it("跳过的列不写（文件库照 aw.unstamped 交进来；第八刀第 2 节）；删列之后那条备注还在、原样写", () => {
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
     const s = k.aw.gestures.begin({ label: "加一列、删一列", direct: true });
-    r.table(gid(1), "pt")!.addColumn(s.pass, { name: "sel", type: "f64" });
+    r.table(gid(1), "pt")!.addColumn(s.pass, { name: "sel", type: "f64" }, [0, 0, 0, 0]);   // 第二十六刀：表里有行，加列带数据
     r.table(gid(1), "ed")!.removeColumn(s.pass, "v");
     s.commit();
     const all = readGeometry(writeGeometry(r, gid(1)));
@@ -180,7 +182,8 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
       ["index_of 点到的不是 <种类>.<列名>", st({ "pt.p": T("I32", [1], [0]) }, { index_of: '{"pt":"pt"}' }), /names column pt, which is not in this geometry/],
       ["行号列不是 I32", st({ "pt.p": T("F64", [1], [0]) }, { index_of: '{"pt.p":"pt"}' }), /pt\.p is a row-number column \(index_of\) but is F64, not I32/],
       ["index_of 说的种类没有", st({ "pt.p": T("I32", [1], [0]) }, { index_of: '{"pt.p":"ed"}' }), /index_of "ed" is not a kind in this geometry/],
-      ["行号列里有负的号", st({ "pt.p": T("I32", [1], [-1]) }, { index_of: '{"pt.p":"pt"}' }), /column pt\.p: \[0\] -1 is not a row number/],
+      ["行号列不带 .has（第二十六刀：行号列一律可以空着）", st({ "pt.p": T("I32", [1], [0]) }, { index_of: '{"pt.p":"pt"}' }), /column pt\.p: index_of names it a row-number column, so it must come with pt\.p\.has/],
+      ["行号列里有负的号", st({ "pt.p": T("I32", [1], [-1]), "pt.p.has": T("BOOL", [1], [1]) }, { index_of: '{"pt.p":"pt"}' }), /column pt\.p: \[0\] -1 is not a row number/],
       ["f64 不是有限的数", st({ "pt.p": T("F64", [1], [NaN]) }), /not a finite number/],
     ];
     for (const [what, b, re] of cases) {   // 种类不是那四种的：字节库写不出来，下面手造一个头
@@ -196,7 +199,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     if (typeof g === "string") throw new Error(g);
     eq(JSON.stringify(g.kinds.get("pt")!.columns[0].spec), '{"name":"p","type":"i32"}', "不是行号列");
     eq(g.notes!["pt.p"], '{"index_of":"pt"}', "说明原样");
-    const k = loadInto(st({ "a.x": T("I32", [1], [0]), "b.y": T("I32", [1], [0]), "b.z": T("F64", [1], [0]) }, { index_of: '{"b.y":"a","a.x":"b"}' }));
+    const k = loadInto(st({ "a.x": T("I32", [1], [0]), "a.x.has": T("BOOL", [1], [1]), "b.y": T("I32", [1], [0]), "b.y.has": T("BOOL", [1], [1]), "b.z": T("F64", [1], [0]) }, { index_of: '{"b.y":"a","a.x":"b"}' }));
     const meta = (bytes: Uint8Array) => JSON.parse(dec(bytes.subarray(8, 8 + Number(new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(0, true)))))["__metadata__"];
     eq(meta(writeGeometry(k.aw.reader, gid(1))).index_of, '{"a.x":"b","b.y":"a"}', "照键排");
     const s = k.aw.gestures.begin({ label: "拿掉两列行号", direct: true });

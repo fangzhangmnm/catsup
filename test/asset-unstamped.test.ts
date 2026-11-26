@@ -35,7 +35,7 @@ describe("第八刀测试第 5 条：门不让，不算改过的写照样能写"
     const v = t.touch(x.pass, "sel", [1]); v.data[1] = 4;
     t.addColumn(x.pass, { name: "hl", type: "f64" }, [1, 2, 3, 4]);
     t.removeColumn(x.pass, "hl");
-    t.addColumn(x.pass, { name: "hl", type: "u8" });
+    t.addColumn(x.pass, { name: "hl", type: "u8" }, [0, 0, 0, 0]);   // 第二十六刀：表里有行，加列带数据
     w.put(x.pass, gid(1), [], ["look"], [{ L: [{ id: 1 }] }]);
     w.put(x.pass, gid(1), ["look"], ["k"], [1]);
     w.insert(x.pass, gid(1), ["look", "L"], [{ id: 2 }], { by: "id" });
@@ -60,9 +60,9 @@ describe("第八刀测试第 6 条：门不让，算改过的每一种写都被�
   const cases: [string, (w: AssetWriter, pass: U.WritePass, p: Painting) => unknown][] = [
     ["不在清单里的列", (w, s) => w.table(gid(1), "pt")!.set(s, "p", [0], [1, 1])],
     ["不在清单里的列 touch", (w, s) => w.table(gid(1), "pt")!.touch(s, "o", [0])],
-    ["加行", (w, s) => w.table(gid(1), "pt")!.addRows(s, 1)],
+    ["加行", (w, s) => w.table(gid(1), "pt")!.addRows(s, 1, { p: [0, 0], sel: [0] })],   // 第二十六刀：值跟着新行
     ["删行", (w, s) => w.table(gid(1), "pt")!.removeRows(s, [0])],
-    ["加不在清单里的列", (w, s) => w.table(gid(1), "pt")!.addColumn(s, { name: "q", type: "f64" })],
+    ["加不在清单里的列", (w, s) => w.table(gid(1), "pt")!.addColumn(s, { name: "q", type: "f64" }, [0, 0, 0, 0])],
     ["删不在清单里的列", (w, s) => w.table(gid(1), "pt")!.removeColumn(s, "o")],
     ["加表", (w, s) => w.addTable(s, gid(4), "pt", 1, [{ spec: { name: "sel", type: "f64" }, data: [0] }])],
     ["删表", (w, s) => w.removeTable(s, gid(1), "ed")],

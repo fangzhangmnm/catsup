@@ -42,14 +42,14 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
     eq(`${d._type} ${d._etag} ${d._timestamp}`, "definitions e-box 2026-11-22T10:00:00Z");
     eq(r.kinds(g).slice().sort().join(","), "fc,pt");
     eq(cols(f, g, "pt"), "p:f64x3=0,0,0,1,0,0,1,1,0,0,1,0,0,0,1,1,0,1,1,1,1,0,1,1 w:f64x1=1,1,1,1,0.5,0.5,0.5,0.5");
-    eq(cols(f, g, "fc"), "v:index>ptx4=0,3,2,1,4,5,6,7,0,1,5,4,1,2,6,5,2,3,7,6,3,0,4,7", "文件头的 index_of 点到的列 = 行号列（第二十四刀）");
+    eq(cols(f, g, "fc"), "v:index>ptx4?=0,3,2,1,4,5,6,7,0,1,5,4,1,2,6,5,2,3,7,6,3,0,4,7|1,1,1,1,1,1", "文件头的 index_of 点到的列 = 行号列（第二十四刀）");
     eq(JSON.stringify(r.tableNotes(g)), '{"about":"a unit box"}', "说明原样；index_of 不进说明");
     eq(JSON.stringify(f.conventions), '{"unit":"m","up":"+z"}'); eq(f.writtenBy, "hand");
   });
   it("带洞的面：一维的列、optional 的列带「有没有」、三列行号（一列 optional）", async () => {
     const f = await roundTrip("带洞的面", holePack()), g = gid(2);
     eq(cols(f, g, "fc"), "hole:index>rg?=1|1 smooth:bool=0");
-    eq(cols(f, g, "lp"), "v:index>pt=0,1,2,3,4,5,6,7"); eq(cols(f, g, "rg"), "start:index>lp=0,4");
+    eq(cols(f, g, "lp"), "v:index>pt?=0,1,2,3,4,5,6,7|1,1,1,1,1,1,1,1"); eq(cols(f, g, "rg"), "start:index>lp?=0,4|1,1");
   });
   it("房子：放不进一行的 JSON、引用、下划线开头的普通 property、层和原点", async () => {
     const f = await roundTrip("房子", housePack()), r = f.workpiece.reader;
@@ -88,11 +88,11 @@ describe("第五刀第 10 条：进门的一张表（第 5 节每一条造一个
     ["manifest 不是 JSON", edit((m) => m.set("manifest.json", enc("{"))), "blocking", "manifest.json", /not UTF-8 JSON/],
     ["manifest 不是对象", edit((m) => m.set("manifest.json", enc("[7]"))), "blocking", "manifest.json", /not a JSON object/],
     ["没有 contract 这个数", edit((m) => m.set("manifest.json", enc('{"contract":"8","written_by":"x","conventions":{}}'))), "blocking", "manifest.json", /no contract number/],
-    ["contract 比 9 新", edit((m) => m.set("manifest.json", enc('{"contract":10,"written_by":"x","conventions":{}}'))), "blocking", "manifest.json", /newer than 9/],
-    ["contract 比 9 老（第二十四刀之前的 8）", edit((m) => m.set("manifest.json", enc('{"contract":8,"written_by":"x","conventions":{}}'))), "blocking", "manifest.json", /older than 9/],
-    ["缺 written_by", edit((m) => m.set("manifest.json", enc('{"contract":9,"conventions":{}}'))), "blocking", "manifest.json", /written_by/],
-    ["conventions 不是对象", edit((m) => m.set("manifest.json", enc('{"contract":9,"written_by":"x","conventions":[]}'))), "blocking", "manifest.json", /conventions/],
-    ["manifest 多一个键", edit((m) => m.set("manifest.json", enc('{"contract":9,"written_by":"x","conventions":{},"extra":1}'))), "blocking", "manifest.json", /unknown keys: extra/],
+    ["contract 比 10 新", edit((m) => m.set("manifest.json", enc('{"contract":11,"written_by":"x","conventions":{}}'))), "blocking", "manifest.json", /newer than 10/],
+    ["contract 比 10 老（第二十六刀之前的 9）", edit((m) => m.set("manifest.json", enc('{"contract":9,"written_by":"x","conventions":{}}'))), "blocking", "manifest.json", /older than 10/],
+    ["缺 written_by", edit((m) => m.set("manifest.json", enc('{"contract":10,"conventions":{}}'))), "blocking", "manifest.json", /written_by/],
+    ["conventions 不是对象", edit((m) => m.set("manifest.json", enc('{"contract":10,"written_by":"x","conventions":[]}'))), "blocking", "manifest.json", /conventions/],
+    ["manifest 多一个键", edit((m) => m.set("manifest.json", enc('{"contract":10,"written_by":"x","conventions":{},"extra":1}'))), "blocking", "manifest.json", /unknown keys: extra/],
     ["一个 GUID 两个文件夹", edit((m) => m.set(`workpiece/layers/${G}/layer.json`, enc("{}"))), "blocking", "workpiece/", /more than one folder/],
     ["规矩报的 guid 是 null", good(), "blocking", "workpiece/", /^whole-file: the whole file is wrong$/, opts({ rules: [nullRule] })],
     ["路径不在两种形状里", edit((m) => m.set("readme.txt", enc("hi"))), "droppable", "readme.txt", /not manifest\.json or workpiece/],
@@ -124,7 +124,7 @@ describe("第五刀第 10 条：进门的一张表（第 5 节每一条造一个
     ["不能带内容的类型有内容文件", edit((m) => { m.set(`workpiece/materials/${gid(2)}/material.json`, enc("{}")); m.set(`workpiece/materials/${gid(2)}/image.png`, PNG); }), "droppable", `workpiece/materials/${gid(2)}/image.png`, /does not carry content/],
     ["两个内容文件（第二个起）", edit((m) => { const t = `workpiece/textures/${gid(2)}/`; m.set(t + "texture.json", enc("{}")); m.set(t + "image.ora", enc("o")); m.set(t + "image.png", PNG); }), "droppable", `workpiece/textures/${gid(2)}/image.png`, /a second content file/],
     ["不认识的文件", edit((m) => m.set(`${DEF}notes.txt`, enc("x"))), "droppable", `${DEF}notes.txt`, /not a file this type has/],
-    ["规矩报的有 guid（号指着越界的行）", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]) }, { index_of: '{"fc.v":"pt"}' }))), "droppable", DEF, /^index: fc\.v row 0: 5 is not a live row of pt$/],
+    ["规矩报的有 guid（号指着越界的行）", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]), "fc.v.has": T("BOOL", [1], [1]) }, { index_of: '{"fc.v":"pt"}' }))), "droppable", DEF, /^index: fc\.v row 0: 5 is not a live row of pt$/],
   ];
   for (const [name, files, where, at, re, o] of cases) {
     it(name, async () => {

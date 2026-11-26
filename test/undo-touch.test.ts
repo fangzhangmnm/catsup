@@ -57,8 +57,8 @@ describe("第四刀第 1 节：成批直接改（touch）", () => {
       ["发布一帧", (_x, s) => { s.flush(); }],
       ["落定", (_x, s) => { s.commit(); }],
       ["取消", (_x, s) => { s.cancel(); }],
-      ["加行", (x, s) => { x.t.addRows(s.pass, 1); }],
-      ["加列", (x, s) => { x.t.addColumn(s.pass, { name: "n", type: "u8" }); }],
+      ["加行", (x, s) => { x.t.addRows(s.pass, 1, { p: [0, 0], v: [0], i: [0] }); }],   // 第二十六刀：不可空的列跟着新行给值
+      ["加列", (x, s) => { x.t.addColumn(s.pass, { name: "n", type: "u8" }, [0, 0, 0, 0]); }],
       ["删列（别的列）", (x, s) => { x.t.removeColumn(s.pass, "i"); }],
       ["整张拿掉", (x, s) => { x.a.removeTable(s.pass, "t"); }],
     ];

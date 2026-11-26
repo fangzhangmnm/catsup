@@ -9,6 +9,7 @@
 //   行号列（大刀第二十四刀第 2 节，edited 2026-11-25 by Claude Opus 5.5）：写成 I32；文件头里保留的键 index_of = JSON 字典
 //   "<种类>.<列名>" → "<目标的种类>"（照键排好；一个行号列都没有 = 不写这个键）；写的时候照类型改号。说明的键不许叫 index_of（写的时候拒）。
 //   读：index_of 点到的列读成行号列；它不是字典、点到的列不在、那一列不是 I32、目标不是这份文件里的种类 = 读不懂。文件头里别的键都是说明。
+//   第二十六刀：行号列一律可以空着，所以 index_of 点到的列必须带 .has，没有 = 读不懂（契约 10）。edited 2026-11-26 by Claude Opus 5.5
 import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { ColumnInit, ColumnSpec, Json } from "../undo/index.ts";
 import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../binary-layout/index.ts";
@@ -159,6 +160,7 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
         }
       }
       const to = ixOf.get(full);
+      if (to !== undefined && !has) return `column ${full}: ${INDEX_OF_KEY} names it a row-number column, so it must come with ${full}.has (row-number columns can be empty; there is no default row)`;
       if (to !== undefined) for (let i = 0; i < d.length; i++) if (d[i] < 0) return `column ${full}: [${i}] ${d[i]} is not a row number`;
       const spec: ColumnSpec = { name: col, type: to !== undefined ? "index" : type, ...(to !== undefined ? { of: to } : {}), ...(t.shape.length === 2 ? { width: w } : {}), ...(has ? { optional: true } : {}) };
       columns.push(has ? { spec, data: d, has: has.data as Uint8Array } : { spec, data: d });

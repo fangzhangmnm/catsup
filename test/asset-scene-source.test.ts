@@ -38,9 +38,9 @@ function cubeTables(um = 1_000_000): [string, number, U.ColumnInit[]][] {
   for (const f of CUBE_FACES) for (let i = 0; i < 4; i++) { const a = f[i], b = f[(i + 1) % 4], k = a < b ? `${a},${b}` : `${b},${a}`; if (!seen.has(k)) { seen.add(k); edges.push(a, b); } }
   return [
     ["point", 8, [{ spec: { name: "position", type: "i32", width: 3 }, data: pos }]],
-    ["corner", corners.length, [{ spec: { name: "point", type: "index", of: "point" }, data: corners }]],
+    ["corner", corners.length, [{ spec: { name: "point", type: "index", of: "point", optional: true }, data: corners }]],
     ["face", 6, [{ spec: { name: "corner_end", type: "i32" }, data: ends }]],
-    ["edge", 12, [{ spec: { name: "point", type: "index", of: "point", width: 2 }, data: edges }]],
+    ["edge", 12, [{ spec: { name: "point", type: "index", of: "point", width: 2, optional: true }, data: edges }]],
   ];
 }
 const UNIT: Readonly<Record<string, string>> = Object.freeze({ "unit.point.position": "1e-6 m" });
@@ -59,7 +59,7 @@ function table(): U.CommandTable<AssetWriter> {
   /** 一种表整张拿掉 / 照方块那份放回来（第 3 段加：随机走里「加了一种表」要看得见）。 */
   t.define("dropTable", { run(w, p, x) { const o = a(x); w.removeTable(p, o.guid as string, o.kind as string); } });
   t.define("putTable", { run(w, p, x) { const o = a(x); const [k, n, c] = cubeTables().find(([k]) => k === o.kind)!; w.addTable(p, o.guid as string, k, n, c); } });
-  t.define("addCol", { run(w, p, x) { const o = a(x); w.table(o.guid as string, o.kind as string)!.addColumn(p, { name: o.name as string, type: "u8" }); } });
+  t.define("addCol", { run(w, p, x) { const o = a(x); const t = w.table(o.guid as string, o.kind as string)!; t.addColumn(p, { name: o.name as string, type: "u8" }, new Array<number>(t.end).fill(0)); } });   // 第二十六刀：表里有行，加列带数据
   t.define("delCol", { run(w, p, x) { const o = a(x); w.table(o.guid as string, o.kind as string)!.removeColumn(p, o.name as string); } });
   /** 夹具的 touch 只收 f64 的列；这里经 set，什么类型都行。 */
   t.define("nudge", { run(w, p, x) {
@@ -394,7 +394,7 @@ describe("第十一刀测试第 8 条：显示几何从 asset 那一层读", () 
     eq(why(cubeTables()), "drawn", "照样的方块画得出来");
     eq(why(swap("corner", { name: "point", type: "i32" })), "corner.point is not a row-number column of point");
     eq(why(swap("edge", { name: "point", type: "i32", width: 2 })), "edge.point is not a row-number column of point");
-    eq(why(swap("edge", { name: "point", type: "index", of: "corner", width: 2 })), "edge.point is not a row-number column of point");
+    eq(why(swap("edge", { name: "point", type: "index", of: "corner", width: 2, optional: true })), "edge.point is not a row-number column of point");
   });
 });
 

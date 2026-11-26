@@ -4,6 +4,7 @@
 // 大刀第十一刀第 2 节（2026-11-23，Claude Opus 5.5，Catsup小弟）：函数体不动，只换读数据的口——读的那几样写成这个文件自己的只读接口 DisplayTables
 //   （上一代的几何形状上正好合它，对着老内核对数的测试原样能跑），tablesOf 从 asset 那一层的读的面和一个 GUID 拼出它；READ_COLUMNS = 它读哪几列。
 // 大刀第二十四刀第 2 节（2026-11-25，Claude Opus 5.5）：corner.point、edge.point 要是行号列、指着 point（列交出 of）；不是 = 读不懂。face.corner_end 照旧。
+// 大刀第二十六刀（2026-11-26，Claude Opus 5.5）：行号列一律可以空着；活着的角 / 边那一格空着 = 读不懂。
 // 现算的邻接（返回之后一样都不留）：每个角往下一个角的那条边（Int32Array，角数）；「两个点 → 边」一张数字键的 Map；
 // 每条边挨着的面（两趟：先数、再填，CSR 两条 Int32Array）；每张面的法向（Float64Array，面数 × 3）。一趟跟着点、角、边的个数走。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
@@ -99,6 +100,10 @@ function compute(geo: DisplayTables, smoothDefault: unknown): DisplayResult {
   const pointOk = (p: number): boolean => Number.isInteger(p) && p >= 0 && p < nP;
 
   // ---- 编号和个数先查一遍（坏的输入不抛、不卡、不乱开数组）
+  // 第二十六刀：行号列可以空着（表里没有默认数）；一个活着的角、一条活着的边，point 那一格空着 = 认不出（不当成指着第 0 个点）
+  const cph = geo.has("corner", "point"), eph = geo.has("edge", "point");
+  if (cph) for (let c = 0; c < nC; c++) if (cph[c] === 0 && geo.alive("corner", c)) return bad(`corner ${c} has no point`);
+  if (eph) for (let e = 0; e < nE; e++) if (eph[e] === 0 && geo.alive("edge", e)) return bad(`edge ${e} has no endpoints`);
   for (let p = 0; p < nP; p++) if (pAlive(p)) for (let k = 0; k < 3; k++) if (!Number.isFinite(q[3 * p + k])) return bad(`point ${p} has a coordinate that is not a finite number`);
   for (let f = 0, at = 0; f < nF; f++) {
     const end = ce[f];

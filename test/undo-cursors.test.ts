@@ -31,10 +31,10 @@ describe("第二十三刀：表的账（Arrays.openCursor）", () => {
     const { wp, a, t, cur } = arrays(); cur.take();
     const cases: [string, (p: U.WritePass) => void, string][] = [
       ["set", (p) => t.set(p, "i", [1], [9]), "t:[i]"],
-      ["setHas", (p) => t.setHas(p, "o", [1], true), "t:[o]"],
-      ["addRows", (p) => t.addRows(p, 2), "t:R[]"],
+      ["setHas", (p) => t.setHas(p, "o", [0], false), "t:[o]"],   // 第二十六刀：setHas 只许 false
+      ["addRows", (p) => t.addRows(p, 2, { p: [0, 0, 0, 0], i: [0, 0] }), "t:R[]"],   // 不可空的列跟着新行给值
       ["removeRows", (p) => t.removeRows(p, [0]), "t:R[]"],
-      ["addColumn", (p) => t.addColumn(p, { name: "q", type: "u8" }), "t:C[q]"],
+      ["addColumn", (p) => t.addColumn(p, { name: "q", type: "u8" }, new Array(t.end).fill(0)), "t:C[q]"],
       ["removeColumn", (p) => t.removeColumn(p, "q"), "t:C[q]"],
       ["touch 之后写", (p) => { const v = t.touch(p, "p", [1]); v.data[2] = 42; }, "t:[p]"],
       ["addTable", (p) => a.addTable(p, "u", 1, [{ spec: { name: "x", type: "f64" }, data: [1] }]), "u:W[]"],
@@ -47,16 +47,16 @@ describe("第二十三刀：表的账（Arrays.openCursor）", () => {
   });
   it("删了又加回一个同名的列也算列变了", () => {
     const { wp, t, cur } = arrays(); cur.take();
-    one(wp, (p) => { t.removeColumn(p, "i"); t.addColumn(p, { name: "i", type: "i32" }); });
+    one(wp, (p) => { t.removeColumn(p, "i"); t.addColumn(p, { name: "i", type: "i32" }, new Array(t.end).fill(0)); });
     eq(show(cur.take()), "t:C[i]");
   });
   it("回到记号、取消、撤销、重做各记一条", () => {
     const { wp, a, t, cur } = arrays(); cur.take();
     let s = wp.begin(); const k = s.mark(); t.set(s.pass, "i", [0], [7]); cur.take();
     s.rewindTo(k); eq(show(cur.take()), "t:[i]", "回到记号：倒回去的那一列");
-    t.addRows(s.pass, 1); cur.take();
-    s.cancel(); eq(show(cur.take()), "t:R[i,o,p]", "取消：倒回去的活行（加行时每一列新格写过 0，倒回去的格也报）");
-    one(wp, (p) => { t.set(p, "p", [2], [8, 8]); t.addRows(p, 1); t.addColumn(p, { name: "z", type: "bool" }); }); cur.take();
+    t.addRows(s.pass, 1, { p: [0, 0], i: [0] }); cur.take();
+    s.cancel(); eq(show(cur.take()), "t:R[i,o,p]", "取消：倒回去的活行（加行时每一列的新格都写过——给的值或空着的 0，倒回去的格也报）");
+    one(wp, (p) => { t.set(p, "p", [2], [8, 8]); t.addRows(p, 1, { p: [0, 0], i: [0] }); t.addColumn(p, { name: "z", type: "bool" }, new Array(t.end).fill(0)); }); cur.take();
     wp.history.undo(); eq(show(cur.take()), "t:RC[i,o,p,z]", "撤销：记录里的每一处（加的那一行每一列都在记录里）");
     wp.history.redo(); eq(show(cur.take()), "t:RC[i,o,p,z]", "重做：记录里的每一处");
     one(wp, (p) => { const v = t.touch(p, "p", [0]); v.data[0] = 5; }); cur.take();
@@ -96,7 +96,7 @@ describe("第二十三刀：表的账（Arrays.openCursor）", () => {
     for (const [what, end] of [
       ["落定", (s: U.Step) => s.commit()],
       ["立记号", (s: U.Step) => { s.mark(); s.cancel(); }],
-      ["加行", (s: U.Step) => { t.addRows(s.pass, 1); s.cancel(); }],
+      ["加行", (s: U.Step) => { t.addRows(s.pass, 1, { p: [0, 0], i: [0] }); s.cancel(); }],
     ] as const) {
       const s = wp.begin(), v = t.touch(s.pass, "o", [0]); v.data[0] = 6;
       end(s);

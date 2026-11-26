@@ -189,7 +189,7 @@ describe("lib/undo 第一刀的账", () => {
     j.put(s.pass, [], ["a"], [5]); s.commit();
     wp.history.undo(); eq(j.get("a"), 0);
   });
-  it("④「没有」的格里的数永远是 0：关掉清成 0、打开是 0、set 同时变成「有」；进门时「没有」的格不是 0 = 抛", () => {
+  it("④「没有」的格里的数永远是 0：关掉清成 0、不许直接打开（setHas 只许 false）、set 同时变成「有」；进门时「没有」的格不是 0 = 抛", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
     const spec = { name: "o", type: "f64", optional: true, width: 2 } as const;
     throws(() => a.loadTable("bad", 2, [{ spec, data: [1, 2, 0, 3], has: [1, 0] }]), /none but holds 3/);
@@ -200,8 +200,9 @@ describe("lib/undo 第一刀的账", () => {
     throws(() => a.addTable(s.pass, "u", 1, [{ spec, data: [5, 0], has: [0] }]), /a none cell must be 0/);
     t.setHas(s.pass, "o", [0], false);
     eq([t.column("o")[0], t.column("o")[1], t.has("o")![0]].join(","), "0,0,0", "关掉 = 清成 0");
-    t.setHas(s.pass, "o", [0, 1], true);
-    eq(Array.from(t.column("o")).join(","), "0,0,0,0", "打开之后是 0");
+    const look4 = () => Array.from(t.column("o")).join(",") + "|" + Array.from(t.has("o")!).join(","), before4 = look4();
+    throws(() => t.setHas(s.pass, "o", [0, 1], true), /only false/);   // 第二十六刀：从「没有」变成「有」只有 set 这一条路
+    eq(look4(), before4, "setHas(true) = 抛、什么都没变");
     t.setHas(s.pass, "o", [0], false);
     t.set(s.pass, "o", [0], [7, 8]);
     eq([t.has("o")![0], t.column("o")[0]].join(","), "1,7", "set = 同时变成「有」");
@@ -216,15 +217,16 @@ describe("lib/undo 第一刀的账", () => {
     a.loadTable("t", 1000, [{ spec: { name: "x", type: "i32" }, data: new Int32Array(1000) }]);
     // 写明的例外（统筹 11-22）：「一行都不看」不量时间就只能读表上这个测试用的内部计数，所以这里绕过公开面读 _looked。
     const t = a.table("t")!, looked = () => (t as unknown as { _looked: number })._looked;
-    let s = wp.begin(); eq(t.addRows(s.pass, 5).join(","), "1000,1001,1002,1003,1004"); s.commit();
+    const X = (n: number) => ({ x: new Int32Array(n) });   // 第二十六刀：x 不可空，值跟着新行递
+    let s = wp.begin(); eq(t.addRows(s.pass, 5, X(5)).join(","), "1000,1001,1002,1003,1004"); s.commit();
     eq(looked(), 0, "没有洞");
     s = wp.begin(); t.removeRows(s.pass, [900, 500]); s.commit();
-    s = wp.begin(); eq(t.addRows(s.pass, 1).join(","), "500"); s.commit();
+    s = wp.begin(); eq(t.addRows(s.pass, 1, X(1)).join(","), "500"); s.commit();
     eq(looked(), 1, "从最小的洞开始看");
-    s = wp.begin(); eq(t.addRows(s.pass, 2).join(","), "900,1005"); s.commit();
+    s = wp.begin(); eq(t.addRows(s.pass, 2, X(2)).join(","), "900,1005"); s.commit();
     eq(looked(), 1 + 400, "只看到 900 为止");
     wp.history.undo(); wp.history.undo();
-    s = wp.begin(); eq(t.addRows(s.pass, 2).join(","), "500,900", "撤销放回去的洞照样先填最小的"); s.commit();
+    s = wp.begin(); eq(t.addRows(s.pass, 2, X(2)).join(","), "500,900", "撤销放回去的洞照样先填最小的"); s.commit();
   });
   it("⑦ 开发检查：强行改读出来的整列，下一次发布抛；表长大时换下来的旧数组填毒值", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
@@ -239,7 +241,7 @@ describe("lib/undo 第一刀的账", () => {
     const wp2 = new U.Workpiece(), b = new U.Arrays(wp2, "b", { devChecks: true });
     b.loadTable("t", 2, [{ spec: { name: "x", type: "f64" }, data: [1, 2] }, { spec: { name: "k", type: "i32" }, data: [3, 4] }]);
     const u = b.table("t")!, oldX = u.column("x"), oldK = u.column("k");
-    const s2 = wp2.begin(); u.addRows(s2.pass, 100); s2.commit();
+    const s2 = wp2.begin(); u.addRows(s2.pass, 100, { x: new Float64Array(100), k: new Int32Array(100) }); s2.commit();
     assert(Number.isNaN(oldX[0]) && oldK[0] === 2147483647, `旧的没填毒值：${oldX[0]} ${oldK[0]}`);
     eq(u.column("x")[0], 1, "新的还是对的");
   });
@@ -459,7 +461,7 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
     const r = walk([arraysSubject("a")], seed, 800);
     assert(r.threw > 0 && (r.moves.commit ?? 0) > 20, JSON.stringify(r));
   });
-  it("addRows 只看表现在的样子：先填最小的洞、再接在 end 后面；同一个样子上再做一遍给一样的行号；新行是 0、optional 的是「没有」", () => {
+  it("addRows 只看表现在的样子：先填最小的洞、再接在 end 后面；同一个样子上再做一遍给一样的行号；新行是给的值、optional 不给的是「没有」（第二十六刀：没有默认数）", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
     a.loadTable("t", 6, [{ spec: { name: "x", type: "i32" }, data: [1, 2, 3, 4, 5, 6] }, { spec: { name: "o", type: "f64", optional: true, width: 2 }, data: new Array(12).fill(1.5) }]);
     const t = a.table("t")!;
@@ -467,12 +469,12 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
     eq(t.end, 4, "end = 最大的活行 + 1"); eq(t.count, 3);
     s = wp.begin();
     const k = s.mark();
-    const first = t.addRows(s.pass, 3);
+    const first = t.addRows(s.pass, 3, { x: [7, 8, 9] });
     eq(first.join(","), "1,4,5", "洞 1，再接 end 后面的 4、5");
-    eq([t.column("x")[1], t.column("x")[4], t.column("x")[5]].join(","), "0,0,0"); eq([t.has("o")![1], t.has("o")![4]].join(","), "0,0");
+    eq([t.column("x")[1], t.column("x")[4], t.column("x")[5]].join(","), "7,8,9"); eq([t.has("o")![1], t.has("o")![4]].join(","), "0,0");
     s.rewindTo(k);
     eq(t.end, 4); eq(t.alive(1), false);
-    eq(t.addRows(s.pass, 3).join(","), first.join(","), "预演重跑同一条命令 = 同样的行号");
+    eq(t.addRows(s.pass, 3, { x: [7, 8, 9] }).join(","), first.join(","), "预演重跑同一条命令 = 同样的行号");
     s.rewindTo(0); s.cancel();
     eq(t.column("x")[1], 2, "取消之后死行里的原值都回来了（洞被填过又退回）");
   });
@@ -490,8 +492,8 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
     let s = wp.begin();
     t.set(s.pass, "x", [0], [1]); t.set(s.pass, "x", [1], [2]);
     t.setHas(s.pass, "sel", [0], false); t.touch(s.pass, "x", [0]).data[0] = 3;
-    t.addColumn(s.pass, { name: "y", type: "i32" }); t.removeColumn(s.pass, "y");
-    t.addRows(s.pass, 1); t.removeRows(s.pass, [2]);
+    t.addColumn(s.pass, { name: "y", type: "i32" }, [0, 0]); t.removeColumn(s.pass, "y");
+    t.addRows(s.pass, 1, { x: [0] }); t.removeRows(s.pass, [2]);
     a.addTable(s.pass, "u", 0, []); a.removeTable(s.pass, "u");
     eq(seen.map((x) => key(x.where)).join(" "), "t.x t.x t.sel t.x t.y t.y t.null t.null u.null u.null", "十下（set 两下）九种都叫到");
     assert(seen.every((x) => x.name === "a" && Object.isFrozen(x.where)), "组件的名字对、地址冻住");
@@ -503,13 +505,13 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
     const before = JSON.stringify([Array.from(t.column("x")), Array.from(t.column("sel")), t.end, [...a.names()]]), ch = JSON.stringify([...s.changed().reports.keys()]);
     throws(() => t.set(s.pass, "x", [0], [9]), /refused/);
     throws(() => t.touch(s.pass, "x", [0]), /refused/);
-    throws(() => t.addRows(s.pass, 1), /refused/);
+    throws(() => t.addRows(s.pass, 1, { x: [0] }), /refused/);
     throws(() => t.removeRows(s.pass, [0]), /refused/);
     throws(() => a.addTable(s.pass, "v", 1, []), /refused/);
     throws(() => a.removeTable(s.pass, "t"), /refused/);
     eq(JSON.stringify([Array.from(t.column("x")), Array.from(t.column("sel")), t.end, [...a.names()]]), before, "值没动");
     eq(JSON.stringify([...s.changed().reports.keys()]), ch, "账没动"); eq(s.marks, 1, "记号没动");
-    t.setHas(s.pass, "sel", [1], true); refuse = null; wp.writeHook = null;
+    t.setHas(s.pass, "sel", [1], false); refuse = null; wp.writeHook = null;   // 第二十六刀：setHas 只许 false
     s.rewindTo(1); eq(Array.from(t.column("sel"))[1], 1, "回到记号照常");
     s.commit();
   });

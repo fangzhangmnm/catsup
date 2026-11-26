@@ -27,7 +27,7 @@ function randVal(t: U.ColumnSpec["type"], rnd: () => number): number {
 const BAD: Record<U.ColumnSpec["type"], number[]> = { f64: [Number.NaN, Infinity], i32: [1.5, 2 ** 31], u8: [256, -1], bool: [2, 0.5], index: [-1, 1.5] };
 function randSpec(name: string, rnd: () => number): U.ColumnSpec {
   const type = pick(TYPES, rnd), w = type === "bool" ? 1 : 1 + Math.floor(rnd() * 3);
-  return { name, type, ...(type === "index" ? { of: pick(["point", "corner"], rnd) } : {}), ...(w !== 1 ? { width: w } : {}), ...(rnd() < 0.3 ? { optional: true } : {}) };
+  return { name, type, ...(type === "index" ? { of: pick(["point", "corner"], rnd) } : {}), ...(w !== 1 ? { width: w } : {}), ...(type === "index" || rnd() < 0.3 ? { optional: true } : {}) };   // 第二十六刀：行号列必须 optional
 }
 const endOf = (t: STab) => (t.alive.size ? Math.max(...t.alive) + 1 : 0);
 
@@ -164,9 +164,14 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     const want: number[] = [], end = endOf(st), K = h.killed.get(st.uid);
     for (let x = 0; x < end && want.length < k; x++) if (!st.alive.has(x) && !K?.has(x)) want.push(x);
     for (let x = end; want.length < k; x++) if (!K?.has(x)) want.push(x);
-    const got = t.addRows(pass, k);
+    // 第二十六刀：不可空的列一律跟着新行给值；可空的列随机给（给 = 有值）或不给（= 空着）；偶尔故意漏一列不可空的 = 当场抛、什么都没变
+    const values: Record<string, number[]> = {};
+    for (const c of st.cols) if (!c.spec.optional || rnd() < 0.5) values[c.spec.name] = Array.from({ length: k * W(c.spec) }, () => randVal(c.spec.type, rnd));
+    const must = st.cols.filter((c) => !c.spec.optional);
+    if (k > 0 && must.length && rnd() < 0.08) { const drop = pick(must, rnd).spec.name; const v2 = { ...values }; delete v2[drop]; return expectThrow(() => t.addRows(pass, k, v2), "addRows without a column that is not optional"); }
+    const got = t.addRows(pass, k, values);
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`addRows(${k}) gave ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
-    for (const x of got) { st.alive.add(x); for (const c of st.cols) { c.vals.set(x, new Array(W(c.spec)).fill(0)); c.has.set(x, c.spec.optional ? 0 : 1); } }
+    got.forEach((x, i) => { st.alive.add(x); for (const c of st.cols) { const w = W(c.spec), v = values[c.spec.name]; c.vals.set(x, v ? v.slice(i * w, i * w + w) : new Array(w).fill(0)); c.has.set(x, v ? 1 : 0); } });
     return "ok";
   }
   if (q < 0.32) {
@@ -184,6 +189,7 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     if (rnd() < 0.1) return expectThrow(() => t.addColumn(pass, { name: cn, type: "bool", width: 2 }), "bool width 2");
     const spec = randSpec(cn, rnd), w = W(spec), end = t.end;
     const data = rnd() < 0.5 ? Array.from({ length: end * w }, () => randVal(spec.type, rnd)) : undefined;
+    if (!data && !spec.optional && end > 0) return expectThrow(() => t.addColumn(pass, spec), "addColumn without data on a table with rows");   // 第二十六刀：没有默认数
     t.addColumn(pass, spec, data);
     const real = t.columns().find((s) => s.name === cn)!;
     const c: SCol = { uid: ++h.next, spec: real, vals: new Map(), has: new Map() };
@@ -212,8 +218,10 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
   if (q < 0.54 && c.spec.type !== "f64") return expectThrow(() => t.touch(pass, c.spec.name, [alive[0]]), "touch a column that is not f64");
   if (q < 0.6 && c.spec.optional) {
     const rs = alive.filter(() => rnd() < 0.5), on = rnd() < 0.5;
-    t.setHas(pass, c.spec.name, rs, on);
-    // 「没有」的格是 0：关掉 = 清成 0；打开 = 原来没有的是 0、原来有的不动
+    // 第二十六刀：setHas 只许 false；从「没有」变成「有」只有 set 写值这一条路（这里照影子写回原来的数：没有的是 0、有的不动）
+    if (on && rnd() < 0.2) return expectThrow(() => t.setHas(pass, c.spec.name, rs, true), "setHas true");
+    if (on) t.set(pass, c.spec.name, rs, rs.flatMap((x) => c.vals.get(x)!));
+    else t.setHas(pass, c.spec.name, rs, false);
     for (const x of rs) { c.has.set(x, on ? 1 : 0); if (!on) c.vals.set(x, new Array(w).fill(0)); }
     return "ok";
   }
@@ -221,7 +229,7 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     const pickBad = rnd();
     if (pickBad < 0.3) return expectThrow(() => t.set(pass, c.spec.name, [endOf(st) + 2], new Array(w).fill(0)), "set on a dead row");
     if (pickBad < 0.6) return expectThrow(() => t.set(pass, c.spec.name, [alive[0]], [pick(BAD[c.spec.type], rnd), ...new Array(w - 1).fill(0)]), "set a bad value");
-    if (!c.spec.optional) return expectThrow(() => t.setHas(pass, c.spec.name, [alive[0]], true), "setHas on a column that is not optional");
+    if (!c.spec.optional) return expectThrow(() => t.setHas(pass, c.spec.name, [alive[0]], false), "setHas on a column that is not optional");
     return expectThrow(() => t.set(pass, c.spec.name, [alive[0]], new Array(w + 1).fill(0)), "set with the wrong number of values");
   }
   // 换一批格子（同一行可以出现两次，后面的算数）

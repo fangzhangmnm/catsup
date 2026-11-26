@@ -55,11 +55,11 @@ export function examples(): U.CommandTable<W> {
   // 改一个值（mat 里的一格）
   t.define("setProp", { run: (w, p, a) => { w.doc.put(p, ["mat"], [arg(a).name as string], [arg(a).value]); } });
   // 加一万行（或者 count 行）
-  t.define("addRows", { run: (w, p, a) => table(w).addRows(p, arg(a).count as number) });
+  t.define("addRows", { run: (w, p, a) => { const n = arg(a).count as number; return table(w).addRows(p, n, { pos: new Float64Array(n * 3) }); } });   // 第二十六刀：pos 不可空，值明着递
   // 把某几行挪到位
   t.define("moveRows", { run: (w, p, a) => { const rows = arg(a).rows as number[], x = arg(a).x as number; table(w).set(p, "pos", rows, rows.flatMap((r) => [x, r, 0])); } });
   // 加行和删行
-  t.define("addRemoveRows", { run: (w, p, a) => { const got = table(w).addRows(p, arg(a).add as number); table(w).removeRows(p, arg(a).remove as number[]); return got; } });
+  t.define("addRemoveRows", { run: (w, p, a) => { const n = arg(a).add as number, got = table(w).addRows(p, n, { pos: new Float64Array(n * 3) }); table(w).removeRows(p, arg(a).remove as number[]); return got; } });
   // 加、删一个（已经有了 / 没有 = 抛）
   t.define("addItem", { run: (w, p, a) => { const k = `i:${arg(a).id as number}`; if (w.doc.has(k)) throw new Error(`${k} is already there`); w.doc.put(p, [], [k], [{ name: arg(a).name as string }]); } });
   t.define("removeItem", { run: (w, p, a) => { const k = `i:${arg(a).id as number}`; if (!w.doc.has(k)) throw new Error(`no ${k}`); w.doc.delete(p, [], [k]); } });

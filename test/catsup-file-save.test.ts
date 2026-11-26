@@ -67,7 +67,7 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("manifest.json")!), '{"contract":9,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
+    eq(dec((await s.files()).get("manifest.json")!), '{"contract":10,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });
@@ -138,7 +138,7 @@ describe("第五刀第 8 条：压实改号", () => {
     [`workpiece/definitions/${gid(1)}/properties.json`]: `{ "_etag": "e1", "_timestamp": "t1" }`,
     [`workpiece/definitions/${gid(1)}/geometry.safetensors`]: st({
       "pt.p": T("F64", [5], [10, 11, 12, 13, 14]),
-      "ed.v": T("I32", [3, 2], [0, 4, 2, 4, 4, 4]),
+      "ed.v": T("I32", [3, 2], [0, 4, 2, 4, 4, 4]), "ed.v.has": T("BOOL", [3], [1, 1, 1]),   // 第二十六刀：行号列带 .has
       "ed.o": T("I32", [3], [2, 0, 0]), "ed.o.has": T("BOOL", [3], [1, 0, 1]),
     }, { index_of: '{"ed.o":"pt","ed.v":"pt"}' }),   // 第二十四刀：行号列写在文件头保留的键里
   });
@@ -190,9 +190,9 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
         [`workpiece/definitions/${gid(1)}/properties.json`]: `{ "_etag": "e1", "_timestamp": "2026-11-26T00:00:00Z", "name": "g" }`,
         [`workpiece/definitions/${gid(1)}/geometry.safetensors`]: st({
           "pt.lab": T("F64", [NP], range(NP, 100)),
-          "ed.lab": T("F64", [NE], range(NE, 200)), "ed.v": T("I32", [NE, 2], Array.from({ length: NE * 2 }, () => int(NP))),
+          "ed.lab": T("F64", [NE], range(NE, 200)), "ed.v": T("I32", [NE, 2], Array.from({ length: NE * 2 }, () => int(NP))), "ed.v.has": T("BOOL", [NE], new Array(NE).fill(1)),
           "ed.o": T("I32", [NE], oHas.map((h) => (h ? int(NP) : 0))), "ed.o.has": T("BOOL", [NE], oHas),   // 空着的格写 0（文件的规矩）
-          "fc.lab": T("F64", [NF], range(NF, 300)), "fc.e": T("I32", [NF, 3], Array.from({ length: NF * 3 }, () => int(NE))),
+          "fc.lab": T("F64", [NF], range(NF, 300)), "fc.e": T("I32", [NF, 3], Array.from({ length: NF * 3 }, () => int(NE))), "fc.e.has": T("BOOL", [NF], new Array(NF).fill(1)),
         }, { index_of: '{"ed.o":"pt","ed.v":"pt","fc.e":"ed"}' }),
       }));
       const w = f.workpiece.writer, r = f.workpiece.reader, tab = (k: string) => w.table(gid(1), k)!;
@@ -219,11 +219,10 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
         } else if (u === 1) {   // 加一行（同一步里先删一行没人指着的，新行不会拿到它的号）并让一格指过去
           const free = rows.filter((y) => pointing(kind, y).length === 0);
           if (free.length > 1) tab(kind).removeRows(x.pass, [free[int(free.length)]]);
-          const [nw] = tab(kind).addRows(x.pass, 1);
-          tab(kind).set(x.pass, "lab", [nw], [label++]);
+          const [nw] = tab(kind).addRows(x.pass, 1, { lab: [label++] });   // 第二十六刀：lab 不可空，值跟着新行递
           if (kind === "pt") { const e = live(r.table(gid(1), "ed")!); tab("ed").set(x.pass, "o", [e[int(e.length)]], [nw]); }
           else {
-            tab("ed").set(x.pass, "v", [nw], [lp[int(lp.length)], lp[int(lp.length)]]);   // 新行的行号格是 0，0 不一定活着：自己写上
+            tab("ed").set(x.pass, "v", [nw], [lp[int(lp.length)], lp[int(lp.length)]]);   // 新行的行号格空着（第二十六刀）：自己写上
             const fc = live(r.table(gid(1), "fc")!), y = fc[int(fc.length)], cur = cells(r.table(gid(1), "fc")!.column("e"), y * 3, 3); cur[int(3)] = nw; tab("fc").set(x.pass, "e", [y], cur); }
         } else if (u === 2) {   // 删一行被指着的，同一步把指着它的都改到别的活行上
           if (rows.length > 2) {

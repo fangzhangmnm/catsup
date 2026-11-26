@@ -19,17 +19,21 @@
 //   （一下写、回到记号 / 取消倒回去的每一处、对调记录里的每一处、打开文件放进来的一整张）。不按行记：一下写记一次，不随行数涨。
 //   成批直接改的视图：从声明到失效，每一次 take 都报它那一列；失效之后的第一次 take 再报一次。没有账开着 = 一点不多花。
 // 行号列（大刀第二十四刀第 1 节）：type "index" + of（这一列的数是哪一种东西的行号；容器不解释 of，原样带着交出来）。存成 32 位整数，
-//   一格 = 0..2147483647 的整数；没有拿 −1 当「没有」的约定（optional 的空着 = 不指着谁，格里照旧是 0）。容器不查行号指着谁。
+//   一格 = 0..2147483647 的整数；没有拿 −1 当「没有」的约定。容器不查行号指着谁。
+//   第二十六刀：行号列必须是 optional 的（空着 = 不指着谁，记在「有没有」里）。edited 2026-11-26 by Claude Opus 5.5
 //   不回收：这一步里被删过的行号（不管是不是这一步里才加的），到这一步落定或者取消之前 addRows 不发出去，不够就往后长；
 //   回到记号把那一下删撤回了 = 那一行又活了，不算空号；回到记号撤回的加行交回来的号不算「删过」，可以再发（指着它的写都在记号之后，一起撤了）。
 //   没有一步开着的放进来不适用。
 //   多报的地方（可以多报，不许漏）：加列、删列那一列的名字也进 columns；对调 / 倒回去碰到的列都报，不比是不是真变了。edited 2026-11-25 by Claude Opus 5.5（大刀第二十三刀）
+// 表里没有默认数（第二十六刀）：一格要么有人给过值，要么它在 optional 的列里、空着。所以加行时每个不是 optional 的列都要把值一起给，
+//   表里有行时加一个不是 optional 的列要带数据，setHas 只许标成「没有」（一格从空着变成有只有 set 写值这一条路）。
+//   空着的格里存的数规定是 0、没有意思（比、报、存都不看它）。edited 2026-11-26 by Claude Opus 5.5（大刀第二十六刀）
 // 本文件只 import core.ts、show.ts。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
 import { show } from "./show.ts";
 
-/** optional 的列：「没有」的格里的数永远是 0（打开成「有」之后是 0，直到有人写；set 写 = 同时变成「有」）。 */
+/** optional 的列：「没有」的格里的数永远是 0、没有意思；从「没有」变成「有」只有 set 写值这一条路。 */
 export interface ColumnSpec {
   readonly name: string;
   readonly type: "f64" | "i32" | "u8" | "bool" | "index";
@@ -94,7 +98,10 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!t || !Object.prototype.hasOwnProperty.call(TYPES, s.type)) throw new Error(`${where}: unknown column type ${show(s.type)}`);
   const w = s.width ?? 1;
   if (!Number.isInteger(w) || w < 1 || w > t.maxWidth) throw new Error(`${where}: width ${w} is not 1..${t.maxWidth} for ${s.type}`);
-  if (s.type === "index") { if (typeof s.of !== "string" || !s.of) throw new Error(`${where}: an index column needs of (a non-empty string naming what its numbers are rows of), got ${show(s.of)}`); }
+  if (s.type === "index") {
+    if (typeof s.of !== "string" || !s.of) throw new Error(`${where}: an index column needs of (a non-empty string naming what its numbers are rows of), got ${show(s.of)}`);
+    if (s.optional !== true) throw new Error(`${where}: index column ${s.name} must be optional (an empty cell points at nothing; there is no row-number default)`);
+  }
   else if (s.of !== undefined) throw new Error(`${where}: of is only for index columns (this one is ${s.type})`);
   const out: ColumnSpec = { name: s.name, type: s.type, ...(s.type === "index" ? { of: s.of } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}) };
   return Object.freeze(out);
@@ -709,10 +716,15 @@ export interface ArrayTable {
   column(name: string): ReadonlyNumbers;
   /** optional 的列的「有没有」（end 个）；不是 optional = null。有效期同 column()。 */
   has(name: string): ReadonlyNumbers | null;
-  addRows(pass: WritePass, count: number): number[];
+  /** 加 count 行，交回行号（先填空号、这一步里死掉的不发）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
+   *  每一个不是 optional 的列都必须给（count = 0 时不要求）；optional 的列给了 = 有值，没给 = 空着。
+   *  缺了、给了不在的列、长度不对、数不合那一列的类型 = 抛，什么都没动。 */
+  addRows(pass: WritePass, count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[];
   removeRows(pass: WritePass, rows: ArrayLike<number>): void;
   set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
+  /** 只许标成「没有」（has = false）；给 true = 抛，什么都没动。一格从空着变成有只有 set 这一条路。 */
   setHas(pass: WritePass, column: string, rows: ArrayLike<number>, has: boolean): void;
+  /** 不是 optional 的列：表里有行（end > 0）就必须带 data（end × 宽个数），不带 = 抛。optional 的列不带 data = 每一行空着。 */
   addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
   removeColumn(pass: WritePass, name: string): void;
   /** 成批直接改：先说要碰哪些行，表把这些行现在的值记进账，交出可以直接写的整列。只给 f64 的列。
@@ -787,11 +799,21 @@ class Tab implements ArrayTable {
     return out;
   }
 
-  /** 行号在一次打开里稳定：删掉留洞，新行先填洞（最小的先）。新行各格是 0（optional 的是「没有」）。
+  /** 行号在一次打开里稳定：删掉留洞，新行先填洞（最小的先）。新行的格 = values 给的；optional 的列没给 = 空着（第二十六刀）。
    *  这一步里被删过的行号不发（第二十四刀第 1 节），不够就往后长（跳过的那几个留着当洞，这一步结束之后照样先填）。 */
-  addRows(pass: WritePass, count: number): number[] {
+  addRows(pass: WritePass, count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[] {
     this._live("addRows");
-    if (!Number.isInteger(count) || count < 0) throw new Error(`arrays ${this._a.name}.${this.name} addRows: ${count} is not a non-negative integer`);
+    const where = `arrays ${this._a.name}.${this.name} addRows`;
+    if (!Number.isInteger(count) || count < 0) throw new Error(`${where}: ${count} is not a non-negative integer`);
+    // 先查完再动（第二十六刀）：给的列都在、长度和数对；count > 0 时每个不是 optional 的列都给了
+    if (values !== undefined && (values === null || typeof values !== "object")) throw new Error(`${where}: values must be an object of column name → numbers, got ${show(values)}`);
+    const given = values ?? {};
+    for (const name of Object.keys(given)) {
+      const col = this._cols.get(name);
+      if (!col) throw new Error(`${where}: values for ${show(name)}, which is not a column of this table`);
+      checkValues(col.spec, given[name], count * col.w, `${where} ${name}`);
+    }
+    if (count > 0) for (const col of this._cols.values()) if (!col.has && !Object.prototype.hasOwnProperty.call(given, col.spec.name)) throw new Error(`${where}: column ${col.spec.name} is not optional, so its values must come with the new rows (no default)`);
     this._before(pass, this._site, "addRows");
     // 代价只随要加的行数和要填的洞之间的距离涨：能填的洞 = end − count 减去这一步里删过、还死着的；没有能填的一行都不看
     //（数这一步里删过的随这一步删了几行涨，不随表的行数涨）
@@ -810,7 +832,11 @@ class Tab implements ArrayTable {
     this._fit(rows[rows.length - 1] + 1);
     this._a._logPush({ t: "addRows", tab: this, rows });
     this._a._noteCur(this.name, "rows");
-    for (const col of this._cols.values()) { const z = new Float64Array(col.w); for (const r of rows) writeRaw(this._a, col, r, z, 0, 0, true); }
+    for (const col of this._cols.values()) {
+      const v = Object.prototype.hasOwnProperty.call(given, col.spec.name) ? given[col.spec.name] : null;
+      if (v) rows.forEach((r, i) => writeRaw(this._a, col, r, v, i * col.w, 1, true));
+      else { const z = new Float64Array(col.w); for (const r of rows) writeRaw(this._a, col, r, z, 0, 0, true); }   // 只有 optional 的列走到这里：空着
+    }
     for (const x of rows) this._setAlive(x, 1);
     this._lo = Math.max(this._lo, lo);
     return rows;
@@ -837,10 +863,12 @@ class Tab implements ArrayTable {
     this._live("setHas");
     const col = this._col(column);
     if (!col.has) throw new Error(`arrays ${this._a.name}.${this.name}: column ${column} is not optional`);
+    // 只许标成「没有」（第二十六刀）：标成「有」= 那一格是没人写过的 0，等于默认数；从空着变成有只有 set 写值
+    if (has !== false) throw new Error(`arrays ${this._a.name}.${this.name} setHas ${column}: only false is allowed (got ${show(has)}); a cell gets a value only through set`);
     const rs = this._rowsOk(rows, `setHas ${column}`, false);
     this._before(pass, col.site, `setHas ${column}`);
-    // 「没有」的格里的数永远是 0：关掉 = 清成 0；打开 = 原来是「没有」的就是 0，原来是「有」的不动
-    this._writeCells(col, rs, (_i, buf, r) => { for (let j = 0; j < col.w; j++) buf[j] = has ? col.data[r * col.w + j] : 0; return has ? 1 : 0; });
+    // 「没有」的格里的数永远是 0：清成 0
+    this._writeCells(col, rs, (_i, buf) => { for (let j = 0; j < col.w; j++) buf[j] = 0; return 0; });
   }
   touch(pass: WritePass, column: string, rows: ArrayLike<number>): TouchView {
     this._live("touch");
@@ -855,7 +883,7 @@ class Tab implements ArrayTable {
       for (const r of rs) if (!seen.has(r)) { seen.add(r); o.push(r); }
       out = Int32Array.from(o);
     }
-    if (col.has) for (const r of out) if (!col.has[r]) throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: row ${r} has no value (setHas it first)`);
+    if (col.has) for (const r of out) if (!col.has[r]) throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: row ${r} has no value (set it first)`);
     this._before(pass, col.site, `touch ${column}`);
     return this._a._touch(col, out);
   }
@@ -872,6 +900,7 @@ class Tab implements ArrayTable {
     if (this._cols.has(s.name)) throw new Error(`arrays ${this._a.name}.${this.name}: column ${s.name} is already there`);
     const w = s.width ?? 1;
     if (data !== undefined) checkValues(s, data, this._end * w, `arrays ${this._a.name}.${this.name}.${s.name}`);
+    else if (!s.optional && this._end > 0) throw new Error(`arrays ${this._a.name}.${this.name} addColumn ${s.name}: the table has rows and the column is not optional, so it needs data (no default)`);
     this._before(pass, Object.freeze({ table: this.name, column: s.name }), `addColumn ${s.name}`);
     this._a._dropViews(this);
     const col = this._makeCol(s, data ?? new Float64Array(this._end * w), null, data !== undefined);

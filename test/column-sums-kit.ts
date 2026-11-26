@@ -113,6 +113,19 @@ function initCols(rows: number) {
     { spec: { name: "i", type: "i32" as const }, data: new Array<number>(rows).fill(3) },
   ];
 }
+/** 第二十六刀（表里没有默认数）：加 n 行时不可空的列一律递值；测试的底座递 0（和改前新行的样子一样），可空的列空着。 */
+function mustValues(t: ArrayTable, n: number): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const c of t.columns()) if (!c.optional) out[c.name] = new Array<number>(n * (c.width ?? 1)).fill(0);
+  return out;
+}
+/** 第二十六刀：setHas 只许 false；打开 = 把那几格现在的数照原样 set 回去（没有的格是 0）。列不在 / 不可空 = 照旧递给 setHas，底下抛。 */
+function hasOnOff(t: ArrayTable, p: Parameters<ArrayTable["set"]>[0], column: string, rows: number[], on: boolean): void {
+  const c = t.columns().find((x) => x.name === column);
+  if (!on || !c?.optional) { t.setHas(p, column, rows, on); return; }
+  const w = c.width ?? 1, d = t.column(column);
+  t.set(p, column, rows, rows.flatMap((r) => (r >= 0 && r < t.end ? Array.from({ length: w }, (_, j) => d[r * w + j]) : [Number.NaN])));
+}
 /** 只在测试里用的底层命令：直接叫写的面。参数乱写 = 底下抛。 */
 function lowCommands(freshNow: () => void) {
   type W = Parameters<NonNullable<Registration["commands"]>>[0] extends { define(c: infer C): unknown } ? C : never;
@@ -132,13 +145,13 @@ function lowCommands(freshNow: () => void) {
     { name: "testCols.removeTable", tier: "low", doc: "Test only: removes a table.", params: { guid: G_, kind: J_ },
       run(w, p, a) { w.removeTable(p, a.guid as string, a.kind as string); } },
     { name: "testCols.addRows", tier: "low", doc: "Test only: adds rows.", params: { guid: G_, kind: J_, n: J_ },
-      run(w, p, a) { tab(w, a as A).addRows(p, Number(a.n)); } },
+      run(w, p, a) { const t = tab(w, a as A), n = Number(a.n); t.addRows(p, n, Number.isInteger(n) && n > 0 ? mustValues(t, n) : undefined); } },
     { name: "testCols.removeRows", tier: "low", doc: "Test only: removes rows.", params: { guid: G_, kind: J_, rows: J_ },
       run(w, p, a) { tab(w, a as A).removeRows(p, nums(a.rows)); } },
     { name: "testCols.set", tier: "low", doc: "Test only: sets cells.", params: { guid: G_, kind: J_, column: J_, rows: J_, values: J_ },
       run(w, p, a) { tab(w, a as A).set(p, a.column as string, nums(a.rows), nums(a.values)); } },
-    { name: "testCols.setHas", tier: "low", doc: "Test only: sets has on an optional column.", params: { guid: G_, kind: J_, column: J_, rows: J_, has: J_ },
-      run(w, p, a) { tab(w, a as A).setHas(p, a.column as string, nums(a.rows), a.has === true); } },
+    { name: "testCols.setHas", tier: "low", doc: "Test only: turns cells of an optional column off (has false), or on by writing back the value they hold (set).", params: { guid: G_, kind: J_, column: J_, rows: J_, has: J_ },
+      run(w, p, a) { hasOnOff(tab(w, a as A), p, a.column as string, nums(a.rows), a.has === true); } },
     { name: "testCols.touch", tier: "low", doc: "Test only: touches a column, lets the tables catch up, then writes through the view.", params: { guid: G_, kind: J_, column: J_, rows: J_, value: J_ },
       run(w, p, a) {
         const v = tab(w, a as A).touch(p, a.column as string, nums(a.rows));
@@ -162,12 +175,12 @@ function lowCommands(freshNow: () => void) {
       run(w, p, a) { w.copy(p, a.from as string, a.to as string); } },
     // 第二十四刀第 3 节：行号（写 = 照给的写，对不对交给工件自带的规矩 index 落定时拦）
     { name: "testCols.addIndex", tier: "low", doc: "Test only: adds a row-number column (width 1) pointing at a kind.", params: { guid: G_, kind: J_, column: J_, of: J_, values: J_ },
-      run(w, p, a) { tab(w, a as A).addColumn(p, { name: a.column as string, type: "index", of: a.of as string }, nums(a.values)); } },
+      run(w, p, a) { tab(w, a as A).addColumn(p, { name: a.column as string, type: "index", of: a.of as string, optional: true }, nums(a.values)); } },
     { name: "testCols.deleteThenAdd", tier: "low", doc: "Test only: removes a row and adds one in the same step; point = [kind, column, row, stale] writes the dead row (stale) or the new row into a row-number cell.", params: { guid: G_, kind: J_, row: J_, point: J_ },
       run(w, p, a) {
         const t = tab(w, a as A), dead = Number(a.row);
         t.removeRows(p, [dead]);
-        const [born] = t.addRows(p, 1);
+        const [born] = t.addRows(p, 1, mustValues(t, 1));
         if (Array.isArray(a.point)) {
           const [k2, col, r2, stale] = a.point as [string, string, number, boolean];
           tab(w, { guid: a.guid, kind: k2 } as A).set(p, col, [r2], [stale ? dead : born]);

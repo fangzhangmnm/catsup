@@ -316,6 +316,7 @@ import "./index-walk.test.ts";   // 大刀第二十四刀第 3 节：行号进�
 import "./blob-clone.test.ts";   // 大刀第二十三刀第 4 段：字节抄一份、抄一样东西连字节一起抄（2026-11-25 Opus）
 import "./document-reopen.test.ts";   // 大刀第二十四刀第 1 段：document.reopenGesture（2026-11-25 Opus）
 import "./undo-arrays-index.test.ts";   // 大刀第二十四刀第 2 段：行号列 + 这一步里死掉的行号不回收（2026-11-25 Opus）
+import "./no-default-cells.test.ts";   // 大刀第二十六刀：表里没有默认数（2026-11-26 Opus）
 import "./undo-touch-reference.test.ts";   // 大刀第二十五刀：成批直接改写紧之后和最笨的参照逐样一样（2026-11-26 Opus）
 import "./workpiece-savepoint.test.ts";   // 工件一步里的保存点（第六刀之三第二段，2026-11-21 Opus）
 import "./binary-layout-guard.test.ts";   // 数据层 lib/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）

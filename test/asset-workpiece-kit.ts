@@ -48,12 +48,10 @@ export function commands(t: U.CommandTable<AssetWriter> = new U.CommandTable<Ass
   t.define("setIn", { run: (w, p, x) => { const o = a(x), g = o.guid as string, at = o.at as string[]; if (o.del) w.delete(p, g, at, [o.name as string]); else w.put(p, g, at, [o.name as string], [o.value]); } });
   t.define("addGeo", { run: (w, p, x) => { const o = a(x), rows = num(o.rows); w.addTable(p, o.guid as string, o.kind as string, rows, colsOf(o.cols as unknown as ColArg[], rows)); } });
   t.define("removeGeo", { run: (w, p, x) => { const o = a(x); w.removeTable(p, o.guid as string, o.kind as string); } });
-  /** 加几行，给一列填一个数。 */
+  /** 加几行，给一列填一个数。第二十六刀（表里没有默认数）：不可空的列都明着递值（点名的那一列 = 给的数，别的 = 0）；点名的可空列也递（= 有值），别的可空列空着。 */
   t.define("addRows", { run: (w, p, x) => {
-    const o = a(x), tab = w.table(o.guid as string, o.kind as string)!;
-    const rows = tab.addRows(p, num(o.n, 1));
-    if (typeof o.column === "string") { const wd = tab.columns().find((c) => c.name === o.column)?.width ?? 1; tab.set(p, o.column, rows, new Array(rows.length * wd).fill(num(o.value))); }
-    return rows;
+    const o = a(x), tab = w.table(o.guid as string, o.kind as string)!, n = num(o.n, 1);
+    return tab.addRows(p, n, valuesFor(tab, n, typeof o.column === "string" ? o.column : null, num(o.value)));
   } });
   /** 成批改：照给的行，每个数加 add。 */
   t.define("touch", { run: (w, p, x) => {
@@ -63,7 +61,7 @@ export function commands(t: U.CommandTable<AssetWriter> = new U.CommandTable<Ass
   /** 加行又删行：加 add 行，再删给的行和刚加的第一行。 */
   t.define("churnRows", { run: (w, p, x) => {
     const o = a(x), tab = w.table(o.guid as string, o.kind as string)!;
-    const fresh = tab.addRows(p, Math.max(1, num(o.add, 1)));
+    const k = Math.max(1, num(o.add, 1)), fresh = tab.addRows(p, k, valuesFor(tab, k, null, 0));
     tab.removeRows(p, [...((o.remove as number[] | undefined) ?? []), fresh[0]]);
   } });
   t.define("setBlob", { run: (w, p, x) => { const o = a(x); w.setBlob(p, o.guid as string, typeof o.tag === "number" ? new Tagged(o.tag) : undefined); } });
@@ -158,4 +156,11 @@ export function mentioned(r: AssetReader): string[] {
   };
   for (const g of r.guids()) { const d = r.doc(g)!; for (const k of Object.keys(d)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") walk(d[k]); }
   return [...out];
+}
+
+/** 加 n 行时递给 addRows 的值：不可空的列一律给（named 那一列 = v，别的 = 0），named 是可空列也给。第二十六刀。 */
+function valuesFor(tab: { columns(): readonly { name: string; width?: number; optional?: boolean }[] }, n: number, named: string | null, v: number): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const c of tab.columns()) if (!c.optional || c.name === named) out[c.name] = new Array(n * (c.width ?? 1)).fill(c.name === named ? v : 0);
+  return out;
 }

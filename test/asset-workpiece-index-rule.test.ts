@@ -15,7 +15,7 @@ function kit(rules?: readonly Rule[]): Kit {
   const k = fresh(rules ? { rules } : {}), L = k.aw.load;
   L.asset(G, { _type: "geo", _etag: "e0", _timestamp: "t0" });
   L.table(G, "pt", 4, [{ spec: { name: "p", type: "f64" }, data: [0, 1, 2, 3] }]);
-  L.table(G, "ed", 2, [{ spec: { name: "v", type: "index", of: "pt", width: 2 }, data: [0, 1, 2, 3] }]);
+  L.table(G, "ed", 2, [{ spec: { name: "v", type: "index", of: "pt", width: 2, optional: true }, data: [0, 1, 2, 3] }]);
   return k;
 }
 /** 落定被拒，交回拒的那几条（rule + detail）；没拒 = 抛。手势照旧开着。 */
@@ -55,7 +55,7 @@ describe("第二十四刀：规矩 index 是工件自带的", () => {
       ["删了被指着的行", (k, p) => k.aw.writer.table(G, "pt")!.removeRows(p as never, [2]), "ed.v row 1: 2 is not a live row of pt"],
       ["写一个越界的号", (k, p) => k.aw.writer.table(G, "ed")!.set(p as never, "v", [0], [0, 4]), "ed.v row 0: 4 is not a live row of pt"],
       ["加一行指着没有的", (k, p) => { const t = k.aw.writer.table(G, "ed")!, [r] = t.addRows(p as never, 1); t.set(p as never, "v", [r], [1, 9]); }, "ed.v row 2: 9 is not a live row of pt"],
-      ["加一列行号指着这样东西没有的那种", (k, p) => k.aw.writer.table(G, "ed")!.addColumn(p as never, { name: "w", type: "index", of: "zz" }, [0, 0]), `ed.w: of "zz" is not a kind it has`],
+      ["加一列行号指着这样东西没有的那种", (k, p) => k.aw.writer.table(G, "ed")!.addColumn(p as never, { name: "w", type: "index", of: "zz", optional: true }, [0, 0]), `ed.w: of "zz" is not a kind it has`],
       ["拿掉被指着的那张表", (k, p) => k.aw.writer.removeTable(p as never, G, "pt"), `ed.v: of "pt" is not a kind it has`],
     ];
     for (const [what, write, detail] of cases) {
@@ -109,20 +109,20 @@ describe("第二十四刀补：整张目标表被顶替（施工单「第二十�
     let k = kit(), x = direct(k), w = k.aw.writer;
     w.removeTable(x.pass, G, "pt"); w.addTable(x.pass, G, "pt", 2, [{ spec: { name: "p", type: "f64" }, data: [5, 6] }]);
     const ed = w.table(G, "ed")!;
-    ed.removeColumn(x.pass, "v"); ed.addColumn(x.pass, { name: "v", type: "index", of: "pt", width: 2 }, [0, 1, 1, 0]);
+    ed.removeColumn(x.pass, "v"); ed.addColumn(x.pass, { name: "v", type: "index", of: "pt", width: 2, optional: true }, [0, 1, 1, 0]);
     x.commit();
     eq(J(Array.from(k.aw.reader.table(G, "ed")!.column("v"))), "[0,1,1,0]");
     k = kit(); x = direct(k); w = k.aw.writer;
     w.removeTable(x.pass, G, "pt"); w.addTable(x.pass, G, "pt", 2, [{ spec: { name: "p", type: "f64" }, data: [5, 6] }]);
     const ed2 = w.table(G, "ed")!;
-    ed2.removeColumn(x.pass, "v"); ed2.addColumn(x.pass, { name: "v", type: "index", of: "pt", width: 2 }, [0, 1, 2, 3]);
+    ed2.removeColumn(x.pass, "v"); ed2.addColumn(x.pass, { name: "v", type: "index", of: "pt", width: 2, optional: true }, [0, 1, 2, 3]);
     eq(J(refused(x).map((p) => p.detail)), J(["ed.v row 1: 2 is not a live row of pt"]), "新列也照新表查");
     x.cancel();
   });
   it("换掉 pt、连指着它的整张 ed 一起换 = 过", () => {
     const k = kit(), x = direct(k), w = k.aw.writer;
     w.removeTable(x.pass, G, "pt"); w.addTable(x.pass, G, "pt", 4, ptCols());
-    w.removeTable(x.pass, G, "ed"); w.addTable(x.pass, G, "ed", 1, [{ spec: { name: "v", type: "index", of: "pt", width: 2 }, data: [3, 0] }]);
+    w.removeTable(x.pass, G, "ed"); w.addTable(x.pass, G, "ed", 1, [{ spec: { name: "v", type: "index", of: "pt", width: 2, optional: true }, data: [3, 0] }]);
     x.commit();
   });
   it("换掉 pt、ed.v 没有一个活着的有值的格 = 过（删光的行、optional 空着的都不算）", () => {
@@ -142,7 +142,7 @@ describe("第二十四刀补：整张目标表被顶替（施工单「第二十�
     const k = kit(), x = direct(k), w = k.aw.writer;
     w.remove(x.pass, G); w.add(x.pass, G, "geo");
     w.addTable(x.pass, G, "pt", 4, ptCols());
-    w.addTable(x.pass, G, "ed", 2, [{ spec: { name: "v", type: "index", of: "pt", width: 2 }, data: [0, 1, 2, 3] }]);
+    w.addTable(x.pass, G, "ed", 2, [{ spec: { name: "v", type: "index", of: "pt", width: 2, optional: true }, data: [0, 1, 2, 3] }]);
     x.commit();
     eq(k.aw.problems().length, 0);
   });

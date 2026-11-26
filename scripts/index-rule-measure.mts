@@ -25,7 +25,7 @@ function run(N: number, plain: boolean): void {
   aw.load.table(G, "pt", P, [{ spec: { name: "p", type: "f64", width: 3 }, data: new Float64Array(P * 3) }]);
   const ix = new Int32Array(N);
   for (let i = 0; i < N; i++) ix[i] = i >> 2;
-  aw.load.table(G, "corner", N, [{ spec: plain ? { name: "point", type: "i32" } : { name: "point", type: "index", of: "pt" }, data: ix }]);
+  aw.load.table(G, "corner", N, [{ spec: plain ? { name: "point", type: "i32" } : { name: "point", type: "index", of: "pt", optional: true }, data: ix }]);
   const pt = aw.writer.table(G, "pt")!, corner = aw.writer.table(G, "corner")!;
   const some = Array.from({ length: 100 }, (_, i) => Math.floor((i * P) / 100)), all = new Int32Array(P);
   for (let i = 0; i < P; i++) all[i] = i;

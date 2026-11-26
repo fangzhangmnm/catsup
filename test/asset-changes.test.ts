@@ -28,6 +28,8 @@ function rig(opts: Parameters<typeof seeded>[0] = {}) {
 }
 const keys = (c: AssetChanges) => [...c.assets.keys()].map((g) => g.slice(-2)).join(",");
 const one = (c: AssetChanges, n: number): AssetChange => { const a = c.assets.get(gid(n)); assert(a !== undefined, `清单里有 ${n}`); return a!; };
+/** 第二十六刀：表里没有默认数——加行时每一列不可空的都给值（这里一律给 0）。 */
+const must = (t: U.ArrayTable, n: number) => Object.fromEntries(t.columns().filter((c) => !c.optional).map((c) => [c.name, new Array<number>(n * (c.width ?? 1)).fill(0)]));
 const tab = (a: AssetChange, kind: string) => { const t = a.tables.get(kind); return t ? J({ rows: arr(t.rows), added: arr(t.added), removed: arr(t.removed), columns: t.columns, columnsAdded: t.columnsAdded, columnsRemoved: t.columnsRemoved }) : "none"; };
 
 describe("第九刀测试第 2 条：每一种写，清单里该有的有、栏对", () => {
@@ -48,16 +50,18 @@ describe("第九刀测试第 2 条：每一种写，清单里该有的有、栏�
   it("表的九种写：加行、删行、写、写「有没有」、加列、删列、成批改；加表、删表（这一段里加、拿掉的表只在那两栏）", () => {
     const { run } = rig();
     const T = (f: (t: U.ArrayTable, p: U.WritePass) => void) => one(run((w, p) => f(w.table(gid(1), "pt")!, p)), 1);
-    let a = T((t, p) => { t.addRows(p, 1); });
+    let a = T((t, p) => { t.addRows(p, 1, { p: [0, 0], sel: [0] }); });   // 第二十六刀：不可空的列跟着新行给值
     eq(tab(a, "pt"), J({ rows: [], added: [4], removed: [], columns: [], columnsAdded: [], columnsRemoved: [] }), "加行");
     eq(J(a.json), "[]", "只动了表：json 是空的（戳不列）");
     a = T((t, p) => t.removeRows(p, [0]));
     eq(tab(a, "pt"), J({ rows: [], added: [], removed: [0], columns: [], columnsAdded: [], columnsRemoved: [] }), "删行");
     a = T((t, p) => t.set(p, "p", [1], [9, 9]));
     eq(tab(a, "pt"), J({ rows: [1], added: [], removed: [], columns: ["p"], columnsAdded: [], columnsRemoved: [] }), "写");
-    a = T((t, p) => t.setHas(p, "o", [1], true));
+    a = T((t, p) => t.set(p, "o", [1], [0]));   // 第二十六刀：「没有」变「有」只有 set 这一条路
     eq(tab(a, "pt"), J({ rows: [1], added: [], removed: [], columns: ["o"], columnsAdded: [], columnsRemoved: [] }), "写「有没有」");
-    a = T((t, p) => t.addColumn(p, { name: "z", type: "f64" }));
+    a = T((t, p) => t.setHas(p, "o", [2], false));
+    eq(tab(a, "pt"), J({ rows: [2], added: [], removed: [], columns: ["o"], columnsAdded: [], columnsRemoved: [] }), "关掉「有」（setHas 只许 false）");
+    a = T((t, p) => t.addColumn(p, { name: "z", type: "f64" }, new Array<number>(t.end).fill(0)));
     eq(tab(a, "pt"), J({ rows: [], added: [], removed: [], columns: [], columnsAdded: ["z"], columnsRemoved: [] }), "加列");
     a = T((t, p) => t.removeColumn(p, "o"));
     eq(tab(a, "pt"), J({ rows: [], added: [], removed: [], columns: [], columnsAdded: [], columnsRemoved: ["o"] }), "删列");
@@ -67,7 +71,7 @@ describe("第九刀测试第 2 条：每一种写，清单里该有的有、栏�
     eq(keys(c), "01,04", "两样东西，照 GUID 排");
     eq(J([one(c, 4).tablesAdded, one(c, 4).tables.size]), J([["aa", "zz"], 0]), "加的表只在 tablesAdded（照种类排）");
     eq(J([one(c, 1).tablesRemoved, one(c, 1).tables.size]), J([["ed"], 0]), "拿掉的表只在 tablesRemoved");
-    const d = run((w, p) => { w.table(gid(1), "pt")!.set(p, "p", [1], [7, 7]); w.addTable(p, gid(1), "ed", 0, []); w.table(gid(1), "pt")!.addRows(p, 1); });
+    const d = run((w, p) => { w.table(gid(1), "pt")!.set(p, "p", [1], [7, 7]); w.addTable(p, gid(1), "ed", 0, []); const t = w.table(gid(1), "pt")!; t.addRows(p, 1, must(t, 1)); });
     eq(J([...one(d, 1).tables.keys()]), J(["pt"]), "tables 照种类排");
   });
   it("说明：写一条、拿掉最后一条（之后 tableNotes 是 undefined）都 = notes 是 true", () => {

@@ -63,7 +63,7 @@ describe("第二十三刀：工件的账（cursor(want)）", () => {
   });
   it("表名翻成「哪样东西的哪个种类」：照种类排好；加表、删表 = 整张", () => {
     const k = seeded(), A = k.aw, run = runner(k), c = A.cursor({ tables: true }); c.take();
-    run((w, p) => { w.addTable(p, gid(4), "zz", 1, []); w.addTable(p, gid(4), "aa", 0, []); w.removeTable(p, gid(1), "ed"); w.table(gid(1), "pt")!.addRows(p, 1); });
+    run((w, p) => { w.addTable(p, gid(4), "zz", 1, []); w.addTable(p, gid(4), "aa", 0, []); w.removeTable(p, gid(1), "ed"); w.table(gid(1), "pt")!.addRows(p, 1, { p: [0, 0], sel: [0] }); });
     eq(show(c.take()), `1={} ed:W[] pt:R[] | 4={} aa:W[] zz:W[]`, "两样东西各自的种类（加行只报行；倒回去时才连每一列新格一起报，见 undo-cursors）");
     c.close();
   });

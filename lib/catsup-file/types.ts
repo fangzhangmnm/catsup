@@ -3,7 +3,7 @@
 // 类型 = 放它的文件夹。main = 它自己那份 JSON 的文件名；geometry = 能不能带 geometry.safetensors；
 //   content = 带一个 blob 时文件名的前半（image.png 的 image），null = 不能带。没写的 = 不能带几何、不能带内容。
 
-export const CONTRACT = 9;   // 8 → 9：大刀第二十四刀（行号列成了列的类型，文件头的 index_of 字典；说明里的 index_of 不再有意思）；不写转换，老号照规矩拒开
+export const CONTRACT = 10;  // 9 → 10：大刀第二十六刀（行号列一律可以空着：index_of 点到的列必须带 .has）；8 → 9：第二十四刀（行号列成了列的类型，文件头的 index_of 字典）；不写转换，老号照规矩拒开
 // 7 → 8：大刀第十九刀（上层存的一个键改了名，user 1.568）
 
 export interface FileType { readonly main: string; readonly geometry: boolean; readonly content: string | null }

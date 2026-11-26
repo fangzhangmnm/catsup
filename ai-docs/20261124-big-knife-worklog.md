@@ -612,3 +612,72 @@
 - `npm test` 00:39（4054 过 0 红 10 待办）。
 
 没到 40 分钟那个点（01:02）。
+
+### 第二十六刀：表里没有默认数（00:41 开工；Claude Opus 5.5，Catsup小弟）
+
+#### 做了什么
+
+- `lib/undo/arrays.ts`：
+  - 行号列不是 `optional: true`：放进来、加表、加列都当场抛。
+  - `addRows(pass, count, values?)`：不可空的列每一列都要给值。缺、不认识的列、长度不对，都抛，表和账都不动。可空的不给 = 空着，给了 = 有（给 0 也算有）。填空号时旧数不漏出来。
+  - `addColumn`：不可空的列，表里有行又不带数据，就抛；空表可以。
+  - `setHas` 只收 `false`。从空着变成有，只有 `set` 一条路。
+- 文件：`lib/catsup-file/format.ts` 规定 `index_of` 点到的列必须带 `.has`，不带就读不懂。`CONTRACT` 9 → 10（`types.ts`）。
+- 显示：`src/workpiece-view/display-geometry.ts` 里，活着的角或边，point 那一格空着 = 读不懂（`corner N has no point` / `edge N has no endpoints`），不当成指着第 0 个点。
+- 新测试 `test/no-default-cells.test.ts`：施工单第 3 节第 1–4 条加补，共 5 个。第 5 条是 `catsup-file-format.test.ts` 读不懂表里新加的一行「行号列不带 .has」。「存了再开有没有不变」由同一文件第 95–107 行盒子样本的 `ed.o.has` 读进 1,0,1、写回逐字节一样来管。
+- 加行、加列、setHas 的调用点都换成了新口：测试、kit、`scripts/index-rule-measure.mts`、`scripts/scene-drag-measure.mts`。随机走（`undo-arrays-kit.ts`）加了四件：
+  - 8% 的加行故意缺值，必须抛；
+  - 有行时加不可空列不带数据，必须抛；
+  - 20% 的 setHas(true)，必须抛；
+  - 「打开」改成走 `set`。
+- `lib/workpiece` 没碰。`src/mesh` 里的 `addColumn` 是网格内核自己的口，跟这一刀无关。
+
+#### 改了的原有断言（施工单说「新行是 0」那一类之外的要报）
+
+- 「新行是 0」那一类：
+  - `undo.test.ts` ④ 原来测「setHas(true) 打开之后是 0」，改成「抛、什么都没变」；
+  - addRows 契约那条原来是「新行是 0」，改成「新行是给的值（7,8,9）」。
+- 另外三处，是第 2 节「样本的行号列一律可以空着」带出来的：
+  - `catsup-file-door.test.ts` 读真样本那三处列的样子字符串，多了可空的 `?` 和 `|has`（`v:index>ptx4?=…|1,…`、`lp`、`rg`），数一个没变；
+  - 同一文件 manifest 那组的 contract 数跟着 9 → 10；
+  - 「规矩报的有 guid」那行样本补了 `fc.v.has`。
+- 其余改动都只是递值，断言的意思没变：调用 `addRows` 补上值，`addColumn` 补上数据，`setHas(true)` 换成 `set`，规格补上 `optional: true`。
+
+#### 量
+
+- 整体挪（`node scripts/table-touch-measure.mts`，一百万行 × 宽 3，60 帧去掉前 5 帧，只跑一遍、没和改前交替）：
+
+  | | touch | flush | 一帧合计 | 落定 | 撤销 | 重做 |
+  |---|---|---|---|---|---|---|
+  | 没开账 | 18.8 ms | 9.5 ms | 29.5 ms | 34.3 ms | 107.2 ms | 98.7 ms |
+  | 开着账 | 16.0 ms | 9.2 ms | 26.4 ms | 44.9 ms | 84.5 ms | 72.6 ms |
+
+  和第二十五刀末的一帧 26–37 ms 同一个量级。这条路这一刀没动。
+- 一百万个角的行号列，内存（只经 lib/undo，arrayBuffers，两遍一样）：
+  - 行号列 6.000 字节 / 行；
+  - 可以空着的 i32 6.000 字节 / 行；
+  - 普通 i32 5.000 字节 / 行；
+  - 行号列比普通列多 1.000 字节 / 行，就是 `has` 那一个字节，和预计一样。
+
+#### 弄坏
+
+每道新拦弄坏一次，都有红：
+
+- 行号列不可空不拦；
+- 加行缺值不拦；
+- setHas(true) 不拦；
+- 加列不带数据不拦；
+- 文件行号列没 `.has` 不拦；
+- 显示角空着不拦；
+- 显示边空着不拦。
+
+7 处各 1 红，源码已经还原。
+
+#### 钟
+
+- 开工 00:41；
+- 测试和调用点改完约 01:00；
+- 弄坏、量完 01:02；
+- `npm test` 01:02（4059 过 0 红 10 待办），`tsc --noEmit` 干净。
+
+没到 50 分钟那个点。和定义的差别：没有。
