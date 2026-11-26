@@ -2,7 +2,7 @@
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts 和 lib/asset-workpiece/index.ts；
 //   大刀第十五刀起例子命令 repoint 用 lib/dependency/refs.ts 的 repoint（工件写的面上没有了），refsLook 问一张依赖图的读法。
 import * as U from "../lib/undo/index.ts";
-import { AssetWorkpiece, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
+import { type AssetDoc, AssetWorkpiece, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
 import { repoint } from "../lib/dependency/refs.ts";
 import { CommandRegistry } from "../lib/command-registry/index.ts";
 
@@ -43,7 +43,7 @@ export function commands(t: U.CommandTable<AssetWriter> = new U.CommandTable<Ass
   t.define("add", { run: (w, p, x) => { const o = a(x); w.add(p, o.guid as string, o.type as string, o.props as Record<string, U.Json> | undefined); } });
   t.define("remove", { run: (w, p, x) => { w.remove(p, a(x).guid as string); } });
   // 改一个 property（大刀第七刀第 1 节：经 writer 的放 / 删；拿掉一个本来就没有的 = 什么都不删）
-  t.define("setProp", { run: (w, p, x) => { const o = a(x), g = o.guid as string, n = o.name as string; if (o.del) w.delete(p, g, [], w.doc(g) && n in w.doc(g)! ? [n] : []); else w.put(p, g, [], [n], [o.value]); } });
+  t.define("setProp", { run: (w, p, x) => { const o = a(x), g = o.guid as string, n = o.name as string; if (o.del) w.delete(p, g, [], (w.find(g, []) as AssetDoc | undefined) && n in (w.find(g, []) as AssetDoc | undefined)! ? [n] : []); else w.put(p, g, [], [n], [o.value]); } });
   // 往里放 / 删一格：at = 字典的路，name = 那一格（以前叫 setIn，按下标走清单的那种第七刀拿掉了）
   t.define("setIn", { run: (w, p, x) => { const o = a(x), g = o.guid as string, at = o.at as string[]; if (o.del) w.delete(p, g, at, [o.name as string]); else w.put(p, g, at, [o.name as string], [o.value]); } });
   t.define("addGeo", { run: (w, p, x) => { const o = a(x), rows = num(o.rows); w.addTable(p, o.guid as string, o.kind as string, rows, colsOf(o.cols as unknown as ColArg[], rows)); } });
@@ -68,7 +68,7 @@ export function commands(t: U.CommandTable<AssetWriter> = new U.CommandTable<Ass
   // 写清单里的路（第八刀：原来的 setView）：look，或者 part 给了 = parts 里 id 是它的那一项的 sub（默认 look；at 不在清单里）；del = 拿掉 look
   t.define("setLook", { run: (w, p, x) => { const o = a(x), g = o.guid as string;
     if (o.part !== undefined) { w.put(p, g, ["parts"], [o.part as number], [o.value ?? null], { by: "id", sub: [(o.sub as string | undefined) ?? "look"] }); return; }
-    if (o.del) w.delete(p, g, [], w.doc(g)?.look !== undefined ? ["look"] : []); else w.put(p, g, [], ["look"], [o.value ?? null]); } });
+    if (o.del) w.delete(p, g, [], (w.find(g, []) as AssetDoc | undefined)?.look !== undefined ? ["look"] : []); else w.put(p, g, [], ["look"], [o.value ?? null]); } });
   t.define("copy", { run: (w, p, x) => { const o = a(x); w.copy(p, o.from as string, o.to as string); } });
   t.define("repoint", { run: (w, p, x) => { const o = a(x); return repoint(w, p, new Map(o.map as [string, string][]), (o.within as string[] | undefined) ?? [...w.guids()]); } });
   /** 写一半再抛。 */
@@ -80,7 +80,7 @@ export function commands(t: U.CommandTable<AssetWriter> = new U.CommandTable<Ass
 export function lookOf(r: AssetReader, stamps = true): string {
   const assets: unknown[] = [];
   for (const g of [...r.guids()].sort()) {
-    const d = r.doc(g)!;
+    const d = (r.find(g, []) as AssetDoc | undefined)!;
     let doc: Record<string, unknown> = d;
     if (!stamps) { doc = {}; for (const k of Object.keys(d)) if (k !== "_etag" && k !== "_timestamp") Object.defineProperty(doc, k, { value: d[k], enumerable: true }); }
     const tables = r.domains(g).map((k) => {
@@ -135,7 +135,7 @@ export function recount(r: AssetReader): { from: string; to: string } {
     if (!Array.isArray(v)) { const ks = Object.keys(v); if (ks.length === 1 && ks[0] === "ref" && typeof (v as { ref: unknown }).ref === "string") { const t = (v as { ref: string }).ref; bump(from, g, t); bump(to, t, g); return; } }
     for (const e of Array.isArray(v) ? v : Object.values(v)) walk(g, e);
   };
-  for (const g of r.guids()) { const d = r.doc(g)!; for (const k of Object.keys(d)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") walk(g, d[k]); }
+  for (const g of r.guids()) { const d = (r.find(g, []) as AssetDoc | undefined)!; for (const k of Object.keys(d)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") walk(g, d[k]); }
   const show = (m: Map<string, Map<string, number>>) => JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => [k, [...v].sort((a, b) => (a[0] < b[0] ? -1 : 1))]));
   return { from: show(from), to: show(to) };
 }
@@ -154,7 +154,7 @@ export function mentioned(r: AssetReader): string[] {
     if (!Array.isArray(v)) { const ks = Object.keys(v); if (ks.length === 1 && ks[0] === "ref" && typeof (v as { ref: unknown }).ref === "string") { out.add((v as { ref: string }).ref); return; } }
     for (const e of Array.isArray(v) ? v : Object.values(v)) walk(e);
   };
-  for (const g of r.guids()) { const d = r.doc(g)!; for (const k of Object.keys(d)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") walk(d[k]); }
+  for (const g of r.guids()) { const d = (r.find(g, []) as AssetDoc | undefined)!; for (const k of Object.keys(d)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") walk(d[k]); }
   return [...out];
 }
 

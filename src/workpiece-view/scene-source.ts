@@ -12,7 +12,7 @@
 // 部件图坏着（重算也坏）：它不往下叫（这一段的发布显示听不到），往上问、往下走会抛，原样抛出去；rebuild() 之后收到两个 null = 说不清。
 // 代价（指导意见）：收到一次发布 = 随清单的长度 + 要答的那几样下面走得到的东西数（一批部件先收成不重复的一组，「下面」只走一趟）；
 //   placements / pathOf = 只走通到它的那几枝；pools = 全部走一遍；geometry = 现算那一份。
-import type { AssetChange, AssetChanges, AssetReader, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetChange, AssetChanges, AssetReader, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
 import { walk, type Answer, type ExpandedObject, type PartReads, type PlaceEdge, type Settled } from "../../lib/expansion/index.ts";
 import type { PoolGeometry, PoolId, PoolPlacements, SceneDelta, SceneSource } from "../minccino/contract/scene-source.ts";
 import { displayGeometry, READ_COLUMNS } from "./display-geometry.ts";
@@ -110,7 +110,7 @@ export class AssetSceneSource implements SceneSource {
 
   geometry(pool: PoolId): PoolGeometry | null {
     if (!this.#isMesh(pool)) return null;
-    const res = displayGeometry(meshTablesOf(this.#r, pool), this.#r.doc(pool)?.smooth_default);
+    const res = displayGeometry(meshTablesOf(this.#r, pool), (this.#r.find(pool, []) as AssetDoc | undefined)?.smooth_default);
     return res.kind === "drawn" ? res.geometry : null;
   }
 
@@ -138,7 +138,7 @@ export class AssetSceneSource implements SceneSource {
     if (o.missing) return "missing";
     return "draw";
   }
-  #isMesh(g: Guid): boolean { return this.#r.doc(g)?.definition_type === "mesh"; }
+  #isMesh(g: Guid): boolean { return (this.#r.find(g, []) as AssetDoc | undefined)?.definition_type === "mesh"; }
 
   /** 只走通到 pool 的那几枝，每摆到一次 pool（且它是网格体）叫一次 hit；hit 交回 false = 停。 */
   #walkTo(pool: Guid, hit: (o: ExpandedObject) => boolean): void {

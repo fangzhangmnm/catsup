@@ -3,14 +3,14 @@
 // 夹具（asset-workpiece-kit.ts UNSTAMPED）：geo 的清单 = 两列 pt.sel、pt.hl + 两条路 look、parts[by id].look；pic 的清单 = 画的 "selection"。门 = 测试自己装的一个开关。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import { AssetWorkpiece, type AssetWriter } from "../lib/asset-workpiece/index.ts";
+import { type AssetDoc, AssetWorkpiece, type AssetWriter } from "../lib/asset-workpiece/index.ts";
 import { Tagged, gid, seeded, type Kit } from "./asset-workpiece-kit.ts";
 import { repoint } from "../lib/dependency/refs.ts";
 import { OPTS, W as PW, H as PH } from "./undo-painting-kit.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { Selection } from "../src/paint/kernel/src/backend/selection.ts";
 
-const stamps = (k: Kit, ns: number[]) => ns.map((n) => { const d = k.aw.reader.doc(gid(n))!; return `${d._etag}/${d._timestamp}`; }).join(" ");
+const stamps = (k: Kit, ns: number[]) => ns.map((n) => { const d = (k.aw.reader.find(gid(n), []) as AssetDoc | undefined)!; return `${d._etag}/${d._timestamp}`; }).join(" ");
 /** 多放两样：5 = geo 带一个按 id 的清单 parts（每项有 look、at），6 = pic 带一张空白的画。 */
 function rig(): { k: Kit; p: Painting; open: { on: boolean } } {
   const k = seeded(), L = k.aw.load;
@@ -47,7 +47,7 @@ describe("第八刀测试第 5 条：门不让，不算改过的写照样能写"
     eq(stamps(k, [1, 5, 6]), s0, "戳一个字没变");
     const l1 = k.look();
     assert(l1 !== l0, "值真的变了");
-    eq(JSON.stringify(k.aw.reader.doc(gid(5))!.parts), '[{"id":1,"look":7,"at":0},{"id":2,"look":8,"at":0}]');
+    eq(JSON.stringify((k.aw.reader.find(gid(5), []) as AssetDoc | undefined)!.parts), '[{"id":1,"look":7,"at":0},{"id":2,"look":8,"at":0}]');
     eq(k.aw.history.entries().length, 1, "进了历史");
     eq(k.aw.history.entries()[0].note, false, "那一条记着「没有改过的」");
     assert(k.aw.history.undo() !== null, "门不让也能撤销"); eq(k.look(), l0, "撤回去了"); eq(stamps(k, [1, 5, 6]), s0);
@@ -134,7 +134,7 @@ describe("第八刀测试第 8 条：同名的列、同样的路、同样的块�
     aw.load.table(gid(1), "pt", 1, [{ spec: { name: "sel", type: "f64" }, data: [0] }]);
     aw.load.asset(gid(2), { _type: "plain", _etag: "e0", _timestamp: "t0" });
     aw.load.asset(gid(3), { _type: "pic2", _etag: "e0", _timestamp: "t0" }); aw.load.blob(gid(3), p);
-    const st = () => [1, 2, 3].map((i) => aw.reader.doc(gid(i))!._etag).join(" ");
+    const st = () => [1, 2, 3].map((i) => (aw.reader.find(gid(i), []) as AssetDoc | undefined)!._etag).join(" ");
     const writes: [string, (s: U.WritePass) => void][] = [
       ["sel 列", (s) => aw.writer.table(gid(1), "pt")!.set(s, "sel", [0], [1])],
       ["look 路", (s) => aw.writer.put(s, gid(2), [], ["look"], [1])],
@@ -215,7 +215,7 @@ describe("第八刀第 3 段：门在一步当中关上（这一页没写，施�
     const y = k.aw.gestures.begin({ label: "当中关门又开", direct: true });
     k.aw.writer.put(y.pass, gid(3), [], ["tint"], [9]);
     open.on = false; throwsLike(() => y.commit(), /refused: seal/); open.on = true;
-    eq(y.commit(), "committed"); eq(r.doc(gid(3))!.tint, 9); assert(r.doc(gid(3))!._etag !== "e0", "换了戳");
+    eq(y.commit(), "committed"); eq((r.find(gid(3), []) as AssetDoc | undefined)!.tint, 9); assert((r.find(gid(3), []) as AssetDoc | undefined)!._etag !== "e0", "换了戳");
   });
   it("这一步只删了算改过的东西（删掉的不盖戳）也拦", () => {
     const { k, open } = rig(), l0 = k.look(true);
@@ -247,7 +247,7 @@ describe("第八刀之后的小修第一、四处：拦在落定之前的门里�
     assert(aw.gestures.open === x, "这一步还开着");
     open.on = true;
     eq(x.commit(), "committed"); eq(`${calls.etag},${calls.now}`, "1,1", "开门再落定 = 铸一对");
-    eq(aw.reader.doc(gid(1))!._etag, "e1");
+    eq((aw.reader.find(gid(1), []) as AssetDoc | undefined)!._etag, "e1");
   });
   it("门不让时：清单里没有路的类型，零个目标的放和删、删一条本来就没有的表的说明都不抛；落定什么都不换", () => {
     const { aw, calls, open } = make();
@@ -261,7 +261,7 @@ describe("第八刀之后的小修第一、四处：拦在落定之前的门里�
     y.commit();
     eq(`${calls.etag},${calls.now}`, "0,0", "没铸");
     eq(aw.history.entries().length, 0, "什么都没进历史");
-    eq(aw.reader.doc(gid(1))!._etag, "e0");
+    eq((aw.reader.find(gid(1), []) as AssetDoc | undefined)!._etag, "e0");
     // 给了 by 的零个目标照旧照清单比：这一类没有清单 = 拒
     const z = aw.gestures.begin({ label: "带 by", direct: true });
     let e: unknown = null; try { aw.writer.delete(z.pass, gid(1), ["a"], [], { by: "id" }); } catch (q) { e = q; }

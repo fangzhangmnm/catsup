@@ -6,7 +6,7 @@
 // 只经 lib/expansion/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts（夹具 asset-workpiece-kit.ts）。样本全是这里手写的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import type { Guid } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { PartGraph, partRules, registerPartCommands, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
@@ -43,7 +43,7 @@ function sample() {
 }
 const make = () => { const k = sample(); return { gestures: k.aw.gestures, look: () => k.look(true) }; };
 const OTHER: U.Call = { name: "setProp", args: { guid: gid(3), name: "tint", value: 1 } };
-const doc = (k: ReturnType<typeof kit>, n: number) => k.aw.reader.doc(gid(n)) as Doc | undefined;
+const doc = (k: ReturnType<typeof kit>, n: number) => (k.aw.reader.find(gid(n), []) as AssetDoc | undefined) as Doc | undefined;
 const partIds = (k: ReturnType<typeof kit>, n: number) => ((doc(k, n)?.parts ?? []) as Doc[]).map((x) => x.guid);
 /** 部件图做完的那一份和从头算的逐样一样（places、placedBy）。 */
 function sameAsRebuild(k: ReturnType<typeof kit>, what: string): void {

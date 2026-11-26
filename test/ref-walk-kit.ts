@@ -9,7 +9,7 @@
 // 第 2 段加：接线（graphs / wired，照施工单「接线的先后」）、两张表四个读法对笨办法（compareDep / compareParts）、dumpTables、placeCounts。
 import { eq } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import type { AssetReader, AssetWorkpiece, AssetWriter, Guid, Rule } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, AssetWorkpiece, AssetWriter, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { PartGraph, PlaceChanges, registerPartCommands, type PartReads } from "../lib/expansion/index.ts";
 import { DependencyGraph, registerDependencyCommands, repoint, type DepReads } from "../lib/dependency/index.ts";
@@ -40,7 +40,7 @@ export const enc = (user: Guid, key: string, item: unknown, field: string | null
 export function bruteRefs(r: AssetReader, keyed: Readonly<Record<string, string>>): string[] {
   const out: string[] = [];
   for (const g of r.guids()) {
-    const d = r.doc(g) as Doc;
+    const d = (r.find(g, []) as AssetDoc | undefined) as Doc;
     for (const k of Object.keys(d)) {
       if (KEEP_OUT.has(k)) continue;
       const v = d[k], by = keyed[k];
@@ -64,7 +64,7 @@ export function msDiff(before: readonly string[], after: readonly string[]): str
 export function bruteUses(r: AssetReader): Map<Guid, Map<Guid, number>> {
   const m = new Map<Guid, Map<Guid, number>>();
   for (const g of r.guids()) {
-    const d = r.doc(g) as Doc, row = new Map<Guid, number>();
+    const d = (r.find(g, []) as AssetDoc | undefined) as Doc, row = new Map<Guid, number>();
     for (const k of Object.keys(d)) if (!KEEP_OUT.has(k)) refsWithDirect(d[k], (t) => row.set(t, (row.get(t) ?? 0) + 1));
     if (row.size) m.set(g, row);
   }
@@ -85,7 +85,7 @@ export function readableParts(d: Doc): boolean {
 export function brutePlaces(r: AssetReader): Map<Guid, Map<Guid, number>> {
   const m = new Map<Guid, Map<Guid, number>>();
   for (const g of r.guids()) {
-    const d = r.doc(g) as Doc;
+    const d = (r.find(g, []) as AssetDoc | undefined) as Doc;
     if (!d || !Object.prototype.hasOwnProperty.call(d, "parts") || !readableParts(d)) continue;
     const row = new Map<Guid, number>();
     for (const it of d.parts as Doc[]) { const asset = (it.asset as Doc).ref as Guid; row.set(asset, (row.get(asset) ?? 0) + 1); }
@@ -94,7 +94,7 @@ export function brutePlaces(r: AssetReader): Map<Guid, Map<Guid, number>> {
   return m;
 }
 
-const BAD: Rule = { name: "no-bad", check: (r, c) => { const out = []; for (const g of c ? c.assets.keys() : r.guids()) if (r.doc(g)?.bad === true) out.push({ rule: "no-bad", guid: g, detail: "bad" }); return out; } };
+const BAD: Rule = { name: "no-bad", check: (r, c) => { const out = []; for (const g of c ? c.assets.keys() : r.guids()) if ((r.find(g, []) as AssetDoc | undefined)?.bad === true) out.push({ rule: "no-bad", guid: g, detail: "bad" }); return out; } };
 
 export interface WalkCtx { readonly aw: AssetWorkpiece; readonly rand: () => number; count(n: string): void }
 export interface WalkHooks {
@@ -129,13 +129,13 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
   }
   hooks.setup(ctx);
 
-  const partGuids = (X: Guid): Guid[] => { const L = r.doc(X)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
+  const partGuids = (X: Guid): Guid[] => { const L = (r.find(X, []) as AssetDoc | undefined)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const write = (p: U.WritePass): string => {
     const n = pick(["insert", "insert", "delPart", "setOf", "setOf", "setOverride", "overrideDeep", "itemNote", "whole", "delParts", "add", "remove", "copy", "repoint", "own", "ownDeep", "ownInner", "ownInner", "bad", "bad", "seq", "seq", "inPlace", "inPlace", "inPlace"]);   // bad 两份：加了 inPlace 之后「规矩拒了」别被摊薄
     const X = someGuid(), ps = partGuids(X), I = ps.length ? pick(ps) : P(999);
     switch (n) {
       case "insert": {
-        if (!Array.isArray(r.doc(X)?.parts)) W.put(p, X, [], ["parts"], [[]]);
+        if (!Array.isArray((r.find(X, []) as AssetDoc | undefined)?.parts)) W.put(p, X, [], ["parts"], [[]]);
         W.insert(p, X, ["parts"], [item(someGuid())], { by: "guid", ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) }); break;
       }
       case "delPart": W.delete(p, X, ["parts"], [I], { by: "guid" }); break;
@@ -161,12 +161,12 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
       case "own": W.put(p, X, [], ["link"], [ref(someGuid())]); break;
       case "ownDeep": W.put(p, X, [], ["deep"], [{ a: [ref(someGuid()), { b: ref(someGuid()) }] }]); break;
       case "ownInner": {   // parts 以外某个键的里面（地址的第一步不是 parts）
-        if (!isObj(r.doc(X)?.deep)) W.put(p, X, [], ["deep"], [{}]);
+        if (!isObj((r.find(X, []) as AssetDoc | undefined)?.deep)) W.put(p, X, [], ["deep"], [{}]);
         W.put(p, X, ["deep"], ["b"], [R0() < 0.8 ? ref(someGuid()) : 1]); break;
       }
       case "bad": W.put(p, X, [], ["bad"], [true]); break;
       case "inPlace": {   // 大刀第十五刀 4½：引用被原地改（只换 ref 那一格、往引用里加一个键、再删掉；link 和部件的 asset 两处）
-        const d = r.doc(X);
+        const d = (r.find(X, []) as AssetDoc | undefined);
         if (!d) break;
         const onPart = ps.length > 0 && R0() < 0.5 && isObj((d.parts as Doc[] | undefined)?.find((x) => isObj(x) && x.guid === I)?.asset);
         const at: U.JsonPath = onPart ? ["parts", { by: "guid", is: I }, "asset"] : ["link"];

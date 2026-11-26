@@ -10,6 +10,7 @@
 // 第 8 条：存出去（freeze 全部）→ inspectDocument → open；摆出圈的包 = 不带部件那张登记单写出来再存（包里的字节不手改）。
 // 第 9 条：一个测试里写的小 blob，撤销对调它时它叫作废；再登记两张测试的表（一张数自己被重算几次，一张重算就抛），看 onBroken 交来的。
 import { describe, it, eq, assert } from "./runner.mjs";
+import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import type { Call, Json } from "../lib/undo/index.ts";
 import { CatsupFile, memoryFiles } from "../lib/catsup-file/index.ts";
 import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, type Broken, type Document, type Registration } from "../lib/document/index.ts";
@@ -36,7 +37,7 @@ function started(regs?: readonly Registration[]): Document { const d = make(regs
 /** 文档的样子：经读的面倒出全部东西（含戳）。 */
 function look(d: Document): string {
   const r = d.reader;
-  return J([...r.guids()].sort().map((g) => [g, r.doc(g), r.domains(g)]));
+  return J([...r.guids()].sort().map((g) => [g, (r.find(g, []) as AssetDoc | undefined), r.domains(g)]));
 }
 function threw(f: () => unknown): Error | null { try { f(); return null; } catch (e) { return e as Error; } }
 const set = (guid: string, key: string, value: Json): Call => ({ name: "asset.setPropertyValues", args: { guid, at: [], ids: [key], values: [value] } });

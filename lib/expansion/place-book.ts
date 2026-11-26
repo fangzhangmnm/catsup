@@ -7,7 +7,7 @@
 //   说不出是哪一项的（整张不是清单、有项没有身份、身份重了）= 不记每一项，碰到这个主人就整张重来。
 // 边：补账时「摆」变了的那一对（主人、被摆的那一样）交给建这一本的人给的 edge（可以多报，不许漏）；主人认得出 / 认不出翻了 = 它的每一对都交。
 // 代价（指导意见）：补一次 = 账上那几个主人：说得出哪几项的随那几项，整张的随那一张的长度；从头数随整份文件。
-import type { AssetReader, AssetTouched, Guid, JsonTouched } from "../asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, AssetTouched, Guid, JsonTouched } from "../asset-workpiece/index.ts";
 import type { Json, JsonId } from "../undo/index.ts";
 import { PairCounts } from "../derived/index.ts";
 import { isObj, partChangesIn, partsIn, readableItem } from "./parts-read.ts";
@@ -46,7 +46,7 @@ export class PlaceBook {
   static scratch(r: AssetReader, who: string): Json {
     const t = new PairCounts<Guid, Guid>(who);
     for (const g of r.guids()) {
-      const ps = partsIn(r.doc(g));
+      const ps = partsIn((r.find(g, []) as AssetDoc | undefined));
       if (ps !== "unreadable") for (const it of ps) t.bump(g, it.asset.ref, 1);
     }
     return photoOf(t, () => false);
@@ -55,7 +55,7 @@ export class PlaceBook {
   /** 清掉、照 reader 现在的样子从头数（不交边）。 */
   rebuild(r: AssetReader): void {
     this.#t.clear(); this.#own.clear();
-    for (const g of r.guids()) this.#count(g, r.doc(g));
+    for (const g of r.guids()) this.#count(g, (r.find(g, []) as AssetDoc | undefined));
   }
   /** 把账上的补进来（只看 JSON 那一栏；第二十三刀第 2 节）。 */
   apply(t: ReadonlyMap<Guid, AssetTouched>, r: AssetReader): void {
@@ -89,7 +89,7 @@ export class PlaceBook {
     const was = this.#t.from(g), old = new Map(was ?? []);
     for (const [b, n] of old) this.#t.bump(g, b, -n);
     this.#own.delete(g);
-    this.#count(g, r.doc(g));
+    this.#count(g, (r.find(g, []) as AssetDoc | undefined));
     const now = this.#t.from(g);
     for (const [b, n] of old) if (now?.get(b) !== n) this.#edge(g, b);
     if (now) for (const [b, n] of now) if (old.get(b) !== n) this.#edge(g, b);

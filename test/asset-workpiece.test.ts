@@ -3,7 +3,7 @@
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十三刀第 4 段）：定点 5 的 copy 现在连 blob 一起抄（blob.clone()）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import { AssetWorkpiece, RuleRefusedError, type AssetChanges, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
+import { type AssetDoc, AssetWorkpiece, RuleRefusedError, type AssetChanges, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
 import { TYPES, Tagged, commands, fresh, gid, seeded, tagOf } from "./asset-workpiece-kit.ts";
 import { OPTS, W as PW, H as PH, printOf } from "./undo-painting-kit.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
@@ -85,13 +85,13 @@ describe("第四刀定点 5：copy、repoint", () => {
     let x = direct(k); w.table(gid(1), "pt")!.removeRows(x.pass, [1]); x.commit();
     x = direct(k);
     w.copy(x.pass, gid(1), gid(9));
-    const a = w.doc(gid(1))!, b = w.doc(gid(9))!;
+    const a = (w.find(gid(1), []) as AssetDoc | undefined)!, b = (w.find(gid(9), []) as AssetDoc | undefined)!;
     eq(b._type, "geo"); eq(b._etag, null); eq(b._timestamp, null);
     eq(JSON.stringify(Object.keys(b)), JSON.stringify(["_type", "_etag", "_timestamp", "name", "mat", "list"]), "键的先后");
     assert(b.mat !== a.mat && b.list !== a.list && JSON.stringify(b.mat) === JSON.stringify(a.mat) && JSON.stringify(b.list) === JSON.stringify(a.list), "property 抄了一份（第七刀：一份值是一棵树）");
     w.put(x.pass, gid(9), ["mat"], ["ref"], [gid(7)]); w.put(x.pass, gid(1), [], ["list"], [[1]]);
-    eq(JSON.stringify(w.doc(gid(1))!.mat), JSON.stringify({ ref: gid(3) }), "改抄出来的那份，原来的不变（第七刀第 12 条）");
-    eq(JSON.stringify(w.doc(gid(9))!.list), JSON.stringify([{ ref: gid(2) }, 5, { deep: { ref: gid(3) } }]), "改原来的，抄出来的不变");
+    eq(JSON.stringify((w.find(gid(1), []) as AssetDoc | undefined)!.mat), JSON.stringify({ ref: gid(3) }), "改抄出来的那份，原来的不变（第七刀第 12 条）");
+    eq(JSON.stringify((w.find(gid(9), []) as AssetDoc | undefined)!.list), JSON.stringify([{ ref: gid(2) }, 5, { deep: { ref: gid(3) } }]), "改原来的，抄出来的不变");
     eq(JSON.stringify(w.domains(gid(9))), JSON.stringify(["ed", "pt"]));
     const ta = w.table(gid(1), "pt")!, tb = w.table(gid(9), "pt")!;
     eq(tb.end, ta.end); eq(tb.alive(1), false, "死行还是死行"); eq([0, 2, 3].every((r) => tb.alive(r)), true);
@@ -101,7 +101,7 @@ describe("第四刀定点 5：copy、repoint", () => {
     eq(JSON.stringify(Array.from(tb.has("o")!)), JSON.stringify([1, 0, 1, 0]));
     eq(JSON.stringify(Array.from(w.table(gid(9), "ed")!.column("i"))), "[10,20]");
     eq(tagOf(w.blob(gid(9))), tagOf(w.blob(gid(1))), "blob 跟着抄（原来没有的照旧没有；第二十三刀）");
-    w.copy(x.pass, gid(2), gid(10)); assert(w.blob(gid(2)) !== undefined, "对照：pic 有 blob"); eq(tagOf(w.blob(gid(10))), tagOf(w.blob(gid(2))), "pic 的 blob 抄一份（第二十三刀）"); assert(w.blob(gid(10)) !== w.blob(gid(2)), "另一个对象"); eq(w.doc(gid(10))!.name, "img");
+    w.copy(x.pass, gid(2), gid(10)); assert(w.blob(gid(2)) !== undefined, "对照：pic 有 blob"); eq(tagOf(w.blob(gid(10))), tagOf(w.blob(gid(2))), "pic 的 blob 抄一份（第二十三刀）"); assert(w.blob(gid(10)) !== w.blob(gid(2)), "另一个对象"); eq((w.find(gid(10), []) as AssetDoc | undefined)!.name, "img");
     eq(x.commit(), "committed");
     k.aw.history.undo(); eq(w.has(gid(9)), false); eq(w.table(gid(9), "pt"), undefined);
   });
@@ -118,7 +118,7 @@ describe("第四刀定点 6：remove", () => {
     k.aw.history.undo(); eq(k.look(), l0, "撤销一起回来"); eq(tagOf(w.blob(gid(2))), 7);
     k.aw.history.redo(); eq(k.look(), l1);
     // 指着没有的东西是允许的
-    x = direct(k); w.add(x.pass, gid(5), "plain", { r: { ref: gid(1) } }); x.commit(); eq(JSON.stringify(w.doc(gid(5))!.r), JSON.stringify({ ref: gid(1) }));
+    x = direct(k); w.add(x.pass, gid(5), "plain", { r: { ref: gid(1) } }); x.commit(); eq(JSON.stringify((w.find(gid(5), []) as AssetDoc | undefined)!.r), JSON.stringify({ ref: gid(1) }));
   });
 });
 
@@ -128,7 +128,7 @@ describe("第四刀定点 9：load", () => {
     const L = k.aw.load;
     L.asset(gid(1), { _type: "geo", _etag: "eX", _timestamp: "tX", a: 1 });
     L.table(gid(1), "pt", 1, [{ spec: { name: "p", type: "f64" }, data: [3] }]);
-    eq(k.aw.history.entries().length, 0); eq(pub, 0); eq(k.minted(), 0); eq(k.aw.reader.doc(gid(1))!._etag, "eX");
+    eq(k.aw.history.entries().length, 0); eq(pub, 0); eq(k.minted(), 0); eq((k.aw.reader.find(gid(1), []) as AssetDoc | undefined)!._etag, "eX");
     throwsLike(() => L.table(gid(2), "pt", 1, []), /load the asset first/, "表在东西之前"); throwsLike(() => L.blob(gid(2), new Tagged(1)), /load the asset first/, "blob 在东西之前");
     throwsLike(() => L.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null }), /already/, "已经有");
     throwsLike(() => L.asset(gid(2), { _etag: null, _type: "geo", _timestamp: null } as never), /starts with/, "头三个键的先后");
@@ -176,7 +176,7 @@ describe("第四刀：构造", () => {
   });
 });
 
-const stampOf = (r: AssetReader, n: number) => { const d = r.doc(gid(n)); return d ? `${d._etag}/${d._timestamp}` : "∅"; };
+const stampOf = (r: AssetReader, n: number) => { const d = (r.find(gid(n), []) as AssetDoc | undefined); return d ? `${d._etag}/${d._timestamp}` : "∅"; };
 const stamps = (r: AssetReader, ns: number[]) => ns.map((n) => stampOf(r, n)).join(" ");
 
 describe("第四刀定点 2：戳", () => {
@@ -229,7 +229,7 @@ describe("第四刀定点 2：戳", () => {
     k.aw.history.undo(); eq(stampOf(r, 3), "null/null", "撤销回到最开始");
   });
   it("规矩拒了 = 不铸；sources 交回的不是串 = 落定抛、手势还开着", () => {
-    const neg: Rule = { name: "tint≥0", check: (v) => { const d = v.doc(gid(3)); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: gid(3), detail: "negative" }] : []; } };
+    const neg: Rule = { name: "tint≥0", check: (v) => { const d = (v.find(gid(3), []) as AssetDoc | undefined); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: gid(3), detail: "negative" }] : []; } };
     const k = seeded({ rules: [neg] }), g = k.aw.gestures;
     const x = g.begin({ label: "负" }); x.run({ name: "setProp", args: { guid: gid(3), name: "tint", value: -1 } });
     throwsLike(() => x.commit(), /refused by rules/, "拒"); eq(k.minted(), 0, "不铸"); assert(g.open === x, "手势还开着");
@@ -246,7 +246,7 @@ describe("第四刀定点 3：规矩", () => {
     name: "tint≥0",
     check: (v, ch) => {
       const keys = ch === null ? [...v.guids()] : [...ch.assets.keys()];
-      return keys.flatMap((g) => { const d = v.doc(g); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: g, detail: `tint ${d.tint}` }] : []; });
+      return keys.flatMap((g) => { const d = (v.find(g, []) as AssetDoc | undefined); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: g, detail: `tint ${d.tint}` }] : []; });
     },
   };
   it("拒了 = RuleRefusedError 带全部问题、手势还开着；改了再落定成；只有看法变了也问；problems() 从头查", () => {
@@ -431,7 +431,7 @@ describe("第七刀第 1 节：asset 那一层的三种动作（第 10、13 条�
     w.delete(x.pass, gid(3), [], ["tint"]);
     eq(JSON.stringify(r.find(gid(3), ["parts"])), JSON.stringify([{ id: 2, at: [5, 5, 5] }]), "三种动作都落到了");
     eq(JSON.stringify(r.find(gid(3), ["parts", { by: "id", is: 2 }, "at"])), "[5,5,5]", "find 走身份");
-    eq(JSON.stringify(r.find(gid(3), [])), JSON.stringify(r.doc(gid(3))), "空的路 = 整份");
+    eq(JSON.stringify(r.find(gid(3), [])), JSON.stringify((r.find(gid(3), []) as AssetDoc | undefined)), "空的路 = 整份");
     eq(r.find(gid(3), [])!.hasOwnProperty("tint"), false, "删掉的不在");
     eq(r.find(gid(9), []), undefined, "没有的东西 = undefined");
     eq(r.find(gid(3), ["nope"]), undefined, "没有的键 = undefined");
@@ -452,7 +452,7 @@ describe("第七刀第 1 节：asset 那一层的三种动作（第 10、13 条�
   });
   it("第 13 条：一步里改了三样东西，落定之后三样的戳是同一对新的；只动了一样的不动另两样", () => {
     const k = seeded(), w = W(k), r = k.aw.reader;
-    const st = (n: number) => { const d = r.doc(gid(n))!; return `${d._etag}/${d._timestamp}`; };
+    const st = (n: number) => { const d = (r.find(gid(n), []) as AssetDoc | undefined)!; return `${d._etag}/${d._timestamp}`; };
     let x = direct(k);
     w.put(x.pass, gid(1), [], ["name"], ["盒"]);
     w.put(x.pass, gid(2), [], ["name"], ["图"]);

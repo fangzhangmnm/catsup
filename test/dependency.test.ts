@@ -9,7 +9,7 @@
 //   数部件（parts 是清单、每项认得出才算，认不出整张不算），拿来和 Dependencies 的五个读法逐样对。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import { AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
+import { type AssetDoc, AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { inventory, orphans, registerDependencyCommands } from "../lib/dependency/index.ts";
 import { registerAssetCommands } from "../lib/asset-commands/index.ts";
@@ -56,7 +56,7 @@ function brutePlace(d: Doc | undefined): Map<Guid, number> {
   for (const it of bruteParts(d)) { const t = (it.asset as Doc).ref as Guid; m.set(t, (m.get(t) ?? 0) + 1); }
   return m;
 }
-const doc = (r: AssetReader, x: Guid) => r.doc(x) as Doc | undefined;
+const doc = (r: AssetReader, x: Guid) => (r.find(x, []) as AssetDoc | undefined) as Doc | undefined;
 /** 一次对账里的缓存（对账中间没人写；对完就扔）。 */
 let CACHE: Map<Guid, { refs: Map<Guid, number>; place: Map<Guid, number> }> | null = null;
 function info(r: AssetReader, x: Guid): { refs: Map<Guid, number>; place: Map<Guid, number> } {
@@ -255,7 +255,7 @@ describe("第十二刀测试第 3 条：孤儿两条路一样", () => {
 });
 
 // ---- 测试第 4、5 条：三条命令 ----
-const lookDocs = (r: AssetReader) => J([...r.guids()].sort(byStr).map((x) => [x, r.doc(x)]));
+const lookDocs = (r: AssetReader) => J([...r.guids()].sort(byStr).map((x) => [x, (r.find(x, []) as AssetDoc | undefined)]));
 const cursorOf = (aw: AssetWorkpiece) => `${aw.history.entries().length}/${aw.history.position}`;
 /** 抛、什么都没写、历史没变。 */
 function refused(aw: AssetWorkpiece, call: U.Call, re: RegExp, what: string): void {
@@ -289,11 +289,11 @@ describe("第十二刀测试第 4 条：两条命令（asset.removeOrphans 第�
   });
   it("删掉还被用着的东西：不连删，用它的那些照旧指着它；uses 里还列着它，reader.has 是 false", () => {
     const aw = sample(), r = aw.reader, d = five(r);
-    const before1 = J(r.doc(g(1))), before7 = J(r.doc(g(7)));
+    const before1 = J((r.find(g(1), []) as AssetDoc | undefined)), before7 = J((r.find(g(7), []) as AssetDoc | undefined));
     doUndoRedo(aw, RM(g(2)), "删椅子");
     eq(r.has(g(2)), false, "椅子不在了");
-    eq(J(r.doc(g(1))), before1, "房间一个字没动（不在这一步里改）");
-    eq(J(r.doc(g(7))), before7, "便签一个字没动");
+    eq(J((r.find(g(1), []) as AssetDoc | undefined)), before1, "房间一个字没动（不在这一步里改）");
+    eq(J((r.find(g(7), []) as AssetDoc | undefined)), before7, "便签一个字没动");
     eq(J(d.uses(g(1)).filter((u) => u.guid === g(2))), J([use(g(2), "place", 2)]), "房间照旧摆着它两次");
     eq(J(d.usedBy(g(2))), J([use(g(1), "place", 2), use(g(7), "mention", 1), use(g(8), "mention", 1)]), "谁在用它照样答");
     eq(J(d.uses(g(2))), J([]), "它自己不在了 = 用到的空");
@@ -426,7 +426,7 @@ function walkDeps(seed: number, steps: number): Record<string, number> {
     A.load.asset(g(i), { _type: "plain", _etag: null, _timestamp: null, ...(ps.length || R0() < 0.5 ? { parts: ps } : {}), ...(R0() < 0.5 ? { mat: { ref: g(1 + Math.floor(R0() * 9)) } } : {}) } as never);
   }
   G.attach(A);
-  const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
+  const partGuids = (G: Guid): Guid[] => { const L = (r.find(G, []) as AssetDoc | undefined)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const call = (): U.Call => {
     const n = pick(["part.add", "part.delete", "part.setOwner", "part.reorder", "part.setAsset", "part.setProperty", "part.revertProperty", "asset.shallowCopy", "part.makeUnique",
       "asset.delete", "orphans", "asset.remapUsers", "asset.remapUsers", "mention", "setParts", "add", "junk"]);

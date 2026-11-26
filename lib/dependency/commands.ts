@@ -14,7 +14,7 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：asset.removeOrphans 删掉（user 1.560：和 asset.remove 是同一样东西两份；撤销栏的名字是手势的 label）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：asset.remove 是底层命令（照写的面 remove），搬到 lib/asset-commands；这里只剩 asset.remapUsers（上层）。
 //   上面第 1、4、5 行说的 asset.delete 现在住那边，意思不变。
-import type { AssetWriter, Guid } from "../asset-workpiece/index.ts";
+import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import type { CommandRegistry, Param } from "../command-registry/index.ts";
 import type { WritePass } from "../undo/index.ts";
 import { eachRefIn, repoint } from "./refs.ts";
@@ -32,7 +32,7 @@ function present(cmd: string, w: AssetWriter, gs: readonly Guid[], what: string)
 /** 没给 within：从头数，谁的 JSON 里有指着 map 里旧的那些的引用。 */
 function usersOf(w: AssetWriter, map: ReadonlyMap<Guid, Guid>): Guid[] {
   const out: Guid[] = [];
-  for (const g of w.guids()) { let hit = false; eachRefIn(w.doc(g), (t) => { if (map.has(t)) hit = true; }); if (hit) out.push(g); }
+  for (const g of w.guids()) { let hit = false; eachRefIn((w.find(g, []) as AssetDoc | undefined), (t) => { if (map.has(t)) hit = true; }); if (hit) out.push(g); }
   return out;
 }
 

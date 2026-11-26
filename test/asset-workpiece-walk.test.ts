@@ -11,7 +11,7 @@
 //      加东西一律用没用过的 GUID：同一步里删了又加回同一个 GUID 不在这里走（那时 JSON 的戳变成了 null，定点 2 单独钉）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import type { AssetReader, AssetWriter, Rule } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, AssetWriter, Rule } from "../lib/asset-workpiece/index.ts";
 import { Tagged, UNSTAMPED, gid, recount, refsLook, seeded, unstampedCol } from "./asset-workpiece-kit.ts";
 import { DependencyGraph } from "../lib/dependency/index.ts";
 
@@ -21,7 +21,7 @@ const NEG: Rule = {
   name: "tint≥0",
   check: (v, ch) => {
     const keys = ch === null ? [...v.guids()] : [...ch.assets.keys()];
-    return keys.flatMap((g) => { const d = v.doc(g); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: g, detail: "negative" }] : []; });
+    return keys.flatMap((g) => { const d = (v.find(g, []) as AssetDoc | undefined); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: g, detail: "negative" }] : []; });
   },
 };
 /** 多放一样：7 = geo 带一个按 id 的清单 parts（每项 look 在清单里、at 不在）。 */
@@ -54,7 +54,7 @@ function contentOf(r: AssetReader, ids: WeakMap<object, number>, next: { n: numb
   const id = (o: object | undefined) => { if (!o) return 0; let x = ids.get(o); if (x === undefined) ids.set(o, (x = ++next.n)); return x; };
   const out = new Map<string, string>();
   for (const g of r.guids()) {
-    const d = r.doc(g)!, doc: Record<string, unknown> = {};
+    const d = (r.find(g, []) as AssetDoc | undefined)!, doc: Record<string, unknown> = {};
     for (const k of Object.keys(d)) if (k !== "_etag" && k !== "_timestamp") doc[k] = d[k];
     stripListed(String(d._type), doc);
     const tables = r.domains(g).map((k) => {
@@ -69,7 +69,7 @@ function contentOf(r: AssetReader, ids: WeakMap<object, number>, next: { n: numb
   }
   return out;
 }
-const stampsOf = (r: AssetReader): Map<string, string> => { const m = new Map<string, string>(); for (const g of r.guids()) { const d = r.doc(g)!; m.set(g, `${d._etag}/${d._timestamp}`); } return m; };
+const stampsOf = (r: AssetReader): Map<string, string> => { const m = new Map<string, string>(); for (const g of r.guids()) { const d = (r.find(g, []) as AssetDoc | undefined)!; m.set(g, `${d._etag}/${d._timestamp}`); } return m; };
 const show = (m: Map<string, string>) => JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
 
 function walk(seed: number, steps: number): { checks: number; kinds: Record<string, number>; mints: number } {

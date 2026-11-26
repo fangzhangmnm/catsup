@@ -4,7 +4,7 @@
 // 「块两边共用」没有公开的面看得见（memoryBytes 各算各的），这一句照施工单跳过，记在施工记录。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import type { AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../lib/document/index.ts";
 import { Tagged, fresh, gid, tagOf } from "./asset-workpiece-kit.ts";
 import { OPTS, W as PW, H as PH, printOf } from "./undo-painting-kit.ts";
@@ -137,7 +137,7 @@ describe("第二十三刀测试第 6 条：抄一样东西连字节一起抄（�
     const x = A.gestures.begin({ label: "x", direct: true });
     A.writer.copy(x.pass, gid(1), gid(2)); A.writer.copy(x.pass, gid(3), gid(4)); x.commit();
     eq(tagOf(r.blob(gid(2))), 42); assert(r.blob(gid(2)) !== r.blob(gid(1)), "另一个对象");
-    eq(r.blob(gid(4)), undefined, "没有字节的不长出字节"); eq(r.doc(gid(4))?.name, "no blob");
+    eq(r.blob(gid(4)), undefined, "没有字节的不长出字节"); eq((r.find(gid(4), []) as AssetDoc | undefined)?.name, "no blob");
   });
   it("字节抄不了 = copy 抛、to 不在、什么都没变（手势里先查）", () => {
     const k = fresh(), A = k.aw, r = A.reader, a = gid(1);

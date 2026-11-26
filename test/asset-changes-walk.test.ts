@@ -7,7 +7,7 @@
 //   回到记号再发布、落定（规矩随机拒 = 取消）、取消、撤销、重做、重新打开、一下做完的 do。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import type { AssetChange, AssetChanges, AssetReader, AssetWriter, JsonTouched, Rule } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetChange, AssetChanges, AssetReader, AssetWriter, JsonTouched, Rule } from "../lib/asset-workpiece/index.ts";
 import { Tagged, gid, seeded } from "./asset-workpiece-kit.ts";
 
 type J = U.Json;
@@ -47,7 +47,7 @@ function tableOf(t: U.ArrayTable): Tab { const live = liveRows(t); return { live
 /** 整份（比的那一头）。 */
 function whole(r: AssetReader): Map<string, Sh> {
   const m = new Map<string, Sh>();
-  for (const g of r.guids()) m.set(g, { doc: clone(r.doc(g)!) as Record<string, J>, tables: new Map(r.domains(g).map((k) => [k, tableOf(r.table(g, k)!)])), notes: clone(r.tableNotes(g)) as J | undefined, blob: blobOf(r, g) });
+  for (const g of r.guids()) m.set(g, { doc: clone((r.find(g, []) as AssetDoc | undefined)!) as Record<string, J>, tables: new Map(r.domains(g).map((k) => [k, tableOf(r.table(g, k)!)])), notes: clone(r.tableNotes(g)) as J | undefined, blob: blobOf(r, g) });
   return m;
 }
 const byFirst = (a: [string, unknown], b: [string, unknown]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
@@ -114,7 +114,7 @@ function applyTables(s: Sh, r: AssetReader, g: string, a: AssetChange): void {
 
 const NEG: Rule = { name: "tint≥0", check: (v, ch) => {
   const keys = ch === null ? [...v.guids()] : [...ch.assets.keys()];
-  return keys.flatMap((g) => { const d = v.doc(g); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: g, detail: "negative" }] : []; });
+  return keys.flatMap((g) => { const d = (v.find(g, []) as AssetDoc | undefined); return d && typeof d.tint === "number" && d.tint < 0 ? [{ rule: "tint≥0", guid: g, detail: "negative" }] : []; });
 } };
 
 function walk(seed: number, steps: number): { pubs: number; kinds: Record<string, number> } {
@@ -138,7 +138,7 @@ function walk(seed: number, steps: number): { pubs: number; kinds: Record<string
         if (!R.has(guid)) { S.delete(guid); continue; }
         let s = S.get(guid);
         if (!s) S.set(guid, (s = { doc: {}, tables: new Map(), notes: undefined, blob: null }));
-        const src = R.doc(guid)!;
+        const src = (R.find(guid, []) as AssetDoc | undefined)!;
         for (const key of RES) if (key in src) s.doc[key] = clone(src[key]); else delete s.doc[key];
         for (const t of a.json) {
           if (t.at.length && RES.includes(String(t.at[0]))) bad ??= `${guid}: a write on a reserved key is listed`;
@@ -157,7 +157,7 @@ function walk(seed: number, steps: number): { pubs: number; kinds: Record<string
   const someGuid = () => (r() < 0.9 && live().length ? pick(live()) : gid(90 + Math.floor(r() * 3)));
   const tint = () => Math.floor(r() * 7) - 1;   // −1 会被规矩拒
   const val = (): J => { const q = r(); return q < 0.3 ? { ref: someGuid() } : q < 0.5 ? [tint(), { ref: someGuid() }] : q < 0.7 ? { deep: { ref: someGuid() }, n: tint() } : tint(); };
-  const partIds = (): number[] => { const L = R.doc(gid(7))?.parts; return Array.isArray(L) ? L.map((it) => (it as { id: number }).id) : []; };
+  const partIds = (): number[] => { const L = (R.find(gid(7), []) as AssetDoc | undefined)?.parts; return Array.isArray(L) ? L.map((it) => (it as { id: number }).id) : []; };
   const randCall = (): U.Call => {
     const n = pick(["add", "remove", "setProp", "setProp", "setIn", "addGeo", "removeGeo", "addRows", "touch", "churnRows", "setBlob", "setLook", "copy", "repoint", "halfThrow"]);
     switch (n) {
@@ -183,7 +183,7 @@ function walk(seed: number, steps: number): { pubs: number; kinds: Record<string
     const G = someGuid();
     switch (n) {
       case "put": W.put(p, G, [], [pick(["tint", "r", "name", "look"])], [r() < 0.5 ? tint() : val()]); break;
-      case "del": { const d = R.doc(G); const ks = d ? Object.keys(d).filter((x) => !RES.includes(x)) : []; W.delete(p, G, [], ks.length ? [pick(ks)] : []); break; }
+      case "del": { const d = (R.find(G, []) as AssetDoc | undefined); const ks = d ? Object.keys(d).filter((x) => !RES.includes(x)) : []; W.delete(p, G, [], ks.length ? [pick(ks)] : []); break; }
       case "insert": { const ps = partIds(); W.insert(p, gid(7), ["parts"], [{ id: ++partNext, look: tint(), at: 0 }], { by: "id", ...(ps.length && r() < 0.7 ? { before: pick(ps) } : {}) }); break; }
       case "delPart": { const ps = partIds(); if (ps.length) W.delete(p, gid(7), ["parts"], [pick(ps)], { by: "id" }); break; }
       case "partSub": { const ps = partIds(); if (ps.length) W.put(p, gid(7), ["parts"], [pick(ps)], [tint()], { by: "id", sub: [pick(["look", "at"])] }); break; }

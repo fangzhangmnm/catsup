@@ -3,6 +3,7 @@
 //   那几条原来问工件的 reader.refs，现在问一张接在同一个工件上的 DependencyGraph；第十六刀起它只有这一刻）；第十二刀发现的三条待办在新路上真跑。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 4 段）：「原地改引用之后两张图 = 笨办法」从删掉的 test/dep-ref-changes.test.ts 搬来（它只经两张图，不经算差）。
 import { describe, it, eq, assert } from "./runner.mjs";
+import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import * as U from "../lib/undo/index.ts";
 import { DependencyGraph } from "../lib/dependency/index.ts";
 import { repoint } from "../lib/dependency/refs.ts";
@@ -19,19 +20,19 @@ describe("repoint（搬自工件写的面）", () => {
     let x = direct(k);
     w.add(x.pass, gid(5), "plain", { other: { ref: gid(3) }, keep: { a: [1, 2] } });
     x.commit();
-    const d1 = w.doc(gid(1))!, d2 = w.doc(gid(2))!, d5 = w.doc(gid(5))!;
+    const d1 = (w.find(gid(1), []) as AssetDoc | undefined)!, d2 = (w.find(gid(2), []) as AssetDoc | undefined)!, d5 = (w.find(gid(5), []) as AssetDoc | undefined)!;
     const keep5 = d5.keep, list0 = JSON.stringify((d1.list as U.Json[])[0]), etag1 = d1._etag;
     x = direct(k);
     eq(repoint(w, x.pass, new Map([[gid(3), gid(6)]]), [...w.guids()]), 2, "1 和 5 指着 3");
-    const n1 = w.doc(gid(1))!, n5 = w.doc(gid(5))!;
+    const n1 = (w.find(gid(1), []) as AssetDoc | undefined)!, n5 = (w.find(gid(5), []) as AssetDoc | undefined)!;
     eq(JSON.stringify(n1.mat), JSON.stringify({ ref: gid(6) })); eq(JSON.stringify((n1.list as U.Json[])[2]), JSON.stringify({ deep: { ref: gid(6) } }));
     eq(JSON.stringify((n1.list as U.Json[])[0]), list0, "list 里没变的那一块值不变（第七刀：只换变了的 property，换的那一份是抄进去的）");
-    assert(n5.keep === keep5, "没变的 property 还是原来的对象"); assert(w.doc(gid(2)) === d2, "没指着的东西整份没动");
+    assert(n5.keep === keep5, "没变的 property 还是原来的对象"); assert((w.find(gid(2), []) as AssetDoc | undefined) === d2, "没指着的东西整份没动");
     eq(n1._etag, etag1, "保留的键不动");
     x.cancel();
     x = direct(k);
     eq(repoint(w, x.pass, new Map([[gid(3), gid(6)]]), [gid(5), gid(2)]), 1, "within：只改 5（2 没指着，不算）");
-    assert(w.doc(gid(1)) === d1, "1 不在 within 里，没动");
+    assert((w.find(gid(1), []) as AssetDoc | undefined) === d1, "1 不在 within 里，没动");
     eq(repoint(w, x.pass, new Map([[gid(3), gid(3)]]), [...w.guids()]), 0, "改成自己 = 没改"); eq(repoint(w, x.pass, new Map([[gid(8), gid(6)]]), [...w.guids()]), 0, "没人指着");
     const l0 = k.look();
     throwsLike(() => repoint(w, x.pass, {} as never, []), /Map/, "map 不是 Map");
@@ -63,9 +64,9 @@ describe("依赖图接工件（第七刀第 11 条；第十六刀起问到才补
     const same = (what: string) => { const a = recount(r), b = refsLook(r, dep, all); eq(b.from, a.from, `${what}：from`); eq(b.to, a.to, `${what}：to`); };
     const n = (t: number) => dep.usedBy(gid(t)).reduce((x, c) => x + c.count, 0);
     let x = direct(k); w.put(x.pass, gid(1), ["mat"], ["extra"], [1]); x.commit(); same("mat = {ref, extra}"); eq(n(3), 1, "不是引用");
-    x = direct(k); w.delete(x.pass, gid(1), ["mat"], ["ref", "extra"]); x.commit(); same("删光"); eq(Object.keys((r.doc(gid(1))!.mat) as object).join(","), "");
+    x = direct(k); w.delete(x.pass, gid(1), ["mat"], ["ref", "extra"]); x.commit(); same("删光"); eq(Object.keys(((r.find(gid(1), []) as AssetDoc | undefined)!.mat) as object).join(","), "");
     k.aw.history.undo(); same("撤销：先后放回 extra、ref"); eq(n(3), 1, "放回之后两个键都在 = 不是引用");
-    eq(Object.keys((r.doc(gid(1))!.mat) as object).join(","), "ref,extra", "先后回来了");
+    eq(Object.keys(((r.find(gid(1), []) as AssetDoc | undefined)!.mat) as object).join(","), "ref,extra", "先后回来了");
     k.aw.history.redo(); same("重做"); k.aw.history.undo(); same("再撤销");
     x = direct(k); w.delete(x.pass, gid(1), ["mat"], ["extra"]); x.commit(); same("删到只剩 ref"); eq(n(3), 2);
     k.aw.history.undo(); same("撤销：放回 extra"); eq(n(3), 1);

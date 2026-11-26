@@ -2,7 +2,7 @@
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第九刀）。只经 lib/undo/index.ts 和 lib/asset-workpiece/index.ts（夹具 asset-workpiece-kit.ts）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import type { AssetChange, AssetChanges, AssetWriter, Rule } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetChange, AssetChanges, AssetWriter, Rule } from "../lib/asset-workpiece/index.ts";
 import { Tagged, UNSTAMPED, gid, seeded } from "./asset-workpiece-kit.ts";
 import { repoint } from "../lib/dependency/refs.ts";
 
@@ -109,9 +109,9 @@ describe("第九刀测试第 3 条：stamped", () => {
     const { run, r, k, got } = rig();
     let c = run((w, p) => { w.put(p, gid(1), [], ["look"], [1]); w.table(gid(1), "pt")!.set(p, "sel", [0], [0]); w.put(p, gid(7), ["parts"], [1], [3], { by: "id", sub: ["look"] }); });
     eq(J([keys(c), one(c, 1).stamped, one(c, 7).stamped]), J(["01,07", false, false]), "look、pt.sel、parts[id].look 都在清单里、都不算改过");
-    eq(J([r.doc(gid(1))!._etag, r.doc(gid(7))!._etag]), J(["e0", "e0"]), "没换戳");
+    eq(J([(r.find(gid(1), []) as AssetDoc | undefined)!._etag, (r.find(gid(7), []) as AssetDoc | undefined)!._etag]), J(["e0", "e0"]), "没换戳");
     c = run((w, p) => { w.put(p, gid(1), [], ["look"], [2]); w.put(p, gid(1), [], ["name"], ["b"]); });
-    eq(one(c, 1).stamped, true, "两种都动 = true"); eq(r.doc(gid(1))!._etag, "e1", "换了戳");
+    eq(one(c, 1).stamped, true, "两种都动 = true"); eq((r.find(gid(1), []) as AssetDoc | undefined)!._etag, "e1", "换了戳");
     // 一笔分两次发布：帧里报了加的表；落定那一次只剩换戳——它照样在 assets 里，别的栏空的
     const x = k.aw.gestures.begin({ label: "笔", direct: true });
     k.aw.writer.addTable(x.pass, gid(4), "pt", 1, [{ spec: { name: "p", type: "f64" }, data: [0] }]);
@@ -121,7 +121,7 @@ describe("第九刀测试第 3 条：stamped", () => {
     eq(x.commit(), "committed");
     const fin = got[got.length - 1];
     eq(J([fin.why, keys(fin), one(fin, 4).json, one(fin, 4).tables.size, one(fin, 4).tablesAdded, one(fin, 4).stamped]), J(["commit", "04", [], 0, [], false]), "落定那一次：只有戳变了也在 assets 里；这一段里没有算改过的地方");
-    eq(r.doc(gid(4))!._etag, "e2", "戳确实换了");
+    eq((r.find(gid(4), []) as AssetDoc | undefined)!._etag, "e2", "戳确实换了");
   });
   it("撤销、重做之后那一次发布里的 stamped 照那一条历史", () => {
     const { run, got, k } = rig();
@@ -167,7 +167,7 @@ describe("第九刀测试第 4、5 条：规矩拿到的那一份；订阅", () 
     try { z.commit(); } catch (x2) { e = x2; }
     assert(e instanceof U.ListenerError, `底盘的 ListenerError：${String(e)}`);
     eq(J([a.length, b.length, late.length]), "[1,2,1]", "退订的不叫；抛的后面那个照样叫到");
-    eq(k.aw.reader.doc(gid(3))!.tint, 2, "落定本身做完了");
+    eq((k.aw.reader.find(gid(3), []) as AssetDoc | undefined)!.tint, 2, "落定本身做完了");
     boom();
   });
 });

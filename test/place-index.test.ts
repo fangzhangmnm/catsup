@@ -6,7 +6,7 @@
 // 只经 lib/expansion/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts（夹具 asset-workpiece-kit.ts）。样本全是这里手写 / 随机造的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import type { AssetReader, AssetWriter, Guid, Rule } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, AssetWriter, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { PartGraph, partRules, registerPartCommands, type PartReads, type PlaceEdge } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
@@ -30,7 +30,7 @@ function bruteParts(d: Doc | undefined): Doc[] {
   }
   return L as Doc[];
 }
-const brutePlaces = (r: AssetReader, g: Guid): Guid[] => [...new Set(bruteParts(r.doc(g) as Doc | undefined).map((it) => (it.asset as Doc).ref as Guid))].sort();
+const brutePlaces = (r: AssetReader, g: Guid): Guid[] => [...new Set(bruteParts((r.find(g, []) as AssetDoc | undefined) as Doc | undefined).map((it) => (it.asset as Doc).ref as Guid))].sort();
 function bruteReaches(r: AssetReader, from: Guid, to: Guid): boolean {
   const seen = new Set<Guid>(), st = brutePlaces(r, from);
   while (st.length) { const g = st.pop()!; if (g === to) return true; if (seen.has(g)) continue; seen.add(g); st.push(...brutePlaces(r, g)); }
@@ -60,7 +60,7 @@ function compare(r: AssetReader, ix: PartReads, extra: readonly Guid[], what: st
 /** 笨办法：「owner 的部件摆 asset 几次」整张抄一份。 */
 function bruteCounts(r: AssetReader): Map<string, number> {
   const m = new Map<string, number>();
-  for (const g of r.guids()) for (const it of bruteParts(r.doc(g) as Doc | undefined)) { const k = `${g} ${(it.asset as Doc).ref as string}`; m.set(k, (m.get(k) ?? 0) + 1); }
+  for (const g of r.guids()) for (const it of bruteParts((r.find(g, []) as AssetDoc | undefined) as Doc | undefined)) { const k = `${g} ${(it.asset as Doc).ref as string}`; m.set(k, (m.get(k) ?? 0) + 1); }
   return m;
 }
 /** 第十一刀测试第 1 条：before → after 的差里的每一对都在 got 里；got 里一对只出现一次。交回差了几对（给计数用）。 */
@@ -77,7 +77,7 @@ function edgesCover(before: Map<string, number>, after: Map<string, number>, got
   return n;
 }
 
-const BAD: Rule = { name: "no-bad", check: (r, c) => { const out = []; for (const g of c ? c.assets.keys() : r.guids()) if (r.doc(g)?.bad === true) out.push({ rule: "no-bad", guid: g, detail: "bad" }); return out; } };
+const BAD: Rule = { name: "no-bad", check: (r, c) => { const out = []; for (const g of c ? c.assets.keys() : r.guids()) if ((r.find(g, []) as AssetDoc | undefined)?.bad === true) out.push({ rule: "no-bad", guid: g, detail: "bad" }); return out; } };
 
 /** 随机走：直接写的手势（插、删、换 asset、换 override、整张换、拿掉东西、加东西、拷、换引用）+ 发一帧、落定、取消、撤销、重做、规矩拒。每次发布之后补，再三方对。 */
 function walkDirect(seed: number, steps: number): Record<string, number> {
@@ -99,13 +99,13 @@ function walkDirect(seed: number, steps: number): Record<string, number> {
     snap = now;
   });
   const someGuid = () => (R0() < 0.85 ? pick([...r.guids(), gid(1)]) : gid(0xf0 + Math.floor(R0() * 2)));
-  const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
+  const partGuids = (G: Guid): Guid[] => { const L = (r.find(G, []) as AssetDoc | undefined)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const write = (p: U.WritePass): string => {
     const n = pick(["insert", "insert", "delPart", "setOf", "setOf", "setRef", "setOverride", "overrideInner", "itemKey", "itemNote", "whole", "delParts", "add", "remove", "copy", "repoint", "bad", "other"]);
     const G = someGuid(), ps = partGuids(G), X = ps.length ? pick(ps) : P(999);
     switch (n) {
       case "insert": {
-        if (!Array.isArray(r.doc(G)?.parts)) W.put(p, G, [], ["parts"], [[]]);
+        if (!Array.isArray((r.find(G, []) as AssetDoc | undefined)?.parts)) W.put(p, G, [], ["parts"], [[]]);
         W.insert(p, G, ["parts"], [item(someGuid())], { by: "guid", ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) }); break;
       }
       case "delPart": W.delete(p, G, ["parts"], [X], { by: "guid" }); break;
@@ -162,7 +162,7 @@ function walkDirect(seed: number, steps: number): Record<string, number> {
 /** 两条规矩在落定的样子上守住了没有（笨办法）：认得出的 parts 里 guid 不重；谁都走不回自己。 */
 function bruteLegal(r: AssetReader, what: string): void {
   for (const g of r.guids()) {
-    const ps = bruteParts(r.doc(g) as Doc | undefined).map((it) => it.guid);
+    const ps = bruteParts((r.find(g, []) as AssetDoc | undefined) as Doc | undefined).map((it) => it.guid);
     if (new Set(ps).size !== ps.length) throw new Error(`${what}: ${g.slice(-3)} has a repeated part guid`);
     if (bruteReaches(r, g, g)) throw new Error(`${what}: ${g.slice(-3)} places itself`);
   }
@@ -195,7 +195,7 @@ function walkCommands(seed: number, steps: number): Record<string, number> {
   });
   const someGuid = () => (R0() < 0.85 ? pick([...r.guids(), gid(1)]) : gid(0xf0 + Math.floor(R0() * 2)));
   const newGuid = () => (R0() < 0.2 ? gid(0xf0 + Math.floor(R0() * 2)) : gid(++an));
-  const partGuids = (G: Guid): Guid[] => { const L = r.doc(G)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
+  const partGuids = (G: Guid): Guid[] => { const L = (r.find(G, []) as AssetDoc | undefined)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isObj(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const call = (): U.Call => {
     const n = pick(["part.add", "part.add", "part.delete", "part.setOwner", "part.reorder", "part.setAsset", "part.setAsset", "part.setProperty", "part.revertProperty", "asset.shallowCopy", "part.makeUnique", "setParts", "remove", "add", "junk"]);
     const G = someGuid(), ps = partGuids(G), X = ps.length ? pick(ps) : P(999);

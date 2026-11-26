@@ -7,7 +7,7 @@
 // 存：lib/derived 的 PairCounts（正着反着两张按次数的表）。坏了：lib/derived 的 Derived（记 fault、从头重算、重算也坏 = 读就抛）。
 // 代价（指导意见）：没人问 = 不花（写的时候只记账）；问一次 = 账上每样东西的 JSON 各翻一遍；uses / usedBy 随那一行的长度（排一次序）；
 //   closure 随走到的东西；rebuild 随整份文件。在一样很大的东西里来回写、每次都有人问 = 每次都翻它一遍（行细到清单的一项 = 记着的，不在这一刀）。
-import type { AssetCursor, AssetReader, AssetTouched, Guid } from "../asset-workpiece/index.ts";
+import type { AssetDoc, AssetCursor, AssetReader, AssetTouched, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { eachRefIn } from "./refs.ts";
@@ -32,7 +32,7 @@ export interface DepSource {
   readonly derived: DerivedList;
 }
 export function needDepSource(src: DepSource, who: string): void {
-  if (!src || typeof src !== "object" || typeof src.cursor !== "function" || !src.derived || typeof src.derived.add !== "function" || !src.reader || typeof src.reader.doc !== "function" || typeof src.reader.guids !== "function") throw new Error(`${who}: give it the AssetWorkpiece (reader, cursor)`);
+  if (!src || typeof src !== "object" || typeof src.cursor !== "function" || !src.derived || typeof src.derived.add !== "function" || !src.reader || typeof src.reader.find !== "function" || typeof src.reader.guids !== "function") throw new Error(`${who}: give it the AssetWorkpiece (reader, cursor)`);
 }
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -78,7 +78,7 @@ export class DependencyGraph implements DepReads {
   /** 照工件现在的样子从头数一份（不动这张表）。 */
   scratch(): Json {
     const t = new PairCounts<Guid, Guid>("DependencyGraph.scratch"), r = this.#src.reader;
-    for (const g of r.guids()) eachRefIn(r.doc(g), (b) => t.bump(g, b, 1));
+    for (const g of r.guids()) eachRefIn((r.find(g, []) as AssetDoc | undefined), (b) => t.bump(g, b, 1));
     return photoOf(t);
   }
 
@@ -99,14 +99,14 @@ export class DependencyGraph implements DepReads {
   #rebuild(): void {
     this.#t.clear();
     const r = this.#src.reader;
-    for (const g of r.guids()) eachRefIn(r.doc(g), (b) => this.#t.bump(g, b, 1));
+    for (const g of r.guids()) eachRefIn((r.find(g, []) as AssetDoc | undefined), (b) => this.#t.bump(g, b, 1));
   }
   #apply(t: ReadonlyMap<Guid, AssetTouched>): void {
     const r = this.#src.reader;
     for (const g of t.keys()) {
       const old = this.#t.from(g);
       if (old) for (const [b, n] of [...old]) this.#t.bump(g, b, -n);
-      eachRefIn(r.doc(g), (b) => this.#t.bump(g, b, 1));
+      eachRefIn((r.find(g, []) as AssetDoc | undefined), (b) => this.#t.bump(g, b, 1));
     }
   }
 }

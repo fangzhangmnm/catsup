@@ -6,7 +6,7 @@
 // 这份名单登记进工件的名单，叫 UnsavedAssets，承重（大刀第二十二刀第 1 节）：rebuild = 存档点上的和现在在的每样东西重查一遍；
 //   拍照 = 和存档点不一样的 GUID（照字符串排好）；scratch 同样的查法现算一份、不动名单。喂法不变（照旧听发布）。
 //   文件关了：两张照片都交 null（这张表不在了）、rebuild 什么都不做（统筹 11-25）。edited 2026-11-25 by Claude Opus 5.5（Catsup小弟）
-import type { AssetWorkpiece, Guid } from "../asset-workpiece/index.ts";
+import type { AssetDoc, AssetWorkpiece, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { CannotWriteError, hasGeometry, writeGeometry, writeMain } from "./format.ts";
 import { CONTRACT, TYPES, hasType } from "./types.ts";
@@ -69,7 +69,7 @@ export class CatsupFile {
   #live(): void { if (this.#unsub === null) throw new Error("catsup-file: this file is closed"); }
   /** 和存档点比一样不一样（只读存档点和工件，不读名单）。 */
   #same(g: Guid): boolean {
-    const s = this.#saved.get(g), d = this.#aw.reader.doc(g);
+    const s = this.#saved.get(g), d = (this.#aw.reader.find(g, []) as AssetDoc | undefined);
     return s === undefined ? d === undefined : d !== undefined && d._etag === s.stamp && d._type === s.type;
   }
   #recheck(g: Guid): void { if (this.#same(g)) this.#diff.delete(g); else this.#diff.add(g); }
@@ -86,7 +86,7 @@ export class CatsupFile {
     this.#live();
     const out: Difference[] = [];
     for (const g of this.#diff) {
-      const s = this.#saved.get(g), d = this.#aw.reader.doc(g);
+      const s = this.#saved.get(g), d = (this.#aw.reader.find(g, []) as AssetDoc | undefined);
       if (d === undefined) out.push({ at: folderOf(s!.type, g), guid: g, how: "removed" });
       else out.push({ at: folderOf(d._type, g), guid: g, how: s === undefined ? "added" : "changed" });
     }
@@ -106,7 +106,7 @@ export class CatsupFile {
     // 先全部排好（JSON、几何当场定；blob 当场叫 toBytes），有一样写不出来 = 抛，什么都没钉
     const fixed = new Map<string, Uint8Array>(), waits: [string, Promise<Uint8Array>][] = [];
     for (const g of targets) {
-      const d = r.doc(g)!;
+      const d = (r.find(g, []) as AssetDoc | undefined)!;
       if (!hasType(d._type)) throw new CannotWriteError(`${g}: type ${d._type} is not one of ${Object.keys(TYPES).join(", ")}`);
       const T = TYPES[d._type], dir = folderOf(d._type, g), b = r.blob(g);
       if (b && T.content === null) throw new CannotWriteError(`${g}: type ${d._type} does not carry content but it has a blob`);
@@ -124,7 +124,7 @@ export class CatsupFile {
     for (const [, p] of waits) p.catch(() => {});   // 交不出字节在 files() 那里报
     const remove = new Set<string>(), delta = new Map<Guid, Saved | null>();
     for (const g of this.#diff) {
-      const s = this.#saved.get(g), d = r.doc(g);
+      const s = this.#saved.get(g), d = (r.find(g, []) as AssetDoc | undefined);
       if (s) remove.add(folderOf(s.type, g));
       if (d) remove.add(folderOf(d._type, g));
       delta.set(g, d ? { stamp: d._etag, type: d._type } : null);

@@ -3,7 +3,7 @@
 // 期望照施工单第五刀第 4、5 节写；样本在 catsup-file-kit.ts 里照定义新编。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { OpenRefusedError, applySnapshot, inspect, memoryFiles, type FileOptions, type Problem } from "../lib/catsup-file/index.ts";
-import type { Rule } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, Rule } from "../lib/asset-workpiece/index.ts";
 import { RawBytes } from "../lib/undo/index.ts";
 import { MANIFEST, PNG, T, boxPack, enc, gid, holePack, housePack, mapDiff, materialPack, openClean, opts, oraPack, st } from "./catsup-file-kit.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
@@ -37,7 +37,7 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
 
   it("盒子：类型、戳、property 的先后、列的种类宽度和数（二维宽 1 照旧是二维）、说明", async () => {
     const f = await roundTrip("盒子", boxPack()), r = f.workpiece.reader, g = gid(1);
-    const d = r.doc(g)!;
+    const d = (r.find(g, []) as AssetDoc | undefined)!;
     eq(Object.keys(d).join(","), "_type,_etag,_timestamp,name,size");
     eq(`${d._type} ${d._etag} ${d._timestamp}`, "definitions e-box 2026-11-22T10:00:00Z");
     eq(r.domains(g).slice().sort().join(","), "fc,pt");
@@ -54,13 +54,13 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
   it("房子：放不进一行的 JSON、引用、下划线开头的普通 property、层和原点", async () => {
     const f = await roundTrip("房子", housePack()), r = f.workpiece.reader;
     eq([...r.guids()].sort().join(","), [3, 4, 5, 7, 8].map(gid).join(","));
-    eq((r.doc(gid(5)) as Record<string, unknown>)._note, "an underscore key is a plain property");
-    eq(r.doc(gid(7))!._type, "layers"); eq(r.doc(gid(8))!._type, "origins");
+    eq(((r.find(gid(5), []) as AssetDoc | undefined) as Record<string, unknown>)._note, "an underscore key is a plain property");
+    eq((r.find(gid(7), []) as AssetDoc | undefined)!._type, "layers"); eq((r.find(gid(8), []) as AssetDoc | undefined)!._type, "origins");
   });
   it("带 PNG 贴图的材质：没写戳的读进来是 null；中文的键和值；blob 的字节和格式名", async () => {
     const f = await roundTrip("材质", materialPack()), r = f.workpiece.reader, g = gid(11);
-    eq(`${r.doc(g)!._etag} ${r.doc(g)!._timestamp}`, "null null");
-    eq((r.doc(g) as Record<string, unknown>)["中文的键"], "中文的值");
+    eq(`${(r.find(g, []) as AssetDoc | undefined)!._etag} ${(r.find(g, []) as AssetDoc | undefined)!._timestamp}`, "null null");
+    eq(((r.find(g, []) as AssetDoc | undefined) as Record<string, unknown>)["中文的键"], "中文的值");
     const b = r.blob(g)!;
     eq(b.format, "png"); assert(b instanceof RawBytes, "没登记的格式 = RawBytes");
     eq(Array.from(await b.toBytes()).join(","), Array.from(PNG).join(","));

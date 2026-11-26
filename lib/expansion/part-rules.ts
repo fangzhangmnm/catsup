@@ -9,7 +9,7 @@
 // parts 认不出的东西：两条都不报（它没有孩子）。被拒之后这一步照旧开着；取消、接着改都不用管部件图（它只吃发布）。
 // 部件图重算也坏着：落定时问它会抛，这一步落不下去（看得见，不悄悄换成从头查）。
 // 代价（指导意见）：落定时随这一步的清单和这一步碰过的东西，再随走圈走到的东西数；从头查随整份文件。
-import type { AssetReader, Guid, Rule, RuleProblem } from "../asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, Guid, Rule, RuleProblem } from "../asset-workpiece/index.ts";
 import { partChanges, partsIn } from "./parts-read.ts";
 import { PartGraph, type PartReads } from "./part-graph.ts";
 
@@ -17,7 +17,7 @@ export const PART_GUID_UNIQUE = "part-guid-unique";
 export const NO_PLACE_LOOP = "no-place-loop";
 
 function dupProblems(r: AssetReader, g: Guid, out: RuleProblem[]): void {
-  const ps = partsIn(r.doc(g));
+  const ps = partsIn((r.find(g, []) as AssetDoc | undefined));
   if (ps === "unreadable") return;
   const seen = new Set<Guid>(), told = new Set<Guid>();
   for (const it of ps) {

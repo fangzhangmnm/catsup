@@ -6,7 +6,7 @@
 // 笨办法在 ref-walk-kit.ts：依赖图 = 每样东西的 JSON 里数引用；部件图 = 照走法的认法数认得出的 parts 里的 asset。全程不调 rebuildRefs()。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 1 段）：原型上多了上名单的三样（loadBearing、snapshot、scratch）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import type { AssetReader, Guid, Rule } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { AssetChanges } from "../lib/asset-workpiece/index.ts";
 import { DependencyGraph, type DepReads, type DepSource } from "../lib/dependency/index.ts";
 import { PartGraph, PlaceChanges, registerPartCommands, usesAt, type PartReads, type PartSource, type PlaceEdge, type PlaceSource, type Use } from "../lib/expansion/index.ts";
@@ -55,7 +55,7 @@ function compareKinds(gs: Pick<LateGraphs, "dep" | "parts">, r: AssetReader, wha
 function fakeSource(docs: () => Record<Guid, unknown> = () => ({})) {
   const fns: ((c: AssetChanges) => void)[] = [];
   let pending: Map<Guid, unknown> | null = null;
-  const reader = { guids: () => Object.keys(docs()), doc: (g: Guid) => docs()[g], has: (g: Guid) => g in docs(), find: () => undefined } as unknown as AssetReader;
+  const reader = { guids: () => Object.keys(docs()), has: (g: Guid) => g in docs(), find: (g: Guid, path: readonly unknown[]) => (path.length ? undefined : docs()[g]) } as unknown as AssetReader;
   const src: PlaceSource & DepSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }), onChanges: (fn) => { fns.push(fn); return () => {}; } };
   // 账的样子照工件的 AssetTouched（第二十三刀第 2 节）：只有 json 那一栏
   const touch = (g: Guid) => { (pending ??= new Map()).set(g, Object.freeze({ json: [Object.freeze({ at: [], children: null })], tables: new Map(), notes: false, blob: false }) as never); };
@@ -77,7 +77,7 @@ function edgesCover(before: Map<string, number>, after: Map<string, number>, edg
   eq(got.size, edges.length, `${what}: 一对只出现一次`);
   for (const k of new Set([...before.keys(), ...after.keys()])) if ((before.get(k) ?? 0) !== (after.get(k) ?? 0)) assert(got.has(k), `${what}: 摆变了的 ${k.replace("\u0001", " → ")} 不在边里：${sortEdges(edges)}`);
 }
-const unreadableSet = (r: AssetReader) => J([...r.guids()].filter((g) => !readableParts((r.doc(g) ?? {}) as Doc)).sort());
+const unreadableSet = (r: AssetReader) => J([...r.guids()].filter((g) => !readableParts(((r.find(g, []) as AssetDoc | undefined) ?? {}) as Doc)).sort());
 
 describe("第十三刀（改）测试第 2、5、7、8 条：每次发布之后两张表做完的对笨办法；变了的边一条不漏；分摆和提到（随机走，全程不调 rebuildRefs）", () => {
   it("8 个种子 × 250 步：dep（这一刻）、parts 四个读法逐样对笨办法；usesByKind / usedByKind 对笨办法；onSettled 交来的边盖住「谁摆着谁」的差（含认得出 / 认不出来回变）；没一步开着时 parts 就是 settled", () => {
@@ -450,7 +450,7 @@ describe("第十三刀（改）测试第 9 条、第 10 条两张表那一半：
     const k = fresh(), A = k.aw, r = A.reader, g = A.gestures;
     L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }], m: { ref: gid(2) } }); L(A, 2, {});
     let flaky = false;
-    const reader = new Proxy(r, { get(t, p) { const v = Reflect.get(t, p, t); if (p === "doc" && typeof v === "function") return (x: Guid) => { if (flaky) throw new Error("flaky"); return (v as (x: Guid) => unknown).call(t, x); }; return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v; } });
+    const reader = new Proxy(r, { get(t, p) { const v = Reflect.get(t, p, t); if (p === "find" && typeof v === "function") return (x: Guid, path: readonly unknown[]) => { if (flaky && path.length === 0) throw new Error("flaky"); return (v as (x: Guid, path: readonly unknown[]) => unknown).call(t, x, path); }; return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v; } });
     const dep = new DependencyGraph({ reader, derived: A.derived, cursor: (w) => A.cursor(w) }), parts = new PartGraph({ reader, derived: A.derived, cursor: (w) => A.cursor(w) });
     flaky = true;
     g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(2), asset: { ref: gid(1) } }] } });

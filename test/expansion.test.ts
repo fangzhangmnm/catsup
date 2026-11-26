@@ -3,7 +3,7 @@
 // 只经 lib/expansion/index.ts、lib/asset-workpiece/index.ts、lib/undo/index.ts（夹具 asset-workpiece-kit.ts）。样本全是这里手写的新的，不拿老文件。
 // 笨办法（第 1 条）：测试里自己递归一遍——读 parts、认不认得出、盖不盖、藏 / 锁 / 层往下传、找不到、绕回来；矩阵的式子照同一个写法（逐位比要同样的运算先后）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import type { AssetReader, AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json, WritePass } from "../lib/undo/index.ts";
 import { effectiveProperty, partsOf, walk, walkAll, type Answer } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
@@ -67,7 +67,7 @@ type Row = ReturnType<typeof walkAll>[number];
 function brute(r: AssetReader, root: Guid): Row[] {
   const out: Row[] = [];
   const go = (owner: Guid | null, item: Doc | null, asset: Guid, M0: number[], h0: boolean, l0: boolean, y0: Guid | null, anc: Guid[], path: Guid[]): void => {
-    const a = r.doc(asset) as Doc | undefined, ov = item?.override;
+    const a = (r.find(asset, []) as AssetDoc | undefined) as Doc | undefined, ov = item?.override;
     const M = mul(M0, localOf(pick(ov, a, "transform")));
     const disp = pick(ov, a, "display"), ed = pick(ov, a, "edit");
     const hidden = h0 || (isObj(disp) && disp.hidden === true), locked = l0 || (isObj(ed) && ed.locked === true);
@@ -250,7 +250,7 @@ describe("第十刀测试第 2 条：into——一千个兄弟里只有一个通
     const asked = new Map<string, number>();
     const note = (g: unknown) => { const k = String(g); asked.set(k, (asked.get(k) ?? 0) + 1); };
     const spy: AssetReader = {
-      has: (g) => (note(g), r.has(g)), guids: () => r.guids(), doc: (g) => (note(g), r.doc(g)), find: (g, p) => (note(g), r.find(g, p)),
+      has: (g) => (note(g), r.has(g)), guids: () => r.guids(), find: (g, p) => (note(g), r.find(g, p)),
       domains: (g) => (note(g), r.domains(g)), table: (g, k) => (note(g), r.table(g, k)), blob: (g) => (note(g), r.blob(g)), tableNotes: (g) => (note(g), r.tableNotes(g)),
     };
     const visits: string[] = [], intoAsked: string[] = [];

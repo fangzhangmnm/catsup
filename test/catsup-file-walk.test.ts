@@ -4,6 +4,7 @@
 //   ① 这张表 = 同一刻 freeze({ full: true }) 的文件；② 把这张表重新打开，读的面上的样子和内存里一样；③ 回话之后 dirty 是 false。
 // 中间夹着撤销、重做、取消。
 import { describe, it, eq, assert } from "./runner.mjs";
+import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import { applySnapshot, type CatsupFile } from "../lib/catsup-file/index.ts";
 import { boxPack, gid, lookOf, mapDiff, materialPack, openClean } from "./catsup-file-kit.ts";
 
@@ -18,7 +19,7 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
   let saves = 0, done = 0;
   for (let i = 0; i < steps; i++) {
     const have = [...r.guids()], x = R();
-    const ofType = (t: string) => have.filter((g) => r.doc(g)!._type === t);
+    const ofType = (t: string) => have.filter((g) => (r.find(g, []) as AssetDoc | undefined)!._type === t);
     let ok = false;
     if (x < 0.12) { const g = gid(50 + Math.floor(R() * 12)); if (!r.has(g)) ok = run("add", { guid: g, type: pick(TYPES), props: { n: i } }); }
     else if (x < 0.2 && have.length) ok = run("remove", { guid: pick(have) });

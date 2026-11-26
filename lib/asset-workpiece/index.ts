@@ -74,8 +74,7 @@ export interface AssetDoc { readonly _type: string; readonly _etag: string | nul
 export interface AssetReader {
   has(guid: Guid): boolean;
   guids(): IterableIterator<Guid>;
-  doc(guid: Guid): AssetDoc | undefined;
-  /** 照地址读：path 从这样东西的 JSON 的根起；空的路 = 整份（同 doc）。走不通（含这样东西不在）= undefined。 */
+  /** 照地址读：path 从这样东西的 JSON 的根起；空的路 = 整份（大刀第二十八刀戊起 doc(guid) 拿掉了，读整份就照空的路读）。走不通（含这样东西不在）= undefined。 */
   find(guid: Guid, path: JsonPath): Json | undefined;
   domains(guid: Guid): readonly string[];
   table(guid: Guid, domain: string): ArrayTable | undefined;
@@ -356,7 +355,6 @@ class Reader implements AssetReader {
   constructor(inner: Inner) { this.#in = inner; }
   has(guid: Guid): boolean { return this.#in.assets.has(guid); }
   guids(): IterableIterator<Guid> { return this.#in.assets.keys(); }
-  doc(guid: Guid): AssetDoc | undefined { return this.#in.assets.get(guid) as AssetDoc | undefined; }
   find(guid: Guid, path: JsonPath): Json | undefined {
     if (!Array.isArray(path)) throw new Error(`find ${String(guid)}: a path is an array of steps`);
     if (!this.#in.assets.has(guid)) return undefined;

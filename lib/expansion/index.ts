@@ -8,7 +8,7 @@
 // 一步开着时照样能走，走到的是那一刻的样子；走的路上不许有人写。walk 自己不留读出来的任何对象（走完就放手）。
 // 代价跟着走到的物体数走：矩阵按层放在一条数组里（只在长深时变长），交给来的人的 matrix 和那个物体都是复用的同一份；
 //   每到一样东西先查一遍它的 parts 认不认得出（随那张清单的长度）；被 into 挡掉的孩子只花「读它那一项的 asset」和一次问。
-import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { TRANSFORM, composeChild, placementOf, placementValue } from "./placement.ts";
 import { isObj, partsIn, type PartItem } from "./parts-read.ts";
@@ -20,7 +20,7 @@ export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
 export { registerPartCommands } from "./part-commands.ts";
 
 /** 一样东西的部件，照先后。这样东西不在 = 空的。读出来的是活的：不许留、不许改。 */
-export function partsOf(r: AssetReader, guid: Guid): readonly PartItem[] | "unreadable" { return partsIn(r.doc(guid)); }
+export function partsOf(r: AssetReader, guid: Guid): readonly PartItem[] | "unreadable" { return partsIn((r.find(guid, []) as AssetDoc | undefined)); }
 
 export interface ExpandedObject {
   readonly depth: number;            // 根 = 0
@@ -46,7 +46,7 @@ export function effectiveProperty(r: AssetReader, owner: Guid | null, part: Guid
     const ps = partsOf(r, owner);
     if (ps !== "unreadable") for (const it of ps) if (it.guid === part) { ov = it.override; break; }
   }
-  const own = r.doc(asset);
+  const own = (r.find(asset, []) as AssetDoc | undefined);
   if (name === TRANSFORM) return placementValue(ov, own?.[TRANSFORM]);
   return ov && Object.prototype.hasOwnProperty.call(ov, name) ? ov[name] : own?.[name];
 }
@@ -85,7 +85,7 @@ export function walk(r: AssetReader, root: Guid, onObject: (o: ExpandedObject) =
 
   /** 到一个物体：算好它的量、问来的人；记下它的孩子（往下时）。 */
   const visit = (d: number, item: PartItem | null, asset: Guid): Answer => {
-    const a = r.doc(asset), ov = item?.override;
+    const a = (r.find(asset, []) as AssetDoc | undefined), ov = item?.override;
     placementOf(ov, a?.[TRANSFORM], R, S, T);
     if (M.length < 12 * (d + 1)) { const n = new Float64Array(M.length * 2); n.set(M); M = n; }
     if (d === 0) composeChild(I34, 0, M, 0, R, 0, S, T, 0);

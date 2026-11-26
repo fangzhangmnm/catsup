@@ -4,6 +4,7 @@
 // 三、打不开的几种 = false、什么都没动（没有历史、有手势开着、被门拒了）；四、打开之后照平常用（回到记号、gestureCommands）。
 // 「最上面那一条不是命令的手势」经 document 的口造不出来（document 只开命令的手势），这一种只在 lib/undo 的测试里有。
 import { describe, it, eq, assert } from "./runner.mjs";
+import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import type { Call, Json } from "../lib/undo/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, type Document } from "../lib/document/index.ts";
 
@@ -16,7 +17,7 @@ function make(): Document {
 }
 function look(d: Document): string {
   const r = d.reader;
-  return J([...r.guids()].sort().map((g) => [g, r.doc(g), r.domains(g)]));
+  return J([...r.guids()].sort().map((g) => [g, (r.find(g, []) as AssetDoc | undefined), r.domains(g)]));
 }
 const add = (guid: string, name: string): Call => ({ name: "asset.add", args: { guid, type: "definitions", properties: { name } } });
 const set = (guid: string, key: string, value: Json): Call => ({ name: "asset.setPropertyValues", args: { guid, at: [], ids: [key], values: [value] } });
@@ -49,7 +50,7 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
     eq(d.reader.find(B, ["name"]), "b2", "样子是新的");
     eq(J(counts(d)), J([u0, r0]), "能撤能重做的条数不变");
     d.undo();
-    eq(d.reader.doc(B), undefined, "撤一下 = 改过的那一条整条撤掉");
+    eq((d.reader.find(B, []) as AssetDoc | undefined), undefined, "撤一下 = 改过的那一条整条撤掉");
     eq(d.reader.find(A, ["name"]), "a", "下面那一条不动");
   });
   it("打开 → 取消：和打开之前一样，能撤能重做的条数不变；重做照样到不了（没有可以重做的）", () => {
@@ -68,7 +69,7 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
     eq(d.reader.find(B, ["name"]), "b", "回到第一条之后的样子");
     eq(d.commitGesture(), "committed");
     eq(d.reader.find(B, ["name"]), "b");
-    d.undo(); eq(d.reader.doc(B), undefined); d.redo(); eq(d.reader.find(B, ["name"]), "b", "落定的是短了的那一条");
+    d.undo(); eq((d.reader.find(B, []) as AssetDoc | undefined), undefined); d.redo(); eq(d.reader.find(B, ["name"]), "b", "落定的是短了的那一条");
   });
   it("打不开 = false、什么都没动：没有历史；有手势开着；被门拒了；撤到底之后", () => {
     const d0 = make();

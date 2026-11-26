@@ -2,7 +2,7 @@
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十三刀第 2 段）。只经工件的公开面（+ 测试的工件工具箱）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type * as U from "../lib/undo/index.ts";
-import type { AssetTouched, AssetWriter } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetTouched, AssetWriter } from "../lib/asset-workpiece/index.ts";
 import { fresh, gid, seeded, Tagged } from "./asset-workpiece-kit.ts";
 
 const J = JSON.stringify;
@@ -58,7 +58,7 @@ describe("第二十三刀：工件的账（cursor(want)）", () => {
     const k = seeded(), A = k.aw, run = runner(k), c = A.cursor({ json: true }); c.take();
     run((w, p) => w.table(gid(1), "pt")!.set(p, "p", [0], [3, 3]));
     eq(show(c.take()), "-", "表写了、戳换了，JSON 上没有别的");
-    assert(A.reader.doc(gid(1))!._etag !== "e0", "对照：戳真的换了");
+    assert((A.reader.find(gid(1), []) as AssetDoc | undefined)!._etag !== "e0", "对照：戳真的换了");
     c.close();
   });
   it("表名翻成「哪样东西的哪个种类」：照种类排好；加表、删表 = 整张", () => {

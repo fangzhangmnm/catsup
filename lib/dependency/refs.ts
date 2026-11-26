@@ -69,7 +69,7 @@ export function repoint(w: AssetWriter, pass: WritePass, map: ReadonlyMap<Guid, 
   targets.sort();
   let changed = 0;
   for (const g of targets) {
-    const d = w.doc(g) as Record<string, V> | undefined;
+    const d = (w.find(g, []) as AssetDoc | undefined) as Record<string, V> | undefined;
     if (!d) continue;
     const ks: string[] = [], vs: Json[] = [];
     for (const k of Object.keys(d)) {

@@ -3,6 +3,7 @@
 // 样本照施工单第五刀第 4 节的定义新编：manifest 和每份 JSON 的全文写在这里，几何用字节库的 writeSafetensors 照手写的数造。
 // 不读老样本、不 import 老的那一份。
 import { writeSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
+import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import { inspect, memoryFiles, type CatsupFile, type FileOptions } from "../lib/catsup-file/index.ts";
 import { commands, gid } from "./asset-workpiece-kit.ts";
 export { gid };
@@ -114,12 +115,12 @@ export async function openClean(files: ReadonlyMap<string, Uint8Array>, o: FileO
 export async function lookOf(r: import("../lib/asset-workpiece/index.ts").AssetReader): Promise<string> {
   const out: string[] = [];
   for (const g of [...r.guids()].sort()) {
-    out.push(`${g} ${JSON.stringify(r.doc(g))}`);
+    out.push(`${g} ${JSON.stringify((r.find(g, []) as AssetDoc | undefined))}`);
     for (const k of r.domains(g).slice().sort()) {
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
       for (const c of t.columns()) {
-        if ((FILE_UNSTAMPED as Record<string, { columns: string[] } | undefined>)[String(r.doc(g)!._type)]?.columns.includes(`${k}.${c.name}`)) continue;   // 不写进文件的列不比
+        if ((FILE_UNSTAMPED as Record<string, { columns: string[] } | undefined>)[String((r.find(g, []) as AssetDoc | undefined)!._type)]?.columns.includes(`${k}.${c.name}`)) continue;   // 不写进文件的列不比
         const w = c.width ?? 1, d = t.column(c.name), h = t.has(c.name);
         out.push(`  ${k}.${c.name} ${c.type}${c.width === undefined ? "" : `x${w}`} ${live.map((i) => (h && h[i] !== 1 ? "-" : Array.from(d).slice(i * w, i * w + w).join(" "))).join(",")}`);
       }

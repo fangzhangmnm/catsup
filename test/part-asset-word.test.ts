@@ -4,7 +4,7 @@
 // 一、存着旧字 of 的一项 = 认不出，和别的认不出的项（asset 里多一个键）同一个待遇：读清单、走法、部件图、命令四处一样；不悄悄当成 asset 读。
 // 二、守卫：lib/expansion、lib/dependency、lib/command-registry、src/workpiece-view 里没有部件那个意思的 of 写法（注释也算），带对照。
 import { describe, it, eq, assert } from "./runner.mjs";
-import type { Guid } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { partRules, partsOf, registerPartCommands, walkAll } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
@@ -61,15 +61,15 @@ describe("第十九刀：存着旧字 of 的一项 = 认不出，和别的认不
   });
   it("命令：改旧字那一项 = 抛「can't be read」、什么都没写；旁边那一项照改（命令只查要改的那一项，第十刀定的）——两样都和 asset 多一个键的一样", () => {
     const { k, r } = sample();
-    const before = J(r.doc(gid(2)));
+    const before = J((r.find(gid(2), []) as AssetDoc | undefined));
     const m2 = tryRun(k, "part.setAsset", { owner: gid(2), parts: [P(3)], asset: OTHER });
     const m3 = tryRun(k, "part.setAsset", { owner: gid(3), parts: [P(5)], asset: OTHER });
     assert(/can't be read/.test(m2), m2);
     eq(m2.replace(gid(2), "X").replace(P(3), "Y"), m3.replace(gid(3), "X").replace(P(5), "Y"), "两句话除了主人、部件一样");
-    eq(J(r.doc(gid(2))), before, "什么都没写");
+    eq(J((r.find(gid(2), []) as AssetDoc | undefined)), before, "什么都没写");
     eq(tryRun(k, "part.setAsset", { owner: gid(2), parts: [P(2)], asset: OTHER }), "ok", "旁边那一项照改");
     eq(tryRun(k, "part.setAsset", { owner: gid(3), parts: [P(4)], asset: OTHER }), "ok", "对照：asset 多一个键的主人里也一样");
-    eq(J((r.doc(gid(2))!.parts as Doc[])[1]), J({ guid: P(3), of: { ref: LEAF } }), "旧字那一项原样留着，没被改写、没被丢");
+    eq(J(((r.find(gid(2), []) as AssetDoc | undefined)!.parts as Doc[])[1]), J({ guid: P(3), of: { ref: LEAF } }), "旧字那一项原样留着，没被改写、没被丢");
   });
   it("同时写着 asset 和 of：照 asset 读（摆 LEAF），of 不算（不摆 OTHER）——不悄悄把 of 当成 asset", () => {
     const { r, parts } = sample();
@@ -81,10 +81,10 @@ describe("第十九刀：存着旧字 of 的一项 = 认不出，和别的认不
   });
   it("命令的参数：part.add 的 part 里写 of、part.setAsset 写 of = 登记册拒（多出来的键 / 少了 asset），什么都没写", () => {
     const { k, r } = sample();
-    const before = J(r.doc(gid(1)));
+    const before = J((r.find(gid(1), []) as AssetDoc | undefined));
     assert(/part has an unknown key "of"|part is missing asset/.test(tryRun(k, "part.add", { owner: gid(1), part: { guid: P(7), of: LEAF } })), "part.add 写 of");
     assert(/unknown arg "of"|missing arg asset/.test(tryRun(k, "part.setAsset", { owner: gid(1), parts: [P(1)], of: LEAF })), "part.setAsset 写 of");
-    eq(J(r.doc(gid(1))), before, "什么都没写");
+    eq(J((r.find(gid(1), []) as AssetDoc | undefined)), before, "什么都没写");
     eq(tryRun(k, "part.add", { owner: gid(1), part: { guid: P(7), asset: LEAF } }), "ok", "对照：写 asset 照加");
   });
 });

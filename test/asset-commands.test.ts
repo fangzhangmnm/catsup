@@ -10,7 +10,7 @@
 // 五、头三个保留的键经底层命令写不了。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { gestureMeta, type Json } from "../lib/undo/index.ts";
-import type { AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
 import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 import { partRules, partsOf, registerPartCommands, walkAll, NO_PLACE_LOOP, PART_GUID_UNIQUE } from "../lib/expansion/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
@@ -48,7 +48,7 @@ type Kit = ReturnType<typeof kit>;
 function tryRun(k: Kit, name: string, args: Json): string {
   try { k.run(name, args); return "ok"; } catch (e) { return String((e as Error).message ?? e); }
 }
-const docOf = (k: Kit, g: Guid) => k.r.doc(g) as Doc | undefined;
+const docOf = (k: Kit, g: Guid) => (k.r.find(g, []) as AssetDoc | undefined) as Doc | undefined;
 
 /** 每一对：底层命令一下、直接叫写的面一下（参数照搬）。 */
 const PAIRS: readonly (readonly [string, string, Json, Json])[] = [

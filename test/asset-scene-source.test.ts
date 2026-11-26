@@ -5,7 +5,7 @@
 // 只经公开面：asset 那一层的出口、走法的出口、显示文件夹的两个文件（上游那一头、显示几何）、对账用的假引擎、引擎的接口。样本全是这里手写的新的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
-import { AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
+import { type AssetDoc, AssetWorkpiece, type AssetReader, type AssetWriter, type Guid } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { partRules, registerPartCommands, walk } from "../lib/expansion/index.ts";
 import { CommandRegistry } from "../lib/command-registry/index.ts";
@@ -312,7 +312,7 @@ describe("第十一刀测试第 7 条：pathOf 和位置表对得上", () => {
     const out = new Map<Guid, { paths: string[]; m: number[] }>();
     walk(r, root, (o) => {
       if (o.hidden || !eye(o.layer) || o.missing) return "skip";
-      if (r.doc(o.asset)?.definition_type === "mesh") { let e = out.get(o.asset); if (!e) out.set(o.asset, (e = { paths: [], m: [] })); e.paths.push(J(o.path())); e.m.push(...o.matrix); }
+      if ((r.find(o.asset, []) as AssetDoc | undefined)?.definition_type === "mesh") { let e = out.get(o.asset); if (!e) out.set(o.asset, (e = { paths: [], m: [] })); e.paths.push(J(o.path())); e.m.push(...o.matrix); }
       return o.looped ? "skip" : "descend";
     });
     return out;
@@ -343,7 +343,7 @@ describe("第十一刀测试第 7 条：pathOf 和位置表对得上", () => {
     w.L(1, { parts }); w.ready();
     const reads = new Map<Guid, number>();
     const r = w.r, counted = new Proxy(r, { get(t, k) {
-      if (k === "doc") return (g: Guid) => { reads.set(g, (reads.get(g) ?? 0) + 1); return t.doc(g); };
+      if (k === "find") return (g: Guid, path: Parameters<AssetReader["find"]>[1]) => { if (path.length === 0) reads.set(g, (reads.get(g) ?? 0) + 1); return t.find(g, path); };
       const v = Reflect.get(t, k, t); return typeof v === "function" ? v.bind(t) : v;
     } }) as AssetReader;
     const src = new AssetSceneSource({ reader: counted }, w.parts, w.places, gid(1));
@@ -373,7 +373,7 @@ describe("第十一刀测试第 7 条：pathOf 和位置表对得上", () => {
 describe("第十一刀测试第 8 条：显示几何从 asset 那一层读", () => {
   it("一个方块：12 个三角、12 条线；经上游那一头拿到的一样", () => {
     const w = world(); w.M(3); w.L(1, { parts: [item(1, 3)] }); w.ready();
-    const res = displayGeometry(tablesOf(w.r, gid(3)), w.r.doc(gid(3))?.smooth_default);
+    const res = displayGeometry(tablesOf(w.r, gid(3)), (w.r.find(gid(3), []) as AssetDoc | undefined)?.smooth_default);
     if (res.kind !== "drawn") throw new Error(`读不懂：${res.detail}`);
     eq(res.geometry.tris.count / 3, 12, "三角");
     eq(res.geometry.lines.count, 12, "线");
@@ -437,12 +437,12 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
     return b;
   };
 
-  const assets = () => [...r.guids()].filter((x) => r.doc(x)?._type === "definitions");
+  const assets = () => [...r.guids()].filter((x) => (r.find(x, []) as AssetDoc | undefined)?._type === "definitions");
   const someAsset = () => (R0() < 0.9 ? pick(assets()) : gid(0xf0));
   const meshes = () => assets().filter((x) => r.table(x, "point") !== undefined);
-  const partIds = (o: Guid): Guid[] => { const L = r.doc(o)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isDoc(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
+  const partIds = (o: Guid): Guid[] => { const L = (r.find(o, []) as AssetDoc | undefined)?.parts; return Array.isArray(L) ? L.flatMap((x) => (isDoc(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const owners = () => assets().filter((x) => partIds(x).length > 0);
-  const assetOf = (o: Guid, p: Guid): Guid | null => { const L = r.doc(o)?.parts; if (!Array.isArray(L)) return null; for (const x of L) if (isDoc(x) && x.guid === p && isDoc(x.asset) && typeof x.asset.ref === "string") return x.asset.ref; return null; };
+  const assetOf = (o: Guid, p: Guid): Guid | null => { const L = (r.find(o, []) as AssetDoc | undefined)?.parts; if (!Array.isArray(L)) return null; for (const x of L) if (isDoc(x) && x.guid === p && isDoc(x.asset) && typeof x.asset.ref === "string") return x.asset.ref; return null; };
   const aliveRows = (m: Guid): number[] => { const t = r.table(m, "point"), out: number[] = []; if (t) for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
   const rnd = () => Math.floor(R0() * 7) - 3;
   const val = (name: string): Json => name === "transform" ? (R0() < 0.3 ? { position: [rnd(), rnd(), rnd()], rotation: { axis: [0, 0, 1], angle: 15 * rnd() } } : at(rnd(), rnd(), rnd()))
@@ -513,7 +513,7 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
           break;
         }
         case "revert": {   // 一步里改了又改回原值
-          const G = pick(assets()), was = r.doc(G)?.transform, o = g.begin({ label: "改了又改回" });
+          const G = pick(assets()), was = (r.find(G, []) as AssetDoc | undefined)?.transform, o = g.begin({ label: "改了又改回" });
           o.run({ name: "setProp", args: { guid: G, name: "transform", value: at(9, 9, 9) } });
           o.run({ name: "setProp", args: { guid: G, name: "transform", ...(was === undefined ? { del: true } : { value: was }) } });
           o.commit(); count("改回原值");

@@ -9,6 +9,7 @@
 // 比照片在发布之后（补第 5 件）：有手势开着就先 publishFrame()，听发布的表才跟得上。
 // 新表一上名单就自动被这套查到。哪一下不对 = 抛，错里写着种子、第几下、做的是什么、哪张表。
 import type { Call, Json } from "../lib/undo/index.ts";
+import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import type { Document, Registration } from "../lib/document/index.ts";
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
@@ -88,7 +89,7 @@ function baseCommand(rnd: () => number): Call {
 /** 文档的样子：经读的面倒出全部东西（含戳和表的种类）。 */
 export function look(d: Document): string {
   const r = d.reader;
-  return J([...r.guids()].sort().map((g) => [g, r.doc(g), r.domains(g)]));
+  return J([...r.guids()].sort().map((g) => [g, (r.find(g, []) as AssetDoc | undefined), r.domains(g)]));
 }
 
 /** 跑一遍。哪一下不对 = 抛（错里有种子、第几下、动作、哪张表）。交回做了多少下、抛了几次、每种动作几次。 */

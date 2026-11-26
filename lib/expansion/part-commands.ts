@@ -19,7 +19,7 @@
 //   原来「挪到别的主人并指定位置」= 调的人在一个手势里先后跑这两条。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——存的字段、part.add 的 part.asset、part.setAsset 的参数 asset。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：十条都是上层（tier "high"）；part.setProperty 也收 value（一个值给全部；values / value 正好给一个）。
-import type { AssetWriter, Guid } from "../asset-workpiece/index.ts";
+import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import type { CommandRegistry, Param } from "../command-registry/index.ts";
 import type { Json, WritePass } from "../undo/index.ts";
 import { isObj, readableItem, type PartItem } from "./parts-read.ts";
@@ -34,7 +34,7 @@ const OWNER: Param = { shape: { kind: "guid" }, doc: "The asset whose parts list
 function bad(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
 /** owner 在、parts 没有这个键（= 没有部件）或者是一张清单；交回有没有 parts 这个键。不过清单里的项。 */
 function ownerOf(cmd: string, w: AssetWriter, owner: Guid, what = "owner"): { keyed: boolean } {
-  const d = w.doc(owner);
+  const d = (w.find(owner, []) as AssetDoc | undefined);
   if (!d) bad(cmd, `${what} ${owner} is not there`);
   if (!has(d, "parts")) return { keyed: false };
   if (!Array.isArray(d.parts)) bad(cmd, `parts of ${what} ${owner} can't be read`);
@@ -57,7 +57,7 @@ function needPart(cmd: string, w: AssetWriter, owner: Guid, id: Guid, keyed: boo
 /** 按身份取不到、或写的时候库拒了，才走这一遍（出错的路，随这张清单长；正常的路不走）：清单认不出身份的时候说清为什么——
  *  有一项没有 guid = 读不了；有一个 guid 出现两次 = 说是哪一个。说得出就抛；都不是 = 交回，调的人照原来的话说。 */
 function whyNot(cmd: string, w: AssetWriter, owner: Guid, what: string): void {
-  const L = (w.doc(owner) as { parts?: unknown } | undefined)?.parts;
+  const L = ((w.find(owner, []) as AssetDoc | undefined) as { parts?: unknown } | undefined)?.parts;
   if (!Array.isArray(L)) return;
   const seen = new Set<string>();
   for (const v of L as unknown[]) {

@@ -4,7 +4,7 @@
 // 它认识：一样东西（GUID）、指着、次数、根。它不认识这份 JSON 里任何一个键是什么意思。
 // orphans 从头数：不问任何表，把走到的每样东西的 JSON 现翻一遍（./refs.ts 的 eachRefIn；大刀第十五刀第 1 节起什么算引用只在那里说）。
 // 代价（指导意见）：inventory 随东西的个数；orphans 随整份文件。这两句给面板问，不放进每帧的路上。
-import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
 import { DependencyGraph } from "./graph.ts";
 import { eachRefIn } from "./refs.ts";
 
@@ -12,7 +12,7 @@ export interface InventoryRow { readonly guid: Guid; readonly type: string; read
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 function needReader(r: AssetReader, who: string): void {
-  if (!r || typeof r !== "object" || typeof r.doc !== "function" || typeof r.guids !== "function" || typeof r.has !== "function") throw new Error(`${who}: give it an AssetReader`);
+  if (!r || typeof r !== "object" || typeof r.find !== "function" || typeof r.guids !== "function" || typeof r.has !== "function") throw new Error(`${who}: give it an AssetReader`);
 }
 
 /** 家当：这份文件里每一样东西，和它被几样别的东西直接指着（自己指自己不算；照 guid 排）。
@@ -21,7 +21,7 @@ export function inventory(reader: AssetReader, dep: DependencyGraph): readonly I
   needReader(reader, "inventory");
   if (!(dep instanceof DependencyGraph)) throw new Error("inventory: dep is the DependencyGraph");
   const out: InventoryRow[] = [];
-  for (const g of reader.guids()) out.push(Object.freeze({ guid: g, type: reader.doc(g)!._type, users: dep.userCount(g) }));
+  for (const g of reader.guids()) out.push(Object.freeze({ guid: g, type: (reader.find(g, []) as AssetDoc | undefined)!._type, users: dep.userCount(g) }));
   return Object.freeze(out.sort((x, y) => byStr(x.guid, y.guid)));
 }
 
@@ -38,7 +38,7 @@ export function orphans(reader: AssetReader, roots: Iterable<Guid>): readonly Gu
   const next = new Set<Guid>();
   while (stack.length) {
     next.clear();
-    eachRefIn(r.doc(stack.pop()!), (t) => next.add(t));
+    eachRefIn((r.find(stack.pop()!, []) as AssetDoc | undefined), (t) => next.add(t));
     for (const b of next) if (r.has(b) && !reached.has(b)) { reached.add(b); stack.push(b); }
   }
   const out: Guid[] = [];

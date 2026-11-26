@@ -7,7 +7,7 @@
 // 它认识：parts 那张对着 guid 的清单、部件的 asset、摆。不认识别的引用。读法直接在图上，每个读先 fresh()。
 // 坏了：照 lib/derived（补账抛 = 记 fault、从头重算；重算也抛 = 读就抛）。
 // 代价（指导意见）：没人问 = 不花；补一次 = 账上那几个主人（照 place-book.ts）；从头重算随整份文件。
-import type { AssetCursor, AssetReader, AssetTouched, Guid } from "../asset-workpiece/index.ts";
+import type { AssetDoc, AssetCursor, AssetReader, AssetTouched, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { partsIn } from "./parts-read.ts";
@@ -35,7 +35,7 @@ export interface PartSource {
 type Row = ReadonlyMap<Guid, number> | undefined;
 
 export function needPartSource(src: PartSource, who: string): void {
-  if (!src || typeof src !== "object" || typeof src.cursor !== "function" || !src.derived || typeof src.derived.add !== "function" || !src.reader || typeof src.reader.doc !== "function") throw new Error(`${who}: give it the AssetWorkpiece (reader, cursor, derived)`);
+  if (!src || typeof src !== "object" || typeof src.cursor !== "function" || !src.derived || typeof src.derived.add !== "function" || !src.reader || typeof src.reader.find !== "function") throw new Error(`${who}: give it the AssetWorkpiece (reader, cursor, derived)`);
 }
 
 function placesOf(row: Row, bad: boolean): readonly Guid[] { return !row || !row.size || bad ? EMPTY : Object.freeze([...row.keys()].sort(byStr)); }
@@ -96,7 +96,7 @@ export class PartGraph implements PartReads {
   static scan(reader: AssetReader): PartReads {
     const t = new PairCounts<Guid, Guid>("PartGraph.scan");
     for (const g of reader.guids()) {
-      const ps = partsIn(reader.doc(g));
+      const ps = partsIn((reader.find(g, []) as AssetDoc | undefined));
       if (ps === "unreadable") continue;
       for (const it of ps) t.bump(g, it.asset.ref, 1);
     }
