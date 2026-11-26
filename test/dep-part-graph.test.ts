@@ -111,7 +111,7 @@ describe("第十三刀（改）测试第 2、5、7、8 条：每次发布之后�
       eq(gs.dep.fault, null, "依赖图没出过错"); eq(gs.parts.fault, null, "部件图没出过错");
     }
     for (const n of ["发布:commit", "发布:cancel", "发布:undo", "发布:redo", "边", "认得出认不出变了", "规矩拒了", "命令失败退回去", "写:seq", "写:whole", "写:remove", "写:setOf", "写:inPlace", "写:overrideDeep",
-      "成:part.add", "成:part.setAsset", "成:asset.remove", "成:setProp"]) assert((sum[n] ?? 0) > 2, `走到了 ${n}：${sum[n] ?? 0}`);
+      "成:part.add", "成:part.setAsset", "成:asset.delete", "成:setProp"]) assert((sum[n] ?? 0) > 2, `走到了 ${n}：${sum[n] ?? 0}`);
   });
 });
 
@@ -244,7 +244,7 @@ describe("第十三刀（改）测试第 5 条：变了的边（手写）", () =
     gs.parts.onSettled((c, e) => { if (!c) return; last = e; const now = placeCounts(r); edgesCover(snap, now, e!, `publish ${c.why}`); snap = now; });
     const step = (what: string, fn: () => void, wantE: string) => { last = null; fn(); eq(last === null ? null : sortEdges(last), wantE, what); eq(gs.parts.fault, null, `${what}: 没出错`); };
     step("加部件：1 多摆一次 4", () => g.do({ name: "part.add", args: { owner: gid(1), part: { guid: P(5), asset: gid(4) } } }), E([1, 4]));
-    step("删部件：1 摆 3 从两次变一次", () => g.do({ name: "part.remove", args: { owner: gid(1), parts: [P(2)] } }), E([1, 3]));
+    step("删部件：1 摆 3 从两次变一次", () => g.do({ name: "part.delete", args: { owner: gid(1), parts: [P(2)] } }), E([1, 3]));
     step("换摆的是谁：p1 从 2 换成 3", () => g.do({ name: "part.setAsset", args: { owner: gid(1), parts: [P(1)], asset: gid(3) } }), E([1, 2], [1, 3]));
     step("只改盖的、里面提到一种材质：摆的次数没动 = 空的", () => g.do({ name: "part.setProperty", args: { owner: gid(1), parts: [P(1)], name: "material", values: [{ ref: gid(4) }] } }), "[]");
     step("整张 parts 换掉，guid 重了（重的那一项摆 4）", () => g.do({ name: "setProp", args: { guid: gid(2), name: "parts", value: [it2(6, 1), { ...it2(6, 4) }] } }), E([2, 1], [2, 3], [2, 4]));
@@ -325,7 +325,7 @@ describe("第十三刀（改）测试第 8 条：分摆和提到；两个时刻�
     W.put(o.pass, gid(1), ["parts", { by: "guid", is: P(2) }, "override", "look"], ["layers"], [[{ tex: { ref: gid(0x32) } }]]);
     o.commit();
     eq(U2(1), want([2, "place", 2], [0x32, "mention", 2]), "改 override 里更深的一处：跟上");
-    g.do({ name: "part.remove", args: { owner: gid(1), parts: [P(1)] } });
+    g.do({ name: "part.delete", args: { owner: gid(1), parts: [P(1)] } });
     eq(U2(1), want([2, "place", 1], [0x32, "mention", 1]), "删掉一项：它盖的提到一起没了");
     g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(9), asset: { ref: gid(0x31) }, override: { material: { ref: gid(2) } } }] } });
     eq(U2(1), want([2, "mention", 1], [0x31, "place", 1]), "整张 parts 换掉：对");

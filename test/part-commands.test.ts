@@ -157,10 +157,10 @@ const CASES: Record<string, Case> = {
       [{ owner: gid(1), part: { guid: P(20), asset: gid(4), x: 1 } }, "unknown key"], [{ owner: gid(1), part: { guid: "", asset: gid(4) } }, "part.guid"],
     ],
   },
-  "part.remove": {
-    call: { name: "part.remove", args: { owner: gid(1), parts: [P(1), P(3)] } },
+  "part.delete": {
+    call: { name: "part.delete", args: { owner: gid(1), parts: [P(1), P(3)] } },
     check: (k) => first(expectEq("剩下的", partIds(k, 1), [P(2)]), expectEq("原样", findPart(k, 1, 2), item(2, 3, { transform: { position: [1, 0, 0] }, display: { hidden: true } }))),
-    alt: { name: "part.remove", args: { owner: gid(1), parts: [P(2)] } },
+    alt: { name: "part.delete", args: { owner: gid(1), parts: [P(2)] } },
     bad: [
       [{ owner: gid(1), parts: [] }, "non-empty list"], [{ owner: gid(1), parts: P(1) }, "non-empty list"], [{ owner: gid(1), parts: [P(99)] }, "is not in the parts"],
       [{ owner: gid(1), parts: [P(1), P(1)] }, "twice"], [{ owner: gid(0x99), parts: [P(1)] }, "is not there"], [{ owner: gid(5), parts: [P(1)] }, "can't be read"], [{ owner: gid(1) }, "missing arg parts"],
@@ -317,7 +317,7 @@ describe("大刀第十六刀测试第 5 条：十万个部件的主人上挪一�
     run({ name: "part.reorder", args: { owner: gid(1), part: P(50_000), before: P(3) } });
     run({ name: "part.setOwner", args: { owner: gid(1), part: P(60_000), to: gid(3) } });
     run({ name: "part.setAsset", args: { owner: gid(1), parts: [P(70_000)], asset: gid(3) } });
-    run({ name: "part.remove", args: { owner: gid(1), parts: [P(80_000)] } });
+    run({ name: "part.delete", args: { owner: gid(1), parts: [P(80_000)] } });
     eq(U.jsonIdentityBuilds() - b0, 0, "四条命令：身份表一次没重编");
     const ids = partIds(k, 1);
     eq(J([ids.length, ids.indexOf(P(50_000)) < ids.indexOf(P(3)), ids.includes(P(60_000)), ids.includes(P(80_000))]), J([N - 2, true, false, false]), "先后、挪走、删掉都对");

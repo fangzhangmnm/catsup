@@ -147,7 +147,7 @@ describe("第十一刀测试第 2 条：一次发布答什么（第 2 节那张�
     s.run("part.reorder", { owner: gid(2), part: P(4) });
     eq(show(s.src.changedSince(r0)), J({ g: [], p: [4, 6] }));
   });
-  row("parts 里删一项：X 下面的（删掉之后）+ 变了的边", (s) => s.run("part.remove", { owner: gid(2), parts: [P(4)] }), { g: [], p: [4] });
+  row("parts 里删一项：X 下面的（删掉之后）+ 变了的边", (s) => s.run("part.delete", { owner: gid(2), parts: [P(4)] }), { g: [], p: [4] });
   row("点名一：挪一个部件的 override.transform → 几何空、位置表只要它的 asset 和下面，不带兄弟", (s) => s.run("part.setProperty", { owner: gid(1), parts: [P(1)], name: "transform", values: [at(9)] }), { g: [], p: [2, 4] });
   row("一项的 override 整个（原来没有）：它的 asset 和下面", (s) => s.run("part.setProperty", { owner: gid(5), parts: [P(6)], name: "edit", values: [{ locked: true }] }), { g: [], p: [3] });
   row("override.display（asset 是组）：asset 下面的网格体", (s) => s.run("part.setProperty", { owner: gid(1), parts: [P(5)], name: "display", values: [{ hidden: true }] }), { g: [], p: [3] });
@@ -192,7 +192,7 @@ describe("第十一刀测试第 3 条：少答一样就对不上的四种（跟�
   it("删一个部件：它摆的那样东西从引擎手上没了", () => {
     const s = scene(), A = new SourceMirror(); A.sync(s.src);
     assert(A.placements.has(gid(4)), "开头有 4");
-    s.run("part.remove", { owner: gid(2), parts: [P(4)] });
+    s.run("part.delete", { owner: gid(2), parts: [P(4)] });
     same(s, A, "删部件");
     eq(A.placements.has(gid(4)), false, "4 没了");
   });
@@ -433,14 +433,14 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
 
   /** 一条随机的写：七条部件命令、改自己的 property、改点、加删点、默认平滑、种类、显示不读的列、加删一样东西。 */
   const call = (): U.Call => {
-    const n = pick(["part.add", "part.add", "part.remove", "part.setOwner", "part.reorder", "part.setAsset", "part.setProperty", "part.revertProperty", "part.setProperty", "part.revertProperty", "asset.shallowCopy", "part.makeUnique",
+    const n = pick(["part.add", "part.add", "part.delete", "part.setOwner", "part.reorder", "part.setAsset", "part.setProperty", "part.revertProperty", "part.setProperty", "part.revertProperty", "asset.shallowCopy", "part.makeUnique",
       "own", "own", "point", "point", "addPoint", "delPoint", "smooth", "kind", "unread", "unread", "note", "edgeTable", "addAsset", "removeAsset"]);
     const os = owners(), O = os.length ? pick(os) : gid(1), ps = partIds(O), X = ps.length ? pick(ps) : P(0xfff);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(0xfff)]);
     const M = meshes().length ? pick(meshes()) : gid(2);
     switch (n) {
       case "part.add": return { name: n, args: { owner: someAsset(), part: { guid: P(++pn), asset: someAsset(), ...(R0() < 0.4 ? { override: { transform: val("transform") } } : {}) } } };
-      case "part.remove": return { name: n, args: { owner: O, parts: some() } };
+      case "part.delete": return { name: n, args: { owner: O, parts: some() } };
       case "part.setOwner": return { name: n, args: { owner: O, part: X, to: R0() < 0.15 ? O : someAsset() } };
       case "part.reorder": return { name: n, args: { owner: O, part: X, ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) } };
       case "part.setAsset": return { name: n, args: { owner: O, parts: some(), asset: someAsset() } };
@@ -528,7 +528,7 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
 }
 
 describe("第十一刀测试第 4 条：随机走，三个假引擎（甲每步跟、乙每步丢了重拿、丙每七步跟）", () => {
-  const need = ["成:part.add", "成:part.remove", "成:part.setOwner", "成:part.reorder", "成:part.setAsset", "成:part.setProperty", "成:part.revertProperty", "成:asset.shallowCopy", "成:part.makeUnique",
+  const need = ["成:part.add", "成:part.delete", "成:part.setOwner", "成:part.reorder", "成:part.setAsset", "成:part.setProperty", "成:part.revertProperty", "成:asset.shallowCopy", "成:part.makeUnique",
     "成:own:transform", "成:own:display", "成:own:edit", "成:nudge", "成:addRows", "成:churnRows", "成:smooth", "成:kind", "成:note", "成:dropTable", "成:putTable", "成:addCol", "成:delCol", "成:mesh", "成:remove",
     "undo", "redo", "帧", "帧后落定", "帧后取消", "改回原值", "规矩拒了", "眼睛", "丙比了", "发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame"];
   for (const seed of [7, 2026, 1123]) it(`种子 ${seed}：三百步`, () => {

@@ -2,11 +2,11 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 15 条，按级分两段（底层在前），段里照名字排。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 16 条，按级分两段（底层在前），段里照名字排。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
 
-## 底层命令（5 条）
+## 底层命令（6 条）
 
 照工件写的面一一对应，参数原样往下交，写的面抛什么就是什么。不变量不在命令里查，靠落定前的规矩。
 
@@ -20,19 +20,16 @@ Adds a new asset with the given type and properties.
   - `type`（必有）：string — The asset type (one of the registered types).
   - `properties`（可省）：map string → json（可以空） — Its properties (default: none).
 
-### asset.insertItems
+### asset.copy
 
-Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end.
+Copies an asset (its properties and tables) to a new guid.
 
 - 组：asset
 - 参数：
-  - `guid`（必有）：guid — The asset to write.
-  - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the list.
-  - `by`（必有）：string — The id field of the list's items.
-  - `items`（必有）：list of json — The items to insert, in order.
-  - `before`（可省）：string | number — Insert before the item with this id (default: at the end).
+  - `from`（必有）：guid — The asset to copy.
+  - `to`（必有）：guid — The new asset's guid (not in this file yet).
 
-### asset.remove
+### asset.delete
 
 Removes the given assets; their users are left pointing at nothing.
 
@@ -40,7 +37,7 @@ Removes the given assets; their users are left pointing at nothing.
 - 参数：
   - `guids`（必有）：list of guid（不许重） — Assets in this file.
 
-### asset.removeValues
+### asset.deletePropertyValues
 
 Removes children from one container of an asset's properties (keys of a dictionary, or items of a list with ids), or the place given by `sub` inside each.
 
@@ -52,7 +49,19 @@ Removes children from one container of an asset's properties (keys of a dictiona
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
-### asset.setValues
+### asset.insertPropertyItems
+
+Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end.
+
+- 组：asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the list.
+  - `by`（必有）：string — The id field of the list's items.
+  - `items`（必有）：list of json — The items to insert, in order.
+  - `before`（可省）：string | number — Insert before the item with this id (default: at the end).
+
+### asset.setPropertyValues
 
 Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two.
 
@@ -100,6 +109,15 @@ Adds one part to the owner's parts list, before the given part or at the end.
     - `override`（可省）：map string → json（可以空） — This part's own property values; each covers the property of the same name on the asset it uses.
   - `before`（可省）：string — A part's guid (a non-empty string).
 
+### part.delete
+
+Removes the given parts from the owner's parts list.
+
+- 组：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+
 ### part.makeUnique
 
 Copies the one asset the given parts place to a new guid and makes those parts place the copy.
@@ -109,15 +127,6 @@ Copies the one asset the given parts place to a new guid and makes those parts p
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `guid`（必有）：guid — The new guid for the copy.
-
-### part.remove
-
-Removes the given parts from the owner's parts list.
-
-- 组：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
 
 ### part.reorder
 

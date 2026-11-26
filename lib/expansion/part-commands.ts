@@ -103,8 +103,8 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** owner、parts：删这几项。 */
-  reg.define({ name: "part.remove", tier: "high", doc: "Removes the given parts from the owner's parts list.", params: { owner: OWNER, parts: PART_IDS }, run(w, p, a) {
-    const C = "part.remove", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
+  reg.define({ name: "part.delete", tier: "high", doc: "Removes the given parts from the owner's parts list.", params: { owner: OWNER, parts: PART_IDS }, run(w, p, a) {
+    const C = "part.delete", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
     needParts(C, w, owner, ids, keyed);
     w.delete(p, owner, ["parts"], ids, { by: "guid" });
   } });

@@ -1,13 +1,15 @@
 // lib/asset-commands/index.ts —— 底层命令：照工件写的面一一对应（大刀第二十刀第 2 节；施工单 ai-docs/20261121-big-knife-workorder.md「第二十刀」；
 //   设计 ai-docs/20261124-command-tiers-design.md，user 1.572「三条规矩 同意」「批量和高效 同意」「名字先按你的来」「做」）。
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）。一个出口：registerAssetCommands(reg)。
-// 五条，级都是 "low"：asset.add（写的面 add）、asset.setValues（put）、asset.insertItems（insert）、asset.removeValues（delete）、
-//   asset.remove（remove；第十二刀起住 lib/dependency，第二十刀搬到这里）。
+// 六条，级都是 "low"：asset.add（写的面 add）、asset.setPropertyValues（put）、asset.insertPropertyItems（insert）、asset.deletePropertyValues（delete）、
+//   asset.delete（remove；第十二刀起住 lib/dependency，第二十刀搬到这里）、asset.copy（copy；第二十一刀新登记）。
 // 参数原样往下交，写的面抛什么就是什么（头三个保留的键照旧写不了，那是写的面拦的）。这里只多两件写的面上没有的：
-//   asset.setValues 的 values / value 正好给一个（value = 一个值给全部目标）；asset.remove 先查每样都在（一样不在 = 什么都没删）。
+//   asset.setPropertyValues 的 values / value 正好给一个（value = 一个值给全部目标）；asset.delete 先查每样都在（一样不在 = 什么都没删）。
 // 不变量不在这里查：靠落定前的规矩和各层自己的容错（三条规矩第 2 条）。
-// 不登：asset.copy（抄一样东西已经有上层的 asset.shallowCopy，统筹定的）；表的那几条、字节（施工单「这一刀不做」）。
+// 不登：表的那几条、字节（施工单「这一刀不做」）。上层的 asset.shallowCopy、part.makeUnique 里面照旧直接叫写的面 copy，不经 asset.copy。
 // 出自己文件夹只拿类型：工件（写的面、路、身份）、登记册（施工单第 5 节第 6 条）。JSON 值的类型从写的面 put 的签名上取。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 1 段）：照 user 定的名字改名（setValues → setPropertyValues、insertItems → insertPropertyItems、
+//   removeValues → deletePropertyValues、remove → delete）；新登记 asset.copy（from、to），写的面上的方法名不动。
 import type { AssetWriter, Guid, JsonId, JsonPath } from "../asset-workpiece/index.ts";
 import type { CommandRegistry, Param, Shape } from "../command-registry/index.ts";
 
@@ -38,7 +40,7 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>): void {
       w.add(p, a.guid as Guid, a.type as string, has(a, "properties") ? a.properties as { readonly [k: string]: Json } : undefined);
     } });
 
-  reg.define({ name: "asset.setValues", tier: "low", doc: "Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two.",
+  reg.define({ name: "asset.setPropertyValues", tier: "low", doc: "Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two.",
     params: {
       guid: GUID, at: AT, ids: IDS,
       values: { shape: { kind: "list", of: { kind: "json" } }, optional: true, doc: "One value per child, in the same order as ids." },
@@ -46,13 +48,13 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>): void {
       by: BY, sub: SUB,
     },
     run(w, p, a) {
-      const C = "asset.setValues", hv = has(a, "values"), h1 = has(a, "value");
+      const C = "asset.setPropertyValues", hv = has(a, "values"), h1 = has(a, "value");
       if (hv === h1) bad(C, hv ? "give values or value, not both" : "give values or value");
       const ids = a.ids as JsonId[], values = hv ? a.values as Json[] : ids.map(() => a.value as Json);
       w.put(p, a.guid as Guid, a.at as JsonPath, ids, values, opts(a));
     } });
 
-  reg.define({ name: "asset.insertItems", tier: "low", doc: "Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end.",
+  reg.define({ name: "asset.insertPropertyItems", tier: "low", doc: "Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end.",
     params: {
       guid: GUID, at: { ...AT, doc: "Path from the top of the asset's properties to the list." },
       by: { shape: { kind: "string" }, doc: "The id field of the list's items." },
@@ -63,19 +65,28 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>): void {
       w.insert(p, a.guid as Guid, a.at as JsonPath, a.items as Json[], { by: a.by as string, ...(has(a, "before") ? { before: a.before as JsonId } : {}) });
     } });
 
-  reg.define({ name: "asset.removeValues", tier: "low", doc: "Removes children from one container of an asset's properties (keys of a dictionary, or items of a list with ids), or the place given by `sub` inside each.",
+  reg.define({ name: "asset.deletePropertyValues", tier: "low", doc: "Removes children from one container of an asset's properties (keys of a dictionary, or items of a list with ids), or the place given by `sub` inside each.",
     params: { guid: GUID, at: AT, ids: IDS, by: BY, sub: SUB },
     run(w, p, a) {
       w.delete(p, a.guid as Guid, a.at as JsonPath, a.ids as JsonId[], opts(a));
     } });
 
-  reg.define({ name: "asset.remove", tier: "low", doc: "Removes the given assets; their users are left pointing at nothing.",
+  reg.define({ name: "asset.delete", tier: "low", doc: "Removes the given assets; their users are left pointing at nothing.",
     params: { guids: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, doc: "Assets in this file." } },
     run(w, p, a): number {
       const gs = a.guids as Guid[];
-      for (const g of gs) if (!w.has(g)) bad("asset.remove", `guids: ${g} is not in this file`);
+      for (const g of gs) if (!w.has(g)) bad("asset.delete", `guids: ${g} is not in this file`);
       for (const g of gs) w.remove(p, g);
       return gs.length;
+    } });
+
+  reg.define({ name: "asset.copy", tier: "low", doc: "Copies an asset (its properties and tables) to a new guid.",
+    params: {
+      from: { shape: { kind: "guid" }, doc: "The asset to copy." },
+      to: { shape: { kind: "guid" }, doc: "The new asset's guid (not in this file yet)." },
+    },
+    run(w, p, a) {
+      w.copy(p, a.from as Guid, a.to as Guid);
     } });
 }
 
