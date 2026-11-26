@@ -23,7 +23,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     eq(J(stats.deadCells.slice(0, 3)), "[]", "笨办法从头数：每个行号格都指着活着的行");
     assert((r.done.testIdx ?? 0) > 300, `行号动作做得够：${J(r.done)}`);
     assert(stats.committedWithIndex > 30, `带行号命令的手势落定过：${J(stats)}`);
-    assert(stats.refusedByIndex > 30, `被规矩 index 拒过：${J(stats)}`);
+    assert(stats.refusedByIndex > 15, `被规矩 index 拒过（第三十刀换成 asset.addAttribute 后，乱写的一部分在命令那一层就被拒，约 29 次）：${J(stats)}`);
   });
   it("同一步删第 r 行再加一行（文档的口）：新行不是 r；还指着 r 的落定时被拒、什么都没变；指着新行的过", () => {
     const d = maker([columnSums()]), G = gid(1), live = () => { const t = d.reader.table(G, "pt")!, o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
