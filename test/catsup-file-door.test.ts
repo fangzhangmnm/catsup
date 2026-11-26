@@ -40,7 +40,7 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
     const d = r.doc(g)!;
     eq(Object.keys(d).join(","), "_type,_etag,_timestamp,name,size");
     eq(`${d._type} ${d._etag} ${d._timestamp}`, "definitions e-box 2026-11-22T10:00:00Z");
-    eq(r.kinds(g).slice().sort().join(","), "fc,pt");
+    eq(r.domains(g).slice().sort().join(","), "fc,pt");
     eq(cols(f, g, "pt"), "p:f64x3=0,0,0,1,0,0,1,1,0,0,1,0,0,0,1,1,0,1,1,1,1,0,1,1 w:f64x1=1,1,1,1,0.5,0.5,0.5,0.5");
     eq(cols(f, g, "fc"), "v:index>ptx4?=0,3,2,1,4,5,6,7,0,1,5,4,1,2,6,5,2,3,7,6,3,0,4,7|1,1,1,1,1,1", "文件头的 index_of 点到的列 = 行号列（第二十四刀）");
     eq(JSON.stringify(r.tableNotes(g)), '{"about":"a unit box"}', "说明原样；index_of 不进说明");
@@ -116,10 +116,10 @@ describe("第五刀第 10 条：进门的一张表（第 5 节每一条造一个
     ["宽度超过上限", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("F64", [1, 65], new Array(65).fill(0)) }))), "droppable", DEF, /^geometry: /],
     ["optional 的「没有」那一格不是 0", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [2], [0, 7]), "pt.a.has": T("BOOL", [2], [1, 0]) }))), "droppable", DEF, /^geometry: column pt\.a row 1: marked none but holds 7/],
     ["文件头的 index_of 不是 JSON", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { index_of: "{" }))), "droppable", DEF, /^geometry: the header key index_of is not JSON/],
-    ["index_of 的值不是字符串", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { index_of: '{"pt.a":1}' }))), "droppable", DEF, /^geometry: .*not a kind name/],
+    ["index_of 的值不是字符串", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { index_of: '{"pt.a":1}' }))), "droppable", DEF, /^geometry: .*not a domain name/],
     ["index_of 点到的列不在", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { index_of: '{"pt.b":"pt"}' }))), "droppable", DEF, /^geometry: .*names column pt\.b/],
     ["行号列不是 I32", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("F64", [1], [0]) }, { index_of: '{"pt.a":"pt"}' }))), "droppable", DEF, /^geometry: .*not I32/],
-    ["index_of 说的那种这份几何里没有", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { index_of: '{"pt.a":"zz"}' }))), "droppable", DEF, /^geometry: .*"zz" is not a kind in this geometry/],
+    ["index_of 说的那种这份几何里没有", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { index_of: '{"pt.a":"zz"}' }))), "droppable", DEF, /^geometry: .*"zz" is not a domain in this geometry/],
     ["不能带几何的类型有几何", edit((m) => { m.set(`workpiece/materials/${gid(2)}/material.json`, enc("{}")); m.set(`workpiece/materials/${gid(2)}/geometry.safetensors`, st({ "pt.a": T("F64", [1], [1]) })); }), "droppable", `workpiece/materials/${gid(2)}/geometry.safetensors`, /does not carry geometry/],
     ["不能带内容的类型有内容文件", edit((m) => { m.set(`workpiece/materials/${gid(2)}/material.json`, enc("{}")); m.set(`workpiece/materials/${gid(2)}/image.png`, PNG); }), "droppable", `workpiece/materials/${gid(2)}/image.png`, /does not carry content/],
     ["两个内容文件（第二个起）", edit((m) => { const t = `workpiece/textures/${gid(2)}/`; m.set(t + "texture.json", enc("{}")); m.set(t + "image.ora", enc("o")); m.set(t + "image.png", PNG); }), "droppable", `workpiece/textures/${gid(2)}/image.png`, /a second content file/],

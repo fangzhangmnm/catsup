@@ -83,7 +83,7 @@ export function lookOf(r: AssetReader, stamps = true): string {
     const d = r.doc(g)!;
     let doc: Record<string, unknown> = d;
     if (!stamps) { doc = {}; for (const k of Object.keys(d)) if (k !== "_etag" && k !== "_timestamp") Object.defineProperty(doc, k, { value: d[k], enumerable: true }); }
-    const tables = r.kinds(g).map((k) => {
+    const tables = r.domains(g).map((k) => {
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
       return [k, live, t.columns().map((c) => {

@@ -15,7 +15,7 @@ export const folderOf = (type: string, guid: Guid): string => `workpiece/${type}
 export interface ReadAsset {
   readonly folder: string; readonly guid: Guid; readonly type: string;
   readonly doc: AssetDoc;
-  readonly kinds: ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ColumnInit[] }>;
+  readonly domains: ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ColumnInit[] }>;
   readonly notes: Readonly<Record<string, string>> | null;
   readonly content: { readonly format: string; readonly bytes: Uint8Array } | null;
 }
@@ -42,7 +42,7 @@ export function makeBlob(opts: FileOptions, format: string, bytes: Uint8Array): 
 export function loadAll(aw: AssetWorkpiece, assets: Iterable<ReadAsset>, opts: FileOptions, trial = false): void {
   for (const a of assets) {
     aw.load.asset(a.guid, a.doc);
-    for (const [kind, t] of a.kinds) aw.load.table(a.guid, kind, t.rows, t.columns);
+    for (const [domain, t] of a.domains) aw.load.table(a.guid, domain, t.rows, t.columns);
     if (a.notes) aw.load.tableNotes(a.guid, a.notes);
     if (a.content) aw.load.blob(a.guid, trial ? new RawBytes(a.content.bytes, a.content.format) : makeBlob(opts, a.content.format, a.content.bytes));
   }

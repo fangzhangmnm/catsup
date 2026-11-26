@@ -55,8 +55,8 @@ describe("第二十四刀：规矩 index 是工件自带的", () => {
       ["删了被指着的行", (k, p) => k.aw.writer.table(G, "pt")!.removeRows(p as never, [2]), "ed.v row 1: 2 is not a live row of pt"],
       ["写一个越界的号", (k, p) => k.aw.writer.table(G, "ed")!.set(p as never, "v", [0], [0, 4]), "ed.v row 0: 4 is not a live row of pt"],
       ["加一行指着没有的", (k, p) => { const t = k.aw.writer.table(G, "ed")!, [r] = t.addRows(p as never, 1); t.set(p as never, "v", [r], [1, 9]); }, "ed.v row 2: 9 is not a live row of pt"],
-      ["加一列行号指着这样东西没有的那种", (k, p) => k.aw.writer.table(G, "ed")!.addColumn(p as never, { name: "w", type: "index", of: "zz", optional: true }, [0, 0]), `ed.w: of "zz" is not a kind it has`],
-      ["拿掉被指着的那张表", (k, p) => k.aw.writer.removeTable(p as never, G, "pt"), `ed.v: of "pt" is not a kind it has`],
+      ["加一列行号指着这样东西没有的那种", (k, p) => k.aw.writer.table(G, "ed")!.addColumn(p as never, { name: "w", type: "index", of: "zz", optional: true }, [0, 0]), `ed.w: of "zz" is not a domain it has`],
+      ["拿掉被指着的那张表", (k, p) => k.aw.writer.removeTable(p as never, G, "pt"), `ed.v: of "pt" is not a domain it has`],
     ];
     for (const [what, write, detail] of cases) {
       const k = kit(), x = direct(k);

@@ -251,7 +251,7 @@ describe("第十刀测试第 2 条：into——一千个兄弟里只有一个通
     const note = (g: unknown) => { const k = String(g); asked.set(k, (asked.get(k) ?? 0) + 1); };
     const spy: AssetReader = {
       has: (g) => (note(g), r.has(g)), guids: () => r.guids(), doc: (g) => (note(g), r.doc(g)), find: (g, p) => (note(g), r.find(g, p)),
-      kinds: (g) => (note(g), r.kinds(g)), table: (g, k) => (note(g), r.table(g, k)), blob: (g) => (note(g), r.blob(g)), tableNotes: (g) => (note(g), r.tableNotes(g)),
+      domains: (g) => (note(g), r.domains(g)), table: (g, k) => (note(g), r.table(g, k)), blob: (g) => (note(g), r.blob(g)), tableNotes: (g) => (note(g), r.tableNotes(g)),
     };
     const visits: string[] = [], intoAsked: string[] = [];
     walk(spy, gid(1), (o) => { visits.push(o.asset); return "descend"; }, { into: (asset) => (intoAsked.push(asset), asset === MID || asset === TARGET) });

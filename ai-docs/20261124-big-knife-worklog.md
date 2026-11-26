@@ -716,3 +716,32 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
 
 - 01:24 测试写完，`npm test` 4069 过 0 红 10 待办，`tsc --noEmit` 干净；
 - 01:27 弄坏、量完。
+
+### 第二十七刀丁：kind 改叫 domain（01:28 开工；Claude Opus 5.5，Catsup小弟）
+
+#### 做了什么
+
+- 照统筹的先后，甲做完再改名。纯改名：tsc 照出所有用到的地方，`npm test` 4069 过 0 红 10 待办，和改名之前一样。
+- 改了的：
+  - lib/asset-workpiece：读的面和写的面 `kinds(guid)` → `domains(guid)`，参数、局部名、出错的话、注释里的「种类」；
+  - lib/mesh：`MeshTables.kinds()` → `domains()`，参数；
+  - 显示里读表的那几处；
+  - lib/catsup-file：format、file、door、options 四个文件，读进来的几何那一栏 `kinds` → `domains`，出错的话（`<kind>.<column>` → `<domain>.<column>` 等）。
+- 没动的：
+  - 交回结果里分种类的 `kind`（`"mesh"` / `"unreadable"` / `"drawn"`）；
+  - shape 的 `kind`；
+  - lib/undo 撤销账本的 `kind`（数字，不是图元的种类）；
+  - 老的 lib/workpiece 和对着它的测试（`geometry.kinds()`）；
+  - 画画内核；
+  - 注释里「哪种类型」「一种类型」（是类型的意思）。
+
+#### 要报的
+
+- 出错的话里的 kind 也改了。比这些话的测试跟着改了 11 处，见 asset-workpiece、asset-workpiece-index-rule、catsup-file-format、catsup-file-door、catsup-file-save。
+- 测试工具箱里的测试命令（asset-workpiece-kit 的 `addGeo` / `removeGeo` 等）参数还叫 `kind`。调它的地方几十处，和 shape 的 `kind: "guid"` 混在一起，这次没动，要不要改等统筹定。
+- 文件里没有 kind 这个词，字节不变。
+
+#### 钟
+
+- 01:28 开工；
+- 01:32 全套绿。

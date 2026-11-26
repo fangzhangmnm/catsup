@@ -15,11 +15,11 @@ const W = (k: ReturnType<typeof fresh>) => k.aw.writer;
 describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么都没动）", () => {
   it("GUID 和种类：经读写的口（第九刀起表名怎么拼不出口，这里只从外面看得见的地方钉）", () => {
     const k = seeded(), r = k.aw.reader;
-    eq(r.kinds(gid(1)).join(","), "ed,pt", "列种类"); assert(r.table(gid(1), "pt") !== undefined, "按 GUID 和种类取表");
+    eq(r.domains(gid(1)).join(","), "ed,pt", "列种类"); assert(r.table(gid(1), "pt") !== undefined, "按 GUID 和种类取表");
     for (const [g, kind] of [["x", "pt"], [gid(1), ""], [gid(0xabc).toUpperCase(), "pt"], [gid(1), "a/b"]] as const) eq(r.table(g, kind), undefined, `${g} / ${kind}`);
-    eq(r.kinds("nope").length, 0, "坏 GUID 没有种类");
+    eq(r.domains("nope").length, 0, "坏 GUID 没有种类");
     const x = direct(k);
-    throwsLike(() => W(k).addTable(x.pass, gid(1), "a/b", 0, []), /kind/, "种类里有 /");
+    throwsLike(() => W(k).addTable(x.pass, gid(1), "a/b", 0, []), /domain/, "种类里有 /");
     throwsLike(() => W(k).addTable(x.pass, "nope", "a", 0, []), /GUID/, "坏 GUID");
     x.cancel();
   });
@@ -47,12 +47,12 @@ describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么�
       ["delete 保留的键", () => w.delete(p, gid(1), [], ["_etag"]), /reserved/],
       ["insert 路上保留的键", () => w.insert(p, gid(1), ["_type"], [{ id: 1 }], { by: "id" }), /reserved/],
       ["addTable 没有", () => w.addTable(p, gid(9), "pt", 1, cols), /no asset/],
-      ["addTable 种类有 /", () => w.addTable(p, gid(4), "a/b", 1, cols), /kind/],
-      ["addTable 种类空", () => w.addTable(p, gid(4), "", 1, cols), /kind/],
+      ["addTable 种类有 /", () => w.addTable(p, gid(4), "a/b", 1, cols), /domain/],
+      ["addTable 种类空", () => w.addTable(p, gid(4), "", 1, cols), /domain/],
       ["addTable 已经有", () => w.addTable(p, gid(1), "pt", 1, cols), /already/],
       ["addTable 列不对", () => w.addTable(p, gid(4), "pt", 2, cols), /./],
-      ["removeTable 没这个种类", () => w.removeTable(p, gid(1), "zz"), /no kind/],
-      ["removeTable 这样东西没有这种", () => w.removeTable(p, gid(3), "pt"), /no kind/],
+      ["removeTable 没这个种类", () => w.removeTable(p, gid(1), "zz"), /no domain/],
+      ["removeTable 这样东西没有这种", () => w.removeTable(p, gid(3), "pt"), /no domain/],
       ["setBlob 没有", () => w.setBlob(p, gid(9), new Tagged(1)), /no asset/],
       ["copy 来的没有", () => w.copy(p, gid(9), gid(10)), /no asset/],
       ["copy 去的已经有", () => w.copy(p, gid(1), gid(2)), /already/],
@@ -92,7 +92,7 @@ describe("第四刀定点 5：copy、repoint", () => {
     w.put(x.pass, gid(9), ["mat"], ["ref"], [gid(7)]); w.put(x.pass, gid(1), [], ["list"], [[1]]);
     eq(JSON.stringify(w.doc(gid(1))!.mat), JSON.stringify({ ref: gid(3) }), "改抄出来的那份，原来的不变（第七刀第 12 条）");
     eq(JSON.stringify(w.doc(gid(9))!.list), JSON.stringify([{ ref: gid(2) }, 5, { deep: { ref: gid(3) } }]), "改原来的，抄出来的不变");
-    eq(JSON.stringify(w.kinds(gid(9))), JSON.stringify(["ed", "pt"]));
+    eq(JSON.stringify(w.domains(gid(9))), JSON.stringify(["ed", "pt"]));
     const ta = w.table(gid(1), "pt")!, tb = w.table(gid(9), "pt")!;
     eq(tb.end, ta.end); eq(tb.alive(1), false, "死行还是死行"); eq([0, 2, 3].every((r) => tb.alive(r)), true);
     eq(JSON.stringify(tb.columns().map((c) => c.name)), JSON.stringify(["p", "sel", "o"]), "清单里的列也抄（第八刀：全抄；测试第 9 条）");
@@ -112,7 +112,7 @@ describe("第四刀定点 6：remove", () => {
     const k = seeded(), w = W(k), l0 = k.look();
     let x = direct(k);
     w.remove(x.pass, gid(1)); w.remove(x.pass, gid(2));
-    eq(w.has(gid(1)), false); eq(w.kinds(gid(1)).length, 0); eq(w.table(gid(1), "pt"), undefined); eq(w.blob(gid(2)), undefined);
+    eq(w.has(gid(1)), false); eq(w.domains(gid(1)).length, 0); eq(w.table(gid(1), "pt"), undefined); eq(w.blob(gid(2)), undefined);
     x.commit();
     const l1 = k.look();
     k.aw.history.undo(); eq(k.look(), l0, "撤销一起回来"); eq(tagOf(w.blob(gid(2))), 7);
@@ -143,10 +143,10 @@ describe("第四刀定点 9：load", () => {
     const k = fresh(), L = k.aw.load;
     L.asset(gid(1), { _type: "alien", _etag: null, _timestamp: null, x: [1] });
     L.table(gid(1), "pt", 1, [{ spec: { name: "p", type: "f64" }, data: [1] }]); L.blob(gid(1), new Tagged(3));
-    eq(tagOf(k.aw.reader.blob(gid(1))), 3); eq(k.aw.reader.kinds(gid(1)).join(), "pt");
+    eq(tagOf(k.aw.reader.blob(gid(1))), 3); eq(k.aw.reader.domains(gid(1)).join(), "pt");
     L.asset(gid(2), { _type: "plain", _etag: null, _timestamp: null });
     L.table(gid(2), "pt", 1, [{ spec: { name: "p", type: "f64" }, data: [2] }]); L.blob(gid(2), new Tagged(4)); L.tableNotes(gid(2), { a: "1" });
-    eq(k.aw.reader.kinds(gid(2)).join(), "pt", "plain 带表"); eq(tagOf(k.aw.reader.blob(gid(2))), 4, "plain 带 blob"); eq(k.aw.reader.tableNotes(gid(2))?.a, "1", "plain 带说明");
+    eq(k.aw.reader.domains(gid(2)).join(), "pt", "plain 带表"); eq(tagOf(k.aw.reader.blob(gid(2))), 4, "plain 带 blob"); eq(k.aw.reader.tableNotes(gid(2))?.a, "1", "plain 带说明");
     const x = direct(k); throwsLike(() => k.aw.writer.add(x.pass, gid(3), "alien"), /not registered/, "add 没登记的"); x.cancel();
   });
   it("第八刀第 6 节第 10 条：任何登记过的类型都能加表、放 blob、写说明（写的口），撤销回去", () => {
@@ -159,7 +159,7 @@ describe("第四刀定点 9：load", () => {
       w.setBlob(y.pass, gid(1), new Tagged(5));
       w.setTableNote(y.pass, gid(1), "pt.p", "说明");
       eq(y.commit(), "committed", type);
-      eq(r.kinds(gid(1)).join(), "pt", `${type} 带表`); eq(tagOf(r.blob(gid(1))), 5, `${type} 带 blob`); eq(r.tableNotes(gid(1))?.["pt.p"], "说明", `${type} 带说明`);
+      eq(r.domains(gid(1)).join(), "pt", `${type} 带表`); eq(tagOf(r.blob(gid(1))), 5, `${type} 带 blob`); eq(r.tableNotes(gid(1))?.["pt.p"], "说明", `${type} 带说明`);
       k.aw.history.undo(); eq(k.look(), before, `${type} 撤销回去`);
     }
   });
@@ -363,7 +363,7 @@ describe("第五刀：几何的说明（第五个组件）和 busy", () => {
     x = direct(k); w.setTableNote(x.pass, gid(1), "pt.p", "x"); x.commit(); eq(notesOf(r, 1), '{"pt.p":"x","a":"1"}', "改 = 原地");
     x = direct(k); w.setTableNote(x.pass, gid(1), "pt.p", undefined); w.setTableNote(x.pass, gid(1), "zz", undefined); x.commit(); eq(notesOf(r, 1), '{"a":"1"}');
     x = direct(k); w.setTableNote(x.pass, gid(1), "a", undefined); x.commit(); eq(notesOf(r, 1), "null", "拿掉最后一条");
-    x = direct(k); w.setTableNote(x.pass, gid(4), "note", "空的也能写"); eq(x.commit(), "committed"); eq(r.kinds(gid(4)).length, 0, "一张表都没有也能写说明");
+    x = direct(k); w.setTableNote(x.pass, gid(4), "note", "空的也能写"); eq(x.commit(), "committed"); eq(r.domains(gid(4)).length, 0, "一张表都没有也能写说明");
     k.aw.history.undo(); eq(notesOf(r, 4), "null", "撤销跟着回来");
   });
   it("setTableNote 进门查：东西不在 / key 不是非空串 / value 不是串 = 抛，什么都没动（类型不再查）", () => {

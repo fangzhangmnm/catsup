@@ -8,20 +8,20 @@ import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
 
 /** 读出来的一列：行号 × 宽 + 分量。只读。 */
 export interface MeshNumbers { readonly length: number; readonly [i: number]: number }
-/** 读表用的那几样（显示原来自己的 DisplayTables，多了列的类型）。种类 = 图元的种类（point、corner、face、edge）。 */
+/** 读表用的那几样（显示原来自己的 DisplayTables，多了列的类型）。domain = 图元的种类（point、corner、face、edge）。 */
 export interface MeshTables {
   /** 表的说明（键 → 值）；这里只看 unit.point.position。 */
   readonly note: unknown;
-  kinds(): readonly string[];
+  domains(): readonly string[];
   /** 这种表有几行（含死的）。 */
-  rows(kind: string): number;
-  alive(kind: string, row: number): boolean;
+  rows(domain: string): number;
+  alive(domain: string, row: number): boolean;
   /** of = 行号列指着哪种图元；不是行号列 = 没有。 */
-  columns(kind: string): readonly { readonly name: string; readonly width: number; readonly type: string; readonly of?: string }[];
+  columns(domain: string): readonly { readonly name: string; readonly width: number; readonly type: string; readonly of?: string }[];
   /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
-  column(kind: string, name: string): MeshNumbers;
+  column(domain: string, name: string): MeshNumbers;
   /** 可以没有值的列的「有没有」；不是这种列 = null（当全都有）。 */
-  has(kind: string, name: string): MeshNumbers | null;
+  has(domain: string, name: string): MeshNumbers | null;
 }
 /** 每张面的角，照环的先后。 */
 export interface FaceRings {
@@ -34,11 +34,11 @@ export type MeshRead =
   | { readonly kind: "mesh"; readonly rings: FaceRings }
   | { readonly kind: "unreadable"; readonly detail: string };
 
-/** 一份网格必须有的六列（"<种类>.<列名>"），冻住。读这几列的地方从这里拿名字，不自己写。 */
+/** 一份网格必须有的六列（"<domain>.<列名>"），冻住。读这几列的地方从这里拿名字，不自己写。 */
 export const MESH_COLUMNS: readonly string[] = Object.freeze(["point.position", "corner.point", "corner.face", "corner.next", "face.corner", "edge.point"]);
 
 const POINT_UNIT = "1e-6 m";
-/** 六列的样子：种类、列名、类型、宽、行号指着谁（不是行号列 = null）。顺序同 MESH_COLUMNS。 */
+/** 六列的样子：domain、列名、类型、宽、行号指着谁（不是行号列 = null）。顺序同 MESH_COLUMNS。 */
 const SHAPE = [
   ["point", "position", "f64", 3, null], ["corner", "point", "index", 1, "point"], ["corner", "face", "index", 1, "face"],
   ["corner", "next", "index", 1, "corner"], ["face", "corner", "index", 1, "corner"], ["edge", "point", "index", 2, "point"],
@@ -56,9 +56,9 @@ export function readMesh(t: MeshTables): MeshRead {
 }
 
 function read(t: MeshTables): MeshRead {
-  const kinds = t.kinds();
+  const domains = t.domains();
   for (const [k, c, type, w, of] of SHAPE) {
-    const info = kinds.includes(k) ? t.columns(k).find((x) => x.name === c) : undefined;
+    const info = domains.includes(k) ? t.columns(k).find((x) => x.name === c) : undefined;
     if (!info) return bad(`no ${k}.${c}`);
     if (info.width !== w) return bad(`${k}.${c} is ${info.width} wide, not ${w}`);
     if (of !== null && info.of !== of) return bad(`${k}.${c} is not a row-number column of ${of}`);
@@ -71,7 +71,7 @@ function read(t: MeshTables): MeshRead {
   const cp = t.column("corner", "point"), cf = t.column("corner", "face"), cn = t.column("corner", "next"), fc = t.column("face", "corner");
   const cph = t.has("corner", "point"), cfh = t.has("corner", "face"), cnh = t.has("corner", "next"), fch = t.has("face", "corner");
   const inRange = (n: number, r: number): boolean => Number.isInteger(r) && r >= 0 && r < n;
-  const live = (kind: string, n: number, r: number): boolean => inRange(n, r) && t.alive(kind, r);
+  const live = (domain: string, n: number, r: number): boolean => inRange(n, r) && t.alive(domain, r);
 
   // ---- 每个活着的角：三格都有、都指着活着的行、next 在同一张面上；顺手数每张面几个角
   const count = new Int32Array(nF);
@@ -118,7 +118,7 @@ export function meshTablesOf(r: AssetReader, g: Guid): MeshTables {
   const tab = (k: string) => { let t = got.get(k); if (t === undefined && !got.has(k)) { t = r.table(g, k); got.set(k, t); } return t; };
   return {
     note: r.tableNotes(g),
-    kinds: () => r.kinds(g),
+    domains: () => r.domains(g),
     rows: (k) => tab(k)?.end ?? 0,
     alive: (k, row) => tab(k)?.alive(row) ?? false,
     columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1, type: c.type, ...(c.type === "index" ? { of: c.of } : {}) })),

@@ -2,8 +2,8 @@
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；第五、七、八、九、十五、十六刀改过（edited 2026-11-23）；第十七刀加算出来的表的名单（derived）、load 记进账（edited 2026-11-24）。
 // 只 import lib/undo/index.ts 和 lib/derived/index.ts。这一层只说数据的话：清单只说写过哪里，算出来的表各开一本账（cursor()）；
 //   JSON 里的意思（哪里指着哪一样、改指）在 lib/dependency。保留的键对外叫 RESERVED_KEYS。
-// 一份工件里有很多样东西：一样 = GUID + 类型 + 一份 JSON，可以带几张表（按图元种类分），可以带一个 blob。
-// 存法（统筹定的）：四个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ tables（稠密数组，表名 <GUID>/<种类>）/
+// 一份工件里有很多样东西：一样 = GUID + 类型 + 一份 JSON，可以带几张表（按 domain 分），可以带一个 blob。
+// 存法（统筹定的）：四个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ tables（稠密数组，表名 <GUID>/<domain>）/
 //   blobs（GUID → 至多一个 blob）/ table-notes（JSON，内容：GUID → 「字符串 → 字符串」，表的说明，
 //   原样、不拆、不解；大刀第五刀第 2 节）。四个名字和表名怎么拼只在这个文件里，不往外交。
 // 「变了什么」（第九刀，2026-11-23）：底盘按组件报的清单，这一层翻译一次（translate），往上只交按「一样东西」排好的 AssetChanges——
@@ -12,8 +12,8 @@
 //   类型只是名字的清单，哪种类型能带什么这一层不管；几张表的组件改叫 tables。
 // 核心的工件、那一步不对外：这个类和四个面上都摸不到（自己的字段用 #）。
 // 戳（_etag / _timestamp）：落定时经核心的 beforeSeal 补写进同一步，一步铸一对；规矩：经核心的 commitGate，落定之前查。
-// 一样东西有哪几张表：不扫全部的表名，记一份「用过的种类」（只增不减，永远是超集），挨个问 <GUID>/<种类> 在不在 ——
-//   只随种类的个数涨，不随东西的个数涨；表只经这里的写和 load 进来，撤销、重做、回到记号带回来的也是用过的种类。
+// 一样东西有哪几张表：不扫全部的表名，记一份「用过的 domain」（只增不减，永远是超集），挨个问 <GUID>/<domain> 在不在 ——
+//   只随 domain 的个数涨，不随东西的个数涨；表只经这里的写和 load 进来，撤销、重做、回到记号带回来的也是用过的 domain。
 // 不算改过的地方（大刀第八刀第 3 节）：构造时按类型给一张清单（unstamped）。一下写算不算改过只有一个判法（unstampedWrite / unstampedTouch
 //   两头同一个前缀比法）：只动了不算改过的地方 = 不换戳；门（gate）不让时，不算改过的写照样能写，算改过的抛 RefusedError；
 //   撤销、重做那一条落定时记了「改过没有」（核心的 note），门不让时只拦改过的那一条。edited 2026-11-23 by Claude Opus 5.5
@@ -35,7 +35,7 @@ export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_t
 export interface AssetTouched {
   /** JSON 的哪里被写过（保留的键上的不列）。 */
   readonly json: readonly JsonTouched[];
-  /** 种类 → 那张表写过哪里（照种类排好）。 */
+  /** domain → 那张表写过哪里（照 domain 排好）。 */
   readonly tables: ReadonlyMap<string, TableTouched>;
   /** 表的说明写过（跟着 tables 要）。 */
   readonly notes: boolean;
@@ -57,16 +57,16 @@ const STORES = Object.freeze({ assets: "assets", tables: "tables", blobs: "blobs
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** 什么算 GUID 的样子（小写 8-4-4-4-12）：新的线里只有这一处（大刀第十八刀第 1 节；登记册、文件库都用它）。 */
 export const isGuid = (g: unknown): g is Guid => typeof g === "string" && GUID_RE.test(g);
-const isKind = (k: unknown): k is string => typeof k === "string" && k.length > 0 && !k.includes("/");
+const isDomain = (k: unknown): k is string => typeof k === "string" && k.length > 0 && !k.includes("/");
 function needGuid(g: unknown, what: string): asserts g is Guid { if (!isGuid(g)) throw new Error(`${what}: ${JSON.stringify(g)} is not a lowercase 8-4-4-4-12 GUID`); }
-function needKind(k: unknown, what: string): asserts k is string { if (!isKind(k)) throw new Error(`${what}: kind ${JSON.stringify(k)} is not a non-empty string without "/"`); }
+function needDomain(k: unknown, what: string): asserts k is string { if (!isDomain(k)) throw new Error(`${what}: domain ${JSON.stringify(k)} is not a non-empty string without "/"`); }
 
-function parseTableName(name: string): { readonly guid: Guid; readonly kind: string } | null {
+function parseTableName(name: string): { readonly guid: Guid; readonly domain: string } | null {
   if (typeof name !== "string") return null;
   const i = name.indexOf("/");
   if (i < 0) return null;
-  const guid = name.slice(0, i), kind = name.slice(i + 1);
-  return isGuid(guid) && isKind(kind) ? Object.freeze({ guid, kind }) : null;
+  const guid = name.slice(0, i), domain = name.slice(i + 1);
+  return isGuid(guid) && isDomain(domain) ? Object.freeze({ guid, domain }) : null;
 }
 
 export interface AssetDoc { readonly _type: string; readonly _etag: string | null; readonly _timestamp: string | null; readonly [property: string]: Json }
@@ -77,8 +77,8 @@ export interface AssetReader {
   doc(guid: Guid): AssetDoc | undefined;
   /** 照地址读：path 从这样东西的 JSON 的根起；空的路 = 整份（同 doc）。走不通（含这样东西不在）= undefined。 */
   find(guid: Guid, path: JsonPath): Json | undefined;
-  kinds(guid: Guid): readonly string[];
-  table(guid: Guid, kind: string): ArrayTable | undefined;
+  domains(guid: Guid): readonly string[];
+  table(guid: Guid, domain: string): ArrayTable | undefined;
   blob(guid: Guid): WorkpieceBlob | undefined;
   /** 这样东西的表的说明；没有 = undefined。冻住的。 */
   tableNotes(guid: Guid): Readonly<Record<string, string>> | undefined;
@@ -92,8 +92,8 @@ export interface AssetWriter extends AssetReader {
   put(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], values: readonly Json[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void;
   insert(pass: WritePass, guid: Guid, at: JsonPath, items: readonly Json[], opts: { readonly by: string; readonly before?: JsonId }): void;
   delete(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void;
-  addTable(pass: WritePass, guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): ArrayTable;
-  removeTable(pass: WritePass, guid: Guid, kind: string): void;
+  addTable(pass: WritePass, guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): ArrayTable;
+  removeTable(pass: WritePass, guid: Guid, domain: string): void;
   setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void;
   /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。键叫 index_of = 抛（留给行号列的声明）。 */
   setTableNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void;
@@ -107,7 +107,7 @@ export interface AssetChange {
    *  整份放进来、整份拿掉、整份换 = 里面有一条 at 是空的、children 是 null。
    *  头三个保留的键（_type、_etag、_timestamp）上的写不列在这里。没写过 = 空的。 */
   readonly json: readonly JsonTouched[];
-  /** 它的表：种类 → 那张表变了什么（样子同 TableChanges）。这一段里加的、拿掉的表不在这里，在下面两栏。 */
+  /** 它的表：domain → 那张表变了什么（样子同 TableChanges）。这一段里加的、拿掉的表不在这里，在下面两栏。 */
   readonly tables: ReadonlyMap<string, TableChanges>;
   readonly tablesAdded: readonly string[];
   readonly tablesRemoved: readonly string[];
@@ -119,7 +119,7 @@ export interface AssetChange {
   /** 这一段里它有没有算改过的地方（只动了不算改过的地方 = false）。 */
   readonly stamped: boolean;
 }
-/** 这一段里变了的东西（第九刀）。一样东西现在在不在，自己问 reader.has()。冻住的；assets 照 GUID 排，每样东西的 tables 照种类排。 */
+/** 这一段里变了的东西（第九刀）。一样东西现在在不在，自己问 reader.has()。冻住的；assets 照 GUID 排，每样东西的 tables 照 domain 排。 */
 export interface AssetChanges {
   readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";
   readonly assets: ReadonlyMap<Guid, AssetChange>;
@@ -166,14 +166,14 @@ function scanIndex(t: ArrayTable, column: string, w: number, target: ArrayTable,
 }
 /** 一样东西：a = 这一步的差里它那一份（null = 从头查）。第一处毛病的说法，没有 = null。 */
 function indexCheckOne(r: AssetReader, guid: Guid, a: AssetChange | null): string | null {
-  for (const kind of r.kinds(guid)) {
-    const t = r.table(guid, kind)!, tc = a?.tables.get(kind), kindNew = !!a && a.tablesAdded.includes(kind);
+  for (const domain of r.domains(guid)) {
+    const t = r.table(guid, domain)!, tc = a?.tables.get(domain), domainNew = !!a && a.tablesAdded.includes(domain);
     for (const spec of t.columns()) {
       if (spec.type !== "index") continue;
-      const to = spec.of!, full = `${kind}.${spec.name}`, target = r.table(guid, to);
+      const to = spec.of!, full = `${domain}.${spec.name}`, target = r.table(guid, to);
       let rows: Iterable<number> | null = null, colNew = true;
       if (a) {
-        colNew = kindNew || !!tc?.columnsAdded.includes(spec.name);
+        colNew = domainNew || !!tc?.columnsAdded.includes(spec.name);
         const replaced = a.tablesAdded.includes(to) && a.tablesRemoved.includes(to);
         const wide = colNew || a.tablesAdded.includes(to) || a.tablesRemoved.includes(to) || (a.tables.get(to)?.removed.length ?? 0) > 0;
         if (!wide) {
@@ -182,7 +182,7 @@ function indexCheckOne(r: AssetReader, guid: Guid, a: AssetChange | null): strin
         }
         if (target && replaced && !colNew && anyLiveValue(t, spec.name)) return `${full} still holds row numbers of the ${to} table that this step replaced`;
       }
-      if (!target) return `${full}: of ${show(to)} is not a kind it has`;
+      if (!target) return `${full}: of ${show(to)} is not a domain it has`;
       const d = scanIndex(t, spec.name, spec.width ?? 1, target, to, rows);
       if (d) return `${full} ${d}`;
     }
@@ -210,7 +210,7 @@ const INDEX_RULE: Rule = Object.freeze({
 
 /** 一种类型里不算改过的地方：只动了它们不换戳；门不让时它们照样能写。 */
 export interface UnstampedSpec {
-  /** 表里的列："<种类>.<列名>"。 */
+  /** 表里的列："<domain>.<列名>"。 */
   readonly columns?: readonly string[];
   /** JSON 里的地方：从这样东西的 JSON 的根起的一条路。一步 = 字典的键，或者 { by } = 对着 by 的清单里的每一项。至少一步；第一步不许是头三个保留的键。 */
   readonly paths?: readonly (readonly (string | { readonly by: string })[])[];
@@ -237,8 +237,8 @@ interface Inner {
   readonly types: ReadonlySet<string>;
   /** 类型 → 不算改过的地方（查的那一份）。 */
   readonly unstamped: ReadonlyMap<string, Unstamped>;
-  /** 用过的种类（只增不减）。 */
-  readonly kinds: Set<string>;
+  /** 用过的 domain（只增不减）。 */
+  readonly domains: Set<string>;
 }
 
 /** 一条路上的一步：键，或者「对着 by 的清单里的一项」（is 没给 = 这张清单里的某一项，身份用不上）。 */
@@ -263,7 +263,7 @@ function makeUnstamped(raw: unknown, types: ReadonlySet<string>): { pub: Readonl
       if (!Array.isArray(v) || v.some((x) => typeof x !== "string" || !ok(x))) bad(`${t}: ${k} is a list of ${say}`);
       return (v as string[]).slice();
     };
-    const columns = strs("columns", (x) => { const i = x.indexOf("."); return i > 0 && i < x.length - 1 && !x.slice(0, i).includes("/"); }, `"<kind>.<column>" strings`);
+    const columns = strs("columns", (x) => { const i = x.indexOf("."); return i > 0 && i < x.length - 1 && !x.slice(0, i).includes("/"); }, `"<domain>.<column>" strings`);
     const areas = strs("areas", (x) => x.length > 0, "non-empty strings");
     let paths: PStep[][] | undefined;
     if (sp.paths !== undefined) {
@@ -314,7 +314,7 @@ function unstampedWrite(inner: Inner, store: string, where: unknown): boolean {
     const w = where as ArraysWriteSite;
     if (w.column === null) return false;
     const t = parseTableName(w.table), u = t ? unstampedOf(inner, t.guid) : undefined;
-    return u !== undefined && u.columns.has(`${t!.kind}.${w.column}`);
+    return u !== undefined && u.columns.has(`${t!.domain}.${w.column}`);
   }
   if (store === STORES.assets) {
     const w = where as JsonWriteSite;
@@ -356,12 +356,12 @@ class Reader implements AssetReader {
     if (!this.#in.assets.has(guid)) return undefined;
     return path.length ? this.#in.assets.find([guid, ...path]) : this.#in.assets.get(guid);
   }
-  kinds(guid: Guid): readonly string[] {
+  domains(guid: Guid): readonly string[] {
     const g = this.#in.tables, out: string[] = [];
-    if (isGuid(guid)) for (const k of this.#in.kinds) if (g.table(`${guid}/${k}`)) out.push(k);
+    if (isGuid(guid)) for (const k of this.#in.domains) if (g.table(`${guid}/${k}`)) out.push(k);
     return Object.freeze(out.sort());
   }
-  table(guid: Guid, kind: string): ArrayTable | undefined { return isGuid(guid) && isKind(kind) ? this.#in.tables.table(`${guid}/${kind}`) : undefined; }
+  table(guid: Guid, domain: string): ArrayTable | undefined { return isGuid(guid) && isDomain(domain) ? this.#in.tables.table(`${guid}/${domain}`) : undefined; }
   blob(guid: Guid): WorkpieceBlob | undefined { return this.#in.blobs.get(guid); }
   tableNotes(guid: Guid): Readonly<Record<string, string>> | undefined { return this.#in.notes.get(guid) as Readonly<Record<string, string>> | undefined; }
 }
@@ -411,7 +411,7 @@ class Writer extends Reader implements AssetWriter {
     this.#need(guid, what);
     // 先写 JSON（门、通行证不对 = 这一下就抛、什么都没动），再拿掉表和 blob
     this.#in.assets.delete(pass, [], [guid]);
-    for (const k of this.kinds(guid)) this.#in.tables.removeTable(pass, `${guid}/${k}`);
+    for (const k of this.domains(guid)) this.#in.tables.removeTable(pass, `${guid}/${k}`);
     if (this.#in.blobs.has(guid)) this.#in.blobs.set(pass, guid, undefined);
     if (this.#in.notes.has(guid)) this.#in.notes.delete(pass, [], [guid]);
   }
@@ -424,20 +424,20 @@ class Writer extends Reader implements AssetWriter {
   delete(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void {
     this.#in.assets.delete(pass, this.#at(guid, at, ids, `delete ${String(guid)}`), ids, opts);
   }
-  addTable(pass: WritePass, guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): ArrayTable {
+  addTable(pass: WritePass, guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): ArrayTable {
     const what = `addTable ${String(guid)}`;
-    this.#need(guid, what); needKind(kind, what);
-    const name = `${guid}/${kind}`;
-    if (this.#in.tables.table(name)) throw new Error(`${what}: kind ${kind} is already there`);
+    this.#need(guid, what); needDomain(domain, what);
+    const name = `${guid}/${domain}`;
+    if (this.#in.tables.table(name)) throw new Error(`${what}: domain ${domain} is already there`);
     this.#in.tables.addTable(pass, name, rows, columns);
-    this.#in.kinds.add(kind);
+    this.#in.domains.add(domain);
     return this.#in.tables.table(name)!;
   }
-  removeTable(pass: WritePass, guid: Guid, kind: string): void {
+  removeTable(pass: WritePass, guid: Guid, domain: string): void {
     const what = `removeTable ${String(guid)}`;
-    this.#need(guid, what); needKind(kind, what);
-    const name = `${guid}/${kind}`;
-    if (!this.#in.tables.table(name)) throw new Error(`${what}: no kind ${kind}`);
+    this.#need(guid, what); needDomain(domain, what);
+    const name = `${guid}/${domain}`;
+    if (!this.#in.tables.table(name)) throw new Error(`${what}: no domain ${domain}`);
     this.#in.tables.removeTable(pass, name);
   }
   setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void {
@@ -469,8 +469,8 @@ class Writer extends Reader implements AssetWriter {
     for (const k of Object.keys(d)) if (!RESERVED_KEYS.has(k)) def(doc, k, d[k]);
     // 表先在外面拼好（不写），拼的时候抛 = 什么都没动
     const tables: { name: string; rows: number; cols: ColumnInit[]; dead: number[] }[] = [];
-    for (const kind of this.kinds(from)) {
-      const t = this.#in.tables.table(`${from}/${kind}`)!, end = t.end, dead: number[] = [];
+    for (const domain of this.domains(from)) {
+      const t = this.#in.tables.table(`${from}/${domain}`)!, end = t.end, dead: number[] = [];
       for (let r = 0; r < end; r++) if (!t.alive(r)) dead.push(r);
       const cols: ColumnInit[] = [];
       for (const spec of t.columns()) {
@@ -479,7 +479,7 @@ class Writer extends Reader implements AssetWriter {
         for (const r of dead) { data.fill(0, r * w, r * w + w); if (has) has[r] = 0; }
         cols.push(has ? { spec, data, has } : { spec, data });
       }
-      tables.push({ name: `${to}/${kind}`, rows: end, cols, dead });
+      tables.push({ name: `${to}/${domain}`, rows: end, cols, dead });
     }
     // 字节也在写之前抄（第二十三刀第 4 节）：抄不了 = 抛，什么都没动
     const src = this.#in.blobs.get(from), blob = src === undefined ? undefined : src.clone();
@@ -509,7 +509,7 @@ export class AssetWorkpiece {
   /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
   readonly load: {
     asset(guid: Guid, doc: AssetDoc): void;
-    table(guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): void;
+    table(guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): void;
     blob(guid: Guid, blob: WorkpieceBlob): void;
     tableNotes(guid: Guid, notes: Readonly<Record<string, string>>): void;
   };
@@ -539,7 +539,7 @@ export class AssetWorkpiece {
     this.unstamped = us.pub;
     const wp = new Workpiece(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {});
     const inner: Inner = {
-      wp, types, unstamped: us.map, kinds: new Set(),
+      wp, types, unstamped: us.map, domains: new Set(),
       assets: new JsonStore(wp, STORES.assets, opts.devChecks === true ? { devChecks: true } : {}),
       tables: new Arrays(wp, STORES.tables, opts.devChecks === true ? { devChecks: true } : {}),
       blobs: new Blobs(wp, STORES.blobs),
@@ -611,13 +611,13 @@ export class AssetWorkpiece {
         for (const k of ["_etag", "_timestamp"] as const) if (doc[k] !== null && typeof doc[k] !== "string") throw new Error(`load ${what}: ${k} is a string or null`);
         inner.assets.load(guid, doc as Json);
       },
-      table: (guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): void => {
+      table: (guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): void => {
         const what = `table ${String(guid)}`;
-        idle(what); needGuid(guid, `load ${what}`); needKind(kind, `load ${what}`);
+        idle(what); needGuid(guid, `load ${what}`); needDomain(domain, `load ${what}`);
         const d = inner.assets.get(guid) as AssetDoc | undefined;
         if (!d) throw new Error(`load ${what}: load the asset first`);
-        inner.tables.loadTable(`${guid}/${kind}`, rows, columns);
-        inner.kinds.add(kind);
+        inner.tables.loadTable(`${guid}/${domain}`, rows, columns);
+        inner.domains.add(domain);
       },
       blob: (guid: Guid, blob: WorkpieceBlob): void => {
         const what = `blob ${String(guid)}`;
@@ -660,7 +660,7 @@ export class AssetWorkpiece {
   get busy(): boolean { return this.#wp.open !== null; }
   /** 大刀第十六刀第 2 节、第二十三刀第 2 节：开一本「哪些东西的哪里被写过」的账。want 说要哪几栏（至少一样）：
    *  json = JSON（保留的键上的不列）；tables = 表和表的说明；blob = 字节。没要的那几个容器不开账、不花钱。
-   *  四个容器各开各的账，take 时按东西并起来；表名照 <GUID>/<种类> 翻成东西和种类（只在这个文件里拼）。 */
+   *  四个容器各开各的账，take 时按东西并起来；表名照 <GUID>/<domain> 翻成东西和 domain（只在这个文件里拼）。 */
   cursor(want: { readonly json?: boolean; readonly tables?: boolean; readonly blob?: boolean }): AssetCursor {
     if (!want || typeof want !== "object") throw new Error("cursor: want is { json?, tables?, blob? }");
     for (const k of Object.keys(want)) if (k !== "json" && k !== "tables" && k !== "blob") throw new Error(`cursor: want has no ${show(k)} (json, tables, blob)`);
@@ -675,7 +675,7 @@ export class AssetWorkpiece {
         const acc = new Map<Guid, { json: readonly JsonTouched[]; tables: Map<string, TableTouched> | null; notes: boolean; blob: boolean }>();
         const row = (g: Guid) => { let a = acc.get(g); if (!a) acc.set(g, (a = { json: NO_TOUCH, tables: null, notes: false, blob: false })); return a; };
         if (mj) for (const [g, ts] of mj) { const kept = ts.some(onReserved) ? Object.freeze(ts.filter((t) => !onReserved(t))) : ts; if (kept.length) row(g).json = kept; }
-        if (mt) for (const [name, t] of mt) { const p = parseTableName(name); if (p) { const a = row(p.guid); (a.tables ??= new Map()).set(p.kind, t); } }
+        if (mt) for (const [name, t] of mt) { const p = parseTableName(name); if (p) { const a = row(p.guid); (a.tables ??= new Map()).set(p.domain, t); } }
         if (mn) for (const g of mn.keys()) row(g).notes = true;
         if (mb) for (const g of mb) row(g).blob = true;
         if (!acc.size) return null;
@@ -718,7 +718,7 @@ const onReserved = (t: JsonTouched) => t.at.length > 0 && typeof t.at[0] === "st
 
 /** 底盘的清单 → 按「一样东西」排好的清单（第九刀）。只随这一段里变了的东西和地方涨，不扫全部的东西。
  *  「算不算改过」（stamped）只在这里分：只动了不算改过的地方 = false；拿掉了的东西没有类型 = 每一处都算。
- *  表名拆不出 GUID 和种类 = 抛（这一层自己从来不造这种名字）。 */
+ *  表名拆不出 GUID 和 domain = 抛（这一层自己从来不造这种名字）。 */
 function translate(inner: Inner, ch: Changes): AssetChanges {
   const by = new Map<Guid, Acc>();
   const acc = (g: Guid): Acc => {
@@ -728,7 +728,7 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
   };
   const split = (n: string) => {
     const t = parseTableName(n);
-    if (!t) throw new Error(`AssetWorkpiece: the table ${JSON.stringify(n)} is not named <GUID>/<kind>`);
+    if (!t) throw new Error(`AssetWorkpiece: the table ${JSON.stringify(n)} is not named <GUID>/<domain>`);
     return t;
   };
   const a = ch.reports.get(STORES.assets) as JsonChanges | undefined;
@@ -738,9 +738,9 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
   }
   const g = ch.reports.get(STORES.tables) as ArraysChanges | undefined;
   if (g) {
-    for (const n of g.tablesAdded) { const t = split(n); (acc(t.guid).added ??= []).push(t.kind); }
-    for (const n of g.tablesRemoved) { const t = split(n); (acc(t.guid).removed ??= []).push(t.kind); }
-    for (const [n, tc] of g.tables) { const t = split(n); (acc(t.guid).tables ??= []).push([t.kind, tc]); }
+    for (const n of g.tablesAdded) { const t = split(n); (acc(t.guid).added ??= []).push(t.domain); }
+    for (const n of g.tablesRemoved) { const t = split(n); (acc(t.guid).removed ??= []).push(t.domain); }
+    for (const [n, tc] of g.tables) { const t = split(n); (acc(t.guid).tables ??= []).push([t.domain, tc]); }
   }
   const b = ch.reports.get(STORES.blobs) as BlobsChanges | undefined;
   if (b) for (const c of b.changed) acc(c.key).blob = c.before !== c.after ? REPLACED : Object.freeze({ replaced: false, areas: Object.freeze((c.inside?.areas ?? NO_AREAS).slice()) });
@@ -751,9 +751,9 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
     const x = by.get(guid)!, u = unstampedOf(inner, guid);
     const tables = new Map((x.tables ?? []).sort((p, q) => byStr(p[0], q[0])));
     const tablesAdded = x.added ? Object.freeze(x.added.sort(byStr)) : NO_KINDS, tablesRemoved = x.removed ? Object.freeze(x.removed.sort(byStr)) : NO_KINDS;
-    const counts = (kind: string, cols: readonly string[]) => cols.some((c) => !u || !u.columns.has(`${kind}.${c}`));
+    const counts = (domain: string, cols: readonly string[]) => cols.some((c) => !u || !u.columns.has(`${domain}.${c}`));
     let stamped = x.notes || tablesAdded.length > 0 || tablesRemoved.length > 0 || (x.json.length > 0 && !unstampedTouch(u, x.json));
-    if (!stamped) for (const [kind, t] of tables) if (t.added.length || t.removed.length || counts(kind, t.columns) || counts(kind, t.columnsAdded) || counts(kind, t.columnsRemoved)) { stamped = true; break; }
+    if (!stamped) for (const [domain, t] of tables) if (t.added.length || t.removed.length || counts(domain, t.columns) || counts(domain, t.columnsAdded) || counts(domain, t.columnsRemoved)) { stamped = true; break; }
     if (!stamped && x.blob) stamped = x.blob.replaced || !x.blob.areas.length || x.blob.areas.some((ar) => !u || !u.areas.has(ar));
     assets.set(guid, Object.freeze({ json: x.json, tables, tablesAdded, tablesRemoved, notes: x.notes, blob: x.blob, stamped }));
   }

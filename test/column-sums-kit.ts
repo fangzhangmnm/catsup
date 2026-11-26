@@ -40,7 +40,7 @@ function blobSum(b: WorkpieceBlob | undefined): Json | null {
 }
 function ownOf(src: TableSource, g: string): Own {
   const r = src.reader, tables = new Map<string, TabSum>();
-  for (const k of r.kinds(g)) { const t = r.table(g, k); if (t) tables.set(k, tabSum(t)); }
+  for (const k of r.domains(g)) { const t = r.table(g, k); if (t) tables.set(k, tabSum(t)); }
   return { tables, blob: blobSum(r.blob(g)) };
 }
 function photo(m: ReadonlyMap<string, Own>): Json {
@@ -191,7 +191,7 @@ function lowCommands(freshNow: () => void) {
         const g = a.guid as string, kind = a.kind as string, n = Number(a.rows);
         w.removeTable(p, g, kind); w.addTable(p, g, kind, n, initCols(n));
         if (a.follow !== true) return;
-        for (const k2 of w.kinds(g)) {
+        for (const k2 of w.domains(g)) {
           const t2 = w.table(g, k2)!;
           for (const s of t2.columns()) {
             if (s.type !== "index" || s.of !== kind) continue;
@@ -211,7 +211,7 @@ export function lowCall(d: Document, rnd: () => number): Call {
   const wild = rnd() < 0.1, any = gid(1 + Math.floor(rnd() * 6));
   const have = [...d.reader.guids()];
   const tabs: [string, string, ArrayTable][] = [];
-  for (const g of have) for (const k of d.reader.kinds(g)) { const t = d.reader.table(g, k); if (t) tabs.push([g, k, t]); }
+  for (const g of have) for (const k of d.reader.domains(g)) { const t = d.reader.table(g, k); if (t) tabs.push([g, k, t]); }
   const bytes = have.filter((g) => d.reader.blob(g) instanceof RangedBytes);
   const g = wild || !have.length ? any : pick(have);
   const free = [1, 2, 3, 4, 5, 6].map(gid).filter((x) => !d.reader.has(x)), to = () => (wild || !free.length ? any : pick(free));   // 抄去空着的地方
@@ -268,7 +268,7 @@ export const COLUMN_SUMS_ACTIONS: readonly WalkAction[] = Object.freeze(new Arra
 export function indexCall(d: Document, rnd: () => number): Call {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const tabs: [string, string, ArrayTable][] = [];
-  for (const g of d.reader.guids()) for (const k of d.reader.kinds(g)) { const t = d.reader.table(g, k); if (t) tabs.push([g, k, t]); }
+  for (const g of d.reader.guids()) for (const k of d.reader.domains(g)) { const t = d.reader.table(g, k); if (t) tabs.push([g, k, t]); }
   if (!tabs.length || rnd() < 0.4) return lowCall(d, rnd);
   const [g, kind, t] = pick(tabs);
   const liveOf = (x: ArrayTable) => { const o: number[] = []; for (let r = 0; r < x.end; r++) if (x.alive(r)) o.push(r); return o; };
@@ -281,7 +281,7 @@ export function indexCall(d: Document, rnd: () => number): Call {
     if (u < 0.8 && dd.length) return pick(dd);
     return x.end + Math.floor(rnd() * 3);
   };
-  const kinds = d.reader.kinds(g), live = liveOf(t);
+  const kinds = d.reader.domains(g), live = liveOf(t);
   const ixHere: [string, string, string][] = [];   // [种类, 列, of]：这样东西里所有的行号列
   for (const k of kinds) for (const c of d.reader.table(g, k)!.columns()) if (c.type === "index") ixHere.push([k, c.name, c.of!]);
   switch (Math.floor(rnd() * 7)) {
@@ -315,7 +315,7 @@ export function tablesLook(d: Document): string {
   const out: unknown[] = [];
   for (const g of [...d.reader.guids()].sort(byStr)) {
     const ts: unknown[] = [];
-    for (const k of [...d.reader.kinds(g)].sort(byStr)) {
+    for (const k of [...d.reader.domains(g)].sort(byStr)) {
       const t = d.reader.table(g, k)!, live: number[] = [];
       for (let r = 0; r < t.end; r++) if (t.alive(r)) live.push(r);
       ts.push([k, live, t.columns().map((c) => { const w = c.width ?? 1, data = t.column(c.name), has = t.has(c.name); return [c, live.map((r) => [has ? has[r] : 1, Array.from({ length: w }, (_, j) => data[r * w + j])])]; })]);
@@ -326,7 +326,7 @@ export function tablesLook(d: Document): string {
 }
 /** 笨办法（不经规矩）：落定的样子里每个行号格（活着的行、有值的）都指着同一样东西里那种的一行活着的行。交回第一处不对的，都对 = null。 */
 export function deadIndexCell(d: Document): string | null {
-  for (const g of d.reader.guids()) for (const k of d.reader.kinds(g)) {
+  for (const g of d.reader.guids()) for (const k of d.reader.domains(g)) {
     const t = d.reader.table(g, k)!;
     for (const c of t.columns()) {
       if (c.type !== "index") continue;

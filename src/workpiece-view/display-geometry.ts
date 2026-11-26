@@ -13,7 +13,7 @@ import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
 import { triangulateFace } from "../format/triangulate.ts";
 import { MESH_COLUMNS, readMesh, type MeshTables } from "../../lib/mesh/index.ts";
 
-/** 显示几何读的列（"<种类>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
+/** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 export const READ_COLUMNS: readonly string[] = Object.freeze([
   ...MESH_COLUMNS,
   "edge.sharp_edge", "edge.smooth", "edge.soft", "edge.hide_edge", "edge.uv_seam", "face.hide_poly", "face.material_slot",
@@ -46,8 +46,8 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
   // ---- 认不认得出、每张面的角：只问 readMesh；smooth_default
   const rm = readMesh(geo);
   if (rm.kind === "unreadable") return bad(rm.detail);
-  const kinds = geo.kinds();
-  const col = (kind: string, name: string) => (kinds.includes(kind) ? geo.columns(kind).find((c) => c.name === name) : undefined);
+  const domains = geo.domains();
+  const col = (domain: string, name: string) => (domains.includes(domain) ? geo.columns(domain).find((c) => c.name === name) : undefined);
   let mode: "hard" | "smooth" | "angle" = DEFAULT_SMOOTH.mode, deg = DEFAULT_SMOOTH.angle;
   if (smoothDefault !== undefined) {
     const s = smoothDefault;
@@ -131,10 +131,10 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
   const facesOf = (e: number): Int32Array => fList.subarray(fStart[e], fStart[e + 1]);
 
   // ---- 标记（u8 或 bool，不是零就算标着；可以没有值的列，没有值当没标）；补出来的边什么都没标
-  const marker = (kind: string, name: string): ((r: number) => boolean) => {
-    if (!col(kind, name)) return () => false;
-    const v = geo.column(kind, name), h = geo.has(kind, name);
-    return (r) => r < (kind === "edge" ? nE : nF) && (!h || h[r] !== 0) && v[r] !== 0;
+  const marker = (domain: string, name: string): ((r: number) => boolean) => {
+    if (!col(domain, name)) return () => false;
+    const v = geo.column(domain, name), h = geo.has(domain, name);
+    return (r) => r < (domain === "edge" ? nE : nF) && (!h || h[r] !== 0) && v[r] !== 0;
   };
   const sharp = marker("edge", "sharp_edge"), smoothM = marker("edge", "smooth"), soft = marker("edge", "soft"), hideE = marker("edge", "hide_edge"), seamM = marker("edge", "uv_seam"), hideF = marker("face", "hide_poly");
   const auto = (e: number): boolean => {

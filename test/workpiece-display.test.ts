@@ -30,7 +30,7 @@ const asDisplay = (g: Geometry): MeshTables => {
   const made: Record<string, { data: Int32Array | Uint8Array; has: Uint8Array; of: string }> = { "corner.face": { data: cf, has: ch, of: "face" }, "corner.next": { data: cn, has: ch, of: "corner" }, "face.corner": { data: fc, has: fh, of: "corner" } };
   const index = (k: string, n: string): boolean => (k === "corner" || k === "edge") && n === "point";
   return {
-    note: g.note, kinds: () => g.kinds(), rows: (k) => g.rows(k),
+    note: g.note, domains: () => g.kinds(), rows: (k) => g.rows(k),
     alive: (k, r) => g.alive(k, r) && (k !== "corner" || inFace[r] === 1),
     column: (k, n) => made[`${k}.${n}`]?.data ?? g.column(k, n),
     has: (k, n) => made[`${k}.${n}`]?.has ?? g.has(k, n),

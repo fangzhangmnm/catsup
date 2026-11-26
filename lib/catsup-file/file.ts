@@ -110,7 +110,7 @@ export class CatsupFile {
       if (!hasType(d._type)) throw new CannotWriteError(`${g}: type ${d._type} is not one of ${Object.keys(TYPES).join(", ")}`);
       const T = TYPES[d._type], dir = folderOf(d._type, g), b = r.blob(g);
       if (b && T.content === null) throw new CannotWriteError(`${g}: type ${d._type} does not carry content but it has a blob`);
-      if (!T.geometry && hasGeometry(r, g)) throw new CannotWriteError(`${g}: type ${d._type} does not carry tables but it has ${r.kinds(g).length ? `kinds ${r.kinds(g).join(", ")}` : "table notes"}`);   // 契约号 7 里不许带表（第八刀第 4 节）
+      if (!T.geometry && hasGeometry(r, g)) throw new CannotWriteError(`${g}: type ${d._type} does not carry tables but it has ${r.domains(g).length ? `domains ${r.domains(g).join(", ")}` : "table notes"}`);   // 契约号 7 里不许带表（第八刀第 4 节）
       fixed.set(dir + T.main, writeMain(d));
       if (hasGeometry(r, g)) fixed.set(dir + "geometry.safetensors", writeGeometry(r, g, this.#aw.unstamped[d._type]?.columns));
       if (b) {

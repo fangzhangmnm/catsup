@@ -106,7 +106,7 @@ export async function inspect(source: FileSource, opts: FileOptions): Promise<Do
       droppable.push({ at, reason: "not a file this type has" });
     }
     if (broken) continue;
-    read.push({ folder, guid: e.guid, type: e.type, doc, kinds: geo?.kinds ?? new Map(), notes: geo?.notes ?? null, content });
+    read.push({ folder, guid: e.guid, type: e.type, doc, domains: geo?.domains ?? new Map(), notes: geo?.notes ?? null, content });
   }
 
   // 规矩：拿结构上没毛病、GUID 不重的那些造一份试的工件，从头查

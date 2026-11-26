@@ -87,7 +87,7 @@ describe("第五刀第 5 条 / 第八刀第 10 条：只动清单里的 = 不脏
 describe("第八刀第 6 节第 10 条：契约号 7 里不许带表 / 带内容的类型带了 = CannotWriteError，什么都没钉", () => {
   const M = gid(10);
   const cases: [string, (f: CatsupFile) => void, RegExp][] = [
-    ["材质加了表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "f64" }] }), /does not carry tables but it has kinds pt/],
+    ["材质加了表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "f64" }] }), /does not carry tables but it has domains pt/],
     ["材质只有一条说明", (f) => { const s = f.workpiece.gestures.begin({ label: "说明", direct: true }); f.workpiece.writer.setTableNote(s.pass, M, "a", "1"); s.commit(); }, /does not carry tables but it has table notes/],
     ["材质放了 blob", (f) => doCmd(f, "setBlob", { guid: M, tag: 3 }), /does not carry content but it has a blob/],
   ];
@@ -167,7 +167,7 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
   /** 每种图元活着的行（照先后）的标签；每个行号格（活着的行、照先后）指着的那一行的标签（optional 空着 = null）。存盘挤紧行、重编号，这一份应该一个字不变。 */
   function look(r: R): string {
     const out: Record<string, unknown> = {};
-    for (const k of [...r.kinds(gid(1))].sort()) {
+    for (const k of [...r.domains(gid(1))].sort()) {
       const t = r.table(gid(1), k)!;
       out[k] = live(t).map((x) => t.column("lab")[x]);
       for (const c of t.columns()) {
@@ -199,7 +199,7 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
       /** 指着 kind 那一行的格子：[种类, 列, 行, 第几个]。 */
       const pointing = (kind: string, row: number): [string, string, number, number][] => {
         const o: [string, string, number, number][] = [];
-        for (const k of r.kinds(gid(1))) {
+        for (const k of r.domains(gid(1))) {
           const t = r.table(gid(1), k)!;
           for (const c of t.columns()) {
             if (c.type !== "index" || c.of !== kind) continue;

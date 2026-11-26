@@ -88,7 +88,7 @@ function baseCommand(rnd: () => number): Call {
 /** 文档的样子：经读的面倒出全部东西（含戳和表的种类）。 */
 export function look(d: Document): string {
   const r = d.reader;
-  return J([...r.guids()].sort().map((g) => [g, r.doc(g), r.kinds(g)]));
+  return J([...r.guids()].sort().map((g) => [g, r.doc(g), r.domains(g)]));
 }
 
 /** 跑一遍。哪一下不对 = 抛（错里有种子、第几下、动作、哪张表）。交回做了多少下、抛了几次、每种动作几次。 */

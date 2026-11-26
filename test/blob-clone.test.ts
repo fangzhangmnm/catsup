@@ -146,7 +146,7 @@ describe("第二十三刀测试第 6 条：抄一样东西连字节一起抄（�
     A.load.blob(a, new NoClone(3));
     const before = k.look(), x = A.gestures.begin({ label: "x", direct: true });
     throws(() => A.writer.copy(x.pass, a, gid(2)), /no clone/, "抛");
-    eq(r.has(gid(2)), false, "to 不在"); eq(r.kinds(gid(2)).length, 0, "也没有表"); eq(k.look(), before, "什么都没变");
+    eq(r.has(gid(2)), false, "to 不在"); eq(r.domains(gid(2)).length, 0, "也没有表"); eq(k.look(), before, "什么都没变");
     eq(x.commit(), "nothing", "这一步什么都没写");
   });
   it("后面的写抛了：抄出来、还没交给 Blobs 的那一份自己还掉（release 一次）", () => {

@@ -47,7 +47,7 @@ function tableOf(t: U.ArrayTable): Tab { const live = liveRows(t); return { live
 /** 整份（比的那一头）。 */
 function whole(r: AssetReader): Map<string, Sh> {
   const m = new Map<string, Sh>();
-  for (const g of r.guids()) m.set(g, { doc: clone(r.doc(g)!) as Record<string, J>, tables: new Map(r.kinds(g).map((k) => [k, tableOf(r.table(g, k)!)])), notes: clone(r.tableNotes(g)) as J | undefined, blob: blobOf(r, g) });
+  for (const g of r.guids()) m.set(g, { doc: clone(r.doc(g)!) as Record<string, J>, tables: new Map(r.domains(g).map((k) => [k, tableOf(r.table(g, k)!)])), notes: clone(r.tableNotes(g)) as J | undefined, blob: blobOf(r, g) });
   return m;
 }
 const byFirst = (a: [string, unknown], b: [string, unknown]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);

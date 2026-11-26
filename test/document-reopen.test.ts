@@ -16,7 +16,7 @@ function make(): Document {
 }
 function look(d: Document): string {
   const r = d.reader;
-  return J([...r.guids()].sort().map((g) => [g, r.doc(g), r.kinds(g)]));
+  return J([...r.guids()].sort().map((g) => [g, r.doc(g), r.domains(g)]));
 }
 const add = (guid: string, name: string): Call => ({ name: "asset.add", args: { guid, type: "definitions", properties: { name } } });
 const set = (guid: string, key: string, value: Json): Call => ({ name: "asset.setPropertyValues", args: { guid, at: [], ids: [key], values: [value] } });

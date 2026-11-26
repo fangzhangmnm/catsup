@@ -115,7 +115,7 @@ export async function lookOf(r: import("../lib/asset-workpiece/index.ts").AssetR
   const out: string[] = [];
   for (const g of [...r.guids()].sort()) {
     out.push(`${g} ${JSON.stringify(r.doc(g))}`);
-    for (const k of r.kinds(g).slice().sort()) {
+    for (const k of r.domains(g).slice().sort()) {
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
       for (const c of t.columns()) {

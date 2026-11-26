@@ -36,7 +36,7 @@ function started(regs?: readonly Registration[]): Document { const d = make(regs
 /** 文档的样子：经读的面倒出全部东西（含戳）。 */
 function look(d: Document): string {
   const r = d.reader;
-  return J([...r.guids()].sort().map((g) => [g, r.doc(g), r.kinds(g)]));
+  return J([...r.guids()].sort().map((g) => [g, r.doc(g), r.domains(g)]));
 }
 function threw(f: () => unknown): Error | null { try { f(); return null; } catch (e) { return e as Error; } }
 const set = (guid: string, key: string, value: Json): Call => ({ name: "asset.setPropertyValues", args: { guid, at: [], ids: [key], values: [value] } });

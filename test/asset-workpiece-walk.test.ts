@@ -57,7 +57,7 @@ function contentOf(r: AssetReader, ids: WeakMap<object, number>, next: { n: numb
     const d = r.doc(g)!, doc: Record<string, unknown> = {};
     for (const k of Object.keys(d)) if (k !== "_etag" && k !== "_timestamp") doc[k] = d[k];
     stripListed(String(d._type), doc);
-    const tables = r.kinds(g).map((k) => {
+    const tables = r.domains(g).map((k) => {
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
       return [k, id(t as object), live, t.columns().filter((c) => !unstampedCol(String(d._type), k, c.name)).map((c) => {

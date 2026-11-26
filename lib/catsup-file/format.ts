@@ -4,11 +4,11 @@
 // 实现照着老的 lib/workpiece/codec.ts 搬了一份（不 import 它）；对不对看施工单那一页，不看老的写出来什么。
 // JSON：两格缩进；一个值连着它前面的缩进、键、后面的逗号，放得进 160 个 UTF-16 码元就写成一行（对象 `{ "k": v }`、数组 `[a, b]`，
 //   空的是 `{}`、`[]`），放不下就一项一行；数用 JS 的最短写法；没有结尾换行。
-// 几何：数组的名字 <种类>.<列名>；<种类>.<列名>.has（BOOL、一维、和那一列一样长）是那一列的「有没有」。一维 = 没有 width；二维 [n, w] = width: w（w 是 1 也照写）。
+// 几何：数组的名字 <domain>.<列名>；<domain>.<列名>.has（BOOL、一维、和那一列一样长）是那一列的「有没有」。一维 = 没有 width；二维 [n, w] = width: w（w 是 1 也照写）。
 //   写：只写活着的行、重新编号；不写 skip 里的列（文件库照 aw.unstamped 给；大刀第八刀，edited 2026-11-23 by Claude Opus 5.5）；说明原样进文件头。
 //   行号列（大刀第二十四刀第 2 节，edited 2026-11-25 by Claude Opus 5.5）：写成 I32；文件头里保留的键 index_of = JSON 字典
-//   "<种类>.<列名>" → "<目标的种类>"（照键排好；一个行号列都没有 = 不写这个键）；写的时候照类型改号。说明的键不许叫 index_of（写的时候拒）。
-//   读：index_of 点到的列读成行号列；它不是字典、点到的列不在、那一列不是 I32、目标不是这份文件里的种类 = 读不懂。文件头里别的键都是说明。
+//   "<domain>.<列名>" → "<目标的 domain>"（照键排好；一个行号列都没有 = 不写这个键）；写的时候照类型改号。说明的键不许叫 index_of（写的时候拒）。
+//   读：index_of 点到的列读成行号列；它不是字典、点到的列不在、那一列不是 I32、目标不是这份文件里的 domain = 读不懂。文件头里别的键都是说明。
 //   第二十六刀：行号列一律可以空着，所以 index_of 点到的列必须带 .has，没有 = 读不懂（契约 10）。edited 2026-11-26 by Claude Opus 5.5
 import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { ColumnInit, ColumnSpec, Json } from "../undo/index.ts";
@@ -79,11 +79,11 @@ const DT: Record<ColType, { readonly dtype: Dtype; readonly maxWidth: number; ma
   index: { dtype: "I32", maxWidth: 64, make: (n) => new Int32Array(n) },
 };
 const OF_DTYPE: Record<string, ColType> = { F64: "f64", I32: "i32", U8: "u8", BOOL: "bool" };
-const goodKind = (k: string) => k.length > 0 && !k.includes("/");
+const goodDomain = (k: string) => k.length > 0 && !k.includes("/");
 
 /** 文件头里保留的键（第二十四刀第 2 节）：哪几列是行号列、指着哪种图元。 */
 export const INDEX_OF_KEY = "index_of";
-/** 文件头里的 index_of → 列 → 目标的种类。没有这个键 = 空的；不是字典（值不是串）= 原因。 */
+/** 文件头里的 index_of → 列 → 目标的 domain。没有这个键 = 空的；不是字典（值不是串）= 原因。 */
 function parseIndexOf(meta: Readonly<Record<string, string>>): Map<string, string> | string {
   const out = new Map<string, string>();
   if (!Object.prototype.hasOwnProperty.call(meta, INDEX_OF_KEY)) return out;
@@ -91,7 +91,7 @@ function parseIndexOf(meta: Readonly<Record<string, string>>): Map<string, strin
   try { v = JSON.parse(meta[INDEX_OF_KEY]); } catch { return `the header key ${INDEX_OF_KEY} is not JSON`; }
   if (!isObj(v)) return `the header key ${INDEX_OF_KEY} is not a dictionary`;
   for (const [k, x] of Object.entries(v)) {
-    if (typeof x !== "string") return `the header key ${INDEX_OF_KEY}: ${JSON.stringify(k)} maps to ${JSON.stringify(x)}, not a kind name`;
+    if (typeof x !== "string") return `the header key ${INDEX_OF_KEY}: ${JSON.stringify(k)} maps to ${JSON.stringify(x)}, not a domain name`;
     out.set(k, x);
   }
   return out;
@@ -101,14 +101,14 @@ export interface ReadGeometry {
   /** 文件头里的说明，原样（空的 = null）。 */
   readonly notes: Readonly<Record<string, string>> | null;
   /** 一种图元一张表（每一行都活着）。 */
-  readonly kinds: ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ColumnInit[] }>;
+  readonly domains: ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ColumnInit[] }>;
 }
 
 /** 字节 → 几何。读不懂 = 交回原因（不抛）。 */
 export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
   let header: ReturnType<typeof parseHeader>;
   try { header = parseHeader(bytes, bytes.length); } catch (e) { return e instanceof Error ? e.message : String(e); }
-  // 先看头：种类不在四种里的不去解它的字节
+  // 先看头：domain 不在四种里的不去解它的字节
   for (const [n, a] of header.arrays) if (!OF_DTYPE[a.dtype]) return `array ${n} is ${a.dtype}; F64 / I32 / U8 / BOOL are read`;
   let tensors: ReadonlyMap<string, Tensor>;
   try { tensors = readSafetensors(bytes).tensors; } catch (e) { return e instanceof Error ? e.message : String(e); }
@@ -120,8 +120,8 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
       if (tensors.has(base)) continue;
       return `${n} has no column ${base}`;
     }
-    if (seg.length !== 2 || !seg[1]) return `array ${n} is not named <kind>.<column>`;
-    if (!goodKind(seg[0])) return `array ${n}: kind ${JSON.stringify(seg[0])} is empty or has "/"`;
+    if (seg.length !== 2 || !seg[1]) return `array ${n} is not named <domain>.<column>`;
+    if (!goodDomain(seg[0])) return `array ${n}: domain ${JSON.stringify(seg[0])} is empty or has "/"`;
     let m = cols.get(seg[0]);
     if (!m) cols.set(seg[0], (m = new Map()));
     m.set(seg[1], { t, has: tensors.get(`${n}.has`) ?? null });
@@ -134,19 +134,19 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
     const i = full.indexOf("."), m = i > 0 ? cols.get(full.slice(0, i)) : undefined, c = m?.get(full.slice(i + 1));
     if (!c) return `the header key ${INDEX_OF_KEY} names column ${full}, which is not in this geometry`;
     if (c.t.dtype !== "I32") return `column ${full} is a row-number column (${INDEX_OF_KEY}) but is ${c.t.dtype}, not I32`;
-    if (!cols.has(to)) return `column ${full}: ${INDEX_OF_KEY} ${JSON.stringify(to)} is not a kind in this geometry`;
+    if (!cols.has(to)) return `column ${full}: ${INDEX_OF_KEY} ${JSON.stringify(to)} is not a domain in this geometry`;
   }
-  const kinds = new Map<string, { rows: number; columns: ColumnInit[] }>();
-  for (const [kind, m] of cols) {
+  const domains = new Map<string, { rows: number; columns: ColumnInit[] }>();
+  for (const [domain, m] of cols) {
     let rows = -1;
     const columns: ColumnInit[] = [];
     for (const [col, { t, has }] of m) {
-      const full = `${kind}.${col}`, type = OF_DTYPE[t.dtype];
+      const full = `${domain}.${col}`, type = OF_DTYPE[t.dtype];
       if (t.shape.length < 1 || t.shape.length > 2) return `column ${full} has rank ${t.shape.length}`;
       if (type === "bool" && t.shape.length === 2) return `column ${full} is BOOL with two dimensions`;
       const n = t.shape[0], w = t.shape.length === 2 ? t.shape[1] : 1;
       if (w < 1 || w > DT[type].maxWidth) return `column ${full}: width ${w} is not 1..${DT[type].maxWidth} for ${t.dtype}`;
-      if (rows >= 0 && n !== rows) return `${kind} columns differ in length (${rows} vs ${n} at ${col})`;
+      if (rows >= 0 && n !== rows) return `${domain} columns differ in length (${rows} vs ${n} at ${col})`;
       rows = n;
       if (has && (has.dtype !== "BOOL" || has.shape.length !== 1 || has.shape[0] !== n)) return `${full}.has does not match ${full} (it must be BOOL [${n}], is ${has.dtype} [${has.shape.join(", ")}])`;
       const d = t.data as ArrayLike<number>;
@@ -165,31 +165,31 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
       const spec: ColumnSpec = { name: col, type: to !== undefined ? "index" : type, ...(to !== undefined ? { of: to } : {}), ...(t.shape.length === 2 ? { width: w } : {}), ...(has ? { optional: true } : {}) };
       columns.push(has ? { spec, data: d, has: has.data as Uint8Array } : { spec, data: d });
     }
-    kinds.set(kind, { rows: Math.max(rows, 0), columns });
+    domains.set(domain, { rows: Math.max(rows, 0), columns });
   }
-  return { notes: Object.keys(notes).length ? notes : null, kinds };
+  return { notes: Object.keys(notes).length ? notes : null, domains };
 }
 
 /** 写不出来（钉的时候抛的那一种）。 */
 export class CannotWriteError extends Error { constructor(m: string) { super(m); this.name = "CannotWriteError"; } }
 
 /** 这样东西要不要写 geometry.safetensors：有至少一张表、或者有说明。 */
-export function hasGeometry(r: AssetReader, guid: Guid): boolean { return r.kinds(guid).length > 0 || r.tableNotes(guid) !== undefined; }
+export function hasGeometry(r: AssetReader, guid: Guid): boolean { return r.domains(guid).length > 0 || r.tableNotes(guid) !== undefined; }
 
-/** 内存里一样东西的几何 → 字节。skip = 不写进文件的列（"<种类>.<列名>"；文件库照这样东西的类型在 aw.unstamped 里的 columns 给）。
+/** 内存里一样东西的几何 → 字节。skip = 不写进文件的列（"<domain>.<列名>"；文件库照这样东西的类型在 aw.unstamped 里的 columns 给）。
  *  写不出来 = 抛 CannotWriteError（点名哪样东西、哪一列、哪一行）。 */
 export function writeGeometry(r: AssetReader, guid: Guid, skip: readonly string[] = []): Uint8Array {
   const notes = r.tableNotes(guid);
   if (notes && Object.prototype.hasOwnProperty.call(notes, INDEX_OF_KEY)) throw new CannotWriteError(`${guid}: a table note is keyed ${INDEX_OF_KEY}, which the file header keeps for row-number columns`);
-  const kinds = r.kinds(guid), ixOf: [string, string][] = [];
+  const domains = r.domains(guid), ixOf: [string, string][] = [];
   const live = new Map<string, number[]>(), renum = new Map<string, Int32Array>();
-  for (const k of kinds) {
+  for (const k of domains) {
     const t = r.table(guid, k)!, n = t.end, ids = new Int32Array(n).fill(-1), keep: number[] = [];
     for (let i = 0; i < n; i++) if (t.alive(i)) { ids[i] = keep.length; keep.push(i); }
     live.set(k, keep); renum.set(k, ids);
   }
   const out = new Map<string, Tensor>();
-  for (const k of kinds) {
+  for (const k of domains) {
     const t = r.table(guid, k)!, keep = live.get(k)!;
     for (const spec of t.columns()) {
       const full = `${k}.${spec.name}`, w = spec.width ?? 1, n = keep.length;
@@ -197,7 +197,7 @@ export function writeGeometry(r: AssetReader, guid: Guid, skip: readonly string[
       let map: Int32Array | undefined;
       if (spec.type === "index") {
         map = renum.get(spec.of!);
-        if (!map) throw new CannotWriteError(`${guid}: column ${full}: of ${JSON.stringify(spec.of)} is not a kind it has`);
+        if (!map) throw new CannotWriteError(`${guid}: column ${full}: of ${JSON.stringify(spec.of)} is not a domain it has`);
         ixOf.push([full, spec.of!]);
       }
       const src = t.column(spec.name), has = t.has(spec.name);

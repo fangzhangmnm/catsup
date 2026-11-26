@@ -34,7 +34,7 @@ function mesh(nP: number, rings: number[][], edges: [number, number][] = []): Sp
 const col = (s: Spec, k: string, n: string): Col => s.tables[k].cols.find((c) => c.name === n)!;
 const view = (s: Spec): MeshTables => ({
   note: s.note,
-  kinds: () => Object.keys(s.tables),
+  domains: () => Object.keys(s.tables),
   rows: (k) => s.tables[k]?.rows ?? 0,
   alive: (k, r) => !!s.tables[k] && Number.isInteger(r) && r >= 0 && r < s.tables[k].rows && !s.tables[k].dead.includes(r),
   columns: (k) => (s.tables[k]?.cols ?? []).map(({ name, width, type, of }) => ({ name, width, type, ...(of !== undefined ? { of } : {}) })),
@@ -217,7 +217,7 @@ describe("第二十七刀甲：公共的随机走", () => {
     const seen = { mesh: 0, unreadable: 0, threw: 0 };
     const G = gid(1);
     const calls = (d: Document, r: () => number): Call => {
-      if (!d.reader.kinds(G).includes("face")) return { name: "testMesh.setUp", args: { guid: G } };
+      if (!d.reader.domains(G).includes("face")) return { name: "testMesh.setUp", args: { guid: G } };
       const pick = (n: number) => Math.floor(r() * n), ft = d.reader.table(G, "face")!, ct = d.reader.table(G, "corner")!;
       switch (pick(4)) {
         case 0: case 1: return { name: "testMesh.makeFace", args: { guid: G, points: Array.from({ length: 1 + pick(5) }, () => pick(r() < 0.9 ? 6 : 9)) } };   // 偶尔指着不在的点
