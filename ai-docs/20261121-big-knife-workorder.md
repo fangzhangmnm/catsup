@@ -6836,3 +6836,83 @@ export function pickAt(reader: AssetReader, root: Guid, pf: PointerFrame, vp: Vi
 - 每一处挂上之后把被测的那一份弄坏一下，确认会红（这是新加的看守，照规矩做一次）。
 - 乱走现在要是碰不到某一种情况（比如带 property 覆盖的部件、转圈的摆放），照实报「没碰到」，不为它新造一套命令。
 - 10 分钟到点照实报做到第几样。
+
+## 第三十五刀：选区、现在在哪一层、编辑器场景（user 批 45 分钟）
+
+> written 2026-11-26 04:4x by Claude Fable 5.2（Catsup统筹）。做完写一句报统筹；施工单最后要是已经有「第三十六刀」那一节，不等回话接着做（user 1.697：「按顺序做。落完第三十六刀，停下来等我。」），没有就停下等。
+
+**user 定的（原话在总账 1.691 到 1.697）**
+
+- 图元的选区 = 图元表上的一列，叫 `select`（「这个就确实是 blend 的做法」）。
+- 部件的选区照 Blender：记在视图层上，不记在部件身上（「记在部件上确实有问题」）。这一条换掉 11-21 的「部件的选区按它们所在的定义记」。
+- 加一种东西叫**编辑器场景**（和游戏里的场景分开）：管视图层、选中了哪些物体、编辑器的相机。「现在在哪一层」要存。
+- 名字：`editor_scenes`、`root`、`view_layer`、`active_path`、`selected`、`active`、`editor_camera`。对 user 说「选区」，不说「选择」；不说「处境」，说「现在在哪一层」。
+- 早先定过、照旧有效（总账 1.390、1.434、1.435、1.437）：选区算看法——不算改过、锁着也能选、进撤销、进文件、抄的时候照带。
+
+**数据长什么样**
+
+```jsonc
+// 一样东西，类型 editor_scenes；主文件 editor_scene.json；不带几何、不带内容
+{
+  "root": { "ref": "<根定义的 GUID>" },        // 内容：换根算改过
+  "view_layer": {                                // 不算改过的地方（整个键）
+    "active_path": ["<部件的 guid>", "..."],    // 现在进到哪一层；[] = 在根这一层
+    "selected": [["<部件的 guid>", "..."]],     // 选中的部件；每个是一条从根下来的路
+    "active": null                               // 活动的那一个（最后选上的那条路）；没有 = null
+  }
+}
+```
+
+- 路 = `walk` 交的路、`PickHit.path`、`SceneSource.pathOf` 的那一种（从根下来的一串部件 guid）。路里的 guid 是普通的串，不是引用；路可以断（部件删了），**读的时候断了的当没选，不清、不修**。
+- `editor_camera` 这一刀不接（现在没有壳拿着相机），等做壳那一刀。
+- 图元的选区：定义的几何的 `point`、`edge`、`face` 三张表各一列 `select`：一个字节的整数（表支持的最小的整数类型；没有合适的报我），宽 1，不可以空着，0 = 没选、1 = 选中，不算改过。**第一次要选的时候才加这一列（填 0）；没有这一列 = 这张表里没有选中的。** 这一刀不动 `lib/mesh` 认不认得出一张网格的判法。
+- 【统筹】不算改过的地方的清单：`definitions` 的 `point.select`、`edge.select`、`face.select`；`editor_scenes` 的 `view_layer`。写成一份 `STANDARD_UNSTAMPED`，放在 `lib/document/standard.ts`，和 `STANDARD_REGISTRATIONS` 并排；开文档的人照它给。
+
+**这一刀不加命令。** 选、取消选、进出层级，全部用现成的底层命令写：`asset.addAttribute`、`asset.setAttributeValues`、`asset.setPropertyValues`。加命令是加口子，要 user 批；做的时候发现现成的命令写不了这几处，停下来报，不自己加。
+
+**要做的**
+
+1. **文件库**：`TYPES` 加 `editor_scenes`；`CONTRACT` 11 → 12；**不算改过的列照写进文件**（现在 `writeGeometry` 把它们跳过了，和 user 定的「选区进文件」对不上；读回来照普通的列读）。施工记录里当时跳过要是另有理由，停下来报。`asset.copy`、`asset.shallowCopy` 带不带 `select`：要带（user 1.437「抄的时候看法一视同仁」）；现在不带 = 报我。
+2. **读的那一头**（新的小库 `lib/editor-scene/index.ts`，只读，不登记命令、不建表）：
+
+   ```ts
+   export interface EditorScene { readonly root: Guid; readonly activePath: readonly string[]; readonly selected: readonly (readonly string[])[]; readonly active: readonly string[] | null }
+   /** 不在、类型不对、样子认不出 = null（照 partsOf 的做法：不修、不补）。 */
+   export function readEditorScene(reader: AssetReader, scene: Guid): EditorScene | null;
+   /** 这条路走到的那样东西；[] = root 自己；断了 = null。只用 partsOf 一步一步走。 */
+   export function assetAtPath(reader: AssetReader, root: Guid, path: readonly string[]): Guid | null;
+   /** select 列里是 1 的活着的行（照行号排）；没有这一列 = []。 */
+   export function selectedElements(reader: AssetReader, asset: Guid, domain: "point" | "edge" | "face"): number[];
+   ```
+
+3. **把一下点击变成命令调用**（`src/select/index.ts`；纯函数，只交「名字 + 参数」的清单，不自己开手势、不写数据）：
+
+   ```ts
+   export type SelectMode = "replace" | "toggle";
+   export function clickCalls(reader: AssetReader, scene: Guid, hit: PickHit | null, mode: SelectMode): readonly Call[];
+   export function enterCalls(reader: AssetReader, scene: Guid, path: readonly string[]): readonly Call[];   // active_path = path；走不通 = 抛
+   export function exitCalls(reader: AssetReader, scene: Guid): readonly Call[];                             // 去掉最后一段；已经在根 = 空的
+   ```
+
+   - 点中的东西相对「现在这一层」分三种：它的路等于 `active_path` = 这一层自己的图元 → 写那样东西的 `select` 列；它的路比 `active_path` 长 = 这一层的直属部件底下 → 写 `view_layer.selected`，选的是「`active_path` 加一段」那条路，`active` 跟着换；别的（在这一层外面）或者没点中 = 空处。
+   - `replace`：先清掉这一层的选区（这一层那样东西三张表里选中的行、`selected` 里这一层的直属部件），再选点中的；点在空处 = 只清。`toggle`：点中的那一个反过来；点在空处 = 什么都不做。
+   - 别的层的选区不碰（user：进出不同层级之后，之前那一层的选区还在）。
+   - 框选、套索、选成环、「点 / 边 / 面」的开关都不在这一刀。
+4. **画出来**（`src/workpiece-view/`）：照数据算标记，每次发布之后重算一次：
+   - 这一层自己的图元：只标在 `active_path` 对着的那一份摆放上（同一个定义摆在别处的那几份，几何跟着变，不标）。面、边用第三十三刀现成的高亮槽，`rows` 给选中的行。点：`Mark` 没有点这一种，这一刀交一份「哪一份摆放、哪些行」的清单，开发页照第三十四刀的办法盖小方块；渲染器里画点等工具的底座那一刀。
+   - 选中的部件：它底下的每一份摆放整份标上。
+5. **开发页**：根从编辑器场景读，不再写死；点一下 = `pickAt` → `clickCalls` → 一个手势落定 → 高亮从数据来。加能叫到的口：选（两种方式）、进、出、撤销。
+6. **老内核的桥**：`select` 这一列不进老内核。十二条 `mesh.*` 跑完之后：留下来的行原值不动，新加的行 = 0。做不到 = 停下来报，不改老内核。
+
+**测试（常驻的只这几样，都挂在现成的地方）**
+
+- 公共乱走照 `STANDARD_UNSTAMPED` 开文档，并且挑得到 `select` 列和 `view_layer`。
+- 存了再开：`select` 列和编辑器场景原样回来。
+- 红线：只写了不算改过的地方的一步，那样东西的戳不变；修改锁锁着时，加 `select` 列、写 `select`、写 `view_layer` 都写得进，别的照旧写不进。这一道新看守弄坏一次确认会红。
+- 顺手（收你小刀的报告）：乱走里 `part.setProperty` 改成从真有的部件里挑，并且会写 `transform`、`display.hidden`、`edit.locked`、`display.layer`，让「覆盖」和「往下传」的对照碰得到；报各碰到多少次。对照红了 = 停下来报，不改哪一边去凑。
+
+**图**（`scripts/engine-view/out/`，接着第三十四刀的号）：① 根这一层选两张面（第二张用 toggle）；② 根这一层点中一个子部件（整份高亮）；③ 进到子部件里选一张面；④ 退出来（部件的选中还在）再进去（面的选中还在）；⑤ 一路撤销回到 ①。
+
+**停下来问的**：锁着时这几处过不了门；要改 `lib/undo`、`lib/asset-workpiece`、`lib/document` 对外的口；现成的底层命令写不了这几处；桥对不上行。
+
+**报**：三句（做了什么；测试——你跑的；和这一页不一样的地方）+ 图的路径 + 一个数：一万张面的东西上全选一下多少毫秒。
