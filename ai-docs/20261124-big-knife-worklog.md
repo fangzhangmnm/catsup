@@ -1197,3 +1197,39 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
 - **怎么知道没变**：改前的 `point.ts` + `solve.ts` 临时拷进 src 当对照（跑完删了，不进仓），两种球（一万面、24 段）× 4 台相机 × 60 处（一半在极点 ±20 像素里）× 有没有锚点 × 有没有屏幕索引，各 960 处逐字一样。公共乱走的样本没有单独拿老的逐字比（时间到了），四道常驻检查照旧绿。全套 396 过 0 红 5 待办（老的），tsc 0。
 - **改前 → 改后**（同一次跑，中位数）：整个 `resolvePlane` 极点 226 → 87.5 ms、面上 3.9 → 3.6 ms；一次 `snapPoint` 极点 212 → 86 ms、面上 4.7 → 2.7 ms。
 - **剩下的 86 ms**：大头在造目标那一段（求解外面），这一刀没碰。
+
+### 大刀第三十八刀：工具的底座，加「选」和移动、旋转、缩放（15:05 开工、15:24 收，user 批 40 分钟；施工单「第三十八刀」3c82cbd7；Claude Opus 5.5，Catsup小弟）
+
+- **提交**：8ca5c61c。tsc 0；全套 397 过、2 红、5 待办（红的两条见最后）。
+- **做了什么**
+  - `src/tools/base.ts` `openToolBase({ doc, scene, snap, tools })`：指针、键进来，命令调用出去；底座自己不存模型的东西。开手势、插记号、每帧回到记号重跑、发布、落定、取消都归它，工具只交命令调用。对外的状态 `ToolState` 是算出来的一份数据，下游开账 `cursor().take()` 读变了的栏。document 写成结构类型 `ToolDoc`（照 `src/snap/cache.ts`；线里不 import `lib/document`）。
+  - `src/tools/tool.ts`：`Tool` / `ToolGesture` / `ToolCtx`。
+  - `src/tools/select.ts`：点一下 = pick → `clickCalls`（Shift / Ctrl = toggle，否则 replace）；双击更深的部件 = 进，双击空处 = 出。
+  - `src/tools/transform.ts`：移动 / 旋转 / 缩放 → `mesh.transformPoints`（矩阵 = 部件矩阵的逆 · 世界里的变换 · 部件矩阵）。规则、常数照老的 `mesh-transform.ts`：
+    - 缩放：起点离中心 40 px 以内，就在后面立一个虚中心；旋转不用，绕变换中心量角（第一版两样都用了，看图时对出来改回）。
+    - 档：π/12、0.1；吸附 = `snapBase` XOR Shift；锁轴 / 锁面 = `axis-constraint.ts`；打数 = `parseQuantity`。
+    - 按在选区外的东西上 = 对它做，落定那一步里 `clickCalls` replace 把它收进选区。
+  - `src/controller` 进新的线：
+    - `ids.ts`（工具 / 模式 / 选法的类型）和 `units.ts`（读数）从老的拷进来，七处 import 改过去；
+    - 手感表只留 `src/controller/feel.ts`，`src/view/feel.ts` 删了，`src/snap/align/solve.ts` 改引它；
+    - `mesh.transformPoints` 核过：经 `lib/mesh` 直接写 `point.position`，不经老内核，没改。
+- **最后的 ToolCtx 口子**：
+  - `reader`、`sceneGuid`、`scene`、`layer`；
+  - `selection`（点 / 边 / 面三组行）；
+  - `world()`、`index(pf, vp)`、`pick(at)`、`snapFreeform(at, moving)`；
+  - `lock`、`config.snapBase`；
+  - `hint(t)`、`mark(m)`、`guides(g)`。
+  - 比单子多 `world()` / `index()`：移动要拿部件矩阵、按屏幕找离按下处最近的点。
+- **常驻的三道**（`test/tool-base.test.ts`，0.6 秒）
+  - ① 5 个种子 × 24 下随机手势，经底座跑和同一串调用直接 `runGesture` 跑，两份逐字一样（带所有表）。
+  - ② 移动 / 旋转 / 缩放各取消一次（Esc、cancel、换工具、离开打数），一字不变、历史不多一步、手势和锁都清。
+  - ③ 锁着：能选（多一步），移转缩什么都不变、不多一步、提示「没做成」。
+  - 弄坏三处，三处各红：取消不倒回、锁着照写、两边调用不一样。
+- **找到并修了**：写被拒之后，工具这一帧缓存的提示在下一帧会盖掉「没做成」。现在结束手势时把缓存一起丢。
+- **开发页**：`scripts/engine-view/` 加了 `toolOpen` / `toolSet` / `toolPointer` / `toolKey`，`shot.mjs` 出 ㉑–㉘。画面上盖的东西只读 `ToolState`：吸附标记、锁着的轴线、左下提示行。第 28 张撤 5 步回到选之前，逐字一样。
+- **没做的**：部件整体移动（单子写的「有余力」，没做）；笔的轻按 / 重按没单测（代码路径在，照 `hard-press.ts`）。
+- **和单子不一样 / 要统筹定的**：翻译层户口守卫红两条，守卫说先报统筹，名单没自己加。
+  - 往外五条：
+    - `src/controller/lock-drag.ts`、`src/tools/{base,tool,transform}.ts` → `src/kernel/geom.ts`（照 `src/snap` 的先例）；
+    - `src/controller/units.ts` → `src/format/unit-systems.ts`（新的一类）。
+  - 往里：`src/controller` 进线之后，老 `src/app` / `src/editor` 有 22 个文件 import 它；那条「一共 0 个，只许降」就破了。
