@@ -5,6 +5,7 @@
 //   · Shift（XOR 吸附的底）：移动 = 抓住的点落到光标下的点 > 线 > 面（src/snap/freeform，被挪的不算）；旋转 = 15° 一档；缩放 = 0.1 一档；
 //   · 打数：移动 = 长度（沿锁着的轴；没锁 = 沿拖出来的方向）、旋转 = 角度、缩放 = 倍数（controller/units.ts parseQuantity，原样）；
 //   · 按下的三分法：按在选区上或空处 = 动选区；按在选区外的东西上 = 动它，落定的那一步里选区换成它（clickCalls replace）；
+//   · 键盘起手（第四十一刀，beginAtCursor = 老的 startModal）：不拾取，只动选区（没选区 = 起不了），抓的点 = 选区中心，起点 = 光标最后的位置；
 //   · 缩放：起点离中心太近时在起点后面 40 px 立一个虚中心，同老的（旋转不用，绕变换中心量角）。软选择、沿边滑、操纵手柄、拖框不在这一刀。
 import type { Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
@@ -74,10 +75,13 @@ function pointsOf(ctx: ToolCtx, layer: Guid, sel: { point: readonly number[]; ed
 function makeTool(kind: Kind): Tool {
   return {
     id: kind,
-    begin(ctx, at) {
+    begin(ctx, at) { return start(ctx, at, false); },
+    beginAtCursor(ctx, at) { return start(ctx, at, true); },   // 键盘起手（第四十一刀）：只动选区（老的 startModal：没选区 = 起不了），起点 = 光标
+  };
+  function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture | null {
       const G = layerGeom(ctx);
       if (!G) { ctx.hint("这一层不是自由建模的几何"); return null; }
-      const { layer, M } = G, sel = ctx.selection, hit = ctx.pick(at);
+      const { layer, M } = G, sel = ctx.selection, hit = keyboard ? null : ctx.pick(at);
       const own = hit !== null && hit.asset === layer && ctx.scene !== null && hit.path.length === ctx.scene.activePath.length && hit.path.every((x, i) => x === ctx.scene!.activePath[i]);
       const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
       const hasSel = sel.point.length + sel.edge.length + sel.face.length > 0;
@@ -146,7 +150,6 @@ function makeTool(kind: Kind): Tool {
         },
       };
       return g;
-    },
-  };
+  }
 }
 export const MOVE_TOOL = makeTool("move"), ROTATE_TOOL = makeTool("rotate"), SCALE_TOOL = makeTool("scale");

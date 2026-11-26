@@ -271,4 +271,36 @@ describe("工具的底座（第三十八刀）", () => {
     }
     r.base.close(); r.snap.close();
   });
+
+  it("⑦ 键盘起手（第四十一刀）：不按着也跟着走；Esc / 右键 = 工件一个字节不变、历史不多一步；按下 = 在那一点落定一步", () => {
+    const d = makeDoc(), r = rig(d), none = { shift: false, ctrl: false, alt: false };
+    r.base.setTool("select");
+    r.base.pointer(r.P("down", r.top.x, r.top.y)); r.base.pointer(r.P("up", r.top.x, r.top.y));   // 先选顶面（键盘起手只动选区）
+    const before = look(d), s0 = steps(d), pos0 = Array.from(d.reader.table(BOX, "point")!.column("position"));
+    const to = { x: r.top.x + 30, y: r.top.y - 20 };
+    for (const how of ["Esc", "右键"] as const) {
+      r.base.keyboardStart("move", r.P("move", r.top.x, r.top.y));
+      eq(r.base.state.tool, "move", `${how}：换到了移动`);
+      eq(r.base.state.gesture?.phase, "wait", `${how}：起手就是「等着」`);
+      r.base.pointer(r.P("move", to.x, to.y));
+      assert(look(d) !== before, `${how}：不按着挪 = 跟着走（这一帧的样子变了）`);
+      if (how === "Esc") r.base.key({ kind: "down", key: "Escape", mods: none }); else r.base.pointer(r.P("secondary", to.x, to.y));
+      eq(r.base.state.gesture, null, `${how}：取消了`);
+      eq(look(d), before, `${how}：工件一个字节不变`);
+      eq(steps(d), s0, `${how}：历史不多一步`);
+    }
+    r.base.keyboardStart("move", r.P("move", r.top.x, r.top.y));
+    r.base.pointer(r.P("move", to.x, to.y));
+    r.base.pointer(r.P("down", to.x, to.y));
+    eq(r.base.state.gesture, null, "按下就落定（不等抬起）");
+    r.base.pointer(r.P("up", to.x, to.y));
+    eq(steps(d), s0 + 1, "一步（抬起不再多）");
+    const pos1 = Array.from(d.reader.table(BOX, "point")!.column("position")), moved: number[] = [];
+    for (let i = 0; i < pos0.length / 3; i++) if (pos0[3 * i] !== pos1[3 * i] || pos0[3 * i + 1] !== pos1[3 * i + 1] || pos0[3 * i + 2] !== pos1[3 * i + 2]) moved.push(i);
+    eq(moved.length, 4, "动的正好是选中的顶面那四个点");
+    const dd = (i: number, k: number) => pos1[3 * i + k] - pos0[3 * i + k];   // 微米；同一个平移作用在不同坐标上，浮点最后几位可以不同
+    for (const i of moved) for (let k = 0; k < 3; k++) assert(Math.abs(dd(i, k) - dd(moved[0], k)) < 1e-6, `四个点挪的一样多（第 ${i} 个点第 ${k} 维差 ${dd(i, k) - dd(moved[0], k)} µm）`);
+    assert(Math.hypot(dd(moved[0], 0), dd(moved[0], 1), dd(moved[0], 2)) > 1, "真挪了");
+    r.base.close(); r.snap.close();
+  });
 });

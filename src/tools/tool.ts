@@ -77,6 +77,9 @@ export interface Tool {
   begin(ctx: ToolCtx, at: PointerSample): ToolGesture | null;
   /** 没按下时指针动了：只许改提示和吸附的标记，不许动数据。 */
   hover?(ctx: ToolCtx, at: PointerSample): void;
+  /** 键盘起手（第四十一刀）：不按着键、在光标处开始，跟着鼠标走；按下 = 落定，Esc / 右键 = 取消。没有这个口 = 这把工具不能键盘起手。
+   *  variant = 同一把工具的几种起法（插入那一格：inset / bevel）。交回 null = 现在起不了（比如没有选区），提示里说为什么。 */
+  beginAtCursor?(ctx: ToolCtx, at: PointerSample, variant?: string): ToolGesture | null;
 }
 export interface ToolGesture {
   readonly label: string;

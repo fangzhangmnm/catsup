@@ -154,6 +154,15 @@ window.addEventListener("keydown", (e) => {
   const ke: KeyEvt = { key: e.key, code: e.code, ...mods(e) };
   const r = resolveKey(keyCtx(), ke);
   if (r && r !== "swallow" && (r.action === "undo" || r.action === "redo")) { e.preventDefault(); (r.action === "undo" ? undo : redo)(); return; }
+  // 键盘起手（第四十一刀）：键表那一行 modal:<工具>[:<起法>]（G 移动、R 旋转、S 缩放；E / I / Ctrl+B 的行在键表里，工具第四十四刀才有 = 底座没登记就不起）。
+  //   在光标最后的位置起手；工作台的「手上的工具」跟着换（工具栏的同步看到底座已经是它，不会再换一次把手势取消掉）。
+  const modal = r && r !== "swallow" ? /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(r.action) : null;
+  if (modal && REGISTERED.has(modal[1]) && lastPtr && !base.state.gesture) {
+    e.preventDefault();
+    base.keyboardStart(modal[1], toolInput("move", lastPtr), modal[2]);
+    if (wb.get(TOOL, SCENE) !== modal[1]) wb.set(TOOL, modal[1] as never, SCENE);
+    return;
+  }
   base.key({ kind: "down", key: e.key, mods: mods(e) });
 });
 window.addEventListener("keyup", (e) => base.key({ kind: "up", key: e.key, mods: mods(e) }));

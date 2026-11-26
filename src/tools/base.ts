@@ -13,6 +13,8 @@
 //   等的时候没按着的移动照递 frame，再按下先退回记号递 press 再递 frame，移出画布不落定。不写 lift 的工具走老路，一步不变。
 //   进等着的那一刻清掉打的字（统筹 11-26 定）：每一步各打各的数，上一步没用上的数不留到下一步当别的量用。
 // 落定后的提示（第四十一刀）：每一帧记下各条命令交回的东西；落定成了（commitGesture 交 "committed"）再问工具的 settled，它交回的那句话进提示行。
+// 键盘起手（第四十一刀）：keyboardStart(工具, 光标最后的位置) → 换工具、问 beginAtCursor，手势直接进「等着」（同两步手势的第二步，不另加阶段）：
+//   不按着的移动照递 frame；按下 = 在按下那一点落定（不等抬起）；Esc、右键（没有 secondary）、指针取消 = 取消。
 // 手势里的右键（第四十一刀）：pointer({ kind: "secondary" }) → 退回记号问工具的 secondary，交回调用 = 照它落定，没有 / null = 取消。
 // 配置：ToolCtx.config.options = 这把工具那一行现在的值。值的主人是工作台（tool_options 键）：装配的那一处递 deps.options 进来（从工作台读）；
 //   不递 = 配置表里的默认值（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）。底座只在要用时问一次，不存。
@@ -47,6 +49,9 @@ export interface ToolCursor { take(): ReadonlySet<ToolField> | null; close(): vo
 export interface ToolBase {
   setTool(id: string): void;
   pointer(e: PointerInput): void;
+  /** 键盘起手（第四十一刀）：换到 id 那把工具，在 at（光标最后的位置）问它的 beginAtCursor；手势直接进「等着」——不按着也每次移动问 frame，
+   *  按下 = 落定（在按下那一点），Esc / 右键 / 指针取消 = 取消。手势里不起第二个；工具没有这个口 = 提示行说一句。 */
+  keyboardStart(id: string, at: PointerSample, variant?: string): void;
   key(e: KeyInput): void;
   readonly state: ToolState;
   cursor(): ToolCursor;
@@ -79,7 +84,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const cursors = new Set<{ changed: Set<ToolField> | null }>();
   let open = true;
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
-  let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用各自交回的东西（落定时给 settled）。 */ results: unknown[] } | null = null;
+  let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用各自交回的东西（落定时给 settled）。 */ results: unknown[]; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean } | null = null;
   let axis: AxisState = axisBegin(1);
   let pen: { state: PressState; armed: boolean } | null = null;
 
@@ -143,15 +148,18 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     g.results = results;
     flushMarks();
   };
+  const openGesture = (gesture: ToolGesture, tool: string, at: PointerSample, keyed: boolean): void => {
+    if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
+    doc.beginGesture(gesture.label);
+    g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, results: [], keyed };
+    set({ gesture: { tool, phase: keyed ? "wait" : "drag" } });
+    rerun();
+  };
   const begin = (at: PointerSample): void => {
     const tool = tools.get(st.tool)!, ctx = ctxOf(), gesture = tool.begin(ctx, at);
     flushMarks();
     if (!gesture) return;
-    if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
-    doc.beginGesture(gesture.label);
-    g = { gesture, tool: tool.id, mark: doc.insertMark(), last: at, waiting: false, results: [] };
-    set({ gesture: { tool: tool.id, phase: "drag" } });
-    rerun();
+    openGesture(gesture, tool.id, at, false);
   };
   /** 退回记号再问工具的一个口（lift / press 读到的也是手势开头的样子）。写被拒 = 取消这一下；交 false = 手势已经没了。 */
   const atMark = (ask: () => void): boolean => {
@@ -164,6 +172,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!g) return;
     const gs = g.gesture;
     if (!atMark(() => gs.press?.(ctxOf(), at))) return;
+    if (g.keyed) { g.last = at; rerun(); if (g) endGesture("commit"); return; }   // 键盘起手：按下 = 在按下那一点落定（不等抬起）
     g.waiting = false; g.last = at;
     set({ gesture: { tool: g.tool, phase: "drag" } });
     rerun();
@@ -202,6 +211,18 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!tools.has(id)) throw new Error(`setTool: no tool ${id}`);
       endGesture("cancel");
       set({ tool: id, hint: "" });
+    },
+    keyboardStart(id, at, variant) {
+      if (!open) throw new Error("ToolBase: closed");
+      if (!tools.has(id)) throw new Error(`keyboardStart: no tool ${id}`);
+      if (g) return;   // 手势里不起第二个
+      if (st.tool !== id) { endGesture("cancel"); set({ tool: id, hint: "" }); }
+      const tool = tools.get(id)!;
+      if (!tool.beginAtCursor) { set({ hint: "这把工具不能键盘起手" }); return; }
+      const gesture = tool.beginAtCursor(ctxOf(), at, variant);
+      flushMarks();
+      if (!gesture) return;
+      openGesture(gesture, id, at, true);
     },
     pointer(e) {
       if (!open) throw new Error("ToolBase: closed");
