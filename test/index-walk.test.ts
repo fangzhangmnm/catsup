@@ -1,0 +1,47 @@
+// test/index-walk.test.ts —— 大刀第二十四刀第 3 节：行号进公共随机走（施工单「第二十四刀」第 3 节第一、二条 + 「补」的随机那一句）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第二十四刀第 4 段）。只经 document 的口（+ 两个测试工具箱）。
+// 每一下底座照旧查（照片 / 没手势开着时 checkRules() 是空的 / 撤到头重做到底）；这里再查三样：拒了之后表的样子和之前一样、
+// 笨办法（不经规矩）从头数每个行号格都指着活着的行、行号命令真的落定过也真的被规矩 index 拒过。
+import { describe, it, eq, assert } from "./runner.mjs";
+import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../lib/document/index.ts";
+import { walkDocument } from "./document-walk-kit.ts";
+import { columnSums, indexActions, indexCall, tablesLook } from "./column-sums-kit.ts";
+import { gid } from "./asset-workpiece-kit.ts";
+
+const J = (v: unknown) => JSON.stringify(v);
+function maker(extra: readonly Registration[]): Document {
+  let n = 0;
+  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra] }, { conventions: {}, writtenBy: "index-walk.test" });
+}
+
+describe("第二十四刀第 3 节：行号进公共随机走", () => {
+  it("12 组 × 150 下：底座全绿；拒了之后样子不变；笨办法查不出死号；行号命令落定过、也被 index 拒过", () => {
+    const { actions, stats } = indexActions();
+    const r = walkDocument({ make: (x) => maker([...x, columnSums()]), seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], steps: 150, actions, calls: indexCall });
+    eq(r.steps, 1800, "12 × 150");
+    eq(J(stats.changedAfterRefusal.slice(0, 3)), "[]", "拒了之后样子和之前一样");
+    eq(J(stats.deadCells.slice(0, 3)), "[]", "笨办法从头数：每个行号格都指着活着的行");
+    assert((r.done.testIdx ?? 0) > 300, `行号动作做得够：${J(r.done)}`);
+    assert(stats.committedWithIndex > 30, `带行号命令的手势落定过：${J(stats)}`);
+    assert(stats.refusedByIndex > 30, `被规矩 index 拒过：${J(stats)}`);
+  });
+  it("同一步删第 r 行再加一行（文档的口）：新行不是 r；还指着 r 的落定时被拒、什么都没变；指着新行的过", () => {
+    const d = maker([columnSums()]), G = gid(1), live = () => { const t = d.reader.table(G, "pt")!, o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
+    d.runGesture([
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
+      { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
+      { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
+      { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
+    ]);
+    const before = tablesLook(d);
+    let e: unknown = null;
+    try { d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, true] } }]); } catch (x) { e = x; }
+    const ps = (e as { problems?: readonly { rule: string; detail: string }[] } | null)?.problems;
+    eq(J(ps?.map((p) => [p.rule, p.detail])), J([["index", "ed.x row 0: 1 is not a live row of pt"]]), "还指着死掉的 1 = 拒");
+    eq(tablesLook(d), before, "拒了什么都没变");
+    d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, false] } }]);
+    eq(J(live()), "[0,2,3,4]", "新行是 4，不是这一步死掉的 1");
+    eq(J(Array.from(d.reader.table(G, "ed")!.column("x"))), "[4,2]", "指着新行");
+    eq(d.checkRules().length, 0);
+  });
+});

@@ -160,6 +160,33 @@ function lowCommands(freshNow: () => void) {
       run(w, p, a) { w.setBlob(p, a.guid as string, undefined); } },
     { name: "testCols.copy", tier: "low", doc: "Test only: copies an asset (properties, tables, blob).", params: { from: G_, to: G_ },
       run(w, p, a) { w.copy(p, a.from as string, a.to as string); } },
+    // 第二十四刀第 3 节：行号（写 = 照给的写，对不对交给工件自带的规矩 index 落定时拦）
+    { name: "testCols.addIndex", tier: "low", doc: "Test only: adds a row-number column (width 1) pointing at a kind.", params: { guid: G_, kind: J_, column: J_, of: J_, values: J_ },
+      run(w, p, a) { tab(w, a as A).addColumn(p, { name: a.column as string, type: "index", of: a.of as string }, nums(a.values)); } },
+    { name: "testCols.deleteThenAdd", tier: "low", doc: "Test only: removes a row and adds one in the same step; point = [kind, column, row, stale] writes the dead row (stale) or the new row into a row-number cell.", params: { guid: G_, kind: J_, row: J_, point: J_ },
+      run(w, p, a) {
+        const t = tab(w, a as A), dead = Number(a.row);
+        t.removeRows(p, [dead]);
+        const [born] = t.addRows(p, 1);
+        if (Array.isArray(a.point)) {
+          const [k2, col, r2, stale] = a.point as [string, string, number, boolean];
+          tab(w, { guid: a.guid, kind: k2 } as A).set(p, col, [r2], [stale ? dead : born]);
+        }
+      } },
+    { name: "testCols.replaceTable", tier: "low", doc: "Test only: removes a table and adds a new one by the same name; follow = also replace every row-number column pointing at it (new values = row mod rows).", params: { guid: G_, kind: J_, rows: J_, follow: J_ },
+      run(w, p, a) {
+        const g = a.guid as string, kind = a.kind as string, n = Number(a.rows);
+        w.removeTable(p, g, kind); w.addTable(p, g, kind, n, initCols(n));
+        if (a.follow !== true) return;
+        for (const k2 of w.kinds(g)) {
+          const t2 = w.table(g, k2)!;
+          for (const s of t2.columns()) {
+            if (s.type !== "index" || s.of !== kind) continue;
+            t2.removeColumn(p, s.name);
+            t2.addColumn(p, s, Array.from({ length: t2.end * (s.width ?? 1) }, (_, i) => (n ? Math.floor(i / (s.width ?? 1)) % n : 0)));
+          }
+        }
+      } },
   ];
   return cs;
 }
@@ -220,3 +247,104 @@ const ONE: WalkAction = Object.freeze({ name: "testCols", run: (d: Document, rnd
   d.runGesture(cs);
 } });
 export const COLUMN_SUMS_ACTIONS: readonly WalkAction[] = Object.freeze(new Array<WalkAction>(30).fill(ONE));
+
+// ——— 第二十四刀第 3 节：掺进随机走的行号命令 ———
+/** 一条随机的行号命令（四成照旧交 lowCall）：加一列行号（多半指着真有的那种、多半写活着的号；一成多指着不在的种类 zz）、
+ *  写行号（对的 / 指着死行的 / 越界的）、同一步删一行再加一行（再往一格里写死的那一行或新的那一行）、换掉整张表（行号列跟着换 / 不跟着换）、
+ *  删一行正被指着的。写错的落定时被工件自带的规矩 index 拦。 */
+export function indexCall(d: Document, rnd: () => number): Call {
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+  const tabs: [string, string, ArrayTable][] = [];
+  for (const g of d.reader.guids()) for (const k of d.reader.kinds(g)) { const t = d.reader.table(g, k); if (t) tabs.push([g, k, t]); }
+  if (!tabs.length || rnd() < 0.4) return lowCall(d, rnd);
+  const [g, kind, t] = pick(tabs);
+  const liveOf = (x: ArrayTable) => { const o: number[] = []; for (let r = 0; r < x.end; r++) if (x.alive(r)) o.push(r); return o; };
+  const deadOf = (x: ArrayTable) => { const o: number[] = []; for (let r = 0; r < x.end; r++) if (!x.alive(r)) o.push(r); return o; };
+  const value = (of: string, honest: boolean): number => {
+    const x = d.reader.table(g, of);
+    if (!x) return Math.floor(rnd() * 4);
+    const l = liveOf(x), dd = deadOf(x), u = honest ? 0 : rnd();
+    if (u < 0.6 && l.length) return pick(l);
+    if (u < 0.8 && dd.length) return pick(dd);
+    return x.end + Math.floor(rnd() * 3);
+  };
+  const kinds = d.reader.kinds(g), live = liveOf(t);
+  const ixHere: [string, string, string][] = [];   // [种类, 列, of]：这样东西里所有的行号列
+  for (const k of kinds) for (const c of d.reader.table(g, k)!.columns()) if (c.type === "index") ixHere.push([k, c.name, c.of!]);
+  switch (Math.floor(rnd() * 7)) {
+    case 0: case 1: {
+      const of = rnd() < 0.85 ? pick(kinds) : "zz", honest = rnd() < 0.85;
+      return { name: "testCols.addIndex", args: { guid: g, kind, column: pick(["x", "y"]), of, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
+    }
+    case 2: {
+      const mine = ixHere.filter((x) => x[0] === kind);
+      if (!mine.length || !live.length) return lowCall(d, rnd);
+      const [, col, of] = pick(mine);
+      return { name: "testCols.set", args: { guid: g, kind, column: col, rows: [pick(live)], values: [value(of, rnd() < 0.5)] } };
+    }
+    case 3: {
+      if (!live.length) return lowCall(d, rnd);
+      const at = ixHere.filter((x) => x[2] === kind), p = at.length ? pick(at) : null;
+      const r2 = p ? liveOf(d.reader.table(g, p[0])!) : [];
+      return { name: "testCols.deleteThenAdd", args: { guid: g, kind, row: pick(live), point: p && r2.length ? [p[0], p[1], pick(r2), rnd() < 0.5] : null } };
+    }
+    case 4: return { name: "testCols.replaceTable", args: { guid: g, kind, rows: Math.floor(rnd() * 4), follow: rnd() < 0.6 } };
+    default: {
+      if (!ixHere.length) return lowCall(d, rnd);
+      const [k2, col, of] = pick(ixHere), x = d.reader.table(g, k2)!, src = liveOf(x);
+      if (!src.length || !d.reader.table(g, of)) return lowCall(d, rnd);
+      return { name: "testCols.removeRows", args: { guid: g, kind: of, rows: [x.column(col)[pick(src)]] } };
+    }
+  }
+}
+/** 表的样子（拒了之后和之前一样要比的那一份）：每样东西每种表的列（spec）、活着的行、活着的行上每一列的值和有没有、说明。 */
+export function tablesLook(d: Document): string {
+  const out: unknown[] = [];
+  for (const g of [...d.reader.guids()].sort(byStr)) {
+    const ts: unknown[] = [];
+    for (const k of [...d.reader.kinds(g)].sort(byStr)) {
+      const t = d.reader.table(g, k)!, live: number[] = [];
+      for (let r = 0; r < t.end; r++) if (t.alive(r)) live.push(r);
+      ts.push([k, live, t.columns().map((c) => { const w = c.width ?? 1, data = t.column(c.name), has = t.has(c.name); return [c, live.map((r) => [has ? has[r] : 1, Array.from({ length: w }, (_, j) => data[r * w + j])])]; })]);
+    }
+    out.push([g, ts, d.reader.tableNotes(g) ?? null]);
+  }
+  return JSON.stringify(out);
+}
+/** 笨办法（不经规矩）：落定的样子里每个行号格（活着的行、有值的）都指着同一样东西里那种的一行活着的行。交回第一处不对的，都对 = null。 */
+export function deadIndexCell(d: Document): string | null {
+  for (const g of d.reader.guids()) for (const k of d.reader.kinds(g)) {
+    const t = d.reader.table(g, k)!;
+    for (const c of t.columns()) {
+      if (c.type !== "index") continue;
+      const to = d.reader.table(g, c.of!), w = c.width ?? 1, data = t.column(c.name), has = t.has(c.name);
+      for (let r = 0; r < t.end; r++) {
+        if (!t.alive(r) || (has && !has[r])) continue;
+        for (let j = 0; j < w; j++) { const x = data[r * w + j]; if (!to || !to.alive(x)) return `${g} ${k}.${c.name} row ${r}: ${x} (${c.of} ${to ? "has no such live row" : "is not there"})`; }
+      }
+    }
+  }
+  return null;
+}
+/** 掺进随机走的行号动作 + 一本账：被规矩 index 拒了几次、带行号命令的手势落定了几次、拒了之后样子和之前不一样的、
+ *  笨办法查出来的死号（后两样应该一条都没有）。每次轮到它、没有手势开着时先用笨办法查一遍（底座的口落定的也查得到）。 */
+export function indexActions(): { actions: readonly WalkAction[]; stats: { refusedByIndex: number; committedWithIndex: number; changedAfterRefusal: string[]; deadCells: string[] } } {
+  const stats = { refusedByIndex: 0, committedWithIndex: 0, changedAfterRefusal: [] as string[], deadCells: [] as string[] };
+  const IDX = new Set(["testCols.addIndex", "testCols.deleteThenAdd", "testCols.replaceTable"]);
+  const one: WalkAction = Object.freeze({ name: "testIdx", run: (d: Document, rnd: () => number) => {
+    if (d.gestureOpen) { const c = indexCall(d, rnd); d.appendCommand(c.name, c.args); return; }
+    const dead = deadIndexCell(d);
+    if (dead) stats.deadCells.push(dead);
+    const n = 1 + Math.floor(rnd() * 3), cs: Call[] = [];
+    for (let k = 0; k < n; k++) cs.push(indexCall(d, rnd));
+    const before = tablesLook(d);
+    try { d.runGesture(cs); if (cs.some((c) => IDX.has(c.name))) stats.committedWithIndex++; } catch (e) {
+      const problems = (e as { problems?: readonly { rule: string }[] }).problems;
+      if (Array.isArray(problems) && problems.some((p) => p.rule === "index")) stats.refusedByIndex++;
+      const after = tablesLook(d);
+      if (after !== before) stats.changedAfterRefusal.push(`${cs.map((c) => c.name).join(" + ")} threw ${String((e as Error).message).slice(0, 120)}`);
+      throw e;
+    }
+  } });
+  return { actions: Object.freeze(new Array<WalkAction>(30).fill(one)), stats };
+}

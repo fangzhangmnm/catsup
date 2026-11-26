@@ -31,6 +31,14 @@ describe("第二十四刀：规矩 index 是工件自带的", () => {
   it("名字 index 留给它：递进来的规矩叫 index = 构造的时候抛", () => {
     throwsLike(() => fresh({ rules: [{ name: "index", check: () => [] }] }), /the rule "index" is built in/, "重名");
   });
+  it("说明的键叫 index_of = 写的面当场抛、什么都没变（留给行号列的声明；存盘那一道是第二层）", () => {
+    const k = kit(), before = J(k.aw.reader.tableNotes(G) ?? null), x = direct(k);
+    for (const v of ["x", undefined]) throwsLike(() => k.aw.writer.setTableNote(x.pass, G, "index_of", v), /the note key "index_of" is kept for the row-number column type/, `写 ${String(v)}`);
+    k.aw.writer.setTableNote(x.pass, G, "about", "fine");
+    x.commit();
+    eq(J(k.aw.reader.tableNotes(G)), J({ about: "fine" }), "别的键照写");
+    eq(before, "null", "抛的那两下没写进去");
+  });
   it("关不掉：一条规矩都不递也查；排在递进来的前面", () => {
     const k0 = kit(), x0 = direct(k0);
     k0.aw.writer.table(G, "pt")!.removeRows(x0.pass, [3]);

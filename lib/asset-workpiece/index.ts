@@ -95,7 +95,7 @@ export interface AssetWriter extends AssetReader {
   addTable(pass: WritePass, guid: Guid, kind: string, rows: number, columns: readonly ColumnInit[]): ArrayTable;
   removeTable(pass: WritePass, guid: Guid, kind: string): void;
   setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void;
-  /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。 */
+  /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。键叫 index_of = 抛（留给行号列的声明）。 */
   setTableNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void;
   /** 抄一样东西到一个新的 GUID：JSON、表、说明、字节（字节 = blob.clone()）；抄完两边互不影响。抄不了（字节不会抄）= 抛，什么都没动。 */
   copy(pass: WritePass, from: Guid, to: Guid): void;
@@ -142,6 +142,8 @@ export class RuleRefusedError extends Error {
   }
 }
 
+/** 说明的键不许叫这个（第二十四刀，统筹 11-26 审第 3 段）：它是行号列这种列类型的声明的名字，工件自己留着；写的面当场拒，文件库写出去时那一道是第二层。 */
+const INDEX_OF_NOTE = "index_of";
 /** 自带的那条规矩的名字（第二十四刀第 2 节）。递进来的规矩不许叫这个。 */
 const INDEX_RULE_NAME = "index";
 /** 一张表里这一列有没有活着的、有值的格。 */
@@ -447,6 +449,7 @@ class Writer extends Reader implements AssetWriter {
     const what = `setTableNote ${String(guid)}`;
     this.#need(guid, what);
     if (typeof key !== "string" || !key) throw new Error(`${what}: a note key is a non-empty string, got ${JSON.stringify(key)}`);
+    if (key === INDEX_OF_NOTE) throw new Error(`${what}: the note key ${show(INDEX_OF_NOTE)} is kept for the row-number column type, not a note`);
     if (value !== undefined && typeof value !== "string") throw new Error(`${what}: a note value is a string or undefined, got ${JSON.stringify(value)}`);
     const notes = this.#in.notes, cur = notes.get(guid) as Readonly<Record<string, string>> | undefined;
     const there = cur !== undefined && Object.prototype.hasOwnProperty.call(cur, key);

@@ -312,6 +312,7 @@ import "./undo-ranged-bytes.test.ts";  // 大刀第五刀之二第 3 段：能�
 import "./undo-cursors.test.ts";
 import "./asset-cursor.test.ts";   // 大刀第二十三刀第 1 段：表和字节的账（2026-11-25 Opus）
 import "./column-sums-walk.test.ts";   // 大刀第二十三刀第 3 段：跟着表和字节走的假表进随机走（2026-11-25 Opus）
+import "./index-walk.test.ts";   // 大刀第二十四刀第 3 节：行号进公共随机走（2026-11-26 Opus）
 import "./blob-clone.test.ts";   // 大刀第二十三刀第 4 段：字节抄一份、抄一样东西连字节一起抄（2026-11-25 Opus）
 import "./document-reopen.test.ts";   // 大刀第二十四刀第 1 段：document.reopenGesture（2026-11-25 Opus）
 import "./undo-arrays-index.test.ts";   // 大刀第二十四刀第 2 段：行号列 + 这一步里死掉的行号不回收（2026-11-25 Opus）

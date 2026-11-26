@@ -138,11 +138,11 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     e = during("越界", (p) => r.table(gid(1), "ed")!.set(p, "v", [0], [99, 1])); assert(/99 is not a live row/.test(String(e)), String(e));
     e = during("说的种类没有", (p) => r.table(gid(1), "ed")!.addColumn(p, { name: "x", type: "index", of: "nope" }, [0, 0, 0]));
     assert(e instanceof CannotWriteError && /column ed\.x: of "nope" is not a kind it has/.test(String(e)), String(e));
-    let s = k.aw.gestures.begin({ label: "说明的键叫 index_of", direct: true }); k.aw.writer.setTableNote(s.pass, gid(1), "index_of", '{"ed.v":"pt"}'); s.commit();
-    e = null; try { writeGeometry(r, gid(1)); } catch (x) { e = x; }
+    // 说明的键叫 index_of：写的面当场就拒（工件那一层，第二十四刀统筹审后）；这里是第二层，只有放进来的路（load 不查）摆得出这种样子
+    const k2 = fresh(); k2.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null }); k2.aw.load.tableNotes(gid(1), { index_of: '{"ed.v":"pt"}' });
+    e = null; try { writeGeometry(k2.aw.reader, gid(1)); } catch (x) { e = x; }
     assert(e instanceof CannotWriteError && /a table note is keyed index_of/.test(String(e)), String(e));
-    k.aw.history.undo();
-    s = k.aw.gestures.begin({ label: "说明不是 JSON", direct: true }); k.aw.writer.setTableNote(s.pass, gid(1), "ed.v", "{"); s.commit();
+    const s = k.aw.gestures.begin({ label: "说明不是 JSON", direct: true }); k.aw.writer.setTableNote(s.pass, gid(1), "ed.v", "{"); s.commit();
     const g = readGeometry(writeGeometry(r, gid(1)));
     assert(typeof g !== "string" && g.notes!["ed.v"] === "{", "说明不解：原样写、原样读回");
   });

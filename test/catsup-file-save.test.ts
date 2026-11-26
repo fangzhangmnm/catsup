@@ -160,6 +160,97 @@ describe("第五刀第 8 条：压实改号", () => {
   });
 });
 
+describe("第二十四刀第 3 节：存了再开，每个行号指着的还是同一个", () => {
+  type R = import("../lib/asset-workpiece/index.ts").AssetReader;
+  const cells = (d: ArrayLike<number>, at: number, n: number): number[] => Array.from({ length: n }, (_, j) => d[at + j]);
+  const live = (t: { end: number; alive(r: number): boolean }) => { const o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
+  /** 每种图元活着的行（照先后）的标签；每个行号格（活着的行、照先后）指着的那一行的标签（optional 空着 = null）。存盘挤紧行、重编号，这一份应该一个字不变。 */
+  function look(r: R): string {
+    const out: Record<string, unknown> = {};
+    for (const k of [...r.kinds(gid(1))].sort()) {
+      const t = r.table(gid(1), k)!;
+      out[k] = live(t).map((x) => t.column("lab")[x]);
+      for (const c of t.columns()) {
+        if (c.type !== "index") continue;
+        const to = r.table(gid(1), c.of!)!, w = c.width ?? 1, data = t.column(c.name), has = t.has(c.name);
+        out[`${k}.${c.name}`] = live(t).map((x) => (has && !has[x] ? null : Array.from({ length: w }, (_, j) => to.column("lab")[data[x * w + j]])));
+      }
+    }
+    return JSON.stringify(out);
+  }
+  it("每种图元一列独一无二的标签；随机删没人指着的行、加行并指过去、改指向、删被指着的行同时把指着它的改走（8 个种子）：存了再开，标签和每格指着谁都一样；带死行", async () => {
+    let deadBeforeSave = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      let sd = seed * 7919;
+      const rnd = () => (sd = (sd * 48271) % 2147483647) / 2147483647, int = (n: number) => Math.floor(rnd() * n);
+      const NP = 12, NE = 10, NF = 6, range = (n: number, b: number) => Array.from({ length: n }, (_, i) => b + i);
+      const oHas = Array.from({ length: NE }, () => int(2));
+      const f = await openClean(pack({
+        "manifest.json": MANIFEST,
+        [`workpiece/definitions/${gid(1)}/properties.json`]: `{ "_etag": "e1", "_timestamp": "2026-11-26T00:00:00Z", "name": "g" }`,
+        [`workpiece/definitions/${gid(1)}/geometry.safetensors`]: st({
+          "pt.lab": T("F64", [NP], range(NP, 100)),
+          "ed.lab": T("F64", [NE], range(NE, 200)), "ed.v": T("I32", [NE, 2], Array.from({ length: NE * 2 }, () => int(NP))),
+          "ed.o": T("I32", [NE], oHas.map((h) => (h ? int(NP) : 0))), "ed.o.has": T("BOOL", [NE], oHas),   // 空着的格写 0（文件的规矩）
+          "fc.lab": T("F64", [NF], range(NF, 300)), "fc.e": T("I32", [NF, 3], Array.from({ length: NF * 3 }, () => int(NE))),
+        }, { index_of: '{"ed.o":"pt","ed.v":"pt","fc.e":"ed"}' }),
+      }));
+      const w = f.workpiece.writer, r = f.workpiece.reader, tab = (k: string) => w.table(gid(1), k)!;
+      /** 指着 kind 那一行的格子：[种类, 列, 行, 第几个]。 */
+      const pointing = (kind: string, row: number): [string, string, number, number][] => {
+        const o: [string, string, number, number][] = [];
+        for (const k of r.kinds(gid(1))) {
+          const t = r.table(gid(1), k)!;
+          for (const c of t.columns()) {
+            if (c.type !== "index" || c.of !== kind) continue;
+            const cw = c.width ?? 1, data = t.column(c.name), has = t.has(c.name);
+            for (const x of live(t)) if (!has || has[x]) for (let j = 0; j < cw; j++) if (data[x * cw + j] === row) o.push([k, c.name, x, j]);
+          }
+        }
+        return o;
+      };
+      let label = 1000;
+      for (let step = 0; step < 14; step++) {
+        const x = direct(f), u = int(4), kind = int(2) ? "pt" : "ed";
+        const rows = live(r.table(gid(1), kind)!), lp = live(r.table(gid(1), "pt")!);
+        if (u === 0) {   // 删一行没人指着的
+          const free = rows.filter((y) => pointing(kind, y).length === 0);
+          if (free.length > 1) tab(kind).removeRows(x.pass, [free[int(free.length)]]);
+        } else if (u === 1) {   // 加一行（同一步里先删一行没人指着的，新行不会拿到它的号）并让一格指过去
+          const free = rows.filter((y) => pointing(kind, y).length === 0);
+          if (free.length > 1) tab(kind).removeRows(x.pass, [free[int(free.length)]]);
+          const [nw] = tab(kind).addRows(x.pass, 1);
+          tab(kind).set(x.pass, "lab", [nw], [label++]);
+          if (kind === "pt") { const e = live(r.table(gid(1), "ed")!); tab("ed").set(x.pass, "o", [e[int(e.length)]], [nw]); }
+          else {
+            tab("ed").set(x.pass, "v", [nw], [lp[int(lp.length)], lp[int(lp.length)]]);   // 新行的行号格是 0，0 不一定活着：自己写上
+            const fc = live(r.table(gid(1), "fc")!), y = fc[int(fc.length)], cur = cells(r.table(gid(1), "fc")!.column("e"), y * 3, 3); cur[int(3)] = nw; tab("fc").set(x.pass, "e", [y], cur); }
+        } else if (u === 2) {   // 删一行被指着的，同一步把指着它的都改到别的活行上
+          if (rows.length > 2) {
+            const dead = rows[int(rows.length)], rest = rows.filter((y) => y !== dead);
+            for (const [k, col, y, j] of pointing(kind, dead)) {
+              const c = r.table(gid(1), k)!.columns().find((s) => s.name === col)!, cw = c.width ?? 1;
+              const cur = cells(r.table(gid(1), k)!.column(col), y * cw, cw); cur[j] = rest[int(rest.length)];
+              tab(k).set(x.pass, col, [y], cur);
+            }
+            tab(kind).removeRows(x.pass, [dead]);
+          }
+        } else {   // 改一格的指向
+          const e = live(r.table(gid(1), "ed")!), y = e[int(e.length)];
+          tab("ed").set(x.pass, "v", [y], [lp[int(lp.length)], lp[int(lp.length)]]);
+        }
+        x.commit();
+      }
+      for (const k of ["pt", "ed", "fc"]) { const t = r.table(gid(1), k)!; deadBeforeSave += t.end - live(t).length; }
+      const before = look(r);
+      const again = await openClean(new Map(await fullNow(f)));
+      eq(look(again.workpiece.reader), before, `种子 ${seed}`);
+      for (const k of ["pt", "ed", "fc"]) { const t = again.workpiece.reader.table(gid(1), k)!; eq(live(t).length, t.end, `种子 ${seed} ${k}：再开之后行是挤紧的`); }
+    }
+    assert(deadBeforeSave > 20, `存之前有死行（存盘要重编号）：${deadBeforeSave}`);
+  });
+});
+
 describe("第五刀第 9 条：几何的说明", () => {
   it("setTableNote 之后写出去再读回来一样；copy 带着；删列之后那条备注还在", async () => {
     const f = await openClean(holePack()), g = gid(2);
