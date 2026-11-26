@@ -66,9 +66,9 @@ describe("大刀第十六刀测试第 7 条：守卫（带对照）", () => {
   it("第十七刀第 3 节：账上的每一条只有 at、children（没有 plain）", () => {
     const { k } = wired(), A = k.aw, g = gid(1);
     A.load.asset(g, { _type: "plain", _etag: null, _timestamp: null, n: 1, l: [{ id: 1 }] } as never);
-    const c = A.cursor(); c.take();
+    const c = A.cursor({ json: true }); c.take();
     A.gestures.do({ name: "setProp", args: { guid: g, name: "n", value: 2 } });
-    const ts = c.take()?.get(g) ?? [];
+    const ts = c.take()?.get(g)?.json ?? [];
     assert(ts.length > 0, "账上记着");
     for (const t of ts) eq(J(Object.keys(t).sort()), J(["at", "children"]), "一条的键");
     eq(J(Object.keys({ at: [], children: null, plain: true }).filter((x) => x !== "at" && x !== "children")), J(["plain"]), "对照：多一个键点得出来");

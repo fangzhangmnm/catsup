@@ -7,7 +7,7 @@
 // 它认识：parts 那张对着 guid 的清单、部件的 asset、摆。不认识别的引用。读法直接在图上，每个读先 fresh()。
 // 坏了：照 lib/derived（补账抛 = 记 fault、从头重算；重算也抛 = 读就抛）。
 // 代价（指导意见）：没人问 = 不花；补一次 = 账上那几个主人（照 place-book.ts）；从头重算随整份文件。
-import type { AssetCursor, AssetReader, Guid, JsonTouched } from "../asset-workpiece/index.ts";
+import type { AssetCursor, AssetReader, AssetTouched, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { partsIn } from "./parts-read.ts";
@@ -27,7 +27,8 @@ export interface PartReads {
 /** 部件图建在什么上面：读的面、开账、名单。工件就是一个。 */
 export interface PartSource {
   readonly reader: AssetReader;
-  cursor(): AssetCursor;
+  /** 只要 JSON 那一栏（第二十三刀第 2 节）。 */
+  cursor(want: { readonly json: true }): AssetCursor;
   /** 算出来的表的名单：图建的时候自己登记（大刀第十七刀第 1 节）。 */
   readonly derived: DerivedList;
 }
@@ -55,13 +56,13 @@ export class PartGraph implements PartReads {
   readonly #src: PartSource;
   readonly #cur: AssetCursor;
   readonly #b = new PlaceBook("PartGraph", () => {});
-  readonly #d: Derived<ReadonlyMap<Guid, readonly JsonTouched[]>>;
+  readonly #d: Derived<ReadonlyMap<Guid, AssetTouched>>;
 
   /** 建的时候照现在的样子从头数一遍，之后问到才把账上的补进来。 */
   constructor(src: PartSource) {
     needPartSource(src, "PartGraph");
     this.#src = src;
-    this.#cur = src.cursor();
+    this.#cur = src.cursor({ json: true });
     this.#d = new Derived("PartGraph", () => this.#cur.take(), (t) => this.#b.apply(t, this.#src.reader), () => this.#b.rebuild(this.#src.reader));
     this.#d.rebuild();
     src.derived.add("PartGraph", this);

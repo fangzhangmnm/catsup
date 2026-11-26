@@ -23,18 +23,29 @@
 
 import { Arrays, Blobs, Gestures, JsonStore, RefusedError, Workpiece } from "../undo/index.ts";
 import { DerivedList } from "../derived/index.ts";
-import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, WorkpieceBlob, WritePass } from "../undo/index.ts";
+import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 
 /** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_timestamp"]);
-/** 一本账（大刀第十六刀第 2 节）：从开账（或者上一次 take）到现在，哪些东西的 JSON 的哪里被写过（保留的键上的不列）。 */
+/** 账上一样东西的那一份（大刀第二十三刀第 2 节）。没要的那一栏是空的（json 空、tables 空、notes / blob false）。 */
+export interface AssetTouched {
+  /** JSON 的哪里被写过（保留的键上的不列）。 */
+  readonly json: readonly JsonTouched[];
+  /** 种类 → 那张表写过哪里（照种类排好）。 */
+  readonly tables: ReadonlyMap<string, TableTouched>;
+  /** 表的说明写过（跟着 tables 要）。 */
+  readonly notes: boolean;
+  /** blob 换过、拿掉过、里面被写过。 */
+  readonly blob: boolean;
+}
+/** 一本账（大刀第十六刀第 2 节；第二十三刀扩到表和字节）：从开账（或者上一次 take）到现在，哪些东西的哪里被写过。 */
 export interface AssetCursor {
-  /** 交出来并清账。没有 = null。可以多报，不许漏（同底层 JsonCursor）。 */
-  take(): ReadonlyMap<Guid, readonly JsonTouched[]> | null;
+  /** 交出来并清账（照 GUID 排好）。没有 = null。可以多报，不许漏（同底层的几本账）。只动了保留的键的东西不出现。 */
+  take(): ReadonlyMap<Guid, AssetTouched> | null;
   /** 不再记。 */
   close(): void;
 }
-export type { JsonId, JsonPath, JsonStep, JsonTouched, TableChanges } from "../undo/index.ts";
+export type { JsonId, JsonPath, JsonStep, JsonTouched, TableChanges, TableTouched } from "../undo/index.ts";
 export type Guid = string;
 export interface Sources { mintEtag(): string; now(): string }
 const STORES = Object.freeze({ assets: "assets", tables: "tables", blobs: "blobs", tableNotes: "table-notes" } as const);
@@ -567,18 +578,35 @@ export class AssetWorkpiece {
   }
   /** 有一步开着。 */
   get busy(): boolean { return this.#wp.open !== null; }
-  /** 大刀第十六刀第 2 节：开一本「哪些东西的 JSON 的哪里被写过」的账（底层 JsonStore 的游标；保留的键上的不列）。 */
-  cursor(): AssetCursor {
-    const c = this.#in.assets.openCursor();
+  /** 大刀第十六刀第 2 节、第二十三刀第 2 节：开一本「哪些东西的哪里被写过」的账。want 说要哪几栏（至少一样）：
+   *  json = JSON（保留的键上的不列）；tables = 表和表的说明；blob = 字节。没要的那几个容器不开账、不花钱。
+   *  四个容器各开各的账，take 时按东西并起来；表名照 <GUID>/<种类> 翻成东西和种类（只在这个文件里拼）。 */
+  cursor(want: { readonly json?: boolean; readonly tables?: boolean; readonly blob?: boolean }): AssetCursor {
+    if (!want || typeof want !== "object") throw new Error("cursor: want is { json?, tables?, blob? }");
+    for (const k of Object.keys(want)) if (k !== "json" && k !== "tables" && k !== "blob") throw new Error(`cursor: want has no ${JSON.stringify(k)} (json, tables, blob)`);
+    for (const k of ["json", "tables", "blob"] as const) if (want[k] !== undefined && typeof want[k] !== "boolean") throw new Error(`cursor: want.${k} is true or false`);
+    if (!want.json && !want.tables && !want.blob) throw new Error("cursor: want at least one of json, tables, blob");
+    const inn = this.#in;
+    const cj = want.json ? inn.assets.openCursor() : null, ct = want.tables ? inn.tables.openCursor() : null;
+    const cn = want.tables ? inn.notes.openCursor() : null, cb = want.blob ? inn.blobs.openCursor() : null;
     return Object.freeze({
-      take(): ReadonlyMap<Guid, readonly JsonTouched[]> | null {
-        const m = c.take();
-        if (!m) return null;
-        const out = new Map<Guid, readonly JsonTouched[]>();
-        for (const [g, ts] of m) { const kept = ts.some(onReserved) ? Object.freeze(ts.filter((t) => !onReserved(t))) : ts; if (kept.length) out.set(g, kept); }
-        return out.size ? out : null;
+      take(): ReadonlyMap<Guid, AssetTouched> | null {
+        const mj = cj?.take() ?? null, mt = ct?.take() ?? null, mn = cn?.take() ?? null, mb = cb?.take() ?? null;
+        const acc = new Map<Guid, { json: readonly JsonTouched[]; tables: Map<string, TableTouched> | null; notes: boolean; blob: boolean }>();
+        const row = (g: Guid) => { let a = acc.get(g); if (!a) acc.set(g, (a = { json: NO_TOUCH, tables: null, notes: false, blob: false })); return a; };
+        if (mj) for (const [g, ts] of mj) { const kept = ts.some(onReserved) ? Object.freeze(ts.filter((t) => !onReserved(t))) : ts; if (kept.length) row(g).json = kept; }
+        if (mt) for (const [name, t] of mt) { const p = parseTableName(name); if (p) { const a = row(p.guid); (a.tables ??= new Map()).set(p.kind, t); } }
+        if (mn) for (const g of mn.keys()) row(g).notes = true;
+        if (mb) for (const g of mb) row(g).blob = true;
+        if (!acc.size) return null;
+        const out = new Map<Guid, AssetTouched>();
+        for (const g of [...acc.keys()].sort(byStr)) {
+          const a = acc.get(g)!;
+          out.set(g, Object.freeze({ json: a.json, tables: a.tables ? new Map([...a.tables].sort((x, y) => byStr(x[0], y[0]))) : NO_TABLES, notes: a.notes, blob: a.blob }));
+        }
+        return out;
       },
-      close(): void { c.close(); },
+      close(): void { cj?.close(); ct?.close(); cn?.close(); cb?.close(); },
     });
   }
   /** 从头查全部规矩（打开文件之后用）。 */
@@ -600,6 +628,7 @@ export class AssetWorkpiece {
 /** 翻译里一样东西攒的那几栏。 */
 interface Acc { json: readonly JsonTouched[]; tables: [string, TableChanges][] | null; added: string[] | null; removed: string[] | null; notes: boolean; blob: AssetChange["blob"] }
 const NO_TOUCH: readonly JsonTouched[] = Object.freeze([]);
+const NO_TABLES: ReadonlyMap<string, TableTouched> = new Map();
 const NO_KINDS: readonly string[] = Object.freeze([]);
 const NO_AREAS: readonly string[] = Object.freeze([]);
 const REPLACED = Object.freeze({ replaced: true, areas: NO_AREAS });

@@ -6,7 +6,7 @@
 // 坏了：照 lib/derived（补账抛 = 记 fault、从头重算；重算也抛 = 拍照抛、发布时交两个 null）。发布的口里不往外抛表的错；
 //   onSettled 的听的人抛了不算它坏：别的照叫，叫完把第一个往外抛（工件照它的规矩记成听的人的错）。
 // 代价（指导意见）：每次发布 = 账上那几个主人（照 place-book.ts）+ 交出去的边数；从头重算随整份文件。和部件图各一本，记的东西多一份。
-import type { AssetChanges, AssetCursor, Guid, JsonTouched } from "../asset-workpiece/index.ts";
+import type { AssetChanges, AssetCursor, AssetTouched, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { Derived } from "../derived/index.ts";
 import { needPartSource, type PartSource, type PlaceEdge } from "./part-graph.ts";
@@ -27,13 +27,13 @@ export class PlaceChanges {
     if (!this.#edges.has(k)) this.#edges.set(k, Object.freeze({ owner, asset }));
   });
   #rebuilt = false;
-  readonly #d: Derived<ReadonlyMap<Guid, readonly JsonTouched[]>>;
+  readonly #d: Derived<ReadonlyMap<Guid, AssetTouched>>;
 
   constructor(src: PlaceSource) {
     needPartSource(src, "PlaceChanges");
     if (typeof src.onChanges !== "function") throw new Error("PlaceChanges: give it the AssetWorkpiece (reader, cursor, derived, onChanges)");
     this.#src = src;
-    this.#cur = src.cursor();
+    this.#cur = src.cursor({ json: true });
     this.#d = new Derived("PlaceChanges", () => this.#cur.take(), (t) => this.#b.apply(t, this.#src.reader),
       () => { this.#b.rebuild(this.#src.reader); this.#edges.clear(); this.#rebuilt = true; });
     this.#d.rebuild();

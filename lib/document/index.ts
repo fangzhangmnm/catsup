@@ -37,7 +37,7 @@ export interface Registration {
   tables?(src: TableSource): Partial<DocumentTables>;
 }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
-export interface TableSource { readonly reader: AssetReader; cursor(): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList }
+export interface TableSource { readonly reader: AssetReader; cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList }
 /** 自带的三张登记单交出来的读法。 */
 export interface DocumentTables { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly placeChanges: PlaceChanges }
 const TABLE_SLOTS = ["dependency", "parts", "placeChanges"] as const;
@@ -94,7 +94,8 @@ export interface Document {
   commands(): readonly CommandInfo[];
   // ---- 听 ----
   onChanges(fn: (c: AssetChanges) => void): () => void;
-  cursor(): AssetCursor;
+  /** 开一本「哪些东西的哪里被写过」的账（工件的 cursor，want 原样往下传；第二十三刀第 2 节）。 */
+  cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor;
   onBroken(fn: (e: Broken) => void): () => void;
   /** 每次发布之后交「摆」变了的边（显示听它；第二十二刀第 4 节）。没有登记单交 placeChanges = 读就抛。 */
   readonly placeChanges: { onSettled(fn: Settled): () => void };
@@ -150,7 +151,7 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
 /** 装配的第 4、5 步：照先后建表，交回文档。 */
 function finish(a: Assembly, file: CatsupFile): Document {
   const aw = file.workpiece;
-  const src: TableSource = Object.freeze({ reader: aw.reader, cursor: () => aw.cursor(), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived });
+  const src: TableSource = Object.freeze({ reader: aw.reader, cursor: (want: Parameters<AssetWorkpiece["cursor"]>[0]) => aw.cursor(want), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived });
   for (const r of a.regs) {
     if (!r.tables) continue;
     const t = r.tables(src);
@@ -348,7 +349,7 @@ class Doc implements Document {
 
   // ---- 听 ----
   onChanges(fn: (c: AssetChanges) => void): () => void { return this.#aw.onChanges(fn); }
-  cursor(): AssetCursor { return this.#aw.cursor(); }
+  cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor { return this.#aw.cursor(want); }
   onBroken(fn: (e: Broken) => void): () => void {
     if (typeof fn !== "function") throw new Error("onBroken: fn is a function");
     this.#broken.add(fn);

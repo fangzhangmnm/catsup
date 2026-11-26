@@ -54,10 +54,11 @@ function compareKinds(gs: Pick<LateGraphs, "dep" | "parts">, r: AssetReader, wha
 /** 假的源（两张图共用一个，第十七刀并成一个）：docs = 读到的样子（可以抛）；touch(g) = 在账上记一笔 g 整份写过；publish() = 叫听发布的人，交回第一个抛的。 */
 function fakeSource(docs: () => Record<Guid, unknown> = () => ({})) {
   const fns: ((c: AssetChanges) => void)[] = [];
-  let pending: Map<Guid, readonly unknown[]> | null = null;
+  let pending: Map<Guid, unknown> | null = null;
   const reader = { guids: () => Object.keys(docs()), doc: (g: Guid) => docs()[g], has: (g: Guid) => g in docs(), find: () => undefined } as unknown as AssetReader;
   const src: PlaceSource & DepSource = { reader, derived: new DerivedList(), cursor: () => ({ take: () => { const t = pending; pending = null; return t as never; }, close: () => {} }), onChanges: (fn) => { fns.push(fn); return () => {}; } };
-  const touch = (g: Guid) => { (pending ??= new Map()).set(g, [Object.freeze({ at: [], children: null })]); };
+  // 账的样子照工件的 AssetTouched（第二十三刀第 2 节）：只有 json 那一栏
+  const touch = (g: Guid) => { (pending ??= new Map()).set(g, Object.freeze({ json: [Object.freeze({ at: [], children: null })], tables: new Map(), notes: false, blob: false }) as never); };
   const publish = (): unknown => {
     const c = Object.freeze({ why: "commit", assets: new Map() }) as unknown as AssetChanges;
     let first: unknown = null;
@@ -450,7 +451,7 @@ describe("第十三刀（改）测试第 9 条、第 10 条两张表那一半：
     L(A, 1, { parts: [{ guid: P(1), asset: { ref: gid(2) } }], m: { ref: gid(2) } }); L(A, 2, {});
     let flaky = false;
     const reader = new Proxy(r, { get(t, p) { const v = Reflect.get(t, p, t); if (p === "doc" && typeof v === "function") return (x: Guid) => { if (flaky) throw new Error("flaky"); return (v as (x: Guid) => unknown).call(t, x); }; return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v; } });
-    const dep = new DependencyGraph({ reader, derived: A.derived, cursor: () => A.cursor() }), parts = new PartGraph({ reader, derived: A.derived, cursor: () => A.cursor() });
+    const dep = new DependencyGraph({ reader, derived: A.derived, cursor: (w) => A.cursor(w) }), parts = new PartGraph({ reader, derived: A.derived, cursor: (w) => A.cursor(w) });
     flaky = true;
     g.do({ name: "setProp", args: { guid: gid(1), name: "parts", value: [{ guid: P(2), asset: { ref: gid(1) } }] } });
     eq(parts.fault, null, "部件图写的时候不读：写的那一下没事（第二十二刀第 4 节起它不听发布）");

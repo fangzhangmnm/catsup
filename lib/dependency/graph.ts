@@ -7,7 +7,7 @@
 // 存：lib/derived 的 PairCounts（正着反着两张按次数的表）。坏了：lib/derived 的 Derived（记 fault、从头重算、重算也坏 = 读就抛）。
 // 代价（指导意见）：没人问 = 不花（写的时候只记账）；问一次 = 账上每样东西的 JSON 各翻一遍；uses / usedBy 随那一行的长度（排一次序）；
 //   closure 随走到的东西；rebuild 随整份文件。在一样很大的东西里来回写、每次都有人问 = 每次都翻它一遍（行细到清单的一项 = 记着的，不在这一刀）。
-import type { AssetCursor, AssetReader, Guid, JsonTouched } from "../asset-workpiece/index.ts";
+import type { AssetCursor, AssetReader, AssetTouched, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { eachRefIn } from "./refs.ts";
@@ -26,7 +26,8 @@ export interface DepReads {
 /** 依赖图读的源：工件就是一个（reader + 开一本账）。 */
 export interface DepSource {
   readonly reader: AssetReader;
-  cursor(): AssetCursor;
+  /** 只要 JSON 那一栏（第二十三刀第 2 节）。 */
+  cursor(want: { readonly json: true }): AssetCursor;
   /** 算出来的表的名单：图建的时候自己登记（大刀第十七刀第 1 节）。 */
   readonly derived: DerivedList;
 }
@@ -55,12 +56,12 @@ export class DependencyGraph implements DepReads {
   readonly #src: DepSource;
   readonly #cur: AssetCursor;
   readonly #t = new PairCounts<Guid, Guid>("DependencyGraph");
-  readonly #d: Derived<ReadonlyMap<Guid, readonly JsonTouched[]>>;
+  readonly #d: Derived<ReadonlyMap<Guid, AssetTouched>>;
 
   constructor(src: DepSource) {
     needDepSource(src, "DependencyGraph");
     this.#src = src;
-    this.#cur = src.cursor();
+    this.#cur = src.cursor({ json: true });
     this.#d = new Derived("DependencyGraph", () => this.#cur.take(), (t) => this.#apply(t), () => this.#rebuild());
     this.#d.rebuild();
     src.derived.add("DependencyGraph", this);
@@ -100,7 +101,7 @@ export class DependencyGraph implements DepReads {
     const r = this.#src.reader;
     for (const g of r.guids()) eachRefIn(r.doc(g), (b) => this.#t.bump(g, b, 1));
   }
-  #apply(t: ReadonlyMap<Guid, readonly JsonTouched[]>): void {
+  #apply(t: ReadonlyMap<Guid, AssetTouched>): void {
     const r = this.#src.reader;
     for (const g of t.keys()) {
       const old = this.#t.from(g);

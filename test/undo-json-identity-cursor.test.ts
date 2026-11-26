@@ -132,7 +132,7 @@ describe("大刀第十六刀测试第 2 条：游标（一本「写过哪里」�
   });
   it("工件的 cursor()：东西的 GUID → 写过哪里；保留的键上的不列", () => {
     const k = fresh(), A = k.aw, W = A.writer, G = gid(1);
-    const c = A.cursor();
+    const c0 = A.cursor({ json: true }), c = { take: () => { const m = c0.take(); return m && new Map([...m].map(([g, x]) => [g, x.json] as const)); }, close: () => c0.close() };
     A.load.asset(G, { _type: "plain", _etag: null, _timestamp: null, d: { x: 1 } } as never);
     eq(ats(c.take(), G), J([[[], null]]), "load 记一笔整个加（第十七刀第 2 节）");
     const x = A.gestures.begin({ label: "t", direct: true });
