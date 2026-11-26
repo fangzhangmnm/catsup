@@ -588,11 +588,15 @@ function rawDiffers(b: CellBook, i: number): boolean {
   for (let j = 0; j < w; j++) if (b.vals[i * w + j] !== col.data[r * w + j]) return true;
   return false;
 }
-function sortedUnique(xs: number[]): Int32Array {
-  const a = Int32Array.from(xs).sort();
-  let n = 0;
-  for (let i = 0; i < a.length; i++) if (i === 0 || a[i] !== a[i - 1]) a[n++] = a[i];
-  return a.slice(0, n);
+/** buf 的前 n 个排好、去重，交回新的一份（刚好这么长）。本来就严格递增 = 不排不去重（第二十五刀第 2 段）；buf 归它，交回的可能就是 buf 本身。 */
+function sortedUnique(buf: Int32Array, n: number): Int32Array {
+  let up = true;
+  for (let i = 1; i < n; i++) if (buf[i] <= buf[i - 1]) { up = false; break; }
+  if (up) return n === buf.length ? buf : buf.slice(0, n);
+  const a = buf.subarray(0, n).sort();
+  let m = 0;
+  for (let i = 0; i < n; i++) if (i === 0 || a[i] !== a[i - 1]) a[m++] = a[i];
+  return buf.slice(0, m);
 }
 
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -612,9 +616,9 @@ function diff(a: Arrays, base: Base): ArraysChanges | null {
     if (a._tables.get(tab.name) !== tab) continue;
     const bt = base.tables.get(tab.name);
     if (base.tables.has(tab.name) && bt !== tab) continue;   // 整张换过的不进 tables
-    const added: number[] = [], removed: number[] = [];
-    const ab = base.alive.get(tab);
-    if (ab) for (let i = 0; i < ab.n; i++) { const r = ab.rows[i], b = ab.bits[i], n = tab._alive[r] ?? 0; if (b && !n) removed.push(r); else if (!b && n) added.push(r); }
+    const ab = base.alive.get(tab), added = new Int32Array(ab ? ab.n : 0), removed = new Int32Array(ab ? ab.n : 0);
+    let nAdded = 0, nRemoved = 0;
+    if (ab) for (let i = 0; i < ab.n; i++) { const r = ab.rows[i], b = ab.bits[i], n = tab._alive[r] ?? 0; if (b && !n) removed[nRemoved++] = r; else if (!b && n) added[nAdded++] = r; }
     const colsAdded: string[] = [], colsRemoved: string[] = [];
     const cb = base.cols.get(tab);
     for (const [name, before] of cb ?? []) {
@@ -623,21 +627,27 @@ function diff(a: Arrays, base: Base): ArraysChanges | null {
       if (before) colsRemoved.push(name);
       if (now) colsAdded.push(name);
     }
-    const rows: number[] = [], cols: string[] = [];
+    // 真变了的行攒在定长的整数数组里（够装下每本要比的账的全部行；第二十五刀第 2 段）
+    const books: CellBook[] = [];
+    let cap = 0;
     for (const col of tab._cols.values()) {
       if (cb?.has(col.spec.name) && cb.get(col.spec.name) !== col) continue;
       const bk = base.cells.get(col);
-      if (!bk) continue;
+      if (bk) { books.push(bk); cap += bk.n; }
+    }
+    const rows = new Int32Array(cap), cols: string[] = [];
+    let nRows = 0;
+    for (const bk of books) {
       let any = false;
       for (let i = 0; i < bk.n; i++) {
         const r = bk.rows[i], wasAlive = ab ? ab.before(r) : (tab._alive[r] ?? 0);
         if (!wasAlive || !tab._alive[r]) continue;
-        if (bookDiffers(bk, i)) { rows.push(r); any = true; }
+        if (bookDiffers(bk, i)) { rows[nRows++] = r; any = true; }
       }
-      if (any) cols.push(col.spec.name);
+      if (any) cols.push(bk.col.spec.name);
     }
-    if (!added.length && !removed.length && !colsAdded.length && !colsRemoved.length && !rows.length) continue;
-    tables.set(tab.name, Object.freeze({ rows: sortedUnique(rows), added: sortedUnique(added), removed: sortedUnique(removed), columns: Object.freeze(cols.sort(byName)), columnsAdded: Object.freeze(colsAdded.sort(byName)), columnsRemoved: Object.freeze(colsRemoved.sort(byName)) }));
+    if (!nAdded && !nRemoved && !colsAdded.length && !colsRemoved.length && !nRows) continue;
+    tables.set(tab.name, Object.freeze({ rows: sortedUnique(rows, nRows), added: sortedUnique(added, nAdded), removed: sortedUnique(removed, nRemoved), columns: Object.freeze(cols.sort(byName)), columnsAdded: Object.freeze(colsAdded.sort(byName)), columnsRemoved: Object.freeze(colsRemoved.sort(byName)) }));
   }
   if (!tables.size && !tablesAdded.length && !tablesRemoved.length) return null;
   return Object.freeze({ tables, tablesAdded: Object.freeze(tablesAdded.sort(byName)), tablesRemoved: Object.freeze(tablesRemoved.sort(byName)) });
