@@ -1,0 +1,46 @@
+// src/tools/erase.ts —— 自由建模的「删除」（大刀第四十刀；施工单 ai-docs/20261121-big-knife-workorder.md「第四十刀」两把工具第 2 条）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。规矩照老的 src/editor/tools/mesh-erase.ts 原样搬，只重写碰数据的那一半：
+//   · 直接操作：按下点到的点 / 边 / 面，按住刮过去的都算，松手一次删掉（一步撤销）。交出去的命令 = mesh.deleteElements：
+//     点 → 连着的边和面一起走；边 → 连着的面一起走；面 → 只删这张面（它独占的边和孤立的点一起走）。
+//   · 按住 Shift = 溶解（不开洞；user 10-30「自由建模里面shift是溶解」，以前是 Ctrl）：只收点和边，面不收。
+//   · 按真身拾取：底座每一帧先退回记号再问工具，读到的是这一下开头的样子（预演里已经删掉的照样点得到）。悬停不高亮。
+//   · 只收这一层自己的（别的部件上的、锁着的点到了不算）。
+// 和老的不一样（施工记录里列着）：左柱钮再点一下切「默认溶解」的选项没搬（ToolCtx 没有配置项）；强行对称时另一半一起删没搬（新线还没有镜像）；
+//   溶解不了的跳过几处不报（溶解还在转接上，工具问不到）；落定之后提示行不改成「删除了 N 处」（底座没有落定之后的口）。
+import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
+import type { Call } from "../../lib/undo/index.ts";
+import type { PointerSample, Tool, ToolCtx } from "./tool.ts";
+
+const sorted = (s: ReadonlySet<number>): number[] => [...s].sort((a, b) => a - b);
+
+export const ERASE_TOOL: Tool = {
+  id: "erase",
+  begin(ctx, at) {
+    const layer = ctx.layer, sc = ctx.scene;
+    if (!layer || !sc || !ctx.reader.table(layer, "point") || readMesh(meshTablesOf(ctx.reader, layer)).kind !== "mesh") { ctx.hint("这一层不是自由建模的几何"); return null; }
+    const path = sc.activePath, dissolve = at.mods.shift, verb = dissolve ? "溶解" : "删除";
+    const got = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };
+    const collect = (c: ToolCtx, s: PointerSample): void => {
+      const h = c.pick(s);
+      if (!h || h.locked || h.asset !== layer || h.path.length !== path.length || !h.path.every((x, i) => x === path[i])) return;
+      if (h.domain === "point") got.point.add(h.row);
+      else if (h.domain === "edge") got.edge.add(h.row);
+      else if (h.domain === "face" && !dissolve) got.face.add(h.row);
+    };
+    return {
+      label: verb,
+      frame(c, s) {
+        collect(c, s);
+        const n = got.point.size + got.edge.size + got.face.size;
+        if (!n) { c.hint(dissolve ? "溶解：刮过要溶解的边 / 点" : "删除：刮过要删的点 / 边 / 面"); return null; }
+        c.hint(`${verb} ${n} 处`);
+        const args: Record<string, unknown> = { guid: layer };
+        if (got.point.size) args.points = sorted(got.point);
+        if (got.edge.size) args.edges = sorted(got.edge);
+        if (got.face.size) args.faces = sorted(got.face);
+        if (dissolve) args.dissolve = true;
+        return [{ name: "mesh.deleteElements", args } as Call];
+      },
+    };
+  },
+};

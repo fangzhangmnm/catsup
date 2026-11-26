@@ -12,8 +12,7 @@ import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { openSnapCache } from "../src/snap/cache.ts";
 import { openToolBase, type PointerInput } from "../src/tools/base.ts";
-import { SELECT_TOOL } from "../src/tools/select.ts";
-import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "../src/tools/transform.ts";
+import { TOOLS } from "../src/tools/index.ts";
 import type { Tool, ToolGesture } from "../src/tools/tool.ts";
 import { look as jsonLook } from "./document-walk-kit.ts";
 
@@ -65,7 +64,7 @@ function look(d: Document): string {
 const steps = (d: Document, gate: ((w: string) => string | null) | null = null): number => { d.setWriteLock(null); const n = countSteps(d); d.setWriteLock(gate); return n; };
 const countSteps = (d: Document): number => { let n = 0; while (d.canUndo()) { d.undo(); n++; } for (let k = 0; k < n; k++) d.redo(); return n; };
 const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
-const ALL = [SELECT_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL];
+const ALL = TOOLS;   // 底座登记的全部工具（src/tools/index.ts）：加一把工具，① 自动跑到它
 
 function rig(d: Document, tools: readonly Tool[] = ALL) {
   const cam = camera(), snap = openSnapCache(d, d.placeChanges), base = openToolBase({ doc: d, scene: SCENE, snap, tools });

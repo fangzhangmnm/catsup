@@ -30,9 +30,8 @@ import { OrbitCamera } from "../view/camera.ts";
 import { openSnapCache } from "../snap/cache.ts";
 import { openToolBase, type PointerInput } from "../tools/base.ts";
 import type { Device } from "../tools/tool.ts";
-import { SELECT_TOOL } from "../tools/select.ts";
-import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "../tools/transform.ts";
-import { RAIL_FIXED, RAIL_LABELS } from "../controller/placement.ts";
+import { TOOLS } from "../tools/index.ts";
+import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_LABELS } from "../controller/placement.ts";
 import { toolFace } from "../controller/tool-faces.ts";
 import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.ts";
 import type { Tool as ToolId } from "../controller/ids.ts";
@@ -57,7 +56,6 @@ const root = readEditorScene(doc.reader, SCENE)!.root;
 const wb = openWorkbench(WORKBENCH_KEYS);
 
 // ---------- 工具底座 ----------
-const TOOLS = [SELECT_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL];
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
 const snap = openSnapCache(doc, doc.placeChanges);
 const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS });
@@ -164,7 +162,9 @@ function toolbarPart(): UiPart {
   const build = (): void => {
     el.replaceChildren(); btns.clear();
     const mode = wb.get(MODE, SCENE);
-    for (const t of RAIL_FIXED[mode] ?? []) {
+    // 定死的一列 + 下面的折叠组（这一页先平铺在后面；老页面的「…」按最近使用长出来没搬，见施工记录第四十刀）
+    const rail = [...(RAIL_FIXED[mode] ?? []), ...(RAIL_FIXED_FOLD[mode] ?? []).flatMap((f) => f.pool)];
+    for (const t of rail) {
       if (!REGISTERED.has(t)) continue;   // 底座里没登记的工具不出格子
       const face = toolFace(t);
       const b = document.createElement("button");

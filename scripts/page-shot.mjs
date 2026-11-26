@@ -80,6 +80,13 @@ try {
   await shot("boot-4-one-finger-orbit.png");
   await page.click("#btnUndo");
   await shot("boot-5-undo.png");
+  // 第四十刀：删除——鼠标按在朝相机的那张面（+X 面）正中拖一小段（刮过的都算），松手删掉。
+  //   顶面这时只剩十来像素高的一条，刮一下会碰到棱边（刮到边 = 连着的两张面都走，老规矩），所以挑大面。
+  await page.click('#toolbar .tb-btn[data-tool="erase"]');
+  await page.waitForTimeout(150);   // 点工具栏 → 下一帧界面同步才递给底座
+  const side = await page.evaluate(() => globalThis.__boot.screenOf({ x: 0.5, y: 0, z: 0.5 }));
+  await drag(side, { x: side.x + 20, y: side.y + 10 }, { pointerId: 1, pointerType: "mouse", pressure: 0.5 }, 4);
+  await shot("boot-6-erase-face.png");
 } finally {
   await browser.close(); server.close();
   console.log(errors.length ? "ERRORS:\n" + errors.join("\n") : "no page errors");
