@@ -25,23 +25,12 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/workpiece", "lib/undo-tables", "lib/undo", "lib/commands", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/gesture-policy", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
 /** 往外的：新的线里的文件 → 线外的目标。组名 = 登记册的那一行：是什么 · 两头 · 去向。 */
 const OUT: Record<string, readonly string[]> = {
-  "#1 嵌着的画 · 工件 ↔ 画画内核的拷贝（它的工件、封步、撤销栈）· 去向：user 11-21 技术债，能画之后再做设计": [
-    "lib/workpiece/embedded.ts → src/paint/kernel/src/backend/workpiece/hosted-steps.ts",
-    "lib/workpiece/embedded.ts → src/paint/kernel/src/backend/workpiece/undo-stack.ts",
-    "lib/workpiece/embedded.ts → src/paint/kernel/src/backend/workpiece/workpiece.ts",
-  ],
-  "#2 撤销库踩着画画内核 · 撤销库 ↔ 画画内核的令牌、封步、撤销栈 · 去向：和画画软件抽成公共的库": [
-    "lib/undo-tables/doc.ts → src/paint/kernel/src/backend/workpiece/hosted-steps.ts",
-    "lib/undo-tables/doc.ts → src/paint/kernel/src/backend/workpiece/workpiece.ts",
-    "lib/undo-tables/timeline.ts → src/paint/kernel/src/backend/workpiece/hosted-steps.ts",
-    "lib/undo-tables/timeline.ts → src/paint/kernel/src/backend/workpiece/undo-stack.ts",
-  ],
   "#3 喂引擎的那一头 · 工件 ↔ 引擎的接口（src/minccino/contract/scene-source.ts）· 去向：正经的接缝，留着": [
     "src/workpiece-view/display-geometry.ts → src/minccino/contract/scene-source.ts",
     "src/workpiece-view/mirror.ts → src/minccino/contract/scene-source.ts",
@@ -64,7 +53,7 @@ const OUT: Record<string, readonly string[]> = {
     "src/freeform/commands.ts → src/mesh/edge-smooth.ts",   // 大刀第三十刀：mesh.setEdgeMarks 走老的标记规矩 markEdges / isMarked
   ],
 };
-const PIN_OUT = 20;   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 13;   // 第三十一刀：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
@@ -132,15 +121,6 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq(bad.join("\n"), "");
     eq([...files("src/paint-blob")].length > 0, true, "src/paint-blob 不在了：这一条和名单里的第 5 处一起删");
   });
-  it("lib/gesture-policy 出去的 import 只许指向 lib/undo/index.ts（施工单第三刀第 7 节）", () => {
-    const bad: string[] = [];
-    for (const f of files("lib/gesture-policy")) for (const t of targets(f)) {
-      if (t.startsWith("lib/gesture-policy/") || t === "lib/undo/index.ts") continue;
-      bad.push(`${f} → ${t}`);
-    }
-    eq(bad.join("\n"), "");
-    eq([...files("lib/gesture-policy")].length > 0, true, "lib/gesture-policy 不在了：这一条一起删");
-  });
   it("lib/asset-workpiece 出去的 import 只许指向 lib/undo/index.ts（施工单第四刀第 6 节）和 lib/derived/index.ts（第十七刀第 1 节：工件拿着算出来的表的名单）", () => {
     const bad: string[] = [];
     for (const f of files("lib/asset-workpiece")) for (const t of targets(f)) {
@@ -203,10 +183,10 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq(namedImports("lib/catsup-file/x.ts", 'import type { Json, JsonChanges } from "../undo/index.ts";\nimport { type Changes, ArrayTable } from "../undo/index.ts";\nimport type { AssetChanges } from "../asset-workpiece/index.ts";', "lib/undo/index.ts", UNDO_CHANGES).join("；"),
       "lib/catsup-file/x.ts: 从 lib/undo/index.ts import 了「JsonChanges」；lib/catsup-file/x.ts: 从 lib/undo/index.ts import 了「Changes」", "对照：两种写法都点得出来，AssetChanges 不算");
   });
-  it("lib/ 和 src/ 里 import lib/binary-layout 的只有 lib/catsup-file 和老的 lib/workpiece（施工单第五刀第 8 节）", () => {
+  it("lib/ 和 src/ 里 import lib/binary-layout 的只有 lib/catsup-file（施工单第五刀第 8 节；老的 lib/workpiece 第三十一刀删了）", () => {
     const bad: string[] = [];
     for (const d of ["lib", "src"]) for (const f of files(d)) {
-      if (["lib/binary-layout/", "lib/catsup-file/", "lib/workpiece/"].some((x) => f.startsWith(x))) continue;
+      if (["lib/binary-layout/", "lib/catsup-file/"].some((x) => f.startsWith(x))) continue;
       for (const t of targets(f)) if (t.startsWith("lib/binary-layout/")) bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "", "字节库只有文件库用（老的那一份第六刀一起删）");
@@ -275,10 +255,6 @@ const VIEW_EXITS: Record<string, "type" | "any"> = {
 };
 /** 出自己文件夹的 import 一共几行：只许降（降了一起改小）。 */
 const PIN_VIEW_OUT = 8;   // 大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
-/** 上一代那一半（lib/workpiece、lib/undo-tables、lib/commands）还被这个文件夹里谁 import：只许减。第十一刀之后一个都没有。 */
-const PREVIOUS = ["lib/workpiece/", "lib/undo-tables/", "lib/commands/"];
-const VIEW_ON_PREVIOUS: readonly string[] = [];
-const PIN_VIEW_PREVIOUS = 0;
 
 /** f 里每一条 import / export … from、import()、裸 import：去向（照 f 的位置解开）+ 是不是只要类型。 */
 function importsOf(f: string, src: string): { to: string; typeOnly: boolean }[] {
@@ -342,14 +318,6 @@ describe("大刀第十一刀：显示那一头（src/workpiece-view）只读、�
     eq(bad.join("\n"), "", "显示只读、只听发布：不拿写的通行证、不做步、不撤销、不装东西、不碰引用的账");
     const src = ["w.writer.put();", "// aw.gestures.do()", "x.history.undo()", "aw.load.asset()", "r.refs.of(g)", "function f(p: WritePass) {}", "o.loaded; o.reference; o.historyOf; WritePassThing"].join("\n");
     eq(viewWords("x.ts", src).join("；"), [".writer", ".gestures", ".history", ".load", ".refs", "WritePass"].map((w, i) => `x.ts:${i + 1}: 出现了「${w}」`).join("；"), "对照：六样各点得出来，最后一行不算");
-  });
-  it(`上一代那一半（${PREVIOUS.join("、")}）：这个文件夹里 import 它们的文件只许减；现在 ${PIN_VIEW_PREVIOUS} 个`, () => {
-    const got = [...files(VIEW)].filter((f) => importsOf(f, fs.readFileSync(f, "utf8")).some(({ to }) => PREVIOUS.some((p) => to.startsWith(p)))).sort();
-    eq(VIEW_ON_PREVIOUS.length <= PIN_VIEW_PREVIOUS, true, "名单只许减（减了把 PIN_VIEW_PREVIOUS 一起改小）");
-    eq(got.filter((f) => !VIEW_ON_PREVIOUS.includes(f)).join("\n"), "", "显示又踩上一代了：不许加回来");
-    eq(VIEW_ON_PREVIOUS.filter((f) => !got.includes(f)).join("\n"), "", "名单上的已经不踩了：从名单上拿掉、PIN_VIEW_PREVIOUS 改小");
-    eq(got.length, PIN_VIEW_PREVIOUS);
-    eq(fs.existsSync(`${VIEW}/previous-walk.ts`), false, "第十刀留给显示的那份上一代的走法第十一刀删了，不许回来");
   });
 });
 
@@ -438,8 +406,8 @@ describe("大刀第二十七刀甲：认网格只在 lib/mesh", () => {
     eq(bad.join("\n"), "", "要这几列的名字从 lib/mesh 的 MESH_COLUMNS 拿");
     eq(meshNames("x.ts", ["a(\"corner.next\")", "// face.corner 是第一个角", "corner.point; face.corner_end; mycorner.nextx"].join("\n")).join("；"), ["x.ts:1: 出现了「corner.next」", "x.ts:2: 出现了「face.corner」"].join("；"), "对照：代码、注释点得出来；corner.point、带尾巴的放得过");
   });
-  it("lib、src、scripts、tools 里没有 corner_end（老的 lib/workpiece 不动）", () => {
-    const bad = ["lib", "src", "scripts", "tools"].flatMap((d) => [...files(d)].filter((f) => !f.startsWith("lib/workpiece/")).filter((f) => fs.readFileSync(f, "utf8").includes("corner_end")));
+  it("lib、src、scripts、tools 里没有 corner_end", () => {
+    const bad = ["lib", "src", "scripts", "tools"].flatMap((d) => [...files(d)].filter((f) => fs.readFileSync(f, "utf8").includes("corner_end")));
     eq(bad.join("\n"), "", "face.corner_end 退役了");
   });
 });

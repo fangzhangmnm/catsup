@@ -7,7 +7,7 @@
 ## 规矩
 
 1. **什么算翻译层**：同时知道两个世界的代码。「新的线」是一个世界；老程序、画画内核的拷贝、老的文件格式库、引擎，各是一个世界。
-2. **新的线是这十七个文件夹**：`lib/document`、`lib/asset-commands`、`lib/command-registry`、`lib/derived`、`lib/workpiece`、`lib/undo-tables`、`lib/undo`、`lib/commands`、`lib/expansion`、`lib/exact-math`、`lib/binary-layout`、`src/workpiece-view`、`src/paint-blob`、`lib/gesture-policy`、`lib/asset-workpiece`、`lib/catsup-file`、`lib/dependency`（和户口守卫里的 `LINE` 一一对上；edited 2026-11-23 by Claude Opus 5.5，Catsup小弟；edited 2026-11-24 第二十刀加 `lib/asset-commands`；edited 2026-11-25 第二十一刀加 `lib/document`）。
+2. **新的线是这十七个文件夹**：`lib/document`、`lib/asset-commands`、`lib/command-registry`、`lib/derived`、`lib/undo`、`lib/commands`、`lib/expansion`、`lib/exact-math`、`lib/binary-layout`、`src/workpiece-view`、`src/paint-blob`、`lib/gesture-policy`、`lib/asset-workpiece`、`lib/catsup-file`、`lib/dependency`（和户口守卫里的 `LINE` 一一对上；edited 2026-11-23 by Claude Opus 5.5，Catsup小弟；edited 2026-11-24 第二十刀加 `lib/asset-commands`；edited 2026-11-25 第二十一刀加 `lib/document`）。
 3. **每一处都要有户口**：住哪、两头各是谁、多少行、去向。没有户口的跨世界 import，守卫红。
 4. **新增一处不许自己加**：施工的会话停下来报，统筹转给 user。
 5. **监测指标**：下面那张表的条数和行数。每一刀的报告里带一句「户口有没有变」。
@@ -16,8 +16,6 @@
 
 | # | 是什么 | 住哪 | 两头 | 多大 | 去向 |
 |---|---|---|---|---|---|
-| 1 | 嵌着的画 | `lib/workpiece/embedded.ts`，加工件主文件里点名它的 25 处 | 工件 ↔ 画画内核的拷贝（它的工件、封步、撤销栈，三个文件） | 232 行，加散在主文件里的 | user 11-21：技术债，能画之后再做设计 |
-| 2 | 撤销库踩着画画内核 | `lib/undo-tables/doc.ts`、`timeline.ts`，4 条 import | 撤销库 ↔ 画画内核的令牌、封步、撤销栈 | 不是翻译，是直接踩着；跨了世界所以登记 | 和画画软件抽成公共的库（任务单上不排期的那件） |
 | 3 | 喂引擎的那一头 | `src/workpiece-view/scene-source.ts`、`display-geometry.ts`、`mirror.ts`，3 条 import | 工件 ↔ 引擎的接口（`src/minccino/contract/scene-source.ts`，42 行） | 530 行 | 正经的接缝，留着 |
 | 4 | 老的切三角 | `display-geometry.ts` 的 1 条 import | 显示几何 → `src/format/triangulate.ts`（48 行，纯数学） | 1 条 | 两个建模内核那两集搬进库里 |
 | 5 | 画进撤销库 | `src/paint-blob/painting.ts`，5 条 import | 画（撤销库里的一个 blob）↔ 画画内核的拷贝（工件、封步、令牌、撤销步、ora 编解码，五个文件） | 349 行 | 施工单第二刀批的这一处（新的线里唯一 import 内核的文件）；长期留着（设计里定的唯一一处 import 画画内核的地方） |
@@ -43,3 +41,4 @@
 - 2026-11-25：`lib/document`（大刀第二十一刀新写的唯一的装配口：照登记单造命令表、规矩、表，再经文件库造工件；手势的八个口）进新的线，十七个文件夹。它往外只 import 线里别的库的出口（`lib/asset-workpiece`、`lib/undo`、`lib/command-registry`、`lib/catsup-file`、`lib/dependency`、`lib/expansion`、`lib/asset-commands`、`lib/derived`），没有新的一处；**线里别的库不许 import 它**，`lib/`（除了它和 `lib/catsup-file`）、`src/`、`scripts/` 里不许自己 `new PartGraph(` / `new DependencyGraph(`、叫 `partRules(`，三个量的脚本（`scripts/json-batch-profile.mts`、`scripts/json-in-place-measure.mts`、`scripts/scene-drag-measure.mts`）这一刀不搬、点名放过。线外 import 它的现在有测试和 `scripts/gen-commands.mts`。守卫在 `test/workpiece-view-imports-guard.test.ts` 末尾那一组，小弟第 4 段加的（Claude Opus 5.5）。
 - 2026-11-26：新的一处 #6 = `src/freeform/kernel-bridge.ts`（大刀第二十九刀：老的自由建模内核接到新的表上），`src/freeform` 进新的线，十九个文件夹。往外两条 import：`src/mesh/mesh-kernel.ts`（老内核 `MeshKernel`）、`src/mesh/reserved-columns.ts`（按名字读写保留名的小函数；统筹 11-26 定：不直接问内核的列）；老内核的操作（`src/mesh/ops/`）只有测试 import。统筹的定义第 1 节点名「照画的那个先例登记进守卫的名单」；守卫往外的数 16 → 18。去向：留着，`src/mesh` 搬家另说。（Claude Opus 5.5，Catsup小弟）
 - 2026-11-26：#6 再加两条往外（大刀第三十刀，施工单定的十二条 mesh.* 命令各跑一条现成的老内核操作）：`src/freeform/commands.ts → src/mesh/ops/index.ts`（操作的总出口）、`src/freeform/commands.ts → src/mesh/edge-smooth.ts`（老的边标记规矩 markEdges / isMarked）；往外的名单 18 → 20 条。老内核和这两个文件一行没改。（Claude Opus 5.5，Catsup小弟）
+- 2026-11-26：大刀第三十一刀删了 `lib/workpiece`、`lib/commands`、`lib/undo-tables`、`lib/gesture-policy`（只有测试在用）；第 1 行（嵌着的画）、第 2 行（撤销库踩着画画内核）跟着库没了，往外的名单 20 → 13 条。edited by Claude Opus 5.5（Catsup小弟）

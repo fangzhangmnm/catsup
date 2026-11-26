@@ -1,6 +1,6 @@
 // test/derived-guard.test.ts —— 大刀第十六刀测试第 7 条：守卫（施工单 ai-docs/20261121-big-knife-workorder.md「第十六刀」第 6 节第 7 条）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 4 段）。读源码（lib、src、scripts 里不是 .test.ts 的文件；注释也算）+ 两张真图。
-// 三条：lib/derived 只 import lib/undo 的类型；算差那一族的名字不回来；两张图上没有 settled、now。上一代 lib/workpiece 不扫（那个库不动）。
+// 三条：lib/derived 只 import lib/undo 的类型；算差那一族的名字不回来；两张图上没有 settled、now。上一代 lib/workpiece 第三十一刀删了，没有例外。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 3 段）：「纯数值」那一族（mayChangeRefs、endsInRef、isPlainVal）也不回来；账上的每一条只有 at、children。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { wired } from "./ref-walk-kit.ts";
@@ -8,8 +8,6 @@ import { gid } from "./asset-workpiece-kit.ts";
 
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { withFileTypes: true }): { name: string; isDirectory(): boolean }[]; readFileSync(p: string, e: "utf8"): string };
 const J = (v: unknown) => JSON.stringify(v);
-const OLD_GENERATION = ["lib/workpiece/"];
-const isOld = (f: string) => OLD_GENERATION.some((d) => f.startsWith(d));
 function* walk(dir: string): Generator<string> {
   for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = `${dir}/${d.name}`;
@@ -45,11 +43,10 @@ describe("大刀第十六刀测试第 7 条：守卫（带对照）", () => {
     eq(badImports(`import "../undo/index.ts";`).length, 1, "对照：只为副作用");
     eq(badImports(`const m = await import("../undo/index.ts");`).length, 1, "对照：动态的");
   });
-  it("lib、src、scripts 里没有 jsonDiff、refChanges、unpublished、partsOfOwner、mayChangeRefs、endsInRef、isPlainVal（注释也算；上一代 lib/workpiece 除外）", () => {
+  it("lib、src、scripts 里没有 jsonDiff、refChanges、unpublished、partsOfOwner、mayChangeRefs、endsInRef、isPlainVal（注释也算）", () => {
     const files = sources("lib", "src", "scripts");
     assert(files.includes("lib/undo/json.ts") && files.includes("lib/asset-workpiece/index.ts") && files.includes("lib/expansion/part-commands.ts"), "扫到了");
-    assert(files.some(isOld), "例外名单里的那个库还在（不在了就把名单删掉）");
-    for (const f of files) if (!isOld(f)) eq(J(wordsIn(fs.readFileSync(f, "utf8"))), "[]", f);
+    for (const f of files) eq(J(wordsIn(fs.readFileSync(f, "utf8"))), "[]", f);
     eq(J(wordsIn("a.jsonDiff((at) => n++); const r = refChanges(c, reader);")), J(["jsonDiff", "refChanges"]), "对照：用它");
     eq(J(wordsIn("// 照旧问 changes(\"unpublished\")；partsOfOwner 现编一张")), J(["unpublished", "partsOfOwner"]), "对照：注释里");
     eq(J(wordsIn("const published = 1; const refChange = 2; partsOf(owner);")), "[]", "对照：别的名字不算");

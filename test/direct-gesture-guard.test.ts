@@ -8,7 +8,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string };
 
 const ROOTS = ["lib", "src", "test"];
-const ALLOWED = ["lib/undo/", "lib/gesture-policy/", "test/undo-gestures.test.ts", "test/gesture-policy.test.ts", "test/direct-gesture-guard.test.ts"];
+const ALLOWED = ["lib/undo/", "test/undo-gestures.test.ts", "test/direct-gesture-guard.test.ts"];
 const PATTERN = /\bdirect\s*:\s*true\b/;
 
 function* walk(dir: string): Generator<string> {

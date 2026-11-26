@@ -10,7 +10,7 @@
 //    不碰 node:zlib（递给库的压缩解压 = test/node-zip-codec.ts，大刀第零刀从 tools/ 搬走了）。
 //    added by Claude Opus 5.5 2026-11-17（第二段丙）
 // ⑧ component 这个词在新线里退役（user，总账 1.167；第 3 集刀 1a 统筹补）：lib/ 里不出现 component（大小写都算，注释、字符串也算）。
-//    退不掉的只有接画画内核的那个文件 lib/undo-tables/doc.ts：内核自己的词（CollectorComponent、_componentWrite），那里也只许这两个。
+//    （以前接画画内核的 lib/undo-tables/doc.ts 留着内核自己的两个词；第三十一刀那个库删了，没有例外了。）
 //    added by Claude Opus 5.5 2026-11-18
 // ⑨ 清路（大刀第零刀）：tools/convert-legacy、lib/file-format 两个目录不存在；仓里没有一句 import 指着它们（from、import()、只为副作用的 import 都算）。
 import { describe, it, eq } from "./runner.mjs";
@@ -72,15 +72,12 @@ describe("数据层 lib/binary-layout 的边界、tools/ 没有自己的读写",
 
 // ⑧ component 退役：一样东西最多一行的表叫属性表（property table），总称叫 table。
 const LIB = new URL("lib/", ROOT);
-const KERNEL_FACING = "lib/undo-tables/doc.ts";
-const KERNEL_WORDS = new Set(["CollectorComponent", "_componentWrite"]);
-/** lib/ 里每一处 component（大小写都算）：接内核的那个文件里，内核的词不算。 */
+/** lib/ 里每一处 component（大小写都算）。接画画内核的 lib/undo-tables/doc.ts 第三十一刀删了，它那两个内核的词的例外跟着删。 */
 function componentWords(files: Iterable<[string, string]>): string[] {
   const out: string[] = [];
   for (const [rel, text] of files) {
     text.split("\n").forEach((line, i) => {
       for (const m of line.matchAll(/[A-Za-z0-9_$]*component[A-Za-z0-9_$]*/gi)) {
-        if (rel === KERNEL_FACING && KERNEL_WORDS.has(m[0])) continue;
         // 定义第五稿第〇节：「WorkpieceComponent」是定下的词、不翻译（工件上管一类数据的 system）——只放行这一个词，照原样（edited by Claude Opus 5.5 2026-11-20 刀一之二）
         if (m[0] === "WorkpieceComponent") continue;
         out.push(`${rel}:${i + 1} ${m[0]}`);
@@ -93,17 +90,15 @@ function* libFiles(): Generator<[string, string]> {
   for (const u of walk(LIB)) yield [u.href.slice(ROOT.href.length), fs.readFileSync(u, "utf8")];
 }
 describe("component 这个词退役（总账 1.167）", () => {
-  it("lib/ 里不出现 component；只有接画画内核的 doc.ts 里留着内核自己的两个词", () => {
+  it("lib/ 里不出现 component", () => {
     eq(componentWords(libFiles()).join("、"), "");
   });
-  it("对照：内核的词确实还在 doc.ts 里（守卫没有走空）；挪到别的文件、或者 doc.ts 里多一个别的，守卫点得出来", () => {
-    const doc = [...libFiles()].find(([rel]) => rel === KERNEL_FACING);
-    if (!doc) throw new Error(`${KERNEL_FACING} not walked`);
-    eq(/CollectorComponent/.test(doc[1]) && /_componentWrite/.test(doc[1]), true);
-    eq(componentWords([["lib/undo-tables/table.ts", "type X = CollectorComponent;"]]).join(), "lib/undo-tables/table.ts:1 CollectorComponent");
-    eq(componentWords([[KERNEL_FACING, "// a Component table"]]).join(), `${KERNEL_FACING}:1 Component`);
+  it("对照：守卫点得出来（走到了 lib/ 的文件；内核的词、别的写法都算）", () => {
+    eq([...libFiles()].some(([rel]) => rel === "lib/undo/index.ts"), true, "走到了 lib/");
+    eq(componentWords([["lib/undo/table.ts", "type X = CollectorComponent;"]]).join(), "lib/undo/table.ts:1 CollectorComponent");
+    eq(componentWords([["lib/undo/doc.ts", "// a Component table"]]).join(), "lib/undo/doc.ts:1 Component");
     eq(componentWords([["lib/binary-layout/x.ts", "const COMPONENT_TABLES = 1;"]]).join(), "lib/binary-layout/x.ts:1 COMPONENT_TABLES");
-    eq(componentWords([["lib/workpiece/x.ts", "class A implements WorkpieceComponent {} class MetaComponent {}"]]).join(), "lib/workpiece/x.ts:1 MetaComponent");
+    eq(componentWords([["lib/undo/x.ts", "class A implements WorkpieceComponent {} class MetaComponent {}"]]).join(), "lib/undo/x.ts:1 MetaComponent");
   });
 });
 

@@ -173,7 +173,7 @@ describe("大刀第十八刀测试第 3 条：list() 的名字 = 底下那张表
 // ---- 测试第 6 条：守卫 ----
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { withFileTypes: true }): { name: string; isDirectory(): boolean }[]; readFileSync(p: string, e: "utf8"): string; existsSync(p: string): boolean };
 /** 上一代那一半（有它自己的命令表，不动）；src/vendor 是别人的代码。 */
-const EXEMPT = ["lib/workpiece/", "lib/undo-tables/", "lib/commands/", "src/vendor/"];
+const EXEMPT = ["src/vendor/"];
 function* walk(dir: string): Generator<string> {
   for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = `${dir}/${d.name}`;
