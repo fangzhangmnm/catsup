@@ -12,6 +12,8 @@
 //   手势关着时再查 placementOf(pathOf(第 i 个)) 回到第 i 个。见 sceneLook。
 // 拾取那一道（大刀第三十四刀，Claude Opus 5.5，Catsup小弟）：每一下之后，从显示那一层交的几何里随机挑一个摆放的一个三角形（= 那张面上的一处），
 //   从它的中心沿法线退出去 1 米、朝中心看，pickAt 只拾面时必须交回一张面，点中的地方离眼睛不比那个中心远。见 pickCheck。
+// 四样解释的对照（小刀「四样解释各挂一处对照」，Claude Opus 5.5，Catsup小弟）：每一下之后，eachRefIn / partsOf / effectiveProperty / walk 各和
+//   test/naive-explanations.ts 里照契约页的话写的笨办法比一次。见 explainCheck。
 // 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26；Claude Opus 5.5，Catsup小弟）：偶尔往一条正式命令的参数里掺一个坏数——见 badNumbers。
 import type { Call, Json } from "../lib/undo/index.ts";
 import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
@@ -21,6 +23,7 @@ import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { pickAt } from "../src/pick/index.ts";
+import { explainCheck } from "./naive-explanations.ts";
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
 export interface WalkOptions {
@@ -266,6 +269,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         const why = pickCheck(d, sc.root, sc.src, rng(seed * 7919 + i));   // 自己的一串随机数：不动乱走那一串
         if (why) fail(i, a.name, `pick from ${sc.root}: ${why}`);
       }
+      // ①¾ 四样解释和笨办法比（自己的一串随机数）
+      { const why = explainCheck(d.reader, [gid(1), gid(2)], rng(seed * 104729 + i)); if (why) fail(i, a.name, `explanations: ${why}`); }
       // ② 规矩从头查是空的：只在没有手势开着时查（手势里的样子可以暂时不合规矩，规矩是落定前才查）
       if (!d.gestureOpen) { const ps = d.checkRules(); if (ps.length) fail(i, a.name, `checkRules() is not empty: ${J(ps)}`); }
       // ③ 撤到头 = 开头的样子，重做到底 = 刚才的样子
