@@ -38,38 +38,50 @@
 
 ### 怎么叫
 
-**命令是原子的：它只有一种跑法，没有「预演版」。预演、落定、取消都是手势的事。**【user 1.600 问出来的；下面是统筹照代码重写的。上一版把 `runCommand` 写成「跑一条并留下」，不准：命令跑完不会自己留下，要立了记号才留得下。】
+**用语**【你定的，1.603：「gesture里面是一条一条command」】：**手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。** 历史里的一条，是一个落定了的手势。
 
-原子：
+所以对外只有两种口：对手势的，和手势里面对命令的。
+
+**对手势的**
 
 | 口 | 现在代码里 | 意思 | |
 |---|---|---|---|
-| `beginGesture(label)` | `begin` | 开一个手势 | 名字你批了 |
-| `runCommand(name, args)` | 手势上的 `run` | 在开着的手势里跑一条命令。**唯一真正跑命令的口** | |
-| `markGesture()` | `mark` | 立一个记号 | |
-| `backToMark(k)` | `backTo` | 回到第 k 个记号；它之后跑的都退掉 | |
-| `publishFrame()` | `flush` | 把这一帧发布出去，让显示跟上。不落定 | |
-| `commitGesture()` | `commit` | 落定。交回三种：落定了；什么都没变；和原来一样 | 名字你批了 |
-| `cancelGesture()` | `cancel` | 取消，回到手势开头 | |
-| `reopenGesture()` | `reopen` | 把历史最上面那一条重新变成开着的手势（下面单说） | |
-| `history.undo`、`history.redo` | 历史上的 `undo`、`redo` | 撤销、重做一条。不在手势里跑、不进历史 | 你批了：进元婴 |
-| `setWriteGate(fn)` | `gate` | 修改门（下面单说） | |
+| `beginGesture(label)` | `begin` | 开一个手势 | 原子。名字你批了 |
+| `commitGesture()` | `commit` | 落定。交回三种：落定了；什么都没变；和原来一样 | 原子。名字你批了 |
+| `cancelGesture()` | `cancel` | 取消，回到手势开头 | 原子 |
+| `markGesture()`、`backToMark(k)` | `mark`、`backTo` | 立一个记号；回到第 k 个记号，它之后跑的都退掉 | 原子 |
+| `publishFrame()` | `flush` | 把这一帧发布出去，让显示跟上。不落定 | 原子 |
+| `reopenGesture()` | `reopen` | 把历史最上面那个手势重新打开（下面单说） | 原子 |
+| **`runGesture(commands)`** | `do` | **一口气做完一个手势**：开，依次跑这几条命令，落定。抛了就取消，什么都没变 | 糖。新名字，替掉 `doCommand`（你说那个名字有问题） |
+| `history.undo`、`history.redo` | 历史上的 `undo`、`redo` | 撤销、重做一个手势 | 原子。你批了：进元婴 |
 
-糖（拼出来的；留不留你定）：
+**手势里面，对命令的**
 
-| 口 | 等于 | 多出来的方便 |
+| 口 | 现在代码里 | 意思 | |
+|---|---|---|---|
+| `runCommand(name, args)` | 手势上的 `run` | 往开着的手势里跑一条命令。唯一真正跑命令的口 | 原子 |
+| `previewCommand(name, args)` | 手势上的 `preview` | 回到最近的记号，再跑这一条。这一条跑不成，就回到这次预演之前的样子。拖动时每帧用它 | 糖 |
+
+另有 `setWriteGate(fn)`（现在叫 `gate`）：修改门，下面单说。
+
+**`doCommand` 为什么要换名字、换成什么**【统筹】：它实际做的是「开一个手势、跑一条命令、落定」，是一整个手势。名字里的宾语却是命令，读起来像手势外面另有一条跑命令的路。候选：
+
+| 候选 | 读起来 | 毛病 |
 |---|---|---|
-| `doCommand(name, args)` | 开手势，跑这一条，落定 | 抛了就取消，什么都没变。名字你批了 |
-| `previewCommand(name, args)` | 回到最近的记号，再跑这一条 | 这一条跑不成，就回到这次预演之前的样子。拖动时每帧用它 |
+| `runGesture(commands)`（提议） | 跑一整个手势。和 `runCommand` 成一对：一个跑一条命令，一个跑一整个手势 | 两个都用 run；宾语不同 |
+| `commitCommand(name, args)` | 把这一条命令直接落定 | 动词又挂在命令上；容易和 `commitGesture` 混 |
+| `doGesture(commands)` | 同第一个 | do 这个词是空的 |
 
-**命令和手势的差别**：
+提议的那个收的是「几条命令」，不只一条：手势里面本来就是一条一条命令，一口气做完的手势可以不止一条。把历史里的一个手势照着再放一遍，用的也是它。
+
+**命令和手势的差别**
 
 | | 命令 | 手势 |
 |---|---|---|
 | 是什么 | 一次改动：名字加参数 | 一步还没落定的草稿，里面依次跑过几条命令 |
 | 有没有状态 | 没有 | 有：开着、落定了、取消了；有记号 |
-| 能对它做什么 | 只能跑 | 开、立记号、回到记号、落定、取消、重新打开 |
-| 在历史里 | 历史里的一条，记着它里面的那几条命令 | 历史里的一条 |
+| 能对它做什么 | 只能跑进一个手势里 | 开、立记号、回到记号、落定、取消、重新打开、一口气做完 |
+| 在历史里 | 记在它所属的那个手势里 | 历史里的一条 |
 | 撤销 | 不能单独撤一条命令 | 撤销一次，退掉一个手势 |
 
 **落定做什么**（回 user 1.601；统筹读核心的落定那一段）：落定是「这一步从现在起算数」的那一下。照先后做五件事：
@@ -256,8 +268,8 @@
 
 已经回了的：「正确性包不包括不丢东西」撤掉（1.593）；字节加带范围的、几何要解决（1.594）。
 
-1. **名字**：`doCommand`、`beginGesture`、`commitGesture`、`asset.setPropertyValues` 你批了（1.600）。同一路的（`cancelGesture`、`reopenGesture`、`runCommand`、`markGesture`、`backToMark`、`asset.insertPropertyItems`、`asset.removePropertyValues`）我照同一条规矩用。还没点头的：读的口、开账和登记表的口、字节和几何的原子、`publishFrame`。
-1½. **两条糖留不留**：`doCommand`（名字你批了）、`previewCommand`。它们都拼得出来。
+1. **名字**：`beginGesture`、`commitGesture`、`asset.setPropertyValues` 你批了（1.600）；`doCommand` 你说有问题（1.603），提议换成 `runGesture`，等你定。同一路的（`cancelGesture`、`reopenGesture`、`runCommand`、`markGesture`、`backToMark`、`asset.insertPropertyItems`、`asset.removePropertyValues`）我照同一条规矩用。还没点头的：读的口、开账和登记表的口、字节和几何的原子、`publishFrame`。
+1½. **两条糖留不留**：`runGesture`（原来的 `doCommand`）、`previewCommand`。它们都拼得出来。
 2. **「一种图元」叫 domain**：查了，Blender 就这么叫（attribute domain）。用它；你还觉得怪再说。
 3. **加一条原子 `asset.copy`。** 不加的话，「抄」只能在糖里面叫，外面够不着。
 4. **`asset.copy` 不抄字节**，是不是你要的。抄一张贴图，新的那一份没有图。
