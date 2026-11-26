@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+// scripts/engine-view/shot.mjs —— 打包开发页面（scripts/engine-view/main.ts）+ 无头截图两张（大刀第三十二刀）。一律无头。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十二刀）。
+// 用法：node scripts/engine-view/shot.mjs [出图的文件夹]（缺省 scripts/engine-view/out/，不进 git；里面只放截图）。打包的产物在系统临时目录，跑完删。
+// ① 空的形状里 mesh.addPrimitive 一个方块；② 接着环切、把顶面挤出一块、挪顶面的几个点。
+// 依赖：esbuild = tools/esbuild/esbuild（scripts/build.sh 会自动拉）；playwright 借 WeebPaint 的（家族兄弟仓 node_modules；本仓不装）。
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import { readFileSync, mkdirSync, existsSync, mkdtempSync, copyFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url)), repo = path.resolve(here, "../..");
+const out = path.resolve(process.argv[2] ?? path.join(here, "out"));
+mkdirSync(out, { recursive: true });
+// 打包出来的放系统临时目录、用完删：放进仓里会被扫 scripts/ 的守卫当成源码（打包后带着 document 自己装配的那几行）。
+const build = mkdtempSync(path.join(tmpdir(), "engine-view-"));
+copyFileSync(path.join(here, "index.html"), path.join(build, "index.html"));
+const esbuild = path.join(repo, "tools/esbuild/esbuild");
+if (!existsSync(esbuild)) throw new Error(`没有 ${esbuild}：先跑一次 bash scripts/build.sh（它会拉 esbuild）`);
+execFileSync(esbuild, [path.join(here, "main.ts"), "--bundle", "--format=esm", "--target=es2020", `--outfile=${path.join(build, "engine-view.mjs")}`,
+  `--alias:three=${path.join(repo, "src/vendor/three/three.module.js")}`, "--log-level=warning"], { stdio: "inherit" });
+
+const TYPES = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript" };
+const server = createServer((req, res) => {
+  const p = path.join(build, decodeURIComponent(new URL(req.url, "http://x").pathname));
+  if (!p.startsWith(build) || !existsSync(p)) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { "content-type": TYPES[path.extname(p)] ?? "application/octet-stream" }); res.end(readFileSync(p));
+});
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const url = `http://127.0.0.1:${server.address().port}/index.html`;
+
+const wp = path.resolve(repo, "../20260524 WeebPaint");
+const { chromium } = createRequire(path.join(wp, "package.json"))("playwright");
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const errors = [];
+try {
+  const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+  page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(`console.error: ${m.text()}`); });
+  await page.goto(url, { waitUntil: "load" });
+  await page.waitForFunction(() => !!globalThis.__engineView, null, { timeout: 5000 });
+  const BOX = "00000000-0000-4000-8000-000000000002";
+  const step = async (name, fn) => { const info = await page.evaluate(fn, BOX); await page.waitForTimeout(100); await page.screenshot({ path: path.join(out, name) }); console.log(name, JSON.stringify(info)); };
+  await step("engine-view-1-box.png", (g) => {
+    const v = globalThis.__engineView;
+    v.run([{ name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
+    v.draw(); return v.info();
+  });
+  await step("engine-view-2-cut-extrude-move.png", (g) => {
+    const v = globalThis.__engineView;
+    v.run([{ name: "mesh.cutLoop", args: { guid: g, edge: 0 } }]);
+    const t = v.top(g);
+    v.run([{ name: "mesh.extrudeRegion", args: { guid: g, faces: [t.face], offset: [0, 0, 0.6] } }]);
+    const t2 = v.top(g);
+    v.run([{ name: "mesh.transformPoints", args: { guid: g, points: t2.points.slice(0, 2), xform: [1, 0, 0, 0.25, 0, 1, 0, 0, 0, 0, 1, 0.3] } }]);
+    v.draw(); return { ...v.info(), cutFace: t.face, top: t2 };
+  });
+} finally { await browser.close(); server.close(); rmSync(build, { recursive: true, force: true }); }
+if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
+console.log("图在", out);
