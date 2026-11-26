@@ -10,24 +10,24 @@
 import type { ArrayTable } from "../../../lib/undo/index.ts";
 
 export type Domain = "point" | "edge" | "face" | "corner";
-/** 规程第四节的七种，加删除。of / near 都是这一类东西在表里的行号。 */
+/** 规程第四节的七种，加删除。of / near 都是这一类东西在表里的行号。kind 是英文的标识符，规程里的中文叫法在每行后面（统筹 11-26 审地基 E）。 */
 export type Provenance =
-  | { readonly kind: "原样" }
-  | { readonly kind: "一块"; readonly of: number }
-  | { readonly kind: "一份"; readonly of: number }
-  | { readonly kind: "之间"; readonly of: readonly number[]; readonly weights: readonly number[] }
-  | { readonly kind: "并成"; readonly of: readonly number[] }
-  | { readonly kind: "新长"; readonly near?: number }
-  | { readonly kind: "给定"; readonly values: Readonly<Record<string, readonly number[]>> }
-  | { readonly kind: "删除" };
-export const NEW_GROWN: Provenance = Object.freeze({ kind: "新长" });
+  | { readonly kind: "unchanged" }                                                                           // 原样
+  | { readonly kind: "piece"; readonly of: number }                                                          // 一块（原来的 X）
+  | { readonly kind: "copy"; readonly of: number }                                                           // 一份（原来的 X）
+  | { readonly kind: "between"; readonly of: readonly number[]; readonly weights: readonly number[] }         // 之间（X₁ 占 w₁…）
+  | { readonly kind: "merged"; readonly of: readonly number[] }                                              // 并成（X₁、X₂…，有先后）
+  | { readonly kind: "grown"; readonly near?: number }                                                       // 新长（可以指一个「旁边」）
+  | { readonly kind: "given"; readonly values: Readonly<Record<string, readonly number[]>> }                 // 给定（值由调用方交）
+  | { readonly kind: "deleted" };                                                                            // 删除
+export const NEW_GROWN: Provenance = Object.freeze({ kind: "grown" });
 
 /** 六列：原子自己写，来历不管。 */
 export const STRUCTURE: Readonly<Record<Domain, readonly string[]>> = Object.freeze({
   point: Object.freeze(["position"]), corner: Object.freeze(["point", "face", "next"]), face: Object.freeze(["corner"]), edge: Object.freeze(["point"]),
 });
 
-function notYet(kind: string): never { throw new Error(`provenance: ${kind} is not done yet (big knife 40 does 新长 without a neighbour, 删除, 原样)`); }
+function notYet(kind: string): never { throw new Error(`provenance: ${kind} is not done yet (big knife 40 does grown without a neighbour, deleted, unchanged)`); }
 
 /**
  * 给一张表加 provs.length 行时，六列之外每一列给什么（交给 addRows 的 values，不含六列）。
@@ -36,14 +36,14 @@ function notYet(kind: string): never { throw new Error(`provenance: ${kind} is n
  */
 export function newRowValues(t: ArrayTable, domain: Domain, provs: readonly Provenance[]): Record<string, number[]> {
   for (const p of provs) {
-    if (p.kind !== "新长") notYet(p.kind === "删除" || p.kind === "原样" ? `${p.kind} for a new row` : p.kind);
-    if (p.near !== undefined) notYet("新长 with a neighbour");
+    if (p.kind !== "grown") notYet(p.kind === "deleted" || p.kind === "unchanged" ? `${p.kind} for a new row` : p.kind);
+    if (p.near !== undefined) notYet("grown with a neighbour");
   }
   const out: Record<string, number[]> = {};
   if (!provs.length) return out;
   for (const c of t.columns()) {
     if (STRUCTURE[domain].includes(c.name) || c.optional) continue;
-    throw new Error(`provenance: ${domain}.${c.name} cannot be empty, so a new ${domain} (新长) has nothing to take`);
+    throw new Error(`provenance: ${domain}.${c.name} cannot be empty, so a new ${domain} (grown) has nothing to take`);
   }
   return out;
 }
