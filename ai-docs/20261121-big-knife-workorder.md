@@ -6577,3 +6577,43 @@ user 没有逐条回草稿里标【等】的六条。统筹的读法（已当面
 7. 删 `lib/undo/check.ts`（命令的体检，100 行）：它是照筑基第一版的 `checkCommand` 搬的，产品里没人用，留下的测试也不用，它靠的 `do` / `replay` 这一刀也删了。放在第 4 步里一起做。`show.ts` 表那边还在用，不动。
 
 统筹看过、这一刀不动的：容器里面的几本账（撤销、回到记号、发布、给算出来的表的账）每一本都对得上一条现行的要求；开发检查（`devChecks`）是 user 知道的那一套；文件库对外的口都有人用。出错时「收拾的时候又出错」那一层（`CommitError` / `FlipError` 带的 `suppressed`、`listenerErrors`、`voided`）记进欠账页，以后单独看。
+
+## 第三十二刀：接真引擎——新的线里的东西第一次画到屏幕上（user 1.664 批 45 分钟）
+
+> written 2026-11-26 03:2x by Claude Fable 5.2（Catsup统筹）。统筹读过：`src/minccino/contract/scene-source.ts`、`stream.ts`、`render-provider.ts` 的口；`src/workpiece-view/scene-source.ts` 开头的说明；设计稿 `ai-docs/20261121-render-seam-design.md` 第〇、五节。渲染器 `render3.ts` 和老程序的块提供者只看了有多大、口叫什么，没读里面。说法没跑过，对不上的地方以代码为准、报统筹。
+
+**事实**
+
+- 引擎（`src/minccino`）真正吃的是块流 `StreamProvider`（`contract/stream.ts`）；渲染器 `Renderer3`（`providers/three/render3.ts`）经 `setProvider` 拿它。老程序的实现是 `src/editor/stream-provider.ts`。
+- 新的线交出来的是 `SceneSource`（`contract/scene-source.ts`）。现在没有任何真引擎的代码吃它，只有测试里的假引擎。11-21 的设计稿写的是「引擎的实现以后重写」。
+- 所以这一刀 = 一个转接：把 `SceneSource` 翻成块流，交给现成的渲染器。**引擎和老程序一行不改。** 它是肉身、过渡的：引擎以后重写成直接拉 `SceneSource`，它就没了。和老内核的转接一个性质。
+
+**造什么**
+
+1. `src/workpiece-view/stream-adapter.ts`（新）：`SceneStreamProvider implements StreamProvider`，构造时拿一个 `SceneSource`。
+   - `pull()`：记着上次看到第几号；照 `changedSince` 只重拿要重拿的几何和放置；答 null = 全部重拿。号没变 = 交回上次那一份，什么都不算。
+   - 一份几何 → 三角形一块、线一块。块的 `version` 用自己的计数器，重拿过才加；重拿 = 整份重传（`dirty.grown`），不做「只传改过的段」。
+   - 位置：`SceneSource` 给的是双精度的米（这份几何自己的坐标），块里是单精度，在这里转。坐标很大时单精度不够的事不在这一刀（设计稿第十六节）。
+   - 颜色：新的线还没有材质（user 定的，材质纪元再做）。渲染器的着色器要的颜色属性给一个固定的灰。要哪些属性、叫什么名字，对着 `src/editor/stream-provider.ts` 和着色器看；只对名字，不抄它的结构。
+   - 放置：`placements(pool)` 的每个矩阵 → 一个 `Placement`；`slot` 用 `pathOf` 拼出来的稳定的键；`tier` 0。
+   - 它只读 `SceneSource`：不认识工件、document、命令。
+2. 一个只给开发看的页面（不动 `index.html`，不进产品的入口）：造一个 document（标准登记 + `FREEFORM_REGISTRATION`）→ `AssetSceneSource` → `SceneStreamProvider` → `Renderer3` → 画一帧。相机固定一个斜着看的角度，画风用渲染器缺省的。页面留一个给探针用的口（跑一串命令、再画一帧）。放哪、怎么进 build，照仓里现成的做法，你定，报统筹。
+3. 无头截图两张（照仓里现成的探针的办法，一律无头）：① 空的定义里 `mesh.addPrimitive` 一个方块；② 接着环切、挤出一块、挪几个点之后。图放在不进 git 的地方，把路径报统筹（统筹推给 user）。
+4. 守卫 #6（新的线往老程序引谁的名单）：转接引 `src/minccino/contract/stream.ts` 的类型、页面引渲染器，这两类统筹先同意，登记进名单和登记册。
+
+**不做**：改引擎、改老程序；材质、贴图、高亮、拾取、淡出、顶点小圆点（设计稿第五节那张账）；界面；量快慢。
+
+**测试（照 11-26 的规矩）**
+
+- 常驻的只加一处，挂在公共的随机乱走上：每次发布之后，一直跟着走的那个转接手里的块和放置，和现造一个新的转接全部重拿的，逐样一样。`AssetSceneSource` 自己的对照（跟着走的假引擎 = 从头重拿的）也挂在同一处。挂上之后 `asset-scene-source.test.ts` 删（它本来就只留到这一站）；`ref-walk-kit`、`source-mirror` 没人用了就删。
+- 开发用的随便写，不留进仓。截图不进测试（要显卡）。
+
+**次序**：1 → 2、3（先看到图）→ 测试那一处。到点还看不到图：照实报卡在哪，不为了出图去改引擎。要改引擎才接得上的地方：停下来报。
+
+## 第三十二刀之后的小刀：量经 document 拖动的那条路 + 数学小库接上（user 1.664 批 10 分钟）
+
+第三十二刀做完写一句报统筹，不等回话，接着做这一把；两把都做完再停下细报。
+
+1. **量（先做，只量不改）**：新脚本 `scripts/document-drag-measure.mts`，全程经 document 的口。造一样东西，`asset.addAttribute` 建 `point.position`，`asset.addElements` 加 N 行（N = 1 万、10 万、100 万）。`beginGesture` → `appendCommand("asset.setAttributeValues", 全部行的新位置)` → 60 帧，每帧 `modifyPreviousCommand(同一条命令，换一组值)` + `publishFrame()` → `commitGesture()` → `undo()`。报每帧的中位数，拆成三截（退回记号、重跑这一条、发一帧），再报落定一次、撤销一次。旁边并排放现成的 `table-touch-measure` 在同一台机器上的数（原地写的那条快路）。用底层命令不用 `mesh.transformPoints`，是因为只有点的表 `lib/mesh` 认不出；这里量的是容器和手势这条路的底价。
+2. **数学小库接上**：`lib/expansion/placement.ts` 那 2 处（摆放的旋转算矩阵）改成从 `lib/exact-math` 拿。`src/workpiece-view/display-geometry.ts` 那 5 处**不接**【统筹定，已报 user】：它们只算给显卡看的法线和角度，单精度、不进真相，接了每个顶点多花时间。规矩 = 会写进真相、或者命令会拿去算真相的数，用数学小库；只喂显卡的用引擎自带的。不新写守卫。施工记录里记一句：老内核里的操作全用引擎自带的数学，命令算出来的位置现在仍然不保证每台机器每一位一样，要等老内核重写。
+3. 到 10 分钟照实报做到哪。
