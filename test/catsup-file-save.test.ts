@@ -7,6 +7,11 @@ import { RawBytes, RangedBytes } from "../lib/undo/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
 import { T, boxPack, dec, enc, gid, holePack, lookOf, mapDiff, materialPack, openClean, opts, pack, MANIFEST, st } from "./catsup-file-kit.ts";
 import { commands } from "./asset-workpiece-kit.ts";
+import { CommandRegistry } from "../lib/command-registry/index.ts";
+import { registerAssetCommands } from "../lib/asset-commands/index.ts";
+import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
+import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
+import { registerFreeformCommands } from "../src/freeform/commands.ts";
 
 const throwsLike = (f: () => unknown, re: RegExp, what: string): void => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}：${e === null ? "没抛" : String(e)}`); };
 /** 开一步命令的手势（第三十刀之前：直接写的手势退出这里，改走十二条 asset.* 命令）。 */
@@ -322,5 +327,48 @@ describe("第七刀第 14 条：字节在钉的那一下就要", () => {
     const s2 = f.freeze({ full: true });
     eq(Array.from((await s2.files()).get(path!)!).join(","), "9,9,3,4", "下一次钉的是改过的");
     f.confirm(s2);
+  });
+});
+
+/** 一样东西跟行号无关的样子：属性、每张面沿环的点的位置、每条边两头的位置、每个点的位置、列（按名字排）。 */
+function geometryLook(rd: import("../lib/asset-workpiece/index.ts").AssetReader, g: string): string {
+  const t = meshTablesOf(rd, g), m = readMesh(t);
+  if (m.kind === "unreadable") return `unreadable: ${m.detail}`;
+  const pos = t.column("point", "position"), cp = t.column("corner", "point"), ep = t.column("edge", "point");
+  const P = (p: number) => `${pos[3 * p]} ${pos[3 * p + 1]} ${pos[3 * p + 2]}`, out: string[] = [JSON.stringify(rd.find(g, []))];
+  for (const d of rd.domains(g).slice().sort()) out.push(`${d}: ${rd.table(g, d)!.columns().map((c) => `${c.name}:${c.type}x${c.width ?? 1}`).sort().join(" ")}`);
+  for (let f = 0; f < t.rows("face"); f++) if (t.alive("face", f)) out.push(`face ${Array.from(m.rings.corners.subarray(m.rings.start[f], m.rings.start[f + 1]), (c) => P(cp[c])).join(" | ")}`);
+  for (let e = 0; e < t.rows("edge"); e++) if (t.alive("edge", e)) out.push(`edge ${P(ep[2 * e])} | ${P(ep[2 * e + 1])}`);
+  for (let p = 0; p < t.rows("point"); p++) if (t.alive("point", p)) out.push(`point ${P(p)}`);
+  return out.join("\n");
+}
+
+describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开前后一样）", () => {
+  it("空定义 → 加方块 → 环切 → 挤出 → 挪点 → 删一张面；每一步都单独落定、lib/mesh 认得出；存了再开逐样一样", async () => {
+    const reg = new CommandRegistry<AssetWriter>(); commands(reg.table); registerAssetCommands(reg); registerFreeformCommands(reg);
+    const f = create(opts({ commands: reg.table }), { conventions: { unit: "m" }, writtenBy: "catsup-file-save.test" }), r = f.workpiece.reader, G = gid(1);
+    const live = (d: string) => { const t = r.table(G, d)!, out: number[] = []; for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
+    const step = (name: string, args: Record<string, unknown>) => {
+      const got = doCmd(f, name, { guid: G, ...args }) as { points: number[]; edges: number[]; faces: number[] };
+      const m = readMesh(meshTablesOf(r, G));
+      assert(m.kind !== "unreadable", `${name} 之后认得出：${m.kind === "unreadable" ? m.detail : ""}`);
+      return got;
+    };
+    doCmd(f, "asset.add", { guid: G, type: "definitions", properties: { name: "box" } });
+    const box = step("mesh.addPrimitive", { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
+    eq(box.faces.length, live("face").length, "加进来的面就是表里全部的面");
+    const loop = step("mesh.cutLoop", { edge: box.edges[0] });
+    assert(live("face").length > box.faces.length && loop.points.length > 0, "环切多出面和点");
+    const up = step("mesh.extrudeRegion", { faces: [live("face")[0]], offset: [0, 0, 0.5] });
+    assert(up.faces.length > 0, "挤出长出侧面");
+    step("mesh.transformPoints", { points: up.points, xform: [1, 0, 0, 0.25, 0, 1, 0, 0, 0, 0, 1, 0] });
+    const before = live("face").length;
+    step("mesh.deleteElements", { faces: [live("face")[live("face").length - 1]] });
+    eq(live("face").length, before - 1, "删掉一张面");
+    const s = f.freeze({ full: true }), files = await s.files(); f.confirm(s);
+    const back = await openClean(new Map(files));
+    eq(geometryLook(back.workpiece.reader, G), geometryLook(r, G), "存了再开逐样一样（按元素比：存盘压掉死行、行号会重排，列按名字排）");
+    const m2 = readMesh(meshTablesOf(back.workpiece.reader, G));
+    assert(m2.kind !== "unreadable", "再开的也认得出");
   });
 });
