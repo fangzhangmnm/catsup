@@ -5,6 +5,7 @@
 //   ② 现算的邻接两头对得上：面 ↔ 点对、面 ↔ 点、角 ↔ 点、边 ↔ 点对、边 ↔ 点。
 //   ③ 翻两次 = 一模一样，角上的列也一样（角不换行，角上的列跟着点走）。
 // 原子经一条只在这里登记的测试命令 atomtest.step 跑（产品里没有这条命令；一下 2–6 个原子）；随机挑的原子和公共乱走的 mesh.* 命令、底层命令掺着走。
+//   第四十一刀（底座补齐）开头加一道：④ mesh.addPrimitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
 import type { AssetReader, AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
@@ -220,5 +221,50 @@ describe("第四十刀：新内核的原子、现算的邻接、翻两次（挂�
     for (const a of ATOMS) if (a.done) assert((atomSeen[a.method] ?? 0) >= 10, `${a.name} 真做过：${J(atomSeen)}；拒过 ${J(atomRefused)}；命令 ${J(r.done)}`);
     for (const m of ["buildFaces", "deleteEdges", "deletePoints", "flipFaces"]) assert((atomRefused[m] ?? 0) >= 3, `${m} 真拒过：${J(atomRefused)}`);
     assert(bothFaces > 1000 && flipped >= 20, `真查过：面 ${bothFaces}、翻两次 ${flipped}`);
+  });
+});
+
+// 第四十一刀（底座补齐，统筹 11-26：user 看图说方块面的朝向有问题，查出是拍图脚本留着一个开口的方块；这一道把「造出来的封闭形状面朝外」坐实、常驻）。
+describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
+  /** 有向体积 = 每张面扇形切成三角形，Σ p0·(pi × pi+1) / 6；面的环逆时针朝外 = 正的。只看体积，翻一张面可能还是正的，所以另数有向边：
+   *  每条恰好一次、反向也恰好一次 = 封闭且朝向一致；再加体积为正 = 每张面朝外。 */
+  function signedVolume(d: Document, g: Guid): { v: number; ext: number[]; odd: string[] } {
+    const m = readMesh(meshTablesOf(d.reader, g));
+    if (m.kind !== "mesh") throw new Error(m.detail);
+    const r = d.reader, pos = r.table(g, "point")!.column("position"), cp = r.table(g, "corner")!.column("point");
+    const P = (c: number): number[] => { const p = cp[c]; return [pos[3 * p], pos[3 * p + 1], pos[3 * p + 2]]; };
+    let v = 0;
+    const dir = new Map<string, number>();   // 有向边 a→b 出现几次：封闭、朝向一致 = 每条恰好一次、反过来的也恰好一次
+    for (let f = 0; f + 1 < m.rings.start.length; f++) {
+      const a = m.rings.start[f], b = m.rings.start[f + 1];
+      for (let i = a; i < b; i++) { const k = `${cp[m.rings.corners[i]]}>${cp[m.rings.corners[i + 1 < b ? i + 1 : a]]}`; dir.set(k, (dir.get(k) ?? 0) + 1); }
+      if (b - a < 3) continue;
+      const p0 = P(m.rings.corners[a]);
+      for (let i = a + 1; i + 1 < b; i++) {
+        const p1 = P(m.rings.corners[i]), p2 = P(m.rings.corners[i + 1]);
+        v += p0[0] * (p1[1] * p2[2] - p1[2] * p2[1]) + p0[1] * (p1[2] * p2[0] - p1[0] * p2[2]) + p0[2] * (p1[0] * p2[1] - p1[1] * p2[0]);
+      }
+    }
+    const pts = liveRows(r, g, "point").map((p) => [pos[3 * p], pos[3 * p + 1], pos[3 * p + 2]]);
+    const ext = [0, 1, 2].map((k) => Math.max(...pts.map((p) => p[k])) - Math.min(...pts.map((p) => p[k])));
+    const odd = [...dir].filter(([k, n]) => n !== 1 || dir.get(k.split(">").reverse().join(">")) !== 1).map(([k]) => k);
+    return { v: v / 6, ext, odd };
+  }
+  function made(kind: string, frame: unknown, size: number[]): { d: Document; g: Guid } {
+    const g = "00000000-0000-4000-8000-0000000000a1" as Guid;
+    const d = createDocument({ sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM_REGISTRATION], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "freeform-atoms" });
+    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", definition_type: "mesh" } } }] as never);
+    d.runGesture([{ name: "mesh.addPrimitive", args: { guid: g, kind, frame, size, segments: 12 } }] as never);
+    return { d, g };
+  }
+  it("④ 方块 / 圆柱 / 圆锥 / 球：转过的坐标架上有向边两两相反、有向体积是正的；方块（不转）的有向体积 = 包围盒长宽高的乘积", () => {
+    const c = Math.cos(0.5), s = Math.sin(0.5), tilt = { o: [0.3, -0.2, 0.1], x: [c, s, 0], y: [-s * Math.cos(0.3), c * Math.cos(0.3), Math.sin(0.3)], z: [s * Math.sin(0.3), -c * Math.sin(0.3), Math.cos(0.3)] };
+    for (const kind of ["box", "cylinder", "cone", "sphere"]) {
+      const { d, g } = made(kind, tilt, [0.8, 0.6, 0.5]), { v, odd } = signedVolume(d, g);
+      eq(odd.join(" "), "", `${kind}：这些有向边不是正好一次、反向也正好一次 = 不封闭或有面翻了`);
+      assert(v > 0, `${kind}：有向体积 ${v} 不是正的 = 整个朝里`);
+    }
+    const { d, g } = made("box", { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, [0.8, 0.6, 0.5]), { v, ext } = signedVolume(d, g), box = ext[0] * ext[1] * ext[2];
+    assert(Math.abs(v - box) <= 1e-9 * box, `方块：有向体积 ${v}，包围盒 ${box}`);
   });
 });
