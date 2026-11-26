@@ -68,3 +68,11 @@ SketchUp 开源 PWA 平替。**MVP = SketchUp clone；proposal「我会加的东
 - **开工前必读①：`ai-docs/20260902-kernel-constitution.md`（立宪一页——改核心必回写，铁律）**；**②`ai-docs/20260906-ledger-next-agents.md`（待办总账：一条 = 一个新 agent 的活，状态词 待做/待拍板/待看/等 user 数据/park/done；新冒出来的事只进这里，做完回写 done）**；③`ai-docs/20260906-app-shell-epoch-landing.md`（0.3 开工落地）；④`ai-docs/20260906-far-horizon-golden-format-and-ontology.md`（user 远景剧透原话：两种编辑模式 / group=同 mesh 编辑时语义、component=object / 渲染=三角汤 / glTF 黄金格式判断 / 渲染切口在引擎不抽象 three——**未来纪元开工前必读，别重新发明**）；⑤`ai-docs/20260728-phase0-kickoff-handoff.md`（里程碑、仓库纪律）。
 - 几何 spec 本体 = `journals/20260627 SketchUp drill.md`（五公理 / face-finding 管线 / 膜生命周期事件表）。`journals/` 是纯人类区：AI 永不写、不删、不整理（`journals/*discussion thread.md` = user 抄的聊天记录，不当 spec 读）。
 - 历史：**move 已按 sticky geometry 协议重写落地**（spec=`ai-docs/20260901-move-spec.md`）；snap 模型 SSoT=`ai-docs/20260901-snap-model.md`；pp grill 单=`ai-docs/20260901-pushpull-grill-sheet.md`；backlog 总索引=`ai-docs/20260901-backlog-index.md`。
+
+## 测试：常驻的只留三样（user 2026-11-26 定；新的线）
+
+user 原话：「我们系统的思考一下，你这些测试是不是严重的拖垮了我们的开发进度？」「甚至是很多 bug 本身都是测试导致的，很多的返工是测试里面的 bug，而不是代码里的 bug。」「好，常驻的只留三样，其他的是用来开发，而不是常驻。」
+
+- **常驻的三样**：① 公共的随机乱走（经 document 的口；新命令登记进去就被走到）；② 存了再开；③ 红线（会写坏文件、会丢东西的那几条）。
+- **别的测试只在开发时用**：施工的人想怎么写怎么写，跑过、报数，做完不留进常驻的那一套。
+- 下面几条是统筹（Claude Fable 5.2）提的做法，user 回的是上面那句「好」，没逐条说：常驻的测试只许是算出来的对照（和从头算比、和笨办法比、撤到头和开头比、存开前后比），不写手抄期望值的；不把测试钉在内部的口上，改内部的口撞红了内部的老测试、公共乱走盖得住的就删；测试红了先怀疑测试；靠搜字眼的守卫撞到正经代码，先问守卫是不是圈大了；不做「每段故意弄坏几处」。added by Claude Fable 5.2 2026-11-26
