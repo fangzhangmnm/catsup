@@ -10,6 +10,7 @@
 // 死掉的行里的值没有意义：比、报都不看；记录里还是带着，好让对调能原样来回。
 // 成批直接改（touch，大刀第四刀第 1 节）：声明的那一下把这些行记进三本账，之后写数组不经过表；
 //   第二十五刀第 1 段：声明的行严格递增就不去重；每本账一趟记完（CellBook.noteMany，和一行一行记的结果一样）。edited 2026-11-26 by Claude Opus 5.5
+//   写紧一刀：普通的一批写（行号严格递增时）、退回记号放回格子也走 noteMany 一趟记完再整批写（_noteCells 和 _touch 共用）。edited 2026-11-26 by Claude Opus 5.5
 //   第二十五刀第 2、3 段：比对和落定攒行号用定长数组、本来有序就不排；交出去的东西不变。edited 2026-11-26 by Claude Opus 5.5
 //   立记号、回到记号、发布、落定、取消，这张表加行、加列、删列（和整张拿掉）之后视图失效；
 //   落定时照这一步旧值的账查碰过的 f64 格是不是有限的数（那里每一格只有一次，touch 多少次账都不涨）。
@@ -451,11 +452,15 @@ export class Arrays implements WorkpieceComponent<Rec> {
   _logPush(e: LogEntry): void { this._log.push(e); }
   /** @internal 交出一个成批改的视图：这些行（不重复）记进三本账（这一步开头的、上一次发布以来的、这一段回到记号用的），每本账一趟。 */
   _touch(col: Col, rows: Int32Array): Touch {
-    for (const b of this._bases()) b.noteCells(col, rows);
-    this._segs[this._segs.length - 1].noteCells(col, rows);
+    this._noteCells(col, rows);
     const v = new Touch(this, col, rows);
     this._views.push(v);
     return v;
+  }
+  /** @internal 一批行（不重复）记进三本账，每本账一趟（成批直接改、普通的一批写都走这里；写紧一刀从 _touch 抽出来，两处共用）。 */
+  _noteCells(col: Col, rows: Int32Array): void {
+    for (const b of this._bases()) b.noteCells(col, rows);
+    this._segs[this._segs.length - 1].noteCells(col, rows);
   }
   /** @internal 视图失效：tab 给了 = 只是那张表的，没给 = 全部。 */
   _dropViews(tab?: Tab): void {
@@ -474,7 +479,18 @@ export class Arrays implements WorkpieceComponent<Rec> {
     // 从最后一段往回：先把这一段账上的格放回去，再倒着撤这一段的结构
     while (this._segs.length > k) {
       const i = this._segs.length - 1, seg = this._segs.pop()!;
-      for (const b of seg.cells.values()) { if (b.n) this._noteCur(b.col.tab.name, "col", b.col.spec.name); for (let x = 0; x < b.n; x++) writeRaw(this, b.col, b.rows[x], b.vals, x * b.col.w, b.hasBefore(x), false); }
+      // 写紧一刀：一本账上的行不重复 = 先把这一批在这一步、发布两本账上一趟记完，再整批写回（和一行一行 writeRaw 记成一样、写成一样）
+      for (const b of seg.cells.values()) {
+        if (!b.n) continue;
+        const col = b.col, w = col.w, rows = b.rows.subarray(0, b.n), v = b.vals, h = col.has;
+        this._noteCur(col.tab.name, "col", col.spec.name);
+        let max = 0;
+        for (let x = 0; x < b.n; x++) if (rows[x] > max) max = rows[x];
+        col.tab._fit(max + 1, col);
+        for (const base of this._bases()) base.noteCells(col, rows);
+        const d = col.data;
+        for (let x = 0; x < b.n; x++) { const r = rows[x]; for (let j = 0; j < w; j++) d[r * w + j] = v[x * w + j]; if (h) h[r] = b.hasBefore(x); }
+      }
       const start = i === 0 ? 0 : this._marks[i - 1];
       while (this._log.length > start) this._undoOne(this._log.pop()!);
     }
@@ -892,7 +908,14 @@ class Tab implements ArrayTable {
     if (!rs.length) return;
     this._a._noteCur(this.name, "col", col.spec.name);
     const buf = new Float64Array(col.w);
-    rs.forEach((r, i) => { const h = fill(i, buf, r); writeRaw(this._a, col, r, buf, 0, h, true); });
+    // 写紧一刀：行号严格递增（不会重复）= 三本账一趟记完、再整批写（和一行一行 writeRaw 记成一样、写成一样）；不然照旧一行一行
+    let up = true;
+    for (let i = 1; i < rs.length; i++) if (rs[i] <= rs[i - 1]) { up = false; break; }
+    if (!up) { rs.forEach((r, i) => { const h = fill(i, buf, r); writeRaw(this._a, col, r, buf, 0, h, true); }); return; }
+    col.tab._fit(rs[rs.length - 1] + 1, col);
+    this._a._noteCells(col, rs);
+    const w = col.w, d = col.data, has = col.has;
+    for (let i = 0; i < rs.length; i++) { const r = rs[i], h = fill(i, buf, r); for (let j = 0; j < w; j++) d[r * w + j] = buf[j]; if (has) has[r] = h; }
   }
   addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void {
     this._live("addColumn");
