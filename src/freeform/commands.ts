@@ -13,18 +13,23 @@ import type { AssetWriter, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { CommandRegistry, Param, Shape } from "../../lib/command-registry/index.ts";
 import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
 import type { WritePass } from "../../lib/undo/index.ts";
-import { loadKernel, setCarried, writeBack, type AddedRows, type KernelWork } from "./kernel-bridge.ts";
+import { loadKernel, writeBack, type AddedRows, type KernelWork } from "./kernel-bridge.ts";
+import { openAtoms, type Atoms } from "./kernel/atoms.ts";
+import { declaredFill } from "./kernel/provenance.ts";
+import { faceBlocker, planMakeFace } from "./kernel/make-face.ts";
 import {
-  addPrimitive, bevelEdges, deleteSelection, extrudeAndOffset, fillOrBridge, flipFaces, insetFaces, isFlatPrimitive, knife, knifeCheck, loopCuts,
-  makeFaceRing, mergeVerts, planMakeFace, type KnifeStop, type PrimitiveKind,
+  bevelEdges, deleteSelection, extrudeAndOffset, insetFaces, knife, knifeCheck, loopCuts,
+  mergeVerts, type KnifeStop,
 } from "../mesh/ops/index.ts";
-import { isMarked, markEdges } from "../mesh/edge-smooth.ts";
 
 type Dom = "point" | "edge" | "face";
 type Args = Readonly<Record<string, unknown>>;
 type Pt = { x: number; y: number; z: number };
 const NONE: AddedRows = Object.freeze({ points: [], edges: [], faces: [] });
+type PrimitiveKind = "circleLoop" | "squareLoop" | "box" | "cylinder" | "cone" | "sphere" | "plane";
 const KINDS: readonly PrimitiveKind[] = ["box", "plane", "cylinder", "cone", "sphere", "circleLoop", "squareLoop"];
+/** 平的（第三个尺寸不用给）：照老的 src/mesh/ops/primitives.ts isFlatPrimitive。 */
+const isFlat = (kind: PrimitiveKind): boolean => kind === "circleLoop" || kind === "squareLoop" || kind === "plane";
 const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
 const MICRO = 1e6;
 
@@ -78,6 +83,131 @@ function selection(cmd: string, work: KernelWork, a: Args) {
   return s;
 }
 
+/** 开一份原子（新内核的命令）。东西不在 / 认不出 = 抛。 */
+function atomsOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid): Atoms {
+  if (!w.has(g)) fail(cmd, `guid: ${g} is not in this file`);
+  const r = openAtoms(w, p, g);
+  if (r.kind !== "ok") fail(cmd, `${g} is not freeform geometry: ${r.detail}`);
+  return r.atoms;
+}
+/** 行号（规矩 ①，新内核这一边）：不是整数、不是活的、给了两遍 = 抛；边上同一对点的两行算同一条边，也算给了两遍（和转接一样）。 */
+function rowsOf(cmd: string, A: Atoms, d: Dom, v: unknown, field: string): number[] {
+  const out: number[] = [], seen = new Set<number>(), pairs = new Set<string>();
+  for (const r of v === undefined ? [] : Array.from(v as ArrayLike<number>)) {
+    if (!Number.isInteger(r)) fail(cmd, `${field}: ${r} is not a row number`);
+    const ok = d === "point" ? A.pointAlive(r) : d === "edge" ? A.edgeAlive(r) : A.faceAlive(r);
+    if (!ok) fail(cmd, `${field}: row ${r} is not a live ${d}`);
+    let key = String(r);
+    if (d === "edge") { const [a, b] = A.edgePoints(r); key = a < b ? `${a},${b}` : `${b},${a}`; }
+    if (seen.has(r) || pairs.has(key)) fail(cmd, `${field}: row ${r} is given twice (or is the same ${d} as another row given)`);
+    seen.add(r); pairs.add(key); out.push(r);
+  }
+  return out;
+}
+/** 跑原子：抛了 = 带原因再抛（规矩 ④；写过的跟着这一步撤）。 */
+function atomic<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) { return fail(cmd, msg(e)); } }
+
+/**
+ * 基本体的形状（照老的 src/mesh/ops/primitives.ts addPrimitive 原样搬：点的先后、面的环、尺寸的意思、段数、原点在底面中心 / 球心、面朝外 / 朝 +z）。
+ * 只算数：points = 米，x y z 一组一组；faces = 每张面的点（points 里第几个）；loops = 只有边的圈 / 框的边（点对）。
+ */
+function primitiveShape(kind: PrimitiveKind, f: { o: Pt; x: Pt; y: Pt; z: Pt }, size: readonly [number, number, number], segments: number) {
+  const points: number[] = [], faces: number[][] = [], loops: [number, number][] = [];
+  const V = (a: number, b: number, c: number): number => {
+    points.push(f.o.x + f.x.x * a + f.y.x * b + f.z.x * c, f.o.y + f.x.y * a + f.y.y * b + f.z.y * c, f.o.z + f.x.z * a + f.y.z * b + f.z.z * c);
+    return points.length / 3 - 1;
+  };
+  const F = (ring: number[]): void => { faces.push(ring); };
+  const W = (ring: number[]): void => { for (let i = 0; i < ring.length; i++) loops.push([ring[i], ring[(i + 1) % ring.length]]); };
+  const n = Math.max(3, Math.round(segments));
+  const [s0, s1, s2] = size;
+  if (kind === "circleLoop") W(Array.from({ length: n }, (_, i) => V(s0 * Math.cos(2 * Math.PI * i / n), s1 * Math.sin(2 * Math.PI * i / n), 0)));
+  else if (kind === "squareLoop") { const w = s0 / 2, d = s1 / 2; W([V(-w, -d, 0), V(w, -d, 0), V(w, d, 0), V(-w, d, 0)]); }
+  else if (kind === "box") {
+    const w = s0 / 2, d = s1 / 2, h = s2;
+    const b = [V(-w, -d, 0), V(w, -d, 0), V(w, d, 0), V(-w, d, 0)], t = [V(-w, -d, h), V(w, -d, h), V(w, d, h), V(-w, d, h)];
+    F([b[0], b[3], b[2], b[1]]); F([t[0], t[1], t[2], t[3]]);
+    for (let i = 0; i < 4; i++) F([b[i], b[(i + 1) % 4], t[(i + 1) % 4], t[i]]);
+  } else if (kind === "plane") {
+    const w = s0 / 2, d = s1 / 2;
+    F([V(-w, -d, 0), V(w, -d, 0), V(w, d, 0), V(-w, d, 0)]);
+  } else if (kind === "cylinder" || kind === "cone") {
+    const r = s0, h = s2, ring = (z: number): number[] => Array.from({ length: n }, (_, i) => V(r * Math.cos(2 * Math.PI * i / n), r * Math.sin(2 * Math.PI * i / n), z));
+    const b = ring(0);
+    F([...b].reverse());
+    if (kind === "cylinder") { const t = ring(h); F(t); for (let i = 0; i < n; i++) F([b[i], b[(i + 1) % n], t[(i + 1) % n], t[i]]); }
+    else { const apex = V(0, 0, h); for (let i = 0; i < n; i++) F([b[i], b[(i + 1) % n], apex]); }
+  } else {
+    const r = s0, rings = Math.max(2, Math.round(n / 2));
+    const top = V(0, 0, r), bottom = V(0, 0, -r), lat: number[][] = [];
+    for (let j = 1; j < rings; j++) { const phi = Math.PI * j / rings; lat.push(Array.from({ length: n }, (_, i) => V(r * Math.sin(phi) * Math.cos(2 * Math.PI * i / n), r * Math.sin(phi) * Math.sin(2 * Math.PI * i / n), r * Math.cos(phi)))); }
+    for (let i = 0; i < n; i++) F([top, lat[0][i], lat[0][(i + 1) % n]]);
+    for (let j = 0; j + 1 < lat.length; j++) for (let i = 0; i < n; i++) F([lat[j][i], lat[j + 1][i], lat[j + 1][(i + 1) % n], lat[j][(i + 1) % n]]);
+    const last = lat[lat.length - 1];
+    for (let i = 0; i < n; i++) F([bottom, last[(i + 1) % n], last[i]]);
+  }
+  return { points, faces, loops };
+}
+
+/**
+ * 删（不溶解）：照老的 src/mesh/ops/delete.ts deleteSelection 原样搬——先删面、再删边、再删点：
+ *   删面 = 面一起删；面上的边没有面走了就删（老内核 removeFace 的规矩：挂过面的边不是裸线）；面上的点没有边、没有面了就删。
+ *   删边 = 走这条边的面一起删（照上一条，连带的边一起）、这条边删；两头的点和那些面上的点孤立了就删。
+ *   删点 = 连着它的边（有行的和面上推出来的）照上一条删，再删点。
+ *   和老的差一处（老毛病，不带过来，报统筹）：老的删边只查两头的点，被一起删掉的面上别的点会孤零零地留下；这里一起查。
+ */
+function deleteRule(A: Atoms, faces: readonly number[], edges: readonly number[], points: readonly number[]): void {
+  const dropFaces = (fs: readonly number[]): number[] => {
+    const live = [...new Set(fs)].filter((f) => A.faceAlive(f)).sort((x, y) => x - y);
+    if (!live.length) return [];
+    const pairs: [number, number][] = [], pts = new Set<number>();
+    for (const f of live) { const r = A.ringPoints(f); for (let i = 0; i < r.length; i++) { pairs.push([r[i], r[(i + 1) % r.length]]); pts.add(r[i]); } }
+    A.deleteFaces(live);
+    const orphan = new Set<number>();
+    for (const [a, b] of pairs) if (!A.facesOnPair(a, b).length) for (const e of A.edgeRowsOfPair(a, b)) orphan.add(e);
+    A.deleteEdges([...orphan]);
+    return [...pts];
+  };
+  const dropLonely = (ps: Iterable<number>): void => { A.deletePoints([...new Set(ps)].filter((p) => A.pointAlive(p) && !A.pointUsed(p))); };
+  const dropPairs = (pairs: readonly (readonly [number, number])[]): void => {
+    const fs: number[] = [], ends: number[] = [];
+    for (const [a, b] of pairs) { fs.push(...A.facesOnPair(a, b)); ends.push(a, b); }
+    const pts = dropFaces(fs);
+    const rows = new Set<number>();
+    for (const [a, b] of pairs) for (const e of A.edgeRowsOfPair(a, b)) rows.add(e);
+    A.deleteEdges([...rows]);
+    dropLonely([...ends, ...pts]);
+  };
+  if (faces.length) dropLonely(dropFaces(faces));
+  const es = edges.filter((e) => A.edgeAlive(e));
+  if (es.length) dropPairs(es.map((e) => A.edgePoints(e)));
+  const vs = points.filter((p) => A.pointAlive(p));
+  if (vs.length) {
+    const pairs = new Map<string, [number, number]>();
+    const put = (a: number, b: number) => pairs.set(a < b ? `${a},${b}` : `${b},${a}`, [a, b]);
+    for (const v of vs) {
+      for (const e of A.edgesOfPoint(v)) { const [a, b] = A.edgePoints(e); put(a, b); }
+      for (const f of A.facesOfPoint(v)) { const r = A.ringPoints(f), i = r.indexOf(v), n = r.length; put(v, r[(i + 1) % n]); put(r[(i + n - 1) % n], v); }
+    }
+    dropPairs([...pairs.values()]);
+    A.deletePoints(vs.filter((v) => A.pointAlive(v)));
+  }
+}
+
+/** 边上的标记（照老的 src/mesh/edge-smooth.ts markValues / isMarked 原样搬）：手标三档只动手标三列，接缝两档只动接缝那一列。 */
+type EdgeMark = "sharp" | "smooth" | "none" | "seam" | "unseam";
+function markValues(mark: EdgeMark): readonly (readonly [string, 0 | 1])[] {
+  if (mark === "seam" || mark === "unseam") return [["uv_seam", mark === "seam" ? 1 : 0]];
+  return mark === "sharp" ? [["sharp_edge", 1], ["smooth", 0], ["soft", 0]] : mark === "smooth" ? [["sharp_edge", 0], ["smooth", 1], ["soft", 1]] : [["sharp_edge", 0], ["smooth", 0], ["soft", 0]];
+}
+/** 一格现在的意思：列不在、空着 = 声明的缺省值。 */
+function edgeValue(w: AssetWriter, g: Guid, name: string, e: number): number {
+  const t = w.table(g, "edge")!, fill = declaredFill("edge", name) ?? 0;
+  if (!t.columns().some((c) => c.name === name)) return fill;
+  const h = t.has(name);
+  return h && h[e] === 0 ? fill : t.column(name)[e];
+}
+
 const GUID: Param = { shape: { kind: "guid" }, doc: "The definition whose freeform geometry this changes." };
 const ROWS = (what: string, optional = false): Param => ({ shape: { kind: "numbers", allowEmpty: true }, ...(optional ? { optional: true as const } : {}), doc: `Row numbers of ${what} in the asset's own tables.` });
 const NUM: Shape = { kind: "number" };
@@ -93,20 +223,24 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     kind: { shape: { kind: "string" }, doc: `One of ${KINDS.join(", ")}.` },
     frame: { shape: { kind: "record", fields: { o: { shape: VEC3 }, x: { shape: VEC3 }, y: { shape: VEC3 }, z: { shape: VEC3 } } }, doc: "Where it goes: origin o and the three axes x, y, z, in meters." },
     size: { shape: VEC3, doc: "Box: width, depth, height; cylinder / cone: radius, radius, height; sphere: radius x3; plane / square loop: width, depth, 0; circle loop: x radius, y radius, 0." },
-    segments: { shape: NUM, optional: true, doc: "Segments around for round kinds (3 to 1024; the old default is 16)." },
+    segments: { shape: NUM, optional: true, doc: "Segments around for round kinds (3 to 1024; default 16)." },
   }, (w, p, a, C) => {
     const kind = a.kind as PrimitiveKind;
     if (!KINDS.includes(kind)) fail(C, `kind: ${String(a.kind)} is not one of ${KINDS.join(", ")}`);
     const f = a.frame as Record<string, unknown>, fr = { o: vec(C, "frame.o", f.o), x: vec(C, "frame.x", f.x), y: vec(C, "frame.y", f.y), z: vec(C, "frame.z", f.z) };
     const det = fr.x.x * (fr.y.y * fr.z.z - fr.y.z * fr.z.y) - fr.x.y * (fr.y.x * fr.z.z - fr.y.z * fr.z.x) + fr.x.z * (fr.y.x * fr.z.y - fr.y.y * fr.z.x);
     if (!(Math.abs(det) > 0)) fail(C, "frame: the three axes do not span space");
-    const sz = vec(C, "size", a.size), flat = isFlatPrimitive(kind);
+    const sz = vec(C, "size", a.size), flat = isFlat(kind);
     positive(C, "size[0]", sz.x); positive(C, "size[1]", sz.y);
     if (!flat) positive(C, "size[2]", sz.z);
     const segments = has(a, "segments") ? intIn(C, "segments", a.segments, 3, 1024) : 16;
-    const work = load(C, w, a.guid as Guid);
-    attempt(C, () => addPrimitive(work.kernel, kind, fr, [sz.x, sz.y, flat ? 0 : sz.z], segments));
-    return finish(C, w, p, a.guid as Guid, work);
+    const A = atomsOf(C, w, p, a.guid as Guid), shape = primitiveShape(kind, fr, [sz.x, sz.y, flat ? 0 : sz.z], segments);
+    return atomic(C, () => {   // 加点 + 建面（全是新长）；圈 / 框 = 加点 + 补边
+      const pts = A.addPoints(shape.points);
+      const built = A.buildFaces(shape.faces.map((r) => r.map((i) => pts[i])));
+      const loose = A.addEdges(shape.loops.map(([i, j]) => [pts[i], pts[j]] as const));
+      return { points: pts, edges: [...built.edges, ...loose.added], faces: built.faces };
+    });
   });
 
   def("mesh.transformPoints", "Moves points by an affine transform (3x4, row major, meters). Writes point.position directly; nothing else changes.", {
@@ -182,13 +316,20 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return finish(C, w, p, g, work);
   });
 
-  def("mesh.deleteElements", "Deletes points / edges / faces (the old kernel's delete); dissolve = remove them and merge what was around them.", {
+  def("mesh.deleteElements", "Deletes points / edges / faces: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too; dissolve = remove them and merge what was around them.", {
     guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
     dissolve: { shape: { kind: "boolean" }, optional: true, doc: "Dissolve instead of delete (default false)." },
   }, (w, p, a, C) => {
-    const work = load(C, w, a.guid as Guid), s = selection(C, work, a);
-    attempt(C, () => deleteSelection(work.kernel, s, a.dissolve === true));
-    return finish(C, w, p, a.guid as Guid, work);
+    if (a.dissolve === true) {   // 溶解（并面 / 并边）这一刀还在转接上：新内核还没有并面、并边这两个原子
+      const work = load(C, w, a.guid as Guid), s = selection(C, work, a);
+      attempt(C, () => deleteSelection(work.kernel, s, true));
+      return finish(C, w, p, a.guid as Guid, work);
+    }
+    const A = atomsOf(C, w, p, a.guid as Guid);
+    const faces = rowsOf(C, A, "face", a.faces, "faces"), edges = rowsOf(C, A, "edge", a.edges, "edges"), points = rowsOf(C, A, "point", a.points, "points");
+    if (!faces.length && !edges.length && !points.length) fail(C, "give at least one of points, edges, faces");
+    atomic(C, () => deleteRule(A, faces, edges, points));
+    return NONE;
   });
 
   def("mesh.insetFaces", "Insets faces, each by the same distance in meters.", {
@@ -222,42 +363,48 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return finish(C, w, p, a.guid as Guid, work);
   });
 
-  def("mesh.fillFaces", "Makes a face from what is given, the way the old F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.", {
+  def("mesh.fillFaces", "Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.", {
     guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
   }, (w, p, a, C) => {
-    const work = load(C, w, a.guid as Guid), s = selection(C, work, a), k = work.kernel;
-    const plan = attempt(C, () => planMakeFace(k, s, null));
-    if (typeof plan === "string") fail(C, `the old kernel refused: ${plan}`);
-    if (plan.kind === "fill") {
-      const r = attempt(C, () => fillOrBridge(k, s));
-      if (typeof r === "string") fail(C, `the old kernel refused: ${r}`);
-    } else {
-      const ring = plan.kind === "edge" ? [plan.a, plan.b] : [...plan.ring], r = attempt(C, () => makeFaceRing(k, ring));
-      if (typeof r === "string") fail(C, `the old kernel refused: ${r}`);
-    }
-    return finish(C, w, p, a.guid as Guid, work);
+    const A = atomsOf(C, w, p, a.guid as Guid);
+    const s = { points: rowsOf(C, A, "point", a.points, "points"), edges: rowsOf(C, A, "edge", a.edges, "edges"), faces: rowsOf(C, A, "face", a.faces, "faces") };
+    if (!s.points.length && !s.edges.length && !s.faces.length) fail(C, "give at least one of points, edges, faces");
+    const plan = planMakeFace(A, s);
+    if (typeof plan === "string") fail(C, plan);
+    return atomic(C, () => {
+      if (plan.kind === "edge") { const r = A.addEdges([[plan.a, plan.b]]); return { points: [], edges: r.added, faces: [] }; }
+      const why = faceBlocker(A, plan.ring);   // 造之前再核一遍（老的指令本体也核）
+      if (why) throw new Error(why);
+      const built = A.buildFaces([plan.ring]);
+      return { points: [], edges: built.edges, faces: built.faces };
+    });
   });
 
-  def("mesh.setEdgeMarks", "Sets or clears one mark on edges: sharp / smooth (the old hand marks: turning one on clears the other), soft, hide, seam.", {
+  def("mesh.setEdgeMarks", "Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam.", {
     guid: GUID, edges: ROWS("the edges"), mark: { shape: { kind: "string" }, doc: MARKS.join(" | ") }, on: { shape: { kind: "boolean" }, doc: "Set (true) or clear (false)." },
   }, (w, p, a, C) => {
     const mark = a.mark as (typeof MARKS)[number];
     if (!MARKS.includes(mark)) fail(C, `mark: ${String(a.mark)} is not one of ${MARKS.join(", ")}`);
-    const work = load(C, w, a.guid as Guid), es = ids(C, work, "edge", a.edges, "edges"), k = work.kernel, on = a.on === true;
+    const g = a.guid as Guid, A = atomsOf(C, w, p, g), es = rowsOf(C, A, "edge", a.edges, "edges"), on = a.on === true;
     if (!es.length) fail(C, "edges: give at least one edge");
-    attempt(C, () => {
-      if (mark === "sharp" || mark === "smooth") markEdges(k, on ? es : es.filter((e) => isMarked(k, e, mark)), on ? mark : "none");   // 关 = 只清本来就是这一档的
-      else if (mark === "seam") markEdges(k, es, on ? "seam" : "unseam");
-      else for (const e of es) setCarried(work, "edge", mark === "soft" ? "soft" : "hide_edge", e, on ? 1 : 0);   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
+    // 写值（不走来历）：这条命令点名写边上的列，列名在这里
+    const write = (rows: readonly number[], vals: readonly (readonly [string, 0 | 1])[]) => { for (const [col, v] of vals) A.writeValues("edge", col, "bool", rows, rows.map(() => v)); };
+    const isMarked = (e: number, m: EdgeMark) => markValues(m).every(([col, v]) => edgeValue(w, g, col, e) === v);
+    atomic(C, () => {
+      if (mark === "sharp" || mark === "smooth") {   // 开一档 = 另两档清掉；关 = 只清本来就是这一档的
+        const rows = on ? es : es.filter((e) => isMarked(e, mark));
+        if (rows.length) write(rows, markValues(on ? mark : "none"));
+      } else if (mark === "seam") write(es, markValues(on ? "seam" : "unseam"));
+      else write(es, [[mark === "soft" ? "soft" : "hide_edge", on ? 1 : 0]]);   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
     });
-    return finish(C, w, p, a.guid as Guid, work);
+    return NONE;
   });
 
-  def("mesh.flipFaces", "Flips faces (reverses their corner order).", { guid: GUID, faces: ROWS("the faces to flip") }, (w, p, a, C) => {
-    const work = load(C, w, a.guid as Guid), fs = ids(C, work, "face", a.faces, "faces");
+  def("mesh.flipFaces", "Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).", { guid: GUID, faces: ROWS("the faces to flip") }, (w, p, a, C) => {
+    const A = atomsOf(C, w, p, a.guid as Guid), fs = rowsOf(C, A, "face", a.faces, "faces");
     if (!fs.length) fail(C, "faces: give at least one face");
-    attempt(C, () => flipFaces(work.kernel, fs));
-    return finish(C, w, p, a.guid as Guid, work);
+    atomic(C, () => A.flipFaces(fs));
+    return NONE;
   });
 }
 

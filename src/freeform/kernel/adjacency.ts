@@ -1,0 +1,101 @@
+// src/freeform/kernel/adjacency.ts —— 读的那一半：从表现算邻接（大刀第四十刀，施工单 ai-docs/20261121-big-knife-workorder.md「第四十刀」）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
+// 网格在表里只有六列（lib/mesh）：点的位置、角的点 / 面 / 下一个、面的第一个角、边的两个点。「这个点挨着哪些角」「这条边挨着哪些面」表里没有，这里算。
+// 规矩：
+//   · 纯函数：读一次表，交回一个只读的结果；不改表、不留（跨命令留着 = 为了快加数据，要 user 批；一条命令里算一次）。
+//   · 认不出的几何（lib/mesh readMesh 说 unreadable）交回 unreadable，不抛。
+//   · 交回去的东西不跟着表变：开的时候把要留的两列（角的点、边的两个点）拷了一份。
+//   · 边 = 点对（不分先后）。表里同一对点可以有几行（老文件里有过）：edgeRows 交全部、edgeOf 交第一行。面的一条边表里没有那一行 = 照样算邻接（facesOfPair 按点对查），edgeOf = −1。
+// 工具要读的（以后选成环、扩选）也问这一个文件，不另写一份。
+import type { AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
+import { meshTablesOf, readMesh, type FaceRings, type MeshNumbers } from "../../../lib/mesh/index.ts";
+
+/** 点对的键（不分先后）。行号到 2^26 以内都不撞。 */
+export const pairKey = (a: number, b: number): number => (a < b ? a * 2 ** 26 + b : b * 2 ** 26 + a);
+
+export interface Adjacency {
+  /** 每张面的角，照环的先后（lib/mesh 交的那一份）。 */
+  readonly rings: FaceRings;
+  /** 角 → 点（corner.point 那一列，只读）。 */
+  readonly cornerPoint: MeshNumbers;
+  /** 第 f 张面的角（照先后）。死的面 = 空。 */
+  ring(f: number): readonly number[];
+  /** 第 f 张面的点（照先后）。 */
+  ringPoints(f: number): readonly number[];
+  /** 点 → 用到它的角（活着的面上的，照角的行号升序）。 */
+  cornersOfPoint(p: number): readonly number[];
+  /** 点 → 用到它的面（照面的行号升序，不重复）。 */
+  facesOfPoint(p: number): readonly number[];
+  /** 点对 → 这对点在表里的边的行（照行号升序）；没有 = 空。 */
+  edgeRows(a: number, b: number): readonly number[];
+  /** 点对 → 第一行；没有 = −1。 */
+  edgeOf(a: number, b: number): number;
+  /** 点 → 表里连着它的边的行（照行号升序）。 */
+  edgesOfPoint(p: number): readonly number[];
+  /** 点对 → 环上走过这对点的面（照面的行号升序，不重复）。 */
+  facesOfPair(a: number, b: number): readonly number[];
+  /** 边的行 → 它那对点上的面。 */
+  facesOfEdge(e: number): readonly number[];
+  /** 边的行 → 两个点。 */
+  edgePoints(e: number): readonly [number, number];
+}
+
+const EMPTY: readonly number[] = Object.freeze([]);
+const push = (m: Map<number, number[]>, k: number, v: number): void => { const a = m.get(k); if (a) { if (a[a.length - 1] !== v) a.push(v); } else m.set(k, [v]); };
+
+/** 读一份自由建模的几何算邻接。一张几何的表都没有 = 空的邻接（rings 全空）。 */
+export function adjacencyOf(r: AssetReader, g: Guid): { readonly kind: "ok"; readonly adj: Adjacency } | { readonly kind: "unreadable"; readonly detail: string } {
+  const t = meshTablesOf(r, g);
+  if (!t.domains().includes("point") && !t.domains().includes("face")) return { kind: "ok", adj: emptyAdjacency() };
+  const m = readMesh(t);
+  if (m.kind === "unreadable") return m;
+  const { start, corners } = m.rings, nF = start.length - 1;
+  // 留着的两列拷一份：表的 column() 只保到下一次加行（lib/undo arrays 的有效期），原子在同一条命令里会加行
+  const cp = t.domains().includes("corner") ? Int32Array.from(t.column("corner", "point")) : new Int32Array(0);
+  const byPoint = new Map<number, number[]>(), facesByPoint = new Map<number, number[]>(), facesByPair = new Map<number, number[]>();
+  for (let f = 0; f < nF; f++) {
+    const s = start[f], e = start[f + 1];
+    for (let i = s; i < e; i++) {
+      const c = corners[i], p = cp[c], q = cp[corners[i + 1 < e ? i + 1 : s]];
+      push(byPoint, p, c);
+      push(facesByPoint, p, f);
+      push(facesByPair, pairKey(p, q), f);
+    }
+  }
+  for (const a of byPoint.values()) a.sort((x, y) => x - y);
+  for (const a of facesByPoint.values()) { a.sort((x, y) => x - y); dedupe(a); }
+  for (const a of facesByPair.values()) dedupe(a);   // 面照行号升序推进去的，已经有序
+  const nE = t.domains().includes("edge") ? t.rows("edge") : 0, ep = nE ? Int32Array.from(t.column("edge", "point")) : null, eh = nE ? t.has("edge", "point") : null;
+  const edgesByPair = new Map<number, number[]>(), edgesByPoint = new Map<number, number[]>();
+  for (let e = 0; e < nE; e++) {
+    if (!t.alive("edge", e) || (eh && eh[e] === 0)) continue;   // 「有没有」一行一个
+    const a = ep![2 * e], b = ep![2 * e + 1];
+    push(edgesByPair, pairKey(a, b), e); push(edgesByPoint, a, e); if (b !== a) push(edgesByPoint, b, e);
+  }
+  const ringOf = (f: number): number[] => (f >= 0 && f < nF ? Array.from(corners.subarray(start[f], start[f + 1])) : []);
+  const adj: Adjacency = {
+    rings: m.rings, cornerPoint: cp,
+    ring: ringOf,
+    ringPoints: (f) => ringOf(f).map((c) => cp[c]),
+    cornersOfPoint: (p) => byPoint.get(p) ?? EMPTY,
+    facesOfPoint: (p) => facesByPoint.get(p) ?? EMPTY,
+    edgeRows: (a, b) => edgesByPair.get(pairKey(a, b)) ?? EMPTY,
+    edgeOf: (a, b) => edgesByPair.get(pairKey(a, b))?.[0] ?? -1,
+    edgesOfPoint: (p) => edgesByPoint.get(p) ?? EMPTY,
+    facesOfPair: (a, b) => facesByPair.get(pairKey(a, b)) ?? EMPTY,
+    facesOfEdge: (e) => facesByPair.get(pairKey(ep![2 * e], ep![2 * e + 1])) ?? EMPTY,
+    edgePoints: (e) => [ep![2 * e], ep![2 * e + 1]],
+  };
+  return { kind: "ok", adj };
+}
+
+function dedupe(a: number[]): void { let w = 0; for (let i = 0; i < a.length; i++) if (i === 0 || a[i] !== a[i - 1]) a[w++] = a[i]; a.length = w; }
+
+function emptyAdjacency(): Adjacency {
+  const none = (): readonly number[] => EMPTY;
+  return {
+    rings: { start: new Int32Array(1), corners: new Int32Array(0) }, cornerPoint: [],
+    ring: none, ringPoints: none, cornersOfPoint: none, facesOfPoint: none, edgeRows: none, edgeOf: () => -1, edgesOfPoint: none, facesOfPair: none, facesOfEdge: none,
+    edgePoints: () => { throw new Error("adjacency: no edges"); },
+  };
+}

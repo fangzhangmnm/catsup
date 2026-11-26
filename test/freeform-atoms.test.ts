@@ -1,0 +1,224 @@
+// test/freeform-atoms.test.ts —— 大刀第四十刀：新内核的三条检查，挂在公共随机走上（常驻，公共乱走那一样）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十刀）。
+//   ① 每个原子做完（一条命令里一个一个地查，不是等命令做完碰巧查到）：lib/mesh 认得出；行号列指的都是活的行（删掉的行没人指着）；
+//      原子自己记的「现在的样子」= 从表现算的邻接。原子拒了（前提不满足）= 表一格没动。
+//   ② 现算的邻接两头对得上：面 ↔ 点对、面 ↔ 点、角 ↔ 点、边 ↔ 点对、边 ↔ 点。
+//   ③ 翻两次 = 一模一样，角上的列也一样（角不换行，角上的列跟着点走）。
+// 原子经一条只在这里登记的测试命令 atomtest.step 跑（产品里没有这条命令；一下 2–6 个原子）；随机挑的原子和公共乱走的 mesh.* 命令、底层命令掺着走。
+import { describe, it, eq, assert } from "./runner.mjs";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
+import type { AssetReader, AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
+import type { CommandRegistry } from "../lib/command-registry/index.ts";
+import type { Call } from "../lib/undo/index.ts";
+import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
+import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";
+import { adjacencyOf, type Adjacency } from "../src/freeform/kernel/adjacency.ts";
+import { openAtoms, ATOMS, type Atoms } from "../src/freeform/kernel/atoms.ts";
+import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
+import { meshCall } from "./freeform-walk-kit.ts";
+
+const J = (v: unknown) => JSON.stringify(v);
+const GEO = ["point", "corner", "face", "edge"] as const;
+const sorted = (xs: readonly number[]) => [...xs].sort((a, b) => a - b);
+function mulberry(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const liveRows = (r: AssetReader, g: Guid, d: string): number[] => { const t = r.table(g, d), out: number[] = []; if (t) for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
+/** 表的全部内容（含 has），比「一格没动」「翻两次一样」用。 */
+const snap = (r: AssetReader, g: Guid) => J(GEO.map((d) => { const t = r.table(g, d); return t ? [d, t.end, Array.from({ length: t.end }, (_, i) => t.alive(i) ? 1 : 0), t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) && Array.from(t.has(c.name)!)])] : [d]; }));
+
+/** 行号列指的都是活的行（照 has 一行一个）。交回不对的地方。 */
+function indexProblems(r: AssetReader, g: Guid): string[] {
+  const out: string[] = [];
+  for (const d of GEO) {
+    const t = r.table(g, d); if (!t) continue;
+    for (const c of t.columns()) {
+      if (c.type !== "index" || !c.of) continue;
+      const to = r.table(g, c.of), col = t.column(c.name), h = t.has(c.name), w = c.width ?? 1;
+      for (let i = 0; i < t.end; i++) {
+        if (!t.alive(i) || (h && h[i] === 0)) continue;
+        for (let k = 0; k < w; k++) { const v = col[i * w + k]; if (!to || !to.alive(v)) out.push(`${d}.${c.name}[${i}] = ${v}: not a live ${c.of}`); }
+      }
+    }
+  }
+  return out;
+}
+
+/** ① 原子的账 = 现算的邻接。 */
+function overlayProblems(r: AssetReader, g: Guid, A: Atoms): string[] {
+  const out: string[] = [], m = readMesh(meshTablesOf(r, g));
+  if (r.table(g, "point") && m.kind === "unreadable") return [`lib/mesh: ${m.detail}`];
+  const f0 = adjacencyOf(r, g);
+  if (f0.kind !== "ok") return [`adjacency: ${f0.detail}`];
+  const F = f0.adj, same = (what: string, a: readonly number[], b: readonly number[]) => { if (J(a) !== J(b)) out.push(`${what}: atoms ${J(a)} vs fresh ${J(b)}`); };
+  for (const d of ["point", "edge", "face"] as const) {
+    const t = r.table(g, d), n = (t?.end ?? 0) + 2;
+    for (let x = -1; x < n; x++) {
+      const mine = d === "point" ? A.pointAlive(x) : d === "edge" ? A.edgeAlive(x) : A.faceAlive(x);
+      if (mine !== (!!t && x >= 0 && x < t.end && t.alive(x))) out.push(`${d} ${x} alive: atoms ${mine}`);
+    }
+  }
+  const pairs: [number, number][] = [];
+  for (const f of liveRows(r, g, "face")) { const p = F.ringPoints(f); same(`face ${f} ring`, A.ringPoints(f), p); p.forEach((a, i) => pairs.push([a, p[(i + 1) % p.length]])); }
+  for (const e of liveRows(r, g, "edge")) { const h = r.table(g, "edge")!.has("point"); if (h && h[e] === 0) continue; const ep = F.edgePoints(e); same(`edge ${e} points`, [...A.edgePoints(e)], [...ep]); pairs.push([ep[0], ep[1]]); }
+  for (const [a, b] of pairs) { same(`faces on ${a}-${b}`, sorted(A.facesOnPair(a, b)), [...F.facesOfPair(a, b)]); same(`edges of ${a}-${b}`, sorted(A.edgeRowsOfPair(a, b)), [...F.edgeRows(a, b)]); }
+  for (const p of liveRows(r, g, "point")) {
+    same(`faces at ${p}`, sorted(A.facesOfPoint(p)), [...F.facesOfPoint(p)]);
+    same(`edges at ${p}`, sorted(A.edgesOfPoint(p)), [...F.edgesOfPoint(p)]);
+    if (A.pointUsed(p) !== (F.facesOfPoint(p).length > 0 || F.edgesOfPoint(p).length > 0)) out.push(`point ${p} used: atoms ${A.pointUsed(p)}`);
+    const pos = r.table(g, "point")!.column("position"), at = A.pointAt(p);   // 表里存微米，pointAt 交米
+    if ([0, 1, 2].some((k) => at[k] !== pos[3 * p + k] / 1e6)) out.push(`point ${p} at: atoms ${J(at)} vs table ${J([0, 1, 2].map((k) => pos[3 * p + k]))} µm`);
+  }
+  return out;
+}
+
+/** ② 现算的邻接两头对得上。 */
+function bothWays(r: AssetReader, g: Guid, F: Adjacency): string[] {
+  const out: string[] = [], bad = (s: string) => out.push(s);
+  const consecutive = (ring: readonly number[], a: number, b: number) => ring.some((p, i) => { const q = ring[(i + 1) % ring.length]; return (p === a && q === b) || (p === b && q === a); });
+  const faces = liveRows(r, g, "face"), points = liveRows(r, g, "point");
+  for (const f of faces) {
+    const ring = F.ringPoints(f), cs = F.ring(f);
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length];
+      if (!F.facesOfPair(a, b).includes(f)) bad(`face ${f} goes ${a}-${b} but facesOfPair misses it`);
+      for (const h of F.facesOfPair(a, b)) if (!consecutive(F.ringPoints(h), a, b)) bad(`facesOfPair ${a}-${b} has ${h}, whose ring does not go ${a}-${b}`);
+      if (!F.facesOfPoint(a).includes(f)) bad(`face ${f} uses ${a} but facesOfPoint misses it`);
+    });
+    for (const c of cs) if (!F.cornersOfPoint(F.cornerPoint[c]).includes(c)) bad(`corner ${c} of face ${f} missing from cornersOfPoint`);
+  }
+  for (const p of points) {
+    for (const f of F.facesOfPoint(p)) if (!F.ringPoints(f).includes(p)) bad(`facesOfPoint ${p} has ${f}, whose ring has no ${p}`);
+    for (const c of F.cornersOfPoint(p)) if (F.cornerPoint[c] !== p) bad(`cornersOfPoint ${p} has ${c}, which is at ${F.cornerPoint[c]}`);
+    for (const e of F.edgesOfPoint(p)) if (!F.edgePoints(e).includes(p)) bad(`edgesOfPoint ${p} has ${e}, which is ${J(F.edgePoints(e))}`);
+  }
+  const et = r.table(g, "edge"), eh = et?.has("point");
+  for (const e of liveRows(r, g, "edge")) {
+    if (eh && eh[e] === 0) continue;
+    const [a, b] = F.edgePoints(e);
+    if (!F.edgeRows(a, b).includes(e)) bad(`edge ${e} (${a}-${b}) missing from edgeRows`);
+    for (const x of F.edgeRows(a, b)) { const q = F.edgePoints(x); if (!((q[0] === a && q[1] === b) || (q[0] === b && q[1] === a))) bad(`edgeRows ${a}-${b} has ${x} = ${J(q)}`); }
+    for (const p of [a, b]) if (!F.edgesOfPoint(p).includes(e)) bad(`edge ${e} missing from edgesOfPoint ${p}`);
+    if (J(F.facesOfEdge(e)) !== J(F.facesOfPair(a, b))) bad(`facesOfEdge ${e} ≠ facesOfPair ${a}-${b}`);
+  }
+  return out;
+}
+
+// ---- 测试命令：一步随机做 2–6 个原子，每个之后查 ① ②
+const bothProblems: string[] = [];
+let bothFaces = 0;
+const atomProblems: string[] = [];
+const atomSeen: Record<string, number> = {}, atomRefused: Record<string, number> = {};
+function randomAtom(w: AssetWriter, g: Guid, A: Atoms, rnd: () => number): void {
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+  const lv = (d: "point" | "edge" | "face") => liveRows(w, g, d).filter((x) => (d === "point" ? A.pointAlive(x) : d === "edge" ? A.edgeAlive(x) : A.faceAlive(x)));
+  const some = (xs: number[], k: number) => { const out = new Set<number>(); for (let i = 0; i < k && xs.length; i++) out.add(pick(xs)); return [...out]; };
+  const wild = rnd() < 0.2, pts = lv("point"), es = lv("edge"), fs = lv("face");
+  const v3 = () => [(rnd() - 0.5) * 4, (rnd() - 0.5) * 4, (rnd() - 0.5) * 4];
+  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "writeValues"]);
+  // 删边要先没有面走它：一条都没有时这一下先删一条边上的面（下一回就有能删的边）
+  let forced: number[] | null = null;
+  if (name === "deleteEdges" && !wild && es.length && !es.some((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; })) { const [a, b] = A.edgePoints(pick(es)); forced = A.facesOnPair(a, b); name = "deleteFaces"; }
+  const run = (): void => {
+    switch (name) {
+      case "addPoints": { const n = 1 + Math.floor(rnd() * 5); A.addPoints(wild ? [1, 2] : Array.from({ length: n }, v3).flat()); return; }
+      case "movePoints": { const ps = some(pts, 3); A.movePoints(wild ? [...ps, ps[0]] : ps, ps.flatMap(v3)); return; }
+      case "buildFaces": {
+        const rings = Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => some(pts, 3 + Math.floor(rnd() * 3)));
+        if (wild) rings[0] = rnd() < 0.5 ? [pts[0], pts[0], pts[1]] : [pts[0], pts[1], 1e6];
+        A.buildFaces(rings); return;
+      }
+      case "addEdges": { A.addEdges(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => { const a = pick(pts), others = pts.filter((q) => q !== a); return [a, wild ? a : pick(others)] as const; })); return; }
+      case "deleteFaces": A.deleteFaces(wild ? [-1] : forced ?? some(fs, 2)); return;
+      case "deleteEdges": { const free = es.filter((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; }); A.deleteEdges(wild || !free.length ? some(es, 1) : some(free, 2)); return; }
+      case "deletePoints": { const free = pts.filter((p) => !A.pointUsed(p)); A.deletePoints(wild || !free.length ? some(pts, 1) : some(free, 2)); return; }
+      case "flipFaces": { const one = some(fs, 1); A.flipFaces(wild ? [...one, ...one, -1] : some(fs, 3)); return; }
+      default: { const rows = some(es, 2); A.writeValues("edge", pick(["sharp_edge", "uv_seam", "atomtest_mark"]), "bool", rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
+    }
+  };
+  const before = snap(w, g);
+  try { run(); atomSeen[name] = (atomSeen[name] ?? 0) + 1; }
+  catch (e) {
+    atomRefused[name] = (atomRefused[name] ?? 0) + 1;
+    if (!/^Error: atoms\./.test(String(e))) atomProblems.push(`${name} threw something that is not an atom refusal: ${String(e)}`);
+    if (snap(w, g) !== before) atomProblems.push(`${name} refused (${String(e)}) but wrote`);
+    return;
+  }
+  const idx = indexProblems(w, g), ov = overlayProblems(w, g, A), fresh = adjacencyOf(w, g), bw = fresh.kind === "ok" ? bothWays(w, g, fresh.adj) : [];
+  if (idx.length || ov.length) atomProblems.push(`after ${name}: ${[...idx, ...ov].slice(0, 4).join(" | ")}`);
+  if (bw.length) bothProblems.push(`after ${name}: ${bw.slice(0, 3).join(" | ")}`);
+  bothFaces += liveRows(w, g, "face").length;
+}
+const ATOM_TEST: Registration = Object.freeze({
+  name: "atomtest",
+  commands(reg: CommandRegistry<AssetWriter>) {
+    reg.define({
+      name: "atomtest.step", tier: "high", doc: "Test only: runs 2 to 6 random atoms and checks after each one.",
+      params: { guid: { shape: { kind: "guid" }, doc: "geometry" }, seed: { shape: { kind: "number" }, doc: "random seed" } },
+      run: (w, p, a) => {
+        const g = (a as { guid: Guid }).guid, rnd = mulberry((a as { seed: number }).seed);
+        if (!w.has(g)) throw new Error(`atomtest: ${g} is not here`);
+        const o = openAtoms(w, p, g);
+        if (o.kind !== "ok") throw new Error(`atomtest: unreadable ${o.detail}`);
+        const n = 2 + Math.floor(rnd() * 5);
+        for (let i = 0; i < n; i++) randomAtom(w, g, o.atoms, rnd);
+        return {};
+      },
+    });
+  },
+}) as Registration;
+
+function maker(extra: readonly Registration[]): Document {
+  let n = 0;
+  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM_REGISTRATION, ATOM_TEST], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "freeform-atoms" });
+}
+const geometries = (d: Document): Guid[] => [...d.reader.guids()].filter((g) => !!d.reader.table(g, "point")).sort() as Guid[];
+function calls(d: Document, rnd: () => number): Call {
+  if (rnd() < 0.3) return meshCall(d, rnd);
+  const gs = [...d.reader.guids()].sort() as Guid[];
+  if (!gs.length) return meshCall(d, rnd);
+  const withGeo = geometries(d), g = withGeo.length && rnd() < 0.8 ? withGeo[Math.floor(rnd() * withGeo.length)] : gs[Math.floor(rnd() * gs.length)];
+  return { name: "atomtest.step", args: { guid: g, seed: Math.floor(rnd() * 2 ** 31) } as never };
+}
+
+// ② 每个原子做完（上面）和每一下之后（没有手势开着）
+const BOTH: WalkAction = Object.freeze({ name: "adjacencyBothWays", run: (d: Document) => {
+  if (d.gestureOpen) return;
+  for (const g of geometries(d)) {
+    const r = adjacencyOf(d.reader, g);
+    if (r.kind !== "ok") continue;
+    const ps = bothWays(d.reader, g, r.adj);
+    if (ps.length) bothProblems.push(`${g}: ${ps.slice(0, 3).join(" | ")}`);
+    bothFaces += liveRows(d.reader, g, "face").length;
+  }
+} });
+// ③ 给角加一列各不相同的数（同一个手势里）→ 翻两次 → 和翻之前一样（那一列也一样）→ 撤掉这一步
+const flipProblems: string[] = [];
+let flipped = 0;
+const FLIP_TWICE: WalkAction = Object.freeze({ name: "flipTwice", run: (d: Document, rnd: () => number) => {
+  if (d.gestureOpen) return;
+  const gs = geometries(d).filter((g) => liveRows(d.reader, g, "face").length);
+  if (!gs.length) return;
+  const g = gs[Math.floor(rnd() * gs.length)], fs = liveRows(d.reader, g, "face"), pickF = [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => fs[Math.floor(rnd() * fs.length)]))];
+  const n = d.reader.table(g, "corner")!.end, flip: Call = { name: "mesh.flipFaces", args: { guid: g, faces: pickF } as never };
+  d.runGesture([{ name: "asset.addAttribute", args: { guid: g, domain: "corner", spec: { name: "flipcheck", type: "f64", width: 2, optional: true }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
+  const before = snap(d.reader, g);
+  try { d.runGesture([flip]); d.runGesture([flip]); } catch (e) { flipProblems.push(`${g} ${J(pickF)}: flip threw ${String(e)}`); }
+  if (snap(d.reader, g) !== before) flipProblems.push(`${g} ${J(pickF)}: flip twice is not the same`);
+  else flipped++;
+  while (d.canUndo() && d.reader.table(g, "corner")?.columns().some((c) => c.name === "flipcheck")) d.undo();
+} });
+
+describe("第四十刀：新内核的原子、现算的邻接、翻两次（挂在公共随机走上）", () => {
+  it("8 组 × 200 下：每个原子做完都对；邻接两头对得上；翻两次一样；原子真都做过、真都拒过", () => {
+    const r = walkDocument({ make: maker, seeds: [11, 12, 13, 14, 15, 16, 17, 18], steps: 200, actions: [BOTH, BOTH, ...new Array<WalkAction>(8).fill(FLIP_TWICE)], calls });
+    eq(r.steps, 1600, "8 × 200");
+    eq(atomProblems.slice(0, 5).join("\n"), "", "① 原子");
+    eq(bothProblems.slice(0, 5).join("\n"), "", "② 邻接两头");
+    eq(flipProblems.slice(0, 5).join("\n"), "", "③ 翻两次");
+    for (const a of ATOMS) if (a.done) assert((atomSeen[a.method] ?? 0) >= 10, `${a.name} 真做过：${J(atomSeen)}；拒过 ${J(atomRefused)}；命令 ${J(r.done)}`);
+    for (const m of ["buildFaces", "deleteEdges", "deletePoints", "flipFaces"]) assert((atomRefused[m] ?? 0) >= 3, `${m} 真拒过：${J(atomRefused)}`);
+    assert(bothFaces > 1000 && flipped >= 20, `真查过：面 ${bothFaces}、翻两次 ${flipped}`);
+  });
+});

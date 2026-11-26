@@ -236,7 +236,7 @@ Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) 
     - `y`（必有）：tuple [number, number, number]
     - `z`（必有）：tuple [number, number, number]
   - `size`（必有）：tuple [number, number, number] — Box: width, depth, height; cylinder / cone: radius, radius, height; sphere: radius x3; plane / square loop: width, depth, 0; circle loop: x radius, y radius, 0.
-  - `segments`（可省）：number — Segments around for round kinds (3 to 1024; the old default is 16).
+  - `segments`（可省）：number — Segments around for round kinds (3 to 1024; default 16).
 
 ### mesh.bevelEdges
 
@@ -272,7 +272,7 @@ Loop cut through an edge (the old kernel's loop cut).
 
 ### mesh.deleteElements
 
-Deletes points / edges / faces (the old kernel's delete); dissolve = remove them and merge what was around them.
+Deletes points / edges / faces: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too; dissolve = remove them and merge what was around them.
 
 - 组：mesh
 - 参数：
@@ -296,7 +296,7 @@ Extrudes faces as one region (or edges / points) and moves the new part by an of
 
 ### mesh.fillFaces
 
-Makes a face from what is given, the way the old F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.
+Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.
 
 - 组：mesh
 - 参数：
@@ -307,7 +307,7 @@ Makes a face from what is given, the way the old F menu verb does: fill an open 
 
 ### mesh.flipFaces
 
-Flips faces (reverses their corner order).
+Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).
 
 - 组：mesh
 - 参数：
@@ -336,7 +336,7 @@ Merges points into one: at their center, at the first one given, or at a positio
 
 ### mesh.setEdgeMarks
 
-Sets or clears one mark on edges: sharp / smooth (the old hand marks: turning one on clears the other), soft, hide, seam.
+Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam.
 
 - 组：mesh
 - 参数：
