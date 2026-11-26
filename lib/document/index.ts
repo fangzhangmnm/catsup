@@ -4,7 +4,9 @@
 // 它自己不存任何东西、不做任何判断，只装配和转手。装配的先后只写在 assemble / finish 这两处：
 //   1. 照登记单的先后叫 commands → 登记册；2. 照先后叫 rules，交一个取表的函数（这时表还没有，规矩只许存着它）；
 //   3. 经文件库造工件（create，或者 inspect 再 open），命令表、规矩一起递进去（文件库自己那一条规矩照旧排在前面）；
-//   4. 照先后叫 tables，交给它工件的那几样（TableSource）；5. 订上「历史作废」（第 4 节，第 3 段接）。
+//   4. 照先后叫 tables，交给它工件的那几样（TableSource）；5. 订上「历史作废」（第 4 节）：名单上每张表从头重算（DerivedList.rebuildAll）
+//   → 规矩从头查 → 叫 onBroken 的人（一个抛了不拖累别的；都叫完、有抛的 = 抛 AggregateError，核心照它的规矩记成作废时听的人抛的）。
+//   规矩从头查本身抛了 = 照抛（onBroken 不叫）：定义没写，照「看得见」做。edited 2026-11-25 by Claude Opus 5.5（第 3 段）
 // 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
 // 手势的八个口照「一张命令清单」说，建在 lib/undo 现成的手势上（不改 lib/undo）：
 //   加一条 = 现成的 run 再 mark，所以第 k 个记号 = 跑完第 k 条之后，记号的个数永远等于清单的条数；
@@ -44,10 +46,10 @@ export interface DocumentOptions {
 }
 export interface DocumentDoor { readonly blocking: readonly Problem[]; readonly droppable: readonly Problem[]; open(drop?: readonly string[]): Document }
 
-/** 整条历史作废了（第 4 节）：谁、为什么；名单上每张表从头重算成没成（error = null 是成了）；规矩从头查出来的。 */
+/** 整条历史作废了（第 4 节）：谁、为什么；tables = 名单的 rebuildAll() 交回的那一份（error = null 是重算成了）；规矩从头查出来的。 */
 export interface Broken {
   readonly who: string; readonly why: string;
-  readonly tables: readonly { readonly name: string; readonly error: unknown }[];
+  readonly tables: readonly { readonly name: string; readonly error: unknown | null }[];
   readonly problems: readonly RuleProblem[];
 }
 
@@ -194,6 +196,15 @@ class Doc implements Document {
       close: () => f.close(),
     });
     this.tables = Object.freeze({ list: () => aw.derived.list() });
+    // 5. 历史作废：表全部从头重算 → 规矩从头查 → 叫 onBroken 的人
+    aw.history.onVoided(({ who, why }) => {
+      const tables = aw.derived.rebuildAll();
+      const problems = aw.problems();
+      const b: Broken = Object.freeze({ who, why, tables, problems });
+      const errors: unknown[] = [];
+      for (const fn of [...this.#broken]) { try { fn(b); } catch (x) { errors.push(x); } }
+      if (errors.length) throw new AggregateError(errors, `onBroken: ${errors.length} listener(s) threw`);
+    });
   }
 
   // ---- 手势 ----

@@ -1,14 +1,18 @@
 // test/document.test.ts —— 大刀第二十一刀测试（lib/document）：装配口、手势的八个口、历史和修改门。
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第二十一刀」第 6 节（和「补」那一小节第四件 ③：file 转手的成员）。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 2 段：第 1–7 条 + file 转手的成员）。
+// edited 2026-11-25 by Claude Opus 5.5（第 3 段：第 8 条打开文件也走 document、第 9 条历史作废）。
 // 只用 document 的口（样子 = 经 doc.reader 倒出来的全部东西）；文件库只拿来对「对外的成员」。样本全是这里手写的新的。
 // 一、规矩不是可选的：自带三张登记单 = 摆出圈、重号落定都被拒；不给部件那张 = 部件的命令不在清单里，同样的写落得下来。
 // 二、手势的不变量：随机做八个口（含抛的命令、被拒的落定），每一下之后，样子 = 另开一份、从同一个开头照 gestureCommands 依次跑出来的样子。
 // 三、modifyPreviousCommand；四、rollbackToMark；五、拖动的样子；六、runGesture；七、历史和修改门；八、file 只转手。
+// 第 8 条：存出去（freeze 全部）→ inspectDocument → open；摆出圈的包 = 不带部件那张登记单写出来再存（包里的字节不手改）。
+// 第 9 条：一个测试里写的小 blob，撤销对调它时它叫作废；再登记两张测试的表（一张数自己被重算几次，一张重算就抛），看 onBroken 交来的。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Call, Json } from "../lib/undo/index.ts";
-import { CatsupFile } from "../lib/catsup-file/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../lib/document/index.ts";
+import { CatsupFile, memoryFiles } from "../lib/catsup-file/index.ts";
+import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, type Broken, type Document, type Registration } from "../lib/document/index.ts";
+import { TinyBlob } from "./undo-blobs-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -233,5 +237,95 @@ describe("第二十一刀「补」第四件 ③：doc.file 只转手", () => {
     eq(d.file.dirty, false); eq(d.file.writtenBy, "document.test");
     d.runGesture(SETUP);
     eq(d.file.dirty, true, "转手的是同一份：改了就脏");
+  });
+});
+
+const opened = (regs: readonly Registration[]) => { let n = 100; return { sources: { mintEtag: () => `r${++n}`, now: () => `t${n}` }, registrations: regs }; };
+async function saved(d: Document): Promise<Map<string, Uint8Array>> { return new Map(await d.file.freeze({ full: true }).files()); }
+const ALL = [A1, A2, A3, X];
+/** 两张自带的表能读的全部。 */
+const reads = (d: Document) => J(ALL.map((g) => [d.parts.places(g), d.parts.placedBy(g), ALL.map((h) => d.parts.reaches(g, h)), d.dependency.uses(g), d.dependency.usedBy(g), d.dependency.closure(g), d.dependency.userCount(g)]));
+
+describe("第二十一刀测试第 8 条：打开文件也走 document", () => {
+  it("存出去、inspectDocument、open：命令、规矩、表都在，表的读法和存之前一样", async () => {
+    const d = started();
+    d.runGesture([set(A3, "parts", [item(4, X)])]);   // 3 摆 X：1 → 2 → 3 → X
+    const door = await inspectDocument(memoryFiles(await saved(d)), opened(STANDARD_REGISTRATIONS));
+    eq(door.blocking.length + door.droppable.length, 0, "进门没有问题");
+    const e = door.open();
+    eq(look(e), look(d), "样子一样");
+    eq(J(e.commands()), J(d.commands()), "命令清单一样");
+    eq(reads(e), reads(d), "部件图、依赖图的读法和存之前一样");
+    eq(e.parts.reaches(A1, X), true, "对照：读得出东西");
+    const before = look(e), err = threw(() => e.runGesture([set(X, "parts", [item(5, A1)])]));
+    assert(err !== null && err.name === "RuleRefusedError", `规矩在：摆出圈被拒（${err?.message}）`);
+    eq(look(e), before, "被拒：什么都没变");
+    eq(e.canUndo(), false, "历史从打开那一刻起");
+  });
+  it("包里有一处摆出圈：进门检查报得出来，不丢就打不开；不带部件那张登记单进门 = 没人查这一条", async () => {
+    const noParts = STANDARD_REGISTRATIONS.filter((r) => r.name !== "parts");
+    const d = started(noParts);
+    d.runGesture([LOOP]);
+    const files = await saved(d);
+    const door = await inspectDocument(memoryFiles(files), opened(STANDARD_REGISTRATIONS));
+    const all = [...door.blocking, ...door.droppable];
+    assert(all.some((p) => /^no-place-loop: /.test(p.reason)), `报得出摆出圈（${J(all)}）`);
+    assert(threw(() => door.open()) !== null, "不丢就打不开");
+    const door2 = await inspectDocument(memoryFiles(files), opened(noParts));
+    eq(door2.blocking.length + door2.droppable.length, 0, "对照：没有部件的规矩就不报");
+  });
+});
+
+/** 撤销对调它时叫作废（「对调时抛」那一类：它的记录不能再用了）。 */
+class VoidingBlob extends TinyBlob {
+  voidOnSwap = false;
+  override swap(rec: Parameters<TinyBlob["swap"]>[0]): ReturnType<TinyBlob["swap"]> {
+    if (this.voidOnSwap) { this.host!.voidHistory("test: this record cannot be swapped"); throw new Error("test: swap after void"); }
+    return super.swap(rec);
+  }
+}
+function blobDoc(blob: VoidingBlob, counted: { n: number }): Document {
+  const reg: Registration = {
+    name: "test-blob",
+    commands: (r) => {
+      r.define({ name: "blob.put", doc: "test: put the test blob on an asset", tier: "low", params: { guid: { shape: { kind: "guid" } } }, run: (w, p, a) => { w.setBlob(p, (a as { guid: string }).guid, blob); } });
+      r.define({ name: "blob.bump", doc: "test: add one inside the test blob", tier: "low", params: {}, run: (_w, p) => { blob.add(p, 1); } });
+    },
+    tables: (src) => {
+      src.derived.add("TestCounter", { rebuild: () => { counted.n++; }, fault: null });
+      src.derived.add("TestBomb", { rebuild: () => { throw new Error("test: bomb"); }, fault: null });
+      return {};
+    },
+  };
+  return started([...STANDARD_REGISTRATIONS, reg]);
+}
+
+describe("第二十一刀测试第 9 条：历史作废", () => {
+  it("对调时作废：onBroken 被叫，名单上每张表都重算过（抛的那张记下、别的照做），听的人抛了不拖累别的", () => {
+    const blob = new VoidingBlob(0), counted = { n: 0 }, d = blobDoc(blob, counted);
+    d.runGesture([{ name: "blob.put", args: { guid: X } }]);
+    d.runGesture([{ name: "blob.bump", args: {} }]);
+    const heard: Broken[] = [];
+    d.onBroken(() => { throw new Error("test: listener one throws"); });
+    const off = d.onBroken((b) => { heard.push(b); });
+    const gone: Broken[] = []; d.onBroken((b) => { gone.push(b); })();   // 订了马上退 = 不叫
+    blob.voidOnSwap = true;
+    const e = threw(() => d.undo()) as (Error & { voided?: boolean; listenerErrors?: readonly unknown[] }) | null;
+    assert(e !== null && e.name === "FlipError" && e.voided === true, `撤销抛、整条历史作废（${e?.message}）`);
+    eq(heard.length, 1, "onBroken 叫了一次"); eq(gone.length, 0, "退订了的不叫");
+    const b = heard[0];
+    eq(b.who, "blobs"); assert(/test: this record cannot be swapped/.test(b.why), `why 带得出来（${b.why}）`);
+    eq(J(b.tables.map((t) => t.name)), J(["DependencyGraph", "PartGraph", "TestBomb", "TestCounter"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在）");
+    eq(J(b.tables.map((t) => t.error === null)), J([true, true, false, true]), "抛的那张记下了，别的重算成了");
+    eq((b.tables[2].error as Error).message, "test: bomb");
+    eq(counted.n, 1, "数的那张正好重算了一次（排在抛的那张后面也照做）");
+    eq(J(b.problems), "[]", "规矩从头查：没有问题");
+    const le = e!.listenerErrors ?? [];
+    assert(le.length === 1 && le[0] instanceof AggregateError && (le[0] as AggregateError).errors.length === 1, "听的人抛的没吞：核心交回一个 AggregateError，里面一个");
+    eq(d.canUndo(), false, "历史空了");
+    eq(d.parts.reaches(A1, A3), true, "表照样读得对");
+    d.runGesture([set(X, "name", "after")]);
+    eq(d.undo(), true, "之后照常写、照常撤");
+    off();
   });
 });

@@ -1,8 +1,9 @@
 // lib/derived/index.ts —— 算出来的表的公共零件（大刀第十六刀第 3 节；施工单 ai-docs/20261121-big-knife-workorder.md、设计 ai-docs/20261123-derived-data-design.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 2 段；看护从 lib/dependency/derived.ts 搬来，加上账）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 1 段）：加被动的名单 DerivedList。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 3 段）：名单加 rebuildAll（施工单「第二十一刀」补第 1 件，统筹定）——只在坏了、全部整张重来时用。
 // 三样：两头都能查的次数表（PairCounts）；一张表的看护（Derived：账上记着写过哪里，问表之前 fresh() 把账上的补进表）；
-//   算出来的表的名单（DerivedList：表建的时候自己登记；名单只被问，不叫任何表做事）。
+//   算出来的表的名单（DerivedList：表建的时候自己登记；平时只被问，不调度平时的补账；只有坏了、全部整张重来时 rebuildAll 叫每张表从头重算）。
 // 它不认识任何东西的意思：只记次数、只管什么时候补、坏了怎么办。只许 import lib/undo 的类型（守卫）。
 // 坏了：补的时候抛了 = 记下第一个错（fault）、从头重算；重算也抛 = 这张表读不了（fresh() 抛），直到下一次重算成。
 // 代价（指导意见）：没人问 = 不花；问一次 = 账上那几处；坏了 = 多一次从头重算。
@@ -35,7 +36,8 @@ function put<X, Y>(m: Map<X, Map<Y, number>>, x: X, y: Y, n: number): void {
 /** 名单上的一张表：能从头重算、记着第一次坏的错。 */
 export interface Listed { rebuild(): void; readonly fault: { readonly error: unknown } | null }
 
-/** 算出来的表的名单。只登记、只被问；它不叫名单里的任何东西做事（没有「全部重建」「驱动刷新」：表是问到才自己补的）。 */
+/** 算出来的表的名单。平时只登记、只被问：表是问到才自己补的，名单不驱动刷新。
+ *  只有一个口叫表做事：rebuildAll，坏了（比如整条历史作废）、全部整张重来时用。 */
 export class DerivedList {
   readonly #rows = new Map<string, Listed>();
   /** 登记一张表。名字重了 = 抛。 */
@@ -48,6 +50,18 @@ export class DerivedList {
   /** 有哪些表、各自坏没坏过（照名字排）。 */
   list(): readonly { readonly name: string; readonly fault: { readonly error: unknown } | null }[] {
     return Object.freeze([...this.#rows.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map((name) => Object.freeze({ name, fault: this.#rows.get(name)!.fault })));
+  }
+  /** 坏了、全部整张重来：照名字的先后把名单上每张表 rebuild() 一遍；哪张抛了，记下它的错、接着做下一张。
+   *  交回每张的结果（error = null 是重算成了；抛的是 null / undefined 也算没成，换成一个说明的错）。平时的补账不经这里。 */
+  rebuildAll(): readonly { readonly name: string; readonly error: unknown | null }[] {
+    const out: { readonly name: string; readonly error: unknown | null }[] = [];
+    for (const name of [...this.#rows.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+      let error: unknown | null = null;
+      try { this.#rows.get(name)!.rebuild(); }
+      catch (e) { error = e ?? new Error(`${name}: rebuild() threw ${String(e)}`); }
+      out.push(Object.freeze({ name, error }));
+    }
+    return Object.freeze(out);
   }
 }
 
