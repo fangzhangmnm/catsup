@@ -1,4 +1,4 @@
-// scripts/page-shot.mjs —— 无头拍产品页（src/app/boot.ts）几张图：开机、点工具栏、笔拖一张面、单指环绕、撤销、删一张面、拉出（选项条换成方块 → 拉出 → 转朝向 → 落定）。
+// scripts/page-shot.mjs —— 无头拍产品页（src/app/boot.ts）几张图：开机、点工具栏、笔拖一张面、单指环绕、撤销、删一张面（拍完撤销）、拉出（选项条换成方块 → 拉出 → 转朝向 → 落定）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。第三十九刀写在临时目录，第四十刀开头照统筹定的进仓。
 // 用法：node scripts/page-shot.mjs <输出文件夹>。现打一个 boot.ts 的包顶替 index.html 引的那个（不用先跑 build），借 WeebPaint 的 playwright，只走无头。
 // 踩过的两处（都是老规矩，不是毛病）：笔压力一直 0.5 = 找位置，要压力猛地变重才下点；笔刚动过 600 ms 内落下的手指算手掌。
@@ -87,6 +87,9 @@ try {
   const side = await page.evaluate(() => globalThis.__boot.screenOf({ x: 0.5, y: 0, z: 0.5 }));
   await drag(side, { x: side.x + 20, y: side.y + 10 }, { pointerId: 1, pointerType: "mouse", pressure: 0.5 }, 4);
   await shot("boot-6-erase-face.png");
+  // 第四十一刀（底座补齐）开头那件小的：拍完就撤销，后面的图里不留着一个开着口的方块（user 1.733 看到的是方块里面，读成了朝向反了）。
+  await page.click("#btnUndo");
+  await page.waitForTimeout(100);
   // 拉出：先在底下那一条工具的选项上把形状换成方块（真的点下拉、点菜单里那一项，和人点的一样；小刀「改工具选项的那一条界面」）。
   //   地面上方块旁边按下拖出大小，松手进第二步（环 + 没转时的方向 + 现在的朝向那根线），不按着绕落点挪 = 转朝向，再点一下落定。
   await page.click('#toolbar .tb-btn[data-tool="create"]');
