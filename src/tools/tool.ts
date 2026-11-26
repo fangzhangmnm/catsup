@@ -24,6 +24,12 @@ export interface PointerSample {
 }
 export interface SnapMark { readonly at: Pt3; readonly kind: string }
 export interface Guide { readonly a: Pt3; readonly b: Pt3; readonly axis: "x" | "y" | "z" | null }
+/** 方向 d 是坐标架 F 的哪根轴（正反都算；都不是 = null）。底座给锁起名、工具给锁轴线上色，都问这一处。 */
+export function axisNameOf(d: Pt3, F: { readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 }): "x" | "y" | "z" | null {
+  const L = Math.hypot(d.x, d.y, d.z) || 1;
+  for (const k of ["x", "y", "z"] as const) { const a = F[k]; if (Math.abs(d.x * a.x + d.y * a.y + d.z * a.z) / (L * (Math.hypot(a.x, a.y, a.z) || 1)) > 1 - 1e-9) return k; }
+  return null;
+}
 
 /** 工具能问到的全部（做窄：老的 ToolCtx 六十来个口不照列；要加先报统筹）。 */
 export interface ToolCtx {

@@ -1,0 +1,18 @@
+// src/controller/tool-faces.ts —— 工具的图标和名字：界面的一张表，和放置表、键表一类（大刀第四十刀开头，统筹 11-26 裁定）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。从 src/app/boot.ts 搬来（那份是从老 src/app/main.ts TOOL_SPEC 原样抄的）。
+// 一行一把工具：id、图标（共享图标库的 symbol id）、名字。工具模块自己不带图标和名字（Tool 接口不加这两样）。
+// 加一把工具 = 工具模块 + 底座登记 + 这里一行（+ 放置表、键表各一行）；总接线 boot.ts 不用动。
+export interface ToolFace { readonly icon: string; readonly label: string }
+
+const ROWS: readonly (readonly [id: string, icon: string, label: string])[] = [
+  ["select", "select", "选择"], ["line", "line", "画线"], ["rect", "rectangle", "矩形"], ["crect", "rectangle", "中心矩形"], ["rrect", "rotated-rectangle", "旋转矩形"],
+  ["circle", "circle", "圆"], ["arc", "arc", "弧"], ["move", "move", "移动"], ["rotate", "rotate", "旋转"], ["scale", "scale-uniform", "缩放"], ["transform", "free-transform", "变换"],
+  ["pp", "push-pull", "推拉"], ["offset", "selection-expand", "偏移"], ["followme", "move-to-folder", "跟随"], ["paint", "paint-bucket", "油漆桶"], ["erase", "eraser", "橡皮"],
+  ["weldErase", "eraser-weld", "焊边橡皮"], ["softErase", "eraser-soft", "软边橡皮"], ["tape", "dimensions", "卷尺"], ["axes", "axes", "坐标架"], ["protractor", "protractor", "量角器"],
+  ["compass", "compass", "圆规"], ["knife", "knife", "切割"], ["walk", "walk", "步行"], ["create", "new", "拉出"], ["shrink", "push-pull", "沿法线"],
+  ["paintPen", "pencil", "笔"], ["paintEraser", "eraser", "橡皮"], ["eyedrop", "eyedropper", "吸管"], ["paintBucket", "paint-bucket", "油漆桶"],
+  ["brushGrab", "liquify", "抓"], ["brushDraw", "brush-inflate", "鼓起"], ["brushSmooth", "blur", "抹平"], ["brushFlatten", "brush-flatten", "压平"],
+];
+export const TOOL_FACES: Readonly<Record<string, ToolFace>> = Object.freeze(Object.fromEntries(ROWS.map(([id, icon, label]) => [id, Object.freeze({ icon, label })])));
+/** 表里没有的工具：图标用图标库的缺图占位、名字用 id（照共享图标库的规矩：先写名字，缺的用占位顶）。 */
+export const toolFace = (id: string): ToolFace => TOOL_FACES[id] ?? { icon: "icon-missing", label: id };

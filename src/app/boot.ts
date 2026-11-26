@@ -5,7 +5,7 @@
 //
 // 界面没重写（user 1.707）：长什么样、点了做什么照老的（index.html 的骨架、样式、图标、字原样）；变的是每个零件的数据从哪来、怎么知道变了（user 1.711）：
 //   界面不「拿东西」（user 1.709 / 1.710）：每个零件开 cursor，在同步点（startUiLoop 每一帧）取，只改变了的那一块。没有零件拿 reader 走整份数据、没有每帧问「现在是什么」再比。
-//   · 工具栏：照放置表（src/controller/placement.ts RAIL_FIXED[编辑模式]）挑格子，只显示底座里登记了的工具（加新工具 = 底座登记 + 下面 FACES 有它的一行，工具栏的代码不改）；
+//   · 工具栏：照放置表（src/controller/placement.ts RAIL_FIXED[编辑模式]）挑格子，只显示底座里登记了的工具（加新工具 = 底座登记 + src/controller/tool-faces.ts 有它的一行，工具栏的代码不改）；
 //     亮哪一格 = 底座的 cursor 交来「tool」变了；点一下 = 写工作台的 tool 键，底座跟着工作台的 cursor 换工具。
 //   · 撤销 / 重做钮：能不能按 = doc.canUndo() / canRedo()，只在这几种时候重问一次：文档的 cursor 交来写过（撤销 / 重做会写）、底座的 cursor 交来「gesture」变了
 //     （手势落定或取消）、这一页自己刚叫过撤销 / 重做。这一页能落定历史的只有底座和这几个钮，所以这几样就够；document 自己没有「历史变了」的 cursor（加要 user 批）。
@@ -33,6 +33,7 @@ import type { Device } from "../tools/tool.ts";
 import { SELECT_TOOL } from "../tools/select.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "../tools/transform.ts";
 import { RAIL_FIXED, RAIL_LABELS } from "../controller/placement.ts";
+import { toolFace } from "../controller/tool-faces.ts";
 import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.ts";
 import type { Tool as ToolId } from "../controller/ids.ts";
 import { attachGestures, type RouteTarget, type ToolPointer } from "./pointer-route.ts";
@@ -136,8 +137,11 @@ const target: RouteTarget = {
   },
   vp: () => vp,
 };
-const undo = (): void => { if (base.state.gesture) return; doc.undo(); undoPart.poke(); };
-const redo = (): void => { if (base.state.gesture) return; doc.redo(); undoPart.poke(); };
+/** 撤销 / 重做之后提示行说什么（归页面说，不经底座；照老页面的话）。文档的 undo() / redo() 只交成没成，不交那一步叫什么，所以这里说不出名字。 */
+let pageNote: string | null = null;
+const undo = (): void => { if (base.state.gesture) return; pageNote = doc.undo() ? "撤销了一步" : "没有可撤销的"; undoPart.poke(); hintPoke(); };
+const redo = (): void => { if (base.state.gesture) return; pageNote = doc.redo() ? "重做了一步" : "没有可重做的"; undoPart.poke(); hintPoke(); };
+let hintPoke = (): void => {};
 attachGestures(canvas, target, { fingerDraws: () => false, onUndo: undo, onRedo: redo });
 
 // ---------- 键盘：键表认得的撤销 / 重做这里做；别的交给底座（锁轴、打数、回车、Esc） ----------
@@ -153,17 +157,6 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => base.key({ kind: "up", key: e.key, mods: mods(e) }));
 
 // ---------- 界面零件 ----------
-/** 工具的图标和名字：老 src/app/main.ts TOOL_SPEC 原样抄来（老文件不进编译）。 */
-const FACES: Readonly<Record<string, { icon: string; label: string }>> = Object.fromEntries(([
-  ["select", "select", "选择"], ["line", "line", "画线"], ["rect", "rectangle", "矩形"], ["crect", "rectangle", "中心矩形"], ["rrect", "rotated-rectangle", "旋转矩形"],
-  ["circle", "circle", "圆"], ["arc", "arc", "弧"], ["move", "move", "移动"], ["rotate", "rotate", "旋转"], ["scale", "scale-uniform", "缩放"], ["transform", "free-transform", "变换"],
-  ["pp", "push-pull", "推拉"], ["offset", "selection-expand", "偏移"], ["followme", "move-to-folder", "跟随"], ["paint", "paint-bucket", "油漆桶"], ["erase", "eraser", "橡皮"],
-  ["weldErase", "eraser-weld", "焊边橡皮"], ["softErase", "eraser-soft", "软边橡皮"], ["tape", "dimensions", "卷尺"], ["axes", "axes", "坐标架"], ["protractor", "protractor", "量角器"],
-  ["compass", "compass", "圆规"], ["knife", "knife", "切割"], ["walk", "walk", "步行"], ["create", "new", "拉出"], ["shrink", "push-pull", "沿法线"],
-  ["paintPen", "pencil", "笔"], ["paintEraser", "eraser", "橡皮"], ["eyedrop", "eyedropper", "吸管"], ["paintBucket", "paint-bucket", "油漆桶"],
-  ["brushGrab", "liquify", "抓"], ["brushDraw", "brush-inflate", "鼓起"], ["brushSmooth", "blur", "抹平"], ["brushFlatten", "brush-flatten", "压平"],
-] as const).map(([t, icon, label]) => [t, { icon, label }]));
-
 function toolbarPart(): UiPart {
   const el = document.getElementById("toolbar")!;
   const tc = base.cursor(), wc = wb.cursor();
@@ -173,7 +166,7 @@ function toolbarPart(): UiPart {
     const mode = wb.get(MODE, SCENE);
     for (const t of RAIL_FIXED[mode] ?? []) {
       if (!REGISTERED.has(t)) continue;   // 底座里没登记的工具不出格子
-      const face = FACES[t] ?? { icon: "icon-missing", label: t };
+      const face = toolFace(t);
       const b = document.createElement("button");
       b.className = "tb-btn"; b.type = "button"; b.dataset.tool = t;
       b.title = RAIL_LABELS[mode]?.[t] ?? face.label;
@@ -215,13 +208,21 @@ function undoButtonsPart(): UiPart & { poke(): void } {
 }
 function hintPart(): UiPart {
   const el = document.getElementById("hint")!, tc = base.cursor();
+  let poked = false;
+  hintPoke = () => { poked = true; };
   const write = (): void => {
+    if (pageNote !== null) { el.textContent = pageNote; return; }
     const st = base.state, lock = st.locks.axis ? ` · 锁 ${st.locks.axis.toUpperCase()}` : st.locks.plane ? ` · 锁 ${st.locks.plane.toUpperCase()}` : "";
     el.textContent = `${st.hint}${lock}${st.typing !== null ? ` · 打的数：${st.typing}` : ""}`;
   };
   write();
   return {
-    sync() { const f = tc.take(); if (f && (f.has("hint") || f.has("locks") || f.has("typing"))) write(); },
+    sync() {
+      const f = tc.take();
+      if (f && (f.has("hint") || f.has("locks") || f.has("typing") || f.has("gesture"))) { pageNote = null; write(); }   // 底座又说话了 = 页面那句让位
+      else if (poked) write();
+      poked = false;
+    },
     close() { tc.close(); },
   };
 }

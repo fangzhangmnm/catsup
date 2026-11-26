@@ -16,7 +16,7 @@ import type { SnapCache } from "../snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../controller/axis-constraint.ts";
 import { pressDown, pressMove, type PressState } from "../controller/hard-press.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX } from "../controller/feel.ts";
-import type { Guide, PointerSample, SnapMark, Tool, ToolCtx, ToolGesture } from "./tool.ts";
+import { axisNameOf, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 
 export interface PointerInput extends PointerSample { readonly kind: "down" | "move" | "up" | "leave" | "cancel" }
 export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
@@ -41,7 +41,6 @@ export interface ToolBase {
 }
 
 const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "guides"];
-const AXES = ["x", "y", "z"] as const;
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
 
@@ -78,7 +77,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const frameOf = () => { const w = snap.world(readEditorScene(doc.reader, scene)?.root ?? scene, readEditorScene(doc.reader, scene)?.activePath ?? []); return w.frame; };
   const locksOf = (): ToolState["locks"] => {
     const c = axisConstraint(axis), F = frameOf();
-    const named = (d: Pt3) => AXES.find((k) => Math.abs(d.x * F[k].x + d.y * F[k].y + d.z * F[k].z) / (Math.hypot(F[k].x, F[k].y, F[k].z) || 1) > 1 - 1e-9) ?? null;
+    const named = (d: Pt3) => axisNameOf(d, F);
     if (c.kind === "line") return { axis: named(c.dir), plane: null };
     if (c.kind === "plane") { const a = named(c.normal); return { axis: null, plane: a ? PLANE_OF[a] : null }; }
     if (c.kind === "planeDir") { const a = named(c.normal); return { axis: named(c.dir), plane: a ? PLANE_OF[a] : null }; }

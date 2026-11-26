@@ -14,7 +14,7 @@ import { clickCalls } from "../select/index.ts";
 import { dragDelta, dragMaxLen } from "../controller/lock-drag.ts";
 import { moveLock, rotateLock, scaleLock } from "../controller/axis-apply.ts";
 import { parseQuantity } from "../controller/units.ts";
-import type { PointerSample, Tool, ToolCtx, ToolGesture } from "./tool.ts";
+import { axisNameOf, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 
 const MICRO = 1e6;
 const SCALE_REF_PX = 40, ROT_STEP = Math.PI / 12, SCALE_STEP = 0.1;
@@ -100,7 +100,7 @@ function makeTool(kind: Kind): Tool {
       let last = at;
       const verb = kind === "move" ? "移动" : kind === "rotate" ? "旋转" : "缩放";
       const callsFor = (A: M34): readonly Call[] => [...adopt, { name: "mesh.transformPoints", args: { guid: layer, points: rows, xform: mul(Minv, mul(A, M)) } }];
-      const guideFor = (dir: Pt3 | null, through: Pt3) => { if (dir) ctx.guides([{ a: add3(through, scale3(dir, -1000)), b: add3(through, scale3(dir, 1000)), axis: null }]); };
+      const guideFor = (dir: Pt3 | null, through: Pt3) => { if (dir) ctx.guides([{ a: add3(through, scale3(dir, -1000)), b: add3(through, scale3(dir, 1000)), axis: axisNameOf(dir, ctx.world().frame) }]); };
       const solve = (c: ToolCtx, s: PointerSample, typed: number | null): M34 => {
         const snapOn = c.config.snapBase !== s.mods.shift;
         if (kind === "move") {
