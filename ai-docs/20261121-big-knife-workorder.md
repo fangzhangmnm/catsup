@@ -6748,3 +6748,69 @@ export interface Mark { readonly pool: PoolId; readonly index: number; readonly 
 - **发布这道闸门留着。** 显示那一层听发布，但只立一个记号（每本开着的账一个，不算任何东西）。引擎 `take()`：开账后的第一次交 null；之后没有这个记号 = 交「没变」（两个空的），底下两本账不取、留着；有记号 = 清掉记号，取底下两本、翻。所以画面什么时候动和现在一样：只在发布之后。
 - **表坏了照现在的做法收拾，不往画的那一头抛。** `PlaceCursor.take()`：补账坏了、从头重算成了 = 交 null（全部重来）；重算也坏 = 也交 null，错照旧记在这张表的 `fault` 上。现在 `#published` 里就是这么做的（交两个 null、不往外抛），搬到 `take()` 里意思不变。
 - 文件开头写的那句改成：发布时这一层只立记号；翻账在引擎取账的那一刻。
+
+## 第三十四刀：拾取——重新做，照老规矩的意思，用新的东西（user 1.688 批 40 分钟）
+
+> written 2026-11-26 04:3x by Claude Fable 5.2（Catsup统筹）。user：「拾取本身重新做可以参考老代码，但是用新的东西」（1.686，语音里说成「实体本身」「脑代码」，1.687 更正）；「不要留任何老的路……老的结构不要有任何 adapt，完全按照新的做」（1.671）；「三十四刀给四十分钟」（1.688）。
+> 统筹读过：`src/editor/pointer-frame.ts` 全文、`src/editor/pick.ts` 的 `occlusionTest` 和 `pickEntity`、各文件 import 了谁、`camera.ts` 对外的口。`screen-index.ts`、`marquee.ts`、`solver.ts` 没读里面。这一刀是肉身：这里错了，文档还是对的。
+
+**做什么**：屏幕上一个位置 → 哪一个摆放上的哪张面 / 哪条边 / 哪个点。读的是新的线自己的东西（走法、认得出的网格、显示几何），不读、不适配老的合成视图和老内核的编号。
+
+### 一、原样搬（它们不认识老结构，是数学和 user 定过的规矩）
+
+- `src/editor/pointer-frame.ts`（指针的度量，user 2026-09-08 定的：桌面的单位 = 视场角的八百分之一，头显 = 度；没有虚拟屏）和 `src/editor/camera.ts`（相机的数学，`OrbitCamera` 实现指针的度量）用 `git mv` 搬到新目录 `src/view/`，意思一个字不改；它们借的向量小函数（`src/kernel/geom.ts`）照旧引，进守卫 #6 的名单。头显那一份（`xr-pointer-frame.ts`）不搬。
+- 开发页的手写相机换成 `OrbitCamera`。
+
+### 二、新写 `src/pick/index.ts`
+
+```ts
+export interface PickHit {
+  readonly path: readonly string[];        // 从根下来的部件 GUID（和 placementOf 的路径同一种）
+  readonly asset: Guid;                     // 哪一份几何
+  readonly domain: "point" | "edge" | "face";
+  readonly row: number;                     // 那一份几何自己表里的行号
+  readonly at: Vec3;                        // 点中的地方，世界坐标，米
+  readonly locked: boolean;                 // 这个物体一路传下来是不是锁着（选不选由上面定）
+}
+export interface PickOptions {
+  readonly tolerance: number;               // 边的容差，本帧的量纲
+  readonly pointTolerance?: number;         // 点自己的半径；不给 = tolerance
+  readonly kinds?: { readonly points?: boolean; readonly edges?: boolean; readonly faces?: boolean };
+  readonly xray?: boolean;
+}
+export function pickAt(reader: AssetReader, root: Guid, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null;
+```
+
+数据从哪来：物体 = `walk`；一份几何的三角形和线 = `displayGeometry`（`tris.face`、`lines.edge` 已经带着行号；**切三角形只许这一份**，所以点得中的 = 画出来的）；点 = 那一份的 `point.position` 活着的行；点、边挨着哪几张面 = 角的表。每点一下现读现算，不留任何东西。
+
+### 三、带过来的规矩（每一条的出处；意思照老的，代码不抄）
+
+| 规矩 | 出处 | 这一刀 |
+|---|---|---|
+| 量距离只经指针的度量，不看屏幕坐标 | user 09-08 | 留 |
+| 点 > 边 > 面。点、边取容差之内度量上最近的；面取沿射线最近的 | 老的 `pickEntity` | 留 |
+| 点、边只在看得见的时候参赛：被前面的面挡住的不算 | user 09-07「有时候选择会选到面后面的东西」 | 留 |
+| 一个点不被自己挨着的面挡；边上的点不被这条边两侧的面挡（按挨着判，不按贴不贴在平面上判） | user 10-27「有些侧面的点选不中」 | 留 |
+| X 光 = 永远不挡；X 光时只拾点和边，不拾面 | user 10-29 | 留 |
+| 点 / 边 / 面三个开关，关掉的那一级不参赛，下一级顶上 | user 10-28 | 留 |
+| 点自己的半径可以单给 | 自由建模那个 14 像素的常量 | 留成参数；常量到工具那一站再接 |
+| 藏着的物体不参赛、也不挡后面的 | 新的线的走法里 `hidden` 的意思 | 新加 |
+| 屏幕上的索引（只看指针附近的候选） | 性能用的算出来的数据 | **不带**。先做对的；要加先报统筹和 user |
+| 对这一次拾取透明的面和边（跳过这一下动作新生的） | N / T 那条 | 不带，到工具那一站 |
+| 折线点不中、软边看情况可不可拾 | 硬表面的折缝；平滑边 | 不带。这一刀边一律可拾；软边跟处境走，第三十五刀定 |
+| 面心的小点 | user 10-29 说先关着 | 不带 |
+| 框选、套索 | `marquee.ts` | 不带，第三十五刀 |
+
+### 四、看得见的
+
+开发页给探针加一个口：在一个屏幕位置点一下 → 交回 `PickHit` → 用 `placementOf(path)` 换成标记画出来。截图三张：点中一张面；点中一条边；点中一个点（点没有标记可画，图上用辅助几何画一个小方块，或者只在探针的输出里报，你定）。
+
+### 五、测试（照 11-26 的规矩）
+
+- 常驻只加一处，挂公共乱走：随机挑一个摆着的、认得出的网格体的一张活着的面，从它中心沿法线退出去一段、朝中心看，`pickAt` 必须交回一张面，而且点中的地方不比那张面的中心更远（挑的那张自己，或者挡在它前面的）。
+- 开发用的随便写，不留进仓。
+- 量一次、只报不改：一万张面的东西上点一下多少毫秒。
+
+### 六、不做
+
+吸附和推理引擎（`solver.ts`）；处境（哪些能选）；选区存哪；高亮悬停；头显。到点照实报做到哪。要改元婴里的口、要加算出来的数据才做得下去：停下来报。
