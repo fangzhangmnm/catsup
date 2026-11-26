@@ -1011,3 +1011,23 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
 - 到这里一百万个点经 document 拖一帧 290 → 约 83 ms；原地写的快路 26 ms。剩下的大头：退回记号（整列写回 + 两本账查戳）、命令记参数时整份抄一次、发一帧的 diff。再往下要换做法（比如不整条重跑），不在这一刀。
 - **收尾（统筹审后两条）**：120e1c9e = set 交进来的值和这一列共用内存时回到原来那条路（每行先读进 buf 再写）。退回记号一百万那档在 d3a190aa 之后又量两遍：19.6、32.8 ms；连前两遍 32.5、32.7，四遍里一遍低三遍高 = 时有时无，不是稳定变慢（d3a190aa 之前两遍 13.6、14.2）。没去查。
 - **掺坏数进公共乱走**（68590377，统筹定成红线）：`test/document-walk-kit.ts badNumbers`，每一下 8% 往一条正式命令（表的写值 / 行号、加行、加列、字节整份 / 按范围写）的参数里掺一个坏数（NaN / ±Infinity / 越界 / 该是整数却不是），数的数组和普通清单都掺；必须被拒，拒了之后东西和戳、每张表每一格、字节、手势的命令、能不能撤销重做逐样不变。一组 10 × 150 下约真掺 51 次，拒的理由全是坏数（参数进门 / 命令登记查形状 / 表自己查值三层）。弄坏六处：命令进门的 f64 快路单坏、表的 f64 快路单坏都绿（另一层照样拦住，所以第 3 截那次「全套照样绿」不是洞没人守，是两层守同一样）；两层一起坏红；只有一层守着的三处（表收 Int32Array 当 u8、字节收 Int32Array 当 u8、表收 Float64Array 当 i32）单坏各自红。
+
+### 第三十三刀：渲染器只认新接口（03:49 开工，user 批 45 分钟；Claude Opus 5.5，Catsup小弟）
+
+- **第一步**（3a806f6f，统筹审过）：接口 `contract/scene-source.ts`（开账 / 取账、face / edge 对照、`placementOf`）、显示那一层的账、公共乱走里「跟着账的镜子 vs 现拿的镜子」。
+- **第二步**：渲染器 `providers/three/render3.ts` 只认 `setSource(源 | null)`。
+  - 每帧先取账（`syncSource`）：取回 null、换了源、显卡画面丢了又回来 = 全部重拿；不然只重拿账上那几份（先摆放、新出现的那份顺手拿几何）。
+  - 一份几何上传：双精度转单精度；面用缺省的灰（214/255，两侧一样，一份缓冲挂 aColor / aColorB 两个名字）；线照当前线稿设定出像素线或粗线，设定换了 = 线全部重拿。
+  - 包围球上传时算（包围盒中心 + 最远的点），场景的球按每个摆放的矩阵挪过去再合成。
+  - 传上显卡之后数组放掉（three 的 `onUpload`）。显存的数在上传那一下记。
+  - 开发页要摆相机：`sceneBounds()`，只在 Renderer3 上，不进契约。
+- **删了**：`contract/stream.ts`；渲染器里的 `setProvider` / `syncPools` / `uploadFaces` / `uploadLines` / `pushRanges` / 老的块 id 标记 / `textureFor` / `texMatFor` / 贴图的槽 / `live*` / `paintGl` / `resetPaintState` / `offscreenGpu` / `onTextureReady`。契约 `render-provider.ts` 跟着删了这些口，`minccino/index.ts` 改成导出 scene-source 的类型。
+- **隔离，没删**：`reference/minccino-texture-paint/`（live-image、offscreen-gpu-gl、offscreen-gpu、四个老类型 + 一页 README，写了源提交和渲染器里哪几个方法用过它们）。tsconfig 不查这个文件夹。
+- **编译**：tsconfig 的 include 改成只列新的线——`lib/`、`src/minccino`、`src/workpiece-view`、`src/freeform`、`src/mesh`、`src/attr`、`src/paint/kernel`、`src/format/triangulate.ts`、`src/types/*.d.ts`（three 和 WebXR 的声明）、`test/`。老测试（`test/run-old.mjs` 登记的 278 个）和老测试的帮手 `test/paint-undo-kit.ts` 一个一个排掉。`src/kernel` 只查被新的线 import 到的那几份。`npx tsc --noEmit -p .` 0 错。
+  - **排掉的老程序文件夹**（不在 include 里）：`src/app`、`src/editor`、`src/paint`（`kernel/` 以外）、`src/controller`、`src/scene`、`src/look`、`src/player`、`src/identity`、`src/crypto`、`src/paint-blob`、`src/format`（`triangulate.ts` 以外）、`src/kernel`（没被 import 的部分）、`src/` 顶上那几个 .ts（app-store、config、crypto-state、encryption、password-verifier、remember-password、store-ui、version）。
+- **测试名单**：`test/run-old.mjs` 停用（文件头写明，名单冻住，只为「登记了没有」那一查）；`par.mjs --old` 只打一句说明、照跑默认那一份。minccino-guard / vocabulary / preset / material 四个挪进 `test/run.mjs`：23 过 0 红，引擎没动。探针表 `test/probes/probe-map.json` 里指着挪走那四个文件的路径删了（守卫要求路径都在）。
+- **第三步（高亮）**：标记改成 `{ pool, index, domain: "face" | "edge", rows?, material }`。行号经 face / edge 对照换成三角形 / 线段；反过来的表（CSR）有人指到那一份时才建，重拿那一份时作废。不给 rows = 整个摆放（变淡 faceDim / edgeDim、隐线 edgeHidden 都是整个摆放）。指着不在的行、不在的摆放 = 当没有，不抛。「踢掉再画」照旧：面按段换材质槽、不画两遍；标记的边拷一份粗线画、底线把那几条踢掉——顶点数组已经放了，拷的那几条向上游再要一遍那一份的线（只在标记变了时）。`front?` 进了 FrameInput：不给 = 都一样（都当赢的那一层）。
+  - **决定（报统筹）**：face / edge 对照留在渲染器里（每个三角形 4 字节、每条线段 4 字节）。上传之后顶点数组放掉了，这两张小表是行号换段的唯一依据。
+  - **补出来的边**：显示那一层从面的环上补出来的边（边那张表里没有的）`lines.edge = -1`，反查表不收它，所以按行号选不到它；整个摆放的标记照样盖到它。
+- **截图**（`node scripts/engine-view/shot.mjs`，无头）：① 方块；② 环切 + 顶面挤出 + 挪两个点；③ 同一个场景选中顶面和顶面上的一条边——顶面整面换成选中色、那条边换色，别的不变。另外临时把线稿设成粗线跑了一遍（选中 / 取消选中各一张，没留进脚本）：粗线、选中的边、取消后换回黑线都对。
+- **全套**：`node test/par.mjs` 30 个文件 391 过 0 红 5 待办（待办是原来就有的）；红线守卫过；画画内核那一套 637 过。

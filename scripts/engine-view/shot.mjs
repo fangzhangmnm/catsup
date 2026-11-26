@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// scripts/engine-view/shot.mjs —— 打包开发页面（scripts/engine-view/main.ts）+ 无头截图两张（大刀第三十二刀）。一律无头。
+// scripts/engine-view/shot.mjs —— 打包开发页面（scripts/engine-view/main.ts）+ 无头截图三张（大刀第三十二刀；第三张 = 第三十三刀的标记）。一律无头。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十二刀）。
 // 用法：node scripts/engine-view/shot.mjs [出图的文件夹]（缺省 scripts/engine-view/out/，不进 git；里面只放截图）。打包的产物在系统临时目录，跑完删。
-// ① 空的形状里 mesh.addPrimitive 一个方块；② 接着环切、把顶面挤出一块、挪顶面的几个点。
+// ① 空的形状里 mesh.addPrimitive 一个方块；② 接着环切、把顶面挤出一块、挪顶面的几个点；③ 同一个场景，选中顶面和一条边（标记）。
 // 依赖：esbuild = tools/esbuild/esbuild（scripts/build.sh 会自动拉）；playwright 借 WeebPaint 的（家族兄弟仓 node_modules；本仓不装）。
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
@@ -57,6 +57,11 @@ try {
     const t2 = v.top(g);
     v.run([{ name: "mesh.transformPoints", args: { guid: g, points: t2.points.slice(0, 2), xform: [1, 0, 0, 0.25, 0, 1, 0, 0, 0, 0, 1, 0.3] } }]);
     v.draw(); return { ...v.info(), cutFace: t.face, top: t2 };
+  });
+  await step("engine-view-3-marks.png", (g) => {
+    const v = globalThis.__engineView, t = v.top(g), e = v.edgeOf(g, t.face);
+    v.mark([{ pool: g, index: 0, domain: "face", rows: [t.face], material: "faceSelected" }, { pool: g, index: 0, domain: "edge", rows: [e], material: "edgeSelected" }]);
+    v.draw(); return { ...v.info(), face: t.face, edge: e };
   });
 } finally { await browser.close(); server.close(); rmSync(build, { recursive: true, force: true }); }
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }

@@ -3,7 +3,7 @@
 //   node test/par.mjs                          全套（npm test）：登记处 test/run.mjs 里的全部 + 红线守卫 + 画画内核那一套，一起并行
 //   node test/par.mjs --changed [--since=提交]   只跑被改到的（npm run test:changed）；默认从和 main 分叉的地方算，加上没提交的、没跟踪的
 //   node test/par.mjs --files=a.test.ts,b.test.ts   点名
-//   --old                                      连老程序的测试一起（登记在 test/run-old.mjs；第三十一刀丙：这条分支默认不跑）
+//   --old                                      停用了（大刀第三十三刀：老程序在这条分支上不编译）；只打一句说明
 //   --jobs=N（默认 min(8, 核数 − 2)）  --dry（只打选中了哪些，不跑）  --verbose（每条都打）  --times（打最慢的 15 个）  --no-retry
 //
 // 登记处只有一个 = test/run.mjs 的 import 行（串跑 `npm run test:serial` 照旧走它）。工人 = test/par-worker.mjs，一次一份文件。
@@ -28,8 +28,9 @@ const readRegistry = (f) => [...fs.readFileSync(path.join(HERE, f), "utf8").matc
 export const REGISTRY = readRegistry("run.mjs");
 /** 老程序的测试 = test/run-old.mjs；默认不跑，--old 才跑（第三十一刀丙，2026-11-26 Opus）。 */
 export const OLD_REGISTRY = readRegistry("run-old.mjs");
-/** 这一次能选的：默认 = REGISTRY；--old = 两份。 */
-const POOL = flag("old") ? [...REGISTRY, ...OLD_REGISTRY] : REGISTRY;
+/** 这一次能选的 = REGISTRY。老程序那份名单停用了（大刀第三十三刀：渲染器只认新接口，老程序在这条分支上不编译）；名单留着只为「登记了没有」那一查。 */
+const POOL = REGISTRY;
+if (flag("old")) console.log("--old 停用了：老程序（test/run-old.mjs 登记的那些）在这条分支上不编译（大刀第三十三刀，渲染器只认新接口）。下面只跑默认那一份。");
 /** test/ 下写了却两份都没登记的测试文件（不会跑）。守卫 test/test-tiers-guard.test.ts 也查这个。 */
 export const unregistered = () => fs.readdirSync(HERE).filter((f) => f.endsWith(".test.ts") && !REGISTRY.includes(f) && !OLD_REGISTRY.includes(f));
 
@@ -209,7 +210,7 @@ async function main() {
     if (sel.probes.length) { console.log("这次改动建议跑的探针（不自动跑；node test/probes/<名字>，先起本地服务）："); for (const p of sel.probes) console.log(`  ${p.probe}  ${dim("← " + p.why)}`); }
     files = sel.files.map((x) => x.file); extras = sel.extras;
     header = sel.full ? "全套" : "被动过的";
-  } else { files = [...POOL]; extras = Object.keys(EXTRAS); header = flag("old") ? "全套（连老程序）" : "全套"; }
+  } else { files = [...POOL]; extras = Object.keys(EXTRAS); header = "全套"; }
   if (DRY) return;
 
   const extraP = Promise.all(extras.map(runExtra));

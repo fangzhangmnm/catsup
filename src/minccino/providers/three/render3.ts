@@ -43,9 +43,8 @@ import { Residency, type ResidentId, residentsOf } from "./residency.ts";
 import { OverlayMarksDrawer } from "./overlay-marks.ts";
 import type { OverlayCtx, OverlayItem, OverlayLines } from "../../overlay/index.ts";
 import type { RenderProvider, MarkAccent, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput, Mark, FaceSlot, LineSlot } from "../../index.ts";
-import { DEFAULT_VIEW_BUDGET, GRID_FINEST_PX, ladderWindow, WORLD_FRAME3, planFrame, checkBudget, type BudgetReport, type CameraSource, type Chunk, type ChunkSide, type Frame3, type MaterialRef, type TextureRef, type LiveImage, type Measurement, type PassDecl, type StreamProvider, type Vec3, type View, type ViewportSize, type Xform12 } from "../../index.ts";   // 流契约：块 → 显卡（步 3）；视图 + frame graph（步 4）；相机来源 / 视口 / 坐标架（6c）
-import { LiveTextures } from "./live-image.ts";
-import { GlOffscreenGpu } from "./offscreen-gpu-gl.ts";   // 画进离屏图的小显卡接口（1-4b 薄层）   // 活的图（画；贴图主线 1-3c）：专用显示图 + 拷贝那一遍
+import { DEFAULT_VIEW_BUDGET, GRID_FINEST_PX, ladderWindow, WORLD_FRAME3, planFrame, checkBudget, type BudgetReport, type CameraSource, type Frame3, type Measurement, type PassDecl, type Vec3, type View, type ViewportSize, type Xform12 } from "../../index.ts";   // 视图 + frame graph（步 4）；相机来源 / 视口 / 坐标架（6c）
+import type { SceneSource, SceneCursor, PoolId, PoolGeometry } from "../../contract/scene-source.ts";   // 内容那一道：开账、取账、逐份拿（大刀第三十三刀）
 import { PALETTE } from "../../palette.ts";
 import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
@@ -89,12 +88,27 @@ const XR_DEFAULT = { foveation: 0, framebufferScale: 1.0 };
  * 这样没被画的那套颜色的局部上传也不会一直攒着。缓冲直接包池网格的大数组（不拷），改过哪段只传哪段（addUpdateRange）。
  */
 /** 贴图面却没有图（不该有：提供者只给有图的材质开贴图块）：灰占位的缓存键。 */
-const isLive = (m: TextureRef | LiveImage): m is LiveImage => (m as LiveImage).kind === "live";
-const NO_MAP: object = Object.freeze({});
-interface GpuFaces { readonly id: string; version: number; /** 块现在的材质 / 哪一侧（每次上传都跟着块：同一个块 id 的材质引用会换——图换了、画冷热换了；以前只在第一次建时记，撤销后旧贴图还画着、解码缓存放不掉，施工单十九第 1 刀查出来的）。 */ mat: MaterialRef | null; side: ChunkSide | null; readonly attrs: Record<string, any>; readonly geo: any; count: number; gen: number; }
-interface GpuLines { readonly id: string; version: number; readonly instanced: boolean; readonly bufs: Record<string, any>; readonly geo: any; count: number; gen: number; }
+/** 一份几何（PoolId）在显卡上的样子（大刀第三十三刀）：面 / 线各一份几何；顶点数组传上显卡之后放掉（只剩显卡上那份）；
+    包围球在上传那一下算好；face / edge 两个对照留着（比顶点小得多：每个三角形 / 每段线 4 字节），高亮指到这一份时才按它建反过来的表。 */
+interface GpuPool {
+  faces: { geo: any; count: number } | null;
+  lines: { geo: any; count: number; instanced: boolean } | null;
+  face: Int32Array; edge: Int32Array;
+  /** 反过来的表（行号 → 三角形 / 线段）：有人指到这一份时才建，几何重拿时作废。 */
+  faceRev: Rev | null; edgeRev: Rev | null;
+  /** 这份几何自己坐标里的包围球；没顶点 = null。 */
+  sphere: { c: Vec3; r: number } | null;
+  /** 摆放的矩阵（每个 12 个双精度）+ 每个摆放一组槽节点。 */
+  mats: Float64Array; nodes: SlotNodes[];
+  /** 显卡上这份占的字节（上传那一下数好；数组放掉之后数不了）。 */
+  bytes: number;
+}
+/** 行号 → 段（CSR）：第 r 行的段 = at[off[r]] … at[off[r + 1] - 1]。 */
+interface Rev { off: Int32Array; at: Int32Array }
+/** 标记换成的段（渲染器自己的，不出这个文件）：顶点 / 实例偏移 + 个数 + 材质槽。 */
+interface Seg { readonly start: number; readonly count: number; readonly material: FaceSlot | LineSlot }
 /** 一个槽（实例 / group 出现的一个位置）的 three 节点：一个 Group 带矩阵，下面纯色面 / 贴图面 / 原生线 / 粗线，几何全是共享引用。 */
-interface SlotNodes { thickOwn?: ThickOwn | null; root: any; plain: any; /** 这个槽的面现在用的源几何 / 材质 / 块 id（标记按它分段，刀 b）。 */ plainSrc: any; plainMat: any; plainChunk: string | null; tex: { mesh: any; src: any; mat: any; chunk: string | null }[]; pixel: any; thick: any; /** 线现在的底材质 / 块 id（线的标记按它换材质，刀 c）。 */ thickMat: any; pixelMat: any; linesChunk: string | null; /** 原生线的源几何（选中边按段分材质用）/ 粗线被标记那几条的拷贝 + 它的隐线版（X 光）。 */ pixelSrc: any; thickMark: any; thickMarkHidden: any; /** 这个槽的线这一帧画不画、粗线还是像素线（隐线标记按它开节点）。 */ linesVisible: boolean; thickLines: boolean; xpixel: any; xthick: any; gen: number; /** 上次应用的标记签名；标记的几何 = 共享源几何的属性 + 自己的索引分段（块 id → 几何）。 */ markKey: string; marked: Map<string, MarkedGeo> }
+interface SlotNodes { thickOwn?: ThickOwn | null; root: any; plain: any; /** 这个槽的面现在用的源几何 / 材质 / 块 id（标记按它分段，刀 b）。 */ plainSrc: any; plainMat: any; pixel: any; thick: any; /** 线现在的底材质 / 块 id（线的标记按它换材质，刀 c）。 */ thickMat: any; pixelMat: any; /** 原生线的源几何（选中边按段分材质用）/ 粗线被标记那几条的拷贝 + 它的隐线版（X 光）。 */ pixelSrc: any; thickMark: any; thickMarkHidden: any; /** 这个槽的线这一帧画不画、粗线还是像素线（隐线标记按它开节点）。 */ linesVisible: boolean; thickLines: boolean; xpixel: any; xthick: any; gen: number; /** 上次应用的标记签名；标记的几何 = 共享源几何的属性 + 自己的索引分段（块 id → 几何）。 */ markKey: string; marked: Map<string, MarkedGeo> }
 // SlotNodes.thickOwn：见 ThickOwn（syncThickMarks 用；没标记 = null，底线用共享块）
 interface MarkedGeo { geo: any; src: any; index: any }
 /** 被标记的槽的粗线底线：共享块的位置 / 颜色 / 两侧面，只有「旗」那一列自己拷（被标记的写 -1 = 着色器收成零宽 = 不画）。 */
@@ -274,23 +288,26 @@ export class Renderer3 implements RenderProvider {
   // ---- 池级几何（#22 池级局部性，2026-10-21）：每个槽一组节点 + 每个 kernel 一份共享几何；选中 / 悬停走覆盖层 ----
   private pixelMat: any;                            // 原生线材质（顶点色，共享）
   private edgeDimMat: any; private pixelDimMat: any;   // 淡出的边（刀 c）：整组一色
-  private texMats = new Map<object, any>();         // 贴图材质对象 → 共享 ShaderMaterial（uMap）
   private slotNodes = new Map<string, SlotNodes>();
-  /** 块（流契约 Chunk.id）→ 显卡几何：两代没人用的释放。池网格本体住编辑器那边的流提供者（stream-provider.ts），这里只有显卡副本。 */
-  private chunkGpus = new Map<string, GpuFaces | GpuLines>();
-  private provider: StreamProvider | null = null;
+  /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
+  private source: SceneSource | null = null;
+  private cursor: SceneCursor | null = null;
+  private readonly gpus = new Map<PoolId, GpuPool>();
+  /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
+  private refetchAll = true;
+  /** 线现在是粗线（实例）还是像素线；线稿设定换了 = 线全部重拿。 */
+  private linesThick = false;
+  /** 内容变了几回（槽节点换了 / 几何换了）：穿衣服的键、遮蔽烘焙的键都用它。 */
+  private contentGen = 0;
+  private sphereCache: { c: Vec3; r: number } | null = null; private sphereGen = -1;
   /** 这一帧的视图对象（画到哪 + 分辨率 + 预算 + 画质档；Minccino 契约 View）和 frame graph 的规划（哪些 pass 跑）。探针 / 血槽位读。 */
   lastView: View | null = null;
   /** 血槽位（步 7）：上一帧实测（毫秒 / 显存估算 / draw call / 三角）和预算核对（超了哪几项 + 一句披露；披露的 UI 归 Opus / 上线后）。 */
   lastMeasurement: Measurement | null = null;
   lastBudget: BudgetReport | null = null;
   lastPlan: { order: readonly string[]; pruned: readonly string[] } | null = null;
-  private syncGen = 0;
-  private poolKey = "";
-  /** 提供者没给内容键时的帧号（= 每帧都拉）。 */
-  private frameNo = 0;
+  private dressKey = "";
   private emptyGeo: any; private emptyLineGeo: any;
-  private texCache = new Map<object, any>();                                  // 贴图对象（契约 TextureRef）→ three Texture（原图解码一次；两个材质用同一张图只解一次，2026-11-10）
   private faceMatOther: any;
   private faceMatFront: any; private faceMatOtherFront: any;   // 单面身体（mesh）的两份：只画正面（剔背面 = user 10-27「enforce backface culling」）
   private edgeMat: any;
@@ -347,6 +364,7 @@ export class Renderer3 implements RenderProvider {
   readonly xr: XRFacade;
 
   constructor(canvas: HTMLCanvasElement, perf: PerfSink = NOOP_PERF) {
+    canvas.addEventListener?.("webglcontextrestored", () => { this.refetchAll = true; });   // 显卡画面丢了又回来：顶点数组早放了，全部重拿（第三十三刀）
     this.perf = perf;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.scene = new THREE.Scene();
@@ -638,7 +656,7 @@ export class Renderer3 implements RenderProvider {
       cam3.near = input.near ?? 0.05; cam3.far = 2000;
     } else {
       this.rig.position.set(0, 0, 0); this.rig.rotation.set(0, 0, 0);
-      cam3 = this.syncCamera(cam, vp, this.provider?.bounds?.() ?? null);   // 场景包围球归提供者（内容有多大只有它知道）
+      cam3 = this.syncCamera(cam, vp, this.sceneSphere());   // 场景包围球：上传那一下每份几何各算好，这里按摆放合起来
     }
     this.syncLineScale(presenting);
     // ---- 视图对象 + frame graph（步 4）：现状 = 四组往一张画布上追加画的 pass（膜 / 边、地面网格、叠加层、X 光），还是 three 的一个渲染调用；
@@ -667,10 +685,12 @@ export class Renderer3 implements RenderProvider {
       this.envSky = new EnvSky(); this.pbr = new PbrMaterials(this.aoBaker.uniforms, this.envSky, DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
       this.pbr.ground.layers.set(GROUND_LAYER); this.scene.add(this.pbr.ground);
     }
-    const pk = `${this.provider?.contentKey?.() ?? `#${this.frameNo++}`}:${this.lineStyleInUse()}:${this.framePreset.id}:${this.frameScreen.id}`;
-    if (pk !== this.poolKey) { this.poolKey = pk; this.perf.time("syncPools", () => this.syncPools()); }
+    this.perf.time("syncSource", () => this.syncSource());   // 取账：变了的那几份重拿（null = 全部重拿）
+    const fr = input.front?.() ?? null, frontKey = fr ? fr.map((x) => `${x.pool}#${x.index}`).sort().join("|") : "*";
+    const dk = `${this.contentGen}:${this.lineStyleInUse()}:${this.framePreset.id}:${this.frameScreen.id}:${frontKey}`;
+    if (dk !== this.dressKey) { this.dressKey = dk; this.dress(fr ? new Set(fr.map((x) => `${x.pool}#${x.index}`)) : null); }
     this.syncPaper(cam3);   // 平涂 / 地面 / 遮蔽（剪纸）：没用到 = 地面藏着、什么都不建
-    this.syncMarks(input.marks ? input.marks() : []);   // 标记（选中 / 悬停的面换材质槽；刀 b）：拉完流之后，块 id 才稳定
+    this.syncMarks(input.marks ? input.marks() : []);   // 标记（选中 / 悬停的面换材质槽；刀 b）：行号经 face / edge 对照换成顶点段
 
     // ---- 地面网格 + 三色轴：跟上下文的帧（绘图轴 / 组的轴）与格距走（0.11 ⑤）----
     // 显示不细分（user 2026-10-25「即使开了，grid也不应该在显示层细分」「sub incremental就是sub刻度的」）：吸附的 1/5、1/10 只管吸，像尺子上的小刻度，不画成网格线
@@ -699,18 +719,15 @@ export class Renderer3 implements RenderProvider {
     this.overlayLines.sync(items.filter((it): it is OverlayLines => it.kind === "lines"), styled && this.lineStyleInUse() === "pixel", styled);   // 像素那条路：细线 = 1 像素 GL 线（和模型的边同一条规矩）
     this.overlayMarks.sync(items.filter((it) => it.kind !== "lines") as Exclude<OverlayItem, OverlayLines>[], this.dpr, styled ? this.styledK() : 1, styled);
 
-    if (this.live?.update()) this.renderer.resetState();   // 活的图（画）：问一遍、有变的拷进显示图、统一作废一次 three 的状态缓存；一张都没有 = 什么都不做
     const t0 = performance.now();
     const info3 = this.renderer.info;
     if (!styled) this.renderer.render(this.scene, cam3);
     else { info3.autoReset = false; info3.reset(); try { this.renderStyled(cam3); } finally { info3.autoReset = true; } }
-    // ---- 血槽位（步 7）：三个数 + 预算核对。显存 = 块的显卡副本 + 贴图的估算（three 不报字节数）+ 风格的小图 ----
+    // ---- 血槽位（步 7）：三个数 + 预算核对。显存 = 每份几何的显卡副本 + 风格的小图 ----
     const info = info3?.render;
     // 显存 = 实际常驻的（常驻表；以前只算当前画风的那几块：切过别的画风后显存比显示的多）
     let bytes = this.residency.bytes();
-    for (const g of this.chunkGpus.values()) for (const a of Object.values("attrs" in g ? g.attrs : g.bufs) as any[]) bytes += a.array?.byteLength ?? 0;
-    for (const t of this.texCache.values()) { const im = t.image; if (im && im.width) bytes += im.width * im.height * 4; }
-    bytes += this.live?.bytes() ?? 0;   // 画的显示图（活的 + 冷的合成图；ExternalTexture 没有 image，上一行数不到）
+    for (const g of this.gpus.values()) bytes += g.bytes;   // 每份几何上传那一下数好的（数组传上去就放了）
     const m: Measurement = { frameMs: performance.now() - t0, vramMb: bytes / 1048576, drawCalls: info?.calls ?? 0, triangles: info?.triangles ?? 0, passes: this.lastPlan?.order.length ?? 0 };
     this.lastMeasurement = m; this.lastBudget = this.lastView ? checkBudget(m, this.lastView.budget) : null;
     const P = this.perf;
@@ -735,11 +752,11 @@ export class Renderer3 implements RenderProvider {
     const p = this.framePreset, L = p.light;
     // 走哪条按画风递交的名单（residentsOf，和常驻表同一个来源）；藏 / 亮归常驻表，这里不开关任何东西（以前各条分支记得藏别人的——早退那条漏了写实的海天地面）
     if (!this.paper || !(this.wanted.has("paperGround") || this.wanted.has("pbrGround"))) return;
-    const sphere = this.provider?.bounds?.() ?? null;
+    const sphere = this.sceneSphere();
     const env = L.env, az = (env?.sunAz ?? 0) * Math.PI / 180, el = (env?.sunEl ?? 0) * Math.PI / 180;
     const sunW = env ? { x: Math.sin(az) * Math.cos(el), y: Math.cos(az) * Math.cos(el), z: Math.sin(el) } : null;   // 世界（z 上）；实验室坐标 = (x, z, −y)
     if (L.ao && this.aoBaker) {
-      const ck = this.provider?.contentKey?.() ?? "static", now = performance.now();
+      const ck = `c${this.contentGen}`, now = performance.now();
       if (ck !== this.aoSeen) {
         this.aoSeen = ck; this.aoChangedAt = now;
         if (this.aoBaked !== "") { if (this.aoTimer) clearTimeout(this.aoTimer); this.aoTimer = setTimeout(() => { this.aoTimer = null; this.onRedrawWanted?.(); }, AO_QUIET_MS + 10); }
@@ -852,7 +869,7 @@ export class Renderer3 implements RenderProvider {
     if (this.renderer.xr.isPresenting) throw new Error("captureRgba: not available during an XR session");
     const vp = input.viewport;
     const rt = new THREE.WebGLRenderTarget(vp.w, vp.h, { depthBuffer: true });
-    this.poolKey = "";   // 强制重拉；选区 / 悬停不进缩略图 = 调用方递的是干净视图（叠加层里没有高亮，画家自己藏）
+    this.dressKey = "";   // 强制重穿衣服；选区 / 悬停不进缩略图 = 调用方递的是干净视图（叠加层里没有高亮，画家自己藏）
     this.capturing = true;   // 缩略图 = 模型本身，画白模（风格是视图）
     try {
       this.renderer.setRenderTarget(rt);
@@ -866,129 +883,31 @@ export class Renderer3 implements RenderProvider {
     } finally {
       this.renderer.setRenderTarget(null);
       rt.dispose();
-      this.poolKey = ""; this.capturing = false;   // 下一帧按主视图重拉
+      this.dressKey = ""; this.capturing = false;   // 下一帧按主视图重穿
     }
   }
 
-  /**
-   * 全部膜 → 几何：无贴图材质的一份（三角汤 + 法向 + sRGB 顶点色 = 材质颜色 × 状态色），每种贴图材质一份（+UV）。
-   * 平滑组（0.8，user「平滑组是一个很重要的概念，好好设计一下」）：被 **smooth** 边连起来的膜 = 一个平滑组，组内顶点法向 = 含该顶点的膜法向按内角加权平均；
-   * soft（不画线）与 smooth（插值法向）是两个独立的边层（SU 的 Soft / Smooth），推拉侧棱两者都给、软化工具默认两者都给。
-   */
-  private textureFor(map: TextureRef | LiveImage | undefined): any {
-    if (map && isLive(map)) return this.liveTextures().textureFor(map);   // 活的图（画）：专用显示图，不进解码缓存、不跟画风换过滤
-    const key: object = map ?? NO_MAP;
-    let tex = this.texCache.get(key);
-    if (tex) return tex;
-    const paintBase = map && !isLive(map) ? map.paint?.base : undefined;   // 画的合成图：解好之前占位用材质的底色（1-8b 统筹审查：不许先闪一下灰）
-    const fill = paintBase ? [0, 1, 2].map((i) => Math.round(Math.min(1, Math.max(0, paintBase[i] ?? 1)) * 255)) : [200, 200, 200];
-    tex = new THREE.DataTexture(new Uint8Array([fill[0], fill[1], fill[2], 255]), 1, 1);
-    tex.colorSpace = THREE.NoColorSpace;   // 存的就是 sRGB 的数、不自动解码（颜色空间约定）
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.needsUpdate = true;
-    this.applyTexFilter(tex);
-    this.texCache.set(key, tex);
-    const bytes = map?.bytes, paint = !!map?.paint;   // 画的合成图（1-8b）：和活的图同一种取样，第 0 行 = 画布第 0 行（不翻）
-    if (map && bytes && typeof createImageBitmap === "function") {
-      const blob = new Blob([bytes as BlobPart], { type: map.mimeType });
-      createImageBitmap(blob, { imageOrientation: paint ? "none" : "flipY" }).then((bmp) => {
-        // 解好的位图要换成一张**普通** Texture：占位的是 DataTexture，three 按 `image.data` 上传，塞进去的 ImageBitmap 没有 data →
-        // texSubImage2D「no pixels」→ 贴图面全黑（2026-10-29 截图基线 box-textured 抓到的；Claude Fable 5.1）。换对象、材质的 uMap 跟着换。
-        if (this.texCache.get(key) !== tex) { bmp.close?.(); return; }   // 这张图已经被回收：这份解码作废
-        // 画的合成图：显示图归活的图那个模块建（第 0 级原样、缩小图同一份算法）——冷的和解开后热的才逐像素一样（2026-11-11：three 的 generateMipmap 和它对不上）
-        let real: any;
-        if (paint) { real = this.liveTextures().fromBitmap(bmp, !!map.paint?.tile); this.renderer.resetState(); }   // 平铺的画的合成图：重复平铺、过滤跟画风（同活的那张）
-        else {
-          real = new THREE.Texture(bmp);
-          real.colorSpace = THREE.NoColorSpace; real.wrapS = real.wrapT = THREE.RepeatWrapping;   // RGBA8：取样拿到 sRGB 的数（颜色空间约定）；缩小图是驱动做的，在 sRGB 的数上平均
-          real.flipY = false; real.generateMipmaps = true; real.minFilter = THREE.LinearMipmapLinearFilter;
-          real.needsUpdate = true; this.applyTexFilter(real);
-        }
-        this.texCache.set(key, real);
-        for (const bySide of this.texMats.values()) for (const m of bySide.values()) if (m.uniforms.uMap.value === tex) m.uniforms.uMap.value = real;   // 用这张图的每个材质（可能不止一个）
-        const tu = this.texU.get(key); if (tu) tu.value = real;   // 风格材质（写实）的那份也换
-        tex.dispose();
-        this.onTextureReady?.();
-      }).catch(() => { /* 解码失败：留灰占位 */ });
-    }
-    return tex;
-  }
-  /**
-   * 缓存的命跟着内容（施工单十九第 1 刀规矩 2）：提供者说内容不再持有的图 / 材质引用，解码缓存、贴图 uniform、贴图材质、风格材质里一并放掉。
-   * 先摘账再释放：还在解的那一份解完看见缓存里不是自己了，自己作废（textureFor）。换文件 / 新建 = 旧的全不在持有里 = 全清。
-   */
-  private releaseUnretained(): void {
-    const held = this.provider?.retained?.();
-    if (!held) return;
-    for (const [key, tex] of this.texCache) {
-      if (key === NO_MAP || held.images.has(key)) continue;
-      this.texCache.delete(key);
-      if (tex?.userData?.paint) this.live?.dropStatic(tex); else tex?.dispose?.();
-    }
-    for (const [key, u] of this.texU) if (key !== NO_MAP && !held.images.has(key)) { this.pbr?.dropMap(u); this.texU.delete(key); }
-    for (const [mat, bySide] of this.texMats) if (!held.materials.has(mat)) { for (const m of bySide.values()) m.dispose(); this.texMats.delete(mat); }
-  }
-  /** 贴图的 uniform 对象（风格的材质共用：解码完换贴图时在同一个对象里换值）。 */
-  private texU = new Map<object, { value: unknown }>();
-  private texUniform(map: TextureRef | LiveImage | undefined): { value: unknown } { const key: object = map ?? NO_MAP; let u = this.texU.get(key); if (!u) { u = { value: this.textureFor(map) }; this.texU.set(key, u); } return u; }
-  /** 贴图异步解好后的回调（app 层接 editor.draw）。 */
-  onTextureReady: (() => void) | null = null;
-  /** 活的图（画）的专用显示图：第一次用到时建；显卡画面丢了忘掉原始 GL 对象、恢复后重拷。 */
-  private live: LiveTextures | null = null;
-  private liveTextures(): LiveTextures {
-    if (!this.live) { const lt = new LiveTextures(this.renderer.getContext()); lt.mipSpace = this.preset.material.mixSpace; lt.tileNearest = this.preset.material.texFilter === "nearest"; this.live = lt; this.renderer.domElement.addEventListener?.("webglcontextlost", () => lt.lost()); }
-    return this.live;
-  }
-  /** 画画内核共用的显卡画面（契约 RenderProvider.paintGl）。 */
-  paintGl(): WebGL2RenderingContext | null { const gl = this.renderer.getContext(); return typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext ? gl : null; }
-  /** 内核动过显卡了：three 作废自己缓存的状态。 */
-  resetPaintState(): void { this.renderer.resetState(); }
-  private offscreen: GlOffscreenGpu | null = null;
-  /** 画进离屏图的小显卡接口（契约 RenderProvider.offscreenGpu）：第一次要的时候建；画面丢了忘掉原始 GL 对象（程序和图由用的人重建）。 */
-  offscreenGpu(): GlOffscreenGpu | null {
-    if (this.offscreen) return this.offscreen;
-    const gl = this.paintGl();
-    if (!gl) return null;
-    const og = new GlOffscreenGpu(gl, () => this.renderer.resetState());
-    this.renderer.domElement.addEventListener?.("webglcontextlost", () => og.lost());
-    return (this.offscreen = og);
-  }
-  /** 探针：上一次拷活的图花了多少毫秒；现在登记着几张。 */
-  liveMips(mode: "region" | "full" | "driver"): void { this.liveTextures().setMipMode(mode); }
-  liveFrameMs(): { copy: number; mips: number } { return { copy: this.live?.frameCopyMs ?? 0, mips: this.live?.frameMipsMs ?? 0 }; }
-  liveVerify(): ReturnType<LiveTextures["verify"]> { if (!this.live) return []; const r = this.live.verify(); this.renderer.resetState(); return r; }
-  liveStats(): { images: number; copyMs: number; frameCopyMs: number } { return { images: this.live?.size ?? 0, copyMs: this.live?.lastCopyMs ?? 0, frameCopyMs: this.live?.frameCopyMs ?? 0 }; }
 
   /** 线稿风格（视图菜单「粗线稿」）：池的边换粗线 / 像素线 = 重拉一次（块不变，槽节点换几何）。 */
-  setLineStyle(style: LineStyle): void { if (this.lineStyle !== style) { this.lineStyle = style; this.poolKey = ""; } }
+  setLineStyle(style: LineStyle): void { if (this.lineStyle !== style) { this.lineStyle = style; this.dressKey = ""; } }
   /** 这一帧的 pass 声明：白模 = 膜 + 边直接画进 frame；风格 = 场景画进小图 → 后处理 → 放大（minccino/preset presetPasses）。地面网格 / 叠加层 / X 光往 frame 上追加画。开关 = 在不在表里。
    *  XR 会话里先只走白模（风格的小图 / 放大还没接两只眼——视图菜单那行的提示写着）。 */
   private passes(): PassDecl[] { return presetPasses(this.currentPreset(), this.currentScreen()); }
   /** 这一帧该用的预设：XR 会话里 / 截缩略图时 = 白模。 */
   private currentPreset(): Preset { return this.renderer.xr.isPresenting || this.capturing ? PRESETS.white : this.preset; }
   private currentScreen(): ScreenPreset { return this.renderer.xr.isPresenting || this.capturing ? SCREENS.native : SCREENS[this.screen ?? this.preset.screen]; }
-  setScreen(id: ScreenId | null): void { if (this.screen !== id) { this.screen = id; this.poolKey = ""; } }
+  setScreen(id: ScreenId | null): void { if (this.screen !== id) { this.screen = id; this.dressKey = ""; } }
   getScreen(): ScreenId | null { return this.screen; }
   private accent: MarkAccent | null = null;
-  setAccent(a: MarkAccent | null): void { if (this.accent !== a) { this.accent = a; this.poolKey = ""; } }   // 重跑标记（颜色在材质 / 拷贝里）
+  setAccent(a: MarkAccent | null): void { if (this.accent !== a) { this.accent = a; this.dressKey = ""; } }   // 重跑标记（颜色在材质 / 拷贝里）
   getAccent(): MarkAccent | null { return this.accent; }
   /** 风格（视图 ☰「风格」）：换了 = 重拉一次（线稿画不画）、面 shader 换明暗档、贴图换过滤。 */
   setPreset(id: PresetId): void {
     const p = PRESETS[id] ?? PRESETS.white;
     if (p === this.preset) return;
-    this.preset = p; this.poolKey = "";
-    for (const t of this.texCache.values()) this.applyTexFilter(t);
-    if (this.live?.setMipSpace(p.material.mixSpace)) this.renderer.resetState();   // 画的显示图：缩小图换平均的空间（复古 sRGB / 写实线性），整套重做
-    if (this.live?.setTileFilter(p.material.texFilter === "nearest")) this.renderer.resetState();   // 平铺的画：过滤跟画风（和自由的图同一条规矩，施工单二十一第 3 刀）
+    this.preset = p; this.dressKey = "";
   }
   getPreset(): PresetId { return this.preset.id as PresetId; }
-  /** 贴图过滤跟预设走（像素风 = 最近邻；不改资产，只改采样）。 */
-  private applyTexFilter(t: any): void {
-    if (t.userData?.paint) return;   // 画的合成图：取样方式固定（1-8b），不跟画风换
-    const nearest = this.preset.material.texFilter === "nearest";
-    const mag = nearest ? THREE.NearestFilter : THREE.LinearFilter, min = nearest ? THREE.NearestFilter : (t.isDataTexture ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter);
-    if (t.magFilter !== mag || t.minFilter !== min) { t.magFilter = mag; t.minFilter = min; t.needsUpdate = true; }
-  }
   /** 缩略图截图时只画白模（缩略图 = 模型，不是视图）。 */
   private capturing = false;
   getLineStyle(): LineStyle { return this.lineStyle; }
@@ -1003,94 +922,217 @@ export class Renderer3 implements RenderProvider {
   lateIds(): string[] { return [...this.overlayLines.idsIn("late"), ...this.overlayMarks.idsIn("late")]; }
   overlayVisible(id: string): boolean { return this.overlayLines.isVisible(id) || this.overlayMarks.isVisible(id); }
   /** 引擎这边的入口：流提供者（编辑器那边的 EditorStreamProvider；骨架稿 v2 不变量 2：引擎拉、提供者吐）。 */
-  setProvider(p: StreamProvider): void { this.provider = p; this.poolKey = ""; }
-  /** 拉一帧流 → 块进显卡 → 每个放置一组槽节点（矩阵 + 按活动 / 淡出 / 单面挑材质和几何）。 */
-  private syncPools(): void {
-    if (!this.provider) throw new Error("render3: no stream provider (editor wires EditorStreamProvider before the first draw)");
-    const frame = this.provider.pull({ view: "main", eye: this.lastView?.camera.eye, bands: [{ near: 0, far: Infinity }], budget: {} });   // 小学：一带、预算只记不裁
-    this.syncGen++;
-    this.releaseUnretained();
-    if (this.live?.size) { const used = new Set<object>(); for (const ch of frame.chunks) if (ch.material?.map) used.add(ch.material.map); for (const im of this.live.images()) if (!used.has(im)) this.live.drop(im); }   // 没有块用的活的图：放掉显示图
-    const byPool = new Map<string, { plain: GpuFaces | null; tex: GpuFaces[]; lines: GpuLines | null }>();
-    this.perf.time("poolMesh.upload", () => {
-      for (const ch of frame.chunks) {
-        let pb = byPool.get(ch.pool);
-        if (!pb) { pb = { plain: null, tex: [], lines: null }; byPool.set(ch.pool, pb); }
-        if (ch.kind === "lines") pb.lines = this.uploadLines(ch);
-        else { const gf = this.uploadFaces(ch); if (gf.mat && gf.side) pb.tex.push(gf); else pb.plain = gf; }
+  /** 内容那一道（大刀第三十三刀）：换了源 / 不给源 = 下一帧全部重拿；开着的那本账合上。 */
+  setSource(src: SceneSource | null): void {
+    if (src === this.source) return;
+    this.cursor?.close(); this.cursor = null; this.source = src; this.refetchAll = true;
+  }
+  /** 场景的包围球（先取一次账，好让相机在画之前就知道东西在哪；不在契约里，给开发页 / 探针摆相机用）。没有内容 = null。 */
+  sceneBounds(): { c: Vec3; r: number } | null { this.syncSource(); return this.sceneSphere(); }
+  /** 取账：null = 全部重拿；不然只重拿账上那几份（摆放先，新出现的那份顺手拿几何）。线稿设定换了 = 线全部重拿（这里跟几何一起拿）。 */
+  private syncSource(): void {
+    const src = this.source;
+    if (!src) { if (this.gpus.size) { for (const p of [...this.gpus.keys()]) this.dropPool(p); this.contentGen++; } return; }
+    if (!this.cursor) { this.cursor = src.cursor(); this.refetchAll = true; }
+    let d = this.cursor.take();
+    if (this.refetchAll) { d = null; this.refetchAll = false; }
+    const thick = this.lineStyleInUse() === "thick", geo = new Set<PoolId>();
+    if (d === null) {
+      for (const p of [...this.gpus.keys()]) this.dropPool(p);
+      for (const p of src.pools()) if (this.takePlacements(p)) geo.add(p);
+    } else {
+      for (const p of d.placements) if (this.takePlacements(p)) geo.add(p);
+      for (const p of d.geometry) if (this.gpus.has(p)) geo.add(p);
+    }
+    if (thick !== this.linesThick) { this.linesThick = thick; for (const p of this.gpus.keys()) geo.add(p); }
+    for (const p of geo) this.upload(p, thick);
+    if (d === null || d.geometry.length || d.placements.length || geo.size) this.contentGen++;
+  }
+  /** 重拿一份的摆放：零个 = 放掉这一份；第一次出现 = 交 true（要拿几何）。槽节点跟着个数增减，矩阵照新的设。 */
+  private takePlacements(pool: PoolId): boolean {
+    const pl = this.source!.placements(pool);
+    if (pl.count === 0) { this.dropPool(pool); return false; }
+    let g = this.gpus.get(pool), fresh = false;
+    if (!g) { g = { faces: null, lines: null, face: EMPTY_I32, edge: EMPTY_I32, faceRev: null, edgeRev: null, sphere: null, mats: pl.matrices, nodes: [], bytes: 0 }; this.gpus.set(pool, g); fresh = true; }
+    g.mats = pl.matrices;
+    while (g.nodes.length > pl.count) this.dropNode(g.nodes.pop()!);
+    while (g.nodes.length < pl.count) g.nodes.push(this.makeSlotNodes());
+    for (let i = 0; i < pl.count; i++) setMatrix(g.nodes[i].root, pl.matrices.subarray(12 * i, 12 * i + 12) as unknown as Xform12);
+    return fresh;
+  }
+  private dropNode(n: SlotNodes): void {
+    this.dropThickOwn(n); this.dropThickMark(n);
+    for (const k of [...n.marked.keys()]) this.dropMarked(n.marked, k);
+    this.scene.remove(n.root);
+  }
+  private dropPool(pool: PoolId): void {
+    const g = this.gpus.get(pool); if (!g) return;
+    for (const n of g.nodes) this.dropNode(n);
+    g.faces?.geo.dispose(); g.lines?.geo.dispose();
+    this.gpus.delete(pool);
+  }
+  /** 一份几何 → 显卡：双精度转单精度、面用缺省的灰、线照现在的线稿设定出像素线或粗线；包围球这一下算好；传上去之后数组放掉。拿不到 = 这份不画（摆放留着）。 */
+  private upload(pool: PoolId, thick: boolean): void {
+    const g = this.gpus.get(pool)!;
+    g.faces?.geo.dispose(); g.lines?.geo.dispose();
+    g.faces = null; g.lines = null; g.faceRev = null; g.edgeRev = null; g.sphere = null; g.bytes = 0; g.face = EMPTY_I32; g.edge = EMPTY_I32;
+    for (const n of g.nodes) { for (const k of [...n.marked.keys()]) this.dropMarked(n.marked, k); this.dropThickOwn(n); n.markKey = "\u0000"; }
+    const pg = this.source!.geometry(pool);
+    if (!pg) return;
+    g.sphere = sphereOf(pg);
+    const bs = g.sphere ? new THREE.Sphere(new THREE.Vector3(g.sphere.c.x, g.sphere.c.y, g.sphere.c.z), g.sphere.r) : new THREE.Sphere();
+    let bytes = 0;
+    const keep = <A extends { array: ArrayLike<number> & { byteLength: number }; onUpload(cb: () => void): unknown }>(a: A): A => { bytes += a.array.byteLength; a.onUpload(releaseArray); return a; };
+    if (pg.tris.count > 0) {
+      const V = pg.tris.count, A = pg.tris.attributes, col = new Float32Array(3 * V).fill(FACE_GREY);
+      const geo = new THREE.BufferGeometry(), c = keep(new THREE.BufferAttribute(col, 3));
+      geo.setAttribute("position", keep(new THREE.BufferAttribute(f32(A.position.array), 3)));
+      geo.setAttribute("normal", keep(new THREE.BufferAttribute(f32(A.normal.array), 3)));
+      geo.setAttribute("aColor", c); geo.setAttribute("aColorB", c);   // 没有材质：两侧一样的灰（一份缓冲挂两个名字）
+      geo.setDrawRange(0, V); geo.boundingSphere = bs;   // three 排序时要包围球：给上，它就不去读（已经放掉的）数组
+      g.faces = { geo, count: V }; g.face = pg.tris.face;
+    }
+    if (pg.lines.count > 0) {
+      const n = pg.lines.count, A = pg.lines.attributes, a = A.a.array, b = A.b.array, w1 = A.w1.array, w2 = A.w2.array, fl = A.flag.array;
+      let geo: any;
+      if (thick) {
+        const seg = new Float32Array(6 * n), col = new Float32Array(6 * n).fill(EDGE_LIN), flag = new Float32Array(n);
+        for (let i = 0; i < n; i++) { for (let q = 0; q < 3; q++) { seg[6 * i + q] = a[3 * i + q]; seg[6 * i + 3 + q] = b[3 * i + q]; } flag[i] = fl[i]; }
+        const sb = keep(new THREE.InstancedInterleavedBuffer(seg, 6, 1)), cb = keep(new THREE.InstancedInterleavedBuffer(col, 6, 1));
+        geo = new LineSegmentsGeometry();
+        geo.setAttribute("instanceStart", new THREE.InterleavedBufferAttribute(sb, 3, 0)); geo.setAttribute("instanceEnd", new THREE.InterleavedBufferAttribute(sb, 3, 3));
+        geo.setAttribute("instanceColorStart", new THREE.InterleavedBufferAttribute(cb, 3, 0)); geo.setAttribute("instanceColorEnd", new THREE.InterleavedBufferAttribute(cb, 3, 3));
+        geo.setAttribute("instanceW1", keep(new THREE.InstancedBufferAttribute(f32(w1), 3))); geo.setAttribute("instanceW2", keep(new THREE.InstancedBufferAttribute(f32(w2), 3)));
+        geo.setAttribute("instanceFlag", keep(new THREE.InstancedBufferAttribute(flag, 1)));
+        geo.instanceCount = n;
+      } else {
+        const P = new Float32Array(6 * n), O = new Float32Array(6 * n), W1 = new Float32Array(6 * n), W2 = new Float32Array(6 * n), F = new Float32Array(2 * n), C = new Float32Array(6 * n).fill(EDGE_LIN);
+        for (let i = 0; i < n; i++) {
+          const o = 6 * i;
+          for (let q = 0; q < 3; q++) {
+            P[o + q] = a[3 * i + q]; P[o + 3 + q] = b[3 * i + q];   // 每段两个顶点
+            O[o + q] = b[3 * i + q]; O[o + 3 + q] = a[3 * i + q];   // 每个顶点记另一头（轮廓判断用）
+            W1[o + q] = W1[o + 3 + q] = w1[3 * i + q]; W2[o + q] = W2[o + 3 + q] = w2[3 * i + q];
+          }
+          F[2 * i] = F[2 * i + 1] = fl[i];
+        }
+        geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", keep(new THREE.BufferAttribute(P, 3))); geo.setAttribute("color", keep(new THREE.BufferAttribute(C, 3)));
+        geo.setAttribute("aOther", keep(new THREE.BufferAttribute(O, 3))); geo.setAttribute("aW1", keep(new THREE.BufferAttribute(W1, 3)));
+        geo.setAttribute("aW2", keep(new THREE.BufferAttribute(W2, 3))); geo.setAttribute("aFlag", keep(new THREE.BufferAttribute(F, 1)));
+        geo.setDrawRange(0, 2 * n);
       }
-    });
-    for (const pl of frame.placements) {
-      let n = this.slotNodes.get(pl.slot);
-      if (!n) { n = this.makeSlotNodes(); this.slotNodes.set(pl.slot, n); }
-      n.gen = this.syncGen;
+      geo.boundingSphere = bs;
+      g.lines = { geo, count: n, instanced: thick }; g.edge = pg.lines.edge;
+    }
+    g.bytes = bytes;
+  }
+  /** 场景的包围球：每份几何自己的球按每个摆放的矩阵挪过去（半径乘最大的轴长），再合成一个。内容没变 = 用上次的。 */
+  private sceneSphere(): { c: Vec3; r: number } | null {
+    if (this.sphereGen === this.contentGen) return this.sphereCache;
+    const S: { c: Vec3; r: number }[] = [];
+    for (const g of this.gpus.values()) {
+      if (!g.sphere) continue;
+      const { c, r } = g.sphere, M = g.mats;
+      for (let o = 0; o + 12 <= M.length; o += 12) {
+        const k = Math.max(Math.hypot(M[o], M[o + 4], M[o + 8]), Math.hypot(M[o + 1], M[o + 5], M[o + 9]), Math.hypot(M[o + 2], M[o + 6], M[o + 10]));
+        S.push({ c: { x: M[o] * c.x + M[o + 1] * c.y + M[o + 2] * c.z + M[o + 3], y: M[o + 4] * c.x + M[o + 5] * c.y + M[o + 6] * c.z + M[o + 7], z: M[o + 8] * c.x + M[o + 9] * c.y + M[o + 10] * c.z + M[o + 11] }, r: r * k });
+      }
+    }
+    let out: { c: Vec3; r: number } | null = null;
+    if (S.length) {
+      const lo = { x: Infinity, y: Infinity, z: Infinity }, hi = { x: -Infinity, y: -Infinity, z: -Infinity };
+      for (const s of S) { lo.x = Math.min(lo.x, s.c.x - s.r); lo.y = Math.min(lo.y, s.c.y - s.r); lo.z = Math.min(lo.z, s.c.z - s.r); hi.x = Math.max(hi.x, s.c.x + s.r); hi.y = Math.max(hi.y, s.c.y + s.r); hi.z = Math.max(hi.z, s.c.z + s.r); }
+      const c = { x: (lo.x + hi.x) / 2, y: (lo.y + hi.y) / 2, z: (lo.z + hi.z) / 2 };
+      let r = 0; for (const s of S) r = Math.max(r, Math.hypot(s.c.x - c.x, s.c.y - c.y, s.c.z - c.z) + s.r);
+      out = { c, r };
+    }
+    this.sphereCache = out; this.sphereGen = this.contentGen;
+    return out;
+  }
+  /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 共面时赢不赢（front）挑材质和几何。front = null = 都一样（都当赢的那一层）。 */
+  private dress(front: Set<string> | null): void {
+    for (const [pool, g] of this.gpus) g.nodes.forEach((n, i) => {
       n.root.visible = true;
-      setMatrix(n.root, pl.xform);
-      const pb = byPool.get(pl.pool), front = pl.tier === 1;   // 深度优先级档：共面时赢的那一层（面 DEPTH.face，别的 DEPTH.faceOther）
-      // 面：活动池 DEPTH.face、别的池 DEPTH.faceOther（#25 重叠时活动池 / loose 几何赢）
+      const isFront = !front || front.has(`${pool}#${i}`);   // 深度优先级档：共面时赢的那一层（面 DEPTH.face，别的 DEPTH.faceOther）
       const paper = this.framePreset.material.shade === "flat" ? this.paper : null;   // 平涂（剪纸）：纸的那组材质，深度偏移档照旧
       const tron = this.framePreset.material.shade === "tron" ? this.tron : null;      // CRT Tron：深色面 + 青线；选中面认领成橙色
-      const fside = pl.singleSided ? "front" : "double";
       const pbr = this.framePreset.material.shade === "pbr" ? this.pbr : null;          // 铸铜：有光照的表面，不借模型颜色
-      n.plain.material = paper ? paper.face(fside, front, false) : tron ? tron.face(fside, front, false) : pbr ? pbr.face(fside, front, false, false, null, this.framePreset.material.surface) : pl.singleSided ? (front ? this.faceMatFront : this.faceMatOtherFront) : (front ? this.faceMat : this.faceMatOther);
-      const plain = pb?.plain ?? null, showPlain = !!plain && plain.count > 0;
-      n.plain.geometry = showPlain ? plain!.geo : this.emptyGeo; n.plain.visible = showPlain;
-      n.plainSrc = n.plain.geometry; n.plainMat = n.plain.material; n.plainChunk = plain?.id ?? null; n.markKey = "\u0000";   // 标记下一帧按新的源几何重分段
-      let ti = 0;
-      for (const gf of pb?.tex ?? []) {
-        if (!(gf.count > 0)) continue;
-        let slot = n.tex[ti];
-        if (!slot) { const mesh = new THREE.Mesh(this.emptyGeo, this.texMatFor(gf.mat!, gf.side!)); mesh.frustumCulled = false; n.root.add(mesh); slot = { mesh, src: null, mat: null, chunk: null }; n.tex.push(slot); }
-        slot.mesh.material = paper ? paper.face(gf.side!, true, true) : tron ? tron.face(gf.side!, true, true) : pbr ? pbr.face(gf.side!, true, true, false, this.framePreset.material.colorize === "model" ? this.texUniform(gf.mat!.map) : null, this.framePreset.material.surface) : this.texMatFor(gf.mat!, gf.side!);   // 写实：贴图进底色   // 一件一色印不出贴图：贴图面 = 纸本色；Tron 不借模型颜色
-        slot.mesh.geometry = gf.geo; slot.mesh.visible = true;
-        slot.src = slot.mesh.geometry; slot.mat = slot.mesh.material; slot.chunk = gf.id;
-        ti++;
-      }
-      for (; ti < n.tex.length; ti++) n.tex[ti].mesh.visible = false;
-      // 边
-      const edgesMode = this.framePreset.material.edges, L = pb?.lines ?? null, hasL = !!L && L.count > 0, showL = hasL && (edgesMode === "all" || front);   // 画不画线（ai-docs/20261029-edge-display-scenarios.md）：线稿线归画风（all / none），正在编辑的那一个（tier 1）的结构线任何画风都画   // 风格的线稿三档：none / all / active（只画正在编辑那一层的，T60）；X 光的线照画
-      const thickLines = this.lineStyleInUse() === "thick";
-      if (thickLines) { n.thick.geometry = hasL ? L!.geo : this.emptyLineGeo; n.thick.visible = showL; n.pixel.visible = false; }
-      else { n.pixel.geometry = hasL ? L!.geo : this.emptyGeo; n.pixel.visible = showL; n.thick.visible = false; }
+      n.plain.material = paper ? paper.face("double", isFront, false) : tron ? tron.face("double", isFront, false) : pbr ? pbr.face("double", isFront, false, false, null, this.framePreset.material.surface) : (isFront ? this.faceMat : this.faceMatOther);
+      const F = g.faces, showPlain = !!F && F.count > 0;
+      n.plain.geometry = showPlain ? F!.geo : this.emptyGeo; n.plain.visible = showPlain;
+      n.plainSrc = n.plain.geometry; n.plainMat = n.plain.material; n.markKey = "\u0000";   // 标记下一帧按新的源几何重分段
+      // 边：画不画线（ai-docs/20261029-edge-display-scenarios.md）：线稿线归画风（all / none），赢的那一层的结构线任何画风都画
+      const edgesMode = this.framePreset.material.edges, Lg = g.lines, hasL = !!Lg && Lg.count > 0, showL = hasL && (edgesMode === "all" || isFront);
+      const thickLines = !!Lg && Lg.instanced;
+      if (thickLines) { n.thick.geometry = Lg!.geo; n.thick.visible = showL; n.pixel.visible = false; }
+      else { n.pixel.geometry = hasL ? Lg!.geo : this.emptyGeo; n.pixel.visible = showL; n.thick.visible = false; }
       n.thick.material = tron ? tron.lineThick : this.edgeMat; n.pixel.material = tron ? tron.linePixel : this.pixelMat;
-      n.thickMat = n.thick.material; n.pixelMat = n.pixel.material; n.linesChunk = L?.id ?? null;   // 线的标记（淡出）按它换材质
+      n.thickMat = n.thick.material; n.pixelMat = n.pixel.material;
       // 被挡住的边（edgeHidden 标记，刀 d）：同一份线几何再画一遍、深度大于才画；显不显示由标记定（syncMarks），这里只备好几何 / 材质
       n.xthick.material = tron ? tron.hiddenThick : this.hiddenThickMat; n.xpixel.material = tron ? tron.hiddenPixel : this.hiddenPixelMat;
       n.xthick.geometry = n.thick.geometry; n.xpixel.geometry = n.pixel.geometry;
-      n.linesVisible = showL; n.thickLines = thickLines; n.xthick.visible = false; n.xpixel.visible = false; n.pixelSrc = n.pixel.geometry; n.markKey = "\u0000";
-    }
-    // 没了的槽：节点摘掉（几何是共享引用，不在这里释放）
-    for (const [key, n] of this.slotNodes) if (n.gen !== this.syncGen) { this.dropThickOwn(n); this.dropThickMark(n); this.scene.remove(n.root); this.slotNodes.delete(key); }
-    // 块的显卡副本：两代没人用的释放
-    for (const [id, g] of this.chunkGpus) if (g.gen < this.syncGen - 1) { g.geo.dispose(); this.chunkGpus.delete(id); }
+      n.linesVisible = showL; n.thickLines = thickLines; n.xthick.visible = false; n.xpixel.visible = false; n.pixelSrc = n.pixel.geometry;
+      if (n.thickOwn) this.dropThickOwn(n);
+    });
   }
   // ---- 标记（契约 v2 第 ② 批，刀 b；user 10-29「我想的是画原色但是踢掉选中的，然后画选中的」「index赞！」）----
-  // 有标记的网格换成「共享源几何的属性 + 自己的索引」：索引把顶点分成几段——普通的在前、每个材质槽的标记段接在后面 → 永远几个 draw call，
-  // 不管选区多碎；不重叠、不画两遍。标记变了只重写这个槽的索引（O(池的顶点数)），顶点属性一个字节不动。没标记的网格还是直接用源几何。
+  // 大刀第三十三刀：标记指的是「哪一份几何的第几个摆放上哪几张面 / 哪几条边」（行号）；行号经 face / edge 对照换成三角形 / 线段（反过来的表有人指到那一份时才建）。
+  // 之后照旧：有标记的网格换成「共享源几何的属性 + 自己的索引」，普通的在前、每个材质槽的标记段接在后面 = 不重叠、不画两遍。指着不在的行、不在的摆放 = 当没有。
   private syncMarks(marks: readonly Mark[]): void {
-    const bySlot = new Map<string, Mark[]>();
-    for (const m of marks) { let l = bySlot.get(m.slot); if (!l) { l = []; bySlot.set(m.slot, l); } l.push(m); }
-    for (const [slot, n] of this.slotNodes) {
-      const ms = bySlot.get(slot) ?? [];
-      const key = ms.length ? ms.map((m) => `${m.chunk}:${m.start}+${m.count}=${m.material}`).sort().join("|") : "";
-      if (n.markKey === key) continue;
+    const byNode = new Map<string, Mark[]>();
+    for (const m of marks) { const k = `${m.pool}#${m.index}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); }
+    for (const [pool, g] of this.gpus) g.nodes.forEach((n, i) => {
+      const ms = byNode.get(`${pool}#${i}`) ?? [];
+      const key = ms.length ? ms.map((m) => `${m.domain}:${m.material}:${m.rows ? Array.from(m.rows).join(",") : "*"}`).sort().join("|") : "";
+      if (n.markKey === key) return;
       n.markKey = key;
-      this.applyMarks(n.plain, n.plainSrc, n.plainMat, n.plainChunk, ms, n.marked);
-      for (const t of n.tex) if (t.mesh.visible) this.applyMarks(t.mesh, t.src, t.mat, t.chunk, ms, n.marked);
-      // 线：淡出 = 底材质整块换（edgeDim）；选中 / 悬停 / 检查 = 按段换材质（不走叠加层，点线面同一个标准）；隐线（X 光）= 同一份几何再画一遍、深度大于才画
-      const L = n.linesChunk, onL = (m: Mark): boolean => m.chunk === L;
-      const dim = !!L && ms.some((m) => onL(m) && m.material === "edgeDim");
-      const hidden = !!L && ms.some((m) => onL(m) && m.material === "edgeHidden");
-      const sel = L ? ms.filter((m) => onL(m) && Renderer3.EDGE_SLOTS.includes(m.material as LineSlot)) : [];
+      const fdim = ms.some((m) => m.domain === "face" && m.material === "faceDim" && !m.rows);   // 变淡 = 整个摆放（不给 rows）
+      this.applyMarks(n.plain, n.plainSrc, n.plainMat, fdim, this.faceSegs(g, ms), n.marked);
+      // 线：淡出 = 底材质整块换（edgeDim）；选中 / 悬停 / 检查 = 按段换材质；隐线（X 光）= 同一份几何再画一遍、深度大于才画
+      const em = ms.filter((m) => m.domain === "edge");
+      const dim = em.some((m) => m.material === "edgeDim" && !m.rows), hidden = em.some((m) => m.material === "edgeHidden" && !m.rows);
+      const sel = this.edgeSel(g, em);
+      let up: PoolGeometry["lines"]["attributes"] | null | undefined;
+      const lines = (): PoolGeometry["lines"]["attributes"] | null => {   // 标记的边要拷一份粗线：顶点数组已经放掉了，向上游再要这一份（只在标记变了时）；对不上 = 当没有
+        if (up !== undefined) return up;
+        const A = this.source?.geometry(pool)?.lines;
+        return (up = A && A.count === (g.lines?.count ?? -1) ? A.attributes : null);
+      };
       const baseThick = dim ? this.lineSlotMaterial(n.thickMat, "edgeDim") : n.thickMat, basePixel = dim ? this.lineSlotMaterial(n.pixelMat, "edgeDim") : n.pixelMat;
       if (n.thickLines) {
         n.thick.material = baseThick;
         n.xthick.visible = hidden && n.linesVisible; n.xpixel.visible = false;
-        this.syncThickMarks(n, sel, hidden);
+        this.syncThickMarks(n, g, sel, hidden, lines);
       } else {
-        this.applyPixelLineMarks(n, basePixel, sel, hidden);
+        this.applyPixelLineMarks(n, basePixel, sel, hidden, lines);
       }
+    });
+  }
+  /** 面的标记 → 顶点段（每个三角形 3 个顶点）。rows 不给 = 整个摆放。 */
+  private faceSegs(g: GpuPool, ms: readonly Mark[]): Seg[] {
+    const out: Seg[] = [], V = g.faces?.count ?? 0;
+    if (!V) return out;
+    for (const m of ms) {
+      if (m.domain !== "face" || !Renderer3.MARK_SLOTS.includes(m.material as FaceSlot)) continue;
+      if (!m.rows) { out.push({ start: 0, count: V, material: m.material }); continue; }
+      const rev = (g.faceRev ??= revOf(g.face));
+      for (const r of Array.from(m.rows)) { if (!(r >= 0 && r + 1 < rev.off.length)) continue; for (let k = rev.off[r]; k < rev.off[r + 1]; k++) out.push({ start: 3 * rev.at[k], count: 3, material: m.material }); }
     }
+    return out;
+  }
+  /** 边的标记 → 线段号。rows 不给 = 整个摆放。 */
+  private edgeSel(g: GpuPool, ms: readonly Mark[]): EdgeSel[] {
+    const out: EdgeSel[] = [], n = g.lines?.count ?? 0;
+    if (!n) return out;
+    for (const m of ms) {
+      if (!Renderer3.EDGE_SLOTS.includes(m.material as LineSlot)) continue;
+      const material = m.material as LineSlot;
+      if (!m.rows) { for (let s = 0; s < n; s++) out.push({ s, material }); continue; }
+      const rev = (g.edgeRev ??= revOf(g.edge));
+      for (const r of Array.from(m.rows)) { if (!(r >= 0 && r + 1 < rev.off.length)) continue; for (let k = rev.off[r]; k < rev.off[r + 1]; k++) out.push({ s: rev.at[k], material }); }
+    }
+    return out;
   }
   private static readonly EDGE_SLOTS: readonly LineSlot[] = ["edgeSelected", "edgeHot", "edgeWarn"];
   /** 画风专属东西的常驻表（residency.ts）：每帧画风递交「要哪几样」，表去对账（要的亮、不要的藏、久没要的放显存）。 */
@@ -1136,31 +1178,31 @@ export class Renderer3 implements RenderProvider {
     return m;
   }
   /** 原生（1 像素）线：索引把顶点分成「普通的 / 每个标记槽一段」（同面的踢掉再画）；底线不画的风格（剪纸 / 写实…）只画标记那几段。隐线那份同一套分段。 */
-  private applyPixelLineMarks(n: SlotNodes, base: any, sel: readonly Mark[], hidden: boolean): void {
-    const src = n.pixelSrc, chunk = n.linesChunk;
+  private applyPixelLineMarks(n: SlotNodes, base: any, sel: readonly EdgeSel[], hidden: boolean, lines: () => PoolGeometry["lines"]["attributes"] | null): void {
+    const src = n.pixelSrc;
     const count: number = !src || src === this.emptyGeo ? 0 : Number.isFinite(src.drawRange.count) ? src.drawRange.count : src.attributes.position.count;
-    if (!sel.length || !count || !chunk) {
+    if (!sel.length || !count) {
       n.thickMark.visible = false; n.thickMarkHidden.visible = false;
       n.pixel.geometry = src; n.pixel.material = base; n.pixel.visible = n.linesVisible && count > 0;
       n.xpixel.geometry = src; n.xpixel.visible = hidden && n.linesVisible;
-      if (chunk) this.dropMarked(n.marked, chunk);
+      this.dropMarked(n.marked, "lines");
       return;
     }
-    let e = n.marked.get(chunk);
-    if (e && (e.src !== src || e.index.count !== count)) { this.dropMarked(n.marked, chunk); e = undefined; }
+    let e = n.marked.get("lines");
+    if (e && (e.src !== src || e.index.count !== count)) { this.dropMarked(n.marked, "lines"); e = undefined; }
     if (!e) {
       const geo = new THREE.BufferGeometry();
       for (const name of Object.keys(src.attributes)) geo.setAttribute(name, src.attributes[name]);
       const index = new THREE.BufferAttribute(new Uint32Array(count), 1); index.setUsage(THREE.DynamicDrawUsage);
-      geo.setIndex(index); e = { geo, src, index }; n.marked.set(chunk, e);
+      geo.setIndex(index); geo.boundingSphere = src.boundingSphere; e = { geo, src, index }; n.marked.set("lines", e);
     }
     const slots = Renderer3.EDGE_SLOTS, taken = new Uint8Array(count);
-    for (const m of sel) { const si = slots.indexOf(m.material as LineSlot) + 1, end = Math.min(m.start + m.count, count); for (let i = Math.max(m.start, 0); i < end; i++) taken[i] = si; }
+    for (const m of sel) { const si = slots.indexOf(m.material) + 1, v = 2 * m.s; if (v + 1 < count) { taken[v] = si; taken[v + 1] = si; } }
     // 不走小图（白模 / 线稿粗细 1）：标记的边照旧画成粗线（v0.9.2「边默认原生细线，选中 / 悬停仍粗线」——看得清），拷一份进 thickMark；原生线里只剩普通的
     const thickSel = !this.lastPlan?.order.includes("upscale");
     if (thickSel) {
-      const pos = src.attributes.position.array as Float32Array, S: number[] = [], C: number[] = [];
-      for (const m of sel) { const c = this.tmpColor.setHex(this.markHex(m.material as LineSlot)), end = Math.min(m.start + m.count, count); for (let i = Math.max(m.start, 0); i + 1 < end; i += 2) { for (let q = 0; q < 6; q++) S.push(pos[i * 3 + q]); C.push(c.r, c.g, c.b, c.r, c.g, c.b); } }
+      const A = lines(), S: number[] = [], C: number[] = [];
+      if (A) { const a = A.a.array, b = A.b.array; for (const m of sel) { const c = this.tmpColor.setHex(this.markHex(m.material)), s = m.s; for (let q = 0; q < 3; q++) S.push(a[3 * s + q]); for (let q = 0; q < 3; q++) S.push(b[3 * s + q]); C.push(c.r, c.g, c.b, c.r, c.g, c.b); } }
       this.setMarkCopy(n, S, C, null, hidden);
     } else { n.thickMark.visible = false; n.thickMarkHidden.visible = false; }
     const idx = e.index.array as Uint32Array, mats: any[] = [], hmats: any[] = [];
@@ -1177,38 +1219,38 @@ export class Renderer3 implements RenderProvider {
     n.xpixel.geometry = e.geo; n.xpixel.material = hmats; n.xpixel.visible = hidden && hmats.length > 0;
   }
   /** 粗线（实例化）：被标记的那几条拷一份（位置 / 两侧面 / 轮廓旗照抄，颜色换成标记色），用边线材质画；底线换成「旗」自己拷的那份、被标记的旗写 -1（着色器收成零宽）
-   *  = 每条线只画一遍（2026-10-29 Opus；Fable 元规则「一遍」：以前底线照画、拷贝靠画序盖上去）。X 光再配一份「深度大于才画」的，隐线那份底线同样踢掉被标记的。 */
-  private syncThickMarks(n: SlotNodes, sel: readonly Mark[], hidden: boolean): void {
-    const gl = n.linesChunk ? (this.chunkGpus.get(n.linesChunk) as GpuLines | undefined) : undefined;
-    if (!sel.length || !gl || !gl.instanced) {
+   *  = 每条线只画一遍（2026-10-29 Opus；Fable 元规则「一遍」：以前底线照画、拷贝靠画序盖上去）。X 光再配一份「深度大于才画」的，隐线那份底线同样踢掉被标记的。
+   *  第三十三刀：顶点数组传上显卡就放了，拷的那几条和旗从上游再要一遍（lines()；对不上 = 当没有）。 */
+  private syncThickMarks(n: SlotNodes, g: GpuPool, sel: readonly EdgeSel[], hidden: boolean, lines: () => PoolGeometry["lines"]["attributes"] | null): void {
+    const gl = g.lines, A = sel.length && gl && gl.instanced ? lines() : null;
+    if (!A || !gl) {
       n.thickMark.visible = false; n.thickMarkHidden.visible = false;
       if (n.thickOwn) { if (gl) { n.thick.geometry = gl.geo; n.xthick.geometry = gl.geo; } this.dropThickOwn(n); }
       return;
     }
-    const seg = gl.bufs.first.array as Float32Array, w1 = gl.bufs.w1.array as Float32Array, w2 = gl.bufs.w2.array as Float32Array, flag = gl.bufs.flag.array as Float32Array;
+    const a = A.a.array, b = A.b.array, w1 = A.w1.array, w2 = A.w2.array, flag = A.flag.array;
     const S: number[] = [], C: number[] = [], W1: number[] = [], W2: number[] = [], F: number[] = [];
     for (const m of sel) {
-      const c = this.tmpColor.setHex(this.markHex(m.material as LineSlot)), end = Math.min(m.start + m.count, gl.count);
-      for (let i = Math.max(m.start, 0); i < end; i++) {
-        for (let q = 0; q < 6; q++) S.push(seg[i * 6 + q]);
-        C.push(c.r, c.g, c.b, c.r, c.g, c.b);
-        for (let q = 0; q < 3; q++) { W1.push(w1[i * 3 + q]); W2.push(w2[i * 3 + q]); }
-        F.push(flag[i]);
-      }
+      const c = this.tmpColor.setHex(this.markHex(m.material)), s = m.s;
+      for (let q = 0; q < 3; q++) S.push(a[3 * s + q]); for (let q = 0; q < 3; q++) S.push(b[3 * s + q]);
+      C.push(c.r, c.g, c.b, c.r, c.g, c.b);
+      for (let q = 0; q < 3; q++) { W1.push(w1[3 * s + q]); W2.push(w2[3 * s + q]); }
+      F.push(flag[s]);
     }
     this.setMarkCopy(n, S, C, { W1, W2, F }, hidden);
     // 底线：被标记的那几条踢掉
     let own = n.thickOwn;
     if (own && (own.src !== gl.geo || own.flag.count < gl.count)) { this.dropThickOwn(n); own = null; }
     if (!own) {
-      const geo = new LineSegmentsGeometry(), cap = (gl.bufs.flag.array as Float32Array).length;
+      const geo = new LineSegmentsGeometry();
       for (const name of ["instanceStart", "instanceEnd", "instanceColorStart", "instanceColorEnd", "instanceW1", "instanceW2"]) geo.setAttribute(name, gl.geo.attributes[name]);
-      const fa = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); fa.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("instanceFlag", fa);
+      const fa = new THREE.InstancedBufferAttribute(new Float32Array(gl.count), 1); fa.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("instanceFlag", fa);
+      geo.boundingSphere = gl.geo.boundingSphere;
       own = { geo, flag: fa, src: gl.geo }; n.thickOwn = own;
     }
     const f = own.flag.array as Float32Array;
-    f.set(flag.subarray(0, gl.count));
-    for (const m of sel) { const end = Math.min(m.start + m.count, gl.count); for (let i = Math.max(m.start, 0); i < end; i++) f[i] = -1; }
+    for (let i = 0; i < gl.count; i++) f[i] = flag[i];
+    for (const m of sel) f[m.s] = -1;
     own.flag.needsUpdate = true; own.geo.instanceCount = gl.count;
     n.thick.geometry = own.geo; n.xthick.geometry = own.geo;
   }
@@ -1236,22 +1278,19 @@ export class Renderer3 implements RenderProvider {
     return base;
   }
   private static readonly MARK_SLOTS: readonly FaceSlot[] = ["faceSelected", "faceHover"];   // 分段的槽；faceDim 是整块的（底材质换掉）
-  private applyMarks(mesh: any, src: any, mat: any, chunk: string | null, ms: readonly Mark[], cache: Map<string, MarkedGeo>): void {
-    const all = chunk ? ms.filter((m) => m.chunk === chunk) : [];
+  private applyMarks(mesh: any, src: any, mat: any, dim: boolean, mine: readonly Seg[], cache: Map<string, MarkedGeo>): void {
     const count: number = !src || src === this.emptyGeo ? 0 : Number.isFinite(src.drawRange.count) ? src.drawRange.count : src.attributes.position.count;
     // 整块的标记（淡出 faceDim）= 底材质换掉，不分段；分段只管选中 / 悬停
-    const full = all.find((m) => m.material === "faceDim" && m.start <= 0 && m.start + m.count >= count);
-    if (full) mat = this.markMaterial(mat, "faceDim");
-    const mine = all.filter((m) => m.material !== "faceDim" && m.material !== "edgeDim");
-    if (!mine.length || !count) { mesh.geometry = src ?? this.emptyGeo; mesh.material = mat; if (chunk) this.dropMarked(cache, chunk); return; }
-    let e = cache.get(chunk!);
-    if (e && (e.src !== src || e.index.count !== count)) { this.dropMarked(cache, chunk!); e = undefined; }
+    if (dim) mat = this.markMaterial(mat, "faceDim");
+    if (!mine.length || !count) { mesh.geometry = src ?? this.emptyGeo; mesh.material = mat; this.dropMarked(cache, "faces"); return; }
+    let e = cache.get("faces");
+    if (e && (e.src !== src || e.index.count !== count)) { this.dropMarked(cache, "faces"); e = undefined; }
     if (!e) {
       const geo = new THREE.BufferGeometry();
       for (const name of Object.keys(src.attributes)) geo.setAttribute(name, src.attributes[name]);   // 属性共享，不拷
       const index = new THREE.BufferAttribute(new Uint32Array(count), 1); index.setUsage(THREE.DynamicDrawUsage);
-      geo.setIndex(index);
-      e = { geo, src, index }; cache.set(chunk!, e);
+      geo.setIndex(index); geo.boundingSphere = src.boundingSphere;
+      e = { geo, src, index }; cache.set("faces", e);
     }
     const slots = Renderer3.MARK_SLOTS, taken = new Uint8Array(count);   // 0 = 普通；k + 1 = 第 k 个材质槽
     for (const m of mine) { const si = slots.indexOf(m.material as FaceSlot) + 1; if (!si) continue; const end = Math.min(m.start + m.count, count); for (let i = Math.max(m.start, 0); i < end; i++) taken[i] = si; }
@@ -1269,10 +1308,10 @@ export class Renderer3 implements RenderProvider {
     e.geo.setDrawRange(0, w);
     mesh.geometry = e.geo; mesh.material = mats;
   }
-  private dropMarked(cache: Map<string, MarkedGeo>, chunk: string): void {
-    const e = cache.get(chunk); if (!e) return;
+  private dropMarked(cache: Map<string, MarkedGeo>, which: string): void {
+    const e = cache.get(which); if (!e) return;
     for (const name of Object.keys(e.geo.attributes)) e.geo.deleteAttribute(name);   // 属性是源几何的，不跟着释放；只放掉自己的索引
-    e.geo.dispose(); cache.delete(chunk);
+    e.geo.dispose(); cache.delete(which);
   }
   private markMats = new Map<any, Map<FaceSlot, any>>();
   /** 标记的材质 = 这个槽的面材质 + SEL / DIM 变体（同一套 shader / uniforms / 深度偏移；每个风格的 shader 自己说变体长什么样：白模 = 换成状态色 / 往淡出色拉一半、写实 = 叠色、Tron = Clu 橙 + 辉光）。uMark = 调色板里那个槽位的颜色。 */
@@ -1302,64 +1341,7 @@ export class Renderer3 implements RenderProvider {
     const thickMarkHidden = new LineSegments2(thickMark.geometry, this.hiddenThickMat); thickMarkHidden.frustumCulled = false; thickMarkHidden.visible = false; thickMarkHidden.renderOrder = 3;
     root.add(plain); root.add(pixel); root.add(thick); root.add(xpixel); root.add(xthick); root.add(thickMark); root.add(thickMarkHidden);
     this.scene.add(root);
-    return { root, plain, plainSrc: this.emptyGeo, plainMat: this.faceMat, plainChunk: null, tex: [], pixel, thick, thickMat: this.edgeMat, pixelMat: this.pixelMat, linesChunk: null, pixelSrc: this.emptyGeo, thickMark, thickMarkHidden, linesVisible: false, thickLines: false, xpixel, xthick, gen: 0, markKey: "\u0000", marked: new Map() };
-  }
-  private texMatFor(mat: MaterialRef, side: ChunkSide = "double"): any {
-    let bySide = this.texMats.get(mat);
-    if (!bySide) { bySide = new Map(); this.texMats.set(mat, bySide); }
-    let m = bySide.get(side);
-    if (m) return m;
-    m = new THREE.ShaderMaterial({ vertexShader: TEX_VERT, fragmentShader: TEX_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, uMap: { value: this.textureFor(mat.map) } }, side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.face });
-    bySide.set(side, m);
-    return m;
-  }
-  /** 一块面 → 显卡。版本没变 = 不碰；数组换过 / 长大了 = 重建几何（直接包块的大数组，不拷）；否则只传改过的段。 */
-  private uploadFaces(ch: Chunk): GpuFaces {
-    let gf = this.chunkGpus.get(ch.id) as GpuFaces | undefined;
-    const A = ch.attributes;
-    if (gf && gf.version === ch.version) { gf.gen = this.syncGen; gf.mat = ch.material ?? null; gf.side = ch.side ?? null; return gf; }
-    if (!gf || ch.dirty.grown || gf.attrs.position.array !== A.position.array) {
-      if (gf) gf.geo.dispose();
-      // 法线 / 面颜色是归一化整数（pool-mesh 的 i16n / i8n）：显卡读成 −1…1 的浮点
-      const at: Record<string, any> = {};
-      for (const name of Object.keys(A)) { const x = new THREE.BufferAttribute(A[name].array, A[name].size, !!A[name].normalized); x.setUsage(THREE.DynamicDrawUsage); at[name] = x; }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", at.position); geo.setAttribute("normal", at.normal); geo.setAttribute("aColor", at.aColor);
-      if (at.aUv) geo.setAttribute("aUv", at.aUv); else geo.setAttribute("aColorB", at.aColorB);
-      gf = { id: ch.id, version: ch.version, mat: ch.material ?? null, side: ch.side ?? null, attrs: at, geo, count: ch.count, gen: this.syncGen };
-      this.chunkGpus.set(ch.id, gf);
-    } else { for (const a of Object.values(gf.attrs)) pushRanges(a, a.itemSize, ch.dirty.ranges); gf.version = ch.version; gf.count = ch.count; gf.gen = this.syncGen; gf.mat = ch.material ?? null; gf.side = ch.side ?? null; }
-    gf.geo.setDrawRange(0, ch.count);
-    return gf;
-  }
-  /** 一块线 → 显卡：粗线 = LineSegments2 的实例缓冲（seg / col / w1 / w2 / flag），像素线 = 普通顶点缓冲。 */
-  private uploadLines(ch: Chunk): GpuLines {
-    let gl = this.chunkGpus.get(ch.id) as GpuLines | undefined;
-    const A = ch.attributes, instanced = !!ch.instanced;
-    if (gl && gl.version === ch.version) { gl.gen = this.syncGen; return gl; }
-    if (!gl || ch.dirty.grown || gl.instanced !== instanced || gl.bufs.first.array !== A[instanced ? "seg" : "position"].array) {
-      if (gl) gl.geo.dispose();
-      if (instanced) {
-        const ib = (name: string, stride: number): any => { const b = new THREE.InstancedInterleavedBuffer(A[name].array, stride, 1); b.setUsage(THREE.DynamicDrawUsage); return b; };
-        const ia = (name: string, size: number): any => { const b = new THREE.InstancedBufferAttribute(A[name].array, size); b.setUsage(THREE.DynamicDrawUsage); return b; };
-        const bufs: Record<string, any> = { first: ib("seg", 6), col: ib("col", 6), w1: ia("w1", 3), w2: ia("w2", 3), flag: ia("flag", 1) };
-        const geo = new LineSegmentsGeometry();
-        geo.setAttribute("instanceStart", new THREE.InterleavedBufferAttribute(bufs.first, 3, 0)); geo.setAttribute("instanceEnd", new THREE.InterleavedBufferAttribute(bufs.first, 3, 3));
-        geo.setAttribute("instanceColorStart", new THREE.InterleavedBufferAttribute(bufs.col, 3, 0)); geo.setAttribute("instanceColorEnd", new THREE.InterleavedBufferAttribute(bufs.col, 3, 3));
-        geo.setAttribute("instanceW1", bufs.w1); geo.setAttribute("instanceW2", bufs.w2); geo.setAttribute("instanceFlag", bufs.flag);
-        gl = { id: ch.id, version: ch.version, instanced, bufs, geo, count: ch.count, gen: this.syncGen };
-      } else {
-        const attr = (name: string, size = 3): any => { const x = new THREE.BufferAttribute(A[name].array, size); x.setUsage(THREE.DynamicDrawUsage); return x; };
-        const bufs: Record<string, any> = { first: attr("position"), color: attr("color"), aOther: attr("aOther"), aW1: attr("aW1"), aW2: attr("aW2"), aFlag: attr("aFlag", 1) };
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute("position", bufs.first); geo.setAttribute("color", bufs.color);
-        for (const k of ["aOther", "aW1", "aW2", "aFlag"]) geo.setAttribute(k, bufs[k]);   // 软边只在外轮廓时画（contour-line-material.ts）
-        gl = { id: ch.id, version: ch.version, instanced, bufs, geo, count: ch.count, gen: this.syncGen };
-      }
-      this.chunkGpus.set(ch.id, gl);
-    } else { for (const b of Object.values(gl.bufs)) pushRanges(b, b.stride ?? b.itemSize, ch.dirty.ranges); gl.version = ch.version; gl.count = ch.count; gl.gen = this.syncGen; }
-    if (instanced) gl.geo.instanceCount = ch.count; else gl.geo.setDrawRange(0, ch.count);
-    return gl;
+    return { root, plain, plainSrc: this.emptyGeo, plainMat: this.faceMat, pixel, thick, thickMat: this.edgeMat, pixelMat: this.pixelMat, pixelSrc: this.emptyGeo, thickMark, thickMarkHidden, linesVisible: false, thickLines: false, xpixel, xthick, gen: 0, markKey: "\u0000", marked: new Map() };
   }
   // 选中 / 悬停的面与边的高亮（原 rebuildOverlay）6c 起由编辑器算（editor/highlight.ts）、经叠加层契约进来，画在 overlay-faces.ts / overlay-lines.ts（"edge" 样式）。
 
@@ -1467,20 +1449,6 @@ function setMatrix(obj: any, m: Xform12): void {
   obj.matrixWorldNeedsUpdate = true;
 }
 
-/** 把改过的单位区间登记成局部上传（元素数 = 单位 × 每单位几个数；相隔不远的并成一段，攒多了并成一整段）。 */
-function pushRanges(a: any, per: number, ranges: readonly (readonly [number, number])[]): void {
-  if (!ranges.length) return;
-  let cs = ranges[0][0], ce = ranges[0][1];
-  const flush = (): void => a.addUpdateRange(cs * per, (ce - cs) * per);
-  for (let i = 1; i < ranges.length; i++) { const [rs, re] = ranges[i]; if (rs - ce <= 256) ce = Math.max(ce, re); else { flush(); cs = rs; ce = re; } }
-  flush();
-  if (a.updateRanges.length > 64) {
-    let lo = Infinity, hi = 0;
-    for (const r of a.updateRanges) { lo = Math.min(lo, r.start); hi = Math.max(hi, r.start + r.count); }
-    a.clearUpdateRanges(); a.addUpdateRange(lo, hi - lo);
-  }
-  a.needsUpdate = true;
-}
 
 
 /** 相机系 key light：眼方向 + 上 0.55 + 右 0.35（Blender studio 光的最小近似）。 */
@@ -1492,3 +1460,35 @@ function keyLight(cam: CameraSource): Vec3 {
 }
 
 // faceTriangles（面的三角剖分：高亮的世界坐标那条路 + OBJ 导出）6c 起住 src/editor/face-triangles.ts，不再借 three 的 earcut。
+
+/** 第三十三刀：内容那一道的小工具。 */
+const EMPTY_I32 = new Int32Array(0);
+/** 面的灰（sRGB 0..1，= 调色板的 face 0xd6d6d6）：没有材质时两侧都用它。 */
+const FACE_GREY = 214 / 255;
+/** 线的灰（线性，= 调色板的 edge 0x2a2a2a 换成线性）。 */
+const EDGE_LIN = 0.0232;
+interface EdgeSel { readonly s: number; readonly material: LineSlot }
+const f32 = (a: ArrayLike<number>): Float32Array => (a instanceof Float32Array ? a : Float32Array.from(a));
+/** three 的属性传上显卡之后（onUpload）把数组放掉：显卡上有一份就够了。 */
+function releaseArray(this: { array: unknown }): void { this.array = null; }
+/** 一份几何自己坐标里的包围球（三角形和线的端点一起算）：包围盒中心 + 最远的点。 */
+function sphereOf(g: PoolGeometry): { c: Vec3; r: number } | null {
+  const pts: ArrayLike<number>[] = [g.tris.attributes.position?.array ?? [], g.lines.attributes.a?.array ?? [], g.lines.attributes.b?.array ?? []];
+  let lx = Infinity, ly = Infinity, lz = Infinity, hx = -Infinity, hy = -Infinity, hz = -Infinity;
+  for (const P of pts) for (let i = 0; i + 2 < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; if (x < lx) lx = x; if (y < ly) ly = y; if (z < lz) lz = z; if (x > hx) hx = x; if (y > hy) hy = y; if (z > hz) hz = z; }
+  if (!(lx <= hx)) return null;
+  const c = { x: (lx + hx) / 2, y: (ly + hy) / 2, z: (lz + hz) / 2 };
+  let r2 = 0;
+  for (const P of pts) for (let i = 0; i + 2 < P.length; i += 3) { const dx = P[i] - c.x, dy = P[i + 1] - c.y, dz = P[i + 2] - c.z, d = dx * dx + dy * dy + dz * dz; if (d > r2) r2 = d; }
+  return { c, r: Math.sqrt(r2) };
+}
+/** 行号 → 段的反查表（CSR）。负的行号（补出来的、不在表里的）不进表。 */
+function revOf(map: Int32Array): Rev {
+  let max = -1; for (let k = 0; k < map.length; k++) if (map[k] > max) max = map[k];
+  const off = new Int32Array(max + 2);
+  for (let k = 0; k < map.length; k++) if (map[k] >= 0) off[map[k] + 1]++;
+  for (let i = 0; i <= max; i++) off[i + 1] += off[i];
+  const at = new Int32Array(off[max + 1]), fill = off.slice(0, max + 1);
+  for (let k = 0; k < map.length; k++) { const r = map[k]; if (r >= 0) at[fill[r]++] = k; }
+  return { off, at };
+}

@@ -5,7 +5,7 @@
 // 换手的规矩（统筹 11-11 定的一句话）：共用一个显卡画面的三方（three、画画内核、这里），**进门的人自己把要用的状态全设好，不假设别人留下了什么**；
 //   three 因为有状态缓存，别人动过之后要叫它作废。所以每个动作开头 enter()（开关、颜色写、读写缓冲、上传 / 读回开关全设好；画的时候贴图槽上的采样器解开），
 //   结尾把动过的归位到 WebGL 的初始值，再调 touched()（render3 = renderer.resetState()）。别人（比如画画内核合成之后）留下的贴图槽 / 顶点缓冲绑定是允许的：不许假设第 0 个贴图槽是空的。
-import type { OffscreenData, OffscreenDraw, OffscreenGpu, OffscreenImage, OffscreenProgram } from "../../contract/offscreen-gpu.ts";
+import type { OffscreenData, OffscreenDraw, OffscreenGpu, OffscreenImage, OffscreenProgram } from "./offscreen-gpu.ts";
 
 interface GlImage extends OffscreenImage { tex: WebGLTexture; fbo: WebGLFramebuffer }
 /** copyRects：每个实例一块（格子坐标 x, y, w, h），片元按自己的格子坐标 texelFetch 源图同一格、原样写。 */

@@ -1,5 +1,6 @@
 // test/run-old.mjs —— 老程序（src/ 里 V2.0 以前的那一套）的测试登记处。created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十一刀丙）。
 // 这条分支不改老程序，默认不跑：node test/par.mjs --old 才连它们一起跑；串跑 node test/run-old.mjs。行是从 test/run.mjs 原样挪来的（顺序、注释不动）。
+// 大刀第三十三刀（2026-11-26）起停用：渲染器只认新接口，老程序在这条分支上不编译（tsconfig 也一个一个排掉了这些文件）；par.mjs --old 只打一句说明。名单冻住，只为「登记了没有」那一查。
 import "./smoke.test.ts";
 import "./page-title.test.ts";   // 网页标题只是 CatsUp（user 2026-10-14）
 import "./moved-notice.test.ts";   // 旧地址的搬家一行（2026-11-03）
@@ -161,10 +162,6 @@ import "./object-model.test.ts";    // 0.14 物件模型契约守卫（2026-10-2
 import "./lock.test.ts";         // A27 锁定（对象层属性；0.13）
 import "./typed-input.test.ts";       // 正在打的字的唯一主人（周账 F-125，2026-10-29）
 import "./editor-brep-gate.test.ts";  // 编辑器两种身体路由：this.kernel 登记制 + 体重棘轮（周账 F-126，2026-10-29）
-import "./minccino-guard.test.ts";  // Minccino 引擎边界：three 围栏棘轮 / 引擎零 three 零 DOM 不认识编辑器 / pass 不判设备 / frame graph 规划器（Tron 第一刀步 2，2026-10-29 Fable）
-import "./minccino-material.test.ts";  // Minccino 材质模块接口（开放槽表 / 翻译只写一次 / 管线 reads 守卫）+ 预算核对（步 7 / 8，2026-10-29 Fable）
-import "./minccino-preset.test.ts";
-import "./minccino-vocabulary.test.ts";
 import "./aux-look-guard.test.ts";   // 画风翻译器守卫：编辑器里没有 GL 量和颜色值（2026-10-29 Opus，设计稿 §7.1）
 import "./overlay-pass-guard.test.ts";   // 瑞士奶酪：点线面不走叠加层（2026-10-29 Opus）   // 引擎词汇守卫：代码里不出现编辑器的词（刀 g，2026-10-29 Fable）
 import "./budget-notice.test.ts";       // 血槽位披露：连续超才说一次、回到预算内重新计（Tron 清单第 9 步；2026-10-29 Opus）    // Minccino 预设 = 数据（Tron 第 1 步：每个预设的 pass 声明排得出一帧、白模走原来那条；2026-10-29 Opus）

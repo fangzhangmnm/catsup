@@ -13,8 +13,8 @@
 // three 那边用 ExternalTexture 包这张显示图：three r185 绑它时只认 sourceTexture、不碰采样设置（three.module.js setTexture2D），所以不用改 vendor。
 // 这里只用原始 GL；动完显卡由调用的人统一 renderer.resetState() 一次。
 import * as THREE from "three";
-import type { LiveImage, ChangedCells } from "../../contract/stream.ts";
-import { diffBox } from "../../contract/pixel-diff.ts";
+import type { LiveImage, ChangedCells } from "./old-types.ts";
+import { diffBox } from "../../src/minccino/contract/pixel-diff.ts";
 
 /** 每个实例一个方框（这一级视口里 [0,1] 的 x, y, w, h）：只拷 / 只重做这些格（1-4d 第 6 条）；整张 = 一个实例 (0, 0, 1, 1)。六个顶点拼一个方块。 */
 const VS = `#version 300 es
