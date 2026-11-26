@@ -7106,3 +7106,98 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
 **不许做的**：跨两次问留着的数据；丢候选（比如「太多了就只看前几个」）。
 
 **报**：第 1 条的那几个数；极点和面上改前改后各多少毫秒；做了哪几样；10 分钟到点做到哪报到哪。
+
+## 第三十八刀：工具的底座，加「选」和移动、旋转、缩放（user 批 40 分钟；极点小刀做完就接着做）
+
+> written 2026-11-26 15:0x by Claude Fable 5.2（Catsup统筹）。做完停下，细报，等 user。
+
+**user 定的（总账 1.707 到 1.712；原话在那里）**
+
+- 底座和自由建模内核的重写合着做：底座本身单独先做，连同选、移动、旋转、缩放；之后一把工具连同它那条命令的新写法一起做。
+- 界面不重写。**留着不动的**：界面长什么样、点哪里出什么；界面的零件；键位、立场、手感、放置这几张表。**照新的做的**：每一块界面的数据从哪来、怎么知道变了——不照老的接线翻。
+- 「拿东西还是旧的 adapter 的思路」：界面不向编辑器要东西来自己读。界面是算出来的数据的下游，和渲染器一个做法：开账，同步点取，只更新变了的、看得见的。
+- 清点那一页（`ai-docs/20261126-shell-calls-into-editor-census.md`）只当功能清单，不当接口的蓝本。**底座对外长什么样照这一页定，不照老编辑器的方法表定。**
+- 手感和规则不重新调：规则和常数原样搬，只重写碰数据的那一半（和吸附引擎同一种活）。
+- 11-13 定过、照旧有效的（`ai-docs/20261113-tool-base-wave2-workorder.md` 里他定的那几条，和这一页顶着的地方报我）：工具只说自己要什么；预演和落定是同一条命令；马后炮 = 换参数重跑；起手和收尾归底座。笔的规矩 = `ai-docs/20261113-freeform-pen-grammar.md`（轻按是找，重按是落，抬笔是全部落定）。
+
+**底座是什么**（`src/tools/`）
+
+指针和键进来，命令调用出去。它自己不存模型的任何东西。
+
+```ts
+// src/tools/base.ts
+export interface ToolBase {
+  // —— 进来的（都是「让它做一件事」）——
+  setTool(id: string): void;
+  pointer(e: PointerInput): void;   // 按下 / 移动 / 抬起 / 离开 / 取消；带设备种类、压力、屏幕坐标、这一刻的度量（PointerFrame）和视口
+  key(e: KeyInput): void;           // 按下 / 松开；经键表认成动作（锁轴、取消、打数的字……）
+  // —— 出去的：底座的状态是一份算出来的数据，下游开账来读 ——
+  readonly state: ToolState;        // 此刻的样子，只读
+  cursor(): ToolCursor;             // take() 交回这一段里变了哪几栏；null = 全部重读（开账后第一次）
+  close(): void;
+}
+export interface ToolState {
+  readonly tool: string;
+  readonly gesture: null | { readonly tool: string; readonly phase: string };   // 手势在不在、到哪一步
+  readonly locks: { readonly axis: "x" | "y" | "z" | null; readonly plane: "xy" | "yz" | "xz" | null };
+  readonly typing: string | null;   // 正在打的数
+  readonly hint: string;            // 提示行
+  readonly snap: null | { readonly at: Pt3; readonly kind: string };   // 这一帧吸到哪、哪一种（给界面画标记）
+  readonly guides: readonly { readonly a: Pt3; readonly b: Pt3; readonly axis: "x" | "y" | "z" | null }[];   // 锁轴线、提示线
+}
+export function openToolBase(deps: {
+  readonly doc: Document;            // 只用它公开的口：手势那几个、reader、开账
+  readonly scene: Guid;              // 哪一个编辑器场景
+  readonly snap: SnapCache;          // 拾取和吸附读的那一份
+  readonly tools: readonly Tool[];
+}): ToolBase;
+```
+
+```ts
+// src/tools/tool.ts —— 一把工具 = 一个模块
+export interface Tool {
+  readonly id: string;
+  /** 按下的那一刻：这把工具要不要起一个手势。不要 = null（比如点在空处、锁着）。 */
+  begin(ctx: ToolCtx, at: PointerSample): ToolGesture | null;
+  /** 没按下时指针动了：只许改提示和吸附的标记，不许动数据。 */
+  hover?(ctx: ToolCtx, at: PointerSample): void;
+}
+export interface ToolGesture {
+  readonly label: string;
+  /** 这一帧的命令调用（预演）。落定时用的就是最后一帧交的这一份。null = 这一帧不动数据。 */
+  frame(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
+  /** 打了数：照这个数交命令调用。不收打数的工具不写。 */
+  typed?(ctx: ToolCtx, text: string): readonly Call[] | null;
+}
+```
+
+- **工具只交命令调用，不碰 document。** 开手势、每帧退回去重跑、发布、落定、取消，全归底座，用 document 现成的口（拖动那条路第三十二刀之后写紧过，照那个用）。
+- **`ToolCtx` 做窄**：只读的 reader、编辑器场景读出来的那几样（现在在哪一层、选区）、拾取、两个吸附、这一刻的度量和视口、按着的修饰键、锁、配置表里这把工具的那几项、往状态里写提示和吸附标记。老的 `ToolCtx` 有六十来个口，**不照它列**；一把工具真要用到这里没有的，加之前报我。
+- 转视角不归底座（那是壳的事：手指管相机、笔管工具）。底座只收已经判给工具的指针。
+
+**这一刀的三把工具**
+
+1. **选**：点一下 = 拾取 → `src/select` 的 `clickCalls` → 一步。按着的键是换还是加减，照立场表那一行。双击一个部件 = 进去；双击空处 = 退一层（老规矩）。框选、套索不在这一刀。
+2. **移动、旋转、缩放**（自由建模的图元）：规矩照老的 `tools/mesh-transform.ts` 和 `tools/selecting.ts` 搬，一条不改——不推断；过变换中心、垂直视线的平面上相对拖；X / Y / Z 锁轴、再按一下锁面；Shift 管吸附（自由建模那一套：点先于线先于面）；打数；按下的三分法（按在选区上或空处 = 动选区；按在选区外的东西上 = 动它，落定的那一步里选区换成它）；笔的轻按重按。交出去的命令 = `mesh.transformPoints`。
+   - `mesh.transformPoints` 核一下是不是真的不经老内核；经的话改成直接写点的坐标那一列，参数、交回、拒绝的情况不变。
+3. 选中的是部件时的移动（改它的摆放）：有余力才做；做不到照实报，不硬塞。
+
+**搬过来的东西**
+
+- `src/controller/` 整个文件夹进新的线（键位、立场、手感、放置、锁轴这些表，原样；只有 `typed-input.ts` 那一处往老东西的引用要改）。读打数用的那个解析要是纯的，一起搬。
+- **手感表只留一份**：`src/controller/feel.ts` 进了新的线之后，第三十六刀新起的 `src/view/feel.ts` 删掉，引用改过去。
+- 新的文件不引老的 `src/editor`、`src/scene`、`src/mesh`、`src/kernel`（纯数学照旧登记）。
+
+**常驻的检查**（挂在公共乱走上，算出来的）
+
+- 随机的一串指针和键经底座跑出来的结果，和把底座交出去的同一串命令调用直接经 document 跑，数据逐字一样。
+- 手势取消之后，数据和开手势之前逐字一样，历史没有多一步。
+- 红线：修改锁锁着时，选照样能选，移动、旋转、缩放一个字都写不进。
+
+**开发页和图**：用脚本模拟笔和鼠标。图：① 点选一张面 ② 拖着移动到一半（预演）③ 落定之后 ④ 按 X 锁轴移动，画出轴线 ⑤ 打数移动 1 米 ⑥ 旋转 ⑦ 缩放 ⑧ 一路撤销回去。标记、轴线、提示行照 `ToolState` 画，不另外问底座要东西。
+
+**不许做的**：加命令；碰元婴的口；让工具直接写数据；留跨两次手势的数据；改规则和常数。
+
+**停下来问的**：一把工具要 `ToolCtx` 里没有的东西；老规矩里有一条在新的数据上说不通；11-13 那一页和这一页顶着。
+
+**报**：三句（做了什么；测试——你跑的；和这一页不一样的地方）+ 图的路径 + `ToolCtx` 最后有哪些口 + 搬了哪些文件。做完停下，等 user。
