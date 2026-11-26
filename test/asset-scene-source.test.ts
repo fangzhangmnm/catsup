@@ -10,7 +10,7 @@ import type { Json } from "../lib/undo/index.ts";
 import { partRules, registerPartCommands, walk } from "../lib/expansion/index.ts";
 import { CommandRegistry } from "../lib/command-registry/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
-import { SourceMirror } from "../src/workpiece-view/mirror.ts";
+import { SourceMirror } from "./source-mirror.ts";
 import { displayGeometry } from "../src/workpiece-view/display-geometry.ts";
 import { meshTablesOf as tablesOf } from "../lib/mesh/index.ts";   // 大刀第二十七刀甲：拼读表的那一样搬进 lib/mesh
 import type { PoolGeometry, SceneDelta } from "../src/minccino/contract/scene-source.ts";

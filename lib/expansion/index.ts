@@ -122,13 +122,3 @@ export function walk(r: AssetReader, root: Guid, onObject: (o: ExpandedObject) =
     if (kids[d + 1]) { onPath.set(asset, (onPath.get(asset) ?? 0) + 1); d++; }
   }
 }
-
-/** 直白写法：全往下，绕回来的不往下。对数用，只对有限的树。 */
-export function walkAll(r: AssetReader, root: Guid): { path: Guid[]; owner: Guid | null; part: Guid | null; asset: Guid; matrix: number[]; hidden: boolean; locked: boolean; layer: Guid | null; missing: boolean; looped: boolean }[] {
-  const out: ReturnType<typeof walkAll> = [];
-  walk(r, root, (o) => {
-    out.push({ path: o.path(), owner: o.owner, part: o.part, asset: o.asset, matrix: Array.from(o.matrix), hidden: o.hidden, locked: o.locked, layer: o.layer, missing: o.missing, looped: o.looped });
-    return o.looped ? "skip" : "descend";
-  });
-  return out;
-}

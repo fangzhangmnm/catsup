@@ -33,7 +33,6 @@ const ELSEWHERE = ["src", "tools", "lib"];
 const OUT: Record<string, readonly string[]> = {
   "#3 喂引擎的那一头 · 工件 ↔ 引擎的接口（src/minccino/contract/scene-source.ts）· 去向：正经的接缝，留着": [
     "src/workpiece-view/display-geometry.ts → src/minccino/contract/scene-source.ts",
-    "src/workpiece-view/mirror.ts → src/minccino/contract/scene-source.ts",
     "src/workpiece-view/scene-source.ts → src/minccino/contract/scene-source.ts",
   ],
   "#4 老的切三角 · 显示几何 → src/format/triangulate.ts（纯数学）· 去向：两个建模内核那两集搬进库里": [
@@ -53,7 +52,7 @@ const OUT: Record<string, readonly string[]> = {
     "src/freeform/commands.ts → src/mesh/edge-smooth.ts",   // 大刀第三十刀：mesh.setEdgeMarks 走老的标记规矩 markEdges / isMarked
   ],
 };
-const PIN_OUT = 13;   // 第三十一刀：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 12;   // 第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
@@ -254,7 +253,7 @@ const VIEW_EXITS: Record<string, "type" | "any"> = {
   "lib/mesh/index.ts": "any",
 };
 /** 出自己文件夹的 import 一共几行：只许降（降了一起改小）。 */
-const PIN_VIEW_OUT = 8;   // 大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
+const PIN_VIEW_OUT = 7;   // 第三十一刀戊 8 → 7：mirror.ts 搬去 test/。之前：大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
 
 /** f 里每一条 import / export … from、import()、裸 import：去向（照 f 的位置解开）+ 是不是只要类型。 */
 function importsOf(f: string, src: string): { to: string; typeOnly: boolean }[] {

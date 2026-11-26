@@ -65,13 +65,12 @@ describe("lib/undo 核心：门、通行证、挂组件", () => {
   });
   it("挂组件：名字重了、一步开着、历史不空 = 抛", () => {
     const wp = new U.Workpiece();
-    new U.JsonStore(wp, "j");
+    const j = new U.JsonStore(wp, "j");
     throws(() => new U.JsonStore(wp, "j"), /the name j is already taken/);
     const s = wp.begin();
     throws(() => new U.JsonStore(wp, "k"), /a step is open/);
-    (wp.attached("j") as U.JsonStore).put(s.pass, [], ["a"], [1]); s.commit();
+    j.put(s.pass, [], ["a"], [1]); s.commit();
     throws(() => new Counter(wp, "n"), /history is not empty/);
-    eq(wp.attached("j")?.name, "j"); eq(wp.attached("k"), undefined);
   });
   it("立记号：有组件说不能立 = 抛、什么都没动", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), n = new Counter(wp, "n");

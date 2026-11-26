@@ -2,7 +2,7 @@
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 3 段）。
 // 名字都以 "part." 或者 "asset." 开头。参数都是 JSON；新的 GUID 一律由发起的人铸好、写在参数里。
 // 每条命令先查后做：owner 不在、部件不在、parts 认不出、参数样子不对 = 抛，说清是哪一样，什么都没写（查全在第一下写之前）。
-// 写只经 AssetWriter 的放、插、删、copy、repoint。命令不读摆放（setProperty / revertProperty 只是写、删那一格）。
+// 写只经 AssetWriter 的放、插、删、copy、remapUsers。命令不读摆放（setProperty / revertProperty 只是写、删那一格）。
 // 摆一份 = part.add；替换 = part.setAsset；删一样东西照旧是工件的 remove（不连坐：摆着它的部件原样留着，变成找不到）。
 // 不做（记着）：做成组件、炸开、挪进另一个定义时带几何的那几种；口岸的那几条；清孤儿。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 5.2 节）：去掉每次现编的那张「主人的全部部件」表和整张的 partsIn——
@@ -23,7 +23,7 @@ import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import type { CommandRegistry, Param } from "../command-registry/index.ts";
 import type { Json, WritePass } from "../undo/index.ts";
 import { isObj, readableItem, type PartItem } from "./parts-read.ts";
-import { repoint } from "../dependency/refs.ts";
+import { remapUsers } from "../dependency/refs.ts";
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const GUID: Param = { shape: { kind: "guid" } };
@@ -196,7 +196,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
       map.set(o, n); news.add(n);
     });
     for (const [o, n] of map) w.copy(p, o, n);
-    repoint(w, p, map, [...news]);
+    remapUsers(w, p, map, [...news]);
   } });
 
   /** owner、parts、guid（新的）：这几项摆的得是同一样东西；抄它一份成新的，这几项改成摆新的。 */

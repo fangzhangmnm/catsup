@@ -17,7 +17,7 @@
 import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import type { CommandRegistry, Param } from "../command-registry/index.ts";
 import type { WritePass } from "../undo/index.ts";
-import { eachRefIn, repoint } from "./refs.ts";
+import { eachRefIn, remapUsers } from "./refs.ts";
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const GUIDS: Param = { shape: { kind: "list", of: { kind: "guid" }, unique: true }, doc: "Assets in this file." };
@@ -53,7 +53,7 @@ export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): v
         map.set(from, to);
       }
       const within = has(a, "within") ? present(cmd, w, a.within as Guid[], "within") : usersOf(w, map);
-      return repoint(w, p, map, within);
+      return remapUsers(w, p, map, within);
     },
   });
 }

@@ -139,7 +139,6 @@ export class Workpiece {
     this._byName.set(c.name, c);
     this._attached.push(c);
   }
-  attached(name: string): WorkpieceComponent | undefined { return this._byName.get(name); }
 
   /** 组件叫：我在历史里的记录不能再用了（状态不可信）。整条历史作废。c 要挂在这份工件上，不然抛。
    *  什么时候叫都行：一步开着照旧开着（落定之后是历史里唯一的一条）；在撤销重做的 swap 里叫 = 这一次 swap 算失败（见 FlipError.voided）。

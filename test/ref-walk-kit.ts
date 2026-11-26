@@ -12,7 +12,7 @@ import * as U from "../lib/undo/index.ts";
 import type { AssetDoc, AssetReader, AssetWorkpiece, AssetWriter, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { PartGraph, PlaceChanges, registerPartCommands, type PartReads } from "../lib/expansion/index.ts";
-import { DependencyGraph, registerDependencyCommands, repoint, type DepReads } from "../lib/dependency/index.ts";
+import { DependencyGraph, registerDependencyCommands, remapUsers, type DepReads } from "../lib/dependency/index.ts";
 import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
 import { doCall, previewFrame } from "./gesture-kit.ts";
@@ -158,7 +158,7 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
       case "add": W.add(p, gid(++an), "plain", { parts: [item(someGuid()), item(someGuid())], link: ref(someGuid()) }); break;
       case "remove": W.remove(p, X); break;
       case "copy": W.copy(p, X, gid(++an)); break;
-      case "repoint": repoint(W, p, new Map([[someGuid(), someGuid()]]), [...W.guids()]); break;
+      case "repoint": remapUsers(W, p, new Map([[someGuid(), someGuid()]]), [...W.guids()]); break;
       case "own": W.put(p, X, [], ["link"], [ref(someGuid())]); break;
       case "ownDeep": W.put(p, X, [], ["deep"], [{ a: [ref(someGuid()), { b: ref(someGuid()) }] }]); break;
       case "ownInner": {   // parts 以外某个键的里面（地址的第一步不是 parts）

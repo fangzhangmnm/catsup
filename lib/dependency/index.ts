@@ -48,4 +48,4 @@ export function orphans(reader: AssetReader, roots: Iterable<Guid>): readonly Gu
 
 export { registerDependencyCommands } from "./commands.ts";
 export { DependencyGraph, type DepReads, type DepSource, type RefCount } from "./graph.ts";
-export { isRef, eachRefIn, rewriteRefs, repoint } from "./refs.ts";
+export { isRef, eachRefIn, rewriteRefs, remapUsers } from "./refs.ts";

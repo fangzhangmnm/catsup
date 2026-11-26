@@ -3,7 +3,7 @@
 // 第十六刀起没有「引用的差」：算出来的表各自记账、问到才把写过的那几样东西照现在的样子重数（edited 2026-11-23）。
 // 引用 = 恰好只有一个键 ref、值是字符串的字典（{ "ref": "<GUID>" }），任何深度；头三个保留的键（工件的 RESERVED_KEYS）不算。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 2 段）：「可能改了引用」的判断拿掉——账上有这样东西就重数那一行。
-// 代价（指导意见）：eachRefIn 随那份 JSON；repoint 随 within 里每样东西最上面那一层。
+// 代价（指导意见）：eachRefIn 随那份 JSON；remapUsers 随 within 里每样东西最上面那一层。
 import { RESERVED_KEYS, type AssetDoc, type AssetWriter, type Guid } from "../asset-workpiece/index.ts";
 import type { Json, WritePass } from "../undo/index.ts";
 
@@ -60,12 +60,12 @@ function rw(v: V, map: ReadonlyMap<string, string>): V {
 
 /** 整批改指：within 里每样东西，最上面哪个键里有要换的，就把那个键的值整个换成改好的；没有要换的不写。
  *  用的是工件普通的「放」。within 里每样都必须在（不在 = 抛，什么都没写）；交回改了几样东西。 */
-export function repoint(w: AssetWriter, pass: WritePass, map: ReadonlyMap<Guid, Guid>, within: Iterable<Guid>): number {
-  if (!(map instanceof Map)) throw new Error("repoint: map is a Map from GUID to GUID");
-  for (const [a, b] of map) if (typeof a !== "string" || typeof b !== "string") throw new Error("repoint: map keys and values are strings");
-  if (within === null || within === undefined || typeof within === "string" || typeof (within as Iterable<Guid>)[Symbol.iterator] !== "function") throw new Error("repoint: within is a list of GUIDs");
+export function remapUsers(w: AssetWriter, pass: WritePass, map: ReadonlyMap<Guid, Guid>, within: Iterable<Guid>): number {
+  if (!(map instanceof Map)) throw new Error("remapUsers: map is a Map from GUID to GUID");
+  for (const [a, b] of map) if (typeof a !== "string" || typeof b !== "string") throw new Error("remapUsers: map keys and values are strings");
+  if (within === null || within === undefined || typeof within === "string" || typeof (within as Iterable<Guid>)[Symbol.iterator] !== "function") throw new Error("remapUsers: within is a list of GUIDs");
   const targets = [...new Set(within)];
-  for (const g of targets) if (typeof g !== "string" || !w.has(g)) throw new Error(`repoint within: no asset ${String(g)}`);
+  for (const g of targets) if (typeof g !== "string" || !w.has(g)) throw new Error(`remapUsers within: no asset ${String(g)}`);
   targets.sort();
   let changed = 0;
   for (const g of targets) {

@@ -1,7 +1,7 @@
-// src/workpiece-view/mirror.ts —— 第六刀第四段：对账用的假引擎（照引擎会怎么拉，把上游给的东西照抄一份）。
+// test/source-mirror.ts（原 src/workpiece-view/mirror.ts，第三十一刀戊搬来：只有测试用它）—— 第六刀第四段：对账用的假引擎（照引擎会怎么拉，把上游给的东西照抄一份）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀）。规矩照 ai-docs/20261121-knife6-display-rewrite-workorder.md 第五节。
 // 只 import 接口文件。拉之前先记下号（拉到一半上游变了，下一次 changedSince 从这个号补）；放置零个 = 两张表都拿掉。
-import type { PoolGeometry, PoolId, SceneSource } from "../minccino/contract/scene-source.ts";
+import type { PoolGeometry, PoolId, SceneSource } from "../src/minccino/contract/scene-source.ts";
 
 export class SourceMirror {
   readonly geometry = new Map<PoolId, PoolGeometry | null>();
