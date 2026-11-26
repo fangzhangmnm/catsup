@@ -3,6 +3,7 @@
 // 一条命令登记四样：名字（「组.动作」）、一句英文说明、参数的样子（数据）、照参数写的程序。查参数的样子只在这里：
 //   参数不是字典、多出来的键、少了必有的键、样子不对 = 抛「<名字>: …」，什么都没写；查过了才叫各家的 run。样子之外的检查归各家的 run。
 // 它认识的词只有：名字、组、级、说明、参数的样子。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，写紧一刀）：查「数的数组」时，数组的种类本来就保证合的整段不查、Float64Array 对 f64 内联查有限。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：命令分两级（设计 ai-docs/20261124-command-tiers-design.md，user 1.572）——
 //   登记时必给级 tier："low"（底层：照工件写的面一一对应）或 "high"（上层：各部门打包的）；list() 里每条带着。
 //   样子加第十种 union（几种里合上一种就算对）；list 加可省的 allowEmpty（默认还是非空）。
@@ -120,6 +121,13 @@ function mismatch(s: Shape, v: Arg | undefined, at: string): string | null {
       const of = s.of ?? "f64", ok = NUMBER_OK[of];
       if (!isNumbers(v) && !Array.isArray(v)) return `${at} is ${s.allowEmpty ? "" : "a non-empty "}array of numbers`;
       if (v.length === 0 && !s.allowEmpty) return `${at} is a non-empty array of numbers`;
+      // 写紧一刀：数组的种类本来就保证合的，整段不查（Int32Array 对 f64 / i32、Uint8Array 对三种都合）；Float64Array 对 f64 内联查有限
+      //   （x - x 只有 NaN / ±Infinity 不是 0，和 Number.isFinite 一样）。查出来不合的那一处、那句话和一个一个查的一样。
+      if ((v instanceof Int32Array && of !== "u8") || v instanceof Uint8Array) return null;
+      if (v instanceof Float64Array && of === "f64") {
+        for (let i = 0; i < v.length; i++) { const x = v[i]; if (x - x !== 0) return `${at}[${i}] ${JSON.stringify(x)} is not ${NUMBER_SAYS[of]}`; }
+        return null;
+      }
       for (let i = 0; i < v.length; i++) { const x = (v as ArrayLike<unknown>)[i]; if (typeof x !== "number" || !ok(x)) return `${at}[${i}] ${JSON.stringify(x)} is not ${NUMBER_SAYS[of]}`; }
       return null;
     }
