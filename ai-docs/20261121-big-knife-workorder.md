@@ -6866,7 +6866,7 @@ export function pickAt(reader: AssetReader, root: Guid, pf: PointerFrame, vp: Vi
 - 路 = `walk` 交的路、`PickHit.path`、`SceneSource.pathOf` 的那一种（从根下来的一串部件 guid）。路里的 guid 是普通的串，不是引用；路可以断（部件删了），**读的时候断了的当没选，不清、不修**。
 - **编辑器的相机不在这样东西身上**（04:5x 改；user 1.699：「它是视图的东西，是 Workbench，不是 Workpiece。Workbench 不算不进取消，只是保存的时候随手挠」；早先 1.273、1.386：工作台归壳、是一个登记处、存盘时壳递给装包的函数、不进工件、不能撤销、不标脏）。相机是工作台里按编辑器场景记的一个键（名字 editor camera）。这一刀不碰它：不给它留格子，不登记进不算改过的清单。
 - 视图层只有一个，也不会为了分层渲染变成好几个（user 1.698：渲染归层管；四视图也归一个编辑器相机管）。它管的就是「选了什么、现在在哪一层」。
-- 图元的选区：定义的几何的 `point`、`edge`、`face` 三张表各一列 `select`：一个字节的整数（表支持的最小的整数类型；没有合适的报我），宽 1，不可以空着，0 = 没选、1 = 选中，不算改过。**第一次要选的时候才加这一列（填 0）；没有这一列 = 这张表里没有选中的。** 这一刀不动 `lib/mesh` 认不认得出一张网格的判法。
+- 图元的选区：定义的几何的 `point`、`edge`、`face` 三张表各一列 `select`：一个字节的整数（表支持的最小的整数类型；没有合适的报我），宽 1，~~不可以空着，0 = 没选、1 = 选中~~，不算改过。**（11-26 第四十刀审地基时更正：这一列可以空着；选中 = 有、并且是 1；没选 = 空着，不存 0。user 定过「表里没有默认数」，统筹当时定成不可以空着是定错了。）****第一次要选的时候才加这一列（填 0）；没有这一列 = 这张表里没有选中的。** 这一刀不动 `lib/mesh` 认不认得出一张网格的判法。
 - 【统筹】不算改过的地方的清单：`definitions` 的 `point.select`、`edge.select`、`face.select`；`editor_scenes` 的 `view_layer`。写成一份 `STANDARD_UNSTAMPED`，放在 `lib/document/standard.ts`，和 `STANDARD_REGISTRATIONS` 并排；开文档的人照它给。
 
 **这一刀不加命令。** 选、取消选、进出层级，全部用现成的底层命令写：`asset.addAttribute`、`asset.setAttributeValues`、`asset.setPropertyValues`。加命令是加口子，要 user 批；做的时候发现现成的命令写不了这几处，停下来报，不自己加。
