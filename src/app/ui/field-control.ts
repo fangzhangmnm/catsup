@@ -1,8 +1,8 @@
 // field-control.ts —— 一个参数的控件（枚举 → 下拉标准件；数值 → − 值 +；开关 → 一颗亮 / 灭的钮，字 = 选项名）。底部选项条（context-bar.ts）和参数小窗（vcb.ts）共用，
 // 两处画法一致、不各抄一份。触屏友好：数值用 − / + 不弹软键盘；要精确就点数值就地打字（2026-10-28 起，带单位也行）。created 2026-10-25 by Claude Opus 5.5（从 context-bar.ts 抽出）
 import { createSelectField } from "./select-field.ts";
-import type { ParamFieldDef, ParamValue } from "../../editor/param-panel.ts";
-import { formatQuantity, nudgeQuantity, parseQuantity } from "../../editor/units.ts";
+import type { OptionDef as ParamFieldDef, OptionValue as ParamValue } from "../../controller/tool-config.ts";   // 11-26 小刀「改工具选项的那一条界面」：这一份进了新的线，类型和单位改从新的线里那一份拿（统筹定，Claude Opus 5.5）
+import { formatQuantity, nudgeQuantity, parseQuantity } from "../../controller/units.ts";
 import { showNotice } from "./notice.ts";
 
 /** 这一片里有字段正在打字（宿主重画前问一下：重画会把输入框换掉、打到一半的字就没了）。 */

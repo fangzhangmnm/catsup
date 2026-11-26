@@ -1,7 +1,9 @@
-// src/workbench/keys.ts —— 这一刀登记的三个键（大刀第三十九刀；施工单「第三十九刀」先做的第 2 条）。
-// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。三个都是 home = file、按编辑器场景分开记（scope = 编辑器场景的 GUID；user 1.717）。
+// src/workbench/keys.ts —— 工作台登记的键（大刀第三十九刀登记了三个；施工单「第三十九刀」先做的第 2 条）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。都是 home = file、按编辑器场景分开记（scope = 编辑器场景的 GUID；user 1.717）。
+// 第四个 tool_options = 小刀「改工具选项的那一条界面」（统筹 11-26 定的键；user 没回它归哪一家，先照「本文件」，和 tool 一样；edited 2026-11-26 by Claude Opus 5.5）。
 // 加键要先报统筹（施工单「停下来问」那一条）。
 import type { WorkbenchKey } from "./index.ts";
+import { isToolOptionValues, type ToolOptionValues } from "../controller/tool-config.ts";
 
 /** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，halfH = 那个深度上视野的半高。 */
 export interface EditorCamera {
@@ -37,4 +39,9 @@ export const MODE: WorkbenchKey<EditMode> = Object.freeze({
   name: "mode", home: "file", initial: "freeform",
   check: (v: unknown): v is EditMode => v === "freeform",
 });
-export const WORKBENCH_KEYS = [EDITOR_CAMERA, TOOL, MODE] as const;
+/** 工具的选项：工具 → 选项 → 值（选项和合法的值都照配置表 src/controller/tool-config.ts）。没写的 = 表里的默认；读和写只经那张表旁边的纯函数。 */
+export const TOOL_OPTIONS_KEY: WorkbenchKey<ToolOptionValues> = Object.freeze({   // 名字带 _KEY：配置表那一头已经有一个 TOOL_OPTIONS（表本身）
+  name: "tool_options", home: "file", initial: Object.freeze({}) as ToolOptionValues,
+  check: isToolOptionValues,
+});
+export const WORKBENCH_KEYS = [EDITOR_CAMERA, TOOL, MODE, TOOL_OPTIONS_KEY] as const;

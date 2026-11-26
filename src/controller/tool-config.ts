@@ -4,7 +4,9 @@
 // 表这一刀只搬了 create 一行（统筹 11-26：整张搬不干净就先只搬这一行）。没搬的行引着老东西：
 //   弧的画法 → src/editor/arc-build.ts；画画的笔 / 橡皮 → src/paint/brush-records.ts；表面指派 → src/editor/surface-assign.ts；
 //   选择那一行的默认值在加载时问 matchMedia 猜设备；整张表的类型约束引老 editor.ts 的 Tool。哪把工具进了新的线，它那一行跟着搬。
-// 值：这一刀底座只给默认值（ToolCtx.config.options = 这把工具那一行现在的值）。改过的值以后住工作台（工具的选项是工作台的东西），这一刀不接。
+// 值住工作台（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）：工作台的 tool_options 键（src/workbench/keys.ts）= 工具 → 选项 → 值，
+//   底座的 ToolCtx.config.options 和底下那一条界面都只经文件末尾那几个纯函数读写它（optionRow / withOption / optionEntries / isToolOptionValues）。
+//   ToolConfig 这个类自己存值，新的线里不用它（值只有工作台一个家）；类原样留着，coerce 搬成了 coerceOption，类照旧调它，行为不变。
 // 删除的「默认溶解」（老表的 erase.action）以后也是这张表里的一项，删除工具进表时跟着搬。
 //
 // 老文件头的规矩（原样）：
@@ -138,7 +140,11 @@ export class ToolConfig<T extends OptionTable> {
   }
   subscribe(fn: (tool: string, key: string) => void): () => void { this.subs.add(fn); return () => { this.subs.delete(fn); }; }
 
-  private coerce(def: OptionDef, value: unknown): string | number | boolean | undefined {
+  private coerce(def: OptionDef, value: unknown): string | number | boolean | undefined { return coerceOption(def, value); }
+}
+
+/** 一个选项的值合不合法、合法的样子（老的 ToolConfig.coerce 原样搬出来）：enum 不在表里 → undefined；number 夹到 [min, max] 并按 step 量化；bool 认 true / false / "1" / "0"。 */
+export function coerceOption(def: OptionDef, value: unknown): string | number | boolean | undefined {
     switch (def.kind) {
       case "enum": return typeof value === "string" && def.values.some((v) => v.id === value) ? value : undefined;
       case "number": {
@@ -151,7 +157,6 @@ export class ToolConfig<T extends OptionTable> {
       }
       case "bool": return typeof value === "boolean" ? value : value === "1" || value === "true" ? true : value === "0" || value === "false" ? false : undefined;
     }
-  }
 }
 
 // ---------------- CatsUp 的表（SSoT）----------------
@@ -168,3 +173,42 @@ export const TOOL_OPTIONS = {
 } as const satisfies Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
 
 export type CatsUpToolConfig = ToolConfig<typeof TOOL_OPTIONS>;
+
+// ---------------- 值住工作台：读写那一格的几个纯函数（小刀「改工具选项的那一条界面」）----------------
+export type OptionValue = string | number | boolean;
+/** 工作台 tool_options 那一格的值：工具 → 选项 → 值。只写着改过的那几把工具；写着的那把工具整行都明写（withOption 写的时候补齐）。 */
+export type ToolOptionValues = Readonly<Record<string, Readonly<Record<string, OptionValue>>>>;
+const rowDefs = (tool: string): Readonly<Record<string, OptionDef>> | undefined => (TOOL_OPTIONS as Readonly<Record<string, Readonly<Record<string, OptionDef>>>>)[tool];
+
+/** 这一格写得对不对：每把工具、每个选项都是表里有的，每个值都已经是合法的样子（coerceOption 交回的就是它自己）。不对 = 工作台读文件时整格回到起始值（不修）。 */
+export function isToolOptionValues(v: unknown): v is ToolOptionValues {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
+  for (const [tool, row] of Object.entries(v as Record<string, unknown>)) {
+    const defs = rowDefs(tool);
+    if (!defs || row === null || typeof row !== "object" || Array.isArray(row)) return false;
+    for (const [key, x] of Object.entries(row as Record<string, unknown>)) { const def = defs[key]; if (!def || coerceOption(def, x) !== x) return false; }
+  }
+  return true;
+}
+/** 这把工具那一行现在的值（表里声明的顺序）：写着的照写着的，没写的 = 表里的默认。表里没有这把工具 = {}。 */
+export function optionRow(tool: string, stored: ToolOptionValues): Record<string, OptionValue> {
+  const defs = rowDefs(tool), have = stored[tool], out: Record<string, OptionValue> = {};
+  if (defs) for (const [key, def] of Object.entries(defs)) out[key] = have && key in have ? have[key] : def.def;
+  return out;
+}
+/** 改一格：交回新的整份（这把工具那一行全部明写），别的工具原样；表里没有这个选项、值不合法 = null（不改）。 */
+export function withOption(stored: ToolOptionValues, tool: string, key: string, value: unknown): ToolOptionValues | null {
+  const def = rowDefs(tool)?.[key];
+  if (!def) return null;
+  const v = coerceOption(def, value);
+  if (v === undefined) return null;
+  return { ...stored, [tool]: { ...optionRow(tool, stored), [key]: v } };
+}
+/** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露。 */
+export function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, mode: string): OptionEntry[] {
+  const defs = rowDefs(tool);
+  if (!defs) return [];
+  return Object.entries(defs)
+    .filter(([, def]) => !def.elsewhere && !(def.modes && !def.modes.includes(mode)) && !(def.shownWhen && !def.shownWhen.in.includes(String(row[def.shownWhen.key]))))
+    .map(([key, def]) => ({ key, def, value: row[key] }));
+}

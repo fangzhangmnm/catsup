@@ -1,4 +1,4 @@
-// scripts/page-shot.mjs —— 无头拍产品页（src/app/boot.ts）几张图：开机、点工具栏、笔拖一张面、单指环绕、撤销、删一张面、拉出（转朝向 / 落定）。
+// scripts/page-shot.mjs —— 无头拍产品页（src/app/boot.ts）几张图：开机、点工具栏、笔拖一张面、单指环绕、撤销、删一张面、拉出（选项条换成方块 → 拉出 → 转朝向 → 落定）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。第三十九刀写在临时目录，第四十刀开头照统筹定的进仓。
 // 用法：node scripts/page-shot.mjs <输出文件夹>。现打一个 boot.ts 的包顶替 index.html 引的那个（不用先跑 build），借 WeebPaint 的 playwright，只走无头。
 // 踩过的两处（都是老规矩，不是毛病）：笔压力一直 0.5 = 找位置，要压力猛地变重才下点；笔刚动过 600 ms 内落下的手指算手掌。
@@ -87,10 +87,17 @@ try {
   const side = await page.evaluate(() => globalThis.__boot.screenOf({ x: 0.5, y: 0, z: 0.5 }));
   await drag(side, { x: side.x + 20, y: side.y + 10 }, { pointerId: 1, pointerType: "mouse", pressure: 0.5 }, 4);
   await shot("boot-6-erase-face.png");
-  // 第四十刀：拉出——页面上现在改不了选项（配置只有默认值），所以拉出来的是默认的圆圈。
+  // 拉出：先在底下那一条工具的选项上把形状换成方块（真的点下拉、点菜单里那一项，和人点的一样；小刀「改工具选项的那一条界面」）。
   //   地面上方块旁边按下拖出大小，松手进第二步（环 + 没转时的方向 + 现在的朝向那根线），不按着绕落点挪 = 转朝向，再点一下落定。
   await page.click('#toolbar .tb-btn[data-tool="create"]');
   await page.waitForTimeout(150);
+  await shot("boot-7-create-strip.png");
+  await page.click("#toolStrip .strip-select");
+  await page.waitForTimeout(100);
+  await page.locator(".menu-item", { hasText: "立方体" }).first().click();
+  await page.waitForTimeout(150);   // 写进工作台 → 下一帧同步点这一条重画
+  console.log("  strip after pick:", JSON.stringify(await page.evaluate(() => [...document.querySelectorAll("#toolStrip .strip-field, #toolStrip .strip-toggle")].map((e) => e.textContent.trim()))));
+  await shot("boot-8-create-box-picked.png");
   const R0 = 0.4, inView = (q) => q && q.x > 120 && q.x < 680 && q.y > 120 && q.y < 520;
   const scr = (p) => page.evaluate(([p]) => globalThis.__boot.screenOf(p), [p]);
   let G = null;   // 地面上方块旁边、连同一圈都在画面里的一点
@@ -100,17 +107,17 @@ try {
   }
   if (!G) throw new Error("拉出：找不到画面里的一块地面");
   const on = (a) => scr({ x: G.x + R0 * Math.cos(a), y: G.y + R0 * Math.sin(a), z: G.z });
-  const g0 = await scr(G), s1 = await on(Math.PI / 4);   // 斜着拖：两根轴一样长 = 正圆（平的形状没锁比例 = 两根轴各量各的，老规矩）
+  const g0 = await scr(G), s1 = await on(Math.PI / 4);   // 斜着拖：方块边长 = 拖的距离的两倍
   console.log("create at", JSON.stringify(g0), "→", JSON.stringify(s1));
   await drag(g0, s1, { pointerId: 1, pointerType: "mouse", pressure: 0.5 }, 6);
   await page.waitForTimeout(100);
   console.log("  after lift", JSON.stringify(await page.evaluate(() => { const s = globalThis.__boot.state(); return { g: s.gesture, h: s.hint }; })));
   for (let i = 1; i <= 8; i++) { const q = await on((45 + i * 7) * Math.PI / 180); await fire("pointermove", q.x, q.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, buttons: 0 }); await page.waitForTimeout(20); }
-  await shot("boot-7-create-orient.png");
+  await shot("boot-9-create-orient.png");
   const s2 = await on((45 + 56) * Math.PI / 180);
   await fire("pointerdown", s2.x, s2.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, button: 0, buttons: 1 });
   await fire("pointerup", s2.x, s2.y, { pointerId: 1, pointerType: "mouse", pressure: 0.5, button: 0, buttons: 0 });
-  await shot("boot-8-create-done.png");
+  await shot("boot-10-create-done.png");
 } finally {
   await browser.close(); server.close();
   console.log(errors.length ? "ERRORS:\n" + errors.join("\n") : "no page errors");

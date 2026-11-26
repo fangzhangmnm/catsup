@@ -17,7 +17,7 @@ import { snapShapeOf } from "../src/snap/shape.ts";
 import { openToolBase, type PointerInput } from "../src/tools/base.ts";
 import { TOOLS } from "../src/tools/index.ts";
 import type { Tool, ToolGesture } from "../src/tools/tool.ts";
-import { ToolConfig, TOOL_OPTIONS, type CatsUpToolConfig } from "../src/controller/tool-config.ts";
+import { optionRow, withOption, type ToolOptionValues } from "../src/controller/tool-config.ts";
 import { look as jsonLook } from "./document-walk-kit.ts";
 
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-000000000003";
@@ -72,8 +72,8 @@ const countSteps = (d: Document): number => { let n = 0; while (d.canUndo()) { d
 const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
 const ALL = TOOLS;   // 底座登记的全部工具（src/tools/index.ts）：加一把工具，① 自动跑到它
 
-function rig(d: Document, tools: readonly Tool[] = ALL, config?: CatsUpToolConfig) {
-  const cam = camera(), snap = openSnapCache(d, d.placeChanges), base = openToolBase({ doc: d, scene: SCENE, snap, tools, ...(config ? { config } : {}) });
+function rig(d: Document, tools: readonly Tool[] = ALL, opts?: ToolOptionValues) {
+  const cam = camera(), snap = openSnapCache(d, d.placeChanges), base = openToolBase({ doc: d, scene: SCENE, snap, tools, ...(opts ? { options: (t: string) => optionRow(t, opts) } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   let t = 0;
   const P = (kind: PointerInput["kind"], x: number, y: number, mods = { shift: false, ctrl: false, alt: false }, clicks = 1): PointerInput =>
@@ -177,14 +177,14 @@ describe("工具的底座（第三十八刀）", () => {
     }
   });
   it("④ 拉出：点一下 = 配置里的尺寸", () => {
-    const d = makeDoc(), cfg = new ToolConfig(TOOL_OPTIONS);
-    assert(cfg.set("create", "kind", "box") && cfg.set("create", "size", 0.5), "选项设得上");
-    const r = rig(d, ALL, cfg), at = r.cam.project(GROUND, VP)!, n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
+    const d = makeDoc(), cfg = withOption(withOption({}, "create", "kind", "box")!, "create", "size", 0.5);
+    assert(cfg, "选项设得上");
+    const r = rig(d, ALL, cfg!), at = r.cam.project(GROUND, VP)!, n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
     r.base.setTool("create");
     r.base.pointer(r.P("down", at.x, at.y)); r.base.pointer(r.P("up", at.x, at.y));
     eq(r.base.state.gesture, null, "点一下就落定，不等第二步");
     eq(steps(d), s0 + 1, "一步");
-    const ps = pointsFrom(d, n0), size = cfg.get("create", "size");
+    const ps = pointsFrom(d, n0), size = Number(optionRow("create", cfg!).size);
     const ext = (k: "x" | "y" | "z") => Math.max(...ps.map((p) => p[k])) - Math.min(...ps.map((p) => p[k]));
     for (const k of ["x", "y", "z"] as const) assert(Math.abs(ext(k) - size) < 1e-9, `${k} 方向 ${ext(k)} = 配置的 ${size}`);
     const bottom = ps.filter((p) => Math.abs(p.z - GROUND.z) < 1e-9);
@@ -195,9 +195,9 @@ describe("工具的底座（第三十八刀）", () => {
   });
 
   it("⑤ 拉出两步：松手等着、移出画布不落定、不按着挪 = 转朝向、再点一下落定", () => {
-    const d = makeDoc(), cfg = new ToolConfig(TOOL_OPTIONS);
-    assert(cfg.set("create", "kind", "box"), "选项设得上");
-    const r = rig(d, ALL, cfg), n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
+    const d = makeDoc(), cfg = withOption({}, "create", "kind", "box");
+    assert(cfg, "选项设得上");
+    const r = rig(d, ALL, cfg!), n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
     const R0 = 0.3, turn = 40 * Math.PI / 180;   // 离 0 / 90° 和贴轴都远（3° 以内才吸）
     const on = (a: number) => r.cam.project({ x: GROUND.x + R0 * Math.cos(a), y: GROUND.y + R0 * Math.sin(a), z: GROUND.z }, VP)!;
     const g0 = r.cam.project(GROUND, VP)!, s1 = on(0), s2 = on(turn);

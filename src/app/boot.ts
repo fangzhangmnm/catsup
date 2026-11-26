@@ -10,13 +10,15 @@
 //   · 撤销 / 重做钮：能不能按 = doc.canUndo() / canRedo()，只在这几种时候重问一次：文档的 cursor 交来写过（撤销 / 重做会写）、底座的 cursor 交来「gesture」变了
 //     （手势落定或取消）、这一页自己刚叫过撤销 / 重做。这一页能落定历史的只有底座和这几个钮，所以这几样就够；document 自己没有「历史变了」的 cursor（加要 user 批）。
 //   · 提示行：底座的 cursor 交来 hint / locks / typing 变了才重写。
+//   · 改工具选项的那一条（src/app/tool-strip.ts，小刀「改工具选项的那一条界面」）：值住工作台的 tool_options 键；底座的 ToolCtx.config.options 也从这一格读（下面 openToolBase 的 options）。
 //   · 画：文档的 cursor、摆放的 cursor、工作台相机键、底座的 snap / guides、画布大小，任何一样变了才画一帧。
 // 相机归工作台（user 1.699：编辑器相机是工作台的东西、按编辑器场景各记一份）：手势路由的 orbit / pan / zoomAt 算出新值写进工作台；
 //   画和指针用的 OrbitCamera 是从工作台的值照出来的（值换了才重照）。
 // 持久化这一刀不做（user 1.713 / 1.714：页面放工具之前，持久化放工具之后）：不碰同步库、图库、IDB。
 // 开机内容是临时的：一份内存里的空文档 + 一个编辑器场景 + 一个根 + 根里一个方块，经命令放进去，算一步。持久化那一刀换成「打开文件」。
 //   这一步在撤销历史里：撤到头会把编辑器场景一起撤掉，页面就坏了——持久化那一刀开文件不进历史，这一处跟着没了（第三十九刀报告里写明）。
-// 这一刀没接、在页面上藏起来的（不删）：☰、保存、工作台下拉、右上视图挂件、版本号；本来就 hidden 的（锁的牌子、面包屑、参数小窗、读数、框选框、套索、图库、各个 sheet）照旧藏着。
+// 这一刀没接、在页面上藏起来的（不删）：☰、保存、工作台下拉、右上视图挂件、版本号；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
+//   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../lib/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { FREEFORM_REGISTRATION } from "../freeform/commands.ts";
@@ -38,7 +40,9 @@ import type { Tool as ToolId } from "../controller/ids.ts";
 import { attachGestures, type RouteTarget, type ToolPointer } from "./pointer-route.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench } from "../workbench/index.ts";
-import { EDITOR_CAMERA, MODE, TOOL, WORKBENCH_KEYS, type EditorCamera } from "../workbench/keys.ts";
+import { EDITOR_CAMERA, MODE, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../workbench/keys.ts";
+import { optionRow } from "../controller/tool-config.ts";
+import { toolStripPart } from "./tool-strip.ts";
 
 // ---------- 开机内容（临时，见文件头） ----------
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
@@ -58,7 +62,7 @@ const wb = openWorkbench(WORKBENCH_KEYS);
 // ---------- 工具底座 ----------
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
 const snap = openSnapCache(doc, doc.placeChanges);
-const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS });
+const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)) });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
 base.setTool(wb.get(TOOL, SCENE));
 
 // ---------- 相机：工作台的值 → 照出来的 OrbitCamera ----------
@@ -246,7 +250,8 @@ for (const id of ["btnMenu", "btnSave", "modeSelect", "viewGizmo"]) document.get
 for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");
 
 const undoPart = undoButtonsPart();
-startUiLoop([toolbarPart(), undoPart, hintPart(), drawPart()], draw);
+const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base });
+startUiLoop([toolbarPart(), undoPart, hintPart(), strip, drawPart()], draw);
 
 // 给探针的口（只读 + 两样动作；不进产品的界面）
 (globalThis as Record<string, unknown>).__boot = {

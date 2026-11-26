@@ -21,13 +21,16 @@
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十六刀：src/snap 进名单、往外十一条登记）
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀：lib/editor-scene、src/select 进名单，照第三十四刀 src/view、src/pick 的先例；文件库禁词守卫放过类型表 editor_scenes 那一行，统筹 11-26 定）
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
+// 往里有一个例外（统筹 11-26 定）：新的线原地接过来一个现成零件时，老程序里引它的文件进往里的名单，条数可以涨——组名里写明是哪个零件。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
 import { describe, it, eq } from "./runner.mjs";
 const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { withFileTypes: true }): { name: string; isDirectory(): boolean }[]; readFileSync(p: string, e: "utf8"): string; existsSync(p: string): boolean };
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/workbench"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/workbench",
+  // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
+  "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -68,7 +71,6 @@ const IN: Record<string, readonly string[]> = {
   "#7 老程序引控制器的表 · 老的 src/app、src/editor → src/controller · 去向：老程序搬进新的线或删掉，降到 0": [
     "src/app/context-bar.ts",
     "src/app/gestures.ts",
-    "src/app/input-dom.ts",
     "src/app/main.ts",
     "src/app/mfd.ts",
     "src/app/paint-workbench.ts",
@@ -89,8 +91,28 @@ const IN: Record<string, readonly string[]> = {
     "src/editor/transform-gizmo.ts",
     "src/editor/xr-pointer-frame.ts",
   ],
+  // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来七个现成的界面零件，原地不动、算新的线的文件；老程序里引它们的 17 个文件进这一组。
+  "#8 老程序引接过来的界面零件 · 老的 src/app、src/store-ui.ts → 零件：field-control、select-field、notice、popup-menu、choice-layer、icon、input-dom · 去向：老程序搬进新的线或删掉，降到 0": [
+    "src/app/canvas-window.ts",
+    "src/app/context-menu.ts",
+    "src/app/crash-recovery.ts",
+    "src/app/debug-log-sheet.ts",
+    "src/app/error-funnel.ts",
+    "src/app/hierarchy-window.ts",
+    "src/app/left-dial.ts",
+    "src/app/machine-window.ts",
+    "src/app/object-window.ts",
+    "src/app/reference-host.ts",
+    "src/app/ui/bare-float-win.ts",
+    "src/app/ui/menu-window.ts",
+    "src/app/ui/sheets.ts",
+    "src/app/ui/vr-toast.ts",
+    "src/app/vcb.ts",
+    "src/app/vr.ts",
+    "src/store-ui.ts",
+  ],
 };
-const PIN_IN = 22;   // 大刀第三十九刀：0 → 22（上面 #7）；只许降
+const PIN_IN = 38;   // 大刀第三十九刀：0 → 22（#7）。小刀「改工具选项的那一条界面」：22 → 38——input-dom 进了新的线，#7 少它一个（21）；接过来界面零件七个，老程序引它们的 17 个文件 = #8。只许降，接过来零件时的例外见文件头
 
 const onLine = (t: string) => LINE.some((x) => t === x || t.startsWith(x + "/"));
 function* files(dir: string): Generator<string> {
@@ -137,7 +159,7 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq(list.filter((x) => !got.includes(x)).join("\n"), "", "名单上有、代码里已经没有了：把这一条删掉、PIN_OUT 改小，登记册跟着改");
     eq(got.length, PIN_OUT);
   });
-  it(`往里：线外 import 新的线的每个文件都在名单上；名单上的每个文件都还在 import；一共 ${PIN_IN} 个，只许降`, () => {
+  it(`往里：线外 import 新的线的每个文件都在名单上；名单上的每个文件都还在 import；一共 ${PIN_IN} 个，只许降（接过来零件时例外）`, () => {
     const list = Object.values(IN).flat().sort();
     eq(list.length <= PIN_IN, true, `往里的名单 ${list.length} 个，钉的是 ${PIN_IN}：只许降（降了把 PIN_IN 一起改小）`);
     const got = actualIn();

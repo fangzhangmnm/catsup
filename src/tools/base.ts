@@ -12,8 +12,8 @@
 // 两步的手势（大刀第四十刀，统筹 11-26 批；规矩写在 tool.ts 文件头）：抬起时先退回记号问工具的 lift，交 true = 还没完、phase 记 "wait"；
 //   等的时候没按着的移动照递 frame，再按下先退回记号递 press 再递 frame，移出画布不落定。不写 lift 的工具走老路，一步不变。
 //   进等着的那一刻清掉打的字（统筹 11-26 定）：每一步各打各的数，上一步没用上的数不留到下一步当别的量用。
-// 配置：ToolCtx.config.options = 配置表（src/controller/tool-config.ts）里这把工具那一行现在的值。值的主人以后是工作台；这一刀装配时
-//   不给就用表里的默认值（deps.config）。
+// 配置：ToolCtx.config.options = 这把工具那一行现在的值。值的主人是工作台（tool_options 键）：装配的那一处递 deps.options 进来（从工作台读）；
+//   不递 = 配置表里的默认值（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）。底座只在要用时问一次，不存。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../lib/editor-scene/index.ts";
@@ -25,7 +25,7 @@ import type { SnapCache } from "../snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../controller/axis-constraint.ts";
 import { pressDown, pressMove, type PressState } from "../controller/hard-press.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX } from "../controller/feel.ts";
-import { ToolConfig, TOOL_OPTIONS, type CatsUpToolConfig } from "../controller/tool-config.ts";
+import { optionRow, type OptionValue } from "../controller/tool-config.ts";
 import { axisNameOf, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 
 export interface PointerInput extends PointerSample { readonly kind: "down" | "move" | "up" | "leave" | "cancel" }
@@ -66,13 +66,9 @@ export interface ToolDoc {
   commitGesture(): "committed" | "nothing";
   cancelGesture(): void;
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly config?: CatsUpToolConfig }): ToolBase {
-  const { doc, scene, snap } = deps, cfg: CatsUpToolConfig = deps.config ?? new ToolConfig(TOOL_OPTIONS);
-  const optionsOf = (tool: string): Readonly<Record<string, string | number | boolean>> => {
-    const row = (cfg.table as Readonly<Record<string, Readonly<Record<string, unknown>>>>)[tool], out: Record<string, string | number | boolean> = {};
-    if (row) for (const key of Object.keys(row)) out[key] = (cfg.get as (t: string, k: string) => string | number | boolean)(tool, key);
-    return out;
-  };
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>> }): ToolBase {
+  const { doc, scene, snap } = deps;
+  const optionsOf = deps.options ?? ((tool: string): Readonly<Record<string, OptionValue>> => optionRow(tool, {}));
   const tools = new Map<string, Tool>();
   for (const t of deps.tools) { if (tools.has(t.id)) throw new Error(`openToolBase: two tools are called ${t.id}`); tools.set(t.id, t); }
   if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
