@@ -5864,3 +5864,145 @@ export interface Listed {
 3. 第 3 节 + 测试第 3、4、5 条。
 4. 第 4 节 + 测试第 6 条。
 5. 第 6 节、`npm test`、施工记录。**到 50 分钟还没到这一段：停下手上的，直接做这一段，照实写做到哪。**
+
+## 第二十三刀：账扩到表和字节；字节会「抄一份」，抄一样东西连字节一起抄
+
+> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-25 夜。user 1.612：「做下一刀」。设计 = `ai-docs/20261124-document-and-yuanying-design.md` 第五节；欠账页「账只记 JSON 那一边」「复制一样东西不抄它的字节」。user 定过的：表和字节的账现在做（1.584 那一轮）；字节可以改长度、抄一样东西时字节和 attribute 用同一个策略（1.611）。**上限 60 分钟。** 做完停下来报，不接下一刀。
+> 碰到这一页没写的事，或者两句话顶着：停下来问统筹。要加这一页没列的口子、要给对外的东西起名字：停下来问。
+
+**这一刀要立住的三句话**
+
+1. 表和字节的写也进账：哪样东西的哪张表的哪一列、哪样东西的字节。回到记号、取消、撤销、重做、打开文件时放进来的，也进。**可以多报，不许漏。**
+2. 开账的人说自己要哪几样（JSON、表、字节）；不要的不记、不花。没有人开账 = 一点不多花。
+3. 抄一样东西 = 它自己的 JSON、表、字节全抄，抄完各自独立。哪一种字节不会抄 = 整条抛，什么都没动。
+
+**每一层认识什么（照旧）**：`lib/undo` 只说名字、表、列、行、块；`lib/asset-workpiece` 把名字翻成「哪样东西」。守卫里的禁词照旧。
+
+### 0. 上一刀留的一件小事（第 1 段顺手）
+
+`lib/document` 的 `comparePhotos`：两张照片按结构比，不转成字符串（user 11-22：进出存储之外不要有 JSON 字符串）。`lib/undo/json.ts` 有现成的 `sameJson`，够得着就用它，够不着在 `lib/derived` 放一份。`lib`、`src` 里别的地方有没有拿 `JSON.stringify` 比东西的，搜一遍，报数，不改。
+
+### 1. 容器的账（`lib/undo`）
+
+```ts
+// arrays.ts
+/** 一张表在这一段里被写过什么。四栏可以同时有。可以多报，不许漏。 */
+export interface TableTouched {
+  /** 整张表加了、拿掉了、换成了另一张（loadTable 也算）。true = 别的三栏不用看，整张重看。 */
+  readonly whole: boolean;
+  /** 活着的行变了（加行、删行；回到记号、对调把行的死活改了也算）。true = 每一列都要当成变过。 */
+  readonly rows: boolean;
+  /** 有哪些列变了（加列、删列；删了又加回一个同名的也算）。 */
+  readonly columnsChanged: boolean;
+  /** 被写过的列的名字（去过重、照字符串排好）。 */
+  readonly columns: readonly string[];
+}
+export interface ArraysCursor {
+  /** 交出来并清账：表的名字 → 写过什么。没有 = null。 */
+  take(): ReadonlyMap<string, TableTouched> | null;
+  /** 不再记（之前记下没交的照样能 take）。 */
+  close(): void;
+}
+class Arrays { openCursor(): ArraysCursor }
+
+// blobs.ts
+export interface BlobsCursor {
+  /** 交出来并清账：哪些名字下的 blob 被换过（放上、拿掉、换成另一个），或者它里面被写过。没有 = null。 */
+  take(): ReadonlySet<string> | null;
+  close(): void;
+}
+class Blobs { openCursor(): BlobsCursor }
+```
+
+- **什么时候记**（两个容器都一样，照 `JsonStore._noteT` 的做法：每一处往「上一次发布以来」那本记的地方，同时往每本开着的账记）：
+  - 每一下写（表：加表、删表、加行、删行、set、setHas、touch、加列、删列；blob：set、里面的 `beforeWrite`）。
+  - 回到记号、取消：被放回去的每一处。
+  - 撤销、重做（`swap`）：记录里的每一处。
+  - 打开文件时放进来的（`loadTable`、`load`）：记一笔整个加（同第十七刀 JSON 的 load）。
+- **不经容器的写不许漏**（这是这一节最容易错的地方）：
+  - 成批直接改的视图（`touch`）：从声明到失效，它那一列算一直在被写。这中间每一次 `take` 都报到这一列；失效之后的第一次 `take` 也报到。
+  - 里面能改的 blob：一步开着时，这一步里里面被写过的（现成的 `_touched`），每一次 `take` 都报到；落定、回到记号时再记一笔。（`blobs.ts` 文件头那句「一步开着时每一次都问到」是同一个意思，照它。）
+- 不记到行；blob 不记到里面的哪一块。多报多少你定，写进施工记录；不许拿「整步碰过的表全记成 whole」这种办法省事。
+- 代价（指导意见）：没有账开着 = 不花；开着 = 每一下写多一次往集合里放名字，不随行数涨。
+
+### 2. 工件的账（`lib/asset-workpiece`）
+
+```ts
+/** 一样东西在这一段里被写过哪里（按要的那几样；没要的那几栏是空的 / false）。 */
+export interface AssetTouched {
+  /** 它那份 JSON 写过的地方（同现在：保留的键上的不列）。 */
+  readonly json: readonly JsonTouched[];
+  /** 它的表：种类 → 写过什么（照种类排好）。 */
+  readonly tables: ReadonlyMap<string, TableTouched>;
+  /** 它的表的说明被写过。跟着 tables 要。 */
+  readonly notes: boolean;
+  /** 它带的 blob 被换过，或者里面被写过。 */
+  readonly blob: boolean;
+}
+export interface AssetCursor {
+  /** 交出来并清账：照 GUID 排好。没有 = null。可以多报，不许漏。 */
+  take(): ReadonlyMap<Guid, AssetTouched> | null;
+  close(): void;
+}
+/** 开一本账。want 必须给，至少要一样；只开要的那几个容器的账。 */
+cursor(want: { readonly json?: boolean; readonly tables?: boolean; readonly blob?: boolean }): AssetCursor;
+```
+
+- 四个容器各开各的（`assets`、`tables`、`blobs`、`table-notes`），`take` 的那一下按「哪样东西」并起来。只动了保留的键的东西不出现（同现在）。
+- **现有的三张表**（依赖图、部件图、PlaceChanges）改成 `cursor({ json: true })`，读 `.json`；`place-book.ts`、`partChangesIn`、管引用那边吃的还是 `ReadonlyMap<Guid, readonly JsonTouched[]>` 也行，在各自 `take` 的地方转一下，你挑改动少的那种，写进施工记录。
+- document：`TableSource.cursor`、`Document.cursor` 跟着改成带 `want`，原样转手。这是契约上一个口的样子变了，统筹报 user；名字不动（`cursor` 改不改名他没定）。
+
+### 3. 一张跟着表和字节走的假表，进公共的随机走（只在测试里）
+
+- 测试里用一张登记单登记一张假表（名字你起，比如 `TestColumnSums`），不承重：每样东西每张表——活着几行、每一列在活着的行上加起来是多少；每样东西的字节——多长、所有字节加起来是多少。照账补（`cursor({ tables: true, blob: true })`，只重算账上报到的那几样）；`scratch` 从读的面从头算。
+- 同一张登记单再登记几条只在测试里用的底层命令，直接叫写的面：加表、删表、加行、删行、set、setHas、成批直接改（`touch` 之后隔着别的读再写）、加列、删列；放一个按范围改的字节、写几段、改长度、拿掉；抄一样带表带字节的东西。
+- `test/document-walk-kit.ts` 的「可选的额外动作」把它们掺进随机走。每一下比照片（公共底座现成会比）；撤到头、重做回来照旧查。
+- 这些命令的名字是测试自己的，不进 `api/commands.md`。**表和字节的正式命令这一刀不登记**（名字等 user）。
+
+### 4. 字节会「抄一份」（`lib/undo`）；抄一样东西连字节一起抄（`lib/asset-workpiece`）
+
+```ts
+export interface WorkpieceBlob {
+  // format、toBytes、memoryBytes、release、inside：不动
+  /** 抄一份：交回一个新的、还没放进任何 Blobs 的 blob。它的样子 = 调的那一下的样子（一步开着时含这一步写的），格式名一样；
+   *  之后两边各改各的，互不影响。当场交回，不等。新的那一份没有历史。不会抄 = 抛。 */
+  clone(): WorkpieceBlob;
+}
+```
+
+- `RawBytes.clone()`：新的一个，拿着同一份字节（那份字节本来就不许改）。
+- `RangedBytes.clone()`：新的一个，抄一张块的清单，块共用；两边之后写到哪块抄哪块（原来那一个的 `_mine` 要清，同 `toBytes` 的道理）。`maxLength` 一样。
+- `src/paint-blob/painting.ts`：你看它抄不抄得了（**画画内核那份拷贝 `src/paint/kernel/` 不许改**）。抄得了就做；抄不了 = `clone()` 抛一句说得清的话，报统筹，统筹记欠账。别的实现了 `WorkpieceBlob` 的（测试的底座）跟着补。
+- 写的面 `copy(pass, from, to)`：`from` 带着 blob = 把它 `clone()` 出来的那一份放到 `to` 下面。`clone()` 在动手写之前叫（和表一样「先在外面拼好」）：它抛 = `copy` 抛，什么都没动。拼好之后后面的写抛了，抄出来没放进去的那一份要 `release()`。
+- 命令的说明跟着改：`asset.copy`（properties, tables and blob）、`asset.shallowCopy`（去掉 not the blob）；`api/commands.md` 重新生成。`part.makeUnique` 不用改代码，跟着就对了，加一条测试钉住。
+- 额度：记录里拿着抄出来的那一份，`memoryBytes()` 照整份算（块是共用的，所以是多估）。不改，写进施工记录。
+
+### 5. 测试（只用公开的面；这些是去攻的，写成几条你定）
+
+1. `Arrays` 的账：每一种写各有一笔、栏对；回到记号、取消、撤销、重做各有一笔；`loadTable` 有一笔；两本账互不影响；`close` 之后不再记；视图那两句（活着时每次 `take` 都报、失效后再报一次）。
+2. `Blobs` 的账：换、拿掉、里面写、改长度；一步开着时每次 `take` 都报到这一步里面写过的；回到记号、撤销、重做；`load`。
+3. 工件的账：`want` 管得住（没要的那几栏空着；一样都没要 = 抛）；表名翻成「哪样东西的哪个种类」；整样东西拿掉 = 三栏都报到；只动保留的键 = 不出现。
+4. 第 3 节那张假表：公共底座 10 组 × 150 下全绿。对照：容器的账故意漏掉一种（比如回到记号不记、视图失效后不报、`swap` 不记）→ 底座红，错里点得出那张假表。
+5. `clone`：抄出来的和原来的字节一样；之后两边各写各的互不影响（两个方向都试）；一步开着时抄 = 含这一步写的；撤销原来那一个不影响抄出来的；抄出来的能放到别的名字下；`RangedBytes` 抄完块是共用的（`memoryBytes` 之外你想个看得出来的办法，看不出来就不测这一句）。
+6. 抄一样东西：带字节的抄完 `to` 有字节、一样、独立；撤销、重做；`clone` 抛的那种 blob = `copy` 抛、`to` 不在、什么都没变；`asset.shallowCopy`、`part.makeUnique` 抄出来的带着字节。
+7. 现有的测试改成新的接法之后，原样的断言都过。弄坏几处、几处红，照旧报。
+
+### 6. 量（数写进施工记录；代价是指导意见）
+
+- 甲、乙两种走法和第二十二刀末并排（没有人开表的账，应该不变）。
+- 加一格：一张一百万行的表，每帧用成批直接改的视图挪全部行。没有账开着 / 开着一本要表的账、每帧 `take` 一次，各多少。
+
+### 这一刀不做、记着的
+
+- 表和字节的正式命令（整块换、按范围写、改长度、表的那几条）：名字等 user。`reopenGesture`：等 user。
+- 账记到行；字节的账记到里面哪一块。
+- 文件库的 `UnsavedAssets` 喂法不变（照旧听发布）。
+- 表也做成「写到才抄」。字节「中间插一段、删一段」。
+
+### 小段的次序（每段一个提交；到点停在哪一段就报哪一段）
+
+1. 第 0 节 + 第 1 节（容器的账）+ 测试第 1、2 条。
+2. 第 2 节（工件的账、三张表和 document 改接）+ 测试第 3、7 条。
+3. 第 3 节（假表进随机走）+ 测试第 4 条。
+4. 第 4 节（抄一份、抄一样东西带字节）+ 测试第 5、6 条。
+5. 量、`npm test`、施工记录。**到 50 分钟还没到这一段：停下手上的，直接做这一段，照实写做到哪。**
