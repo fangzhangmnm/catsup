@@ -940,3 +940,32 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
 - 02:49 对照完；
 - 02:51 删两个文件，守卫扩到 test/；
 - 02:52 `npm test` 342 个文件，3799 过 0 红 10 待办；tsc 0 错。
+
+### 第三十一刀「整理」（02:57 开工，user 给 30 分钟；Claude Opus 5.5，Catsup小弟）
+
+只删、只改名单、只改名；没写新机制、没写新测试（夹具 `test/gesture-kit.ts` 是统筹定的：测试要的便利放测试这边）。
+
+| | 前（3176cb39） | 后 |
+|---|---|---|
+| 测试文件 | 342 | 309 |
+| 默认跑的文件（`test/run.mjs`） | 342 | 27（另 282 个老程序的在 `test/run-old.mjs`，`node test/par.mjs --old` 才跑） |
+| 默认跑的测试条数 | 3799 过 + 10 待办 | 417 过 + 5 待办，约 20 秒 |
+| `lib/` 的 .ts 行数 | 15540 | 8779 |
+
+- 丙 190cdbb1：名单分两份；`par.mjs --old`；没登记 / 两份都登记 / 互相 import 的守卫两份一起查。
+- 甲 036452e9：删 `lib/workpiece`、`lib/commands`、`lib/undo-tables`、`lib/gesture-policy` 和它们的 18 个测试、夹具、冻住的样本；四个守卫里给它们开的例外一起拿掉（`workpiece-view-imports` 往外 20 → 13；登记册删两行）。
+- 乙 c5710efb：大刀这一版的测试照留下的名单收，删 14 个开发用的 + `undo-gestures-kit`。`ref-walk-kit` 不删：留下的 `asset-scene-source`、`derived-guard` 在用（草稿漏了）。`direct-gesture-guard` 提前在这一步删。
+- 丁 dcbea6ba：手势这一层删 do / preview / replay / busy / marks / reopened / changed / direct / pass、`GestureMeta.direct`；`lib/undo/check.ts` 删（统筹追加）。session / topSession / open / label / flush 不动。用到 do / preview 的七处改走夹具：`doCall` = begin → run → commit（抛了取消），`previewFrame` = 回到开手势后立的记号再跑（document 的 modifyPreviousCommand 同一个做法）。`command-replay` 只留「命令清单不过期」那一半。
+  - 红过一次：`asset-scene-source` 随机走种子 7 没走到 `putTable`。原因是预演换了做法（这一帧抛了停在记号的样子，不再放回上一帧），后面随机挑命令看到的状态变了、路偏了；对拍每一步都过。统筹定三个种子都从三百步改四百步。
+  - 五个量的脚本删了，以后要量照 document 的口重写：`kernel-bridge-measure`、`index-rule-measure`（这两个量的是直接写的手势，direct + pass）；`scene-drag-measure`（拖一下 = 预演 + 发布，走 do / preview）；`json-batch-profile`（成批改 JSON 每帧 preview + flush）；`json-in-place-measure`（JSON 原地改每帧 preview + flush）。imports 守卫里点名放过三个脚本的名单一起拿掉。
+- 戊 3 + 己 d74410ac：删 `walkAll`、`Workpiece.attached`（`undo.test.ts` 里测它自己的两句一起删）；`src/workpiece-view/mirror.ts` → `test/source-mirror.ts`（往外 13 → 12、显示那一头出文件夹 8 → 7）；`lib/dependency` 的 `repoint` → `remapUsers`。
+- 没做的：`RangedBytes` 的 `ranges` / `lengthBefore` 不删（统筹改定：留下的容器合同用它们核「报出来变了哪几块字节」）。草稿里提的「几个按词查的守卫并成一个」没做：那要新写守卫代码，越过「只删、只改名单、只改名」。
+- 不动的照旧：成批直接改（touch）、会话记号（session、topSession）、数学小库和它的两个脚本。
+
+#### 钟
+
+- 02:57 开工；
+- 03:04 丙、甲、乙提交；
+- 03:10 丁提交；
+- 03:12 戊 3 + 己提交；
+- 03:14 收尾：`npm test` 27 个文件 417 过 0 红 5 待办；`node test/par.mjs --old`（连老程序）309 个文件 3324 过 0 红 10 待办、32 秒（老程序的测试没有一个用到删掉的东西）；tsc 0 错。
