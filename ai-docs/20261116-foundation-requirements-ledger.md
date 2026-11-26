@@ -7,7 +7,7 @@
 
 > **压缩之后从这里接（11-24 上午，Claude Fable 5.2；下面 11-21 起的那些是经过）**
 >
-> - **在哪**：第十六刀（算出来的表）和第十七刀（收拾）都做完了（账 = 第四节 96、97）。第十八刀（命令的登记）做完了（账 = 第四节 98；十一条命令的名字都是 user 定过或点过头的，清单 `api/commands.md`）。第十九刀（部件的 `of` 改叫 `asset`，文件库的契约号 7 → 8）也做完了（账 = 第四节 99）。第二十刀（命令分两级）也做完了（账 = 第四节 100；十五条命令，底层五条、上层十条；设计 = `ai-docs/20261124-command-tiers-design.md`；不变量清单 = `ai-docs/20261124-invariants.md`）。小弟停着（11-24 13:01 起）。**11-25 晚的位置**：11-24 下午到 11-25 谈出了三页设计稿，都没发施工——`20261124-document-and-yuanying-design.md`（document、元婴的边界、算出来的表怎么登记）、`20261124-yuanying-api-contract.md`（契约：元婴的 API）、`20261125-attribute-spec.md`（attribute 的规范：只管下标）。离开工差什么 = 第二节 2.597。从第十九刀起施工记录在 `ai-docs/20261124-big-knife-worklog.md`。等 user 的：要不要把「命令分两级」写成一页设计（2.574）；抄一样东西时表先共用、写到才抄做不做。之后照长计划单是几何的共同地基、自由建模搬上来，次序归 user 定。
+> - **在哪**：第十六刀（算出来的表）和第十七刀（收拾）都做完了（账 = 第四节 96、97）。第十八刀（命令的登记）做完了（账 = 第四节 98；十一条命令的名字都是 user 定过或点过头的，清单 `api/commands.md`）。第十九刀（部件的 `of` 改叫 `asset`，文件库的契约号 7 → 8）也做完了（账 = 第四节 99）。第二十刀（命令分两级）也做完了（账 = 第四节 100；十五条命令，底层五条、上层十条；设计 = `ai-docs/20261124-command-tiers-design.md`；不变量清单 = `ai-docs/20261124-invariants.md`）。小弟停着（11-24 13:01 起）。**11-25 晚的位置**：11-24 下午到 11-25 谈出了三页设计稿，都没发施工——`20261124-document-and-yuanying-design.md`（document、元婴的边界、算出来的表怎么登记）、`20261124-yuanying-api-contract.md`（契约：元婴的 API）、`20261125-attribute-spec.md`（attribute 的规范：只管下标）。离开工差什么 = 第二节 2.597。**11-25 21:2x：user 说开工，第二十一刀（document、手势的口换名、命令改名）发给小弟了，定义在施工单最后一节；上限 60 分钟；做完他停，统筹读施工记录、记第四节 101、报 user 三句。**从第十九刀起施工记录在 `ai-docs/20261124-big-knife-worklog.md`。等 user 的：要不要把「命令分两级」写成一页设计（2.574）；抄一样东西时表先共用、写到才抄做不做。之后照长计划单是几何的共同地基、自由建模搬上来，次序归 user 定。
 > - **现行的设计**：`ai-docs/20261123-derived-data-design.md`（开头有「做出来之后不一样的地方」）；大局图 `ai-docs/20261123-where-we-are-now.svg`（画图脚本在作业临时目录 `draw_now2.py`，没了就照图重写）；欠账 `ai-docs/20261123-v2-debt-ledger.md`。
 > - **user 11-23 下午定的（逐字在 1.546–1.557）**：十万个部件是照毛病用的，优先级低于架构健康，不为它打洞，它唯一的用处是逼出简洁、少啰嗦、不要 A 调 B、B 调 A；「随文件大小涨」指总的对象数，单个对象的孩子数线性可以但不反复数；要常数只有 attribute；孩子是 JSON 的数组（真相不改），旁边放表；缺的是 derived data 的设计，照数据库想；表是公共的服务，订阅还是手工连交给统筹定；开始做；做完好好收拾；收拾开始、代码也做、并一刀。
 > - **走过又退回来的**：第十三刀（改）到第十五刀（发布时算差、往上带原来的值、照差来补）；统筹当天来回改过的看法（带不带原来的值；孩子改成字典）都在第三节。
@@ -34,7 +34,7 @@
 >
 > **指路（常留在最上面）**：做拾取、吸附、工具、硬表面、对称（修改器）之前先读 `ai-docs/20261123-snap-engine-data-needs.md`（对齐引擎要什么数据；user 1.496 让留档）。做复制粘贴、口岸、素材架、导入之前先读 `ai-docs/20261123-copy-paste-data-needs.md`。设计修改器、把对称装回来之前先读 `ai-docs/20261123-mirror-data-needs.md`。开第二个实验室（贴图和画）之前先读 `ai-docs/20261123-texture-paint-data-needs.md`。谈硬表面归一、把硬表面接回来之前先读 `ai-docs/20261123-hard-surface-data-needs.md`。做导入导出之前先读 `ai-docs/20261123-import-export-data-needs.md`。V2.0 欠的账 = `ai-docs/20261123-v2-debt-ledger.md`。长计划单 = `ai-docs/20261123-situation-map-v6.svg`。修改器的思路 = `ai-docs/talks/20261123-modifier-two-layers.md`。
 >
-> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.605、2.603、第四节 101。**
+> **第十三刀开工前的一页 = `ai-docs/20261123-knife13-who-places-whom-options.md`（两种收法，统筹倾向收到底；等 user 挑，挑了再写定义）。**user 1.502：乙可以做、每刀一个小时；只有「摆」的那一张叫部件图。** **第十三刀（依赖图做成一张，乙的第一刀）10:2x 已发，小弟在做，做完停下来报。** **user 1.506 问「依赖图为什么懂摆」——统筹把部件图和依赖图并成了一张，提议拆成两张（2.520），小弟先停，等他定。** 第十三刀停在第 2 段之后（账 = 第四节 92），小弟停着等 user 定拆不拆。**第十三刀改了定义（三样各管一件），10:5x 发给小弟接着做，做完停下来报。** 下一个号：1.606、2.604、第四节 101。**
 >
 > **四刀（第九到十二刀）11-23 05:58 做完，小弟停着。之后一刀一停：每刀的定义统筹写好先给 user 看，他说开才发。四刀的账 = 第四节 87（第九刀）、88（第十刀）、89（第十一刀）、91（第十二刀）；底层查出的毛病 = 第四节 90（没修，等 user 定并进第十三刀还是单独先修）。**
 >
@@ -4628,6 +4628,17 @@ property和attribute和asset就是json和densearray和blob
 
 - 原话：「runGesture，可以我们现在系统的整理一下，你给我一个表，不要指望我看doc」
 - **定了的（user）**：runGesture 这个名字可以。要一张系统的表，写在对话里，不靠他去看文档。
+
+### 1.605 user：手势和命令的名字他自己列了一遍；几个问题；行号可以；先不磨蹭先开工（11-25 21:0x）
+
+- 原话（照他列的先后）：「beginGesture」「appendCommand」「modifyPreviousCommand」「insertMark」「rollbackToMark」「commitGesture」「cancelGesture」「reopenGesture这个需要吗」「runGesture」「publishFrame」「setWriteLock」
+- 「asset.add delete copy」「asset.property.setValues insertItems, delete 这几个有什么区别」
+- 「asset.attribute.addDomain 这个有必要吗，不是智能？嗯我好像拍过」「asset.attribute.addElement delete」「delete好还是remove好」「asset.attribute.addAttributeColumn」「我有点晕，也许不用吹毛求疵」
+- 「openCursor 这个名字很奇怪」「指着图元的那种列类型叫什么	叫「行号」 可以」「要不先不磨蹭先开工吧」
+- **定了的（user）**：① 手势的口的名字：beginGesture、appendCommand、modifyPreviousCommand、insertMark、rollbackToMark、commitGesture、cancelGesture、runGesture、publishFrame、setWriteLock。② 命令：asset.add、delete、copy（统筹的读法：删用 delete；asset.copy 加）。③ 那种列类型叫「行号」。④ 先开工。
+- **问句（没定）**：reopenGesture 需要吗；放、插、删有什么区别；加一种图元有没有必要（他记得自己拍过）；delete 好还是 remove 好。
+- **他说怪、没给新名字的**：openCursor。
+- 他这次把命令写成三段（asset.property.setValues、asset.attribute.addElement）；1.600 批的是两段的 asset.setPropertyValues；他自己说「我有点晕，也许不用吹毛求疵」。统筹照批过的两段写法做，告诉他。
 
 ## 二、统筹的回答和设计（提案；user 没点头的都算没定）
 
@@ -11756,6 +11767,16 @@ Opus 那一段写的：刀 5 丙、丁的审查（2.162、2.163）、第 3 集�
 - 五张小表：手势（十一行）；写真相的命令（原子十四行，糖十条一句话带过）；读真相的（七行）；读算出来的数据的（七行）；还等 user 定的（十件，带统筹的提议）。每行最后一栏标：批了 / 你给的方向 / 我起的（没点头）/ 等你。
 - 以后给 user 看这类清单，一律写在对话里，不指到文档。
 
+### 2.603 回 1.605：第二十一刀开了；四个问题的回答（11-25 21:2x）
+
+- **开工**：第二十一刀 = document（唯一的装配口）+ 手势的口换成 user 定的名字 + 命令改名（asset.setPropertyValues、insertPropertyItems、deletePropertyValues、asset.delete、新登记 asset.copy、part.delete）。定义在施工单。上限 60 分钟。
+- **手势八个口的意思**（统筹照「一张命令清单」定的；名字是 user 的）：appendCommand = 清单末尾加一条并跑；modifyPreviousCommand = 把最后一条换掉，新的跑不成原来那条还在；insertMark = 交回现在有几条；rollbackToMark = 退到只有那么多条。建在 lib/undo 现成的手势上（跑一条再立一个记号），不改 lib/undo。
+- **reopenGesture**：功能以后要（做完之后改数，像 Blender 的「调整上一步」）；拼得出来，是糖；第一刀不做，等做工具的底座时定。
+- **放、插、删**：放 = 往已有的位置写值，字典里键不在就加上，清单里按身份找到那一项换掉；插 = 往带身份的清单里加新的一项，要说插在谁前面（清单有先后，放说不了位置）；删 = 把键或者项拿掉。
+- **加一种图元**：在总账里搜了，user 11-19 定过「表不需要声明（契约里没有这个概念，是数据层的实现）」。所以不要 addDomain / removeDomain 这两条原子：往一种图元里加第一个图元或者第一列，它就有了。细节到 attribute 那一刀。
+- **delete 还是 remove**：delete。通常的分法是 remove = 从一个地方拿出来、东西还在，delete = 东西没了；我们这些都是东西没了。原子统一用 delete；糖里的 part.remove 统筹照同一条改成 part.delete（user 没逐字点，他不同意再改回）。
+- **openCursor**：提议 trackChanges（和 onChanges 成一对：一个发布之后叫你，一个替你记着、你来取）；第一刀不动它。
+
 ## 三、已经否掉、收回的（别再提）
 
 - **「差在工件那一层算、工件发布的清单带 `refs`」（统筹回 1.529「哪一层」时答的，第十四刀照它做了）**：user 1.536、1.537——工件不应该知道引用。11-20 就定过管引用的模块听变动清单、工件不懂它。改成：工件只交数据的差（加、删、换），引用的差由管引用的模块翻。别再说「工件认识引用」。
@@ -11894,6 +11915,9 @@ Opus 那一段写的：刀 5 丙、丁的审查（2.162、2.163）、第 3 集�
 - **「runCommand = 跑一条并留下；之后的预演叠在它上面」**（统筹 2.589 的契约页）：读代码发现不准——要立了记号才留得下；预演退掉的是最近的记号之后跑过的全部。已改（2.598）。
 
 - **doCommand 这个名字**（user 1.600 说过可以）：user 1.603 说它有问题，要重新起。统筹起名时把三个动词都挂在 command 上，让人以为命令和手势是两条线。提议 runGesture，等 user 定。
+
+- **原子 asset.addDomain / asset.removeDomain**（统筹 2.592）：user 1.605 问有没有必要；总账里他 11-19 定过「表不需要声明」。统筹提这两条的时候没先在总账里搜。拿掉。
+- **手势的口叫 runCommand / previewCommand / markGesture / backToMark / setWriteGate**（统筹 2.589–2.601）：user 1.605 自己定了 appendCommand / modifyPreviousCommand / insertMark / rollbackToMark / setWriteLock。
 
 ## 四、还没定的
 

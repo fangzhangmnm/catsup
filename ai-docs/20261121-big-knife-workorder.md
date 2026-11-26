@@ -5569,3 +5569,175 @@ export class AssetSceneSource implements SceneSource {
 - 「改东西只能经登记过的命令」的全仓守卫、直接写的手势怎么登记、i18n：照这一页，这一刀都不做。
 - 好几个只是跟着改名的测试文件头上没加 edited 那一行。
 - `ai-docs/20261121-translation-registry.md` 要补一行：`lib/command-registry` 进新的线，它只 import `lib/undo` 和工件的 `isGuid`（统筹补）。
+
+
+## 第二十一刀：document——唯一的装配口；手势的口换成定了的名字；命令改名
+
+> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-25。user 1.605：「要不先不磨蹭先开工吧」。设计 = `ai-docs/20261124-document-and-yuanying-design.md` 第二节、`ai-docs/20261124-yuanying-api-contract.md`「怎么叫」。**上限 60 分钟**，做完停下来报，不接下一刀。施工记录写在你的 `ai-docs/20261124-big-knife-worklog.md`。
+> 这一刀里的名字都是 user 定的（总账 1.600、1.603、1.604、1.605），不许改、不许加别名。碰到这一页没写的事，或者两句话顶着：停下来问统筹。
+
+**用语（user 定的，照这个写注释和报错）**：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
+
+### 1. 改名（先做，纯机械，一个提交）
+
+| 现在 | 改成 | 级 |
+|---|---|---|
+| `asset.setValues` | `asset.setPropertyValues` | 底层 |
+| `asset.insertItems` | `asset.insertPropertyItems` | 底层 |
+| `asset.removeValues` | `asset.deletePropertyValues` | 底层 |
+| `asset.remove` | `asset.delete` | 底层 |
+| （没有） | `asset.copy`，参数 `from`、`to`，都是 guid：写的面上的 `copy` 一一对应 | 底层，新登记 |
+| `part.remove` | `part.delete` | 上层 |
+
+- user 的话：删一律用 delete（东西没了）。`part.remove` 这一条他没逐字点，是统筹照同一条规矩改的；他不同意再改回。
+- 写的面上的方法名（`put`、`insert`、`delete`、`remove`、`copy`）这一刀不动。
+- `asset.shallowCopy`、`part.makeUnique` 里面照旧直接叫写的面，不经 `asset.copy`。
+- 清单重新生成；测试里的名字跟着改。改完底层六条、上层十条。
+
+### 2. 新的库 `lib/document`
+
+**它是新的线里唯一把「工件、规矩、命令、算出来的表」拼到一起的地方。它自己不存任何东西、不做任何判断，只装配和转手。**
+
+```ts
+// lib/document/index.ts
+/** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
+export interface Registration {
+  readonly name: string;
+  /** 往登记册里登记命令。 */
+  commands?(reg: CommandRegistry<AssetWriter>): void;
+  /** 交规矩。tables() 在文档建好之后才叫得到东西：规矩只许把它存着，到 check 里面再叫。 */
+  rules?(tables: () => DocumentTables): readonly Rule[];
+  /** 建自己的表（建的时候表自己登记进工件的名单），交回要挂到 document 上的读法。 */
+  tables?(src: TableSource): Partial<DocumentTables>;
+}
+/** 表建在什么上面：读的面、开账、听发布、名单。就是现在部件图、依赖图收的那个 src。 */
+export interface TableSource { readonly reader: AssetReader; cursor(): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList }
+/** 自带的三张登记单交出来的读法。 */
+export interface DocumentTables { readonly dependency: DependencyGraph; readonly parts: PartGraph }
+
+/** 新的线自带的三张登记单，照这个先后：底层命令、管引用的、部件。 */
+export const STANDARD_REGISTRATIONS: readonly Registration[];
+
+export interface DocumentOptions {
+  readonly sources: Sources;
+  readonly registrations: readonly Registration[];
+  readonly quotaBytes?: number; readonly devChecks?: boolean;
+  readonly unstamped?: AssetWorkpieceOptions["unstamped"];
+  readonly blobs?: FileOptions["blobs"];
+}
+/** 新建一份空的文档。 */
+export function createDocument(opts: DocumentOptions, manifest: { readonly conventions: Json; readonly writtenBy: string }): Document;
+/** 进门检查；open 交回文档。blocking、droppable、open(drop) 的意思照文件库的 Door。 */
+export function inspectDocument(source: FileSource, opts: DocumentOptions): Promise<DocumentDoor>;
+export interface DocumentDoor { readonly blocking: readonly Problem[]; readonly droppable: readonly Problem[]; open(drop?: readonly string[]): Document }
+```
+
+**装配的先后**（只在这个库里写一次）：
+
+1. 照登记单的先后叫 `commands`，得到登记册。
+2. 照先后叫 `rules`，交给它一个取表的函数；这时表还没有，规矩只许存着这个函数。
+3. 经文件库造工件（`create`，或者 `inspect` 再 `open`）：命令表、规矩一起递进去。文件库自己那一条规矩照旧排在前面。
+4. 照先后叫 `tables`，交给它工件。
+5. 订上「历史作废」（第 4 节）。
+
+进门检查时试的那一份工件用的是同一套规矩；那时规矩只走「从头查」那条路，不问表。
+
+自带的三张登记单写在 `lib/document/standard.ts`：底层命令（`registerAssetCommands`）；管引用的（`registerDependencyCommands`、`new DependencyGraph(src)`）；部件（`registerPartCommands`、`partRules(() => tables().parts)`、`new PartGraph(src)`）。「到时候再给」的那个函数从此只在这一个文件里出现。
+
+### 3. document 的口
+
+```ts
+export interface Document {
+  // ---- 手势（名字 user 定的）----
+  beginGesture(label: string): void;
+  appendCommand(name: string, args?: Json): unknown;
+  modifyPreviousCommand(name: string, args?: Json): unknown;
+  insertMark(): number;
+  rollbackToMark(mark: number): void;
+  publishFrame(): void;
+  commitGesture(): "committed" | "nothing";
+  cancelGesture(): void;
+  runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[];
+  readonly gestureOpen: boolean;
+  /** 开着的手势里现在的那张命令清单（没有手势开着 = null）。 */
+  readonly gestureCommands: readonly Call[] | null;
+  // ---- 历史 ----
+  undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
+  // ---- 修改门 ----
+  setWriteLock(fn: ((what: string) => string | null) | null): void;
+  // ---- 读（这一刀原样交现成的面，不改名）----
+  readonly reader: AssetReader;
+  readonly dependency: DepReads;
+  readonly parts: PartReads;
+  readonly file: Omit<CatsupFile, "workpiece">;
+  readonly tables: { list(): readonly { readonly name: string; readonly fault: { readonly error: unknown } | null }[] };
+  commands(): readonly CommandInfo[];
+  // ---- 听 ----
+  onChanges(fn: (c: AssetChanges) => void): () => void;
+  cursor(): AssetCursor;
+  onBroken(fn: (e: Broken) => void): () => void;
+  // ---- 这一刀暂时留着的（第二十二刀收回）----
+  /** 显示还要部件图的 onSettled。第二十二刀把那一段搬出部件图之后，这个口拿掉。 */
+  readonly partGraph: PartGraph;
+}
+```
+
+**手势的八个口，意思照「一张命令清单」说**【统筹定的；名字是 user 的】：
+
+| 口 | 意思 |
+|---|---|
+| `beginGesture(label)` | 开一个手势，清单是空的。已经有手势开着 = 抛 |
+| `appendCommand` | 在清单末尾加一条并跑它，交回命令的返回值。命令抛了 = 这一条没加上，手势照旧开着，样子没变，原样抛 |
+| `modifyPreviousCommand` | 把清单最后一条换成这一条：退掉最后一条，跑新的。新的抛了 = 原来那一条还在，样子没变，原样抛。清单是空的 = 抛 |
+| `insertMark()` | 交回现在清单有几条。不写任何东西 |
+| `rollbackToMark(m)` | 退到清单只有 m 条时的样子。m 不是 0 到现在的条数之间的整数 = 抛，什么都没动 |
+| `publishFrame()` | 发布一帧 |
+| `commitGesture()` | 落定。规矩或者修改门不让 = 抛，手势照旧开着。清单是空的、或者真没变 = `"nothing"` |
+| `cancelGesture()` | 回到手势开头，历史没动 |
+
+- 没有手势开着就叫后七个 = 抛。
+- `runGesture(commands, { label })`：开，照先后 `appendCommand`，落定，交回每条的返回值。任何一条抛了、或者落定被拒 = 取消，什么都没变，原样抛。`commands` 是空的 = 抛。`label` 没给 = 第一条命令的名字。已经有手势开着 = 抛。
+- **不变量（测试靠它）**：任何时候，文档的样子 = 手势开头的样子，照先后跑过 `gestureCommands` 里的每一条。
+- 做法【统筹】：建在 `lib/undo` 现成的手势上，**不改 `lib/undo`**。加一条 = 现成的「跑一条」再「立一个记号」，所以第 k 个记号 = 跑完第 k 条之后；换最后一条 = 回到倒数第二个记号、跑新的、立记号，跑不成就把原来那一条重跑回来；退到 m = 回到第 m 个记号。立记号被拒 = 这一条没加上，原样抛。`lib/undo` 手势上现成的 `preview`、`do`、`reopen` 原样留着，document 不用它们。
+- **`reopenGesture` 这一刀不做。** user 问了要不要，没定。
+- 历史：`undo()`、`redo()` 交回做没做；修改门不让 = 抛那个拒绝，原样。有手势开着时叫 = 抛。
+- `setWriteLock(fn)`：就是把 `fn` 装到工件的门上；`null` = 拿掉。
+- 清单里列第三段「历史（2 条）」：`history.undo`、`history.redo`，各一句说明，写明它们不是编辑命令（不在手势里跑、不进历史、不能预演）。这两行从 `lib/document` 的一个常量来；生成脚本和「清单不过期」的测试跟着改。
+
+### 4. 历史作废的那一声
+
+底层倒不回去、整条历史作废时（核心已经会叫 `onVoided` 的人）：document 照先后做——名单上每张表从头重算（哪张重算也抛了，记下，接着做别的）；规矩从头查一遍；然后叫 `onBroken` 的人，交 `{ who, why, tables: 每张表重算成没成, problems: 从头查出来的 }`。听的人抛了不拖累别的听的人。
+
+### 5. 守卫和户口
+
+- `lib/document` 进新的线（第十七个文件夹）。它可以 import 新的线里别的库的出口；**新的线里别的库不许 import 它**。
+- `lib/`（除了 `lib/document`、`lib/catsup-file`）和 `src/` 里，不许出现 `new PartGraph(`、`new DependencyGraph(`、`partRules(` 的调用。测试不算。
+- `scripts/` 里那三个量的脚本这一刀不搬，在守卫里点名放过，脚本头上加一行说明「没有经 document 装配，规矩是手递的」。
+- 户口页 `ai-docs/20261121-translation-registry.md` 跟着加一行。
+
+### 6. 测试（新文件 `test/document.test.ts`；只用 document 的口；这些是去攻的，写成几条你定）
+
+1. **规矩不是可选的**：用自带的三张登记单建一份；用底层命令写出摆出圈、写出重号，落定都被拒，什么都没变。不给部件那张登记单建一份：部件的命令不在清单里，同样的写落得下来。
+2. **手势的不变量**：随机做八个口（含抛的命令、被拒的落定），每一下之后，文档的字节 = 另开一份、从同一个开头照 `gestureCommands` 依次跑出来的字节。
+3. `modifyPreviousCommand`：新的抛了，原来那一条还在；清单空 = 抛；换了之后清单的长度不变。
+4. `rollbackToMark`：退回去之后再加，和一开始就这样加的字节一样；错的记号 = 抛、什么都没动。
+5. **拖动的样子**：开；加一条「挪」；换最后一条 N 次；落定 → 历史多一条，里面只有一条命令，参数是最后一次的。同样的过程改成取消 → 历史没动，原来等着重做的那些还在。
+6. `runGesture`：几条一口气，历史里一条、记着这几条；中间一条抛、或者落定被拒 = 什么都没变。
+7. 历史和修改门：`undo`、`redo`、`canUndo`、`canRedo`；门说不让时，算改过的命令落不了定、`undo` 被拒，原因带得出来；拿掉门之后照常。
+8. **打开文件也走 document**：存出去，`inspectDocument`，`open`：命令、规矩、表都在，表的读法和存之前一样。包里造一处摆出圈：进门检查报得出来。
+9. **历史作废**：造一个倒不回去的情况（比如一个里面能改的字节，对调时抛）：`onBroken` 被叫，交来的东西里每张表都重算过。
+10. 守卫两条；清单三段（底层 6、上层 10、历史 2）不过期。
+11. 现有全套照过。
+
+### 这一刀不做、记着的
+
+- `reopenGesture`；读的口改名；`cursor` 改名（user 说 openCursor 怪，新名字没定）。
+- 表的登记带承重和拍照、规矩申报问哪张表、公共的对拍、把显示那一段从部件图里搬出来 = 第二十二刀。
+- 账扩到表和字节；attribute 这一层；网格的记法。
+
+### 小段的次序（每段一个提交；到点停在哪一段就报哪一段）
+
+1. 第 1 节（改名）。
+2. 第 2、3 节 + 测试第 1–7 条。
+3. 第 4 节 + 测试第 8、9 条。
+4. 第 5 节、清单第三段、`npm test`、施工记录。**到 50 分钟还没到这一段：停下手上的，直接做这一段，照实写做到哪。**

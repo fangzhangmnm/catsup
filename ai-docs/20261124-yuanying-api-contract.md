@@ -42,37 +42,22 @@
 
 所以对外只有两种口：对手势的，和手势里面对命令的。
 
-**对手势的**
+**名字以 user 1.605 为准**（他自己列的）：
 
 | 口 | 现在代码里 | 意思 | |
 |---|---|---|---|
-| `beginGesture(label)` | `begin` | 开一个手势 | 原子。名字你批了 |
-| `commitGesture()` | `commit` | 落定。交回三种：落定了；什么都没变；和原来一样 | 原子。名字你批了 |
-| `cancelGesture()` | `cancel` | 取消，回到手势开头 | 原子 |
-| `markGesture()`、`backToMark(k)` | `mark`、`backTo` | 立一个记号；回到第 k 个记号，它之后跑的都退掉 | 原子 |
+| `beginGesture(label)` | `begin` | 开一个手势，里面的命令清单是空的 | 原子 |
+| `appendCommand(name, args)` | 手势上的 `run` | 在清单末尾加一条命令并跑它 | 原子 |
+| `modifyPreviousCommand(name, args)` | 手势上的 `preview` | 把清单最后一条换成这一条。新的跑不成，原来那一条还在。拖动时每帧用它 | 糖（退掉最后一条，再加一条） |
+| `insertMark()` | `mark` | 记下现在清单有几条 | 原子 |
+| `rollbackToMark(m)` | `backTo` | 退到清单只有 m 条时的样子 | 原子 |
 | `publishFrame()` | `flush` | 把这一帧发布出去，让显示跟上。不落定 | 原子 |
-| `reopenGesture()` | `reopen` | 把历史最上面那个手势重新打开（下面单说） | 原子 |
-| **`runGesture(commands)`** | `do` | **一口气做完一个手势**：开，依次跑这几条命令，落定。抛了就取消，什么都没变 | 糖。名字你批了（1.604），替掉 `doCommand` |
-| `history.undo`、`history.redo` | 历史上的 `undo`、`redo` | 撤销、重做一个手势 | 原子。你批了：进元婴 |
-
-**手势里面，对命令的**
-
-| 口 | 现在代码里 | 意思 | |
-|---|---|---|---|
-| `runCommand(name, args)` | 手势上的 `run` | 往开着的手势里跑一条命令。唯一真正跑命令的口 | 原子 |
-| `previewCommand(name, args)` | 手势上的 `preview` | 回到最近的记号，再跑这一条。这一条跑不成，就回到这次预演之前的样子。拖动时每帧用它 | 糖 |
-
-另有 `setWriteGate(fn)`（现在叫 `gate`）：修改门，下面单说。
-
-**`doCommand` 为什么要换名字、换成什么**【统筹】：它实际做的是「开一个手势、跑一条命令、落定」，是一整个手势。名字里的宾语却是命令，读起来像手势外面另有一条跑命令的路。候选：
-
-| 候选 | 读起来 | 毛病 |
-|---|---|---|
-| `runGesture(commands)`（提议） | 跑一整个手势。和 `runCommand` 成一对：一个跑一条命令，一个跑一整个手势 | 两个都用 run；宾语不同 |
-| `commitCommand(name, args)` | 把这一条命令直接落定 | 动词又挂在命令上；容易和 `commitGesture` 混 |
-| `doGesture(commands)` | 同第一个 | do 这个词是空的 |
-
-提议的那个收的是「几条命令」，不只一条：手势里面本来就是一条一条命令，一口气做完的手势可以不止一条。把历史里的一个手势照着再放一遍，用的也是它。
+| `commitGesture()` | `commit` | 落定 | 原子 |
+| `cancelGesture()` | `cancel` | 取消，回到手势开头 | 原子 |
+| `runGesture(commands)` | `do` | 一口气做完一个手势：开，依次加这几条命令，落定。抛了就取消 | 糖 |
+| `history.undo`、`history.redo` | 历史上的 `undo`、`redo` | 撤销、重做一个手势 | 原子 |
+| `setWriteLock(fn)` | `gate` | 修改门（下面单说） | |
+| `reopenGesture()` | `reopen` | 把历史最上面那个手势重新打开，换参数重跑 | user 问了要不要，没定；第一刀不做。它拼得出来（撤销，开手势，把原来的命令重新加一遍），是糖 |
 
 **命令和手势的差别**
 
@@ -111,8 +96,8 @@
 | 命令 | 意思 | |
 |---|---|---|
 | `asset.add(guid, type, properties?)` | 新建一样东西 | 现成 |
-| `asset.remove(guids)` | 删。不连删；用着它的变成找不到 | 现成 |
-| `asset.copy(from, to)` | 抄一样：property、geometry、几何的说明都抄，**字节不抄**。抄出来的还指着原来指着的那些 | **新**。写的面上有这个动作，但没有按名字叫的命令 |
+| `asset.delete(guids)` | 删。不连删；用着它的变成找不到 | 现成；现在叫 `asset.remove`。user 1.605：删用 delete |
+| `asset.copy(from, to)` | 抄一样：property、geometry、几何的说明都抄，**字节不抄**。抄出来的还指着原来指着的那些 | 加（user 1.605 列了它）。写的面上有这个动作，第二十一刀登记成命令 |
 
 - **「抄」当原子的好处**（回 user 1.595；统筹读代码）：不是为了正确性——不当原子也拼得出来（新建，再一种一种图元加回去）。好处在两处：① 只有容器自己知道「这是抄那一份」，以后才做得了「先共用、写到才抄」；拼出来的抄法一定是把数读出来再写进去，容器看不出新旧是同一份。**今天还没兑现**：现在的抄是整份抄的。② 一样东西有哪几部分（JSON、表、说明、字节），只有工件知道；抄和删一样，在一处做不会漏。
 
@@ -122,7 +107,7 @@
 |---|---|---|
 | `asset.setPropertyValues(guid, at, ids, values 或 value, by?, sub?)` | 照路放值。一批目标；一人一个值，或者一个值给全部 | 现成；现在叫 `asset.setValues`，照你说的改名 |
 | `asset.insertPropertyItems(guid, at, by, items, before?)` | 往带身份的清单里插几项 | 现成；现在叫 `asset.insertItems`，改名 |
-| `asset.removePropertyValues(guid, at, ids, by?, sub?)` | 照路删 | 现成；现在叫 `asset.removeValues`，改名 |
+| `asset.deletePropertyValues(guid, at, ids, by?, sub?)` | 照路删 | 现成；现在叫 `asset.removeValues`，改名 |
 
 这三条单独用保证正确：落定前过规矩（摆出圈、重号会被拒），保留的键写不了，非数进不来。它们能把部件清单写成认不出，那是允许的样子，不传染。
 
@@ -169,8 +154,7 @@
 
 | 命令 | 意思 | 对着现在写的面上的 |
 |---|---|---|
-| `asset.addDomain(guid, domain, count, attributes)` | 给一样东西加一种图元，连同它的几列和值 | `addTable` |
-| `asset.removeDomain(guid, domain)` | 拿掉一种图元。还有别的列指着它 = 拒 | `removeTable` |
+| ~~`asset.addDomain`、`asset.removeDomain`~~ | **不要这两条**（user 1.605 问「有必要吗」；总账里他 11-19 定过「表不需要声明」）。往一种图元里加第一个图元或者第一列，它就有了；细节到 attribute 那一刀定 | |
 | `asset.addElements(guid, domain, count, values?)` | 加几个图元，可以连值一起给。交回行号 | `addRows` |
 | `asset.removeElements(guid, domain, rows)` | 删几个图元。别的行号不变；还有人指着 = 拒 | `removeRows` |
 | `asset.addAttribute(guid, domain, spec, values?)` | 加一列 | `addColumn` |
