@@ -308,8 +308,6 @@ import "./freeform-walk.test.ts";   // 大刀第三十刀：十二条 mesh.* 带
 import "./index-walk.test.ts";   // 大刀第二十四刀第 3 节：行号进公共随机走（2026-11-26 Opus）
 import "./document-reopen.test.ts";   // 大刀第二十四刀第 1 段：document.reopenGesture（2026-11-25 Opus）
 import "./undo-arrays-index.test.ts";   // 大刀第二十四刀第 2 段：行号列 + 这一步里死掉的行号不回收（2026-11-25 Opus）
-import "./mesh-read.test.ts";   // 大刀第二十七刀甲：认得出的网格（2026-11-26 Opus）
-import "./kernel-bridge.test.ts";   // 大刀第二十九刀：老的自由建模内核接到新的表上（2026-11-26 Opus）
 import "./undo-touch-reference.test.ts";   // 大刀第二十五刀：成批直接改写紧之后和最笨的参照逐样一样（2026-11-26 Opus）
 import "./workpiece-savepoint.test.ts";   // 工件一步里的保存点（第六刀之三第二段，2026-11-21 Opus）
 import "./binary-layout-guard.test.ts";   // 数据层 lib/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）
@@ -324,7 +322,7 @@ import "./command-registry.test.ts";   // 大刀第十八刀测试第 1、2 条�
 import "./command-replay.test.ts";   // 大刀第十八刀测试第 4 条：九条命令照着放一遍字节一样；api/commands.md 不过期（2026-11-24 Opus）
 import "./asset-commands.test.ts";   // 大刀第二十刀测试第 1–4 条 + 第 5 条保留的键：底层命令 = 直接叫写的面、撤销重做、规矩照拦、写成认不出不崩（2026-11-24 Opus）
 import "./asset-geometry-commands.test.ts";   // 大刀第二十八刀乙：几何和字节十二条底层命令、写的面三个字节动作、有行没列写不出去、数的数组参数（2026-11-26 Opus）
-import "./direct-gesture-guard.test.ts";   // 大刀第二十八刀：lib/、src/ 里除 lib/undo、lib/gesture-policy 不许 direct: true（统筹 11-26 定，代替没做的丙）
+import "./direct-gesture-guard.test.ts";   // 大刀第二十八刀：开直接写的手势只许在撤销库、手势规矩库和它们自己的两个测试里（统筹 11-26 定；第三十刀扩到 test/）
 import "./document.test.ts";   // 大刀第二十一刀测试：document 的装配口、手势八个口、历史和修改门、file 只转手（2026-11-25 Opus）
 import "./document-walk.test.ts";   // 大刀第二十二刀测试第 3、4、5 条：公共的对拍底座（test/document-walk-kit.ts）和开发检查（2026-11-25 Opus）
 import "./derived.test.ts";   // 大刀第十六刀第 3 节：lib/derived 次数表、看护（测试第 6 条零件这一层；2026-11-23 Opus）

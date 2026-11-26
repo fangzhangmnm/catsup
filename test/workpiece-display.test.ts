@@ -219,7 +219,7 @@ describe("第六刀第二段：显示几何（第七节第 1–5、19 条）", (
     const markOnly = (kind: string, of: string): MeshTables => ({ ...asDisplay(real), columns: (k) => asDisplay(real).columns(k).map((c) => (c.name === "point" && (k === "corner" || k === "edge") ? (k === kind ? { ...c, of } : c) : c)) });
     eq(why(display(markOnly("edge", "corner"), undefined)), "edge.point is not a row-number column of point");
     eq(why(display(markOnly("corner", "face"), undefined)), "corner.point is not a row-number column of point");
-    // 编号越界（第二十七刀甲：face.corner_end 退役，「往回走、负的、超出角数」那三条跟着拿掉；面和角之间的坏法在 test/mesh-read.test.ts）
+    // 编号越界（第二十七刀甲：face.corner_end 退役，「往回走、负的、超出角数」那三条跟着拿掉；面和角之间的坏法原在 test/mesh-read.test.ts，第三十刀删了，现在由 mesh.* 的公共随机走每一下用 lib/mesh 认）
     eq(why(displayGeometry(build({ ...tri, faces: [[0, 1, 9]] }).geo(), undefined)), "corner 2 points at point 9, which does not exist");
     eq(why(displayGeometry(build({ ...tri, edges: [[0, 1], [1, 2], [2, 7]] }).geo(), undefined)), "edge 2 has endpoint 7, which does not exist");
     // 不是有限的坐标（双精度的位置列才放得下）

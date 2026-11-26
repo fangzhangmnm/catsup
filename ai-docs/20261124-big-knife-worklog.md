@@ -845,3 +845,98 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
 - 02:12 戊改完，tsc 干净；
 - 02:15 守卫写完，lib、src 各埋一处都红；
 - 02:16 `npm test` 4093 过 0 红 10 待办。
+
+### 第三十刀（连同之前那十分钟的收尾）：十二条 asset.* 进公共乱走、十二条 mesh.*、一条龙（02:24 开工，统筹给到 03:13；Claude Opus 5.5，Catsup小弟）
+
+#### 之前的收尾（施工单「补（第三十刀之前）」，8517bdc9）
+
+- 统筹上一条说的「93 处不改」（a5048aa4 那一处）作废。统筹 11-26 说是自己判断错了；user 原话：「为什么要偏偏保它？」
+- 删了 17 个只靠直接写的手势的测试文件，名单在 8517bdc9 的提交说明里。存盘三份（format / save / walk）里直接写的地方，改走十二条 asset.* 命令。
+- 删之前看过红线。只有一条没被别处盖住：修改锁的门（锁着时改内容的写被拒）。它挪进了公共乱走，见下面第一步。
+- 第三十刀收尾时又删了 `test/kernel-bridge.test.ts`、`test/mesh-read.test.ts`。kernel-bridge 里有一条红线别处没盖住：人自己加的列，老内核不许悄悄弄丢。这条改成走命令，留在 `test/freeform-walk.test.ts` 末尾，共两条：
+  - 角上有 uv：改环的命令（环切、挤出）拒，一格没写；标边、挪点照做，uv 原样。
+  - 面上有不认识又不能空着的列：要加面的命令拒；不加行的照做。
+- 守卫 `direct-gesture-guard` 扩到 test/。放行的只有 lib/undo、lib/gesture-policy、测它们的两个文件和守卫自己，扩完就是绿的。
+- 第 6 条（11-16 之前的老守卫撞到新的线的代码）：这次没碰上，没有排除任何目录。
+
+#### 第一步（4d667eb5 + 8cba6f0c）：十二条 asset.* 进公共乱走
+
+- `test/column-sums-kit.ts` 的随机命令改出十二条正式的 asset.*。造不出来的几样留成测试专用：加表、删表、touch、删了再加、换整张表、一次写两段字节。
+- 修改锁的门挪进来当乱走的一种动作：上锁 → 开一个手势跑 1–3 条命令 → 解锁 → 照片、表、字节都不许变。
+- 两处计数门槛跟着降了：column-sums-walk 300 → 250，index-walk 30 → 15。这是测试自己的门槛被稀释了，不是代码毛病。
+- **4d667eb5 是红着提交的。** 提交命令接在测试后面，没截住失败；8cba6f0c 补上门槛。历史没改。
+
+#### 第二步（fac31f3d）：十二条 mesh.*
+
+- 新文件 `src/freeform/commands.ts`，登记名 `FREEFORM_REGISTRATION`，名字叫 freeform，只登命令。每条命令都是同一个做法：查参数 → 读进老内核 → 跑一条现成的老操作 → 写回差。老内核一行没改。
+- 转接 `kernel-bridge.ts` 补了三样：
+  - 一张几何的表都没有 = 空网格；写回时内核里有东西，才建六列和单位注记。
+  - `idOfRow`。
+  - `writeBack` 交回新加的行。
+- **「新加的行」的意思**：写回时加出来的行。老内核删掉又复用的号，照转接的身份规矩算改过的行，不算新的。
+- 施工单写的 `edge-mark-rules.ts` 是出生表，不是标记规矩。标记走的是 `src/mesh/edge-smooth.ts` 的 markEdges / isMarked。soft、hide 在老规矩里没有单独的，直接写那一列。
+- 守卫 #6 往外的名单加两条：commands.ts → `src/mesh/ops/index.ts`、→ `src/mesh/edge-smooth.ts`，18 → 20 条；翻译登记册补了一行。施工单定了命令要调老操作，所以先登记了，交统筹看。
+- 新的线里别的库不许 import lib/document，类型也不许。所以 `FREEFORM_REGISTRATION` 的类型照 Registration 的形状自己写了一份。
+- 生成脚本把 freeform 那一家加进来，重出了 `api/commands.md`。command-replay 原来钉死「上层命令（10 条）」，改成不钉条数。
+- 常驻测试 `test/freeform-walk.test.ts`：8 组 × 150 下，每一下多查一样——没有手势开着时，lib/mesh 都认得出。
+
+#### 第三步（9f409c37）：一条龙
+
+- 并进了 `test/catsup-file-save.test.ts`：空定义 → 方块 → 环切 → 挤出 → 挪点 → 删一张面，每一步 lib/mesh 都认得出；存了再开，一样。
+- 比的是元素，不是行号：存盘会压掉死行，行号会重排。所以比每张面沿环那一圈点的位置、每条边两头的位置、每个点的位置、列名。
+
+#### 开发时看的数（没提交）
+
+- **乱走计数**，5 组 × 300 下，每条都有成功的：
+
+  | 命令 | 成功 | 拒 |
+  |---|---|---|
+  | addPrimitive | 212 | 57 |
+  | transformPoints | 160 | 22 |
+  | extrudeRegion | 171 | 17 |
+  | cutLoop | 122 | 53 |
+  | bevelEdges | 83 | 2 |
+  | insetFaces | 83 | 8 |
+  | deleteElements | 80 | 3 |
+  | flipFaces | 73 | 19 |
+  | setEdgeMarks | 73 | 11 |
+  | cutFace | 64 | 21 |
+  | mergePoints | 62 | 26 |
+  | fillFaces | 27 | 51 |
+
+  拒的是乱写的参数，或者老内核说了不行（这两个点之间已经有边了、会造出一条边挂三张面、no loop）。asset.* 那边 deleteGeometryNote 原来一次都没成功（键是随机的），改成多半挑已有的键。
+- **和直接跑老内核对照**，在方块上：
+  - 12 条（11 条命令）走命令和直接在老内核上跑，结果一样；撤销回得去，重做回得来。
+  - transformPoints 不经内核，fillFaces 要先删面，这两条没进对照。
+  - 乱写 16 条，全拒，一个字没写。
+- **1 万张面的方格网**，每条 5 次取中位数，单位毫秒：
+
+  | 命令 | 毫秒 |
+  |---|---|
+  | addPrimitive | 59 |
+  | extrudeRegion | 62 |
+  | cutFace | 55 |
+  | cutLoop（一圈 100 张面） | 63 |
+  | insetFaces | 52 |
+  | bevelEdges | 51 |
+  | mergePoints | 49 |
+  | setEdgeMarks | 61 |
+  | flipFaces | 55 |
+  | deleteElements | 52 |
+  | fillFaces | 52 |
+  | transformPoints 一个点 | 7 |
+  | transformPoints 全部点 | 14 |
+
+  每条 50–60 毫秒，基本是读进、写回、落定的底价，和第二十九刀量的一样。transformPoints 直接写表、不经内核，所以快。
+
+#### 钟
+
+- 02:24 开工；
+- 02:33 收尾提交；
+- 02:44 第二步写完，乱走绿；
+- 02:45 第二步提交；
+- 02:47 一条龙提交；
+- 02:48 量完；
+- 02:49 对照完；
+- 02:51 删两个文件，守卫扩到 test/；
+- 02:52 `npm test` 342 个文件，3799 过 0 红 10 待办；tsc 0 错。

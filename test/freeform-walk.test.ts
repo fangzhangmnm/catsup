@@ -33,3 +33,41 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
     assert(faces > 0, `长出过面：${J(r.done)}`);
   });
 });
+
+// 红线（第三十刀收尾，原 test/kernel-bridge.test.ts 的两条改成走命令）：人自己加的列不被老内核悄悄弄丢。
+// 改环 / 加行的命令碰上老内核接不住的列 = 拒、一格没写；不碰的命令照做、那一列原样留着。
+describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () => {
+  const G = "00000000-0000-4000-8000-000000000001";
+  const BOX = { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] };
+  function boxDoc(): Document {
+    const d = maker([]);
+    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box" } } as never }]);
+    d.runGesture([{ name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    return d;
+  }
+  const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) && Array.from(t.has(c.name)!)])]; }));
+  const refuses = (d: Document, name: string, args: Record<string, unknown>, re: RegExp) => {
+    const before = cols(d); let e: unknown = null;
+    try { d.runGesture([{ name, args: { guid: G, ...args } as never }]); } catch (x) { e = x; }
+    assert(e !== null && re.test(String(e)), `${name} 该拒：${String(e)}`);
+    eq(cols(d), before, `${name} 拒了：一格没写`);
+  };
+  it("角上有 uv：环切 / 挤出（环变了）拒；标边、挪点（环没变）照做，uv 原样", () => {
+    const d = boxDoc(), n = d.reader.table(G, "corner")!.end;
+    d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "f64", width: 2, optional: true }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
+    const uv = () => J(Array.from(d.reader.table(G, "corner")!.column("uv")));
+    const u0 = uv();
+    refuses(d, "mesh.cutLoop", { edge: 0 }, /corners changed, but corners also carry uv/);
+    refuses(d, "mesh.extrudeRegion", { faces: [0], offset: [0, 0, 0.5] }, /uv/);
+    d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [0], mark: "sharp", on: true } as never }]);
+    d.runGesture([{ name: "mesh.transformPoints", args: { guid: G, points: [0], xform: [1, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 1, 0] } as never }]);
+    eq(uv(), u0, "uv 原样留着");
+  });
+  it("面上有不认识、又不可以空着的 weight：要加面的（挤出）拒；不加行的（标边、翻面）照做，weight 原样", () => {
+    const d = boxDoc(), n = d.reader.table(G, "face")!.end;
+    d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "face", spec: { name: "weight", type: "f64" }, values: new Array(n).fill(1) } as never }]);
+    refuses(d, "mesh.extrudeRegion", { faces: [0], offset: [0, 0, 0.5] }, /face\.weight cannot be empty/);
+    d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [1], mark: "seam", on: true } as never }]);
+    eq(J(Array.from(d.reader.table(G, "face")!.column("weight"))), J(new Array(n).fill(1)), "weight 原样留着");
+  });
+});
