@@ -1031,3 +1031,21 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
   - **补出来的边**：显示那一层从面的环上补出来的边（边那张表里没有的）`lines.edge = -1`，反查表不收它，所以按行号选不到它；整个摆放的标记照样盖到它。
 - **截图**（`node scripts/engine-view/shot.mjs`，无头）：① 方块；② 环切 + 顶面挤出 + 挪两个点；③ 同一个场景选中顶面和顶面上的一条边——顶面整面换成选中色、那条边换色，别的不变。另外临时把线稿设成粗线跑了一遍（选中 / 取消选中各一张，没留进脚本）：粗线、选中的边、取消后换回黑线都对。
 - **全套**：`node test/par.mjs` 30 个文件 391 过 0 红 5 待办（待办是原来就有的）；红线守卫过；画画内核那一套 637 过。
+
+### 小刀：脏归算出来的表（04:13 开工，user 批 15 分钟；照施工单最后两节，以「补（小刀）」为准；Claude Opus 5.5，Catsup小弟）
+
+- **`PlaceChanges`**（`lib/expansion/place-changes.ts`）：不听发布、不推。拿掉 `onChanges` 的要求、`onSettled`、`#fns`、`#tell`、`#published`、`Settled`；`PlaceSource` 就是 `PartSource`。
+  - 加 `cursor(): PlaceCursor`（`{ take(): readonly PlaceEdge[] | null; close(): void }`）。每本开着的账自己攒边（一对只记一次）和一个「全部」的记号。
+  - `take()` 先补账（`#d.fresh()`，冒出来的边记进每一本开着的账），再交这本账的、清掉。开账后第一次、从头重算过 = null；补账坏了、重算也坏 = 也交 null，错记在 `fault` 上，不往外抛（就是原来 `#published` 的做法）。
+  - `rebuild()` = 每本账立「全部」再重算。拍照、`scratch`、`fault`、`loadBearing` 不变；没有开着的账时补账照做，边不攒。
+- **document**：`placeChanges: { onSettled(fn) }` 换成 `placeChanges: { cursor(): PlaceCursor }`（user 批的那个口）。登记单拿到的 `TableSource` 没动。
+- **显示那一层**（`src/workpiece-view/scene-source.ts`）：
+  - 构造时只听发布，发布时每本开着的账立一个「发布过」的记号，不算东西。src 改成要 reader + `cursor(want)` + `onChanges`（document 结构上就是），places 要 `cursor()`。
+  - 引擎开账时底下开两本：工件的账（json + tables，说明跟着表来）和摆放的账。
+  - `take()`：开账后的第一次 = 底下两本取掉、交 null。之后没有记号（眼睛也没变）= 两个空的，底下两本不取、留着。有记号 = 清掉、取两本，照原来那张表翻（`AssetChange` 换成 `AssetTouched`：整张 / 行有增删 / 列加删 = 几何重拿，写过读的那几列 = 几何重拿；列加删不说是哪列，多报）。摆放的账交 null = 交 null。
+  - 原来「攒账」那一节拿掉；`close()` / `dispose()` 把底下两本一起关。
+- **外面看到的行为没变**：画面只在发布之后动；表坏了交 null（全部重来）。
+- **测试**：不加新的。`test/document-walk.test.ts` 第二十二刀第 6 条原来听 `onSettled`，改成开一本摆放的账、每次发布时取（意思一样）。开发页和公共乱走的底座改成把 document 整个交给显示那一层。
+  - 确认：公共乱走里「跟着账走的 = 现开一本全部重拿的」那一处，每一步手势开着时先发布一帧再比，所以手势开着、没落定的时候也在比。
+  - 弄坏两处各红：发布时不立记号、摆放的账不记边（各 1 红），已还原。
+- **全套**：`node test/par.mjs` 30 个文件 391 过 0 红 5 待办；`npx tsc --noEmit -p .` 0 错。没量。

@@ -209,7 +209,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     const command = (r: () => number): Call => (opts.calls && r() < 0.5 ? opts.calls(d, r) : baseCommand(r));
     // 显示那一道（第三十三刀）：两个根各一份上游、一个一直跟着账走的假引擎。文档没有部件图那几张登记单 = 不查。
     let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror }[] = [];
-    try { scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource({ reader: d.reader }, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror() })); } catch { scenes = []; }
+    try { scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror() })); } catch { scenes = []; }
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
     d.runGesture([1, 2, 3, 4].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: k < 3 ? { parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } : { name: `leaf${k}` } } })));

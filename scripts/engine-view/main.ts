@@ -21,7 +21,7 @@ doc.runGesture([
   { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", definition_type: "mesh" } } },
   { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", parts: [{ guid: "00000000-0000-4000-9000-000000000001", asset: { ref: BOX } }] } } },
 ] as never);
-const source = new AssetSceneSource({ reader: doc.reader }, doc.parts, doc.placeChanges, ROOT);
+const source = new AssetSceneSource(doc, doc.parts, doc.placeChanges, ROOT);
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const vp: ViewportSize = { w: canvas.clientWidth || 800, h: canvas.clientHeight || 600 };

@@ -23,7 +23,7 @@ import { CommandMisuseError, sameJson, type Arg, type Call, type Gesture, type J
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
-import type { PartGraph, PartReads, PlaceChanges, Settled } from "../expansion/index.ts";
+import type { PartGraph, PartReads, PlaceChanges, PlaceCursor } from "../expansion/index.ts";
 import type { DerivedList, Photo } from "../derived/index.ts";
 
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
@@ -102,8 +102,8 @@ export interface Document {
   /** 开一本「哪些东西的哪里被写过」的账（工件的 cursor，want 原样往下传；第二十三刀第 2 节）。 */
   cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor;
   onBroken(fn: (e: Broken) => void): () => void;
-  /** 每次发布之后交「摆」变了的边（显示听它；第二十二刀第 4 节）。没有登记单交 placeChanges = 读就抛。 */
-  readonly placeChanges: { onSettled(fn: Settled): () => void };
+  /** 开一本「摆」变了的边的账（显示开它；第二十二刀第 4 节，小刀「脏归算出来的表」起改成开账、取账时才补）。没有登记单交 placeChanges = 读就抛。 */
+  readonly placeChanges: { cursor(): PlaceCursor };
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -352,7 +352,7 @@ class Doc implements Document {
   }
   get dependency(): DepReads { return this.#table("dependency"); }
   get parts(): PartReads { return this.#table("parts"); }
-  get placeChanges(): { onSettled(fn: Settled): () => void } { const t = this.#table("placeChanges"); return Object.freeze({ onSettled: (fn: Settled) => t.onSettled(fn) }); }
+  get placeChanges(): { cursor(): PlaceCursor } { const t = this.#table("placeChanges"); return Object.freeze({ cursor: () => t.cursor() }); }
   checkRules(): readonly RuleProblem[] { return this.#aw.problems(); }
   commands(): readonly CommandInfo[] { return this.#a.reg.list(); }
 

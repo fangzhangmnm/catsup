@@ -122,13 +122,17 @@ function placeScratch(d: Document): Map<string, number> {
   if (!p || p.scratch === undefined) throw new Error(`PlaceChanges: no recount from scratch (${String(p?.error)})`);
   return pairCounts(p.scratch);
 }
-/** 每次发布：前后两次从头数的差（次数变了的那几对）都得在交的边里；两个 null = 从头来过，只换底。drop = 故意扔掉每次交的第一条边（看得红不红）。 */
+/** 每次发布：开着的那本摆放的账取一次，前后两次从头数的差（次数变了的那几对）都得在交的边里；交 null = 从头来过，只换底。drop = 故意扔掉每次交的第一条边（看得红不红）。
+ *  小刀「脏归算出来的表」起 PlaceChanges 不推了，改成开账：这里在每次发布时取账，意思和原来的 onSettled 一样。 */
 function watchEdges(d: Document, drop = false) {
   const miss: string[] = [];
+  const cur = d.placeChanges.cursor();
+  cur.take();
   let before = placeScratch(d), told = 0, edges = 0;
-  d.placeChanges.onSettled((c, es) => {
+  d.onChanges((c) => {
+    const es = cur.take();
     const now = placeScratch(d);
-    if (c === null || es === null) { before = now; return; }
+    if (es === null) { before = now; return; }
     told++;
     const got = new Set((drop ? es.slice(1) : es).map((e) => `${e.owner} ${e.asset}`));
     edges += es.length;
