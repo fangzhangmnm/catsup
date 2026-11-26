@@ -3,6 +3,7 @@
 //   node test/par.mjs                          全套（npm test）：登记处 test/run.mjs 里的全部 + 红线守卫 + 画画内核那一套，一起并行
 //   node test/par.mjs --changed [--since=提交]   只跑被改到的（npm run test:changed）；默认从和 main 分叉的地方算，加上没提交的、没跟踪的
 //   node test/par.mjs --files=a.test.ts,b.test.ts   点名
+//   --old                                      连老程序的测试一起（登记在 test/run-old.mjs；第三十一刀丙：这条分支默认不跑）
 //   --jobs=N（默认 min(8, 核数 − 2)）  --dry（只打选中了哪些，不跑）  --verbose（每条都打）  --times（打最慢的 15 个）  --no-retry
 //
 // 登记处只有一个 = test/run.mjs 的 import 行（串跑 `npm run test:serial` 照旧走它）。工人 = test/par-worker.mjs，一次一份文件。
@@ -22,9 +23,15 @@ const VERBOSE = flag("verbose"), DRY = flag("dry");
 const red = (s) => `\x1b[31m${s}\x1b[0m`, green = (s) => `\x1b[32m${s}\x1b[0m`, yellow = (s) => `\x1b[33m${s}\x1b[0m`, dim = (s) => `\x1b[90m${s}\x1b[0m`;
 
 // ---------- 登记处 ----------
-export const REGISTRY = [...fs.readFileSync(path.join(HERE, "run.mjs"), "utf8").matchAll(/^import "\.\/([^"]+\.test\.ts)";/gm)].map((m) => m[1]);
-/** test/ 下写了却没登记的测试文件（不会跑）。守卫 test/test-tiers-guard.test.ts 也查这个。 */
-export const unregistered = () => fs.readdirSync(HERE).filter((f) => f.endsWith(".test.ts") && !REGISTRY.includes(f));
+const readRegistry = (f) => [...fs.readFileSync(path.join(HERE, f), "utf8").matchAll(/^import "\.\/([^"]+\.test\.ts)";/gm)].map((m) => m[1]);
+/** 默认跑的（大刀这一版）= test/run.mjs。 */
+export const REGISTRY = readRegistry("run.mjs");
+/** 老程序的测试 = test/run-old.mjs；默认不跑，--old 才跑（第三十一刀丙，2026-11-26 Opus）。 */
+export const OLD_REGISTRY = readRegistry("run-old.mjs");
+/** 这一次能选的：默认 = REGISTRY；--old = 两份。 */
+const POOL = flag("old") ? [...REGISTRY, ...OLD_REGISTRY] : REGISTRY;
+/** test/ 下写了却两份都没登记的测试文件（不会跑）。守卫 test/test-tiers-guard.test.ts 也查这个。 */
+export const unregistered = () => fs.readdirSync(HERE).filter((f) => f.endsWith(".test.ts") && !REGISTRY.includes(f) && !OLD_REGISTRY.includes(f));
 
 // 不在登记处、单独一个进程跑的两套
 const EXTRAS = {
@@ -34,7 +41,7 @@ const EXTRAS = {
 
 // ---------- 「改了哪里」 ----------
 /** 改到这些 = 这次得跑全套（登记处、运行器、包、类型配置、vendor 的库）。 */
-export const FULL_TRIGGERS = ["test/run.mjs", "test/runner.mjs", "test/par.mjs", "test/par-worker.mjs", "package.json", "package-lock.json", "tsconfig.json", "vendor-pkgs/"];
+export const FULL_TRIGGERS = ["test/run.mjs", "test/run-old.mjs", "test/runner.mjs", "test/par.mjs", "test/par-worker.mjs", "package.json", "package-lock.json", "tsconfig.json", "vendor-pkgs/"];
 /** 读源码 / 读文件的测试（沿 import 找不到它们管的东西）里**贵的**：只在改到右边这些地方时跑。不在表里的读文件测试每次都跑（便宜）。 */
 export const EXPENSIVE_FILE_READERS = {   // 耗时 = 2026-11-10 并行全套量的（载入 + 跑）；> 0.5 秒的进这张表
   "scale-ref.test.ts": ["vendor/size-ladder/", "src/vendor/size-ladder/", "scripts/pull-size-ladder.mjs"],   // 1.9 s
@@ -90,9 +97,9 @@ function changedFiles(since) {
 export function selectForChanges(changed) {
   const notes = [];
   const trig = changed.filter((f) => FULL_TRIGGERS.some((t) => (t.endsWith("/") ? f.startsWith(t) : f === t)));
-  if (trig.length) return { full: true, why: `改到了 ${trig.join("、")}`, files: REGISTRY.map((file) => ({ file, why: "全套" })), extras: Object.keys(EXTRAS), probes: suggestProbes(changed), notes };
+  if (trig.length) return { full: true, why: `改到了 ${trig.join("、")}`, files: POOL.map((file) => ({ file, why: "全套" })), extras: Object.keys(EXTRAS), probes: suggestProbes(changed), notes };
   const set = new Set(changed), picked = [], hitCount = new Map();
-  for (const t of REGISTRY) {
+  for (const t of POOL) {
     const file = `test/${t}`, prev = closureOf(file), hits = [...prev.keys()].filter((f) => set.has(f));
     for (const h of hits) hitCount.set(h, (hitCount.get(h) ?? 0) + 1);
     const src = fs.readFileSync(path.join(ROOT, file), "utf8");
@@ -103,7 +110,7 @@ export function selectForChanges(changed) {
       if (hit) picked.push({ file: t, why: `${hit}${dim("（贵的读文件测试，管 " + dirs.join("、") + "）")}` });
     } else if (isFileReader(src)) picked.push({ file: t, why: dim("读文件的守卫，便宜，每次都跑") });
   }
-  for (const [f, n] of hitCount) if (n >= REGISTRY.length * 0.8) notes.push(`几乎所有测试（${n} / ${REGISTRY.length}）都沿 import 走到 ${f}：动它 ≈ 跑全套。要是天天碰它，得先想怎么拆（测试分档第四节「停下来说」那一条）`);
+  for (const [f, n] of hitCount) if (n >= POOL.length * 0.8) notes.push(`几乎所有测试（${n} / ${POOL.length}）都沿 import 走到 ${f}：动它 ≈ 跑全套。要是天天碰它，得先想怎么拆（测试分档第四节「停下来说」那一条）`);
   const extras = ["redline"];
   if (changed.some((f) => f.startsWith("src/paint/"))) extras.push("kernel");
   return { full: false, files: picked, extras, probes: suggestProbes(changed), notes };
@@ -179,11 +186,11 @@ function runFiles(files, jobs) {
 
 async function main() {
   const t0 = performance.now();
-  if (unregistered().length) { console.error(red(`✗ 测试文件没登记进 test/run.mjs（不会跑）：${unregistered().join("、")}`)); process.exit(1); }
+  if (unregistered().length) { console.error(red(`✗ 测试文件没登记进 test/run.mjs 或 test/run-old.mjs（不会跑）：${unregistered().join("、")}`)); process.exit(1); }
   let files, extras, header = "";
   if (opt("files")) {
     files = opt("files").split(",").map((s) => s.replace(/^test\//, "").trim()).filter(Boolean);
-    const bad = files.filter((f) => !REGISTRY.includes(f));
+    const bad = files.filter((f) => !REGISTRY.includes(f) && !OLD_REGISTRY.includes(f));
     if (bad.length) { console.error(red(`✗ 不在登记处：${bad.join("、")}`)); process.exit(1); }
     extras = [];
   } else if (flag("changed")) {
@@ -202,7 +209,7 @@ async function main() {
     if (sel.probes.length) { console.log("这次改动建议跑的探针（不自动跑；node test/probes/<名字>，先起本地服务）："); for (const p of sel.probes) console.log(`  ${p.probe}  ${dim("← " + p.why)}`); }
     files = sel.files.map((x) => x.file); extras = sel.extras;
     header = sel.full ? "全套" : "被动过的";
-  } else { files = [...REGISTRY]; extras = Object.keys(EXTRAS); header = "全套"; }
+  } else { files = [...POOL]; extras = Object.keys(EXTRAS); header = flag("old") ? "全套（连老程序）" : "全套"; }
   if (DRY) return;
 
   const extraP = Promise.all(extras.map(runExtra));
