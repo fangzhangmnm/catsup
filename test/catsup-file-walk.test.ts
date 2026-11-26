@@ -35,8 +35,8 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
     else if (x < 0.78) { aw.history.undo(); ok = true; }
     else if (x < 0.84) { aw.history.redo(); ok = true; }
     else if (x < 0.88 && have.length) {
-      const s = aw.gestures.begin({ label: "取消的", direct: true });
-      try { aw.writer.put(s.pass, pick(have), [], ["zz"], [i]); } catch { /* 不在了 */ }
+      const s = aw.gestures.begin({ label: "取消的" });   // 第三十刀之前：直接写的手势退出这里，改走命令
+      try { s.run({ name: "setIn", args: { guid: pick(have), at: [], name: "zz", value: i } as never }); } catch { /* 不在了 */ }
       s.cancel(); ok = true;
     }
     if (ok) done++;

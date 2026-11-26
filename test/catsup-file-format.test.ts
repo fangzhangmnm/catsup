@@ -8,6 +8,7 @@ import { formatObject, readGeometry, readMain, writeGeometry, writeMain, CannotW
 import { writeSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
 import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
+import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -83,12 +84,22 @@ function boxGeometry(): { bytes: Uint8Array; notes: Record<string, string> } {
 }
 function loadInto(bytes: Uint8Array) {
   const k = fresh();
+  registerAssetCommands(k.reg);
   k.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null });
   const g = readGeometry(bytes);
   if (typeof g === "string") throw new Error(g);
   for (const [kind, t] of g.domains) k.aw.load.table(gid(1), kind, t.rows, t.columns);
   if (g.notes) k.aw.load.tableNotes(gid(1), g.notes);
   return k;
+}
+type K = ReturnType<typeof loadInto>;
+type Call = [string, Record<string, unknown>];
+/** 一步里跑几条 asset.* 命令（第三十刀之前：直接写的手势退出这里，改走命令）；open = 不落定，交回开着的手势。 */
+function cmds(k: K, label: string, calls: Call[], open = false) {
+  const s = k.aw.gestures.begin({ label });
+  for (const [name, args] of calls) s.run({ name, args: args as never });
+  if (!open) s.commit();
+  return s;
 }
 
 describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", () => {
@@ -108,10 +119,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
   });
   it("删行：只写活着的行、重新编号；行号列跟着改号；optional 的「没有」那几行不改", () => {
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
-    const s = k.aw.gestures.begin({ label: "删一个点", direct: true });
-    r.table(gid(1), "pt")!.removeRows(s.pass, [0]);
-    r.table(gid(1), "ed")!.removeRows(s.pass, [0]);   // 指着 0 的那条边一起删
-    s.commit();
+    cmds(k, "删一个点", [["asset.deleteElements", { guid: gid(1), domain: "pt", rows: [0] }], ["asset.deleteElements", { guid: gid(1), domain: "ed", rows: [0] }]]);   // 指着 0 的那条边一起删
     // 剩下的 pt：原来的 1、2、3 → 0、1、2；ed：原来的 1、2 → 0、1；ed.v [1,2] [2,3] → [0,1] [1,2]；ed.o 原来的第 1 行「没有」（值 0 不改），第 2 行 2 → 1
     const want = st({
       "pt.p": T("F64", [3, 3], [1, 0, 0, 1, 1, 0, 0, 1, 0]),
@@ -128,32 +136,29 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
   it("号指着死行 / 越界 = 写的时候抛（点名哪样东西、哪一列、哪一行），不写成 -1；of 说的那种图元没有 = 抛；说明的键叫 index_of = 抛；说明不是 JSON 照写", () => {
     // 前两样落定那一下工件自带的规矩 "index" 就拒了（第二十四刀）：写的那一层自己也拦，在手势开着、规矩还没查的时候写
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
-    const during = (label: string, f: (pass: never) => void): unknown => {
-      const s = k.aw.gestures.begin({ label, direct: true });
-      f(s.pass as never);
+    const during = (label: string, calls: Call[]): unknown => {
+      const s = cmds(k, label, calls, true);
       let e: unknown = null; try { writeGeometry(r, gid(1)); } catch (x) { e = x; }
       s.cancel();
       return e;
     };
-    let e = during("删一个点（边还指着它）", (p) => r.table(gid(1), "pt")!.removeRows(p, [1]));
+    let e = during("删一个点（边还指着它）", [["asset.deleteElements", { guid: gid(1), domain: "pt", rows: [1] }]]);
     assert(e instanceof CannotWriteError && /column ed\.v row 0: 1 is not a live row of pt/.test(String(e)) && String(e).includes(gid(1)), String(e));
-    e = during("越界", (p) => r.table(gid(1), "ed")!.set(p, "v", [0], [99, 1])); assert(/99 is not a live row/.test(String(e)), String(e));
-    e = during("说的种类没有", (p) => r.table(gid(1), "ed")!.addColumn(p, { name: "x", type: "index", of: "nope", optional: true }, [0, 0, 0]));
+    e = during("越界", [["asset.setAttributeValues", { guid: gid(1), domain: "ed", name: "v", rows: [0], values: [99, 1] }]]); assert(/99 is not a live row/.test(String(e)), String(e));
+    e = during("说的种类没有", [["asset.addAttribute", { guid: gid(1), domain: "ed", spec: { name: "x", type: "index", of: "nope", optional: true } }]]);
     assert(e instanceof CannotWriteError && /column ed\.x: of "nope" is not a domain it has/.test(String(e)), String(e));
     // 说明的键叫 index_of：写的面当场就拒（工件那一层，第二十四刀统筹审后）；这里是第二层，只有放进来的路（load 不查）摆得出这种样子
     const k2 = fresh(); k2.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null }); k2.aw.load.tableNotes(gid(1), { index_of: '{"ed.v":"pt"}' });
     e = null; try { writeGeometry(k2.aw.reader, gid(1)); } catch (x) { e = x; }
     assert(e instanceof CannotWriteError && /a table note is keyed index_of/.test(String(e)), String(e));
-    const s = k.aw.gestures.begin({ label: "说明不是 JSON", direct: true }); k.aw.writer.setTableNote(s.pass, gid(1), "ed.v", "{"); s.commit();
+    cmds(k, "说明不是 JSON", [["asset.setGeometryNote", { guid: gid(1), key: "ed.v", value: "{" }]]);
     const g = readGeometry(writeGeometry(r, gid(1)));
     assert(typeof g !== "string" && g.notes!["ed.v"] === "{", "说明不解：原样写、原样读回");
   });
   it("跳过的列不写（文件库照 aw.unstamped 交进来；第八刀第 2 节）；删列之后那条备注还在、原样写", () => {
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
-    const s = k.aw.gestures.begin({ label: "加一列、删一列", direct: true });
-    r.table(gid(1), "pt")!.addColumn(s.pass, { name: "sel", type: "f64" }, [0, 0, 0, 0]);   // 第二十六刀：表里有行，加列带数据
-    r.table(gid(1), "ed")!.removeColumn(s.pass, "v");
-    s.commit();
+    cmds(k, "加一列、删一列", [["asset.addAttribute", { guid: gid(1), domain: "pt", spec: { name: "sel", type: "f64" }, values: [0, 0, 0, 0] }],   // 第二十六刀：表里有行，加列带数据
+      ["asset.deleteAttribute", { guid: gid(1), domain: "ed", name: "v" }]]);
     const all = readGeometry(writeGeometry(r, gid(1)));
     if (typeof all === "string") throw new Error(all);
     eq(all.domains.get("pt")!.columns.map((c) => c.spec.name).sort().join(","), "c,flag,p,sel,w", "不跳 = sel 照写");
@@ -202,9 +207,8 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     const k = loadInto(st({ "a.x": T("I32", [1], [0]), "a.x.has": T("BOOL", [1], [1]), "b.y": T("I32", [1], [0]), "b.y.has": T("BOOL", [1], [1]), "b.z": T("F64", [1], [0]) }, { index_of: '{"b.y":"a","a.x":"b"}' }));
     const meta = (bytes: Uint8Array) => JSON.parse(dec(bytes.subarray(8, 8 + Number(new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(0, true)))))["__metadata__"];
     eq(meta(writeGeometry(k.aw.reader, gid(1))).index_of, '{"a.x":"b","b.y":"a"}', "照键排");
-    const s = k.aw.gestures.begin({ label: "拿掉两列行号", direct: true });
-    k.aw.reader.table(gid(1), "a")!.removeColumn(s.pass, "x"); k.aw.reader.table(gid(1), "b")!.removeColumn(s.pass, "y");
-    k.aw.reader.table(gid(1), "a")!.removeRows(s.pass, [0]); s.commit();   // 第二十八刀：有行没列的表写不出去，a 的行一起拿掉
+    // 删最后一列 = 连表一起拿掉，表里还有行就拒：a 先删行再删列
+    cmds(k, "拿掉两列行号", [["asset.deleteAttribute", { guid: gid(1), domain: "b", name: "y" }], ["asset.deleteElements", { guid: gid(1), domain: "a", rows: [0] }], ["asset.deleteAttribute", { guid: gid(1), domain: "a", name: "x" }]]);
     eq(meta(writeGeometry(k.aw.reader, gid(1)))?.index_of, undefined, "一个行号列都没有 = 不写这个键");
   });
 });

@@ -46,7 +46,6 @@ export const EXPENSIVE_FILE_READERS = {   // 耗时 = 2026-11-10 并行全套量
   "format.test.ts": ["test/fixtures/", "scripts/freeze-format-fixtures.mjs"],   // 2.2 s；经 test/fixtures/format/fixtures.mjs 读冻结样本（.glb 不在 import 图里）
   "uv-format.test.ts": ["test/fixtures/"],   // 1.4 s（2026-11-13 量）；读老目录里冻着的带画样本（施工单十八第五节）
   "format-legacy-guard.test.ts": ["src/format/", "test/fixtures/"],   // 1.0 s（2026-11-14 量）；冻结样本经冻住的读法、现行的读法各读一遍对拍（筑基刀 0）
-  "dependency.test.ts": ["lib/dependency/", "lib/expansion/", "src/workpiece-view/"],   // 1.3 s（2026-11-23 量，大多是随机走）；守卫扫这三个文件夹的 import 和禁词（大刀第十三刀（改）第 3 段）
   "undo.test.ts": ["lib/undo/", "test/"],   // 1.5 s（2026-11-22 量，大多是随机走）；守卫扫 lib/undo/ 的 import 和禁词、扫 test/ 里谁绕过 index.ts（大刀第一刀第四小段）
   "exact-math.test.ts": ["lib/exact-math/", "test/fixtures/exact-math/"],   // 2.1–2.2 s（第十六、十七刀并行全套里那条提醒报的）；读 lib/exact-math/ 的源码（守卫）和 test/fixtures/exact-math/pins.json（大刀第十七刀第 5 节消掉它那条警告）
 };

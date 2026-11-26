@@ -6,6 +6,9 @@ import { writeSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
 import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import { inspect, memoryFiles, type CatsupFile, type FileOptions } from "../lib/catsup-file/index.ts";
 import { commands, gid } from "./asset-workpiece-kit.ts";
+import { CommandRegistry } from "../lib/command-registry/index.ts";
+import { registerAssetCommands } from "../lib/asset-commands/index.ts";
+import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
 export { gid };
 
 export const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -16,10 +19,11 @@ export const st = (ts: Record<string, Tensor>, meta: Record<string, string> = {}
 
 /** 不算改过的地方（大刀第八刀第 3 节）：definitions 的 sel.on、pt.sel、k.s 三列（不写进文件）。 */
 export const FILE_UNSTAMPED = Object.freeze({ definitions: { columns: ["sel.on", "pt.sel", "k.s"] } });
-/** 选项：戳从 m1、时刻从 n1 起数；命令表借第四刀的例子命令；devChecks 默认开着（第七刀第 4 节）；清单 = FILE_UNSTAMPED。 */
+/** 选项：戳从 m1、时刻从 n1 起数；命令表借第四刀的例子命令 + 十二条 asset.* 底层命令（第三十刀之前：存盘三份改走命令）；devChecks 默认开着（第七刀第 4 节）；清单 = FILE_UNSTAMPED。 */
 export function opts(extra: Partial<FileOptions> = {}): FileOptions {
   let n = 0;
-  return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: commands(), devChecks: true, unstamped: FILE_UNSTAMPED, ...extra } as FileOptions;
+  const reg = new CommandRegistry<AssetWriter>(); commands(reg.table); registerAssetCommands(reg);
+  return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: reg.table, devChecks: true, unstamped: FILE_UNSTAMPED, ...extra } as FileOptions;
 }
 
 export const MANIFEST = '{"contract":11,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';

@@ -9,7 +9,11 @@ import { T, boxPack, dec, enc, gid, holePack, lookOf, mapDiff, materialPack, ope
 import { commands } from "./asset-workpiece-kit.ts";
 
 const throwsLike = (f: () => unknown, re: RegExp, what: string): void => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}：${e === null ? "没抛" : String(e)}`); };
-const direct = (f: CatsupFile) => f.workpiece.gestures.begin({ label: "直接写", direct: true });
+/** 开一步命令的手势（第三十刀之前：直接写的手势退出这里，改走十二条 asset.* 命令）。 */
+const openStep = (f: CatsupFile) => f.workpiece.gestures.begin({ label: "命令" });
+type Step = ReturnType<typeof openStep>;
+const del = (x: Step, guid: string, domain: string, rows: number[]) => x.run({ name: "asset.deleteElements", args: { guid, domain, rows } as never });
+const setV = (x: Step, guid: string, domain: string, name: string, rows: number[], values: number[]) => x.run({ name: "asset.setAttributeValues", args: { guid, domain, name, rows, values } as never });
 const doCmd = (f: CatsupFile, name: string, args: Record<string, unknown>) => f.workpiece.gestures.do({ name, args: args as never });
 /** 同一刻的整份（钉完 discard）。 */
 async function fullNow(f: CatsupFile): Promise<ReadonlyMap<string, Uint8Array>> { const s = f.freeze({ full: true }); const m = await s.files(); f.discard(s); return m; }
@@ -88,7 +92,7 @@ describe("第八刀第 6 节第 10 条：契约号 7 里不许带表 / 带内容
   const M = gid(10);
   const cases: [string, (f: CatsupFile) => void, RegExp][] = [
     ["材质加了表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "f64" }] }), /does not carry tables but it has domains pt/],
-    ["材质只有一条说明", (f) => { const s = f.workpiece.gestures.begin({ label: "说明", direct: true }); f.workpiece.writer.setTableNote(s.pass, M, "a", "1"); s.commit(); }, /does not carry tables but it has table notes/],
+    ["材质只有一条说明", (f) => doCmd(f, "asset.setGeometryNote", { guid: M, key: "a", value: "1" }), /does not carry tables but it has table notes/],
     ["材质放了 blob", (f) => doCmd(f, "setBlob", { guid: M, tag: 3 }), /does not carry content but it has a blob/],
   ];
   for (const [what, act, re] of cases) it(what, async () => {
@@ -126,7 +130,7 @@ describe("第五刀第 7 条：一次只许一份", () => {
     f.discard(s); eq(f.pending, null);
     throwsLike(() => f.confirm(s), /not the pending/, "回话一份已经 discard 的");
     const s2 = f.freeze(); f.confirm(s2);
-    const x = direct(f);
+    const x = openStep(f);
     throwsLike(() => f.freeze(), /a step is open/, "有一步开着"); x.cancel();
     f.close(); throwsLike(() => f.dirty, /closed/, "close 之后");
   });
@@ -144,7 +148,7 @@ describe("第五刀第 8 条：压实改号", () => {
   });
   it("删两行没人指着的点 → 钉 → 再打开：行挤紧、号跟着改、optional 的「没有」不改（「没有」的格子是 0）", async () => {
     const f = await openClean(files());
-    const x = direct(f); f.workpiece.writer.table(gid(1), "pt")!.removeRows(x.pass, [1, 3]); x.commit();
+    const x = openStep(f); del(x, gid(1), "pt", [1, 3]); x.commit();
     const again = await openClean(new Map(await fullNow(f))), t = again.workpiece.reader;
     eq(Array.from(t.table(gid(1), "pt")!.column("p")).join(","), "10,12,14");
     eq(Array.from(t.table(gid(1), "ed")!.column("v")).join(","), "0,2,1,2,2,2");
@@ -153,7 +157,7 @@ describe("第五刀第 8 条：压实改号", () => {
   });
   it("删一行有人指着的点 = 落定那一下被工件自带的规矩 index 拒（钉的时候抛那一条在排版那一段测：规矩关不掉，从公开的面到不了）", async () => {
     const f = await openClean(files());
-    const x = direct(f); f.workpiece.writer.table(gid(1), "pt")!.removeRows(x.pass, [4]);
+    const x = openStep(f); del(x, gid(1), "pt", [4]);
     let e: unknown = null; try { x.commit(); } catch (y) { e = y; }
     assert(e instanceof RuleRefusedError && /refused by rules: index \(.*\): ed\.v row 0: 4 is not a live row of pt/.test(String(e)), String(e));
     x.cancel();
@@ -195,7 +199,7 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
           "fc.lab": T("F64", [NF], range(NF, 300)), "fc.e": T("I32", [NF, 3], Array.from({ length: NF * 3 }, () => int(NE))), "fc.e.has": T("BOOL", [NF], new Array(NF).fill(1)),
         }, { index_of: '{"ed.o":"pt","ed.v":"pt","fc.e":"ed"}' }),
       }));
-      const w = f.workpiece.writer, r = f.workpiece.reader, tab = (k: string) => w.table(gid(1), k)!;
+      const r = f.workpiece.reader;
       /** 指着 kind 那一行的格子：[种类, 列, 行, 第几个]。 */
       const pointing = (kind: string, row: number): [string, string, number, number][] => {
         const o: [string, string, number, number][] = [];
@@ -211,32 +215,32 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
       };
       let label = 1000;
       for (let step = 0; step < 14; step++) {
-        const x = direct(f), u = int(4), kind = int(2) ? "pt" : "ed";
+        const x = openStep(f), u = int(4), kind = int(2) ? "pt" : "ed";
         const rows = live(r.table(gid(1), kind)!), lp = live(r.table(gid(1), "pt")!);
         if (u === 0) {   // 删一行没人指着的
           const free = rows.filter((y) => pointing(kind, y).length === 0);
-          if (free.length > 1) tab(kind).removeRows(x.pass, [free[int(free.length)]]);
+          if (free.length > 1) del(x, gid(1), kind, [free[int(free.length)]]);
         } else if (u === 1) {   // 加一行（同一步里先删一行没人指着的，新行不会拿到它的号）并让一格指过去
           const free = rows.filter((y) => pointing(kind, y).length === 0);
-          if (free.length > 1) tab(kind).removeRows(x.pass, [free[int(free.length)]]);
-          const [nw] = tab(kind).addRows(x.pass, 1, { lab: [label++] });   // 第二十六刀：lab 不可空，值跟着新行递
-          if (kind === "pt") { const e = live(r.table(gid(1), "ed")!); tab("ed").set(x.pass, "o", [e[int(e.length)]], [nw]); }
+          if (free.length > 1) del(x, gid(1), kind, [free[int(free.length)]]);
+          const [nw] = x.run({ name: "asset.addElements", args: { guid: gid(1), domain: kind, count: 1, values: { lab: [label++] } } as never }) as number[];   // 第二十六刀：lab 不可空，值跟着新行递
+          if (kind === "pt") { const e = live(r.table(gid(1), "ed")!); setV(x, gid(1), "ed", "o", [e[int(e.length)]], [nw]); }
           else {
-            tab("ed").set(x.pass, "v", [nw], [lp[int(lp.length)], lp[int(lp.length)]]);   // 新行的行号格空着（第二十六刀）：自己写上
-            const fc = live(r.table(gid(1), "fc")!), y = fc[int(fc.length)], cur = cells(r.table(gid(1), "fc")!.column("e"), y * 3, 3); cur[int(3)] = nw; tab("fc").set(x.pass, "e", [y], cur); }
+            setV(x, gid(1), "ed", "v", [nw], [lp[int(lp.length)], lp[int(lp.length)]]);   // 新行的行号格空着（第二十六刀）：自己写上
+            const fc = live(r.table(gid(1), "fc")!), y = fc[int(fc.length)], cur = cells(r.table(gid(1), "fc")!.column("e"), y * 3, 3); cur[int(3)] = nw; setV(x, gid(1), "fc", "e", [y], cur); }
         } else if (u === 2) {   // 删一行被指着的，同一步把指着它的都改到别的活行上
           if (rows.length > 2) {
             const dead = rows[int(rows.length)], rest = rows.filter((y) => y !== dead);
             for (const [k, col, y, j] of pointing(kind, dead)) {
               const c = r.table(gid(1), k)!.columns().find((s) => s.name === col)!, cw = c.width ?? 1;
               const cur = cells(r.table(gid(1), k)!.column(col), y * cw, cw); cur[j] = rest[int(rest.length)];
-              tab(k).set(x.pass, col, [y], cur);
+              setV(x, gid(1), k, col, [y], cur);
             }
-            tab(kind).removeRows(x.pass, [dead]);
+            del(x, gid(1), kind, [dead]);
           }
         } else {   // 改一格的指向
           const e = live(r.table(gid(1), "ed")!), y = e[int(e.length)];
-          tab("ed").set(x.pass, "v", [y], [lp[int(lp.length)], lp[int(lp.length)]]);
+          setV(x, gid(1), "ed", "v", [y], [lp[int(lp.length)], lp[int(lp.length)]]);
         }
         x.commit();
       }
@@ -253,9 +257,9 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
 describe("第五刀第 9 条：几何的说明", () => {
   it("setTableNote 之后写出去再读回来一样；copy 带着；删列之后那条备注还在", async () => {
     const f = await openClean(holePack()), g = gid(2);
-    let x = direct(f); f.workpiece.writer.setTableNote(x.pass, g, "author", "hand"); f.workpiece.writer.setTableNote(x.pass, g, "fc.hole", "which ring is the hole"); x.commit();
-    x = direct(f); f.workpiece.writer.copy(x.pass, g, gid(40)); x.commit();
-    x = direct(f); f.workpiece.writer.table(g, "fc")!.removeColumn(x.pass, "hole"); x.commit();
+    let x = openStep(f); x.run({ name: "asset.setGeometryNote", args: { guid: g, key: "author", value: "hand" } as never }); x.run({ name: "asset.setGeometryNote", args: { guid: g, key: "fc.hole", value: "which ring is the hole" } as never }); x.commit();
+    x = openStep(f); x.run({ name: "asset.copy", args: { from: g, to: gid(40) } as never }); x.commit();
+    x = openStep(f); x.run({ name: "asset.deleteAttribute", args: { guid: g, domain: "fc", name: "hole" } as never }); x.commit();
     const before = JSON.stringify(f.workpiece.reader.tableNotes(g));
     eq(JSON.stringify(f.workpiece.reader.tableNotes(gid(40))), before, "copy 带着（删列不动说明，所以两样一样）");
     eq(JSON.parse(before)["fc.hole"], "which ring is the hole", "和删掉的那一列同名的说明还在");

@@ -214,23 +214,20 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
       default: return { name: pick(["part.add", "asset.delete", "asset.remapUsers"]), args: pick<Json>([null, {}, { guids: [gid(0xfe)] }, { map: {} }]) };
     }
   };
-  let mode: "direct" | "command" | null = null;
+  let mode: "command" | null = null;
   for (let i = 0; i < steps; i++) {
     const o = g.open;
     if (!o) mode = null;
-    const act = !o ? pick(["begin", "begin", "beginCmd", "do", "undo", "redo"])
-      : mode === "direct" ? pick(["write", "write", "write", "write", "flush", "commit", "commit", "cancel"])
+    const act = !o ? pick(["beginCmd", "beginCmd", "do", "undo", "redo"])
       : pick(["run", "run", "preview", "flush", "commit", "commit", "cancel", "failRun", "seqCmd"]);
     count(act);
-    let published = !["run", "preview", "begin", "beginCmd", "write", "seqCmd", "failRun"].includes(act);   // 命令跑失败退回去：前面跑成的还没发布
+    let published = !["run", "preview", "beginCmd", "seqCmd", "failRun"].includes(act);   // 命令跑失败退回去：前面跑成的还没发布
     try {
       switch (act) {
-        case "begin": g.begin({ label: "直接", direct: true }); mode = "direct"; break;
         case "beginCmd": g.begin({ label: "命令" }); mode = "command"; break;
         case "do": { const c = call(); g.do(c); count(`成:${c.name}`); break; }
         case "undo": h.undo(); break;
         case "redo": h.redo(); break;
-        case "write": count(`写:${write(o!.pass)}`); break;
         case "run": { const c = call(); o!.run(c); count(`成:${c.name}`); break; }
         case "preview": { const c = call(); o!.preview(c); count("预演"); break; }
         case "seqCmd": {   // 手势里跑成几条命令（新建 → 改引用 → 删掉），再跑一条失败的
