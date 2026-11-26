@@ -1,5 +1,5 @@
 // test/freeform-walk-kit.ts —— 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（test/document-walk-kit.ts 的 calls）。
-// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。只经 document 的口读现在的样子、挑参数；多半挑真有的行，少数乱写（不在的行、小数、负数、样子不对）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。第三十三刀加：偶尔把有几何的东西标成网格体、摆进 gid(1) / gid(2)。只经 document 的口读现在的样子、挑参数；多半挑真有的行，少数乱写（不在的行、小数、负数、样子不对）。
 import type { Call } from "../lib/undo/index.ts";
 import type { Document } from "../lib/document/index.ts";
 
@@ -27,6 +27,10 @@ export function meshCall(d: Document, rnd: () => number): Call {
     for (let c = c0, k = 0; k < 64; k++) { out.push(cp[c]); c = nx[c]; if (c === c0) break; }
     return out;
   };
+  // 第三十三刀：有几何的东西偶尔标成网格体（显示那一道只画 definition_type 是 mesh 的；公共乱走的显示对照要真有东西可比）
+  // 第三十三刀：偶尔把有几何的东西摆进 gid(1) / gid(2)（显示对照要走到「一份几何好几个放置」「放置变了几何没变」）
+  if (withGeo.includes(g) && rnd() < 0.15) return { name: "part.add", args: { owner: gid(1 + Math.floor(rnd() * 2)), part: { guid: `00000000-0000-4000-a000-${(1 + Math.floor(rnd() * 6)).toString(16).padStart(12, "0")}`, asset: g } } };
+  if (withGeo.includes(g) && rnd() < 0.35) return { name: "asset.setPropertyValues", args: { guid: g, at: [], ids: ["definition_type"], values: [rnd() < 0.9 ? "mesh" : "definitions"] } };
   const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.addPrimitive" : pick([
     "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.cutFace", "mesh.cutLoop", "mesh.cutLoop",
     "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",

@@ -8,10 +8,15 @@
 //   再重做回来（撤了几步就重做几步）= 刚才的样子。
 // 比照片在发布之后（补第 5 件）：有手势开着就先 publishFrame()，听发布的表才跟得上。
 // 新表一上名单就自动被这套查到。哪一下不对 = 抛，错里写着种子、第几下、做的是什么、哪张表。
+// 显示那一道的账（大刀第三十三刀，Claude Opus 5.5，Catsup小弟）：每一下之后，从 gid(1)、gid(2) 两个根各看一遍——一直跟着账走的假引擎手里的 = 现开一本账全部重拿的；
+//   手势关着时再查 placementOf(pathOf(第 i 个)) 回到第 i 个。见 sceneLook。
 // 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26；Claude Opus 5.5，Catsup小弟）：偶尔往一条正式命令的参数里掺一个坏数——见 badNumbers。
 import type { Call, Json } from "../lib/undo/index.ts";
 import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import type { Document, Registration } from "../lib/document/index.ts";
+import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
+import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
+import { SourceMirror } from "./source-mirror.ts";
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
 export interface WalkOptions {
@@ -202,6 +207,9 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     let marks: number[] = [];
     let spoiled: string | null = null;   // 掺坏数那一下查出来的毛病（动作自己的抛会被下面的 try 当成「抛了」吞掉，所以另记）
     const command = (r: () => number): Call => (opts.calls && r() < 0.5 ? opts.calls(d, r) : baseCommand(r));
+    // 显示那一道（第三十三刀）：两个根各一份上游、一个一直跟着账走的假引擎。文档没有部件图那几张登记单 = 不查。
+    let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror }[] = [];
+    try { scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource({ reader: d.reader }, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror() })); } catch { scenes = []; }
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
     d.runGesture([1, 2, 3, 4].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: k < 3 ? { parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } : { name: `leaf${k}` } } })));
@@ -240,6 +248,18 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         if (p.error !== null) fail(i, a.name, `table ${p.name}: taking its photos threw ${String((p.error as Error)?.message ?? p.error)}`);
         if (J(p.snapshot) !== J(p.scratch)) fail(i, a.name, `table ${p.name}: its snapshot differs from a recount from scratch\n  snapshot ${J(p.snapshot)}\n  scratch  ${J(p.scratch)}`);
       }
+      // ①½ 显示那一道：跟着账走的 = 现开一本账全部重拿的（照片之前已经发布过一帧，开着的手势也对得上）
+      for (const sc of scenes) {
+        sc.follow.sync(sc.src);
+        const fresh = new SourceMirror(); fresh.sync(sc.src);
+        const la = sceneLook(sc.follow), lb = sceneLook(fresh);
+        if (la !== lb) fail(i, a.name, `scene from ${sc.root}: the engine that follows its cursor differs from one that takes everything afresh: ${firstChange(la, lb)}`);
+        if (!d.gestureOpen) for (const [pool, m] of fresh.placements) for (let k = 0; k < m.length / 12; k++) {
+          const at = sc.src.placementOf(sc.src.pathOf(pool, k));
+          if (!at || at.pool !== pool || at.index !== k) fail(i, a.name, `scene from ${sc.root}: placementOf(pathOf(${pool}, ${k})) = ${J(at)}`);
+        }
+        fresh.lose();   // 合上现开的那本账（不合上，上游会一直往里记）
+      }
       // ② 规矩从头查是空的：只在没有手势开着时查（手势里的样子可以暂时不合规矩，规矩是落定前才查）
       if (!d.gestureOpen) { const ps = d.checkRules(); if (ps.length) fail(i, a.name, `checkRules() is not empty: ${J(ps)}`); }
       // ③ 撤到头 = 开头的样子，重做到底 = 刚才的样子
@@ -256,6 +276,16 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     }
   }
   return Object.freeze({ steps, threw, done: Object.freeze({ ...done }) });
+}
+/** 一个假引擎手里的样子（几何的数组和放置的矩阵逐个列出来），给比用。 */
+function sceneLook(m: SourceMirror): string {
+  const geo = (g: PoolGeometry | null | undefined): unknown => {
+    if (!g) return g ?? "none";
+    const at = (a: Readonly<Record<string, { array: ArrayLike<number>; size: number }>>) => Object.keys(a).sort().map((k) => [k, a[k].size, Array.from(a[k].array)]);
+    return { tris: [g.tris.count, at(g.tris.attributes), Array.from(g.tris.face)], groups: g.groups, lines: [g.lines.count, at(g.lines.attributes), Array.from(g.lines.edge)] };
+  };
+  const keys = [...new Set([...m.placements.keys(), ...m.geometry.keys()])].sort();
+  return J(keys.map((k) => [k, m.placements.has(k) ? Array.from(m.placements.get(k)!) : "none", geo(m.geometry.get(k))]));
 }
 /** 两个样子第一处不一样的地方（给错用）。 */
 function firstDiff(a: string, b: string): string {

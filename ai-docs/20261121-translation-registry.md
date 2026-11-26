@@ -16,7 +16,7 @@
 
 | # | 是什么 | 住哪 | 两头 | 多大 | 去向 |
 |---|---|---|---|---|---|
-| 3 | 喂引擎的那一头 | `src/workpiece-view/scene-source.ts`、`display-geometry.ts`，2 条 import（`mirror.ts` 第三十一刀搬去 `test/source-mirror.ts`）；大刀第三十二刀加 `src/workpiece-view/stream-adapter.ts` 3 条 import（`SceneSource` → 块流的转接，过渡用：渲染器的接口重写成直接拉 `SceneSource` 的那一刀里删；现在只有开发页面 `scripts/engine-view/` 用它，开发页面引渲染器，不在守卫扫的范围里） | 工件 ↔ 引擎的接口（`src/minccino/contract/scene-source.ts`，42 行） | 530 行 | 正经的接缝，留着 |
+| 3 | 喂引擎的那一头 | `src/workpiece-view/scene-source.ts`、`display-geometry.ts`，2 条 import（`mirror.ts` 第三十一刀搬去 `test/source-mirror.ts`）（第三十二刀加的转接 `stream-adapter.ts` 第三十三刀删了） | 工件 ↔ 引擎的接口（`src/minccino/contract/scene-source.ts`，42 行） | 530 行 | 正经的接缝，留着 |
 | 4 | 老的切三角 | `display-geometry.ts` 的 1 条 import | 显示几何 → `src/format/triangulate.ts`（48 行，纯数学） | 1 条 | 两个建模内核那两集搬进库里 |
 | 5 | 画进撤销库 | `src/paint-blob/painting.ts`，5 条 import | 画（撤销库里的一个 blob）↔ 画画内核的拷贝（工件、封步、令牌、撤销步、ora 编解码，五个文件） | 349 行 | 施工单第二刀批的这一处（新的线里唯一 import 内核的文件）；长期留着（设计里定的唯一一处 import 画画内核的地方） |
 | 6 | 老的自由建模内核 | `src/freeform/kernel-bridge.ts`，2 条 import（2026-11-26 大刀第二十九刀） | 新的表 ↔ 老内核 `MeshKernel`（`src/mesh/mesh-kernel.ts`）和按名字读写保留名的小函数（`src/mesh/reserved-columns.ts`） | 约 250 行 | 统筹的定义定的这一处（新的线里唯一 import 老内核的文件）；`src/mesh` 搬家另说 |
@@ -43,3 +43,4 @@
 - 2026-11-26：#6 再加两条往外（大刀第三十刀，施工单定的十二条 mesh.* 命令各跑一条现成的老内核操作）：`src/freeform/commands.ts → src/mesh/ops/index.ts`（操作的总出口）、`src/freeform/commands.ts → src/mesh/edge-smooth.ts`（老的边标记规矩 markEdges / isMarked）；往外的名单 18 → 20 条。老内核和这两个文件一行没改。（Claude Opus 5.5，Catsup小弟）
 - 2026-11-26：大刀第三十一刀删了 `lib/workpiece`、`lib/commands`、`lib/undo-tables`、`lib/gesture-policy`（只有测试在用）；第 1 行（嵌着的画）、第 2 行（撤销库踩着画画内核）跟着库没了，往外的名单 20 → 13 条。edited by Claude Opus 5.5（Catsup小弟） 第三十一刀戊又把 `src/workpiece-view/mirror.ts` 搬去 `test/source-mirror.ts`（只有测试用），往外 13 → 12 条。
 - 2026-11-26：大刀第三十二刀加转接 `src/workpiece-view/stream-adapter.ts`（#3 往外 12 → 15 条；显示那一头出文件夹 7 → 10 行，出口多两个：块流、几何的类型）。过渡用，接口重写时删。统筹 11-26 同意登记。
+- 2026-11-26：大刀第三十三刀删了转接 `stream-adapter.ts`（渲染器直接拉 `SceneSource`），#3 往外 15 → 12 条，显示那一头出文件夹 10 → 7 行。edited by Claude Opus 5.5（Catsup小弟）

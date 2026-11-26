@@ -9,6 +9,7 @@
 //   这里不再有自己的表接口和 tablesOf（换成 MeshTables、meshTablesOf），也不读面和角之间那几列。别的算法（法向、扇、线）没动。
 // 现算的邻接（返回之后一样都不留）：每个环上位置往下一个角的那条边（Int32Array，环上位置数）；「两个点 → 边」一张数字键的 Map；
 // 每条边挨着的面（两趟：先数、再填，CSR 两条 Int32Array）；每张面的法向（Float64Array，面数 × 3）。一趟跟着点、角、边的个数走。
+// 大刀第三十三刀（2026-11-26，Claude Opus 5.5）：多交两个行号的对照——tris.face（每个三角形来自哪张面）、lines.edge（每段线来自哪条边；补出来的 = -1）。
 import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
 import { triangulateFace } from "../format/triangulate.ts";
 import { MESH_COLUMNS, readMesh, type MeshTables } from "../../lib/mesh/index.ts";
@@ -225,6 +226,7 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
   if (9 * triCount > MAX_CELLS) return bad("too large");
   const slots = new Map<number, number[]>();
   for (let f = 0; f < nF; f++) if (faceTris[f]) { const sl = slotOf(f); let a = slots.get(sl); if (!a) slots.set(sl, (a = [])); a.push(f); }
+  const triFace = new Int32Array(triCount);   // 第三十三刀：每个三角形来自哪张面（面那张表的行号）
   const position = new Float64Array(9 * triCount), normal = new Float32Array(9 * triCount), groups: { slot: number; start: number; count: number }[] = [];
   const nrm = new Float64Array(3);
   let o = 0;
@@ -233,6 +235,7 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
     for (const f of slots.get(sl)!) {
       const s = startOf(f), n0 = 3 * f;
       for (const [a, b0, c0] of faceTris[f]!) {
+        triFace[o / 9] = f;
         const pa = 3 * cpr[s + a], pb = 3 * cpr[s + b0], pc = 3 * cpr[s + c0];
         const ux = P[pb] - P[pa], uy = P[pb + 1] - P[pa + 1], uz = P[pb + 2] - P[pa + 2], vx = P[pc] - P[pa], vy = P[pc + 1] - P[pa + 1], vz = P[pc + 2] - P[pa + 2];
         const flip = (uy * vz - uz * vy) * N[n0] + (uz * vx - ux * vz) * N[n0 + 1] + (ux * vy - uy * vx) * N[n0 + 2] < 0;   // 绕向 = 面的绕向
@@ -255,13 +258,14 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
     if (endA(e) === endB(e)) continue;   // 两端是同一个点：没有长度，不出
     drawn.push(e);
   }
-  const L = drawn.length, A = new Float64Array(3 * L), B = new Float64Array(3 * L), W1 = new Float32Array(3 * L), W2 = new Float32Array(3 * L), flag = new Uint8Array(L), seam = new Uint8Array(L);
+  const L = drawn.length, lineEdge = new Int32Array(L), A = new Float64Array(3 * L), B = new Float64Array(3 * L), W1 = new Float32Array(3 * L), W2 = new Float32Array(3 * L), flag = new Uint8Array(L), seam = new Uint8Array(L);
   const inward = (f: number, e: number, out: Float32Array, at: number): void => {
     const a = 3 * endA(e), b = 3 * endB(e), dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], n = 3 * f, sg = dirAlong(f, e);
     out[at] = sg * (N[n + 1] * dz - N[n + 2] * dy); out[at + 1] = sg * (N[n + 2] * dx - N[n] * dz); out[at + 2] = sg * (N[n] * dy - N[n + 1] * dx);
   };
   for (let i = 0; i < L; i++) {
     const e = drawn[i], a = 3 * endA(e), b = 3 * endB(e);
+    lineEdge[i] = e < nE ? e : -1;   // 第三十三刀：边那张表的行号；面的环上补出来的（表里没有这条边）= -1
     for (let k = 0; k < 3; k++) { A[3 * i + k] = P[a + k]; B[3 * i + k] = P[b + k]; }
     const fe = edgeOf.get(key(endA(e), endB(e)))!, fs = e < nE && fe !== e ? new Int32Array(0) : facesOf(e);   // 重复的那一条：表里第二次出现，面都记在第一条上
     if (fs.length > 0) { inward(fs[0], e, W1, 3 * i); if (fs.length > 1) inward(fs[1], e, W2, 3 * i); else { W2[3 * i] = W1[3 * i]; W2[3 * i + 1] = W1[3 * i + 1]; W2[3 * i + 2] = W1[3 * i + 2]; } }
@@ -271,9 +275,9 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
   return {
     kind: "drawn",
     geometry: {
-      tris: { count: o / 3, attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 } } },
+      tris: { count: o / 3, attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 } }, face: triFace },
       groups,
-      lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } } },
+      lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge },
     },
   };
 }
