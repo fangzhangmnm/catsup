@@ -6406,3 +6406,59 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
 ### 这一刀不做、记着的
 
 - 建模命令（第三十刀）；角上的浮点列；硬表面；跨步留着的内核副本；把 `src/attr`、`src/mesh` 搬家。
+
+## 第三十刀：第一批建模命令（十二条）
+
+> 写的人：Claude Fable 5.2（Catsup统筹），2026-11-26 凌晨。user 1.645：「命令同意，都做，到时候我批时间」。**还没发：时间等 user 批。** 路线图上是「自由建模接上」的后一半。建在第二十九刀的转接（`src/freeform/kernel-bridge.ts`）上。名字是 user 批的，一个字不许改；参数的样子是统筹定的。
+> 流程照减负版。碰到这一页没写的事、两句话顶着、要给对外的东西起名字：停下来问统筹。
+
+**这一刀只有一句话**：十二条按名字叫的建模命令，每一条都是一层薄壳——查参数、把几何读进老内核、跑老内核现成的一个操作、把差写回表。**不新写任何建模算法**；老内核和它的操作一行不改。
+
+### 1. 住哪、怎么装
+
+- 新文件 `src/freeform/commands.ts`（肉身）。交出一张登记单 `FREEFORM_REGISTRATION`（名字 `"freeform"`，只有命令，没有规矩、没有表）。document 的标准登记单不动；要用建模命令的人把这一张加在后面。
+- 都是上层命令。`api/commands.md` 重新生成，多出 `mesh.*` 一组十二条。
+
+### 2. 每一条的规矩（十二条都一样）
+
+1. **参数里指图元一律用行号**（这样东西自己的表里的行号）。命令把行号翻成内核里的号；翻不出来（不在、死了、不是整数）= 抛，什么都没变。转接要多交出什么查法你定。
+2. **长度一律用米**（数据存 SI；表里是微米，换算归转接）。
+3. **东西得是一份自由建模的几何**：不是 = 抛。一张几何的表都没有的定义 = 当成空的网格（`mesh.addPrimitive` 靠这一条；写回时把那六列和单位的说明建出来）——转接要补这一条。
+4. **老操作自己说不行的**（比如刀的落点不合规、填不出面）= 抛，话里带上它给的原因，什么都没变。
+5. **交回新造出来的图元的行号**：`{ points, edges, faces }`（没有的那一类是空的）。工具以后拿它当新的选中。
+6. 一条命令单独落定之后 `readMesh` 认得出、`"index"` 的规矩过。
+
+### 3. 十二条
+
+| 命令 | 参数（除了 guid） | 老内核里的 |
+|---|---|---|
+| `mesh.addPrimitive` | kind、frame（放在哪、朝哪）、size、segments? | `addPrimitive`（kind、frame 的样子照老的） |
+| `mesh.transformPoints` | points、xform（照老内核 `Xform` 的样子） | **不经内核**：直接成批写 `point.position` |
+| `mesh.extrudeRegion` | faces?、edges?、points?、offset | `extrudeAndOffset` |
+| `mesh.cutFace` | face、path（一串落点，照老的 `KnifeStop`） | `knifeCheck` + `knife` |
+| `mesh.cutLoop` | edge、cuts?、t? | `loopCuts` |
+| `mesh.deleteElements` | points?、edges?、faces?、dissolve? | `deleteSelection` |
+| `mesh.insetFaces` | faces、distance | `insetFaces` |
+| `mesh.bevelEdges` | edges、width、segments? | `bevelEdges` |
+| `mesh.mergePoints` | points、target（"center" / "first" / 一个位置） | `mergeVerts` |
+| `mesh.fillFaces` | points?、edges?、faces? | `fillOrBridge`（填、桥接）和 `makeFaceRing`（造面），照老的那条菜单动词的走法 |
+| `mesh.setEdgeMarks` | edges、mark（sharp / smooth / soft / hide / seam）、on | 老的标记的规矩（`src/mesh/edge-mark-rules.ts`、保留的列的小函数） |
+| `mesh.flipFaces` | faces | `flipFaces` |
+
+`mesh.transformPoints` 不读内核：拖动每帧都跑它，直接写位置最快；点不在 / 死了 = 抛。
+
+### 4. 测试（只钉三类）
+
+- **会让文档不对的**：每条命令经 document 跑一次典型的，落定过、`readMesh` 认得出；和「直接在老内核上跑同一个操作」的副本逐样一样（对拍）。乱写（不在的行号、参数样子不对、老操作说不行）= 被拒、什么都没变。撤销、重做回得去。
+- **一条龙**：从一个空的定义起——加方块 → 环切 → 挤出 → 挪点 → 删面 → 存了再开，每一步认得出，存开前后一样。
+- **公共的随机走**：十二条命令带着随机的参数掺进去，每一下 `readMesh` 认得出、底座照旧查。
+- 守卫：`src/freeform` 之外没有别的新的线的文件 import 老内核。
+
+### 5. 量（一格）
+
+一万张面的网格上，每条命令跑一次多少毫秒；`mesh.transformPoints` 挪全部点多少。
+
+### 这一刀不做、记着的
+
+- 工具、手势、预演的快路、选择；对称；角上的浮点列（贴图坐标）；硬表面。
+- 「写回每次把整份从头比一遍」「每条命令重读整个内核」这两处的代价（第二十九刀量的）：不动。
