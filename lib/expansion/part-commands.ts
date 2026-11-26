@@ -181,7 +181,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   } });
 
   /** pairs（[[旧 guid, 新 guid], …]）：每样抄一份（只抄一层）；这一组里互相指着的改指新的，指着外面的不动；里面部件的 guid 照抄。 */
-  reg.define({ name: "asset.shallowCopy", tier: "high", doc: "Shallow copy: copies only the listed assets, each to its new guid (properties, tables and table notes; not the blob). "
+  reg.define({ name: "asset.shallowCopy", tier: "high", doc: "Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). "
       + "Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). "
       + "For a deep copy, list everything it uses (its dependency closure).",
     params: { pairs: { shape: { kind: "list", of: { kind: "tuple", of: [{ kind: "guid" }, { kind: "guid" }] } }, doc: "[old guid, new guid] pairs." } },

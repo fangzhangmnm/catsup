@@ -117,6 +117,16 @@ export class RangedBytes implements WorkpieceBlob, BlobInside<Rec> {
       return out;
     });
   }
+  /** 抄一份（大刀第二十三刀第 4 节）：块的单子抄一份，块本身两边共用（谁再写谁抄那一块）；同一个 maxLength。
+   *  新的那一份没有历史、没放进任何 Blobs。release 之后 = 抛。 */
+  clone(): RangedBytes {
+    this._alive("clone");
+    const c = new RangedBytes(new Uint8Array(0), this.format, { maxLength: this._max });
+    c._blocks = this._blocks.slice(); c._len = this._len;
+    this._mine.clear();   // 那些块现在两边都拿着：再写要抄（和 toBytes 一样）
+    return c;
+  }
+  /** 块的个数 × 4096。抄出来的几份共用块时各算各的（会多算）。 */
   memoryBytes(): number { return this._released ? 0 : this._blocks.length * BLOCK; }
   release(): void { this._released = true; this._blocks = []; this._segs = []; this._mine.clear(); this._pubBlocks.clear(); }
 

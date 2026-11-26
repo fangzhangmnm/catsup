@@ -1,5 +1,6 @@
 // test/asset-workpiece.test.ts —— 三维的工件的定点（大刀第四刀第 6 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts、lib/asset-workpiece/index.ts 和 kit；写明的例外一处：定点 7 用画（src/paint-blob/painting.ts，施工单第四刀第 6 节许的）。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十三刀第 4 段）：定点 5 的 copy 现在连 blob 一起抄（blob.clone()）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import { AssetWorkpiece, RuleRefusedError, type AssetChanges, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
@@ -79,7 +80,7 @@ describe("第四刀定点 1：每个写的进门查（不满足 = 抛，什么�
 });
 
 describe("第四刀定点 5：copy、repoint", () => {
-  it("copy：类型、property（抄一份，互不影响）、表（行号照原样、死行还是死行、清单里的列也抄）；blob、view 不抄；_etag / _timestamp 是 null", () => {
+  it("copy：类型、property（抄一份，互不影响）、表（行号照原样、死行还是死行、清单里的列也抄）；blob 抄一份（第二十三刀起）、view 不抄；_etag / _timestamp 是 null", () => {
     const k = seeded(), w = W(k);
     let x = direct(k); w.table(gid(1), "pt")!.removeRows(x.pass, [1]); x.commit();
     x = direct(k);
@@ -99,8 +100,8 @@ describe("第四刀定点 5：copy、repoint", () => {
     eq(JSON.stringify(Array.from(tb.column("p"))), JSON.stringify([0, 0, 0, 0, 2, 2, 3, 3]), "死行的格是 0、活行照抄");
     eq(JSON.stringify(Array.from(tb.has("o")!)), JSON.stringify([1, 0, 1, 0]));
     eq(JSON.stringify(Array.from(w.table(gid(9), "ed")!.column("i"))), "[10,20]");
-    eq(w.blob(gid(9)), undefined, "blob 不抄");
-    w.copy(x.pass, gid(2), gid(10)); eq(w.blob(gid(10)), undefined, "pic 的 blob 也不抄"); eq(w.doc(gid(10))!.name, "img");
+    eq(tagOf(w.blob(gid(9))), tagOf(w.blob(gid(1))), "blob 跟着抄（原来没有的照旧没有；第二十三刀）");
+    w.copy(x.pass, gid(2), gid(10)); assert(w.blob(gid(2)) !== undefined, "对照：pic 有 blob"); eq(tagOf(w.blob(gid(10))), tagOf(w.blob(gid(2))), "pic 的 blob 抄一份（第二十三刀）"); assert(w.blob(gid(10)) !== w.blob(gid(2)), "另一个对象"); eq(w.doc(gid(10))!.name, "img");
     eq(x.commit(), "committed");
     k.aw.history.undo(); eq(w.has(gid(9)), false); eq(w.table(gid(9), "pt"), undefined);
   });

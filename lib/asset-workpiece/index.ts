@@ -93,6 +93,7 @@ export interface AssetWriter extends AssetReader {
   setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void;
   /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。 */
   setTableNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void;
+  /** 抄一样东西到一个新的 GUID：JSON、表、说明、字节（字节 = blob.clone()）；抄完两边互不影响。抄不了（字节不会抄）= 抛，什么都没动。 */
   copy(pass: WritePass, from: Guid, to: Guid): void;
 }
 
@@ -409,12 +410,20 @@ class Writer extends Reader implements AssetWriter {
       }
       tables.push({ name: `${to}/${kind}`, rows: end, cols, dead });
     }
-    this.#in.assets.put(pass, [], [to], [doc as Json]);
-    const notes = this.#in.notes.get(from);
-    if (notes !== undefined) this.#in.notes.put(pass, [], [to], [notes]);
-    for (const t of tables) {
-      this.#in.tables.addTable(pass, t.name, t.rows, t.cols);
-      if (t.dead.length) this.#in.tables.table(t.name)!.removeRows(pass, t.dead);
+    // 字节也在写之前抄（第二十三刀第 4 节）：抄不了 = 抛，什么都没动
+    const src = this.#in.blobs.get(from), blob = src === undefined ? undefined : src.clone();
+    try {
+      this.#in.assets.put(pass, [], [to], [doc as Json]);
+      const notes = this.#in.notes.get(from);
+      if (notes !== undefined) this.#in.notes.put(pass, [], [to], [notes]);
+      for (const t of tables) {
+        this.#in.tables.addTable(pass, t.name, t.rows, t.cols);
+        if (t.dead.length) this.#in.tables.table(t.name)!.removeRows(pass, t.dead);
+      }
+      if (blob !== undefined) this.#in.blobs.set(pass, to, blob);
+    } catch (e) {
+      if (blob !== undefined && this.#in.blobs.get(to) !== blob) blob.release();   // 还没交给 Blobs 的那份抄的，自己还
+      throw e;
     }
   }
 }

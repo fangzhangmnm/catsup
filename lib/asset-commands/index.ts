@@ -80,7 +80,7 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>): void {
       return gs.length;
     } });
 
-  reg.define({ name: "asset.copy", tier: "low", doc: "Copies an asset (its properties and tables) to a new guid.",
+  reg.define({ name: "asset.copy", tier: "low", doc: "Copies an asset (its properties, tables and blob) to a new guid.",
     params: {
       from: { shape: { kind: "guid" }, doc: "The asset to copy." },
       to: { shape: { kind: "guid" }, doc: "The new asset's guid (not in this file yet)." },

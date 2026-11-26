@@ -26,6 +26,9 @@ export interface WorkpieceBlob {
   memoryBytes(): number;
   /** 再也没有人拿着它了。Blobs 叫，一个 blob 只叫一次。 */
   release(): void;
+  /** 抄一份：交回一个新的、还没放进任何 Blobs 的 blob。它的样子 = 调的那一下的样子（一步开着时含这一步写的），格式名一样；
+   *  之后两边各改各的，互不影响。当场交回，不等。新的那一份没有历史。不会抄 = 抛（大刀第二十三刀第 4 节）。 */
+  clone(): WorkpieceBlob;
   /** 里面能改的 blob 才有。null = 里面永远不变。 */
   readonly inside: BlobInside | null;
 }
@@ -313,4 +316,6 @@ export class RawBytes implements WorkpieceBlob {
   memoryBytes(): number { return this.bytes.byteLength; }
   /** 没有要还的。 */
   release(): void { /* 字节由垃圾回收收 */ }
+  /** 同一份字节（它永远不变，两边共用也互不影响）。 */
+  clone(): RawBytes { return new RawBytes(this.bytes, this.format); }
 }

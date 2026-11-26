@@ -22,6 +22,8 @@ export const unstampedCol = (type: string, kind: string, col: string): boolean =
 export class Tagged extends U.RawBytes {
   readonly tag: number;
   constructor(tag: number, format = "tag") { super(Uint8Array.of(tag & 255), format); this.tag = tag; }
+  /** 抄出来的带同一个号。 */
+  clone(): Tagged { return new Tagged(this.tag, this.format); }
 }
 export const tagOf = (b: U.WorkpieceBlob | undefined): number | string | null => (b === undefined ? null : b instanceof Tagged ? b.tag : "?");
 

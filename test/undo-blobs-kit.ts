@@ -52,6 +52,8 @@ export class TinyBlob implements U.WorkpieceBlob, U.BlobInside<TRec> {
   toBytes(): Promise<Uint8Array> { return Promise.resolve(Uint8Array.of(this.value & 255)); }
   memoryBytes(): number { return 8; }
   release(): void { this.released++; if (this.released > 1) throw new Error("tiny: released twice"); }
+  /** 抄一份：现在的值（一步开着时含这一步写的），没有历史。 */
+  clone(): TinyBlob { return new TinyBlob(this.value, this.view); }
 }
 
 /** 数自己活着几份记录的 Blobs（合同测试的 liveRecords 用；只在外面包一层，不改里面）。 */
@@ -91,6 +93,7 @@ const isTiny = (b: U.WorkpieceBlob): b is TinyBlob => b instanceof TinyBlob;
 export class TrackedRaw extends U.RawBytes {
   released = 0;
   release(): void { this.released++; if (this.released > 1) throw new Error("raw: released twice"); }
+  clone(): TrackedRaw { return new TrackedRaw(this.bytes, this.format); }
 }
 interface Photo { n: [string, number, number][]; v: [number, number, number][] }
 

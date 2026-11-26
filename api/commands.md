@@ -22,7 +22,7 @@ Adds a new asset with the given type and properties.
 
 ### asset.copy
 
-Copies an asset (its properties and tables) to a new guid.
+Copies an asset (its properties, tables and blob) to a new guid.
 
 - 组：asset
 - 参数：
@@ -90,7 +90,7 @@ Remaps users: references to each old asset are changed to the new one, in the gi
 
 ### asset.shallowCopy
 
-Shallow copy: copies only the listed assets, each to its new guid (properties, tables and table notes; not the blob). Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). For a deep copy, list everything it uses (its dependency closure).
+Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). For a deep copy, list everything it uses (its dependency closure).
 
 - 组：asset
 - 参数：
