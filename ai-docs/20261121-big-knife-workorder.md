@@ -6637,3 +6637,72 @@ user 没有逐条回草稿里标【等】的六条。统筹的读法（已当面
 - 每改一处用 `scripts/document-drag-measure.mts` 量一次，三档都报，改前改后并排。
 - 为了快要加一张算出来的表、一种新的存法、一个新的口：停下来报，不做。
 - 15 分钟到点照实报做到哪、每一截降了多少。
+
+## 第三十三刀：渲染器只认新接口——吃几何的那一段和高亮照新的重写，老的路一条不留（时间等 user 批；统筹估 60 分钟）
+
+> written 2026-11-26 03:5x by Claude Fable 5.2（Catsup统筹）。user 原话：「miccino是渲染引擎啊，这个引擎我们要」「既然我们要保，我觉得不如重写接口」（1.666）；「三十三刀就是把甲和丙都重写下。然后丙的话是说，如果贴图还没做的话，可以先空的」（1.668）；「脑程序不要管，脑程序不要管，我们只接收新接口」（1.669，脑程序 = 老程序）；「恼的怒不要留，不要留任何恼的怒……脑的结构不要有任何 adapt，完全按照新的做」（1.671，= 老的路不要留、老的结构不要适配）；「我们当时写了那么久的 derived data，不就是为了推嘛」（1.670）。
+> 统筹读过：两道接口的契约文件、`scene-source.ts` 的说明和 `changedSince`、渲染器的方法表、`render()` 开头和 `syncPools`。高亮那 225 行（`syncMarks` 到 `markMaterial`）只看了方法名。对不上的地方以代码为准、报统筹。
+
+### 一、接口
+
+**内容那一道 `src/minccino/contract/scene-source.ts`（改）**
+
+```ts
+export interface SceneSource {
+  /** 开一本账：从开账起哪几份几何、哪几份摆放要重拿，记在这本账上。可以开好几本，各记各的。 */
+  cursor(): SceneCursor;
+  pools(): readonly PoolId[];
+  geometry(pool: PoolId): PoolGeometry | null;
+  placements(pool: PoolId): PoolPlacements;
+  pathOf(pool: PoolId, i: number): string[];
+  /** 反查：这条路径（从根下来的部件 GUID）是哪一份几何的第几个摆放。不在 = null。 */
+  placementOf(path: readonly string[]): { readonly pool: PoolId; readonly index: number } | null;
+}
+export interface SceneCursor {
+  /** 上一次 take 到现在要重拿的。什么都没变 = 两个空的。null = 全部重拿（开账后的第一次；上游从头重算过）。 */
+  take(): SceneDelta | null;
+  close(): void;
+}
+```
+
+- **拿掉**：`revision`、`changedSince`、留着的那段日志和它的字节预算、「隔太久说不清」。这一套是照筑基第一版工件那本带号的日志做的；新的线是「变了推一句，谁晚点看就开一本账」，这一步跟上。
+- `PoolGeometry.tris` 加 `face: Int32Array`（每个三角形来自哪张面的行号）；`lines` 加 `edge: Int32Array`（每段线来自哪条边的行号）。
+- 材质：只有现成的 `groups`（按面上的材质槽号分的段）。**不加**问材质的口，等材质纪元；贴图和画跟着材质进来。
+- 包围球、双精度转单精度、线画成细线还是粗线、没有材质时的颜色：归引擎，不进这道接口。
+
+**每帧那一道 `src/minccino/contract/render-provider.ts`（改）**
+
+```ts
+/** 改画的段：哪一份几何的第几个摆放上，哪几张面 / 哪几条边换一个材质槽画。rows 不给 = 这个摆放上的全部。 */
+export interface Mark { readonly pool: PoolId; readonly index: number; readonly domain: "face" | "edge"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot }
+// FrameInput：marks 照旧每帧现给（新的 Mark）；加 front?: () => readonly { pool: PoolId; index: number }[]（共面时赢的那几个摆放；不给 = 都一样）
+// RenderProvider：setSource(src: SceneSource | null) 取代 setProvider
+```
+
+变淡 = 整个摆放的一条 `Mark`（`faceDim` / `edgeDim`，不给 rows）。`front` 和变淡这一刀界面都不给（等处境和选择那一刀），渲染器照接口接住就行。
+
+### 二、删（老的路一条不留）
+
+- `src/minccino/contract/stream.ts` 整个；渲染器里 `setProvider`、吃块的 `syncPools` / `uploadFaces` / `uploadLines`、老的 `Mark` 指法。
+- 贴图材质和画挂在老格式上的那些：渲染器里的 `textureFor` / `texMatFor` / 贴图槽 / 活的图 / `paintGl` / `resetPaintState` / `offscreenGpu` / `live*` / `onTextureReady`，连同 `providers/three/live-image.ts`、`offscreen-gpu-gl.ts`、`contract/offscreen-gpu.ts`。它们的喂法全是老结构；材质纪元和接画那一站照新的重做（要参考去 git 里看）。**【统筹的读法，已单独告诉 user；他说留就不删这三个文件】**
+- `src/workpiece-view/stream-adapter.ts`（过渡的转接）。
+- 老程序从这条分支的编译里拿出去：`tsconfig` 排除编不过的老目录，文件不删。新的线够得着的老文件必须留在编译里（`src/mesh`、`src/attr`、`src/kernel` 里被引到的、`src/paint/kernel`、`src/format/triangulate.ts`、`src/minccino`）。排除了哪些目录写进施工记录。`scripts/build.sh` 和老程序的页面不管。
+- `test/run-old.mjs` 那份名单停用（`--old` 说一句老程序在这条分支上不编译了）。引擎自己的四个测试（`minccino-guard`、`minccino-vocabulary`、`minccino-preset`、`minccino-material`）挪进默认名单：过得了的留，过不了的报统筹，不为了让它过去改引擎。
+
+### 三、写
+
+1. 显示那一层 `src/workpiece-view/scene-source.ts`：号和日志换成账（每本开着的账 = 几何要重拿的一组 + 摆放要重拿的一组 + 一个「全部」的记号）；`placementOf`。`display-geometry.ts` 交出 `face`、`edge` 两个对照。
+2. 渲染器 `src/minccino/providers/three/`：`setSource` 开一本账；每帧取账，null = 全部重拿。逐份拿几何上传（双精度转单精度；面的颜色用缺省的灰；线照当前的线稿设定出细线或粗线，线稿设定换了 = 线全部重拿）；逐份拿摆放设矩阵；包围球自己算。显卡画面丢了、换了源 = 当成全部重拿。新代码放新文件还是留在 `render3.ts`，你定。
+3. 高亮：照新的 `Mark`。行号换成顶点段靠 `face` / `edge` 对照（反过来的表只在有人指到那一份时建，那一份重拿时作废）；之后「踢掉再画」的做法照旧。指着不在的行、不在的摆放 = 当没有，不抛。
+4. 开发页改用 `setSource`。截图三张：方块；环切 + 挤出 + 挪点；第三张 = 第二张上选中顶上一张面和一条边。
+
+### 四、测试（照 11-26 的规矩）
+
+- 常驻只加一处，挂在公共乱走上：一直跟着账走的假引擎（`test/source-mirror.ts` 改成开账）手里的几何和摆放 = 现开一本账全部重拿的。挂上之后 `asset-scene-source.test.ts` 删；`ref-walk-kit` 没人用就删。
+- 渲染器没有无头能跑的测试（要显卡）：三张截图是验收，不进测试。开发用的不留。
+
+### 五、次序，和停
+
+① 接口 + 显示那一层的账 + 乱走上的对照 → ② 渲染器吃几何 + 删老的路 + 老程序出编译 + 前两张图 → ③ 高亮 + 第三张图。到点照实报做到哪一步。
+
+要动画风、后处理、辅助几何、头显、网格、截图、预算这些和几何从哪来无关的部分才接得上：停下来报，不自己改。
