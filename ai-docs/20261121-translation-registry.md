@@ -21,7 +21,7 @@
 | 3 | 喂引擎的那一头 | `src/workpiece-view/scene-source.ts`、`display-geometry.ts`、`mirror.ts`，3 条 import | 工件 ↔ 引擎的接口（`src/minccino/contract/scene-source.ts`，42 行） | 530 行 | 正经的接缝，留着 |
 | 4 | 老的切三角 | `display-geometry.ts` 的 1 条 import | 显示几何 → `src/format/triangulate.ts`（48 行，纯数学） | 1 条 | 两个建模内核那两集搬进库里 |
 | 5 | 画进撤销库 | `src/paint-blob/painting.ts`，5 条 import | 画（撤销库里的一个 blob）↔ 画画内核的拷贝（工件、封步、令牌、撤销步、ora 编解码，五个文件） | 349 行 | 施工单第二刀批的这一处（新的线里唯一 import 内核的文件）；长期留着（设计里定的唯一一处 import 画画内核的地方） |
-| 6 | 老的自由建模内核 | `src/freeform/kernel-bridge.ts`，2 条 import（2026-11-26 大刀第二十九刀） | 新的表 ↔ 老内核 `MeshKernel`（`src/mesh/mesh-kernel.ts`）和保留名的声明（`src/attr/reserved.ts`） | 约 250 行 | 统筹的定义定的这一处（新的线里唯一 import 老内核的文件）；`src/mesh`、`src/attr` 搬家另说 |
+| 6 | 老的自由建模内核 | `src/freeform/kernel-bridge.ts`，2 条 import（2026-11-26 大刀第二十九刀） | 新的表 ↔ 老内核 `MeshKernel`（`src/mesh/mesh-kernel.ts`）和按名字读写保留名的小函数（`src/mesh/reserved-columns.ts`） | 约 250 行 | 统筹的定义定的这一处（新的线里唯一 import 老内核的文件）；`src/mesh` 搬家另说 |
 
 不在新的线里、记一笔的：老程序里 `src/paint/`（4,521 行）是老程序和画画内核之间的那一层；测试里拿老版本当标准答案的那些。
 
@@ -41,4 +41,4 @@
 - 2026-11-24：`lib/command-registry`（大刀第十八刀新写的命令的登记册）进新的线，十五个文件夹；它往外只 import `lib/undo/index.ts` 和 `lib/asset-workpiece/index.ts`（拿 `isGuid`），`lib/expansion`、`lib/dependency` 对它只 import 类型，都在线里，没有新的一处。守卫的名单小弟第 1 段加的。
 - 2026-11-24：`lib/asset-commands`（大刀第二十刀新写的底层命令：照工件写的面一一对应，`asset.remove` 从 `lib/dependency` 搬来）进新的线，十六个文件夹；它往外只 `import type` 工件和登记册，测试和 `scripts/gen-commands.mts` import 它，没有新的一处。守卫的名单和「只许 import type」那一条小弟第 3 段加的（Claude Opus 5.5）。
 - 2026-11-25：`lib/document`（大刀第二十一刀新写的唯一的装配口：照登记单造命令表、规矩、表，再经文件库造工件；手势的八个口）进新的线，十七个文件夹。它往外只 import 线里别的库的出口（`lib/asset-workpiece`、`lib/undo`、`lib/command-registry`、`lib/catsup-file`、`lib/dependency`、`lib/expansion`、`lib/asset-commands`、`lib/derived`），没有新的一处；**线里别的库不许 import 它**，`lib/`（除了它和 `lib/catsup-file`）、`src/`、`scripts/` 里不许自己 `new PartGraph(` / `new DependencyGraph(`、叫 `partRules(`，三个量的脚本（`scripts/json-batch-profile.mts`、`scripts/json-in-place-measure.mts`、`scripts/scene-drag-measure.mts`）这一刀不搬、点名放过。线外 import 它的现在有测试和 `scripts/gen-commands.mts`。守卫在 `test/workpiece-view-imports-guard.test.ts` 末尾那一组，小弟第 4 段加的（Claude Opus 5.5）。
-- 2026-11-26：新的一处 #6 = `src/freeform/kernel-bridge.ts`（大刀第二十九刀：老的自由建模内核接到新的表上），`src/freeform` 进新的线，十九个文件夹。往外两条 import：`src/mesh/mesh-kernel.ts`（老内核 `MeshKernel`）、`src/attr/reserved.ts`（保留名的声明）；老内核的操作（`src/mesh/ops/`）只有测试 import。统筹的定义第 1 节点名「照画的那个先例登记进守卫的名单」；守卫往外的数 16 → 18。去向：留着，`src/mesh`、`src/attr` 搬家另说。（Claude Opus 5.5，Catsup小弟）
+- 2026-11-26：新的一处 #6 = `src/freeform/kernel-bridge.ts`（大刀第二十九刀：老的自由建模内核接到新的表上），`src/freeform` 进新的线，十九个文件夹。往外两条 import：`src/mesh/mesh-kernel.ts`（老内核 `MeshKernel`）、`src/mesh/reserved-columns.ts`（按名字读写保留名的小函数；统筹 11-26 定：不直接问内核的列）；老内核的操作（`src/mesh/ops/`）只有测试 import。统筹的定义第 1 节点名「照画的那个先例登记进守卫的名单」；守卫往外的数 16 → 18。去向：留着，`src/mesh` 搬家另说。（Claude Opus 5.5，Catsup小弟）

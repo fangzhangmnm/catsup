@@ -16,6 +16,7 @@ import { bevelEdges } from "../src/mesh/ops/bevel.ts";
 import { deleteFaces } from "../src/mesh/ops/delete.ts";
 import { mergeVerts } from "../src/mesh/ops/merge.ts";
 import { moveVerts, setFaceMaterial } from "../src/mesh/ops/geometry.ts";
+import { HIDE_EDGE, SHARP_EDGE, SMOOTH, SOFT, UV_SEAM, edgeMark, faceHidden, faceMaterial } from "../src/mesh/reserved-columns.ts";
 import { walkDocument } from "./document-walk-kit.ts";
 import { gid, opts } from "./catsup-file-kit.ts";
 
@@ -59,9 +60,9 @@ function describeKernel(k: MeshKernel): string {
   const p = (v: number) => [k.pos[3 * v], k.pos[3 * v + 1], k.pos[3 * v + 2]].map((x) => x.toFixed(8)).join(" ");
   const faces = k.faces().map((f) => {
     const r = k.faceVerts(f).map(p), i = r.indexOf([...r].sort()[0]);
-    return `${[...r.slice(i), ...r.slice(0, i)].join(" | ")} :: ${k.faceValue(f, "hide_poly")} ${k.faceValue(f, "material_index")}`;
+    return `${[...r.slice(i), ...r.slice(0, i)].join(" | ")} :: ${faceHidden(k, f)} ${faceMaterial(k, f)}`;
   }).sort();
-  const edges = k.edges().map((e) => `${[p(k.edgeA[e]), p(k.edgeB[e])].sort().join(" — ")} :: ${["sharp_edge", "smooth", "soft", "hide_edge", "uv_seam"].map((c) => k.edgeValue(e, c)).join("")} ${k.eFaces(e).length ? "" : "wire"}`).sort();
+  const edges = k.edges().map((e) => `${[p(k.edgeA[e]), p(k.edgeB[e])].sort().join(" — ")} :: ${[SHARP_EDGE, SMOOTH, SOFT, HIDE_EDGE, UV_SEAM].map((d) => (edgeMark(k, e, d) ? 1 : 0)).join("")} ${k.eFaces(e).length ? "" : "wire"}`).sort();
   const points = k.verts().map(p).sort();
   return J({ points, faces, edges });
 }
@@ -105,8 +106,8 @@ describe("第二十九刀：读进来、写回去", () => {
   it("读进来不做任何事就写回 = 一格都没写；读进来的样子对（十个点、六张面、十三条边、一条裸线、标记、材质槽）", () => {
     const { aw } = cube(), w = load(aw), k = w.kernel;
     eq(J([k.verts().length, k.faces().length, k.edges().length, k.elementCounts().wires]), "[10,6,13,1]");
-    eq(k.faceValue(kid(w, "face", 1), "material_index"), 2, "材质槽 2"); eq(k.faceValue(kid(w, "face", 0), "material_index"), -1, "空着 = −1");
-    eq(k.edgeValue(k.edgeOf(kid(w, "point", 4), kid(w, "point", 5)), "sharp_edge"), 1, "棱");
+    eq(faceMaterial(k, kid(w, "face", 1)), 2, "材质槽 2"); eq(faceMaterial(k, kid(w, "face", 0)), -1, "空着 = −1");
+    eq(edgeMark(k, k.edgeOf(kid(w, "point", 4), kid(w, "point", 5)), SHARP_EDGE), true, "棱");
     eq(k.pos[3 * kid(w, "point", 9)], 3, "微米 → 米");
     eq(J(k.check()), "[]", "老内核自己查：没毛病");
     eq(k.isWire(k.edgeOf(kid(w, "point", 8), kid(w, "point", 9))), true, "8—9 是裸线");

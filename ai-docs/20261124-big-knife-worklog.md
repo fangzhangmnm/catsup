@@ -782,7 +782,7 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
 
 #### 要报的
 
-- **守卫 ⑦ 一红**（`test/paint-start-guard.test.ts`「贴图坐标只经 scene/uv.ts」）：它不许 `src/mesh/`、`scene/uv.ts` 之外调内核的 `faceValue` / `setFaceValue`。桥要带面上的材质槽和藏面，只能走这两个口。定义（带面上两列）和这条守卫顶着，等统筹定。小弟的推荐：把桥这一个文件加进 ⑦ 的放行名单，写明理由（桥问的只是保留名那 7 个，不碰 UV 的列名）；「`uv-set` / `uv-at` 只在 scene/uv.ts」那一半照旧。
+- **守卫 ⑦**（`test/paint-start-guard.test.ts`「贴图坐标只经 scene/uv.ts」）第一次提交时红过一条：它不许 `src/mesh/`、`scene/uv.ts` 之外调内核的 `faceValue` / `setFaceValue`，桥当时直接调了。统筹定：守卫一字不改，改桥。现在面上的藏面、材质槽和边上的五个标记，读写都只经 `src/mesh/reserved-columns.ts` 按名字的小函数（`faceHidden` / `faceMaterial` / `setFaceHidden` / `setFaceMaterial` / `edgeMark` / `setEdgeMark`），声明也从那里拿。桥不再 import `src/attr`，守卫 #6 第二条和登记册跟着改成 `reserved-columns.ts`，`src/mesh` 一行没动。这几个读写口又弄坏 3 处，3 处都红。
 - 定义没写、小弟这样做了的：
   - 老内核会回收号，删了又造在同一个号上 = 当成「变了」，照新的写；
   - 读进来就认不出的：面不到三个不同的点、边的两头是同一个点或不是活着的点、行号列空着。内核装不下这些，所以比 `readMesh` 多拒了几样；
@@ -798,3 +798,4 @@ readMesh 的 22 道把关各弄坏一次，22 处都有红，源码已还原。
 - 01:46 先要的两条绿，接着行号、撤销、随机走绿；
 - 01:47 弄坏 16 处 16 红、量完；
 - 01:48 `npm test` 4083 过 1 红（守卫 ⑦，见上）10 待办。
+- 01:53 照统筹定的改完桥，`npm test` 4084 过 0 红 10 待办。

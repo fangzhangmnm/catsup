@@ -57,9 +57,9 @@ const OUT: Record<string, readonly string[]> = {
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/undo-stack.ts",
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/workpiece.ts",
   ],
-  "#6 老的自由建模内核 · 新的表 ↔ 老内核（src/mesh/ 的 MeshKernel）和它的保留名（src/attr/reserved.ts）· 去向：施工单第二十九刀定的这一处（新的线里唯一 import 老内核的文件）；src/mesh、src/attr 搬家另说": [
-    "src/freeform/kernel-bridge.ts → src/attr/reserved.ts",
+  "#6 老的自由建模内核 · 新的表 ↔ 老内核（src/mesh/ 的 MeshKernel）和按名字读写保留名的小函数（src/mesh/reserved-columns.ts）· 去向：施工单第二十九刀定的这一处（新的线里唯一 import 老内核的文件）；src/mesh 搬家另说": [
     "src/freeform/kernel-bridge.ts → src/mesh/mesh-kernel.ts",
+    "src/freeform/kernel-bridge.ts → src/mesh/reserved-columns.ts",
   ],
 };
 const PIN_OUT = 18;   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）
