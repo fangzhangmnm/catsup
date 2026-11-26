@@ -48,3 +48,4 @@
 - 2026-11-26：大刀第三十二刀加转接 `src/workpiece-view/stream-adapter.ts`（#3 往外 12 → 15 条；显示那一头出文件夹 7 → 10 行，出口多两个：块流、几何的类型）。过渡用，接口重写时删。统筹 11-26 同意登记。
 - 2026-11-26：大刀第三十三刀删了转接 `stream-adapter.ts`（渲染器直接拉 `SceneSource`），#3 往外 15 → 12 条，显示那一头出文件夹 10 → 7 行。edited by Claude Opus 5.5（Catsup小弟）
 - 2026-11-26：`src/controller`、`src/tools` 进新的线（大刀第三十八、三十九刀，统筹 11-26 定；Claude Opus 5.5，Catsup小弟）。往外 #6 加四条 `src/kernel/geom.ts`（`src/controller/lock-drag.ts`、`src/tools/{base,tool,transform}.ts`），27 → 31 条；`src/controller/units.ts → src/format/unit-systems.ts` 不登记，`unit-systems.ts` 原样拷进 `src/controller`（它不 import 任何东西，老的那一份老程序清掉时删）。新的一处 #7 = 往里 22 个文件，0 → 22，只许降。
+- 2026-11-26：大刀第三十九刀「页面起来」，统筹 11-26 定；Claude Opus 5.5，Catsup小弟。产品的新总接线 `src/app/boot.ts`、界面的同步点 `src/app/ui-sync.ts`、手势路由 `src/app/pointer-route.ts`、工作台 `src/workbench/` 进新的线（名单上可以写单个文件）。#3 往外加三条：boot.ts → 引擎的渲染器、标记契约、叠加层类型（31 → 34），和开发页 `scripts/engine-view/main.ts` 同一个角色。「document 是唯一装配口」只放过 boot.ts 一个文件，因为 document 是从这里递进去的。

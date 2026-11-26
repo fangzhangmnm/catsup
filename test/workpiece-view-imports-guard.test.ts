@@ -27,7 +27,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/snap", "src/controller", "src/tools"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/workbench"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -36,6 +36,10 @@ const OUT: Record<string, readonly string[]> = {
   "#3 喂引擎的那一头 · 工件 ↔ 引擎的接口（src/minccino/contract/scene-source.ts）· 去向：正经的接缝，留着": [
     "src/workpiece-view/display-geometry.ts → src/minccino/contract/scene-source.ts",
     "src/workpiece-view/scene-source.ts → src/minccino/contract/scene-source.ts",
+    // 大刀第三十九刀：产品的总接线 new 渲染器、递帧（标记、叠加层的类型），和开发页 scripts/engine-view/main.ts 同一个角色
+    "src/app/boot.ts → src/minccino/contract/render-provider.ts",
+    "src/app/boot.ts → src/minccino/overlay/index.ts",
+    "src/app/boot.ts → src/minccino/providers/three/render3.ts",
   ],
   "#4 老的切三角 · 显示几何 → src/format/triangulate.ts（纯数学）· 去向：两个建模内核那两集搬进库里": [
     "src/workpiece-view/display-geometry.ts → src/format/triangulate.ts",
@@ -76,7 +80,7 @@ const OUT: Record<string, readonly string[]> = {
     "src/tools/transform.ts → src/kernel/geom.ts",
   ],
 };
-const PIN_OUT = 31;   // 大刀第三十九刀：src/controller、src/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 34;   // 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
@@ -113,6 +117,7 @@ const PIN_IN = 22;   // 大刀第三十九刀：0 → 22（上面 #7）；只许
 const onLine = (t: string) => LINE.some((x) => t === x || t.startsWith(x + "/"));
 function* files(dir: string): Generator<string> {
   if (!fs.existsSync(dir)) return;
+  if (/\.(ts|mts|js|mjs)$/.test(dir)) { yield dir; return; }   // 大刀第三十九刀：名单上可以写单个文件（src/app 里只有新写的那几个进新的线）
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) { if (e.name !== "node_modules") yield* files(p); }
@@ -385,6 +390,9 @@ describe("大刀第十一刀：显示那一头（src/workpiece-view）只读、�
 const DOC = "lib/document";
 /** 可以自己装配的地方：document 本身；文件库（规矩、命令表从 document 递进来，它照收）。 */
 const ASSEMBLY_OK_DIRS = ["lib/document", "lib/catsup-file"];
+/** 大刀第三十九刀（统筹 11-26 定，钉 1 个）：产品的总接线可以 import lib/document——它是最上面把 document 递进去的那一处（和开发页 scripts/engine-view/main.ts 同一个角色）。
+ *  别的文件照旧不许：界面的同步点、手势路由、工作台都只吃它递进来的东西。 */
+const TOP = "src/app/boot.ts";
 // 原来点名放过的三个量的脚本第三十一刀删了，名单一起拿掉。
 /** 一个文件里往 lib/document import 的（含 import type）。 */
 function docImports(f: string, src: string): string[] {
@@ -403,7 +411,7 @@ function assemblyCalls(f: string, src: string): string[] {
 }
 describe("大刀第二十一刀第 5 节：document 是唯一的装配口", () => {
   it("新的线里别的库不许 import lib/document（类型也不许）", () => {
-    const bad = LINE.filter((d) => d !== DOC).flatMap((d) => [...files(d)].flatMap((f) => docImports(f, fs.readFileSync(f, "utf8"))));
+    const bad = LINE.filter((d) => d !== DOC && d !== TOP).flatMap((d) => [...files(d)].flatMap((f) => docImports(f, fs.readFileSync(f, "utf8"))));
     eq(bad.join("\n"), "", "document 在最上面：线里别的库不知道它");
     const src = ['import { createDocument } from "../document/index.ts";', 'import type { Document } from "../document/index.ts";', 'import { x } from "../documents/index.ts";'].join("\n");
     eq(docImports("lib/undo/x.ts", src).join("；"), ["lib/undo/x.ts → lib/document/index.ts", "lib/undo/x.ts → lib/document/index.ts"].join("；"), "对照：值和类型各点得出来，名字像的不算");

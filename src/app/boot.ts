@@ -1,0 +1,254 @@
+// src/app/boot.ts —— 新的总接线（大刀第三十九刀「页面起来」）：老的 src/app/main.ts、session.ts 不改、不进编译，产品的入口换成这一个文件。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十九刀」。
+// 它是最上面把 document 递进去的那一处（和开发页 scripts/engine-view/main.ts 同一个角色；户口守卫「document 是唯一装配口」只点名放过这一个文件）。
+// 别的零件（界面的同步点 ui-sync.ts、手势路由 pointer-route.ts、工作台 src/workbench）都只吃这里递进去的东西。
+//
+// 界面没重写（user 1.707）：长什么样、点了做什么照老的（index.html 的骨架、样式、图标、字原样）；变的是每个零件的数据从哪来、怎么知道变了（user 1.711）：
+//   界面不「拿东西」（user 1.709 / 1.710）：每个零件开 cursor，在同步点（startUiLoop 每一帧）取，只改变了的那一块。没有零件拿 reader 走整份数据、没有每帧问「现在是什么」再比。
+//   · 工具栏：照放置表（src/controller/placement.ts RAIL_FIXED[编辑模式]）挑格子，只显示底座里登记了的工具（加新工具 = 底座登记 + 下面 FACES 有它的一行，工具栏的代码不改）；
+//     亮哪一格 = 底座的 cursor 交来「tool」变了；点一下 = 写工作台的 tool 键，底座跟着工作台的 cursor 换工具。
+//   · 撤销 / 重做钮：能不能按 = doc.canUndo() / canRedo()，只在这几种时候重问一次：文档的 cursor 交来写过（撤销 / 重做会写）、底座的 cursor 交来「gesture」变了
+//     （手势落定或取消）、这一页自己刚叫过撤销 / 重做。这一页能落定历史的只有底座和这几个钮，所以这几样就够；document 自己没有「历史变了」的 cursor（加要 user 批）。
+//   · 提示行：底座的 cursor 交来 hint / locks / typing 变了才重写。
+//   · 画：文档的 cursor、摆放的 cursor、工作台相机键、底座的 snap / guides、画布大小，任何一样变了才画一帧。
+// 相机归工作台（user 1.699：编辑器相机是工作台的东西、按编辑器场景各记一份）：手势路由的 orbit / pan / zoomAt 算出新值写进工作台；
+//   画和指针用的 OrbitCamera 是从工作台的值照出来的（值换了才重照）。
+// 持久化这一刀不做（user 1.713 / 1.714：页面放工具之前，持久化放工具之后）：不碰同步库、图库、IDB。
+// 开机内容是临时的：一份内存里的空文档 + 一个编辑器场景 + 一个根 + 根里一个方块，经命令放进去，算一步。持久化那一刀换成「打开文件」。
+//   这一步在撤销历史里：撤到头会把编辑器场景一起撤掉，页面就坏了——持久化那一刀开文件不进历史，这一处跟着没了（第三十九刀报告里写明）。
+// 这一刀没接、在页面上藏起来的（不删）：☰、保存、工作台下拉、右上视图挂件、版本号；本来就 hidden 的（锁的牌子、面包屑、参数小窗、读数、框选框、套索、图库、各个 sheet）照旧藏着。
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../lib/document/index.ts";
+import { readEditorScene } from "../../lib/editor-scene/index.ts";
+import { FREEFORM_REGISTRATION } from "../freeform/commands.ts";
+import { AssetSceneSource } from "../workpiece-view/scene-source.ts";
+import { selectionMarks } from "../workpiece-view/selection-marks.ts";
+import { selectionView } from "../select/index.ts";
+import { Renderer3 } from "../minccino/providers/three/render3.ts";
+import type { Mark } from "../minccino/contract/render-provider.ts";
+import type { OverlayItem } from "../minccino/overlay/index.ts";
+import { OrbitCamera } from "../view/camera.ts";
+import { openSnapCache } from "../snap/cache.ts";
+import { openToolBase, type PointerInput } from "../tools/base.ts";
+import type { Device } from "../tools/tool.ts";
+import { SELECT_TOOL } from "../tools/select.ts";
+import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "../tools/transform.ts";
+import { RAIL_FIXED, RAIL_LABELS } from "../controller/placement.ts";
+import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.ts";
+import type { Tool as ToolId } from "../controller/ids.ts";
+import { attachGestures, type RouteTarget, type ToolPointer } from "./pointer-route.ts";
+import { startUiLoop, type UiPart } from "./ui-sync.ts";
+import { openWorkbench } from "../workbench/index.ts";
+import { EDITOR_CAMERA, MODE, TOOL, WORKBENCH_KEYS, type EditorCamera } from "../workbench/keys.ts";
+
+// ---------- 开机内容（临时，见文件头） ----------
+const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
+let n = 0;
+const doc: Document = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM_REGISTRATION], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "catsup" });
+doc.runGesture([
+  { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", definition_type: "mesh" } } },
+  { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
+  { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [PART], selected: [], active: null } } } },
+  { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+] as never, { label: "新的文档" });
+const root = readEditorScene(doc.reader, SCENE)!.root;
+
+// ---------- 工作台（这一刀只有「文件」那一家、只在内存里） ----------
+const wb = openWorkbench(WORKBENCH_KEYS);
+
+// ---------- 工具底座 ----------
+const TOOLS = [SELECT_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL];
+const REGISTERED = new Set(TOOLS.map((t) => t.id));
+const snap = openSnapCache(doc, doc.placeChanges);
+const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS });
+base.setTool(wb.get(TOOL, SCENE));
+
+// ---------- 相机：工作台的值 → 照出来的 OrbitCamera ----------
+const applyCam = (c: OrbitCamera, v: EditorCamera): OrbitCamera => {
+  c.target = { x: v.target[0], y: v.target[1], z: v.target[2] }; c.yaw = v.yaw; c.pitch = v.pitch; c.halfH = v.halfH; c.projection = v.projection; c.fovY = v.fovY;
+  return c;
+};
+const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.target.y, c.target.z], yaw: c.yaw, pitch: c.pitch, halfH: c.halfH, projection: c.projection, fovY: c.fovY });
+const cam = new OrbitCamera();
+let camValue: EditorCamera | null = null;
+/** 现在的相机：工作台里的值换了（不是同一个对象）才重照。读工作台是拿真相，不是界面去拿数据。 */
+const liveCam = (): OrbitCamera => { const v = wb.get(EDITOR_CAMERA, SCENE); if (v !== camValue) { applyCam(cam, v); camValue = v; } return cam; };
+/** 相机的一个动作：从工作台的值起算、算完写回工作台。 */
+const camAct = (f: (c: OrbitCamera) => void): void => { const c = applyCam(new OrbitCamera(), wb.get(EDITOR_CAMERA, SCENE)); f(c); wb.set(EDITOR_CAMERA, valueOf(c), SCENE); };
+
+// ---------- 画布 + 渲染 ----------
+const canvas = document.getElementById("board") as HTMLCanvasElement;
+const vp = { w: 1, h: 1 };
+const renderer = new Renderer3(canvas);
+const source = new AssetSceneSource(doc, doc.parts, doc.placeChanges, root);
+renderer.setSource(source);
+let dirty = true;
+const resize = (): void => {
+  const r = canvas.getBoundingClientRect();
+  vp.w = Math.max(1, Math.round(r.width)); vp.h = Math.max(1, Math.round(r.height));
+  renderer.resize(vp, window.devicePixelRatio || 1);
+  dirty = true;
+};
+new ResizeObserver(resize).observe(canvas);
+resize();
+let marks: readonly Mark[] = [];
+const AXIS_COLOR = { x: 0xd23c3c, y: 0x3cb43c, z: 0x3c64d2 } as const;
+/** 吸附点 + 锁轴线（经渲染器的叠加层；数据只从底座的状态来）。 */
+const overlay = (): OverlayItem[] => {
+  const st = base.state, out: OverlayItem[] = [];
+  for (const [i, g] of st.guides.entries()) {
+    out.push({ kind: "lines", id: `guide-${i}`, key: `${g.a.x},${g.a.y},${g.a.z},${g.b.x},${g.b.y},${g.b.z}`, positions: [g.a.x, g.a.y, g.a.z, g.b.x, g.b.y, g.b.z], colors: null, color: g.axis ? AXIS_COLOR[g.axis] : 0x808080, widthPx: 2, depth: "through" });
+  }
+  if (st.snap) out.push({ kind: "points", id: "snap", key: `${st.snap.at.x},${st.snap.at.y},${st.snap.at.z}`, positions: [st.snap.at.x, st.snap.at.y, st.snap.at.z], sizePx: 10, shape: "square", pull: null, color: 0x00b4c8, depth: "through" });
+  return out;
+};
+const draw = (): void => {
+  if (!dirty) return;
+  dirty = false;
+  renderer.render({ camera: liveCam(), viewport: vp, marks: () => marks, overlay });
+};
+
+// ---------- 手势路由：相机 → 工作台；工具指针 → 底座 ----------
+let lastPtr: ToolPointer | null = null;
+const toolInput = (kind: PointerInput["kind"], p: ToolPointer): PointerInput => {
+  lastPtr = p;
+  const ctrl = !!p.copy && !p.altKey;
+  return { kind, x: p.x, y: p.y, pf: liveCam(), vp, device: (p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse") as Device, pressure: p.pressure ?? 0.5, t: p.at ?? performance.now(), mods: { shift: p.shiftKey, ctrl, alt: !!p.altKey }, clicks: 1 };
+};
+const cancelTool = (): void => { if (base.state.gesture && lastPtr) base.pointer(toolInput("cancel", lastPtr)); };
+const target: RouteTarget = {
+  pointerDown: (p) => base.pointer(toolInput("down", p)),
+  pointerMove: (p) => base.pointer(toolInput("move", p)),
+  pointerUp: (p) => base.pointer(toolInput("up", p)),
+  pointerLeave: () => { if (lastPtr) base.pointer(toolInput("leave", lastPtr)); },
+  cancel: cancelTool,
+  abortGesture: cancelTool,
+  gestureInProgress: () => base.state.gesture !== null,
+  hasActableSelection: () => false,   // 只有「笔轻 = 选、重 = 抓」用它；这一刀没开那一族（penGrab 不递），用不到
+  pressKindAt: () => null,
+  rightClickInGesture: () => { if (!base.state.gesture) return false; cancelTool(); return true; },   // 老规矩：手势中右键 = 取消这一下
+  fingerTap: () => false,                // 单指轻点 = 取消（没有工具认手指轻点）
+  hierarchyTapAt: () => {},              // 手指双击进出一层：这一刀没接（见报告）
+  draw: () => { dirty = true; },
+  cam: {
+    orbit: (dx, dy) => camAct((c) => c.orbit(dx, dy)),
+    pan: (dx, dy, v) => camAct((c) => c.pan(dx, dy, v)),
+    zoomAt: (f, sx, sy, v) => camAct((c) => c.zoomAt(f, sx, sy, v)),
+  },
+  vp: () => vp,
+};
+const undo = (): void => { if (base.state.gesture) return; doc.undo(); undoPart.poke(); };
+const redo = (): void => { if (base.state.gesture) return; doc.redo(); undoPart.poke(); };
+attachGestures(canvas, target, { fingerDraws: () => false, onUndo: undo, onRedo: redo });
+
+// ---------- 键盘：键表认得的撤销 / 重做这里做；别的交给底座（锁轴、打数、回车、Esc） ----------
+const keyCtx = (): KeyContext => ({ mode: wb.get(MODE, SCENE), tool: base.state.tool as ToolId, gesture: base.state.gesture !== null, anySelection: false, actableSelection: false, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis", typingWants: () => base.state.gesture !== null, typing: base.state.typing !== null });
+const mods = (e: KeyboardEvent) => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
+window.addEventListener("keydown", (e) => {
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+  const ke: KeyEvt = { key: e.key, code: e.code, ...mods(e) };
+  const r = resolveKey(keyCtx(), ke);
+  if (r && r !== "swallow" && (r.action === "undo" || r.action === "redo")) { e.preventDefault(); (r.action === "undo" ? undo : redo)(); return; }
+  base.key({ kind: "down", key: e.key, mods: mods(e) });
+});
+window.addEventListener("keyup", (e) => base.key({ kind: "up", key: e.key, mods: mods(e) }));
+
+// ---------- 界面零件 ----------
+/** 工具的图标和名字：老 src/app/main.ts TOOL_SPEC 原样抄来（老文件不进编译）。 */
+const FACES: Readonly<Record<string, { icon: string; label: string }>> = Object.fromEntries(([
+  ["select", "select", "选择"], ["line", "line", "画线"], ["rect", "rectangle", "矩形"], ["crect", "rectangle", "中心矩形"], ["rrect", "rotated-rectangle", "旋转矩形"],
+  ["circle", "circle", "圆"], ["arc", "arc", "弧"], ["move", "move", "移动"], ["rotate", "rotate", "旋转"], ["scale", "scale-uniform", "缩放"], ["transform", "free-transform", "变换"],
+  ["pp", "push-pull", "推拉"], ["offset", "selection-expand", "偏移"], ["followme", "move-to-folder", "跟随"], ["paint", "paint-bucket", "油漆桶"], ["erase", "eraser", "橡皮"],
+  ["weldErase", "eraser-weld", "焊边橡皮"], ["softErase", "eraser-soft", "软边橡皮"], ["tape", "dimensions", "卷尺"], ["axes", "axes", "坐标架"], ["protractor", "protractor", "量角器"],
+  ["compass", "compass", "圆规"], ["knife", "knife", "切割"], ["walk", "walk", "步行"], ["create", "new", "拉出"], ["shrink", "push-pull", "沿法线"],
+  ["paintPen", "pencil", "笔"], ["paintEraser", "eraser", "橡皮"], ["eyedrop", "eyedropper", "吸管"], ["paintBucket", "paint-bucket", "油漆桶"],
+  ["brushGrab", "liquify", "抓"], ["brushDraw", "brush-inflate", "鼓起"], ["brushSmooth", "blur", "抹平"], ["brushFlatten", "brush-flatten", "压平"],
+] as const).map(([t, icon, label]) => [t, { icon, label }]));
+
+function toolbarPart(): UiPart {
+  const el = document.getElementById("toolbar")!;
+  const tc = base.cursor(), wc = wb.cursor();
+  const btns = new Map<string, HTMLButtonElement>();
+  const build = (): void => {
+    el.replaceChildren(); btns.clear();
+    const mode = wb.get(MODE, SCENE);
+    for (const t of RAIL_FIXED[mode] ?? []) {
+      if (!REGISTERED.has(t)) continue;   // 底座里没登记的工具不出格子
+      const face = FACES[t] ?? { icon: "icon-missing", label: t };
+      const b = document.createElement("button");
+      b.className = "tb-btn"; b.type = "button"; b.dataset.tool = t;
+      b.title = RAIL_LABELS[mode]?.[t] ?? face.label;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      svg.setAttribute("class", "ico"); svg.setAttribute("aria-hidden", "true"); use.setAttribute("href", `#${face.icon}`); svg.appendChild(use); b.appendChild(svg);
+      b.addEventListener("click", () => wb.set(TOOL, t, SCENE));
+      el.appendChild(b); btns.set(t, b);
+    }
+    light();
+  };
+  const light = (): void => { for (const [t, b] of btns) b.classList.toggle("active", t === base.state.tool); };
+  build();
+  return {
+    sync() {
+      const w = wc.take();
+      if (w?.includes(`mode@${SCENE}`)) build();
+      if (w?.includes(`tool@${SCENE}`)) { const id = wb.get(TOOL, SCENE); if (REGISTERED.has(id) && id !== base.state.tool) base.setTool(id); }   // 底座不认识的 id 不递（这一刀只有工具栏写它）
+      if (tc.take()?.has("tool")) light();
+    },
+    close() { tc.close(); wc.close(); },
+  };
+}
+function undoButtonsPart(): UiPart & { poke(): void } {
+  const bu = document.getElementById("btnUndo") as HTMLButtonElement, br = document.getElementById("btnRedo") as HTMLButtonElement;
+  bu.addEventListener("click", undo); br.addEventListener("click", redo);
+  const dc = doc.cursor({ json: true, tables: true }), tc = base.cursor();
+  let want = true;
+  return {
+    poke() { want = true; },
+    sync() {
+      if (dc.take()) want = true;
+      if (tc.take()?.has("gesture")) want = true;
+      if (!want) return;
+      want = false;
+      bu.disabled = !doc.canUndo(); br.disabled = !doc.canRedo();
+    },
+    close() { dc.close(); tc.close(); },
+  };
+}
+function hintPart(): UiPart {
+  const el = document.getElementById("hint")!, tc = base.cursor();
+  const write = (): void => {
+    const st = base.state, lock = st.locks.axis ? ` · 锁 ${st.locks.axis.toUpperCase()}` : st.locks.plane ? ` · 锁 ${st.locks.plane.toUpperCase()}` : "";
+    el.textContent = `${st.hint}${lock}${st.typing !== null ? ` · 打的数：${st.typing}` : ""}`;
+  };
+  write();
+  return {
+    sync() { const f = tc.take(); if (f && (f.has("hint") || f.has("locks") || f.has("typing"))) write(); },
+    close() { tc.close(); },
+  };
+}
+/** 画不画：文档写过、摆放变了、相机键变了、底座的吸附 / 提示线变了。选区的高亮在文档写过时现算（选区就在编辑器场景里）。 */
+function drawPart(): UiPart {
+  const dc = doc.cursor({ json: true, tables: true }), pc = doc.placeChanges.cursor(), wc = wb.cursor(), tc = base.cursor();
+  const remark = (): void => { marks = selectionMarks(source, selectionView(doc.reader, SCENE)).marks; };
+  remark();
+  return {
+    sync() {
+      const d = dc.take(), p = pc.take(), w = wc.take(), t = tc.take();
+      if (d) remark();
+      if (d || p === null || p.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides")))) dirty = true;
+    },
+    close() { dc.close(); pc.close(); wc.close(); tc.close(); },
+  };
+}
+
+// 这一刀没接的：藏起来（不删）
+for (const id of ["btnMenu", "btnSave", "modeSelect", "viewGizmo"]) document.getElementById(id)?.setAttribute("hidden", "");
+for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");
+
+const undoPart = undoButtonsPart();
+startUiLoop([toolbarPart(), undoPart, hintPart(), drawPart()], draw);
+
+// 给探针的口（只读 + 两样动作；不进产品的界面）
+(globalThis as Record<string, unknown>).__boot = {
+  state: () => ({ tool: base.state.tool, gesture: base.state.gesture, hint: base.state.hint, canUndo: doc.canUndo(), canRedo: doc.canRedo(), camera: wb.get(EDITOR_CAMERA, SCENE), workbench: wb.exportFile() }),
+  screenOf: (p: { x: number; y: number; z: number }) => liveCam().project(p, vp),
+};

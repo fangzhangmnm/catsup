@@ -31,7 +31,7 @@
   // 大刀第三十三刀：老程序（V2.0 以前的那一套）不进编译。新的线 = lib/ + 下面这几个 src 文件夹 + test/ 里登记在 test/run.mjs 的；
   // src/kernel、src/format 只有被新的线 import 到的那几份才查（exclude 只筛 include，import 进来的照样查）。reference/ = 隔离起来的参考，不查。
   // 老测试 = test/run-old.mjs 登记的那些，一个一个排掉（那份名单冻住了，不会再长）。
-  "include": ["lib/**/*.ts", "src/minccino/**/*.ts", "src/workpiece-view/**/*.ts", "src/view/**/*.ts", "src/controller/**/*.ts", "src/tools/**/*.ts", "src/pick/**/*.ts", "src/freeform/**/*.ts", "src/snap/**/*.ts", "src/mesh/**/*.ts", "src/attr/**/*.ts", "src/paint/kernel/**/*.ts", "src/format/triangulate.ts", "src/types/*.d.ts", "test/**/*.ts"],
+  "include": ["lib/**/*.ts", "src/minccino/**/*.ts", "src/workpiece-view/**/*.ts", "src/view/**/*.ts", "src/controller/**/*.ts", "src/tools/**/*.ts", "src/pick/**/*.ts", "src/freeform/**/*.ts", "src/snap/**/*.ts", "src/mesh/**/*.ts", "src/attr/**/*.ts", "src/paint/kernel/**/*.ts", "src/format/triangulate.ts", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/workbench/**/*.ts", "src/types/*.d.ts", "test/**/*.ts"],
   // src/paint/kernel/test = 从画画仓原样拷来的内核测试：画画仓自己不做类型检查（它的 include 只列源码），这里照它的样子不查；内核源码照常查（贴图主线 0-1，2026-11-10 Opus）
   "exclude": ["experiments", "node_modules", ".claude", "reference", "src/paint/kernel/test",
     "test/paint-undo-kit.ts", "test/format-scenes.ts",
