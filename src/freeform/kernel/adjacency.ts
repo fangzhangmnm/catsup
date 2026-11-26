@@ -2,9 +2,11 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 网格在表里只有六列（lib/mesh）：点的位置、角的点 / 面 / 下一个、面的第一个角、边的两个点。「这个点挨着哪些角」「这条边挨着哪些面」表里没有，这里算。
 // 规矩：
-//   · 纯函数：读一次表，交回一个只读的结果；不改表、不留（跨命令留着 = 为了快加数据，要 user 批；一条命令里算一次）。
-//   · 认不出的几何（lib/mesh readMesh 说 unreadable）交回 unreadable，不抛。
-//   · 交回去的东西不跟着表变：开的时候把要留的两列（角的点、边的两个点）拷了一份。
+//   · 读一次表，交回一个只读的结果；不改表、不留（跨命令留着 = 为了快加数据，要 user 批；一条命令一份）。
+//   · 认不出的几何（lib/mesh readMesh 说 unreadable）交回 unreadable，不抛。认不认得出在开的时候就问（读环），环顺手留着。
+//   · 交回去的东西永远是开的时候的样子，不跟着表变：开的时候把要留的拷一份（角的点、边的两个点、边的「有没有」、边活着没有；环是 readMesh 新算的）。
+//   · 懒（统筹 11-26 审地基 B）：开的时候只读环、拷那四样；「点 → 角 / 面」「点对 → 面」这一组、「点对 → 边」「点 → 边」这一组，
+//     各自头一回有人问的时候才建，都从开的时候拷的那份建——什么时候问、中间表改没改过，答的都是开的时候的样子。
 //   · 边 = 点对（不分先后）。表里同一对点可以有几行（老文件里有过）：edgeRows 交全部、edgeOf 交第一行。面的一条边表里没有那一行 = 照样算邻接（facesOfPair 按点对查），edgeOf = −1。
 // 工具要读的（以后选成环、扩选）也问这一个文件，不另写一份。
 import type { AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
@@ -50,41 +52,55 @@ export function adjacencyOf(r: AssetReader, g: Guid): { readonly kind: "ok"; rea
   const m = readMesh(t);
   if (m.kind === "unreadable") return m;
   const { start, corners } = m.rings, nF = start.length - 1;
-  // 留着的两列拷一份：表的 column() 只保到下一次加行（lib/undo arrays 的有效期），原子在同一条命令里会加行
+  // 留着的拷一份：表的 column() / has() 只保到下一次加行（lib/undo arrays 的有效期），原子在同一条命令里会加行、删行
   const cp = t.domains().includes("corner") ? Int32Array.from(t.column("corner", "point")) : new Int32Array(0);
-  const byPoint = new Map<number, number[]>(), facesByPoint = new Map<number, number[]>(), facesByPair = new Map<number, number[]>();
-  for (let f = 0; f < nF; f++) {
-    const s = start[f], e = start[f + 1];
-    for (let i = s; i < e; i++) {
-      const c = corners[i], p = cp[c], q = cp[corners[i + 1 < e ? i + 1 : s]];
-      push(byPoint, p, c);
-      push(facesByPoint, p, f);
-      push(facesByPair, pairKey(p, q), f);
+  const nE = t.domains().includes("edge") ? t.rows("edge") : 0, ep = nE ? Int32Array.from(t.column("edge", "point")) : new Int32Array(0);
+  const edgeLive = new Uint8Array(nE), eh = nE ? t.has("edge", "point") : null;
+  for (let e = 0; e < nE; e++) edgeLive[e] = t.alive("edge", e) && (!eh || eh[e] !== 0) ? 1 : 0;   // 「有没有」一行一个
+  // 角这一组：头一回问才建
+  let cornerMaps: { readonly byPoint: Map<number, number[]>; readonly facesByPoint: Map<number, number[]>; readonly facesByPair: Map<number, number[]> } | null = null;
+  const C = () => {
+    if (cornerMaps) return cornerMaps;
+    const byPoint = new Map<number, number[]>(), facesByPoint = new Map<number, number[]>(), facesByPair = new Map<number, number[]>();
+    for (let f = 0; f < nF; f++) {
+      const s = start[f], e = start[f + 1];
+      for (let i = s; i < e; i++) {
+        const c = corners[i], p = cp[c], q = cp[corners[i + 1 < e ? i + 1 : s]];
+        push(byPoint, p, c);
+        push(facesByPoint, p, f);
+        push(facesByPair, pairKey(p, q), f);
+      }
     }
-  }
-  for (const a of byPoint.values()) a.sort((x, y) => x - y);
-  for (const a of facesByPoint.values()) { a.sort((x, y) => x - y); dedupe(a); }
-  for (const a of facesByPair.values()) dedupe(a);   // 面照行号升序推进去的，已经有序
-  const nE = t.domains().includes("edge") ? t.rows("edge") : 0, ep = nE ? Int32Array.from(t.column("edge", "point")) : null, eh = nE ? t.has("edge", "point") : null;
-  const edgesByPair = new Map<number, number[]>(), edgesByPoint = new Map<number, number[]>();
-  for (let e = 0; e < nE; e++) {
-    if (!t.alive("edge", e) || (eh && eh[e] === 0)) continue;   // 「有没有」一行一个
-    const a = ep![2 * e], b = ep![2 * e + 1];
-    push(edgesByPair, pairKey(a, b), e); push(edgesByPoint, a, e); if (b !== a) push(edgesByPoint, b, e);
-  }
+    for (const a of byPoint.values()) a.sort((x, y) => x - y);
+    for (const a of facesByPoint.values()) { a.sort((x, y) => x - y); dedupe(a); }
+    for (const a of facesByPair.values()) dedupe(a);   // 面照行号升序推进去的，已经有序
+    return (cornerMaps = { byPoint, facesByPoint, facesByPair });
+  };
+  // 边这一组：头一回问才建
+  let edgeMaps: { readonly edgesByPair: Map<number, number[]>; readonly edgesByPoint: Map<number, number[]> } | null = null;
+  const E = () => {
+    if (edgeMaps) return edgeMaps;
+    const edgesByPair = new Map<number, number[]>(), edgesByPoint = new Map<number, number[]>();
+    for (let e = 0; e < nE; e++) {
+      if (!edgeLive[e]) continue;
+      const a = ep[2 * e], b = ep[2 * e + 1];
+      push(edgesByPair, pairKey(a, b), e); push(edgesByPoint, a, e); if (b !== a) push(edgesByPoint, b, e);
+    }
+    return (edgeMaps = { edgesByPair, edgesByPoint });
+  };
   const ringOf = (f: number): number[] => (f >= 0 && f < nF ? Array.from(corners.subarray(start[f], start[f + 1])) : []);
   const adj: Adjacency = {
     rings: m.rings, cornerPoint: cp,
     ring: ringOf,
     ringPoints: (f) => ringOf(f).map((c) => cp[c]),
-    cornersOfPoint: (p) => byPoint.get(p) ?? EMPTY,
-    facesOfPoint: (p) => facesByPoint.get(p) ?? EMPTY,
-    edgeRows: (a, b) => edgesByPair.get(pairKey(a, b)) ?? EMPTY,
-    edgeOf: (a, b) => edgesByPair.get(pairKey(a, b))?.[0] ?? -1,
-    edgesOfPoint: (p) => edgesByPoint.get(p) ?? EMPTY,
-    facesOfPair: (a, b) => facesByPair.get(pairKey(a, b)) ?? EMPTY,
-    facesOfEdge: (e) => facesByPair.get(pairKey(ep![2 * e], ep![2 * e + 1])) ?? EMPTY,
-    edgePoints: (e) => [ep![2 * e], ep![2 * e + 1]],
+    cornersOfPoint: (p) => C().byPoint.get(p) ?? EMPTY,
+    facesOfPoint: (p) => C().facesByPoint.get(p) ?? EMPTY,
+    edgeRows: (a, b) => E().edgesByPair.get(pairKey(a, b)) ?? EMPTY,
+    edgeOf: (a, b) => E().edgesByPair.get(pairKey(a, b))?.[0] ?? -1,
+    edgesOfPoint: (p) => E().edgesByPoint.get(p) ?? EMPTY,
+    facesOfPair: (a, b) => C().facesByPair.get(pairKey(a, b)) ?? EMPTY,
+    facesOfEdge: (e) => C().facesByPair.get(pairKey(ep[2 * e], ep[2 * e + 1])) ?? EMPTY,
+    edgePoints: (e) => [ep[2 * e], ep[2 * e + 1]],
   };
   return { kind: "ok", adj };
 }
