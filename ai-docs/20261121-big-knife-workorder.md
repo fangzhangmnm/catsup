@@ -6550,3 +6550,24 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
 ### 统筹还没审到的（这一刀不包括）
 
 两个大容器的里面（`lib/undo/json.ts` 1020 行、`arrays.ts` 966 行，只查了对外的口）；出错时的那一套（`FlipError`、`CommitError`、`ListenerError`、`CommandMisuseError` 和它们带的三张清单，看着是照攻击清单长出来的）；文件库和字节库的里面。
+
+### 第三十一刀：发单（user 1.658：「审完之后，三十一刀修这些旧东西的问题，给你三十分钟。」）——上限 30 分钟
+
+user 没有逐条回草稿里标【等】的六条。统筹的读法（已当面告诉 user）：甲、丙、丁 2 照统筹倾向的做；戊 1（成批直接改）、丁 3（会话记号）、戊 2（数学小库）**一样都不动**。
+
+**做的，照这个次序（每一步跑一次全套，绿了提交）**
+
+1. **丙**：`par.mjs` 的名单分成两份，老程序的那一份默认不跑、另给参数才跑；`test-tiers-guard` 跟着改。先做这一步，后面每次全套都快。
+2. **甲**：删 `lib/workpiece`、`lib/commands`、`lib/undo-tables`、`lib/gesture-policy`，连同 import 它们的测试和夹具、`test/fixtures/workpiece-frozen/`、只为它们存在的守卫和脚本；别的守卫和户口登记册里点到它们的行跟着删。
+3. **乙**：大刀这一版的测试照「留下的名单」收。名单上加一个：`undo-touch-reference.test.ts`（成批直接改这次不动，它的对照先留着）。`exact-math` 的两个测试也留。
+4. **丁 1 + 丁 2**：手势这一层删七样没人用的（`preview`、`changed`、`marks`、`reopened`、`do`、`replay`、`busy`）和直接写的手势（`direct`、`pass`、`GestureMeta.direct`）。`direct-gesture-guard` 删。两个量的脚本里用到直接写的：五分钟内能改成走命令就改，不能就删。`command-replay.test.ts` 只留「命令清单不过期」。**`session`、`topSession` 不动。**
+5. **戊 3 + 己**：四处小的没人用的口删掉；库里面 `repoint` 的名字改成 remapUsers（纯改名）。
+6. 收尾：`npm test`、tsc；施工记录写短，报这几个数的前后——测试文件数、测试条数、每次默认跑的文件数、`lib/` 的行数。
+
+**规矩**
+
+- 只删、只改名单、只改名。不新写机制，不新写测试。
+- 删了之后红的：内部的老测试 = 删它；留下名单里的 = 停下来报。
+- 删的时候发现产品代码其实在用（统筹清点错了）：那一样不删，报统筹。
+- 统筹同时还在审两个大容器的里面、出错时的那一套、文件库的里面；审出来要修的会在头 12 分钟内追加到这一段后面，之后的留到下一刀。
+- 到 30 分钟照实报做到哪，停。
