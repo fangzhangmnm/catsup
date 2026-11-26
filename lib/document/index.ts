@@ -10,6 +10,8 @@
 //   edited 2026-11-25 by Claude Opus 5.5（第 3 段；第 4 段照统筹 11-25 改：原来查抛了就一个都叫不到，坏了反而没声音）
 // 规矩问表（第二十二刀第 2 节）：表都建好之后查每条规矩的 asks，每个名字必须在名单上、而且承重；不在 = 抛，不承重 = 抛（错里写清哪条规矩、哪张表、为什么）。
 //   edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 2 段）
+// 公共的对拍（第二十二刀第 3 节）：checkRules() = 规矩从头查；tables.photos() 转手名单的 photos()。devChecks 开着：每次发布之后（落定、取消、撤销、重做、
+//   发布一帧）把照片比一遍，有哪张表两张不一样、或者拍的时候抛了 = 抛（工件照它的规矩报成听的人的错）。edited 2026-11-25（第 3 段）
 // 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
 // 手势的八个口照「一张命令清单」说，建在 lib/undo 现成的手势上（不改 lib/undo）：
 //   加一条 = 现成的 run 再 mark，所以第 k 个记号 = 跑完第 k 条之后，记号的个数永远等于清单的条数；
@@ -22,7 +24,7 @@ import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts"
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { PartGraph, PartReads } from "../expansion/index.ts";
-import type { DerivedList } from "../derived/index.ts";
+import type { DerivedList, Photo } from "../derived/index.ts";
 
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
 export interface Registration {
@@ -82,7 +84,13 @@ export interface Document {
   readonly dependency: DepReads;
   readonly parts: PartReads;
   readonly file: Omit<CatsupFile, "workpiece">;
-  readonly tables: { list(): readonly { readonly name: string; readonly fault: { readonly error: unknown } | null }[] };
+  /** 算出来的表的名单（转手）：list 每行带承重；photos = 每张表拍两张（第二十二刀第 3 节）。 */
+  readonly tables: {
+    list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly fault: { readonly error: unknown } | null }[];
+    photos(): readonly Photo[];
+  };
+  /** 规矩从头查一遍（第二十二刀第 3 节）。 */
+  checkRules(): readonly RuleProblem[];
   commands(): readonly CommandInfo[];
   // ---- 听 ----
   onChanges(fn: (c: AssetChanges) => void): () => void;
@@ -158,7 +166,19 @@ function finish(a: Assembly, file: CatsupFile): Document {
   }
   a.ready = true;
   checkAsks(a.fileOpts.rules ?? [], aw.derived);
+  // 开发检查（第二十二刀第 3 节）：每次发布之后把名单拍一遍、比一遍。排在所有登记单的表后面（表先跟上这一次发布）。
+  if (a.fileOpts.devChecks === true) aw.onChanges((c) => comparePhotos(aw.derived, `devChecks after ${c.why}`));
   return new Doc(aw, file, a);
+}
+
+/** 每张表两张照片逐字一样、拍的时候没抛；不是 = 抛，错里写清哪几张表。 */
+function comparePhotos(list: DerivedList, when: string): void {
+  const bad: string[] = [];
+  for (const p of list.photos()) {
+    if (p.error !== null) bad.push(`${p.name}: taking its photos threw ${String((p.error as Error)?.message ?? p.error)}`);
+    else if (JSON.stringify(p.snapshot) !== JSON.stringify(p.scratch)) bad.push(`${p.name}: its snapshot differs from a recount from scratch`);
+  }
+  if (bad.length) throw new Error(`${when}: ${bad.join("; ")}`);
 }
 
 /** 规矩只许问承重的表，而且要说明自己问哪几张（第二十二刀第 2 节）。 */
@@ -216,7 +236,7 @@ class Doc implements Document {
       discard: (s: Parameters<CatsupFile["discard"]>[0]) => f.discard(s),
       close: () => f.close(),
     });
-    this.tables = Object.freeze({ list: () => aw.derived.list() });
+    this.tables = Object.freeze({ list: () => aw.derived.list(), photos: () => aw.derived.photos() });
     // 5. 历史作废：表全部从头重算 → 规矩从头查 → 叫 onBroken 的人
     aw.history.onVoided(({ who, why }) => {
       const tables = aw.derived.rebuildAll();
@@ -324,6 +344,7 @@ class Doc implements Document {
   get dependency(): DepReads { return this.#table("dependency"); }
   get parts(): PartReads { return this.#table("parts"); }
   get partGraph(): PartGraph { return this.#table("parts"); }
+  checkRules(): readonly RuleProblem[] { return this.#aw.problems(); }
   commands(): readonly CommandInfo[] { return this.#a.reg.list(); }
 
   // ---- 听 ----
