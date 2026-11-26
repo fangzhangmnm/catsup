@@ -15,6 +15,7 @@ import { PartGraph, PlaceChanges, registerPartCommands, type PartReads } from ".
 import { DependencyGraph, registerDependencyCommands, repoint, type DepReads } from "../lib/dependency/index.ts";
 import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
+import { doCall, previewFrame } from "./gesture-kit.ts";
 
 export const J = (v: unknown) => JSON.stringify(v);
 export const P = (n: number): Guid => `00000000-0000-4000-9000-${n.toString(16).padStart(12, "0")}`;
@@ -224,12 +225,12 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
     let published = !["run", "preview", "beginCmd", "seqCmd", "failRun"].includes(act);   // 命令跑失败退回去：前面跑成的还没发布
     try {
       switch (act) {
-        case "beginCmd": g.begin({ label: "命令" }); mode = "command"; break;
-        case "do": { const c = call(); g.do(c); count(`成:${c.name}`); break; }
+        case "beginCmd": g.begin({ label: "命令" }).mark(); mode = "command"; break;   // 立记号 1：预演每帧回到它（第三十一刀丁）
+        case "do": { const c = call(); doCall(g, c); count(`成:${c.name}`); break; }
         case "undo": h.undo(); break;
         case "redo": h.redo(); break;
         case "run": { const c = call(); o!.run(c); count(`成:${c.name}`); break; }
-        case "preview": { const c = call(); o!.preview(c); count("预演"); break; }
+        case "preview": { const c = call(); previewFrame(o!, 1, c); count("预演"); break; }
         case "seqCmd": {   // 手势里跑成几条命令（新建 → 改引用 → 删掉），再跑一条失败的
           const Y = gid(++an);
           o!.run({ name: "add", args: { guid: Y, type: "plain", props: { m: ref(someGuid()), parts: [item(someGuid())] } } });

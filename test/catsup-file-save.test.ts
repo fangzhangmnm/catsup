@@ -12,6 +12,7 @@ import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { registerFreeformCommands } from "../src/freeform/commands.ts";
+import { doCall } from "./gesture-kit.ts";
 
 const throwsLike = (f: () => unknown, re: RegExp, what: string): void => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}：${e === null ? "没抛" : String(e)}`); };
 /** 开一步命令的手势（第三十刀之前：直接写的手势退出这里，改走十二条 asset.* 命令）。 */
@@ -19,7 +20,7 @@ const openStep = (f: CatsupFile) => f.workpiece.gestures.begin({ label: "命令"
 type Step = ReturnType<typeof openStep>;
 const del = (x: Step, guid: string, domain: string, rows: number[]) => x.run({ name: "asset.deleteElements", args: { guid, domain, rows } as never });
 const setV = (x: Step, guid: string, domain: string, name: string, rows: number[], values: number[]) => x.run({ name: "asset.setAttributeValues", args: { guid, domain, name, rows, values } as never });
-const doCmd = (f: CatsupFile, name: string, args: Record<string, unknown>) => f.workpiece.gestures.do({ name, args: args as never });
+const doCmd = (f: CatsupFile, name: string, args: Record<string, unknown>) => doCall(f.workpiece.gestures, { name, args: args as never });
 /** 同一刻的整份（钉完 discard）。 */
 async function fullNow(f: CatsupFile): Promise<ReadonlyMap<string, Uint8Array>> { const s = f.freeze({ full: true }); const m = await s.files(); f.discard(s); return m; }
 /** 钉一份不给 full 的、照着改表、回话。 */

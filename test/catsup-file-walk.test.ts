@@ -7,6 +7,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import { applySnapshot, type CatsupFile } from "../lib/catsup-file/index.ts";
 import { boxPack, gid, lookOf, mapDiff, materialPack, openClean } from "./catsup-file-kit.ts";
+import { doCall } from "./gesture-kit.ts";
 
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const TYPES = ["definitions", "textures", "layers"] as const;
@@ -15,7 +16,7 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
   const R = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R() * xs.length)];
   let base = new Map([...boxPack(), ...materialPack()]);
   const f: CatsupFile = await openClean(base), aw = f.workpiece, r = aw.reader;
-  const run = (name: string, args: Record<string, unknown>) => { try { aw.gestures.do({ name, args: args as never }); return true; } catch { return false; } };
+  const run = (name: string, args: Record<string, unknown>) => { try { doCall(aw.gestures, { name, args: args as never }); return true; } catch { return false; } };
   let saves = 0, done = 0;
   for (let i = 0; i < steps; i++) {
     const have = [...r.guids()], x = R();

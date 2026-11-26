@@ -12,7 +12,6 @@ export { Blobs, RawBytes } from "./blobs.ts";
 export type { WorkpieceBlob, BlobInside, BlobHost, BlobChange, BlobsChanges, BlobsCursor, BlobsWriteSite } from "./blobs.ts";
 export { CommandTable, Gestures, CommandMisuseError, gestureMeta } from "./gestures.ts";
 export type { Call, CommandDef, Gesture, GestureMeta } from "./gestures.ts";
-export { checkCommand } from "./check.ts";
 export { show } from "./show.ts";
 export { RangedBytes, RANGED_BYTES_AREA } from "./ranged-bytes.ts";
 export type { RangedBytesChanges } from "./ranged-bytes.ts";

@@ -16,6 +16,7 @@ import { meshTablesOf as tablesOf } from "../lib/mesh/index.ts";   // 大刀第�
 import type { PoolGeometry, SceneDelta } from "../src/minccino/contract/scene-source.ts";
 import { commands as kitCommands, gid } from "./asset-workpiece-kit.ts";
 import { graphs } from "./ref-walk-kit.ts";
+import { doCall, previewFrame } from "./gesture-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 /** 部件的 guid（和 asset 的 gid 分开一段）。 */
@@ -92,7 +93,7 @@ function world(opts: { rules?: boolean; devChecks?: boolean } = {}) {
     aw.load.tableNotes(gid(g), { "unit.point.position": unit });
   };
   const ready = () => gs.attach(aw);
-  const run = (name: string, args: Json): unknown => aw.gestures.do({ name, args });
+  const run = (name: string, args: Json): unknown => doCall(aw.gestures, { name, args });
   return { aw, r: aw.reader, L, M, ready, run, get parts() { return gs.parts; }, get places() { return gs.places; }, graphs: gs };
 }
 
@@ -501,12 +502,12 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
     count(act);
     try {
       switch (act) {
-        case "do": { const c = call(); note(`do ${J(c)}`); g.do(c); count(`成:${tag(c)}`); break; }
+        case "do": { const c = call(); note(`do ${J(c)}`); doCall(g, c); count(`成:${tag(c)}`); break; }
         case "frames": {   // 预演几帧（每帧 preview + flush），之后落定或者取消；每帧发布之后比一次
-          const o = g.begin({ label: "拖" }), n = 1 + Math.floor(R0() * 3);
+          const o = g.begin({ label: "拖" }), n = 1 + Math.floor(R0() * 3), k0 = o.mark();
           for (let k = 0; k < n; k++) {
             const c = call(); note(`preview ${J(c)}`);
-            try { o.preview(c); count(`成:${tag(c)}`); } catch (e) { if (e instanceof U.ListenerError) throw e; count("预演抛了"); }
+            try { previewFrame(o, k0, c); count(`成:${tag(c)}`); } catch (e) { if (e instanceof U.ListenerError) throw e; count("预演抛了"); }
             o.flush(); count("帧"); check(`step ${i} frame ${k}`);
           }
           if (R0() < 0.5) { o.commit(); count("帧后落定"); } else { o.cancel(); count("帧后取消"); }
@@ -522,7 +523,7 @@ function walkEngines(seed: number, steps: number): Record<string, number> {
         case "refuse": {   // 被规矩拒的一步：让一个部件摆它自己的 owner（成了圈）
           const os = owners(); if (!os.length) break;
           const O = pick(os); note(`refuse ${no(O)}`);
-          g.do({ name: "part.setAsset", args: { owner: O, parts: [pick(partIds(O))], asset: O } });
+          doCall(g, { name: "part.setAsset", args: { owner: O, parts: [pick(partIds(O))], asset: O } });
           count("没拒住");
           break;
         }
@@ -548,8 +549,8 @@ describe("第十一刀测试第 4 条：随机走，三个假引擎（甲每步�
   const need = ["成:part.add", "成:part.delete", "成:part.setOwner", "成:part.reorder", "成:part.setAsset", "成:part.setProperty", "成:part.revertProperty", "成:asset.shallowCopy", "成:part.makeUnique",
     "成:own:transform", "成:own:display", "成:own:edit", "成:nudge", "成:addRows", "成:churnRows", "成:smooth", "成:kind", "成:note", "成:dropTable", "成:putTable", "成:addCol", "成:delCol", "成:mesh", "成:remove",
     "undo", "redo", "帧", "帧后落定", "帧后取消", "改回原值", "规矩拒了", "眼睛", "丙比了", "发布:commit", "发布:cancel", "发布:undo", "发布:redo", "发布:frame"];
-  for (const seed of [7, 2026, 1123]) it(`种子 ${seed}：三百步`, () => {
-    const k = walkEngines(seed, 300);
+  for (const seed of [7, 2026, 1123]) it(`种子 ${seed}：四百步`, () => {   // 第三十一刀丁：三百 → 四百（预演换做法之后种子 7 的随机路偏了、没走到 putTable；统筹定多走一百步）
+    const k = walkEngines(seed, 400);
     const miss = need.filter((n) => !k[n]);
     eq(miss.join("、"), "", `没走到：${J(k)}`);
     assert(k["比了"] >= 300, `只比了 ${k["比了"]} 次`);

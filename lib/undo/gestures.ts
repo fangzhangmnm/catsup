@@ -6,7 +6,7 @@
 //   （它们跑过一次没抛，命令照参数重跑一模一样 = 这次也不抛；真抛了 = 越权，见 #misuse）。
 // 越权（第三刀第 3 节；第四刀第 4 节拿掉了临时换门）：命令跑完，这一步关了、或者记号的个数变了 = 手势关掉、抛 CommandMisuseError。
 //   命令真把这一步落定了 = 历史里多出半截的一条（没有手势的记录）；防它靠的是写的面上摸不到核心（第四刀第 5 节），不靠这里。
-// 手势不把核心的工件露出来：外面要的只有命令表（table）、历史（history）、忙不忙（busy）。edited 2026-11-22 by Claude Opus 5.5（大刀第四刀）
+// 手势不把核心的工件露出来：外面要的只有命令表（table）、历史（history）（忙不忙 busy 第三十一刀删了，没人用）。edited 2026-11-22 by Claude Opus 5.5（大刀第四刀）
 // 越权的收尾路上订阅的人又抛 = 照抛 CommandMisuseError、那几个挂在 suppressed；重新打开时撤销那一下订阅的人抛了 = 手势照开、命令照跑、最后再抛；立记号被拒 = 取消、原样抛（第五刀之二第 5 节）。edited 2026-11-22 by Claude Opus 5.5（大刀第五刀之二）
 // 重跑（命令抛了之后回到记号重跑、重新打开时照记下的参数重跑）被口拒了（RefusedError）= 不算命令用错了：收尾照旧，抛的是那个 RefusedError；重新打开的 = 交回 null（第八刀之后的小修第二处）。edited 2026-11-23 by Claude Opus 5.5
 
@@ -38,8 +38,7 @@ export class CommandTable<W> {
 /** 手势落定时记在那一条历史上的（Entry.meta）。冻住的。 */
 export interface GestureMeta {
   readonly label: string;
-  readonly calls: readonly Call[];   // 直接写的手势 = 空
-  readonly direct: boolean;
+  readonly calls: readonly Call[];
   readonly session?: string;
 }
 /** 手势造出来的那几份（按对象认：别人手写一个长得一样的不算）。 */
@@ -47,9 +46,9 @@ const METAS = new WeakSet<object>();
 /** 进过门的那一份（按对象认）：再进门原样用，不再抄、不再走（第五刀之二第 4 节）。 */
 const ADMITTED = new WeakSet<object>();
 /** calls 是手势交回的那个冻住的数组，原样记，不再抄。 */
-function makeMeta(label: string, calls: readonly Call[], direct: boolean, session: string | undefined): GestureMeta {
+function makeMeta(label: string, calls: readonly Call[], session: string | undefined): GestureMeta {
   const c = Object.isFrozen(calls) ? calls : Object.freeze([...calls]);
-  const m: GestureMeta = Object.freeze(session === undefined ? { label, calls: c, direct } : { label, calls: c, direct, session });
+  const m: GestureMeta = Object.freeze(session === undefined ? { label, calls: c } : { label, calls: c, session });
   METAS.add(m);
   return m;
 }
@@ -73,22 +72,13 @@ export class CommandMisuseError extends Error {
 export interface Gesture {
   readonly label: string;
   readonly session: string | undefined;
-  readonly direct: boolean;
   readonly closed: boolean;
   /** 还算数的命令，照跑的先后。 */
   readonly calls: readonly Call[];
-  readonly marks: number;
-  /** 重新打开的手势：原来那一条的命令。不是重新打开的 = null。 */
-  readonly reopened: readonly Call[] | null;
 
   run(call: Call): unknown;
-  preview(call: Call): unknown;
   mark(): number;
   backTo(k: number): void;
-  /** 只有直接写的手势拿得到：这一步的通行证。别的手势读它 = 抛。 */
-  readonly pass: WritePass;
-  /** 这一步开头到现在变了什么（核心的 Step.changed）。 */
-  changed(): Changes;
   /** 发布一帧（核心的 Step.flush）。 */
   flush(): Changes;
   commit(): "committed" | "nothing" | "restored";
@@ -114,30 +104,22 @@ interface Host<W> {
 }
 
 class GestureImpl<W> implements Gesture {
-  readonly label: string; readonly session: string | undefined; readonly direct: boolean;
+  readonly label: string; readonly session: string | undefined;
   readonly #h: Host<W>; readonly #step: Step; readonly #reopened: Reopened | null;
   #ran: Ran[] = []; #closed = false;
   /** calls 交出去的那一份：跑了新命令、回了记号才换。 */
   #calls: readonly Call[] | null = null;
-  constructor(h: Host<W>, step: Step, label: string, session: string | undefined, direct: boolean, reopened: Reopened | null) {
-    this.#h = h; this.#step = step; this.label = label; this.session = session; this.direct = direct; this.#reopened = reopened;
+  constructor(h: Host<W>, step: Step, label: string, session: string | undefined, reopened: Reopened | null) {
+    this.#h = h; this.#step = step; this.label = label; this.session = session; this.#reopened = reopened;
   }
   /** 关了：自己关的，或者这一步在手势外面被关掉了。 */
   get closed(): boolean { return this.#closed || this.#step.state !== "open"; }
   get calls(): readonly Call[] { return (this.#calls ??= Object.freeze(this.#ran.map((r) => r.call))); }
-  get marks(): number { return this.closed ? 0 : this.#step.marks; }
-  get reopened(): readonly Call[] | null { return this.#reopened?.calls ?? null; }
-  get pass(): WritePass {
-    if (!this.direct) throw new Error("pass: only a direct gesture hands out the step's pass");
-    this.#live("pass");
-    return this.#step.pass;
-  }
 
   #live(what: string): void {
     if (this.#closed) throw new Error(`${what}: this gesture is closed`);
     if (this.#step.state !== "open") { this.#close(); throw new Error(`${what}: the step was closed outside this gesture`); }
   }
-  #commandsOnly(what: string): void { if (this.direct) throw new Error(`${what}: a direct gesture writes through its pass, it has no commands`); }
   #close(): void { if (!this.#closed) { this.#closed = true; this.#h.closed(this); } }
   /** 关掉：这一步还开着就取消；重新打开的、要的话把原来那一条重做回来。 */
   #end(redoBack: boolean): void {
@@ -194,31 +176,12 @@ class GestureImpl<W> implements Gesture {
   }
 
   run(call: Call): unknown {
-    this.#live("run"); this.#commandsOnly("run");
+    this.#live("run");
     const a = this.#h.admit(call, "run");
     let out: unknown;
     try { out = this.#raw(a); }
     catch (e) { if (!this.#closed) this.#restore(); throw e; }
     this.#ran.push({ call: a.call, after: this.#step.marks }); this.#calls = null;
-    return out;
-  }
-  preview(call: Call): unknown {
-    this.#live("preview"); this.#commandsOnly("preview");
-    const a = this.#h.admit(call, "preview");
-    const k = this.#step.marks;
-    let i = this.#ran.length;
-    while (i > 0 && this.#ran[i - 1].after === k) i--;
-    const tail = this.#ran.splice(i);
-    if (tail.length) this.#calls = null;
-    if (tail.length) this.#step.rewindTo(k);
-    let out: unknown;
-    try { out = this.#raw(a); }
-    catch (e) {
-      // 回到这一次 preview 之前的样子：上一次预演的那几条放回去、重跑
-      if (!this.#closed) { this.#ran.push(...tail); this.#calls = null; this.#restore(); }
-      throw e;
-    }
-    this.#ran.push({ call: a.call, after: k }); this.#calls = null;
     return out;
   }
   mark(): number { this.#live("mark"); return this.#step.mark(); }
@@ -229,18 +192,15 @@ class GestureImpl<W> implements Gesture {
     while (i > 0 && this.#ran[i - 1].after >= k) i--;
     if (i !== this.#ran.length) { this.#ran.length = i; this.#calls = null; }
   }
-  changed(): Changes { this.#live("changed"); return this.#step.changed(); }
   flush(): Changes { this.#live("flush"); return this.#step.flush(); }
 
   commit(): "committed" | "nothing" | "restored" {
     this.#live("commit");
     const re = this.#reopened;
-    if (!this.direct) {
-      if (re && this.#h.canRedoBack(re.id) && sameCalls(this.calls, re.calls)) { this.#end(true); return "restored"; }
-      if (!this.#ran.length) { this.#end(false); return "nothing"; }   // 重新打开的：原来那一条留在重做那一头
-    }
+    if (re && this.#h.canRedoBack(re.id) && sameCalls(this.calls, re.calls)) { this.#end(true); return "restored"; }
+    if (!this.#ran.length) { this.#end(false); return "nothing"; }   // 重新打开的：原来那一条留在重做那一头
     const h = this.#h.wp.history, top = h.peek("undo");
-    try { this.#step.commit(makeMeta(this.label, this.calls, this.direct, this.session)); }
+    try { this.#step.commit(makeMeta(this.label, this.calls, this.session)); }
     catch (e) {
       if (this.#step.state === "open") throw e;   // 落定的门不让：手势照旧开着、样子没变
       this.#close();
@@ -275,8 +235,6 @@ export class Gestures<W> {
   get open(): Gesture | null { const g = this.#open; return g && !g.closed ? g : null; }
   /** 撤销、重做、历史的条目从这里走。 */
   get history(): History { return this.#wp.history; }
-  /** 有手势开着，或者核心有一步开着。 */
-  get busy(): boolean { return this.open !== null || this.#wp.open !== null; }
 
   /** 进门：名字在表里；参数是 JSON（undefined 可以）。交回冻住的一份。不是 = 抛，什么都没动。 */
   #admit(call: Call, who: string): Admitted<W> {
@@ -295,41 +253,29 @@ export class Gestures<W> {
     if (g) throw new Error(`${what}: the gesture ${g.label} is still open`);
     if (this.#wp.open) throw new Error(`${what}: a step is open on the workpiece`);
   }
-  #start(label: string, session: string | undefined, direct: boolean, reopened: Reopened | null): GestureImpl<W> {
+  #start(label: string, session: string | undefined, reopened: Reopened | null): GestureImpl<W> {
     const step = this.#wp.begin();
-    const g = new GestureImpl(this.#host, step, label, session, direct, reopened);
+    const g = new GestureImpl(this.#host, step, label, session, reopened);
     this.#open = g;
     return g;
   }
 
-  begin(opts: { readonly label: string; readonly session?: string; readonly direct?: boolean }): Gesture {
+  begin(opts: { readonly label: string; readonly session?: string }): Gesture {
     this.#free("begin");
     if (!opts || typeof opts.label !== "string" || !opts.label) throw new Error("begin: a gesture has a non-empty label");
     if (opts.session !== undefined && (typeof opts.session !== "string" || !opts.session)) throw new Error("begin: session, when given, is a non-empty string");
-    if (opts.direct !== undefined && typeof opts.direct !== "boolean") throw new Error("begin: direct, when given, is a boolean");
-    return this.#start(opts.label, opts.session, opts.direct === true, null);
+    return this.#start(opts.label, opts.session, null);
   }
-  /** 开一个手势（label = 命令的名字）、跑这一条、落定，交回命令的返回值。抛了 = 什么都没变。 */
-  do(call: Call, opts?: { readonly session?: string }): unknown {
-    this.#free("do");
-    const a = this.#admit(call, "do");
-    const g = this.begin(opts?.session !== undefined ? { label: a.call.name, session: opts.session } : { label: a.call.name });
-    let out: unknown;
-    try { out = g.run(a.call); g.commit(); }
-    catch (e) { if (!g.closed) g.cancel(); throw e; }
-    return out;
-  }
-
   /** 把最上面那一条历史重新变成开着的手势（马后炮）。打不开 = null，什么都没动（撤的那一下、或者重跑记下来的命令被口拒了也是）；撤的时候对调抛了（FlipError）= 原样抛。 */
   reopen(): Gesture | null {
-    if (this.busy) return null;
+    if (this.open !== null || this.#wp.open !== null) return null;
     const h = this.#wp.history, top = h.peek("undo"), m = gestureMeta(top);
-    if (!top || !m || m.direct || !m.calls.length || !m.calls.every((c) => this.table.get(c.name) !== undefined)) return null;
+    if (!top || !m || !m.calls.length || !m.calls.every((c) => this.table.get(c.name) !== undefined)) return null;
     // 撤掉原来那一条已经做完、订阅的人抛了（U4）：那一下不回头——手势照样开出来、命令照样重跑，都做完之后再把它抛出去（手势开着，从 open 拿）
     let late: ListenerError | null = null;
     try { h.undo(); }
     catch (e) { if (e instanceof RefusedError) return null; if (e instanceof ListenerError) late = e; else throw e; }
-    const g = this.#start(m.label, m.session, false, { calls: m.calls, id: top.id });
+    const g = this.#start(m.label, m.session, { calls: m.calls, id: top.id });
     for (const c of m.calls) {
       try { g.run(c); }
       catch (e) {
@@ -357,20 +303,5 @@ export class Gestures<W> {
     let n = 1;
     while (pos - 1 - n >= 0 && gestureMeta(es[pos - 1 - n])?.session === s) n++;
     return Object.freeze({ session: s, count: n });
-  }
-  /** 一个 entry 落定成一条历史（label 一律是 "replay"）。动手之前全部进门，有一处不过 = 抛，什么都没动。
-   *  中途抛 = 那一条取消，之前的留着；抛的错说清是第几条，cause 带原来的。 */
-  replay(entries: readonly (readonly Call[])[]): void {
-    this.#free("replay");
-    if (!Array.isArray(entries)) throw new Error("replay: entries is a list of lists of calls");
-    const all = entries.map((e, i) => {
-      if (!Array.isArray(e)) throw new Error(`replay: entry ${i + 1} is not a list of calls`);
-      return e.map((c) => this.#admit(c, `replay entry ${i + 1}`).call);
-    });
-    for (const [i, calls] of all.entries()) {
-      const g = this.#start("replay", undefined, false, null);
-      try { for (const c of calls) g.run(c); g.commit(); }
-      catch (err) { if (!g.closed) g.cancel(); throw new Error(`replay: entry ${i + 1} of ${all.length} failed: ${msgOf(err)}`, { cause: err }); }
-    }
   }
 }

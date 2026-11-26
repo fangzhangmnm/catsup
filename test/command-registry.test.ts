@@ -14,6 +14,7 @@ import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
+import { doCall } from "./gesture-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const throwsRe = (f: () => unknown, re: RegExp, what: string) => { let m = ""; try { f(); } catch (e) { m = String((e as Error).message); } assert(re.test(m), `${what}：该抛 ${re}，实得 ${J(m)}`); };
@@ -78,7 +79,7 @@ function probe(shape: Shape, optional = false) {
   const k = fresh(), seen: Json[] = [];
   k.reg.define({ name: "t.probe", doc: "Records its args and writes one asset.", tier: "high", params: { v: optional ? { shape, optional: true } : { shape } },
     run(w, p, a) { seen.push(a as Json); w.add(p, gid(0x99 + seen.length), "plain"); } });
-  return { k, seen, go: (args: Json | undefined) => k.aw.gestures.do(args === undefined ? { name: "t.probe" } : { name: "t.probe", args }) };
+  return { k, seen, go: (args: Json | undefined) => doCall(k.aw.gestures, args === undefined ? { name: "t.probe" } : { name: "t.probe", args }) };
 }
 const G1 = gid(1), G2 = gid(2);
 /** 每种样子：对的值、错的值（错的那句话）。 */
@@ -138,7 +139,7 @@ describe("大刀第十八刀测试第 2 条（第二十刀：十种）：样子�
   it("样子之外的检查归 run：run 抛 = 照样什么都没写", () => {
     const k = fresh(), h = k.aw.history, before = k.look(true);
     k.reg.define({ name: "t.half", doc: "Writes, then throws.", tier: "high", params: { g: { shape: { kind: "guid" } } }, run(w, p, a) { w.add(p, a.g as string, "plain"); throw new Error("t.half: not now"); } });
-    throwsRe(() => k.aw.gestures.do({ name: "t.half", args: { g: G1 } }), /^t\.half: not now$/, "run 自己的检查");
+    throwsRe(() => doCall(k.aw.gestures, { name: "t.half", args: { g: G1 } }), /^t\.half: not now$/, "run 自己的检查");
     eq(k.look(true), before, "没写"); eq(h.entries().length, 0, "历史没多");
   });
 });
