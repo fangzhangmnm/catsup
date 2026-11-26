@@ -6545,7 +6545,7 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
 
 ### 己、名字
 
-`repoint` 这个词（产品 4 个文件 16 处）词典里已改叫 remap users。命令名 `asset.repoint` 是契约里的名字，改它要 user 批【等】；库里面的函数名跟着命令名走。
+命令早已改叫 `asset.remapUsers`；库里面还叫 `repoint` 的函数和文件里的字（产品 4 个文件 16 处）跟着改成 remapUsers。纯改名，统筹定，不用等。（11-26 03:0x 更正：草稿原来写「命令名还是 asset.repoint」是错的。）
 
 ### 统筹还没审到的（这一刀不包括）
 
