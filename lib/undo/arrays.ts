@@ -9,6 +9,7 @@
 //   · 落定封的记录 = 和开头比真不一样的那几样；活不活换了的行，它在每一列的数都抄进记录（以后被别的死行操作盖掉也还原得回来）。
 // 死掉的行里的值没有意义：比、报都不看；记录里还是带着，好让对调能原样来回。
 // 成批直接改（touch，大刀第四刀第 1 节）：声明的那一下把这些行记进三本账，之后写数组不经过表；
+//   第二十五刀第 1 段：声明的行严格递增就不去重；每本账一趟记完（CellBook.noteMany，和一行一行记的结果一样）。edited 2026-11-26 by Claude Opus 5.5
 //   立记号、回到记号、发布、落定、取消，这张表加行、加列、删列（和整张拿掉）之后视图失效；
 //   落定时照这一步旧值的账查碰过的 f64 格是不是有限的数（那里每一格只有一次，touch 多少次账都不涨）。
 // 写之前交给核心的 where（第八刀第 2 节）= ArraysWriteSite：哪张表、哪一列；不是对着一列的写（加表、删表、加行、删行）column = null。
@@ -152,6 +153,41 @@ class CellBook {
     for (let j = 0; j < w; j++) this.vals[i * w + j] = c.data[r * w + j];
     if (this.has) this.has[i] = c.has![r];
   }
+  /** 一批行（不许重复）在这本账里还没记过的记下来（成批直接改那一下用；第二十五刀第 1 段）。和一行一行叫 note 记成一样：
+   *  同样的先后、同样的数，号的数组长成一样大，账里的数组长成一样大。号的数组只取一次；先数要记几行、数组一次长够；
+   *  连着的一段没记过的行整段抄。 */
+  noteMany(rows: Int32Array): void {
+    const c = this.col, k = rows.length;
+    if (!k) return;
+    let maxR = 0;
+    for (let i = 0; i < k; i++) if (rows[i] > maxR) maxR = rows[i];
+    const st = stampsFor(c.stamps, c.tab._gen(), this.kind, maxR, c.tab._capacity()), id = this.id;
+    let fresh = 0;
+    for (let i = 0; i < k; i++) if (st[rows[i]] !== id) fresh++;
+    if (!fresh) return;
+    const need = this.n + fresh, w = c.w;
+    let m = this.rows.length;
+    while (m < need) m *= 2;
+    if (m !== this.rows.length) {
+      const rr = new Int32Array(m); rr.set(this.rows); this.rows = rr;
+      const v = TYPES[c.spec.type].make(m * w); v.set(this.vals); this.vals = v;
+      if (this.has) { const h = new Uint8Array(m); h.set(this.has); this.has = h; }
+    }
+    const out = this.rows, vals = this.vals, has = this.has, data = c.data, ch = c.has;
+    let n = this.n, i = 0;
+    while (i < k) {
+      const r = rows[i];
+      if (st[r] === id) { i++; continue; }
+      let j = i + 1;
+      while (j < k && rows[j] === rows[j - 1] + 1 && st[rows[j]] !== id) j++;
+      const len = j - i;
+      for (let x = 0; x < len; x++) { st[r + x] = id; out[n + x] = r + x; }
+      vals.set(data.subarray(r * w, (r + len) * w), n * w);
+      if (has) has.set(ch!.subarray(r, r + len), n);
+      n += len; i = j;
+    }
+    this.n = n;
+  }
   noted(r: number): boolean { const st = stampsNow(this.col.stamps, this.col.tab._gen(), this.kind); return !!st && r < st.length && st[r] === this.id; }
   hasBefore(i: number): number { return this.has ? this.has[i] : 1; }
   /** 换一轮号：换成新号，记过的行重新盖上。 */
@@ -201,6 +237,12 @@ class Base {
   colOrder = new Map<Tab, string[]>();
   cells = new Map<Col, CellBook>();
   noteCell(col: Col, r: number): void { let b = this.cells.get(col); if (!b) this.cells.set(col, (b = new CellBook(col, this.kind, this.id))); b.note(r); }
+  /** 一批行（不许重复）：没有行 = 不开这一列的账（和一行一行记一样）。 */
+  noteCells(col: Col, rows: Int32Array): void {
+    if (!rows.length) return;
+    let b = this.cells.get(col); if (!b) this.cells.set(col, (b = new CellBook(col, this.kind, this.id)));
+    b.noteMany(rows);
+  }
   noteAlive(tab: Tab, r: number): void { let b = this.alive.get(tab); if (!b) this.alive.set(tab, (b = new AliveBook(tab, this.kind, this.id))); b.note(r); }
   empty(): boolean { return !this.tables.size && !this.tableOrder && !this.alive.size && !this.cols.size && !this.colOrder.size && !this.cells.size; }
 }
@@ -399,9 +441,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
 
   /** @internal 一下写进日志。 */
   _logPush(e: LogEntry): void { this._log.push(e); }
-  /** @internal 交出一个成批改的视图：这些行记进三本账（这一步开头的、上一次发布以来的、这一段回到记号用的）。 */
+  /** @internal 交出一个成批改的视图：这些行（不重复）记进三本账（这一步开头的、上一次发布以来的、这一段回到记号用的），每本账一趟。 */
   _touch(col: Col, rows: Int32Array): Touch {
-    for (const r of rows) { this._noteCell(col, r); this._noteSeg(col, r); }
+    for (const b of this._bases()) b.noteCells(col, rows);
+    this._segs[this._segs.length - 1].noteCells(col, rows);
     const v = new Touch(this, col, rows);
     this._views.push(v);
     return v;
@@ -790,12 +833,17 @@ class Tab implements ArrayTable {
     const col = this._col(column);
     if (col.spec.type !== "f64") throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: only f64 columns (this one is ${col.spec.type})`);
     const rs = this._rowsOk(rows, `touch ${column}`, false);
-    // 去重，照给的先后
-    const seen = new Set<number>(), out: number[] = [];
-    for (const r of rs) if (!seen.has(r)) { seen.add(r); out.push(r); }
+    // 去重，照给的先后。严格递增 = 不可能有重复，原样用（_rowsOk 交回的本来就是新的一份；第二十五刀第 1 段）
+    let out = rs, up = true;
+    for (let i = 1; i < rs.length; i++) if (rs[i] <= rs[i - 1]) { up = false; break; }
+    if (!up) {
+      const seen = new Set<number>(), o: number[] = [];
+      for (const r of rs) if (!seen.has(r)) { seen.add(r); o.push(r); }
+      out = Int32Array.from(o);
+    }
     if (col.has) for (const r of out) if (!col.has[r]) throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: row ${r} has no value (setHas it first)`);
     this._before(pass, col.site, `touch ${column}`);
-    return this._a._touch(col, Int32Array.from(out));
+    return this._a._touch(col, out);
   }
   /** fill 填好这一格的数、交回「有没有」。 */
   private _writeCells(col: Col, rs: Int32Array, fill: (i: number, buf: Float64Array, r: number) => number): void {
