@@ -5729,6 +5729,19 @@ export interface Document {
 10. 守卫两条；清单三段（底层 6、上层 10、历史 2）不过期。
 11. 现有全套照过。
 
+### 补：小弟第 1 段之后问的四件（统筹 11-25 21:2x 定）
+
+1. **「坏了」时重算哪些表：名单上的全部。** 给 `lib/derived` 的 `DerivedList` 加一个口 `rebuildAll(): readonly { readonly name: string; readonly error: unknown | null }[]`：照名字的先后把名单上每张表 `rebuild()` 一遍；哪张抛了，记下它的错、接着做下一张；交回每张的结果（`error` 是 `null` = 重算成了）。document 在历史作废时叫它。
+   - 为什么不是「只重算登记单交回来的那几张」：那样一张表只要建了却没交回来，坏了之后就没人重算它，又是一处靠人记得。名单是唯一知道全部表的地方。
+   - 第十七刀说名单「只被问，不叫任何表做事」，那句话管的是平时的同步（名单不当调度的中心）。这个口只在「坏了，全部整张重来」时用，不调度平时的补账。注释照这个改。
+   - 这是元婴里面多的一个口，不在 document 对外的面上。统筹定的，已经告诉 user。
+2. **`onBroken` 交的东西**：`{ who, why, tables, problems }`；`tables` 就是 `rebuildAll()` 交回来的那一份（`{ name, error }`）；`problems` = 从头查规矩的结果。不用 `fault` 这个词（它在名单上的意思是第一次坏的那个错）。
+3. **清单第三段的常量**叫 `HISTORY_ACTIONS`，每行 `{ name, doc }`。
+4. 你照现成规矩做的三件，都同意：
+   - `modifyPreviousCommand` 把原来那一条重跑回来时也抛了 = 算命令用错了：取消整个手势，再抛。
+   - 没有哪张登记单交 `parts` 时，读 `parts`、`partGraph` 抛，错里写清没有登记单交了它；`dependency` 同理。两张登记单交同一样 = 建的时候抛。
+   - `file` 交出去的是一个只转手的对象，从它摸不到工件。加一条测试：它转手的成员 = 文件库那个对象对外的成员去掉 `workpiece`，文件库以后加了成员而这里没跟上，这条测试会红。
+
 ### 这一刀不做、记着的
 
 - `reopenGesture`；读的口改名；`cursor` 改名（user 说 openCursor 怪，新名字没定）。
