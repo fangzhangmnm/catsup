@@ -269,7 +269,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       let r: "committed" | "nothing";
       try { doc.publishFrame(); r = doc.commitGesture(); }
       catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `${cur.a.title}：没改成，还是原来那样（${why(e)}）` }); return; }
-      if (r !== "committed") { doc.redo(); set({ hint: `${cur.a.title}：按这个值和原来一样，没改` }); return; }   // 新的那一下什么都没变：原来那一步在重做那一头，重做回来
+      if (r !== "committed") { doc.redo(); set({ hint: `${cur.a.title}：按这个值做出来什么都没变，刚才那一步原样留着` }); return; }   // 新的那一下什么都没变：原来那一步在重做那一头，重做回来
       after = { a: cur.a, calls: now! };
       set({ after: { ...shown, values: next }, hint: "" });
     },
