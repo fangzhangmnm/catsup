@@ -52,7 +52,7 @@
 | `markGesture()`、`backToMark(k)` | `mark`、`backTo` | 立一个记号；回到第 k 个记号，它之后跑的都退掉 | 原子 |
 | `publishFrame()` | `flush` | 把这一帧发布出去，让显示跟上。不落定 | 原子 |
 | `reopenGesture()` | `reopen` | 把历史最上面那个手势重新打开（下面单说） | 原子 |
-| **`runGesture(commands)`** | `do` | **一口气做完一个手势**：开，依次跑这几条命令，落定。抛了就取消，什么都没变 | 糖。新名字，替掉 `doCommand`（你说那个名字有问题） |
+| **`runGesture(commands)`** | `do` | **一口气做完一个手势**：开，依次跑这几条命令，落定。抛了就取消，什么都没变 | 糖。名字你批了（1.604），替掉 `doCommand` |
 | `history.undo`、`history.redo` | 历史上的 `undo`、`redo` | 撤销、重做一个手势 | 原子。你批了：进元婴 |
 
 **手势里面，对命令的**
@@ -268,7 +268,7 @@
 
 已经回了的：「正确性包不包括不丢东西」撤掉（1.593）；字节加带范围的、几何要解决（1.594）。
 
-1. **名字**：`beginGesture`、`commitGesture`、`asset.setPropertyValues` 你批了（1.600）；`doCommand` 你说有问题（1.603），提议换成 `runGesture`，等你定。同一路的（`cancelGesture`、`reopenGesture`、`runCommand`、`markGesture`、`backToMark`、`asset.insertPropertyItems`、`asset.removePropertyValues`）我照同一条规矩用。还没点头的：读的口、开账和登记表的口、字节和几何的原子、`publishFrame`。
+1. **名字**：`beginGesture`、`commitGesture`、`asset.setPropertyValues` 你批了（1.600）；`doCommand` 换成 `runGesture`，你批了（1.604）。同一路的（`cancelGesture`、`reopenGesture`、`runCommand`、`markGesture`、`backToMark`、`asset.insertPropertyItems`、`asset.removePropertyValues`）我照同一条规矩用。还没点头的：读的口、开账和登记表的口、字节和几何的原子、`publishFrame`。
 1½. **两条糖留不留**：`runGesture`（原来的 `doCommand`）、`previewCommand`。它们都拼得出来。
 2. **「一种图元」叫 domain**：查了，Blender 就这么叫（attribute domain）。用它；你还觉得怪再说。
 3. **加一条原子 `asset.copy`。** 不加的话，「抄」只能在糖里面叫，外面够不着。
