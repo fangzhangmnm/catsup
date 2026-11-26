@@ -10,6 +10,9 @@
 //   （画在笔没抬时只在 begin 那一下登记，之后直接写内核）；落定时这一步碰过的也交给落定那一次发布去问。
 // 写之前交给核心的 where（第八刀第 2 节）= BlobsWriteSite：哪一个、它里面的哪一块；整个换 = area 是 null，
 //   里面的写 = 那个 blob 自己说的一块（字符串）。里面变了的报哪几块（areas）：不许空，可以多报，不许漏。edited 2026-11-23 by Claude Opus 5.5（大刀第八刀）
+// 账（openCursor，大刀第二十三刀第 1 节）：每本开着的账记「上一次 take 到现在哪几个名字写过」——名字下放、换、拿掉（含打开文件放进来、回到记号、对调），
+//   里面被写（beforeWrite）、对调了里面。不按块记。里面能改的：一步开着时，这一步里里面被写过的每一次 take 都报（同上面「不许漏报」那一句）；
+//   落定、回到记号时再记一次。没有账开着 = 一点不多花。edited 2026-11-25 by Claude Opus 5.5（大刀第二十三刀）
 import type { Workpiece, WorkpieceComponent, WritePass } from "./core.ts";
 import { show } from "./show.ts";
 
@@ -52,6 +55,8 @@ export interface BlobChange {
   readonly inside: ({ readonly areas: readonly string[] } & object) | null;
 }
 export interface BlobsChanges { readonly changed: readonly BlobChange[] }
+/** 一本账：take 交「上一次 take 到现在」写过的名字（没有 = null），交完清掉；close 之后不再记。 */
+export interface BlobsCursor { take(): ReadonlySet<string> | null; close(): void }
 
 type B = WorkpieceBlob;
 type Val = B | undefined;
@@ -80,10 +85,35 @@ export class Blobs implements WorkpieceComponent<Rec> {
   private _pub = new Map<string, Val>();
   /** 上一次发布到现在里面可能变了的 blob（被写过、回到记号、对调过）。 */
   private _pubTouched = new Set<B>();
+  /** 开着的账（第二十三刀第 1 节）。 */
+  private readonly _cursors = new Set<{ acc: Set<string> }>();
 
   constructor(wp: Workpiece, name: string) {
     this.name = name; this._wp = wp;
     wp.attach(this);
+  }
+
+  /** 第二十三刀第 1 节：开一本「哪几个名字写过」的账。没有账开着 = 一点不多花。 */
+  openCursor(): BlobsCursor {
+    const me = { acc: new Set<string>() }, all = this._cursors, touched = this._touched, keyOf = this._keyOf;
+    let closed = false;
+    all.add(me);
+    return Object.freeze({
+      take(): ReadonlySet<string> | null {
+        if (closed) return null;
+        const acc = me.acc;
+        me.acc = new Set();
+        // 一步开着时：这一步里里面被写过的，每一次 take 都报（画在笔没抬时只在 begin 那一下登记）
+        for (const b of touched) { const k = keyOf.get(b); if (k !== undefined) acc.add(k); }
+        if (!acc.size) return null;
+        return Object.freeze(new Set([...acc].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))));
+      },
+      close(): void { closed = true; all.delete(me); },
+    });
+  }
+  private _noteCur(key: string | undefined): void {
+    if (key === undefined || !this._cursors.size) return;
+    for (const c of this._cursors) c.acc.add(key);
   }
 
   get(key: string): B | undefined { return this._cur.get(key); }
@@ -140,11 +170,13 @@ export class Blobs implements WorkpieceComponent<Rec> {
       for (let i = 0; i < this._marks.length; i++) b.inside!.mark();   // 补立：它第一次被写之前立过的记号
     }
     this._pubTouched.add(b);
+    this._noteCur(key);
   }
 
   /** 名字下换人（记发布的账、数谁拿着）。先加后减，减到 0 = release。pub = false：打开文件时放进去，不进发布的账。 */
   private _put(key: string, v: Val, pub = true): void {
     const old = this._cur.get(key);
+    this._noteCur(key);
     if (pub && !this._pub.has(key)) this._pub.set(key, old);
     if (old === v) return;
     if (v !== undefined) { this._bind(v); this._inc(v); this._keyOf.set(v, key); this._cur.set(key, v); }
@@ -183,7 +215,7 @@ export class Blobs implements WorkpieceComponent<Rec> {
   rewindTo(k: number): void {
     const to = k === 0 ? 0 : this._marks[k - 1];
     if (to === undefined) throw new Error(`blobs ${this.name}: no mark ${k}`);
-    for (const b of [...this._touched]) { b.inside!.rewindTo(k); this._pubTouched.add(b); }
+    for (const b of [...this._touched]) { b.inside!.rewindTo(k); this._pubTouched.add(b); this._noteCur(this._keyOf.get(b)); }
     while (this._log.length > to) { const { key, prev } = this._log.pop()!; this._put(key, prev); this._dec(prev); }
     this._marks.length = k;
     this._seg = new Set();
@@ -208,7 +240,7 @@ export class Blobs implements WorkpieceComponent<Rec> {
     this._recRefs(rec, 1);
     const log = this._log;
     // 落定那一次发布要问到这一步碰过的（上一次发布之后它们可能没再登记）
-    for (const b of this._touched) this._pubTouched.add(b);
+    for (const b of this._touched) { this._pubTouched.add(b); this._noteCur(this._keyOf.get(b)); }
     this._log = []; this._marks = []; this._seg = new Set(); this._touched.clear();
     for (const e of log) this._dec(e.prev);
     if (!names.size && !inner.size) return null;
@@ -230,7 +262,7 @@ export class Blobs implements WorkpieceComponent<Rec> {
     for (const key of rec.names.keys()) back.names.set(key, this._cur.get(key));
     this._recRefs(back, 1);
     for (const [key, v] of rec.names) this._put(key, v);
-    for (const b of rec.inner.keys()) this._pubTouched.add(b);
+    for (const b of rec.inner.keys()) { this._pubTouched.add(b); this._noteCur(this._keyOf.get(b)); }
     this._recRefs(rec, -1);
     return back;
   }

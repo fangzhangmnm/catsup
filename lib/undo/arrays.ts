@@ -13,6 +13,10 @@
 //   落定时照这一步旧值的账查碰过的 f64 格是不是有限的数（那里每一格只有一次，touch 多少次账都不涨）。
 // 写之前交给核心的 where（第八刀第 2 节）= ArraysWriteSite：哪张表、哪一列；不是对着一列的写（加表、删表、加行、删行）column = null。
 //   对着同一列反复写交同一个对象（列自己带一份），表那一级的也是表自己带一份。edited 2026-11-23 by Claude Opus 5.5（大刀第八刀）
+// 账（openCursor，大刀第二十三刀第 1 节）：每本开着的账记「上一次 take 到现在哪张表的哪一列写过」——往两份底账记一笔的每一处都往账上记一笔
+//   （一下写、回到记号 / 取消倒回去的每一处、对调记录里的每一处、打开文件放进来的一整张）。不按行记：一下写记一次，不随行数涨。
+//   成批直接改的视图：从声明到失效，每一次 take 都报它那一列；失效之后的第一次 take 再报一次。没有账开着 = 一点不多花。
+//   多报的地方（可以多报，不许漏）：加列、删列那一列的名字也进 columns；对调 / 倒回去碰到的列都报，不比是不是真变了。edited 2026-11-25 by Claude Opus 5.5（大刀第二十三刀）
 // 本文件只 import core.ts、show.ts。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
@@ -43,6 +47,22 @@ export interface TouchView {
   /** 可以直接写的整列（end × width 个数）。只许写 rows 里的行。失效之后读它 = 抛。 */
   readonly data: Float64Array;
 }
+/** 账上一张表的那一份（第二十三刀第 1 节）。 */
+export interface TableTouched {
+  /** 整张加了、拿掉了、换了（打开文件放进来的也算）：true = 整张重新看。 */
+  readonly whole: boolean;
+  /** 活着的行变了（加行、删行；回到记号 / 对调换了活不活的也算）：true = 每一列都当变了。 */
+  readonly rows: boolean;
+  /** 列加了、删了（删了又加回一个同名的也算）。 */
+  readonly columnsChanged: boolean;
+  /** 写过的列的名字：去过重、照字符串排好。 */
+  readonly columns: readonly string[];
+}
+/** 一本账：take 交「上一次 take 到现在」写过的（没有 = null），交完清掉；close 之后不再记。 */
+export interface ArraysCursor { take(): ReadonlyMap<string, TableTouched> | null; close(): void }
+interface Acc { whole: boolean; rows: boolean; cols: boolean; names: Set<string> }
+type CurAcc = Map<string, Acc>;
+
 export interface ArraysChanges {
   readonly tables: ReadonlyMap<string, TableChanges>;
   readonly tablesAdded: readonly string[]; readonly tablesRemoved: readonly string[];
@@ -205,6 +225,8 @@ export class Arrays implements WorkpieceComponent<Rec> {
   private _segs: Base[] = [this._book(K_SEG)];
   /** 还有效的成批改的视图。 */
   private _views: Touch[] = [];
+  /** 开着的账（第二十三刀第 1 节）。 */
+  private readonly _cursors = new Set<{ acc: CurAcc }>();
 
   /** @internal 开发和测试用的自查开着没有。 */ readonly _devChecks: boolean;
   /** devChecks（开发和测试用）：每次发布之前查有没有人绕过表直接改了数组；表长大时换下来的旧数组整条填毒值。 */
@@ -249,6 +271,35 @@ export class Arrays implements WorkpieceComponent<Rec> {
     }
   }
 
+  /** 第二十三刀第 1 节：开一本「哪张表的哪一列写过」的账。没有账开着 = 一点不多花。 */
+  openCursor(): ArraysCursor {
+    const me = { acc: new Map() as CurAcc }, all = this._cursors, views = () => this._views;
+    let closed = false;
+    all.add(me);
+    return Object.freeze({
+      take(): ReadonlyMap<string, TableTouched> | null {
+        if (closed) return null;
+        const acc = me.acc;
+        me.acc = new Map();
+        // 还活着的视图：每一次 take 都报它那一列
+        for (const v of views()) noteAcc(acc, v._col.tab.name, "col", v._col.spec.name);
+        if (!acc.size) return null;
+        const out = new Map<string, TableTouched>();
+        for (const k of [...acc.keys()].sort(byStr)) {
+          const a = acc.get(k)!;
+          out.set(k, Object.freeze({ whole: a.whole, rows: a.rows, columnsChanged: a.cols, columns: Object.freeze([...a.names].sort(byStr)) }));
+        }
+        return out;
+      },
+      close(): void { closed = true; all.delete(me); },
+    });
+  }
+  /** @internal 往每本开着的账上记一笔：哪张表、哪一样（整张 / 活着的行 / 列加删 / 写了一列）。 */
+  _noteCur(table: string, what: "whole" | "rows" | "cols" | "col", column?: string): void {
+    if (!this._cursors.size) return;
+    for (const c of this._cursors) noteAcc(c.acc, table, what, column);
+  }
+
   names(): readonly string[] { return [...this._tables.keys()]; }
   table(name: string): ArrayTable | undefined { return this._tables.get(name); }
 
@@ -258,6 +309,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     if (this._tables.has(name)) throw new Error(`arrays ${this.name}: table ${name} is already there`);
     const t = this._build(name, rows, columns);
     this._tables.set(name, t);
+    this._noteCur(name, "whole");
     // devChecks：放进来那一刻就有照片，从这时起绕过表改数组都抓得到，不用等第一次发布（第 68 条 S3）
     if (this._devChecks) for (const c of t._cols.values()) this._photo.set(c, { data: c.data.slice(0, t.end * c.w), has: c.has ? c.has.slice(0, t.end) : null });
   }
@@ -323,7 +375,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
   private _bases(): Base[] { return this._wp.open ? [this._step, this._pub] : [this._pub]; }
 
   private _setTable(name: string, tab: Tab | undefined, order: string[] | null): void {
-    this._noteTable(name); this._noteTableOrder();
+    this._noteTable(name); this._noteTableOrder(); this._noteCur(name, "whole");
     if (tab) this._tables.set(name, tab); else this._tables.delete(name);
     if (order) this._reorderTables(order);
   }
@@ -347,7 +399,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
   _dropViews(tab?: Tab): void {
     if (!this._views.length) return;
     const keep: Touch[] = [];
-    for (const v of this._views) { if (tab && v._col.tab !== tab) keep.push(v); else v._valid = false; }
+    for (const v of this._views) { if (tab && v._col.tab !== tab) keep.push(v); else { v._valid = false; this._noteCur(v._col.tab.name, "col", v._col.spec.name); } }
     this._views = keep;
   }
 
@@ -360,7 +412,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     // 从最后一段往回：先把这一段账上的格放回去，再倒着撤这一段的结构
     while (this._segs.length > k) {
       const i = this._segs.length - 1, seg = this._segs.pop()!;
-      for (const b of seg.cells.values()) for (let x = 0; x < b.n; x++) writeRaw(this, b.col, b.rows[x], b.vals, x * b.col.w, b.hasBefore(x), false);
+      for (const b of seg.cells.values()) { if (b.n) this._noteCur(b.col.tab.name, "col", b.col.spec.name); for (let x = 0; x < b.n; x++) writeRaw(this, b.col, b.rows[x], b.vals, x * b.col.w, b.hasBefore(x), false); }
       const start = i === 0 ? 0 : this._marks[i - 1];
       while (this._log.length > start) this._undoOne(this._log.pop()!);
     }
@@ -369,8 +421,8 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
   private _undoOne(e: LogEntry): void {
     switch (e.t) {
-      case "addRows": for (const r of e.rows) e.tab._setAlive(r, 0); return;
-      case "removeRows": for (const r of e.rows) e.tab._setAlive(r, 1); return;
+      case "addRows": this._noteCur(e.tab.name, "rows"); for (const r of e.rows) e.tab._setAlive(r, 0); return;
+      case "removeRows": this._noteCur(e.tab.name, "rows"); for (const r of e.rows) e.tab._setAlive(r, 1); return;
       case "addCol": e.tab._putCol(e.col.spec.name, undefined, null); return;
       case "removeCol": e.tab._putCol(e.col.spec.name, e.col, e.order); return;
       case "addTable": this._setTable(e.name, undefined, null); return;
@@ -411,6 +463,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
       for (const { name, col } of p.cols) p.tab._putCol(name, col, null);
       if (p.colOrder) p.tab._reorderCols(p.colOrder);
       for (const c of p.cells) {
+        this._noteCur(c.col.tab.name, "col", c.col.spec.name);
         const col = c.col, w = col.w, cur = TYPES[col.spec.type].make(c.rows.length * w), curHas = c.has ? new Uint8Array(c.rows.length) : null;
         c.rows.forEach((r, i) => {
           col.tab._fit(r + 1, col);
@@ -421,6 +474,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
         bp.cells.push({ col, rows: c.rows, vals: cur, has: curHas });
       }
       if (p.alive) {
+        this._noteCur(p.tab.name, "rows");
         const cur = new Uint8Array(p.alive.rows.length);
         p.alive.rows.forEach((r, i) => { cur[i] = p.tab._alive[r] ?? 0; p.tab._setAlive(r, p.alive!.bits[i]); });
         bp.alive = { rows: p.alive.rows, bits: cur };
@@ -450,6 +504,14 @@ export class Arrays implements WorkpieceComponent<Rec> {
 }
 
 /** 写一格：先把要写的那一格记进账（这一步开头的、上一次发布以来的；seg = 这一步里的写，再记进这一段回到记号用的账），再写。 */
+const byStr = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
+function noteAcc(acc: CurAcc, table: string, what: "whole" | "rows" | "cols" | "col", column?: string): void {
+  let a = acc.get(table);
+  if (!a) acc.set(table, (a = { whole: false, rows: false, cols: false, names: new Set() }));
+  if (what === "whole") a.whole = true;
+  else if (what === "rows") a.rows = true;
+  else { if (what === "cols") a.cols = true; if (column !== undefined) a.names.add(column); }
+}
 function writeRaw(a: Arrays, col: Col, row: number, src: ArrayLike<number>, off: number, has: number, seg: boolean): void {
   col.tab._fit(row + 1, col);
   a._noteCell(col, row);
@@ -669,6 +731,7 @@ class Tab implements ArrayTable {
     this._a._dropViews(this);
     this._fit(rows[rows.length - 1] + 1);
     this._a._logPush({ t: "addRows", tab: this, rows });
+    this._a._noteCur(this.name, "rows");
     for (const col of this._cols.values()) { const z = new Float64Array(col.w); for (const r of rows) writeRaw(this._a, col, r, z, 0, 0, true); }
     for (const x of rows) this._setAlive(x, 1);
     this._lo = Math.max(this._lo, lo);
@@ -680,6 +743,7 @@ class Tab implements ArrayTable {
     this._before(pass, this._site, "removeRows");
     if (!rs.length) return;
     this._a._logPush({ t: "removeRows", tab: this, rows: rs });
+    this._a._noteCur(this.name, "rows");
     for (const r of rs) this._setAlive(r, 0);
   }
   set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void {
@@ -713,6 +777,7 @@ class Tab implements ArrayTable {
   /** fill 填好这一格的数、交回「有没有」。 */
   private _writeCells(col: Col, rs: Int32Array, fill: (i: number, buf: Float64Array, r: number) => number): void {
     if (!rs.length) return;
+    this._a._noteCur(this.name, "col", col.spec.name);
     const buf = new Float64Array(col.w);
     rs.forEach((r, i) => { const h = fill(i, buf, r); writeRaw(this._a, col, r, buf, 0, h, true); });
   }
@@ -746,7 +811,7 @@ class Tab implements ArrayTable {
     return { spec, w, data: arr, has: h, tab: this, site: Object.freeze({ table: this.name, column: spec.name }), stamps: new Stamps() };
   }
   /** @internal */ _putCol(name: string, col: Col | undefined, order: string[] | null): void {
-    this._a._noteCol(this, name);
+    this._a._noteCol(this, name); this._a._noteCur(this.name, "cols", name);
     if (col) { this._fitCol(col); this._cols.set(name, col); } else this._cols.delete(name);
     if (order) this._reorderCols(order);
   }

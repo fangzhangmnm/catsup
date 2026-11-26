@@ -19,7 +19,7 @@
 //   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
 // lib/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
 import type { AssetChanges, AssetCursor, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Rule, RuleProblem, Sources } from "../asset-workpiece/index.ts";
-import { CommandMisuseError, type Call, type Gesture, type Json } from "../undo/index.ts";
+import { CommandMisuseError, sameJson, type Call, type Gesture, type Json } from "../undo/index.ts";
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
@@ -170,12 +170,12 @@ function finish(a: Assembly, file: CatsupFile): Document {
   return new Doc(aw, file, a);
 }
 
-/** 每张表两张照片逐字一样、拍的时候没抛；不是 = 抛，错里写清哪几张表。 */
+/** 每张表两张照片按结构一样（sameJson：字典不看键的先后，第二十三刀第 0 节）、拍的时候没抛；不是 = 抛，错里写清哪几张表。 */
 function comparePhotos(list: DerivedList, when: string): void {
   const bad: string[] = [];
   for (const p of list.photos()) {
     if (p.error !== null) bad.push(`${p.name}: taking its photos threw ${String((p.error as Error)?.message ?? p.error)}`);
-    else if (JSON.stringify(p.snapshot) !== JSON.stringify(p.scratch)) bad.push(`${p.name}: its snapshot differs from a recount from scratch`);
+    else if (p.scratch === undefined || !sameJson(p.snapshot, p.scratch)) bad.push(`${p.name}: its snapshot differs from a recount from scratch`);
   }
   if (bad.length) throw new Error(`${when}: ${bad.join("; ")}`);
 }
