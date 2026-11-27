@@ -57,8 +57,8 @@ export interface Photo { readonly name: string; readonly loadBearing: boolean; r
  *  只有一个口叫表做事：rebuildAll，坏了（比如整条历史作废）、全部整张重来时用。 */
 export class DerivedList {
   readonly #rows = new Map<string, Listed>();
-  /** 登记一张表。名字重了 = 抛。 */
-  add(name: string, table: Listed): void {
+  /** 登记一张表。名字重了 = 抛。交回拿掉这一行的函数（大刀第四十三刀）：只拿掉自己登记的那一行；叫第二次、那一行已经换成别的表 = 什么都不做。 */
+  add(name: string, table: Listed): () => void {
     if (typeof name !== "string" || !name) throw new Error("DerivedList.add: name is a non-empty string");
     if (!table || typeof table !== "object") throw new Error(`DerivedList.add ${name}: the table is an object with rebuild(), fault, loadBearing, snapshot() and scratch()`);
     const miss: string[] = [];
@@ -68,6 +68,7 @@ export class DerivedList {
     if (miss.length) throw new Error(`DerivedList.add ${name}: ${miss.join("; ")}`);
     if (this.#rows.has(name)) throw new Error(`DerivedList.add: ${name} is already listed`);
     this.#rows.set(name, table);
+    return () => { if (this.#rows.get(name) === table) this.#rows.delete(name); };
   }
   /** 有哪些表、各自承不承重、坏没坏过（照名字排）。 */
   list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly fault: { readonly error: unknown } | null }[] {
@@ -106,18 +107,21 @@ export interface StampQuery<K> {
   modifiedInStep(key: K): boolean;
 }
 /** 照戳留一份（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5）：每样东西留一份算好的，记着留的时候它的戳。
- *  get(key, compute)：这一步里写过 = 现算、不留，原来留着的那份不动；没写过、戳和留的时候一样 = 交回留着的；戳不一样或者没留过 = 算、留下；
+ *  compute 在构造时给一次（大刀第四十三刀）。get(key)：这一步里写过 = 现算、不留，原来留着的那份不动；没写过、戳和留的时候一样 = 交回留着的；戳不一样或者没留过 = 算、留下；
  *  戳是 null = 现算、不留。只用传进来的问法，不读别的；不知道留的是什么。
  *  靠的是工件的承诺：没写过 = 算改过的地方就是戳说的那一份。所以 compute 只许读算改过的地方（不算改过的地方变了，戳不换，留着的会旧）。
  *  代价（指导意见）：问一次 = 问一次 modifiedInStep + 读一次戳；留着的随用到的东西涨，不用的谁留着谁放（forgetExcept）。 */
 export class KeepByStamp<K, V> {
   readonly #q: StampQuery<K>;
+  readonly #compute: (key: K) => V;
   readonly #kept = new Map<K, { readonly stamp: string; readonly value: V }>();
-  constructor(query: StampQuery<K>) {
+  constructor(query: StampQuery<K>, compute: (key: K) => V) {
     if (!query || typeof query.stamp !== "function" || typeof query.modifiedInStep !== "function") throw new Error("KeepByStamp: the query is { stamp(key), modifiedInStep(key) }");
-    this.#q = query;
+    if (typeof compute !== "function") throw new Error("KeepByStamp: compute is a function (key) => value");
+    this.#q = query; this.#compute = compute;
   }
-  get(key: K, compute: (key: K) => V): V {
+  get(key: K): V {
+    const compute = this.#compute;
     if (this.#q.modifiedInStep(key)) return compute(key);
     const stamp = this.#q.stamp(key);
     if (stamp === null) return compute(key);
@@ -129,8 +133,8 @@ export class KeepByStamp<K, V> {
   }
   /** 留着的只留这几样（别的放掉）。 */
   forgetExcept(keep: ReadonlySet<K>): void { for (const k of [...this.#kept.keys()]) if (!keep.has(k)) this.#kept.delete(k); }
-  /** 留着的那几份（量用）。 */
-  values(): IterableIterator<V> { const it = this.#kept.values(); return (function* () { for (const x of it) yield x.value; })(); }
+  /** 留着的是哪几样（拍照用：照它们拍 get 现在交的、和从头算的）。一份拷贝。 */
+  keys(): K[] { return [...this.#kept.keys()]; }
   clear(): void { this.#kept.clear(); }
 }
 

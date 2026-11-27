@@ -32,7 +32,7 @@ import { translateAux } from "../look/aux.ts";
 import { handleAux } from "../view/handle-aux.ts";
 import { handleDraw } from "../tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { openSnapCache } from "../snap/cache.ts";
+import { openSnapCache, openSnapShapes } from "../snap/cache.ts";
 import { openToolBase, type PointerInput } from "../tools/base.ts";
 import type { Device } from "../tools/tool.ts";
 import { TOOLS } from "../tools/index.ts";
@@ -65,7 +65,7 @@ const wb = openWorkbench(WORKBENCH_KEYS);
 
 // ---------- 工具底座 ----------
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
-const snap = openSnapCache(doc, doc.placeChanges);
+const snap = openSnapCache(doc, doc.placeChanges, openSnapShapes(doc));   // 样子每份 document 只开一次（大刀第四十三刀）
 const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
 base.setTool(wb.get(TOOL, SCENE));
 

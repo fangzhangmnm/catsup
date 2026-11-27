@@ -11,23 +11,43 @@
 //     账上有任何东西（含摆放的账交来的边，交 null = 从头重算过）= 世界重摆（walk 一趟，样子照上面认）；摆出来和上一次一样的那几份摆放原样交回（同一个对象：索引靠它认没变的）。
 // 「任何时候问到的 = 从头算的」，包括手势开着、写了还没发布：这一步里写过的东西每次现切，读的是此刻的数据；没写过的，留着的那份就是戳说的、也就是此刻的。
 //   从头算的那一份（snapWorldOf 不给 shapeOf）读的也是此刻的数据：两边一样。常驻检查（test/snap-check.ts）每一下之后、手势开着时都比。
-// 是肉身自己的缓存：不进文件、不进撤销，不登记成 document 上的表，不碰元婴的口。谁开谁关（close = 关两本账、放掉留着的）。
+// 是肉身自己的缓存：不进文件、不进撤销，不碰元婴的口。谁开谁关（close = 关两本账）。
+// 大刀第四十三刀（edited 2026-11-26 by Claude Opus 5.5）：样子进 document 的名单（derived.addPerAsset「SnapShape」）——每样东西一份，属于 document，
+//   一份 document 只开一次（openSnapShapes，谁搭页面 / 测试谁开），传给每个吸附缓存；缓存只用、不开、不关、不放（forgetExcept 不叫：一个缓存不知道别的缓存在用什么）。
+//   所以留着的样子随问过的东西涨，东西删了那一份也还在，只有历史作废整份重来（名单的 rebuildAll）时清（统筹 11-26 定，欠账：什么时候放掉，大场景时定）。
+//   算样子拿到的是窄的读法：只读得到这一样东西里算改过的地方（选中那几列读了当场抛）。
 import type { AssetChanges, AssetCursor, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
-import { KeepByStamp } from "../../lib/derived/index.ts";
+import type { Json } from "../../lib/undo/index.ts";
 import type { PlaceCursor } from "../../lib/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
 import { snapShapeOf, type SnapShape } from "./shape.ts";
 import { snapWorldOf, type SnapPart, type SnapWorld } from "./world.ts";
-import { buildScreenIndex, cameraStamp, indexBytes, type ScreenIndex } from "./screen-index.ts";
+import { buildScreenIndex, cameraStamp, type ScreenIndex } from "./screen-index.ts";
 
 export interface SnapCache {
   /** 现在的世界。先取账（同步点）：几何变了的东西，丢掉它那一份样子；摆放、藏没藏、现在在哪一层变了就重摆；没变的原样交回（同一个对象）。 */
   world(root: Guid, activePath: readonly string[]): SnapWorld;
   /** 这个世界在这台相机、这个视口下的屏幕索引。相机、视口、世界都没变 = 原样交回。投不到屏幕的度量（VR）= null，引擎退回全扫。 */
   index(world: SnapWorld, pf: PointerFrame, vp: Viewport): ScreenIndex | null;
-  /** 留着的东西占多少字节（样子的数组 + 索引；粗算）。量用。 */
-  bytes(): { shapes: number; index: number };
   close(): void;   // 关账
+}
+
+/** 一份 document 上照戳留着的能吸的样子（名单上叫 SnapShape）。形状照 document 的 derived.addPerAsset 交回的那一个写（新的线里别处不许 import lib/document）。 */
+export interface SnapShapes { get(guid: Guid): SnapShape | null; forgetExcept(keep: ReadonlySet<Guid>): void; close(): void }
+type AddPerAsset = <V>(name: string, spec: { compute(reader: AssetReader, guid: Guid): V; photo(value: V): Json; readonly loadBearing: boolean }) => { get(guid: Guid): V; forgetExcept(keep: ReadonlySet<Guid>): void; close(): void };
+/** 样子拍成普通 JSON（名单拍照用）：数组照原样一个一个数。 */
+function shapePhoto(s: SnapShape | null): Json {
+  if (!s) return null;
+  const a = (x: ArrayLike<number>): number[] => Array.from(x);
+  return { asset: s.asset, coplanarTol: s.coplanarTol,
+    points: { count: s.points.count, position: a(s.points.position), row: a(s.points.row) },
+    segments: { count: s.segments.count, ends: a(s.segments.ends), row: a(s.segments.row) },
+    faces: { count: s.faces.count, loopStart: a(s.faces.loopStart), loop: a(s.faces.loop), plane: a(s.faces.plane), planar: a(s.faces.planar), row: a(s.faces.row) },
+    tris: { count: s.tris.count, corners: a(s.tris.corners), face: a(s.tris.face) } };
+}
+/** 开这份 document 的样子：一份 document 只开一次（名字重了 = 抛）。不承重：规矩和写之前都不问它。 */
+export function openSnapShapes(doc: { readonly derived: { readonly addPerAsset: AddPerAsset } }): SnapShapes {
+  return doc.derived.addPerAsset<SnapShape | null>("SnapShape", { compute: (r, g) => snapShapeOf(r, g), photo: shapePhoto, loadBearing: false });
 }
 
 type Src = { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor; onChanges?(fn: (c: AssetChanges) => void): () => void };
@@ -35,15 +55,12 @@ type Src = { readonly reader: AssetReader; cursor(want: { readonly json?: boolea
 const samePath = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const sameMatrix = (a: Float64Array, b: Float64Array): boolean => { for (let i = 0; i < 12; i++) if (!Object.is(a[i], b[i])) return false; return true; };
 
-export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }): SnapCache {
+export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }, shapes: SnapShapes): SnapCache {
   if (!src || typeof src.cursor !== "function") throw new Error("openSnapCache: src is the reader + cursor of the workpiece (the document)");
   if (!places || typeof places.cursor !== "function") throw new Error("openSnapCache: places is something with cursor() (PlaceChanges) on the same workpiece");
+  if (!shapes || typeof shapes.get !== "function") throw new Error("openSnapCache: shapes is openSnapShapes(doc) of the same document");
   const assets = src.cursor({ json: true, tables: true }), place = places.cursor();
-  assets.take(); place.take();   // 开账：从现在起记；留着的东西从空开始
-  const shapes = new KeepByStamp<Guid, SnapShape | null>({
-    stamp: (g) => { const e = src.reader.find(g, ["_etag"]); return typeof e === "string" ? e : null; },
-    modifiedInStep: (g) => src.reader.modifiedInStep(g),
-  });
+  assets.take(); place.take();   // 开账：从现在起记
   let open = true, dirty = true;
   let last: { root: Guid; path: readonly string[]; world: SnapWorld } | null = null;
   let lastIndex: ScreenIndex | null = null;
@@ -52,8 +69,6 @@ export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }): Snap
     const edges = place.take(), touched = assets.take();
     if (edges === null || edges.length || touched) dirty = true;
   };
-  const cut = (g: Guid): SnapShape | null => snapShapeOf(src.reader, g);
-
   return {
     world(root, activePath) {
       if (!open) throw new Error("SnapCache: closed");
@@ -63,7 +78,7 @@ export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }): Snap
       const walk = new Map<Guid, SnapShape | null>();
       const shapeOf = (g: Guid): SnapShape | null => {
         if (walk.has(g)) return walk.get(g)!;
-        const s = shapes.get(g, cut);
+        const s = shapes.get(g);
         walk.set(g, s);
         return s;
       };
@@ -76,8 +91,6 @@ export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }): Snap
         return o && o.shape === p.shape && o.tier === p.tier && o.locked === p.locked && samePath(o.path, p.path) && sameMatrix(o.matrix, p.matrix) ? o : p;
       });
       const world: SnapWorld = { parts, frame: fresh.frame };
-      // 留着的样子只留这个世界用到的（别的东西的样子放掉：不随看过的东西涨）
-      shapes.forgetExcept(new Set(parts.map((p) => p.shape.asset)));
       last = { root, path: [...activePath], world };
       dirty = false;
       return world;
@@ -88,13 +101,6 @@ export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }): Snap
       if (lastIndex && lastIndex.world === world && lastIndex.stamp === cameraStamp(pf, vp)) return lastIndex;
       return (lastIndex = buildScreenIndex(world, pf, vp, lastIndex));
     },
-    bytes() {
-      let s = 0;
-      for (const sh of shapes.values()) if (sh) s += sh.points.position.byteLength + sh.points.row.byteLength + sh.segments.ends.byteLength + sh.segments.row.byteLength
-        + sh.faces.loopStart.byteLength + sh.faces.loop.byteLength + sh.faces.plane.byteLength + sh.faces.planar.byteLength + sh.faces.row.byteLength
-        + sh.tris.corners.byteLength + sh.tris.face.byteLength;
-      return { shapes: s, index: lastIndex ? indexBytes(lastIndex) : 0 };
-    },
-    close() { open = false; assets.close(); place.close(); shapes.clear(); last = null; lastIndex = null; },
+    close() { open = false; assets.close(); place.close(); last = null; lastIndex = null; },
   };
 }

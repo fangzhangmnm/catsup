@@ -26,7 +26,7 @@ import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { pickAt } from "../src/pick/index.ts";
 import { snapCheck, snapWorldLook } from "./snap-check.ts";
-import { openSnapCache, type SnapCache } from "../src/snap/cache.ts";
+import { openSnapCache, openSnapShapes, type SnapCache } from "../src/snap/cache.ts";
 import { snapWorldOf } from "../src/snap/world.ts";
 import { explainCheck } from "./naive-explanations.ts";
 import { partsOf } from "../lib/expansion/index.ts";
@@ -270,7 +270,11 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     // 显示那一道（第三十三刀）：两个根各一份上游、一个一直跟着账走的假引擎。文档没有部件图那几张登记单 = 不查。
     // 大刀第三十七刀：每个根再开一个吸附的 cache（src/snap/cache.ts）——每一下之后（发布之前、手势开着时也一样）它给的世界 = 从头算的，逐栏比；拾取、吸附两道读它
     let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror; cache: SnapCache }[] = [];
-    try { scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges) })); } catch { scenes = []; }
+    // 大刀第四十三刀：样子每份 document 一份、两个缓存共用；开不了就红（以前包在 try 里、抛了就静默不比吸附，统筹 11-26 拿掉）。没有部件图那张登记单 = 明着不开（照旧不查）。
+    if (d.derived.list().some((x) => x.name === "PartGraph")) {
+      const shapes = openSnapShapes(d);
+      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges, shapes) }));
+    }
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
     d.runGesture([1, 2, 3, 4].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: k < 3 ? { parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } : { name: `leaf${k}` } } })));

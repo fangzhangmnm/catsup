@@ -18,13 +18,13 @@
 //   换最后一条 = 回到倒数第二个记号、跑新的、立记号，跑不成就把原来那一条重跑回来；退到 m = 回到第 m 个记号。
 //   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
 // lib/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
-import type { AssetChanges, AssetCursor, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Rule, RuleProblem, Sources } from "../asset-workpiece/index.ts";
+import type { AssetChanges, AssetCursor, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, Sources } from "../asset-workpiece/index.ts";
 import { CommandMisuseError, sameJson, type Arg, type Call, type Gesture, type Json } from "../undo/index.ts";
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { PartGraph, PartReads, PlaceChanges, PlaceCursor } from "../expansion/index.ts";
-import type { DerivedList, Photo } from "../derived/index.ts";
+import { KeepByStamp, type DerivedList, type Listed, type Photo } from "../derived/index.ts";
 
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
 export interface Registration {
@@ -40,6 +40,15 @@ export interface Registration {
 export interface DerivedSource { readonly reader: AssetReader; cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList }
 /** 自带的三张登记单交出来的读法。 */
 export interface DocumentDerived { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly placeChanges: PlaceChanges }
+/** 每样东西照戳留一份（大刀第四十三刀）：怎么算、怎么拍、承不承重。 */
+export interface PerAssetSpec<V> {
+  compute(reader: AssetReader, guid: Guid): V;
+  photo(value: V): Json;
+  readonly loadBearing: boolean;
+}
+/** 照戳留着的：get = 照戳交（这一步里写过 = 现算不留）；forgetExcept = 只留这几样；close = 名单上拿掉、放掉留着的，之后 get 抛。 */
+export interface PerAsset<V> { get(guid: Guid): V; forgetExcept(keep: ReadonlySet<Guid>): void; close(): void }
+
 const DERIVED_SLOTS = ["dependency", "parts", "placeChanges"] as const;
 
 export interface DocumentOptions {
@@ -89,10 +98,16 @@ export interface Document {
   readonly dependency: DepReads;
   readonly parts: PartReads;
   readonly file: Omit<CatsupFile, "workpiece">;
-  /** 算出来的表的名单（转手）：list 每行带承重；photos = 每张表拍两张（第二十二刀第 3 节）。 */
+  /** 算出来的表的名单（转手）：list 每行带承重；photos = 每张表拍两张（第二十二刀第 3 节）。
+   *  add / addPerAsset（大刀第四十三刀）：肉身自己算的数据也登记进同一张名单，devChecks 开着时每次发布照样比。 */
   readonly derived: {
     list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly fault: { readonly error: unknown } | null }[];
     photos(): readonly Photo[];
+    /** 登记一张表（五样，同名单的合同）。名字重了 = 抛。交回拿掉这一行的函数。 */
+    add(name: string, listed: Listed): () => void;
+    /** 每样东西照戳留一份算好的（KeepByStamp + 名单那一行）。compute 拿到的是窄的读法（只读得到这一样东西里算改过的地方，compute 一返回就作废）；
+     *  留着的值必须是普通数据。photo 把一份值拍成普通 JSON（拍照用）。 */
+    addPerAsset<V>(name: string, spec: PerAssetSpec<V>): PerAsset<V>;
   };
   /** 规矩从头查一遍（第二十二刀第 3 节）。 */
   checkRules(): readonly RuleProblem[];
@@ -218,6 +233,39 @@ export async function inspectDocument(source: FileSource, opts: DocumentOptions)
 
 const callOf = (name: string, args: Arg | undefined): Call => (args === undefined ? { name } : { name, args });
 
+/** addPerAsset 的里面（大刀第四十三刀）：KeepByStamp + 问法（戳、modifiedInStep）+ 名单上的五样。
+ *  rebuild = 放掉留着的；fault = null；snapshot = 留着的那几样，各拍一张 get 现在交的；scratch = 同样那几样，各用窄的读法从头算一份再拍。 */
+function perAsset<V>(aw: AssetWorkpiece, name: string, spec: PerAssetSpec<V>): PerAsset<V> {
+  if (!spec || typeof spec.compute !== "function" || typeof spec.photo !== "function" || typeof spec.loadBearing !== "boolean") {
+    throw new Error(`document: derived.addPerAsset ${name}: spec is { compute(reader, guid), photo(value), loadBearing: boolean }`);
+  }
+  const r = aw.reader;
+  const run = (g: Guid): V => { const n = aw.narrowReader(g); try { return spec.compute(n.reader, g); } finally { n.close(); } };
+  const keep = new KeepByStamp<Guid, V>({
+    stamp: (g) => { const e = r.find(g, ["_etag"]); return typeof e === "string" ? e : null; },
+    modifiedInStep: (g) => r.modifiedInStep(g),
+  }, run);
+  const shot = (pick: (g: Guid) => V): Json => {
+    const out: Record<string, Json> = {};
+    for (const g of keep.keys().sort()) out[g] = spec.photo(pick(g));
+    return out;
+  };
+  const remove = aw.derived.add(name, Object.freeze({
+    rebuild: () => keep.clear(),
+    fault: null,
+    loadBearing: spec.loadBearing,
+    snapshot: () => shot((g) => keep.get(g)),
+    scratch: () => shot(run),
+  }));
+  let open = true;
+  const need = (what: string): void => { if (!open) throw new Error(`document: derived ${name} is closed (${what})`); };
+  return Object.freeze({
+    get: (g: Guid) => { need("get"); return keep.get(g); },
+    forgetExcept: (ks: ReadonlySet<Guid>) => { need("forgetExcept"); keep.forgetExcept(ks); },
+    close: () => { if (!open) return; open = false; remove(); keep.clear(); },
+  });
+}
+
 class Doc implements Document {
   readonly #aw: AssetWorkpiece;
   readonly #a: Assembly;
@@ -241,7 +289,11 @@ class Doc implements Document {
       discard: (s: Parameters<CatsupFile["discard"]>[0]) => f.discard(s),
       close: () => f.close(),
     });
-    this.derived = Object.freeze({ list: () => aw.derived.list(), photos: () => aw.derived.photos() });
+    this.derived = Object.freeze({
+      list: () => aw.derived.list(), photos: () => aw.derived.photos(),
+      add: (name: string, listed: Listed) => aw.derived.add(name, listed),
+      addPerAsset: <V>(name: string, spec: PerAssetSpec<V>) => perAsset(aw, name, spec),
+    });
     // 5. 历史作废：表全部从头重算 → 规矩从头查 → 叫 onBroken 的人
     aw.history.onVoided(({ who, why }) => {
       const derived = aw.derived.rebuildAll();

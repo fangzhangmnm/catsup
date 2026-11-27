@@ -10,7 +10,7 @@
 //   · 面的平面 = 老的 mesh-view 那条规矩：法向 = 环的绕向（Newell），过形心；planar = 环上每个点离这个平面都在 coplanarTol 之内。
 //   · 没有洞、没有圆心这两列（新的几何里还没有）。
 // 只按 definition_type 分派；现在只有 mesh。
-import type { AssetDoc, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
+import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import { meshTablesOf } from "../../lib/mesh/index.ts";
 import { meshCut } from "../workpiece-view/display-geometry.ts";
 import { COPLANAR_TOL_DEFAULT } from "../../lib/exact-math/vec3.ts";
@@ -33,8 +33,7 @@ export interface SnapShape {
 
 /** 读不出来（不是认识的种类、几何读不懂）= null。 */
 export function snapShapeOf(reader: AssetReader, asset: Guid): SnapShape | null {
-  const doc = reader.find(asset, []) as AssetDoc | undefined;
-  switch (doc?.definition_type) {
+  switch (reader.find(asset, ["definition_type"])) {   // 照路读（大刀第四十三刀：照戳留着的时候拿到的是窄的读法，整份 JSON 不给读）
     case "mesh": return meshShape(reader, asset);
     default: return null;
   }

@@ -384,6 +384,63 @@ class Reader implements AssetReader {
   }
 }
 
+/** 窄的读法（大刀第四十三刀，edited 2026-11-26 by Claude Opus 5.5）：照戳留着的数据算的时候用。长得和读的面一样，只读得到 self 这一样东西里算改过的地方：
+ *  读别的东西（含 guids()、has 别的）= 抛；读不算改过的列（columns() 也不列它们）、JSON 里不算改过的路（读它的上一层也算）= 抛；整份 JSON（空的路）= 抛，照路读；
+ *  带的 blob 里有不算改过的块 = blob() 抛；写 = 抛。close() 之后什么都抛（compute 一返回就作废）。凭的是同一张 unstamped 清单（unstampedOf）。 */
+const NARROW = "照戳留着的数据只许读这一样东西里算改过的地方";
+function narrowReaderOf(inner: Inner, self: Guid): { readonly reader: AssetReader; close(): void } {
+  const full = new Reader(inner), us = unstampedOf(inner, self);
+  let live = true;
+  const no = (what: string): never => { throw new Error(`${NARROW}：${what}`); };
+  const ok = (what: string): void => { if (!live) no(`${what}（compute 已经返回，这个读法作废了）`); };
+  const mine = (g: Guid, what: string): void => { ok(what); if (g !== self) no(`${what}（读了别的东西 ${String(g)}，这一样是 ${self}）`); };
+  const hiddenCol = (domain: string, col: string): boolean => us !== undefined && us.columns.has(`${domain}.${col}`);
+  const hiddenPath = (path: JsonPath): boolean => {
+    if (!us) return false;
+    next: for (const p of us.paths) {
+      for (let i = 0; i < Math.min(p.length, path.length); i++) {
+        const a = p[i], b = path[i];
+        if (typeof a === "string") { if (a !== b) continue next; }
+        else if (typeof b !== "object" || b === null || b.by !== a.by) continue next;
+      }
+      return true;   // 一条清单里的路是它的前缀，或者它是清单里一条路的前缀（读上一层也读到了）
+    }
+    return false;
+  };
+  const table = (t: ArrayTable, domain: string): ArrayTable => {
+    const w = (what: string): never => { ok(what); return no(`${what}（算的时候不许写）`); };
+    const col = (n: string, what: string): void => { ok(what); if (hiddenCol(domain, n)) no(`${self} 的 ${domain}.${n}`); };
+    return Object.freeze({
+      get name() { ok("table.name"); return t.name; },
+      get end() { ok("table.end"); return t.end; },
+      get count() { ok("table.count"); return t.count; },
+      alive: (row: number) => { ok("table.alive"); return t.alive(row); },
+      columns: () => { ok("table.columns"); return Object.freeze(t.columns().filter((c) => !hiddenCol(domain, c.name))); },
+      column: (n: string) => { col(n, `column(${n})`); return t.column(n); },
+      has: (n: string) => { col(n, `has(${n})`); return t.has(n); },
+      addRows: () => w("addRows"), removeRows: () => w("removeRows"), set: () => w("set"), setHas: () => w("setHas"),
+      addColumn: () => w("addColumn"), removeColumn: () => w("removeColumn"), touch: () => w("touch"),
+    }) as ArrayTable;
+  };
+  const reader: AssetReader = Object.freeze({
+    has: (g: Guid) => { mine(g, `has(${String(g)})`); return full.has(g); },
+    guids: (): IterableIterator<Guid> => no("guids()（列出所有的东西）"),
+    find: (g: Guid, path: JsonPath) => {
+      mine(g, `find(${String(g)})`);
+      if (!Array.isArray(path)) throw new Error(`find ${String(g)}: a path is an array of steps`);
+      if (!path.length) no(`find(${String(g)}, [])（整份 JSON；照路读）`);
+      if (hiddenPath(path)) no(`find(${String(g)}, ${JSON.stringify(path)})`);
+      return full.find(g, path);
+    },
+    domains: (g: Guid) => { mine(g, `domains(${String(g)})`); return full.domains(g); },
+    table: (g: Guid, domain: string) => { mine(g, `table(${String(g)}, ${domain})`); const t = full.table(g, domain); return t && table(t, domain); },
+    blob: (g: Guid) => { mine(g, `blob(${String(g)})`); if (us && us.areas.size) no(`blob(${String(g)})（它带的 blob 里有不算改过的块）`); return full.blob(g); },
+    tableNotes: (g: Guid) => { mine(g, `tableNotes(${String(g)})`); return full.tableNotes(g); },
+    modifiedInStep: (g: Guid) => { mine(g, `modifiedInStep(${String(g)})`); return full.modifiedInStep(g); },
+  });
+  return Object.freeze({ reader, close() { live = false; } });
+}
+
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
   const p = Object.getPrototypeOf(v);
@@ -546,6 +603,8 @@ export class AssetWorkpiece {
   readonly history: History;
   /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
   readonly derived = new DerivedList();
+  /** 窄的读法（大刀第四十三刀）：照戳留着的数据算的时候用，只读得到 guid 这一样东西里算改过的地方；close() 之后作废。名单那一层（document 的 derived.addPerAsset）用。 */
+  narrowReader(guid: Guid): { readonly reader: AssetReader; close(): void } { return narrowReaderOf(this.#in, guid); }
   /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
   readonly load: {
     asset(guid: Guid, doc: AssetDoc): void;
