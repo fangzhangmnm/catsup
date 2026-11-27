@@ -8099,6 +8099,15 @@ buildFaces(rings): { faces: number[]; edges: number[]; corners: number[][] };
 5. 引擎里「挑哪个摆放画在最前面」换了认法，补一张无头截图。
 6. 统筹自己：补读没逐行读的那几块（显示的上游、引擎那两处的改动）。
 
+**统筹 11-27 00:3x 勘探出来的候选（user 1.784 让查的；自己读代码和搜的，没跑测试；进不进这一刀等 user 挑）**
+
+- 查过、干净的：肉身绕过 index 直接伸进元婴里面的文件 0 处；空的 catch 0 处；console 输出 0 处；`ToolCtx` 的 16 句问法都有工具在用；新的线里把路拼成字符串当身份的只剩表自己拍照的两处；新的线的测试里的待办只有吸附那一条（归几何轮）。
+- 7. **元婴对外没人用的口**。`Document` 的 30 个口里产品代码没人叫的 7 个：`reopenGesture`（已被 `adjustLastGesture` 取代）、`gestureCommands`（只有测试叫）——这两个可以删；`placeChanges`（第五十四刀删）；`checkRules`、`onBroken`、`dependency`、`setWriteLock`（等界面和修改锁）留着。各库 index 交出去、库外面产品代码没人叫的函数：`lib/expansion` 的 `usesAt`（连测试都不用）、`effectiveProperty`（只测试）；`lib/dependency` 的 `rewriteRefs`（没人）、`eachRefIn`、`isRef`（只测试）；`lib/undo` 的 `copyArgs`、`copyJson`、`sameArgs`、`jsonIdentityBuilds`（没人）；`lib/document` 的 `inspectDocument`（只测试）。`lib/catsup-file`、`lib/binary-layout` 的不算（等接持久化那一刀）。随签名带出去的类型不算。
+- 8. **最底层容器里的全局状态**（`lib/undo/json.ts` 模块顶上五个会变的：`NUMS`、`BUILDS` 两个计数，`inBusy` 一个记号，`INDEXED_BY` 一张登记，`INDEX` 一份按清单对象留着的身份对照）。`INDEX` 是名单外的算出来的数据。跟不跟得上统筹还没核——统筹自己读，不占小弟。
+- 9. **写着「过渡」没有刀号的一处**：`src/minccino/contract/view.ts`「相机的来源（6c，过渡期）」。另外三处有刀：`grab-relay.ts`、`stance.ts` 的两张表（第 60 刀「工具配置表搬全」）、`boot.ts`「开机内容是临时的」（第 61 刀）。
+- 10. **类型上的逃生口**（`as any`、`as unknown as`、`@ts-ignore` 一类）：`lib` 11 处、`src/freeform` 1 处。
+- 11. **表成批读的那几列交出去的是能改的数组**（`InstanceColumns`，现在靠一句「不许改」）；`lib/undo` 现成有 `ReadonlyNumbers` 这个类型，可以用上。
+
 ## 现行刀表（统筹 2026-11-26 20:5x 立；以后每次改刀都改这一张）
 
 > **为什么立这一张**：user 1.760「渲染器我说了需要移除掉adapter我说了很多遍了，然后内核转接也是，你为什么总是忘」。原因（统筹查的）：要删的过渡的东西只记在欠账页里、写着「到那一刀删」，没有刀号；统筹给 user 列刀表时只照「接下来做什么」列，欠账页里没有刀号的那些每一次都掉出去。**规矩（统筹给自己立的）：凡是「过渡的、转接的、要删的、省事先这样的」，必须在这张表里有一行、有刀号；欠账页里只留说明，不留「以后再说」。** 编号自动顺移（user 1.742）。时间一律等 user 批，没批的不发。
