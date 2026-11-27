@@ -94,12 +94,11 @@ export interface ToolDoc {
   publishFrame(): void;
   commitGesture(): "committed" | "nothing";
   cancelGesture(): void;
-  /** 小窗用（第四十一刀）：开着的手势里现在的那张命令清单；把历史最上面那一步重新打开成手势；重做一步。都是文档现成的。 */
-  readonly gestureCommands: readonly Call[] | null;
   /** 最近一次叫命令时它说了什么（第四十九刀；文档的 lastComments）。 */
   lastComments(): readonly CommandComment[];
-  reopenGesture(): boolean;
-  redo(): boolean;
+  /** 小窗用（第五十刀；文档现成的）：撤销历史最上面是哪一步；把最上面那一步换成这一串命令重做。 */
+  topHistoryStep(): number | null;
+  adjustLastGesture(step: number, commands: readonly Call[]): number | null;
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   cursor(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
@@ -165,6 +164,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 手柄那一栏：文档的账、handles 那组选项、底座自己的变动，有一样变了才重算（取账 / 读 state 时叫；写的时候什么都不做）。 */
   const pullHandles = (): void => {
     if (!open) return;
+    if (after && !g && doc.topHistoryStep() !== after.step) closeAfter();   // 第五十刀：底座自己听账——撤销、重做、别人落定了一步 = 最上面不是记下的那一步 = 小窗收起
     const d = hdc.take(), o = JSON.stringify(handleOpts());
     if (d === null && o === hOpts && !hDirty) return;
     hOpts = o; hDirty = false;
@@ -184,14 +184,13 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const h = giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y)?.id ?? null : null;
     if (h !== hot) { hot = h; hDirty = true; }
   };
-  // 落定后改参数的小窗：工具交回的那份 + 刚才落定（或最近一次改值落定）的那串命令（文档记下来的样子）
-  let after: { a: Afterthought; calls: readonly Call[] } | null = null;
+  // 落定后改参数的小窗：工具交回的那份 + 刚才落定（或最近一次改值落定）的那一步（文档的 HistoryStepId，第五十刀）
+  let after: { a: Afterthought; step: number } | null = null;
   const closeAfter = (): void => { after = null; if (st.after) set({ after: null }); };
-  const sameCalls = (x: readonly Call[] | null, y: readonly Call[] | null): boolean => !!x && !!y && JSON.stringify(x) === JSON.stringify(y);
   const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind } : null, guides: marks.gs, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; };
   const endGesture = (how: "commit" | "cancel", why?: string): void => {
     if (!g) return;
-    const gs = g.gesture, comments = g.comments, cmds = doc.gestureCommands;
+    const gs = g.gesture, comments = g.comments;
     let committed = false;
     if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }
     g = null; axis = axisBegin(1); hDirty = true;
@@ -202,10 +201,11 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       marks = { m: null, gs: [], hint: null };
       if (typeof say === "string") set({ hint: say });
     }
-    if (committed && gs.afterthought && cmds) {   // 落定后改参数的小窗（第四十一刀）：问一次；记下落定的那串命令（认「最上面那一步还是不是它」用）
+    const step = committed ? doc.topHistoryStep() : null;
+    if (committed && gs.afterthought && step !== null) {   // 落定后改参数的小窗（第四十一刀）：问一次；记下落定的那一步（底座听账：最上面不是它了 = 收起）
       const a = gs.afterthought(ctxOf());
       marks = { m: null, gs: [], hint: null };
-      if (a) { after = { a, calls: cmds }; set({ after: { title: a.title, fields: a.fields, values: { ...a.values } } }); }
+      if (a) { after = { a, step }; set({ after: { title: a.title, fields: a.fields, values: { ...a.values } } }); }
     }
   };
   /** 一帧：退回记号 → 问工具（读到的是手势开头的样子）→ 跑它交的调用 → 发布。写被拒 / 命令抛 = 整个手势取消、提示行说为什么。 */
@@ -333,23 +333,15 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       let calls: readonly Call[] | null;
       try { calls = cur.a.changed(next); } catch (e) { set({ hint: `没改成：${why(e)}` }); return; }
       if (!calls || !calls.length) { set({ hint: `${cur.a.title}：按这个值做不成，没改` }); return; }
-      // 最上面那一步还是不是刚落定的那一步：重新打开，比重跑出来的命令（不是 = 取消，原来那一条回来；小窗收起）
-      if (!doc.reopenGesture()) { closeAfter(); set({ hint: `${cur.a.title}：刚才那一步已经不在历史最上面了，没改` }); return; }
-      if (!sameCalls(doc.gestureCommands, cur.calls)) { doc.cancelGesture(); closeAfter(); set({ hint: `${cur.a.title}：刚才那一步已经不在历史最上面了，没改` }); return; }
-      let now: readonly Call[] | null;
-      const said: CommandComment[] = [];
-      try {
-        doc.rollbackToMark(0);   // 0 = 这一步的开头
-        for (const c of calls) { doc.appendCommand(c.name, c.args); said.push(...doc.lastComments()); }
-        now = doc.gestureCommands;
-      } catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `${cur.a.title}：没改成，还是原来那样（${why(e)}）` }); return; }
-      if (sameCalls(now, cur.calls)) { doc.cancelGesture(); set({ after: { ...shown, values: next } }); return; }   // 换了值、命令一个字没变：原来那一步原样回来
-      let r: "committed" | "nothing";
-      try { doc.publishFrame(); r = doc.commitGesture(); }
-      catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `${cur.a.title}：没改成，还是原来那样（${why(e)}）` }); return; }
-      // 第四十九刀：命令查参数不过不再抛、说一句 badArgs（一格没写）= 没改成；why 只给开发，不上提示行
-      if (r !== "committed") { doc.redo(); set({ hint: said.some((c) => c.code === "badArgs") ? `${cur.a.title}：没改成，还是原来那样` : `${cur.a.title}：按这个值做出来什么都没变，刚才那一步原样留着` }); return; }   // 新的那一下什么都没变：原来那一步在重做那一头，重做回来
-      after = { a: cur.a, calls: now! };
+      // 第五十刀：最上面那一步还是不是记下的那一步（不是 = 收起）→ 文档换参数重做上一步
+      if (doc.topHistoryStep() !== cur.step) { closeAfter(); set({ hint: `${cur.a.title}：刚才那一步已经不在历史最上面了，没改` }); return; }
+      let r: number | null;
+      try { r = doc.adjustLastGesture(cur.step, calls); }
+      catch (e) { set({ hint: `${cur.a.title}：没改成，还是原来那样（${why(e)}）` }); return; }
+      if (r === cur.step) { set({ after: { ...shown, values: next } }); return; }   // 换了值、命令一个字没变：原来那一步原样
+      // 第四十九刀：命令查参数不过不再抛、说一句 badArgs（一格没写）= 没改成；why 只给开发，不上提示行。lastComments = 新那一串最后跑的那条说的
+      if (r === null) { set({ hint: doc.lastComments().some((c) => c.code === "badArgs") ? `${cur.a.title}：没改成，还是原来那样` : `${cur.a.title}：按这个值做出来什么都没变，刚才那一步原样留着` }); return; }
+      after = { a: cur.a, step: r };
       set({ after: { ...shown, values: next }, hint: "" });
     },
     closeAfterthought() { if (!open) throw new Error("ToolBase: closed"); closeAfter(); },

@@ -6,7 +6,7 @@ import type { Json } from "../lib/undo/index.ts";
 import { Derived } from "../lib/derived/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../lib/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapShapes 由它的注册单登
-import { walkDocument } from "./document-walk-kit.ts";
+import { walkDocument, ADJUST_SEEN } from "./document-walk-kit.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -66,6 +66,8 @@ describe("第二十二刀测试第 4 条：底座在自带的文档上，10 组 
     assert(r.threw > 50, `乱写的有抛的：${r.threw}`);
     for (const k of ["beginGesture", "appendCommand", "modifyPreviousCommand", "insertMark", "rollbackToMark", "publishFrame", "commitGesture", "cancelGesture", "runGesture", "undo", "redo", "saveAndConfirm"])
       assert((r.done[k] ?? 0) > 0, `做过 ${k}：${J(r.done)}`);
+    // 第五十刀：换参数重做上一步四条路都走过（一字不差 / 跑出来没变 / 中间抛了 / 顶替）
+    for (const k of ["same", "nothing", "threw", "replaced"] as const) assert(ADJUST_SEEN[k] > 0, `adjustLastGesture 走过 ${k}：${J(ADJUST_SEEN)}`);
   });
 });
 

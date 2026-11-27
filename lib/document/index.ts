@@ -74,6 +74,9 @@ export interface Broken {
   readonly problemsError: unknown | null;
 }
 
+/** 撤销历史里一步的身份（第五十刀，user 1.774 定名，暂定）：一个数，每落定一步给一个新的；只在内存里有意义，不进文件。同一步撤销再重做回来，还是原来的号。 */
+export type HistoryStepId = number;
+
 export interface Document {
   // ---- 手势（名字 user 定的）----
   beginGesture(label: string): void;
@@ -98,6 +101,15 @@ export interface Document {
   reopenGesture(): boolean;
   // ---- 历史 ----
   undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
+  /** 撤销历史最上面是哪一步；没有 = null（第五十刀）。落定之后要这一步的身份就问它（commitGesture 的返回不改）。 */
+  topHistoryStep(): HistoryStepId | null;
+  /** 把最上面那一步换成这一串命令重做（第五十刀；落定后改参数的小窗用）。
+   *  step 不是最上面那一步 = 抛；有手势开着 = 抛；最上面那一步不是命令的手势（打不开）= 抛。
+   *  新的一串和那一步记下的一字不差 = 什么都不做，交回原来的 step。
+   *  新的一串跑出来什么都没变 = 原来那一步原样留着，交回 null。
+   *  成了 = 新的那一步顶替原来那一步（历史里不多出一步），交回新的号；落定时发布一次。
+   *  中间抛了 = 回到原来那一步还在最上面的样子，原样往外抛。lastComments() = 新的那一串里最后跑的那条说的。 */
+  adjustLastGesture(step: HistoryStepId, commands: readonly Call[]): HistoryStepId | null;
   // ---- 修改门 ----
   setWriteLock(fn: ((what: string) => string | null) | null): void;
   // ---- 读（这一刀原样交现成的面，不改名）----
@@ -408,6 +420,30 @@ class Doc implements Document {
   redo(): boolean { this.#idle("redo"); return this.#aw.history.redo() !== null; }
   canUndo(): boolean { return this.#aw.history.canUndo(); }
   canRedo(): boolean { return this.#aw.history.canRedo(); }
+  topHistoryStep(): HistoryStepId | null { return this.#aw.history.peek("undo")?.id ?? null; }
+  adjustLastGesture(step: HistoryStepId, commands: readonly Call[]): HistoryStepId | null {
+    this.#idle("adjustLastGesture");
+    if (!Array.isArray(commands) || !commands.length) throw new Error("adjustLastGesture: commands is a non-empty list");
+    for (const c of commands as readonly unknown[]) if (!isPlain(c) || typeof c.name !== "string" || !c.name) throw new Error("adjustLastGesture: a command is { name, args? }");
+    const top = this.topHistoryStep();
+    if (top === null || step !== top) throw new Error(`adjustLastGesture: step ${String(step)} is not the top of the history (the top is ${String(top)})`);
+    return this.#saying(() => {
+      if (!this.#aw.gestures.reopen()) throw new Error("adjustLastGesture: the top step is not a gesture of commands that can be reopened");
+      // 打开了：原来那一步已经撤掉、照记下来的命令重跑过。取消 = 它原样回来（还是原来的号）
+      try {
+        const was = this.gestureCommands!;
+        if (sameJson(was as unknown as Json, commands.map((c) => callOf(c.name, c.args)) as unknown as Json)) { this.cancelGesture(); return step; }
+        this.rollbackToMark(0);   // 0 = 这一步的开头
+        for (const c of commands) this.#append(this.#open("adjustLastGesture"), callOf(c.name, c.args));
+      } catch (e) { if (this.#aw.gestures.open) this.cancelGesture(); throw e; }
+      let r: "committed" | "nothing";
+      try { r = this.commitGesture(); }
+      catch (e) { if (this.#aw.gestures.open) this.cancelGesture(); throw e; }
+      if (r === "committed") return this.topHistoryStep();
+      this.redo();   // 新的一串什么都没变：原来那一步在重做那一头，重做回来（还是原来的号）
+      return null;
+    });
+  }
 
   // ---- 修改门 ----
   setWriteLock(fn: ((what: string) => string | null) | null): void { this.#aw.gate = fn; }

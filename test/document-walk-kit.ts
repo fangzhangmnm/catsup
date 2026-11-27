@@ -66,6 +66,9 @@ export const WALK_KIT_REGISTRATION: Registration = Object.freeze(KIT_REG);
 
 /** 大刀第三十五刀：part.setProperty 盖在哪几样属性上、各挑到几次（报「碰到没有」用；落没落得下来看 NAIVE_SEEN 的 walk: a transform / hidden / locked / layer）。 */
 export const SET_PROPERTY_SEEN: Record<string, number> = {};
+/** 第五十刀：换参数重做上一步走了哪几种（same = 一字不差交回原来的号；nothing = 跑出来没变；threw = 中间抛了；replaced = 顶替）。 */
+export const ADJUST_SEEN = { same: 0, nothing: 0, threw: 0, replaced: 0 };
+let adjustExtra = 0;
 /** part.setProperty：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / display.hidden / display.layer / edit.locked 之一；值多半是对的样子，少数乱写。 */
 function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => string, Pd: () => string, v: () => Json): Call {
   const real: [string, string][] = [];
@@ -312,6 +315,38 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       { name: "redo", run: (x) => { x.redo(); } },
       // 第二十四刀第 0 节：重新打开最上面那一条；打开了 = 每条命令后面一个记号（0 到 n 都是能回到的记号）
       { name: "reopenGesture", run: (x) => { if (x.reopenGesture()) marks = Array.from({ length: x.gestureCommands!.length + 1 }, (_, k) => k); } },
+      // 第五十刀：换参数重做上一步。一字不差 / 跑出来没变 / 中间抛了 = 文档连历史一格不变；顶替 = 新号在最上面、撤销一次落在撤销原来那一步的地方、重做回来
+      { name: "adjustLastGesture", run: (x, r) => {
+        const t0 = x.topHistoryStep();
+        if (t0 === null || x.gestureOpen || !x.reopenGesture()) return;
+        const was = [...x.gestureCommands!];
+        x.cancelGesture();
+        if (x.topHistoryStep() !== t0) { spoiled = `adjustLastGesture: reopen + cancel moved the top step ${t0} → ${x.topHistoryStep()}`; return; }
+        const full0 = deepLook(x);
+        x.undo(); const under = deepLook(x, false); x.redo();
+        if (deepLook(x) !== full0) { spoiled = "adjustLastGesture: undo + redo of the top step did not come back"; return; }
+        const tmp = "walk-adjust-nothing-0000000000000";   // 加了又删 = 跑出来什么都没变
+        const k = (r() * 9973) % 1, cs: Call[] =   // 挑中这个动作的那一下和紧跟的这一下相关（种子生成器），取小数部分拆开
+          k < 0.25 ? was : k < 0.4 ? [{ name: "walk.noSuchCommand" }]
+          : k < 0.55 ? [{ name: "asset.add", args: { guid: tmp, type: "definitions", properties: { name: "tmp" } } }, { name: "asset.delete", args: { guids: [tmp] } }]
+          : k < 0.75 ? [...was, { name: "asset.add", args: { guid: `walk-adjust-extra-${String(++adjustExtra).padStart(14, "0")}`, type: "definitions", properties: { name: "extra" } } }]   // 原来那串再多加一个 = 一定顶替
+          : Array.from({ length: 1 + Math.floor(r() * 2) }, () => command(r));
+        let out: number | null = null, threw = false;
+        try { out = x.adjustLastGesture(t0, cs); } catch { threw = true; }
+        if (threw || out === null || out === t0) {
+          ADJUST_SEEN[threw ? "threw" : out === null ? "nothing" : "same"]++;
+          if (deepLook(x) !== full0) spoiled = `adjustLastGesture (${threw ? "threw" : out === null ? "nothing changed" : "same commands"}): the document or its history changed`;
+          else if (k < 0.25 && (threw || out !== t0)) spoiled = `adjustLastGesture with the very same commands gave ${threw ? "a throw" : String(out)}, not step ${t0}`;
+          return;
+        }
+        ADJUST_SEEN.replaced++;
+        if (x.topHistoryStep() !== out) { spoiled = `adjustLastGesture: it gave step ${out} but the top is ${x.topHistoryStep()}`; return; }
+        const nowData = deepLook(x, false);
+        x.undo();
+        if (deepLook(x, false) !== under) { spoiled = "adjustLastGesture: one undo after it did not land where undoing the old step did"; return; }
+        x.redo();
+        if (deepLook(x, false) !== nowData) spoiled = "adjustLastGesture: redo after that undo did not come back";
+      } },
       { name: "select", run: (x, r) => runCalls(x, selectCalls(x, r)) },          // 大刀第三十五刀：选区（点 / 边 / 面表上的 select 列）
       { name: "viewLayer", run: (x, r) => runCalls(x, viewLayerCalls(x, r)) },    // 大刀第三十五刀：编辑器场景的 view_layer
       { name: "partProperty", run: (x, r) => runCalls(x, [setPropertyCall(r, x, () => gid(1 + Math.floor(r() * 6)), () => pid(1 + Math.floor(r() * 5)), () => [1, "a", null][Math.floor(r() * 3)] as Json)]) },   // 大刀第三十五刀：多给 part.setProperty 几次（盖在真部件上）
