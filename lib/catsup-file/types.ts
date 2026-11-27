@@ -3,7 +3,7 @@
 // 类型 = 放它的文件夹。main = 它自己那份 JSON 的文件名；geometry = 能不能带 geometry.safetensors；
 //   content = 带一个 blob 时文件名的前半（image.png 的 image），null = 不能带。没写的 = 不能带几何、不能带内容。
 
-export const CONTRACT = 12;  // 11 → 12：大刀第三十五刀（加一样类型；不算改过的列照写进文件）；10 → 11：大刀第二十七刀甲（自由建模的面和角之间只用行号列，「一段到哪为止」的那一列退役；列名只在 lib/mesh）；9 → 10：大刀第二十六刀（行号列一律可以空着：index_of 点到的列必须带 .has）；8 → 9：第二十四刀（行号列成了列的类型，文件头的 index_of 字典）；不写转换，老号照规矩拒开
+export const CONTRACT = 13;  // 12 → 13：第 62 刀（网格读不读得懂多两条：面上的每条边边表里都有一行、一对点最多一行边；邻接的三圈是运行时的列，不进文件）；11 → 12：大刀第三十五刀（加一样类型；不算改过的列照写进文件）；10 → 11：大刀第二十七刀甲（自由建模的面和角之间只用行号列，「一段到哪为止」的那一列退役；列名只在 lib/mesh）；9 → 10：大刀第二十六刀（行号列一律可以空着：index_of 点到的列必须带 .has）；8 → 9：第二十四刀（行号列成了列的类型，文件头的 index_of 字典）；不写转换，老号照规矩拒开
 // 7 → 8：大刀第十九刀（上层存的一个键改了名，user 1.568）
 
 export interface FileType { readonly main: string; readonly geometry: boolean; readonly content: string | null }
