@@ -158,8 +158,9 @@ export function look(d: Document): string {
 }
 
 /** 比 look 更细的样子：再加上每张表的每一格（含哪几行活着、哪几格有）、每样东西的字节、手势（开着没、哪几条命令）、能不能撤销 / 重做。 */
-function deepLook(d: Document): string {
-  const r = d.reader, out: unknown[] = [look(d), d.gestureOpen, d.gestureCommands, d.canUndo(), d.canRedo()];
+/** withHistory = false（第四十九刀）：只看数据，不看手势的命令清单、能不能撤 / 重做。 */
+function deepLook(d: Document, withHistory = true): string {
+  const r = d.reader, out: unknown[] = withHistory ? [look(d), d.gestureOpen, d.gestureCommands, d.canUndo(), d.canRedo()] : [look(d), d.gestureOpen];
   for (const g of [...r.guids()].sort()) {
     for (const k of r.domains(g)) {
       const t = r.table(g, k)!, alive: number[] = [];
@@ -236,18 +237,36 @@ function badNumbers(report: (why: string) => void): WalkAction {
           : { name: "asset.setBlob", args: { guid: g, format: "walk-bytes", bytes: enc(spoil([5, 6, 7, 8], BAD.u8), true) } };
       }
     }
-    const before = deepLook(d);
-    let refused = false;
+    const before = deepLook(d), dataBefore = deepLook(d, false), cmdsBefore = d.gestureCommands?.length ?? 0;
+    const prev = d.gestureCommands?.length ? d.gestureCommands[d.gestureCommands.length - 1] : null;
+    let refused = false, said = false, way = "run" as "run" | "runPre" | "modify" | "append";
     try {
       if (!d.gestureOpen) {
         const pre: Call[] = rows.length && rnd() < 0.3 ? [{ name: "asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: "u", rows: [rows[0]], values: [7] } }] : [];
+        way = pre.length ? "runPre" : "run";
         d.runGesture([...pre, call]);
-      } else if (d.gestureCommands!.length && rnd() < 0.5) d.modifyPreviousCommand(call.name, call.args);
-      else d.appendCommand(call.name, call.args);
+      } else if (d.gestureCommands!.length && rnd() < 0.5) { way = "modify"; d.modifyPreviousCommand(call.name, call.args); }
+      else { way = "append"; d.appendCommand(call.name, call.args); }
     } catch { refused = true; }
+    // 大刀第四十九刀 ②：查参数不过不再抛，改成说一句 badArgs（不叫 run、一格不写）——说了这一句也算拒。
+    //   抛 = 整个回到这一下之前（照旧逐样比）；说了一句 = 坏的那一条一格没写，各条路这样查：
+    //   run：一步里只有它 = 落定之后什么都不多（撤销历史也不多一步）；runPre：前面那条照常落定，撤一步 = 回到之前的数据；
+    //   append：数据不变，手势的命令清单多它一条（它在清单里、重放时照样只说一句）；
+    //   modify：它顶掉了上一条（上一条写的跟着没了，这是 Document 现在的做法）——再用上一条原来的参数改回去 = 整个回到这一下之前。
+    if (!refused && d.lastComments().some((c) => c.code === "badArgs")) { refused = true; said = true; }
     if (!refused) { report(`a bad number was let in: ${call.name} ${JSON.stringify(call.args)}`); return; }
-    const after = deepLook(d);
-    if (after !== before) report(`refusing ${call.name} changed something: ${firstChange(before, after)}`);
+    if (!said || way === "run") { const after = deepLook(d); if (after !== before) report(`refusing ${call.name} (${said ? "said badArgs" : "threw"}, ${way}) changed something: ${firstChange(before, after)}`); return; }
+    if (way === "runPre" && deepLook(d, false) !== dataBefore) d.undo();   // 前面那条什么都没写 = 这一步不进历史，不撤
+    if (way === "modify") {
+      d.modifyPreviousCommand(prev!.name, prev!.args);
+      const back = deepLook(d);
+      if (back !== before) report(`refusing ${call.name} (said badArgs, modify), then putting back ${prev!.name}: not what was there before: ${firstChange(before, back)}`);
+      return;
+    }
+    const dataAfter = deepLook(d, false);
+    if (dataAfter !== dataBefore) report(`refusing ${call.name} (said badArgs, ${way}) changed the data: ${firstChange(dataBefore, dataAfter)}`);
+    const cmdsAfter = d.gestureCommands?.length ?? 0, want = way === "append" ? cmdsBefore + 1 : 0;   // runPre：落定了、手势关着
+    if (cmdsAfter !== want) report(`refusing ${call.name} (said badArgs, ${way}): the gesture has ${cmdsAfter} commands, expected ${want}`);
   } });
 }
 function firstChange(a: string, b: string): string {

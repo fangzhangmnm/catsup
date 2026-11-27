@@ -1,7 +1,7 @@
 // lib/command-registry/index.ts —— 命令的登记（大刀第十八刀第 1 节；施工单 ai-docs/20261121-big-knife-workorder.md「第十八刀」）。
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只 import lib/undo/index.ts（值：CommandTable）和工件的 isGuid。
 // 一条命令登记四样：名字（「组.动作」）、一句英文说明、参数的样子（数据）、照参数写的程序。查参数的样子只在这里：
-//   参数不是字典、多出来的键、少了必有的键、样子不对 = 抛「<名字>: …」，什么都没写；查过了才叫各家的 run。样子之外的检查归各家的 run。
+//   参数不是字典、多出来的键、少了必有的键、样子不对 = 说一句 comment { code: "badArgs", why: "<名字>: …" }、不叫 run、什么都没写（第四十九刀；以前是抛）；查过了才叫各家的 run。样子之外的检查归各家的 run。
 // 它认识的词只有：名字、组、级、说明、参数的样子。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，写紧一刀）：查「数的数组」时，数组的种类本来就保证合的整段不查、Float64Array 对 f64 内联查有限。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：命令分两级（设计 ai-docs/20261124-command-tiers-design.md，user 1.572）——
@@ -203,9 +203,10 @@ export class CommandRegistry<W> {
     const run = spec.run.bind(spec);
     this.table.define(name, {
       run(w: W, pass: WritePass, x: Arg | undefined, comment: (c: CommandComment) => void): unknown {
-        if (!isDictJson(x)) throw new Error(`${name}: args is a dictionary`);
+        // 第四十九刀（user：「检查参数应该是 comment」）：参数的样子不对 = 说一句 badArgs、不叫 run、一格不写，交回 undefined
+        if (!isDictJson(x)) { comment({ code: "badArgs", why: `${name}: args is a dictionary` }); return undefined; }
         const m = fieldsMismatch(params, x, "");
-        if (m) throw new Error(`${name}: ${m}`);
+        if (m) { comment({ code: "badArgs", why: `${name}: ${m}` }); return undefined; }
         return run(w, pass, x, comment);
       },
     });

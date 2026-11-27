@@ -5,6 +5,7 @@
 //   第 3 条经 lib/expansion、lib/dependency 的出口登记十一条命令（第 3 段：asset.removeOrphans 删了、两条改名；第 4 段：part.move、part.setOverride 各拆成两条）。
 //   第二十刀第 3 段：再经 lib/asset-commands 登记底层四条（asset.remove 也搬到那边），共十五条。
 //   第二十一刀第 1 段（edited 2026-11-25 by Claude Opus 5.5，Catsup小弟）：改名 + 多 asset.copy，共十六条（底层六、上层十）。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十九刀 ②）：查参数不过不再抛，改查 lastComments 里那一句 badArgs（saysBad）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：级 tier 必给、list() 带着；第十种样子 union、list 的 allowEmpty（对的、错的、写错的样子）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { CommandRegistry, type CommandSpec, type Shape } from "../lib/command-registry/index.ts";
@@ -17,6 +18,13 @@ import { fresh, gid } from "./asset-workpiece-kit.ts";
 import { doCall } from "./gesture-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
+/** 第四十九刀：参数的样子不对 = 不抛，这一下的 lastComments 里正好一句 badArgs，why 对得上 re。 */
+const saysBad = (k: { aw: { gestures: { readonly lastComments: readonly { readonly code: string; readonly [x: string]: string | number }[] } } }, f: () => unknown, re: RegExp, what: string) => {
+  let m = ""; try { f(); } catch (e) { m = String((e as Error).message); }
+  eq(m, "", `${what}：不该抛`);
+  const cs = k.aw.gestures.lastComments;
+  assert(cs.length === 1 && cs[0].code === "badArgs" && re.test(String(cs[0].why)), `${what}：该说一句 badArgs ${re}，实得 ${J(cs)}`);
+};
 const throwsRe = (f: () => unknown, re: RegExp, what: string) => { let m = ""; try { f(); } catch (e) { m = String((e as Error).message); } assert(re.test(m), `${what}：该抛 ${re}，实得 ${J(m)}`); };
 const spec = (name: string, more: Partial<CommandSpec<AssetWriter>> = {}): CommandSpec<AssetWriter> => ({ name, doc: "Does a thing.", tier: "high", params: {}, run() {}, ...more });
 
@@ -111,30 +119,30 @@ const CASES: readonly { what: string; shape: Shape; good: readonly Json[]; bad: 
     bad: [[{}, /v is missing a/], [{ b: 1 }, /v is missing a/], [{ a: "x", c: 1 }, /v has an unknown key "c"/], [{ a: "", b: 1 }, /v\.a "" is not a non-empty string/], [{ a: "x", b: "1" }, /v\.b "1" is not a number/], [[], /v is \{ a, b \}/], [null, /v is \{ a, b \}/]] },
 ];
 
-describe("大刀第十八刀测试第 2 条（第二十刀：十种）：样子；多的键、少的键、可省的键；查不过 = 什么都没写、历史不多一条", () => {
+describe("大刀第十八刀测试第 2 条（第二十刀：十种）：样子；多的键、少的键、可省的键；查不过 = 说一句 badArgs、什么都没写、历史不多一条", () => {
   for (const c of CASES) it(c.what, () => {
     const { k, seen, go } = probe(c.shape), h = k.aw.history;
     for (const v of c.good) { go({ v }); eq(J(seen[seen.length - 1]), J({ v }), `对的 ${J(v)}：run 拿到的就是它`); }
     eq(h.entries().length, c.good.length, "对的每一下一条历史");
     for (const [v, re] of c.bad) {
       const before = k.look(true), n = h.entries().length, runs = seen.length;
-      throwsRe(() => go({ v }), new RegExp(`^t\\.probe: .*${re.source}`), `错的 ${J(v)}`);
+      saysBad(k, () => go({ v }), new RegExp(`^t\\.probe: .*${re.source}`), `错的 ${J(v)}`);
       eq(k.look(true), before, `错的 ${J(v)}：什么都没写`); eq(h.entries().length, n, `错的 ${J(v)}：历史没多`); eq(seen.length, runs, `错的 ${J(v)}：run 没跑`);
     }
   });
-  it("整份参数：不是字典、多出来的键、少了必有的键 = 抛；可省的没给 = args 里没有这个键", () => {
+  it("整份参数：不是字典、多出来的键、少了必有的键 = 说一句 badArgs（第四十九刀；以前是抛）；可省的没给 = args 里没有这个键", () => {
     const { k, seen, go } = probe({ kind: "string" }), h = k.aw.history, before = k.look(true);
-    throwsRe(() => go(undefined), /^t\.probe: args is a dictionary$/, "没给参数");
-    throwsRe(() => go([]), /^t\.probe: args is a dictionary$/, "参数是清单");
-    throwsRe(() => go("v"), /^t\.probe: args is a dictionary$/, "参数是字符串");
-    throwsRe(() => go({ v: "a", w: 1 }), /^t\.probe: unknown arg "w"$/, "多一个键");
-    throwsRe(() => go({}), /^t\.probe: missing arg v$/, "少了必有的");
+    saysBad(k, () => go(undefined), /^t\.probe: args is a dictionary$/, "没给参数");
+    saysBad(k, () => go([]), /^t\.probe: args is a dictionary$/, "参数是清单");
+    saysBad(k, () => go("v"), /^t\.probe: args is a dictionary$/, "参数是字符串");
+    saysBad(k, () => go({ v: "a", w: 1 }), /^t\.probe: unknown arg "w"$/, "多一个键");
+    saysBad(k, () => go({}), /^t\.probe: missing arg v$/, "少了必有的");
     eq(k.look(true), before, "都没写"); eq(h.entries().length, 0, "历史没多"); eq(seen.length, 0, "run 没跑");
     const o = probe({ kind: "string" }, true);
     o.go({}); o.go({ v: "a" });
     eq(J(o.seen), J([{}, { v: "a" }]), "可省的没给 = 没有这个键");
     assert(!("v" in (o.seen[0] as object)), "不是 undefined，是没有");
-    throwsRe(() => o.go({ v: "" }), /^t\.probe: v "" is not a non-empty string$/, "可省的给了也照样查");
+    saysBad(o.k, () => o.go({ v: "" }), /^t\.probe: v "" is not a non-empty string$/, "可省的给了也照样查");
   });
   it("样子之外的检查归 run：run 抛 = 照样什么都没写", () => {
     const k = fresh(), h = k.aw.history, before = k.look(true);
