@@ -2,7 +2,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十七刀」。
 // 照老的 src/editor/screen-index.ts 的做法：点、线段、三角形、面按屏幕上的格子（CELL 像素）登记；查的时候只看指针附近的格；
 //   交回的是超集，调用的人照旧做精确的判定，所以结果和全扫一样。屏幕上太大的、投影靠不住的进常驻表（每次都交）。
-//   按每一份摆放各建各的：相机或视口变了全部重建；某一份的样子或摆放变了只重建它（SnapPart 是同一个对象 = 没变）。
+//   按每一份摆放各建各的：相机或视口变了全部重建；某一份的样子或摆放变了只重建它（第五十五刀：按表里的行认，同一行、样子是同一个、矩阵 12 个数一样 = 没变）。
 //   比老的多登记一样：三角形（给遮挡和「面上」用）。
 // 超集为什么成立（帧有 project 时，桌面相机的 distTo / distToSeg / distToRing 量的就是 project 投出来的那套屏幕像素）：
 //   · 点：distTo = |project(p) − 光标| → 按 project(p) 登记，查半径 r 的格 = 超集。
@@ -16,7 +16,8 @@
 // 不进文件、不进撤销、不挂在 document 上；谁留着它（src/snap/cache.ts）谁管它活多久。没有 project 的帧（VR）= 不建（null），调用的人全扫。
 
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
-import { worldPoints, type NearPart, type Prepared, type SnapPart, type SnapWorld } from "./world.ts";
+import { worldPoints, type NearPart, type Prepared, type SnapWorld } from "./world.ts";
+import type { SnapShape } from "./shape.ts";
 type Pt3 = SnapWorld["frame"]["origin"];   // 世界里的一点（米）；类型照 world.ts 的帧，不另往线外 import
 
 /** 格子边长，CSS 像素（同老的）。 */
@@ -28,6 +29,7 @@ const ON_RAY = 1e-7;
 /** 包围盒往外多留的像素（边上的数值误差；遮挡、「面里」判定的容差都远小于 1 像素）。 */
 const MARGIN = 1;
 const key = (ix: number, iy: number): number => (ix + 32768) * 65536 + (iy + 32768);
+const sameMatrix = (a: Float64Array, b: Float64Array): boolean => { for (let i = 0; i < 12; i++) if (!Object.is(a[i], b[i])) return false; return true; };
 
 /** 一份摆放在一台相机下的索引。 */
 class Sub {
@@ -42,10 +44,12 @@ class Sub {
   readonly faceRes: number[] = [];
   /** 查的时候去重用：第几次查。 */
   readonly mark: { p: Int32Array; s: Int32Array; t: Int32Array; f: Int32Array };
-  readonly part: SnapPart;
-  constructor(part: SnapPart, pf: PointerFrame, vp: Viewport) {
-    this.part = part;
-    const sh = part.shape, n = sh.points.count, wp = (this.wp = worldPoints(part)), scr = (this.scr = new Float64Array(2 * n));
+  /** 建它的时候那一份的样子和矩阵（拷贝；下一次建索引时比，一样 = 拿这一份）。 */
+  readonly shape: SnapShape;
+  readonly m: Float64Array;
+  constructor(shape: SnapShape, m: Float64Array, pf: PointerFrame, vp: Viewport) {
+    this.shape = shape; this.m = m;
+    const sh = shape, n = sh.points.count, wp = (this.wp = worldPoints(shape, m)), scr = (this.scr = new Float64Array(2 * n));
     const ok = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       const p: Pt3 = { x: wp[3 * i], y: wp[3 * i + 1], z: wp[3 * i + 2] }, q = pf.project!(p, vp);
@@ -153,7 +157,7 @@ export function cameraStamp(pf: PointerFrame, vp: Viewport): string {
 export interface ScreenIndex {
   readonly world: SnapWorld;
   readonly stamp: string;
-  /** 这一次问：每份摆放（同 world.parts 的先后）备好的世界坐标、屏幕坐标 + 指针 (x, y) 半径 r（像素）以内的候选。 */
+  /** 这一次问：每份摆放（同世界的先后）备好的世界坐标、屏幕坐标 + 指针 (x, y) 半径 r（像素）以内的候选。 */
   prepare(x: number, y: number, r: number): Prepared[];
 }
 
@@ -161,15 +165,25 @@ export interface ScreenIndex {
 export function buildScreenIndex(world: SnapWorld, pf: PointerFrame, vp: Viewport, prev?: ScreenIndex | null): ScreenIndex | null {
   if (!pf.project) return null;
   const stamp = cameraStamp(pf, vp);
-  const old = prev && prev.stamp === stamp ? (prev as Index).subsByPart : null;
-  const subs = world.parts.map((part) => old?.get(part) ?? new Sub(part, pf, vp));
+  const old = prev && prev.stamp === stamp ? (prev as Index).subsById : null;
+  const M = new Float64Array(12 * world.count);
+  world.matricesInto(M);
+  const subs: Sub[] = [];
+  for (let k = 0; k < world.count; k++) {
+    const id = world.instance(k), sh = world.shape(k), m = M.slice(12 * k, 12 * k + 12), o = id >= 0 ? old?.get(id) : undefined;
+    subs.push(o && o.shape === sh && sameMatrix(o.m, m) ? o : new Sub(sh, m, pf, vp));
+  }
   return new Index(world, stamp, subs);
 }
 
 class Index implements ScreenIndex {
-  readonly subsByPart = new Map<SnapPart, Sub>();
+  /** 表里的行 → 这一行的那一份（从头走的世界没有行：不登记，下一次也不拿它）。 */
+  readonly subsById = new Map<number, Sub>();
   readonly world: SnapWorld; readonly stamp: string; readonly subs: readonly Sub[];
-  constructor(world: SnapWorld, stamp: string, subs: readonly Sub[]) { this.world = world; this.stamp = stamp; this.subs = subs; subs.forEach((s) => this.subsByPart.set(s.part, s)); }
+  constructor(world: SnapWorld, stamp: string, subs: readonly Sub[]) {
+    this.world = world; this.stamp = stamp; this.subs = subs;
+    subs.forEach((s, k) => { const id = world.instance(k); if (id >= 0) this.subsById.set(id, s); });
+  }
   prepare(x: number, y: number, r: number): Prepared[] { return this.subs.map((s) => ({ wp: s.wp, scr: s.scr, near: s.near(x, y, r) })); }
 }
 
@@ -178,7 +192,7 @@ export function indexPhoto(ix: ScreenIndex | null): unknown {
   if (!ix) return null;
   const A = (a: ArrayLike<number>): (number | null)[] => Array.from(a, (x) => (Number.isFinite(x) ? x : null));
   const M = (m: Map<number, number[]>): [number, number[]][] => [...m.entries()].sort((x, y) => x[0] - y[0]).map(([k, l]) => [k, [...l]]);
-  return { stamp: ix.stamp, subs: (ix as Index).subs.map((s) => ({ path: [...s.part.path], wp: A(s.wp), scr: A(s.scr), pts: M(s.pts), segs: M(s.segs), tris: M(s.tris), faces: M(s.faces), segRes: [...s.segRes], triRes: [...s.triRes], faceRes: [...s.faceRes] })) };
+  return { stamp: ix.stamp, subs: (ix as Index).subs.map((s, k) => ({ path: ix.world.path(k), wp: A(s.wp), scr: A(s.scr), pts: M(s.pts), segs: M(s.segs), tris: M(s.tris), faces: M(s.faces), segRes: [...s.segRes], triRes: [...s.triRes], faceRes: [...s.faceRes] })) };
 }
 
 /** 这份索引留着多少字节（粗算：数组的字节 + 每个格子里每一项 8 字节）。 */

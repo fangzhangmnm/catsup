@@ -23,7 +23,8 @@ import { angleAbout, axisAlignAngle } from "../../controller/protractor-geom.ts"
 import { SNAP_PX, TAP_RULES } from "../../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import { worldPoints, type SnapPart } from "../../snap/world.ts";
+import { worldPoints } from "../../snap/world.ts";
+import type { SnapShape } from "../../snap/shape.ts";
 import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
@@ -71,11 +72,10 @@ function inv(m: M34): number[] {
   r[3] = -t.x; r[7] = -t.y; r[11] = -t.z;
   return r;
 }
-const samePath = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** 一张面（能吸的样子里第 fi 张）在世界里的法向（环的绕向，Newell）和过形心的平面。 */
-function facePlaneW(part: SnapPart, wp: Float64Array, fi: number): { n: Pt3; d: number } | null {
-  const s = part.shape.faces, a = s.loopStart[fi], b = s.loopStart[fi + 1];
+function facePlaneW(shape: SnapShape, wp: Float64Array, fi: number): { n: Pt3; d: number } | null {
+  const s = shape.faces, a = s.loopStart[fi], b = s.loopStart[fi + 1];
   let nx = 0, ny = 0, nz = 0, cx = 0, cy = 0, cz = 0;
   for (let i = a; i < b; i++) {
     const p = s.loop[i], q = s.loop[i + 1 < b ? i + 1 : a];
@@ -89,8 +89,8 @@ function facePlaneW(part: SnapPart, wp: Float64Array, fi: number): { n: Pt3; d: 
   return { n, d: dot3(n, { x: cx / k, y: cy / k, z: cz / k }) };
 }
 /** 环上走过 (i, j) 这对点（不分先后）的面（能吸的样子里的下标）。 */
-function facesOfPair(part: SnapPart, i: number, j: number): number[] {
-  const s = part.shape.faces, out: number[] = [];
+function facesOfPair(shape: SnapShape, i: number, j: number): number[] {
+  const s = shape.faces, out: number[] = [];
   for (let f = 0; f < s.count; f++) {
     const a = s.loopStart[f], b = s.loopStart[f + 1];
     for (let k = a; k < b; k++) { const p = s.loop[k], q = s.loop[k + 1 < b ? k + 1 : a]; if ((p === i && q === j) || (p === j && q === i)) { out.push(f); break; } }
@@ -104,9 +104,10 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
   const ray = at.pf.ray(at.x, at.y, at.vp);
   const toward = (v: Pt3): Pt3 => (dot3(v, ray.dir) > 0 ? scale3(v, -1) : v);
   const hit = ctx.pick(at), world = ctx.world();
-  const part = hit ? world.parts.find((q) => samePath(q.path, hit.path) && q.shape.asset === hit.asset) : undefined;
-  if (hit && part) {
-    const sh = part.shape, wp = worldPoints(part);
+  // 打中的那一份：按路径问世界（世界里是 t.instance(路)；第五十五刀），而且是同一样东西
+  const k = hit ? world.find(hit.path) : -1, part = k >= 0 && world.shape(k).asset === hit!.asset ? k : -1;
+  if (hit && part >= 0) {
+    const sh = world.shape(part), wp = worldPoints(sh, world.matrix(part));
     if (hit.domain === "point") {
       const i = sh.points.row.indexOf(hit.row);
       if (i >= 0) {
@@ -115,7 +116,7 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
         for (let s = 0; s < sh.segments.count; s++) {
           const a = sh.segments.ends[2 * s], b = sh.segments.ends[2 * s + 1];
           if (a !== i && b !== i) continue;
-          for (const f of facesOfPair(part, a, b)) { const r = facePlaneW(part, wp, f); if (r) acc = add3(acc, toward(r.n)); }
+          for (const f of facesOfPair(sh, a, b)) { const r = facePlaneW(sh, wp, f); if (r) acc = add3(acc, toward(r.n)); }
           const d = sub3(ptW(wp, a === i ? b : a), p0), L = len3(d);
           if (L > best) { best = L; e = scale3(d, 1 / L); }
         }
@@ -129,12 +130,12 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
         const A = dot3(u, u), B = dot3(u, ray.dir), C = dot3(ray.dir, ray.dir), D = dot3(u, w0), Ee = dot3(ray.dir, w0), den = A * C - B * B;
         const t = den > 1e-12 ? Math.max(0, Math.min(1, (B * Ee - C * D) / den)) : 0.5;
         let acc = { x: 0, y: 0, z: 0 };
-        for (const f of facesOfPair(part, ia, ib)) { const r = facePlaneW(part, wp, f); if (r) acc = add3(acc, toward(r.n)); }
+        for (const f of facesOfPair(sh, ia, ib)) { const r = facePlaneW(sh, wp, f); if (r) acc = add3(acc, toward(r.n)); }
         return { p: add3(a, scale3(u, t)), n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: "边", ...(len3(u) > 1e-12 ? { e: normalize3(u) } : {}) };
       }
     }
     if (hit.domain === "face") {   // 面：光标打到的那一点——按面真正的三角形（和显示同一份切法），法向 = 打到的那个三角形的
-      const fi = sh.faces.row.indexOf(hit.row), r = fi >= 0 ? facePlaneW(part, wp, fi) : null;
+      const fi = sh.faces.row.indexOf(hit.row), r = fi >= 0 ? facePlaneW(sh, wp, fi) : null;
       if (fi >= 0 && r) {
         let best: { t: number; n: Pt3 } | null = null;
         for (let k = 0; k < sh.tris.count; k++) {

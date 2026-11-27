@@ -117,7 +117,7 @@ export function buildTargets(q: TargetQuery): Constraint[] {
   const own = (p: object, o: Own): void => { q.own.set(p, o); };
   // 点（端点）：每份摆放的每个点，手里的不进
   for (const lp of L.parts) {
-    const tier = lp.part.tier, A = q.adj(lp), N = lp.near?.points;
+    const tier = L.world.tier(lp.k), A = q.adj(lp), N = lp.near?.points;
     for (let j = 0, m = N ? N.length : lp.shape.points.count; j < m; j++) {
       const i = N ? N[j] : j;
       if (hand.point(lp, i)) continue;
@@ -133,7 +133,7 @@ export function buildTargets(q: TargetQuery): Constraint[] {
   const segs: { a: Pt3; b: Pt3; tier: 0 | 1 | 2; own: Own | null; c: Chain }[] = [];
   for (const lp of L.parts) for (const c of chainsOf(lp, hand)) {
     const a = lp.pt(c.a), b = lp.pt(c.b);
-    if (nearSeg(a, b)) segs.push({ a, b, tier: lp.part.tier, own: null, c });
+    if (nearSeg(a, b)) segs.push({ a, b, tier: L.world.tier(lp.k), own: null, c });
   }
   for (const s of segs) {
     const { a, b, tier } = s, len = dist3(a, b);
@@ -176,7 +176,7 @@ export function buildTargets(q: TargetQuery): Constraint[] {
           const p = add3(O, scale3(dir, (pl.d - dot3(pl.n, O)) / den));
           if (!nearPt(p) || !inFace(lp, f, p)) continue;
           own(p, { lp, faces: new Set([f]) });
-          out.push({ locus: { dim: 0, p }, rank: RANK.intersection, eps: E.point, tag: { kind: "axisCross", axis, label: `${axis.toUpperCase()} 轴 × 面` }, tier: lp.part.tier });
+          out.push({ locus: { dim: 0, p }, rank: RANK.intersection, eps: E.point, tag: { kind: "axisCross", axis, label: `${axis.toUpperCase()} 轴 × 面` }, tier: L.world.tier(lp.k) });
         }
       }
     }

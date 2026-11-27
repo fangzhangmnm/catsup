@@ -12,13 +12,33 @@ import { drawn } from "../workpiece-view/drawn.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { SnapShape } from "./shape.ts";
 
-export interface SnapPart { /** 这一份是表里的哪一行（只在内存里；拾取交出去的是 path）。 */ readonly instance: InstanceId; readonly path: readonly string[]; readonly shape: SnapShape; readonly matrix: Float64Array /* 3×4 行优先 */; readonly tier: 0 | 1 | 2;
-  /** 这一份一路传下来是不是锁着（拾取交出去；吸附不看）。 */ readonly locked: boolean }
-export interface SnapWorld { readonly parts: readonly SnapPart[]; readonly frame: { readonly origin: Pt3; readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 } }
+/** 吸附的世界（第五十五刀「吸附直接读表」，edited 2026-11-27 by Claude Opus 5.5）：这一次摆了哪几份（深度优先、孩子照部件的先后 = walk 的先后；
+ *  藏着的一路传下来、没有能吸的样子的不在）、每份能吸的样子（这一次按东西查的，同一样东西几份共用一个）、每份的层级档、上下文的帧。
+ *  路径、矩阵、锁不留：问的时候现问表（活的读法）。所以世界只在两次写之间有效——过了一次写再读，读到的是此刻的值，那一行死了就抛；
+ *  要留值，自己拷（user 批的「号只在两次写之间有效」）。从头走的那一份（snapWorldFromScratch）没有表，是走的时候记下的值。 */
+export interface SnapWorld {
+  readonly count: number;
+  /** 第 k 份是表里的哪一行（只在内存里；拾取交出去的是 path）。从头走的那一份没有表 = -1。 */
+  instance(k: number): InstanceId;
+  shape(k: number): SnapShape;
+  tier(k: number): 0 | 1 | 2;
+  /** 从根下来的部件 GUID（新数组）。 */
+  path(k: number): string[];
+  /** 世界矩阵（3×4 行优先，拷贝）。 */
+  matrix(k: number): Float64Array;
+  /** 全部 count 份的矩阵照先后写进 out（至少 12 × count 长）：一次问里成批读。 */
+  matricesInto(out: Float64Array): void;
+  /** 一路传下来是不是锁着（拾取交出去；吸附不看）。 */
+  locked(k: number): boolean;
+  /** 路径是这一条的那一份在第几个（不在这一份世界里 = -1）。 */
+  find(path: readonly string[]): number;
+  readonly frame: { readonly origin: Pt3; readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 };
+}
 
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const startsWith = (p: readonly string[], head: readonly string[]): boolean => p.length >= head.length && head.every((x, i) => x === p[i]);
 
+/** 层级档按路径算（从头走的那一份用：它是对照，不改来迁就表那一边）。表那一边按行算，意思一样（snapWorldOf 里）。 */
 export function tierOf(path: readonly string[], active: readonly string[]): 0 | 1 | 2 {
   if (same(path, active)) return 0;
   const n = active.length;
@@ -30,53 +50,76 @@ export function tierOf(path: readonly string[], active: readonly string[]): 0 | 
 
 const WORLD = { origin: { x: 0, y: 0, z: 0 }, x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } };
 const unit = (x: number, y: number, z: number): Pt3 => { const l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
+const frameOf = (m: ArrayLike<number>): SnapWorld["frame"] => ({ origin: { x: m[3], y: m[7], z: m[11] }, x: unit(m[0], m[4], m[8]), y: unit(m[1], m[5], m[9]), z: unit(m[2], m[6], m[10]) });
 
 /** shapeOf = 取一样东西的样子（src/snap/cache.ts 给留着的那一份或现切的那一份；大刀第四十七刀：怎么切归登记它的模块，这里不认识，必须给）。
- *  第五十二刀第 3 步：读实例化物体的表（深度优先、孩子照部件的先后，同 walk 的先后）。画不画问 drawn（吸附不看层的眼睛：传「都开着」，行为同以前）。 */
+ *  第五十二刀第 3 步：读实例化物体的表（深度优先、孩子照部件的先后，同 walk 的先后）。画不画问 drawn（吸附不看层的眼睛：传「都开着」，行为同以前）。
+ *  层级档按行算（第五十五刀）：现在这一层那一行 = 0；它的父母、直接的孩子、兄弟（同一个父母）= 1；别的 = 2。现在这一层在表上没有那一行
+ *  （路径指着不在的部件）也照路径的意思：它父母那一行在就是 1、父母的孩子是兄弟 = 1——和 tierOf 按路径算的一样。 */
 export function snapWorldOf(t: InstancedObjects, activePath: readonly string[], shapeOf: (asset: Guid) => SnapShape | null): SnapWorld {
-  const parts: SnapPart[] = [];
-  const shapes = new Map<Guid, SnapShape | null>();
-  const active = activePath.length > 0 ? t.instance(activePath) : undefined;
+  const ids: InstanceId[] = [], shapes: SnapShape[] = [], tiers: (0 | 1 | 2)[] = [];
+  const byAsset = new Map<Guid, SnapShape | null>();
+  const n = activePath.length;
+  const active = t.instance(activePath);                                    // 根上（n = 0）= 根那一行
+  const up = n > 0 ? t.instance(activePath.slice(0, n - 1)) : undefined;   // 父母那一行（现在这一层不在表上也照找）
   let frame: SnapWorld["frame"] = WORLD;
   const eyes = (): boolean => true;
+  const tierAt = (id: InstanceId): 0 | 1 | 2 => {
+    if (id === active) return 0;
+    if (up !== undefined && id === up) return 1;                             // 父母
+    const p = t.parent(id);
+    if (active !== undefined && p === active) return 1;                      // 直接的孩子
+    if (up !== undefined && p === up) return 1;                              // 兄弟（父母的孩子）
+    return 2;
+  };
   const visit = (id: InstanceId): void => {
     if (!drawn(t, id, eyes)) return;   // 藏着的一路传下来：整枝都不画
-    const m = t.matrix(id), asset = t.asset(id);
-    if (id === active) frame = { origin: { x: m[3], y: m[7], z: m[11] }, x: unit(m[0], m[4], m[8]), y: unit(m[1], m[5], m[9]), z: unit(m[2], m[6], m[10]) };
-    let s = shapes.get(asset);
-    if (s === undefined) shapes.set(asset, (s = shapeOf(asset)));
-    if (s) { const path = t.path(id); parts.push({ instance: id, path, shape: s, matrix: m, tier: tierOf(path, activePath), locked: t.locked(id) }); }
+    if (n > 0 && id === active) frame = frameOf(t.matrix(id));
+    const asset = t.asset(id);
+    let s = byAsset.get(asset);
+    if (s === undefined) byAsset.set(asset, (s = shapeOf(asset)));
+    if (s) { ids.push(id); shapes.push(s); tiers.push(tierAt(id)); }
     for (const c of t.children(id)) visit(c);   // 绕回来的那一行下面本来就没有（表的规矩）
   };
   visit(t.root);
-  return { parts, frame };
+  const at = new Map<InstanceId, number>(ids.map((id, k) => [id, k]));
+  return {
+    count: ids.length, frame,
+    instance: (k) => ids[k], shape: (k) => shapes[k], tier: (k) => tiers[k],
+    path: (k) => t.path(ids[k]), matrix: (k) => t.matrix(ids[k]), locked: (k) => t.locked(ids[k]),
+    matricesInto: (out) => t.matricesInto(ids, out),
+    find(path) { const id = t.instance(path); const k = id === undefined ? undefined : at.get(id); return k === undefined ? -1 : k; },
+  };
 }
 
-/** 从头走一遍的那一份（名单的 scratch 用：从真相从头算，不读别的表）。意思同 snapWorldOf；instance 一律给 -1（从头走的没有表里的行）。 */
+/** 从头走一遍的那一份（名单的 scratch 用：从真相从头算，不读别的表）。意思同 snapWorldOf；没有表，路径 / 矩阵 / 锁是走的时候记下的值，instance 一律 -1。 */
 export function snapWorldFromScratch(reader: AssetReader, root: Guid, activePath: readonly string[], shapeOf: (asset: Guid) => SnapShape | null): SnapWorld {
-  const parts: SnapPart[] = [];
-  const shapes = new Map<Guid, SnapShape | null>();
-  const cut = shapeOf;
+  const paths: string[][] = [], shapes: SnapShape[] = [], mats: Float64Array[] = [], tiers: (0 | 1 | 2)[] = [], locks: boolean[] = [];
+  const byAsset = new Map<Guid, SnapShape | null>();
   let frame: SnapWorld["frame"] = WORLD;
   walk(reader, root, (o): Answer => {
     if (o.hidden || o.missing) return "skip";
     const path = o.path();
-    if (activePath.length > 0 && same(path, activePath)) {
-      const m = o.matrix;
-      frame = { origin: { x: m[3], y: m[7], z: m[11] }, x: unit(m[0], m[4], m[8]), y: unit(m[1], m[5], m[9]), z: unit(m[2], m[6], m[10]) };
-    }
-    let s = shapes.get(o.asset);
-    if (s === undefined) shapes.set(o.asset, (s = cut(o.asset)));
-    if (s) parts.push({ instance: -1 as InstanceId, path, shape: s, matrix: Float64Array.from(o.matrix), tier: tierOf(path, activePath), locked: o.locked });
+    if (activePath.length > 0 && same(path, activePath)) frame = frameOf(o.matrix);
+    let s = byAsset.get(o.asset);
+    if (s === undefined) byAsset.set(o.asset, (s = shapeOf(o.asset)));
+    if (s) { paths.push(path); shapes.push(s); mats.push(Float64Array.from(o.matrix)); tiers.push(tierOf(path, activePath)); locks.push(o.locked); }
     return o.looped ? "skip" : "descend";   // 绕回自己的：这一份照摆、不往下走（同拾取 / 显示）
   });
-  return { parts, frame };
+  return {
+    count: paths.length, frame,
+    instance: () => -1 as InstanceId, shape: (k) => shapes[k], tier: (k) => tiers[k],
+    path: (k) => [...paths[k]], matrix: (k) => Float64Array.from(mats[k]), locked: (k) => locks[k],
+    matricesInto(out) { mats.forEach((m, k) => out.set(m, 12 * k)); },
+    find: (path) => paths.findIndex((p) => same(p, path)),
+  };
 }
 
 // ---------- 一次问里的世界坐标（现乘，问完就扔；同一样东西一次问里只算一遍）----------
 /** 一份摆放在这一次问里的世界坐标：点一次乘好；面的平面、屏幕上的位置、手里的东西要用时才算，算过的这一次问里不再算。 */
 export interface LivePart {
-  readonly part: SnapPart;
+  /** 是这一份世界里的第几份（路径、锁、档问 world 的第 k 份）。 */
+  readonly k: number;
   readonly shape: SnapShape;
   /** 点的世界坐标，米，xyz（和 shape.points 同下标）。 */
   readonly wp: Float64Array;
@@ -98,15 +141,19 @@ export interface NearPart { readonly points: Int32Array; readonly segments: Int3
 export interface Prepared { readonly wp: Float64Array; readonly scr: Float64Array; readonly near: NearPart }
 export interface Live { readonly world: SnapWorld; readonly parts: readonly LivePart[]; /** 帧有没有 project（VR 帧没有）。 */ readonly projected: boolean }
 
-/** prepared = 屏幕索引备好的那一份（同 world.parts 的先后）；不给 = 全部现算、全扫。 */
+/** prepared = 屏幕索引备好的那一份（同世界的先后，第 k 份对第 k 个）；不给 = 全部现算、全扫。
+ *  only = 只要这几份（世界里的下标，照给的先后）；不给 = 全部。矩阵一次成批读（一次问里只问一次表）。 */
 export function liveOf(world: SnapWorld, project?: (p: Pt3) => { x: number; y: number } | null, prepared?: readonly Prepared[] | null,
-  exact?: (p: Pt3, q: { x: number; y: number }) => boolean): Live {
-  return { world, parts: world.parts.map((p, k) => livePart(p, project, prepared?.[k], exact)), projected: project !== undefined };
+  exact?: (p: Pt3, q: { x: number; y: number }) => boolean, only?: readonly number[]): Live {
+  const M = new Float64Array(12 * world.count);
+  world.matricesInto(M);
+  const ks = only ?? Array.from({ length: world.count }, (_, k) => k);
+  return { world, parts: ks.map((k) => livePart(k, world.shape(k), M.subarray(12 * k, 12 * k + 12), project, prepared?.[k], exact)), projected: project !== undefined };
 }
 
-/** 一份摆放的点变到世界（米，xyz）。livePart 和屏幕索引都用这一个：两边的数一位不差。 */
-export function worldPoints(part: SnapPart): Float64Array {
-  const s = part.shape, m = part.matrix, n = s.points.count, lp = s.points.position, wp = new Float64Array(3 * n);
+/** 一份摆放的点变到世界（米，xyz）：样子 × 这一份的矩阵（3×4 行优先）。livePart 和屏幕索引都用这一个：两边的数一位不差。 */
+export function worldPoints(s: SnapShape, m: ArrayLike<number>): Float64Array {
+  const n = s.points.count, lp = s.points.position, wp = new Float64Array(3 * n);
   for (let i = 0; i < n; i++) {
     const x = lp[3 * i], y = lp[3 * i + 1], z = lp[3 * i + 2];
     wp[3 * i] = m[0] * x + m[1] * y + m[2] * z + m[3];
@@ -116,14 +163,14 @@ export function worldPoints(part: SnapPart): Float64Array {
   return wp;
 }
 
-function livePart(part: SnapPart, project?: (p: Pt3) => { x: number; y: number } | null, prep?: Prepared, exact?: (p: Pt3, q: { x: number; y: number }) => boolean): LivePart {
-  const s = part.shape, m = part.matrix, n = s.points.count, wp = prep ? prep.wp : worldPoints(part);
+function livePart(k: number, s: SnapShape, m: Float64Array, project?: (p: Pt3) => { x: number; y: number } | null, prep?: Prepared, exact?: (p: Pt3, q: { x: number; y: number }) => boolean): LivePart {
+  const n = s.points.count, wp = prep ? prep.wp : worldPoints(s, m);
   // 法向的变法：A 的伴随（各列的叉积）× n，行列式是负的（镜像）就翻回来；平移不影响法向
   const a0 = { x: m[0], y: m[4], z: m[8] }, a1 = { x: m[1], y: m[5], z: m[9] }, a2 = { x: m[2], y: m[6], z: m[10] };
   const c0 = cr(a1, a2), c1 = cr(a2, a0), c2 = cr(a0, a1), sg = a0.x * c0.x + a0.y * c0.y + a0.z * c0.z < 0 ? -1 : 1;
   let planes: Float64Array | null = null, scr: Float64Array | null = prep ? prep.scr : null, ex: Uint8Array | null = null;
   const self: LivePart = {
-    part, shape: s, wp, near: prep ? prep.near : null,
+    k, shape: s, wp, near: prep ? prep.near : null,
     pt: (i) => ({ x: wp[3 * i], y: wp[3 * i + 1], z: wp[3 * i + 2] }),
     plane(f) {
       planes ??= new Float64Array(4 * s.faces.count).fill(NaN);

@@ -88,7 +88,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         if (!(dd <= bd)) continue;
         const own = adj(lp).facesOfPoint(i);
         if (occluded(p, lp, (f) => own.includes(f))) continue;
-        bd = dd; best = { path: lp.part.path, asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: lp.part.locked };
+        bd = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k) };
       }
     }
     if (best) return best;
@@ -106,7 +106,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         if (!(d <= bd)) continue;
         const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
         if (occluded(q, lp, (f) => sideOf(lp, f, ia, ib))) continue;
-        bd = d; best = { path: lp.part.path, asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: lp.part.locked };
+        bd = d; best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k) };
       }
     }
     if (best) return best;
@@ -124,7 +124,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
       const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
       if (s > 0 && s < bt) {
         bt = s;
-        best = { path: lp.part.path, asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: lp.part.locked };
+        best = { path: world.path(lp.k), asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: world.locked(lp.k) };
       }
     }
   }

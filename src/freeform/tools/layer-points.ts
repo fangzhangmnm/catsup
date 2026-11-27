@@ -22,8 +22,8 @@ export function layerGeom(ctx: ToolCtx): { layer: Guid; M: M34 } | null {
   const layer = ctx.layer, sc = ctx.scene;
   if (!layer || !sc || !ctx.reader.table(layer, "point")) return null;
   if (readMesh(meshTablesOf(ctx.reader, layer)).kind !== "mesh") return null;
-  const part = ctx.world().parts.find((p) => p.path.length === sc.activePath.length && p.path.every((x, i) => x === sc.activePath[i]));
-  return { layer, M: part ? Array.from(part.matrix) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] };
+  const w = ctx.world(), k = w.find(sc.activePath);   // 这一层在吸附的世界里那一份（问表；第五十五刀）
+  return { layer, M: k >= 0 ? Array.from(w.matrix(k)) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] };
 }
 /** 选区（点 / 边 / 面）→ 点的行号（升序、不重）。 */
 export function pointsOf(ctx: ToolCtx, layer: Guid, sel: { point: readonly number[]; edge: readonly number[]; face: readonly number[] }): number[] {

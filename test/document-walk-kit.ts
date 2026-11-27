@@ -474,10 +474,14 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         done.instanceLedger = (done.instanceLedger ?? 0) + 1;
       }
       // ⓪ 吸附：没变再问 = 同一个对象。「留着的世界 = 从头摆的」归名单那两行（Snap1World / Snap1ScreenIndex …），在下面 ① 照片里比（大刀第四十三刀删掉这里手写的那一段）。
+      // 第五十五刀（edited 2026-11-27 by Claude Opus 5.5）：在哪一层问也随机——根、真部件拼的路径、表上没有的路径（层级档按表算，要和从头按路径算的一样）；
+      //   名单上 <name>World 那一行照最后问的这一层拍照比（以前这里总问根，嵌套的层从没比过）。自己的一串随机数，不动乱走那一串。
+      const ar = rng(seed * 104729 + i), an = Math.floor(ar() * 3), ap: string[] = [];
+      for (let k = 0; k < an; k++) ap.push(pid(1 + Math.floor(ar() * 5)));
       for (const sc of scenes) {
         let w1;
-        try { w1 = sc.cache.world(sc.root, []); } catch { continue; }   // 摆不出来（根不在等）= 不比（同删掉的那一段）
-        if (sc.cache.world(sc.root, []) !== w1) fail(i, a.name, `snap cache from ${sc.root}: asking again with nothing written gave a different object`);
+        try { w1 = sc.cache.world(sc.root, ap); } catch { continue; }   // 摆不出来（根不在等）= 不比（同删掉的那一段）
+        if (sc.cache.world(sc.root, ap) !== w1) fail(i, a.name, `snap cache from ${sc.root} at [${ap.join(",")}]: asking again with nothing written gave a different object`);
       }
       // ① 照片：比之前，有手势开着就先发布一帧（听发布的表才跟得上）
       if (d.gestureOpen) d.publishFrame();

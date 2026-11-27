@@ -33,7 +33,7 @@ export function snapPoint(
     pf.project ? (p, q) => onRay(pf, vp, p, q) : undefined);   // 遮挡预筛认「投影靠不住」的角（同屏幕索引的判法）
   const hand = handView(q.hand), own = new WeakMap<object, Own>();
   const nt = nearTris(L, sx, sy, E.combo + 8);
-  const occ: Occ = { L, pf, hand, tol: world.parts[0]?.shape.coplanarTol ?? 1e-5, near: nt?.tris ?? null, nearBox: nt?.box ?? null, project: pf.project ? (p) => { const q = pf.project!(p, vp); return q && onRay(pf, vp, p, q) ? q : null; } : null, own };   // 投影靠不住的候选 = null = 不按屏幕框筛、全打射线（大刀第三十七刀）
+  const occ: Occ = { L, pf, hand, tol: world.count ? world.shape(0).coplanarTol : 1e-5, near: nt?.tris ?? null, nearBox: nt?.box ?? null, project: pf.project ? (p) => { const q = pf.project!(p, vp); return q && onRay(pf, vp, p, q) ? q : null; } : null, own };   // 投影靠不住的候选 = null = 不按屏幕框筛、全打射线（大刀第三十七刀）
   const C = buildTargets({ L, pf, vp, x: sx, y: sy, radiusPx, eps: E, plane: q.plane.plane, basis: q.plane.basis, anchor: q.anchor,
     alignSources: q.alignSources, chargedEdges: q.chargedEdges, toolTargets: q.toolTargets, xrayPoints: q.xrayPoints, lines: q.lines,
     hand, adj: adjacencyOf(), own });

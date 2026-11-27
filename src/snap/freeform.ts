@@ -17,9 +17,9 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
   moving: { has(point: ElementRef): boolean },
   /** 屏幕索引（src/snap/cache.ts 给的）：点、线、三角形只看指针附近的格；不给 = 全扫。结果一样。 */
   index?: ScreenIndex | null): { p: Pt3; kind: SnapKind } | null {
-  const keep = world.parts.map((p) => p.tier === 0), own = world.parts.filter((_, k) => keep[k]);
-  const prep = index?.prepare(x, y, radiusPx).filter((_, k) => keep[k]);
-  const L = liveOf({ parts: own, frame: world.frame }, pf.project ? (p) => pf.project!(p, vp) : undefined, prep);
+  const own: number[] = [];
+  for (let k = 0; k < world.count; k++) if (world.tier(k) === 0) own.push(k);
+  const L = liveOf(world, pf.project ? (p) => pf.project!(p, vp) : undefined, index?.prepare(x, y, radiusPx), undefined, own);
   const mov = L.parts.map((lp) => {
     const s = lp.shape, a = new Uint8Array(s.points.count);
     for (let i = 0; i < a.length; i++) a[i] = moving.has({ asset: s.asset, domain: "point", row: s.points.row[i] }) ? 1 : 0;

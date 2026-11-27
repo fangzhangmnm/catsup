@@ -45,17 +45,18 @@ function inTri(w: Float64Array, a: number, b: number, c: number, q: Pt3, tol: nu
 }
 
 /** 第 f 张面（世界里）的绘图平面：平面 + 基（planeBasis）+ 来自哪张面。 */
-export function drawPlaneOf(lp: LivePart, f: number): DrawPlane {
+export function drawPlaneOf(world: SnapWorld, lp: LivePart, f: number): DrawPlane {
   const pl = lp.plane(f);
-  return { plane: pl, basis: planeBasis(pl), face: { path: lp.part.path, face: { asset: lp.shape.asset, domain: "face", row: lp.shape.faces.row[f] } } };
+  return { plane: pl, basis: planeBasis(pl), face: { path: world.path(lp.k), face: { asset: lp.shape.asset, domain: "face", row: lp.shape.faces.row[f] } } };
 }
 
 /** 平面来自一张面、而且 p 落在那张面里 → 「面上」；平面不带面或者点在面外 → false。 */
 export function insideFace(L: Live, plane: DrawPlane, p: Pt3): boolean {
   const fc = plane.face;
   if (!fc) return false;
+  const at = L.world.find(fc.path);   // 路径在这一份世界里是第几份（问表）；不在 = -1，没有哪一份对得上
   for (const lp of L.parts) {
-    if (lp.shape.asset !== fc.face.asset || !samePath(lp.part.path, fc.path)) continue;
+    if (lp.shape.asset !== fc.face.asset || lp.k !== at) continue;
     const f = faceIndex(lp, fc.face.row);
     return f >= 0 && inFace(lp, f, p);
   }
@@ -73,7 +74,7 @@ function faceIndex(lp: LivePart, row: number): number {
 export function faceUnderCursor(world: SnapWorld | Live, pf: PointerFrame, vp: Viewport, sx: number, sy: number, index?: ScreenIndex | null): DrawPlane | null {
   const best = hitUnderCursor(world, pf, vp, sx, sy, index);
   if (!best || !best.lp.shape.faces.planar[best.f]) return null;
-  return drawPlaneOf(best.lp, best.f);
+  return drawPlaneOf("projected" in world ? world.world : world, best.lp, best.f);
 }
 /** 光标射线先碰到的那个三角形：哪一份摆放、哪张面（faces 里的下标）、碰到的那一点（世界）；没碰到 = null。按三角形算，平不平都算（大刀第三十七刀抽出来）。 */
 export function hitUnderCursor(world: SnapWorld | Live, pf: PointerFrame, vp: Viewport, sx: number, sy: number, index?: ScreenIndex | null): { lp: LivePart; f: number; p: Pt3 } | null {
@@ -121,6 +122,6 @@ export function nearFaceContaining(world: SnapWorld | Live, pf: PointerFrame, vp
       if (d <= tol && (!best || d < best.d)) best = { d, lp, f };
     }
   }
-  return best ? drawPlaneOf(best.lp, best.f) : null;
+  return best ? drawPlaneOf(L.world, best.lp, best.f) : null;
 }
 

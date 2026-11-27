@@ -8,7 +8,9 @@
 //     凭的是工件的承诺：没写过 = 算改过的地方就是戳说的那一份；snapShapeOf 只读算改过的地方（表、表的说明、JSON；不读选中那几列）。
 //     所以拖动时每一帧倒回记号（写的又退掉了）、撤销、重做回到切过的那一份，都不再重切。
 //   · 世界重摆还是靠账，取账的时候才翻；写的时候什么都不做。开账照显示那一层（src/workpiece-view/scene-source.ts）：工件的账一本（表 + JSON）、摆放的账一本。
-//     账上有任何东西（含摆放的账交来的边，交 null = 从头重算过）= 世界重摆（walk 一趟，样子照上面认）；摆出来和上一次一样的那几份摆放原样交回（同一个对象：索引靠它认没变的）。
+//     账上有任何东西（含摆放的账交来的边，交 null = 从头重算过）= 世界重摆（照表走一趟，样子照上面认）。
+//     第五十五刀（edited 2026-11-27 by Claude Opus 5.5）：世界只留这一次摆的行、样子、档、帧，路径 / 矩阵 / 锁现问表；没变的那几份不再按对象交回，
+//     屏幕索引自己按行 + 样子 + 矩阵认没变的（src/snap/screen-index.ts）。账上没东西再问 = 同一个世界（同一个对象）。
 // 「任何时候问到的 = 从头算的」，包括手势开着、写了还没发布：这一步里写过的东西每次现切，读的是此刻的数据；没写过的，留着的那份就是戳说的、也就是此刻的。
 //   从头算的那一份（snapWorldOf 不给 shapeOf）读的也是此刻的数据：两边一样。常驻检查（test/snap-check.ts）每一下之后、手势开着时都比。
 // 是肉身自己的缓存：不进文件、不进撤销，不碰元婴的口。谁开谁关（close = 关两本账）。
@@ -21,7 +23,7 @@ import type { Json } from "../../lib/undo/index.ts";
 import type { InstanceCursor, InstancedObjects } from "../../lib/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
 import type { SnapShape } from "./shape.ts";
-import { snapWorldFromScratch, snapWorldOf, type SnapPart, type SnapWorld } from "./world.ts";
+import { snapWorldFromScratch, snapWorldOf, type SnapWorld } from "./world.ts";
 import { buildScreenIndex, cameraStamp, indexPhoto, type ScreenIndex } from "./screen-index.ts";
 
 export interface SnapCache {
@@ -47,12 +49,13 @@ type Src = { readonly reader: AssetReader; cursor(want: { readonly json?: boolea
   /** 这个根的实例化物体的表（第五十二刀；document.instances）。 */
   instances(root: Guid): InstancedObjects };
 
-/** 一份吸附世界逐栏拍成普通 JSON（路径、样子的每一列、矩阵、层级档、锁、帧）：名单拍照用（大刀第四十三刀从 test/snap-check.ts 的 snapWorldLook 搬来）。 */
+/** 一份吸附世界逐栏拍成普通 JSON（路径、样子的每一列、矩阵、层级档、锁、帧）：名单拍照用（大刀第四十三刀从 test/snap-check.ts 的 snapWorldLook 搬来）。
+ *  第五十五刀：路径、矩阵、锁照世界的读法拿（留着的那一份 = 现问表；从头走的那一份 = 走的时候记下的）。 */
 export function worldPhoto(w: SnapWorld): Json {
   const A = (a: ArrayLike<number>): number[] => Array.from(a);
-  return JSON.parse(JSON.stringify({ frame: w.frame, parts: w.parts.map((p) => {
-    const s = p.shape;
-    return { path: p.path, tier: p.tier, locked: p.locked, matrix: A(p.matrix), asset: s.asset, tol: s.coplanarTol,
+  return JSON.parse(JSON.stringify({ frame: w.frame, parts: Array.from({ length: w.count }, (_, k) => {
+    const s = w.shape(k);
+    return { path: w.path(k), tier: w.tier(k), locked: w.locked(k), matrix: A(w.matrix(k)), asset: s.asset, tol: s.coplanarTol,
       points: [s.points.count, A(s.points.position), A(s.points.row)], segments: [s.segments.count, A(s.segments.ends), A(s.segments.row)],
       faces: [s.faces.count, A(s.faces.loopStart), A(s.faces.loop), A(s.faces.plane), A(s.faces.planar), A(s.faces.row)],
       tris: [s.tris.count, A(s.tris.corners), A(s.tris.face)] };
@@ -60,7 +63,6 @@ export function worldPhoto(w: SnapWorld): Json {
 }
 
 const samePath = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
-const sameMatrix = (a: Float64Array, b: Float64Array): boolean => { for (let i = 0; i < 12; i++) if (!Object.is(a[i], b[i])) return false; return true; };
 
 /** name：这个视图在名单上的名字（boot 给 "Snap"），名单上登 <name>World、<name>ScreenIndex 两行（不承重）。 */
 export function openSnapCache(src: Src, name: string): SnapCache {
@@ -80,12 +82,10 @@ export function openSnapCache(src: Src, name: string): SnapCache {
   // 两本账（第五十二刀，统筹 11-26 B）：实例化物体的表的账（摆放、藏、锁、层、生、死都在它的 born / died / changed 里）+ 工件的账（样子变没变）。
   //   不再开摆放的账。换根才换表的账（表跟 document 同寿命）；表从头来过（take 交 null）= 所有 id 都换了，上一次的一份都不认。
   let inst: { root: Guid; table: InstancedObjects; cur: InstanceCursor } | null = null;
-  let reuse = false;   // 这一次能不能拿上一次的 SnapPart 原样交回（同一张表、id 都还算数）
   const sync = (root: Guid): void => {
     if (assets.take()) dirty = true;
     if (!inst || inst.root !== root) { inst?.cur.close(); const t = src.instances(root); inst = { root, table: t, cur: t.cursor() }; }
     const c = inst.cur.take();
-    reuse = c !== null && last !== null && last.root === root;
     if (c === null || c.born.length || c.died.length || c.changed.length) dirty = true;
   };
   const cache: SnapCache = {
@@ -101,15 +101,7 @@ export function openSnapCache(src: Src, name: string): SnapCache {
         walk.set(g, s);
         return s;
       };
-      const fresh = snapWorldOf(inst!.table, activePath, shapeOf);
-      // 没变的摆放原样交回（同一个 SnapPart）：同一行（instance id，活着的不变；统筹 11-26 第 7 条）、路径、样子、矩阵、层级档、锁都一样
-      const prev = new Map<number, SnapPart>();
-      if (last && reuse) for (const p of last.world.parts) prev.set(p.instance, p);
-      const parts = fresh.parts.map((p) => {
-        const o = prev.get(p.instance);
-        return o && o.shape === p.shape && o.tier === p.tier && o.locked === p.locked && samePath(o.path, p.path) && sameMatrix(o.matrix, p.matrix) ? o : p;
-      });
-      const world: SnapWorld = { parts, frame: fresh.frame };
+      const world = snapWorldOf(inst!.table, activePath, shapeOf);
       last = { root, path: [...activePath], world };
       dirty = false;
       return world;
