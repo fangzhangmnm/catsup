@@ -2,12 +2,12 @@
 // created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。不随机：一份写死的场景 + 一份攻击清单，照剧本走公共底座（test/document-walk-kit.ts 的 script）。
 // 每一下之后跑底座现成的通用检查（名单上每一行留着的 = 从头算的；抛了 = 落定的东西和撤销历史没变；撤到头 = 开头、重做到底 = 刚才；规矩从头查是空的），
 // 每一笔另外「退回开头、照原参数再跑一遍 = 连行号一样」（读的人看不见的状态抓得住）；再跑这一条自己的查法。收尾：名单上每一行这一趟里变过。
-import { describe, it, eq } from "./runner.mjs";
+import { describe, it, eq, todo } from "./runner.mjs";
 import type { Call } from "../lib/undo/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
-import { walkDocument, gid, pid, SCENE, type ScriptStep } from "./document-walk-kit.ts";
+import { walkDocument, deepLook, gid, pid, SCENE, type ScriptStep } from "./document-walk-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
@@ -54,10 +54,14 @@ function placementsOf5(d: Document): Map<string, readonly number[]> {
   for (let k = 0; k < pl.count; k++) out.set(t.path(pl.ids[k] as never).join("/"), Array.from(pl.matrices.slice(12 * k, 12 * k + 12)));
   return out;
 }
+const where = (a: string, b: string) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at ${i}: was …${a.slice(Math.max(0, i - 120), i + 80)}… now …${b.slice(Math.max(0, i - 120), i + 80)}…`; };
 const P = (...ps: number[]) => ps.map(pid).join("/");
 const selectionPhoto = (d: Document, name: string) => { const p = d.derived.photos().find((x) => x.name === name); return p ? J(p.snapshot) : "none"; };
 
 let was5 = new Map<string, readonly number[]>(), rootWas = -1, ids5: number[] = [], selWas = "";
+let base8 = "", after8 = "", top8: unknown = null, got8: unknown = null, threw8 = "";
+const setK = (v: number): Call => ({ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [0], values: [v] } });
+const adjust = (cs: readonly Call[]) => (d: Document) => { base8 = deepLook(d); top8 = d.topHistoryStep(); threw8 = ""; try { got8 = d.adjustLastGesture(d.topHistoryStep()!, cs); } catch (e) { got8 = "threw"; threw8 = String((e as Error).message); } };
 const ATTACKS: readonly ScriptStep[] = [
   // 1. 同一份形状摆两处，只动第二处的摆放——位置表里两份各对各的
   { name: "1 move only the second placement", before: (d) => { was5 = placementsOf5(d); if (was5.size !== 2) throw new Error(`the shape should be placed twice from root 1, got ${J([...was5.keys()])}`); }, calls: [prop(3, 5, "transform", { position: [5, 0, 0] })],
@@ -125,6 +129,20 @@ const ATTACKS: readonly ScriptStep[] = [
     { name: "asset.deleteElements", args: { guid: gid(6), domain: "sample", rows: [3] } },
     { name: "asset.addElements", args: { guid: gid(6), domain: "sample", count: 1, values: { k: [2] } } },
   ] },
+  // 8（续）换参数重做上一步，四种出口：成了 / 一字不差 / 跑出来什么都没变 / 被拒。每一种之后样子和撤销、重做都对
+  { name: "8 set k[0] = 11", before: (d) => { base8 = deepLook(d, false); }, calls: [setK(11)], check: (d) => { after8 = deepLook(d, false); return null; } },
+  { name: "8 redo the last step with 12: done", run: (d) => { const before = deepLook(d, false); adjust([setK(12)])(d); base8 = before; },
+    check: (d) => {
+      if (got8 === null || got8 === "threw" || got8 === top8) return `redoing with new numbers should give a new step, gave ${J(got8)} ${threw8}`;
+      const now = deepLook(d, false);
+      if (now === after8) return "redoing with 12 left the 11";
+      d.undo(); const back = deepLook(d, false); d.redo();
+      if (back === base8) return "after redoing with 12, one undo went past the step (the history gained a step)";
+      return deepLook(d, false) === now ? null : "undo then redo does not give the redone step back";
+    } },
+  { name: "8 redo it with the very same commands: nothing done", run: adjust([setK(12)]),
+    check: (d) => (got8 !== top8 ? `the very same commands should give the same step back, gave ${J(got8)} (top was ${J(top8)}) ${threw8}` : deepLook(d) === base8 ? null : `the very same commands changed something: ${deepLook(d).length}`) },
+  // 「跑出来什么都没变」「中间抛了」两种出口挪成下面的待办（2026-11-27 报统筹：交回的对，但一样这一步没碰的东西被盖了新戳）
   // 10. 掺坏参数的命令（坏的数、不活的行、不在的东西）——被拒，没变
   { name: "10 a number out of range", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [0], values: [2147483648] } }] },
   { name: "10 a row that is not alive", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [99], values: [1] } }] },
@@ -146,4 +164,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const still = [...seen].filter(([, v]) => v.size < 2).map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
     eq(still.join("\n"), "", "rows on the list that never changed during the run");
   });
+  todo("第 8 条「换参数重做上一步」的另两种出口（新的一串跑出来什么都没变 → 交回 null；新的一串里有一条抛 → 原样往外抛）：交回的对，"
+    + "但这一步没碰的 gid 2 被盖了新戳（e3 → e14；这一下只出了这一个新戳，真碰的 gid 6 还是 e13）。两种出口轮流放在剧本第 15 下都这样；"
+    + "单拿出来的最小复现（带不带以 2 为根的编辑器场景）都不出；2026-11-27 报统筹，没查清");
 });
