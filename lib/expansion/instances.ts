@@ -9,6 +9,8 @@
 //   · 照账补：一样东西的部件变了 = 它的每个实例重新对下一层（多出来的生、少了的死）；部件的摆放 / 藏 / 锁 / 层变了、定义自己的这几样变了 =
 //     受影响的行和它下面整枝重算这几列。活着的实例 id 不变。
 //   · rebuild = 全部扔掉、用 walk 从头走：所有 id 都换。每一趟交生 / 死 / 列变了（cursor）。
+//   · 槽号不出这张表（统筹 11-27）：交出去的号只有 instance id（过期一读就抛）。成批读 = instancesOf（摆着一样东西的那些行）+ matricesInto（矩阵照先后写进调用的人的数组）。
+//     edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀第 2 条）；两个名字暂定（统筹报 user）。
 //   · 名单上一行（名字带根），不承重；snapshot / scratch 都是按路排的普通 JSON（深度优先、孩子照部件的先后），名单的自动对拍比它们。
 // 代价（指导意见）：补一次 = 碰到的那几样东西的实例数 × 它们重新对的部件数 + 真变了的那几枝的大小；从头 = 整棵树。
 //   每行：12 个 f64 + 几个字节 + 三个字符串的指针 + 孩子的数组。
@@ -75,6 +77,11 @@ export interface InstancedObjects {
   asset(id: InstanceId): Guid;
   /** 世界矩阵（12 个 f64，3×4 行优先，最后一列是平移）：一份拷贝。 */
   matrix(id: InstanceId): Float64Array;
+  /** 摆着 asset 的那些活行（第五十四刀）。画不画不归它：藏着的、绕回来的、找不到的照样交。没有 = 空。
+   *  先后稳定：一行活着的时候，它相对别的活行的先后不变（新生的行可能排在任何位置）。 */
+  instancesOf(asset: Guid): readonly InstanceId[];
+  /** 成批读世界矩阵（第五十四刀）：ids 里每一个 12 个数照先后写进 out（out 至少 12 × ids.length 长）。有一个不是活的 id、out 不够长 = 抛，out 一格不写。 */
+  matricesInto(ids: ArrayLike<InstanceId>, out: Float64Array): void;
   hidden(id: InstanceId): boolean;
   locked(id: InstanceId): boolean;
   layer(id: InstanceId): Guid | null;
@@ -195,6 +202,24 @@ class InstanceTable implements InstancedObjects {
   asset(id: InstanceId): Guid { const s = this.#live(id, "asset"); return this.#asset[s]; }
   /** 世界矩阵（12 个 f64，3×4 行优先，最后一列是平移）：一份拷贝。 */
   matrix(id: InstanceId): Float64Array { const s = this.#live(id, "matrix"); return this.#mat.slice(12 * s, 12 * s + 12); }
+  instancesOf(asset: Guid): readonly InstanceId[] {
+    this.#fresh("instancesOf");
+    const set = this.#byAsset.get(asset);
+    if (!set) return NONE;
+    const ss = Int32Array.from(set).sort();   // 里面照槽号排 = 一行活着时先后不变（槽号一辈子不变）
+    const out = new Array<InstanceId>(ss.length);
+    for (let k = 0; k < ss.length; k++) out[k] = this.#idOf(ss[k]);
+    return Object.freeze(out);
+  }
+  matricesInto(ids: ArrayLike<InstanceId>, out: Float64Array): void {
+    this.#fresh("matricesInto");
+    const n = ids.length;
+    if (!(out instanceof Float64Array) || out.length < 12 * n) throw new Error(`${this.#name}.matricesInto: out must be a Float64Array of at least ${12 * n} numbers`);
+    const ss = new Int32Array(n);
+    for (let k = 0; k < n; k++) ss[k] = this.#check(ids[k], "matricesInto");   // 先全部查完再写：有一个不对 = out 一格不动
+    const m = this.#mat;
+    for (let k = 0; k < n; k++) out.set(m.subarray(12 * ss[k], 12 * ss[k] + 12), 12 * k);
+  }
   hidden(id: InstanceId): boolean { const s = this.#live(id, "hidden"); return this.#hid[s] === 1; }
   locked(id: InstanceId): boolean { const s = this.#live(id, "locked"); return this.#lck[s] === 1; }
   layer(id: InstanceId): Guid | null { const s = this.#live(id, "layer"); return this.#lay[s]; }
@@ -235,8 +260,9 @@ class InstanceTable implements InstancedObjects {
   #fresh(_who: string): void { this.#d.fresh(); }
   #idOf(s: number): InstanceId { return (this.#gen[s] * SLOT + s) as InstanceId; }
   /** 活的 id 的槽号；死了的、不是 id 的 = 抛。 */
-  #live(id: InstanceId, who: string): number {
-    this.#fresh(who);
+  #live(id: InstanceId, who: string): number { this.#fresh(who); return this.#check(id, who); }
+  /** 同 #live，不先补账（叫的人已经补过）。 */
+  #check(id: InstanceId, who: string): number {
     const s = typeof id === "number" && Number.isInteger(id) && id >= 0 ? slotOf(id) : -1;
     if (s < 0 || s >= this.#size || this.#alive[s] !== 1 || this.#gen[s] !== genOf(id)) throw new Error(`${this.#name}.${who}: ${String(id)} is not a live instance`);
     return s;

@@ -91,7 +91,7 @@ function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => st
 }
 const pick3 = <T>(rnd: () => number, xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
 /** 第五十二刀：一张实例化物体的表和它的一本账。 */
-interface Ledger { readonly t: InstancedObjects; readonly cur: InstanceCursor; alive: Map<InstanceId, Who>; root: InstanceId; rootWasGone?: boolean }
+interface Ledger { readonly t: InstancedObjects; readonly cur: InstanceCursor; alive: Map<InstanceId, Who>; root: InstanceId; rootWasGone?: boolean; order?: Map<string, readonly InstanceId[]> }
 /** 一行一辈子不变的三样（统筹 11-26 的不变量）：摆的是谁、父亲、哪个部件。 */
 interface Who { readonly asset: string; readonly parent: InstanceId | null; readonly part: string | null }
 function aliveIds(t: InstancedObjects): Map<InstanceId, Who> {
@@ -104,7 +104,7 @@ function aliveIds(t: InstancedObjects): Map<InstanceId, Who> {
 function checkLedger(l: Ledger): string | null {
   const ch = l.cur.take(), now = aliveIds(l.t), name = `instances of ${l.t.asset(l.t.root)}`;
   if (l.t.root !== l.root) return `${name}: the root row changed its id (${l.root} → ${l.t.root}) without a rebuild`;
-  if (ch === null) { l.alive = now; return null; }
+  if (ch === null) { l.alive = now; l.order = undefined; return readsCheck(l, now, []); }
   for (const id of [...ch.born, ...ch.changed]) if (!l.t.alive(id)) return `${name}: ${id} is in born/changed but not alive`;
   for (const id of ch.died) if (l.t.alive(id)) return `${name}: ${id} is in died but still alive`;
   if (ch.diedAsset.length !== ch.died.length) return `${name}: diedAsset has ${ch.diedAsset.length} entries for ${ch.died.length} died`;
@@ -116,6 +116,32 @@ function checkLedger(l: Ledger): string | null {
   const a = [...want].sort((x, y) => x - y).join(","), b = [...now.keys()].sort((x, y) => x - y).join(",");
   if (a !== b) return `${name}: alive before + born − died = [${a}] but alive now = [${b}]`;
   l.alive = now;
+  return readsCheck(l, now, ch.died);
+}
+/** 第五十四刀：instancesOf / matricesInto 和笨办法比。笨办法 = 整张表扫一遍（aliveIds），挑出摆这样东西的活行；矩阵 = 一个一个 matrix(id)。
+ *  先后：两次都活着的两行，先后不变（l.order 记上一次交的）。dead = 刚死的 id：放进 matricesInto 要抛、out 一格不动。 */
+function readsCheck(l: Ledger, now: Map<InstanceId, Who>, dead: readonly InstanceId[]): string | null {
+  const name = `instances of ${l.t.asset(l.t.root)}`, by = new Map<string, InstanceId[]>(), prev = l.order ?? new Map<string, readonly InstanceId[]>(), next = new Map<string, readonly InstanceId[]>();
+  for (const [id, w] of now) { let xs = by.get(w.asset); if (!xs) by.set(w.asset, (xs = [])); xs.push(id); }
+  for (const g of [...prev.keys()]) if (!by.has(g)) by.set(g, []);
+  for (const [g, naive] of by) {
+    const got = l.t.instancesOf(g);
+    if ([...got].sort((x, y) => x - y).join(",") !== [...naive].sort((x, y) => x - y).join(",")) return `${name}: instancesOf(${g}) = [${got.join(",")}] but scanning the table gives [${naive.join(",")}]`;
+    const was = prev.get(g);
+    if (was) { const at = new Map(was.map((id, k) => [id, k])); let last = -1; for (const id of got) { const k = at.get(id); if (k === undefined) continue; if (k < last) return `${name}: instancesOf(${g}) reordered two rows that stayed alive ([${was.join(",")}] → [${got.join(",")}])`; last = k; } }
+    if (got.length) next.set(g, got);
+    const out = new Float64Array(12 * got.length);
+    l.t.matricesInto(got, out);
+    for (let k = 0; k < got.length; k++) { const m = l.t.matrix(got[k]); for (let j = 0; j < 12; j++) if (!Object.is(out[12 * k + j], m[j])) return `${name}: matricesInto row ${k} (${got[k]}) differs from matrix() at ${j}`; }
+    if (dead.length && got.length) {
+      const o2 = new Float64Array(12 * (got.length + 1)).fill(7);
+      let threw = false;
+      try { l.t.matricesInto([...got, dead[0]], o2); } catch { threw = true; }
+      if (!threw) return `${name}: matricesInto with a dead id (${dead[0]}) did not throw`;
+      if (o2.some((v) => v !== 7)) return `${name}: matricesInto threw on a dead id but wrote into out`;
+    }
+  }
+  l.order = next;
   return null;
 }
 /** 第五十二刀：写在定义自己身上的摆放 / 藏 / 锁 / 层（八成挑一个正被摆着的定义）。 */
