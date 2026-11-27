@@ -27,7 +27,10 @@ import { selectionMarks } from "../workpiece-view/selection-marks.ts";
 import { selectionView } from "../select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { Mark } from "../minccino/contract/render-provider.ts";
-import type { OverlayItem } from "../minccino/overlay/index.ts";
+import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
+import { translateAux } from "../look/aux.ts";
+import { handleAux } from "../view/handle-aux.ts";
+import { handleDraw } from "../tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
 import { openSnapCache } from "../snap/cache.ts";
 import { openToolBase, type PointerInput } from "../tools/base.ts";
@@ -41,7 +44,7 @@ import { attachGestures, type RouteTarget, type ToolPointer } from "./pointer-ro
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench } from "../workbench/index.ts";
 import { EDITOR_CAMERA, MODE, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../workbench/keys.ts";
-import { optionRow } from "../controller/tool-config.ts";
+import { optionRow, withOption } from "../controller/tool-config.ts";
 import { toolStripPart } from "./tool-strip.ts";
 import { afterthoughtPart } from "./afterthought-panel.ts";
 
@@ -63,7 +66,7 @@ const wb = openWorkbench(WORKBENCH_KEYS);
 // ---------- 工具底座 ----------
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
 const snap = openSnapCache(doc, doc.placeChanges);
-const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)) });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
+const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
 base.setTool(wb.get(TOOL, SCENE));
 
 // ---------- 相机：工作台的值 → 照出来的 OrbitCamera ----------
@@ -96,12 +99,13 @@ new ResizeObserver(resize).observe(canvas);
 resize();
 let marks: readonly Mark[] = [];
 const AXIS_COLOR = { x: 0xd23c3c, y: 0x3cb43c, z: 0x3c64d2 } as const;
-/** 吸附点 + 锁轴线（经渲染器的叠加层；数据只从底座的状态来）。 */
-const overlay = (): OverlayItem[] => {
+/** 吸附点 + 锁轴线 + 操纵手柄（经渲染器的叠加层；数据只从底座的状态来；手柄 = 辅助几何经画风那一层 translateAux）。 */
+const overlay = (ctx: OverlayCtx): OverlayItem[] => {
   const st = base.state, out: OverlayItem[] = [];
   for (const [i, g] of st.guides.entries()) {
     out.push({ kind: "lines", id: `guide-${i}`, key: `${g.a.x},${g.a.y},${g.a.z},${g.b.x},${g.b.y},${g.b.z}`, positions: [g.a.x, g.a.y, g.a.z, g.b.x, g.b.y, g.b.z], colors: null, color: g.axis ? AXIS_COLOR[g.axis] : 0x808080, widthPx: 2, depth: "through" });
   }
+  if (st.handles) out.push(...translateAux(handleAux(handleDraw(st.handles, liveCam(), vp)), ctx));
   if (st.snap) out.push({ kind: "points", id: "snap", key: `${st.snap.at.x},${st.snap.at.y},${st.snap.at.z}`, positions: [st.snap.at.x, st.snap.at.y, st.snap.at.z], sizePx: 10, shape: "square", pull: null, color: 0x00b4c8, depth: "through" });
   return out;
 };
@@ -249,7 +253,7 @@ function drawPart(): UiPart {
     sync() {
       const d = dc.take(), p = pc.take(), w = wc.take(), t = tc.take();
       if (d) remark();
-      if (d || p === null || p.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides")))) dirty = true;
+      if (d || p === null || p.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles")))) dirty = true;
     },
     close() { dc.close(); pc.close(); wc.close(); tc.close(); },
   };

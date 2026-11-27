@@ -170,6 +170,18 @@ export const TOOL_OPTIONS = {
     lockAspect: { kind: "bool", label: "锁比例", def: false, scope: "session", shownWhen: { key: "kind", in: ["circleLoop", "squareLoop", "plane"] } },
     size: { kind: "number", label: "点一下的尺寸", def: 1, min: 0.01, max: 10000, step: 0.01, quantity: { q: "length" }, scope: "session" },   // 量化以 min 为格点原点：min = step（0.001 / 0.1 会把 0.5 量成 0.501）
   },
+  // 下面这一组从老的 src/editor/tool-config.ts 原样搬来（大刀第四十二刀第 4 步，Claude Opus 5.5 2026-11-26）：底座读写，几把有手柄的工具共用，工具条不露。
+  /** 操纵手柄（自由建模的移动 / 旋转 / 缩放；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos」「然后rotate scale也一样，单击选区可以弹gizmos，
+   *  然后右下小窗也有弹gizmos的功能」；设计稿 ai-docs/20261027-gizmo-design.md）：开着 = 选区上挂这把工具那一家把手（移动 = 箭头 + 平面块、旋转 = 环、缩放 = 方块 + 平面块，
+   *  中心 = 这把工具的默认做法；挤出 = 箭头 + 中心）；点第二下（选中以后再点它，不是双击）开、选到别的 / 点空处关，工具条上不露这个开关（v0.17.61）；几把工具共用一个值（变换工具的手柄一直挂着，不看它）。朝向 = 那几根轴朝哪（设计稿 §2 全家同一套词）。 */
+  handles: {
+    show: { kind: "bool", label: "手柄", def: false, scope: "session" },
+    orient: { kind: "enum", label: "朝向", values: [
+      { id: "object", label: "物件", hint: "这个网格体自己的轴（和 X / Y / Z 锁轴同一套）" },
+      { id: "world", label: "世界", hint: "世界的 X / Y / Z" },
+      { id: "normal", label: "法向", hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）" },
+    ], def: "object", scope: "session" },   // 露不露归工具（stripGroups：移动 / 旋转 / 缩放 / 挤出 = 手柄开着才露；变换 = 一直露）
+  },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
 
 export type CatsUpToolConfig = ToolConfig<typeof TOOL_OPTIONS>;

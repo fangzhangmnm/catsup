@@ -337,4 +337,29 @@ describe("工具的底座（第三十八刀）", () => {
     eq(r.base.state.after, null, "最上面不是那一步了：小窗收起");
     r.base.close(); r.snap.close();
   });
+  it("⑨ 操纵手柄（第四十二刀）：点选区出手柄 → 再点换朝向 → 点空处收起 = 工件一个字节不变、历史不多一步；开没开、朝向只在工作台那一格", () => {
+    const d = makeDoc(), cam = camera(), snap = openSnapCache(d, d.placeChanges);
+    let opts: ToolOptionValues = {} as ToolOptionValues;
+    const base = openToolBase({ doc: d, scene: SCENE, snap, tools: ALL, options: (t: string) => optionRow(t, opts), setOption: (t, k, v) => { const n = withOption(opts, t, k, v); if (n) opts = n; } });
+    const top = cam.project({ x: 0, y: 0, z: 1 }, VP)!, g = cam.project(GROUND, VP)!;
+    let t = 0;
+    const P = (kind: PointerInput["kind"], x: number, y: number): PointerInput => ({ kind, x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 1000), mods: { shift: false, ctrl: false, alt: false }, clicks: 1 });   // 每一下隔一秒 = 隔过连击窗口
+    const tap = (x: number, y: number): void => { base.pointer(P("down", x, y)); base.pointer(P("up", x, y)); };
+    base.setTool("select"); tap(top.x, top.y);   // 先选顶面
+    base.setTool("move");
+    const before = look(d), s0 = steps(d);
+    eq(base.state.handles, null, "没开 = 没有手柄");
+    tap(top.x, top.y);
+    eq(optionRow("handles", opts).show, true, "点选区 = 出手柄（写的是工作台那一格）");
+    assert(base.state.handles !== null && base.state.handles.family === "move", "出来的是移动那一家");
+    tap(top.x, top.y);
+    eq(optionRow("handles", opts).orient, "world", "再点选区 = 换朝向（物体 → 世界）");
+    eq(look(d), before, "出手柄、换朝向：工件一个字节不变");
+    tap(g.x, g.y);
+    eq(optionRow("handles", opts).show, false, "点空处 = 收起");
+    eq(base.state.handles, null, "收起了 = 没有手柄");
+    eq(look(d), before, "出 → 换朝向 → 收起：工件一个字节不变");
+    eq(steps(d), s0, "历史不多一步");
+    base.close(); snap.close();
+  });
 });

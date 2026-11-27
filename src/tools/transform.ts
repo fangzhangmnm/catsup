@@ -6,10 +6,11 @@
 //   · 打数：移动 = 长度（沿锁着的轴；没锁 = 沿拖出来的方向）、旋转 = 角度、缩放 = 倍数（controller/units.ts parseQuantity，原样）；
 //   · 按下的三分法：按在选区上或空处 = 动选区；按在选区外的东西上 = 动它，落定的那一步里选区换成它（clickCalls replace）；
 //   · 键盘起手（第四十一刀，beginAtCursor = 老的 startModal）：不拾取，只动选区（没选区 = 起不了），抓的点 = 选区中心，起点 = 光标最后的位置；
-//   · 缩放：起点离中心太近时在起点后面 40 px 立一个虚中心，同老的（旋转不用，绕变换中心量角）。软选择、沿边滑、操纵手柄、拖框不在这一刀。
-import type { Guid } from "../../lib/asset-workpiece/index.ts";
+//   · 缩放：起点离中心太近时在起点后面 40 px 立一个虚中心，同老的（旋转不用，绕变换中心量角）。软选择、沿边滑、拖框不在这一刀。
+//   · 操纵手柄（大刀第四十二刀；底座管，handles.ts）：按在把手上 = ctx.grip——不拾取、动选区，抓的点 = 选区中心；
+//     锁的先后照老的：X / Y / Z 键的锁 > 这一下按着的把手（那根轴 / 那个面）> 不锁；中心把手 = 这把工具的默认做法。这一步只接移动。
 import type { Call } from "../../lib/undo/index.ts";
-import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
+import { MICRO, type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../lib/exact-math/vec3.ts";
 import { clickCalls } from "../select/index.ts";
 import { dragDelta, dragMaxLen } from "../controller/lock-drag.ts";
@@ -17,25 +18,14 @@ import { moveLock, rotateLock, scaleLock } from "../controller/axis-apply.ts";
 import { parseQuantity } from "../controller/units.ts";
 import { axisNameOf, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 
-const MICRO = 1e6;
 const SCALE_REF_PX = 40, ROT_STEP = Math.PI / 12, SCALE_STEP = 0.1;
 type Kind = "move" | "rotate" | "scale";
-type M34 = number[];   // 3×4 行优先
 
-const apply = (m: M34, p: Pt3): Pt3 => ({ x: m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], y: m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], z: m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11] });
 const mul = (a: M34, b: M34): M34 => {   // a ∘ b
   const o = new Array<number>(12);
   for (let r = 0; r < 3; r++) { for (let c = 0; c < 3; c++) o[4 * r + c] = a[4 * r] * b[c] + a[4 * r + 1] * b[4 + c] + a[4 * r + 2] * b[8 + c]; o[4 * r + 3] = a[4 * r] * b[3] + a[4 * r + 1] * b[7] + a[4 * r + 2] * b[11] + a[4 * r + 3]; }
   return o;
 };
-function inv(m: M34): M34 {
-  const [a, b, c, , d, e, f, , g, h, i] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
-  if (!(Math.abs(det) > 0)) throw new Error("transform: the layer's matrix is singular");
-  const r = [A / det, (c * h - b * i) / det, (b * f - c * e) / det, 0, B / det, (a * i - c * g) / det, (c * d - a * f) / det, 0, C / det, (b * g - a * h) / det, (a * e - b * d) / det, 0];
-  const t = apply(r, { x: m[3], y: m[7], z: m[11] });
-  r[3] = -t.x; r[7] = -t.y; r[11] = -t.z;
-  return r;
-}
 const translate = (d: Pt3): M34 => [1, 0, 0, d.x, 0, 1, 0, d.y, 0, 0, 1, d.z];
 const around = (c: Pt3, lin: number[]): M34 => {   // p ↦ c + L (p − c)
   const t = apply([lin[0], lin[1], lin[2], 0, lin[3], lin[4], lin[5], 0, lin[6], lin[7], lin[8], 0], c);
@@ -53,35 +43,17 @@ const scl = (f: number, ax: Pt3 | null, pn: Pt3 | null): number[] => {
   return I.map((x) => x * f);
 };
 
-/** 这一层的几何：点的行号、本地坐标、这一份摆放的矩阵。不是自由建模的几何 = null。 */
-function layerGeom(ctx: ToolCtx): { layer: Guid; M: M34 } | null {
-  const layer = ctx.layer, sc = ctx.scene;
-  if (!layer || !sc || !ctx.reader.table(layer, "point")) return null;
-  if (readMesh(meshTablesOf(ctx.reader, layer)).kind !== "mesh") return null;
-  const part = ctx.world().parts.find((p) => p.path.length === sc.activePath.length && p.path.every((x, i) => x === sc.activePath[i]));
-  return { layer, M: part ? Array.from(part.matrix) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] };
-}
-/** 选区（点 / 边 / 面）→ 点的行号（升序、不重）。 */
-function pointsOf(ctx: ToolCtx, layer: Guid, sel: { point: readonly number[]; edge: readonly number[]; face: readonly number[] }): number[] {
-  const out = new Set<number>(sel.point);
-  if (sel.edge.length) { const E = ctx.reader.table(layer, "edge")!.column("point"); for (const e of sel.edge) { out.add(E[2 * e]); out.add(E[2 * e + 1]); } }
-  if (sel.face.length) {
-    const m = readMesh(meshTablesOf(ctx.reader, layer));
-    if (m.kind === "mesh") { const CP = ctx.reader.table(layer, "corner")!.column("point"); for (const f of sel.face) for (let j = m.rings.start[f]; j < m.rings.start[f + 1]; j++) out.add(CP[m.rings.corners[j]]); }
-  }
-  return [...out].sort((a, b) => a - b);
-}
-
 function makeTool(kind: Kind): Tool {
   return {
     id: kind,
+    ...(kind === "move" ? { handles: "move" as const } : {}),
     begin(ctx, at) { return start(ctx, at, false); },
     beginAtCursor(ctx, at) { return start(ctx, at, true); },   // 键盘起手（第四十一刀）：只动选区（老的 startModal：没选区 = 起不了），起点 = 光标
   };
   function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture | null {
       const G = layerGeom(ctx);
       if (!G) { ctx.hint("这一层不是自由建模的几何"); return null; }
-      const { layer, M } = G, sel = ctx.selection, hit = keyboard ? null : ctx.pick(at);
+      const { layer, M } = G, sel = ctx.selection, hit = keyboard || ctx.grip ? null : ctx.pick(at);   // 按在把手上 = 动选区（手柄下面压着别的东西也不换目标）
       const own = hit !== null && hit.asset === layer && ctx.scene !== null && hit.path.length === ctx.scene.activePath.length && hit.path.every((x, i) => x === ctx.scene!.activePath[i]);
       const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
       const hasSel = sel.point.length + sel.edge.length + sel.face.length > 0;
@@ -108,13 +80,13 @@ function makeTool(kind: Kind): Tool {
       const solve = (c: ToolCtx, s: PointerSample, typed: number | null): M34 => {
         const snapOn = c.config.snapBase !== s.mods.shift;
         if (kind === "move") {
-          const k = moveLock(c.lock); let d: Pt3;
+          const kk = moveLock(c.lock), k = kk.axis || kk.plane || !c.grip ? kk : { axis: c.grip.axis, plane: c.grip.plane }; let d: Pt3;
           const t = snapOn && typed === null ? c.snapFreeform(s, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
           if (t) { d = sub3(t.p, handle); if (k.axis) d = scale3(k.axis, dot3(d, k.axis)); else if (k.plane) d = sub3(d, scale3(k.plane, dot3(d, k.plane))); c.mark({ at: t.p, kind: t.kind }); }
           else { const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp); d = dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, k, dragMaxLen(r0, top, bot, grab)).d; }
           if (typed !== null) { const dir = k.axis ?? (len3(d) > 1e-9 ? normalize3(d) : null); d = dir ? scale3(dir, typed) : { x: 0, y: 0, z: 0 }; }
-          guideFor(k.axis, grab);
-          c.hint(`${verb} ${len3(d).toFixed(4)} m`);
+          guideFor(kk.axis, grab);
+          c.hint(`${verb} ${len3(d).toFixed(4)} m${c.grip ? `（手柄：${c.grip.say}）` : ""}`);
           return translate(d);
         }
         const ps = s.pf.project?.(pivot, s.vp);

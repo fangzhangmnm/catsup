@@ -14,6 +14,8 @@
 //   （挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消这一下。不在手势里的右键不归底座（菜单那一层）。
 // 落定后的提示（第四十一刀）：ToolGesture.settled。底座落定之后叫一次，results = 这一步里每条命令交回的东西（顺序同交出去的那串调用）；
 //   只许交回一句提示进提示行——这里不能再叫命令、不能写数据（ctx 只读，ctx.hint 在这里不起作用，用返回值）。没落定（什么都没交 / 取消）不叫。
+// 操纵手柄（大刀第四十二刀，接口统筹 11-26 定）：Tool.handles = 这把工具挂哪一家把手（不写 = 没手柄）。什么时候出、朝哪、按在哪个把手上、这一帧画什么全归底座；
+//   工具只从 ctx.grip 读这一下的锁（按在把手上 = 对选区做、锁那根轴 / 那个面；中心 = 这把工具的默认做法）。
 // 配置（统筹 11-26）：config.options = 这把工具在配置表（src/controller/tool-config.ts）里那一行现在的值；这一刀只有默认值，改过的值以后住工作台。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
@@ -26,6 +28,7 @@ import type { ScreenIndex } from "../snap/screen-index.ts";
 import type { ElementRef } from "../snap/shape.ts";
 import type { AxisConstraint } from "../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../controller/tool-config.ts";
+import type { Grip, HandleFamily } from "./handles.ts";
 
 export type Device = "mouse" | "pen" | "touch";
 export interface Mods { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }
@@ -65,6 +68,8 @@ export interface ToolCtx {
   snapFreeform(at: PointerSample, moving: { has(p: ElementRef): boolean }): { p: Pt3; kind: string } | null;
   /** 锁（底座管：X / Y / Z 键）。 */
   readonly lock: AxisConstraint;
+  /** 这一下按在哪个手柄把手上（底座管）：null = 没按在把手上，照常走选法。 */
+  readonly grip: Grip | null;
   /** 这把工具在配置表里的那几项：snapBase = 吸附的底（鼠标关、触屏跟锁钮）；options = 配置表（src/controller/tool-config.ts）里这把工具那一行现在的值，表里没有这把工具 = 空。 */
   readonly config: { readonly snapBase: boolean; readonly options: Readonly<Record<string, string | number | boolean>> };
   hint(text: string): void;
@@ -74,6 +79,8 @@ export interface ToolCtx {
 
 export interface Tool {
   readonly id: string;
+  /** 挂哪一家操纵手柄（handles.ts）；不写 = 没有手柄。 */
+  readonly handles?: HandleFamily;
   /** 按下的那一刻：这把工具要不要起一个手势。不要 = null（点在空处、锁着……）。 */
   begin(ctx: ToolCtx, at: PointerSample): ToolGesture | null;
   /** 没按下时指针动了：只许改提示和吸附的标记，不许动数据。 */
