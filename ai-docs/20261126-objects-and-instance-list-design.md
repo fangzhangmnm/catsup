@@ -74,6 +74,8 @@
 
 **user 1.768 定了**：「嗯你理解对了，object是这里该有一个，但是可能没加载，instance是内存里的物化的东西。所以object是一个概念，或者只是ecs的逻辑就是一个路径身份，只有instance，大概这样？」「那么object不留吧」；1.769：「如果需要一大堆抽象的justification就说明这个概念比较可疑」。→ 系统里的名词 = definition、part、instance；地址 = 路。11-24 定过部件所在的定义叫 owner、不叫 parent；现在的 parent、children 是 instance 之间的，两样不冲突。
 
+**user 1.770**：「关键是游戏引擎场景里面就只有instance 因为可能车一开，轮子一掉，就脱离definition的定义了」「那么应该叫instanced object」。→ 名字 = instanced object（说短了 = instance；编号照 1.766 叫 instance id）。统筹的读法：它是场景里真的东西，实例化之后可以脱离 definition，所以 parent 是这一行自己的列、一行可以没有 part；今天编辑器里每一行都还跟着设计、整张表能从设计重走出来，是今天的事实，不是表的定义。脱离之后的东西没有路，它的身份怎么存，这一稿没有设计。
+
 ## 二、我们照着做成什么样（第二稿原文；和第一½、一¾节不一样的地方以那两节为准）
 
 **1. 物体 = 一条路，是虚的，不存。**
