@@ -8,17 +8,19 @@
 //   每本引擎开的账底下开两本：工件的账（只要表、说明、JSON）和摆放的账（PlaceChanges.cursor）。往上问、往下走用 parts（部件的读法）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十四刀）：几何不再自己切，读同一份 document 的切好的网格（mesh-cuts.ts，构造时递进来）。
 // 它认识：走法交出来的物体、一份形状（definition_type 是 mesh 的 asset）、它的表、引擎的接口。它只读、只听：不写、不开步、不碰撤销。
-// 账：发布时每本开着的账只立一个「发布过」的记号，不算东西（一步开着、还没发布的那一段不立：谁开着一步谁在帧末发布，引擎只在发布之后来拉）。
-//   take：开账后的第一次 = 底下两本取掉、交 null。之后没有记号（眼睛也没变）= 交两个空的，底下两本不取、留着；
-//   有记号 = 清掉、取底下两本，照第 2 节那张表翻成「几何要重拿的」「位置表要重拿的」两组；摆放的账交 null（从头重算过、重算也坏）= 交 null。
+// 账 = 到取的这一刻为止写过的（第五十一刀，统筹 11-26：拿掉「发布过」那个记号，不听发布）。引擎只在一帧开头来拉；写的人在同一个事件里写完就发布，
+//   拉的那一刻没有没发布的写。一步开着时来取 = 照样取到这一段，之后发布了再取不重复、不漏。
+//   take：开账后的第一次 = 底下两本取掉、交 null。之后每次都取底下两本（没写过的自己交空），
+//   照第 2 节那张表翻成「几何要重拿的」「位置表要重拿的」两组；摆放的账交 null（从头重算过、重算也坏）= 交 null。
 //   层的眼睛变了 = 这本账记「位置表全部」（take 时往下走、算出是哪些）。
-// 留着的只有开着的账：每本 = 底下两本 + 「发布过」「眼睛变了」「全部重拿」三个记号。
+// 留着的只有开着的账：每本 = 底下两本 + 「眼睛变了」「全部重拿」两个记号。
 //   「谁摆着谁」问部件图（parts；第十六刀起它只有这一刻、问到才补账），自己不留。不留每个物体的任何东西、顶点、矩阵、读出来的 JSON。
 // 摆放那张表坏着（重算也坏）：它的账交 null = 这本账交 null；往上问、往下走会抛，原样抛出去。
-// 代价（指导意见）：发布 = 每本账立一个记号；有记号的 take = 随两本账交来的长度 + 要答的那几样下面走得到的东西数（一批部件先收成不重复的一组，「下面」只走一趟）；
-//   placements / pathOf = 只走通到它的那几枝；placementOf = 路径上那一枝 + 通到那份几何的几枝；pools = 全部走一遍；geometry = 现算那一份。没有开着的账 = 发布时什么都不做。
+// 代价（指导意见）：发布 = 这一层什么都不做；take = 随两本账交来的长度 + 要答的那几样下面走得到的东西数（一批部件先收成不重复的一组，「下面」只走一趟）；
+//   placements / pathOf = 只走通到它的那几枝；placementOf = 路径上那一枝 + 通到那份几何的几枝；pools = 全部走一遍；geometry = 现算那一份。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀第四处）：拿掉「发布过」的记号和听发布的订阅，take 每次都翻底下两本。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加 listEngineHeld——引擎手里的那一份登记进 document 的名单（每个视图一行）。
-import type { AssetCursor, AssetChanges, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
+import type { AssetCursor, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
 import { walk, type Answer, type ExpandedObject, type PartReads, type PlaceCursor, type PlaceEdge } from "../../lib/expansion/index.ts";
 import { geometryDigest, placementsDigest, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource } from "../minccino/contract/scene-source.ts";
 
@@ -36,13 +38,13 @@ export interface ShapeDisplay {
 /** 位置表里要 X 和 X 下面走得到的那三个 property。 */
 const PLACING: ReadonlySet<string> = new Set(["transform", "display", "edit"]);
 
-/** 一本开着的账。底下两本：工件的账、摆放的账。published = 发布过（take 才去翻底下两本）；eyes = 位置表全部要重拿（take 时往下走算出来）；reset = 全部重拿（开账后的第一次）。 */
-interface Book { readonly assets: AssetCursor; readonly places: PlaceCursor; published: boolean; eyes: boolean; reset: boolean; open: boolean }
+/** 一本开着的账。底下两本：工件的账、摆放的账（take 每次都翻）；eyes = 位置表全部要重拿（take 时往下走算出来）；reset = 全部重拿（开账后的第一次）。 */
+interface Book { readonly assets: AssetCursor; readonly places: PlaceCursor; eyes: boolean; reset: boolean; open: boolean }
 /** 一次发布里要答的：几何的；位置表：它自己（不管是不是网格体：整个加了 / 没了、种类变了，引擎手上那份得丢）、
  *  它自己（是网格体才算）和它下面的、只要它下面的。 */
 interface Ask { readonly geometry: Set<Guid>; readonly self: Set<Guid>; readonly selfBelow: Set<Guid>; readonly below: Set<Guid> }
-/** 显示那一层要的工件的口：读的面、开账、听发布（document 结构上就是）。 */
-interface Src { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void;
+/** 显示那一层要的工件的口：读的面、开账（document 结构上就是）。 */
+interface Src { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor;
   /** 同一份 document 照名字拿算出来的数据（大刀第四十七刀：形状怎么画 = "ShapeDisplay"）。 */
   readonly derived: { get(name: string): unknown } }
 const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
@@ -52,44 +54,42 @@ export class AssetSceneSource implements SceneSource {
   readonly #root: Guid;
   readonly #eye: (layer: Guid | null) => boolean;
   readonly #parts: PartReads;
-  readonly #off: () => void;
   readonly #books = new Set<Book>();
   #skipped = { missing: 0, notMesh: 0, unreadable: 0 };
 
   readonly #src: Src;
   readonly #places: { cursor(): PlaceCursor };
   readonly #display: ShapeDisplay;
-  /** src = asset 那一层读的面 + 开工件的账的口 + 听发布的口（document 就是；不要写的面）。parts = 同一份工件上部件的读法；
+  /** src = asset 那一层读的面 + 开工件的账的口（document 就是；不要写的面）。parts = 同一份工件上部件的读法；
    *  places = 同一份工件上开摆放的账的口（PlaceChanges）。cuts = 同一份 document 的切好的网格（mesh-cuts.ts openMeshCuts，大刀第四十四刀：
    *  显示不再自己切，和能吸的样子读同一份）。eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。 */
   constructor(src: Src, parts: PartReads, places: { cursor(): PlaceCursor }, root: Guid, eye?: (layer: Guid | null) => boolean) {
-    if (!src || typeof src.cursor !== "function" || typeof src.onChanges !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + onChanges of the workpiece (the document)");
+    if (!src || typeof src.cursor !== "function") throw new Error("AssetSceneSource: src is the reader + cursor of the workpiece (the document)");
     if (!parts || typeof parts.places !== "function" || typeof parts.placedBy !== "function") throw new Error("AssetSceneSource: parts is the parts reads (places, placedBy, …) of the same workpiece");
     if (!places || typeof places.cursor !== "function") throw new Error("AssetSceneSource: places is something with cursor() (PlaceChanges) on the same workpiece");
     const display = src.derived?.get("ShapeDisplay") as ShapeDisplay | undefined;   // 大刀第四十七刀：照名字拿，登记形状的模块交的
     if (!display || typeof display.isShape !== "function" || typeof display.geometry !== "function" || !display.reads) throw new Error("AssetSceneSource: the document's derived ShapeDisplay is not a shape display (isShape, geometry, reads)");
     this.#display = display;
     this.#src = src; this.#r = src.reader; this.#parts = parts; this.#places = places; this.#root = root; this.#eye = eye ?? (() => true);
-    this.#off = src.onChanges(() => { for (const b of this.#books) b.published = true; });   // 发布时只立记号
   }
   /** 上一次全部走一遍（pools）时没画的，各几个物体。 */
   get skipped(): { readonly missing: number; readonly notMesh: number; readonly unreadable: number } { return { ...this.#skipped }; }
   /** 层的眼睛变了：管眼睛的人叫一声。 */
   eyesChanged(): void { for (const b of this.#books) b.eyes = true; }
-  /** 不再听，开着的账一起关。 */
-  dispose(): void { this.#off(); for (const b of this.#books) { b.open = false; b.assets.close(); b.places.close(); } this.#books.clear(); }
+  /** 开着的账一起关。 */
+  dispose(): void { for (const b of this.#books) { b.open = false; b.assets.close(); b.places.close(); } this.#books.clear(); }
 
   cursor(): SceneCursor {
-    const b: Book = { assets: this.#src.cursor({ json: true, tables: true }), places: this.#places.cursor(), published: false, eyes: false, reset: true, open: true };
+    const b: Book = { assets: this.#src.cursor({ json: true, tables: true }), places: this.#places.cursor(), eyes: false, reset: true, open: true };
     this.#books.add(b);
     return {
       take: (): SceneDelta | null => {
         if (!b.open) throw new Error("AssetSceneSource: this cursor is closed");
-        const { published, eyes, reset } = b;
-        b.published = false; b.eyes = false; b.reset = false;
+        const { eyes, reset } = b;
+        b.eyes = false; b.reset = false;
         if (reset) { b.assets.take(); b.places.take(); return null; }
         const g = new Set<Guid>(), p = new Set<Guid>();
-        if (published && !this.#translate(b, g, p)) return null;
+        if (!this.#translate(b, g, p)) return null;
         if (eyes) this.#meshBelow([this.#root], p);
         return { geometry: [...g], placements: [...p] };
       },
