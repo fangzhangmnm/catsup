@@ -7,7 +7,7 @@
 //   · 值先算好、不许空着的列拿不到值先抛，再交给底座写：抛之前一格不写。
 //   · 「谁是谁的拷贝」只在这一份里记（这一条命令开一份）。换过圈的老面原来那一圈角也只记在这里（照着它建面时，第 1、2 条要对着开始时的那一圈，先换圈后建面才和先建面后换圈一样）。
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
-import type { EditMesh, FaceHow, MeshComment } from "./edit-mesh.ts";
+import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, MeshComment } from "./edit-mesh.ts";
 import { ruleOf } from "./provenance.ts";
 
 /** 一个角，连同它那一刻指着的点。 */
@@ -110,6 +110,134 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     for (const p of ring) if (!b.pointAlive(p)) err(`${who}: point ${p} is not alive`);
   };
 
+  /** 给面换一圈（上层的 setRing）；交回补的边。 */
+  const reRing = (f: number, ring: readonly number[]): number[] => {
+    if (!b.faceAlive(f)) err(`setRing: face ${f} is not alive`);
+    checkRing("setRing", ring);
+    const was = ringWas(f), old = was.map((w) => w.c), { src, first2 } = cornerSources(was, ring), inOld = new Set(old);
+    const slots: RingSlot[] = [], fresh: number[] = [];
+    ring.forEach((p, i) => {
+      const c = src[i];
+      if (c >= 0 && inOld.has(c) && b.cornerPoint(c) === p) slots.push({ keep: c });
+      else if (c >= 0 && first2[i]) slots.push({ move: c, to: p });
+      else { slots.push({ add: p }); fresh.push(c); }
+    });
+    const cells = cellsFor("corner", fresh, fresh.map(() => -1));
+    const want = missingOnRings([ring]);
+    const edgeSrc = want.map(([x, y]) => edgeSource(x, y)), edgeCells = cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));   // 值先算完再写
+    noteStart(f, was);
+    b.setRing(f, slots, cells);
+    return want.length ? b.addEdges(want, edgeCells) : [];
+  };
+  const build = (rings: readonly (readonly number[])[], how?: readonly (FaceHow | undefined)[]): { faces: number[]; edges: number[]; corners: number[][] } => {
+    for (const ring of rings) checkRing("buildFaces", ring);
+    if (how && how.length !== rings.length) err(`buildFaces: ${how.length} hows for ${rings.length} rings`);
+    for (const h of how ?? []) {
+      if (h === undefined) continue;
+      const f = "from" in h ? h.from : (h as { near: number }).near;
+      if (!b.faceAlive(f) && !goneFaces.has(f)) err(`buildFaces: face ${f} is not a live face (nor one deleted in this command)`);   // 设计第七节：挨着的那张面这一步里删了，格还读得到
+    }
+    if (!rings.length) return { faces: [], edges: [], corners: [] };
+    const hw = (i: number): FaceHow | undefined => how?.[i];
+    const fFrom = rings.map((_, i) => { const h = hw(i); return h && "from" in h ? h.from : -1; });
+    const fNear = rings.map((_, i) => { const h = hw(i); return h && "near" in h ? h.near : -1; });
+    const faceCells = cellsFor("face", fFrom, fNear);
+    const cSrc: number[] = [];
+    rings.forEach((ring, i) => {
+      if (fFrom[i] < 0) { for (const _ of ring) cSrc.push(-1); return; }
+      const f0 = fFrom[i], oldRing = startRing.get(f0) ?? ringWas(f0);
+      cSrc.push(...cornerSources(oldRing, ring).src);
+    });
+    const cornerCells = cellsFor("corner", cSrc, cSrc.map(() => -1));
+    const want = missingOnRings(rings);
+    const edgeSrc = want.map(([x, y]) => edgeSource(x, y)), edgeCells = cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));
+    const built = b.addFaces(rings, faceCells, cornerCells);
+    for (const f of built.faces) bornFaces.add(f);
+    const edges = want.length ? b.addEdges(want, edgeCells) : [];
+    return { faces: built.faces, edges, corners: built.corners };
+  };
+
+  // ---- 现成动作用的（第六十一刀乙；中层自己的，不给上层）
+  const sameCell = (x: Cell, y: Cell): boolean => x === y || (x !== null && y !== null && x.length === y.length && x.every((v, i) => v === y[i]));
+  const truthy = (x: Cell): boolean => x !== null && x.some((v) => v !== 0);
+  interface Write { readonly d: BaseDomain; readonly row: number; readonly col: string; readonly cell: Cell }
+  /** 几行的值并进一行：rows 照行号升序；每一列照列属性继承规则「合并时取谁」（都有才算 / 有一个就算 / 取第一个 / 一样才留）。
+   *  交回要写的格（只列和 into 现在不一样的）和抱怨（来源不一样的列各一句）；这里一格不写、不记。不许空着的列并出来是空 = 抛。 */
+  const mergeValues = (d: BaseDomain, into: number, rows: readonly number[]): { writes: Write[]; notes: MeshComment[] } => {
+    const writes: Write[] = [], notes: MeshComment[] = [], src = asc([...rows]);
+    for (const col of b.columnsOf(d)) {
+      const rule = ruleOf(d, col.name), cells = b.readCells(d, col.name, src);
+      const differ = cells.some((x) => !sameCell(x, cells[0]));
+      const v: Cell = rule.merge === "all" ? (cells.every(truthy) ? cells[0] : cells.find((x) => !truthy(x)) ?? null)
+        : rule.merge === "any" ? cells.find(truthy) ?? cells[0]
+        : rule.merge === "first" ? cells[0]
+        : differ ? null : cells[0];
+      if (v === null && !col.optional) err(`${d}.${col.name} cannot be empty, and the ${d}s merged into ${d} ${into} do not agree on it`);
+      if (differ) notes.push({ code: "mergedValuesDiffer", domain: d, column: col.name, into });
+      if (!sameCell(b.readCells(d, col.name, [into])[0], v)) writes.push({ d, row: into, col: col.name, cell: v });
+    }
+    return { writes, notes };
+  };
+  /** 一行照抄另一行（「之间」的离散列取占得多的那一个时用）。 */
+  const copyValues = (d: BaseDomain, into: number, from: number): Write[] => {
+    if (into === from) return [];
+    const out: Write[] = [];
+    for (const col of b.columnsOf(d)) {
+      const v = b.readCells(d, col.name, [from])[0];
+      if (!sameCell(b.readCells(d, col.name, [into])[0], v)) out.push({ d, row: into, col: col.name, cell: v });
+    }
+    return out;
+  };
+  const apply = (writes: readonly Write[], notes: readonly MeshComment[] = []): void => {
+    for (const w of writes) b.writeCells(w.d, w.col, [w.row], [w.cell]);
+    for (const n of notes) comments.push(Object.freeze({ ...n }));
+  };
+  /** 一份 Cells 里取第 i 行（成批算好、一下一下写的时候用）。 */
+  const rowOf = (cells: Cells | undefined, i: number): Cells | undefined => {
+    if (!cells) return undefined;
+    const out: Record<string, Cell[]> = {};
+    for (const [k, v] of Object.entries(cells)) out[k] = [v[i]];
+    return out;
+  };
+  /** 从角 start 起顺着环走一圈。 */
+  const ringFrom = (start: number): number[] => { const out = [start]; for (let c = b.cornerNext(start); c !== start; c = b.cornerNext(c)) out.push(c); return out; };
+  /** 照着一条边补边（分边的后一半用）：pairs[i] 照抄 src[i] 那一行。 */
+  const addEdgesLike = (pairs: readonly (readonly [number, number])[], src: readonly number[]): number[] =>
+    pairs.length ? b.addEdges(pairs, cellsFor("edge", src, src.map(() => -1))) : [];
+
+  type JoinFacesPlan = { readonly block: JoinFacesBlock } | { readonly block: ""; readonly keep: number; readonly gone: number; readonly ring: number[]; readonly crowd: readonly (readonly [number, number])[]; readonly pair: readonly [number, number] };
+  /** 并面：K = 行小的那张；K 从 cK 后面那个角走到 cK（b → … → a），X 从 cX 后面那个角走到 cX（a → … → b）；接起来、去掉 X 的头尾两个角（挤在 a、b 上，并进 K 的）。 */
+  const planJoinFaces = (e: number): JoinFacesPlan => {
+    const [x, y] = b.edgePoints(e), cs = cornersOnPair(x, y);
+    if (!cs.length) return { block: "looseEdge" };
+    if (cs.length === 1) return { block: "borderEdge" };
+    if (cs.length > 2) return { block: "manyFaces" };
+    if (b.cornerPoint(cs[0]) === b.cornerPoint(cs[1])) return { block: "facesDisagree" };
+    const f0 = b.cornerFace(cs[0]), f1 = b.cornerFace(cs[1]);
+    const [keep, gone, cK, cX] = f0 < f1 ? [f0, f1, cs[0], cs[1]] : [f1, f0, cs[1], cs[0]];
+    const rk = ringFrom(b.cornerNext(cK)), rx = ringFrom(b.cornerNext(cX));
+    const ring = [...rk, ...rx.slice(1, -1)], pts = ring.map((c) => b.cornerPoint(c));
+    if (new Set(pts).size !== pts.length) return { block: "facesTouchElsewhere" };
+    return { block: "", keep, gone, ring, crowd: [[cK, rx[0]], [rk[0], rx[rx.length - 1]]], pair: [x, y] };
+  };
+  type JoinEdgesPlan = { readonly block: JoinEdgesBlock } | { readonly block: ""; readonly p: number; readonly e1: number; readonly e2: number; readonly n1: number; readonly n2: number; readonly e3: number; readonly corners: number[] };
+  const planJoinEdges = (p: number): JoinEdgesPlan => {
+    const es = b.edgesOfPoint(p);
+    if (!es.length) return { block: "loosePoint" };
+    if (es.length === 1) return { block: "endPoint" };
+    if (es.length > 2) return { block: "junction" };
+    const other = (e: number): number => { const [u, v] = b.edgePoints(e); return u === p ? v : u; };
+    const [e1, e2] = es, n1 = other(e1), n2 = other(e2);
+    if (n1 === n2) return { block: "doubleEdge" };
+    const corners = b.cornersOfPoint(p);
+    for (const c of corners) {
+      const before = b.cornerPoint(prevCorner(c)), after = b.cornerPoint(b.cornerNext(c));
+      if (!((before === n1 && after === n2) || (before === n2 && after === n1))) return { block: "faceOffEdges" };
+    }
+    for (const c of corners) if (ringCorners(b.cornerFace(c)).length <= 3) return { block: "inTriangle" };
+    return { block: "", p, e1, e2, n1, n2, e3: edgeRowsOfPair(n1, n2)[0] ?? -1, corners };
+  };
+
   const mesh: EditMesh = {
     pointAlive: (p) => b.pointAlive(p), edgeAlive: (e) => b.edgeAlive(e), faceAlive: (f) => b.faceAlive(f), cornerAlive: (c) => b.cornerAlive(c),
     pointAt: (p) => b.pointAt(p), pointsAt: (rows, out) => b.pointsAt(rows, out),
@@ -145,51 +273,8 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       return rows;
     },
     movePoints: (rows, meters) => b.movePoints(rows, meters),
-    setRing(f, ring) {
-      if (!b.faceAlive(f)) err(`setRing: face ${f} is not alive`);
-      checkRing("setRing", ring);
-      const was = ringWas(f), old = was.map((w) => w.c), { src, first2 } = cornerSources(was, ring), inOld = new Set(old);
-      const slots: RingSlot[] = [], fresh: number[] = [];
-      ring.forEach((p, i) => {
-        const c = src[i];
-        if (c >= 0 && inOld.has(c) && b.cornerPoint(c) === p) slots.push({ keep: c });
-        else if (c >= 0 && first2[i]) slots.push({ move: c, to: p });
-        else { slots.push({ add: p }); fresh.push(c); }
-      });
-      const cells = cellsFor("corner", fresh, fresh.map(() => -1));
-      const want = missingOnRings([ring]);
-      const edgeSrc = want.map(([x, y]) => edgeSource(x, y)), edgeCells = cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));   // 值先算完再写
-      noteStart(f, was);
-      b.setRing(f, slots, cells);
-      if (want.length) b.addEdges(want, edgeCells);
-    },
-    buildFaces(rings, how) {
-      for (const ring of rings) checkRing("buildFaces", ring);
-      if (how && how.length !== rings.length) err(`buildFaces: ${how.length} hows for ${rings.length} rings`);
-      for (const h of how ?? []) {
-        if (h === undefined) continue;
-        const f = "from" in h ? h.from : (h as { near: number }).near;
-        if (!b.faceAlive(f) && !goneFaces.has(f)) err(`buildFaces: face ${f} is not a live face (nor one deleted in this command)`);   // 设计第七节：挨着的那张面这一步里删了，格还读得到
-      }
-      if (!rings.length) return { faces: [], edges: [], corners: [] };
-      const hw = (i: number): FaceHow | undefined => how?.[i];
-      const fFrom = rings.map((_, i) => { const h = hw(i); return h && "from" in h ? h.from : -1; });
-      const fNear = rings.map((_, i) => { const h = hw(i); return h && "near" in h ? h.near : -1; });
-      const faceCells = cellsFor("face", fFrom, fNear);
-      const cSrc: number[] = [];
-      rings.forEach((ring, i) => {
-        if (fFrom[i] < 0) { for (const _ of ring) cSrc.push(-1); return; }
-        const f0 = fFrom[i], oldRing = startRing.get(f0) ?? ringWas(f0);
-        cSrc.push(...cornerSources(oldRing, ring).src);
-      });
-      const cornerCells = cellsFor("corner", cSrc, cSrc.map(() => -1));
-      const want = missingOnRings(rings);
-      const edgeSrc = want.map(([x, y]) => edgeSource(x, y)), edgeCells = cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));
-      const built = b.addFaces(rings, faceCells, cornerCells);
-      for (const f of built.faces) bornFaces.add(f);
-      const edges = want.length ? b.addEdges(want, edgeCells) : [];
-      return { faces: built.faces, edges, corners: built.corners };
-    },
+    setRing(f, ring) { reRing(f, ring); },
+    buildFaces: (rings, how) => build(rings, how),
     addEdges(pairs) {
       for (const [x, y] of pairs) {
         if (x === y) err(`addEdges: point ${x} to itself is not an edge`);
@@ -231,10 +316,245 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
         b.setRing(f, rev.map((c) => ({ keep: c })));
       }
     },
-    splitEdge: notYet("splitEdge", prefix), splitFace: notYet("splitFace", prefix), joinFaces: notYet("joinFaces", prefix),
-    joinEdges: notYet("joinEdges", prefix), weldPoints: notYet("weldPoints", prefix),
+    splitEdges(cuts) {
+      const seen = new Set<number>();
+      for (const { edge, t } of cuts) {
+        if (!b.edgeAlive(edge)) err(`splitEdges: edge ${edge} is not alive`);
+        if (!(typeof t === "number" && t > 0 && t < 1)) err(`splitEdges: t ${String(t)} is not between 0 and 1`);
+        if (seen.has(edge)) err(`splitEdges: edge ${edge} is cut twice in one call; cut it again in another call`);
+        seen.add(edge);
+      }
+      if (!cuts.length) return [];
+      // 值先算：新点「夹在两头之间」——离散的列取占得多的那一头（t ≤ 0.5 = 第一个点）；连续的列一列都还没有（属性规程第二节「之间」按比例混，等第一列来时写）。
+      // 后一半照着原边；挨着的面上新角也照占得多的那一头的角。
+      const plan = cuts.map(({ edge, t }) => {
+        const [a, z] = b.edgePoints(edge), pa = b.pointAt(a), pz = b.pointAt(z);
+        const near = t <= 0.5 ? a : z;
+        const ins = cornersOnPair(a, z).map((c) => ({ c, src: b.cornerPoint(c) === near ? c : b.cornerNext(c) }));
+        return { edge, a, z, at: [0, 1, 2].map((k) => pa[k] + t * (pz[k] - pa[k])), near, ins };
+      });
+      const pointCells = cellsFor("point", plan.map((x) => x.near), []);
+      const edgeSrc = plan.map((x) => x.edge);
+      const allIns = plan.flatMap((x) => x.ins), cornerCells = cellsFor("corner", allIns.map((x) => x.src), allIns.map(() => -1));
+      cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));   // 不许空着的边列拿不到值，现在就抛
+      // 写
+      const ps = b.addPoints(plan.flatMap((x) => x.at), pointCells);
+      plan.forEach((x, i) => b.setEdgeEnd(x.edge, 1, ps[i]));   // 原来那一行留给靠第一个点的那一半
+      addEdgesLike(plan.map((x, i) => [ps[i], x.z] as const), edgeSrc);
+      let k = 0;
+      plan.forEach((x, i) => {
+        for (const { c } of x.ins) {
+          const f = b.cornerFace(c);
+          noteStart(f, ringWas(f));
+          b.setRing(f, ringCorners(f).flatMap((y): RingSlot[] => (y === c ? [{ keep: y }, { add: ps[i] }] : [{ keep: y }])), rowOf(cornerCells, k++));
+        }
+      });
+      return ps;
+    },
+    splitFaces(cuts) {
+      const seen = new Set<number>();
+      const plan = cuts.map(({ face: f, a, b: z, inner = [] }) => {
+        if (!b.faceAlive(f)) err(`splitFaces: face ${f} is not alive`);
+        if (seen.has(f)) err(`splitFaces: face ${f} is split twice in one call; split it again in another call`);
+        seen.add(f);
+        if (inner.length % 3) err(`splitFaces: ${inner.length} numbers of inner is not x y z groups`);
+        for (let i = 0; i < inner.length; i++) if (!Number.isFinite(inner[i])) err(`splitFaces: inner[${i}] is ${inner[i]}`);
+        const ring = ringPoints(f), n = ring.length, ia = ring.indexOf(a), ib = ring.indexOf(z), k = inner.length / 3;
+        if (ia < 0 || ib < 0) err(`splitFaces: point ${ia < 0 ? a : z} is not on face ${f}`);
+        if (a === z) err(`splitFaces: a and b are the same point ${a}`);
+        const half1 = Array.from({ length: ((ib - ia + n) % n) + 1 }, (_, j) => ring[(ia + j) % n]);
+        const half2 = Array.from({ length: ((ia - ib + n) % n) + 1 }, (_, j) => ring[(ib + j) % n]);
+        if (half1.length + k < 3 || half2.length + k < 3) err(`splitFaces: points ${a} and ${z} are next to each other on face ${f} and nothing passes between them`);
+        return { f, inner: Array.from(inner), k, half1, half2 };
+      });
+      // 不许空着的列：刀口的点、边、角都是凭空的，拿不到值现在就抛
+      if (plan.some((x) => x.k)) { cellsFor("point", [-1], []); cellsFor("corner", [-1], [-1]); }
+      cellsFor("edge", [-1], [-1]);
+      const faces: number[] = [], edges: number[] = [], points: number[] = [];
+      for (const x of plan) {
+        const q = x.k ? b.addPoints(x.inner, cellsFor("point", new Array<number>(x.k).fill(-1), [])) : [];
+        points.push(...q);
+        edges.push(...reRing(x.f, [...x.half1, ...[...q].reverse()]));   // 原面的行留给 a → … → b 这一半
+        const built = build([[...x.half2, ...q]], [{ from: x.f }]);       // 另一半照着原面
+        faces.push(...built.faces); edges.push(...built.edges);
+      }
+      return { faces, edges, points };
+    },
+    joinFaces(edges) {
+      for (const e of edges) if (!b.edgeAlive(e)) err(`joinFaces: edge ${e} is not alive`);
+      const plans = edges.map((e) => ({ e, p: planJoinFaces(e) })), used = new Set<number>();
+      for (const { e, p } of plans) {
+        if (p.block !== "") throw new Error(`${prefix}.joinFaces: edge ${e}: ${p.block}`);
+        for (const f of [p.keep, p.gone]) { if (used.has(f)) err(`joinFaces: face ${f} is in two of the edges given; join them in separate calls`); used.add(f); }
+      }
+      const vals = plans.map(({ p }) => {
+        if (p.block !== "") throw new Error("unreachable");
+        const parts = [mergeValues("face", p.keep, [p.keep, p.gone]), ...p.crowd.map(([k, o]) => mergeValues("corner", k, [k, o]))];
+        return { writes: parts.flatMap((x) => x.writes), notes: parts.flatMap((x) => x.notes) };
+      });
+      plans.forEach(({ p }, i) => {
+        if (p.block !== "") return;
+        noteStart(p.keep, ringWas(p.keep)); noteStart(p.gone, ringWas(p.gone));
+        b.setRing(p.keep, p.ring.map((c) => ({ keep: c })), undefined, [p.gone]);
+        goneFaces.add(p.gone);
+        apply(vals[i].writes, vals[i].notes);
+        b.deleteEdges(edgeRowsOfPair(p.pair[0], p.pair[1]));   // 这条边两边都是同一张面了，没有面走它
+      });
+      return plans.map(({ p }) => (p.block === "" ? p.keep : -1));
+    },
+    joinEdges(points) {
+      for (const p of points) if (!b.pointAlive(p)) err(`joinEdges: point ${p} is not alive`);
+      const plans = points.map((p) => planJoinEdges(p)), used = new Set<number>();
+      plans.forEach((x, i) => {
+        if (x.block !== "") throw new Error(`${prefix}.joinEdges: point ${points[i]}: ${x.block}`);
+        for (const e of [x.e1, x.e2, x.e3]) { if (e < 0) continue; if (used.has(e)) err(`joinEdges: edge ${e} is in two of the points given; join them in separate calls`); used.add(e); }
+      });
+      const vals = plans.map((x) => {
+        if (x.block !== "") throw new Error("unreachable");
+        const keep = x.e3 >= 0 ? x.e3 : Math.min(x.e1, x.e2);   // 两头的邻居已经连着 = 并进那条现有的边；不然留行小的
+        return { keep, ...mergeValues("edge", keep, x.e3 >= 0 ? [x.e3, x.e1, x.e2] : [x.e1, x.e2]) };
+      });
+      plans.forEach((x, i) => {
+        if (x.block !== "") return;
+        for (const c of x.corners) {   // 面上那个角删掉（角上的值跟着它没了）
+          const f = b.cornerFace(c);
+          noteStart(f, ringWas(f));
+          b.setRing(f, ringCorners(f).filter((y) => y !== c).map((y) => ({ keep: y })));
+        }
+        const { keep } = vals[i];
+        if (x.e3 >= 0) b.deleteEdges([x.e1, x.e2]);
+        else {
+          const drop = keep === x.e1 ? x.e2 : x.e1, to = keep === x.e1 ? x.n2 : x.n1, [u] = b.edgePoints(keep);
+          b.deleteEdges([drop]);
+          b.setEdgeEnd(keep, u === x.p ? 0 : 1, to);
+        }
+        apply(vals[i].writes, vals[i].notes);
+        b.deletePoints([x.p]);
+      });
+      return vals.map((v) => v.keep);
+    },
+    weldPoints(groups) {
+      // ---- 查（一格不写）
+      const where = new Map<number, { readonly g: number; readonly i: number }>();
+      groups.forEach((g, gi) => {
+        if (!g || !Array.isArray(g.points) || !g.points.length) err(`weldPoints: group ${gi} has no points`);
+        g.points.forEach((p, i) => {
+          if (!b.pointAlive(p)) err(`weldPoints: point ${p} is not alive`);
+          if (where.has(p)) err(`weldPoints: point ${p} is in two groups (or twice in one)`);
+          where.set(p, { g: gi, i });
+        });
+        if (g.to !== "first") {
+          const w = g.to?.weights;
+          if (!Array.isArray(w) || w.length !== g.points.length) err(`weldPoints: group ${gi} gives ${w?.length} weights for ${g.points.length} points`);
+          if (w.some((x) => !(Number.isFinite(x) && x >= 0)) || !(w.reduce((s, x) => s + x, 0) > 0)) err(`weldPoints: group ${gi} weights are not non-negative numbers with a positive sum`);
+        }
+      });
+      const R = (p: number): number => { const at = where.get(p); return at ? groups[at.g].points[0] : p; };
+      const weight = (p: number): number => { const at = where.get(p); if (!at) return 1; const g = groups[at.g]; return g.to === "first" ? (at.i === 0 ? 1 : 0) : g.to.weights[at.i]; };
+      const order = (p: number): number => where.get(p)?.i ?? 0;
+      /** 挤在一起的几个里取谁：权重大的；一样大取组里靠前的（焊到第一个点 = 第一个点）。挤在一起的总是同一组的点。 */
+      const better = (p: number, q: number): boolean => { const wp = weight(p), wq = weight(q); return wp !== wq ? wp > wq : order(p) < order(q); };
+      // ---- 点：落在哪；值照谁（并成 = 第一个点自己的；之间 = 离散的取权重最大的，连续的列还没有）
+      const targets: number[] = [], pointWrites: Write[] = [];
+      for (const g of groups) {
+        const at = new Float64Array(3 * g.points.length);
+        b.pointsAt(g.points, at);
+        if (g.to === "first") targets.push(at[0], at[1], at[2]);
+        else { const w = g.to.weights, s = w.reduce((x, y) => x + y, 0); for (let k = 0; k < 3; k++) { let v = 0; w.forEach((wi, i) => { v += wi * at[3 * i + k]; }); targets.push(v / s); } }
+        let best = g.points[0];
+        for (const p of g.points) if (better(p, best)) best = p;
+        pointWrites.push(...copyValues("point", g.points[0], best));
+      }
+      // ---- 面：每张碰到的面算新的一圈（角：挨着的挤成一个；同一个点出现两次在那里剪开）
+      // 角上连续的列「一伙角一起走」（属性规程第七¾节第 3 条）：一列连续的都还没有，现在只有离散的取法（挤成一个的取权重最大那个点的角）。等第一列来时照那一条写。
+      type Item = { readonly p: number; readonly c: number; readonly pos: number };
+      const touched = asc([...where.keys()].flatMap((p) => facesOfPoint(p)));
+      const facePlans = touched.map((f) => {
+        const cs = ringCorners(f), was = cs.map((c) => b.cornerPoint(c)), pts = was.map(R), n = cs.length;
+        let s0 = 0;
+        while (s0 < n && pts[s0] === pts[(s0 - 1 + n) % n]) s0++;
+        if (s0 === n) return { f, was, loops: [] as Item[][] };
+        const runs: { p: number; cs: number[]; pos: number }[] = [];
+        for (let k = 0; k < n; k++) {
+          const i = (s0 + k) % n, last = runs[runs.length - 1];
+          if (last && last.p === pts[i]) last.cs.push(cs[i]); else runs.push({ p: pts[i], cs: [cs[i]], pos: i });
+        }
+        const items: Item[] = runs.map((r) => { let c = r.cs[0]; for (const d of r.cs) if (better(b.cornerPoint(d), b.cornerPoint(c))) c = d; return { p: r.p, c, pos: Math.min(...r.cs.map((d) => cs.indexOf(d))) }; });
+        const loops: Item[][] = [], cur: Item[] = [], at = new Map<number, number>();
+        for (const it of items) {
+          const j = at.get(it.p);
+          if (j !== undefined) { const loop = cur.splice(j); for (const x of loop) at.delete(x.p); loops.push(loop); }
+          at.set(it.p, cur.length); cur.push(it);
+        }
+        loops.push(cur);
+        return { f, was, loops: loops.filter((l) => l.length >= 3) };   // 两个角的那一圈 = 刺：不成面，那条边留着
+      });
+      const kept = facePlans.map((x) => {
+        if (!x.loops.length) return -1;
+        let best = 0;
+        x.loops.forEach((l, i) => { const L = x.loops[best]; if (l.length > L.length || (l.length === L.length && Math.min(...l.map((y) => y.pos)) < Math.min(...L.map((y) => y.pos)))) best = i; });
+        return best;
+      });
+      const newRings: number[][] = [], newFrom: number[] = [], newCornerSrc: number[] = [];
+      facePlans.forEach((x, i) => x.loops.forEach((l, j) => { if (j === kept[i]) return; newRings.push(l.map((y) => y.p)); newFrom.push(x.f); newCornerSrc.push(...l.map((y) => y.c)); }));
+      const faceCells = cellsFor("face", newFrom, newFrom.map(() => -1)), newCornerCells = cellsFor("corner", newCornerSrc, newCornerSrc.map(() => -1));
+      // ---- 边：两头焊到一起的删；几条焊成同一对点的留行小的、照规则并；一头换了点的换那一头
+      const touchedE = asc([...where.keys()].flatMap((p) => b.edgesOfPoint(p)));
+      const dropE: number[] = [], byPair = new Map<string, number[]>();
+      for (const e of touchedE) {
+        const [u, v] = b.edgePoints(e), U = R(u), V = R(v);
+        if (U === V) { dropE.push(e); continue; }
+        const key = pk(U, V), list = byPair.get(key);
+        if (list) list.push(e); else byPair.set(key, [e]);
+      }
+      const edgeVals: { writes: Write[]; notes: MeshComment[] }[] = [], ends: { e: number; end: 0 | 1; to: number }[] = [];
+      for (const list of byPair.values()) {
+        const keep = list[0], [u, v] = b.edgePoints(keep);
+        if (R(u) !== u) ends.push({ e: keep, end: 0, to: R(u) });
+        if (R(v) !== v) ends.push({ e: keep, end: 1, to: R(v) });
+        if (list.length > 1) { edgeVals.push(mergeValues("edge", keep, list)); dropE.push(...list.slice(1)); }
+      }
+      // ---- 写
+      const gone: GoneFace[] = [];
+      facePlans.forEach((x, i) => {
+        noteStart(x.f, x.was.map((p, j) => ({ c: ringCorners(x.f)[j], p })));
+        if (kept[i] < 0) { b.deleteFaces([x.f]); goneFaces.add(x.f); gone.push({ face: x.f, why: "collapsed", ring: x.was }); return; }
+        b.setRing(x.f, x.loops[kept[i]].map((y): RingSlot => (b.cornerPoint(y.c) === y.p ? { keep: y.c } : { move: y.c, to: y.p })));
+      });
+      const born = newRings.length ? b.addFaces(newRings, faceCells, newCornerCells).faces : [];
+      for (const f of born) bornFaces.add(f);
+      for (const { e, end, to } of ends) b.setEdgeEnd(e, end, to);
+      if (dropE.length) b.deleteEdges(asc(dropE));
+      for (const v of edgeVals) apply(v.writes, v.notes);
+      apply(pointWrites);
+      // ---- 和别的面同一圈点（同向或反向）：留行最小的，别的删掉
+      const canon = (ring: readonly number[]): string => {
+        const rot = (r: readonly number[]): string => { let m = 0; for (let i = 1; i < r.length; i++) if (r[i] < r[m]) m = i; return r.map((_, i) => r[(m + i) % r.length]).join(","); };
+        const f = rot(ring), r = rot([...ring].reverse());
+        return f < r ? f : r;
+      };
+      const mine = new Set([...touched.filter((_, i) => kept[i] >= 0), ...born]), seenKey = new Map<string, number[]>();
+      for (const f of asc([...mine].flatMap((f) => facesOfPoint(ringPoints(f)[0])))) {
+        const key = canon(ringPoints(f)), list = seenKey.get(key);
+        if (list) list.push(f); else seenKey.set(key, [f]);
+      }
+      const wasOf = new Map(facePlans.map((x) => [x.f, x.was] as const));
+      for (const list of seenKey.values()) {
+        if (list.length < 2 || !list.some((f) => mine.has(f))) continue;
+        const [keep, ...rest] = list;
+        for (const f of rest) gone.push({ face: f, why: "overlaps", ring: wasOf.get(f) ?? ringPoints(f), overlaps: keep });
+        b.deleteFaces(rest);
+        for (const f of rest) goneFaces.add(f);
+      }
+      // ---- 点：留下的落到位置上，别的删掉
+      const survivors = groups.map((g) => g.points[0]);
+      b.movePoints(survivors, targets);
+      const others = asc(groups.flatMap((g) => g.points.slice(1)));
+      if (others.length) b.deletePoints(others);
+      return { points: survivors, goneFaces: gone };
+    },
+    whyNotJoinFaces(edge) { if (!b.edgeAlive(edge)) err(`whyNotJoinFaces: edge ${edge} is not alive`); return planJoinFaces(edge).block; },
+    whyNotJoinEdges(point) { if (!b.pointAlive(point)) err(`whyNotJoinEdges: point ${point} is not alive`); return planJoinEdges(point).block; },
   };
   return { mesh, comments };
 }
-
-function notYet(name: string, prefix: string): () => never { return () => { throw new Error(`${prefix}: ${name} is not done yet (knife 61 乙)`); }; }

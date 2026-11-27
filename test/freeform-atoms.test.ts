@@ -118,7 +118,7 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
   const some = (xs: number[], k: number) => { const out = new Set<number>(); for (let i = 0; i < k && xs.length; i++) out.add(pick(xs)); return [...out]; };
   const wild = rnd() < 0.2, pts = lv("point"), es = lv("edge"), fs = lv("face");
   const v3 = () => [(rnd() - 0.5) * 4, (rnd() - 0.5) * 4, (rnd() - 0.5) * 4];
-  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "writeValues", "copyPoints", "setRing", "setRing", "dropUnused"]);   // 第六十一刀甲：拷贝点、换圈、清没用的
+  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "writeValues", "copyPoints", "setRing", "setRing", "dropUnused", "splitEdges", "splitFaces", "joinFaces", "joinEdges", "weldPoints"]);   // 第六十一刀甲：拷贝点、换圈、清没用的；乙：五个现成动作
   // 删边要先没有面走它：一条都没有时这一下先删一条边上的面（下一回就有能删的边）
   let forced: number[] | null = null;
   if (name === "deleteEdges" && !wild && es.length && !es.some((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; })) { const [a, b] = A.edgePoints(pick(es)); forced = A.facesOnPair(a, b); name = "deleteFaces"; }
@@ -144,6 +144,18 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
         A.setRing(f, next); return;
       }
       case "dropUnused": A.dropUnused(wild ? [-1] : some(pts, 3), some(es, 3)); return;
+      case "splitEdges": { const cut = some(es, 2); A.splitEdges(wild ? [{ edge: cut[0] ?? -1, t: 1.5 }] : cut.map((edge) => ({ edge, t: 0.1 + 0.8 * rnd() }))); return; }
+      case "splitFaces": {
+        if (!fs.length) { A.splitFaces([{ face: -1, a: 0, b: 1 }]); return; }
+        const f = pick(fs), r = A.ringPoints(f), i = Math.floor(rnd() * r.length), j = wild ? i : (i + 1 + Math.floor(rnd() * (r.length - 1))) % r.length;
+        A.splitFaces([{ face: f, a: r[i], b: r[j], inner: rnd() < 0.5 ? v3() : [] }]); return;
+      }
+      case "joinFaces": { const ok = es.filter((e) => A.whyNotJoinFaces(e) === ""); A.joinFaces(wild || !ok.length ? some(es, 1) : some(ok, 1)); return; }
+      case "joinEdges": { const ok = pts.filter((p) => A.whyNotJoinEdges(p) === ""); A.joinEdges(wild || !ok.length ? some(pts, 1) : some(ok, 1)); return; }
+      case "weldPoints": {
+        const ps = some(pts, 2 + Math.floor(rnd() * 2));
+        A.weldPoints([{ points: wild ? [...ps, ps[0]] : ps, to: rnd() < 0.5 ? "first" : { weights: ps.map(() => rnd() + 0.1) } }]); return;
+      }
       case "addEdges": { A.addEdges(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => { const a = pick(pts), others = pts.filter((q) => q !== a); return [a, wild ? a : pick(others)] as const; })); return; }
       case "deleteFaces": A.deleteFaces(wild ? [-1] : forced ?? some(fs, 2)); return;
       case "deleteEdges": { const free = es.filter((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; }); A.deleteEdges(wild || !free.length ? some(es, 1) : some(free, 2)); return; }

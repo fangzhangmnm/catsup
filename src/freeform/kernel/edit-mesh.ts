@@ -87,13 +87,37 @@ export interface EditMesh extends MeshView {
   /** 做成了但有要抱怨的：记在这条命令的账上（胶水读得到）。 */
   comment(c: MeshComment): void;
 
-  // 现成动作（第六十一刀乙，没批）：调了就抛「还没做」（参数的形状照设计第四节，做的那一刀定）
-  splitEdge(): never;
-  splitFace(): never;
-  joinFaces(): never;
-  joinEdges(): never;
-  weldPoints(): never;
+  // 现成动作（第六十一刀乙；设计第四节「中层」）：成批；前提不满足就抛，抛之前一格不写。上层想「不行的跳过并说一句」先用同名的问法筛。
+  // 同一批里一条边 / 一张面 / 一个点只许出现一次（后一下的前提要看前一下做完的样子，先查一遍查不出来）：要连着做就分几次调。
+  /** 分边：每条边在 t 处切一刀（t 从这条边写的第一个点那头量，0 < t < 1）。原来那一行留给靠第一个点的那一半；两半都照着原边。
+   *  新点「夹在两头之间」；挨着这条边的面各多一个角。交回新点（照先后）。 */
+  splitEdges(cuts: readonly { readonly edge: number; readonly t: number }[]): number[];
+  /** 分面：环上 a、b 两个点之间连过去（inner = 中间经过的点的位置，x y z 一组一组，从 a 往 b）。原面的行留给从 a 顺着环走到 b 的那一半；
+   *  另一半是新面，照着原面；刀口的边凭空。只管拓扑、不查几何。交回新面、新补的边、新点。 */
+  splitFaces(cuts: readonly SplitFaceCut[]): { readonly faces: number[]; readonly edges: number[]; readonly points: number[] };
+  /** 并面：每条边两边的面并成一张，留行小的那张；面上的列照列属性继承规则并；被并进来的那张的角挂到留下的面上（行不变），
+   *  共用的两头各挤着两个角，并成一个（照规则并）；那条边删掉。交回留下的面。 */
+  joinFaces(edges: readonly number[]): number[];
+  /** 并边：每个正好连两条边的点去掉，两条边照规则并成一条（两头的邻居已经连着 = 并进那条现有的边；不然留行小的那条）；面上那个角删掉。交回并成的边。 */
+  joinEdges(points: readonly number[]): number[];
+  /** 焊点（属性规程第七¾节）：每组焊成排在第一的那个点；to = "first" 落在它的位置、{ weights } 落在加权的位置。
+   *  一头换了点的边还是那条边；两头焊到一起的删掉；几条焊成同一对点的并成一条。环上挨着的几个角挤成一个；环上同一个点出现两次在那里剪成几圈；
+   *  不够三个角的面、和别的面同一圈点的面删掉，记进 goneFaces。交回每组留下的点。 */
+  weldPoints(groups: readonly WeldGroup[]): { readonly points: number[]; readonly goneFaces: readonly GoneFace[] };
+  /** 这条边两边的面为什么并不了；并得了交回 ""。 */
+  whyNotJoinFaces(edge: number): JoinFacesBlock | "";
+  /** 这个点的两条边为什么并不了；并得了交回 ""。 */
+  whyNotJoinEdges(point: number): JoinEdgesBlock | "";
 }
+
+export interface SplitFaceCut { readonly face: number; readonly a: number; readonly b: number; readonly inner?: ArrayLike<number> }
+export interface WeldGroup { readonly points: readonly number[]; readonly to: "first" | { readonly weights: readonly number[] } }
+/** 焊点时没了的面：face 是它原来的行（一步之内死行的格还读得到）、ring = 焊之前的一圈点、overlaps = 和哪一张重叠。 */
+export interface GoneFace { readonly face: number; readonly why: "collapsed" | "overlaps"; readonly ring: readonly number[]; readonly overlaps?: number }
+/** 并面并不了的情况：边上没有面 / 只有一张 / 多于两张 / 两张面绕这条边是同一个方向 / 两张面除了这条边的两头还碰着别的点。 */
+export type JoinFacesBlock = "looseEdge" | "borderEdge" | "manyFaces" | "facesDisagree" | "facesTouchElsewhere";
+/** 并边并不了的情况：点上没有边 / 只有一条 / 多于两条 / 两条边通到同一个点 / 有一张三角面用着它 / 有一张面经过它却不走这两条边。 */
+export type JoinEdgesBlock = "loosePoint" | "endPoint" | "junction" | "doubleEdge" | "inTriangle" | "faceOffEdges";
 
 /** 建面时说的来历（设计第二节第 1 条）：照着一张面 / 挨着一张面；不给 = 凭空。 */
 export type FaceHow = { readonly from: number } | { readonly near: number };

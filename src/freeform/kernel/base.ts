@@ -58,9 +58,10 @@ export interface MeshBase {
   setEdgeEnd(e: number, end: 0 | 1, to: number): void;
   /** 加面行连同它的一圈角行：先分这几张面，再分这几张面的角（照环的先后）。交回新面、每张新面的一圈角。 */
   addFaces(rings: readonly (readonly number[])[], faceCells?: Cells, cornerCells?: Cells): { readonly faces: number[]; readonly corners: number[][] };
-  /** 给面换一圈：新圈照 slots 的先后；新角照先后分行；不在新圈里的老角行删掉。交回新圈的角。 */
-  setRing(f: number, slots: readonly RingSlot[], newCornerCells?: Cells): number[];
-  /** 删面（连它的角）、删边（还有面走这对点 = 抛）、删点（还有角或边指着它 = 抛）。 */
+  /** 给面换一圈：新圈照 slots 的先后；新角照先后分行；不在新圈里的老角行删掉。交回新圈的角。
+   *  absorb（第六十一刀乙，并面用）= 被这张面吞掉的面：它们的角也可以放进 slots（行不变，改挂到 f 上）；它们的行和没放进来的角一起删掉。 */
+  setRing(f: number, slots: readonly RingSlot[], newCornerCells?: Cells, absorb?: readonly number[]): number[];
+  /** 删面（连它的角）、删边（还有面走这对点、又没有别的边行留在这对点上 = 抛）、删点（还有角或边指着它 = 抛）。 */
   deleteFaces(rows: readonly number[]): void;
   deleteEdges(rows: readonly number[]): void;
   deletePoints(rows: readonly number[]): void;

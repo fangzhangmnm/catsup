@@ -28,16 +28,16 @@ export const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>> = Object
 export const ATOMS: readonly { readonly name: string; readonly method: string; readonly done: boolean }[] = Object.freeze([
   { name: "加点", method: "addPoints", done: true },
   { name: "挪点", method: "movePoints", done: true },
-  { name: "分边", method: "splitEdge", done: false },
-  { name: "分面", method: "splitFace", done: false },
-  { name: "并面", method: "joinFaces", done: false },
-  { name: "并边", method: "joinEdges", done: false },
+  { name: "分边", method: "splitEdges", done: true },
+  { name: "分面", method: "splitFaces", done: true },
+  { name: "并面", method: "joinFaces", done: true },
+  { name: "并边", method: "joinEdges", done: true },
   { name: "建面", method: "buildFaces", done: true },
   { name: "补边", method: "addEdges", done: true },
   { name: "删面", method: "deleteFaces", done: true },
   { name: "删边", method: "deleteEdges", done: true },
   { name: "删点", method: "deletePoints", done: true },
-  { name: "焊点", method: "weldPoints", done: false },
+  { name: "焊点", method: "weldPoints", done: true },
   { name: "拷贝点", method: "copyPoints", done: true },
   { name: "设环", method: "setRing", done: true },
   { name: "翻面", method: "flipFaces", done: true },
@@ -202,10 +202,12 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       must("face").set(pass, "corner", faces, first);
       return { faces, corners: perFace };
     },
-    setRing(f, slots, cells) {
+    setRing(f, slots, cells, absorb = []) {
       if (!live("face", f)) throw new Error(`atoms.setRing: face ${f} is not alive`);
       if (slots.length < 3) throw new Error(`atoms.setRing: a ring of ${slots.length} corners is not a face`);
-      const old = ringOf(f), mine = new Set(old), used = new Set<number>(), pts: number[] = [];
+      for (const g of absorb) { if (g === f || !live("face", g)) throw new Error(`atoms.setRing: face ${g} cannot be absorbed into face ${f}`); }
+      if (new Set(absorb).size !== absorb.length) throw new Error("atoms.setRing: a face is absorbed twice");
+      const old = [...ringOf(f), ...absorb.flatMap((g) => ringOf(g))], mine = new Set(old), used = new Set<number>(), pts: number[] = [];
       const cp = must("corner").column("point");
       for (const s of slots) {
         const c = "keep" in s ? s.keep : "move" in s ? s.move : -1;
@@ -224,6 +226,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       const moved = slots.filter((s): s is { readonly move: number; readonly to: number } => "move" in s);
       if (moved.length) must("corner").set(pass, "point", moved.map((s) => s.move), moved.map((s) => s.to));
       if (gone.length) must("corner").removeRows(pass, gone);
+      if (absorb.length) { must("corner").set(pass, "face", ring, ring.map(() => f)); must("face").removeRows(pass, absorb); }
       must("corner").set(pass, "next", ring, ring.map((_, j) => ring[(j + 1) % ring.length]));
       must("face").set(pass, "corner", [f], [ring[0]]);
       for (const s of moved) rev.noteCorner(s.to, s.move);
@@ -241,9 +244,11 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     },
     deleteEdges(rows) {
       checkRows("deleteEdges", "edge", rows);
+      const going = new Set(rows);
       for (const e of rows) {
         const [a, b] = edgePoints(e), along = (x: number, y: number) => cornersOfPoint(x).some((c) => cornerPoint(cornerNext(c)) === y);
-        if (along(a, b) || along(b, a)) throw new Error(`atoms.deleteEdges: edge ${e} still has a face along it`);
+        const another = edgesOfPoint(a).some((o) => !going.has(o) && edgePoints(o).includes(b));   // 同一对点上还剩一行边（老文件、焊点并边的中途）
+        if ((along(a, b) || along(b, a)) && !another) throw new Error(`atoms.deleteEdges: edge ${e} still has a face along it`);
       }
       if (rows.length) must("edge").removeRows(W("deleteEdges").pass, rows);
     },

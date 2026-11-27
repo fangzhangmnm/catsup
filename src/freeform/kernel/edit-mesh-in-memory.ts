@@ -122,10 +122,12 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       });
       return { faces, corners: perFace };
     },
-    setRing(f, slots: readonly RingSlot[]) {
+    setRing(f, slots: readonly RingSlot[], _cells?: unknown, absorb: readonly number[] = []) {
       if (!alive("face", f)) throw new Error(`inMemory.setRing: face ${f} is not alive`);
       if (slots.length < 3) throw new Error(`inMemory.setRing: a ring of ${slots.length} corners is not a face`);
-      const old = ringOf(f), mine = new Set(old), used = new Set<number>(), pts: number[] = [];
+      for (const g of absorb) { if (g === f || !alive("face", g)) throw new Error(`inMemory.setRing: face ${g} cannot be absorbed into face ${f}`); }
+      if (new Set(absorb).size !== absorb.length) throw new Error("inMemory.setRing: a face is absorbed twice");
+      const old = [...ringOf(f), ...absorb.flatMap((g) => ringOf(g))], mine = new Set(old), used = new Set<number>(), pts: number[] = [];
       for (const s of slots) {
         const c = "keep" in s ? s.keep : "move" in s ? s.move : -1;
         if (c >= 0) { if (!mine.has(c)) throw new Error(`inMemory.setRing: corner ${c} is not on face ${f}`); if (used.has(c)) throw new Error(`inMemory.setRing: corner ${c} is used twice`); used.add(c); }
@@ -139,15 +141,18 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       const ring = slots.map((s) => ("keep" in s ? s.keep : "move" in s ? s.move : fresh[k++]));
       for (const c of old) if (!used.has(c)) cor[c] = null;
       ring.forEach((c, j) => { const p = pts[j], was = cor[c]?.[0]; cor[c] = [p, f, ring[(j + 1) % ring.length]]; if (was !== p) rev.noteCorner(p, c); });
+      for (const g of absorb) first[g] = null;
       first[f] = ring[0];
       return ring;
     },
     deleteFaces(rows) { checkRows("deleteFaces", "face", rows); for (const f of rows) { for (const c of ringOf(f)) cor[c] = null; first[f] = null; } },
     deleteEdges(rows) {
       checkRows("deleteEdges", "edge", rows);
+      const going = new Set(rows);
       for (const e of rows) {
         const [a, b] = edges[e]!, along = (x: number, y: number) => cornersOfPoint(x).some((c) => cor[cor[c]![2]]![0] === y);
-        if (along(a, b) || along(b, a)) throw new Error(`inMemory.deleteEdges: edge ${e} still has a face along it`);
+        const another = edgesOfPoint(a).some((o) => !going.has(o) && edges[o]!.includes(b));   // 同一对点上还剩一行边
+        if ((along(a, b) || along(b, a)) && !another) throw new Error(`inMemory.deleteEdges: edge ${e} still has a face along it`);
       }
       for (const e of rows) edges[e] = null;
     },
