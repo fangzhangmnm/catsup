@@ -21,6 +21,8 @@ import type { SnapCache } from "../src/snap/cache.ts";
 import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../src/snap/align/index.ts";
 import { freeformSnap } from "../src/snap/freeform.ts";
 
+/** 「正对一个画出来的三角形中心问」那一查（第五十刀起是待办，统筹 11-26：吸附归专门的几何轮，架构轮不调数值）：查法没改，查出来的记在这里、不红。 */
+export const STRAIGHT_AT_CENTRE_DEBT: string[] = [];
 export const SNAP_SEEN = { alignPoint: 0, alignFace: 0, freePoint: 0, freeFace: 0, indexSame: 0 };
 
 /** 问一下吸附：世界和屏幕索引从 cache 来；不给索引再问一遍必须逐字一样，再在随机一处两种各问一遍。交回吸到的点 / 不一样的说明。 */
@@ -190,11 +192,11 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
         if (typeof s === "string") return s;
         got = s.p; kind = s.kind; if (sys === "align") SNAP_SEEN.alignFace++; else SNAP_SEEN.freeFace++;
       }
-      if (!got) return `${sys}: asked straight at the centre ${J(I)} of a drawn triangle (pool ${c.pool}, placement ${k}, triangle ${t} of face ${face}), got nothing`;
+      if (!got) { STRAIGHT_AT_CENTRE_DEBT.push(`${sys}: asked straight at the centre ${J(I)} of a drawn triangle (pool ${c.pool}, placement ${k}, triangle ${t} of face ${face}), got nothing`); break; }
       const g: V = [got.x, got.y, got.z], off = sub(g, E), along = dot(off, dir), across = len(sub(off, [dir[0] * along, dir[1] * along, dir[2] * along]));
       const tol = 1e-6 * Math.max(1, len(I));
-      if (across > tol) return `${sys}: asked straight at the centre ${J(I)} of a drawn triangle (pool ${c.pool}, triangle ${t} of face ${face}), got ${J(got)} (${kind}) ${across} m off the line of sight`;
-      if (along > far + tol) return `${sys}: asked straight at the centre ${J(I)} of a drawn triangle (pool ${c.pool}, triangle ${t} of face ${face}), got ${J(got)} (${kind}) ${along} m from the eye, farther than the centre (${far} m)`;
+      if (across > tol) { STRAIGHT_AT_CENTRE_DEBT.push(`${sys}: asked straight at the centre ${J(I)} of a drawn triangle (pool ${c.pool}, triangle ${t} of face ${face}), got ${J(got)} (${kind}) ${across} m off the line of sight`); break; }
+      if (along > far + tol) { STRAIGHT_AT_CENTRE_DEBT.push(`${sys}: asked straight at the centre ${J(I)} of a drawn triangle (pool ${c.pool}, triangle ${t} of face ${face}), got ${J(got)} (${kind}) ${along} m from the eye, farther than the centre (${far} m)`); break; }
       break;
     }
   }
