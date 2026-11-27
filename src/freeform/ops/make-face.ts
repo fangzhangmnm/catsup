@@ -1,5 +1,6 @@
 // src/freeform/ops/make-face.ts —— 造面（Blender F）的规矩：选区说的是哪一种面、点序、朝向、「会坏吗」（大刀第四十刀，施工单 ai-docs/20261121-big-knife-workorder.md「第四十刀」）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，五十一刀之后的三件之二）：做不成的原因从一句人话换成代号 + 字段（统筹批的六个 + 表外暂定几个），人话留作 why；cannotFill 拿掉。
 // 大刀第四十六刀（edited 2026-11-26 by Claude Opus 5.5）：从 kernel/ 搬进 ops/（算法只对着接口 kernel/edit-mesh.ts 写）；读只经 MeshView，造经 EditMesh（下面的 fillFaces = 原来命令里那一段，原样搬）。判法一个字没改。
 // 规矩照老的 src/mesh/ops/make-face.ts + duplicate.ts 的 edgeLoops / orientAsHole / loneFaceRim / faceExists / faceBlocker / looseFrame / ringNewell
 // + split.ts ringCrossing + kernel/geom.ts segIntersections 原样搬（判法、门槛、人话一字没改）；只换了碰数据的那一半：
@@ -10,7 +11,7 @@
 //     「一个点上的开口边」照另一头的行号排（老的照内核里挂边的先后）。
 //   · 坐标是米（表里微米 / 1e6，和转接一样），所以容差（Q = 1e-6 m 的量化格）和老的一样。
 // 没搬的：eye（朝着眼睛）——命令从来不给（老的命令传 null）；桥接——这条命令走不到（选两圈就拒绝）。
-import type { EditMesh, MeshView } from "../kernel/edit-mesh.ts";
+import type { EditMesh, MeshComment, MeshView } from "../kernel/edit-mesh.ts";
 
 type Pt3 = { readonly x: number; readonly y: number; readonly z: number };
 type Pt = { readonly x: number; readonly y: number };
@@ -19,6 +20,11 @@ export type FacePlan =
   | { readonly kind: "fill"; readonly ring: readonly number[] }   // ① 补洞：这一圈（已经照洞的朝向排好）
   | { readonly kind: "ring"; readonly ring: readonly number[] }
   | { readonly kind: "edge"; readonly a: number; readonly b: number };
+/** 做不成的原因 = 代号 + 字段（统筹 11-26 批的六个 + 表外暂定的几个）；why = 原来那句人话，只给开发。 */
+export type FaceRefusal = MeshComment & { readonly why: string };
+const no = (code: string, fields: Readonly<Record<string, string | number>>, why: string): FaceRefusal => ({ code, ...fields, why });
+/** 这对点的边行（面边没有边行 = 带两个点）。 */
+const edgeOf = (A: MeshView, a: number, b: number): Readonly<Record<string, number>> => { const e = A.edgeRowsOfPair(a, b); return e.length ? { edge: Math.min(...e) } : { a, b }; };
 
 // ---- 读（米、点对）
 const P = (A: MeshView, v: number): Pt3 => { const [x, y, z] = A.pointAt(v); return { x, y, z }; };
@@ -32,7 +38,8 @@ function around(A: MeshView, v: number): number[] {
 }
 const hasEdge = (A: MeshView, a: number, b: number): boolean => A.edgeRowsOfPair(a, b).length > 0 || A.facesOnPair(a, b).length > 0;
 const nFaces = (A: MeshView, a: number, b: number): number => A.facesOnPair(a, b).length;
-const shareFace = (A: MeshView, v: number, x: number, y: number): boolean => { const fy = A.facesOnPair(v, y); return A.facesOnPair(v, x).some((f) => fy.includes(f)); };   // 边 v–x 和边 v–y 挨同一张面
+const sharedFace = (A: MeshView, v: number, x: number, y: number): number | undefined => { const fy = A.facesOnPair(v, y); return A.facesOnPair(v, x).find((f) => fy.includes(f)); };   // 边 v–x 和边 v–y 挨的同一张面（没有 = undefined）
+const shareFace = (A: MeshView, v: number, x: number, y: number): boolean => sharedFace(A, v, x, y) !== undefined;
 
 // ---- 几何（照抄 kernel/geom.ts、duplicate.ts）
 const Q = 1e-6, EPS = Q / 2;
@@ -93,22 +100,25 @@ function looseFrame(Ps: readonly Pt3[]): { c: Pt3; u: Pt3; w: Pt3; n: Pt3 } | nu
 
 // ---- 「会坏吗」、已经有了吗
 /** 已经有一张面正好是这组点（不看顺序）。 */
-function faceExists(A: MeshView, ring: readonly number[]): boolean {
+function faceExists(A: MeshView, ring: readonly number[]): boolean { return existingFace(A, ring) !== undefined; }
+/** 正好是这组点的那张面（没有 = undefined）。 */
+function existingFace(A: MeshView, ring: readonly number[]): number | undefined {
   const want = [...ring].sort((a, b) => a - b).join(",");
-  return A.facesOfPoint(ring[0]).some((f) => [...A.ringPoints(f)].sort((a, b) => a - b).join(",") === want);
+  return A.facesOfPoint(ring[0]).find((f) => [...A.ringPoints(f)].sort((a, b) => a - b).join(",") === want);
 }
-/** 造这张面会坏的情况（人话）；没有 = null。计划和造之前各核一遍。 */
-export function faceBlocker(A: MeshView, ring: readonly number[]): string | null {
-  if (ring.length < 3 || new Set(ring).size !== ring.length) return "点不够——至少要三个不同的点";
+/** 造这张面会坏的情况（代号 + 字段，why = 人话）；没有 = null。计划和造之前各核一遍。 */
+export function faceBlocker(A: MeshView, ring: readonly number[]): FaceRefusal | null {
+  if (ring.length < 3 || new Set(ring).size !== ring.length) return no("tooFewElements", { kind: "point", need: 3, got: new Set(ring).size }, "点不够——至少要三个不同的点");
   const Ps = ring.map((v) => P(A, v)), fr = looseFrame(Ps);
-  if (!fr) return "这些点在一条线上，造不出有面积的面";
+  if (!fr) return no("pointsOnOneLine", {}, "这些点在一条线上，造不出有面积的面");
   const q = Ps.map((p) => { const r = sub(p, fr.c); return { x: dot(r, fr.u), y: dot(r, fr.w) }; });
-  if (ringCrossing(q)) return "这些点按这个顺序连起来会自己交叉（打结了）";
+  if (ringCrossing(q)) return no("ringCrossesItself", {}, "这些点按这个顺序连起来会自己交叉（打结了）");
   const n = newell(A, ring);
   let scale = 0; for (const v of Ps) for (const w of Ps) scale = Math.max(scale, d2(v, w));
-  if (len(n) <= 1e-9 * Math.max(scale, 1e-12)) return "这些点围不出面积";
-  for (let i = 0; i < ring.length; i++) if (nFaces(A, ring[i], ring[(i + 1) % ring.length]) >= 2) return "会造出一条边挂三张面（有一条边两边都已经有面了）";
-  if (faceExists(A, ring)) return "这里已经有这张面了";
+  if (len(n) <= 1e-9 * Math.max(scale, 1e-12)) return no("ringHasNoArea", {}, "这些点围不出面积");
+  for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; if (nFaces(A, a, b) >= 2) return no("edgeWouldHaveThreeFaces", edgeOf(A, a, b), "会造出一条边挂三张面（有一条边两边都已经有面了）"); }
+  const f = existingFace(A, ring);
+  if (f !== undefined) return no("faceAlreadyExists", { face: f }, "这里已经有这张面了");
   return null;
 }
 /** 这一圈正好是孤零零一张面的边（圈上每条边只挂这一张面）= 补洞会在它背面叠一张。 */
@@ -165,38 +175,45 @@ function orient(A: MeshView, ring: readonly number[]): number[] {
 const FILL_CORNER_FROM_VERTEX = true;
 /** 点 v 上除了 v–not 之外的开口边（只挨一张面或没有面），交另一头。 */
 const openAt = (A: MeshView, v: number, not: number): number[] => around(A, v).filter((w) => w !== not && nFaces(A, v, w) <= 1);
-function stripFromEdge(A: MeshView, a: number, b: number): FacePlan | string {
-  if (nFaces(A, a, b) >= 2) return "顺着填：这条边两边都有面了，不在洞边上（选洞边上的一条边再按）";
+/** 顺着填里 faceBlocker 说的：代号字段照旧，why 前面加「顺着填：」。 */
+const alongFill = (r: FaceRefusal): FaceRefusal => ({ ...r, why: `顺着填：${r.why}` });
+function stripFromEdge(A: MeshView, e: number, a: number, b: number): FacePlan | FaceRefusal {
+  if (nFaces(A, a, b) >= 2) return no("edgeHasTwoFaces", { edge: e }, "顺着填：这条边两边都有面了，不在洞边上（选洞边上的一条边再按）");
   const na = openAt(A, a, b).filter((w) => !shareFace(A, a, w, b)), nb = openAt(A, b, a).filter((w) => !shareFace(A, b, w, a));
   const say = (n: number[]): string => (n.length === 0 ? "接不上开口边（不在洞边上）" : `分叉了（那个点上有 ${n.length} 条开口边，不知道往哪接）`);
-  if (na.length !== 1 && nb.length !== 1) return `顺着填：这条边两头都${na.length === nb.length ? say(na) : `不行（一头${say(na)}，另一头${say(nb)}）`}`;
-  if (na.length !== 1 || nb.length !== 1) return `顺着填：这条边有一头${say(na.length !== 1 ? na : nb)}`;
+  if (na.length !== 1 && nb.length !== 1) return no("bothEndsBlocked", { edge: e, a, openAtA: na.length, b, openAtB: nb.length }, `顺着填：这条边两头都${na.length === nb.length ? say(na) : `不行（一头${say(na)}，另一头${say(nb)}）`}`);
+  if (na.length !== 1 || nb.length !== 1) {
+    const [v, n] = na.length !== 1 ? [a, na] : [b, nb], why = `顺着填：这条边有一头${say(n)}`;
+    return n.length === 0 ? no("noOpenEdgeAtPoint", { point: v }, why) : no("openEdgesBranchAtPoint", { point: v, count: n.length }, why);
+  }
   const a2 = na[0], b2 = nb[0], ring = a2 === b2 ? [a, b, a2] : [a, b, b2, a2];
   const why = faceBlocker(A, ring);
-  if (why) return `顺着填：${why}`;
+  if (why) return alongFill(why);
   return { kind: "ring", ring: orient(A, ring) };
 }
-function cornerFromVertex(A: MeshView, v: number): FacePlan | string {
+function cornerFromVertex(A: MeshView, v: number): FacePlan | FaceRefusal {
   const n = openAt(A, v, -1);
-  if (n.length < 2) return "顺着填：这个点不在洞边上（接不上两条开口边）";
-  if (n.length > 2) return `顺着填：这个点分叉了（有 ${n.length} 条开口边，不知道补哪个角）`;
-  if (nFaces(A, v, n[0]) !== nFaces(A, v, n[1])) return "顺着填：这个点的两条边一条是裸线、一条挨着面，不知道往哪补";
-  if (shareFace(A, v, n[0], n[1])) return "顺着填：这个点的两条开口边挨着同一张面（是那张面的尖角，不是洞的拐角）";
+  if (n.length === 0) return no("noOpenEdgeAtPoint", { point: v }, "顺着填：这个点不在洞边上（接不上两条开口边）");
+  if (n.length === 1) return no("oneOpenEdgeAtPoint", { point: v }, "顺着填：这个点不在洞边上（接不上两条开口边）");
+  if (n.length > 2) return no("openEdgesBranchAtPoint", { point: v, count: n.length }, `顺着填：这个点分叉了（有 ${n.length} 条开口边，不知道补哪个角）`);
+  if (nFaces(A, v, n[0]) !== nFaces(A, v, n[1])) return no("wireAndFaceEdgesAtPoint", { point: v }, "顺着填：这个点的两条边一条是裸线、一条挨着面，不知道往哪补");
+  const shared = sharedFace(A, v, n[0], n[1]);
+  if (shared !== undefined) return no("openEdgesOnSameFace", { point: v, face: shared }, "顺着填：这个点的两条开口边挨着同一张面（是那张面的尖角，不是洞的拐角）");
   const ring = [v, n[0], n[1]], why = faceBlocker(A, ring);
-  if (why) return `顺着填：${why}`;
+  if (why) return alongFill(why);
   return { kind: "ring", ring: orient(A, ring) };
 }
 
 /**
  * 选区说的是哪一种面（只读）。认的选法照老的：① 一圈开口的边 / 这一圈上的点 = 补洞；② 沿现成的边连成一条不闭合的链 = 把两头接上；
- * ③ 两条不相邻的边 = 四边形；④ 散的点 = 按最贴合的平面绕一圈；⑤ 两个点 = 连一条边；⑥ 只选一条边 / 一个点 = 顺着填。做不了 = 人话原因。
+ * ③ 两条不相邻的边 = 四边形；④ 散的点 = 按最贴合的平面绕一圈；⑤ 两个点 = 连一条边；⑥ 只选一条边 / 一个点 = 顺着填。做不了 = 代号 + 字段（why = 人话原因）。
  * sel 里都是活着的行、没有重复（命令那边查过）。
  */
-export function planMakeFace(A: MeshView, sel: FaceSel): FacePlan | string {
+export function planMakeFace(A: MeshView, sel: FaceSel): FacePlan | FaceRefusal {
   const selE = [...sel.edges].sort((a, b) => a - b), selV = [...sel.points];
   const V = [...new Set([...selV, ...selE.flatMap((e) => [...A.edgePoints(e)])])].sort((a, b) => a - b);
-  if (!V.length) return sel.faces.length ? "选的是面——要选点或边（选一圈边 / 几个点）" : "先选点或边";
-  if (!sel.faces.length && selE.length === 1) { const [a, b] = A.edgePoints(selE[0]); if (selV.every((v) => v === a || v === b)) return stripFromEdge(A, a, b); }
+  if (!V.length) return sel.faces.length ? no("facesNotPointsOrEdges", {}, "选的是面——要选点或边（选一圈边 / 几个点）") : no("tooFewElements", { kind: "element", need: 1, got: 0 }, "先选点或边");
+  if (!sel.faces.length && selE.length === 1) { const [a, b] = A.edgePoints(selE[0]); if (selV.every((v) => v === a || v === b)) return stripFromEdge(A, selE[0], a, b); }
   if (FILL_CORNER_FROM_VERTEX && !sel.faces.length && !selE.length && selV.length === 1) return cornerFromVertex(A, selV[0]);
   // ① 补洞
   const loops = edgeLoops(A, selE, selE.length ? [] : selV);
@@ -204,16 +221,16 @@ export function planMakeFace(A: MeshView, sel: FaceSel): FacePlan | string {
     if (loops.length === 1 && loops[0].length === V.length) {
       const why = faceBlocker(A, loops[0]);
       if (why) return why;
-      if (loneFaceRim(A, loops[0])) return "这里已经有这张面了（选的是一张面的边，不是洞）";
+      if (loneFaceRim(A, loops[0])) return no("faceAlreadyExists", { face: existingFace(A, loops[0])! }, "这里已经有这张面了（选的是一张面的边，不是洞）");   // loneFaceRim 先查过有这张面
       return { kind: "fill", ring: orientAsHole(A, loops[0]) };
     }
-    if (loops.length > 1) return `选了 ${loops.length} 圈——一次补一圈；两圈之间连一圈四边形用右键「补洞 / 桥接」`;
+    if (loops.length > 1) return no("moreThanOneLoop", { count: loops.length }, `选了 ${loops.length} 圈——一次补一圈；两圈之间连一圈四边形用右键「补洞 / 桥接」`);
   }
-  if (V.length < 2) return "点不够——至少要两个点（两个点 = 连一条边，三个以上 = 一张面）";
+  if (V.length < 2) return no("tooFewElements", { kind: "point", need: 2, got: V.length }, "点不够——至少要两个点（两个点 = 连一条边，三个以上 = 一张面）");
   // ⑤ 两个点
   if (V.length === 2) {
     const [a, b] = V;
-    if (hasEdge(A, a, b)) return selE.length ? "点不够——一条边造不出面，至少要三个点" : "这两个点之间已经有边了";
+    if (hasEdge(A, a, b)) return selE.length ? no("tooFewElements", { kind: "point", need: 3, got: 2 }, "点不够——一条边造不出面，至少要三个点") : no("edgeAlreadyExists", edgeOf(A, a, b), "这两个点之间已经有边了");
     return { kind: "edge", a, b };
   }
   let ring: number[] | null = null;
@@ -250,15 +267,15 @@ export function planMakeFace(A: MeshView, sel: FaceSel): FacePlan | string {
   return { kind: "ring", ring: orient(A, ring) };
 }
 
-/** 补面（mesh.fillFaces 的几何那一段，第四十六刀从命令里原样搬来）：做不成 = 说一句 cannotFill（why = 原因，只给开发；一格没写）、交回三个空的；
- *  做成 = 新长出来的 { points, edges, faces }。（第四十九刀：以前交回原因字符串让命令去抛。cannotFill 这个代号是暂定的。）
+/** 补面（mesh.fillFaces 的几何那一段，第四十六刀从命令里原样搬来）：做不成 = 说一句（代号 + 字段，why = 原因，只给开发；一格没写）、交回三个空的；
+ *  做成 = 新长出来的 { points, edges, faces }。（第四十九刀：以前交回原因字符串让命令去抛；五十一刀之后：cannotFill 拿掉，换成各自的代号。）
  *  造之前再核一遍（老的指令本体也核）：核出毛病 = 抛（写过的跟着这一步撤）。 */
 export function fillFaces(A: EditMesh, s: FaceSel): { readonly points: number[]; readonly edges: number[]; readonly faces: number[] } {
   const plan = planMakeFace(A, s);
-  if (typeof plan === "string") { A.comment({ code: "cannotFill", why: plan }); return { points: [], edges: [], faces: [] }; }
+  if ("code" in plan) { A.comment(plan); return { points: [], edges: [], faces: [] }; }
   if (plan.kind === "edge") { const r = A.addEdges([[plan.a, plan.b]]); return { points: [], edges: r.added, faces: [] }; }
   const why = faceBlocker(A, plan.ring);
-  if (why) throw new Error(why);
+  if (why) throw new Error(why.why);
   const built = A.buildFaces([plan.ring]);
   return { points: [], edges: built.edges, faces: built.faces };
 }
