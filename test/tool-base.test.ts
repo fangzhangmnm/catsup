@@ -71,7 +71,7 @@ function look(d: Document): string {
 const steps = (d: Document, gate: ((w: string) => string | null) | null = null): number => { d.setWriteLock(null); const n = countSteps(d); d.setWriteLock(gate); return n; };
 const countSteps = (d: Document): number => { let n = 0; while (d.canUndo()) { d.undo(); n++; } for (let k = 0; k < n; k++) d.redo(); return n; };
 const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
-const ALL = TOOLS;   // 底座登记的全部工具（src/tools/index.ts）：加一把工具，① 自动跑到它
+const ALL = [...TOOLS, ...FREEFORM.tools];   // 底座登记的全部工具（src/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
 
 function rig(d: Document, tools: readonly Tool[] = ALL, opts?: ToolOptionValues) {
   const cam = camera(), snap = openSnapCache(d, d.placeChanges, "Snap"), base = openToolBase({ doc: d, scene: SCENE, snap, tools, ...(opts ? { options: (t: string) => optionRow(t, opts) } : {}) });

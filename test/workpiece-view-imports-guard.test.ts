@@ -518,7 +518,7 @@ const FF_ENTRY = "src/freeform/index.ts";
 /** 可以 import 模块的：boot、开发页、命令清单的生成脚本（读注册单里的命令）。测试的夹具（test/）不在扫的范围里。 */
 const FF_IMPORTERS: ReadonlySet<string> = new Set(["src/app/boot.ts", "scripts/engine-view/main.ts", "scripts/gen-commands.mts"]);
 /** 第 ④ 步把工具搬进 src/freeform/tools/ 之前，还在自己读网格的工具（只许减）。 */
-const FF_TOOLS_PENDING: ReadonlySet<string> = new Set(["src/tools/create.ts", "src/tools/erase.ts", "src/tools/handles.ts", "src/tools/layer-points.ts", "src/tools/transform.ts"]);
+const FF_TOOLS_PENDING: ReadonlySet<string> = new Set(["src/tools/handles.ts", "src/tools/layer-points.ts", "src/tools/transform.ts"]);
 /** 一个 src/freeform 之外的文件里不合模块边界的地方。 */
 function ffBad(f: string, src: string): string[] {
   const out: string[] = [];
@@ -538,7 +538,7 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
     const all = ["src", "scripts", "tools", "lib"].flatMap((d) => [...files(d)]).filter((f) => !f.startsWith(FF + "/") && !f.startsWith("lib/mesh/"));
     eq(all.flatMap((f) => ffBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "模块的边");
     for (const f of FF_TOOLS_PENDING) eq(fs.existsSync(f), true, `${f} 不在了：从 FF_TOOLS_PENDING 里划掉`);
-    eq(FF_TOOLS_PENDING.size <= 5, true, "第 ④ 步之前的工具只许减");
+    eq(FF_TOOLS_PENDING.size <= 3, true, "第 ④ 步之前的工具只许减");
   });
   it("对照：深一层的 import、不在名单上的人 import 入口、src 里引 lib/mesh、按点边面角读表都点得出来；入口、名单上的人放得过", () => {
     eq(ffBad("src/view/x.ts", `import { openShapeDisplay } from "../freeform/display.ts";`).length, 1);

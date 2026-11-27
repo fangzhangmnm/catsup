@@ -11,6 +11,8 @@ import { FREEFORM_REGISTRATION } from "./commands.ts";
 import { openMeshCuts } from "./mesh-cuts.ts";
 import { openShapeDisplay } from "./display.ts";
 import { openSnapShapes } from "./snap-shape.ts";
+import { ERASE_TOOL } from "./tools/erase.ts";
+import { CREATE_TOOL } from "./tools/create.ts";
 
 // 注册单的形状照 document 的注册单写（新的线里别处不许 import lib/document，类型也不许）：命令 + derived 钩子（钩子拿到的 src 有 reader 和 addPerAsset）。
 type AddPerAsset = Parameters<typeof openMeshCuts>[0]["addPerAsset"];
@@ -29,5 +31,5 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
       return { ShapeDisplay: openShapeDisplay(src.reader, cuts), SnapShapes: openSnapShapes(src, cuts) };
     },
   }),
-  tools: Object.freeze([] as Tool[]),
+  tools: Object.freeze([ERASE_TOOL, CREATE_TOOL] as Tool[]),
 });

@@ -1,4 +1,4 @@
-// src/tools/create.ts —— 自由建模的「拉出」（大刀第四十刀；施工单 ai-docs/20261121-big-knife-workorder.md「第四十刀」两把工具第 1 条）。
+// src/freeform/tools/create.ts —— 自由建模的「拉出」（大刀第四十刀；施工单 ai-docs/20261121-big-knife-workorder.md「第四十刀」两把工具第 1 条）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。规矩照老的 src/editor/tools/mesh-create.ts 和 src/editor/editor.ts（newObjectAnchorAt /
 // primitivePlan / primitiveDragSize / primitiveOp）原样搬，只重写碰数据的那一半（读拾取和能吸的样子、交 mesh.addPrimitive 的调用）：
 //   · 落点 = 按下那一点打到的地方：点 > 边 > 面（拾取说的那一样）> 原点（离光标 SNAP_PX 以内）> 地面（上下文坐标架的 XY 面）；都不是 = 不起手势、提示行说。
@@ -14,18 +14,18 @@
 // 和老的不一样（施工记录里列着）：新建的不留在选区里（工具拿不到命令交回的东西，
 //   下一刀统筹定那个口）；落定之后提示行不说「拉出了 X：落在 Y 上」（底座没有落定之后的口）；点一下只看挪了多远（新页面上 clicks 一直是 1）；
 //   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
-import type { Guid } from "../../lib/asset-workpiece/index.ts";
-import type { Call } from "../../lib/undo/index.ts";
-import { walk } from "../../lib/expansion/index.ts";
-import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
-import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../lib/exact-math/vec3.ts";
-import { rayPlane, worldPerPx } from "../view/camera.ts";
-import { angleAbout, axisAlignAngle } from "../controller/protractor-geom.ts";
-import { SNAP_PX, TAP_RULES } from "../controller/feel.ts";
-import { fmtDeg, fmtLen, parseQuantity } from "../controller/units.ts";
-import type { OptionDef, OptionValue } from "../controller/tool-config.ts";
-import { worldPoints, type SnapPart } from "../snap/world.ts";
-import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "./tool.ts";
+import type { Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { Call } from "../../../lib/undo/index.ts";
+import { walk } from "../../../lib/expansion/index.ts";
+import { meshTablesOf, readMesh } from "../../../lib/mesh/index.ts";
+import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
+import { rayPlane, worldPerPx } from "../../view/camera.ts";
+import { angleAbout, axisAlignAngle } from "../../controller/protractor-geom.ts";
+import { SNAP_PX, TAP_RULES } from "../../controller/feel.ts";
+import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
+import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
+import { worldPoints, type SnapPart } from "../../snap/world.ts";
+import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
 type PrimitiveKind = "circleLoop" | "squareLoop" | "box" | "cylinder" | "cone" | "sphere" | "plane";

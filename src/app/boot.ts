@@ -35,7 +35,7 @@ import { OrbitCamera } from "../view/camera.ts";
 import { openSnapCache } from "../snap/cache.ts";
 import { openToolBase, type PointerInput } from "../tools/base.ts";
 import type { Device } from "../tools/tool.ts";
-import { TOOLS } from "../tools/index.ts";
+import { TOOLS as BASE_TOOLS } from "../tools/index.ts";
 import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_LABELS } from "../controller/placement.ts";
 import { toolFace } from "../controller/tool-faces.ts";
 import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.ts";
@@ -64,6 +64,7 @@ const root = readEditorScene(doc.reader, SCENE)!.root;
 const wb = openWorkbench(WORKBENCH_KEYS);
 
 // ---------- 工具底座 ----------
+const TOOLS = [...BASE_TOOLS, ...FREEFORM.tools];   // 底座的工具 + 自由建模模块交出来的（大刀第四十七刀第 ④ 步）
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
 const snap = openSnapCache(doc, doc.placeChanges, "Snap");   // 能吸的样子照名字拿（自由建模的注册单登的；大刀第四十七刀）
 const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
