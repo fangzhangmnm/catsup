@@ -19,6 +19,7 @@ import { addPrimitive, isFlat, KINDS, type PrimitiveKind } from "./ops/add-primi
 import { deleteElements } from "./ops/delete.ts";
 import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
+import { transformPoints } from "./ops/transform-points.ts";
 import {
   bevelEdges, deleteSelection, extrudeAndOffset, insetFaces, knife, knifeCheck, loopCuts,
   mergeVerts, type KnifeStop,
@@ -159,15 +160,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       seen.add(r);
     }
     if (!rows.length) return NONE;
-    const at = new Float64Array(3 * rows.length), out = new Array<number>(3 * rows.length);
-    mesh.pointsAt(rows, at);
-    for (let i = 0; i < rows.length; i++) {
-      const px = at[3 * i], py = at[3 * i + 1], pz = at[3 * i + 2];
-      out[3 * i] = x[0] * px + x[1] * py + x[2] * pz + x[3];
-      out[3 * i + 1] = x[4] * px + x[5] * py + x[6] * pz + x[7];
-      out[3 * i + 2] = x[8] * px + x[9] * py + x[10] * pz + x[11];
-    }
-    atomic(C, () => mesh.movePoints(rows, out));
+    atomic(C, () => transformPoints(mesh, rows, x));   // 第四十八刀：几何那一段在 ops/transform-points.ts（公共乱走的对照在内存版上跑同一个文件）
     return NONE;
   });
 

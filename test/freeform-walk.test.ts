@@ -17,6 +17,7 @@ import { addPrimitive, isFlat, type PrimitiveKind } from "../src/freeform/ops/ad
 import { deleteElements } from "../src/freeform/ops/delete.ts";
 import { fillFaces } from "../src/freeform/ops/make-face.ts";
 import { flipFaces } from "../src/freeform/ops/flip-faces.ts";
+import { transformPoints } from "../src/freeform/ops/transform-points.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 // 大刀第四十六刀开头（edited 2026-11-26 by Claude Opus 5.5）：文档开着开发检查（devChecks）——每次发布做完把名单比一遍，引擎手里的那一份（Engine1Held / Engine2Held）也在里面。
@@ -39,7 +40,7 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 // 大刀第四十六刀（edited 2026-11-26 by Claude Opus 5.5）：内存版当对照——同一条命令在文档上跑一遍、同一个算法文件在内存版（src/freeform/kernel/edit-mesh-in-memory.ts）上跑一遍，
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
-const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces"] as const;
+const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints"] as const;
 const crossSeen: Record<string, number> = {}, crossBad: string[] = [];
 const arr3 = (v: unknown) => { const a = v as readonly number[]; return { x: a[0], y: a[1], z: a[2] }; };
 const rowsArg = (v: unknown): number[] => (v === undefined ? [] : Array.from(v as ArrayLike<number>));
@@ -51,6 +52,7 @@ function runAlgorithm(c: Call, m: EditMesh): void {
     addPrimitive(m, { kind, frame: { o: arr3(f.o), x: arr3(f.x), y: arr3(f.y), z: arr3(f.z) }, size: [sz[0], sz[1], isFlat(kind) ? 0 : sz[2]], segments: a.segments === undefined ? 16 : (a.segments as number) });
   } else if (c.name === "mesh.deleteElements") deleteElements(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points));
   else if (c.name === "mesh.fillFaces") { const r = fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) }); if (typeof r === "string") throw new Error(`said no: ${r}`); }
+  else if (c.name === "mesh.transformPoints") transformPoints(m, rowsArg(a.points), Array.from(a.xform as ArrayLike<number>));
   else flipFaces(m, rowsArg(a.faces));
 }
 function snapOf(d: Document, g: Guid): MeshSnapshot | null {
@@ -97,7 +99,7 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
     eq(r.steps, 1200, "8 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
     eq(crossBad.slice(0, 5).join("\n"), "", `文档上跑的和内存版上跑同一个算法文件，几何不一样（一共 ${crossBad.length} 处）`);
-    for (const n of CROSS) assert((crossSeen[n] ?? 0) >= 4, `四条命令都真比过：${J(crossSeen)}`);
+    for (const n of CROSS) assert((crossSeen[n] ?? 0) >= 4, `五条命令都真比过：${J(crossSeen)}`);
     assert(faces > 0, `长出过面：${J(r.done)}`);
     // 大刀第三十六刀：吸附那一道（test/snap-check.ts）每一下之后两套各问两下；挑不出能问的就跳过，所以要查真问过几次（全跳过 = 假绿）
     for (const k of Object.keys(SNAP_SEEN) as (keyof typeof SNAP_SEEN)[]) assert(SNAP_SEEN[k] >= 20, `吸附那一道真问过：${J(SNAP_SEEN)}`);
