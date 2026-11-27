@@ -1,0 +1,46 @@
+# faber-leaf：参考笔记
+
+> created 2026-11-27 by Claude Opus 5.5（三维统筹 2 号）
+> as-of faber-leaf 主干 2026-11-27（网格核心 `topo.ts` 最后一次提交 2026-08-30）
+> user 11-27：「那它这个 Fiber Leaf 我们到时候可以多参考参考。它是开源的吗？你看一下它的协议是不是一个比较合法的协议」「他自己也在用 AI 写，无所谓，反正就是 Fiber Leaf 我们多参考一下」
+
+## 是什么
+
+- GitHub：`joeedh/faber-leaf`，自述「A 3D digital content creation app with webgpu」，TypeScript。作者 Joseph Eagar（joeedh），Blender 网格系统 BMesh 的原作者。
+- 仓库 2019-07-12 建；网格部分在 `addons/builtin/leafmesh/src/`，核心 `topo.ts`（1408 行）是 2026-08-16 到 08-30 写的（5 次提交）。
+- 他 2020 年在 Blender 论坛说「I've since implemented holes in faces in other 3D modelling projects of mine」——指的是不是这个仓库的早期版本，确定不了。
+
+## 协议
+
+- **MIT**（`LICENSE.txt`：「Copyright (c) 2022 Joseph Eagar」）。最宽松的一类：可以读、参考、照搬代码，条件是保留他的版权声明和许可文本。
+- 三维仓自己也是 MIT（`LICENSE`：「Copyright (c) 2026 fangzhangmnm」）。
+- 对照：同一作者的 UberTopo 没有协议文件 = 保留全部权利，只能读和参考思路，不能照搬代码。
+
+## `leafmesh/src/` 里的文件
+
+`api.ts`、`attrs.ts`（属性层）、`bevel.ts`、`cdt2d.ts`（二维约束三角化）、`draw.ts`、`draw_buffers.ts`、`elem_array.ts`（元素表）、`leafmesh.ts`、`modeling.ts`、`modeling_ops.ts`、`obj.ts`、`obj_read.ts`、`overlay*.ts`、`pick*.ts`、`primitives.ts`、`select_*.ts`、`serialize.ts`、`subdivide.ts`、`toolmode.ts`、`topo.ts`、`transform_geom.ts` 等。
+
+## `topo.ts` 文件头说的（读了源码，原话摘录 + 中文）
+
+- 「The element model is sculptcore's, not BREP's. Five domains — vert, edge, corner, loop, face.」五种元素：点、边、角、圈、面。角 = 一个点在一个圈里出现一次（B-rep 叫 Loop 的那个）；圈 = 面的一条闭合边界。
+- 「A face owns a list of loops, so **faces have holes** at the storage level. That support is not a decoration bolted on later; every op below is written knowing a face may have more than one ring.」
+- **存进文件的（authoritative）**：`v.co`（点的坐标）、`e.v1/v2`（边的两头）、`c.v`（角的点）、`c.next`（下一个角）、`l.c`（圈的第一个角）、`l.next`（下一个圈）、`f.l`（面的第一个圈），加属性层。
+- **现算的（derived）**：点上的边圈（disk）、边上的角圈（radial）、`c.e`（角走的边）、`c.prev`、`c.l`（角属于哪个圈）、`l.size`、`l.f`（圈属于哪张面）、`f.listCount`；`rebuildDerivedTopo()` 从存的那一半全部重建。
+- 「Cycles are kept in **canonical ascending index order**」：点上的边按边号排、边上的角按角号排，头是最小的；所以在健康的网格上 `rebuildDerivedTopo()` 真的什么都不改，连法和操作的先后无关。插入是 O(度数)。
+- 「Non-manifold is legal. A radial cycle is a list, not a pair; an edge may carry zero, one, two, or many faces, and no op below assumes otherwise.」
+- 方向：外圈绕面法向逆时针，每个洞顺时针；面法向 = 外圈的 Newell 法向，所以外圈天然逆时针、不重排；建面时可能重排洞的角；`fixWinding()` 给别处建的面补上这条规矩。
+- 「This class is the geometry core only」：外面包它的数据块、画、拾取都在别处；这个文件不 import `scripts/`。
+
+## `topo.ts` 里看到的操作（读了源码的片段）
+
+- 第 461 行：一条边上的面数「0 wire, 1 boundary, 2 manifold, more legal」。
+- 第 563–564 行：建面时洞的圈按需要倒过来，变成绕面法向顺时针。
+- 第 611 行「Add a hole to an existing face」；第 639 行「Remove a hole. The outer ring cannot be removed — kill the face instead.」
+- 第 737–781 行（并面去边）：共用的边可以在一张面的洞圈上——那就把洞和另一张面的外圈合起来，「which is how a face beside a hole is dissolved into it」；两边都是洞圈时不做。
+- 第 874、886 行：Newell 法向，退化时用 +Z。
+- 第 1128 行：建面前检查输入的圈、给洞排方向，坏输入返回 null。
+
+## 和我们的对照（只记事实）
+
+- 第 62 刀（11-27 喊停）在做的「真相的列 + 运行时的列、打开时从头建」和 faber-leaf 的「authoritative / derived + rebuildDerivedTopo」是同一类做法；第 62 刀「加一」把「角属于哪张面」从真相里拿掉，faber-leaf 里 `l.f`、`c.l` 也是现算的。
+- 数据结构的细节对照见 `20261127-data-structures-three-systems.md`。
