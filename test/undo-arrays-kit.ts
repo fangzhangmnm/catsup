@@ -1,6 +1,7 @@
 // test/undo-arrays-kit.ts —— 稠密数组组件给合同测试用的 subject（大刀第一刀第三小段；不叫 .test.ts 的工具文件）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 lib/undo/index.ts。
 // 影子 = 每张表：一个编号（认身份）、活着的行、每列（编号、spec、每个活行的值和有没有）。死行的值不存（没有意义）。
+// 第五十六刀前的元婴修（edited 2026-11-27 by Claude Opus 5.5）：「这一步里删过的行号」跟着记号退（立记号存一份、回到记号换回那一份）。
 // 组件那边的身份：表对象、列的 spec 对象各配一个编号（WeakMap），整张换、删了又加回同名的 = 新编号。
 import * as U from "../lib/undo/index.ts";
 import type { Subject } from "./undo-contract.ts";
@@ -8,7 +9,8 @@ import type { Subject } from "./undo-contract.ts";
 interface SCol { uid: number; spec: U.ColumnSpec; vals: Map<number, number[]>; has: Map<number, number> }
 interface STab { uid: number; alive: Set<number>; cols: SCol[] }
 export interface ArraysH { readonly a: U.Arrays; shadow: Map<string, STab>; readonly tabUid: WeakMap<object, number>; readonly colUid: WeakMap<object, number>; next: number;
-  /** 这一步里删过的行号，按表的编号（第二十四刀第 1 节；回到记号不还原，开新的一步清）。 */ readonly killed: Map<number, Set<number>> }
+  /** 这一步里删过的行号，按表的编号（第二十四刀第 1 节；开新的一步清）。第五十六刀：回到记号 = 账也回到记号那时（killedAt = 每个记号那时的账）。 */
+  killed: Map<number, Set<number>>; readonly killedAt: Map<number, Set<number>>[] }
 type Snap = [string, number, number, number, number[], [number, U.ColumnSpec, (number[] | string)[]][]][];
 const NONE = "∅";
 const pick = <T>(xs: readonly T[], rnd: () => number): T => xs[Math.floor(rnd() * xs.length)];
@@ -121,7 +123,7 @@ export function arraysSubject(name: string): Subject<ArraysH> {
   return {
     name,
     make: (wp, rnd) => {
-      const h: ArraysH = { a: new U.Arrays(wp, name, { devChecks: true }), shadow: new Map(), tabUid: new WeakMap(), colUid: new WeakMap(), next: 0, killed: new Map() };
+      const h: ArraysH = { a: new U.Arrays(wp, name, { devChecks: true }), shadow: new Map(), tabUid: new WeakMap(), colUid: new WeakMap(), next: 0, killed: new Map(), killedAt: [] };
       const { rows, cols, st } = makeTable(h, "t1", rnd);
       h.a.loadTable("t1", rows, cols);
       register(h, "t1", st);
@@ -131,11 +133,15 @@ export function arraysSubject(name: string): Subject<ArraysH> {
     snap: photoA,
     shadow: photoS,
     restore: restoreS,
-    stepBegan: (h) => h.killed.clear(),
+    stepBegan: (h) => { h.killed.clear(); h.killedAt.length = 0; },
+    marked: (h) => { h.killedAt.push(copyKilled(h.killed)); },
+    rewound: (h, k) => { h.killed = k === 0 ? new Map() : copyKilled(h.killedAt[k - 1]); h.killedAt.length = k; },
     diff: expected,
     norm: normA,
   };
 }
+
+const copyKilled = (m: Map<number, Set<number>>) => new Map([...m].map(([k, v]) => [k, new Set(v)]));
 
 function expectThrow(f: () => void, what: string): "threw" {
   try { f(); } catch { return "threw"; }

@@ -2,6 +2,7 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 lib/undo/index.ts。
 // 给它一个或几个组件的「怎么造、怎么随机写一下、怎么拍一张能逐样比的照片、两张照片差在哪」，它就随机地走：
 //   开一步、写、立记号、回到记号、发布一帧、落定、取消、撤销、重做；每走一下对着笨办法比。
+// edited 2026-11-27 by Claude Opus 5.5（第五十六刀前的元婴修）：立记号 / 回到记号各叫组件一下（marked / rewound），照片外面的账跟着记号退。
 // 笨办法 = 要紧的时刻整份拍照存着（这一步的开头、每个记号、上一次发布、每一条历史的前后）。
 // 每个组件还带一个影子（subject 自己维护的平的模型）：写的时候组件和影子一起写，于是「现在的样子」每一下都能对。
 import * as U from "../lib/undo/index.ts";
@@ -25,6 +26,9 @@ export interface Subject<H = unknown> {
   norm(reported: object): { readonly key: string };
   /** 开了新的一步（影子里只在一步之内有效的东西在这里清；第二十四刀：这一步里删过的行号）。没有就不叫。 */
   stepBegan?(h: H): void;
+  /** 立了一个记号 / 回到第 k 个记号（影子里照片外面的、要跟着记号退的账在这里存和换回；第五十六刀：这一步里删过的行号）。没有就不叫。 */
+  marked?(h: H): void;
+  rewound?(h: H, k: number): void;
   /** 活着的记录有几条（组件自己数 seal / swap / dispose 的，测 dispose 用；没有就不查）。 */
   liveRecords?(h: H): number;
   /** 塞一个会抛的：true = 下一次 swap 抛。 */
@@ -180,6 +184,7 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
       at = `#${n} mark`; moves.mark = (moves.mark ?? 0) + 1;
       const k = step.mark();
       marks.push(snaps());
+      subjects.forEach((x, i) => x.marked?.(hs[i]));
       must(k === marks.length && step.marks === k, () => `${at}: 记号是第 ${k} 个，应该是第 ${marks.length} 个`);
       quiet();
     } else if (r < 0.72) {
@@ -190,6 +195,7 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
       step.rewindTo(k);
       const want = k === 0 ? stepStart! : marks[k - 1];
       marks.length = k;
+      subjects.forEach((x, i) => x.rewound?.(hs[i], k));
       must(step.marks === k, () => `${at}: 回到之后 marks = ${step!.marks}`);
       restoreAll(want); checkNow(); quiet();
     } else if (r < 0.78) {

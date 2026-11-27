@@ -507,7 +507,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
   private _undoOne(e: LogEntry): void {
     switch (e.t) {
       case "addRows": this._noteCur(e.tab.name, "rows"); for (const r of e.rows) e.tab._setAlive(r, 0); return;
-      case "removeRows": this._noteCur(e.tab.name, "rows"); for (const r of e.rows) e.tab._setAlive(r, 1); return;
+      // 撤删行：行活回来，行号也从「这一步删过、不再发」的账上拿掉（账 = 现在还算数的删行记录删掉的行号）。
+      //   准：行号上账只在被删那一刻（被删前它活着）；再活过来只有撤这次删、或者重新发（账上的不发），所以撤删时它在账上一定是这次删放的。
+      //   撤加行（行死掉）不上账：记号那时这一行本来就不存在。
+      case "removeRows": this._noteCur(e.tab.name, "rows"); for (const r of e.rows) { e.tab._setAlive(r, 1); e.tab._killed?.delete(r); } return;
       case "addCol": e.tab._putCol(e.col.spec.name, undefined, null); return;
       case "removeCol": e.tab._putCol(e.col.spec.name, e.col, e.order); return;
       case "addTable": this._setTable(e.name, undefined, null); return;
@@ -787,7 +790,9 @@ class Tab implements ArrayTable {
   /** 比它小的行全活着（找洞从这里起）。删行时往下拉，加行填完洞往上推。 */
   private _lo: number;
   /** @internal 测试用：加行时一共看过几行。 */ _looked = 0;
-  /** @internal 这一步里被删过的行（第二十四刀第 1 节）：到这一步结束之前不发给新行。没有 = null。 */ _killed: Set<number> | null = null;
+  /** @internal 这一步里被删过的行（第二十四刀第 1 节）：到这一步结束之前不发给新行。没有 = null。
+   *  不变量（第五十六刀，edited 2026-11-27 by Claude Opus 5.5）：这本账 = 这一步里现在还算数的删行记录删掉的行号；退回记号 = 账也回到记号那时
+   *  （撤一条删行记录时把它的行号拿掉，见 _undoOne）。 */ _killed: Set<number> | null = null;
   /** @internal 活不活的账：按行的号和在那本账里的位置，一种账一条。 */ readonly _aliveStamps = new Stamps();
   /** @internal */ readonly _alivePos = new Stamps();
   /** @internal 按行的号现在是哪一代。 */ _gen(): number { return this._a._gen; }
