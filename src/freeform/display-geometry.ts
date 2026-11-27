@@ -83,7 +83,10 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
   for (let p = 0; p < nP; p++) if (geo.alive("point", p)) for (let k = 0; k < 3; k++) if (!Number.isFinite(q[3 * p + k])) return bad(`point ${p} has a coordinate that is not a finite number`);
   // ---- 流：点换成米（双精度）、每个环上位置的点、每个环上位置在哪张面（这一趟的草稿）
   const P = new Float64Array(3 * nP);
-  for (let i = 0; i < 3 * nP; i++) P[i] = q[i] * 1e-6;
+  // 换成米只在底座一处（第 62 刀顺手的一处：不再自己乘 1e-6）：活着的点成批问 pointsAt，死了的行留 0（不被读）
+  { const liveP: number[] = []; for (let p = 0; p < nP; p++) if (view.pointAlive(p)) liveP.push(p);
+    const m = new Float64Array(3 * liveP.length); view.pointsAt(liveP, m);
+    for (let i = 0; i < liveP.length; i++) { const o = 3 * liveP[i]; P[o] = m[3 * i]; P[o + 1] = m[3 * i + 1]; P[o + 2] = m[3 * i + 2]; } }
   // 每张面的一圈角（照先后，从第一个角起）、环上位置起头的那条边：直接问底座
   const start = new Int32Array(nF + 1);
   let rcList: number[] = [];

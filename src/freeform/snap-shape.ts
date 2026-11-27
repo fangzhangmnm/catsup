@@ -31,7 +31,10 @@ function meshShape(reader: AssetReader, asset: Guid): SnapShape | null {
   const q = geo.column("point", "position");
   for (let p = 0; p < nP; p++) if (geo.alive("point", p)) for (let k = 0; k < 3; k++) if (!Number.isFinite(q[3 * p + k])) return null;
   const P = new Float64Array(3 * nP);
-  for (let i = 0; i < 3 * nP; i++) P[i] = q[i] * 1e-6;
+  // 换成米只在底座一处（第 62 刀顺手的一处：不再自己乘 1e-6）：活着的点成批问 pointsAt，死了的行留 0（不被读）
+  { const liveP: number[] = []; for (let p = 0; p < nP; p++) if (view.pointAlive(p)) liveP.push(p);
+    const m = new Float64Array(3 * liveP.length); view.pointsAt(liveP, m);
+    for (let i = 0; i < liveP.length; i++) { const o = 3 * liveP[i]; P[o] = m[3 * i]; P[o + 1] = m[3 * i + 1]; P[o + 2] = m[3 * i + 2]; } }
   // 每张面的一圈角（照先后，从第一个角起）：问底座
   const start = new Int32Array(nF + 1), ring: number[] = [];
   for (let f = 0; f < nF; f++) { if (view.faceAlive(f)) for (const c of view.ringCorners(f)) ring.push(c); start[f + 1] = ring.length; }
