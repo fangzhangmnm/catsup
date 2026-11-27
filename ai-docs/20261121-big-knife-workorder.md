@@ -7941,31 +7941,32 @@ buildFaces(rings): { faces: number[]; edges: number[]; corners: number[][] };
 ## 第五十、五十一刀（合并；user 1.772 批 40 分钟）：元婴四处
 
 > 写的人：Claude Fable 5.2（Catsup统筹），2026-11-26 21:4x。来历：user 1.754 让统筹想还应该动元婴的；1.759「1345同意，2同意但是需要讨论一下」；1.760「那么问一句」「12并同意」。原来的五处，①② 并成这里的第一处。
+> 名字：user 1.774「step叫historystep，好懂一点」→ `topHistoryStep`、`HistoryStepId`（原来写的是 topStep、StepId）。
 > 都动元婴：**每一处单独一个提交，统筹逐行读**。新名字都是暂定的，统筹报给 user。到 40 分钟停在哪报哪。
 
 **一、历史最上面是哪一步；换参数重做上一步**
 
 `lib/document` 加两样：
 
-- `topStep(): StepId | null`——现在撤销历史最上面是哪一步；没有 = null。`StepId` 是一个数，每落定一步给一个新的，只在内存里有意义，不进文件。同一步撤销再重做回来，还是原来的号。
-- `adjustLastGesture(step: StepId, commands: readonly Call[]): StepId | null`——把最上面那一步换成这一串命令重做。
-  - `step` 不是最上面那一步 = 抛（调的人先问 `topStep()`）。有手势开着 = 抛。
+- `topHistoryStep(): HistoryStepId | null`——现在撤销历史最上面是哪一步；没有 = null。`HistoryStepId` 是一个数，每落定一步给一个新的，只在内存里有意义，不进文件。同一步撤销再重做回来，还是原来的号。
+- `adjustLastGesture(step: HistoryStepId, commands: readonly Call[]): HistoryStepId | null`——把最上面那一步换成这一串命令重做。
+  - `step` 不是最上面那一步 = 抛（调的人先问 `topHistoryStep()`）。有手势开着 = 抛。
   - 新的一串和那一步记下的一字不差 = 什么都不做，交回原来的 `step`。
   - 新的一串跑出来什么都没变 = 原来那一步原样留着，交回 null。
-  - 成了 = 新的那一步顶替原来那一步（历史里不多出一步），交回新的 `StepId`；发布一次。
+  - 成了 = 新的那一步顶替原来那一步（历史里不多出一步），交回新的 `HistoryStepId`；发布一次。
   - 中间抛了 = 回到原来那一步还在最上面的样子，原样往外抛。
   - `lastComments()` = 新的那一串里最后跑的那条说的。
-- `commitGesture()` 的返回不改。落定之后要这一步的身份，问 `topStep()`。
+- `commitGesture()` 的返回不改。落定之后要这一步的身份，问 `topHistoryStep()`。
 
 肉身跟着改：
 
-- `src/tools/base.ts` 的 `changeAfterthought`：现在那一串（重新打开、比命令、回到开头、换命令、落定、什么都没变再重做回来）换成「问 `topStep()` 是不是记下的那一步 → `adjustLastGesture`」。`sameCalls` 没人用了就删。
-- 落定后改参数的小窗记下 `StepId`。底座自己听账：`topStep()` 不是记下的那一步了 = 小窗收起。`src/app/boot.ts` 撤销、重做里那两句 `base.closeAfterthought()` 删掉。
+- `src/tools/base.ts` 的 `changeAfterthought`：现在那一串（重新打开、比命令、回到开头、换命令、落定、什么都没变再重做回来）换成「问 `topHistoryStep()` 是不是记下的那一步 → `adjustLastGesture`」。`sameCalls` 没人用了就删。
+- 落定后改参数的小窗记下 `HistoryStepId`。底座自己听账：`topHistoryStep()` 不是记下的那一步了 = 小窗收起。`src/app/boot.ts` 撤销、重做里那两句 `base.closeAfterthought()` 删掉。
 - `reopenGesture()` 还有没有别人用，报一句；没人用了先不删。
 
 **二、清掉撤销历史**
 
-- `document.clearHistory(): void`——撤销、重做两头都清空；数据不动；有手势开着 = 抛。之后 `canUndo()`、`canRedo()` 是假，`topStep()` 是 null。`lib/undo` 里有现成的就转手。
+- `document.clearHistory(): void`——撤销、重做两头都清空；数据不动；有手势开着 = 抛。之后 `canUndo()`、`canRedo()` 是假，`topHistoryStep()` 是 null。`lib/undo` 里有现成的就转手。
 - `src/app/boot.ts` 开机建完场景之后叫一次。验收：开机后一直撤销，撤不动，页面不坏。
 
 **三、每样东西一份的数据，东西没了就放掉**
