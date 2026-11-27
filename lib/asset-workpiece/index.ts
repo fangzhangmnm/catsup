@@ -242,12 +242,29 @@ export interface UnstampedSpec {
   readonly areas?: readonly string[];
 }
 
+/** 一种类型里运行时的列（第 62 刀，2026-11-27 Claude Opus 5.5；名字暂定）：从真相算得出来、只在程序开着时有的几列。
+ *  在戳这件事上是普通的列（写了照样换戳、照样进撤销；和 unstamped 两张清单互不相干）。打开时从真相从头建一次（load.runtime），不是一步。
+ *  名单上按类型一行（runtime:<类型>，承重）：拍照 = photo(现在表里的这几列)，从头算 = photo(build())；两边都没有这几列 = null。 */
+export interface RuntimeSpec {
+  /** 这几列："<domain>.<列名>"。 */
+  readonly columns: readonly string[];
+  /** 从真相从头算：按 domain 交那几列（长度照那张表现在的末尾）；那张表在、登记了的列就都得交；表不在的 domain 不交。
+   *  读不懂 = 一句原因（不装这几列；东西照样在）。只许读 reader 里的真相，不许读这几列自己。 */
+  build(reader: AssetReader, guid: Guid): Readonly<Record<string, readonly ColumnInit[]>> | string;
+  /** 拍照：cells(domain, 列名) = 那一列的格（没有这一列 = null）。普通的 JSON；同样的内容拍出来逐字一样。 */
+  photo(reader: AssetReader, guid: Guid, cells: (domain: string, column: string) => RuntimeCells | null): Json;
+}
+/** 一列的格：data 照行号 × 宽；has = 带「有没有」的列每行一格，不带 = null。 */
+export interface RuntimeCells { readonly data: ArrayLike<number>; readonly has: ArrayLike<number> | null }
+
 export interface AssetWorkpieceOptions {
   readonly sources: Sources;
   /** 类型的名字（第八刀第 1 节：只是名字的清单；哪种类型能带什么，这一层不管）。 */
   readonly types: readonly string[];
   /** 按类型：不算改过的地方。没给 = 每一处都算改过。类型没登记、样子不对 = 构造时抛。 */
   readonly unstamped?: Readonly<Record<string, UnstampedSpec>>;
+  /** 按类型：运行时的列（见 RuntimeSpec）。没给 = 没有。类型没登记、样子不对、和 unstamped 的列重了 = 构造时抛。 */
+  readonly runtime?: Readonly<Record<string, RuntimeSpec>>;
   readonly commands: CommandTable<AssetWriter>;
   readonly rules?: readonly Rule[];
   readonly quotaBytes?: number;
@@ -261,6 +278,8 @@ interface Inner {
   readonly types: ReadonlySet<string>;
   /** 类型 → 不算改过的地方（查的那一份）。 */
   readonly unstamped: ReadonlyMap<string, Unstamped>;
+  /** 类型 → 运行时的列（登记的那一份）。 */
+  readonly runtime: ReadonlyMap<string, RuntimeSpec>;
   /** 用过的 domain（只增不减）。 */
   readonly domains: Set<string>;
 }
@@ -309,6 +328,61 @@ function makeUnstamped(raw: unknown, types: ReadonlySet<string>): { pub: Readonl
     map.set(t, { columns: new Set(columns ?? []), paths: (paths ?? []) as readonly (readonly PStep[])[], areas: new Set(areas ?? []) });
   }
   return { pub: Object.freeze(pub), map };
+}
+
+/** 构造时查运行时的列的样子、冻住。 */
+function makeRuntime(raw: unknown, types: ReadonlySet<string>, unstamped: ReadonlyMap<string, Unstamped>): Map<string, RuntimeSpec> {
+  const map = new Map<string, RuntimeSpec>();
+  if (raw === undefined) return map;
+  const bad: (m: string) => never = (m) => { throw new Error(`AssetWorkpiece: runtime: ${m}`); };
+  if (!isPlainObject(raw)) bad("a plain object of type → { columns, build, photo }");
+  for (const t of Object.keys(raw as object)) {
+    if (!types.has(t)) bad(`type ${JSON.stringify(t)} is not registered`);
+    const sp = (raw as Record<string, unknown>)[t] as Record<string, unknown>;
+    if (!sp || typeof sp !== "object") bad(`${t}: an object of { columns, build, photo }`);
+    if (typeof sp.build !== "function" || typeof sp.photo !== "function") bad(`${t}: build and photo are functions`);
+    const cs = sp.columns;
+    if (!Array.isArray(cs) || !cs.length || cs.some((x) => typeof x !== "string" || !(x.indexOf(".") > 0 && x.indexOf(".") < x.length - 1 && !x.slice(0, x.indexOf(".")).includes("/")))) bad(`${t}: columns is a non-empty list of "<domain>.<column>" strings`);
+    if (new Set(cs as string[]).size !== cs.length) bad(`${t}: a column is listed twice`);
+    const us = unstamped.get(t);
+    for (const c of cs as string[]) if (us?.columns.has(c)) bad(`${t}: ${c} is also in unstamped (the two lists do not share columns)`);
+    const build = sp.build as RuntimeSpec["build"], photo = sp.photo as RuntimeSpec["photo"];
+    map.set(t, Object.freeze({ columns: Object.freeze((cs as string[]).slice()), build: (r: AssetReader, g: Guid) => build(r, g), photo: (r: AssetReader, g: Guid, c: Parameters<RuntimeSpec["photo"]>[2]) => photo(r, g, c) }));
+  }
+  return map;
+}
+const splitCol = (full: string): [string, string] => { const i = full.indexOf("."); return [full.slice(0, i), full.slice(i + 1)]; };
+/** 这样东西现在表里的运行时的列；一列都没有 = null。 */
+function runtimeNow(inner: Inner, guid: Guid, sp: RuntimeSpec): ((domain: string, column: string) => RuntimeCells | null) | null {
+  let any = false;
+  for (const full of sp.columns) { const [d, c] = splitCol(full); const t = inner.tables.table(`${guid}/${d}`); if (t && t.columns().some((x) => x.name === c)) { any = true; break; } }
+  if (!any) return null;
+  return (d, c) => {
+    const t = inner.tables.table(`${guid}/${d}`);
+    if (!t || !t.columns().some((x) => x.name === c)) return null;
+    return { data: t.column(c), has: t.has(c) };
+  };
+}
+/** build 交回来的查成 cells；交回来的不对（不是登记的列、表不在、登记了的列少交了）= 抛。一列都没有 = null。 */
+function runtimeBuilt(inner: Inner, guid: Guid, sp: RuntimeSpec, b: Readonly<Record<string, readonly ColumnInit[]>>): Map<string, ColumnInit[]> {
+  const where = `AssetWorkpiece runtime ${String(guid)}`;
+  if (!isPlainObject(b)) throw new Error(`${where}: build returns { <domain>: ColumnInit[] } or a reason string`);
+  const want = new Set(sp.columns), out = new Map<string, ColumnInit[]>();
+  for (const d of Object.keys(b)) {
+    const cs = b[d];
+    if (!Array.isArray(cs)) throw new Error(`${where}: build: ${d} is a list of columns`);
+    if (!inner.tables.table(`${guid}/${d}`)) throw new Error(`${where}: build gave columns for domain ${d}, which this asset has no table for`);
+    for (const c of cs) {
+      const name = c?.spec?.name;
+      if (typeof name !== "string" || !want.has(`${d}.${name}`)) throw new Error(`${where}: build gave ${d}.${String(name)}, which is not a registered runtime column`);
+    }
+    out.set(d, cs.slice());
+  }
+  for (const full of sp.columns) {
+    const [d, c] = splitCol(full);
+    if (inner.tables.table(`${guid}/${d}`) && !(out.get(d) ?? []).some((x) => x.spec.name === c)) throw new Error(`${where}: build did not give ${full} (the table is there)`);
+  }
+  return out;
 }
 /** 这样东西的类型的清单；这样东西不在、类型没清单 = undefined（= 每一处都算改过）。 */
 function unstampedOf(inner: Inner, guid: unknown): Unstamped | undefined {
@@ -650,9 +724,14 @@ export class AssetWorkpiece {
     table(guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): void;
     blob(guid: Guid, blob: WorkpieceBlob): void;
     tableNotes(guid: Guid, notes: Readonly<Record<string, string>>): void;
+    /** 第 62 刀：这样东西的表都放进来之后，从真相建它的运行时的列（类型没登记 = 什么都不做，交 null）。
+     *  读不懂 = 交回 build 的那句原因、一列都不装（东西照样在；工件不记这句）；装好了 = null。表里已经有登记了的列名 = 抛。 */
+    runtime(guid: Guid): string | null;
   };
   /** 按类型：不算改过的地方（构造时给的那一份，冻住的）。 */
   readonly unstamped: Readonly<Record<string, UnstampedSpec>>;
+  /** 第 62 刀：按类型，运行时的列名（"<domain>.<列名>"；构造时给的那一份）。写出文件的那一层照它跳过。 */
+  readonly runtime: Readonly<Record<string, readonly string[]>>;
   readonly #wp: Workpiece;
   readonly #in: Inner;
   readonly #rules: readonly Rule[];
@@ -675,9 +754,11 @@ export class AssetWorkpiece {
     }
     const us = makeUnstamped(opts.unstamped, types);
     this.unstamped = us.pub;
+    const rt = makeRuntime(opts.runtime, types, us.map);
+    this.runtime = Object.freeze(Object.fromEntries([...rt].map(([t, sp]) => [t, sp.columns])));
     const wp = new Workpiece(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {});
     const inner: Inner = {
-      wp, types, unstamped: us.map, domains: new Set(),
+      wp, types, unstamped: us.map, runtime: rt, domains: new Set(),
       assets: new JsonStore(wp, STORES.assets, opts.devChecks === true ? { devChecks: true } : {}),
       tables: new Arrays(wp, STORES.tables, opts.devChecks === true ? { devChecks: true } : {}),
       blobs: new Blobs(wp, STORES.blobs),
@@ -775,7 +856,40 @@ export class AssetWorkpiece {
         for (const k of Object.keys(notes)) if (typeof notes[k] !== "string") throw new Error(`load ${what}: note ${JSON.stringify(k)} is not a string`);
         inner.notes.load(guid, notes as Json);
       },
+      runtime: (guid: Guid): string | null => {
+        const what = `runtime ${String(guid)}`;
+        idle(what); needGuid(guid, `load ${what}`);
+        const d = inner.assets.get(guid) as AssetDoc | undefined;
+        if (!d) throw new Error(`load ${what}: load the asset first`);
+        const sp = inner.runtime.get(d._type);
+        if (!sp) return null;
+        for (const full of sp.columns) {
+          const [dm, c] = splitCol(full), t = inner.tables.table(`${guid}/${dm}`);
+          if (t && t.columns().some((x) => x.name === c)) throw new Error(`load ${what}: ${full} is already in the table (a runtime column is only built, never loaded)`);
+        }
+        const b = sp.build(this.reader, guid);
+        if (typeof b === "string") return b;
+        for (const [dm, cs] of runtimeBuilt(inner, guid, sp, b)) inner.tables.loadColumns(`${guid}/${dm}`, cs);
+        return null;
+      },
     });
+    // 第 62 刀：名单上按类型一行（承重）：拍照 = 现在表里的；从头算 = build 的。两边一样东西一样东西对（照 guid 排）
+    for (const [type, sp] of rt) {
+      const shot = (built: boolean): Json => {
+        const r = this.reader, out: Record<string, Json> = {};
+        for (const g of [...r.guids()].sort()) {
+          if ((r.find(g, ["_type"]) as unknown) !== type) continue;
+          if (!built) { const now = runtimeNow(inner, g, sp); out[g] = now ? sp.photo(r, g, now) : null; continue; }
+          const b = sp.build(r, g);
+          if (typeof b === "string") { out[g] = null; continue; }
+          const m = runtimeBuilt(inner, g, sp, b);
+          if (![...m.values()].some((cs) => cs.length)) { out[g] = null; continue; }
+          out[g] = sp.photo(r, g, (dm, c) => { const x = m.get(dm)?.find((y) => y.spec.name === c); return x ? { data: x.data, has: x.has ?? null } : null; });
+        }
+        return out;
+      };
+      this.derived.add(`runtime:${type}`, { rebuild: () => {}, fault: null, loadBearing: true, snapshot: () => shot(false), scratch: () => shot(true) });
+    }
   }
 
   /** 门：交回原因 = 不让，null = 让。只拦算改过的（写，和改过的那一条历史的撤销重做）。
