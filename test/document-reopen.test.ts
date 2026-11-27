@@ -94,3 +94,47 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
     eq(d.commitGesture(), "committed", "改了 = 落定新的一条"); eq(d.reader.find(B, ["name"]), "b9");
   });
 });
+
+describe("第五十九刀：文档那一层接在最上面那一条后面（joinTopHistoryStep，转手 lib/undo，名字暂定）", () => {
+  const pack = (guid: string): Call => ({ name: "asset.packRows", args: { guid } });
+  /** 一样东西 A，表 pt 十行、删掉六行（两条历史：造、删）。 */
+  function holes(): Document {
+    const d = make();
+    d.runGesture([add(A, "a"), { name: "asset.addAttribute", args: { guid: A, domain: "pt", spec: { name: "x", type: "f64" } } }, { name: "asset.addElements", args: { guid: A, domain: "pt", count: 10, values: { x: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] } } }]);
+    d.runGesture([{ name: "asset.deleteElements", args: { guid: A, domain: "pt", rows: [0, 2, 3, 5, 6, 8] } }]);
+    return d;
+  }
+  const nums = (d: Document) => { const t = d.reader.table(A, "pt")!; return J([t.end, t.count, t.dead, Array.from({ length: t.end }, (_, r) => t.alive(r) ? t.column("x")[r] : null)]); };
+  it("接上：最上面那一条的号不变，撤一次连填洞一起退，重做一次连填洞一起回来", () => {
+    const d = holes(), top = d.topHistoryStep(), before = nums(d), [u] = counts(d);
+    const r = d.runGesture([pack(A)], { joinTopHistoryStep: true });
+    assert(Array.isArray(r), "没被拒：交回命令的结果");
+    eq(d.topHistoryStep(), top, "号不变"); eq(nums(d), J([4, 4, 0, [1, 4, 7, 9]]), "排紧了");
+    eq(J(counts(d)), J([u, 0]), "历史条数不变");
+    const packed = nums(d);
+    d.undo(); eq(nums(d), J([10, 10, 0, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]), "撤一次 = 删和填洞一起退"); assert(before !== nums(d), "");
+    d.redo(); eq(nums(d), packed, "重做一次 = 删和填洞一起回来");
+  });
+  it("历史空着 / 站在历史中间 = 交回 { refused }，一条命令都没跑、没留着开着的手势", () => {
+    const e = make();
+    eq(J(e.runGesture([add(A, "a")], { joinTopHistoryStep: true })), J({ refused: "historyEmpty" }), "空着");
+    eq(e.reader.has(A), false, "没跑"); eq(e.gestureOpen, false, "没开着");
+    const d = holes(); d.undo(); const at = nums(d), top = d.topHistoryStep();
+    eq(J(d.runGesture([pack(A)], { joinTopHistoryStep: true })), J({ refused: "notAtHistoryTop" }), "站在中间");
+    eq(nums(d), at, "没跑"); eq(d.topHistoryStep(), top, "号不变"); eq(d.gestureOpen, false, "没开着"); eq(d.canRedo(), true, "重做那一条还在");
+    eq(J(d.beginGesture("x", { joinTopHistoryStep: true })), J({ refused: "notAtHistoryTop" }), "开手势那个口一样"); eq(d.gestureOpen, false, "没开着");
+  });
+  it("接上的那一笔改了内容 = 落定时抛、退回去，最上面那一条原样", () => {
+    const d = holes(), top = d.topHistoryStep(), at = look(d), [u] = counts(d);
+    let threw = false;
+    try { d.runGesture([set(A, "name", "z")], { joinTopHistoryStep: true }); } catch { threw = true; }
+    assert(threw, "抛了"); eq(d.gestureOpen, false, "没开着");
+    eq(look(d), at, "名字、表都没动");
+    eq(d.topHistoryStep(), top, "号不变"); eq(J(counts(d)), J([u, 0]), "历史条数不变");
+  });
+  it("选项只收 boolean；不给 / false = 照旧开一条新历史", () => {
+    const d = holes(), [u] = counts(d);
+    let threw = false; try { d.runGesture([pack(A)], { joinTopHistoryStep: 1 as unknown as true }); } catch { threw = true; } assert(threw, "1 不收");
+    d.runGesture([pack(A)], { joinTopHistoryStep: false }); eq(counts(d)[0], u + 1, "false = 新的一条");
+  });
+});

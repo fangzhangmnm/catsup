@@ -77,9 +77,14 @@ export interface Broken {
 /** 撤销历史里一步的身份（第五十刀，user 1.774 定名，暂定）：一个数，每落定一步给一个新的；只在内存里有意义，不进文件。同一步撤销再重做回来，还是原来的号。 */
 export type HistoryStepId = number;
 
+/** 接在最上面那一条后面被拒的两种（第五十九刀转手 lib/undo 现成的；名字暂定）：站在历史中间 / 历史空着。 */
+export type JoinRefused = { readonly refused: "notAtHistoryTop" | "historyEmpty" };
 export interface Document {
   // ---- 手势（名字 user 定的）----
-  beginGesture(label: string): void;
+  /** joinTopHistoryStep: true（第五十九刀，转手 lib/undo 的同名选项，名字暂定）= 这一笔落定时接在历史最上面那一条后面（topHistoryStep 不变，撤销一次连它一起退）；
+   *  站在历史中间 / 历史空着 = 交回 { refused }，不开、什么都没跑、不抛。接着的那一笔不许改内容（改了 = 落定时抛、退回去）。 */
+  beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
+  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
   appendCommand(name: string, args?: Arg): unknown;
   modifyPreviousCommand(name: string, args?: Arg): unknown;
   insertMark(): number;
@@ -87,7 +92,9 @@ export interface Document {
   publishFrame(): void;
   commitGesture(): "committed" | "nothing";
   cancelGesture(): void;
-  runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[];
+  /** joinTopHistoryStep 同 beginGesture：被拒 = 交回 { refused }，一条命令都没跑。 */
+  runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | JoinRefused;
+  runGesture(commands: readonly Call[], opts?: { readonly label?: string; readonly joinTopHistoryStep?: false }): unknown[];
   readonly gestureOpen: boolean;
   /** 开着的手势里现在的那张命令清单（没有手势开着 = null）。 */
   readonly gestureCommands: readonly Call[] | null;
@@ -355,10 +362,14 @@ class Doc implements Document {
     catch (e) { if (!g.closed) g.backTo(n); throw e; }
     return out;
   }
-  beginGesture(label: string): void {
+  beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
+  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
+  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: boolean }): void | JoinRefused {
     if (typeof label !== "string" || !label) throw new Error("beginGesture: label is a non-empty string");
+    if (opts !== undefined && (!isPlain(opts) || (opts.joinTopHistoryStep !== undefined && typeof opts.joinTopHistoryStep !== "boolean"))) throw new Error("beginGesture: opts is { joinTopHistoryStep?: boolean }");
     const g = this.#aw.gestures.open;
     if (g) throw new Error(`beginGesture: the gesture ${g.label} is still open`);
+    if (opts?.joinTopHistoryStep === true) { const r = this.#aw.gestures.begin({ label, joinTopHistoryStep: true }); return "refused" in r ? r : undefined; }
     this.#aw.gestures.begin({ label });
   }
   appendCommand(name: string, args?: Arg): unknown {
@@ -398,14 +409,18 @@ class Doc implements Document {
     if (this.#aw.gestures.open) return false;
     return this.#aw.gestures.reopen() !== null;
   }
-  runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[] { return this.#saying(() => this.#runGesture(commands, opts)); }
-  #runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[] {
+  runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | JoinRefused;
+  runGesture(commands: readonly Call[], opts?: { readonly label?: string; readonly joinTopHistoryStep?: false }): unknown[];
+  runGesture(commands: readonly Call[], opts?: { readonly label?: string; readonly joinTopHistoryStep?: boolean }): unknown[] | JoinRefused { return this.#saying(() => this.#runGesture(commands, opts)); }
+  #runGesture(commands: readonly Call[], opts?: { readonly label?: string; readonly joinTopHistoryStep?: boolean }): unknown[] | JoinRefused {
     const open = this.#aw.gestures.open;
     if (open) throw new Error(`runGesture: the gesture ${open.label} is still open`);
     if (!Array.isArray(commands) || !commands.length) throw new Error("runGesture: commands is a non-empty list");
     for (const c of commands as readonly unknown[]) if (!isPlain(c) || typeof c.name !== "string" || !c.name) throw new Error("runGesture: a command is { name, args? }");
-    if (opts !== undefined && (!isPlain(opts) || (opts.label !== undefined && (typeof opts.label !== "string" || !opts.label)))) throw new Error("runGesture: opts is { label?: non-empty string }");
-    this.beginGesture(opts?.label ?? commands[0].name);
+    if (opts !== undefined && (!isPlain(opts) || (opts.label !== undefined && (typeof opts.label !== "string" || !opts.label)) || (opts.joinTopHistoryStep !== undefined && typeof opts.joinTopHistoryStep !== "boolean"))) throw new Error("runGesture: opts is { label?: non-empty string, joinTopHistoryStep?: boolean }");
+    const label = opts?.label ?? commands[0].name;
+    if (opts?.joinTopHistoryStep === true) { const r = this.beginGesture(label, { joinTopHistoryStep: true }); if (r) return r; }
+    else this.beginGesture(label);
     const g = this.#aw.gestures.open!;
     try {
       const outs = commands.map((c) => this.#append(g, c));
