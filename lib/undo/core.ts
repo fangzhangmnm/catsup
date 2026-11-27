@@ -105,7 +105,8 @@ export interface Changes {
 const DEFAULT_QUOTA = 128 * 1024 * 1024;
 
 interface Rec { readonly c: WorkpieceComponent; rec: unknown; bytes: number }
-interface Item { readonly pub: Entry; recs: Rec[]; bytes: number }
+/** 一条历史 = 一串笔（丙）：recs 顺着排，前 first 份是第一笔，后面是接在后面的几笔。撤销倒着逐份对调、重做顺着（= 倒着逐笔、每笔里倒着）。 */
+interface Item { readonly pub: Entry; recs: Rec[]; bytes: number; first: number }
 
 export class Workpiece {
   /** 写之前的口。组件每一次写之前叫 beforeWrite；通行证查过之后、任何东西动之前，核心把三样原样交给它：
@@ -167,9 +168,13 @@ export class Workpiece {
   }
 
   /** 开一步。已经有一步开着 = 抛。 */
-  begin(): Step {
+  /** joinTopHistoryStep（丙，名字暂定）= 这一步落定时接在最上面那一条后面，不另起一条；
+   *  不在历史最上面、或者历史空着 = 抛，什么都没动（手势那一层先问 history._joinRefusal()，拒了不开）。 */
+  begin(opts?: { readonly joinTopHistoryStep?: boolean }): Step {
     if (this._open) throw new Error("begin: a step is already open");
-    const s = new Step(this, STEP_KEY);
+    const join = opts?.joinTopHistoryStep === true;
+    if (join) { const why = this.history._joinRefusal(); if (why) throw new Error(`begin: cannot join the top history step (${why})`); }
+    const s = new Step(this, STEP_KEY, join);
     this._open = s;
     return s;
   }
@@ -218,8 +223,14 @@ export class Step {
   private readonly _wp: Workpiece;
   private _state: "open" | "closed" = "open";
   private _marks = 0;
+  private readonly _join: boolean;
+  private _wrote = false;
   /** @internal */
-  constructor(wp: Workpiece, key: symbol) { if (key !== STEP_KEY) throw new Error("Step: use Workpiece.begin()"); this._wp = wp; }
+  constructor(wp: Workpiece, key: symbol, join = false) { if (key !== STEP_KEY) throw new Error("Step: use Workpiece.begin()"); this._wp = wp; this._join = join; }
+  /** 落定时接在最上面那一条后面（丙）。 */
+  get joinsTopHistoryStep(): boolean { return this._join; }
+  /** 落定了、而且进了历史（新的一条，或者接在最上面那一条后面）。 */
+  get wroteHistory(): boolean { return this._wrote; }
   get state(): "open" | "closed" { return this._state; }
   get marks(): number { return this._marks; }
 
@@ -252,14 +263,22 @@ export class Step {
   /** 落定：封成一条历史、发布、关掉。没有组件真变了 = 不进历史。meta 原样记在那一条上。 */
   commit(meta?: unknown): Changes {
     this._live("commit");
+    // 接在后面的：开的时候查过，落定时只再断言一次（中间不会有别的落定、撤销、重做：一步开着时它们都抛）
+    if (this._join) { const why = this._wp.history._joinRefusal(); if (why) throw new Error(`commit: cannot join the top history step (${why}); the history moved while the step was open`); }
     // 落定之前的门：它抛 = 这一步照旧开着、什么都没动；然后落定时补写的口（门和口装了任何一个，清单只算一次）
     const cg = this._wp.commitGate, bs = this._wp.beforeSeal;
     let note: unknown = undefined;
     if (cg || bs) {
       const ch = this._wp._collect("step", "step");
       if (ch.reports.size) {
-        if (cg) { cg(ch); this._stillOpen("commitGate"); }
-        if (bs) { note = bs(this.pass, ch); this._stillOpen("beforeSeal"); }
+        try {
+          if (cg) { cg(ch); this._stillOpen("commitGate"); }
+          if (bs) { note = bs(this.pass, ch); this._stillOpen("beforeSeal"); }
+        } catch (e) {
+          // 接在后面的那一笔被门 / 口拒了（比如它改了内容）= 退回去、关掉，再抛
+          if (this._join && this._state === "open") this.cancel();
+          throw e;
+        }
       }
     }
     const cs = this._wp._members();
@@ -305,7 +324,7 @@ export class Step {
       try { ch = this._wp._publish("cancel"); } catch (e) { if (e instanceof ListenerError) { ch = e.changes; le.push(...e.errors); } else sup.push(e); }
       throw new CommitError(fail.who, fail.cause, ch, le, sup, stuck !== null);
     }
-    if (recs.length) this._wp.history._push(meta, note, recs, bytes);
+    if (recs.length) { if (this._join) this._wp.history._join(recs, bytes); else this._wp.history._push(meta, note, recs, bytes); this._wrote = true; }
     return this._wp._publish("commit");
   }
   /** 取消：回到开头、发布、关掉。 */
@@ -388,10 +407,33 @@ export class History {
     this._entries = null;
     for (const it of this._items.splice(this._cursor)) this._drop(it);
     const pub: Entry = Object.freeze({ id: this._nextId++, meta, note });
-    this._items.push({ pub, recs, bytes });
+    this._items.push({ pub, recs, bytes, first: recs.length });
     this._usage += bytes;
     this._cursor = this._items.length;
     this._evict();
+  }
+  /** @internal 接在后面能不能接：历史空着 / 不在最上面（有能重做的）= 说一句；能 = null。 */
+  _joinRefusal(): "historyEmpty" | "notAtHistoryTop" | null {
+    if (!this._items.length) return "historyEmpty";
+    if (this._cursor < this._items.length) return "notAtHistoryTop";
+    return null;
+  }
+  /** @internal 接在最上面那一条后面：它的号、meta、note 不变，字节加上，再按额度挤（整条一起走，它自己最后才轮到）。 */
+  _join(recs: Rec[], bytes: number): void {
+    if (this._joinRefusal()) throw new Error("history: cannot join the top history step");
+    const it = this._items[this._cursor - 1];
+    it.recs.push(...recs); it.bytes += bytes; this._usage += bytes;
+    this._evict(it);
+  }
+  /** @internal 重开最上面那一条（丙 3）：它已经整条撤到重做那一头了；把接在后面的几笔扔掉，只留第一笔。号不对 = 抛。 */
+  _trimJoined(id: number): void {
+    const it = this._items[this._cursor];
+    if (!it || it.pub.id !== id) throw new Error(`history: entry ${id} is not the next to redo`);
+    if (it.recs.length === it.first) return;
+    const gone = it.recs.splice(it.first);
+    let b = 0;
+    for (const r of gone) { b += r.bytes; r.c.dispose(r.rec); }
+    it.bytes -= b; this._usage -= b;
   }
   private _drop(it: Item): void { this._usage -= it.bytes; for (const r of it.recs) r.c.dispose(r.rec); }
   /** 按额度挤：最老的先走；游标在栈底还超 = 从等着重做那一头最远的丢起。protect = 刚对调的那一条，最后才轮到（最新的一条一直在）。 */

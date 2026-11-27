@@ -722,6 +722,8 @@ export class AssetWorkpiece {
       const gs: Guid[] = [];
       let any = false;
       for (const [guid, a] of t.assets) if (a.stamped) { any = true; if (inner.assets.has(guid)) gs.push(guid); }
+      // 接在最上面那一条后面的那一笔（第五十八刀丙 2）不许改内容：改了 = 抛（核心退回去）
+      if (any && wp.open?.joinsTopHistoryStep) throw new Error(`commit: a step joined to the top history step changed content (${[...t.assets].filter(([, a]) => a.stamped).map(([g]) => g).join(", ")})`);
       if (!gs.length) return any;
       const etag = src.mintEtag(), now = src.now();
       if (typeof etag !== "string" || !etag || typeof now !== "string" || !now) throw new Error("sources: mintEtag() and now() return non-empty strings");

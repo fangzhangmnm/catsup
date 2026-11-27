@@ -218,7 +218,7 @@ class GestureImpl<W> implements Gesture {
     if (re && this.#h.canRedoBack(re.id) && sameCalls(this.calls, re.calls)) { this.#end(true); return "restored"; }
     if (!this.#ran.length) { this.#end(false); return "nothing"; }   // 重新打开的：原来那一条留在重做那一头
     const h = this.#h.wp.history, top = h.peek("undo");
-    try { this.#step.commit(makeMeta(this.label, this.calls, this.session)); }
+    try { this.#step.commit(this.#step.joinsTopHistoryStep ? undefined : makeMeta(this.label, this.calls, this.session)); }
     catch (e) {
       if (this.#step.state === "open") throw e;   // 落定的门不让：手势照旧开着、样子没变
       this.#close();
@@ -227,6 +227,7 @@ class GestureImpl<W> implements Gesture {
       throw e;
     }
     this.#close();
+    if (this.#step.joinsTopHistoryStep) return this.#step.wroteHistory ? "committed" : "nothing";
     return h.peek("undo") !== top ? "committed" : "nothing";
   }
   cancel(): void { this.#live("cancel"); this.#end(true); }
@@ -277,17 +278,27 @@ export class Gestures<W> {
     if (g) throw new Error(`${what}: the gesture ${g.label} is still open`);
     if (this.#wp.open) throw new Error(`${what}: a step is open on the workpiece`);
   }
-  #start(label: string, session: string | undefined, reopened: Reopened | null): GestureImpl<W> {
-    const step = this.#wp.begin();
+  #start(label: string, session: string | undefined, reopened: Reopened | null, join = false): GestureImpl<W> {
+    const step = this.#wp.begin(join ? { joinTopHistoryStep: true } : undefined);
     const g = new GestureImpl(this.#host, step, label, session, reopened);
     this.#open = g;
     return g;
   }
 
-  begin(opts: { readonly label: string; readonly session?: string }): Gesture {
+  /** joinTopHistoryStep: true（丙，名字暂定）= 落定时接在最上面那一条后面：topHistoryStep 不变，撤销一次连它一起退。
+   *  不在历史最上面 / 历史空着 = 交回 { refused }，不开、什么都没跑、不抛。接着的那一笔不许改内容（工件查，改了 = 抛、退回去）。 */
+  begin(opts: { readonly label: string; readonly session?: string; readonly joinTopHistoryStep: true }): Gesture | { readonly refused: "notAtHistoryTop" | "historyEmpty" };
+  begin(opts: { readonly label: string; readonly session?: string; readonly joinTopHistoryStep?: false }): Gesture;
+  begin(opts: { readonly label: string; readonly session?: string; readonly joinTopHistoryStep?: boolean }): Gesture | { readonly refused: "notAtHistoryTop" | "historyEmpty" } {
     this.#free("begin");
     if (!opts || typeof opts.label !== "string" || !opts.label) throw new Error("begin: a gesture has a non-empty label");
     if (opts.session !== undefined && (typeof opts.session !== "string" || !opts.session)) throw new Error("begin: session, when given, is a non-empty string");
+    if (opts.joinTopHistoryStep !== undefined && typeof opts.joinTopHistoryStep !== "boolean") throw new Error("begin: joinTopHistoryStep, when given, is a boolean");
+    if (opts.joinTopHistoryStep) {
+      const why = this.#wp.history._joinRefusal();
+      if (why) return Object.freeze({ refused: why });
+      return this.#start(opts.label, opts.session, null, true);
+    }
     return this.#start(opts.label, opts.session, null);
   }
   /** 把最上面那一条历史重新变成开着的手势（马后炮）。打不开 = null，什么都没动（撤的那一下、或者重跑记下来的命令被口拒了也是）；撤的时候对调抛了（FlipError）= 原样抛。 */
@@ -299,6 +310,8 @@ export class Gestures<W> {
     let late: ListenerError | null = null;
     try { h.undo(); }
     catch (e) { if (e instanceof RefusedError) return null; if (e instanceof ListenerError) late = e; else throw e; }
+    // 丙 3：整条撤掉之后，接在后面的几笔扔掉（它们不改内容，随时可以扔）；取消 / 原样落定时重做回来的只有第一笔
+    h._trimJoined(top.id);
     const g = this.#start(m.label, m.session, { calls: m.calls, id: top.id });
     for (const c of m.calls) {
       try { g._replay(c); }

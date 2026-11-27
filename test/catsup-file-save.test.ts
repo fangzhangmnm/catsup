@@ -443,4 +443,76 @@ describe("第五十八刀乙：填洞（asset.packRows，名字暂定）", () =>
     eq(raw(f, G), before, "什么都没变"); assert(h.peek("undo") === top, "没留记录");
     assert(mapDiff(await fullNow(f), bytes) === null, "字节一样");
   });
+  // 丙（定义第八节丙，攻击场景 7、8、9、10 后半、11）——Catsup小弟 2026-11-27
+  /** 删外圈：环、环上的点，带不带外圈的点（带 = 四个点也删；不带 = 点留着、没人指）。 */
+  const cut = (x: Step, pts: boolean) => { del(x, G, "rg", [0]); del(x, G, "lp", [0, 1, 2, 3]); if (pts) del(x, G, "pt", [0, 1, 2, 3]); };
+  const joinFill = (f: CatsupFile) => {
+    const g = f.workpiece.gestures.begin({ label: "填洞", joinTopHistoryStep: true });
+    if ("refused" in g) throw new Error(`refused: ${g.refused}`);
+    g.run({ name: "asset.packRows", args: { guid: G } as never });
+    return g.commit();
+  };
+  it("场景 7：删行那一步落定，接在后面填洞；最上面那一条的号没变；撤销一次回到删之前；重做一次回到填完", async () => {
+    const f = await openClean(holePack()), h = f.workpiece.history, start = raw(f, G);
+    const x = openStep(f); del(x, G, "rg", [0]); del(x, G, "lp", [0, 1, 2, 3]); del(x, G, "pt", [0, 1, 2, 3]); x.commit();
+    const top = h.peek("undo")!.id, n = h.entries().length;
+    eq(joinFill(f), "committed");
+    eq([h.peek("undo")!.id, h.entries().length].join(), [top, n].join(), "最上面那一条还是它、没多一条");
+    const packed = raw(f, G);
+    eq(packed.split("\n")[2], "pt end=4 alive=1111 p=[1,1,1,3,3,3,3,1]", "填完了");
+    h.undo(); eq(raw(f, G), start, "撤销一次 = 回到删之前");
+    h.redo(); eq(raw(f, G), packed, "重做一次 = 回到填完");
+  });
+  it("场景 8：站在中间接 = 拒、什么都没变、重做还在；重做之后样子对；历史空着同样拒", async () => {
+    const f = await openClean(holePack()), h = f.workpiece.history, gs = f.workpiece.gestures;
+    const e0 = gs.begin({ label: "填洞", joinTopHistoryStep: true });
+    eq("refused" in e0 ? e0.refused : "opened", "historyEmpty", "历史空着");
+    assert(gs.open === null, "没开手势");
+    const x = openStep(f); cut(x, true); x.commit();
+    const done = raw(f, G);
+    h.undo(); const before = raw(f, G);
+    const e1 = gs.begin({ label: "填洞", joinTopHistoryStep: true });
+    eq("refused" in e1 ? e1.refused : "opened", "notAtHistoryTop", "有能重做的");
+    eq(raw(f, G), before, "什么都没变"); assert(h.canRedo(), "重做还在");
+    h.redo(); eq(raw(f, G), done, "重做之后样子对");
+  });
+  it("场景 9：最上面是「删行 + 接着的填洞」，换参数重做 = 和不接填洞时照新参数从头做一样", async () => {
+    const f = await openClean(holePack()), gs = f.workpiece.gestures;
+    const x = openStep(f); cut(x, true); x.commit();
+    joinFill(f);
+    const g = gs.reopen(); assert(g !== null, "打得开");
+    g!.backTo(0); cut(g!, false); eq(g!.commit(), "committed");
+    const ref = await openClean(holePack()), y = openStep(ref); cut(y, false); y.commit();
+    eq(raw(f, G), raw(ref, G), "和照新参数从头做一样（没填洞）");
+    f.workpiece.history.undo(); eq(raw(f, G), raw(await openClean(holePack()), G), "撤销回到最开始");
+  });
+  it("场景 9 另两种出口：重开后取消 / 原样落定 = 回到删完（接着的填洞扔了）", async () => {
+    const f = await openClean(holePack()), gs = f.workpiece.gestures, h = f.workpiece.history;
+    const x = openStep(f); cut(x, true); x.commit(); const deleted = raw(f, G);
+    joinFill(f);
+    gs.reopen()!.cancel(); eq(raw(f, G), deleted, "取消 = 只重做回第一笔");
+    joinFill(f);
+    eq(gs.reopen()!.commit(), "restored"); eq(raw(f, G), deleted, "原样落定 = 同上");
+    h.undo(); eq(raw(f, G), raw(await openClean(holePack()), G), "再撤 = 最开始");
+  });
+  it("场景 10 后半：接在后面的那一笔改了内容 = 抛、退回去，最上面那一条不变", async () => {
+    const f = await cutOuter(), h = f.workpiece.history, top = h.peek("undo")!.id, before = raw(f, G), bytes = h.usageBytes();
+    const g = f.workpiece.gestures.begin({ label: "接着改", joinTopHistoryStep: true });
+    if ("refused" in g) throw new Error("refused");
+    setV(g, G, "pt", "p", [4], [9, 9]);
+    throwsLike(() => g.commit(), /joined to the top history step changed content/, "改了内容");
+    assert(g.closed, "手势关了"); eq(raw(f, G), before, "退回去了");
+    eq([h.peek("undo")!.id, h.usageBytes()].join(), [top, bytes].join(), "最上面那一条和字节不变");
+  });
+  it("场景 11：上限调小，「一步 + 接着的」整条一起丢；之后撤销重做对", async () => {
+    const f = await openClean(holePack()), h = f.workpiece.history;
+    let x = openStep(f); cut(x, true); x.commit();
+    joinFill(f);
+    const joinedBytes = h.usageBytes();
+    x = openStep(f); setV(x, G, "pt", "p", [0], [7, 7]); x.commit();
+    const last = h.usageBytes() - joinedBytes, after = raw(f, G);
+    h.setQuotaBytes(Math.max(1, last));
+    eq(h.entries().length, 1, "只剩最后一条"); eq(h.usageBytes(), last, "字节 = 最后一条的");
+    h.undo(); assert(!h.canUndo(), "再没得撤"); h.redo(); eq(raw(f, G), after, "重做回来");
+  });
 });
