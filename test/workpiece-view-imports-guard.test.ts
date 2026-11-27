@@ -48,7 +48,7 @@ const OUT: Record<string, readonly string[]> = {
     "src/look/stroke-font.ts → src/minccino/index.ts",
   ],
   "#4 老的切三角 · 显示几何 → src/format/triangulate.ts（纯数学）· 去向：两个建模内核那两集搬进库里": [
-    "src/freeform/display-geometry.ts → src/format/triangulate.ts",   // 大刀第四十七刀：同一条 import，文件搬进自由建模（认识网格的读法归模块）
+    "src/freeform/kernel/face-geometry.ts → src/format/triangulate.ts",   // 第六十一刀丙：同一条 import，凹的面归中层的 faceTriangles 切（统筹 11-27 批）；大刀第四十七刀：文件搬进自由建模
   ],
   "#5 画进撤销库 · 画（src/paint-blob/painting.ts）↔ 画画内核的拷贝（它的工件、封步、令牌、撤销步、ora 编解码）· 去向：施工单第二刀批的这一处，去向等统筹定": [
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/ora.ts",

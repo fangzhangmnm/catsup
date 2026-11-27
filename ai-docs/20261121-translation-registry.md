@@ -17,7 +17,7 @@
 | # | 是什么 | 住哪 | 两头 | 多大 | 去向 |
 |---|---|---|---|---|---|
 | 3 | 喂引擎的那一头 | `src/workpiece-view/scene-source.ts`、`display-geometry.ts`（大刀第四十七刀搬到 `src/freeform/display-geometry.ts`，同一条 import），2 条 import（`mirror.ts` 第三十一刀搬去 `test/source-mirror.ts`）（第三十二刀加的转接 `stream-adapter.ts` 第三十三刀删了） | 工件 ↔ 引擎的接口（`src/minccino/contract/scene-source.ts`，42 行） | 530 行 | 正经的接缝，留着 |
-| 4 | 老的切三角 | `display-geometry.ts` 的 1 条 import（第四十七刀起在 `src/freeform/`） | 显示几何 → `src/format/triangulate.ts`（48 行，纯数学） | 1 条 | 两个建模内核那两集搬进库里 |
+| 4 | 老的切三角 | `src/freeform/kernel/face-geometry.ts` 的 1 条 import（第四十七刀起显示几何在 `src/freeform/`；第六十一刀丙同一条 import 搬到中层的面几何，凹的面归 faceTriangles 切，统筹 11-27 批） | 中层的面几何 → `src/format/triangulate.ts`（48 行，纯数学） | 1 条 | 两个建模内核那两集搬进库里 |
 | 5 | 画进撤销库 | `src/paint-blob/painting.ts`，5 条 import | 画（撤销库里的一个 blob）↔ 画画内核的拷贝（工件、封步、令牌、撤销步、ora 编解码，五个文件） | 349 行 | 施工单第二刀批的这一处（新的线里唯一 import 内核的文件）；长期留着（设计里定的唯一一处 import 画画内核的地方） |
 | 6 | 老的自由建模内核 | `src/freeform/kernel-bridge.ts`，2 条 import（2026-11-26 大刀第二十九刀） | 新的表 ↔ 老内核 `MeshKernel`（`src/mesh/mesh-kernel.ts`）和按名字读写保留名的小函数（`src/mesh/reserved-columns.ts`） | 约 250 行 | 统筹的定义定的这一处（新的线里唯一 import 老内核的文件）；`src/mesh` 搬家另说 |
 | 7 | 老程序引控制器的表 | 老的 `src/app`、`src/editor` 里 21 个文件（往里；11-26 `src/app/input-dom.ts` 进了新的线，22 → 21） | 老程序 → `src/controller`（键位、立场、手感、放置……这几张表，大刀第三十八刀进了新的线） | 22 个文件 | 老程序的文件、不在编译里；以后要么搬进新的线、要么删掉，降到 0（统筹 11-26 定） |

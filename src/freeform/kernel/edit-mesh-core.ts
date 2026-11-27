@@ -243,7 +243,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   const mesh: EditMesh = {
     pointAlive: (p) => b.pointAlive(p), edgeAlive: (e) => b.edgeAlive(e), faceAlive: (f) => b.faceAlive(f), cornerAlive: (c) => b.cornerAlive(c),
     pointAt: (p) => b.pointAt(p), pointsAt: (rows, out) => b.pointsAt(rows, out),
-    ringPoints, ringCorners,
+    ringPoints, ringCorners, ringPointsInto: (f, out) => b.ringPointsInto(f, out),
     cornerPoint: (c) => b.cornerPoint(c), cornerFace: (c) => b.cornerFace(c),
     edgePoints: (e) => b.edgePoints(e), edgeRowsOfPair, facesOnPair,
     edgesOfPoint: (p) => b.edgesOfPoint(p), facesOfPoint, cornersOfPoint: (p) => b.cornersOfPoint(p), pointUsed,

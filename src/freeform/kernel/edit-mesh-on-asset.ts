@@ -15,7 +15,7 @@ import { meshTablesOf, readMesh } from "../../../lib/mesh/index.ts";
 import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
 import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
-import { buildReverseLookup } from "./reverse-lookup.ts";
+import { buildReverseLookup, lookupOver, type ReverseIndex, type ReverseLookup } from "./reverse-lookup.ts";
 
 export const MICRO = 1e6;
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
@@ -59,9 +59,9 @@ export interface MeshGlue {
 }
 
 /** 开写在表上的底座。write 不给 = 只读（写的口调了抛）。几何认不出 = unreadable。 */
-function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter; readonly pass: WritePass } | null): { readonly kind: "ok"; readonly base: MeshBase; readonly tab: (d: BaseDomain) => ArrayTable | undefined } | { readonly kind: "unreadable"; readonly detail: string } {
+function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter; readonly pass: WritePass } | null, kept?: ReverseIndex): { readonly kind: "ok"; readonly base: MeshBase; readonly tab: (d: BaseDomain) => ArrayTable | undefined } | { readonly kind: "unreadable"; readonly detail: string } {
   const mt = meshTablesOf(r, g);
-  if (mt.domains().includes("point") || mt.domains().includes("face")) {
+  if (!kept && (mt.domains().includes("point") || mt.domains().includes("face"))) {   // kept = 名单上 MeshRead 留着的那一份：它说了读得懂、反查也建好了（第六十一刀丙）
     const m = readMesh(mt);   // 认不认得出只问 lib/mesh；它交回的环不留
     if (m.kind === "unreadable") return m;
   }
@@ -75,9 +75,13 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   // 反过来查：开的时候数两趟
   const T = { p: tab("point"), c: tab("corner"), e: tab("edge") };
   const cpCol = T.c ? T.c.column("point") : null, epCol = T.e ? T.e.column("point") : null, epHas = T.e ? T.e.has("point") : null;
-  const rev = buildReverseLookup(T.p?.end ?? 0,
+  // 只读的读（write = null）：第一次问反查时才建（第六十一刀丙：工具开一份只问一圈角、法向，不付建反查的钱）；写的一侧照旧开的时候就建（不动）
+  const build = (): ReverseLookup => (kept ? lookupOver(kept) : buildReverseLookup(T.p?.end ?? 0,
     T.c?.end ?? 0, (c) => (T.c!.alive(c) ? cpCol![c] : -1),
-    T.e?.end ?? 0, (e) => (T.e!.alive(e) && (!epHas || epHas[e] !== 0) ? [epCol![2 * e], epCol![2 * e + 1]] : null));
+    T.e?.end ?? 0, (e) => (T.e!.alive(e) && (!epHas || epHas[e] !== 0) ? [epCol![2 * e], epCol![2 * e + 1]] : null)));
+  let built: ReverseLookup | null = write ? build() : null;
+  const rev = { corners: (p: number, ok: (c: number) => boolean) => (built ??= build()).corners(p, ok), edges: (p: number, ok: (e: number) => boolean) => (built ??= build()).edges(p, ok),
+    noteCorner: (p: number, c: number) => built!.noteCorner(p, c), noteEdge: (p: number, e: number) => built!.noteEdge(p, e) };
   const ensureTables = (): void => {
     if (!GEOMETRY.every((d) => !tab(d))) return;   // 一张几何的表都没有 = 空网格：第一次加东西时建六列 + 单位注记（和转接一样）
     const { w, pass } = W("addPoints");
@@ -140,6 +144,13 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     edgePoints, cornerPoint, cornerNext,
     cornerFace: (c) => col("corner", "face", c, "cornerFace"),
     faceCorner: (f) => col("face", "corner", f, "faceCorner"),
+    ringPointsInto(f, out) {   // 直接拿角表的几列走圈（第六十一刀丙）：不逐个角查活不活、不开数组；圈比角表还长 = 表坏了，抛
+      if (!live("face", f)) return 0;
+      const C = must("corner"), nx = C.column("next"), cp = C.column("point"), first = must("face").column("corner")[f], cap = C.end;
+      let m = 0;
+      for (let c = first; ; ) { if (m < out.length) out[m] = cp[c]; m++; c = nx[c]; if (c === first) break; if (m > cap) throw new Error(`atoms.ringPointsInto: face ${f} does not close`); }
+      return m;
+    },
     cornersOfPoint, edgesOfPoint,
 
     addPoints(meters, cells) {
@@ -288,6 +299,12 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
 /** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；读不懂 = null。反过来查是开的时候数的，文档改了结构就要再拿一份。 */
 export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
   const o = openTableBase(r, g, null);
+  return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : null;
+}
+
+/** 只读的读，开在名单上照戳留着的那一份上（第六十一刀丙）：不再问 readMesh、不再建反查。rev = 同一样东西、同一个戳的 MeshRead 里的那一份。 */
+export function meshViewOver(r: AssetReader, g: Guid, rev: ReverseIndex): MeshView | null {
+  const o = openTableBase(r, g, null, rev);
   return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : null;
 }
 

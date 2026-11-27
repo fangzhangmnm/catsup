@@ -1,27 +1,41 @@
 // src/freeform/snap-shape.ts —— 自由建模的一份几何 → 能吸的样子（形状 = src/snap/shape.ts 定的 SnapShape），照戳留一份进 document 的名单（名单上叫 SnapShape）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十七刀「几何引擎收窄·下」）。算法从 src/snap/shape.ts 原样搬来（大刀第三十六刀写的，规矩见那个文件头），
 // 登记从 src/snap/cache.ts 的 openSnapShapes 原样搬来（大刀第四十三刀）。吸附只拿把手（freeformModule().open(doc).snap），不 import 这里。
+// 第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5）：不再读切好的那一份（删了），改从公共服务出——名单上的 MeshRead（每张面的一圈角）+ 底座的读 + 中层的
+//   faceTriangles / faceNormal（和显示同一个函数：吸得到的 = 画出来的）；位置、藏没藏当场读表。样子自己的形状这一回不改。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Json } from "../../lib/undo/index.ts";
 import { meshTablesOf } from "../../lib/mesh/index.ts";
 import { COPLANAR_TOL_DEFAULT } from "../../lib/exact-math/vec3.ts";
 import type { SnapShape } from "../snap/shape.ts";
 import type { SnapShapes } from "../snap/cache.ts";
-import { meshCut, type CutResult } from "./display-geometry.ts";
+import { markerOf } from "./display-geometry.ts";
+import { meshViewOver } from "./kernel/edit-mesh-on-asset.ts";
+import { faceTriangles } from "./kernel/face-geometry.ts";
+import { meshReadOf, type MeshRead } from "./mesh-read.ts";
 
-/** 读不出来（不是认识的种类、几何读不懂）= null。cut = 这一样东西切好的那一份（大刀第四十四刀：照戳留着的那一份，同一样东西、同一个戳）；
- *  不给 = 现切（从头算的那一份用）。 */
-export function snapShapeOf(reader: AssetReader, asset: Guid, cut?: CutResult | null): SnapShape | null {
+/** 读不出来（不是认识的种类、几何读不懂）= null。read = 这一样东西名单上的 MeshRead（照戳留着的那一份，同一样东西、同一个戳）；不给 = 现算（从头算的那一份用）。 */
+export function snapShapeOf(reader: AssetReader, asset: Guid, read?: MeshRead | null): SnapShape | null {
   switch (reader.find(asset, ["definition_type"])) {   // 照路读（大刀第四十三刀：照戳留着的时候拿到的是窄的读法，整份 JSON 不给读）
-    case "mesh": return meshShape(reader, asset, cut ?? undefined);
+    case "mesh": return meshShape(reader, asset, read ?? undefined);
     default: return null;
   }
 }
 
-function meshShape(reader: AssetReader, asset: Guid, cut: CutResult | undefined): SnapShape | null {
-  const geo = meshTablesOf(reader, asset), c = cut ?? meshCut(geo);
-  if ("kind" in c) return null;
-  const { nP, nF, nE, P, start, cpr, faceTris, triCount, hideEdge } = c;
+const MAX_CELLS = 2 ** 27;   // 同显示几何：太大 = 读不懂
+function meshShape(reader: AssetReader, asset: Guid, read: MeshRead | undefined): SnapShape | null {
+  const geo = meshTablesOf(reader, asset), rd = read ?? meshReadOf(geo);
+  if (rd.kind === "unreadable" || rd.problem) return null;   // 显示读不懂的，这里也不出（和改之前一样）
+  const nP = geo.rows("point"), nC = geo.rows("corner"), nF = geo.rows("face"), nE = geo.rows("edge");
+  if (nC > MAX_CELLS / 9 || nE + nC > MAX_CELLS / 6 || nP > MAX_CELLS / 3) return null;
+  const q = geo.column("point", "position");
+  for (let p = 0; p < nP; p++) if (geo.alive("point", p)) for (let k = 0; k < 3; k++) if (!Number.isFinite(q[3 * p + k])) return null;
+  const view = meshViewOver(reader, asset, rd.rev);
+  if (!view) return null;
+  const P = new Float64Array(3 * nP);
+  for (let i = 0; i < 3 * nP; i++) P[i] = q[i] * 1e-6;
+  const cp = geo.column("corner", "point"), start = rd.start, rc = rd.corners;
+  const hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
   // 点：活着的
   const idx = new Int32Array(nP).fill(-1);
   let np = 0;
@@ -31,29 +45,44 @@ function meshShape(reader: AssetReader, asset: Guid, cut: CutResult | undefined)
   // 线段：活着的、没藏的、两头不是同一个点的边（同显示那一层画出来的线；补出来的不进）
   const ep = geo.column("edge", "point");
   let ns = 0;
-  for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !hideEdge[e] && ep[2 * e] !== ep[2 * e + 1]) ns++;
+  for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !he(e) && ep[2 * e] !== ep[2 * e + 1]) ns++;
   const ends = new Int32Array(2 * ns), srow = new Int32Array(ns);
   for (let e = 0, s = 0; e < nE; e++) {
-    if (!geo.alive("edge", e) || hideEdge[e] || ep[2 * e] === ep[2 * e + 1]) continue;
+    if (!geo.alive("edge", e) || he(e) || ep[2 * e] === ep[2 * e + 1]) continue;
     ends[2 * s] = idx[ep[2 * e]]; ends[2 * s + 1] = idx[ep[2 * e + 1]]; srow[s++] = e;
   }
-  // 面：画出来的（有三角形的）
-  let nf = 0, nl = 0;
-  for (let f = 0; f < nF; f++) if (faceTris[f]) { nf++; nl += start[f + 1] - start[f]; }
+  // 面：画出来的（活着、至少三个角、没藏、中层切得出三角形的）；三角形和法向问中层，和显示同一个函数
+  const triStart = new Int32Array(nF + 1), N = new Float64Array(3 * nF);
+  let tri = new Int32Array(Math.max(16, 3 * rc.length)), nTri = 0, buf = new Int32Array(48), nf = 0, nl = 0;
+  const nrm = new Float64Array(3);
+  for (let f = 0; f < nF; f++) {
+    triStart[f] = nTri;
+    const m = start[f + 1] - start[f];
+    if (m < 3 || !geo.alive("face", f) || hf(f)) continue;
+    if (buf.length < 3 * m) buf = new Int32Array(3 * m);
+    const t = faceTriangles(view, f, buf, nrm);   // 顺手交法向（同一次读进来的点）
+    if (!t) continue;
+    const n = nrm;
+    if (3 * (nTri + t) > tri.length) { const g = new Int32Array(Math.max(2 * tri.length, 3 * (nTri + t))); g.set(tri); tri = g; }
+    tri.set(buf.subarray(0, 3 * t), 3 * nTri); nTri += t;
+    N[3 * f] = n[0]; N[3 * f + 1] = n[1]; N[3 * f + 2] = n[2];
+    nf++; nl += m;
+  }
+  triStart[nF] = nTri;
+  const triCount = nTri;
   const loopStart = new Int32Array(nf + 1), loop = new Int32Array(nl), plane = new Float64Array(4 * nf), planar = new Uint8Array(nf), frow = new Int32Array(nf);
   const corners = new Int32Array(3 * triCount), tface = new Int32Array(triCount);
-  const tol = COPLANAR_TOL_DEFAULT, N = c.N;
+  const tol = COPLANAR_TOL_DEFAULT;
   for (let f = 0, i = 0, at = 0, t = 0; f < nF; f++) {
-    const ft = faceTris[f];
-    if (!ft) continue;
-    const s0 = start[f], m = start[f + 1] - s0;
+    if (triStart[f + 1] === triStart[f]) continue;
+    const s0 = start[f], m = start[f + 1] - s0, pt = (j: number): number => cp[rc[s0 + j]];
     let cx = 0, cy = 0, cz = 0;
-    for (let j = 0; j < m; j++) { const p = 3 * cpr[s0 + j]; loop[at + j] = idx[cpr[s0 + j]]; cx += P[p]; cy += P[p + 1]; cz += P[p + 2]; }
+    for (let j = 0; j < m; j++) { const p = 3 * pt(j); loop[at + j] = idx[pt(j)]; cx += P[p]; cy += P[p + 1]; cz += P[p + 2]; }
     const nx = N[3 * f], ny = N[3 * f + 1], nz = N[3 * f + 2], d = (nx * cx + ny * cy + nz * cz) / m;
     let flat = 1;
-    for (let j = 0; j < m && flat; j++) { const p = 3 * cpr[s0 + j]; if (Math.abs(nx * P[p] + ny * P[p + 1] + nz * P[p + 2] - d) > tol) flat = 0; }
+    for (let j = 0; j < m && flat; j++) { const p = 3 * pt(j); if (Math.abs(nx * P[p] + ny * P[p + 1] + nz * P[p + 2] - d) > tol) flat = 0; }
     plane[4 * i] = nx; plane[4 * i + 1] = ny; plane[4 * i + 2] = nz; plane[4 * i + 3] = d; planar[i] = flat; frow[i] = f;
-    for (const [a, b, q] of ft) { corners[3 * t] = idx[cpr[s0 + a]]; corners[3 * t + 1] = idx[cpr[s0 + b]]; corners[3 * t + 2] = idx[cpr[s0 + q]]; tface[t++] = i; }
+    for (let k = triStart[f]; k < triStart[f + 1]; k++) { corners[3 * t] = idx[pt(tri[3 * k])]; corners[3 * t + 1] = idx[pt(tri[3 * k + 1])]; corners[3 * t + 2] = idx[pt(tri[3 * k + 2])]; tface[t++] = i; }
     at += m; loopStart[++i] = at;
   }
   return {
@@ -77,9 +106,9 @@ function shapePhoto(s: SnapShape | null): Json {
     tris: { count: s.tris.count, corners: a(s.tris.corners), face: a(s.tris.face) } };
 }
 /** 开这份 document 的样子：一份 document 只开一次（名字重了 = 抛）。不承重：规矩和写之前都不问它。
- *  cuts = 同一份 document 的切好的网格（src/workpiece-view/mesh-cuts.ts openMeshCuts；大刀第四十四刀）：算样子时读它那一份，只问同一样东西（同一个戳），不自己切。 */
-export function openSnapShapes(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }, cuts: { get(guid: Guid): CutResult | null }): SnapShapes {
-  if (!cuts || typeof cuts.get !== "function") throw new Error("openSnapShapes: cuts is openMeshCuts(doc) of the same document");
-  const kept = src.addPerAsset<SnapShape | null>("SnapShape", { compute: (r, g) => snapShapeOf(r, g, cuts.get(g)), photo: shapePhoto, loadBearing: false });
+ *  reads = 同一份 document 的 MeshRead（mesh-read.ts openMeshReads；第六十一刀丙）：算样子时读它那一份，只问同一样东西（同一个戳）。 */
+export function openSnapShapes(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }, reads: { get(guid: Guid): MeshRead | null }): SnapShapes {
+  if (!reads || typeof reads.get !== "function") throw new Error("openSnapShapes: reads is openMeshReads(doc) of the same document");
+  const kept = src.addPerAsset<SnapShape | null>("SnapShape", { compute: (r, g) => snapShapeOf(r, g, reads.get(g)), photo: shapePhoto, loadBearing: false });
   return { get: (g) => kept.get(g), close: () => kept.close(), fresh: (g) => snapShapeOf(src.reader, g) };
 }

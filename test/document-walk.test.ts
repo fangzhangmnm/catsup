@@ -86,7 +86,7 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
     d.cancelGesture();
     eq(J(d.checkRules()), "[]", "取消之后");
     const ph = d.derived.photos();
-    eq(J(ph.map((p) => [p.name, p.loadBearing, p.error])), J([["DependencyGraph", false, null], ["MeshCut", false, null], ["PartGraph", true, null], ["SnapShape", false, null], ["UnsavedAssets", true, null]]), "名单上六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshCut / SnapShape）");
+    eq(J(ph.map((p) => [p.name, p.loadBearing, p.error])), J([["DependencyGraph", false, null], ["MeshRead", false, null], ["PartGraph", true, null], ["SnapShape", false, null], ["UnsavedAssets", true, null]]), "名单上六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshRead〔第六十一刀丙换的名字〕/ SnapShape）");
     for (const p of ph) eq(J(p.snapshot), J(p.scratch), `${p.name} 两张一样`);
   });
 });

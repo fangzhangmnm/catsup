@@ -21,6 +21,9 @@ export interface MeshView {
   pointsAt(rows: ArrayLike<number>, out: Float64Array): void;
   /** 一张面的一圈点（照先后，从这张面的第一个角起）= 这一圈角各自的点。 */
   ringPoints(f: number): number[];
+  /** 成批（第六十一刀丙，名字暂定）：一张面的一圈点照先后（从第一个角起）写进 out，交回几个点。不是活的面 = 0。
+   *  out 放不下 = 只写放得下的那几格、照样交回个数（比 out 长 = 调的人加长了再问）。不新开数组。 */
+  ringPointsInto(f: number, out: Int32Array): number;
   /** 一张面的一圈角（照先后，从这张面的第一个角起）。不是活的面 = 空。 */
   ringCorners(f: number): number[];
   /** 角在哪个点、在哪张面。不是活的角 = 抛。 */

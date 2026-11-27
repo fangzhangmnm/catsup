@@ -41,6 +41,9 @@ export interface MeshBase {
   cornerNext(c: number): number;
   /** 面的第一个角。不是活的面 = 抛。 */
   faceCorner(f: number): number;
+  /** 成批（第六十一刀丙，名字暂定）：一张面的一圈点照先后（从第一个角起）写进 out，交回几个点。不是活的面 = 0。
+   *  out 放不下 = 只写放得下的那几格、照样交回个数（比 out 长 = 调的人加长了再问）。不新开数组。 */
+  ringPointsInto(f: number, out: Int32Array): number;
   // ---- 反过来查（底座自己算的那一份；照行号升序）
   /** 指着这个点的活着的角。 */
   cornersOfPoint(p: number): number[];

@@ -1,7 +1,8 @@
 // src/freeform/tools/layer-points.ts（第四十七刀从 src/tools/ 搬进模块）—— 这一层自由建模几何的点：这一份摆放的矩阵、选区（点 / 边 / 面）→ 点的行号。移动 / 旋转 / 缩放和手柄（handles.ts）共用。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十二刀第 4 步）：从 transform.ts 原样挪出来（手柄要算选区的中心和法向，不另抄一份）。
+// 第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5）：读得懂不懂、面的一圈点问底座的读（meshViewOf），不再自己问 readMesh。
 import type { Guid } from "../../../lib/asset-workpiece/index.ts";
-import { meshTablesOf, readMesh } from "../../../lib/mesh/index.ts";
+import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
 import type { ToolCtx } from "../../tools/tool.ts";
 
@@ -21,7 +22,7 @@ export function invM(m: M34): M34 {
 export function layerGeom(ctx: ToolCtx): { layer: Guid; M: M34 } | null {
   const layer = ctx.layer, sc = ctx.scene;
   if (!layer || !sc || !ctx.reader.table(layer, "point")) return null;
-  if (readMesh(meshTablesOf(ctx.reader, layer)).kind !== "mesh") return null;
+  if (!meshViewOf(ctx.reader, layer)) return null;
   const w = ctx.world(), k = w.find(sc.activePath);   // 这一层在吸附的世界里那一份（问表；第五十五刀）
   return { layer, M: k >= 0 ? Array.from(w.matrix(k)) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] };
 }
@@ -30,8 +31,8 @@ export function pointsOf(ctx: ToolCtx, layer: Guid, sel: { point: readonly numbe
   const out = new Set<number>(sel.point);
   if (sel.edge.length) { const E = ctx.reader.table(layer, "edge")!.column("point"); for (const e of sel.edge) { out.add(E[2 * e]); out.add(E[2 * e + 1]); } }
   if (sel.face.length) {
-    const m = readMesh(meshTablesOf(ctx.reader, layer));
-    if (m.kind === "mesh") { const CP = ctx.reader.table(layer, "corner")!.column("point"); for (const f of sel.face) for (let j = m.rings.start[f]; j < m.rings.start[f + 1]; j++) out.add(CP[m.rings.corners[j]]); }
+    const view = meshViewOf(ctx.reader, layer);
+    if (view) for (const f of sel.face) if (view.faceAlive(f)) for (const p of view.ringPoints(f)) out.add(p);
   }
   return [...out].sort((a, b) => a - b);
 }

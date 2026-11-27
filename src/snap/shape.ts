@@ -5,8 +5,8 @@
 // 规矩（施工单「能吸的样子」那一节）：
 //   · 藏着的图元不进：藏着的面（face.hide_poly）没有三角形、不进面；藏着的边（edge.hide_edge）不进线段。点：活着的都进（同拾取 src/pick）。
 //   · 补出来的边（面的环上有、边那张表里没有的）不进线段：没有行号。
-//   · 三角形和显示、拾取同一份切法：src/workpiece-view/display-geometry.ts 的 meshCut（切三角形只许那一处，吸得到的 = 画出来的）。
-//     大刀第四十四刀：留着的那一份（cache.ts openSnapShapes）不自己切，读 document 名单上切好的那一份（src/workpiece-view/mesh-cuts.ts），同一样东西、同一个戳。
+//   · 三角形和显示、拾取同一份切法：中层的 faceTriangles（src/freeform/kernel/face-geometry.ts；切三角形只许那一处，吸得到的 = 画出来的）。
+//     第六十一刀丙（只改注释）：留着的那一份（src/freeform/snap-shape.ts openSnapShapes）读 document 名单上的 MeshRead + 中层两个函数，同一样东西、同一个戳。
 //   · 下标只在这一份里有意思；往外交的是 ElementRef（asset + domain + 行号）。
 //   · 面的平面 = 老的 mesh-view 那条规矩：法向 = 环的绕向（Newell），过形心；planar = 环上每个点离这个平面都在 coplanarTol 之内。
 //   · 没有洞、没有圆心这两列（新的几何里还没有）。

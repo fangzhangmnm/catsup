@@ -73,6 +73,12 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
     },
     edgePoints(e) { if (!alive("edge", e)) throw new Error(`inMemory.edgePoints: ${e} is not a live edge`); const q = edges[e]!; return [q[0], q[1]]; },
     cornerPoint: (c) => C(c, "cornerPoint")[0], cornerFace: (c) => C(c, "cornerFace")[1], cornerNext: (c) => C(c, "cornerNext")[2],
+    ringPointsInto(f, out) {   // 第六十一刀丙：同底座那一份的约定
+      if (!alive("face", f)) return 0;
+      let m = 0;
+      for (let c = first[f]!; ; ) { const x = C(c, "ringPointsInto"); if (m < out.length) out[m] = x[0]; m++; c = x[2]; if (c === first[f]) break; }
+      return m;
+    },
     faceCorner(f) { if (!alive("face", f)) throw new Error(`inMemory.faceCorner: ${f} is not a live face`); return first[f]!; },
     cornersOfPoint, edgesOfPoint,
 
