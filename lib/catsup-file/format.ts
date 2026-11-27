@@ -10,8 +10,8 @@
 //   "<domain>.<列名>" → "<目标的 domain>"（照键排好；一个行号列都没有 = 不写这个键）；写的时候照类型改号。说明的键不许叫 index_of（写的时候拒）。
 //   读：index_of 点到的列读成行号列；它不是字典、点到的列不在、那一列不是 I32、目标不是这份文件里的 domain = 读不懂。文件头里别的键都是说明。
 //   第二十六刀：行号列一律可以空着，所以 index_of 点到的列必须带 .has，没有 = 读不懂（契约 10）。edited 2026-11-26 by Claude Opus 5.5
-import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
-import type { ColumnInit, ColumnSpec, Json } from "../undo/index.ts";
+import { rowNumberTarget, type AssetDoc, type AssetReader, type Guid } from "../asset-workpiece/index.ts";
+import { liveRenumber, type ColumnInit, type ColumnSpec, type Json } from "../undo/index.ts";
 import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../binary-layout/index.ts";
 
 export const WIDTH = 160;
@@ -184,8 +184,7 @@ export function writeGeometry(r: AssetReader, guid: Guid): Uint8Array {
   const domains = r.domains(guid), ixOf: [string, string][] = [];
   const live = new Map<string, number[]>(), renum = new Map<string, Int32Array>();
   for (const k of domains) {
-    const t = r.table(guid, k)!, n = t.end, ids = new Int32Array(n).fill(-1), keep: number[] = [];
-    for (let i = 0; i < n; i++) if (t.alive(i)) { ids[i] = keep.length; keep.push(i); }
+    const t = r.table(guid, k)!, { map: ids, keep } = liveRenumber(t);   // 乙 6：和填洞同一份算法
     // 大刀第二十八刀（统筹 11-26）：文件里只有列，行数没地方写；有活着的行却一列都没有 = 存了再开行就没了，不许悄悄丢。
     if (keep.length > 0 && t.columns().length === 0) throw new CannotWriteError(`${guid}: domain ${k} has ${keep.length} live rows but no columns, which the file cannot hold`);
     live.set(k, keep); renum.set(k, ids);
@@ -196,10 +195,11 @@ export function writeGeometry(r: AssetReader, guid: Guid): Uint8Array {
     for (const spec of t.columns()) {
       const full = `${k}.${spec.name}`, w = spec.width ?? 1, n = keep.length;
       let map: Int32Array | undefined;
-      if (spec.type === "index") {
-        map = renum.get(spec.of!);
-        if (!map) throw new CannotWriteError(`${guid}: column ${full}: of ${JSON.stringify(spec.of)} is not a domain it has`);
-        ixOf.push([full, spec.of!]);
+      const of = rowNumberTarget(spec);
+      if (of !== null) {
+        map = renum.get(of);
+        if (!map) throw new CannotWriteError(`${guid}: column ${full}: of ${JSON.stringify(of)} is not a domain it has`);
+        ixOf.push([full, of]);
       }
       const src = t.column(spec.name), has = t.has(spec.name);
       const data = DT[spec.type].make(n * w);

@@ -29,7 +29,7 @@
 
 import { Arrays, Blobs, Gestures, JsonStore, RangedBytes, RefusedError, Workpiece, show } from "../undo/index.ts";
 import { DerivedList } from "../derived/index.ts";
-import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
+import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 
 /** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_timestamp"]);
@@ -167,6 +167,9 @@ function anyLiveValue(t: ArrayTable, column: string): boolean {
   return false;
 }
 /** 一列里这些行（null = 全部活着的行）的每一格都指着 T 里活着的一行；不是 = 第一处的说法。 */
+/** 乙 5（第五十八刀）：「这一列指着同一样东西里的哪张表」只在这一处说——行号列（type index）交回它声明的那种图元（of），别的列交回 null。
+ *  落定前的规矩、写成字节的那一头、填洞都问它。 */
+export function rowNumberTarget(spec: ColumnSpec): string | null { return spec.type === "index" ? spec.of! : null; }
 function scanIndex(t: ArrayTable, column: string, w: number, target: ArrayTable, to: string, rows: Iterable<number> | null): string | null {
   const data = t.column(column), has = t.has(column);
   const one = (row: number): string | null => {
@@ -183,8 +186,9 @@ function indexCheckOne(r: AssetReader, guid: Guid, a: AssetChange | null): strin
   for (const domain of r.domains(guid)) {
     const t = r.table(guid, domain)!, tc = a?.tables.get(domain), domainNew = !!a && a.tablesAdded.includes(domain);
     for (const spec of t.columns()) {
-      if (spec.type !== "index") continue;
-      const to = spec.of!, full = `${domain}.${spec.name}`, target = r.table(guid, to);
+      const to = rowNumberTarget(spec);
+      if (to === null) continue;
+      const full = `${domain}.${spec.name}`, target = r.table(guid, to);
       let rows: Iterable<number> | null = null, colNew = true;
       if (a) {
         colNew = domainNew || !!tc?.columnsAdded.includes(spec.name);

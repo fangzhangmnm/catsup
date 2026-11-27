@@ -849,6 +849,14 @@ function buildRec(a: Arrays, base: Base): Rec {
   return rec;
 }
 
+/** 乙（第五十八刀）：「活行 → 新号」的算法只有这一份，写成字节的那一头和填洞共用（性质：填完的号 = 写出去再读回来的号）。
+ *  活行照原来的先后排紧：map[旧号] = 新号（不活的 = -1），keep[新号] = 旧号。随 end 涨。 */
+export function liveRenumber(t: Pick<ArrayTable, "end" | "alive">): { readonly map: Int32Array; readonly keep: number[] } {
+  const n = t.end, map = new Int32Array(n).fill(-1), keep: number[] = [];
+  for (let i = 0; i < n; i++) if (t.alive(i)) { map[i] = keep.length; keep.push(i); }
+  return { map, keep };
+}
+
 export interface ArrayTable {
   readonly name: string;
   readonly end: number;
