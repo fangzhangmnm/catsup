@@ -123,24 +123,23 @@ export class AssetSceneSource implements SceneSource {
     return { count: ids.length, ids: Float64Array.from(ids), matrices: m };
   }
 
-  placementOf(path: readonly string[]): { readonly pool: PoolId; readonly index: number } | null {
+  placementOf(path: readonly string[]): { readonly pool: PoolId; readonly id: number } | null {
     const t = this.#t, id = t.instance(path);
     if (id === undefined || whyNotDrawn(t, id, this.#eyeOpen) !== null) return null;
     const pool = t.asset(id);
     if (!this.#isMesh(pool)) return null;
-    const index = this.#rowsOf(pool).indexOf(id);
-    return index < 0 ? null : { pool, index };
+    return this.#rowsOf(pool).includes(id) ? { pool, id } : null;   // 画得出来 = 在 placements 里（往上一路都画）
   }
 
-  /** 每一条路径下面（含它自己）画得出来的每一份摆放（大刀第三十五刀：选中的部件整个标出来）。号 = placements 的先后。 */
-  placementsUnder(paths: readonly (readonly string[])[]): { readonly pool: PoolId; readonly index: number }[] {
-    const out: { pool: PoolId; index: number }[] = [];
+  /** 每一条路径下面（含它自己）画得出来的每一份摆放（大刀第三十五刀：选中的部件整个标出来）。id = placements 的 ids 里的那一个。 */
+  placementsUnder(paths: readonly (readonly string[])[]): { readonly pool: PoolId; readonly id: number }[] {
+    const out: { pool: PoolId; id: number }[] = [];
     if (!paths.length) return out;
-    const t = this.#t, at = new Map<Guid, Map<InstanceId, number>>(), seen = new Set<InstanceId>();
-    const indexOf = (pool: Guid, id: InstanceId): number | undefined => {
+    const t = this.#t, at = new Map<Guid, Set<InstanceId>>(), seen = new Set<InstanceId>();
+    const drawnIn = (pool: Guid, id: InstanceId): boolean => {
       let m = at.get(pool);
-      if (!m) at.set(pool, (m = new Map(this.#rowsOf(pool).map((x, k) => [x, k] as const))));
-      return m.get(id);
+      if (!m) at.set(pool, (m = new Set(this.#rowsOf(pool))));
+      return m.has(id);
     };
     for (const h of paths) {
       const id = t.instance(h);
@@ -148,7 +147,7 @@ export class AssetSceneSource implements SceneSource {
       this.#dfs(id, (r, asset) => {
         if (seen.has(r)) return false;
         seen.add(r);
-        if (this.#isMesh(asset)) { const k = indexOf(asset, r); if (k !== undefined) out.push({ pool: asset, index: k }); }
+        if (this.#isMesh(asset) && drawnIn(asset, r)) out.push({ pool: asset, id: r });
         return true;
       });
     }

@@ -459,7 +459,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       for (const sc of scenes) {
         if (!d.gestureOpen) { const t = d.instances(sc.root); for (const pool of sc.src.pools()) { const pl = sc.src.placements(pool); for (let k = 0; k < pl.count; k++) {
           const id = pl.ids[k] as InstanceId, at = sc.src.placementOf(t.path(id));
-          if (!at || at.pool !== pool || at.index !== k) fail(i, a.name, `scene from ${sc.root}: placementOf(path of placement ${k} of ${pool}) = ${J(at)}`);
+          if (!at || at.pool !== pool || at.id !== id) fail(i, a.name, `scene from ${sc.root}: placementOf(path of placement ${k} of ${pool}, row ${id}) = ${J(at)}`);
           if (k > 0 && !(id > pl.ids[k - 1])) fail(i, a.name, `scene from ${sc.root}: placements of ${pool} are not in id order at ${k} (${pl.ids[k - 1]} then ${id})`);
           if (t.asset(id) !== pool) fail(i, a.name, `scene from ${sc.root}: placement ${k} of ${pool} is row ${id}, which places ${t.asset(id)}`);
         } } }

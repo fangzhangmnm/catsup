@@ -101,6 +101,8 @@ interface GpuPool {
   sphere: { c: Vec3; r: number } | null;
   /** 摆放的矩阵（每个 12 个双精度）+ 每个摆放一组槽节点。 */
   mats: Float64Array; nodes: SlotNodes[];
+  /** 每个摆放是上游哪一行（位置表的 ids，第五十三刀）：标记 / 赢的那一层认这个，不认第几个。 */
+  ids: Float64Array;
   /** 显卡上这份占的字节（上传那一下数好；数组放掉之后数不了）。 */
   bytes: number;
   /** 收到的那一份的摘要（大刀第四十五刀：几何在交给显卡之前算、位置表收到时算；只留摘要，不留数组）。 */
@@ -689,9 +691,9 @@ export class Renderer3 implements RenderProvider {
       this.pbr.ground.layers.set(GROUND_LAYER); this.scene.add(this.pbr.ground);
     }
     this.perf.time("syncSource", () => this.syncSource());   // 取账：变了的那几份重拿（null = 全部重拿）
-    const fr = input.front?.() ?? null, frontKey = fr ? fr.map((x) => `${x.pool}#${x.index}`).sort().join("|") : "*";
+    const fr = input.front?.() ?? null, frontKey = fr ? fr.map((x) => `${x.pool}#${x.id}`).sort().join("|") : "*";
     const dk = `${this.contentGen}:${this.lineStyleInUse()}:${this.framePreset.id}:${this.frameScreen.id}:${frontKey}`;
-    if (dk !== this.dressKey) { this.dressKey = dk; this.dress(fr ? new Set(fr.map((x) => `${x.pool}#${x.index}`)) : null); }
+    if (dk !== this.dressKey) { this.dressKey = dk; this.dress(fr ? new Set(fr.map((x) => `${x.pool}#${x.id}`)) : null); }
     this.syncPaper(cam3);   // 平涂 / 地面 / 遮蔽（剪纸）：没用到 = 地面藏着、什么都不建
     this.syncMarks(input.marks ? input.marks() : []);   // 标记（选中 / 悬停的面换材质槽；刀 b）：行号经 face / edge 对照换成顶点段
 
@@ -960,8 +962,8 @@ export class Renderer3 implements RenderProvider {
     const pl = this.source!.placements(pool);
     if (pl.count === 0) { this.dropPool(pool); return false; }
     let g = this.gpus.get(pool), fresh = false;
-    if (!g) { g = { faces: null, lines: null, face: EMPTY_I32, edge: EMPTY_I32, faceRev: null, edgeRev: null, sphere: null, mats: pl.matrices, nodes: [], bytes: 0, heldGeo: null, heldPlace: null }; this.gpus.set(pool, g); fresh = true; }
-    g.mats = pl.matrices; g.heldPlace = placementsDigest(pl);
+    if (!g) { g = { faces: null, lines: null, face: EMPTY_I32, edge: EMPTY_I32, faceRev: null, edgeRev: null, sphere: null, mats: pl.matrices, ids: pl.ids, nodes: [], bytes: 0, heldGeo: null, heldPlace: null }; this.gpus.set(pool, g); fresh = true; }
+    g.mats = pl.matrices; g.ids = pl.ids; g.heldPlace = placementsDigest(pl);
     while (g.nodes.length > pl.count) this.dropNode(g.nodes.pop()!);
     while (g.nodes.length < pl.count) g.nodes.push(this.makeSlotNodes());
     for (let i = 0; i < pl.count; i++) setMatrix(g.nodes[i].root, pl.matrices.subarray(12 * i, 12 * i + 12) as unknown as Xform12);
@@ -1062,7 +1064,7 @@ export class Renderer3 implements RenderProvider {
   private dress(front: Set<string> | null): void {
     for (const [pool, g] of this.gpus) g.nodes.forEach((n, i) => {
       n.root.visible = true;
-      const isFront = !front || front.has(`${pool}#${i}`);   // 深度优先级档：共面时赢的那一层（面 DEPTH.face，别的 DEPTH.faceOther）
+      const isFront = !front || front.has(`${pool}#${g.ids[i]}`);   // 深度优先级档：共面时赢的那一层（面 DEPTH.face，别的 DEPTH.faceOther）
       const paper = this.framePreset.material.shade === "flat" ? this.paper : null;   // 平涂（剪纸）：纸的那组材质，深度偏移档照旧
       const tron = this.framePreset.material.shade === "tron" ? this.tron : null;      // CRT Tron：深色面 + 青线；选中面认领成橙色
       const pbr = this.framePreset.material.shade === "pbr" ? this.pbr : null;          // 铸铜：有光照的表面，不借模型颜色
@@ -1089,9 +1091,9 @@ export class Renderer3 implements RenderProvider {
   // 之后照旧：有标记的网格换成「共享源几何的属性 + 自己的索引」，普通的在前、每个材质槽的标记段接在后面 = 不重叠、不画两遍。指着不在的行、不在的摆放 = 当没有。
   private syncMarks(marks: readonly Mark[]): void {
     const byNode = new Map<string, Mark[]>();
-    for (const m of marks) { const k = `${m.pool}#${m.index}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); }
+    for (const m of marks) { const k = `${m.pool}#${m.id}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); }
     for (const [pool, g] of this.gpus) g.nodes.forEach((n, i) => {
-      const ms = byNode.get(`${pool}#${i}`) ?? [];
+      const ms = byNode.get(`${pool}#${g.ids[i]}`) ?? [];
       const key = ms.length ? ms.map((m) => `${m.domain}:${m.material}:${m.rows ? Array.from(m.rows).join(",") : "*"}`).sort().join("|") : "";
       if (n.markKey === key) return;
       n.markKey = key;

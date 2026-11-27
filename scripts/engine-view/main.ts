@@ -79,7 +79,9 @@ const dots: HTMLDivElement[] = [];
 function placeDots(): void {
   let k = 0;
   for (const p of points) {
-    const m = source.placements(p.pool).matrices.subarray(12 * p.index, 12 * p.index + 12), pos = doc.reader.table(p.pool, "point")!.column("position");
+    const pl = source.placements(p.pool), at = pl.ids.indexOf(p.id);   // 第五十三刀：标记认摆放的 id
+    if (at < 0) continue;
+    const m = pl.matrices.subarray(12 * at, 12 * at + 12), pos = doc.reader.table(p.pool, "point")!.column("position");
     for (const r of p.rows) {
       const x = pos[3 * r] * 1e-6, y = pos[3 * r + 1] * 1e-6, z = pos[3 * r + 2] * 1e-6;
       const q = cam.project({ x: m[0] * x + m[1] * y + m[2] * z + m[3], y: m[4] * x + m[5] * y + m[6] * z + m[7], z: m[8] * x + m[9] * y + m[10] * z + m[11] }, vp);
@@ -156,7 +158,7 @@ function info() {
     dot.style.display = "none"; marks = []; fromData = false;
     if (hit && hit.domain !== "point") {
       const pl = source.placementOf(hit.path);
-      if (pl) marks = [{ pool: pl.pool, index: pl.index, domain: hit.domain, rows: [hit.row], material: hit.domain === "face" ? "faceSelected" : "edgeSelected" }];
+      if (pl) marks = [{ pool: pl.pool, id: pl.id, domain: hit.domain, rows: [hit.row], material: hit.domain === "face" ? "faceSelected" : "edgeSelected" }];
     } else if (hit) {
       const q = cam.project(hit.at, vp);
       if (q) { dot.style.left = `${q.x}px`; dot.style.top = `${q.y}px`; dot.style.display = "block"; }

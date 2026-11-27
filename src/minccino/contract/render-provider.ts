@@ -19,9 +19,9 @@ import type { OverlayCtx, OverlayItem } from "../overlay/index.ts";
 export type FaceSlot = "faceSelected" | "faceHover" | "faceDim";
 /** 线的材质槽（标记用）：edgeSelected / edgeHot / edgeWarn = 按段换材质（选中蓝 / 刮擦·悬停红 / 检查橙；点线面同一个标准，不走叠加层，2026-10-29 Opus）；edgeDim = 淡出的边（整块换材质）；edgeHidden = 被挡住的那段再画一遍（深度模式 hidden，叠着画；X 光开 = 编辑器提交、关 = 不提交，刀 d / T73）。 */
 export type LineSlot = "edgeDim" | "edgeHidden" | "edgeSelected" | "edgeHot" | "edgeWarn";
-/** 改画的段（大刀第三十三刀）：哪一份几何的第几个摆放上，哪几张面 / 哪几条边（面那张表 / 边那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
+/** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放上（id = 位置表 ids 里的那一个），哪几张面 / 哪几条边（面那张表 / 边那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
  *  变淡 = 整个摆放的一条（faceDim / edgeDim，不给 rows）。指着不在的行、不在的摆放 = 当没有。 */
-export interface Mark { readonly pool: PoolId; readonly index: number; readonly domain: "face" | "edge"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot }
+export interface Mark { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot }
 export interface FrameInput {
   readonly camera: CameraSource;
   readonly viewport: ViewportSize;
@@ -33,7 +33,7 @@ export interface FrameInput {
   /** 标记（选中 / 悬停的面 / 边换材质槽）；取完账之后才调；不给 = 没有。 */
   readonly marks?: () => readonly Mark[];
   /** 共面时赢的那几个摆放；不给 = 都一样。 */
-  readonly front?: () => readonly { readonly pool: PoolId; readonly index: number }[];
+  readonly front?: () => readonly { readonly pool: PoolId; readonly id: number }[];
   /** 叠加层内容（消费方算，引擎给量尺）；不给 = 没有。 */
   readonly overlay?: (ctx: OverlayCtx) => readonly OverlayItem[];
 }

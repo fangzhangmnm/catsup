@@ -19,7 +19,7 @@ export interface SceneSource {
   /** 一份几何的全部放置。零个 = 这份几何不画了，引擎可以放掉。 */
   placements(pool: PoolId): PoolPlacements;
   /** 反查：这条路径（从根下来的部件 GUID）现在是哪一份几何的第几个放置。不在、不画 = null。 */
-  placementOf(path: readonly string[]): { readonly pool: PoolId; readonly index: number } | null;
+  placementOf(path: readonly string[]): { readonly pool: PoolId; readonly id: number } | null;
 }
 export interface SceneCursor {
   /** 上一次 take（或开账）到现在要重拿的。什么都没变 = 两个空的。null = 全部重拿（开账后的第一次；上游从头重算过）。
