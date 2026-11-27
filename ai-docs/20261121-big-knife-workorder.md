@@ -7702,3 +7702,75 @@ export interface PerAsset<V> { get(guid: Guid): V; forgetExcept(keep: ReadonlySe
 **常驻的检查**：不超过一条，比如手柄弹出来、换朝向、收起这一串之后工件一个字节没变（手柄的状态不进工件）。
 
 **报**：三句 + 图（手柄弹出来；换一次朝向；拖一根箭头到一半）+ 页面上原来写死了哪几样、现在各走哪个角色。
+
+## （没编号，等 user 定）立起几何的中间层：算法和元婴隔开（时间没批；统筹估 30 分钟；建议放在第四十四刀之后、挤出插入倒角之前）
+
+> written 2026-11-26 19:0x by Claude Fable 5.2（Catsup统筹）。**user 没定方向和时间之前不开工。**
+
+**user 说的**
+
+- 1.737：「然后复杂的几何操作，是否应该自由建模抽象出一个中间服务层，读的是asset，但是以后我们写几何代码的时候不应该知道asset，我建议要，然后以后硬表面建模也有这个中间层？」
+- 1.738：「好处就是把算法，比如环切之类的，和元婴隔开。最好是尽量窄一点，接口的用处就是告诉你你需要什么不需要什么」
+
+**现状（统筹核过）**：雏形有了——读的那一半（`lib/mesh`、`kernel/adjacency.ts`）、加点建面这些小函数（`kernel/atoms.ts`）、来历（`kernel/provenance.ts`）。没立成一层：算法和命令的壳混在 `src/freeform/commands.ts` 一个文件里；命令里有三处直接读表；小函数的接口上还带着「点名写某一列」这种不归算法管的口。
+
+**三层（统筹的分法，等 user 点头）**
+
+| 层 | 文件 | 认识 | 不认识 |
+|---|---|---|---|
+| 命令的壳 | `src/freeform/commands.ts` | asset（哪样东西、写的面）、参数、做完之后选着什么、`comment` 往上交 | 几何怎么算 |
+| 几何的服务（中间层） | `src/freeform/kernel/` | 下面读写 asset 的表、照来历填别的列；对上只说几何的话 | 是哪条命令在用它 |
+| 几何的算法 | `src/freeform/ops/<操作名>.ts`，一个操作一个文件 | 只认识下面两个接口，加数学库 | asset、表和列、戳、撤销的一步、选区、别的东西、文档 |
+
+**接口（这一层的全部；放在 `src/freeform/kernel/edit-mesh.ts`，只有类型）**
+
+```ts
+/** 只读的网格。算法和工具读几何只经它。一个图元 = 它那种图元里的一个行号。 */
+export interface MeshView {
+  pointAlive(p: number): boolean; edgeAlive(e: number): boolean; faceAlive(f: number): boolean;
+  /** 点在哪（米）。成批：rows 里每个点三个数，写进 out。 */
+  pointAt(p: number): readonly [number, number, number];
+  pointsAt(rows: ArrayLike<number>, out: Float64Array): void;
+  /** 一张面的一圈点（照先后）；一条边的两个点。 */
+  ringPoints(f: number): number[]; edgePoints(e: number): readonly [number, number];
+  /** 谁挨着谁。 */
+  edgeRowsOfPair(a: number, b: number): number[]; facesOnPair(a: number, b: number): number[];
+  edgesOfPoint(p: number): number[]; facesOfPoint(p: number): number[]; pointUsed(p: number): boolean;
+}
+/** 能改的网格。算法改几何只经它。每一下申报来历（哪一种、从谁来）；别的列填什么不归算法管。 */
+export interface EditMesh extends MeshView {
+  /** 这条命令开始时的样子（不跟着改）。 */
+  readonly start: MeshView;
+  addPoints(...): number[]; movePoints(...): void; copyPoints(...): number[];
+  buildFaces(...): { faces: number[]; edges: number[] }; addEdges(...): { rows: number[]; added: number[] };
+  splitEdge(...); splitFace(...); joinFaces(...); joinEdges(...); weldPoints(...); setRing(...);
+  deleteFaces(rows): void; deleteEdges(rows): void; deletePoints(rows): void; flipFaces(rows): void;
+  /** 做成了但有要抱怨的（跳过了几处、被夹住了）。一小块普通数据：代号加几个数。 */
+  comment(c: { readonly code: string; readonly [k: string]: string | number }): void;
+}
+```
+
+- 参数的样子照现在 `Atoms` 上的，没做的照旧明着抛；这一刀不新做小函数。
+- **接口上没有的**：哪样东西（guid）、表、列、戳、撤销、选区、「点名写某一列」。写选区、写边的标记留在壳里：壳开中间层时另拿到一个写列的口和这条命令的账（新长了哪些、谁是谁的一份），算法拿不到。
+- `kernel/atoms.ts` 改名跟着接口走（`edit-mesh-on-asset.ts` 这一类，你起），原来定的改名 `core` 不用了。
+
+**这一刀搬什么**
+
+1. 已经换成新写法的五条命令（新建、删除、补面、翻面、边的标记）：几何那一段搬进 `ops/`，一个操作一个文件，签名 `(m: EditMesh, 参数) => 给壳用的普通数据`；壳留在 `commands.ts`：查参数 → 开中间层 → 叫算法 → 写选区。`kernel/make-face.ts`（填面的规矩）是算法，搬进 `ops/`。
+2. 命令里三处直接读表的，收到接口后面。
+3. **守卫**：`src/freeform/ops/` 下的文件只许 import `../kernel/edit-mesh.ts`（类型）、`lib/exact-math`、同一个目录。弄坏一次确认会红。
+4. 工具读几何的口先开好不接：`ToolCtx` 上 `meshView(asset): MeshView | null`（挤出要法向、以后的选成环要邻接，都从它读，不读表）。
+5. `comment` 这一刀只到中间层：记在这条命令的账上，壳读得到。往上交到文档（`gestureComments`）是元婴的口，挤出插入倒角那一刀开头做。
+6. 还走老内核转接的七条不动。
+
+**硬表面**：这一刀不做。到时候同样三层，中间层自己一份（平面、带洞的环、组是它的词）；底下「来历决定别的列填什么」那一套两家共用。
+
+**常驻的检查**：不新加（守卫那一条算结构上的）。纯搬：现成的全绿、五条命令的乱走一个数不变。
+
+**量**：一万面五条命令各一次，改前改后并排（不该量得出差别；差了 = 接口那一层写啰嗦了，报我）。
+
+**不许做的**：给接口加上面没列的口；算法文件里出现 guid、表、列的名字；为了搬去改算法；做内存版的第二个实现。
+
+**停下来问的**：有一条算法离了表读不了它要的东西（说明接口缺一句，报我，我定加不加）；壳和算法之间要传的东西说不清归谁。
+
+**报**：三句 + `ops/` 下现在有哪些文件、各多少行 + 接口最后的样子 + 上面的数。做完停下，等 user。
