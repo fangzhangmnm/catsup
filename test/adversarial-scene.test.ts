@@ -8,6 +8,7 @@ import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Docume
 import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { walkDocument, deepLook, gid, pid, SCENE, type ScriptStep } from "./document-walk-kit.ts";
+import { openSnapCache } from "../src/snap/cache.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
@@ -59,6 +60,9 @@ const P = (...ps: number[]) => ps.map(pid).join("/");
 const selectionPhoto = (d: Document, name: string) => { const p = d.derived.photos().find((x) => x.name === name); return p ? J(p.snapshot) : "none"; };
 
 let was5 = new Map<string, readonly number[]>(), rootWas = -1, ids5: number[] = [], selWas = "";
+let base7 = "", base9 = "";
+const L2 = [pid(2), pid(3)];   // 以 2 为根的第二层（第 6 条之后编辑器站在这里）
+const world11 = (d: Document): number => { const c = openSnapCache(d as never, "Snap11"); try { return c.world(gid(2), L2).find(L2); } finally { c.close(); } };
 let base8 = "", after8 = "", top8: unknown = null, got8: unknown = null, threw8 = "";
 const setK = (v: number): Call => ({ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [0], values: [v] } });
 const adjust = (cs: readonly Call[]) => (d: Document) => { base8 = deepLook(d); top8 = d.topHistoryStep(); threw8 = ""; try { got8 = d.adjustLastGesture(d.topHistoryStep()!, cs); } catch (e) { got8 = "threw"; threw8 = String((e as Error).message); } };
@@ -146,6 +150,30 @@ const ATTACKS: readonly ScriptStep[] = [
     check: (d) => (got8 !== null ? `commands that change nothing should give null, gave ${J(got8)} ${threw8}` : deepLook(d) === base8 ? null : `commands that change nothing changed the document or its history: ${where(base8, deepLook(d))}`) },
   { name: "8 redo it with a command that throws: back as it was", run: adjust([{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [99], values: [1] } }]),
     check: (d) => (got8 !== "threw" ? `a command that throws should throw out of the redo, gave ${J(got8)}` : deepLook(d) === base8 ? null : `after the redo threw, the document or its history is not as it was: ${where(base8, deepLook(d))}`) },
+  // 7. 一笔里追加、立记号、追加、倒回记号、再追加、发布一帧、取消——回到原样（连撤销历史）
+  { name: "7 one stroke: add, mark, add, back to the mark, add, show a frame, cancel",
+    run: (d) => {
+      base7 = deepLook(d);
+      d.beginGesture("attack 7");
+      d.appendCommand(setK(31).name, setK(31).args);
+      const m = d.insertMark();
+      d.appendCommand(setK(32).name, setK(32).args);
+      d.rollbackToMark(m);
+      d.appendCommand(setK(33).name, setK(33).args);
+      d.publishFrame();
+      d.cancelGesture();
+    },
+    check: (d) => (deepLook(d) === base7 ? null : `after the cancel the document or its history is not as it was: ${where(base7, deepLook(d))}`) },
+  // 9. 自由建模删一个点（留洞）、落定、再加一个点（填洞）、撤销两步——行和内容回到原样
+  { name: "9 freeform: delete a point, leaving a hole", before: (d) => { base9 = deepLook(d, false); },
+    calls: [{ name: "mesh.deleteElements", args: { guid: gid(5), points: [0] } }] },
+  { name: "9 add a point (into the hole)", calls: [{ name: "asset.addElements", args: { guid: gid(5), domain: "point", count: 1, values: { position: [9, 9, 9] } } }] },
+  { name: "9 undo twice: rows and content as before the delete", run: (d) => { d.undo(); d.undo(); },
+    check: (d) => (deepLook(d, false) === base9 ? null : `two undos do not give back the rows and content from before the delete: ${where(base9, deepLook(d, false))}`) },
+  // 11. 进到第二层，问吸附的世界；把这一层删掉再问——交「没有」
+  { name: "11 ask the snap world in the second layer", run: () => {}, check: (d) => (world11(d) >= 0 ? null : "the snap world does not find the second layer it stands in") },
+  { name: "11 delete that layer, ask again: none", calls: [{ name: "part.delete", args: { owner: gid(3), parts: [pid(3)] } }],
+    check: (d) => { const k = world11(d); return k === -1 ? null : `after the layer was deleted the snap world still finds it (at ${k})`; } },
   // 10. 掺坏参数的命令（坏的数、不活的行、不在的东西）——被拒，没变
   { name: "10 a number out of range", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [0], values: [2147483648] } }] },
   { name: "10 a row that is not alive", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [99], values: [1] } }] },
