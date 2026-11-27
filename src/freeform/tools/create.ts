@@ -198,7 +198,7 @@ export const CREATE_TOOL: Tool = {
     if (!P) { ctx.hint(`拉出：不认识的形状 ${String(ctx.config.options.kind)}`); return null; }
     const tapSize = Number(ctx.config.options.size), lockAspect = !!ctx.config.options.lockAspect;
     const LM = ctx.activeMatrix();   // 这一层摆在世界里的矩阵：问表（第五十三刀；以前这里走一遍文件）
-    if (!LM) { ctx.hint("拉出：现在这一层在实例化物体的表上没有这一行"); return null; }
+    if (!LM) { ctx.hint("拉出：当前这一层已经不在了"); return null; }
     const CF = ctx.world().frame;   // 上下文坐标架（老的 contextFrame）：按下那一刻的
     const { world: f, plan } = planOf(kind, A, LM, CF);   // f = 底面的坐标架（还没转）：拖长宽比量在它的两根轴上，第二步的环也画在它上面
     const slop = (TAP_RULES[at.device] ?? TAP_RULES.mouse).slop;
