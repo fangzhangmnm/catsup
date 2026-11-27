@@ -1,5 +1,6 @@
 // src/freeform/commands.ts —— 大刀第三十刀：十二条 mesh.* 上层命令（施工单 ai-docs/20261121-big-knife-workorder.md「第三十刀」）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。肉身，不是契约：这里错了，文档还是对的。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，五十一刀之后的三件之一）：命令自己查出来的情况换成自己的代号带字段（assetNotFound / rowNotAlive / tooFewElements / axesNotIndependent，暂定）；读不出来照旧抛。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀⑤）：自己的 BadArgs 和 mayHaveWritten 删掉，抛登记那一层的 CommandCanceled（user 1.779 定名）、写过没有问通行证。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十九刀）：查参数不过改成说一句 badArgs（CommandCanceled + def 接住）；老内核 / 算法说不行照旧抛（refuse）。
 // 每条都是一层薄壳：查参数 → 把这样东西的几何读进老内核（kernel-bridge 的 loadKernel）→ 跑一条现成的老内核操作 → 把差写回表（writeBack）。
@@ -37,6 +38,8 @@ const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
 /** 这一次叫命令开过的新内核（meshOf 记）：命令照常结束后，算法记在账上的话（MeshEdit.comment）由 def 逐条转给文档。 */
 let opened: MeshGlue[] = [];
 function fail(cmd: string, what: string): never { throw new CommandCanceled({ code: "badArgs", why: `${cmd}: ${what}` }); }
+/** 命令自己查出来的情况（代号统筹 11-26 定，暂定）：代号 + 字段；why 只给开发。数、范围、选项这类参数的样子照旧走 fail（badArgs）。 */
+function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never { throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` }); }
 /** 算法 / 老内核 / 写回说不行（规矩 ④）：普通的错，照旧往外抛。 */
 function refuse(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -44,9 +47,9 @@ const has = (a: Args, k: string) => Object.prototype.hasOwnProperty.call(a, k) &
 
 /** 读进老内核。东西不在 / 认不出 = 抛。 */
 function load(cmd: string, w: AssetWriter, g: Guid): KernelWork {
-  if (!w.has(g)) fail(cmd, `guid: ${g} is not in this file`);
+  if (!w.has(g)) cancel(cmd, "assetNotFound", { guid: g }, `guid: ${g} is not in this file`);
   const r = loadKernel(w, g);
-  if (r.kind !== "loaded") fail(cmd, `${g} is not freeform geometry: ${r.detail}`);
+  if (r.kind !== "loaded") refuse(cmd, `${g} is not freeform geometry: ${r.detail}`);   // 读的那一层只说「读不出来」= 数据坏了，照旧抛
   return r.work;
 }
 /** 行号 → 内核的号（规矩 ①）。 */
@@ -55,7 +58,7 @@ function ids(cmd: string, work: KernelWork, d: Dom, v: unknown, field: string): 
   for (const r of v === undefined ? [] : Array.from(v as ArrayLike<number>)) {
     if (!Number.isInteger(r)) fail(cmd, `${field}: ${r} is not a row number`);
     const id = work.idOfRow(d, r);
-    if (id < 0) fail(cmd, `${field}: row ${r} is not a live ${d}`);
+    if (id < 0) cancel(cmd, "rowNotAlive", { kind: d, row: r }, `${field}: row ${r} is not a live ${d}`);
     if (seen.has(id)) fail(cmd, `${field}: row ${r} is given twice (or is the same ${d} as another row given)`);
     seen.add(id); out.push(id);
   }
@@ -84,15 +87,15 @@ function tOnEdge(w: AssetWriter, g: Guid, work: KernelWork, row: number, e: numb
 /** 选区三样（点 / 边 / 面），至少一样不空。 */
 function selection(cmd: string, work: KernelWork, a: Args) {
   const s = { verts: ids(cmd, work, "point", a.points, "points"), edges: ids(cmd, work, "edge", a.edges, "edges"), faces: ids(cmd, work, "face", a.faces, "faces") };
-  if (!s.verts.length && !s.edges.length && !s.faces.length) fail(cmd, "give at least one of points, edges, faces");
+  if (!s.verts.length && !s.edges.length && !s.faces.length) cancel(cmd, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
   return s;
 }
 
 /** 开实现一（几何引擎写在这样东西的表上）：交给算法的 mesh、留给胶水的 glue（写列的口、这条命令的账）。东西不在 / 认不出 = 抛。 */
 function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid): { readonly mesh: EditMesh; readonly glue: MeshGlue } {
-  if (!w.has(g)) fail(cmd, `guid: ${g} is not in this file`);
+  if (!w.has(g)) cancel(cmd, "assetNotFound", { guid: g }, `guid: ${g} is not in this file`);
   const r = openEditMesh(w, p, g);
-  if (r.kind !== "ok") fail(cmd, `${g} is not freeform geometry: ${r.detail}`);
+  if (r.kind !== "ok") refuse(cmd, `${g} is not freeform geometry: ${r.detail}`);   // 同上：读不出来 = 照旧抛
   opened.push(r.glue);
   return r;
 }
@@ -102,7 +105,7 @@ function rowsOf(cmd: string, A: MeshView, d: Dom, v: unknown, field: string): nu
   for (const r of v === undefined ? [] : Array.from(v as ArrayLike<number>)) {
     if (!Number.isInteger(r)) fail(cmd, `${field}: ${r} is not a row number`);
     const ok = d === "point" ? A.pointAlive(r) : d === "edge" ? A.edgeAlive(r) : A.faceAlive(r);
-    if (!ok) fail(cmd, `${field}: row ${r} is not a live ${d}`);
+    if (!ok) cancel(cmd, "rowNotAlive", { kind: d, row: r }, `${field}: row ${r} is not a live ${d}`);
     let key = String(r);
     if (d === "edge") { const [a, b] = A.edgePoints(r); key = a < b ? `${a},${b}` : `${b},${a}`; }
     if (seen.has(r) || pairs.has(key)) fail(cmd, `${field}: row ${r} is given twice (or is the same ${d} as another row given)`);
@@ -152,7 +155,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     if (!KINDS.includes(kind)) fail(C, `kind: ${String(a.kind)} is not one of ${KINDS.join(", ")}`);
     const f = a.frame as Record<string, unknown>, fr = { o: vec(C, "frame.o", f.o), x: vec(C, "frame.x", f.x), y: vec(C, "frame.y", f.y), z: vec(C, "frame.z", f.z) };
     const det = fr.x.x * (fr.y.y * fr.z.z - fr.y.z * fr.z.y) - fr.x.y * (fr.y.x * fr.z.z - fr.y.z * fr.z.x) + fr.x.z * (fr.y.x * fr.z.y - fr.y.y * fr.z.x);
-    if (!(Math.abs(det) > 0)) fail(C, "frame: the three axes do not span space");
+    if (!(Math.abs(det) > 0)) cancel(C, "axesNotIndependent", {}, "frame: the three axes do not span space");
     const sz = vec(C, "size", a.size), flat = isFlat(kind);
     positive(C, "size[0]", sz.x); positive(C, "size[1]", sz.y);
     if (!flat) positive(C, "size[2]", sz.z);
@@ -171,7 +174,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     x.forEach((v, i) => finite(C, `xform[${i}]`, v));
     const rows = Array.from(a.points as ArrayLike<number>), seen = new Set<number>();
     for (const r of rows) {
-      if (!Number.isInteger(r) || !mesh.pointAlive(r)) fail(C, `points: row ${r} is not a live point`);
+      if (!Number.isInteger(r)) fail(C, `points: ${r} is not a row number`);
+      if (!mesh.pointAlive(r)) cancel(C, "rowNotAlive", { kind: "point", row: r }, `points: row ${r} is not a live point`);
       if (seen.has(r)) fail(C, `points: row ${r} is given twice`);
       seen.add(r);
     }
@@ -235,7 +239,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     }
     const { mesh } = meshOf(C, w, p, a.guid as Guid);
     const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
-    if (!faces.length && !edges.length && !points.length) fail(C, "give at least one of points, edges, faces");
+    if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     atomic(C, () => deleteElements(mesh, faces, edges, points));
     return NONE;
   });
@@ -244,7 +248,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     guid: GUID, faces: ROWS("the faces to inset"), distance: { shape: NUM, doc: "Inset distance, meters (more than 0)." },
   }, (w, p, a, C) => {
     const work = load(C, w, a.guid as Guid), fs = ids(C, work, "face", a.faces, "faces"), d = positive(C, "distance", a.distance);
-    if (!fs.length) fail(C, "faces: give at least one face");
+    if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     attempt(C, () => insetFaces(work.kernel, fs, d));
     return finish(C, w, p, a.guid as Guid, work);
   });
@@ -255,7 +259,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   }, (w, p, a, C) => {
     const work = load(C, w, a.guid as Guid), es = ids(C, work, "edge", a.edges, "edges"), wd = positive(C, "width", a.width);
     const seg = has(a, "segments") ? intIn(C, "segments", a.segments, 1, 64) : 1;
-    if (!es.length) fail(C, "edges: give at least one edge");
+    if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
     attempt(C, () => bevelEdges(work.kernel, es, wd, seg));
     return finish(C, w, p, a.guid as Guid, work);
   });
@@ -265,7 +269,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     target: { shape: { kind: "json" }, doc: "\"center\", \"first\", or [x, y, z] in meters." },
   }, (w, p, a, C) => {
     const work = load(C, w, a.guid as Guid), vs = ids(C, work, "point", a.points, "points");
-    if (vs.length < 2) fail(C, "points: give two or more points");
+    if (vs.length < 2) cancel(C, "tooFewElements", { kind: "point", need: 2, got: vs.length }, "points: give two or more points");
     const t = a.target === "center" || a.target === "first" ? a.target : Array.isArray(a.target) && a.target.length === 3 ? vec(C, "target", a.target) : fail(C, "target: \"center\", \"first\" or [x, y, z]");
     attempt(C, () => mergeVerts(work.kernel, vs, t));
     return finish(C, w, p, a.guid as Guid, work);
@@ -276,7 +280,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   }, (w, p, a, C) => {
     const { mesh } = meshOf(C, w, p, a.guid as Guid);
     const s = { points: rowsOf(C, mesh, "point", a.points, "points"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), faces: rowsOf(C, mesh, "face", a.faces, "faces") };
-    if (!s.points.length && !s.edges.length && !s.faces.length) fail(C, "give at least one of points, edges, faces");
+    if (!s.points.length && !s.edges.length && !s.faces.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     return atomic(C, () => fillFaces(mesh, s));   // 做不成 = 算法说一句（一格没写），交回空的
   });
 
@@ -286,7 +290,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const mark = a.mark as (typeof MARKS)[number];
     if (!MARKS.includes(mark)) fail(C, `mark: ${String(a.mark)} is not one of ${MARKS.join(", ")}`);
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges"), on = a.on === true;
-    if (!es.length) fail(C, "edges: give at least one edge");
+    if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
     // 没有几何的那一段（不改几何，只写边上的列）：整条是胶水，读写都经胶水的写列的口（第四十六刀）；列名在这里
     const write = (rows: readonly number[], vals: readonly (readonly [string, 1 | null])[]) => { for (const [col, v] of vals) glue.columns.write("edge", col, "bool", rows, rows.map(() => v)); };
     const isMarked = (e: number, m: EdgeMark) => markValues(m).every(([col, v]) => edgeHasMark(glue, col, e) === (v === 1));
@@ -302,7 +306,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
 
   def("mesh.flipFaces", "Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).", { guid: GUID, faces: ROWS("the faces to flip") }, (w, p, a, C) => {
     const { mesh } = meshOf(C, w, p, a.guid as Guid), fs = rowsOf(C, mesh, "face", a.faces, "faces");
-    if (!fs.length) fail(C, "faces: give at least one face");
+    if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     atomic(C, () => flipFaces(mesh, fs));
     return NONE;
   });

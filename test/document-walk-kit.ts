@@ -67,6 +67,8 @@ export const WALK_KIT_REGISTRATION: Registration = Object.freeze(KIT_REG);
 /** 大刀第三十五刀：part.setProperty 盖在哪几样属性上、各挑到几次（报「碰到没有」用；落没落得下来看 NAIVE_SEEN 的 walk: a transform / hidden / locked / layer）。 */
 export const SET_PROPERTY_SEEN: Record<string, number> = {};
 /** 第五十刀：换参数重做上一步走了哪几种（same = 一字不差交回原来的号；nothing = 跑出来没变；threw = 中间抛了；replaced = 顶替）。 */
+/** 命令说了一句、一格没写 = 拒（CommandCanceled 被登记那一层接住时说的代号）：登记那一层查样子的 badArgs + 命令自己查出来的情况（代号统筹 11-26 定，暂定）。 */
+export const CANCEL_CODES: ReadonlySet<string> = new Set(["badArgs", "assetNotFound", "rowNotAlive", "tooFewElements", "axesNotIndependent", "partAlreadyInOwner", "partNotInOwner", "targetIsCurrentOwner", "guidAlreadyUsed", "partsPlaceDifferentAssets"]);
 export const ADJUST_SEEN = { same: 0, nothing: 0, threw: 0, replaced: 0, redoEndBusy: 0 };   // redoEndBusy = 做的时候重做那一头还有别的步
 let adjustExtra = 0;
 /** part.setProperty：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / display.hidden / display.layer / edit.locked 之一；值多半是对的样子，少数乱写。 */
@@ -256,7 +258,7 @@ function badNumbers(report: (why: string) => void): WalkAction {
     //   run：一步里只有它 = 落定之后什么都不多（撤销历史也不多一步）；runPre：前面那条照常落定，撤一步 = 回到之前的数据；
     //   append：数据不变，手势的命令清单多它一条（它在清单里、重放时照样只说一句）；
     //   modify：它顶掉了上一条（上一条写的跟着没了，这是 Document 现在的做法）——再用上一条原来的参数改回去 = 整个回到这一下之前。
-    if (!refused && d.lastComments().some((c) => c.code === "badArgs")) { refused = true; said = true; }
+    if (!refused && d.lastComments().some((c) => CANCEL_CODES.has(c.code))) { refused = true; said = true; }   // 说了一句、样子不变就算拒（各种代号）
     if (!refused) { report(`a bad number was let in: ${call.name} ${JSON.stringify(call.args)}`); return; }
     if (!said || way === "run") { const after = deepLook(d); if (after !== before) report(`refusing ${call.name} (${said ? "said badArgs" : "threw"}, ${way}) changed something: ${firstChange(before, after)}`); return; }
     if (way === "runPre" && deepLook(d, false) !== dataBefore) d.undo();   // 前面那条什么都没写 = 这一步不进历史，不撤

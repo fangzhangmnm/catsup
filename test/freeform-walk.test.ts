@@ -5,7 +5,7 @@ import { describe, it, eq, assert, todo } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
-import { walkDocument, deepLook, type WalkAction } from "./document-walk-kit.ts";
+import { walkDocument, deepLook, CANCEL_CODES, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
 import { SNAP_SEEN } from "./snap-check.ts";
 import type { Call } from "../lib/undo/index.ts";
@@ -84,7 +84,7 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
   const g = (c.args as Record<string, unknown>).guid as Guid, before = snapOf(d, g);
   if (!before) return;
   try { d.runGesture([c]); } catch { return; }   // 文档说不行（参数不对、规矩不让）：不比
-  if (d.lastComments().some((x) => x.code === "badArgs")) return;   // 第四十九刀：查参数不过改成说一句 badArgs（一格没写）：同样不比
+  if (d.lastComments().some((x) => CANCEL_CODES.has(x.code))) return;   // 第四十九刀：查参数不过改成说一句 badArgs（一格没写）：同样不比
   const after = snapOf(d, g);
   if (!after) { crossBad.push(`${c.name}: the document's geometry is unreadable after it`); return; }
   const mem = openInMemory(before);
