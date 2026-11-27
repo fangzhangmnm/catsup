@@ -59,6 +59,9 @@ export interface ToolCtx {
   readonly layer: Guid | null;
   /** 这一层自己的图元选区（行号）。 */
   readonly selection: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
+  /** 现在这一层摆在世界里的矩阵（3 × 4，实例化物体的表上 activePath 那一行的 matrix；藏着的照样有行、照样交）。
+   *  这条路上没有这一行 = null（不编一个单位阵）。第五十三刀加（统筹 11-26：工具要这一层的矩阵就问表，不走一遍文件）。 */
+  activeMatrix(): Float64Array | null;
   /** 拾取和吸附读的那一份世界 + 这台相机下的屏幕索引。 */
   world(): SnapWorld;
   index(pf: PointerFrame, vp: Viewport): ScreenIndex | null;

@@ -27,6 +27,7 @@
 //     有变才重算（撤销、重做、小窗改值、工作台在外面改都这样接住）；写的时候什么都不做。拖着的时候轴是按下那一刻的、原点跟着预演走。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call, CommandComment } from "../../lib/undo/index.ts";
+import type { InstancedObjects } from "../../lib/expansion/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
@@ -86,6 +87,8 @@ interface TapRec { readonly fam: HandleFamily; readonly shown: boolean; readonly
 /** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
 export interface ToolDoc {
   readonly reader: AssetReader;
+  /** 这个根的实例化物体的表（document.instances；第五十三刀：ctx.activeMatrix 直接问它）。 */
+  instances(root: Guid): InstancedObjects;
   readonly gestureOpen: boolean;
   beginGesture(label: string): void;
   insertMark(): number;
@@ -143,6 +146,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const index = (pf: PointerFrame, vp: Viewport) => snap.index(world(), pf, vp);
     return {
       reader: doc.reader, sceneGuid: scene, scene: sc, layer,
+      activeMatrix: () => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(sc.activePath); return id === undefined ? null : t.matrix(id); },
       selection: { point: rows("point"), edge: rows("edge"), face: rows("face") },
       world, index,
       pick: (at) => { const w = world(); return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX, pointTolerance: MESH_VERT_HIT_PX }); },

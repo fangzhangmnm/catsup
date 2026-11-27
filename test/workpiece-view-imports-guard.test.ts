@@ -283,6 +283,20 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
   it("组名都照登记册的格式（是什么 · 两头 · 去向），一组至少一条", () => {
     for (const [k, v] of [...Object.entries(OUT), ...Object.entries(IN)]) { eq(k.split("·").length >= 3, true, k); eq(v.length > 0, true, k); }
   });
+  it("第五十三刀（统筹 11-26）：walk 只许在 lib/expansion 里面和点名的「从头走」对照里用；别处问实例化物体的表", () => {
+    const bad: string[] = [], seen = new Set<string>();
+    for (const d of WALK_SCAN) for (const f of everyFile(d)) {
+      if (f === "lib/expansion" || f.startsWith("lib/expansion/") || f === "test/workpiece-view-imports-guard.test.ts") continue;   // 自己：对照的样本是字符串
+      const hit = namedImports(f, fs.readFileSync(f, "utf8"), WALK_FROM, WALK);
+      if (!hit.length) continue;
+      if (WALK_OK.includes(f)) seen.add(f); else bad.push(...hit);
+    }
+    eq(bad.join("\n"), "", "walk = 从头走一遍文件：别处要「这一行摆在哪、谁在下面」问实例化物体的表（lib/expansion/instances.ts）");
+    eq(WALK_OK.filter((f) => !seen.has(f)).join("；"), "", "名单上的文件不再 import walk 了：从名单上拿掉（只许减）");
+    eq(WALK_OK.length <= PIN_WALK_OK, true, `名单 ${WALK_OK.length} 个，钉的是 ${PIN_WALK_OK}：只许降`);
+    eq(namedImports("src/x.ts", 'import { partsOf, walk as w } from "../lib/expansion/index.ts";\nimport { walk } from "./walk.ts";', WALK_FROM, WALK).join("；"),
+      "src/x.ts: 从 lib/expansion/index.ts import 了「walk」", "对照：改名 import 的点得出来、别处同名的 walk 放得过");
+  });
 });
 /** lib/asset-workpiece 的禁词（施工单第四刀第 6 节；第八刀第 4 节加了一批：不分大小写的一段、分大小写的一段〔RefsView 不算〕）：一行出现第一个就记一条。 */
 function assetWords(f: string, src: string): string[] {
@@ -294,6 +308,20 @@ function assetWords(f: string, src: string): string[] {
 const ASSET_GONE = new Set(["STORES", "tableName", "parseTableName"]);
 const UNDO_CHANGES = new Set(["Changes", "JsonChanges", "ArraysChanges", "BlobsChanges"]);
 /** f 里从 target（仓里的路，照 f 的位置解析相对路径）用花括号 import 的名字，在 banned 里的每个记一条（带 type、带 as、跨行都算）。 */
+/** 第五十三刀：walk 的放行名单（统筹 11-26）。src/snap/world.ts = snapWorldFromScratch（和表摆出来的世界对照）；test/naive-explanations.ts = 笨办法的解释（对照）；
+ *  （src/freeform/tools/create.ts 的 layerMatrix 第五十三刀改成问表 ctx.activeMatrix，拿掉了。） */
+const WALK_OK: readonly string[] = ["src/snap/world.ts", "test/naive-explanations.ts"];
+const PIN_WALK_OK = 2;
+const WALK = new Set(["walk"]), WALK_FROM = "lib/expansion/index.ts", WALK_SCAN = ["src", "lib", "tools", "scripts", "test"];
+/** 和 files 一样，只是测试文件也算（walk 的守卫连测试一起看）。 */
+function* everyFile(dir: string): Generator<string> {
+  if (!fs.existsSync(dir)) return;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== "node_modules") yield* everyFile(p); }
+    else if (/\.(ts|mts|js|mjs)$/.test(e.name)) yield p;
+  }
+}
 function namedImports(f: string, src: string, target: string, banned: ReadonlySet<string>): string[] {
   const out: string[] = [];
   for (const m of src.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {

@@ -16,7 +16,6 @@
 //   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
 import type { Guid } from "../../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../../lib/undo/index.ts";
-import { walk } from "../../../lib/expansion/index.ts";
 import { meshTablesOf, readMesh } from "../../../lib/mesh/index.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
 import { rayPlane, worldPerPx } from "../../view/camera.ts";
@@ -73,20 +72,7 @@ function inv(m: M34): number[] {
   return r;
 }
 const samePath = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
-const isPrefix = (a: readonly string[], b: readonly string[]): boolean => a.length <= b.length && a.every((x, i) => x === b[i]);
 
-/** 这一层摆在世界里的矩阵（这一层还没有几何、能吸的样子里没有它的时候也要；不在 = 单位阵）。 */
-function layerMatrix(ctx: ToolCtx): number[] {
-  const sc = ctx.scene;
-  let M: number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
-  if (!sc) return M;
-  walk(ctx.reader, sc.root, (o) => {
-    const path = o.path();
-    if (samePath(path, sc.activePath)) { M = Array.from(o.matrix); return "stop"; }
-    return isPrefix(path, sc.activePath) && !o.looped ? "descend" : "skip";
-  });
-  return M;
-}
 /** 一张面（能吸的样子里第 fi 张）在世界里的法向（环的绕向，Newell）和过形心的平面。 */
 function facePlaneW(part: SnapPart, wp: Float64Array, fi: number): { n: Pt3; d: number } | null {
   const s = part.shape.faces, a = s.loopStart[fi], b = s.loopStart[fi + 1];
@@ -211,8 +197,10 @@ export const CREATE_TOOL: Tool = {
     const kind = String(ctx.config.options.kind) as PrimitiveKind, P = PRIMITIVES[kind];
     if (!P) { ctx.hint(`拉出：不认识的形状 ${String(ctx.config.options.kind)}`); return null; }
     const tapSize = Number(ctx.config.options.size), lockAspect = !!ctx.config.options.lockAspect;
+    const LM = ctx.activeMatrix();   // 这一层摆在世界里的矩阵：问表（第五十三刀；以前这里走一遍文件）
+    if (!LM) { ctx.hint("拉出：现在这一层在实例化物体的表上没有这一行"); return null; }
     const CF = ctx.world().frame;   // 上下文坐标架（老的 contextFrame）：按下那一刻的
-    const { world: f, plan } = planOf(kind, A, layerMatrix(ctx), CF);   // f = 底面的坐标架（还没转）：拖长宽比量在它的两根轴上，第二步的环也画在它上面
+    const { world: f, plan } = planOf(kind, A, LM, CF);   // f = 底面的坐标架（还没转）：拖长宽比量在它的两根轴上，第二步的环也画在它上面
     const slop = (TAP_RULES[at.device] ?? TAP_RULES.mouse).slop;
     const down = { x: at.x, y: at.y };
     const moved = (s: { x: number; y: number }, from: { x: number; y: number }): number => Math.hypot(s.x - from.x, s.y - from.y);
