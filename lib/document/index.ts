@@ -103,6 +103,9 @@ export interface Document {
   undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
   /** 撤销历史最上面是哪一步；没有 = null（第五十刀）。落定之后要这一步的身份就问它（commitGesture 的返回不改）。 */
   topHistoryStep(): HistoryStepId | null;
+  /** 清空撤销、重做两头（第五十一刀；开机建好场景之后叫一次）。数据不动、不发布、不算作废（不叫 onBroken）。
+   *  有手势开着 = 抛。之后 canUndo / canRedo = false、topHistoryStep = null；清空前的号不会再出现。 */
+  clearHistory(): void;
   /** 把最上面那一步换成这一串命令重做（第五十刀；落定后改参数的小窗用）。
    *  step 不是最上面那一步 = 抛；有手势开着 = 抛；最上面那一步不是命令的手势（打不开）= 抛。
    *  新的一串和那一步记下的一字不差 = 什么都不做，交回原来的 step。
@@ -421,6 +424,7 @@ class Doc implements Document {
   canUndo(): boolean { return this.#aw.history.canUndo(); }
   canRedo(): boolean { return this.#aw.history.canRedo(); }
   topHistoryStep(): HistoryStepId | null { return this.#aw.history.peek("undo")?.id ?? null; }
+  clearHistory(): void { this.#idle("clearHistory"); this.#aw.history.clear(); }
   adjustLastGesture(step: HistoryStepId, commands: readonly Call[]): HistoryStepId | null {
     this.#idle("adjustLastGesture");
     if (!Array.isArray(commands) || !commands.length) throw new Error("adjustLastGesture: commands is a non-empty list");

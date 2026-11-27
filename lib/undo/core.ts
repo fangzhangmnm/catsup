@@ -364,6 +364,17 @@ export class History {
     return errors;
   }
 
+  /** 清空撤销、重做两头（大刀第五十一刀：开机建好场景之后叫一次）。数据不动、不发布；这不是作废，不叫 onVoided。
+   *  有一步开着、正在撤销重做、正在作废 = 抛，什么都没动。条目的号不重用（清空前拿到的号以后不会撞上新的）。 */
+  clear(): void {
+    if (this._wp.open) throw new Error("clear: a step is open");
+    if (this._flipping || this._voiding) throw new Error("clear: the history is being undone, redone or voided");
+    const items = this._items;
+    this._items = []; this._cursor = 0; this._entries = null;
+    for (const it of items) this._drop(it);
+    this._usage = 0;
+  }
+
   /** @internal 新的一条落定：游标上面等着重做的丢掉，再按额度挤。 */
   _push(meta: unknown, note: unknown, recs: Rec[], bytes: number): void {
     this._entries = null;
