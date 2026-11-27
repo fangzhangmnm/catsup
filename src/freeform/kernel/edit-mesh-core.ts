@@ -161,19 +161,20 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   const sameCell = (x: Cell, y: Cell): boolean => x === y || (x !== null && y !== null && x.length === y.length && x.every((v, i) => v === y[i]));
   const truthy = (x: Cell): boolean => x !== null && x.some((v) => v !== 0);
   interface Write { readonly d: BaseDomain; readonly row: number; readonly col: string; readonly cell: Cell }
-  /** 几行的值并进一行：rows 照行号升序；每一列照列属性继承规则「合并时取谁」（都有才算 / 有一个就算 / 取第一个 / 一样才留）。
-   *  交回要写的格（只列和 into 现在不一样的）和抱怨（来源不一样的列各一句）；这里一格不写、不记。不许空着的列并出来是空 = 抛。 */
+  /** 几行的值并进一行：rows 照调用的人给的先后（「取第一个」取的就是 rows[0]；并面 = 留下的在前，并边 = 现有的那条在前、别的照行号，焊点 = 行号升序）；
+   *  每一列照列属性继承规则「合并时取谁」（都有才算 / 有一个就算 / 取第一个 / 一样才留）。都有才算、不是都有 = 空着（关 = 空着，不存 0）；只有不许空着的列留那一格。
+   *  交回要写的格（只列和 into 现在不一样的）和抱怨（来源不一样、规则说要说的列各一句）；这里一格不写、不记。不许空着的列并出来是空 = 抛。 */
   const mergeValues = (d: BaseDomain, into: number, rows: readonly number[]): { writes: Write[]; notes: MeshComment[] } => {
-    const writes: Write[] = [], notes: MeshComment[] = [], src = asc([...rows]);
+    const writes: Write[] = [], notes: MeshComment[] = [];
     for (const col of b.columnsOf(d)) {
-      const rule = ruleOf(d, col.name), cells = b.readCells(d, col.name, src);
+      const rule = ruleOf(d, col.name), cells = b.readCells(d, col.name, rows);
       const differ = cells.some((x) => !sameCell(x, cells[0]));
-      const v: Cell = rule.merge === "all" ? (cells.every(truthy) ? cells[0] : cells.find((x) => !truthy(x)) ?? null)
+      const v: Cell = rule.merge === "all" ? (cells.every(truthy) ? cells[0] : col.optional ? null : cells.find((x) => !truthy(x)) ?? null)
         : rule.merge === "any" ? cells.find(truthy) ?? cells[0]
         : rule.merge === "first" ? cells[0]
         : differ ? null : cells[0];
       if (v === null && !col.optional) err(`${d}.${col.name} cannot be empty, and the ${d}s merged into ${d} ${into} do not agree on it`);
-      if (differ) notes.push({ code: "mergedValuesDiffer", domain: d, column: col.name, into });
+      if (differ && rule.differ === "say") notes.push({ code: "mergedValuesDiffer", domain: d, column: col.name, into });
       if (!sameCell(b.readCells(d, col.name, [into])[0], v)) writes.push({ d, row: into, col: col.name, cell: v });
     }
     return { writes, notes };
@@ -206,16 +207,17 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     pairs.length ? b.addEdges(pairs, cellsFor("edge", src, src.map(() => -1))) : [];
 
   type JoinFacesPlan = { readonly block: JoinFacesBlock } | { readonly block: ""; readonly keep: number; readonly gone: number; readonly ring: number[]; readonly crowd: readonly (readonly [number, number])[]; readonly pair: readonly [number, number] };
-  /** 并面：K = 行小的那张；K 从 cK 后面那个角走到 cK（b → … → a），X 从 cX 后面那个角走到 cX（a → … → b）；接起来、去掉 X 的头尾两个角（挤在 a、b 上，并进 K 的）。 */
+  /** 并面：K = 行小的那张；K 从 cK 后面那个角走到 cK（b → … → a），X 从 cX 后面那个角走到 cX（a → … → b）；接起来、去掉 X 的头尾两个角（挤在 a、b 上，并进 K 的）。
+   *  两张面朝向不一致（同向走这对点）= 先把 X 翻过来再并（老的做法、Blender 同）：X 的行反正删掉、角都改挂到 K，翻只体现在接圈的先后上——X 从 cX 倒着走到 cX 后面那个角。 */
   const planJoinFaces = (e: number): JoinFacesPlan => {
     const [x, y] = b.edgePoints(e), cs = cornersOnPair(x, y);
     if (!cs.length) return { block: "looseEdge" };
     if (cs.length === 1) return { block: "borderEdge" };
     if (cs.length > 2) return { block: "manyFaces" };
-    if (b.cornerPoint(cs[0]) === b.cornerPoint(cs[1])) return { block: "facesDisagree" };
     const f0 = b.cornerFace(cs[0]), f1 = b.cornerFace(cs[1]);
     const [keep, gone, cK, cX] = f0 < f1 ? [f0, f1, cs[0], cs[1]] : [f1, f0, cs[1], cs[0]];
-    const rk = ringFrom(b.cornerNext(cK)), rx = ringFrom(b.cornerNext(cX));
+    const flip = b.cornerPoint(cK) === b.cornerPoint(cX);
+    const rk = ringFrom(b.cornerNext(cK)), rx = flip ? ringFrom(b.cornerNext(cX)).reverse() : ringFrom(b.cornerNext(cX));
     const ring = [...rk, ...rx.slice(1, -1)], pts = ring.map((c) => b.cornerPoint(c));
     if (new Set(pts).size !== pts.length) return { block: "facesTouchElsewhere" };
     return { block: "", keep, gone, ring, crowd: [[cK, rx[0]], [rk[0], rx[rx.length - 1]]], pair: [x, y] };
@@ -412,7 +414,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       const vals = plans.map((x) => {
         if (x.block !== "") throw new Error("unreachable");
         const keep = x.e3 >= 0 ? x.e3 : Math.min(x.e1, x.e2);   // 两头的邻居已经连着 = 并进那条现有的边；不然留行小的
-        return { keep, ...mergeValues("edge", keep, x.e3 >= 0 ? [x.e3, x.e1, x.e2] : [x.e1, x.e2]) };
+        return { keep, ...mergeValues("edge", keep, x.e3 >= 0 ? [x.e3, ...asc([x.e1, x.e2])] : asc([x.e1, x.e2])) };
       });
       plans.forEach((x, i) => {
         if (x.block !== "") return;
@@ -473,7 +475,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
         const cs = ringCorners(f), was = cs.map((c) => b.cornerPoint(c)), pts = was.map(R), n = cs.length;
         let s0 = 0;
         while (s0 < n && pts[s0] === pts[(s0 - 1 + n) % n]) s0++;
-        if (s0 === n) return { f, was, loops: [] as Item[][] };
+        if (s0 === n) return { f, cs, was, loops: [] as Item[][] };
         const runs: { p: number; cs: number[]; pos: number }[] = [];
         for (let k = 0; k < n; k++) {
           const i = (s0 + k) % n, last = runs[runs.length - 1];
@@ -487,7 +489,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
           at.set(it.p, cur.length); cur.push(it);
         }
         loops.push(cur);
-        return { f, was, loops: loops.filter((l) => l.length >= 3) };   // 两个角的那一圈 = 刺：不成面，那条边留着
+        return { f, cs, was, loops: loops.filter((l) => l.length >= 3) };   // 两个角的那一圈 = 刺：不成面，那条边留着
       });
       const kept = facePlans.map((x) => {
         if (!x.loops.length) return -1;
@@ -512,12 +514,12 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
         const keep = list[0], [u, v] = b.edgePoints(keep);
         if (R(u) !== u) ends.push({ e: keep, end: 0, to: R(u) });
         if (R(v) !== v) ends.push({ e: keep, end: 1, to: R(v) });
-        if (list.length > 1) { edgeVals.push(mergeValues("edge", keep, list)); dropE.push(...list.slice(1)); }
+        if (list.length > 1) { edgeVals.push(mergeValues("edge", keep, list)); dropE.push(...list.slice(1)); }   // list 照行号升序（touchedE 升序），留的 = 第一个
       }
       // ---- 写
       const gone: GoneFace[] = [];
       facePlans.forEach((x, i) => {
-        noteStart(x.f, x.was.map((p, j) => ({ c: ringCorners(x.f)[j], p })));
+        noteStart(x.f, x.was.map((p, j) => ({ c: x.cs[j], p })));
         if (kept[i] < 0) { b.deleteFaces([x.f]); goneFaces.add(x.f); gone.push({ face: x.f, why: "collapsed", ring: x.was }); return; }
         b.setRing(x.f, x.loops[kept[i]].map((y): RingSlot => (b.cornerPoint(y.c) === y.p ? { keep: y.c } : { move: y.c, to: y.p })));
       });

@@ -115,7 +115,7 @@ export interface WeldGroup { readonly points: readonly number[]; readonly to: "f
 /** 焊点时没了的面：face 是它原来的行（一步之内死行的格还读得到）、ring = 焊之前的一圈点、overlaps = 和哪一张重叠。 */
 export interface GoneFace { readonly face: number; readonly why: "collapsed" | "overlaps"; readonly ring: readonly number[]; readonly overlaps?: number }
 /** 并面并不了的情况：边上没有面 / 只有一张 / 多于两张 / 两张面绕这条边是同一个方向 / 两张面除了这条边的两头还碰着别的点。 */
-export type JoinFacesBlock = "looseEdge" | "borderEdge" | "manyFaces" | "facesDisagree" | "facesTouchElsewhere";
+export type JoinFacesBlock = "looseEdge" | "borderEdge" | "manyFaces" | "facesTouchElsewhere";
 /** 并边并不了的情况：点上没有边 / 只有一条 / 多于两条 / 两条边通到同一个点 / 有一张三角面用着它 / 有一张面经过它却不走这两条边。 */
 export type JoinEdgesBlock = "loosePoint" | "endPoint" | "junction" | "doubleEdge" | "inTriangle" | "faceOffEdges";
 
