@@ -50,8 +50,8 @@ export interface PerAssetSpec<V> {
   photo(value: V): Json;
   readonly loadBearing: boolean;
 }
-/** 照戳留着的：get = 照戳交（这一步里写过 = 现算不留）；forgetExcept = 只留这几样；close = 名单上拿掉、放掉留着的，之后 get 抛。 */
-export interface PerAsset<V> { get(guid: Guid): V; forgetExcept(keep: ReadonlySet<Guid>): void; close(): void }
+/** 照戳留着的：get = 照戳交（这一步里写过 = 现算不留）；close = 名单上拿掉、放掉留着的，之后 get 抛。 */
+export interface PerAsset<V> { get(guid: Guid): V; close(): void }
 
 const DERIVED_SLOTS = ["dependency", "parts", "placeChanges"] as const;
 
@@ -270,7 +270,6 @@ function perAsset<V>(aw: AssetWorkpiece, name: string, spec: PerAssetSpec<V>): P
   const need = (what: string): void => { if (!open) throw new Error(`document: derived ${name} is closed (${what})`); };
   return Object.freeze({
     get: (g: Guid) => { need("get"); return keep.get(g); },
-    forgetExcept: (ks: ReadonlySet<Guid>) => { need("forgetExcept"); keep.forgetExcept(ks); },
     close: () => { if (!open) return; open = false; remove(); keep.clear(); },
   });
 }

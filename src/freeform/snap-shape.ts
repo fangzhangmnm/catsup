@@ -65,7 +65,7 @@ function meshShape(reader: AssetReader, asset: Guid, cut: CutResult | undefined)
   };
 }
 
-type AddPerAsset = <V>(name: string, spec: { compute(reader: AssetReader, guid: Guid): V; photo(value: V): Json; readonly loadBearing: boolean }) => { get(guid: Guid): V; forgetExcept(keep: ReadonlySet<Guid>): void; close(): void };
+type AddPerAsset = <V>(name: string, spec: { compute(reader: AssetReader, guid: Guid): V; photo(value: V): Json; readonly loadBearing: boolean }) => { get(guid: Guid): V; close(): void };
 /** 样子拍成普通 JSON（名单拍照用）：数组照原样一个一个数。 */
 function shapePhoto(s: SnapShape | null): Json {
   if (!s) return null;
@@ -81,5 +81,5 @@ function shapePhoto(s: SnapShape | null): Json {
 export function openSnapShapes(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }, cuts: { get(guid: Guid): CutResult | null }): SnapShapes {
   if (!cuts || typeof cuts.get !== "function") throw new Error("openSnapShapes: cuts is openMeshCuts(doc) of the same document");
   const kept = src.addPerAsset<SnapShape | null>("SnapShape", { compute: (r, g) => snapShapeOf(r, g, cuts.get(g)), photo: shapePhoto, loadBearing: false });
-  return { get: (g) => kept.get(g), forgetExcept: (k) => kept.forgetExcept(k), close: () => kept.close(), fresh: (g) => snapShapeOf(src.reader, g) };
+  return { get: (g) => kept.get(g), close: () => kept.close(), fresh: (g) => snapShapeOf(src.reader, g) };
 }

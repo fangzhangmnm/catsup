@@ -11,10 +11,10 @@ import { cutOf, type CutResult } from "./display-geometry.ts";
 type Reader = Parameters<typeof cutOf>[0];
 type Guid = Parameters<typeof cutOf>[1];
 type Json = null | boolean | number | string | readonly Json[] | { readonly [k: string]: Json };
-type AddPerAsset = <V>(name: string, spec: { compute(reader: Reader, guid: Guid): V; photo(value: V): Json; readonly loadBearing: boolean }) => { get(guid: Guid): V; forgetExcept(keep: ReadonlySet<Guid>): void; close(): void };
+type AddPerAsset = <V>(name: string, spec: { compute(reader: Reader, guid: Guid): V; photo(value: V): Json; readonly loadBearing: boolean }) => { get(guid: Guid): V; close(): void };
 
 /** 一份 document 上照戳留着的切好的网格。get = 这样东西现在的那一份（不是网格体 = null）。 */
-export interface MeshCuts { get(guid: Guid): CutResult | null; forgetExcept(keep: ReadonlySet<Guid>): void; close(): void }
+export interface MeshCuts { get(guid: Guid): CutResult | null; close(): void }
 
 /** 开这份 document 的切好的网格：在自由建模的注册单的 derived 钩子里开（src = 钩子拿到的那一份；大刀第四十七刀），一份 document 一次（名字重了 = 抛）。 */
 export function openMeshCuts(src: { readonly addPerAsset: AddPerAsset }): MeshCuts {

@@ -13,7 +13,7 @@
 //   从头算的那一份（snapWorldOf 不给 shapeOf）读的也是此刻的数据：两边一样。常驻检查（test/snap-check.ts）每一下之后、手势开着时都比。
 // 是肉身自己的缓存：不进文件、不进撤销，不碰元婴的口。谁开谁关（close = 关两本账）。
 // 大刀第四十三刀（edited 2026-11-26 by Claude Opus 5.5）：样子进 document 的名单（derived.addPerAsset「SnapShape」）——每样东西一份，属于 document，
-//   一份 document 只开一次（openSnapShapes，谁搭页面 / 测试谁开），传给每个吸附缓存；缓存只用、不开、不关、不放（forgetExcept 不叫：一个缓存不知道别的缓存在用什么）。
+//   一份 document 只开一次（openSnapShapes，谁搭页面 / 测试谁开），传给每个吸附缓存；缓存只用、不开、不关、不放（一个缓存不知道别的缓存在用什么）。
 //   所以留着的样子随问过的东西涨，东西删了那一份也还在，只有历史作废整份重来（名单的 rebuildAll）时清（统筹 11-26 定，欠账：什么时候放掉，大场景时定）。
 //   算样子拿到的是窄的读法：只读得到这一样东西里算改过的地方（选中那几列读了当场抛）。
 import type { AssetChanges, AssetCursor, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
@@ -34,7 +34,7 @@ export interface SnapCache {
 
 /** 一份 document 上照戳留着的能吸的样子（名单上叫 SnapShape）。形状照 document 的 derived.addPerAsset 交回的那一个写（新的线里别处不许 import lib/document）。 */
 export interface SnapShapes {
-  get(guid: Guid): SnapShape | null; forgetExcept(keep: ReadonlySet<Guid>): void; close(): void;
+  get(guid: Guid): SnapShape | null; close(): void;
   /** 现切一份、不留（从头算的那一份用；大刀第四十七刀：怎么切归登记它的模块，吸附不认识）。 */
   fresh(guid: Guid): SnapShape | null;
 }
@@ -68,7 +68,7 @@ export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }, name:
   if (!src.derived || typeof src.derived.add !== "function" || typeof src.derived.get !== "function") throw new Error("openSnapCache: src is the document (it has derived.add and derived.get)");
   // 大刀第四十七刀：能吸的样子照名字拿（登记形状的模块在它的注册单里交的），吸附不认识是谁交的
   const shapes = src.derived.get("SnapShapes") as SnapShapes;
-  if (!shapes || typeof shapes.get !== "function" || typeof shapes.fresh !== "function") throw new Error("openSnapCache: the document's derived SnapShapes is not snap shapes (get, fresh, forgetExcept, close)");
+  if (!shapes || typeof shapes.get !== "function" || typeof shapes.fresh !== "function") throw new Error("openSnapCache: the document's derived SnapShapes is not snap shapes (get, fresh, close)");
   const assets = src.cursor({ json: true, tables: true }), place = places.cursor();
   assets.take(); place.take();   // 开账：从现在起记
   let open = true, dirty = true;

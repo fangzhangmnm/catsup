@@ -110,7 +110,7 @@ export interface StampQuery<K> {
  *  compute 在构造时给一次（大刀第四十三刀）。get(key)：这一步里写过 = 现算、不留，原来留着的那份不动；没写过、戳和留的时候一样 = 交回留着的；戳不一样或者没留过 = 算、留下；
  *  戳是 null = 现算、不留。只用传进来的问法，不读别的；不知道留的是什么。
  *  靠的是工件的承诺：没写过 = 算改过的地方就是戳说的那一份。所以 compute 只许读算改过的地方（不算改过的地方变了，戳不换，留着的会旧）。
- *  代价（指导意见）：问一次 = 问一次 modifiedInStep + 读一次戳；留着的随用到的东西涨，不用的谁留着谁放（forgetExcept）。 */
+ *  代价（指导意见）：问一次 = 问一次 modifiedInStep + 读一次戳；留着的随用到的东西涨（东西删了什么时候放掉 = 刀表第五十二刀）。 */
 export class KeepByStamp<K, V> {
   readonly #q: StampQuery<K>;
   readonly #compute: (key: K) => V;
@@ -131,8 +131,6 @@ export class KeepByStamp<K, V> {
     this.#kept.set(key, { stamp, value });
     return value;
   }
-  /** 留着的只留这几样（别的放掉）。 */
-  forgetExcept(keep: ReadonlySet<K>): void { for (const k of [...this.#kept.keys()]) if (!keep.has(k)) this.#kept.delete(k); }
   /** 留着的是哪几样（拍照用：照它们拍 get 现在交的、和从头算的）。一份拷贝。 */
   keys(): K[] { return [...this.#kept.keys()]; }
   clear(): void { this.#kept.clear(); }
