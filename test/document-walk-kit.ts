@@ -159,7 +159,7 @@ export function look(d: Document): string {
 
 /** 比 look 更细的样子：再加上每张表的每一格（含哪几行活着、哪几格有）、每样东西的字节、手势（开着没、哪几条命令）、能不能撤销 / 重做。 */
 /** withHistory = false（第四十九刀）：只看数据，不看手势的命令清单、能不能撤 / 重做。 */
-function deepLook(d: Document, withHistory = true): string {
+export function deepLook(d: Document, withHistory = true): string {
   const r = d.reader, out: unknown[] = withHistory ? [look(d), d.gestureOpen, d.gestureCommands, d.canUndo(), d.canRedo()] : [look(d), d.gestureOpen];
   for (const g of [...r.guids()].sort()) {
     for (const k of r.domains(g)) {

@@ -5,7 +5,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
-import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
+import { walkDocument, deepLook, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
 import { SNAP_SEEN } from "./snap-check.ts";
 import type { Call } from "../lib/undo/index.ts";
@@ -94,14 +94,36 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
   crossSeen[c.name] = (crossSeen[c.name] ?? 0) + 1;
 } });
 
+// 第四十九刀（统筹定的唯一一条常驻检查）：一条命令照常结束（没抛）、工件一格没变、什么都没说（lastComments 空）= 红——
+//   不许悄悄什么都没做。只有下面这张名单里的命令可以：参数合法时本来就可能什么都不做的，每条写一句为什么。
+//   只管 mesh.*（乱走的命令里还有 asset.* 的，比如把属性设成它原来的值，那不归这里）。
+const MAY_DO_NOTHING: Readonly<Record<string, string>> = Object.freeze({
+  // 欠账，不是「本来就可以」：走老内核的转接，老内核在有的边上（比如开口的边）倒不出角、也说不出为什么；src/mesh 不让动。第 55 刀照新接口重写时拿掉这一行。
+  "mesh.bevelEdges": "debt: the old kernel bevels nothing on some edges and cannot say why (rewrite in knife 55)",
+});
+const silentBad: string[] = [], silentSeen = { said: 0, changed: 0, allowed: 0 };
+const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document, rnd: () => number) => {
+  if (d.gestureOpen) return;
+  const c = meshCall(d, rnd);
+  if (!c.name.startsWith("mesh.")) return;
+  const before = deepLook(d, false);
+  try { d.runGesture([c]); } catch { return; }   // 抛了 = 不认得的那一种，归别的检查
+  if (d.lastComments().length) { silentSeen.said++; return; }
+  if (deepLook(d, false) !== before) { silentSeen.changed++; return; }
+  if (Object.prototype.hasOwnProperty.call(MAY_DO_NOTHING, c.name)) { silentSeen.allowed++; return; }
+  silentBad.push(`${c.name} ${J(c.args)}`);
+} });
+
 describe("第三十刀：mesh.* 进公共随机走", () => {
   it("8 组 × 150 下全绿；没有手势开着时有几何的东西都认得出；真长出过面", () => {
-    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8], steps: 150, actions: [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(16).fill(CROSSCHECK)], calls: meshCall });
+    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8], steps: 150, actions: [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(16).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT)], calls: meshCall });
     eq(r.steps, 1200, "8 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
     eq(crossBad.slice(0, 5).join("\n"), "", `文档上跑的和内存版上跑同一个算法文件，几何不一样（一共 ${crossBad.length} 处）`);
     for (const n of CROSS) assert((crossSeen[n] ?? 0) >= 4, `五条命令都真比过：${J(crossSeen)}`);
     assert(faces > 0, `长出过面：${J(r.done)}`);
+    eq(silentBad.slice(0, 8).join("\n"), "", `照常结束、工件没变、什么都没说（一共 ${silentBad.length} 处；名单外的）`);
+    assert(silentSeen.said >= 5 && silentSeen.changed >= 10, `悄悄检查真跑过：${J(silentSeen)}`);
     // 大刀第三十六刀：吸附那一道（test/snap-check.ts）每一下之后两套各问两下；挑不出能问的就跳过，所以要查真问过几次（全跳过 = 假绿）
     for (const k of Object.keys(SNAP_SEEN) as (keyof typeof SNAP_SEEN)[]) assert(SNAP_SEEN[k] >= 20, `吸附那一道真问过：${J(SNAP_SEEN)}`);
   });
