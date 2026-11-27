@@ -76,6 +76,8 @@
 
 **user 1.770**：「关键是游戏引擎场景里面就只有instance 因为可能车一开，轮子一掉，就脱离definition的定义了」「那么应该叫instanced object」。→ 名字 = instanced object（说短了 = instance；编号照 1.766 叫 instance id）。统筹的读法：它是场景里真的东西，实例化之后可以脱离 definition，所以 parent 是这一行自己的列、一行可以没有 part；今天编辑器里每一行都还跟着设计、整张表能从设计重走出来，是今天的事实，不是表的定义。脱离之后的东西没有路，它的身份怎么存，这一稿没有设计。
 
+**两层的词（user 11-26 1.771：「definition part owner」「instancedobject parent children」）**：设计那一层 = definition、part、owner；场景那一层 = instanced object（类型名 `InstancedObject`）、parent、children。owner 和 parent 分属两层，不混用。
+
 ## 二、我们照着做成什么样（第二稿原文；和第一½、一¾节不一样的地方以那两节为准）
 
 **1. 物体 = 一条路，是虚的，不存。**

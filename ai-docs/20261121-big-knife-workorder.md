@@ -7943,6 +7943,8 @@ buildFaces(rings): { faces: number[]; edges: number[]; corners: number[][] };
 
 **词（只有这几个）**
 
+**两层的词（user 11-26 1.771：「definition part owner」「instancedobject parent children」）**：设计那一层 = definition、part、owner；场景那一层 = instanced object（类型名 `InstancedObject`）、parent、children。owner 和 parent 分属两层，不混用。
+
 - definition、part、owner：照旧。
 - **instanced object**（下面说短了就是 instance；user 1.770 定名）：场景里真的东西。从 definition 实例化出来、载进内存的那一份——根自己，或者某个部件在某一条路上的那一次。表里一行。现在的 `ExpandedObject` 就是它，只是走一遍就丢。
   - 实例化之后它可以脱离 definition（user：「车一开，轮子一掉，就脱离definition的定义了」）。所以【统筹的读法】：parent 是这一行自己的一列，不是每次从设计现算的；一行可以没有 part（根现在就没有）。
