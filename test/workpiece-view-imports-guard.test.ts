@@ -483,3 +483,31 @@ describe("大刀第二十七刀甲：认网格只在 lib/mesh", () => {
     eq(bad.join("\n"), "", "face.corner_end 退役了");
   });
 });
+
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十六刀「几何引擎收窄·上」第 3 条：几何算法 src/freeform/ops/ 只对着接口写）。
+const OPS = "src/freeform/ops";
+/** ops/ 下一个文件里不合规矩的 import：只许接口的类型（kernel/edit-mesh.ts，import type）、lib/exact-math、同一个目录。 */
+function opsBad(f: string, src: string): string[] {
+  return importsOf(f, src).flatMap(({ to, typeOnly }) => {
+    if (to.startsWith(OPS + "/")) return [];
+    if (to === "src/freeform/kernel/edit-mesh.ts" && typeOnly) return [];
+    if (to === "lib/exact-math" || to.startsWith("lib/exact-math/")) return [];
+    return [`${f} → ${to}${to === "src/freeform/kernel/edit-mesh.ts" ? "（接口只许 import type）" : ""}`];
+  });
+}
+describe("大刀第四十六刀：几何算法只认接口", () => {
+  it("src/freeform/ops/ 只许 import 接口的类型（kernel/edit-mesh.ts）、lib/exact-math、同一个目录", () => {
+    const fs_ = [...files(OPS)];
+    eq(fs_.length > 0, true, `${OPS} 不在了：这一组一起删`);
+    eq(fs_.flatMap((f) => opsBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "算法只经接口读写几何");
+  });
+  it("对照：实现一、文档、老内核、带值的接口都点得出来；接口的类型、数学小库、同目录放得过", () => {
+    const f = `${OPS}/x.ts`;
+    eq(opsBad(f, `import { openEditMesh } from "../kernel/edit-mesh-on-asset.ts";`).length, 1);
+    eq(opsBad(f, `import type { Doc } from "../../../lib/document/index.ts";`).length, 1);
+    eq(opsBad(f, `import { meshTablesOf } from "../../../lib/mesh/index.ts";`).length, 1);
+    eq(opsBad(f, `import { EditMesh } from "../kernel/edit-mesh.ts";`).length, 1);
+    eq(opsBad(f, `const m = await import("../../editor/editor.ts");`).length, 1);
+    eq(opsBad(f, `import type { EditMesh } from "../kernel/edit-mesh.ts";\nimport { type MeshView } from "../kernel/edit-mesh.ts";\nimport { add } from "../../../lib/exact-math/index.ts";\nimport { faceBlocker } from "./make-face.ts";`).join("\n"), "");
+  });
+});
