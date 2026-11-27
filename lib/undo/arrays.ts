@@ -1264,6 +1264,26 @@ class Tab implements ArrayTable {
     }
     this._alive.fill(1, 0, n); this._alive.fill(0, n, end);
     this._end = n; this._count = n; this._dead = 0;
+    this._shrink();
+  }
+  /** @internal 填洞挪完行之后（统筹 04:31 插的一件，user 批）：容量比新末尾大出一倍以上（cap > 2n，n = 0 也算）就缩到刚好装下 n 行，
+   *  最少 4 行（同造表时的下限）；不另留余量：之后再加行，_fit 照常翻倍长（放回去那一下也是它长回去）。
+   *  缩法只有一条：ArrayBuffer.prototype.transfer(新字节数) 把底下那块内存过户给新长度的数组（旧数组当场作废、长度变 0，不等回收），
+   *  在它上面重建同类型的数组；活不活那一列、每一列的数、「有没有」一起缩，_cap 跟着改。
+   *  环境里没有 transfer，或者哪一个数组不是独占自己那块内存（这张表的数组都是 make 现造的，按说不会）= 整张表不缩、容量照旧留着；不另写一条抄的路。
+   *  拿着旧数组的：成批改的视图填洞时已经扔了（packRows 和撤销、重做都先 _dropViews），照片本来就重拍；column() / has() 交出去的一截本来就是现拿现用。
+   *  记号的数组（stampsFor）长度不小于容量就行，缩了之后只是偏长，不用动。 */
+  private _shrink(): void {
+    const n = this._end, to = Math.max(4, n);
+    if (this._cap <= 2 * n || to >= this._cap) return;
+    type Movable = ArrayBuffer & { transfer?: (len: number) => ArrayBuffer; readonly resizable?: boolean };
+    const all: Typed[] = [this._alive];
+    for (const c of this._cols.values()) { all.push(c.data); if (c.has) all.push(c.has); }
+    for (const x of all) { const b = x.buffer as Movable; if (typeof b.transfer !== "function" || b.resizable || x.byteOffset !== 0 || b.byteLength !== x.byteLength) return; }
+    const move = <T extends Typed>(x: T, len: number): T => new (x.constructor as new (b: ArrayBuffer) => T)((x.buffer as Movable).transfer!(len * x.BYTES_PER_ELEMENT));
+    this._alive = move(this._alive, to);
+    for (const c of this._cols.values()) { c.data = move(c.data, to * c.w); if (c.has) c.has = move(c.has, to); }
+    this._cap = to;
   }
   /** @internal 乙：填洞的反——把让出来的号（升序）放回去，活行搬回原号（从大往小挪），放回去的号每格是 0、一律是死（2：末尾以内只有活和死，进门断言过）。不记账。 */
   _putBack(freed: Int32Array, oldEnd: number): void {
@@ -1297,7 +1317,7 @@ class Tab implements ArrayTable {
   _checkZerosAtTail(): void {
     for (let r = 0; r < this._end; r++) if (this._alive[r] === 0) throw new Error(`arrays ${this._a.name}.${this.name}: row ${r} was never issued but sits below the end ${this._end} (a 0 must only be after the end)`);
   }
-  /** @internal 容量至少 n 行（只长不缩；所有现有的列一起长）。 */
+  /** @internal 容量至少 n 行（只长；所有现有的列一起长。缩只在填洞之后，见 _shrink）。 */
   _fit(n: number, extra?: Col): void {
     if (extra) this._fitCol(extra);
     if (n <= this._cap) return;

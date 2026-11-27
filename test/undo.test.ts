@@ -1243,6 +1243,22 @@ describe("第五十八刀乙：表这一层的填洞（packRows）", () => {
     wp.history.undo(); eq(snap(t, u), before, "撤销 = 放回去，连号一样");
     wp.history.redo(); eq(snap(t, u), packed, "重做 = 照现在的样子再排紧，一样");
   });
+  it("填洞之后容量缩下来：底下那块内存 = 新末尾 × 宽；撤销放回去格子和号都对；重做又缩", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
+    a.loadTable("t", 100, [{ spec: { name: "x", type: "f64", width: 2 }, data: Array.from({ length: 200 }, (_, i) => i) }, { spec: { name: "o", type: "u8", optional: true }, data: Array.from({ length: 100 }, (_, i) => (i % 2 ? i % 7 : 0)), has: Array.from({ length: 100 }, (_, i) => i % 2) }]);
+    const t = a.table("t")!, kept = [3, 17, 40, 41, 42, 60, 77, 88, 95, 99];
+    let s = wp.begin(); t.removeRows(s.pass, Array.from({ length: 100 }, (_, r) => r).filter((r) => !kept.includes(r))); s.commit();
+    const look = () => JSON.stringify([t.end, t.count, t.dead, Array.from({ length: t.end }, (_, r) => t.alive(r)), Array.from(t.column("x")), Array.from(t.column("o")), Array.from(t.has("o")!)]);
+    const buf = (x: unknown) => (x as ArrayBufferView).buffer.byteLength;   // 现成的读法交的是一截；看它底下那块内存
+    const before = look(), bytesOf = (name: string) => [buf(t.column(name)), buf(t.has("o"))].join();
+    eq(bytesOf("x"), [100 * 2 * 8, 100].join(), "填之前容量 100 行");
+    s = wp.begin(); eq(a.packRows(s.pass, [{ table: "t", follow: [] }]), 90, "让出 90 个号"); s.commit();
+    const packed = look();
+    eq([bytesOf("x"), buf(t.column("o"))].join(), [10 * 2 * 8, 10, 10].join(), "缩到刚好 10 行：每一列的数、「有没有」一起缩");
+    eq(Array.from(t.column("x")).join(), kept.flatMap((r) => [2 * r, 2 * r + 1]).join(), "活行照先后、值对");
+    wp.history.undo(); eq(look(), before, "撤销：放回去，格子和号都对（容量照 _fit 长回去）");
+    wp.history.redo(); eq(look(), packed, "重做：又排紧"); eq(bytesOf("x"), [10 * 2 * 8, 10].join(), "重做又缩");
+  });
   it("场景 14：一步里加行再删（另有改动、留了记录），落定后填洞，撤销两次", () => {
     const { wp, a, t, u } = mk(), start = snap(t, u);
     let s = wp.begin(); t.addRows(s.pass, 2, { x: [5, 5, 6, 6] }); t.removeRows(s.pass, [5, 6]); t.set(s.pass, "x", [0], [7, 7]); s.commit();
