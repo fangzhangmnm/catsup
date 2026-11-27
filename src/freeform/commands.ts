@@ -1,5 +1,6 @@
 // src/freeform/commands.ts —— 大刀第三十刀：十二条 mesh.* 上层命令（施工单 ai-docs/20261121-big-knife-workorder.md「第三十刀」）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。肉身，不是契约：这里错了，文档还是对的。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，五十一刀之后的三件之三）：倒角把老内核交回来的 skipped 说成一句 edgeNotBetweenTwoFaces { count }（倒了一部分也说）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，五十一刀之后的三件之一）：命令自己查出来的情况换成自己的代号带字段（assetNotFound / rowNotAlive / tooFewElements / axesNotIndependent，暂定）；读不出来照旧抛。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀⑤）：自己的 BadArgs 和 mayHaveWritten 删掉，抛登记那一层的 CommandCanceled（user 1.779 定名）、写过没有问通行证。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十九刀）：查参数不过改成说一句 badArgs（CommandCanceled + def 接住）；老内核 / 算法说不行照旧抛（refuse）。
@@ -17,7 +18,7 @@ import { CommandCanceled, type CommandRegistry, type Param, type Shape } from ".
 import type { WritePass } from "../../lib/undo/index.ts";
 import { loadKernel, writeBack, type AddedRows, type KernelWork } from "./kernel-bridge.ts";
 import { openEditMesh, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
-import type { EditMesh, MeshView } from "./kernel/edit-mesh.ts";
+import type { EditMesh, MeshComment, MeshView } from "./kernel/edit-mesh.ts";
 import { addPrimitive, isFlat, KINDS, type PrimitiveKind } from "./ops/add-primitive.ts";
 import { deleteElements } from "./ops/delete.ts";
 import { fillFaces } from "./ops/make-face.ts";
@@ -37,6 +38,8 @@ const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
 // 查参数不过 = 抛登记那一层的 CommandCanceled（第五十一刀⑤收进登记那一层）：一格没写 = 登记那一层原样说那一句、交回 undefined；写过了 = 照旧往外抛（问的是通行证的 editVersionCounter）。
 /** 这一次叫命令开过的新内核（meshOf 记）：命令照常结束后，算法记在账上的话（MeshEdit.comment）由 def 逐条转给文档。 */
 let opened: MeshGlue[] = [];
+/** 这一次叫命令时，走老内核的命令照常结束后要说的话（老内核交回来的「跳过了几处」之类）；def 接在中间层的话后面转给文档。 */
+let said: MeshComment[] = [];
 function fail(cmd: string, what: string): never { throw new CommandCanceled({ code: "badArgs", why: `${cmd}: ${what}` }); }
 /** 命令自己查出来的情况（代号统筹 11-26 定，暂定）：代号 + 字段；why 只给开发。数、范围、选项这类参数的样子照旧走 fail（badArgs）。 */
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never { throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` }); }
@@ -135,13 +138,14 @@ const VEC3: Shape = { kind: "tuple", of: [NUM, NUM, NUM] };
 export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): void {
   const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) =>
     reg.define({ name, tier: "high", doc, params, run: (w, p, a, comment) => {
-      const outerOpened = opened;
-      opened = [];
+      const outerOpened = opened, outerSaid = said;
+      opened = []; said = [];
       try {
         const out = run(w, p, a as Args, name);
         for (const gl of opened) for (const c of gl.book.comments) comment(c);   // 中间层的话接到元婴的口上
+        for (const c of said) comment(c);
         return out;
-      } finally { opened = outerOpened; }
+      } finally { opened = outerOpened; said = outerSaid; }
     } });
 
   def("mesh.addPrimitive", "Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) to the freeform geometry; lengths in meters.", {
@@ -260,8 +264,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const work = load(C, w, a.guid as Guid), es = ids(C, work, "edge", a.edges, "edges"), wd = positive(C, "width", a.width);
     const seg = has(a, "segments") ? intIn(C, "segments", a.segments, 1, 64) : 1;
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
-    attempt(C, () => bevelEdges(work.kernel, es, wd, seg));
-    return finish(C, w, p, a.guid as Guid, work);
+    const r = attempt(C, () => bevelEdges(work.kernel, es, wd, seg));
+    const out = finish(C, w, p, a.guid as Guid, work);
+    if (r.skipped > 0) said.push({ code: "edgeNotBetweenTwoFaces", count: r.skipped });   // 老内核跳过的边（不是恰好两张面，或端点不是封闭的扇）：倒了一部分也说
+    return out;
   });
 
   def("mesh.mergePoints", "Merges points into one: at their center, at the first one given, or at a position in meters.", {

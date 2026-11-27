@@ -98,8 +98,7 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
 //   不许悄悄什么都没做。只有下面这张名单里的命令可以：参数合法时本来就可能什么都不做的，每条写一句为什么。
 //   只管 mesh.*（乱走的命令里还有 asset.* 的，比如把属性设成它原来的值，那不归这里）。
 const MAY_DO_NOTHING: Readonly<Record<string, string>> = Object.freeze({
-  // 欠账，不是「本来就可以」：走老内核的转接，老内核在有的边上（比如开口的边）倒不出角、也说不出为什么；src/mesh 不让动。第 55 刀照新接口重写时拿掉这一行。
-  "mesh.bevelEdges": "debt: the old kernel bevels nothing on some edges and cannot say why (rewrite in knife 55)",
+  // （五十一刀之后：倒角那一行拿掉了——老内核跳过的边现在说一句 edgeNotBetweenTwoFaces { count }。表留着，空的。）
 });
 const silentBad: string[] = [], silentSeen = { said: 0, changed: 0, allowed: 0 };
 const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document, rnd: () => number) => {
