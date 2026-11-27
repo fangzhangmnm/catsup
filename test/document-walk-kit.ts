@@ -1,6 +1,7 @@
 // test/document-walk-kit.ts —— 公共的对拍底座（大刀第二十二刀第 3 节；施工单 ai-docs/20261121-big-knife-workorder.md「第二十二刀」和「补」第 5 件）。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 3 段）。以后每一刀都用它。只经 document 的口。
 // edited 2026-11-26 by Claude Opus 5.5（大刀第三十六刀）：拾取那一道旁边多一道吸附（test/snap-check.ts snapCheck：两套吸附各问「正对一个看得见的点」「正对一个三角形的中心」）。
+// edited 2026-11-27 by Claude Opus 5.5（第五十六刀）：opening / script = 照剧本走（对抗性的场景）；每一笔跑、退回开头、照原参数再跑要连行号一样。
 // edited 2026-11-26 by Claude Opus 5.5（大刀第三十五刀）：多两种动作「选」（点 / 边 / 面表的 select 列）和「现在在哪一层」（编辑器场景的 view_layer）；part.setProperty 九成挑真有的部件，盖 transform / display.hidden / display.layer / edit.locked / color，挑到几次记在 SET_PROPERTY_SEEN。
 // 收一个造文档的函数（底座递进去它自己的一张登记单，造的人照自己要的登记单再加上它）、几组种子、每组几下；可以再收几种额外的动作。
 // 随机做：手势的八个口和 runGesture、重新打开最上面那一条（第二十四刀）（命令从清单里有的命令随机挑，参数有对的也有乱写的）、撤销、重做、存一次再确认（或者不要）。
@@ -45,11 +46,29 @@ export interface WalkOptions {
   readonly calls?: (d: Document, rnd: () => number) => Call;
   /** 撤到头再重做到底：隔几下查一次（默认 10）。 */
   readonly roundTripEvery?: number;
+  /** 第五十六刀：开头那几笔（每个是一次 runGesture）；不给 = 底座自己那一组（1 摆 2、2 摆 3、3 / 4 空的）。 */
+  readonly opening?: readonly (readonly Call[])[];
+  /** 第五十六刀：照剧本走（不随机挑动作、不掺坏数）；给了 steps 不看，一条一下。每一下之后照样跑底座的通用检查，再跑这一条自己的 check。 */
+  readonly script?: readonly ScriptStep[];
+}
+/** 剧本里的一下（第五十六刀，攻击清单的一条或一条里的一步）。calls = 一笔：开手势、逐条追加、退回开头、照原参数再追加一遍
+ *  （交回的值和样子连行号要逐字一样 = 读的人看不见的状态抓得住）、落定。拒了（追加抛、落定被规矩拒）= 落定的东西和撤销历史一格不变。
+ *  run = 不是一笔的（撤销、重做、开着手势做几下）。 */
+export interface ScriptStep {
+  readonly name: string;
+  readonly calls?: readonly Call[] | ((d: Document) => readonly Call[]);
+  readonly run?: (d: Document) => void;
+  /** 动手之前现记点东西（id 之类：底座隔几下撤到头再重做，重做回来的行是新生的，所以要在这一下之前现记）。 */
+  readonly before?: (d: Document) => void;
+  /** 默认 "ok"。said = 命令做不成照合同不抛、说一句带这个代号的话（第四十九到五十一刀），落定之后什么都没变（连撤销历史）。 */
+  readonly expect?: "ok" | "refused" | { readonly said: string };
+  /** 这一条专门要查的；不对 = 说明。 */
+  readonly check?: (d: Document) => string | null;
 }
 export interface WalkReport { readonly steps: number; readonly threw: number; readonly done: Readonly<Record<string, number>> }
 
-const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-const pid = (n: number): string => `00000000-0000-4000-9000-${n.toString(16).padStart(12, "0")}`;
+export const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+export const pid = (n: number): string => `00000000-0000-4000-9000-${n.toString(16).padStart(12, "0")}`;
 const J = (v: unknown) => JSON.stringify(v);
 function rng(seed: number): () => number {
   let a = seed >>> 0 || 1;
@@ -160,7 +179,7 @@ function ownPropertyCall(rnd: () => number, d: Document): Call {
   const [name, value] = kinds[Math.floor(rnd() * kinds.length)];
   return { name: "asset.setPropertyValues", args: { guid, at: [], ids: [name], values: [value()] } };
 }
-const SCENE = gid(0x5c);
+export const SCENE = gid(0x5c);
 const SEL_DOMAINS = ["point", "edge", "face"] as const;
 /** 大刀第三十五刀「选」：挑一张有行的点 / 边 / 面表，没有 select 列先加（可以空着、都空着 = 都没选），再选几行（写 1）、取消几行（空着）；
  *  少数写到死行 / 越界（该抛）。「没选」只有空着这一种写法（统筹 11-26 审第四十刀地基 A）。 */
@@ -382,6 +401,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       ownLedgers = [1, 2].map((k) => { const t = ownTables.of(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
     }
     const startLook = look(d);
+    if (opts.opening) { for (const cs of opts.opening) d.runGesture(cs); } else
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
     d.runGesture([1, 2, 3, 4].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: k < 3 ? { parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } : { name: `leaf${k}` } } })));
     const fail = (i: number, what: string, why: string): never => { throw new Error(`walk seed ${seed} step ${i} (${what}): ${why}`); };
@@ -439,10 +459,44 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     ];
     const spoil = badNumbers((why) => { spoiled = why; });
     const all = [...own, ...(opts.actions ?? [])];
-    for (let i = 0; i < opts.steps; i++) {
+    const script = opts.script;
+    // 第五十六刀：剧本的一下变成一个动作（一笔 = 跑、退回开头、照原参数再跑、比、落定；拒了 = 什么都没变）
+    const scripted = (s: ScriptStep): WalkAction => ({ name: s.name, run: (x) => {
+      s.before?.(x);
+      if (s.run) { s.run(x); return; }
+      const cs = typeof s.calls === "function" ? s.calls(x) : s.calls ?? [];
+      const before = deepLook(x), msg = (e: unknown) => String((e as Error)?.message ?? e);
+      let refused: unknown = null;
+      x.beginGesture(`script ${s.name}`);
+      const outs1: unknown[] = [];
+      try { for (const c of cs) { outs1.push(x.appendCommand(c.name, c.args)); outs1.push(x.lastComments()); } } catch (e) { refused = e; }
+      if (refused === null) {
+        const look1 = deepLook(x, false);
+        x.rollbackToMark(0);
+        const outs2: unknown[] = [];
+        try { for (const c of cs) { outs2.push(x.appendCommand(c.name, c.args)); outs2.push(x.lastComments()); } } catch (e) { spoiled = `${s.name}: running the same commands again after going back to the start threw ${msg(e)}`; }
+        if (spoiled === null && J(outs2) !== J(outs1)) spoiled = `${s.name}: going back to the start and running the same commands again gave ${J(outs2)}, the first time ${J(outs1)}`;
+        else if (spoiled === null && deepLook(x, false) !== look1) spoiled = `${s.name}: going back to the start and running the same commands again left a different document (rows included): ${firstDiff(look1, deepLook(x, false))}`;
+        if (spoiled === null) try { x.commitGesture(); } catch (e) { refused = e; }
+      }
+      if (x.gestureOpen) x.cancelGesture();
+      if (spoiled !== null) return;
+      if (refused !== null) {
+        if (deepLook(x) !== before) spoiled = `${s.name}: refused (${msg(refused)}) but the document or its history changed: ${firstDiff(before, deepLook(x))}`;
+        else if (s.expect !== "refused") spoiled = `${s.name}: refused: ${msg(refused)}`;
+      } else if (s.expect === "refused") spoiled = `${s.name}: should have been refused`;
+      else if (typeof s.expect === "object") {
+        const code = s.expect.said, said = outs1.filter((o) => Array.isArray(o)).flat() as { code?: string }[];
+        if (!said.some((c) => c?.code === code)) spoiled = `${s.name}: should have said ${code}, said ${J(said)}`;
+        else if (deepLook(x) !== before) spoiled = `${s.name}: said ${code} but the document or its history changed: ${firstDiff(before, deepLook(x))}`;
+      }
+    } });
+    const nSteps = script ? script.length : opts.steps;
+    for (let i = 0; i < nSteps; i++) {
       // 手势开着时多半做手势里的口，关着时多半开一个或者 runGesture
       let a: WalkAction;
-      if (rnd() < 0.08) a = spoil;   // 掺坏数：每一下先有 8% 的机会（手势开着、关着都一样）
+      if (script) a = scripted(script[i]);
+      else if (rnd() < 0.08) a = spoil;   // 掺坏数：每一下先有 8% 的机会（手势开着、关着都一样）
       else if (d.gestureOpen) a = rnd() < 0.85 ? own[1 + Math.floor(rnd() * 7)] : all[Math.floor(rnd() * all.length)];
       else a = rnd() < 0.6 ? pickOf(own, ["beginGesture", "runGesture", "runGesture", "undo", "redo", "saveAndConfirm"], rnd) : all[Math.floor(rnd() * all.length)];
       done[a.name] = (done[a.name] ?? 0) + 1;
@@ -510,6 +564,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       { const why = explainCheck(d.reader, [gid(1), gid(2)], rng(seed * 104729 + i)); if (why) fail(i, a.name, `explanations: ${why}`); }
       // ② 规矩从头查是空的：只在没有手势开着时查（手势里的样子可以暂时不合规矩，规矩是落定前才查）
       if (!d.gestureOpen) { const ps = d.checkRules(); if (ps.length) fail(i, a.name, `checkRules() is not empty: ${J(ps)}`); }
+      // 第五十六刀：剧本这一条自己要查的（别的通用检查都过了之后、撤到头之前：撤到开头场景整个没了，重做回来的行是新生的，id 换了）
+      if (script?.[i].check) { const why = script[i].check!(d); if (why) fail(i, a.name, why); }
       // ③ 撤到头 = 开头的样子，重做到底 = 刚才的样子
       if (!d.gestureOpen && (i + 1) % every === 0) {
         const now = look(d);
