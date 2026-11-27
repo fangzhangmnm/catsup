@@ -3,7 +3,7 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——字段、参数名、注释跟着改。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 1 段）：上名单的五样——承重；拍照 = 每个读得出东西的主人摆着谁、各几次（成对的数组、照字符串排好）。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 4 段）：变回纯的——只在被问到时补账，不听发布、不攒边、不叫人；
-//   显示要的「摆变了的边」搬到 PlaceChanges（place-changes.ts）。「清单怎么读成每一项摆着谁」在 place-book.ts，这里拿自己的一本。
+//   「清单怎么读成每一项摆着谁」在 place-book.ts，这里拿自己的一本。（显示要的「摆变了的边」那一段 PlaceChanges 第五十四刀删了。）
 // 它认识：parts 那张对着 guid 的清单、部件的 asset、摆。不认识别的引用。读法直接在图上，每个读先 fresh()。
 // 坏了：照 lib/derived（补账抛 = 记 fault、从头重算；重算也抛 = 读就抛）。
 // 代价（指导意见）：没人问 = 不花；补一次 = 账上那几个主人（照 place-book.ts）；从头重算随整份文件。
@@ -13,7 +13,6 @@ import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { partsIn } from "./parts-read.ts";
 import { byStr, EMPTY, PlaceBook } from "./place-book.ts";
 
-export interface PlaceEdge { readonly owner: Guid; readonly asset: Guid }
 export interface PartReads {
   /** owner 的部件直接摆着的东西（去过重，照 guid 排）。parts 认不出 = 空的。 */
   places(owner: Guid): readonly Guid[];
@@ -55,7 +54,7 @@ function reachesBy(places: (g: Guid) => readonly Guid[], from: Guid, to: Guid): 
 export class PartGraph implements PartReads {
   readonly #src: PartSource;
   readonly #cur: AssetCursor;
-  readonly #b = new PlaceBook("PartGraph", () => {});
+  readonly #b = new PlaceBook("PartGraph");
   readonly #d: Derived<ReadonlyMap<Guid, AssetTouched>>;
 
   /** 建的时候照现在的样子从头数一遍，之后问到才把账上的补进来。 */

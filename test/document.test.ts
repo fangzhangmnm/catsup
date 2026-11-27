@@ -62,7 +62,7 @@ describe("第二十一刀测试第 1 条：规矩不是可选的", () => {
     eq(d.commands().filter((c) => c.name.startsWith("part.")).length, 0, "没有 part.*");
     assert(make().commands().some((c) => c.name.startsWith("part.")), "对照：自带三张时有 part.*");
     for (const c of [LOOP, DUP]) { const before = look(d); d.runGesture([c]); assert(look(d) !== before, `${c.args && J(c.args).slice(0, 40)}… 落下来了`); }
-    assert(threw(() => d.parts) !== null && threw(() => d.placeChanges) !== null, "没有登记单交 parts：读 parts、placeChanges 抛");
+    assert(threw(() => d.parts) !== null && threw(() => d.instances(gid(1))) !== null, "没有登记单交 parts：读 parts、instances 抛");
   });
 });
 
@@ -319,9 +319,9 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
     eq(heard.length, 1, "onBroken 叫了一次"); eq(gone.length, 0, "退订了的不叫");
     const b = heard[0];
     eq(b.who, "blobs"); assert(/test: this record cannot be swapped/.test(b.why), `why 带得出来（${b.why}）`);
-    eq(J(b.derived.map((t) => t.name)), J(["DependencyGraph", "PartGraph", "PlaceChanges", "TestBomb", "TestCounter", "UnsavedAssets"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在；文件库的 UnsavedAssets 第二十二刀起上名单）");
-    eq(J(b.derived.map((t) => t.error === null)), J([true, true, true, false, true, true]), "抛的那张记下了，别的重算成了");
-    eq((b.derived[3].error as Error).message, "test: bomb");
+    eq(J(b.derived.map((t) => t.name)), J(["DependencyGraph", "PartGraph", "TestBomb", "TestCounter", "UnsavedAssets"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在；文件库的 UnsavedAssets 第二十二刀起上名单）");
+    eq(J(b.derived.map((t) => t.error === null)), J([true, true, false, true, true]), "抛的那张记下了，别的重算成了");
+    eq((b.derived[2].error as Error).message, "test: bomb");
     eq(counted.n, 1, "数的那张正好重算了一次（排在抛的那张后面也照做）");
     eq(J(b.problems), "[]", "规矩从头查：没有问题"); eq(b.problemsError, null, "查成了");
     const le = e!.listenerErrors ?? [];
@@ -353,7 +353,7 @@ describe("第二十二刀测试第 2 条：规矩说明自己问哪几张表，�
   const asking = (asks: unknown): Registration => ({ name: "test-asks", rules: () => [{ name: "test-asks-rule", asks: asks as readonly string[], check: () => [] }] });
   it("自带的三张登记单装得起来；no-place-loop 写着它问 PartGraph", () => {
     const d = make();
-    eq(J(d.derived.list().map((x) => [x.name, x.loadBearing])), J([["DependencyGraph", false], ["PartGraph", true], ["PlaceChanges", false], ["UnsavedAssets", true]]), "名单：依赖图不承重，部件图、改过的名单承重");
+    eq(J(d.derived.list().map((x) => [x.name, x.loadBearing])), J([["DependencyGraph", false], ["PartGraph", true], ["UnsavedAssets", true]]), "名单：依赖图不承重，部件图、改过的名单承重");
     const STD = STANDARD_REGISTRATIONS.find((r) => r.name === "parts")!;
     const rules = STD.rules!(() => { throw new Error("not asked here"); });
     eq(J(rules.map((r) => [r.name, r.asks ?? null])), J([["part-guid-unique", null], ["no-place-loop", ["PartGraph"]]]), "只有 no-place-loop 问表");
@@ -362,7 +362,7 @@ describe("第二十二刀测试第 2 条：规矩说明自己问哪几张表，�
     const e1 = threw(() => make([...STANDARD_REGISTRATIONS, asking(["DependencyGraph"])]));
     assert(e1 !== null && /rule test-asks-rule asks the derived DependencyGraph, which is not load-bearing/.test(e1.message), `问不承重的：${e1?.message}`);
     const e2 = threw(() => make([...STANDARD_REGISTRATIONS, asking(["NoSuchTable"])]));
-    assert(e2 !== null && /rule test-asks-rule asks the derived NoSuchTable, which is not on the list \(on the list: DependencyGraph, PartGraph, PlaceChanges, UnsavedAssets\)/.test(e2.message), `问不在的：${e2?.message}`);
+    assert(e2 !== null && /rule test-asks-rule asks the derived NoSuchTable, which is not on the list \(on the list: DependencyGraph, PartGraph, UnsavedAssets\)/.test(e2.message), `问不在的：${e2?.message}`);
     const e3 = threw(() => make([...STANDARD_REGISTRATIONS.filter((r) => r.name !== "parts"), asking(["PartGraph"])]));
     assert(e3 !== null && /asks the derived PartGraph, which is not on the list/.test(e3.message), `不带部件那张登记单时问 PartGraph：${e3?.message}`);
     const e4 = threw(() => make([...STANDARD_REGISTRATIONS, asking("PartGraph")]));

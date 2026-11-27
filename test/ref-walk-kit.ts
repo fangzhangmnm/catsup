@@ -11,7 +11,7 @@ import { eq } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 import type { AssetDoc, AssetReader, AssetWorkpiece, AssetWriter, Guid, Rule } from "../lib/asset-workpiece/index.ts";
 import type { Json } from "../lib/undo/index.ts";
-import { PartGraph, PlaceChanges, registerPartCommands, type PartReads } from "../lib/expansion/index.ts";
+import { PartGraph, registerPartCommands, type PartReads } from "../lib/expansion/index.ts";
 import { DependencyGraph, registerDependencyCommands, remapUsers, type DepReads } from "../lib/dependency/index.ts";
 import { registerAssetCommands } from "../lib/asset-commands/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
@@ -262,16 +262,16 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
 }
 
 // ---- 接线（第十三刀（改）第 4 节「接线的先后」）：建工件（规矩拿一个交回两张图的函数）→ 装 → 两张图接上（建的时候从头数；第十七刀起装之前接也行） ----
-export interface Graphs { readonly dep: DependencyGraph; readonly parts: PartGraph; readonly places: PlaceChanges }   // places：第二十二刀第 4 节，显示那一段（edited 2026-11-25 Opus）
+export interface Graphs { readonly dep: DependencyGraph; readonly parts: PartGraph }   // places（PlaceChanges）第五十四刀删了（edited 2026-11-27 Opus）
 /** 先拿着、工件建好之后再接（第十四刀：两张图直接听工件，建的时候从头数）。没接之前读 dep / parts = 抛。 */
 export interface LateGraphs extends Graphs { attach(aw: AssetWorkpiece): void; rebuild(): void }
 export function graphs(): LateGraphs {
   let gs: Graphs | null = null;
   const get = (): Graphs => { if (!gs) throw new Error("graphs: attach(aw) first"); return gs; };
   return {
-    get dep() { return get().dep; }, get parts() { return get().parts; }, get places() { return get().places; },
-    attach(aw) { if (gs) throw new Error("graphs: attached twice"); gs = { dep: new DependencyGraph(aw), parts: new PartGraph(aw), places: new PlaceChanges(aw) }; },
-    rebuild() { get().dep.rebuild(); get().parts.rebuild(); get().places.rebuild(); },
+    get dep() { return get().dep; }, get parts() { return get().parts; },
+    attach(aw) { if (gs) throw new Error("graphs: attached twice"); gs = { dep: new DependencyGraph(aw), parts: new PartGraph(aw) }; },
+    rebuild() { get().dep.rebuild(); get().parts.rebuild(); },
   };
 }
 /** 照先后接好（第十四刀）：建工件（rules 拿到的是交回两张表的函数，规矩只在落定时叫）→ 装起头的东西（load）→ 两张表直接听工件（建的时候从头数）。 */
@@ -280,7 +280,7 @@ export function wired(opts: { readonly rules?: (gs: () => Graphs) => readonly Ru
   const later = (): Graphs => { if (!gs) throw new Error("wired: the graphs are not built yet"); return gs; };
   const k = fresh({ rules: opts.rules ? [...opts.rules(later)] : [] });
   opts.load?.(k.aw);
-  gs = { dep: new DependencyGraph(k.aw), parts: new PartGraph(k.aw), places: new PlaceChanges(k.aw) };
+  gs = { dep: new DependencyGraph(k.aw), parts: new PartGraph(k.aw) };
   return { ...gs, k };
 }
 

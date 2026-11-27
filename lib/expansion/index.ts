@@ -14,8 +14,7 @@ import { TRANSFORM, composeChild, placementOf, placementValue } from "./placemen
 import { partsIn, type PartItem } from "./parts-read.ts";
 import { I34, hiddenOf, layerOf, lockedOf, overridden } from "./flags.ts";
 export type { PartItem } from "./parts-read.ts";
-export { PartGraph, type PartReads, type PartSource, type PlaceEdge } from "./part-graph.ts";
-export { PlaceChanges, type PlaceSource, type PlaceCursor } from "./place-changes.ts";   // 大刀第二十二刀第 4 节：显示那一段，从部件图搬出来
+export { PartGraph, type PartReads, type PartSource } from "./part-graph.ts";
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";
 export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
 export { registerPartCommands } from "./part-commands.ts";

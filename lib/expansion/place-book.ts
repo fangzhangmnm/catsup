@@ -1,11 +1,11 @@
 // lib/expansion/place-book.ts —— 「一个主人的清单怎么读成每一项摆着谁」，只写这一份（大刀第二十二刀第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 4 段）：从部件图里原样搬出来；部件图（PartGraph）和显示那一段（PlaceChanges）各建一本、各拿各的数据。
+// edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀第 1 条）：PlaceChanges 删了（替它的是实例化物体的表自己的账），交边那一半跟着删；现在只有部件图建一本。
 // 只在 lib/expansion 里面用，不从 index 交出去。
 // 一本里有：谁摆着谁各几次（两头都能查）；每个主人记着「每一项现在摆着谁 / 认不出」。补账照 partChanges 的分法——整张 = 这个主人的每一项重来；
 //   说得出哪几项 = 只重来那几项（reader.find 取那一项；不在了 = 拿掉）。
 // 次数：认得出的项（readableItem）摆 asset 就记一次。一个主人有一项认不出（或者整张不是清单）= 它什么都不摆（和走法一样，不认一半）。
 //   说不出是哪一项的（整张不是清单、有项没有身份、身份重了）= 不记每一项，碰到这个主人就整张重来。
-// 边：补账时「摆」变了的那一对（主人、被摆的那一样）交给建这一本的人给的 edge（可以多报，不许漏）；主人认得出 / 认不出翻了 = 它的每一对都交。
 // 代价（指导意见）：补一次 = 账上那几个主人：说得出哪几项的随那几项，整张的随那一张的长度；从头数随整份文件。
 import type { AssetDoc, AssetReader, AssetTouched, Guid, JsonTouched } from "../asset-workpiece/index.ts";
 import type { Json, JsonId } from "../undo/index.ts";
@@ -20,7 +20,6 @@ const isId = (v: unknown): v is JsonId => typeof v === "string" || typeof v === 
 /** 一个主人的 parts。items = 每一项（身份 → 摆着谁；null = 这一项认不出）；null = 说不出是哪一项（碰到就整张重来）。
  *  bad = 认不出的项数（整张不是清单 = 1）；bad > 0 = 这个主人什么都不摆。 */
 interface Own { items: Map<JsonId, Guid | null> | null; bad: number }
-type Edge = (owner: Guid, asset: Guid) => void;
 
 /** 照片：[[主人, [[被摆的, 次数], …]], …]，只列读得出东西的主人；两层都照字符串排好。 */
 function photoOf(t: PairCounts<Guid, Guid>, bad: (g: Guid) => boolean): Json {
@@ -32,8 +31,7 @@ function photoOf(t: PairCounts<Guid, Guid>, bad: (g: Guid) => boolean): Json {
 export class PlaceBook {
   readonly #t: PairCounts<Guid, Guid>;
   readonly #own = new Map<Guid, Own>();
-  readonly #edge: Edge;
-  constructor(who: string, edge: Edge) { this.#t = new PairCounts<Guid, Guid>(who); this.#edge = edge; }
+  constructor(who: string) { this.#t = new PairCounts<Guid, Guid>(who); }
 
   /** owner 认不出东西（什么都不摆）。 */
   bad(g: Guid): boolean { const o = this.#own.get(g); return !!o && o.bad > 0; }
@@ -62,9 +60,8 @@ export class PlaceBook {
     const json = new Map<Guid, readonly JsonTouched[]>();
     for (const [g, x] of t) if (x.json.length) json.set(g, x.json);
     for (const [g, which] of partChangesIn(json).items) {
-      const wasBad = this.bad(g), o = this.#own.get(g);
+      const o = this.#own.get(g);
       if (which === "all" || !o || o.items === null || !this.#items(g, o, o.items, which, r)) this.#recount(g, r);
-      if (wasBad !== this.bad(g)) { const row = this.#t.from(g); if (row) for (const b of row.keys()) this.#edge(g, b); }
     }
   }
 
@@ -86,13 +83,10 @@ export class PlaceBook {
   }
   /** g 整张重来。 */
   #recount(g: Guid, r: AssetReader): void {
-    const was = this.#t.from(g), old = new Map(was ?? []);
+    const old = [...(this.#t.from(g) ?? [])];
     for (const [b, n] of old) this.#t.bump(g, b, -n);
     this.#own.delete(g);
     this.#count(g, (r.find(g, []) as AssetDoc | undefined));
-    const now = this.#t.from(g);
-    for (const [b, n] of old) if (now?.get(b) !== n) this.#edge(g, b);
-    if (now) for (const [b, n] of now) if (old.get(b) !== n) this.#edge(g, b);
   }
   /** 只重来 ids 那几项。取到的一项身份对不上（说不出是哪一项）= false（叫的人整张重来）。 */
   #items(g: Guid, o: Own, items: Map<JsonId, Guid | null>, ids: ReadonlySet<Guid>, r: AssetReader): boolean {
@@ -101,13 +95,11 @@ export class PlaceBook {
       if (v !== undefined && (!isObj(v) || v[BY] !== id)) return false;
       const was = items.has(id) ? items.get(id)! : undefined;
       if (was !== undefined) { if (was === null) o.bad--; else this.#t.bump(g, was, -1); items.delete(id); }
-      let now: Guid | null | undefined;
       if (v !== undefined) {
-        now = readableItem(v) ? v.asset.ref : null;
+        const now = readableItem(v) ? v.asset.ref : null;
         if (now === null) o.bad++; else this.#t.bump(g, now, 1);
         items.set(id, now);
       }
-      if (was !== now) { if (was) this.#edge(g, was); if (now) this.#edge(g, now); }
     }
     return true;
   }
