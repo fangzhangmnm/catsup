@@ -250,11 +250,12 @@ export function planMakeFace(A: MeshView, sel: FaceSel): FacePlan | string {
   return { kind: "ring", ring: orient(A, ring) };
 }
 
-/** 补面（mesh.fillFaces 的几何那一段，第四十六刀从命令里原样搬来）：说不行 = 交回原因（一格没写）；做成 = 新长出来的 { points, edges, faces }。
+/** 补面（mesh.fillFaces 的几何那一段，第四十六刀从命令里原样搬来）：做不成 = 说一句 cannotFill（why = 原因，只给开发；一格没写）、交回三个空的；
+ *  做成 = 新长出来的 { points, edges, faces }。（第四十九刀：以前交回原因字符串让命令去抛。cannotFill 这个代号是暂定的。）
  *  造之前再核一遍（老的指令本体也核）：核出毛病 = 抛（写过的跟着这一步撤）。 */
-export function fillFaces(A: EditMesh, s: FaceSel): string | { readonly points: number[]; readonly edges: number[]; readonly faces: number[] } {
+export function fillFaces(A: EditMesh, s: FaceSel): { readonly points: number[]; readonly edges: number[]; readonly faces: number[] } {
   const plan = planMakeFace(A, s);
-  if (typeof plan === "string") return plan;
+  if (typeof plan === "string") { A.comment({ code: "cannotFill", why: plan }); return { points: [], edges: [], faces: [] }; }
   if (plan.kind === "edge") { const r = A.addEdges([[plan.a, plan.b]]); return { points: [], edges: r.added, faces: [] }; }
   const why = faceBlocker(A, plan.ring);
   if (why) throw new Error(why);

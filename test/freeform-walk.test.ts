@@ -51,7 +51,7 @@ function runAlgorithm(c: Call, m: EditMesh): void {
     const kind = a.kind as PrimitiveKind, f = a.frame as Record<string, unknown>, sz = a.size as readonly number[];
     addPrimitive(m, { kind, frame: { o: arr3(f.o), x: arr3(f.x), y: arr3(f.y), z: arr3(f.z) }, size: [sz[0], sz[1], isFlat(kind) ? 0 : sz[2]], segments: a.segments === undefined ? 16 : (a.segments as number) });
   } else if (c.name === "mesh.deleteElements") deleteElements(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points));
-  else if (c.name === "mesh.fillFaces") { const r = fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) }); if (typeof r === "string") throw new Error(`said no: ${r}`); }
+  else if (c.name === "mesh.fillFaces") fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) });   // 做不成 = 两边都说一句、都不动
   else if (c.name === "mesh.transformPoints") transformPoints(m, rowsArg(a.points), Array.from(a.xform as ArrayLike<number>));
   else flipFaces(m, rowsArg(a.faces));
 }

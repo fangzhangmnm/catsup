@@ -36,6 +36,8 @@ const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
 //   只许在这条命令还没写任何东西时抛：写只发生在 atomic / finish 里（进去就记 mayHaveWritten）；记过了还抛 = def 当成不认识的照旧往外抛（这一步撤掉）。
 class BadArgs extends Error { constructor(m: string) { super(m); this.name = "BadArgs"; } }
 let mayHaveWritten = false;
+/** 这一次叫命令开过的新内核（meshOf 记）：命令照常结束后，算法记在账上的话（MeshEdit.comment）由 def 逐条转给文档。 */
+let opened: MeshGlue[] = [];
 function fail(cmd: string, what: string): never { throw new BadArgs(`${cmd}: ${what}`); }
 /** 算法 / 老内核 / 写回说不行（规矩 ④）：普通的错，照旧往外抛。 */
 function refuse(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
@@ -94,6 +96,7 @@ function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid): { readonly 
   if (!w.has(g)) fail(cmd, `guid: ${g} is not in this file`);
   const r = openEditMesh(w, p, g);
   if (r.kind !== "ok") fail(cmd, `${g} is not freeform geometry: ${r.detail}`);
+  opened.push(r.glue);
   return r;
 }
 /** 行号（规矩 ①，新内核这一边）：不是整数、不是活的、给了两遍 = 抛；边上同一对点的两行算同一条边，也算给了两遍（和转接一样）。 */
@@ -132,13 +135,17 @@ const VEC3: Shape = { kind: "tuple", of: [NUM, NUM, NUM] };
 export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): void {
   const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) =>
     reg.define({ name, tier: "high", doc, params, run: (w, p, a, comment) => {
-      const outer = mayHaveWritten;
-      mayHaveWritten = false;
-      try { return run(w, p, a as Args, name); }
+      const outer = mayHaveWritten, outerOpened = opened;
+      mayHaveWritten = false; opened = [];
+      try {
+        const out = run(w, p, a as Args, name);
+        for (const gl of opened) for (const c of gl.book.comments) comment(c);   // 中间层的话接到元婴的口上
+        return out;
+      }
       catch (e) {
         if (e instanceof BadArgs && !mayHaveWritten) { comment({ code: "badArgs", why: e.message }); return undefined; }   // 一格没写：说一句
         throw e;
-      } finally { mayHaveWritten = outer; }
+      } finally { mayHaveWritten = outer; opened = outerOpened; }
     } });
 
   def("mesh.addPrimitive", "Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) to the freeform geometry; lengths in meters.", {
@@ -277,9 +284,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const { mesh } = meshOf(C, w, p, a.guid as Guid);
     const s = { points: rowsOf(C, mesh, "point", a.points, "points"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), faces: rowsOf(C, mesh, "face", a.faces, "faces") };
     if (!s.points.length && !s.edges.length && !s.faces.length) fail(C, "give at least one of points, edges, faces");
-    const r = atomic(C, () => fillFaces(mesh, s));
-    if (typeof r === "string") fail(C, r);   // 说不行（一格没写）
-    return r;
+    return atomic(C, () => fillFaces(mesh, s));   // 做不成 = 算法说一句（一格没写），交回空的
   });
 
   def("mesh.setEdgeMarks", "Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam.", {
