@@ -9,7 +9,7 @@
 //   溶解不了的跳过几处不报（溶解还在转接上，命令交回的东西里没有这个数）。
 // 落定后的提示（第四十一刀，ToolGesture.settled）：删除 = 「删除了 N 处」（N = 刮到的个数，照老的话；删除不会跳过）；
 //   溶解不说「溶解了 N 处」：跳过了几处问不到，说了可能是谎报，提示行留着预演时那句「溶解 N 处」。
-import { meshTablesOf, readMesh } from "../../../lib/mesh/index.ts";
+import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { Call } from "../../../lib/undo/index.ts";
 import type { PointerSample, Tool, ToolCtx } from "../../tools/tool.ts";
 
@@ -19,7 +19,8 @@ export const ERASE_TOOL: Tool = {
   id: "erase",
   begin(ctx, at) {
     const layer = ctx.layer, sc = ctx.scene;
-    if (!layer || !sc || !ctx.reader.table(layer, "point") || readMesh(meshTablesOf(ctx.reader, layer)).kind !== "mesh") { ctx.hint("这一层不是自由建模的几何"); return null; }
+    if (!layer || !sc || !ctx.reader.table(layer, "point") || !meshViewOf(ctx.reader, layer)) {   // 第 62 刀第 5 步：开底座只查三圈的列，不再整份 readMesh
+    ctx.hint("这一层不是自由建模的几何"); return null; }
     const path = sc.activePath, dissolve = at.mods.shift, verb = dissolve ? "溶解" : "删除";
     const got = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };
     const collect = (c: ToolCtx, s: PointerSample): void => {

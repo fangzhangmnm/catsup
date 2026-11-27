@@ -1,14 +1,14 @@
 // src/freeform/kernel/edit-mesh-in-memory.ts —— 底座的实现二：内存里几条数组（大刀第四十六刀「几何引擎收窄·上」）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 第六十一刀甲（edited 2026-11-27 by Claude Opus 5.5；设计 ai-docs/20261127-freeform-base-provenance-and-inheritance.md 第四节）：
-//   只剩底座（base.ts 的 MeshBase）：点的位置（米）、角的点 / 面 / 下一个、面的第一个角、边的两头、活不活；反过来查和写在表上的那一份同一个函数（reverse-lookup.ts）。
+//   只剩底座（base.ts 的 MeshBase）：点的位置（米）、角的点 / 面 / 下一个、面的第一个角、边的两头、活不活。
+//   第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：反过来查 = 整份扫一遍（这一份只给公共乱走对拍用，不讲快；写在表上的那一份走表里的三圈）。
 //   规则和来历归中层（edit-mesh-core.ts），两份底座共用；这里没有别的列（columnsOf 交回空的），所以列的值在这一份上什么都不算。
 // 和写在表上的那一个讲同一套话：行号只增、新行接在末尾；建面先分面、再分这几张面的角、再补缺的边；换圈时新角照先后分行。
 // 用处：公共乱走里同一个算法文件在它上面再跑一遍，几何逐个和文档上的比（test/freeform-walk.test.ts）。算法不在这里抄第二份。
 import type { MeshBase, RingSlot } from "./base.ts";
 import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
-import { buildReverseLookup } from "./reverse-lookup.ts";
 
 type D = "point" | "edge" | "face" | "corner";
 /** 一份网格的样子：行号 = 下标，null = 死的行。 */
@@ -44,7 +44,6 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
   s.faceCorners.forEach((r) => { if (r) r.forEach((c, j) => { cor[c]![2] = r[(j + 1) % r.length]; }); });
   const arr = { point: pos, edge: edges, face: first, corner: cor } as const;
   const startLen = { point: pos.length, edge: edges.length, face: first.length, corner: cor.length } as const;
-  const rev = buildReverseLookup(pos.length, cor.length, (c) => cor[c]?.[0] ?? -1, edges.length, (e) => edges[e] ?? null);
 
   const alive = (d: D, x: number): boolean => Number.isInteger(x) && x >= 0 && x < arr[d].length && arr[d][x] !== null;
   const alloc = (d: D, n: number): number[] => { const a = arr[d] as unknown[], out: number[] = []; while (out.length < n) { out.push(a.length); a.push(null); } return out; };
@@ -59,8 +58,8 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
     return out;
   };
   const C = (c: number, who: string): [number, number, number] => { if (!alive("corner", c)) throw new Error(`inMemory.${who}: ${c} is not a live corner`); return cor[c]!; };
-  const cornersOfPoint = (p: number): number[] => rev.corners(p, (c) => alive("corner", c) && cor[c]![0] === p);
-  const edgesOfPoint = (p: number): number[] => rev.edges(p, (e) => alive("edge", e) && (edges[e]![0] === p || edges[e]![1] === p));
+  const cornersOfPoint = (p: number): number[] => { const out: number[] = []; for (let c = 0; c < cor.length; c++) if (cor[c] && cor[c]![0] === p) out.push(c); return out; };
+  const edgesOfPoint = (p: number): number[] => { const out: number[] = []; for (let e = 0; e < edges.length; e++) if (edges[e] && (edges[e]![0] === p || edges[e]![1] === p)) out.push(e); return out; };
   const ringOf = (f: number): number[] => { const f0 = first[f]!, out = [f0]; for (let c = cor[f0]![2]; c !== f0; c = cor[c]![2]) out.push(c); return out; };
 
   const base: MeshBase = {
@@ -100,7 +99,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
         for (const p of [a, b]) if (!alive("point", p)) throw new Error(`inMemory.addEdges: point ${p} is not alive`);
       }
       const rows = alloc("edge", pairs.length);
-      rows.forEach((e, i) => { const [a, b] = pairs[i]; edges[e] = [a, b]; rev.noteEdge(a, e); rev.noteEdge(b, e); });
+      rows.forEach((e, i) => { const [a, b] = pairs[i]; edges[e] = [a, b]; });
       return rows;
     },
     setEdgeEnd(e, end, to) {
@@ -110,7 +109,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       const now: [number, number] = [edges[e]![0], edges[e]![1]];
       now[end] = to;
       if (now[0] === now[1]) throw new Error(`inMemory.setEdgeEnd: edge ${e} would go from point ${to} to itself`);
-      edges[e] = now; rev.noteEdge(to, e);
+      edges[e] = now;
     },
     addFaces(rs) {
       for (const ring of rs) {
@@ -123,7 +122,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       let at = 0;
       rs.forEach((ring, i) => {
         const f = faces[i], mine = cs.slice(at, at + ring.length); at += ring.length;
-        mine.forEach((c, j) => { cor[c] = [ring[j], f, mine[(j + 1) % mine.length]]; rev.noteCorner(ring[j], c); });
+        mine.forEach((c, j) => { cor[c] = [ring[j], f, mine[(j + 1) % mine.length]]; });
         first[f] = mine[0]; perFace.push(mine);
       });
       return { faces, corners: perFace };
@@ -146,7 +145,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       let k = 0;
       const ring = slots.map((s) => ("keep" in s ? s.keep : "move" in s ? s.move : fresh[k++]));
       for (const c of old) if (!used.has(c)) cor[c] = null;
-      ring.forEach((c, j) => { const p = pts[j], was = cor[c]?.[0]; cor[c] = [p, f, ring[(j + 1) % ring.length]]; if (was !== p) rev.noteCorner(p, c); });
+      ring.forEach((c, j) => { const p = pts[j]; cor[c] = [p, f, ring[(j + 1) % ring.length]]; });
       for (const g of absorb) first[g] = null;
       first[f] = ring[0];
       return ring;

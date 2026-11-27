@@ -18,11 +18,13 @@
 //   自己那套邻接（两个点 → 边的 Map、环上位置 → 边、边 → 面）换成名单上照戳留着的 MeshRead 里的成批数组（mesh-read.ts）；三角形和法向问中层（kernel/face-geometry.ts 的
 //   faceTriangles / faceNormal，对着底座的读 MeshView）；位置、标记、藏没藏当场读表。和改之前画出来不一样的只有设计第六节那一处：四边形、凸的多边形固定从第一个角扇（凹的才换）。
 //   每次算完不留：位置换成米、每个环上位置的点、每张面的三角形，都是这一趟里的草稿。
+// 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了——直接开底座（MeshView），只查三圈的列在不在（不在 = 读不懂，原因问 buildAdjacency）。
+//   每张面的一圈角 = view.ringCorners；环上位置的边 = 角起头的那条边（corner.edge；面上的每条边边表里都有一行，所以没有「补出来的边」了）；
+//   边挨着的面 = 这一趟里照环上位置数两趟（CSR，照面的行号升序，同改之前）。边上的结构毛病（两头空着、指着死点）由打开时的从头建和每一步的规矩管，这里不再查。
 import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
 import { MESH_COLUMNS, type MeshTables } from "../../lib/mesh/index.ts";
 import type { MeshView } from "./kernel/edit-mesh.ts";
 import { faceNormal, faceTriangles } from "./kernel/face-geometry.ts";
-import type { MeshRead } from "./mesh-read.ts";
 
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 export const READ_COLUMNS: readonly string[] = Object.freeze([
@@ -45,26 +47,27 @@ const FAN_STEPS = 256;
 const bad = (detail: string): { readonly kind: "unreadable"; readonly detail: string } => ({ kind: "unreadable", detail });
 const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给；read = 同一样东西名单上的 MeshRead（照戳留着的那一份就行：
- *  同一样东西、同一个戳）；view = 同一样东西的底座的读（三角形、法向经它问中层）。不抛：什么毛病都交回 unreadable。不改 read。 */
-export function displayGeometry(geo: MeshTables, smoothDefault: unknown, read: MeshRead, view: MeshView): DisplayResult {
-  try { return compute(geo, smoothDefault, read, view); } catch (e) {
+/** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给；view = 同一样东西的底座的读（kernel/edit-mesh-on-asset.ts meshViewOrWhy；
+ *  读不懂 = 原因那一句）。不抛：什么毛病都交回 unreadable。 */
+export function displayGeometry(geo: MeshTables, smoothDefault: unknown, view: MeshView | string): DisplayResult {
+  try { return compute(geo, smoothDefault, view); } catch (e) {
     // 照规矩走不到这里（下面每一样先查过）；真走到了也不往外抛，交回读不懂、说是什么
     return bad(`internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`);
   }
 }
 
-/** u8 / bool 的标记列（能吸的样子也用：藏着的面 / 边）：不是零就算标着；可以没有值的列，没有值当没标；表里没有这一列 = 都没标；行号 ≥ rows（补出来的边）什么都没标。 */
+/** u8 / bool 的标记列（能吸的样子也用：藏着的面 / 边）：不是零就算标着；可以没有值的列，没有值当没标；表里没有这一列 = 都没标；行号 ≥ rows 什么都没标。 */
 export function markerOf(geo: MeshTables, domain: string, name: string, rows: number): (r: number) => boolean {
   if (!geo.domains().includes(domain) || !geo.columns(domain).some((c) => c.name === name)) return () => false;
   const v = geo.column(domain, name), h = geo.has(domain, name);
   return (r) => r < rows && (!h || h[r] !== 0) && v[r] !== 0;
 }
 
-function compute(geo: MeshTables, smoothDefault: unknown, rd: MeshRead, view: MeshView): DisplayResult {
-  // ---- 认不认得出：MeshRead 说了（它问过 readMesh）；smooth_default
-  if (rd.kind === "unreadable") return bad(rd.detail);
+function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | string): DisplayResult {
+  // ---- 认不认得出：开底座时说了（三圈不在 = 从头建交回的原因）；smooth_default
+  if (typeof view === "string") return bad(view);
   const domains = geo.domains();
+  if (!domains.includes("point")) return bad("there are no points");   // 一个点都没有：没有可画的（同改之前：交回读不懂 = 不出几何）
   const col = (domain: string, name: string) => (domains.includes(domain) ? geo.columns(domain).find((c) => c.name === name) : undefined);
   let mode: "hard" | "smooth" | "angle" = DEFAULT_SMOOTH.mode, deg = DEFAULT_SMOOTH.angle;
   if (smoothDefault !== undefined) {
@@ -76,17 +79,25 @@ function compute(geo: MeshTables, smoothDefault: unknown, rd: MeshRead, view: Me
   // ---- 个数和编号先查一遍（坏的输入不抛、不卡、不乱开数组；先后同改之前）
   const nP = geo.rows("point"), nC = geo.rows("corner"), nF = geo.rows("face"), nE = geo.rows("edge");
   if (nC > MAX_CELLS / 9 || nE + nC > MAX_CELLS / 6 || nP > MAX_CELLS / 3) return bad("too large");
-  if (rd.problem && rd.problem.endsWith("has no endpoints")) return bad(rd.problem);
   const q = geo.column("point", "position");
   for (let p = 0; p < nP; p++) if (geo.alive("point", p)) for (let k = 0; k < 3; k++) if (!Number.isFinite(q[3 * p + k])) return bad(`point ${p} has a coordinate that is not a finite number`);
-  if (rd.problem) return bad(rd.problem);
   // ---- 流：点换成米（双精度）、每个环上位置的点、每个环上位置在哪张面（这一趟的草稿）
   const P = new Float64Array(3 * nP);
   for (let i = 0; i < 3 * nP; i++) P[i] = q[i] * 1e-6;
-  const st = { start: rd.start }, cp = geo.column("corner", "point"), rc = rd.corners, nR = rc.length;
-  const cpr = new Int32Array(nR), posFace = new Int32Array(nR);
-  for (let k = 0; k < nR; k++) cpr[k] = cp[rc[k]];
+  // 每张面的一圈角（照先后，从第一个角起）、环上位置起头的那条边：直接问底座
+  const start = new Int32Array(nF + 1);
+  let rcList: number[] = [];
+  for (let f = 0; f < nF; f++) { if (view.faceAlive(f)) for (const c of view.ringCorners(f)) rcList.push(c); start[f + 1] = rcList.length; }
+  const rc = Int32Array.from(rcList); rcList = [];
+  const st = { start }, nR = rc.length;
+  const cpr = new Int32Array(nR), posFace = new Int32Array(nR), ringEdge = new Int32Array(nR);
+  for (let k = 0; k < nR; k++) cpr[k] = view.cornerPoint(rc[k]);
   for (let f = 0; f < nF; f++) for (let k = st.start[f]; k < st.start[f + 1]; k++) posFace[k] = f;
+  for (let k = 0; k < nR; k++) {
+    const e = view.cornerEdge(rc[k]);
+    if (e < 0) return bad(`corner ${rc[k]} has no edge row`);   // 照两条新规矩到不了这里（打开时从头建、每一步的规矩都查）；到了也不画错
+    ringEdge[k] = e;
+  }
   const startOf = (f: number): number => st.start[f], endOf = (f: number): number => st.start[f + 1];
   // ---- 面：活的、至少三个角的进邻接（ring）；法向 = 中层的 faceNormal（Newell 归一），面积是零的 formed = 0、不出三角形
   //       三角形：画出来的面（formed、没藏、切得开）问中层的 faceTriangles（顺手交法向，同一次读进来的点），环上的位置三个一组记在这一趟的草稿里
@@ -112,13 +123,17 @@ function compute(geo: MeshTables, smoothDefault: unknown, rd: MeshRead, view: Me
   triStart[nF] = nTri;
   const triCount = nTri;
   if (9 * triCount > MAX_CELLS) return bad("too large");
-  const ep = geo.column("edge", "point"), ringEdge = rd.ringEdge, X = rd.extraEnds, nAll = nE + X.length / 2;
-  const endA = (e: number): number => (e < nE ? ep[2 * e] : X[2 * (e - nE)]), endB = (e: number): number => (e < nE ? ep[2 * e + 1] : X[2 * (e - nE) + 1]);
-  // 每条边挨着的面 = MeshRead 的「边 → 走这条边的环上位置」（同一张面走两次算两次），照面的行号升序
-  const ES = rd.edgeStart, EC = rd.edgeCorner;
+  const ep = nE ? geo.column("edge", "point") : new Int32Array(0), nAll = nE;
+  const endA = (e: number): number => ep[2 * e], endB = (e: number): number => ep[2 * e + 1];
+  // 每条边挨着的面 = 「边 → 走这条边的环上位置」（同一张面走两次算两次），照环上位置升序 = 照面的行号升序；这一趟数两趟（CSR）
+  const ES = new Int32Array(nAll + 1);
+  for (let k = 0; k < nR; k++) ES[ringEdge[k] + 1]++;
+  for (let e = 0; e < nAll; e++) ES[e + 1] += ES[e];
+  const EC = new Int32Array(ES[nAll]), fill = ES.slice(0, nAll);
+  for (let k = 0; k < nR; k++) EC[fill[ringEdge[k]]++] = k;
   const fCount = (e: number): number => ES[e + 1] - ES[e], fAt = (e: number, i: number): number => posFace[EC[ES[e] + i]];
 
-  // ---- 标记（u8 或 bool，不是零就算标着；可以没有值的列，没有值当没标）；补出来的边什么都没标
+  // ---- 标记（u8 或 bool，不是零就算标着；可以没有值的列，没有值当没标）
   const sharp = markerOf(geo, "edge", "sharp_edge", nE), smoothM = markerOf(geo, "edge", "smooth", nE), soft = markerOf(geo, "edge", "soft", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
   const auto = (e: number): boolean => {
     if (mode === "hard") return false;
@@ -220,7 +235,7 @@ function compute(geo: MeshTables, smoothDefault: unknown, rd: MeshRead, view: Me
     groups.push({ slot: sl, start, count: o / 3 - start });
   }
 
-  // ---- 线：每条活的、没藏的边一段（表里的按行号，补出来的在后面）
+  // ---- 线：每条活的、没藏的边一段（按行号）
   const drawn: number[] = [];
   for (let e = 0; e < nAll; e++) {
     if (e < nE && (!geo.alive("edge", e) || hideE[e])) continue;
@@ -234,9 +249,9 @@ function compute(geo: MeshTables, smoothDefault: unknown, rd: MeshRead, view: Me
   };
   for (let i = 0; i < L; i++) {
     const e = drawn[i], a = 3 * endA(e), b = 3 * endB(e);
-    lineEdge[i] = e < nE ? e : -1;   // 第三十三刀：边那张表的行号；面的环上补出来的（表里没有这条边）= -1
+    lineEdge[i] = e;   // 第三十三刀：边那张表的行号（第 62 刀起面上的每条边边表里都有一行，没有 -1 了）
     for (let k = 0; k < 3; k++) { A[3 * i + k] = P[a + k]; B[3 * i + k] = P[b + k]; }
-    const nfs = fCount(e);   // 重复的那一条（表里第二次出现）：MeshRead 把面都记在第一条上，这一条没有面
+    const nfs = fCount(e);   // 没有面的边（零面）：两侧往里的方向都是 0
     if (nfs > 0) { inward(fAt(e, 0), e, W1, 3 * i); if (nfs > 1) inward(fAt(e, 1), e, W2, 3 * i); else { W2[3 * i] = W1[3 * i]; W2[3 * i + 1] = W1[3 * i + 1]; W2[3 * i + 2] = W1[3 * i + 2]; } }
     flag[i] = Math.min(nfs, 3) + (isQuiet(e) ? QUIET : 0);
     seam[i] = seamM(e) ? 1 : 0;

@@ -23,6 +23,7 @@ export const ADJACENCY_SPECS = Object.freeze({
 });
 
 /** 从真相从头建三圈。一张几何的表（点 / 边 / 角 / 面）都没有 = null（这一样没有这几列：根、空网格）。读不懂、违反两条新规矩 = 交回原因。
+ *  缺的表 = 那一种图元零行（统筹 11-27 定，第 62 刀第 5 步）：只交在的表的列；只有点、只有点和边 = 读得懂；有面却没有角表 / 边表 = 照现成的规矩读不懂。
  *  只看表，不看 definition_type：三圈是表的事，跟着一个 JSON 属性变的话，属性改了列不会跟着走（随机走里有：几何放在不是 mesh 的定义上）。
  *  对什么样的真相都不抛（统筹 11-27：打开时直接叫它，抛了整份文件开不了）：先查列在不在、号在不在范围里，最外面再兜一层。 */
 export function buildAdjacency(r: AssetReader, g: Guid): Readonly<Record<string, readonly ColumnInit[]>> | string | null {
@@ -36,20 +37,30 @@ function build(r: AssetReader, g: Guid): Readonly<Record<string, readonly Column
   const P = r.table(g, "point"), E = r.table(g, "edge"), C = r.table(g, "corner"), F = r.table(g, "face");
   if (!P && !E && !C && !F) return null;
   for (const [t, d, cols] of [[P, "point", ["position"]], [E, "edge", ["point"]], [C, "corner", ["point", "face", "next"]], [F, "face", ["corner"]]] as const) {
-    if (!t) return `the ${d} table is missing`;
+    if (!t) continue;   // 缺的表 = 那一种零行
     for (const c of cols) if (!t.columns().some((x) => x.name === c)) return `${d}.${c} is missing`;
   }
-  const mt = meshTablesOf(r, g), rm = readMesh(mt);
-  if (rm.kind === "unreadable") return rm.detail;
-  const nP = P!.end, nE = E!.end, nC = C!.end;
-  const ep = E!.column("point"), eh = E!.has("point"), cp = C!.column("point");
+  // 有活着的角或面才有环可读（这时六列都得在，缺表 = readMesh 说哪一列没有）；只有点 / 点和边 = 没有环，点的单位照同一条规矩查
+  const anyLive = (t: typeof P): boolean => { if (!t) return false; for (let x = 0; x < t.end; x++) if (t.alive(x)) return true; return false; };
+  const mt = meshTablesOf(r, g);
+  let rings: { readonly start: Int32Array; readonly corners: Int32Array } = { start: new Int32Array(1), corners: new Int32Array(0) };
+  if (anyLive(C) || anyLive(F)) {
+    const rm = readMesh(mt);
+    if (rm.kind === "unreadable") return rm.detail;
+    rings = rm.rings;
+  } else if (P) {
+    const note = mt.note as { readonly [k: string]: unknown } | undefined;
+    if (!note || note["unit.point.position"] !== "1e-6 m") return "point.position unit is not 1e-6 m";   // 同 lib/mesh readMesh 那一条（它要六列都在，这里只有点）
+  }
+  const nP = P ? P.end : 0, nE = E ? E.end : 0, nC = C ? C.end : 0;
+  const ep = E ? E.column("point") : new Int32Array(0), eh = E ? E.has("point") : null, cp = C ? C.column("point") : new Int32Array(0);
   // 点上的边（照行号升序）+ 一对点最多一行边
   const pe: number[][] = Array.from({ length: nP }, () => []), pair = new Map<number, number>();
   for (let e = 0; e < nE; e++) {
-    if (!E!.alive(e)) continue;
+    if (!E || !E.alive(e)) continue;
     if (eh && eh[e] === 0) return `edge ${e} has no endpoints`;
     const a = ep[2 * e], b = ep[2 * e + 1];
-    if (!(a >= 0 && a < nP && P!.alive(a)) || !(b >= 0 && b < nP && P!.alive(b))) return `edge ${e} has an endpoint that is not a live point`;
+    if (!(P && a >= 0 && a < nP && P.alive(a)) || !(P && b >= 0 && b < nP && P.alive(b))) return `edge ${e} has an endpoint that is not a live point`;
     if (a === b) return `edge ${e} goes from point ${a} to itself`;
     const key = a < b ? a * nP + b : b * nP + a, was = pair.get(key);
     if (was !== undefined) return `points ${Math.min(a, b)} and ${Math.max(a, b)} have two edge rows (${was} and ${e})`;
@@ -70,7 +81,7 @@ function build(r: AssetReader, g: Guid): Readonly<Record<string, readonly Column
   const eHas = new Uint8Array(nE); for (let e = 0; e < nE; e++) eHas[e] = E!.alive(e) ? 1 : 0;
   // 角起头的边、面上的上一个角（环照 readMesh 交的先后）
   const cEdge = new Int32Array(nC), cHas = new Uint8Array(nC), cPrev = new Int32Array(nC), cOn = new Uint8Array(nC);
-  const { start, corners } = rm.rings;
+  const { start, corners } = rings;
   for (let f = 0; f + 1 < start.length; f++) {
     const s = start[f], m = start[f + 1] - s;
     for (let i = 0; i < m; i++) {
@@ -92,10 +103,10 @@ function build(r: AssetReader, g: Guid): Readonly<Record<string, readonly Column
     eCorner[e] = cs[0]; eCornerHas[e] = 1;
     for (let i = 0; i < m; i++) { rNext[cs[i]] = cs[(i + 1) % m]; rPrev[cs[i]] = cs[(i - 1 + m) % m]; }
   }
-  const S = ADJACENCY_SPECS, out: Record<string, ColumnInit[]> = {};
-  out.point = [{ spec: S.point[0], data: pEdge, has: pEdgeHas }];
-  out.edge = [{ spec: S.edge[0], data: dNext, has: eHas }, { spec: S.edge[1], data: dPrev, has: eHas.slice() }, { spec: S.edge[2], data: eCorner, has: eCornerHas }];
-  out.corner = [{ spec: S.corner[0], data: cEdge, has: cHas }, { spec: S.corner[1], data: rNext, has: cHas.slice() }, { spec: S.corner[2], data: rPrev, has: cHas.slice() }, { spec: S.corner[3], data: cPrev, has: cOn }];
+  const S = ADJACENCY_SPECS, out: Record<string, ColumnInit[]> = {};   // 不在的表不交列
+  if (P) out.point = [{ spec: S.point[0], data: pEdge, has: pEdgeHas }];
+  if (E) out.edge = [{ spec: S.edge[0], data: dNext, has: eHas }, { spec: S.edge[1], data: dPrev, has: eHas.slice() }, { spec: S.edge[2], data: eCorner, has: eCornerHas }];
+  if (C) out.corner = [{ spec: S.corner[0], data: cEdge, has: cHas }, { spec: S.corner[1], data: rNext, has: cHas.slice() }, { spec: S.corner[2], data: rPrev, has: cHas.slice() }, { spec: S.corner[3], data: cPrev, has: cOn }];
   // 死了的行：所有格空着、数是 0（表这一层的规矩）
   for (const cs of Object.values(out)) for (const c of cs) { const w = c.spec.width ?? 1, h = c.has!; for (let x = 0; x < h.length; x++) if (!h[x]) for (let j = 0; j < w; j++) (c.data as Int32Array)[x * w + j] = 0; }
   return out;
@@ -237,9 +248,11 @@ function touchedRows(r: AssetReader, g: Guid, ch: AssetChange): Touched | null {
 
 /** 照定义 3.5 查碰过的行（往外带一圈之后）。对 = null；不对 = 第一条原因。 */
 function checkTouched(r: AssetReader, g: Guid, t: Touched): string | null {
-  const P = r.table(g, "point"), E = r.table(g, "edge"), C = r.table(g, "corner"), F = r.table(g, "face");
-  if (!P || !E || !C || !F) return `the ${!P ? "point" : !E ? "edge" : !C ? "corner" : "face"} table is missing`;
-  const col = (tb: NonNullable<typeof P>, d: string, c: string) => { if (!tb.columns().some((x) => x.name === c)) throw new Error(`${d}.${c} is missing`); return { v: tb.column(c), h: tb.has(c) }; };
+  // 缺的表 = 那一种零行（统筹 11-27）：拿一张空的顶上，指过去的号自然不是活着的行
+  type Tb = NonNullable<ReturnType<AssetReader["table"]>>;
+  const EMPTY = { end: 0, alive: () => false } as unknown as Tb;
+  const P = r.table(g, "point") ?? EMPTY, E = r.table(g, "edge") ?? EMPTY, C = r.table(g, "corner") ?? EMPTY, F = r.table(g, "face") ?? EMPTY;
+  const col = (tb: Tb, d: string, c: string) => { if (tb === EMPTY) return { v: new Int32Array(0) as ArrayLike<number>, h: null as ArrayLike<number> | null }; if (!tb.columns().some((x) => x.name === c)) throw new Error(`${d}.${c} is missing`); return { v: tb.column(c) as ArrayLike<number>, h: tb.has(c) as ArrayLike<number> | null }; };
   const pE = col(P, "point", "edge"), eP = col(E, "edge", "point"), dN = col(E, "edge", "disk_next"), dP = col(E, "edge", "disk_prev"), eC = col(E, "edge", "corner");
   const cP = col(C, "corner", "point"), cF = col(C, "corner", "face"), cN = col(C, "corner", "next"), cE = col(C, "corner", "edge"), rN = col(C, "corner", "radial_next"), rP = col(C, "corner", "radial_prev"), cPr = col(C, "corner", "prev");
   const fC = col(F, "face", "corner");

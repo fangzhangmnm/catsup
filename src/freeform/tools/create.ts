@@ -16,7 +16,7 @@
 //   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
 import type { Guid } from "../../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../../lib/undo/index.ts";
-import { meshTablesOf, readMesh } from "../../../lib/mesh/index.ts";
+import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
 import { rayPlane, worldPerPx } from "../../view/camera.ts";
 import { angleAbout, axisAlignAngle } from "../../controller/protractor-geom.ts";
@@ -191,7 +191,8 @@ export const CREATE_TOOL: Tool = {
   begin(ctx, at) {
     const layer = ctx.layer;
     if (!layer || !ctx.scene) { ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
-    if ((ctx.reader.table(layer, "point") || ctx.reader.table(layer, "face")) && readMesh(meshTablesOf(ctx.reader, layer)).kind !== "mesh") { ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
+    if ((ctx.reader.table(layer, "point") || ctx.reader.table(layer, "face")) && !meshViewOf(ctx.reader, layer)) {   // 第 62 刀第 5 步：开底座只查三圈的列
+    ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
     const A = anchorAt(ctx, at);
     const wpp0 = A ? worldPerPx(at.pf, at.vp, A.p) : null;
     if (!A || !wpp0) { ctx.hint("拉出：按在点 / 面 / 原点 / 地面上"); return null; }
