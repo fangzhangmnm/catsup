@@ -28,7 +28,7 @@ import { pickAt } from "../src/pick/index.ts";
 import { snapCheck } from "./snap-check.ts";
 import { openSnapCache, type SnapCache } from "../src/snap/cache.ts";
 import { explainCheck } from "./naive-explanations.ts";
-import { partsOf } from "../lib/expansion/index.ts";
+import { partsOf, type InstanceId } from "../lib/expansion/index.ts";
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
 export interface WalkOptions {
@@ -89,6 +89,20 @@ function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => st
   return { name: "part.setProperty", args: { owner, parts: [part], name, value: value() } };
 }
 const pick3 = <T>(rnd: () => number, xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+/** 第五十二刀：写在定义自己身上的摆放 / 藏 / 锁 / 层（八成挑一个正被摆着的定义）。 */
+function ownPropertyCall(rnd: () => number, d: Document): Call {
+  const placed: string[] = [];
+  for (const g of d.reader.guids()) { const ps = partsOf(d.reader, g); if (ps !== "unreadable") for (const p of ps) placed.push(p.asset.ref); }
+  const guid = placed.length && rnd() < 0.8 ? placed[Math.floor(rnd() * placed.length)] : gid(1 + Math.floor(rnd() * 6));
+  const num = () => Math.round((rnd() * 4 - 2) * 4) / 4;
+  const kinds: [string, () => Json][] = [
+    ["transform", () => ({ position: [num(), num(), num()], ...(rnd() < 0.5 ? { rotation: { axis: [0, 0, 1], angle: Math.round(rnd() * 8) * 45 } } : {}) })],
+    ["display", () => (rnd() < 0.5 ? { hidden: rnd() < 0.7 } : { layer: { ref: gid(1 + Math.floor(rnd() * 6)) } }) as Json],
+    ["edit", () => ({ locked: rnd() < 0.7 })],
+  ];
+  const [name, value] = kinds[Math.floor(rnd() * kinds.length)];
+  return { name: "asset.setPropertyValues", args: { guid, at: [], ids: [name], values: [value()] } };
+}
 const SCENE = gid(0x5c);
 const SEL_DOMAINS = ["point", "edge", "face"] as const;
 /** 大刀第三十五刀「选」：挑一张有行的点 / 边 / 面表，没有 select 列先加（可以空着、都空着 = 都没选），再选几行（写 1）、取消几行（空着）；
@@ -298,6 +312,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges, `Snap${k}`) }));
       // 大刀第四十五刀：每个根的假引擎手里的那一份进名单（取账 = 跟上上游；全部重拿 = 合上账、下一次整个重拿）
       scenes.forEach((sc, k) => listEngineHeld(d, `Engine${k + 1}Held`, sc.src, { takeSource: () => { sc.follow.sync(sc.src); }, refetchSource: () => sc.follow.lose(), held: () => sc.follow.held() }));
+      // 第五十二刀：每个根一张实例化物体的表（名单上一行 Instances:<根>，下面 ① 照片里和从头走一遍按路比）
+      for (const k of [1, 2]) d.instances(gid(k));
     }
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
@@ -367,6 +383,21 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       steps++;
       try { a.run(d, rnd); } catch { threw++; }
       if (spoiled !== null) fail(i, a.name, spoiled);
+      // 第五十二刀：自己的一串随机数（不动乱走那一串，乱走的覆盖面不变）——
+      //   ⑴ 定义自己的摆放 / 藏 / 锁 / 层（没有手势开着时落定一步；实例化物体的表要跟着它重算）；
+      //   ⑵ 实例化物体的表从头来过 = 所有 id 都换（留着旧 id 的 = 红）；之后 ① 的照片照样和从头走的一样
+      if (scenes.length) {
+        const side = rng(seed * 15485863 + i);
+        if (!d.gestureOpen && side() < 0.15) { try { d.runGesture([ownPropertyCall(side, d)]); } catch { threw++; } done.ownProperty = (done.ownProperty ?? 0) + 1; }
+        if (side() < 0.05) {
+          const t = d.instances(gid(1 + Math.floor(side() * 2))), c = t.columns(), was: InstanceId[] = [];
+          for (let s = 0; s < c.size; s++) if (c.alive[s]) was.push(c.id(s));
+          t.rebuild();
+          const kept = was.filter((id) => t.alive(id));
+          if (kept.length) fail(i, "rebuildInstances", `${kept.length} of ${was.length} ids lived through a rebuild of ${t.rootAsset}`);
+          done.rebuildInstances = (done.rebuildInstances ?? 0) + 1;
+        }
+      }
       // ⓪ 吸附：没变再问 = 同一个对象。「留着的世界 = 从头摆的」归名单那两行（Snap1World / Snap1ScreenIndex …），在下面 ① 照片里比（大刀第四十三刀删掉这里手写的那一段）。
       for (const sc of scenes) {
         let w1;

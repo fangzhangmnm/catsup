@@ -546,3 +546,23 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
     eq(ffBad("src/tools/handles.ts", `const P = r.table(g, "point");`).length, 1);   // 第 ④ 步后一半之后底座的手柄也不许读网格（以前是例外）
   });
 });
+
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十二刀第 2 步第三样：实例化物体的 id 只在内存里——硬规矩 1）。
+/** 一个文件里出现 InstanceId 的行（注释也算）。 */
+function instanceIdHits(f: string, src: string): string[] {
+  const out: string[] = [];
+  src.split("\n").forEach((l, i) => { if (/\bInstanceId\b/.test(l)) out.push(`${f}:${i + 1}: 出现了 InstanceId`); });
+  return out;
+}
+describe("第五十二刀：实例化物体的 id 只在内存里（施工单第五十二、五十三刀硬规矩 1）", () => {
+  it("InstanceId 不进文件库、撤销历史、选区、任何登记命令的文件（命令参数的类型都在那里）", () => {
+    const dirs = ["lib/catsup-file", "lib/undo", "lib/editor-scene", "src/select"];
+    for (const d of dirs) eq(fs.existsSync(d), true, `${d} 不在了：这一组跟着改`);
+    const fixed = dirs.flatMap((d) => [...files(d)]);
+    const cmd = ["lib", "src"].flatMap((d) => [...files(d)]).filter((f) => !fixed.includes(f) && /\bCommandRegistry\b/.test(fs.readFileSync(f, "utf8")));
+    eq(cmd.length > 0, true, "一个登记命令的文件都没找到：找法过期了");
+    const bad = [...fixed, ...cmd].flatMap((f) => instanceIdHits(f, fs.readFileSync(f, "utf8")));
+    eq(bad.join("\n"), "", "这些地方带路（从根下来的部件 GUID），不带 instance id；拾取拿到 id 当场换成路");
+    eq(instanceIdHits("x.ts", ["const a: InstanceId = 1;", "// InstanceIds 不算", "myInstanceId"].join("\n")).join("；"), "x.ts:1: 出现了 InstanceId", "对照：整词才算");
+  });
+});
