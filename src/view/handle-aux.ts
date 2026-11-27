@@ -1,0 +1,64 @@
+// src/view/handle-aux.ts —— 把操纵手柄画成辅助几何（画风表 src/look/aux.ts 的语义项），经 translateAux 交给渲染器。只认手柄，不认老的 ViewState。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十二刀「操纵手柄」第 3 步；施工单 ai-docs/20261121-big-knife-workorder.md 那一节）。
+// 内容从老的两处原样合过来（老文件不动）：src/editor/overlay-lines.ts「变换 gizmo 的线」（三根箭杆 + 三个环）、
+//   src/editor/overlay.ts「变换 gizmo 的实心小件」（箭头锥 / 轴上缩放块 / 等比块 / 中心点 / 平面片）。id、角色、颜色角色、比例一字不改；
+//   RGB = XYZ（gizmoX / Y / Z，不跟画风走），悬停 / 拖着的那个 = gizmoHot。线宽、深度、叠放次序都归画风表那一行，这里不写。
+import type { Pt3 } from "../../lib/exact-math/vec3.ts";
+import type { AuxColor, AuxItem } from "../look/aux.ts";
+import type { XformGizmoGeom } from "./transform-gizmo.ts";
+
+/** 手柄的几样东西：不给 parts = 全画（移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心）。 */
+export type HandlePart = "arrows" | "rings" | "cubes" | "planes" | "center";
+/** 这一帧要画的手柄：几何（transform-gizmo.ts xformGizmoGeom 的输出）+ 等比块的位置（屏幕把手，没有 = 不画）+ 悬停 / 拖着的那一个 + 画哪几样。 */
+export interface HandleDraw extends XformGizmoGeom {
+  readonly uniform?: Pt3 | null;
+  readonly hot: string | null;
+  readonly parts?: readonly HandlePart[];
+}
+
+const AXIS_COLOR = { x: "gizmoX", y: "gizmoY", z: "gizmoZ" } as const;
+const r6 = (p: Pt3): string => `${p.x.toFixed(6)},${p.y.toFixed(6)},${p.z.toFixed(6)}`;
+
+export function handleAux(xg: HandleDraw): AuxItem[] {
+  const out: AuxItem[] = [];
+  const has = (p: HandlePart): boolean => !xg.parts || xg.parts.includes(p);
+  const at = (d: Pt3, t: number): Pt3 => ({ x: xg.origin.x + d.x * t, y: xg.origin.y + d.y * t, z: xg.origin.z + d.z * t });
+  // ---- 线：三根箭杆 + 三个环 ----
+  const pos: number[] = [], col: AuxColor[] = [];
+  const push = (a: Pt3, b: Pt3, c: AuxColor): void => { pos.push(a.x, a.y, a.z, b.x, b.y, b.z); col.push(c); };
+  for (const ax of ["x", "y", "z"] as const) {
+    const d = xg.axes[ax];
+    const hm: AuxColor = xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], hr: AuxColor = xg.hot === `r${ax}` ? "gizmoHot" : AXIS_COLOR[ax];
+    if (has("arrows")) push(at(d, xg.start), at(d, xg.arrow - (xg.arrow - xg.start) * 0.32), hm);   // 箭杆；箭头 = 实心锥（下面的标记）
+    else if (xg.parts?.includes("cubes")) push(at(d, xg.start), at(d, xg.cube - xg.cubeHalf), xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // 没箭头的缩放手柄：方头箭头的杆
+    const ref = ax === "z" ? xg.axes.x : ax === "x" ? xg.axes.y : xg.axes.z, N = 48;
+    const v = { x: d.y * ref.z - d.z * ref.y, y: d.z * ref.x - d.x * ref.z, z: d.x * ref.y - d.y * ref.x };
+    const Pp = (i: number): Pt3 => { const a = (2 * Math.PI * i) / N, c = Math.cos(a) * xg.ring, sn = Math.sin(a) * xg.ring; return { x: xg.origin.x + ref.x * c + v.x * sn, y: xg.origin.y + ref.y * c + v.y * sn, z: xg.origin.z + ref.z * c + v.z * sn }; };
+    if (has("rings")) for (let i = 0; i < N; i++) push(Pp(i), Pp(i + 1), hr);
+  }
+  const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.hot ?? ""}/${xg.uniform ? r6(xg.uniform) : "-"}/${xg.parts?.join(",") ?? "*"}`;
+  if (pos.length) out.push({ kind: "lines", role: "xformGizmo", id: "xformGizmo", key, positions: pos, colors: col });
+  // ---- 实心小件：箭头锥（尖在 arrow，长 = 箭头段的 32%，粗 = 长的 0.36）----
+  if (has("arrows")) {
+    const hl = (xg.arrow - xg.start) * 0.32;
+    for (const ax of ["x", "y", "z"] as const) {
+      const d = xg.axes[ax], mid = xg.arrow - hl / 2;
+      out.push({ kind: "marker", role: "xgCone", id: `xgCone${ax}`, at: at(d, mid), scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], orient: { kind: "upTo", dir: d } });
+    }
+  }
+  // ---- 轴上缩放块 / 等比块 / 中心点 ----
+  const basis = { kind: "basis", x: xg.axes.x, y: xg.axes.y, z: xg.axes.z } as const;
+  const cube = (id: string, role: "xgCube" | "xgCenter", c: Pt3, size: number, color: AuxColor): void => { out.push({ kind: "marker", role, id, at: c, scale: size, color, orient: basis }); };
+  if (has("cubes")) for (const ax of ["x", "y", "z"] as const) cube(`xgCube${ax}`, "xgCube", at(xg.axes[ax], xg.cube), xg.cubeHalf * 2, xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);
+  if (xg.uniform) cube("xgCubeU", "xgCube", xg.uniform, xg.cubeHalf * 2.4, xg.hot === "su" ? "gizmoHot" : "gizmoUniform");
+  if (has("center")) cube("xgCenter", "xgCenter", xg.origin, xg.cubeHalf * 2.2, xg.hot === "mc" ? "gizmoHot" : "gizmoCenter");
+  // ---- 平面片：铺在两根轴张成的面里，颜色 = 垂直于它的那根轴（Blender 同款）----
+  if (has("planes")) {
+    for (const [h, a, b, n] of [["pxy", "x", "y", "z"], ["pyz", "y", "z", "x"], ["pxz", "x", "z", "y"]] as const) {
+      const A = xg.axes[a], B = xg.axes[b];
+      const cr = { x: A.y * B.z - A.z * B.y, y: A.z * B.x - A.x * B.z, z: A.x * B.y - A.y * B.x };
+      out.push({ kind: "marker", role: "xgPlane", id: `xgPlane${h}`, at: { x: xg.origin.x + (A.x + B.x) * xg.plane, y: xg.origin.y + (A.y + B.y) * xg.plane, z: xg.origin.z + (A.z + B.z) * xg.plane }, scale: { x: xg.planeHalf * 2, y: xg.planeHalf * 2, z: 1 }, color: xg.hot === h ? "gizmoHot" : AXIS_COLOR[n], orient: { kind: "basis", x: A, y: B, z: cr } });
+    }
+  }
+  return out;
+}
