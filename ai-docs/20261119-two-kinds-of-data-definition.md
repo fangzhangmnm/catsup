@@ -117,6 +117,8 @@
 | 对应的图元（原来这一行叫「来历」，2026-11-27 让给下面那一行）| 「能吸的样子」里一行对应那样东西哪种图元的哪一行 | `ElementRef` |
 | 来历 | 一个新长出来的点、边、面、角，是从哪个老的变来的（照着一个、夹在几个之间、几个并成一个、凭空）。写操作的人只对点和面说，边和角由中层推。全文 `ai-docs/20261127-freeform-base-provenance-and-inheritance.md` | `Provenance` |
 | 列属性继承规则（user 2026-11-27 定名；原来叫「列的规矩」）| 知道了来历之后，每一列的值怎么从老的带到新的：合并时取谁、凭空长出来时跟不跟旁边。一列一行，住在自由建模的中层，不进文件 | `INHERITANCE_RULES` |
+| 运行时的列（2026-11-27；名字暂定，user 说「列的名字学blender」，Blender 管不进文件、算出来的网格数据叫 runtime）| 表里的一种列：从真相算得出来，只在程序开着时有。不进文件，打开时从真相从头建一次；之后和别的列一样跟着撤销走、填洞时跟着改号。它只在真相变的那一步里跟着变，所以在戳这件事上是普通的列。按类型登记在工件上，名单上一行。定义 = `20261127-mesh-adjacency-in-table-definition.md` | 工件选项 `runtime`（每种东西交 `columns`、`build`、`photo`）；`load.runtime` |
+| 三圈（2026-11-27；照 Blender 的 BMesh）| 网格的邻接，自由建模登记的运行时的列：绕一个点的那些边连成一圈（disk）、绕一条边的那些角连成一圈（radial）、一张面上的角连成一圈（loop，真相里已有下一个，这里补上一个）。底座每写一下顺手维护 | `point.edge`、`edge.disk_next` / `disk_prev`、`edge.corner`、`corner.edge`、`corner.radial_next` / `radial_prev`、`corner.prev` |
 
 「component」这个词单说不用：数据上的叫 property，撤销上的叫全名 WorkpieceComponent。「部件」只指 part。「洗白」是口头的说法，正式的是 unlink 和做成唯一两个。
 
