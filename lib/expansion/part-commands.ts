@@ -19,8 +19,9 @@
 //   原来「挪到别的主人并指定位置」= 调的人在一个手势里先后跑这两条。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——存的字段、part.add 的 part.asset、part.setAsset 的参数 asset。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：十条都是上层（tier "high"）；part.setProperty 也收 value（一个值给全部；values / value 正好给一个）。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀⑤）：第 96 行往后各条命令自己查参数不过改抛登记那一层的 BadArgs（一格没写 = 说一句 badArgs、交回 undefined）；「读不出来」那几处照旧抛。
 import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
-import type { CommandRegistry, Param } from "../command-registry/index.ts";
+import { BadArgs, type CommandRegistry, type Param } from "../command-registry/index.ts";
 import type { Json, WritePass } from "../undo/index.ts";
 import { isObj, readableItem, type PartItem } from "./parts-read.ts";
 import { remapUsers } from "../dependency/refs.ts";
@@ -32,6 +33,9 @@ const PART_IDS: Param = { shape: { kind: "list", of: { kind: "string" }, unique:
 const OWNER: Param = { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." };
 
 function bad(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
+/** 命令自己查参数不过（已经在了、是它自己、给了两样、不在、重了、摆的不是同一样；第五十一刀⑤）：抛登记那一层的 BadArgs，一格没写 = 登记那一层说一句 badArgs、交回 undefined。
+ *  上面 bad() 那几处是「读不出来」= 数据坏了，照旧抛。 */
+function badArg(cmd: string, what: string): never { throw new BadArgs({ code: "badArgs", why: `${cmd}: ${what}` }); }
 /** owner 在、parts 没有这个键（= 没有部件）或者是一张清单；交回有没有 parts 这个键。不过清单里的项。 */
 function ownerOf(cmd: string, w: AssetWriter, owner: Guid, what = "owner"): { keyed: boolean } {
   const d = (w.find(owner, []) as AssetDoc | undefined);
@@ -93,7 +97,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     run(w, p, a) {
     const C = "part.add", owner = a.owner as Guid, { keyed } = ownerOf(C, w, owner);
     const pa = a.part as { readonly [k: string]: Json }, guid = pa.guid as Guid, asset = pa.asset as Guid;
-    if (partAt(C, w, owner, guid, keyed)) bad(C, `part ${guid} is already in the parts of ${owner}`);
+    if (partAt(C, w, owner, guid, keyed)) badArg(C, `part ${guid} is already in the parts of ${owner}`);
     let before: Guid | undefined;
     if (has(a, "before")) { before = a.before as Guid; needPart(C, w, owner, before, keyed); }
     const item: { [k: string]: Json } = { guid, asset: { ref: asset } };
@@ -114,10 +118,10 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     params: { owner: OWNER, part: PART_ID, to: { shape: { kind: "guid" }, doc: "The new owner (not the current one)." } },
     run(w, p, a) {
     const C = "part.setOwner", owner = a.owner as Guid, to = a.to as Guid, id = a.part as Guid;
-    if (to === owner) bad(C, "to is the current owner (to change the order, use part.reorder)");
+    if (to === owner) badArg(C, "to is the current owner (to change the order, use part.reorder)");
     const src = ownerOf(C, w, owner), it = needPart(C, w, owner, id, src.keyed);
     const dst = ownerOf(C, w, to, "to");
-    if (partAt(C, w, to, id, dst.keyed, "to")) bad(C, `part ${id} is already in the parts of ${to}`);
+    if (partAt(C, w, to, id, dst.keyed, "to")) badArg(C, `part ${id} is already in the parts of ${to}`);
     const item = clone(it as unknown as Json);
     w.delete(p, owner, ["parts"], [id], { by: "guid" });
     ensureParts(w, p, to, dst.keyed);
@@ -133,7 +137,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     let before: Guid | undefined;
     if (has(a, "before")) {
       before = a.before as Guid;
-      if (before === id) bad(C, "before is the part itself");
+      if (before === id) badArg(C, "before is the part itself");
       needPart(C, w, owner, before, keyed);
     }
     const item = clone(it as unknown as Json);
@@ -156,10 +160,10 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
       value: { shape: { kind: "json" }, optional: true, doc: "One value for every part." } },
     run(w, p, a) {
     const C = "part.setProperty", hv = has(a, "values"), h1 = has(a, "value");
-    if (hv === h1) bad(C, hv ? "give values or value, not both" : "give values or value");
+    if (hv === h1) badArg(C, hv ? "give values or value, not both" : "give values or value");
     const owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
     const name = a.name as string, vs = hv ? a.values as Json[] : ids.map(() => a.value as Json);
-    if (vs.length !== ids.length) bad(C, "values is a list as long as parts");
+    if (vs.length !== ids.length) badArg(C, "values is a list as long as parts");
     const items = needParts(C, w, owner, ids, keyed);
     const inner: Guid[] = [], innerV: Json[] = [], fresh: Guid[] = [], freshV: Json[] = [];
     ids.forEach((id, i) => {
@@ -189,10 +193,10 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     const C = "asset.shallowCopy";
     const map = new Map<Guid, Guid>(), news = new Set<Guid>();
     (a.pairs as [Guid, Guid][]).forEach(([o, n], i) => {
-      if (!w.has(o)) bad(C, `pairs[${i}] old ${o} is not there`);
-      if (w.has(n)) bad(C, `pairs[${i}] new ${n} is already there`);
-      if (map.has(o)) bad(C, `pairs names ${o} twice`);
-      if (news.has(n)) bad(C, `pairs uses new ${n} twice`);
+      if (!w.has(o)) badArg(C, `pairs[${i}] old ${o} is not there`);
+      if (w.has(n)) badArg(C, `pairs[${i}] new ${n} is already there`);
+      if (map.has(o)) badArg(C, `pairs names ${o} twice`);
+      if (news.has(n)) badArg(C, `pairs uses new ${n} twice`);
       map.set(o, n); news.add(n);
     });
     for (const [o, n] of map) w.copy(p, o, n);
@@ -204,10 +208,10 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     params: { owner: OWNER, parts: PART_IDS, guid: { shape: { kind: "guid" }, doc: "The new guid for the copy." } }, run(w, p, a) {
     const C = "part.makeUnique", owner = a.owner as Guid, ids = a.parts as Guid[], guid = a.guid as Guid, { keyed } = ownerOf(C, w, owner);
     const assets = new Set(needParts(C, w, owner, ids, keyed).map((it) => it.asset.ref));
-    if (assets.size !== 1) bad(C, "the parts don't all place the same thing");
+    if (assets.size !== 1) badArg(C, "the parts don't all place the same thing");
     const asset = [...assets][0];
-    if (!w.has(asset)) bad(C, `the parts place ${asset}, which is not there`);
-    if (w.has(guid)) bad(C, `guid ${guid} is already there`);
+    if (!w.has(asset)) badArg(C, `the parts place ${asset}, which is not there`);
+    if (w.has(guid)) badArg(C, `guid ${guid} is already there`);
     w.copy(p, asset, guid);
     w.put(p, owner, ["parts"], ids, ids.map(() => ({ ref: guid })), { by: "guid", sub: ["asset"] });
   } });

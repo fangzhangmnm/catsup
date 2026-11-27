@@ -2,6 +2,7 @@
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只 import lib/undo/index.ts（值：CommandTable）和工件的 isGuid。
 // 一条命令登记四样：名字（「组.动作」）、一句英文说明、参数的样子（数据）、照参数写的程序。查参数的样子只在这里：
 //   参数不是字典、多出来的键、少了必有的键、样子不对 = 说一句 comment { code: "badArgs", why: "<名字>: …" }、不叫 run、什么都没写（第四十九刀；以前是抛）；查过了才叫各家的 run。样子之外的检查归各家的 run。
+//   各家的 run 自己查参数不过 = 抛 BadArgs（带一整句 comment）；一格没写（问通行证的 writes）= 原样说那一句，写过了 = 照旧往外抛（第五十一刀⑤，edited 2026-11-26 by Claude Opus 5.5）。
 // 它认识的词只有：名字、组、级、说明、参数的样子。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，写紧一刀）：查「数的数组」时，数组的种类本来就保证合的整段不查、Float64Array 对 f64 内联查有限。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：命令分两级（设计 ai-docs/20261124-command-tiers-design.md，user 1.572）——
@@ -9,6 +10,17 @@
 //   样子加第十种 union（几种里合上一种就算对）；list 加可省的 allowEmpty（默认还是非空）。
 import { CommandTable, isNumbers, type Arg, type CommandComment, type WritePass } from "../undo/index.ts";
 import { isGuid } from "../asset-workpiece/index.ts";
+
+/** 命令自己查参数不过（第五十一刀⑤；名字 user 1.777 批的，类名换不换在等）：构造时带一整句 comment（代号 + 字段，照 CommandComment）。
+ *  登记那一层接住：这条命令到这时一格没写（通行证的 writes 没变）= 原样说这一句、交回 undefined；写过了 = 原样往外抛。
+ *  代号写当时是什么情况，不写想做什么没做成（user 1.778）。 */
+export class BadArgs extends Error {
+  readonly comment: CommandComment;
+  constructor(comment: CommandComment) {
+    super(`${comment.code}${typeof comment.why === "string" ? `: ${comment.why}` : ""}`);
+    this.name = "BadArgs"; this.comment = comment;
+  }
+}
 
 /** 参数的样子：数据，能列出来给人和脚本看。十一种（统筹 11-24：第九种 record 是定义漏写、后补的；第十种 union 是第二十刀加的；第十一种 numbers 是第二十八刀加的）。 */
 export type Shape =
@@ -207,7 +219,12 @@ export class CommandRegistry<W> {
         if (!isDictJson(x)) { comment({ code: "badArgs", why: `${name}: args is a dictionary` }); return undefined; }
         const m = fieldsMismatch(params, x, "");
         if (m) { comment({ code: "badArgs", why: `${name}: ${m}` }); return undefined; }
-        return run(w, pass, x, comment);
+        const before = pass.writes;
+        try { return run(w, pass, x, comment); }
+        catch (e) {
+          if (e instanceof BadArgs && pass.writes === before) { comment(e.comment); return undefined; }   // 一格没写：原样说它带的那一句
+          throw e;   // 写过了（写了又写回去也算）= 照旧往外抛，手势那一层退回去
+        }
       },
     });
     this.#infos.set(name, Object.freeze({ name, group: name.slice(0, name.indexOf(".")), tier, doc: spec.doc, params }));
