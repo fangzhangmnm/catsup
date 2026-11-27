@@ -249,8 +249,9 @@ export interface RuntimeSpec {
   /** 这几列："<domain>.<列名>"。 */
   readonly columns: readonly string[];
   /** 从真相从头算：按 domain 交那几列（长度照那张表现在的末尾）；那张表在、登记了的列就都得交；表不在的 domain 不交。
-   *  读不懂 = 一句原因（不装这几列；东西照样在）。只许读 reader 里的真相，不许读这几列自己。 */
-  build(reader: AssetReader, guid: Guid): Readonly<Record<string, readonly ColumnInit[]>> | string;
+   *  读不懂 = 一句原因（不装这几列；东西照样在）。只许读 reader 里的真相，不许读这几列自己。
+   *  null = 这一样东西没有这几列（同一类型里不是每一样都有：第 62 刀第 2 步，定义里只有网格体有邻接）；不算读不懂。 */
+  build(reader: AssetReader, guid: Guid): Readonly<Record<string, readonly ColumnInit[]>> | string | null;
   /** 拍照：cells(domain, 列名) = 那一列的格（没有这一列 = null）。普通的 JSON；同样的内容拍出来逐字一样。 */
   photo(reader: AssetReader, guid: Guid, cells: (domain: string, column: string) => RuntimeCells | null): Json;
 }
@@ -868,6 +869,7 @@ export class AssetWorkpiece {
           if (t && t.columns().some((x) => x.name === c)) throw new Error(`load ${what}: ${full} is already in the table (a runtime column is only built, never loaded)`);
         }
         const b = sp.build(this.reader, guid);
+        if (b === null) return null;
         if (typeof b === "string") return b;
         for (const [dm, cs] of runtimeBuilt(inner, guid, sp, b)) inner.tables.loadColumns(`${guid}/${dm}`, cs);
         return null;
@@ -881,7 +883,7 @@ export class AssetWorkpiece {
           if ((r.find(g, ["_type"]) as unknown) !== type) continue;
           if (!built) { const now = runtimeNow(inner, g, sp); out[g] = now ? sp.photo(r, g, now) : null; continue; }
           const b = sp.build(r, g);
-          if (typeof b === "string") { out[g] = null; continue; }
+          if (b === null || typeof b === "string") { out[g] = null; continue; }
           const m = runtimeBuilt(inner, g, sp, b);
           if (![...m.values()].some((cs) => cs.length)) { out[g] = null; continue; }
           out[g] = sp.photo(r, g, (dm, c) => { const x = m.get(dm)?.find((y) => y.spec.name === c); return x ? { data: x.data, has: x.has ?? null } : null; });

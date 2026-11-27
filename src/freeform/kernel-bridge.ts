@@ -18,6 +18,7 @@ import type { AssetReader, AssetWriter, Guid } from "../../lib/asset-workpiece/i
 import type { ArrayTable, WritePass } from "../../lib/undo/index.ts";
 import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
 import { MeshKernel } from "../mesh/mesh-kernel.ts";
+import { ADJACENCY_SPECS, rewriteAdjacency } from "./adjacency.ts";
 import { HIDE_EDGE, HIDE_POLY, MATERIAL_INDEX, SHARP_EDGE, SMOOTH, SOFT, UV_SEAM, edgeMark, faceHidden, faceMaterial, setEdgeMark, setFaceHidden, setFaceMaterial } from "../mesh/reserved-columns.ts";
 
 /** 接的列：表里的 domain、表里的名字、类型（表里没有这一列又要写时加的那种）、缺省值（内核的声明）、读写（内核的号 → 数）。 */
@@ -199,7 +200,8 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
   at.vRow.forEach((r, v) => { if (r >= 0 && !k.hasV(v)) { P.point.remove.push(r); deadPoints.add(r); } });
 
   // ---- 面 + 角
-  const extraCornerCols = T.corner.columns().filter((c) => !STRUCT.corner.includes(c.name)).map((c) => c.name);
+  const loopCols = ADJACENCY_SPECS.corner.map((c) => c.name);   // 三圈（第 62 刀）：写完统一重建，不算「角上带着的」
+  const extraCornerCols = T.corner.columns().filter((c) => !STRUCT.corner.includes(c.name) && !loopCols.includes(c.name)).map((c) => c.name);
   const fc = T.face.column("corner"), fch = T.face.has("corner"), cn = T.corner.column("next"), cnh = T.corner.has("next");
   const keptCornersOf = new Set<number>();
   for (const f of k.faces()) {
@@ -290,6 +292,7 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
     for (const [col, rows] of plan.clear) if (rows.length) t.setHas(pass, col, rows, false);
   }
   for (const d of ["corner", "face", "edge", "point"] as const) if (P[d].remove.length) T[d].removeRows(pass, [...new Set(P[d].remove)]);
+  rewriteAdjacency(writer, pass, guid);   // 第 62 刀第 2 步：转接直接写表，写完同一步里照真相重建三圈
   const added = (d: "point" | "edge" | "face") => P[d].add.map((tmp) => real[d].get(tmp)!);
   return { points: added("point"), edges: added("edge"), faces: added("face") };
 }

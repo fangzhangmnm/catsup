@@ -142,6 +142,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       opened = []; said = [];
       try {
         const out = run(w, p, a as Args, name);
+        for (const gl of opened) {   // 第 62 刀：等边的角、暂时重了的边只许活在一条命令里面
+          const l = gl.book.leftover();
+          if (l.corners.length || l.edges.length) refuse(name, `left the adjacency unfinished (corners waiting for an edge: [${l.corners.join(", ")}]; edges on the same pair of points as another: [${l.edges.join(", ")}])`);
+        }
         for (const gl of opened) for (const c of gl.book.comments) comment(c);   // 中间层的话接到元婴的口上
         for (const c of said) comment(c);
         return out;

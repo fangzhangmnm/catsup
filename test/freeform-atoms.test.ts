@@ -13,6 +13,7 @@ import type { CommandRegistry } from "../lib/command-registry/index.ts";
 import type { Call } from "../lib/undo/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
+import { ADJACENCY_COLUMNS } from "../src/freeform/adjacency.ts";   // 第 62 刀：三圈不是真相，翻两次只比真相（三圈对不对由名单那一行的从头建来比）
 import { adjacencyOf, type Adjacency } from "./freeform-adjacency-oracle.ts";
 import { openEditMesh, ATOMS, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
@@ -28,7 +29,7 @@ function mulberry(seed: number): () => number {
 }
 const liveRows = (r: AssetReader, g: Guid, d: string): number[] => { const t = r.table(g, d), out: number[] = []; if (t) for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
 /** 表的全部内容（含 has），比「一格没动」「翻两次一样」用。 */
-const snap = (r: AssetReader, g: Guid) => J(GEO.map((d) => { const t = r.table(g, d); return t ? [d, t.end, Array.from({ length: t.end }, (_, i) => t.alive(i) ? 1 : 0), t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) && Array.from(t.has(c.name)!)])] : [d]; }));
+const snap = (r: AssetReader, g: Guid) => J(GEO.map((d) => { const t = r.table(g, d); return t ? [d, t.end, Array.from({ length: t.end }, (_, i) => t.alive(i) ? 1 : 0), t.columns().filter((c) => !ADJACENCY_COLUMNS.includes(`${d}.${c.name}`)).map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) && Array.from(t.has(c.name)!)])] : [d]; }));
 
 /** 行号列指的都是活的行（照 has 一行一个）。交回不对的地方。 */
 function indexProblems(r: AssetReader, g: Guid): string[] {
@@ -190,6 +191,15 @@ const ATOM_TEST: Registration = Object.freeze({
         if (o.kind !== "ok") throw new Error(`atomtest: unreadable ${o.detail}`);
         const n = 2 + Math.floor(rnd() * 5);
         for (let i = 0; i < n; i++) randomAtom(w, g, o.mesh, o.glue, rnd);
+        // 第 62 刀：等边的角、暂时重了的边只许活在一条命令里面——这条测试命令在同一条命令里删掉重的、补上缺的边，再问一句（和登记命令那一层一样）
+        const dup = o.glue.book.leftover().edges, keep = new Set<string>(), drop: number[] = [];
+        for (const e of dup) { const [a, b] = o.mesh.edgePoints(e), k = a < b ? `${a},${b}` : `${b},${a}`; if (keep.has(k)) drop.push(e); else keep.add(k); }
+        if (drop.length) o.mesh.deleteEdges(drop);
+        const ct = w.table(g, "corner"), need = new Map<string, readonly [number, number]>();
+        for (const c of o.glue.book.leftover().corners) { const a = ct!.column("point")[c], b = ct!.column("point")[ct!.column("next")[c]]; need.set(a < b ? `${a},${b}` : `${b},${a}`, [a, b]); }
+        if (need.size) o.mesh.addEdges([...need.values()]);
+        const l = o.glue.book.leftover();
+        if (l.corners.length || l.edges.length) throw new Error(`atomtest: left the adjacency unfinished (corners [${l.corners.join(", ")}], edges [${l.edges.join(", ")}])`);
         return {};
       },
     });

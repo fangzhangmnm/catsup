@@ -9,6 +9,8 @@ import type { CommandRegistry } from "../../lib/command-registry/index.ts";
 import type { Tool } from "../tools/tool.ts";
 import { FREEFORM_REGISTRATION } from "./commands.ts";
 import { openMeshReads } from "./mesh-read.ts";
+import { ADJACENCY_RULE, ADJACENCY_RUNTIME } from "./adjacency.ts";
+import type { RuntimeSpec } from "../../lib/asset-workpiece/index.ts";
 import { openShapeDisplay } from "./display.ts";
 import { openSnapShapes } from "./snap-shape.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./tools/transform.ts";
@@ -19,14 +21,19 @@ import { CREATE_TOOL } from "./tools/create.ts";
 type AddPerAsset = Parameters<typeof openMeshReads>[0]["addPerAsset"];
 export interface FreeformRegistration {
   readonly name: string;
+  /** 第 62 刀：运行时的列（网格体的三圈；不进文件，打开时从真相建）。按类型。 */
+  readonly runtime: Readonly<Record<string, RuntimeSpec>>;
   commands(reg: CommandRegistry<AssetWriter>): void;
+  rules(): readonly (typeof ADJACENCY_RULE)[];
   derived(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }): { readonly ShapeDisplay: ReturnType<typeof openShapeDisplay>; readonly SnapShapes: ReturnType<typeof openSnapShapes> };
 }
 
 export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly Tool[] } = Object.freeze({
   registration: Object.freeze({
     name: FREEFORM_REGISTRATION.name,
+    runtime: Object.freeze({ definitions: ADJACENCY_RUNTIME }),
     commands: FREEFORM_REGISTRATION.commands,
+    rules: () => [ADJACENCY_RULE],
     derived(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }) {
       const reads = openMeshReads(src);   // 第六十一刀丙：名单上的 MeshRead，读的人共用（写的一侧不用：障碍①，等 user 定）
       return { ShapeDisplay: openShapeDisplay(src.reader, reads), SnapShapes: openSnapShapes(src, reads) };
