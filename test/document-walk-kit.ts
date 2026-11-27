@@ -25,9 +25,8 @@ import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { pickAt } from "../src/pick/index.ts";
-import { snapCheck, snapWorldLook } from "./snap-check.ts";
+import { snapCheck } from "./snap-check.ts";
 import { openSnapCache, openSnapShapes, type SnapCache } from "../src/snap/cache.ts";
-import { snapWorldOf } from "../src/snap/world.ts";
 import { explainCheck } from "./naive-explanations.ts";
 import { partsOf } from "../lib/expansion/index.ts";
 
@@ -310,13 +309,10 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       steps++;
       try { a.run(d, rnd); } catch { threw++; }
       if (spoiled !== null) fail(i, a.name, spoiled);
-      // ⓪ 吸附留着的世界 = 从头算的（发布之前比：写了还没发布的也要对上）；没变再问 = 同一个对象
+      // ⓪ 吸附：没变再问 = 同一个对象。「留着的世界 = 从头摆的」归名单那两行（Snap1World / Snap1ScreenIndex …），在下面 ① 照片里比（大刀第四十三刀删掉这里手写的那一段）。
       for (const sc of scenes) {
-        let w0;
-        try { w0 = snapWorldOf(d.reader, sc.root, []); } catch { continue; }   // 从头算都算不出来（根不在等）= 不比
-        const w1 = sc.cache.world(sc.root, []);
-        const la = snapWorldLook(w1), lb = snapWorldLook(w0);
-        if (la !== lb) fail(i, a.name, `snap cache from ${sc.root}: the world it keeps differs from one walked afresh: ${firstChange(la, lb)}`);
+        let w1;
+        try { w1 = sc.cache.world(sc.root, []); } catch { continue; }   // 摆不出来（根不在等）= 不比（同删掉的那一段）
         if (sc.cache.world(sc.root, []) !== w1) fail(i, a.name, `snap cache from ${sc.root}: asking again with nothing written gave a different object`);
       }
       // ① 照片：比之前，有手势开着就先发布一帧（听发布的表才跟得上）

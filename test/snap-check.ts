@@ -11,29 +11,18 @@
 //     硬表面平的、不平的面都挑（大刀第三十七刀起不平的面上首点裸落 = 落在碰到的三角形上，user 1.695；第三十六刀只挑平的）。
 // 每样各跑了几次记在 SNAP_SEEN（全被跳过还报绿 = 假绿，测试里查次数）。
 // 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：两套吸附都从留着的那一份读（src/snap/cache.ts 的 world + index）；每一问再不给索引（全扫）问一遍，
-//   交回的逐字一样，另外在随机一处多问一遍、也逐字比（SNAP_SEEN.indexSame 记次数）。snapWorldLook = 逐栏比世界用（公共乱走 ⓪ 那一道）。
+//   交回的逐字一样，另外在随机一处多问一遍、也逐字比（SNAP_SEEN.indexSame 记次数）。
+// 大刀第四十三刀（edited 2026-11-26 by Claude Opus 5.5）：「留着的世界 = 从头摆的」那一段（snapWorldLook + 公共乱走 ⓪）删了，归名单（src/snap/cache.ts 的 <名字>World / <名字>ScreenIndex 两行）。
 import type { Document } from "../lib/document/index.ts";
 import type { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
-import type { SnapWorld } from "../src/snap/world.ts";
 import type { SnapCache } from "../src/snap/cache.ts";
 import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../src/snap/align/index.ts";
 import { freeformSnap } from "../src/snap/freeform.ts";
 
 export const SNAP_SEEN = { alignPoint: 0, alignFace: 0, freePoint: 0, freeFace: 0, indexSame: 0 };
 
-/** 一份吸附世界逐栏列出来（路径、样子的每一列、矩阵、层级档、锁、帧），给比用。 */
-export function snapWorldLook(w: SnapWorld): string {
-  const A = (a: ArrayLike<number>) => Array.from(a);
-  return JSON.stringify({ frame: w.frame, parts: w.parts.map((p) => {
-    const s = p.shape;
-    return { path: p.path, tier: p.tier, locked: p.locked, matrix: A(p.matrix), asset: s.asset, tol: s.coplanarTol,
-      points: [s.points.count, A(s.points.position), A(s.points.row)], segments: [s.segments.count, A(s.segments.ends), A(s.segments.row)],
-      faces: [s.faces.count, A(s.faces.loopStart), A(s.faces.loop), A(s.faces.plane), A(s.faces.planar), A(s.faces.row)],
-      tris: [s.tris.count, A(s.tris.corners), A(s.tris.face)] };
-  }) });
-}
 /** 问一下吸附：世界和屏幕索引从 cache 来；不给索引再问一遍必须逐字一样，再在随机一处两种各问一遍。交回吸到的点 / 不一样的说明。 */
 function ask(cache: SnapCache, root: string, sys: "align" | "free", path: readonly string[], cam: OrbitCamera, at: { x: number; y: number }, r: () => number): { p: { x: number; y: number; z: number } | null; kind: string | null } | string {
   const world = cache.world(root, path), ix = cache.index(world, cam, VP);
