@@ -339,8 +339,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       try { r = doc.adjustLastGesture(cur.step, calls); }
       catch (e) { set({ hint: `${cur.a.title}：没改成，还是原来那样（${why(e)}）` }); return; }
       if (r === cur.step) { set({ after: { ...shown, values: next } }); return; }   // 换了值、命令一个字没变：原来那一步原样
-      // 第四十九刀：命令查参数不过不再抛、说一句 badArgs（一格没写）= 没改成；why 只给开发，不上提示行。lastComments = 新那一串最后跑的那条说的
-      if (r === null) { set({ hint: doc.lastComments().some((c) => c.code === "badArgs") ? `${cur.a.title}：没改成，还是原来那样` : `${cur.a.title}：按这个值做出来什么都没变，刚才那一步原样留着` }); return; }
+      // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；why 只给开发，不上提示行。
+      // lastComments = 新那一串最后跑的那条说的（前面几条说的现在拿不到）
+      if (r === null) { set({ hint: doc.lastComments().length > 0 ? `${cur.a.title}：没改成，还是原来那样` : `${cur.a.title}：按这个值做出来什么都没变，刚才那一步原样留着` }); return; }
       after = { a: cur.a, step: r };
       set({ after: { ...shown, values: next }, hint: "" });
     },
