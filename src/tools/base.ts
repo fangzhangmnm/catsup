@@ -106,6 +106,7 @@ export interface ToolDoc {
   adjustLastGesture(step: number, commands: readonly Call[]): number | null;
   /** 照自适应的规则办事用（第五十九刀）：接在最上面那一条后面跑一串；被拒交回 { refused }。 */
   runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | { readonly refused: "notAtHistoryTop" | "historyEmpty" };
+  readonly writeLocked: boolean;   // 第六十刀：照办那一小段锁着时不问
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   cursor(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }

@@ -56,7 +56,7 @@ describe("第五十九刀：自适应的规则（场景 15）", () => {
     const r = followAdaptive(d, "afterCommit", [A], { config: SMALL });
     eq(r.refused, "notAtHistoryTop", "被拒"); eq(J(rows(d)), before, "没动"); eq(d.canRedo(), true, "重做那一条还在");
   });
-  it("作品锁着：填洞被门拒，当被拒，什么都没改（过渡：锁着时不问等统筹定）", () => {
+  it("作品锁着：先问锁没锁，不问规则、不跑，什么都没改（第六十刀起）", () => {
     const d = make(10); d.runGesture([del([0, 1, 2, 3, 4, 5])]);
     const top = d.topHistoryStep(), before = J(rows(d));
     d.setWriteLock(() => "作品锁着");
@@ -136,5 +136,52 @@ describe("第六十刀：填洞之后照戳留着的不旧", () => {
     k.d.appendCommand("asset.addElements", { guid: A, domain: "pt", count: 1, values: { x: [99] } });
     assert(k.d.reader.modifiedInStep(A), "加行 = 写过（原来就这样）");
     k.d.commitGesture(); same(k, "加行之后");
+  });
+});
+
+// 第六十刀（edited 2026-11-27 by Claude Opus 5.5）：锁归元婴，几层各自拦（瑞士奶酪）。每条绕过一层，看别的层还拦不拦得住。
+describe("第六十刀：锁着时几层各自拦", () => {
+  const thrown = (f: () => unknown): Error | null => { try { f(); return null; } catch (e) { return e as Error; } };
+  const topId = (d: Document) => d.topHistoryStep();
+  it("文档答得出锁没锁：交了门 = true，交 null = false", () => {
+    const d = make(10);
+    eq(d.writeLocked, false, "没锁");
+    d.setWriteLock(() => "作品锁着"); eq(d.writeLocked, true, "锁着");
+    d.setWriteLock(null); eq(d.writeLocked, false, "解了");
+  });
+  it("第一层：锁着时照办的那一小段不问规则、不跑（读的面一下都不碰）", () => {
+    const touched: string[] = [];
+    const reader = new Proxy({}, { get: (_t, k) => { touched.push(String(k)); throw new Error("asked the reader while locked"); } });
+    const fake = { writeLocked: true, reader: reader as never, runGesture: () => { throw new Error("ran while locked"); } };
+    const r = followAdaptive(fake, "leaveObjectEdit", [A], { config: SMALL });
+    eq(r.refused, "locked", "被拒 = locked"); eq(r.ran.length, 0, "没跑"); eq(touched.length, 0, "读的面没碰");
+  });
+  it("绕过第一层（问的口说谎、说没锁）：写入的门照样拒，抛出来、样子和历史都没变", () => {
+    const d = make(10);
+    d.runGesture([del([0, 1, 2, 3, 4, 5])]);
+    const before = JSON.stringify(rows(d)), top = topId(d), dep = depth(d);
+    d.setWriteLock(() => "作品锁着");
+    const liar = { writeLocked: false, reader: d.reader, runGesture: d.runGesture.bind(d) as never };
+    const e = thrown(() => followAdaptive(liar, "leaveObjectEdit", [A], { config: SMALL }));
+    assert(e !== null && e.name === "RefusedError", `门拒了、照原样抛（${e?.message}）`);
+    eq(JSON.stringify(rows(d)), before, "表没动"); eq(topId(d), top, "最上面那一条没换"); eq(d.gestureOpen, false, "手势没开着");
+    d.setWriteLock(null); eq(depth(d), dep, "历史深度没变");
+  });
+  it("绕过写入的门（门只在落定时说不让）：会换戳的那一步落定被拒，样子没变", () => {
+    const d = make(10);
+    const before = JSON.stringify(rows(d)), top = topId(d);
+    d.setWriteLock((what) => (what === "seal" ? "作品锁着" : null));
+    const e = thrown(() => d.runGesture([del([0, 1])]));
+    assert(e !== null && e.name === "RefusedError", `落定的门拒了（${e?.message}）`);
+    if (d.gestureOpen) d.cancelGesture();
+    eq(JSON.stringify(rows(d)), before, "表没动"); eq(topId(d), top, "历史没多一条");
+  });
+  it("绕过落定的门（门只在写时说不让）：写入的门拒，样子没变", () => {
+    const d = make(10);
+    const before = JSON.stringify(rows(d)), top = topId(d);
+    d.setWriteLock((what) => (what === "seal" ? null : "作品锁着"));
+    const e = thrown(() => d.runGesture([del([0, 1])]));
+    assert(e !== null && e.name === "RefusedError", `写入的门拒了（${e?.message}）`);
+    eq(JSON.stringify(rows(d)), before, "表没动"); eq(topId(d), top, "历史没多一条"); eq(d.gestureOpen, false, "手势没开着");
   });
 });
