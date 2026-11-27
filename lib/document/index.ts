@@ -33,11 +33,15 @@ export interface Registration {
   commands?(reg: CommandRegistry<AssetWriter>): void;
   /** 交规矩。derived() 在文档建好之后才叫得到东西：规矩只许把它存着，到 check 里面再叫。 */
   rules?(derived: () => DocumentDerived): readonly Rule[];
-  /** 建自己的表（建的时候表自己登记进工件的名单），交回要挂到 document 上的读法。 */
-  derived?(src: DerivedSource): Partial<DocumentDerived>;
+  /** 建自己的表（建的时候表自己登记进工件的名单），交回要挂到 document 上的读法：一个名字一样，document.derived.get(名字) 拿得到。
+   *  dependency / parts / placeChanges 三个名字另有带类型的读法（document.dependency 等）。两张注册单交了同一个名字 = 抛。
+   *  大刀第四十七刀（edited 2026-11-26 by Claude Opus 5.5，统筹定）：以前只许交那三个名字；每样东西一份的数据也在这里登（src.addPerAsset），和命令在同一张注册单里。 */
+  derived?(src: DerivedSource): { readonly [name: string]: unknown };
 }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
-export interface DerivedSource { readonly reader: AssetReader; cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList }
+export interface DerivedSource { readonly reader: AssetReader; cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList;
+  /** 每样东西照戳留一份算好的（KeepByStamp + 名单那一行；大刀第四十三刀，第四十七刀从 document.derived 挪到这里：只在注册单里登）。合同见 PerAssetSpec / PerAsset。 */
+  addPerAsset<V>(name: string, spec: PerAssetSpec<V>): PerAsset<V> }
 /** 自带的三张登记单交出来的读法。 */
 export interface DocumentDerived { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly placeChanges: PlaceChanges }
 /** 每样东西照戳留一份（大刀第四十三刀）：怎么算、怎么拍、承不承重。 */
@@ -105,9 +109,10 @@ export interface Document {
     photos(): readonly Photo[];
     /** 登记一张表（五样，同名单的合同）。名字重了 = 抛。交回拿掉这一行的函数。 */
     add(name: string, listed: Listed): () => void;
-    /** 每样东西照戳留一份算好的（KeepByStamp + 名单那一行）。compute 拿到的是窄的读法（只读得到这一样东西里算改过的地方，compute 一返回就作废）；
-     *  留着的值必须是普通数据。photo 把一份值拍成普通 JSON（拍照用）。 */
-    addPerAsset<V>(name: string, spec: PerAssetSpec<V>): PerAsset<V>;
+    /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。
+     *  每样东西一份的数据（addPerAsset）只在注册单里登（DerivedSource.addPerAsset）：compute 拿到的是窄的读法（只读得到这一样东西里算改过的地方，
+     *  compute 一返回就作废）；留着的值必须是普通数据；photo 把一份值拍成普通 JSON（拍照用）。 */
+    get(name: string): unknown;
   };
   /** 规矩从头查一遍（第二十二刀第 3 节）。 */
   checkRules(): readonly RuleProblem[];
@@ -130,6 +135,8 @@ interface Assembly {
   readonly fileOpts: FileOptions;
   /** 第 4 步建好的读法（建好之前是空的）。 */
   readonly built: { dependency?: DependencyGraph; parts?: PartGraph; placeChanges?: PlaceChanges };
+  /** 第 4 步各张注册单的 derived 钩子交回的，照名字（含上面三个）。 */
+  readonly named: Map<string, unknown>;
   ready: boolean;
 }
 
@@ -144,7 +151,7 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
     if (names.has(r.name)) throw new Error(`${who}: two registrations named ${r.name}`);
     names.add(r.name);
   }
-  const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), fileOpts: null as unknown as FileOptions, built: {}, ready: false };
+  const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), fileOpts: null as unknown as FileOptions, built: {}, named: new Map(), ready: false };
   // 1. 命令
   for (const r of a.regs) r.commands?.(a.reg);
   // 2. 规矩：交一个取表的函数，表建好之前叫它 = 抛
@@ -171,17 +178,18 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
 /** 装配的第 4、5 步：照先后建表，交回文档。 */
 function finish(a: Assembly, file: CatsupFile): Document {
   const aw = file.workpiece;
-  const src: DerivedSource = Object.freeze({ reader: aw.reader, cursor: (want: Parameters<AssetWorkpiece["cursor"]>[0]) => aw.cursor(want), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived });
+  const src: DerivedSource = Object.freeze({ reader: aw.reader, cursor: (want: Parameters<AssetWorkpiece["cursor"]>[0]) => aw.cursor(want), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived,
+    addPerAsset: <V>(name: string, spec: PerAssetSpec<V>) => perAsset(aw, name, spec) });
   for (const r of a.regs) {
     if (!r.derived) continue;
     const t = r.derived(src);
-    if (!isPlain(t)) throw new Error(`document: registration ${r.name}: derived() returns { dependency?, parts?, placeChanges? }`);
+    if (!isPlain(t)) throw new Error(`document: registration ${r.name}: derived() returns { [name]: what document.derived.get(name) hands out }`);
     for (const k of Object.keys(t)) {
-      if (!(DERIVED_SLOTS as readonly string[]).includes(k)) throw new Error(`document: registration ${r.name}: derived() gave ${k}, which is not one of ${DERIVED_SLOTS.join(", ")}`);
-      const slot = k as (typeof DERIVED_SLOTS)[number];
-      if (t[slot] === undefined) continue;
-      if (a.built[slot] !== undefined) throw new Error(`document: two registrations gave ${slot}`);
-      (a.built as Record<string, unknown>)[slot] = t[slot];
+      const v = (t as Record<string, unknown>)[k];
+      if (v === undefined) continue;
+      if (a.named.has(k)) throw new Error(`document: two registrations gave ${k}`);
+      a.named.set(k, v);
+      if ((DERIVED_SLOTS as readonly string[]).includes(k)) (a.built as Record<string, unknown>)[k] = v;
     }
   }
   a.ready = true;
@@ -238,7 +246,7 @@ const callOf = (name: string, args: Arg | undefined): Call => (args === undefine
  *  rebuild = 放掉留着的；fault = null；snapshot = 留着的那几样，各拍一张 get 现在交的；scratch = 同样那几样，各用窄的读法从头算一份再拍。 */
 function perAsset<V>(aw: AssetWorkpiece, name: string, spec: PerAssetSpec<V>): PerAsset<V> {
   if (!spec || typeof spec.compute !== "function" || typeof spec.photo !== "function" || typeof spec.loadBearing !== "boolean") {
-    throw new Error(`document: derived.addPerAsset ${name}: spec is { compute(reader, guid), photo(value), loadBearing: boolean }`);
+    throw new Error(`document: addPerAsset ${name}: spec is { compute(reader, guid), photo(value), loadBearing: boolean }`);
   }
   const r = aw.reader;
   const run = (g: Guid): V => { const n = aw.narrowReader(g); try { return spec.compute(n.reader, g); } finally { n.close(); } };
@@ -293,7 +301,7 @@ class Doc implements Document {
     this.derived = Object.freeze({
       list: () => aw.derived.list(), photos: () => aw.derived.photos(),
       add: (name: string, listed: Listed) => aw.derived.add(name, listed),
-      addPerAsset: <V>(name: string, spec: PerAssetSpec<V>) => perAsset(aw, name, spec),
+      get: (name: string): unknown => { if (!a.named.has(name)) throw new Error(`document: derived.get: no registration gave ${String(name)} (there are ${[...a.named.keys()].join(", ") || "none"})`); return a.named.get(name); },
     });
     // 5. 历史作废：表全部从头重算 → 规矩从头查 → 叫 onBroken 的人
     aw.history.onVoided(({ who, why }) => {
