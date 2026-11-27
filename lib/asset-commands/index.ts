@@ -108,6 +108,14 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>): void {
       w.copy(p, a.from as Guid, a.to as Guid);
     } });
 
+  // 乙（第五十八刀，名字暂定）：填洞。不是内容变了（不换戳、不进「改过还没存」）。交回让出了几个号。
+  reg.define({ name: "asset.packRows", tier: "low", doc: "Gives up the row numbers of deleted rows in an asset's tables: live rows close up in order, row-number columns follow. Not a content change.",
+    params: { guid: { shape: { kind: "guid" }, doc: "The asset whose tables close up." } },
+    run(w, p, a): number {
+      if (!w.has(a.guid as Guid)) bad("asset.packRows", `guid: ${a.guid} is not in this file`);
+      return w.packRows(p, a.guid as Guid);
+    } });
+
   registerGeometryAndBytes(reg);
 }
 

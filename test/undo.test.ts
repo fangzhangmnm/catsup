@@ -1215,3 +1215,59 @@ describe("第五十八刀甲：一行的数据只有一个住处（活着在表�
     wp.history.undo(); wp.history.undo(); eq(cell(t, 1, "c"), "2,2,20,1,200", "再撤两步，格子照旧回来");
   });
 });
+
+// 第五十八刀乙（定义第八节，攻击场景 13、14，表这一层）——Catsup小弟 2026-11-27
+describe("第五十八刀乙：表这一层的填洞（packRows）", () => {
+  const mk = () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
+    a.loadTable("t", 5, [{ spec: { name: "x", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3, 4, 4] }, { spec: { name: "p", type: "index", of: "t", optional: true }, data: [4, 0, 0, 0, 2], has: [1, 0, 0, 0, 1] }]);
+    a.loadTable("u", 2, [{ spec: { name: "q", type: "index", of: "t", optional: true }, data: [4, 2], has: [1, 1] }]);
+    const t = a.table("t")!, u = a.table("u")!;
+    const s = wp.begin(); t.removeRows(s.pass, [1, 3]); s.commit();
+    return { wp, a, t, u };
+  };
+  const follow = [{ table: "t", column: "p" }, { table: "u", column: "q" }];
+  const snap = (t: U.ArrayTable, u: U.ArrayTable) => JSON.stringify([t.end, t.count, t.dead, Array.from({ length: t.end }, (_, r) => t.alive(r)), Array.from(t.column("x")), Array.from(t.column("p")), Array.from(t.has("p")!), Array.from(u.column("q"))]);
+  it("场景 13：指着自己这张表的行号列（先改号再挪行）、可以空着的行号列里空着的格不动；变动报告带两个记号", () => {
+    const { wp, a, t, u } = mk(), before = snap(t, u);
+    const s = wp.begin();
+    eq(a.packRows(s.pass, [{ table: "t", follow }]), 2, "让出两个号");
+    eq(Array.from(t.column("x")).join(), "0,0,2,2,4,4", "活行照先后排紧");
+    eq(Array.from(t.column("p")).join() + " " + Array.from(t.has("p")!).join(), "2,0,1 1,0,1", "自己指自己：4→2、2→1；空着的格还是空着、是 0");
+    eq(Array.from(u.column("q")).join(), "2,1", "别的表跟着改号");
+    const rep = s.changed().reports.get("a") as U.ArraysChanges, tc = rep.tables.get("t")!, uc = rep.tables.get("u")!;
+    eq([tc.packed, Array.from(tc.added).join(), Array.from(tc.removed).join(), tc.columnsRenumbered?.join()].join(" | "), "true | 1 | 4 | p", "被排紧的表：packed，新末尾以内原来死的号 = added，新末尾之后原来活的 = removed");
+    eq([uc.packed, uc.columns.join(), uc.columnsRenumbered?.join()].join(" | "), " | q | q", "跟着改号的列：columnsRenumbered");
+    throws(() => t.set(s.pass, "x", [0], [9, 9]), /after packRows/); throws(() => u.set(s.pass, "q", [0], [0]), /after packRows/);
+    s.commit(); const packed = snap(t, u);
+    wp.history.undo(); eq(snap(t, u), before, "撤销 = 放回去，连号一样");
+    wp.history.redo(); eq(snap(t, u), packed, "重做 = 照现在的样子再排紧，一样");
+  });
+  it("场景 14：一步里加行再删（另有改动、留了记录），落定后填洞，撤销两次", () => {
+    const { wp, a, t, u } = mk(), start = snap(t, u);
+    let s = wp.begin(); t.addRows(s.pass, 2, { x: [5, 5, 6, 6] }); t.removeRows(s.pass, [5, 6]); t.set(s.pass, "x", [0], [7, 7]); s.commit();
+    const mid = snap(t, u);
+    eq([t.end, t.dead].join(), "7,4", "生了又死的两个号留在表里（这一步留了记录）");
+    s = wp.begin(); eq(a.packRows(s.pass, [{ table: "t", follow }]), 4, "四个死号都让出来"); s.commit();
+    eq([t.end, t.dead, Array.from(t.column("x")).join()].join(" "), "3 0 7,7,2,2,4,4");
+    wp.history.undo(); eq(snap(t, u), mid, "撤一次：回到填之前");
+    wp.history.undo(); eq(snap(t, u), start, "撤两次：生了又死的号回到没发过");
+  });
+  it("回到记号、没有死号、进门的三种抛（这一步写过、指着死行、一列跟两张表）都什么都没变", () => {
+    const { wp, a, t, u } = mk(), before = snap(t, u);
+    let s = wp.begin(); s.mark(); a.packRows(s.pass, [{ table: "t", follow }]); s.rewindTo(0);
+    eq(snap(t, u), before, "回到记号 = 放回去"); t.set(s.pass, "x", [0], [7, 7]); s.cancel(); eq(snap(t, u), before, "退回之后能写；取消照旧");
+    s = wp.begin(); t.set(s.pass, "x", [0], [5, 5]); throws(() => a.packRows(s.pass, [{ table: "t", follow }]), /already written/); s.cancel();
+    s = wp.begin(); throws(() => a.packRows(s.pass, [{ table: "t", follow: [follow[0], follow[0]] }]), /more than one table/); s.cancel();
+    eq(snap(t, u), before, "抛了什么都没变");
+    const w2 = new U.Workpiece(), b = new U.Arrays(w2, "b", { devChecks: true });
+    b.loadTable("t", 3, [{ spec: { name: "x", type: "f64" }, data: [0, 1, 2] }]);
+    b.loadTable("u", 1, [{ spec: { name: "q", type: "index", of: "t", optional: true }, data: [1], has: [1] }]);
+    s = w2.begin(); b.table("t")!.removeRows(s.pass, [1]); s.commit();
+    s = w2.begin(); throws(() => b.packRows(s.pass, [{ table: "t", follow: [{ table: "u", column: "q" }] }]), /not a live row/);
+    eq([b.table("t")!.end, b.table("u")!.column("q")[0]].join(), "3,1", "指着死行 = 抛、什么都没变"); s.cancel();
+    const top = w2.history.peek("undo");
+    s = w2.begin(); eq(b.packRows(s.pass, [{ table: "u", follow: [] }]), 0, "没有死号 = 0"); s.commit();
+    assert(w2.history.peek("undo") === top, "没有死号那一步不留记录");
+  });
+});

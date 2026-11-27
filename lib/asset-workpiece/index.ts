@@ -113,6 +113,10 @@ export interface AssetWriter extends AssetReader {
   setTableNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void;
   /** 抄一样东西到一个新的 GUID：JSON、表、说明、字节（字节 = blob.clone()）；抄完两边互不影响。抄不了（字节不会抄）= 抛，什么都没动。 */
   copy(pass: WritePass, from: Guid, to: Guid): void;
+  /** 乙（第五十八刀，名字暂定）：填洞——这样东西的每张表让出死号、活行照先后排紧，行号列照它声明的那张表改号（空着的格不动）。
+   *  交回一共让出了几个号；没有死号 = 0、什么都没变。不是内容变了：不换戳、不进「改过还没存」。
+   *  这样东西的表这一步里已经写过 = 抛；填完之后这一步里再写它们 = 抛；行号列指着不活的行 = 抛（元婴自己的毛病）。抛了什么都没变。 */
+  packRows(pass: WritePass, guid: Guid): number;
 }
 
 /** 一样东西在这一段里变了什么（第九刀）。可以多报，不许漏。 */
@@ -571,6 +575,24 @@ class Writer extends Reader implements AssetWriter {
     else if (Object.keys(cur!).length === 1) notes.delete(pass, [], [guid]);   // 拿掉最后一条 = 这样东西没有说明了
     else notes.delete(pass, [guid], [key]);
   }
+  packRows(pass: WritePass, guid: Guid): number {
+    const what = `packRows ${String(guid)}`;
+    this.#need(guid, what);
+    const doms = [...this.domains(guid)], items = doms.map((d) => ({ table: `${guid}/${d}`, follow: [] as { table: string; column: string }[] }));
+    const byDom = new Map(doms.map((d, i) => [d, items[i]] as const));
+    // 「这一列指着哪张表」只问 rowNumberTarget（乙 5）
+    for (const d of doms) for (const spec of this.table(guid, d)!.columns()) {
+      const to = rowNumberTarget(spec);
+      if (to === null) continue;
+      const it = byDom.get(to);
+      if (!it) throw new Error(`${what}: ${d}.${spec.name}: of ${JSON.stringify(to)} is not a domain it has`);
+      it.follow.push({ table: `${guid}/${d}`, column: spec.name });
+    }
+    const n = this.#in.tables.packRows(pass, items);
+    // 开发检查：填完从头扫一遍，所有行号列都指着活行
+    if (n && this.#in.tables._devChecks) { const bad = indexCheckOne(this, guid, null); if (bad) throw new Error(`${what}: after packing, ${bad}`); }
+    return n;
+  }
   copy(pass: WritePass, from: Guid, to: Guid): void {
     const what = `copy ${String(from)} → ${String(to)}`;
     const d = this.#need(from, what);
@@ -876,7 +898,8 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
     const tablesAdded = x.added ? Object.freeze(x.added.sort(byStr)) : NO_KINDS, tablesRemoved = x.removed ? Object.freeze(x.removed.sort(byStr)) : NO_KINDS;
     const counts = (domain: string, cols: readonly string[]) => cols.some((c) => !u || !u.columns.has(`${domain}.${c}`));
     let stamped = x.notes || tablesAdded.length > 0 || tablesRemoved.length > 0 || (x.json.length > 0 && !unstampedTouch(u, x.json));
-    if (!stamped) for (const [domain, t] of tables) if (t.added.length || t.removed.length || counts(domain, t.columns) || counts(domain, t.columnsAdded) || counts(domain, t.columnsRemoved)) { stamped = true; break; }
+    // 乙 7：填洞不是内容变了——乙 2 保证这样的表这一步里没有别的写，所以报告里带这两种记号的表整张不算
+    if (!stamped) for (const [domain, t] of tables) if (!t.packed && !t.columnsRenumbered && (t.added.length || t.removed.length || counts(domain, t.columns) || counts(domain, t.columnsAdded) || counts(domain, t.columnsRemoved))) { stamped = true; break; }
     if (!stamped && x.blob) stamped = x.blob.replaced || !x.blob.areas.length || x.blob.areas.some((ar) => !u || !u.areas.has(ar));
     assets.set(guid, Object.freeze({ json: x.json, tables, tablesAdded, tablesRemoved, notes: x.notes, blob: x.blob, stamped }));
   }

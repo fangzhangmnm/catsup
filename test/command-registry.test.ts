@@ -155,21 +155,21 @@ describe("大刀第十八刀测试第 2 条（第二十刀：十种）：样子�
 const SIXTEEN = ["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.remapUsers", "asset.setPropertyValues", "asset.shallowCopy", "part.add", "part.delete", "part.makeUnique", "part.reorder", "part.revertProperty", "part.setAsset", "part.setOwner", "part.setProperty"];
 /** 第二十刀：底层的命令照工件写的面一一对应，住 lib/asset-commands；第二十一刀改名、多 asset.copy：底层六条，其余十条上层。 */
 /** 第二十八刀乙：几何和字节的十二条（名字 user 批的），都是底层。 */
-const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.deleteAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength"];
+const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.deleteAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength", "asset.packRows"];
 const LOW = new Set(["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.setPropertyValues", ...GEOM12]);
 const ALL = [...SIXTEEN, ...GEOM12].sort();
 
 describe("大刀第十八刀测试第 3 条：list() 的名字 = 底下那张表的名字；组 = 点前面那一段", () => {
-  it("二十八条命令登记进一个空的登记册（第二十刀多了底层四条；第二十一刀多 asset.copy；第二十八刀多几何和字节十二条）", () => {
+  it("二十九条命令登记进一个空的登记册（第二十刀多了底层四条；第二十一刀多 asset.copy；第二十八刀多几何和字节十二条；第五十八刀多 asset.packRows）", () => {
     const reg = new CommandRegistry<AssetWriter>();
     registerPartCommands(reg); registerDependencyCommands(reg); registerAssetCommands(reg);
     const L = reg.list();
-    eq(J(L.map((c) => c.name)), J(ALL), "正好这二十八条，照名字排");
-    eq(J([...reg.table.names()].sort()), J(ALL), "底下那张表里也正好这二十八条");
-    eq(L.filter((c) => c.tier === "low").length, 18, "底层十八条");
+    eq(J(L.map((c) => c.name)), J(ALL), "正好这二十九条，照名字排");
+    eq(J([...reg.table.names()].sort()), J(ALL), "底下那张表里也正好这二十九条");
+    eq(L.filter((c) => c.tier === "low").length, 19, "底层十九条（第五十八刀多 asset.packRows）");
     for (const c of L) {
       eq(c.group, c.name.slice(0, c.name.indexOf(".")), `${c.name} 的组`);
-      eq(c.tier, LOW.has(c.name) ? "low" : "high", `${c.name} 的级（底层十八条：asset.add / copy / delete / deletePropertyValues / insertPropertyItems / setPropertyValues + 几何和字节十二条，其余十条上层）`);
+      eq(c.tier, LOW.has(c.name) ? "low" : "high", `${c.name} 的级（底层十九条：asset.add / copy / delete / deletePropertyValues / insertPropertyItems / setPropertyValues + 几何和字节十二条 + packRows，其余十条上层）`);
       assert(c.doc.trim().length > 0 && /^[\x20-\x7e]+$/.test(c.doc), `${c.name} 的说明是一句英文`);
       assert(reg.get(c.name) === c, `${c.name}：get 和 list 是同一份`);
     }

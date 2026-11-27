@@ -389,3 +389,58 @@ describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开
     assert(m2.kind !== "unreadable", "再开的也认得出");
   });
 });
+
+// 第五十八刀乙（定义 ai-docs/20261127-rows-only-grow-central-compaction-definition.md 第八节，攻击场景 6、10 前半、12）——Catsup小弟 2026-11-27
+describe("第五十八刀乙：填洞（asset.packRows，名字暂定）", () => {
+  /** 一样东西每张表的原样：末尾、每个号活不活、每一列的原始数（连「有没有」）。比的是号，不只是活行的先后。 */
+  const raw = (f: CatsupFile, g: string): string => {
+    const r = f.workpiece.reader, out: string[] = [];
+    for (const d of r.domains(g).slice().sort()) {
+      const t = r.table(g, d)!, al: number[] = [];
+      for (let i = 0; i < t.end; i++) al.push(t.alive(i) ? 1 : 0);
+      out.push(`${d} end=${t.end} alive=${al.join("")} ` + t.columns().map((c) => `${c.name}=[${Array.from(t.column(c.name)).join(",")}]${t.has(c.name) ? `has[${Array.from(t.has(c.name)!).join("")}]` : ""}`).join(" "));
+    }
+    return out.join("\n");
+  };
+  const G = gid(2);
+  /** 带洞的面删掉外圈：点、环上的点、环各删一半，剩下的号都得往前挪；三层行号列（fc.hole → rg、rg.start → lp、lp.v → pt）都要改号。 */
+  const cutOuter = async () => {
+    const f = await openClean(holePack()), x = openStep(f);
+    del(x, G, "rg", [0]); del(x, G, "lp", [0, 1, 2, 3]); del(x, G, "pt", [0, 1, 2, 3]); x.commit();
+    return f;
+  };
+  it("场景 6：活行先后不变、行号列指对、存出来的字节和填之前一样、戳和名单没变；撤销整份连号回到填之前，再撤回到最开始；重做两次回到填完", async () => {
+    const f0 = await openClean(holePack()), start = raw(f0, G);
+    const f = await cutOuter(), h = f.workpiece.history;
+    const before = raw(f, G), bytes = await fullNow(f), diffs = JSON.stringify(f.differences());
+    eq(raw(f, G).split("\n")[0], "fc end=1 alive=1 hole=[1]has[1] smooth=[0]", "填之前：面的洞指着 1 号环");
+    doCmd(f, "asset.packRows", { guid: G });
+    const after = raw(f, G);
+    eq(after, [
+      "fc end=1 alive=1 hole=[0]has[1] smooth=[0]",
+      "lp end=4 alive=1111 v=[0,1,2,3]has[1111]",
+      "pt end=4 alive=1111 p=[1,1,1,3,3,3,3,1]",
+      "rg end=1 alive=1 start=[0]has[1]",
+    ].join("\n"), "活行照先后排紧、三层行号列都改对");
+    assert(mapDiff(await fullNow(f), bytes) === null, "存出来的字节和填之前一样（戳也在里面）");
+    eq(JSON.stringify(f.differences()), diffs, "「改过还没存」的名单没变");
+    h.undo(); eq(raw(f, G), before, "撤销：整份连号回到填之前");
+    h.undo(); eq(raw(f, G), start, "再撤：回到最开始");
+    h.redo(); h.redo(); eq(raw(f, G), after, "重做两次：回到填完");
+  });
+  it("场景 10 前半：填洞的那一步里同一样东西另有写 = 抛，什么都没变（先写再填、先填再写两种）", async () => {
+    const f = await cutOuter(), before = raw(f, G);
+    let x = openStep(f); setV(x, G, "pt", "p", [4], [9, 9]);
+    throwsLike(() => x.run({ name: "asset.packRows", args: { guid: G } as never }), /already written|packRows/, "先写再填");
+    x.cancel(); eq(raw(f, G), before, "取消之后什么都没变");
+    x = openStep(f); x.run({ name: "asset.packRows", args: { guid: G } as never });
+    throwsLike(() => setV(x, G, "pt", "p", [0], [9, 9]), /after packRows/, "先填再写");
+    x.cancel(); eq(raw(f, G), before, "取消之后什么都没变");
+  });
+  it("场景 12：没有死行 = 什么都没变、不留记录", async () => {
+    const f = await openClean(holePack()), h = f.workpiece.history, top = h.peek("undo"), before = raw(f, G), bytes = await fullNow(f);
+    doCmd(f, "asset.packRows", { guid: G });
+    eq(raw(f, G), before, "什么都没变"); assert(h.peek("undo") === top, "没留记录");
+    assert(mapDiff(await fullNow(f), bytes) === null, "字节一样");
+  });
+});

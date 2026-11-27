@@ -50,6 +50,10 @@ export interface ColumnInit { readonly spec: ColumnSpec; readonly data: ArrayLik
 export interface TableChanges {
   readonly rows: Int32Array; readonly added: Int32Array; readonly removed: Int32Array;
   readonly columns: readonly string[]; readonly columnsAdded: readonly string[]; readonly columnsRemoved: readonly string[];
+  /** 乙（第五十八刀）：这张表填过洞（或者填洞被放回去）——号整个换过，每一列都当变了。不是内容变了。 */
+  readonly packed?: true;
+  /** 乙：这几列（行号列）是跟着别的表填洞改的号。不是内容变了。 */
+  readonly columnsRenumbered?: readonly string[];
 }
 /** 成批直接改的视图（ArrayTable.touch 交出来的）。 */
 export interface TouchView {
@@ -270,10 +274,17 @@ type LogEntry =
   | { t: "addCol"; tab: Tab; col: Col }
   | { t: "removeCol"; tab: Tab; col: Col; order: string[] }
   | { t: "addTable"; name: string; tab: Tab }
-  | { t: "removeTable"; name: string; tab: Tab; order: string[] };
+  | { t: "removeTable"; name: string; tab: Tab; order: string[] }
+  | { t: "pack"; done: PackDone };
+/** 乙（第五十八刀）：一张表的一次填洞——让出来的号（升序，进门断言过一律是死）、填之前的末尾、跟着它改号的行号列。对照是算出来的，不存。 */
+interface PackItem { readonly tab: Tab; readonly freed: Int32Array; readonly oldEnd: number; readonly follow: readonly { readonly tab: Tab; readonly col: string }[] }
+/** 一次填洞（一次 packRows 的几张表）。packed = 这一下之后是排紧的那一头（true）还是放回去的那一头（false）。 */
+interface PackDone { readonly items: readonly PackItem[]; readonly packed: boolean }
 
 interface Rec {
   tables: { name: string; tab: Tab | undefined }[];
+  /** 乙：对调时照先后做的填洞 / 放回去（packed = 对调之后是哪一头）。 */
+  packs: PackDone[];
   tableOrder: string[] | null;
   per: { tab: Tab; cols: { name: string; col: Col | undefined }[]; colOrder: string[] | null; cells: { col: Col; rows: Int32Array; vals: Typed; has: Uint8Array | null }[]; alive: { rows: Int32Array; bits: Uint8Array } | null }[];
 }
@@ -467,6 +478,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     if (this._tables.has(name)) throw new Error(`arrays ${this.name}: table ${name} is already there`);
     const tab = this._build(name, rows, columns);
     this._wp.beforeWrite(this, pass, tab._site, `arrays ${this.name} addTable ${name}`);
+    this._checkFrozen(name, "addTable");
     this._log.push({ t: "addTable", name, tab });
     this._setTable(name, tab, null);
   }
@@ -475,9 +487,82 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const tab = this._tables.get(name);
     if (!tab) throw new Error(`arrays ${this.name}: no table ${name}`);
     this._wp.beforeWrite(this, pass, tab._site, `arrays ${this.name} removeTable ${name}`);
+    this._checkFrozen(name, "removeTable");
     this._dropViews(tab);
     this._log.push({ t: "removeTable", name, tab, order: this.names().slice() });
     this._setTable(name, undefined, null);
+  }
+  /** 乙（第五十八刀）：填洞。每一项 = 一张表 + 指着它的行号列（follow；表这一层不懂 of，叫的人照声明说）。
+   *  这张表的死号让出来，活行照原来的先后排紧；follow 里每一列照「旧号 → 新号」改，空着的格不动。交回一共让出了几个号；没有死号的表什么都不做。
+   *  进门：这几张表（被排紧的、follow 所在的）这一步的账上已经有东西 = 抛；follow 指着不活的行 = 抛（元婴自己的毛病）；抛了什么都没变。
+   *  做完之后这一步里再写这几张表 = 抛（乙 2）。不进账：记录只记让出来的号（甲之后死行每格是 0）。
+   *  指着自己这张表的行号列（场景 13）：先改号、再挪行（所有的 follow 都先在原来的位置上改完号，再挪所有的表）。 */
+  packRows(pass: WritePass, items: readonly { readonly table: string; readonly follow: readonly { readonly table: string; readonly column: string }[] }[]): number {
+    const plan: { item: PackItem; map: Int32Array; keep: number[] }[] = [];
+    const seen = new Set<string>(), involved = new Set<Tab>();
+    for (const it of items) {
+      const tab = this._tables.get(it.table);
+      if (!tab) throw new Error(`arrays ${this.name}: packRows on no table ${it.table}`);
+      this._wp.beforeWrite(this, pass, tab._site, `arrays ${this.name} packRows ${it.table}`);
+      involved.add(tab);
+      const follow = it.follow.map((r) => {
+        const t = this._tables.get(r.table), c = t?._cols.get(r.column);
+        if (!t || !c || c.spec.type !== "index") throw new Error(`arrays ${this.name}: packRows ${it.table}: ${r.table}.${r.column} is not a row-number column`);
+        const key = `${r.table}\u0000${r.column}`;
+        if (seen.has(key)) throw new Error(`arrays ${this.name}: packRows: ${r.table}.${r.column} is given to follow more than one table`);
+        seen.add(key); involved.add(t);
+        if (t !== tab) this._wp.beforeWrite(this, pass, c.site, `arrays ${this.name} packRows ${it.table} renumbers ${r.table}.${r.column}`);
+        return { tab: t, col: r.column };
+      });
+      const freed: number[] = [];
+      for (let r = 0; r < tab.end; r++) { const v = tab._alive[r]; if (v === 2) freed.push(r); else if (v !== 1) throw new Error(`arrays ${this.name}.${it.table}: row ${r} below the end ${tab.end} is ${v}, neither alive nor dead`); }
+      if (!freed.length) continue;
+      const { map, keep } = liveRenumber(tab);
+      plan.push({ item: { tab, freed: Int32Array.from(freed), oldEnd: tab.end, follow }, map, keep });
+    }
+    for (const t of involved) {
+      if (this._frozen.has(t.name)) throw new Error(`arrays ${this.name}.${t.name}: packRows twice in one step`);
+      if (this._wroteIn(t)) throw new Error(`arrays ${this.name}.${t.name}: packRows on a table this step has already written (a pack is the only write to its tables in that step)`);
+    }
+    for (const p of plan) for (const r of p.item.follow) r.tab._remapIndex(r.col, p.map, true);
+    if (!plan.length) return 0;
+    for (const t of involved) { this._frozen.add(t.name); this._dropViews(t); }
+    this._doPack(plan);
+    const done: PackDone = { items: plan.map((p) => p.item), packed: true };
+    this._log.push({ t: "pack", done }); this._packsStep.push(done); this._packsPub.push(done);
+    let n = 0; for (const p of plan) n += p.item.freed.length;
+    return n;
+  }
+  /** 乙：填完洞的表（名字）。这一步里再写它们 = 抛；落定、退回那一下时放开。 */
+  private _frozen = new Set<string>();
+  /** 这一步里 / 上一次发布以来做过的填洞（变动报告照它们加记号）。 */
+  private _packsStep: PackDone[] = [];
+  private _packsPub: PackDone[] = [];
+  /** @internal 乙 2：填完洞之后这一步里写这张表 = 抛。 */
+  _checkFrozen(table: string, what: string): void { if (this._frozen.has(table)) throw new Error(`arrays ${this.name}.${table}: ${what} after packRows in the same step (a pack is the only write to its tables in that step)`); }
+  private _wroteIn(t: Tab): boolean {
+    for (const b of [this._step, this._pub]) {
+      if (b.alive.has(t) || b.cols.has(t) || b.tables.has(t.name)) return true;
+      for (const c of b.cells.keys()) if (c.tab === t) return true;
+    }
+    return false;
+  }
+  /** 排紧：所有 follow 先在原来的位置上改号，再挪所有的表。 */
+  private _doPack(plan: readonly { item: PackItem; map: Int32Array; keep: readonly number[] }[]): void {
+    for (const p of plan) for (const r of p.item.follow) { r.tab._remapIndex(r.col, p.map, false); this._noteCur(r.tab.name, "col", r.col); }
+    for (const p of plan) { p.item.tab._packForward(p.keep); this._noteCur(p.item.tab.name, "rows"); }
+    if (this._devChecks) for (const p of plan) this._rephoto(p.item);
+  }
+  /** 放回去：反着做——follow 照「新号 → 旧号」改，再把号放回去。 */
+  private _doUnpack(items: readonly PackItem[]): void {
+    const keeps = items.map((it) => { const keep = new Int32Array(it.oldEnd - it.freed.length); for (let r = 0, k = 0, f = 0; r < it.oldEnd; r++) { if (f < it.freed.length && it.freed[f] === r) { f++; continue; } keep[k++] = r; } return keep; });
+    items.forEach((it, i) => { for (const r of it.follow) { r.tab._remapIndex(r.col, keeps[i], false); this._noteCur(r.tab.name, "col", r.col); } });
+    for (const it of items) { it.tab._putBack(it.freed, it.oldEnd); this._noteCur(it.tab.name, "rows"); }
+    if (this._devChecks) for (const it of items) this._rephoto(it);
+  }
+  /** 填洞是表自己搬家、不进账：照片跟着重拍（这几张表这一步里没有别的写）。 */
+  private _rephoto(it: PackItem): void {
+    for (const t of new Set([it.tab, ...it.follow.map((r) => r.tab)])) { for (const c of t._cols.values()) this._photo.set(c, { data: c.data.slice(0, t.end * c.w), has: c.has ? c.has.slice(0, t.end) : null }); this._takeAlivePhoto(t); }
   }
 
   private _build(name: string, rows: number, columns: readonly ColumnInit[]): Tab {
@@ -592,6 +677,14 @@ export class Arrays implements WorkpieceComponent<Rec> {
       case "removeCol": e.tab._putCol(e.col.spec.name, e.col, e.order); return;
       case "addTable": this._setTable(e.name, undefined, null); return;
       case "removeTable": this._setTable(e.name, e.tab, e.order); return;
+      case "pack": {
+        this._doUnpack(e.done.items);
+        for (const it of e.done.items) { this._frozen.delete(it.tab.name); for (const r of it.follow) this._frozen.delete(r.tab.name); }
+        this._packsStep.splice(this._packsStep.indexOf(e.done), 1);
+        const i = this._packsPub.indexOf(e.done);
+        if (i >= 0) this._packsPub.splice(i, 1); else this._packsPub.push({ items: e.done.items, packed: false });
+        return;
+      }
     }
   }
 
@@ -609,8 +702,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
       }
     }
     const base = this._step;
-    const ch = diff(this, base);
-    const rec = ch ? buildRec(this, base) : null;
+    const ch = diff(this, base), packs = this._packsStep;
+    // 乙：填过洞 = 有记录（没别的变也有）；对调时倒着放回去
+    const rec = ch || packs.length ? buildRec(this, base) : null;
+    if (rec) rec.packs = packs.slice().reverse().map((d) => ({ items: d.items, packed: false }));
     // 甲（第五十八刀）：一行的数据只有一个住处——活着在表里，不活着在让它不活的那条记录里（buildRec 已经把这一步里从活变不活的行搬进记录）。
     // 这一步碰过的每张表（挂着的、被拿掉的）现在不活的行每格清 0，照片里这几行同一下清 0：是表自己搬家，不进发布的账、不报「这一列变了」。
     const zeroed = this._zeroDead(base);
@@ -619,13 +714,13 @@ export class Arrays implements WorkpieceComponent<Rec> {
     // 会留下的只有一种：这一步里发的号又在这一步里删掉（开头 0、现在 2；要是有一个还活着，上面就不是「没变」）。这些号都在开头的末尾之后、
     // 这一步之外谁都没见过，收回来（标回 0、末尾退回开头）。只在「什么都没留下」时收：留了记录的一步里生了又死的行照旧是 2——
     // 它上面可能有这一步留下来的活行，标回 0 会破「0 只出现在末尾之后」；撤销这一步时记录会把它还成 0。
-    if (!ch) for (const [tab, ab] of base.alive) for (let i = 0; i < ab.n; i++) if (ab.bits[i] === 0 && tab._alive[ab.rows[i]] === 2) tab._unissue(ab.rows[i]);
-    if (this._devChecks) { if (!ch) this._checkAliveAsAtStart(); this._takeAlivePhoto(); }
-    this._log = []; this._marks = []; this._segs = [this._book(K_SEG)]; this._step = this._book(K_STEP);
-    return rec && ch ? { rec } : null;
+    if (!rec) for (const [tab, ab] of base.alive) for (let i = 0; i < ab.n; i++) if (ab.bits[i] === 0 && tab._alive[ab.rows[i]] === 2) tab._unissue(ab.rows[i]);
+    if (this._devChecks) { if (!rec) this._checkAliveAsAtStart(); this._takeAlivePhoto(); }
+    this._log = []; this._marks = []; this._segs = [this._book(K_SEG)]; this._step = this._book(K_STEP); this._frozen.clear(); this._packsStep = [];
+    return rec ? { rec } : null;
   }
   swap(rec: Rec): Rec {
-    const back: Rec = { tables: [], tableOrder: rec.tableOrder ? this.names().slice() : null, per: [] };
+    const back: Rec = { tables: [], tableOrder: rec.tableOrder ? this.names().slice() : null, per: [], packs: [] };
     for (const { name } of rec.tables) back.tables.push({ name, tab: this._tables.get(name) });
     for (const p of rec.per) {
       const bp: Rec["per"][number] = { tab: p.tab, cols: p.cols.map(({ name }) => ({ name, col: p.tab._cols.get(name) })), colOrder: p.colOrder ? [...p.tab._cols.keys()] : null, cells: [], alive: null };
@@ -676,6 +771,13 @@ export class Arrays implements WorkpieceComponent<Rec> {
         bp.alive = { rows: p.alive.rows, bits: cur };
       }
     });
+    // 乙：填洞照先后做（排紧 = 照现在的样子重新算一遍；放回去 = 照记着的号），交回的那条倒着、方向反过来
+    for (const d of rec.packs) {
+      if (d.packed) this._doPack(d.items.map((item) => { const { map, keep } = liveRenumber(item.tab); if (keep.length !== item.oldEnd - item.freed.length) throw new Error(`arrays ${this.name}.${item.tab.name}: packing again gives ${keep.length} rows, the record says ${item.oldEnd - item.freed.length}`); return { item, map, keep }; }));
+      else this._doUnpack(d.items);
+      const now: PackDone = { items: d.items, packed: d.packed };
+      back.packs.unshift({ items: d.items, packed: !d.packed }); this._packsPub.push(now);
+    }
     if (this._devChecks) { for (const [tab, cols, rows] of checked) this._checkDeadZero(tab, cols, rows); this._takeAlivePhoto(); }
     return back;
   }
@@ -688,14 +790,15 @@ export class Arrays implements WorkpieceComponent<Rec> {
       for (const c of p.cells) n += c.rows.byteLength + c.vals.byteLength + (c.has?.byteLength ?? 0) + 16;
       if (p.alive) n += p.alive.rows.byteLength + p.alive.bits.byteLength;
     }
+    for (const d of rec.packs) { n += 32; for (const it of d.items) n += 24 + it.freed.byteLength + 16 * it.follow.length; }
     return n;
   }
   dispose(_rec: Rec): void { /* 记录里只有数组和对象的引用，交给垃圾回收 */ }
   changes(since: "step" | "publish"): ArraysChanges | null {
     const base = since === "step" ? this._step : this._pub;
     if (since === "publish" && this._devChecks) { this._checkPhoto(); for (const t of this._tables.values()) t._checkZerosAtTail(); }
-    const ch = diff(this, base);
-    if (since === "publish") { this._dropViews(); this._pub = this._book(K_PUB); if (this._devChecks) this._takePhoto(); }
+    const ch = withPacks(this, diff(this, base), since === "step" ? this._packsStep : this._packsPub);
+    if (since === "publish") { this._dropViews(); this._pub = this._book(K_PUB); this._packsPub = []; if (this._devChecks) this._takePhoto(); }
     return ch;
   }
 }
@@ -744,6 +847,33 @@ function sortedUnique(buf: Int32Array, n: number): Int32Array {
 }
 
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** 乙：变动报告加上填洞——被排紧的表：rows = 填之前的末尾以内每个号、每一列都当变了、packed；
+ *  added / removed 照这一下之前之后谁活着算（排紧：新末尾以内原来死的号是 added、新末尾之后原来活的是 removed；放回去反过来）。
+ *  跟着改号的行号列：进 columns、那张表现在每个活行进 rows、columnsRenumbered。不认识记号的人照这份做也对（多算不漏）。 */
+function withPacks(a: Arrays, ch: ArraysChanges | null, packs: readonly PackDone[]): ArraysChanges | null {
+  if (!packs.length) return ch;
+  const tables = new Map<string, TableChanges>(ch ? ch.tables : []);
+  const put = (name: string, x: { rows: number[]; added?: number[]; removed?: number[]; columns: string[]; packed?: boolean; renum?: string[] }) => {
+    const p = tables.get(name), u = (o: ArrayLike<number> | undefined, n: number[] | undefined) => { const s = new Set<number>(o ? Array.from(o) : []); for (const v of n ?? []) s.add(v); return Int32Array.from([...s].sort((x, y) => x - y)); };
+    const us = (o: readonly string[] | undefined, n: string[] | undefined) => [...new Set([...(o ?? []), ...(n ?? [])])].sort(byName);
+    const packed = p?.packed || x.packed, renum = us(p?.columnsRenumbered, x.renum);
+    tables.set(name, { rows: u(p?.rows, x.rows), added: u(p?.added, x.added), removed: u(p?.removed, x.removed), columns: us(p?.columns, x.columns), columnsAdded: p?.columnsAdded ?? [], columnsRemoved: p?.columnsRemoved ?? [], ...(packed ? { packed: true as const } : {}), ...(renum.length ? { columnsRenumbered: renum } : {}) });
+  };
+  for (const d of packs) for (const it of d.items) {
+    if (a._tables.get(it.tab.name) !== it.tab) continue;
+    const n = it.oldEnd - it.freed.length, fr = new Set(it.freed), lo: number[] = [], hi: number[] = [], all: number[] = [];
+    for (const r of it.freed) if (r < n) lo.push(r);
+    for (let r = n; r < it.oldEnd; r++) if (!fr.has(r)) hi.push(r);
+    for (let r = 0; r < it.oldEnd; r++) all.push(r);
+    put(it.tab.name, { rows: all, added: d.packed ? lo : hi, removed: d.packed ? hi : lo, columns: [...it.tab._cols.keys()], packed: true });
+    for (const r of it.follow) {
+      if (a._tables.get(r.tab.name) !== r.tab) continue;
+      const live: number[] = []; for (let i = 0; i < r.tab.end; i++) if (r.tab.alive(i)) live.push(i);
+      put(r.tab.name, { rows: live, columns: [r.col], renum: [r.col] });
+    }
+  }
+  return { tables, tablesAdded: ch ? ch.tablesAdded : [], tablesRemoved: ch ? ch.tablesRemoved : [] };
+}
 /** 底账和现在比：真不一样的地方。没有 = null。 */
 function diff(a: Arrays, base: Base): ArraysChanges | null {
   if (base.empty()) return null;
@@ -806,7 +936,7 @@ function colsAtStart(tab: Tab, base: Base): Set<Col> {
   return out;
 }
 function buildRec(a: Arrays, base: Base): Rec {
-  const rec: Rec = { tables: [], tableOrder: null, per: [] };
+  const rec: Rec = { tables: [], tableOrder: null, per: [], packs: [] };
   for (const [name, before] of base.tables) if (before !== a._tables.get(name)) rec.tables.push({ name, tab: before });
   if (base.tableOrder && base.tableOrder.join("\u0000") !== a.names().join("\u0000")) rec.tableOrder = base.tableOrder;
   // 每张碰过的表都比（连这一步里被拿掉、被换掉的表也比：它的对象以后可能被对调接回来，接回来时要是开头的样子）
@@ -944,7 +1074,7 @@ class Tab implements ArrayTable {
   _a_tables(): Tab | undefined { return this._a._tables.get(this.name); }
   private _live(what: string): void { if (this._a._tables.get(this.name) !== this) throw new Error(`arrays ${this._a.name}.${this.name}: ${what} on a table that has been taken out of arrays ${this._a.name}`); }
   /** 写之前：交核心这一下写在哪（表那一级的 = 表自己那一份；对着一列的 = 那一列自己那一份）。 */
-  private _before(pass: WritePass, site: ArraysWriteSite, what: string): void { this._a._wp.beforeWrite(this._a, pass, site, `arrays ${this._a.name}.${this.name} ${what}`); }
+  private _before(pass: WritePass, site: ArraysWriteSite, what: string): void { this._a._wp.beforeWrite(this._a, pass, site, `arrays ${this._a.name}.${this.name} ${what}`); this._a._checkFrozen(this.name, what); }
   private _rowsOk(rows: ArrayLike<number>, what: string, distinct: boolean): Int32Array {
     const out = new Int32Array(rows.length), seen = distinct ? new Set<number>() : null;
     for (let i = 0; i < rows.length; i++) {
@@ -1118,6 +1248,48 @@ class Tab implements ArrayTable {
   _unissue(r: number): void {
     this._alive[r] = 0; this._dead--;
     while (this._end > 0 && this._alive[this._end - 1] === 0) this._end--;
+  }
+  /** @internal 乙（第五十八刀，施工中）：填洞——活行照先后挪到 0..keep.length（keep[新号] = 旧号，liveRenumber 交的），新末尾之后每格清 0、号回到没发过。
+   *  不记账：只由 Arrays 的填洞和对调叫，记录里记着让出来的号（甲之后死行每格是 0，退回去只要号）。keep 升序且 keep[i] ≥ i，所以从小往大挪不会盖掉还没挪的。 */
+  _packForward(keep: readonly number[]): void {
+    const n = keep.length, end = this._end;
+    // 末尾以内只有活（1）和死（2）：让出来的号一律是死，记录只记号
+    for (let r = 0; r < end; r++) if (this._alive[r] !== 1 && this._alive[r] !== 2) throw new Error(`arrays ${this._a.name}.${this.name}: row ${r} below the end ${end} is ${this._alive[r]}, neither alive nor dead`);
+    for (const c of this._cols.values()) {
+      const w = c.w, d = c.data, h = c.has;
+      for (let i = 0; i < n; i++) { const r = keep[i]; if (r === i) continue; for (let j = 0; j < w; j++) d[i * w + j] = d[r * w + j]; if (h) h[i] = h[r]; }
+      d.fill(0, n * w, end * w); if (h) h.fill(0, n, end);
+    }
+    this._alive.fill(1, 0, n); this._alive.fill(0, n, end);
+    this._end = n; this._count = n; this._dead = 0;
+  }
+  /** @internal 乙：填洞的反——把让出来的号（升序）放回去，活行搬回原号（从大往小挪），放回去的号每格是 0、一律是死（2：末尾以内只有活和死，进门断言过）。不记账。 */
+  _putBack(freed: Int32Array, oldEnd: number): void {
+    const n = this._end;
+    if (n !== this._count || n + freed.length !== oldEnd) throw new Error(`arrays ${this._a.name}.${this.name}: putting back ${freed.length} row numbers onto ${n} rows does not give the end ${oldEnd}`);
+    this._fit(oldEnd);
+    const keep = new Int32Array(n);
+    for (let r = 0, k = 0, f = 0; r < oldEnd; r++) { if (f < freed.length && freed[f] === r) { f++; continue; } keep[k++] = r; }
+    for (const c of this._cols.values()) {
+      const w = c.w, d = c.data, h = c.has;
+      for (let i = n - 1; i >= 0; i--) { const r = keep[i]; if (r === i) continue; for (let j = 0; j < w; j++) d[r * w + j] = d[i * w + j]; if (h) h[r] = h[i]; }
+      for (const r of freed) { d.fill(0, r * w, r * w + w); if (h) h[r] = 0; }
+    }
+    this._alive.fill(1, 0, oldEnd);
+    for (const r of freed) this._alive[r] = 2;
+    this._end = oldEnd; this._count = n; this._dead = freed.length;
+  }
+  /** @internal 乙：一列行号照对照改（map[旧号] = 新号；不活的行、空着的格不动）。指着的不在对照里 = 抛（是元婴自己的毛病）；先 check = true 只查不改。 */
+  _remapIndex(name: string, map: ArrayLike<number>, check: boolean): void {
+    const c = this._col(name), w = c.w, d = c.data, h = c.has;
+    for (let r = 0; r < this._end; r++) {
+      if (this._alive[r] !== 1 || (h && h[r] !== 1)) continue;
+      for (let j = 0; j < w; j++) {
+        const v = d[r * w + j], to = v >= 0 && v < map.length ? map[v] : -1;
+        if (to < 0) throw new Error(`arrays ${this._a.name}.${this.name}.${name}: row ${r} holds ${v}, which is not a live row of the table being packed`);
+        if (!check) d[r * w + j] = to;
+      }
+    }
   }
   /** @internal devChecks：0 只出现在末尾之后。 */
   _checkZerosAtTail(): void {
