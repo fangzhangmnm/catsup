@@ -19,6 +19,7 @@
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 3 段：src/workpiece-view 出自己文件夹只许五个出口、asset 那一层只许类型、钉 7 行；只读只听的禁词；上一代名单钉 0；各带对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：lib/dependency 进名单，十三个文件夹；施工单这一刀漏写「进名单」，统筹 11-23 补定；它往外只许哪几个出口由 test/dependency.test.ts 管）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十六刀：src/snap 进名单、往外十一条登记）
+// edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，第五十九刀：src/adaptive〔自适应的规则〕进名单，照第三十四、三十五刀的先例；报统筹）
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀：lib/editor-scene、src/select 进名单，照第三十四刀 src/view、src/pick 的先例；文件库禁词守卫放过类型表 editor_scenes 那一行，统筹 11-26 定）
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 往里有一个例外（统筹 11-26 定）：新的线原地接过来一个现成零件时，老程序里引它的文件进往里的名单，条数可以涨——组名里写明是哪个零件。
@@ -28,7 +29,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/workbench",
+const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/adaptive", "src/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/workbench",
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
   "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */

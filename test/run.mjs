@@ -34,6 +34,7 @@ import "./minccino-material.test.ts";  // Minccino 材质模块接口（开放�
 import "./minccino-preset.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
 import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
 import "./tool-base.test.ts";   // 大刀第三十八刀：工具的底座三道常驻检查（经底座跑 = 直接跑、取消不留痕、锁着能选不能动）（2026-11-26 Opus）
+import "./adaptive.test.ts";   // 第五十九刀：自适应的规则（src/adaptive）+ 壳里照办的那一小段 + 守卫（2026-11-27 Opus）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。
 
