@@ -255,16 +255,16 @@ function hintPart(): UiPart {
 }
 /** 画不画：文档写过、摆放变了、相机键变了、底座的吸附 / 提示线变了。选区的高亮在文档写过时现算（选区就在编辑器场景里）。 */
 function drawPart(): UiPart {
-  const dc = doc.cursor({ json: true, tables: true }), pc = doc.placeChanges.cursor(), wc = wb.cursor(), tc = base.cursor();
+  const dc = doc.cursor({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.cursor(), tc = base.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
   const remark = (): void => { marks = selectionMarks(source, selectionView(doc.reader, SCENE)).marks; };
   remark();
   return {
     sync() {
-      const d = dc.take(), p = pc.take(), w = wc.take(), t = tc.take();
+      const d = dc.take(), p = ic.take(), w = wc.take(), t = tc.take();
       if (d) remark();
-      if (d || p === null || p.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles")))) dirty = true;
+      if (d || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles")))) dirty = true;
     },
-    close() { dc.close(); pc.close(); wc.close(); tc.close(); },
+    close() { dc.close(); ic.close(); wc.close(); tc.close(); },
   };
 }
 
