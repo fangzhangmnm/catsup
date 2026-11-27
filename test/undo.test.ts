@@ -1243,7 +1243,7 @@ describe("第五十八刀乙：表这一层的填洞（packRows）", () => {
     wp.history.undo(); eq(snap(t, u), before, "撤销 = 放回去，连号一样");
     wp.history.redo(); eq(snap(t, u), packed, "重做 = 照现在的样子再排紧，一样");
   });
-  it("填洞之后容量缩下来：底下那块内存 = 新末尾 × 宽；撤销放回去格子和号都对；重做又缩", () => {
+  const shrinkCase = () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
     a.loadTable("t", 100, [{ spec: { name: "x", type: "f64", width: 2 }, data: Array.from({ length: 200 }, (_, i) => i) }, { spec: { name: "o", type: "u8", optional: true }, data: Array.from({ length: 100 }, (_, i) => (i % 2 ? i % 7 : 0)), has: Array.from({ length: 100 }, (_, i) => i % 2) }]);
     const t = a.table("t")!, kept = [3, 17, 40, 41, 42, 60, 77, 88, 95, 99];
@@ -1258,6 +1258,13 @@ describe("第五十八刀乙：表这一层的填洞（packRows）", () => {
     eq(Array.from(t.column("x")).join(), kept.flatMap((r) => [2 * r, 2 * r + 1]).join(), "活行照先后、值对");
     wp.history.undo(); eq(look(), before, "撤销：放回去，格子和号都对（容量照 _fit 长回去）");
     wp.history.redo(); eq(look(), packed, "重做：又排紧"); eq(bytesOf("x"), [10 * 2 * 8, 10].join(), "重做又缩");
+  };
+  it("填洞之后容量缩下来：底下那块内存 = 新末尾 × 宽；撤销放回去格子和号都对；重做又缩（有 transfer = 过户）", shrinkCase);
+  it("同上，环境里没有 transfer = 抄一份新长度的，一样缩", () => {
+    const saved = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "transfer");
+    delete (ArrayBuffer.prototype as { transfer?: unknown }).transfer;
+    try { eq(typeof (new ArrayBuffer(8) as { transfer?: unknown }).transfer, "undefined", "这一条里真的没有 transfer"); shrinkCase(); }
+    finally { if (saved) Object.defineProperty(ArrayBuffer.prototype, "transfer", saved); }
   });
   it("场景 14：一步里加行再删（另有改动、留了记录），落定后填洞，撤销两次", () => {
     const { wp, a, t, u } = mk(), start = snap(t, u);
