@@ -8,6 +8,15 @@ import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";
 import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
 import { SNAP_SEEN } from "./snap-check.ts";
+import type { Call } from "../lib/undo/index.ts";
+import type { Guid } from "../lib/asset-workpiece/index.ts";
+import { meshViewOf } from "../src/freeform/kernel/edit-mesh-on-asset.ts";
+import { openInMemory, snapshotOf, type MeshSnapshot } from "../src/freeform/kernel/edit-mesh-in-memory.ts";
+import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
+import { addPrimitive, isFlat, type PrimitiveKind } from "../src/freeform/ops/add-primitive.ts";
+import { deleteElements } from "../src/freeform/ops/delete.ts";
+import { fillFaces } from "../src/freeform/ops/make-face.ts";
+import { flipFaces } from "../src/freeform/ops/flip-faces.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 // 大刀第四十六刀开头（edited 2026-11-26 by Claude Opus 5.5）：文档开着开发检查（devChecks）——每次发布做完把名单比一遍，引擎手里的那一份（Engine1Held / Engine2Held）也在里面。
@@ -27,11 +36,68 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
   }
 } });
 
+// 大刀第四十六刀（edited 2026-11-26 by Claude Opus 5.5）：内存版当对照——同一条命令在文档上跑一遍、同一个算法文件在内存版（src/freeform/kernel/edit-mesh-in-memory.ts）上跑一遍，
+//   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
+//   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
+const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces"] as const;
+const crossSeen: Record<string, number> = {}, crossBad: string[] = [];
+const arr3 = (v: unknown) => { const a = v as readonly number[]; return { x: a[0], y: a[1], z: a[2] }; };
+const rowsArg = (v: unknown): number[] => (v === undefined ? [] : Array.from(v as ArrayLike<number>));
+/** 照命令的参数叫那个算法文件（参数的换算和 commands.ts 里的胶水一样；文档那边已经查过参数了）。 */
+function runAlgorithm(c: Call, m: EditMesh): void {
+  const a = c.args as Record<string, unknown>;
+  if (c.name === "mesh.addPrimitive") {
+    const kind = a.kind as PrimitiveKind, f = a.frame as Record<string, unknown>, sz = a.size as readonly number[];
+    addPrimitive(m, { kind, frame: { o: arr3(f.o), x: arr3(f.x), y: arr3(f.y), z: arr3(f.z) }, size: [sz[0], sz[1], isFlat(kind) ? 0 : sz[2]], segments: a.segments === undefined ? 16 : (a.segments as number) });
+  } else if (c.name === "mesh.deleteElements") deleteElements(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points));
+  else if (c.name === "mesh.fillFaces") { const r = fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) }); if (typeof r === "string") throw new Error(`said no: ${r}`); }
+  else flipFaces(m, rowsArg(a.faces));
+}
+function snapOf(d: Document, g: Guid): MeshSnapshot | null {
+  const v = meshViewOf(d.reader, g), end = (dom: string) => d.reader.table(g, dom)?.end ?? 0;
+  return v ? snapshotOf(v, { point: end("point"), edge: end("edge"), face: end("face") }) : null;
+}
+/** 两份样子不一样的头一处（一样 = null）。 */
+function snapDiff(a: MeshSnapshot, b: MeshSnapshot): string | null {
+  for (const k of ["points", "edges", "faces"] as const) {
+    // 末尾死的行不算：表删到最后一行时行数跟着缩（内存版留着 null）；新行落在哪不受影响（两边都是先填空槽、再往后长）
+    const trim = <T>(r: readonly (T | null)[]) => { let n = r.length; while (n > 0 && r[n - 1] === null) n--; return r.slice(0, n); };
+    const x = trim<unknown>(a[k]) as typeof a[typeof k], y = trim<unknown>(b[k]) as typeof b[typeof k];
+    if (x.length !== y.length) return `${k}: ${x.length} rows on the document, ${y.length} in memory`;
+    for (let i = 0; i < x.length; i++) {
+      const p = x[i], q = y[i];
+      if ((p === null) !== (q === null)) return `${k}[${i}]: ${p === null ? "dead" : "alive"} on the document, ${q === null ? "dead" : "alive"} in memory`;
+      if (!p || !q) continue;
+      const same = k === "points" ? p.every((v, j) => Math.abs(v - q[j]) <= 1e-9) : p.length === q.length && p.every((v, j) => v === q[j]);
+      if (!same) return `${k}[${i}]: ${J(p)} on the document, ${J(q)} in memory`;
+    }
+  }
+  return null;
+}
+const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: Document, rnd: () => number) => {
+  if (d.gestureOpen) return;
+  let c: Call | null = null;
+  for (let k = 0; k < 40 && !c; k++) { const x = meshCall(d, rnd); if ((CROSS as readonly string[]).includes(x.name) && (x.args as Record<string, unknown>).dissolve !== true) c = x; }
+  if (!c) return;
+  const g = (c.args as Record<string, unknown>).guid as Guid, before = snapOf(d, g);
+  if (!before) return;
+  try { d.runGesture([c]); } catch { return; }   // 文档说不行（参数不对、规矩不让）：不比
+  const after = snapOf(d, g);
+  if (!after) { crossBad.push(`${c.name}: the document's geometry is unreadable after it`); return; }
+  const mem = openInMemory(before);
+  try { runAlgorithm(c, mem.mesh); } catch (e) { crossBad.push(`${c.name} ${J(c.args)}: in memory threw ${(e as Error).message}, the document did it`); return; }
+  const diff = snapDiff(after, mem.now());
+  if (diff) crossBad.push(`${c.name} ${J(c.args)}: ${diff}`);
+  crossSeen[c.name] = (crossSeen[c.name] ?? 0) + 1;
+} });
+
 describe("第三十刀：mesh.* 进公共随机走", () => {
   it("8 组 × 150 下全绿；没有手势开着时有几何的东西都认得出；真长出过面", () => {
-    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8], steps: 150, actions: new Array<WalkAction>(6).fill(READABLE), calls: meshCall });
+    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8], steps: 150, actions: [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(16).fill(CROSSCHECK)], calls: meshCall });
     eq(r.steps, 1200, "8 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
+    eq(crossBad.slice(0, 5).join("\n"), "", `文档上跑的和内存版上跑同一个算法文件，几何不一样（一共 ${crossBad.length} 处）`);
+    for (const n of CROSS) assert((crossSeen[n] ?? 0) >= 4, `四条命令都真比过：${J(crossSeen)}`);
     assert(faces > 0, `长出过面：${J(r.done)}`);
     // 大刀第三十六刀：吸附那一道（test/snap-check.ts）每一下之后两套各问两下；挑不出能问的就跳过，所以要查真问过几次（全跳过 = 假绿）
     for (const k of Object.keys(SNAP_SEEN) as (keyof typeof SNAP_SEEN)[]) assert(SNAP_SEEN[k] >= 20, `吸附那一道真问过：${J(SNAP_SEEN)}`);
