@@ -63,6 +63,8 @@ describe("第二十二刀测试第 4 条：底座在自带的文档上，10 组 
   it("每一下照片都一样、规矩查出来是空的、撤到头重做到底都对；乱写的命令真的抛过", () => {
     const r = walkDocument({ make: (x) => maker(x), seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], steps: 150 });
     eq(r.steps, 1500, "10 × 150");
+    // 第五十二刀：根那样东西被删、又回来（撤销 / 重做）真走到过——每一下的对账里根那一行的 id 一直不变
+    assert((r.done.instanceRootGone ?? 0) > 0 && (r.done.instanceRootBack ?? 0) > 0, `根没了又回来走到过：${J(r.done)}`);
     assert(r.threw > 50, `乱写的有抛的：${r.threw}`);
     for (const k of ["beginGesture", "appendCommand", "modifyPreviousCommand", "insertMark", "rollbackToMark", "publishFrame", "commitGesture", "cancelGesture", "runGesture", "undo", "redo", "saveAndConfirm"])
       assert((r.done[k] ?? 0) > 0, `做过 ${k}：${J(r.done)}`);

@@ -19,7 +19,7 @@ export { PlaceChanges, type PlaceSource, type PlaceCursor } from "./place-change
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";
 export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
 export { registerPartCommands } from "./part-commands.ts";
-export { InstancedObjects, InstanceTables, drawn, type InstanceId, type InstanceChanges, type InstanceCursor, type InstanceColumns } from "./instances.ts";   // 第五十二刀
+export { InstanceTables, type InstancedObjects, type InstanceId, type InstanceChanges, type InstanceCursor, type InstanceColumns } from "./instances.ts";   // 第五十二刀
 
 /** 一样东西的部件，照先后。这样东西不在 = 空的。读出来的是活的：不许留、不许改。 */
 export function partsOf(r: AssetReader, guid: Guid): readonly PartItem[] | "unreadable" { return partsIn((r.find(guid, []) as AssetDoc | undefined)); }

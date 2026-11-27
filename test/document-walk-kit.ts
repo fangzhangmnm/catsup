@@ -28,7 +28,8 @@ import { pickAt } from "../src/pick/index.ts";
 import { snapCheck } from "./snap-check.ts";
 import { openSnapCache, type SnapCache } from "../src/snap/cache.ts";
 import { explainCheck } from "./naive-explanations.ts";
-import { partsOf, type InstanceId } from "../lib/expansion/index.ts";
+import { InstanceTables, partsOf, type InstanceCursor, type InstanceId, type InstancedObjects } from "../lib/expansion/index.ts";
+import { DerivedList } from "../lib/derived/index.ts";
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
 export interface WalkOptions {
@@ -89,6 +90,28 @@ function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => st
   return { name: "part.setProperty", args: { owner, parts: [part], name, value: value() } };
 }
 const pick3 = <T>(rnd: () => number, xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+/** 第五十二刀：一张实例化物体的表和它的一本账。 */
+interface Ledger { readonly t: InstancedObjects; readonly cur: InstanceCursor; alive: Set<InstanceId>; root: InstanceId; rootWasGone?: boolean }
+function aliveIds(t: InstancedObjects): Set<InstanceId> {
+  const c = t.columns(), out = new Set<InstanceId>();
+  for (let s = 0; s < c.size; s++) if (c.alive[s]) out.add(c.id(s));
+  return out;
+}
+/** 对一次账（取掉）：上次活着的 + 生 − 死 = 现在活着的；生 / 列变了的都活；死的都不活；根那一行的 id 不变。null = 重新数。对得上 = null。 */
+function checkLedger(l: Ledger): string | null {
+  const ch = l.cur.take(), now = aliveIds(l.t), name = `instances of ${l.t.asset(l.t.root)}`;
+  if (l.t.root !== l.root) return `${name}: the root row changed its id (${l.root} → ${l.t.root}) without a rebuild`;
+  if (ch === null) { l.alive = now; return null; }
+  for (const id of [...ch.born, ...ch.changed]) if (!l.t.alive(id)) return `${name}: ${id} is in born/changed but not alive`;
+  for (const id of ch.died) if (l.t.alive(id)) return `${name}: ${id} is in died but still alive`;
+  const want = new Set(l.alive);
+  for (const id of ch.born) { if (want.has(id)) return `${name}: ${id} was born but was already alive`; want.add(id); }
+  for (const id of ch.died) { if (!want.has(id)) return `${name}: ${id} died but was not alive`; want.delete(id); }
+  const a = [...want].sort((x, y) => x - y).join(","), b = [...now].sort((x, y) => x - y).join(",");
+  if (a !== b) return `${name}: alive before + born − died = [${a}] but alive now = [${b}]`;
+  l.alive = now;
+  return null;
+}
 /** 第五十二刀：写在定义自己身上的摆放 / 藏 / 锁 / 层（八成挑一个正被摆着的定义）。 */
 function ownPropertyCall(rnd: () => number, d: Document): Call {
   const placed: string[] = [];
@@ -307,13 +330,20 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     // 显示那一道（第三十三刀）：两个根各一份上游、一个一直跟着账走的假引擎。文档没有部件图那几张登记单 = 不查。
     // 大刀第三十七刀：每个根再开一个吸附的 cache（src/snap/cache.ts）——每一下之后（发布之前、手势开着时也一样）它给的世界 = 从头算的，逐栏比；拾取、吸附两道读它
     let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror; cache: SnapCache }[] = [];
+    let ledgers: Ledger[] = [], ownLedgers: Ledger[] = [], ownList: DerivedList | null = null;
     // 大刀第四十三刀：样子每份 document 一份、两个缓存共用；开不了就红（以前包在 try 里、抛了就静默不比吸附，统筹 11-26 拿掉）。没有部件图那张登记单 = 明着不开（照旧不查）。
     if (d.derived.list().some((x) => x.name === "PartGraph")) {
-      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges, `Snap${k}`) }));
+      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, `Snap${k}`) }));
       // 大刀第四十五刀：每个根的假引擎手里的那一份进名单（取账 = 跟上上游；全部重拿 = 合上账、下一次整个重拿）
       scenes.forEach((sc, k) => listEngineHeld(d, `Engine${k + 1}Held`, sc.src, { takeSource: () => { sc.follow.sync(sc.src); }, refetchSource: () => sc.follow.lose(), held: () => sc.follow.held() }));
-      // 第五十二刀：每个根一张实例化物体的表（名单上一行 Instances:<根>，下面 ① 照片里和从头走一遍按路比）
-      for (const k of [1, 2]) d.instances(gid(k));
+      // 第五十二刀：每个根一张实例化物体的表（名单上一行 Instances:<根>，下面 ① 照片里和从头走一遍按路比）；
+      //   每张开一本账，每一下之后对账：上次活着的 + 生 − 死 = 现在活着的；生 / 列变了的都活、死的都不活；null = 重新数。根那一行的 id 一直不变（根没了再回来也一样）。
+      ledgers = [1, 2].map((k) => { const t = d.instances(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
+      // 测试自己的名单上另开两张同样的表（同一份 document 的读的面和开账的口）：随机「全部重来」走这份名单的 rebuildAll（document 不交 rebuild），
+      //   之后旧 id 一个都不许活；这份名单的照片每一下也比
+      ownList = new DerivedList();
+      const ownTables = new InstanceTables({ reader: d.reader, cursor: (w) => d.cursor(w), derived: ownList });
+      ownLedgers = [1, 2].map((k) => { const t = ownTables.of(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
     }
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
@@ -389,14 +419,23 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       if (scenes.length) {
         const side = rng(seed * 15485863 + i);
         if (!d.gestureOpen && side() < 0.15) { try { d.runGesture([ownPropertyCall(side, d)]); } catch { threw++; } done.ownProperty = (done.ownProperty ?? 0) + 1; }
-        if (side() < 0.05) {
-          const t = d.instances(gid(1 + Math.floor(side() * 2))), c = t.columns(), was: InstanceId[] = [];
-          for (let s = 0; s < c.size; s++) if (c.alive[s]) was.push(c.id(s));
-          t.rebuild();
-          const kept = was.filter((id) => t.alive(id));
-          if (kept.length) fail(i, "rebuildInstances", `${kept.length} of ${was.length} ids lived through a rebuild of ${t.rootAsset}`);
+        if (ownList && side() < 0.05) {
+          const was = ownLedgers.map((l) => [...aliveIds(l.t)]);   // 每张表自己的 id（两张表的 id 互不相干，同一个数在另一张表里可以是别的行）
+          ownList.rebuildAll();
+          ownLedgers.forEach((l, k) => { const kept = was[k].filter((id) => l.t.alive(id)); if (kept.length) fail(i, "rebuildInstances", `${kept.length} of ${was[k].length} ids lived through a rebuild of instances of ${l.t.asset(l.t.root)}`); });
+          for (const l of ownLedgers) l.root = l.t.root;   // 从头来过 = 根那一行也换了 id
           done.rebuildInstances = (done.rebuildInstances ?? 0) + 1;
         }
+        if (ownList) for (const p of ownList.photos()) if (p.error !== null || JSON.stringify(p.snapshot) !== JSON.stringify(p.scratch)) fail(i, "ownInstances", `table ${p.name} on the test's own list: ${p.error !== null ? `threw ${String(p.error)}` : "its snapshot differs from a recount from scratch"}`);
+        for (const l of [...ledgers, ...ownLedgers]) {
+          const why = checkLedger(l); if (why !== null) fail(i, "instanceLedger", why);
+          // 根那样东西没了 = 根那一行标着找不到；回来了 = 同一个 id（checkLedger 比着）。数一下走到过没有
+          const gone = l.t.missing(l.t.root);
+          if (gone) done.instanceRootGone = (done.instanceRootGone ?? 0) + 1;
+          else if (l.rootWasGone) done.instanceRootBack = (done.instanceRootBack ?? 0) + 1;
+          l.rootWasGone = gone;
+        }
+        done.instanceLedger = (done.instanceLedger ?? 0) + 1;
       }
       // ⓪ 吸附：没变再问 = 同一个对象。「留着的世界 = 从头摆的」归名单那两行（Snap1World / Snap1ScreenIndex …），在下面 ① 照片里比（大刀第四十三刀删掉这里手写的那一段）。
       for (const sc of scenes) {

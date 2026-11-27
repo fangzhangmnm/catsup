@@ -7,7 +7,8 @@
 //   意思同老的 WorldView.tierOf（0 自己 / 1 父母·孩子·父母的孩子 / 2 其他），按路径算。
 // 上下文的帧：根上 = 世界帧（新的线里还没有绘图轴）；进了一层 = 那一层的世界矩阵的原点和三根轴（单位化）。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
-import { drawn, walk, type Answer, type InstanceId, type InstancedObjects } from "../../lib/expansion/index.ts";
+import { walk, type Answer, type InstanceId, type InstancedObjects } from "../../lib/expansion/index.ts";
+import { drawn } from "../workpiece-view/drawn.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { SnapShape } from "./shape.ts";
 

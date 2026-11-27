@@ -50,27 +50,47 @@ const slotOf = (id: number): number => id % SLOT;
 const genOf = (id: number): number => Math.floor(id / SLOT);
 const NONE: readonly never[] = Object.freeze([]);
 
-/** 这一行画不画（统筹 11-26 第 3 条：只写这一处，显示和吸附都用它）：藏着（一路传下来）、找不到 = 不画；有层而那一层的眼睛关着 = 不画。
- *  绕回来的那一行自己照画（下面没有行）。锁不归它（锁是能不能改，不是画不画）。 */
-export function drawn(t: InstancedObjects, id: InstanceId, eyeOpen: (layer: Guid) => boolean): boolean {
-  if (t.hidden(id) || t.missing(id)) return false;
-  const l = t.layer(id);
-  return l === null || eyeOpen(l);
-}
 
 interface Book { born: Set<number>; died: Set<number>; changed: Set<number>; all: boolean; open: boolean }
 
-export class InstancedObjects {
+/** 一个根的实例化物体的表，对外只有读法（统筹 11-26：照 PartReads 的先例；名单那五样只给名单，close 只归 InstanceTables）。
+ *  读死了的 id 抛（alive 除外）。根那样东西 = asset(root)。根那样东西不在了 = 根那一行标着找不到（下面没有行）；回来了照账补，根那一行的 id 不变。 */
+export interface InstancedObjects {
+  /** 根那一行。 */
+  readonly root: InstanceId;
+  /** 这个 id 现在还是活的一行。只有它读死了的 id 不抛。 */
+  alive(id: InstanceId): boolean;
+  /** 照路（从根下来的部件 GUID）找那一行；[] = 根。没有 = undefined。路里重了的部件 GUID 取第一个。 */
+  instance(path: readonly Guid[]): InstanceId | undefined;
+  /** 从根下来的部件 GUID；根 = 空的。 */
+  path(id: InstanceId): Guid[];
+  parent(id: InstanceId): InstanceId | null;
+  /** 孩子，照部件的先后。绕回来的、找不到的、没有部件的 = 空。 */
+  children(id: InstanceId): readonly InstanceId[];
+  part(id: InstanceId): Guid | null;
+  asset(id: InstanceId): Guid;
+  /** 世界矩阵（12 个 f64，3×4 行优先，最后一列是平移）：一份拷贝。 */
+  matrix(id: InstanceId): Float64Array;
+  hidden(id: InstanceId): boolean;
+  locked(id: InstanceId): boolean;
+  layer(id: InstanceId): Guid | null;
+  missing(id: InstanceId): boolean;
+  looped(id: InstanceId): boolean;
+  /** 成批读：按槽号的列（活的视图，下一次补账之前有效）。 */
+  columns(): InstanceColumns;
+  /** 开一本账。开账后的第一次 take 交 null。 */
+  cursor(): InstanceCursor;
+}
+
+/** 表本身（不从 lib/expansion/index.ts 交出去）：读法 = InstancedObjects；名单那五样交给名单的是另一个小对象。跟 document 同寿命（统筹 11-26 收回「根没了放掉」）。 */
+class InstanceTable implements InstancedObjects {
   readonly #src: PartSource;
   readonly #r: AssetReader;
-  /** 根那样东西。 */
-  readonly rootAsset: Guid;
+  readonly #rootAsset: Guid;
   readonly #name: string;
   readonly #cur: AssetCursor;
   readonly #d: Derived<ReadonlyMap<Guid, AssetTouched>>;
   readonly #books = new Set<Book>();
-  #unlist: (() => void) | null;
-  #closed = false;
   // ---- 列 ----
   #cap = 0; #size = 0;
   #gen = new Uint32Array(0); #alive = new Uint8Array(0); #parent = new Int32Array(0); #itemAt = new Int32Array(0);
@@ -86,19 +106,24 @@ export class InstancedObjects {
   constructor(src: PartSource, root: Guid) {
     needPartSource(src, "InstancedObjects");
     if (typeof root !== "string" || !root) throw new Error("InstancedObjects: root is a non-empty guid");
-    this.#src = src; this.#r = src.reader; this.rootAsset = root; this.#name = `Instances:${root}`;
+    this.#src = src; this.#r = src.reader; this.#rootAsset = root; this.#name = `Instances:${root}`;
     this.#cur = src.cursor({ json: true });
     this.#d = new Derived(this.#name, () => this.#cur.take(), (t) => this.#apply(t), () => { this.#rebuild(); this.#allAgain(); });
     this.#d.rebuild();
-    this.#unlist = src.derived.add(this.#name, this);
+    const self = this, d = this.#d;
+    src.derived.add(this.#name, {
+      get fault() { return d.fault; },
+      loadBearing: false,
+      rebuild: () => self.#rebuildAll(),
+      snapshot: () => self.#snapshot(),
+      scratch: () => self.#scratch(),
+    });
   }
 
-  // ───── 名单那一行（Listed）
-  get fault(): { readonly error: unknown } | null { return this.#d.fault; }
-  get loadBearing(): boolean { return false; }
+  // ───── 名单那一行（Listed；只交给名单）
   /** 全部扔掉、从头走：所有 id 都换，每本开着的账下一次 take 交 null。抛了 = 原样往外抛。 */
-  rebuild(): void { this.#open("rebuild"); this.#allAgain(); this.#d.rebuild(); }
-  snapshot(): Json {
+  #rebuildAll(): void { this.#allAgain(); this.#d.rebuild(); }
+  #snapshot(): Json {
     this.#fresh("snapshot");
     const out: Json[] = [], path: Guid[] = [];
     const go = (s: number, d: number): void => {
@@ -110,9 +135,9 @@ export class InstancedObjects {
     go(this.#rootSlot, 0);
     return out;
   }
-  scratch(): Json {
+  #scratch(): Json {
     const out: Json[] = [];
-    walk(this.#r, this.rootAsset, (o) => {
+    walk(this.#r, this.#rootAsset, (o) => {
       const m: number[] = []; for (let i = 0; i < 12; i++) m.push(o.matrix[i]);
       out.push([o.path().join("/"), o.asset, o.part, o.hidden ? 1 : 0, o.locked ? 1 : 0, o.layer, o.missing ? 1 : 0, o.looped ? 1 : 0, ...m]);
       return o.looped ? "skip" : "descend";
@@ -122,16 +147,6 @@ export class InstancedObjects {
   #row(path: string, s: number): Json {
     const m: number[] = []; for (let i = 0; i < 12; i++) m.push(this.#mat[12 * s + i]);
     return [path, this.#asset[s], this.#part[s], this.#hid[s], this.#lck[s], this.#lay[s], this.#mis[s], this.#lop[s], ...m];
-  }
-
-  /** 不再用：账关掉、名单那一行拿掉；之后读 = 抛。 */
-  close(): void {
-    if (this.#closed) return;
-    this.#closed = true;
-    this.#cur.close();
-    for (const b of this.#books) { b.open = false; }
-    this.#books.clear();
-    this.#unlist?.(); this.#unlist = null;
   }
 
   // ───── 读
@@ -165,21 +180,22 @@ export class InstancedObjects {
     while (this.#parent[s] >= 0) { out.push(this.#part[s]!); s = this.#parent[s]; }
     return out.reverse();
   }
-  parent(id: InstanceId): InstanceId | null { const p = this.#parent[this.#live(id, "parent")]; return p < 0 ? null : this.#idOf(p); }
+  // 先算槽号再取数组（统筹 11-26：#live 里补账可能 #grow 换了新数组；JS 先取 this.#x 再算下标）
+  parent(id: InstanceId): InstanceId | null { const s = this.#live(id, "parent"), p = this.#parent[s]; return p < 0 ? null : this.#idOf(p); }
   /** 孩子，照部件的先后。绕回来的、找不到的、没有部件的 = 空。 */
   children(id: InstanceId): readonly InstanceId[] {
-    const ks = this.#kids[this.#live(id, "children")];
+    const s = this.#live(id, "children"), ks = this.#kids[s];
     return ks ? Object.freeze(ks.map((c) => this.#idOf(c))) : NONE;
   }
-  part(id: InstanceId): Guid | null { return this.#part[this.#live(id, "part")]; }
-  asset(id: InstanceId): Guid { return this.#asset[this.#live(id, "asset")]; }
+  part(id: InstanceId): Guid | null { const s = this.#live(id, "part"); return this.#part[s]; }
+  asset(id: InstanceId): Guid { const s = this.#live(id, "asset"); return this.#asset[s]; }
   /** 世界矩阵（12 个 f64，3×4 行优先，最后一列是平移）：一份拷贝。 */
   matrix(id: InstanceId): Float64Array { const s = this.#live(id, "matrix"); return this.#mat.slice(12 * s, 12 * s + 12); }
-  hidden(id: InstanceId): boolean { return this.#hid[this.#live(id, "hidden")] === 1; }
-  locked(id: InstanceId): boolean { return this.#lck[this.#live(id, "locked")] === 1; }
-  layer(id: InstanceId): Guid | null { return this.#lay[this.#live(id, "layer")]; }
-  missing(id: InstanceId): boolean { return this.#mis[this.#live(id, "missing")] === 1; }
-  looped(id: InstanceId): boolean { return this.#lop[this.#live(id, "looped")] === 1; }
+  hidden(id: InstanceId): boolean { const s = this.#live(id, "hidden"); return this.#hid[s] === 1; }
+  locked(id: InstanceId): boolean { const s = this.#live(id, "locked"); return this.#lck[s] === 1; }
+  layer(id: InstanceId): Guid | null { const s = this.#live(id, "layer"); return this.#lay[s]; }
+  missing(id: InstanceId): boolean { const s = this.#live(id, "missing"); return this.#mis[s] === 1; }
+  looped(id: InstanceId): boolean { const s = this.#live(id, "looped"); return this.#lop[s] === 1; }
   /** 成批读：按槽号的列（活的视图，下一次补账之前有效）。 */
   columns(): InstanceColumns {
     this.#fresh("columns");
@@ -195,7 +211,6 @@ export class InstancedObjects {
   }
   /** 开一本账。开账后的第一次 take 交 null。 */
   cursor(): InstanceCursor {
-    this.#open("cursor");
     const b: Book = { born: new Set(), died: new Set(), changed: new Set(), all: true, open: true };
     this.#books.add(b);
     return {
@@ -213,8 +228,7 @@ export class InstancedObjects {
   }
 
   // ───── 里面
-  #open(who: string): void { if (this.#closed) throw new Error(`${this.#name}.${who}: closed (its root ${this.rootAsset} left the workpiece)`); }
-  #fresh(who: string): void { this.#open(who); this.#d.fresh(); }
+  #fresh(_who: string): void { this.#d.fresh(); }
   #idOf(s: number): InstanceId { return (this.#gen[s] * SLOT + s) as InstanceId; }
   /** 活的 id 的槽号；死了的、不是 id 的 = 抛。 */
   #live(id: InstanceId, who: string): number {
@@ -237,7 +251,8 @@ export class InstancedObjects {
     if (s >= SLOT) throw new Error(`${this.#name}: more than ${SLOT} instances`);
     this.#alive[s] = 1; this.#parent[s] = parent; this.#itemAt[s] = itemAt; this.#part[s] = part; this.#asset[s] = asset; this.#kids[s] = null;
     this.#index(s, asset);
-    for (const b of this.#books) b.born.add(s);
+    const id = this.#gen[s] * SLOT + s;   // 统筹 11-26：记 id（代数 × SLOT + 槽），和 #kill / #changed 对得上
+    for (const b of this.#books) b.born.add(id);
     return s;
   }
   #index(s: number, asset: Guid): void { let set = this.#byAsset.get(asset); if (!set) this.#byAsset.set(asset, (set = new Set())); set.add(s); }
@@ -307,7 +322,7 @@ export class InstancedObjects {
   }
   /** c 这一行重算（摆的是谁可能换了）：自己的列；变了就整枝往下重算。 */
   #redo(c: number, it: PartItem | null): void {
-    const was = this.#asset[c], now = it ? it.asset.ref : this.rootAsset;
+    const was = this.#asset[c], now = it ? it.asset.ref : this.#rootAsset;
     if (was !== now) { this.#unindex(c, was); this.#asset[c] = now; this.#index(c, now); }
     const ch = this.#own(c, it) || was !== now;
     if (ch) { this.#changed(c); this.#match(c, "all"); }
@@ -337,7 +352,7 @@ export class InstancedObjects {
     this.#byAsset.clear(); this.#free = []; this.#kids = []; this.#part = []; this.#asset = []; this.#lay = [];
     this.#size = 0;
     const stack: number[] = [];
-    walk(this.#r, this.rootAsset, (o) => {
+    walk(this.#r, this.#rootAsset, (o) => {
       const p = o.depth > 0 ? stack[o.depth - 1] : -1;
       const at = p >= 0 ? (this.#kids[p]?.length ?? 0) : 0;
       if (this.#size >= this.#cap) this.#grow();
@@ -387,15 +402,14 @@ function touched(json: readonly JsonTouched[]): { own: boolean; items: Set<Guid>
   return { own, items };
 }
 
-/** 一个根一张表（统筹 11-26 第 5 条）：document.instances(root) 第一次问才建；根那样东西不在工件里了，下一次问别的根时放掉。名单上每张一行，名字带根。 */
+/** 一个根一张表（统筹 11-26 第 5 条）：document.instances(root) 第一次问才建，跟 document 同寿命（不放掉：统筹 11-26 收回；以后根多了怎么放记在欠账页）。名单上每张一行，名字带根。 */
 export class InstanceTables {
   readonly #src: PartSource;
-  readonly #t = new Map<Guid, InstancedObjects>();
+  readonly #t = new Map<Guid, InstanceTable>();
   constructor(src: PartSource) { needPartSource(src, "InstanceTables"); this.#src = src; }
   of(root: Guid): InstancedObjects {
-    for (const [g, t] of this.#t) if (g !== root && !this.#src.reader.has(g)) { t.close(); this.#t.delete(g); }
     let t = this.#t.get(root);
-    if (!t) this.#t.set(root, (t = new InstancedObjects(this.#src, root)));
+    if (!t) this.#t.set(root, (t = new InstanceTable(this.#src, root)));
     return t;
   }
 }
