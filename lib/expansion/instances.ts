@@ -24,7 +24,9 @@ import { walk } from "./index.ts";
 /** 一个实例化物体的身份：槽号 + 代数。只在内存里（不许进文件、命令参数、撤销历史、选区）。 */
 export type InstanceId = number & { readonly __instanceId: never };
 /** 一趟补账：生了的、死了的、列变了的（生了的不再算进列变了；生了又死的两边都不出现）。 */
-export interface InstanceChanges { readonly born: readonly InstanceId[]; readonly died: readonly InstanceId[]; readonly changed: readonly InstanceId[] }
+/** 一次取账交的。died 和 diedAsset 一一对上：diedAsset[i] = died[i] 那一行死的时候摆的是哪样东西（统筹 11-26：显示要知道哪份形状少了一个摆放）。
+ *  同一趟里生了又死的两边都不出现。 */
+export interface InstanceChanges { readonly born: readonly InstanceId[]; readonly died: readonly InstanceId[]; readonly diedAsset: readonly Guid[]; readonly changed: readonly InstanceId[] }
 /** 一本账：take 交上一次 take 以来的（null = 全部重来：开账后的第一次、从头重算过）；close 之后不再记。 */
 export interface InstanceCursor { take(): InstanceChanges | null; close(): void }
 /** 成批读（显示、引擎的循环用）：按槽号的列，活的视图，只在下一次补账之前有效；不许留、不许改。 */
@@ -51,9 +53,11 @@ const genOf = (id: number): number => Math.floor(id / SLOT);
 const NONE: readonly never[] = Object.freeze([]);
 
 
-interface Book { born: Set<number>; died: Set<number>; changed: Set<number>; all: boolean; open: boolean }
+interface Book { born: Set<number>; died: Map<number, Guid>; changed: Set<number>; all: boolean; open: boolean }
 
-/** 一个根的实例化物体的表，对外只有读法（统筹 11-26：照 PartReads 的先例；名单那五样只给名单，close 只归 InstanceTables）。
+/** 一个根的实例化物体的表，对外只有读法（统筹 11-26：照 PartReads 的先例；名单那五样只给名单）。
+ *  不变量（统筹 11-26）：一个活着的 id，它的 parent、part、asset 一辈子不变；会变的只有 matrix / hidden / locked / layer / missing / looped。
+ *  部件改指（asset 从 A 换成 B）= 那一行连同下面整枝死，新的一行生（新 id）。根那一行的 asset 不会换，在不在只是 missing 来回，id 不变。
  *  读死了的 id 抛（alive 除外）。根那样东西 = asset(root)。根那样东西不在了 = 根那一行标着找不到（下面没有行）；回来了照账补，根那一行的 id 不变。 */
 export interface InstancedObjects {
   /** 根那一行。 */
@@ -211,7 +215,7 @@ class InstanceTable implements InstancedObjects {
   }
   /** 开一本账。开账后的第一次 take 交 null。 */
   cursor(): InstanceCursor {
-    const b: Book = { born: new Set(), died: new Set(), changed: new Set(), all: true, open: true };
+    const b: Book = { born: new Set(), died: new Map(), changed: new Set(), all: true, open: true };
     this.#books.add(b);
     return {
       take: (): InstanceChanges | null => {
@@ -219,7 +223,7 @@ class InstanceTable implements InstancedObjects {
         this.#fresh("cursor.take");
         if (b.all) { b.all = false; b.born.clear(); b.died.clear(); b.changed.clear(); return null; }
         const ids = (s: Set<number>): readonly InstanceId[] => Object.freeze([...s] as InstanceId[]);
-        const out = Object.freeze({ born: ids(b.born), died: ids(b.died), changed: ids(b.changed) });
+        const out = Object.freeze({ born: ids(b.born), died: Object.freeze([...b.died.keys()] as InstanceId[]), diedAsset: Object.freeze([...b.died.values()]), changed: ids(b.changed) });
         b.born.clear(); b.died.clear(); b.changed.clear();
         return out;
       },
@@ -263,7 +267,8 @@ class InstanceTable implements InstancedObjects {
     if (ks) for (const c of ks) this.#kill(c);
     this.#unindex(s, this.#asset[s]);
     const id = this.#gen[s] * SLOT + s;
-    for (const b of this.#books) { b.changed.delete(id); if (b.born.has(id)) b.born.delete(id); else b.died.add(id); }
+    const asset = this.#asset[s];
+    for (const b of this.#books) { b.changed.delete(id); if (b.born.has(id)) b.born.delete(id); else b.died.set(id, asset); }
     this.#alive[s] = 0; this.#gen[s] = (this.#gen[s] + 1) % GENS; this.#kids[s] = null; this.#part[s] = null;
     this.#free.push(s);
   }
@@ -311,7 +316,9 @@ class InstanceTable implements InstancedObjects {
     if (old) for (const c of old) { const g = this.#part[c]!; const a = q.get(g); if (a) a.push(c); else q.set(g, [c]); }
     const kids: number[] = [];
     for (let i = 0; i < ps.length; i++) {
-      const it = ps[i], c0 = q.get(it.guid)?.shift();
+      const it = ps[i];
+      let c0 = q.get(it.guid)?.shift();
+      if (c0 !== undefined && this.#asset[c0] !== it.asset.ref) { this.#kill(c0); c0 = undefined; }   // 改指了 = 旧行连同整枝死、新行生（不变量：活着的 id 的 asset 不变）
       if (c0 === undefined) { const c = this.#alloc(s, i, it.guid, it.asset.ref); kids.push(c); this.#own(c, it); this.#match(c, "all"); continue; }
       kids.push(c0); this.#itemAt[c0] = i;
       if (only !== "all" && !only.has(it.guid)) continue;
@@ -320,12 +327,9 @@ class InstanceTable implements InstancedObjects {
     for (const rest of q.values()) for (const c of rest) this.#kill(c);
     this.#kids[s] = kids.length ? kids : null;
   }
-  /** c 这一行重算（摆的是谁可能换了）：自己的列；变了就整枝往下重算。 */
+  /** c 这一行重算（摆的是谁不变，#match 认回来之前已经对过）：自己的列；变了就整枝往下重算。 */
   #redo(c: number, it: PartItem | null): void {
-    const was = this.#asset[c], now = it ? it.asset.ref : this.#rootAsset;
-    if (was !== now) { this.#unindex(c, was); this.#asset[c] = now; this.#index(c, now); }
-    const ch = this.#own(c, it) || was !== now;
-    if (ch) { this.#changed(c); this.#match(c, "all"); }
+    if (this.#own(c, it)) { this.#changed(c); this.#match(c, "all"); }
   }
 
   /** 照账补。 */

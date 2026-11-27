@@ -91,23 +91,29 @@ function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => st
 }
 const pick3 = <T>(rnd: () => number, xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
 /** 第五十二刀：一张实例化物体的表和它的一本账。 */
-interface Ledger { readonly t: InstancedObjects; readonly cur: InstanceCursor; alive: Set<InstanceId>; root: InstanceId; rootWasGone?: boolean }
-function aliveIds(t: InstancedObjects): Set<InstanceId> {
-  const c = t.columns(), out = new Set<InstanceId>();
-  for (let s = 0; s < c.size; s++) if (c.alive[s]) out.add(c.id(s));
+interface Ledger { readonly t: InstancedObjects; readonly cur: InstanceCursor; alive: Map<InstanceId, Who>; root: InstanceId; rootWasGone?: boolean }
+/** 一行一辈子不变的三样（统筹 11-26 的不变量）：摆的是谁、父亲、哪个部件。 */
+interface Who { readonly asset: string; readonly parent: InstanceId | null; readonly part: string | null }
+function aliveIds(t: InstancedObjects): Map<InstanceId, Who> {
+  const c = t.columns(), out = new Map<InstanceId, Who>();
+  for (let s = 0; s < c.size; s++) if (c.alive[s]) { const id = c.id(s); out.set(id, { asset: t.asset(id), parent: t.parent(id), part: t.part(id) }); }
   return out;
 }
-/** 对一次账（取掉）：上次活着的 + 生 − 死 = 现在活着的；生 / 列变了的都活；死的都不活；根那一行的 id 不变。null = 重新数。对得上 = null。 */
+/** 对一次账（取掉）：上次活着的 + 生 − 死 = 现在活着的；生 / 列变了的都活；死的都不活；根那一行的 id 不变；
+ *  两次都活着的 id 摆的是谁 / 父亲 / 部件没变；diedAsset 和上一次记下的那一行摆的是谁对得上（统筹 11-26）。null = 重新数。对得上 = null。 */
 function checkLedger(l: Ledger): string | null {
   const ch = l.cur.take(), now = aliveIds(l.t), name = `instances of ${l.t.asset(l.t.root)}`;
   if (l.t.root !== l.root) return `${name}: the root row changed its id (${l.root} → ${l.t.root}) without a rebuild`;
   if (ch === null) { l.alive = now; return null; }
   for (const id of [...ch.born, ...ch.changed]) if (!l.t.alive(id)) return `${name}: ${id} is in born/changed but not alive`;
   for (const id of ch.died) if (l.t.alive(id)) return `${name}: ${id} is in died but still alive`;
-  const want = new Set(l.alive);
+  if (ch.diedAsset.length !== ch.died.length) return `${name}: diedAsset has ${ch.diedAsset.length} entries for ${ch.died.length} died`;
+  for (let k = 0; k < ch.died.length; k++) { const w = l.alive.get(ch.died[k]); if (w && w.asset !== ch.diedAsset[k]) return `${name}: ${ch.died[k]} died placing ${ch.diedAsset[k]} but it was placing ${w.asset}`; }
+  for (const [id, w] of now) { const v = l.alive.get(id); if (v && (v.asset !== w.asset || v.parent !== w.parent || v.part !== w.part)) return `${name}: ${id} stayed alive but its asset / parent / part changed (${JSON.stringify(v)} → ${JSON.stringify(w)})`; }
+  const want = new Set(l.alive.keys());
   for (const id of ch.born) { if (want.has(id)) return `${name}: ${id} was born but was already alive`; want.add(id); }
   for (const id of ch.died) { if (!want.has(id)) return `${name}: ${id} died but was not alive`; want.delete(id); }
-  const a = [...want].sort((x, y) => x - y).join(","), b = [...now].sort((x, y) => x - y).join(",");
+  const a = [...want].sort((x, y) => x - y).join(","), b = [...now.keys()].sort((x, y) => x - y).join(",");
   if (a !== b) return `${name}: alive before + born − died = [${a}] but alive now = [${b}]`;
   l.alive = now;
   return null;
@@ -420,7 +426,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         const side = rng(seed * 15485863 + i);
         if (!d.gestureOpen && side() < 0.15) { try { d.runGesture([ownPropertyCall(side, d)]); } catch { threw++; } done.ownProperty = (done.ownProperty ?? 0) + 1; }
         if (ownList && side() < 0.05) {
-          const was = ownLedgers.map((l) => [...aliveIds(l.t)]);   // 每张表自己的 id（两张表的 id 互不相干，同一个数在另一张表里可以是别的行）
+          const was = ownLedgers.map((l) => [...aliveIds(l.t).keys()]);   // 每张表自己的 id（两张表的 id 互不相干，同一个数在另一张表里可以是别的行）
           ownList.rebuildAll();
           ownLedgers.forEach((l, k) => { const kept = was[k].filter((id) => l.t.alive(id)); if (kept.length) fail(i, "rebuildInstances", `${kept.length} of ${was[k].length} ids lived through a rebuild of instances of ${l.t.asset(l.t.root)}`); });
           for (const l of ownLedgers) l.root = l.t.root;   // 从头来过 = 根那一行也换了 id
