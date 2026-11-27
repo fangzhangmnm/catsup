@@ -8058,7 +8058,7 @@ buildFaces(rings): { faces: number[]; edges: number[]; corners: number[][] };
 
 1. `src/app/hierarchy-window.ts` 是老线，不在范围（上面第 0 步里那一处是统筹写错的）。
 2. 绕回来的、找不到的：表里各占一行，下面不展开。`walk` 自己会往绕回来的下面走，现在是来的人各自停的；这条规矩收进元婴。
-3. 藏着的那一枝表里有行。「这一行画不画」只写一处（`instances.ts` 里一个函数：hidden、missing、looped，加一个「这个层的眼睛开没开」的判断），`scene-source` 和 `snap` 共用。锁不归它。
+3. 藏着的那一枝表里有行。「这一行画不画」只写一处：hidden、missing，加一个「这个层的眼睛开没开」的判断；`scene-source` 和 `snap` 共用，**两处传同一个真的眼睛**。锁不归它。（11-26 23:05 统筹改：① 原来写的 looped 是统筹写错——绕回来的那一行自己照画、只是不往下，照现在的行为；② 这个函数是显示的词，放肉身里显示和吸附都够得着的一处，不当元婴的口；③ `document.instances(root)` 对外只交读法（root、alive、instance、path、parent、children、各列、columns、cursor），名单那五样和 close 不上读的面。）
 4. `lib/editor-scene` 的 `assetAtPath(root, 路)` **不换**：它答的是设计那一层的问题（这条路指着哪样东西），没有实例化也要答得出。
 5. 一个根一张表。document 上按根取表：第一次问才建，根那样东西没了就放掉；名单上每张各登记一行。（app 里现在只有一个根；测试里一份 document 同时开两个。）
 6. `SceneSource` 的「这份形状的第几个」换成 instance id，contract 跟着改；`pathOf(pool, i)` 在 src 里没人用，删掉。选中的标记交 instance id。
