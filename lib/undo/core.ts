@@ -1,6 +1,6 @@
 // lib/undo/core.ts —— 撤销系统的核心：一步、记号、历史、发布、门（大刀第一刀「底盘」，施工单 ai-docs/20261121-big-knife-workorder.md 第一刀第 1、2 节）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）；第八刀第 1 节：门拿掉，换成三个不带意思的口（edited 2026-11-23 by Claude Opus 5.5）。
-// 第五十一刀⑤（edited 2026-11-26 by Claude Opus 5.5）：通行证上多一个只读的数 writes（写过几下，beforeWrite 里加），给登记那一层问「这条命令写过没有」。
+// 第五十一刀⑤（edited 2026-11-26 by Claude Opus 5.5）：通行证上多一个只读的数 editVersionCounter（写过几下，beforeWrite 里加），给登记那一层问「这条命令写过没有」。
 // 大刀第四十六刀开头（edited 2026-11-26 by Claude Opus 5.5）：发布多一个内部口子 _onAfterListeners —— 全部订阅叫完之后再叫（文档的开发检查挂它）。
 // 不认识任何具体的数据：数据住在组件里（合同 = WorkpieceComponent），核心只管通行证、记号的次数、历史的游标和额度、发布的时刻、
 //   和三个口（写之前、撤销重做之前、落定时补写）——口里交的是核心自己认识的东西，原样带着的值核心不看。
@@ -85,13 +85,13 @@ const PASS_KEY = Symbol("pass");
 let countWrite: (p: WritePass) => void;   // 下面 WritePass 的 static 里装上；只有 beforeWrite 叫
 /** 一步的通行证。只有核心造得出来；只在它那一步开着时有用。 */
 export class WritePass {
-  #writes = 0;
-  /** 用这张通行证写过几下（第五十一刀⑤，名字暂定）：哪个组件每写一下（beforeWrite 查过、写之前的口没拦）加一，只增不减。
+  #editVersionCounter = 0;
+  /** 用这张通行证写过几下（第五十一刀⑤；名字 user 定的：先批 writes，又改叫这个）：哪个组件每写一下（beforeWrite 查过、写之前的口没拦）加一，只增不减。
    *  拿来比前后两个数：没变 = 这中间一格没写。保守的读法：写了又写回去也算写过（数变了就是写过）。 */
-  get writes(): number { return this.#writes; }
+  get editVersionCounter(): number { return this.#editVersionCounter; }
   /** @internal */
   constructor(key: symbol) { if (key !== PASS_KEY) throw new Error("WritePass: only a Step makes one"); }
-  static { countWrite = (p) => { p.#writes++; }; }
+  static { countWrite = (p) => { p.#editVersionCounter++; }; }
 }
 
 /** 历史里的一条。meta = 落定时交的；note = 落定时补写的口交回的（没装 = undefined）。两样核心都不看。 */

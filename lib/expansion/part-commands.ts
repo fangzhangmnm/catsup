@@ -19,9 +19,9 @@
 //   原来「挪到别的主人并指定位置」= 调的人在一个手势里先后跑这两条。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——存的字段、part.add 的 part.asset、part.setAsset 的参数 asset。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：十条都是上层（tier "high"）；part.setProperty 也收 value（一个值给全部；values / value 正好给一个）。
-// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀⑤）：第 96 行往后各条命令自己查参数不过改抛登记那一层的 BadArgs（一格没写 = 说一句 badArgs、交回 undefined）；「读不出来」那几处照旧抛。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀⑤）：第 96 行往后各条命令自己查参数不过改抛登记那一层的 CommandCanceled（一格没写 = 说一句 badArgs、交回 undefined）；「读不出来」那几处照旧抛。
 import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
-import { BadArgs, type CommandRegistry, type Param } from "../command-registry/index.ts";
+import { CommandCanceled, type CommandRegistry, type Param } from "../command-registry/index.ts";
 import type { Json, WritePass } from "../undo/index.ts";
 import { isObj, readableItem, type PartItem } from "./parts-read.ts";
 import { remapUsers } from "../dependency/refs.ts";
@@ -33,9 +33,9 @@ const PART_IDS: Param = { shape: { kind: "list", of: { kind: "string" }, unique:
 const OWNER: Param = { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." };
 
 function bad(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
-/** 命令自己查参数不过（已经在了、是它自己、给了两样、不在、重了、摆的不是同一样；第五十一刀⑤）：抛登记那一层的 BadArgs，一格没写 = 登记那一层说一句 badArgs、交回 undefined。
+/** 命令自己查参数不过（已经在了、是它自己、给了两样、不在、重了、摆的不是同一样；第五十一刀⑤）：抛登记那一层的 CommandCanceled，一格没写 = 登记那一层说一句 badArgs、交回 undefined。
  *  上面 bad() 那几处是「读不出来」= 数据坏了，照旧抛。 */
-function badArg(cmd: string, what: string): never { throw new BadArgs({ code: "badArgs", why: `${cmd}: ${what}` }); }
+function badArg(cmd: string, what: string): never { throw new CommandCanceled({ code: "badArgs", why: `${cmd}: ${what}` }); }
 /** owner 在、parts 没有这个键（= 没有部件）或者是一张清单；交回有没有 parts 这个键。不过清单里的项。 */
 function ownerOf(cmd: string, w: AssetWriter, owner: Guid, what = "owner"): { keyed: boolean } {
   const d = (w.find(owner, []) as AssetDoc | undefined);
