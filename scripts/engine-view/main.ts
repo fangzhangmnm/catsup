@@ -17,7 +17,7 @@ import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { clickCalls, enterCalls, exitCalls, selectionView, type SelectMode } from "../../src/select/index.ts";
 import { selectionMarks } from "../../src/workpiece-view/selection-marks.ts";
 import { FREEFORM_REGISTRATION } from "../../src/freeform/commands.ts";
-import { AssetSceneSource } from "../../src/workpiece-view/scene-source.ts";
+import { AssetSceneSource, listEngineHeld } from "../../src/workpiece-view/scene-source.ts";
 import { Renderer3 } from "../../src/minccino/providers/three/render3.ts";
 import type { ViewportSize } from "../../src/minccino/contract/view.ts";
 import { OrbitCamera } from "../../src/view/camera.ts";
@@ -56,6 +56,7 @@ const vp: ViewportSize = { w: canvas.clientWidth || 800, h: canvas.clientHeight 
 const renderer = new Renderer3(canvas);
 renderer.resize(vp, 1);
 renderer.setSource(source);
+listEngineHeld(doc, "EngineHeld", source, renderer);   // 引擎手里的那一份进名单（大刀第四十五刀）：这一页只有一个视图
 let marks: readonly Mark[] = [];
 let fromData = false;   // true = 高亮照数据现算（选区）；false = 照手给的标记（mark / pick）
 let points: ReturnType<typeof selectionMarks>["points"] = [];

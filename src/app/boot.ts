@@ -22,7 +22,7 @@
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../lib/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { FREEFORM_REGISTRATION } from "../freeform/commands.ts";
-import { AssetSceneSource } from "../workpiece-view/scene-source.ts";
+import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
 import { selectionMarks } from "../workpiece-view/selection-marks.ts";
 import { selectionView } from "../select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
@@ -90,6 +90,7 @@ const vp = { w: 1, h: 1 };
 const renderer = new Renderer3(canvas);
 const source = new AssetSceneSource(doc, doc.parts, doc.placeChanges, cuts, root);
 renderer.setSource(source);
+listEngineHeld(doc, "EngineHeld", source, renderer);   // 引擎手里的那一份进名单（大刀第四十五刀）：这一页只有一个视图
 let dirty = true;
 const resize = (): void => {
   const r = canvas.getBoundingClientRect();

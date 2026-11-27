@@ -10,8 +10,8 @@
 //   再重做回来（撤了几步就重做几步）= 刚才的样子。
 // 比照片在发布之后（补第 5 件）：有手势开着就先 publishFrame()，听发布的表才跟得上。
 // 新表一上名单就自动被这套查到。哪一下不对 = 抛，错里写着种子、第几下、做的是什么、哪张表。
-// 显示那一道的账（大刀第三十三刀，Claude Opus 5.5，Catsup小弟）：每一下之后，从 gid(1)、gid(2) 两个根各看一遍——一直跟着账走的假引擎手里的 = 现开一本账全部重拿的；
-//   手势关着时再查 placementOf(pathOf(第 i 个)) 回到第 i 个。见 sceneLook。
+// 显示那一道的账（大刀第三十三刀，Claude Opus 5.5，Catsup小弟；大刀第四十五刀改）：gid(1)、gid(2) 两个根各一个一直跟着账走的假引擎（test/source-mirror.ts），
+//   它手里的那一份登记进名单（Engine1Held / Engine2Held，listEngineHeld），在 ① 照片里和从头问显示那一层的比；这里只剩手势关着时查 placementOf(pathOf(第 i 个)) 回到第 i 个。
 // 拾取那一道（大刀第三十四刀，Claude Opus 5.5，Catsup小弟）：每一下之后，从显示那一层交的几何里随机挑一个摆放的一个三角形（= 那张面上的一处），
 //   从它的中心沿法线退出去 1 米、朝中心看，pickAt 只拾面时必须交回一张面，点中的地方离眼睛不比那个中心远。见 pickCheck。
 // 四样解释的对照（小刀「四样解释各挂一处对照」，Claude Opus 5.5，Catsup小弟）：每一下之后，eachRefIn / partsOf / effectiveProperty / walk 各和
@@ -20,7 +20,7 @@
 import type { Call, Json } from "../lib/undo/index.ts";
 import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import type { Document, Registration } from "../lib/document/index.ts";
-import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
+import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
@@ -274,6 +274,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     if (d.derived.list().some((x) => x.name === "PartGraph")) {
       const cuts = openMeshCuts(d), shapes = openSnapShapes(d, cuts);   // 大刀第四十四刀：切好的网格一份，显示和样子都读它
       scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, cuts, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges, shapes, `Snap${k}`) }));
+      // 大刀第四十五刀：每个根的假引擎手里的那一份进名单（取账 = 跟上上游；全部重拿 = 合上账、下一次整个重拿）
+      scenes.forEach((sc, k) => listEngineHeld(d, `Engine${k + 1}Held`, sc.src, { takeSource: () => { sc.follow.sync(sc.src); }, refetchSource: () => sc.follow.lose(), held: () => sc.follow.held() }));
     }
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
@@ -322,17 +324,12 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         if (p.error !== null) fail(i, a.name, `table ${p.name}: taking its photos threw ${String((p.error as Error)?.message ?? p.error)}`);
         if (J(p.snapshot) !== J(p.scratch)) fail(i, a.name, `table ${p.name}: its snapshot differs from a recount from scratch\n  snapshot ${J(p.snapshot)}\n  scratch  ${J(p.scratch)}`);
       }
-      // ①½ 显示那一道：跟着账走的 = 现开一本账全部重拿的（照片之前已经发布过一帧，开着的手势也对得上）
+      // ①½ 显示那一道：「跟着账走的 = 从头问的」归名单上那两行（Engine1Held / Engine2Held），在上面 ① 照片里比（大刀第四十五刀删掉这里手写的那一段）；这里只剩反查
       for (const sc of scenes) {
-        sc.follow.sync(sc.src);
-        const fresh = new SourceMirror(); fresh.sync(sc.src);
-        const la = sceneLook(sc.follow), lb = sceneLook(fresh);
-        if (la !== lb) fail(i, a.name, `scene from ${sc.root}: the engine that follows its cursor differs from one that takes everything afresh: ${firstChange(la, lb)}`);
-        if (!d.gestureOpen) for (const [pool, m] of fresh.placements) for (let k = 0; k < m.length / 12; k++) {
+        if (!d.gestureOpen) for (const pool of sc.src.pools()) for (let k = 0, n = sc.src.placements(pool).count; k < n; k++) {
           const at = sc.src.placementOf(sc.src.pathOf(pool, k));
           if (!at || at.pool !== pool || at.index !== k) fail(i, a.name, `scene from ${sc.root}: placementOf(pathOf(${pool}, ${k})) = ${J(at)}`);
         }
-        fresh.lose();   // 合上现开的那本账（不合上，上游会一直往里记）
         const why = pickCheck(d, sc.root, sc.src, sc.cache, rng(seed * 7919 + i));   // 自己的一串随机数：不动乱走那一串
         if (why) fail(i, a.name, `pick from ${sc.root}: ${why}`);
         const why2 = snapCheck(d, sc.root, sc.src, sc.cache, rng(seed * 6007 + i));   // 吸附那一道（大刀第三十六刀）：自己的一串随机数
@@ -398,16 +395,6 @@ function pickCheck(d: Document, root: string, src: AssetSceneSource, cache: Snap
     return null;
   }
   return null;
-}
-/** 一个假引擎手里的样子（几何的数组和放置的矩阵逐个列出来），给比用。 */
-function sceneLook(m: SourceMirror): string {
-  const geo = (g: PoolGeometry | null | undefined): unknown => {
-    if (!g) return g ?? "none";
-    const at = (a: Readonly<Record<string, { array: ArrayLike<number>; size: number }>>) => Object.keys(a).sort().map((k) => [k, a[k].size, Array.from(a[k].array)]);
-    return { tris: [g.tris.count, at(g.tris.attributes), Array.from(g.tris.face)], groups: g.groups, lines: [g.lines.count, at(g.lines.attributes), Array.from(g.lines.edge)] };
-  };
-  const keys = [...new Set([...m.placements.keys(), ...m.geometry.keys()])].sort();
-  return J(keys.map((k) => [k, m.placements.has(k) ? Array.from(m.placements.get(k)!) : "none", geo(m.geometry.get(k))]));
 }
 /** 两个样子第一处不一样的地方（给错用）。 */
 function firstDiff(a: string, b: string): string {

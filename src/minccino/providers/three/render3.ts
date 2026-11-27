@@ -31,6 +31,7 @@
 //   - XR 画质：three 默认 fixed foveation = 1.0（周边降分辨率）——白底细线是最吃这个的场景，本文件默认关到 0；framebuffer 缩放 1.0；
 //     两者可由 setXRQuality 覆盖（main.ts 读 URL ?xrfov= ?xrscale= 给真机 A/B）。粗线的 resolution/linewidth 在 XR 每帧按每眼 viewport 换算
 //     （此前沿用桌面 canvas 尺寸——XR 里线宽/纵横比都是错的）。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：每份几何 / 位置表收到时顺手拍摘要（contract/scene-source.ts 的 geometryDigest / placementsDigest，只留摘要不留数组）；HeldSource 三样：takeSource / refetchSource / held。
 
 import * as THREE from "three";
 import { LineSegments2 } from "../../../vendor/three/addons/lines/LineSegments2.js";
@@ -44,7 +45,7 @@ import { OverlayMarksDrawer } from "./overlay-marks.ts";
 import type { OverlayCtx, OverlayItem, OverlayLines } from "../../overlay/index.ts";
 import type { RenderProvider, MarkAccent, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput, Mark, FaceSlot, LineSlot } from "../../index.ts";
 import { DEFAULT_VIEW_BUDGET, GRID_FINEST_PX, ladderWindow, WORLD_FRAME3, planFrame, checkBudget, type BudgetReport, type CameraSource, type Frame3, type Measurement, type PassDecl, type Vec3, type View, type ViewportSize, type Xform12 } from "../../index.ts";   // 视图 + frame graph（步 4）；相机来源 / 视口 / 坐标架（6c）
-import type { SceneSource, SceneCursor, PoolId, PoolGeometry } from "../../contract/scene-source.ts";   // 内容那一道：开账、取账、逐份拿（大刀第三十三刀）
+import { geometryDigest, placementsDigest, type Held, type HeldJson, type SceneSource, type SceneCursor, type PoolId, type PoolGeometry } from "../../contract/scene-source.ts";   // 内容那一道：开账、取账、逐份拿（大刀第三十三刀）
 import { PALETTE } from "../../palette.ts";
 import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
@@ -102,6 +103,8 @@ interface GpuPool {
   mats: Float64Array; nodes: SlotNodes[];
   /** 显卡上这份占的字节（上传那一下数好；数组放掉之后数不了）。 */
   bytes: number;
+  /** 收到的那一份的摘要（大刀第四十五刀：几何在交给显卡之前算、位置表收到时算；只留摘要，不留数组）。 */
+  heldGeo: HeldJson; heldPlace: HeldJson;
 }
 /** 行号 → 段（CSR）：第 r 行的段 = at[off[r]] … at[off[r + 1] - 1]。 */
 interface Rev { off: Int32Array; at: Int32Array }
@@ -927,6 +930,10 @@ export class Renderer3 implements RenderProvider {
     if (src === this.source) return;
     this.cursor?.close(); this.cursor = null; this.source = src; this.refetchAll = true;
   }
+  /** 名单用的三样（大刀第四十五刀，HeldSource）：取账 = 每帧开头那一下；全部重拿 = 下一次取账整个重来；手里每份形状的摘要（收到时算好的）。 */
+  takeSource(): void { this.syncSource(); }
+  refetchSource(): void { this.refetchAll = true; }
+  held(): Held { return [...this.gpus.keys()].sort().map((p) => { const g = this.gpus.get(p)!; return [p, g.heldGeo, g.heldPlace] as const; }); }
   /** 场景的包围球（先取一次账，好让相机在画之前就知道东西在哪；不在契约里，给开发页 / 探针摆相机用）。没有内容 = null。 */
   sceneBounds(): { c: Vec3; r: number } | null { this.syncSource(); return this.sceneSphere(); }
   /** 取账：null = 全部重拿；不然只重拿账上那几份（摆放先，新出现的那份顺手拿几何）。线稿设定换了 = 线全部重拿（这里跟几何一起拿）。 */
@@ -953,8 +960,8 @@ export class Renderer3 implements RenderProvider {
     const pl = this.source!.placements(pool);
     if (pl.count === 0) { this.dropPool(pool); return false; }
     let g = this.gpus.get(pool), fresh = false;
-    if (!g) { g = { faces: null, lines: null, face: EMPTY_I32, edge: EMPTY_I32, faceRev: null, edgeRev: null, sphere: null, mats: pl.matrices, nodes: [], bytes: 0 }; this.gpus.set(pool, g); fresh = true; }
-    g.mats = pl.matrices;
+    if (!g) { g = { faces: null, lines: null, face: EMPTY_I32, edge: EMPTY_I32, faceRev: null, edgeRev: null, sphere: null, mats: pl.matrices, nodes: [], bytes: 0, heldGeo: null, heldPlace: null }; this.gpus.set(pool, g); fresh = true; }
+    g.mats = pl.matrices; g.heldPlace = placementsDigest(pl);
     while (g.nodes.length > pl.count) this.dropNode(g.nodes.pop()!);
     while (g.nodes.length < pl.count) g.nodes.push(this.makeSlotNodes());
     for (let i = 0; i < pl.count; i++) setMatrix(g.nodes[i].root, pl.matrices.subarray(12 * i, 12 * i + 12) as unknown as Xform12);
@@ -978,6 +985,7 @@ export class Renderer3 implements RenderProvider {
     g.faces = null; g.lines = null; g.faceRev = null; g.edgeRev = null; g.sphere = null; g.bytes = 0; g.face = EMPTY_I32; g.edge = EMPTY_I32;
     for (const n of g.nodes) { for (const k of [...n.marked.keys()]) this.dropMarked(n.marked, k); this.dropThickOwn(n); n.markKey = "\u0000"; }
     const pg = this.source!.geometry(pool);
+    g.heldGeo = geometryDigest(pg);   // 交给显卡之前（传上去之后数组放掉）
     if (!pg) return;
     g.sphere = sphereOf(pg);
     const bs = g.sphere ? new THREE.Sphere(new THREE.Vector3(g.sphere.c.x, g.sphere.c.y, g.sphere.c.z), g.sphere.r) : new THREE.Sphere();

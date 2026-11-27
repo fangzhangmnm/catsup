@@ -2,6 +2,8 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀）。形状照 ai-docs/20261121-knife6-display-rewrite-workorder.md 第二节；为什么长这样 = ai-docs/20261121-render-seam-design.md。
 // 引擎只认自己的类型；GUID 在这里就是 string。位置过这道接口一律双精度的米；法线、方向单精度。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十三刀）：号、changedSince、留着的日志拿掉，改成开一本账（cursor / take）；几何加 tris.face、lines.edge 两个行号的对照；加 placementOf。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加引擎手里那一份的问法（HeldSource）和摘要的小函数——
+//   这个文件从此除了类型还有三个纯函数（零依赖、不 import 任何东西）：引擎和显示两头拍摘要用同一个（照 pixel-diff.ts 的先例）。
 
 export type PoolId = string;   // 一份几何 = 一个 asset 的 GUID
 
@@ -51,3 +53,34 @@ export interface PoolPlacements {
   /** 世界矩阵，每个 12 个双精度（3×4 行优先）。先后 = 走法走到的先后。每次交回新开的数组。 */
   readonly matrices: Float64Array;
 }
+
+// ---- 引擎手里的那一份（大刀第四十五刀）：给名单对照用。不是元婴的契约，是引擎和显示之间这道接口上的。----
+/** 摘要是普通的 JSON。 */
+export type HeldJson = null | number | string | readonly HeldJson[] | { readonly [k: string]: HeldJson };
+/** 引擎手里的全部：每份形状一行 [哪一份, 几何的摘要（拿不到 = null）, 位置表的摘要]，按哪一份排好。 */
+export type Held = readonly (readonly [PoolId, HeldJson, HeldJson])[];
+/** 引擎上给名单用的三样：真引擎、测试里的假引擎都有。 */
+export interface HeldSource {
+  /** 把账上的拿完（就是每帧开头那一下）。 */
+  takeSource(): void;
+  /** 全部重拿：下一次取账整个重来。 */
+  refetchSource(): void;
+  /** 只读：我手里每份形状的摘要（收到那份数据时顺手算好的，不留数组）。 */
+  held(): Held;
+}
+/** 一个数组的摘要：长度 + 散列（FNV-1a，按字节）。 */
+export function arrayDigest(a: { readonly length: number; readonly buffer: ArrayBufferLike; readonly byteOffset: number; readonly byteLength: number }): HeldJson {
+  const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193);
+  return [a.length, (h >>> 0).toString(16).padStart(8, "0")];
+}
+/** 一份几何的摘要：两批各自的个数、每个属性（按名字排）的格数 / 归一化 / 摘要、行号对照的摘要、分段原样。拿不到 = null。 */
+export function geometryDigest(g: PoolGeometry | null): HeldJson {
+  if (!g) return null;
+  const attrs = (a: Readonly<Record<string, AttrArray>>): HeldJson => Object.keys(a).sort().map((k) => [k, a[k].size, a[k].normalized ? 1 : 0, arrayDigest(a[k].array)]);
+  return { tris: [g.tris.count, attrs(g.tris.attributes), arrayDigest(g.tris.face)], groups: g.groups.map((x) => [x.slot, x.start, x.count]),
+    lines: [g.lines.count, attrs(g.lines.attributes), arrayDigest(g.lines.edge)] };
+}
+/** 一份位置表的摘要：个数 + 矩阵的摘要。 */
+export function placementsDigest(p: PoolPlacements): HeldJson { return [p.count, arrayDigest(p.matrices)]; }

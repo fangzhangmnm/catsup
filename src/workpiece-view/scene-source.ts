@@ -17,9 +17,10 @@
 // 摆放那张表坏着（重算也坏）：它的账交 null = 这本账交 null；往上问、往下走会抛，原样抛出去。
 // 代价（指导意见）：发布 = 每本账立一个记号；有记号的 take = 随两本账交来的长度 + 要答的那几样下面走得到的东西数（一批部件先收成不重复的一组，「下面」只走一趟）；
 //   placements / pathOf = 只走通到它的那几枝；placementOf = 路径上那一枝 + 通到那份几何的几枝；pools = 全部走一遍；geometry = 现算那一份。没有开着的账 = 发布时什么都不做。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加 listEngineHeld——引擎手里的那一份登记进 document 的名单（每个视图一行）。
 import type { AssetCursor, AssetDoc, AssetChanges, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
 import { walk, type Answer, type ExpandedObject, type PartReads, type PlaceCursor, type PlaceEdge } from "../../lib/expansion/index.ts";
-import type { PoolGeometry, PoolId, PoolPlacements, SceneCursor, SceneDelta, SceneSource } from "../minccino/contract/scene-source.ts";
+import { geometryDigest, placementsDigest, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource } from "../minccino/contract/scene-source.ts";
 import { displayGeometry, READ_COLUMNS } from "./display-geometry.ts";
 import type { MeshCuts } from "./mesh-cuts.ts";
 import { meshTablesOf } from "../../lib/mesh/index.ts";   // 大刀第二十七刀甲：拼读表的那一样搬进 lib/mesh
@@ -263,4 +264,22 @@ export class AssetSceneSource implements SceneSource {
     if (!isObj(it) || !isObj(it.asset) || typeof it.asset.ref !== "string") return;  // 这一项照地址读不到了（没了这件事另有一处会报）
     ask.selfBelow.add(it.asset.ref);
   }
+}
+
+/** 名单上的一行（形状照 document 的 derived.add 收的那一个写；新的线里别处不许 import lib/document）。 */
+interface HeldRow { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; snapshot(): HeldJson; scratch(): HeldJson }
+/** 引擎手里的那一份进名单（大刀第四十五刀）：一个视图一行，名字带视图（name）。
+ *  snapshot = 先叫引擎把账上的拿完（每帧开头那一下），再问它手里每份形状的摘要；
+ *  scratch = 现在从头问这一层每份形状该是什么（放置零个的引擎会放掉，不算），拍同样的摘要；
+ *  rebuild = 叫引擎全部重拿；不承重。乱走时名单自动对照：看住的是整条路——这一层把账翻成「哪几份要重拿」、引擎照着重拿。交回拿掉这一行的函数。 */
+export function listEngineHeld(doc: { readonly derived: { add(name: string, row: HeldRow): () => void } }, name: string, src: SceneSource, engine: HeldSource): () => void {
+  if (!engine || typeof engine.takeSource !== "function" || typeof engine.refetchSource !== "function" || typeof engine.held !== "function") throw new Error(`listEngineHeld ${name}: engine has takeSource(), refetchSource() and held()`);
+  return doc.derived.add(name, {
+    rebuild() { engine.refetchSource(); }, fault: null, loadBearing: false,
+    snapshot() { engine.takeSource(); return engine.held(); },
+    scratch() { return heldFromScratch(src); },
+  });
+}
+function heldFromScratch(src: SceneSource): Held {
+  return [...src.pools()].sort().flatMap((p) => { const pl = src.placements(p); return pl.count === 0 ? [] : [[p, geometryDigest(src.geometry(p)), placementsDigest(pl)] as const]; });
 }

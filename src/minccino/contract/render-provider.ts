@@ -5,7 +5,7 @@
 import type { ProviderCaps, Measurement } from "./cost.ts";
 import type { BudgetReport } from "../budget.ts";
 import type { Vec3 } from "./geometry.ts";
-import type { PoolId, SceneSource } from "./scene-source.ts";
+import type { HeldSource, PoolId, SceneSource } from "./scene-source.ts";
 import type { PresetId, ScreenId } from "../preset/index.ts";
 import type { CameraSource, ViewportSize } from "./view.ts";
 import type { Frame3 } from "./geometry.ts";
@@ -64,7 +64,8 @@ export type LineStyle = "pixel" | "thick";
  */
 /** 视口设置「选中色」：选中 = selected（面 = 它往白调淡）；它和将删 / 检查撞色时一起给让开的颜色（比如选中红 → 将删让成橙）。没写的 = 默认。 */
 export interface MarkAccent { readonly selected: number; readonly scrub?: number; readonly warn?: number }
-export interface RenderProvider {
+/** 大刀第四十五刀：引擎也给名单用（HeldSource：取账 / 全部重拿 / 手里每份形状的摘要）。 */
+export interface RenderProvider extends HeldSource {
   readonly name: string;
   caps(): ProviderCaps;
   /** 释放一切 GPU 资源（丢上下文 / 换供货商 / 测试结束）。 */
