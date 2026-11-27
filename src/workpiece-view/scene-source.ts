@@ -18,21 +18,21 @@
 // 代价（指导意见）：发布 = 每本账立一个记号；有记号的 take = 随两本账交来的长度 + 要答的那几样下面走得到的东西数（一批部件先收成不重复的一组，「下面」只走一趟）；
 //   placements / pathOf = 只走通到它的那几枝；placementOf = 路径上那一枝 + 通到那份几何的几枝；pools = 全部走一遍；geometry = 现算那一份。没有开着的账 = 发布时什么都不做。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加 listEngineHeld——引擎手里的那一份登记进 document 的名单（每个视图一行）。
-import type { AssetCursor, AssetDoc, AssetChanges, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
+import type { AssetCursor, AssetChanges, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
 import { walk, type Answer, type ExpandedObject, type PartReads, type PlaceCursor, type PlaceEdge } from "../../lib/expansion/index.ts";
 import { geometryDigest, placementsDigest, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource } from "../minccino/contract/scene-source.ts";
-import { displayGeometry, READ_COLUMNS } from "./display-geometry.ts";
-import type { MeshCuts } from "./mesh-cuts.ts";
-import { meshTablesOf } from "../../lib/mesh/index.ts";   // 大刀第二十七刀甲：拼读表的那一样搬进 lib/mesh
 
-/** 四种图元的表：加了、没了、行有增删 = 几何要重拿。 */
-const PRIMS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]);
-/** 表的种类 → 显示几何读的那几列。 */
-const READS: ReadonlyMap<string, ReadonlySet<string>> = (() => {
-  const m = new Map<string, Set<string>>();
-  for (const x of READ_COLUMNS) { const [k, c] = x.split("."); let s = m.get(k); if (!s) m.set(k, (s = new Set())); s.add(c); }
-  return m;
-})();
+/** 一份形状怎么画（大刀第四十七刀「几何引擎收窄·下」）：登记形状的那个模块交（自由建模 = freeformModule().open(doc).display），boot 递进来；
+ *  这一层不认识形状里面是什么，只照它说的读法判「几何要不要重拿」。形状照这里定（用的人这一头）。 */
+export interface ShapeDisplay {
+  /** 这样东西是不是一份形状（读得懂读不懂都算）。 */
+  isShape(g: Guid): boolean;
+  /** 交给引擎的几何；不是形状、读不懂 = null。 */
+  geometry(g: Guid): PoolGeometry | null;
+  /** 几何读到的：tables = 这几种表（整张加了 / 没了 / 行有增删 / 列加了删了 = 重拿）和每种表里读的那几列（改了 = 重拿）；
+   *  keys = 这几个 property（改了 = 重拿）；selfKeys = 其中改了还要重答这一样东西本身的。 */
+  readonly reads: { readonly tables: ReadonlyMap<string, ReadonlySet<string>>; readonly keys: ReadonlySet<string>; readonly selfKeys: ReadonlySet<string> };
+}
 /** 位置表里要 X 和 X 下面走得到的那三个 property。 */
 const PLACING: ReadonlySet<string> = new Set(["transform", "display", "edit"]);
 
@@ -42,7 +42,9 @@ interface Book { readonly assets: AssetCursor; readonly places: PlaceCursor; pub
  *  它自己（是网格体才算）和它下面的、只要它下面的。 */
 interface Ask { readonly geometry: Set<Guid>; readonly self: Set<Guid>; readonly selfBelow: Set<Guid>; readonly below: Set<Guid> }
 /** 显示那一层要的工件的口：读的面、开账、听发布（document 结构上就是）。 */
-interface Src { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void }
+interface Src { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void;
+  /** 同一份 document 照名字拿算出来的数据（大刀第四十七刀：形状怎么画 = "ShapeDisplay"）。 */
+  readonly derived: { get(name: string): unknown } }
 const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
 export class AssetSceneSource implements SceneSource {
@@ -56,16 +58,17 @@ export class AssetSceneSource implements SceneSource {
 
   readonly #src: Src;
   readonly #places: { cursor(): PlaceCursor };
-  readonly #cuts: MeshCuts;
+  readonly #display: ShapeDisplay;
   /** src = asset 那一层读的面 + 开工件的账的口 + 听发布的口（document 就是；不要写的面）。parts = 同一份工件上部件的读法；
    *  places = 同一份工件上开摆放的账的口（PlaceChanges）。cuts = 同一份 document 的切好的网格（mesh-cuts.ts openMeshCuts，大刀第四十四刀：
    *  显示不再自己切，和能吸的样子读同一份）。eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。 */
-  constructor(src: Src, parts: PartReads, places: { cursor(): PlaceCursor }, cuts: MeshCuts, root: Guid, eye?: (layer: Guid | null) => boolean) {
+  constructor(src: Src, parts: PartReads, places: { cursor(): PlaceCursor }, root: Guid, eye?: (layer: Guid | null) => boolean) {
     if (!src || typeof src.cursor !== "function" || typeof src.onChanges !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + onChanges of the workpiece (the document)");
     if (!parts || typeof parts.places !== "function" || typeof parts.placedBy !== "function") throw new Error("AssetSceneSource: parts is the parts reads (places, placedBy, …) of the same workpiece");
     if (!places || typeof places.cursor !== "function") throw new Error("AssetSceneSource: places is something with cursor() (PlaceChanges) on the same workpiece");
-    if (!cuts || typeof cuts.get !== "function") throw new Error("AssetSceneSource: cuts is openMeshCuts(doc) of the same document");
-    this.#cuts = cuts;
+    const display = src.derived?.get("ShapeDisplay") as ShapeDisplay | undefined;   // 大刀第四十七刀：照名字拿，登记形状的模块交的
+    if (!display || typeof display.isShape !== "function" || typeof display.geometry !== "function" || !display.reads) throw new Error("AssetSceneSource: the document's derived ShapeDisplay is not a shape display (isShape, geometry, reads)");
+    this.#display = display;
     this.#src = src; this.#r = src.reader; this.#parts = parts; this.#places = places; this.#root = root; this.#eye = eye ?? (() => true);
     this.#off = src.onChanges(() => { for (const b of this.#books) b.published = true; });   // 发布时只立记号
   }
@@ -113,11 +116,7 @@ export class AssetSceneSource implements SceneSource {
   }
 
   geometry(pool: PoolId): PoolGeometry | null {
-    if (!this.#isMesh(pool)) return null;
-    const cut = this.#cuts.get(pool);   // 切好的那一份（照戳留着；大刀第四十四刀）
-    if (!cut) return null;
-    const res = displayGeometry(meshTablesOf(this.#r, pool), (this.#r.find(pool, []) as AssetDoc | undefined)?.smooth_default, cut);
-    return res.kind === "drawn" ? res.geometry : null;
+    return this.#display.geometry(pool);   // 大刀第四十七刀：怎么画归登记形状的模块
   }
 
   placements(pool: PoolId): PoolPlacements {
@@ -181,7 +180,7 @@ export class AssetSceneSource implements SceneSource {
     if (o.missing) return "missing";
     return "draw";
   }
-  #isMesh(g: Guid): boolean { return (this.#r.find(g, []) as AssetDoc | undefined)?.definition_type === "mesh"; }
+  #isMesh(g: Guid): boolean { return this.#display.isShape(g); }
 
   /** 只走通到 pool 的那几枝，每摆到一次 pool（且它是网格体）叫一次 hit；hit 交回 false = 停。 */
   #walkTo(pool: Guid, hit: (o: ExpandedObject) => boolean): void {
@@ -240,10 +239,10 @@ export class AssetSceneSource implements SceneSource {
       }
     }
     for (const [k, tt] of a.tables) {
-      if (!PRIMS.has(k)) continue;
+      const reads = this.#display.reads.tables.get(k);
+      if (!reads) continue;
       if (tt.whole || tt.rows || tt.columnsChanged) { ask.geometry.add(x); continue; }   // 整张加了 / 没了 / 换了、行有增删、列加了删了（不说是哪列：多报）
-      const reads = READS.get(k);
-      if (reads && tt.columns.some((n) => reads.has(n))) ask.geometry.add(x);
+      if (tt.columns.some((n) => reads.has(n))) ask.geometry.add(x);
     }
     if (a.notes) ask.geometry.add(x);
   }
@@ -251,8 +250,7 @@ export class AssetSceneSource implements SceneSource {
   #address(x: Guid, at: JsonPath, ask: Ask): void {
     if (at.length === 0) { ask.geometry.add(x); ask.self.add(x); ask.below.add(x); return; }
     const k = at[0];
-    if (k === "smooth_default") { ask.geometry.add(x); return; }
-    if (k === "definition_type") { ask.geometry.add(x); ask.self.add(x); return; }
+    if (typeof k === "string" && this.#display.reads.keys.has(k)) { ask.geometry.add(x); if (this.#display.reads.selfKeys.has(k)) ask.self.add(x); return; }
     if (typeof k === "string" && PLACING.has(k)) { ask.selfBelow.add(x); return; }
     if (k !== "parts") return;
     if (at.length <= 2) { ask.below.add(x); return; }                         // parts 本身，或者 parts 里的一项本身

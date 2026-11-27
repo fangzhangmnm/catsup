@@ -4,7 +4,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
-import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";
+import { FREEFORM } from "../src/freeform/index.ts";
 import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
 import { SNAP_SEEN } from "./snap-check.ts";
@@ -22,7 +22,7 @@ const J = (v: unknown) => JSON.stringify(v);
 // 大刀第四十六刀开头（edited 2026-11-26 by Claude Opus 5.5）：文档开着开发检查（devChecks）——每次发布做完把名单比一遍，引擎手里的那一份（Engine1Held / Engine2Held）也在里面。
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM_REGISTRATION], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "freeform-walk.test" });
+  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "freeform-walk.test" });
 }
 const unreadable: string[] = [];
 let faces = 0;

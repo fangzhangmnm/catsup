@@ -1,0 +1,34 @@
+// src/freeform/display.ts —— 自由建模的形状怎么画：显示那一层拿的把手（形状 = src/workpiece-view/scene-source.ts 的 ShapeDisplay），名字 "ShapeDisplay"。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十七刀「几何引擎收窄·下」）。从 scene-source.ts 原样搬来：认不认得是形状（definition_type 是 mesh）、
+// 交给引擎的几何（切好的那一份 + displayGeometry）、几何读哪几张表 / 哪几列 / 哪几个 property（原来的 PRIMS / READS / smooth_default / definition_type）。
+// 几何现算、不留（和搬之前一样）；切三角形读名单上照戳留着的那一份（mesh-cuts.ts）。
+import type { AssetDoc, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
+import { meshTablesOf } from "../../lib/mesh/index.ts";
+import type { ShapeDisplay } from "../workpiece-view/scene-source.ts";
+import { displayGeometry, READ_COLUMNS } from "./display-geometry.ts";
+import type { MeshCuts } from "./mesh-cuts.ts";
+
+/** 四种图元的表：加了、没了、行有增删 = 几何要重拿；每种表里显示读的那几列。 */
+const TABLES: ReadonlyMap<string, ReadonlySet<string>> = (() => {
+  const m = new Map<string, Set<string>>();
+  for (const k of ["point", "corner", "face", "edge"]) m.set(k, new Set());
+  for (const x of READ_COLUMNS) { const [k, c] = x.split("."); m.get(k)?.add(c); }
+  return m;
+})();
+const KEYS: ReadonlySet<string> = new Set(["smooth_default", "definition_type"]);
+const SELF_KEYS: ReadonlySet<string> = new Set(["definition_type"]);
+
+export function openShapeDisplay(reader: AssetReader, cuts: MeshCuts): ShapeDisplay {
+  const isShape = (g: Guid): boolean => (reader.find(g, []) as AssetDoc | undefined)?.definition_type === "mesh";
+  return Object.freeze({
+    isShape,
+    geometry(g: Guid) {
+      if (!isShape(g)) return null;
+      const cut = cuts.get(g);   // 切好的那一份（照戳留着；大刀第四十四刀）
+      if (!cut) return null;
+      const res = displayGeometry(meshTablesOf(reader, g), (reader.find(g, []) as AssetDoc | undefined)?.smooth_default, cut);
+      return res.kind === "drawn" ? res.geometry : null;
+    },
+    reads: Object.freeze({ tables: TABLES, keys: KEYS, selfKeys: SELF_KEYS }),
+  });
+}

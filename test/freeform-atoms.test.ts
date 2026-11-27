@@ -12,7 +12,7 @@ import type { AssetReader, AssetWriter, Guid } from "../lib/asset-workpiece/inde
 import type { CommandRegistry } from "../lib/command-registry/index.ts";
 import type { Call } from "../lib/undo/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
-import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";
+import { FREEFORM } from "../src/freeform/index.ts";
 import { adjacencyOf, type Adjacency } from "../src/freeform/kernel/adjacency.ts";
 import { openEditMesh, ATOMS, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
@@ -173,7 +173,7 @@ const ATOM_TEST: Registration = Object.freeze({
 
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM_REGISTRATION, ATOM_TEST], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "freeform-atoms" });
+  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration, ATOM_TEST], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "freeform-atoms" });
 }
 const geometries = (d: Document): Guid[] => [...d.reader.guids()].filter((g) => !!d.reader.table(g, "point")).sort() as Guid[];
 function calls(d: Document, rnd: () => number): Call {
@@ -253,7 +253,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   }
   function made(kind: string, frame: unknown, size: number[]): { d: Document; g: Guid } {
     const g = "00000000-0000-4000-8000-0000000000a1" as Guid;
-    const d = createDocument({ sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM_REGISTRATION], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "freeform-atoms" });
+    const d = createDocument({ sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "freeform-atoms" });
     d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", definition_type: "mesh" } } }] as never);
     d.runGesture([{ name: "mesh.addPrimitive", args: { guid: g, kind, frame, size, segments: 12 } }] as never);
     return { d, g };

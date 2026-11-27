@@ -4,13 +4,14 @@
 // 这里的对照 = 假表自己写错（只报到几列时不重算 / 字节报到了不重算），底座照样红、错里点得出 TestColumnSums。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../lib/document/index.ts";
+import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapShapes 由它的注册单登
 import { walkDocument } from "./document-walk-kit.ts";
 import { COLUMN_SUMS_ACTIONS, columnSums, lockLeaks, lowCall, type ColumnSumsBug } from "./column-sums-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra] }, { conventions: {}, writtenBy: "column-sums-walk.test" });
+  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration] }, { conventions: {}, writtenBy: "column-sums-walk.test" });
 }
 const run = (seeds: number[], bug?: ColumnSumsBug) =>
   walkDocument({ make: (x) => maker([...x, columnSums(bug ? { bug } : {})]), seeds, steps: 150, actions: COLUMN_SUMS_ACTIONS, calls: lowCall });

@@ -16,9 +16,9 @@ type AddPerAsset = <V>(name: string, spec: { compute(reader: Reader, guid: Guid)
 /** 一份 document 上照戳留着的切好的网格。get = 这样东西现在的那一份（不是网格体 = null）。 */
 export interface MeshCuts { get(guid: Guid): CutResult | null; forgetExcept(keep: ReadonlySet<Guid>): void; close(): void }
 
-/** 开这份 document 的切好的网格：一份 document 只开一次（名字重了 = 抛）。 */
-export function openMeshCuts(doc: { readonly derived: { readonly addPerAsset: AddPerAsset } }): MeshCuts {
-  return doc.derived.addPerAsset<CutResult | null>("MeshCut", {
+/** 开这份 document 的切好的网格：在自由建模的注册单的 derived 钩子里开（src = 钩子拿到的那一份；大刀第四十七刀），一份 document 一次（名字重了 = 抛）。 */
+export function openMeshCuts(src: { readonly addPerAsset: AddPerAsset }): MeshCuts {
+  return src.addPerAsset<CutResult | null>("MeshCut", {
     compute: (r, g) => ((r.find(g, ["definition_type"]) === "mesh") ? cutOf(r, g) : null),   // 照路读（窄的读法不给整份 JSON）
     photo: cutPhoto, loadBearing: false,
   });

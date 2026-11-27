@@ -21,7 +21,7 @@
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../lib/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
-import { FREEFORM_REGISTRATION } from "../freeform/commands.ts";
+import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
 import { selectionMarks } from "../workpiece-view/selection-marks.ts";
 import { selectionView } from "../select/index.ts";
@@ -32,8 +32,7 @@ import { translateAux } from "../look/aux.ts";
 import { handleAux } from "../view/handle-aux.ts";
 import { handleDraw } from "../tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { openSnapCache, openSnapShapes } from "../snap/cache.ts";
-import { openMeshCuts } from "../workpiece-view/mesh-cuts.ts";
+import { openSnapCache } from "../snap/cache.ts";
 import { openToolBase, type PointerInput } from "../tools/base.ts";
 import type { Device } from "../tools/tool.ts";
 import { TOOLS } from "../tools/index.ts";
@@ -52,7 +51,7 @@ import { afterthoughtPart } from "./afterthought-panel.ts";
 // ---------- 开机内容（临时，见文件头） ----------
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
 let n = 0;
-const doc: Document = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM_REGISTRATION], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "catsup" });
+const doc: Document = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "catsup" });
 doc.runGesture([
   { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", definition_type: "mesh" } } },
   { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
@@ -66,8 +65,7 @@ const wb = openWorkbench(WORKBENCH_KEYS);
 
 // ---------- 工具底座 ----------
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
-const cuts = openMeshCuts(doc);   // 切好的网格每份 document 只开一次，显示和能吸的样子都读它（大刀第四十四刀）
-const snap = openSnapCache(doc, doc.placeChanges, openSnapShapes(doc, cuts), "Snap");   // 样子每份 document 只开一次（大刀第四十三刀）
+const snap = openSnapCache(doc, doc.placeChanges, "Snap");   // 能吸的样子照名字拿（自由建模的注册单登的；大刀第四十七刀）
 const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
 base.setTool(wb.get(TOOL, SCENE));
 
@@ -88,7 +86,7 @@ const camAct = (f: (c: OrbitCamera) => void): void => { const c = applyCam(new O
 const canvas = document.getElementById("board") as HTMLCanvasElement;
 const vp = { w: 1, h: 1 };
 const renderer = new Renderer3(canvas);
-const source = new AssetSceneSource(doc, doc.parts, doc.placeChanges, cuts, root);
+const source = new AssetSceneSource(doc, doc.parts, doc.placeChanges, root);
 renderer.setSource(source);
 listEngineHeld(doc, "EngineHeld", source, renderer);   // 引擎手里的那一份进名单（大刀第四十五刀）：这一页只有一个视图
 let dirty = true;

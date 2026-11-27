@@ -26,8 +26,7 @@ import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { pickAt } from "../src/pick/index.ts";
 import { snapCheck } from "./snap-check.ts";
-import { openSnapCache, openSnapShapes, type SnapCache } from "../src/snap/cache.ts";
-import { openMeshCuts } from "../src/workpiece-view/mesh-cuts.ts";
+import { openSnapCache, type SnapCache } from "../src/snap/cache.ts";
 import { explainCheck } from "./naive-explanations.ts";
 import { partsOf } from "../lib/expansion/index.ts";
 
@@ -272,8 +271,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror; cache: SnapCache }[] = [];
     // 大刀第四十三刀：样子每份 document 一份、两个缓存共用；开不了就红（以前包在 try 里、抛了就静默不比吸附，统筹 11-26 拿掉）。没有部件图那张登记单 = 明着不开（照旧不查）。
     if (d.derived.list().some((x) => x.name === "PartGraph")) {
-      const cuts = openMeshCuts(d), shapes = openSnapShapes(d, cuts);   // 大刀第四十四刀：切好的网格一份，显示和样子都读它
-      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, cuts, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges, shapes, `Snap${k}`) }));
+      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges, `Snap${k}`) }));
       // 大刀第四十五刀：每个根的假引擎手里的那一份进名单（取账 = 跟上上游；全部重拿 = 合上账、下一次整个重拿）
       scenes.forEach((sc, k) => listEngineHeld(d, `Engine${k + 1}Held`, sc.src, { takeSource: () => { sc.follow.sync(sc.src); }, refetchSource: () => sc.follow.lose(), held: () => sc.follow.held() }));
     }

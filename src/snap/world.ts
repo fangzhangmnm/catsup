@@ -9,7 +9,7 @@
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import { walk, type Answer } from "../../lib/expansion/index.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
-import { snapShapeOf, type SnapShape } from "./shape.ts";
+import type { SnapShape } from "./shape.ts";
 
 export interface SnapPart { readonly path: readonly string[]; readonly shape: SnapShape; readonly matrix: Float64Array /* 3×4 行优先 */; readonly tier: 0 | 1 | 2;
   /** 这一份一路传下来是不是锁着（拾取交出去；吸附不看）。 */ readonly locked: boolean }
@@ -30,11 +30,11 @@ export function tierOf(path: readonly string[], active: readonly string[]): 0 | 
 const WORLD = { origin: { x: 0, y: 0, z: 0 }, x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } };
 const unit = (x: number, y: number, z: number): Pt3 => { const l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
 
-/** shapeOf = 取一样东西的样子（不给 = 现切；src/snap/cache.ts 给留着的那一份，切法同一个 snapShapeOf）。 */
-export function snapWorldOf(reader: AssetReader, root: Guid, activePath: readonly string[], shapeOf?: (asset: Guid) => SnapShape | null): SnapWorld {
+/** shapeOf = 取一样东西的样子（src/snap/cache.ts 给留着的那一份或现切的那一份；大刀第四十七刀：怎么切归登记它的模块，这里不认识，必须给）。 */
+export function snapWorldOf(reader: AssetReader, root: Guid, activePath: readonly string[], shapeOf: (asset: Guid) => SnapShape | null): SnapWorld {
   const parts: SnapPart[] = [];
   const shapes = new Map<Guid, SnapShape | null>();
-  const cut = shapeOf ?? ((g: Guid) => snapShapeOf(reader, g));
+  const cut = shapeOf;
   let frame: SnapWorld["frame"] = WORLD;
   walk(reader, root, (o): Answer => {
     if (o.hidden || o.missing) return "skip";

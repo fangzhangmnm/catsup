@@ -11,11 +11,9 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../lib/document/index.ts";
 import type { Call } from "../lib/undo/index.ts";
 import { selectedElements } from "../lib/editor-scene/index.ts";
-import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";
+import { FREEFORM } from "../src/freeform/index.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
-import { openSnapCache, openSnapShapes } from "../src/snap/cache.ts";
-import { openMeshCuts } from "../src/workpiece-view/mesh-cuts.ts";
-import { snapShapeOf } from "../src/snap/shape.ts";
+import { openSnapCache, type SnapShapes } from "../src/snap/cache.ts";
 import { openToolBase, type PointerInput } from "../src/tools/base.ts";
 import { TOOLS } from "../src/tools/index.ts";
 import type { Tool, ToolGesture } from "../src/tools/tool.ts";
@@ -28,7 +26,7 @@ const VP = { w: 800, h: 600 };
 
 function makeDoc(): Document {
   let n = 0;
-  const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM_REGISTRATION], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "tool-base" });
+  const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "tool-base" });
   d.runGesture([
     { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", definition_type: "mesh" } } },
     { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
@@ -76,7 +74,7 @@ const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7ff
 const ALL = TOOLS;   // 底座登记的全部工具（src/tools/index.ts）：加一把工具，① 自动跑到它
 
 function rig(d: Document, tools: readonly Tool[] = ALL, opts?: ToolOptionValues) {
-  const cam = camera(), snap = openSnapCache(d, d.placeChanges, openSnapShapes(d, openMeshCuts(d)), "Snap"), base = openToolBase({ doc: d, scene: SCENE, snap, tools, ...(opts ? { options: (t: string) => optionRow(t, opts) } : {}) });
+  const cam = camera(), snap = openSnapCache(d, d.placeChanges, "Snap"), base = openToolBase({ doc: d, scene: SCENE, snap, tools, ...(opts ? { options: (t: string) => optionRow(t, opts) } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   let t = 0;
   const P = (kind: PointerInput["kind"], x: number, y: number, mods = { shift: false, ctrl: false, alt: false }, clicks = 1): PointerInput =>
@@ -86,7 +84,7 @@ function rig(d: Document, tools: readonly Tool[] = ALL, opts?: ToolOptionValues)
 }
 /** BOX 这张几何点那张表第 from 行往后的点，米（经能吸的样子读，和工具读的是同一份；部件没摆放 = 世界）。 */
 function pointsFrom(d: Document, from: number): { x: number; y: number; z: number }[] {
-  const sh = snapShapeOf(d.reader, BOX)!, P = sh.points, out: { x: number; y: number; z: number }[] = [];
+  const sh = (d.derived.get("SnapShapes") as SnapShapes).fresh(BOX)!, P = sh.points, out: { x: number; y: number; z: number }[] = [];
   for (let i = 0; i < P.count; i++) if (P.row[i] >= from) out.push({ x: P.position[3 * i], y: P.position[3 * i + 1], z: P.position[3 * i + 2] });
   return out;
 }
@@ -339,7 +337,7 @@ describe("工具的底座（第三十八刀）", () => {
     r.base.close(); r.snap.close();
   });
   it("⑨ 操纵手柄（第四十二刀）：点选区出手柄 → 再点换朝向 → 点空处收起 = 工件一个字节不变、历史不多一步；开没开、朝向只在工作台那一格", () => {
-    const d = makeDoc(), cam = camera(), snap = openSnapCache(d, d.placeChanges, openSnapShapes(d, openMeshCuts(d)), "Snap");
+    const d = makeDoc(), cam = camera(), snap = openSnapCache(d, d.placeChanges, "Snap");
     let opts: ToolOptionValues = {} as ToolOptionValues;
     const base = openToolBase({ doc: d, scene: SCENE, snap, tools: ALL, options: (t: string) => optionRow(t, opts), setOption: (t, k, v) => { const n = withOption(opts, t, k, v); if (n) opts = n; } });
     const top = cam.project({ x: 0, y: 0, z: 1 }, VP)!, g = cam.project(GROUND, VP)!;

@@ -37,7 +37,7 @@ const ELSEWHERE = ["src", "tools", "lib"];
 /** 往外的：新的线里的文件 → 线外的目标。组名 = 登记册的那一行：是什么 · 两头 · 去向。 */
 const OUT: Record<string, readonly string[]> = {
   "#3 喂引擎的那一头 · 工件 ↔ 引擎的接口（src/minccino/contract/scene-source.ts）· 去向：正经的接缝，留着": [
-    "src/workpiece-view/display-geometry.ts → src/minccino/contract/scene-source.ts",
+    "src/freeform/display-geometry.ts → src/minccino/contract/scene-source.ts",   // 大刀第四十七刀：同一条 import，文件搬进自由建模（认识网格的读法归模块）
     "src/workpiece-view/scene-source.ts → src/minccino/contract/scene-source.ts",
     // 大刀第三十九刀：产品的总接线 new 渲染器、递帧（标记、叠加层的类型），和开发页 scripts/engine-view/main.ts 同一个角色
     "src/app/boot.ts → src/minccino/contract/render-provider.ts",
@@ -48,7 +48,7 @@ const OUT: Record<string, readonly string[]> = {
     "src/look/stroke-font.ts → src/minccino/index.ts",
   ],
   "#4 老的切三角 · 显示几何 → src/format/triangulate.ts（纯数学）· 去向：两个建模内核那两集搬进库里": [
-    "src/workpiece-view/display-geometry.ts → src/format/triangulate.ts",
+    "src/freeform/display-geometry.ts → src/format/triangulate.ts",   // 大刀第四十七刀：同一条 import，文件搬进自由建模（认识网格的读法归模块）
   ],
   "#5 画进撤销库 · 画（src/paint-blob/painting.ts）↔ 画画内核的拷贝（它的工件、封步、令牌、撤销步、ora 编解码）· 去向：施工单第二刀批的这一处，去向等统筹定": [
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/ora.ts",
@@ -329,7 +329,7 @@ const VIEW_EXITS: Record<string, "type" | "any"> = {
   "lib/mesh/index.ts": "any",
 };
 /** 出自己文件夹的 import 一共几行：只许降（降了一起改小）。 */
-const PIN_VIEW_OUT = 7;   // 大刀第三十三刀 10 → 7：转接删了。大刀第三十二刀 7 → 10：转接引 scene-source / stream / geometry 三行（过渡用）。第三十一刀戊 8 → 7：mirror.ts 搬去 test/。之前：大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
+const PIN_VIEW_OUT = 3;   // 大刀第四十七刀 7 → 3：切好的网格、显示用的几何、能吸的样子搬进 src/freeform，显示那一层不再引 lib/mesh / format / minccino 那几行。 大刀第三十三刀 10 → 7：转接删了。大刀第三十二刀 7 → 10：转接引 scene-source / stream / geometry 三行（过渡用）。第三十一刀戊 8 → 7：mirror.ts 搬去 test/。之前：大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
 
 /** f 里每一条 import / export … from、import()、裸 import：去向（照 f 的位置解开）+ 是不是只要类型。 */
 function importsOf(f: string, src: string): { to: string; typeOnly: boolean }[] {
