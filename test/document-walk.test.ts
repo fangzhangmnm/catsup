@@ -67,7 +67,7 @@ describe("第二十二刀测试第 4 条：底座在自带的文档上，10 组 
     for (const k of ["beginGesture", "appendCommand", "modifyPreviousCommand", "insertMark", "rollbackToMark", "publishFrame", "commitGesture", "cancelGesture", "runGesture", "undo", "redo", "saveAndConfirm"])
       assert((r.done[k] ?? 0) > 0, `做过 ${k}：${J(r.done)}`);
     // 第五十刀：换参数重做上一步四条路都走过（一字不差 / 跑出来没变 / 中间抛了 / 顶替）
-    for (const k of ["same", "nothing", "threw", "replaced"] as const) assert(ADJUST_SEEN[k] > 0, `adjustLastGesture 走过 ${k}：${J(ADJUST_SEEN)}`);
+    for (const k of ["same", "nothing", "threw", "replaced", "redoEndBusy"] as const) assert(ADJUST_SEEN[k] > 0, `adjustLastGesture 走过 ${k}：${J(ADJUST_SEEN)}`);
   });
 });
 

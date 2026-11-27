@@ -436,11 +436,14 @@ class Doc implements Document {
         this.rollbackToMark(0);   // 0 = 这一步的开头
         for (const c of commands) this.#append(this.#open("adjustLastGesture"), callOf(c.name, c.args));
       } catch (e) { if (this.#aw.gestures.open) this.cancelGesture(); throw e; }
-      let r: "committed" | "nothing";
-      try { r = this.commitGesture(); }
+      let r: "committed" | "nothing" | "restored";
+      try { r = this.#open("adjustLastGesture").commit(); }   // 直接问手势：「restored」不能并进「nothing」（统筹 11-26）
       catch (e) { if (this.#aw.gestures.open) this.cancelGesture(); throw e; }
       if (r === "committed") return this.topHistoryStep();
-      this.redo();   // 新的一串什么都没变：原来那一步在重做那一头，重做回来（还是原来的号）
+      if (r === "restored") return step;   // 和原来一字不差：手势自己已经按号把原来那一步重做回来了，不再 redo
+      // 新的一串什么都没变：原来那一步在重做那一头的顶上，只重做它（重做那一头还有人家撤掉的步时不碰）
+      if (this.#aw.history.peek("redo")?.id !== step) throw new Error(`adjustLastGesture: after a run that changed nothing, step ${String(step)} is not on top of the redo end`);
+      this.redo();
       return null;
     });
   }

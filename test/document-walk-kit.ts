@@ -67,7 +67,7 @@ export const WALK_KIT_REGISTRATION: Registration = Object.freeze(KIT_REG);
 /** 大刀第三十五刀：part.setProperty 盖在哪几样属性上、各挑到几次（报「碰到没有」用；落没落得下来看 NAIVE_SEEN 的 walk: a transform / hidden / locked / layer）。 */
 export const SET_PROPERTY_SEEN: Record<string, number> = {};
 /** 第五十刀：换参数重做上一步走了哪几种（same = 一字不差交回原来的号；nothing = 跑出来没变；threw = 中间抛了；replaced = 顶替）。 */
-export const ADJUST_SEEN = { same: 0, nothing: 0, threw: 0, replaced: 0 };
+export const ADJUST_SEEN = { same: 0, nothing: 0, threw: 0, replaced: 0, redoEndBusy: 0 };   // redoEndBusy = 做的时候重做那一头还有别的步
 let adjustExtra = 0;
 /** part.setProperty：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / display.hidden / display.layer / edit.locked 之一；值多半是对的样子，少数乱写。 */
 function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => string, Pd: () => string, v: () => Json): Call {
@@ -331,6 +331,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
           : k < 0.55 ? [{ name: "asset.add", args: { guid: tmp, type: "definitions", properties: { name: "tmp" } } }, { name: "asset.delete", args: { guids: [tmp] } }]
           : k < 0.75 ? [...was, { name: "asset.add", args: { guid: `walk-adjust-extra-${String(++adjustExtra).padStart(14, "0")}`, type: "definitions", properties: { name: "extra" } } }]   // 原来那串再多加一个 = 一定顶替
           : Array.from({ length: 1 + Math.floor(r() * 2) }, () => command(r));
+        if (x.canRedo()) ADJUST_SEEN.redoEndBusy++;   // 没变 / 一字不差 / 抛了三条路下面比 deepLook（含 canRedo）：重做了人家的步 = 样子变了 = 红
         let out: number | null = null, threw = false;
         try { out = x.adjustLastGesture(t0, cs); } catch { threw = true; }
         if (threw || out === null || out === t0) {
