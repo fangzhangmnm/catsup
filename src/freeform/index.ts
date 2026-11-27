@@ -11,6 +11,7 @@ import { FREEFORM_REGISTRATION } from "./commands.ts";
 import { openMeshCuts } from "./mesh-cuts.ts";
 import { openShapeDisplay } from "./display.ts";
 import { openSnapShapes } from "./snap-shape.ts";
+import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./tools/transform.ts";
 import { ERASE_TOOL } from "./tools/erase.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
 
@@ -31,5 +32,5 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
       return { ShapeDisplay: openShapeDisplay(src.reader, cuts), SnapShapes: openSnapShapes(src, cuts) };
     },
   }),
-  tools: Object.freeze([ERASE_TOOL, CREATE_TOOL] as Tool[]),
+  tools: Object.freeze([MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL] as Tool[]),
 });

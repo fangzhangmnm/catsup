@@ -517,8 +517,6 @@ const FF = "src/freeform";
 const FF_ENTRY = "src/freeform/index.ts";
 /** 可以 import 模块的：boot、开发页、命令清单的生成脚本（读注册单里的命令）。测试的夹具（test/）不在扫的范围里。 */
 const FF_IMPORTERS: ReadonlySet<string> = new Set(["src/app/boot.ts", "scripts/engine-view/main.ts", "scripts/gen-commands.mts"]);
-/** 第 ④ 步把工具搬进 src/freeform/tools/ 之前，还在自己读网格的工具（只许减）。 */
-const FF_TOOLS_PENDING: ReadonlySet<string> = new Set(["src/tools/handles.ts", "src/tools/layer-points.ts", "src/tools/transform.ts"]);
 /** 一个 src/freeform 之外的文件里不合模块边界的地方。 */
 function ffBad(f: string, src: string): string[] {
   const out: string[] = [];
@@ -527,26 +525,24 @@ function ffBad(f: string, src: string): string[] {
     if (to !== FF_ENTRY) out.push(`${f} → ${to}：模块之外只许 import ${FF_ENTRY}`);
     else if (!FF_IMPORTERS.has(f)) out.push(`${f} → ${to}：只有 boot / 开发页 / 命令清单脚本可以 import 模块（显示、吸附照名字从 document.derived.get 拿）`);
   }
-  if (f.startsWith("src/") && !FF_TOOLS_PENDING.has(f)) {
+  if (f.startsWith("src/")) {   // 第 ④ 步后一半（手柄定「甲」、挪 / 转 / 缩搬进模块）之后没有例外了
     for (const { to } of importsOf(f, src)) if (to === "lib/mesh" || to.startsWith("lib/mesh/")) out.push(`${f} → ${to}：认识网格的读法归模块（${FF}）`);
     for (const m of src.matchAll(/\.table\(\s*[^,()]+,\s*["'](point|edge|face|corner)["']/g)) out.push(`${f}：按 ${m[1]} 读表（认识网格的读法归模块）`);
   }
   return out;
 }
 describe("大刀第四十七刀：自由建模这个模块的边", () => {
-  it("src/freeform 之外只有 boot / 开发页 / 命令清单脚本 import 它、只 import index.ts；src 里别处不引 lib/mesh、不按点边面角读表（第 ④ 步之前的工具除外）", () => {
+  it("src/freeform 之外只有 boot / 开发页 / 命令清单脚本 import 它、只 import index.ts；src 里别处不引 lib/mesh、不按点边面角读表（没有例外）", () => {
     const all = ["src", "scripts", "tools", "lib"].flatMap((d) => [...files(d)]).filter((f) => !f.startsWith(FF + "/") && !f.startsWith("lib/mesh/"));
     eq(all.flatMap((f) => ffBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "模块的边");
-    for (const f of FF_TOOLS_PENDING) eq(fs.existsSync(f), true, `${f} 不在了：从 FF_TOOLS_PENDING 里划掉`);
-    eq(FF_TOOLS_PENDING.size <= 3, true, "第 ④ 步之前的工具只许减");
   });
-  it("对照：深一层的 import、不在名单上的人 import 入口、src 里引 lib/mesh、按点边面角读表都点得出来；入口、名单上的人放得过", () => {
+  it("对照：深一层的 import、不在名单上的人 import 入口、src 里引 lib/mesh、按点边面角读表都点得出来；入口、名单上的人放得过（底座的手柄不再放过）", () => {
     eq(ffBad("src/view/x.ts", `import { openShapeDisplay } from "../freeform/display.ts";`).length, 1);
     eq(ffBad("src/snap/x.ts", `import { FREEFORM } from "../freeform/index.ts";`).length, 1);
     eq(ffBad("src/tools/base.ts", `import type { MeshView } from "../freeform/kernel/edit-mesh.ts";`).length, 1);
     eq(ffBad("src/pick/x.ts", `import { meshTablesOf } from "../../lib/mesh/index.ts";`).length, 1);
     eq(ffBad("src/workpiece-view/x.ts", `const P = r.table(g, "point")!.column("position");`).length, 1);
     eq(ffBad("src/app/boot.ts", `import { FREEFORM } from "../freeform/index.ts";`).length, 0);
-    eq(ffBad("src/tools/handles.ts", `const P = r.table(g, "point");`).length, 0);
+    eq(ffBad("src/tools/handles.ts", `const P = r.table(g, "point");`).length, 1);   // 第 ④ 步后一半之后底座的手柄也不许读网格（以前是例外）
   });
 });

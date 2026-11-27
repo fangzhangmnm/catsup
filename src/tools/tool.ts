@@ -28,7 +28,7 @@ import type { ScreenIndex } from "../snap/screen-index.ts";
 import type { ElementRef } from "../snap/shape.ts";
 import type { AxisConstraint } from "../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../controller/tool-config.ts";
-import type { Grip, HandleFamily } from "./handles.ts";
+import type { Grip, ToolHandles } from "./handles.ts";
 
 export type Device = "mouse" | "pen" | "touch";
 export interface Mods { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }
@@ -79,8 +79,8 @@ export interface ToolCtx {
 
 export interface Tool {
   readonly id: string;
-  /** 挂哪一家操纵手柄（handles.ts）；不写 = 没有手柄。 */
-  readonly handles?: HandleFamily;
+  /** 挂的操纵手柄：哪一家 + 原点和三根轴怎么算（handles.ts 的 ToolHandles，第四十七刀「甲」）；不写 = 没有手柄。 */
+  readonly handles?: ToolHandles;
   /** 按下的那一刻：这把工具要不要起一个手势。不要 = null（点在空处、锁着……）。 */
   begin(ctx: ToolCtx, at: PointerSample): ToolGesture | null;
   /** 没按下时指针动了：只许改提示和吸附的标记，不许动数据。 */

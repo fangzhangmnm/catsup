@@ -29,7 +29,6 @@ import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../../src/snap/
 import { freeformSnap } from "../../src/snap/freeform.ts";
 import { openToolBase, type ToolBase, type PointerInput } from "../../src/tools/base.ts";
 import { SELECT_TOOL } from "../../src/tools/select.ts";
-import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "../../src/tools/transform.ts";
 
 export const ROOT = "00000000-0000-4000-8000-000000000001";
 export const BOX = "00000000-0000-4000-8000-000000000002";
@@ -195,7 +194,7 @@ function info() {
     return got;
   },
   /** 大刀第三十八刀：开工具的底座（选 / 移动 / 旋转 / 缩放），相机从此不跟场景重摆。 */
-  toolOpen(): void { draw(); camFrozen = true; base = openToolBase({ doc, scene: SCENE, snap: snapCache, tools: [SELECT_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL] }); fromData = true; },
+  toolOpen(): void { draw(); camFrozen = true; base = openToolBase({ doc, scene: SCENE, snap: snapCache, tools: [SELECT_TOOL, ...FREEFORM.tools.filter((t) => t.id === "move" || t.id === "rotate" || t.id === "scale")] }); fromData = true; },
   toolSet(id: string): void { base!.setTool(id); showTool(); },
   /** 一个指针事件（鼠标）：之后照数据重画、把底座的状态盖上。 */
   toolPointer(kind: PointerInput["kind"], x: number, y: number, mods?: { shift?: boolean; ctrl?: boolean; alt?: boolean }): unknown {

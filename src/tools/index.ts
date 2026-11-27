@@ -5,6 +5,5 @@
 // 自由建模自己的工具（删除、拉出）在 src/freeform/tools/，经模块入口的 FREEFORM.tools 交出来，boot 接在这一串后面（大刀第四十七刀第 ④ 步）。
 import type { Tool } from "./tool.ts";
 import { SELECT_TOOL } from "./select.ts";
-import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./transform.ts";
 
-export const TOOLS: readonly Tool[] = [SELECT_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL];
+export const TOOLS: readonly Tool[] = [SELECT_TOOL];   // 挪 / 转 / 缩 第四十七刀搬进自由建模的模块（FREEFORM.tools）

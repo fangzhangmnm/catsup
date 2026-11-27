@@ -1,9 +1,9 @@
-// src/tools/layer-points.ts —— 这一层自由建模几何的点：这一份摆放的矩阵、选区（点 / 边 / 面）→ 点的行号。移动 / 旋转 / 缩放和手柄（handles.ts）共用。
+// src/freeform/tools/layer-points.ts（第四十七刀从 src/tools/ 搬进模块）—— 这一层自由建模几何的点：这一份摆放的矩阵、选区（点 / 边 / 面）→ 点的行号。移动 / 旋转 / 缩放和手柄（handles.ts）共用。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十二刀第 4 步）：从 transform.ts 原样挪出来（手柄要算选区的中心和法向，不另抄一份）。
-import type { Guid } from "../../lib/asset-workpiece/index.ts";
-import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
-import type { Pt3 } from "../../lib/exact-math/vec3.ts";
-import type { ToolCtx } from "./tool.ts";
+import type { Guid } from "../../../lib/asset-workpiece/index.ts";
+import { meshTablesOf, readMesh } from "../../../lib/mesh/index.ts";
+import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
+import type { ToolCtx } from "../../tools/tool.ts";
 
 export const MICRO = 1e6;
 export type M34 = number[];   // 3×4 行优先

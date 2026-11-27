@@ -4,14 +4,12 @@
 //   · 有选区才有；原点 = 选区的点的平均（世界）；轴 = 朝向（物件 = 这一层的坐标架、和 X / Y / Z 锁轴同一套 / 世界 / 法向 = 选中的面的法向当 Z，边 / 点 = 连着的面的平均）。
 //   · 按在哪个把手上：屏距最近；中心 / 箭头 / 方块 / 平面块先比，都不在圈里才看环（handle-pick.ts）。
 //   · 开没开、朝向：住工作台 tool_options 的 handles 组（几把工具共用）；读写都归底座。
-import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../lib/exact-math/vec3.ts";
-import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
+import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
 import { type AxisName, type XformGizmo, type XformHandle, type XformLayout, hitXformGizmo, planeAxes, xformGizmoGeom } from "../view/transform-gizmo.ts";
 import { pickHandle } from "../view/handle-pick.ts";
 import type { HandleDraw, HandlePart } from "../view/handle-aux.ts";
 import { HIT_PX, XG_ARROW_PX, XG_CUBE_PX } from "../controller/feel.ts";
-import { MICRO, applyM, invM, layerGeom, pointsOf, type M34 } from "./layer-points.ts";
 import type { ToolCtx } from "./tool.ts";
 
 /** 哪一家：移动 / 旋转 / 缩放 / 挤出（箭头 + 中心；把手做好了、第四十五刀才接工具）。 */
@@ -20,6 +18,8 @@ export type HandleFamily = "move" | "rotate" | "scale" | "pull";
 export interface Grip { readonly id: XformHandle | "mc"; readonly axis: Pt3 | null; readonly plane: Pt3 | null; readonly say: string }
 export type Orient = "object" | "world" | "normal";
 /** 这一刻的手柄（和相机无关的那一半）：哪一家、原点、三根轴、悬停 / 正抓着的那个。画的时候 handleDraw 按相机算像素尺寸。 */
+/** 工具挂的手柄（大刀第四十七刀，统筹定的「甲」）：哪一家 + 这一刻的原点和三根轴由工具交（有选区才有；没有 = null）。底座只画、只抓把手，不读网格。 */
+export interface ToolHandles { readonly family: HandleFamily; gizmo(ctx: ToolCtx, orient: Orient): XformGizmo | null }
 export interface HandleFrame { readonly family: HandleFamily; readonly origin: Pt3; readonly axes: Readonly<Record<AxisName, Pt3>>; readonly hot: string | null }
 
 /** 每一家有哪几样把手（设计稿 §1：移动 = 箭头、旋转 = 环、缩放 = 方头；中心 = 默认做法；平面块 = 在两根轴张成的面里，移动和缩放都有）。 */
@@ -36,53 +36,6 @@ const CENTER_SAY: Readonly<Record<HandleFamily, string>> = { move: "中心 = 随
 /** 朝向的轮换顺序（点第二下以后每点一下换一个）。 */
 const ORIENTS: readonly Orient[] = ["object", "world", "normal"];
 const ORIENT_SAY: Readonly<Record<Orient, string>> = { object: "物件（这个网格体自己的轴）", world: "世界", normal: "法向（选中的东西的法向 = Z）" };   // 第四十四刀开头：老的那句「选中的面朝外」只对面说得通，选边 / 点时法向 = 连着的面的平均（axesOf）
-const WORLD = { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } } as const;
-const ZUP = { x: 0, y: 0, z: 1 };
-
-/** 这一刻的手柄：有选区才有（开没开归底座问）。原点 = 选区的点的平均（世界）；轴 = 朝向。 */
-export function gizmoOf(ctx: ToolCtx, orient: Orient): XformGizmo | null {
-  const G = layerGeom(ctx), sel = ctx.selection;
-  if (!G || !(sel.point.length || sel.edge.length || sel.face.length)) return null;
-  const rows = pointsOf(ctx, G.layer, sel);
-  if (!rows.length) return null;
-  const P = ctx.reader.table(G.layer, "point")!.column("position");
-  let c = { x: 0, y: 0, z: 0 };
-  for (const r of rows) c = add3(c, { x: P[3 * r] / MICRO, y: P[3 * r + 1] / MICRO, z: P[3 * r + 2] / MICRO });
-  return { origin: applyM(G.M, scale3(c, 1 / rows.length)), axes: axesOf(ctx, G.layer, G.M, rows, orient) };
-}
-/** 三根轴（世界、单位长、右手系）。物件 = 这一层的坐标架；法向 = 选中的面的法向当 Z（边 / 点 = 连着的面的平均），X 取物件 X 去掉法向那一份。 */
-function axesOf(ctx: ToolCtx, layer: string, M: M34, rows: readonly number[], orient: Orient): Readonly<Record<AxisName, Pt3>> {
-  const F = ctx.world().frame, obj = { x: normalize3(F.x), y: normalize3(F.y), z: normalize3(F.z) };
-  if (orient === "world") return WORLD;
-  if (orient !== "normal") return obj;
-  const m = readMesh(meshTablesOf(ctx.reader, layer));
-  if (m.kind !== "mesh") return obj;
-  const P = ctx.reader.table(layer, "point")!.column("position"), CP = ctx.reader.table(layer, "corner")!.column("point"), Minv = invM(M);
-  const toWorld = (n: Pt3): Pt3 => normalize3({ x: Minv[0] * n.x + Minv[4] * n.y + Minv[8] * n.z, y: Minv[1] * n.x + Minv[5] * n.y + Minv[9] * n.z, z: Minv[2] * n.x + Minv[6] * n.y + Minv[10] * n.z });   // 法向 = 逆的转置
-  const faceNormal = (f: number): Pt3 => {   // 环的 Newell 法向（本地，单位长；面积是零 = +Z，同老的内核）
-    let x = 0, y = 0, z = 0;
-    const s = m.rings.start[f], e = m.rings.start[f + 1], pt = (j: number) => { const r = CP[m.rings.corners[j]]; return { x: P[3 * r] / MICRO, y: P[3 * r + 1] / MICRO, z: P[3 * r + 2] / MICRO }; };
-    for (let j = s; j < e; j++) { const a = pt(j), b = pt(j + 1 < e ? j + 1 : s); x += (a.y - b.y) * (a.z + b.z); y += (a.z - b.z) * (a.x + b.x); z += (a.x - b.x) * (a.y + b.y); }
-    const l = Math.hypot(x, y, z); return l > 0 ? { x: x / l, y: y / l, z: z / l } : ZUP;
-  };
-  const faces = ctx.selection.face, nf = m.rings.start.length - 1;
-  let n = { x: 0, y: 0, z: 0 };
-  if (faces.length) for (const f of faces) n = add3(n, toWorld(faceNormal(f)));
-  else {   // 点 / 边：每个点 = 连着它的面的法向之和（老的 extrudeNormalDirs 点那一支），归一（抵消 = +Z）
-    const want = new Set(rows), acc = new Map<number, Pt3>();
-    for (let f = 0; f < nf; f++) {
-      const seen = new Set<number>();
-      for (let j = m.rings.start[f]; j < m.rings.start[f + 1]; j++) { const r = CP[m.rings.corners[j]]; if (want.has(r) && !seen.has(r)) { seen.add(r); acc.set(r, add3(acc.get(r) ?? { x: 0, y: 0, z: 0 }, faceNormal(f))); } }
-    }
-    for (const r of rows) { const d = acc.get(r), l = d ? len3(d) : 0; n = add3(n, toWorld(d && l > 1e-12 ? scale3(d, 1 / l) : ZUP)); }
-  }
-  if (len3(n) < 1e-9) return obj;   // 法向互相抵消（选了一圈朝外的面）= 没有法向可言，退回物件
-  n = normalize3(n);
-  let x = sub3(obj.x, scale3(n, dot3(obj.x, n)));
-  if (len3(x) < 1e-6) x = sub3(obj.y, scale3(n, dot3(obj.y, n)));
-  x = normalize3(x);
-  return { x, y: cross3(n, x), z: n };
-}
 
 /** 按下处抓到哪个把手（屏距最近；中心 / 箭头 / 方块 / 平面块先比，都不在圈里才看环）；没抓到 = null。 */
 export function gripAt(g: XformGizmo, family: HandleFamily, pf: PointerFrame, vp: Viewport, sx: number, sy: number): Grip | null {

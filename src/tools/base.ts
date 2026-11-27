@@ -38,7 +38,7 @@ import { pressDown, pressMove, type PressState } from "../controller/hard-press.
 import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX, TAP_RULES } from "../controller/feel.ts";
 import { HANDLES_ON_TAP, deviceOf } from "../controller/stance.ts";
 import { optionRow, type OptionValue } from "../controller/tool-config.ts";
-import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, gizmoOf, gripAt, handlesSay, nextOrient } from "./handles.ts";
+import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, gripAt, handlesSay, nextOrient } from "./handles.ts";
 import { axisNameOf, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 
 /** secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；不在手势里 = 什么都不做（菜单归壳）。 */
@@ -156,11 +156,11 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   };
   /** 手柄这一刻：手上的工具有手柄 ∧ 开着 ∧ 有选区才有。拖着的时候轴是按下那一刻的（原点跟着预演走：读的就是预演之后的文档）。 */
   const handlesNow = (): HandleFrame | null => {
-    const fam = tools.get(st.tool)?.handles, ho = handleOpts();
-    if (!fam || !ho.show) return null;
-    const giz = gizmoOf(ctxOf(), String(ho.orient) as Orient);
+    const th = tools.get(st.tool)?.handles, ho = handleOpts();
+    if (!th || !ho.show) return null;
+    const giz = th.gizmo(ctxOf(), String(ho.orient) as Orient);
     if (!giz) return null;
-    return { family: fam, origin: giz.origin, axes: g?.tap?.axes ?? giz.axes, hot: g ? (g.grip?.id ?? null) : hot };
+    return { family: th.family, origin: giz.origin, axes: g?.tap?.axes ?? giz.axes, hot: g ? (g.grip?.id ?? null) : hot };
   };
   /** 手柄那一栏：文档的账、handles 那组选项、底座自己的变动，有一样变了才重算（取账 / 读 state 时叫；写的时候什么都不做）。 */
   const pullHandles = (): void => {
@@ -178,10 +178,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   };
   /** 悬停：记下光标下的把手（高亮）。 */
   const hoverHandles = (at: PointerSample): void => {
-    const fam = tools.get(st.tool)!.handles;
-    if (!fam) return;
-    const ho = handleOpts(), giz = ho.show ? gizmoOf(ctxOf(), String(ho.orient) as Orient) : null;
-    const h = giz ? gripAt(giz, fam, at.pf, at.vp, at.x, at.y)?.id ?? null : null;
+    const th = tools.get(st.tool)!.handles;
+    if (!th) return;
+    const ho = handleOpts(), giz = ho.show ? th.gizmo(ctxOf(), String(ho.orient) as Orient) : null;
+    const h = giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y)?.id ?? null : null;
     if (h !== hot) { hot = h; hDirty = true; }
   };
   // 落定后改参数的小窗：工具交回的那份 + 刚才落定（或最近一次改值落定）的那串命令（文档记下来的样子）
@@ -232,14 +232,14 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     rerun();
   };
   const begin = (at: PointerSample): void => {
-    const tool = tools.get(st.tool)!, fam = tool.handles;
+    const tool = tools.get(st.tool)!, th = tool.handles;
     let grip: Grip | null = null, tap: TapRec | null = null;
-    if (fam) {   // 有手柄的工具：按在哪个把手上、按在选区上没有、是不是紧跟着上一下的第二下（连击窗口 = 手感表那一种指针的）
-      const c0 = ctxOf(null), ho = handleOpts(), giz = ho.show ? gizmoOf(c0, String(ho.orient) as Orient) : null;
-      if (giz) grip = gripAt(giz, fam, at.pf, at.vp, at.x, at.y);
+    if (th) {   // 有手柄的工具：按在哪个把手上、按在选区上没有、是不是紧跟着上一下的第二下（连击窗口 = 手感表那一种指针的）
+      const c0 = ctxOf(null), ho = handleOpts(), giz = ho.show ? th.gizmo(c0, String(ho.orient) as Orient) : null;
+      if (giz) grip = gripAt(giz, th.family, at.pf, at.vp, at.x, at.y);
       const rule = TAP_RULES[at.device], lt = lastTap;
       const follow = at.clicks > 1 || (!!lt && !!rule && lt.device === at.device && at.t - lt.t <= rule.windowMs && Math.hypot(at.x - lt.x, at.y - lt.y) <= rule.reach);
-      tap = { fam, shown: giz !== null, onSel: !grip && onSelection(c0, at), follow, down: { x: at.x, y: at.y }, moved: false, axes: giz?.axes ?? null };
+      tap = { fam: th.family, shown: giz !== null, onSel: !grip && onSelection(c0, at), follow, down: { x: at.x, y: at.y }, moved: false, axes: giz?.axes ?? null };
     }
     const gesture = tool.begin(ctxOf(grip), at);
     flushMarks();
