@@ -11,17 +11,20 @@
 // 账 = 到取的这一刻为止写过的（第五十一刀，统筹 11-26：拿掉「发布过」那个记号，不听发布）。引擎只在一帧开头来拉；写的人在同一个事件里写完就发布，
 //   拉的那一刻没有没发布的写。一步开着时来取 = 照样取到这一段，之后发布了再取不重复、不漏。
 //   take：开账后的第一次 = 底下两本取掉、交 null。之后每次都取底下两本（没写过的自己交空），
-//   照第 2 节那张表翻成「几何要重拿的」「位置表要重拿的」两组；摆放的账交 null（从头重算过、重算也坏）= 交 null。
+//   翻成「几何要重拿的」「位置表要重拿的」两组（底下两本 = 工件的账 + 实例化物体的表的账，第五十三刀）；表的账交 null（从头重算过）= 交 null。
 //   层的眼睛变了 = 这本账记「位置表全部」（take 时往下走、算出是哪些）。
 // 留着的只有开着的账：每本 = 底下两本 + 「眼睛变了」「全部重拿」两个记号。
 //   「谁摆着谁」问部件图（parts；第十六刀起它只有这一刻、问到才补账），自己不留。不留每个物体的任何东西、顶点、矩阵、读出来的 JSON。
-// 摆放那张表坏着（重算也坏）：它的账交 null = 这本账交 null；往上问、往下走会抛，原样抛出去。
-// 代价（指导意见）：发布 = 这一层什么都不做；take = 随两本账交来的长度 + 要答的那几样下面走得到的东西数（一批部件先收成不重复的一组，「下面」只走一趟）；
-//   placements / pathOf = 只走通到它的那几枝；placementOf = 路径上那一枝 + 通到那份几何的几枝；pools = 全部走一遍；geometry = 现算那一份。
+//   哪一行摆着什么、矩阵、藏不藏、在哪层、找不找得到 = 读实例化物体的表（document.instances(root)，第五十三刀）；画不画 = drawn.ts。
+// 代价（指导意见）：发布 = 这一层什么都不做；take = 随两本账交来的长度（眼睛变了 = 扫一遍表的列）；
+//   placements = 只走表里通到它的那几枝 + 按 id 排一次；placementOf = 表上按路径找那一行 + placements 那一趟；pools = 表全部走一遍；geometry = 现算那一份。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀第四处）：拿掉「发布过」的记号和听发布的订阅，take 每次都翻底下两本。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十三刀）：读的那一半全读实例化物体的表（document.instances(root)），不再 walk；
+//   翻账只开表的账 + 工件的账（摆放的账收掉，统筹 11-26 B）；位置表带 ids、先后 = id 从小到大；pathOf 拿掉。画不画只问 drawn.ts。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加 listEngineHeld——引擎手里的那一份登记进 document 的名单（每个视图一行）。
 import type { AssetCursor, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
-import { walk, type Answer, type ExpandedObject, type PartReads, type PlaceCursor, type PlaceEdge } from "../../lib/expansion/index.ts";
+import type { InstanceCursor, InstanceId, InstancedObjects, PartReads } from "../../lib/expansion/index.ts";
+import { whyNotDrawn } from "./drawn.ts";
 import { geometryDigest, placementsDigest, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource } from "../minccino/contract/scene-source.ts";
 
 /** 一份形状怎么画（大刀第四十七刀「几何引擎收窄·下」）：登记形状的那个模块交（自由建模 = freeformModule().open(doc).display），boot 递进来；
@@ -35,82 +38,77 @@ export interface ShapeDisplay {
    *  keys = 这几个 property（改了 = 重拿）；selfKeys = 其中改了还要重答这一样东西本身的。 */
   readonly reads: { readonly tables: ReadonlyMap<string, ReadonlySet<string>>; readonly keys: ReadonlySet<string>; readonly selfKeys: ReadonlySet<string> };
 }
-/** 位置表里要 X 和 X 下面走得到的那三个 property。 */
-const PLACING: ReadonlySet<string> = new Set(["transform", "display", "edit"]);
-
-/** 一本开着的账。底下两本：工件的账、摆放的账（take 每次都翻）；eyes = 位置表全部要重拿（take 时往下走算出来）；reset = 全部重拿（开账后的第一次）。 */
-interface Book { readonly assets: AssetCursor; readonly places: PlaceCursor; eyes: boolean; reset: boolean; open: boolean }
-/** 一次发布里要答的：几何的；位置表：它自己（不管是不是网格体：整个加了 / 没了、种类变了，引擎手上那份得丢）、
- *  它自己（是网格体才算）和它下面的、只要它下面的。 */
-interface Ask { readonly geometry: Set<Guid>; readonly self: Set<Guid>; readonly selfBelow: Set<Guid>; readonly below: Set<Guid> }
-/** 显示那一层要的工件的口：读的面、开账（document 结构上就是）。 */
+/** 一本开着的账。底下两本（第五十三刀，统筹 11-26 B）：工件的账（样子：几何、种类）+ 实例化物体的表的账（摆放、藏、锁、层、生、死）。
+ *  不再开摆放的账。eyes = 位置表全部要重拿（take 时扫一遍表）；reset = 全部重拿（开账后的第一次）。 */
+interface Book { readonly assets: AssetCursor; readonly inst: InstanceCursor; eyes: boolean; reset: boolean; open: boolean }
+/** 一次取账里样子那一本要答的：几何的；位置表要丢的（整个加了 / 没了、种类变了，不管是不是网格体）。摆放那一半全在表的账里。 */
+interface Ask { readonly geometry: Set<Guid>; readonly self: Set<Guid> }
+/** 显示那一层要的工件的口：读的面、开账、实例化物体的表（document 结构上就是）。 */
 interface Src { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor;
   /** 同一份 document 照名字拿算出来的数据（大刀第四十七刀：形状怎么画 = "ShapeDisplay"）。 */
-  readonly derived: { get(name: string): unknown } }
-const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
+  readonly derived: { get(name: string): unknown };
+  /** 这个根的实例化物体的表（第五十二刀）。 */
+  instances(root: Guid): InstancedObjects }
 
 export class AssetSceneSource implements SceneSource {
-  readonly #r: AssetReader;
   readonly #root: Guid;
   readonly #eye: (layer: Guid | null) => boolean;
+  readonly #eyeOpen = (l: string): boolean => this.#eye(l);
   readonly #parts: PartReads;
   readonly #books = new Set<Book>();
   #skipped = { missing: 0, notMesh: 0, unreadable: 0 };
 
   readonly #src: Src;
-  readonly #places: { cursor(): PlaceCursor };
+  readonly #t: InstancedObjects;
   readonly #display: ShapeDisplay;
-  /** src = asset 那一层读的面 + 开工件的账的口（document 就是；不要写的面）。parts = 同一份工件上部件的读法；
-   *  places = 同一份工件上开摆放的账的口（PlaceChanges）。cuts = 同一份 document 的切好的网格（mesh-cuts.ts openMeshCuts，大刀第四十四刀：
-   *  显示不再自己切，和能吸的样子读同一份）。eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。 */
-  constructor(src: Src, parts: PartReads, places: { cursor(): PlaceCursor }, root: Guid, eye?: (layer: Guid | null) => boolean) {
-    if (!src || typeof src.cursor !== "function") throw new Error("AssetSceneSource: src is the reader + cursor of the workpiece (the document)");
+  /** src = asset 那一层读的面 + 开工件的账的口 + 实例化物体的表（document 就是；不要写的面）。parts = 同一份工件上部件的读法（往上问「谁摆着谁」，只为少走几枝）。
+   *  eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。 */
+  constructor(src: Src, parts: PartReads, root: Guid, eye?: (layer: Guid | null) => boolean) {
+    if (!src || typeof src.cursor !== "function" || typeof src.instances !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + instances of the workpiece (the document)");
     if (!parts || typeof parts.places !== "function" || typeof parts.placedBy !== "function") throw new Error("AssetSceneSource: parts is the parts reads (places, placedBy, …) of the same workpiece");
-    if (!places || typeof places.cursor !== "function") throw new Error("AssetSceneSource: places is something with cursor() (PlaceChanges) on the same workpiece");
     const display = src.derived?.get("ShapeDisplay") as ShapeDisplay | undefined;   // 大刀第四十七刀：照名字拿，登记形状的模块交的
     if (!display || typeof display.isShape !== "function" || typeof display.geometry !== "function" || !display.reads) throw new Error("AssetSceneSource: the document's derived ShapeDisplay is not a shape display (isShape, geometry, reads)");
     this.#display = display;
-    this.#src = src; this.#r = src.reader; this.#parts = parts; this.#places = places; this.#root = root; this.#eye = eye ?? (() => true);
+    this.#src = src; this.#parts = parts; this.#root = root; this.#eye = eye ?? (() => true);
+    this.#t = src.instances(root);   // 表跟 document 同寿命（统筹 11-26），这里拿一次
   }
   /** 上一次全部走一遍（pools）时没画的，各几个物体。 */
   get skipped(): { readonly missing: number; readonly notMesh: number; readonly unreadable: number } { return { ...this.#skipped }; }
   /** 层的眼睛变了：管眼睛的人叫一声。 */
   eyesChanged(): void { for (const b of this.#books) b.eyes = true; }
   /** 开着的账一起关。 */
-  dispose(): void { for (const b of this.#books) { b.open = false; b.assets.close(); b.places.close(); } this.#books.clear(); }
+  dispose(): void { for (const b of this.#books) { b.open = false; b.assets.close(); b.inst.close(); } this.#books.clear(); }
 
   cursor(): SceneCursor {
-    const b: Book = { assets: this.#src.cursor({ json: true, tables: true }), places: this.#places.cursor(), eyes: false, reset: true, open: true };
+    const b: Book = { assets: this.#src.cursor({ json: true, tables: true }), inst: this.#t.cursor(), eyes: false, reset: true, open: true };
     this.#books.add(b);
     return {
       take: (): SceneDelta | null => {
         if (!b.open) throw new Error("AssetSceneSource: this cursor is closed");
         const { eyes, reset } = b;
         b.eyes = false; b.reset = false;
-        if (reset) { b.assets.take(); b.places.take(); return null; }
+        if (reset) { b.assets.take(); b.inst.take(); return null; }
         const g = new Set<Guid>(), p = new Set<Guid>();
         if (!this.#translate(b, g, p)) return null;
-        if (eyes) this.#meshBelow([this.#root], p);
+        if (eyes) { const c = this.#t.columns(); for (let s = 0; s < c.size; s++) if (c.alive[s] && this.#isMesh(c.asset[s])) p.add(c.asset[s]); }
         return { geometry: [...g], placements: [...p] };
       },
-      close: (): void => { b.open = false; b.assets.close(); b.places.close(); this.#books.delete(b); },
+      close: (): void => { b.open = false; b.assets.close(); b.inst.close(); this.#books.delete(b); },
     };
   }
 
   pools(): readonly PoolId[] {
     const out = new Set<PoolId>(), readable = new Map<Guid, boolean>();
     const sk = { missing: 0, notMesh: 0, unreadable: 0 };
-    walk(this.#r, this.#root, (o) => {
-      const v = this.#visible(o);
-      if (v !== "draw") { if (v === "missing") sk.missing++; return "skip"; }
-      if (this.#isMesh(o.asset)) {
-        let ok = readable.get(o.asset);
-        if (ok === undefined) readable.set(o.asset, (ok = this.geometry(o.asset) !== null));   // 只为数「读不懂」：每个 asset 这一趟算一次，不留
+    this.#dfs(this.#t.root, (_id, asset) => {
+      if (this.#isMesh(asset)) {
+        let ok = readable.get(asset);
+        if (ok === undefined) readable.set(asset, (ok = this.geometry(asset) !== null));   // 只为数「读不懂」：每个 asset 这一趟算一次，不留
         if (!ok) sk.unreadable++;
-        out.add(o.asset);
+        out.add(asset);
       } else sk.notMesh++;
-      return o.looped ? "skip" : "descend";
-    });
+      return true;
+    }, () => { sk.missing++; });
     this.#skipped = sk;
     return [...out];
   }
@@ -120,78 +118,66 @@ export class AssetSceneSource implements SceneSource {
   }
 
   placements(pool: PoolId): PoolPlacements {
-    let m = new Float64Array(12 * 4), n = 0;
-    this.#walkTo(pool, (o) => {
-      if (12 * (n + 1) > m.length) { const g = new Float64Array(m.length * 2); g.set(m); m = g; }
-      m.set(o.matrix, 12 * n); n++;
-      return true;
-    });
-    return { count: n, matrices: m.slice(0, 12 * n) };
+    const ids = this.#rowsOf(pool), m = new Float64Array(12 * ids.length);
+    for (let k = 0; k < ids.length; k++) m.set(this.#t.matrix(ids[k]), 12 * k);
+    return { count: ids.length, ids: Float64Array.from(ids), matrices: m };
   }
 
   placementOf(path: readonly string[]): { readonly pool: PoolId; readonly index: number } | null {
-    // 顺着路径往下走到那个物体（只走路径上的那一枝）；它是网格体、画得出来，再数它是那份几何的第几个放置
-    let hit: ExpandedObject["asset"] | null = null;
-    walk(this.#r, this.#root, (o): Answer => {
-      if (this.#visible(o) !== "draw") return "skip";
-      if (o.depth > 0 && o.part !== path[o.depth - 1]) return "skip";
-      if (o.depth === path.length) { hit = o.asset; return "stop"; }
-      return o.looped ? "skip" : "descend";
-    });
-    if (hit === null || !this.#isMesh(hit)) return null;
-    const pool: PoolId = hit;
-    let k = 0, index = -1;
-    this.#walkTo(pool, (o) => {
-      const p = o.path();
-      if (p.length === path.length && p.every((x, j) => x === path[j])) { index = k; return false; }
-      k++; return true;
-    });
+    const t = this.#t, id = t.instance(path);
+    if (id === undefined || whyNotDrawn(t, id, this.#eyeOpen) !== null) return null;
+    const pool = t.asset(id);
+    if (!this.#isMesh(pool)) return null;
+    const index = this.#rowsOf(pool).indexOf(id);
     return index < 0 ? null : { pool, index };
   }
 
-  /** 每一条路径下面（含它自己）画得出来的每一份摆放（大刀第三十五刀：选中的部件整个标出来）。全部走一遍，按 placements 的先后数号。 */
+  /** 每一条路径下面（含它自己）画得出来的每一份摆放（大刀第三十五刀：选中的部件整个标出来）。号 = placements 的先后。 */
   placementsUnder(paths: readonly (readonly string[])[]): { readonly pool: PoolId; readonly index: number }[] {
     const out: { pool: PoolId; index: number }[] = [];
     if (!paths.length) return out;
-    const k = new Map<Guid, number>();
-    walk(this.#r, this.#root, (o): Answer => {
-      if (this.#visible(o) !== "draw") return "skip";
-      if (this.#isMesh(o.asset)) {
-        const i = k.get(o.asset) ?? 0; k.set(o.asset, i + 1);
-        const p = o.path();
-        if (paths.some((h) => h.length <= p.length && h.every((x, j) => x === p[j]))) out.push({ pool: o.asset, index: i });
-      }
-      return o.looped ? "skip" : "descend";
-    });
+    const t = this.#t, at = new Map<Guid, Map<InstanceId, number>>(), seen = new Set<InstanceId>();
+    const indexOf = (pool: Guid, id: InstanceId): number | undefined => {
+      let m = at.get(pool);
+      if (!m) at.set(pool, (m = new Map(this.#rowsOf(pool).map((x, k) => [x, k] as const))));
+      return m.get(id);
+    };
+    for (const h of paths) {
+      const id = t.instance(h);
+      if (id === undefined) continue;
+      this.#dfs(id, (r, asset) => {
+        if (seen.has(r)) return false;
+        seen.add(r);
+        if (this.#isMesh(asset)) { const k = indexOf(asset, r); if (k !== undefined) out.push({ pool: asset, index: k }); }
+        return true;
+      });
+    }
     return out;
   }
 
-  pathOf(pool: PoolId, i: number): string[] {
-    let k = 0, out: string[] = [];
-    this.#walkTo(pool, (o) => { if (k++ === i) { out = o.path(); return false; } return true; });
-    return out;
-  }
+  // ───── 读表
 
-  // ───── 走法
-
-  /** 这个物体画不画：藏着、层关着 = hidden；找不到 = missing；绕回来的照样算到（不往下由调用的人管）。 */
-  #visible(o: ExpandedObject): "draw" | "hidden" | "missing" {
-    if (o.hidden || !this.#eye(o.layer)) return "hidden";
-    if (o.missing) return "missing";
-    return "draw";
-  }
   #isMesh(g: Guid): boolean { return this.#display.isShape(g); }
-
-  /** 只走通到 pool 的那几枝，每摆到一次 pool（且它是网格体）叫一次 hit；hit 交回 false = 停。 */
-  #walkTo(pool: Guid, hit: (o: ExpandedObject) => boolean): void {
-    if (!this.#isMesh(pool)) return;
+  /** 从 from 往下（深度优先，孩子照部件的先后）走表里画得出来的行；不画的那一行连同下面都不走（找不到的叫 missing）。visit 交回 false = 不往下。 */
+  #dfs(from: InstanceId, visit: (id: InstanceId, asset: Guid) => boolean, missing?: () => void): void {
+    const t = this.#t, stack: InstanceId[] = [from];
+    while (stack.length) {
+      const id = stack.pop()!;
+      const why = whyNotDrawn(t, id, this.#eyeOpen);
+      if (why !== null) { if (why === "missing") missing?.(); continue; }
+      if (!visit(id, t.asset(id))) continue;
+      const ks = t.children(id);
+      for (let i = ks.length - 1; i >= 0; i--) stack.push(ks[i]);
+    }
+  }
+  /** pool 画得出来的每一行，id 从小到大。只往「摆着（一层一层）pool」的那几枝里走。 */
+  #rowsOf(pool: Guid): InstanceId[] {
+    if (!this.#isMesh(pool)) return [];
     const up = this.#above(pool);
-    if (this.#root !== pool && !up.has(this.#root)) return;
-    walk(this.#r, this.#root, (o): Answer => {
-      if (this.#visible(o) !== "draw") return "skip";
-      if (o.asset === pool && !hit(o)) return "stop";
-      return !o.looped && up.has(o.asset) ? "descend" : "skip";
-    }, { into: (asset) => asset === pool || up.has(asset) });
+    if (this.#root !== pool && !up.has(this.#root)) return [];
+    const out: InstanceId[] = [];
+    this.#dfs(this.#t.root, (id, asset) => { if (asset === pool) out.push(id); return up.has(asset); });
+    return out.sort((a, b) => a - b);
   }
   /** 从「谁摆着谁」往上问：哪些 asset 摆着（一层一层）pool。跟着通到它的路走，不看整个场景。 */
   #above(pool: Guid): Set<Guid> {
@@ -200,33 +186,25 @@ export class AssetSceneSource implements SceneSource {
     while (todo.length) for (const g of v.placedBy(todo.pop()!)) if (!out.has(g)) { out.add(g); todo.push(g); }
     return out;
   }
-  /** self 里的每一样自己（是网格体才算），加上 from 里每一样下面（顺着「谁摆着谁」一层一层往下）走得到的网格体，收进 into。一趟走完，共用一份走过的。 */
-  #meshBelow(from: Iterable<Guid>, into: Set<Guid>, self: Iterable<Guid> = from): void {
-    for (const x of self) if (this.#isMesh(x)) into.add(x);
-    const v = this.#parts, seen = new Set<Guid>(), todo: Guid[] = [];
-    for (const x of from) for (const y of v.places(x)) if (!seen.has(y)) { seen.add(y); todo.push(y); }
-    while (todo.length) {
-      const g = todo.pop()!;
-      if (this.#isMesh(g)) into.add(g);
-      for (const y of v.places(g)) if (!seen.has(y)) { seen.add(y); todo.push(y); }
-    }
-  }
 
   // ───── 翻账
 
-  /** 翻账：取底下两本，照第 2 节那张表算出两组（变了的边由摆放的账交来），加进 g / p。摆放的账交 null（全部重来）= 交 false。 */
+  /** 翻账：取底下两本。表的账交来的生 / 死 / 变了的行 → 它们摆的那份形状的位置表要重拿（死的照 diedAsset）；
+   *  样子那一本 → 几何要重拿的、位置表要丢的。表的账交 null（从头来过）= 交 false。 */
   #translate(b: Book, g: Set<Guid>, p: Set<Guid>): boolean {
-    const edges = b.places.take(), touched = b.assets.take();
-    if (edges === null) return false;
-    const ask: Ask = { geometry: new Set(), self: new Set(), selfBelow: new Set(), below: new Set() };
+    const ch = b.inst.take(), touched = b.assets.take();
+    if (ch === null) return false;
+    const ask: Ask = { geometry: new Set(), self: new Set() };
     if (touched) for (const [x, a] of touched) this.#ask(x, a, ask);
-    for (const e of edges) ask.selfBelow.add(e.asset);
     for (const x of ask.self) p.add(x);
-    this.#meshBelow([...ask.selfBelow, ...ask.below], p, ask.selfBelow);
+    const t = this.#t;
+    for (const id of ch.born) { const a = t.asset(id); if (this.#isMesh(a)) p.add(a); }
+    for (const id of ch.changed) { const a = t.asset(id); if (this.#isMesh(a)) p.add(a); }
+    for (const a of ch.diedAsset) if (this.#isMesh(a)) p.add(a);
     for (const x of ask.geometry) g.add(x);
     return true;
   }
-  /** 一样东西变了的那些 → 第 2 节那张表。 */
+  /** 一样东西变了的那些 → 第 2 节那张表（只剩样子那一半）。 */
   #ask(x: Guid, a: AssetTouched, ask: Ask): void {
     for (const t of a.json) {
       if (t.children === null) this.#address(x, t.at, ask);
@@ -246,21 +224,11 @@ export class AssetSceneSource implements SceneSource {
     }
     if (a.notes) ask.geometry.add(x);
   }
-  /** 一处写的完整地址 → 要答什么。 */
+  /** 一处写的完整地址 → 要答什么。摆放的那几样（transform / display / edit、parts）不在这里答：表重算那几行，账里交生 / 死 / 变了。 */
   #address(x: Guid, at: JsonPath, ask: Ask): void {
-    if (at.length === 0) { ask.geometry.add(x); ask.self.add(x); ask.below.add(x); return; }
+    if (at.length === 0) { ask.geometry.add(x); ask.self.add(x); return; }
     const k = at[0];
-    if (typeof k === "string" && this.#display.reads.keys.has(k)) { ask.geometry.add(x); if (this.#display.reads.selfKeys.has(k)) ask.self.add(x); return; }
-    if (typeof k === "string" && PLACING.has(k)) { ask.selfBelow.add(x); return; }
-    if (k !== "parts") return;
-    if (at.length <= 2) { ask.below.add(x); return; }                         // parts 本身，或者 parts 里的一项本身
-    const item = at[1], key = at[2];
-    const placing = key === "asset" || (key === "override" && (at.length === 3 || (typeof at[3] === "string" && PLACING.has(at[3]))));
-    if (!placing) return;                                                      // 一项的别的键、override 里别的 property
-    if (typeof item === "string") { ask.below.add(x); return; }               // parts 不是带 guid 的清单：照它整张答
-    const it = this.#r.find(x, ["parts", item]);
-    if (!isObj(it) || !isObj(it.asset) || typeof it.asset.ref !== "string") return;  // 这一项照地址读不到了（没了这件事另有一处会报）
-    ask.selfBelow.add(it.asset.ref);
+    if (typeof k === "string" && this.#display.reads.keys.has(k)) { ask.geometry.add(x); if (this.#display.reads.selfKeys.has(k)) ask.self.add(x); }
   }
 }
 

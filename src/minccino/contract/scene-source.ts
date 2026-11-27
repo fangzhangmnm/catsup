@@ -2,6 +2,7 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀）。形状照 ai-docs/20261121-knife6-display-rewrite-workorder.md 第二节；为什么长这样 = ai-docs/20261121-render-seam-design.md。
 // 引擎只认自己的类型；GUID 在这里就是 string。位置过这道接口一律双精度的米；法线、方向单精度。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十三刀）：号、changedSince、留着的日志拿掉，改成开一本账（cursor / take）；几何加 tris.face、lines.edge 两个行号的对照；加 placementOf。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十三刀）：pathOf 拿掉；位置表带 ids（上游的实例 id），先后 = id 从小到大。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加引擎手里那一份的问法（HeldSource）和摘要的小函数——
 //   这个文件从此除了类型还有三个纯函数（零依赖、不 import 任何东西）：引擎和显示两头拍摘要用同一个（照 pixel-diff.ts 的先例）。
 
@@ -17,8 +18,6 @@ export interface SceneSource {
   geometry(pool: PoolId): PoolGeometry | null;
   /** 一份几何的全部放置。零个 = 这份几何不画了，引擎可以放掉。 */
   placements(pool: PoolId): PoolPlacements;
-  /** 第 i 个放置是哪个物体：从根下来的部件 GUID。 */
-  pathOf(pool: PoolId, i: number): string[];
   /** 反查：这条路径（从根下来的部件 GUID）现在是哪一份几何的第几个放置。不在、不画 = null。 */
   placementOf(path: readonly string[]): { readonly pool: PoolId; readonly index: number } | null;
 }
@@ -50,7 +49,9 @@ export interface PoolGeometry {
 }
 export interface PoolPlacements {
   readonly count: number;
-  /** 世界矩阵，每个 12 个双精度（3×4 行优先）。先后 = 走法走到的先后。每次交回新开的数组。 */
+  /** 每个放置是上游哪一行（上游的实例 id，只在内存里、不进文件；第五十三刀）。count 个，从小到大；先后 = 矩阵的先后。 */
+  readonly ids: Float64Array;
+  /** 世界矩阵，每个 12 个双精度（3×4 行优先）。先后 = ids 的先后（id 从小到大）。每次交回新开的数组。 */
   readonly matrices: Float64Array;
 }
 
@@ -83,4 +84,4 @@ export function geometryDigest(g: PoolGeometry | null): HeldJson {
     lines: [g.lines.count, attrs(g.lines.attributes), arrayDigest(g.lines.edge)] };
 }
 /** 一份位置表的摘要：个数 + 矩阵的摘要。 */
-export function placementsDigest(p: PoolPlacements): HeldJson { return [p.count, arrayDigest(p.matrices)]; }
+export function placementsDigest(p: PoolPlacements): HeldJson { return [p.count, arrayDigest(p.matrices), arrayDigest(p.ids)]; }

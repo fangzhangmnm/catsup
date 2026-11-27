@@ -339,7 +339,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     let ledgers: Ledger[] = [], ownLedgers: Ledger[] = [], ownList: DerivedList | null = null;
     // 大刀第四十三刀：样子每份 document 一份、两个缓存共用；开不了就红（以前包在 try 里、抛了就静默不比吸附，统筹 11-26 拿掉）。没有部件图那张登记单 = 明着不开（照旧不查）。
     if (d.derived.list().some((x) => x.name === "PartGraph")) {
-      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, `Snap${k}`) }));
+      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, `Snap${k}`) }));
       // 大刀第四十五刀：每个根的假引擎手里的那一份进名单（取账 = 跟上上游；全部重拿 = 合上账、下一次整个重拿）
       scenes.forEach((sc, k) => listEngineHeld(d, `Engine${k + 1}Held`, sc.src, { takeSource: () => { sc.follow.sync(sc.src); }, refetchSource: () => sc.follow.lose(), held: () => sc.follow.held() }));
       // 第五十二刀：每个根一张实例化物体的表（名单上一行 Instances:<根>，下面 ① 照片里和从头走一遍按路比）；
@@ -457,10 +457,12 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       }
       // ①½ 显示那一道：「跟着账走的 = 从头问的」归名单上那两行（Engine1Held / Engine2Held），在上面 ① 照片里比（大刀第四十五刀删掉这里手写的那一段）；这里只剩反查
       for (const sc of scenes) {
-        if (!d.gestureOpen) for (const pool of sc.src.pools()) for (let k = 0, n = sc.src.placements(pool).count; k < n; k++) {
-          const at = sc.src.placementOf(sc.src.pathOf(pool, k));
-          if (!at || at.pool !== pool || at.index !== k) fail(i, a.name, `scene from ${sc.root}: placementOf(pathOf(${pool}, ${k})) = ${J(at)}`);
-        }
+        if (!d.gestureOpen) { const t = d.instances(sc.root); for (const pool of sc.src.pools()) { const pl = sc.src.placements(pool); for (let k = 0; k < pl.count; k++) {
+          const id = pl.ids[k] as InstanceId, at = sc.src.placementOf(t.path(id));
+          if (!at || at.pool !== pool || at.index !== k) fail(i, a.name, `scene from ${sc.root}: placementOf(path of placement ${k} of ${pool}) = ${J(at)}`);
+          if (k > 0 && !(id > pl.ids[k - 1])) fail(i, a.name, `scene from ${sc.root}: placements of ${pool} are not in id order at ${k} (${pl.ids[k - 1]} then ${id})`);
+          if (t.asset(id) !== pool) fail(i, a.name, `scene from ${sc.root}: placement ${k} of ${pool} is row ${id}, which places ${t.asset(id)}`);
+        } } }
         const why = pickCheck(d, sc.root, sc.src, sc.cache, rng(seed * 7919 + i));   // 自己的一串随机数：不动乱走那一串
         if (why) fail(i, a.name, `pick from ${sc.root}: ${why}`);
         const why2 = snapCheck(d, sc.root, sc.src, sc.cache, rng(seed * 6007 + i));   // 吸附那一道（大刀第三十六刀）：自己的一串随机数

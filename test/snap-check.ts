@@ -14,6 +14,7 @@
 //   交回的逐字一样，另外在随机一处多问一遍、也逐字比（SNAP_SEEN.indexSame 记次数）。
 // 大刀第四十三刀（edited 2026-11-26 by Claude Opus 5.5）：「留着的世界 = 从头摆的」那一段（snapWorldLook + 公共乱走 ⓪）删了，归名单（src/snap/cache.ts 的 <名字>World / <名字>ScreenIndex 两行）。
 import type { Document } from "../lib/document/index.ts";
+import type { InstanceId } from "../lib/expansion/index.ts";
 import type { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
@@ -44,7 +45,7 @@ function ask(cache: SnapCache, root: string, sys: "align" | "free", path: readon
 }
 
 type V = [number, number, number];
-interface Cand { pool: string; g: PoolGeometry; m: Float64Array; n: number }
+interface Cand { pool: string; g: PoolGeometry; m: Float64Array; n: number; ids: Float64Array }
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -106,9 +107,10 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
   const cands: Cand[] = [];
   for (const pool of src.pools()) {
     const g = src.geometry(pool), pl = src.placements(pool);
-    if (g && g.tris.face.length && pl.count) cands.push({ pool, g, m: pl.matrices, n: pl.count });
+    if (g && g.tris.face.length && pl.count) cands.push({ pool, g, m: pl.matrices, n: pl.count, ids: pl.ids });
   }
   if (!cands.length) return null;
+  const table = d.instances(root);   // 第五十三刀：第 k 份摆放是哪个物体 = 表上那一行的路径
   const { tris: all, segs } = worldGeo(src);
   const tri = (c: Cand, k: number, t: number): [V, V, V] => {
     const m = c.m.subarray(12 * k, 12 * k + 12), pos = c.g.tris.attributes.position.array;
@@ -135,7 +137,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
       if (crowd(origin) || all.some((q) => crowd(q.a) || crowd(q.b) || crowd(q.c)) || segs.some((q) => crowd(q.a) || crowd(q.b))) continue;
       let got: { x: number; y: number; z: number } | null, kind: string | null;
       {
-        const s = ask(cache, root, sys, sys === "align" ? [] : src.pathOf(c.pool, k), cam, at, r);
+        const s = ask(cache, root, sys, sys === "align" ? [] : table.path(c.ids[k] as InstanceId), cam, at, r);
         if (typeof s === "string") return s;
         got = s.p; kind = s.kind; if (sys === "align") SNAP_SEEN.alignPoint++; else SNAP_SEEN.freePoint++;
       }
@@ -188,7 +190,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
       if (dirty) continue;
       let got: { x: number; y: number; z: number } | null, kind: string | null;
       {
-        const s = ask(cache, root, sys, sys === "align" ? [] : src.pathOf(c.pool, k), cam, at, r);
+        const s = ask(cache, root, sys, sys === "align" ? [] : table.path(c.ids[k] as InstanceId), cam, at, r);
         if (typeof s === "string") return s;
         got = s.p; kind = s.kind; if (sys === "align") SNAP_SEEN.alignFace++; else SNAP_SEEN.freeFace++;
       }
