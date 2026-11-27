@@ -35,7 +35,7 @@ const LAYOUT: Readonly<Record<HandleFamily, XformLayout>> = { move: {}, rotate: 
 const CENTER_SAY: Readonly<Record<HandleFamily, string>> = { move: "中心 = 随手拖", rotate: "中心 = 绕视线转", scale: "中心 = 等比缩放", pull: "中心 = 换一种拖法" };
 /** 朝向的轮换顺序（点第二下以后每点一下换一个）。 */
 const ORIENTS: readonly Orient[] = ["object", "world", "normal"];
-const ORIENT_SAY: Readonly<Record<Orient, string>> = { object: "物件（这个网格体自己的轴）", world: "世界", normal: "法向（选中的面朝外 = Z）" };
+const ORIENT_SAY: Readonly<Record<Orient, string>> = { object: "物件（这个网格体自己的轴）", world: "世界", normal: "法向（选中的东西的法向 = Z）" };   // 第四十四刀开头：老的那句「选中的面朝外」只对面说得通，选边 / 点时法向 = 连着的面的平均（axesOf）
 const WORLD = { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } } as const;
 const ZUP = { x: 0, y: 0, z: 1 };
 
