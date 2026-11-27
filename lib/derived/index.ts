@@ -100,25 +100,25 @@ export class DerivedList {
   }
 }
 
-/** 照戳留一份的问法：这样东西现在的戳（没有 = null）；它在开着的这一步里算改过的地方写过没有（工件读的面上的 touchedInStep）。 */
+/** 照戳留一份的问法：这样东西现在的戳（没有 = null）；它在开着的这一步里算改过的地方写过没有（工件读的面上的 modifiedInStep）。 */
 export interface StampQuery<K> {
   stamp(key: K): string | null;
-  touchedInStep(key: K): boolean;
+  modifiedInStep(key: K): boolean;
 }
 /** 照戳留一份（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5）：每样东西留一份算好的，记着留的时候它的戳。
  *  get(key, compute)：这一步里写过 = 现算、不留，原来留着的那份不动；没写过、戳和留的时候一样 = 交回留着的；戳不一样或者没留过 = 算、留下；
  *  戳是 null = 现算、不留。只用传进来的问法，不读别的；不知道留的是什么。
  *  靠的是工件的承诺：没写过 = 算改过的地方就是戳说的那一份。所以 compute 只许读算改过的地方（不算改过的地方变了，戳不换，留着的会旧）。
- *  代价（指导意见）：问一次 = 问一次 touchedInStep + 读一次戳；留着的随用到的东西涨，不用的谁留着谁放（forgetExcept）。 */
+ *  代价（指导意见）：问一次 = 问一次 modifiedInStep + 读一次戳；留着的随用到的东西涨，不用的谁留着谁放（forgetExcept）。 */
 export class KeepByStamp<K, V> {
   readonly #q: StampQuery<K>;
   readonly #kept = new Map<K, { readonly stamp: string; readonly value: V }>();
   constructor(query: StampQuery<K>) {
-    if (!query || typeof query.stamp !== "function" || typeof query.touchedInStep !== "function") throw new Error("KeepByStamp: the query is { stamp(key), touchedInStep(key) }");
+    if (!query || typeof query.stamp !== "function" || typeof query.modifiedInStep !== "function") throw new Error("KeepByStamp: the query is { stamp(key), modifiedInStep(key) }");
     this.#q = query;
   }
   get(key: K, compute: (key: K) => V): V {
-    if (this.#q.touchedInStep(key)) return compute(key);
+    if (this.#q.modifiedInStep(key)) return compute(key);
     const stamp = this.#q.stamp(key);
     if (stamp === null) return compute(key);
     const k = this.#kept.get(key);

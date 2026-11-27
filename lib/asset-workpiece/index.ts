@@ -24,7 +24,7 @@
 //   行号列（type "index"，of = T）：这样东西有 T 这种图元的表，每个活着的行、每个有值的格指着 T 里活着的一行；一样东西点名第一处。
 //   落定前照这一步的差查（只看表动过的东西；这一列没写过、没加行、T 的死活和整张没动过 = 不扫数组），problems() 从头查。
 //   只在照差查时多查一件（第二十四刀「补」）：T 的表这一步整张换了（既拿掉又加上），而指着它的行号列不是这一步新的、还有活着的有值的格。
-// 读的面上的 touchedInStep（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5）：照开着的这一步的账（和换戳同一本、同一个分法）答
+// 读的面上的 modifiedInStep（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5）：照开着的这一步的账（和换戳同一本、同一个分法）答
 //   这样东西算改过的地方写过没有。这个口的全部承诺：答 false = 它算改过的那些地方就是它的戳（_etag）说的那一份。
 
 import { Arrays, Blobs, Gestures, JsonStore, RangedBytes, RefusedError, Workpiece, show } from "../undo/index.ts";
@@ -89,7 +89,7 @@ export interface AssetReader {
    *  没有开着的步 = false。这样东西不在 = false。
    *  false 的意思（这个口的全部承诺）：这样东西算改过的那些地方，就是它的戳（_etag）说的那一份。
    *  代价：问一次 = 把这一步的账翻译一次，随这一步写过的地方涨，不随东西的多少涨；没有开着的步 = 不花。 */
-  touchedInStep(guid: Guid): boolean;
+  modifiedInStep(guid: Guid): boolean;
 }
 /** 写的面：命令拿到的 w，和直接写的手势用的。每个写都要通行证。上面没有核心的工件、那一步、历史、手势。 */
 export interface AssetWriter extends AssetReader {
@@ -377,7 +377,7 @@ class Reader implements AssetReader {
   table(guid: Guid, domain: string): ArrayTable | undefined { return isGuid(guid) && isDomain(domain) ? this.#in.tables.table(`${guid}/${domain}`) : undefined; }
   blob(guid: Guid): WorkpieceBlob | undefined { return this.#in.blobs.get(guid); }
   tableNotes(guid: Guid): Readonly<Record<string, string>> | undefined { return this.#in.notes.get(guid) as Readonly<Record<string, string>> | undefined; }
-  touchedInStep(guid: Guid): boolean {
+  modifiedInStep(guid: Guid): boolean {
     const s = this.#in.wp.open;
     if (s === null || !this.#in.assets.has(guid)) return false;
     return translate(this.#in, s.changed()).assets.get(guid)?.stamped === true;

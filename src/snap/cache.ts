@@ -3,7 +3,7 @@
 // Blender 的路（总账 2.636）：查找用的数据挂在运行时、用之前看有没有、有效没有，没有才建；几何变了作废。这里：
 //   · 样子按「哪样东西」留一份（同一样东西摆一万处也只有一份）；世界坐标、屏幕坐标不留在样子上（留在索引里，跟相机走）。
 //   · 样子照戳认（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5；lib/derived 的 KeepByStamp）：每样东西的样子记着切的时候它的戳（_etag）。
-//     问的时候：这样东西在开着的这一步里算改过的地方写过（工件读的面上的 touchedInStep）= 现切、不留，留着的那份不动；
+//     问的时候：这样东西在开着的这一步里算改过的地方写过（工件读的面上的 modifiedInStep）= 现切、不留，留着的那份不动；
 //     没写过、戳和留的时候一样 = 用留着的；戳不一样、没留过 = 切、留下；戳是 null = 现切、不留。一次摆世界里同一样东西只切一次。
 //     凭的是工件的承诺：没写过 = 算改过的地方就是戳说的那一份；snapShapeOf 只读算改过的地方（表、表的说明、JSON；不读选中那几列）。
 //     所以拖动时每一帧倒回记号（写的又退掉了）、撤销、重做回到切过的那一份，都不再重切。
@@ -42,7 +42,7 @@ export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }): Snap
   assets.take(); place.take();   // 开账：从现在起记；留着的东西从空开始
   const shapes = new KeepByStamp<Guid, SnapShape | null>({
     stamp: (g) => { const e = src.reader.find(g, ["_etag"]); return typeof e === "string" ? e : null; },
-    touchedInStep: (g) => src.reader.touchedInStep(g),
+    modifiedInStep: (g) => src.reader.modifiedInStep(g),
   });
   let open = true, dirty = true;
   let last: { root: Guid; path: readonly string[]; world: SnapWorld } | null = null;
