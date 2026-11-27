@@ -46,7 +46,7 @@ export const ERASE_TOOL: Tool = {
       settled() {
         if (dissolve) return;
         // 这句凭的是「删除不会跳过」：mesh.deleteElements 要么全删、要么整条被拒，落定成了 = 刮到的 N 处都删了（命令不交回数）。
-        //   哪天删除会跳过了，这句必须改成读命令交回的数（results）——「命令交回删了几处、跳过几处」是改契约，统筹去问 user（11-26）。
+        //   哪天删除会跳过了，这句必须改成读命令说的话（comments，第四十九刀起 settled 拿的是它）——「命令交回删了几处、跳过几处」是改契约，统筹去问 user（11-26）。
         return `删除了 ${got.point.size + got.edge.size + got.face.size} 处`;
       },
     };

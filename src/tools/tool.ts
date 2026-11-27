@@ -12,13 +12,13 @@
 //   · 不写 lift 的工具行为不变：抬起就落定（选择、移动、旋转、缩放、删除都不写）。
 // 手势里的右键（第四十一刀「底座补齐」，接口统筹定、已报 user）：ToolGesture.secondary。底座收到右键 → 先退回记号问它：交回一串调用 = 照它落定
 //   （挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消这一下。不在手势里的右键不归底座（菜单那一层）。
-// 落定后的提示（第四十一刀）：ToolGesture.settled。底座落定之后叫一次，results = 这一步里每条命令交回的东西（顺序同交出去的那串调用）；
+// 落定后的提示（第四十一刀）：ToolGesture.settled。底座落定之后叫一次，comments = 这一步里每条命令说的话（第四十九刀：以前是每条命令交回的东西；照交出去的那串调用的先后攒起来）；
 //   只许交回一句提示进提示行——这里不能再叫命令、不能写数据（ctx 只读，ctx.hint 在这里不起作用，用返回值）。没落定（什么都没交 / 取消）不叫。
 // 操纵手柄（大刀第四十二刀，接口统筹 11-26 定）：Tool.handles = 这把工具挂哪一家把手（不写 = 没手柄）。什么时候出、朝哪、按在哪个把手上、这一帧画什么全归底座；
 //   工具只从 ctx.grip 读这一下的锁（按在把手上 = 对选区做、锁那根轴 / 那个面；中心 = 这把工具的默认做法）。
 // 配置（统筹 11-26）：config.options = 这把工具在配置表（src/controller/tool-config.ts）里那一行现在的值；这一刀只有默认值，改过的值以后住工作台。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
-import type { Call } from "../../lib/undo/index.ts";
+import type { Call, CommandComment } from "../../lib/undo/index.ts";
 import type { EditorScene } from "../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
@@ -101,8 +101,8 @@ export interface ToolGesture {
   press?(ctx: ToolCtx, at: PointerSample): void;
   /** 手势里按了右键。交回一串调用 = 照它落定（挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消。读到的是手势开头的样子。 */
   secondary?(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
-  /** 落定之后叫一次。results = 这一步里每条命令交回的东西，顺序同交出去的那串调用。只许交回一句提示；这里不能再叫命令、不能写数据。 */
-  settled?(ctx: ToolCtx, results: readonly unknown[]): string | void;
+  /** 落定之后叫一次。comments = 这一步里每条命令说的话（照交出去的那串调用的先后；第四十九刀）。只许交回一句提示；这里不能再叫命令、不能写数据。 */
+  settled?(ctx: ToolCtx, comments: readonly CommandComment[]): string | void;
   /** 落定之后叫一次（第四十一刀「落定后改参数的小窗」）：这一步可以回头改的参数。changed(values) 交回换了参数之后的那串调用（同一条命令，换参数）；
    *  交回 null = 按这组值做不成（底座不动数据、提示行说一句）。没有这个口 / 交回 null = 不出小窗。
    *  底座的做法：人改一个值 = 把历史最上面那一步重新打开、换成 changed 交回的那串、再落定（历史条数不变）；命令拒了 = 原来那一步原样回来。 */
