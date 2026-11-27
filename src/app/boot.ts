@@ -88,7 +88,7 @@ const camAct = (f: (c: OrbitCamera) => void): void => { const c = applyCam(new O
 const canvas = document.getElementById("board") as HTMLCanvasElement;
 const vp = { w: 1, h: 1 };
 const renderer = new Renderer3(canvas);
-const source = new AssetSceneSource(doc, doc.parts, root);
+const source = new AssetSceneSource(doc, root);
 renderer.setSource(source);
 listEngineHeld(doc, "EngineHeld", source, renderer);   // 引擎手里的那一份进名单（大刀第四十五刀）：这一页只有一个视图
 let dirty = true;

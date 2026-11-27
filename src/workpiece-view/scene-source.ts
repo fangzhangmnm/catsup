@@ -5,8 +5,7 @@
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十三刀）：号、changedSince、留着的日志拿掉，改成开账（cursor）；加 placementOf。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）：加 placementsUnder（选中的部件下面的每一份摆放）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，小刀「脏归算出来的表」）：不再被推。发布时这一层只立记号；翻账在引擎取账的那一刻。
-//   每本引擎开的账底下开两本：工件的账（只要表、说明、JSON）和摆放的账（PlaceChanges.cursor）。往上问、往下走用 parts（部件的读法）。
-//   （第五十三刀起：摆放的账收掉，换成实例化物体的表的账；往下走走表，见下面「上游」。）
+//   每本引擎开的账底下开两本：工件的账（只要表、说明、JSON）和实例化物体的表的账（第五十三刀起；摆放的账第五十四刀删了）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十四刀）：几何不再自己切，读同一份 document 的切好的网格（mesh-cuts.ts，构造时递进来）。
 // 它认识：走法交出来的物体、一份形状（definition_type 是 mesh 的 asset）、它的表、引擎的接口。它只读、只听：不写、不开步、不碰撤销。
 // 账 = 到取的这一刻为止写过的（第五十一刀，统筹 11-26：拿掉「发布过」那个记号，不听发布）。引擎只在一帧开头来拉；写的人在同一个事件里写完就发布，
@@ -15,16 +14,18 @@
 //   翻成「几何要重拿的」「位置表要重拿的」两组（底下两本 = 工件的账 + 实例化物体的表的账，第五十三刀）；表的账交 null（从头重算过）= 交 null。
 //   层的眼睛变了 = 这本账记「位置表全部」（take 时往下走、算出是哪些）。
 // 留着的只有开着的账：每本 = 底下两本 + 「眼睛变了」「全部重拿」两个记号。
-//   「谁摆着谁」问部件图（parts；第十六刀起它只有这一刻、问到才补账），自己不留。不留每个物体的任何东西、顶点、矩阵、读出来的 JSON。
+//   不问部件图（第五十四刀）：摆着一样东西的那些行 = 表的 instancesOf，矩阵 = matricesInto。不留每个物体的任何东西、顶点、矩阵、读出来的 JSON。
 //   哪一行摆着什么、矩阵、藏不藏、在哪层、找不找得到 = 读实例化物体的表（document.instances(root)，第五十三刀）；画不画 = drawn.ts。
 // 代价（指导意见）：发布 = 这一层什么都不做；take = 随两本账交来的长度（眼睛变了 = 扫一遍表的列）；
-//   placements = 只走表里通到它的那几枝 + 按 id 排一次；placementOf = 表上按路径找那一行 + placements 那一趟；pools = 表全部走一遍；geometry = 现算那一份。
+//   placements = 摆着它的那些行 × 每行往上看一遍层的眼睛 + 一次成批读矩阵；placementOf = 表上按路径找那一行 + 往上看一遍；pools = 表全部走一遍；geometry = 现算那一份。
+// edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀第 2 条）：placements / placementOf / placementsUnder 不再从根往下走、不再问部件图（parts 参数拿掉）；
+//   位置表的先后 = 稳定（一行活着时相对别的行不变，统筹 11-27），不再是「id 从小到大」。眼睛变了照着表往下数所有的行（不用 columns()：槽号不出元婴）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀第四处）：拿掉「发布过」的记号和听发布的订阅，take 每次都翻底下两本。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十三刀）：读的那一半全读实例化物体的表（document.instances(root)），不再 walk；
 //   翻账只开表的账 + 工件的账（摆放的账收掉，统筹 11-26 B）；位置表带 ids、先后 = id 从小到大；pathOf 拿掉。画不画只问 drawn.ts。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加 listEngineHeld——引擎手里的那一份登记进 document 的名单（每个视图一行）。
 import type { AssetCursor, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
-import type { InstanceCursor, InstanceId, InstancedObjects, PartReads } from "../../lib/expansion/index.ts";
+import type { InstanceCursor, InstanceId, InstancedObjects } from "../../lib/expansion/index.ts";
 import { whyNotDrawn } from "./drawn.ts";
 import { geometryDigest, placementsDigest, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource } from "../minccino/contract/scene-source.ts";
 
@@ -55,22 +56,20 @@ export class AssetSceneSource implements SceneSource {
   readonly #root: Guid;
   readonly #eye: (layer: Guid | null) => boolean;
   readonly #eyeOpen = (l: string): boolean => this.#eye(l);
-  readonly #parts: PartReads;
   readonly #books = new Set<Book>();
   #skipped = { missing: 0, notMesh: 0, unreadable: 0 };
 
   readonly #src: Src;
   readonly #t: InstancedObjects;
   readonly #display: ShapeDisplay;
-  /** src = asset 那一层读的面 + 开工件的账的口 + 实例化物体的表（document 就是；不要写的面）。parts = 同一份工件上部件的读法（往上问「谁摆着谁」，只为少走几枝）。
+  /** src = asset 那一层读的面 + 开工件的账的口 + 实例化物体的表（document 就是；不要写的面）。
    *  eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。 */
-  constructor(src: Src, parts: PartReads, root: Guid, eye?: (layer: Guid | null) => boolean) {
+  constructor(src: Src, root: Guid, eye?: (layer: Guid | null) => boolean) {
     if (!src || typeof src.cursor !== "function" || typeof src.instances !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + instances of the workpiece (the document)");
-    if (!parts || typeof parts.places !== "function" || typeof parts.placedBy !== "function") throw new Error("AssetSceneSource: parts is the parts reads (places, placedBy, …) of the same workpiece");
     const display = src.derived?.get("ShapeDisplay") as ShapeDisplay | undefined;   // 大刀第四十七刀：照名字拿，登记形状的模块交的
     if (!display || typeof display.isShape !== "function" || typeof display.geometry !== "function" || !display.reads) throw new Error("AssetSceneSource: the document's derived ShapeDisplay is not a shape display (isShape, geometry, reads)");
     this.#display = display;
-    this.#src = src; this.#parts = parts; this.#root = root; this.#eye = eye ?? (() => true);
+    this.#src = src; this.#root = root; this.#eye = eye ?? (() => true);
     this.#t = src.instances(root);   // 表跟 document 同寿命（统筹 11-26），这里拿一次
   }
   /** 上一次全部走一遍（pools）时没画的，各几个物体。 */
@@ -91,7 +90,7 @@ export class AssetSceneSource implements SceneSource {
         if (reset) { b.assets.take(); b.inst.take(); return null; }
         const g = new Set<Guid>(), p = new Set<Guid>();
         if (!this.#translate(b, g, p)) return null;
-        if (eyes) { const c = this.#t.columns(); for (let s = 0; s < c.size; s++) if (c.alive[s] && this.#isMesh(c.asset[s])) p.add(c.asset[s]); }
+        if (eyes) this.#everyRow((id) => { const a = this.#t.asset(id); if (this.#isMesh(a)) p.add(a); });
         return { geometry: [...g], placements: [...p] };
       },
       close: (): void => { b.open = false; b.assets.close(); b.inst.close(); this.#books.delete(b); },
@@ -120,7 +119,7 @@ export class AssetSceneSource implements SceneSource {
 
   placements(pool: PoolId): PoolPlacements {
     const ids = this.#rowsOf(pool), m = new Float64Array(12 * ids.length);
-    for (let k = 0; k < ids.length; k++) m.set(this.#t.matrix(ids[k]), 12 * k);
+    this.#t.matricesInto(ids, m);
     return { count: ids.length, ids: Float64Array.from(ids), matrices: m };
   }
 
@@ -128,27 +127,21 @@ export class AssetSceneSource implements SceneSource {
     const t = this.#t, id = t.instance(path);
     if (id === undefined || whyNotDrawn(t, id, this.#eyeOpen) !== null) return null;
     const pool = t.asset(id);
-    if (!this.#isMesh(pool)) return null;
-    return this.#rowsOf(pool).includes(id) ? { pool, id } : null;   // 画得出来 = 在 placements 里（往上一路都画）
+    return this.#isMesh(pool) ? { pool, id } : null;   // 画得出来（往上一路都看过）的形状的一行 = 在 placements 里
   }
 
   /** 每一条路径下面（含它自己）画得出来的每一份摆放（大刀第三十五刀：选中的部件整个标出来）。id = placements 的 ids 里的那一个。 */
   placementsUnder(paths: readonly (readonly string[])[]): { readonly pool: PoolId; readonly id: number }[] {
     const out: { pool: PoolId; id: number }[] = [];
     if (!paths.length) return out;
-    const t = this.#t, at = new Map<Guid, Set<InstanceId>>(), seen = new Set<InstanceId>();
-    const drawnIn = (pool: Guid, id: InstanceId): boolean => {
-      let m = at.get(pool);
-      if (!m) at.set(pool, (m = new Set(this.#rowsOf(pool))));
-      return m.has(id);
-    };
+    const t = this.#t, seen = new Set<InstanceId>();
     for (const h of paths) {
       const id = t.instance(h);
       if (id === undefined) continue;
       this.#dfs(id, (r, asset) => {
         if (seen.has(r)) return false;
         seen.add(r);
-        if (this.#isMesh(asset) && drawnIn(asset, r)) out.push({ pool: asset, id: r });
+        if (this.#isMesh(asset)) out.push({ pool: asset, id: r });   // #dfs 只交画的行（往上一路都看过）= 在 placements 里
         return true;
       });
     }
@@ -170,21 +163,16 @@ export class AssetSceneSource implements SceneSource {
       for (let i = ks.length - 1; i >= 0; i--) stack.push(ks[i]);
     }
   }
-  /** pool 画得出来的每一行，id 从小到大。只往「摆着（一层一层）pool」的那几枝里走。 */
+  /** pool 画得出来的每一行，先后照表交的（稳定）。表交摆着它的全部活行，这里一行一行问画不画（往上一路看层的眼睛）。 */
   #rowsOf(pool: Guid): InstanceId[] {
     if (!this.#isMesh(pool)) return [];
-    const up = this.#above(pool);
-    if (this.#root !== pool && !up.has(this.#root)) return [];
-    const out: InstanceId[] = [];
-    this.#dfs(this.#t.root, (id, asset) => { if (asset === pool) out.push(id); return up.has(asset); });
-    return out.sort((a, b) => a - b);
+    const t = this.#t;
+    return t.instancesOf(pool).filter((id) => whyNotDrawn(t, id, this.#eyeOpen) === null);
   }
-  /** 从「谁摆着谁」往上问：哪些 asset 摆着（一层一层）pool。跟着通到它的路走，不看整个场景。 */
-  #above(pool: Guid): Set<Guid> {
-    const out = new Set<Guid>(), todo = [pool];
-    const v = this.#parts;
-    while (todo.length) for (const g of v.placedBy(todo.pop()!)) if (!out.has(g)) { out.add(g); todo.push(g); }
-    return out;
+  /** 表里每一个活行（照孩子往下数，画不画都交）。 */
+  #everyRow(visit: (id: InstanceId) => void): void {
+    const t = this.#t, stack: InstanceId[] = [t.root];
+    while (stack.length) { const id = stack.pop()!; visit(id); for (const k of t.children(id)) stack.push(k); }
   }
 
   // ───── 翻账

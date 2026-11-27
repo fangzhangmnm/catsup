@@ -3,6 +3,7 @@
 // 引擎只认自己的类型；GUID 在这里就是 string。位置过这道接口一律双精度的米；法线、方向单精度。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十三刀）：号、changedSince、留着的日志拿掉，改成开一本账（cursor / take）；几何加 tris.face、lines.edge 两个行号的对照；加 placementOf。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十三刀）：pathOf 拿掉；位置表带 ids（上游的实例 id），先后 = id 从小到大。
+// edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀）：ids 的先后改成「稳定」（一行活着时相对别的行不变），不再从小到大。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加引擎手里那一份的问法（HeldSource）和摘要的小函数——
 //   这个文件从此除了类型还有三个纯函数（零依赖、不 import 任何东西）：引擎和显示两头拍摘要用同一个（照 pixel-diff.ts 的先例）。
 
@@ -49,9 +50,9 @@ export interface PoolGeometry {
 }
 export interface PoolPlacements {
   readonly count: number;
-  /** 每个放置是上游哪一行（上游的实例 id，只在内存里、不进文件；第五十三刀）。count 个，从小到大；先后 = 矩阵的先后。 */
+  /** 每个放置是上游哪一行（上游的实例 id，只在内存里、不进文件；第五十三刀）。count 个；先后稳定：一行活着的时候，它相对别的行的先后不变（第五十四刀；新来的行可能排在任何位置）。先后 = 矩阵的先后。 */
   readonly ids: Float64Array;
-  /** 世界矩阵，每个 12 个双精度（3×4 行优先）。先后 = ids 的先后（id 从小到大）。每次交回新开的数组。 */
+  /** 世界矩阵，每个 12 个双精度（3×4 行优先）。先后 = ids 的先后。每次交回新开的数组。 */
   readonly matrices: Float64Array;
 }
 

@@ -43,7 +43,7 @@ doc.runGesture([
   { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [], selected: [], active: null } } } },
 ] as never);
 const root = readEditorScene(doc.reader, SCENE)!.root;
-const source = new AssetSceneSource(doc, doc.parts, root);
+const source = new AssetSceneSource(doc, root);
 // 大刀第三十七刀：吸附和拾取读同一份留着的世界 + 屏幕索引（作废只靠账；页面活多久它开多久）
 const snapCache = openSnapCache(doc, "Snap");
 const pickWorld = () => { const w = snapCache.world(root, []); return { w, ix: snapCache.index(w, cam, vp) }; };
