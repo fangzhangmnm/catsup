@@ -122,6 +122,9 @@ export interface Document {
   adjustLastGesture(step: HistoryStepId, commands: readonly Call[]): HistoryStepId | null;
   // ---- 修改门 ----
   setWriteLock(fn: ((what: string) => string | null) | null): void;
+  /** 锁着没有（第六十刀，名字暂定，edited 2026-11-27 by Claude Opus 5.5）：setWriteLock 交了门 = true，交 null = false。
+   *  只是问；拦照旧是写入的门、落定的门、撤销重做的门各自拦，不靠问的人。 */
+  readonly writeLocked: boolean;
   // ---- 读（这一刀原样交现成的面，不改名）----
   readonly reader: AssetReader;
   readonly dependency: DepReads;
@@ -476,6 +479,7 @@ class Doc implements Document {
 
   // ---- 修改门 ----
   setWriteLock(fn: ((what: string) => string | null) | null): void { this.#aw.gate = fn; }
+  get writeLocked(): boolean { return this.#aw.gate !== null; }
 
   // ---- 读 ----
   #table<K extends (typeof DERIVED_SLOTS)[number]>(k: K): DocumentDerived[K] {
