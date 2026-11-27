@@ -173,6 +173,14 @@ class Index implements ScreenIndex {
   prepare(x: number, y: number, r: number): Prepared[] { return this.subs.map((s) => ({ wp: s.wp, scr: s.scr, near: s.near(x, y, r) })); }
 }
 
+/** 这份索引拍成普通 JSON（名单拍照用，大刀第四十三刀）：相机戳 + 每份摆放的世界坐标、屏幕坐标、每张格子表（按格子号排）、常驻表。查的时候去重用的计数不拍。 */
+export function indexPhoto(ix: ScreenIndex | null): unknown {
+  if (!ix) return null;
+  const A = (a: ArrayLike<number>): (number | null)[] => Array.from(a, (x) => (Number.isFinite(x) ? x : null));
+  const M = (m: Map<number, number[]>): [number, number[]][] => [...m.entries()].sort((x, y) => x[0] - y[0]).map(([k, l]) => [k, [...l]]);
+  return { stamp: ix.stamp, subs: (ix as Index).subs.map((s) => ({ path: [...s.part.path], wp: A(s.wp), scr: A(s.scr), pts: M(s.pts), segs: M(s.segs), tris: M(s.tris), faces: M(s.faces), segRes: [...s.segRes], triRes: [...s.triRes], faceRes: [...s.faceRes] })) };
+}
+
 /** 这份索引留着多少字节（粗算：数组的字节 + 每个格子里每一项 8 字节）。 */
 export function indexBytes(ix: ScreenIndex): number {
   let n = 0;

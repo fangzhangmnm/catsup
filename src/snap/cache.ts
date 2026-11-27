@@ -22,7 +22,7 @@ import type { PlaceCursor } from "../../lib/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
 import { snapShapeOf, type SnapShape } from "./shape.ts";
 import { snapWorldOf, type SnapPart, type SnapWorld } from "./world.ts";
-import { buildScreenIndex, cameraStamp, type ScreenIndex } from "./screen-index.ts";
+import { buildScreenIndex, cameraStamp, indexPhoto, type ScreenIndex } from "./screen-index.ts";
 
 export interface SnapCache {
   /** 现在的世界。先取账（同步点）：几何变了的东西，丢掉它那一份样子；摆放、藏没藏、现在在哪一层变了就重摆；没变的原样交回（同一个对象）。 */
@@ -50,26 +50,46 @@ export function openSnapShapes(doc: { readonly derived: { readonly addPerAsset: 
   return doc.derived.addPerAsset<SnapShape | null>("SnapShape", { compute: (r, g) => snapShapeOf(r, g), photo: shapePhoto, loadBearing: false });
 }
 
-type Src = { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor; onChanges?(fn: (c: AssetChanges) => void): () => void };
+/** 名单上的一行（形状照 lib/derived 的 Listed 写）。 */
+interface ListedRow { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; snapshot(): Json; scratch(): Json }
+type Src = { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor; onChanges?(fn: (c: AssetChanges) => void): () => void;
+  /** 同一份 document 的名单：世界、屏幕索引各登一行（大刀第四十三刀）。 */
+  readonly derived: { add(name: string, listed: ListedRow): () => void } };
+
+/** 一份吸附世界逐栏拍成普通 JSON（路径、样子的每一列、矩阵、层级档、锁、帧）：名单拍照用（大刀第四十三刀从 test/snap-check.ts 的 snapWorldLook 搬来）。 */
+export function worldPhoto(w: SnapWorld): Json {
+  const A = (a: ArrayLike<number>): number[] => Array.from(a);
+  return JSON.parse(JSON.stringify({ frame: w.frame, parts: w.parts.map((p) => {
+    const s = p.shape;
+    return { path: p.path, tier: p.tier, locked: p.locked, matrix: A(p.matrix), asset: s.asset, tol: s.coplanarTol,
+      points: [s.points.count, A(s.points.position), A(s.points.row)], segments: [s.segments.count, A(s.segments.ends), A(s.segments.row)],
+      faces: [s.faces.count, A(s.faces.loopStart), A(s.faces.loop), A(s.faces.plane), A(s.faces.planar), A(s.faces.row)],
+      tris: [s.tris.count, A(s.tris.corners), A(s.tris.face)] };
+  }) }));
+}
 
 const samePath = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const sameMatrix = (a: Float64Array, b: Float64Array): boolean => { for (let i = 0; i < 12; i++) if (!Object.is(a[i], b[i])) return false; return true; };
 
-export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }, shapes: SnapShapes): SnapCache {
+/** name：这个视图在名单上的名字（boot 给 "Snap"），名单上登 <name>World、<name>ScreenIndex 两行（不承重）。 */
+export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }, shapes: SnapShapes, name: string): SnapCache {
   if (!src || typeof src.cursor !== "function") throw new Error("openSnapCache: src is the reader + cursor of the workpiece (the document)");
   if (!places || typeof places.cursor !== "function") throw new Error("openSnapCache: places is something with cursor() (PlaceChanges) on the same workpiece");
   if (!shapes || typeof shapes.get !== "function") throw new Error("openSnapCache: shapes is openSnapShapes(doc) of the same document");
+  if (typeof name !== "string" || !name) throw new Error("openSnapCache: name is this view's name on the derived list (e.g. \"Snap\")");
+  if (!src.derived || typeof src.derived.add !== "function") throw new Error("openSnapCache: src is the document (it has derived.add)");
   const assets = src.cursor({ json: true, tables: true }), place = places.cursor();
   assets.take(); place.take();   // 开账：从现在起记
   let open = true, dirty = true;
   let last: { root: Guid; path: readonly string[]; world: SnapWorld } | null = null;
   let lastIndex: ScreenIndex | null = null;
+  let lastCam: { pf: PointerFrame; vp: Viewport } | null = null;   // 上一次问索引的那台相机（名单拍照用）
 
   const sync = (): void => {
     const edges = place.take(), touched = assets.take();
     if (edges === null || edges.length || touched) dirty = true;
   };
-  return {
+  const cache: SnapCache = {
     world(root, activePath) {
       if (!open) throw new Error("SnapCache: closed");
       sync();
@@ -98,9 +118,24 @@ export function openSnapCache(src: Src, places: { cursor(): PlaceCursor }, shape
     index(world, pf, vp) {
       if (!open) throw new Error("SnapCache: closed");
       if (!pf.project) return null;
+      lastCam = { pf, vp };
       if (lastIndex && lastIndex.world === world && lastIndex.stamp === cameraStamp(pf, vp)) return lastIndex;
       return (lastIndex = buildScreenIndex(world, pf, vp, lastIndex));
     },
-    close() { open = false; assets.close(); place.close(); last = null; lastIndex = null; },
+    close() { open = false; offWorld(); offIndex(); assets.close(); place.close(); last = null; lastIndex = null; lastCam = null; },
   };
+  // 名单两行：留着的 = 现在问交回的那一份（先取账）；从头算的 = 不用留着的样子、从头摆（同一个根、同一层）／同一台相机从头建。rebuild = 标成要重做。
+  const offWorld = src.derived.add(`${name}World`, {
+    fault: null, loadBearing: false,
+    rebuild() { dirty = true; },
+    snapshot() { return last ? worldPhoto(cache.world(last.root, last.path)) : null; },
+    scratch() { return last ? worldPhoto(snapWorldOf(src.reader, last.root, last.path)) : null; },
+  });
+  const offIndex = src.derived.add(`${name}ScreenIndex`, {
+    fault: null, loadBearing: false,
+    rebuild() { lastIndex = null; },
+    snapshot() { return last && lastCam ? indexPhoto(cache.index(cache.world(last.root, last.path), lastCam.pf, lastCam.vp)) as Json : null; },
+    scratch() { return last && lastCam ? indexPhoto(buildScreenIndex(snapWorldOf(src.reader, last.root, last.path), lastCam.pf, lastCam.vp, null)) as Json : null; },
+  });
+  return cache;
 }

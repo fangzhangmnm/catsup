@@ -65,7 +65,7 @@ const wb = openWorkbench(WORKBENCH_KEYS);
 
 // ---------- 工具底座 ----------
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
-const snap = openSnapCache(doc, doc.placeChanges, openSnapShapes(doc));   // 样子每份 document 只开一次（大刀第四十三刀）
+const snap = openSnapCache(doc, doc.placeChanges, openSnapShapes(doc), "Snap");   // 样子每份 document 只开一次（大刀第四十三刀）
 const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
 base.setTool(wb.get(TOOL, SCENE));
 

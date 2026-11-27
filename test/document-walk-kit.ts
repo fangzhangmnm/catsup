@@ -273,7 +273,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     // 大刀第四十三刀：样子每份 document 一份、两个缓存共用；开不了就红（以前包在 try 里、抛了就静默不比吸附，统筹 11-26 拿掉）。没有部件图那张登记单 = 明着不开（照旧不查）。
     if (d.derived.list().some((x) => x.name === "PartGraph")) {
       const shapes = openSnapShapes(d);
-      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges, shapes) }));
+      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges, shapes, `Snap${k}`) }));
     }
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）

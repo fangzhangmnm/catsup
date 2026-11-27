@@ -75,7 +75,7 @@ const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7ff
 const ALL = TOOLS;   // 底座登记的全部工具（src/tools/index.ts）：加一把工具，① 自动跑到它
 
 function rig(d: Document, tools: readonly Tool[] = ALL, opts?: ToolOptionValues) {
-  const cam = camera(), snap = openSnapCache(d, d.placeChanges, openSnapShapes(d)), base = openToolBase({ doc: d, scene: SCENE, snap, tools, ...(opts ? { options: (t: string) => optionRow(t, opts) } : {}) });
+  const cam = camera(), snap = openSnapCache(d, d.placeChanges, openSnapShapes(d), "Snap"), base = openToolBase({ doc: d, scene: SCENE, snap, tools, ...(opts ? { options: (t: string) => optionRow(t, opts) } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   let t = 0;
   const P = (kind: PointerInput["kind"], x: number, y: number, mods = { shift: false, ctrl: false, alt: false }, clicks = 1): PointerInput =>
@@ -338,7 +338,7 @@ describe("工具的底座（第三十八刀）", () => {
     r.base.close(); r.snap.close();
   });
   it("⑨ 操纵手柄（第四十二刀）：点选区出手柄 → 再点换朝向 → 点空处收起 = 工件一个字节不变、历史不多一步；开没开、朝向只在工作台那一格", () => {
-    const d = makeDoc(), cam = camera(), snap = openSnapCache(d, d.placeChanges, openSnapShapes(d));
+    const d = makeDoc(), cam = camera(), snap = openSnapCache(d, d.placeChanges, openSnapShapes(d), "Snap");
     let opts: ToolOptionValues = {} as ToolOptionValues;
     const base = openToolBase({ doc: d, scene: SCENE, snap, tools: ALL, options: (t: string) => optionRow(t, opts), setOption: (t, k, v) => { const n = withOption(opts, t, k, v); if (n) opts = n; } });
     const top = cam.project({ x: 0, y: 0, z: 1 }, VP)!, g = cam.project(GROUND, VP)!;
