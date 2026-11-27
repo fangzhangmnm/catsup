@@ -37,6 +37,14 @@ export interface MeshView {
   facesOfPoint(p: number): number[];
   /** 用着这个点的角（活着的）。 */
   cornersOfPoint(p: number): number[];
+  /** 顺着角走（第六十一刀；设计第六节末）：一张面上的下一个角、上一个角；一个角 = 这张面的一条边的起点。不是活的角 = 抛。 */
+  nextCorner(c: number): number;
+  prevCorner(c: number): number;
+  /** 隔着这个角起头的那条边、别的面上走这条边的角（照行号升序；没有邻面 = 空，非流形 = 好几个）。
+   *  「绕着一个点转一圈」= c → nextCorner(cornersAcross(c)[0])。 */
+  cornersAcross(c: number): number[];
+  /** 这个角起头的那条边在边表里的行（这对点的第一行）；没有 = −1。 */
+  cornerEdge(c: number): number;
   /** 还有活着的面或边用着这个点。 */
   pointUsed(p: number): boolean;
 }
@@ -46,15 +54,24 @@ export type MeshComment = { readonly code: string; readonly [k: string]: string 
 
 /** 能改的网格。算法改几何只经它。每一下申报来历（哪一种、从谁来）；别的列填什么不归算法管。 */
 export interface EditMesh extends MeshView {
-  /** 这条命令开始时的样子（不跟着改）。 */
-  readonly start: MeshView;
-  /** 加点（新长）。meters = x y z 一组一组。交回新行。 */
+  // 第六十一刀：「这条命令开始时的样子」（start）拿掉了——没有一个操作、一个工具读它（统筹搜过）。底座直接读写表，读到的永远是现在的样子。
+  // 来历（设计第二节）：写操作的人只有三句话可说——这些点是那些点的拷贝（copyPoints）；这张新面照着那张面（how.from）；这张新面挨着那张面（how.near）。
+  //   边和角从来不用说：中层照规则推，别的列照列属性继承规则（provenance.ts）算。
+  /** 加点（凭空）。meters = x y z 一组一组。交回新行。 */
   addPoints(meters: ArrayLike<number>): number[];
+  /** 拷贝点：新点接替老点，一一对上（同一个位置、点上的列照抄）。老点之间的边、老点上的角会跟到新点上（setRing / buildFaces / addEdges 照这个推）。
+   *  「谁是谁的拷贝」只在这一条命令里有效。只是位置相同、并不接替的点用 addPoints。交回新行。 */
+  copyPoints(points: readonly number[]): number[];
   /** 挪点（全部原样）。meters 和 rows 一一对上，三个一组。 */
   movePoints(rows: readonly number[], meters: ArrayLike<number>): void;
-  /** 建面：每一圈点一张面（新长），每张面一圈角（新长），缺的边补上（新长，照环的先后、第一次见到的那一圈的方向）。
+  /** 给面换一圈点（面的行不变）。新圈上每个点的角：本来就在这张面上 = 留着那个角；是圈上某个点的拷贝、那个点不在新圈里了 = 那个角改指到新点；
+   *  都不是 = 新角（设计第二节第 3 条）。不在新圈里的老角删掉。缺的边补上（来历照第二节第 4 条）。
+   *  先放好点再换圈：按位置取值的那一段（等第一列连续的数来）用的是这一刻的位置。 */
+  setRing(face: number, ring: readonly number[]): void;
+  /** 建面：每一圈点一张面，每张面一圈角，缺的边补上（照环的先后、第一次见到的那一圈的方向）。
+   *  how[i]：{ from: 面 } = 照着那张面（面上的列照抄，角照第二节第 3 条）；{ near: 面 } = 挨着那张面（只带「跟旁边」的列，角凭空）；不给 = 凭空。
    *  交回新面、新补的边（照先后）、每张新面的一圈角（照环的先后）。 */
-  buildFaces(rings: readonly (readonly number[])[]): { readonly faces: number[]; readonly edges: number[]; readonly corners: number[][] };
+  buildFaces(rings: readonly (readonly number[])[], how?: readonly (FaceHow | undefined)[]): { readonly faces: number[]; readonly edges: number[]; readonly corners: number[][] };
   /** 补边：这对点没有边的行就加一行（新长）；有了不加。交回每一对的那一行、和其中新加的。 */
   addEdges(pairs: readonly (readonly [number, number])[]): { readonly rows: number[]; readonly added: number[] };
   /** 删面：面和它的一圈角（删除）。 */
@@ -63,17 +80,20 @@ export interface EditMesh extends MeshView {
   deleteEdges(rows: readonly number[]): void;
   /** 删点（删除）。还有面或边用着它 = 抛。 */
   deletePoints(rows: readonly number[]): void;
+  /** 给的这些里，没有面走的边、（这之后）没人用的点才删；交回删了谁。 */
+  dropUnused(points: readonly number[], edges: readonly number[]): { readonly points: number[]; readonly edges: number[] };
   /** 翻面：一圈倒过来（第一个角 = 原来的最后一个）；角的行不变、只是先后倒过来，角上的东西跟着它的点走。 */
   flipFaces(rows: readonly number[]): void;
   /** 做成了但有要抱怨的：记在这条命令的账上（胶水读得到）。 */
   comment(c: MeshComment): void;
 
-  // 这一刀没做的：调了就抛「还没做」（参数的形状做的那一刀定）
-  copyPoints(): never;
+  // 现成动作（第六十一刀乙，没批）：调了就抛「还没做」（参数的形状照设计第四节，做的那一刀定）
   splitEdge(): never;
   splitFace(): never;
   joinFaces(): never;
   joinEdges(): never;
   weldPoints(): never;
-  setRing(): never;
 }
+
+/** 建面时说的来历（设计第二节第 1 条）：照着一张面 / 挨着一张面；不给 = 凭空。 */
+export type FaceHow = { readonly from: number } | { readonly near: number };

@@ -1,4 +1,5 @@
-// src/freeform/kernel/adjacency.ts —— 读的那一半：从表现算邻接（大刀第四十刀，施工单 ai-docs/20261121-big-knife-workorder.md「第四十刀」）。
+// test/freeform-adjacency-oracle.ts —— 测试用的对照：从表现算邻接（原 src/freeform/kernel/adjacency.ts，大刀第四十刀）。
+// 第六十一刀甲（edited 2026-11-27 by Claude Opus 5.5）：产品里不再用它（底座直接读写表、反过来查数两趟建）；搬到测试里，只当「重新从表算一遍」的对照，不进产品。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 网格在表里只有六列（lib/mesh）：点的位置、角的点 / 面 / 下一个、面的第一个角、边的两个点。「这个点挨着哪些角」「这条边挨着哪些面」表里没有，这里算。
 // 规矩：
@@ -9,8 +10,8 @@
 //     各自头一回有人问的时候才建，都从开的时候拷的那份建——什么时候问、中间表改没改过，答的都是开的时候的样子。
 //   · 边 = 点对（不分先后）。表里同一对点可以有几行（老文件里有过）：edgeRows 交全部、edgeOf 交第一行。面的一条边表里没有那一行 = 照样算邻接（facesOfPair 按点对查），edgeOf = −1。
 // 工具要读的（以后选成环、扩选）也问这一个文件，不另写一份。
-import type { AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
-import { meshTablesOf, readMesh, type FaceRings, type MeshNumbers } from "../../../lib/mesh/index.ts";
+import type { AssetReader, Guid } from "../lib/asset-workpiece/index.ts";
+import { meshTablesOf, readMesh, type FaceRings, type MeshNumbers } from "../lib/mesh/index.ts";
 
 /** 点对的键（不分先后）。行号到 2^26 以内都不撞。 */
 export const pairKey = (a: number, b: number): number => (a < b ? a * 2 ** 26 + b : b * 2 ** 26 + a);

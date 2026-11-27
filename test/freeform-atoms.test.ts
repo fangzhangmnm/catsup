@@ -13,7 +13,7 @@ import type { CommandRegistry } from "../lib/command-registry/index.ts";
 import type { Call } from "../lib/undo/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
-import { adjacencyOf, type Adjacency } from "../src/freeform/kernel/adjacency.ts";
+import { adjacencyOf, type Adjacency } from "./freeform-adjacency-oracle.ts";
 import { openEditMesh, ATOMS, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
@@ -118,7 +118,7 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
   const some = (xs: number[], k: number) => { const out = new Set<number>(); for (let i = 0; i < k && xs.length; i++) out.add(pick(xs)); return [...out]; };
   const wild = rnd() < 0.2, pts = lv("point"), es = lv("edge"), fs = lv("face");
   const v3 = () => [(rnd() - 0.5) * 4, (rnd() - 0.5) * 4, (rnd() - 0.5) * 4];
-  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "writeValues"]);
+  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "writeValues", "copyPoints", "setRing", "setRing", "dropUnused"]);   // 第六十一刀甲：拷贝点、换圈、清没用的
   // 删边要先没有面走它：一条都没有时这一下先删一条边上的面（下一回就有能删的边）
   let forced: number[] | null = null;
   if (name === "deleteEdges" && !wild && es.length && !es.some((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; })) { const [a, b] = A.edgePoints(pick(es)); forced = A.facesOnPair(a, b); name = "deleteFaces"; }
@@ -129,8 +129,21 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
       case "buildFaces": {
         const rings = Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => some(pts, 3 + Math.floor(rnd() * 3)));
         if (wild) rings[0] = rnd() < 0.5 ? [pts[0], pts[0], pts[1]] : [pts[0], pts[1], 1e6];
-        A.buildFaces(rings); return;
+        const how = rings.map(() => (fs.length && rnd() < 0.4 ? (rnd() < 0.5 ? { from: pick(fs) } : { near: pick(fs) }) : undefined));   // 照着 / 挨着 / 凭空
+        A.buildFaces(rings, how); return;
       }
+      case "copyPoints": { const ps = some(pts, 1 + Math.floor(rnd() * 3)); A.copyPoints(wild ? [...ps, ps[0]] : ps); return; }
+      case "setRing": {   // 一张面：圈上的点换几个成它们的拷贝 / 加一个别的点 / 去掉一个
+        if (!fs.length) { A.setRing(wild ? -1 : 0, [0, 1, 2]); return; }
+        const f = pick(fs), ring = A.ringPoints(f), k = wild ? 1 : Math.floor(rnd() * 3);   // 坏圈那一下不先拷贝（拷贝本身会写）
+        let next = [...ring];
+        if (k === 0) { const i = Math.floor(rnd() * ring.length), [c] = A.copyPoints([ring[i]]); next[i] = c; }
+        else if (k === 1) { const other = pts.filter((p) => !ring.includes(p)); if (other.length) next.splice(Math.floor(rnd() * (ring.length + 1)), 0, pick(other)); }
+        else if (ring.length > 3) next.splice(Math.floor(rnd() * ring.length), 1);
+        if (wild) next = rnd() < 0.5 ? [next[0], next[0], ...next.slice(1)] : next.slice(0, 2);
+        A.setRing(f, next); return;
+      }
+      case "dropUnused": A.dropUnused(wild ? [-1] : some(pts, 3), some(es, 3)); return;
       case "addEdges": { A.addEdges(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => { const a = pick(pts), others = pts.filter((q) => q !== a); return [a, wild ? a : pick(others)] as const; })); return; }
       case "deleteFaces": A.deleteFaces(wild ? [-1] : forced ?? some(fs, 2)); return;
       case "deleteEdges": { const free = es.filter((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; }); A.deleteEdges(wild || !free.length ? some(es, 1) : some(free, 2)); return; }

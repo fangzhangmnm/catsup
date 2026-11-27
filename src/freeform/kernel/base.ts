@@ -1,0 +1,75 @@
+// src/freeform/kernel/base.ts —— 自由建模几何的底座：一个舒服的数据结构（第六十一刀甲；设计 ai-docs/20261127-freeform-base-provenance-and-inheritance.md 第四节「底座」、第六节）。
+// created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。只有类型。
+// user 2026-11-27：「底座不用太懂几何，只是提供一个舒服的数据结构。中层是共用的规则和几何。上层是几何拓扑算法。」「旧的adapter是同一个数据拷很多份。我们这一轮必须根治它」
+// 规矩：
+//   · 不懂几何、不懂来历、不认识任何一列的意思。只管结构那六列（点的位置；角的点、面、下一个；面的第一个角；边的两头）和行的生死。
+//   · 直接读写，不拍快照：读到的永远是现在的样子，改了马上读得到。表答不了的只有「反过来查」（点上的角、点上的边），底座自己算这一份。
+//   · 两份实现：写在表上的（edit-mesh-on-asset.ts）、内存里的（edit-mesh-in-memory.ts）。中层（edit-mesh-core.ts）只对着这里写一遍。
+//   · 行号只增（第五十七刀）：新行接在末尾，两份实现发出来的号一样。
+//   · 写的前提不满足就抛，抛之前一格不写。
+//   · 长度一律米（表里怎么存归实现）。
+
+/** 一格值：这一列这一行的数（宽度个）；空着 = null。 */
+export type Cell = readonly number[] | null;
+/** 加行时别的列给什么：列名 → 每一新行一格（和新行一一对上）。不给的列 = 空着（不许空着的列不给 = 抛）。 */
+export type Cells = Readonly<Record<string, readonly Cell[]>>;
+/** 一种图元的别的列（六列之外）：名字、宽度、能不能空着。 */
+export interface OtherColumn { readonly name: string; readonly width: number; readonly optional: boolean }
+export type BaseDomain = "point" | "edge" | "face" | "corner";
+
+/** 给面换一圈时，新圈每个位置的角从哪来。 */
+export type RingSlot =
+  | { readonly keep: number }                              // 留着这个角（它指的点不变）
+  | { readonly move: number; readonly to: number }         // 留着这个角的行，改指到点 to
+  | { readonly add: number };                              // 新角，指到这个点
+
+export interface MeshBase {
+  // ---- 读
+  pointAlive(p: number): boolean;
+  edgeAlive(e: number): boolean;
+  faceAlive(f: number): boolean;
+  cornerAlive(c: number): boolean;
+  /** 点在哪（米）。不是活的点 = 抛。 */
+  pointAt(p: number): readonly [number, number, number];
+  /** 成批：rows 里每个点三个数（米）写进 out。有一个不是活的点 = 抛，out 一格不写。 */
+  pointsAt(rows: ArrayLike<number>, out: Float64Array): void;
+  /** 边的两头（照它自己写的先后）。不是活的边 = 抛。 */
+  edgePoints(e: number): readonly [number, number];
+  /** 角的点、面、下一个。不是活的角 = 抛。 */
+  cornerPoint(c: number): number;
+  cornerFace(c: number): number;
+  cornerNext(c: number): number;
+  /** 面的第一个角。不是活的面 = 抛。 */
+  faceCorner(f: number): number;
+  // ---- 反过来查（底座自己算的那一份；照行号升序）
+  /** 指着这个点的活着的角。 */
+  cornersOfPoint(p: number): number[];
+  /** 一头是这个点的活着的边。 */
+  edgesOfPoint(p: number): number[];
+
+  // ---- 写（每一下只动结构那六列和行的生死；别的列只在加行时照 cells 原样写进去）
+  /** 加点行。meters = x y z 一组一组。交回新行。 */
+  addPoints(meters: ArrayLike<number>, cells?: Cells): number[];
+  /** 挪点。meters 和 rows 一一对上。 */
+  movePoints(rows: readonly number[], meters: ArrayLike<number>): void;
+  /** 加边行。交回新行。 */
+  addEdges(pairs: readonly (readonly [number, number])[], cells?: Cells): number[];
+  /** 换边的一头：end = 0 / 1，换成点 to。 */
+  setEdgeEnd(e: number, end: 0 | 1, to: number): void;
+  /** 加面行连同它的一圈角行：先分这几张面，再分这几张面的角（照环的先后）。交回新面、每张新面的一圈角。 */
+  addFaces(rings: readonly (readonly number[])[], faceCells?: Cells, cornerCells?: Cells): { readonly faces: number[]; readonly corners: number[][] };
+  /** 给面换一圈：新圈照 slots 的先后；新角照先后分行；不在新圈里的老角行删掉。交回新圈的角。 */
+  setRing(f: number, slots: readonly RingSlot[], newCornerCells?: Cells): number[];
+  /** 删面（连它的角）、删边（还有面走这对点 = 抛）、删点（还有角或边指着它 = 抛）。 */
+  deleteFaces(rows: readonly number[]): void;
+  deleteEdges(rows: readonly number[]): void;
+  deletePoints(rows: readonly number[]): void;
+
+  // ---- 列（给中层算值用，底座不解释）
+  /** 一种图元六列之外的列。内存里那一份没有别的列，交回空的。 */
+  columnsOf(d: BaseDomain): readonly OtherColumn[];
+  /** 按行读值。死的行也读得到（一步之内删掉的行，格还在）。列不在 = 全空着。 */
+  readCells(d: BaseDomain, column: string, rows: readonly number[]): Cell[];
+  /** 按行写值（列要已经在）。null = 空着（不许空着的列 = 抛）。 */
+  writeCells(d: BaseDomain, column: string, rows: readonly number[], cells: readonly Cell[]): void;
+}

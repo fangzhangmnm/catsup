@@ -1,28 +1,30 @@
-// src/freeform/kernel/edit-mesh-on-asset.ts —— 几何引擎接口（edit-mesh.ts）的实现一：写在 asset 的表上（只有它懂 asset）。
-// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十刀，原名 kernel/atoms.ts）；大刀第四十六刀「几何引擎收窄·上」改名、照接口收窄（edited 同日）：
-//   接口上拿掉了「点名写某一列」（writeValues → 胶水的写列的口 glue.columns）、「搬进来」（那是懂 asset 的事，不归几何）；加了成批的 pointsAt、comment；
-//   start 从「开的时候的邻接」换成接口的 MeshView（开的时候的样子，不跟着改）。行为（每个原子写什么、什么时候抛）一个字没改。
-// 规矩（第四十刀的，照旧）：
-//   · 算法只调接口，不直接写六列（点的位置、角的点 / 面 / 下一个、面的第一个角、边的两个点）。这里直接经工件的写的面（AssetWriter）写表。
-//   · 只申报来历（provenance.ts）；六列之外的列填什么由 provenance.ts 算，这里不认识任何一列的名字。写值是例外，只给胶水：胶水点名写某一列，照写、不问为什么。
-//   · 一条命令开一份（openEditMesh），命令结束就扔：开的时候读环、拷几列（adjacency.ts），别的邻接头一回有人要用时才从拷的那份建（统筹 11-26 审地基 B）；
-//     这一条命令里做过的改动记在这一份自己的账上；不跨命令留任何东西。
-//   · 每个原子做完，lib/mesh 认得出、行号列的规矩过：原子先查自己的前提（点活着、删边时没有面走它、删点时没有角和边指着它……），不满足就抛，
-//     抛之前一格不写；命令里先抛的原子之前做过的写，跟着整条命令的这一步一起撤（document 的一步）。
-//   · 长度：接口收米，表里存微米（× 1e6，和转接一样）。pointAt 交米（规矩在米上算，和老内核的容差一样）。
-// 第 7.1 节的原子：加点、挪点、建面（给一圈点，缺的边补上）、删面、删边、删点、翻面这一刀做了；另有「补边」（7.1 的表里没有单独一行——报过统筹）。
-//   分边、分面、并面、并边、焊点、拷贝点、设环留了名字，调了抛「还没做」。
+// src/freeform/kernel/edit-mesh-on-asset.ts —— 底座的实现一：写在 asset 的表上（只有它懂 asset）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十刀，原名 kernel/atoms.ts）；大刀第四十六刀改名、照接口收窄。
+// 第六十一刀甲（edited 2026-11-27 by Claude Opus 5.5；设计 ai-docs/20261127-freeform-base-provenance-and-inheritance.md 第四、六节）：
+//   拆成三层——这里只剩底座（base.ts 的 MeshBase）：直接读写表，不拍快照（原来开的时候把环平铺一份、四列各拷一份、最多五张对照表，
+//   这一条命令里新长的另记一份，「开始时的样子」也另记一份）。规则和来历归中层（edit-mesh-core.ts），算法照旧只对着 edit-mesh.ts。
+// 规矩：
+//   · 直接经工件的写的面（AssetWriter）读写表；列的柄现拿现用（表的 column() / has() 只保到这张表下一次加行）。
+//   · 表答不了的只有反过来查：开的时候数两趟建一份（reverse-lookup.ts），一条命令里结构改了照那里的办法保持对。认不认得出还是只问 lib/mesh。
+//   · 每一下先查前提，不满足就抛，抛之前一格不写；命令里先抛的之前做过的写，跟着整条命令的这一步一起撤（document 的一步）。
+//   · 长度：接口收米，表里存微米（× 1e6，和转接一样）。
+//   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
 import type { AssetReader, AssetWriter, Guid } from "../../../lib/asset-workpiece/index.ts";
 import type { ArrayTable, WritePass } from "../../../lib/undo/index.ts";
-import { adjacencyOf, pairKey } from "./adjacency.ts";
+import { meshTablesOf, readMesh } from "../../../lib/mesh/index.ts";
+import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
+import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
-import { newRowValues, NEW_GROWN, STRUCTURE, type Domain, type Provenance } from "./provenance.ts";
+import { buildReverseLookup } from "./reverse-lookup.ts";
 
 export const MICRO = 1e6;
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
+/** 六列：底座自己写，中层的规则不管。 */
+export const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze({
+  point: Object.freeze(["position"]), corner: Object.freeze(["point", "face", "next"]), face: Object.freeze(["corner"]), edge: Object.freeze(["point"]),
+});
 
-/** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的那几个方法就从这张表生出来（调了抛「还没做」），做没做只记这一处。
- *  「写值」不在这里：它是胶水的口（glue.columns.write），不是几何的原子。「搬进来」（第四十刀留过名字）拿掉了：懂 asset 的事，不归几何引擎。 */
+/** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的五个是现成动作（第六十一刀乙）。 */
 export const ATOMS: readonly { readonly name: string; readonly method: string; readonly done: boolean }[] = Object.freeze([
   { name: "加点", method: "addPoints", done: true },
   { name: "挪点", method: "movePoints", done: true },
@@ -36,14 +38,13 @@ export const ATOMS: readonly { readonly name: string; readonly method: string; r
   { name: "删边", method: "deleteEdges", done: true },
   { name: "删点", method: "deletePoints", done: true },
   { name: "焊点", method: "weldPoints", done: false },
-  { name: "拷贝点", method: "copyPoints", done: false },
-  { name: "设环", method: "setRing", done: false },
+  { name: "拷贝点", method: "copyPoints", done: true },
+  { name: "设环", method: "setRing", done: true },
   { name: "翻面", method: "flipFaces", done: true },
+  { name: "清没用的", method: "dropUnused", done: true },
 ].map((a) => Object.freeze(a)));
 
-type NotDone = "copyPoints" | "splitEdge" | "splitFace" | "joinFaces" | "joinEdges" | "weldPoints" | "setRing";
 type Domain3 = "point" | "edge" | "face";
-
 /** 胶水拿到的（算法拿不到）：写列的口、这条命令的账。 */
 export interface MeshGlue {
   readonly columns: {
@@ -51,60 +52,35 @@ export interface MeshGlue {
     read(domain: Domain3, column: string, rows: readonly number[]): (number | null)[];
     /** 写值：点名写某一列（不走来历，照写）。六列不许走这里。null = 空着（「没有」；不可以空着的列 = 抛）。
      *  type = 这一列不在、又要写数时加的那种（可以空着）；列不在时写 null = 本来就空着，什么都不加。 */
-    write(domain: Domain, column: string, type: "bool" | "i32" | "u8" | "f64", rows: readonly number[], values: readonly (number | null)[]): void;
+    write(domain: BaseDomain, column: string, type: "bool" | "i32" | "u8" | "f64", rows: readonly number[], values: readonly (number | null)[]): void;
   };
-  /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。谁是谁的一份（拷贝点）这一刀还没有原子，没有这一栏。 */
+  /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
   readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[] };
 }
 
-const notYet = (name: string) => (): never => { throw new Error(`editMesh: ${name} is not done yet (big knife 46)`); };
-/** ATOMS 里 done = false 的那几个：调了抛。表和接口对不上（表里没做的不在接口的 never 里，或者反过来）= 开模块就抛。 */
-const NOT_DONE: Pick<EditMesh, NotDone> = (() => {
-  const out: Record<string, () => never> = {};
-  for (const a of ATOMS) if (!a.done) out[a.method] = notYet(a.name);
-  const want: readonly NotDone[] = ["copyPoints", "splitEdge", "splitFace", "joinFaces", "joinEdges", "weldPoints", "setRing"];
-  if (Object.keys(out).sort().join() !== [...want].sort().join()) throw new Error(`editMesh: ATOMS says not done ${Object.keys(out).join()}, the interface says ${want.join()}`);
-  return out as unknown as Pick<EditMesh, NotDone>;
-})();
+/** 开写在表上的底座。write 不给 = 只读（写的口调了抛）。几何认不出 = unreadable。 */
+function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter; readonly pass: WritePass } | null): { readonly kind: "ok"; readonly base: MeshBase; readonly tab: (d: BaseDomain) => ArrayTable | undefined } | { readonly kind: "unreadable"; readonly detail: string } {
+  const mt = meshTablesOf(r, g);
+  if (mt.domains().includes("point") || mt.domains().includes("face")) {
+    const m = readMesh(mt);   // 认不认得出只问 lib/mesh；它交回的环不留
+    if (m.kind === "unreadable") return m;
+  }
+  const tabs = new Map<BaseDomain, ArrayTable | undefined>();
+  const tab = (d: BaseDomain): ArrayTable | undefined => { if (!tabs.has(d)) tabs.set(d, (write ? write.w : r).table(g, d) as ArrayTable | undefined); return tabs.get(d); };
+  const must = (d: BaseDomain): ArrayTable => { const t = tab(d); if (!t) throw new Error(`atoms: ${g} has no ${d} table`); return t; };
+  const W = (who: string) => { if (!write) throw new Error(`atoms.${who}: this mesh is read-only`); return write; };
+  const live = (d: BaseDomain, x: number): boolean => { const t = tab(d); return !!t && Number.isInteger(x) && x >= 0 && x < t.end && t.alive(x); };
+  const edgeHas = (e: number): boolean => { const h = must("edge").has("point"); return !h || h[e] !== 0; };   // 「有没有」说没有的边不算一头连着谁（老文件里有过）
 
-
-/** 只读的一份（工具读几何的口 ToolCtx.meshView；第四十六刀先开好、还没有工具接）：照读的这一刻算邻接、读位置；读不懂 = null。不跟着文档改：要新的再拿一份。 */
-export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
-  const a = adjacencyOf(r, g);
-  if (a.kind !== "ok") return null;
-  const adj = a.adj, P = r.table(g, "point"), E = r.table(g, "edge"), F = r.table(g, "face"), C = r.table(g, "corner");
-  const live = (t: typeof P, x: number): boolean => !!t && Number.isInteger(x) && x >= 0 && x < t.end && t.alive(x);
-  const pos = P?.column("position");
-  const at = (p: number, who: string): readonly [number, number, number] => {
-    if (!live(P, p)) throw new Error(`meshView.${who}: ${p} is not a live point`);
-    return [pos![3 * p] / MICRO, pos![3 * p + 1] / MICRO, pos![3 * p + 2] / MICRO];
-  };
-  const cornerCol = (c: number, col: "point" | "face", who: string): number => { if (!live(C, c)) throw new Error(`meshView.${who}: ${c} is not a live corner`); return C!.column(col)[c]; };
-  return {
-    pointAlive: (p) => live(P, p), edgeAlive: (e) => live(E, e), faceAlive: (f) => live(F, f), cornerAlive: (c) => live(C, c),
-    pointAt: (p) => at(p, "pointAt"),
-    pointsAt(rows, out) {
-      for (let i = 0; i < rows.length; i++) if (!live(P, rows[i])) throw new Error(`meshView.pointsAt: ${rows[i]} is not a live point`);
-      for (let i = 0; i < rows.length; i++) { const q = at(rows[i], "pointsAt"); out[3 * i] = q[0]; out[3 * i + 1] = q[1]; out[3 * i + 2] = q[2]; }
-    },
-    ringPoints: (f) => adj.ringPoints(f).slice(), edgePoints: (e) => adj.edgePoints(e),
-    ringCorners: (f) => (live(F, f) ? adj.ring(f).slice() : []), cornerPoint: (c) => cornerCol(c, "point", "cornerPoint"), cornerFace: (c) => cornerCol(c, "face", "cornerFace"),
-    edgeRowsOfPair: (x, y) => adj.edgeRows(x, y).slice(), facesOnPair: (x, y) => adj.facesOfPair(x, y).slice(),
-    edgesOfPoint: (p) => adj.edgesOfPoint(p).slice(), facesOfPoint: (p) => adj.facesOfPoint(p).slice(), cornersOfPoint: (p) => adj.cornersOfPoint(p).slice(),
-    pointUsed: (p) => adj.facesOfPoint(p).length > 0 || adj.edgesOfPoint(p).length > 0,
-  };
-}
-/** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
-export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
-  const r = adjacencyOf(w, g);
-  if (r.kind === "unreadable") return r;
-  const start = r.adj;
-  // 表的柄：一条命令里拿一次留着（每问一个点都去工件那里按名字找 = 接口这一层写啰嗦了，第四十六刀量出来的）；建表之后重拿
-  const tabs = new Map<Domain, ArrayTable | undefined>();
-  const tab = (d: Domain): ArrayTable | undefined => { if (!tabs.has(d)) tabs.set(d, w.table(g, d)); return tabs.get(d); };
-  const must = (d: Domain): ArrayTable => { const t = tab(d); if (!t) throw new Error(`atoms: ${g} has no ${d} table`); return t; };
+  // 反过来查：开的时候数两趟
+  const T = { p: tab("point"), c: tab("corner"), e: tab("edge") };
+  const cpCol = T.c ? T.c.column("point") : null, epCol = T.e ? T.e.column("point") : null, epHas = T.e ? T.e.has("point") : null;
+  const rev = buildReverseLookup(T.p?.end ?? 0,
+    T.c?.end ?? 0, (c) => (T.c!.alive(c) ? cpCol![c] : -1),
+    T.e?.end ?? 0, (e) => (T.e!.alive(e) && (!epHas || epHas[e] !== 0) ? [epCol![2 * e], epCol![2 * e + 1]] : null));
   const ensureTables = (): void => {
     if (!GEOMETRY.every((d) => !tab(d))) return;   // 一张几何的表都没有 = 空网格：第一次加东西时建六列 + 单位注记（和转接一样）
+    const { w, pass } = W("addPoints");
     const ix = (name: string, of: string, width = 1) => ({ spec: { name, type: "index" as const, of, width, optional: true as const }, data: new Int32Array(0), has: new Uint8Array(0) });
     w.addTable(pass, g, "point", 0, [{ spec: { name: "position", type: "f64", width: 3 }, data: new Float64Array(0) }]);
     w.addTable(pass, g, "corner", 0, [ix("point", "point"), ix("face", "face"), ix("next", "corner")]);
@@ -113,278 +89,243 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
     w.setTableNote(pass, g, "unit.point.position", "1e-6 m");
     tabs.clear();
   };
-
-  // ---- 这一条命令自己的账（第五十七刀：行号只增——表不再把删掉的号发给新行，所以活不活直接问表；这一条命令里新长的 = 行号不小于开的时候的末尾，
-  //      不用集合记生死。剩下的账只有两样：新长的那几行的邻接索引、开始时活着这一条命令里删掉的行（start 照它答）。）
-  const startEnd: Readonly<Record<Domain, number>> = { point: tab("point")?.end ?? 0, edge: tab("edge")?.end ?? 0, face: tab("face")?.end ?? 0, corner: tab("corner")?.end ?? 0 };
-  const liveNow = (d: Domain, x: number): boolean => { const t = tab(d); return !!t && Number.isInteger(x) && x >= 0 && x < t.end && t.alive(x); };
-  const atLoad = (d: Domain, x: number): boolean => x < startEnd[d] && liveNow(d, x);
-  const alive = (d: "point" | "edge" | "face", x: number): boolean => liveNow(d, x);
-  const bornFacesByPair = new Map<number, number[]>(), bornEdgesByPair = new Map<number, number[]>();
-  const bornEdgesByPoint = new Map<number, number[]>(), bornFacesByPoint = new Map<number, number[]>();
-  const cornersNow = new Map<number, number[]>();   // 这一条命令里建的、翻过的面：现在的角（照先后）
-  // 角（大刀第四十八刀）：和面、边、点一样
-  const bornCornersByPoint = new Map<number, number[]>();
-  const cornerAlive = (c: number): boolean => liveNow("corner", c);
-  const cornerCol = (c: number, col: "point" | "face", who: string): number => { if (!cornerAlive(c)) throw new Error(`atoms.${who}: ${c} is not a live corner`); return must("corner").column(col)[c]; };
-  const add = (m: Map<number, number[]>, k: number, v: number) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
-  /** 问法的先后：开始时就活着的（开始时的索引里只有它们）照原来的先后，后面跟新长的、照长出来的先后；死的不交。两边不重：新长的行号都不小于开的时候的末尾。 */
-  const live = (d: Domain, xs: readonly number[] | undefined, ys: readonly number[] | undefined): number[] => {
-    const out: number[] = [];
-    for (const x of xs ?? []) if (liveNow(d, x)) out.push(x);
-    for (const y of ys ?? []) if (liveNow(d, y)) out.push(y);
-    return out;
-  };
-  const cornersOfPoint = (p: number): number[] => live("corner", start.cornersOfPoint(p), bornCornersByPoint.get(p));
-  const cornersOf = (f: number): number[] => cornersNow.get(f) ?? start.ring(f).slice();
-  const ringPoints = (f: number): number[] => {
-    const cs = cornersNow.get(f);
-    if (!cs) return start.ringPoints(f).slice();
-    const cp = must("corner").column("point");   // 有效期只到这张表下一次加行：现拿现用
-    return cs.map((c) => cp[c]);
-  };
-  // 新长的边：两端直接读边表的 point 列（加行时写一次，这一条命令里不再改；行号只长不重用，新长的行号都 ≥ 开始时的末尾）
-  const edgePoints = (e: number): readonly [number, number] => {
-    if (e < startEnd.edge) return start.edgePoints(e);
-    const p = must("edge").column("point");   // 有效期只到这张表下一次加行：现拿现用
-    return [p[2 * e], p[2 * e + 1]];
-  };
-  const facesOnPair = (a: number, b: number) => live("face", start.facesOfPair(a, b), bornFacesByPair.get(pairKey(a, b)));
-  const edgeRowsOfPair = (a: number, b: number) => live("edge", start.edgeRows(a, b), bornEdgesByPair.get(pairKey(a, b)));
-  const edgesOfPoint = (p: number) => live("edge", start.edgesOfPoint(p), bornEdgesByPoint.get(p));
-  const facesOfPoint = (p: number) => live("face", start.facesOfPoint(p), bornFacesByPoint.get(p));
-  const pointUsed = (p: number) => facesOfPoint(p).length > 0 || edgesOfPoint(p).length > 0;
-  const posNow = (p: number): readonly [number, number, number] => {
-    const pos = must("point").column("position");   // 现拿现用（有效期见上）
-    return [pos[3 * p] / MICRO, pos[3 * p + 1] / MICRO, pos[3 * p + 2] / MICRO];
-  };
-
-  // ---- 开始时的样子（start）：开的时候就活着、这一条命令里删掉的行；挪之前的位置（头一回挪时记下）。不跟着改。
-  //      删掉的行的格表里照旧留着（写死行 = 抛，号也不再发），所以删掉的角的点和面直接读表，不用另记。
-  const killedAtStart = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>(), corner: new Set<number>() };
-  /** 记下这一条命令里删掉的开始时的行（新长的又删掉的不记：开始时没有它）。在表上删之前或之后叫都行。 */
-  const kill = (d: Domain, rows: readonly number[]) => { for (const x of rows) if (x < startEnd[d]) killedAtStart[d].add(x); };
-  const startPos = new Map<number, readonly [number, number, number]>();
-  const aliveAtStart = (d: Domain, x: number): boolean => Number.isInteger(x) && (killedAtStart[d].has(x) || atLoad(d, x));
-  const startCornerCol = (c: number, i: 0 | 1, who: string): number => {
-    if (!aliveAtStart("corner", c)) throw new Error(`atoms.start.${who}: ${c} was not a live corner at the start`);
-    return must("corner").column(i === 0 ? "point" : "face")[c];
-  };
-  const startView: MeshView = {
-    pointAlive: (p) => aliveAtStart("point", p), edgeAlive: (e) => aliveAtStart("edge", e), faceAlive: (f) => aliveAtStart("face", f), cornerAlive: (c) => aliveAtStart("corner", c),
-    pointAt(p) {
-      if (!aliveAtStart("point", p)) throw new Error(`atoms.start.pointAt: ${p} was not a live point at the start`);
-      return startPos.get(p) ?? posNow(p);
-    },
-    pointsAt(rows, out) {
-      for (let i = 0; i < rows.length; i++) if (!aliveAtStart("point", rows[i])) throw new Error(`atoms.start.pointsAt: ${rows[i]} was not a live point at the start`);
-      for (let i = 0; i < rows.length; i++) { const q = startPos.get(rows[i]) ?? posNow(rows[i]); out[3 * i] = q[0]; out[3 * i + 1] = q[1]; out[3 * i + 2] = q[2]; }
-    },
-    ringPoints: (f) => start.ringPoints(f).slice(), edgePoints: (e) => start.edgePoints(e),
-    ringCorners: (f) => start.ring(f).slice(), cornerPoint: (c) => startCornerCol(c, 0, "cornerPoint"), cornerFace: (c) => startCornerCol(c, 1, "cornerFace"),
-    edgeRowsOfPair: (a, b) => start.edgeRows(a, b).slice(), facesOnPair: (a, b) => start.facesOfPair(a, b).slice(),
-    edgesOfPoint: (p) => start.edgesOfPoint(p).slice(), facesOfPoint: (p) => start.facesOfPoint(p).slice(), cornersOfPoint: (p) => start.cornersOfPoint(p).slice(),
-    pointUsed: (p) => start.facesOfPoint(p).length > 0 || start.edgesOfPoint(p).length > 0,
-  };
-  const comments: MeshComment[] = [];
-
-  const checkRows = (atom: string, d: "point" | "edge" | "face", rows: readonly number[]): void => {
+  const col = (d: BaseDomain, name: string, x: number, who: string): number => { if (!live(d, x)) throw new Error(`atoms.${who}: ${x} is not a live ${d}`); return must(d).column(name)[x]; };
+  const cornerPoint = (c: number) => col("corner", "point", c, "cornerPoint");
+  const cornerNext = (c: number) => col("corner", "next", c, "cornerNext");
+  const edgePoints = (e: number): readonly [number, number] => { if (!live("edge", e)) throw new Error(`atoms.edgePoints: ${e} is not a live edge`); const p = must("edge").column("point"); return [p[2 * e], p[2 * e + 1]]; };
+  const cornersOfPoint = (p: number): number[] => rev.corners(p, (c) => live("corner", c) && must("corner").column("point")[c] === p);
+  const edgesOfPoint = (p: number): number[] => rev.edges(p, (e) => { if (!live("edge", e) || !edgeHas(e)) return false; const q = must("edge").column("point"); return q[2 * e] === p || q[2 * e + 1] === p; });
+  const ringOf = (f: number): number[] => { const first = col("face", "corner", f, "ring"), nx = must("corner").column("next"), out = [first]; for (let c = nx[first]; c !== first; c = nx[c]) out.push(c); return out; };
+  const checkRows = (who: string, d: BaseDomain, rows: readonly number[]): void => {
     const seen = new Set<number>();
-    for (const x of rows) {
-      if (!alive(d, x)) throw new Error(`atoms.${atom}: ${d} ${x} is not alive`);
-      if (seen.has(x)) throw new Error(`atoms.${atom}: ${d} ${x} is given twice`);
-      seen.add(x);
-    }
+    for (const x of rows) { if (!live(d, x)) throw new Error(`atoms.${who}: ${d} ${x} is not alive`); if (seen.has(x)) throw new Error(`atoms.${who}: ${d} ${x} is given twice`); seen.add(x); }
   };
-  const micro = (atom: string, meters: ArrayLike<number>, n: number): number[] => {
-    if (meters.length !== 3 * n) throw new Error(`atoms.${atom}: ${meters.length} numbers for ${n} points`);
+  const micro = (who: string, meters: ArrayLike<number>, n: number): number[] => {
+    if (meters.length !== 3 * n) throw new Error(`atoms.${who}: ${meters.length} numbers for ${n} points`);
     const out = new Array<number>(3 * n);
-    for (let i = 0; i < 3 * n; i++) { const v = meters[i] * MICRO; if (!Number.isFinite(v)) throw new Error(`atoms.${atom}: ${meters[i]} is not a finite length`); out[i] = v; }
+    for (let i = 0; i < 3 * n; i++) { const v = meters[i] * MICRO; if (!Number.isFinite(v)) throw new Error(`atoms.${who}: ${meters[i]} is not a finite length`); out[i] = v; }
     return out;
   };
-  /** 新行：六列之外的列由来历算（provenance.ts），六列由原子给。 */
-  const addRows = (d: Domain, count: number, structural: Record<string, number[]>): number[] => {
+  const others = (d: BaseDomain): OtherColumn[] => { const t = tab(d); return t ? t.columns().filter((c) => !STRUCTURE[d].includes(c.name)).map((c) => ({ name: c.name, width: c.width ?? 1, optional: !!c.optional })) : []; };
+  /** 加行：六列由底座给，别的列照中层给的值；值里空着的格在可以空着的列上标成空着。先查完再写。 */
+  const addRows = (d: BaseDomain, count: number, structural: Record<string, number[]>, cells: Cells | undefined, who: string): number[] => {
     if (!count) return [];
-    const t = must(d), provs: Provenance[] = new Array<Provenance>(count).fill(NEW_GROWN);
-    const values: Record<string, number[]> = { ...newRowValues(t, d, provs) };
+    const { pass } = W(who), t = must(d), values: Record<string, number[]> = {}, clear: [string, number[]][] = [];
     for (const c of t.columns()) {
-      if (!STRUCTURE[d].includes(c.name)) continue;
-      const v = structural[c.name];
-      if (v) values[c.name] = v;
-      else if (!c.optional) values[c.name] = new Array<number>(count * (c.width ?? 1)).fill(0);   // 不可以空着的行号列先占 0，下面同一个原子里马上写真的
+      if (STRUCTURE[d].includes(c.name)) { const v = structural[c.name]; if (v) values[c.name] = v; else if (!c.optional) values[c.name] = new Array<number>(count * (c.width ?? 1)).fill(0); continue; }
+      const given = cells?.[c.name], w = c.width ?? 1;
+      if (!given) { if (!c.optional) throw new Error(`atoms.${who}: ${d}.${c.name} cannot be empty, and no value came for the new rows`); continue; }
+      if (given.length !== count) throw new Error(`atoms.${who}: ${given.length} values of ${d}.${c.name} for ${count} new rows`);
+      const flat = new Array<number>(count * w).fill(0), empty: number[] = [];
+      given.forEach((v, i) => { if (v === null) { if (!c.optional) throw new Error(`atoms.${who}: ${d}.${c.name} cannot be empty`); empty.push(i); } else for (let k = 0; k < w; k++) flat[i * w + k] = v[k]; });
+      values[c.name] = flat;
+      if (empty.length) clear.push([c.name, empty]);
     }
-    return t.addRows(pass, count, values);
+    for (const name of Object.keys(cells ?? {})) if (!t.columns().some((c) => c.name === name)) throw new Error(`atoms.${who}: ${d} has no column ${name}`);
+    const rows = t.addRows(pass, count, values);
+    for (const [name, idx] of clear) t.setHas(pass, name, idx.map((i) => rows[i]), false);
+    return rows;
   };
 
-  const mesh: EditMesh = {
-    start: startView, pointAlive: (p) => alive("point", p), edgeAlive: (e) => alive("edge", e), faceAlive: (f) => alive("face", f),
-    facesOnPair, edgeRowsOfPair, edgesOfPoint, facesOfPoint, ringPoints, edgePoints, pointUsed,
-    cornerAlive, cornersOfPoint, ringCorners: (f) => (alive("face", f) ? cornersOf(f).slice() : []),
-    cornerPoint: (c) => cornerCol(c, "point", "cornerPoint"), cornerFace: (c) => cornerCol(c, "face", "cornerFace"),
-    pointAt(p) {
-      if (!alive("point", p)) throw new Error(`atoms.pointAt: ${p} is not a live point`);
-      return posNow(p);
-    },
+  const base: MeshBase = {
+    pointAlive: (p) => live("point", p), edgeAlive: (e) => live("edge", e), faceAlive: (f) => live("face", f), cornerAlive: (c) => live("corner", c),
+    pointAt(p) { if (!live("point", p)) throw new Error(`atoms.pointAt: ${p} is not a live point`); const pos = must("point").column("position"); return [pos[3 * p] / MICRO, pos[3 * p + 1] / MICRO, pos[3 * p + 2] / MICRO]; },
     pointsAt(rows, out) {
-      for (let i = 0; i < rows.length; i++) if (!alive("point", rows[i])) throw new Error(`atoms.pointsAt: ${rows[i]} is not a live point`);
+      for (let i = 0; i < rows.length; i++) if (!live("point", rows[i])) throw new Error(`atoms.pointsAt: ${rows[i]} is not a live point`);
       if (out.length < 3 * rows.length) throw new Error(`atoms.pointsAt: out has ${out.length} numbers for ${rows.length} points`);
       if (!rows.length) return;
-      const pos = must("point").column("position");   // 现拿现用：一次拿、整批读
+      const pos = must("point").column("position");
       for (let i = 0; i < rows.length; i++) { const p = rows[i]; out[3 * i] = pos[3 * p] / MICRO; out[3 * i + 1] = pos[3 * p + 1] / MICRO; out[3 * i + 2] = pos[3 * p + 2] / MICRO; }
     },
-    comment(c) {
-      if (!c || typeof c !== "object" || typeof c.code !== "string" || !c.code) throw new Error("atoms.comment: a comment is { code: string, ...numbers or strings }");
-      for (const [k, v] of Object.entries(c)) if (typeof v !== "string" && !(typeof v === "number" && Number.isFinite(v))) throw new Error(`atoms.comment: ${k} is ${String(v)}, not a string or a finite number`);
-      comments.push(Object.freeze({ ...c }));
-    },
+    edgePoints, cornerPoint, cornerNext,
+    cornerFace: (c) => col("corner", "face", c, "cornerFace"),
+    faceCorner: (f) => col("face", "corner", f, "faceCorner"),
+    cornersOfPoint, edgesOfPoint,
 
-    addPoints(meters) {
+    addPoints(meters, cells) {
       const n = meters.length / 3;
       if (!Number.isInteger(n)) throw new Error(`atoms.addPoints: ${meters.length} numbers is not x y z groups`);
       const pos = micro("addPoints", meters, n);
       if (!n) return [];
       ensureTables();
-      return addRows("point", n, { position: pos });
+      return addRows("point", n, { position: pos }, cells, "addPoints");
     },
     movePoints(rows, meters) {
       checkRows("movePoints", "point", rows);
       const pos = micro("movePoints", meters, rows.length);
-      for (const r of rows) if (!startPos.has(r) && r < startEnd.point) startPos.set(r, posNow(r));   // 开始时的样子：头一回挪之前记下（新长的开始时没有）
-      if (rows.length) must("point").set(pass, "position", rows, pos);
+      if (rows.length) must("point").set(W("movePoints").pass, "position", rows, pos);
     },
-    buildFaces(rings) {
+    addEdges(pairs, cells) {
+      for (const [a, b] of pairs) {
+        if (a === b) throw new Error(`atoms.addEdges: point ${a} to itself is not an edge`);
+        for (const p of [a, b]) if (!live("point", p)) throw new Error(`atoms.addEdges: point ${p} is not alive`);
+      }
+      if (!pairs.length) return [];
+      const pts: number[] = [];
+      for (const [a, b] of pairs) pts.push(a, b);
+      const rows = addRows("edge", pairs.length, { point: pts }, cells, "addEdges");
+      rows.forEach((e, i) => { rev.noteEdge(pairs[i][0], e); rev.noteEdge(pairs[i][1], e); });
+      return rows;
+    },
+    setEdgeEnd(e, end, to) {
+      if (!live("edge", e)) throw new Error(`atoms.setEdgeEnd: edge ${e} is not alive`);
+      if (end !== 0 && end !== 1) throw new Error(`atoms.setEdgeEnd: end ${String(end)} is not 0 or 1`);
+      if (!live("point", to)) throw new Error(`atoms.setEdgeEnd: point ${to} is not alive`);
+      const q = edgePoints(e), now: [number, number] = [q[0], q[1]];
+      now[end] = to;
+      if (now[0] === now[1]) throw new Error(`atoms.setEdgeEnd: edge ${e} would go from point ${to} to itself`);
+      must("edge").set(W("setEdgeEnd").pass, "point", [e], now);
+      rev.noteEdge(to, e);
+    },
+    addFaces(rings, faceCells, cornerCells) {
       for (const ring of rings) {
         if (ring.length < 3) throw new Error(`atoms.buildFaces: a ring of ${ring.length} points is not a face`);
         if (new Set(ring).size !== ring.length) throw new Error("atoms.buildFaces: a ring goes through one point twice");
-        for (const p of ring) if (!alive("point", p)) throw new Error(`atoms.buildFaces: point ${p} is not alive`);
+        for (const p of ring) if (!live("point", p)) throw new Error(`atoms.buildFaces: point ${p} is not alive`);
       }
-      if (!rings.length) return { faces: [], edges: [], corners: [] };
+      if (!rings.length) return { faces: [], corners: [] };
       must("face"); must("corner"); must("edge");   // 一格写之前先看三张表都在
-      // 缺的边：照环的先后，第一次见到的那一圈的方向
-      const want: [number, number][] = [], wantKeys = new Set<number>();
-      for (const ring of rings) for (let i = 0; i < ring.length; i++) {
-        const a = ring[i], b = ring[(i + 1) % ring.length], k = pairKey(a, b);
-        if (wantKeys.has(k) || edgeRowsOfPair(a, b).length) continue;
-        wantKeys.add(k); want.push([a, b]);
-      }
-      const faces = addRows("face", rings.length, {});
-      let m = 0; for (const ring of rings) m += ring.length;
+      const faces = addRows("face", rings.length, {}, faceCells, "buildFaces");
       const cp: number[] = [], cf: number[] = [];
       rings.forEach((ring, i) => { for (const p of ring) { cp.push(p); cf.push(faces[i]); } });
-      const corners = addRows("corner", m, { point: cp, face: cf });
+      const corners = addRows("corner", cp.length, { point: cp, face: cf }, cornerCells, "buildFaces");
       const next: number[] = [], first: number[] = [], perFace: number[][] = [];
       let at = 0;
-      rings.forEach((ring, i) => {
+      rings.forEach((ring) => {
         const cs = corners.slice(at, at + ring.length); at += ring.length;
-        perFace.push(cs.slice());
-        cs.forEach((c, j) => add(bornCornersByPoint, ring[j], c));
-        for (let j = 0; j < cs.length; j++) next.push(cs[(j + 1) % cs.length]);
+        perFace.push(cs);
+        cs.forEach((c, j) => { next.push(cs[(j + 1) % cs.length]); rev.noteCorner(ring[j], c); });
         first.push(cs[0]);
-        const f = faces[i];
-        cornersNow.set(f, cs);
-        for (let j = 0; j < ring.length; j++) { add(bornFacesByPair, pairKey(ring[j], ring[(j + 1) % ring.length]), f); add(bornFacesByPoint, ring[j], f); }
       });
+      const { pass } = W("buildFaces");
       must("corner").set(pass, "next", corners, next);
       must("face").set(pass, "corner", faces, first);
-      const edges = addEdgeRows(want);
-      return { faces, edges, corners: perFace };
+      return { faces, corners: perFace };
     },
-    addEdges(pairs) {
-      for (const [a, b] of pairs) {
-        if (a === b) throw new Error(`atoms.addEdges: point ${a} to itself is not an edge`);
-        for (const p of [a, b]) if (!alive("point", p)) throw new Error(`atoms.addEdges: point ${p} is not alive`);
+    setRing(f, slots, cells) {
+      if (!live("face", f)) throw new Error(`atoms.setRing: face ${f} is not alive`);
+      if (slots.length < 3) throw new Error(`atoms.setRing: a ring of ${slots.length} corners is not a face`);
+      const old = ringOf(f), mine = new Set(old), used = new Set<number>(), pts: number[] = [];
+      const cp = must("corner").column("point");
+      for (const s of slots) {
+        const c = "keep" in s ? s.keep : "move" in s ? s.move : -1;
+        if (c >= 0) { if (!mine.has(c)) throw new Error(`atoms.setRing: corner ${c} is not on face ${f}`); if (used.has(c)) throw new Error(`atoms.setRing: corner ${c} is used twice`); used.add(c); }
+        const p = "keep" in s ? cp[s.keep] : "move" in s ? s.to : s.add;
+        if (!live("point", p)) throw new Error(`atoms.setRing: point ${p} is not alive`);
+        pts.push(p);
       }
-      const want: [number, number][] = [], wantKeys = new Map<number, number>();
-      const at: (number | [number])[] = [];
-      for (const [a, b] of pairs) {
-        const k = pairKey(a, b), have = edgeRowsOfPair(a, b);
-        if (have.length) { at.push(have[0]); continue; }
-        let i = wantKeys.get(k);
-        if (i === undefined) { i = want.length; wantKeys.set(k, i); want.push([a, b]); }
-        at.push([i]);
-      }
-      if (want.length) must("edge");
-      const added = addEdgeRows(want);
-      return { rows: at.map((x) => (typeof x === "number" ? x : added[x[0]])), added };
+      if (new Set(pts).size !== pts.length) throw new Error("atoms.setRing: a ring goes through one point twice");
+      const adds = slots.filter((s): s is { readonly add: number } => "add" in s);
+      if (cells) for (const v of Object.values(cells)) if (v.length !== adds.length) throw new Error(`atoms.setRing: ${v.length} values for ${adds.length} new corners`);
+      const { pass } = W("setRing"), gone = old.filter((c) => !used.has(c));
+      const fresh = addRows("corner", adds.length, { point: adds.map((s) => s.add), face: adds.map(() => f) }, cells, "setRing");
+      let k = 0;
+      const ring = slots.map((s) => ("keep" in s ? s.keep : "move" in s ? s.move : fresh[k++]));
+      const moved = slots.filter((s): s is { readonly move: number; readonly to: number } => "move" in s);
+      if (moved.length) must("corner").set(pass, "point", moved.map((s) => s.move), moved.map((s) => s.to));
+      if (gone.length) must("corner").removeRows(pass, gone);
+      must("corner").set(pass, "next", ring, ring.map((_, j) => ring[(j + 1) % ring.length]));
+      must("face").set(pass, "corner", [f], [ring[0]]);
+      for (const s of moved) rev.noteCorner(s.to, s.move);
+      fresh.forEach((c, i) => rev.noteCorner(adds[i].add, c));
+      return ring;
     },
     deleteFaces(rows) {
       checkRows("deleteFaces", "face", rows);
       if (!rows.length) return;
       const cs: number[] = [];
-      for (const f of rows) cs.push(...cornersOf(f));   // 新长的面留在新长的索引里也不要紧：问的时候按表上活不活筛
+      for (const f of rows) cs.push(...ringOf(f));
+      const { pass } = W("deleteFaces");
       must("face").removeRows(pass, rows);
       if (cs.length) must("corner").removeRows(pass, cs);
-      kill("face", rows); kill("corner", cs); for (const f of rows) cornersNow.delete(f);
     },
     deleteEdges(rows) {
       checkRows("deleteEdges", "edge", rows);
-      for (const e of rows) { const [a, b] = edgePoints(e); if (facesOnPair(a, b).length) throw new Error(`atoms.deleteEdges: edge ${e} still has a face along it`); }
-      if (!rows.length) return;
-      must("edge").removeRows(pass, rows);
-      kill("edge", rows);
+      for (const e of rows) {
+        const [a, b] = edgePoints(e), along = (x: number, y: number) => cornersOfPoint(x).some((c) => cornerPoint(cornerNext(c)) === y);
+        if (along(a, b) || along(b, a)) throw new Error(`atoms.deleteEdges: edge ${e} still has a face along it`);
+      }
+      if (rows.length) must("edge").removeRows(W("deleteEdges").pass, rows);
     },
     deletePoints(rows) {
       checkRows("deletePoints", "point", rows);
-      for (const p of rows) if (pointUsed(p)) throw new Error(`atoms.deletePoints: point ${p} is still used by a corner or an edge`);
-      if (!rows.length) return;
-      must("point").removeRows(pass, rows);
-      kill("point", rows);
+      for (const p of rows) if (cornersOfPoint(p).length || edgesOfPoint(p).length) throw new Error(`atoms.deletePoints: point ${p} is still used by a corner or an edge`);
+      if (rows.length) must("point").removeRows(W("deletePoints").pass, rows);
     },
-    flipFaces(rows) {
-      checkRows("flipFaces", "face", rows);
-      if (!rows.length) return;
-      const cRows: number[] = [], cNext: number[] = [], fFirst: number[] = [];
-      for (const f of rows) {
-        const rev = cornersOf(f).reverse();
-        for (let j = 0; j < rev.length; j++) { cRows.push(rev[j]); cNext.push(rev[(j + 1) % rev.length]); }
-        fFirst.push(rev[0]);
-        cornersNow.set(f, rev);
-      }
-      must("corner").set(pass, "next", cRows, cNext);
-      must("face").set(pass, "corner", rows, fFirst);
+
+    columnsOf: others,
+    readCells(d, column, rows) {
+      const t = tab(d), spec = t?.columns().find((c) => c.name === column);
+      if (!t || !spec) return rows.map(() => null);
+      const w = spec.width ?? 1, data = t.column(column), h = t.has(column);
+      return rows.map((r): Cell => (!Number.isInteger(r) || r < 0 || r >= t.end || (h && h[r] === 0) ? null : Array.from({ length: w }, (_, k) => data[r * w + k])));
     },
-    ...NOT_DONE,
+    writeCells(d, column, rows, cells) {
+      if (STRUCTURE[d].includes(column)) throw new Error(`atoms.writeCells: ${d}.${column} is one of the six columns`);
+      checkRows("writeCells", d, rows);
+      if (cells.length !== rows.length) throw new Error(`atoms.writeCells: ${cells.length} values for ${rows.length} rows`);
+      const t = must(d), spec = t.columns().find((c) => c.name === column);
+      if (!spec) throw new Error(`atoms.writeCells: ${d} has no column ${column}`);
+      const w = spec.width ?? 1, setR: number[] = [], setV: number[] = [], clear: number[] = [];
+      cells.forEach((v, i) => {
+        if (v === null) { if (!spec.optional) throw new Error(`atoms.writeCells: ${d}.${column} cannot be empty`); clear.push(rows[i]); return; }
+        if (v.length !== w) throw new Error(`atoms.writeCells: ${v.length} numbers for a column ${w} wide`);
+        setR.push(rows[i]); setV.push(...v);
+      });
+      const { pass } = W("writeCells");
+      if (setR.length) t.set(pass, column, setR, setV);
+      if (clear.length) t.setHas(pass, column, clear, false);
+    },
   };
-  function addEdgeRows(want: readonly (readonly [number, number])[]): number[] {
-    if (!want.length) return [];
-    const pts: number[] = [];
-    for (const [a, b] of want) pts.push(a, b);
-    const rows = addRows("edge", want.length, { point: pts });
-    rows.forEach((e, i) => {
-      const [a, b] = want[i];
-      add(bornEdgesByPair, pairKey(a, b), e); add(bornEdgesByPoint, a, e); add(bornEdgesByPoint, b, e);
-    });
-    return rows;
-  }
+  return { kind: "ok", base, tab };
+}
+
+/** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；读不懂 = null。反过来查是开的时候数的，文档改了结构就要再拿一份。 */
+export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
+  const o = openTableBase(r, g, null);
+  return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : null;
+}
+
+/** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
+export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
+  const startEnd = { point: w.table(g, "point")?.end ?? 0, edge: w.table(g, "edge")?.end ?? 0, face: w.table(g, "face")?.end ?? 0 };
+  const o = openTableBase(w, g, { w, pass });
+  if (o.kind === "unreadable") return o;
+  const { mesh, comments } = editMeshOver(o.base, "atoms");
+  const t = (d: BaseDomain) => w.table(g, d);
+  const checkRows = (who: string, d: BaseDomain, rows: readonly number[]): void => {
+    const seen = new Set<number>(), tb = t(d);
+    for (const x of rows) { if (!tb || !Number.isInteger(x) || x < 0 || x >= tb.end || !tb.alive(x)) throw new Error(`atoms.${who}: ${d} ${x} is not alive`); if (seen.has(x)) throw new Error(`atoms.${who}: ${d} ${x} is given twice`); seen.add(x); }
+  };
   const write: MeshGlue["columns"]["write"] = (domain, column, type, rows, values) => {
     if (STRUCTURE[domain].includes(column)) throw new Error(`atoms.writeValues: ${domain}.${column} is one of the six columns; only the atoms write it`);
     if (domain === "corner") throw new Error("atoms.writeValues: corners are not done yet");
     checkRows("writeValues", domain, rows);
     if (values.length !== rows.length) throw new Error(`atoms.writeValues: ${values.length} values for ${rows.length} rows`);
     for (const v of values) if (v !== null && !Number.isFinite(v)) throw new Error(`atoms.writeValues: ${String(v)} is not a number or null`);
-    const t = must(domain), spec = t.columns().find((c) => c.name === column);
+    const tb = t(domain)!, spec = tb.columns().find((c) => c.name === column);
     if (spec && !spec.optional && values.includes(null)) throw new Error(`atoms.writeValues: ${domain}.${column} cannot be empty`);
-    const col = spec ? t.column(column) : null, has = spec ? t.has(column) : null;
+    const col = spec ? tb.column(column) : null, has = spec ? tb.has(column) : null;
     const setR: number[] = [], setV: number[] = [], clear: number[] = [];
     rows.forEach((r, i) => {
       const v = values[i], now = !spec || (has && has[r] === 0) ? null : col![r];   // null = 空着（列不在 = 都空着）
       if (now === v) return;
       if (v === null) clear.push(r); else { setR.push(r); setV.push(v); }
     });
-    if (setR.length && !spec) t.addColumn(pass, { name: column, type, optional: true });
-    if (setR.length) t.set(pass, column, setR, setV);
-    if (clear.length) t.setHas(pass, column, clear, false);
+    if (setR.length && !spec) tb.addColumn(pass, { name: column, type, optional: true });
+    if (setR.length) tb.set(pass, column, setR, setV);
+    if (clear.length) tb.setHas(pass, column, clear, false);
   };
   const read: MeshGlue["columns"]["read"] = (domain, column, rows) => {
     checkRows("readValues", domain, rows);
-    const t = must(domain), spec = t.columns().find((c) => c.name === column);
+    const tb = t(domain)!, spec = tb.columns().find((c) => c.name === column);
     if (!spec) return rows.map(() => null);
-    const col = t.column(column), h = t.has(column);
+    const col = tb.column(column), h = tb.has(column);
     return rows.map((r) => (h && h[r] === 0 ? null : col[r]));
   };
   const glue: MeshGlue = {
     columns: { read, write },
-    book: { born: (d) => { const t = tab(d), out: number[] = []; if (t) for (let x = startEnd[d]; x < t.end; x++) if (t.alive(x)) out.push(x); return out; }, comments },
+    book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments },
   };
   return { kind: "ok", mesh, glue };
 }
