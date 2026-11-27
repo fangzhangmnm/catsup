@@ -337,16 +337,18 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!doc.reopenGesture()) { closeAfter(); set({ hint: `${cur.a.title}：刚才那一步已经不在历史最上面了，没改` }); return; }
       if (!sameCalls(doc.gestureCommands, cur.calls)) { doc.cancelGesture(); closeAfter(); set({ hint: `${cur.a.title}：刚才那一步已经不在历史最上面了，没改` }); return; }
       let now: readonly Call[] | null;
+      const said: CommandComment[] = [];
       try {
         doc.rollbackToMark(0);   // 0 = 这一步的开头
-        for (const c of calls) doc.appendCommand(c.name, c.args);
+        for (const c of calls) { doc.appendCommand(c.name, c.args); said.push(...doc.lastComments()); }
         now = doc.gestureCommands;
       } catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `${cur.a.title}：没改成，还是原来那样（${why(e)}）` }); return; }
       if (sameCalls(now, cur.calls)) { doc.cancelGesture(); set({ after: { ...shown, values: next } }); return; }   // 换了值、命令一个字没变：原来那一步原样回来
       let r: "committed" | "nothing";
       try { doc.publishFrame(); r = doc.commitGesture(); }
       catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `${cur.a.title}：没改成，还是原来那样（${why(e)}）` }); return; }
-      if (r !== "committed") { doc.redo(); set({ hint: `${cur.a.title}：按这个值做出来什么都没变，刚才那一步原样留着` }); return; }   // 新的那一下什么都没变：原来那一步在重做那一头，重做回来
+      // 第四十九刀：命令查参数不过不再抛、说一句 badArgs（一格没写）= 没改成；why 只给开发，不上提示行
+      if (r !== "committed") { doc.redo(); set({ hint: said.some((c) => c.code === "badArgs") ? `${cur.a.title}：没改成，还是原来那样` : `${cur.a.title}：按这个值做出来什么都没变，刚才那一步原样留着` }); return; }   // 新的那一下什么都没变：原来那一步在重做那一头，重做回来
       after = { a: cur.a, calls: now! };
       set({ after: { ...shown, values: next }, hint: "" });
     },

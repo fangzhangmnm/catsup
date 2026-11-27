@@ -1,11 +1,12 @@
 // src/freeform/commands.ts —— 大刀第三十刀：十二条 mesh.* 上层命令（施工单 ai-docs/20261121-big-knife-workorder.md「第三十刀」）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。肉身，不是契约：这里错了，文档还是对的。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十九刀）：查参数不过改成说一句 badArgs（BadArgs + def 接住）；老内核 / 算法说不行照旧抛（refuse）。
 // 每条都是一层薄壳：查参数 → 把这样东西的几何读进老内核（kernel-bridge 的 loadKernel）→ 跑一条现成的老内核操作 → 把差写回表（writeBack）。
 // 不写新的建模算法；老内核和它的操作一行不改。登记 FREEFORM_REGISTRATION 只登命令，不交规矩、不建表；document 的标准登记不动。
 // 每条都一样的规矩：
-//   ① 元素用这样东西自己表里的行号指；换不成内核的号（不在、死了、不是整数、给了两遍）= 抛，什么都不动。
+//   ① 元素用这样东西自己表里的行号指；换不成内核的号（不在、死了、不是整数、给了两遍）= 说一句 badArgs，什么都不动（第四十九刀；以前是抛）。
 //   ② 长度一律米（表里存微米，换算归转接）。边上的 t 从这条边在表里写的第一个点那头量。
-//   ③ 东西不是自由建模的几何（lib/mesh 认不出）= 抛；一张几何的表都没有的定义 = 空网格（mesh.addPrimitive 往里加，写回时建六列 + 单位注记）。
+//   ③ 东西不是自由建模的几何（lib/mesh 认不出）= 说一句 badArgs（第四十九刀；以前是抛）；一张几何的表都没有的定义 = 空网格（mesh.addPrimitive 往里加，写回时建六列 + 单位注记）。
 //   ④ 老操作说不行（抛、交回原因、什么都没做成）= 带它的原因抛，什么都不动（内核是读进来的副本，写回之前表一格没动）。
 //   ⑤ 交回新长出来的元素的行号 { points, edges, faces } = 写回时新加的行（老内核删了又在同一个号上造的，转接看成「改了」，写进原来那一行，不算新的）。
 //   ⑥ 单独落定之后 lib/mesh 认得出、规矩 index 过（写回的承诺）。
@@ -31,7 +32,13 @@ type Pt = { x: number; y: number; z: number };
 const NONE: AddedRows = Object.freeze({ points: [], edges: [], faces: [] });
 const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
 
-function fail(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
+// 大刀第四十九刀（user：「检查参数应该是 comment」）：命令自己查参数不过 = 抛这种专门的错，def 接住改成说一句 badArgs、交回 undefined。
+//   只许在这条命令还没写任何东西时抛：写只发生在 atomic / finish 里（进去就记 mayHaveWritten）；记过了还抛 = def 当成不认识的照旧往外抛（这一步撤掉）。
+class BadArgs extends Error { constructor(m: string) { super(m); this.name = "BadArgs"; } }
+let mayHaveWritten = false;
+function fail(cmd: string, what: string): never { throw new BadArgs(`${cmd}: ${what}`); }
+/** 算法 / 老内核 / 写回说不行（规矩 ④）：普通的错，照旧往外抛。 */
+function refuse(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const has = (a: Args, k: string) => Object.prototype.hasOwnProperty.call(a, k) && a[k] !== undefined;
 
@@ -65,9 +72,10 @@ const vec = (cmd: string, field: string, v: unknown): Pt => {
   return { x: finite(cmd, `${field}[0]`, a[0]), y: finite(cmd, `${field}[1]`, a[1]), z: finite(cmd, `${field}[2]`, a[2]) };
 };
 /** 跑老操作：抛了 = 带原因再抛（规矩 ④）。 */
-function attempt<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) { return fail(cmd, `the old kernel refused: ${msg(e)}`); } }
+function attempt<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) { return refuse(cmd, `the old kernel refused: ${msg(e)}`); } }
 function finish(cmd: string, w: AssetWriter, p: WritePass, g: Guid, work: KernelWork): AddedRows {
-  try { return writeBack(w, p, g, work); } catch (e) { return fail(cmd, msg(e)); }
+  mayHaveWritten = true;
+  try { return writeBack(w, p, g, work); } catch (e) { return refuse(cmd, msg(e)); }
 }
 /** 边上的 t（规矩 ②）：表里这条边写的第一个点不是内核的 edgeA = 反过来。 */
 function tOnEdge(w: AssetWriter, g: Guid, work: KernelWork, row: number, e: number, t: number): number {
@@ -103,7 +111,7 @@ function rowsOf(cmd: string, A: MeshView, d: Dom, v: unknown, field: string): nu
   return out;
 }
 /** 跑算法 / 接口：抛了 = 带原因再抛（规矩 ④；写过的跟着这一步撤）。 */
-function atomic<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) { return fail(cmd, msg(e)); } }
+function atomic<T>(cmd: string, f: () => T): T { mayHaveWritten = true; try { return f(); } catch (e) { return refuse(cmd, msg(e)); } }
 
 /** 边上的标记（照老的 src/mesh/edge-smooth.ts markValues / isMarked 原样搬）：手标三档只动手标三列，接缝两档只动接缝那一列。
  *  「关」= 空着（null），不存 0（表里没有默认数：统筹 11-26 审地基 A）。 */
@@ -123,7 +131,15 @@ const VEC3: Shape = { kind: "tuple", of: [NUM, NUM, NUM] };
 /** 十二条命令登记进一本登记册。 */
 export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): void {
   const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) =>
-    reg.define({ name, tier: "high", doc, params, run: (w, p, a) => run(w, p, a as Args, name) });
+    reg.define({ name, tier: "high", doc, params, run: (w, p, a, comment) => {
+      const outer = mayHaveWritten;
+      mayHaveWritten = false;
+      try { return run(w, p, a as Args, name); }
+      catch (e) {
+        if (e instanceof BadArgs && !mayHaveWritten) { comment({ code: "badArgs", why: e.message }); return undefined; }   // 一格没写：说一句
+        throw e;
+      } finally { mayHaveWritten = outer; }
+    } });
 
   def("mesh.addPrimitive", "Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) to the freeform geometry; lengths in meters.", {
     guid: GUID,
@@ -189,7 +205,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       return fail(C, `${at}: a stop is {v}, {e, t} or {p}`);
     });
     const why = attempt(C, () => knifeCheck(work.kernel, f, path));
-    if (why !== null) fail(C, `the old kernel refused: ${why}`);
+    if (why !== null) refuse(C, `the old kernel refused: ${why}`);
     attempt(C, () => knife(work.kernel, f, path));
     return finish(C, w, p, g, work);
   });
@@ -204,7 +220,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const t0 = has(a, "t") ? finite(C, "t", a.t) : 0.5;
     if (!(t0 > 0 && t0 < 1)) fail(C, `t: ${t0} must be between 0 and 1`);
     const r = attempt(C, () => loopCuts(work.kernel, e, cuts, tOnEdge(w, g, work, a.edge as number, e, t0)));
-    if (!r.edges.length) fail(C, "the old kernel refused: there is no loop through this edge");
+    if (!r.edges.length) refuse(C, "the old kernel refused: there is no loop through this edge");
     return finish(C, w, p, g, work);
   });
 
