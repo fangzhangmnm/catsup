@@ -7,7 +7,7 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：命令分两级（设计 ai-docs/20261124-command-tiers-design.md，user 1.572）——
 //   登记时必给级 tier："low"（底层：照工件写的面一一对应）或 "high"（上层：各部门打包的）；list() 里每条带着。
 //   样子加第十种 union（几种里合上一种就算对）；list 加可省的 allowEmpty（默认还是非空）。
-import { CommandTable, isNumbers, type Arg, type WritePass } from "../undo/index.ts";
+import { CommandTable, isNumbers, type Arg, type CommandComment, type WritePass } from "../undo/index.ts";
 import { isGuid } from "../asset-workpiece/index.ts";
 
 /** 参数的样子：数据，能列出来给人和脚本看。十一种（统筹 11-24：第九种 record 是定义漏写、后补的；第十种 union 是第二十刀加的；第十一种 numbers 是第二十八刀加的）。 */
@@ -34,7 +34,8 @@ export interface CommandSpec<W> {
   /** 级：必给。 */
   readonly tier: Tier;
   readonly params: { readonly [key: string]: Param };
-  run(w: W, pass: WritePass, args: Args): unknown;
+  /** comment(c) = 说一句（lib/undo 的 CommandDef.run 原样递过来的；第四十九刀）。 */
+  run(w: W, pass: WritePass, args: Args, comment: (c: CommandComment) => void): unknown;
 }
 export interface CommandInfo { readonly name: string; readonly group: string; readonly tier: Tier; readonly doc: string; readonly params: { readonly [key: string]: Param } }
 
@@ -201,11 +202,11 @@ export class CommandRegistry<W> {
     const params = paramsOf(spec.params, `define ${name}: params`, true);
     const run = spec.run.bind(spec);
     this.table.define(name, {
-      run(w: W, pass: WritePass, x: Arg | undefined): unknown {
+      run(w: W, pass: WritePass, x: Arg | undefined, comment: (c: CommandComment) => void): unknown {
         if (!isDictJson(x)) throw new Error(`${name}: args is a dictionary`);
         const m = fieldsMismatch(params, x, "");
         if (m) throw new Error(`${name}: ${m}`);
-        return run(w, pass, x);
+        return run(w, pass, x, comment);
       },
     });
     this.#infos.set(name, Object.freeze({ name, group: name.slice(0, name.indexOf(".")), tier, doc: spec.doc, params }));

@@ -19,7 +19,7 @@
 //   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
 // lib/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
 import type { AssetChanges, AssetCursor, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, Sources } from "../asset-workpiece/index.ts";
-import { CommandMisuseError, sameJson, type Arg, type Call, type Gesture, type Json } from "../undo/index.ts";
+import { CommandMisuseError, sameJson, type Arg, type Call, type CommandComment, type Gesture, type Json } from "../undo/index.ts";
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
@@ -88,6 +88,9 @@ export interface Document {
   readonly gestureOpen: boolean;
   /** 开着的手势里现在的那张命令清单（没有手势开着 = null）。 */
   readonly gestureCommands: readonly Call[] | null;
+  /** 最近一次叫命令（appendCommand / modifyPreviousCommand / runGesture 里的每一条，谁最后跑算谁）时它说了什么（第四十九刀）：冻住的，没说 = 空。
+   *  下一次叫命令就换掉；那一次叫抛了 = 空；退回、重跑不碰它；不进历史、不进文件、不留清单。 */
+  lastComments(): readonly CommandComment[];
   /** 把历史最上面那一条重新打开成手势（转手 lib/undo 现成的 reopen；名字 user 定的，第二十四刀第 0 节）：撤掉它、照记下来的命令重跑一遍、每条后面一个记号。
    *  打开了 = true：gestureOpen 是 true，gestureCommands 就是那几条，之后照平常用（改上一条、回到记号、落定、取消）。
    *  打不开 = false，什么都没动（没有历史、最上面那一条不是命令的手势、有手势开着、被门拒了）。lib/undo 抛的原样抛。
@@ -318,6 +321,9 @@ class Doc implements Document {
   // ---- 手势 ----
   get gestureOpen(): boolean { return this.#aw.gestures.open !== null; }
   get gestureCommands(): readonly Call[] | null { return this.#aw.gestures.open?.calls ?? null; }
+  lastComments(): readonly CommandComment[] { return this.#aw.gestures.lastComments; }
+  /** 叫命令的三个口抛了 = 当它没说（改上一条没成时跑回原来那条、立记号被拒，都在这里收）。 */
+  #saying<T>(fn: () => T): T { try { return fn(); } catch (e) { this.#aw.gestures._forgetComments(); throw e; } }
   #open(what: string): Gesture {
     const g = this.#aw.gestures.open;
     if (!g) throw new Error(`${what}: no gesture is open`);
@@ -338,9 +344,10 @@ class Doc implements Document {
     this.#aw.gestures.begin({ label });
   }
   appendCommand(name: string, args?: Arg): unknown {
-    return this.#append(this.#open("appendCommand"), callOf(name, args));
+    return this.#saying(() => this.#append(this.#open("appendCommand"), callOf(name, args)));
   }
-  modifyPreviousCommand(name: string, args?: Arg): unknown {
+  modifyPreviousCommand(name: string, args?: Arg): unknown { return this.#saying(() => this.#modifyPrevious(name, args)); }
+  #modifyPrevious(name: string, args?: Arg): unknown {
     const g = this.#open("modifyPreviousCommand"), n = g.calls.length;
     if (!n) throw new Error("modifyPreviousCommand: the gesture has no commands yet");
     const old = g.calls[n - 1];
@@ -373,7 +380,8 @@ class Doc implements Document {
     if (this.#aw.gestures.open) return false;
     return this.#aw.gestures.reopen() !== null;
   }
-  runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[] {
+  runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[] { return this.#saying(() => this.#runGesture(commands, opts)); }
+  #runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[] {
     const open = this.#aw.gestures.open;
     if (open) throw new Error(`runGesture: the gesture ${open.label} is still open`);
     if (!Array.isArray(commands) || !commands.length) throw new Error("runGesture: commands is a non-empty list");

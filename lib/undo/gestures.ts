@@ -15,9 +15,14 @@ import { copyArgs, sameArgs, type Arg } from "./json.ts";
 
 export interface Call { readonly name: string; readonly args?: Arg }
 
+/** 命令说的一句（大刀第四十九刀；user 定的名字 comment）：做成了但有要抱怨的、或者参数不对什么都没写。一小块普通数据：代号加几个数或字。 */
+export type CommandComment = { readonly code: string; readonly [k: string]: string | number };
+
 export interface CommandDef<W> {
-  /** 照参数写。结果只看两样：进来时的样子、参数。返回值原样交回给调的人，手势不存。 */
-  run(w: W, pass: WritePass, args: Arg | undefined): unknown;
+  /** 照参数写。结果只看两样：进来时的样子、参数。返回值原样交回给调的人，手势不存。
+   *  comment(c)：说一句（只在这一次 run 里有用；c 不是 { code: 非空字符串, 其余键: 字符串或有限的数 } = 抛）。
+   *  外面叫的那一次说的记在 Gestures.lastComments；重跑（抛了之后回记号再跑、重新打开时照记下的再跑）说的不记。 */
+  run(w: W, pass: WritePass, args: Arg | undefined, comment: (c: CommandComment) => void): unknown;
 }
 
 /** 名字 → 一段能重跑的写法。表可以好几份工件共用，所以工件是跑的时候交进来的（w）。 */
@@ -101,6 +106,8 @@ interface Host<W> {
   closed(g: GestureImpl<W>): void;
   redoBack(id: number): void;
   canRedoBack(id: number): boolean;
+  /** 外面叫的那一次命令说了什么（抛了 = 空）。 */
+  said(cs: readonly CommandComment[]): void;
 }
 
 class GestureImpl<W> implements Gesture {
@@ -150,12 +157,18 @@ class GestureImpl<W> implements Gesture {
     if (sup.length) throw new CommandMisuseError(`refused when run again, and the cleanup threw (${msgOf(e)})`, { cause: e, suppressed: sup });
     throw e;
   }
-  /** 跑一条（已进门）。越权 = #misuse。抛了的原样往外抛，由调的人回去。 */
-  #raw(a: Admitted<W>): unknown {
-    const before = this.#step.marks;
-    let out: unknown, err: unknown = null, threw = false;
-    try { out = a.def.run(this.#h.w, this.#step.pass, a.call.args); }
+  /** 跑一条（已进门）。越权 = #misuse。抛了的原样往外抛，由调的人回去。said = 收它说的话（null = 重跑：照样查、不收）。 */
+  #raw(a: Admitted<W>, said: CommandComment[] | null): unknown {
+    const before = this.#step.marks, name = a.call.name;
+    let out: unknown, err: unknown = null, threw = false, live = true;
+    const comment = (c: CommandComment): void => {
+      if (!live) throw new Error(`${name}: comment after the command returned`);
+      const k = commentOf(c, name);
+      if (said) said.push(k);
+    };
+    try { out = a.def.run(this.#h.w, this.#step.pass, a.call.args, comment); }
     catch (e) { err = e; threw = true; }
+    live = false;
     if (this.#step.state !== "open") this.#misuse(`${a.call.name} closed the step (${this.#step.state})`);
     if (this.#step.marks !== before) this.#misuse(`${a.call.name} changed the marks (${before} → ${this.#step.marks})`);
     if (threw) throw err;
@@ -168,20 +181,25 @@ class GestureImpl<W> implements Gesture {
     for (const r of this.#ran) {
       if (r.after !== k) continue;
       let bad: unknown = null, threw = false;
-      try { this.#raw(this.#h.admit(r.call, "run again")); }
+      try { this.#raw(this.#h.admit(r.call, "run again"), null); }
       catch (e) { if (this.#closed) throw e; bad = e; threw = true; }
       if (threw && bad instanceof RefusedError) this.#refused(bad);
       if (threw) this.#misuse(`${r.call.name} threw when run again with the same args (${msgOf(bad)})`);
     }
   }
 
-  run(call: Call): unknown {
+  run(call: Call): unknown { return this.#run(call, true); }
+  /** @internal 重新打开时照记下的重跑：说的话不记。 */
+  _replay(call: Call): unknown { return this.#run(call, false); }
+  #run(call: Call, record: boolean): unknown {
     this.#live("run");
     const a = this.#h.admit(call, "run");
+    const said: CommandComment[] | null = record ? [] : null;
     let out: unknown;
-    try { out = this.#raw(a); }
-    catch (e) { if (!this.#closed) this.#restore(); throw e; }
+    try { out = this.#raw(a, said); }
+    catch (e) { if (record) this.#h.said(NO_COMMENTS); if (!this.#closed) this.#restore(); throw e; }
     this.#ran.push({ call: a.call, after: this.#step.marks }); this.#calls = null;
+    if (said) this.#h.said(said.length ? Object.freeze(said) : NO_COMMENTS);
     return out;
   }
   mark(): number { this.#live("mark"); return this.#step.mark(); }
@@ -220,6 +238,7 @@ export class Gestures<W> {
   readonly #wp: Workpiece;
   #open: GestureImpl<W> | null = null;
   readonly #host: Host<W>;
+  #last: readonly CommandComment[] = NO_COMMENTS;
 
   constructor(wp: Workpiece, table: CommandTable<W>, w: W) {
     if (!(table instanceof CommandTable)) throw new Error("Gestures: table is a CommandTable");
@@ -230,8 +249,13 @@ export class Gestures<W> {
       closed: (g) => { if (this.#open === g) this.#open = null; },
       canRedoBack: (id) => wp.history.peek("redo")?.id === id,
       redoBack: (id) => { if (wp.history.peek("redo")?.id === id) wp.history.redo(); },
+      said: (cs) => { this.#last = cs; },
     };
   }
+  /** 最近一次外面叫的命令（Gesture.run）说了什么：冻住的，没说 = 空。下一次叫就换掉；那一条抛了 = 空；退回、重跑不碰它；不进历史。 */
+  get lastComments(): readonly CommandComment[] { return this.#last; }
+  /** @internal 调的人那一头抛了（立记号被拒、改上一条没成又跑回原来那条）：当它没说。 */
+  _forgetComments(): void { this.#last = NO_COMMENTS; }
   get open(): Gesture | null { const g = this.#open; return g && !g.closed ? g : null; }
   /** 撤销、重做、历史的条目从这里走。 */
   get history(): History { return this.#wp.history; }
@@ -277,7 +301,7 @@ export class Gestures<W> {
     catch (e) { if (e instanceof RefusedError) return null; if (e instanceof ListenerError) late = e; else throw e; }
     const g = this.#start(m.label, m.session, { calls: m.calls, id: top.id });
     for (const c of m.calls) {
-      try { g.run(c); }
+      try { g._replay(c); }
       catch (e) {
         // 取消 = 原来那一条重做回来（越权的那条路已经重做回来了）；路上又抛了的挂在 suppressed
         const sup = [...(late ? [late] : []), ...g._abandon()];
@@ -304,4 +328,17 @@ export class Gestures<W> {
     while (pos - 1 - n >= 0 && gestureMeta(es[pos - 1 - n])?.session === s) n++;
     return Object.freeze({ session: s, count: n });
   }
+}
+
+const NO_COMMENTS: readonly CommandComment[] = Object.freeze([]);
+/** 查一句话的样子、拷一份冻住：{ code: 非空字符串, 其余键: 字符串或有限的数 }。不合 = 抛。 */
+function commentOf(c: unknown, name: string): CommandComment {
+  if (!c || typeof c !== "object" || Array.isArray(c) || Object.getPrototypeOf(c) !== Object.prototype) throw new Error(`${name}: a comment is { code, ...strings or finite numbers }`);
+  const o: Record<string, string | number> = {};
+  for (const [k, v] of Object.entries(c)) {
+    if (typeof v === "string" || (typeof v === "number" && Number.isFinite(v))) o[k] = v;
+    else throw new Error(`${name}: comment ${k} is a string or a finite number`);
+  }
+  if (typeof o.code !== "string" || !o.code) throw new Error(`${name}: a comment has a non-empty code`);
+  return Object.freeze(o) as CommandComment;
 }
