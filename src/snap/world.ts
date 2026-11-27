@@ -7,11 +7,11 @@
 //   意思同老的 WorldView.tierOf（0 自己 / 1 父母·孩子·父母的孩子 / 2 其他），按路径算。
 // 上下文的帧：根上 = 世界帧（新的线里还没有绘图轴）；进了一层 = 那一层的世界矩阵的原点和三根轴（单位化）。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
-import { walk, type Answer } from "../../lib/expansion/index.ts";
+import { drawn, walk, type Answer, type InstanceId, type InstancedObjects } from "../../lib/expansion/index.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { SnapShape } from "./shape.ts";
 
-export interface SnapPart { readonly path: readonly string[]; readonly shape: SnapShape; readonly matrix: Float64Array /* 3×4 行优先 */; readonly tier: 0 | 1 | 2;
+export interface SnapPart { /** 这一份是表里的哪一行（只在内存里；拾取交出去的是 path）。 */ readonly instance: InstanceId; readonly path: readonly string[]; readonly shape: SnapShape; readonly matrix: Float64Array /* 3×4 行优先 */; readonly tier: 0 | 1 | 2;
   /** 这一份一路传下来是不是锁着（拾取交出去；吸附不看）。 */ readonly locked: boolean }
 export interface SnapWorld { readonly parts: readonly SnapPart[]; readonly frame: { readonly origin: Pt3; readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 } }
 
@@ -30,8 +30,29 @@ export function tierOf(path: readonly string[], active: readonly string[]): 0 | 
 const WORLD = { origin: { x: 0, y: 0, z: 0 }, x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } };
 const unit = (x: number, y: number, z: number): Pt3 => { const l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
 
-/** shapeOf = 取一样东西的样子（src/snap/cache.ts 给留着的那一份或现切的那一份；大刀第四十七刀：怎么切归登记它的模块，这里不认识，必须给）。 */
-export function snapWorldOf(reader: AssetReader, root: Guid, activePath: readonly string[], shapeOf: (asset: Guid) => SnapShape | null): SnapWorld {
+/** shapeOf = 取一样东西的样子（src/snap/cache.ts 给留着的那一份或现切的那一份；大刀第四十七刀：怎么切归登记它的模块，这里不认识，必须给）。
+ *  第五十二刀第 3 步：读实例化物体的表（深度优先、孩子照部件的先后，同 walk 的先后）。画不画问 drawn（吸附不看层的眼睛：传「都开着」，行为同以前）。 */
+export function snapWorldOf(t: InstancedObjects, activePath: readonly string[], shapeOf: (asset: Guid) => SnapShape | null): SnapWorld {
+  const parts: SnapPart[] = [];
+  const shapes = new Map<Guid, SnapShape | null>();
+  const active = activePath.length > 0 ? t.instance(activePath) : undefined;
+  let frame: SnapWorld["frame"] = WORLD;
+  const eyes = (): boolean => true;
+  const visit = (id: InstanceId): void => {
+    if (!drawn(t, id, eyes)) return;   // 藏着的一路传下来：整枝都不画
+    const m = t.matrix(id), asset = t.asset(id);
+    if (id === active) frame = { origin: { x: m[3], y: m[7], z: m[11] }, x: unit(m[0], m[4], m[8]), y: unit(m[1], m[5], m[9]), z: unit(m[2], m[6], m[10]) };
+    let s = shapes.get(asset);
+    if (s === undefined) shapes.set(asset, (s = shapeOf(asset)));
+    if (s) { const path = t.path(id); parts.push({ instance: id, path, shape: s, matrix: m, tier: tierOf(path, activePath), locked: t.locked(id) }); }
+    for (const c of t.children(id)) visit(c);   // 绕回来的那一行下面本来就没有（表的规矩）
+  };
+  visit(t.root);
+  return { parts, frame };
+}
+
+/** 从头走一遍的那一份（名单的 scratch 用：从真相从头算，不读别的表）。意思同 snapWorldOf；instance 一律给 -1（从头走的没有表里的行）。 */
+export function snapWorldFromScratch(reader: AssetReader, root: Guid, activePath: readonly string[], shapeOf: (asset: Guid) => SnapShape | null): SnapWorld {
   const parts: SnapPart[] = [];
   const shapes = new Map<Guid, SnapShape | null>();
   const cut = shapeOf;
@@ -45,7 +66,7 @@ export function snapWorldOf(reader: AssetReader, root: Guid, activePath: readonl
     }
     let s = shapes.get(o.asset);
     if (s === undefined) shapes.set(o.asset, (s = cut(o.asset)));
-    if (s) parts.push({ path, shape: s, matrix: Float64Array.from(o.matrix), tier: tierOf(path, activePath), locked: o.locked });
+    if (s) parts.push({ instance: -1 as InstanceId, path, shape: s, matrix: Float64Array.from(o.matrix), tier: tierOf(path, activePath), locked: o.locked });
     return o.looped ? "skip" : "descend";   // 绕回自己的：这一份照摆、不往下走（同拾取 / 显示）
   });
   return { parts, frame };
