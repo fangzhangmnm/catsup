@@ -5,6 +5,8 @@
 //   回到记号 / 取消 / 撤销 / 重做 = 换回那一张照片。不经表的账、不经 diff，所以表那边怎么写紧都不会两边一起错。
 // 随机写：touch 的行号有升序的、乱序的、带重复的、稀疏的、整张活行（连着的段被死行隔开）、空的；夹着 set、setHas、加行、删行、
 //   立记号、回到记号、发布、落定、取消、撤销、重做；拿着的视图在 set / 删行之后接着写。每一下之后整张表的样子也和影子比。
+// 第五十七刀（edited 2026-11-27 by Claude Opus 5.5）：影子的活不活改成三种值（0 没发过 / 1 活 / 2 死），end = 最后一个不是 0 的之后；
+//   删行 = 2、号不让。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 
@@ -18,7 +20,7 @@ interface MCol { w: number; opt: boolean; i32: boolean; d: number[]; h: number[]
 interface MTab { alive: number[]; cols: Record<string, MCol> }
 type MS = Record<string, MTab>;
 const clone = (s: MS): MS => structuredClone(s);
-const aliveRows = (t: MTab) => t.alive.flatMap((x, r) => (x ? [r] : []));
+const aliveRows = (t: MTab) => t.alive.flatMap((x, r) => (x === 1 ? [r] : []));
 const endOf = (t: MTab) => { for (let r = t.alive.length - 1; r >= 0; r--) if (t.alive[r]) return r + 1; return 0; };
 function grow(t: MTab, r: number): void {
   while (t.alive.length <= r) t.alive.push(0);
@@ -39,7 +41,7 @@ function modelDiff(before: MS, now: MS): unknown {
     const b = before[name], n = now[name], rows: number[] = [], added: number[] = [], removed: number[] = [], cols = new Set<string>();
     const len = Math.max(b.alive.length, n.alive.length);
     for (let r = 0; r < len; r++) {
-      const ab = b.alive[r] ?? 0, an = n.alive[r] ?? 0;
+      const ab = (b.alive[r] ?? 0) === 1, an = (n.alive[r] ?? 0) === 1;
       if (ab && !an) removed.push(r);
       else if (!ab && an) added.push(r);
       else if (ab && an) {
@@ -174,7 +176,7 @@ function walk(seed: number, steps: number, st: Stats): void {
       // 删行
       const tab = rnd() < 0.8 ? "t" : "u", mt = cur[tab], rows = aliveRows(mt).filter(() => rnd() < 0.08);
       a.table(tab)!.removeRows(s.pass, rows);
-      for (const r of rows) mt.alive[r] = 0;
+      for (const r of rows) mt.alive[r] = 2;   // 号不让出来
     } else if (q < 0.7) {
       s.mark(); marks.push(clone(cur)); drop();
     } else if (q < 0.75) {

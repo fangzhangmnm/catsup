@@ -1,16 +1,15 @@
 // test/undo-arrays-kit.ts —— 稠密数组组件给合同测试用的 subject（大刀第一刀第三小段；不叫 .test.ts 的工具文件）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 lib/undo/index.ts。
 // 影子 = 每张表：一个编号（认身份）、活着的行、每列（编号、spec、每个活行的值和有没有）。死行的值不存（没有意义）。
-// 第五十六刀前的元婴修（edited 2026-11-27 by Claude Opus 5.5）：「这一步里删过的行号」跟着记号退（立记号存一份、回到记号换回那一份）。
+// 第五十七刀（edited 2026-11-27 by Claude Opus 5.5）：行号只增——影子记 end（最后一个发过的号之后），加行从 end 往后发，删行不让号；
+//   撤销 / 回到记号时 end 跟着照片退。原来那本「这一步里删过的行号」和三个钩子都没了。
 // 组件那边的身份：表对象、列的 spec 对象各配一个编号（WeakMap），整张换、删了又加回同名的 = 新编号。
 import * as U from "../lib/undo/index.ts";
 import type { Subject } from "./undo-contract.ts";
 
 interface SCol { uid: number; spec: U.ColumnSpec; vals: Map<number, number[]>; has: Map<number, number> }
-interface STab { uid: number; alive: Set<number>; cols: SCol[] }
-export interface ArraysH { readonly a: U.Arrays; shadow: Map<string, STab>; readonly tabUid: WeakMap<object, number>; readonly colUid: WeakMap<object, number>; next: number;
-  /** 这一步里删过的行号，按表的编号（第二十四刀第 1 节；开新的一步清）。第五十六刀：回到记号 = 账也回到记号那时（killedAt = 每个记号那时的账）。 */
-  killed: Map<number, Set<number>>; readonly killedAt: Map<number, Set<number>>[] }
+interface STab { uid: number; alive: Set<number>; end: number; cols: SCol[] }
+export interface ArraysH { readonly a: U.Arrays; shadow: Map<string, STab>; readonly tabUid: WeakMap<object, number>; readonly colUid: WeakMap<object, number>; next: number }
 type Snap = [string, number, number, number, number[], [number, U.ColumnSpec, (number[] | string)[]][]][];
 const NONE = "∅";
 const pick = <T>(xs: readonly T[], rnd: () => number): T => xs[Math.floor(rnd() * xs.length)];
@@ -31,7 +30,7 @@ function randSpec(name: string, rnd: () => number): U.ColumnSpec {
   const type = pick(TYPES, rnd), w = type === "bool" ? 1 : 1 + Math.floor(rnd() * 3);
   return { name, type, ...(type === "index" ? { of: pick(["point", "corner"], rnd) } : {}), ...(w !== 1 ? { width: w } : {}), ...(type === "index" || rnd() < 0.3 ? { optional: true } : {}) };   // 第二十六刀：行号列必须 optional
 }
-const endOf = (t: STab) => (t.alive.size ? Math.max(...t.alive) + 1 : 0);
+const endOf = (t: STab) => t.end;
 
 function photoA(h: ArraysH): string {
   const out: Snap = [];
@@ -56,8 +55,8 @@ function photoS(h: ArraysH): string {
 }
 function restoreS(h: ArraysH, s: string): void {
   const m = new Map<string, STab>();
-  for (const [name, uid, , , rows, cols] of JSON.parse(s) as Snap) {
-    m.set(name, { uid, alive: new Set(rows), cols: cols.map(([cu, spec, cells]) => {
+  for (const [name, uid, end, , rows, cols] of JSON.parse(s) as Snap) {
+    m.set(name, { uid, alive: new Set(rows), end, cols: cols.map(([cu, spec, cells]) => {
       const vals = new Map<number, number[]>(), has = new Map<number, number>();
       rows.forEach((r, i) => { const c = cells[i]; if (c === NONE) { vals.set(r, new Array(W(spec)).fill(0)); has.set(r, 0); } else { vals.set(r, c as number[]); has.set(r, 1); } });
       return { uid: cu, spec, vals, has };
@@ -98,7 +97,7 @@ function normA(r: object): { key: string } {
 
 /** 照影子造一张表的初始数据（loadTable / addTable 用），同时登记影子。 */
 function makeTable(h: ArraysH, name: string, rnd: () => number): { rows: number; cols: U.ColumnInit[]; st: STab } {
-  const rows = Math.floor(rnd() * 5), cols: U.ColumnInit[] = [], st: STab = { uid: ++h.next, alive: new Set(Array.from({ length: rows }, (_, i) => i)), cols: [] };
+  const rows = Math.floor(rnd() * 5), cols: U.ColumnInit[] = [], st: STab = { uid: ++h.next, alive: new Set(Array.from({ length: rows }, (_, i) => i)), end: rows, cols: [] };
   const names = ["p", "q", "r", "s"].filter(() => rnd() < 0.6);
   for (const cn of names) {
     const spec = randSpec(cn, rnd), w = W(spec);
@@ -123,7 +122,7 @@ export function arraysSubject(name: string): Subject<ArraysH> {
   return {
     name,
     make: (wp, rnd) => {
-      const h: ArraysH = { a: new U.Arrays(wp, name, { devChecks: true }), shadow: new Map(), tabUid: new WeakMap(), colUid: new WeakMap(), next: 0, killed: new Map(), killedAt: [] };
+      const h: ArraysH = { a: new U.Arrays(wp, name, { devChecks: true }), shadow: new Map(), tabUid: new WeakMap(), colUid: new WeakMap(), next: 0 };
       const { rows, cols, st } = makeTable(h, "t1", rnd);
       h.a.loadTable("t1", rows, cols);
       register(h, "t1", st);
@@ -133,15 +132,10 @@ export function arraysSubject(name: string): Subject<ArraysH> {
     snap: photoA,
     shadow: photoS,
     restore: restoreS,
-    stepBegan: (h) => { h.killed.clear(); h.killedAt.length = 0; },
-    marked: (h) => { h.killedAt.push(copyKilled(h.killed)); },
-    rewound: (h, k) => { h.killed = k === 0 ? new Map() : copyKilled(h.killedAt[k - 1]); h.killedAt.length = k; },
     diff: expected,
     norm: normA,
   };
 }
-
-const copyKilled = (m: Map<number, Set<number>>) => new Map([...m].map(([k, v]) => [k, new Set(v)]));
 
 function expectThrow(f: () => void, what: string): "threw" {
   try { f(); } catch { return "threw"; }
@@ -166,10 +160,8 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
   const q = rnd();
   if (q < 0.2) {
     const k = Math.floor(rnd() * 4);
-    // 先照影子算给哪几行：最小的洞先填，填完接在 end 后面；这一步里删过的行号跳过（第二十四刀第 1 节）
-    const want: number[] = [], end = endOf(st), K = h.killed.get(st.uid);
-    for (let x = 0; x < end && want.length < k; x++) if (!st.alive.has(x) && !K?.has(x)) want.push(x);
-    for (let x = end; want.length < k; x++) if (!K?.has(x)) want.push(x);
+    // 先照影子算给哪几行：从 end 往后发，不找洞（第五十七刀）
+    const want = Array.from({ length: k }, (_, i) => st.end + i);
     // 第二十六刀：不可空的列一律跟着新行给值；可空的列随机给（给 = 有值）或不给（= 空着）；偶尔故意漏一列不可空的 = 当场抛、什么都没变
     const values: Record<string, number[]> = {};
     for (const c of st.cols) if (!c.spec.optional || rnd() < 0.5) values[c.spec.name] = Array.from({ length: k * W(c.spec) }, () => randVal(c.spec.type, rnd));
@@ -177,6 +169,7 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     if (k > 0 && must.length && rnd() < 0.08) { const drop = pick(must, rnd).spec.name; const v2 = { ...values }; delete v2[drop]; return expectThrow(() => t.addRows(pass, k, v2), "addRows without a column that is not optional"); }
     const got = t.addRows(pass, k, values);
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`addRows(${k}) gave ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+    st.end += got.length;
     got.forEach((x, i) => { st.alive.add(x); for (const c of st.cols) { const w = W(c.spec), v = values[c.spec.name]; c.vals.set(x, v ? v.slice(i * w, i * w + w) : new Array(w).fill(0)); c.has.set(x, v ? 1 : 0); } });
     return "ok";
   }
@@ -184,9 +177,7 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     if (rnd() < 0.15) return expectThrow(() => t.removeRows(pass, alive.length ? [alive[0], alive[0]] : [99]), "removeRows twice / dead");
     const rs = alive.filter(() => rnd() < 0.35);
     t.removeRows(pass, rs);
-    let K = h.killed.get(st.uid);
-    if (!K) h.killed.set(st.uid, (K = new Set()));
-    for (const x of rs) { st.alive.delete(x); K.add(x); }
+    for (const x of rs) st.alive.delete(x);   // 号不让出来，end 不动
     return "ok";
   }
   if (q < 0.4) {

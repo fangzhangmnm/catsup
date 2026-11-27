@@ -211,21 +211,24 @@ describe("lib/undo 第一刀的账", () => {
     s = wp.begin(); t.addColumn(s.pass, { name: "p", type: "i32", optional: true }); s.commit();
     eq([t.has("p")![0], t.column("p")[0]].join(","), "0,0", "加一列不给数 = 全是「没有」、0");
   });
-  it("⑤ 加行不扫整张表：没有洞一行都不看；有洞只看到要填的那几个洞为止", () => {
+  it("⑤ 行号只增（第五十七刀）：加行接在末尾、不找洞；删掉的号不让出来、末尾不缩；撤掉一次加行把号还回去、末尾退回；死行数和一行字节", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
-    a.loadTable("t", 1000, [{ spec: { name: "x", type: "i32" }, data: new Int32Array(1000) }]);
-    // 写明的例外（统筹 11-22）：「一行都不看」不量时间就只能读表上这个测试用的内部计数，所以这里绕过公开面读 _looked。
-    const t = a.table("t")!, looked = () => (t as unknown as { _looked: number })._looked;
+    a.loadTable("t", 1000, [{ spec: { name: "x", type: "i32" }, data: new Int32Array(1000) }, { spec: { name: "o", type: "f64", width: 3, optional: true }, data: new Float64Array(3000), has: new Uint8Array(1000) }]);
+    const t = a.table("t")!;
+    eq(t.rowBytes, 1 + 4 + (3 * 8 + 1), "一行 = 活不活一格 + i32 + 三格 f64 和它的「有没有」");
     const X = (n: number) => ({ x: new Int32Array(n) });   // 第二十六刀：x 不可空，值跟着新行递
     let s = wp.begin(); eq(t.addRows(s.pass, 5, X(5)).join(","), "1000,1001,1002,1003,1004"); s.commit();
-    eq(looked(), 0, "没有洞");
-    s = wp.begin(); t.removeRows(s.pass, [900, 500]); s.commit();
-    s = wp.begin(); eq(t.addRows(s.pass, 1, X(1)).join(","), "500"); s.commit();
-    eq(looked(), 1, "从最小的洞开始看");
-    s = wp.begin(); eq(t.addRows(s.pass, 2, X(2)).join(","), "900,1005"); s.commit();
-    eq(looked(), 1 + 400, "只看到 900 为止");
+    s = wp.begin(); t.removeRows(s.pass, [900, 500, 1004]); s.commit();
+    eq([t.end, t.count, t.dead].join(","), "1005,1002,3", "删了末尾那一行，末尾也不缩");
+    s = wp.begin(); eq(t.addRows(s.pass, 1, X(1)).join(","), "1005", "不填 500、900"); s.commit();
+    s = wp.begin(); eq(t.addRows(s.pass, 2, X(2)).join(","), "1006,1007"); s.commit();
+    wp.history.undo();
+    eq([t.end, t.count, t.dead].join(","), "1006,1003,3", "撤掉加行：号还回去、末尾退回");
+    wp.history.undo();
+    eq([t.end, t.dead].join(","), "1005,3", "再撤一次：末尾退到最后一个发过的号之后（1004 死着，算发过）");
+    s = wp.begin(); eq(t.addRows(s.pass, 2, X(2)).join(","), "1005,1006", "还回来的号接着发"); s.commit();
     wp.history.undo(); wp.history.undo();
-    s = wp.begin(); eq(t.addRows(s.pass, 2, X(2)).join(","), "500,900", "撤销放回去的洞照样先填最小的"); s.commit();
+    eq([t.end, t.count, t.dead].join(","), "1005,1005,0", "撤掉删行：活回来，死行数归零");
   });
   it("⑦ 开发检查：强行改读出来的整列，下一次发布抛；表长大时换下来的旧数组填毒值", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
@@ -460,22 +463,22 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
     const r = walk([arraysSubject("a")], seed, 800);
     assert(r.threw > 0 && (r.moves.commit ?? 0) > 20, JSON.stringify(r));
   });
-  it("addRows 只看表现在的样子：先填最小的洞、再接在 end 后面；同一个样子上再做一遍给一样的行号；新行是给的值、optional 不给的是「没有」（第二十六刀：没有默认数）", () => {
+  it("addRows 只看表现在的样子：从 end 往后发（第五十七刀：不填洞）；同一个样子上再做一遍给一样的行号；新行是给的值、optional 不给的是「没有」（第二十六刀：没有默认数）", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
     a.loadTable("t", 6, [{ spec: { name: "x", type: "i32" }, data: [1, 2, 3, 4, 5, 6] }, { spec: { name: "o", type: "f64", optional: true, width: 2 }, data: new Array(12).fill(1.5) }]);
     const t = a.table("t")!;
     let s = wp.begin(); t.removeRows(s.pass, [1, 4, 5]); s.commit();
-    eq(t.end, 4, "end = 最大的活行 + 1"); eq(t.count, 3);
+    eq(t.end, 6, "end = 最后一个发过的号之后（死行也算发过）"); eq(t.count, 3); eq(t.dead, 3);
     s = wp.begin();
     const k = s.mark();
     const first = t.addRows(s.pass, 3, { x: [7, 8, 9] });
-    eq(first.join(","), "1,4,5", "洞 1，再接 end 后面的 4、5");
-    eq([t.column("x")[1], t.column("x")[4], t.column("x")[5]].join(","), "7,8,9"); eq([t.has("o")![1], t.has("o")![4]].join(","), "0,0");
+    eq(first.join(","), "6,7,8", "接在 end 后面");
+    eq([t.column("x")[6], t.column("x")[7], t.column("x")[8]].join(","), "7,8,9"); eq([t.has("o")![6], t.has("o")![7]].join(","), "0,0");
     s.rewindTo(k);
-    eq(t.end, 4); eq(t.alive(1), false);
+    eq(t.end, 6); eq(t.alive(6), false);
     eq(t.addRows(s.pass, 3, { x: [7, 8, 9] }).join(","), first.join(","), "预演重跑同一条命令 = 同样的行号");
     s.rewindTo(0); s.cancel();
-    eq(t.column("x")[1], 2, "取消之后死行里的原值都回来了（洞被填过又退回）");
+    eq([t.end, t.column("x")[1]].join(","), "6,2", "取消之后 end 回来；死行里的原值一直留着（号不让出来）");
   });
   it("写之前的口（第八刀第 2 节）：表的九种写都叫到，交的是 { table, column }（不对着某一列 = null；同一列的写交同一个对象）；它抛 = 值、账、记号都没动", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");

@@ -295,7 +295,6 @@ export class Arrays implements WorkpieceComponent<Rec> {
   private _views: Touch[] = [];
   /** 开着的账（第二十三刀第 1 节）。 */
   private readonly _cursors = new Set<{ acc: CurAcc }>();
-  /** @internal 这一步里删过行的表（第二十四刀第 1 节；落定 / 取消时清）。 */ readonly _killedTabs = new Set<Tab>();
 
   /** @internal 开发和测试用的自查开着没有。 */ readonly _devChecks: boolean;
   /** devChecks（开发和测试用）：每次发布之前查有没有人绕过表直接改了数组；表长大时换下来的旧数组整条填毒值。 */
@@ -507,10 +506,8 @@ export class Arrays implements WorkpieceComponent<Rec> {
   private _undoOne(e: LogEntry): void {
     switch (e.t) {
       case "addRows": this._noteCur(e.tab.name, "rows"); for (const r of e.rows) e.tab._setAlive(r, 0); return;
-      // 撤删行：行活回来，行号也从「这一步删过、不再发」的账上拿掉（账 = 现在还算数的删行记录删掉的行号）。
-      //   准：行号上账只在被删那一刻（被删前它活着）；再活过来只有撤这次删、或者重新发（账上的不发），所以撤删时它在账上一定是这次删放的。
-      //   撤加行（行死掉）不上账：记号那时这一行本来就不存在。
-      case "removeRows": this._noteCur(e.tab.name, "rows"); for (const r of e.rows) { e.tab._setAlive(r, 1); e.tab._killed?.delete(r); } return;
+      // 撤加行 = 这几个号回到「没发过」（0），末尾退回去；撤删行 = 活回来（1）。第五十七刀：发号只看末尾，没有别的账要跟着退。
+      case "removeRows": this._noteCur(e.tab.name, "rows"); for (const r of e.rows) e.tab._setAlive(r, 1); return;
       case "addCol": e.tab._putCol(e.col.spec.name, undefined, null); return;
       case "removeCol": e.tab._putCol(e.col.spec.name, e.col, e.order); return;
       case "addTable": this._setTable(e.name, undefined, null); return;
@@ -535,8 +532,6 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
     this._log = []; this._marks = []; this._segs = [this._book(K_SEG)]; this._step = this._book(K_STEP);
-    for (const t of this._killedTabs) t._killed = null;
-    this._killedTabs.clear();
     return rec && ch ? { rec } : null;
   }
   swap(rec: Rec): Rec {
@@ -586,7 +581,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
   dispose(_rec: Rec): void { /* 记录里只有数组和对象的引用，交给垃圾回收 */ }
   changes(since: "step" | "publish"): ArraysChanges | null {
     const base = since === "step" ? this._step : this._pub;
-    if (since === "publish" && this._devChecks) this._checkPhoto();
+    if (since === "publish" && this._devChecks) { this._checkPhoto(); for (const t of this._tables.values()) t._checkZerosAtTail(); }
     const ch = diff(this, base);
     if (since === "publish") { this._dropViews(); this._pub = this._book(K_PUB); if (this._devChecks) this._takePhoto(); }
     return ch;
@@ -655,7 +650,7 @@ function diff(a: Arrays, base: Base): ArraysChanges | null {
     if (base.tables.has(tab.name) && bt !== tab) continue;   // 整张换过的不进 tables
     const ab = base.alive.get(tab), added = new Int32Array(ab ? ab.n : 0), removed = new Int32Array(ab ? ab.n : 0);
     let nAdded = 0, nRemoved = 0;
-    if (ab) for (let i = 0; i < ab.n; i++) { const r = ab.rows[i], b = ab.bits[i], n = tab._alive[r] ?? 0; if (b && !n) removed[nRemoved++] = r; else if (!b && n) added[nAdded++] = r; }
+    if (ab) for (let i = 0; i < ab.n; i++) { const r = ab.rows[i], b = ab.bits[i], n = tab._alive[r] ?? 0; if (b === 1 && n !== 1) removed[nRemoved++] = r; else if (b !== 1 && n === 1) added[nAdded++] = r; }
     const colsAdded: string[] = [], colsRemoved: string[] = [];
     const cb = base.cols.get(tab);
     for (const [name, before] of cb ?? []) {
@@ -678,7 +673,7 @@ function diff(a: Arrays, base: Base): ArraysChanges | null {
       let any = false;
       for (let i = 0; i < bk.n; i++) {
         const r = bk.rows[i], wasAlive = ab ? ab.before(r) : (tab._alive[r] ?? 0);
-        if (!wasAlive || !tab._alive[r]) continue;
+        if (wasAlive !== 1 || tab._alive[r] !== 1) continue;
         if (bookDiffers(bk, i)) { rows[nRows++] = r; any = true; }
       }
       if (any) cols.push(bk.col.spec.name);
@@ -719,7 +714,7 @@ function buildRec(a: Arrays, base: Base): Rec {
       const take = (r: number, src: ArrayLike<number>, off: number, h: number) => { rows[m] = r; for (let j = 0; j < w; j++) vals[m * w + j] = src[off + j]; if (hs) hs[m] = h; m++; };
       if (bk) for (let i = 0; i < bk.n; i++) {
         const r = bk.rows[i], wasAlive = ab ? ab.before(r) : (tab._alive[r] ?? 0);
-        if (!wasAlive && !tab._alive[r]) continue;
+        if (wasAlive !== 1 && tab._alive[r] !== 1) continue;
         if ((attached && flipped(r)) || rawDiffers(bk, i)) take(r, bk.vals, i * w, bk.hasBefore(i));
       }
       // 活不活换了的行：现在挂着的每一列都抄进记录（账上记过的上面已经抄了）
@@ -736,13 +731,17 @@ export interface ArrayTable {
   readonly name: string;
   readonly end: number;
   readonly count: number;
+  /** 死行数：删掉、号还没让出来的行（第五十七刀：直到填洞之前都留着）。便宜，随时问。 */
+  readonly dead: number;
+  /** 一行占多少字节（活不活一格 + 每一列宽 × 每格字节 + 可空列的「有没有」一格）。不看容量；随列数涨，不随行数涨。 */
+  readonly rowBytes: number;
   alive(row: number): boolean;
   columns(): readonly ColumnSpec[];
   /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前；之后重新拿。只读，不许改。 */
   column(name: string): ReadonlyNumbers;
   /** optional 的列的「有没有」（end 个）；不是 optional = null。有效期同 column()。 */
   has(name: string): ReadonlyNumbers | null;
-  /** 加 count 行，交回行号（先填空号、这一步里死掉的不发）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
+  /** 加 count 行，交回行号（第五十七刀：从 end 往后发，不找洞；删掉的号直到填洞之前都不再发）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
    *  每一个不是 optional 的列都必须给（count = 0 时不要求）；optional 的列给了 = 有值，没给 = 空着。
    *  缺了、给了不在的列、长度不对、数不合那一列的类型 = 抛，什么都没动。 */
   addRows(pass: WritePass, count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[];
@@ -787,12 +786,8 @@ class Tab implements ArrayTable {
   private _cap: number;
   private _end: number;
   private _count: number;
-  /** 比它小的行全活着（找洞从这里起）。删行时往下拉，加行填完洞往上推。 */
-  private _lo: number;
-  /** @internal 测试用：加行时一共看过几行。 */ _looked = 0;
-  /** @internal 这一步里被删过的行（第二十四刀第 1 节）：到这一步结束之前不发给新行。没有 = null。
-   *  不变量（第五十六刀，edited 2026-11-27 by Claude Opus 5.5）：这本账 = 这一步里现在还算数的删行记录删掉的行号；退回记号 = 账也回到记号那时
-   *  （撤一条删行记录时把它的行号拿掉，见 _undoOne）。 */ _killed: Set<number> | null = null;
+  /** 死行数（活不活那一格 = 2 的行；第五十七刀）。 */
+  private _dead = 0;
   /** @internal 活不活的账：按行的号和在那本账里的位置，一种账一条。 */ readonly _aliveStamps = new Stamps();
   /** @internal */ readonly _alivePos = new Stamps();
   /** @internal 按行的号现在是哪一代。 */ _gen(): number { return this._a._gen; }
@@ -801,10 +796,14 @@ class Tab implements ArrayTable {
   constructor(a: Arrays, name: string, rows: number) {
     this._a = a; this.name = name; this._cap = Math.max(4, rows); this._site = Object.freeze({ table: name, column: null });
     this._alive = new Uint8Array(this._cap); this._alive.fill(1, 0, rows);
-    this._end = rows; this._count = rows; this._lo = rows;
+    this._end = rows; this._count = rows;
   }
   get end(): number { return this._end; }
   get count(): number { return this._count; }
+  /** 死行数：删掉、号还没让出来的行（第五十七刀：直到填洞之前都留着）。 */
+  get dead(): number { return this._dead; }
+  /** 一行占多少字节：活不活一格 + 每一列（宽 × 每格字节，可以空着的列多一格「有没有」）。不看容量。 */
+  get rowBytes(): number { let n = 1; for (const c of this._cols.values()) n += c.w * TYPES[c.spec.type].make(0).BYTES_PER_ELEMENT + (c.has ? 1 : 0); return n; }
   alive(row: number): boolean { return this._alive[row] === 1 && row < this._end; }
   columns(): readonly ColumnSpec[] { return [...this._cols.values()].map((c) => c.spec); }
   column(name: string): ReadonlyNumbers { const c = this._col(name); return c.data.subarray(0, this._end * c.w); }
@@ -827,8 +826,8 @@ class Tab implements ArrayTable {
     return out;
   }
 
-  /** 行号在一次打开里稳定：删掉留洞，新行先填洞（最小的先）。新行的格 = values 给的；optional 的列没给 = 空着（第二十六刀）。
-   *  这一步里被删过的行号不发（第二十四刀第 1 节），不够就往后长（跳过的那几个留着当洞，这一步结束之后照样先填）。 */
+  /** 行号只增（第五十七刀，定义稿 ai-docs/20261127-rows-only-grow-central-compaction-definition.md）：新行的号 = 末尾往后，不找洞；
+   *  删掉的号不让出来，直到填洞（换成排紧的新表）。新行的格 = values 给的；optional 的列没给 = 空着（第二十六刀）。 */
   addRows(pass: WritePass, count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[] {
     this._live("addRows");
     const where = `arrays ${this._a.name}.${this.name} addRows`;
@@ -843,19 +842,10 @@ class Tab implements ArrayTable {
     }
     if (count > 0) for (const col of this._cols.values()) if (!col.has && !Object.prototype.hasOwnProperty.call(given, col.spec.name)) throw new Error(`${where}: column ${col.spec.name} is not optional, so its values must come with the new rows (no default)`);
     this._before(pass, this._site, "addRows");
-    // 代价只随要加的行数和要填的洞之间的距离涨：能填的洞 = end − count 减去这一步里删过、还死着的；没有能填的一行都不看
-    //（数这一步里删过的随这一步删了几行涨，不随表的行数涨）
-    const rows: number[] = [], K = this._killed;
-    let holes = this._end - this._count, r = this._lo, skip = -1;
-    if (K) for (const k of K) if (k < this._end && !this._alive[k]) holes--;
-    while (holes > 0 && rows.length < count && r < this._end) {
-      this._looked++;
-      if (!this._alive[r]) { if (K?.has(r)) { if (skip < 0) skip = r; } else { rows.push(r); holes--; } }
-      r++;
-    }
-    let lo = skip >= 0 ? skip : r;
-    for (let x = this._end; rows.length < count; x++) { if (K?.has(x)) { if (x < lo) lo = x; } else rows.push(x); }
-    if (!rows.length) return [];
+    // 代价只随要加的行数涨
+    if (!count) return [];
+    const rows: number[] = new Array(count);
+    for (let i = 0; i < count; i++) rows[i] = this._end + i;
     this._a._dropViews(this);
     this._fit(rows[rows.length - 1] + 1);
     this._a._logPush({ t: "addRows", tab: this, rows });
@@ -866,7 +856,6 @@ class Tab implements ArrayTable {
       else { const z = new Float64Array(col.w); for (const r of rows) writeRaw(this._a, col, r, z, 0, 0, true); }   // 只有 optional 的列走到这里：空着
     }
     for (const x of rows) this._setAlive(x, 1);
-    this._lo = Math.max(this._lo, lo);
     return rows;
   }
   removeRows(pass: WritePass, rows: ArrayLike<number>): void {
@@ -876,9 +865,7 @@ class Tab implements ArrayTable {
     if (!rs.length) return;
     this._a._logPush({ t: "removeRows", tab: this, rows: rs });
     this._a._noteCur(this.name, "rows");
-    const K = (this._killed ??= new Set());
-    this._a._killedTabs.add(this);
-    for (const r of rs) { K.add(r); this._setAlive(r, 0); }
+    for (const r of rs) this._setAlive(r, 2);
   }
   set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void {
     this._live("set");
@@ -983,15 +970,23 @@ class Tab implements ArrayTable {
     for (const [n, c] of this._cols) if (!m.has(n)) m.set(n, c);
     this._cols = m;
   }
-  /** @internal */ _setAlive(r: number, bit: number): void {
-    if (r < this._cap ? this._alive[r] === bit : bit === 0) return;
+  /** @internal 活不活那一格（第五十七刀）：0 = 没发过、1 = 活、2 = 死（删掉、号没让出来）。末尾 = 最后一个不是 0 的行之后——
+   *  从这一格（真相）和撤销记录（它逐行记这一格的前后值）就算得出来，没有别的账。0 只出现在末尾之后：
+   *  0 只由撤掉一次加行写回来，撤销照先后倒着来，撤的总是最后发的那几个号（devChecks 查）。 */
+  _setAlive(r: number, v: number): void {
+    const was = r < this._cap ? this._alive[r] : 0;
+    if (was === v) return;
     this._a._noteAlive(this, r);
     this._fit(r + 1);
-    this._alive[r] = bit;
-    if (!bit && r < this._lo) this._lo = r;
-    this._count += bit ? 1 : -1;
-    if (bit) { if (r >= this._end) this._end = r + 1; }
-    else while (this._end > 0 && !this._alive[this._end - 1]) this._end--;
+    this._alive[r] = v;
+    this._count += (v === 1 ? 1 : 0) - (was === 1 ? 1 : 0);
+    this._dead += (v === 2 ? 1 : 0) - (was === 2 ? 1 : 0);
+    if (v !== 0) { if (r >= this._end) this._end = r + 1; }
+    else while (this._end > 0 && this._alive[this._end - 1] === 0) this._end--;
+  }
+  /** @internal devChecks：0 只出现在末尾之后。 */
+  _checkZerosAtTail(): void {
+    for (let r = 0; r < this._end; r++) if (this._alive[r] === 0) throw new Error(`arrays ${this._a.name}.${this.name}: row ${r} was never issued but sits below the end ${this._end} (a 0 must only be after the end)`);
   }
   /** @internal 容量至少 n 行（只长不缩；所有现有的列一起长）。 */
   _fit(n: number, extra?: Col): void {
