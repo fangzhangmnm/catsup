@@ -4,7 +4,7 @@
 // 角（大刀第四十八刀）：行号的分法和写在表上的那个一样（建面时先分面、再分这几张面的角、再分缺的边；删面连它的角一起删；翻面角的行不变、先后倒过来）。
 // 和写在表上的那一个（edit-mesh-on-asset.ts）讲同一套话：
 //   · 问法的先后：开始时就活着的照行号升序，后面跟这一条命令里新长的、照长出来的先后；死的不交。
-//   · 新行：先填空出来的槽（行号小的先），这一条命令里刚删掉的行号不重新用；不够再往后长。
+//   · 新行：接在后面（第五十七刀，和表一样：行号只增），不扫空槽、不记这一条命令里删过谁；这一条命令里新长的 = 行号不小于开始时的长度。
 //   · 建面缺的边：照环的先后补，方向 = 第一次见到它的那一圈；翻面 = 一圈倒过来。
 // 用处：公共乱走里同一个算法文件在它上面再跑一遍，几何逐个和文档上的比（test/freeform-walk.test.ts）。算法不在这里抄第二份。
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
@@ -21,7 +21,9 @@ export interface MeshSnapshot {
   readonly corners: readonly (readonly [number, number] | null)[];
 }
 
-/** 照一份只读的网格抄一份样子（每一种图元前 ends 行）。 */
+/** 照一份只读的网格抄一份样子（每一种图元前 ends 行）。
+ *  ends 给表的末尾（table.end）：末尾以内死着的行（包括挨着末尾的那几行）照抄成 null = 当空的、但占着号——
+ *  内存版从这个长度往后发号，和表从它的末尾往后发号是同一个数，所以两边、预演和落定发出来的号一样（第五十七刀；定义第三节第 8 条）。 */
 export function snapshotOf(v: MeshView, ends: { readonly point: number; readonly edge: number; readonly face: number; readonly corner: number }): MeshSnapshot {
   const rows = <T>(n: number, alive: (x: number) => boolean, at: (x: number) => T): (T | null)[] => Array.from({ length: n }, (_, x) => (alive(x) ? at(x) : null));
   return {
@@ -71,9 +73,8 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
     pointUsed: (p) => (sFacesByPoint.get(p)?.length ?? 0) > 0 || (sEdgesByPoint.get(p)?.length ?? 0) > 0,
   };
 
-  // 这一条命令自己的账
-  const born = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>(), corner: new Set<number>() };
-  const killed = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>(), corner: new Set<number>() };
+  // 这一条命令自己的账（第五十七刀：行号只增 = 新长的就是行号不小于开始时的长度，不用集合记；删掉的号不再发，不用记删过谁）
+  const startLen = { point: pos.length, edge: edges.length, face: rings.length, corner: cor.length } as const;
   const bCornersByPoint = new Map<number, number[]>();
   const bFacesByPair = new Map<string, number[]>(), bFacesByPoint = new Map<number, number[]>();
   const bEdgesByPair = new Map<string, number[]>(), bEdgesByPoint = new Map<number, number[]>();
@@ -81,19 +82,17 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
   const alive = (d: D, x: number): boolean => Number.isInteger(x) && x >= 0 && x < arr[d].length && arr[d][x] !== null;
   const live = (d: D, xs: readonly number[] | undefined, ys: readonly number[] | undefined): number[] => {
     const out: number[] = [];
-    for (const x of xs ?? []) if (alive(d, x) && !born[d].has(x)) out.push(x);
-    for (const y of ys ?? []) if (alive(d, y) && born[d].has(y) && !out.includes(y)) out.push(y);
+    for (const x of xs ?? []) if (alive(d, x)) out.push(x);   // 开始时的索引里只有开始时的行（都比开始时的长度小）
+    for (const y of ys ?? []) if (alive(d, y)) out.push(y);   // 新长的索引里只有新长的：两边不重
     return out;
   };
-  /** 新行：先填空槽（行号小的先，这一条命令里删掉的不用），不够往后长。 */
+  /** 新行：接在后面（第五十七刀）。 */
   const alloc = (d: D, n: number): number[] => {
     const a = arr[d] as unknown[], out: number[] = [];
-    for (let r = 0; r < a.length && out.length < n; r++) if (a[r] === null && !killed[d].has(r)) out.push(r);
     while (out.length < n) { out.push(a.length); a.push(null); }
-    for (const r of out) born[d].add(r);
     return out;
   };
-  const kill = (d: D, rows: readonly number[]): void => { for (const x of rows) { arr[d][x] = null; killed[d].add(x); born[d].delete(x); } };
+  const kill = (d: D, rows: readonly number[]): void => { for (const x of rows) arr[d][x] = null; };
   const checkRows = (atom: string, d: D, rows: readonly number[]): void => {
     const seen = new Set<number>();
     for (const x of rows) { if (!alive(d, x)) throw new Error(`inMemory.${atom}: ${d} ${x} is not alive`); if (seen.has(x)) throw new Error(`inMemory.${atom}: ${d} ${x} is given twice`); seen.add(x); }
@@ -208,7 +207,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
   };
   return {
     mesh,
-    book: { born: (d) => [...born[d]].filter((x) => alive(d, x)), comments },
+    book: { born: (d) => { const out: number[] = []; for (let x = startLen[d]; x < arr[d].length; x++) if (alive(d, x)) out.push(x); return out; }, comments },
     now: () => ({ points: pos.map((p) => (p ? [p[0], p[1], p[2]] as const : null)), edges: edges.map((e) => (e ? [e[0], e[1]] as const : null)), faces: rings.map((r) => (r ? [...r] : null)),
       faceCorners: fc.map((r) => (r ? [...r] : null)), corners: cor.map((c) => (c ? [c[0], c[1]] as const : null)) }),
   };
