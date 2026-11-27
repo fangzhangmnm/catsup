@@ -2,7 +2,7 @@
 // created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。不随机：一份写死的场景 + 一份攻击清单，照剧本走公共底座（test/document-walk-kit.ts 的 script）。
 // 每一下之后跑底座现成的通用检查（名单上每一行留着的 = 从头算的；抛了 = 落定的东西和撤销历史没变；撤到头 = 开头、重做到底 = 刚才；规矩从头查是空的），
 // 每一笔另外「退回开头、照原参数再跑一遍 = 连行号一样」（读的人看不见的状态抓得住）；再跑这一条自己的查法。收尾：名单上每一行这一趟里变过。
-import { describe, it, eq, todo } from "./runner.mjs";
+import { describe, it, eq } from "./runner.mjs";
 import type { Call } from "../lib/undo/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
@@ -142,7 +142,10 @@ const ATTACKS: readonly ScriptStep[] = [
     } },
   { name: "8 redo it with the very same commands: nothing done", run: adjust([setK(12)]),
     check: (d) => (got8 !== top8 ? `the very same commands should give the same step back, gave ${J(got8)} (top was ${J(top8)}) ${threw8}` : deepLook(d) === base8 ? null : `the very same commands changed something: ${deepLook(d).length}`) },
-  // 「跑出来什么都没变」「中间抛了」两种出口挪成下面的待办（2026-11-27 报统筹：交回的对，但一样这一步没碰的东西被盖了新戳）
+  { name: "8 redo it with commands that change nothing: the step stays", run: adjust([setK(7)]),
+    check: (d) => (got8 !== null ? `commands that change nothing should give null, gave ${J(got8)} ${threw8}` : deepLook(d) === base8 ? null : `commands that change nothing changed the document or its history: ${where(base8, deepLook(d))}`) },
+  { name: "8 redo it with a command that throws: back as it was", run: adjust([{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [99], values: [1] } }]),
+    check: (d) => (got8 !== "threw" ? `a command that throws should throw out of the redo, gave ${J(got8)}` : deepLook(d) === base8 ? null : `after the redo threw, the document or its history is not as it was: ${where(base8, deepLook(d))}`) },
   // 10. 掺坏参数的命令（坏的数、不活的行、不在的东西）——被拒，没变
   { name: "10 a number out of range", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [0], values: [2147483648] } }] },
   { name: "10 a row that is not alive", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [99], values: [1] } }] },
@@ -164,7 +167,4 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const still = [...seen].filter(([, v]) => v.size < 2).map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
     eq(still.join("\n"), "", "rows on the list that never changed during the run");
   });
-  todo("第 8 条「换参数重做上一步」的另两种出口（新的一串跑出来什么都没变 → 交回 null；新的一串里有一条抛 → 原样往外抛）：交回的对，"
-    + "但这一步没碰的 gid 2 被盖了新戳（e3 → e14；这一下只出了这一个新戳，真碰的 gid 6 还是 e13）。两种出口轮流放在剧本第 15 下都这样；"
-    + "单拿出来的最小复现（带不带以 2 为根的编辑器场景）都不出；2026-11-27 报统筹，没查清");
 });

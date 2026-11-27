@@ -506,7 +506,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       // 第五十二刀：自己的一串随机数（不动乱走那一串，乱走的覆盖面不变）——
       //   ⑴ 定义自己的摆放 / 藏 / 锁 / 层（没有手势开着时落定一步；实例化物体的表要跟着它重算）；
       //   ⑵ 实例化物体的表从头来过 = 所有 id 都换（留着旧 id 的 = 红）；之后 ① 的照片照样和从头走的一样
-      if (scenes.length) {
+      // 剧本（第五十六、五十七刀）写死、不随机：这两样随机顺带的不跑——它们夹在剧本这一下和它自己的查法之间，查法看到的就不只是这一下了（第 15 下必中，曾被当成 adjustLastGesture 盖错戳）
+      if (scenes.length && !script) {
         const side = rng(seed * 15485863 + i);
         if (!d.gestureOpen && side() < 0.15) { try { d.runGesture([ownPropertyCall(side, d)]); } catch { threw++; } done.ownProperty = (done.ownProperty ?? 0) + 1; }
         if (ownList && side() < 0.05) {
@@ -566,7 +567,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       if (!d.gestureOpen) { const ps = d.checkRules(); if (ps.length) fail(i, a.name, `checkRules() is not empty: ${J(ps)}`); }
       // 第五十六刀：剧本这一条自己要查的（别的通用检查都过了之后、撤到头之前：撤到开头场景整个没了，重做回来的行是新生的，id 换了）
       if (script?.[i].check) { const why = script[i].check!(d); if (why) fail(i, a.name, why); }
-      // ③ 撤到头 = 开头的样子，重做到底 = 刚才的样子
+      // ③ 撤到头 = 开头的样子，撤了几步重做几步 = 刚才的样子
       if (!d.gestureOpen && (i + 1) % every === 0) {
         const now = look(d);
         let n = 0;
@@ -575,7 +576,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         if (h !== startLook) fail(i, a.name, `undoing to the start does not give the start: ${firstDiff(startLook, h)}`);
         for (let k = 0; k < n; k++) d.redo();   // 撤了几步就重做几步（走之前可能还有可以重做的，不越过去）
         const back = look(d);
-        if (back !== now) fail(i, a.name, `redoing to the end does not give what was there before undoing: ${firstDiff(now, back)}`);
+        if (back !== now) fail(i, a.name, `redoing as many steps as were undone does not give what was there before undoing: ${firstDiff(now, back)}`);
       }
     }
   }
