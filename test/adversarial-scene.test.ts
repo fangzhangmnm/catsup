@@ -176,6 +176,14 @@ const ATTACKS: readonly ScriptStep[] = [
   { name: "9 add a point (into the hole)", calls: [{ name: "asset.addElements", args: { guid: gid(5), domain: "point", count: 1, values: { position: [9, 9, 9] } } }] },
   { name: "9 undo twice: rows and content as before the delete", run: (d) => { d.undo(); d.undo(); },
     check: (d) => (deepLook(d, false) === base9 ? null : `two undos do not give back the rows and content from before the delete: ${where(base9, deepLook(d, false))}`) },
+  // 9½（第六十刀，edited 2026-11-27 by Claude Opus 5.5）：删一个点 → 接在后面填洞（号变了、戳不变）→ 撤销 → 重做 → 再撤一次回到删之前。
+  //   每一步之后公共底座照常拿留着的（切好的网格、能吸的样子……）和从头算的比，填洞这一族就盖到了
+  { name: "9½ delete a point, then pack joined to it", run: (d) => { d.runGesture([{ name: "mesh.deleteElements", args: { guid: gid(5), points: [0] } }]); const r = d.runGesture([{ name: "asset.packRows", args: { guid: gid(5) } }], { label: "填洞", joinTopHistoryStep: true }); if (!Array.isArray(r)) throw new Error(`pack refused: ${r.refused}`); },
+    check: (d) => { for (const dm of d.reader.domains(gid(5))) if (d.reader.table(gid(5), dm)!.dead) return `the pack left dead rows in ${dm}`; return null; } },
+  { name: "9½ undo the delete and the pack together", run: (d) => { d.undo(); } },
+  { name: "9½ redo them", run: (d) => { d.redo(); } },
+  { name: "9½ undo again: as before the delete", run: (d) => { d.undo(); },
+    check: (d) => (deepLook(d, false) === base9 ? null : `undoing the delete + pack does not give back the rows and content: ${where(base9, deepLook(d, false))}`) },
   // 11. 进到第二层，问吸附的世界；把这一层删掉再问——交「没有」
   { name: "11 ask the snap world in the second layer", run: () => {}, check: (d) => (world11(d) >= 0 ? null : "the snap world does not find the second layer it stands in") },
   { name: "11 delete that layer, ask again: none", calls: [{ name: "part.delete", args: { owner: gid(3), parts: [pid(3)] } }],

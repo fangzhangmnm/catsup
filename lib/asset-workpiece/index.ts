@@ -26,6 +26,8 @@
 //   只在照差查时多查一件（第二十四刀「补」）：T 的表这一步整张换了（既拿掉又加上），而指着它的行号列不是这一步新的、还有活着的有值的格。
 // 读的面上的 modifiedInStep（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5）：照开着的这一步的账（和换戳同一本、同一个分法）答
 //   这样东西算改过的地方写过没有。这个口的全部承诺：答 false = 它算改过的那些地方就是它的戳（_etag）说的那一份。
+//   填洞那一族（edited 2026-11-27 by Claude Opus 5.5）：这一步里号变过（packed / columnsRenumbered）也答 true——号变了不换戳，
+//   照戳留着的是按旧号算的；和换不换戳是两段代码（renumbered 一段、translate 里 stamped 一段），不共用判断。
 
 import { Arrays, Blobs, Gestures, JsonStore, RangedBytes, RefusedError, Workpiece, show } from "../undo/index.ts";
 import { DerivedList } from "../derived/index.ts";
@@ -388,7 +390,8 @@ class Reader implements AssetReader {
   modifiedInStep(guid: Guid): boolean {
     const s = this.#in.wp.open;
     if (s === null || !this.#in.assets.has(guid)) return false;
-    return translate(this.#in, s.changed()).assets.get(guid)?.stamped === true;
+    const a = translate(this.#in, s.changed()).assets.get(guid);
+    return a !== undefined && (a.stamped || renumbered(a));
   }
 }
 
@@ -907,5 +910,8 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
   }
   return Object.freeze({ why: ch.why, assets });
 }
+/** 这样东西里有没有表的号变过（被填洞、或者行号列跟着改了号）。和「改没改过」（stamped）是两回事、两段代码：号变了不换戳，
+ *  但照戳留着的数据是按旧号算的，读的面上的 modifiedInStep 和 document 的照戳留一份都要看它（填洞那一族，edited 2026-11-27 by Claude Opus 5.5）。 */
+function renumbered(a: AssetChange): boolean { for (const t of a.tables.values()) if (t.packed || t.columnsRenumbered) return true; return false; }
 /** 这一段里有没有任何东西改过。 */
 function anyStamped(t: AssetChanges): boolean { for (const a of t.assets.values()) if (a.stamped) return true; return false; }

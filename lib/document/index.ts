@@ -270,7 +270,8 @@ const callOf = (name: string, args: Arg | undefined): Call => (args === undefine
 /** addPerAsset 的里面（大刀第四十三刀）：KeepByStamp + 问法（戳、modifiedInStep）+ 名单上的五样。
  *  rebuild = 放掉留着的；fault = null；snapshot = 留着的那几样，各拍一张 get 现在交的；scratch = 同样那几样，各用窄的读法从头算一份再拍。
  *  第五十一刀第三处（edited 2026-11-26 by Claude Opus 5.5）：每次发布之后，这一次变了的东西里现在不在了的，留着的那份放掉（照片跟着少）；
- *  撤销回来之后 get = 照常算、照常留。代价 = 每次发布随这一次变了的东西数，不看留着多少。 */
+ *  撤销回来之后 get = 照常算、照常留。代价 = 每次发布随这一次变了的东西数，不看留着多少。
+ *  第六十刀（edited 2026-11-27 by Claude Opus 5.5）：这一次号变过的东西（报告里带 packed / columnsRenumbered）留着的也放掉。 */
 function perAsset<V>(aw: AssetWorkpiece, name: string, spec: PerAssetSpec<V>): PerAsset<V> {
   if (!spec || typeof spec.compute !== "function" || typeof spec.photo !== "function" || typeof spec.loadBearing !== "boolean") {
     throw new Error(`document: addPerAsset ${name}: spec is { compute(reader, guid), photo(value), loadBearing: boolean }`);
@@ -293,7 +294,10 @@ function perAsset<V>(aw: AssetWorkpiece, name: string, spec: PerAssetSpec<V>): P
     snapshot: () => shot((g) => keep.get(g)),
     scratch: () => shot(run),
   }));
-  const off = aw.onChanges((c) => { for (const g of c.assets.keys()) if (!r.has(g)) keep.forget(g); });   // 没了的放掉
+  // 没了的放掉；号变过的（填洞、行号列跟着改号；撤销 / 重做填洞的报告两头都带）也放掉——戳不变、留着的是按旧号算的（edited 2026-11-27 by Claude Opus 5.5）。
+  //   「号变没变过」和工件里 modifiedInStep 用的是同一个意思（packed / columnsRenumbered），这里照报告看、不从工件 import（不多开口）
+  const renumbered = (a: { readonly tables: ReadonlyMap<string, { readonly packed?: true; readonly columnsRenumbered?: readonly string[] }> }): boolean => { for (const t of a.tables.values()) if (t.packed || t.columnsRenumbered) return true; return false; };
+  const off = aw.onChanges((c) => { for (const [g, a] of c.assets) if (!r.has(g) || renumbered(a)) keep.forget(g); });
   let open = true;
   const need = (what: string): void => { if (!open) throw new Error(`document: derived ${name} is closed (${what})`); };
   return Object.freeze({

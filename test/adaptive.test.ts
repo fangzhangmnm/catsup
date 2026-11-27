@@ -87,3 +87,54 @@ describe("第五十九刀：守卫（规则只住 src/adaptive）", () => {
     eq(J(hits), "[]", "src/ 别处不叫填洞");
   });
 });
+
+// 第六十刀（edited 2026-11-27 by Claude Opus 5.5）：照戳留着的数据不许因为填洞变旧。两层（第二层照第一层算，像能吸的样子叠在切好的网格上）。
+describe("第六十刀：填洞之后照戳留着的不旧", () => {
+  type One = number[][]; type Two = { n: number; firstRow: number };
+  const oneOf = (r: { table(g: string, d: string): any }, g: string): One => { const t = r.table(g, "pt"); const x = t.column("x"); const out: number[][] = []; for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push([i, x[i]]); return out; };
+  const twoOf = (o: One): Two => ({ n: o.length, firstRow: o.length ? o[0][0] : -1 });
+  function makeKept(n: number) {
+    let k = 0, one: { get(g: string): One } | null = null, two: { get(g: string): Two } | null = null;
+    const reg = { name: "kept-two-layers", derived: (src: any) => {
+      one = src.addPerAsset("KeptOne", { compute: (r: any, g: string) => oneOf(r, g), photo: (v: One) => v, loadBearing: false });
+      two = src.addPerAsset("KeptTwo", { compute: (_r: any, g: string) => twoOf(one!.get(g)), photo: (v: Two) => v, loadBearing: false });
+      return { KeptOne: one, KeptTwo: two };
+    } };
+    const d = createDocument({ sources: { mintEtag: () => `e${++k}`, now: () => `t${k}` }, registrations: [...STANDARD_REGISTRATIONS, reg as never] }, { conventions: {}, writtenBy: "adaptive.test" });
+    d.runGesture([{ name: "asset.add", args: { guid: A, type: "definitions", properties: { name: "a" } } }, { name: "asset.addAttribute", args: { guid: A, domain: "pt", spec: { name: "x", type: "f64" } } }, { name: "asset.addElements", args: { guid: A, domain: "pt", count: n, values: { x: Array.from({ length: n }, (_, i) => i * 10) } } }]);
+    return { d, one: one!, two: two! };
+  }
+  const same = (k: ReturnType<typeof makeKept>, at: string) => {
+    const fresh = oneOf(k.d.reader as never, A);
+    eq(JSON.stringify(k.one.get(A)), JSON.stringify(fresh), `${at}：第一层和从头算的一样`);
+    eq(JSON.stringify(k.two.get(A)), JSON.stringify(twoOf(fresh)), `${at}：第二层（照第一层算的）也一样`);
+  };
+  it("删行 → 留着 → 接在后面填洞 → 两层都和从头算的一样；撤销、重做也一样", () => {
+    const k = makeKept(10);
+    k.d.runGesture([del([0, 1, 2, 3, 4, 5])]);
+    same(k, "删行之后");                       // 这一下两层都按删行之后的戳留下
+    const r = k.d.runGesture([{ name: "asset.packRows", args: { guid: A } }], { label: "填洞", joinTopHistoryStep: true });
+    assert(Array.isArray(r), "接得上");
+    eq(rows(k.d)[0], 4, "排紧了");
+    same(k, "填洞之后");
+    k.d.undo(); same(k, "撤销之后");
+    k.d.redo(); same(k, "重做之后");
+  });
+  it("填洞那一步还开着的时候（读的面上这一步号变过 = 写过）：两层现算，不交按旧号留的", () => {
+    const k = makeKept(10);
+    k.d.runGesture([del([0, 1, 2, 3, 4, 5])]);
+    same(k, "删行之后");
+    k.d.beginGesture("填洞", { joinTopHistoryStep: true });
+    k.d.appendCommand("asset.packRows", { guid: A });
+    assert(k.d.reader.modifiedInStep(A), "号变过 = 这一步里写过");
+    same(k, "开着的填洞里");
+    k.d.commitGesture(); same(k, "落定之后");
+  });
+  it("没号变的写照旧：只是 modifiedInStep 不会因为别的东西填洞而答 true", () => {
+    const k = makeKept(10);
+    k.d.beginGesture("加行");
+    k.d.appendCommand("asset.addElements", { guid: A, domain: "pt", count: 1, values: { x: [99] } });
+    assert(k.d.reader.modifiedInStep(A), "加行 = 写过（原来就这样）");
+    k.d.commitGesture(); same(k, "加行之后");
+  });
+});
