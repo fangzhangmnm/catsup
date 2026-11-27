@@ -12,7 +12,7 @@
 //   · 长度：接口收米，表里存微米（× 1e6，和转接一样）。pointAt 交米（规矩在米上算，和老内核的容差一样）。
 // 第 7.1 节的原子：加点、挪点、建面（给一圈点，缺的边补上）、删面、删边、删点、翻面这一刀做了；另有「补边」（7.1 的表里没有单独一行——报过统筹）。
 //   分边、分面、并面、并边、焊点、拷贝点、设环留了名字，调了抛「还没做」。
-import type { AssetWriter, Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { AssetReader, AssetWriter, Guid } from "../../../lib/asset-workpiece/index.ts";
 import type { ArrayTable, WritePass } from "../../../lib/undo/index.ts";
 import { adjacencyOf, pairKey } from "./adjacency.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
@@ -67,6 +67,31 @@ const NOT_DONE: Pick<EditMesh, NotDone> = (() => {
   return out as unknown as Pick<EditMesh, NotDone>;
 })();
 
+
+/** 只读的一份（工具读几何的口 ToolCtx.meshView；第四十六刀先开好、还没有工具接）：照读的这一刻算邻接、读位置；读不懂 = null。不跟着文档改：要新的再拿一份。 */
+export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
+  const a = adjacencyOf(r, g);
+  if (a.kind !== "ok") return null;
+  const adj = a.adj, P = r.table(g, "point"), E = r.table(g, "edge"), F = r.table(g, "face");
+  const live = (t: typeof P, x: number): boolean => !!t && Number.isInteger(x) && x >= 0 && x < t.end && t.alive(x);
+  const pos = P?.column("position");
+  const at = (p: number, who: string): readonly [number, number, number] => {
+    if (!live(P, p)) throw new Error(`meshView.${who}: ${p} is not a live point`);
+    return [pos![3 * p] / MICRO, pos![3 * p + 1] / MICRO, pos![3 * p + 2] / MICRO];
+  };
+  return {
+    pointAlive: (p) => live(P, p), edgeAlive: (e) => live(E, e), faceAlive: (f) => live(F, f),
+    pointAt: (p) => at(p, "pointAt"),
+    pointsAt(rows, out) {
+      for (let i = 0; i < rows.length; i++) if (!live(P, rows[i])) throw new Error(`meshView.pointsAt: ${rows[i]} is not a live point`);
+      for (let i = 0; i < rows.length; i++) { const q = at(rows[i], "pointsAt"); out[3 * i] = q[0]; out[3 * i + 1] = q[1]; out[3 * i + 2] = q[2]; }
+    },
+    ringPoints: (f) => adj.ringPoints(f).slice(), edgePoints: (e) => adj.edgePoints(e),
+    edgeRowsOfPair: (x, y) => adj.edgeRows(x, y).slice(), facesOnPair: (x, y) => adj.facesOfPair(x, y).slice(),
+    edgesOfPoint: (p) => adj.edgesOfPoint(p).slice(), facesOfPoint: (p) => adj.facesOfPoint(p).slice(),
+    pointUsed: (p) => adj.facesOfPoint(p).length > 0 || adj.edgesOfPoint(p).length > 0,
+  };
+}
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
 export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
   const r = adjacencyOf(w, g);

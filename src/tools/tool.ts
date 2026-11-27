@@ -26,6 +26,7 @@ import type { PickHit } from "../pick/index.ts";
 import type { SnapWorld } from "../snap/world.ts";
 import type { ScreenIndex } from "../snap/screen-index.ts";
 import type { ElementRef } from "../snap/shape.ts";
+import type { MeshView } from "../freeform/kernel/edit-mesh.ts";
 import type { AxisConstraint } from "../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../controller/tool-config.ts";
 import type { Grip, HandleFamily } from "./handles.ts";
@@ -72,6 +73,9 @@ export interface ToolCtx {
   readonly grip: Grip | null;
   /** 这把工具在配置表里的那几项：snapBase = 吸附的底（鼠标关、触屏跟锁钮）；options = 配置表（src/controller/tool-config.ts）里这把工具那一行现在的值，表里没有这把工具 = 空。 */
   readonly config: { readonly snapBase: boolean; readonly options: Readonly<Record<string, string | number | boolean>> };
+  /** 读一样东西的几何（自由建模的网格）：挤出要法向、以后的选成环要邻接，都从这里读，不读表。读不懂 = null。
+   *  大刀第四十六刀先开好、还没有工具接（施工单那一节第 4 条）。 */
+  meshView(asset: Guid): MeshView | null;
   hint(text: string): void;
   mark(m: SnapMark | null): void;
   guides(g: readonly Guide[]): void;
