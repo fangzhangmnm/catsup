@@ -518,7 +518,9 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
     eq(t.end, 6); eq(t.alive(6), false);
     eq(t.addRows(s.pass, 3, { x: [7, 8, 9] }).join(","), first.join(","), "预演重跑同一条命令 = 同样的行号");
     s.rewindTo(0); s.cancel();
-    eq([t.end, t.column("x")[1]].join(","), "6,2", "取消之后 end 回来；死行里的原值一直留着（号不让出来）");
+    // 第五十八刀甲：死行的原值住在删它的那条记录里，表里是 0；号照旧不让出来（end 不退）
+    eq([t.end, t.column("x")[1], t.has("o")![1]].join(","), "6,0,0", "取消之后 end 回来；死行在表里是 0（原值在记录里）");
+    wp.history.undo(); eq([t.column("x")[1], t.column("o")[2], t.has("o")![1]].join(","), "2,1.5,1", "撤掉删行：原值从记录回到表里");
   });
   it("写之前的口（第八刀第 2 节）：表的九种写都叫到，交的是 { table, column }（不对着某一列 = null；同一列的写交同一个对象）；它抛 = 值、账、记号都没动", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
@@ -1134,3 +1136,82 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
 
 /** lib/undo 的禁词（第八刀第 6 节第 13 条）：分大小写；content、gate 是整词，view 只拦当字段用的三种写法，报错里的「this view」放过。 */
 const UNDO_WORDS = /\bcontent\b|\bgate\b|(?<!this )\bview\??:|\.view\b|看法|修改锁/;
+
+// 第五十八刀甲（定义 ai-docs/20261127-rows-only-grow-central-compaction-definition.md 第八节，攻击场景 1–5）——Catsup小弟 2026-11-27
+describe("第五十八刀甲：一行的数据只有一个住处（活着在表里，不活着在让它不活的那条记录里）", () => {
+  const mk = () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
+    a.loadTable("t", 6, [{ spec: { name: "x", type: "f64", width: 2 }, data: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] }, { spec: { name: "o", type: "i32", optional: true }, data: [10, 20, 30, 40, 50, 60], has: [1, 1, 1, 1, 1, 1] }]);
+    return { wp, a, t: a.table("t")! };
+  };
+  const cell = (t: U.ArrayTable, r: number, extra?: string) => [t.column("x")[r * 2], t.column("x")[r * 2 + 1], t.column("o")[r], t.has("o")![r], ...(extra ? [t.column(extra)[r]] : [])].join(",");
+  const orig = (r: number) => `${r + 1},${r + 1},${(r + 1) * 10},1`;
+  const snap = (t: U.ArrayTable) => JSON.stringify({ end: t.end, count: t.count, dead: t.dead, cols: t.columns().map((c) => c.name), x: Array.from(t.column("x")), o: Array.from(t.column("o")), h: Array.from(t.has("o")!), alive: Array.from({ length: t.end }, (_, r) => t.alive(r)) });
+
+  it("场景 1：删中间三行、落定：死行每格是 0（「有没有」也是 0）；撤销原值回来；重做又是 0", () => {
+    const { wp, t } = mk();
+    const s = wp.begin(); t.removeRows(s.pass, [1, 2, 3]); s.commit();
+    for (const r of [1, 2, 3]) eq(cell(t, r), "0,0,0,0", `落定后死行 ${r}`);
+    eq(cell(t, 0), orig(0)); eq(cell(t, 4), orig(4)); eq(t.end, 6, "号不让出来");
+    wp.history.undo(); for (let r = 0; r < 6; r++) eq(cell(t, r), orig(r), `撤销后行 ${r}`);
+    wp.history.redo(); for (const r of [1, 2, 3]) eq(cell(t, r), "0,0,0,0", `重做后死行 ${r}`);
+    wp.history.undo(); for (const r of [1, 2, 3]) eq(cell(t, r), orig(r), `再撤销行 ${r}`);
+  });
+
+  it("场景 2：加行带值：记录的字节不随新行的数据涨；撤销 end 退回；重做值回来", () => {
+    const bytesFor = (n: number) => { const { wp, t } = mk(); const s = wp.begin(); t.addRows(s.pass, n, { x: new Array(n * 2).fill(7), o: new Array(n).fill(9) }); s.commit(); return wp.history.usageBytes(); };
+    const b10 = bytesFor(10), b1000 = bytesFor(1000), per = (b1000 - b10) / 990;
+    assert(per <= 6, `每多加一行记录多 ${per} 字节；只该记号和活不活一格（5 字节），不该记格子（一行的格子 = 16 + 4 + 1 字节）`);
+    const { wp, t } = mk();
+    const s = wp.begin(); t.addRows(s.pass, 2, { x: [7, 7, 8, 8], o: [70, 80] }); s.commit();
+    eq(t.end, 8);
+    wp.history.undo(); eq([t.end, t.count, t.dead].join(","), "6,6,0", "撤销：end 退回、两个号回到没发过");
+    wp.history.redo(); eq([t.end, cell(t, 6), cell(t, 7)].join(" "), "8 7,7,70,1 8,8,80,1", "重做：值从记录回到表里");
+    wp.history.undo(); wp.history.redo(); eq(cell(t, 7), "8,8,80,1", "来回两次照旧");
+  });
+
+  it("场景 3：一步里删了之后读：还是原值；落定之后是 0；往刚删的行上写照旧抛", () => {
+    const { wp, t } = mk();
+    const s = wp.begin(); t.removeRows(s.pass, [2]);
+    eq(cell(t, 2), orig(2), "这一步里刚删的行读得到原值");
+    throws(() => t.set(s.pass, "o", [2], [5]));
+    s.commit(); eq(cell(t, 2), "0,0,0,0", "落定之后是 0");
+  });
+
+  it("场景 4：预演——删 → 回到开头 → 再删 → 落定 = 直接删；撤销、重做也一样", () => {
+    const a1 = mk(), a2 = mk();
+    let s = a1.wp.begin(); a1.t.removeRows(s.pass, [1, 4]); s.rewindTo(0); a1.t.removeRows(s.pass, [1, 4]); s.commit();
+    s = a2.wp.begin(); a2.t.removeRows(s.pass, [1, 4]); s.commit();
+    eq(snap(a1.t), snap(a2.t), "落定后");
+    a1.wp.history.undo(); a2.wp.history.undo(); eq(snap(a1.t), snap(a2.t), "撤销后");
+    a1.wp.history.redo(); a2.wp.history.redo(); eq(snap(a1.t), snap(a2.t), "重做后");
+    eq(a1.wp.history.usageBytes(), a2.wp.history.usageBytes(), "记录一样大");
+  });
+
+  it("场景 5a：删行 → 加一列 → 撤两步 → 重做两步", () => {
+    const { wp, t } = mk();
+    const s0 = snap(t);
+    let s = wp.begin(); t.removeRows(s.pass, [1, 2]); s.commit();
+    const s1 = snap(t);
+    s = wp.begin(); t.addColumn(s.pass, { name: "c", type: "f64" }, [100, 200, 300, 400, 500, 600]); s.commit();
+    eq([t.column("c")[0], t.column("c")[1], t.column("c")[2], t.column("c")[3]].join(","), "100,0,0,400", "加列给死行的值落定时清掉");
+    const s2 = snap(t) + Array.from(t.column("c")).join(",");
+    wp.history.undo(); eq(snap(t), s1); wp.history.undo(); eq(snap(t), s0);
+    wp.history.redo(); eq(snap(t), s1); wp.history.redo(); eq(snap(t) + Array.from(t.column("c")).join(","), s2);
+  });
+
+  it("场景 5b：加一列 → 删行 → 删那一列 → 撤三步（每一步回到的样子都对）→ 重做三步", () => {
+    const { wp, t } = mk();
+    const s0 = snap(t);
+    let s = wp.begin(); t.addColumn(s.pass, { name: "c", type: "f64" }, [100, 200, 300, 400, 500, 600]); s.commit();
+    s = wp.begin(); t.removeRows(s.pass, [1, 3]); s.commit();
+    eq(cell(t, 1, "c"), "0,0,0,0,0", "死行连新列也是 0");
+    s = wp.begin(); t.removeColumn(s.pass, "c"); s.commit();
+    wp.history.undo(); eq(cell(t, 1, "c") + " " + cell(t, 2, "c"), "0,0,0,0,0 3,3,30,1,300", "撤掉删列：列回来，死行还是 0");
+    wp.history.undo(); eq(cell(t, 1, "c") + " " + cell(t, 3, "c"), "2,2,20,1,200 4,4,40,1,400", "撤掉删行：连新列的格子一起回来");
+    wp.history.undo(); eq(snap(t), s0, "撤到开头");
+    wp.history.redo(); wp.history.redo(); eq(cell(t, 3, "c"), "0,0,0,0,0");
+    wp.history.redo(); eq(t.columns().map((c) => c.name).join(","), "x,o"); eq(cell(t, 1), "0,0,0,0");
+    wp.history.undo(); wp.history.undo(); eq(cell(t, 1, "c"), "2,2,20,1,200", "再撤两步，格子照旧回来");
+  });
+});

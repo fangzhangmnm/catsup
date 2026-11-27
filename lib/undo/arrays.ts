@@ -355,6 +355,70 @@ export class Arrays implements WorkpieceComponent<Rec> {
     }
   }
 
+  /** 甲（第五十八刀）：落定时，这一步碰过的每张表（挂着的、被拿掉的），这一步活不活记过账、现在不活的行，在「现在挂着的 + 这一步开头挂着的」每一列上清 0；
+   *  这一步里新挂上的列，末尾以内不活的行都清（加列时给的是到末尾的每一行）；这一步里被拿掉的列，这一步里写过、开头不活的行也清。
+   *  不变量：没有一步开着时，任何一张表的对象（挂着的、被记录拿着的）不活的行每格是 0（「有没有」也是 0）。
+   *  交回每张表清过哪几行、哪几列（开发检查用）。 */
+  private _zeroDead(base: Base): Map<Tab, { cols: Set<Col>; rows: number[] }> {
+    const out = new Map<Tab, { cols: Set<Col>; rows: number[] }>();
+    const touched = new Set<Tab>([...base.alive.keys(), ...base.cols.keys(), ...[...base.cells.keys()].map((c) => c.tab)]);
+    for (const tab of touched) {
+      const ab = base.alive.get(tab), rows: number[] = [];
+      if (ab) for (let i = 0; i < ab.n; i++) { const r = ab.rows[i]; if (tab._alive[r] !== 1) rows.push(r); }
+      // 管的列 = 现在挂着的 + 这一步开头挂着的（被拿掉的那几个由记录拿着）；这一步里加了又拿掉的列谁都不拿着，不管
+      const start = colsAtStart(tab, base), cols = new Set<Col>([...tab._cols.values(), ...start]);
+      if (rows.length) for (const col of cols) this._zeroRows(col, rows);
+      // 这一步里被拿掉的列（由记录拿着，记录还原的是开头那个样子）：这一步里写过、开头不活的行（新加的行）也清掉
+      for (const col of start) {
+        if (tab._cols.get(col.spec.name) === col) continue;
+        const bk = base.cells.get(col);
+        if (!bk) continue;
+        const born: number[] = [];
+        for (let i = 0; i < bk.n; i++) { const r = bk.rows[i]; if ((ab ? ab.before(r) : (tab._alive[r] ?? 0)) !== 1) born.push(r); }
+        if (born.length) this._zeroRows(col, born);
+      }
+      // 这一步里新挂上的列：加列时给的是到末尾的每一行（连不活的行），「有没有」也到末尾都是有——把不活的行清掉（和加列本身一样随末尾涨）
+      let dead: number[] | null = null;
+      for (const col of tab._cols.values()) {
+        if (start.has(col)) continue;
+        if (!dead) { dead = []; for (let r = 0; r < tab.end; r++) if (tab._alive[r] !== 1) dead.push(r); }
+        if (dead.length) this._zeroRows(col, dead);
+      }
+      out.set(tab, { cols, rows });
+    }
+    return out;
+  }
+  /** 一列的几行清 0（「有没有」也清 0），照片里这几行同一下清 0。是表自己搬家（不活的行谁都读不到），不报「这一列变了」。
+   *  发布的账上先记下清之前的值（记过的不再记）：这几行这一段里要是又活回来（落定失败、对调回去），比的是清之前的值，不会把对调回去报成变了；
+   *  发布时比的只有前后都活着的行，所以记了也不会把这一列报成变了。不记这一步的账：这一步的账在 seal 里还要读。 */
+  private _zeroRows(col: Col, rows: readonly number[]): void {
+    if (rows.length) this._pub.noteCells(col, Int32Array.from(rows));
+    const w = col.w, d = col.data, h = col.has, ph = this._photo.get(col);
+    for (const r of rows) {
+      if (r * w < d.length) for (let j = 0; j < w; j++) d[r * w + j] = 0;
+      if (h && r < h.length) h[r] = 0;
+      if (ph) {
+        if (r * w < ph.data.length) for (let j = 0; j < w; j++) ph.data[r * w + j] = 0;
+        if (ph.has && r < ph.has.length) ph.has[r] = 0;
+      }
+    }
+  }
+  /** devChecks（第五十八刀甲 6）：这张表末尾以内不活的行、加上这一下碰过的行，在给的每一列上每格是 0、「有没有」是 0。 */
+  private _checkDeadZero(tab: Tab, cols: Iterable<Col>, extra: readonly number[]): void {
+    const rows: number[] = [];
+    for (let r = 0; r < tab.end; r++) if (tab._alive[r] !== 1) rows.push(r);
+    for (const r of extra) if (r >= tab.end && tab._alive[r] !== 1) rows.push(r);
+    if (!rows.length) return;
+    for (const col of cols) {
+      const w = col.w, d = col.data, h = col.has;
+      for (const r of rows) {
+        let bad = h !== null && r < h.length && h[r] !== 0;
+        for (let j = 0; !bad && j < w && r * w + j < d.length; j++) if (d[r * w + j] !== 0) bad = true;
+        if (bad) throw new Error(`arrays ${this.name}.${tab.name}.${col.spec.name}: row ${r} is not alive but still holds data (a row's data lives in the table while alive, in the record that took it away otherwise)`);
+      }
+    }
+  }
+
   /** 第二十三刀第 1 节：开一本「哪张表的哪一列写过」的账。没有账开着 = 一点不多花。 */
   openCursor(): ArraysCursor {
     const me = { acc: new Map() as CurAcc }, all = this._cursors, views = () => this._views;
@@ -547,6 +611,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const base = this._step;
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
+    // 甲（第五十八刀）：一行的数据只有一个住处——活着在表里，不活着在让它不活的那条记录里（buildRec 已经把这一步里从活变不活的行搬进记录）。
+    // 这一步碰过的每张表（挂着的、被拿掉的）现在不活的行每格清 0，照片里这几行同一下清 0：是表自己搬家，不进发布的账、不报「这一列变了」。
+    const zeroed = this._zeroDead(base);
+    if (this._devChecks) for (const [tab, z] of zeroed) this._checkDeadZero(tab, z.cols, z.rows);
     // 不变量（第五十七刀）：没留撤销记录的一步，不许在表里留下任何改变，连末尾也不许——否则就是记录之外的状态（和第五十六刀那本小账同一类）。
     // 会留下的只有一种：这一步里发的号又在这一步里删掉（开头 0、现在 2；要是有一个还活着，上面就不是「没变」）。这些号都在开头的末尾之后、
     // 这一步之外谁都没见过，收回来（标回 0、末尾退回开头）。只在「什么都没留下」时收：留了记录的一步里生了又死的行照旧是 2——
@@ -565,21 +633,42 @@ export class Arrays implements WorkpieceComponent<Rec> {
     }
     for (const { name, tab } of rec.tables) this._setTable(name, tab, null);
     if (rec.tableOrder) { this._noteTableOrder(); this._reorderTables(rec.tableOrder); }
+    const checked: [Tab, Set<Col>, number[]][] = [];
     rec.per.forEach((p, k) => {
       const bp = back.per[k];
+      // 甲（第五十八刀）：这一下里从活变不活的行——现在挂着的每一列的格子搬进交回的那条、表里清 0（在换列之前做：交回的那条恢复的是现在这些列）；
+      // 从不活变活的行——格子从记录写回表，交回的那条里不带它们（它恢复的是「不活」）。
+      const leaving: number[] = [], arriving = new Set<number>();
+      if (p.alive) p.alive.rows.forEach((r, i) => { const cur = p.tab._alive[r] ?? 0, to = p.alive!.bits[i]; if (cur === 1 && to !== 1) leaving.push(r); else if (cur !== 1 && to === 1) arriving.add(r); });
+      const seen = new Set<Col>(p.tab._cols.values());
+      if (leaving.length) for (const col of p.tab._cols.values()) {
+        const w = col.w, vals = TYPES[col.spec.type].make(leaving.length * w), has = col.has ? new Uint8Array(leaving.length) : null;
+        leaving.forEach((r, i) => { for (let j = 0; j < w; j++) vals[i * w + j] = col.data[r * w + j]; if (has) has[i] = col.has![r]; });
+        this._zeroRows(col, leaving);
+        bp.cells.push({ col, rows: Int32Array.from(leaving), vals, has });
+      }
       for (const { name, col } of p.cols) p.tab._putCol(name, col, null);
       if (p.colOrder) p.tab._reorderCols(p.colOrder);
       for (const c of p.cells) {
         this._noteCur(c.col.tab.name, "col", c.col.spec.name);
-        const col = c.col, w = col.w, cur = TYPES[col.spec.type].make(c.rows.length * w), curHas = c.has ? new Uint8Array(c.rows.length) : null;
+        const col = c.col, w = col.w;
+        let n = c.rows.length;
+        if (arriving.size) for (const r of c.rows) if (arriving.has(r)) n--;
+        const rows = n === c.rows.length ? c.rows : new Int32Array(n), cur = TYPES[col.spec.type].make(n * w), curHas = c.has ? new Uint8Array(n) : null;
+        let m = 0;
         c.rows.forEach((r, i) => {
           col.tab._fit(r + 1, col);
-          for (let j = 0; j < w; j++) cur[i * w + j] = col.data[r * w + j];
-          if (curHas) curHas[i] = col.has ? col.has[r] : 1;
+          if (!arriving.has(r)) {
+            for (let j = 0; j < w; j++) cur[m * w + j] = col.data[r * w + j];
+            if (curHas) curHas[m] = col.has ? col.has[r] : 1;
+            if (rows !== c.rows) rows[m] = r;
+            m++;
+          }
           writeRaw(this, col, r, c.vals, i * w, c.has ? c.has[i] : 1, false);
         });
-        bp.cells.push({ col, rows: c.rows, vals: cur, has: curHas });
+        if (m) bp.cells.push({ col, rows, vals: cur, has: curHas });
       }
+      if (this._devChecks) { for (const c of p.tab._cols.values()) seen.add(c); checked.push([p.tab, seen, leaving]); }
       if (p.alive) {
         this._noteCur(p.tab.name, "rows");
         const cur = new Uint8Array(p.alive.rows.length);
@@ -587,7 +676,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
         bp.alive = { rows: p.alive.rows, bits: cur };
       }
     });
-    if (this._devChecks) this._takeAlivePhoto();
+    if (this._devChecks) { for (const [tab, cols, rows] of checked) this._checkDeadZero(tab, cols, rows); this._takeAlivePhoto(); }
     return back;
   }
   bytes(rec: Rec): number {
@@ -709,6 +798,13 @@ function diff(a: Arrays, base: Base): ArraysChanges | null {
 }
 
 /** 落定的记录：和开头比真不一样的那几样，存「开头那一边」。 */
+/** 这一步开头挂在这张表上的列（现在还挂着、没换过的 + 这一步里被拿掉、被换掉的那几个旧的）。 */
+function colsAtStart(tab: Tab, base: Base): Set<Col> {
+  const cb = base.cols.get(tab), out = new Set<Col>();
+  for (const [n, c] of tab._cols) if (!cb || !cb.has(n) || cb.get(n) === c) out.add(c);
+  if (cb) for (const c of cb.values()) if (c) out.add(c);
+  return out;
+}
 function buildRec(a: Arrays, base: Base): Rec {
   const rec: Rec = { tables: [], tableOrder: null, per: [] };
   for (const [name, before] of base.tables) if (before !== a._tables.get(name)) rec.tables.push({ name, tab: before });
@@ -723,25 +819,28 @@ function buildRec(a: Arrays, base: Base): Rec {
     const ab = base.alive.get(tab);
     const flips: number[] = [], bits: number[] = [];
     if (ab) for (let i = 0; i < ab.n; i++) { const r = ab.rows[i]; if (ab.bits[i] !== (tab._alive[r] ?? 0)) { flips.push(r); bits.push(ab.bits[i]); } }
-    const flipped = (r: number) => !!ab && ab.noted(r) && ab.before(r) !== (tab._alive[r] ?? 0);
+    // 甲（第五十八刀）：只有这一步开头活着、现在不活的行，把开头那时这张表上每一列的格子搬进记录；开头不活的行（新加的、生了又死的）记录里只记号
+    const leaving = new Set<number>();
+    flips.forEach((r, k) => { if (bits[k] === 1) leaving.add(r); });
     const cells: Rec["per"][number]["cells"] = [];
+    const startCols = colsAtStart(tab, base);
     // 同样连被拿掉、被换掉的列也比
-    const colsHere = new Set<Col>([...tab._cols.values(), ...[...base.cells.keys()].filter((c) => c.tab === tab)]);
+    const colsHere = new Set<Col>([...tab._cols.values(), ...startCols, ...[...base.cells.keys()].filter((c) => c.tab === tab)]);
     for (const col of colsHere) {
-      const attached = tab._cols.get(col.spec.name) === col;
+      const atStart = startCols.has(col);
       const bk = base.cells.get(col), w = col.w;
-      // 攒在定长的数组里（够装下账上的行 + 活不活换了的行；第二十五刀第 3 段），最后交刚好这么长的一份：记录里的东西、先后、字节数都和原来一样
-      const cap = (bk ? bk.n : 0) + (attached ? flips.length : 0);
+      // 攒在定长的数组里（够装下账上的行 + 搬走的行；第二十五刀第 3 段），最后交刚好这么长的一份
+      const cap = (bk ? bk.n : 0) + (atStart ? leaving.size : 0);
       const rows = new Int32Array(cap), vals = TYPES[col.spec.type].make(cap * w), hs = col.has ? new Uint8Array(cap) : null;
       let m = 0;
       const take = (r: number, src: ArrayLike<number>, off: number, h: number) => { rows[m] = r; for (let j = 0; j < w; j++) vals[m * w + j] = src[off + j]; if (hs) hs[m] = h; m++; };
       if (bk) for (let i = 0; i < bk.n; i++) {
-        const r = bk.rows[i], wasAlive = ab ? ab.before(r) : (tab._alive[r] ?? 0);
-        if (wasAlive !== 1 && tab._alive[r] !== 1) continue;
-        if ((attached && flipped(r)) || rawDiffers(bk, i)) take(r, bk.vals, i * w, bk.hasBefore(i));
+        const r = bk.rows[i];
+        if ((ab ? ab.before(r) : (tab._alive[r] ?? 0)) !== 1) continue;   // 这一步开头不活：记录里不带它的格子
+        if ((atStart && leaving.has(r)) || (tab._alive[r] === 1 && rawDiffers(bk, i))) take(r, bk.vals, i * w, bk.hasBefore(i));
       }
-      // 活不活换了的行：现在挂着的每一列都抄进记录（账上记过的上面已经抄了）
-      if (attached) for (const r of flips) if (!bk || !bk.noted(r)) take(r, col.data, r * w, col.has ? col.has[r] : 1);
+      // 搬走的行：开头那时挂着的每一列（现在挂着的、这一步里被拿掉的）都搬进记录（账上记过的上面已经搬了；没记过 = 现在的就是开头的）
+      if (atStart) for (const r of leaving) if (!bk || !bk.noted(r)) take(r, col.data, r * w, col.has ? col.has[r] : 1);
       if (m) cells.push({ col, rows: m === cap ? rows : rows.slice(0, m), vals: m === cap ? vals : vals.slice(0, m * w), has: hs ? (m === cap ? hs : hs.slice(0, m)) : null });
     }
     if (!cols.length && !colOrder && !cells.length && !flips.length) continue;
