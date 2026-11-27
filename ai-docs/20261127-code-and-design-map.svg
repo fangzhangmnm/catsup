@@ -14,9 +14,9 @@
 <rect x="582.5" y="116.0" width="18.0" height="18.0" rx="4" fill="#ffffff" stroke="#777" stroke-width="1" stroke-dasharray="6 4"/>
 <text x="607.5" y="130.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">还没有</text>
 <line x1="678.52" y1="125" x2="714.52" y2="125" stroke="#2b62b8" stroke-width="3"/>
-<text x="720.5" y="130.0" font-size="13" font-weight="bold" fill="#2b62b8" text-anchor="start">往下：让它做一件事</text>
-<line x1="867.52" y1="125" x2="903.52" y2="125" stroke="#c2571a" stroke-width="3"/>
-<text x="909.5" y="130.0" font-size="13" font-weight="bold" fill="#c2571a" text-anchor="start">往上：账（哪里被写过）和画面</text>
+<text x="720.5" y="130.0" font-size="13" font-weight="bold" fill="#2b62b8" text-anchor="start">蓝色往下：让它做一件事</text>
+<line x1="893.52" y1="125" x2="929.52" y2="125" stroke="#c2571a" stroke-width="3"/>
+<text x="935.5" y="130.0" font-size="13" font-weight="bold" fill="#c2571a" text-anchor="start">橙色往上：结果传回来（元婴报哪里变了 → 重画 → 画面回到页面）</text>
 <rect x="40.0" y="150.0" width="1038.2" height="136.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
 <rect x="926.4" y="159.0" width="138.8" height="19.0" rx="9" fill="#ffffff" stroke="#b08f1f" stroke-width="0.9"/>
 <text x="995.8" y="172.5" font-size="11.5" font-weight="bold" fill="#333" text-anchor="middle">新的线 · 缺面板和保存</text>
@@ -39,7 +39,7 @@
 <text x="124.0" y="312.0" font-size="13" font-weight="bold" fill="#2b62b8" text-anchor="start">笔、手指、鼠标、键；头显和手柄</text>
 <line x1="1690" y1="322" x2="1690" y2="299" stroke="#c2571a" stroke-width="3"/>
 <path d="M 1683 301 L 1690 291 L 1697 301 Z" fill="#c2571a"/>
-<text x="1676.0" y="312.0" font-size="13" font-weight="bold" fill="#c2571a" text-anchor="end">画面</text>
+<text x="1676.0" y="312.0" font-size="13" font-weight="bold" fill="#c2571a" text-anchor="end">画好的画面显示在页面上</text>
 <rect x="40.0" y="328.0" width="1720.0" height="207.0" rx="10" fill="#fbfaf3" stroke="#666" stroke-width="2"/>
 <text x="56.0" y="354.0" font-size="17.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">视图和操作（人怎么进来动手）</text>
 <text x="1744.0" y="353.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="end">不管从哪种方式进来，改数据都只经命令这一个入口；做不成就说一句，什么都不变</text>
@@ -67,7 +67,7 @@
 <text x="124.0" y="561.0" font-size="13" font-weight="bold" fill="#2b62b8" text-anchor="start">命令：一条命令就是一个原子</text>
 <line x1="1690" y1="571" x2="1690" y2="548" stroke="#c2571a" stroke-width="3"/>
 <path d="M 1683 550 L 1690 540 L 1697 550 Z" fill="#c2571a"/>
-<text x="1676.0" y="561.0" font-size="13" font-weight="bold" fill="#c2571a" text-anchor="end">画出来的和能拾取的</text>
+<text x="1676.0" y="561.0" font-size="13" font-weight="bold" fill="#c2571a" text-anchor="end">画好的画面；工具要点中什么也问这一侧</text>
 <rect x="40.0" y="577.0" width="1040.0" height="467.0" rx="10" fill="#fbfaf3" stroke="#666" stroke-width="2"/>
 <text x="56.0" y="603.0" font-size="17.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">编辑引擎（各是一家小引擎，独有的知识住在自己里面）</text>
 <text x="1064.0" y="602.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="end">模块对外只交一份登记</text>
@@ -192,7 +192,7 @@
 <text x="124.0" y="1265.0" font-size="13" font-weight="bold" fill="#2b62b8" text-anchor="start">命令：改数据只有这一条路</text>
 <line x1="1690" y1="1275" x2="1690" y2="1252" stroke="#c2571a" stroke-width="3"/>
 <path d="M 1683 1254 L 1690 1244 L 1697 1254 Z" fill="#c2571a"/>
-<text x="1676.0" y="1265.0" font-size="13" font-weight="bold" fill="#c2571a" text-anchor="end">账：哪样东西的哪里被写过</text>
+<text x="1676.0" y="1265.0" font-size="13" font-weight="bold" fill="#c2571a" text-anchor="end">元婴每次写完报一份账：哪样东西的哪里被写过，显示照它重画</text>
 <rect x="40.0" y="1281.0" width="1720.0" height="541.0" rx="10" fill="#f1f8ef" stroke="#2f6b2f" stroke-width="2.6"/>
 <text x="56.0" y="1307.0" font-size="17.5" font-weight="bold" fill="#1b1b1b" text-anchor="start">元婴：保证文件模型的正确性（免疫系统的边界）</text>
 <text x="1744.0" y="1306.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="end">加一个口、改一个名字都要你批 · 从下往上一层搭一层 · lib/ 一共约 9,800 行（网格的读法、数学库、编辑器场景的读法画在上面）</text>
