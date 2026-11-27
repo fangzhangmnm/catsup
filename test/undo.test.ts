@@ -230,6 +230,24 @@ describe("lib/undo 第一刀的账", () => {
     wp.history.undo(); wp.history.undo();
     eq([t.end, t.count, t.dead].join(","), "1005,1005,0", "撤掉删行：活回来，死行数归零");
   });
+  it("⑤½ 一步里只发了号又删掉、别的什么都没变：不留撤销记录，号也收回、末尾退回这一步开头（没留记录的一步不许在表里留下任何改变）", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
+    a.loadTable("t", 2, [{ spec: { name: "x", type: "i32" }, data: [1, 2] }]);
+    const t = a.table("t")!;
+    for (let i = 0; i < 2; i++) {
+      const s = wp.begin(); const f = t.addRows(s.pass, 1, { x: [9] }); t.removeRows(s.pass, f); s.commit();
+      eq([t.end, t.count, t.dead].join(","), "2,2,0", `第 ${i + 1} 次：号收回、末尾不动`);
+      eq(wp.history.canUndo(), false, "没留记录");
+    }
+    // 留了记录的一步：里面生了又死的那一行照旧是死的（它上面有这一步留下来的活行），撤销时记录把它还成「没发过」
+    let s = wp.begin(); const f = t.addRows(s.pass, 2, { x: [7, 8] }); eq(f.join(","), "2,3", "收回来的号接着发"); t.removeRows(s.pass, [f[0]]); s.commit();
+    eq([t.end, t.count, t.dead].join(","), "4,3,1");
+    wp.history.undo();
+    eq([t.end, t.count, t.dead].join(","), "2,2,0", "撤掉：两个号都回到没发过");
+    a.changes("publish");   // 开发检查：0 只出现在末尾之后
+    s = wp.begin(); eq(t.addRows(s.pass, 1, { x: [5] }).join(","), "2"); s.cancel();
+    eq(t.end, 2, "取消也一样");
+  });
   it("⑦ 开发检查：强行改读出来的整列，下一次发布抛；表长大时换下来的旧数组填毒值", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
     a.loadTable("t", 2, [{ spec: { name: "x", type: "f64" }, data: [1, 2] }, { spec: { name: "k", type: "i32" }, data: [3, 4] }]);

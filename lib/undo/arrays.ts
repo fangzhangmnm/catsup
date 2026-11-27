@@ -321,6 +321,22 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
   /** devChecks：上一次发布时每一列的样子（按列对象记；之后才有的列、行不查）。 */
   private _photo = new Map<Col, { data: Typed; has: Uint8Array | null }>();
+  // devChecks（第五十七刀）：一步开始那一刻每张表活不活那一列逐字节 + 末尾。不经账本，所以账本漏记也抓得到。
+  // 一步开始 = 上一步封完（落定或取消都经 seal）、撤销 / 重做换完（swap）、放进一张表（loadTable）。
+  private _alivePhoto = new Map<Tab, { alive: Uint8Array; end: number }>();
+  private _takeAlivePhoto(only?: Tab): void {
+    if (!only) this._alivePhoto = new Map();
+    for (const t of only ? [only] : this._tables.values()) this._alivePhoto.set(t, { alive: t._alive.slice(0, t.end), end: t.end });
+  }
+  /** 「什么都没变」的落定之后：每张表活不活那一列和这一步开始时逐字节一样，末尾也一样。 */
+  private _checkAliveAsAtStart(): void {
+    for (const t of this._tables.values()) {
+      const ph = this._alivePhoto.get(t);
+      if (!ph) throw new Error(`arrays ${this.name}.${t.name}: a step that left no undo record leaves a table that was not there when the step began`);
+      if (ph.end !== t.end) throw new Error(`arrays ${this.name}.${t.name}: a step that left no undo record moved the end from ${ph.end} to ${t.end}`);
+      for (let r = 0; r < t.end; r++) if (t._alive[r] !== ph.alive[r]) throw new Error(`arrays ${this.name}.${t.name}: a step that left no undo record changed row ${r} from ${ph.alive[r]} to ${t._alive[r]} (0 = never issued, 1 = alive, 2 = dead)`);
+    }
+  }
   private _takePhoto(): void {
     this._photo = new Map();
     for (const t of this._tables.values()) for (const c of t._cols.values()) this._photo.set(c, { data: c.data.slice(0, t.end * c.w), has: c.has ? c.has.slice(0, t.end) : null });
@@ -379,7 +395,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     this._tables.set(name, t);
     this._noteCur(name, "whole");
     // devChecks：放进来那一刻就有照片，从这时起绕过表改数组都抓得到，不用等第一次发布（第 68 条 S3）
-    if (this._devChecks) for (const c of t._cols.values()) this._photo.set(c, { data: c.data.slice(0, t.end * c.w), has: c.has ? c.has.slice(0, t.end) : null });
+    if (this._devChecks) { for (const c of t._cols.values()) this._photo.set(c, { data: c.data.slice(0, t.end * c.w), has: c.has ? c.has.slice(0, t.end) : null }); this._takeAlivePhoto(t); }
   }
   /** 一步里整张进来。 */
   addTable(pass: WritePass, name: string, rows: number, columns: readonly ColumnInit[]): void {
@@ -531,6 +547,12 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const base = this._step;
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
+    // 不变量（第五十七刀）：没留撤销记录的一步，不许在表里留下任何改变，连末尾也不许——否则就是记录之外的状态（和第五十六刀那本小账同一类）。
+    // 会留下的只有一种：这一步里发的号又在这一步里删掉（开头 0、现在 2；要是有一个还活着，上面就不是「没变」）。这些号都在开头的末尾之后、
+    // 这一步之外谁都没见过，收回来（标回 0、末尾退回开头）。只在「什么都没留下」时收：留了记录的一步里生了又死的行照旧是 2——
+    // 它上面可能有这一步留下来的活行，标回 0 会破「0 只出现在末尾之后」；撤销这一步时记录会把它还成 0。
+    if (!ch) for (const [tab, ab] of base.alive) for (let i = 0; i < ab.n; i++) if (ab.bits[i] === 0 && tab._alive[ab.rows[i]] === 2) tab._unissue(ab.rows[i]);
+    if (this._devChecks) { if (!ch) this._checkAliveAsAtStart(); this._takeAlivePhoto(); }
     this._log = []; this._marks = []; this._segs = [this._book(K_SEG)]; this._step = this._book(K_STEP);
     return rec && ch ? { rec } : null;
   }
@@ -565,6 +587,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
         bp.alive = { rows: p.alive.rows, bits: cur };
       }
     });
+    if (this._devChecks) this._takeAlivePhoto();
     return back;
   }
   bytes(rec: Rec): number {
@@ -983,6 +1006,11 @@ class Tab implements ArrayTable {
     this._dead += (v === 2 ? 1 : 0) - (was === 2 ? 1 : 0);
     if (v !== 0) { if (r >= this._end) this._end = r + 1; }
     else while (this._end > 0 && this._alive[this._end - 1] === 0) this._end--;
+  }
+  /** @internal 收回一个没留下记录的号（落定时那一步什么都没留下；见 seal）。不记账：那一步的账随即扔掉。 */
+  _unissue(r: number): void {
+    this._alive[r] = 0; this._dead--;
+    while (this._end > 0 && this._alive[this._end - 1] === 0) this._end--;
   }
   /** @internal devChecks：0 只出现在末尾之后。 */
   _checkZerosAtTail(): void {

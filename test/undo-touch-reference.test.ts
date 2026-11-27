@@ -6,7 +6,7 @@
 // 随机写：touch 的行号有升序的、乱序的、带重复的、稀疏的、整张活行（连着的段被死行隔开）、空的；夹着 set、setHas、加行、删行、
 //   立记号、回到记号、发布、落定、取消、撤销、重做；拿着的视图在 set / 删行之后接着写。每一下之后整张表的样子也和影子比。
 // 第五十七刀（edited 2026-11-27 by Claude Opus 5.5）：影子的活不活改成三种值（0 没发过 / 1 活 / 2 死），end = 最后一个不是 0 的之后；
-//   删行 = 2、号不让。
+//   删行 = 2、号不让；这一步什么都没留下就落定 = 这一步发的号收回（开头 0、现在 2 的回到 0）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
 
@@ -196,6 +196,7 @@ function walk(seed: number, steps: number, st: Stats): void {
         check("落定发布的", rep(s.commit()), modelDiff(pubSnap, cur));
         st.commits++;
         if (stepCh !== null) { hist.length = cursor + 1; hist.push(clone(cur)); cursor++; }
+        else for (const name of Object.keys(cur)) { const t = cur[name], b = stepStart[name]; t.alive.forEach((x, r) => { if (x === 2 && !(b?.alive[r] ?? 0)) t.alive[r] = 0; }); }
       } else {
         check("取消发布的", rep(s.cancel()), modelDiff(pubSnap, stepStart));
         cur = clone(stepStart);
