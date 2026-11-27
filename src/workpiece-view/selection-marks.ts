@@ -34,3 +34,45 @@ export function selectionMarks(source: AssetSceneSource, sel: SelectionInput | n
   }
   return { marks, points };
 }
+
+// ───── 交给引擎的那一份（大刀第五十四刀第 4 条，统筹 11-27：从 boot 搬来）
+// edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀第 4 条）：HeldSelectionMarks——文档写过才现算（照旧先取账再算），名单上一行。
+
+type J = null | boolean | number | string | readonly J[] | { readonly [k: string]: J };
+/** 照 document 的形状写（新的线里别处不许 import lib/document）：开一本账的口 + 名单。 */
+interface MarksDoc {
+  cursor(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void };
+  readonly derived: { add(name: string, row: { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; snapshot(): J; scratch(): J }): () => void };
+}
+function marksJson(ms: readonly SelectionMark[]): J { return ms.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]); }
+
+/** 选中的标记：交给引擎的那一份留在这里。read = 现在的选区（boot 递进来：src/select 的 selectionView；这一层不认识选区住在哪）。
+ *  文档写过（自己那本账交了东西）才现算；没写过 = 照旧那一份。名单上一行（name）：snapshot = 先补账、交留着的；scratch = 照现在的选区和表从头算；不承重。 */
+export class HeldSelectionMarks {
+  readonly #source: AssetSceneSource;
+  readonly #read: () => SelectionInput | null;
+  readonly #cur: { take(): unknown; close(): void };
+  readonly #unlist: () => void;
+  #marks: readonly SelectionMark[] = [];
+  #written = false;
+  constructor(doc: MarksDoc, source: AssetSceneSource, read: () => SelectionInput | null, name: string) {
+    if (!doc || typeof doc.cursor !== "function" || !doc.derived || typeof doc.derived.add !== "function") throw new Error("HeldSelectionMarks: doc has cursor() and derived.add()");
+    if (typeof read !== "function") throw new Error("HeldSelectionMarks: read is a function giving the current selection");
+    this.#source = source; this.#read = read;
+    this.#cur = doc.cursor({ json: true, tables: true });
+    this.#recount();
+    this.#unlist = doc.derived.add(name, {
+      rebuild: () => this.#recount(), fault: null, loadBearing: false,
+      snapshot: () => { this.#catchUp(); return marksJson(this.#marks); },
+      scratch: () => marksJson(selectionMarks(this.#source, this.#read()).marks),
+    });
+  }
+  /** 交给引擎的那一份（不补账；先叫 sync）。 */
+  get marks(): readonly SelectionMark[] { return this.#marks; }
+  /** 补账：文档写过就现算。交回从上一次 sync 到现在文档有没有写过（名单对拍时先补过的也算进来）。 */
+  sync(): boolean { this.#catchUp(); const w = this.#written; this.#written = false; return w; }
+  /** 账关掉、名单上那一行拿掉。 */
+  dispose(): void { this.#cur.close(); this.#unlist(); }
+  #catchUp(): void { if (this.#cur.take()) { this.#written = true; this.#recount(); } }
+  #recount(): void { this.#marks = selectionMarks(this.#source, this.#read()).marks; }
+}

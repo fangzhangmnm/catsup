@@ -21,6 +21,8 @@ import type { Call, Json } from "../lib/undo/index.ts";
 import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import type { Document, Registration } from "../lib/document/index.ts";
 import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
+import { HeldSelectionMarks } from "../src/workpiece-view/selection-marks.ts";
+import { selectionView } from "../src/select/index.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
@@ -368,6 +370,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, `Snap${k}`), order: new Map<string, readonly number[]>() }));
       // 大刀第四十五刀：每个根的假引擎手里的那一份进名单（取账 = 跟上上游；全部重拿 = 合上账、下一次整个重拿）
       scenes.forEach((sc, k) => listEngineHeld(d, `Engine${k + 1}Held`, sc.src, { takeSource: () => { sc.follow.sync(sc.src); }, refetchSource: () => sc.follow.lose(), held: () => sc.follow.held() }));
+      // 第五十四刀第 4 条：每个根一份选中的标记（名单上一行 SelectionMarks<k>：留着的 = 交给引擎的、从头算的 = 照编辑器场景的选区和表）
+      scenes.forEach((sc, k) => new HeldSelectionMarks(d, sc.src, () => selectionView(d.reader, SCENE), `SelectionMarks${k + 1}`));
       // 第五十二刀：每个根一张实例化物体的表（名单上一行 Instances:<根>，下面 ① 照片里和从头走一遍按路比）；
       //   每张开一本账，每一下之后对账：上次活着的 + 生 − 死 = 现在活着的；生 / 列变了的都活、死的都不活；null = 重新数。根那一行的 id 一直不变（根没了再回来也一样）。
       ledgers = [1, 2].map((k) => { const t = d.instances(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });

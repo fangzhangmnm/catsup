@@ -23,10 +23,9 @@ import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Docume
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
-import { selectionMarks } from "../workpiece-view/selection-marks.ts";
+import { HeldSelectionMarks } from "../workpiece-view/selection-marks.ts";
 import { selectionView } from "../select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
-import type { Mark } from "../minccino/contract/render-provider.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { translateAux, type AuxColor, type AuxItem } from "../look/aux.ts";
 import { handleAux } from "../view/handle-aux.ts";
@@ -100,7 +99,7 @@ const resize = (): void => {
 };
 new ResizeObserver(resize).observe(canvas);
 resize();
-let marks: readonly Mark[] = [];
+const held = new HeldSelectionMarks(doc, source, () => selectionView(doc.reader, SCENE), "SelectionMarks");   // 第五十四刀第 4 条：选中的标记的那一份搬进 src/workpiece-view，这里只接线
 // 第四十七刀 ⑤（第四十二刀留下的）：锁轴线、吸附点改走辅助几何 → 画风表 translateAux（老画风表里的角色：线 lock、标记 snap、颜色按吸附的种类），
 //   这里不留线宽和颜色的数，只留「哪个名字叫哪个颜色角色」（照老的 src/editor/overlay-lines.ts SNAP_COLORS 里新的线用到的那几种）。
 const AXIS_ROLE: Readonly<Record<"x" | "y" | "z", AuxColor>> = { x: "axisX", y: "axisY", z: "axisZ" };
@@ -121,7 +120,7 @@ const overlay = (ctx: OverlayCtx): OverlayItem[] => {
 const draw = (): void => {
   if (!dirty) return;
   dirty = false;
-  renderer.render({ camera: liveCam(), viewport: vp, marks: () => marks, overlay });
+  renderer.render({ camera: liveCam(), viewport: vp, marks: () => held.marks, overlay });
 };
 
 // ---------- 手势路由：相机 → 工作台；工具指针 → 底座 ----------
@@ -255,16 +254,13 @@ function hintPart(): UiPart {
 }
 /** 画不画：文档写过、摆放变了、相机键变了、底座的吸附 / 提示线变了。选区的高亮在文档写过时现算（选区就在编辑器场景里）。 */
 function drawPart(): UiPart {
-  const dc = doc.cursor({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.cursor(), tc = base.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
-  const remark = (): void => { marks = selectionMarks(source, selectionView(doc.reader, SCENE)).marks; };
-  remark();
+  const ic = doc.instances(root).cursor(), wc = wb.cursor(), tc = base.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
   return {
     sync() {
-      const d = dc.take(), p = ic.take(), w = wc.take(), t = tc.take();
-      if (d) remark();
+      const d = held.sync(), p = ic.take(), w = wc.take(), t = tc.take();   // 文档写过 = 标记现算过（held 自己那本账）
       if (d || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles")))) dirty = true;
     },
-    close() { dc.close(); ic.close(); wc.close(); tc.close(); },
+    close() { ic.close(); wc.close(); tc.close(); },
   };
 }
 
