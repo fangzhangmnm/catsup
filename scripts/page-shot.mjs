@@ -153,6 +153,33 @@ try {
   await shot("boot-13-g-keyboard-mid.png");
   await page.keyboard.press("Escape");
   await shot("boot-14-g-escape.png");
+  // 第四十二刀：操纵手柄。选择工具点方块顶上远的那条边的正中（−0.5, 0, 1：方块朝相机的面这时被前面拉出的圆柱挡着），选中这条边 = 手柄中心就在这一点；换移动；点一下选中的面 = 出手柄；再点一下 = 换朝向（物体 → 世界）；
+  //   按住世界 Z 那根箭头拖到一半拍一张、Esc；再点一下 = 换到法向（方块没转过，物体和世界两个朝向看上去一样，这张才看得出换了）。
+  //   两下之间隔 700 ms：跟着上一下太快的那一下算连击，不出手柄、不换朝向（底座的老规矩）。
+  const M = { pointerId: 1, pointerType: "mouse", pressure: 0.5 };
+  const click = async (q) => { await fire("pointermove", q.x, q.y, { ...M, buttons: 0 }); await fire("pointerdown", q.x, q.y, { ...M, button: 0, buttons: 1 }); await fire("pointerup", q.x, q.y, { ...M, button: 0, buttons: 0 }); await page.waitForTimeout(700); };
+  await page.click('#toolbar .tb-btn[data-tool="select"]');
+  await page.waitForTimeout(150);
+  const fc = { x: -0.5, y: 0, z: 1 }, fs = await scr(fc);
+  await click(fs);
+  await page.click('#toolbar .tb-btn[data-tool="move"]');
+  await page.waitForTimeout(700);
+  await click(fs);
+  await shot("boot-15-handles-shown.png");
+  await click(fs);
+  await shot("boot-16-handles-orient-world.png");
+  // 世界 Z 箭头：屏幕上从中心往 Z 的方向；箭头画在 64–100 像素（垂直于视线量），竖着的轴在屏幕上按俯仰缩一点，按在杆子靠外那一截。
+  const zs = await scr({ x: fc.x, y: fc.y, z: fc.z + 0.01 }), zl = Math.hypot(zs.x - fs.x, zs.y - fs.y), zd = { x: (zs.x - fs.x) / zl, y: (zs.y - fs.y) / zl };
+  const pitch = await page.evaluate(() => globalThis.__boot.state().camera.pitch), r = 82 * Math.cos(pitch), ax = { x: fs.x + zd.x * r, y: fs.y + zd.y * r };
+  await fire("pointermove", ax.x, ax.y, { ...M, buttons: 0 });
+  await fire("pointerdown", ax.x, ax.y, { ...M, button: 0, buttons: 1 });
+  for (let i = 1; i <= 6; i++) { await fire("pointermove", ax.x - zd.x * 8 * i + 8 * i, ax.y - zd.y * 8 * i, { ...M, buttons: 1 }); await page.waitForTimeout(20); }   // 往下拖（往上箭头会出画面）；横着多挪一点也照样只沿 Z
+  await shot("boot-17-handle-arrow-drag-mid.png");
+  await page.keyboard.press("Escape");
+  await fire("pointerup", ax.x - zd.x * 48 + 48, ax.y - zd.y * 48, { ...M, button: 0, buttons: 0 });
+  await page.waitForTimeout(700);
+  await click(fs);
+  await shot("boot-18-handles-orient-normal.png");
 } finally {
   await browser.close(); server.close();
   console.log(errors.length ? "ERRORS:\n" + errors.join("\n") : "no page errors");
