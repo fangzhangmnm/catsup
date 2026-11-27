@@ -248,6 +248,28 @@ describe("lib/undo 第一刀的账", () => {
     s = wp.begin(); eq(t.addRows(s.pass, 1, { x: [5] }).join(","), "2"); s.cancel();
     eq(t.end, 2, "取消也一样");
   });
+  it("⑤¾ 同一步里甲表留下了改动（有记录）、乙表只有生了又死的行：撤销这一步，乙表的末尾和活不活那一列回到这一步之前；重做再回来（统筹 11-27 补的攻击）", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
+    a.loadTable("A", 2, [{ spec: { name: "x", type: "i32" }, data: [1, 2] }]);
+    a.loadTable("B", 1, [{ spec: { name: "y", type: "i32" }, data: [3] }]);
+    const A = a.table("A")!, B = a.table("B")!;
+    const aliveOf = (t: typeof B): string => Array.from({ length: t.end }, (_, i) => (t.alive(i) ? 1 : 0)).join("");
+    const s = wp.begin();
+    A.set(s.pass, "x", [0], [5]);
+    const f = B.addRows(s.pass, 2, { y: [7, 8] }); eq(f.join(","), "1,2"); B.removeRows(s.pass, f);
+    s.commit();
+    eq(wp.history.canUndo(), true, "甲表留了记录");
+    eq([B.end, B.count, B.dead].join(","), "3,1,2", "留了记录的一步：乙表生了又死的照旧是死的");
+    wp.history.undo();
+    eq(A.column("x")[0], 1, "甲表撤回去了");
+    eq([B.end, B.count, B.dead].join(","), "1,1,0", "乙表的末尾回到这一步之前");
+    eq(aliveOf(B), "1", "乙表活不活那一列回到这一步之前");
+    a.changes("publish");   // 开发检查：0 只出现在末尾之后、活不活和记录对得上
+    wp.history.redo();
+    eq([A.column("x")[0], B.end, B.count, B.dead].join(","), "5,3,1,2", "重做：甲表的改动和乙表那两行死号都回来");
+    a.changes("publish");
+    const s2 = wp.begin(); eq(B.addRows(s2.pass, 1, { y: [9] }).join(","), "3", "死号不再发"); s2.cancel();
+  });
   it("⑦ 开发检查：强行改读出来的整列，下一次发布抛；表长大时换下来的旧数组填毒值", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
     a.loadTable("t", 2, [{ spec: { name: "x", type: "f64" }, data: [1, 2] }, { spec: { name: "k", type: "i32" }, data: [3, 4] }]);
