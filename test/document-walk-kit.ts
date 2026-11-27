@@ -317,7 +317,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       }
       // ① 照片：比之前，有手势开着就先发布一帧（听发布的表才跟得上）
       if (d.gestureOpen) d.publishFrame();
-      for (const p of d.tables.photos()) {
+      for (const p of d.derived.photos()) {
         if (p.error !== null) fail(i, a.name, `table ${p.name}: taking its photos threw ${String((p.error as Error)?.message ?? p.error)}`);
         if (J(p.snapshot) !== J(p.scratch)) fail(i, a.name, `table ${p.name}: its snapshot differs from a recount from scratch\n  snapshot ${J(p.snapshot)}\n  scratch  ${J(p.scratch)}`);
       }

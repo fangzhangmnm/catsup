@@ -4,13 +4,13 @@
 // 它自己不存任何东西、不做任何判断，只装配和转手。装配的先后只写在 assemble / finish 这两处：
 //   1. 照登记单的先后叫 commands → 登记册；2. 照先后叫 rules，交一个取表的函数（这时表还没有，规矩只许存着它）；
 //   3. 经文件库造工件（create，或者 inspect 再 open），命令表、规矩一起递进去（文件库自己那一条规矩照旧排在前面）；
-//   4. 照先后叫 tables，交给它工件的那几样（TableSource）；5. 订上「历史作废」（第 4 节）：名单上每张表从头重算（DerivedList.rebuildAll）
+//   4. 照先后叫 derived，交给它工件的那几样（DerivedSource）；5. 订上「历史作废」（第 4 节）：名单上每张表从头重算（DerivedList.rebuildAll）
 //   → 规矩从头查 → 叫 onBroken 的人（一个抛了不拖累别的；都叫完、有抛的 = 抛 AggregateError，核心照它的规矩记成作废时听的人抛的）。
 //   规矩从头查本身抛了 = onBroken 照样叫，problems 是 null、错放在 problemsError；这个错也进最后抛的 AggregateError（没人听 onBroken 也看得见）。
 //   edited 2026-11-25 by Claude Opus 5.5（第 3 段；第 4 段照统筹 11-25 改：原来查抛了就一个都叫不到，坏了反而没声音）
 // 规矩问表（第二十二刀第 2 节）：表都建好之后查每条规矩的 asks，每个名字必须在名单上、而且承重；不在 = 抛，不承重 = 抛（错里写清哪条规矩、哪张表、为什么）。
 //   edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 2 段）
-// 公共的对拍（第二十二刀第 3 节）：checkRules() = 规矩从头查；tables.photos() 转手名单的 photos()。devChecks 开着：每次发布之后（落定、取消、撤销、重做、
+// 公共的对拍（第二十二刀第 3 节）：checkRules() = 规矩从头查；derived.photos() 转手名单的 photos()。devChecks 开着：每次发布之后（落定、取消、撤销、重做、
 //   发布一帧）把照片比一遍，有哪张表两张不一样、或者拍的时候抛了 = 抛（工件照它的规矩报成听的人的错）。edited 2026-11-25（第 3 段）
 // 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
 // 手势的八个口照「一张命令清单」说，建在 lib/undo 现成的手势上（不改 lib/undo）：
@@ -31,16 +31,16 @@ export interface Registration {
   readonly name: string;
   /** 往登记册里登记命令。 */
   commands?(reg: CommandRegistry<AssetWriter>): void;
-  /** 交规矩。tables() 在文档建好之后才叫得到东西：规矩只许把它存着，到 check 里面再叫。 */
-  rules?(tables: () => DocumentTables): readonly Rule[];
+  /** 交规矩。derived() 在文档建好之后才叫得到东西：规矩只许把它存着，到 check 里面再叫。 */
+  rules?(derived: () => DocumentDerived): readonly Rule[];
   /** 建自己的表（建的时候表自己登记进工件的名单），交回要挂到 document 上的读法。 */
-  tables?(src: TableSource): Partial<DocumentTables>;
+  derived?(src: DerivedSource): Partial<DocumentDerived>;
 }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
-export interface TableSource { readonly reader: AssetReader; cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList }
+export interface DerivedSource { readonly reader: AssetReader; cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList }
 /** 自带的三张登记单交出来的读法。 */
-export interface DocumentTables { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly placeChanges: PlaceChanges }
-const TABLE_SLOTS = ["dependency", "parts", "placeChanges"] as const;
+export interface DocumentDerived { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly placeChanges: PlaceChanges }
+const DERIVED_SLOTS = ["dependency", "parts", "placeChanges"] as const;
 
 export interface DocumentOptions {
   readonly sources: Sources;
@@ -51,10 +51,10 @@ export interface DocumentOptions {
 }
 export interface DocumentDoor { readonly blocking: readonly Problem[]; readonly droppable: readonly Problem[]; open(drop?: readonly string[]): Document }
 
-/** 整条历史作废了（第 4 节）：谁、为什么；tables = 名单的 rebuildAll() 交回的那一份（error = null 是重算成了）；规矩从头查出来的。 */
+/** 整条历史作废了（第 4 节）：谁、为什么；derived = 名单的 rebuildAll() 交回的那一份（error = null 是重算成了）；规矩从头查出来的。 */
 export interface Broken {
   readonly who: string; readonly why: string;
-  readonly tables: readonly { readonly name: string; readonly error: unknown | null }[];
+  readonly derived: readonly { readonly name: string; readonly error: unknown | null }[];
   /** 规矩从头查出来的；查的时候抛了 = null（错在 problemsError），不拿空的冒充「没有问题」。 */
   readonly problems: readonly RuleProblem[] | null;
   /** 规矩从头查时抛的错；查成了 = null。 */
@@ -90,7 +90,7 @@ export interface Document {
   readonly parts: PartReads;
   readonly file: Omit<CatsupFile, "workpiece">;
   /** 算出来的表的名单（转手）：list 每行带承重；photos = 每张表拍两张（第二十二刀第 3 节）。 */
-  readonly tables: {
+  readonly derived: {
     list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly fault: { readonly error: unknown } | null }[];
     photos(): readonly Photo[];
   };
@@ -124,8 +124,8 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
   if (!Array.isArray(regs)) throw new Error(`${who}: registrations is a list`);
   const names = new Set<string>();
   for (const r of regs as readonly unknown[]) {
-    if (!isPlain(r) || typeof r.name !== "string" || !r.name) throw new Error(`${who}: a registration is { name: non-empty string, commands?, rules?, tables? }`);
-    for (const k of ["commands", "rules", "tables"] as const) if (r[k] !== undefined && typeof r[k] !== "function") throw new Error(`${who}: registration ${r.name}: ${k} is a function`);
+    if (!isPlain(r) || typeof r.name !== "string" || !r.name) throw new Error(`${who}: a registration is { name: non-empty string, commands?, rules?, derived? }`);
+    for (const k of ["commands", "rules", "derived"] as const) if (r[k] !== undefined && typeof r[k] !== "function") throw new Error(`${who}: registration ${r.name}: ${k} is a function`);
     if (names.has(r.name)) throw new Error(`${who}: two registrations named ${r.name}`);
     names.add(r.name);
   }
@@ -133,14 +133,14 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
   // 1. 命令
   for (const r of a.regs) r.commands?.(a.reg);
   // 2. 规矩：交一个取表的函数，表建好之前叫它 = 抛
-  const tables = (): DocumentTables => {
-    if (!a.ready) throw new Error("document: the tables are not built yet (a rule asked for them outside check)");
-    return a.built as DocumentTables;
+  const derived = (): DocumentDerived => {
+    if (!a.ready) throw new Error("document: the derived data is not built yet (a rule asked for it outside check)");
+    return a.built as DocumentDerived;
   };
   const rules: Rule[] = [];
   for (const r of a.regs) {
     if (!r.rules) continue;
-    const rs = r.rules(tables);
+    const rs = r.rules(derived);
     if (!Array.isArray(rs)) throw new Error(`${who}: registration ${r.name}: rules() returns a list of rules`);
     rules.push(...rs);
   }
@@ -156,14 +156,14 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
 /** 装配的第 4、5 步：照先后建表，交回文档。 */
 function finish(a: Assembly, file: CatsupFile): Document {
   const aw = file.workpiece;
-  const src: TableSource = Object.freeze({ reader: aw.reader, cursor: (want: Parameters<AssetWorkpiece["cursor"]>[0]) => aw.cursor(want), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived });
+  const src: DerivedSource = Object.freeze({ reader: aw.reader, cursor: (want: Parameters<AssetWorkpiece["cursor"]>[0]) => aw.cursor(want), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived });
   for (const r of a.regs) {
-    if (!r.tables) continue;
-    const t = r.tables(src);
-    if (!isPlain(t)) throw new Error(`document: registration ${r.name}: tables() returns { dependency?, parts?, placeChanges? }`);
+    if (!r.derived) continue;
+    const t = r.derived(src);
+    if (!isPlain(t)) throw new Error(`document: registration ${r.name}: derived() returns { dependency?, parts?, placeChanges? }`);
     for (const k of Object.keys(t)) {
-      if (!(TABLE_SLOTS as readonly string[]).includes(k)) throw new Error(`document: registration ${r.name}: tables() gave ${k}, which is not one of ${TABLE_SLOTS.join(", ")}`);
-      const slot = k as (typeof TABLE_SLOTS)[number];
+      if (!(DERIVED_SLOTS as readonly string[]).includes(k)) throw new Error(`document: registration ${r.name}: derived() gave ${k}, which is not one of ${DERIVED_SLOTS.join(", ")}`);
+      const slot = k as (typeof DERIVED_SLOTS)[number];
       if (t[slot] === undefined) continue;
       if (a.built[slot] !== undefined) throw new Error(`document: two registrations gave ${slot}`);
       (a.built as Record<string, unknown>)[slot] = t[slot];
@@ -191,11 +191,11 @@ function checkAsks(rules: readonly Rule[], list: DerivedList): void {
   const rows = new Map(list.list().map((x) => [x.name, x] as const));
   for (const r of rules) {
     if (r.asks === undefined) continue;
-    if (!Array.isArray(r.asks)) throw new Error(`document: rule ${r.name}: asks is a list of table names`);
+    if (!Array.isArray(r.asks)) throw new Error(`document: rule ${r.name}: asks is a list of derived names`);
     for (const n of r.asks as readonly unknown[]) {
       const row = typeof n === "string" ? rows.get(n) : undefined;
-      if (!row) throw new Error(`document: rule ${r.name} asks the table ${String(n)}, which is not on the list (on the list: ${[...rows.keys()].join(", ") || "none"})`);
-      if (!row.loadBearing) throw new Error(`document: rule ${r.name} asks the table ${n}, which is not load-bearing (a rule may only ask load-bearing tables)`);
+      if (!row) throw new Error(`document: rule ${r.name} asks the derived ${String(n)}, which is not on the list (on the list: ${[...rows.keys()].join(", ") || "none"})`);
+      if (!row.loadBearing) throw new Error(`document: rule ${r.name} asks the derived ${n}, which is not load-bearing (a rule may only ask load-bearing derived data)`);
     }
   }
 }
@@ -224,7 +224,7 @@ class Doc implements Document {
   readonly #broken = new Set<(e: Broken) => void>();
   readonly reader: AssetReader;
   readonly file: Omit<CatsupFile, "workpiece">;
-  readonly tables: Document["tables"];
+  readonly derived: Document["derived"];
 
   constructor(aw: AssetWorkpiece, f: CatsupFile, a: Assembly) {
     this.#aw = aw; this.#a = a;
@@ -241,13 +241,13 @@ class Doc implements Document {
       discard: (s: Parameters<CatsupFile["discard"]>[0]) => f.discard(s),
       close: () => f.close(),
     });
-    this.tables = Object.freeze({ list: () => aw.derived.list(), photos: () => aw.derived.photos() });
+    this.derived = Object.freeze({ list: () => aw.derived.list(), photos: () => aw.derived.photos() });
     // 5. 历史作废：表全部从头重算 → 规矩从头查 → 叫 onBroken 的人
     aw.history.onVoided(({ who, why }) => {
-      const tables = aw.derived.rebuildAll();
+      const derived = aw.derived.rebuildAll();
       let problems: readonly RuleProblem[] | null = null, problemsError: unknown | null = null;
       try { problems = aw.problems(); } catch (e) { problemsError = e ?? new Error(`the rule check threw ${String(e)}`); }
-      const b: Broken = Object.freeze({ who, why, tables, problems, problemsError });
+      const b: Broken = Object.freeze({ who, why, derived, problems, problemsError });
       const errors: unknown[] = [];
       for (const fn of [...this.#broken]) { try { fn(b); } catch (x) { errors.push(x); } }
       const said = [problemsError !== null ? "the rule check threw" : "", errors.length ? `${errors.length} onBroken listener(s) threw` : ""].filter(Boolean);
@@ -345,10 +345,10 @@ class Doc implements Document {
   setWriteLock(fn: ((what: string) => string | null) | null): void { this.#aw.gate = fn; }
 
   // ---- 读 ----
-  #table<K extends (typeof TABLE_SLOTS)[number]>(k: K): DocumentTables[K] {
+  #table<K extends (typeof DERIVED_SLOTS)[number]>(k: K): DocumentDerived[K] {
     const t = this.#a.built[k];
     if (t === undefined) throw new Error(`document: no registration gave ${k}`);
-    return t as DocumentTables[K];
+    return t as DocumentDerived[K];
   }
   get dependency(): DepReads { return this.#table("dependency"); }
   get parts(): PartReads { return this.#table("parts"); }

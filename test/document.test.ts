@@ -295,7 +295,7 @@ function blobDoc(blob: VoidingBlob, counted: { n: number }, bomb: { on: boolean 
       r.define({ name: "blob.put", doc: "test: put the test blob on an asset", tier: "low", params: { guid: { shape: { kind: "guid" } } }, run: (w, p, a) => { w.setBlob(p, (a as { guid: string }).guid, blob); } });
       r.define({ name: "blob.bump", doc: "test: add one inside the test blob", tier: "low", params: {}, run: (_w, p) => { blob.add(p, 1); } });
     },
-    tables: (src) => {
+    derived: (src) => {
       src.derived.add("TestCounter", { rebuild: () => { counted.n++; }, fault: null, loadBearing: false, snapshot: () => null, scratch: () => null });
       src.derived.add("TestBomb", { rebuild: () => { throw new Error("test: bomb"); }, fault: null, loadBearing: false, snapshot: () => null, scratch: () => null });
       return {};
@@ -319,9 +319,9 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
     eq(heard.length, 1, "onBroken 叫了一次"); eq(gone.length, 0, "退订了的不叫");
     const b = heard[0];
     eq(b.who, "blobs"); assert(/test: this record cannot be swapped/.test(b.why), `why 带得出来（${b.why}）`);
-    eq(J(b.tables.map((t) => t.name)), J(["DependencyGraph", "PartGraph", "PlaceChanges", "TestBomb", "TestCounter", "UnsavedAssets"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在；文件库的 UnsavedAssets 第二十二刀起上名单）");
-    eq(J(b.tables.map((t) => t.error === null)), J([true, true, true, false, true, true]), "抛的那张记下了，别的重算成了");
-    eq((b.tables[3].error as Error).message, "test: bomb");
+    eq(J(b.derived.map((t) => t.name)), J(["DependencyGraph", "PartGraph", "PlaceChanges", "TestBomb", "TestCounter", "UnsavedAssets"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在；文件库的 UnsavedAssets 第二十二刀起上名单）");
+    eq(J(b.derived.map((t) => t.error === null)), J([true, true, true, false, true, true]), "抛的那张记下了，别的重算成了");
+    eq((b.derived[3].error as Error).message, "test: bomb");
     eq(counted.n, 1, "数的那张正好重算了一次（排在抛的那张后面也照做）");
     eq(J(b.problems), "[]", "规矩从头查：没有问题"); eq(b.problemsError, null, "查成了");
     const le = e!.listenerErrors ?? [];
@@ -353,20 +353,20 @@ describe("第二十二刀测试第 2 条：规矩说明自己问哪几张表，�
   const asking = (asks: unknown): Registration => ({ name: "test-asks", rules: () => [{ name: "test-asks-rule", asks: asks as readonly string[], check: () => [] }] });
   it("自带的三张登记单装得起来；no-place-loop 写着它问 PartGraph", () => {
     const d = make();
-    eq(J(d.tables.list().map((x) => [x.name, x.loadBearing])), J([["DependencyGraph", false], ["PartGraph", true], ["PlaceChanges", false], ["UnsavedAssets", true]]), "名单：依赖图不承重，部件图、改过的名单承重");
+    eq(J(d.derived.list().map((x) => [x.name, x.loadBearing])), J([["DependencyGraph", false], ["PartGraph", true], ["PlaceChanges", false], ["UnsavedAssets", true]]), "名单：依赖图不承重，部件图、改过的名单承重");
     const STD = STANDARD_REGISTRATIONS.find((r) => r.name === "parts")!;
     const rules = STD.rules!(() => { throw new Error("not asked here"); });
     eq(J(rules.map((r) => [r.name, r.asks ?? null])), J([["part-guid-unique", null], ["no-place-loop", ["PartGraph"]]]), "只有 no-place-loop 问表");
   });
   it("问不承重的 DependencyGraph = 建文档抛、打开也抛；问一张不在的表 = 抛；asks 不是清单 = 抛；问承重的 = 装得起来", async () => {
     const e1 = threw(() => make([...STANDARD_REGISTRATIONS, asking(["DependencyGraph"])]));
-    assert(e1 !== null && /rule test-asks-rule asks the table DependencyGraph, which is not load-bearing/.test(e1.message), `问不承重的：${e1?.message}`);
+    assert(e1 !== null && /rule test-asks-rule asks the derived DependencyGraph, which is not load-bearing/.test(e1.message), `问不承重的：${e1?.message}`);
     const e2 = threw(() => make([...STANDARD_REGISTRATIONS, asking(["NoSuchTable"])]));
-    assert(e2 !== null && /rule test-asks-rule asks the table NoSuchTable, which is not on the list \(on the list: DependencyGraph, PartGraph, PlaceChanges, UnsavedAssets\)/.test(e2.message), `问不在的：${e2?.message}`);
+    assert(e2 !== null && /rule test-asks-rule asks the derived NoSuchTable, which is not on the list \(on the list: DependencyGraph, PartGraph, PlaceChanges, UnsavedAssets\)/.test(e2.message), `问不在的：${e2?.message}`);
     const e3 = threw(() => make([...STANDARD_REGISTRATIONS.filter((r) => r.name !== "parts"), asking(["PartGraph"])]));
-    assert(e3 !== null && /asks the table PartGraph, which is not on the list/.test(e3.message), `不带部件那张登记单时问 PartGraph：${e3?.message}`);
+    assert(e3 !== null && /asks the derived PartGraph, which is not on the list/.test(e3.message), `不带部件那张登记单时问 PartGraph：${e3?.message}`);
     const e4 = threw(() => make([...STANDARD_REGISTRATIONS, asking("PartGraph")]));
-    assert(e4 !== null && /rule test-asks-rule: asks is a list of table names/.test(e4.message), `asks 是字符串：${e4?.message}`);
+    assert(e4 !== null && /rule test-asks-rule: asks is a list of derived names/.test(e4.message), `asks 是字符串：${e4?.message}`);
     eq(threw(() => make([...STANDARD_REGISTRATIONS, asking(["PartGraph", "UnsavedAssets"])])), null, "问承重的两张：装得起来");
     eq(threw(() => make([...STANDARD_REGISTRATIONS, asking([])])), null, "说明了一张都不问：装得起来");
     // 打开文件也走同一道查

@@ -7,7 +7,7 @@
 import { Derived } from "../lib/derived/index.ts";
 import { RangedBytes, RawBytes, type ArrayTable, type Call, type ColumnSpec, type Json, type WorkpieceBlob } from "../lib/undo/index.ts";
 import type { AssetTouched } from "../lib/asset-workpiece/index.ts";
-import type { Document, Registration, TableSource } from "../lib/document/index.ts";
+import type { Document, Registration, DerivedSource } from "../lib/document/index.ts";
 import { look, type WalkAction } from "./document-walk-kit.ts";
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -38,7 +38,7 @@ function blobSum(b: WorkpieceBlob | undefined): Json | null {
   for (const x of bytes) s += x;
   return [b.format, bytes.length, s];
 }
-function ownOf(src: TableSource, g: string): Own {
+function ownOf(src: DerivedSource, g: string): Own {
   const r = src.reader, tables = new Map<string, TabSum>();
   for (const k of r.domains(g)) { const t = r.table(g, k); if (t) tables.set(k, tabSum(t)); }
   return { tables, blob: blobSum(r.blob(g)) };
@@ -64,7 +64,7 @@ export function columnSums(opts: { readonly name?: string; readonly bug?: Column
   return {
     name: `test-${name}`,
     commands: (reg) => { for (const c of lowCommands(() => freshNow())) reg.define(c); },
-    tables: (src: TableSource) => {
+    derived: (src: DerivedSource) => {
       const cur = src.cursor({ tables: true, blob: true }), own = new Map<string, Own>();
       const apply = (t: ReadonlyMap<string, AssetTouched>) => {
         for (const [g, x] of t) {

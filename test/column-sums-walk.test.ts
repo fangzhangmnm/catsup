@@ -27,7 +27,7 @@ describe("第二十三刀测试第 4 条：TestColumnSums 进公共随机走", (
   it("假表在落定的文档上有东西：表和字节都进过照片", () => {
     let d: Document | null = null;
     walkDocument({ make: (x) => (d = maker([...x, columnSums()])), seeds: [3], steps: 150, actions: COLUMN_SUMS_ACTIONS, calls: lowCall });
-    const p = d!.tables.photos().find((x) => x.name === "TestColumnSums");
+    const p = d!.derived.photos().find((x) => x.name === "TestColumnSums");
     assert(p !== undefined && p.error === null, "名单上有它");
     const rows = p!.snapshot as [string, [string, number, unknown][], unknown][];
     assert(rows.some((x) => x[1].length > 0), `有表：${J(rows).slice(0, 200)}`);

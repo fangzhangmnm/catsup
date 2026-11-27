@@ -4,7 +4,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Json } from "../lib/undo/index.ts";
 import { Derived } from "../lib/derived/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration, type TableSource } from "../lib/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../lib/document/index.ts";
 import { walkDocument } from "./document-walk-kit.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -14,7 +14,7 @@ const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 function assetSet(name: string, buggy: boolean): Registration {
   return {
     name: `test-${name}`,
-    tables: (src: TableSource) => {
+    derived: (src: DerivedSource) => {
       const cur = src.cursor({ json: true }), have = new Set<string>();
       const d = new Derived<ReadonlyMap<string, unknown>>(name, () => cur.take(), (t) => {
         for (const g of t.keys()) { if (src.reader.has(g)) have.add(g); else if (!buggy) have.delete(g); }
@@ -80,7 +80,7 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
     assert(ps.length > 0 && ps.every((p) => p.rule === "no-place-loop"), `手势里的圈：${J(ps)}`);
     d.cancelGesture();
     eq(J(d.checkRules()), "[]", "取消之后");
-    const ph = d.tables.photos();
+    const ph = d.derived.photos();
     eq(J(ph.map((p) => [p.name, p.loadBearing, p.error])), J([["DependencyGraph", false, null], ["PartGraph", true, null], ["PlaceChanges", false, null], ["UnsavedAssets", true, null]]), "名单上四张");
     for (const p of ph) eq(J(p.snapshot), J(p.scratch), `${p.name} 两张一样`);
   });
@@ -118,7 +118,7 @@ function pairCounts(p: Json): Map<string, number> {
 }
 /** 名单上 PlaceChanges 那一张从头数出来的。 */
 function placeScratch(d: Document): Map<string, number> {
-  const p = d.tables.photos().find((x) => x.name === "PlaceChanges");
+  const p = d.derived.photos().find((x) => x.name === "PlaceChanges");
   if (!p || p.scratch === undefined) throw new Error(`PlaceChanges: no recount from scratch (${String(p?.error)})`);
   return pairCounts(p.scratch);
 }
