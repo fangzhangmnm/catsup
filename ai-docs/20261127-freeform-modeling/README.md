@@ -16,14 +16,17 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 - **面里有洞**：「拍板，记账，以后我们支持面里有洞。这样和硬表面互转不需要特殊规则，争取一一对应」「那么我们做面里有洞」
 - **旧代码舍弃**：「拍板：自由建模所有旧的代码可以舍弃，不要念旧，我们从头写」
 - **faber-leaf 多参考**：「那它这个 Fiber Leaf 我们到时候可以多参考参考」「他自己也在用 AI 写，无所谓，反正就是 Fiber Leaf 我们多参考一下」（Fiber Leaf = faber-leaf，语音）
+- **数据结构先拿 faber-leaf 当参考**（总账 1.876）：「我们先按faber leaf的参考。」
+- **编辑和不编辑时整份转换**（1.876）：「我同意编辑和非编辑的时候整份转换，切换编辑模式卡一下可接受。」反方资料（UberTopo）记在三家数据结构那份第六节。
+- **支持多物体同时编辑**（1.876）：「支持多物体同时编辑」
 
 ## 讲的顺序（user 1.863 定的五件，一件一件讲）
 
 | # | 问题 | 状态 |
 |---|---|---|
 | 1 | 全量自由建模一共多少工具，名字列出来（考古旧版 + 参考 Blender） | 讲完 → `20261127-tool-inventory.md` |
-| 2 | 完全舍弃我们的代码、没有上下文从零写，会用什么数据结构；优劣；考虑非流形 | 没讲 |
-| 3 | Blender 的数据结构（user 11-27 扩成：Blender、faber-leaf、犀牛三家） | 在讲 → `20261127-data-structures-three-systems.md` |
+| 2 | 完全舍弃我们的代码、没有上下文从零写，会用什么数据结构；优劣；考虑非流形 | 在讲 → `20261127-from-scratch-candidates.md` |
+| 3 | Blender 的数据结构（user 11-27 扩成：Blender、faber-leaf、犀牛三家） | 讲完 → `20261127-data-structures-three-systems.md`（第六节 = 半边、半面） |
 | 4 | Blender 后悔什么、提了什么、争议和取舍 | 「面带洞」那一块的资料已在 `20261127-faces-with-holes-references.md`；其余没讲 |
 | 5 | 我们现在元婴里的真相和派生数据 | 没讲 |
 
@@ -45,7 +48,8 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 | `20261127-euler-operators.md` | 欧拉操作是什么、Blender 最底层的操作（源码核过）、碎步子的三处麻烦 |
 | `20261127-faces-with-holes-references.md` | 面里有洞：Blender 的源码和开发者原话、工业 CAD、SketchUp、Maya、CGAL、Rhino、UberTopo、faber-leaf；别家的叫法 |
 | `20261127-faber-leaf-notes.md` | faber-leaf：是什么、协议、网格核心的结构 |
-| `20261127-data-structures-three-systems.md` | 第 3 件：Blender、faber-leaf、犀牛的网格数据结构 |
+| `20261127-data-structures-three-systems.md` | 第 3 件：Blender、faber-leaf、犀牛的网格数据结构；半边、半面 |
+| `20261127-from-scratch-candidates.md` | 第 2 件：从零写有哪几种结构可选、各自的长短、非流形各管得住哪些 |
 
 ## 相关的旧文档（旧设计；当资料读，不当标准）
 

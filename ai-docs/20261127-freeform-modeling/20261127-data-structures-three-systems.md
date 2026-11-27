@@ -135,3 +135,16 @@
 - faber-leaf：MIT。
 - openNURBS：GitHub 标的是「Other」；协议文本开头「Copyright (c) 1993-2018 Robert McNeel & Associates. All Rights Reserved.」，接着是免责条款。这次只读了头文件当资料。
 - Blender：GPL（照记忆）。
+
+## 六、半边、半面，和上面几家的关系（user 11-27 问：「为什么没有半面和半边，blender是怎么做的」）
+
+- **半边**（half-edge；照记忆，CGAL、OpenMesh 用的）：一条边拆成方向相反的两半，两侧的面各拿一半。每个半边记：出发的点、对面那一半（twin）、同一张面上的下一个和上一个、属于哪张面；点记一条从它出发的半边，面记一条半边。「对面那一半」只有一个 → 一条边最多两张面；绕一个点转一圈靠「对面 → 下一个」走，两把扇子只在一个点上相碰时只走得到一把。
+- **Blender 的角（BMLoop）= 半边改了两处**（读了源码注释：`radial_next` 的说明「a circular list … Every loop in this radial list has the same value for #BMLoop.e」）：
+  - 「对面那一半」换成边上的角圈，几个角就几张面；
+  - 「绕点走」换成直接存的点上的边圈（边里的 `disk_link`）。
+  - 「同一张面上的下一个、上一个」= 半边原来就有的那个。
+- faber-leaf 的角同样（`radialNext`、`radialPrev`，边上的 `d1n` 等）。
+- **半面**（half-face）：一张面拆成两侧，每侧一个元素。用在要管面两侧空间的结构里：体网格（照记忆，OpenVolumeMesh，四面体、六面体的格子），Weiler 的 radial edge（每张面两个 face-use，连带 loop-use、edge-use 都成对）。
+- UberTopo 评述（读了原文 `08-critique-and-recommendation.md` 第一节）：把 radial edge 的「两侧各存一整套 use」列为不要学的：「~2× memory for information a side **bit** encodes (Lee & Lee)」，换成「One coedge per face-edge incidence + side bit; `region[2]` on the face」；他们的推荐里「Each face has **two sides**, each naming a region」，边上的角圈「angularly ordered」（按绕边的角度排）。他们要管房间、声学的空间，所以要记每侧是哪个空间。
+- 上面几家（Blender、faber-leaf、犀牛）都没有半面：面只有一份，正反靠法向定；两侧各存不同的值（比如硬表面的正反两面材质）是挂在面上的属性。
+- 同一节里 UberTopo 还列了：「Pointer-based edit structure separate from the storage/eval structure | Blender BMesh vs. Mesh | Conversion becomes the bottleneck | One columnar layout with frozen/editable *modes*」。user 11-27 定了编辑、不编辑时整份转换（总账 1.876），这条是反方资料。faber-leaf 本身是一套列：存盘的那一半就是编辑时那几列的一部分，打开时重建另一半。
