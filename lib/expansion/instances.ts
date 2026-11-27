@@ -23,7 +23,6 @@ import { walk } from "./index.ts";
 
 /** 一个实例化物体的身份：槽号 + 代数。只在内存里（不许进文件、命令参数、撤销历史、选区）。 */
 export type InstanceId = number & { readonly __instanceId: never };
-/** 一趟补账：生了的、死了的、列变了的（生了的不再算进列变了；生了又死的两边都不出现）。 */
 /** 一次取账交的。died 和 diedAsset 一一对上：diedAsset[i] = died[i] 那一行死的时候摆的是哪样东西（统筹 11-26：显示要知道哪份形状少了一个摆放）。
  *  同一趟里生了又死的两边都不出现。 */
 export interface InstanceChanges { readonly born: readonly InstanceId[]; readonly died: readonly InstanceId[]; readonly diedAsset: readonly Guid[]; readonly changed: readonly InstanceId[] }
@@ -48,6 +47,7 @@ export interface InstanceColumns {
 }
 
 const SLOT = 2 ** 26, GENS = 2 ** 27;   // 槽号 < 2^26、代数 < 2^27：id < 2^53，是安全的整数
+// 代数到头不绕回（统筹 11-26）：一个槽的代数要加到 GENS 了 = 这个槽退休，代数记成 GENS（任何 id 的代数都比它小，读不到），不再放回空槽、rebuild 也跳过它。
 const slotOf = (id: number): number => id % SLOT;
 const genOf = (id: number): number => Math.floor(id / SLOT);
 const NONE: readonly never[] = Object.freeze([]);
@@ -269,8 +269,8 @@ class InstanceTable implements InstancedObjects {
     const id = this.#gen[s] * SLOT + s;
     const asset = this.#asset[s];
     for (const b of this.#books) { b.changed.delete(id); if (b.born.has(id)) b.born.delete(id); else b.died.set(id, asset); }
-    this.#alive[s] = 0; this.#gen[s] = (this.#gen[s] + 1) % GENS; this.#kids[s] = null; this.#part[s] = null;
-    this.#free.push(s);
+    this.#alive[s] = 0; this.#gen[s] += 1; this.#kids[s] = null; this.#part[s] = null;
+    if (this.#gen[s] < GENS) this.#free.push(s);   // 到头了 = 退休，不再用
   }
   #changed(s: number): void { const id = this.#gen[s] * SLOT + s; for (const b of this.#books) if (!b.born.has(id)) b.changed.add(id); }
 
@@ -344,7 +344,7 @@ class InstanceTable implements InstancedObjects {
         if (w.own) {
           // 定义自己的变了：这一行自己的列重算；变了 = 整枝重新对，没变 = 只重对写到的那几项
           const ch = this.#own(s, this.#itemOf(s));
-          if (ch) { this.#changed(s); this.#match(s, "all"); } else this.#match(s, w.items ?? NO_ITEMS);
+          if (ch) { this.#changed(s); this.#match(s, "all"); } else if (w.items !== null) this.#match(s, w.items);   // 部件没被写 = 不再对一遍部件清单（统筹 11-26）
         } else this.#match(s, w.items!);
       }
     }
@@ -352,15 +352,23 @@ class InstanceTable implements InstancedObjects {
   /** 全部扔掉、用 walk 从头走。每个槽的代数加一：旧的 id 一个都读不到了。 */
   #rebuild(): void {
     const old = this.#size;
-    for (let s = 0; s < old; s++) { this.#alive[s] = 0; this.#gen[s] = (this.#gen[s] + 1) % GENS; }
+    for (let s = 0; s < old; s++) { this.#alive[s] = 0; if (this.#gen[s] < GENS) this.#gen[s] += 1; }   // 加到 GENS = 退休（见 GENS 那一行）
     this.#byAsset.clear(); this.#free = []; this.#kids = []; this.#part = []; this.#asset = []; this.#lay = [];
     this.#size = 0;
     const stack: number[] = [];
+    let next = 0;
+    const take = (): number => {   // 下一个没退休的槽
+      for (;;) {
+        if (next >= this.#cap) this.#grow();
+        if (next >= SLOT) throw new Error(`${this.#name}: more than ${SLOT} instances`);
+        const s = next++;
+        if (this.#gen[s] < GENS) return s;
+      }
+    };
     walk(this.#r, this.#rootAsset, (o) => {
       const p = o.depth > 0 ? stack[o.depth - 1] : -1;
       const at = p >= 0 ? (this.#kids[p]?.length ?? 0) : 0;
-      if (this.#size >= this.#cap) this.#grow();
-      const s = this.#size++;
+      const s = take();
       this.#alive[s] = 1; this.#parent[s] = p; this.#itemAt[s] = at; this.#part[s] = o.part; this.#asset[s] = o.asset; this.#kids[s] = null;
       this.#mat.set(o.matrix, 12 * s);
       this.#hid[s] = o.hidden ? 1 : 0; this.#lck[s] = o.locked ? 1 : 0; this.#lay[s] = o.layer; this.#mis[s] = o.missing ? 1 : 0; this.#lop[s] = o.looped ? 1 : 0;
@@ -370,12 +378,11 @@ class InstanceTable implements InstancedObjects {
       return o.looped ? "skip" : "descend";
     });
     // 走完剩下的旧槽：空着（代数已经加过），下次生的时候用
-    for (let s = this.#size; s < old; s++) { this.#free.push(s); this.#kids[s] = null; this.#part[s] = null; this.#asset[s] = ""; this.#lay[s] = null; }
-    this.#size = Math.max(this.#size, old);
+    for (let s = next; s < old; s++) { if (this.#gen[s] < GENS) this.#free.push(s); this.#kids[s] = null; this.#part[s] = null; this.#asset[s] = ""; this.#lay[s] = null; }
+    this.#size = Math.max(next, old);
   }
 }
 
-const NO_ITEMS: ReadonlySet<Guid> = new Set();
 /** 一样东西的 json 账上写到了哪里（可以多报，不许漏）：
  *  own = 写到 parts 之外（定义自己的 transform / display / edit……，或者整样东西）→ 它的每个实例自己那一行要重算；
  *  items = 写到 parts 里的哪几项（照 guid；任何深度都算，部件的盖里面深处的 display.hidden 也算）；"all" = parts 本身、整样东西、认不出是哪一项；null = 没写到 parts。
