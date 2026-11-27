@@ -7984,9 +7984,10 @@ buildFaces(rings): { faces: number[]; edges: number[]; corners: number[][] };
 
 第四十九刀做完之后的现状：自由建模自己有一个私有的 `BadArgs` 加一个模块里的全局变量 `mayHaveWritten` 来猜「写过没有」；部件那 9 条命令（元婴）自己的检查还在抛。
 
-- 登记那一层（`lib/command-registry`）对外给一个 `BadArgs` 的错（user 1.777 批了这个名字；1.778 之后类名是不是要换在等他回），任何登记的命令都能抛它，**构造时带一整句 comment（代号 + 字段）**。登记那一层接住：这条命令到现在一格没写 = 把那一句原样说出去、交回 undefined；写过了 = 原样往外抛。登记那一层自己查参数样子的那几处照旧说 `badArgs`。
+- 登记那一层（`lib/command-registry`）对外给一种错，类名 `CommandCanceled`（user 1.779 定；原来叫 `BadArgs`），任何登记的命令都能抛它，**构造时带一整句 comment（代号 + 字段）**。登记那一层接住：这条命令到现在一格没写 = 把那一句原样说出去、交回 undefined；写过了 = 原样往外抛。登记那一层自己查参数样子的那几处照旧说 `badArgs`。
 - **代号怎么起（user 1.778）**：「错误名字尽量写原因实质而不是意图，比如cannotfill关键是某些几何情况」。代号写当时是什么情况，不写想做什么没做成；一种情况一个代号，相关的行号、条数当字段。`cannotFill` 收回，补面那十来种原因各起各的，什么时候改等 user 批时间。
-- 「写过没有」问 `lib/undo`（它有这一步的写的记录）。现成有问法就用，没有就加一句，名字先报统筹。
+- 「写过没有」：`lib/undo` 的 `WritePass` 上加一个只读的数 `writes`（user 1.779 批了名字），用这张通行证每写一下加一，加在 `Workpiece.beforeWrite`；登记那一层叫 run 之前记下，接到 `CommandCanceled` 时比前后。写了又写回去也算写过。
+- `badArgs` 分两类（user 1.779）：登记那一层查参数的样子照旧说 `badArgs` + why；命令自己查出来的情况各起各的代号。这一刀只做机制，现有的地方先抛 `CommandCanceled({ code: "badArgs", why })`；小弟做完交一张「命令自己查出来的情况」的表，统筹起代号，下一小刀统一换。
 - 自由建模删掉自己的 `BadArgs` 和 `mayHaveWritten`。
 - 部件那 9 条里查参数的 `bad()`（`part-commands.ts` 第 96 行往后：已经在了、是它自己、给了两样、不在、重了、摆的不是同一样）改抛它；第 38–72 行「读不出来」的是数据坏了，照旧抛。
 
@@ -8066,6 +8067,7 @@ buildFaces(rings): { faces: number[]; edges: number[]; corners: number[][] };
 | 49 | 命令出错收成两种，`comment` 接通；参数检查不过也走 `comment` | 批 15 + 20 分钟；**做完**（总账第四节 134、135）；部件那 9 条命令自己的检查并进第 50、51 刀第五处 | 有 |
 | 50 | 元婴：换参数重做上一步收成一个口；落定交回这一步的身份；一句问法「现在最上面是哪一步」（原 51） | user 1.772：50、51 合并，批 40 分钟；1.777 为第五处另给 15 分钟；11-26 21:58 开工 | 有（「第五十、五十一刀」） |
 | 51 | 元婴三处小的：初始内容不进撤销历史；东西删了自己放掉留着的数据；账分清发布过的（统筹先核）（原 52） | 同上（和 50 合并） | 同上 |
+| 51 补 | **说一句的代号按情况起名**（user 1.778、1.779）：补面那十来处原因从一句话改成「代号加字段」——表已批：`edgeHasTwoFaces`、`edgeWouldHaveThreeFaces`、`noOpenEdgeAtPoint`、`openEdgesBranchAtPoint`、`wireAndFaceEdgesAtPoint`、`openEdgesOnSameFace`；`cannotFill` 拿掉。命令自己查出来的那些情况（现在都说 `badArgs`）等统筹照小弟的表起好代号再换，时间另问 | 10 分钟（统筹读成 1.779 一起批了）；排在第 50、51 刀之后 | 这一行就是 |
 | 52 | **instanced object 的表·上**（user 1.763「物体表用工业界的方法做」；1.765–1.770）：元婴里一个根一张表，一行一个 instanced object；照账补、`rebuild`、进名单对照、乱走里随时换编号；接吸附（原 53） | user 1.772：52、53 合并，批 60 分钟 | 有（「第五十二、五十三刀」） |
 | 53 | **instanced object 的表·下**：显示那一层和引擎读表，「这份形状的第几个」换成 instance id；拾取交 instance id 当场换成路；`lib/expansion` 外面没人叫 `walk`（原 53½） | 同上（和 52 合并） | 同上 |
 | 53 之后 | **统筹的活（user 1.773）**：照第 53 刀收尾的事实清单，整理有多少东西可以收进实例图（instanced object 的表）、别的算出来的图还能收哪些现在游离在名单外的东西；用人话列给 user | 不占小弟的时间 | — |

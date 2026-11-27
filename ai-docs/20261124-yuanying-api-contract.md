@@ -306,3 +306,14 @@
 - 代号写**当时是什么情况**（这个点上的开口边分叉了、这条边两边都已经有面），不写**想做什么没做成**（补不了面）。
 - 一种情况一个代号；相关的行号、条数当字段带上（`CommandComment` 本来就是代号加几个数或字）。
 - 给人看的那句话由界面照代号去翻，不放在命令里。
+
+## 11-26 晚 user 批的元婴上的名字（Claude Fable 5.2 记；出处在总账 1.774、1.777、1.779）
+
+| 名字 | 在哪 | 是什么 |
+|---|---|---|
+| `topHistoryStep()`、`HistoryStepId` | `lib/document` | 撤销历史最上面是哪一步；一步的身份（只在内存里） |
+| `CommandCanceled` | `lib/command-registry` | 命令「做不成」时抛的那种错，带一整句 comment；这条命令一格没写 = 登记那一层把那句话说出去、照常结束；写过了 = 原样往外抛 |
+| `WritePass.writes` | `lib/undo` | 用这张通行证到现在写了多少下（只读） |
+| `badArgs` | 登记那一层说的代号 | 只用于参数的样子不对（不是字典、多键、少键、样子不对）；命令自己查出来的情况各起各的代号 |
+
+暂定、user 看过那张表没改的：`adjustLastGesture`、`clearHistory`、`alive`、`root`、`InstancedObjects`。
