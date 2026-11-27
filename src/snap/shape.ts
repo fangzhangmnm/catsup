@@ -11,7 +11,7 @@
 //   · 面的平面 = 老的 mesh-view 那条规矩：法向 = 环的绕向（Newell），过形心；planar = 环上每个点离这个平面都在 coplanarTol 之内。
 //   · 没有洞、没有圆心这两列（新的几何里还没有）。
 // 大刀第四十七刀（edited 2026-11-26 by Claude Opus 5.5，Catsup小弟）：这里只剩样子的形状（用的人那一头定的）；怎么从一份几何算出样子归登记它的那个模块
-//   （自由建模 = src/freeform/snap-shape.ts），boot 把留着的那一份的把手递给吸附。下面「规矩」那几条是自由建模那一份照着交的。
+//   （自由建模 = src/freeform/snap-shape.ts，在它的注册单里登「SnapShapes」），吸附照名字从 document.derived.get 拿。下面「规矩」那几条是自由建模那一份照着交的。
 import type { Guid } from "../../lib/asset-workpiece/index.ts";
 
 export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number }

@@ -32,7 +32,6 @@ import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
 import { pickAt } from "../pick/index.ts";
 import { freeformSnap } from "../snap/freeform.ts";
-import { meshViewOf } from "../freeform/kernel/edit-mesh-on-asset.ts";
 import type { SnapCache } from "../snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../controller/axis-constraint.ts";
 import { pressDown, pressMove, type PressState } from "../controller/hard-press.ts";
@@ -150,7 +149,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       lock: axisConstraint(axis),
       grip: grip !== undefined ? grip : g?.grip ?? null,
       config: { snapBase: false, options: optionsOf(st.tool) },
-      meshView: (asset) => meshViewOf(doc.reader, asset),
       hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; },
     };
   };
