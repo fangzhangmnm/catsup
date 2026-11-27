@@ -313,7 +313,7 @@
 |---|---|---|
 | `topHistoryStep()`、`HistoryStepId` | `lib/document` | 撤销历史最上面是哪一步；一步的身份（只在内存里） |
 | `CommandCanceled` | `lib/command-registry` | 命令「做不成」时抛的那种错，带一整句 comment；这条命令一格没写 = 登记那一层把那句话说出去、照常结束；写过了 = 原样往外抛 |
-| `WritePass.writes` | `lib/undo` | 用这张通行证到现在写了多少下（只读） |
+| `WritePass.editVersionCounter` | `lib/undo` | 用这张通行证每写一下加一（只读）；比前后两个数就知道中间写过没有。user 1.780 定名（原来叫 `writes`，他说不好理解） |
 | `badArgs` | 登记那一层说的代号 | 只用于参数的样子不对（不是字典、多键、少键、样子不对）；命令自己查出来的情况各起各的代号 |
 
 暂定、user 看过那张表没改的：`adjustLastGesture`、`clearHistory`、`alive`、`root`、`InstancedObjects`。

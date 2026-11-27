@@ -7986,7 +7986,7 @@ buildFaces(rings): { faces: number[]; edges: number[]; corners: number[][] };
 
 - 登记那一层（`lib/command-registry`）对外给一种错，类名 `CommandCanceled`（user 1.779 定；原来叫 `BadArgs`），任何登记的命令都能抛它，**构造时带一整句 comment（代号 + 字段）**。登记那一层接住：这条命令到现在一格没写 = 把那一句原样说出去、交回 undefined；写过了 = 原样往外抛。登记那一层自己查参数样子的那几处照旧说 `badArgs`。
 - **代号怎么起（user 1.778）**：「错误名字尽量写原因实质而不是意图，比如cannotfill关键是某些几何情况」。代号写当时是什么情况，不写想做什么没做成；一种情况一个代号，相关的行号、条数当字段。`cannotFill` 收回，补面那十来种原因各起各的，什么时候改等 user 批时间。
-- 「写过没有」：`lib/undo` 的 `WritePass` 上加一个只读的数 `writes`（user 1.779 批了名字），用这张通行证每写一下加一，加在 `Workpiece.beforeWrite`；登记那一层叫 run 之前记下，接到 `CommandCanceled` 时比前后。写了又写回去也算写过。
+- 「写过没有」：`lib/undo` 的 `WritePass` 上加一个只读的数 `editVersionCounter`（user 1.780 定名；原来叫 `writes`），用这张通行证每写一下加一，加在 `Workpiece.beforeWrite`；登记那一层叫 run 之前记下，接到 `CommandCanceled` 时比前后。写了又写回去也算写过。
 - `badArgs` 分两类（user 1.779）：登记那一层查参数的样子照旧说 `badArgs` + why；命令自己查出来的情况各起各的代号。这一刀只做机制，现有的地方先抛 `CommandCanceled({ code: "badArgs", why })`；小弟做完交一张「命令自己查出来的情况」的表，统筹起代号，下一小刀统一换。
 - 自由建模删掉自己的 `BadArgs` 和 `mayHaveWritten`。
 - 部件那 9 条里查参数的 `bad()`（`part-commands.ts` 第 96 行往后：已经在了、是它自己、给了两样、不在、重了、摆的不是同一样）改抛它；第 38–72 行「读不出来」的是数据坏了，照旧抛。
