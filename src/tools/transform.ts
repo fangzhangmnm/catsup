@@ -8,7 +8,8 @@
 //   · 键盘起手（第四十一刀，beginAtCursor = 老的 startModal）：不拾取，只动选区（没选区 = 起不了），抓的点 = 选区中心，起点 = 光标最后的位置；
 //   · 缩放：起点离中心太近时在起点后面 40 px 立一个虚中心，同老的（旋转不用，绕变换中心量角）。软选择、沿边滑、拖框不在这一刀。
 //   · 操纵手柄（大刀第四十二刀；底座管，handles.ts）：按在把手上 = ctx.grip——不拾取、动选区，抓的点 = 选区中心；
-//     锁的先后照老的：X / Y / Z 键的锁 > 这一下按着的把手（那根轴 / 那个面）> 不锁；中心把手 = 这把工具的默认做法。这一步只接移动。
+//     锁的先后照老的：X / Y / Z 键的锁 > 这一下按着的把手（那根轴 / 那个面）> 不锁；中心把手 = 这把工具的默认做法（移动 = 随手拖、旋转 = 绕视线、缩放 = 等比）。
+//     三把都接上（第 4 步移动、第 5 步旋转 / 缩放）；量法和不按把手时一样，只是锁换成了把手给的那根轴 / 那个面。
 import type { Call } from "../../lib/undo/index.ts";
 import { MICRO, type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../lib/exact-math/vec3.ts";
@@ -46,7 +47,7 @@ const scl = (f: number, ax: Pt3 | null, pn: Pt3 | null): number[] => {
 function makeTool(kind: Kind): Tool {
   return {
     id: kind,
-    ...(kind === "move" ? { handles: "move" as const } : {}),
+    handles: kind,
     begin(ctx, at) { return start(ctx, at, false); },
     beginAtCursor(ctx, at) { return start(ctx, at, true); },   // 键盘起手（第四十一刀）：只动选区（老的 startModal：没选区 = 起不了），起点 = 光标
   };
@@ -95,22 +96,22 @@ function makeTool(kind: Kind): Tool {
         const L0 = Math.hypot(d0.x, d0.y);
         if (L0 < SCALE_REF_PX) d0 = L0 > 1e-6 ? { x: d0.x / L0 * SCALE_REF_PX, y: d0.y / L0 * SCALE_REF_PX } : { x: SCALE_REF_PX, y: 0 };
         if (kind === "rotate") {
-          const k = rotateLock(c.lock), toCam = scale3(s.pf.ray(ps.x, ps.y, s.vp).dir, -1), axis = normalize3(k.axis ?? toCam);
+          const k = rotateLock(c.lock), ax = k.axis ?? c.grip?.axis ?? null, toCam = scale3(s.pf.ray(ps.x, ps.y, s.vp).dir, -1), axis = normalize3(ax ?? toCam);
           const a0 = Math.atan2(at.y - ps.y, at.x - ps.x), a1 = Math.atan2(s.y - ps.y, s.x - ps.x);   // 绕变换中心量角（老规矩：虚中心只给缩放）
           let th = a0 - a1; if (dot3(axis, toCam) < 0) th = -th; th = Math.atan2(Math.sin(th), Math.cos(th));
           if (snapOn) th = Math.round(th / ROT_STEP) * ROT_STEP;
           if (typed !== null) th = typed;
           guideFor(k.axis, pivot);
-          c.hint(`${verb} ${(th * 180 / Math.PI).toFixed(1)}°`);
+          c.hint(`${verb} ${(th * 180 / Math.PI).toFixed(1)}°${c.grip ? `（手柄：${c.grip.say}）` : ""}`);
           return around(pivot, rot(axis, th));
         }
-        const k = scaleLock(c.lock), o = { x: at.x - d0.x, y: at.y - d0.y };
+        const k = scaleLock(c.lock), keyed = !!(k.axis || k.plane), ax = keyed ? k.axis : c.grip?.axis ?? null, pn = keyed ? k.plane : c.grip?.plane ?? null, o = { x: at.x - d0.x, y: at.y - d0.y };
         let f = Math.hypot(s.x - o.x, s.y - o.y) / Math.hypot(d0.x, d0.y);
         if (snapOn) f = Math.round(f / SCALE_STEP) * SCALE_STEP;
         if (typed !== null) f = typed;
         guideFor(k.axis, pivot);
-        c.hint(`${verb} ×${f.toFixed(3)}`);
-        return around(pivot, scl(f, k.axis, k.plane));
+        c.hint(`${verb} ×${f.toFixed(3)}${c.grip ? `（手柄：${c.grip.say}）` : ""}`);
+        return around(pivot, scl(f, ax, pn));
       };
       const g: ToolGesture = {
         label: verb,
