@@ -122,7 +122,6 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   const alive = (d: "point" | "edge" | "face", x: number): boolean => liveNow(d, x);
   const bornFacesByPair = new Map<number, number[]>(), bornEdgesByPair = new Map<number, number[]>();
   const bornEdgesByPoint = new Map<number, number[]>(), bornFacesByPoint = new Map<number, number[]>();
-  const bornEdgePts = new Map<number, readonly [number, number]>();
   const cornersNow = new Map<number, number[]>();   // 这一条命令里建的、翻过的面：现在的角（照先后）
   // 角（大刀第四十八刀）：和面、边、点一样
   const bornCornersByPoint = new Map<number, number[]>();
@@ -144,7 +143,12 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
     const cp = must("corner").column("point");   // 有效期只到这张表下一次加行：现拿现用
     return cs.map((c) => cp[c]);
   };
-  const edgePoints = (e: number): readonly [number, number] => bornEdgePts.get(e) ?? start.edgePoints(e);
+  // 新长的边：两端直接读边表的 point 列（加行时写一次，这一条命令里不再改；行号只长不重用，新长的行号都 ≥ 开始时的末尾）
+  const edgePoints = (e: number): readonly [number, number] => {
+    if (e < startEnd.edge) return start.edgePoints(e);
+    const p = must("edge").column("point");   // 有效期只到这张表下一次加行：现拿现用
+    return [p[2 * e], p[2 * e + 1]];
+  };
   const facesOnPair = (a: number, b: number) => live("face", start.facesOfPair(a, b), bornFacesByPair.get(pairKey(a, b)));
   const edgeRowsOfPair = (a: number, b: number) => live("edge", start.edgeRows(a, b), bornEdgesByPair.get(pairKey(a, b)));
   const edgesOfPoint = (p: number) => live("edge", start.edgesOfPoint(p), bornEdgesByPoint.get(p));
@@ -348,7 +352,6 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
     const rows = addRows("edge", want.length, { point: pts });
     rows.forEach((e, i) => {
       const [a, b] = want[i];
-      bornEdgePts.set(e, [a, b]);
       add(bornEdgesByPair, pairKey(a, b), e); add(bornEdgesByPoint, a, e); add(bornEdgesByPoint, b, e);
     });
     return rows;
