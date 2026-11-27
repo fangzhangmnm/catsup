@@ -3,13 +3,13 @@
 // 照这个先后：底层命令、管引用的、部件（部件那张同时建部件图和 PlaceChanges，大刀第二十二刀第 4 节；edited 2026-11-25 Opus）。「到时候再给」的那个取表的函数（partRules(() => derived().parts)）从此只在这一个文件里出现。
 import { registerAssetCommands } from "../asset-commands/index.ts";
 import { DependencyGraph, registerDependencyCommands } from "../dependency/index.ts";
-import { PartGraph, partRules, PlaceChanges, registerPartCommands } from "../expansion/index.ts";
+import { InstanceTables, PartGraph, partRules, PlaceChanges, registerPartCommands } from "../expansion/index.ts";
 import type { Registration } from "./index.ts";
 
 const LIST: Registration[] = [
   { name: "asset-commands", commands: registerAssetCommands },
   { name: "dependency", commands: registerDependencyCommands, derived: (src) => ({ dependency: new DependencyGraph(src) }) },
-  { name: "parts", commands: registerPartCommands, rules: (derived) => partRules(() => derived().parts), derived: (src) => ({ parts: new PartGraph(src), placeChanges: new PlaceChanges(src) }) },
+  { name: "parts", commands: registerPartCommands, rules: (derived) => partRules(() => derived().parts), derived: (src) => ({ parts: new PartGraph(src), placeChanges: new PlaceChanges(src), instances: new InstanceTables(src) }) },
 ];
 export const STANDARD_REGISTRATIONS: readonly Registration[] = Object.freeze(LIST.map((r) => Object.freeze(r)));
 

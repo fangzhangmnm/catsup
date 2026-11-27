@@ -23,7 +23,7 @@ import { CommandMisuseError, sameJson, type Arg, type Call, type CommandComment,
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
-import type { PartGraph, PartReads, PlaceChanges, PlaceCursor } from "../expansion/index.ts";
+import type { InstancedObjects, InstanceTables, PartGraph, PartReads, PlaceChanges, PlaceCursor } from "../expansion/index.ts";
 import { KeepByStamp, type DerivedList, type Listed, type Photo } from "../derived/index.ts";
 
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
@@ -43,7 +43,7 @@ export interface DerivedSource { readonly reader: AssetReader; cursor(want: Para
   /** 每样东西照戳留一份算好的（KeepByStamp + 名单那一行；大刀第四十三刀，第四十七刀从 document.derived 挪到这里：只在注册单里登）。合同见 PerAssetSpec / PerAsset。 */
   addPerAsset<V>(name: string, spec: PerAssetSpec<V>): PerAsset<V> }
 /** 自带的三张登记单交出来的读法。 */
-export interface DocumentDerived { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly placeChanges: PlaceChanges }
+export interface DocumentDerived { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly placeChanges: PlaceChanges; readonly instances: InstanceTables }
 /** 每样东西照戳留一份（大刀第四十三刀）：怎么算、怎么拍、承不承重。 */
 export interface PerAssetSpec<V> {
   compute(reader: AssetReader, guid: Guid): V;
@@ -53,7 +53,7 @@ export interface PerAssetSpec<V> {
 /** 照戳留着的：get = 照戳交（这一步里写过 = 现算不留）；东西没了，发布之后它那份放掉；close = 名单上拿掉、不再听、放掉留着的，之后 get 抛。 */
 export interface PerAsset<V> { get(guid: Guid): V; close(): void }
 
-const DERIVED_SLOTS = ["dependency", "parts", "placeChanges"] as const;
+const DERIVED_SLOTS = ["dependency", "parts", "placeChanges", "instances"] as const;
 
 export interface DocumentOptions {
   readonly sources: Sources;
@@ -142,6 +142,8 @@ export interface Document {
   onBroken(fn: (e: Broken) => void): () => void;
   /** 开一本「摆」变了的边的账（显示开它；第二十二刀第 4 节，小刀「脏归算出来的表」起改成开账、取账时才补）。没有登记单交 placeChanges = 读就抛。 */
   readonly placeChanges: { cursor(): PlaceCursor };
+  /** 这个根的实例化物体的表（第五十二刀；一个根一张，第一次问才建，名单上一行 Instances:<根>；根不在工件里了，下一次问别的根时放掉）。没有登记单交 instances = 抛。 */
+  instances(root: Guid): InstancedObjects;
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -152,7 +154,7 @@ interface Assembly {
   readonly reg: CommandRegistry<AssetWriter>;
   readonly fileOpts: FileOptions;
   /** 第 4 步建好的读法（建好之前是空的）。 */
-  readonly built: { dependency?: DependencyGraph; parts?: PartGraph; placeChanges?: PlaceChanges };
+  readonly built: { dependency?: DependencyGraph; parts?: PartGraph; placeChanges?: PlaceChanges; instances?: InstanceTables };
   /** 第 4 步各张注册单的 derived 钩子交回的，照名字（含上面三个）。 */
   readonly named: Map<string, unknown>;
   ready: boolean;
@@ -467,6 +469,7 @@ class Doc implements Document {
   get dependency(): DepReads { return this.#table("dependency"); }
   get parts(): PartReads { return this.#table("parts"); }
   get placeChanges(): { cursor(): PlaceCursor } { const t = this.#table("placeChanges"); return Object.freeze({ cursor: () => t.cursor() }); }
+  instances(root: Guid): InstancedObjects { return this.#table("instances").of(root); }
   checkRules(): readonly RuleProblem[] { return this.#aw.problems(); }
   commands(): readonly CommandInfo[] { return this.#a.reg.list(); }
 

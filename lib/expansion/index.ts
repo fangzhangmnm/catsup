@@ -11,13 +11,15 @@
 import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { TRANSFORM, composeChild, placementOf, placementValue } from "./placement.ts";
-import { isObj, partsIn, type PartItem } from "./parts-read.ts";
+import { partsIn, type PartItem } from "./parts-read.ts";
+import { I34, hiddenOf, layerOf, lockedOf, overridden } from "./flags.ts";
 export type { PartItem } from "./parts-read.ts";
 export { PartGraph, type PartReads, type PartSource, type PlaceEdge } from "./part-graph.ts";
 export { PlaceChanges, type PlaceSource, type PlaceCursor } from "./place-changes.ts";   // 大刀第二十二刀第 4 节：显示那一段，从部件图搬出来
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";
 export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
 export { registerPartCommands } from "./part-commands.ts";
+export { InstancedObjects, InstanceTables, drawn, type InstanceId, type InstanceChanges, type InstanceCursor, type InstanceColumns } from "./instances.ts";   // 第五十二刀
 
 /** 一样东西的部件，照先后。这样东西不在 = 空的。读出来的是活的：不许留、不许改。 */
 export function partsOf(r: AssetReader, guid: Guid): readonly PartItem[] | "unreadable" { return partsIn((r.find(guid, []) as AssetDoc | undefined)); }
@@ -50,17 +52,6 @@ export function effectiveProperty(r: AssetReader, owner: Guid | null, part: Guid
   if (name === TRANSFORM) return placementValue(ov, own?.[TRANSFORM]);
   return ov && Object.prototype.hasOwnProperty.call(ov, name) ? ov[name] : own?.[name];
 }
-const overridden = (ov: { readonly [name: string]: Json } | undefined, own: { readonly [k: string]: Json } | undefined, name: string): Json | undefined =>
-  ov && Object.prototype.hasOwnProperty.call(ov, name) ? ov[name] : own?.[name];
-
-const I34 = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
-const hiddenOf = (d: Json | undefined): boolean => isObj(d) && d.hidden === true;
-const layerOf = (d: Json | undefined): Guid | null => {
-  if (!isObj(d) || !isObj(d.layer)) return null;
-  const ks = Object.keys(d.layer);
-  return ks.length === 1 && typeof d.layer.ref === "string" ? d.layer.ref : null;
-};
-const lockedOf = (e: Json | undefined): boolean => isObj(e) && e.locked === true;
 
 class Obj implements ExpandedObject {
   depth = 0; owner: Guid | null = null; part: Guid | null = null; asset = ""; hidden = false; locked = false; layer: Guid | null = null; missing = false; looped = false;
