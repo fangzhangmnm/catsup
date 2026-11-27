@@ -72,23 +72,25 @@ const NOT_DONE: Pick<EditMesh, NotDone> = (() => {
 export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
   const a = adjacencyOf(r, g);
   if (a.kind !== "ok") return null;
-  const adj = a.adj, P = r.table(g, "point"), E = r.table(g, "edge"), F = r.table(g, "face");
+  const adj = a.adj, P = r.table(g, "point"), E = r.table(g, "edge"), F = r.table(g, "face"), C = r.table(g, "corner");
   const live = (t: typeof P, x: number): boolean => !!t && Number.isInteger(x) && x >= 0 && x < t.end && t.alive(x);
   const pos = P?.column("position");
   const at = (p: number, who: string): readonly [number, number, number] => {
     if (!live(P, p)) throw new Error(`meshView.${who}: ${p} is not a live point`);
     return [pos![3 * p] / MICRO, pos![3 * p + 1] / MICRO, pos![3 * p + 2] / MICRO];
   };
+  const cornerCol = (c: number, col: "point" | "face", who: string): number => { if (!live(C, c)) throw new Error(`meshView.${who}: ${c} is not a live corner`); return C!.column(col)[c]; };
   return {
-    pointAlive: (p) => live(P, p), edgeAlive: (e) => live(E, e), faceAlive: (f) => live(F, f),
+    pointAlive: (p) => live(P, p), edgeAlive: (e) => live(E, e), faceAlive: (f) => live(F, f), cornerAlive: (c) => live(C, c),
     pointAt: (p) => at(p, "pointAt"),
     pointsAt(rows, out) {
       for (let i = 0; i < rows.length; i++) if (!live(P, rows[i])) throw new Error(`meshView.pointsAt: ${rows[i]} is not a live point`);
       for (let i = 0; i < rows.length; i++) { const q = at(rows[i], "pointsAt"); out[3 * i] = q[0]; out[3 * i + 1] = q[1]; out[3 * i + 2] = q[2]; }
     },
     ringPoints: (f) => adj.ringPoints(f).slice(), edgePoints: (e) => adj.edgePoints(e),
+    ringCorners: (f) => (live(F, f) ? adj.ring(f).slice() : []), cornerPoint: (c) => cornerCol(c, "point", "cornerPoint"), cornerFace: (c) => cornerCol(c, "face", "cornerFace"),
     edgeRowsOfPair: (x, y) => adj.edgeRows(x, y).slice(), facesOnPair: (x, y) => adj.facesOfPair(x, y).slice(),
-    edgesOfPoint: (p) => adj.edgesOfPoint(p).slice(), facesOfPoint: (p) => adj.facesOfPoint(p).slice(),
+    edgesOfPoint: (p) => adj.edgesOfPoint(p).slice(), facesOfPoint: (p) => adj.facesOfPoint(p).slice(), cornersOfPoint: (p) => adj.cornersOfPoint(p).slice(),
     pointUsed: (p) => adj.facesOfPoint(p).length > 0 || adj.edgesOfPoint(p).length > 0,
   };
 }
@@ -121,6 +123,17 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   const bornEdgesByPoint = new Map<number, number[]>(), bornFacesByPoint = new Map<number, number[]>();
   const bornEdgePts = new Map<number, readonly [number, number]>();
   const cornersNow = new Map<number, number[]>();   // 这一条命令里建的、翻过的面：现在的角（照先后）
+  // 角的账（大刀第四十八刀）：和面、边、点一样记生死；开始时活着、这一条命令里删掉的角，删之前记下它的点和面（start 照它答）
+  const bornC = new Set<number>(), deadC = new Set<number>(), killedAtStartC = new Map<number, readonly [number, number]>();
+  const bornCornersByPoint = new Map<number, number[]>();
+  const atLoadC = (c: number): boolean => { const t = tab("corner"); return !!t && c >= 0 && c < t.end && t.alive(c) && !bornC.has(c); };
+  const cornerAlive = (c: number): boolean => Number.isInteger(c) && !deadC.has(c) && (bornC.has(c) || atLoadC(c));
+  const cornerCol = (c: number, col: "point" | "face", who: string): number => { if (!cornerAlive(c)) throw new Error(`atoms.${who}: ${c} is not a live corner`); return must("corner").column(col)[c]; };
+  const cornersOfPoint = (p: number): number[] => {
+    const out = start.cornersOfPoint(p).filter((c) => !deadC.has(c) && !bornC.has(c));
+    for (const c of bornCornersByPoint.get(p) ?? []) if (cornerAlive(c)) out.push(c);
+    return out;
+  };
   const add = (m: Map<number, number[]>, k: number, v: number) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
   const drop = (m: Map<number, number[]>, k: number, v: number) => { const a = m.get(k), i = a ? a.indexOf(v) : -1; if (i >= 0) a!.splice(i, 1); };
   /** 新生的行：表先填空出来的槽，同一条命令里刚删掉的行号会被重新用上——它现在是新的那一个。 */
@@ -154,8 +167,13 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   const kill = (d: Domain3, rows: readonly number[]) => { for (const x of rows) { if (!born[d].has(x)) killedAtStart[d].add(x); dead[d].add(x); } };
   const startPos = new Map<number, readonly [number, number, number]>();
   const aliveAtStart = (d: Domain3, x: number): boolean => Number.isInteger(x) && (killedAtStart[d].has(x) || atLoad(d, x));
+  const aliveAtStartC = (c: number): boolean => Number.isInteger(c) && (killedAtStartC.has(c) || atLoadC(c));
+  const startCornerCol = (c: number, i: 0 | 1, who: string): number => {
+    if (!aliveAtStartC(c)) throw new Error(`atoms.start.${who}: ${c} was not a live corner at the start`);
+    return killedAtStartC.get(c)?.[i] ?? must("corner").column(i === 0 ? "point" : "face")[c];
+  };
   const startView: MeshView = {
-    pointAlive: (p) => aliveAtStart("point", p), edgeAlive: (e) => aliveAtStart("edge", e), faceAlive: (f) => aliveAtStart("face", f),
+    pointAlive: (p) => aliveAtStart("point", p), edgeAlive: (e) => aliveAtStart("edge", e), faceAlive: (f) => aliveAtStart("face", f), cornerAlive: aliveAtStartC,
     pointAt(p) {
       if (!aliveAtStart("point", p)) throw new Error(`atoms.start.pointAt: ${p} was not a live point at the start`);
       return startPos.get(p) ?? posNow(p);
@@ -165,8 +183,9 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
       for (let i = 0; i < rows.length; i++) { const q = startPos.get(rows[i]) ?? posNow(rows[i]); out[3 * i] = q[0]; out[3 * i + 1] = q[1]; out[3 * i + 2] = q[2]; }
     },
     ringPoints: (f) => start.ringPoints(f).slice(), edgePoints: (e) => start.edgePoints(e),
+    ringCorners: (f) => start.ring(f).slice(), cornerPoint: (c) => startCornerCol(c, 0, "cornerPoint"), cornerFace: (c) => startCornerCol(c, 1, "cornerFace"),
     edgeRowsOfPair: (a, b) => start.edgeRows(a, b).slice(), facesOnPair: (a, b) => start.facesOfPair(a, b).slice(),
-    edgesOfPoint: (p) => start.edgesOfPoint(p).slice(), facesOfPoint: (p) => start.facesOfPoint(p).slice(),
+    edgesOfPoint: (p) => start.edgesOfPoint(p).slice(), facesOfPoint: (p) => start.facesOfPoint(p).slice(), cornersOfPoint: (p) => start.cornersOfPoint(p).slice(),
     pointUsed: (p) => start.facesOfPoint(p).length > 0 || start.edgesOfPoint(p).length > 0,
   };
   const comments: MeshComment[] = [];
@@ -202,6 +221,8 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   const mesh: EditMesh = {
     start: startView, pointAlive: (p) => alive("point", p), edgeAlive: (e) => alive("edge", e), faceAlive: (f) => alive("face", f),
     facesOnPair, edgeRowsOfPair, edgesOfPoint, facesOfPoint, ringPoints, edgePoints, pointUsed,
+    cornerAlive, cornersOfPoint, ringCorners: (f) => (alive("face", f) ? cornersOf(f).slice() : []),
+    cornerPoint: (c) => cornerCol(c, "point", "cornerPoint"), cornerFace: (c) => cornerCol(c, "face", "cornerFace"),
     pointAt(p) {
       if (!alive("point", p)) throw new Error(`atoms.pointAt: ${p} is not a live point`);
       return posNow(p);
@@ -241,7 +262,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
         if (new Set(ring).size !== ring.length) throw new Error("atoms.buildFaces: a ring goes through one point twice");
         for (const p of ring) if (!alive("point", p)) throw new Error(`atoms.buildFaces: point ${p} is not alive`);
       }
-      if (!rings.length) return { faces: [], edges: [] };
+      if (!rings.length) return { faces: [], edges: [], corners: [] };
       must("face"); must("corner"); must("edge");   // 一格写之前先看三张表都在
       // 缺的边：照环的先后，第一次见到的那一圈的方向
       const want: [number, number][] = [], wantKeys = new Set<number>();
@@ -255,10 +276,12 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
       const cp: number[] = [], cf: number[] = [];
       rings.forEach((ring, i) => { for (const p of ring) { cp.push(p); cf.push(faces[i]); } });
       const corners = addRows("corner", m, { point: cp, face: cf });
-      const next: number[] = [], first: number[] = [];
+      const next: number[] = [], first: number[] = [], perFace: number[][] = [];
       let at = 0;
       rings.forEach((ring, i) => {
         const cs = corners.slice(at, at + ring.length); at += ring.length;
+        perFace.push(cs.slice());
+        cs.forEach((c, j) => { bornC.add(c); deadC.delete(c); add(bornCornersByPoint, ring[j], c); });
         for (let j = 0; j < cs.length; j++) next.push(cs[(j + 1) % cs.length]);
         first.push(cs[0]);
         const f = faces[i];
@@ -268,7 +291,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
       must("corner").set(pass, "next", corners, next);
       must("face").set(pass, "corner", faces, first);
       const edges = addEdgeRows(want);
-      return { faces, edges };
+      return { faces, edges, corners: perFace };
     },
     addEdges(pairs) {
       for (const [a, b] of pairs) {
@@ -295,6 +318,14 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
       for (const f of rows) {
         cs.push(...cornersOf(f));
         if (born.face.has(f)) { const r = ringPoints(f); r.forEach((p, j) => { drop(bornFacesByPair, pairKey(p, r[(j + 1) % r.length]), f); drop(bornFacesByPoint, p, f); }); }
+      }
+      if (cs.length) {
+        const cp = must("corner").column("point"), cf = must("corner").column("face");
+        for (const c of cs) {
+          if (bornC.has(c)) drop(bornCornersByPoint, cp[c], c);
+          else killedAtStartC.set(c, [cp[c], cf[c]]);
+          deadC.add(c);
+        }
       }
       must("face").removeRows(pass, rows);
       if (cs.length) must("corner").removeRows(pass, cs);

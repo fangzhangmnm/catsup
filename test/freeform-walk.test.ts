@@ -55,11 +55,11 @@ function runAlgorithm(c: Call, m: EditMesh): void {
 }
 function snapOf(d: Document, g: Guid): MeshSnapshot | null {
   const v = meshViewOf(d.reader, g), end = (dom: string) => d.reader.table(g, dom)?.end ?? 0;
-  return v ? snapshotOf(v, { point: end("point"), edge: end("edge"), face: end("face") }) : null;
+  return v ? snapshotOf(v, { point: end("point"), edge: end("edge"), face: end("face"), corner: end("corner") }) : null;
 }
 /** 两份样子不一样的头一处（一样 = null）。 */
 function snapDiff(a: MeshSnapshot, b: MeshSnapshot): string | null {
-  for (const k of ["points", "edges", "faces"] as const) {
+  for (const k of ["points", "edges", "faces", "faceCorners", "corners"] as const) {   // 角（大刀第四十八刀）：每个角在哪个点、哪张面、在环里第几个
     // 末尾死的行不算：表删到最后一行时行数跟着缩（内存版留着 null）；新行落在哪不受影响（两边都是先填空槽、再往后长）
     const trim = <T>(r: readonly (T | null)[]) => { let n = r.length; while (n > 0 && r[n - 1] === null) n--; return r.slice(0, n); };
     const x = trim<unknown>(a[k]) as typeof a[typeof k], y = trim<unknown>(b[k]) as typeof b[typeof k];
