@@ -94,6 +94,8 @@ const TYPES = {
   bool: { make: (n: number): Typed => new Uint8Array(n), maxWidth: 1, problem: (x: number) => (x === 0 || x === 1 ? null : `${x} is not 0 or 1 (bool)`) },
   index: { make: (n: number): Typed => new Int32Array(n), maxWidth: 64, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= 0 && x <= 2147483647 ? null : `${x} is not a row number (0..2147483647)`) },
 } as const;
+/** 每种列一个数占几个字节（rowBytes 查它，不现造数组）。 */
+const ELEM_BYTES = { f64: 8, i32: 4, u8: 1, bool: 1, index: 4 } as const satisfies Record<keyof typeof TYPES, number>;
 
 interface Col { readonly spec: ColumnSpec; readonly w: number; data: Typed; has: Uint8Array | null; readonly tab: Tab; /** 写之前交给核心的 where。 */ readonly site: ArraysWriteSite; /** 按行的号，一种账一条（这一步开头的 / 上一次发布以来的 / 回到记号用的）；第一次被碰到时才分配。 */ readonly stamps: Stamps }
 
@@ -1063,7 +1065,7 @@ class Tab implements ArrayTable {
   /** 死行数：删掉、号还没让出来的行（第五十七刀：直到填洞之前都留着）。 */
   get dead(): number { return this._dead; }
   /** 一行占多少字节：活不活一格 + 每一列（宽 × 每格字节，可以空着的列多一格「有没有」）。不看容量。 */
-  get rowBytes(): number { let n = 1; for (const c of this._cols.values()) n += c.w * TYPES[c.spec.type].make(0).BYTES_PER_ELEMENT + (c.has ? 1 : 0); return n; }
+  get rowBytes(): number { let n = 1; for (const c of this._cols.values()) n += c.w * ELEM_BYTES[c.spec.type] + (c.has ? 1 : 0); return n; }
   alive(row: number): boolean { return this._alive[row] === 1 && row < this._end; }
   columns(): readonly ColumnSpec[] { return [...this._cols.values()].map((c) => c.spec); }
   column(name: string): ReadonlyNumbers { const c = this._col(name); return c.data.subarray(0, this._end * c.w); }
