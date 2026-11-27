@@ -388,6 +388,29 @@ class Reader implements AssetReader {
  *  读别的东西（含 guids()、has 别的）= 抛；读不算改过的列（columns() 也不列它们）、JSON 里不算改过的路（读它的上一层也算）= 抛；整份 JSON（空的路）= 抛，照路读；
  *  带的 blob 里有不算改过的块 = blob() 抛；写 = 抛。close() 之后什么都抛（compute 一返回就作废）。凭的是同一张 unstamped 清单（unstampedOf）。 */
 const NARROW = "照戳留着的数据只许读这一样东西里算改过的地方";
+interface NarrowGuard { ok(what: string): void; no(what: string): never; hiddenCol(domain: string, col: string): boolean; readonly self: Guid }
+/** 窄的读法交出去的表。做成类、方法挂在原型上（不是每次一份闭包）：读表的代码（readMesh 之类）在窄的读法和真表上是同一批调用点，
+ *  闭包会把那几个调用点弄成多态，之后每一帧读真表也跟着慢（大刀第四十三刀量出来的：一万面的球拖一帧 3.2 → 4.9 ms）。 */
+class NarrowTable {
+  readonly #t: ArrayTable; readonly #d: string; readonly #g: NarrowGuard;
+  constructor(t: ArrayTable, domain: string, g: NarrowGuard) { this.#t = t; this.#d = domain; this.#g = g; Object.freeze(this); }
+  #col(n: string, what: string): void { this.#g.ok(what); if (this.#g.hiddenCol(this.#d, n)) this.#g.no(`${this.#g.self} 的 ${this.#d}.${n}`); }
+  #w(what: string): never { this.#g.ok(what); return this.#g.no(`${what}（算的时候不许写）`); }
+  get name(): string { this.#g.ok("table.name"); return this.#t.name; }
+  get end(): number { this.#g.ok("table.end"); return this.#t.end; }
+  get count(): number { this.#g.ok("table.count"); return this.#t.count; }
+  alive(row: number): boolean { this.#g.ok("table.alive"); return this.#t.alive(row); }
+  columns(): ReturnType<ArrayTable["columns"]> { this.#g.ok("table.columns"); return Object.freeze(this.#t.columns().filter((c) => !this.#g.hiddenCol(this.#d, c.name))); }
+  column(n: string): ReturnType<ArrayTable["column"]> { this.#col(n, `column(${n})`); return this.#t.column(n); }
+  has(n: string): ReturnType<ArrayTable["has"]> { this.#col(n, `has(${n})`); return this.#t.has(n); }
+  addRows(): never { return this.#w("addRows"); }
+  removeRows(): never { return this.#w("removeRows"); }
+  set(): never { return this.#w("set"); }
+  setHas(): never { return this.#w("setHas"); }
+  addColumn(): never { return this.#w("addColumn"); }
+  removeColumn(): never { return this.#w("removeColumn"); }
+  touch(): never { return this.#w("touch"); }
+}
 function narrowReaderOf(inner: Inner, self: Guid): { readonly reader: AssetReader; close(): void } {
   const full = new Reader(inner), us = unstampedOf(inner, self);
   let live = true;
@@ -407,21 +430,8 @@ function narrowReaderOf(inner: Inner, self: Guid): { readonly reader: AssetReade
     }
     return false;
   };
-  const table = (t: ArrayTable, domain: string): ArrayTable => {
-    const w = (what: string): never => { ok(what); return no(`${what}（算的时候不许写）`); };
-    const col = (n: string, what: string): void => { ok(what); if (hiddenCol(domain, n)) no(`${self} 的 ${domain}.${n}`); };
-    return Object.freeze({
-      get name() { ok("table.name"); return t.name; },
-      get end() { ok("table.end"); return t.end; },
-      get count() { ok("table.count"); return t.count; },
-      alive: (row: number) => { ok("table.alive"); return t.alive(row); },
-      columns: () => { ok("table.columns"); return Object.freeze(t.columns().filter((c) => !hiddenCol(domain, c.name))); },
-      column: (n: string) => { col(n, `column(${n})`); return t.column(n); },
-      has: (n: string) => { col(n, `has(${n})`); return t.has(n); },
-      addRows: () => w("addRows"), removeRows: () => w("removeRows"), set: () => w("set"), setHas: () => w("setHas"),
-      addColumn: () => w("addColumn"), removeColumn: () => w("removeColumn"), touch: () => w("touch"),
-    }) as ArrayTable;
-  };
+  const guard: NarrowGuard = { ok, no, hiddenCol, self };
+  const table = (t: ArrayTable, domain: string): ArrayTable => new NarrowTable(t, domain, guard) as unknown as ArrayTable;
   const reader: AssetReader = Object.freeze({
     has: (g: Guid) => { mine(g, `has(${String(g)})`); return full.has(g); },
     guids: (): IterableIterator<Guid> => no("guids()（列出所有的东西）"),
