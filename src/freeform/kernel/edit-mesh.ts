@@ -1,0 +1,69 @@
+// src/freeform/kernel/edit-mesh.ts —— 几何引擎的接口：算法和工具读、改网格只经这里（大刀第四十六刀「几何引擎收窄·上」，施工单 ai-docs/20261121-big-knife-workorder.md 那一节；user 1.738 / 1.739）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。只有类型。
+// 规矩：
+//   · 接口不懂 asset：上面没有哪样东西（guid）、表、列、戳、撤销、选区、「点名写某一列」。写选区、写边的标记是登记命令那个文件里的胶水做的
+//     （开实现一时另拿到写列的口和这条命令的账），算法拿不到。
+//   · 一个图元 = 它那一种图元里的一个行号。长度一律米。
+//   · 两个实现：写在 asset 的表上的（edit-mesh-on-asset.ts，只有它懂 asset）、内存版（edit-mesh-in-memory.ts）。算法（src/freeform/ops/）只对着这里写。
+//   · 每一下申报来历（哪一种、从谁来）；别的列填什么不归算法管。这一刀做了的都是「新长」；没做的那几个调了就抛（参数的形状等做的那一刀再定）。
+//   · 成批：一次给一串，不一个一个问。
+
+/** 只读的网格。算法和工具读几何只经它。一个图元 = 它那种图元里的一个行号。 */
+export interface MeshView {
+  pointAlive(p: number): boolean;
+  edgeAlive(e: number): boolean;
+  faceAlive(f: number): boolean;
+  /** 点在哪（米）。不是活的点 = 抛。 */
+  pointAt(p: number): readonly [number, number, number];
+  /** 成批：rows 里每个点三个数（米），照先后写进 out（out 至少 3 × rows.length 长）。有一个不是活的点 = 抛，out 一格不写。 */
+  pointsAt(rows: ArrayLike<number>, out: Float64Array): void;
+  /** 一张面的一圈点（照先后，从这张面的第一个角起）。 */
+  ringPoints(f: number): number[];
+  /** 一条边的两个点（照它自己写的先后）。 */
+  edgePoints(e: number): readonly [number, number];
+  /** 这对点（不分先后）的边的行（活着的）。 */
+  edgeRowsOfPair(a: number, b: number): number[];
+  /** 走过这对点的面（活着的）。 */
+  facesOnPair(a: number, b: number): number[];
+  /** 连着这个点的边的行、用到这个点的面（活着的）。 */
+  edgesOfPoint(p: number): number[];
+  facesOfPoint(p: number): number[];
+  /** 还有活着的面或边用着这个点。 */
+  pointUsed(p: number): boolean;
+}
+
+/** 做成了但有要抱怨的（跳过了几处、被夹住了）。一小块普通数据：代号加几个数。 */
+export type MeshComment = { readonly code: string; readonly [k: string]: string | number };
+
+/** 能改的网格。算法改几何只经它。每一下申报来历（哪一种、从谁来）；别的列填什么不归算法管。 */
+export interface EditMesh extends MeshView {
+  /** 这条命令开始时的样子（不跟着改）。 */
+  readonly start: MeshView;
+  /** 加点（新长）。meters = x y z 一组一组。交回新行。 */
+  addPoints(meters: ArrayLike<number>): number[];
+  /** 挪点（全部原样）。meters 和 rows 一一对上，三个一组。 */
+  movePoints(rows: readonly number[], meters: ArrayLike<number>): void;
+  /** 建面：每一圈点一张面（新长），缺的边补上（新长，照环的先后、第一次见到的那一圈的方向）。交回新面、新补的边（照先后）。 */
+  buildFaces(rings: readonly (readonly number[])[]): { readonly faces: number[]; readonly edges: number[] };
+  /** 补边：这对点没有边的行就加一行（新长）；有了不加。交回每一对的那一行、和其中新加的。 */
+  addEdges(pairs: readonly (readonly [number, number])[]): { readonly rows: number[]; readonly added: number[] };
+  /** 删面：面和它的角（删除）。 */
+  deleteFaces(rows: readonly number[]): void;
+  /** 删边：边的行（删除）。还有面走这对点 = 抛。 */
+  deleteEdges(rows: readonly number[]): void;
+  /** 删点（删除）。还有面或边用着它 = 抛。 */
+  deletePoints(rows: readonly number[]): void;
+  /** 翻面：一圈倒过来（第一个角 = 原来的最后一个）；角上的东西跟着它的点走。 */
+  flipFaces(rows: readonly number[]): void;
+  /** 做成了但有要抱怨的：记在这条命令的账上（胶水读得到）。 */
+  comment(c: MeshComment): void;
+
+  // 这一刀没做的：调了就抛「还没做」（参数的形状做的那一刀定）
+  copyPoints(): never;
+  splitEdge(): never;
+  splitFace(): never;
+  joinFaces(): never;
+  joinEdges(): never;
+  weldPoints(): never;
+  setRing(): never;
+}

@@ -14,7 +14,8 @@ import type { Call } from "../lib/undo/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { FREEFORM_REGISTRATION } from "../src/freeform/commands.ts";
 import { adjacencyOf, type Adjacency } from "../src/freeform/kernel/adjacency.ts";
-import { openAtoms, ATOMS, type Atoms } from "../src/freeform/kernel/atoms.ts";
+import { openEditMesh, ATOMS, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
+import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
 
@@ -47,7 +48,7 @@ function indexProblems(r: AssetReader, g: Guid): string[] {
 }
 
 /** ① 原子的账 = 现算的邻接。 */
-function overlayProblems(r: AssetReader, g: Guid, A: Atoms): string[] {
+function overlayProblems(r: AssetReader, g: Guid, A: EditMesh): string[] {
   const out: string[] = [], m = readMesh(meshTablesOf(r, g));
   if (r.table(g, "point") && m.kind === "unreadable") return [`lib/mesh: ${m.detail}`];
   const f0 = adjacencyOf(r, g);
@@ -111,7 +112,7 @@ const bothProblems: string[] = [];
 let bothFaces = 0;
 const atomProblems: string[] = [];
 const atomSeen: Record<string, number> = {}, atomRefused: Record<string, number> = {};
-function randomAtom(w: AssetWriter, g: Guid, A: Atoms, rnd: () => number): void {
+function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: () => number): void {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const lv = (d: "point" | "edge" | "face") => liveRows(w, g, d).filter((x) => (d === "point" ? A.pointAlive(x) : d === "edge" ? A.edgeAlive(x) : A.faceAlive(x)));
   const some = (xs: number[], k: number) => { const out = new Set<number>(); for (let i = 0; i < k && xs.length; i++) out.add(pick(xs)); return [...out]; };
@@ -135,7 +136,7 @@ function randomAtom(w: AssetWriter, g: Guid, A: Atoms, rnd: () => number): void 
       case "deleteEdges": { const free = es.filter((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; }); A.deleteEdges(wild || !free.length ? some(es, 1) : some(free, 2)); return; }
       case "deletePoints": { const free = pts.filter((p) => !A.pointUsed(p)); A.deletePoints(wild || !free.length ? some(pts, 1) : some(free, 2)); return; }
       case "flipFaces": { const one = some(fs, 1); A.flipFaces(wild ? [...one, ...one, -1] : some(fs, 3)); return; }
-      default: { const rows = some(es, 2); A.writeValues("edge", pick(["sharp_edge", "uv_seam", "atomtest_mark"]), "bool", rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
+      default: { const rows = some(es, 2); glue.columns.write("edge", pick(["sharp_edge", "uv_seam", "atomtest_mark"]), "bool", rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
     }
   };
   const before = snap(w, g);
@@ -160,10 +161,10 @@ const ATOM_TEST: Registration = Object.freeze({
       run: (w, p, a) => {
         const g = (a as { guid: Guid }).guid, rnd = mulberry((a as { seed: number }).seed);
         if (!w.has(g)) throw new Error(`atomtest: ${g} is not here`);
-        const o = openAtoms(w, p, g);
+        const o = openEditMesh(w, p, g);
         if (o.kind !== "ok") throw new Error(`atomtest: unreadable ${o.detail}`);
         const n = 2 + Math.floor(rnd() * 5);
-        for (let i = 0; i < n; i++) randomAtom(w, g, o.atoms, rnd);
+        for (let i = 0; i < n; i++) randomAtom(w, g, o.mesh, o.glue, rnd);
         return {};
       },
     });

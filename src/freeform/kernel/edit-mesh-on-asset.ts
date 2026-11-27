@@ -1,24 +1,28 @@
-// src/freeform/kernel/atoms.ts —— 原子：操作改几何的唯一入口（大刀第四十刀；属性规程 ai-docs/20261112-attribute-protocol.md 第 7.1 节）。
-// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
-// 规矩：
-//   · 操作只调这里的原子，不直接写六列（点的位置、角的点 / 面 / 下一个、面的第一个角、边的两个点）。原子直接经工件的写的面（AssetWriter）写表。
-//   · 原子只申报来历（provenance.ts）；六列之外的列填什么由 provenance.ts 算，这里不认识任何一列的名字。写值是例外：上层点名写某一列，原子照写、不问为什么。
-//   · 一条命令开一份（openAtoms），命令结束就扔：开的时候读环、拷几列（adjacency.ts），别的邻接头一回有原子或查询要用时才从拷的那份建（统筹 11-26 审地基 B）；
+// src/freeform/kernel/edit-mesh-on-asset.ts —— 几何引擎接口（edit-mesh.ts）的实现一：写在 asset 的表上（只有它懂 asset）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十刀，原名 kernel/atoms.ts）；大刀第四十六刀「几何引擎收窄·上」改名、照接口收窄（edited 同日）：
+//   接口上拿掉了「点名写某一列」（writeValues → 胶水的写列的口 glue.columns）、「搬进来」（那是懂 asset 的事，不归几何）；加了成批的 pointsAt、comment；
+//   start 从「开的时候的邻接」换成接口的 MeshView（开的时候的样子，不跟着改）。行为（每个原子写什么、什么时候抛）一个字没改。
+// 规矩（第四十刀的，照旧）：
+//   · 算法只调接口，不直接写六列（点的位置、角的点 / 面 / 下一个、面的第一个角、边的两个点）。这里直接经工件的写的面（AssetWriter）写表。
+//   · 只申报来历（provenance.ts）；六列之外的列填什么由 provenance.ts 算，这里不认识任何一列的名字。写值是例外，只给胶水：胶水点名写某一列，照写、不问为什么。
+//   · 一条命令开一份（openEditMesh），命令结束就扔：开的时候读环、拷几列（adjacency.ts），别的邻接头一回有人要用时才从拷的那份建（统筹 11-26 审地基 B）；
 //     这一条命令里做过的改动记在这一份自己的账上；不跨命令留任何东西。
 //   · 每个原子做完，lib/mesh 认得出、行号列的规矩过：原子先查自己的前提（点活着、删边时没有面走它、删点时没有角和边指着它……），不满足就抛，
 //     抛之前一格不写；命令里先抛的原子之前做过的写，跟着整条命令的这一步一起撤（document 的一步）。
-//   · 长度：原子收米，表里存微米（× 1e6，和转接一样）。查询 pointAt 交米（规矩在米上算，和老内核的容差一样）。
-// 第 7.1 节的原子这一刀做了：加点、挪点、建面（给一圈点，缺的边补上）、删面、删边、删点、翻面、写值；另有「补边」（7.1 现状那一句里的口、7.2 挤出边 / 点用的，
-//   7.1 的表里没有单独一行——报统筹）。分边、分面、并面、并边、焊点、拷贝、搬进来留了名字，调了抛「还没做」。
+//   · 长度：接口收米，表里存微米（× 1e6，和转接一样）。pointAt 交米（规矩在米上算，和老内核的容差一样）。
+// 第 7.1 节的原子：加点、挪点、建面（给一圈点，缺的边补上）、删面、删边、删点、翻面这一刀做了；另有「补边」（7.1 的表里没有单独一行——报过统筹）。
+//   分边、分面、并面、并边、焊点、拷贝点、设环留了名字，调了抛「还没做」。
 import type { AssetWriter, Guid } from "../../../lib/asset-workpiece/index.ts";
 import type { ArrayTable, WritePass } from "../../../lib/undo/index.ts";
-import { adjacencyOf, pairKey, type Adjacency } from "./adjacency.ts";
+import { adjacencyOf, pairKey } from "./adjacency.ts";
+import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 import { newRowValues, NEW_GROWN, STRUCTURE, type Domain, type Provenance } from "./provenance.ts";
 
 export const MICRO = 1e6;
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
 
-/** 第 7.1 节的原子 → 这里的方法名；done = 这一刀做了没有。没做的那几个方法就从这张表生出来（调了抛「还没做」），做没做只记这一处。 */
+/** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的那几个方法就从这张表生出来（调了抛「还没做」），做没做只记这一处。
+ *  「写值」不在这里：它是胶水的口（glue.columns.write），不是几何的原子。「搬进来」（第四十刀留过名字）拿掉了：懂 asset 的事，不归几何引擎。 */
 export const ATOMS: readonly { readonly name: string; readonly method: string; readonly done: boolean }[] = Object.freeze([
   { name: "加点", method: "addPoints", done: true },
   { name: "挪点", method: "movePoints", done: true },
@@ -32,73 +36,45 @@ export const ATOMS: readonly { readonly name: string; readonly method: string; r
   { name: "删边", method: "deleteEdges", done: true },
   { name: "删点", method: "deletePoints", done: true },
   { name: "焊点", method: "weldPoints", done: false },
-  { name: "拷贝", method: "copy", done: false },
+  { name: "拷贝点", method: "copyPoints", done: false },
+  { name: "设环", method: "setRing", done: false },
   { name: "翻面", method: "flipFaces", done: true },
-  { name: "搬进来", method: "bringIn", done: false },
-  { name: "写值", method: "writeValues", done: true },
 ].map((a) => Object.freeze(a)));
 
-export interface Atoms {
-  /** 命令开始时的邻接（懒：头一回问才建，答的永远是开的时候的样子）。原子做过的改动不在里面：问现在的样子用下面这几个。 */
-  readonly start: Adjacency;
-  pointAlive(p: number): boolean;
-  edgeAlive(e: number): boolean;
-  faceAlive(f: number): boolean;
-  /** 现在走过这对点的面（活着的）。 */
-  facesOnPair(a: number, b: number): number[];
-  /** 现在这对点的边的行（活着的）。 */
-  edgeRowsOfPair(a: number, b: number): number[];
-  /** 现在连着这个点的边的行、用到这个点的面（活着的）。 */
-  edgesOfPoint(p: number): number[];
-  facesOfPoint(p: number): number[];
-  /** 现在这张面的点（照环的先后）。 */
-  ringPoints(f: number): number[];
-  edgePoints(e: number): readonly [number, number];
-  /** 还有活着的角或边指着这个点。 */
-  pointUsed(p: number): boolean;
-  /** 这个点现在在哪（米；表里存微米）。不是活的点 = 抛。 */
-  pointAt(p: number): readonly [number, number, number];
+type NotDone = "copyPoints" | "splitEdge" | "splitFace" | "joinFaces" | "joinEdges" | "weldPoints" | "setRing";
+type Domain3 = "point" | "edge" | "face";
 
-  /** 加点（新长）。meters = x y z 一组一组。交回新行。 */
-  addPoints(meters: ArrayLike<number>): number[];
-  /** 挪点（全部原样）。meters 和 rows 一一对上，三个一组。 */
-  movePoints(rows: readonly number[], meters: ArrayLike<number>): void;
-  /** 建面：每一圈点一张面（新长），缺的边补上（新长）。交回新面、新补的边（照先后）。 */
-  buildFaces(rings: readonly (readonly number[])[]): { readonly faces: number[]; readonly edges: number[] };
-  /** 补边：这对点没有边的行就加一行（新长）；有了不加。交回每一对的那一行、和其中新加的。 */
-  addEdges(pairs: readonly (readonly [number, number])[]): { readonly rows: number[]; readonly added: number[] };
-  /** 删面：面和它的角（删除）。 */
-  deleteFaces(rows: readonly number[]): void;
-  /** 删边：边的行（删除）。还有面走这对点 = 抛。 */
-  deleteEdges(rows: readonly number[]): void;
-  /** 删点（删除）。还有角或边指着它 = 抛。 */
-  deletePoints(rows: readonly number[]): void;
-  /** 翻面：环倒过来（面 = 原样；角不换行，所以角上每一列按位置原样跟着）。第一个角 = 原来的最后一个（照老内核 [...环].reverse()）。 */
-  flipFaces(rows: readonly number[]): void;
-  /** 写值：上层点名写某一列（不走来历，照写）。六列不许走这里。null = 空着（「没有」；不可以空着的列 = 抛）。
-   *  type = 这一列不在、又要写数时加的那种（可以空着）；列不在时写 null = 本来就空着，什么都不加。 */
-  writeValues(domain: Domain, column: string, type: "bool" | "i32" | "u8" | "f64", rows: readonly number[], values: readonly (number | null)[]): void;
-
-  splitEdge(): never; splitFace(): never; joinFaces(): never; joinEdges(): never; weldPoints(): never; copy(): never; bringIn(): never;
+/** 胶水拿到的（算法拿不到）：写列的口、这条命令的账。 */
+export interface MeshGlue {
+  readonly columns: {
+    /** 读值：这几行这一列现在的值；空着（列不在 / 「有没有」说没有）= null。不是活的行 = 抛。 */
+    read(domain: Domain3, column: string, rows: readonly number[]): (number | null)[];
+    /** 写值：点名写某一列（不走来历，照写）。六列不许走这里。null = 空着（「没有」；不可以空着的列 = 抛）。
+     *  type = 这一列不在、又要写数时加的那种（可以空着）；列不在时写 null = 本来就空着，什么都不加。 */
+    write(domain: Domain, column: string, type: "bool" | "i32" | "u8" | "f64", rows: readonly number[], values: readonly (number | null)[]): void;
+  };
+  /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。谁是谁的一份（拷贝点）这一刀还没有原子，没有这一栏。 */
+  readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[] };
 }
-type NotDone = "splitEdge" | "splitFace" | "joinFaces" | "joinEdges" | "weldPoints" | "copy" | "bringIn";
 
-const notYet = (name: string) => (): never => { throw new Error(`atoms: ${name} is not done yet (big knife 40)`); };
+const notYet = (name: string) => (): never => { throw new Error(`editMesh: ${name} is not done yet (big knife 46)`); };
 /** ATOMS 里 done = false 的那几个：调了抛。表和接口对不上（表里没做的不在接口的 never 里，或者反过来）= 开模块就抛。 */
-const NOT_DONE: Pick<Atoms, NotDone> = (() => {
+const NOT_DONE: Pick<EditMesh, NotDone> = (() => {
   const out: Record<string, () => never> = {};
   for (const a of ATOMS) if (!a.done) out[a.method] = notYet(a.name);
-  const want: readonly NotDone[] = ["splitEdge", "splitFace", "joinFaces", "joinEdges", "weldPoints", "copy", "bringIn"];
-  if (Object.keys(out).sort().join() !== [...want].sort().join()) throw new Error(`atoms: ATOMS says not done ${Object.keys(out).join()}, the interface says ${want.join()}`);
-  return out as unknown as Pick<Atoms, NotDone>;
+  const want: readonly NotDone[] = ["copyPoints", "splitEdge", "splitFace", "joinFaces", "joinEdges", "weldPoints", "setRing"];
+  if (Object.keys(out).sort().join() !== [...want].sort().join()) throw new Error(`editMesh: ATOMS says not done ${Object.keys(out).join()}, the interface says ${want.join()}`);
+  return out as unknown as Pick<EditMesh, NotDone>;
 })();
 
-/** 开一份原子（一条命令一份）。几何认不出 = unreadable。 */
-export function openAtoms(w: AssetWriter, pass: WritePass, g: Guid): { readonly kind: "ok"; readonly atoms: Atoms } | { readonly kind: "unreadable"; readonly detail: string } {
+/** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
+export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
   const r = adjacencyOf(w, g);
   if (r.kind === "unreadable") return r;
   const start = r.adj;
-  const tab = (d: Domain): ArrayTable | undefined => w.table(g, d);
+  // 表的柄：一条命令里拿一次留着（每问一个点都去工件那里按名字找 = 接口这一层写啰嗦了，第四十六刀量出来的）；建表之后重拿
+  const tabs = new Map<Domain, ArrayTable | undefined>();
+  const tab = (d: Domain): ArrayTable | undefined => { if (!tabs.has(d)) tabs.set(d, w.table(g, d)); return tabs.get(d); };
   const must = (d: Domain): ArrayTable => { const t = tab(d); if (!t) throw new Error(`atoms: ${g} has no ${d} table`); return t; };
   const ensureTables = (): void => {
     if (!GEOMETRY.every((d) => !tab(d))) return;   // 一张几何的表都没有 = 空网格：第一次加东西时建六列 + 单位注记（和转接一样）
@@ -108,6 +84,7 @@ export function openAtoms(w: AssetWriter, pass: WritePass, g: Guid): { readonly 
     w.addTable(pass, g, "face", 0, [ix("corner", "corner")]);
     w.addTable(pass, g, "edge", 0, [ix("point", "point", 2)]);
     w.setTableNote(pass, g, "unit.point.position", "1e-6 m");
+    tabs.clear();
   };
 
   // ---- 这一条命令自己的账
@@ -142,6 +119,32 @@ export function openAtoms(w: AssetWriter, pass: WritePass, g: Guid): { readonly 
   const edgesOfPoint = (p: number) => live("edge", start.edgesOfPoint(p), bornEdgesByPoint.get(p));
   const facesOfPoint = (p: number) => live("face", start.facesOfPoint(p), bornFacesByPoint.get(p));
   const pointUsed = (p: number) => facesOfPoint(p).length > 0 || edgesOfPoint(p).length > 0;
+  const posNow = (p: number): readonly [number, number, number] => {
+    const pos = must("point").column("position");   // 现拿现用（有效期见上）
+    return [pos[3 * p] / MICRO, pos[3 * p + 1] / MICRO, pos[3 * p + 2] / MICRO];
+  };
+
+  // ---- 开始时的样子（start）：开的时候就活着、这一条命令里删掉的行；挪之前的位置（头一回挪时记下）。不跟着改。
+  const killedAtStart = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };
+  const kill = (d: Domain3, rows: readonly number[]) => { for (const x of rows) { if (!born[d].has(x)) killedAtStart[d].add(x); dead[d].add(x); } };
+  const startPos = new Map<number, readonly [number, number, number]>();
+  const aliveAtStart = (d: Domain3, x: number): boolean => Number.isInteger(x) && (killedAtStart[d].has(x) || atLoad(d, x));
+  const startView: MeshView = {
+    pointAlive: (p) => aliveAtStart("point", p), edgeAlive: (e) => aliveAtStart("edge", e), faceAlive: (f) => aliveAtStart("face", f),
+    pointAt(p) {
+      if (!aliveAtStart("point", p)) throw new Error(`atoms.start.pointAt: ${p} was not a live point at the start`);
+      return startPos.get(p) ?? posNow(p);
+    },
+    pointsAt(rows, out) {
+      for (let i = 0; i < rows.length; i++) if (!aliveAtStart("point", rows[i])) throw new Error(`atoms.start.pointsAt: ${rows[i]} was not a live point at the start`);
+      for (let i = 0; i < rows.length; i++) { const q = startPos.get(rows[i]) ?? posNow(rows[i]); out[3 * i] = q[0]; out[3 * i + 1] = q[1]; out[3 * i + 2] = q[2]; }
+    },
+    ringPoints: (f) => start.ringPoints(f).slice(), edgePoints: (e) => start.edgePoints(e),
+    edgeRowsOfPair: (a, b) => start.edgeRows(a, b).slice(), facesOnPair: (a, b) => start.facesOfPair(a, b).slice(),
+    edgesOfPoint: (p) => start.edgesOfPoint(p).slice(), facesOfPoint: (p) => start.facesOfPoint(p).slice(),
+    pointUsed: (p) => start.facesOfPoint(p).length > 0 || start.edgesOfPoint(p).length > 0,
+  };
+  const comments: MeshComment[] = [];
 
   const checkRows = (atom: string, d: "point" | "edge" | "face", rows: readonly number[]): void => {
     const seen = new Set<number>();
@@ -171,13 +174,24 @@ export function openAtoms(w: AssetWriter, pass: WritePass, g: Guid): { readonly 
     return t.addRows(pass, count, values);
   };
 
-  const atoms: Atoms = {
-    start, pointAlive: (p) => alive("point", p), edgeAlive: (e) => alive("edge", e), faceAlive: (f) => alive("face", f),
+  const mesh: EditMesh = {
+    start: startView, pointAlive: (p) => alive("point", p), edgeAlive: (e) => alive("edge", e), faceAlive: (f) => alive("face", f),
     facesOnPair, edgeRowsOfPair, edgesOfPoint, facesOfPoint, ringPoints, edgePoints, pointUsed,
     pointAt(p) {
       if (!alive("point", p)) throw new Error(`atoms.pointAt: ${p} is not a live point`);
-      const pos = must("point").column("position");   // 现拿现用（有效期见上）
-      return [pos[3 * p] / MICRO, pos[3 * p + 1] / MICRO, pos[3 * p + 2] / MICRO];
+      return posNow(p);
+    },
+    pointsAt(rows, out) {
+      for (let i = 0; i < rows.length; i++) if (!alive("point", rows[i])) throw new Error(`atoms.pointsAt: ${rows[i]} is not a live point`);
+      if (out.length < 3 * rows.length) throw new Error(`atoms.pointsAt: out has ${out.length} numbers for ${rows.length} points`);
+      if (!rows.length) return;
+      const pos = must("point").column("position");   // 现拿现用：一次拿、整批读
+      for (let i = 0; i < rows.length; i++) { const p = rows[i]; out[3 * i] = pos[3 * p] / MICRO; out[3 * i + 1] = pos[3 * p + 1] / MICRO; out[3 * i + 2] = pos[3 * p + 2] / MICRO; }
+    },
+    comment(c) {
+      if (!c || typeof c !== "object" || typeof c.code !== "string" || !c.code) throw new Error("atoms.comment: a comment is { code: string, ...numbers or strings }");
+      for (const [k, v] of Object.entries(c)) if (typeof v !== "string" && !(typeof v === "number" && Number.isFinite(v))) throw new Error(`atoms.comment: ${k} is ${String(v)}, not a string or a finite number`);
+      comments.push(Object.freeze({ ...c }));
     },
 
     addPoints(meters) {
@@ -193,6 +207,7 @@ export function openAtoms(w: AssetWriter, pass: WritePass, g: Guid): { readonly 
     movePoints(rows, meters) {
       checkRows("movePoints", "point", rows);
       const pos = micro("movePoints", meters, rows.length);
+      for (const r of rows) if (!startPos.has(r) && !born.point.has(r)) startPos.set(r, posNow(r));   // 开始时的样子：头一回挪之前记下
       if (rows.length) must("point").set(pass, "position", rows, pos);
     },
     buildFaces(rings) {
@@ -258,7 +273,7 @@ export function openAtoms(w: AssetWriter, pass: WritePass, g: Guid): { readonly 
       }
       must("face").removeRows(pass, rows);
       if (cs.length) must("corner").removeRows(pass, cs);
-      for (const f of rows) { dead.face.add(f); cornersNow.delete(f); }
+      kill("face", rows); for (const f of rows) cornersNow.delete(f);
     },
     deleteEdges(rows) {
       checkRows("deleteEdges", "edge", rows);
@@ -266,14 +281,14 @@ export function openAtoms(w: AssetWriter, pass: WritePass, g: Guid): { readonly 
       if (!rows.length) return;
       for (const e of rows) if (born.edge.has(e)) { const [a, b] = edgePoints(e); drop(bornEdgesByPair, pairKey(a, b), e); drop(bornEdgesByPoint, a, e); drop(bornEdgesByPoint, b, e); bornEdgePts.delete(e); }
       must("edge").removeRows(pass, rows);
-      for (const e of rows) dead.edge.add(e);
+      kill("edge", rows);
     },
     deletePoints(rows) {
       checkRows("deletePoints", "point", rows);
       for (const p of rows) if (pointUsed(p)) throw new Error(`atoms.deletePoints: point ${p} is still used by a corner or an edge`);
       if (!rows.length) return;
       must("point").removeRows(pass, rows);
-      for (const p of rows) dead.point.add(p);
+      kill("point", rows);
     },
     flipFaces(rows) {
       checkRows("flipFaces", "face", rows);
@@ -287,25 +302,6 @@ export function openAtoms(w: AssetWriter, pass: WritePass, g: Guid): { readonly 
       }
       must("corner").set(pass, "next", cRows, cNext);
       must("face").set(pass, "corner", rows, fFirst);
-    },
-    writeValues(domain, column, type, rows, values) {
-      if (STRUCTURE[domain].includes(column)) throw new Error(`atoms.writeValues: ${domain}.${column} is one of the six columns; only the atoms write it`);
-      if (domain === "corner") throw new Error("atoms.writeValues: corners are not done yet");
-      checkRows("writeValues", domain, rows);
-      if (values.length !== rows.length) throw new Error(`atoms.writeValues: ${values.length} values for ${rows.length} rows`);
-      for (const v of values) if (v !== null && !Number.isFinite(v)) throw new Error(`atoms.writeValues: ${String(v)} is not a number or null`);
-      const t = must(domain), spec = t.columns().find((c) => c.name === column);
-      if (spec && !spec.optional && values.includes(null)) throw new Error(`atoms.writeValues: ${domain}.${column} cannot be empty`);
-      const col = spec ? t.column(column) : null, has = spec ? t.has(column) : null;
-      const setR: number[] = [], setV: number[] = [], clear: number[] = [];
-      rows.forEach((r, i) => {
-        const v = values[i], now = !spec || (has && has[r] === 0) ? null : col![r];   // null = 空着（列不在 = 都空着）
-        if (now === v) return;
-        if (v === null) clear.push(r); else { setR.push(r); setV.push(v); }
-      });
-      if (setR.length && !spec) t.addColumn(pass, { name: column, type, optional: true });
-      if (setR.length) t.set(pass, column, setR, setV);
-      if (clear.length) t.setHas(pass, column, clear, false);
     },
     ...NOT_DONE,
   };
@@ -321,5 +317,35 @@ export function openAtoms(w: AssetWriter, pass: WritePass, g: Guid): { readonly 
     });
     return rows;
   }
-  return { kind: "ok", atoms };
+  const write: MeshGlue["columns"]["write"] = (domain, column, type, rows, values) => {
+    if (STRUCTURE[domain].includes(column)) throw new Error(`atoms.writeValues: ${domain}.${column} is one of the six columns; only the atoms write it`);
+    if (domain === "corner") throw new Error("atoms.writeValues: corners are not done yet");
+    checkRows("writeValues", domain, rows);
+    if (values.length !== rows.length) throw new Error(`atoms.writeValues: ${values.length} values for ${rows.length} rows`);
+    for (const v of values) if (v !== null && !Number.isFinite(v)) throw new Error(`atoms.writeValues: ${String(v)} is not a number or null`);
+    const t = must(domain), spec = t.columns().find((c) => c.name === column);
+    if (spec && !spec.optional && values.includes(null)) throw new Error(`atoms.writeValues: ${domain}.${column} cannot be empty`);
+    const col = spec ? t.column(column) : null, has = spec ? t.has(column) : null;
+    const setR: number[] = [], setV: number[] = [], clear: number[] = [];
+    rows.forEach((r, i) => {
+      const v = values[i], now = !spec || (has && has[r] === 0) ? null : col![r];   // null = 空着（列不在 = 都空着）
+      if (now === v) return;
+      if (v === null) clear.push(r); else { setR.push(r); setV.push(v); }
+    });
+    if (setR.length && !spec) t.addColumn(pass, { name: column, type, optional: true });
+    if (setR.length) t.set(pass, column, setR, setV);
+    if (clear.length) t.setHas(pass, column, clear, false);
+  };
+  const read: MeshGlue["columns"]["read"] = (domain, column, rows) => {
+    checkRows("readValues", domain, rows);
+    const t = must(domain), spec = t.columns().find((c) => c.name === column);
+    if (!spec) return rows.map(() => null);
+    const col = t.column(column), h = t.has(column);
+    return rows.map((r) => (h && h[r] === 0 ? null : col[r]));
+  };
+  const glue: MeshGlue = {
+    columns: { read, write },
+    book: { born: (d) => [...born[d]].filter((x) => !dead[d].has(x)), comments },
+  };
+  return { kind: "ok", mesh, glue };
 }
