@@ -186,8 +186,9 @@ function finish(a: Assembly, file: CatsupFile): Document {
   }
   a.ready = true;
   checkAsks(a.fileOpts.rules ?? [], aw.derived);
-  // 开发检查（第二十二刀第 3 节）：每次发布之后把名单拍一遍、比一遍。排在所有登记单的表后面（表先跟上这一次发布）。
-  if (a.fileOpts.devChecks === true) aw.onChanges((c) => comparePhotos(aw.derived, `devChecks after ${c.why}`));
+  // 开发检查（第二十二刀第 3 节）：每次发布之后把名单拍一遍、比一遍。挂在「这一次发布的全部订阅叫完之后」（大刀第四十六刀开头，edited 2026-11-26 by Claude Opus 5.5）：
+  //   名单上的东西有的要靠别的订阅先记一笔才补得上账（显示那一层的账、引擎手里的那一份），对照的前提是发布做完了；排最后归名单这边保证，不要登记的人去躲订阅的先后。
+  if (a.fileOpts.devChecks === true) aw._afterChanges((c) => comparePhotos(aw.derived, `devChecks after ${c.why}`));
   return new Doc(aw, file, a);
 }
 

@@ -1,5 +1,6 @@
 // lib/undo/core.ts —— 撤销系统的核心：一步、记号、历史、发布、门（大刀第一刀「底盘」，施工单 ai-docs/20261121-big-knife-workorder.md 第一刀第 1、2 节）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）；第八刀第 1 节：门拿掉，换成三个不带意思的口（edited 2026-11-23 by Claude Opus 5.5）。
+// 大刀第四十六刀开头（edited 2026-11-26 by Claude Opus 5.5）：发布多一个内部口子 _onAfterListeners —— 全部订阅叫完之后再叫（文档的开发检查挂它）。
 // 不认识任何具体的数据：数据住在组件里（合同 = WorkpieceComponent），核心只管通行证、记号的次数、历史的游标和额度、发布的时刻、
 //   和三个口（写之前、撤销重做之前、落定时补写）——口里交的是核心自己认识的东西，原样带着的值核心不看。
 // 时间线和额度照老的 lib/undo-tables/timeline.ts 搬过来（不是 import）：按字节，整条驱逐，最老的先走，最新的一条一直在；
@@ -123,6 +124,7 @@ export class Workpiece {
   private readonly _byName = new Map<string, WorkpieceComponent>();
   private _open: Step | null = null;
   private readonly _listeners = new Set<(c: Changes) => void>();
+  private readonly _afterListeners = new Set<(c: Changes) => void>();
 
   constructor(opts: { quotaBytes?: number } = {}) {
     const q = opts.quotaBytes ?? DEFAULT_QUOTA;
@@ -171,6 +173,11 @@ export class Workpiece {
     return () => { this._listeners.delete(fn); };
   }
 
+  /** @internal 大刀第四十六刀开头：「这一次发布的订阅全叫完之后」再叫的（只给文档的开发检查用：对照的前提是发布做完了）。不对外。 */
+  _onAfterListeners(fn: (c: Changes) => void): () => void {
+    this._afterListeners.add(fn);
+    return () => { this._afterListeners.delete(fn); };
+  }
   /** @internal */ _members(): readonly WorkpieceComponent[] { return this._attached; }
   /** @internal */ _close(s: Step): void { if (this._open === s) this._open = null; }
   /** @internal 发布：每个组件交「上一次发布到现在」，空的不叫订阅的。 */
@@ -179,6 +186,7 @@ export class Workpiece {
     if (!c.reports.size) return c;
     const errors: unknown[] = [];
     for (const fn of [...this._listeners]) { try { fn(c); } catch (e) { errors.push(e); } }
+    for (const fn of [...this._afterListeners]) { try { fn(c); } catch (e) { errors.push(e); } }   // 订阅全叫完之后；抛了收进同一个 ListenerError
     if (errors.length) throw new ListenerError(c, errors);
     return c;
   }

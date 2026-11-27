@@ -765,6 +765,16 @@ export class AssetWorkpiece {
       fn(t);
     });
   }
+  /** @internal 大刀第四十六刀开头：和 onChanges 交同一份翻译好的，只是排在这一次发布的全部订阅之后（底盘的 _onAfterListeners）。只给文档的开发检查用，不对外。 */
+  _afterChanges(fn: (c: AssetChanges) => void): () => void {
+    if (typeof fn !== "function") throw new Error("_afterChanges: fn is a function");
+    const inner = this.#in, memo = this.#translated;
+    return this.#wp._onAfterListeners((c) => {
+      let t = memo.get(c);
+      if (!t) { t = translate(inner, c); memo.set(c, t); }
+      fn(t);
+    });
+  }
   /** 有一步开着。 */
   get busy(): boolean { return this.#wp.open !== null; }
   /** 大刀第十六刀第 2 节、第二十三刀第 2 节：开一本「哪些东西的哪里被写过」的账。want 说要哪几栏（至少一样）：
