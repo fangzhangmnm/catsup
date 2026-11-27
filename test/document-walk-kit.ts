@@ -27,6 +27,7 @@ import { OrbitCamera } from "../src/view/camera.ts";
 import { pickAt } from "../src/pick/index.ts";
 import { snapCheck } from "./snap-check.ts";
 import { openSnapCache, openSnapShapes, type SnapCache } from "../src/snap/cache.ts";
+import { openMeshCuts } from "../src/workpiece-view/mesh-cuts.ts";
 import { explainCheck } from "./naive-explanations.ts";
 import { partsOf } from "../lib/expansion/index.ts";
 
@@ -271,8 +272,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror; cache: SnapCache }[] = [];
     // 大刀第四十三刀：样子每份 document 一份、两个缓存共用；开不了就红（以前包在 try 里、抛了就静默不比吸附，统筹 11-26 拿掉）。没有部件图那张登记单 = 明着不开（照旧不查）。
     if (d.derived.list().some((x) => x.name === "PartGraph")) {
-      const shapes = openSnapShapes(d);
-      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges, shapes, `Snap${k}`) }));
+      const cuts = openMeshCuts(d), shapes = openSnapShapes(d, cuts);   // 大刀第四十四刀：切好的网格一份，显示和样子都读它
+      scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, d.parts, d.placeChanges, cuts, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, d.placeChanges, shapes, `Snap${k}`) }));
     }
     const startLook = look(d);
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）

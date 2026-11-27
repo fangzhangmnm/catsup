@@ -6,6 +6,7 @@
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）：加 placementsUnder（选中的部件下面的每一份摆放）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，小刀「脏归算出来的表」）：不再被推。发布时这一层只立记号；翻账在引擎取账的那一刻。
 //   每本引擎开的账底下开两本：工件的账（只要表、说明、JSON）和摆放的账（PlaceChanges.cursor）。往上问、往下走用 parts（部件的读法）。
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十四刀）：几何不再自己切，读同一份 document 的切好的网格（mesh-cuts.ts，构造时递进来）。
 // 它认识：走法交出来的物体、一份形状（definition_type 是 mesh 的 asset）、它的表、引擎的接口。它只读、只听：不写、不开步、不碰撤销。
 // 账：发布时每本开着的账只立一个「发布过」的记号，不算东西（一步开着、还没发布的那一段不立：谁开着一步谁在帧末发布，引擎只在发布之后来拉）。
 //   take：开账后的第一次 = 底下两本取掉、交 null。之后没有记号（眼睛也没变）= 交两个空的，底下两本不取、留着；
@@ -20,6 +21,7 @@ import type { AssetCursor, AssetDoc, AssetChanges, AssetReader, AssetTouched, Gu
 import { walk, type Answer, type ExpandedObject, type PartReads, type PlaceCursor, type PlaceEdge } from "../../lib/expansion/index.ts";
 import type { PoolGeometry, PoolId, PoolPlacements, SceneCursor, SceneDelta, SceneSource } from "../minccino/contract/scene-source.ts";
 import { displayGeometry, READ_COLUMNS } from "./display-geometry.ts";
+import type { MeshCuts } from "./mesh-cuts.ts";
 import { meshTablesOf } from "../../lib/mesh/index.ts";   // 大刀第二十七刀甲：拼读表的那一样搬进 lib/mesh
 
 /** 四种图元的表：加了、没了、行有增删 = 几何要重拿。 */
@@ -53,12 +55,16 @@ export class AssetSceneSource implements SceneSource {
 
   readonly #src: Src;
   readonly #places: { cursor(): PlaceCursor };
+  readonly #cuts: MeshCuts;
   /** src = asset 那一层读的面 + 开工件的账的口 + 听发布的口（document 就是；不要写的面）。parts = 同一份工件上部件的读法；
-   *  places = 同一份工件上开摆放的账的口（PlaceChanges）。eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。 */
-  constructor(src: Src, parts: PartReads, places: { cursor(): PlaceCursor }, root: Guid, eye?: (layer: Guid | null) => boolean) {
+   *  places = 同一份工件上开摆放的账的口（PlaceChanges）。cuts = 同一份 document 的切好的网格（mesh-cuts.ts openMeshCuts，大刀第四十四刀：
+   *  显示不再自己切，和能吸的样子读同一份）。eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。 */
+  constructor(src: Src, parts: PartReads, places: { cursor(): PlaceCursor }, cuts: MeshCuts, root: Guid, eye?: (layer: Guid | null) => boolean) {
     if (!src || typeof src.cursor !== "function" || typeof src.onChanges !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + onChanges of the workpiece (the document)");
     if (!parts || typeof parts.places !== "function" || typeof parts.placedBy !== "function") throw new Error("AssetSceneSource: parts is the parts reads (places, placedBy, …) of the same workpiece");
     if (!places || typeof places.cursor !== "function") throw new Error("AssetSceneSource: places is something with cursor() (PlaceChanges) on the same workpiece");
+    if (!cuts || typeof cuts.get !== "function") throw new Error("AssetSceneSource: cuts is openMeshCuts(doc) of the same document");
+    this.#cuts = cuts;
     this.#src = src; this.#r = src.reader; this.#parts = parts; this.#places = places; this.#root = root; this.#eye = eye ?? (() => true);
     this.#off = src.onChanges(() => { for (const b of this.#books) b.published = true; });   // 发布时只立记号
   }
@@ -107,7 +113,9 @@ export class AssetSceneSource implements SceneSource {
 
   geometry(pool: PoolId): PoolGeometry | null {
     if (!this.#isMesh(pool)) return null;
-    const res = displayGeometry(meshTablesOf(this.#r, pool), (this.#r.find(pool, []) as AssetDoc | undefined)?.smooth_default);
+    const cut = this.#cuts.get(pool);   // 切好的那一份（照戳留着；大刀第四十四刀）
+    if (!cut) return null;
+    const res = displayGeometry(meshTablesOf(this.#r, pool), (this.#r.find(pool, []) as AssetDoc | undefined)?.smooth_default, cut);
     return res.kind === "drawn" ? res.geometry : null;
   }
 

@@ -12,9 +12,11 @@
 // 大刀第三十三刀（2026-11-26，Claude Opus 5.5）：多交两个行号的对照——tris.face（每个三角形来自哪张面）、lines.edge（每段线来自哪条边；补出来的 = -1）。
 // 大刀第三十六刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切三角那一半拆成 meshCut（cutWith），吸附的「能吸的样子」src/snap/shape.ts 也从这一份出——点得中、吸得到的 = 画出来的；
 //   displayGeometry 只在它上面加扇内法向和线。顺手写紧，一万张面的球算一次 40.0 → 35.1 ms（中位数）。
+// 大刀第四十四刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切好的一份照戳留在 document 的名单上（mesh-cuts.ts，名单上叫 MeshCut），显示和能吸的样子都读它；
+//   displayGeometry 不再自己切，切好的那一份由调的人递进来。留着的是普通数据：藏没藏从函数改成算好的数组（hideFace / hideEdge，一格一个 0 / 1）。
 import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
 import { triangulateFace } from "../format/triangulate.ts";
-import { MESH_COLUMNS, readMesh, type MeshTables } from "../../lib/mesh/index.ts";
+import { MESH_COLUMNS, meshTablesOf, readMesh, type MeshTables } from "../../lib/mesh/index.ts";
 
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 export const READ_COLUMNS: readonly string[] = Object.freeze([
@@ -37,9 +39,10 @@ const FAN_STEPS = 256;
 const bad = (detail: string): { readonly kind: "unreadable"; readonly detail: string } => ({ kind: "unreadable", detail });
 const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给。不抛：什么毛病都交回 unreadable。 */
-export function displayGeometry(geo: MeshTables, smoothDefault: unknown): DisplayResult {
-  try { return compute(geo, smoothDefault); } catch (e) {
+/** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给；cut = 同一份几何切好的那一份（meshCut 交的，
+ *  照戳留着的那一份就行：同一样东西、同一个戳）。不抛：什么毛病都交回 unreadable。不改 cut。 */
+export function displayGeometry(geo: MeshTables, smoothDefault: unknown, cut: CutResult): DisplayResult {
+  try { return compute(geo, smoothDefault, cut); } catch (e) {
     // 照规矩走不到这里（下面每一样先查过）；真走到了也不往外抛，交回读不懂、说是什么
     return bad(`internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`);
   }
@@ -60,10 +63,15 @@ export interface MeshCut {
   /** 画出来的面（formed、没藏、切得开）的三角形：环上的位置（相对这张面的第一个角），三个一组；画不出来 = null。 */
   readonly faceTris: readonly ([number, number, number][] | null)[];
   readonly triCount: number;
-  /** 藏着的面 / 边（hide_poly / hide_edge）。 */
-  readonly hideFace: (f: number) => boolean; readonly hideEdge: (e: number) => boolean;
+  /** 藏着的面 / 边（hide_poly / hide_edge）：一格一个 0 / 1，长 = 面 / 边那张表的行数。 */
+  readonly hideFace: Uint8Array; readonly hideEdge: Uint8Array;
 }
 export type CutResult = MeshCut | { readonly kind: "unreadable"; readonly detail: string };
+
+/** 一样东西的切好的一份（照戳留着的那一份就是它算的）：reader 读得到这样东西的表就行（窄的读法也行）。 */
+export function cutOf(reader: Parameters<typeof meshTablesOf>[0], guid: Parameters<typeof meshTablesOf>[1]): CutResult {
+  return meshCut(meshTablesOf(reader, guid));
+}
 
 /** 只切：不算显示用的扇内法向和线（吸附用）。不抛：什么毛病都交回 unreadable（和 displayGeometry 交回的同一句）。 */
 export function meshCut(geo: MeshTables): CutResult {
@@ -82,10 +90,9 @@ function markerOf(geo: MeshTables, domain: string, name: string, rows: number): 
   return (r) => r < rows && (!h || h[r] !== 0) && v[r] !== 0;
 }
 
-function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
-  // ---- 认不认得出、每张面的角：只问 readMesh；smooth_default
-  const rm = readMesh(geo);
-  if (rm.kind === "unreadable") return bad(rm.detail);
+function compute(geo: MeshTables, smoothDefault: unknown, c: CutResult): DisplayResult {
+  // ---- 认不认得出、每张面的角：切好的那一份说了（它问过 readMesh）；smooth_default
+  if ("kind" in c) return c;
   const domains = geo.domains();
   const col = (domain: string, name: string) => (domains.includes(domain) ? geo.columns(domain).find((c) => c.name === name) : undefined);
   let mode: "hard" | "smooth" | "angle" = DEFAULT_SMOOTH.mode, deg = DEFAULT_SMOOTH.angle;
@@ -95,9 +102,7 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
     mode = s.mode; deg = s.angle;
   }
   const cosMin = Math.cos((deg * Math.PI) / 180) - 1e-12;
-  const c = cutWith(geo, rm.rings);
-  if ("kind" in c) return c;
-  const { nP, nF, nE, P, cpr, ring, formed, N, faceTris, triCount, hideFace: hideF, hideEdge: hideE } = c, st = { start: c.start };
+  const { nP, nF, nE, P, cpr, ring, formed, N, faceTris, triCount, hideEdge: hideE } = c, st = { start: c.start };
   const ep = geo.column("edge", "point");
   const startOf = (f: number): number => st.start[f], endOf = (f: number): number => st.start[f + 1];
   const nR = cpr.length;
@@ -236,7 +241,7 @@ function compute(geo: MeshTables, smoothDefault: unknown): DisplayResult {
   // ---- 线：每条活的、没藏的边一段（表里的按行号，补出来的在后面）
   const drawn: number[] = [];
   for (let e = 0; e < nAll; e++) {
-    if (e < nE && (!geo.alive("edge", e) || hideE(e))) continue;
+    if (e < nE && (!geo.alive("edge", e) || hideE[e])) continue;
     if (endA(e) === endB(e)) continue;   // 两端是同一个点：没有长度，不出
     drawn.push(e);
   }
@@ -309,12 +314,15 @@ function cutWith(geo: MeshTables, st: { readonly start: Int32Array; readonly cor
     N[3 * f] = nx / l; N[3 * f + 1] = ny / l; N[3 * f + 2] = nz / l; formed[f] = 1;
   }
 
-  const hideFace = markerOf(geo, "face", "hide_poly", nF), hideEdge = markerOf(geo, "edge", "hide_edge", nE);
+  const hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
+  const hideFace = new Uint8Array(nF), hideEdge = new Uint8Array(nE);
+  for (let f = 0; f < nF; f++) if (hf(f)) hideFace[f] = 1;
+  for (let e = 0; e < nE; e++) if (he(e)) hideEdge[e] = 1;
   // ---- 三角形：每张画出来的面切好（三角 = 环上的位置）
   const faceTris: ([number, number, number][] | null)[] = new Array(nF).fill(null);
   let triCount = 0;
   for (let f = 0; f < nF; f++) {
-    if (!formed[f] || hideFace(f)) continue;
+    if (!formed[f] || hideFace[f]) continue;
     const s = startOf(f), m = endOf(f) - s;
     let t: [number, number, number][];
     if (m === 3) t = [[0, 1, 2]];

@@ -21,6 +21,7 @@ import type { Json } from "../../lib/undo/index.ts";
 import type { PlaceCursor } from "../../lib/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
 import { snapShapeOf, type SnapShape } from "./shape.ts";
+import type { CutResult } from "../workpiece-view/display-geometry.ts";
 import { snapWorldOf, type SnapPart, type SnapWorld } from "./world.ts";
 import { buildScreenIndex, cameraStamp, indexPhoto, type ScreenIndex } from "./screen-index.ts";
 
@@ -45,9 +46,11 @@ function shapePhoto(s: SnapShape | null): Json {
     faces: { count: s.faces.count, loopStart: a(s.faces.loopStart), loop: a(s.faces.loop), plane: a(s.faces.plane), planar: a(s.faces.planar), row: a(s.faces.row) },
     tris: { count: s.tris.count, corners: a(s.tris.corners), face: a(s.tris.face) } };
 }
-/** 开这份 document 的样子：一份 document 只开一次（名字重了 = 抛）。不承重：规矩和写之前都不问它。 */
-export function openSnapShapes(doc: { readonly derived: { readonly addPerAsset: AddPerAsset } }): SnapShapes {
-  return doc.derived.addPerAsset<SnapShape | null>("SnapShape", { compute: (r, g) => snapShapeOf(r, g), photo: shapePhoto, loadBearing: false });
+/** 开这份 document 的样子：一份 document 只开一次（名字重了 = 抛）。不承重：规矩和写之前都不问它。
+ *  cuts = 同一份 document 的切好的网格（src/workpiece-view/mesh-cuts.ts openMeshCuts；大刀第四十四刀）：算样子时读它那一份，只问同一样东西（同一个戳），不自己切。 */
+export function openSnapShapes(doc: { readonly derived: { readonly addPerAsset: AddPerAsset } }, cuts: { get(guid: Guid): CutResult | null }): SnapShapes {
+  if (!cuts || typeof cuts.get !== "function") throw new Error("openSnapShapes: cuts is openMeshCuts(doc) of the same document");
+  return doc.derived.addPerAsset<SnapShape | null>("SnapShape", { compute: (r, g) => snapShapeOf(r, g, cuts.get(g)), photo: shapePhoto, loadBearing: false });
 }
 
 /** 名单上的一行（形状照 lib/derived 的 Listed 写）。 */

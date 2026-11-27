@@ -6,13 +6,14 @@
 //   · 藏着的图元不进：藏着的面（face.hide_poly）没有三角形、不进面；藏着的边（edge.hide_edge）不进线段。点：活着的都进（同拾取 src/pick）。
 //   · 补出来的边（面的环上有、边那张表里没有的）不进线段：没有行号。
 //   · 三角形和显示、拾取同一份切法：src/workpiece-view/display-geometry.ts 的 meshCut（切三角形只许那一处，吸得到的 = 画出来的）。
+//     大刀第四十四刀：留着的那一份（cache.ts openSnapShapes）不自己切，读 document 名单上切好的那一份（src/workpiece-view/mesh-cuts.ts），同一样东西、同一个戳。
 //   · 下标只在这一份里有意思；往外交的是 ElementRef（asset + domain + 行号）。
 //   · 面的平面 = 老的 mesh-view 那条规矩：法向 = 环的绕向（Newell），过形心；planar = 环上每个点离这个平面都在 coplanarTol 之内。
 //   · 没有洞、没有圆心这两列（新的几何里还没有）。
 // 只按 definition_type 分派；现在只有 mesh。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import { meshTablesOf } from "../../lib/mesh/index.ts";
-import { meshCut } from "../workpiece-view/display-geometry.ts";
+import { meshCut, type CutResult } from "../workpiece-view/display-geometry.ts";
 import { COPLANAR_TOL_DEFAULT } from "../../lib/exact-math/vec3.ts";
 
 export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number }
@@ -31,16 +32,17 @@ export interface SnapShape {
   readonly coplanarTol: number;
 }
 
-/** 读不出来（不是认识的种类、几何读不懂）= null。 */
-export function snapShapeOf(reader: AssetReader, asset: Guid): SnapShape | null {
+/** 读不出来（不是认识的种类、几何读不懂）= null。cut = 这一样东西切好的那一份（大刀第四十四刀：照戳留着的那一份，同一样东西、同一个戳）；
+ *  不给 = 现切（从头算的那一份用）。 */
+export function snapShapeOf(reader: AssetReader, asset: Guid, cut?: CutResult | null): SnapShape | null {
   switch (reader.find(asset, ["definition_type"])) {   // 照路读（大刀第四十三刀：照戳留着的时候拿到的是窄的读法，整份 JSON 不给读）
-    case "mesh": return meshShape(reader, asset);
+    case "mesh": return meshShape(reader, asset, cut ?? undefined);
     default: return null;
   }
 }
 
-function meshShape(reader: AssetReader, asset: Guid): SnapShape | null {
-  const geo = meshTablesOf(reader, asset), c = meshCut(geo);
+function meshShape(reader: AssetReader, asset: Guid, cut: CutResult | undefined): SnapShape | null {
+  const geo = meshTablesOf(reader, asset), c = cut ?? meshCut(geo);
   if ("kind" in c) return null;
   const { nP, nF, nE, P, start, cpr, faceTris, triCount, hideEdge } = c;
   // 点：活着的
@@ -52,10 +54,10 @@ function meshShape(reader: AssetReader, asset: Guid): SnapShape | null {
   // 线段：活着的、没藏的、两头不是同一个点的边（同显示那一层画出来的线；补出来的不进）
   const ep = geo.column("edge", "point");
   let ns = 0;
-  for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !hideEdge(e) && ep[2 * e] !== ep[2 * e + 1]) ns++;
+  for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !hideEdge[e] && ep[2 * e] !== ep[2 * e + 1]) ns++;
   const ends = new Int32Array(2 * ns), srow = new Int32Array(ns);
   for (let e = 0, s = 0; e < nE; e++) {
-    if (!geo.alive("edge", e) || hideEdge(e) || ep[2 * e] === ep[2 * e + 1]) continue;
+    if (!geo.alive("edge", e) || hideEdge[e] || ep[2 * e] === ep[2 * e + 1]) continue;
     ends[2 * s] = idx[ep[2 * e]]; ends[2 * s + 1] = idx[ep[2 * e + 1]]; srow[s++] = e;
   }
   // 面：画出来的（有三角形的）
