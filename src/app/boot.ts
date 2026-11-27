@@ -28,7 +28,7 @@ import { selectionView } from "../select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { Mark } from "../minccino/contract/render-provider.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
-import { translateAux } from "../look/aux.ts";
+import { translateAux, type AuxColor, type AuxItem } from "../look/aux.ts";
 import { handleAux } from "../view/handle-aux.ts";
 import { handleDraw } from "../tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
@@ -100,15 +100,21 @@ const resize = (): void => {
 new ResizeObserver(resize).observe(canvas);
 resize();
 let marks: readonly Mark[] = [];
-const AXIS_COLOR = { x: 0xd23c3c, y: 0x3cb43c, z: 0x3c64d2 } as const;
-/** 吸附点 + 锁轴线 + 操纵手柄（经渲染器的叠加层；数据只从底座的状态来；手柄 = 辅助几何经画风那一层 translateAux）。 */
+// 第四十七刀 ⑤（第四十二刀留下的）：锁轴线、吸附点改走辅助几何 → 画风表 translateAux（老画风表里的角色：线 lock、标记 snap、颜色按吸附的种类），
+//   这里不留线宽和颜色的数，只留「哪个名字叫哪个颜色角色」（照老的 src/editor/overlay-lines.ts SNAP_COLORS 里新的线用到的那几种）。
+const AXIS_ROLE: Readonly<Record<"x" | "y" | "z", AuxColor>> = { x: "axisX", y: "axisY", z: "axisZ" };
+const SNAP_ROLE: Readonly<Record<string, AuxColor>> = { endpoint: "snapEndpoint", "on-edge": "snapEdge", "on-face": "snapFace", origin: "snapInfer" };
+/** 吸附小球的大小：屏幕像素（老的 src/editor/overlay.ts SNAP_MARKER_PX 原样）。 */
+const SNAP_MARKER_PX = 5;
+/** 吸附点 + 锁轴线 + 操纵手柄（经渲染器的叠加层；数据只从底座的状态来；三样都是辅助几何经画风那一层 translateAux）。 */
 const overlay = (ctx: OverlayCtx): OverlayItem[] => {
-  const st = base.state, out: OverlayItem[] = [];
+  const st = base.state, aux: AuxItem[] = [];
   for (const [i, g] of st.guides.entries()) {
-    out.push({ kind: "lines", id: `guide-${i}`, key: `${g.a.x},${g.a.y},${g.a.z},${g.b.x},${g.b.y},${g.b.z}`, positions: [g.a.x, g.a.y, g.a.z, g.b.x, g.b.y, g.b.z], colors: null, color: g.axis ? AXIS_COLOR[g.axis] : 0x808080, widthPx: 2, depth: "through" });
+    aux.push({ kind: "lines", role: "lock", id: `guide-${i}`, key: `${g.a.x},${g.a.y},${g.a.z},${g.b.x},${g.b.y},${g.b.z}`, positions: [g.a.x, g.a.y, g.a.z, g.b.x, g.b.y, g.b.z], color: g.axis ? AXIS_ROLE[g.axis] : "snapGuide" });
   }
+  if (st.snap) aux.push({ kind: "marker", role: "snap", id: "snap", at: st.snap.at, scale: SNAP_MARKER_PX * ctx.worldPerPx(st.snap.at), color: SNAP_ROLE[st.snap.kind] ?? "snapFace" });
+  const out = translateAux(aux, ctx);
   if (st.handles) out.push(...translateAux(handleAux(handleDraw(st.handles, liveCam(), vp)), ctx));
-  if (st.snap) out.push({ kind: "points", id: "snap", key: `${st.snap.at.x},${st.snap.at.y},${st.snap.at.z}`, positions: [st.snap.at.x, st.snap.at.y, st.snap.at.z], sizePx: 10, shape: "square", pull: null, color: 0x00b4c8, depth: "through" });
   return out;
 };
 const draw = (): void => {
