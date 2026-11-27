@@ -202,9 +202,9 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const still = [...seen].filter(([, v]) => v.size < 2).map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
     eq(still.join("\n"), "", "rows on the list that never changed during the run");
   });
-  // 第 12 条挪成待办（2026-11-27 报统筹）：存出去再开，门口拒开 gid 6「type definitions does not carry content but it has a blob」——
-  //   开场第 3 笔对 definitions 类型的 gid 6 跑了 asset.setBlob，活的 document 收下了，读的那条路不认 = 存出去的文件打不开。修法统筹定；定了把下面这条换回 it。
-  todo("第 12 条：存了再开一样；名单上每一行从头来过一样、旧的 instance id 全死（等统筹定 setBlob 收下 / 门口拒开对不上那一处）");
+  // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（lib/catsup-file/file.ts:117，什么都没写）——
+  //   开场第 3 笔对 definitions 类型的 gid 6 跑了 asset.setBlob，活的 document 收下了，存盘那一头不收 = 活的文档里做得出来、存不出去。统筹记进欠账页、归第五十八刀；定了把下面这条换回 it。
+  todo("第 12 条：存了再开一样；名单上每一行从头来过一样、旧的 instance id 全死（等第五十八刀：setBlob 收下、存盘拒收对不上那一处）");
   const attack12 = async () => {
     const d = last!;
     eq(d !== null, true, "the walk kept its document");
