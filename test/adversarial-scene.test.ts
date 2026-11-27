@@ -2,13 +2,18 @@
 // created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。不随机：一份写死的场景 + 一份攻击清单，照剧本走公共底座（test/document-walk-kit.ts 的 script）。
 // 每一下之后跑底座现成的通用检查（名单上每一行留着的 = 从头算的；抛了 = 落定的东西和撤销历史没变；撤到头 = 开头、重做到底 = 刚才；规矩从头查是空的），
 // 每一笔另外「退回开头、照原参数再跑一遍 = 连行号一样」（读的人看不见的状态抓得住）；再跑这一条自己的查法。收尾：名单上每一行这一趟里变过。
-import { describe, it, eq } from "./runner.mjs";
+import { describe, it, eq, todo } from "./runner.mjs";
 import type { Call } from "../lib/undo/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { walkDocument, deepLook, gid, pid, SCENE, type ScriptStep } from "./document-walk-kit.ts";
 import { openSnapCache } from "../src/snap/cache.ts";
+import { inspectDocument } from "../lib/document/index.ts";
+import { memoryFiles } from "../lib/catsup-file/index.ts";
+import { DerivedList } from "../lib/derived/index.ts";
+import { InstanceTables } from "../lib/expansion/index.ts";
+import { look } from "./document-walk-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
@@ -61,6 +66,7 @@ const selectionPhoto = (d: Document, name: string) => { const p = d.derived.phot
 
 let was5 = new Map<string, readonly number[]>(), rootWas = -1, ids5: number[] = [], selWas = "";
 let base7 = "", base9 = "";
+let last: Document | null = null;   // 第 12 条：走完的那一份（存了再开、名单从头来过）
 const L2 = [pid(2), pid(3)];   // 以 2 为根的第二层（第 6 条之后编辑器站在这里）
 const world11 = (d: Document): number => { const c = openSnapCache(d as never, "Snap11"); try { return c.world(gid(2), L2).find(L2); } finally { c.close(); } };
 let base8 = "", after8 = "", top8: unknown = null, got8: unknown = null, threw8 = "";
@@ -174,6 +180,7 @@ const ATTACKS: readonly ScriptStep[] = [
   { name: "11 ask the snap world in the second layer", run: () => {}, check: (d) => (world11(d) >= 0 ? null : "the snap world does not find the second layer it stands in") },
   { name: "11 delete that layer, ask again: none", calls: [{ name: "part.delete", args: { owner: gid(3), parts: [pid(3)] } }],
     check: (d) => { const k = world11(d); return k === -1 ? null : `after the layer was deleted the snap world still finds it (at ${k})`; } },
+  { name: "12 keep the document for saving and rebuilding", run: (d) => { last = d; } },
   // 10. 掺坏参数的命令（坏的数、不活的行、不在的东西）——被拒，没变
   { name: "10 a number out of range", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [0], values: [2147483648] } }] },
   { name: "10 a row that is not alive", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [99], values: [1] } }] },
@@ -195,4 +202,27 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const still = [...seen].filter(([, v]) => v.size < 2).map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
     eq(still.join("\n"), "", "rows on the list that never changed during the run");
   });
+  // 第 12 条挪成待办（2026-11-27 报统筹）：存出去再开，门口拒开 gid 6「type definitions does not carry content but it has a blob」——
+  //   开场第 3 笔对 definitions 类型的 gid 6 跑了 asset.setBlob，活的 document 收下了，读的那条路不认 = 存出去的文件打不开。修法统筹定；定了把下面这条换回 it。
+  todo("第 12 条：存了再开一样；名单上每一行从头来过一样、旧的 instance id 全死（等统筹定 setBlob 收下 / 门口拒开对不上那一处）");
+  const attack12 = async () => {
+    const d = last!;
+    eq(d !== null, true, "the walk kept its document");
+    const files = new Map(await d.file.freeze({ full: true }).files());
+    const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+    eq(door.blocking.length + door.droppable.length, 0, "opening the saved file raises nothing");
+    const e = door.open();
+    eq(look(e), look(d), "saved then opened = the same");
+    // 名单从头来过：测试自己另开一份名单（document 不交 rebuild），两个根的表各记下活着的 id，全部重来
+    const list = new DerivedList(), tables = new InstanceTables({ reader: e.reader, cursor: (w) => e.cursor(w), derived: list });
+    const ts = [gid(1), gid(2)].map((g) => tables.of(g));
+    const alive = (t: (typeof ts)[number]) => { const c = t.columns(), out: number[] = []; for (let s = 0; s < c.size; s++) if (c.alive[s]) out.push(c.id(s) as unknown as number); return out; };
+    const was = ts.map(alive), photosBefore = J(list.photos().map((p) => [p.name, p.snapshot]));
+    const errs = list.rebuildAll().filter((r) => r.error !== null);
+    eq(errs.length, 0, "every row rebuilds without throwing");
+    eq(J(list.photos().map((p) => [p.name, p.snapshot])), photosBefore, "every row rebuilt from scratch = the same");
+    for (const p of list.photos()) eq(p.error === null && J(p.snapshot) === J(p.scratch), true, `row ${p.name}: what it keeps = from scratch`);
+    ts.forEach((t, k) => { const kept = was[k].filter((id) => t.alive(id as never)); eq(kept.length, 0, `old ids that lived through the rebuild (root ${k + 1})`); });
+  };
+  void attack12;
 });
