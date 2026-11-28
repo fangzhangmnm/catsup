@@ -2,6 +2,7 @@
 
 > created 2026-11-27 by Claude Opus 5.5（三维统筹 2 号）
 > as-of 分支 foundation-1 / 2026-11-27
+> **第 66 刀和之后怎么接着做 = `20261128-plan-from-knife66.md`（2026-11-28，给新开的 agent 的入口；先读它）。** edited by Claude Fable 5.2 2026-11-28
 
 user 11-27：「我们专门开一个 AI Docs 的文件夹，放我们对自由建模的设计和参考资料」「现在你不要提什么建议，你只是把你收集到的资料都记账」。
 
