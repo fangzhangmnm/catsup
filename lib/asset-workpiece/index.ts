@@ -82,6 +82,10 @@ export interface AssetReader {
   find(guid: Guid, path: JsonPath): Json | undefined;
   domains(guid: Guid): readonly string[];
   table(guid: Guid, domain: string): ArrayTable | undefined;
+  /** 谁指着这样东西的这张表的这一行：每一格叫一次 each（哪张表、哪一列、哪一行、第几个分量）。容器的反查原样转上来（行号列只指着同一样东西的表）。
+   *  算谁：活着的行里、有值的格。先后没有意思。each 里不许写。写过之后马上问就是对的。
+   *  代价：指着它的列数 + 交出来的格数；某一列第一次被问到时过一遍那一列（之后顺手改，不进文件、不进撤销记录）。2026-11-28 Claude Opus 5.5（九列变一列）。 */
+  referrers(guid: Guid, domain: string, row: number, each: (domain: string, column: string, row: number, part: number) => void): void;
   blob(guid: Guid): WorkpieceBlob | undefined;
   /** 这样东西的表的说明；没有 = undefined。冻住的。 */
   tableNotes(guid: Guid): Readonly<Record<string, string>> | undefined;
@@ -465,6 +469,11 @@ class Reader implements AssetReader {
     return Object.freeze(out.sort());
   }
   table(guid: Guid, domain: string): ArrayTable | undefined { return isGuid(guid) && isDomain(domain) ? this.#in.tables.table(`${guid}/${domain}`) : undefined; }
+  referrers(guid: Guid, domain: string, row: number, each: (domain: string, column: string, row: number, part: number) => void): void {
+    if (!isGuid(guid) || !isDomain(domain)) return;
+    const cut = guid.length + 1;
+    this.#in.tables.referrers(`${guid}/${domain}`, row, (t, c, r, j) => each(t.slice(cut), c, r, j));
+  }
   blob(guid: Guid): WorkpieceBlob | undefined { return this.#in.blobs.get(guid); }
   tableNotes(guid: Guid): Readonly<Record<string, string>> | undefined { return this.#in.notes.get(guid) as Readonly<Record<string, string>> | undefined; }
   modifiedInStep(guid: Guid): boolean {
@@ -535,6 +544,10 @@ function narrowReaderOf(inner: Inner, self: Guid): { readonly reader: AssetReade
     },
     domains: (g: Guid) => { mine(g, `domains(${String(g)})`); return full.domains(g); },
     table: (g: Guid, domain: string) => { mine(g, `table(${String(g)}, ${domain})`); const t = full.table(g, domain); return t && table(t, domain); },
+    referrers: (g: Guid, domain: string, row: number, each: (domain: string, column: string, row: number, part: number) => void) => {
+      mine(g, `referrers(${String(g)}, ${domain})`);
+      full.referrers(g, domain, row, (d, c, r, j) => { if (!hiddenCol(d, c)) each(d, c, r, j); });
+    },
     blob: (g: Guid) => { mine(g, `blob(${String(g)})`); if (us && us.areas.size) no(`blob(${String(g)})（它带的 blob 里有不算改过的块）`); return full.blob(g); },
     tableNotes: (g: Guid) => { mine(g, `tableNotes(${String(g)})`); return full.tableNotes(g); },
     modifiedInStep: (g: Guid) => { mine(g, `modifiedInStep(${String(g)})`); return full.modifiedInStep(g); },
