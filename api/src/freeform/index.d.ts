@@ -9,6 +9,8 @@ export interface FreeformRegistration {
     readonly name: string;
     /** 第 62 刀：derivedEditTime 列（网格体的三圈；不进文件，打开时从真相建）。按类型。 */
     readonly derivedEditTime: Readonly<Record<string, DerivedEditTimeSpec>>;
+    /** 内置列（2026-11-28）：真相五列，按类型。工件照它拒删。 */
+    readonly builtinColumns: Readonly<Record<string, readonly string[]>>;
     commands(reg: CommandRegistry<AssetWriter>): void;
     /** 第 64 刀：几何规矩不拦落定（user 1.920），交回空的；三圈对不对只在开发时由名单那一行查。 */
     rules(): readonly Rule[];

@@ -117,7 +117,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     eq(JSON.stringify(r.tableNotes(gid(1))), JSON.stringify(Object.fromEntries(Object.entries(notes).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "说明原样（不拆、不解；文件头里的键按名字排，读进来就是那个先后；index_of 不进说明）");
     assert(sameBytes(writeGeometry(r, gid(1)), bytes), "写回去逐字节一样");
   });
-  it("号指着死行 / 越界 = 写的时候抛（点名哪样东西、哪一列、哪一行），不写成 -1；of 说的那种图元没有 = 抛；说明的键叫 index_of = 抛；说明不是 JSON 照写", () => {
+  it("一步开着有死行 = 不写；号越界 = 写的时候抛（点名哪样东西、哪一列、哪一行）；of 说的那种图元没有 = 抛；说明的键叫 index_of = 抛；说明不是 JSON 照写", () => {
     // 前两样落定那一下工件自带的规矩 "index" 就拒了（第二十四刀）：写的那一层自己也拦，在手势开着、规矩还没查的时候写
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
     k.aw.enterEditTime(gid(1));   // 2026-11-28：不在编辑态不能加行删行；没有壳的测试自己进
@@ -128,7 +128,8 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
       return e;
     };
     let e = during("删一个点（边还指着它）", [["asset.deleteElements", { guid: gid(1), domain: "pt", rows: [1] }]]);
-    assert(e instanceof CannotWriteError && /column ed\.v row 0: 1 is not a live row of pt/.test(String(e)) && String(e).includes(gid(1)), String(e));
+    // 2026-11-28：步与步之间表里没有死行，写的那一头不再重新编号；一步开着、有死行 = 整样不写（点名哪样东西、哪一种图元）
+    assert(e instanceof CannotWriteError && /domain pt has 1 dead rows/.test(String(e)) && String(e).includes(gid(1)), String(e));
     e = during("越界", [["asset.setAttributeValues", { guid: gid(1), domain: "ed", name: "v", rows: [0], values: [99, 1] }]]); assert(/99 is not a live row/.test(String(e)), String(e));
     e = during("说的种类没有", [["asset.addAttribute", { guid: gid(1), domain: "ed", spec: { name: "x", type: "index", of: "nope", optional: true } }]]);
     assert(e instanceof CannotWriteError && /column ed\.x: of "nope" is not a domain it has/.test(String(e)), String(e));

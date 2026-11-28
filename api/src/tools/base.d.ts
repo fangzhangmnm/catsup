@@ -96,10 +96,13 @@ export interface ToolDoc {
         readonly refused: "notAtHistoryTop" | "historyEmpty";
     };
     readonly writeLocked: boolean;
-    /** 编辑态（第 66 刀；文档现成的三个口）：壳在换当前这一层、每次落定之后对齐。 */
+    /** 编辑态（文档现成的三个口 + 订阅）：底座自己不碰，只递给 followEditLayer（编辑态只跟着当前编辑到哪一层走）。 */
     enterEditTime(guid: Guid): string | null;
     leaveEditTime(guid: Guid): void;
     editTimeThings(): Guid[];
+    onChanges(fn: (c: {
+        readonly why: string;
+    }) => void): () => void;
     /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
     cursor(want: {
         json: true;
