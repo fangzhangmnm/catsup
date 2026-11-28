@@ -107,3 +107,20 @@ user 1.921：「填洞 严格按照blender」。Blender 编辑中途从不排紧
 碰到的：
 - 守卫 `test/workpiece-view-imports-guard.test.ts`「corner.face 只许出现在 lib/mesh」：这一列不再是真相，从单子上拿掉（只拿这一个名字，corner.next、face.corner 照旧）。
 - 加断言时自己写错过一次（`error ?? "no row"` 把 null 当成没有），当场改了。顺带发现 adversarial-scene 第 12 条（还是待办）里找名单行名的写法是对的，只是那条一直没跑。
+
+### 第 64 刀（catsup小弟二号，Claude Opus 5.5，2026-11-27 夜）
+
+提交：甲 `57da6150`；乙 `51c6063d`。
+
+| 项 | 结果 |
+|---|---|
+| 类型检查、常驻三样 | 绿（同第 63 刀那几份，另跑了 adaptive、tool-base、freeform-atoms、adversarial-scene、document、workpiece-view-imports-guard） |
+| 名单在「从头建不出来」时 | 原来：不红，同一步先被落定的门里那条规矩拒了（「refused by rules: freeform.adjacency … corner 0: edge 0 does not go between points 0 and 3」），名单轮不到。现在：红，这一步落定、发布之后开发检查抛「derivedEditTime:definitions: its snapshot differs from a recount from scratch」。试法：临时脚本里方块装着三圈，用底层命令 asset.setAttributeValues 改一条边的两头；脚本跑完删了，没进仓。freeform-walk 开着 devChecks，每次发布后都比这一行 |
+| 删掉、改掉的测试 | 甲：删 0、改 0（没有测试断言过自由建模这条规矩）。乙：删 2 条（过半触发一次、没到门槛不填），改 3 处（见提交说明） |
+| 那个检查函数 | 删了（ADJACENCY_RULE、touchedRows、checkTouched，约 160 行）。留着要另找地方接成开发时的一遍，不省事；名单那一行本来就每步拿整份从头建来比 |
+| 有没有碰 lib/ | 没有 |
+
+后果（照实写）：
+- 出货后（devChecks 关着）几何代码写错的一步不再被拒：它照样落定，表里的 derivedEditTime 和真相对不上，会一直留到下一次从头建（重开文件）。开发、测试时这一步会红。
+- 名单那一行只在「这样东西装着 derivedEditTime 列」时红：拍照那一边有、从头建那一边是 null，两边不一样。打开时就读不懂、一列没装的东西，真相再怎么坏两边都是 null，名单不出声（底座对它本来就拒写，只有绕过底座的底层命令写得进去）。
+- 「离开物体编辑才排紧」之后，编辑中途死行一直攒着，直到离开物体编辑或存盘；排紧之后号会变，这一点和原来一样。
