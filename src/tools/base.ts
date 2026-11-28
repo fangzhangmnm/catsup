@@ -107,6 +107,10 @@ export interface ToolDoc {
   /** 照自适应的规则办事用（第五十九刀）：接在最上面那一条后面跑一串；被拒交回 { refused }。 */
   runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | { readonly refused: "notAtHistoryTop" | "historyEmpty" };
   readonly writeLocked: boolean;   // 第六十刀：照办那一小段锁着时不问
+  /** 编辑态（第 66 刀；文档现成的三个口）：壳在换当前这一层、每次落定之后对齐。 */
+  enterEditTime(guid: Guid): string | null;
+  leaveEditTime(guid: Guid): void;
+  editTimeThings(): Guid[];
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   cursor(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
@@ -206,6 +210,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }
     // 落定之后问自适应的规则一句（第五十九刀）：正在编辑的那一层换了 = 离开物体编辑，不然 = 一步落定之后；照办 = 接在这一步后面，被拒就算了
     if (committed && was !== null) followAdaptive(doc, layerNow() !== was ? "leaveObjectEdit" : "afterCommit", [was], deps.adaptive);
+    if (committed) syncEditTime();   // 第 66 刀③：落定之后（填洞那一小段也做完了）对齐编辑态
     g = null; axis = axisBegin(1); hDirty = true;
     marks = { m: null, gs: [], hint: null };   // 这一帧工具写了、还没交出去的提示和标记一起丢（不然下一下会盖掉「没做成」）
     set({ gesture: null, typing: null, locks: { axis: null, plane: null }, snap: null, guides: [], ...(why ? { hint: why } : {}) });
@@ -235,8 +240,17 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     g.comments = comments;
     flushMarks();
   };
+  /** 第 66 刀③（edited 2026-11-28 by Claude Opus 5.5）：当前编辑的这一层进编辑态，单子上不是它的都出。没有手势开着时才做（工件的口只在步外能叫）。
+   *  手势开头叫一次（刚打开的文件、撤销重做换了层之后，第一下也改得动）；每次落定之后叫一次（换了层 / 这一步新建了别的东西 = 收掉）。 */
+  const syncEditTime = (): void => {
+    if (doc.gestureOpen) return;
+    const sc = readEditorScene(doc.reader, scene), cur = sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null;
+    if (cur) doc.enterEditTime(cur);   // 建不出来（读不懂）= 不进，交回的原因不记：改的时候底座照样说读不懂
+    for (const t of doc.editTimeThings()) if (t !== cur) doc.leaveEditTime(t);
+  };
   const openGesture = (gesture: ToolGesture, tool: string, at: PointerSample, keyed: boolean, grip: Grip | null = null, tap: TapRec | null = null): void => {
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
+    syncEditTime();
     closeAfter();   // 人做了别的事（另一个手势）= 小窗收起
     doc.beginGesture(gesture.label);
     g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, comments: [], grip, tap, keyed };
