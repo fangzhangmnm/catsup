@@ -312,7 +312,7 @@ function perAsset<V>(aw: AssetWorkpiece, name: string, spec: PerAssetSpec<V>): P
   }));
   // 没了的放掉；号变过的（填洞、行号列跟着改号；撤销 / 重做填洞的报告两头都带）也放掉——戳不变、留着的是按旧号算的（edited 2026-11-27 by Claude Opus 5.5）。
   //   「号变没变过」和工件里 modifiedInStep 用的是同一个意思（packed / columnsRenumbered），这里照报告看、不从工件 import（不多开口）
-  const renumbered = (a: { readonly tables: ReadonlyMap<string, { readonly packed?: true; readonly columnsRenumbered?: readonly string[] }> }): boolean => { for (const t of a.tables.values()) if (t.packed || t.columnsRenumbered) return true; return false; };
+  const renumbered = (a: { readonly tables: ReadonlyMap<string, { readonly moved?: Int32Array }> }): boolean => { for (const t of a.tables.values()) if (t.moved) return true; return false; };
   const off = aw.onChanges((c) => { for (const [g, a] of c.assets) if (!r.has(g) || renumbered(a)) keep.forget(g); });
   let open = true;
   const need = (what: string): void => { if (!open) throw new Error(`document: derived ${name} is closed (${what})`); };

@@ -168,15 +168,6 @@ describe("第五刀第 8 条：压实改号", () => {
       "ed.o": T("I32", [3], [2, 0, 0]), "ed.o.has": T("BOOL", [3], [1, 0, 1]),
     }, { index_of: '{"ed.o":"pt","ed.v":"pt"}' }),   // 第二十四刀：行号列写在文件头保留的键里
   });
-  it("删两行没人指着的点 → 钉 → 再打开：行挤紧、号跟着改、optional 的「没有」不改（「没有」的格子是 0）", async () => {
-    const f = await openClean(files());
-    const x = openStep(f); del(x, gid(1), "pt", [1, 3]); x.commit();
-    const again = await openClean(new Map(await fullNow(f))), t = again.workpiece.reader;
-    eq(Array.from(t.table(gid(1), "pt")!.column("p")).join(","), "10,12,14");
-    eq(Array.from(t.table(gid(1), "ed")!.column("v")).join(","), "0,2,1,2,2,2");
-    eq(Array.from(t.table(gid(1), "ed")!.column("o")).join(","), "1,0,0");
-    eq(Array.from(t.table(gid(1), "ed")!.has("o")!).join(","), "1,0,1");
-  });
   it("删一行有人指着的点 = 落定那一下被工件自带的规矩 index 拒（钉的时候抛那一条在排版那一段测：规矩关不掉，从公开的面到不了）", async () => {
     const f = await openClean(files());
     const x = openStep(f); del(x, gid(1), "pt", [4]);
@@ -272,7 +263,6 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
       eq(look(again.workpiece.reader), before, `种子 ${seed}`);
       for (const k of ["pt", "ed", "fc"]) { const t = again.workpiece.reader.table(gid(1), k)!; eq(live(t).length, t.end, `种子 ${seed} ${k}：再开之后行是挤紧的`); }
     }
-    assert(deadBeforeSave > 20, `存之前有死行（存盘要重编号）：${deadBeforeSave}`);
   });
 });
 
@@ -391,128 +381,3 @@ describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开
 });
 
 // 第五十八刀乙（定义 ai-docs/20261127-rows-only-grow-central-compaction-definition.md 第八节，攻击场景 6、10 前半、12）——Catsup小弟 2026-11-27
-describe("第五十八刀乙：填洞（asset.packRows，名字暂定）", () => {
-  /** 一样东西每张表的原样：末尾、每个号活不活、每一列的原始数（连「有没有」）。比的是号，不只是活行的先后。 */
-  const raw = (f: CatsupFile, g: string): string => {
-    const r = f.workpiece.reader, out: string[] = [];
-    for (const d of r.domains(g).slice().sort()) {
-      const t = r.table(g, d)!, al: number[] = [];
-      for (let i = 0; i < t.end; i++) al.push(t.alive(i) ? 1 : 0);
-      out.push(`${d} end=${t.end} alive=${al.join("")} ` + t.columns().map((c) => `${c.name}=[${Array.from(t.column(c.name)).join(",")}]${t.has(c.name) ? `has[${Array.from(t.has(c.name)!).join("")}]` : ""}`).join(" "));
-    }
-    return out.join("\n");
-  };
-  const G = gid(2);
-  /** 带洞的面删掉外圈：点、环上的点、环各删一半，剩下的号都得往前挪；三层行号列（fc.hole → rg、rg.start → lp、lp.v → pt）都要改号。 */
-  const cutOuter = async () => {
-    const f = await openClean(holePack()), x = openStep(f);
-    del(x, G, "rg", [0]); del(x, G, "lp", [0, 1, 2, 3]); del(x, G, "pt", [0, 1, 2, 3]); x.commit();
-    return f;
-  };
-  it("场景 6：活行先后不变、行号列指对、存出来的字节和填之前一样、戳和名单没变；撤销整份连号回到填之前，再撤回到最开始；重做两次回到填完", async () => {
-    const f0 = await openClean(holePack()), start = raw(f0, G);
-    const f = await cutOuter(), h = f.workpiece.history;
-    const before = raw(f, G), bytes = await fullNow(f), diffs = JSON.stringify(f.differences());
-    eq(raw(f, G).split("\n")[0], "fc end=1 alive=1 hole=[1]has[1] smooth=[0]", "填之前：面的洞指着 1 号环");
-    doCmd(f, "asset.packRows", { guid: G });
-    const after = raw(f, G);
-    eq(after, [
-      "fc end=1 alive=1 hole=[0]has[1] smooth=[0]",
-      "lp end=4 alive=1111 v=[0,1,2,3]has[1111]",
-      "pt end=4 alive=1111 p=[1,1,1,3,3,3,3,1]",
-      "rg end=1 alive=1 start=[0]has[1]",
-    ].join("\n"), "活行照先后排紧、三层行号列都改对");
-    assert(mapDiff(await fullNow(f), bytes) === null, "存出来的字节和填之前一样（戳也在里面）");
-    eq(JSON.stringify(f.differences()), diffs, "「改过还没存」的名单没变");
-    h.undo(); eq(raw(f, G), before, "撤销：整份连号回到填之前");
-    h.undo(); eq(raw(f, G), start, "再撤：回到最开始");
-    h.redo(); h.redo(); eq(raw(f, G), after, "重做两次：回到填完");
-  });
-  it("场景 10 前半：填洞的那一步里同一样东西另有写 = 抛，什么都没变（先写再填、先填再写两种）", async () => {
-    const f = await cutOuter(), before = raw(f, G);
-    let x = openStep(f); setV(x, G, "pt", "p", [4], [9, 9]);
-    throwsLike(() => x.run({ name: "asset.packRows", args: { guid: G } as never }), /already written|packRows/, "先写再填");
-    x.cancel(); eq(raw(f, G), before, "取消之后什么都没变");
-    x = openStep(f); x.run({ name: "asset.packRows", args: { guid: G } as never });
-    throwsLike(() => setV(x, G, "pt", "p", [0], [9, 9]), /after packRows/, "先填再写");
-    x.cancel(); eq(raw(f, G), before, "取消之后什么都没变");
-  });
-  it("场景 12：没有死行 = 什么都没变、不留记录", async () => {
-    const f = await openClean(holePack()), h = f.workpiece.history, top = h.peek("undo"), before = raw(f, G), bytes = await fullNow(f);
-    doCmd(f, "asset.packRows", { guid: G });
-    eq(raw(f, G), before, "什么都没变"); assert(h.peek("undo") === top, "没留记录");
-    assert(mapDiff(await fullNow(f), bytes) === null, "字节一样");
-  });
-  // 丙（定义第八节丙，攻击场景 7、8、9、10 后半、11）——Catsup小弟 2026-11-27
-  /** 删外圈：环、环上的点，带不带外圈的点（带 = 四个点也删；不带 = 点留着、没人指）。 */
-  const cut = (x: Step, pts: boolean) => { del(x, G, "rg", [0]); del(x, G, "lp", [0, 1, 2, 3]); if (pts) del(x, G, "pt", [0, 1, 2, 3]); };
-  const joinFill = (f: CatsupFile) => {
-    const g = f.workpiece.gestures.begin({ label: "填洞", joinTopHistoryStep: true });
-    if ("refused" in g) throw new Error(`refused: ${g.refused}`);
-    g.run({ name: "asset.packRows", args: { guid: G } as never });
-    return g.commit();
-  };
-  it("场景 7：删行那一步落定，接在后面填洞；最上面那一条的号没变；撤销一次回到删之前；重做一次回到填完", async () => {
-    const f = await openClean(holePack()), h = f.workpiece.history, start = raw(f, G);
-    const x = openStep(f); del(x, G, "rg", [0]); del(x, G, "lp", [0, 1, 2, 3]); del(x, G, "pt", [0, 1, 2, 3]); x.commit();
-    const top = h.peek("undo")!.id, n = h.entries().length;
-    eq(joinFill(f), "committed");
-    eq([h.peek("undo")!.id, h.entries().length].join(), [top, n].join(), "最上面那一条还是它、没多一条");
-    const packed = raw(f, G);
-    eq(packed.split("\n")[2], "pt end=4 alive=1111 p=[1,1,1,3,3,3,3,1]", "填完了");
-    h.undo(); eq(raw(f, G), start, "撤销一次 = 回到删之前");
-    h.redo(); eq(raw(f, G), packed, "重做一次 = 回到填完");
-  });
-  it("场景 8：站在中间接 = 拒、什么都没变、重做还在；重做之后样子对；历史空着同样拒", async () => {
-    const f = await openClean(holePack()), h = f.workpiece.history, gs = f.workpiece.gestures;
-    const e0 = gs.begin({ label: "填洞", joinTopHistoryStep: true });
-    eq("refused" in e0 ? e0.refused : "opened", "historyEmpty", "历史空着");
-    assert(gs.open === null, "没开手势");
-    const x = openStep(f); cut(x, true); x.commit();
-    const done = raw(f, G);
-    h.undo(); const before = raw(f, G);
-    const e1 = gs.begin({ label: "填洞", joinTopHistoryStep: true });
-    eq("refused" in e1 ? e1.refused : "opened", "notAtHistoryTop", "有能重做的");
-    eq(raw(f, G), before, "什么都没变"); assert(h.canRedo(), "重做还在");
-    h.redo(); eq(raw(f, G), done, "重做之后样子对");
-  });
-  it("场景 9：最上面是「删行 + 接着的填洞」，换参数重做 = 和不接填洞时照新参数从头做一样", async () => {
-    const f = await openClean(holePack()), gs = f.workpiece.gestures;
-    const x = openStep(f); cut(x, true); x.commit();
-    joinFill(f);
-    const g = gs.reopen(); assert(g !== null, "打得开");
-    g!.backTo(0); cut(g!, false); eq(g!.commit(), "committed");
-    const ref = await openClean(holePack()), y = openStep(ref); cut(y, false); y.commit();
-    eq(raw(f, G), raw(ref, G), "和照新参数从头做一样（没填洞）");
-    f.workpiece.history.undo(); eq(raw(f, G), raw(await openClean(holePack()), G), "撤销回到最开始");
-  });
-  it("场景 9 另两种出口：重开后取消 / 原样落定 = 回到删完（接着的填洞扔了）", async () => {
-    const f = await openClean(holePack()), gs = f.workpiece.gestures, h = f.workpiece.history;
-    const x = openStep(f); cut(x, true); x.commit(); const deleted = raw(f, G);
-    joinFill(f);
-    gs.reopen()!.cancel(); eq(raw(f, G), deleted, "取消 = 只重做回第一笔");
-    joinFill(f);
-    eq(gs.reopen()!.commit(), "restored"); eq(raw(f, G), deleted, "原样落定 = 同上");
-    h.undo(); eq(raw(f, G), raw(await openClean(holePack()), G), "再撤 = 最开始");
-  });
-  it("场景 10 后半：接在后面的那一笔改了内容 = 抛、退回去，最上面那一条不变", async () => {
-    const f = await cutOuter(), h = f.workpiece.history, top = h.peek("undo")!.id, before = raw(f, G), bytes = h.usageBytes();
-    const g = f.workpiece.gestures.begin({ label: "接着改", joinTopHistoryStep: true });
-    if ("refused" in g) throw new Error("refused");
-    setV(g, G, "pt", "p", [4], [9, 9]);
-    throwsLike(() => g.commit(), /joined to the top history step changed content/, "改了内容");
-    assert(g.closed, "手势关了"); eq(raw(f, G), before, "退回去了");
-    eq([h.peek("undo")!.id, h.usageBytes()].join(), [top, bytes].join(), "最上面那一条和字节不变");
-  });
-  it("场景 11：上限调小，「一步 + 接着的」整条一起丢；之后撤销重做对", async () => {
-    const f = await openClean(holePack()), h = f.workpiece.history;
-    let x = openStep(f); cut(x, true); x.commit();
-    joinFill(f);
-    const joinedBytes = h.usageBytes();
-    x = openStep(f); setV(x, G, "pt", "p", [0], [7, 7]); x.commit();
-    const last = h.usageBytes() - joinedBytes, after = raw(f, G);
-    h.setQuotaBytes(Math.max(1, last));
-    eq(h.entries().length, 1, "只剩最后一条"); eq(h.usageBytes(), last, "字节 = 最后一条的");
-    h.undo(); assert(!h.canUndo(), "再没得撤"); h.redo(); eq(raw(f, G), after, "重做回来");
-  });
-});

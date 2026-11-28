@@ -117,22 +117,6 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     eq(JSON.stringify(r.tableNotes(gid(1))), JSON.stringify(Object.fromEntries(Object.entries(notes).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "说明原样（不拆、不解；文件头里的键按名字排，读进来就是那个先后；index_of 不进说明）");
     assert(sameBytes(writeGeometry(r, gid(1)), bytes), "写回去逐字节一样");
   });
-  it("删行：只写活着的行、重新编号；行号列跟着改号；optional 的「没有」那几行不改", () => {
-    const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
-    cmds(k, "删一个点", [["asset.deleteElements", { guid: gid(1), domain: "pt", rows: [0] }], ["asset.deleteElements", { guid: gid(1), domain: "ed", rows: [0] }]]);   // 指着 0 的那条边一起删
-    // 剩下的 pt：原来的 1、2、3 → 0、1、2；ed：原来的 1、2 → 0、1；ed.v [1,2] [2,3] → [0,1] [1,2]；ed.o 原来的第 1 行「没有」（值 0 不改），第 2 行 2 → 1
-    const want = st({
-      "pt.p": T("F64", [3, 3], [1, 0, 0, 1, 1, 0, 0, 1, 0]),
-      "pt.w": T("F64", [3, 1], [2, 3, 4]),
-      "pt.flag": T("BOOL", [3], [0, 1, 0]),
-      "pt.c": T("U8", [3, 4], [0, 255, 0, 255, 0, 0, 255, 255, 9, 9, 9, 9]),
-      "ed.v": T("I32", [2, 2], [0, 1, 1, 2]),
-      "ed.v.has": T("BOOL", [2], [1, 1]),
-      "ed.o": T("I32", [2], [0, 1]),
-      "ed.o.has": T("BOOL", [2], [0, 1]),
-    }, { ...boxGeometry().notes, index_of: IXOF });
-    assert(sameBytes(writeGeometry(r, gid(1)), want), "和笨办法算的手写期望一样");
-  });
   it("号指着死行 / 越界 = 写的时候抛（点名哪样东西、哪一列、哪一行），不写成 -1；of 说的那种图元没有 = 抛；说明的键叫 index_of = 抛；说明不是 JSON 照写", () => {
     // 前两样落定那一下工件自带的规矩 "index" 就拒了（第二十四刀）：写的那一层自己也拦，在手势开着、规矩还没查的时候写
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;

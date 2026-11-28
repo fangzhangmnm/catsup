@@ -26,6 +26,20 @@ function grow(t: MTab, r: number): void {
   while (t.alive.length <= r) t.alive.push(0);
   for (const c of Object.values(t.cols)) { while (c.d.length < (r + 1) * c.w) c.d.push(0); while (c.h.length <= r) c.h.push(0); }
 }
+/** 落定时的填洞：洞（号小于活行数的死行，从小到大）拿末尾的活行（从大到小）填上；活行数之后的号都回到没发过。 */
+function compactModel(s: MS): void {
+  for (const t of Object.values(s)) {
+    const L = t.alive.filter((x) => x === 1).length, holes: number[] = [], movers: number[] = [];
+    for (let r = 0; r < L; r++) if (t.alive[r] !== 1) holes.push(r);
+    for (let r = t.alive.length - 1; r >= L; r--) if (t.alive[r] === 1) movers.push(r);
+    holes.forEach((h, i) => {
+      const m = movers[i];
+      for (const c of Object.values(t.cols)) { for (let j = 0; j < c.w; j++) { c.d[h * c.w + j] = c.d[m * c.w + j]; c.d[m * c.w + j] = 0; } c.h[h] = c.h[m]; c.h[m] = 0; }
+      t.alive[h] = 1;
+    });
+    for (let r = L; r < t.alive.length; r++) t.alive[r] = 0;
+  }
+}
 const hasOf = (c: MCol, r: number) => (c.opt ? (c.h[r] ?? 0) : 1);
 function cellDiffers(cb: MCol, cn: MCol, r: number): boolean {
   const hb = hasOf(cb, r), hn = hasOf(cn, r);
@@ -191,8 +205,9 @@ function walk(seed: number, steps: number, st: Stats): void {
     } else if (q < 0.97) {
       // 落定（或取消），再撤销 / 重做几下，开新的一步
       if (rnd() < 0.8) {
+        check("落定前的 changed", rep(s.changed()), modelDiff(stepStart, cur));
+        compactModel(cur);   // 落定时表自己填洞（2026-11-28）：参照照同一条规矩先填
         const stepCh = modelDiff(stepStart, cur);
-        check("落定前的 changed", rep(s.changed()), stepCh);
         check("落定发布的", rep(s.commit()), modelDiff(pubSnap, cur));
         st.commits++;
         if (stepCh !== null) { hist.length = cursor + 1; hist.push(clone(cur)); cursor++; }

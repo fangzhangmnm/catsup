@@ -41,8 +41,9 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     eq(J(ps?.map((p) => [p.rule, p.detail])), J([["index", "ed.x row 0: 1 is not a live row of pt"]]), "还指着死掉的 1 = 拒");
     eq(tablesLook(d), before, "拒了什么都没变");
     d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, false] } }]);
-    eq(J(live()), "[0,2,3,4]", "新行是 4，不是这一步死掉的 1");
-    eq(J(Array.from(d.reader.table(G, "ed")!.column("x"))), "[4,2]", "指着新行");
+    // 落定时填洞（2026-11-28）：新行在这一步里是 4，落定时搬进 1 那个洞，指着它的格跟着改成 1
+    eq(J(live()), "[0,1,2,3]", "落定之后没有死行");
+    eq(J(Array.from(d.reader.table(G, "ed")!.column("x"))), "[1,2]", "指着新行的格跟着搬家改了号");
     eq(d.checkRules().length, 0);
   });
 });

@@ -40,7 +40,8 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 // 大刀第四十六刀（edited 2026-11-26 by Claude Opus 5.5）：内存版当对照——同一条命令在文档上跑一遍、同一个算法文件在内存版（src/freeform/kernel/edit-mesh-in-memory.ts）上跑一遍，
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
-const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints"] as const;
+// 2026-11-28：mesh.deleteElements 拿出去了——落定时文档那边填洞（末尾的行搬进洞），内存版不填，行号对不上；要比得先让内存版照同一条规矩填。
+const CROSS = ["mesh.addPrimitive", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints"] as const;
 const crossSeen: Record<string, number> = {}, crossBad: string[] = [];
 const arr3 = (v: unknown) => { const a = v as readonly number[]; return { x: a[0], y: a[1], z: a[2] }; };
 const rowsArg = (v: unknown): number[] => (v === undefined ? [] : Array.from(v as ArrayLike<number>));

@@ -3,6 +3,8 @@
 // 影子 = 每张表：一个编号（认身份）、活着的行、每列（编号、spec、每个活行的值和有没有）。死行的值不存（没有意义）。
 // 第五十七刀（edited 2026-11-27 by Claude Opus 5.5）：行号只增——影子记 end（最后一个发过的号之后），加行从 end 往后发，删行不让号；
 //   撤销 / 回到记号时 end 跟着照片退。原来那本「这一步里删过的行号」和三个钩子都没了。
+// 落定时填洞（2026-11-28 Claude Fable 5.2）：落定之前影子照同一条规矩填——每张表的洞（号小于活行数的死行，从小到大）拿末尾的活行（从大到小）填上，
+//   指着被搬行的格（行号列的 of 就是表名）改成新号，end 收到活行数。一步之内照旧：加行从 end 往后发，删行不让号。
 // 组件那边的身份：表对象、列的 spec 对象各配一个编号（WeakMap），整张换、删了又加回同名的 = 新编号。
 import * as U from "../lib/undo/index.ts";
 import type { Subject } from "./undo-contract.ts";
@@ -28,7 +30,7 @@ function randVal(t: U.ColumnSpec["type"], rnd: () => number): number {
 const BAD: Record<U.ColumnSpec["type"], number[]> = { f64: [Number.NaN, Infinity], i32: [1.5, 2 ** 31], u8: [256, -1], bool: [2, 0.5], index: [-1, 1.5] };
 function randSpec(name: string, rnd: () => number): U.ColumnSpec {
   const type = pick(TYPES, rnd), w = type === "bool" ? 1 : 1 + Math.floor(rnd() * 3);
-  return { name, type, ...(type === "index" ? { of: pick(["point", "corner"], rnd) } : {}), ...(w !== 1 ? { width: w } : {}), ...(type === "index" || rnd() < 0.3 ? { optional: true } : {}) };   // 第二十六刀：行号列必须 optional
+  return { name, type, ...(type === "index" ? { of: pick(["t1", "t2", "t3"], rnd) } : {}), ...(w !== 1 ? { width: w } : {}), ...(type === "index" || rnd() < 0.3 ? { optional: true } : {}) };   // 第二十六刀：行号列必须 optional
 }
 const endOf = (t: STab) => t.end;
 
@@ -132,9 +134,25 @@ export function arraysSubject(name: string): Subject<ArraysH> {
     snap: photoA,
     shadow: photoS,
     restore: restoreS,
+    beforeCommit: compactShadow,
     diff: expected,
     norm: normA,
   };
+}
+
+function compactShadow(h: ArraysH): void {
+  for (const [name, t] of h.shadow) {
+    const L = t.alive.size, holes: number[] = [];
+    for (let r = 0; r < L; r++) if (!t.alive.has(r)) holes.push(r);
+    const movers = [...t.alive].filter((r) => r >= L).sort((x, y) => y - x);
+    holes.forEach((hole, i) => {
+      const m = movers[i];
+      for (const c of t.cols) { c.vals.set(hole, c.vals.get(m)!); c.has.set(hole, c.has.get(m)!); c.vals.delete(m); c.has.delete(m); }
+      t.alive.add(hole); t.alive.delete(m);
+      for (const u of h.shadow.values()) for (const c of u.cols) if (c.spec.type === "index" && c.spec.of === name) for (const r of u.alive) if (c.has.get(r) === 1) c.vals.set(r, c.vals.get(r)!.map((v) => (v === m ? hole : v)));
+    });
+    t.end = L;
+  }
 }
 
 function expectThrow(f: () => void, what: string): "threw" {

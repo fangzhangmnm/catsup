@@ -211,65 +211,6 @@ describe("lib/undo 第一刀的账", () => {
     s = wp.begin(); t.addColumn(s.pass, { name: "p", type: "i32", optional: true }); s.commit();
     eq([t.has("p")![0], t.column("p")[0]].join(","), "0,0", "加一列不给数 = 全是「没有」、0");
   });
-  it("⑤ 行号只增（第五十七刀）：加行接在末尾、不找洞；删掉的号不让出来、末尾不缩；撤掉一次加行把号还回去、末尾退回；死行数和一行字节", () => {
-    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
-    a.loadTable("t", 1000, [{ spec: { name: "x", type: "i32" }, data: new Int32Array(1000) }, { spec: { name: "o", type: "f64", width: 3, optional: true }, data: new Float64Array(3000), has: new Uint8Array(1000) }]);
-    const t = a.table("t")!;
-    eq(t.rowBytes, 1 + 4 + (3 * 8 + 1), "一行 = 活不活一格 + i32 + 三格 f64 和它的「有没有」");
-    const X = (n: number) => ({ x: new Int32Array(n) });   // 第二十六刀：x 不可空，值跟着新行递
-    let s = wp.begin(); eq(t.addRows(s.pass, 5, X(5)).join(","), "1000,1001,1002,1003,1004"); s.commit();
-    s = wp.begin(); t.removeRows(s.pass, [900, 500, 1004]); s.commit();
-    eq([t.end, t.count, t.dead].join(","), "1005,1002,3", "删了末尾那一行，末尾也不缩");
-    s = wp.begin(); eq(t.addRows(s.pass, 1, X(1)).join(","), "1005", "不填 500、900"); s.commit();
-    s = wp.begin(); eq(t.addRows(s.pass, 2, X(2)).join(","), "1006,1007"); s.commit();
-    wp.history.undo();
-    eq([t.end, t.count, t.dead].join(","), "1006,1003,3", "撤掉加行：号还回去、末尾退回");
-    wp.history.undo();
-    eq([t.end, t.dead].join(","), "1005,3", "再撤一次：末尾退到最后一个发过的号之后（1004 死着，算发过）");
-    s = wp.begin(); eq(t.addRows(s.pass, 2, X(2)).join(","), "1005,1006", "还回来的号接着发"); s.commit();
-    wp.history.undo(); wp.history.undo();
-    eq([t.end, t.count, t.dead].join(","), "1005,1005,0", "撤掉删行：活回来，死行数归零");
-  });
-  it("⑤½ 一步里只发了号又删掉、别的什么都没变：不留撤销记录，号也收回、末尾退回这一步开头（没留记录的一步不许在表里留下任何改变）", () => {
-    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
-    a.loadTable("t", 2, [{ spec: { name: "x", type: "i32" }, data: [1, 2] }]);
-    const t = a.table("t")!;
-    for (let i = 0; i < 2; i++) {
-      const s = wp.begin(); const f = t.addRows(s.pass, 1, { x: [9] }); t.removeRows(s.pass, f); s.commit();
-      eq([t.end, t.count, t.dead].join(","), "2,2,0", `第 ${i + 1} 次：号收回、末尾不动`);
-      eq(wp.history.canUndo(), false, "没留记录");
-    }
-    // 留了记录的一步：里面生了又死的那一行照旧是死的（它上面有这一步留下来的活行），撤销时记录把它还成「没发过」
-    let s = wp.begin(); const f = t.addRows(s.pass, 2, { x: [7, 8] }); eq(f.join(","), "2,3", "收回来的号接着发"); t.removeRows(s.pass, [f[0]]); s.commit();
-    eq([t.end, t.count, t.dead].join(","), "4,3,1");
-    wp.history.undo();
-    eq([t.end, t.count, t.dead].join(","), "2,2,0", "撤掉：两个号都回到没发过");
-    a.changes("publish");   // 开发检查：0 只出现在末尾之后
-    s = wp.begin(); eq(t.addRows(s.pass, 1, { x: [5] }).join(","), "2"); s.cancel();
-    eq(t.end, 2, "取消也一样");
-  });
-  it("⑤¾ 同一步里甲表留下了改动（有记录）、乙表只有生了又死的行：撤销这一步，乙表的末尾和活不活那一列回到这一步之前；重做再回来（统筹 11-27 补的攻击）", () => {
-    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
-    a.loadTable("A", 2, [{ spec: { name: "x", type: "i32" }, data: [1, 2] }]);
-    a.loadTable("B", 1, [{ spec: { name: "y", type: "i32" }, data: [3] }]);
-    const A = a.table("A")!, B = a.table("B")!;
-    const aliveOf = (t: typeof B): string => Array.from({ length: t.end }, (_, i) => (t.alive(i) ? 1 : 0)).join("");
-    const s = wp.begin();
-    A.set(s.pass, "x", [0], [5]);
-    const f = B.addRows(s.pass, 2, { y: [7, 8] }); eq(f.join(","), "1,2"); B.removeRows(s.pass, f);
-    s.commit();
-    eq(wp.history.canUndo(), true, "甲表留了记录");
-    eq([B.end, B.count, B.dead].join(","), "3,1,2", "留了记录的一步：乙表生了又死的照旧是死的");
-    wp.history.undo();
-    eq(A.column("x")[0], 1, "甲表撤回去了");
-    eq([B.end, B.count, B.dead].join(","), "1,1,0", "乙表的末尾回到这一步之前");
-    eq(aliveOf(B), "1", "乙表活不活那一列回到这一步之前");
-    a.changes("publish");   // 开发检查：0 只出现在末尾之后、活不活和记录对得上
-    wp.history.redo();
-    eq([A.column("x")[0], B.end, B.count, B.dead].join(","), "5,3,1,2", "重做：甲表的改动和乙表那两行死号都回来");
-    a.changes("publish");
-    const s2 = wp.begin(); eq(B.addRows(s2.pass, 1, { y: [9] }).join(","), "3", "死号不再发"); s2.cancel();
-  });
   it("⑦ 开发检查：强行改读出来的整列，下一次发布抛；表长大时换下来的旧数组填毒值", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
     a.loadTable("t", 2, [{ spec: { name: "x", type: "f64" }, data: [1, 2] }, { spec: { name: "k", type: "i32" }, data: [3, 4] }]);
@@ -502,25 +443,6 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
   for (const seed of [51, 52, 53, 54, 55, 56, 57, 58]) it(`种子 ${seed}：随机走 800 下（加删行、改格、有没有、加删列、整张进出、不合规矩的写）`, () => {
     const r = walk([arraysSubject("a")], seed, 800);
     assert(r.threw > 0 && (r.moves.commit ?? 0) > 20, JSON.stringify(r));
-  });
-  it("addRows 只看表现在的样子：从 end 往后发（第五十七刀：不填洞）；同一个样子上再做一遍给一样的行号；新行是给的值、optional 不给的是「没有」（第二十六刀：没有默认数）", () => {
-    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
-    a.loadTable("t", 6, [{ spec: { name: "x", type: "i32" }, data: [1, 2, 3, 4, 5, 6] }, { spec: { name: "o", type: "f64", optional: true, width: 2 }, data: new Array(12).fill(1.5) }]);
-    const t = a.table("t")!;
-    let s = wp.begin(); t.removeRows(s.pass, [1, 4, 5]); s.commit();
-    eq(t.end, 6, "end = 最后一个发过的号之后（死行也算发过）"); eq(t.count, 3); eq(t.dead, 3);
-    s = wp.begin();
-    const k = s.mark();
-    const first = t.addRows(s.pass, 3, { x: [7, 8, 9] });
-    eq(first.join(","), "6,7,8", "接在 end 后面");
-    eq([t.column("x")[6], t.column("x")[7], t.column("x")[8]].join(","), "7,8,9"); eq([t.has("o")![6], t.has("o")![7]].join(","), "0,0");
-    s.rewindTo(k);
-    eq(t.end, 6); eq(t.alive(6), false);
-    eq(t.addRows(s.pass, 3, { x: [7, 8, 9] }).join(","), first.join(","), "预演重跑同一条命令 = 同样的行号");
-    s.rewindTo(0); s.cancel();
-    // 第五十八刀甲：死行的原值住在删它的那条记录里，表里是 0；号照旧不让出来（end 不退）
-    eq([t.end, t.column("x")[1], t.has("o")![1]].join(","), "6,0,0", "取消之后 end 回来；死行在表里是 0（原值在记录里）");
-    wp.history.undo(); eq([t.column("x")[1], t.column("o")[2], t.has("o")![1]].join(","), "2,1.5,1", "撤掉删行：原值从记录回到表里");
   });
   it("写之前的口（第八刀第 2 节）：表的九种写都叫到，交的是 { table, column }（不对着某一列 = null；同一列的写交同一个对象）；它抛 = 值、账、记号都没动", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
@@ -1148,16 +1070,6 @@ describe("第五十八刀甲：一行的数据只有一个住处（活着在表�
   const orig = (r: number) => `${r + 1},${r + 1},${(r + 1) * 10},1`;
   const snap = (t: U.ArrayTable) => JSON.stringify({ end: t.end, count: t.count, dead: t.dead, cols: t.columns().map((c) => c.name), x: Array.from(t.column("x")), o: Array.from(t.column("o")), h: Array.from(t.has("o")!), alive: Array.from({ length: t.end }, (_, r) => t.alive(r)) });
 
-  it("场景 1：删中间三行、落定：死行每格是 0（「有没有」也是 0）；撤销原值回来；重做又是 0", () => {
-    const { wp, t } = mk();
-    const s = wp.begin(); t.removeRows(s.pass, [1, 2, 3]); s.commit();
-    for (const r of [1, 2, 3]) eq(cell(t, r), "0,0,0,0", `落定后死行 ${r}`);
-    eq(cell(t, 0), orig(0)); eq(cell(t, 4), orig(4)); eq(t.end, 6, "号不让出来");
-    wp.history.undo(); for (let r = 0; r < 6; r++) eq(cell(t, r), orig(r), `撤销后行 ${r}`);
-    wp.history.redo(); for (const r of [1, 2, 3]) eq(cell(t, r), "0,0,0,0", `重做后死行 ${r}`);
-    wp.history.undo(); for (const r of [1, 2, 3]) eq(cell(t, r), orig(r), `再撤销行 ${r}`);
-  });
-
   it("场景 2：加行带值：记录的字节不随新行的数据涨；撤销 end 退回；重做值回来", () => {
     const bytesFor = (n: number) => { const { wp, t } = mk(); const s = wp.begin(); t.addRows(s.pass, n, { x: new Array(n * 2).fill(7), o: new Array(n).fill(9) }); s.commit(); return wp.history.usageBytes(); };
     const b10 = bytesFor(10), b1000 = bytesFor(1000), per = (b1000 - b10) / 990;
@@ -1170,14 +1082,6 @@ describe("第五十八刀甲：一行的数据只有一个住处（活着在表�
     wp.history.undo(); wp.history.redo(); eq(cell(t, 7), "8,8,80,1", "来回两次照旧");
   });
 
-  it("场景 3：一步里删了之后读：还是原值；落定之后是 0；往刚删的行上写照旧抛", () => {
-    const { wp, t } = mk();
-    const s = wp.begin(); t.removeRows(s.pass, [2]);
-    eq(cell(t, 2), orig(2), "这一步里刚删的行读得到原值");
-    throws(() => t.set(s.pass, "o", [2], [5]));
-    s.commit(); eq(cell(t, 2), "0,0,0,0", "落定之后是 0");
-  });
-
   it("场景 4：预演——删 → 回到开头 → 再删 → 落定 = 直接删；撤销、重做也一样", () => {
     const a1 = mk(), a2 = mk();
     let s = a1.wp.begin(); a1.t.removeRows(s.pass, [1, 4]); s.rewindTo(0); a1.t.removeRows(s.pass, [1, 4]); s.commit();
@@ -1188,109 +1092,94 @@ describe("第五十八刀甲：一行的数据只有一个住处（活着在表�
     eq(a1.wp.history.usageBytes(), a2.wp.history.usageBytes(), "记录一样大");
   });
 
-  it("场景 5a：删行 → 加一列 → 撤两步 → 重做两步", () => {
-    const { wp, t } = mk();
-    const s0 = snap(t);
-    let s = wp.begin(); t.removeRows(s.pass, [1, 2]); s.commit();
-    const s1 = snap(t);
-    s = wp.begin(); t.addColumn(s.pass, { name: "c", type: "f64" }, [100, 200, 300, 400, 500, 600]); s.commit();
-    eq([t.column("c")[0], t.column("c")[1], t.column("c")[2], t.column("c")[3]].join(","), "100,0,0,400", "加列给死行的值落定时清掉");
-    const s2 = snap(t) + Array.from(t.column("c")).join(",");
-    wp.history.undo(); eq(snap(t), s1); wp.history.undo(); eq(snap(t), s0);
-    wp.history.redo(); eq(snap(t), s1); wp.history.redo(); eq(snap(t) + Array.from(t.column("c")).join(","), s2);
-  });
-
-  it("场景 5b：加一列 → 删行 → 删那一列 → 撤三步（每一步回到的样子都对）→ 重做三步", () => {
-    const { wp, t } = mk();
-    const s0 = snap(t);
-    let s = wp.begin(); t.addColumn(s.pass, { name: "c", type: "f64" }, [100, 200, 300, 400, 500, 600]); s.commit();
-    s = wp.begin(); t.removeRows(s.pass, [1, 3]); s.commit();
-    eq(cell(t, 1, "c"), "0,0,0,0,0", "死行连新列也是 0");
-    s = wp.begin(); t.removeColumn(s.pass, "c"); s.commit();
-    wp.history.undo(); eq(cell(t, 1, "c") + " " + cell(t, 2, "c"), "0,0,0,0,0 3,3,30,1,300", "撤掉删列：列回来，死行还是 0");
-    wp.history.undo(); eq(cell(t, 1, "c") + " " + cell(t, 3, "c"), "2,2,20,1,200 4,4,40,1,400", "撤掉删行：连新列的格子一起回来");
-    wp.history.undo(); eq(snap(t), s0, "撤到开头");
-    wp.history.redo(); wp.history.redo(); eq(cell(t, 3, "c"), "0,0,0,0,0");
-    wp.history.redo(); eq(t.columns().map((c) => c.name).join(","), "x,o"); eq(cell(t, 1), "0,0,0,0");
-    wp.history.undo(); wp.history.undo(); eq(cell(t, 1, "c"), "2,2,20,1,200", "再撤两步，格子照旧回来");
-  });
 });
 
 // 第五十八刀乙（定义第八节，攻击场景 13、14，表这一层）——Catsup小弟 2026-11-27
-describe("第五十八刀乙：表这一层的填洞（packRows）", () => {
-  const mk = () => {
-    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
-    a.loadTable("t", 5, [{ spec: { name: "x", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3, 4, 4] }, { spec: { name: "p", type: "index", of: "t", optional: true }, data: [4, 0, 0, 0, 2], has: [1, 0, 0, 0, 1] }]);
-    a.loadTable("u", 2, [{ spec: { name: "q", type: "index", of: "t", optional: true }, data: [4, 2], has: [1, 1] }]);
-    const t = a.table("t")!, u = a.table("u")!;
-    const s = wp.begin(); t.removeRows(s.pass, [1, 3]); s.commit();
-    return { wp, a, t, u };
+
+// 2026-11-28 Claude Fable 5.2：行号的反查（容器自己记「谁指着这一行」）和落定时填洞。随机的那一份在上面的合同测试里（影子照同一条规矩填）。
+describe("行号的反查和落定时填洞（lib/undo/arrays.ts）", () => {
+  // 三张面、六个角：角 r 属于面 floor(r / 2)；next = 同一张面里另一个角
+  const mk = (faces = 3) => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true }), n = faces * 2;
+    a.loadTable("face", faces, [{ spec: { name: "tag", type: "i32" }, data: Array.from({ length: faces }, (_, i) => 100 + i) }]);
+    a.loadTable("corner", n, [
+      { spec: { name: "face", type: "index", of: "face", optional: true }, data: Array.from({ length: n }, (_, r) => r >> 1), has: new Array(n).fill(1) },
+      { spec: { name: "next", type: "index", of: "corner", optional: true }, data: Array.from({ length: n }, (_, r) => r ^ 1), has: new Array(n).fill(1) },
+    ]);
+    return { wp, a, face: a.table("face")!, corner: a.table("corner")! };
   };
-  const follow = [{ table: "t", column: "p" }, { table: "u", column: "q" }];
-  const snap = (t: U.ArrayTable, u: U.ArrayTable) => JSON.stringify([t.end, t.count, t.dead, Array.from({ length: t.end }, (_, r) => t.alive(r)), Array.from(t.column("x")), Array.from(t.column("p")), Array.from(t.has("p")!), Array.from(u.column("q"))]);
-  it("场景 13：指着自己这张表的行号列（先改号再挪行）、可以空着的行号列里空着的格不动；变动报告带两个记号", () => {
-    const { wp, a, t, u } = mk(), before = snap(t, u);
+  const who = (a: U.Arrays, table: string, row: number) => { const out: string[] = []; a.referrers(table, row, (t, c, r, j) => out.push(`${t}.${c}[${r}.${j}]`)); return out.sort().join(" "); };
+  const look = (a: U.Arrays) => JSON.stringify(a.names().map((n) => { const t = a.table(n)!; return [n, t.end, t.count, t.dead, t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) ? Array.from(t.has(c.name)!) : null])]; }));
+
+  it("谁指着这一行：照现在的格子答；写过马上问就是对的；空着的格、刚删的行不算；指着别的表名的列不混进来", () => {
+    const { wp, a, corner } = mk();
+    eq(who(a, "face", 2), "corner.face[4.0] corner.face[5.0]");
+    eq(who(a, "corner", 4), "corner.next[5.0]");
+    eq(who(a, "nope", 0), "", "没有列指着的表名 = 没有人");
     const s = wp.begin();
-    eq(a.packRows(s.pass, [{ table: "t", follow }]), 2, "让出两个号");
-    eq(Array.from(t.column("x")).join(), "0,0,2,2,4,4", "活行照先后排紧");
-    eq(Array.from(t.column("p")).join() + " " + Array.from(t.has("p")!).join(), "2,0,1 1,0,1", "自己指自己：4→2、2→1；空着的格还是空着、是 0");
-    eq(Array.from(u.column("q")).join(), "2,1", "别的表跟着改号");
-    const rep = s.changed().reports.get("a") as U.ArraysChanges, tc = rep.tables.get("t")!, uc = rep.tables.get("u")!;
-    eq([tc.packed, Array.from(tc.added).join(), Array.from(tc.removed).join(), tc.columnsRenumbered?.join()].join(" | "), "true | 1 | 4 | p", "被排紧的表：packed，新末尾以内原来死的号 = added，新末尾之后原来活的 = removed");
-    eq([uc.packed, uc.columns.join(), uc.columnsRenumbered?.join()].join(" | "), " | q | q", "跟着改号的列：columnsRenumbered");
-    throws(() => t.set(s.pass, "x", [0], [9, 9]), /after packRows/); throws(() => u.set(s.pass, "q", [0], [0]), /after packRows/);
-    s.commit(); const packed = snap(t, u);
-    wp.history.undo(); eq(snap(t, u), before, "撤销 = 放回去，连号一样");
-    wp.history.redo(); eq(snap(t, u), packed, "重做 = 照现在的样子再排紧，一样");
+    corner.set(s.pass, "face", [0], [2]); eq(who(a, "face", 2), "corner.face[0.0] corner.face[4.0] corner.face[5.0]", "写了马上问");
+    eq(who(a, "face", 0), "corner.face[1.0]");
+    corner.setHas(s.pass, "face", [4], false); eq(who(a, "face", 2), "corner.face[0.0] corner.face[5.0]", "标成空着 = 不指着");
+    corner.removeRows(s.pass, [5]); eq(who(a, "face", 2), "corner.face[0.0]", "这一步里刚删的行不算");
+    eq(who(a, "corner", 5), "corner.next[4.0]", "被指的行死了，指着它的格还是指着它（容器不查指着谁）");
+    s.rewindTo(0); eq(who(a, "face", 2), "corner.face[4.0] corner.face[5.0]", "退回开头 = 回到原样");
+    s.cancel();
   });
-  const shrinkCase = () => {
-    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
-    a.loadTable("t", 100, [{ spec: { name: "x", type: "f64", width: 2 }, data: Array.from({ length: 200 }, (_, i) => i) }, { spec: { name: "o", type: "u8", optional: true }, data: Array.from({ length: 100 }, (_, i) => (i % 2 ? i % 7 : 0)), has: Array.from({ length: 100 }, (_, i) => i % 2) }]);
-    const t = a.table("t")!, kept = [3, 17, 40, 41, 42, 60, 77, 88, 95, 99];
-    let s = wp.begin(); t.removeRows(s.pass, Array.from({ length: 100 }, (_, r) => r).filter((r) => !kept.includes(r))); s.commit();
-    const look = () => JSON.stringify([t.end, t.count, t.dead, Array.from({ length: t.end }, (_, r) => t.alive(r)), Array.from(t.column("x")), Array.from(t.column("o")), Array.from(t.has("o")!)]);
-    const buf = (x: unknown) => (x as ArrayBufferView).buffer.byteLength;   // 现成的读法交的是一截；看它底下那块内存
-    const before = look(), bytesOf = (name: string) => [buf(t.column(name)), buf(t.has("o"))].join();
-    eq(bytesOf("x"), [100 * 2 * 8, 100].join(), "填之前容量 100 行");
-    s = wp.begin(); eq(a.packRows(s.pass, [{ table: "t", follow: [] }]), 90, "让出 90 个号"); s.commit();
-    const packed = look();
-    eq([bytesOf("x"), buf(t.column("o"))].join(), [10 * 2 * 8, 10, 10].join(), "缩到刚好 10 行：每一列的数、「有没有」一起缩");
-    eq(Array.from(t.column("x")).join(), kept.flatMap((r) => [2 * r, 2 * r + 1]).join(), "活行照先后、值对");
-    wp.history.undo(); eq(look(), before, "撤销：放回去，格子和号都对（容量照 _fit 长回去）");
-    wp.history.redo(); eq(look(), packed, "重做：又排紧"); eq(bytesOf("x"), [10 * 2 * 8, 10].join(), "重做又缩");
-  };
-  it("填洞之后容量缩下来：底下那块内存 = 新末尾 × 宽；撤销放回去格子和号都对；重做又缩（有 transfer = 过户）", shrinkCase);
-  it("同上，环境里没有 transfer = 抄一份新长度的，一样缩", () => {
-    const saved = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "transfer");
-    delete (ArrayBuffer.prototype as { transfer?: unknown }).transfer;
-    try { eq(typeof (new ArrayBuffer(8) as { transfer?: unknown }).transfer, "undefined", "这一条里真的没有 transfer"); shrinkCase(); }
-    finally { if (saved) Object.defineProperty(ArrayBuffer.prototype, "transfer", saved); }
+
+  it("删第 0 张面和它的两个角、落定：末尾的行搬进洞，指着被搬行的格改过去，没有死行；搬家的对照在发布的变动里；撤销逐格回去，重做回来", () => {
+    const { wp, a, face, corner } = mk();
+    const before = look(a);
+    const s = wp.begin();
+    face.removeRows(s.pass, [0]); corner.removeRows(s.pass, [0, 1]);
+    eq([face.end, face.dead, corner.end, corner.dead].join(","), "3,1,6,2", "一步之内：号不让、末尾不动");
+    eq(Array.from(face.column("tag")).join(","), "100,101,102", "刚删的行还读得到");
+    eq(JSON.stringify(corner.addRows(s.pass, 0)), "[]");
+    const ch = s.commit().reports.get("a") as U.ArraysChanges;
+    eq([face.end, face.count, face.dead, corner.end, corner.count, corner.dead].join(","), "2,2,0,4,4,0", "落定之后活的行数 = 末尾");
+    eq(Array.from(face.column("tag")).join(","), "102,101", "面 2 搬到 0");
+    // 角 5 → 0、角 4 → 1；它们属于面 2 → 0；next 互相指着，跟着改
+    eq(Array.from(corner.column("face")).join(","), "0,0,1,1");
+    eq(Array.from(corner.column("next")).join(","), "1,0,3,2");
+    eq(Array.from(ch.tables.get("face")!.moved!).join(","), "2,0");
+    eq(Array.from(ch.tables.get("corner")!.moved!).join(","), "5,0,4,1");
+    eq(who(a, "face", 0), "corner.face[0.0] corner.face[1.0]", "反查跟着搬了");
+    const after = look(a);
+    wp.history.undo(); eq(look(a), before, "撤销：逐格回到删之前，末尾也回去");
+    eq(who(a, "face", 2), "corner.face[4.0] corner.face[5.0]");
+    wp.history.redo(); eq(look(a), after, "重做 = 第一次落定之后");
+    wp.history.undo(); wp.history.redo(); eq(look(a), after, "来回两次照旧");
   });
-  it("场景 14：一步里加行再删（另有改动、留了记录），落定后填洞，撤销两次", () => {
-    const { wp, a, t, u } = mk(), start = snap(t, u);
-    let s = wp.begin(); t.addRows(s.pass, 2, { x: [5, 5, 6, 6] }); t.removeRows(s.pass, [5, 6]); t.set(s.pass, "x", [0], [7, 7]); s.commit();
-    const mid = snap(t, u);
-    eq([t.end, t.dead].join(), "7,4", "生了又死的两个号留在表里（这一步留了记录）");
-    s = wp.begin(); eq(a.packRows(s.pass, [{ table: "t", follow }]), 4, "四个死号都让出来"); s.commit();
-    eq([t.end, t.dead, Array.from(t.column("x")).join()].join(" "), "3 0 7,7,2,2,4,4");
-    wp.history.undo(); eq(snap(t, u), mid, "撤一次：回到填之前");
-    wp.history.undo(); eq(snap(t, u), start, "撤两次：生了又死的号回到没发过");
+
+  it("一步里加了又删、删了又加：新行在这一步里拿末尾之后的号，落定时搬进洞；同一个开头做两遍，搬法一样", () => {
+    const run = () => {
+      const { wp, a, face } = mk();
+      const s = wp.begin();
+      face.removeRows(s.pass, [1]);
+      const got = face.addRows(s.pass, 2, { tag: [7, 8] });
+      eq(JSON.stringify(got), "[3,4]", "删过的号这一步里不发");
+      const ch = s.commit().reports.get("a") as U.ArraysChanges;
+      return `${look(a)} ${Array.from(ch.tables.get("face")!.moved ?? []).join(",")}`;
+    };
+    const x = run();
+    eq(x, run());
+    assert(x.includes('"tag",[100,8,102,7]') && x.endsWith(" 4,1"), x);
   });
-  it("回到记号、没有死号、进门的三种抛（这一步写过、指着死行、一列跟两张表）都什么都没变", () => {
-    const { wp, a, t, u } = mk(), before = snap(t, u);
-    let s = wp.begin(); s.mark(); a.packRows(s.pass, [{ table: "t", follow }]); s.rewindTo(0);
-    eq(snap(t, u), before, "回到记号 = 放回去"); t.set(s.pass, "x", [0], [7, 7]); s.cancel(); eq(snap(t, u), before, "退回之后能写；取消照旧");
-    s = wp.begin(); t.set(s.pass, "x", [0], [5, 5]); throws(() => a.packRows(s.pass, [{ table: "t", follow }]), /already written/); s.cancel();
-    s = wp.begin(); throws(() => a.packRows(s.pass, [{ table: "t", follow: [follow[0], follow[0]] }]), /more than one table/); s.cancel();
-    eq(snap(t, u), before, "抛了什么都没变");
-    const w2 = new U.Workpiece(), b = new U.Arrays(w2, "b", { devChecks: true });
-    b.loadTable("t", 3, [{ spec: { name: "x", type: "f64" }, data: [0, 1, 2] }]);
-    b.loadTable("u", 1, [{ spec: { name: "q", type: "index", of: "t", optional: true }, data: [1], has: [1] }]);
-    s = w2.begin(); b.table("t")!.removeRows(s.pass, [1]); s.commit();
-    s = w2.begin(); throws(() => b.packRows(s.pass, [{ table: "t", follow: [{ table: "u", column: "q" }] }]), /not a live row/);
-    eq([b.table("t")!.end, b.table("u")!.column("q")[0]].join(), "3,1", "指着死行 = 抛、什么都没变"); s.cancel();
-    const top = w2.history.peek("undo");
-    s = w2.begin(); eq(b.packRows(s.pass, [{ table: "u", follow: [] }]), 0, "没有死号 = 0"); s.commit();
-    assert(w2.history.peek("undo") === top, "没有死号那一步不留记录");
+
+  it("填洞进撤销记录的大小只跟删的行数和被搬行被指的次数有关，和表多大无关", () => {
+    const bytesFor = (faces: number) => { const { wp, face, corner } = mk(faces); const s = wp.begin(); face.removeRows(s.pass, [0]); corner.removeRows(s.pass, [0, 1]); s.commit(); return wp.history.usageBytes(); };
+    const small = bytesFor(100), big = bytesFor(100000);
+    eq(big, small, "十万张面里删一张和一百张面里删一张，记录一样大");
+  });
+
+  it("行号列指着哪张表照建容器时给的命名规则算（工件的写法：同一样东西里的那种图元）", () => {
+    const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true, indexTarget: (table, of) => table.slice(0, table.indexOf("/") + 1) + of });
+    for (const g of ["A", "B"]) {
+      a.loadTable(`${g}/face`, 2, []);
+      a.loadTable(`${g}/corner`, 2, [{ spec: { name: "face", type: "index", of: "face", optional: true }, data: [1, 1], has: [1, 1] }]);
+    }
+    eq(who(a, "A/face", 1), "A/corner.face[0.0] A/corner.face[1.0]", "只有同一样东西里的角");
+    const s = wp.begin(); a.table("A/face")!.removeRows(s.pass, [0]); s.commit();
+    eq(Array.from(a.table("A/corner")!.column("face")).join(","), "0,0", "A 的角跟着改");
+    eq(Array.from(a.table("B/corner")!.column("face")).join(","), "1,1", "B 的不动");
   });
 });

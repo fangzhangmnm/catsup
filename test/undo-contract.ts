@@ -24,6 +24,8 @@ export interface Subject<H = unknown> {
   diff(a: string, b: string): { readonly key: string } | null;
   /** 组件报的「变了什么」整理成同一个格式。 */
   norm(reported: object): { readonly key: string };
+  /** 落定之前叫一次：组件落定时自己会做的事（稠密数组的填洞）先在影子上做掉。落定失败 = 影子照旧换回这一步开头的照片。 */
+  beforeCommit?(h: H): void;
   /** 活着的记录有几条（组件自己数 seal / swap / dispose 的，测 dispose 用；没有就不查）。 */
   liveRecords?(h: H): number;
   /** 塞一个会抛的：true = 下一次 swap 抛。 */
@@ -198,9 +200,8 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
       published(step.flush(), "frame");
     } else if (r < 0.95) {
       at = `#${n} commit`; moves.commit = (moves.commit ?? 0) + 1;
-      const now = snaps(), len0 = wp.history.entries().length, pos0 = wp.history.position;
-      const diffs = subjects.map((x, i) => x.diff(stepStart![i], now[i]));
-      const changed = diffs.some((d) => d);
+      subjects.forEach((x, i) => x.beforeCommit?.(hs[i]));
+      const len0 = wp.history.entries().length, pos0 = wp.history.position;
       const meta = { n };
       const bomb = rnd() < 0.15 ? subjects.findIndex((x) => x.armSeal) : -1;
       if (bomb >= 0) {
@@ -219,6 +220,10 @@ export function walk(subjects: readonly Subject[], seed: number, steps: number, 
         continue;
       }
       const c = step.commit(meta);
+      // 落定之后再拍：落定时组件自己还会做事（稠密数组填洞），历史里「这一步之后」是做完之后的样子
+      const now = snaps();
+      const diffs = subjects.map((x, i) => x.diff(stepStart![i], now[i]));
+      const changed = diffs.some((d) => d);
       must(step.state === "closed" && wp.open === null, () => `${at}: 落定之后一步没关`);
       published(c, "commit");
       const es = wp.history.entries();

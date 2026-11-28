@@ -40,8 +40,6 @@ import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX, TAP_RULES } from "../controller/feel
 import { HANDLES_ON_TAP, deviceOf } from "../controller/stance.ts";
 import { optionRow, type OptionValue } from "../controller/tool-config.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, gripAt, handlesSay, nextOrient } from "./handles.ts";
-import { followAdaptive } from "./adaptive-step.ts";
-import type { AdaptiveConfig } from "../adaptive/index.ts";
 import { axisNameOf, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 
 /** secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；不在手势里 = 什么都不做（菜单归壳）。 */
@@ -114,7 +112,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   cursor(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 自适应的规则（第五十九刀）：开关和数给测试调；tell = 每次触发说的那句交给谁（不递 = 不说）。 */ readonly adaptive?: { readonly config?: AdaptiveConfig; readonly tell?: (say: string) => void } }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? ((tool: string): Readonly<Record<string, OptionValue>> => optionRow(tool, {}));
   const tools = new Map<string, Tool>();
@@ -205,12 +203,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!g) return;
     const gs = g.gesture, comments = g.comments;
     let committed = false;
-    const layerNow = (): Guid | null => { const sc = readEditorScene(doc.reader, scene); return sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null; };
-    const was = how === "commit" && doc.gestureOpen ? layerNow() : null;   // 这一步编辑的那样东西（正在编辑的那一层）
     if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }
-    // 落定之后问自适应的规则一句（第五十九刀）：正在编辑的那一层换了 = 离开物体编辑，不然 = 一步落定之后；照办 = 接在这一步后面，被拒就算了
-    if (committed && was !== null) followAdaptive(doc, layerNow() !== was ? "leaveObjectEdit" : "afterCommit", [was], deps.adaptive);
-    if (committed) syncEditTime();   // 第 66 刀③：落定之后（填洞那一小段也做完了）对齐编辑态
+    if (committed) syncEditTime();   // 第 66 刀③：落定之后对齐编辑态
     g = null; axis = axisBegin(1); hDirty = true;
     marks = { m: null, gs: [], hint: null };   // 这一帧工具写了、还没交出去的提示和标记一起丢（不然下一下会盖掉「没做成」）
     set({ gesture: null, typing: null, locks: { axis: null, plane: null }, snap: null, guides: [], ...(why ? { hint: why } : {}) });
