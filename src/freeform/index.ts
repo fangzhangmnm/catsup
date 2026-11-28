@@ -8,8 +8,8 @@ import type { AssetReader, AssetWriter } from "../../lib/asset-workpiece/index.t
 import type { CommandRegistry } from "../../lib/command-registry/index.ts";
 import type { Tool } from "../tools/tool.ts";
 import { FREEFORM_REGISTRATION } from "./commands.ts";
-import { ADJACENCY_RULE, ADJACENCY_DERIVED_EDIT_TIME } from "./adjacency.ts";
-import type { DerivedEditTimeSpec } from "../../lib/asset-workpiece/index.ts";
+import { ADJACENCY_DERIVED_EDIT_TIME } from "./adjacency.ts";
+import type { DerivedEditTimeSpec, Rule } from "../../lib/asset-workpiece/index.ts";
 import { openShapeDisplay } from "./display.ts";
 import { openSnapShapes } from "./snap-shape.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./tools/transform.ts";
@@ -23,7 +23,8 @@ export interface FreeformRegistration {
   /** 第 62 刀：derivedEditTime 列（网格体的三圈；不进文件，打开时从真相建）。按类型。 */
   readonly derivedEditTime: Readonly<Record<string, DerivedEditTimeSpec>>;
   commands(reg: CommandRegistry<AssetWriter>): void;
-  rules(): readonly (typeof ADJACENCY_RULE)[];
+  /** 第 64 刀：几何规矩不拦落定（user 1.920），交回空的；三圈对不对只在开发时由名单那一行查。 */
+  rules(): readonly Rule[];
   derived(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }): { readonly ShapeDisplay: ReturnType<typeof openShapeDisplay>; readonly SnapShapes: ReturnType<typeof openSnapShapes> };
 }
 
@@ -32,7 +33,7 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
     name: FREEFORM_REGISTRATION.name,
     derivedEditTime: Object.freeze({ definitions: ADJACENCY_DERIVED_EDIT_TIME }),
     commands: FREEFORM_REGISTRATION.commands,
-    rules: () => [ADJACENCY_RULE],
+    rules: () => [],
     derived(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }) {
       return { ShapeDisplay: openShapeDisplay(src.reader), SnapShapes: openSnapShapes(src) };   // 第 62 刀第 5 步：MeshRead 退了，两样都直接开底座
     },

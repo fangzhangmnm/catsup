@@ -5,7 +5,7 @@
 //   这一条命令里新长的另记一份，「开始时的样子」也另记一份）。规则和来历归中层（edit-mesh-core.ts），算法照旧只对着 edit-mesh.ts。
 // 规矩：
 //   · 直接经工件的写的面（AssetWriter）读写表；列的柄现拿现用（表的 column() / has() 只保到这张表下一次加行）。
-//   · 反过来查走表里的三圈（第 62 刀）；开的时候不整份查：认不认得出在打开时问过（buildAdjacency → lib/mesh），之后规矩查每一步碰过的行。
+//   · 反过来查走表里的三圈（第 62 刀）；开的时候不整份查：认不认得出在打开时问过（buildAdjacency → lib/mesh）；之后不拦落定，只在开发时由名单那一行比「表里的 = 从头建的」（第 64 刀）。
 //   · 每一下先查前提，不满足就抛，抛之前一格不写；命令里先抛的之前做过的写，跟着整条命令的这一步一起撤（document 的一步）。
 //   · 长度：接口收米，表里存微米（× 1e6，和转接一样）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
@@ -70,7 +70,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const tabs = new Map<BaseDomain, ArrayTable | undefined>();
   const tab = (d: BaseDomain): ArrayTable | undefined => { if (!tabs.has(d)) tabs.set(d, (write ? write.w : r).table(g, d) as ArrayTable | undefined); return tabs.get(d); };
   const must = (d: BaseDomain): ArrayTable => { const t = tab(d); if (!t) throw new Error(`atoms: ${g} has no ${d} table`); return t; };
-  // 开的时候不再整份查（第 62 刀第 5 步，退场）：三圈在 = 打开时从真相建出来过（buildAdjacency 问过 lib/mesh 的 readMesh、查过两条新规矩），之后每一步落定前规矩查碰过的那几行。
+  // 开的时候不再整份查（第 62 刀第 5 步，退场）：三圈在 = 打开时从真相建出来过（buildAdjacency 问过 lib/mesh 的 readMesh、查过两条新规矩）；之后不拦落定，开发时名单那一行每次发布后比一遍（第 64 刀）。
   // 三圈不在（打开时从真相建不出来 = 读不懂；统筹 11-27 c）：原因现问 build，不留
   // 缺的表 = 那一种零行（统筹 11-27）：只看在的表上三圈的第一列在不在（build 读不懂 = 哪张表都没有这几列）
   const loopsMissing = (d: "point" | "edge" | "corner"): boolean => { const t = tab(d); return !!t && !t.columns().some((c) => c.name === ADJACENCY_SPECS[d][0].name); };
