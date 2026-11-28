@@ -187,3 +187,36 @@
 - 存盘态 Mesh：位置 7、边两头 18 对、面偏移 [0,3,…,36]、角的点 36、角的边 36；谁挂在辐条上不存，用时现算。
 
 真相和反查（事实）：BMesh 两样都存、每个操作当场一起改，不分家；存盘态 Mesh 只存真相，反查用时现算、缓存、改了作废（开发者文档「Lazily Caches」：包围盒、点法向、面法向、开口边；「maps like "which face is this corner a part of?" that can always be recreated from the basic data」）。
+
+## 九、BMesh 里谁有顺序；每种图元和拓扑有关的字段（user 11-27 1.913；事实 = 读了源码）
+
+### 9.1 顺序
+
+- **有顺序的只有面上的角**（`next` / `prev`，绕向定朝向）。
+- **绕点的边圈不排**：`bmesh_structure.cc` 第 139 行 `bmesh_disk_edge_append`——新边插在 `v->e` 的前一个（圈的「末尾」），按加进来的先后。
+- **绕边的角圈不排**：第 377 行 `bmesh_radial_loop_append`——新角插在 `e->l` 后面、再把 `e->l` 改成它，按加进来的先后。
+- **流形也一样不排**：流形边的角圈只有两个；流形点要按扇子的先后走，靠角来走——`bmesh_query.cc` 第 473 行 `BM_vert_step_fan_loop`：从点上的一个角出发，跨过它的下一条边（`l->e` 或 `l->prev->e`），**只有那条边是流形（`BM_edge_is_manifold`）才继续**，交回那条边上的另一个角；碰到不是流形的边就停。
+
+### 9.2 每种图元和拓扑有关的字段
+
+存盘态 Mesh（`DNA_mesh_types.h`，属性名照注释）：
+
+| 图元 | 和拓扑有关的 | 个数 |
+|---|---|---|
+| 点 | 没有（位置是几何） | 0 |
+| 边 | `.edge_verts`（两个点号） | 1（宽 2） |
+| 角 | `.corner_vert`（哪个点）、`.corner_edge`（出发的边） | 2 |
+| 面 | `face_offset_indices`（第一个角在哪；不是属性，单独一排） | 1 |
+
+开发者文档：边和 `corner_edge` 是「tautological relationship」——边要显式存才写得下没有面的边，但两者「must match」。
+
+编辑态 BMesh（`bmesh_class.hh`）：
+
+| 图元 | 和拓扑有关的 | 个数 | 真相 / 算得出来（推理，同第七节） |
+|---|---|---|---|
+| 点 | `e` | 1 | 算得出来 |
+| 边 | `v1` `v2`；`l`；`v1_disk_link.next/prev`、`v2_disk_link.next/prev` | 7 | 两头 = 真相；其余 5 个算得出来 |
+| 角 | `v`；`e`；`f`；`radial_next` `radial_prev`；`next` `prev` | 7 | `v`、`next` = 真相；其余 5 个算得出来 |
+| 面 | `l_first`；`len` | 2 | `l_first` = 真相；`len` 算得出来 |
+
+合计：存盘态 4 排，编辑态 17 个字段（其中真相 5 个：边的两头、角的点、角的下一个、面的第一个角）。
