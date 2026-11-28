@@ -5254,6 +5254,7 @@ property和attribute和asset就是json和densearray和blob
 - 1.906：**「我无法接受切了两刀还是一个面，我需要所见就是真相」**
 - 1.907：**「那么和我们没关系。拍：放弃J叔的两个项目，blender做几何规则的authority参考，但是数组的数据存法可以参考faberleaf」**「然后blender里面有哪些我会觉得烦的东西？」（J叔 = Joseph Eagar；两个项目 = faber-leaf、UberTopo）
 - 1.908：「123都是我觉得很好的feature，4比较奇怪，也许有用意」「等等，faber leaf里面的那个问题是不是你也用的F而不是J?再给他一次机会」（指统筹清单里 Blender 的 1 建边不切面、2 不自动合点、3 不平的 n 边形照存 = user 觉得是好功能；4 = BMesh 允许两点多条边、两点的面。统筹认：上一轮测的是 F（`makeEdge`），不是 J；重测记在 faber-leaf 笔记「重测：按 J 的意思」）
+- 1.909：「faber leaf有希望，不过我现在还是偏向blender. 是blender的最少规则集和操作集小还是faberleaf」（倾向 Blender，不是拍板；对比记在 `20261127-freeform-modeling/20261127-euler-operators.md` 第五节）
 
 ### 2.1 天天管边界情况的根子
 
