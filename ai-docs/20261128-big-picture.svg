@@ -1,0 +1,247 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="2081" viewBox="0 0 1800 2081" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"><rect width="1800" height="2081" fill="#fbfbf8"/>
+<text x="40.0" y="50.0" font-size="30" font-weight="bold" fill="#1b1b1b" text-anchor="start">三维：大局图</text>
+<text x="240.0" y="50.0" font-size="17" font-weight="normal" fill="#444" text-anchor="start">2026-11-28 · 自由建模的数据怎么存（八件事）做完之后</text>
+<text x="40.0" y="78.0" font-size="13.5" font-weight="normal" fill="#444" text-anchor="start">分支 foundation-1（只在本机和网盘备份，没合主线；线上的开发版还是旧程序 v0.19.114）· 给人看大局用，和代码不一致时信代码</text>
+<text x="40.0" y="100.0" font-size="13.5" font-weight="normal" fill="#444" text-anchor="start">格子第二行 = 那个目录的文件数和行数（不算测试），只是指路，不代表分量 · 蓝字 = 有多少设计 · 「第 N 件」= 上岸之前那张表里的编号（一共 44 件）</text>
+<rect x="40" y="118" width="18" height="18" rx="4" fill="#dff1df" stroke="#3d7a3d"/>
+<text x="65.0" y="132.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新的线 · 在用</text>
+<rect x="166.84" y="118" width="18" height="18" rx="4" fill="#fff3c9" stroke="#b08f1f"/>
+<text x="191.8" y="132.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新的线 · 缺一块</text>
+<rect x="306.68" y="118" width="18" height="18" rx="4" fill="#ffe1cc" stroke="#c0602a"/>
+<text x="331.7" y="132.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">过渡 · 要删</text>
+<rect x="420.52" y="118" width="18" height="18" rx="4" fill="#ececec" stroke="#8a8a8a"/>
+<text x="445.5" y="132.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">旧的线</text>
+<rect x="499.52" y="118" width="18" height="18" rx="4" fill="#ffffff" stroke="#9a9a9a" stroke-dasharray="4 3"/>
+<text x="524.5" y="132.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">还没有</text>
+<rect x="578.52" y="118" width="18" height="18" rx="4" fill="#fff" stroke="#d0342c" stroke-width="2.5"/>
+<text x="603.5" y="132.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">红框、红字 ▲ = 11-27 凌晨那张图之后变了的</text>
+<text x="40.0" y="168.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">人怎么进来动手</text>
+<text x="205.0" y="168.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">不管从哪种方式进来，改数据都只经命令这一个入口；做不成就说一句，什么都不变</text>
+<rect x="40.0" y="182.0" width="483.1" height="245.0" rx="8" fill="#fff3c9" stroke="#d0342c" stroke-width="2.5"/>
+<text x="54.0" y="202.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
+<text x="54.0" y="235.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">壳（新的页面）</text>
+<text x="54.0" y="253.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/app 里新页面那部分 · 工作台 src/workbench 2 个 152 行</text>
+<text x="54.0" y="280.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">能用：画布、转视角、工具栏、撤销重做、提示行、吸附的标记和锁轴线、工具</text>
+<text x="54.0" y="299.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">选项条。</text>
+<text x="54.0" y="318.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">没接：菜单、保存、各种面板、视图挂件、图库、同步界面。</text>
+<text x="54.0" y="337.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 「现在编辑到哪一层」决定哪样东西在编辑态：进出编辑态只在这一处叫（s</text>
+<text x="54.0" y="356.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　rc/tools/follow-edit-layer.ts），和手势无关。</text>
+<text x="54.0" y="382.5" font-size="12.5" font-weight="normal" fill="#1f5fa8" text-anchor="start">上岸表：接持久化（第 17 件）、摆放的面板（第 36 件）、老界面搬过来（第 </text>
+<text x="54.0" y="401.0" font-size="12.5" font-weight="normal" fill="#1f5fa8" text-anchor="start">39 件）都没做。</text>
+<rect x="539.1" y="182.0" width="483.1" height="245.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="553.1" y="202.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="553.1" y="235.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">手势和工具</text>
+<text x="553.1" y="253.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">工具的底座 src/tools 6 个 675 行 · 选 119 行 · 拾取 155 行 · 手感和键位</text>
+<text x="553.1" y="271.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start"> src/controller 26 个 2,405 行 · 相机 src/view 5 个 536 行</text>
+<text x="553.1" y="298.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">笔、手指、鼠标、键进来，命令出去。拖动的每一帧先退回手势开头，再问工具</text>
+<text x="553.1" y="317.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">要这一帧的命令。</text>
+<text x="553.1" y="336.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">做了的工具：选、移动、旋转、缩放、删除、拉出、操纵手柄。</text>
+<text x="553.1" y="355.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">挤出、插入、倒角、切割、环切、合并点还没在新的底层动作上重写（第 12–1</text>
+<text x="553.1" y="374.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">4 件）。</text>
+<rect x="1038.2" y="182.0" width="352.9" height="245.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="1052.2" y="202.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线</text>
+<text x="1052.2" y="235.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">VR：头显里的视图和操作</text>
+<text x="1052.2" y="253.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/player 9 个 1,164 行</text>
+<text x="1052.2" y="280.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">旧的线里有：走进模型看、手柄和头显的输入、固定步</text>
+<text x="1052.2" y="299.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">进的走路。</text>
+<text x="1052.2" y="318.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新的线没接，也还没设计（第 40 件）。</text>
+<rect x="1407.1" y="182.0" width="352.9" height="245.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="1421.1" y="202.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线 · 线上在用</text>
+<text x="1421.1" y="235.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">旧的壳和旧的程序</text>
+<text x="1421.1" y="253.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/app 其余的 · 老的编辑器 src/editor 151 个 21,5</text>
+<text x="1421.1" y="271.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">12 行</text>
+<text x="1421.1" y="298.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">线上的开发版 v0.19.114 就是它。</text>
+<text x="1421.1" y="317.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">这条分支不打包它、一行不改；收尾时清掉，要留的界</text>
+<text x="1421.1" y="336.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">面搬到新的壳（第 19、39 件）。</text>
+<line x1="900.0" y1="433.0" x2="900.0" y2="459.0" stroke="#2a62b8" stroke-width="2.5"/>
+<polygon points="893.0,453.0 907.0,453.0 900.0,465.0" fill="#2a62b8"/>
+<text x="916.0" y="455.0" font-size="13" font-weight="normal" fill="#2a62b8" text-anchor="start">命令：一条命令就是一个原子</text>
+<text x="40.0" y="487.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">编辑引擎</text>
+<text x="142.0" y="487.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">各是一家小引擎，独有的知识住在自己里面；对外只交一份登记（命令、规矩、算出来的数据、工具）</text>
+<rect x="40.0" y="501.0" width="482.7" height="302.0" rx="8" fill="#fff3c9" stroke="#d0342c" stroke-width="2.5"/>
+<text x="54.0" y="521.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
+<text x="54.0" y="554.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">自由建模</text>
+<text x="54.0" y="572.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/freeform 24 个 3,988 行（11-27 是 22 个 3,066 行）</text>
+<text x="54.0" y="599.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">里面三层：操作（ops，一个操作一个文件，只叫底座）→ 底座（「编辑网格」</text>
+<text x="54.0" y="618.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">这个接口，两份实现：接表的、纯内存的）→ 表。</text>
+<text x="54.0" y="637.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">十二条命令：新写的有新建、删除、补面、翻面、边的标记、移动点；还借老</text>
+<text x="54.0" y="656.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">内核的七条：挤出、切面、环切、插入、倒角、合并点、溶解。</text>
+<text x="54.0" y="675.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 底座的十六个底层动作都有实现了（11-27 还有七个空壳），照 Blender；</text>
+<text x="54.0" y="694.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　删边、删点照 Blender。</text>
+<text x="54.0" y="713.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 网格 = 点、边、角、面四张表：真相 5 列 + 给编辑用的派生 1 列（角上</text>
+<text x="54.0" y="732.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　的「从这里出发的边」）。原来另外八列反查删了，改问元婴。</text>
+<text x="54.0" y="758.5" font-size="12.5" font-weight="normal" fill="#1f5fa8" text-anchor="start">设计：厚。计划页（八件事）、列的登记册、照 Blender 删除的设计稿；几何规</text>
+<text x="54.0" y="777.0" font-size="12.5" font-weight="normal" fill="#1f5fa8" text-anchor="start">则以 Blender 为准，一开始面不带洞。</text>
+<rect x="538.7" y="501.0" width="295.7" height="302.0" rx="8" fill="#ffe1cc" stroke="#c0602a" stroke-width="1.3"/>
+<text x="552.7" y="521.0" font-size="11.5" font-weight="bold" fill="#c0602a" text-anchor="start">过渡 · 要删</text>
+<text x="552.7" y="554.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">老的自由建模内核和转接</text>
+<text x="552.7" y="572.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/mesh 39 个 4,751 行 · 转接 kernel-br</text>
+<text x="552.7" y="590.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">idge.ts</text>
+<text x="552.7" y="617.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">那七条命令还经它：读进老内核、跑老操作、</text>
+<text x="552.7" y="636.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">把差写回表。</text>
+<text x="552.7" y="655.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">等第 12–14 件把操作重写完删转接，收尾时</text>
+<text x="552.7" y="674.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">清内核。不许改，不抄，不拿它的输出当标准</text>
+<text x="552.7" y="693.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<rect x="850.5" y="501.0" width="295.7" height="302.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="864.5" y="521.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">搁置 · 第四站</text>
+<text x="864.5" y="554.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">硬表面</text>
+<text x="864.5" y="572.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">老的硬表面内核 src/kernel 29 个 6,488 行</text>
+<text x="864.5" y="599.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">老的自由建模内核还在用它的几何算法；新写</text>
+<text x="864.5" y="618.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的不碰它。</text>
+<text x="864.5" y="637.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在新的表里怎么放还没设计（第 29 件），以</text>
+<text x="864.5" y="656.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">后直接在新的表上写，老内核只当对标。</text>
+<rect x="1162.2" y="501.0" width="295.7" height="302.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="1176.2" y="521.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线 · 第二站</text>
+<text x="1176.2" y="554.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">画画</text>
+<text x="1176.2" y="572.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/paint 121 个 24,542 行</text>
+<text x="1176.2" y="599.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">旧程序里能在模型上画；画画内核是从画画软</text>
+<text x="1176.2" y="618.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">件拷来的，不改。</text>
+<text x="1176.2" y="637.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">元婴备好了：一张画 = 一块字节，接得住撤</text>
+<text x="1176.2" y="656.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">销。接到新的线 = 第 22 件。</text>
+<rect x="1473.9" y="501.0" width="295.7" height="302.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<text x="1487.9" y="521.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">命令有了 · 界面没有</text>
+<text x="1487.9" y="554.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">摆放和部件</text>
+<text x="1487.9" y="572.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">命令在元婴的「部件和展开」里</text>
+<text x="1487.9" y="599.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">九条部件的命令都能叫；壳里还没有摆放的工</text>
+<text x="1487.9" y="618.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">作台和物体的面板（第 36 件）。</text>
+<line x1="900.0" y1="809.0" x2="900.0" y2="835.0" stroke="#2a62b8" stroke-width="2.5"/>
+<polygon points="893.0,829.0 907.0,829.0 900.0,841.0" fill="#2a62b8"/>
+<text x="916.0" y="831.0" font-size="13" font-weight="normal" fill="#2a62b8" text-anchor="start">改数据只有经元婴这一条路；元婴每次写完报一份账：哪样东西的哪里被写过</text>
+<text x="40.0" y="863.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">读的一侧：显示、吸附、拾取</text>
+<rect x="40.0" y="877.0" width="331.2" height="180.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="54.0" y="897.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有 · 第 10 件</text>
+<text x="54.0" y="930.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">三角形的缓存 derivedTriMesh</text>
+<text x="54.0" y="957.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">显示、吸附、拾取共用一份，两种建模都用；只挪点</text>
+<text x="54.0" y="976.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">时只补碰到的面。</text>
+<text x="54.0" y="995.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">有设计（自由建模设计稿第七节），user 没批。</text>
+<rect x="387.2" y="877.0" width="331.2" height="180.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<text x="401.2" y="897.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
+<text x="401.2" y="930.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附和对齐</text>
+<text x="401.2" y="948.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/snap 15 个 1,940 行</text>
+<text x="401.2" y="975.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">自由建模的吸附接上了；硬表面的对齐引擎没接（第</text>
+<text x="401.2" y="994.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> 32 件）。</text>
+<rect x="734.4" y="877.0" width="331.2" height="180.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="748.4" y="897.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="748.4" y="930.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
+<text x="748.4" y="948.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/workpiece-view 3 个 333 行 · 画风 src/loo</text>
+<text x="748.4" y="966.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">k 2 个 265 行</text>
+<text x="748.4" y="993.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">听元婴每次发布，算出引擎要重拿哪几份；自己不留</text>
+<text x="748.4" y="1012.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">几何。选中的标记也在这里。</text>
+<rect x="1081.6" y="877.0" width="331.2" height="180.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1095.6" y="897.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新旧两个页面都用</text>
+<text x="1095.6" y="930.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">渲染引擎（Minccino）</text>
+<text x="1095.6" y="948.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/minccino 36 个 4,371 行</text>
+<text x="1095.6" y="975.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">照内部库的边界写。里面有 VR 的两只眼睛画面，新</text>
+<text x="1095.6" y="994.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">页面没开。材质纪元还没开始（第 20 件）。</text>
+<rect x="1428.8" y="877.0" width="331.2" height="180.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1442.8" y="897.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1442.8" y="930.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">几个小的读法</text>
+<text x="1442.8" y="948.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/mesh 119 行 · 数学库 lib/exact-math 967 行</text>
+<text x="1442.8" y="966.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start"> · 编辑器场景 63 行</text>
+<text x="1442.8" y="993.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">网格认得出 / 认不出；向量和精确的几何判断。</text>
+<text x="1442.8" y="1012.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">过渡：老的属性规矩 src/attr 260 行、旧的场景</text>
+<text x="1442.8" y="1031.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> src/scene 2,323 行。</text>
+<text x="40.0" y="1089.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">元婴：保证文件模型的正确性（不管几何对不对）</text>
+<text x="520.0" y="1089.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">lib/ 一共约 10,500 行 · 加一个口、改一个名字都要你批 · 从下往上一层搭一层</text>
+<rect x="56.0" y="1119.0" width="473.1" height="200.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="70.0" y="1139.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="70.0" y="1172.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">文档的口</text>
+<text x="70.0" y="1190.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/document 2 个 561 行 · 命令的登记 235 行</text>
+<text x="70.0" y="1217.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步。各模块交</text>
+<text x="70.0" y="1236.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">来的登记（命令、规矩、算出来的数据）在这里装起来。宽读窄写，自己不存</text>
+<text x="70.0" y="1255.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">东西。</text>
+<rect x="545.1" y="1119.0" width="595.4" height="200.0" rx="8" fill="#dff1df" stroke="#d0342c" stroke-width="2.5"/>
+<text x="559.1" y="1139.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="559.1" y="1172.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">工件</text>
+<text x="559.1" y="1190.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/asset-workpiece 1,154 行（11-27 是 882）· 底层的命令 207 行</text>
+<text x="559.1" y="1217.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一样东西 = JSON + 表 + 字节；落定前过规矩。</text>
+<text x="559.1" y="1236.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 记着「哪几样东西在编辑态」：只住在这一次打开里，不进文件、不进撤销；打开文件什么都不</text>
+<text x="559.1" y="1255.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　装。</text>
+<text x="559.1" y="1274.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 不在编辑态不能改拓扑（加行、删行、改行号）：做不成、说得出原因、一格不动。</text>
+<text x="559.1" y="1293.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 落定的门里不查几何规矩（开发时查，要管也归编辑引擎）。</text>
+<rect x="1156.6" y="1119.0" width="595.4" height="200.0" rx="8" fill="#dff1df" stroke="#d0342c" stroke-width="2.5"/>
+<text x="1170.6" y="1139.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1170.6" y="1172.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">容器和撤销</text>
+<text x="1170.6" y="1190.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/undo 8 个 3,871 行（11-27 是 3,471）</text>
+<text x="1170.6" y="1217.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三种容器（JSON、定宽的表、字节）；一步、手势、预演；撤销重做；旧值只在这里。</text>
+<text x="1170.6" y="1236.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 自己记「谁指着这一行」：每个行号列一份反查，写格子时顺手改；只给在编辑态的东西装。</text>
+<text x="1170.6" y="1255.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 落定时排紧：拿表末尾的活行填这一步删出来的洞，步与步之间没有死行；存盘原样写。旧的「</text>
+<text x="1170.6" y="1274.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　出编辑时整样排紧」退场。</text>
+<text x="1170.6" y="1293.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 列上可以标「不进撤销记录」：派生的列一步之内照常记账，撤销时卸掉、从真相重装。</text>
+<rect x="56.0" y="1335.0" width="528.2" height="200.0" rx="8" fill="#dff1df" stroke="#d0342c" stroke-width="2.5"/>
+<text x="70.0" y="1355.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="70.0" y="1388.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">算出来的数据（名单）</text>
+<text x="70.0" y="1406.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/derived 180 行，加各层自己建的表</text>
+<text x="70.0" y="1433.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">名单上每一行交「怎么重建、坏没坏、承不承重、现在的样子、从头算的样子」，开发</text>
+<text x="70.0" y="1452.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">时每一步对一遍。不进文件。</text>
+<text x="70.0" y="1471.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 每一行多记一样「什么时候扔」：一直留着（谁引用谁、谁摆着谁、改过没存的）/ </text>
+<text x="70.0" y="1490.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　出了编辑态就扔（派生列、行号反查）/ 随时能扔（实例表、吸附、显示）。名单只登</text>
+<text x="70.0" y="1509.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　记，不替人扔。</text>
+<rect x="600.2" y="1335.0" width="372.7" height="200.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="614.2" y="1355.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="614.2" y="1388.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件和展开</text>
+<text x="614.2" y="1406.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/expansion 10 个 1,309 行</text>
+<text x="614.2" y="1433.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">定义、部件、主人；部件不重号、不许摆出圈；九条部件的</text>
+<text x="614.2" y="1452.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">命令；实例表。</text>
+<rect x="988.9" y="1335.0" width="372.7" height="200.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1002.9" y="1355.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1002.9" y="1388.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">管引用</text>
+<text x="1002.9" y="1406.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/dependency 4 个 308 行</text>
+<text x="1002.9" y="1433.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">「什么是引用」只在这里说；整批改指；找孤儿。</text>
+<rect x="1377.7" y="1335.0" width="372.7" height="200.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<text x="1391.7" y="1355.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 没接图库和网盘</text>
+<text x="1391.7" y="1388.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">文件库</text>
+<text x="1391.7" y="1406.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/catsup-file 7 个 695 行 · 二进制的排法 5 个 853 </text>
+<text x="1391.7" y="1424.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">行</text>
+<text x="1391.7" y="1451.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">存、开一个包：JSON + 数组 + 原样的字节。格式号 12，</text>
+<text x="1391.7" y="1470.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对旧文件零兼容。</text>
+<text x="1391.7" y="1489.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">做得出来却存不出去的状态有七种，接持久化之前要收（第</text>
+<text x="1391.7" y="1508.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> 16 件）。</text>
+<text x="66.0" y="1569.0" font-size="13.5" font-weight="normal" fill="#5a3d00" text-anchor="start">几条全局的规矩：命令就是原子 · 号只在两次写之间有效 · 真相和派生分开：派生的不进文件、不进撤销记录 · 存储只跟改动量成正比，计算不必躲着整份（人按一下的事可以过一遍整个网格，每帧的事不行）· 改拓扑必须在编辑态 · 几何规则和底层动作照 Blender · 所</text>
+<text x="66.0" y="1589.0" font-size="13.5" font-weight="normal" fill="#5a3d00" text-anchor="start">见就是真相：切了两刀就是两张面</text>
+<rect x="40" y="1103.0" width="1720" height="502.0" rx="12" fill="none" stroke="#6b4fa0" stroke-width="2.5"/>
+<text x="40.0" y="1645.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">往后：上岸之前一共 44 件，做了 8 件</text>
+<text x="434.3" y="1645.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">什么叫上岸你自己判断；下面只按你定过的次序排成几站</text>
+<rect x="40.0" y="1659.0" width="565.3" height="182.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<text x="54.0" y="1679.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">在做</text>
+<text x="54.0" y="1712.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">第一站：白模小红帽（19 件，做了 8）</text>
+<text x="54.0" y="1739.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">做完了：自由建模的数据怎么存，八件（11-28）。</text>
+<text x="54.0" y="1758.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">没做：插入的样板和 Blender 的代码并排给你看；三角形的缓存；挤出插入倒角、切割环切</text>
+<text x="54.0" y="1777.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、合并溶解重写（然后删转接）；零碎；存盘前收七种状态；接持久化；测试收紧；收尾清老</text>
+<text x="54.0" y="1796.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">代码。</text>
+<text x="54.0" y="1815.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">八件之后先做哪件、怎么批，你还没定。</text>
+<rect x="621.3" y="1659.0" width="371.6" height="182.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="635.3" y="1679.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
+<text x="635.3" y="1712.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">第二站：带贴图（5 件）</text>
+<text x="635.3" y="1739.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">材质和贴图进新的地基、展开贴图、画画接到新的线、抄东</text>
+<text x="635.3" y="1758.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">西带上字节、画画的界面。</text>
+<rect x="1008.9" y="1659.0" width="371.6" height="182.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="1022.9" y="1679.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
+<text x="1022.9" y="1712.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">第三站：修改器（4 件）</text>
+<text x="1022.9" y="1739.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">修改器的设计归你；对称、细分、贴图跟着重新展开都靠它</text>
+<text x="1022.9" y="1758.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。已定的只有：对称只有一半是真的、分两层。</text>
+<rect x="1396.4" y="1659.0" width="371.6" height="182.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="1410.4" y="1679.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
+<text x="1410.4" y="1712.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">第四站：硬表面（4 件）</text>
+<text x="1410.4" y="1739.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在表里怎么放（先谈）、直接在新的表上写、和自由建模来</text>
+<text x="1410.4" y="1758.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">回转、对齐引擎接上。</text>
+<rect x="40.0" y="1857.0" width="674.3" height="144.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="54.0" y="1877.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
+<text x="54.0" y="1910.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">还有 12 件没排进站</text>
+<text x="54.0" y="1937.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">七样里剩下的三件：画风切换、复制粘贴、口岸（导入导出）。</text>
+<text x="54.0" y="1956.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">上岸前多半还要的九件（算不算你定）：摆放的面板、「在哪一层 / 选中谁」的住处、修改锁、老界面搬家、步</text>
+<text x="54.0" y="1975.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">行和 VR、省事写法的欠账、文件格式下一版、删上一代三个库、合回主线发开发版。</text>
+<rect x="730.3" y="1857.0" width="582.3" height="144.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="744.3" y="1877.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
+<text x="744.3" y="1910.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">上岸之后</text>
+<text x="744.3" y="1937.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">把 three 换成自己写的；动画、绑骨、表情；大世界和跨文件引用（星际公民那个量级是定了</text>
+<text x="744.3" y="1956.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的目标）；财政部（自适应的规则，只有定义稿）；愿望单。</text>
+<rect x="1328.6" y="1857.0" width="444.2" height="144.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1342.6" y="1877.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1342.6" y="1910.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">测试</text>
+<text x="1342.6" y="1928.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">test/ 约 580 个脚本，6.5 万行（含夹具）</text>
+<text x="1342.6" y="1955.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">必须绿的：类型检查 + 常驻三样（公共乱走、存了再开、红线）。每个</text>
+<text x="1342.6" y="1974.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">想法配一条开发时每步对账的性质，挂在公共乱走上。</text>
+<text x="40.0" y="2031.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start">旁注：lib 约 10,500 行 · src 约 107,700 行（其中旧的画画 24,500、老的编辑器 21,500、老的两个内核 11,200）· 数是 2026-11-28 在 foundation-1 的 aa6c1a42 上用脚本数的。</text>
+<text x="40.0" y="2051.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start">没画的：每一件的做法、讨论的细节（在计划页和列的登记册里）。画的人：Claude Opus 5.5，2026-11-28；生成脚本 = ai-docs/20261128-big-picture.gen.py。</text>
+</svg>
