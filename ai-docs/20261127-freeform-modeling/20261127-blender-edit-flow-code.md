@@ -301,3 +301,29 @@ void EDBM_mesh_load_ex(Main *bmain, Object *ob, bool free_data)
 ```
 
 存盘前（`source/blender/editors/util/ed_util.cc` 第 319 行起 `ED_editors_flush_edits_ex`）：对所有正在编辑的物体做一次上面的写回。
+
+## 5. Blender 为什么不把编辑态直接存盘（user 11-27 1.894 问；事实 = 读了原文）
+
+官方开发者文档 `blender-developer-docs` 仓 `docs/features/objects/mesh/mesh.md`（https://projects.blender.org/blender/blender-developer-docs ，2026-11-27 拉的）：
+
+> Blender uses two main data structures for meshes:
+> - `Mesh`: The main data structure associated with the `ID_ME` data-block type. Focuses on performance with many elements. …
+> - `BMesh`: Edit mode data structure that prioritizes implementation of small topology-changing operations
+
+> Meshes use data structures oriented around a struct of arrays paradigm. One idea behind that design is to decrease the amount of memory accessed in hot loops that generally only deal with a few data elements at a time. It also allows using generic algorithms that aren't necessarily only designed for mesh.
+
+> It's important to distinguish this topology mapping, the core "first principle" data that everything else is based off of from maps like "which face is this corner a part of?" that can always be recreated from the basic data.
+
+BMesh 头文件 `source/blender/bmesh/bmesh.hh`：
+
+> There can be more than one edge between two vertices in BMesh, though the rest of Blender (i.e. DNA and evaluated Mesh) does not support this. So it should only occur temporarily during editing operations.
+
+> There are some situations where you need 2-sided faces … such faces should only be used as intermediary steps, and should not end up in the final mesh.
+
+同仓 `docs/features/objects/mesh/bmesh.md`：
+
+> BMesh is a non-manifold boundary representation. It was designed to replace the current, limited EditMesh structure …
+
+> As part of the original design, BMesh would be capable of handling multiple boundaries for a single face, which would allow for holes in faces. This has become a non-goal of the first BMesh feature merge, as we have chosen instead to stabilize the existing BMesh feature set to prepare for the first BMesh merge.
+
+读法（推理）：Mesh 不只是存盘格式，是编辑模式以外一切的工作形态（元素多时要快）；BMesh 只给正在编辑的网格，允许其余地方不认的中间态；编辑时另一份结构在 BMesh 之前（EditMesh）就有。对照我们：第 62 刀第十一节「加三：三圈只给要编辑的东西装」、存盘不写运行时的列，是一套数组里分存的一半和编辑时才装的列（faber-leaf 同）；中间态那一条对应 1.884「几何公理不归元婴」。
