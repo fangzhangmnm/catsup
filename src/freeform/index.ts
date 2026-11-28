@@ -13,6 +13,7 @@ import { STRUCTURE } from "./kernel/edit-mesh-on-asset.ts";
 import type { DerivedEditTimeSpec, Rule } from "../../lib/asset-workpiece/index.ts";
 import { openShapeDisplay } from "./display.ts";
 import { openSnapShapes } from "./snap-shape.ts";
+import { openDerivedTriMeshes } from "./derived-tri-mesh.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./tools/transform.ts";
 import { ERASE_TOOL } from "./tools/erase.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
@@ -20,6 +21,8 @@ import { INSET_TOOL } from "./tools/inset.ts";
 
 // 注册单的形状照 document 的注册单写（新的线里别处不许 import lib/document，类型也不许）：命令 + derived 钩子（钩子拿到的 src 有 reader 和 addPerAsset）。
 type AddPerAsset = Parameters<typeof openSnapShapes>[0]["addPerAsset"];
+/** derived 钩子拿到的 src 里这个模块用的那几样：读的面、照戳留一份、开账、名单（三角形的缓存 derived-tri-mesh.ts 用后两样；上岸表第 10 件，edited 2026-11-28 by Claude Fable 5.2）。 */
+type DerivedSrc = { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset } & Parameters<typeof openDerivedTriMeshes>[0];
 export interface FreeformRegistration {
   readonly name: string;
   /** 第 62 刀：derivedEditTime 列（网格体的三圈；不进文件，打开时从真相建）。按类型。 */
@@ -29,7 +32,7 @@ export interface FreeformRegistration {
   commands(reg: CommandRegistry<AssetWriter>): void;
   /** 第 64 刀：几何规矩不拦落定（user 1.920），交回空的；三圈对不对只在开发时由名单那一行查。 */
   rules(): readonly Rule[];
-  derived(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }): { readonly ShapeDisplay: ReturnType<typeof openShapeDisplay>; readonly SnapShapes: ReturnType<typeof openSnapShapes> };
+  derived(src: DerivedSrc): { readonly ShapeDisplay: ReturnType<typeof openShapeDisplay>; readonly SnapShapes: ReturnType<typeof openSnapShapes> };
 }
 
 export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly Tool[] } = Object.freeze({
@@ -39,8 +42,9 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
     builtinColumns: Object.freeze({ definitions: Object.freeze(Object.entries(STRUCTURE).flatMap(([d, cs]) => cs.map((c) => `${d}.${c}`))) }),
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],
-    derived(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }) {
-      return { ShapeDisplay: openShapeDisplay(src.reader), SnapShapes: openSnapShapes(src) };   // 第 62 刀第 5 步：MeshRead 退了，两样都直接开底座
+    derived(src: DerivedSrc) {
+      const tris = openDerivedTriMeshes(src);   // 三角形的缓存：名单上 DerivedTriMesh；显示和能吸的样子读同一份，不各切一遍
+      return { ShapeDisplay: openShapeDisplay(src.reader, tris), SnapShapes: openSnapShapes(src, tris) };
     },
   }),
   tools: Object.freeze([MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL] as Tool[]),

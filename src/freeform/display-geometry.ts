@@ -18,13 +18,15 @@
 //   自己那套邻接（两个点 → 边的 Map、环上位置 → 边、边 → 面）换成名单上照戳留着的 MeshRead 里的成批数组（mesh-read.ts）；三角形和法向问中层（kernel/face-geometry.ts 的
 //   faceTriangles / faceNormal，对着底座的读 MeshView）；位置、标记、藏没藏当场读表。和改之前画出来不一样的只有设计第六节那一处：四边形、凸的多边形固定从第一个角扇（凹的才换）。
 //   每次算完不留：位置换成米、每个环上位置的点、每张面的三角形，都是这一趟里的草稿。
+// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点的位置（米）、每张面的一圈、法向、三角形不再自己算，读三角形的缓存（derived-tri-mesh.ts，和能吸的样子同一份）；
+//   这里只剩显示自己的事：藏没藏、扇内法向（平滑）、照材质分段、线。三角形的绕向由切面的函数保证，这里不再对调。
 // 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了——直接开底座（MeshView），只查三圈的列在不在（不在 = 读不懂，原因问 buildAdjacency）。
 //   每张面的一圈角 = view.ringCorners；环上位置的边 = 角起头的那条边（corner.edge；面上的每条边边表里都有一行，所以没有「补出来的边」了）；
 //   边挨着的面 = 这一趟里照环上位置数两趟（CSR，照面的行号升序，同改之前）。边上的结构毛病（两头空着、指着死点）由打开时的从头建和每一步的规矩管，这里不再查。
 import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
 import { MESH_COLUMNS, type MeshTables } from "../../lib/mesh/index.ts";
 import type { MeshView } from "./kernel/edit-mesh.ts";
-import { faceNormal, faceTriangles } from "./kernel/face-geometry.ts";
+import type { DerivedTriMesh } from "./derived-tri-mesh.ts";
 
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 export const READ_COLUMNS: readonly string[] = Object.freeze([
@@ -48,9 +50,9 @@ const bad = (detail: string): { readonly kind: "unreadable"; readonly detail: st
 const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给；view = 同一样东西的底座的读（kernel/edit-mesh-on-asset.ts meshViewOrWhy；
- *  读不懂 = 原因那一句）。不抛：什么毛病都交回 unreadable。 */
-export function displayGeometry(geo: MeshTables, smoothDefault: unknown, view: MeshView | string): DisplayResult {
-  try { return compute(geo, smoothDefault, view); } catch (e) {
+ *  读不懂 = 原因那一句）；tris = 同一样东西此刻的三角形缓存（derived-tri-mesh.ts；读不懂 = 原因那一句）。不抛：什么毛病都交回 unreadable。 */
+export function displayGeometry(geo: MeshTables, smoothDefault: unknown, view: MeshView | string, tris: DerivedTriMesh | string): DisplayResult {
+  try { return compute(geo, smoothDefault, view, tris); } catch (e) {
     // 照规矩走不到这里（下面每一样先查过）；真走到了也不往外抛，交回读不懂、说是什么
     return bad(`internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`);
   }
@@ -63,11 +65,11 @@ export function markerOf(geo: MeshTables, domain: string, name: string, rows: nu
   return (r) => r < rows && (!h || h[r] !== 0) && v[r] !== 0;
 }
 
-function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | string): DisplayResult {
-  // ---- 认不认得出：开底座时说了（三圈不在 = 从头建交回的原因）；smooth_default
+function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | string, tm: DerivedTriMesh | string): DisplayResult {
+  // ---- 认不认得出：开底座时说了；三角形的缓存说了（一个点都没有、太大、坐标不是有限的数）；smooth_default
   if (typeof view === "string") return bad(view);
+  if (typeof tm === "string") return bad(tm);
   const domains = geo.domains();
-  if (!domains.includes("point")) return bad("there are no points");   // 一个点都没有：没有可画的（同改之前：交回读不懂 = 不出几何）
   const col = (domain: string, name: string) => (domains.includes(domain) ? geo.columns(domain).find((c) => c.name === name) : undefined);
   let mode: "hard" | "smooth" | "angle" = DEFAULT_SMOOTH.mode, deg = DEFAULT_SMOOTH.angle;
   if (smoothDefault !== undefined) {
@@ -76,25 +78,11 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
     mode = s.mode; deg = s.angle;
   }
   const cosMin = Math.cos((deg * Math.PI) / 180) - 1e-12;
-  // ---- 个数和编号先查一遍（坏的输入不抛、不卡、不乱开数组；先后同改之前）
-  const nP = geo.rows("point"), nC = geo.rows("corner"), nF = geo.rows("face"), nE = geo.rows("edge");
-  if (nC > MAX_CELLS / 9 || nE + nC > MAX_CELLS / 6 || nP > MAX_CELLS / 3) return bad("too large");
-  const q = geo.column("point", "position");
-  for (let p = 0; p < nP; p++) if (geo.alive("point", p)) for (let k = 0; k < 3; k++) if (!Number.isFinite(q[3 * p + k])) return bad(`point ${p} has a coordinate that is not a finite number`);
-  // ---- 流：点换成米（双精度）、每个环上位置的点、每个环上位置在哪张面（这一趟的草稿）
-  const P = new Float64Array(3 * nP);
-  // 换成米只在底座一处（第 62 刀顺手的一处：不再自己乘 1e-6）：活着的点成批问 pointsAt，死了的行留 0（不被读）
-  { const liveP: number[] = []; for (let p = 0; p < nP; p++) if (view.pointAlive(p)) liveP.push(p);
-    const m = new Float64Array(3 * liveP.length); view.pointsAt(liveP, m);
-    for (let i = 0; i < liveP.length; i++) { const o = 3 * liveP[i]; P[o] = m[3 * i]; P[o + 1] = m[3 * i + 1]; P[o + 2] = m[3 * i + 2]; } }
-  // 每张面的一圈角（照先后，从第一个角起）、环上位置起头的那条边：直接问底座
-  const start = new Int32Array(nF + 1);
-  let rcList: number[] = [];
-  for (let f = 0; f < nF; f++) { if (view.faceAlive(f)) for (const c of view.ringCorners(f)) rcList.push(c); start[f + 1] = rcList.length; }
-  const rc = Int32Array.from(rcList); rcList = [];
-  const st = { start }, nR = rc.length;
-  const cpr = new Int32Array(nR), posFace = new Int32Array(nR), ringEdge = new Int32Array(nR);
-  for (let k = 0; k < nR; k++) cpr[k] = view.cornerPoint(rc[k]);
+  // ---- 点在哪、每张面的一圈、法向、三角形：都读三角形的缓存（derived-tri-mesh.ts；个数太大、坐标不是有限的数在那里查过）
+  const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge");
+  const P = tm.position, st = { start: tm.ringStart }, rc = tm.ringCorner, cpr = tm.ringPoint, nR = rc.length, N = tm.normal;
+  // 每个环上位置在哪张面、起头的那条边（问底座）：这一趟的草稿
+  const posFace = new Int32Array(nR), ringEdge = new Int32Array(nR);
   for (let f = 0; f < nF; f++) for (let k = st.start[f]; k < st.start[f + 1]; k++) posFace[k] = f;
   for (let k = 0; k < nR; k++) {
     const e = view.cornerEdge(rc[k]);
@@ -102,29 +90,12 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
     ringEdge[k] = e;
   }
   const startOf = (f: number): number => st.start[f], endOf = (f: number): number => st.start[f + 1];
-  // ---- 面：活的、至少三个角的进邻接（ring）；法向 = 中层的 faceNormal（Newell 归一），面积是零的 formed = 0、不出三角形
-  //       三角形：画出来的面（formed、没藏、切得开）问中层的 faceTriangles（顺手交法向，同一次读进来的点），环上的位置三个一组记在这一趟的草稿里
-  const N = new Float64Array(3 * nF), formed = new Uint8Array(nF), ring = new Uint8Array(nF), fN = new Float64Array(3);
+  // ---- 藏着的面不出三角形（法向照样参加平滑）；藏不藏是显示自己读的列，缓存不认识
   const hideE = new Uint8Array(nE), hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
   for (let e = 0; e < nE; e++) if (he(e)) hideE[e] = 1;
-  const triStart = new Int32Array(nF + 1);
-  let tri = new Int32Array(Math.max(16, 3 * nR)), nTri = 0, buf = new Int32Array(48);
-  for (let f = 0; f < nF; f++) {
-    triStart[f] = nTri;
-    if (!geo.alive("face", f) || endOf(f) - startOf(f) < 3) continue;
-    ring[f] = 1;
-    const m = endOf(f) - startOf(f), hidden = hf(f);
-    if (buf.length < 3 * m) buf = new Int32Array(3 * m);
-    let t = 0;
-    if (hidden) { const n = faceNormal(view, f); fN[0] = n[0]; fN[1] = n[1]; fN[2] = n[2]; } else t = faceTriangles(view, f, buf, fN);
-    if (fN[0] === 0 && fN[1] === 0 && fN[2] === 0) continue;
-    N[3 * f] = fN[0]; N[3 * f + 1] = fN[1]; N[3 * f + 2] = fN[2]; formed[f] = 1;
-    if (hidden) continue;
-    if (3 * (nTri + t) > tri.length) { const g = new Int32Array(Math.max(2 * tri.length, 3 * (nTri + t))); g.set(tri); tri = g; }
-    tri.set(buf.subarray(0, 3 * t), 3 * nTri); nTri += t;
-  }
-  triStart[nF] = nTri;
-  const triCount = nTri;
+  const drawn = new Uint8Array(nF);
+  let triCount = 0;
+  for (let f = 0; f < nF; f++) if (tm.triCount[f] > 0 && !hf(f)) { drawn[f] = 1; triCount += tm.triCount[f]; }
   if (9 * triCount > MAX_CELLS) return bad("too large");
   const ep = nE ? geo.column("edge", "point") : new Int32Array(0), nAll = nE;
   const endA = (e: number): number => ep[2 * e], endB = (e: number): number => ep[2 * e + 1];
@@ -211,7 +182,7 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
     ? ((v, h) => (f: number): number => (!h || h[f] !== 0 ? v[f] : -1))(geo.column("face", "material_slot"), geo.has("face", "material_slot"))
     : () => -1;
   const slots = new Map<number, number[]>();
-  for (let f = 0; f < nF; f++) if (triStart[f + 1] > triStart[f]) { const sl = slotOf(f); let a = slots.get(sl); if (!a) slots.set(sl, (a = [])); a.push(f); }
+  for (let f = 0; f < nF; f++) if (drawn[f]) { const sl = slotOf(f); let a = slots.get(sl); if (!a) slots.set(sl, (a = [])); a.push(f); }
   const triFace = new Int32Array(triCount);   // 第三十三刀：每个三角形来自哪张面（面那张表的行号）
   const position = new Float64Array(9 * triCount), normal = new Float32Array(9 * triCount), groups: { slot: number; start: number; count: number }[] = [];
   const nrm = new Float64Array(3);
@@ -219,14 +190,11 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
   for (const sl of [...slots.keys()].sort((x, y) => x - y)) {
     const start = o / 3;
     for (const f of slots.get(sl)!) {
-      const s = startOf(f), n0 = 3 * f;
-      for (let t = triStart[f]; t < triStart[f + 1]; t++) {
-        const a = tri[3 * t], b0 = tri[3 * t + 1], c0 = tri[3 * t + 2];
+      const s = startOf(f);
+      for (let t = tm.triStart[f], end = t + tm.triCount[f]; t < end; t++) {
         triFace[o / 9] = f;
-        const pa = 3 * cpr[s + a], pb = 3 * cpr[s + b0], pc = 3 * cpr[s + c0];
-        const ux = P[pb] - P[pa], uy = P[pb + 1] - P[pa + 1], uz = P[pb + 2] - P[pa + 2], vx = P[pc] - P[pa], vy = P[pc + 1] - P[pa + 1], vz = P[pc + 2] - P[pa + 2];
-        const flip = (uy * vz - uz * vy) * N[n0] + (uz * vx - ux * vz) * N[n0 + 1] + (ux * vy - uy * vx) * N[n0 + 2] < 0;   // 绕向 = 面的绕向
-        for (const j of flip ? [a, c0, b0] : [a, b0, c0]) {
+        for (let i = 0; i < 3; i++) {   // 绕向 = 面的绕向（缓存交出来就是）
+          const j = tm.tri[3 * t + i];
           const p = 3 * cpr[s + j];
           position[o] = P[p]; position[o + 1] = P[p + 1]; position[o + 2] = P[p + 2];
           fan(f, j, nrm);
@@ -239,19 +207,19 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
   }
 
   // ---- 线：每条活的、没藏的边一段（按行号）
-  const drawn: number[] = [];
+  const lineOf: number[] = [];
   for (let e = 0; e < nAll; e++) {
     if (e < nE && (!geo.alive("edge", e) || hideE[e])) continue;
     if (endA(e) === endB(e)) continue;   // 两端是同一个点：没有长度，不出
-    drawn.push(e);
+    lineOf.push(e);
   }
-  const L = drawn.length, lineEdge = new Int32Array(L), A = new Float64Array(3 * L), B = new Float64Array(3 * L), W1 = new Float32Array(3 * L), W2 = new Float32Array(3 * L), flag = new Uint8Array(L), seam = new Uint8Array(L);
+  const L = lineOf.length, lineEdge = new Int32Array(L), A = new Float64Array(3 * L), B = new Float64Array(3 * L), W1 = new Float32Array(3 * L), W2 = new Float32Array(3 * L), flag = new Uint8Array(L), seam = new Uint8Array(L);
   const inward = (f: number, e: number, out: Float32Array, at: number): void => {
     const a = 3 * endA(e), b = 3 * endB(e), dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], n = 3 * f, sg = dirAlong(f, e);
     out[at] = sg * (N[n + 1] * dz - N[n + 2] * dy); out[at + 1] = sg * (N[n + 2] * dx - N[n] * dz); out[at + 2] = sg * (N[n] * dy - N[n + 1] * dx);
   };
   for (let i = 0; i < L; i++) {
-    const e = drawn[i], a = 3 * endA(e), b = 3 * endB(e);
+    const e = lineOf[i], a = 3 * endA(e), b = 3 * endB(e);
     lineEdge[i] = e;   // 第三十三刀：边那张表的行号（第 62 刀起面上的每条边边表里都有一行，没有 -1 了）
     for (let k = 0; k < 3; k++) { A[3 * i + k] = P[a + k]; B[3 * i + k] = P[b + k]; }
     const nfs = fCount(e);   // 没有面的边（零面）：两侧往里的方向都是 0

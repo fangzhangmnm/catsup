@@ -4,6 +4,8 @@
 // 第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5）：不再读切好的那一份（删了），改从公共服务出——名单上的 MeshRead（每张面的一圈角）+ 底座的读 + 中层的
 //   faceTriangles / faceNormal（和显示同一个函数：吸得到的 = 画出来的）；位置、藏没藏当场读表。样子自己的形状这一回不改。
 // 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了——直接开底座（meshViewOrWhy，只查三圈的列在不在）；每张面的一圈角问底座。
+// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点在哪、每张面的一圈、法向、三角形读三角形的缓存（derived-tri-mesh.ts，和显示同一份），不再自己开底座、自己切；
+//   这里只剩样子自己的事：藏没藏、线段、每张面的平面和平不平、把行号换成样子里的号。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Json } from "../../lib/undo/index.ts";
 import { meshTablesOf } from "../../lib/mesh/index.ts";
@@ -11,34 +13,20 @@ import { COPLANAR_TOL_DEFAULT } from "../../lib/exact-math/vec3.ts";
 import type { SnapShape } from "../snap/shape.ts";
 import type { SnapShapes } from "../snap/cache.ts";
 import { markerOf } from "./display-geometry.ts";
-import { meshViewOrWhy } from "./kernel/edit-mesh-on-asset.ts";
-import { faceTriangles } from "./kernel/face-geometry.ts";
+import type { DerivedTriMesh, DerivedTriMeshes } from "./derived-tri-mesh.ts";
 
-/** 读不出来（不是认识的种类、几何读不懂）= null。 */
-export function snapShapeOf(reader: AssetReader, asset: Guid): SnapShape | null {
+/** 读不出来（不是认识的种类、几何读不懂）= null。tris = 这样东西的三角形（derived-tri-mesh.ts：留着的那一份，或者从头算的一份）。 */
+export function snapShapeOf(reader: AssetReader, asset: Guid, tris: (g: Guid) => DerivedTriMesh | string): SnapShape | null {
   switch (reader.find(asset, ["definition_type"])) {   // 照路读（大刀第四十三刀：照戳留着的时候拿到的是窄的读法，整份 JSON 不给读）
-    case "mesh": return meshShape(reader, asset);
+    case "mesh": return meshShape(reader, asset, tris(asset));
     default: return null;
   }
 }
 
-const MAX_CELLS = 2 ** 27;   // 同显示几何：太大 = 读不懂
-function meshShape(reader: AssetReader, asset: Guid): SnapShape | null {
-  const geo = meshTablesOf(reader, asset), view = meshViewOrWhy(reader, asset);
-  if (typeof view === "string" || !geo.domains().includes("point")) return null;   // 显示读不懂的，这里也不出（和改之前一样）
-  const nP = geo.rows("point"), nC = geo.rows("corner"), nF = geo.rows("face"), nE = geo.rows("edge");
-  if (nC > MAX_CELLS / 9 || nE + nC > MAX_CELLS / 6 || nP > MAX_CELLS / 3) return null;
-  const q = geo.column("point", "position");
-  for (let p = 0; p < nP; p++) if (geo.alive("point", p)) for (let k = 0; k < 3; k++) if (!Number.isFinite(q[3 * p + k])) return null;
-  const P = new Float64Array(3 * nP);
-  // 换成米只在底座一处（第 62 刀顺手的一处：不再自己乘 1e-6）：活着的点成批问 pointsAt，死了的行留 0（不被读）
-  { const liveP: number[] = []; for (let p = 0; p < nP; p++) if (view.pointAlive(p)) liveP.push(p);
-    const m = new Float64Array(3 * liveP.length); view.pointsAt(liveP, m);
-    for (let i = 0; i < liveP.length; i++) { const o = 3 * liveP[i]; P[o] = m[3 * i]; P[o + 1] = m[3 * i + 1]; P[o + 2] = m[3 * i + 2]; } }
-  // 每张面的一圈角（照先后，从第一个角起）：问底座
-  const start = new Int32Array(nF + 1), ring: number[] = [];
-  for (let f = 0; f < nF; f++) { if (view.faceAlive(f)) for (const c of view.ringCorners(f)) ring.push(c); start[f + 1] = ring.length; }
-  const rc = Int32Array.from(ring), cp = nC ? geo.column("corner", "point") : new Int32Array(0);
+function meshShape(reader: AssetReader, asset: Guid, tm: DerivedTriMesh | string): SnapShape | null {
+  if (typeof tm === "string") return null;   // 显示读不懂的，这里也不出（同一份三角形说的）
+  const geo = meshTablesOf(reader, asset);
+  const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge"), P = tm.position, start = tm.ringStart, rp = tm.ringPoint, N = tm.normal;
   const hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
   // 点：活着的
   const idx = new Int32Array(nP).fill(-1);
@@ -55,38 +43,23 @@ function meshShape(reader: AssetReader, asset: Guid): SnapShape | null {
     if (!geo.alive("edge", e) || he(e) || ep[2 * e] === ep[2 * e + 1]) continue;
     ends[2 * s] = idx[ep[2 * e]]; ends[2 * s + 1] = idx[ep[2 * e + 1]]; srow[s++] = e;
   }
-  // 面：画出来的（活着、至少三个角、没藏、中层切得出三角形的）；三角形和法向问中层，和显示同一个函数
-  const triStart = new Int32Array(nF + 1), N = new Float64Array(3 * nF);
-  let tri = new Int32Array(Math.max(16, 3 * rc.length)), nTri = 0, buf = new Int32Array(48), nf = 0, nl = 0;
-  const nrm = new Float64Array(3);
-  for (let f = 0; f < nF; f++) {
-    triStart[f] = nTri;
-    const m = start[f + 1] - start[f];
-    if (m < 3 || !geo.alive("face", f) || hf(f)) continue;
-    if (buf.length < 3 * m) buf = new Int32Array(3 * m);
-    const t = faceTriangles(view, f, buf, nrm);   // 顺手交法向（同一次读进来的点）
-    if (!t) continue;
-    const n = nrm;
-    if (3 * (nTri + t) > tri.length) { const g = new Int32Array(Math.max(2 * tri.length, 3 * (nTri + t))); g.set(tri); tri = g; }
-    tri.set(buf.subarray(0, 3 * t), 3 * nTri); nTri += t;
-    N[3 * f] = n[0]; N[3 * f + 1] = n[1]; N[3 * f + 2] = n[2];
-    nf++; nl += m;
-  }
-  triStart[nF] = nTri;
-  const triCount = nTri;
+  // 面：画出来的（切出了三角形、没藏的）；藏不藏是这里自己读的列，三角形的缓存不认识
+  const shown = (f: number): boolean => tm.triCount[f] > 0 && !hf(f);
+  let nf = 0, nl = 0, triCount = 0;
+  for (let f = 0; f < nF; f++) if (shown(f)) { nf++; nl += start[f + 1] - start[f]; triCount += tm.triCount[f]; }
   const loopStart = new Int32Array(nf + 1), loop = new Int32Array(nl), plane = new Float64Array(4 * nf), planar = new Uint8Array(nf), frow = new Int32Array(nf);
   const corners = new Int32Array(3 * triCount), tface = new Int32Array(triCount);
   const tol = COPLANAR_TOL_DEFAULT;
   for (let f = 0, i = 0, at = 0, t = 0; f < nF; f++) {
-    if (triStart[f + 1] === triStart[f]) continue;
-    const s0 = start[f], m = start[f + 1] - s0, pt = (j: number): number => cp[rc[s0 + j]];
+    if (!shown(f)) continue;
+    const s0 = start[f], m = start[f + 1] - s0, pt = (j: number): number => rp[s0 + j];
     let cx = 0, cy = 0, cz = 0;
     for (let j = 0; j < m; j++) { const p = 3 * pt(j); loop[at + j] = idx[pt(j)]; cx += P[p]; cy += P[p + 1]; cz += P[p + 2]; }
     const nx = N[3 * f], ny = N[3 * f + 1], nz = N[3 * f + 2], d = (nx * cx + ny * cy + nz * cz) / m;
     let flat = 1;
     for (let j = 0; j < m && flat; j++) { const p = 3 * pt(j); if (Math.abs(nx * P[p] + ny * P[p + 1] + nz * P[p + 2] - d) > tol) flat = 0; }
     plane[4 * i] = nx; plane[4 * i + 1] = ny; plane[4 * i + 2] = nz; plane[4 * i + 3] = d; planar[i] = flat; frow[i] = f;
-    for (let k = triStart[f]; k < triStart[f + 1]; k++) { corners[3 * t] = idx[pt(tri[3 * k])]; corners[3 * t + 1] = idx[pt(tri[3 * k + 1])]; corners[3 * t + 2] = idx[pt(tri[3 * k + 2])]; tface[t++] = i; }
+    for (let k = 3 * tm.triStart[f], e = k + 3 * tm.triCount[f]; k < e; k += 3) { corners[3 * t] = idx[pt(tm.tri[k])]; corners[3 * t + 1] = idx[pt(tm.tri[k + 1])]; corners[3 * t + 2] = idx[pt(tm.tri[k + 2])]; tface[t++] = i; }
     at += m; loopStart[++i] = at;
   }
   return {
@@ -109,8 +82,11 @@ function shapePhoto(s: SnapShape | null): Json {
     faces: { count: s.faces.count, loopStart: a(s.faces.loopStart), loop: a(s.faces.loop), plane: a(s.faces.plane), planar: a(s.faces.planar), row: a(s.faces.row) },
     tris: { count: s.tris.count, corners: a(s.tris.corners), face: a(s.tris.face) } };
 }
-/** 开这份 document 的样子：一份 document 只开一次（名字重了 = 抛）。不承重：规矩和写之前都不问它。 */
-export function openSnapShapes(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }): SnapShapes {
-  const kept = src.addPerAsset<SnapShape | null>("SnapShape", { compute: (r, g) => snapShapeOf(r, g), photo: shapePhoto, loadBearing: false });
-  return { get: (g) => kept.get(g), close: () => kept.close(), fresh: (g) => snapShapeOf(src.reader, g) };
+/** 开这份 document 的样子：一份 document 只开一次（名字重了 = 抛）。不承重：规矩和写之前都不问它。
+ *  tris = 这份 document 的三角形缓存。留着的样子（get）从留着的三角形出——显示也读那一份；fresh（别人拍「从头算的」照片用）从从头算的三角形出。
+ *  名单上 SnapShape 这一行自己「从头算的」那张照片，三角形读的也是留着的那一份（照戳留一份的机制只收一个算法，分不出是哪一头在问）：
+ *  三角形留着的对不对，由名单上 DerivedTriMesh 那一行自己对。 */
+export function openSnapShapes(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }, tris: DerivedTriMeshes): SnapShapes {
+  const kept = src.addPerAsset<SnapShape | null>("SnapShape", { compute: (r, g) => snapShapeOf(r, g, tris.get), photo: shapePhoto, loadBearing: false });
+  return { get: (g) => kept.get(g), close: () => kept.close(), fresh: (g) => snapShapeOf(src.reader, g, tris.fresh) };
 }

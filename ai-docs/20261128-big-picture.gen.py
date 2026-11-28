@@ -168,7 +168,7 @@ READ = [
     dict(status="yellow", title="吸附和对齐", where="src/snap 15 个 1,940 行",
          body=["自由建模的吸附接上了；硬表面的对齐引擎没接。"]),
     dict(status="green", title="显示", where="src/workpiece-view 3 个 333 行 · 画风 src/look 2 个 265 行",
-         body=["听元婴每次发布，算出引擎要重拿哪几份；自己不留几何。选中的标记也在这里。"]),
+         body=["听元婴每次发布，算出引擎要重拿哪几份；自己不留几何。选中的标记也在这里。", "三角形只切一份（自由建模里的三角形缓存）：显示、吸附、拾取都读它；只挪点时只补碰到的面。"]),
     dict(status="green", title="渲染引擎（Minccino）", tag="新旧两个页面都用",
          where="src/minccino 36 个 4,371 行",
          body=["照内部库的边界写。里面有 VR 的两只眼睛画面，新页面没开；材质只有架子。"]),
