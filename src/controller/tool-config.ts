@@ -33,7 +33,15 @@ interface OptionShown {
   readonly shownWhen?: { readonly key: string; readonly in: readonly string[] };
   /** 这个选项有自己的控件、不进工具条（画画的大小 / 浓度 = 左栏 dial 那两根竖滑条，1-7）。值、存法照旧在这张表里。 */
   readonly elsewhere?: boolean;
+  /** 只在选区是这几种样子时露（user 11-28「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」；Claude Opus 5.5）。
+   *  选区的样子 = 现在这一层里选中的最高那种图元：有面 = face；没面有边 = edge；只有点 = point；什么都没选 = empty（selectionShape 算）。不写 = 不看选区。 */
+  readonly forSelection?: readonly SelectionShape[];
 }
+/** 选区的样子（工具条按它挑露哪几格）。 */
+export type SelectionShape = "face" | "edge" | "point" | "empty";
+/** 现在这一层的选区是哪一种样子：有面 = face，没面有边 = edge，只有点 = point，都没有 = empty。 */
+export const selectionShape = (sel: { readonly face: readonly number[]; readonly edge: readonly number[]; readonly point: readonly number[] } | null): SelectionShape =>
+  !sel ? "empty" : sel.face.length ? "face" : sel.edge.length ? "edge" : sel.point.length ? "point" : "empty";
 export interface EnumOption extends OptionShown {
   readonly kind: "enum";
   readonly label: string;
@@ -160,6 +168,10 @@ export function coerceOption(def: OptionDef, value: unknown): string | number | 
 }
 
 // ---------------- CatsUp 的表（SSoT）----------------
+/** 插入那格：有面、什么都没选（按在面上拖 = 插入）露插入的开关；没面有边 / 只有点露倒角的。 */
+const INSET_SEL: readonly SelectionShape[] = ["face", "empty"];
+const BEVEL_SEL: readonly SelectionShape[] = ["edge", "point"];
+
 export const TOOL_OPTIONS = {
   /** 新建（自由建模；纪元账本 FM182，user 10-27「然后能不能加一个新建的tool，就是拖动然后新建，可以马前炮和马后炮，如果你想用马前炮的尺寸就点击」）：
    *  新建什么 + 点一下时的尺寸（= 马前炮；拖 = 拖多大就多大）。尺寸 = 边长（立方体 / 平面）或直径（圆柱 / 圆锥 / 球），存米、按显示单位显示。马后炮（对齐 / 尺寸 / 段数）照右键新建那一套。 */
@@ -171,12 +183,26 @@ export const TOOL_OPTIONS = {
     size: { kind: "number", label: "点一下的尺寸", def: 1, min: 0.01, max: 10000, step: 0.01, quantity: { q: "length" }, scope: "session" },   // 量化以 min 为格点原点：min = step（0.001 / 0.1 会把 0.5 量成 0.501）
   },
   /** 插入（新页面「插入/倒角」那一格，id = offset；2026-11-28 Claude Opus 5.5，user「为新页面做，都接上」）：Blender 插入面板的几个开关，默认值同 Blender。宽度、抬高是拖出来 / 打出来的，落定后的小窗里改。 */
+  //   2026-11-28（Claude Opus 5.5，user「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」）：同一格里两件事，按选区的样子露——
+  //   有面 / 什么都没选（按在面上拖 = 插入）= 插入那五个；没面有边 = 倒边那一套；只有点 = 倒点那一套（没有沿边滑、斜接：Blender 倒点用不上）。
+  //   倒角那一套 = Blender 倒角调整面板的全套、默认值同 Blender；拖之前设好 = 这一下就照它倒，落定后的小窗从这里起头。宽度是拖出来 / 打出来的。
   offset: {
-    individual: { kind: "bool", label: "各自", def: false, scope: "session" },   // 关 = 区域（选的面当一整块，只插外圈；Blender 的默认）
-    even: { kind: "bool", label: "等宽", def: true, scope: "session" },
-    relative: { kind: "bool", label: "按边长", def: false, scope: "session" },
-    boundary: { kind: "bool", label: "破口也插", def: true, scope: "session", shownWhen: { key: "individual", in: ["false"] } },
-    edgeRail: { kind: "bool", label: "沿边滑", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] } },
+    individual: { kind: "bool", label: "各自", def: false, scope: "session", forSelection: INSET_SEL },   // 关 = 区域（选的面当一整块，只插外圈；Blender 的默认）
+    even: { kind: "bool", label: "等宽", def: true, scope: "session", forSelection: INSET_SEL },
+    relative: { kind: "bool", label: "按边长", def: false, scope: "session", forSelection: INSET_SEL },
+    boundary: { kind: "bool", label: "破口也插", def: true, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL },
+    edgeRail: { kind: "bool", label: "沿边滑", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL },
+    bevelOffsetType: { kind: "enum", label: "量法", values: [{ id: "offset", label: "偏移" }, { id: "width", label: "宽" }, { id: "depth", label: "深" }, { id: "percent", label: "百分比" }, { id: "absolute", label: "沿边" }], def: "offset", scope: "session", forSelection: BEVEL_SEL },
+    bevelSegments: { kind: "number", label: "段数", def: 1, min: 1, max: 1000, step: 1, scope: "session", forSelection: BEVEL_SEL },
+    bevelProfile: { kind: "number", label: "形状", def: 0.5, min: 0, max: 1, step: 0.05, scope: "session", forSelection: BEVEL_SEL },
+    bevelClamp: { kind: "bool", label: "夹住重叠", def: false, scope: "session", forSelection: BEVEL_SEL },
+    bevelLoopSlide: { kind: "bool", label: "沿边滑", def: true, scope: "session", forSelection: ["edge"] },
+    bevelMiterOuter: { kind: "enum", label: "外斜接", values: [{ id: "sharp", label: "尖" }, { id: "patch", label: "补块" }, { id: "arc", label: "圆弧" }], def: "sharp", scope: "session", forSelection: ["edge"] },
+    bevelMiterInner: { kind: "enum", label: "内斜接", values: [{ id: "sharp", label: "尖" }, { id: "arc", label: "圆弧" }], def: "sharp", scope: "session", forSelection: ["edge"] },
+    bevelSpread: { kind: "number", label: "内弧摊开", def: 0.1, min: 0, max: 10000, step: 0.01, quantity: { q: "length" }, scope: "session", shownWhen: { key: "bevelMiterInner", in: ["arc"] }, forSelection: ["edge"] },
+    bevelVmesh: { kind: "enum", label: "角上", values: [{ id: "adj", label: "网格填充" }, { id: "cutoff", label: "截断" }], def: "adj", scope: "session", forSelection: BEVEL_SEL },
+    bevelMarkSeam: { kind: "bool", label: "标接缝", def: false, scope: "session", forSelection: BEVEL_SEL },
+    bevelMarkSharp: { kind: "bool", label: "标硬边", def: false, scope: "session", forSelection: BEVEL_SEL },
   },
   // 下面这一组从老的 src/editor/tool-config.ts 原样搬来（大刀第四十二刀第 4 步，Claude Opus 5.5 2026-11-26）：底座读写，几把有手柄的工具共用，工具条不露。
   /** 操纵手柄（自由建模的移动 / 旋转 / 缩放；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos」「然后rotate scale也一样，单击选区可以弹gizmos，
@@ -224,11 +250,12 @@ export function withOption(stored: ToolOptionValues, tool: string, key: string, 
   if (v === undefined) return null;
   return { ...stored, [tool]: { ...optionRow(tool, stored), [key]: v } };
 }
-/** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露。 */
-export function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, mode: string): OptionEntry[] {
+/** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露、forSelection 不含选区现在的样子的不露。 */
+export function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, mode: string, sel: SelectionShape): OptionEntry[] {
   const defs = rowDefs(tool);
   if (!defs) return [];
   return Object.entries(defs)
-    .filter(([, def]) => !def.elsewhere && !(def.modes && !def.modes.includes(mode)) && !(def.shownWhen && !def.shownWhen.in.includes(String(row[def.shownWhen.key]))))
+    .filter(([, def]) => !def.elsewhere && !(def.modes && !def.modes.includes(mode)) && !(def.shownWhen && !def.shownWhen.in.includes(String(row[def.shownWhen.key])))
+      && !(def.forSelection && !def.forSelection.includes(sel)))
     .map(([key, def]) => ({ key, def, value: row[key] }));
 }

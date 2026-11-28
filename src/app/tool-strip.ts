@@ -7,13 +7,14 @@
 // 它是下游（user 1.709 / 1.710：界面不「拿东西」）：
 //   · 值住工作台的 tool_options 键（按编辑器场景记）；读、写都只经配置表旁边的纯函数（optionRow / withOption / optionEntries）。改了 = 写工作台，不自己存。
 //   · 开两本账：工作台的（tool_options、mode 这两格）和底座的（tool 这一栏），在同步点 take()，账上有它要的才重画；不每帧问。
+// 2026-11-28（Claude Opus 5.5）：也看选区的样子（配置表的 forSelection）：插入 / 倒角同一格，有面露插入的、有边 / 点露倒角的。
 // 正在就地打字（数值那一格点开了输入框）时不重画：照老的（fieldEditing），重画会把打到一半的字换掉。
 import { fieldControl, fieldEditing } from "./ui/field-control.ts";
 import type { UiPart } from "./ui-sync.ts";
 import type { ToolCursor } from "../tools/base.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { MODE, TOOL_OPTIONS_KEY } from "../workbench/keys.ts";
-import { optionEntries, optionRow, withOption } from "../controller/tool-config.ts";
+import { optionEntries, optionRow, withOption, type SelectionShape } from "../controller/tool-config.ts";
 
 export interface ToolStripDeps {
   /** 画这一条的地方（index.html 的 #toolStrip）。 */
@@ -25,14 +26,19 @@ export interface ToolStripDeps {
   readonly scene: string;
   /** 底座：只看手上是哪把工具、开它的账。 */
   readonly base: { readonly state: { readonly tool: string }; cursor(): ToolCursor };
+  /** 选区现在是哪一种样子（有面 / 有边 / 只有点 / 空；配置表的 forSelection 照它挑）。user 11-28「让工具条跟着这一下要做的事换」。 */
+  readonly selection: () => SelectionShape;
+  /** 文档的账（选中记在文档的列里）：账上有东西 = 重算选区的样子，样子变了才重画。 */
+  readonly docCursor: { take(): unknown; close(): void };
 }
 
 export function toolStripPart(d: ToolStripDeps): UiPart {
   const { root, panel, workbench: wb, scene, base } = d;
+  let shape = d.selection();
   const watched = new Set([`${TOOL_OPTIONS_KEY.name}@${scene}`, `${MODE.name}@${scene}`]);
   const wc = wb.cursor(), tc = base.cursor();
   const render = (): void => {
-    const tool = base.state.tool, entries = optionEntries(tool, optionRow(tool, wb.get(TOOL_OPTIONS_KEY, scene)), wb.get(MODE, scene));
+    const tool = base.state.tool, entries = optionEntries(tool, optionRow(tool, wb.get(TOOL_OPTIONS_KEY, scene)), wb.get(MODE, scene), shape);
     root.hidden = entries.length === 0;
     panel.hidden = Array.from(panel.children).every((c) => (c as HTMLElement).hidden);
     if (fieldEditing(root)) return;   // 正在就地打字：不重画
@@ -46,8 +52,10 @@ export function toolStripPart(d: ToolStripDeps): UiPart {
   return {
     sync() {
       const w = wc.take(), t = tc.take();
-      if (w?.some((x) => watched.has(x)) || t?.has("tool")) render();
+      let moved = false;
+      if (d.docCursor.take()) { const s2 = d.selection(); if (s2 !== shape) { shape = s2; moved = true; } }
+      if (moved || w?.some((x) => watched.has(x)) || t?.has("tool")) render();
     },
-    close() { wc.close(); tc.close(); },
+    close() { wc.close(); tc.close(); d.docCursor.close(); },
   };
 }

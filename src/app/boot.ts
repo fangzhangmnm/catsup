@@ -45,6 +45,7 @@ import { openWorkbench } from "../workbench/index.ts";
 import { EDITOR_CAMERA, MODE, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../workbench/keys.ts";
 import { optionRow, withOption } from "../controller/tool-config.ts";
 import { toolStripPart } from "./tool-strip.ts";
+import { selectionShape } from "../controller/tool-config.ts";
 import { afterthoughtPart } from "./afterthought-panel.ts";
 
 // ---------- 开机内容（临时，见文件头） ----------
@@ -269,7 +270,8 @@ for (const id of ["btnMenu", "btnSave", "modeSelect", "viewGizmo"]) document.get
 for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");
 
 const undoPart = undoButtonsPart();
-const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base });
+const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
+  selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.cursor({ json: true, tables: true }) });
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
 startUiLoop([toolbarPart(), undoPart, hintPart(), strip, afterPanel, drawPart()], draw);
 

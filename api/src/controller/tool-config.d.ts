@@ -15,7 +15,18 @@ interface OptionShown {
     };
     /** 这个选项有自己的控件、不进工具条（画画的大小 / 浓度 = 左栏 dial 那两根竖滑条，1-7）。值、存法照旧在这张表里。 */
     readonly elsewhere?: boolean;
+    /** 只在选区是这几种样子时露（user 11-28「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」；Claude Opus 5.5）。
+     *  选区的样子 = 现在这一层里选中的最高那种图元：有面 = face；没面有边 = edge；只有点 = point；什么都没选 = empty（selectionShape 算）。不写 = 不看选区。 */
+    readonly forSelection?: readonly SelectionShape[];
 }
+/** 选区的样子（工具条按它挑露哪几格）。 */
+export type SelectionShape = "face" | "edge" | "point" | "empty";
+/** 现在这一层的选区是哪一种样子：有面 = face，没面有边 = edge，只有点 = point，都没有 = empty。 */
+export declare const selectionShape: (sel: {
+    readonly face: readonly number[];
+    readonly edge: readonly number[];
+    readonly point: readonly number[];
+} | null) => SelectionShape;
 export interface EnumOption extends OptionShown {
     readonly kind: "enum";
     readonly label: string;
@@ -157,18 +168,21 @@ export declare const TOOL_OPTIONS: {
             readonly label: "各自";
             readonly def: false;
             readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
         };
         readonly even: {
             readonly kind: "bool";
             readonly label: "等宽";
             readonly def: true;
             readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
         };
         readonly relative: {
             readonly kind: "bool";
             readonly label: "按边长";
             readonly def: false;
             readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
         };
         readonly boundary: {
             readonly kind: "bool";
@@ -179,6 +193,7 @@ export declare const TOOL_OPTIONS: {
                 readonly key: "individual";
                 readonly in: readonly ["false"];
             };
+            readonly forSelection: readonly SelectionShape[];
         };
         readonly edgeRail: {
             readonly kind: "bool";
@@ -189,6 +204,140 @@ export declare const TOOL_OPTIONS: {
                 readonly key: "individual";
                 readonly in: readonly ["false"];
             };
+            readonly forSelection: readonly SelectionShape[];
+        };
+        readonly bevelOffsetType: {
+            readonly kind: "enum";
+            readonly label: "量法";
+            readonly values: readonly [{
+                readonly id: "offset";
+                readonly label: "偏移";
+            }, {
+                readonly id: "width";
+                readonly label: "宽";
+            }, {
+                readonly id: "depth";
+                readonly label: "深";
+            }, {
+                readonly id: "percent";
+                readonly label: "百分比";
+            }, {
+                readonly id: "absolute";
+                readonly label: "沿边";
+            }];
+            readonly def: "offset";
+            readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
+        };
+        readonly bevelSegments: {
+            readonly kind: "number";
+            readonly label: "段数";
+            readonly def: 1;
+            readonly min: 1;
+            readonly max: 1000;
+            readonly step: 1;
+            readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
+        };
+        readonly bevelProfile: {
+            readonly kind: "number";
+            readonly label: "形状";
+            readonly def: 0.5;
+            readonly min: 0;
+            readonly max: 1;
+            readonly step: 0.05;
+            readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
+        };
+        readonly bevelClamp: {
+            readonly kind: "bool";
+            readonly label: "夹住重叠";
+            readonly def: false;
+            readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
+        };
+        readonly bevelLoopSlide: {
+            readonly kind: "bool";
+            readonly label: "沿边滑";
+            readonly def: true;
+            readonly scope: "session";
+            readonly forSelection: readonly ["edge"];
+        };
+        readonly bevelMiterOuter: {
+            readonly kind: "enum";
+            readonly label: "外斜接";
+            readonly values: readonly [{
+                readonly id: "sharp";
+                readonly label: "尖";
+            }, {
+                readonly id: "patch";
+                readonly label: "补块";
+            }, {
+                readonly id: "arc";
+                readonly label: "圆弧";
+            }];
+            readonly def: "sharp";
+            readonly scope: "session";
+            readonly forSelection: readonly ["edge"];
+        };
+        readonly bevelMiterInner: {
+            readonly kind: "enum";
+            readonly label: "内斜接";
+            readonly values: readonly [{
+                readonly id: "sharp";
+                readonly label: "尖";
+            }, {
+                readonly id: "arc";
+                readonly label: "圆弧";
+            }];
+            readonly def: "sharp";
+            readonly scope: "session";
+            readonly forSelection: readonly ["edge"];
+        };
+        readonly bevelSpread: {
+            readonly kind: "number";
+            readonly label: "内弧摊开";
+            readonly def: 0.1;
+            readonly min: 0;
+            readonly max: 10000;
+            readonly step: 0.01;
+            readonly quantity: {
+                readonly q: "length";
+            };
+            readonly scope: "session";
+            readonly shownWhen: {
+                readonly key: "bevelMiterInner";
+                readonly in: readonly ["arc"];
+            };
+            readonly forSelection: readonly ["edge"];
+        };
+        readonly bevelVmesh: {
+            readonly kind: "enum";
+            readonly label: "角上";
+            readonly values: readonly [{
+                readonly id: "adj";
+                readonly label: "网格填充";
+            }, {
+                readonly id: "cutoff";
+                readonly label: "截断";
+            }];
+            readonly def: "adj";
+            readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
+        };
+        readonly bevelMarkSeam: {
+            readonly kind: "bool";
+            readonly label: "标接缝";
+            readonly def: false;
+            readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
+        };
+        readonly bevelMarkSharp: {
+            readonly kind: "bool";
+            readonly label: "标硬边";
+            readonly def: false;
+            readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
         };
     };
     /** 操纵手柄（自由建模的移动 / 旋转 / 缩放；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos」「然后rotate scale也一样，单击选区可以弹gizmos，
@@ -232,6 +381,6 @@ export declare function isToolOptionValues(v: unknown): v is ToolOptionValues;
 export declare function optionRow(tool: string, stored: ToolOptionValues): Record<string, OptionValue>;
 /** 改一格：交回新的整份（这把工具那一行全部明写），别的工具原样；表里没有这个选项、值不合法 = null（不改）。 */
 export declare function withOption(stored: ToolOptionValues, tool: string, key: string, value: unknown): ToolOptionValues | null;
-/** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露。 */
-export declare function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, mode: string): OptionEntry[];
+/** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露、forSelection 不含选区现在的样子的不露。 */
+export declare function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, mode: string, sel: SelectionShape): OptionEntry[];
 export {};

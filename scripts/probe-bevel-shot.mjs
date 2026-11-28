@@ -95,6 +95,21 @@ try {
   await page.click('#toolbar .tb-btn[data-tool="select"]');
   await page.waitForTimeout(700);
   await click(em);
+  // 2026-11-28（user「让工具条跟着这一下要做的事换」）：插入那一格、选着一条边 = 工具条露倒角的选项、不露插入的开关；选一张面 = 反过来
+  const strip = () => page.evaluate(() => { const r = document.getElementById("toolStrip"); return r && !r.hidden ? r.textContent : ""; });
+  await page.click('#toolbar .tb-btn[data-tool="offset"]'); await page.waitForTimeout(300);
+  { const t = await strip(); check(/量法/.test(t) && /段数/.test(t) && /外斜接/.test(t) && !/各自/.test(t), `选着边：工具条 = 倒角的选项（${t}）`); }
+  await page.screenshot({ path: path.join(out, "bevel-6-strip-edge.png") });
+  await page.click('#toolbar .tb-btn[data-tool="select"]'); await page.waitForTimeout(300);
+  await click(await scr({ x: 0, y: 0, z: 1 }));
+  await page.click('#toolbar .tb-btn[data-tool="offset"]'); await page.waitForTimeout(300);
+  { const t = await strip(); check(/各自/.test(t) && !/量法/.test(t), `选着面：工具条 = 插入的开关（${t}）`); }
+  await page.click('#toolbar .tb-btn[data-tool="select"]'); await page.waitForTimeout(300);
+  await click(await scr({ x: 0.5, y: 0.5, z: 1 }));
+  await page.click('#toolbar .tb-btn[data-tool="offset"]'); await page.waitForTimeout(300);
+  { const t = await strip(); check(/量法/.test(t) && !/外斜接/.test(t) && !/各自/.test(t), `只选着点：工具条 = 倒点的选项、没有斜接（${t}）`); }
+  await page.click('#toolbar .tb-btn[data-tool="select"]'); await page.waitForTimeout(300);
+  await click(em);
   await page.click('#toolbar .tb-btn[data-tool="offset"]');
   await page.waitForTimeout(700);
   await fire("pointermove", em.x, em.y, { ...M, buttons: 0 });   // 按在选中的那条边上（按在别的面上 = 插那张面，三分法）

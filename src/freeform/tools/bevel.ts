@@ -5,6 +5,8 @@
 //   · 打数 = 宽度（长度）。段数在落定后的小窗里改（同老的）；倒点没有段数。
 // 2026-11-28（上岸表第 51 件，算法换成全量照 Blender）：落定后的小窗照 Blender 倒角那个操作的调整面板，全套参数都在（倒点也有段数了）；
 //   百分比量法用另一格「百分比」（小窗没有「跟着另一格露不露」，宽和百分比两格都在，量法选百分比时用后者）。
+//   同日（user「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」）：倒角的设置在工具条上（配置表 offset 那一行的 bevel* 几格，
+//   选区没面有边 / 只有点时露），拖的时候照它倒，小窗从它起头；百分比量法时拖的距离按量宽那条边的长度换成百分之几，打数 = 百分数。
 //   · 落定后的提示：命令说的话照实说（跳过了几条 / 宽度被夹到多少 / 一样都没倒成）。
 import type { Call, CommandComment } from "../../../lib/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
@@ -56,9 +58,17 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   };
   const what = kind === "edges" ? `${rows.length} 条边` : `${rows.length} 个点`, verb = kind === "edges" ? "倒角" : "倒点";
   let width = 0, typed: number | null = null, last = at, done: number | null = null;
-  /** 落定后的小窗里调的那些（Blender 调整面板的全套）；拖的时候只用宽。 */
+  /** 宽度以外的那些（Blender 调整面板的全套）：起头 = 工具条上设好的（配置表 offset 那一行的 bevel* 几格；user 11-28「选了边或点就露倒角的选项」），落定后的小窗里再改。 */
   type Extra = Readonly<Record<string, string | number | boolean>>;
-  let extra: Extra = {};
+  const tb = ctx.config.options;
+  const TB: readonly (readonly [string, string])[] = [["bevelOffsetType", "offsetType"], ["bevelSegments", "segments"], ["bevelProfile", "profile"], ["bevelClamp", "clampOverlap"],
+    ["bevelVmesh", "vmeshMethod"], ["bevelMarkSeam", "markSeam"], ["bevelMarkSharp", "markSharp"],
+    ...(kind === "edges" ? [["bevelLoopSlide", "loopSlide"], ["bevelMiterOuter", "miterOuter"], ["bevelMiterInner", "miterInner"], ["bevelSpread", "spread"]] as const : [])];
+  let extra: Extra = Object.fromEntries(TB.filter(([k]) => tb[k] !== undefined).map(([k, a]) => [a, tb[k]]));
+  const pctMode = extra.offsetType === "percent";
+  /** 百分比量法：拖的距离按量宽用的那条边（世界里的长度）换成百分之几，最多 100。 */
+  const refLen = len3(applyM(lin, d));
+  const toPct = (wd: number): number => (refLen > 1e-12 ? Math.min(100, (wd / refLen) * 100) : 0);
   const callsFor = (wd: number, ex: Extra): readonly Call[] => {
     const pct = ex.offsetType === "percent";
     const args: Record<string, unknown> = { guid: layer, width: pct ? Number(ex.percent) : wd / scale };
@@ -68,16 +78,17 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   };
   const run = (c: ToolCtx, s: PointerSample): readonly Call[] | null => {
     last = s;
-    width = typed ?? Math.max(0, outward(s));
-    c.hint(`${verb} ${what} ${fmtLen(width)}：往外拖 = 倒得宽，点一下 / 松手落定${kind === "edges" ? "（段数在落定后的小窗里改）" : ""}`);
+    width = typed !== null ? (pctMode ? (typed / 100) * refLen : typed) : Math.max(0, outward(s));
+    if (pctMode) extra = { ...extra, percent: Math.round(toPct(width) * 100) / 100 };
+    c.hint(`${verb} ${what} ${pctMode ? `${extra.percent}%` : fmtLen(width)}：往外拖 = 倒得宽，点一下 / 松手落定（别的设置在工具条上、落定后的小窗里改）`);
     done = width;
-    return width > 0 ? callsFor(width, extra) : null;
+    return width > 0 && (!pctMode || Number(extra.percent) > 0) ? callsFor(width, extra) : null;
   };
   return {
     label: verb,
     frame: (c, s) => run(c, s),
     typed(c, text) {
-      const v = parseQuantity(text, { q: "length" });
+      const v = pctMode ? (Number.isFinite(Number(text)) && text.trim() !== "" ? Math.min(100, Number(text)) : { error: `${text} 不是百分数` }) : parseQuantity(text, { q: "length" });
       if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return run(c, last); }
       typed = Math.max(0, v);
       return run(c, last);
@@ -115,7 +126,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
         { key: "markSeam", def: bo("标接缝", false) },
         { key: "markSharp", def: bo("标硬边", false) },
       ];
-      const values: Record<string, string | number | boolean> = Object.fromEntries(fields.map((f) => [f.key, f.def.def]));
+      const values: Record<string, string | number | boolean> = Object.fromEntries(fields.map((f) => [f.key, extra[f.key] ?? f.def.def]));
       values.width = done;
       return {
         title: verb, fields, values,

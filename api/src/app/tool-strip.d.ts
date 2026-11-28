@@ -1,6 +1,7 @@
 import type { UiPart } from "./ui-sync.ts";
 import type { ToolCursor } from "../tools/base.ts";
 import type { Workbench } from "../workbench/index.ts";
+import { type SelectionShape } from "../controller/tool-config.ts";
 export interface ToolStripDeps {
     /** 画这一条的地方（index.html 的 #toolStrip）。 */
     readonly root: HTMLElement;
@@ -15,6 +16,13 @@ export interface ToolStripDeps {
             readonly tool: string;
         };
         cursor(): ToolCursor;
+    };
+    /** 选区现在是哪一种样子（有面 / 有边 / 只有点 / 空；配置表的 forSelection 照它挑）。user 11-28「让工具条跟着这一下要做的事换」。 */
+    readonly selection: () => SelectionShape;
+    /** 文档的账（选中记在文档的列里）：账上有东西 = 重算选区的样子，样子变了才重画。 */
+    readonly docCursor: {
+        take(): unknown;
+        close(): void;
     };
 }
 export declare function toolStripPart(d: ToolStripDeps): UiPart;
