@@ -1,5 +1,7 @@
 # 第 68 刀施工单：自由建模九列变一列
 
+> **已被取代（2026-11-28 Claude Opus 5.5 验收时加）**：这一页的事 11-28 照计划页 `20261128-plan-from-knife66.md` 的第 2 件做完了，做法有几处和这里不一样，以计划页的施工记录和代码为准；这一页只当历史读。
+
 > created 2026-11-28 by Claude Fable 5.2（三维统筹 2 号）。as-of 分支 foundation-1，第 67 刀做完之后开工。
 > 施工 = catsup小弟二号（Claude Opus 5.5）。user 11-27 夜（总账 1.944、1.945）：「丁一刀 20分钟」「只留一列 行」。
 > 定义 = 同一个文件夹的 `20261127-knife66-edit-state-reverse-lookup-compaction-definition.md`（第二稿）第七节。
