@@ -62,6 +62,7 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 | `20261127-data-structures-three-systems.md` | 第 3 件：Blender、faber-leaf、犀牛的网格数据结构；半边、半面 |
 | `20261127-one-object-two-formats-and-triangles.md` | 硬表面和自由建模当同一种物体：faber-leaf 是不是硬表面的超集、两个选项各碰到什么、以前的原话；Blender 和 faber-leaf 的三角形放在哪 |
 | `20261127-bridges-seams-and-yuanying-boundary.md` | 硬表面的桥和缝是什么（画图）、faber-leaf 拒绝的情况、「不合规」是什么、Blender 把读文件 / 管指针 / 查几何的边界划在哪 |
+| `20261127-blender-things-you-would-hate.md` | Blender 里撞上我们规矩的做法（所见即真相、不许悄悄丢、GUID、编辑 / 物体模式、物体缩放），带手册原文 |
 | `20261127-blender-edit-flow-code.md` | Blender 的真实代码：进编辑 → 开刀 → 落定（存一步撤销）→ 出编辑 |
 | `20261127-knife-and-yuanying-with-blendermesh.md` | 假设用和 Blender 一模一样的结构（blenderMesh）：照无知原则放哪一层、开一刀要对元婴说哪几步（照 Blender 源码的流程） |
 | `20261127-from-scratch-candidates.md` | 第 2 件：从零写有哪几种结构可选、各自的长短、非流形各管得住哪些 |
