@@ -16,7 +16,7 @@ import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { ADJACENCY_COLUMNS } from "../src/freeform/adjacency.ts";   // 第 62 刀：三圈不是真相，翻两次只比真相（三圈对不对由名单那一行的从头建来比）
 import { adjacencyOf, type Adjacency } from "./freeform-adjacency-oracle.ts";
-import { openEditMesh, ATOMS, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
+import { openEditMesh, ATOMS, meshViewOrWhy, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
@@ -303,7 +303,10 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     // 第 66 刀（edited 2026-11-28 by Claude Opus 5.5）：打开文件不建派生列、单子是空的；进编辑态才建，名单那一行（只比在编辑态的）存着的 = 从头建
     const e = door.open(), m = readMesh(meshTablesOf(e.reader, g)), hasFace = () => e.reader.table(g, "corner")!.columns().some((c) => c.name === "face");
     eq([m.kind, J(e.editTimeThings()), hasFace()].join(" "), "mesh [] false", "reopened: lib/mesh reads it; nothing in edit time; no corner.face");
+    const look = (): string => { const v = meshViewOrWhy(e.reader, g); if (typeof v === "string") return v; return J([liveRows(e.reader, g, "face").map((f) => v.ringPoints(f)), liveRows(e.reader, g, "point").map((p) => [v.edgesOfPoint(p), v.facesOfPoint(p), v.cornersOfPoint(p)])]); };
+    const outside = look();   // 第 66 刀②：不在编辑态 = 从真相现算着读
     eq(String(e.enterEditTime(g)), "null", "enterEditTime builds it");
+    eq(look(), outside, "② read-only reads: computed from truth (outside edit time) = read from the table (in edit time)");
     const row = e.derived.photos().find((p) => p.name === "derivedEditTime:definitions");
     eq([J(e.editTimeThings()) === J([g]), hasFace(), row ? String(row.error) : "no row", J(row?.snapshot) === J(row?.scratch)].join(" "), "true true null true", "in edit time: corner.face built; kept = from scratch");
     e.leaveEditTime(g);

@@ -10,7 +10,7 @@
 //   · 长度：接口收米，表里存微米（× 1e6，和转接一样）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
 import type { AssetReader, AssetWriter, Guid } from "../../../lib/asset-workpiece/index.ts";
-import type { ArrayTable, WritePass } from "../../../lib/undo/index.ts";
+import type { ArrayTable, ColumnInit, WritePass } from "../../../lib/undo/index.ts";
 import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
 import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
@@ -67,7 +67,24 @@ export interface MeshGlue {
 /** 开写在表上的底座。write 不给 = 只读（写的口调了抛）。几何认不出 = unreadable。 */
 function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter; readonly pass: WritePass } | null): { readonly kind: "ok"; readonly base: MeshBase; readonly tab: (d: BaseDomain) => ArrayTable | undefined } | { readonly kind: "unreadable"; readonly detail: string } {
   const tabs = new Map<BaseDomain, ArrayTable | undefined>();
-  const tab = (d: BaseDomain): ArrayTable | undefined => { if (!tabs.has(d)) tabs.set(d, (write ? write.w : r).table(g, d) as ArrayTable | undefined); return tabs.get(d); };
+  // 第 66 刀②：只读、不在编辑态（表里没有派生列）= 从真相现算一份三圈，只挂在这一次读上（不放进表、读完就扔）；在编辑态的照旧读表里的列。两条路是同一个 build，读出来一样
+  let temp: Readonly<Record<string, readonly ColumnInit[]>> | null = null;
+  const withTemp = (d: BaseDomain, t: ArrayTable): ArrayTable => {
+    const extra = new Map((temp?.[d] ?? []).map((c) => [c.spec.name, c] as const));
+    if (!extra.size) return t;
+    const hasOf = (c: ColumnInit): ArrayLike<number> | null => c.has ?? (c.spec.optional ? new Uint8Array(t.end).fill(1) : null);
+    return new Proxy(t, { get(target, prop) {
+      if (prop === "column") return (n: string) => { const c = extra.get(n); return c ? c.data : target.column(n); };
+      if (prop === "has") return (n: string) => { const c = extra.get(n); return c ? hasOf(c) : target.has(n); };
+      if (prop === "columns") return () => [...target.columns(), ...[...extra.values()].map((c) => c.spec)];
+      const v = Reflect.get(target, prop, target) as unknown;
+      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    } }) as ArrayTable;
+  };
+  const tab = (d: BaseDomain): ArrayTable | undefined => {
+    if (!tabs.has(d)) { const t = (write ? write.w : r).table(g, d) as ArrayTable | undefined; tabs.set(d, t && temp ? withTemp(d, t) : t); }
+    return tabs.get(d);
+  };
   const must = (d: BaseDomain): ArrayTable => { const t = tab(d); if (!t) throw new Error(`atoms: ${g} has no ${d} table`); return t; };
   // 开的时候不再整份查（第 62 刀第 5 步，退场）：三圈在 = 打开时从真相建出来过（buildAdjacency 问过 lib/mesh 的 readMesh、查过两条新规矩）；之后不拦落定，开发时名单那一行每次发布后比一遍（第 64 刀）。
   // 三圈不在（打开时从真相建不出来 = 读不懂；统筹 11-27 c）：原因现问 build，不留
@@ -75,7 +92,8 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const loopsMissing = (d: "point" | "edge" | "corner"): boolean => { const t = tab(d); return !!t && !t.columns().some((c) => c.name === ADJACENCY_SPECS[d][0].name); };
   if (loopsMissing("point") || loopsMissing("edge") || loopsMissing("corner")) {
     const b = buildAdjacency(r, g);
-    return { kind: "unreadable", detail: typeof b === "string" ? b : "the adjacency columns are not there" };
+    if (write || typeof b === "string" || b === null) return { kind: "unreadable", detail: typeof b === "string" ? b : write ? `${g} is not in edit time (the adjacency columns are not there)` : "the adjacency columns are not there" };
+    temp = b; tabs.clear();   // 只读：现算的那一份挂上，之后 tab() 交的是带着它的表
   }
   const W = (who: string) => { if (!write) throw new Error(`atoms.${who}: this mesh is read-only`); return write; };
   const live = (d: BaseDomain, x: number): boolean => { const t = tab(d); return !!t && Number.isInteger(x) && x >= 0 && x < t.end && t.alive(x); };
