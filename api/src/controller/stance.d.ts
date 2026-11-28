@@ -1,6 +1,6 @@
-import type { ModeId } from "../editor/mode.ts";
-import type { Tool } from "../editor/tool-ids.ts";
-import type { SelMode } from "../editor/tools.ts";
+import type { ModeId } from "./ids.ts";
+import type { Tool } from "./ids.ts";
+import type { SelMode } from "./ids.ts";
 /** 没选区时按下作用在谁上（= 捕捉优先级；半径见 solver.ts HIT_PX / MESH_VERT_HIT_PX）。 */
 export type Grab = "element" | "face" | "pointOrEdge" | "pick" | "scrub" | "handle" | "ground" | "none";
 /** 点一下（没拖）是什么。 */

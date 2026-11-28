@@ -1,4 +1,4 @@
-import type { EpsSet } from "../editor/pointer-frame.ts";
+import type { EpsSet } from "../view/pointer-frame.ts";
 /** 桌面帧的度量单位 = fovY 的 1/800 ≡ 800 px 高视口里的 px；所有桌面 ε 按它标定，实际按 vp.h / 800 等比缩放；VR 帧的单位 = 度。 */
 export declare const REF_VP_H = 800;
 /** 求解器候选 ε：点 / 边 / 线（无限直线 & 轴线）/ 合成（角点）。line 5 → 3.5 =「点松线紧」试验（user 2026-09-07「可以试试」；B6）。 */

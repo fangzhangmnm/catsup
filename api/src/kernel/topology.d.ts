@@ -25,10 +25,25 @@ export interface Edge {
     b: VertexId;
     faceLinks: FaceId[];
 }
+/**
+ * 边的血缘（筑基第一步刀 2b，2026-11-16 Claude Opus 5.5；施工单 ai-docs/20261113-foundation-1-brep-attributes-workorder.md「统筹裁定：刀 2a 之后」第 4 条）：
+ * 一条边的身份没了、它身上的值该去哪——**只在本层发生、只由本层报**；本层不认值，Kernel 接到列和曲线登记处（kernel.ts attachLog）。
+ *   · split：parent 的身份由 children 接替（切开 = 多条；点并进点时搬到另一个点上 = 一条）。fused = children 里早就在的那几条：parent 的那一段落在它上面（重合即同一）。
+ *   · fuse：点并进点时 gone 和 keep 落到同一对点上，成了一条 keep（keep 早就在、留着）。
+ *   · vertexMerged：点 from 并进 to（from 随之消亡；守卫沿它追端点，test/brep-edge-merge.test.ts）。
+ * 「两条边成了一条之后值是什么」的回答只有一处：kernel/columns.ts mergeEdges。报的时候来源的值都还在。
+ */
+export interface EdgeLineage {
+    split(parent: EdgeId, children: readonly EdgeId[], fused: ReadonlySet<EdgeId>): void;
+    fuse(keep: EdgeId, gone: EdgeId): void;
+    vertexMerged(from: VertexId, to: VertexId): void;
+}
 export declare class PlanarGraph {
     /** 改动日志（Kernel 接上；DT96）：顶点表 / 边表是带记账的表；原地改坐标 / 改端点的几处另外显式记。
      *  表是按 id 下标的数组（id-table.ts，O3 数组制度）：遍历按 id 升序、和增删历史无关；顶点的星（edges）也是有序集。 */
     log: ChangeLog | null;
+    /** 边的血缘（Kernel 接上；clone 不拷，接回去由内核做）。 */
+    lineage: EdgeLineage | null;
     private vertsById;
     private edgesById;
     private vertByKey;
@@ -114,6 +129,12 @@ export declare class PlanarGraph {
      * 尽量**保边 id**：from 的边改接到 to（曲线 / 层登记的 id 不变）；坍缩边（另一端就是 to）删；与 to 已有边平行重合的删（faceLinks 并进既有边）。from 随之消亡。
      */
     mergeVertex(from: VertexId, to: VertexId): void;
+    /**
+     * 点 from 并进点 to（Kernel.moveVertices 的合并组；刀 2b 从 kernel.ts 搬来，行为原样）：from 的边逐条搬到 to——
+     * 另一头就是 to = 坍缩，丢掉；to 和另一头之间已经有边 = 两条成了一条，留既有的那条（面链接不并，原样）；否则在 to 上新长一条接替（面链接照抄）。
+     * 先加后删（防另一头的点被中途回收）；from 随最后一条边消亡。值的去向经血缘报（搬 = split 一条、落到既有边上 = fuse），删边本身不报。
+     */
+    absorbVertex(from: VertexId, to: VertexId): void;
     private removeEdgeKeepVerts;
     /**
      * 倒带（拖动预演「拷一次 + 每帧退回」，O1）：把这几个顶点 / 边恢复成 base（真身，预演期间一个字节没动）里的样子——base 有的照 base 深拷回来、base 没有的删掉；

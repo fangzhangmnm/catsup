@@ -2,7 +2,9 @@ import { type Pt3, type PlaneParams } from "./geom.ts";
 import { type Edge, type EdgeId, type FaceId, type Vertex, type VertexId, PlanarGraph } from "./topology.ts";
 import { type Face, type FaceEvent } from "./face-lifecycle.ts";
 import { type Seg3 } from "./settle.ts";
-import { EdgeLayers, FaceLayers } from "./layers.ts";
+import { BrepColumns, type BrepColumnSnap, type FaceVals } from "./columns.ts";
+import type { ColumnDef, Domain } from "../attr/column-def.ts";
+import type { AttributeHost } from "../attr/host.ts";
 import { type Curve, type CurveId, type CurveParams, type CurveSpec } from "./curves.ts";
 import { ChangeLog } from "./change-log.ts";
 export type { Face, FaceEvent } from "./face-lifecycle.ts";
@@ -10,7 +12,8 @@ export type { Edge, EdgeId, FaceId, Vertex, VertexId } from "./topology.ts";
 export type { Pt, Pt3 } from "./geom.ts";
 export type { PlaneId, PlaneRec } from "./planes.ts";
 export type { Image, ImageTable, Seg3 } from "./settle.ts";
-export { EDGE_LAYERS, FACE_LAYERS, EdgeLayers, FaceLayers } from "./layers.ts";
+export { BrepColumns } from "./columns.ts";
+export type { BrepColumnSnap, ColumnsDelta, FaceVals } from "./columns.ts";
 export type { Curve, CurveId, CurveKind, CurveParams, CurveSpec } from "./curves.ts";
 /** API 取点：z 缺省 = 0（2D 场景/测试直接传 {x,y}）。 */
 export interface PtIn {
@@ -40,10 +43,11 @@ export interface BrepSnapshot {
         readonly outer: readonly number[];
         readonly holes: readonly (readonly number[])[];
     }[];
-    /** 边属性层：名字 → 有标记的边下标（soft / curve / smooth / hidden…；layers.ts）。缺省 = 无。 */
-    readonly edgeLayers?: Readonly<Record<string, readonly number[]>>;
-    /** 面属性层：名字 → 每面一个整数（与 faces 对齐；−1 = 无）。material = definition 槽号。 */
-    readonly faceLayers?: Readonly<Record<string, readonly number[]>>;
+    /**
+     * 列（筑基第一步刀 2；kernel/columns.ts）：声明 + 稠密数据（边 = edges 的先后；面 = faces；面的一侧 = 面序 × 2 + 哪一侧）。
+     * 这批图元上全是缺省值的列不写。缺省 = 一列都没有。名字照保留名表（soft / curve / smooth / hide_edge / fold 在边上，hide_poly 在面上，material_index 在面的一侧）。
+     */
+    readonly columns?: readonly BrepColumnSnap[];
     /** 曲线（0.10，契约 §5 brep.curves）：有序边下标 + 种类 + 闭合 + 圆弧参数（本地坐标，米）。缺省 = 无。 */
     readonly curves?: readonly {
         readonly edges: readonly number[];
@@ -58,15 +62,18 @@ export interface RewindMark {
 }
 import { type KernelDelta, type TouchedIds } from "./delta.ts";
 import type { PlaneRec as DeltaPlaneRec } from "./planes.ts";
-export declare class Kernel {
+export declare class Kernel implements AttributeHost {
     private _graph;
     private store;
     private eventLog;
     private planes;
-    /** 边属性层登记处（soft / curve / smooth / hidden；规则全在 layers.ts）。 */
-    edgeLayers: EdgeLayers;
-    /** 面属性层登记处（material = definition 槽号；按事件血缘继承）。 */
-    faceLayers: FaceLayers;
+    /** 列（边 / 面 / 面的一侧上的数据；规矩全在 kernel/columns.ts，核心不认名字）。 */
+    columns: BrepColumns;
+    /**
+     * 这个定义里哪个槽号是内置默认背面（−1 = 没开过）。内核不懂槽表，指令层（editor/ops.ts poolOf）每条指令前告诉它：只在并面时用（kernel/face-sides.ts mergeDefaultBack）。
+     * clone 一起拷（预演影子并面时也认得默认背面，Fable 审 ID-2b 2026-11-04）；swapTablesWith 一起换（以前它住在面层登记处里，跟着表走）。
+     */
+    backSlot: number;
     /** 曲线登记处（0.10）：一串有序边 = 一个实体，可带圆弧参数；结算机经像表钩子维护。 */
     private curveReg;
     /**
@@ -74,13 +81,19 @@ export declare class Kernel {
      * 副本（clone）的日志 fork 自原件、从拷贝那一刻的号起记 → 副本的日志 = 「这次预演改了什么」；族谱 = changes.lineage()（只引用祖先日志的数据，不引用内核）。
      */
     changes: ChangeLog;
+    /**
+     * 边的血缘接到列和曲线登记处（刀 2b）：拓扑层报「这条边的身份去哪了」，这里现读 this.columns / this.curveReg（换表之后跟着换）。
+     * 列：切开 = 子边照抄、落在既有边上的并成一条；点并进点时落到同一对点上 = 并成一条——值都只由 columns.mergeEdges 回答。
+     * 曲线登记处照它现在的答法（切开 = onSplit；fuse 不管，删边那一步出链）——登记处的规矩归筑基第一步另一刀（统筹 11-16）。
+     */
+    private readonly lineageHooks;
     private attachLog;
     /** 池版本号：每个改写动词 +1（渲染 / 合成视图按池缓存的键；#22 池级局部性）。clone 继承当前值（副本从同一代起算）。 */
     private _rev;
     get rev(): number;
     /** 便利视图：软边集（不画线）/ 曲线成员边集（圆 / 弧近似边，画线；推拉侧棱软）。 */
-    get soft(): Set<EdgeId>;
-    get curve(): Set<EdgeId>;
+    get soft(): ReadonlySet<EdgeId>;
+    get curve(): ReadonlySet<EdgeId>;
     /** coplanarity 容差 τ——头号 UX 旋钮（drill L297）。只管平面分组/归属；几何保持精确共面。 */
     readonly coplanarTol: number;
     /** 结算模式：local = 影响域局部结算（默认）；global = 全平面全膜（差分 oracle 用，结果必须与 local 逐字相同——立宪页 §3「局部性定理」）。 */
@@ -146,7 +159,7 @@ export declare class Kernel {
     clone(): Kernel;
     /**
      * 构造手势：一批线段（Rect = 4 段）。opts.layers = 这批线落下的边带哪些边层；
-     * opts.curve = 这批线段（按给的顺序）是一条曲线：true = 无参数的闭合折线（旧接口），CurveSpec = 圆 / 弧（0.10）——落下的边带 curve 层并登记成一个实体。
+     * opts.curve = 这批线段（按给的顺序）是一条曲线：true = 无参数的闭合折线（旧接口），CurveSpec = 圆 / 弧（0.10）——落下的边带 curve 列并登记成一个实体。
      */
     addEdges(segs: readonly (readonly [PtIn, PtIn])[], opts?: {
         layers?: readonly string[];
@@ -209,10 +222,12 @@ export declare class Kernel {
     /**
      * 吸收外来几何（炸开 group / 粘贴 / 导入）：膜当像（OR、新 id）、裸边当线段，走结算机——与既有几何 sticky（切割 / 合并 / 共面 dedup）。
      * added 2026-10-21 by Claude Fable 5.1（group / component 纪元）
+     * opts.defs = 载荷带来的列声明（不是保留名的列要先声明才写得进；和这里已有的同名声明不一样 = 抛）；edgeSegs = 名字 → 这些段上的边写 1；faceVals = 每张面带的值（kernel/columns.ts FaceVals）。
      */
     absorb(faces: readonly (readonly (readonly Pt3[])[])[], wires: readonly Seg3[], opts?: {
         edgeSegs?: Readonly<Record<string, readonly Seg3[]>>;
-        faceLayers?: readonly (Readonly<Record<string, number>> | undefined)[];
+        faceVals?: readonly (FaceVals | undefined)[];
+        defs?: readonly ColumnDef[];
         curves?: readonly {
             segs: readonly Seg3[];
             spec: CurveSpec;
@@ -223,7 +238,9 @@ export declare class Kernel {
     vertices(): Vertex[];
     edges(): Edge[];
     isSoft(id: EdgeId): boolean;
-    /** 折线（DT87）：面内部的折痕——不画、点不中、两侧算一个面、明暗连续（layers.ts EDGE_LAYERS 注释）。 */
+    /** 一条布尔边列里值是 1 的边（显示契约 scene/kernel-view.ts；没声明 = 空集）。 */
+    edgeSet(name: string): ReadonlySet<EdgeId>;
+    /** 折线（DT87）：面内部的折痕——不画、点不中、两侧算一个面、明暗连续（attr/reserved.ts fold 那一行）。 */
     isFold(id: EdgeId): boolean;
     /**
      * 擦这些边时，折线亚种（Blender，DT87：user「是否折还是破就是看是哪个版本的工具」「护栏做好」）怎么分：
@@ -272,7 +289,7 @@ export declare class Kernel {
     flipFaceSides(ids: readonly FaceId[]): void;
     /** 面某一侧的材质槽（DT8；side 0 = +n 侧（缺省）、1 = −n 侧）。 */
     faceMaterialOf(id: FaceId, side?: 0 | 1): number | undefined;
-    /** 隐藏 / 显示一批面（DT49：面层 hidden = 1；子膜按血缘继承）。 */
+    /** 隐藏 / 显示一批面（DT49：面上的列 hide_poly = 1；子膜按血缘继承）。 */
     setFaceHidden(ids: readonly FaceId[], on: boolean): void;
     isFaceHidden(id: FaceId): boolean;
     /**
@@ -282,12 +299,26 @@ export declare class Kernel {
      */
     flatSoftMergeable(eid: EdgeId): boolean;
     isEdgeHidden(id: EdgeId): boolean;
-    /** 给一批边打 / 去一个边层（软化 / 硬化工具）。 */
-    setEdgeLayer(name: string, ids: readonly EdgeId[], on: boolean): void;
+    /** 给一批边打 / 去一条布尔边列（软化 / 硬化 / 藏边……）。不是布尔边列 = 抛（程序错误）。 */
+    setEdgeFlag(name: string, ids: readonly EdgeId[], on: boolean): void;
+    domains(): readonly {
+        readonly id: Domain;
+        readonly count: number;
+    }[];
+    columnDefs(): readonly ColumnDef[];
+    /** 一整列的拷贝（布尔 = Uint8Array、整数 = Int32Array）；没声明 = null。 */
+    readColumn(id: string): Uint8Array | Int32Array | null;
+    /** 整列写回（长度不对 / 没声明 / 值不合声明 = 抛，抛之前什么都不写）。撤销由调用的那一层包。 */
+    writeColumn(id: string, data: ArrayLike<number>): void;
+    addColumn(def: ColumnDef): void;
+    removeColumn(id: string): boolean;
+    /** 一类图元在列里的键，按枚举顺序（边号 / 面号 / 面号 × 2 + 哪一侧）。 */
+    private hostKeys;
     private emit;
     /**
      * 合并组执行体：from 的边全部搬到 to（坍缩边丢弃、平行边去重——sticky 有损，公理 3）；
      * from 随最后一条边消亡。先加后删，防对端顶点被中途 GC。edited by Claude Fable 5 2026-09-01
+     * 刀 2b（2026-11-16 Claude Opus 5.5）：本体搬进拓扑层（topology.ts absorbVertex，值的去向经边血缘、和切开 / 合并点同一个口子）；这里只清删掉那几条边的列和曲线成员。
      */
     private absorbVertex;
 }

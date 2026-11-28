@@ -1,0 +1,90 @@
+export type PoolId = string;
+/** 上游给引擎的全部内容。引擎来拉；变了上游只记在开着的账上，不通知谁。 */
+export interface SceneSource {
+    /** 开一本账：从开账起哪几份几何、哪几份放置要重拿，记在这本账上。可以开好几本，各记各的；不用了 close。 */
+    cursor(): SceneCursor;
+    /** 现在要画的几何 = 放置不是零个的那些。全部重拿时用。 */
+    pools(): readonly PoolId[];
+    /** 一份几何的顶点数据。现算；交出去之后上游不留、不再碰。这个 asset 现在画不了 = null。 */
+    geometry(pool: PoolId): PoolGeometry | null;
+    /** 一份几何的全部放置。零个 = 这份几何不画了，引擎可以放掉。 */
+    placements(pool: PoolId): PoolPlacements;
+    /** 反查：这条路径（从根下来的部件 GUID）现在是哪一份几何的第几个放置。不在、不画 = null。 */
+    placementOf(path: readonly string[]): {
+        readonly pool: PoolId;
+        readonly id: number;
+    } | null;
+}
+export interface SceneCursor {
+    /** 上一次 take（或开账）到现在要重拿的。什么都没变 = 两个空的。null = 全部重拿（开账后的第一次；上游从头重算过）。
+     *  放置从零个变成有、引擎手上没有这份顶点的，引擎自己拿；上游不为这个答 geometry。 */
+    take(): SceneDelta | null;
+    /** 不再记。之后 take 会抛。 */
+    close(): void;
+}
+export interface SceneDelta {
+    /** 顶点数据要重拿的。一样东西只出现一次。 */
+    readonly geometry: readonly PoolId[];
+    /** 放置要重拿的。不再画的也在这里面：重拿回来是零个。 */
+    readonly placements: readonly PoolId[];
+}
+export interface AttrArray {
+    readonly array: Float64Array | Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array;
+    readonly size: number;
+    readonly normalized?: boolean;
+}
+export interface PoolGeometry {
+    /** 三角形，每个三个顶点，不共用顶点。属性按名字带，每顶点一格。这一刀有 position（3，米，这份几何自己的坐标，双精度）和 normal（3，单精度）。位置过这道接口一律双精度；怎么变成显卡要的单精度是引擎里面的事。 */
+    readonly tris: {
+        readonly count: number;
+        readonly attributes: Readonly<Record<string, AttrArray>>;
+        /** 每个三角形来自这份几何的哪张面（面那张表的行号）；count 个。 */
+        readonly face: Int32Array;
+    };
+    /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
+    readonly groups: readonly {
+        readonly slot: number;
+        readonly start: number;
+        readonly count: number;
+    }[];
+    /** 线段，一条边一段。属性按名字带，每段一格。这一刀有 a、b（各 3，双精度）、w1、w2（各 3）、flag（1）、seam（1）。 */
+    readonly lines: {
+        readonly count: number;
+        readonly attributes: Readonly<Record<string, AttrArray>>;
+        /** 每段线来自这份几何的哪条边（边那张表的行号）；count 个。 */
+        readonly edge: Int32Array;
+    };
+}
+export interface PoolPlacements {
+    readonly count: number;
+    /** 每个放置是上游哪一行（上游的实例 id，只在内存里、不进文件；第五十三刀）。count 个；先后稳定：一行活着的时候，它相对别的行的先后不变（第五十四刀；新来的行可能排在任何位置）。先后 = 矩阵的先后。 */
+    readonly ids: Float64Array;
+    /** 世界矩阵，每个 12 个双精度（3×4 行优先）。先后 = ids 的先后。每次交回新开的数组。 */
+    readonly matrices: Float64Array;
+}
+/** 摘要是普通的 JSON。 */
+export type HeldJson = null | number | string | readonly HeldJson[] | {
+    readonly [k: string]: HeldJson;
+};
+/** 引擎手里的全部：每份形状一行 [哪一份, 几何的摘要（拿不到 = null）, 位置表的摘要]，按哪一份排好。 */
+export type Held = readonly (readonly [PoolId, HeldJson, HeldJson])[];
+/** 引擎上给名单用的三样：真引擎、测试里的假引擎都有。 */
+export interface HeldSource {
+    /** 把账上的拿完（就是每帧开头那一下）。 */
+    takeSource(): void;
+    /** 全部重拿：下一次取账整个重来。 */
+    refetchSource(): void;
+    /** 只读：我手里每份形状的摘要（收到那份数据时顺手算好的，不留数组）。 */
+    held(): Held;
+}
+/** 一个数组的摘要：长度 + 散列（FNV-1a，按字节）。 */
+export declare function arrayDigest(a: {
+    readonly length: number;
+    readonly buffer: ArrayBufferLike;
+    readonly byteOffset: number;
+    readonly byteLength: number;
+}): HeldJson;
+/** 一份几何的摘要：两批各自的个数、每个属性（按名字排）的格数 / 归一化 / 摘要、行号对照的摘要、分段原样。拿不到 = null。 */
+export declare function geometryDigest(g: PoolGeometry | null): HeldJson;
+/** 一份位置表的摘要：个数 + 矩阵的摘要。 */
+export declare function placementsDigest(p: PoolPlacements): HeldJson;

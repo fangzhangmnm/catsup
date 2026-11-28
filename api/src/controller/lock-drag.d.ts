@@ -1,4 +1,4 @@
-import type { Pt3 } from "../kernel/geom.ts";
+import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 export interface DragRay {
     readonly origin: Pt3;
     readonly dir: Pt3;

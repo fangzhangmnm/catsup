@@ -19,11 +19,9 @@ export interface KernelView {
     /** 曲线实体（圆 / 弧：圆心进吸附）；没有 = 空。 */
     curves(): Curve[];
     /** 软边集（不画线、两侧算一片曲面）。 */
-    readonly soft: Set<EdgeId>;
-    /** 边层：smooth / fold / hidden……（没有的层 = 空集）。 */
-    readonly edgeLayers: {
-        layer(name: string): Set<EdgeId>;
-    };
+    readonly soft: ReadonlySet<EdgeId>;
+    /** 一条布尔边列里值是 1 的边：smooth / fold / hide_edge……（保留名，attr/reserved.ts；没有这一列 = 空集）。只读，别拿着跨改动用。 */
+    edgeSet(name: string): ReadonlySet<EdgeId>;
     isSoft(id: EdgeId): boolean;
     isSmooth(id: EdgeId): boolean;
     isFold(id: EdgeId): boolean;

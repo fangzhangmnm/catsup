@@ -1,4 +1,4 @@
-import type { Tool } from "../editor/tool-ids.ts";
+import type { Tool } from "./ids.ts";
 /** 底 = 一直拿着的那把（左柱实心高亮）；借 = 快捷键临时拿起的那把（蓝色空心框；null = 没借）。现在手上的 = 借 ?? 底。 */
 export interface Hold {
     readonly base: Tool;

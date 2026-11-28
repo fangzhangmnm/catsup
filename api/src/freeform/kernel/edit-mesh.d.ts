@@ -1,0 +1,154 @@
+/** 只读的网格。算法和工具读几何只经它。一个图元 = 它那种图元里的一个行号。 */
+export interface MeshView {
+    pointAlive(p: number): boolean;
+    edgeAlive(e: number): boolean;
+    faceAlive(f: number): boolean;
+    cornerAlive(c: number): boolean;
+    /** 点在哪（米）。不是活的点 = 抛。 */
+    pointAt(p: number): readonly [number, number, number];
+    /** 成批：rows 里每个点三个数（米），照先后写进 out（out 至少 3 × rows.length 长）。有一个不是活的点 = 抛，out 一格不写。 */
+    pointsAt(rows: ArrayLike<number>, out: Float64Array): void;
+    /** 一张面的一圈点（照先后，从这张面的第一个角起）= 这一圈角各自的点。 */
+    ringPoints(f: number): number[];
+    /** 成批（第六十一刀丙，名字暂定）：一张面的一圈点照先后（从第一个角起）写进 out，交回几个点。不是活的面 = 0。
+     *  out 放不下 = 只写放得下的那几格、照样交回个数（比 out 长 = 调的人加长了再问）。不新开数组。 */
+    ringPointsInto(f: number, out: Int32Array): number;
+    /** 一张面的一圈角（照先后，从这张面的第一个角起）。不是活的面 = 空。 */
+    ringCorners(f: number): number[];
+    /** 角在哪个点、在哪张面。不是活的角 = 抛。 */
+    cornerPoint(c: number): number;
+    cornerFace(c: number): number;
+    /** 一条边的两个点（照它自己写的先后）。 */
+    edgePoints(e: number): readonly [number, number];
+    /** 这对点（不分先后）的边的行（活着的）。 */
+    edgeRowsOfPair(a: number, b: number): number[];
+    /** 走过这对点的面（活着的）。 */
+    facesOnPair(a: number, b: number): number[];
+    /** 连着这个点的边的行、用到这个点的面（活着的）。 */
+    edgesOfPoint(p: number): number[];
+    facesOfPoint(p: number): number[];
+    /** 用着这个点的角（活着的）。 */
+    cornersOfPoint(p: number): number[];
+    /** 顺着角走（第六十一刀；设计第六节末）：一张面上的下一个角、上一个角；一个角 = 这张面的一条边的起点。不是活的角 = 抛。 */
+    nextCorner(c: number): number;
+    prevCorner(c: number): number;
+    /** 隔着这个角起头的那条边、别的面上走这条边的角（照行号升序；没有邻面 = 空，非流形 = 好几个）。
+     *  「绕着一个点转一圈」= c → nextCorner(cornersAcross(c)[0])。 */
+    cornersAcross(c: number): number[];
+    /** 这个角起头的那条边在边表里的行（这对点的第一行）；没有 = −1。 */
+    cornerEdge(c: number): number;
+    /** 还有活着的面或边用着这个点。 */
+    pointUsed(p: number): boolean;
+}
+/** 做成了但有要抱怨的（跳过了几处、被夹住了）。一小块普通数据：代号加几个数。 */
+export type MeshComment = {
+    readonly code: string;
+    readonly [k: string]: string | number;
+};
+/** 能改的网格。算法改几何只经它。每一下申报来历（哪一种、从谁来）；别的列填什么不归算法管。 */
+export interface EditMesh extends MeshView {
+    /** 加点（凭空）。meters = x y z 一组一组。交回新行。 */
+    addPoints(meters: ArrayLike<number>): number[];
+    /** 拷贝点：新点接替老点，一一对上（同一个位置、点上的列照抄）。老点之间的边、老点上的角会跟到新点上（buildFaces / addEdges 照这个推）。
+     *  「谁是谁的拷贝」只在这一条命令里有效。只是位置相同、并不接替的点用 addPoints。交回新行。 */
+    copyPoints(points: readonly number[]): number[];
+    /** 挪点（全部原样）。meters 和 rows 一一对上，三个一组。 */
+    movePoints(rows: readonly number[], meters: ArrayLike<number>): void;
+    /** 建面：每一圈点一张面，每张面一圈角，缺的边补上（照环的先后、第一次见到的那一圈的方向）。
+     *  how[i]：{ from: 面 } = 照着那张面（面上的列照抄，角照第二节第 3 条）；{ near: 面 } = 挨着那张面（只带「跟旁边」的列，角凭空）；不给 = 凭空。
+     *  交回新面、新补的边（照先后）、每张新面的一圈角（照环的先后）。 */
+    buildFaces(rings: readonly (readonly number[])[], how?: readonly (FaceHow | undefined)[]): {
+        readonly faces: number[];
+        readonly edges: number[];
+        readonly corners: number[][];
+    };
+    /** 补边：这对点没有边的行就加一行（新长）；有了不加。交回每一对的那一行、和其中新加的。 */
+    addEdges(pairs: readonly (readonly [number, number])[]): {
+        readonly rows: number[];
+        readonly added: number[];
+    };
+    /** 删面：面和它的一圈角（删除）。 */
+    deleteFaces(rows: readonly number[]): void;
+    /** 删边：边的行（删除）。还有面走这对点 = 抛。 */
+    deleteEdges(rows: readonly number[]): void;
+    /** 删点（删除）。还有面或边用着它 = 抛。 */
+    deletePoints(rows: readonly number[]): void;
+    /** 给的这些里，没有面走的边、（这之后）没人用的点才删；交回删了谁。 */
+    dropUnused(points: readonly number[], edges: readonly number[]): {
+        readonly points: number[];
+        readonly edges: number[];
+    };
+    /** 翻面：一圈倒过来（第一个角 = 原来的最后一个）；角的行不变、只是先后倒过来，角上的东西跟着它的点走。 */
+    flipFaces(rows: readonly number[]): void;
+    /** 拆边（第 65 刀；Blender 的 bmesh_kernel_edge_separate）：每一刀 = 新加一行边，两头和 edge 一样、值照它抄（选中也抄）；corner 从 edge 摘下挂到新边上。
+     *  edge 上不到两个角、corner 不挂在 edge 上 = 抛（抛之前一格不写）。交回新边，照 cuts 的先后。
+     *  做完同一对点两行边：叫它的接着拆点（或别的）让两头不再一样；命令返回时还两行 = 开发时对账红。 */
+    separateEdges(cuts: readonly {
+        readonly edge: number;
+        readonly corner: number;
+    }[]): number[];
+    /** 拆点（第 65 刀；Blender 的 bmesh_kernel_vert_separate）：点上的边分成几把扇子（同一张面在这个点上的角用到的两条边在同一把里，照这个连下去；
+     *  没有面的边自己一把）。一把 = 不动；多于一把：最后一把留在原来的点上，别的每把一个新点（位置和值照原来的点抄），那一把的边的那一头、角的点改到新点。
+     *  交回每个输入的点一串：原来的点在前、新点跟着。 */
+    separatePoints(points: readonly number[]): number[][];
+    /** 做成了但有要抱怨的：记在这条命令的账上（胶水读得到）。 */
+    comment(c: MeshComment): void;
+    /** 分边：每条边在 t 处切一刀（t 从这条边写的第一个点那头量，0 < t < 1）。原来那一行留给靠第一个点的那一半；两半都照着原边。
+     *  新点「夹在两头之间」；挨着这条边的面各多一个角。交回新点（照先后）。 */
+    splitEdges(cuts: readonly {
+        readonly edge: number;
+        readonly t: number;
+    }[]): number[];
+    /** 分面：环上 a、b 两个点之间连过去（inner = 中间经过的点的位置，x y z 一组一组，从 a 往 b）。原面的行留给从 a 顺着环走到 b 的那一半；
+     *  另一半是新面，照着原面；刀口的边凭空。只管拓扑、不查几何。交回新面、新补的边、新点。 */
+    splitFaces(cuts: readonly SplitFaceCut[]): {
+        readonly faces: number[];
+        readonly edges: number[];
+        readonly points: number[];
+    };
+    /** 并面：每条边两边的面并成一张，留行小的那张；面上的列照列属性继承规则并；被并进来的那张的角挂到留下的面上（行不变），
+     *  共用的两头各挤着两个角，并成一个（照规则并）；那条边删掉。交回留下的面。 */
+    joinFaces(edges: readonly number[]): number[];
+    /** 并边：每个正好连两条边的点去掉，两条边照规则并成一条（两头的邻居已经连着 = 并进那条现有的边；不然留行小的那条）；面上那个角删掉。交回并成的边。 */
+    joinEdges(points: readonly number[]): number[];
+    /** 焊点（属性规程第七¾节）：每组焊成排在第一的那个点；to = "first" 落在它的位置、{ weights } 落在加权的位置。
+     *  一头换了点的边还是那条边；两头焊到一起的删掉；几条焊成同一对点的并成一条。环上挨着的几个角挤成一个；环上同一个点出现两次在那里剪成几圈；
+     *  不够三个角的面、和别的面同一圈点的面删掉，记进 goneFaces。交回每组留下的点。 */
+    weldPoints(groups: readonly WeldGroup[]): {
+        readonly points: number[];
+        readonly goneFaces: readonly GoneFace[];
+    };
+    /** 这条边两边的面为什么并不了；并得了交回 ""。 */
+    whyNotJoinFaces(edge: number): JoinFacesBlock | "";
+    /** 这个点的两条边为什么并不了；并得了交回 ""。 */
+    whyNotJoinEdges(point: number): JoinEdgesBlock | "";
+}
+export interface SplitFaceCut {
+    readonly face: number;
+    readonly a: number;
+    readonly b: number;
+    readonly inner?: ArrayLike<number>;
+}
+export interface WeldGroup {
+    readonly points: readonly number[];
+    readonly to: "first" | {
+        readonly weights: readonly number[];
+    };
+}
+/** 焊点时没了的面：face 是它原来的行（一步之内死行的格还读得到）、ring = 焊之前的一圈点、overlaps = 和哪一张重叠。 */
+export interface GoneFace {
+    readonly face: number;
+    readonly why: "collapsed" | "overlaps";
+    readonly ring: readonly number[];
+    readonly overlaps?: number;
+}
+/** 并面并不了的情况：边上没有面 / 只有一张 / 多于两张 / 两张面绕这条边是同一个方向 / 两张面除了这条边的两头还碰着别的点。 */
+export type JoinFacesBlock = "looseEdge" | "borderEdge" | "manyFaces" | "facesTouchElsewhere";
+/** 并边并不了的情况：点上没有边 / 只有一条 / 多于两条 / 两条边通到同一个点 / 有一张三角面用着它 / 有一张面经过它却不走这两条边。 */
+export type JoinEdgesBlock = "loosePoint" | "endPoint" | "junction" | "doubleEdge" | "inTriangle" | "faceOffEdges";
+/** 建面时说的来历（设计第二节第 1 条）：照着一张面 / 挨着一张面；不给 = 凭空。 */
+export type FaceHow = {
+    readonly from: number;
+} | {
+    readonly near: number;
+};

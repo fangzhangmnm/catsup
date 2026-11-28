@@ -1,5 +1,5 @@
-import type { ModeId } from "../editor/mode.ts";
-import type { Tool } from "../editor/tool-ids.ts";
+import type { ModeId } from "./ids.ts";
+import type { Tool } from "./ids.ts";
 export interface RailCtx {
     readonly mode: ModeId;
     /** 有任何选中（点 / 边 / 面 / 子物体 / 参考几何）。 */

@@ -1,0 +1,4 @@
+export type ModeId = "object" | "geometry" | "surface" | "freeform" | "verify" | "paint";
+export type Tool = "select" | "line" | "rect" | "rrect" | "circle" | "arc" | "move" | "rotate" | "scale" | "transform" | "pp" | "offset" | "followme" | "paint" | "erase" | "weldErase" | "softErase" | "eraseFace" | "tape" | "axes" | "protractor" | "compass" | "knife" | "crect" | "shrink" | "walk" | "create" | "brushGrab" | "brushDraw" | "brushSmooth" | "brushFlatten" | "paintPen" | "paintEraser" | "eyedrop" | "paintBucket";
+export type SelMode = "replace" | "add" | "remove" | "toggle";
+export type Surface = "contextBar" | "objectWindow" | "objectMaterials" | "objectMenu" | "repairWindow" | "repairPanel" | "hamburger" | "contextMenu" | "radial" | "viewMenu" | "toolStrip" | "wristPanel" | "search" | "api";

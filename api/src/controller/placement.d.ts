@@ -1,6 +1,6 @@
-import type { ModeId } from "../editor/mode.ts";
-import type { Tool } from "../editor/tool-ids.ts";
-import type { Surface } from "../editor/commands/action.ts";
+import type { ModeId } from "./ids.ts";
+import type { Tool } from "./ids.ts";
+import type { Surface } from "./ids.ts";
 /** 一格装一组、显示当前那把、小三角换（SU 小三角，user 10-24）。 */
 export type RailSlot = {
     readonly tool: Tool;

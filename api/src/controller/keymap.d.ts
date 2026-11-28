@@ -1,5 +1,5 @@
-import type { ModeId } from "../editor/mode.ts";
-import type { Tool } from "../editor/tool-ids.ts";
+import type { ModeId } from "./ids.ts";
+import type { Tool } from "./ids.ts";
 export interface KeyEvt {
     readonly key: string;
     readonly code: string;

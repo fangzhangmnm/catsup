@@ -1,7 +1,8 @@
 import type { Pt3 } from "../kernel/geom.ts";
 import { ChangeLog } from "../kernel/change-log.ts";
 import { type Column, type CornerColumn, type EdgeColumn, type EdgeOrigin, type EdgeShape, type FaceColumn, type FaceOrigin, type FaceReport, type FaceShape, type GoneWhy } from "./columns.ts";
-import { type ColumnDef } from "../attr/column-def.ts";
+import { type ColumnDef, type Domain } from "../attr/column-def.ts";
+import type { AttributeHost } from "../attr/host.ts";
 import { type MergeGroup } from "./merge-points.ts";
 export type { Column, CornerColumn, EdgeColumn, EdgeOrigin, EdgeShape, FaceColumn, FaceOrigin, FaceReport, FaceShape, GoneFace, GoneWhy } from "./columns.ts";
 export type { ColumnDef, ColumnType, Domain, MergeRule } from "../attr/column-def.ts";
@@ -39,7 +40,7 @@ export interface MeshSnapshot {
         readonly values: readonly (readonly [number, number, number])[];
     }[];
 }
-export declare class MeshKernel {
+export declare class MeshKernel implements AttributeHost {
     pos: Float64Array<ArrayBuffer>;
     vAlive: Uint8Array<ArrayBuffer>;
     private vCount;
@@ -175,6 +176,14 @@ export declare class MeshKernel {
         corners: number;
         wires: number;
     };
+    domains(): readonly {
+        readonly id: Domain;
+        readonly count: number;
+    }[];
+    /** 一整列的拷贝（角 = 角数 × 每个几个数）；没有这一列 = null。 */
+    readColumn(id: string): Float32Array | Int32Array | Uint8Array | null;
+    /** 整列写回（长度不对 / 没有这一列 / 值不合声明 = 抛，抛之前什么都不写）。撤销由调用的那一层包。 */
+    writeColumn(id: string, data: ArrayLike<number>): void;
     /** 别的内核的列在这边补上（整张面搬过来之前；原有的面在补上的列上填 fill）。 */
     ensureColumns(defs: readonly ColumnDef[]): void;
     /** 全部列的声明（先角上的、再面上的；先后没有意思）。 */

@@ -1,7 +1,6 @@
 import type { RenderProvider, MarkAccent, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput } from "../../index.ts";
-import { type BudgetReport, type Measurement, type StreamProvider, type View, type ViewportSize } from "../../index.ts";
-import { LiveTextures } from "./live-image.ts";
-import { GlOffscreenGpu } from "./offscreen-gpu-gl.ts";
+import { type BudgetReport, type Measurement, type Vec3, type View, type ViewportSize } from "../../index.ts";
+import { type Held, type SceneSource } from "../../contract/scene-source.ts";
 import { type PerfSink } from "../../perf.ts";
 import { type PresetId, type ScreenId } from "../../preset/index.ts";
 export declare class Renderer3 implements RenderProvider {
@@ -19,11 +18,19 @@ export declare class Renderer3 implements RenderProvider {
     private pixelMat;
     private edgeDimMat;
     private pixelDimMat;
-    private texMats;
     private slotNodes;
-    /** 块（流契约 Chunk.id）→ 显卡几何：两代没人用的释放。池网格本体住编辑器那边的流提供者（stream-provider.ts），这里只有显卡副本。 */
-    private chunkGpus;
-    private provider;
+    /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
+    private source;
+    private cursor;
+    private readonly gpus;
+    /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
+    private refetchAll;
+    /** 线现在是粗线（实例）还是像素线；线稿设定换了 = 线全部重拿。 */
+    private linesThick;
+    /** 内容变了几回（槽节点换了 / 几何换了）：穿衣服的键、遮蔽烘焙的键都用它。 */
+    private contentGen;
+    private sphereCache;
+    private sphereGen;
     /** 这一帧的视图对象（画到哪 + 分辨率 + 预算 + 画质档；Minccino 契约 View）和 frame graph 的规划（哪些 pass 跑）。探针 / 血槽位读。 */
     lastView: View | null;
     /** 血槽位（步 7）：上一帧实测（毫秒 / 显存估算 / draw call / 三角）和预算核对（超了哪几项 + 一句披露；披露的 UI 归 Opus / 上线后）。 */
@@ -33,13 +40,9 @@ export declare class Renderer3 implements RenderProvider {
         order: readonly string[];
         pruned: readonly string[];
     } | null;
-    private syncGen;
-    private poolKey;
-    /** 提供者没给内容键时的帧号（= 每帧都拉）。 */
-    private frameNo;
+    private dressKey;
     private emptyGeo;
     private emptyLineGeo;
-    private texCache;
     private faceMatOther;
     private faceMatFront;
     private faceMatOtherFront;
@@ -179,44 +182,6 @@ export declare class Renderer3 implements RenderProvider {
      * 返回 RGBA、行序**自上而下**（three 读回是自下而上，这里翻好）。XR 会话中不截（相机归 XR）。
      */
     captureRgba(input: FrameInput): Uint8Array;
-    /**
-     * 全部膜 → 几何：无贴图材质的一份（三角汤 + 法向 + sRGB 顶点色 = 材质颜色 × 状态色），每种贴图材质一份（+UV）。
-     * 平滑组（0.8，user「平滑组是一个很重要的概念，好好设计一下」）：被 **smooth** 边连起来的膜 = 一个平滑组，组内顶点法向 = 含该顶点的膜法向按内角加权平均；
-     * soft（不画线）与 smooth（插值法向）是两个独立的边层（SU 的 Soft / Smooth），推拉侧棱两者都给、软化工具默认两者都给。
-     */
-    private textureFor;
-    /**
-     * 缓存的命跟着内容（施工单十九第 1 刀规矩 2）：提供者说内容不再持有的图 / 材质引用，解码缓存、贴图 uniform、贴图材质、风格材质里一并放掉。
-     * 先摘账再释放：还在解的那一份解完看见缓存里不是自己了，自己作废（textureFor）。换文件 / 新建 = 旧的全不在持有里 = 全清。
-     */
-    private releaseUnretained;
-    /** 贴图的 uniform 对象（风格的材质共用：解码完换贴图时在同一个对象里换值）。 */
-    private texU;
-    private texUniform;
-    /** 贴图异步解好后的回调（app 层接 editor.draw）。 */
-    onTextureReady: (() => void) | null;
-    /** 活的图（画）的专用显示图：第一次用到时建；显卡画面丢了忘掉原始 GL 对象、恢复后重拷。 */
-    private live;
-    private liveTextures;
-    /** 画画内核共用的显卡画面（契约 RenderProvider.paintGl）。 */
-    paintGl(): WebGL2RenderingContext | null;
-    /** 内核动过显卡了：three 作废自己缓存的状态。 */
-    resetPaintState(): void;
-    private offscreen;
-    /** 画进离屏图的小显卡接口（契约 RenderProvider.offscreenGpu）：第一次要的时候建；画面丢了忘掉原始 GL 对象（程序和图由用的人重建）。 */
-    offscreenGpu(): GlOffscreenGpu | null;
-    /** 探针：上一次拷活的图花了多少毫秒；现在登记着几张。 */
-    liveMips(mode: "region" | "full" | "driver"): void;
-    liveFrameMs(): {
-        copy: number;
-        mips: number;
-    };
-    liveVerify(): ReturnType<LiveTextures["verify"]>;
-    liveStats(): {
-        images: number;
-        copyMs: number;
-        frameCopyMs: number;
-    };
     /** 线稿风格（视图菜单「粗线稿」）：池的边换粗线 / 像素线 = 重拉一次（块不变，槽节点换几何）。 */
     setLineStyle(style: LineStyle): void;
     /** 这一帧的 pass 声明：白模 = 膜 + 边直接画进 frame；风格 = 场景画进小图 → 后处理 → 放大（minccino/preset presetPasses）。地面网格 / 叠加层 / X 光往 frame 上追加画。开关 = 在不在表里。
@@ -233,8 +198,6 @@ export declare class Renderer3 implements RenderProvider {
     /** 风格（视图 ☰「风格」）：换了 = 重拉一次（线稿画不画）、面 shader 换明暗档、贴图换过滤。 */
     setPreset(id: PresetId): void;
     getPreset(): PresetId;
-    /** 贴图过滤跟预设走（像素风 = 最近邻；不改资产，只改采样）。 */
-    private applyTexFilter;
     /** 缩略图截图时只画白模（缩略图 = 模型，不是视图）。 */
     private capturing;
     getLineStyle(): LineStyle;
@@ -248,10 +211,34 @@ export declare class Renderer3 implements RenderProvider {
     lateIds(): string[];
     overlayVisible(id: string): boolean;
     /** 引擎这边的入口：流提供者（编辑器那边的 EditorStreamProvider；骨架稿 v2 不变量 2：引擎拉、提供者吐）。 */
-    setProvider(p: StreamProvider): void;
-    /** 拉一帧流 → 块进显卡 → 每个放置一组槽节点（矩阵 + 按活动 / 淡出 / 单面挑材质和几何）。 */
-    private syncPools;
+    /** 内容那一道（大刀第三十三刀）：换了源 / 不给源 = 下一帧全部重拿；开着的那本账合上。 */
+    setSource(src: SceneSource | null): void;
+    /** 名单用的三样（大刀第四十五刀，HeldSource）：取账 = 每帧开头那一下；全部重拿 = 下一次取账整个重来；手里每份形状的摘要（收到时算好的）。 */
+    takeSource(): void;
+    refetchSource(): void;
+    held(): Held;
+    /** 场景的包围球（先取一次账，好让相机在画之前就知道东西在哪；不在契约里，给开发页 / 探针摆相机用）。没有内容 = null。 */
+    sceneBounds(): {
+        c: Vec3;
+        r: number;
+    } | null;
+    /** 取账：null = 全部重拿；不然只重拿账上那几份（摆放先，新出现的那份顺手拿几何）。线稿设定换了 = 线全部重拿（这里跟几何一起拿）。 */
+    private syncSource;
+    /** 重拿一份的摆放：零个 = 放掉这一份；第一次出现 = 交 true（要拿几何）。槽节点跟着个数增减，矩阵照新的设。 */
+    private takePlacements;
+    private dropNode;
+    private dropPool;
+    /** 一份几何 → 显卡：双精度转单精度、面用缺省的灰、线照现在的线稿设定出像素线或粗线；包围球这一下算好；传上去之后数组放掉。拿不到 = 这份不画（摆放留着）。 */
+    private upload;
+    /** 场景的包围球：每份几何自己的球按每个摆放的矩阵挪过去（半径乘最大的轴长），再合成一个。内容没变 = 用上次的。 */
+    private sceneSphere;
+    /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 共面时赢不赢（front）挑材质和几何。front = null = 都一样（都当赢的那一层）。 */
+    private dress;
     private syncMarks;
+    /** 面的标记 → 顶点段（每个三角形 3 个顶点）。rows 不给 = 整个摆放。 */
+    private faceSegs;
+    /** 边的标记 → 线段号。rows 不给 = 整个摆放。 */
+    private edgeSel;
     private static readonly EDGE_SLOTS;
     /** 画风专属东西的常驻表（residency.ts）：每帧画风递交「要哪几样」，表去对账（要的亮、不要的藏、久没要的放显存）。 */
     private readonly residency;
@@ -273,7 +260,8 @@ export declare class Renderer3 implements RenderProvider {
     /** 原生（1 像素）线：索引把顶点分成「普通的 / 每个标记槽一段」（同面的踢掉再画）；底线不画的风格（剪纸 / 写实…）只画标记那几段。隐线那份同一套分段。 */
     private applyPixelLineMarks;
     /** 粗线（实例化）：被标记的那几条拷一份（位置 / 两侧面 / 轮廓旗照抄，颜色换成标记色），用边线材质画；底线换成「旗」自己拷的那份、被标记的旗写 -1（着色器收成零宽）
-     *  = 每条线只画一遍（2026-10-29 Opus；Fable 元规则「一遍」：以前底线照画、拷贝靠画序盖上去）。X 光再配一份「深度大于才画」的，隐线那份底线同样踢掉被标记的。 */
+     *  = 每条线只画一遍（2026-10-29 Opus；Fable 元规则「一遍」：以前底线照画、拷贝靠画序盖上去）。X 光再配一份「深度大于才画」的，隐线那份底线同样踢掉被标记的。
+     *  第三十三刀：顶点数组传上显卡就放了，拷的那几条和旗从上游再要一遍（lines()；对不上 = 当没有）。 */
     private syncThickMarks;
     /** 放掉槽自己那份粗线底线（共享的属性先摘下来，不跟着释放；只放掉自己的旗和底板四边形）。 */
     private dropThickOwn;
@@ -290,11 +278,6 @@ export declare class Renderer3 implements RenderProvider {
     /** 标记的材质 = 这个槽的面材质 + SEL / DIM 变体（同一套 shader / uniforms / 深度偏移；每个风格的 shader 自己说变体长什么样：白模 = 换成状态色 / 往淡出色拉一半、写实 = 叠色、Tron = Clu 橙 + 辉光）。uMark = 调色板里那个槽位的颜色。 */
     private markMaterial;
     private makeSlotNodes;
-    private texMatFor;
-    /** 一块面 → 显卡。版本没变 = 不碰；数组换过 / 长大了 = 重建几何（直接包块的大数组，不拷）；否则只传改过的段。 */
-    private uploadFaces;
-    /** 一块线 → 显卡：粗线 = LineSegments2 的实例缓冲（seg / col / w1 / w2 / flag），像素线 = 普通顶点缓冲。 */
-    private uploadLines;
     /** XR：key light 钉在 HMD 相机系（同 keyLight 公式）。 */
     private xrKeyLight;
     /** 共享粗线材质（resolution 共享 Vector2；linewidth 由 syncLineScale 每帧按 lineScale 写）。offset=true：深度前拉，共面线赢面。 */

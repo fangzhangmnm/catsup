@@ -49,7 +49,7 @@ export declare class CurveRegistry {
     invalidate(id: CurveId): void;
     /** 刚体 / 相似变换后的参数重算（transformAll 用）。 */
     setParams(id: CurveId, kind: CurveKind, params: CurveParams | undefined): void;
-    /** ① 切割：父边被切成有序子边（沿父边 a→b）→ 按链的行进方向顶替。 */
+    /** ① 切割：父边被切成有序子边（沿父边 a→b）→ 按链的行进方向顶替。只有一条子边 = 搬到另一个点上（absorbVertex；刀 2b 起和切开同一个钩子，原来的 copy 退了）。 */
     onSplit(g: G, parent: EdgeId, children: readonly EdgeId[]): void;
     /** ② 删边：出链；链断成两截 → 拆成两条曲线；闭环少一段 → 开弧。 */
     onRemove(e: EdgeId): void;
@@ -68,8 +68,6 @@ export declare class CurveRegistry {
     private planeOf;
     /** 把曲线 c 在顶点 v 处断开：闭环 → 从 v 起的一条开链；开链 → v 之后的尾巴成新曲线。v 不在链内部（端点 / 不在链上）= 不动。 */
     private cutAt;
-    /** absorbVertex 搬边：from → to。 */
-    copy(from: EdgeId, to: EdgeId): void;
     /** 结算后清理：死边出链；链不连通 → 拆成连通段；空的删。 */
     prune(g: G): void;
     /**

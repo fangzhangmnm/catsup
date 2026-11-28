@@ -1,4 +1,4 @@
-import { type QuantityTag } from "../editor/units.ts";
+import { type QuantityTag } from "./units.ts";
 export type TypedTarget = "gesture" | "vcb";
 export interface TypedInputDeps {
     /** 手势进行中且这把工具收数 → 收什么量；否则 null。 */

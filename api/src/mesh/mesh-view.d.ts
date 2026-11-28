@@ -9,14 +9,13 @@ export declare class MeshView implements KernelView {
     readonly mesh: MeshKernel;
     readonly coplanarTol: number;
     readonly graph: KernelView["graph"];
-    readonly edgeLayers: {
-        layer(name: string): Set<EdgeId>;
-    };
     private t;
     constructor(mesh: MeshKernel);
+    /** 显示契约的边列（有效的平滑 / 软、藏边；别的名字 = 空集）。 */
+    edgeSet(name: string): ReadonlySet<EdgeId>;
     get rev(): number;
     get changes(): ChangeLog;
-    get soft(): Set<EdgeId>;
+    get soft(): ReadonlySet<EdgeId>;
     private tables;
     vertices(): Vertex[];
     edges(): Edge[];

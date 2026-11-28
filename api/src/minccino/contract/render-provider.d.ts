@@ -1,25 +1,26 @@
 import type { ProviderCaps, Measurement } from "./cost.ts";
 import type { BudgetReport } from "../budget.ts";
 import type { Vec3 } from "./geometry.ts";
-import type { StreamProvider } from "./stream.ts";
+import type { HeldSource, PoolId, SceneSource } from "./scene-source.ts";
 import type { PresetId, ScreenId } from "../preset/index.ts";
 import type { CameraSource, ViewportSize } from "./view.ts";
 import type { Frame3 } from "./geometry.ts";
 import type { OverlayCtx, OverlayItem } from "../overlay/index.ts";
 /**
  * 一帧的输入（消费方 → 后端；6c）：相机 + 视口 + XR 近平面 + 地面网格 + 叠加层（含选中高亮）。
- * **内容不在这里**——走流提供者（`setProvider`，引擎拉）。编辑器的 ViewState 是编辑器自己的类型，后端只看到这几样。
+ * **内容不在这里**——走内容那一道（`setSource`，引擎开一本账、每帧取）。编辑器的 ViewState 是编辑器自己的类型，后端只看到这几样。
  */
 /** 面的材质槽（标记用）：风格的材质表给每个槽一种画法（白模 = 换成状态色、写实 = 叠色、Tron = Clu 橙 + 辉光）。 */
 export type FaceSlot = "faceSelected" | "faceHover" | "faceDim";
 /** 线的材质槽（标记用）：edgeSelected / edgeHot / edgeWarn = 按段换材质（选中蓝 / 刮擦·悬停红 / 检查橙；点线面同一个标准，不走叠加层，2026-10-29 Opus）；edgeDim = 淡出的边（整块换材质）；edgeHidden = 被挡住的那段再画一遍（深度模式 hidden，叠着画；X 光开 = 编辑器提交、关 = 不提交，刀 d / T73）。 */
 export type LineSlot = "edgeDim" | "edgeHidden" | "edgeSelected" | "edgeHot" | "edgeWarn";
-/** 改画的段（契约 v2 第 ② 批，刀 b）：某个槽的某个块的某一段（顶点偏移 / 顶点数）用另一个材质槽画——从普通批里踢掉、用那个槽的材质画，不重叠、不画两遍。 */
+/** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放上（id = 位置表 ids 里的那一个），哪几张面 / 哪几条边（面那张表 / 边那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
+ *  变淡 = 整个摆放的一条（faceDim / edgeDim，不给 rows）。指着不在的行、不在的摆放 = 当没有。 */
 export interface Mark {
-    readonly slot: string;
-    readonly chunk: string;
-    readonly start: number;
-    readonly count: number;
+    readonly pool: PoolId;
+    readonly id: number;
+    readonly domain: "face" | "edge";
+    readonly rows?: ArrayLike<number>;
     readonly material: FaceSlot | LineSlot;
 }
 export interface FrameInput {
@@ -33,8 +34,13 @@ export interface FrameInput {
         readonly frame: Frame3;
         readonly ladder: readonly number[];
     } | null;
-    /** 标记（选中 / 悬停的面换材质槽）；拉完流之后才调（块 id 那时才稳定）；不给 = 没有。 */
+    /** 标记（选中 / 悬停的面 / 边换材质槽）；取完账之后才调；不给 = 没有。 */
     readonly marks?: () => readonly Mark[];
+    /** 共面时赢的那几个摆放；不给 = 都一样。 */
+    readonly front?: () => readonly {
+        readonly pool: PoolId;
+        readonly id: number;
+    }[];
     /** 叠加层内容（消费方算，引擎给量尺）；不给 = 没有。 */
     readonly overlay?: (ctx: OverlayCtx) => readonly OverlayItem[];
 }
@@ -70,7 +76,8 @@ export interface MarkAccent {
     readonly scrub?: number;
     readonly warn?: number;
 }
-export interface RenderProvider {
+/** 大刀第四十五刀：引擎也给名单用（HeldSource：取账 / 全部重拿 / 手里每份形状的摘要）。 */
+export interface RenderProvider extends HeldSource {
     readonly name: string;
     caps(): ProviderCaps;
     /** 释放一切 GPU 资源（丢上下文 / 换供货商 / 测试结束）。 */
@@ -80,7 +87,7 @@ export interface RenderProvider {
     /** 离屏截图（缩略图）：RGBA、行序自上而下。 */
     captureRgba(input: FrameInput): Uint8Array;
     setLoop(cb: ((timeMs: number, frame?: unknown) => void) | null): void;
-    setProvider(p: StreamProvider): void;
+    setSource(src: SceneSource | null): void;
     setLineStyle(style: LineStyle): void;
     getLineStyle(): LineStyle;
     /** 实际画的线（像素化的风格锁 1 px）。 */
@@ -118,30 +125,6 @@ export interface RenderProvider {
     } | null;
     onMeasured: ((b: BudgetReport | null, m: Measurement) => void) | null;
     onRedrawWanted: (() => void) | null;
-    onTextureReady: (() => void) | null;
-    /** 显卡画面（WebGL2）；没有 = null（不是 WebGL2 的供货商）。 */
-    paintGl(): WebGL2RenderingContext | null;
-    /** 内核动过显卡了：渲染器作废自己缓存的显卡状态。 */
-    resetPaintState(): void;
-    /** 画进离屏图的那个小显卡接口（契约 offscreen-gpu.ts；贴图主线 1-4b）：真显卡版，建在这个画面上；不是 WebGL2 = null。每个动作做完自己归位并作废 three 的状态缓存。 */
-    offscreenGpu(): import("./offscreen-gpu.ts").OffscreenGpu | null;
-    /** 缩小图怎么做："region" = 只重做变了的格（正式）；"full" = 每帧整张（同一个着色器）；"driver" = 整张 + 驱动的 generateMipmap（只为测量）。换了 = 下一帧整张重拷。 */
-    liveMips(mode: "region" | "full" | "driver"): void;
-    /** 这一帧拷第 0 级 / 做缩小图各花了多少毫秒（CPU 交给显卡的时间）。 */
-    liveFrameMs(): {
-        copy: number;
-        mips: number;
-    };
-    /** 核对：每张活的图的显示图每一级读回 → 整张重拷 → 再读回，逐字节比（契约 pixel-diff.ts 的比法）；动完显卡自己作废 three 的状态缓存。 */
-    liveVerify(): {
-        w: number;
-        h: number;
-        levels: {
-            level: number;
-            diff: number;
-            box: readonly [number, number, number, number] | null;
-        }[];
-    }[];
     lastBudget: BudgetReport | null;
     lastMeasurement: Measurement | null;
     lastPlan: {
