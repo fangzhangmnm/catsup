@@ -243,7 +243,7 @@ export interface UnstampedSpec {
 }
 
 /** 一种类型里derivedEditTime 列（第 62 刀，2026-11-27 Claude Opus 5.5；名字暂定）：从真相算得出来、只在程序开着时有的几列。
- *  在戳这件事上是普通的列（写了照样换戳、照样进撤销；和 unstamped 两张清单互不相干）。打开时从真相从头建一次（load.derivedEditTime），不是一步。
+ *  在戳这件事上是普通的列（写了照样换戳；和 unstamped 两张清单互不相干）。第 66 刀起：打开文件不建，进编辑态（enterEditTime）时从真相建、出编辑态时拿掉，都不是一步。
  *  名单上按类型一行（derivedEditTime:<类型>，承重）：拍照 = photo(现在表里的这几列)，从头算 = photo(build())；两边都没有这几列 = null。 */
 export interface DerivedEditTimeSpec {
   /** 这几列："<domain>.<列名>"。 */
@@ -363,6 +363,15 @@ function derivedEditTimeNow(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec): 
     if (!t || !t.columns().some((x) => x.name === c)) return null;
     return { data: t.column(c), has: t.has(c) };
   };
+}
+/** 这样东西现在表里挂着的派生列，按 domain（第 66 刀：出编辑态时拿掉、进之前清干净用）。 */
+function derivedEditTimePresent(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const full of sp.columns) {
+    const [d, c] = splitCol(full), t = inner.tables.table(`${guid}/${d}`);
+    if (t && t.columns().some((x) => x.name === c)) { const l = out.get(d) ?? []; l.push(c); out.set(d, l); }
+  }
+  return out;
 }
 /** build 交回来的查成 cells；交回来的不对（不是登记的列、表不在、登记了的列少交了）= 抛。一列都没有 = null。 */
 function derivedEditTimeBuilt(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec, b: Readonly<Record<string, readonly ColumnInit[]>>): Map<string, ColumnInit[]> {
@@ -725,9 +734,7 @@ export class AssetWorkpiece {
     table(guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): void;
     blob(guid: Guid, blob: WorkpieceBlob): void;
     tableNotes(guid: Guid, notes: Readonly<Record<string, string>>): void;
-    /** 第 62 刀：这样东西的表都放进来之后，从真相建它的derivedEditTime 列（类型没登记 = 什么都不做，交 null）。
-     *  读不懂 = 交回 build 的那句原因、一列都不装（东西照样在；工件不记这句）；装好了 = null。表里已经有登记了的列名 = 抛。 */
-    derivedEditTime(guid: Guid): string | null;
+    // 第 66 刀：load.derivedEditTime 去掉了——打开文件不建任何派生列；进编辑态（enterEditTime）时才建。
   };
   /** 按类型：不算改过的地方（构造时给的那一份，冻住的）。 */
   readonly unstamped: Readonly<Record<string, UnstampedSpec>>;
@@ -804,6 +811,12 @@ export class AssetWorkpiece {
       const kept = this.#sorted; this.#sorted = null;
       const t = kept && kept.ch === ch ? kept.t : translate(inner, ch);
       // 改过的、落定之后还在的换戳（照 GUID 排，assets 本来就是排好的）；any = 有没有任何东西改过（删掉一样东西也算）
+      // 第 66 刀：这一步里新建、表带着派生列的东西从出生就在编辑态（记进单子）
+      for (const [guid] of t.assets) {
+        if (this.#editing.has(guid)) continue;
+        const dd = inner.assets.get(guid) as AssetDoc | undefined, sp = dd ? inner.derivedEditTime.get(dd._type) : undefined;
+        if (sp && derivedEditTimePresent(inner, guid, sp).size) this.#editing.add(guid);
+      }
       const gs: Guid[] = [];
       let any = false;
       for (const [guid, a] of t.assets) if (a.stamped) { any = true; if (inner.assets.has(guid)) gs.push(guid); }
@@ -857,23 +870,6 @@ export class AssetWorkpiece {
         for (const k of Object.keys(notes)) if (typeof notes[k] !== "string") throw new Error(`load ${what}: note ${JSON.stringify(k)} is not a string`);
         inner.notes.load(guid, notes as Json);
       },
-      derivedEditTime: (guid: Guid): string | null => {
-        const what = `derivedEditTime ${String(guid)}`;
-        idle(what); needGuid(guid, `load ${what}`);
-        const d = inner.assets.get(guid) as AssetDoc | undefined;
-        if (!d) throw new Error(`load ${what}: load the asset first`);
-        const sp = inner.derivedEditTime.get(d._type);
-        if (!sp) return null;
-        for (const full of sp.columns) {
-          const [dm, c] = splitCol(full), t = inner.tables.table(`${guid}/${dm}`);
-          if (t && t.columns().some((x) => x.name === c)) throw new Error(`load ${what}: ${full} is already in the table (a derivedEditTime column is only built, never loaded)`);
-        }
-        const b = sp.build(this.reader, guid);
-        if (b === null) return null;
-        if (typeof b === "string") return b;
-        for (const [dm, cs] of derivedEditTimeBuilt(inner, guid, sp, b)) inner.tables.loadColumns(`${guid}/${dm}`, cs);
-        return null;
-      },
     });
     // 第 62 刀：名单上按类型一行（承重）：拍照 = 现在表里的；从头算 = build 的。两边一样东西一样东西对（照 guid 排）
     for (const [type, sp] of det) {
@@ -881,6 +877,7 @@ export class AssetWorkpiece {
         const r = this.reader, out: Record<string, Json> = {};
         for (const g of [...r.guids()].sort()) {
           if ((r.find(g, ["_type"]) as unknown) !== type) continue;
+          if (!this.#editing.has(g)) continue;   // 第 66 刀：只比在编辑态的东西
           if (!built) { const now = derivedEditTimeNow(inner, g, sp); out[g] = now ? sp.photo(r, g, now) : null; continue; }
           const b = sp.build(r, g);
           if (b === null || typeof b === "string") { out[g] = null; continue; }
@@ -924,6 +921,41 @@ export class AssetWorkpiece {
   }
   /** 有一步开着。 */
   get busy(): boolean { return this.#wp.open !== null; }
+  // ---- 第 66 刀（2026-11-28 Claude Opus 5.5，catsup小弟二号）：编辑态 ----
+  // 「在编辑态的东西」的单子：只住在这一次打开里（不进文件、不进撤销、不换戳、不算改过）。工件只把它当「加速用的装着 / 没装」；「编辑」是壳的词，壳来叫。
+  //   在单子上 ⇔ 派生列在表里（类型登记了派生列的话）。这一步里新建、表带着派生列的东西落定时记进来（从出生就在编辑态）。
+  readonly #editing = new Set<Guid>();
+  /** 进编辑态：没有一步开着才能叫（开着 = 抛）。从真相建它的派生列放进表（不是一步、不进账）；建不出来 = 不进、一列不装，交回原因。已经在 = 什么都不做。锁着的也能进。 */
+  enterEditTime(guid: Guid): string | null {
+    if (this.#wp.open) throw new Error(`enterEditTime ${String(guid)}: a step is open`);
+    needGuid(guid, "enterEditTime");
+    const inner = this.#in, d = inner.assets.get(guid) as AssetDoc | undefined;
+    if (!d) throw new Error(`enterEditTime: ${guid} is not here`);
+    if (this.#editing.has(guid)) return null;
+    const sp = inner.derivedEditTime.get(d._type);
+    if (sp) {
+      const b = sp.build(this.reader, guid);
+      if (typeof b === "string") return b;
+      const built = b === null ? new Map<string, ColumnInit[]>() : derivedEditTimeBuilt(inner, guid, sp, b);   // 先查完再动
+      for (const [dm, cs] of derivedEditTimePresent(inner, guid, sp)) inner.tables.unloadColumns(`${guid}/${dm}`, cs);   // 不该有；有就清掉重建
+      for (const [dm, cs] of built) inner.tables.loadColumns(`${guid}/${dm}`, cs);
+    }
+    this.#editing.add(guid);
+    return null;
+  }
+  /** 出编辑态：没有一步开着才能叫。从单子拿掉，派生列从表里拿掉（不是一步、不进账）。不在 = 什么都不做。 */
+  leaveEditTime(guid: Guid): void {
+    if (this.#wp.open) throw new Error(`leaveEditTime ${String(guid)}: a step is open`);
+    needGuid(guid, "leaveEditTime");
+    if (!this.#editing.delete(guid)) return;
+    this.#dropDerived(guid);
+  }
+  /** 现在单子上有谁（照 GUID 排）。 */
+  editTimeThings(): Guid[] { return [...this.#editing].filter((g) => this.#in.assets.has(g)).sort(byStr); }
+  #dropDerived(guid: Guid): void {
+    const inner = this.#in, d = inner.assets.get(guid) as AssetDoc | undefined, sp = d ? inner.derivedEditTime.get(d._type) : undefined;
+    if (sp) for (const [dm, cs] of derivedEditTimePresent(inner, guid, sp)) inner.tables.unloadColumns(`${guid}/${dm}`, cs);
+  }
   /** 大刀第十六刀第 2 节、第二十三刀第 2 节：开一本「哪些东西的哪里被写过」的账。want 说要哪几栏（至少一样）：
    *  json = JSON（保留的键上的不列）；tables = 表和表的说明；blob = 字节。没要的那几个容器不开账、不花钱。
    *  四个容器各开各的账，take 时按东西并起来；表名照 <GUID>/<domain> 翻成东西和 domain（只在这个文件里拼）。 */

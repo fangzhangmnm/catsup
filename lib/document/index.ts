@@ -108,6 +108,10 @@ export interface Document {
    *  打不开 = false，什么都没动（没有历史、最上面那一条不是命令的手势、有手势开着、被门拒了）。lib/undo 抛的原样抛。
    *  取消 = 原来那一条回来（lib/undo 现成的）。 */
   reopenGesture(): boolean;
+  // ---- 编辑态（第 66 刀；工件那三个口转出来，说明在 AssetWorkpiece.enterEditTime） ----
+  enterEditTime(guid: Guid): string | null;
+  leaveEditTime(guid: Guid): void;
+  editTimeThings(): Guid[];
   // ---- 历史 ----
   undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
   /** 撤销历史最上面是哪一步；没有 = null（第五十刀）。落定之后要这一步的身份就问它（commitGesture 的返回不改）。 */
@@ -453,6 +457,9 @@ class Doc implements Document {
     const g = this.#aw.gestures.open;
     if (g) throw new Error(`${what}: the gesture ${g.label} is still open`);
   }
+  enterEditTime(guid: Guid): string | null { return this.#aw.enterEditTime(guid); }
+  leaveEditTime(guid: Guid): void { this.#aw.leaveEditTime(guid); }
+  editTimeThings(): Guid[] { return this.#aw.editTimeThings(); }
   undo(): boolean { this.#idle("undo"); return this.#aw.history.undo() !== null; }
   redo(): boolean { this.#idle("redo"); return this.#aw.history.redo() !== null; }
   canUndo(): boolean { return this.#aw.history.canUndo(); }

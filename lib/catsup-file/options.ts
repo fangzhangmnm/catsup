@@ -45,7 +45,6 @@ export function loadAll(aw: AssetWorkpiece, assets: Iterable<ReadAsset>, opts: F
     for (const [domain, t] of a.domains) aw.load.table(a.guid, domain, t.rows, t.columns);
     if (a.notes) aw.load.tableNotes(a.guid, a.notes);
     if (a.content) aw.load.blob(a.guid, trial ? new RawBytes(a.content.bytes, a.content.format) : makeBlob(opts, a.content.format, a.content.bytes));
-    // 第 62 刀：表都进来之后建derivedEditTime 列；试的那一份不建（门口的规矩不看它）。读不懂交回的那句不记：显示要说原因时再问一次
-    if (!trial) aw.load.derivedEditTime(a.guid);
+    // 第 66 刀：打开文件不建任何派生列（第 62 刀那一句拿掉了）；进编辑态时才建（AssetWorkpiece.enterEditTime）。
   }
 }

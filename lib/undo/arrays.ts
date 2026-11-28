@@ -500,6 +500,24 @@ export class Arrays implements WorkpieceComponent<Rec> {
       if (this._devChecks) this._photo.set(col, { data: col.data.slice(0, end * col.w), has: col.has ? col.has.slice(0, end) : null });
     }
   }
+  /** loadColumns 的反面（第 66 刀，2026-11-28 Claude Opus 5.5；名字暂定）：从一张表上拿掉几列。不是一步，不进历史、不进账。
+   *  有一步开着、表不在、列不在、名字重了 = 抛，抛了一列都没拿。 */
+  unloadColumns(name: string, columns: readonly string[]): void {
+    if (this._wp.open) throw new Error(`arrays ${this.name}: unloadColumns ${name} while a step is open`);
+    const tab = this._tables.get(name);
+    if (!tab) throw new Error(`arrays ${this.name}: unloadColumns: no table ${name}`);
+    const where = `arrays ${this.name}.${name}`;
+    if (new Set(columns).size !== columns.length) throw new Error(`${where}: unloadColumns: a column is named twice`);
+    for (const n of columns) if (!tab._cols.has(n)) throw new Error(`${where}: unloadColumns: no column ${n}`);
+    if (!columns.length) return;
+    this._dropViews(tab);
+    for (const n of columns) {
+      const col = tab._cols.get(n)!;
+      tab._cols.delete(n);
+      this._noteCur(name, "col", n);
+      if (this._devChecks) this._photo.delete(col);
+    }
+  }
   /** 一步里整张进来。 */
   addTable(pass: WritePass, name: string, rows: number, columns: readonly ColumnInit[]): void {
     if (typeof name !== "string" || !name) throw new Error(`arrays ${this.name}: a table needs a name`);
