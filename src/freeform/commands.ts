@@ -25,9 +25,10 @@ import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
 import { insetIndividual, insetRegion } from "./ops/inset.ts";
 import { extrudeDirections, extrudeRegion } from "./ops/extrude.ts";
+import { bevelEdges, bevelVerts, type BevelResult } from "./ops/bevel.ts";
 import { transformPoints } from "./ops/transform-points.ts";
 import {
-  bevelEdges, deleteSelection, knife, knifeCheck, loopCuts,
+  deleteSelection, knife, knifeCheck, loopCuts,
   mergeVerts, type KnifeStop,
 } from "../mesh/ops/index.ts";
 
@@ -296,17 +297,39 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
-  def("mesh.bevelEdges", "Bevels edges by a width in meters, with segments.", {
-    guid: GUID, edges: ROWS("the edges to bevel"), width: { shape: NUM, doc: "Bevel width, meters (more than 0)." },
+  // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：倒边从老内核换到新的底层动作、加倒点（src/freeform/ops/bevel.ts）。悄悄的都说一句（第四十九到五十一刀清点的）：
+  //   跳过了几条 / 几个（bevel.skipped）、宽度被夹了（bevel.clamped，带实际用的宽度）、一样都没倒成（bevel.nothing）。
+  const bevelGlue = (C: string, mesh: EditMesh, glue: MeshGlue, r: BevelResult, kind: "edge" | "point", asked: number): void => {
+    // 圆角中间的纵向边写成平滑（按名字写列 = 胶水的事；同 setEdgeMarks 的 smooth 那一档）
+    if (r.smoothEdges.length) for (const [col, v] of markValues("smooth")) glue.columns.write("edge", col, "bool", r.smoothEdges, r.smoothEdges.map(() => v));
+    // 选区照 Blender（editmesh_bevel.cc：先全不选、再选 faces.out）：重建的面照着原面抄了「选中」，清掉；倒角带和补片选上
+    const out = new Set(r.faces), rebuilt = glue.book.born("face").filter((f) => !out.has(f));
+    if (rebuilt.length) glue.columns.write("face", "select", "bool", rebuilt, rebuilt.map(() => null));
+    if (r.faces.length) glue.columns.write("face", "select", "bool", r.faces, r.faces.map(() => 1));
+    if (r.skipped > 0) mesh.comment({ code: "bevel.skipped", kind, count: r.skipped });
+    if (r.clamped && r.faces.length) mesh.comment({ code: "bevel.clamped", width: r.width });
+    if (!r.faces.length) mesh.comment({ code: "bevel.nothing", kind, count: asked });
+    void C;
+  };
+  def("mesh.bevelEdges", "Bevels edges the way Blender's Bevel (affect edges, offset width, profile 0.5) does for the common cases; corners where several bevels meet get one patch face. Width in meters.", {
+    guid: GUID, edges: ROWS("the edges to bevel"), width: { shape: NUM, doc: "Bevel width, meters (more than 0): distance from the old edge to each new edge, measured in the face." },
     segments: { shape: NUM, optional: true, doc: "Segments across the bevel (1 to 64; default 1)." },
   }, (w, p, a, C) => {
-    const work = load(C, w, a.guid as Guid), es = ids(C, work, "edge", a.edges, "edges"), wd = positive(C, "width", a.width);
-    const seg = has(a, "segments") ? intIn(C, "segments", a.segments, 1, 64) : 1;
+    const wd = positive(C, "width", a.width), seg = has(a, "segments") ? intIn(C, "segments", a.segments, 1, 64) : 1;
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
-    const r = attempt(C, () => bevelEdges(work.kernel, es, wd, seg));
-    const out = finish(C, w, p, a.guid as Guid, work);
-    if (r.skipped > 0) said.push({ code: "edgeNotBetweenTwoFaces", count: r.skipped });   // 老内核跳过的边（不是恰好两张面，或端点不是封闭的扇）：倒了一部分也说
-    return out;
+    atomic(C, () => bevelGlue(C, mesh, glue, bevelEdges(mesh, es, wd, seg), "edge", es.length));
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
+  });
+
+  def("mesh.bevelPoints", "Bevels points the way Blender's Bevel (affect vertices) does: cuts every edge at the point that far away and puts one face over the corner. Width in meters.", {
+    guid: GUID, points: ROWS("the points to bevel"), width: { shape: NUM, doc: "How far along each edge the cut goes, meters (more than 0)." },
+  }, (w, p, a, C) => {
+    const wd = positive(C, "width", a.width);
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
+    if (!ps.length) cancel(C, "tooFewElements", { kind: "point", need: 1, got: 0 }, "points: give at least one point");
+    atomic(C, () => bevelGlue(C, mesh, glue, bevelVerts(mesh, ps, wd), "point", ps.length));
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
   def("mesh.mergePoints", "Merges points into one: at their center, at the first one given, or at a position in meters.", {

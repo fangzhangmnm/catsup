@@ -4,8 +4,9 @@
 //   · 量法：离这些面的中心（屏幕）近了多少 × 中心那里每像素多少米；往中心拖 = 插得深，往外拖不会变负。起点离中心太近 = 起点后面 40 px 立一个虚中心（老的一样）。
 //   · 按住 Ctrl = 这一段拖的是抬高（往外拖 = 往法向那边抬，往里 = 往下压）；松开 Ctrl 接着调插多宽，两样都从当时的值接着走（Blender 插入里 Ctrl 也是调深度）。
 //   · 打数 = 插多宽（长度）。选项（工具条）：各自 / 等宽 / 按边长 / 破口也插 / 沿边滑，同 Blender 的开关；落定后的小窗能改宽度、抬高和这几个开关。
-//   · 键盘起手（I）：只插选中的面。Ctrl+B / Ctrl+Shift+B（倒角）这一格还没接到新的底层动作：起不了，提示行说一句。
-// 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）；倒角还没做（新的底层动作上还没有倒角）。
+//   · 键盘起手（I）：只插选中的面。Ctrl+B / Ctrl+Shift+B = 倒角（倒边 / 倒点，tools/bevel.ts；2026-11-28 上岸表第 12 件接上）。
+//   · 拖：选区里没有面、有边 = 倒边，只有点 = 倒点（老页面的「选面 = 插入、选边 / 点再拖 = 倒角」）。
+// 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）。
 import type { Call } from "../../../lib/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { MICRO, type M34, applyM, layerGeom } from "./layer-points.ts";
@@ -15,6 +16,7 @@ import { clickCalls } from "../../select/index.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
+import { startBevel } from "./bevel.ts";
 
 const REF_PX = 40;
 type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean };
@@ -26,7 +28,8 @@ export const INSET_TOOL: Tool = {
   id: "offset",
   begin(ctx, at) { return start(ctx, at, false); },
   beginAtCursor(ctx, at, variant) {
-    if (variant === "bevel" || variant === "bevelVerts") { ctx.hint("倒角还没接到新的底层动作（这一格现在只有插入）"); return null; }
+    if (variant === "bevel") return startBevel(ctx, at, "edges", true);
+    if (variant === "bevelVerts") return startBevel(ctx, at, "points", false);
     return start(ctx, at, true);
   },
 };
@@ -40,6 +43,8 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   let faces: number[], adopt: readonly Call[] = [];
   if (own && !sel.face.includes(hit.row)) { faces = [hit.row]; adopt = clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace"); }   // 按在选区外的面上 = 插它，落定时选区换成它
   else if (sel.face.length) faces = [...sel.face];
+  else if (!keyboard && sel.edge.length) return startBevel(ctx, at, "edges", false);   // 选区里没有面：选了边 = 倒边、只有点 = 倒点（老页面同）
+  else if (!keyboard && sel.point.length) return startBevel(ctx, at, "points", false);
   else { ctx.hint(keyboard ? "插入：先选要插的面" : "插入：在一张面上按下拖，或者先选面"); return null; }
 
   // 中心（世界）和「本地一米是世界多少米」（沿第一张面里的一个方向量；老的一样）

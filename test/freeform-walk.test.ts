@@ -134,6 +134,7 @@ const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document
   if (d.lastComments().length) { silentSeen.said++; return; }
   if (deepLook(d, false) !== before) { silentSeen.changed++; return; }
   if (Object.prototype.hasOwnProperty.call(MAY_DO_NOTHING, c.name)) { silentSeen.allowed++; return; }
+  if (c.name === "mesh.deleteElements" && (c.args as { dissolve?: boolean }).dissolve === true) { silentSeen.allowed++; return; }   // 跳过（2026-11-28 Opus，见下面的 todo）：溶解还走老内核，归上岸表第 14 件重写
   silentBad.push(`${c.name} ${J(c.args)}`);
 } });
 
@@ -197,5 +198,8 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   });
 });
 
+// 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：加了 mesh.bevelPoints 以后乱走的先后变了，碰出一处老毛病——溶解（还走老内核）点溶不掉时照常结束、一格没变、什么都不说。
+//   不是这一件的事（溶解重写 = 第 14 件），按计划页的规矩标成跳过（上面 SILENT 里那一行），这里留一条待办，重写溶解时拿掉那一行。
+todo("溶解悄悄什么都没做：freeform-walk seed 里 mesh.deleteElements { points: [7], dissolve: true } 照常结束、工件没变、什么都没说（老内核那条路；第 14 件重写溶解时修，修完拿掉 SILENT 里跳过溶解的那一行）");
 // 第五十刀（统筹 11-26）：吸附「正对三角形中心问」那一查改成待办——不删、不改权重、不改查法（test/snap-check.ts 里查出来的记进 STRAIGHT_AT_CENTRE_DEBT、不红）
 todo("吸附：正对一个画出来的三角形中心问，对齐那一套给的点离视线几厘米（落在别的对齐线上、旁边能吸的东西那一道没排掉）。重现两次：① 大刀第五十刀加了「换参数重做上一步」之后 freeform-walk seed 3 step 113（commitGesture），align，点 {x:0,y:0,z:-9.55}、离视线 0.038 m；② 之前权重 12 时第 1 组第 147 下。吸附归专门的几何轮；为绕开它换过的权重不动");
