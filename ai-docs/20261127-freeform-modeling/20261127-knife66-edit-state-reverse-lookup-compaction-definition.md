@@ -219,7 +219,7 @@
 |---|---|---|---|
 | **整份拷贝** | Blender 编辑模式：每一步把编辑结构整份转成存盘态存，撤销时整个重建（读了 `editmesh_undo.cc`）。faber-leaf：「Undo is a whole-mesh copy … A topology op rewrites handles across four domains at once, so there is no snapshot smaller than the mesh that is honest」，连派生的列一起拷；拖动时每帧从拷贝恢复再重跑（读了 `modeling_ops.ts`）；设计稿说大到要记改动的网格归它的 C++ 引擎 | 整份重建 / 整份换回 | 每一步随整个网格涨 |
 | **记元素的增删，撤销时用底层动作反着做** | Blender 的 `BMLog`：「It only stores changes to the BMesh, not full copies」，记加删点、加删面、挪点等（读了 `bmesh_log.cc` 开头；照记忆它给雕刻的动态拓扑用）。UberTopo 的设计：「Chunked copy-on-write versions plus journaled primitive ops」（读了它的 README） | 反查由底层动作顺手维护，是平时那同一份代码 | 只跟改动涨；日志要认得元素 |
-| **记每个被改的东西的旧值，指针也照记** | 工业 CAD 内核（照记忆，没核）：ACIS 的 bulletin board、Parasolid 的回滚——每个被改的实体留一份旧的，实体里的拓扑指针一起留。我们现在的九列也是这样 | 指针就是记录的一部分，照放回去 | 只跟改动涨；记录里带着邻接 |
+| **记每个被改的东西的旧值，指针也照记** | 工业 CAD 内核——**这一条 user 1.940 让核，没核实到**：ACIS 的 bulletin board 怎么记没找到说明；Parasolid 只找到功能说明的目录里有 partitions、pmarks、deltas、marks、「reporting entity changes in rollback」。核实到的只有：ACIS 的 SAT 文件把邻接指针存进文件（coedge 的 next / prev 双向链、partner 环；ezdxf 的 ACIS 文档，逆向的）——对它来说这些指针是模型本身，不是派生。所以这一行不能当「派生的进撤销记录」的先例。我们现在的九列是这样做的 | 指针就是记录的一部分，照放回去 | 只跟改动涨；记录里带着邻接 |
 
 对到我们的三条路：路一（进记录）= 第三类；路二（每次重建）接近第一类，但第一类是连真相一起整份拷；路三（只补碰过的地方）没有哪家照这样做——最接近的 `BMLog` 是把底层动作反着重放，反查靠同一份代码维护，不是另写一套补法。我们学不了 `BMLog`：撤销在元婴里，元婴只记格子、不认识几何的动作（无知原则）；要学就得让编辑引擎另有一本自己的日志，等于第二套撤销。
 
