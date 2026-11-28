@@ -3,12 +3,12 @@
 //
 // 对外一句：给它时刻、读的面、要看的东西，交回该叫的命令（名字和参数）。它不执行、不写数据，也不 import 壳和页面的代码。
 // 所有的门槛和「该不该做」只写在这里（第七节唯一的硬规矩）；别处只报数、只照办。
-// 现在两条规则，都支配填洞那一条命令（asset.packRows：只让出死行占的号，不碰活着的东西 = 约束 0）：
+// 现在一条规则，支配填洞那一条命令（asset.packRows：只让出死行占的号，不碰活着的东西 = 约束 0）：
 //   ① 离开物体编辑：那样东西有死行（packOnLeave）。
-//   ② 一步落定之后：那样东西的死行占到一半，并且不少于 4096 行（packIdle）。内存那一条这一刀不写。
+// 第 64 刀（edited 2026-11-27 by Claude Opus 5.5；user 1.921「填洞 严格按照blender」）：原来的 ②（一步落定之后死行过半就填，packIdle）删了——
+//   Blender 编辑中途从不排紧，只在出编辑和存盘时。afterCommit 这个时刻的名字留着，现在没有规则看它（交回空的），壳不用动。
 // 「一样东西」= 一个素材：它所有表的死行、末尾各自加起来比（暂定，统筹报 user）。数从读的面上拿（每张表的 dead / end，量一次不随行数涨 = 约束 4）。
-// 先后（约束 7）：同一个时刻只看一条——离开物体编辑只看 ①（它比 ② 宽：有死行就填）；落定之后只看 ②。同一样东西一轮最多一条命令。
-// 自己叫出来的那一步（填完死行是 0）不会再过线；壳也只在人的那一步落定之后问，不在它跑出来的那一步之后问。
+// 同一样东西一轮最多一条命令。壳只在人的那一步落定之后问，不在它跑出来的那一步之后问。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 
@@ -19,14 +19,13 @@ export type Moment = "afterCommit" | "leaveObjectEdit";
 export interface AdaptiveConfig {
   readonly on: boolean;
   readonly packOnLeave: boolean;
-  readonly packIdle: { readonly on: boolean; readonly minDead: number; readonly fraction: number };
 }
-export const ADAPTIVE_CONFIG: AdaptiveConfig = { on: true, packOnLeave: true, packIdle: { on: true, minDead: 4096, fraction: 0.5 } };
+export const ADAPTIVE_CONFIG: AdaptiveConfig = { on: true, packOnLeave: true };
 
 /** 交回去的一条：叫哪条命令；哪条规则、哪样东西、当时的数（约束 3：每次触发都说出来）。 */
 export interface Order {
   readonly call: Call;
-  readonly rule: "packOnLeave" | "packIdle";
+  readonly rule: "packOnLeave";
   readonly guid: Guid;
   readonly dead: number;
   readonly end: number;
@@ -50,11 +49,8 @@ export function ordersFor(moment: Moment, read: AssetReader, things: readonly Gu
     const { dead, end } = rowsOf(read, guid);
     if (dead === 0) continue;
     const call: Call = { name: "asset.packRows", args: { guid } };
-    if (moment === "leaveObjectEdit") {
-      if (cfg.packOnLeave) out.push({ call, rule: "packOnLeave", guid, dead, end, say: `离开物体编辑：${guid} 有 ${dead} 行死行（共 ${end} 行），填洞` });
-    } else if (cfg.packIdle.on && dead >= cfg.packIdle.minDead && dead >= end * cfg.packIdle.fraction) {
-      out.push({ call, rule: "packIdle", guid, dead, end, say: `死行 ${dead} / ${end}（门槛：占到 ${cfg.packIdle.fraction}、不少于 ${cfg.packIdle.minDead} 行），填洞` });
-    }
+    if (moment === "leaveObjectEdit" && cfg.packOnLeave) out.push({ call, rule: "packOnLeave", guid, dead, end, say: `离开物体编辑：${guid} 有 ${dead} 行死行（共 ${end} 行），填洞` });
+    // afterCommit：没有规则（第 64 刀）
   }
   return out;
 }
@@ -64,6 +60,5 @@ export function describeRules(cfg: AdaptiveConfig = ADAPTIVE_CONFIG): readonly s
   return [
     `总开关：${cfg.on ? "开" : "关"}`,
     `packOnLeave（离开物体编辑，有死行就填洞）：${cfg.packOnLeave ? "开" : "关"}`,
-    `packIdle（一步落定之后，死行占到 ${cfg.packIdle.fraction} 并且不少于 ${cfg.packIdle.minDead} 行就填洞）：${cfg.packIdle.on ? "开" : "关"}`,
   ];
 }
