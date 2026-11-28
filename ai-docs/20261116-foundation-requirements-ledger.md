@@ -5240,6 +5240,7 @@ property和attribute和asset就是json和densearray和blob
 - 1.894：「下一个问题是blender为什么需要分edittime和inerttruth」「而不是只是edittime+deriveddata」「我是说编辑态直接落盘」（统筹答的原文出处 = 资料夹 `20261127-blender-edit-flow-code.md` 第 5 节）
 - 1.895：「是因为blender里面编辑态不是数组而是一大堆小对象吗？」（统筹答：是主因——BMesh 的元素是从内存池 `vpool/epool/lpool/fpool` 一个个分出来、用指针连着的小对象（`bmesh_class.hh` 第 343 行起），指针不能原样进文件、元素多时走指针慢；另一条是 BMesh 允许其余地方不认的中间态。faber-leaf 的编辑态就是数组，存的那一半直接落盘。）
 - 1.896：**「edittime inerttruth设计作废，没必要。以后回到之前的定义（mesh vs brep）」「然后反而是可以考虑有一个允许中间态的对象，但是我觉得元婴不在乎。所以用同一个mesh接得住」**（统筹读成两条都定了：① EditTime / InertTruth 作废，两种几何类型 = mesh（自由建模）和 brep（硬表面），每种一份数组，编辑态直接落盘；② 中间态也用同一个 mesh 接，不另立对象。user 改口以 user 为准。）
+- 1.897：「那么faber leaf比起blender有什么比较优势？它成熟吗，有多少人用，有没有很多洞和错误」（统筹查的数字记在资料夹 `20261127-faber-leaf-notes.md`「成熟度」一节）
 
 ### 2.1 天天管边界情况的根子
 

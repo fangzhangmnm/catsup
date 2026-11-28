@@ -44,3 +44,14 @@
 
 - 第 62 刀（11-27 喊停）在做的「真相的列 + 运行时的列、打开时从头建」和 faber-leaf 的「authoritative / derived + rebuildDerivedTopo」是同一类做法；第 62 刀「加一」把「角属于哪张面」从真相里拿掉，faber-leaf 里 `l.f`、`c.l` 也是现算的。
 - 数据结构的细节对照见 `20261127-data-structures-three-systems.md`。
+
+## 成熟度（user 11-27 1.897 问；事实 = GitHub 接口 2026-11-27 查的）
+
+- 星 3、分叉 0、关注 0；没有发布过版本。最后一次推送 2026-10-16。
+- 提交的人：joeedh 1194 次；一个叫 `claude` 的账号 4 次；dependabot 1 次。
+- 问题单：全部 36 条都是合并请求（dependabot 23、作者 13），没有外人报过问题。没人报 ≠ 没毛病：没有外面的用户在用。
+- 网格部分（`addons/builtin/leafmesh`）：26 次提交，2026-08-16 到 2026-09-12，四个星期；核心 `topo.ts` 是其中头两周写的。仓里有 `CLAUDE.md`（作者用 AI 写）。
+- 测试：`tests/unit/leafmesh/` 18 个文件 + 1 个集成测试；`topo.test.ts` 32 条、`holes.test.ts` 10 条、`modeling.test.ts` 20 条、`cdt2d.test.ts` 10 条。
+- 它自己写明的限制：约束三角化不加辅助点（点正好压在约束边上就放弃、退回扇形并记下）、内层扫描是平方的、判圆不是精确算术；一圈不许走同一个点两次。
+
+对照：Blender 的 BMesh 2012 年合进主线（2.63），十几年、大量用户在用；面里有洞没做。
