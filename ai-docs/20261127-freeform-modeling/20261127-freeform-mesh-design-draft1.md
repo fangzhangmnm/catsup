@@ -173,7 +173,7 @@ Blender 编辑时对空位做三件事（`BLI_mempool.cc` 的 `BLI_mempool_free`
 
 ## 七、derivedTriMesh
 
-> 2026-11-28 edited by Claude Fable 5.2：做了（上岸表第 10 件）。下面第 2 条「照戳留着」和第 4 条「靠反查列」两处做的时候改了；现在的样子看 `src/freeform/derived-tri-mesh.ts` 的头注释和计划页末尾那一件的记录。
+> 2026-11-28 edited by Claude Fable 5.2：做了（上岸表第 10 件）。下面第 2 条「照戳留着」和第 4 条「靠反查列」两处做的时候改了；现在的样子看 `src/derived-tri-mesh/index.ts` 和 `src/freeform/tri-mesh-kind.ts` 的头注释和计划页末尾那一件的记录。
 
 - 每个三角形记：三个点、**三个角**、属于哪张面（Blender 的 `looptris` 也是三个角一组；角上的贴图坐标、颜色靠它跟到三角形上）。
 - 从真相算，不进文件；照网格的戳留着，戳变了重算。显示、拾取、以后的笔刷都读这一份。

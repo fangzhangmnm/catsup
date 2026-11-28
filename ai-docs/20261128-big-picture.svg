@@ -99,33 +99,40 @@
 <polygon points="893.0,784.0 907.0,784.0 900.0,796.0" fill="#2a62b8"/>
 <text x="916.0" y="786.0" font-size="13" font-weight="normal" fill="#2a62b8" text-anchor="start">改数据只有经元婴这一条路；元婴每次写完报一份账：哪样东西的哪里被写过</text>
 <text x="40.0" y="818.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">读的一侧：显示、吸附、拾取</text>
-<rect x="40.0" y="832.0" width="418.0" height="181.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<rect x="40.0" y="832.0" width="331.2" height="181.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
 <text x="54.0" y="852.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
 <text x="54.0" y="885.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附和对齐</text>
 <text x="54.0" y="903.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/snap 15 个 1,940 行</text>
 <text x="54.0" y="930.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">自由建模的吸附接上了；硬表面的对齐引擎没接。</text>
-<rect x="474.0" y="832.0" width="418.0" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="488.0" y="852.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="488.0" y="885.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
-<text x="488.0" y="903.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/workpiece-view 3 个 333 行 · 画风 src/look 2 个 265 行</text>
-<text x="488.0" y="930.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">听元婴每次发布，算出引擎要重拿哪几份；自己不留几何。选中的标</text>
-<text x="488.0" y="949.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">记也在这里。</text>
-<text x="488.0" y="968.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三角形只切一份（自由建模里的三角形缓存）：显示、吸附、拾取都</text>
-<text x="488.0" y="987.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">读它；只挪点时只补碰到的面。</text>
-<rect x="908.0" y="832.0" width="418.0" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="922.0" y="852.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新旧两个页面都用</text>
-<text x="922.0" y="885.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">渲染引擎（Minccino）</text>
-<text x="922.0" y="903.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/minccino 36 个 4,371 行</text>
-<text x="922.0" y="930.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">照内部库的边界写。里面有 VR 的两只眼睛画面，新页面没开；材</text>
-<text x="922.0" y="949.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">质只有架子。</text>
-<rect x="1342.0" y="832.0" width="418.0" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1356.0" y="852.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1356.0" y="885.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">几个小的读法</text>
-<text x="1356.0" y="903.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/mesh 119 行 · 数学库 lib/exact-math 967 行 · 编辑器场景 </text>
-<text x="1356.0" y="921.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">63 行</text>
-<text x="1356.0" y="948.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">网格认得出 / 认不出；向量和精确的几何判断。</text>
-<text x="1356.0" y="967.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">过渡：老的属性规矩 src/attr 260 行、旧的场景 src/scene 2</text>
-<text x="1356.0" y="986.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">,323 行。</text>
+<rect x="387.2" y="832.0" width="331.2" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="401.2" y="852.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="401.2" y="885.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
+<text x="401.2" y="903.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/workpiece-view 3 个 333 行 · 画风 src/loo</text>
+<text x="401.2" y="921.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">k 2 个 265 行</text>
+<text x="401.2" y="948.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">听元婴每次发布，算出引擎要重拿哪几份；自己不留</text>
+<text x="401.2" y="967.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">几何。选中的标记也在这里。</text>
+<rect x="734.4" y="832.0" width="331.2" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="748.4" y="852.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="748.4" y="885.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">三角形的缓存</text>
+<text x="748.4" y="903.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/derived-tri-mesh 1 个 134 行</text>
+<text x="748.4" y="930.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一项共用的读的服务：一样东西的几何切好的样子只</text>
+<text x="748.4" y="949.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">留一份，显示、吸附、拾取都读它。</text>
+<text x="748.4" y="968.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只挪点时只补碰到的面。每个建模部门交一份「怎么</text>
+<text x="748.4" y="987.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">切、怎么补」（现在只有自由建模的）。</text>
+<rect x="1081.6" y="832.0" width="331.2" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1095.6" y="852.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新旧两个页面都用</text>
+<text x="1095.6" y="885.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">渲染引擎（Minccino）</text>
+<text x="1095.6" y="903.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/minccino 36 个 4,371 行</text>
+<text x="1095.6" y="930.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">照内部库的边界写。里面有 VR 的两只眼睛画面，新</text>
+<text x="1095.6" y="949.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">页面没开；材质只有架子。</text>
+<rect x="1428.8" y="832.0" width="331.2" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1442.8" y="852.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1442.8" y="885.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">几个小的读法</text>
+<text x="1442.8" y="903.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/mesh 119 行 · 数学库 lib/exact-math 967 行</text>
+<text x="1442.8" y="921.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start"> · 编辑器场景 63 行</text>
+<text x="1442.8" y="948.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">网格认得出 / 认不出；向量和精确的几何判断。</text>
+<text x="1442.8" y="967.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">过渡：老的属性规矩 src/attr 260 行、旧的场景</text>
+<text x="1442.8" y="986.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> src/scene 2,323 行。</text>
 <text x="40.0" y="1045.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">元婴：保证文件模型的正确性（不管几何对不对）</text>
 <text x="520.0" y="1045.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">lib/ 一共约 10,500 行 · 加一个口、改一个名字都要你批 · 从下往上一层搭一层</text>
 <rect x="56.0" y="1075.0" width="473.1" height="200.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>

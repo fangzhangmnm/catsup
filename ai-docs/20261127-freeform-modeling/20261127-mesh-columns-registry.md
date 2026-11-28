@@ -116,7 +116,7 @@
 | `derivedEditTime:<类型>` | 类型自己的派生列（自由建模 = `corner.edge`） | 是 | leaveEditTime | 工件，出编辑态时 |
 | `RowReferrers` | 容器的行号反查（谁指着这一行） | 是 | leaveEditTime | 工件叫容器扔：出编辑态、落定、取消、撤销、重做之后 |
 | `Instances:<根>` | 摆出来的实例表 | 否 | anytime | 用它的视图 |
-| `DerivedTriMesh` | 三角形的缓存：点在哪、每张面的一圈、法向、三角形（显示和能吸的样子都读它；2026-11-28 加，Claude Fable 5.2） | 否 | anytime | 自己听账：东西不在了放掉，网格的行和真相列变了整份重算，只挪点只补碰到的面 |
+| `DerivedTriMesh:<种类>`（现在只有 `:mesh`） | 三角形的缓存（服务在 `src/derived-tri-mesh`，每个建模部门交一份怎么切、怎么补）：点在哪、每张面的一圈、法向、三角形（显示和能吸的样子都读它；2026-11-28 加，Claude Fable 5.2） | 否 | anytime | 自己听账：东西不在了放掉，网格的行和真相列变了整份重算，只挪点只补碰到的面 |
 | `SnapShape`（每样东西一份的，`addPerAsset`） | 能吸的样子 | 否 | anytime | 自己照戳放掉 |
 | 吸附的世界、屏幕索引（`…World` / `…ScreenIndex`） | 吸附用 | 否 | anytime | 吸附的缓存 |
 | 选中的记号、引擎手里的形状 | 显示用 | 否 | anytime | 视图 |

@@ -4,7 +4,7 @@
 // 第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5）：不再读切好的那一份（删了），改从公共服务出——名单上的 MeshRead（每张面的一圈角）+ 底座的读 + 中层的
 //   faceTriangles / faceNormal（和显示同一个函数：吸得到的 = 画出来的）；位置、藏没藏当场读表。样子自己的形状这一回不改。
 // 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了——直接开底座（meshViewOrWhy，只查三圈的列在不在）；每张面的一圈角问底座。
-// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点在哪、每张面的一圈、法向、三角形读三角形的缓存（derived-tri-mesh.ts，和显示同一份），不再自己开底座、自己切；
+// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点在哪、每张面的一圈、法向、三角形读三角形的缓存（src/derived-tri-mesh，和显示同一份），不再自己开底座、自己切；
 //   这里只剩样子自己的事：藏没藏、线段、每张面的平面和平不平、把行号换成样子里的号。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Json } from "../../lib/undo/index.ts";
@@ -13,9 +13,9 @@ import { COPLANAR_TOL_DEFAULT } from "../../lib/exact-math/vec3.ts";
 import type { SnapShape } from "../snap/shape.ts";
 import type { SnapShapes } from "../snap/cache.ts";
 import { markerOf } from "./display-geometry.ts";
-import type { DerivedTriMesh, DerivedTriMeshes } from "./derived-tri-mesh.ts";
+import type { DerivedTriMesh, DerivedTriMeshes } from "../derived-tri-mesh/index.ts";
 
-/** 读不出来（不是认识的种类、几何读不懂）= null。tris = 这样东西的三角形（derived-tri-mesh.ts：留着的那一份，或者从头算的一份）。 */
+/** 读不出来（不是认识的种类、几何读不懂）= null。tris = 这样东西的三角形（src/derived-tri-mesh：留着的那一份，或者从头算的一份）。 */
 export function snapShapeOf(reader: AssetReader, asset: Guid, tris: (g: Guid) => DerivedTriMesh | string): SnapShape | null {
   switch (reader.find(asset, ["definition_type"])) {   // 照路读（大刀第四十三刀：照戳留着的时候拿到的是窄的读法，整份 JSON 不给读）
     case "mesh": return meshShape(reader, asset, tris(asset));
@@ -85,7 +85,7 @@ function shapePhoto(s: SnapShape | null): Json {
 /** 开这份 document 的样子：一份 document 只开一次（名字重了 = 抛）。不承重：规矩和写之前都不问它。
  *  tris = 这份 document 的三角形缓存。留着的样子（get）从留着的三角形出——显示也读那一份；fresh（别人拍「从头算的」照片用）从从头算的三角形出。
  *  名单上 SnapShape 这一行自己「从头算的」那张照片，三角形读的也是留着的那一份（照戳留一份的机制只收一个算法，分不出是哪一头在问）：
- *  三角形留着的对不对，由名单上 DerivedTriMesh 那一行自己对。 */
+ *  三角形留着的对不对，由名单上 DerivedTriMesh:mesh 那一行自己对。 */
 export function openSnapShapes(src: { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset }, tris: DerivedTriMeshes): SnapShapes {
   const kept = src.addPerAsset<SnapShape | null>("SnapShape", { compute: (r, g) => snapShapeOf(r, g, tris.get), photo: shapePhoto, loadBearing: false });
   return { get: (g) => kept.get(g), close: () => kept.close(), fresh: (g) => snapShapeOf(src.reader, g, tris.fresh) };
