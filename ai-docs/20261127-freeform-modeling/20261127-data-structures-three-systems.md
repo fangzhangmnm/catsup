@@ -148,3 +148,29 @@
 - UberTopo 评述（读了原文 `08-critique-and-recommendation.md` 第一节）：把 radial edge 的「两侧各存一整套 use」列为不要学的：「~2× memory for information a side **bit** encodes (Lee & Lee)」，换成「One coedge per face-edge incidence + side bit; `region[2]` on the face」；他们的推荐里「Each face has **two sides**, each naming a region」，边上的角圈「angularly ordered」（按绕边的角度排）。他们要管房间、声学的空间，所以要记每侧是哪个空间。
 - 上面几家（Blender、faber-leaf、犀牛）都没有半面：面只有一份，正反靠法向定；两侧各存不同的值（比如硬表面的正反两面材质）是挂在面上的属性。
 - 同一节里 UberTopo 还列了：「Pointer-based edit structure separate from the storage/eval structure | Blender BMesh vs. Mesh | Conversion becomes the bottleneck | One columnar layout with frozen/editable *modes*」。user 11-27 定了编辑、不编辑时整份转换（总账 1.876），这条是反方资料。faber-leaf 本身是一套列：存盘的那一半就是编辑时那几列的一部分，打开时重建另一半。
+
+## 七、BMesh 每种小对象几个字段、多大（user 11-27 1.911「先看看每个对象都有几个字段」；事实 = `bmesh_class.hh` 原文，大小 = 照原字段写 C 结构、gcc x86-64 实算）
+
+共用的头 `BMHeader`（16 字节）：`data`（指向这个元素的属性块，所有属性层挤在一块里）、`index`（序号，注释：会过期，要看 `elem_index_dirty`）、`htype`（是点 / 边 / 角 / 面）、`hflag`（8 个位：选中、藏、接缝、平滑、两个工具临时标记、贴图编辑里选中、内部标记）、`api_flag`（内部用）。
+
+| 对象 | 字段（头之外） | 字节 | 带工具标记 |
+|---|---|---|---|
+| 点 `BMVert` | `co[3]` 位置、`no[3]` 法向、`e` 随便一条连着的边 | 48 | 56 |
+| 边 `BMEdge` | `v1` `v2` 两头、`l` 随便一个用它的角、`v1_disk_link` `v2_disk_link`（各 next / prev）= 绕两头的边圈 | 72 | 80 |
+| 角 `BMLoop` | `v` 点、`e` 出发的边、`f` 面、`radial_next` `radial_prev` 绕边的角圈、`next` `prev` 面上的下一个 / 上一个 | 72 | 没有 |
+| 面 `BMFace` | `l_first` 第一个角、`len` 几条边、`no[3]` 法向、`mat_nr` 材质号 | 48 | 56 |
+
+工具标记 = 每个点 / 边 / 面多一个指针 `oflags`（`BMVert_OFlag` 等），编辑模式建 BMesh 时开着（`EDBM_mesh_make_from_mesh` 里 `use_toolflags = true`）。
+
+量级（推理，按封闭四边形网格：边 ≈ 2 × 点、面 ≈ 点、角 ≈ 4 × 点）：BMesh 每个点摊下来约 48 + 2×72 + 4×72 + 48 = 528 字节（带工具标记再加 32），还不算属性块；Blender 存盘态 Mesh（位置 12、边 2×8、角两列 4×8、面偏移 4）约 64 字节。差八倍上下。
+
+哪些是真相、哪些算得出来（推理；依据 = Blender 开发者文档「the core "first principle" data … from maps like "which face is this corner a part of?" that can always be recreated」，和存盘态 Mesh 只存的那几列对照）：
+
+| 对象 | 真相 | 算得出来 |
+|---|---|---|
+| 点 | 位置、属性块 | 法向、`e`（边圈的头） |
+| 边 | 两头 | `l`、两头的边圈 |
+| 角 | 点、`next`（面上的先后） | `e`（由自己的点和下一个的点定）、`f`、`prev`、绕边的角圈 |
+| 面 | 第一个角、材质号 | 边数、法向 |
+
+`hflag` 里的选中、藏、接缝、平滑是人做的状态（真相），两个工具临时标记和内部标记不是。
