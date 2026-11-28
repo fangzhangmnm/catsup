@@ -5243,6 +5243,7 @@ property和attribute和asset就是json和densearray和blob
 - 1.897：「那么faber leaf比起blender有什么比较优势？它成熟吗，有多少人用，有没有很多洞和错误」（统筹查的数字记在资料夹 `20261127-faber-leaf-notes.md`「成熟度」一节）
 - 1.898：「faber leaf作者的背景呢？够硬吗？」（统筹查的记在资料夹 faber-leaf 笔记「作者背景」；顺带更正：Eagar 是 BMesh 重构的牵头人之一，不是「原作者」，核心 API 是 Geoffrey Bantle 写的——他本人 2020 年的说法，只看了搜索摘要）
 - 1.899：「我只关心他的学术水平。好然后是faber leaf这个我看截图是scuplt，这种基本都是manifold，这个的定位支持小红帽这种非常病态的几何吗？还是主要是manifold」（统筹查的记在 faber-leaf 笔记「定位和能接住的病态」）
+- 1.900：「你有代码对吧，看一下能不能接住小红帽」「一圈里出现同一个点两次，也就是桥、缝、捏住的面 这个有具体的理由吗」「小红帽应该有blender的，接blender的模型，谢谢」（统筹拿 Blender 原件无头读出、喂给 faber-leaf；结果记在 faber-leaf 笔记「实测：小红帽」）
 
 ### 2.1 天天管边界情况的根子
 
