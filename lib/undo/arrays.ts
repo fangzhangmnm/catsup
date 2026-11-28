@@ -426,6 +426,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
       if (moved.length) this._movedPub.set(tab, moved);
     }
   }
+  /** devChecks：步与步之间表里没有死行——挂着的每一张表（不只是这一下碰过的），活的行数 = 末尾。落定之后、每一次对调之后查。 */
+  private _checkNoDeadRows(when: string): void {
+    for (const t of this._tables.values()) if (t.dead !== 0 || t.count !== t.end) throw new Error(`arrays ${this.name}.${t.name}: ${when} the table has ${t.count} live rows but its end is ${t.end} (${t.dead} dead); between steps a table has no dead rows`);
+  }
   /** 开一本新账：号快用完了先换一轮。 */
   private _book(kind: number): Base {
     if (this._seq >= BOOK_LIMIT) this._rollover();
@@ -797,11 +801,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const zeroed = this._zeroDead(base);
     if (this._devChecks) for (const [tab, z] of zeroed) this._checkDeadZero(tab, z.cols, z.rows);
     // 不变量（第五十七刀）：没留撤销记录的一步，不许在表里留下任何改变，连末尾也不许——否则就是记录之外的状态（和第五十六刀那本小账同一类）。
-    // 会留下的只有一种：这一步里发的号又在这一步里删掉（开头 0、现在 2；要是有一个还活着，上面就不是「没变」）。这些号都在开头的末尾之后、
-    // 这一步之外谁都没见过，收回来（标回 0、末尾退回开头）。只在「什么都没留下」时收：留了记录的一步里生了又死的行照旧是 2——
-    // 它上面可能有这一步留下来的活行，标回 0 会破「0 只出现在末尾之后」；撤销这一步时记录会把它还成 0。
+    // 会留下的只有一种：这一步里发的号又在这一步里删掉、而且表不在挂着的名册上（填洞只管挂着的表；挂着的表上面已经填过，这种行已经标回 0）。
+    // 这些号这一步之外谁都没见过，收回来（标回 0、末尾退回开头）。
     if (!rec) for (const [tab, ab] of base.alive) for (let i = 0; i < ab.n; i++) if (ab.bits[i] === 0 && tab._alive[ab.rows[i]] === 2) tab._unissue(ab.rows[i]);
-    if (this._devChecks) { if (!rec) this._checkAliveAsAtStart(); this._takeAlivePhoto(); }
+    if (this._devChecks) { if (!rec) this._checkAliveAsAtStart(); this._takeAlivePhoto(); this._checkNoDeadRows("after a step settled"); }
     // 性质（开发时每步查）：撤销记录里没有不进记录的列
     if (this._devChecks && rec) for (const p of rec.per) {
       for (const c of p.cells) if (c.col.spec.excludedInUndoHistory) throw new Error(`arrays ${this.name}.${p.tab.name}: the undo record carries cells of excludedInUndoHistory column ${c.col.spec.name}`);
@@ -883,6 +886,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     });
     if (this._devChecks) {
       for (const [tab, cols, rows] of checked) this._checkDeadZero(tab, cols, rows); this._takeAlivePhoto();
+      this._checkNoDeadRows("after an undo / redo");
       // 性质：对调完，挂着的表上没有不进记录的列
       for (const t of this._tables.values()) for (const c of t._cols.values()) if (c.spec.excludedInUndoHistory) throw new Error(`arrays ${this.name}.${t.name}: excludedInUndoHistory column ${c.spec.name} survived a swap`);
     }
@@ -1072,14 +1076,6 @@ function buildRec(a: Arrays, base: Base): Rec | null {
   }
   if (!rec.tables.length && !rec.tableOrder && !rec.per.length) return null;
   return rec;
-}
-
-/** 乙（第五十八刀）：「活行 → 新号」的算法只有这一份，写成字节的那一头和填洞共用（性质：填完的号 = 写出去再读回来的号）。
- *  活行照原来的先后排紧：map[旧号] = 新号（不活的 = -1），keep[新号] = 旧号。随 end 涨。 */
-export function liveRenumber(t: Pick<ArrayTable, "end" | "alive">): { readonly map: Int32Array; readonly keep: number[] } {
-  const n = t.end, map = new Int32Array(n).fill(-1), keep: number[] = [];
-  for (let i = 0; i < n; i++) if (t.alive(i)) { map[i] = keep.length; keep.push(i); }
-  return { map, keep };
 }
 
 export interface ArrayTable {

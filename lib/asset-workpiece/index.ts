@@ -26,7 +26,7 @@
 //   只在照差查时多查一件（第二十四刀「补」）：T 的表这一步整张换了（既拿掉又加上），而指着它的行号列不是这一步新的、还有活着的有值的格。
 // 读的面上的 modifiedInStep（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5）：照开着的这一步的账（和换戳同一本、同一个分法）答
 //   这样东西算改过的地方写过没有。这个口的全部承诺：答 false = 它算改过的那些地方就是它的戳（_etag）说的那一份。
-//   填洞那一族（edited 2026-11-27 by Claude Opus 5.5）：这一步里号变过（packed / columnsRenumbered）也答 true——号变了不换戳，
+//   填洞那一族（edited 2026-11-27 by Claude Opus 5.5）：这一步里号变过（落定时填洞搬过行：TableChanges.moved）也答 true——号变了不换戳，
 //   照戳留着的是按旧号算的；和换不换戳是两段代码（renumbered 一段、translate 里 stamped 一段），不共用判断。
 
 import { Arrays, Blobs, Gestures, JsonStore, RangedBytes, RefusedError, Workpiece, show } from "../undo/index.ts";
@@ -1123,7 +1123,7 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
     const tablesAdded = x.added ? Object.freeze(x.added.sort(byStr)) : NO_KINDS, tablesRemoved = x.removed ? Object.freeze(x.removed.sort(byStr)) : NO_KINDS;
     const counts = (domain: string, cols: readonly string[]) => cols.some((c) => !u || !u.columns.has(`${domain}.${c}`));
     let stamped = x.notes || tablesAdded.length > 0 || tablesRemoved.length > 0 || (x.json.length > 0 && !unstampedTouch(u, x.json));
-    // 乙 7：填洞不是内容变了——乙 2 保证这样的表这一步里没有别的写，所以报告里带这两种记号的表整张不算
+    // 填洞（落定时容器自己做）总是跟着这一步里的删行来的，删行本身就算内容变了；所以这里不用单独看 moved
     if (!stamped) for (const [domain, t] of tables) if ((t.added.length || t.removed.length || counts(domain, t.columns) || counts(domain, t.columnsAdded) || counts(domain, t.columnsRemoved))) { stamped = true; break; }
     if (!stamped && x.blob) stamped = x.blob.replaced || !x.blob.areas.length || x.blob.areas.some((ar) => !u || !u.areas.has(ar));
     assets.set(guid, Object.freeze({ json: x.json, tables, tablesAdded, tablesRemoved, notes: x.notes, blob: x.blob, stamped }));
