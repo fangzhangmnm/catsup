@@ -64,6 +64,7 @@ interface HeldRow {
     rebuild(): void;
     readonly fault: null;
     readonly loadBearing: boolean;
+    readonly discard: "anytime";
     snapshot(): HeldJson;
     scratch(): HeldJson;
 }

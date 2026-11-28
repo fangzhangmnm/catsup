@@ -24,6 +24,7 @@ interface ListedRow {
     rebuild(): void;
     readonly fault: null;
     readonly loadBearing: boolean;
+    readonly discard: "anytime";
     snapshot(): Json;
     scratch(): Json;
 }

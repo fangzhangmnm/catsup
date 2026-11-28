@@ -1,9 +1,9 @@
 import type { EditMesh } from "../kernel/edit-mesh.ts";
 /**
- * 删（不溶解）：照老的 src/mesh/ops/delete.ts deleteSelection 原样搬——先删面、再删边、再删点：
- *   删面 = 面一起删；面上的边没有面走了就删（老内核 removeFace 的规矩：挂过面的边不是裸线）；面上的点没有边、没有面了就删。
- *   删边 = 走这条边的面一起删（照上一条，连带的边一起）、这条边删；两头的点和那些面上的点孤立了就删。
- *   删点 = 连着它的边（有行的和面上推出来的）照上一条删，再删点。
- *   和老的差一处（老毛病，不带过来，报统筹）：老的删边只查两头的点，被一起删掉的面上别的点会孤零零地留下；这里一起查。
+ * 删（不溶解）。影响范围 = 形成被删的面的那些边和点；范围里这次没有面走的边、没有边连着的点清掉，范围外的不碰（人留着的没有面的线活着）。
+ *   删面 = 删这些面，清范围（一圈边、一圈点）。   （Blender 删除菜单的 Faces）
+ *   删边 = 删这些边（走它们的面一起没了，那些面别的边留着），只清两头孤立的点。   （Edges）
+ *   删点 = 删这些点（连着的边、面一起没了），不清理。   （Vertices）
+ * 一次可以三样都有：照面、边、点的先后各做各的；前面删掉了的跳过。
  */
 export declare function deleteElements(A: EditMesh, faces: readonly number[], edges: readonly number[], points: readonly number[]): void;

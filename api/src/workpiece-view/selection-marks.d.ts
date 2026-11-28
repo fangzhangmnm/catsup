@@ -41,6 +41,7 @@ interface MarksDoc {
             rebuild(): void;
             readonly fault: null;
             readonly loadBearing: boolean;
+            readonly discard: "anytime";
             snapshot(): J;
             scratch(): J;
         }): () => void;

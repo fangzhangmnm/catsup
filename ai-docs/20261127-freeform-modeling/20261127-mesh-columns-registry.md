@@ -99,10 +99,26 @@
 | 三角形（derivedTriMesh） | asset 外面，现算；现在每个三角形只记位置、法向、来自哪张面 | `src/freeform/display-geometry.ts` |
 | 能吸的样子 | asset 外面，照戳留 | `src/freeform/snap-shape.ts` |
 
-## 六、编辑态：元婴现在有什么（user 1.932 让查的）
+## 六、编辑态和「什么时候扔」：元婴现在有什么
 
-- **没有**「这样东西在不在编辑」的字段。最接近的是「这样东西的表里现在有没有 derivedEditTime 列」（`lib/asset-workpiece` 里的 `derivedEditTimeNow`）：有 = 装了。
-- 装的入口只有一处：打开文件时对每样东西叫 `load.derivedEditTime(guid)`（`lib/catsup-file/options.ts`）。没有「卸」。
-- 「进了、离开物体编辑」只有壳知道；壳在离开时把这个时刻交给排紧的规则（`src/adaptive/index.ts` 的 `leaveObjectEdit`）。
-- 派生数据的名单（`lib/derived` 的 `Listed`）每张表登记五样：怎么重建、坏没坏、承不承重、现在的样子、从头算的样子。**没有「什么时候扔」。**
-- user 11-27 夜的方向（总账 1.928–1.931）：元婴知道一样东西是编辑时还是不在编辑；不在编辑时加速用的数据可以丢；每种派生数据要有「要不要扔」的规则；照无知原则定放在哪一层；难点是加速查询用的表。设计在第 66 刀的定义里做。
+> 这一节 2026-11-28 照代码重写（edited by Claude Fable 5.2，八件事第 8 件做完之后）。之前写的是 11-27 夜查到的样子（没有编辑态、打开文件就装、不卸、名单上没有「什么时候扔」），都已经不是了。
+
+- **编辑态**：工件记着一张单子「哪几样东西在编辑态」（`lib/asset-workpiece` 的 `enterEditTime` / `leaveEditTime` / `editTimeThings`）。只住在这一次打开里，不进文件、不进撤销。谁进谁出由壳照「当前编辑到哪一层」叫。打开文件什么都不装。
+- **派生数据的名单**（`lib/derived` 的 `Listed`）每一行登记六样：怎么重建、坏没坏、承不承重、**什么时候扔（`discard`）**、现在的样子、从头算的样子。名单只登记，不替人扔。
+- `discard` 三个值：`never` = 登记着就一直留着；`leaveEditTime` = 只给在编辑态的东西装，出了编辑态就没有；`anytime` = 随时能扔，下次用到再算。
+- 现在每一行填的：
+
+| 名单上的名字 | 是什么 | 承重 | 什么时候扔 | 谁扔 |
+|---|---|---|---|---|
+| `DependencyGraph` | 谁引用谁 | 否 | never | — |
+| `PartGraph` | 谁摆着谁 | 是 | never | — |
+| `UnsavedAssets` | 改过还没存的 | 是 | never | — |
+| `derivedEditTime:<类型>` | 类型自己的派生列（自由建模 = `corner.edge`） | 是 | leaveEditTime | 工件，出编辑态时 |
+| `RowReferrers` | 容器的行号反查（谁指着这一行） | 是 | leaveEditTime | 工件叫容器扔：出编辑态、落定、取消、撤销、重做之后 |
+| `Instances:<根>` | 摆出来的实例表 | 否 | anytime | 用它的视图 |
+| `SnapShape` 等每样东西一份的（`addPerAsset`） | 能吸的样子、显示的几何 | 否 | anytime | 自己照戳放掉 |
+| 吸附的世界、屏幕索引（`…World` / `…ScreenIndex`） | 吸附用 | 否 | anytime | 吸附的缓存 |
+| 选中的记号、引擎手里的形状 | 显示用 | 否 | anytime | 视图 |
+
+- **开发时的对账**（公共乱走每步都比）：两步之间，不在编辑态的东西身上还有派生列、或者还建着反查 = 红。反查的内容对不对由容器自己的开发检查比。
+- 这一步里新建的东西不算在编辑态：一步之内它可以有反查，落定之后扔掉。
