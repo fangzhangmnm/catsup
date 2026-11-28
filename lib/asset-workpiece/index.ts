@@ -787,6 +787,7 @@ export class AssetWorkpiece {
     };
     // 门：写之前先问门，让 = 走；不让 = 这一下不算改过才放行。撤销、重做之前同样先问；不让 = 那一条改过（或者没记）才拦
     wp.writeHook = (store, where, what) => {
+      if (store === STORES.tables) this.#topologyGate(where as ArraysWriteSite, what);
       const g = this.#gate;
       if (!g) return;
       const why = g(what);
@@ -970,6 +971,25 @@ export class AssetWorkpiece {
     needGuid(guid, "leaveEditTime");
     if (!this.#editing.delete(guid)) return;
     this.#dropDerived(guid);
+  }
+  // 不在编辑态不能改拓扑（user 2026-11-28；Claude Fable 5.2）。拓扑 = 加行、删行、改行号列的格。
+  //   放行：在编辑态的东西；这一步里新建的表（新建的东西、整张换掉的表）；整张表的加和拿掉（删掉一样东西、换种类）；只改数（位置、属性）。
+  //   拦在写的那一下（一格不动），不等落定。不进记录的列（派生的）不算。
+  #born: { readonly step: object; readonly tables: Set<string> } | null = null;
+  #topologyGate(w: ArraysWriteSite, what: string): void {
+    const op = what.split(" ")[2];   // 容器给的 what：「arrays <库> addTable <表>」/「arrays <库>.<表> addRows | removeRows | set <列> | …」
+    const step = this.#wp.open as object | null;
+    if (!step) return;
+    if (this.#born?.step !== step) this.#born = { step, tables: new Set() };
+    if (op === "addTable") { this.#born.tables.add(w.table); return; }
+    if (op === "removeTable" || op === "addColumn" || op === "removeColumn" || this.#born.tables.has(w.table)) return;
+    const t = parseTableName(w.table);
+    if (!t || this.#editing.has(t.guid)) return;
+    if (w.column !== null) {
+      const spec = this.#in.tables.table(w.table)?.columns().find((c) => c.name === w.column);
+      if (!spec || spec.type !== "index" || spec.excludedInUndoHistory) return;
+    }
+    throw new RefusedError(what, `${t.guid} is not in edit time: its rows and row numbers cannot change (only the thing being edited, or a table made in this step)`);
   }
   /** 现在单子上有谁（照 GUID 排）。 */
   editTimeThings(): Guid[] { return [...this.#editing].filter((g) => this.#in.assets.has(g)).sort(byStr); }
