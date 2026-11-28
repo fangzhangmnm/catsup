@@ -380,6 +380,24 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
         return out;
       });
     },
+    separateCorners(corners) {   // 2026-11-28（Claude Opus 5.5，插入样板）：照 bmesh_kernel_unglue_region_make_vert 一句一句搬（bmesh_core.cc 2462–2522）
+      const seen = new Set<number>();
+      for (const c of corners) { mustCorner(c, "separateCorners"); if (seen.has(c)) err(`separateCorners: corner ${c} is given twice`); seen.add(c); }
+      return corners.map((c) => {   // 照先后一个一个做：后一个看前一个做完的样子（同一张面的几个角共用边，Blender 那边也是一个一个调）
+        const pc = prevCorner(c);
+        for (const l of [c, pc]) {   // 两边的边各自从邻面上剥下来（边上只剩这一个角 = 已经是边界，不用剥）
+          const e = b.cornerEdge(l);
+          if (b.edgeCorners(e).length > 1) b.separateEdge(e, l, rowOf(cellsFor("edge", [e], [-1]), 0));   // 新边照老边抄（BM_edge_create 带 example）
+        }
+        const p = b.cornerPoint(c), mine = [b.cornerEdge(c), b.cornerEdge(pc)];
+        if (b.edgesOfPoint(p).every((e) => mine.includes(e))) return p;   // 点上只有这两条边 = 什么都不用挪，交回原来的点
+        const f = b.cornerFace(c);
+        noteStart(f, ringWas(f));   // 圈上的点要变：记下开始时那一圈
+        const q = b.separatePoint(p, mine, [c], rowOf(cellsFor("point", [p], []), 0));   // 新点照原来的点抄（BM_vert_create 带 example）；只挪这两条边和这一个角
+        copyOf.set(q, p);
+        return q;
+      });
+    },
     flipFaces(rows) {
       const seen = new Set<number>();
       for (const f of rows) { if (!b.faceAlive(f)) err(`flipFaces: face ${f} is not alive`); if (seen.has(f)) err(`flipFaces: face ${f} is given twice`); seen.add(f); }

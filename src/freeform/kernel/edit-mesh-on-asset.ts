@@ -49,6 +49,7 @@ export const ATOMS: readonly { readonly name: string; readonly method: string; r
   { name: "翻面", method: "flipFaces", done: true },
   { name: "拆边", method: "separateEdges", done: true },
   { name: "拆点", method: "separatePoints", done: true },
+  { name: "拆角", method: "separateCorners", done: true },
   { name: "清没用的", method: "dropUnused", done: true },
 ].map((a) => Object.freeze(a)));
 

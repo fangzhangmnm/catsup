@@ -93,6 +93,11 @@ export interface EditMesh extends MeshView {
    *  没有面的边自己一把）。一把 = 不动；多于一把：最后一把留在原来的点上，别的每把一个新点（位置和值照原来的点抄），那一把的边的那一头、角的点改到新点。
    *  交回每个输入的点一串：原来的点在前、新点跟着。 */
   separatePoints(points: readonly number[]): number[][];
+  /** 拆角（2026-11-28，插入样板；Blender 的 BM_face_loop_separate = bmesh_kernel_unglue_region_make_vert）：把一张面在一个点上的角从邻居身上剥下来——
+   *  这个角两边的边还有别的面走 = 先各自拆边（新边照老边抄）；然后这个点上还有别的边 = 新加一个点（位置和值照原来的点抄），只把这两条边和这一个角挪过去。
+   *  照先后一个一个做，后一个看前一个做完的样子（同一张面的几个角可以一起给）。给了两遍、不是活的角 = 抛（抛之前一格不写）。
+   *  交回每个角现在的点：没挪 = 原来的点（点上本来就只有这两条边），挪了 = 新点。 */
+  separateCorners(corners: readonly number[]): number[];
   /** 做成了但有要抱怨的：记在这条命令的账上（胶水读得到）。 */
   comment(c: MeshComment): void;
 
