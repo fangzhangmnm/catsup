@@ -20,6 +20,9 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 - **编辑和不编辑时整份转换**（1.876）：「我同意编辑和非编辑的时候整份转换，切换编辑模式卡一下可接受。」反方资料（UberTopo）记在三家数据结构那份第六节。
 - **支持多物体同时编辑**（1.876）：「支持多物体同时编辑」
 - **编辑时和不编辑时是两种格式，暂定名 EditTime 和 InertTruth**（1.879）：「这样有些只有编辑时有意义的列也方便存着。」
+- **三角形缓存叫 derivedTriMesh，两种建模都用它**（1.885）。
+- **几何公理的正确性不归元婴管**（1.884）。
+- 倾向（没拍板）：两种建模共用 InertTruth、各有各的 EditTime（1.882）。
 
 ## 讲的顺序（user 1.863 定的五件，一件一件讲）
 
@@ -38,7 +41,8 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 1. 不平的面能不能带洞。
 2. 洞能不能碰到外圈：缝（洞的一个点落在外圈上）、桥（一条真边把洞连到外圈）、洞里套岛、几个洞共一个点。
 3. 「补洞」这个词拆成两个：网格边上的破口，和面里的洞。
-4. 两种建模共用哪一层：同一个 EditTime（两种模式只差界面），还是只共用 InertTruth、各有各的 EditTime（1.880）。资料 = `20261127-one-object-two-formats-and-triangles.md`。
+4. 指针（几何里记行号的列）的正确性归不归元婴（1.884「也许」；现在元婴守的就是这一条，出处 1.598）。资料 = `20261127-bridges-seams-and-yuanying-boundary.md`。
+5. 两种建模共用哪一层（user 倾向共用 InertTruth）：同一个 EditTime（两种模式只差界面），还是只共用 InertTruth、各有各的 EditTime（1.880）。资料 = `20261127-one-object-two-formats-and-triangles.md`。
 
 别家各怎么做，记在 `20261127-faces-with-holes-references.md` 第六节。
 
@@ -52,6 +56,7 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 | `20261127-faber-leaf-notes.md` | faber-leaf：是什么、协议、网格核心的结构 |
 | `20261127-data-structures-three-systems.md` | 第 3 件：Blender、faber-leaf、犀牛的网格数据结构；半边、半面 |
 | `20261127-one-object-two-formats-and-triangles.md` | 硬表面和自由建模当同一种物体：faber-leaf 是不是硬表面的超集、两个选项各碰到什么、以前的原话；Blender 和 faber-leaf 的三角形放在哪 |
+| `20261127-bridges-seams-and-yuanying-boundary.md` | 硬表面的桥和缝是什么（画图）、faber-leaf 拒绝的情况、「不合规」是什么、Blender 把读文件 / 管指针 / 查几何的边界划在哪 |
 | `20261127-from-scratch-candidates.md` | 第 2 件：从零写有哪几种结构可选、各自的长短、非流形各管得住哪些 |
 
 ## 相关的旧文档（旧设计；当资料读，不当标准）
