@@ -5294,6 +5294,7 @@ property和attribute和asset就是json和densearray和blob
 - 1.933：「给我刀表」（统筹在对话里列了第 47–75 刀；列到一半 user 打断）
 - 1.934：**「65 给45分钟」**（第 65 刀 = 底层动作严格照 Blender。施工单 = `ai-docs/20261127-freeform-modeling/20261127-knife65-workorder.md`：① 第 62 刀定义稿「加二」；② `EditMesh.setRing` 不给上层；③ 新原子拆边、拆点，照 `bmesh_kernel_edge_separate`、`bmesh_kernel_vert_separate`；④ 剥面、一次并一片面记欠账。）
 - 1.935：「然后你写66的定义」
+- （记一笔，不是 user 的话）统筹写了第 66 刀定义第一稿 = `ai-docs/20261127-freeform-modeling/20261127-knife66-edit-state-reverse-lookup-compaction-definition.md`：编辑态在工件、行号的反查在容器、「什么时候扔」登记在名单；落定时拿末尾的活行填洞（不加新的撤销记录种类）；自由建模九列可以变两列；分甲乙丙丁四段，甲顶替第 68 刀；五件等 user 定，三处没攻破照实写了（撤销之后派生列怎么回到对的值、别的表、改拓扑要在编辑态会不会卡住导入粘贴转换）。
 
 ### 2.1 天天管边界情况的根子
 
