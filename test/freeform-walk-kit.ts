@@ -75,7 +75,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
       const i = Math.floor(rnd() * pts.length), j = (i + 2 + Math.floor(rnd() * (pts.length - 3))) % pts.length;
       return { name, args: { guid: g, face: f, path: [{ v: pts[i] }, { v: pts[j] }] } };
     }
-    case "mesh.cutLoop": return { name, args: { guid: g, edge: row("edge"), ...(rnd() < 0.4 ? { cuts: pick([1, 2, 3]) } : {}), ...(rnd() < 0.4 ? { t: wild ? 1 : 0.2 + rnd() * 0.6 } : {}) } };
+    case "mesh.cutLoop": return { name, args: { guid: g, edge: row("edge"), ...(rnd() < 0.4 ? { cuts: pick([1, 2, 3]) } : {}), ...(rnd() < 0.4 ? { factor: wild ? 2 : rnd() * 2 - 1 } : {}) } };   // 2026-11-28（上岸表第 13 件）：t 换成 Blender 的边滑 factor（随机数抽法和原来一样；平滑度在 test/freeform-loop-cut.test.ts 里测）
     case "mesh.deleteElements": { const which = pick(["faces", "faces", "edges", "points"]); return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...(rnd() < 0.4 ? { dissolve: true } : {}) } }; }
     case "mesh.insetFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), distance: wild ? -1 : 0.01 + rnd() * 0.1, ...(rnd() < 0.4 ? { individual: true } : {}), ...(rnd() < 0.3 ? { depth: 0.05 } : {}), ...(rnd() < 0.3 ? { relative: true } : {}), ...(rnd() < 0.2 ? { boundary: false } : {}), ...(rnd() < 0.2 ? { edgeRail: true } : {}) } };   // 2026-11-28：区域 / 各自都走
     // 2026-11-28（上岸表第 12 件）；同日第 51 件（倒角全量照 Blender）：Blender 倒角的参数也随机带上

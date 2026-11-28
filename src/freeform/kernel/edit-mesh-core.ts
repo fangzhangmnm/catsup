@@ -145,7 +145,8 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     b.setRing(f, slots, ringEdges(ring), cells);
     return added;
   };
-  const build = (rings: readonly (readonly number[])[], how?: readonly (FaceHow | undefined)[]): { faces: number[]; edges: number[]; corners: number[][] } => {
+  // oldRings（2026-11-28 Claude Opus 5.5，上岸表第 13 件）：照着的那张面这一条命令里已经换过圈（先分边、再分面），抄角时看换圈之前那一刻的圈；不给 = 看命令开始时的圈。
+  const build = (rings: readonly (readonly number[])[], how?: readonly (FaceHow | undefined)[], oldRings?: ReadonlyMap<number, readonly Was[]>): { faces: number[]; edges: number[]; corners: number[][] } => {
     for (const ring of rings) checkRing("buildFaces", ring);
     if (how && how.length !== rings.length) err(`buildFaces: ${how.length} hows for ${rings.length} rings`);
     for (const h of how ?? []) {
@@ -161,7 +162,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     const cSrc: number[] = [];
     rings.forEach((ring, i) => {
       if (fFrom[i] < 0) { for (const _ of ring) cSrc.push(-1); return; }
-      const f0 = fFrom[i], oldRing = startRing.get(f0) ?? ringWas(f0);
+      const f0 = fFrom[i], oldRing = oldRings?.get(f0) ?? startRing.get(f0) ?? ringWas(f0);
       cSrc.push(...cornerSources(oldRing, ring).src);
     });
     const cornerCells = cellsFor("corner", cSrc, cSrc.map(() => -1));
@@ -498,8 +499,9 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       for (const x of plan) {
         const q = x.k ? b.addPoints(x.inner, cellsFor("point", new Array<number>(x.k).fill(-1), [])) : [];
         points.push(...q);
+        const before = new Map([[x.f, ringWas(x.f)]]);   // 切之前那一刻的圈：同一条命令里先分过边，新点上的角在这一圈里（命令开始时的圈里没有）
         edges.push(...reRing(x.f, [...x.half1, ...[...q].reverse()]));   // 原面的行留给 a → … → b 这一半
-        const built = build([[...x.half2, ...q]], [{ from: x.f }]);       // 另一半照着原面
+        const built = build([[...x.half2, ...q]], [{ from: x.f }], before);   // 另一半照着原面
         faces.push(...built.faces); edges.push(...built.edges);
       }
       return { faces, edges, points };

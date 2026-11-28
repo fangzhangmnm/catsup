@@ -27,6 +27,8 @@ import { insetIndividual, insetRegion } from "./ops/inset.ts";
 import { extrudeDirections, extrudeRegion } from "./ops/extrude.ts";
 import { bevelEdges, bevelVerts, type BevelMiter, type BevelOffsetType, type BevelOptions, type BevelResult } from "./ops/bevel.ts";
 import { transformPoints } from "./ops/transform-points.ts";
+import { loopCut } from "./ops/loop-cut.ts";
+import type { SubdivideFalloff } from "./ops/subdivide-edges.ts";
 import {
   deleteSelection, knife, knifeCheck, loopCuts,
   mergeVerts, type KnifeStop,
@@ -37,6 +39,7 @@ type Args = Readonly<Record<string, unknown>>;
 type Pt = { x: number; y: number; z: number };
 const NONE: AddedRows = Object.freeze({ points: [], edges: [], faces: [] });
 const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
+const FALLOFFS: readonly SubdivideFalloff[] = ["inverseSquare", "smooth", "sphere", "root", "sharp", "linear"];
 
 // 查参数不过 = 抛登记那一层的 CommandCanceled（第五十一刀⑤收进登记那一层）：一格没写 = 登记那一层原样说那一句、交回 undefined；写过了 = 照旧往外抛（问的是通行证的 editVersionCounter）。
 /** 这一次叫命令开过的新内核（meshOf 记）：命令照常结束后，算法记在账上的话（MeshEdit.comment）由 def 逐条转给文档。 */
@@ -242,18 +245,34 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return finish(C, w, p, g, work);
   });
 
-  def("mesh.cutLoop", "Loop cut through an edge (the old kernel's loop cut).", {
+  // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：从老内核换到新的底层动作（src/freeform/ops/loop-cut.ts，照 Blender 的 loopcut_slide：走边环 → 细分边 → 边滑）
+  def("mesh.cutLoop", "Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (edge ring over quads, subdivided together, then edge slide).", {
     guid: GUID, edge: { shape: NUM, doc: "Row of the edge the loop starts from." },
-    cuts: { shape: NUM, optional: true, doc: "How many loops (1 to 64; default 1)." },
-    t: { shape: NUM, optional: true, doc: "Where on the start edge, from the first point the table writes for it (0 to 1, not the ends; default 0.5)." },
+    cuts: { shape: NUM, optional: true, doc: "How many loops (1 to 64; default 1). Blender's number_cuts." },
+    smoothness: { shape: NUM, optional: true, doc: "Bulge the new loops out along the normals (-1000 to 1000; default 0). Blender's smoothness." },
+    falloff: { shape: { kind: "string" }, optional: true, doc: "Smoothness falloff: inverseSquare (default) | smooth | sphere | root | sharp | linear." },
+    factor: { shape: NUM, optional: true, doc: "Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the second point the table writes for the start edge." },
   }, (w, p, a, C) => {
-    const g = a.guid as Guid, work = load(C, w, g), [e] = ids(C, work, "edge", [a.edge], "edge");
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 1, 64) : 1;
-    const t0 = has(a, "t") ? finite(C, "t", a.t) : 0.5;
-    if (!(t0 > 0 && t0 < 1)) fail(C, `t: ${t0} must be between 0 and 1`);
-    const r = attempt(C, () => loopCuts(work.kernel, e, cuts, tOnEdge(w, g, work, a.edge as number, e, t0)));
-    if (!r.edges.length) refuse(C, "the old kernel refused: there is no loop through this edge");
-    return finish(C, w, p, g, work);
+    const smooth = has(a, "smoothness") ? finite(C, "smoothness", a.smoothness) : 0;
+    if (Math.abs(smooth) > 1000) fail(C, `smoothness: ${smooth} must be from -1000 to 1000`);
+    const falloff = has(a, "falloff") ? a.falloff : "inverseSquare";
+    if (!(FALLOFFS as readonly unknown[]).includes(falloff)) fail(C, `falloff: ${String(falloff)} is not one of ${FALLOFFS.join(", ")}`);
+    const factor = has(a, "factor") ? finite(C, "factor", a.factor) : 0;
+    if (!(factor >= -1 && factor <= 1)) fail(C, `factor: ${factor} must be from -1 to 1`);
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), [e] = rowsOf(C, mesh, "edge", [a.edge], "edge");
+    atomic(C, () => {
+      const r = loopCut(mesh, e, { cuts, smooth, falloff: falloff as SubdivideFalloff, factor });
+      // 选区照 Blender（BM_mesh_esubdivide 的 seltype）：环切 = 碰过的先全不选、再选连出来的边（连带两头的点）；起头只有线 = 选切出来的点和边；旁边没有四边形 = 不选。
+      //   「全不选」只清这一刀碰过的（环上的边、新长的、环两边的面）：别处的选区由工具在叫命令之前清（命令里没有「所有行」这一问）。
+      const clear = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = [...new Set(rows)].filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, "select", "bool", live, live.map(() => null)); };
+      const set = (d: "point" | "edge", rows: readonly number[]) => { const live = [...new Set(rows)].filter((x) => (d === "point" ? mesh.pointAlive(x) : mesh.edgeAlive(x))); if (live.length) glue.columns.write(d, "select", "bool", live, live.map(() => 1)); };
+      const touchedFaces = r.ring.flatMap((x) => (mesh.edgeAlive(x) ? (() => { const [u, v] = mesh.edgePoints(x); return mesh.facesOnPair(u, v); })() : []));
+      clear("face", [...glue.book.born("face"), ...touchedFaces]); clear("edge", [...glue.book.born("edge"), ...r.ring]); clear("point", glue.book.born("point"));
+      if (r.wire) { set("edge", r.inner.edges); set("point", r.inner.points); }
+      else if (!r.single) { set("edge", r.inner.edges); set("point", r.inner.edges.flatMap((x) => mesh.edgePoints(x))); }
+    });
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
   def("mesh.deleteElements", "Deletes points / edges / faces: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too; dissolve = remove them and merge what was around them.", {

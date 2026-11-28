@@ -296,14 +296,16 @@ Cuts one face along a path of stops: {v: point row} | {e: edge row, t} | {p: {x,
 
 ### mesh.cutLoop
 
-Loop cut through an edge (the old kernel's loop cut).
+Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (edge ring over quads, subdivided together, then edge slide).
 
 - 组：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edge`（必有）：number — Row of the edge the loop starts from.
-  - `cuts`（可省）：number — How many loops (1 to 64; default 1).
-  - `t`（可省）：number — Where on the start edge, from the first point the table writes for it (0 to 1, not the ends; default 0.5).
+  - `cuts`（可省）：number — How many loops (1 to 64; default 1). Blender's number_cuts.
+  - `smoothness`（可省）：number — Bulge the new loops out along the normals (-1000 to 1000; default 0). Blender's smoothness.
+  - `falloff`（可省）：string — Smoothness falloff: inverseSquare (default) | smooth | sphere | root | sharp | linear.
+  - `factor`（可省）：number — Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the second point the table writes for the start edge.
 
 ### mesh.deleteElements
 
