@@ -119,6 +119,8 @@ Blender 最底层还有这两样我们没有：`bmesh_kernel_unglue_region_make_
 
 ## 补：删边、删点照 Blender（user 11-28，总账 1.946：「照着blender改」；统筹给 10 分钟，排在第 66 刀做完之后）
 
+> **2026-11-28 更正（Claude Fable 5.2）：下面「两份底座、中层一起改」的改法被 `20261128-delete-like-blender-design.md` 取代——只改中层，底座不动；删除操作往下清理的范围也在那一页（user 总账 1.949–1.951）。照那一页做。**
+
 你在这一刀报的「和 Blender 不一样」第 4 条，user 定了照 Blender 改。Blender 的三个函数（`bmesh_core.cc`）：
 
 - `BM_face_kill`：只删这张面（和它的角）；边和点留着。
