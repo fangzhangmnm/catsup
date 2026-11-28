@@ -364,6 +364,8 @@ function derivedEditTimeNow(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec): 
     return { data: t.column(c), has: t.has(c) };
   };
 }
+/** 放进表的派生列一律带「不进记录」（2026-11-28 Claude Fable 5.2）。 */
+function unrecordedCols(cs: readonly ColumnInit[]): ColumnInit[] { return cs.map((c) => ({ ...c, spec: { ...c.spec, unrecorded: true } })); }
 /** 这样东西现在表里挂着的派生列，按 domain（第 66 刀：出编辑态时拿掉、进之前清干净用）。 */
 function derivedEditTimePresent(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -803,11 +805,22 @@ export class AssetWorkpiece {
       const kept = this.#sorted; this.#sorted = null;
       const t = kept && kept.ch === ch ? kept.t : translate(inner, ch);
       // 改过的、落定之后还在的换戳（照 GUID 排，assets 本来就是排好的）；any = 有没有任何东西改过（删掉一样东西也算）
-      // 第 66 刀：这一步里新建、表带着派生列的东西从出生就在编辑态（记进单子）
+      // 派生列只给在编辑态的东西留着（2026-11-28 Claude Fable 5.2；user 定：这一步里新建的东西，派生列只活到落定、它不算在编辑态）：
+      //   这一步碰过的、不在编辑态的东西，表上带「不进记录」的列在这里拿掉（一步里的写，照常记账、不进记录）。
+      //   带「不进记录」的列不是这样东西的类型登记过的派生列 = 抛（这一步不成）：撤销管不到的列只许是登记在册、从真相算得出来的那几列。
       for (const [guid] of t.assets) {
-        if (this.#editing.has(guid)) continue;
-        const dd = inner.assets.get(guid) as AssetDoc | undefined, sp = dd ? inner.derivedEditTime.get(dd._type) : undefined;
-        if (sp && derivedEditTimePresent(inner, guid, sp).size) this.#editing.add(guid);
+        const dd = inner.assets.get(guid) as AssetDoc | undefined;
+        if (!dd) continue;
+        const sp = inner.derivedEditTime.get(dd._type), keep = this.#editing.has(guid);
+        for (const dm of inner.domains) {
+          const tb = inner.tables.table(`${guid}/${dm}`);
+          if (!tb) continue;
+          for (const c of tb.columns()) {
+            if (!c.unrecorded) continue;
+            if (!sp || !sp.columns.includes(`${dm}.${c.name}`)) throw new Error(`commit: ${guid} ${dm}.${c.name} is marked unrecorded but is not a registered derivedEditTime column of type ${dd._type}`);
+            if (!keep) tb.removeColumn(pass, c.name);
+          }
+        }
       }
       const gs: Guid[] = [];
       let any = false;
@@ -824,6 +837,8 @@ export class AssetWorkpiece {
     };
     this.reader = Object.freeze(new Reader(inner));
     this.writer = Object.freeze(new Writer(inner));
+    // 第一个订阅：别的订阅的人读到的已经是重装好的
+    wp.onChanges((c) => { if (c.why === "undo" || c.why === "redo" || c.why === "cancel") this.#reinstallDerived(); });
     this.gestures = new Gestures(wp, opts.commands, this.writer);
     this.history = wp.history;
     const idle = (what: string) => { if (wp.open) throw new Error(`load ${what}: a step is open`); };
@@ -915,7 +930,7 @@ export class AssetWorkpiece {
   get busy(): boolean { return this.#wp.open !== null; }
   // ---- 第 66 刀（2026-11-28 Claude Opus 5.5，catsup小弟二号）：编辑态 ----
   // 「在编辑态的东西」的单子：只住在这一次打开里（不进文件、不进撤销、不换戳、不算改过）。工件只把它当「加速用的装着 / 没装」；「编辑」是壳的词，壳来叫。
-  //   在单子上 ⇔ 派生列在表里（类型登记了派生列的话）。这一步里新建、表带着派生列的东西落定时记进来（从出生就在编辑态）。
+  //   在单子上 ⇔ 派生列在表里（类型登记了派生列的话）。这一步里新建的东西不算在编辑态：它的派生列落定时拿掉。派生列带「不进记录」：撤销记录里没有它，撤销重做之后从真相重装。
   readonly #editing = new Set<Guid>();
   /** 进编辑态：没有一步开着才能叫（开着 = 抛）。从真相建它的派生列放进表（不是一步、不进账）；建不出来 = 不进、一列不装，交回原因。已经在 = 什么都不做。锁着的也能进。 */
   enterEditTime(guid: Guid): string | null {
@@ -930,10 +945,24 @@ export class AssetWorkpiece {
       if (typeof b === "string") return b;
       const built = b === null ? new Map<string, ColumnInit[]>() : derivedEditTimeBuilt(inner, guid, sp, b);   // 先查完再动
       for (const [dm, cs] of derivedEditTimePresent(inner, guid, sp)) inner.tables.unloadColumns(`${guid}/${dm}`, cs);   // 不该有；有就清掉重建
-      for (const [dm, cs] of built) inner.tables.loadColumns(`${guid}/${dm}`, cs);
+      for (const [dm, cs] of built) inner.tables.loadColumns(`${guid}/${dm}`, unrecordedCols(cs));
     }
     this.#editing.add(guid);
     return null;
+  }
+  /** 撤销、重做、取消发布时（2026-11-28 Claude Fable 5.2）：对调把不进记录的列都卸掉了（容器的规矩），在编辑态的东西从真相重装。
+   *  不在了的东西从单子上拿掉；真相建不出来 = 出编辑态、一列不装（工件不替人修）。列还在（没对调过的取消）= 不动。 */
+  #reinstallDerived(): void {
+    const inner = this.#in;
+    for (const g of [...this.#editing]) {
+      const d = inner.assets.get(g) as AssetDoc | undefined;
+      if (!d) { this.#editing.delete(g); continue; }
+      const sp = inner.derivedEditTime.get(d._type);
+      if (!sp || derivedEditTimePresent(inner, g, sp).size) continue;
+      const b = sp.build(this.reader, g);
+      if (typeof b === "string") { this.#editing.delete(g); continue; }
+      if (b !== null) for (const [dm, cs] of derivedEditTimeBuilt(inner, g, sp, b)) inner.tables.loadColumns(`${g}/${dm}`, unrecordedCols(cs));
+    }
   }
   /** 出编辑态：没有一步开着才能叫。从单子拿掉，派生列从表里拿掉（不是一步、不进账）。不在 = 什么都不做。 */
   leaveEditTime(guid: Guid): void {

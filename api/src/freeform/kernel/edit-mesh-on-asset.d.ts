@@ -5,7 +5,7 @@ import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 export declare const MICRO = 1000000;
 /** 真相五列：底座自己写，中层的规则不管。（第 63 刀：corner.face 搬进三圈那一类，edited 2026-11-27 by Claude Opus 5.5） */
 export declare const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>>;
-/** 三圈（第 62 刀，derivedEditTime 列，见 ../adjacency.ts）：也是底座自己写，中层的规则不管、不继承、不许点名写。 */
+/** 派生列（derivedEditTime，见 ../adjacency.ts；现在只有 corner.edge）：也是底座自己写，中层的规则不管、不继承、不许点名写。 */
 export declare const LOOPS: Readonly<Record<BaseDomain, readonly string[]>>;
 /** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的五个是现成动作（第六十一刀乙）。 */
 export declare const ATOMS: readonly {
@@ -31,7 +31,7 @@ export interface MeshGlue {
 }
 /** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；读不懂 = null。反过来查是开的时候数的，文档改了结构就要再拿一份。 */
 export declare function meshViewOf(r: AssetReader, g: Guid): MeshView | null;
-/** 只读的读，交回读不懂的原因（显示、能吸的样子用；第 62 刀第 5 步，退场）：读不懂 = 原因那一句（三圈不在时现问 buildAdjacency）。 */
+/** 只读的读，交回读不懂的原因（显示、能吸的样子用；第 62 刀第 5 步，退场）：读不懂 = 原因那一句（不在编辑态时现问 buildAdjacency）。 */
 export declare function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string;
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
 export declare function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): {

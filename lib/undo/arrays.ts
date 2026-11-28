@@ -52,6 +52,10 @@ export interface ColumnSpec {
   readonly of?: string;
   readonly width?: number;       // 一行几个数，默认 1
   readonly optional?: boolean;   // 带「有没有」
+  /** 不进记录（2026-11-28 Claude Fable 5.2）：这一列是从别的列算得出来的缓存。一步之内和别的列一样（照常记账；退回记号、取消照格子放回；落定填洞照搬）；
+   *  封撤销记录时不带它（它的格、它的加减、它在列顺序里的位置都不记）。对调（撤销、重做、落定失败回滚）搬不了它，所以每一次对调开头
+   *  把容器里所有这种列从表上卸掉：容器里不会留着和别的列对不上的缓存，要它的人看到「列不在」自己从头装（loadColumns）。 */
+  readonly unrecorded?: boolean;
 }
 /** 写之前交给核心的 where：这一下写在哪张表的哪一列。不是对着一列的写 = column 是 null。 */
 export interface ArraysWriteSite { readonly table: string; readonly column: string | null }
@@ -121,7 +125,7 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
     if (s.optional !== true) throw new Error(`${where}: index column ${s.name} must be optional (an empty cell points at nothing; there is no row-number default)`);
   }
   else if (s.of !== undefined) throw new Error(`${where}: of is only for index columns (this one is ${s.type})`);
-  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.type === "index" ? { of: s.of } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}) };
+  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.type === "index" ? { of: s.of } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}), ...(s.unrecorded ? { unrecorded: true } : {}) };
   return Object.freeze(out);
 }
 function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where: string): void {
@@ -787,7 +791,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     this._compact();
     const base = this._step;
     const ch = diff(this, base);
-    const rec = ch ? buildRec(this, base) : null;
+    const rec = ch ? buildRec(this, base) : null;   // 只有不进记录的列变了 = 没有记录
     // 甲（第五十八刀）：一行的数据只有一个住处——活着在表里，不活着在让它不活的那条记录里（buildRec 已经把这一步里从活变不活的行搬进记录）。
     // 这一步碰过的每张表（挂着的、被拿掉的）现在不活的行每格清 0，照片里这几行同一下清 0：是表自己搬家，不进发布的账、不报「这一列变了」。
     const zeroed = this._zeroDead(base);
@@ -798,10 +802,34 @@ export class Arrays implements WorkpieceComponent<Rec> {
     // 它上面可能有这一步留下来的活行，标回 0 会破「0 只出现在末尾之后」；撤销这一步时记录会把它还成 0。
     if (!rec) for (const [tab, ab] of base.alive) for (let i = 0; i < ab.n; i++) if (ab.bits[i] === 0 && tab._alive[ab.rows[i]] === 2) tab._unissue(ab.rows[i]);
     if (this._devChecks) { if (!rec) this._checkAliveAsAtStart(); this._takeAlivePhoto(); }
+    // 性质（开发时每步查）：撤销记录里没有不进记录的列
+    if (this._devChecks && rec) for (const p of rec.per) {
+      for (const c of p.cells) if (c.col.spec.unrecorded) throw new Error(`arrays ${this.name}.${p.tab.name}: the undo record carries cells of unrecorded column ${c.col.spec.name}`);
+      for (const c of p.cols) if (c.col?.spec.unrecorded || p.tab._cols.get(c.name)?.spec.unrecorded) throw new Error(`arrays ${this.name}.${p.tab.name}: the undo record carries unrecorded column ${c.name}`);
+    }
     this._log = []; this._marks = []; this._segs = [this._book(K_SEG)]; this._step = this._book(K_STEP);
     return rec ? { rec } : null;
   }
+  /** 对调开头：不进记录的列都卸掉（挂着的每张表、这一条记录里带着的每张表）。不进账、不进记录。 */
+  private _dropUnrecorded(rec: Rec): void {
+    const tabs = new Set<Tab>(this._tables.values());
+    for (const t of rec.tables) if (t.tab) tabs.add(t.tab);
+    for (const p of rec.per) tabs.add(p.tab);
+    for (const tab of tabs) {
+      let hit = false;
+      for (const [n, col] of [...tab._cols]) {
+        if (!col.spec.unrecorded) continue;
+        const on = this._tables.get(tab.name) === tab;
+        if (!hit && on) this._dropViews(tab);
+        hit = true;
+        tab._cols.delete(n);
+        if (on) { this._ixCol(col, false); this._noteCur(tab.name, "col", n); }
+        if (this._devChecks) this._photo.delete(col);
+      }
+    }
+  }
   swap(rec: Rec): Rec {
+    this._dropUnrecorded(rec);
     const back: Rec = { tables: [], tableOrder: rec.tableOrder ? this.names().slice() : null, per: [] };
     for (const { name } of rec.tables) back.tables.push({ name, tab: this._tables.get(name) });
     for (const p of rec.per) {
@@ -853,7 +881,11 @@ export class Arrays implements WorkpieceComponent<Rec> {
         bp.alive = { rows: p.alive.rows, bits: cur };
       }
     });
-    if (this._devChecks) { for (const [tab, cols, rows] of checked) this._checkDeadZero(tab, cols, rows); this._takeAlivePhoto(); }
+    if (this._devChecks) {
+      for (const [tab, cols, rows] of checked) this._checkDeadZero(tab, cols, rows); this._takeAlivePhoto();
+      // 性质：对调完，挂着的表上没有不进记录的列
+      for (const t of this._tables.values()) for (const c of t._cols.values()) if (c.spec.unrecorded) throw new Error(`arrays ${this.name}.${t.name}: unrecorded column ${c.spec.name} survived a swap`);
+    }
     return back;
   }
   bytes(rec: Rec): number {
@@ -994,7 +1026,7 @@ function colsAtStart(tab: Tab, base: Base): Set<Col> {
   if (cb) for (const c of cb.values()) if (c) out.add(c);
   return out;
 }
-function buildRec(a: Arrays, base: Base): Rec {
+function buildRec(a: Arrays, base: Base): Rec | null {
   const rec: Rec = { tables: [], tableOrder: null, per: [] };
   for (const [name, before] of base.tables) if (before !== a._tables.get(name)) rec.tables.push({ name, tab: before });
   if (base.tableOrder && base.tableOrder.join("\u0000") !== a.names().join("\u0000")) rec.tableOrder = base.tableOrder;
@@ -1002,9 +1034,11 @@ function buildRec(a: Arrays, base: Base): Rec {
   const touched = new Set<Tab>([...base.alive.keys(), ...base.cols.keys(), ...[...base.cells.keys()].map((c) => c.tab)]);
   for (const tab of touched) {
     const cb = base.cols.get(tab);
-    const cols = [...(cb ?? [])].filter(([n, c]) => c !== tab._cols.get(n)).map(([name, col]) => ({ name, col }));
-    const ob = base.colOrder.get(tab);
-    const colOrder = ob && ob.join("\u0000") !== [...tab._cols.keys()].join("\u0000") ? ob : null;
+    // 不进记录的列：加了、拿掉了、格子变了、排在第几个都不记
+    const unrec = (n: string): boolean => (tab._cols.get(n) ?? cb?.get(n))?.spec.unrecorded === true;
+    const cols = [...(cb ?? [])].filter(([n, c]) => c !== tab._cols.get(n) && !unrec(n)).map(([name, col]) => ({ name, col }));
+    const ob = base.colOrder.get(tab)?.filter((n) => !unrec(n));
+    const colOrder = ob && ob.join("\u0000") !== [...tab._cols.keys()].filter((n) => !unrec(n)).join("\u0000") ? ob : null;
     const ab = base.alive.get(tab);
     const flips: number[] = [], bits: number[] = [];
     if (ab) for (let i = 0; i < ab.n; i++) { const r = ab.rows[i]; if (ab.bits[i] !== (tab._alive[r] ?? 0)) { flips.push(r); bits.push(ab.bits[i]); } }
@@ -1016,6 +1050,7 @@ function buildRec(a: Arrays, base: Base): Rec {
     // 同样连被拿掉、被换掉的列也比
     const colsHere = new Set<Col>([...tab._cols.values(), ...startCols, ...[...base.cells.keys()].filter((c) => c.tab === tab)]);
     for (const col of colsHere) {
+      if (col.spec.unrecorded) continue;
       const atStart = startCols.has(col);
       const bk = base.cells.get(col), w = col.w;
       // 攒在定长的数组里（够装下账上的行 + 搬走的行；第二十五刀第 3 段），最后交刚好这么长的一份
@@ -1035,6 +1070,7 @@ function buildRec(a: Arrays, base: Base): Rec {
     if (!cols.length && !colOrder && !cells.length && !flips.length) continue;
     rec.per.push({ tab, cols, colOrder, cells, alive: flips.length ? { rows: Int32Array.from(flips), bits: Uint8Array.from(bits) } : null });
   }
+  if (!rec.tables.length && !rec.tableOrder && !rec.per.length) return null;
   return rec;
 }
 
