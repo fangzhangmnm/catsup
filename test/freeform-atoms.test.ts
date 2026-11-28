@@ -120,7 +120,7 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
   const some = (xs: number[], k: number) => { const out = new Set<number>(); for (let i = 0; i < k && xs.length; i++) out.add(pick(xs)); return [...out]; };
   const wild = rnd() < 0.2, pts = lv("point"), es = lv("edge"), fs = lv("face");
   const v3 = () => [(rnd() - 0.5) * 4, (rnd() - 0.5) * 4, (rnd() - 0.5) * 4];
-  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "writeValues", "copyPoints", "dropUnused", "splitEdges", "splitFaces", "joinFaces", "joinEdges", "weldPoints"]);   // 第六十一刀甲：拷贝点、换圈、清没用的；乙：五个现成动作
+  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "separateEdges", "separatePoints", "writeValues", "copyPoints", "dropUnused", "splitEdges", "splitFaces", "joinFaces", "joinEdges", "weldPoints"]);   // 第六十一刀甲：拷贝点、换圈、清没用的；乙：五个现成动作
   // 删边要先没有面走它：一条都没有时这一下先删一条边上的面（下一回就有能删的边）
   let forced: number[] | null = null;
   if (name === "deleteEdges" && !wild && es.length && !es.some((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; })) { const [a, b] = A.edgePoints(pick(es)); forced = A.facesOnPair(a, b); name = "deleteFaces"; }
@@ -135,6 +135,17 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
         A.buildFaces(rings, how); return;
       }
       case "copyPoints": { const ps = some(pts, 1 + Math.floor(rnd() * 3)); A.copyPoints(wild ? [...ps, ps[0]] : ps); return; }
+      case "separateEdges": {   // 第 65 刀：拆一条边上的一个角 → 接着拆两头的点；两头还分不开（一对点还两行）= 把挂在新边上的那张面和新边删掉，命令返回时不留两行边
+        const cs = fs.flatMap((f) => A.ringCorners(f)), ok = cs.filter((c) => A.cornersAcross(c).length > 0);
+        if (!cs.length) { A.separateEdges([{ edge: -1, corner: -1 }]); return; }
+        const c = wild || !ok.length ? pick(cs) : pick(ok), e = A.cornerEdge(c), [ne] = A.separateEdges([{ edge: e, corner: c }]);
+        const [a, b] = A.edgePoints(ne);
+        A.separatePoints([a, b]);
+        const [x, y] = A.edgePoints(e), [u, v] = A.edgePoints(ne);
+        if ((x === u && y === v) || (x === v && y === u)) { A.deleteFaces([A.cornerFace(c)]); A.deleteEdges([ne]); }
+        return;
+      }
+      case "separatePoints": A.separatePoints(wild ? [...some(pts, 1), -1] : some(pts, 2)); return;
       case "dropUnused": A.dropUnused(wild ? [-1] : some(pts, 3), some(es, 3)); return;
       case "splitEdges": { const cut = some(es, 2); A.splitEdges(wild ? [{ edge: cut[0] ?? -1, t: 1.5 }] : cut.map((edge) => ({ edge, t: 0.1 + 0.8 * rnd() }))); return; }
       case "splitFaces": {
@@ -291,5 +302,65 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     eq(J([...door.blocking, ...door.droppable]), "[]", "saved box: the door raises nothing (a corner.face in the file would be raised)");
     const e = door.open(), m = readMesh(meshTablesOf(e.reader, g)), row = e.derived.photos().find((p) => p.name === "derivedEditTime:definitions");
     eq([m.kind, e.reader.table(g, "corner")!.columns().some((c) => c.name === "face"), row ? String(row.error) : "no row", J(row?.snapshot) === J(row?.scratch)].join(" "), "mesh true null true", "reopened: lib/mesh reads it; corner.face built at opening; kept = from scratch");
+  });
+});
+
+// 第 65 刀（created 2026-11-27 by Claude Opus 5.5，catsup小弟二号）：拆边、拆点的几个点名情形（施工单 ③）。开着开发检查：命令返回时名单那一行（表里的三圈 = 从真相从头建）不对就当场红。
+describe("第 65 刀：拆边、拆点", () => {
+  type Script = (A: EditMesh) => unknown;
+  let script: Script = () => null, out: unknown = null;
+  const SCRIPT: Registration = Object.freeze({
+    name: "atomscript",
+    commands(reg: CommandRegistry<AssetWriter>) {
+      reg.define({
+        name: "atomscript.run", tier: "high", doc: "Test only: runs one fixed script of atoms.",
+        params: { guid: { shape: { kind: "guid" }, doc: "geometry" } },
+        run: (w, p, a) => { const o = openEditMesh(w, p, (a as { guid: Guid }).guid); if (o.kind !== "ok") throw new Error(`atomscript: ${o.detail}`); out = script(o.mesh); return {}; },
+      });
+    },
+  }) as Registration;
+  const g = "00000000-0000-4000-8000-0000000000b1" as Guid;
+  function doc(): Document {
+    let n = 0;
+    const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, SCRIPT], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "freeform-atoms" });
+    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", definition_type: "mesh" } } }] as never);
+    return d;
+  }
+  const run = (d: Document, f: Script): unknown => { script = f; out = null; d.runGesture([{ name: "atomscript.run", args: { guid: g } }] as never); return out; };
+  const derivedOk = (d: Document): string => { const row = d.derived.photos().find((x) => x.name === "derivedEditTime:definitions"); return row ? `${String(row.error)} ${J(row.snapshot) === J(row.scratch)}` : "no row"; };
+  const onEdge = (A: EditMesh, e: number, cs: readonly number[]): number => cs.filter((c) => A.cornerEdge(c) === e).length;
+
+  it("拆边：两张面共一条边 → 两行边各挂一个角；只有一个角的边 → 抛、一格不写；接着拆两头的点 → 两张面分开，命令返回时对账不红", () => {
+    const d = doc();
+    run(d, (A) => { A.addPoints([0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 1, 0, 1, 1, 0, 2, 1, 0]); A.buildFaces([[0, 1, 4, 3], [1, 2, 5, 4]]); });   // 两个方格共边 1–4
+    const before = snap(d.reader, g);
+    let threw = "";
+    try { run(d, (A) => A.separateEdges([{ edge: A.edgeRowsOfPair(0, 1)[0], corner: A.ringCorners(0)[0] }])); } catch (e) { threw = String(e); }
+    assert(/edge \d+ would be left with no corner/.test(threw), `一个角的边拆不了：${threw}`);
+    eq(snap(d.reader, g) === before, true, "抛了 = 一格没写");
+    const r = run(d, (A) => {
+      const e = A.edgeRowsOfPair(1, 4)[0], cs = [...A.ringCorners(0), ...A.ringCorners(1)], c = cs.find((x) => A.cornerEdge(x) === e && A.cornerFace(x) === 1)!;
+      const [ne] = A.separateEdges([{ edge: e, corner: c }]);
+      const mid = [A.edgeRowsOfPair(1, 4).length, onEdge(A, e, cs), onEdge(A, ne, cs)];
+      const split = A.separatePoints([1, 4]);
+      return { mid, split, rings: [A.ringPoints(0), A.ringPoints(1)], pairs: [A.edgeRowsOfPair(1, 4).length, A.edgesOfPoint(1).length, A.edgesOfPoint(4).length] };
+    }) as { mid: number[]; split: number[][]; rings: number[][]; pairs: number[] };
+    eq(J(r.mid), "[2,1,1]", "拆完边：一对点两行边，各挂一个角");
+    eq(J(r.split.map((x) => x.length)), "[2,2]", "两头各拆成两个点");
+    const shared = r.rings[0].filter((p) => r.rings[1].includes(p));
+    eq(J([shared, r.pairs]), "[[],[1,2,2]]", "两张面不再共点；1–4 只剩一行边；1、4 各剩两条边");
+    eq(derivedOk(d), "null true", "命令返回时名单那一行：从头建得出、和表里的一样");
+  });
+
+  it("拆点：蝴蝶结的那个点 → 两个点各带一把；只有一把扇子的点 → 什么都不变", () => {
+    const d = doc();
+    run(d, (A) => { A.addPoints([0, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, -1, -1, 0]); A.buildFaces([[0, 1, 2], [0, 3, 4]]); });   // 两个三角只在点 0 上碰着
+    const before = snap(d.reader, g);
+    eq(J(run(d, (A) => A.separatePoints([1]))), "[[1]]", "一把扇子：交回原来的点");
+    eq(snap(d.reader, g) === before, true, "一把扇子：一格没写");
+    const r = run(d, (A) => { const [s] = A.separatePoints([0]); return { s, faces: s.map((p) => A.facesOfPoint(p).length), at: s.map((p) => A.pointAt(p)), edges: s.map((p) => A.edgesOfPoint(p).length) }; }) as { s: number[]; faces: number[]; at: number[][]; edges: number[] };
+    eq(J([r.s.length, r.faces, r.edges]), "[2,[1,1],[2,2]]", "两个点，各一张面、两条边");
+    eq(J(r.at[0]) === J(r.at[1]), true, "新点位置照原来的点抄");
+    eq(derivedOk(d), "null true", "命令返回时名单那一行对得上");
   });
 });

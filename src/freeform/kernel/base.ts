@@ -49,6 +49,10 @@ export interface MeshBase {
   cornersOfPoint(p: number): number[];
   /** 一头是这个点的活着的边。 */
   edgesOfPoint(p: number): number[];
+  /** 角挂在哪条边上（第 65 刀：一对点暂时两行边时，按点对去找会找错，问这一口）。不是活的角 = 抛。 */
+  cornerEdge(c: number): number;
+  /** 挂在这条边上的角（照行号升序）。不是活的边 = 抛。 */
+  edgeCorners(e: number): number[];
 
   // ---- 写（每一下只动结构那六列和行的生死；别的列只在加行时照 cells 原样写进去）
   /** 加点行。meters = x y z 一组一组。交回新行。 */
@@ -71,6 +75,13 @@ export interface MeshBase {
   splicePoints(from: number, into: number): void;
   /** 边并进边（第 65 刀，加二；BMesh 的 BM_edge_splice）：两条边走同一对点（不是 = 抛）；from 上的角改挂到 into，from 从两头的边圈摘下并删掉。值怎么并归中层，先并好再叫。 */
   spliceEdges(from: number, into: number): void;
+  /** 拆边（第 65 刀；BMesh 的 bmesh_kernel_edge_separate）：新加一行边，两头和 e 一样（照 cells 写别的列）；角 c 从 e 摘下挂到新边上。
+   *  c 不挂在 e 上、e 上不到两个角 = 抛。交回新边。做完同一对点两行边（一条命令当中允许）。 */
+  separateEdge(e: number, c: number, cells?: Cells): number;
+  /** 拆点的最底下那一步（第 65 刀；BMesh 的 bmesh_kernel_vert_separate 里「一把扇子挪到新点」）：新加一个点，位置和 p 一样（照 cells 写别的列）；
+   *  edges 每条那一头从 p 改成新点，corners 每个的点改成新点；角挂在哪条边上不变。哪几条边、哪几个角算一把扇子由中层算好交进来。
+   *  edges 有不碰 p 的、corners 有不在 p 上的 = 抛。交回新点。 */
+  separatePoint(p: number, edges: readonly number[], corners: readonly number[], cells?: Cells): number;
   /** 删面（连它的角）、删边（还有面走这对点、又没有别的边行留在这对点上 = 抛）、删点（还有角或边指着它 = 抛）。 */
   deleteFaces(rows: readonly number[]): void;
   deleteEdges(rows: readonly number[]): void;

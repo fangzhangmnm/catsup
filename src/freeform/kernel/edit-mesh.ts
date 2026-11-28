@@ -85,6 +85,14 @@ export interface EditMesh extends MeshView {
   dropUnused(points: readonly number[], edges: readonly number[]): { readonly points: number[]; readonly edges: number[] };
   /** 翻面：一圈倒过来（第一个角 = 原来的最后一个）；角的行不变、只是先后倒过来，角上的东西跟着它的点走。 */
   flipFaces(rows: readonly number[]): void;
+  /** 拆边（第 65 刀；Blender 的 bmesh_kernel_edge_separate）：每一刀 = 新加一行边，两头和 edge 一样、值照它抄（选中也抄）；corner 从 edge 摘下挂到新边上。
+   *  edge 上不到两个角、corner 不挂在 edge 上 = 抛（抛之前一格不写）。交回新边，照 cuts 的先后。
+   *  做完同一对点两行边：叫它的接着拆点（或别的）让两头不再一样；命令返回时还两行 = 开发时对账红。 */
+  separateEdges(cuts: readonly { readonly edge: number; readonly corner: number }[]): number[];
+  /** 拆点（第 65 刀；Blender 的 bmesh_kernel_vert_separate）：点上的边分成几把扇子（同一张面在这个点上的角用到的两条边在同一把里，照这个连下去；
+   *  没有面的边自己一把）。一把 = 不动；多于一把：最后一把留在原来的点上，别的每把一个新点（位置和值照原来的点抄），那一把的边的那一头、角的点改到新点。
+   *  交回每个输入的点一串：原来的点在前、新点跟着。 */
+  separatePoints(points: readonly number[]): number[][];
   /** 做成了但有要抱怨的：记在这条命令的账上（胶水读得到）。 */
   comment(c: MeshComment): void;
 

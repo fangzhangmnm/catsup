@@ -259,7 +259,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       mustCorner(c, "cornersAcross");
       return cornersOnPair(b.cornerPoint(c), b.cornerPoint(b.cornerNext(c))).filter((x) => x !== c);
     },
-    cornerEdge(c) { mustCorner(c, "cornerEdge"); return edgeRowsOfPair(b.cornerPoint(c), b.cornerPoint(b.cornerNext(c)))[0] ?? -1; },
+    cornerEdge(c) { mustCorner(c, "cornerEdge"); return b.cornerEdge(c); },   // 第 65 刀：问底座角真挂在哪（一对点两行边时按点对找会错）
     comment(c) {
       if (!c || typeof c !== "object" || typeof c.code !== "string" || !c.code) err("comment: a comment is { code: string, ...numbers or strings }");
       for (const [k, v] of Object.entries(c)) if (typeof v !== "string" && !(typeof v === "number" && Number.isFinite(v))) err(`comment: ${k} is ${String(v)}, not a string or a finite number`);
@@ -314,6 +314,52 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       const ps = asc(points.filter((p) => !pointUsed(p)));
       b.deletePoints(ps);
       return { points: ps, edges: es };
+    },
+    separateEdges(cuts) {   // 第 65 刀：先全查一遍（抛之前一格不写），值一次算好，再一刀一刀交给底座
+      const used = new Set<number>(), left = new Map<number, number>();
+      for (const { edge: e, corner: c } of cuts) {
+        if (!b.edgeAlive(e)) err(`separateEdges: edge ${e} is not alive`);
+        mustCorner(c, "separateEdges");
+        if (used.has(c)) err(`separateEdges: corner ${c} is given twice`);
+        used.add(c);
+        if (b.cornerEdge(c) !== e) err(`separateEdges: corner ${c} is not on edge ${e}`);
+        const n = (left.get(e) ?? b.edgeCorners(e).length) - 1;
+        if (n < 1) err(`separateEdges: edge ${e} would be left with no corner (it needs at least two to separate one)`);
+        left.set(e, n);
+      }
+      const cells = cellsFor("edge", cuts.map((x) => x.edge), cuts.map(() => -1));   // 照老边抄（拷贝那一类）
+      return cuts.map(({ edge, corner }, i) => b.separateEdge(edge, corner, rowOf(cells, i)));
+    },
+    separatePoints(points) {   // 第 65 刀：扇子照 bmesh_kernel_vert_separate 填（从点上第一条没走过的边起，顺着「这条边上的角 → 同一张面在这个点上的另一条边」一把一把填）
+      const seen = new Set<number>();
+      for (const p of points) { if (!b.pointAlive(p)) err(`separatePoints: point ${p} is not alive`); if (seen.has(p)) err(`separatePoints: point ${p} is given twice`); seen.add(p); }
+      return points.map((p) => {
+        const es = b.edgesOfPoint(p), fanOf = new Map<number, number>(), fans: number[][] = [];
+        for (const seed of es) {
+          if (fanOf.has(seed)) continue;
+          const k = fans.length, fan: number[] = [], stack = [seed];
+          fanOf.set(seed, k);
+          while (stack.length) {
+            const e = stack.pop()!;
+            fan.push(e);
+            for (const l of b.edgeCorners(e)) {
+              const adj = b.cornerPoint(l) === p ? prevCorner(l) : b.cornerNext(l), ea = b.cornerEdge(adj);
+              if (ea >= 0 && !fanOf.has(ea)) { fanOf.set(ea, k); stack.push(ea); }
+            }
+          }
+          fans.push(fan);
+        }
+        if (fans.length < 2) return [p];
+        const cs = b.cornersOfPoint(p), out = [p];
+        for (const f of asc(cs.map((c) => b.cornerFace(c)))) noteStart(f, ringWas(f));   // 圈上的点要变：记下开始时那一圈
+        const cells = cellsFor("point", fans.slice(0, -1).map(() => p), []);   // 照原来的点抄（拷贝那一类）
+        fans.slice(0, -1).forEach((fan, k) => {
+          const q = b.separatePoint(p, fan, cs.filter((c) => fanOf.get(b.cornerEdge(c)) === k), rowOf(cells, k));
+          copyOf.set(q, p);
+          out.push(q);
+        });
+        return out;
+      });
     },
     flipFaces(rows) {
       const seen = new Set<number>();

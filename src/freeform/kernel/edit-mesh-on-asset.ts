@@ -45,6 +45,8 @@ export const ATOMS: readonly { readonly name: string; readonly method: string; r
   { name: "焊点", method: "weldPoints", done: true },
   { name: "拷贝点", method: "copyPoints", done: true },
   { name: "翻面", method: "flipFaces", done: true },
+  { name: "拆边", method: "separateEdges", done: true },
+  { name: "拆点", method: "separatePoints", done: true },
   { name: "清没用的", method: "dropUnused", done: true },
 ].map((a) => Object.freeze(a)));
 
@@ -226,6 +228,8 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       return m;
     },
     cornersOfPoint, edgesOfPoint,
+    cornerEdge(c) { if (!live("corner", c)) throw new Error(`atoms.cornerEdge: ${c} is not a live corner`); return opt(CO(), "edge", c) ?? -1; },
+    edgeCorners(e) { if (!live("edge", e)) throw new Error(`atoms.edgeCorners: ${e} is not a live edge`); return radial(e).sort((a, b) => a - b); },
 
     addPoints(meters, cells) {
       const n = meters.length / 3;
@@ -376,6 +380,31 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       const cs = cornersOfPoint(from), es = disk(from), { pass } = W("splicePoints");
       for (const e of es) { const k = slot(e, from), q = ends(e); q[k] = into; diskUnlink(e, from); must("edge").set(pass, "point", [e], q); diskLink(e, into); }
       if (cs.length) must("corner").set(pass, "point", cs, cs.map(() => into));
+    },
+    separateEdge(e, c, cells) {   // 第 65 刀：bmesh_kernel_edge_separate（新边、把这个角摘过去；末尾两句断言照抄成检查）
+      if (!live("edge", e)) throw new Error(`atoms.separateEdges: edge ${e} is not alive`);
+      if (!live("corner", c)) throw new Error(`atoms.separateEdges: corner ${c} is not alive`);
+      const rs = radial(e);
+      if (!rs.includes(c)) throw new Error(`atoms.separateEdges: corner ${c} is not on edge ${e}`);
+      if (rs.length < 2) throw new Error(`atoms.separateEdges: edge ${e} has only one corner; nothing to separate it from`);
+      const [a, b] = ends(e);
+      const [ne] = addRows("edge", 1, { point: [a, b] }, cells, "separateEdges");
+      diskLink(ne, a); diskLink(ne, b);
+      detach(c); radialLink(c, ne);
+      if (radial(e).length !== rs.length - 1 || radial(ne).length !== 1) throw new Error(`atoms.separateEdges: edge ${e} / ${ne} did not end up with ${rs.length - 1} / 1 corners`);
+      return ne;
+    },
+    separatePoint(p, edges, corners, cells) {   // 第 65 刀：bmesh_kernel_vert_separate 里一把扇子挪到新点那一段
+      if (!live("point", p)) throw new Error(`atoms.separatePoints: point ${p} is not alive`);
+      const cp = cornerPointCol();
+      for (const e of edges) { if (!live("edge", e) || !ends(e).includes(p)) throw new Error(`atoms.separatePoints: edge ${e} does not touch point ${p}`); }
+      for (const c of corners) { if (!live("corner", c) || cp[c] !== p) throw new Error(`atoms.separatePoints: corner ${c} is not on point ${p}`); }
+      const pos = must("point").column("position");
+      const [q] = addRows("point", 1, { position: [pos[3 * p], pos[3 * p + 1], pos[3 * p + 2]] }, cells, "separatePoints");
+      const { pass } = W("separatePoints");
+      for (const e of edges) { const k = slot(e, p), now = ends(e); now[k] = q; diskUnlink(e, p); must("edge").set(pass, "point", [e], now); diskLink(e, q); }
+      if (corners.length) must("corner").set(pass, "point", corners, corners.map(() => q));
+      return q;
     },
     spliceEdges(from, into) {   // 第 65 刀（加二）：BMesh 的 BM_edge_splice
       if (!live("edge", from) || !live("edge", into)) throw new Error(`atoms.spliceEdges: edge ${live("edge", from) ? into : from} is not alive`);

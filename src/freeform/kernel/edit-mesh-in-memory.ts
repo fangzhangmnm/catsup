@@ -42,6 +42,8 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
   const cor: ([number, number, number] | null)[] = s.corners.map((c) => (c ? [c[0], c[1], -1] : null));   // [点, 面, 下一个]
   const first: (number | null)[] = s.faceCorners.map((r) => (r && r.length ? r[0] : null));
   s.faceCorners.forEach((r) => { if (r) r.forEach((c, j) => { cor[c]![2] = r[(j + 1) % r.length]; }); });
+  // 角挂在哪条边上（第 65 刀：拆边之后一对点两行边，按点对找不准，要记下来）。开始时照点对找（快照里一对点一行边）
+  const cEdge: number[] = cor.map(() => -1);
   const arr = { point: pos, edge: edges, face: first, corner: cor } as const;
   const startLen = { point: pos.length, edge: edges.length, face: first.length, corner: cor.length } as const;
 
@@ -61,6 +63,8 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
   const cornersOfPoint = (p: number): number[] => { const out: number[] = []; for (let c = 0; c < cor.length; c++) if (cor[c] && cor[c]![0] === p) out.push(c); return out; };
   const edgesOfPoint = (p: number): number[] => { const out: number[] = []; for (let e = 0; e < edges.length; e++) if (edges[e] && (edges[e]![0] === p || edges[e]![1] === p)) out.push(e); return out; };
   const ringOf = (f: number): number[] => { const f0 = first[f]!, out = [f0]; for (let c = cor[f0]![2]; c !== f0; c = cor[c]![2]) out.push(c); return out; };
+  cor.forEach((c, i) => { if (!c) return; const n = cor[c[2]]![0]; cEdge[i] = edges.findIndex((e) => !!e && ((e[0] === c[0] && e[1] === n) || (e[0] === n && e[1] === c[0]))); });
+  const edgeCornersOf = (e: number): number[] => { const out: number[] = []; for (let c = 0; c < cor.length; c++) if (cor[c] && cEdge[c] === e) out.push(c); return out; };
   /** 交进来的边（第 65 刀，加二）：要活着、两头正是 a、b；不对 = 抛（内存版不存三圈，只查）。 */
   const checkEdge = (who: string, e: number, a: number, b: number): void => {
     if (!alive("edge", e)) throw new Error(`inMemory.${who}: edge ${e} is not alive`);
@@ -86,6 +90,8 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
     },
     faceCorner(f) { if (!alive("face", f)) throw new Error(`inMemory.faceCorner: ${f} is not a live face`); return first[f]!; },
     cornersOfPoint, edgesOfPoint,
+    cornerEdge: (c) => { C(c, "cornerEdge"); return cEdge[c]; },
+    edgeCorners(e) { if (!alive("edge", e)) throw new Error(`inMemory.edgeCorners: ${e} is not a live edge`); return edgeCornersOf(e); },
 
     addPoints(m) {
       const n = m.length / 3;
@@ -131,7 +137,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       let at = 0;
       rs.forEach((ring, i) => {
         const f = faces[i], mine = cs.slice(at, at + ring.length); at += ring.length;
-        mine.forEach((c, j) => { cor[c] = [ring[j], f, mine[(j + 1) % mine.length]]; });
+        mine.forEach((c, j) => { cor[c] = [ring[j], f, mine[(j + 1) % mine.length]]; cEdge[c] = es[i][j]; });
         first[f] = mine[0]; perFace.push(mine);
       });
       return { faces, corners: perFace };
@@ -156,7 +162,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       let k = 0;
       const ring = slots.map((s) => ("keep" in s ? s.keep : "move" in s ? s.move : fresh[k++]));
       for (const c of old) if (!used.has(c)) cor[c] = null;
-      ring.forEach((c, j) => { const p = pts[j]; cor[c] = [p, f, ring[(j + 1) % ring.length]]; });
+      ring.forEach((c, j) => { const p = pts[j]; cor[c] = [p, f, ring[(j + 1) % ring.length]]; cEdge[c] = es[j]; });
       for (const g of absorb) first[g] = null;
       first[f] = ring[0];
       return ring;
@@ -169,6 +175,10 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
         const [a, b] = edges[e]!, along = (x: number, y: number) => cornersOfPoint(x).some((c) => cor[cor[c]![2]]![0] === y);
         const another = edgesOfPoint(a).some((o) => !going.has(o) && edges[o]!.includes(b));   // 同一对点上还剩一行边
         if ((along(a, b) || along(b, a)) && !another) throw new Error(`inMemory.deleteEdges: edge ${e} still has a face along it`);
+      }
+      for (const e of rows) {   // 走它的角挂到同一对点上剩下的那行（上面查过有）
+        const [a, b] = edges[e]!, keep = edgesOfPoint(a).find((o) => !going.has(o) && edges[o]!.includes(b));
+        for (const c of edgeCornersOf(e)) cEdge[c] = keep!;
       }
       for (const e of rows) edges[e] = null;
     },
@@ -185,7 +195,29 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       if (from === into) throw new Error(`inMemory.spliceEdges: edge ${from} into itself`);
       const [a, b] = edges[from]!;
       checkEdge("spliceEdges", into, a, b);
+      for (const c of edgeCornersOf(from)) cEdge[c] = into;
       edges[from] = null;
+    },
+    separateEdge(e, c, _cells?: unknown) {   // 第 65 刀：同表上那一份
+      if (!alive("edge", e)) throw new Error(`inMemory.separateEdges: edge ${e} is not alive`);
+      C(c, "separateEdges");
+      const rs = edgeCornersOf(e);
+      if (!rs.includes(c)) throw new Error(`inMemory.separateEdges: corner ${c} is not on edge ${e}`);
+      if (rs.length < 2) throw new Error(`inMemory.separateEdges: edge ${e} has only one corner; nothing to separate it from`);
+      const [ne] = alloc("edge", 1);
+      edges[ne] = [edges[e]![0], edges[e]![1]];
+      cEdge[c] = ne;
+      return ne;
+    },
+    separatePoint(p, es, cs, _cells?: unknown) {   // 第 65 刀：同表上那一份
+      if (!alive("point", p)) throw new Error(`inMemory.separatePoints: point ${p} is not alive`);
+      for (const e of es) if (!alive("edge", e) || !edges[e]!.includes(p)) throw new Error(`inMemory.separatePoints: edge ${e} does not touch point ${p}`);
+      for (const c of cs) if (!alive("corner", c) || cor[c]![0] !== p) throw new Error(`inMemory.separatePoints: corner ${c} is not on point ${p}`);
+      const [q] = alloc("point", 1);
+      pos[q] = [pos[p]![0], pos[p]![1], pos[p]![2]];
+      for (const e of es) { const x = edges[e]!; edges[e] = [x[0] === p ? q : x[0], x[1] === p ? q : x[1]]; }
+      for (const c of cs) cor[c]![0] = q;
+      return q;
     },
     deletePoints(rows) {
       checkRows("deletePoints", "point", rows);
