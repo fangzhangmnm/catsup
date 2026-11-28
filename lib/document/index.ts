@@ -24,7 +24,7 @@ import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts"
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
-import { KeepByStamp, type DerivedList, type Listed, type Photo } from "../derived/index.ts";
+import { KeepByStamp, type DerivedList, type Discard, type Listed, type Photo } from "../derived/index.ts";
 
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
 export interface Registration {
@@ -141,7 +141,7 @@ export interface Document {
   /** 算出来的表的名单（转手）：list 每行带承重；photos = 每张表拍两张（第二十二刀第 3 节）。
    *  add / addPerAsset（大刀第四十三刀）：肉身自己算的数据也登记进同一张名单，devChecks 开着时每次发布照样比。 */
   readonly derived: {
-    list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly fault: { readonly error: unknown } | null }[];
+    list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly discard: Discard; readonly fault: { readonly error: unknown } | null }[];
     photos(): readonly Photo[];
     /** 登记一张表（五样，同名单的合同）。名字重了 = 抛。交回拿掉这一行的函数。 */
     add(name: string, listed: Listed): () => void;
@@ -316,6 +316,7 @@ function perAsset<V>(aw: AssetWorkpiece, name: string, spec: PerAssetSpec<V>): P
     rebuild: () => keep.clear(),
     fault: null,
     loadBearing: spec.loadBearing,
+    discard: "anytime",   // 照戳留的：随时能放掉，下次问到再算
     snapshot: () => shot((g) => keep.get(g)),
     scratch: () => shot(run),
   }));

@@ -865,7 +865,10 @@ export class AssetWorkpiece {
     this.reader = Object.freeze(new Reader(inner));
     this.writer = Object.freeze(new Writer(inner));
     // 第一个订阅：别的订阅的人读到的已经是重装好的
-    wp.onChanges((c) => { if (c.why === "undo" || c.why === "redo" || c.why === "cancel") this.#reinstallDerived(); });
+    wp.onChanges((c) => {
+      if (c.why === "undo" || c.why === "redo" || c.why === "cancel") this.#reinstallDerived();
+      if (c.why !== "frame") this.#dropInertReferrers();   // 落定、取消、撤销、重做之后：不在编辑态的东西身上的反查扔掉（这一步里新建的东西、填洞时问过的）
+    });
     this.gestures = new Gestures(wp, opts.commands, this.writer);
     this.history = wp.history;
     const idle = (what: string) => { if (wp.open) throw new Error(`load ${what}: a step is open`); };
@@ -911,7 +914,10 @@ export class AssetWorkpiece {
         const r = this.reader, out: Record<string, Json> = {};
         for (const g of [...r.guids()].sort()) {
           if ((r.find(g, ["_type"]) as unknown) !== type) continue;
-          if (!this.#editing.has(g)) continue;   // 第 66 刀：只比在编辑态的东西
+          if (!this.#editing.has(g)) {   // 不在编辑态的东西身上不该有派生列（discard = leaveEditTime）：两步之间还有 = 现在的那一边交出来，从头算的那一边没有，对账就红。一步之内不查（这一步新建的东西到落定才收）
+            if (!built && !this.#wp.open) { const now = derivedEditTimeNow(inner, g, sp); if (now) out[g] = sp.photo(r, g, now); }
+            continue;
+          }
           if (!built) { const now = derivedEditTimeNow(inner, g, sp); out[g] = now ? sp.photo(r, g, now) : null; continue; }
           const b = sp.build(r, g);
           if (b === null || typeof b === "string") { out[g] = null; continue; }
@@ -921,8 +927,15 @@ export class AssetWorkpiece {
         }
         return out;
       };
-      this.derived.add(`derivedEditTime:${type}`, { rebuild: () => {}, fault: null, loadBearing: true, snapshot: () => shot(false), scratch: () => shot(true) });
+      this.derived.add(`derivedEditTime:${type}`, { rebuild: () => {}, fault: null, loadBearing: true, discard: "leaveEditTime", snapshot: () => shot(false), scratch: () => shot(true) });
     }
+    // 容器的行号反查（谁指着这一行）也上名单（2026-11-28 Claude Fable 5.2，八件事第 8 件）：只给在编辑态的东西留着，出编辑态、落定、撤销、重做之后别的都扔掉。
+    //   它对不对由容器自己的开发检查比；这一行只看「不在编辑态的东西身上还建着没有」：现在的 = 两步之间还建着反查、又不在编辑态的表；从头算的 = 没有。一步之内不查。
+    this.derived.add("RowReferrers", {
+      rebuild: () => { if (!this.#wp.open) inner.tables._revDropWhere(() => true); }, fault: null, loadBearing: true, discard: "leaveEditTime",
+      snapshot: () => (this.#wp.open ? [] : inner.tables._revBuilt().filter((t) => !this.#editingTable(t))),
+      scratch: () => [],
+    });
   }
 
   /** 门：交回原因 = 不让，null = 让。只拦算改过的（写，和改过的那一条历史的撤销重做）。
@@ -997,7 +1010,11 @@ export class AssetWorkpiece {
     needGuid(guid, "leaveEditTime");
     if (!this.#editing.delete(guid)) return;
     this.#dropDerived(guid);
+    this.#dropInertReferrers();
   }
+  #editingTable(table: string): boolean { const t = parseTableName(table); return t !== null && this.#editing.has(t.guid); }
+  /** 不在编辑态的东西身上的行号反查扔掉（容器下次问到重建，答案不变）。有一步开着 = 不做（取消发布可能还在一步里）。 */
+  #dropInertReferrers(): void { if (!this.#wp.open) this.#in.tables._revDropWhere((t) => !this.#editingTable(t)); }
   // 不在编辑态不能改拓扑（user 2026-11-28；Claude Fable 5.2）。拓扑 = 加行、删行、改行号列的格。
   //   放行：在编辑态的东西；这一步里新建的表（新建的东西、整张换掉的表）；整张表的加和拿掉（删掉一样东西、换种类）；只改数（位置、属性）。
   //   拦在写的那一下（一格不动），不等落定。不进记录的列（派生的）不算。

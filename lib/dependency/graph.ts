@@ -73,6 +73,7 @@ export class DependencyGraph implements DepReads {
   rebuild(): void { this.#d.rebuild(); }
   /** 不承重：规矩和写之前都不问它（第二十二刀第 1 节）。 */
   get loadBearing(): boolean { return false; }
+  get discard(): "never" { return "never"; }
   /** 拍照：先补账，交这张表现在的样子。 */
   snapshot(): Json { this.#d.fresh(); return photoOf(this.#t); }
   /** 照工件现在的样子从头数一份（不动这张表）。 */

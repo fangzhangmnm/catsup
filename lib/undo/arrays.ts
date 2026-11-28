@@ -368,6 +368,18 @@ export class Arrays implements WorkpieceComponent<Rec> {
       for (let c = rv.head[row]; c; c = rv.next[c - 1]) each(col.tab.name, col.spec.name, ((c - 1) / w) | 0, (c - 1) % w);
     }
   }
+  /** @internal 现在建着反查的列在哪几张表里（表名，排好、不重）。只给上一层登记名单、对账用。代价 = 挂着的行号列的列数。 */
+  _revBuilt(): string[] {
+    const out = new Set<string>();
+    for (const set of this._ixTo.values()) for (const col of set) if (col.rev) out.add(col.tab.name);
+    return [...out].sort();
+  }
+  /** @internal 扔掉反查：drop(表名) 说扔的那些表里，每个行号列建着的那一份放掉（下次问到重建，答案不变）。没有一步开着才能叫。
+   *  上一层在一样东西出编辑态时叫（2026-11-28 Claude Fable 5.2；user「加速用的东西只给在编辑态的装」）。代价 = 挂着的行号列的列数。 */
+  _revDropWhere(drop: (table: string) => boolean): void {
+    if (this._wp.open) throw new Error(`arrays ${this.name}: _revDropWhere while a step is open`);
+    for (const set of this._ixTo.values()) for (const col of set) if (col.rev && drop(col.tab.name)) col.rev = null;
+  }
   /** devChecks：建着的每一份反查 = 从这一列从头数出来的。 */
   private _checkReverse(): void {
     for (const set of this._ixTo.values()) for (const col of set) {

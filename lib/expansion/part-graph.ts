@@ -74,6 +74,7 @@ export class PartGraph implements PartReads {
 
   /** 承重：摆不出圈那条规矩要问它（第二十二刀第 1 节）。 */
   get loadBearing(): boolean { return true; }
+  get discard(): "never" { return "never"; }
   /** 拍照：先补账，交这张表现在的样子。 */
   snapshot(): Json { this.#d.fresh(); return this.#b.photo(); }
   /** 照工件现在的样子从头数一份（不动这张表；认不出的主人整张不算，和读法一样）。 */

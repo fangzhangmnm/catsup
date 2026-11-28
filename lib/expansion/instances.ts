@@ -124,7 +124,7 @@ class InstanceTable implements InstancedObjects {
     const self = this, d = this.#d;
     src.derived.add(this.#name, {
       get fault() { return d.fault; },
-      loadBearing: false,
+      loadBearing: false, discard: "anytime",   // 全部扔掉、从头走是它现成的 rebuild：id 都换、每本开着的账下一次交 null
       rebuild: () => self.#rebuildAll(),
       snapshot: () => self.#snapshot(),
       scratch: () => self.#scratch(),

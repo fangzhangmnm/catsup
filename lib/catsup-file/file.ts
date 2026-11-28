@@ -64,7 +64,7 @@ export class CatsupFile {
     const closed = () => this.#unsub === null;
     aw.derived.add("UnsavedAssets", Object.freeze({
       fault: null,
-      loadBearing: true,
+      loadBearing: true, discard: "never",
       rebuild: () => { if (closed()) return; this.#diff.clear(); for (const g of this.#everyone()) this.#recheck(g); },
       snapshot: (): Json => (closed() ? null : [...this.#diff].sort(byStr)),
       scratch: (): Json => (closed() ? null : [...this.#everyone()].filter((g) => !this.#same(g)).sort(byStr)),

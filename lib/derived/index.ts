@@ -4,6 +4,7 @@
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 3 段）：名单加 rebuildAll（施工单「第二十一刀」补第 1 件，统筹定）——只在坏了、全部整张重来时用。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 1 段）：名单的合同——一张表上名单要交五样（rebuild、fault、loadBearing、snapshot、scratch）；名单多一个口 photos()，名单自己不比。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，小刀「留着的数据照戳认」）：加照戳留一份（KeepByStamp）——用的人交「戳 + 这一步写过没有」的问法。
+// edited 2026-11-28 by Claude Fable 5.2（八件事第 8 件，user 11-27「derived data也需要说要不要扔的规则」）：名单上每一行多交一样 discard（什么时候扔）。名单只登记，不替人扔。
 // 三样：两头都能查的次数表（PairCounts）；一张表的看护（Derived：账上记着写过哪里，问表之前 fresh() 把账上的补进表）；
 //   算出来的表的名单（DerivedList：表建的时候自己登记；平时只被问，不调度平时的补账；只有坏了、全部整张重来时 rebuildAll 叫每张表从头重算）。
 // 它不认识任何东西的意思：只记次数、只管什么时候补、坏了怎么办。只许 import lib/undo 的类型（守卫）。
@@ -39,19 +40,26 @@ function put<X, Y>(m: Map<X, Map<Y, number>>, x: X, y: Y, n: number): void {
   else if (row) { row.delete(y); if (!row.size) m.delete(x); }
 }
 
-/** 名单上的一张表：能从头重算、记着第一次坏的错、说得出承不承重、拍得出两张照片。 */
+/** 什么时候扔（名单只登记，不替人扔；扔的是登记的人或者用的人）：
+ *  never = 登记着就一直留着；leaveEditTime = 只给在编辑态的东西装，一样东西出了编辑态，它那一份就没有了（「编辑态」是工件的词，名单不认识它的意思）；
+ *  anytime = 随时能扔，下次用到再算（两步之间叫它的 rebuild() 就是扔）。 */
+export type Discard = "never" | "leaveEditTime" | "anytime";
+const DISCARD: readonly string[] = ["never", "leaveEditTime", "anytime"];
+/** 名单上的一张表：能从头重算、记着第一次坏的错、说得出承不承重和什么时候扔、拍得出两张照片。 */
 export interface Listed {
   rebuild(): void;
   readonly fault: { readonly error: unknown } | null;
   /** 承不承重：规矩或者写之前要问它 = true。 */
   readonly loadBearing: boolean;
+  /** 什么时候扔。 */
+  readonly discard: Discard;
   /** 拍照：这张表现在规范的样子（先把账上的补进去）。普通的 JSON；同样的内容拍出来逐字一样（键、清单都排好）。 */
   snapshot(): Json;
   /** 从真相从头算一份照片。不动这张表；不读别的表；不读这张表自己记着的任何东西。 */
   scratch(): Json;
 }
 /** photos() 的一行：哪张表拍的时候抛了 = error 记下、两张照片给 undefined。 */
-export interface Photo { readonly name: string; readonly loadBearing: boolean; readonly snapshot: Json | undefined; readonly scratch: Json | undefined; readonly error: unknown | null }
+export interface Photo { readonly name: string; readonly loadBearing: boolean; readonly discard: Discard; readonly snapshot: Json | undefined; readonly scratch: Json | undefined; readonly error: unknown | null }
 
 /** 算出来的表的名单。平时只登记、只被问：表是问到才自己补的，名单不驱动刷新。
  *  只有一个口叫表做事：rebuildAll，坏了（比如整条历史作废）、全部整张重来时用。 */
@@ -60,19 +68,20 @@ export class DerivedList {
   /** 登记一张表。名字重了 = 抛。交回拿掉这一行的函数（大刀第四十三刀）：只拿掉自己登记的那一行；叫第二次、那一行已经换成别的表 = 什么都不做。 */
   add(name: string, table: Listed): () => void {
     if (typeof name !== "string" || !name) throw new Error("DerivedList.add: name is a non-empty string");
-    if (!table || typeof table !== "object") throw new Error(`DerivedList.add ${name}: the table is an object with rebuild(), fault, loadBearing, snapshot() and scratch()`);
+    if (!table || typeof table !== "object") throw new Error(`DerivedList.add ${name}: the table is an object with rebuild(), fault, loadBearing, discard, snapshot() and scratch()`);
     const miss: string[] = [];
     for (const k of ["rebuild", "snapshot", "scratch"] as const) if (typeof table[k] !== "function") miss.push(`${k}() is not a function`);
     if (!("fault" in table)) miss.push("it has no fault");
     if (typeof table.loadBearing !== "boolean") miss.push("loadBearing is not a boolean");
+    if (!DISCARD.includes(table.discard)) miss.push(`discard is not one of ${DISCARD.join(" / ")}`);
     if (miss.length) throw new Error(`DerivedList.add ${name}: ${miss.join("; ")}`);
     if (this.#rows.has(name)) throw new Error(`DerivedList.add: ${name} is already listed`);
     this.#rows.set(name, table);
     return () => { if (this.#rows.get(name) === table) this.#rows.delete(name); };
   }
-  /** 有哪些表、各自承不承重、坏没坏过（照名字排）。 */
-  list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly fault: { readonly error: unknown } | null }[] {
-    return Object.freeze(this.#names().map((name) => { const t = this.#rows.get(name)!; return Object.freeze({ name, loadBearing: t.loadBearing, fault: t.fault }); }));
+  /** 有哪些表、各自承不承重、什么时候扔、坏没坏过（照名字排）。 */
+  list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly discard: Discard; readonly fault: { readonly error: unknown } | null }[] {
+    return Object.freeze(this.#names().map((name) => { const t = this.#rows.get(name)!; return Object.freeze({ name, loadBearing: t.loadBearing, discard: t.discard, fault: t.fault }); }));
   }
   /** 照名字的先后，每张表拍两张（snapshot、scratch）。哪张抛了，error 记下（抛的是 null / undefined 也换成一个说明的错）、两张照片给 undefined，接着拍下一张。名单自己不比。 */
   photos(): readonly Photo[] {
@@ -82,7 +91,7 @@ export class DerivedList {
       let snapshot: Json | undefined, scratch: Json | undefined, error: unknown | null = null;
       try { snapshot = t.snapshot(); scratch = t.scratch(); }
       catch (e) { snapshot = scratch = undefined; error = e ?? new Error(`${name}: taking its photos threw ${String(e)}`); }
-      out.push(Object.freeze({ name, loadBearing: t.loadBearing, snapshot, scratch, error }));
+      out.push(Object.freeze({ name, loadBearing: t.loadBearing, discard: t.discard, snapshot, scratch, error }));
     }
     return Object.freeze(out);
   }
