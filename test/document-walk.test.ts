@@ -22,7 +22,7 @@ function assetSet(name: string, buggy: boolean): Registration {
       }, () => { have.clear(); for (const g of src.reader.guids()) have.add(g); });
       d.rebuild();
       src.derived.add(name, Object.freeze({
-        get fault() { return d.fault; }, loadBearing: false,
+        get fault() { return d.fault; }, loadBearing: false, discard: "anytime" as const,
         rebuild: () => d.rebuild(),
         snapshot: (): Json => { d.fresh(); return [...have].sort(byStr); },
         scratch: (): Json => [...src.reader.guids()].sort(byStr),
@@ -86,7 +86,7 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
     d.cancelGesture();
     eq(J(d.checkRules()), "[]", "取消之后");
     const ph = d.derived.photos();
-    eq(J(ph.map((p) => [p.name, p.loadBearing, p.error])), J([["DependencyGraph", false, null], ["PartGraph", true, null], ["SnapShape", false, null], ["UnsavedAssets", true, null], ["derivedEditTime:definitions", true, null]]), "名单上七张（第 62 刀：多了derivedEditTime 列那一行，承重）；原来六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshRead〔第六十一刀丙换的名字〕/ SnapShape）");
+    eq(J(ph.map((p) => [p.name, p.loadBearing, p.discard, p.error])), J([["DependencyGraph", false, "never", null], ["PartGraph", true, "never", null], ["RowReferrers", true, "leaveEditTime", null], ["SnapShape", false, "anytime", null], ["UnsavedAssets", true, "never", null], ["derivedEditTime:definitions", true, "leaveEditTime", null]]), "名单上每一行：承不承重、什么时候扔（2026-11-28：多了容器的行号反查那一行 RowReferrers，和每行的 discard）；之前：名单上七张（第 62 刀：多了derivedEditTime 列那一行，承重）；原来六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshRead〔第六十一刀丙换的名字〕/ SnapShape）");
     for (const p of ph) eq(J(p.snapshot), J(p.scratch), `${p.name} 两张一样`);
   });
 });

@@ -42,7 +42,7 @@ export interface SnapShapes {
 }
 
 /** 名单上的一行（形状照 lib/derived 的 Listed 写）。 */
-interface ListedRow { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; snapshot(): Json; scratch(): Json }
+interface ListedRow { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; readonly discard: "anytime"; snapshot(): Json; scratch(): Json }
 type Src = { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor; onChanges?(fn: (c: AssetChanges) => void): () => void;
   /** 同一份 document 的名单：世界、屏幕索引各登一行（大刀第四十三刀）。 */
   readonly derived: { add(name: string, listed: ListedRow): () => void; get(name: string): unknown };
@@ -117,13 +117,13 @@ export function openSnapCache(src: Src, name: string): SnapCache {
   };
   // 名单两行：留着的 = 现在问交回的那一份（先取账）；从头算的 = 不用留着的样子、从头摆（同一个根、同一层）／同一台相机从头建。rebuild = 标成要重做。
   const offWorld = src.derived.add(`${name}World`, {
-    fault: null, loadBearing: false,
+    fault: null, loadBearing: false, discard: "anytime",
     rebuild() { dirty = true; },
     snapshot() { return last ? worldPhoto(cache.world(last.root, last.path)) : null; },
     scratch() { return last ? worldPhoto(snapWorldFromScratch(src.reader, last.root, last.path, (g) => shapes.fresh(g))) : null; },
   });
   const offIndex = src.derived.add(`${name}ScreenIndex`, {
-    fault: null, loadBearing: false,
+    fault: null, loadBearing: false, discard: "anytime",
     rebuild() { lastIndex = null; },
     snapshot() { return last && lastCam ? indexPhoto(cache.index(cache.world(last.root, last.path), lastCam.pf, lastCam.vp)) as Json : null; },
     scratch() { return last && lastCam ? indexPhoto(buildScreenIndex(snapWorldFromScratch(src.reader, last.root, last.path, (g) => shapes.fresh(g)), lastCam.pf, lastCam.vp, null)) as Json : null; },
