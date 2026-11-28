@@ -46,6 +46,33 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 0, point: ["ed", "x", 0, false] } }]);
     assert(tablesLook(d) !== before, "进了编辑态就改得动");
   });
+  it("内置列删不掉（2026-11-28）：和在不在编辑态无关，新建的那一步里也一样；别的列照删；整张表拿得掉", () => {
+    const d = maker([columnSums()]), G = gid(1);
+    const rm = (column: string) => { let e: unknown = null; try { d.runGesture([{ name: "testCols.removeColumn", args: { guid: G, kind: "point", column } }]); } catch (x) { e = x; } return String(e); };
+    let e: unknown = null;
+    try { d.runGesture([   // 新建的那一步里也删不掉
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
+      { name: "testCols.addTable", args: { guid: G, kind: "point", rows: 3 } },
+      { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "position" } },
+      { name: "testCols.removeColumn", args: { guid: G, kind: "point", column: "position" } },
+    ]); } catch (x) { e = x; }
+    assert(/built-in column of type definitions/.test(String(e)), String(e));
+    d.runGesture([
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
+      { name: "testCols.addTable", args: { guid: G, kind: "point", rows: 3 } },
+      { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "position" } },
+      { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "mine" } },
+    ]);
+    const before = tablesLook(d);
+    assert(/built-in column/.test(rm("position")), "不在编辑态：拒");
+    d.enterEditTime(G);
+    assert(/built-in column/.test(rm("position")), "在编辑态：照样拒");
+    eq(tablesLook(d), before, "拒了什么都没变");
+    d.leaveEditTime(G);
+    eq(rm("mine"), "null", "自定义的列不在编辑态也删得掉");
+    d.runGesture([{ name: "testCols.removeTable", args: { guid: G, kind: "point" } }]);
+    assert(!d.reader.table(G, "point"), "整张表拿得掉");
+  });
   it("同一步删第 r 行再加一行（文档的口）：新行不是 r；还指着 r 的落定时被拒、什么都没变；指着新行的过", () => {
     const d = maker([columnSums()]), G = gid(1), live = () => { const t = d.reader.table(G, "pt")!, o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
     d.runGesture([
