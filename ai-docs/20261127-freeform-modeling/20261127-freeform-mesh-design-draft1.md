@@ -249,8 +249,8 @@ Blender 的刀（`editmesh_knife.cc`，读了源码）：
        BM_edge_kill(bm, kfe_array[i]->e);
    ```
 
-   就是说：一刀从边上切进面里、没切到对面就停，确认后伸进面里的那一段没有了；边上加的那个点留着。（那一段在面里的端点留不留，这段源码没删它，统筹没核。）
-4. 在面里画的孤立的一圈：补线连到外框再切（`USE_NET_ISLAND_CONNECT`）。
+   就是说：一刀从边上切进面里、没切到对面就停，确认后伸进面里的那一段没有了；边上加的那个点留着。那一段在面里的端点：刀的整个源码文件里只有删线的代码、没有删点的代码，所以照源码它会作为一个孤立的点留在网格里（user 1.922 让核的；读源码得出，没实际跑）。
+4. 在面里画的孤立的一圈：**不拒**，补线连到外框再切（user 1.922 猜「手势上就不可以，即使发现了也会拒」，核了不是）。手册：起点「can be anywhere: on an existing vertex, edge, or face」，「Close Loop - Double-click LMB」闭合一圈；源码 `/* Detect isolated holes and fill them. */ #define USE_NET_ISLAND_CONNECT`，调 `BM_face_split_edgenet_connect_islands`（说明：「Connect isolated mesh 'islands' so they form legal regions from which we can create faces」）。补线也连不上的那种，这一圈按第 3 条当没切开面的线删掉。我们的刀在这里照 Blender 补线还是拒，到做刀那一刀由 user 定。
 
 所以 Blender 的刀不会在网格里留下「压在面上、和面互不认识的线」。确认之后看到的就是存下的。
 
@@ -260,6 +260,8 @@ Blender 的刀（`editmesh_knife.cc`，读了源码）：
 - 被丢掉的那一段要说一声（提示行里一句「最后一段没切到头，没算」）。Blender 是不说的；我们有「不许悄悄丢」的规矩。这一条是统筹定的默认。
 
 ## 十四、施工怎么排（提案；第 62 刀还停着，等 user 说开工）
+
+**user 1.923 定了**：步改成刀，从第 63 刀起；第 62 刀算中途叫停；「63 30分钟，64 30分钟然后停」。甲 = 第 63 刀，乙 = 第 64 刀，丙 = 第 65 刀，丁 = 第 66 刀，戊 = 第 67 刀，己 = 第 68 刀（刀表原来的第 63–68 刀顺移成第 69–74 刀）。第 63、64 刀的施工单 = `20261127-knife63-64-workorder.md`。
 
 | 步 | 做什么 | 定义在哪 | 估多久（猜的） |
 |---|---|---|---|
