@@ -110,7 +110,13 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     for (const p of ring) if (!b.pointAlive(p)) err(`${who}: point ${p} is not alive`);
   };
 
-  /** 给面换一圈（上层的 setRing）；交回补的边。 */
+  /** 一圈点上每个点起头的那条边（第 65 刀，加二：底座不找，中层找好交进去）。pick = 一对点上指定用哪一行（焊点：同一对点暂时两行时用留下的那行）；没给 = 这对点上的那一行。 */
+  const ringEdges = (ring: readonly number[], pick?: (x: number, y: number) => number | undefined): number[] => ring.map((x, i) => {
+    const y = ring[(i + 1) % ring.length], e = pick?.(x, y) ?? edgeRowsOfPair(x, y)[0];
+    if (e === undefined) err(`ring: points ${x} and ${y} have no edge row`);
+    return e!;
+  });
+  /** 给面换一圈（中层自己的；第 65 刀起上层没有这一口）；交回补的边。缺的边先补上，再把边交给底座。 */
   const reRing = (f: number, ring: readonly number[]): number[] => {
     if (!b.faceAlive(f)) err(`setRing: face ${f} is not alive`);
     checkRing("setRing", ring);
@@ -126,8 +132,9 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     const want = missingOnRings([ring]);
     const edgeSrc = want.map(([x, y]) => edgeSource(x, y)), edgeCells = cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));   // 值先算完再写
     noteStart(f, was);
-    b.setRing(f, slots, cells);
-    return want.length ? b.addEdges(want, edgeCells) : [];
+    const added = want.length ? b.addEdges(want, edgeCells) : [];
+    b.setRing(f, slots, ringEdges(ring), cells);
+    return added;
   };
   const build = (rings: readonly (readonly number[])[], how?: readonly (FaceHow | undefined)[]): { faces: number[]; edges: number[]; corners: number[][] } => {
     for (const ring of rings) checkRing("buildFaces", ring);
@@ -151,9 +158,9 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     const cornerCells = cellsFor("corner", cSrc, cSrc.map(() => -1));
     const want = missingOnRings(rings);
     const edgeSrc = want.map(([x, y]) => edgeSource(x, y)), edgeCells = cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));
-    const built = b.addFaces(rings, faceCells, cornerCells);
+    const edges = want.length ? b.addEdges(want, edgeCells) : [];   // 第 65 刀：缺的边先补上，再连边一起建面
+    const built = b.addFaces(rings, rings.map((r) => ringEdges(r)), faceCells, cornerCells);
     for (const f of built.faces) bornFaces.add(f);
-    const edges = want.length ? b.addEdges(want, edgeCells) : [];
     return { faces: built.faces, edges, corners: built.corners };
   };
 
@@ -315,7 +322,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       for (const f of rows) {   // 一圈倒过来（第一个角 = 原来的最后一个）；角的行不变，角上的东西跟着它的点走
         const now = ringCorners(f), rev = [...now].reverse();
         noteStart(f, ringWas(f));
-        b.setRing(f, rev.map((c) => ({ keep: c })));
+        b.setRing(f, rev.map((c) => ({ keep: c })), ringEdges(rev.map((c) => b.cornerPoint(c))));
       }
     },
     splitEdges(cuts) {
@@ -341,14 +348,15 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));   // 不许空着的边列拿不到值，现在就抛
       // 写
       const ps = b.addPoints(plan.flatMap((x) => x.at), pointCells);
-      plan.forEach((x, i) => b.setEdgeEnd(x.edge, 1, ps[i]));   // 原来那一行留给靠第一个点的那一半
-      addEdgesLike(plan.map((x, i) => [ps[i], x.z] as const), edgeSrc);
       let k = 0;
-      plan.forEach((x, i) => {
+      plan.forEach((x, i) => {   // 第 65 刀：一刀一刀做完（挪边头 → 补后一半 → 挨着的面换圈），换圈时这一对点上的边已经齐了
+        b.setEdgeEnd(x.edge, 1, ps[i]);   // 原来那一行留给靠第一个点的那一半
+        addEdgesLike([[ps[i], x.z] as const], [edgeSrc[i]]);
         for (const { c } of x.ins) {
           const f = b.cornerFace(c);
           noteStart(f, ringWas(f));
-          b.setRing(f, ringCorners(f).flatMap((y): RingSlot[] => (y === c ? [{ keep: y }, { add: ps[i] }] : [{ keep: y }])), rowOf(cornerCells, k++));
+          const slots = ringCorners(f).flatMap((y): RingSlot[] => (y === c ? [{ keep: y }, { add: ps[i] }] : [{ keep: y }]));
+          b.setRing(f, slots, ringEdges(slots.map((t) => ("keep" in t ? b.cornerPoint(t.keep) : (t as { add: number }).add))), rowOf(cornerCells, k++));
         }
       });
       return ps;
@@ -397,7 +405,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       plans.forEach(({ p }, i) => {
         if (p.block !== "") return;
         noteStart(p.keep, ringWas(p.keep)); noteStart(p.gone, ringWas(p.gone));
-        b.setRing(p.keep, p.ring.map((c) => ({ keep: c })), undefined, [p.gone]);
+        b.setRing(p.keep, p.ring.map((c) => ({ keep: c })), ringEdges(p.ring.map((c) => b.cornerPoint(c))), undefined, [p.gone]);
         goneFaces.add(p.gone);
         apply(vals[i].writes, vals[i].notes);
         b.deleteEdges(edgeRowsOfPair(p.pair[0], p.pair[1]));   // 这条边两边都是同一张面了，没有面走它
@@ -418,18 +426,16 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       });
       plans.forEach((x, i) => {
         if (x.block !== "") return;
+        const { keep } = vals[i], drop = keep === x.e1 ? x.e2 : x.e1;
+        if (x.e3 < 0) { const to = keep === x.e1 ? x.n2 : x.n1, [u] = b.edgePoints(keep); b.setEdgeEnd(keep, u === x.p ? 0 : 1, to); }   // 第 65 刀：先让两个邻居之间有边，再换圈
         for (const c of x.corners) {   // 面上那个角删掉（角上的值跟着它没了）
           const f = b.cornerFace(c);
           noteStart(f, ringWas(f));
-          b.setRing(f, ringCorners(f).filter((y) => y !== c).map((y) => ({ keep: y })));
+          const rest = ringCorners(f).filter((y) => y !== c);
+          b.setRing(f, rest.map((y) => ({ keep: y })), ringEdges(rest.map((y) => b.cornerPoint(y))));
         }
-        const { keep } = vals[i];
         if (x.e3 >= 0) b.deleteEdges([x.e1, x.e2]);
-        else {
-          const drop = keep === x.e1 ? x.e2 : x.e1, to = keep === x.e1 ? x.n2 : x.n1, [u] = b.edgePoints(keep);
-          b.deleteEdges([drop]);
-          b.setEdgeEnd(keep, u === x.p ? 0 : 1, to);
-        }
+        else b.deleteEdges([drop]);
         apply(vals[i].writes, vals[i].notes);
         b.deletePoints([x.p]);
       });
@@ -509,24 +515,35 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
         const key = pk(U, V), list = byPair.get(key);
         if (list) list.push(e); else byPair.set(key, [e]);
       }
-      const edgeVals: { writes: Write[]; notes: MeshComment[] }[] = [], ends: { e: number; end: 0 | 1; to: number }[] = [];
-      for (const list of byPair.values()) {
-        const keep = list[0], [u, v] = b.edgePoints(keep);
-        if (R(u) !== u) ends.push({ e: keep, end: 0, to: R(u) });
-        if (R(v) !== v) ends.push({ e: keep, end: 1, to: R(v) });
-        if (list.length > 1) { edgeVals.push(mergeValues("edge", keep, list)); dropE.push(...list.slice(1)); }   // list 照行号升序（touchedE 升序），留的 = 第一个
+      const edgeVals: { writes: Write[]; notes: MeshComment[] }[] = [], keepOf = new Map<string, number>(), dupE: { e: number; keep: number }[] = [];
+      const collapse = new Set(dropE);   // 两头焊到一起的（塌掉的边）
+      for (const [key, list] of byPair) {
+        const keep = list[0];
+        keepOf.set(key, keep);
+        if (list.length > 1) { edgeVals.push(mergeValues("edge", keep, list)); for (const e of list.slice(1)) dupE.push({ e, keep }); }   // list 照行号升序（touchedE 升序），留的 = 第一个
       }
-      // ---- 写
+      // ---- 写（第 65 刀，加二：点并进点 + 边并进边拼出来）
       const gone: GoneFace[] = [];
-      facePlans.forEach((x, i) => {
+      facePlans.forEach((x, i) => {   // ① 塌掉的面先删
         noteStart(x.f, x.was.map((p, j) => ({ c: x.cs[j], p })));
-        if (kept[i] < 0) { b.deleteFaces([x.f]); goneFaces.add(x.f); gone.push({ face: x.f, why: "collapsed", ring: x.was }); return; }
-        b.setRing(x.f, x.loops[kept[i]].map((y): RingSlot => (b.cornerPoint(y.c) === y.p ? { keep: y.c } : { move: y.c, to: y.p })));
+        if (kept[i] < 0) { b.deleteFaces([x.f]); goneFaces.add(x.f); gone.push({ face: x.f, why: "collapsed", ring: x.was }); }
       });
-      const born = newRings.length ? b.addFaces(newRings, faceCells, newCornerCells).faces : [];
+      // ② 边挪到焊后的点上：和焊到的那个点之间没有边 = 点并进点（BM_vert_splice，角跟着过去）；有边（塌掉的那条）= 别的边一条一条换那一头，角等换圈时过去
+      for (const p of asc([...where.keys()].filter((q) => R(q) !== q))) {
+        const into = R(p), es = b.edgesOfPoint(p);
+        if (!es.some((e) => { const [u, v] = b.edgePoints(e); return (u === p ? v : u) === into; })) { b.splicePoints(p, into); continue; }
+        for (const e of es) if (!collapse.has(e)) { const [u] = b.edgePoints(e); b.setEdgeEnd(e, u === p ? 0 : 1, into); }
+      }
+      const pickKeep = (x: number, y: number): number | undefined => keepOf.get(pk(x, y));   // 同一对点暂时两行时，用留下的那行
+      facePlans.forEach((x, i) => {   // ③ 留下的面换圈
+        if (kept[i] < 0) return;
+        const loop = x.loops[kept[i]];
+        b.setRing(x.f, loop.map((y): RingSlot => (b.cornerPoint(y.c) === y.p ? { keep: y.c } : { move: y.c, to: y.p })), ringEdges(loop.map((y) => y.p), pickKeep));
+      });
+      const born = newRings.length ? b.addFaces(newRings, newRings.map((r) => ringEdges(r, pickKeep)), faceCells, newCornerCells).faces : [];
       for (const f of born) bornFaces.add(f);
-      for (const { e, end, to } of ends) b.setEdgeEnd(e, end, to);
-      if (dropE.length) b.deleteEdges(asc(dropE));
+      for (const { e, keep } of dupE) b.spliceEdges(e, keep);   // ④ 焊成同一对点的几行并成留下的那行（BM_edge_splice）
+      if (collapse.size) b.deleteEdges(asc([...collapse]));   // ⑤ 塌掉的边：换完圈没有角走它了
       for (const v of edgeVals) apply(v.writes, v.notes);
       apply(pointWrites);
       // ---- 和别的面同一圈点（同向或反向）：留行最小的，别的删掉

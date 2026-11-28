@@ -192,15 +192,6 @@ const ATOM_TEST: Registration = Object.freeze({
         if (o.kind !== "ok") throw new Error(`atomtest: unreadable ${o.detail}`);
         const n = 2 + Math.floor(rnd() * 5);
         for (let i = 0; i < n; i++) randomAtom(w, g, o.mesh, o.glue, rnd);
-        // 第 62 刀：等边的角、暂时重了的边只许活在一条命令里面——这条测试命令在同一条命令里删掉重的、补上缺的边，再问一句（和登记命令那一层一样）
-        const dup = o.glue.book.leftover().edges, keep = new Set<string>(), drop: number[] = [];
-        for (const e of dup) { const [a, b] = o.mesh.edgePoints(e), k = a < b ? `${a},${b}` : `${b},${a}`; if (keep.has(k)) drop.push(e); else keep.add(k); }
-        if (drop.length) o.mesh.deleteEdges(drop);
-        const ct = w.table(g, "corner"), need = new Map<string, readonly [number, number]>();
-        for (const c of o.glue.book.leftover().corners) { const a = ct!.column("point")[c], b = ct!.column("point")[ct!.column("next")[c]]; need.set(a < b ? `${a},${b}` : `${b},${a}`, [a, b]); }
-        if (need.size) o.mesh.addEdges([...need.values()]);
-        const l = o.glue.book.leftover();
-        if (l.corners.length || l.edges.length) throw new Error(`atomtest: left the adjacency unfinished (corners [${l.corners.join(", ")}], edges [${l.edges.join(", ")}])`);
         return {};
       },
     });

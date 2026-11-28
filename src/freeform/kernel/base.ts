@@ -2,8 +2,8 @@
 // created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。只有类型。
 // user 2026-11-27：「底座不用太懂几何，只是提供一个舒服的数据结构。中层是共用的规则和几何。上层是几何拓扑算法。」「旧的adapter是同一个数据拷很多份。我们这一轮必须根治它」
 // 规矩：
-//   · 不懂几何、不懂来历、不认识任何一列的意思。只管结构那六列（点的位置；角的点、面、下一个；面的第一个角；边的两头）和行的生死。
-//   · 直接读写，不拍快照：读到的永远是现在的样子，改了马上读得到。表答不了的只有「反过来查」（点上的角、点上的边），底座自己算这一份。
+//   · 不懂几何、不懂来历、不认识任何一列的意思。只管结构那几列（真相五列：点的位置；角的点、下一个；面的第一个角；边的两头；加上 derivedEditTime 的三圈和角属于哪张面）和行的生死。
+//   · 直接读写，不拍快照：读到的永远是现在的样子，改了马上读得到。「反过来查」（点上的角、点上的边）走三圈（第 62 刀）；建面、换圈时边由叫的人明着交进来（第 65 刀）。
 //   · 两份实现：写在表上的（edit-mesh-on-asset.ts）、内存里的（edit-mesh-in-memory.ts）。中层（edit-mesh-core.ts）只对着这里写一遍。
 //   · 行号只增（第五十七刀）：新行接在末尾，两份实现发出来的号一样。
 //   · 写的前提不满足就抛，抛之前一格不写。
@@ -57,13 +57,20 @@ export interface MeshBase {
   movePoints(rows: readonly number[], meters: ArrayLike<number>): void;
   /** 加边行。交回新行。 */
   addEdges(pairs: readonly (readonly [number, number])[], cells?: Cells): number[];
-  /** 换边的一头：end = 0 / 1，换成点 to。 */
+  /** 换边的一头：end = 0 / 1，换成点 to。只改这一头和两头的边圈，不碰走它的角（第 65 刀，加二：叫的人接着换圈；命令当中角的那对点可以暂时和它挂的边对不上）。 */
   setEdgeEnd(e: number, end: 0 | 1, to: number): void;
-  /** 加面行连同它的一圈角行：先分这几张面，再分这几张面的角（照环的先后）。交回新面、每张新面的一圈角。 */
-  addFaces(rings: readonly (readonly number[])[], faceCells?: Cells, cornerCells?: Cells): { readonly faces: number[]; readonly corners: number[][] };
-  /** 给面换一圈：新圈照 slots 的先后；新角照先后分行；不在新圈里的老角行删掉。交回新圈的角。
-   *  absorb（第六十一刀乙，并面用）= 被这张面吞掉的面：它们的角也可以放进 slots（行不变，改挂到 f 上）；它们的行和没放进来的角一起删掉。 */
-  setRing(f: number, slots: readonly RingSlot[], newCornerCells?: Cells, absorb?: readonly number[]): number[];
+  /** 加面行连同它的一圈角行：先分这几张面，再分这几张面的角（照环的先后）。交回新面、每张新面的一圈角。
+   *  edges[i][j] = 第 i 张面第 j 个角起头的那条边（ring[j] → ring[j + 1]）的行（第 65 刀，加二，照 BMesh 的 BM_face_create）：要活着、两头正是这对点，不对 = 抛；底座不找、不等。 */
+  addFaces(rings: readonly (readonly number[])[], edges: readonly (readonly number[])[], faceCells?: Cells, cornerCells?: Cells): { readonly faces: number[]; readonly corners: number[][] };
+  /** 给面换一圈：新圈照 slots 的先后；新角照先后分行；不在新圈里的老角行删掉。交回新圈的角。edges[j] = 新圈第 j 个角起头的那条边（同 addFaces）。
+   *  absorb（第六十一刀乙，并面用）= 被这张面吞掉的面：它们的角也可以放进 slots（行不变，改挂到 f 上）；它们的行和没放进来的角一起删掉。
+   *  只给中层自己用（第 65 刀：上层接口没有「直接给面换一圈」）。 */
+  setRing(f: number, slots: readonly RingSlot[], edges: readonly number[], newCornerCells?: Cells, absorb?: readonly number[]): number[];
+  /** 点并进点（第 65 刀，加二；BMesh 的 BM_vert_splice）：from 上每条边的那一头改成 into，from 上每个角的点改成 into；角挂在哪条边上不变。
+   *  两点之间有边 = 抛（叫的人先处理那条边）。from 留给叫的人删（Blender 那边当场删）。 */
+  splicePoints(from: number, into: number): void;
+  /** 边并进边（第 65 刀，加二；BMesh 的 BM_edge_splice）：两条边走同一对点（不是 = 抛）；from 上的角改挂到 into，from 从两头的边圈摘下并删掉。值怎么并归中层，先并好再叫。 */
+  spliceEdges(from: number, into: number): void;
   /** 删面（连它的角）、删边（还有面走这对点、又没有别的边行留在这对点上 = 抛）、删点（还有角或边指着它 = 抛）。 */
   deleteFaces(rows: readonly number[]): void;
   deleteEdges(rows: readonly number[]): void;

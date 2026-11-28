@@ -61,6 +61,12 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
   const cornersOfPoint = (p: number): number[] => { const out: number[] = []; for (let c = 0; c < cor.length; c++) if (cor[c] && cor[c]![0] === p) out.push(c); return out; };
   const edgesOfPoint = (p: number): number[] => { const out: number[] = []; for (let e = 0; e < edges.length; e++) if (edges[e] && (edges[e]![0] === p || edges[e]![1] === p)) out.push(e); return out; };
   const ringOf = (f: number): number[] => { const f0 = first[f]!, out = [f0]; for (let c = cor[f0]![2]; c !== f0; c = cor[c]![2]) out.push(c); return out; };
+  /** 交进来的边（第 65 刀，加二）：要活着、两头正是 a、b；不对 = 抛（内存版不存三圈，只查）。 */
+  const checkEdge = (who: string, e: number, a: number, b: number): void => {
+    if (!alive("edge", e)) throw new Error(`inMemory.${who}: edge ${e} is not alive`);
+    const [u, v] = edges[e]!;
+    if (!((u === a && v === b) || (u === b && v === a))) throw new Error(`inMemory.${who}: edge ${e} goes between points ${u} and ${v}, not ${a} and ${b}`);
+  };
 
   const base: MeshBase = {
     pointAlive: (p) => alive("point", p), edgeAlive: (e) => alive("edge", e), faceAlive: (f) => alive("face", f), cornerAlive: (c) => alive("corner", c),
@@ -111,12 +117,15 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       if (now[0] === now[1]) throw new Error(`inMemory.setEdgeEnd: edge ${e} would go from point ${to} to itself`);
       edges[e] = now;
     },
-    addFaces(rs) {
-      for (const ring of rs) {
+    addFaces(rs, es) {
+      if (es.length !== rs.length) throw new Error(`inMemory.buildFaces: ${es.length} edge lists for ${rs.length} rings`);
+      rs.forEach((ring, i) => {
         if (ring.length < 3) throw new Error(`inMemory.buildFaces: a ring of ${ring.length} points is not a face`);
         if (new Set(ring).size !== ring.length) throw new Error("inMemory.buildFaces: a ring goes through one point twice");
         for (const p of ring) if (!alive("point", p)) throw new Error(`inMemory.buildFaces: point ${p} is not alive`);
-      }
+        if (es[i].length !== ring.length) throw new Error(`inMemory.buildFaces: ${es[i].length} edges for a ring of ${ring.length} points`);
+        ring.forEach((p, j) => checkEdge("buildFaces", es[i][j], p, ring[(j + 1) % ring.length]));
+      });
       if (!rs.length) return { faces: [], corners: [] };
       const faces = alloc("face", rs.length), cs = alloc("corner", rs.reduce((n, r) => n + r.length, 0)), perFace: number[][] = [];
       let at = 0;
@@ -127,7 +136,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       });
       return { faces, corners: perFace };
     },
-    setRing(f, slots: readonly RingSlot[], _cells?: unknown, absorb: readonly number[] = []) {
+    setRing(f, slots: readonly RingSlot[], es: readonly number[], _cells?: unknown, absorb: readonly number[] = []) {
       if (!alive("face", f)) throw new Error(`inMemory.setRing: face ${f} is not alive`);
       if (slots.length < 3) throw new Error(`inMemory.setRing: a ring of ${slots.length} corners is not a face`);
       for (const g of absorb) { if (g === f || !alive("face", g)) throw new Error(`inMemory.setRing: face ${g} cannot be absorbed into face ${f}`); }
@@ -141,6 +150,8 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
         pts.push(p);
       }
       if (new Set(pts).size !== pts.length) throw new Error("inMemory.setRing: a ring goes through one point twice");
+      if (es.length !== slots.length) throw new Error(`inMemory.setRing: ${es.length} edges for a ring of ${slots.length} corners`);
+      pts.forEach((p, j) => checkEdge("setRing", es[j], p, pts[(j + 1) % pts.length]));
       const adds = slots.filter((s): s is { readonly add: number } => "add" in s), fresh = alloc("corner", adds.length);
       let k = 0;
       const ring = slots.map((s) => ("keep" in s ? s.keep : "move" in s ? s.move : fresh[k++]));
@@ -160,6 +171,21 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
         if ((along(a, b) || along(b, a)) && !another) throw new Error(`inMemory.deleteEdges: edge ${e} still has a face along it`);
       }
       for (const e of rows) edges[e] = null;
+    },
+    splicePoints(from, into) {   // 第 65 刀（加二）：同表上那一份（BM_vert_splice；from 留给叫的人删）
+      if (!alive("point", from) || !alive("point", into)) throw new Error(`inMemory.splicePoints: point ${alive("point", from) ? into : from} is not alive`);
+      if (from === into) throw new Error(`inMemory.splicePoints: point ${from} into itself`);
+      const between = edgesOfPoint(from).find((e) => edges[e]!.includes(into));
+      if (between !== undefined) throw new Error(`inMemory.splicePoints: points ${from} and ${into} have edge ${between} between them; deal with it first`);
+      for (const e of edgesOfPoint(from)) { const q = edges[e]!; edges[e] = [q[0] === from ? into : q[0], q[1] === from ? into : q[1]]; }
+      for (const c of cornersOfPoint(from)) cor[c]![0] = into;
+    },
+    spliceEdges(from, into) {   // 第 65 刀（加二）：BM_edge_splice；内存版不存角挂哪条边，只查、删
+      if (!alive("edge", from) || !alive("edge", into)) throw new Error(`inMemory.spliceEdges: edge ${alive("edge", from) ? into : from} is not alive`);
+      if (from === into) throw new Error(`inMemory.spliceEdges: edge ${from} into itself`);
+      const [a, b] = edges[from]!;
+      checkEdge("spliceEdges", into, a, b);
+      edges[from] = null;
     },
     deletePoints(rows) {
       checkRows("deletePoints", "point", rows);

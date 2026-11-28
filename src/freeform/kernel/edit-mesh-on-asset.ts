@@ -60,13 +60,11 @@ export interface MeshGlue {
     write(domain: BaseDomain, column: string, type: "bool" | "i32" | "u8" | "f64", rows: readonly number[], values: readonly (number | null)[]): void;
   };
   /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
-  readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[];
-    /** 第 62 刀（名字暂定）：等边的角、暂时重了的边。命令返回时两样都必须是空的（登记命令那一层问）。 */
-    leftover(): { readonly corners: readonly number[]; readonly edges: readonly number[] } };
+  readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[] };
 }
 
 /** 开写在表上的底座。write 不给 = 只读（写的口调了抛）。几何认不出 = unreadable。 */
-function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter; readonly pass: WritePass } | null): { readonly kind: "ok"; readonly base: MeshBase; readonly tab: (d: BaseDomain) => ArrayTable | undefined; readonly leftover: () => { readonly corners: number[]; readonly edges: number[] } } | { readonly kind: "unreadable"; readonly detail: string } {
+function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter; readonly pass: WritePass } | null): { readonly kind: "ok"; readonly base: MeshBase; readonly tab: (d: BaseDomain) => ArrayTable | undefined } | { readonly kind: "unreadable"; readonly detail: string } {
   const tabs = new Map<BaseDomain, ArrayTable | undefined>();
   const tab = (d: BaseDomain): ArrayTable | undefined => { if (!tabs.has(d)) tabs.set(d, (write ? write.w : r).table(g, d) as ArrayTable | undefined); return tabs.get(d); };
   const must = (d: BaseDomain): ArrayTable => { const t = tab(d); if (!t) throw new Error(`atoms: ${g} has no ${d} table`); return t; };
@@ -82,10 +80,9 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const live = (d: BaseDomain, x: number): boolean => { const t = tab(d); return !!t && Number.isInteger(x) && x >= 0 && x < t.end && t.alive(x); };
   const edgeHas = (e: number): boolean => { const h = must("edge").has("point"); return !h || h[e] !== 0; };   // 「有没有」说没有的边不算一头连着谁（老文件里有过）
 
-  // 三圈（第 62 刀）：读的时候走圈，写口自己维护。「等边的角」= 起头那对点上还没有边的角（这一条命令里，焊点、分边的中途）：corner.edge 空着、不在 radial 圈里
-  const waiting = new Set<number>();
-  // 「暂时重了的边」= 和别的活着的边行走同一对点的边行（挪边头撞上已有的边行时记进来，删掉重的那条时拿掉）。和等边的角一样只许活在一条命令里面（统筹 11-27）
-  const doubled = new Set<number>();
+  // 三圈（第 62 刀）：读的时候走圈，写口自己维护。第 65 刀（加二，照 BMesh 最底下那一层）：建面、换圈时边一起交进来，底座不找、不等；
+  //   「等边的角」「暂时重了的边」两张单子拿掉了。一条命令当中可以暂时对不上的只剩两种（不记单子，开发时名单每一下比）：
+  //   角的那对点和它挂的边的两头不一致（挪了边的一头、还没换圈）；一对点两行边（点并完、边还没并）。
   const PT = () => must("point"), ED = () => must("edge"), CO = () => must("corner");
   const opt = (t: ArrayTable, name: string, x: number): number | null => { const h = t.has(name); return h && h[x] === 0 ? null : t.column(name)[x]; };
   const put = (t: ArrayTable, name: string, x: number, v: number | null): void => { const { pass } = W("loops"); if (v === null) t.setHas(pass, name, [x], false); else t.set(pass, name, [x], [v]); };
@@ -94,6 +91,12 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const partners = (e: number, except?: ReadonlySet<number>): number[] => {
     const [a, b] = ends(e);
     return disk(a).filter((x) => x !== e && !except?.has(x) && (ends(x)[0] === a ? ends(x)[1] : ends(x)[0]) === b);
+  };
+  /** 交进来的边（加二）：要活着、两头正是 a、b（不分先后）；不对 = 抛（抛之前一格不写）。 */
+  const checkEdge = (who: string, e: number, a: number, b: number): void => {
+    if (!live("edge", e)) throw new Error(`atoms.${who}: edge ${e} is not alive`);
+    const [u, v] = ends(e);
+    if (!((u === a && v === b) || (u === b && v === a))) throw new Error(`atoms.${who}: edge ${e} goes between points ${u} and ${v}, not ${a} and ${b}`);
   };
   const slot = (e: number, p: number): number => { const [a, b] = ends(e); if (a === p) return 0; if (b === p) return 1; throw new Error(`atoms.loops: edge ${e} does not touch point ${p}`); };
   const dget = (name: string, e: number, k: number): number => ED().column(name)[2 * e + k];
@@ -132,9 +135,8 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     const l = CO().column("radial_prev")[f];
     put(CO(), "radial_next", l, c); put(CO(), "radial_prev", c, l); put(CO(), "radial_next", c, f); put(CO(), "radial_prev", f, c);
   };
-  /** 角从它的 radial 圈里拿出来（等边的角从单子上拿掉）。 */
+  /** 角从它的 radial 圈里拿出来。 */
   const detach = (c: number): void => {
-    if (waiting.delete(c)) return;
     const e = opt(CO(), "edge", c);
     if (e === null) return;
     const n = CO().column("radial_next")[c], pr = CO().column("radial_prev")[c];
@@ -142,13 +144,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     else { put(CO(), "radial_next", pr, n); put(CO(), "radial_prev", n, pr); if (opt(ED(), "corner", e) === c) put(ED(), "corner", e, n); }
     put(CO(), "edge", c, null); put(CO(), "radial_next", c, null); put(CO(), "radial_prev", c, null);
   };
-  /** 角挂到它起头那对点的边上；那对点上还没有边 = 记进「等边的角」。 */
-  const attach = (c: number): void => {
-    const cp = CO().column("point"), e = findEdge(cp[c], cp[CO().column("next")[c]]);
-    if (e < 0) waiting.add(c); else radialLink(c, e);
-  };
-  /** 等边的角里，那对点上现在有边了的，挂上去。 */
-  const settleWaiting = (): void => { for (const c of [...waiting]) { waiting.delete(c); if (live("corner", c)) attach(c); } };
   const cornerPointCol = (): ArrayLike<number> => CO().column("point");
   /** 往缺的表里写之前当场建它（带三圈的列；统筹 11-27：缺的表 = 那一种零行，不是读不懂）。点表是新建的、单位注记不对 = 顺手写上（和转接一样）。 */
   const ensureTables = (who: string): void => {
@@ -170,13 +165,12 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const cornerPoint = (c: number) => col("corner", "point", c, "cornerPoint");
   const cornerNext = (c: number) => col("corner", "next", c, "cornerNext");
   const edgePoints = (e: number): readonly [number, number] => { if (!live("edge", e)) throw new Error(`atoms.edgePoints: ${e} is not a live edge`); const p = must("edge").column("point"); return [p[2 * e], p[2 * e + 1]]; };
-  /** 点上的角 = 绕这个点的每条边上、从这个点起头的角，加上等边的角里在这个点上的。照行号升序（和改之前的反查一样）。 */
+  /** 点上的角 = 绕这个点的每条边上、从这个点起头的角。照行号升序（和改之前的反查一样）。点刚并进来、还没换圈时角的点可能和边对不上：照角自己的点算。 */
   const cornersOfPoint = (p: number): number[] => {
     if (!live("point", p)) return [];
-    const cp = cornerPointCol(), out: number[] = [];
-    for (const e of disk(p)) for (const c of radial(e)) if (cp[c] === p) out.push(c);
-    for (const c of waiting) if (cp[c] === p) out.push(c);
-    return out.sort((a, b) => a - b);
+    const cp = cornerPointCol(), out = new Set<number>();
+    for (const e of disk(p)) for (const c of radial(e)) { if (cp[c] === p) out.add(c); const n = CO().column("next")[c]; if (cp[n] === p) out.add(n); }
+    return [...out].sort((a, b) => a - b);
   };
   const edgesOfPoint = (p: number): number[] => (live("point", p) ? disk(p).sort((a, b) => a - b) : []);
   const ringOf = (f: number): number[] => { const first = col("face", "corner", f, "ring"), nx = must("corner").column("next"), out = [first]; for (let c = nx[first]; c !== first; c = nx[c]) out.push(c); return out; };
@@ -264,7 +258,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       ensureTables("addEdges");
       const rows = addRows("edge", pairs.length, { point: pts }, cells, "addEdges");
       rows.forEach((e, i) => { diskLink(e, pairs[i][0]); diskLink(e, pairs[i][1]); });
-      settleWaiting();
       return rows;
     },
     setEdgeEnd(e, end, to) {
@@ -274,24 +267,21 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       const q = edgePoints(e), now: [number, number] = [q[0], q[1]], old = q[end];
       now[end] = to;
       if (now[0] === now[1]) throw new Error(`atoms.setEdgeEnd: edge ${e} would go from point ${to} to itself`);
-      // 换过去的那对点上已经有边行 = 一条命令当中暂时两行：记进「暂时重了的边」，删掉其中一行时拿掉（命令返回时还在 = 这条命令做不成）
+      // 加二：只改这一头和两头的边圈，不碰走它的角（角挂在哪条边上不变；叫的人接着换圈）。换过去的那对点上已经有边行 = 一条命令当中暂时两行，不记单子
       const { pass } = W("setEdgeEnd");
-      for (const x of partners(e)) if (partners(x, new Set([e])).length === 0) doubled.delete(x);
-      doubled.delete(e);
-      for (const c of radial(e)) { detach(c); waiting.add(c); }   // 走它的角不再是这对点：等边，环改好了自己挂回去
       diskUnlink(e, old);
       must("edge").set(pass, "point", [e], now);
       diskLink(e, to);
-      const dup = partners(e);
-      if (dup.length) { doubled.add(e); for (const x of dup) doubled.add(x); }
-      settleWaiting();
     },
-    addFaces(rings, faceCells, cornerCells) {
-      for (const ring of rings) {
+    addFaces(rings, edgeRows, faceCells, cornerCells) {
+      if (edgeRows.length !== rings.length) throw new Error(`atoms.buildFaces: ${edgeRows.length} edge lists for ${rings.length} rings`);
+      rings.forEach((ring, i) => {
         if (ring.length < 3) throw new Error(`atoms.buildFaces: a ring of ${ring.length} points is not a face`);
         if (new Set(ring).size !== ring.length) throw new Error("atoms.buildFaces: a ring goes through one point twice");
         for (const p of ring) if (!live("point", p)) throw new Error(`atoms.buildFaces: point ${p} is not alive`);
-      }
+        if (edgeRows[i].length !== ring.length) throw new Error(`atoms.buildFaces: ${edgeRows[i].length} edges for a ring of ${ring.length} points`);
+        ring.forEach((p, j) => checkEdge("buildFaces", edgeRows[i][j], p, ring[(j + 1) % ring.length]));
+      });
       if (!rings.length) return { faces: [], corners: [] };
       ensureTables("addFaces");   // 缺的表当场建（统筹 11-27）
       const faces = addRows("face", rings.length, {}, faceCells, "buildFaces");
@@ -311,10 +301,10 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       must("corner").set(pass, "prev", next, corners);
       must("corner").set(pass, "face", corners, cf);
       must("face").set(pass, "corner", faces, first);
-      for (const c of corners) attach(c);
+      perFace.forEach((cs, i) => cs.forEach((c, j) => radialLink(c, edgeRows[i][j])));
       return { faces, corners: perFace };
     },
-    setRing(f, slots, cells, absorb = []) {
+    setRing(f, slots, edgeRows, cells, absorb = []) {
       if (!live("face", f)) throw new Error(`atoms.setRing: face ${f} is not alive`);
       if (slots.length < 3) throw new Error(`atoms.setRing: a ring of ${slots.length} corners is not a face`);
       for (const g of absorb) { if (g === f || !live("face", g)) throw new Error(`atoms.setRing: face ${g} cannot be absorbed into face ${f}`); }
@@ -329,6 +319,8 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
         pts.push(p);
       }
       if (new Set(pts).size !== pts.length) throw new Error("atoms.setRing: a ring goes through one point twice");
+      if (edgeRows.length !== slots.length) throw new Error(`atoms.setRing: ${edgeRows.length} edges for a ring of ${slots.length} corners`);
+      pts.forEach((p, j) => checkEdge("setRing", edgeRows[j], p, pts[(j + 1) % pts.length]));
       const adds = slots.filter((s): s is { readonly add: number } => "add" in s);
       if (cells) for (const v of Object.values(cells)) if (v.length !== adds.length) throw new Error(`atoms.setRing: ${v.length} values for ${adds.length} new corners`);
       const { pass } = W("setRing"), gone = old.filter((c) => !used.has(c));
@@ -345,7 +337,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       must("corner").set(pass, "next", ring, nx);
       must("corner").set(pass, "prev", nx, ring);
       must("face").set(pass, "corner", [f], [ring[0]]);
-      for (const c of ring) attach(c);
+      ring.forEach((c, j) => radialLink(c, edgeRows[j]));
       return ring;
     },
     deleteFaces(rows) {
@@ -367,15 +359,34 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       }
       if (!rows.length) return;
       const { pass } = W("deleteEdges");
-      for (const e of rows) { for (const c of radial(e)) { detach(c); moved.push(c); } const [a, b] = ends(e); diskUnlink(e, a); diskUnlink(e, b); }
-      for (const e of rows) { if (doubled.delete(e)) for (const x of partners(e, gone)) if (partners(x, gone).length === 0) doubled.delete(x); }
+      const to = new Map<number, number>();   // 走要删的边的角 → 同一对点上剩下的那行边（上面查过有）
+      for (const e of rows) { const keep = partners(e, gone)[0]; for (const c of radial(e)) { detach(c); moved.push(c); if (keep !== undefined) to.set(c, keep); } const [a, b] = ends(e); diskUnlink(e, a); diskUnlink(e, b); }
       must("edge").removeRows(pass, rows);
-      for (const c of moved) attach(c);   // 同一对点上剩下的那行边（上面查过有）
+      for (const c of moved) radialLink(c, to.get(c)!);
     },
     deletePoints(rows) {
       checkRows("deletePoints", "point", rows);
       for (const p of rows) if (opt(PT(), "edge", p) !== null || cornersOfPoint(p).length) throw new Error(`atoms.deletePoints: point ${p} is still used by a corner or an edge`);
       if (rows.length) must("point").removeRows(W("deletePoints").pass, rows);
+    },
+    splicePoints(from, into) {   // 第 65 刀（加二）：BMesh 的 BM_vert_splice（Blender 那边 from 当场删掉；这里留给叫的人删，照定义稿）
+      if (!live("point", from) || !live("point", into)) throw new Error(`atoms.splicePoints: point ${live("point", from) ? into : from} is not alive`);
+      if (from === into) throw new Error(`atoms.splicePoints: point ${from} into itself`);
+      const between = findEdge(from, into);
+      if (between >= 0) throw new Error(`atoms.splicePoints: points ${from} and ${into} have edge ${between} between them; deal with it first`);
+      const cs = cornersOfPoint(from), es = disk(from), { pass } = W("splicePoints");
+      for (const e of es) { const k = slot(e, from), q = ends(e); q[k] = into; diskUnlink(e, from); must("edge").set(pass, "point", [e], q); diskLink(e, into); }
+      if (cs.length) must("corner").set(pass, "point", cs, cs.map(() => into));
+    },
+    spliceEdges(from, into) {   // 第 65 刀（加二）：BMesh 的 BM_edge_splice
+      if (!live("edge", from) || !live("edge", into)) throw new Error(`atoms.spliceEdges: edge ${live("edge", from) ? into : from} is not alive`);
+      if (from === into) throw new Error(`atoms.spliceEdges: edge ${from} into itself`);
+      const [a, b] = ends(from);
+      checkEdge("spliceEdges", into, a, b);
+      const { pass } = W("spliceEdges");
+      for (const c of radial(from)) { detach(c); radialLink(c, into); }
+      diskUnlink(from, a); diskUnlink(from, b);
+      must("edge").removeRows(pass, [from]);
     },
 
     columnsOf: others,
@@ -403,9 +414,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       if (clear.length) t.setHas(pass, column, clear, false);
     },
   };
-  /** 命令返回前问一句：等边的角、暂时重了的边（照行号升序）。两样都空 = 这条命令留下的三圈齐了。 */
-  const leftover = (): { readonly corners: number[]; readonly edges: number[] } => ({ corners: [...waiting].sort((x, y) => x - y), edges: [...doubled].sort((x, y) => x - y) });
-  return { kind: "ok", base, tab, leftover };
+  return { kind: "ok", base, tab };
 }
 
 /** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；读不懂 = null。反过来查是开的时候数的，文档改了结构就要再拿一份。 */
@@ -460,7 +469,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   };
   const glue: MeshGlue = {
     columns: { read, write },
-    book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments, leftover: o.leftover },
+    book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments },
   };
   return { kind: "ok", mesh, glue };
 }
