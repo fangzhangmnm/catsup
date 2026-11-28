@@ -57,14 +57,9 @@ const OUT: Record<string, readonly string[]> = {
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/undo-stack.ts",
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/workpiece.ts",
   ],
-  "#6 老的自由建模内核 · 新的表 ↔ 老内核（src/mesh/ 的 MeshKernel）和按名字读写保留名的小函数（src/mesh/reserved-columns.ts）· 去向：施工单第二十九刀定的这一处（新的线里唯一 import 老内核的文件）；src/mesh 搬家另说": [
-    "src/freeform/kernel-bridge.ts → src/mesh/mesh-kernel.ts",
-    "src/freeform/kernel-bridge.ts → src/mesh/reserved-columns.ts",
-    "src/freeform/commands.ts → src/mesh/ops/index.ts",   // 大刀第三十刀：十二条 mesh.* 各跑一条现成的老内核操作（施工单第三十刀定的）
-    // 小刀「向量小函数接上数学小库」（11-26）：src/view、src/snap、src/controller、src/tools 借老内核的向量小函数 / Pt3 / 矩阵那 21 条改引 lib/exact-math/vec3.ts，登记拿掉。
-  ],
+  // #6（老的自由建模内核：kernel-bridge.ts 和命令表引老内核的三条）2026-11-28 整组拿掉：合并点、溶解换到新的底层动作之后，新的线里没有文件再 import src/mesh/（上岸表第 14 件前一半）。
 };
-const PIN_OUT = 15;   // 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 lib/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 12;   // 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 lib/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */

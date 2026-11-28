@@ -1,5 +1,6 @@
 // src/freeform/kernel/edit-mesh-core.ts —— 中层：共用的规则和几何（第六十一刀甲；设计 ai-docs/20261127-freeform-base-provenance-and-inheritance.md 第二、三、四节）。
 // created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。
+// edited 2026-11-28 by Claude Fable 5.2（上岸表第 14 件前一半）：加「并一片面」（joinFaceRegions，Blender 的 BM_faces_join）；并两张面改成它的两张面的情形——两张面共着一串边时，整串和中间的点一起去掉（以前拒）。
 // 只写一遍，两份底座（base.ts 的 MeshBase：写在表上的、内存里的）共用。上层只认 edit-mesh.ts 那一个接口；这个文件把底座包成那个接口。
 // 规矩：
 //   · 来历只在这里推：写操作的人只说「拷贝」「照着」「挨着」，边和角的来历由这里照设计第二节推；每一列的值照列属性继承规则（provenance.ts）算。
@@ -7,7 +8,7 @@
 //   · 值先算好、不许空着的列拿不到值先抛，再交给底座写：抛之前一格不写。
 //   · 「谁是谁的拷贝」只在这一份里记（这一条命令开一份）。换过圈的老面原来那一圈角也只记在这里（照着它建面时，第 1、2 条要对着开始时的那一圈，先换圈后建面才和先建面后换圈一样）。
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
-import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, MeshComment } from "./edit-mesh.ts";
+import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
 import { ruleOf } from "./provenance.ts";
 
 /** 一个角，连同它那一刻指着的点。 */
@@ -223,21 +224,69 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   const addEdgesLike = (pairs: readonly (readonly [number, number])[], src: readonly number[]): number[] =>
     pairs.length ? b.addEdges(pairs, cellsFor("edge", src, src.map(() => -1))) : [];
 
-  type JoinFacesPlan = { readonly block: JoinFacesBlock } | { readonly block: ""; readonly keep: number; readonly gone: number; readonly ring: number[]; readonly crowd: readonly (readonly [number, number])[]; readonly pair: readonly [number, number] };
-  /** 并面：K = 行小的那张；K 从 cK 后面那个角走到 cK（b → … → a），X 从 cX 后面那个角走到 cX（a → … → b）；接起来、去掉 X 的头尾两个角（挤在 a、b 上，并进 K 的）。
-   *  两张面朝向不一致（同向走这对点）= 先把 X 翻过来再并（老的做法、Blender 同）：X 的行反正删掉、角都改挂到 K，翻只体现在接圈的先后上——X 从 cX 倒着走到 cX 后面那个角。 */
-  const planJoinFaces = (e: number): JoinFacesPlan => {
-    const [x, y] = b.edgePoints(e), cs = cornersOnPair(x, y);
+  type JoinRegionPlan = { readonly block: JoinRegionBlock } | {
+    readonly block: ""; readonly keep: number; readonly order: readonly number[]; readonly ring: readonly number[]; readonly edges: readonly number[];
+    readonly crowd: readonly (readonly [number, readonly number[]])[]; readonly inner: readonly number[]; readonly innerPoints: readonly number[];
+  };
+  /** 并一片面（2026-11-28，溶解；Blender 的 BM_faces_join，do_del = true，bmesh_core.cc 1159）：
+   *  片里每张面的每条边数一数片里有几张面走它（bm_loop_systag_count_radial）：一张 = 外沿；两张 = 里面的边（要去掉）；多于两张 = 拒。
+   *  外沿要正好连成一圈（BM_face_create_ngon 排不成 = 拒）；圈的方向照头一条外沿边在它那张面上的方向（v1 → v2）。
+   *  新圈上每个位置的角 = 走那条外沿边的那张面在这个点上的角（Blender 抄角的值时找的 l2）。里面的点 = 不在圈上、连着的边全是里面的边（bm_vert_is_manifold_flagged）。
+   *  和 Blender 不一样的一处：里面的边上还有片外的面，Blender 不删这条边、老面和新面一起留着；我们拒（notManifold）。 */
+  const planJoinRegion = (faces: readonly number[]): JoinRegionPlan => {
+    const order = asc([...faces]), region = new Set(order);
+    const boundary: { readonly c: number; readonly e: number }[] = [], inner = new Set<number>();
+    for (const f of order) for (const c of ringCorners(f)) {
+      const e = b.cornerEdge(c), on = b.edgeCorners(e), rlen = on.filter((x) => region.has(b.cornerFace(x))).length;
+      if (rlen > 2) return { block: "notManifold" };
+      if (rlen === 1) boundary.push({ c, e });
+      else { if (on.length > 2) return { block: "notManifold" }; inner.add(e); }
+    }
+    if (boundary.length < 3) return { block: "badBoundary" };
+    const at = new Map<number, number[]>();   // 点 → 碰着它的外沿边（boundary 里的第几个）
+    boundary.forEach(({ e }, i) => { for (const q of b.edgePoints(e)) { const l = at.get(q); if (l) l.push(i); else at.set(q, [i]); } });
+    for (const l of at.values()) if (l.length !== 2) return { block: "badBoundary" };
+    const ring: number[] = [], edges: number[] = [], pts: number[] = [];
+    let i = 0, from = b.cornerPoint(boundary[0].c);
+    do {
+      const { c, e } = boundary[i], [u, v] = b.edgePoints(e), to = u === from ? v : u;
+      ring.push(b.cornerPoint(c) === from ? c : b.cornerNext(c)); edges.push(e); pts.push(from);
+      const l = at.get(to)!;
+      i = l[0] === i ? l[1] : l[0]; from = to;
+    } while (i !== 0 && ring.length <= boundary.length);
+    if (i !== 0 || ring.length !== boundary.length) return { block: "badBoundary" };   // 外沿不止一圈
+    const onRing = new Set(pts), crowd: [number, number[]][] = [];
+    ring.forEach((kept, k) => { const others = b.cornersOfPoint(pts[k]).filter((c) => c !== kept && region.has(b.cornerFace(c))); if (others.length) crowd.push([kept, others]); });
+    const innerPoints = asc(order.flatMap((f) => ringPoints(f)).filter((q) => !onRing.has(q) && b.edgesOfPoint(q).every((e) => inner.has(e))));
+    return { block: "", keep: order[0], order, ring, edges, crowd, inner: asc([...inner]), innerPoints };
+  };
+  type RegionVals = { readonly writes: Write[]; readonly notes: MeshComment[] };
+  const regionValues = (p: JoinRegionPlan & { block: "" }): RegionVals => {
+    const parts = [mergeValues("face", p.keep, p.order), ...p.crowd.map(([k, o]) => mergeValues("corner", k, [k, ...o]))];
+    return { writes: parts.flatMap((x) => x.writes), notes: parts.flatMap((x) => x.notes) };
+  };
+  /** 照计划并：留行最小的那张面的行，别的面的角挂过来；里面的边、里面的点删掉。并成的和别的面同一圈点 = 留本来就在的那张、并成的删掉（BM_face_find_double），说一句。交回留下的面。 */
+  const doJoinRegion = (p: JoinRegionPlan & { block: "" }, vals: RegionVals): number => {
+    for (const f of p.order) noteStart(f, ringWas(f));
+    b.setRing(p.keep, p.ring.map((c) => ({ keep: c })), p.edges, undefined, p.order.slice(1));
+    for (const f of p.order.slice(1)) goneFaces.add(f);
+    apply(vals.writes, vals.notes);
+    if (p.inner.length) b.deleteEdges([...p.inner]);
+    if (p.innerPoints.length) b.deletePoints([...p.innerPoints]);
+    const pts = ringPoints(p.keep), key = ringKey(pts), twin = facesOfPoint(pts[0]).find((g) => g !== p.keep && ringKey(ringPoints(g)) === key);
+    if (twin === undefined) return p.keep;
+    deleteFaces([p.keep]);
+    comments.push(Object.freeze({ code: "joinFaces.duplicate", face: twin }));
+    return twin;
+  };
+  /** 并两张面 = 这条边两边的那两张当一片并（Blender 的 BM_faces_join_pair：方向不一致先翻后一张，再 BM_faces_join）。 */
+  const planJoinFaces = (e: number): { readonly block: JoinFacesBlock } | (JoinRegionPlan & { block: "" }) => {
+    const cs = b.edgeCorners(e);
     if (!cs.length) return { block: "looseEdge" };
     if (cs.length === 1) return { block: "borderEdge" };
     if (cs.length > 2) return { block: "manyFaces" };
-    const f0 = b.cornerFace(cs[0]), f1 = b.cornerFace(cs[1]);
-    const [keep, gone, cK, cX] = f0 < f1 ? [f0, f1, cs[0], cs[1]] : [f1, f0, cs[1], cs[0]];
-    const flip = b.cornerPoint(cK) === b.cornerPoint(cX);
-    const rk = ringFrom(b.cornerNext(cK)), rx = flip ? ringFrom(b.cornerNext(cX)).reverse() : ringFrom(b.cornerNext(cX));
-    const ring = [...rk, ...rx.slice(1, -1)], pts = ring.map((c) => b.cornerPoint(c));
-    if (new Set(pts).size !== pts.length) return { block: "facesTouchElsewhere" };
-    return { block: "", keep, gone, ring, crowd: [[cK, rx[0]], [rk[0], rx[rx.length - 1]]], pair: [x, y] };
+    const p = planJoinRegion([b.cornerFace(cs[0]), b.cornerFace(cs[1])]);
+    return p.block === "" ? p : { block: "facesTouchElsewhere" };
   };
   /** 一圈点的身份（同向、反向算同一个）：两张面这个一样 = 同一圈点（Blender 的 BM_face_find_double / BM_face_exists）。 */
   const ringKey = (ring: readonly number[]): string => {
@@ -508,25 +557,31 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     },
     joinFaces(edges) {
       for (const e of edges) if (!b.edgeAlive(e)) err(`joinFaces: edge ${e} is not alive`);
-      const plans = edges.map((e) => ({ e, p: planJoinFaces(e) })), used = new Set<number>();
-      for (const { e, p } of plans) {
+      const used = new Set<number>();
+      const plans = edges.map((e) => {
+        const p = planJoinFaces(e);
         if (p.block !== "") throw new Error(`${prefix}.joinFaces: edge ${e}: ${p.block}`);
-        for (const f of [p.keep, p.gone]) { if (used.has(f)) err(`joinFaces: face ${f} is in two of the edges given; join them in separate calls`); used.add(f); }
-      }
-      const vals = plans.map(({ p }) => {
-        if (p.block !== "") throw new Error("unreachable");
-        const parts = [mergeValues("face", p.keep, [p.keep, p.gone]), ...p.crowd.map(([k, o]) => mergeValues("corner", k, [k, o]))];
-        return { writes: parts.flatMap((x) => x.writes), notes: parts.flatMap((x) => x.notes) };
+        for (const f of p.order) { if (used.has(f)) err(`joinFaces: face ${f} is in two of the edges given; join them in separate calls`); used.add(f); }
+        return { p, vals: regionValues(p) };
       });
-      plans.forEach(({ p }, i) => {
-        if (p.block !== "") return;
-        noteStart(p.keep, ringWas(p.keep)); noteStart(p.gone, ringWas(p.gone));
-        b.setRing(p.keep, p.ring.map((c) => ({ keep: c })), ringEdges(p.ring.map((c) => b.cornerPoint(c))), undefined, [p.gone]);
-        goneFaces.add(p.gone);
-        apply(vals[i].writes, vals[i].notes);
-        b.deleteEdges(edgeRowsOfPair(p.pair[0], p.pair[1]));   // 这条边两边都是同一张面了，没有面走它
+      return plans.map(({ p, vals }) => doJoinRegion(p, vals));
+    },
+    joinFaceRegions(regions) {
+      const used = new Set<number>();
+      const plans = regions.map((faces, i) => {
+        if (!Array.isArray(faces) || faces.length < 2) err(`joinFaceRegions: region ${i} needs two or more faces`);
+        for (const f of faces) { if (!b.faceAlive(f)) err(`joinFaceRegions: face ${f} is not alive`); if (used.has(f)) err(`joinFaceRegions: face ${f} is given twice`); used.add(f); }
+        const p = planJoinRegion(faces);
+        if (p.block !== "") throw new Error(`${prefix}.joinFaceRegions: region ${i}: ${p.block}`);
+        return { p, vals: regionValues(p) };
       });
-      return plans.map(({ p }) => (p.block === "" ? p.keep : -1));
+      return plans.map(({ p, vals }) => doJoinRegion(p, vals));
+    },
+    whyNotJoinFaceRegion(faces) {
+      const seen = new Set<number>();
+      if (faces.length < 2) err("whyNotJoinFaceRegion: a region needs two or more faces");
+      for (const f of faces) { if (!b.faceAlive(f)) err(`whyNotJoinFaceRegion: face ${f} is not alive`); if (seen.has(f)) err(`whyNotJoinFaceRegion: face ${f} is given twice`); seen.add(f); }
+      return planJoinRegion(faces).block;
     },
     joinEdges(points) {
       for (const p of points) if (!b.pointAlive(p)) err(`joinEdges: point ${p} is not alive`);

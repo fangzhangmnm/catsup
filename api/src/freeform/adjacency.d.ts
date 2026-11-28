@@ -1,5 +1,5 @@
-import type { AssetReader, AssetWriter, Guid, DerivedEditTimeCells, DerivedEditTimeSpec } from "../../lib/asset-workpiece/index.ts";
-import type { ColumnInit, Json, WritePass } from "../../lib/undo/index.ts";
+import type { AssetReader, Guid, DerivedEditTimeCells, DerivedEditTimeSpec } from "../../lib/asset-workpiece/index.ts";
+import type { ColumnInit, Json } from "../../lib/undo/index.ts";
 /** derivedEditTime 列："<domain>.<列名>"（工件的 derivedEditTime 登记用）。 */
 export declare const ADJACENCY_COLUMNS: readonly string[];
 /** 每一列的样子（可以空着的行号列：填洞改号跟着改）。 */
@@ -34,8 +34,5 @@ export declare const ADJACENCY_SPECS: Readonly<{
 export declare function buildAdjacency(r: AssetReader, g: Guid): Readonly<Record<string, readonly ColumnInit[]>> | string | null;
 /** 拍照：角 → 起头的边（空着 = null）。列不在 = 不拍。 */
 export declare function photoAdjacency(r: AssetReader, g: Guid, cells: (domain: string, column: string) => DerivedEditTimeCells | null): Json;
-/** 转接写完真相之后、同一步里照真相重建派生列（第 62 刀第 2 步：转接直接写表，不走底座的写口）。只写和现在不一样的格；列不在先加。
- *  真相违反两条新规矩（面上的边没有边的行、一对点两行边）= 抛：这一条命令不成（跟着这一步一起撤）。 */
-export declare function rewriteAdjacency(w: AssetWriter, pass: WritePass, g: Guid): void;
 /** 工件的 derivedEditTime 登记（按类型 "definitions"；没有几何的表的定义 build 交 null）。 */
 export declare const ADJACENCY_DERIVED_EDIT_TIME: DerivedEditTimeSpec;

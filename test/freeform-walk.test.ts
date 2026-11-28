@@ -18,6 +18,8 @@ import { deleteElements } from "../src/freeform/ops/delete.ts";
 import { fillFaces } from "../src/freeform/ops/make-face.ts";
 import { flipFaces } from "../src/freeform/ops/flip-faces.ts";
 import { transformPoints } from "../src/freeform/ops/transform-points.ts";
+import { centerOf, collapseEdges, pointMerge, removeDoubles } from "../src/freeform/ops/merge.ts";
+import { dissolveEdges, dissolveFaces, dissolveVerts } from "../src/freeform/ops/dissolve.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 // 大刀第四十六刀开头（edited 2026-11-26 by Claude Opus 5.5）：文档开着开发检查（devChecks）——每次发布做完把名单比一遍，引擎手里的那一份（Engine1Held / Engine2Held）也在里面。
@@ -41,7 +43,7 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
 // 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.deleteElements 照比。
-const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints"] as const;
+const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.collapseEdges", "mesh.mergeByDistance", "mesh.mergePoints"] as const;   // 2026-11-28：合并、溶解四条也对拍
 /** 容器落定时填洞的规矩，照定义另写一遍（不 import 容器的）：活着 L 行；洞 = 号小于 L 的死行，从小到大；要搬的 = 号不小于 L 的活行，从大到小；一对一对配。
  *  交回 旧号 → 新号（没搬的 = 原号；死的 = -1）。 */
 function packMap(rows: readonly (unknown | null)[]): number[] {
@@ -77,7 +79,20 @@ function runAlgorithm(c: Call, m: EditMesh): void {
   } else if (c.name === "mesh.deleteElements") deleteElements(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points));
   else if (c.name === "mesh.fillFaces") fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) });   // 做不成 = 两边都说一句、都不动
   else if (c.name === "mesh.transformPoints") transformPoints(m, rowsArg(a.points), Array.from(a.xform as ArrayLike<number>));
-  else flipFaces(m, rowsArg(a.faces));
+  else if (c.name === "mesh.dissolve") {   // 照 commands.ts 里的先后：点、边、面；前面溶掉了的跳过
+    const flag = (k: string): boolean | undefined => (a[k] === undefined ? undefined : a[k] === true);
+    const ps = rowsArg(a.points), es = rowsArg(a.edges), fs = rowsArg(a.faces);
+    if (ps.length) dissolveVerts(m, ps, { faceSplit: flag("faceSplit"), boundaryTear: flag("boundaryTear") });
+    const es2 = es.filter((e) => m.edgeAlive(e));
+    if (es2.length) dissolveEdges(m, es2, { useVerts: flag("useVerts"), faceSplit: flag("faceSplit"), angleThreshold: a.angleThreshold as number | undefined });
+    const fs2 = fs.filter((f) => m.faceAlive(f));
+    if (fs2.length) dissolveFaces(m, fs2, { useVerts: flag("useVerts") });
+  } else if (c.name === "mesh.collapseEdges") collapseEdges(m, rowsArg(a.edges));
+  else if (c.name === "mesh.mergeByDistance") removeDoubles(m, rowsArg(a.points), a.distance === undefined ? 0.0001 : (a.distance as number));
+  else if (c.name === "mesh.mergePoints") {
+    const ps = rowsArg(a.points), t = a.target;
+    pointMerge(m, ps, t === "center" ? centerOf(m, ps) : t === "first" ? m.pointAt(ps[0]) : t === "last" ? m.pointAt(ps[ps.length - 1]) : (t as [number, number, number]));
+  } else flipFaces(m, rowsArg(a.faces));
 }
 function snapOf(d: Document, g: Guid): MeshSnapshot | null {
   const v = meshViewOf(d.reader, g), end = (dom: string) => d.reader.table(g, dom)?.end ?? 0;
@@ -103,7 +118,7 @@ function snapDiff(a: MeshSnapshot, b: MeshSnapshot): string | null {
 const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: Document, rnd: () => number) => {
   if (d.gestureOpen) return;
   let c: Call | null = null;
-  for (let k = 0; k < 40 && !c; k++) { const x = meshCall(d, rnd); if ((CROSS as readonly string[]).includes(x.name) && (x.args as Record<string, unknown>).dissolve !== true) c = x; }
+  for (let k = 0; k < 40 && !c; k++) { const x = meshCall(d, rnd); if ((CROSS as readonly string[]).includes(x.name)) c = x; }
   if (!c) return;
   const g = (c.args as Record<string, unknown>).guid as Guid, before = snapOf(d, g);
   if (!before) return;
@@ -134,7 +149,6 @@ const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document
   if (d.lastComments().length) { silentSeen.said++; return; }
   if (deepLook(d, false) !== before) { silentSeen.changed++; return; }
   if (Object.prototype.hasOwnProperty.call(MAY_DO_NOTHING, c.name)) { silentSeen.allowed++; return; }
-  if (c.name === "mesh.deleteElements" && (c.args as { dissolve?: boolean }).dissolve === true) { silentSeen.allowed++; return; }   // 跳过（2026-11-28 Opus，见下面的 todo）：溶解还走老内核，归上岸表第 14 件重写
   silentBad.push(`${c.name} ${J(c.args)}`);
 } });
 
@@ -144,7 +158,7 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
     eq(r.steps, 1200, "8 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
     eq(crossBad.slice(0, 5).join("\n"), "", `文档上跑的和内存版上跑同一个算法文件，几何不一样（一共 ${crossBad.length} 处）`);
-    for (const n of CROSS) assert((crossSeen[n] ?? 0) >= 4, `五条命令都真比过：${J(crossSeen)}`);
+    for (const n of CROSS) assert((crossSeen[n] ?? 0) >= 3, `对拍的命令都真比过：${J(crossSeen)}`);
     assert(faces > 0, `长出过面：${J(r.done)}`);
     eq(silentBad.slice(0, 8).join("\n"), "", `照常结束、工件没变、什么都没说（一共 ${silentBad.length} 处；名单外的）`);
     assert(silentSeen.said >= 5 && silentSeen.changed >= 10, `悄悄检查真跑过：${J(silentSeen)}`);
@@ -201,8 +215,6 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   });
 });
 
-// 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：加了 mesh.bevelPoints 以后乱走的先后变了，碰出一处老毛病——溶解（还走老内核）点溶不掉时照常结束、一格没变、什么都不说。
-//   不是这一件的事（溶解重写 = 第 14 件），按计划页的规矩标成跳过（上面 SILENT 里那一行），这里留一条待办，重写溶解时拿掉那一行。
-todo("溶解悄悄什么都没做：freeform-walk seed 里 mesh.deleteElements { points: [7], dissolve: true } 照常结束、工件没变、什么都没说（老内核那条路；第 14 件重写溶解时修，修完拿掉 SILENT 里跳过溶解的那一行）");
+// 2026-11-28（Claude Fable 5.2，上岸表第 14 件前一半）：「溶解悄悄什么都没做」那条待办拿掉了——溶解换到新的底层动作，一样都溶不了时说一句 nothingToDissolve；SILENT 里跳过溶解的那一行也拿掉了。
 // 第五十刀（统筹 11-26）：吸附「正对三角形中心问」那一查改成待办——不删、不改权重、不改查法（test/snap-check.ts 里查出来的记进 STRAIGHT_AT_CENTRE_DEBT、不红）
 todo("吸附：正对一个画出来的三角形中心问，对齐那一套给的点离视线几厘米（落在别的对齐线上、旁边能吸的东西那一道没排掉）。重现两次：① 大刀第五十刀加了「换参数重做上一步」之后 freeform-walk seed 3 step 113（commitGesture），align，点 {x:0,y:0,z:-9.55}、离视线 0.038 m；② 之前权重 12 时第 1 组第 147 下。吸附归专门的几何轮；为绕开它换过的权重不动");

@@ -91,32 +91,6 @@ export function photoAdjacency(r: AssetReader, g: Guid, cells: (domain: string, 
   return out;
 }
 
-/** 转接写完真相之后、同一步里照真相重建派生列（第 62 刀第 2 步：转接直接写表，不走底座的写口）。只写和现在不一样的格；列不在先加。
- *  真相违反两条新规矩（面上的边没有边的行、一对点两行边）= 抛：这一条命令不成（跟着这一步一起撤）。 */
-export function rewriteAdjacency(w: AssetWriter, pass: WritePass, g: Guid): void {
-  const b = buildAdjacency(w, g);
-  if (b === null) return;
-  if (typeof b === "string") throw new Error(`adjacency: ${b}`);
-  for (const [d, cols] of Object.entries(b)) {
-    const t = w.table(g, d);
-    if (!t) throw new Error(`adjacency: ${g} has no ${d} table`);
-    for (const c of cols) {
-      const name = c.spec.name, wd = c.spec.width ?? 1, want = c.data, wantHas = c.has!;
-      if (!t.columns().some((x) => x.name === name)) t.addColumn(pass, c.spec);
-      const cur = t.column(name), h = t.has(name), setR: number[] = [], setV: number[] = [], clear: number[] = [];
-      for (let x = 0; x < t.end; x++) {
-        if (!t.alive(x)) continue;
-        const nowHas = !h || h[x] !== 0;
-        if (!wantHas[x]) { if (nowHas) clear.push(x); continue; }
-        let same = nowHas;
-        for (let j = 0; j < wd && same; j++) same = cur[x * wd + j] === want[x * wd + j];
-        if (!same) { setR.push(x); for (let j = 0; j < wd; j++) setV.push(want[x * wd + j]); }
-      }
-      if (setR.length) t.set(pass, name, setR, setV);
-      if (clear.length) t.setHas(pass, name, clear, false);
-    }
-  }
-}
 
 // 第 64 刀（edited 2026-11-27 by Claude Opus 5.5；user 1.920「不拦，只在开发时查 以及即使管也是编辑引擎管」）：落定前的规矩 ADJACENCY_RULE 和它「只查碰过的行」的检查删了。
 //   派生列对不对只在开发时查：名单上 derivedEditTime:<类型> 那一行每次发布之后拿「表里的」比「从真相从头建的」，从头建不出来 = 两边不一样 = 红。

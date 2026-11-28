@@ -120,9 +120,14 @@ export interface EditMesh extends MeshView {
         readonly edges: number[];
         readonly points: number[];
     };
-    /** 并面：每条边两边的面并成一张，留行小的那张；面上的列照列属性继承规则并；被并进来的那张的角挂到留下的面上（行不变），
-     *  共用的两头各挤着两个角，并成一个（照规则并）；那条边删掉。交回留下的面。 */
+    /** 并面（Blender 的 BM_faces_join_pair）：每条边两边的面并成一张，留行小的那张；面上的列照列属性继承规则并；被并进来的那张的角挂到留下的面上（行不变），
+     *  挤在同一个点上的几个角并成一个（照规则并）。两张面共着的边全去掉——共着一串边时整串和中间的点一起去掉（2026-11-28 起；以前拒）。
+     *  并成的和别的面同一圈点 = 留本来就在的那张，说一句 { code: "joinFaces.duplicate", face }。交回留下的面。 */
     joinFaces(edges: readonly number[]): number[];
+    /** 并一片面（2026-11-28，溶解；Blender 的 BM_faces_join，do_del = true）：每一片（两张以上）并成一张——片的外沿连成的那一圈；
+     *  片里面的边、里面的点（连着的边全在片里面）去掉。留行最小的那张，值照规则并（同并面）；圈的方向照头一条外沿边在它那张面上的方向。
+     *  一张面只许在一片里。并不了（whyNotJoinFaceRegion 不空）= 抛，抛之前一格不写；几片照先后做，后一片抛了前面的已经并了（先用问法筛）。交回每片留下的面。 */
+    joinFaceRegions(regions: readonly (readonly number[])[]): number[];
     /** 并边：每个正好连两条边的点去掉，两条边照规则并成一条（两头的邻居已经连着 = 并进那条现有的边；不然留行小的那条）；面上那个角删掉。
      *  照 Blender 溶解点（BM_vert_collapse_edge，kill_degenerate_faces / kill_duplicate_faces 都开）：只剩两个角的面删掉；改过的面和别的面成了同一圈点，删掉改过的那张；
      *  删了面就记一句抱怨 { code: "joinEdges.facesGone", point, degenerate, duplicate }。交回并成的边。 */
@@ -136,6 +141,8 @@ export interface EditMesh extends MeshView {
     };
     /** 这条边两边的面为什么并不了；并得了交回 ""。 */
     whyNotJoinFaces(edge: number): JoinFacesBlock | "";
+    /** 这一片面为什么并不了；并得了交回 ""。 */
+    whyNotJoinFaceRegion(faces: readonly number[]): JoinRegionBlock | "";
     /** 这个点的两条边为什么并不了；并得了交回 ""。 */
     whyNotJoinEdges(point: number): JoinEdgesBlock | "";
 }
@@ -159,8 +166,10 @@ export interface GoneFace {
     readonly ring: readonly number[];
     readonly overlaps?: number;
 }
-/** 并面并不了的情况：边上没有面 / 只有一张 / 多于两张 / 两张面除了这条边的两头还碰着别的点。两张面绕这条边同一个方向 = 先把后一张翻过来再并（Blender BM_faces_join_pair）。 */
+/** 并面并不了的情况：边上没有面 / 只有一张 / 多于两张 / 两张面的外沿连不成一圈（共着两段分开的边、除了共着的边还碰着别的点）。两张面绕这条边同一个方向 = 先把后一张翻过来再并（Blender BM_faces_join_pair）。 */
 export type JoinFacesBlock = "looseEdge" | "borderEdge" | "manyFaces" | "facesTouchElsewhere";
+/** 并一片面并不了的情况：片里有条边三张以上的面走它、或者里面的边上还有片外的面（notManifold）/ 外沿连不成正好一圈（片不连着、中间围着洞、只在一个点上碰着；badBoundary）。 */
+export type JoinRegionBlock = "notManifold" | "badBoundary";
 /** 并边并不了的情况：点上没有边 / 只有一条 / 多于两条 / 两条边通到同一个点 / 有一张面经过它却不走这两条边。 */
 export type JoinEdgesBlock = "loosePoint" | "endPoint" | "junction" | "doubleEdge" | "faceOffEdges";
 /** 建面时说的来历（设计第二节第 1 条）：照着一张面 / 挨着一张面；不给 = 凭空。 */

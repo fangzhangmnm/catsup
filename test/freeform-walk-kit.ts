@@ -34,6 +34,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
   const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.addPrimitive" : pick([
     "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.knife", "mesh.cutLoop", "mesh.cutLoop",
     "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",
+    "mesh.dissolve", "mesh.dissolve", "mesh.collapseEdges", "mesh.mergeByDistance", "mesh.mergePoints",   // 2026-11-28（上岸表第 14 件前一半）：溶解拆成自己的命令；合并加塌缩、按距离
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
   const bevelExtras = (u: number): Record<string, unknown> => {
@@ -76,14 +77,24 @@ export function meshCall(d: Document, rnd: () => number): Call {
       return { name, args: net(pts[i], pts[j]) };
     }
     case "mesh.cutLoop": return { name, args: { guid: g, edge: row("edge"), ...(rnd() < 0.4 ? { cuts: pick([1, 2, 3]) } : {}), ...(rnd() < 0.4 ? { factor: wild ? 2 : rnd() * 2 - 1 } : {}) } };   // 2026-11-28（上岸表第 13 件）：t 换成 Blender 的边滑 factor（随机数抽法和原来一样；平滑度在 test/freeform-loop-cut.test.ts 里测）
-    case "mesh.deleteElements": { const which = pick(["faces", "faces", "edges", "points"]); return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...(rnd() < 0.4 ? { dissolve: true } : {}) } }; }
+    case "mesh.deleteElements": { const which = pick(["faces", "faces", "edges", "points"]); return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)) } }; }
+    case "mesh.dissolve": {   // 2026-11-28：点 / 边 / 面各一种，Blender 的选项随机带上
+      const which = pick(["faces", "edges", "edges", "points", "points"]), o: Record<string, boolean | number> = {};
+      if (rnd() < 0.3) o.useVerts = rnd() < 0.5;
+      if (rnd() < 0.25) o.faceSplit = true;
+      if (rnd() < 0.2) o.boundaryTear = true;
+      if (rnd() < 0.2) o.angleThreshold = wild ? 9 : rnd() * Math.PI;
+      return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", which === "faces" ? 4 : 2)), ...o } };
+    }
+    case "mesh.collapseEdges": return { name, args: { guid: g, edges: uniq(rows("edge", 3)) } };
+    case "mesh.mergeByDistance": return { name, args: { guid: g, points: uniq(rows("point", 6)), ...(rnd() < 0.7 ? { distance: wild ? -1 : rnd() * 1.5 } : {}) } };
     case "mesh.insetFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), distance: wild ? -1 : 0.01 + rnd() * 0.1, ...(rnd() < 0.4 ? { individual: true } : {}), ...(rnd() < 0.3 ? { depth: 0.05 } : {}), ...(rnd() < 0.3 ? { relative: true } : {}), ...(rnd() < 0.2 ? { boundary: false } : {}), ...(rnd() < 0.2 ? { edgeRail: true } : {}) } };   // 2026-11-28：区域 / 各自都走
     // 2026-11-28（上岸表第 12 件）；同日第 51 件（倒角全量照 Blender）：Blender 倒角的参数也随机带上
     case "mesh.bevelPoints": { const ps = uniq(rows("point", 2)), u = rnd(); return { name, args: { guid: g, points: ps, width: wild ? 0 : 0.01 + u * 0.05, ...bevelExtras(u) } }; }
     case "mesh.bevelEdges": { const es = uniq(rows("edge", 2)), u = rnd(), seg: Record<string, unknown> = rnd() < 0.5 ? { segments: pick([1, 2, 3]) } : {}; return { name, args: { guid: g, edges: es, width: 0.01 + u * 0.05, ...bevelExtras(u), ...seg } }; }
     case "mesh.mergePoints": {
       const e = row("edge"), ep = r.table(g, "edge"), two = ep && Number.isInteger(e) && ep.alive(e) && rnd() < 0.7 ? [ep.column("point")[2 * e], ep.column("point")[2 * e + 1]] : uniq(rows("point", 3));
-      return { name, args: { guid: g, points: two, target: pick(["center", "first", v3(2), "middle"]) } };
+      return { name, args: { guid: g, points: two, target: pick(["center", "first", "last", v3(2), "middle"]) } };
     }
     case "mesh.fillFaces": { const which = pick(["edges", "points", "points"]); return { name, args: { guid: g, [which]: uniq(rows(which === "edges" ? "edge" : "point", 4)) } }; }
     case "mesh.setEdgeMarks": return { name, args: { guid: g, edges: uniq(rows("edge", 3)), mark: wild ? "glow" : pick(MARKS), on: rnd() < 0.7 } };

@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 41 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 44 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
 
@@ -201,7 +201,7 @@ Sets values in one container of an asset's properties: one value per child (`val
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
-## 上层命令（23 条）
+## 上层命令（26 条）
 
 一条做一件人能叫出名字的事；里面直接叫写的面，不经底层命令。里面的检查只为早一点、说得好懂一点地报错。
 
@@ -284,6 +284,15 @@ Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_
   - `vmeshMethod`（可省）：string — Corner fill: adj (grid fill, default) | cutoff.
   - `material`（可省）：number — Material slot for the new faces; -1 (default) = take it from the faces next to them.
 
+### mesh.collapseEdges
+
+Collapses edges the way Blender's Merge > Collapse does (bmo_collapse_exec): each connected group of the given edges shrinks to one point at its center.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to collapse in the asset's own tables.
+
 ### mesh.cutLoop
 
 Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (edge ring over quads, subdivided together, then edge slide).
@@ -299,7 +308,7 @@ Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (e
 
 ### mesh.deleteElements
 
-Deletes points / edges / faces: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too; dissolve = remove them and merge what was around them.
+Deletes points / edges / faces the way Blender's Delete menu does: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too.
 
 - 组：mesh
 - 参数：
@@ -307,7 +316,21 @@ Deletes points / edges / faces: a face goes with its corners, an edge no face go
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
-  - `dissolve`（可省）：boolean — Dissolve instead of delete (default false).
+
+### mesh.dissolve
+
+Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / Faces do (bmo_dissolve.cc): removes them and joins what was around them, without leaving a hole. Points first, then edges, then faces.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `useVerts`（可省）：boolean — Also dissolve points left with exactly two edges. Edges: default true; faces: default false. Blender's use_verts.
+  - `faceSplit`（可省）：boolean — Points and edges: first split the corners off the surrounding faces, so those faces are not joined into one (default false). Blender's use_face_split.
+  - `boundaryTear`（可省）：boolean — Points only: on an open border, remove the corner instead of joining across it (default false). Blender's use_boundary_tear.
+  - `angleThreshold`（可省）：number — Edges only: with useVerts, do not dissolve a point where its two edges turn by more than this, radians (0 to pi; default pi = no limit). Blender's angle_threshold.
 
 ### mesh.extrudeRegion
 
@@ -368,15 +391,25 @@ Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife p
   - `verts`（必有）：list of json — Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters.
   - `edges`（必有）：list of json — Knife edges {a, b, face}: a, b = indexes into verts; face = row of the face this piece of the cut lies in (both ends must be on it).
 
+### mesh.mergeByDistance
+
+Merges points closer than a distance the way Blender's Merge > By Distance does (remove_doubles): each group merges into one point, which stays where it was.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to look among (two or more) in the asset's own tables.
+  - `distance`（可省）：number — Merge distance, meters (0 or more; default 0.0001, as in Blender).
+
 ### mesh.mergePoints
 
-Merges points into one: at their center, at the first one given, or at a position in meters.
+Merges points into one the way Blender's Merge does (pointmerge): at their center, at the first or the last one given, or at a position in meters (Blender's At Cursor). The point with the lowest row is the one left.
 
 - 组：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to merge (two or more) in the asset's own tables.
-  - `target`（必有）：json — "center", "first", or [x, y, z] in meters.
+  - `target`（必有）：json — "center", "first", "last", or [x, y, z] in meters.
 
 ### mesh.setEdgeMarks
 

@@ -4,19 +4,19 @@
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，五十一刀之后的三件之一）：命令自己查出来的情况换成自己的代号带字段（assetNotFound / rowNotAlive / tooFewElements / axesNotIndependent，暂定）；读不出来照旧抛。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀⑤）：自己的 BadArgs 和 mayHaveWritten 删掉，抛登记那一层的 CommandCanceled（user 1.779 定名）、写过没有问通行证。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十九刀）：查参数不过改成说一句 badArgs（CommandCanceled + def 接住）；老内核 / 算法说不行照旧抛（refuse）。
-// 每条都是一层薄壳：查参数 → 把这样东西的几何读进老内核（kernel-bridge 的 loadKernel）→ 跑一条现成的老内核操作 → 把差写回表（writeBack）。
-// 不写新的建模算法；老内核和它的操作一行不改。登记 FREEFORM_REGISTRATION 只登命令，不交规矩、不建表；document 的标准登记不动。
+// edited 2026-11-28 by Claude Fable 5.2（上岸表第 14 件前一半）：最后两条借老内核的（合并点、溶解）换到新的底层动作；借老内核的转接（kernel-bridge.ts）和这里跟着它的几个小函数删掉。
+// 每条都是一层薄壳：查参数 → 开这样东西的几何引擎（openEditMesh）→ 叫一个算法文件（src/freeform/ops/，照 Blender）→ 胶水写选区这类点名的列。
+// 登记 FREEFORM_REGISTRATION 只登命令，不交规矩、不建表；document 的标准登记不动。
 // 每条都一样的规矩：
-//   ① 元素用这样东西自己表里的行号指；换不成内核的号（不在、死了、不是整数、给了两遍）= 说一句 badArgs，什么都不动（第四十九刀；以前是抛）。
-//   ② 长度一律米（表里存微米，换算归转接）。边上的 t 从这条边在表里写的第一个点那头量。
-//   ③ 东西不是自由建模的几何（lib/mesh 认不出）= 说一句 badArgs（第四十九刀；以前是抛）；一张几何的表都没有的定义 = 空网格（mesh.addPrimitive 往里加，写回时建六列 + 单位注记）。
-//   ④ 老操作说不行（抛、交回原因、什么都没做成）= 带它的原因抛，什么都不动（内核是读进来的副本，写回之前表一格没动）。
-//   ⑤ 交回新长出来的元素的行号 { points, edges, faces } = 写回时新加的行（老内核删了又在同一个号上造的，转接看成「改了」，写进原来那一行，不算新的）。
-//   ⑥ 单独落定之后 lib/mesh 认得出、规矩 index 过（写回的承诺）。
+//   ① 元素用这样东西自己表里的行号指；不在、死了、不是整数、给了两遍 = 说一句（badArgs / rowNotAlive），什么都不动。
+//   ② 长度一律米（表里存微米，换算归几何引擎）。
+//   ③ 东西不在 = 说一句 assetNotFound；不是自由建模的几何（读不出来）= 抛。
+//   ④ 算法说不行（抛）= 带它的原因抛，写过的跟着这一步撤。
+//   ⑤ 交回新长出来的元素的行号 { points, edges, faces }。
+//   ⑥ 照常结束、一格没变 = 必须说一句（不许悄悄什么都没做；test/freeform-walk.test.ts 常驻查）。
 import type { AssetWriter, Guid } from "../../lib/asset-workpiece/index.ts";
 import { CommandCanceled, type CommandRegistry, type Param, type Shape } from "../../lib/command-registry/index.ts";
 import type { WritePass } from "../../lib/undo/index.ts";
-import { loadKernel, writeBack, type AddedRows, type KernelWork } from "./kernel-bridge.ts";
 import { openEditMesh, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
 import type { EditMesh, MeshComment, MeshView } from "./kernel/edit-mesh.ts";
 import { addPrimitive, isFlat, KINDS, type PrimitiveKind } from "./ops/add-primitive.ts";
@@ -30,14 +30,14 @@ import { transformPoints } from "./ops/transform-points.ts";
 import { loopCut } from "./ops/loop-cut.ts";
 import { knifeCut, type KnifeEdge, type KnifeVert } from "./ops/knife.ts";
 import type { SubdivideFalloff } from "./ops/subdivide-edges.ts";
-import {
-  deleteSelection,
-  mergeVerts,
-} from "../mesh/ops/index.ts";
+import { centerOf, collapseEdges, pointMerge, removeDoubles, type MergeResult } from "./ops/merge.ts";
+import { dissolveEdges, dissolveFaces, dissolveVerts } from "./ops/dissolve.ts";
 
 type Dom = "point" | "edge" | "face";
 type Args = Readonly<Record<string, unknown>>;
 type Pt = { x: number; y: number; z: number };
+/** 一条命令交回的：这一次新长出来的行。 */
+interface AddedRows { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] }
 const NONE: AddedRows = Object.freeze({ points: [], edges: [], faces: [] });
 const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
 const FALLOFFS: readonly SubdivideFalloff[] = ["inverseSquare", "smooth", "sphere", "root", "sharp", "linear"];
@@ -45,8 +45,6 @@ const FALLOFFS: readonly SubdivideFalloff[] = ["inverseSquare", "smooth", "spher
 // 查参数不过 = 抛登记那一层的 CommandCanceled（第五十一刀⑤收进登记那一层）：一格没写 = 登记那一层原样说那一句、交回 undefined；写过了 = 照旧往外抛（问的是通行证的 editVersionCounter）。
 /** 这一次叫命令开过的新内核（meshOf 记）：命令照常结束后，算法记在账上的话（MeshEdit.comment）由 def 逐条转给文档。 */
 let opened: MeshGlue[] = [];
-/** 这一次叫命令时，走老内核的命令照常结束后要说的话（老内核交回来的「跳过了几处」之类）；def 接在中间层的话后面转给文档。 */
-let said: MeshComment[] = [];
 function fail(cmd: string, what: string): never { throw new CommandCanceled({ code: "badArgs", why: `${cmd}: ${what}` }); }
 /** 命令自己查出来的情况（代号统筹 11-26 定，暂定）：代号 + 字段；why 只给开发。数、范围、选项这类参数的样子照旧走 fail（badArgs）。 */
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never { throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` }); }
@@ -55,25 +53,6 @@ function refuse(cmd: string, what: string): never { throw new Error(`${cmd}: ${w
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const has = (a: Args, k: string) => Object.prototype.hasOwnProperty.call(a, k) && a[k] !== undefined;
 
-/** 读进老内核。东西不在 / 认不出 = 抛。 */
-function load(cmd: string, w: AssetWriter, g: Guid): KernelWork {
-  if (!w.has(g)) cancel(cmd, "assetNotFound", { guid: g }, `guid: ${g} is not in this file`);
-  const r = loadKernel(w, g);
-  if (r.kind !== "loaded") refuse(cmd, `${g} is not freeform geometry: ${r.detail}`);   // 读的那一层只说「读不出来」= 数据坏了，照旧抛
-  return r.work;
-}
-/** 行号 → 内核的号（规矩 ①）。 */
-function ids(cmd: string, work: KernelWork, d: Dom, v: unknown, field: string): number[] {
-  const out: number[] = [], seen = new Set<number>();
-  for (const r of v === undefined ? [] : Array.from(v as ArrayLike<number>)) {
-    if (!Number.isInteger(r)) fail(cmd, `${field}: ${r} is not a row number`);
-    const id = work.idOfRow(d, r);
-    if (id < 0) cancel(cmd, "rowNotAlive", { kind: d, row: r }, `${field}: row ${r} is not a live ${d}`);
-    if (seen.has(id)) fail(cmd, `${field}: row ${r} is given twice (or is the same ${d} as another row given)`);
-    seen.add(id); out.push(id);
-  }
-  return out;
-}
 const finite = (cmd: string, field: string, x: unknown): number => { if (typeof x !== "number" || !Number.isFinite(x)) fail(cmd, `${field}: ${String(x)} is not a finite number`); return x; };
 const positive = (cmd: string, field: string, x: unknown): number => { const v = finite(cmd, field, x); if (!(v > 0)) fail(cmd, `${field}: ${v} must be more than 0`); return v; };
 const intIn = (cmd: string, field: string, x: unknown, lo: number, hi: number): number => {
@@ -84,18 +63,6 @@ const vec = (cmd: string, field: string, v: unknown): Pt => {
   const a = v as readonly unknown[];
   return { x: finite(cmd, `${field}[0]`, a[0]), y: finite(cmd, `${field}[1]`, a[1]), z: finite(cmd, `${field}[2]`, a[2]) };
 };
-/** 跑老操作：抛了 = 带原因再抛（规矩 ④）。 */
-function attempt<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) { return refuse(cmd, `the old kernel refused: ${msg(e)}`); } }
-function finish(cmd: string, w: AssetWriter, p: WritePass, g: Guid, work: KernelWork): AddedRows {
-  try { return writeBack(w, p, g, work); } catch (e) { return refuse(cmd, msg(e)); }
-}
-/** 选区三样（点 / 边 / 面），至少一样不空。 */
-function selection(cmd: string, work: KernelWork, a: Args) {
-  const s = { verts: ids(cmd, work, "point", a.points, "points"), edges: ids(cmd, work, "edge", a.edges, "edges"), faces: ids(cmd, work, "face", a.faces, "faces") };
-  if (!s.verts.length && !s.edges.length && !s.faces.length) cancel(cmd, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
-  return s;
-}
-
 /** 开实现一（几何引擎写在这样东西的表上）：交给算法的 mesh、留给胶水的 glue（写列的口、这条命令的账）。东西不在 / 认不出 = 抛。 */
 function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid): { readonly mesh: EditMesh; readonly glue: MeshGlue } {
   if (!w.has(g)) cancel(cmd, "assetNotFound", { guid: g }, `guid: ${g} is not in this file`);
@@ -104,7 +71,7 @@ function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid): { readonly 
   opened.push(r.glue);
   return r;
 }
-/** 行号（规矩 ①，新内核这一边）：不是整数、不是活的、给了两遍 = 抛；边上同一对点的两行算同一条边，也算给了两遍（和转接一样）。 */
+/** 行号（规矩 ①）：不是整数、不是活的、给了两遍 = 说一句；边上同一对点的两行算同一条边，也算给了两遍。 */
 function rowsOf(cmd: string, A: MeshView, d: Dom, v: unknown, field: string): number[] {
   const out: number[] = [], seen = new Set<number>(), pairs = new Set<string>();
   for (const r of v === undefined ? [] : Array.from(v as ArrayLike<number>)) {
@@ -136,18 +103,17 @@ const ROWS = (what: string, optional = false): Param => ({ shape: { kind: "numbe
 const NUM: Shape = { kind: "number" };
 const VEC3: Shape = { kind: "tuple", of: [NUM, NUM, NUM] };
 
-/** 十二条命令登记进一本登记册。 */
+/** 十六条命令登记进一本登记册。 */
 export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): void {
   const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) =>
     reg.define({ name, tier: "high", doc, params, run: (w, p, a, comment) => {
-      const outerOpened = opened, outerSaid = said;
-      opened = []; said = [];
+      const outerOpened = opened;
+      opened = [];
       try {
         const out = run(w, p, a as Args, name);
         for (const gl of opened) for (const c of gl.book.comments) comment(c);   // 中间层的话接到元婴的口上
-        for (const c of said) comment(c);
         return out;
-      } finally { opened = outerOpened; said = outerSaid; }
+      } finally { opened = outerOpened; }
     } });
 
   def("mesh.addPrimitive", "Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) to the freeform geometry; lengths in meters.", {
@@ -289,19 +255,45 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
-  def("mesh.deleteElements", "Deletes points / edges / faces: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too; dissolve = remove them and merge what was around them.", {
+  def("mesh.deleteElements", "Deletes points / edges / faces the way Blender's Delete menu does: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too.", {
     guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
-    dissolve: { shape: { kind: "boolean" }, optional: true, doc: "Dissolve instead of delete (default false)." },
   }, (w, p, a, C) => {
-    if (a.dissolve === true) {   // 溶解（并面 / 并边）这一刀还在转接上：新内核还没有并面、并边这两个原子
-      const work = load(C, w, a.guid as Guid), s = selection(C, work, a);
-      attempt(C, () => deleteSelection(work.kernel, s, true));
-      return finish(C, w, p, a.guid as Guid, work);
-    }
     const { mesh } = meshOf(C, w, p, a.guid as Guid);
     const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     atomic(C, () => deleteElements(mesh, faces, edges, points));
+    return NONE;
+  });
+
+  // 2026-11-28（Claude Fable 5.2，上岸表第 14 件前一半）：溶解从 mesh.deleteElements 的开关拆成自己的命令，换到新的底层动作（src/freeform/ops/dissolve.ts，照 Blender 的 bmo_dissolve.cc）
+  def("mesh.dissolve", "Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / Faces do (bmo_dissolve.cc): removes them and joins what was around them, without leaving a hole. Points first, then edges, then faces.", {
+    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+    useVerts: { shape: { kind: "boolean" }, optional: true, doc: "Also dissolve points left with exactly two edges. Edges: default true; faces: default false. Blender's use_verts." },
+    faceSplit: { shape: { kind: "boolean" }, optional: true, doc: "Points and edges: first split the corners off the surrounding faces, so those faces are not joined into one (default false). Blender's use_face_split." },
+    boundaryTear: { shape: { kind: "boolean" }, optional: true, doc: "Points only: on an open border, remove the corner instead of joining across it (default false). Blender's use_boundary_tear." },
+    angleThreshold: { shape: NUM, optional: true, doc: "Edges only: with useVerts, do not dissolve a point where its two edges turn by more than this, radians (0 to pi; default pi = no limit). Blender's angle_threshold." },
+  }, (w, p, a, C) => {
+    const flag = (k: string): boolean | undefined => (has(a, k) ? a[k] === true : undefined);
+    const angle = has(a, "angleThreshold") ? finite(C, "angleThreshold", a.angleThreshold) : undefined;
+    if (angle !== undefined && !(angle >= 0 && angle <= Math.PI + 1e-9)) fail(C, `angleThreshold: ${angle} must be from 0 to pi`);
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
+    if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    atomic(C, () => {
+      let changed = false;
+      if (points.length) changed = dissolveVerts(mesh, points, { faceSplit: flag("faceSplit"), boundaryTear: flag("boundaryTear") }) || changed;
+      const es = edges.filter((e) => mesh.edgeAlive(e));
+      if (es.length) changed = dissolveEdges(mesh, es, { useVerts: flag("useVerts"), faceSplit: flag("faceSplit"), angleThreshold: angle }) || changed;
+      const fs = faces.filter((f) => mesh.faceAlive(f));
+      if (fs.length) {
+        const joined = dissolveFaces(mesh, fs, { useVerts: flag("useVerts") });
+        changed = changed || joined.length > 0;
+        const live = joined.filter((f) => mesh.faceAlive(f));   // Blender：并成的面选上（region.out）
+        if (live.length) glue.columns.write("face", "select", "bool", live, live.map(() => 1));
+      }
+      // 不许悄悄什么都没做（第四十九刀）：一样都溶不了（边上不是正好两张面、点是孤立的、面不挨着……）= 说一句
+      if (!changed) mesh.comment({ code: "nothingToDissolve", points: points.length, edges: edges.length, faces: faces.length });
+    });
     return NONE;
   });
 
@@ -443,15 +435,41 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
-  def("mesh.mergePoints", "Merges points into one: at their center, at the first one given, or at a position in meters.", {
+  // 2026-11-28（Claude Fable 5.2，上岸表第 14 件前一半）：合并点从老内核换到新的底层动作（src/freeform/ops/merge.ts，照 Blender 的 bmo_removedoubles.cc）；加塌缩、按距离合并两条
+  /** 合并三条共用的收尾：留下的点选上（Blender 合并时把选中并过去）；一个点都没并 = 说一句。 */
+  const merged = (mesh: EditMesh, glue: MeshGlue, r: MergeResult, moved = false): AddedRows => {
+    const live = r.points.filter((x) => mesh.pointAlive(x));
+    if (r.merged > 0 && live.length) glue.columns.write("point", "select", "bool", live, live.map(() => 1));
+    if (r.merged === 0 && !moved) mesh.comment({ code: "nothingToMerge" });
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
+  };
+  def("mesh.mergePoints", "Merges points into one the way Blender's Merge does (pointmerge): at their center, at the first or the last one given, or at a position in meters (Blender's At Cursor). The point with the lowest row is the one left.", {
     guid: GUID, points: ROWS("the points to merge (two or more)"),
-    target: { shape: { kind: "json" }, doc: "\"center\", \"first\", or [x, y, z] in meters." },
+    target: { shape: { kind: "json" }, doc: "\"center\", \"first\", \"last\", or [x, y, z] in meters." },
   }, (w, p, a, C) => {
-    const work = load(C, w, a.guid as Guid), vs = ids(C, work, "point", a.points, "points");
-    if (vs.length < 2) cancel(C, "tooFewElements", { kind: "point", need: 2, got: vs.length }, "points: give two or more points");
-    const t = a.target === "center" || a.target === "first" ? a.target : Array.isArray(a.target) && a.target.length === 3 ? vec(C, "target", a.target) : fail(C, "target: \"center\", \"first\" or [x, y, z]");
-    attempt(C, () => mergeVerts(work.kernel, vs, t));
-    return finish(C, w, p, a.guid as Guid, work);
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
+    if (ps.length < 2) cancel(C, "tooFewElements", { kind: "point", need: 2, got: ps.length }, "points: give two or more points");
+    const t = a.target;
+    const co: readonly [number, number, number] = t === "center" ? centerOf(mesh, ps) : t === "first" ? mesh.pointAt(ps[0]) : t === "last" ? mesh.pointAt(ps[ps.length - 1])
+      : Array.isArray(t) && t.length === 3 ? (() => { const v = vec(C, "target", t); return [v.x, v.y, v.z] as const; })() : fail(C, "target: \"center\", \"first\", \"last\" or [x, y, z]");
+    return atomic(C, () => merged(mesh, glue, pointMerge(mesh, ps, co), true));
+  });
+  def("mesh.collapseEdges", "Collapses edges the way Blender's Merge > Collapse does (bmo_collapse_exec): each connected group of the given edges shrinks to one point at its center.", {
+    guid: GUID, edges: ROWS("the edges to collapse"),
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
+    return atomic(C, () => merged(mesh, glue, collapseEdges(mesh, es)));
+  });
+  def("mesh.mergeByDistance", "Merges points closer than a distance the way Blender's Merge > By Distance does (remove_doubles): each group merges into one point, which stays where it was.", {
+    guid: GUID, points: ROWS("the points to look among (two or more)"),
+    distance: { shape: NUM, optional: true, doc: "Merge distance, meters (0 or more; default 0.0001, as in Blender)." },
+  }, (w, p, a, C) => {
+    const dist = has(a, "distance") ? finite(C, "distance", a.distance) : 0.0001;
+    if (dist < 0) fail(C, `distance: ${dist} must be 0 or more`);
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
+    if (ps.length < 2) cancel(C, "tooFewElements", { kind: "point", need: 2, got: ps.length }, "points: give two or more points");
+    return atomic(C, () => merged(mesh, glue, removeDoubles(mesh, ps, dist)));
   });
 
   def("mesh.fillFaces", "Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.", {
@@ -491,5 +509,5 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   });
 }
 
-/** 自由建模的登记：只登命令（mesh.* 十二条），不交规矩、不建表。形状就是 lib/document 的 Registration（新的线里别的库不许 import lib/document，这里照形状写）。 */
+/** 自由建模的登记：只登命令（mesh.* 十六条），不交规矩、不建表。形状就是 lib/document 的 Registration（新的线里别的库不许 import lib/document，这里照形状写）。 */
 export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });
