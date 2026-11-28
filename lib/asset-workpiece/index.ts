@@ -365,7 +365,7 @@ function derivedEditTimeNow(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec): 
   };
 }
 /** 放进表的派生列一律带「不进记录」（2026-11-28 Claude Fable 5.2）。 */
-function unrecordedCols(cs: readonly ColumnInit[]): ColumnInit[] { return cs.map((c) => ({ ...c, spec: { ...c.spec, unrecorded: true } })); }
+function excludedCols(cs: readonly ColumnInit[]): ColumnInit[] { return cs.map((c) => ({ ...c, spec: { ...c.spec, excludedInUndoHistory: true } })); }
 /** 这样东西现在表里挂着的派生列，按 domain（第 66 刀：出编辑态时拿掉、进之前清干净用）。 */
 function derivedEditTimePresent(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -816,8 +816,8 @@ export class AssetWorkpiece {
           const tb = inner.tables.table(`${guid}/${dm}`);
           if (!tb) continue;
           for (const c of tb.columns()) {
-            if (!c.unrecorded) continue;
-            if (!sp || !sp.columns.includes(`${dm}.${c.name}`)) throw new Error(`commit: ${guid} ${dm}.${c.name} is marked unrecorded but is not a registered derivedEditTime column of type ${dd._type}`);
+            if (!c.excludedInUndoHistory) continue;
+            if (!sp || !sp.columns.includes(`${dm}.${c.name}`)) throw new Error(`commit: ${guid} ${dm}.${c.name} is marked excludedInUndoHistory but is not a registered derivedEditTime column of type ${dd._type}`);
             if (!keep) tb.removeColumn(pass, c.name);
           }
         }
@@ -945,7 +945,7 @@ export class AssetWorkpiece {
       if (typeof b === "string") return b;
       const built = b === null ? new Map<string, ColumnInit[]>() : derivedEditTimeBuilt(inner, guid, sp, b);   // 先查完再动
       for (const [dm, cs] of derivedEditTimePresent(inner, guid, sp)) inner.tables.unloadColumns(`${guid}/${dm}`, cs);   // 不该有；有就清掉重建
-      for (const [dm, cs] of built) inner.tables.loadColumns(`${guid}/${dm}`, unrecordedCols(cs));
+      for (const [dm, cs] of built) inner.tables.loadColumns(`${guid}/${dm}`, excludedCols(cs));
     }
     this.#editing.add(guid);
     return null;
@@ -961,7 +961,7 @@ export class AssetWorkpiece {
       if (!sp || derivedEditTimePresent(inner, g, sp).size) continue;
       const b = sp.build(this.reader, g);
       if (typeof b === "string") { this.#editing.delete(g); continue; }
-      if (b !== null) for (const [dm, cs] of derivedEditTimeBuilt(inner, g, sp, b)) inner.tables.loadColumns(`${g}/${dm}`, unrecordedCols(cs));
+      if (b !== null) for (const [dm, cs] of derivedEditTimeBuilt(inner, g, sp, b)) inner.tables.loadColumns(`${g}/${dm}`, excludedCols(cs));
     }
   }
   /** 出编辑态：没有一步开着才能叫。从单子拿掉，派生列从表里拿掉（不是一步、不进账）。不在 = 什么都不做。 */

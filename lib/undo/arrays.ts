@@ -55,7 +55,7 @@ export interface ColumnSpec {
   /** 不进记录（2026-11-28 Claude Fable 5.2）：这一列是从别的列算得出来的缓存。一步之内和别的列一样（照常记账；退回记号、取消照格子放回；落定填洞照搬）；
    *  封撤销记录时不带它（它的格、它的加减、它在列顺序里的位置都不记）。对调（撤销、重做、落定失败回滚）搬不了它，所以每一次对调开头
    *  把容器里所有这种列从表上卸掉：容器里不会留着和别的列对不上的缓存，要它的人看到「列不在」自己从头装（loadColumns）。 */
-  readonly unrecorded?: boolean;
+  readonly excludedInUndoHistory?: boolean;
 }
 /** 写之前交给核心的 where：这一下写在哪张表的哪一列。不是对着一列的写 = column 是 null。 */
 export interface ArraysWriteSite { readonly table: string; readonly column: string | null }
@@ -125,7 +125,7 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
     if (s.optional !== true) throw new Error(`${where}: index column ${s.name} must be optional (an empty cell points at nothing; there is no row-number default)`);
   }
   else if (s.of !== undefined) throw new Error(`${where}: of is only for index columns (this one is ${s.type})`);
-  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.type === "index" ? { of: s.of } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}), ...(s.unrecorded ? { unrecorded: true } : {}) };
+  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.type === "index" ? { of: s.of } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}), ...(s.excludedInUndoHistory ? { excludedInUndoHistory: true } : {}) };
   return Object.freeze(out);
 }
 function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where: string): void {
@@ -804,21 +804,21 @@ export class Arrays implements WorkpieceComponent<Rec> {
     if (this._devChecks) { if (!rec) this._checkAliveAsAtStart(); this._takeAlivePhoto(); }
     // 性质（开发时每步查）：撤销记录里没有不进记录的列
     if (this._devChecks && rec) for (const p of rec.per) {
-      for (const c of p.cells) if (c.col.spec.unrecorded) throw new Error(`arrays ${this.name}.${p.tab.name}: the undo record carries cells of unrecorded column ${c.col.spec.name}`);
-      for (const c of p.cols) if (c.col?.spec.unrecorded || p.tab._cols.get(c.name)?.spec.unrecorded) throw new Error(`arrays ${this.name}.${p.tab.name}: the undo record carries unrecorded column ${c.name}`);
+      for (const c of p.cells) if (c.col.spec.excludedInUndoHistory) throw new Error(`arrays ${this.name}.${p.tab.name}: the undo record carries cells of excludedInUndoHistory column ${c.col.spec.name}`);
+      for (const c of p.cols) if (c.col?.spec.excludedInUndoHistory || p.tab._cols.get(c.name)?.spec.excludedInUndoHistory) throw new Error(`arrays ${this.name}.${p.tab.name}: the undo record carries excludedInUndoHistory column ${c.name}`);
     }
     this._log = []; this._marks = []; this._segs = [this._book(K_SEG)]; this._step = this._book(K_STEP);
     return rec ? { rec } : null;
   }
   /** 对调开头：不进记录的列都卸掉（挂着的每张表、这一条记录里带着的每张表）。不进账、不进记录。 */
-  private _dropUnrecorded(rec: Rec): void {
+  private _dropExcludedInUndoHistory(rec: Rec): void {
     const tabs = new Set<Tab>(this._tables.values());
     for (const t of rec.tables) if (t.tab) tabs.add(t.tab);
     for (const p of rec.per) tabs.add(p.tab);
     for (const tab of tabs) {
       let hit = false;
       for (const [n, col] of [...tab._cols]) {
-        if (!col.spec.unrecorded) continue;
+        if (!col.spec.excludedInUndoHistory) continue;
         const on = this._tables.get(tab.name) === tab;
         if (!hit && on) this._dropViews(tab);
         hit = true;
@@ -829,7 +829,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     }
   }
   swap(rec: Rec): Rec {
-    this._dropUnrecorded(rec);
+    this._dropExcludedInUndoHistory(rec);
     const back: Rec = { tables: [], tableOrder: rec.tableOrder ? this.names().slice() : null, per: [] };
     for (const { name } of rec.tables) back.tables.push({ name, tab: this._tables.get(name) });
     for (const p of rec.per) {
@@ -884,7 +884,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     if (this._devChecks) {
       for (const [tab, cols, rows] of checked) this._checkDeadZero(tab, cols, rows); this._takeAlivePhoto();
       // 性质：对调完，挂着的表上没有不进记录的列
-      for (const t of this._tables.values()) for (const c of t._cols.values()) if (c.spec.unrecorded) throw new Error(`arrays ${this.name}.${t.name}: unrecorded column ${c.spec.name} survived a swap`);
+      for (const t of this._tables.values()) for (const c of t._cols.values()) if (c.spec.excludedInUndoHistory) throw new Error(`arrays ${this.name}.${t.name}: excludedInUndoHistory column ${c.spec.name} survived a swap`);
     }
     return back;
   }
@@ -1035,7 +1035,7 @@ function buildRec(a: Arrays, base: Base): Rec | null {
   for (const tab of touched) {
     const cb = base.cols.get(tab);
     // 不进记录的列：加了、拿掉了、格子变了、排在第几个都不记
-    const unrec = (n: string): boolean => (tab._cols.get(n) ?? cb?.get(n))?.spec.unrecorded === true;
+    const unrec = (n: string): boolean => (tab._cols.get(n) ?? cb?.get(n))?.spec.excludedInUndoHistory === true;
     const cols = [...(cb ?? [])].filter(([n, c]) => c !== tab._cols.get(n) && !unrec(n)).map(([name, col]) => ({ name, col }));
     const ob = base.colOrder.get(tab)?.filter((n) => !unrec(n));
     const colOrder = ob && ob.join("\u0000") !== [...tab._cols.keys()].filter((n) => !unrec(n)).join("\u0000") ? ob : null;
@@ -1050,7 +1050,7 @@ function buildRec(a: Arrays, base: Base): Rec | null {
     // 同样连被拿掉、被换掉的列也比
     const colsHere = new Set<Col>([...tab._cols.values(), ...startCols, ...[...base.cells.keys()].filter((c) => c.tab === tab)]);
     for (const col of colsHere) {
-      if (col.spec.unrecorded) continue;
+      if (col.spec.excludedInUndoHistory) continue;
       const atStart = startCols.has(col);
       const bk = base.cells.get(col), w = col.w;
       // 攒在定长的数组里（够装下账上的行 + 搬走的行；第二十五刀第 3 段），最后交刚好这么长的一份

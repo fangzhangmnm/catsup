@@ -24,7 +24,7 @@ export declare const ADJACENCY_SPECS: Readonly<{
         of: string;
         width: number;
         optional: true;
-        unrecorded: true;
+        excludedInUndoHistory: true;
     }[];
 }>;
 /** 从真相从头建派生列（现在只有 corner.edge）。一张几何的表（点 / 边 / 角 / 面）都没有 = null（这一样没有这几列：根、空网格）。读不懂、违反两条新规矩 = 交回原因。
