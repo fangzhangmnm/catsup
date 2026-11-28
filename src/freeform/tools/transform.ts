@@ -6,7 +6,11 @@
 //   · 打数：移动 = 长度（沿锁着的轴；没锁 = 沿拖出来的方向）、旋转 = 角度、缩放 = 倍数（controller/units.ts parseQuantity，原样）；
 //   · 按下的三分法：按在选区上或空处 = 动选区；按在选区外的东西上 = 动它，落定的那一步里选区换成它（clickCalls replace）；
 //   · 键盘起手（第四十一刀，beginAtCursor = 老的 startModal）：不拾取，只动选区（没选区 = 起不了），抓的点 = 选区中心，起点 = 光标最后的位置；
-//   · 缩放：起点离中心太近时在起点后面 40 px 立一个虚中心，同老的（旋转不用，绕变换中心量角）。软选择、沿边滑、拖框不在这一刀。
+//   · 缩放：起点离中心太近时在起点后面 40 px 立一个虚中心，同老的（旋转不用，绕变换中心量角）。沿边滑、拖框不在这一刀。
+//   · 软选择（2026-11-28 Claude Opus 5.5，上岸表第 14 件剩下的；照 Blender 的比例编辑）：配置表那一组共用的（开关 / 半径 / 衰减 / 只沿连着的 / 按视线投影）。
+//     按下那一刻算一次每个没选中的点离选区多远（src/freeform/ops/proportional.ts，世界里量），按距离排好；每一帧只取半径以内那一段（二分），
+//     照 Blender 的系数算每个点：移动乘位移、旋转乘角度（transform_mode_rotate.cc angle * factor）、缩放乘位移（transform_mode.cc vec * factor），
+//     交 mesh.movePoints（每个点的新位置）。半径圈画在变换中心、垂直于视线（Blender 也是这样画）。半径在手势中途改（[ ]）下一帧起作用。
 //   · 操纵手柄（大刀第四十二刀；底座管，handles.ts）：按在把手上 = ctx.grip——不拾取、动选区，抓的点 = 选区中心；
 //     锁的先后照老的：X / Y / Z 键的锁 > 这一下按着的把手（那根轴 / 那个面）> 不锁；中心把手 = 这把工具的默认做法（移动 = 随手拖、旋转 = 绕视线、缩放 = 等比）。
 //     三把都接上（第 4 步移动、第 5 步旋转 / 缩放）；量法和不按把手时一样，只是锁换成了把手给的那根轴 / 那个面。
@@ -18,7 +22,9 @@ import { clickCalls } from "../../select/index.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock, rotateLock, scaleLock } from "../../controller/axis-apply.ts";
 import { parseQuantity } from "../../controller/units.ts";
-import { axisNameOf, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../tools/tool.ts";
+import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
+import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
+import { axisNameOf, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../tools/tool.ts";
 
 const SCALE_REF_PX = 40, ROT_STEP = Math.PI / 12, SCALE_STEP = 0.1;
 type Kind = "move" | "rotate" | "scale";
@@ -29,6 +35,7 @@ const mul = (a: M34, b: M34): M34 => {   // a ∘ b
   return o;
 };
 const translate = (d: Pt3): M34 => [1, 0, 0, d.x, 0, 1, 0, d.y, 0, 0, 1, d.z];
+const IDENT: M34 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const around = (c: Pt3, lin: number[]): M34 => {   // p ↦ c + L (p − c)
   const t = apply([lin[0], lin[1], lin[2], 0, lin[3], lin[4], lin[5], 0, lin[6], lin[7], lin[8], 0], c);
   return [lin[0], lin[1], lin[2], c.x - t.x, lin[3], lin[4], lin[5], c.y - t.y, lin[6], lin[7], lin[8], c.z - t.z];
@@ -77,22 +84,75 @@ function makeTool(kind: Kind): Tool {
       const Minv = inv(M);
       let last = at;
       const verb = kind === "move" ? "移动" : kind === "rotate" ? "旋转" : "缩放";
-      const callsFor = (A: M34): readonly Call[] => [...adopt, { name: "mesh.transformPoints", args: { guid: layer, points: rows, xform: mul(Minv, mul(A, M)) } }];
-      const guideFor = (dir: Pt3 | null, through: Pt3) => { if (dir) ctx.guides([{ a: add3(through, scale3(dir, -1000)), b: add3(through, scale3(dir, 1000)), axis: axisNameOf(dir, ctx.world().frame) }]); };
-      const solve = (c: ToolCtx, s: PointerSample, typed: number | null): M34 => {
+      // ---- 软选择（见文件头）：按下这一刻算一次距离，按距离排好 ----
+      const opt0 = ctx.config.options, soft = opt0.proportional === true ? prepareSoft() : null;
+      function prepareSoft() {
+        const view = meshViewOf(ctx.reader, layer);
+        if (!view) return null;
+        const picked = new Set(rows), vd = r0.dir;
+        const dist = opt0.proportionalConnected === true ? connectedDistances(view, M, picked)
+          : straightDistances(view, M, picked, opt0.proportionalProjected === true ? [vd.x, vd.y, vd.z] : null);
+        const order = [...dist].filter(([p, d]) => !picked.has(p) && Number.isFinite(d)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+        const pts = order.map((x) => x[0]), ds = order.map((x) => x[1]), loc = new Float64Array(3 * pts.length);
+        view.pointsAt(pts, loc);
+        const wld = pts.map((_, i) => apply(M, { x: loc[3 * i], y: loc[3 * i + 1], z: loc[3 * i + 2] }));
+        return { pts, ds, wld, rand: pts.map(() => Math.random()) };   // 随机衰减：每个点一个数，这一下手势里不变（Blender 每次变换开头取种子）
+      }
+      let softN = 0, softNote = "";
+      const softNow = new Set<number>();
+      /** 这一帧半径以内的软点（d ≤ R：Blender d > R 才不动；常数衰减在 d = R 也是 1）。 */
+      const softFrame = (c: ToolCtx) => {
+        softNow.clear(); softN = 0; softNote = "";
+        if (!soft) return;
+        const R = Number(c.config.options.proportionalSize), ds = soft.ds;
+        let lo = 0, hi = ds.length;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (ds[m] <= R) lo = m + 1; else hi = m; }
+        softN = lo;
+        for (let i = 0; i < softN; i++) softNow.add(soft.pts[i]);
+        const fl = String(c.config.options.proportionalFalloff), lab = ({ smooth: "平滑", sphere: "球", root: "根", inverseSquare: "反平方", sharp: "尖", linear: "线性", constant: "常数", random: "随机" } as Record<string, string>)[fl] ?? fl;
+        softNote = ` · 软选择 ${R} m（${lab}，带动 ${softN} 个点）`;
+      };
+      const local = (p: Pt3) => apply(Minv, p);
+      const callsFor = (xf: (w: number) => M34, c: ToolCtx): readonly Call[] => {
+        if (!soft) return [...adopt, { name: "mesh.transformPoints", args: { guid: layer, points: rows, xform: mul(Minv, mul(xf(1), M)) } }];
+        const A1 = xf(1), pts = [...rows], xyz: number[] = [];
+        for (const p of baseW) { const q = local(apply(A1, p)); xyz.push(q.x, q.y, q.z); }
+        const fl = String(c.config.options.proportionalFalloff) as Falloff, R = Number(c.config.options.proportionalSize);
+        const kindOk = (FALLOFFS as readonly string[]).includes(fl);
+        for (let i = 0; i < softN; i++) {
+          const w = kindOk ? falloff(fl, soft.ds[i], R, soft.rand[i]) : 0;
+          if (!(w > 0)) continue;
+          const q = local(apply(xf(w), soft.wld[i]));
+          pts.push(soft.pts[i]); xyz.push(q.x, q.y, q.z);
+        }
+        return [...adopt, { name: "mesh.movePoints", args: { guid: layer, points: pts, meters: xyz } }];
+      };
+      /** 这一帧的辅助线：锁着的轴（有的话）+ 软选择的半径圈（垂直于视线，过变换中心）。 */
+      const guideFor = (c: ToolCtx, s: PointerSample, dir: Pt3 | null, through: Pt3) => {
+        const out: Guide[] = [];
+        if (dir) out.push({ a: add3(through, scale3(dir, -1000)), b: add3(through, scale3(dir, 1000)), axis: axisNameOf(dir, c.world().frame) });
+        if (soft) {
+          const R = Number(c.config.options.proportionalSize), n = normalize3(s.pf.ray(s.x, s.y, s.vp).dir);
+          const t = Math.abs(n.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }, u = normalize3(cross3(n, t)), v = cross3(n, u), K = 48;
+          const at = (k: number) => add3(pivot, add3(scale3(u, R * Math.cos(2 * Math.PI * k / K)), scale3(v, R * Math.sin(2 * Math.PI * k / K))));
+          for (let k = 0; k < K; k++) out.push({ a: at(k), b: at(k + 1), axis: null });
+        }
+        if (out.length) c.guides(out);
+      };
+      const solve = (c: ToolCtx, s: PointerSample, typed: number | null): ((w: number) => M34) => {
         const snapOn = c.config.snapBase !== s.mods.shift;
         if (kind === "move") {
           const kk = moveLock(c.lock), k = kk.axis || kk.plane || !c.grip ? kk : { axis: c.grip.axis, plane: c.grip.plane }; let d: Pt3;
-          const t = snapOn && typed === null ? c.snapFreeform(s, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
+          const t = snapOn && typed === null ? c.snapFreeform(s, { has: (e) => e.asset === layer && e.domain === "point" && (moving.has(e.row) || softNow.has(e.row)) }) : null;
           if (t) { d = sub3(t.p, handle); if (k.axis) d = scale3(k.axis, dot3(d, k.axis)); else if (k.plane) d = sub3(d, scale3(k.plane, dot3(d, k.plane))); c.mark({ at: t.p, kind: t.kind }); }
           else { const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp); d = dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, k, dragMaxLen(r0, top, bot, grab)).d; }
           if (typed !== null) { const dir = k.axis ?? (len3(d) > 1e-9 ? normalize3(d) : null); d = dir ? scale3(dir, typed) : { x: 0, y: 0, z: 0 }; }
-          guideFor(kk.axis, grab);
-          c.hint(`${verb} ${len3(d).toFixed(4)} m${c.grip ? `（手柄：${c.grip.say}）` : ""}`);
-          return translate(d);
+          guideFor(c, s, kk.axis, grab);
+          c.hint(`${verb} ${len3(d).toFixed(4)} m${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
+          return (w) => translate(scale3(d, w));   // 软选择：位移乘系数（Blender transform_mode_translate.cc）
         }
         const ps = s.pf.project?.(pivot, s.vp);
-        if (!ps) return translate({ x: 0, y: 0, z: 0 });
+        if (!ps) return () => translate({ x: 0, y: 0, z: 0 });
         let d0 = { x: at.x - ps.x, y: at.y - ps.y };
         const L0 = Math.hypot(d0.x, d0.y);
         if (L0 < SCALE_REF_PX) d0 = L0 > 1e-6 ? { x: d0.x / L0 * SCALE_REF_PX, y: d0.y / L0 * SCALE_REF_PX } : { x: SCALE_REF_PX, y: 0 };
@@ -102,25 +162,27 @@ function makeTool(kind: Kind): Tool {
           let th = a0 - a1; if (dot3(axis, toCam) < 0) th = -th; th = Math.atan2(Math.sin(th), Math.cos(th));
           if (snapOn) th = Math.round(th / ROT_STEP) * ROT_STEP;
           if (typed !== null) th = typed;
-          guideFor(k.axis, pivot);
-          c.hint(`${verb} ${(th * 180 / Math.PI).toFixed(1)}°${c.grip ? `（手柄：${c.grip.say}）` : ""}`);
-          return around(pivot, rot(axis, th));
+          guideFor(c, s, k.axis, pivot);
+          c.hint(`${verb} ${(th * 180 / Math.PI).toFixed(1)}°${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
+          return (w) => around(pivot, rot(axis, th * w));   // 软选择：角度乘系数（Blender transform_mode_rotate.cc）
         }
         const k = scaleLock(c.lock), keyed = !!(k.axis || k.plane), ax = keyed ? k.axis : c.grip?.axis ?? null, pn = keyed ? k.plane : c.grip?.plane ?? null, o = { x: at.x - d0.x, y: at.y - d0.y };
         let f = Math.hypot(s.x - o.x, s.y - o.y) / Math.hypot(d0.x, d0.y);
         if (snapOn) f = Math.round(f / SCALE_STEP) * SCALE_STEP;
         if (typed !== null) f = typed;
-        guideFor(k.axis, pivot);
-        c.hint(`${verb} ×${f.toFixed(3)}${c.grip ? `（手柄：${c.grip.say}）` : ""}`);
-        return around(pivot, scl(f, ax, pn));
+        guideFor(c, s, k.axis, pivot);
+        c.hint(`${verb} ×${f.toFixed(3)}${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
+        const A = around(pivot, scl(f, ax, pn));
+        return (w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x);   // 软选择：位移乘系数 = 和单位阵按系数插（Blender transform_mode.cc vec * factor）
       };
       const g: ToolGesture = {
         label: verb,
-        frame(c, s) { last = s; return callsFor(solve(c, s, null)); },
+        frame(c, s) { last = s; softFrame(c); return callsFor(solve(c, s, null), c); },
         typed(c, text) {
           const v = parseQuantity(text, { q: kind === "move" ? "length" : kind === "rotate" ? "angle" : "factor" });
-          if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return callsFor(solve(c, last, null)); }
-          return callsFor(solve(c, last, v));
+          softFrame(c);
+          if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return callsFor(solve(c, last, null), c); }
+          return callsFor(solve(c, last, v), c);
         },
       };
       return g;

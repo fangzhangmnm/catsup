@@ -363,3 +363,36 @@
 > - 没升版本号：这条分支只在本机，今天这条分支上别的提交也都没升；合回主线、发开发版时一起升。
 > - 上岸表第 14 件里还剩：选成环、扩选、软选择。
 
+
+### 上岸表第 14 件剩下的：选成环、扩选、软选择（做完的记录）
+
+> 2026-11-28，Claude Opus 5.5。user：「catsup: 加上选成环、扩选、软选择」。旧设计（老内核 `src/mesh/select-loop.ts`、`select-grow.ts`、`soft-select.ts`）没沿用：老的是自己写的规矩，这次照 Blender 4.5.0 源码一段一段搬。新下的源码在 `~/jupyter/third-party/blender-source/select-transform/`（editmesh_select.cc、editmesh_utils.cc、transform_*.cc）；走法在 `knife-loopcut/bmesh_walkers_impl.cc`，扩选在 `delete-cleanup/bmo_utils.cc`。
+>
+> **做了的**：
+> - **选成环** `mesh.selectLoop`（照 mouse_mesh_loop）：给点中的边 / 点 / 面。边 = 边环（BMW_EDGELOOP，含「多边形当轴」、裸线、边界）；挂三张以上面的边走非流形的环；边界边上边环已经全选着 = 换成整圈边界、再点换回来（同 Blender）；`ring` = 边圈（BMW_EDGERING）；点 = 那一圈的点（Blender 的点模式）；面 = 面环（BMW_FACELOOP）。点和面要先找起头的边：Blender 找离光标最近的边，这里在那个点 / 那张面自己的边里找离光标视线最近的（工具交视线，换到这份几何自己的坐标里）。`mode: toggle` = Blender 的 Shift+Alt。算法 `src/freeform/ops/select-walk.ts`。
+> - **扩选 / 缩选** `mesh.selectMore` / `mesh.selectLess`（照 EDBM_select_more / less + bmo_region_extend，Face Step 默认开）。
+> - **软选择**：算法 `src/freeform/ops/proportional.ts`（直线距离 = set_prop_dist、只沿连着的 = transform_convert_mesh_connectivity_distance 连测地线那一步、八种衰减 = calculatePropRatio）；移动 / 旋转 / 缩放（`src/freeform/tools/transform.ts`）按下时算一次距离、按距离排好，每帧二分取半径以内那一段，照 Blender 的系数：移动乘位移、旋转乘角度、缩放乘位移。每个点挪的不一样，一个仿射变换说不了，所以加了命令 `mesh.movePoints`（点名的点挪到给的位置）。拖的时候画半径圈，提示行说半径和带动了几个点。
+> - **界面**：选择工具 Alt 点 = 选成环，Shift+Alt = 翻，Ctrl+Alt = 边圈（`src/tools/select.ts`，只认命令的名字，不 import 模块）；Ctrl+小键盘加 / 减 = 扩选 / 缩选，没有小键盘时 Ctrl+= / Ctrl+-（键表 `src/controller/keymap.ts`，`chordOf` 给小键盘的加减起了名字）；O = 软选择开关、[ ] = 半径乘 / 除 1.1（Blender 滚轮调半径的倍数），工具条上有开关、半径、衰减、只沿连着的、按视线投影五格。
+> - **配置表加了「几把工具共用一个值」**（`src/controller/tool-config.ts` 的 `share`）：软选择是移动 / 旋转 / 缩放共用的（Blender 的工具设置那一类）。值存在工作台 tool_options 里和工具并列的一行；工具读到的、工具条画的都和以前一样从这把工具那一行来，读写函数替它们转过去。以后变换中心、吸附这类共用设置也走它。守卫在 test/tool-base.test.ts。
+> - **指针样本多了单独的 Ctrl 位**（`src/app/pointer-route.ts` 的 `ctrlKey`）：原来 Ctrl 和 Alt 并成一个「复制」位，按着 Alt 时分不出 Ctrl，Ctrl+Alt 认不出来。
+>
+> **给元婴加的口**：没有。
+>
+> **和 Blender 不一样的**：
+> - 我们的点、边、面三列选中各记各的，Blender 是联动的（选了面它的边和点也算选中）。所以：选成环按点中的是哪一种决定选哪一种（Blender 看选择模式）；扩选 / 缩选三种各照 Blender 那一种模式算一遍；选边环只写边，不顺手选两头的点。
+> - 没有「藏起来」：Blender 每一步都跳过藏着的元素，我们的网格还没有这个功能（hide_edge 是边的显示标记，不是这个），所以不查。以后做「藏起来」要回来补这几处。
+> - 点中面 / 点时找起头的边，按离视线的距离、不是严格的屏幕距离；候选只是一张面或一个点上的几条边，深度差不多，排出来的先后一样。
+> - 软选择的随机衰减每次手势开头取一次随机数（Blender 用时间做种子，也是每次变换不同）。手势里按 O 从下一下起作用；Blender 能在拖的中途开关。半径没接滚轮（滚轮在这里是缩放视角），只有 [ ]。
+>
+> **测试**：`test/freeform-select.test.ts` 15 条（方格网上的边环 / 边圈 / 面环 / 边界、裸线、扩选缩选、衰减、直线 / 投影 / 只沿连着的距离，都手算）。公共乱走带上四条新命令，`mesh.movePoints` 文档版和内存版对拍。探针 `scripts/probe-select-shot.mjs`（无头，方块上 Alt 点边、Ctrl+Alt 边圈和取消、Alt 点面出面环、Ctrl+= / Ctrl+- 扩缩、O 开软选择 G Z 0.5 回车、] 五下再挪一次逐点对手算的衰减、撤销）全绿。类型检查、常驻三样、红线、全套（556 过）绿。
+>
+> **碰到的、顺手动了的**（不是这一件的想法，写清楚）：
+> - 公共乱走的随机序列因为多了新命令变了，撞出刀的一个老毛病：刀整条压在已有的边上时什么都没切开，也没说一句（违反命令那一层的规矩 ⑥）。常驻必须绿，补了一句 `knife.nothingCut`。
+> - 原子乱走里「删点真被拒过」这一条只看随机数撞不撞得到给 −1 的那一下，这一轮没撞到。照这一页的测试规矩标成待办（只这一小条，别的三样照旧必须拒过），没有改轮数去凑。
+>
+> **没做 / 要 user 知道的**：
+> - 演示锁接上新页面之后：普通点一下选东西走的是锁着也能写的那几条命令，选成环、扩选是 `mesh.*` 命令，会被锁拦住。新页面现在没接锁，所以眼下不撞；接锁的时候要把它们算成「看法」。
+> - 工具条多了软选择五格之后变宽，压住了左下角提示行的尾巴（截图 select-5）。两块界面本来就会撞，没动。
+> - 触屏上没有入口：Alt / Ctrl+Alt 点和扩选的键都要键盘。新页面还没有菜单。
+> - 代码流程图（`ai-docs/20261026-pipelines.md`）是老页面的，新页面的流程没有一份，这次没补。
+> - 没升版本号（这条分支只在本机，合回主线时一起升）。

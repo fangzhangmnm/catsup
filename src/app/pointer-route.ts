@@ -38,6 +38,8 @@ export interface ToolPointer {
   shiftKey: boolean;
   copy?: boolean;
   altKey?: boolean;
+  /** Ctrl（或 Mac 的 Cmd）自己按着没有：copy 把 Ctrl 和 Alt 并成一位，按着 Alt 时分不出 Ctrl（选成环的 Ctrl+Alt = 边圈要分；2026-11-28 Claude Opus 5.5）。 */
+  ctrlKey?: boolean;
   travel?: number;
   at?: number; pressure?: number; press?: PressHit; lift?: boolean; intent?: "select" | "grab";
 }
@@ -128,7 +130,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   };
   const tp = (ev: PointerEvent): ToolPointer => {
     const s = local(ev), L = opts.latched?.() ?? { shift: false, ctrl: false, alt: false };   // 锁住的修饰键 = 一直按着（iPad 没键盘）
-    return { x: s.x, y: s.y, clientX: ev.clientX, clientY: ev.clientY, pointerType: ev.pointerType, armable: opts.armable ? opts.armable(ev.pointerType) : ev.pointerType === "mouse", shiftKey: ev.shiftKey || L.shift, copy: ev.ctrlKey || ev.altKey || ev.metaKey || L.ctrl || L.alt, altKey: ev.altKey || L.alt, at: ev.timeStamp, pressure: ev.pressure };   // at = 事件自己的时间：抬笔结算按它算停了多久（不按处理时刻：帧慢不算人停）；pressure = 压感（画画的一笔要）
+    return { x: s.x, y: s.y, clientX: ev.clientX, clientY: ev.clientY, pointerType: ev.pointerType, armable: opts.armable ? opts.armable(ev.pointerType) : ev.pointerType === "mouse", shiftKey: ev.shiftKey || L.shift, copy: ev.ctrlKey || ev.altKey || ev.metaKey || L.ctrl || L.alt, altKey: ev.altKey || L.alt, ctrlKey: ev.ctrlKey || ev.metaKey || L.ctrl, at: ev.timeStamp, pressure: ev.pressure };   // at = 事件自己的时间：抬笔结算按它算停了多久（不按处理时刻：帧慢不算人停）；pressure = 压感（画画的一笔要）
   };
   /** 重按：只喂笔的工具指针（按下 = 落笔，之后每个移动；浏览器合并掉的样本也喂，判得准些）。判到 = 告诉宿主，并返回它（带在这一下的 ToolPointer 上）。工具不读压力（设计稿第五节）。 */
   const feedPress = (ev: PointerEvent, t: Tracked): PressHit | null => {

@@ -34,6 +34,9 @@ import { centerOf, collapseEdges, pointMerge, removeDoubles, type MergeResult } 
 import { dissolveLimit } from "./ops/dissolve-limit.ts";
 import { dissolveDegenerate } from "./ops/dissolve-degenerate.ts";
 import { dissolveEdges, dissolveFaces, dissolveVerts } from "./ops/dissolve.ts";
+import { edgeFaceCount, walkEdgeBoundary, walkEdgeLoop, walkEdgeLoopNonManifold, walkEdgeRing, walkFaceLoop } from "./ops/select-walk.ts";
+import { selectMoreLess } from "./ops/select-more.ts";
+import { selectedElements } from "../../lib/editor-scene/index.ts";
 
 type Dom = "point" | "edge" | "face";
 type Args = Readonly<Record<string, unknown>>;
@@ -107,6 +110,25 @@ const ROWS = (what: string, optional = false): Param => ({ shape: { kind: "numbe
 const NUM: Shape = { kind: "number" };
 const VEC3: Shape = { kind: "tuple", of: [NUM, NUM, NUM] };
 
+/** 候选边里离一条视线最近的（视线 = [ox, oy, oz, dx, dy, dz]，这份几何自己的空间）：线和线段的最短距离；一样近取行号小的。没有候选 = -1。
+ *  选成环用（2026-11-28 Claude Opus 5.5）：Blender 找离光标最近的边按屏幕距离；候选只是一个点或一张面上的几条边、深度差不多，按视线的距离排出来同样的先后。 */
+function nearestToRay(A: MeshView, cands: readonly number[], r: readonly number[]): number {
+  const [ox, oy, oz] = r, dl = Math.hypot(r[3], r[4], r[5]) || 1, dx = r[3] / dl, dy = r[4] / dl, dz = r[5] / dl;
+  let best = -1, bd = Infinity;
+  for (const e of [...new Set(cands)].sort((x, y) => x - y)) {
+    const [pa, pb] = A.edgePoints(e), P = A.pointAt(pa), Q = A.pointAt(pb);
+    const ux = Q[0] - P[0], uy = Q[1] - P[1], uz = Q[2] - P[2], wx = P[0] - ox, wy = P[1] - oy, wz = P[2] - oz;
+    const b = ux * dx + uy * dy + uz * dz, c = ux * ux + uy * uy + uz * uz, d = dx * wx + dy * wy + dz * wz, e2 = ux * wx + uy * wy + uz * wz;
+    const den = c - b * b;   // 线段方向 u、视线方向 d（单位）：最近点 P + t u，t 夹在 [0, 1]
+    let t = den > 1e-18 ? (b * d - e2) / den : 0;
+    t = Math.min(1, Math.max(0, c > 0 ? t : 0));
+    const px = P[0] + t * ux - ox, py = P[1] + t * uy - oy, pz = P[2] + t * uz - oz, along = px * dx + py * dy + pz * dz;
+    const dist = Math.hypot(px - along * dx, py - along * dy, pz - along * dz);
+    if (dist < bd - 1e-12) { bd = dist; best = e; }
+  }
+  return best;
+}
+
 /** 命令（mesh.* 19 条）登记进一本登记册。 */
 export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): void {
   const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) =>
@@ -159,6 +181,106 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     atomic(C, () => transformPoints(mesh, rows, x));   // 第四十八刀：几何那一段在 ops/transform-points.ts（公共乱走的对照在内存版上跑同一个文件）
     return NONE;
   });
+
+  // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：软选择时每个点挪的不一样（Blender 移动乘位移、旋转乘角度、缩放乘位移），
+  //   一个仿射变换说不了，工具（src/freeform/tools/transform.ts）算好每个点的新位置交到这里。点名的点挪到给的位置，别的不动。
+  def("mesh.movePoints", "Moves points to the given positions (this geometry's own space, meters). Writes point.position directly; nothing else changes. Used by proportional editing, where each point moves by its own amount.", {
+    guid: GUID, points: ROWS("the points to move"),
+    meters: { shape: { kind: "numbers", allowEmpty: true }, doc: "x y z for each point, in the same order as points, meters." },
+  }, (w, p, a, C) => {
+    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const rows = rowsOf(C, mesh, "point", a.points, "points"), xyz = Array.from(a.meters as ArrayLike<number>);
+    if (xyz.length !== 3 * rows.length) fail(C, `meters: has ${xyz.length} numbers for ${rows.length} points (need ${3 * rows.length})`);
+    xyz.forEach((v, i) => finite(C, `meters[${i}]`, v));
+    if (!rows.length) return NONE;
+    atomic(C, () => mesh.movePoints(rows, xyz));
+    return NONE;
+  });
+
+  // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「选成环、扩选」；user 11-28「catsup: 加上选成环、扩选、软选择」）：
+  //   照 Blender 4.5.0 editmesh_select.cc 的 mouse_mesh_loop / EDBM_select_more / EDBM_select_less；走法在 src/freeform/ops/select-walk.ts、select-more.ts。
+  //   只写选中那一列（点名的列，胶水的事），几何一格不动。离光标最近的那条边由选择工具找（Blender 也是先找最近的边）。
+  def("mesh.selectLoop", "Selects a loop the way Blender's Loop Select does (mouse_mesh_loop). Give the edge, point or face that was clicked: an edge = edge loop (or ring) from it; a point = the points of the loop (Blender's vertex mode); a face = the face loop (Blender's face mode). For a point or face, the start edge is its edge nearest the cursor ray, as Blender takes the edge nearest the cursor. On a boundary edge whose loop is already all selected, it takes the whole boundary instead (and back), as Blender cycles.", {
+    guid: GUID,
+    edge: { shape: NUM, optional: true, doc: "Row of the clicked edge (start edge)." },
+    point: { shape: NUM, optional: true, doc: "Row of the clicked point: select the points of the loop through its edge nearest the ray." },
+    face: { shape: NUM, optional: true, doc: "Row of the clicked face: select the face loop across its edge nearest the ray." },
+    ray: { shape: { kind: "numbers" }, optional: true, doc: "With point or face: the cursor ray in this geometry's own space, [ox, oy, oz, dx, dy, dz] (meters)." },
+    ring: { shape: { kind: "boolean" }, optional: true, doc: "Edge ring instead of edge loop (Blender's Ctrl+Alt click; ignored for face, as in Blender). Default false." },
+    mode: { shape: { kind: "string" }, optional: true, doc: "replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click)." },
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const given = (["edge", "point", "face"] as const).filter((k) => has(a, k));
+    if (given.length !== 1) fail(C, "give exactly one of edge, point, face");
+    const target: Dom = given[0], ring = a.ring === true, mode = has(a, "mode") ? a.mode : "replace";
+    if (mode !== "replace" && mode !== "toggle") fail(C, `mode: ${String(a.mode)} is not replace or toggle`);
+    const [row] = rowsOf(C, mesh, target, [a[target]], target);
+    let e = row;
+    if (target !== "edge") {
+      if (!has(a, "ray")) fail(C, "ray: needed with point or face");
+      const r = Array.from(a.ray as ArrayLike<number>);
+      if (r.length !== 6) fail(C, `ray: has ${r.length} numbers, not 6`);
+      r.forEach((v, i) => finite(C, `ray[${i}]`, v));
+      const cands = target === "point" ? mesh.edgesOfPoint(row) : mesh.ringCorners(row).map((c) => mesh.cornerEdge(c)).filter((x) => x >= 0);
+      e = nearestToRay(mesh, cands, r);
+      if (e < 0) { mesh.comment({ code: "noLoopHere", [target]: row }); return NONE; }
+    }
+    const on = (d: Dom, x: number) => glue.columns.read(d, "select", [x])[0] === 1;
+    // 「这条边选着没有」照 Blender 那一种选择模式冲刷过的样子：点模式 = 两头都选着；边模式 = 它自己；面模式 = 挨着它的面有一张选着
+    const edgeOn = (x: number): boolean => {
+      if (target === "edge") return on("edge", x);
+      const [u, v] = mesh.edgePoints(x);
+      return target === "point" ? on("point", u) && on("point", v) : mesh.facesOnPair(u, v).some((f) => on("face", f));
+    };
+    const clear = mode === "replace";
+    let select = true, cycle = true;
+    if (!clear && edgeOn(e)) { select = false; cycle = false; }   // toggle 点在选着的边上 = 取消，不换边界
+    // 边界上换来换去（mouse_mesh_loop_edge）：边环上的已经全是要的样子 = 换成整圈边界；整圈边界也全是 = 换回边环。数在清之前（同 Blender）
+    const allAre = (xs: readonly number[]) => xs.length > 0 && xs.every((x) => edgeOn(x) === select);
+    let edges: number[] = [], faces: number[] = [];
+    if (target === "face") faces = walkFaceLoop(mesh, e);
+    else if (ring) edges = walkEdgeRing(mesh, e);
+    else {
+      const n = edgeFaceCount(mesh, e);
+      let boundary = false;
+      if (cycle && n === 1 && allAre(walkEdgeLoop(mesh, e))) boundary = !allAre(walkEdgeBoundary(mesh, e));
+      edges = boundary ? walkEdgeBoundary(mesh, e) : n > 2 ? walkEdgeLoopNonManifold(mesh, e) : walkEdgeLoop(mesh, e);
+    }
+    let changed = 0;
+    const put = (d: Dom, rows: readonly number[], v: boolean) => {
+      const diff = [...new Set(rows)].filter((x) => on(d, x) !== v);
+      if (diff.length) { glue.columns.write(d, "select", "bool", diff, diff.map(() => (v ? 1 : null))); changed += diff.length; }
+    };
+    const wanted = new Set(target === "face" ? faces : target === "edge" ? edges : edges.flatMap((x) => mesh.edgePoints(x)));   // 点模式：选边 = 选它的两头（Blender 冲刷）
+    if (clear) for (const d of ["point", "edge", "face"] as const) put(d, selectedElements(w, a.guid as Guid, d).filter((x) => !(d === target && wanted.has(x))), false);
+    put(target, [...wanted], select);
+    if (!edges.length && !faces.length) mesh.comment({ code: "noLoopHere", edge: e });
+    else if (!changed) mesh.comment({ code: "selectionUnchanged" });
+    return NONE;
+  });
+
+  for (const more of [true, false]) {
+    def(more ? "mesh.selectMore" : "mesh.selectLess", more
+      ? "Grows the selection by one step the way Blender's Select More does (region_extend). Points, edges and faces are each grown on their own, as in Blender's vertex, edge and face select modes."
+      : "Shrinks the selection by one step the way Blender's Select Less does (region_extend, contract). Points, edges and faces are each shrunk on their own, as in Blender's vertex, edge and face select modes.", {
+      guid: GUID,
+      faceStep: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Face Step: step across faces sharing a point (default true); false = across edges." },
+    }, (w, p, a, C) => {
+      const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+      const g = a.guid as Guid, faceStep = a.faceStep !== false;
+      const now = { points: selectedElements(w, g, "point"), edges: selectedElements(w, g, "edge"), faces: selectedElements(w, g, "face") };
+      const r = selectMoreLess(mesh, { points: new Set(now.points), edges: new Set(now.edges), faces: new Set(now.faces) }, more, faceStep);
+      let changed = 0;
+      for (const [d, before, after] of [["point", now.points, r.points], ["edge", now.edges, r.edges], ["face", now.faces, r.faces]] as const) {
+        const A = new Set(after), B = new Set(before), add = after.filter((x) => !B.has(x)), off = before.filter((x) => !A.has(x));
+        if (add.length) glue.columns.write(d, "select", "bool", add, add.map(() => 1));
+        if (off.length) glue.columns.write(d, "select", "bool", off, off.map(() => null));
+        changed += add.length + off.length;
+      }
+      if (!changed) mesh.comment({ code: "selectionUnchanged" });
+      return NONE;
+    });
+  }
 
   def("mesh.extrudeRegion", "Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the given faces as one region, edges and points too; then moves the new part by an offset, or each new point along its own normal direction. Lengths in meters.", {
     guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
@@ -226,7 +348,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       const on = [...r.cutEdges.filter((x) => selected.has(x.face)).map((x) => x.edge), ...(selected.size ? r.bridges : [])].filter((e) => mesh.edgeAlive(e));
       if (on.length) glue.columns.write("edge", "select", "bool", [...new Set(on)], [...new Set(on)].map(() => 1));
     });
-    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
+    const born = { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
+    // 2026-11-28（Claude Opus 5.5）：刀整条压在已有的边上（两头的点本来就连着）= 什么都没切开，照规矩 ⑥ 说一句（公共乱走撞出来的）
+    if (!born.points.length && !born.edges.length && !born.faces.length) mesh.comment({ code: "knife.nothingCut" });
+    return born;
   });
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：从老内核换到新的底层动作（src/freeform/ops/loop-cut.ts，照 Blender 的 loopcut_slide：走边环 → 细分边 → 边滑）

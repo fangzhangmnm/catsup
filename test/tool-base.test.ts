@@ -17,7 +17,7 @@ import { openSnapCache, type SnapShapes } from "../src/snap/cache.ts";
 import { openToolBase, type PointerInput } from "../src/tools/base.ts";
 import { TOOLS } from "../src/tools/index.ts";
 import type { Tool, ToolGesture } from "../src/tools/tool.ts";
-import { optionRow, withOption, type ToolOptionValues } from "../src/controller/tool-config.ts";
+import { optionRow, withOption, isToolOptionValues, TOOL_OPTIONS, type OptionDef, type ToolOptionValues } from "../src/controller/tool-config.ts";
 import { look as jsonLook } from "./document-walk-kit.ts";
 
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-000000000003";
@@ -360,5 +360,25 @@ describe("工具的底座（第三十八刀）", () => {
     eq(look(d), before, "出 → 换朝向 → 收起：工件一个字节不变");
     eq(steps(d), s0, "历史不多一步");
     base.close(); snap.close();
+  });
+});
+
+// 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：几把工具共用一个值（配置表的 share）。
+describe("工具选项：几把工具共用的值（share）", () => {
+  it("移动里开软选择、旋转缩放跟着开；值只存在共用的那一行；同名的定义各工具写成一样", () => {
+    const s1 = withOption({}, "move", "proportional", true)!;
+    eq(optionRow("rotate", s1).proportional, true, "旋转读到");
+    eq(optionRow("scale", s1).proportional, true, "缩放读到");
+    eq(JSON.stringify(Object.keys(s1)), JSON.stringify(["proportional"]), "只写了共用的那一行，工具那一行不写");
+    const s2 = withOption(s1, "scale", "proportionalSize", 2.5)!;
+    eq(optionRow("move", s2).proportionalSize, 2.5, "缩放改的半径移动读到");
+    assert(isToolOptionValues(s2), "这样写着合法");
+    assert(!isToolOptionValues({ move: { proportional: true } }), "工具那一行里写共用的选项 = 不合法");
+    const seen = new Map<string, string>();
+    for (const opts of Object.values(TOOL_OPTIONS as Record<string, Record<string, OptionDef>>)) for (const [k, d] of Object.entries(opts)) if (d.share) {
+      const key = `${d.share}.${k}`, j = JSON.stringify(d), was = seen.get(key);
+      if (was !== undefined) eq(j, was, `${key}：每把工具写成一样`); else seen.set(key, j);
+      assert(!(d.share in TOOL_OPTIONS), `${d.share} 不和工具重名`);
+    }
   });
 });

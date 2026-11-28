@@ -36,6 +36,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",
     "mesh.dissolve", "mesh.dissolve", "mesh.collapseEdges", "mesh.mergeByDistance", "mesh.mergePoints",   // 2026-11-28（上岸表第 14 件前一半）：溶解拆成自己的命令；合并加塌缩、按距离
     "mesh.dissolveLimited", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.deleteElements", "mesh.deleteElements", "mesh.flipFaces", "mesh.flipFaces", "mesh.collapseEdges", "mesh.dissolveDegenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
+    "mesh.selectLoop", "mesh.selectLoop", "mesh.selectMore", "mesh.selectLess", "mesh.movePoints",   // 2026-11-28（第 14 件剩下的：选成环、扩选、软选择挪点）
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
   const bevelExtras = (u: number): Record<string, unknown> => {
@@ -65,6 +66,15 @@ export function meshCall(d: Document, rnd: () => number): Call {
       const all = live(g, "point"), pts = rnd() < 0.3 ? all : uniq(rows("point", 6)), a = rnd() * Math.PI, c = Math.cos(a), s = Math.sin(a), t = v3(1);
       const x = pick([[1, 0, 0, t[0], 0, 1, 0, t[1], 0, 0, 1, t[2]], [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0], [1.5, 0, 0, 0, 0, 1.5, 0, 0, 0, 0, 0.5, 0]]);
       return { name, args: { guid: g, points: pts, xform: wild ? x.slice(0, 9) : x } };
+    }
+    case "mesh.selectLoop": {   // 2026-11-28：点 / 边 / 面起头，点和面带一条视线
+      const which = pick(["edge", "edge", "point", "face"]);
+      return { name, args: { guid: g, [which]: row(which), ...(which !== "edge" ? { ray: wild ? v3(1) : [...v3(4), ...v3(1)] } : {}), ...(rnd() < 0.3 ? { ring: true } : {}), ...(rnd() < 0.4 ? { mode: wild ? "teapot" : "toggle" } : {}) } };
+    }
+    case "mesh.selectMore": case "mesh.selectLess": return { name, args: { guid: g, ...(rnd() < 0.3 ? { faceStep: false } : {}) } };
+    case "mesh.movePoints": {
+      const pts = uniq(rows("point", 6)), xyz = pts.flatMap(() => v3(4));
+      return { name, args: { guid: g, points: pts, meters: wild ? xyz.slice(1) : xyz } };
     }
     case "mesh.extrudeRegion": {
       const which = pick(["faces", "faces", "edges", "points"]);

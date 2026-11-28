@@ -45,6 +45,8 @@ export function chordOf(e: KeyEvt): Chord {
   let name: string;
   if (e.code.startsWith("Key")) name = e.code.slice(3).toLowerCase();
   else if (e.code.startsWith("Digit")) name = e.code.slice(5);
+  else if (e.code === "NumpadAdd") name = "numpadplus";          // 小键盘的加 / 减：key 是「+」「-」，「+」又是和弦的分隔号（2026-11-28：Blender 的扩选 / 缩选 = Ctrl+小键盘加 / 减）
+  else if (e.code === "NumpadSubtract") name = "numpadminus";
   else name = e.key === " " ? "space" : e.key.toLowerCase();
   return (e.ctrl ? "ctrl+" : "") + (e.alt ? "alt+" : "") + (e.shift ? "shift+" : "") + name;
 }
@@ -95,6 +97,8 @@ export const FREEFORM: Layer = {
     B("g", "modal:move", "移动（键盘起手）"), B("r", "modal:rotate", "旋转（键盘起手）"), B("s", "modal:scale", "缩放（键盘起手）"), B("e", "modal:pp", "挤出（键盘起手）"), B("i", "modal:offset", "插入（键盘起手）"),
     B("a", "select.all", "全选"), B("j", "mesh.connect", "连线"), B("f", "mesh.makeFace", "造面（Blender F：一圈边 = 补洞，一条链 / 两条边 / 几个点 = 一张面，两个点 = 一条边）"),   // 压过全局的 F（偏移 / 插入；插入留 I）；user 11-13 重做小屋子卡在 F
     B("shift+a", "tool.key:shift+a:create", "拉出"), B("shift+d", "mesh.duplicateMove", "复制并接着挪（Blender Shift+D）", (c) => !c.gesture && c.actableSelection),
+    B("ctrl+numpadplus", "select.more", "扩选一圈（Blender Ctrl+小键盘加）", (c) => !c.gesture), B("ctrl+=", "select.more", "扩选一圈（没有小键盘时）", (c) => !c.gesture),   // 2026-11-28 Claude Opus 5.5，上岸表第 14 件
+    B("ctrl+numpadminus", "select.less", "缩选一圈（Blender Ctrl+小键盘减）", (c) => !c.gesture), B("ctrl+-", "select.less", "缩选一圈（没有小键盘时）", (c) => !c.gesture),
     B("o", "soft.toggle", "软选择 开 / 关"), B("[", "soft.smaller", "软半径 小一点"), B("]", "soft.bigger", "软半径 大一点"),   // Blender O；[ ] = WeebPaint 调笔刷粗细同款（user 10-28 夜「weebpaint的slider」）   // Blender 的「添加」= 这里的新建工具（user 10-28 晚「Shift+A 同意」）
     B("shift+h", "hide.others", "藏起没选中的（Blender Shift+H；H = 藏选中的、Alt+H = 全部显示在全局层）", (c) => !c.gesture),   // 统筹 11-13
     // 动作外按 X = 在光标处弹小菜单「删除 / 溶解」（拿着什么工具都一样；统筹 11-13 按 user「动作里外」那条线定，原来的「X = 立刻删除」和操作工具里的「先锁」同一刀换掉）。

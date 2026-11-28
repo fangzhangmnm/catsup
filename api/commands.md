@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 47 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 51 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
 
@@ -201,7 +201,7 @@ Sets values in one container of an asset's properties: one value per child (`val
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
-## 上层命令（29 条）
+## 上层命令（33 条）
 
 一条做一件人能叫出名字的事；里面直接叫写的面，不经底层命令。里面的检查只为早一点、说得好懂一点地报错。
 
@@ -446,6 +446,48 @@ Merges points into one the way Blender's Merge does (pointmerge): at their cente
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to merge (two or more) in the asset's own tables.
   - `target`（必有）：json — "center", "first", "last", or [x, y, z] in meters.
+
+### mesh.movePoints
+
+Moves points to the given positions (this geometry's own space, meters). Writes point.position directly; nothing else changes. Used by proportional editing, where each point moves by its own amount.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
+  - `meters`（必有）：numbers<f64>（可以空） — x y z for each point, in the same order as points, meters.
+
+### mesh.selectLess
+
+Shrinks the selection by one step the way Blender's Select Less does (region_extend, contract). Points, edges and faces are each shrunk on their own, as in Blender's vertex, edge and face select modes.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `faceStep`（可省）：boolean — Blender's Face Step: step across faces sharing a point (default true); false = across edges.
+
+### mesh.selectLoop
+
+Selects a loop the way Blender's Loop Select does (mouse_mesh_loop). Give the edge, point or face that was clicked: an edge = edge loop (or ring) from it; a point = the points of the loop (Blender's vertex mode); a face = the face loop (Blender's face mode). For a point or face, the start edge is its edge nearest the cursor ray, as Blender takes the edge nearest the cursor. On a boundary edge whose loop is already all selected, it takes the whole boundary instead (and back), as Blender cycles.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `edge`（可省）：number — Row of the clicked edge (start edge).
+  - `point`（可省）：number — Row of the clicked point: select the points of the loop through its edge nearest the ray.
+  - `face`（可省）：number — Row of the clicked face: select the face loop across its edge nearest the ray.
+  - `ray`（可省）：numbers<f64> — With point or face: the cursor ray in this geometry's own space, [ox, oy, oz, dx, dy, dz] (meters).
+  - `ring`（可省）：boolean — Edge ring instead of edge loop (Blender's Ctrl+Alt click; ignored for face, as in Blender). Default false.
+  - `mode`（可省）：string — replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click).
+
+### mesh.selectMore
+
+Grows the selection by one step the way Blender's Select More does (region_extend). Points, edges and faces are each grown on their own, as in Blender's vertex, edge and face select modes.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `faceStep`（可省）：boolean — Blender's Face Step: step across faces sharing a point (default true); false = across edges.
 
 ### mesh.setEdgeMarks
 

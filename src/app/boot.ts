@@ -20,7 +20,7 @@
 // 这一刀没接、在页面上藏起来的（不删）：☰、保存、工作台下拉、右上视图挂件、版本号；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../lib/document/index.ts";
-import { readEditorScene } from "../../lib/editor-scene/index.ts";
+import { assetAtPath, readEditorScene } from "../../lib/editor-scene/index.ts";
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
 import { HeldSelectionMarks } from "../workpiece-view/selection-marks.ts";
@@ -128,7 +128,7 @@ const draw = (): void => {
 let lastPtr: ToolPointer | null = null;
 const toolInput = (kind: PointerInput["kind"], p: ToolPointer): PointerInput => {
   lastPtr = p;
-  const ctrl = !!p.copy && !p.altKey;
+  const ctrl = p.ctrlKey !== undefined ? p.ctrlKey : !!p.copy && !p.altKey;   // 2026-11-28：Ctrl 单独一位（按着 Alt 也分得出）
   return { kind, x: p.x, y: p.y, pf: liveCam(), vp, device: (p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse") as Device, pressure: p.pressure ?? 0.5, t: p.at ?? performance.now(), mods: { shift: p.shiftKey, ctrl, alt: !!p.altKey }, clicks: 1 };
 };
 const cancelTool = (): void => { if (base.state.gesture && lastPtr) base.pointer(toolInput("cancel", lastPtr)); };
@@ -172,6 +172,10 @@ window.addEventListener("keydown", (e) => {
   //   在光标最后的位置起手；工作台的「手上的工具」跟着换（工具栏的同步看到底座已经是它，不会再换一次把手势取消掉）。
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：Ctrl+R（键表那一行 mesh.loopCutArm，老页面也用）= 切割工具的环切起法；K（tool.key:k:knife）= 换到切割。
   const action = r && r !== "swallow" ? (r.action === "mesh.loopCutArm" ? "modal:knife:loop" : r.action) : null;
+  // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的）：扩选 / 缩选 = 一步命令（mesh.selectMore / selectLess，照 Blender）；软选择 O = 开关、[ ] = 半径乘 / 除 1.1（Blender 滚轮调半径的倍数）。
+  //   软选择的值住工作台的工具选项（移动 / 旋转 / 缩放共用的那一行），经配置表的纯函数改；手势里改半径下一帧起作用（这里补一帧），开关从下一下手势起作用。
+  if (action === "select.more" || action === "select.less") { e.preventDefault(); selectStep(action === "select.more"); return; }
+  if (action === "soft.toggle" || action === "soft.smaller" || action === "soft.bigger") { e.preventDefault(); softKey(action); return; }
   if (action === "tool.key:k:knife" && REGISTERED.has("knife") && !base.state.gesture) { e.preventDefault(); wb.set(TOOL, "knife" as never, SCENE); return; }
   const modal = action ? /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(action) : null;
   if (modal && REGISTERED.has(modal[1]) && lastPtr && !base.state.gesture) {
@@ -183,6 +187,31 @@ window.addEventListener("keydown", (e) => {
   base.key({ kind: "down", key: e.key, mods: mods(e) });
 });
 window.addEventListener("keyup", (e) => base.key({ kind: "up", key: e.key, mods: mods(e) }));
+/** 现在这一层（编辑器场景的 active_path 走到的那一样东西）；读不出 / 走不通 = null。 */
+function activeLayer(): string | null {
+  const sc = readEditorScene(doc.reader, SCENE);
+  return sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null;
+}
+function selectStep(more: boolean): void {
+  if (base.state.gesture) return;
+  const layer = activeLayer();
+  if (!layer) { pageNote = "扩选 / 缩选：现在这一层走不通"; hintPoke(); return; }
+  try { doc.runGesture([{ name: more ? "mesh.selectMore" : "mesh.selectLess", args: { guid: layer } }], { label: more ? "扩选" : "缩选" }); }
+  catch (err) { pageNote = "扩选 / 缩选：这一层不是自由建模的网格"; console.warn("selectMore/Less refused:", err); hintPoke(); return; }   // 命令认不出这一层的几何 = 抛（不按表名猜：模块的边）
+  pageNote = doc.lastComments().some((c) => c.code === "selectionUnchanged") ? (more ? "扩选：没有能再扩的" : "缩选：没有能再缩的") : more ? "扩选了一圈" : "缩选了一圈";
+  undoPart.poke(); hintPoke();
+}
+function softKey(action: string): void {
+  const all = wb.get(TOOL_OPTIONS_KEY, SCENE), row = optionRow("move", all), R = Number(row.proportionalSize);
+  const next = action === "soft.toggle" ? withOption(all, "move", "proportional", !row.proportional)
+    : withOption(all, "move", "proportionalSize", action === "soft.bigger" ? Math.max(R * 1.1, R + 0.001) : Math.min(R / 1.1, R - 0.001));
+  if (!next) return;
+  wb.set(TOOL_OPTIONS_KEY, next, SCENE);
+  const now = optionRow("move", next);
+  pageNote = action === "soft.toggle" ? (now.proportional ? "软选择 开" : "软选择 关") : `软选择半径 ${now.proportionalSize} m`;
+  hintPoke();
+  if (base.state.gesture && lastPtr && action !== "soft.toggle") base.pointer(toolInput("move", lastPtr));   // 手势里：照最后的位置补一帧，新半径马上看得到
+}
 
 // ---------- 界面零件 ----------
 function toolbarPart(): UiPart {
@@ -282,4 +311,7 @@ startUiLoop([toolbarPart(), undoPart, hintPart(), strip, afterPanel, drawPart()]
 (globalThis as Record<string, unknown>).__boot = {
   state: () => ({ tool: base.state.tool, gesture: base.state.gesture, hint: base.state.hint, canUndo: doc.canUndo(), canRedo: doc.canRedo(), camera: wb.get(EDITOR_CAMERA, SCENE), workbench: wb.exportFile() }),
   screenOf: (p: { x: number; y: number; z: number }) => liveCam().project(p, vp),
+  // 2026-11-28（Claude Opus 5.5）：探针读选中、点的位置用（scripts/probe-select-shot.mjs）
+  reader: doc.reader,
+  layer: () => activeLayer(),
 };

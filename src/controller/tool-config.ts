@@ -36,6 +36,10 @@ interface OptionShown {
   /** 只在选区是这几种样子时露（user 11-28「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」；Claude Opus 5.5）。
    *  选区的样子 = 现在这一层里选中的最高那种图元：有面 = face；没面有边 = edge；只有点 = point；什么都没选 = empty（selectionShape 算）。不写 = 不看选区。 */
   readonly forSelection?: readonly SelectionShape[];
+  /** 几把工具共用一个值（2026-11-28 Claude Opus 5.5；Blender 的工具设置那一类：软选择是移动 / 旋转 / 缩放共用的，以后的变换中心、吸附同理）：
+   *  值不存在这把工具那一行，存在名字叫 share 的那一行（工作台 tool_options 里和工具并列的一行）；读写只经下面那几个纯函数，工具和工具条不用知道。
+   *  同一个 share 里同名的选项在每把工具的表里要写成一样（守卫 test/tool-config.test.ts）。 */
+  readonly share?: string;
 }
 /** 选区的样子（工具条按它挑露哪几格）。 */
 export type SelectionShape = "face" | "edge" | "point" | "empty";
@@ -172,6 +176,18 @@ export function coerceOption(def: OptionDef, value: unknown): string | number | 
 const INSET_SEL: readonly SelectionShape[] = ["face", "empty"];
 const BEVEL_SEL: readonly SelectionShape[] = ["edge", "point"];
 
+/** 软选择那几格（Blender 的 use_proportional_edit / proportional_size / proportional_edit_falloff / use_proportional_connected / use_proportional_projected）。 */
+const PROPORTIONAL = {
+  proportional: { kind: "bool", label: "软选择", def: false, scope: "session", share: "proportional" },
+  proportionalSize: { kind: "number", label: "软半径", def: 1, min: 0.001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session", share: "proportional", shownWhen: { key: "proportional", in: ["true"] } },
+  proportionalFalloff: { kind: "enum", label: "衰减", values: [
+    { id: "smooth", label: "平滑" }, { id: "sphere", label: "球" }, { id: "root", label: "根" }, { id: "inverseSquare", label: "反平方" },
+    { id: "sharp", label: "尖" }, { id: "linear", label: "线性" }, { id: "constant", label: "常数" }, { id: "random", label: "随机" },
+  ], def: "smooth", scope: "session", share: "proportional", shownWhen: { key: "proportional", in: ["true"] } },
+  proportionalConnected: { kind: "bool", label: "只沿连着的", def: false, scope: "session", share: "proportional", shownWhen: { key: "proportional", in: ["true"] } },
+  proportionalProjected: { kind: "bool", label: "按视线投影", def: false, scope: "session", share: "proportional", shownWhen: { key: "proportional", in: ["true"] } },
+} as const satisfies Readonly<Record<string, OptionDef>>;
+
 export const TOOL_OPTIONS = {
   /** 新建（自由建模；纪元账本 FM182，user 10-27「然后能不能加一个新建的tool，就是拖动然后新建，可以马前炮和马后炮，如果你想用马前炮的尺寸就点击」）：
    *  新建什么 + 点一下时的尺寸（= 马前炮；拖 = 拖多大就多大）。尺寸 = 边长（立方体 / 平面）或直径（圆柱 / 圆锥 / 球），存米、按显示单位显示。马后炮（对齐 / 尺寸 / 段数）照右键新建那一套。 */
@@ -204,6 +220,11 @@ export const TOOL_OPTIONS = {
     bevelMarkSeam: { kind: "bool", label: "标接缝", def: false, scope: "session", forSelection: BEVEL_SEL },
     bevelMarkSharp: { kind: "bool", label: "标硬边", def: false, scope: "session", forSelection: BEVEL_SEL },
   },
+  // 软选择（2026-11-28 Claude Opus 5.5，上岸表第 14 件剩下的；user 11-28「catsup: 加上选成环、扩选、软选择」）：Blender 的比例编辑那一组工具设置，
+  //   移动 / 旋转 / 缩放共用一份（share）；默认值同 Blender（关、半径 1 m、平滑）。O = 开关、[ ] = 半径（键在 src/app/boot.ts）。算法在 src/freeform/ops/proportional.ts。
+  move: PROPORTIONAL,
+  rotate: PROPORTIONAL,
+  scale: PROPORTIONAL,
   // 下面这一组从老的 src/editor/tool-config.ts 原样搬来（大刀第四十二刀第 4 步，Claude Opus 5.5 2026-11-26）：底座读写，几把有手柄的工具共用，工具条不露。
   /** 操纵手柄（自由建模的移动 / 旋转 / 缩放；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos」「然后rotate scale也一样，单击选区可以弹gizmos，
    *  然后右下小窗也有弹gizmos的功能」；设计稿 ai-docs/20261027-gizmo-design.md）：开着 = 选区上挂这把工具那一家把手（移动 = 箭头 + 平面块、旋转 = 环、缩放 = 方块 + 平面块，
@@ -226,11 +247,21 @@ export type OptionValue = string | number | boolean;
 export type ToolOptionValues = Readonly<Record<string, Readonly<Record<string, OptionValue>>>>;
 const rowDefs = (tool: string): Readonly<Record<string, OptionDef>> | undefined => (TOOL_OPTIONS as Readonly<Record<string, Readonly<Record<string, OptionDef>>>>)[tool];
 
-/** 这一格写得对不对：每把工具、每个选项都是表里有的，每个值都已经是合法的样子（coerceOption 交回的就是它自己）。不对 = 工作台读文件时整格回到起始值（不修）。 */
+/** 共用的那几行（share）：名字 → 选项 → 定义（从各工具的表里收；同名的取第一次见到的）。 */
+const SHARED: Readonly<Record<string, Readonly<Record<string, OptionDef>>>> = (() => {
+  const out: Record<string, Record<string, OptionDef>> = {};
+  for (const opts of Object.values(TOOL_OPTIONS as Readonly<Record<string, Readonly<Record<string, OptionDef>>>>)) for (const [key, def] of Object.entries(opts)) if (def.share) (out[def.share] ??= {})[key] ??= def;
+  return out;
+})();
+/** 存的时候用哪一行的定义：工具那一行，或者共用的那一行（工具和共用行不重名：守卫查）。 */
+const storedDefs = (name: string): Readonly<Record<string, OptionDef>> | undefined => rowDefs(name) ?? SHARED[name];
+
+/** 这一格写得对不对：每把工具（或共用的那一行）、每个选项都是表里有的，每个值都已经是合法的样子（coerceOption 交回的就是它自己）。不对 = 工作台读文件时整格回到起始值（不修）。
+ *  工具那一行里不许写着共用的选项（那种只存在共用的那一行）。 */
 export function isToolOptionValues(v: unknown): v is ToolOptionValues {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
   for (const [tool, row] of Object.entries(v as Record<string, unknown>)) {
-    const defs = rowDefs(tool);
+    const defs = rowDefs(tool) ? Object.fromEntries(Object.entries(rowDefs(tool)!).filter(([, d]) => !d.share)) : storedDefs(tool);
     if (!defs || row === null || typeof row !== "object" || Array.isArray(row)) return false;
     for (const [key, x] of Object.entries(row as Record<string, unknown>)) { const def = defs[key]; if (!def || coerceOption(def, x) !== x) return false; }
   }
@@ -238,17 +269,24 @@ export function isToolOptionValues(v: unknown): v is ToolOptionValues {
 }
 /** 这把工具那一行现在的值（表里声明的顺序）：写着的照写着的，没写的 = 表里的默认。表里没有这把工具 = {}。 */
 export function optionRow(tool: string, stored: ToolOptionValues): Record<string, OptionValue> {
-  const defs = rowDefs(tool), have = stored[tool], out: Record<string, OptionValue> = {};
-  if (defs) for (const [key, def] of Object.entries(defs)) out[key] = have && key in have ? have[key] : def.def;
+  const defs = rowDefs(tool), out: Record<string, OptionValue> = {};
+  if (defs) for (const [key, def] of Object.entries(defs)) { const have = stored[def.share ?? tool]; out[key] = have && key in have ? have[key] : def.def; }   // 共用的选项读共用的那一行
   return out;
 }
-/** 改一格：交回新的整份（这把工具那一行全部明写），别的工具原样；表里没有这个选项、值不合法 = null（不改）。 */
+/** 一行明写（只含存在这一行的选项：工具那一行不含共用的，共用的那一行只含它自己的）。 */
+function ownRow(name: string, stored: ToolOptionValues): Record<string, OptionValue> {
+  const defs = storedDefs(name), have = stored[name], out: Record<string, OptionValue> = {}, isTool = !!rowDefs(name);
+  if (defs) for (const [key, def] of Object.entries(defs)) if (!(isTool && def.share)) out[key] = have && key in have ? have[key] : def.def;
+  return out;
+}
+/** 改一格：交回新的整份（改到的那一行全部明写：这把工具那一行，或者这个选项共用的那一行），别的原样；表里没有这个选项、值不合法 = null（不改）。 */
 export function withOption(stored: ToolOptionValues, tool: string, key: string, value: unknown): ToolOptionValues | null {
   const def = rowDefs(tool)?.[key];
   if (!def) return null;
   const v = coerceOption(def, value);
   if (v === undefined) return null;
-  return { ...stored, [tool]: { ...optionRow(tool, stored), [key]: v } };
+  const where = def.share ?? tool;
+  return { ...stored, [where]: { ...ownRow(where, stored), [key]: v } };
 }
 /** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露、forSelection 不含选区现在的样子的不露。 */
 export function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, mode: string, sel: SelectionShape): OptionEntry[] {
