@@ -60,7 +60,7 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 | **`20261127-mesh-columns-registry.md`** | **列的登记册**（user 1.932）：真相 5 列、derivedEditTime 9 列、有保留名字的属性、表外的列、编辑态现在有什么。照代码写；**加列、删列、搬类同一个提交改它** |
 | `20261127-knife63-64-workorder.md` | 第 63、64 刀的施工单（user 1.923 批：各 30 分钟，做完停）；施工记录在页末 |
 | `20261127-knife65-workorder.md` | 第 65 刀的施工单（user 1.934 批 45 分钟）：底层动作严格照 Blender；里面有 Blender 最底层和我们原子的对照表 |
-| **`20261127-knife66-edit-state-reverse-lookup-compaction-definition.md`** | **第 66 刀定义第一稿**（等 user 看）：编辑态、行号的反查、落定时排紧、派生数据什么时候扔、九列变两列 |
+| **`20261127-knife66-edit-state-reverse-lookup-compaction-definition.md`** | **第 66 刀定义第二稿**（等 user 看）：原则（存储只跟改动量、计算可以整份）、编辑态、行号的反查、落定时排紧、派生的不进撤销记录、九列变一列、派生数据什么时候扔 |
 | `20261127-tool-inventory.md` | 第 1 件：工具名单、按「对网格做了什么」分的九类、user 精简的分法和检查结果 |
 | `20261127-euler-operators.md` | 欧拉操作是什么、Blender 最底层的操作（源码核过）、碎步子的三处麻烦 |
 | `20261127-faces-with-holes-references.md` | 面里有洞：Blender 的源码和开发者原话、工业 CAD、SketchUp、Maya、CGAL、Rhino、UberTopo、faber-leaf；别家的叫法 |
