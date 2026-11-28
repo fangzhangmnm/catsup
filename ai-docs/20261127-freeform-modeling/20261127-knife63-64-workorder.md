@@ -90,3 +90,20 @@ user 1.921：「填洞 严格按照blender」。Blender 编辑中途从不排紧
 ## 施工记录
 
 （施工的写在这下面。）
+
+### 第 63 刀（catsup小弟二号，Claude Opus 5.5，2026-11-27 夜）
+
+提交：甲 `b1b26ec7`；乙 `6681d8c2`（只有 lib/）+ `917f8fa0`（src/freeform 和测试）。lib 那一个单独提交编译不过，要和下一个一起（改名拆两半没法避开）。
+
+| 项 | 结果 |
+|---|---|
+| 类型检查、常驻三样 | 绿。跑的是：document-walk、freeform-walk（公共乱走）；catsup-file-save、document-reopen（存了再开）；redline-guard（红线）；另外跑了碰到的 freeform-atoms、adversarial-scene、catsup-file-door、catsup-file-format、document、derived-guard、workpiece-view-imports-guard |
+| 存出来的文件里角表的列 | 没有 `face`：门口照登记的名单查，存方块再开时门口什么都不报（freeform-atoms ④ 里加的那一条） |
+| 只有五列真相的一份网格 | lib/mesh 认得出；自由建模重开时建得出 `corner.face`；名单 `derivedEditTime:definitions` 那一行存着的 = 从头建（同一条断言） |
+| 重编了几个样本、夹具 | 0：没有一个带 `corner.face`（现有样本是老程序的 glb 和文件库的通用表，自由建模的几何都是测试里用命令现造的） |
+| 改名之后 lib/ 和 src/freeform 里还剩几处 runtime | 0。范围外有两处不是这个意思、没动：`src/editor/ops.ts` 注释（指令流的生命周期）、`src/app/gallery-host.ts`（Vue 的类型名 VueRuntime）；测试里的「运行时」都是「运行时 import」那一类，没动 |
+| 乙做完没有 | 做完 |
+
+碰到的：
+- 守卫 `test/workpiece-view-imports-guard.test.ts`「corner.face 只许出现在 lib/mesh」：这一列不再是真相，从单子上拿掉（只拿这一个名字，corner.next、face.corner 照旧）。
+- 加断言时自己写错过一次（`error ?? "no row"` 把 null 当成没有），当场改了。顺带发现 adversarial-scene 第 12 条（还是待办）里找名单行名的写法是对的，只是那条一直没跑。
