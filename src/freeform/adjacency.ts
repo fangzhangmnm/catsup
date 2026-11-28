@@ -1,30 +1,26 @@
-// src/freeform/adjacency.ts —— 网格体的三圈（邻接）放在表里：从真相从头建、拍照（第 62 刀，设计 ai-docs/20261127-mesh-adjacency-in-table-definition.md 第三节）。
-// created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。列名照 Blender 的 BMesh（定义第 3.2 节的表）；名字等统筹 / user 定。
-//   · point.edge（点上一条边，圈的入口）、edge.disk_next / disk_prev（宽 2：绕第一个点、绕第二个点）= disk 圈；
-//   · edge.corner（边上一个角，圈的入口）、corner.edge（角起头的那条边）、corner.radial_next / radial_prev = radial 圈；
-//   · corner.prev（面上的上一个角）；corner.face（角属于哪张面，BMesh 的 BMLoop.f；第 63 刀从真相搬来，edited 2026-11-27 by Claude Opus 5.5）。
-// 这几列是derivedEditTime 列：不写进文件，打开时从真相建（buildAdjacency 交给工件的 derivedEditTime 登记）；之后由底座的写口维护（第 2 步）。
-// 从头建的先后 = 照行号升序（点上的边、边上的角）；底座维护时先后不一定一样，所以拍照只拍集合（photoAdjacency）。
-// 两条新规矩在从头建时一起查：面上的每条边都有边的行；一对点最多一行边。不过 = 交回原因（这样东西读不懂，一列都不装）。
+// src/freeform/adjacency.ts —— 网格体的派生列：从真相从头建、拍照（第 62 刀起；2026-11-28 九列变一列）。
+// created 2026-11-27 by Claude Opus 5.5（Catsup小弟）；edited 2026-11-28 by Claude Opus 5.5（九列变一列，user 11-27「只留一列 行」）。
+//   · 只剩一列：corner.edge（这个角起头的那条边）。一条命令当中同一对点上可以暂时有两行边，按点找不准，所以留着。
+//   · 原来的另外八列（点上的边、边绕点的圈、边上的角、角绕边的圈、上一个角、角属于哪张面）退场：
+//     那些问题都问元婴的反查（AssetReader.referrers：谁的 点、边、角、面表里哪一格指着这一行）。
+// 这一列是 derivedEditTime 列：不写进文件；进编辑态时从真相建（buildAdjacency），之后由底座的写口维护。
+// 两条规矩在从头建时一起查：面上的每条边都有边的行；一对点最多一行边。不过 = 交回原因（这样东西读不懂，一列都不装）。
 import type { AssetReader, AssetWriter, Guid, DerivedEditTimeCells, DerivedEditTimeSpec } from "../../lib/asset-workpiece/index.ts";
 import type { ColumnInit, Json, WritePass } from "../../lib/undo/index.ts";
 import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
 
 /** derivedEditTime 列："<domain>.<列名>"（工件的 derivedEditTime 登记用）。 */
-export const ADJACENCY_COLUMNS: readonly string[] = Object.freeze([
-  "point.edge", "edge.disk_next", "edge.disk_prev", "edge.corner", "corner.edge", "corner.radial_next", "corner.radial_prev", "corner.prev", "corner.face",
-]);
-const ix = (name: string, of: string, width = 1) => ({ name, type: "index" as const, of, width, optional: true as const });
-/** 每一列的样子（全都是可以空着的行号列：填洞改号跟着改，「号指着活着的行」那条规矩也查它们）。 */
+export const ADJACENCY_COLUMNS: readonly string[] = Object.freeze(["corner.edge"]);
+/** 每一列的样子（可以空着的行号列：填洞改号跟着改）。 */
 export const ADJACENCY_SPECS = Object.freeze({
-  point: Object.freeze([ix("edge", "edge")]),
-  edge: Object.freeze([ix("disk_next", "edge", 2), ix("disk_prev", "edge", 2), ix("corner", "corner")]),
-  corner: Object.freeze([ix("edge", "edge"), ix("radial_next", "corner"), ix("radial_prev", "corner"), ix("prev", "corner"), ix("face", "face")]),
+  point: Object.freeze([] as { readonly name: string; readonly type: "index"; readonly of: string; readonly width: number; readonly optional: true }[]),
+  edge: Object.freeze([] as { readonly name: string; readonly type: "index"; readonly of: string; readonly width: number; readonly optional: true }[]),
+  corner: Object.freeze([{ name: "edge", type: "index" as const, of: "edge", width: 1, optional: true as const }]),
 });
 
-/** 从真相从头建三圈。一张几何的表（点 / 边 / 角 / 面）都没有 = null（这一样没有这几列：根、空网格）。读不懂、违反两条新规矩 = 交回原因。
+/** 从真相从头建派生列（现在只有 corner.edge）。一张几何的表（点 / 边 / 角 / 面）都没有 = null（这一样没有这几列：根、空网格）。读不懂、违反两条新规矩 = 交回原因。
  *  缺的表 = 那一种图元零行（统筹 11-27 定，第 62 刀第 5 步）：只交在的表的列；只有点、只有点和边 = 读得懂；有面却没有角表 / 边表 = 照现成的规矩读不懂。
- *  只看表，不看 definition_type：三圈是表的事，跟着一个 JSON 属性变的话，属性改了列不会跟着走（随机走里有：几何放在不是 mesh 的定义上）。
+ *  只看表，不看 definition_type：派生列是表的事，跟着一个 JSON 属性变的话，属性改了列不会跟着走（随机走里有：几何放在不是 mesh 的定义上）。
  *  对什么样的真相都不抛（统筹 11-27：打开时直接叫它，抛了整份文件开不了）：先查列在不在、号在不在范围里，最外面再兜一层。 */
 export function buildAdjacency(r: AssetReader, g: Guid): Readonly<Record<string, readonly ColumnInit[]>> | string | null {
   try {
@@ -54,8 +50,8 @@ function build(r: AssetReader, g: Guid): Readonly<Record<string, readonly Column
   }
   const nP = P ? P.end : 0, nE = E ? E.end : 0, nC = C ? C.end : 0;
   const ep = E ? E.column("point") : new Int32Array(0), eh = E ? E.has("point") : null, cp = C ? C.column("point") : new Int32Array(0);
-  // 点上的边（照行号升序）+ 一对点最多一行边
-  const pe: number[][] = Array.from({ length: nP }, () => []), pair = new Map<number, number>();
+  // 一对点最多一行边
+  const pair = new Map<number, number>();
   for (let e = 0; e < nE; e++) {
     if (!E || !E.alive(e)) continue;
     if (eh && eh[e] === 0) return `edge ${e} has no endpoints`;
@@ -65,22 +61,9 @@ function build(r: AssetReader, g: Guid): Readonly<Record<string, readonly Column
     const key = a < b ? a * nP + b : b * nP + a, was = pair.get(key);
     if (was !== undefined) return `points ${Math.min(a, b)} and ${Math.max(a, b)} have two edge rows (${was} and ${e})`;
     pair.set(key, e);
-    pe[a].push(e); pe[b].push(e);
   }
-  const pEdge = new Int32Array(nP), pEdgeHas = new Uint8Array(nP);
-  const dNext = new Int32Array(2 * nE), dPrev = new Int32Array(2 * nE);
-  for (let p = 0; p < nP; p++) {
-    const es = pe[p], m = es.length;
-    if (!m) continue;
-    pEdge[p] = es[0]; pEdgeHas[p] = 1;
-    for (let i = 0; i < m; i++) {
-      const e = es[i], k = ep[2 * e] === p ? 0 : 1;
-      dNext[2 * e + k] = es[(i + 1) % m]; dPrev[2 * e + k] = es[(i - 1 + m) % m];
-    }
-  }
-  const eHas = new Uint8Array(nE); for (let e = 0; e < nE; e++) eHas[e] = E!.alive(e) ? 1 : 0;
-  // 角起头的边、面上的上一个角（环照 readMesh 交的先后）
-  const cEdge = new Int32Array(nC), cHas = new Uint8Array(nC), cPrev = new Int32Array(nC), cOn = new Uint8Array(nC), cFace = new Int32Array(nC);
+  // 角起头的边（环照 readMesh 交的先后）
+  const cEdge = new Int32Array(nC), cHas = new Uint8Array(nC);
   const { start, corners } = rings;
   for (let f = 0; f + 1 < start.length; f++) {
     const s = start[f], m = start[f + 1] - s;
@@ -88,92 +71,27 @@ function build(r: AssetReader, g: Guid): Readonly<Record<string, readonly Column
       const c = corners[s + i], d = corners[s + ((i + 1) % m)], a = cp[c], b = cp[d];
       if (!(c >= 0 && c < nC && d >= 0 && d < nC && a >= 0 && a < nP && b >= 0 && b < nP)) return `face ${f}: a corner or its point is out of range`;
       const e = pair.get(a < b ? a * nP + b : b * nP + a);
-      cPrev[d] = c; cOn[d] = 1; cFace[d] = f;   // 上一个角、属于哪张面跟着面的圈走，和这对点有没有边行无关（第 63 刀：corner.face 从真相搬进 derivedEditTime）
       if (e === undefined) return `face ${f}: points ${a} and ${b} are next to each other on it but have no edge row`;
       cEdge[c] = e; cHas[c] = 1;
     }
   }
-  // 边上的角（照行号升序）
-  const ec: number[][] = Array.from({ length: nE }, () => []);
-  for (let c = 0; c < nC; c++) if (cHas[c]) ec[cEdge[c]].push(c);
-  const eCorner = new Int32Array(nE), eCornerHas = new Uint8Array(nE), rNext = new Int32Array(nC), rPrev = new Int32Array(nC);
-  for (let e = 0; e < nE; e++) {
-    const cs = ec[e], m = cs.length;
-    if (!m) continue;
-    eCorner[e] = cs[0]; eCornerHas[e] = 1;
-    for (let i = 0; i < m; i++) { rNext[cs[i]] = cs[(i + 1) % m]; rPrev[cs[i]] = cs[(i - 1 + m) % m]; }
-  }
-  const S = ADJACENCY_SPECS, out: Record<string, ColumnInit[]> = {};   // 不在的表不交列
-  if (P) out.point = [{ spec: S.point[0], data: pEdge, has: pEdgeHas }];
-  if (E) out.edge = [{ spec: S.edge[0], data: dNext, has: eHas }, { spec: S.edge[1], data: dPrev, has: eHas.slice() }, { spec: S.edge[2], data: eCorner, has: eCornerHas }];
-  if (C) out.corner = [{ spec: S.corner[0], data: cEdge, has: cHas }, { spec: S.corner[1], data: rNext, has: cHas.slice() }, { spec: S.corner[2], data: rPrev, has: cHas.slice() }, { spec: S.corner[3], data: cPrev, has: cOn }, { spec: S.corner[4], data: cFace, has: cOn.slice() }];
-  // 死了的行：所有格空着、数是 0（表这一层的规矩）
-  for (const cs of Object.values(out)) for (const c of cs) { const w = c.spec.width ?? 1, h = c.has!; for (let x = 0; x < h.length; x++) if (!h[x]) for (let j = 0; j < w; j++) (c.data as Int32Array)[x * w + j] = 0; }
+  const out: Record<string, ColumnInit[]> = {};   // 不在的表不交列
+  if (C) out.corner = [{ spec: ADJACENCY_SPECS.corner[0], data: cEdge, has: cHas }];
   return out;
 }
 
-/** 拍照：只拍集合，不拍圈里的先后。点 → 绕它一圈走到的边（排好）；边 → 绕它一圈走到的角（排好）；角 → [起头的边, 上一个角]。
- *  圈走不回来、prev 和 next 对不上 = 那一项写 "broken"。表 / 列不在 = 那一类不拍。 */
+/** 拍照：角 → 起头的边（空着 = null）。列不在 = 不拍。 */
 export function photoAdjacency(r: AssetReader, g: Guid, cells: (domain: string, column: string) => DerivedEditTimeCells | null): Json {
-  const P = r.table(g, "point"), E = r.table(g, "edge"), C = r.table(g, "corner");
-  const cell = (x: DerivedEditTimeCells | null, row: number, w = 1, j = 0): number | null => (!x || (x.has && !x.has[row]) ? null : x.data[row * w + j]);
-  const out: Record<string, Json> = {};
-  const pE = cells("point", "edge"), dN = cells("edge", "disk_next"), dP = cells("edge", "disk_prev");
-  if (P && pE) {
-    const ep = E ? E.column("point") : null, rows: Json[] = [];
-    for (let p = 0; p < P.end; p++) {
-      if (!P.alive(p)) continue;
-      const first = cell(pE, p);
-      if (first === null) { rows.push([p, []]); continue; }
-      const seen: number[] = [];
-      let e = first, ok = !!ep && !!dN && !!dP;
-      while (ok) {
-        seen.push(e);
-        const k = ep![2 * e] === p ? 0 : ep![2 * e + 1] === p ? 1 : -1;
-        if (k < 0) { ok = false; break; }
-        const nx = cell(dN, e, 2, k);
-        if (nx === null) { ok = false; break; }
-        const kn = ep![2 * nx] === p ? 0 : 1;
-        if (cell(dP, nx, 2, kn) !== e) { ok = false; break; }
-        e = nx;
-        if (e === first) break;
-        if (seen.length > E!.end) { ok = false; break; }
-      }
-      rows.push([p, ok ? seen.sort((a, b) => a - b) : "broken"]);
-    }
-    out.point = rows;
-  }
-  const eC = cells("edge", "corner"), rN = cells("corner", "radial_next"), rP = cells("corner", "radial_prev");
-  if (E && eC) {
+  const C = r.table(g, "corner"), cE = cells("corner", "edge"), out: Record<string, Json> = {};
+  if (C && cE) {
     const rows: Json[] = [];
-    for (let e = 0; e < E.end; e++) {
-      if (!E.alive(e)) continue;
-      const first = cell(eC, e);
-      if (first === null) { rows.push([e, []]); continue; }
-      const seen: number[] = [];
-      let c = first, ok = !!rN && !!rP;
-      while (ok) {
-        seen.push(c);
-        const nx = cell(rN, c);
-        if (nx === null || cell(rP, nx) !== c) { ok = false; break; }
-        c = nx;
-        if (c === first) break;
-        if (seen.length > (C?.end ?? 0)) { ok = false; break; }
-      }
-      rows.push([e, ok ? seen.sort((a, b) => a - b) : "broken"]);
-    }
-    out.edge = rows;
-  }
-  const cE = cells("corner", "edge"), cP = cells("corner", "prev"), cF = cells("corner", "face");
-  if (C && (cE || cP || cF)) {
-    const rows: Json[] = [];
-    for (let c = 0; c < C.end; c++) if (C.alive(c)) rows.push([c, cell(cE, c), cell(cP, c), cell(cF, c)]);
+    for (let c = 0; c < C.end; c++) if (C.alive(c)) rows.push([c, cE.has && !cE.has[c] ? null : cE.data[c]]);
     out.corner = rows;
   }
   return out;
 }
 
-/** 转接写完真相之后、同一步里照真相重建三圈（第 62 刀第 2 步：转接直接写表，不走底座的写口）。只写和现在不一样的格；列不在先加。
+/** 转接写完真相之后、同一步里照真相重建派生列（第 62 刀第 2 步：转接直接写表，不走底座的写口）。只写和现在不一样的格；列不在先加。
  *  真相违反两条新规矩（面上的边没有边的行、一对点两行边）= 抛：这一条命令不成（跟着这一步一起撤）。 */
 export function rewriteAdjacency(w: AssetWriter, pass: WritePass, g: Guid): void {
   const b = buildAdjacency(w, g);
@@ -201,7 +119,7 @@ export function rewriteAdjacency(w: AssetWriter, pass: WritePass, g: Guid): void
 }
 
 // 第 64 刀（edited 2026-11-27 by Claude Opus 5.5；user 1.920「不拦，只在开发时查 以及即使管也是编辑引擎管」）：落定前的规矩 ADJACENCY_RULE 和它「只查碰过的行」的检查删了。
-//   三圈对不对只在开发时查：名单上 derivedEditTime:<类型> 那一行每次发布之后拿「表里的」比「从真相从头建的」，从头建不出来 = 两边不一样 = 红。
+//   派生列对不对只在开发时查：名单上 derivedEditTime:<类型> 那一行每次发布之后拿「表里的」比「从真相从头建的」，从头建不出来 = 两边不一样 = 红。
 
 /** 工件的 derivedEditTime 登记（按类型 "definitions"；没有几何的表的定义 build 交 null）。 */
 export const ADJACENCY_DERIVED_EDIT_TIME: DerivedEditTimeSpec = Object.freeze({ columns: ADJACENCY_COLUMNS, build: buildAdjacency, photo: photoAdjacency });

@@ -301,14 +301,16 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     eq(J([...door.blocking, ...door.droppable]), "[]", "saved box: the door raises nothing (a corner.face in the file would be raised)");
     // 第 66 刀（edited 2026-11-28 by Claude Opus 5.5）：打开文件不建派生列、单子是空的；进编辑态才建，名单那一行（只比在编辑态的）存着的 = 从头建
-    const e = door.open(), m = readMesh(meshTablesOf(e.reader, g)), hasFace = () => e.reader.table(g, "corner")!.columns().some((c) => c.name === "face");
-    eq([m.kind, J(e.editTimeThings()), hasFace()].join(" "), "mesh [] false", "reopened: lib/mesh reads it; nothing in edit time; no corner.face");
+    const e = door.open(), m = readMesh(meshTablesOf(e.reader, g)), hasFace = () => e.reader.table(g, "corner")!.columns().some((c) => c.name === "edge");   // 九列变一列（2026-11-28 Claude Opus 5.5）：派生的只剩 corner.edge，名字 hasFace 照旧
+    const derivedNames = () => ["point", "edge", "corner"].flatMap((k) => e.reader.table(g, k)!.columns().map((c) => `${k}.${c.name}`)).filter((n) => !["point.position", "edge.point", "corner.point", "corner.next"].includes(n));
+    eq([m.kind, J(e.editTimeThings()), hasFace()].join(" "), "mesh [] false", "reopened: lib/mesh reads it; nothing in edit time; no corner.edge");
     const look = (): string => { const v = meshViewOrWhy(e.reader, g); if (typeof v === "string") return v; return J([liveRows(e.reader, g, "face").map((f) => v.ringPoints(f)), liveRows(e.reader, g, "point").map((p) => [v.edgesOfPoint(p), v.facesOfPoint(p), v.cornersOfPoint(p)])]); };
     const outside = look();   // 第 66 刀②：不在编辑态 = 从真相现算着读
     eq(String(e.enterEditTime(g)), "null", "enterEditTime builds it");
     eq(look(), outside, "② read-only reads: computed from truth (outside edit time) = read from the table (in edit time)");
     const row = e.derived.photos().find((p) => p.name === "derivedEditTime:definitions");
-    eq([J(e.editTimeThings()) === J([g]), hasFace(), row ? String(row.error) : "no row", J(row?.snapshot) === J(row?.scratch)].join(" "), "true true null true", "in edit time: corner.face built; kept = from scratch");
+    eq([J(e.editTimeThings()) === J([g]), hasFace(), row ? String(row.error) : "no row", J(row?.snapshot) === J(row?.scratch)].join(" "), "true true null true", "in edit time: corner.edge built; kept = from scratch");
+    eq(J(derivedNames()), J(["corner.edge"]), "in edit time: the only derived column is corner.edge");
     e.leaveEditTime(g);
     eq([J(e.editTimeThings()), hasFace()].join(" "), "[] false", "leaveEditTime drops it");
   });
