@@ -120,6 +120,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
   it("号指着死行 / 越界 = 写的时候抛（点名哪样东西、哪一列、哪一行），不写成 -1；of 说的那种图元没有 = 抛；说明的键叫 index_of = 抛；说明不是 JSON 照写", () => {
     // 前两样落定那一下工件自带的规矩 "index" 就拒了（第二十四刀）：写的那一层自己也拦，在手势开着、规矩还没查的时候写
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
+    k.aw.enterEditTime(gid(1));   // 2026-11-28：不在编辑态不能加行删行；没有壳的测试自己进
     const during = (label: string, calls: Call[]): unknown => {
       const s = cmds(k, label, calls, true);
       let e: unknown = null; try { writeGeometry(r, gid(1)); } catch (x) { e = x; }
@@ -189,6 +190,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     const meta = (bytes: Uint8Array) => JSON.parse(dec(bytes.subarray(8, 8 + Number(new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(0, true)))))["__metadata__"];
     eq(meta(writeGeometry(k.aw.reader, gid(1))).index_of, '{"a.x":"b","b.y":"a"}', "照键排");
     // 删最后一列 = 连表一起拿掉，表里还有行就拒：a 先删行再删列
+    k.aw.enterEditTime(gid(1));   // 2026-11-28：不在编辑态不能加行删行；没有壳的测试自己进
     cmds(k, "拿掉两列行号", [["asset.deleteAttribute", { guid: gid(1), domain: "b", name: "y" }], ["asset.deleteElements", { guid: gid(1), domain: "a", rows: [0] }], ["asset.deleteAttribute", { guid: gid(1), domain: "a", name: "x" }]]);
     eq(meta(writeGeometry(k.aw.reader, gid(1)))?.index_of, undefined, "一个行号列都没有 = 不写这个键");
   });

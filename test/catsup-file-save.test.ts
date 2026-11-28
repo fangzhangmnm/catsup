@@ -171,6 +171,7 @@ describe("第五刀第 8 条：压实改号", () => {
   });
   it("删一行有人指着的点 = 落定那一下被工件自带的规矩 index 拒（钉的时候抛那一条在排版那一段测：规矩关不掉，从公开的面到不了）", async () => {
     const f = await openClean(files());
+    f.workpiece.enterEditTime(gid(1));   // 2026-11-28：不在编辑态不能加行删行；没有壳的测试自己进
     const x = openStep(f); del(x, gid(1), "pt", [4]);
     let e: unknown = null; try { x.commit(); } catch (y) { e = y; }
     assert(e instanceof RuleRefusedError && /refused by rules: index \(.*\): ed\.v row 0: 4 is not a live row of pt/.test(String(e)), String(e));
@@ -213,6 +214,7 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
           "fc.lab": T("F64", [NF], range(NF, 300)), "fc.e": T("I32", [NF, 3], Array.from({ length: NF * 3 }, () => int(NE))), "fc.e.has": T("BOOL", [NF], new Array(NF).fill(1)),
         }, { index_of: '{"ed.o":"pt","ed.v":"pt","fc.e":"ed"}' }),
       }));
+      f.workpiece.enterEditTime(gid(1));   // 2026-11-28：不在编辑态不能加行删行；没有壳的测试自己进
       const r = f.workpiece.reader;
       /** 指着 kind 那一行的格子：[种类, 列, 行, 第几个]。 */
       const pointing = (kind: string, row: number): [string, string, number, number][] => {

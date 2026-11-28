@@ -26,6 +26,26 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     assert(stats.committedWithIndex > 30, `带行号命令的手势落定过：${J(stats)}`);
     assert(stats.refusedByIndex > 15, `被规矩 index 拒过（第三十刀换成 asset.addAttribute 后，乱写的一部分在命令那一层就被拒，约 29 次）：${J(stats)}`);
   });
+  it("不在编辑态不能改拓扑（2026-11-28）：加行删行、改行号 = 写的那一下就拒、一格不动；这一步里新建的表不拦；进了编辑态就过", () => {
+    const d = maker([columnSums()]), G = gid(1);
+    d.runGesture([   // 新建的东西：建表、加行号列、同一步里再删行加行都不拦
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
+      { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
+      { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
+      { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
+      { name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 3, point: ["ed", "x", 0, false] } },
+    ]);
+    eq(J(d.editTimeThings()), "[]", "新建的东西不算在编辑态");
+    const before = tablesLook(d);
+    let e: unknown = null;
+    try { d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 0, point: ["ed", "x", 0, false] } }]); } catch (x) { e = x; }
+    assert(/is not in edit time/.test(String(e)), String(e));
+    eq(tablesLook(d), before, "拒了什么都没变");
+    eq(d.gestureOpen, false, "手势没有留着");
+    d.enterEditTime(G);
+    d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 0, point: ["ed", "x", 0, false] } }]);
+    assert(tablesLook(d) !== before, "进了编辑态就改得动");
+  });
   it("同一步删第 r 行再加一行（文档的口）：新行不是 r；还指着 r 的落定时被拒、什么都没变；指着新行的过", () => {
     const d = maker([columnSums()]), G = gid(1), live = () => { const t = d.reader.table(G, "pt")!, o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
     d.runGesture([
@@ -34,6 +54,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
     ]);
+    d.enterEditTime(G);   // 2026-11-28：不在编辑态不能加行删行；没有壳的测试自己进
     const before = tablesLook(d);
     let e: unknown = null;
     try { d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, true] } }]); } catch (x) { e = x; }
