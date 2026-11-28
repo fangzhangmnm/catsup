@@ -1,4 +1,5 @@
 # 硬表面和自由建模当同一种物体；EditTime / InertTruth；三角形
+> **作废说明（user 11-27，总账 1.896）**：「edittime inerttruth设计作废，没必要。以后回到之前的定义（mesh vs brep）」。本页凡是讲 EditTime / InertTruth 的部分只留作当时的资料。
 
 > created 2026-11-27 by Claude Opus 5.5（三维统筹 2 号）
 > as-of 分支 foundation-1 / 2026-11-27
