@@ -55,6 +55,7 @@
 ## 四、Joseph Eagar 的私人项目
 
 - **faber-leaf**（MIT 协议）：网格核心「一张面拥有一串圈」。详见 `20261127-faber-leaf-notes.md`。
+- **UberTopo 是什么**（user 11-27 1.905 问；事实 = GitHub 接口 + 读了原文）：https://github.com/joeedh/UberTopo ，公开，C++，2026-11-17 建，0 星（GitHub 搜索多半没收录，直接开网址能看），没有协议文件。`docs/requirements.md`（作者写给 AI 的需求）：「I need to create a system to model human and natural environments at a variety of levels of detail. This will require a decent CAD kernel and a procedural modeling core. The purpose is developing and testing drone defense systems.」场景：建筑、森林沼泽沙漠、道路、基础设施、水体；用途：靠麦克风 / 摄像头网络发现和定位无人机群（要算声音反射），评估场地对无人机的脆弱性；最低要求第一条「A general non-manifold brep with holes in faces … BMesh with holes is a typical design」。`initialprompt.txt` 是给 Claude 的开工指令（建 CLAUDE.md、做深入调研、计划交新上下文的 agent 压力测试）；提交者只有「Claude」和「Joe Eagar」，到 11-26 已过 100 次提交；`source/` 220 个文件、`docs/` 94 个、带 test 的 86 个。研究结论（`docs/research/brep-topology/README.md`）：非流形、混合维度、带显式体积（region）的胞腔复形；面由任意几圈围成、不存外圈标记、没有桥边和接缝边；面里悬着的点线（inclusion）一等公民；「Frozen and editable are *modes of one layout*, not two formats. That avoids Blender's BMesh↔Mesh conversion lesson.」；分块写时复制的版本 + 记账的底层操作做撤销；身份从来历派生。
 - **UberTopo**（2026-11-17 建，C++ 的 CAD 内核，面向建筑、地形、声学仿真；**没有协议文件 = 保留全部权利，可以读和参考思路，不能照搬代码**）。研究文档 `docs/research/brep-topology/03-faces-with-holes.md`（读了原文）的内容：
   - 面带洞常见于：墙上的门窗、地形上挖掉的建筑底座和池塘、屋顶的烟囱和天窗、湖里的岛……「Most of these holes are semantic」：窗洞要有身份、属性、自己的填充面（玻璃）。
   - 四种做法：
