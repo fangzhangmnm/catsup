@@ -28,10 +28,11 @@ import { extrudeDirections, extrudeRegion } from "./ops/extrude.ts";
 import { bevelEdges, bevelVerts, type BevelMiter, type BevelOffsetType, type BevelOptions, type BevelResult } from "./ops/bevel.ts";
 import { transformPoints } from "./ops/transform-points.ts";
 import { loopCut } from "./ops/loop-cut.ts";
+import { knifeCut, type KnifeEdge, type KnifeVert } from "./ops/knife.ts";
 import type { SubdivideFalloff } from "./ops/subdivide-edges.ts";
 import {
-  deleteSelection, knife, knifeCheck, loopCuts,
-  mergeVerts, type KnifeStop,
+  deleteSelection,
+  mergeVerts,
 } from "../mesh/ops/index.ts";
 
 type Dom = "point" | "edge" | "face";
@@ -87,11 +88,6 @@ const vec = (cmd: string, field: string, v: unknown): Pt => {
 function attempt<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) { return refuse(cmd, `the old kernel refused: ${msg(e)}`); } }
 function finish(cmd: string, w: AssetWriter, p: WritePass, g: Guid, work: KernelWork): AddedRows {
   try { return writeBack(w, p, g, work); } catch (e) { return refuse(cmd, msg(e)); }
-}
-/** 边上的 t（规矩 ②）：表里这条边写的第一个点不是内核的 edgeA = 反过来。 */
-function tOnEdge(w: AssetWriter, g: Guid, work: KernelWork, row: number, e: number, t: number): number {
-  const first = w.table(g, "edge")!.column("point")[2 * row];
-  return work.rowAtLoad("point", work.kernel.edgeA[e]) === first ? t : 1 - t;
 }
 /** 选区三样（点 / 边 / 面），至少一样不空。 */
 function selection(cmd: string, work: KernelWork, a: Args) {
@@ -223,26 +219,44 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
-  def("mesh.cutFace", "Cuts one face along a path of stops: {v: point row} | {e: edge row, t} | {p: {x, y, z} inside the face, meters}.", {
-    guid: GUID, face: { shape: NUM, doc: "Row of the face to cut." }, path: { shape: { kind: "list", of: { kind: "json" } }, doc: "The stops, from one point on the face's ring, through points inside, to another point on the ring." },
+  // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：老内核的 mesh.cutFace（只切一张面、一条路）换成 mesh.knife（一张刀网、可以跨面），
+  //   新的底层动作 src/freeform/ops/knife.ts，照 Blender 的 knife_make_cuts。刀网怎么从屏幕上来归刀那个工具。
+  def("mesh.knife", "Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife points {point: row} | {edge: row, t} | {face: row, at: [x, y, z] meters}, and knife edges {a, b, face} between them, each lying in one face.", {
+    guid: GUID,
+    verts: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters." },
+    edges: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife edges {a, b, face}: a, b = indexes into verts; face = row of the face this piece of the cut lies in (both ends must be on it)." },
   }, (w, p, a, C) => {
-    const g = a.guid as Guid, work = load(C, w, g), [f] = ids(C, work, "face", [a.face], "face");
-    const path: KnifeStop[] = (a.path as readonly unknown[]).map((st, i) => {
-      const s = st as Record<string, unknown>, at = `path[${i}]`;
-      if (s && typeof s === "object" && has(s, "v") && Object.keys(s).length === 1) return { v: ids(C, work, "point", [s.v], `${at}.v`)[0] };
-      if (s && typeof s === "object" && has(s, "e") && has(s, "t") && Object.keys(s).length === 2) {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const obj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+    const only = (s: Record<string, unknown>, keys: readonly string[]) => Object.keys(s).length === keys.length && keys.every((k) => has(s, k));
+    const one = (d: Dom, v: unknown, field: string) => rowsOf(C, mesh, d, [v], field)[0];
+    const verts: KnifeVert[] = (a.verts as readonly unknown[]).map((s, i) => {
+      const at = `verts[${i}]`;
+      if (obj(s) && only(s, ["point"])) return { point: one("point", s.point, `${at}.point`) };
+      if (obj(s) && only(s, ["edge", "t"])) {
         const t = finite(C, `${at}.t`, s.t);
         if (!(t > 0 && t < 1)) fail(C, `${at}.t: ${t} must be between 0 and 1`);
-        const e = ids(C, work, "edge", [s.e], `${at}.e`)[0];
-        return { e, t: tOnEdge(w, g, work, s.e as number, e, t) };
+        return { edge: one("edge", s.edge, `${at}.edge`), t };
       }
-      if (s && typeof s === "object" && has(s, "p") && Object.keys(s).length === 1) { const q = s.p as Record<string, unknown>; return { p: { x: finite(C, `${at}.p.x`, q?.x), y: finite(C, `${at}.p.y`, q?.y), z: finite(C, `${at}.p.z`, q?.z) } }; }
-      return fail(C, `${at}: a stop is {v}, {e, t} or {p}`);
+      if (obj(s) && only(s, ["face", "at"]) && Array.isArray(s.at) && s.at.length === 3) return { face: one("face", s.face, `${at}.face`), at: [vec(C, `${at}.at`, s.at).x, vec(C, `${at}.at`, s.at).y, vec(C, `${at}.at`, s.at).z] as const };
+      return fail(C, `${at}: a knife point is {point}, {edge, t} or {face, at: [x, y, z]}`);
     });
-    const why = attempt(C, () => knifeCheck(work.kernel, f, path));
-    if (why !== null) refuse(C, `the old kernel refused: ${why}`);
-    attempt(C, () => knife(work.kernel, f, path));
-    return finish(C, w, p, g, work);
+    const edges: KnifeEdge[] = (a.edges as readonly unknown[]).map((s, i) => {
+      const at = `edges[${i}]`;
+      if (!(obj(s) && only(s, ["a", "b", "face"]))) return fail(C, `${at}: a knife edge is {a, b, face}`);
+      const ia = intIn(C, `${at}.a`, s.a, 0, verts.length - 1), ib = intIn(C, `${at}.b`, s.b, 0, verts.length - 1);
+      if (ia === ib) fail(C, `${at}: both ends are verts[${ia}]`);
+      return { a: ia, b: ib, face: one("face", s.face, `${at}.face`) };
+    });
+    if (!edges.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one knife edge");
+    // 选区照 Blender（knife_make_face_cuts）：被切的面选着 = 刀建的线、补的线也选上；切出来的面照着原面（选中跟着抄）
+    const selected = new Set(edges.map((e) => e.face).filter((f) => glue.columns.read("face", "select", [f])[0] === 1));
+    atomic(C, () => {
+      const r = knifeCut(mesh, { verts, edges });
+      const on = [...r.cutEdges.filter((x) => selected.has(x.face)).map((x) => x.edge), ...(selected.size ? r.bridges : [])].filter((e) => mesh.edgeAlive(e));
+      if (on.length) glue.columns.write("edge", "select", "bool", [...new Set(on)], [...new Set(on)].map(() => 1));
+    });
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：从老内核换到新的底层动作（src/freeform/ops/loop-cut.ts，照 Blender 的 loopcut_slide：走边环 → 细分边 → 边滑）

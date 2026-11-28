@@ -284,16 +284,6 @@ Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_
   - `vmeshMethod`（可省）：string — Corner fill: adj (grid fill, default) | cutoff.
   - `material`（可省）：number — Material slot for the new faces; -1 (default) = take it from the faces next to them.
 
-### mesh.cutFace
-
-Cuts one face along a path of stops: {v: point row} | {e: edge row, t} | {p: {x, y, z} inside the face, meters}.
-
-- 组：mesh
-- 参数：
-  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
-  - `face`（必有）：number — Row of the face to cut.
-  - `path`（必有）：list of json — The stops, from one point on the face's ring, through points inside, to another point on the ring.
-
 ### mesh.cutLoop
 
 Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (edge ring over quads, subdivided together, then edge slide).
@@ -367,6 +357,16 @@ Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the g
   - `relative`（可省）：boolean — Offset relative: scale by the lengths of nearby edges (default false).
   - `boundary`（可省）：boolean — Region only: inset open borders too (default true).
   - `edgeRail`（可省）：boolean — Region only: slide along the edge two adjacent faces share (default false).
+
+### mesh.knife
+
+Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife points {point: row} | {edge: row, t} | {face: row, at: [x, y, z] meters}, and knife edges {a, b, face} between them, each lying in one face.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `verts`（必有）：list of json — Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters.
+  - `edges`（必有）：list of json — Knife edges {a, b, face}: a, b = indexes into verts; face = row of the face this piece of the cut lies in (both ends must be on it).
 
 ### mesh.mergePoints
 

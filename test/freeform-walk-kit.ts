@@ -32,7 +32,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
   if (withGeo.includes(g) && rnd() < 0.15) return { name: "part.add", args: { owner: gid(1 + Math.floor(rnd() * 2)), part: { guid: `00000000-0000-4000-a000-${(1 + Math.floor(rnd() * 6)).toString(16).padStart(12, "0")}`, asset: g } } };
   if (withGeo.includes(g) && rnd() < 0.35) return { name: "asset.setPropertyValues", args: { guid: g, at: [], ids: ["definition_type"], values: [rnd() < 0.9 ? "mesh" : "definitions"] } };
   const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.addPrimitive" : pick([
-    "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.cutFace", "mesh.cutLoop", "mesh.cutLoop",
+    "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.knife", "mesh.cutLoop", "mesh.cutLoop",
     "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
@@ -69,11 +69,11 @@ export function meshCall(d: Document, rnd: () => number): Call {
       const move: Record<string, number | number[]> = rnd() < 0.25 ? { along: rnd() - 0.3 } : rnd() < 0.1 ? {} : { offset: v3(1) };   // 2026-11-28：沿各自的法向 / 原地 / 平移（上岸表第 12 件）
       return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...move } };
     }
-    case "mesh.cutFace": {
-      const f = row("face"), pts = ring(f);
-      if (pts.length < 4 || wild) return { name, args: { guid: g, face: f, path: [{ v: pts[0] ?? 0 }, { v: pts[1] ?? 1 }] } };
+    case "mesh.knife": {   // 2026-11-28（上岸表第 13 件）：老的 mesh.cutFace 换成刀网；随机数抽法和原来一样
+      const f = row("face"), pts = ring(f), net = (x: number, y: number) => ({ guid: g, verts: [{ point: x }, { point: y }], edges: [{ a: 0, b: 1, face: f }] });
+      if (pts.length < 4 || wild) return { name, args: net(pts[0] ?? 0, pts[1] ?? 1) };
       const i = Math.floor(rnd() * pts.length), j = (i + 2 + Math.floor(rnd() * (pts.length - 3))) % pts.length;
-      return { name, args: { guid: g, face: f, path: [{ v: pts[i] }, { v: pts[j] }] } };
+      return { name, args: net(pts[i], pts[j]) };
     }
     case "mesh.cutLoop": return { name, args: { guid: g, edge: row("edge"), ...(rnd() < 0.4 ? { cuts: pick([1, 2, 3]) } : {}), ...(rnd() < 0.4 ? { factor: wild ? 2 : rnd() * 2 - 1 } : {}) } };   // 2026-11-28（上岸表第 13 件）：t 换成 Blender 的边滑 factor（随机数抽法和原来一样；平滑度在 test/freeform-loop-cut.test.ts 里测）
     case "mesh.deleteElements": { const which = pick(["faces", "faces", "edges", "points"]); return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...(rnd() < 0.4 ? { dissolve: true } : {}) } }; }
