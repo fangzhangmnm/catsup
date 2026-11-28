@@ -15,7 +15,7 @@ export const ADJACENCY_COLUMNS: readonly string[] = Object.freeze(["corner.edge"
 export const ADJACENCY_SPECS = Object.freeze({
   point: Object.freeze([] as { readonly name: string; readonly type: "index"; readonly of: string; readonly width: number; readonly optional: true }[]),
   edge: Object.freeze([] as { readonly name: string; readonly type: "index"; readonly of: string; readonly width: number; readonly optional: true }[]),
-  corner: Object.freeze([{ name: "edge", type: "index" as const, of: "edge", width: 1, optional: true as const }]),
+  corner: Object.freeze([{ name: "edge", type: "index" as const, of: "edge", width: 1, optional: true as const, unrecorded: true as const }]),   // 不进撤销记录（派生的）
 });
 
 /** 从真相从头建派生列（现在只有 corner.edge）。一张几何的表（点 / 边 / 角 / 面）都没有 = null（这一样没有这几列：根、空网格）。读不懂、违反两条新规矩 = 交回原因。

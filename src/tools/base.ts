@@ -350,6 +350,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!cur || !shown || g || doc.gestureOpen) return;
       if (!cur.a.fields.some((f) => f.key === key)) throw new Error(`changeAfterthought: no field ${key}`);
       if (shown.values[key] === value) return;
+      syncEditTime();   // 2026-11-28：重做上一步和起一个手势一样，先对齐编辑态（中间撤销重做过、这一层被生回来时不在编辑态）
       const next = { ...shown.values, [key]: value }, why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
       let calls: readonly Call[] | null;
       try { calls = cur.a.changed(next); } catch (e) { set({ hint: `没改成：${why(e)}` }); return; }

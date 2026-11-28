@@ -233,6 +233,7 @@ const FLIP_TWICE: WalkAction = Object.freeze({ name: "flipTwice", run: (d: Docum
   const g = gs[Math.floor(rnd() * gs.length)], fs = liveRows(d.reader, g, "face"), pickF = [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => fs[Math.floor(rnd() * fs.length)]))];
   const n = d.reader.table(g, "corner")!.end, flip: Call = { name: "mesh.flipFaces", args: { guid: g, faces: pickF } as never };
   d.runGesture([{ name: "asset.addAttribute", args: { guid: g, domain: "corner", spec: { name: "flipcheck", type: "f64", width: 2, optional: true }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
+  d.enterEditTime(g);   // 2026-11-28：一步里新建的东西不算在编辑态；改它之前先进
   const before = snap(d.reader, g);
   try { d.runGesture([flip]); d.runGesture([flip]); } catch (e) { flipProblems.push(`${g} ${J(pickF)}: flip threw ${String(e)}`); }
   if (snap(d.reader, g) !== before) flipProblems.push(`${g} ${J(pickF)}: flip twice is not the same`);
@@ -337,7 +338,7 @@ describe("第 65 刀：拆边、拆点", () => {
     d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", definition_type: "mesh" } } }] as never);
     return d;
   }
-  const run = (d: Document, f: Script): unknown => { script = f; out = null; d.runGesture([{ name: "atomscript.run", args: { guid: g } }] as never); return out; };
+  const run = (d: Document, f: Script): unknown => { script = f; out = null; d.enterEditTime(g); d.runGesture([{ name: "atomscript.run", args: { guid: g } }] as never); return out; };
   const derivedOk = (d: Document): string => { const row = d.derived.photos().find((x) => x.name === "derivedEditTime:definitions"); return row ? `${String(row.error)} ${J(row.snapshot) === J(row.scratch)}` : "no row"; };
   const onEdge = (A: EditMesh, e: number, cs: readonly number[]): number => cs.filter((c) => A.cornerEdge(c) === e).length;
 

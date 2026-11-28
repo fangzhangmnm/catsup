@@ -63,7 +63,7 @@ function look(d: Document): string {
   for (const g of [...r.guids()].sort()) for (const k of r.domains(g)) {
     const t = r.table(g, k)!, alive: number[] = [];
     for (let i = 0; i < t.end; i++) if (t.alive(i)) alive.push(i);
-    out.push([g, k, t.end, alive, t.columns().map((c) => [c.name, Array.from(t.column(c.name), String)])]);
+    out.push([g, k, t.end, alive, t.columns().filter((c) => !c.unrecorded).map((c) => [c.name, Array.from(t.column(c.name), String)])]);   // 派生列（不进记录）不是内容：进出编辑态时来来去去
   }
   return JSON.stringify(out);
 }
@@ -124,7 +124,7 @@ describe("工具的底座（第三十八刀）", () => {
           else { r.base.pointer(r.P("down", x, y, mods)); if (R() < 0.5) { x += (R() - 0.5) * 60; y += (R() - 0.5) * 60; r.base.pointer(r.P("move", x, y, mods)); } r.base.pointer(r.P("up", x, y, mods)); }
           if (r.base.state.gesture) { eq(r.base.state.gesture.phase, "wait", `种子 ${seed} 第 ${g} 下：移出画布之后接着等`); r.key("Enter"); }
         }
-        if (steps(A) === before + 1) { assert(log.last !== null, `种子 ${seed} 第 ${g} 下：多了一步却没有调用`); B.runGesture(log.last!, { label: "x" }); committed++; }
+        if (steps(A) === before + 1) { assert(log.last !== null, `种子 ${seed} 第 ${g} 下：多了一步却没有调用`); B.enterEditTime(BOX); B.runGesture(log.last!, { label: "x" }); committed++; }   // 对照的那一份没有壳：手势之前替它进编辑态
         else eq(steps(A), before, `种子 ${seed} 第 ${g} 下：步数只能不变或多一步`);
         eq(look(A), look(B), `种子 ${seed} 第 ${g} 下：经底座跑和直接跑不一样`);
       }

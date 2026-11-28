@@ -492,6 +492,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       }
     } });
     const nSteps = script ? script.length : opts.steps;
+    const unbuilt = new Map<string, string>();   // 进编辑态时建不出来的 → 那时的戳
     for (let i = 0; i < nSteps; i++) {
       // 手势开着时多半做手势里的口，关着时多半开一个或者 runGesture
       let a: WalkAction;
@@ -501,6 +502,22 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       else a = rnd() < 0.6 ? pickOf(own, ["beginGesture", "runGesture", "runGesture", "undo", "redo", "saveAndConfirm"], rnd) : all[Math.floor(rnd() * all.length)];
       done[a.name] = (done[a.name] ?? 0) + 1;
       steps++;
+      // 2026-11-28（Claude Fable 5.2；照壳的做法）：一步里新建的东西不算在编辑态，不进编辑态改不了拓扑。乱走不知道下一下改谁：
+      //   没有手势开着时每样东西都进一下（已经在 = 什么都不做；建不出来 = 不进，戳没变不再试）；偶尔让一样出去（撤销它不在编辑态时的那几步也走到）。
+      //   用自己的一串随机数（不动乱走那一串）。
+      if (!d.gestureOpen) {
+        const inEdit = d.editTimeThings();
+        if (inEdit.length && (i * 2654435761 >>> 0) % 11 === 0) d.leaveEditTime(inEdit[(i * 40503 >>> 0) % inEdit.length]);
+        else {
+          const have = new Set(inEdit);
+          for (const g of [...d.reader.guids()]) {
+            if (have.has(g)) continue;
+            const tag = JSON.stringify(d.reader.find(g, ["_etag"]) ?? null);
+            if (unbuilt.get(g) === tag) continue;
+            if (d.enterEditTime(g) !== null) unbuilt.set(g, tag); else unbuilt.delete(g);
+          }
+        }
+      }
       try { a.run(d, rnd); } catch { threw++; }
       if (spoiled !== null) fail(i, a.name, spoiled);
       // 第五十二刀：自己的一串随机数（不动乱走那一串，乱走的覆盖面不变）——
