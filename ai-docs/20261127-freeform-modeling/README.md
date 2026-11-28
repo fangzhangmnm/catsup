@@ -17,6 +17,7 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 - **旧代码舍弃**：「拍板：自由建模所有旧的代码可以舍弃，不要念旧，我们从头写」
 - ~~faber-leaf 多参考~~（1.907 取代）：「那它这个 Fiber Leaf 我们到时候可以多参考参考」「他自己也在用 AI 写，无所谓，反正就是 Fiber Leaf 我们多参考一下」（Fiber Leaf = faber-leaf，语音）
 - ~~数据结构先拿 faber-leaf 当参考~~（1.876，1.907 取代）。
+- **按 Blender 做，一开始尽量严格照 Blender**（1.910）。
 - **参考的分工**（1.907）：「放弃J叔的两个项目，blender做几何规则的authority参考，但是数组的数据存法可以参考faberleaf」（J叔 = Joseph Eagar；两个项目 = faber-leaf、UberTopo）。
 - ~~编辑和不编辑时整份转换~~（1.876）——1.896 作废。
 - **支持多物体同时编辑**（1.876）：「支持多物体同时编辑」
@@ -62,6 +63,7 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 | `20261127-data-structures-three-systems.md` | 第 3 件：Blender、faber-leaf、犀牛的网格数据结构；半边、半面 |
 | `20261127-one-object-two-formats-and-triangles.md` | 硬表面和自由建模当同一种物体：faber-leaf 是不是硬表面的超集、两个选项各碰到什么、以前的原话；Blender 和 faber-leaf 的三角形放在哪 |
 | `20261127-bridges-seams-and-yuanying-boundary.md` | 硬表面的桥和缝是什么（画图）、faber-leaf 拒绝的情况、「不合规」是什么、Blender 把读文件 / 管指针 / 查几何的边界划在哪 |
+| `20261127-no-empty-rows-o-n-delta.md` | 表里不留空行、每个操作交一张 O(n) 的变动表：怎么做、两个前提、和 1.794「行号只增」的冲突 |
 | `20261127-blender-things-you-would-hate.md` | Blender 里撞上我们规矩的做法（所见即真相、不许悄悄丢、GUID、编辑 / 物体模式、物体缩放），带手册原文 |
 | `20261127-blender-edit-flow-code.md` | Blender 的真实代码：进编辑 → 开刀 → 落定（存一步撤销）→ 出编辑 |
 | `20261127-knife-and-yuanying-with-blendermesh.md` | 假设用和 Blender 一模一样的结构（blenderMesh）：照无知原则放哪一层、开一刀要对元婴说哪几步（照 Blender 源码的流程） |
