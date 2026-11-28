@@ -5297,6 +5297,7 @@ property和attribute和asset就是json和densearray和blob
 - （记一笔，不是 user 的话）统筹写了第 66 刀定义第一稿 = `ai-docs/20261127-freeform-modeling/20261127-knife66-edit-state-reverse-lookup-compaction-definition.md`：编辑态在工件、行号的反查在容器、「什么时候扔」登记在名单；落定时拿末尾的活行填洞（不加新的撤销记录种类）；自由建模九列可以变两列；分甲乙丙丁四段，甲顶替第 68 刀；五件等 user 定，三处没攻破照实写了（撤销之后派生列怎么回到对的值、别的表、改拓扑要在编辑态会不会卡住导入粘贴转换）。
 - 1.936：（看了第 66 刀的大图）「是O(n) vs N 的吧，然后具体的内存操作时什么样的」（统筹用「三张面删一张」的例子在对话里逐步讲了：末尾一行抄进洞、照反查改三格、反查的头整串改挂、末尾减一。）
 - 1.937：（逐条回第 66 刀定义稿的五件）「九列变两列，做不做。 听起来很不错」**「改拓扑必须在编辑态 对的」**「编辑态在工件、反查在最底下 一共有几层」「撤销之后派生列怎么回到正确的值，三条路里你倾向哪条。 解释」「我提议分四段 可以考虑」（统筹读：改拓扑必须在编辑态 = 定了；九列变两列 = 觉得不错，没说拍；分四段 = 可以考虑，没批。统筹答：元婴四层（容器和撤销、工件、管引用、部件）加旁边的文件库，名单各层共用；派生列倾向「进撤销记录为主，记录里不带时从真相重建」，理由和少见的那种情况写进定义稿第十一节。）
+- 1.938：「三条路：blender就是无脑保存快照对吧，那么fableleaf和其他的工业解决方案呢」（fableleaf = faber-leaf。统筹核了两处源码：faber-leaf `modeling_ops.ts`「Undo is a whole-mesh copy … there is no snapshot smaller than the mesh that is honest」；Blender `bmesh_log.cc`「It only stores changes to the BMesh, not full copies」。别家分三类，记在第 66 刀定义稿第十一节末尾。）
 
 ### 2.1 天天管边界情况的根子
 

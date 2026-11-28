@@ -212,3 +212,13 @@
 - 什么时候不带：在编辑态做了一步 → 出编辑态 → 在外面撤销（表里没有这两列，新生成的那条「重做」记录也就没有）→ 再进编辑态按重做。少见，重建一次。
 - 不选「只补碰过的地方」：那是同一件事的第二种算法，要和平时维护的那一种算出一样的结果，漏一处就错。
 - 不选「每次都重建」：每撤一步过一遍整个网格。
+
+### 别家的撤销怎么处理反查（user 1.938 问；出处标在每行）
+
+| 做法 | 谁在用 | 撤销之后反查怎么对 | 代价 |
+|---|---|---|---|
+| **整份拷贝** | Blender 编辑模式：每一步把编辑结构整份转成存盘态存，撤销时整个重建（读了 `editmesh_undo.cc`）。faber-leaf：「Undo is a whole-mesh copy … A topology op rewrites handles across four domains at once, so there is no snapshot smaller than the mesh that is honest」，连派生的列一起拷；拖动时每帧从拷贝恢复再重跑（读了 `modeling_ops.ts`）；设计稿说大到要记改动的网格归它的 C++ 引擎 | 整份重建 / 整份换回 | 每一步随整个网格涨 |
+| **记元素的增删，撤销时用底层动作反着做** | Blender 的 `BMLog`：「It only stores changes to the BMesh, not full copies」，记加删点、加删面、挪点等（读了 `bmesh_log.cc` 开头；照记忆它给雕刻的动态拓扑用）。UberTopo 的设计：「Chunked copy-on-write versions plus journaled primitive ops」（读了它的 README） | 反查由底层动作顺手维护，是平时那同一份代码 | 只跟改动涨；日志要认得元素 |
+| **记每个被改的东西的旧值，指针也照记** | 工业 CAD 内核（照记忆，没核）：ACIS 的 bulletin board、Parasolid 的回滚——每个被改的实体留一份旧的，实体里的拓扑指针一起留。我们现在的九列也是这样 | 指针就是记录的一部分，照放回去 | 只跟改动涨；记录里带着邻接 |
+
+对到我们的三条路：路一（进记录）= 第三类；路二（每次重建）接近第一类，但第一类是连真相一起整份拷；路三（只补碰过的地方）没有哪家照这样做——最接近的 `BMLog` 是把底层动作反着重放，反查靠同一份代码维护，不是另写一套补法。我们学不了 `BMLog`：撤销在元婴里，元婴只记格子、不认识几何的动作（无知原则）；要学就得让编辑引擎另有一本自己的日志，等于第二套撤销。
