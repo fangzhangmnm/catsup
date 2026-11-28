@@ -29,6 +29,7 @@ import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call, CommandComment } from "../../lib/undo/index.ts";
 import type { InstancedObjects } from "../../lib/expansion/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../lib/editor-scene/index.ts";
+import { followEditLayer } from "./follow-edit-layer.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
 import { pickAt } from "../pick/index.ts";
@@ -105,10 +106,11 @@ export interface ToolDoc {
   /** 照自适应的规则办事用（第五十九刀）：接在最上面那一条后面跑一串；被拒交回 { refused }。 */
   runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | { readonly refused: "notAtHistoryTop" | "historyEmpty" };
   readonly writeLocked: boolean;   // 第六十刀：照办那一小段锁着时不问
-  /** 编辑态（第 66 刀；文档现成的三个口）：壳在换当前这一层、每次落定之后对齐。 */
+  /** 编辑态（文档现成的三个口 + 订阅）：底座自己不碰，只递给 followEditLayer（编辑态只跟着当前编辑到哪一层走）。 */
   enterEditTime(guid: Guid): string | null;
   leaveEditTime(guid: Guid): void;
   editTimeThings(): Guid[];
+  onChanges(fn: (c: { readonly why: string }) => void): () => void;
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   cursor(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
@@ -121,6 +123,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   let st: ToolState = { tool: deps.tools[0].id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, guides: [], after: null, handles: null };
   const cursors = new Set<{ changed: Set<ToolField> | null }>();
   let open = true;
+  const stopFollow = followEditLayer(doc, scene);   // 编辑态只跟着「当前编辑到哪一层」走：落定 / 撤销 / 重做之后对齐，和手势无关
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
   let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean } | null = null;
   let axis: AxisState = axisBegin(1);
@@ -204,7 +207,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const gs = g.gesture, comments = g.comments;
     let committed = false;
     if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }
-    if (committed) syncEditTime();   // 第 66 刀③：落定之后对齐编辑态
     g = null; axis = axisBegin(1); hDirty = true;
     marks = { m: null, gs: [], hint: null };   // 这一帧工具写了、还没交出去的提示和标记一起丢（不然下一下会盖掉「没做成」）
     set({ gesture: null, typing: null, locks: { axis: null, plane: null }, snap: null, guides: [], ...(why ? { hint: why } : {}) });
@@ -234,17 +236,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     g.comments = comments;
     flushMarks();
   };
-  /** 第 66 刀③（edited 2026-11-28 by Claude Opus 5.5）：当前编辑的这一层进编辑态，单子上不是它的都出。没有手势开着时才做（工件的口只在步外能叫）。
-   *  手势开头叫一次（刚打开的文件、撤销重做换了层之后，第一下也改得动）；每次落定之后叫一次（换了层 / 这一步新建了别的东西 = 收掉）。 */
-  const syncEditTime = (): void => {
-    if (doc.gestureOpen) return;
-    const sc = readEditorScene(doc.reader, scene), cur = sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null;
-    if (cur) doc.enterEditTime(cur);   // 建不出来（读不懂）= 不进，交回的原因不记：改的时候底座照样说读不懂
-    for (const t of doc.editTimeThings()) if (t !== cur) doc.leaveEditTime(t);
-  };
   const openGesture = (gesture: ToolGesture, tool: string, at: PointerSample, keyed: boolean, grip: Grip | null = null, tap: TapRec | null = null): void => {
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
-    syncEditTime();
     closeAfter();   // 人做了别的事（另一个手势）= 小窗收起
     doc.beginGesture(gesture.label);
     g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, comments: [], grip, tap, keyed };
@@ -350,7 +343,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!cur || !shown || g || doc.gestureOpen) return;
       if (!cur.a.fields.some((f) => f.key === key)) throw new Error(`changeAfterthought: no field ${key}`);
       if (shown.values[key] === value) return;
-      syncEditTime();   // 2026-11-28：重做上一步和起一个手势一样，先对齐编辑态（中间撤销重做过、这一层被生回来时不在编辑态）
       const next = { ...shown.values, [key]: value }, why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
       let calls: readonly Call[] | null;
       try { calls = cur.a.changed(next); } catch (e) { set({ hint: `没改成：${why(e)}` }); return; }
@@ -427,6 +419,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         close() { cursors.delete(c); },
       };
     },
-    close() { if (!open) return; endGesture("cancel"); open = false; hdc.close(); cursors.clear(); },
+    close() { if (!open) return; endGesture("cancel"); open = false; stopFollow(); hdc.close(); cursors.clear(); },
   };
 }
