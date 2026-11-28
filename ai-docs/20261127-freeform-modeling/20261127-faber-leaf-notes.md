@@ -62,3 +62,24 @@
 - BMesh：2012 年合进 Blender 2.63。他 2020 年说自己和 Geoffrey Bantle 一起牵头 BMesh 重构、核心 API 是 Bantle 写的（bf-committers 2020-10「Sculpt Work」，只看了搜索摘要，网页被 Cloudflare 拦）。2020 年 devtalk 原话（读了原文）：「Ten years ago when the mesh system was rewritten there were exactly two of us working on it」「I've since implemented holes in faces in other 3D modelling projects of mine」。
 - 雕刻：Blender Sculpt / Paint 模块成员，做过雕刻顶点色、sculpt-dev 分支的一批功能、动态拓扑；拿过 18 个月的开发资助（wiki 上有他 2022、2023 年的周报，只看了搜索摘要）。
 - 2023-07-20 Blender 创始人 Ton Roosendaal 在 blenderartists 论坛（读了原文）：「For personal reasons, Joe Eagar, one of the Sculpt/Paint module team members, was asked to step aside. His development grant (which lasted 18 months) will be ended by the end of July as well. From our side, I know that we've made a big effort to make this collaboration work. We've given feedback on how to structure the work, an experienced artist has taken on management of the module, and we've involved different developers for review. … Beyond that, I am not going to comment on private matters in public」。之后模块会议记录：「Joe Eagar's contract ended」，动态拓扑由模块里别的开发者接着收进 Blender。
+
+## 定位和能接住的病态（user 11-27 1.899 问；事实 = 读了原文 / 源码 / 测试）
+
+**定位**（设计稿 `documentation/plans/2026-08-15-0248-leafmesh-design.md`）：
+- 「`LeafMesh` is Faber Leaf's built-in geometry type: a small, non-BREP, struct-of-arrays polygon mesh with first-class support for faces with holes and a constrained Delaunay triangulator.」
+- 「Non-manifold is allowed. Radial cycles are lists, not pairs. An edge may have 0, 1, 2, or N faces. LeafMesh makes no manifoldness guarantee and no op may assume one.」
+- 「No mesh log / delta undo. Snapshot undo; LeafMesh meshes are small by construction, and if a mesh is big enough to need delta undo it belongs in sculptcore.」雕刻、动态拓扑、多级细分都归作者另一个 C++ 引擎 sculptcore；挤出、插入、倒角这些建模工具不在核心里，放在单独的工具插件。核心目标 3500–4500 行。
+- 打不开的文件：`validateAndRepair()` 从存的那一半重建圈。
+
+**接得住的**：
+- 一条边挂三张以上面（测试「non-manifold is legal: three faces on one edge」）。
+- 没有面的边（测试「killFace leaves its perimeter as wire edges」）、孤立的点。
+- 面里有洞（`holes.test.ts` 10 条）。
+- 推理、没测：背靠背的两张面（同一圈点建两次，边上挂两张面）；位置重合的两个不同的点；三个点不同但共线的面（建面只查点数、重复和死点，不查位置）。
+
+**拒绝的**：
+- 一圈里同一个点出现两次（桥、缝、捏住的面）。
+- 少于三个不同点的面（两点的面）。
+- 自己连自己的边；同两点之间第二条边（`makeEdge` 直接交回已有的那条），BMesh 允许暂时有。
+
+**导入外来模型**（`obj_read.ts`）：少于三个不同点的面整行丢掉（记 `degenerate`）；一圈里重复的点去掉、只留第一次出现（记 `repaired`）；警告最多记 32 条。按家规第 9 条这算替人改数据，读的时候要注意。
