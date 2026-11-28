@@ -47,7 +47,8 @@ export function meshCall(d: Document, rnd: () => number): Call {
     }
     case "mesh.extrudeRegion": {
       const which = pick(["faces", "faces", "edges", "points"]);
-      return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), offset: v3(1) } };
+      const move: Record<string, number | number[]> = rnd() < 0.25 ? { along: rnd() - 0.3 } : rnd() < 0.1 ? {} : { offset: v3(1) };   // 2026-11-28：沿各自的法向 / 原地 / 平移（上岸表第 12 件）
+      return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...move } };
     }
     case "mesh.cutFace": {
       const f = row("face"), pts = ring(f);

@@ -24,9 +24,10 @@ import { deleteElements } from "./ops/delete.ts";
 import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
 import { insetIndividual, insetRegion } from "./ops/inset.ts";
+import { extrudeDirections, extrudeRegion } from "./ops/extrude.ts";
 import { transformPoints } from "./ops/transform-points.ts";
 import {
-  bevelEdges, deleteSelection, extrudeAndOffset, knife, knifeCheck, loopCuts,
+  bevelEdges, deleteSelection, knife, knifeCheck, loopCuts,
   mergeVerts, type KnifeStop,
 } from "../mesh/ops/index.ts";
 
@@ -189,12 +190,33 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return NONE;
   });
 
-  def("mesh.extrudeRegion", "Extrudes faces as one region (or edges / points) and moves the new part by an offset in meters.", {
-    guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true), offset: { shape: VEC3, doc: "How far the extruded part moves, meters." },
+  def("mesh.extrudeRegion", "Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the given faces as one region, edges and points too; then moves the new part by an offset, or each new point along its own normal direction. Lengths in meters.", {
+    guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
+    offset: { shape: VEC3, optional: true, doc: "How far the extruded part moves, meters (default [0, 0, 0] = leave it in place)." },
+    along: { shape: NUM, optional: true, doc: "Instead of offset: each new point moves this far along its own normal direction (faces: the normals of the given faces at that point; edges: of the faces beside them; points: of the faces around), meters." },
   }, (w, p, a, C) => {
-    const work = load(C, w, a.guid as Guid), s = selection(C, work, a), o = vec(C, "offset", a.offset);
-    attempt(C, () => extrudeAndOffset(work.kernel, s, o));
-    return finish(C, w, p, a.guid as Guid, work);
+    // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：从老内核换到新的底层动作（src/freeform/ops/extrude.ts，照 Blender）
+    if (has(a, "offset") && has(a, "along")) fail(C, "give offset or along, not both");
+    const o = has(a, "offset") ? vec(C, "offset", a.offset) : { x: 0, y: 0, z: 0 }, along = has(a, "along") ? finite(C, "along", a.along) : null;
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };
+    if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    atomic(C, () => {
+      const dirs = along !== null ? extrudeDirections(mesh, input) : null;
+      const r = extrudeRegion(mesh, input);
+      const at = new Float64Array(3 * r.copies.length);
+      mesh.pointsAt(r.copies, at);
+      r.sources.forEach((s, i) => {
+        const d = dirs ? dirs.get(s) ?? [0, 0, 1] : null;
+        at[3 * i] += d ? d[0] * along! : o.x; at[3 * i + 1] += d ? d[1] * along! : o.y; at[3 * i + 2] += d ? d[2] * along! : o.z;
+      });
+      if (r.copies.length) mesh.movePoints(r.copies, at);
+      // 选区照 Blender（editmesh_extrude.cc：先全不选、再选复制出来的）：复制出来的照着原来的抄了「选中」；原来的、边界上长出来的四边形（照着例子面也抄了）清掉
+      const off = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = rows.filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, "select", "bool", live, live.map(() => null)); };
+      off("face", [...input.faces, ...r.sides]); off("edge", input.edges); off("point", r.sources);
+      if (input.faces.length) for (const f of input.faces) if (mesh.faceAlive(f)) off("edge", mesh.ringCorners(f).map((c) => mesh.cornerEdge(c)));
+    });
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
   def("mesh.cutFace", "Cuts one face along a path of stops: {v: point row} | {e: edge row, t} | {p: {x, y, z} inside the face, meters}.", {

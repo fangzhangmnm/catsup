@@ -284,7 +284,7 @@ Deletes points / edges / faces: a face goes with its corners, an edge no face go
 
 ### mesh.extrudeRegion
 
-Extrudes faces as one region (or edges / points) and moves the new part by an offset in meters.
+Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the given faces as one region, edges and points too; then moves the new part by an offset, or each new point along its own normal direction. Lengths in meters.
 
 - 组：mesh
 - 参数：
@@ -292,7 +292,8 @@ Extrudes faces as one region (or edges / points) and moves the new part by an of
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
-  - `offset`（必有）：tuple [number, number, number] — How far the extruded part moves, meters.
+  - `offset`（可省）：tuple [number, number, number] — How far the extruded part moves, meters (default [0, 0, 0] = leave it in place).
+  - `along`（可省）：number — Instead of offset: each new point moves this far along its own normal direction (faces: the normals of the given faces at that point; edges: of the faces beside them; points: of the faces around), meters.
 
 ### mesh.fillFaces
 

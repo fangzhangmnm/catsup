@@ -16,6 +16,7 @@ import "./freeform-atoms.test.ts";   // 大刀第四十刀：新内核的原子 
 import "./freeform-delete-blender.test.ts";   // 删边、删点照 Blender：四种情形 + 中层的跳过 / 抛（2026-11-28 Opus）
 import "./freeform-mid-blender.test.ts";   // 中层五个照 Blender 核对时改的三处：三角形上溶点删面、溶点后删重复面、焊点做不出的面删掉（2026-11-28 Opus）
 import "./freeform-inset.test.ts";   // 插入（各自）+ 拆角：照 Blender 的 bmo_inset_individual，手算的数（2026-11-28 Opus）
+import "./freeform-extrude.test.ts";   // 挤出（区域）：照 Blender 的 bmo_extrude_face_region，手算的数（2026-11-28 Opus）
 import "./index-walk.test.ts";   // 大刀第二十四刀第 3 节：行号进公共随机走（2026-11-26 Opus）
 import "./document-reopen.test.ts";   // 大刀第二十四刀第 1 段：document.reopenGesture（2026-11-25 Opus）
 import "./undo-touch-reference.test.ts";   // 大刀第二十五刀：成批直接改写紧之后和最笨的参照逐样一样（2026-11-26 Opus）

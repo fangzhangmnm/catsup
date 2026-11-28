@@ -317,11 +317,11 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: Editor, opts: 
   const onCtx = (e: Event): void => {
     e.preventDefault();
     const me = e as MouseEvent;
-    if (!opts.onContext) return;
     // 右键拖成了环绕就不弹；触屏长按走自家计时器（系统 contextmenu 事件在 iOS 上不来）
     if (rightDown?.moved) { rightDown = null; return; }
     rightDown = null;
-    if (editor.rightClickInGesture()) return;   // 手势中右键的含义归编辑器（T102：以前 app 层按工作台 if、只认自由建模，硬表面推拉时右键弹出了菜单）；不在手势里才是菜单区留着（Blender G / R / S / E 同款），不弹菜单
+    if (editor.rightClickInGesture()) return;
+    if (!opts.onContext) return;   // 2026-11-28（Claude Opus 5.5）：挪到问完手势之后——新页面不给菜单（没有 onContext），以前在这里先返回，手势里的右键（挤出的原地留下）递不到底座   // 手势中右键的含义归编辑器（T102：以前 app 层按工作台 if、只认自由建模，硬表面推拉时右键弹出了菜单）；不在手势里才是菜单区留着（Blender G / R / S / E 同款），不弹菜单
     if ((me as PointerEvent).pointerType === "touch") return;
     const r = canvas.getBoundingClientRect();
     opts.onContext(me.clientX - r.left, me.clientY - r.top, me.clientX, me.clientY);

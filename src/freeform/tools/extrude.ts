@@ -1,0 +1,136 @@
+// src/freeform/tools/extrude.ts —— 新页面的「挤出」（左柱「挤出」那一格，id = pp；E 键盘起手；操纵手柄「pull」那一家）。交出去的命令 = mesh.extrudeRegion（照 Blender，src/freeform/ops/extrude.ts），一步撤销。
+// created 2026-11-28 by Claude Opus 5.5（上岸表第 12 件）。手感照老页面的 src/editor/tools/mesh-pull.ts，只重写碰数据的那一半：
+//   · 按下作用在什么上（同移动的三分法）：按在把手上 = 挤选区；按在选区外的东西上 = 挤它（有选区时落定那一步里选区换成它；没选区 = 不换，做完也不留选区，老的 SU 手感）；
+//     按在选区上或空处 = 挤选区；都没有 = 起不了。没有选区时只认面（老的：点和边不挡路；挤边 / 点先选中）。
+//   · 挤什么：选区里的面、边、点一起交给命令（Blender 的挤出区域吃的就是整个选区）。
+//   · 怎么拖：有面 = 沿面的法向（平均）拖多少走多少；只有边 / 点 = 屏幕平面随手拖（Blender 手感，user 10-28 晚）；拖手柄中心 = 换过来
+//     （面 = 随手拖、边 / 点 = 每个新点沿它自己的法向走，命令的 along）。锁：X / Y / Z 键 > 这一下按着的箭头 > 不锁。
+//   · Shift（XOR 吸附的底）：抓住的那个点落到光标下的点 > 线 > 面（同移动，被挤的点不算），再按锁 / 法向投影。
+//   · 打数 = 挤多长：锁着轴 = 沿轴；有面 = 沿法向；边 / 点 = 沿各自的法向。右键 = 原地留下（挤出 0，新长的接着 G 挪）。落定后的小窗改距离。
+import type { Call } from "../../../lib/undo/index.ts";
+import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
+import { faceNormal as newellOf } from "../kernel/face-geometry.ts";
+import { MICRO, type M34, applyM, invM, layerGeom, pointsOf } from "./layer-points.ts";
+import { freeformGizmo } from "./handle-gizmo.ts";
+import { type Pt3, add3, dot3, len3, normalize3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
+import { worldPerPx } from "../../view/camera.ts";
+import { clickCalls } from "../../select/index.ts";
+import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
+import { moveLock } from "../../controller/axis-apply.ts";
+import { fmtLen, parseQuantity } from "../../controller/units.ts";
+import type { OptionDef } from "../../controller/tool-config.ts";
+import { axisNameOf, type Afterthought, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../tools/tool.ts";
+
+type Target = { readonly faces: readonly number[]; readonly edges: readonly number[]; readonly points: readonly number[] };
+/** 一帧的结果：沿各自法向走多远（世界）或者整体平移（世界）。 */
+type Motion = { readonly along: number } | { readonly off: Pt3 };
+
+export const EXTRUDE_TOOL: Tool = {
+  id: "pp",
+  handles: { family: "pull", gizmo: freeformGizmo },
+  begin(ctx, at) { return start(ctx, at, false); },
+  beginAtCursor(ctx, at) { return start(ctx, at, true); },
+};
+
+function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture | null {
+  const G = layerGeom(ctx), view = G ? meshViewOf(ctx.reader, G.layer) : null;
+  if (!G || !view) { ctx.hint("这一层不是自由建模的几何"); return null; }
+  const { layer, M } = G, sel = ctx.selection, sc = ctx.scene;
+  const hasSel = sel.point.length + sel.edge.length + sel.face.length > 0;
+  const hit = keyboard || ctx.grip ? null : ctx.pick(at);
+  const own = hit !== null && sc !== null && hit.asset === layer && !hit.locked && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]);
+  const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
+  let t: Target, adopt: readonly Call[] = [];
+  if (own && !inSel && (hasSel || hit.domain === "face")) {   // 按在选区外的东西上 = 挤它（没选区只认面）
+    t = { faces: hit.domain === "face" ? [hit.row] : [], edges: hit.domain === "edge" ? [hit.row] : [], points: hit.domain === "point" ? [hit.row] : [] };
+    if (hasSel) adopt = clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace");
+  } else if (hasSel) t = { faces: [...sel.face], edges: [...sel.edge], points: [...sel.point] };
+  else { ctx.hint(keyboard ? "挤出：先选要挤的面、边、点" : "挤出：直接在面上按下拖；要挤边 / 点，先选中它们"); return null; }
+
+  // 被挤的点（世界）、中心、抓住的点、量拖动量的方向
+  const rows = pointsOf(ctx, layer, { point: t.points, edge: t.edges, face: t.faces });
+  if (!rows.length) return null;
+  const P = ctx.reader.table(layer, "point")!.column("position");
+  const local = (p: number): Pt3 => ({ x: P[3 * p] / MICRO, y: P[3 * p + 1] / MICRO, z: P[3 * p + 2] / MICRO });
+  const baseW = rows.map((r) => applyM(M, local(r)));
+  let c0: Pt3 = { x: 0, y: 0, z: 0 }; for (const p of baseW) c0 = add3(c0, p);
+  const pivot = scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
+  const grab = own && hit ? hit.at : pivot;
+  let handle = baseW[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挤的点
+  for (const p of baseW) { const q = at.pf.project?.(p, at.vp); const d = q ? Math.hypot(q.x - at.x, q.y - at.y) : Infinity; if (d < bd) { bd = d; handle = p; } }
+  const moving = new Set(rows), Minv = invM(M);
+  const lin = (m: M34, v: Pt3): Pt3 => ({ x: m[0] * v.x + m[1] * v.y + m[2] * v.z, y: m[4] * v.x + m[5] * v.y + m[6] * v.z, z: m[8] * v.x + m[9] * v.y + m[10] * v.z });
+  const toWorldN = (n: Pt3): Pt3 => normalize3({ x: Minv[0] * n.x + Minv[4] * n.y + Minv[8] * n.z, y: Minv[1] * n.x + Minv[5] * n.y + Minv[9] * n.z, z: Minv[2] * n.x + Minv[6] * n.y + Minv[10] * n.z });   // 法向 = 逆的转置
+  // 面：法向平均（世界）；边 / 点：各点法向的平均，只拿来把「沿各自法向」那一种的拖动量在屏幕上量出来
+  let nSum: Pt3 = { x: 0, y: 0, z: 0 };
+  if (t.faces.length) for (const f of t.faces) { const v = newellOf(view, f); if (v[0] || v[1] || v[2]) nSum = add3(nSum, toWorldN({ x: v[0], y: v[1], z: v[2] })); }
+  else for (const r of rows) { let d: Pt3 = { x: 0, y: 0, z: 0 }; for (const f of new Set(view.facesOfPoint(r))) { const v = newellOf(view, f); d = add3(d, { x: v[0], y: v[1], z: v[2] }); } if (len3(d) > 1e-12) nSum = add3(nSum, toWorldN(normalize3(d))); }
+  const nW = len3(nSum) > 1e-9 ? normalize3(nSum) : null;
+  const alongScale = nW ? 1 / (len3(lin(Minv, nW)) || 1) : len3(lin(M, { x: 0, y: 0, z: 1 })) || 1;   // 世界长度 / 本地长度（沿这个方向量）
+
+  const what = t.faces.length ? `${t.faces.length} 张面` : t.edges.length ? `${t.edges.length} 条边` : `${t.points.length} 个点`;
+  /** 沿 nW 拖了多少（世界）：nW 在屏幕上够长 = 拖动在它上面的分量；正对着 / 没有 = 屏幕往上 = 正。 */
+  const amountAlong = (s: PointerSample): number => {
+    const a = s.pf.project?.(pivot, s.vp), ds = { x: s.x - at.x, y: s.y - at.y };
+    if (nW && a) { const b = s.pf.project?.(add3(pivot, nW), s.vp); if (b) { const u = { x: b.x - a.x, y: b.y - a.y }, uu = u.x * u.x + u.y * u.y; if (Math.sqrt(uu) >= 8) return (ds.x * u.x + ds.y * u.y) / uu; } }
+    return -ds.y * (worldPerPx(s.pf, s.vp, pivot) || 0);
+  };
+  let last = at, done: Motion | null = null;
+  const solve = (c: ToolCtx, s: PointerSample, typed: number | null): Motion => {
+    const kk = moveLock(c.lock), keyed = !!(kk.axis || kk.plane), ax = keyed ? kk.axis : c.grip?.axis ?? null, pn = keyed ? kk.plane : c.grip?.plane ?? null;
+    const snapOn = c.config.snapBase !== s.mods.shift && typed === null;
+    const snapT = snapOn ? c.snapFreeform(s, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
+    c.mark(snapT ? { at: snapT.p, kind: snapT.kind } : null);
+    const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp);
+    const d = snapT ? sub3(snapT.p, handle) : dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, { axis: ax, plane: pn }, dragMaxLen(r0, top, bot, grab)).d;
+    if (kk.axis) c.guides([{ a: add3(grab, scale3(kk.axis, -1000)), b: add3(grab, scale3(kk.axis, 1000)), axis: axisNameOf(kk.axis, c.world().frame) }]);
+    if (typed !== null) {
+      if (ax) return { off: scale3(ax, typed) };
+      return t.faces.length ? { off: scale3(nW ?? { x: 0, y: 0, z: 1 }, typed) } : { along: typed };
+    }
+    if (ax) return { off: snapT ? scale3(ax, dot3(d, ax)) : d };
+    if (pn) return { off: snapT ? sub3(d, scale3(pn, dot3(d, pn))) : d };
+    const flip = c.grip?.id === "mc", free = t.faces.length ? flip : !flip;
+    if (free) return { off: d };
+    const amt = snapT && nW ? dot3(d, nW) : amountAlong(s);
+    return t.faces.length ? { off: nW ? scale3(nW, amt) : { x: 0, y: 0, z: 0 } } : { along: amt };
+  };
+  const amountOf = (m: Motion): number => ("along" in m ? Math.abs(m.along) : len3(m.off));
+  const callsFor = (m: Motion): readonly Call[] => {
+    const geom = { ...(t.faces.length ? { faces: t.faces } : {}), ...(t.edges.length ? { edges: t.edges } : {}), ...(t.points.length ? { points: t.points } : {}) };
+    const how = "along" in m ? { along: m.along / alongScale } : (() => { const o = lin(Minv, m.off); return { offset: [o.x, o.y, o.z] }; })();
+    return [...adopt, { name: "mesh.extrudeRegion", args: { guid: layer, ...geom, ...how } }];
+  };
+  const say = (c: ToolCtx, m: Motion): void => {
+    const how = c.grip ? `手柄：${c.grip.say}` : t.faces.length ? "沿法向拖" : "屏幕平面随手拖";
+    c.hint(`挤出 ${what} ${fmtLen(amountOf(m))}（${how}）；右键 = 原地留下接着 G；X / Y / Z 锁轴；${c.config.snapBase ? "吸附开着，Shift = 关" : "按住 Shift = 吸附（点 > 边 > 面）"}`);
+  };
+  const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
+    last = s;
+    const m = solve(c, s, typed);
+    say(c, m); done = m;
+    return amountOf(m) > 1e-9 ? callsFor(m) : null;   // 挤出 0 = 不动数据（叠在一起的面）；要原地留下用右键
+  };
+  return {
+    label: "挤出",
+    frame: (c, s) => run(c, s, null),
+    typed(c, text) {
+      const v = parseQuantity(text, { q: "length" });
+      if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return run(c, last, null); }
+      return run(c, last, v);
+    },
+    secondary() { done = { off: { x: 0, y: 0, z: 0 } }; return callsFor(done); },   // 右键 = 原地留下（Blender E 然后右键）
+    settled() { return done && amountOf(done) <= 1e-9 ? `原地挤出了 ${what}（叠在原来的位置上，新长出来的在选区里）：按 G 挪开` : `挤出了 ${what}`; },
+    afterthought(): Afterthought | null {
+      if (!done || amountOf(done) <= 1e-9) return null;
+      const d = done, len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: -10000, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
+      if ("along" in d) return { title: "挤出", fields: [{ key: "along", def: len("沿法向", d.along) }], values: { along: d.along }, changed: (v) => { const x = Number(v.along); return Number.isFinite(x) ? callsFor({ along: x }) : null; } };
+      return {
+        title: "挤出",
+        fields: [{ key: "x", def: len("X", d.off.x) }, { key: "y", def: len("Y", d.off.y) }, { key: "z", def: len("Z", d.off.z) }],
+        values: { x: d.off.x, y: d.off.y, z: d.off.z },
+        changed(v) { const o = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; return [o.x, o.y, o.z].every(Number.isFinite) ? callsFor({ off: o }) : null; },
+      };
+    },
+  };
+}

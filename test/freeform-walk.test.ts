@@ -171,23 +171,29 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
     assert(e !== null && re.test(String(e)), `${name} 该拒：${String(e)}`);
     eq(cols(d), before, `${name} 拒了：一格没写`);
   };
-  it("角上有 uv：环切 / 挤出（环变了）拒；标边、挪点（环没变）照做，uv 原样", () => {
+  it("角上有 uv：环切（环变了）拒、挤出照来历带着走；标边、挪点（环没变）照做，uv 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "corner")!.end;
     d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "f64", width: 2, optional: true }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
     const uv = () => J(Array.from(d.reader.table(G, "corner")!.column("uv")));
     const u0 = uv();
     refuses(d, "mesh.cutLoop", { edge: 0 }, /corners changed, but corners also carry uv/);
-    refuses(d, "mesh.extrudeRegion", { faces: [0], offset: [0, 0, 0.5] }, /uv/);
     d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [0], mark: "sharp", on: true } as never }]);
     d.runGesture([{ name: "mesh.transformPoints", args: { guid: G, points: [0], xform: [1, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 1, 0] } as never }]);
     eq(uv(), u0, "uv 原样留着");
+    // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：挤出换到新的底层动作后照来历带着角上的列走（以前老内核带不走只好拒）：新长的角个个有 uv
+    d.runGesture([{ name: "mesh.extrudeRegion", args: { guid: G, faces: [0], offset: [0, 0, 0.5] } as never }]);
+    const ct = d.reader.table(G, "corner")!, has = ct.has("uv");
+    for (let c = 0; c < ct.end; c++) if (ct.alive(c)) assert(!has || has[c] === 1, `挤出之后角 ${c} 的 uv 空着`);
   });
-  it("面上有不认识、又不可以空着的 weight：要加面的（挤出）拒；不加行的（标边、翻面）照做，weight 原样", () => {
+  it("面上有不认识、又不可以空着的 weight：挤出照着原面抄；不加行的（标边、翻面）照做，weight 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "face")!.end;
     d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "face", spec: { name: "weight", type: "f64" }, values: new Array(n).fill(1) } as never }]);
-    refuses(d, "mesh.extrudeRegion", { faces: [0], offset: [0, 0, 0.5] }, /face\.weight cannot be empty/);
     d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [1], mark: "seam", on: true } as never }]);
     eq(J(Array.from(d.reader.table(G, "face")!.column("weight"))), J(new Array(n).fill(1)), "weight 原样留着");
+    // 2026-11-28（上岸表第 12 件）：挤出照着原面建新面，weight 跟着抄（以前老内核拒）
+    d.runGesture([{ name: "mesh.extrudeRegion", args: { guid: G, faces: [0], offset: [0, 0, 0.5] } as never }]);
+    const ft = d.reader.table(G, "face")!, wt = ft.column("weight");
+    for (let f = 0; f < ft.end; f++) if (ft.alive(f)) eq(wt[f], 1, `挤出之后面 ${f} 的 weight`);
   });
 });
 
