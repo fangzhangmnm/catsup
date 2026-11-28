@@ -18,9 +18,9 @@ import { ADJACENCY_SPECS, buildAdjacency } from "../adjacency.ts";
 
 export const MICRO = 1e6;
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
-/** 六列：底座自己写，中层的规则不管。 */
+/** 真相五列：底座自己写，中层的规则不管。（第 63 刀：corner.face 搬进三圈那一类，edited 2026-11-27 by Claude Opus 5.5） */
 export const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze({
-  point: Object.freeze(["position"]), corner: Object.freeze(["point", "face", "next"]), face: Object.freeze(["corner"]), edge: Object.freeze(["point"]),
+  point: Object.freeze(["position"]), corner: Object.freeze(["point", "next"]), face: Object.freeze(["corner"]), edge: Object.freeze(["point"]),
 });
 /** 三圈（第 62 刀，运行时的列，见 ../adjacency.ts）：也是底座自己写，中层的规则不管、不继承、不许点名写。 */
 export const LOOPS: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze({
@@ -159,7 +159,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     const loops = (d: "point" | "edge" | "corner") => ADJACENCY_SPECS[d].map((spec) => ({ spec, data: new Int32Array(0), has: new Uint8Array(0) }));
     for (const d of missing) {
       if (d === "point") w.addTable(pass, g, "point", 0, [{ spec: { name: "position", type: "f64", width: 3 }, data: new Float64Array(0) }, ...loops("point")]);
-      else if (d === "corner") w.addTable(pass, g, "corner", 0, [ix("point", "point"), ix("face", "face"), ix("next", "corner"), ...loops("corner")]);
+      else if (d === "corner") w.addTable(pass, g, "corner", 0, [ix("point", "point"), ix("next", "corner"), ...loops("corner")]);
       else if (d === "face") w.addTable(pass, g, "face", 0, [ix("corner", "corner")]);
       else w.addTable(pass, g, "edge", 0, [ix("point", "point", 2), ...loops("edge")]);
     }
@@ -297,7 +297,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       const faces = addRows("face", rings.length, {}, faceCells, "buildFaces");
       const cp: number[] = [], cf: number[] = [];
       rings.forEach((ring, i) => { for (const p of ring) { cp.push(p); cf.push(faces[i]); } });
-      const corners = addRows("corner", cp.length, { point: cp, face: cf }, cornerCells, "buildFaces");
+      const corners = addRows("corner", cp.length, { point: cp }, cornerCells, "buildFaces");
       const next: number[] = [], first: number[] = [], perFace: number[][] = [];
       let at = 0;
       rings.forEach((ring) => {
@@ -309,6 +309,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       const { pass } = W("buildFaces");
       must("corner").set(pass, "next", corners, next);
       must("corner").set(pass, "prev", next, corners);
+      must("corner").set(pass, "face", corners, cf);
       must("face").set(pass, "corner", faces, first);
       for (const c of corners) attach(c);
       return { faces, corners: perFace };
@@ -332,7 +333,8 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       if (cells) for (const v of Object.values(cells)) if (v.length !== adds.length) throw new Error(`atoms.setRing: ${v.length} values for ${adds.length} new corners`);
       const { pass } = W("setRing"), gone = old.filter((c) => !used.has(c));
       for (const c of old) detach(c);   // 这几张面上的角先都从圈里拿出来，环写好了再挂
-      const fresh = addRows("corner", adds.length, { point: adds.map((s) => s.add), face: adds.map(() => f) }, cells, "setRing");
+      const fresh = addRows("corner", adds.length, { point: adds.map((s) => s.add) }, cells, "setRing");
+      if (fresh.length) must("corner").set(pass, "face", fresh, fresh.map(() => f));
       let k = 0;
       const ring = slots.map((s) => ("keep" in s ? s.keep : "move" in s ? s.move : fresh[k++]));
       const moved = slots.filter((s): s is { readonly move: number; readonly to: number } => "move" in s);

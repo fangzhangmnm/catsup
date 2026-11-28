@@ -7,7 +7,8 @@
 // 原子经一条只在这里登记的测试命令 atomtest.step 跑（产品里没有这条命令；一下 2–6 个原子）；随机挑的原子和公共乱走的 mesh.* 命令、底层命令掺着走。
 //   第四十一刀（底座补齐）开头加一道：④ mesh.addPrimitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
+import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
+import { memoryFiles } from "../lib/catsup-file/index.ts";
 import type { AssetReader, AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../lib/command-registry/index.ts";
 import type { Call } from "../lib/undo/index.ts";
@@ -294,7 +295,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     d.runGesture([{ name: "mesh.addPrimitive", args: { guid: g, kind, frame, size, segments: 12 } }] as never);
     return { d, g };
   }
-  it("④ 方块 / 圆柱 / 圆锥 / 球：转过的坐标架上有向边两两相反、有向体积是正的；方块（不转）的有向体积 = 包围盒长宽高的乘积", () => {
+  it("④ 方块 / 圆柱 / 圆锥 / 球：转过的坐标架上有向边两两相反、有向体积是正的；方块（不转）的有向体积 = 包围盒长宽高的乘积", async () => {
     const c = Math.cos(0.5), s = Math.sin(0.5), tilt = { o: [0.3, -0.2, 0.1], x: [c, s, 0], y: [-s * Math.cos(0.3), c * Math.cos(0.3), Math.sin(0.3)], z: [s * Math.sin(0.3), -c * Math.sin(0.3), Math.cos(0.3)] };
     for (const kind of ["box", "cylinder", "cone", "sphere"]) {
       const { d, g } = made(kind, tilt, [0.8, 0.6, 0.5]), { v, odd } = signedVolume(d, g);
@@ -303,5 +304,11 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     }
     const { d, g } = made("box", { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, [0.8, 0.6, 0.5]), { v, ext } = signedVolume(d, g), box = ext[0] * ext[1] * ext[2];
     assert(Math.abs(v - box) <= 1e-9 * box, `方块：有向体积 ${v}，包围盒 ${box}`);
+    // 第 63 刀（edited 2026-11-27 by Claude Opus 5.5）：存出去的只有真相五列（角表里没有 face：带着 = 门口会拦）；这一份 lib/mesh 认得出，自由建模重开时建得出三圈（名单那一行存着的 = 从头建）
+    const files = new Map(await d.file.freeze({ full: true }).files());
+    const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+    eq(J([...door.blocking, ...door.droppable]), "[]", "saved box: the door raises nothing (a corner.face in the file would be raised)");
+    const e = door.open(), m = readMesh(meshTablesOf(e.reader, g)), row = e.derived.photos().find((p) => p.name === "runtime:definitions");
+    eq([m.kind, e.reader.table(g, "corner")!.columns().some((c) => c.name === "face"), row ? String(row.error) : "no row", J(row?.snapshot) === J(row?.scratch)].join(" "), "mesh true null true", "reopened: lib/mesh reads it; corner.face built at opening; kept = from scratch");
   });
 });

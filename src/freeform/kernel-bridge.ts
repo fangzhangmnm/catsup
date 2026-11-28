@@ -35,7 +35,7 @@ const CARRIED: readonly Carried[] = [
   { domain: "face", name: "material_slot", type: "i32", fill: MATERIAL_INDEX.fill, get: (k, f) => faceMaterial(k, f), set: (k, f, v) => setFaceMaterial(k, f, v) },
 ];
 /** 这几列转接自己写（行号列 + 位置）。 */
-const STRUCT: Readonly<Record<string, readonly string[]>> = { point: ["position"], corner: ["point", "face", "next"], face: ["corner"], edge: ["point"] };
+const STRUCT: Readonly<Record<string, readonly string[]>> = { point: ["position"], corner: ["point", "next"], face: ["corner"], edge: ["point"] };   // 真相五列（第 63 刀：corner.face 归 derivedEditTime，写完由 rewriteAdjacency 建）
 const MICRO = 1e6;
 /** 选区的列（大刀第三十五刀，STANDARD_UNSTAMPED）：不进老内核；读进来不看，写回时留下来的行原值不动，新行填 0。 */
 const SELECT = "select";
@@ -149,11 +149,11 @@ export function setCarried(work: KernelWork, domain: "edge" | "face", name: stri
   if (!c) throw new Error(`setCarried: the bridge does not carry ${domain}.${name}`);
   c.set(work.kernel, id, value);
 }
-/** 空网格第一次写回时建的六列（和 lib/mesh 认的一样：点的位置微米、角 / 面 / 边的行号列）。 */
+/** 空网格第一次写回时建的五列（和 lib/mesh 认的一样：点的位置微米、角 / 面 / 边的行号列）。 */
 function makeGeometryTables(writer: AssetWriter, pass: WritePass, guid: Guid): void {
   const ix = (name: string, of: string, width = 1) => ({ spec: { name, type: "index" as const, of, width, optional: true as const }, data: new Int32Array(0), has: new Uint8Array(0) });
   writer.addTable(pass, guid, "point", 0, [{ spec: { name: "position", type: "f64", width: 3 }, data: new Float64Array(0) }]);
-  writer.addTable(pass, guid, "corner", 0, [ix("point", "point"), ix("face", "face"), ix("next", "corner")]);
+  writer.addTable(pass, guid, "corner", 0, [ix("point", "point"), ix("next", "corner")]);
   writer.addTable(pass, guid, "face", 0, [ix("corner", "corner")]);
   writer.addTable(pass, guid, "edge", 0, [ix("point", "point", 2)]);
   writer.setTableNote(pass, guid, "unit.point.position", "1e-6 m");
@@ -214,7 +214,7 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
     for (const p of ring) {
       const c = had.get(p);
       if (c !== undefined && !used.has(c)) { used.add(c); cs.push(c); }
-      else { const tmp = P.corner.addRow(); cs.push(tmp); changed = true; P.corner.set("point", tmp, p); P.corner.set("face", tmp, r); }
+      else { const tmp = P.corner.addRow(); cs.push(tmp); changed = true; P.corner.set("point", tmp, p); }
     }
     for (const c of had.values()) if (!used.has(c)) { P.corner.remove.push(c); changed = true; }
     if (changed && extraCornerCols.length) throw new Error(`writeBack: face ${r0 >= 0 ? `row ${r0}` : "(new)"}'s corners changed, but corners also carry ${extraCornerCols.join(", ")}; this bridge does not carry those yet`);
@@ -276,7 +276,7 @@ export function writeBack(writer: AssetWriter, pass: WritePass, guid: Guid, work
     rows.forEach((r, i) => real[d].set(-(i + 1), r));
   }
   const fix = (d: keyof typeof real, r: number) => (r < 0 ? real[d].get(r)! : r);
-  const OF: Readonly<Record<string, Readonly<Record<string, keyof typeof real>>>> = { corner: { point: "point", face: "face", next: "corner" }, face: { corner: "corner" }, edge: { point: "point" } };
+  const OF: Readonly<Record<string, Readonly<Record<string, keyof typeof real>>>> = { corner: { point: "point", next: "corner" }, face: { corner: "corner" }, edge: { point: "point" } };
   for (const d of ["point", "face", "corner", "edge"] as const) {
     const plan = P[d], t = T[d];
     for (const [col, s] of plan.sets) {

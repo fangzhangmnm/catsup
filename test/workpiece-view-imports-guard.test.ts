@@ -483,7 +483,7 @@ describe("大刀第二十二刀第 4 节：部件图变回纯的，只在被问�
 
 /** 大刀第二十七刀甲（施工单「第二十七刀」甲第 2、4 节；added 2026-11-26 by Claude Opus 5.5，Catsup小弟）：认网格只在 lib/mesh 一处。 */
 const MESH = "lib/mesh";
-const MESH_NAMES = /\b(?:corner\.next|corner\.face|face\.corner)\b/;
+const MESH_NAMES = /\b(?:corner\.next|face\.corner)\b/;   // 第 63 刀：corner.face 不再是真相（归自由建模的 derivedEditTime），从这张单子拿掉（edited 2026-11-27 by Claude Opus 5.5）
 /** 这一行里出现了只许 lib/mesh 说的列名（注释也算）。 */
 function meshNames(f: string, src: string): string[] {
   const out: string[] = [];
@@ -501,7 +501,7 @@ describe("大刀第二十七刀甲：认网格只在 lib/mesh", () => {
     const bad = ["lib/asset-workpiece", "lib/undo", "lib/catsup-file"].flatMap((d) => [...files(d)].flatMap((f) => importsOf(f, fs.readFileSync(f, "utf8")).filter(({ to }) => to === MESH || to.startsWith(MESH + "/")).map(({ to }) => `${f} → ${to}`)));
     eq(bad.join("\n"), "", "下面三层不认网格");
   });
-  it("src、lib 里除了 lib/mesh 不出现 corner.next、corner.face、face.corner（注释也算；测试不算）", () => {
+  it("src、lib 里除了 lib/mesh 不出现 corner.next、face.corner（注释也算；测试不算）", () => {
     const bad = ["src", "lib"].flatMap((d) => [...files(d)].filter((f) => !f.startsWith(MESH + "/")).flatMap((f) => meshNames(f, fs.readFileSync(f, "utf8"))));
     eq(bad.join("\n"), "", "要这几列的名字从 lib/mesh 的 MESH_COLUMNS 拿");
     eq(meshNames("x.ts", ["a(\"corner.next\")", "// face.corner 是第一个角", "corner.point; face.corner_end; mycorner.nextx"].join("\n")).join("；"), ["x.ts:1: 出现了「corner.next」", "x.ts:2: 出现了「face.corner」"].join("；"), "对照：代码、注释点得出来；corner.point、带尾巴的放得过");
