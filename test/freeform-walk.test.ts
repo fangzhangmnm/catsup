@@ -40,8 +40,31 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 // 大刀第四十六刀（edited 2026-11-26 by Claude Opus 5.5）：内存版当对照——同一条命令在文档上跑一遍、同一个算法文件在内存版（src/freeform/kernel/edit-mesh-in-memory.ts）上跑一遍，
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
-// 2026-11-28：mesh.deleteElements 拿出去了——落定时文档那边填洞（末尾的行搬进洞），内存版不填，行号对不上；要比得先让内存版照同一条规矩填。
-const CROSS = ["mesh.addPrimitive", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints"] as const;
+// 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.deleteElements 照比。
+const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints"] as const;
+/** 容器落定时填洞的规矩，照定义另写一遍（不 import 容器的）：活着 L 行；洞 = 号小于 L 的死行，从小到大；要搬的 = 号不小于 L 的活行，从大到小；一对一对配。
+ *  交回 旧号 → 新号（没搬的 = 原号；死的 = -1）。 */
+function packMap(rows: readonly (unknown | null)[]): number[] {
+  const live = rows.filter((r) => r !== null).length, map = rows.map((r, i) => (r === null ? -1 : i));
+  let m = rows.length - 1;
+  for (let h = 0; h < live; h++) {
+    if (rows[h] !== null) continue;
+    while (rows[m] === null) m--;
+    map[m] = h; m--;
+  }
+  return map;
+}
+function packSnapshot(s: MeshSnapshot): MeshSnapshot {
+  const pm = packMap(s.points), em = packMap(s.edges), fm = packMap(s.faces), cm = packMap(s.corners);
+  const place = <T>(rows: readonly (T | null)[], map: readonly number[], f: (r: T) => T): T[] => { const out: T[] = []; rows.forEach((r, i) => { if (r !== null) out[map[i]] = f(r); }); return out; };
+  return {
+    points: place(s.points, pm, (p) => p),
+    edges: place(s.edges, em, (e) => [pm[e[0]], pm[e[1]]] as const),
+    faces: place(s.faces, fm, (r) => r.map((p) => pm[p])),
+    faceCorners: place(s.faceCorners, fm, (r) => r.map((c) => cm[c])),
+    corners: place(s.corners, cm, (c) => [pm[c[0]], fm[c[1]]] as const),
+  };
+}
 const crossSeen: Record<string, number> = {}, crossBad: string[] = [];
 const arr3 = (v: unknown) => { const a = v as readonly number[]; return { x: a[0], y: a[1], z: a[2] }; };
 const rowsArg = (v: unknown): number[] => (v === undefined ? [] : Array.from(v as ArrayLike<number>));
@@ -90,7 +113,7 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
   if (!after) { crossBad.push(`${c.name}: the document's geometry is unreadable after it`); return; }
   const mem = openInMemory(before);
   try { runAlgorithm(c, mem.mesh); } catch (e) { crossBad.push(`${c.name} ${J(c.args)}: in memory threw ${(e as Error).message}, the document did it`); return; }
-  const diff = snapDiff(after, mem.now());
+  const diff = snapDiff(after, packSnapshot(mem.now()));
   if (diff) crossBad.push(`${c.name} ${J(c.args)}: ${diff}`);
   crossSeen[c.name] = (crossSeen[c.name] ?? 0) + 1;
 } });
