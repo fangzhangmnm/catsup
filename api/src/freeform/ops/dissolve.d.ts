@@ -1,4 +1,11 @@
 import type { EditMesh } from "../kernel/edit-mesh.ts";
+type V3 = readonly [number, number, number];
+/** 两个向量的夹角（angle_v3v3 那一族：先归一，长度是零当 0）。 */
+export declare function angle(a: V3, b: V3): number;
+/** 一张面的法向（BM_face_calc_normal：一圈点的 Newell 法向归一；面积是零 = 0 0 0）。 */
+export declare function faceNormal(A: EditMesh, f: number): V3;
+/** 走这条边的角（BMesh 的 radial：边上的 loop）。 */
+export declare function loopsOfEdge(A: EditMesh, e: number): number[];
 export interface DissolveVertsOptions {
     /** 先把点从周围的面上切成三角形的尖再溶（Blender 的 use_face_split；默认关）：周围的面不会并成一张大的。 */
     readonly faceSplit?: boolean;
@@ -23,3 +30,4 @@ export interface DissolveFacesOptions {
 }
 /** 溶解面（bmo_dissolve_faces_exec）：给的面里隔着「正好两张面的边」连着的算一片，每一片（两张以上）并成一张。并不了的那一片不动。交回并成的面。 */
 export declare function dissolveFaces(A: EditMesh, faces: readonly number[], o?: DissolveFacesOptions): number[];
+export {};

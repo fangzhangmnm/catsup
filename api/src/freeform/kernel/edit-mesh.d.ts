@@ -4,6 +4,9 @@ export interface MeshView {
     edgeAlive(e: number): boolean;
     faceAlive(f: number): boolean;
     cornerAlive(c: number): boolean;
+    /** 所有活着的点，照行号升序（2026-11-28 加，Claude Fable 5.2：按距离合并「并到没给的点上」= Blender 把整个网格的点过一遍，没给的只当目标）。
+     *  随整个网格走：只有真要看全部点的操作才问。 */
+    allPoints(): number[];
     /** 点在哪（米）。不是活的点 = 抛。 */
     pointAt(p: number): readonly [number, number, number];
     /** 成批：rows 里每个点三个数（米），照先后写进 out（out 至少 3 × rows.length 长）。有一个不是活的点 = 抛，out 一格不写。 */

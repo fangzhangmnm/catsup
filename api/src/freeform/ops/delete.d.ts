@@ -6,4 +6,16 @@ import type { EditMesh } from "../kernel/edit-mesh.ts";
  *   删点 = 删这些点（连着的边、面一起没了），不清理。   （Vertices）
  * 一次可以三样都有：照面、边、点的先后各做各的；前面删掉了的跳过。
  */
-export declare function deleteElements(A: EditMesh, faces: readonly number[], edges: readonly number[], points: readonly number[]): void;
+export declare function deleteElements(A: EditMesh, faces: readonly number[], edges: readonly number[], points: readonly number[], only?: boolean): void;
+/**
+ * 删松散的（Blender 的 Clean Up › Delete Loose，edbm_delete_loose_exec）：给的这些里，只删「松散」的那些。照面、边、点的先后，后一种看前一种删完的样子。
+ *   面：每条边都只有它一张面走（bm_face_is_loose）= 和别的面不共边。照删面删（范围里没人用了的边和点一起清）。
+ *   边：没有面走。照删边删（两头孤立了的点一起清）。
+ *   点：没有边连着。
+ * 交回各删了几个（给的里面的；连带清掉的不算）。
+ */
+export declare function deleteLoose(A: EditMesh, faces: readonly number[], edges: readonly number[], points: readonly number[]): {
+    readonly faces: number;
+    readonly edges: number;
+    readonly points: number;
+};

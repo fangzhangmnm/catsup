@@ -74,6 +74,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
 
   const base: MeshBase = {
     pointAlive: (p) => alive("point", p), edgeAlive: (e) => alive("edge", e), faceAlive: (f) => alive("face", f), cornerAlive: (c) => alive("corner", c),
+    allPoints() { const out: number[] = []; pos.forEach((q, x) => { if (q !== null) out.push(x); }); return out; },
     pointAt(p) { if (!alive("point", p)) throw new Error(`inMemory.pointAt: ${p} is not a live point`); const q = pos[p]!; return [q[0], q[1], q[2]]; },
     pointsAt(rows, out) {
       for (let i = 0; i < rows.length; i++) if (!alive("point", rows[i])) throw new Error(`inMemory.pointsAt: ${rows[i]} is not a live point`);

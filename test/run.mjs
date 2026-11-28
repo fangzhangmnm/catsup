@@ -19,6 +19,7 @@ import "./freeform-inset.test.ts";   // 插入（各自）+ 拆角：照 Blender
 import "./freeform-loop-cut.test.ts";   // 细分边 + 环切：照 Blender 的 bmo_subdivide_edges_exec / BMW_EDGERING / loopcut_slide，手算的数（2026-11-28 Opus，上岸表第 13 件）
 import "./freeform-knife.test.ts";
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）
+import "./freeform-delete-more.test.ts";   // 删除剩下的：只删不清、删松散的、并到没给的点上、有限溶解、溶解退化的（2026-11-28 Fable，上岸表第 14 件剩下的）
 import "./freeform-extrude.test.ts";   // 挤出（区域）：照 Blender 的 bmo_extrude_face_region，手算的数（2026-11-28 Opus）
 import "./freeform-bevel.test.ts";   // 倒边 / 倒点：全量照 Blender bmesh_bevel.cc，个数和位置手算（2026-11-28 Opus，上岸表第 12 / 51 件）
 import "./index-walk.test.ts";   // 大刀第二十四刀第 3 节：行号进公共随机走（2026-11-26 Opus）

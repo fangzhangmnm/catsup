@@ -3,13 +3,13 @@
 // 照 Blender 4.5.0 bmo_dissolve.cc 一段一段搬（源码拷在 ~/jupyter/third-party/blender-source/bmesh-operators/）；函数名后注 Blender 原名。
 // 底下用的中层动作：并两张面 joinFaces（BM_faces_join_pair）、并一片面 joinFaceRegions（BM_faces_join）、并边 joinEdges（BM_vert_collapse_edge）、分面 splitFaces（BM_face_split）。
 // 和 Blender 不一样的（照实写）：
-//   · Blender 有几处「把整个网格的点过一遍」（溶解面的 use_verts、溶解边的 use_face_split）；接口没有「所有的点」这一问，这里只过碰得到的那些点
+//   · Blender 有几处「把整个网格的点过一遍」（溶解面的 use_verts、溶解边的 use_face_split）；这里只过碰得到的那些点（写的时候接口还没有「所有的点」这一问；同日为按距离合并加了 allPoints，这里不用它：只过碰得到的才不随整个网格走）
 //     （给的面上的点 / 记了号的边的两头）。别的点在这一步里边数不会变，结果一样。
 //   · 并面时 Blender 先留着里面的边和点、末尾再清（do_del = false）；中层的并面当场去掉。末尾的清理照写，多半没有东西可清。
 //   · 并边时 Blender 只合并两条边的「藏」，别的留一边的；我们照每一列的继承规则并（上岸表第 50 件记着「照 Blender 简化」，user 说先不动）。
 //     Blender 另有一条「并成的边不藏、两头有藏着的点 = 把边藏起来」：点上没有「藏」这一列，没搬。
 //   · 一片面里面的边上还有片外的面：Blender 留着那条边、老面和新面一起在；我们这一片不并（中层 notManifold）。
-//   · 没搬：有限溶解（bmo_dissolve_limit_exec，要 BM_mesh_decimate_dissolve，没拷）、溶解退化的（bmo_dissolve_degenerate_exec）。新的线上没有命令叫它们。
+//   · 有限溶解、溶解退化的在旁边两个文件（dissolve-limit.ts / dissolve-degenerate.ts；2026-11-28 补，Claude Fable 5.2）。
 // 照搬下来 Blender 也有的：溶解边的角度容差写的是 RAD2DEGF(0.0001f)（约 0.0057），拿来和弧度比——照抄。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
 
@@ -19,14 +19,14 @@ const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
 /** 两个向量的夹角（angle_v3v3 那一族：先归一，长度是零当 0）。 */
-function angle(a: V3, b: V3): number {
+export function angle(a: V3, b: V3): number {
   const la = len(a), lb = len(b);
   if (!(la > 0) || !(lb > 0)) return 0;
   return Math.acos(Math.min(1, Math.max(-1, dot(a, b) / (la * lb))));
 }
 
 /** 一张面的法向（BM_face_calc_normal：一圈点的 Newell 法向归一；面积是零 = 0 0 0）。 */
-function faceNormal(A: EditMesh, f: number): V3 {
+export function faceNormal(A: EditMesh, f: number): V3 {
   const P = A.ringPoints(f).map((p) => A.pointAt(p)), n = [0, 0, 0];
   for (let i = 0; i < P.length; i++) {
     const a = P[i], b = P[(i + 1) % P.length];
@@ -36,7 +36,7 @@ function faceNormal(A: EditMesh, f: number): V3 {
   return l > 0 ? [n[0] / l, n[1] / l, n[2] / l] : [0, 0, 0];
 }
 /** 走这条边的角（BMesh 的 radial：边上的 loop）。 */
-function loopsOfEdge(A: EditMesh, e: number): number[] {
+export function loopsOfEdge(A: EditMesh, e: number): number[] {
   const [a, b] = A.edgePoints(e);
   return [...A.cornersOfPoint(a), ...A.cornersOfPoint(b)].filter((c) => A.cornerEdge(c) === e);
 }

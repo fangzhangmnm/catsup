@@ -14,7 +14,9 @@ import { meshViewOf } from "../src/freeform/kernel/edit-mesh-on-asset.ts";
 import { openInMemory, snapshotOf, type MeshSnapshot } from "../src/freeform/kernel/edit-mesh-in-memory.ts";
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { addPrimitive, isFlat, type PrimitiveKind } from "../src/freeform/ops/add-primitive.ts";
-import { deleteElements } from "../src/freeform/ops/delete.ts";
+import { deleteElements, deleteLoose } from "../src/freeform/ops/delete.ts";
+import { dissolveLimit } from "../src/freeform/ops/dissolve-limit.ts";
+import { dissolveDegenerate } from "../src/freeform/ops/dissolve-degenerate.ts";
 import { fillFaces } from "../src/freeform/ops/make-face.ts";
 import { flipFaces } from "../src/freeform/ops/flip-faces.ts";
 import { transformPoints } from "../src/freeform/ops/transform-points.ts";
@@ -43,7 +45,7 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
 // 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.deleteElements 照比。
-const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.collapseEdges", "mesh.mergeByDistance", "mesh.mergePoints"] as const;   // 2026-11-28：合并、溶解四条也对拍
+const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.collapseEdges", "mesh.mergeByDistance", "mesh.mergePoints", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
 /** 容器落定时填洞的规矩，照定义另写一遍（不 import 容器的）：活着 L 行；洞 = 号小于 L 的死行，从小到大；要搬的 = 号不小于 L 的活行，从大到小；一对一对配。
  *  交回 旧号 → 新号（没搬的 = 原号；死的 = -1）。 */
 function packMap(rows: readonly (unknown | null)[]): number[] {
@@ -76,7 +78,10 @@ function runAlgorithm(c: Call, m: EditMesh): void {
   if (c.name === "mesh.addPrimitive") {
     const kind = a.kind as PrimitiveKind, f = a.frame as Record<string, unknown>, sz = a.size as readonly number[];
     addPrimitive(m, { kind, frame: { o: arr3(f.o), x: arr3(f.x), y: arr3(f.y), z: arr3(f.z) }, size: [sz[0], sz[1], isFlat(kind) ? 0 : sz[2]], segments: a.segments === undefined ? 16 : (a.segments as number) });
-  } else if (c.name === "mesh.deleteElements") deleteElements(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points));
+  } else if (c.name === "mesh.deleteElements") deleteElements(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points), a.only === true);
+  else if (c.name === "mesh.deleteLoose") deleteLoose(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points));
+  else if (c.name === "mesh.dissolveLimited") dissolveLimit(m, rowsArg(a.edges), rowsArg(a.points), { angleLimit: a.angleLimit as number | undefined, dissolveBoundaries: a.dissolveBoundaries === true, delimitNormal: a.delimit === undefined || (a.delimit as string[]).includes("normal") });
+  else if (c.name === "mesh.dissolveDegenerate") dissolveDegenerate(m, rowsArg(a.edges), a.distance === undefined ? 0.0001 : (a.distance as number));
   else if (c.name === "mesh.fillFaces") fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) });   // 做不成 = 两边都说一句、都不动
   else if (c.name === "mesh.transformPoints") transformPoints(m, rowsArg(a.points), Array.from(a.xform as ArrayLike<number>));
   else if (c.name === "mesh.dissolve") {   // 照 commands.ts 里的先后：点、边、面；前面溶掉了的跳过
@@ -88,7 +93,11 @@ function runAlgorithm(c: Call, m: EditMesh): void {
     const fs2 = fs.filter((f) => m.faceAlive(f));
     if (fs2.length) dissolveFaces(m, fs2, { useVerts: flag("useVerts") });
   } else if (c.name === "mesh.collapseEdges") collapseEdges(m, rowsArg(a.edges));
-  else if (c.name === "mesh.mergeByDistance") removeDoubles(m, rowsArg(a.points), a.distance === undefined ? 0.0001 : (a.distance as number));
+  else if (c.name === "mesh.mergeByDistance") {
+    const ps = rowsArg(a.points), dist = a.distance === undefined ? 0.0001 : (a.distance as number);
+    if (a.unselected === true) { const all = m.allPoints(), given = new Set(ps); removeDoubles(m, all, dist, all.filter((x) => !given.has(x))); }
+    else removeDoubles(m, ps, dist);
+  }
   else if (c.name === "mesh.mergePoints") {
     const ps = rowsArg(a.points), t = a.target;
     pointMerge(m, ps, t === "center" ? centerOf(m, ps) : t === "first" ? m.pointAt(ps[0]) : t === "last" ? m.pointAt(ps[ps.length - 1]) : (t as [number, number, number]));
@@ -120,6 +129,8 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
   let c: Call | null = null;
   for (let k = 0; k < 40 && !c; k++) { const x = meshCall(d, rnd); if ((CROSS as readonly string[]).includes(x.name)) c = x; }
   if (!c) return;
+  // 有限溶解的分界里读列的那三种（接缝 / 棱 / 材质）：内存版没有列，不比（文档那边照样在「不许悄悄什么都没做」那一道里跑到）
+  if (c.name === "mesh.dissolveLimited" && ((c.args as Record<string, unknown>).delimit as string[] | undefined)?.some((x) => x !== "normal")) return;
   const g = (c.args as Record<string, unknown>).guid as Guid, before = snapOf(d, g);
   if (!before) return;
   try { d.runGesture([c]); } catch { return; }   // 文档说不行（参数不对、规矩不让）：不比
@@ -154,7 +165,7 @@ const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document
 
 describe("第三十刀：mesh.* 进公共随机走", () => {
   it("8 组 × 150 下全绿；没有手势开着时有几何的东西都认得出；真长出过面", () => {
-    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8], steps: 150, actions: [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(16).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT)], calls: meshCall });
+    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8], steps: 150, actions: [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT)], calls: meshCall });
     eq(r.steps, 1200, "8 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
     eq(crossBad.slice(0, 5).join("\n"), "", `文档上跑的和内存版上跑同一个算法文件，几何不一样（一共 ${crossBad.length} 处）`);

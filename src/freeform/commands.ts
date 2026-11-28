@@ -20,7 +20,7 @@ import type { WritePass } from "../../lib/undo/index.ts";
 import { openEditMesh, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
 import type { EditMesh, MeshComment, MeshView } from "./kernel/edit-mesh.ts";
 import { addPrimitive, isFlat, KINDS, type PrimitiveKind } from "./ops/add-primitive.ts";
-import { deleteElements } from "./ops/delete.ts";
+import { deleteElements, deleteLoose } from "./ops/delete.ts";
 import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
 import { insetIndividual, insetRegion } from "./ops/inset.ts";
@@ -31,6 +31,8 @@ import { loopCut } from "./ops/loop-cut.ts";
 import { knifeCut, type KnifeEdge, type KnifeVert } from "./ops/knife.ts";
 import type { SubdivideFalloff } from "./ops/subdivide-edges.ts";
 import { centerOf, collapseEdges, pointMerge, removeDoubles, type MergeResult } from "./ops/merge.ts";
+import { dissolveLimit } from "./ops/dissolve-limit.ts";
+import { dissolveDegenerate } from "./ops/dissolve-degenerate.ts";
 import { dissolveEdges, dissolveFaces, dissolveVerts } from "./ops/dissolve.ts";
 
 type Dom = "point" | "edge" | "face";
@@ -40,6 +42,8 @@ type Pt = { x: number; y: number; z: number };
 interface AddedRows { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] }
 const NONE: AddedRows = Object.freeze({ points: [], edges: [], faces: [] });
 const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
+/** 有限溶解的分界（Blender 的 delimit；贴图坐标那一种没有，网格没有角上的连续的列）。 */
+const DELIMITS = ["normal", "material", "seam", "sharp"] as const;
 const FALLOFFS: readonly SubdivideFalloff[] = ["inverseSquare", "smooth", "sphere", "root", "sharp", "linear"];
 
 // 查参数不过 = 抛登记那一层的 CommandCanceled（第五十一刀⑤收进登记那一层）：一格没写 = 登记那一层原样说那一句、交回 undefined；写过了 = 照旧往外抛（问的是通行证的 editVersionCounter）。
@@ -103,7 +107,7 @@ const ROWS = (what: string, optional = false): Param => ({ shape: { kind: "numbe
 const NUM: Shape = { kind: "number" };
 const VEC3: Shape = { kind: "tuple", of: [NUM, NUM, NUM] };
 
-/** 十六条命令登记进一本登记册。 */
+/** 命令（mesh.* 19 条）登记进一本登记册。 */
 export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): void {
   const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) =>
     reg.define({ name, tier: "high", doc, params, run: (w, p, a, comment) => {
@@ -257,11 +261,29 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
 
   def("mesh.deleteElements", "Deletes points / edges / faces the way Blender's Delete menu does: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too.", {
     guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+    only: { shape: { kind: "boolean" }, optional: true, doc: "Delete just these and leave everything else behind (default false). Faces: Blender's Only Faces (their edges and points stay). Edges: Blender's Only Edges & Faces (the faces along them go, their points stay). Points cannot be given with it." },
+  }, (w, p, a, C) => {
+    const only = a.only === true;
+    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
+    if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    if (only && points.length) fail(C, "only: deleting a point always takes its edges and faces; give faces or edges");
+    atomic(C, () => deleteElements(mesh, faces, edges, points, only));
+    return NONE;
+  });
+
+  // 2026-11-28（Claude Fable 5.2；user「删除相关的其他东西做完」）：删松散的（Blender 的 Clean Up › Delete Loose，edbm_delete_loose_exec）
+  def("mesh.deleteLoose", "Deletes the loose ones among what is given, the way Blender's Delete Loose does: faces that share no edge with another face, edges with no face, points with no edge. Faces first, then edges, then points.", {
+    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
   }, (w, p, a, C) => {
     const { mesh } = meshOf(C, w, p, a.guid as Guid);
     const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
-    atomic(C, () => deleteElements(mesh, faces, edges, points));
+    atomic(C, () => {
+      const r = deleteLoose(mesh, faces, edges, points);
+      // 说一句删了几个（Blender 在状态行报数）；一个都不松散 = 也说
+      mesh.comment(r.faces + r.edges + r.points ? { code: "deletedLoose", points: r.points, edges: r.edges, faces: r.faces } : { code: "nothingLoose" });
+    });
     return NONE;
   });
 
@@ -293,6 +315,47 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       }
       // 不许悄悄什么都没做（第四十九刀）：一样都溶不了（边上不是正好两张面、点是孤立的、面不挨着……）= 说一句
       if (!changed) mesh.comment({ code: "nothingToDissolve", points: points.length, edges: edges.length, faces: faces.length });
+    });
+    return NONE;
+  });
+
+  // 2026-11-28（Claude Fable 5.2，上岸表第 14 件剩下的；user「有限溶解、溶解退化的面」）：有限溶解（src/freeform/ops/dissolve-limit.ts，照 Blender 的 BM_mesh_decimate_dissolve_ex）
+  def("mesh.dissolveLimited", "Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissolve.cc): joins faces across the given edges where they are nearly flat, then removes the given points where their two edges are nearly straight.", {
+    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true),
+    angleLimit: { shape: NUM, optional: true, doc: "Max angle, radians (0 to pi; default 5 degrees; more than 90 degrees counts as 90, as in Blender). Blender's angle_limit." },
+    dissolveBoundaries: { shape: { kind: "boolean" }, optional: true, doc: "Remove every given point that has exactly two edges, whatever the angle (default false). Blender's use_dissolve_boundaries." },
+    delimit: { shape: { kind: "json" }, optional: true, doc: "What stops faces from joining: a list of \"normal\" (faces wound opposite ways), \"material\", \"seam\", \"sharp\". Default [\"normal\"], as in Blender." },
+  }, (w, p, a, C) => {
+    const angleLimit = has(a, "angleLimit") ? finite(C, "angleLimit", a.angleLimit) : undefined;
+    if (angleLimit !== undefined && !(angleLimit >= 0 && angleLimit <= Math.PI + 1e-9)) fail(C, `angleLimit: ${angleLimit} must be from 0 to pi`);
+    const delimit = has(a, "delimit") ? a.delimit : ["normal"];
+    if (!Array.isArray(delimit) || delimit.some((d) => !(DELIMITS as readonly unknown[]).includes(d))) fail(C, `delimit: a list of ${DELIMITS.join(", ")}`);
+    const by = new Set(delimit as string[]);
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
+    if (!edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges");
+    // 分界里要读列的三种在这里包好交给算法（算法不认识列）：接缝、棱（Blender：边没有标「平滑」；我们的棱是单独一列）、两边材质不一样
+    const isDelimiter = by.has("seam") || by.has("sharp") || by.has("material") ? (e: number, fa: number, fb: number): boolean =>
+      (by.has("seam") && edgeHasMark(glue, "uv_seam", e)) || (by.has("sharp") && edgeHasMark(glue, "sharp_edge", e))
+      || (by.has("material") && (glue.columns.read("face", "material_slot", [fa])[0] ?? 0) !== (glue.columns.read("face", "material_slot", [fb])[0] ?? 0)) : undefined;
+    atomic(C, () => {
+      const r = dissolveLimit(mesh, edges, points, { angleLimit, dissolveBoundaries: a.dissolveBoundaries === true, delimitNormal: by.has("normal"), isDelimiter });
+      if (r.faces.length) glue.columns.write("face", "select", "bool", r.faces, r.faces.map(() => 1));   // Blender：并成的面选上（region.out）
+      if (!r.joined && !r.points) mesh.comment({ code: "nothingToDissolve", points: points.length, edges: edges.length, faces: 0 });
+    });
+    return NONE;
+  });
+  // 溶解退化的（src/freeform/ops/dissolve-degenerate.ts，照 Blender 的 bmo_dissolve_degenerate_exec）
+  def("mesh.dissolveDegenerate", "Dissolves degenerate geometry among the given edges, the way Blender's Degenerate Dissolve does: collapses edges shorter than the distance and clips face corners that have folded flat onto a line.", {
+    guid: GUID, edges: ROWS("the edges to look among"),
+    distance: { shape: NUM, optional: true, doc: "Shorter than this counts as zero, meters (more than 0; default 0.0001, as in Blender). Blender's threshold." },
+  }, (w, p, a, C) => {
+    const dist = has(a, "distance") ? positive(C, "distance", a.distance) : 0.0001;
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
+    atomic(C, () => {
+      const r = dissolveDegenerate(mesh, es, dist);
+      if (!r.collapsed && !r.ears) mesh.comment({ code: "nothingDegenerate" });
     });
     return NONE;
   });
@@ -464,12 +527,20 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   def("mesh.mergeByDistance", "Merges points closer than a distance the way Blender's Merge > By Distance does (remove_doubles): each group merges into one point, which stays where it was.", {
     guid: GUID, points: ROWS("the points to look among (two or more)"),
     distance: { shape: NUM, optional: true, doc: "Merge distance, meters (0 or more; default 0.0001, as in Blender)." },
+    unselected: { shape: { kind: "boolean" }, optional: true, doc: "Also merge the given points onto points that are not given; those stay where they are and are never merged away (default false). Blender's use_unselected. With it one point is enough." },
   }, (w, p, a, C) => {
+    const unselected = a.unselected === true;
     const dist = has(a, "distance") ? finite(C, "distance", a.distance) : 0.0001;
     if (dist < 0) fail(C, `distance: ${dist} must be 0 or more`);
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
-    if (ps.length < 2) cancel(C, "tooFewElements", { kind: "point", need: 2, got: ps.length }, "points: give two or more points");
-    return atomic(C, () => merged(mesh, glue, removeDoubles(mesh, ps, dist)));
+    const need = unselected ? 1 : 2;
+    if (ps.length < need) cancel(C, "tooFewElements", { kind: "point", need, got: ps.length }, `points: give ${need === 1 ? "at least one point" : "two or more points"}`);
+    return atomic(C, () => {
+      if (!unselected) return merged(mesh, glue, removeDoubles(mesh, ps, dist));
+      // 并到没给的点上（Blender 的 EDBM_automerge：find_doubles verts = 所有的点、keep_verts = 没选的）：整个网格的点都过一遍，没给的只当目标
+      const given = new Set(ps), all = mesh.allPoints();
+      return merged(mesh, glue, removeDoubles(mesh, all, dist, all.filter((x) => !given.has(x))));
+    });
   });
 
   def("mesh.fillFaces", "Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.", {
@@ -509,5 +580,5 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   });
 }
 
-/** 自由建模的登记：只登命令（mesh.* 十六条），不交规矩、不建表。形状就是 lib/document 的 Registration（新的线里别的库不许 import lib/document，这里照形状写）。 */
+/** 自由建模的登记：只登命令（mesh.* 19 条），不交规矩、不建表。形状就是 lib/document 的 Registration（新的线里别的库不许 import lib/document，这里照形状写）。 */
 export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });

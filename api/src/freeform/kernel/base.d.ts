@@ -23,6 +23,8 @@ export interface MeshBase {
     edgeAlive(e: number): boolean;
     faceAlive(f: number): boolean;
     cornerAlive(c: number): boolean;
+    /** 所有活着的点，照行号升序（2026-11-28：按距离合并「并到没给的点上」要问）。 */
+    allPoints(): number[];
     /** 点在哪（米）。不是活的点 = 抛。 */
     pointAt(p: number): readonly [number, number, number];
     /** 成批：rows 里每个点三个数（米）写进 out。有一个不是活的点 = 抛，out 一格不写。 */

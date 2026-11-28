@@ -333,3 +333,33 @@
 > - 性能的远期账：七条，记在欠账页 `20261123-v2-debt-ledger.md` 第三节「欠着的最大一块性能」下面；上面「看到没做的」前三条和第五条并进去了。
 > - 搬完重跑：类型检查过；全套 440 过、0 红；把补面关掉，公共乱走照样红在 `DerivedTriMesh:mesh`。
 
+### 上岸表第 14 件剩下的：合并、溶解、删除的命令补齐（做完的记录）
+
+> 2026-11-28，Claude Fable 5.2。user：「按距离合并里『并到没选中的点上』那个选项。有限溶解、溶解退化的面。以及删除相关的其他东西做完。没有ux可以先不接，先把指令做完」。
+>
+> **只做了命令和算法，界面一处没接。** 对着 Blender 4.5.0 的源码写；这次新下的四个文件（bmesh_decimate_dissolve.cc、bmesh_delete.cc、bmo_utils.cc、editmesh_tools.cc）在 `~/jupyter/third-party/blender-source/delete-cleanup/`。
+>
+> **做了的**：
+> - **按距离合并加 `unselected`**（Blender 的 use_unselected）：整个网格的点都过一遍，没给的点只当目标、自己不动也不会被并掉。算法 `removeDoubles` 本来就有「只当目标」那个参数，缺的是「所有的点」——**中层接口和底座各加了一问 `allPoints()`**（所有活着的点，照行号）。这不是给元婴加口：元婴没动，两份底座各自数自己的表。它随整个网格走，注释里写了「只有真要看全部点的操作才问」。
+> - **有限溶解** `mesh.dissolveLimited`（`src/freeform/ops/dissolve-limit.ts`，照 BM_mesh_decimate_dissolve_ex）：给的边里两边的面几乎共面的并起来（从最平的开始），再把给的点里几乎在一条直线上的去掉；去掉会把面弄坏的点不去。参数 = 角度上限（默认 5 度）、全部边界、分界（法向 / 材质 / 接缝 / 棱；默认只有法向，同 Blender）。
+> - **溶解退化的** `mesh.dissolveDegenerate`（`ops/dissolve-degenerate.ts`，照 bmo_dissolve_degenerate_exec）：短于给的距离（默认 0.1 毫米）的边塌掉；面上压成一条线的尖切下来再塌掉。
+> - **删除加 `only`**：只删这些、不往下清。给面 = Blender 的 Only Faces；给边 = Only Edges & Faces。
+> - **删松散的** `mesh.deleteLoose`（Blender 的 Clean Up › Delete Loose）：给的里面，和别的面不共边的面、没有面的边、没有边的点。
+> - **删边环没有另加命令**：Blender 里它就是「溶解边 + 连带溶点 + 先切成尖」，`mesh.dissolve` 给边、带 useVerts 和 faceSplit 就是它。差的只是做完选中哪些面，那是界面接的时候的事。
+> - Blender 删除菜单现在的对应：点 / 边 / 面 = `mesh.deleteElements`；只删边和面 / 只删面 = 同一条带 only；溶解点 / 边 / 面 = `mesh.dissolve`；有限溶解 = `mesh.dissolveLimited`；塌陷边和面 = `mesh.collapseEdges`；边环 = `mesh.dissolve` 的一种给法。
+>
+> **和 Blender 不一样的**（各文件头写全了，这里只列会被人撞上的）：
+> - 有限溶解的分界少一种「贴图坐标不连着」：网格没有角上的连续的列。
+> - 有限溶解里「棱」这种分界：Blender 看的是边没有标平滑；我们看的是棱那一列。
+> - 并面、并边并不了的情形，中层拒的比 Blender 多一点（两张面除了共着的边还碰着别的点等）；拒了就当这一处做不了，接着做别的，不报错。
+> - 溶解退化的：一条不在给的边里的零长边夹出来的尖，Blender 会在角上加一个重合的点再切；这里不做这一种。
+>
+> **测试**：`test/freeform-delete-more.test.ts` 21 条，个数、面积、位置都是手算的。公共乱走带上三条新命令和两个新参数，文档版和内存版对拍，没有不一致。全套绿。
+> 乱走里对拍那一种动作的比重从 16 加到 40：命令多了以后每条被抽到的次数不够「每条至少真比过三次」那条检查。
+>
+> **没做 / 要 user 知道的**：
+> - 界面没接：这五样在新页面上都没有入口。没写探针、没截图。
+> - 命令不做「先全不选」（Blender 的有限溶解做完只选并成的面）：命令只把并成的面选上，别处的选区照旧归工具在叫命令之前清。
+> - 没升版本号：这条分支只在本机，今天这条分支上别的提交也都没升；合回主线、发开发版时一起升。
+> - 上岸表第 14 件里还剩：选成环、扩选、软选择。
+

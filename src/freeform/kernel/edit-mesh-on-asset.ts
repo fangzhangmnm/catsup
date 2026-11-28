@@ -220,6 +220,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
 
   const base: MeshBase = {
     pointAlive: (p) => live("point", p), edgeAlive: (e) => live("edge", e), faceAlive: (f) => live("face", f), cornerAlive: (c) => live("corner", c),
+    allPoints() { const t = tab("point"), out: number[] = []; if (t) for (let x = 0; x < t.end; x++) if (t.alive(x)) out.push(x); return out; },
     pointAt(p) { if (!live("point", p)) throw new Error(`atoms.pointAt: ${p} is not a live point`); const pos = must("point").column("position"); return [pos[3 * p] / MICRO, pos[3 * p + 1] / MICRO, pos[3 * p + 2] / MICRO]; },
     pointsAt(rows, out) {
       for (let i = 0; i < rows.length; i++) if (!live("point", rows[i])) throw new Error(`atoms.pointsAt: ${rows[i]} is not a live point`);
