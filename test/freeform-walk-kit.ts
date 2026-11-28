@@ -57,7 +57,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     }
     case "mesh.cutLoop": return { name, args: { guid: g, edge: row("edge"), ...(rnd() < 0.4 ? { cuts: pick([1, 2, 3]) } : {}), ...(rnd() < 0.4 ? { t: wild ? 1 : 0.2 + rnd() * 0.6 } : {}) } };
     case "mesh.deleteElements": { const which = pick(["faces", "faces", "edges", "points"]); return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...(rnd() < 0.4 ? { dissolve: true } : {}) } }; }
-    case "mesh.insetFaces": return { name, args: { guid: g, faces: uniq(rows("face", 2)), distance: wild ? -1 : 0.01 + rnd() * 0.1 } };
+    case "mesh.insetFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), distance: wild ? -1 : 0.01 + rnd() * 0.1, ...(rnd() < 0.4 ? { individual: true } : {}), ...(rnd() < 0.3 ? { depth: 0.05 } : {}), ...(rnd() < 0.3 ? { relative: true } : {}), ...(rnd() < 0.2 ? { boundary: false } : {}), ...(rnd() < 0.2 ? { edgeRail: true } : {}) } };   // 2026-11-28：区域 / 各自都走
     case "mesh.bevelEdges": return { name, args: { guid: g, edges: uniq(rows("edge", 2)), width: 0.01 + rnd() * 0.05, ...(rnd() < 0.5 ? { segments: pick([1, 2, 3]) } : {}) } };
     case "mesh.mergePoints": {
       const e = row("edge"), ep = r.table(g, "edge"), two = ep && Number.isInteger(e) && ep.alive(e) && rnd() < 0.7 ? [ep.column("point")[2 * e], ep.column("point")[2 * e + 1]] : uniq(rows("point", 3));

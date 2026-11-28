@@ -69,6 +69,9 @@ export interface MeshBase {
     splicePoints(from: number, into: number): void;
     /** 边并进边（第 65 刀，加二；BMesh 的 BM_edge_splice）：两条边走同一对点（不是 = 抛）；from 上的角改挂到 into，from 从两头的边圈摘下并删掉。值怎么并归中层，先并好再叫。 */
     spliceEdges(from: number, into: number): void;
+    /** 拷贝边（2026-11-28，区域插入；BMesh 的 BM_edge_create(e->v1, e->v2, e, BM_CREATE_NOP)）：新加一行边，两头和 e 一样（照 cells 写别的列），一个角都不挪。
+     *  做完同一对点两行边（一条命令当中允许，同拆边）。交回新边。 */
+    copyEdge(e: number, cells?: Cells): number;
     /** 拆边（第 65 刀；BMesh 的 bmesh_kernel_edge_separate）：新加一行边，两头和 e 一样（照 cells 写别的列）；角 c 从 e 摘下挂到新边上。
      *  c 不挂在 e 上、e 上不到两个角 = 抛。交回新边。做完同一对点两行边（一条命令当中允许）。 */
     separateEdge(e: number, c: number, cells?: Cells): number;

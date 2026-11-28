@@ -316,13 +316,19 @@ Flips faces (reverses their corner order; each corner keeps its values, so they 
 
 ### mesh.insetFaces
 
-Insets faces, each by the same distance in meters.
+Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the given faces as one region (only its border is inset); individual = each face on its own. Lengths in meters.
 
 - 组：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `faces`（必有）：numbers<f64>（可以空） — Row numbers of the faces to inset in the asset's own tables.
-  - `distance`（必有）：number — Inset distance, meters (more than 0).
+  - `distance`（必有）：number — Inset thickness, meters (0 or more). Blender's thickness.
+  - `individual`（可省）：boolean — Each face on its own instead of one region (default false, as in Blender).
+  - `depth`（可省）：number — Raise the inset along the normals, meters (default 0).
+  - `even`（可省）：boolean — Offset even: keep the inset width the same at corners (default true).
+  - `relative`（可省）：boolean — Offset relative: scale by the lengths of nearby edges (default false).
+  - `boundary`（可省）：boolean — Region only: inset open borders too (default true).
+  - `edgeRail`（可省）：boolean — Region only: slide along the edge two adjacent faces share (default false).
 
 ### mesh.mergePoints
 

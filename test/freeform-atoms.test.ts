@@ -120,7 +120,7 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
   const some = (xs: number[], k: number) => { const out = new Set<number>(); for (let i = 0; i < k && xs.length; i++) out.add(pick(xs)); return [...out]; };
   const wild = rnd() < 0.2, pts = lv("point"), es = lv("edge"), fs = lv("face");
   const v3 = () => [(rnd() - 0.5) * 4, (rnd() - 0.5) * 4, (rnd() - 0.5) * 4];
-  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "separateEdges", "separatePoints", "separateCorners", "writeValues", "copyPoints", "dropUnused", "splitEdges", "splitFaces", "joinFaces", "joinEdges", "weldPoints"]);   // 第六十一刀甲：拷贝点、换圈、清没用的；乙：五个现成动作
+  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "separateEdges", "separatePoints", "separateCorners", "copyEdges", "splicePoints", "writeValues", "copyPoints", "dropUnused", "splitEdges", "splitFaces", "joinFaces", "joinEdges", "weldPoints"]);   // 第六十一刀甲：拷贝点、换圈、清没用的；乙：五个现成动作
   const run = (): void => {
     switch (name) {
       case "addPoints": { const n = 1 + Math.floor(rnd() * 5); A.addPoints(wild ? [1, 2] : Array.from({ length: n }, v3).flat()); return; }
@@ -143,6 +143,12 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
         return;
       }
       case "separateCorners": { const cs = fs.flatMap((f) => A.ringCorners(f)); A.separateCorners(wild || !cs.length ? [...some(cs, 1), -1] : some(cs, 2)); return; }   // 2026-11-28 插入样板加的拆角
+      case "copyEdges": { const e = pick(es.length ? es : [-1]); const [ne] = A.copyEdges(wild ? [e, e] : [e]); A.deleteEdges([ne]); return; }   // 2026-11-28：拷一行重边，命令返回前删掉，不留两行
+      case "splicePoints": {   // 2026-11-28：并两个不共边、不共面的点（Blender 断言不共面）；wild = 自己并自己
+        const a = pick(pts), nb = (p: number) => A.edgesOfPoint(p).map((e) => { const [x, y] = A.edgePoints(e); return x === p ? y : x; });
+        const na = nb(a), ok = pts.filter((q) => q !== a && !na.includes(q) && !nb(q).some((x) => na.includes(x)) && !A.facesOfPoint(q).some((f) => A.facesOfPoint(a).includes(f)));
+        A.splicePoints([{ from: a, into: wild || !ok.length ? a : pick(ok) }]); return;
+      }
       case "separatePoints": A.separatePoints(wild ? [...some(pts, 1), -1] : some(pts, 2)); return;
       case "dropUnused": A.dropUnused(wild ? [-1] : some(pts, 3), some(es, 3)); return;
       case "splitEdges": { const cut = some(es, 2); A.splitEdges(wild ? [{ edge: cut[0] ?? -1, t: 1.5 }] : cut.map((edge) => ({ edge, t: 0.1 + 0.8 * rnd() }))); return; }

@@ -198,6 +198,12 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       for (const c of edgeCornersOf(from)) cEdge[c] = into;
       edges[from] = null;
     },
+    copyEdge(e, _cells?: unknown) {   // 2026-11-28（区域插入）：同表上那一份
+      if (!alive("edge", e)) throw new Error(`inMemory.copyEdges: edge ${e} is not alive`);
+      const [ne] = alloc("edge", 1);
+      edges[ne] = [edges[e]![0], edges[e]![1]];
+      return ne;
+    },
     separateEdge(e, c, _cells?: unknown) {   // 第 65 刀：同表上那一份
       if (!alive("edge", e)) throw new Error(`inMemory.separateEdges: edge ${e} is not alive`);
       C(c, "separateEdges");

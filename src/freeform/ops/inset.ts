@@ -4,7 +4,6 @@
 // 没搬的：use_interpolate（角上的连续的值按位置重新插）——新的线现在没有连续的角列，等第一列来时照设计第七节第 3 条一起做。
 // 和 Blender 不一样的地方（对照文档第五节）：面的法向一律 Newell（Blender 三角、四边形用叉乘）；没有「面已经存在就不建」（Blender 这里也是 NOP）。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
-import { faceNormal } from "../kernel/face-geometry.ts";
 
 export interface InsetOptions {
   /** 往里收多少（米）。Blender 的 thickness。 */
@@ -30,6 +29,17 @@ function shellMid(a: readonly number[], b: readonly number[]): number {
   const ab: V3 = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
   const c = normalize(ab) !== 0 ? Math.abs(dot(a, ab)) : 0;
   return c < SMALL_NUMBER ? 1 : 1 / c;
+}
+
+/** 面的法向 = 一圈点的 Newell 法向归一（算法只经接口，不 import 中层的 face-geometry；同 make-face.ts 的 ringNewell）。面积是零 = [0, 0, 0]。 */
+function faceNormal(A: EditMesh, f: number): V3 {
+  const ring = A.ringPoints(f), P = ring.map((p) => A.pointAt(p)), n: V3 = [0, 0, 0];
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length];
+    n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  normalize(n);
+  return n;
 }
 
 /** 一张面（bmo_face_inset_individual）。交回长出来的一圈四边形。 */
@@ -83,4 +93,221 @@ function insetOne(A: EditMesh, f: number, thickness: number, depth: number, even
 export function insetIndividual(A: EditMesh, faces: readonly number[], o: InsetOptions): number[] {
   const depth = o.depth ?? 0, even = o.even ?? true, relative = o.relative ?? false;
   return faces.flatMap((f) => insetOne(A, f, o.thickness, depth, even, relative));
+}
+
+// ======================================================================================
+// 区域插入 = Blender 4.5 的 bmo_inset_region_exec（bmo_inset.cc 663–1390），段落和那边对齐。
+// 复杂度（user 11-28「留意时间和空间复杂度」）：Blender 有几处整份过网格——开头清全部面的标记、扫全部边找要插的边（BM_EDGES_OF_MESH 两遍）、
+//   抬高时扫全部点（BM_VERTS_OF_MESH 两遍）、按全网格的点数开两个数组（varr_co、vert_lengths）、退一步的平均边长又扫一遍全部边。
+//   这里全部从给的面出发：找边 = 走这些面的一圈角 + 隔着每条边的角；别的都只碰这些边的两头、这些面的点。时间、空间 = O(选区的角数 + 它们一圈邻居的度数)，和网格多大无关。
+// 没搬：use_outset（往外插 = 选区以外的面全都算「标了」，天生要整份过网格）；use_interpolate（同各自那一种，等连续的角列）。
+
+export interface InsetRegionOptions extends InsetOptions {
+  /** 选区挨着网格的破口时，破口那条边也往里插。Blender 的 use_boundary，默认开。 */
+  readonly boundary?: boolean;
+  /** 沿边滑：两张不同的面在这个点上相邻时，沿它们共用的那条边走。Blender 的 use_edge_rail，默认关。 */
+  readonly edgeRail?: boolean;
+}
+
+/** shell_v3v3_normalized_to_dist（math_geom_inline.cc 130）。 */
+function shellNorm(a: readonly number[], b: readonly number[]): number { const c = Math.abs(dot(a, b)); return c < SMALL_NUMBER ? 1 : 1 / c; }
+/** angle_v3v3v3(a, b, c)：在 b 处、a 和 c 之间的角。 */
+function angleAt(a: readonly number[], b: readonly number[], c: readonly number[]): number {
+  const u = sub(a, b), v = sub(c, b);
+  if (normalize(u) === 0 || normalize(v) === 0) return 0;
+  return Math.acos(Math.max(-1, Math.min(1, dot(u, v))));
+}
+
+interface SplitEdgeInfo { no: V3; length: number; eOld: number; eNew: number; l: number }
+
+/**
+ * 区域插入：给的这些面当一整块，只插它和外面交界的那一圈（还有破口，boundary 开着时）。原来的面都留着（行不变）、往里收；交回长出来的一圈面（Blender 的 faces.out）。
+ * 面不是活的、给了两遍 = 命令那一层查。
+ */
+export function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegionOptions): number[] {
+  const thickness = o.thickness, depth = o.depth ?? 0, useEven = o.even ?? true, useRelative = o.relative ?? false;
+  const useBoundary = o.boundary ?? true, useEdgeRail = o.edgeRail ?? false, useEvenBoundary = useEven;
+  const tagged = new Set(faces);
+  const faceNo = new Map<number, readonly number[]>();   // 面的法向：Blender 的 f->no 是做之前算好的；新面抄样板面的（BM_face_create 带 example）
+  const noOf = (f: number): readonly number[] => { let n = faceNo.get(f); if (!n) { n = faceNormal(A, f); faceNo.set(f, n); } return n; };
+  const co = (p: number): readonly number[] => A.pointAt(p);
+
+  // first count all inset edges we will split：只走给的面的一圈角（Blender 扫全部边）
+  // bm_edge_is_mixed_face_tag：这条边上正好一张标了的面、至少一张没标的；或者破口（只有这一张面）且 boundary 开着
+  const found = new Map<number, number>();   // 边 → 标了的那张面在这条边上的角
+  for (const f of faces) for (const c of A.ringCorners(f)) {
+    const e = A.cornerEdge(c);
+    if (found.has(e)) continue;
+    const across = A.cornersAcross(c);
+    let tag = 1, untag = 0;
+    for (const x of across) { if (tagged.has(A.cornerFace(x))) tag++; else untag++; }
+    if ((tag === 1 && untag >= 1) || (useBoundary && across.length === 0)) found.set(e, c);
+  }
+  const insetEdges = [...found.keys()].sort((a, b) => a - b);   // Blender 照边在网格里的先后；这里照行号
+  const edgeInfo: SplitEdgeInfo[] = insetEdges.map((e) => { const [a, b] = A.edgePoints(e); return { no: [0, 0, 0], length: len(sub(co(b), co(a))), eOld: e, eNew: e, l: found.get(e)! }; });
+  const vertTag = new Set<number>();
+
+  // 每条边：标了的那张面那一份拆成单独的一行（破口 = 另拷一行重边留在外面，后面拆点时两头会被换掉）
+  edgeInfo.forEach((es) => {
+    if (A.cornersAcross(es.l).length > 0) A.separateEdges([{ edge: es.eOld, corner: es.l }]);   // run the separate arg
+    es.eNew = A.cornerEdge(es.l);
+    const t = cross(sub(co(A.cornerPoint(es.l)), co(A.cornerPoint(A.nextCorner(es.l)))), noOf(A.cornerFace(es.l)));   // BM_edge_calc_face_tangent
+    normalize(t); es.no = t;
+    if (es.eNew === es.eOld) es.eOld = A.copyEdges([es.eNew])[0];   // happens on boundary edges
+    for (const p of A.edgePoints(es.eNew)) vertTag.add(p);
+  });
+  const infoOfNew = new Map<number, SplitEdgeInfo>(edgeInfo.map((es) => [es.eNew, es]));
+  const insetRow = new Set<number>(edgeInfo.flatMap((es) => [es.eNew, es.eOld]));   // Blender 里标了 TAG 的边
+
+  // Execute the split and position verts：照边、再照它的两头走
+  const moved = new Map<number, readonly number[]>();
+  for (const es of edgeInfo) for (let j = 0; j < 2; j++) {
+    const v = A.edgePoints(es.eNew)[j];
+    if (!vertTag.has(v)) continue;
+    vertTag.delete(v);   // disable touching twice
+    const vout = A.separatePoints([v])[0];   // bmesh_kernel_vert_separate
+    if (vout.length === 1) continue;   // in some cases the edge doesn't split off
+    let vGlue = -1;
+    for (const vSplit of vout) {
+      const pair = A.edgesOfPoint(vSplit).filter((e) => infoOfNew.has(e));   // find adjacent：挂在标了的面上、要插的边
+      if (pair.length) {
+        const p0 = co(vSplit);
+        let tvec: V3;
+        if (pair.length >= 2) {   // 2 edge users - common case
+          const a = infoOfNew.get(pair[0])!, b = infoOfNew.get(pair[1])!;
+          let isMid = true;
+          tvec = [a.no[0] + b.no[0], a.no[1] + b.no[1], a.no[2] + b.no[2]];
+          if (useEdgeRail && A.cornerFace(a.l) !== A.cornerFace(b.l)) {
+            const otherLoop = (l: number): number => (A.cornerPoint(l) === vSplit ? A.prevCorner(l) : A.nextCorner(A.nextCorner(l)));   // BM_loop_other_vert_loop
+            const qa = A.cornerPoint(otherLoop(a.l)), qb = A.cornerPoint(otherLoop(b.l));
+            if (qa === qb) { tvec = sub(co(qa), p0); isMid = false; }   // 两张面相邻：沿共用的边走
+          }
+          normalize(tvec);
+          if (useEven) {
+            if (isMid) s3(tvec, shellMid(a.no, b.no));
+            else { const d2 = (x: readonly number[]) => (tvec[0] - x[0]) ** 2 + (tvec[1] - x[1]) ** 2 + (tvec[2] - x[2]) ** 2; s3(tvec, shellNorm(tvec, d2(a.no) > d2(b.no) ? a.no : b.no)); }   // use the largest angle
+          }
+          if (useRelative) s3(tvec, (a.length + b.length) / 2);
+        } else {   // 1 edge user - boundary vert：贴着没插的那条边走，不鼓包
+          const a = infoOfNew.get(pair[0])!;
+          if (useEvenBoundary) {
+            const l = A.cornerPoint(a.l) === vSplit ? a.l : A.nextCorner(a.l);   // 这张面在这个点上的角（Blender 取点上第一条边的第一个角，先后随内存）
+            const eOther = !insetRow.has(A.cornerEdge(l)) ? A.cornerEdge(l) : !insetRow.has(A.cornerEdge(A.prevCorner(l))) ? A.cornerEdge(A.prevCorner(l)) : -1;
+            if (eOther < 0) tvec = [0, 0, 0];
+            else {
+              const [x, y] = A.edgePoints(eOther);
+              tvec = sub(co(x === vSplit ? y : x), p0); normalize(tvec);
+              if (useEven) s3(tvec, shellNorm(a.no, tvec));
+            }
+          } else tvec = [a.no[0], a.no[1], a.no[2]];
+          if (useRelative) s3(tvec, a.length);
+        }
+        moved.set(vSplit, [p0[0] + tvec[0] * thickness, p0[1] + tvec[1] * thickness, p0[2] + tvec[2] * thickness]);   // apply the offset
+      }
+      if (vout.length > 2 && A.facesOfPoint(vSplit).every((f) => !tagged.has(f))) {   // 没标的几把扇子并回一个点
+        if (vGlue < 0) vGlue = vSplit;
+        else A.splicePoints([{ from: vSplit, into: vGlue }]);   // BM_vert_splice
+      }
+    }
+  }
+
+  // 抬高要的点法向（做之前的样子，所以在挪点之前算）：被插的边上的点 = 它挨着的标了的面的法向之和；别的标了的面上的点 = 角度加权的点法向
+  const vNo = new Map<number, V3>();
+  const regionVerts: number[] = [];
+  if (depth !== 0) {
+    const seen = new Set<number>();
+    for (const f of faces) for (const p of A.ringPoints(f)) if (!seen.has(p)) { seen.add(p); regionVerts.push(p); }
+    for (const es of edgeInfo) for (const p of A.edgePoints(es.eNew)) {
+      const n = vNo.get(p) ?? [0, 0, 0], fn = noOf(A.cornerFace(es.l));
+      n[0] += fn[0]; n[1] += fn[1]; n[2] += fn[2]; vNo.set(p, n);
+    }
+    for (const n of vNo.values()) normalize(n);
+    for (const p of regionVerts) if (!vNo.has(p)) {
+      const n: V3 = [0, 0, 0];
+      for (const c of A.cornersOfPoint(p)) {
+        const fac = angleAt(co(A.cornerPoint(A.prevCorner(c))), co(p), co(A.cornerPoint(A.nextCorner(c)))), fn = noOf(A.cornerFace(c));
+        n[0] += fn[0] * fac; n[1] += fn[1] * fac; n[2] += fn[2] * fac;
+      }
+      normalize(n); vNo.set(p, n);
+    }
+  }
+  if (moved.size) A.movePoints([...moved.keys()], [...moved.values()].flat());
+
+  // create faces：新边两头（照这张面走的反方向）+ 老边上和新边不一样的那一两个点；只剩两个点 = 建不了
+  const rings: number[][] = [], how: { from: number }[] = [];
+  for (const es of edgeInfo) {
+    const [n1, n2] = A.edgePoints(es.eNew), [o1, o2] = A.edgePoints(es.eOld);
+    const varr = [A.cornerPoint(A.nextCorner(es.l)), A.cornerPoint(es.l)];
+    if (varr[0] === n1) { if (o2 !== n2) varr.push(o2); if (o1 !== n1) varr.push(o1); }
+    else { if (o1 !== n1) varr.push(o1); if (o2 !== n2) varr.push(o2); }
+    if (varr.length === 2) continue;   // can't make face!
+    rings.push(varr); how.push({ from: A.cornerFace(es.l) });
+  }
+  const rims = rings.length ? A.buildFaces(rings, how).faces : [];
+  rims.forEach((f, i) => faceNo.set(f, noOf(how[i].from)));   // 新面的法向 = 样板面的
+
+  // cheap feature to add depth to the inset
+  if (depth !== 0) {
+    const lengthOf = new Map<number, number>();
+    for (const es of edgeInfo) { lengthOf.set(es.eNew, es.length); lengthOf.set(es.eOld, es.length); }
+    const avgLength = (v: number): number => {   // bm_edge_info_average_length
+      let s = 0, n = 0;
+      for (const e of A.edgesOfPoint(v)) { const x = lengthOf.get(e); if (x !== undefined) { s += x; n++; } }
+      return n ? s / n : -1;
+    };
+    const inRegion = new Set(regionVerts);
+    let fallback: Map<number, number> | null = null;
+    const lengthWithFallback = (v: number): number => {
+      const x = avgLength(v);
+      if (x !== -1) return x;
+      fallback ??= regionLengths(A, edgeInfo, faces, inRegion, avgLength);
+      return fallback.get(v) ?? 0;
+    };
+    const shellFactor = (v: number): number => {   // BM_vert_calc_shell_factor：角度用挪过之后的位置，法向用做之前的
+      let accShell = 0, accAngle = 0;
+      const vn = vNo.get(v)!;
+      for (const c of A.cornersOfPoint(v)) {
+        const ang = angleAt(co(A.cornerPoint(A.prevCorner(c))), co(v), co(A.cornerPoint(A.nextCorner(c))));
+        accShell += shellNorm(vn, noOf(A.cornerFace(c))) * ang; accAngle += ang;
+      }
+      return accAngle !== 0 ? accShell / accAngle : 1;
+    };
+    const out: number[] = [];
+    for (const v of regionVerts) {   // 两遍：先全算、再一起挪，挪点不回头影响角度
+      const fac = depth * (useRelative ? lengthWithFallback(v) : 1) * (useEvenBoundary ? shellFactor(v) : 1), p = co(v), n = vNo.get(v)!;
+      out.push(p[0] + n[0] * fac, p[1] + n[1] * fac, p[2] + n[2] * fac);
+    }
+    A.movePoints(regionVerts, out);
+  }
+  return rims;
+}
+const s3 = (v: V3, k: number): void => { v[0] *= k; v[1] *= k; v[2] *= k; };
+
+/**
+ * bm_edge_info_average_length_fallback：区域里不挨着被插的边的点，平均边长按离边界的拓扑距离一层一层往里摊。
+ * 照 Blender 的栈和「一遍里先除再往外加」的先后（同一层里谁先谁后会影响结果，Blender 也一样）；只走区域里的点和边（Blender 按全网格的点数开数组、扫全部边）。
+ */
+function regionLengths(A: EditMesh, edgeInfo: readonly SplitEdgeInfo[], faces: readonly number[], inRegion: ReadonlySet<number>, avgLength: (v: number) => number): Map<number, number> {
+  const acc = new Map<number, number>(), count = new Map<number, number>(), stack: number[] = [];
+  const edgeTag = new Set<number>(edgeInfo.flatMap((es) => [es.eNew, es.eOld]));
+  for (const f of faces) for (const c of A.ringCorners(f)) edgeTag.add(A.cornerEdge(c));
+  for (const e of [...new Set(edgeInfo.flatMap((es) => [es.eNew, es.eOld]))].sort((a, b) => a - b)) for (const v of A.edgePoints(e)) {
+    if (inRegion.has(v) && !count.get(v)) { stack.push(v); count.set(v, 1); acc.set(v, avgLength(v)); }
+  }
+  while (stack.length) {
+    let i = stack.length;
+    while (i--) {
+      const v = stack[i];
+      const last = stack.pop()!; if (i < stack.length) stack[i] = last;   // STACK_REMOVE：拿最后一个填进来
+      acc.set(v, acc.get(v)! / count.get(v)!); count.set(v, -1);
+      for (const e of A.edgesOfPoint(v)) {
+        if (!edgeTag.has(e)) continue;
+        const [x, y] = A.edgePoints(e), w = x === v ? y : x;
+        if (!inRegion.has(w)) continue;
+        const k = count.get(w) ?? 0;
+        if (k >= 0) { if (k === 0) stack.push(w); count.set(w, k + 1); acc.set(w, (acc.get(w) ?? 0) + acc.get(v)!); }
+      }
+    }
+  }
+  return acc;
 }

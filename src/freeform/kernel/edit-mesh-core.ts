@@ -380,6 +380,33 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
         return out;
       });
     },
+    copyEdges(edges) {   // 2026-11-28（Claude Opus 5.5，区域插入）：BM_edge_create(e->v1, e->v2, e, BM_CREATE_NOP)——不查重复，照这条边抄一行
+      const seen = new Set<number>();
+      for (const e of edges) { if (!b.edgeAlive(e)) err(`copyEdges: edge ${e} is not alive`); if (seen.has(e)) err(`copyEdges: edge ${e} is given twice`); seen.add(e); }
+      if (!edges.length) return [];
+      const cells = cellsFor("edge", [...edges], edges.map(() => -1));   // 照老边抄（拷贝那一类）
+      return edges.map((e, i) => b.copyEdge(e, rowOf(cells, i)));
+    },
+    splicePoints(pairs) {   // 2026-11-28（Claude Opus 5.5，区域插入）：BM_vert_splice（bmesh_core.cc 2111）——from 上的边那一头、角的点都换成 into，from 删掉；值留 into 的
+      const used = new Set<number>();
+      for (const { from, into } of pairs) {
+        for (const p of [from, into]) if (!b.pointAlive(p)) err(`splicePoints: point ${p} is not alive`);
+        if (from === into) err(`splicePoints: point ${from} into itself`);
+        if (used.has(from)) err(`splicePoints: point ${from} is spliced away twice`);
+        used.add(from);
+        const nb = (p: number) => new Set(b.edgesOfPoint(p).map((e) => { const [x, y] = b.edgePoints(e); return x === p ? y : x; }));
+        const nf = nb(from), ni = nb(into);
+        if (nf.has(into)) err(`splicePoints: points ${from} and ${into} have an edge between them`);
+        for (const q of nf) if (ni.has(q)) err(`splicePoints: points ${from} and ${into} are both joined to point ${q}; splicing would make two edge rows there (Blender leaves this to BM_vert_splice_check_double)`);
+        const ff = new Set(b.cornersOfPoint(from).map((c) => b.cornerFace(c)));
+        for (const c of b.cornersOfPoint(into)) if (ff.has(b.cornerFace(c))) err(`splicePoints: points ${from} and ${into} are on the same face ${b.cornerFace(c)} (Blender asserts this never happens)`);
+      }
+      for (const { from, into } of pairs) {
+        for (const f of asc(b.cornersOfPoint(from).map((c) => b.cornerFace(c)))) noteStart(f, ringWas(f));   // 圈上的点要变：记下开始时那一圈
+        b.splicePoints(from, into);   // 两点之间有边 = 底座抛
+        b.deletePoints([from]);
+      }
+    },
     separateCorners(corners) {   // 2026-11-28（Claude Opus 5.5，插入样板）：照 bmesh_kernel_unglue_region_make_vert 一句一句搬（bmesh_core.cc 2462–2522）
       const seen = new Set<number>();
       for (const c of corners) { mustCorner(c, "separateCorners"); if (seen.has(c)) err(`separateCorners: corner ${c} is given twice`); seen.add(c); }

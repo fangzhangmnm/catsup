@@ -50,6 +50,8 @@ export const ATOMS: readonly { readonly name: string; readonly method: string; r
   { name: "拆边", method: "separateEdges", done: true },
   { name: "拆点", method: "separatePoints", done: true },
   { name: "拆角", method: "separateCorners", done: true },
+  { name: "拷贝边", method: "copyEdges", done: true },
+  { name: "并点", method: "splicePoints", done: true },
   { name: "清没用的", method: "dropUnused", done: true },
 ].map((a) => Object.freeze(a)));
 
@@ -385,6 +387,11 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       const cs = cornersOfPoint(from), es = disk(from), { pass } = W("splicePoints");
       for (const e of es) { const k = slot(e, from), q = ends(e); q[k] = into; must("edge").set(pass, "point", [e], q); }
       if (cs.length) must("corner").set(pass, "point", cs, cs.map(() => into));
+    },
+    copyEdge(e, cells) {   // 2026-11-28（Claude Opus 5.5，区域插入）：BM_edge_create(e->v1, e->v2, e, NOP)——同一对点再加一行，一个角都不挪（命令当中允许两行）
+      if (!live("edge", e)) throw new Error(`atoms.copyEdges: edge ${e} is not alive`);
+      const [a, b] = ends(e);
+      return addRows("edge", 1, { point: [a, b] }, cells, "copyEdges")[0];
     },
     separateEdge(e, c, cells) {   // 第 65 刀：bmesh_kernel_edge_separate（新边、把这个角摘过去；末尾两句断言照抄成检查）
       if (!live("edge", e)) throw new Error(`atoms.separateEdges: edge ${e} is not alive`);

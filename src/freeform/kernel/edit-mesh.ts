@@ -93,6 +93,12 @@ export interface EditMesh extends MeshView {
    *  没有面的边自己一把）。一把 = 不动；多于一把：最后一把留在原来的点上，别的每把一个新点（位置和值照原来的点抄），那一把的边的那一头、角的点改到新点。
    *  交回每个输入的点一串：原来的点在前、新点跟着。 */
   separatePoints(points: readonly number[]): number[][];
+  /** 拷贝边（2026-11-28，区域插入；Blender 的 BM_edge_create(v1, v2, e, BM_CREATE_NOP)）：每条照着它新加一行，两头一样、值照它抄，不查这对点有没有边。
+   *  做完同一对点两行边：叫它的接着拆点 / 并点让两头不再一样；命令返回时还两行 = 开发时对账红。交回新边，照先后。 */
+  copyEdges(edges: readonly number[]): number[];
+  /** 并点（2026-11-28，区域插入；Blender 的 BM_vert_splice）：每一对 from 上的边那一头、角的点都换成 into，然后删掉 from；值留 into 的。
+   *  两点之间有边、共一张面、有共同的邻点（并完会成同一对点两行边）= 抛（Blender 断言不共面，重边留给 BM_vert_splice_check_double 查；我们一对点只许一行边，在这里拦）。照先后做；给了不是活的点、自己并自己、同一个 from 两次 = 抛（抛之前一格不写）。 */
+  splicePoints(pairs: readonly { readonly from: number; readonly into: number }[]): void;
   /** 拆角（2026-11-28，插入样板；Blender 的 BM_face_loop_separate = bmesh_kernel_unglue_region_make_vert）：把一张面在一个点上的角从邻居身上剥下来——
    *  这个角两边的边还有别的面走 = 先各自拆边（新边照老边抄）；然后这个点上还有别的边 = 新加一个点（位置和值照原来的点抄），只把这两条边和这一个角挪过去。
    *  照先后一个一个做，后一个看前一个做完的样子（同一张面的几个角可以一起给）。给了两遍、不是活的角 = 抛（抛之前一格不写）。

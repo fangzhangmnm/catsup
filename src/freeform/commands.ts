@@ -23,9 +23,10 @@ import { addPrimitive, isFlat, KINDS, type PrimitiveKind } from "./ops/add-primi
 import { deleteElements } from "./ops/delete.ts";
 import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
+import { insetIndividual, insetRegion } from "./ops/inset.ts";
 import { transformPoints } from "./ops/transform-points.ts";
 import {
-  bevelEdges, deleteSelection, extrudeAndOffset, insetFaces, knife, knifeCheck, loopCuts,
+  bevelEdges, deleteSelection, extrudeAndOffset, knife, knifeCheck, loopCuts,
   mergeVerts, type KnifeStop,
 } from "../mesh/ops/index.ts";
 
@@ -248,13 +249,24 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return NONE;
   });
 
-  def("mesh.insetFaces", "Insets faces, each by the same distance in meters.", {
-    guid: GUID, faces: ROWS("the faces to inset"), distance: { shape: NUM, doc: "Inset distance, meters (more than 0)." },
+  def("mesh.insetFaces", "Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the given faces as one region (only its border is inset); individual = each face on its own. Lengths in meters.", {
+    guid: GUID, faces: ROWS("the faces to inset"), distance: { shape: NUM, doc: "Inset thickness, meters (0 or more). Blender's thickness." },
+    individual: { shape: { kind: "boolean" }, optional: true, doc: "Each face on its own instead of one region (default false, as in Blender)." },
+    depth: { shape: NUM, optional: true, doc: "Raise the inset along the normals, meters (default 0)." },
+    even: { shape: { kind: "boolean" }, optional: true, doc: "Offset even: keep the inset width the same at corners (default true)." },
+    relative: { shape: { kind: "boolean" }, optional: true, doc: "Offset relative: scale by the lengths of nearby edges (default false)." },
+    boundary: { shape: { kind: "boolean" }, optional: true, doc: "Region only: inset open borders too (default true)." },
+    edgeRail: { shape: { kind: "boolean" }, optional: true, doc: "Region only: slide along the edge two adjacent faces share (default false)." },
   }, (w, p, a, C) => {
-    const work = load(C, w, a.guid as Guid), fs = ids(C, work, "face", a.faces, "faces"), d = positive(C, "distance", a.distance);
+    // 2026-11-28（Claude Opus 5.5）：从老内核换到新的底层动作（src/freeform/ops/inset.ts，照 Blender）；不再按「这张面最多能收多少」停住
+    const d = finite(C, "distance", a.distance);
+    if (d < 0) fail(C, `distance: ${d} must be 0 or more`);
+    const depth = has(a, "depth") ? finite(C, "depth", a.depth) : 0;
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
-    attempt(C, () => insetFaces(work.kernel, fs, d));
-    return finish(C, w, p, a.guid as Guid, work);
+    const o = { thickness: d, depth, even: a.even !== false, relative: a.relative === true };
+    atomic(C, () => (a.individual === true ? insetIndividual(mesh, fs, o) : insetRegion(mesh, fs, { ...o, boundary: a.boundary !== false, edgeRail: a.edgeRail === true })));
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
   def("mesh.bevelEdges", "Bevels edges by a width in meters, with segments.", {

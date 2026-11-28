@@ -3,7 +3,7 @@
 import { describe, it, eq } from "./runner.mjs";
 import { openInMemory } from "../src/freeform/kernel/edit-mesh-in-memory.ts";
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
-import { insetIndividual } from "../src/freeform/ops/inset.ts";
+import { insetIndividual, insetRegion } from "../src/freeform/ops/inset.ts";
 
 const empty = () => openInMemory({ points: [], edges: [], faces: [], faceCorners: [], corners: [] });
 function census(m: ReturnType<typeof empty>): string {
@@ -108,5 +108,67 @@ describe("插入（各自，bmo_inset_individual）", () => {
     eq(A.edgeRowsOfPair(p[0], p[4]).length, 1, "线还连着原来的点");
     eq(at(A, p[0]), "0,0,0", "那个点没动（剥出去收进里面的是新点）");
     eq(A.facesOfPoint(p[0]).length, 2, "它在外面那一圈上，挨两张四边形");
+  });
+});
+
+/** 一张 n×m 的平板（单位格，z = 0）。交回点（行优先，(n+1)×(m+1) 个）和面（行优先）。 */
+function grid(A: EditMesh, n: number, m: number) {
+  const xyz: number[] = [];
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) xyz.push(i, j, 0);
+  const p = A.addPoints(xyz), P = (i: number, j: number) => p[j * (n + 1) + i], rings: number[][] = [];
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) rings.push([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)]);
+  return { p, P, faces: A.buildFaces(rings).faces };
+}
+
+describe("区域插入（bmo_inset_region_exec）", () => {
+  it("一张孤立的方面：破口那一圈往里插（boundary 默认开），和「各自」一样的形状", () => {
+    const m = empty(), A = m.mesh, p = A.addPoints([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);
+    const { faces } = A.buildFaces([p]);
+    const rims = insetRegion(A, faces, { thickness: 0.1 });
+    eq(rims.length, 4, "四张四边形");
+    eq(census(m), "8 points, 12 edges, 5 faces", "点、边、面");
+    eq(A.ringPoints(faces[0]).map((q) => at(A, q)).join(" | "), "0.1,0.1,0 | 0.9,0.1,0 | 0.9,0.9,0 | 0.1,0.9,0", "原来那张面缩到里面");
+    eq(edgeShape(A, m).doubled, 0, "破口拷的那行重边拆点之后不再重");
+  });
+  it("2×1 平板两张一起插：中间那条边不插，外面一圈插 0.1", () => {
+    const m = empty(), A = m.mesh, { faces } = grid(A, 2, 1);
+    const rims = insetRegion(A, faces, { thickness: 0.1 });
+    eq(rims.length, 6, "外圈六条边各一张");
+    eq(census(m), "12 points, 19 edges, 8 faces", "点、边、面");
+    const inner = [...new Set(faces.flatMap((f) => A.ringPoints(f)))].map((q) => at(A, q)).sort().join(" | ");
+    eq(inner, "0.1,0.1,0 | 0.1,0.9,0 | 1,0.1,0 | 1,0.9,0 | 1.9,0.1,0 | 1.9,0.9,0", "中间那条边的两头只沿边往里收");
+    eq(edgeShape(A, m).doubled, 0, "没有两行的边");
+  });
+  it("3×3 平板插中间那一格（boundary 不起作用：四条边都挨着没选的面）：外面八张面一点不动，中格缩到 1.1–1.9", () => {
+    const m = empty(), A = m.mesh, { faces } = grid(A, 3, 3), mid = faces[4];
+    insetRegion(A, [mid], { thickness: 0.1 });
+    eq(census(m), "20 points, 32 edges, 13 faces", "多四个点、八条边、四张面");
+    eq(A.ringPoints(mid).map((q) => at(A, q)).join(" | "), "1.1,1.1,0 | 1.9,1.1,0 | 1.9,1.9,0 | 1.1,1.9,0", "中格缩进去");
+    const outer = [...new Set(faces.filter((f) => f !== mid).flatMap((f) => A.ringPoints(f)))].map((q) => at(A, q));
+    eq(outer.filter((x) => x.includes(".")).length, 0, "外面八张面的点全在整数格上（一个没动）");
+    eq(outer.length, 16, "外面八张面还是原来那十六个点");
+    const s = edgeShape(A, m);
+    eq(s.doubled, 0, "没有两行的边");
+    eq(s.perEdge.filter((k) => k === 2).length, 20, "原来十二条内边 + 中格新长的八条，每条两张面");
+  });
+  it("方块顶面区域插 0.25 再抬高 0.5：顶面到 z = 1.5、还封闭", () => {
+    const m = empty(), A = m.mesh, { faces } = cube(A);
+    insetRegion(A, [faces[1]], { thickness: 0.25, depth: 0.5 });
+    eq(census(m), "12 points, 20 edges, 10 faces", "点、边、面");
+    eq(A.ringPoints(faces[1]).map((q) => at(A, q)).join(" | "), "0.25,0.25,1.5 | 0.75,0.25,1.5 | 0.75,0.75,1.5 | 0.25,0.75,1.5", "沿法向抬 0.5");
+    eq(edgeShape(A, m).perEdge.every((k) => k === 2), true, "每条边两张面");
+  });
+  it("3×3 平板全选、抬高 + 按边长：中心那个点不挨被插的边，走退一步的平均边长（不抛、抬起来）", () => {
+    const m = empty(), A = m.mesh, { P, faces } = grid(A, 3, 3);
+    const c0 = P(1, 1);
+    insetRegion(A, faces, { thickness: 0.1, depth: 0.2, relative: true });
+    eq(r6(A.pointAt(c0)[2]) > 0, true, "里面的点也抬起来了");
+    eq(edgeShape(A, m).doubled, 0, "没有两行的边");
+  });
+  it("boundary 关掉：孤立的方面什么都不插（没有一条边挨着没选的面）", () => {
+    const m = empty(), A = m.mesh, p = A.addPoints([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);
+    const { faces } = A.buildFaces([p]);
+    eq(insetRegion(A, faces, { thickness: 0.1, boundary: false }).length, 0, "没长面");
+    eq(census(m), "4 points, 4 edges, 1 faces", "什么都没动");
   });
 });
