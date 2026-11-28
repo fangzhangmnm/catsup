@@ -63,7 +63,7 @@ function look(d: Document): string {
   for (const g of [...r.guids()].sort()) for (const k of r.domains(g)) {
     const t = r.table(g, k)!, alive: number[] = [];
     for (let i = 0; i < t.end; i++) if (t.alive(i)) alive.push(i);
-    out.push([g, k, t.end, alive, t.columns().filter((c) => !c.unrecorded).map((c) => [c.name, Array.from(t.column(c.name), String)])]);   // 派生列（不进记录）不是内容：进出编辑态时来来去去
+    out.push([g, k, t.end, alive, t.columns().filter((c) => !c.excludedInUndoHistory).map((c) => [c.name, Array.from(t.column(c.name), String)])]);   // 派生列（不进记录）不是内容：进出编辑态时来来去去
   }
   return JSON.stringify(out);
 }
