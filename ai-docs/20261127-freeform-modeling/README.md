@@ -56,6 +56,7 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 
 | 文件 | 内容 |
 |---|---|
+| **`20261127-freeform-mesh-design-draft1.md`** | **设计稿第一稿（11-27 夜，Claude Fable 5.2）**：大图、今晚定的、和分支上第 62 刀的对照、表和列、规矩、小例子、要 user 定的六件。**接着做先读它** |
 | `20261127-tool-inventory.md` | 第 1 件：工具名单、按「对网格做了什么」分的九类、user 精简的分法和检查结果 |
 | `20261127-euler-operators.md` | 欧拉操作是什么、Blender 最底层的操作（源码核过）、碎步子的三处麻烦 |
 | `20261127-faces-with-holes-references.md` | 面里有洞：Blender 的源码和开发者原话、工业 CAD、SketchUp、Maya、CGAL、Rhino、UberTopo、faber-leaf；别家的叫法 |
