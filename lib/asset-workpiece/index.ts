@@ -266,6 +266,10 @@ export interface AssetWorkpieceOptions {
   readonly unstamped?: Readonly<Record<string, UnstampedSpec>>;
   /** 按类型：derivedEditTime 列（见 DerivedEditTimeSpec）。没给 = 没有。类型没登记、样子不对、和 unstamped 的列重了 = 构造时抛。 */
   readonly derivedEditTime?: Readonly<Record<string, DerivedEditTimeSpec>>;
+  /** 按类型：内置列（"<domain>.<列名>"；user 2026-11-28 定名，Claude Fable 5.2）——这种类型的东西读不读得懂靠的那几列。
+   *  这一层只管一件事：删不掉（removeColumn = 拒，和在不在编辑态无关；类型也就改不了，改类型只有删了再加一条路）。整张表拿掉不拦。
+   *  不保证「一定有」：缺了由读它的那一层说读不懂。类型没登记、样子不对、和 derivedEditTime 的列重了 = 构造时抛。 */
+  readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
   readonly commands: CommandTable<AssetWriter>;
   readonly rules?: readonly Rule[];
   readonly quotaBytes?: number;
@@ -281,6 +285,8 @@ interface Inner {
   readonly unstamped: ReadonlyMap<string, Unstamped>;
   /** 类型 → derivedEditTime 列（登记的那一份）。 */
   readonly derivedEditTime: ReadonlyMap<string, DerivedEditTimeSpec>;
+  /** 类型 → 内置列（"<domain>.<列名>"）。 */
+  readonly builtinColumns: ReadonlyMap<string, ReadonlySet<string>>;
   /** 用过的 domain（只增不减）。 */
   readonly domains: Set<string>;
 }
@@ -349,6 +355,22 @@ function makeDerivedEditTime(raw: unknown, types: ReadonlySet<string>, unstamped
     for (const c of cs as string[]) if (us?.columns.has(c)) bad(`${t}: ${c} is also in unstamped (the two lists do not share columns)`);
     const build = sp.build as DerivedEditTimeSpec["build"], photo = sp.photo as DerivedEditTimeSpec["photo"];
     map.set(t, Object.freeze({ columns: Object.freeze((cs as string[]).slice()), build: (r: AssetReader, g: Guid) => build(r, g), photo: (r: AssetReader, g: Guid, c: Parameters<DerivedEditTimeSpec["photo"]>[2]) => photo(r, g, c) }));
+  }
+  return map;
+}
+/** 构造时查内置列的样子。 */
+function makeBuiltinColumns(raw: unknown, types: ReadonlySet<string>, det: ReadonlyMap<string, DerivedEditTimeSpec>): Map<string, ReadonlySet<string>> {
+  const map = new Map<string, ReadonlySet<string>>();
+  if (raw === undefined) return map;
+  const bad: (m: string) => never = (m) => { throw new Error(`AssetWorkpiece: builtinColumns: ${m}`); };
+  if (!isPlainObject(raw)) bad("a plain object of type → list of \"<domain>.<column>\"");
+  for (const t of Object.keys(raw as object)) {
+    if (!types.has(t)) bad(`type ${JSON.stringify(t)} is not registered`);
+    const cs = (raw as Record<string, unknown>)[t];
+    if (!Array.isArray(cs) || !cs.length || cs.some((x) => typeof x !== "string" || !(x.indexOf(".") > 0 && x.indexOf(".") < x.length - 1 && !x.slice(0, x.indexOf(".")).includes("/")))) bad(`${t}: a non-empty list of "<domain>.<column>" strings`);
+    if (new Set(cs as string[]).size !== cs.length) bad(`${t}: a column is listed twice`);
+    for (const c of cs as string[]) if (det.get(t)?.columns.includes(c)) bad(`${t}: ${c} is also a derivedEditTime column (a derived column is not built in)`);
+    map.set(t, new Set(cs as string[]));
   }
   return map;
 }
@@ -733,6 +755,8 @@ export class AssetWorkpiece {
   readonly unstamped: Readonly<Record<string, UnstampedSpec>>;
   /** 第 62 刀：按类型，derivedEditTime 列名（"<domain>.<列名>"；构造时给的那一份）。写出文件的那一层照它跳过。 */
   readonly derivedEditTime: Readonly<Record<string, readonly string[]>>;
+  /** 按类型，内置列名（"<domain>.<列名>"；构造时给的那一份）。 */
+  readonly builtinColumns: Readonly<Record<string, readonly string[]>>;
   readonly #wp: Workpiece;
   readonly #in: Inner;
   readonly #rules: readonly Rule[];
@@ -757,9 +781,11 @@ export class AssetWorkpiece {
     this.unstamped = us.pub;
     const det = makeDerivedEditTime(opts.derivedEditTime, types, us.map);
     this.derivedEditTime = Object.freeze(Object.fromEntries([...det].map(([t, sp]) => [t, sp.columns])));
+    const builtin = makeBuiltinColumns(opts.builtinColumns, types, det);
+    this.builtinColumns = Object.freeze(Object.fromEntries([...builtin].map(([t, cs]) => [t, Object.freeze([...cs])])));
     const wp = new Workpiece(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {});
     const inner: Inner = {
-      wp, types, unstamped: us.map, derivedEditTime: det, domains: new Set(),
+      wp, types, unstamped: us.map, derivedEditTime: det, builtinColumns: builtin, domains: new Set(),
       assets: new JsonStore(wp, STORES.assets, opts.devChecks === true ? { devChecks: true } : {}),
       // 行号列指着同一样东西里的那张表：表名 = GUID + "/" + 那种图元；这句命名规则交给容器，谁指着谁由它自己记
       tables: new Arrays(wp, STORES.tables, { devChecks: opts.devChecks === true, indexTarget: (table, of) => table.slice(0, table.indexOf("/") + 1) + of }),
@@ -978,11 +1004,16 @@ export class AssetWorkpiece {
   #born: { readonly step: object; readonly tables: Set<string> } | null = null;
   #topologyGate(w: ArraysWriteSite, what: string): void {
     const op = what.split(" ")[2];   // 容器给的 what：「arrays <库> addTable <表>」/「arrays <库>.<表> addRows | removeRows | set <列> | …」
+    if (op === "removeColumn") {   // 内置列删不掉（和编辑态无关；这一步里新建的表也一样）。整张表拿掉走 removeTable，不经过这里
+      const t = parseTableName(w.table), type = t ? (this.#in.assets.get(t.guid) as AssetDoc | undefined)?._type : undefined;
+      if (t && type !== undefined && this.#in.builtinColumns.get(type)?.has(`${t.domain}.${w.column}`)) throw new RefusedError(what, `${t.domain}.${w.column} is a built-in column of type ${type}: it cannot be removed (remove the whole table instead)`);
+      return;
+    }
     const step = this.#wp.open as object | null;
     if (!step) return;
     if (this.#born?.step !== step) this.#born = { step, tables: new Set() };
     if (op === "addTable") { this.#born.tables.add(w.table); return; }
-    if (op === "removeTable" || op === "addColumn" || op === "removeColumn" || this.#born.tables.has(w.table)) return;
+    if (op === "removeTable" || op === "addColumn" || this.#born.tables.has(w.table)) return;
     const t = parseTableName(w.table);
     if (!t || this.#editing.has(t.guid)) return;
     if (w.column !== null) {
