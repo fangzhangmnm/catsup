@@ -5247,6 +5247,7 @@ property和attribute和asset就是json和densearray和blob
 - 1.901：「faber-leaf 为什么拒绝一圈里出现两次同一个点」（统筹从它的代码里找依赖这条的地方，记在 faber-leaf 笔记「代码里看出来的依赖」）
 - 1.902：「桥是什么」「faberleaf支持洞但是不支持桥？」（统筹顺带更正：Blender 洞和桥都不存，刀切出洞时补两条支撑边、把面切成两张——Trickey 原话）
 - 1.903：「桥当一条独立的边 什么意思 然后faber leaf里面如果我把hk连起来会发生什么」（实测记在 faber-leaf 笔记「实测：把 HK 连起来」）
+- 1.904：（引统筹「两条线都连上之后，墙在几何上已经被分成左右两块了，faber-leaf 里却还是一张面」）「那说明faber leaf是有bug的」（统筹答：按它的规矩不算——面是显式的、建边不改面、自检只查连法；Blender 手册里 F「If only two vertices are selected, creates an edge instead」、J「splitting that face in two」是两个操作，faber-leaf 缺的是 J 和刀；按硬表面自动找面的规矩才是错的。10-27 路线稿写自由建模「面是显式的、刀只切不长」。「线压在面上、互不认识」要不要标出来 / 工具上避免，等 user 定。）
 
 ### 2.1 天天管边界情况的根子
 
