@@ -18,7 +18,7 @@
 //   换最后一条 = 回到倒数第二个记号、跑新的、立记号，跑不成就把原来那一条重跑回来；退到 m = 回到第 m 个记号。
 //   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
 // lib/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
-import type { AssetChanges, AssetCursor, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, RuntimeSpec, Sources } from "../asset-workpiece/index.ts";
+import type { AssetChanges, AssetCursor, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, DerivedEditTimeSpec, Sources } from "../asset-workpiece/index.ts";
 import { CommandMisuseError, sameJson, type Arg, type Call, type CommandComment, type Gesture, type Json } from "../undo/index.ts";
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
@@ -37,8 +37,8 @@ export interface Registration {
    *  dependency / parts / instances 三个名字另有带类型的读法（document.dependency 等）。两张注册单交了同一个名字 = 抛。
    *  大刀第四十七刀（edited 2026-11-26 by Claude Opus 5.5，统筹定）：以前只许交那三个名字；每样东西一份的数据也在这里登（src.addPerAsset），和命令在同一张注册单里。 */
   derived?(src: DerivedSource): { readonly [name: string]: unknown };
-  /** 第 62 刀（2026-11-27 Claude Opus 5.5；名字暂定）：按类型，这张注册单的运行时的列（见 AssetWorkpiece 的 RuntimeSpec），原样转给工件。两张注册单登了同一种类型 = 抛。 */
-  readonly runtime?: Readonly<Record<string, RuntimeSpec>>;
+  /** 第 62 刀（2026-11-27 Claude Opus 5.5；名字暂定）：按类型，这张注册单的derivedEditTime 列（见 AssetWorkpiece 的 DerivedEditTimeSpec），原样转给工件。两张注册单登了同一种类型 = 抛。 */
+  readonly derivedEditTime?: Readonly<Record<string, DerivedEditTimeSpec>>;
 }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
 export interface DerivedSource { readonly reader: AssetReader; cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList;
@@ -179,7 +179,7 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
     if (!isPlain(r) || typeof r.name !== "string" || !r.name) throw new Error(`${who}: a registration is { name: non-empty string, commands?, rules?, derived? }`);
     for (const k of ["commands", "rules", "derived"] as const) if (r[k] !== undefined && typeof r[k] !== "function") throw new Error(`${who}: registration ${r.name}: ${k} is a function`);
     if (names.has(r.name)) throw new Error(`${who}: two registrations named ${r.name}`);
-    if (r.runtime !== undefined && !isPlain(r.runtime)) throw new Error(`${who}: registration ${r.name}: runtime is a plain object of type → { columns, build, photo }`);
+    if (r.derivedEditTime !== undefined && !isPlain(r.derivedEditTime)) throw new Error(`${who}: registration ${r.name}: derivedEditTime is a plain object of type → { columns, build, photo }`);
     names.add(r.name);
   }
   const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), fileOpts: null as unknown as FileOptions, built: {}, named: new Map(), ready: false };
@@ -202,12 +202,12 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
   if (opts.devChecks !== undefined) fo.devChecks = opts.devChecks;
   if (opts.unstamped !== undefined) fo.unstamped = opts.unstamped;
   if (opts.blobs !== undefined) fo.blobs = opts.blobs;
-  const runtime: Record<string, RuntimeSpec> = {}, rtBy = new Map<string, string>();
-  for (const r of a.regs) for (const t of Object.keys(r.runtime ?? {})) {
-    if (rtBy.has(t)) throw new Error(`${who}: registrations ${rtBy.get(t)} and ${r.name} both give runtime columns for type ${t}`);
-    rtBy.set(t, r.name); runtime[t] = r.runtime![t];
+  const derivedEditTime: Record<string, DerivedEditTimeSpec> = {}, detBy = new Map<string, string>();
+  for (const r of a.regs) for (const t of Object.keys(r.derivedEditTime ?? {})) {
+    if (detBy.has(t)) throw new Error(`${who}: registrations ${detBy.get(t)} and ${r.name} both give derivedEditTime columns for type ${t}`);
+    detBy.set(t, r.name); derivedEditTime[t] = r.derivedEditTime![t];
   }
-  if (rtBy.size) fo.runtime = runtime;
+  if (detBy.size) fo.derivedEditTime = derivedEditTime;
   (a as { fileOpts: FileOptions }).fileOpts = fo;
   return a;
 }

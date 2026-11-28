@@ -92,8 +92,8 @@ export async function inspect(source: FileSource, opts: FileOptions): Promise<Do
         if (!T.geometry) { droppable.push({ at, reason: `type ${e.type} does not carry geometry` }); continue; }
         const g = readGeometry(await source.read(at));
         if (typeof g === "string") { droppable.push({ at: folder, reason: `geometry: ${g}` }); broken = true; break; }
-        // 第 62 刀：运行时的列是程序打开时从真相算的，文件里不该有；有 = 这一份不是照现在的写法写的，不替人扔掉、不拿它当真
-        const rtc = opts.runtime?.[e.type]?.columns ?? [], hit = rtc.filter((full) => { const i = full.indexOf("."); return g.domains.get(full.slice(0, i))?.columns.some((c) => c.spec.name === full.slice(i + 1)); });
+        // 第 62 刀：derivedEditTime 列是程序打开时从真相算的，文件里不该有；有 = 这一份不是照现在的写法写的，不替人扔掉、不拿它当真
+        const detc = opts.derivedEditTime?.[e.type]?.columns ?? [], hit = detc.filter((full) => { const i = full.indexOf("."); return g.domains.get(full.slice(0, i))?.columns.some((c) => c.spec.name === full.slice(i + 1)); });
         if (hit.length) { droppable.push({ at: folder, reason: `geometry: ${hit.join(", ")} ${hit.length > 1 ? "are" : "is"} worked out by the program when the file opens; a file does not carry ${hit.length > 1 ? "them" : "it"}` }); broken = true; break; }
         geo = g;
         continue;

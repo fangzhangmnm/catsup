@@ -177,7 +177,7 @@ export class CannotWriteError extends Error { constructor(m: string) { super(m);
 export function hasGeometry(r: AssetReader, guid: Guid): boolean { return r.domains(guid).length > 0 || r.tableNotes(guid) !== undefined; }
 
 const NONE: ReadonlySet<string> = new Set();
-/** 内存里一样东西的几何 → 字节。skip = 不写的列（"<domain>.<列名>"；第 62 刀：这一类的运行时的列）。每一列都写，不算改过的列也照写（大刀第三十五刀：选区进文件；以前按 aw.unstamped 跳过）。
+/** 内存里一样东西的几何 → 字节。skip = 不写的列（"<domain>.<列名>"；第 62 刀：这一类的derivedEditTime 列）。每一列都写，不算改过的列也照写（大刀第三十五刀：选区进文件；以前按 aw.unstamped 跳过）。
  *  写不出来 = 抛 CannotWriteError（点名哪样东西、哪一列、哪一行）。 */
 export function writeGeometry(r: AssetReader, guid: Guid, skip: ReadonlySet<string> = NONE): Uint8Array {
   const notes = r.tableNotes(guid);
@@ -195,7 +195,7 @@ export function writeGeometry(r: AssetReader, guid: Guid, skip: ReadonlySet<stri
     const t = r.table(guid, k)!, keep = live.get(k)!;
     for (const spec of t.columns()) {
       const full = `${k}.${spec.name}`, w = spec.width ?? 1, n = keep.length;
-      if (skip.has(full)) continue;   // 第 62 刀：运行时的列不进文件（打开时从真相重建）
+      if (skip.has(full)) continue;   // 第 62 刀：derivedEditTime 列不进文件（打开时从真相重建）
       let map: Int32Array | undefined;
       const of = rowNumberTarget(spec);
       if (of !== null) {

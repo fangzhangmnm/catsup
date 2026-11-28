@@ -242,10 +242,10 @@ export interface UnstampedSpec {
   readonly areas?: readonly string[];
 }
 
-/** 一种类型里运行时的列（第 62 刀，2026-11-27 Claude Opus 5.5；名字暂定）：从真相算得出来、只在程序开着时有的几列。
- *  在戳这件事上是普通的列（写了照样换戳、照样进撤销；和 unstamped 两张清单互不相干）。打开时从真相从头建一次（load.runtime），不是一步。
- *  名单上按类型一行（runtime:<类型>，承重）：拍照 = photo(现在表里的这几列)，从头算 = photo(build())；两边都没有这几列 = null。 */
-export interface RuntimeSpec {
+/** 一种类型里derivedEditTime 列（第 62 刀，2026-11-27 Claude Opus 5.5；名字暂定）：从真相算得出来、只在程序开着时有的几列。
+ *  在戳这件事上是普通的列（写了照样换戳、照样进撤销；和 unstamped 两张清单互不相干）。打开时从真相从头建一次（load.derivedEditTime），不是一步。
+ *  名单上按类型一行（derivedEditTime:<类型>，承重）：拍照 = photo(现在表里的这几列)，从头算 = photo(build())；两边都没有这几列 = null。 */
+export interface DerivedEditTimeSpec {
   /** 这几列："<domain>.<列名>"。 */
   readonly columns: readonly string[];
   /** 从真相从头算：按 domain 交那几列（长度照那张表现在的末尾）；那张表在、登记了的列就都得交；表不在的 domain 不交。
@@ -253,10 +253,10 @@ export interface RuntimeSpec {
    *  null = 这一样东西没有这几列（同一类型里不是每一样都有：第 62 刀第 2 步，定义里只有网格体有邻接）；不算读不懂。 */
   build(reader: AssetReader, guid: Guid): Readonly<Record<string, readonly ColumnInit[]>> | string | null;
   /** 拍照：cells(domain, 列名) = 那一列的格（没有这一列 = null）。普通的 JSON；同样的内容拍出来逐字一样。 */
-  photo(reader: AssetReader, guid: Guid, cells: (domain: string, column: string) => RuntimeCells | null): Json;
+  photo(reader: AssetReader, guid: Guid, cells: (domain: string, column: string) => DerivedEditTimeCells | null): Json;
 }
 /** 一列的格：data 照行号 × 宽；has = 带「有没有」的列每行一格，不带 = null。 */
-export interface RuntimeCells { readonly data: ArrayLike<number>; readonly has: ArrayLike<number> | null }
+export interface DerivedEditTimeCells { readonly data: ArrayLike<number>; readonly has: ArrayLike<number> | null }
 
 export interface AssetWorkpieceOptions {
   readonly sources: Sources;
@@ -264,8 +264,8 @@ export interface AssetWorkpieceOptions {
   readonly types: readonly string[];
   /** 按类型：不算改过的地方。没给 = 每一处都算改过。类型没登记、样子不对 = 构造时抛。 */
   readonly unstamped?: Readonly<Record<string, UnstampedSpec>>;
-  /** 按类型：运行时的列（见 RuntimeSpec）。没给 = 没有。类型没登记、样子不对、和 unstamped 的列重了 = 构造时抛。 */
-  readonly runtime?: Readonly<Record<string, RuntimeSpec>>;
+  /** 按类型：derivedEditTime 列（见 DerivedEditTimeSpec）。没给 = 没有。类型没登记、样子不对、和 unstamped 的列重了 = 构造时抛。 */
+  readonly derivedEditTime?: Readonly<Record<string, DerivedEditTimeSpec>>;
   readonly commands: CommandTable<AssetWriter>;
   readonly rules?: readonly Rule[];
   readonly quotaBytes?: number;
@@ -279,8 +279,8 @@ interface Inner {
   readonly types: ReadonlySet<string>;
   /** 类型 → 不算改过的地方（查的那一份）。 */
   readonly unstamped: ReadonlyMap<string, Unstamped>;
-  /** 类型 → 运行时的列（登记的那一份）。 */
-  readonly runtime: ReadonlyMap<string, RuntimeSpec>;
+  /** 类型 → derivedEditTime 列（登记的那一份）。 */
+  readonly derivedEditTime: ReadonlyMap<string, DerivedEditTimeSpec>;
   /** 用过的 domain（只增不减）。 */
   readonly domains: Set<string>;
 }
@@ -331,11 +331,11 @@ function makeUnstamped(raw: unknown, types: ReadonlySet<string>): { pub: Readonl
   return { pub: Object.freeze(pub), map };
 }
 
-/** 构造时查运行时的列的样子、冻住。 */
-function makeRuntime(raw: unknown, types: ReadonlySet<string>, unstamped: ReadonlyMap<string, Unstamped>): Map<string, RuntimeSpec> {
-  const map = new Map<string, RuntimeSpec>();
+/** 构造时查derivedEditTime 列的样子、冻住。 */
+function makeDerivedEditTime(raw: unknown, types: ReadonlySet<string>, unstamped: ReadonlyMap<string, Unstamped>): Map<string, DerivedEditTimeSpec> {
+  const map = new Map<string, DerivedEditTimeSpec>();
   if (raw === undefined) return map;
-  const bad: (m: string) => never = (m) => { throw new Error(`AssetWorkpiece: runtime: ${m}`); };
+  const bad: (m: string) => never = (m) => { throw new Error(`AssetWorkpiece: derivedEditTime: ${m}`); };
   if (!isPlainObject(raw)) bad("a plain object of type → { columns, build, photo }");
   for (const t of Object.keys(raw as object)) {
     if (!types.has(t)) bad(`type ${JSON.stringify(t)} is not registered`);
@@ -347,14 +347,14 @@ function makeRuntime(raw: unknown, types: ReadonlySet<string>, unstamped: Readon
     if (new Set(cs as string[]).size !== cs.length) bad(`${t}: a column is listed twice`);
     const us = unstamped.get(t);
     for (const c of cs as string[]) if (us?.columns.has(c)) bad(`${t}: ${c} is also in unstamped (the two lists do not share columns)`);
-    const build = sp.build as RuntimeSpec["build"], photo = sp.photo as RuntimeSpec["photo"];
-    map.set(t, Object.freeze({ columns: Object.freeze((cs as string[]).slice()), build: (r: AssetReader, g: Guid) => build(r, g), photo: (r: AssetReader, g: Guid, c: Parameters<RuntimeSpec["photo"]>[2]) => photo(r, g, c) }));
+    const build = sp.build as DerivedEditTimeSpec["build"], photo = sp.photo as DerivedEditTimeSpec["photo"];
+    map.set(t, Object.freeze({ columns: Object.freeze((cs as string[]).slice()), build: (r: AssetReader, g: Guid) => build(r, g), photo: (r: AssetReader, g: Guid, c: Parameters<DerivedEditTimeSpec["photo"]>[2]) => photo(r, g, c) }));
   }
   return map;
 }
 const splitCol = (full: string): [string, string] => { const i = full.indexOf("."); return [full.slice(0, i), full.slice(i + 1)]; };
-/** 这样东西现在表里的运行时的列；一列都没有 = null。 */
-function runtimeNow(inner: Inner, guid: Guid, sp: RuntimeSpec): ((domain: string, column: string) => RuntimeCells | null) | null {
+/** 这样东西现在表里的derivedEditTime 列；一列都没有 = null。 */
+function derivedEditTimeNow(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec): ((domain: string, column: string) => DerivedEditTimeCells | null) | null {
   let any = false;
   for (const full of sp.columns) { const [d, c] = splitCol(full); const t = inner.tables.table(`${guid}/${d}`); if (t && t.columns().some((x) => x.name === c)) { any = true; break; } }
   if (!any) return null;
@@ -365,8 +365,8 @@ function runtimeNow(inner: Inner, guid: Guid, sp: RuntimeSpec): ((domain: string
   };
 }
 /** build 交回来的查成 cells；交回来的不对（不是登记的列、表不在、登记了的列少交了）= 抛。一列都没有 = null。 */
-function runtimeBuilt(inner: Inner, guid: Guid, sp: RuntimeSpec, b: Readonly<Record<string, readonly ColumnInit[]>>): Map<string, ColumnInit[]> {
-  const where = `AssetWorkpiece runtime ${String(guid)}`;
+function derivedEditTimeBuilt(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec, b: Readonly<Record<string, readonly ColumnInit[]>>): Map<string, ColumnInit[]> {
+  const where = `AssetWorkpiece derivedEditTime ${String(guid)}`;
   if (!isPlainObject(b)) throw new Error(`${where}: build returns { <domain>: ColumnInit[] } or a reason string`);
   const want = new Set(sp.columns), out = new Map<string, ColumnInit[]>();
   for (const d of Object.keys(b)) {
@@ -375,7 +375,7 @@ function runtimeBuilt(inner: Inner, guid: Guid, sp: RuntimeSpec, b: Readonly<Rec
     if (!inner.tables.table(`${guid}/${d}`)) throw new Error(`${where}: build gave columns for domain ${d}, which this asset has no table for`);
     for (const c of cs) {
       const name = c?.spec?.name;
-      if (typeof name !== "string" || !want.has(`${d}.${name}`)) throw new Error(`${where}: build gave ${d}.${String(name)}, which is not a registered runtime column`);
+      if (typeof name !== "string" || !want.has(`${d}.${name}`)) throw new Error(`${where}: build gave ${d}.${String(name)}, which is not a registered derivedEditTime column`);
     }
     out.set(d, cs.slice());
   }
@@ -725,14 +725,14 @@ export class AssetWorkpiece {
     table(guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): void;
     blob(guid: Guid, blob: WorkpieceBlob): void;
     tableNotes(guid: Guid, notes: Readonly<Record<string, string>>): void;
-    /** 第 62 刀：这样东西的表都放进来之后，从真相建它的运行时的列（类型没登记 = 什么都不做，交 null）。
+    /** 第 62 刀：这样东西的表都放进来之后，从真相建它的derivedEditTime 列（类型没登记 = 什么都不做，交 null）。
      *  读不懂 = 交回 build 的那句原因、一列都不装（东西照样在；工件不记这句）；装好了 = null。表里已经有登记了的列名 = 抛。 */
-    runtime(guid: Guid): string | null;
+    derivedEditTime(guid: Guid): string | null;
   };
   /** 按类型：不算改过的地方（构造时给的那一份，冻住的）。 */
   readonly unstamped: Readonly<Record<string, UnstampedSpec>>;
-  /** 第 62 刀：按类型，运行时的列名（"<domain>.<列名>"；构造时给的那一份）。写出文件的那一层照它跳过。 */
-  readonly runtime: Readonly<Record<string, readonly string[]>>;
+  /** 第 62 刀：按类型，derivedEditTime 列名（"<domain>.<列名>"；构造时给的那一份）。写出文件的那一层照它跳过。 */
+  readonly derivedEditTime: Readonly<Record<string, readonly string[]>>;
   readonly #wp: Workpiece;
   readonly #in: Inner;
   readonly #rules: readonly Rule[];
@@ -755,11 +755,11 @@ export class AssetWorkpiece {
     }
     const us = makeUnstamped(opts.unstamped, types);
     this.unstamped = us.pub;
-    const rt = makeRuntime(opts.runtime, types, us.map);
-    this.runtime = Object.freeze(Object.fromEntries([...rt].map(([t, sp]) => [t, sp.columns])));
+    const det = makeDerivedEditTime(opts.derivedEditTime, types, us.map);
+    this.derivedEditTime = Object.freeze(Object.fromEntries([...det].map(([t, sp]) => [t, sp.columns])));
     const wp = new Workpiece(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {});
     const inner: Inner = {
-      wp, types, unstamped: us.map, runtime: rt, domains: new Set(),
+      wp, types, unstamped: us.map, derivedEditTime: det, domains: new Set(),
       assets: new JsonStore(wp, STORES.assets, opts.devChecks === true ? { devChecks: true } : {}),
       tables: new Arrays(wp, STORES.tables, opts.devChecks === true ? { devChecks: true } : {}),
       blobs: new Blobs(wp, STORES.blobs),
@@ -857,40 +857,40 @@ export class AssetWorkpiece {
         for (const k of Object.keys(notes)) if (typeof notes[k] !== "string") throw new Error(`load ${what}: note ${JSON.stringify(k)} is not a string`);
         inner.notes.load(guid, notes as Json);
       },
-      runtime: (guid: Guid): string | null => {
-        const what = `runtime ${String(guid)}`;
+      derivedEditTime: (guid: Guid): string | null => {
+        const what = `derivedEditTime ${String(guid)}`;
         idle(what); needGuid(guid, `load ${what}`);
         const d = inner.assets.get(guid) as AssetDoc | undefined;
         if (!d) throw new Error(`load ${what}: load the asset first`);
-        const sp = inner.runtime.get(d._type);
+        const sp = inner.derivedEditTime.get(d._type);
         if (!sp) return null;
         for (const full of sp.columns) {
           const [dm, c] = splitCol(full), t = inner.tables.table(`${guid}/${dm}`);
-          if (t && t.columns().some((x) => x.name === c)) throw new Error(`load ${what}: ${full} is already in the table (a runtime column is only built, never loaded)`);
+          if (t && t.columns().some((x) => x.name === c)) throw new Error(`load ${what}: ${full} is already in the table (a derivedEditTime column is only built, never loaded)`);
         }
         const b = sp.build(this.reader, guid);
         if (b === null) return null;
         if (typeof b === "string") return b;
-        for (const [dm, cs] of runtimeBuilt(inner, guid, sp, b)) inner.tables.loadColumns(`${guid}/${dm}`, cs);
+        for (const [dm, cs] of derivedEditTimeBuilt(inner, guid, sp, b)) inner.tables.loadColumns(`${guid}/${dm}`, cs);
         return null;
       },
     });
     // 第 62 刀：名单上按类型一行（承重）：拍照 = 现在表里的；从头算 = build 的。两边一样东西一样东西对（照 guid 排）
-    for (const [type, sp] of rt) {
+    for (const [type, sp] of det) {
       const shot = (built: boolean): Json => {
         const r = this.reader, out: Record<string, Json> = {};
         for (const g of [...r.guids()].sort()) {
           if ((r.find(g, ["_type"]) as unknown) !== type) continue;
-          if (!built) { const now = runtimeNow(inner, g, sp); out[g] = now ? sp.photo(r, g, now) : null; continue; }
+          if (!built) { const now = derivedEditTimeNow(inner, g, sp); out[g] = now ? sp.photo(r, g, now) : null; continue; }
           const b = sp.build(r, g);
           if (b === null || typeof b === "string") { out[g] = null; continue; }
-          const m = runtimeBuilt(inner, g, sp, b);
+          const m = derivedEditTimeBuilt(inner, g, sp, b);
           if (![...m.values()].some((cs) => cs.length)) { out[g] = null; continue; }
           out[g] = sp.photo(r, g, (dm, c) => { const x = m.get(dm)?.find((y) => y.spec.name === c); return x ? { data: x.data, has: x.has ?? null } : null; });
         }
         return out;
       };
-      this.derived.add(`runtime:${type}`, { rebuild: () => {}, fault: null, loadBearing: true, snapshot: () => shot(false), scratch: () => shot(true) });
+      this.derived.add(`derivedEditTime:${type}`, { rebuild: () => {}, fault: null, loadBearing: true, snapshot: () => shot(false), scratch: () => shot(true) });
     }
   }
 
