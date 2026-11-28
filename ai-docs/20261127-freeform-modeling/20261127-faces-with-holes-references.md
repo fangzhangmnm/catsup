@@ -23,7 +23,7 @@
   - 估计：「a 3 month full-time job to put holes properly into Blender's BMesh and Mesh representations」。
 - Trickey，#9：另开一种「带洞的面」类型对性能和内存更好、老代码不容易崩，但「would not much improve the time needed」——所有处理面的代码都得加上处理带洞的面，否则这些面会被跳过（「the faces with holes might just disappear」）。
 - Trickey，2019-09-30，#40（回「二维曲线 + 网格的混合物体」）：难处之一「what to do if the curve that is suppose to be in a face doesn't lie exactly in the same plane as the face?」；另外内插、倒角、滑点、细分都得改。
-- **Joseph Eagar**（BMesh 原作者；Blender 有 n 边形靠他），2020-06-15，#67：
+- **Joseph Eagar**（BMesh 重构的牵头人之一（他 2020 年在 bf-committers 邮件列表说和 Geoffrey Bantle 一起牵头，核心 API 是 Bantle 写的；只看了搜索摘要）；11-27 更正，原来写的「BMesh 原作者」说重了），2020-06-15，#67：
   - 「Blender doesn't support holes in faces for one reason: resources. Ten years ago when the mesh system was rewritten there were exactly two of us working on it.」
   - 「At one point I actually did start coding support for holes in faces, but it seemed too ambitious so I dropped it. I kind of regret that; I've since implemented holes in faces in other 3D modelling projects of mine and it wasn't as bad as I thought.」
   - 「It's a real problem for CAD modelling.」

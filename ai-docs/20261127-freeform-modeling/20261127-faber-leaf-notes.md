@@ -6,7 +6,7 @@
 
 ## 是什么
 
-- GitHub：`joeedh/faber-leaf`，自述「A 3D digital content creation app with webgpu」，TypeScript。作者 Joseph Eagar（joeedh），Blender 网格系统 BMesh 的原作者。
+- GitHub：`joeedh/faber-leaf`，自述「A 3D digital content creation app with webgpu」，TypeScript。作者 Joseph Eagar（joeedh），BMesh 重构的牵头人之一（他 2020 年在 bf-committers 邮件列表说和 Geoffrey Bantle 一起牵头，核心 API 是 Bantle 写的；只看了搜索摘要）。（11-27 更正：原来写的「BMesh 原作者」说重了。）
 - 仓库 2019-07-12 建；网格部分在 `addons/builtin/leafmesh/src/`，核心 `topo.ts`（1408 行）是 2026-08-16 到 08-30 写的（5 次提交）。
 - 他 2020 年在 Blender 论坛说「I've since implemented holes in faces in other 3D modelling projects of mine」——指的是不是这个仓库的早期版本，确定不了。
 
@@ -55,3 +55,10 @@
 - 它自己写明的限制：约束三角化不加辅助点（点正好压在约束边上就放弃、退回扇形并记下）、内层扫描是平方的、判圆不是精确算术；一圈不许走同一个点两次。
 
 对照：Blender 的 BMesh 2012 年合进主线（2.63），十几年、大量用户在用；面里有洞没做。
+
+## 作者背景（user 11-27 1.898 问「够硬吗」；事实 + 出处）
+
+- GitHub `joeedh`：名字 Joe Eagar，加州 Cameron Park；账号 2013 年起；公开仓 173 个，关注者 29；博客 thegraphicsblog.com。2026-11 这一个月推过的仓很多（UberTopo、coredcc、litestl、implicit-explorer、path.ux、visualnovel 等），基本都是 0 星。（GitHub 接口，2026-11-27）
+- BMesh：2012 年合进 Blender 2.63。他 2020 年说自己和 Geoffrey Bantle 一起牵头 BMesh 重构、核心 API 是 Bantle 写的（bf-committers 2020-10「Sculpt Work」，只看了搜索摘要，网页被 Cloudflare 拦）。2020 年 devtalk 原话（读了原文）：「Ten years ago when the mesh system was rewritten there were exactly two of us working on it」「I've since implemented holes in faces in other 3D modelling projects of mine」。
+- 雕刻：Blender Sculpt / Paint 模块成员，做过雕刻顶点色、sculpt-dev 分支的一批功能、动态拓扑；拿过 18 个月的开发资助（wiki 上有他 2022、2023 年的周报，只看了搜索摘要）。
+- 2023-07-20 Blender 创始人 Ton Roosendaal 在 blenderartists 论坛（读了原文）：「For personal reasons, Joe Eagar, one of the Sculpt/Paint module team members, was asked to step aside. His development grant (which lasted 18 months) will be ended by the end of July as well. From our side, I know that we've made a big effort to make this collaboration work. We've given feedback on how to structure the work, an experienced artist has taken on management of the module, and we've involved different developers for review. … Beyond that, I am not going to comment on private matters in public」。之后模块会议记录：「Joe Eagar's contract ended」，动态拓扑由模块里别的开发者接着收进 Blender。
