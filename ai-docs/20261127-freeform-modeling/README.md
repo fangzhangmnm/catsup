@@ -62,6 +62,8 @@ user 11-27 晚（总账 1.863）：「让我弄明白自由建模的所有需要
 | `20261127-knife65-workorder.md` | 第 65 刀的施工单（user 1.934 批 45 分钟）：底层动作严格照 Blender；里面有 Blender 最底层和我们原子的对照表 |
 | **`20261127-knife66-edit-state-reverse-lookup-compaction-definition.md`** | **第 66 刀定义第二稿**（等 user 看）：原则（存储只跟改动量、计算可以整份）、编辑态、行号的反查、落定时排紧、派生的不进撤销记录、九列变一列、派生数据什么时候扔 |
 | `20261128-knife66-workorder.md` | 第 66 刀的施工单（user 1.944 批 30 分钟）：编辑态；派生列不进撤销记录；名单加「什么时候扔」 |
+| `20261128-knife67-workorder.md` | 第 67 刀的施工单（30 分钟）：行号的反查；落定时排紧 |
+| `20261128-knife68-workorder.md` | 第 68 刀的施工单（20 分钟）：自由建模九列变一列 |
 | `20261127-tool-inventory.md` | 第 1 件：工具名单、按「对网格做了什么」分的九类、user 精简的分法和检查结果 |
 | `20261127-euler-operators.md` | 欧拉操作是什么、Blender 最底层的操作（源码核过）、碎步子的三处麻烦 |
 | `20261127-faces-with-holes-references.md` | 面里有洞：Blender 的源码和开发者原话、工业 CAD、SketchUp、Maya、CGAL、Rhino、UberTopo、faber-leaf；别家的叫法 |
