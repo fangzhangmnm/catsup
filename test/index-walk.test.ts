@@ -94,4 +94,42 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     eq(J(Array.from(d.reader.table(G, "ed")!.column("x"))), "[1,2]", "指着新行的格跟着搬家改了号");
     eq(d.checkRules().length, 0);
   });
+  // 2026-11-28 Claude Fable 5.2（user：一步里先删行再拷贝是允许的，「写这个测试」）：拷贝是写操作用的一个函数，跟着叫它的那一步进撤销；
+  //   这一步里删出来的洞还没填就拷贝 = 新的那一份带着同样的洞，落定时两边照同一条规矩填，结果一模一样。
+  it("同一步里先删行再拷贝：落定之后两份逐格一样、都没有死行、指着被搬行的格两边都改了号；撤销 = 新的那份没了、原来那份回到删之前；重做 = 回到落定后", () => {
+    let n = 0;
+    const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, columnSums(), FREEFORM.registration], devChecks: true }, { conventions: {}, writtenBy: "index-walk.test" });
+    const G = gid(1), H = gid(2);
+    const look = (g: string) => J(["pt", "ed"].map((k) => { const t = d.reader.table(g, k); return t ? [t.end, t.count, ...t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) ? Array.from(t.has(c.name)!) : null])] : null; }));
+    d.runGesture([
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
+      { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 5 } },
+      { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 3 } },
+      { name: "testCols.addColumn", args: { guid: G, kind: "pt", column: "tag" } },
+      { name: "asset.setAttributeValues", args: { guid: G, domain: "pt", name: "tag", rows: [0, 1, 2, 3, 4], values: [10, 11, 12, 13, 14] } },
+      { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [0, 4, 3] } },
+    ]);
+    d.enterEditTime(G);
+    const before = look(G);
+    // 删 1 号、2 号（没人指着），同一步里拷贝：这时源表里 1、2 是洞
+    d.runGesture([
+      { name: "asset.deleteElements", args: { guid: G, domain: "pt", rows: [1, 2] } },
+      { name: "asset.copy", args: { from: G, to: H } },
+    ]);
+    const after = look(G);
+    eq(look(H), after, "新的那一份和原来那一份逐格一样");
+    for (const g of [G, H]) {
+      const pt = d.reader.table(g, "pt")!, ed = d.reader.table(g, "ed")!;
+      eq(J([pt.end, pt.count]), "[3,3]", "没有死行");
+      eq(J(Array.from(pt.column("tag"))), "[10,14,13]", "洞从小到大、末尾的活行从大到小填：4 号搬到 1，3 号搬到 2");
+      eq(J(Array.from(ed.column("x"))), "[0,1,2]", "指着被搬行的格跟着改了号");
+    }
+    eq(d.checkRules().length, 0);
+    assert(d.undo(), "撤得掉");
+    assert(![...d.reader.guids()].includes(H), "撤销：新的那一份没了");
+    eq(look(G), before, "撤销：原来那一份逐格回到删之前");
+    assert(d.redo(), "重做得了");
+    eq(look(G), after, "重做：原来那一份回到落定后");
+    eq(look(H), after, "重做：新的那一份也是");
+  });
 });
