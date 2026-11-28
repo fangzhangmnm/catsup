@@ -3,6 +3,8 @@
 //   · 倒什么：Ctrl+B = 选中的边 + 选中的面的边；Ctrl+Shift+B = 选中的点；拖的时候（插入那一格里，选区里没有面）= 选中的边，没有边 = 选中的点。
 //   · 量法：离这些点的中心（屏幕）远了多少 × 中心那里每像素多少米；往外拖 = 倒得宽，往里拖不会变负。起点离中心太近 = 起点后面 40 px 立一个虚中心（同插入）。
 //   · 打数 = 宽度（长度）。段数在落定后的小窗里改（同老的）；倒点没有段数。
+// 2026-11-28（上岸表第 51 件，算法换成全量照 Blender）：落定后的小窗照 Blender 倒角那个操作的调整面板，全套参数都在（倒点也有段数了）；
+//   百分比量法用另一格「百分比」（小窗没有「跟着另一格露不露」，宽和百分比两格都在，量法选百分比时用后者）。
 //   · 落定后的提示：命令说的话照实说（跳过了几条 / 宽度被夹到多少 / 一样都没倒成）。
 import type { Call, CommandComment } from "../../../lib/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
@@ -53,16 +55,23 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     return (Math.hypot(s.x - o.x, s.y - o.y) - Math.hypot(d0.x, d0.y)) * wpp;
   };
   const what = kind === "edges" ? `${rows.length} 条边` : `${rows.length} 个点`, verb = kind === "edges" ? "倒角" : "倒点";
-  let width = 0, typed: number | null = null, last = at, segments = 1, done: number | null = null;
-  const callsFor = (wd: number, seg: number): readonly Call[] => [kind === "edges"
-    ? { name: "mesh.bevelEdges", args: { guid: layer, edges: rows, width: wd / scale, ...(seg > 1 ? { segments: seg } : {}) } }
-    : { name: "mesh.bevelPoints", args: { guid: layer, points: rows, width: wd / scale } }];
+  let width = 0, typed: number | null = null, last = at, done: number | null = null;
+  /** 落定后的小窗里调的那些（Blender 调整面板的全套）；拖的时候只用宽。 */
+  type Extra = Readonly<Record<string, string | number | boolean>>;
+  let extra: Extra = {};
+  const callsFor = (wd: number, ex: Extra): readonly Call[] => {
+    const pct = ex.offsetType === "percent";
+    const args: Record<string, unknown> = { guid: layer, width: pct ? Number(ex.percent) : wd / scale };
+    for (const k of ["offsetType", "segments", "profile", "clampOverlap", "loopSlide", "miterOuter", "miterInner", "vmeshMethod", "markSeam", "markSharp"]) if (ex[k] !== undefined) args[k] = ex[k];
+    if (ex.spread !== undefined) args.spread = Number(ex.spread) / scale;
+    return [kind === "edges" ? { name: "mesh.bevelEdges", args: { ...args, edges: rows } } : { name: "mesh.bevelPoints", args: { ...args, points: rows } }];
+  };
   const run = (c: ToolCtx, s: PointerSample): readonly Call[] | null => {
     last = s;
     width = typed ?? Math.max(0, outward(s));
     c.hint(`${verb} ${what} ${fmtLen(width)}：往外拖 = 倒得宽，点一下 / 松手落定${kind === "edges" ? "（段数在落定后的小窗里改）" : ""}`);
     done = width;
-    return width > 0 ? callsFor(width, segments) : null;
+    return width > 0 ? callsFor(width, extra) : null;
   };
   return {
     label: verb,
@@ -80,21 +89,47 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
         if (x.code === "bevel.nothing") return `${verb}：选中的${kind === "edges" ? "边" : "点"}一样都没倒成（要两边都是面、四周围满一圈面；网格边上的不行）`;
         if (x.code === "bevel.skipped") say.push(`${x.count} ${kind === "edges" ? "条边" : "个点"}没倒（网格边上 / 四周没围满面）`);
         if (x.code === "bevel.clamped") say.push(`宽度被限到 ${fmtLen(Number(x.width) * scale)}（再宽会穿过别的边）`);
+        if (x.code === "bevel.badFaces") say.push(`${x.count} 张面建不成、跳过了（宽度太大，新点撞在一起）`);
       }
       return `${verb}了 ${what}${say.length ? `——${say.join("；")}` : ""}`;
     },
     afterthought(): Afterthought | null {
       if (done === null || !(done > 0)) return null;
-      const wDef: OptionDef = { kind: "number", label: "宽", def: done, min: 0.0001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" };
-      const sDef: OptionDef = { kind: "number", label: "段数", def: 1, min: 1, max: 64, step: 1, scope: "session" };
+      const S = "session" as const, E = kind === "edges";
+      const en = (label: string, values: readonly (readonly [string, string])[], def: string): OptionDef => ({ kind: "enum", label, values: values.map(([id, l]) => ({ id, label: l })), def, scope: S });
+      const bo = (label: string, def: boolean): OptionDef => ({ kind: "bool", label, def, scope: S });
+      const fields: { key: string; def: OptionDef }[] = [
+        { key: "width", def: { kind: "number", label: "宽", def: done, min: 0.0001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: S } },
+        { key: "offsetType", def: en("量法", [["offset", "偏移"], ["width", "宽"], ["depth", "深"], ["percent", "百分比"], ["absolute", "沿边"]], "offset") },
+        { key: "percent", def: { kind: "number", label: "百分比", def: 10, min: 0, max: 100, step: 1, unit: "%", scope: S } },
+        { key: "segments", def: { kind: "number", label: "段数", def: 1, min: 1, max: 1000, step: 1, scope: S } },
+        { key: "profile", def: { kind: "number", label: "形状", def: 0.5, min: 0, max: 1, step: 0.05, scope: S } },
+        { key: "clampOverlap", def: bo("夹住重叠", false) },
+        ...(E ? [
+          { key: "loopSlide", def: bo("沿边滑", true) },
+          { key: "miterOuter", def: en("外斜接", [["sharp", "尖"], ["patch", "补块"], ["arc", "圆弧"]], "sharp") },
+          { key: "miterInner", def: en("内斜接", [["sharp", "尖"], ["arc", "圆弧"]], "sharp") },
+          { key: "spread", def: { kind: "number", label: "内弧摊开", def: 0.1, min: 0, max: 10000, step: 0.01, quantity: { q: "length" }, scope: S } as OptionDef },
+        ] : []),
+        { key: "vmeshMethod", def: en("角上", [["adj", "网格填充"], ["cutoff", "截断"]], "adj") },
+        { key: "markSeam", def: bo("标接缝", false) },
+        { key: "markSharp", def: bo("标硬边", false) },
+      ];
+      const values: Record<string, string | number | boolean> = Object.fromEntries(fields.map((f) => [f.key, f.def.def]));
+      values.width = done;
       return {
-        title: verb,
-        fields: kind === "edges" ? [{ key: "width", def: wDef }, { key: "segments", def: sDef }] : [{ key: "width", def: wDef }],
-        values: kind === "edges" ? { width: done, segments } : { width: done },
+        title: verb, fields, values,
         changed(v) {
-          const wd = Number(v.width), seg = kind === "edges" ? Math.round(Number(v.segments)) : 1;
-          if (!(wd > 0) || !(seg >= 1 && seg <= 64)) return null;
-          return callsFor(wd, seg);
+          const wd = Number(v.width), seg = Math.round(Number(v.segments)), pf = Number(v.profile);
+          if (!(wd > 0) || !(seg >= 1 && seg <= 1000) || !(pf >= 0 && pf <= 1)) return null;
+          if (v.offsetType === "percent" && !(Number(v.percent) > 0 && Number(v.percent) <= 100)) return null;
+          const ex: Record<string, string | number | boolean> = {};
+          for (const f of fields) if (f.key !== "width" && f.key !== "percent" && v[f.key] !== undefined) ex[f.key] = v[f.key] as string | number | boolean;
+          ex.segments = seg;
+          if (v.offsetType === "percent") ex.percent = Number(v.percent);
+          if (!E) for (const k of ["loopSlide", "miterOuter", "miterInner", "spread"]) delete ex[k];
+          extra = ex;
+          return callsFor(wd, ex);
         },
       };
     },

@@ -35,6 +35,25 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.cutFace", "mesh.cutLoop", "mesh.cutLoop",
     "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",
   ]);
+  /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
+  const bevelExtras = (u: number): Record<string, unknown> => {
+    let h = Math.floor(u * 2 ** 31) || 1;
+    const r = (): number => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 10000) / 10000; };
+    const pk = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
+    const o: Record<string, unknown> = {};
+    if (r() < 0.3) o.segments = pk([2, 3, 4]);
+    if (r() < 0.3) o.profile = pk([0, 0.25, 0.5, 0.9, 1]);
+    if (r() < 0.2) o.offsetType = pk(["width", "depth", "absolute"]);
+    if (r() < 0.3) o.clampOverlap = true;
+    if (r() < 0.2) o.miterOuter = pk(["patch", "arc"]);
+    if (r() < 0.2) o.miterInner = "arc";
+    if (r() < 0.2) o.vmeshMethod = "cutoff";
+    if (r() < 0.1) o.loopSlide = false;
+    if (r() < 0.1) o.markSeam = true;
+    if (r() < 0.1) o.markSharp = true;
+    if (wild && r() < 0.5) o.offsetType = "teapot";
+    return o;
+  };
   switch (name) {
     case "mesh.addPrimitive": {
       const s = 0.2 + rnd() * 2, kind = pick(KINDS);
@@ -59,8 +78,9 @@ export function meshCall(d: Document, rnd: () => number): Call {
     case "mesh.cutLoop": return { name, args: { guid: g, edge: row("edge"), ...(rnd() < 0.4 ? { cuts: pick([1, 2, 3]) } : {}), ...(rnd() < 0.4 ? { t: wild ? 1 : 0.2 + rnd() * 0.6 } : {}) } };
     case "mesh.deleteElements": { const which = pick(["faces", "faces", "edges", "points"]); return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...(rnd() < 0.4 ? { dissolve: true } : {}) } }; }
     case "mesh.insetFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), distance: wild ? -1 : 0.01 + rnd() * 0.1, ...(rnd() < 0.4 ? { individual: true } : {}), ...(rnd() < 0.3 ? { depth: 0.05 } : {}), ...(rnd() < 0.3 ? { relative: true } : {}), ...(rnd() < 0.2 ? { boundary: false } : {}), ...(rnd() < 0.2 ? { edgeRail: true } : {}) } };   // 2026-11-28：区域 / 各自都走
-    case "mesh.bevelPoints": return { name, args: { guid: g, points: uniq(rows("point", 2)), width: wild ? 0 : 0.01 + rnd() * 0.05 } };   // 2026-11-28（上岸表第 12 件）
-    case "mesh.bevelEdges": return { name, args: { guid: g, edges: uniq(rows("edge", 2)), width: 0.01 + rnd() * 0.05, ...(rnd() < 0.5 ? { segments: pick([1, 2, 3]) } : {}) } };
+    // 2026-11-28（上岸表第 12 件）；同日第 51 件（倒角全量照 Blender）：Blender 倒角的参数也随机带上
+    case "mesh.bevelPoints": { const ps = uniq(rows("point", 2)), u = rnd(); return { name, args: { guid: g, points: ps, width: wild ? 0 : 0.01 + u * 0.05, ...bevelExtras(u) } }; }
+    case "mesh.bevelEdges": { const es = uniq(rows("edge", 2)), u = rnd(), seg: Record<string, unknown> = rnd() < 0.5 ? { segments: pick([1, 2, 3]) } : {}; return { name, args: { guid: g, edges: es, width: 0.01 + u * 0.05, ...bevelExtras(u), ...seg } }; }
     case "mesh.mergePoints": {
       const e = row("edge"), ep = r.table(g, "edge"), two = ep && Number.isInteger(e) && ep.alive(e) && rnd() < 0.7 ? [ep.column("point")[2 * e], ep.column("point")[2 * e + 1]] : uniq(rows("point", 3));
       return { name, args: { guid: g, points: two, target: pick(["center", "first", v3(2), "middle"]) } };

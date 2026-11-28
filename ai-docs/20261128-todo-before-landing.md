@@ -22,16 +22,17 @@
 > 2026-11-28 edited by Claude Fable 5.2：第 10 件（三角形的缓存）做了，数照改。
 > 2026-11-28 edited by Claude Fable 5.2：第一站「自由建模的数据怎么存」八件都做完了，下面的数和那张小表照改；别的行没重核。
 > 2026-11-28 edited by Claude Opus 5.5：加第 51 件（倒角全量照 Blender，user 要交给下一个 agent）；第 12 件做了；顺手把第一站的数对上（第 11 件做了以后没改过数），1–12 都做了 = 12。
+> 2026-11-28 edited by Claude Opus 5.5：第 51 件做了（user「catsup 倒角全量做完」），数照改。
 
 | 站 | 一共几件 | 做了 | 没做 |
 |---|---|---|---|
-| 第一站：白模小红帽 | 25 | 12 | 13 |
+| 第一站：白模小红帽 | 25 | 13 | 12 |
 | 第二站：带贴图 | 5 | 0 | 5 |
 | 第三站：修改器 | 4 | 0 | 4 |
 | 第四站：硬表面 | 4 | 0 | 4 |
 | 七样里剩下的 | 3 | 0 | 3 |
 | 上岸前多半还要的（算不算 user 定） | 10 | 0 | 10 |
-| **合计** | **51** | **12** | **39** |
+| **合计** | **51** | **13** | **38** |
 
 「有设计」一栏：有 = 写明了做成什么样；薄 = 只有几句；没有 = 要先设计。「批了」= user 点过头可以做。
 
@@ -61,7 +62,7 @@
 | 13 | 切割、环切重写 | 没做 | 没有 | 没批 |
 | 14 | 合并点、溶解重写；选成环、扩选、软选择；之后把借老内核的那层转接删掉 | 没做 | 没有 | 没批 |
 | 15 | 零碎：吸附的底不写死成鼠标；工具配置表搬全；只给截图脚本用的口拿掉；数学库接全；移动点和删除变慢的原因查一次 | 没做 | 薄 | 没批 |
-| 51 | 倒角全量照 Blender 的 bmesh_bevel.cc 搬（user 11-28：「倒角我会交给下一个agent全量做blender的」）。现在的 `src/freeform/ops/bevel.ts` 是「选项一」：Blender 的骨架 + 常见情形，文件头写了和 Blender 不一样的三处——三条以上倒边、段数 > 1 的角只补一张面（Blender = build_vmesh 细分的圆顶）、夹宽度的量法（Blender = clamp_overlap）、只有一种截面（没有 profile / miter / 几种宽度量法）。命令 mesh.bevelEdges / mesh.bevelPoints 和工具 `src/freeform/tools/bevel.ts` 已接好，换算法不用动它们；手算测试 test/freeform-bevel.test.ts、探针 scripts/probe-bevel-shot.mjs。另：倒角时工具条还露着插入的开关（同一格），一起看 | 没做 | 有（Blender 源码） | user 11-28 说要做 |
+| 51 | 倒角全量照 Blender 的 bmesh_bevel.cc 搬（user 11-28：「倒角我会交给下一个agent全量做blender的」）。现在的 `src/freeform/ops/bevel.ts` 是「选项一」：Blender 的骨架 + 常见情形，文件头写了和 Blender 不一样的三处——三条以上倒边、段数 > 1 的角只补一张面（Blender = build_vmesh 细分的圆顶）、夹宽度的量法（Blender = clamp_overlap）、只有一种截面（没有 profile / miter / 几种宽度量法）。命令 mesh.bevelEdges / mesh.bevelPoints 和工具 `src/freeform/tools/bevel.ts` 已接好，换算法不用动它们；手算测试 test/freeform-bevel.test.ts、探针 scripts/probe-bevel-shot.mjs。另：倒角时工具条还露着插入的开关（同一格），一起看 | 做了（11-28，Claude Opus 5.5）：`src/freeform/ops/bevel.ts` 换成照 Blender 4.5.0 bmesh_bevel.cc 逐个函数搬（函数名后注 Blender 原名），截面 `bevel-profile.ts`、几何小函数 `bevel-math.ts`，源码拷在 `~/jupyter/third-party/blender-source/bmesh-tools/`。三处差别都补上了：角上的细分圆顶（adj_vmesh / cubic_subdiv / tri_corner / 方块角 / 管子 / square_out / square_in / cutoff）、clamp_overlap（默认关，同 Blender）、全部截面和宽度量法、斜接、沿边滑和宽度统一、标接缝 / 标硬边、边的值照 Blender 抄（命令层按名字写）。没搬：倒角权重 / 顶点组、加硬法向 / 面强度、贴图坐标插值（网格没有这几样列）；自定义截面只有折线。命令 mesh.bevelEdges / mesh.bevelPoints 收 Blender 的全套参数，落定后的小窗全套。测试 test/freeform-bevel.test.ts 23 条（方块 1–4 段的点边面个数和 Blender 一样、球面误差 < 1 cm 等），公共乱走随机带上新参数，全套绿；探针 scripts/probe-bevel-shot.mjs 绿。没做：工具条在倒角时还露着插入的开关（这一格是同一把工具，工具条只认工具，要改得先定规矩，交 user） | 有（Blender 源码） | user 11-28 说要做 |
 
 ### 新的程序的壳、存盘、收尾（4 件）
 

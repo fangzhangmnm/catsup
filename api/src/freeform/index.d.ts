@@ -4,7 +4,13 @@ import type { Tool } from "../tools/tool.ts";
 import type { DerivedEditTimeSpec, Rule } from "../../lib/asset-workpiece/index.ts";
 import { openShapeDisplay } from "./display.ts";
 import { openSnapShapes } from "./snap-shape.ts";
+import { openDerivedTriMeshes } from "../derived-tri-mesh/index.ts";
 type AddPerAsset = Parameters<typeof openSnapShapes>[0]["addPerAsset"];
+/** derived 钩子拿到的 src 里这个模块用的那几样：读的面、照戳留一份、开账、名单（三角形的缓存 src/derived-tri-mesh 用后两样；上岸表第 10 件，edited 2026-11-28 by Claude Fable 5.2）。 */
+type DerivedSrc = {
+    readonly reader: AssetReader;
+    readonly addPerAsset: AddPerAsset;
+} & Parameters<typeof openDerivedTriMeshes>[0];
 export interface FreeformRegistration {
     readonly name: string;
     /** 第 62 刀：derivedEditTime 列（网格体的三圈；不进文件，打开时从真相建）。按类型。 */
@@ -14,10 +20,7 @@ export interface FreeformRegistration {
     commands(reg: CommandRegistry<AssetWriter>): void;
     /** 第 64 刀：几何规矩不拦落定（user 1.920），交回空的；三圈对不对只在开发时由名单那一行查。 */
     rules(): readonly Rule[];
-    derived(src: {
-        readonly reader: AssetReader;
-        readonly addPerAsset: AddPerAsset;
-    }): {
+    derived(src: DerivedSrc): {
         readonly ShapeDisplay: ReturnType<typeof openShapeDisplay>;
         readonly SnapShapes: ReturnType<typeof openSnapShapes>;
     };

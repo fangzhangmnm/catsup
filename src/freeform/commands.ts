@@ -25,7 +25,7 @@ import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
 import { insetIndividual, insetRegion } from "./ops/inset.ts";
 import { extrudeDirections, extrudeRegion } from "./ops/extrude.ts";
-import { bevelEdges, bevelVerts, type BevelResult } from "./ops/bevel.ts";
+import { bevelEdges, bevelVerts, type BevelMiter, type BevelOffsetType, type BevelOptions, type BevelResult } from "./ops/bevel.ts";
 import { transformPoints } from "./ops/transform-points.ts";
 import {
   deleteSelection, knife, knifeCheck, loopCuts,
@@ -297,38 +297,116 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
-  // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：倒边从老内核换到新的底层动作、加倒点（src/freeform/ops/bevel.ts）。悄悄的都说一句（第四十九到五十一刀清点的）：
-  //   跳过了几条 / 几个（bevel.skipped）、宽度被夹了（bevel.clamped，带实际用的宽度）、一样都没倒成（bevel.nothing）。
-  const bevelGlue = (C: string, mesh: EditMesh, glue: MeshGlue, r: BevelResult, kind: "edge" | "point", asked: number): void => {
-    // 圆角中间的纵向边写成平滑（按名字写列 = 胶水的事；同 setEdgeMarks 的 smooth 那一档）
-    if (r.smoothEdges.length) for (const [col, v] of markValues("smooth")) glue.columns.write("edge", col, "bool", r.smoothEdges, r.smoothEdges.map(() => v));
-    // 选区照 Blender（editmesh_bevel.cc：先全不选、再选 faces.out）：重建的面照着原面抄了「选中」，清掉；倒角带和补片选上
+  // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：倒边从老内核换到新的底层动作、加倒点（src/freeform/ops/bevel.ts）。
+  // 同日（上岸表第 51 件）：算法换成全量照 Blender 的 bmesh_bevel.cc；参数照 Blender 倒角那个操作的全套（权重、加硬法向、面强度三样网格没有对应的列，不收）。
+  // 悄悄的都说一句：跳过了几条 / 几个（bevel.skipped）、宽度被夹了（bevel.clamped）、一样都没倒成（bevel.nothing）、有几张面建不成（bevel.badFaces）。
+  const EDGE_COLS = ["sharp_edge", "smooth", "soft", "hide_edge", "uv_seam"] as const;   // 边上除了选中的全部保留名字的列（Blender BM_elem_attrs_copy 不抄选中）
+  const BEVEL_PARAMS: Readonly<Record<string, Param>> = {
+    offsetType: { shape: { kind: "string" }, optional: true, doc: "How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute." },
+    segments: { shape: NUM, optional: true, doc: "Segments across the bevel (1 to 1000; default 1)." },
+    profile: { shape: NUM, optional: true, doc: "Profile shape 0 to 1 (default 0.5 = round; 1 = square; below 0.25 = concave)." },
+    customProfile: { shape: { kind: "json" }, optional: true, doc: "Custom profile: [[x, y], ...] polyline from (1, 0) to (0, 1), sampled evenly by length; replaces the superellipse." },
+    clampOverlap: { shape: { kind: "boolean" }, optional: true, doc: "Clamp the width so the bevel does not overlap (default false, as in Blender)." },
+    loopSlide: { shape: { kind: "boolean" }, optional: true, doc: "Prefer sliding along edges over even widths (default true)." },
+    markSeam: { shape: { kind: "boolean" }, optional: true, doc: "Extend seams across the bevel (default false)." },
+    markSharp: { shape: { kind: "boolean" }, optional: true, doc: "Extend sharp edges across the bevel (default false)." },
+    miterOuter: { shape: { kind: "string" }, optional: true, doc: "Outer miter: sharp (default) | patch | arc." },
+    miterInner: { shape: { kind: "string" }, optional: true, doc: "Inner miter: sharp (default) | arc." },
+    spread: { shape: NUM, optional: true, doc: "Inner arc miter spread, meters (default 0.1)." },
+    vmeshMethod: { shape: { kind: "string" }, optional: true, doc: "Corner fill: adj (grid fill, default) | cutoff." },
+    material: { shape: NUM, optional: true, doc: "Material slot for the new faces; -1 (default) = take it from the faces next to them." },
+  };
+  const bevelOptions = (C: string, a: Args, mesh: EditMesh, glue: MeshGlue, near: readonly number[], amount: number): BevelOptions => {
+    const pick = <T extends string>(field: string, all: readonly T[], def: T): T => {
+      if (!has(a, field)) return def;
+      if (!all.includes(a[field] as T)) fail(C, `${field}: ${String(a[field])} is not one of ${all.join(", ")}`);
+      return a[field] as T;
+    };
+    const offsetType = pick<BevelOffsetType>("offsetType", ["offset", "width", "depth", "percent", "absolute"], "offset");
+    if (offsetType === "percent" && amount > 100) fail(C, `width: ${amount} percent is more than 100`);
+    const profile = has(a, "profile") ? finite(C, "profile", a.profile) : 0.5;
+    if (profile < 0 || profile > 1) fail(C, `profile: ${profile} must be 0 to 1`);
+    let customProfile: [number, number][] | undefined;
+    if (has(a, "customProfile")) {
+      const cp = a.customProfile;
+      if (!Array.isArray(cp) || cp.length < 2 || !cp.every((q) => Array.isArray(q) && q.length === 2 && q.every((x) => typeof x === "number" && Number.isFinite(x))))
+        fail(C, "customProfile: give two or more [x, y] pairs of numbers");
+      customProfile = (cp as number[][]).map((q) => [q[0], q[1]]);
+    }
+    const spread = has(a, "spread") ? finite(C, "spread", a.spread) : 0.1;
+    if (spread < 0) fail(C, `spread: ${spread} must be 0 or more`);
+    // 原来的边上的标记（Blender 读接缝 / 硬边，也照抄到新边上）：趁这些边还活着先读下来
+    const snap = new Map<number, (number | null)[]>();
+    for (const p of near) for (const e of mesh.edgesOfPoint(p)) if (!snap.has(e)) snap.set(e, EDGE_COLS.map((c) => glue.columns.read("edge", c, [e])[0]));
+    edgeSnap = snap;
+    const col = (e: number, c: (typeof EDGE_COLS)[number]): number | null => (snap.get(e) ?? [])[EDGE_COLS.indexOf(c)] ?? null;
+    return {
+      amount, offsetType, profile, customProfile, spread,
+      segments: has(a, "segments") ? intIn(C, "segments", a.segments, 1, 1000) : 1,
+      clampOverlap: a.clampOverlap === true, loopSlide: a.loopSlide !== false, markSeam: a.markSeam === true, markSharp: a.markSharp === true,
+      miterOuter: pick<BevelMiter>("miterOuter", ["sharp", "patch", "arc"], "sharp"),
+      miterInner: pick<"sharp" | "arc">("miterInner", ["sharp", "arc"], "sharp"),
+      vmeshMethod: pick<"adj" | "cutoff">("vmeshMethod", ["adj", "cutoff"], "adj"),
+      edgeMarks: (e) => ({ seam: col(e, "uv_seam") === 1, sharp: col(e, "sharp_edge") === 1 }),
+      // 挑代表面：Blender 先比选中（选中的优先）、再比材质号小的
+      faceRank: (f) => [glue.columns.read("face", "select", [f])[0] === 1 ? 0 : 1, glue.columns.read("face", "material_slot", [f])[0] ?? 0],
+    };
+  };
+  let edgeSnap = new Map<number, (number | null)[]>();
+  const bevelGlue = (C: string, a: Args, mesh: EditMesh, glue: MeshGlue, r: BevelResult, kind: "edge" | "point", asked: number): void => {
+    // 边的值：先把圆角里面的线写成平滑（同 setEdgeMarks 的 smooth 那一档），再照 Blender 的先后抄值、改接缝 / 硬边，最后每列写一次
+    const cells = new Map<number, (number | null)[]>();
+    const cur = (e: number): (number | null)[] => {
+      let c = cells.get(e);
+      if (!c) { c = EDGE_COLS.map((n) => (mesh.edgeAlive(e) ? glue.columns.read("edge", n, [e])[0] : null)); cells.set(e, c); }
+      return c;
+    };
+    const set = (e: number, name: (typeof EDGE_COLS)[number], v: number | null): void => { cur(e)[EDGE_COLS.indexOf(name)] = v; };
+    for (const e of r.smoothEdges) for (const [n, v] of markValues("smooth")) set(e, n as (typeof EDGE_COLS)[number], v);
+    for (const { to, from } of r.edgeCopies) { const src = edgeSnap.get(from); if (src && mesh.edgeAlive(to)) cells.set(to, [...src]); }
+    for (const fl of r.edgeFlags) {
+      if (!mesh.edgeAlive(fl.edge)) continue;
+      if (fl.seam !== undefined) set(fl.edge, "uv_seam", fl.seam ? 1 : null);
+      if (fl.sharp === true) for (const [n, v] of markValues("sharp")) set(fl.edge, n as (typeof EDGE_COLS)[number], v);
+      if (fl.sharp === false) set(fl.edge, "sharp_edge", null);
+    }
+    const rows = [...cells.keys()].filter((e) => mesh.edgeAlive(e)).sort((x, y) => x - y);
+    if (rows.length) EDGE_COLS.forEach((n, i) => glue.columns.write("edge", n, "bool", rows, rows.map((e) => cells.get(e)![i])));
+    edgeSnap = new Map();
+    // 材质槽（Blender material ≥ 0：新长的面都用这一个）
+    const mat = has(a, "material") ? intIn(C, "material", a.material, -1, 32767) : -1;
+    if (mat >= 0 && r.faces.length) glue.columns.write("face", "material_slot", "i32", r.faces, r.faces.map(() => mat));
+    // 选区照 Blender（editmesh_bevel.cc：先全不选、再选 faces.out）：重建的面照着原面抄了「选中」，清掉；新长的面选上
     const out = new Set(r.faces), rebuilt = glue.book.born("face").filter((f) => !out.has(f));
     if (rebuilt.length) glue.columns.write("face", "select", "bool", rebuilt, rebuilt.map(() => null));
     if (r.faces.length) glue.columns.write("face", "select", "bool", r.faces, r.faces.map(() => 1));
     if (r.skipped > 0) mesh.comment({ code: "bevel.skipped", kind, count: r.skipped });
     if (r.clamped && r.faces.length) mesh.comment({ code: "bevel.clamped", width: r.width });
-    if (!r.faces.length) mesh.comment({ code: "bevel.nothing", kind, count: asked });
-    void C;
+    if (r.badFaces > 0) mesh.comment({ code: "bevel.badFaces", count: r.badFaces });
+    if (!r.faces.length && !r.rebuilt.length) mesh.comment({ code: "bevel.nothing", kind, count: asked });
   };
-  def("mesh.bevelEdges", "Bevels edges the way Blender's Bevel (affect edges, offset width, profile 0.5) does for the common cases; corners where several bevels meet get one patch face. Width in meters.", {
-    guid: GUID, edges: ROWS("the edges to bevel"), width: { shape: NUM, doc: "Bevel width, meters (more than 0): distance from the old edge to each new edge, measured in the face." },
-    segments: { shape: NUM, optional: true, doc: "Segments across the bevel (1 to 64; default 1)." },
+  def("mesh.bevelEdges", "Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. Width in meters (percent: 0 to 100).", {
+    guid: GUID, edges: ROWS("the edges to bevel"), width: { shape: NUM, doc: "Bevel amount (more than 0): meters, or percent when offsetType is percent." },
+    ...BEVEL_PARAMS,
   }, (w, p, a, C) => {
-    const wd = positive(C, "width", a.width), seg = has(a, "segments") ? intIn(C, "segments", a.segments, 1, 64) : 1;
+    const wd = positive(C, "width", a.width);
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
-    atomic(C, () => bevelGlue(C, mesh, glue, bevelEdges(mesh, es, wd, seg), "edge", es.length));
+    const near = [...new Set(es.flatMap((e) => mesh.edgePoints(e)))];
+    const o = bevelOptions(C, a, mesh, glue, near, wd);
+    atomic(C, () => bevelGlue(C, a, mesh, glue, bevelEdges(mesh, es, o), "edge", es.length));
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
-  def("mesh.bevelPoints", "Bevels points the way Blender's Bevel (affect vertices) does: cuts every edge at the point that far away and puts one face over the corner. Width in meters.", {
-    guid: GUID, points: ROWS("the points to bevel"), width: { shape: NUM, doc: "How far along each edge the cut goes, meters (more than 0)." },
+  def("mesh.bevelPoints", "Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. Width in meters (percent: 0 to 100).", {
+    guid: GUID, points: ROWS("the points to bevel"), width: { shape: NUM, doc: "Bevel amount (more than 0): meters, or percent when offsetType is percent." },
+    ...BEVEL_PARAMS,
   }, (w, p, a, C) => {
     const wd = positive(C, "width", a.width);
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
     if (!ps.length) cancel(C, "tooFewElements", { kind: "point", need: 1, got: 0 }, "points: give at least one point");
-    atomic(C, () => bevelGlue(C, mesh, glue, bevelVerts(mesh, ps, wd), "point", ps.length));
+    const o = bevelOptions(C, a, mesh, glue, ps, wd);
+    atomic(C, () => bevelGlue(C, a, mesh, glue, bevelVerts(mesh, ps, o), "point", ps.length));
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 

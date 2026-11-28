@@ -240,24 +240,49 @@ Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) 
 
 ### mesh.bevelEdges
 
-Bevels edges the way Blender's Bevel (affect edges, offset width, profile 0.5) does for the common cases; corners where several bevels meet get one patch face. Width in meters.
+Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. Width in meters (percent: 0 to 100).
 
 - 组：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to bevel in the asset's own tables.
-  - `width`（必有）：number — Bevel width, meters (more than 0): distance from the old edge to each new edge, measured in the face.
-  - `segments`（可省）：number — Segments across the bevel (1 to 64; default 1).
+  - `width`（必有）：number — Bevel amount (more than 0): meters, or percent when offsetType is percent.
+  - `offsetType`（可省）：string — How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute.
+  - `segments`（可省）：number — Segments across the bevel (1 to 1000; default 1).
+  - `profile`（可省）：number — Profile shape 0 to 1 (default 0.5 = round; 1 = square; below 0.25 = concave).
+  - `customProfile`（可省）：json — Custom profile: [[x, y], ...] polyline from (1, 0) to (0, 1), sampled evenly by length; replaces the superellipse.
+  - `clampOverlap`（可省）：boolean — Clamp the width so the bevel does not overlap (default false, as in Blender).
+  - `loopSlide`（可省）：boolean — Prefer sliding along edges over even widths (default true).
+  - `markSeam`（可省）：boolean — Extend seams across the bevel (default false).
+  - `markSharp`（可省）：boolean — Extend sharp edges across the bevel (default false).
+  - `miterOuter`（可省）：string — Outer miter: sharp (default) | patch | arc.
+  - `miterInner`（可省）：string — Inner miter: sharp (default) | arc.
+  - `spread`（可省）：number — Inner arc miter spread, meters (default 0.1).
+  - `vmeshMethod`（可省）：string — Corner fill: adj (grid fill, default) | cutoff.
+  - `material`（可省）：number — Material slot for the new faces; -1 (default) = take it from the faces next to them.
 
 ### mesh.bevelPoints
 
-Bevels points the way Blender's Bevel (affect vertices) does: cuts every edge at the point that far away and puts one face over the corner. Width in meters.
+Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. Width in meters (percent: 0 to 100).
 
 - 组：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to bevel in the asset's own tables.
-  - `width`（必有）：number — How far along each edge the cut goes, meters (more than 0).
+  - `width`（必有）：number — Bevel amount (more than 0): meters, or percent when offsetType is percent.
+  - `offsetType`（可省）：string — How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute.
+  - `segments`（可省）：number — Segments across the bevel (1 to 1000; default 1).
+  - `profile`（可省）：number — Profile shape 0 to 1 (default 0.5 = round; 1 = square; below 0.25 = concave).
+  - `customProfile`（可省）：json — Custom profile: [[x, y], ...] polyline from (1, 0) to (0, 1), sampled evenly by length; replaces the superellipse.
+  - `clampOverlap`（可省）：boolean — Clamp the width so the bevel does not overlap (default false, as in Blender).
+  - `loopSlide`（可省）：boolean — Prefer sliding along edges over even widths (default true).
+  - `markSeam`（可省）：boolean — Extend seams across the bevel (default false).
+  - `markSharp`（可省）：boolean — Extend sharp edges across the bevel (default false).
+  - `miterOuter`（可省）：string — Outer miter: sharp (default) | patch | arc.
+  - `miterInner`（可省）：string — Inner miter: sharp (default) | arc.
+  - `spread`（可省）：number — Inner arc miter spread, meters (default 0.1).
+  - `vmeshMethod`（可省）：string — Corner fill: adj (grid fill, default) | cutoff.
+  - `material`（可省）：number — Material slot for the new faces; -1 (default) = take it from the faces next to them.
 
 ### mesh.cutFace
 

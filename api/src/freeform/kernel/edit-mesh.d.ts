@@ -123,11 +123,13 @@ export interface EditMesh extends MeshView {
     /** 并面：每条边两边的面并成一张，留行小的那张；面上的列照列属性继承规则并；被并进来的那张的角挂到留下的面上（行不变），
      *  共用的两头各挤着两个角，并成一个（照规则并）；那条边删掉。交回留下的面。 */
     joinFaces(edges: readonly number[]): number[];
-    /** 并边：每个正好连两条边的点去掉，两条边照规则并成一条（两头的邻居已经连着 = 并进那条现有的边；不然留行小的那条）；面上那个角删掉。交回并成的边。 */
+    /** 并边：每个正好连两条边的点去掉，两条边照规则并成一条（两头的邻居已经连着 = 并进那条现有的边；不然留行小的那条）；面上那个角删掉。
+     *  照 Blender 溶解点（BM_vert_collapse_edge，kill_degenerate_faces / kill_duplicate_faces 都开）：只剩两个角的面删掉；改过的面和别的面成了同一圈点，删掉改过的那张；
+     *  删了面就记一句抱怨 { code: "joinEdges.facesGone", point, degenerate, duplicate }。交回并成的边。 */
     joinEdges(points: readonly number[]): number[];
     /** 焊点（属性规程第七¾节）：每组焊成排在第一的那个点；to = "first" 落在它的位置、{ weights } 落在加权的位置。
      *  一头换了点的边还是那条边；两头焊到一起的删掉；几条焊成同一对点的并成一条。环上挨着的几个角挤成一个；环上同一个点出现两次在那里剪成几圈；
-     *  不够三个角的面、和别的面同一圈点的面删掉，记进 goneFaces。交回每组留下的点。 */
+     *  不够三个角的面、和别的面同一圈点的面删掉，记进 goneFaces。环上两处焊到同一个点、那个点本来不在这张面上 = 做不出这张面，也删掉（Blender remdoubles_createface）。交回每组留下的点。 */
     weldPoints(groups: readonly WeldGroup[]): {
         readonly points: number[];
         readonly goneFaces: readonly GoneFace[];
@@ -149,17 +151,18 @@ export interface WeldGroup {
         readonly weights: readonly number[];
     };
 }
-/** 焊点时没了的面：face 是它原来的行（一步之内死行的格还读得到）、ring = 焊之前的一圈点、overlaps = 和哪一张重叠。 */
+/** 焊点时没了的面：face 是它原来的行（一步之内死行的格还读得到）、ring = 焊之前的一圈点、overlaps = 和哪一张重叠。
+ *  why：collapsed = 不够三个角；overlaps = 和别的面同一圈点；selfTouch = 环上两处焊到同一个点、那个点本来不在这张面上。 */
 export interface GoneFace {
     readonly face: number;
-    readonly why: "collapsed" | "overlaps";
+    readonly why: "collapsed" | "overlaps" | "selfTouch";
     readonly ring: readonly number[];
     readonly overlaps?: number;
 }
-/** 并面并不了的情况：边上没有面 / 只有一张 / 多于两张 / 两张面绕这条边是同一个方向 / 两张面除了这条边的两头还碰着别的点。 */
+/** 并面并不了的情况：边上没有面 / 只有一张 / 多于两张 / 两张面除了这条边的两头还碰着别的点。两张面绕这条边同一个方向 = 先把后一张翻过来再并（Blender BM_faces_join_pair）。 */
 export type JoinFacesBlock = "looseEdge" | "borderEdge" | "manyFaces" | "facesTouchElsewhere";
-/** 并边并不了的情况：点上没有边 / 只有一条 / 多于两条 / 两条边通到同一个点 / 有一张三角面用着它 / 有一张面经过它却不走这两条边。 */
-export type JoinEdgesBlock = "loosePoint" | "endPoint" | "junction" | "doubleEdge" | "inTriangle" | "faceOffEdges";
+/** 并边并不了的情况：点上没有边 / 只有一条 / 多于两条 / 两条边通到同一个点 / 有一张面经过它却不走这两条边。 */
+export type JoinEdgesBlock = "loosePoint" | "endPoint" | "junction" | "doubleEdge" | "faceOffEdges";
 /** 建面时说的来历（设计第二节第 1 条）：照着一张面 / 挨着一张面；不给 = 凭空。 */
 export type FaceHow = {
     readonly from: number;
