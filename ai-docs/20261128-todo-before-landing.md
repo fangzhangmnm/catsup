@@ -23,16 +23,17 @@
 > 2026-11-28 edited by Claude Fable 5.2：第一站「自由建模的数据怎么存」八件都做完了，下面的数和那张小表照改；别的行没重核。
 > 2026-11-28 edited by Claude Opus 5.5：加第 51 件（倒角全量照 Blender，user 要交给下一个 agent）；第 12 件做了；顺手把第一站的数对上（第 11 件做了以后没改过数），1–12 都做了 = 12。
 > 2026-11-28 edited by Claude Opus 5.5：第 51 件做了（user「catsup 倒角全量做完」），数照改。
+> 2026-11-28 edited by Claude Opus 5.5：第 13 件做了（user「catsup 切割、环切重写 参考blender，旧设计也许过时，开始执行」），数照改。
 
 | 站 | 一共几件 | 做了 | 没做 |
 |---|---|---|---|
-| 第一站：白模小红帽 | 25 | 13 | 12 |
+| 第一站：白模小红帽 | 25 | 14 | 11 |
 | 第二站：带贴图 | 5 | 0 | 5 |
 | 第三站：修改器 | 4 | 0 | 4 |
 | 第四站：硬表面 | 4 | 0 | 4 |
 | 七样里剩下的 | 3 | 0 | 3 |
 | 上岸前多半还要的（算不算 user 定） | 10 | 0 | 10 |
-| **合计** | **51** | **13** | **38** |
+| **合计** | **51** | **14** | **37** |
 
 「有设计」一栏：有 = 写明了做成什么样；薄 = 只有几句；没有 = 要先设计。「批了」= user 点过头可以做。
 
@@ -59,7 +60,7 @@
 | 10 | 三角形的缓存：显示、吸附、拾取共用一份，只挪点时只补碰到的面 | 做了（11-28，Claude Fable 5.2：服务 = `src/derived-tri-mesh`，自由建模交的那一份 = `src/freeform/tri-mesh-kind.ts`，名单上 `DerivedTriMesh:mesh`；记录在计划页第七节）。性能上没做到的记在欠账页第三节「欠着的最大一块性能」下面（远期，不排） | 有（旧稿第七节重新审视过，两处改了，见记录） | user 11-28 叫做 |
 | 11 | 底层动作补齐（大局图上记着十六个里七个是空壳；之后做了并点、并边、拆点、拆边，还剩几个**没核**） | 做了（11-28 核：十六个都有实现、两份底座都过测试；空壳里「设环」照 Blender 拿掉了，别的六个做了。中层五个和 Blender 逐个对过，并边两处、焊点一处对不上，照 Blender 改了；存法、列的值上的差别没改。记录 = `20261127-freeform-modeling/20261128-mid-level-vs-blender.md`） | 有 | user 11-28 叫做 |
 | 12 | 挤出、插入、倒角在新的底层动作上重写；操纵手柄的挤出、键盘起手的三个键接上 | 做了（11-28：插入见上一版；挤出 = Claude Opus 5.5 照 Blender 的 bmo_extrude_face_region，`src/freeform/ops/extrude.ts` + 工具 `src/freeform/tools/extrude.ts`（左柱「挤出」、E 起手、手柄 pull 那一家、右键原地留下），探针 `scripts/probe-extrude-shot.mjs`；倒角 = 倒边 + 倒点，`src/freeform/ops/bevel.ts` + `src/freeform/tools/bevel.ts`（Ctrl+B / Ctrl+Shift+B、插入那一格里选边 / 点再拖），探针 `scripts/probe-bevel-shot.mjs`。倒角照「选项一」：Blender 的骨架、常见情形；三条以上倒边、段数 > 1 的角上补一张面，不是 Blender 那种细分的圆顶；夹宽度的量法不一样——都写在文件头。顺手修了新页面手势里右键递不到底座。没改的、看到的记在第 12 件的报告里） | 有 | user 11-28 叫做 |
-| 13 | 切割、环切重写 | 没做 | 没有 | 没批 |
+| 13 | 切割、环切重写 | 做了（11-28，Claude Opus 5.5；旧设计没沿用，照 Blender 4.5 源码重写，源码拷在 `~/jupyter/third-party/blender-source/knife-loopcut/`）。**环切** = `src/freeform/ops/subdivide-edges.ts`（照 bmo_subdivide_edges_exec：图样、网格填充、平滑 + 衰减）+ `src/freeform/ops/loop-cut.ts`（走边环照 BMW_EDGERING、切照 ringsel_finish、切完边滑）；命令 mesh.cutLoop 换到新算法（t 换成 Blender 边滑的 factor，加 smoothness / falloff，选区照 SUBDIV_SELECT_LOOPCUT）。**刀** = `src/freeform/ops/face-split-edgenet.ts`（照 BM_face_split_edgenet + connect_islands，面中间孤立的一圈自动补线连出去，同 Blender）+ `src/freeform/ops/knife.ts`（照 knife_make_cuts）；老内核的 mesh.cutFace（只切一张面）换成 mesh.knife（一张刀网，可以跨面）。**新页面工具** `src/freeform/tools/knife.ts`：左柱「切割」= 一下一下点、点和点之间沿屏幕直线穿过相连的面，回车落刀（整串一步撤销，笔抬起也落），Esc / 右键不要；K 换到切割；Ctrl+R = 环切，点一下切，小窗改几刀 / 滑 / 平滑度。顺手修了中层分面：同一条命令里先分过边、再分面时，新的一半抄角上的值以前会空着。测试 test/freeform-loop-cut.test.ts 10 条、test/freeform-knife.test.ts 9 条（手算）；探针 scripts/probe-knife-shot.mjs 绿。没搬 / 和 Blender 不一样的、照搬下来 Blender 也有的毛病，写在各文件头和这一次的报告里 | 有（Blender 源码） | user 11-28 叫做 |
 | 14 | 合并点、溶解重写；选成环、扩选、软选择；之后把借老内核的那层转接删掉 | 没做 | 没有 | 没批 |
 | 15 | 零碎：吸附的底不写死成鼠标；工具配置表搬全；只给截图脚本用的口拿掉；数学库接全；移动点和删除变慢的原因查一次 | 没做 | 薄 | 没批 |
 | 51 | 倒角全量照 Blender 的 bmesh_bevel.cc 搬（user 11-28：「倒角我会交给下一个agent全量做blender的」）。现在的 `src/freeform/ops/bevel.ts` 是「选项一」：Blender 的骨架 + 常见情形，文件头写了和 Blender 不一样的三处——三条以上倒边、段数 > 1 的角只补一张面（Blender = build_vmesh 细分的圆顶）、夹宽度的量法（Blender = clamp_overlap）、只有一种截面（没有 profile / miter / 几种宽度量法）。命令 mesh.bevelEdges / mesh.bevelPoints 和工具 `src/freeform/tools/bevel.ts` 已接好，换算法不用动它们；手算测试 test/freeform-bevel.test.ts、探针 scripts/probe-bevel-shot.mjs。另：倒角时工具条还露着插入的开关（同一格），一起看 | 做了（11-28，Claude Opus 5.5）：`src/freeform/ops/bevel.ts` 换成照 Blender 4.5.0 bmesh_bevel.cc 逐个函数搬（函数名后注 Blender 原名），截面 `bevel-profile.ts`、几何小函数 `bevel-math.ts`，源码拷在 `~/jupyter/third-party/blender-source/bmesh-tools/`。三处差别都补上了：角上的细分圆顶（adj_vmesh / cubic_subdiv / tri_corner / 方块角 / 管子 / square_out / square_in / cutoff）、clamp_overlap（默认关，同 Blender）、全部截面和宽度量法、斜接、沿边滑和宽度统一、标接缝 / 标硬边、边的值照 Blender 抄（命令层按名字写）。没搬：倒角权重 / 顶点组、加硬法向 / 面强度、贴图坐标插值（网格没有这几样列）；自定义截面只有折线。命令 mesh.bevelEdges / mesh.bevelPoints 收 Blender 的全套参数，落定后的小窗全套。测试 test/freeform-bevel.test.ts 23 条（方块 1–4 段的点边面个数和 Blender 一样、球面误差 < 1 cm 等），公共乱走随机带上新参数，全套绿；探针 scripts/probe-bevel-shot.mjs 绿。工具条：user 11-28 定「让工具条跟着这一下要做的事换」= 配置表选项多一句 forSelection（选区的样子：有面 / 没面有边 / 只有点 / 空），插入那一格有面、空露插入的五个，有边露倒边一套、只有点露倒点一套（倒角设置拖之前就生效） | 有（Blender 源码） | user 11-28 说要做 |

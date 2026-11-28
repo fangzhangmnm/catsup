@@ -20,6 +20,7 @@ import { ERASE_TOOL } from "./tools/erase.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
 import { INSET_TOOL } from "./tools/inset.ts";
 import { EXTRUDE_TOOL } from "./tools/extrude.ts";
+import { KNIFE_TOOL } from "./tools/knife.ts";
 
 // 注册单的形状照 document 的注册单写（新的线里别处不许 import lib/document，类型也不许）：命令 + derived 钩子（钩子拿到的 src 有 reader 和 addPerAsset）。
 type AddPerAsset = Parameters<typeof openSnapShapes>[0]["addPerAsset"];
@@ -49,5 +50,5 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
       return { ShapeDisplay: openShapeDisplay(src.reader, tris), SnapShapes: openSnapShapes(src, tris) };
     },
   }),
-  tools: Object.freeze([MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL] as Tool[]),
+  tools: Object.freeze([MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL] as Tool[]),
 });

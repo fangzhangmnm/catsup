@@ -170,7 +170,10 @@ window.addEventListener("keydown", (e) => {
   if (r && r !== "swallow" && (r.action === "undo" || r.action === "redo")) { e.preventDefault(); (r.action === "undo" ? undo : redo)(); return; }
   // 键盘起手（第四十一刀）：键表那一行 modal:<工具>[:<起法>]（G 移动、R 旋转、S 缩放；E / I / Ctrl+B 的行在键表里，工具第四十四刀才有 = 底座没登记就不起）。
   //   在光标最后的位置起手；工作台的「手上的工具」跟着换（工具栏的同步看到底座已经是它，不会再换一次把手势取消掉）。
-  const modal = r && r !== "swallow" ? /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(r.action) : null;
+  // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：Ctrl+R（键表那一行 mesh.loopCutArm，老页面也用）= 切割工具的环切起法；K（tool.key:k:knife）= 换到切割。
+  const action = r && r !== "swallow" ? (r.action === "mesh.loopCutArm" ? "modal:knife:loop" : r.action) : null;
+  if (action === "tool.key:k:knife" && REGISTERED.has("knife") && !base.state.gesture) { e.preventDefault(); wb.set(TOOL, "knife" as never, SCENE); return; }
+  const modal = action ? /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(action) : null;
   if (modal && REGISTERED.has(modal[1]) && lastPtr && !base.state.gesture) {
     e.preventDefault();
     base.keyboardStart(modal[1], toolInput("move", lastPtr), modal[2]);
