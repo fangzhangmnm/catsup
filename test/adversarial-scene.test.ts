@@ -213,7 +213,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
   // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（lib/catsup-file/file.ts:117，什么都没写）——
   //   开场第 3 笔对 definitions 类型的 gid 6 跑了 asset.setBlob，活的 document 收下了，存盘那一头不收 = 活的文档里做得出来、存不出去。统筹记进欠账页、归第五十八刀；定了把下面这条换回 it。
   // 第 62 刀：统筹定「存了再开、重开从头建一样」放进这一条；换成 it 试过，照旧红在上面那一处（gid 6 带着 blob，存盘拒收），所以还是待办，查法先写进去
-  todo("第 12 条：存了再开一样；重开的那一份名单上每一行（含运行时的列那一行）存着的 = 从头建；名单上每一行从头来过一样、旧的 instance id 全死（等：setBlob 收下、存盘拒收对不上那一处）");
+  todo("第 12 条：存了再开一样；重开的那一份名单上每一行（含derivedEditTime 列那一行）存着的 = 从头建；名单上每一行从头来过一样、旧的 instance id 全死（等：setBlob 收下、存盘拒收对不上那一处）");
   const attack12 = async () => {
     const d = last!;
     eq(d !== null, true, "the walk kept its document");
@@ -222,10 +222,10 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     eq(door.blocking.length + door.droppable.length, 0, "opening the saved file raises nothing");
     const e = door.open();
     eq(look(e), look(d), "saved then opened = the same");
-    // 第 62 刀：重开时运行时的列（三圈）是从头建的；重开的那一份名单上每一行存着的 = 从头建，运行时的列那一行和存之前那一份逐字一样
+    // 第 62 刀：重开时derivedEditTime 列（三圈）是从头建的；重开的那一份名单上每一行存着的 = 从头建，derivedEditTime 列那一行和存之前那一份逐字一样
     for (const p of e.derived.photos()) eq(p.error === null && J(p.snapshot) === J(p.scratch), true, `reopened, row ${p.name}: what it keeps = from scratch`);
-    const rt = (x: Document) => J(x.derived.photos().find((p) => p.name === "runtime:definitions")?.snapshot ?? "none");
-    eq(rt(e), rt(d), "the runtime columns rebuilt at reopening = the ones kept before saving");
+    const det = (x: Document) => J(x.derived.photos().find((p) => p.name === "derivedEditTime:definitions")?.snapshot ?? "none");
+    eq(det(e), det(d), "the derivedEditTime columns rebuilt at reopening = the ones kept before saving");
     // 名单从头来过：测试自己另开一份名单（document 不交 rebuild），两个根的表各记下活着的 id，全部重来
     const list = new DerivedList(), tables = new InstanceTables({ reader: e.reader, cursor: (w) => e.cursor(w), derived: list });
     const ts = [gid(1), gid(2)].map((g) => tables.of(g));

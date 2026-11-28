@@ -3,14 +3,14 @@
 //   · point.edge（点上一条边，圈的入口）、edge.disk_next / disk_prev（宽 2：绕第一个点、绕第二个点）= disk 圈；
 //   · edge.corner（边上一个角，圈的入口）、corner.edge（角起头的那条边）、corner.radial_next / radial_prev = radial 圈；
 //   · corner.prev（面上的上一个角）；corner.face（角属于哪张面，BMesh 的 BMLoop.f；第 63 刀从真相搬来，edited 2026-11-27 by Claude Opus 5.5）。
-// 这几列是运行时的列：不写进文件，打开时从真相建（buildAdjacency 交给工件的 runtime 登记）；之后由底座的写口维护（第 2 步）。
+// 这几列是derivedEditTime 列：不写进文件，打开时从真相建（buildAdjacency 交给工件的 derivedEditTime 登记）；之后由底座的写口维护（第 2 步）。
 // 从头建的先后 = 照行号升序（点上的边、边上的角）；底座维护时先后不一定一样，所以拍照只拍集合（photoAdjacency）。
 // 两条新规矩在从头建时一起查：面上的每条边都有边的行；一对点最多一行边。不过 = 交回原因（这样东西读不懂，一列都不装）。
-import type { AssetChange, AssetChanges, AssetReader, AssetWriter, Guid, RuntimeCells, RuntimeSpec } from "../../lib/asset-workpiece/index.ts";
+import type { AssetChange, AssetChanges, AssetReader, AssetWriter, Guid, DerivedEditTimeCells, DerivedEditTimeSpec } from "../../lib/asset-workpiece/index.ts";
 import type { ColumnInit, Json, WritePass } from "../../lib/undo/index.ts";
 import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
 
-/** 运行时的列："<domain>.<列名>"（工件的 runtime 登记用）。 */
+/** derivedEditTime 列："<domain>.<列名>"（工件的 derivedEditTime 登记用）。 */
 export const ADJACENCY_COLUMNS: readonly string[] = Object.freeze([
   "point.edge", "edge.disk_next", "edge.disk_prev", "edge.corner", "corner.edge", "corner.radial_next", "corner.radial_prev", "corner.prev", "corner.face",
 ]);
@@ -114,9 +114,9 @@ function build(r: AssetReader, g: Guid): Readonly<Record<string, readonly Column
 
 /** 拍照：只拍集合，不拍圈里的先后。点 → 绕它一圈走到的边（排好）；边 → 绕它一圈走到的角（排好）；角 → [起头的边, 上一个角]。
  *  圈走不回来、prev 和 next 对不上 = 那一项写 "broken"。表 / 列不在 = 那一类不拍。 */
-export function photoAdjacency(r: AssetReader, g: Guid, cells: (domain: string, column: string) => RuntimeCells | null): Json {
+export function photoAdjacency(r: AssetReader, g: Guid, cells: (domain: string, column: string) => DerivedEditTimeCells | null): Json {
   const P = r.table(g, "point"), E = r.table(g, "edge"), C = r.table(g, "corner");
-  const cell = (x: RuntimeCells | null, row: number, w = 1, j = 0): number | null => (!x || (x.has && !x.has[row]) ? null : x.data[row * w + j]);
+  const cell = (x: DerivedEditTimeCells | null, row: number, w = 1, j = 0): number | null => (!x || (x.has && !x.has[row]) ? null : x.data[row * w + j]);
   const out: Record<string, Json> = {};
   const pE = cells("point", "edge"), dN = cells("edge", "disk_next"), dP = cells("edge", "disk_prev");
   if (P && pE) {
@@ -366,5 +366,5 @@ function checkTouched(r: AssetReader, g: Guid, t: Touched): string | null {
 }
 
 
-/** 工件的 runtime 登记（按类型 "definitions"；没有几何的表的定义 build 交 null）。 */
-export const ADJACENCY_RUNTIME: RuntimeSpec = Object.freeze({ columns: ADJACENCY_COLUMNS, build: buildAdjacency, photo: photoAdjacency });
+/** 工件的 derivedEditTime 登记（按类型 "definitions"；没有几何的表的定义 build 交 null）。 */
+export const ADJACENCY_DERIVED_EDIT_TIME: DerivedEditTimeSpec = Object.freeze({ columns: ADJACENCY_COLUMNS, build: buildAdjacency, photo: photoAdjacency });

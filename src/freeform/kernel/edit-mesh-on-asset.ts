@@ -22,7 +22,7 @@ const GEOMETRY = ["point", "corner", "face", "edge"] as const;
 export const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze({
   point: Object.freeze(["position"]), corner: Object.freeze(["point", "next"]), face: Object.freeze(["corner"]), edge: Object.freeze(["point"]),
 });
-/** 三圈（第 62 刀，运行时的列，见 ../adjacency.ts）：也是底座自己写，中层的规则不管、不继承、不许点名写。 */
+/** 三圈（第 62 刀，derivedEditTime 列，见 ../adjacency.ts）：也是底座自己写，中层的规则不管、不继承、不许点名写。 */
 export const LOOPS: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze({
   point: Object.freeze(ADJACENCY_SPECS.point.map((c) => c.name)), edge: Object.freeze(ADJACENCY_SPECS.edge.map((c) => c.name)),
   corner: Object.freeze(ADJACENCY_SPECS.corner.map((c) => c.name)), face: Object.freeze([] as string[]),

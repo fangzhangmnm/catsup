@@ -308,7 +308,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     const files = new Map(await d.file.freeze({ full: true }).files());
     const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     eq(J([...door.blocking, ...door.droppable]), "[]", "saved box: the door raises nothing (a corner.face in the file would be raised)");
-    const e = door.open(), m = readMesh(meshTablesOf(e.reader, g)), row = e.derived.photos().find((p) => p.name === "runtime:definitions");
+    const e = door.open(), m = readMesh(meshTablesOf(e.reader, g)), row = e.derived.photos().find((p) => p.name === "derivedEditTime:definitions");
     eq([m.kind, e.reader.table(g, "corner")!.columns().some((c) => c.name === "face"), row ? String(row.error) : "no row", J(row?.snapshot) === J(row?.scratch)].join(" "), "mesh true null true", "reopened: lib/mesh reads it; corner.face built at opening; kept = from scratch");
   });
 });
