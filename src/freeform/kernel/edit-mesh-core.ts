@@ -49,6 +49,15 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   const pointUsed = (p: number): boolean => b.cornersOfPoint(p).length > 0 || b.edgesOfPoint(p).length > 0;
   const prevCorner = (c: number): number => { mustCorner(c, "prevCorner"); let x = c; for (let n = b.cornerNext(x); n !== c; n = b.cornerNext(x)) x = n; return x; };
 
+  /** 删面（连它的角）：中层记账（这一条命令里没了的面、开始时那一圈）。重复的、已经不在的跳过。 */
+  const deleteFaces = (rows: readonly number[]): void => {
+    const fs = asc(rows.filter((f) => b.faceAlive(f)));
+    if (!fs.length) return;
+    const was = fs.map((f) => ringWas(f));
+    b.deleteFaces(fs);
+    fs.forEach((f, i) => { goneFaces.add(f); noteStart(f, was[i]); });
+  };
+
   // ---- 值：照列属性继承规则算（底座不解释）
   /** 新行的别的列：每一新行一个「从哪一行抄」（−1 = 凭空）和「挨着谁」（−1 = 没有）。抄 = 每一列照抄；凭空 = 规则写了「跟旁边」的列抄旁边那一个，别的空着。
    *  不许空着的列拿不到值 = 抛（一格还没写）。 */
@@ -299,13 +308,23 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       const added = addMissingEdges(want);
       return { rows: at.map((x) => (typeof x === "number" ? x : added[x[0]])), added };
     },
-    deleteFaces(rows) {
-      const was = rows.map((f) => (b.faceAlive(f) ? ringWas(f) : []));
-      b.deleteFaces(rows);
-      rows.forEach((f, i) => { goneFaces.add(f); noteStart(f, was[i]); });
+    deleteFaces(rows) { for (const f of rows) if (!b.faceAlive(f)) err(`deleteFaces: face ${f} is not alive`); deleteFaces(rows); },
+    // 往上连带（设计 ai-docs/20261127-freeform-modeling/20261128-delete-like-blender-design.md 第三节；Blender 的 BM_edge_kill / BM_vert_kill）：
+    //   删一样东西，靠它才存在的先删掉，再删它自己；不往下清理。底座仍是「有人指着就拒」，连带只写在这里一份；连带删面走上面的 deleteFaces（要记账）。
+    deleteEdges(rows) {
+      for (const e of rows) if (!b.edgeAlive(e)) err(`deleteEdges: edge ${e} is not alive`);
+      const es = asc([...rows]);
+      deleteFaces(asc(es.flatMap((e) => b.edgeCorners(e).map((c) => b.cornerFace(c)))));   // 按挂在这一行上的角找面，不按点对（一对点暂时两行边时会删错）
+      b.deleteEdges(es);
     },
-    deleteEdges: (rows) => b.deleteEdges(rows),
-    deletePoints: (rows) => b.deletePoints(rows),
+    deletePoints(rows) {
+      for (const p of rows) if (!b.pointAlive(p)) err(`deletePoints: point ${p} is not alive`);
+      const ps = asc([...rows]);
+      // 点上的面通常都经点上的边找得到；命令当中角可以暂时和它挂的边对不上，所以点上的角的面也一起算上
+      deleteFaces(asc(ps.flatMap((p) => [...b.cornersOfPoint(p), ...b.edgesOfPoint(p).flatMap((e) => b.edgeCorners(e))].map((c) => b.cornerFace(c)))));
+      b.deleteEdges(asc(ps.flatMap((p) => b.edgesOfPoint(p))));
+      b.deletePoints(ps);
+    },
     dropUnused(points, edges) {
       for (const e of edges) if (!b.edgeAlive(e)) err(`dropUnused: edge ${e} is not alive`);
       for (const p of points) if (!b.pointAlive(p)) err(`dropUnused: point ${p} is not alive`);

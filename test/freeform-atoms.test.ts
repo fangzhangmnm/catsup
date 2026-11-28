@@ -121,9 +121,6 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
   const wild = rnd() < 0.2, pts = lv("point"), es = lv("edge"), fs = lv("face");
   const v3 = () => [(rnd() - 0.5) * 4, (rnd() - 0.5) * 4, (rnd() - 0.5) * 4];
   let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "separateEdges", "separatePoints", "writeValues", "copyPoints", "dropUnused", "splitEdges", "splitFaces", "joinFaces", "joinEdges", "weldPoints"]);   // 第六十一刀甲：拷贝点、换圈、清没用的；乙：五个现成动作
-  // 删边要先没有面走它：一条都没有时这一下先删一条边上的面（下一回就有能删的边）
-  let forced: number[] | null = null;
-  if (name === "deleteEdges" && !wild && es.length && !es.some((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; })) { const [a, b] = A.edgePoints(pick(es)); forced = A.facesOnPair(a, b); name = "deleteFaces"; }
   const run = (): void => {
     switch (name) {
       case "addPoints": { const n = 1 + Math.floor(rnd() * 5); A.addPoints(wild ? [1, 2] : Array.from({ length: n }, v3).flat()); return; }
@@ -160,9 +157,10 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
         A.weldPoints([{ points: wild ? [...ps, ps[0]] : ps, to: rnd() < 0.5 ? "first" : { weights: ps.map(() => rnd() + 0.1) } }]); return;
       }
       case "addEdges": { A.addEdges(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => { const a = pick(pts), others = pts.filter((q) => q !== a); return [a, wild ? a : pick(others)] as const; })); return; }
-      case "deleteFaces": A.deleteFaces(wild ? [-1] : forced ?? some(fs, 2)); return;
-      case "deleteEdges": { const free = es.filter((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; }); A.deleteEdges(wild || !free.length ? some(es, 1) : some(free, 2)); return; }
-      case "deletePoints": { const free = pts.filter((p) => !A.pointUsed(p)); A.deletePoints(wild || !free.length ? some(pts, 1) : some(free, 2)); return; }
+      case "deleteFaces": A.deleteFaces(wild ? [-1] : some(fs, 2)); return;
+      // 删边、删点往上连带（2026-11-28 照 Blender，设计 ai-docs/20261127-freeform-modeling/20261128-delete-like-blender-design.md）：活着的一定删成；拒的只有不是活的行
+      case "deleteEdges": A.deleteEdges(wild ? [...some(es, 1), -1] : some(es, 2)); return;
+      case "deletePoints": A.deletePoints(wild ? [...some(pts, 1), -1] : some(pts, 2)); return;
       case "flipFaces": { const one = some(fs, 1); A.flipFaces(wild ? [...one, ...one, -1] : some(fs, 3)); return; }
       default: { const rows = some(es, 2); glue.columns.write("edge", pick(["sharp_edge", "uv_seam", "atomtest_mark"]), "bool", rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
     }
