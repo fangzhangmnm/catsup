@@ -300,8 +300,14 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     const files = new Map(await d.file.freeze({ full: true }).files());
     const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     eq(J([...door.blocking, ...door.droppable]), "[]", "saved box: the door raises nothing (a corner.face in the file would be raised)");
-    const e = door.open(), m = readMesh(meshTablesOf(e.reader, g)), row = e.derived.photos().find((p) => p.name === "derivedEditTime:definitions");
-    eq([m.kind, e.reader.table(g, "corner")!.columns().some((c) => c.name === "face"), row ? String(row.error) : "no row", J(row?.snapshot) === J(row?.scratch)].join(" "), "mesh true null true", "reopened: lib/mesh reads it; corner.face built at opening; kept = from scratch");
+    // 第 66 刀（edited 2026-11-28 by Claude Opus 5.5）：打开文件不建派生列、单子是空的；进编辑态才建，名单那一行（只比在编辑态的）存着的 = 从头建
+    const e = door.open(), m = readMesh(meshTablesOf(e.reader, g)), hasFace = () => e.reader.table(g, "corner")!.columns().some((c) => c.name === "face");
+    eq([m.kind, J(e.editTimeThings()), hasFace()].join(" "), "mesh [] false", "reopened: lib/mesh reads it; nothing in edit time; no corner.face");
+    eq(String(e.enterEditTime(g)), "null", "enterEditTime builds it");
+    const row = e.derived.photos().find((p) => p.name === "derivedEditTime:definitions");
+    eq([J(e.editTimeThings()) === J([g]), hasFace(), row ? String(row.error) : "no row", J(row?.snapshot) === J(row?.scratch)].join(" "), "true true null true", "in edit time: corner.face built; kept = from scratch");
+    e.leaveEditTime(g);
+    eq([J(e.editTimeThings()), hasFace()].join(" "), "[] false", "leaveEditTime drops it");
   });
 });
 
