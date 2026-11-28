@@ -16,6 +16,7 @@ import { openSnapShapes } from "./snap-shape.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./tools/transform.ts";
 import { ERASE_TOOL } from "./tools/erase.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
+import { INSET_TOOL } from "./tools/inset.ts";
 
 // 注册单的形状照 document 的注册单写（新的线里别处不许 import lib/document，类型也不许）：命令 + derived 钩子（钩子拿到的 src 有 reader 和 addPerAsset）。
 type AddPerAsset = Parameters<typeof openSnapShapes>[0]["addPerAsset"];
@@ -42,5 +43,5 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
       return { ShapeDisplay: openShapeDisplay(src.reader), SnapShapes: openSnapShapes(src) };   // 第 62 刀第 5 步：MeshRead 退了，两样都直接开底座
     },
   }),
-  tools: Object.freeze([MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL] as Tool[]),
+  tools: Object.freeze([MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL] as Tool[]),
 });

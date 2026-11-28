@@ -170,6 +170,14 @@ export const TOOL_OPTIONS = {
     lockAspect: { kind: "bool", label: "锁比例", def: false, scope: "session", shownWhen: { key: "kind", in: ["circleLoop", "squareLoop", "plane"] } },
     size: { kind: "number", label: "点一下的尺寸", def: 1, min: 0.01, max: 10000, step: 0.01, quantity: { q: "length" }, scope: "session" },   // 量化以 min 为格点原点：min = step（0.001 / 0.1 会把 0.5 量成 0.501）
   },
+  /** 插入（新页面「插入/倒角」那一格，id = offset；2026-11-28 Claude Opus 5.5，user「为新页面做，都接上」）：Blender 插入面板的几个开关，默认值同 Blender。宽度、抬高是拖出来 / 打出来的，落定后的小窗里改。 */
+  offset: {
+    individual: { kind: "bool", label: "各自", def: false, scope: "session" },   // 关 = 区域（选的面当一整块，只插外圈；Blender 的默认）
+    even: { kind: "bool", label: "等宽", def: true, scope: "session" },
+    relative: { kind: "bool", label: "按边长", def: false, scope: "session" },
+    boundary: { kind: "bool", label: "破口也插", def: true, scope: "session", shownWhen: { key: "individual", in: ["false"] } },
+    edgeRail: { kind: "bool", label: "沿边滑", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] } },
+  },
   // 下面这一组从老的 src/editor/tool-config.ts 原样搬来（大刀第四十二刀第 4 步，Claude Opus 5.5 2026-11-26）：底座读写，几把有手柄的工具共用，工具条不露。
   /** 操纵手柄（自由建模的移动 / 旋转 / 缩放；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos」「然后rotate scale也一样，单击选区可以弹gizmos，
    *  然后右下小窗也有弹gizmos的功能」；设计稿 ai-docs/20261027-gizmo-design.md）：开着 = 选区上挂这把工具那一家把手（移动 = 箭头 + 平面块、旋转 = 环、缩放 = 方块 + 平面块，

@@ -1,0 +1,113 @@
+// src/freeform/tools/inset.ts —— 新页面的「插入」（左柱「插入/倒角」那一格，id = offset；I 键盘起手）。交出去的命令 = mesh.insetFaces（照 Blender，src/freeform/ops/inset.ts），一步撤销。
+// created 2026-11-28 by Claude Opus 5.5（user 11-28「为新页面做，都接上」）。手感照老页面的 src/editor/tools/mesh-inset.ts，只重写碰数据的那一半：
+//   · 按下作用在什么上（同移动的三分法）：按在选区外的一张面上 = 插它，落定那一步里选区换成它；有选中的面 = 插选中的面；都没有 = 起不了，提示行说为什么。
+//   · 量法：离这些面的中心（屏幕）近了多少 × 中心那里每像素多少米；往中心拖 = 插得深，往外拖不会变负。起点离中心太近 = 起点后面 40 px 立一个虚中心（老的一样）。
+//   · 按住 Ctrl = 这一段拖的是抬高（往外拖 = 往法向那边抬，往里 = 往下压）；松开 Ctrl 接着调插多宽，两样都从当时的值接着走（Blender 插入里 Ctrl 也是调深度）。
+//   · 打数 = 插多宽（长度）。选项（工具条）：各自 / 等宽 / 按边长 / 破口也插 / 沿边滑，同 Blender 的开关；落定后的小窗能改宽度、抬高和这几个开关。
+//   · 键盘起手（I）：只插选中的面。Ctrl+B / Ctrl+Shift+B（倒角）这一格还没接到新的底层动作：起不了，提示行说一句。
+// 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）；倒角还没做（新的底层动作上还没有倒角）。
+import type { Call } from "../../../lib/undo/index.ts";
+import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
+import { MICRO, type M34, applyM, layerGeom } from "./layer-points.ts";
+import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../../lib/exact-math/vec3.ts";
+import { worldPerPx } from "../../view/camera.ts";
+import { clickCalls } from "../../select/index.ts";
+import { fmtLen, parseQuantity } from "../../controller/units.ts";
+import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
+import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
+
+const REF_PX = 40;
+type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean };
+const flagsOf = (o: Readonly<Record<string, string | number | boolean>>): Flags => ({
+  individual: o.individual === true, even: o.even !== false, relative: o.relative === true, boundary: o.boundary !== false, edgeRail: o.edgeRail === true,
+});
+
+export const INSET_TOOL: Tool = {
+  id: "offset",
+  begin(ctx, at) { return start(ctx, at, false); },
+  beginAtCursor(ctx, at, variant) {
+    if (variant === "bevel" || variant === "bevelVerts") { ctx.hint("倒角还没接到新的底层动作（这一格现在只有插入）"); return null; }
+    return start(ctx, at, true);
+  },
+};
+
+function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture | null {
+  const G = layerGeom(ctx), view = G ? meshViewOf(ctx.reader, G.layer) : null;
+  if (!G || !view) { ctx.hint("这一层不是自由建模的几何"); return null; }
+  const { layer, M } = G, sel = ctx.selection, sc = ctx.scene;
+  const hit = keyboard ? null : ctx.pick(at);
+  const own = hit !== null && sc !== null && hit.asset === layer && hit.domain === "face" && !hit.locked && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]);
+  let faces: number[], adopt: readonly Call[] = [];
+  if (own && !sel.face.includes(hit.row)) { faces = [hit.row]; adopt = clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace"); }   // 按在选区外的面上 = 插它，落定时选区换成它
+  else if (sel.face.length) faces = [...sel.face];
+  else { ctx.hint(keyboard ? "插入：先选要插的面" : "插入：在一张面上按下拖，或者先选面"); return null; }
+
+  // 中心（世界）和「本地一米是世界多少米」（沿第一张面里的一个方向量；老的一样）
+  const P = ctx.reader.table(layer, "point")!.column("position");
+  const local = (p: number): Pt3 => ({ x: P[3 * p] / MICRO, y: P[3 * p + 1] / MICRO, z: P[3 * p + 2] / MICRO });
+  let c0: Pt3 = { x: 0, y: 0, z: 0 }, n = 0;
+  for (const f of faces) for (const p of view.ringPoints(f)) { c0 = add3(c0, applyM(M, local(p))); n++; }
+  const center = scale3(c0, 1 / Math.max(1, n));
+  const ring = view.ringPoints(faces[0]).map(local);
+  let nrm: Pt3 = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < ring.length; i++) nrm = add3(nrm, cross3(ring[i], ring[(i + 1) % ring.length]));
+  const t = len3(nrm) > 0 ? normalize3(cross3(normalize3(nrm), Math.abs(nrm.x) < 0.9 * len3(nrm) ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 })) : { x: 1, y: 0, z: 0 };
+  const lin: M34 = [M[0], M[1], M[2], 0, M[4], M[5], M[6], 0, M[8], M[9], M[10], 0];
+  const scale = len3(applyM(lin, t)) || 1;   // 世界长度 / 本地长度
+
+  /** 从 anchor 拖到 s：离中心近了多少米（世界；往中心 = 正）。 */
+  const inward = (anchor: PointerSample, s: PointerSample): number => {
+    const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center);
+    if (!cs || !wpp) return 0;
+    let d0 = { x: anchor.x - cs.x, y: anchor.y - cs.y };
+    const L0 = Math.hypot(d0.x, d0.y);
+    if (L0 < REF_PX) d0 = L0 > 1e-6 ? { x: d0.x / L0 * REF_PX, y: d0.y / L0 * REF_PX } : { x: REF_PX, y: 0 };
+    const o = { x: anchor.x - d0.x, y: anchor.y - d0.y };
+    return -(Math.hypot(s.x - o.x, s.y - o.y) - Math.hypot(d0.x, d0.y)) * wpp;
+  };
+  let thick = 0, depth = 0, tBase = 0, dBase = 0, anchorT = at, anchorD = at, ctrlMode = false, typed: number | null = null, last = at;
+  let done: { thick: number; depth: number; flags: Flags } | null = null;
+  const callsFor = (th: number, dp: number, fl: Flags): readonly Call[] => [...adopt, { name: "mesh.insetFaces", args: { guid: layer, faces, distance: th / scale, ...(dp !== 0 ? { depth: dp / scale } : {}), ...fl } }];
+  const say = (c: ToolCtx, fl: Flags): void => c.hint(`插入 ${faces.length} 张面（${fl.individual ? "各自" : "区域"}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}；往中心拖 = 插得深，按住 Ctrl = 抬高`);
+  const solve = (c: ToolCtx, s: PointerSample): readonly Call[] | null => {
+    last = s;
+    if (s.mods.ctrl && !ctrlMode) { ctrlMode = true; tBase = thick; dBase = depth; anchorD = s; }
+    else if (!s.mods.ctrl && ctrlMode) { ctrlMode = false; tBase = thick; anchorT = s; }
+    if (ctrlMode) depth = dBase - inward(anchorD, s);   // 往外拖 = 往法向那边抬
+    else thick = typed ?? Math.max(0, tBase + inward(anchorT, s));
+    const fl = flagsOf(c.config.options);
+    say(c, fl);
+    done = { thick, depth, flags: fl };
+    return thick > 0 || depth !== 0 ? callsFor(thick, depth, fl) : null;
+  };
+  return {
+    label: "插入",
+    frame: (c, s) => solve(c, s),
+    typed(c, text) {
+      const v = parseQuantity(text, { q: "length" });
+      if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return solve(c, last); }
+      typed = Math.max(0, v); tBase = typed; anchorT = last;
+      return solve(c, last);
+    },
+    settled() { return `插入了 ${faces.length} 张面`; },
+    afterthought() {
+      if (!done) return null;
+      const d = done, len = (label: string, def: number, min: number): OptionDef => ({ kind: "number", label, def, min, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
+      const bool = (label: string, def: boolean): OptionDef => ({ kind: "bool", label, def, scope: "session" });
+      return {
+        title: "插入",
+        fields: [
+          { key: "thickness", def: len("宽", d.thick, 0) }, { key: "depth", def: len("抬高", d.depth, -10000) },
+          { key: "individual", def: bool("各自", d.flags.individual) }, { key: "even", def: bool("等宽", d.flags.even) }, { key: "relative", def: bool("按边长", d.flags.relative) },
+          { key: "boundary", def: bool("破口也插", d.flags.boundary) }, { key: "edgeRail", def: bool("沿边滑", d.flags.edgeRail) },
+        ],
+        values: { thickness: d.thick, depth: d.depth, ...d.flags } as Record<string, OptionValue>,
+        changed(v) {
+          const th = Number(v.thickness), dp = Number(v.depth);
+          if (!Number.isFinite(th) || th < 0 || !Number.isFinite(dp)) return null;
+          return callsFor(th, dp, flagsOf(v as Readonly<Record<string, string | number | boolean>>));
+        },
+      };
+    },
+  };
+}

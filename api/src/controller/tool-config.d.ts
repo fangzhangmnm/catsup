@@ -150,6 +150,47 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
         };
     };
+    /** 插入（新页面「插入/倒角」那一格，id = offset；2026-11-28 Claude Opus 5.5，user「为新页面做，都接上」）：Blender 插入面板的几个开关，默认值同 Blender。宽度、抬高是拖出来 / 打出来的，落定后的小窗里改。 */
+    readonly offset: {
+        readonly individual: {
+            readonly kind: "bool";
+            readonly label: "各自";
+            readonly def: false;
+            readonly scope: "session";
+        };
+        readonly even: {
+            readonly kind: "bool";
+            readonly label: "等宽";
+            readonly def: true;
+            readonly scope: "session";
+        };
+        readonly relative: {
+            readonly kind: "bool";
+            readonly label: "按边长";
+            readonly def: false;
+            readonly scope: "session";
+        };
+        readonly boundary: {
+            readonly kind: "bool";
+            readonly label: "破口也插";
+            readonly def: true;
+            readonly scope: "session";
+            readonly shownWhen: {
+                readonly key: "individual";
+                readonly in: readonly ["false"];
+            };
+        };
+        readonly edgeRail: {
+            readonly kind: "bool";
+            readonly label: "沿边滑";
+            readonly def: false;
+            readonly scope: "session";
+            readonly shownWhen: {
+                readonly key: "individual";
+                readonly in: readonly ["false"];
+            };
+        };
+    };
     /** 操纵手柄（自由建模的移动 / 旋转 / 缩放；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos」「然后rotate scale也一样，单击选区可以弹gizmos，
      *  然后右下小窗也有弹gizmos的功能」；设计稿 ai-docs/20261027-gizmo-design.md）：开着 = 选区上挂这把工具那一家把手（移动 = 箭头 + 平面块、旋转 = 环、缩放 = 方块 + 平面块，
      *  中心 = 这把工具的默认做法；挤出 = 箭头 + 中心）；点第二下（选中以后再点它，不是双击）开、选到别的 / 点空处关，工具条上不露这个开关（v0.17.61）；几把工具共用一个值（变换工具的手柄一直挂着，不看它）。朝向 = 那几根轴朝哪（设计稿 §2 全家同一套词）。 */

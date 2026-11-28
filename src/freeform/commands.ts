@@ -265,7 +265,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     const o = { thickness: d, depth, even: a.even !== false, relative: a.relative === true };
-    atomic(C, () => (a.individual === true ? insetIndividual(mesh, fs, o) : insetRegion(mesh, fs, { ...o, boundary: a.boundary !== false, edgeRail: a.edgeRail === true })));
+    atomic(C, () => {
+      if (a.individual === true) insetIndividual(mesh, fs, o); else insetRegion(mesh, fs, { ...o, boundary: a.boundary !== false, edgeRail: a.edgeRail === true });
+      // 选区照 Blender（editmesh_inset.cc：插完先全不选、再选「faces」，没开「选外圈」）：新长的外圈面照着原面建、把「选中」也抄过来了，这里清掉——选中的还是原来那几张面
+      const born = glue.book.born("face");
+      if (born.length) glue.columns.write("face", "select", "bool", born, born.map(() => null));
+    });
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
