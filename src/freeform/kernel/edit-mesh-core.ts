@@ -238,6 +238,12 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     if (new Set(pts).size !== pts.length) return { block: "facesTouchElsewhere" };
     return { block: "", keep, gone, ring, crowd: [[cK, rx[0]], [rk[0], rx[rx.length - 1]]], pair: [x, y] };
   };
+  /** 一圈点的身份（同向、反向算同一个）：两张面这个一样 = 同一圈点（Blender 的 BM_face_find_double / BM_face_exists）。 */
+  const ringKey = (ring: readonly number[]): string => {
+    const rot = (r: readonly number[]): string => { let m = 0; for (let i = 1; i < r.length; i++) if (r[i] < r[m]) m = i; return r.map((_, i) => r[(m + i) % r.length]).join(","); };
+    const f = rot(ring), r = rot([...ring].reverse());
+    return f < r ? f : r;
+  };
   type JoinEdgesPlan = { readonly block: JoinEdgesBlock } | { readonly block: ""; readonly p: number; readonly e1: number; readonly e2: number; readonly n1: number; readonly n2: number; readonly e3: number; readonly corners: number[] };
   const planJoinEdges = (p: number): JoinEdgesPlan => {
     const es = b.edgesOfPoint(p);
@@ -252,7 +258,6 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       const before = b.cornerPoint(prevCorner(c)), after = b.cornerPoint(b.cornerNext(c));
       if (!((before === n1 && after === n2) || (before === n2 && after === n1))) return { block: "faceOffEdges" };
     }
-    for (const c of corners) if (ringCorners(b.cornerFace(c)).length <= 3) return { block: "inTriangle" };
     return { block: "", p, e1, e2, n1, n2, e3: edgeRowsOfPair(n1, n2)[0] ?? -1, corners };
   };
 
@@ -537,16 +542,28 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
         if (x.block !== "") return;
         const { keep } = vals[i], drop = keep === x.e1 ? x.e2 : x.e1;
         if (x.e3 < 0) { const to = keep === x.e1 ? x.n2 : x.n1, [u] = b.edgePoints(keep); b.setEdgeEnd(keep, u === x.p ? 0 : 1, to); }   // 第 65 刀：先让两个邻居之间有边，再换圈
-        for (const c of x.corners) {   // 面上那个角删掉（角上的值跟着它没了）
-          const f = b.cornerFace(c);
+        // 面上那个角删掉（角上的值跟着它没了）。只剩两个角的面删掉（Blender 溶解点：BM_vert_collapse_edge 的 kill_degenerate_faces = true）
+        const changed: number[] = [], degenerate: number[] = [];
+        for (const c of x.corners) {
+          const f = b.cornerFace(c), rest = ringCorners(f).filter((y) => y !== c);
+          if (rest.length < 3) { degenerate.push(f); continue; }
           noteStart(f, ringWas(f));
-          const rest = ringCorners(f).filter((y) => y !== c);
           b.setRing(f, rest.map((y) => ({ keep: y })), ringEdges(rest.map((y) => b.cornerPoint(y))));
+          changed.push(f);
         }
+        deleteFaces(degenerate);
         if (x.e3 >= 0) b.deleteEdges([x.e1, x.e2]);
         else b.deleteEdges([drop]);
         apply(vals[i].writes, vals[i].notes);
         b.deletePoints([x.p]);
+        // 改过的面和别的面成了同一圈点 = 删掉改过的这张（kill_duplicate_faces = true；Blender 一张一张查，前一张删了后一张就不再重）
+        const duplicate: number[] = [];
+        for (const f of changed) {
+          if (!b.faceAlive(f)) continue;
+          const ring = ringPoints(f), key = ringKey(ring);
+          if (facesOfPoint(ring[0]).some((g) => g !== f && ringKey(ringPoints(g)) === key)) { deleteFaces([f]); duplicate.push(f); }
+        }
+        if (degenerate.length || duplicate.length) comments.push(Object.freeze({ code: "joinEdges.facesGone", point: x.p, degenerate: degenerate.length, duplicate: duplicate.length }));
       });
       return vals.map((v) => v.keep);
     },
@@ -584,9 +601,9 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       }
       // ---- 面：每张碰到的面算新的一圈（角：挨着的挤成一个；同一个点出现两次在那里剪开）
       // 角上连续的列「一伙角一起走」（属性规程第七¾节第 3 条）：一列连续的都还没有，现在只有离散的取法（挤成一个的取权重最大那个点的角）。等第一列来时照那一条写。
-      type Item = { readonly p: number; readonly c: number; readonly pos: number };
+      type Item = { readonly p: number; readonly c: number; readonly pos: number; own: boolean };
       const touched = asc([...where.keys()].flatMap((p) => facesOfPoint(p)));
-      const facePlans = touched.map((f) => {
+      const facePlans = touched.map((f): { f: number; cs: number[]; was: number[]; loops: Item[][]; selfTouch?: true } => {
         const cs = ringCorners(f), was = cs.map((c) => b.cornerPoint(c)), pts = was.map(R), n = cs.length;
         let s0 = 0;
         while (s0 < n && pts[s0] === pts[(s0 - 1 + n) % n]) s0++;
@@ -596,11 +613,17 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
           const i = (s0 + k) % n, last = runs[runs.length - 1];
           if (last && last.p === pts[i]) last.cs.push(cs[i]); else runs.push({ p: pts[i], cs: [cs[i]], pos: i });
         }
-        const items: Item[] = runs.map((r) => { let c = r.cs[0]; for (const d of r.cs) if (better(b.cornerPoint(d), b.cornerPoint(c))) c = d; return { p: r.p, c, pos: Math.min(...r.cs.map((d) => cs.indexOf(d))) }; });
+        const items: Item[] = runs.map((r) => { let c = r.cs[0]; for (const d of r.cs) if (better(b.cornerPoint(d), b.cornerPoint(c))) c = d; return { p: r.p, c, pos: Math.min(...r.cs.map((d) => cs.indexOf(d))), own: r.cs.some((d) => b.cornerPoint(d) === r.p) }; });
+        // 环上同一个点出现两次：Blender 只在其中一处本来就是那个点时剪开（remdoubles_splitface：l_tar 是这张面上焊到的那个点的角）；
+        // 两处都是焊过来的、那个点本来不在这张面上 = 做不出这张面（remdoubles_createface 的 VERT_IN_FACE），整张删掉。
         const loops: Item[][] = [], cur: Item[] = [], at = new Map<number, number>();
         for (const it of items) {
           const j = at.get(it.p);
-          if (j !== undefined) { const loop = cur.splice(j); for (const x of loop) at.delete(x.p); loops.push(loop); }
+          if (j !== undefined) {
+            if (!cur[j].own && !it.own) return { f, cs, was, loops: [], selfTouch: true };
+            const loop = cur.splice(j); for (const x of loop) at.delete(x.p); loops.push(loop);
+            it.own = true;   // 剪开后两半各有一个这个点的角
+          }
           at.set(it.p, cur.length); cur.push(it);
         }
         loops.push(cur);
@@ -635,7 +658,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       const gone: GoneFace[] = [];
       facePlans.forEach((x, i) => {   // ① 塌掉的面先删
         noteStart(x.f, x.was.map((p, j) => ({ c: x.cs[j], p })));
-        if (kept[i] < 0) { b.deleteFaces([x.f]); goneFaces.add(x.f); gone.push({ face: x.f, why: "collapsed", ring: x.was }); }
+        if (kept[i] < 0) { b.deleteFaces([x.f]); goneFaces.add(x.f); gone.push({ face: x.f, why: x.selfTouch ? "selfTouch" : "collapsed", ring: x.was }); }
       });
       // ② 边挪到焊后的点上：和焊到的那个点之间没有边 = 点并进点（BM_vert_splice，角跟着过去）；有边（塌掉的那条）= 别的边一条一条换那一头，角等换圈时过去
       for (const p of asc([...where.keys()].filter((q) => R(q) !== q))) {
@@ -656,14 +679,9 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       for (const v of edgeVals) apply(v.writes, v.notes);
       apply(pointWrites);
       // ---- 和别的面同一圈点（同向或反向）：留行最小的，别的删掉
-      const canon = (ring: readonly number[]): string => {
-        const rot = (r: readonly number[]): string => { let m = 0; for (let i = 1; i < r.length; i++) if (r[i] < r[m]) m = i; return r.map((_, i) => r[(m + i) % r.length]).join(","); };
-        const f = rot(ring), r = rot([...ring].reverse());
-        return f < r ? f : r;
-      };
       const mine = new Set([...touched.filter((_, i) => kept[i] >= 0), ...born]), seenKey = new Map<string, number[]>();
       for (const f of asc([...mine].flatMap((f) => facesOfPoint(ringPoints(f)[0])))) {
-        const key = canon(ringPoints(f)), list = seenKey.get(key);
+        const key = ringKey(ringPoints(f)), list = seenKey.get(key);
         if (list) list.push(f); else seenKey.set(key, [f]);
       }
       const wasOf = new Map(facePlans.map((x) => [x.f, x.was] as const));

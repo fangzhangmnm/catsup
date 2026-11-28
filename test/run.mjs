@@ -14,6 +14,7 @@ import "./column-sums-walk.test.ts";   // 大刀第二十三刀第 3 段：跟�
 import "./freeform-walk.test.ts";   // 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（2026-11-26 Opus）
 import "./freeform-atoms.test.ts";   // 大刀第四十刀：新内核的原子 / 现算的邻接 / 翻两次，挂在公共随机走上（2026-11-26 Opus）
 import "./freeform-delete-blender.test.ts";   // 删边、删点照 Blender：四种情形 + 中层的跳过 / 抛（2026-11-28 Opus）
+import "./freeform-mid-blender.test.ts";   // 中层五个照 Blender 核对时改的三处：三角形上溶点删面、溶点后删重复面、焊点做不出的面删掉（2026-11-28 Opus）
 import "./freeform-inset.test.ts";   // 插入（各自）+ 拆角：照 Blender 的 bmo_inset_individual，手算的数（2026-11-28 Opus）
 import "./index-walk.test.ts";   // 大刀第二十四刀第 3 节：行号进公共随机走（2026-11-26 Opus）
 import "./document-reopen.test.ts";   // 大刀第二十四刀第 1 段：document.reopenGesture（2026-11-25 Opus）
