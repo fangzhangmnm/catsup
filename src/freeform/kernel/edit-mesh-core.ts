@@ -282,7 +282,6 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       return rows;
     },
     movePoints: (rows, meters) => b.movePoints(rows, meters),
-    setRing(f, ring) { reRing(f, ring); },
     buildFaces: (rings, how) => build(rings, how),
     addEdges(pairs) {
       for (const [x, y] of pairs) {

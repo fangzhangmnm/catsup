@@ -62,15 +62,13 @@ export interface EditMesh extends MeshView {
   //   边和角从来不用说：中层照规则推，别的列照列属性继承规则（provenance.ts）算。
   /** 加点（凭空）。meters = x y z 一组一组。交回新行。 */
   addPoints(meters: ArrayLike<number>): number[];
-  /** 拷贝点：新点接替老点，一一对上（同一个位置、点上的列照抄）。老点之间的边、老点上的角会跟到新点上（setRing / buildFaces / addEdges 照这个推）。
+  /** 拷贝点：新点接替老点，一一对上（同一个位置、点上的列照抄）。老点之间的边、老点上的角会跟到新点上（buildFaces / addEdges 照这个推）。
    *  「谁是谁的拷贝」只在这一条命令里有效。只是位置相同、并不接替的点用 addPoints。交回新行。 */
   copyPoints(points: readonly number[]): number[];
   /** 挪点（全部原样）。meters 和 rows 一一对上，三个一组。 */
   movePoints(rows: readonly number[], meters: ArrayLike<number>): void;
-  /** 给面换一圈点（面的行不变）。新圈上每个点的角：本来就在这张面上 = 留着那个角；是圈上某个点的拷贝、那个点不在新圈里了 = 那个角改指到新点；
-   *  都不是 = 新角（设计第二节第 3 条）。不在新圈里的老角删掉。缺的边补上（来历照第二节第 4 条）。
-   *  先放好点再换圈：按位置取值的那一段（等第一列连续的数来）用的是这一刻的位置。 */
-  setRing(face: number, ring: readonly number[]): void;
+  // 第 65 刀（edited 2026-11-27 by Claude Opus 5.5；user 1.920「严格按照blender做」）：「直接给面换一圈」（setRing）从这个接口拿掉了——Blender 最底下没有这一口；
+  //   底座的 setRing 留着只给中层自己用（分边、分面、并面、并边、焊点、翻面在里面用它）。
   /** 建面：每一圈点一张面，每张面一圈角，缺的边补上（照环的先后、第一次见到的那一圈的方向）。
    *  how[i]：{ from: 面 } = 照着那张面（面上的列照抄，角照第二节第 3 条）；{ near: 面 } = 挨着那张面（只带「跟旁边」的列，角凭空）；不给 = 凭空。
    *  交回新面、新补的边（照先后）、每张新面的一圈角（照环的先后）。 */

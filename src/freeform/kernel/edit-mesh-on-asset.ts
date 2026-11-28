@@ -44,7 +44,6 @@ export const ATOMS: readonly { readonly name: string; readonly method: string; r
   { name: "删点", method: "deletePoints", done: true },
   { name: "焊点", method: "weldPoints", done: true },
   { name: "拷贝点", method: "copyPoints", done: true },
-  { name: "设环", method: "setRing", done: true },
   { name: "翻面", method: "flipFaces", done: true },
   { name: "清没用的", method: "dropUnused", done: true },
 ].map((a) => Object.freeze(a)));

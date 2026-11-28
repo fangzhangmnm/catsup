@@ -120,7 +120,7 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
   const some = (xs: number[], k: number) => { const out = new Set<number>(); for (let i = 0; i < k && xs.length; i++) out.add(pick(xs)); return [...out]; };
   const wild = rnd() < 0.2, pts = lv("point"), es = lv("edge"), fs = lv("face");
   const v3 = () => [(rnd() - 0.5) * 4, (rnd() - 0.5) * 4, (rnd() - 0.5) * 4];
-  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "writeValues", "copyPoints", "setRing", "setRing", "dropUnused", "splitEdges", "splitFaces", "joinFaces", "joinEdges", "weldPoints"]);   // 第六十一刀甲：拷贝点、换圈、清没用的；乙：五个现成动作
+  let name = pts.length < 6 ? "addPoints" : fs.length < 10 && rnd() < 0.5 ? "buildFaces" : pick(["addPoints", "movePoints", "buildFaces", "buildFaces", "addEdges", "deleteFaces", "deleteEdges", "deleteEdges", "deleteEdges", "deletePoints", "flipFaces", "flipFaces", "writeValues", "copyPoints", "dropUnused", "splitEdges", "splitFaces", "joinFaces", "joinEdges", "weldPoints"]);   // 第六十一刀甲：拷贝点、换圈、清没用的；乙：五个现成动作
   // 删边要先没有面走它：一条都没有时这一下先删一条边上的面（下一回就有能删的边）
   let forced: number[] | null = null;
   if (name === "deleteEdges" && !wild && es.length && !es.some((e) => { const [a, b] = A.edgePoints(e); return !A.facesOnPair(a, b).length; })) { const [a, b] = A.edgePoints(pick(es)); forced = A.facesOnPair(a, b); name = "deleteFaces"; }
@@ -135,16 +135,6 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
         A.buildFaces(rings, how); return;
       }
       case "copyPoints": { const ps = some(pts, 1 + Math.floor(rnd() * 3)); A.copyPoints(wild ? [...ps, ps[0]] : ps); return; }
-      case "setRing": {   // 一张面：圈上的点换几个成它们的拷贝 / 加一个别的点 / 去掉一个
-        if (!fs.length) { A.setRing(wild ? -1 : 0, [0, 1, 2]); return; }
-        const f = pick(fs), ring = A.ringPoints(f), k = wild ? 1 : Math.floor(rnd() * 3);   // 坏圈那一下不先拷贝（拷贝本身会写）
-        let next = [...ring];
-        if (k === 0) { const i = Math.floor(rnd() * ring.length), [c] = A.copyPoints([ring[i]]); next[i] = c; }
-        else if (k === 1) { const other = pts.filter((p) => !ring.includes(p)); if (other.length) next.splice(Math.floor(rnd() * (ring.length + 1)), 0, pick(other)); }
-        else if (ring.length > 3) next.splice(Math.floor(rnd() * ring.length), 1);
-        if (wild) next = rnd() < 0.5 ? [next[0], next[0], ...next.slice(1)] : next.slice(0, 2);
-        A.setRing(f, next); return;
-      }
       case "dropUnused": A.dropUnused(wild ? [-1] : some(pts, 3), some(es, 3)); return;
       case "splitEdges": { const cut = some(es, 2); A.splitEdges(wild ? [{ edge: cut[0] ?? -1, t: 1.5 }] : cut.map((edge) => ({ edge, t: 0.1 + 0.8 * rnd() }))); return; }
       case "splitFaces": {
