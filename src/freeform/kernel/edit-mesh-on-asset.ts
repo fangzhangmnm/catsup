@@ -5,32 +5,28 @@
 //   这一条命令里新长的另记一份，「开始时的样子」也另记一份）。规则和来历归中层（edit-mesh-core.ts），算法照旧只对着 edit-mesh.ts。
 // 规矩：
 //   · 直接经工件的写的面（AssetWriter）读写表；列的柄现拿现用（表的 column() / has() 只保到这张表下一次加行）。
-//   · 反过来查（点上的边、边上的角、点上的角、角属于哪张面）问元婴的反查（AssetReader.referrers；2026-11-28 九列变一列，edited by Claude Opus 5.5）；
-//     自己只存一列派生的 corner.edge。不在编辑态的只读 = 从真相临时数一份同样的反查，只挂在这一次读上。
-//     开的时候不整份查：认不认得出在打开时问过（buildAdjacency → lib/mesh）；之后不拦落定，只在开发时由名单那一行比「表里的 = 从头建的」（第 64 刀）。
+//   · 反过来查（点上的边、边上的角、点上的角、角属于哪张面）问元婴的反查（AssetReader.referrers；2026-11-28 九列变一列，edited by Claude Opus 5.5）。
+//   · 上岸表第 95 件（edited 2026-11-29 by Claude Fable 5.2）：corner.edge（这个角起头的那条边）是真相的第六列，进文件、进撤销记录；这里每个动作顺手写好。
+//     读只有一条路：直接读表里的列，反查一律问元婴（原来「不在编辑态的只读 = 现算一份挂在这一次读上」那条路没有了；元婴不再有编辑态）。
+//     开的时候不整份查，只看六列在不在；整份认不认得出由 lib/mesh 的 readMesh 说（三角形的缓存每次重算时问它，文件打开之后头一次画就问到）。不拦落定；开发时由乱走对账。
 //   · 每一下先查前提，不满足就抛，抛之前一格不写；命令里先抛的之前做过的写，跟着整条命令的这一步一起撤（document 的一步）。
 //   · 长度：接口收米，表里存微米（× 1e6）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
 import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { ArrayTable, ColumnInit, WritePass } from "../../document-model/undo/index.ts";
+import type { ArrayTable, WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
 import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
-import { ADJACENCY_SPECS, buildAdjacency } from "../adjacency.ts";
 
+import { edgeRowsProblem, meshTablesOf } from "../../../lib/mesh/index.ts";
 import { POINT_POSITION_PER_METER as MICRO, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../utilities/units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
 
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
-/** 真相五列：底座自己写，中层的规则不管。（第 63 刀：corner.face 搬进三圈那一类，edited 2026-11-27 by Claude Opus 5.5） */
+/** 真相六列（和 lib/mesh 的 MESH_COLUMNS 是同一份；上岸表第 95 件加了 corner.edge）：底座自己写，中层的规则不管、不继承、不许点名写。 */
 export const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze({
-  point: Object.freeze(["position"]), corner: Object.freeze(["point", "next"]), face: Object.freeze(["corner"]), edge: Object.freeze(["point"]),
+  point: Object.freeze(["position"]), corner: Object.freeze(["point", "next", "edge"]), face: Object.freeze(["corner"]), edge: Object.freeze(["point"]),
 });
-/** 派生列（derivedEditTime，见 ../adjacency.ts；现在只有 corner.edge）：也是底座自己写，中层的规则不管、不继承、不许点名写。 */
-export const LOOPS: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze({
-  point: Object.freeze(ADJACENCY_SPECS.point.map((c) => c.name)), edge: Object.freeze(ADJACENCY_SPECS.edge.map((c) => c.name)),
-  corner: Object.freeze(ADJACENCY_SPECS.corner.map((c) => c.name)), face: Object.freeze([] as string[]),
-});
-const ownCol = (d: BaseDomain, name: string): boolean => STRUCTURE[d].includes(name) || LOOPS[d].includes(name);
+const ownCol = (d: BaseDomain, name: string): boolean => STRUCTURE[d].includes(name);
 
 /** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的五个是现成动作（第六十一刀乙）。 */
 export const ATOMS: readonly { readonly name: string; readonly method: string; readonly done: boolean }[] = Object.freeze([
@@ -73,62 +69,22 @@ export interface MeshGlue {
 /** 开写在表上的底座。write 不给 = 只读（写的口调了抛）。几何认不出 = unreadable。 */
 function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter; readonly pass: WritePass } | null): { readonly kind: "ok"; readonly base: MeshBase; readonly tab: (d: BaseDomain) => ArrayTable | undefined } | { readonly kind: "unreadable"; readonly detail: string } {
   const tabs = new Map<BaseDomain, ArrayTable | undefined>();
-  // 第 66 刀②：只读、不在编辑态（表里没有派生列）= 从真相现算一份派生列（和反查），只挂在这一次读上（不放进表、读完就扔）；在编辑态的照旧读表里的列。两条路是同一个 build，读出来一样
-  let temp: Readonly<Record<string, readonly ColumnInit[]>> | null = null;
-  const withTemp = (d: BaseDomain, t: ArrayTable): ArrayTable => {
-    const extra = new Map((temp?.[d] ?? []).map((c) => [c.spec.name, c] as const));
-    if (!extra.size) return t;
-    const hasOf = (c: ColumnInit): ArrayLike<number> | null => c.has ?? (c.spec.optional ? new Uint8Array(t.end).fill(1) : null);
-    return new Proxy(t, { get(target, prop) {
-      if (prop === "column") return (n: string) => { const c = extra.get(n); return c ? c.data : target.column(n); };
-      if (prop === "has") return (n: string) => { const c = extra.get(n); return c ? hasOf(c) : target.has(n); };
-      if (prop === "columns") return () => [...target.columns(), ...[...extra.values()].map((c) => c.spec)];
-      const v = Reflect.get(target, prop, target) as unknown;
-      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
-    } }) as ArrayTable;
-  };
   const tab = (d: BaseDomain): ArrayTable | undefined => {
-    if (!tabs.has(d)) { const t = (write ? write.w : r).table(g, d) as ArrayTable | undefined; tabs.set(d, t && temp ? withTemp(d, t) : t); }
+    if (!tabs.has(d)) { const t = (write ? write.w : r).table(g, d) as ArrayTable | undefined; tabs.set(d, t); }
     return tabs.get(d);
   };
   const must = (d: BaseDomain): ArrayTable => { const t = tab(d); if (!t) throw new Error(`atoms: ${g} has no ${d} table`); return t; };
-  // 在不在编辑态 = 角表上有没有派生的那一列（没有角表 = 只有点和边，没有派生的东西要建）。
-  //   写：角表在、列不在 = 不在编辑态，读不懂（照第 66 刀）。只读、不在编辑态 = 从真相现算 corner.edge（同一个 build，顺手查两条规矩），反查也从真相现数。
-  const C0 = tab("corner"), editing = !!C0 && C0.columns().some((c) => c.name === "edge");
-  if (write && C0 && !editing) return { kind: "unreadable", detail: `${g} is not in edit time (the adjacency columns are not there)` };
-  if (!write && !editing) {
-    const b = buildAdjacency(r, g);
-    if (typeof b === "string") return { kind: "unreadable", detail: b };
-    temp = b; tabs.clear();   // 只读：现算的那一份挂上，之后 tab() 交的是带着它的表
-  }
+  // 角表在、corner.edge 这一列不在 = 读不懂（真相缺一列；没有角表 = 只有点和边，照样读得懂）。别的不在这里查。
+  const C0 = tab("corner");
+  if (C0 && !C0.columns().some((c) => c.name === "edge")) return { kind: "unreadable", detail: "no corner.edge" };
   const W = (who: string) => { if (!write) throw new Error(`atoms.${who}: this mesh is read-only`); return write; };
   const live = (d: BaseDomain, x: number): boolean => { const t = tab(d); return !!t && Number.isInteger(x) && x >= 0 && x < t.end && t.alive(x); };
 
-  // 反查：from 表的 col 列里，指着 target 表第 row 行的那些行（照行号升序、不重）。
-  //   在编辑态 / 写 = 问元婴；只读不在编辑态 = 第一次问到某一列时从表里（带现算的 corner.edge）数一份，只活到这一次读完。
-  type RefKey = `${BaseDomain}:${"point" | "edge" | "corner"}`;
-  const local = new Map<RefKey, Map<number, number[]>>();
+  // 反查：from 表的 col 列里，指着 target 表第 row 行的那些行（照行号升序、不重）。问元婴（它在写的路上维护，写过之后马上问就是对的）。
   const rd = write ? write.w : r;
   const who = (target: BaseDomain, row: number, from: BaseDomain, col: "point" | "edge" | "corner"): number[] => {
     const out: number[] = [];
-    if (editing || write) rd.referrers(g, target, row, (d, c, rr) => { if (d === from && c === col) out.push(rr); });
-    else {
-      const key: RefKey = `${from}:${col}`;
-      let m = local.get(key);
-      if (!m) {
-        m = new Map(); local.set(key, m);
-        const t = tab(from), spec = t?.columns().find((c) => c.name === col);
-        if (t && spec) {
-          const w = spec.width ?? 1, data = t.column(col), h = t.has(col);
-          for (let x = 0; x < t.end; x++) {
-            if (!t.alive(x) || (h && h[x] === 0)) continue;
-            for (let j = 0; j < w; j++) { const v = data[x * w + j], l = m.get(v); if (l) l.push(x); else m.set(v, [x]); }
-          }
-        }
-      }
-      const l = m.get(row);
-      if (l) out.push(...l);
-    }
+    rd.referrers(g, target, row, (d, c, rr) => { if (d === from && c === col) out.push(rr); });
     out.sort((a, b) => a - b);
     let n = 0;
     for (let i = 0; i < out.length; i++) if (!i || out[i] !== out[i - 1]) out[n++] = out[i];
@@ -163,18 +119,17 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   /** 角从它的边上摘下来。 */
   const detach = (c: number): void => { if (opt(CO(), "edge", c) !== null) put(CO(), "edge", c, null); };
   const cornerPointCol = (): ArrayLike<number> => CO().column("point");
-  /** 往缺的表里写之前当场建它（带派生列；统筹 11-27：缺的表 = 那一种零行，不是读不懂）。点表是新建的、单位注记不对 = 顺手写上。 */
+  /** 往缺的表里写之前当场建它（统筹 11-27：缺的表 = 那一种零行，不是读不懂）。点表是新建的、单位注记不对 = 顺手写上。 */
   const ensureTables = (who: string): void => {
     const missing = GEOMETRY.filter((d) => !tab(d));
     if (!missing.length) return;
     const { w, pass } = W(who);
     const ix = (name: string, of: string, width = 1) => ({ spec: { name, type: "index" as const, of, width, optional: true as const }, data: new Int32Array(0), has: new Uint8Array(0) });
-    const loops = (d: "point" | "edge" | "corner") => ADJACENCY_SPECS[d].map((spec) => ({ spec, data: new Int32Array(0), has: new Uint8Array(0) }));
     for (const d of missing) {
-      if (d === "point") w.addTable(pass, g, "point", 0, [{ spec: { name: "position", type: "f64", width: 3 }, data: new Float64Array(0) }, ...loops("point")]);
-      else if (d === "corner") w.addTable(pass, g, "corner", 0, [ix("point", "point"), ix("next", "corner"), ...loops("corner")]);
+      if (d === "point") w.addTable(pass, g, "point", 0, [{ spec: { name: "position", type: "f64", width: 3 }, data: new Float64Array(0) }]);
+      else if (d === "corner") w.addTable(pass, g, "corner", 0, [ix("point", "point"), ix("next", "corner"), ix("edge", "edge")]);
       else if (d === "face") w.addTable(pass, g, "face", 0, [ix("corner", "corner")]);
-      else w.addTable(pass, g, "edge", 0, [ix("point", "point", 2), ...loops("edge")]);
+      else w.addTable(pass, g, "edge", 0, [ix("point", "point", 2)]);
     }
     if (missing.includes("point") && w.tableNotes(g)?.[POINT_POSITION_UNIT_KEY] !== POINT_POSITION_UNIT) w.setTableNote(pass, g, POINT_POSITION_UNIT_KEY, POINT_POSITION_UNIT);
     tabs.clear();
@@ -201,7 +156,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     if (!count) return [];
     const { pass } = W(who), t = must(d), values: Record<string, number[]> = {}, clear: [string, number[]][] = [];
     for (const c of t.columns()) {
-      if (LOOPS[d].includes(c.name)) continue;   // 派生列：先空着，加完由写口挂上
       if (STRUCTURE[d].includes(c.name)) { const v = structural[c.name]; if (v) values[c.name] = v; else if (!c.optional) values[c.name] = new Array<number>(count * (c.width ?? 1)).fill(0); continue; }
       const given = cells?.[c.name], w = c.width ?? 1;
       if (!given) { if (!c.optional) throw new Error(`atoms.${who}: ${d}.${c.name} cannot be empty, and no value came for the new rows`); continue; }
@@ -432,7 +386,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     },
     writeCells(d, column, rows, cells) {
       if (STRUCTURE[d].includes(column)) throw new Error(`atoms.writeCells: ${d}.${column} is one of the six columns`);
-      if (LOOPS[d].includes(column)) throw new Error(`atoms.writeCells: ${d}.${column} is worked out by the base (adjacency)`);
       if (cells.length !== rows.length) throw new Error(`atoms.writeCells: ${cells.length} values for ${rows.length} rows`);
       const t = must(d), spec = t.columns().find((c) => c.name === column);
       if (!spec) throw new Error(`atoms.writeCells: ${d} has no column ${column}`);
@@ -450,16 +403,18 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   return { kind: "ok", base, tab };
 }
 
-/** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；读不懂 = null。反过来查是开的时候数的，文档改了结构就要再拿一份。 */
+/** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；六列缺了 = null（整份认不认得出不在这里查）。 */
 export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
   const o = openTableBase(r, g, null);
   return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : null;
 }
 
-/** 只读的读，交回读不懂的原因（显示、吸附对象用；第 62 刀第 5 步，退场）：读不懂 = 原因那一句（不在编辑态时现问 buildAdjacency）。 */
+/** 只读的读，交回读不懂的原因（显示用）：六列缺了、边表自己的三条不过（lib/mesh 的 edgeRowsProblem；原来不在编辑态时开底座顺手查的那两条规矩）= 原因那一句。
+ *  圈和角起头的边认不认得出，显示从三角形的缓存那里知道（它问 readMesh）。 */
 export function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string {
   const o = openTableBase(r, g, null);
-  return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : o.detail;
+  if (o.kind !== "ok") return o.detail;
+  return edgeRowsProblem(meshTablesOf(r, g)) ?? editMeshOver(o.base, "meshView").mesh;
 }
 
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
@@ -476,7 +431,6 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   };
   const write: MeshGlue["columns"]["write"] = (domain, column, type, rows, values) => {
     if (STRUCTURE[domain].includes(column)) throw new Error(`atoms.writeValues: ${domain}.${column} is one of the six columns; only the atoms write it`);
-    if (LOOPS[domain].includes(column)) throw new Error(`atoms.writeValues: ${domain}.${column} is worked out by the base (adjacency)`);
     if (domain === "corner") throw new Error("atoms.writeValues: corners are not done yet");
     checkRows("writeValues", domain, rows);
     if (values.length !== rows.length) throw new Error(`atoms.writeValues: ${values.length} values for ${rows.length} rows`);

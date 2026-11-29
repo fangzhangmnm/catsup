@@ -101,10 +101,9 @@ export interface ToolDoc {
         readonly refused: "notAtHistoryTop" | "historyEmpty";
     };
     readonly writeLocked: boolean;
-    /** 编辑态（文档现成的三个口 + 订阅）：底座自己不碰，只递给 followEditLayer（编辑态只跟着当前编辑到哪一层走）。 */
-    enterEditTime(guid: Guid): string | null;
-    leaveEditTime(guid: Guid): void;
-    editTimeThings(): Guid[];
+    /** 行号反查的放法（文档现成的两个口 + 订阅；上岸表第 95 件）：底座自己不碰，只递给 followEditLayer（只给当前编辑到的这一层留着）。 */
+    thingsWithRowReferrers(): Guid[];
+    releaseRowReferrers(guid: Guid): void;
     onChanges(fn: (c: {
         readonly why: string;
     }) => void): () => void;

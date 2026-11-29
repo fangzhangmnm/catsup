@@ -26,27 +26,35 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     assert(stats.committedWithIndex > 30, `带行号命令的手势落定过：${J(stats)}`);
     assert(stats.refusedByIndex > 15, `被规矩 index 拒过（第三十刀换成 asset.addAttribute 后，乱写的一部分在命令那一层就被拒，约 29 次）：${J(stats)}`);
   });
-  it("不在编辑态不能改拓扑（2026-11-28）：加行删行、改行号 = 写的那一下就拒、一格不动；这一步里新建的表不拦；进了编辑态就过", () => {
+  it("上岸表第 95 件：改拓扑不用先进什么态（「不在编辑态不能改拓扑」的闸退役了）；行号反查被问到就建、说放就放、放了再改照样对", () => {
     const d = maker([columnSums()]), G = gid(1);
-    d.runGesture([   // 新建的东西：建表、加行号列、同一步里再删行加行都不拦
+    d.runGesture([
       { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
-      { name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 3, point: ["ed", "x", 0, false] } },
     ]);
-    eq(J(d.editTimeThings()), "[]", "新建的东西不算在编辑态");
     const before = tablesLook(d);
+    d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 0, point: ["ed", "x", 0, false] } }]);   // 后来的一步里删行加行、改行号：直接过
+    assert(tablesLook(d) !== before, "后来的一步里改得动拓扑");
+    eq(d.checkRules().length, 0);
+    eq(J(d.thingsWithRowReferrers()), J([G]), "落定时填洞问过「谁指着搬走的那一行」：这样东西的行号反查建着");
+    d.releaseRowReferrers(G);
+    eq(J(d.thingsWithRowReferrers()), "[]", "说放就放");
+    d.releaseRowReferrers(G);   // 没建着 = 什么都不做
+    const mid = tablesLook(d);
+    d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, false] } }]);   // 放了之后再删行：填洞重新问，照样把指着它的格改对
+    assert(tablesLook(d) !== mid, "放了之后照样改得动");
+    eq(J(Array.from(d.reader.table(G, "ed")!.column("x"))), "[1,2]", "新行搬进 1 那个洞，指着它的格跟着改成 1");
+    eq(d.checkRules().length, 0, "放了之后填洞照样把行号改对");
+    assert(d.undo(), "撤得掉"); eq(tablesLook(d), mid, "撤销回到上一步");
     let e: unknown = null;
-    try { d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 0, point: ["ed", "x", 0, false] } }]); } catch (x) { e = x; }
-    assert(/is not in edit time/.test(String(e)), String(e));
-    eq(tablesLook(d), before, "拒了什么都没变");
-    eq(d.gestureOpen, false, "手势没有留着");
-    d.enterEditTime(G);
-    d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 0, point: ["ed", "x", 0, false] } }]);
-    assert(tablesLook(d) !== before, "进了编辑态就改得动");
+    d.beginGesture("open");
+    try { d.releaseRowReferrers(G); } catch (x) { e = x; }
+    d.cancelGesture();
+    assert(/a step is open/.test(String(e)), `有手势开着时不许放：${String(e)}`);
   });
-  it("内置列删不掉（2026-11-28）：和在不在编辑态无关，新建的那一步里也一样；别的列照删；整张表拿得掉", () => {
+  it("内置列删不掉（2026-11-28）：新建的那一步里也一样；别的列照删；整张表拿得掉", () => {
     const d = maker([columnSums()]), G = gid(1);
     const rm = (column: string) => { let e: unknown = null; try { d.runGesture([{ name: "testCols.removeColumn", args: { guid: G, kind: "point", column } }]); } catch (x) { e = x; } return String(e); };
     let e: unknown = null;
@@ -64,12 +72,9 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
       { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "mine" } },
     ]);
     const before = tablesLook(d);
-    assert(/built-in column/.test(rm("position")), "不在编辑态：拒");
-    d.enterEditTime(G);
-    assert(/built-in column/.test(rm("position")), "在编辑态：照样拒");
+    assert(/built-in column/.test(rm("position")), "后来的一步里：拒");
     eq(tablesLook(d), before, "拒了什么都没变");
-    d.leaveEditTime(G);
-    eq(rm("mine"), "null", "自定义的列不在编辑态也删得掉");
+    eq(rm("mine"), "null", "自定义的列删得掉");
     d.runGesture([{ name: "testCols.removeTable", args: { guid: G, kind: "point" } }]);
     assert(!d.reader.table(G, "point"), "整张表拿得掉");
   });
@@ -81,7 +86,6 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
     ]);
-    d.enterEditTime(G);   // 2026-11-28：不在编辑态不能加行删行；没有壳的测试自己进
     const before = tablesLook(d);
     let e: unknown = null;
     try { d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, true] } }]); } catch (x) { e = x; }
@@ -109,7 +113,6 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
       { name: "asset.setAttributeValues", args: { guid: G, domain: "pt", name: "tag", rows: [0, 1, 2, 3, 4], values: [10, 11, 12, 13, 14] } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [0, 4, 3] } },
     ]);
-    d.enterEditTime(G);
     const before = look(G);
     // 删 1 号、2 号（没人指着），同一步里拷贝：这时源表里 1、2 是洞
     d.runGesture([

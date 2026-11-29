@@ -142,35 +142,15 @@ export interface UnstampedSpec {
     /** 它带的 blob 里面的哪几块。 */
     readonly areas?: readonly string[];
 }
-/** 一种类型里derivedEditTime 列（第 62 刀，2026-11-27 Claude Opus 5.5；名字暂定）：从真相算得出来、只在程序开着时有的几列。
- *  在戳这件事上是普通的列（写了照样换戳；和 unstamped 两张清单互不相干）。第 66 刀起：打开文件不建，进编辑态（enterEditTime）时从真相建、出编辑态时拿掉，都不是一步。
- *  名单上按类型一行（derivedEditTime:<类型>）：拍照 = photo(现在表里的这几列)，从头算 = photo(build())；两边都没有这几列 = null。 */
-export interface DerivedEditTimeSpec {
-    /** 这几列："<domain>.<列名>"。 */
-    readonly columns: readonly string[];
-    /** 从真相从头算：按 domain 交那几列（长度照那张表现在的末尾）；那张表在、登记了的列就都得交；表不在的 domain 不交。
-     *  读不懂 = 一句原因（不装这几列；东西照样在）。只许读 reader 里的真相，不许读这几列自己。
-     *  null = 这一样东西没有这几列（同一类型里不是每一样都有：第 62 刀第 2 步，定义里只有网格体有邻接）；不算读不懂。 */
-    build(reader: AssetReader, guid: Guid): Readonly<Record<string, readonly ColumnInit[]>> | string | null;
-    /** 拍照：cells(domain, 列名) = 那一列的格（没有这一列 = null）。普通的 JSON；同样的内容拍出来逐字一样。 */
-    photo(reader: AssetReader, guid: Guid, cells: (domain: string, column: string) => DerivedEditTimeCells | null): Json;
-}
-/** 一列的格：data 照行号 × 宽；has = 带「有没有」的列每行一格，不带 = null。 */
-export interface DerivedEditTimeCells {
-    readonly data: ArrayLike<number>;
-    readonly has: ArrayLike<number> | null;
-}
 export interface AssetWorkpieceOptions {
     readonly sources: Sources;
     /** 类型的名字（第八刀第 1 节：只是名字的清单；哪种类型能带什么，这一层不管）。 */
     readonly types: readonly string[];
     /** 按类型：不算改过的地方。没给 = 每一处都算改过。类型没登记、样子不对 = 构造时抛。 */
     readonly unstamped?: Readonly<Record<string, UnstampedSpec>>;
-    /** 按类型：derivedEditTime 列（见 DerivedEditTimeSpec）。没给 = 没有。类型没登记、样子不对、和 unstamped 的列重了 = 构造时抛。 */
-    readonly derivedEditTime?: Readonly<Record<string, DerivedEditTimeSpec>>;
     /** 按类型：内置列（"<domain>.<列名>"；user 2026-11-28 定名，Claude Fable 5.2）——这种类型的东西读不读得懂靠的那几列。
-     *  这一层只管一件事：删不掉（removeColumn = 拒，和在不在编辑态无关；类型也就改不了，改类型只有删了再加一条路）。整张表拿掉不拦。
-     *  不保证「一定有」：缺了由读它的那一层说读不懂。类型没登记、样子不对、和 derivedEditTime 的列重了 = 构造时抛。 */
+     *  这一层只管一件事：删不掉（removeColumn = 拒；类型也就改不了，改类型只有删了再加一条路）。整张表拿掉不拦。
+     *  不保证「一定有」：缺了由读它的那一层说读不懂。类型没登记、样子不对 = 构造时抛。 */
     readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
     readonly commands: CommandTable<AssetWriter>;
     readonly rules?: readonly Rule[];
@@ -185,8 +165,8 @@ export declare class AssetWorkpiece {
     readonly history: History;
     /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
     readonly derived: DerivedDataSubscribers;
-    /** 不是 DerivedData、所以不上名单，由 document 另外拿着的几行（上岸表第 93 件；不是给上面用的口）：按类型的编辑态的列 derivedEditTime:<类型>（第 95 件退役）、
-     *  行号反查 RowReferrers。每行照老名单的样子：rebuild = 历史作废时叫；snapshot / scratch = 两张照片，document 的开发检查比。 */
+    /** 不是 DerivedData、所以不上名单，由 document 另外拿着的几行（上岸表第 93 件；不是给上面用的口）：现在只有行号反查 RowReferrers
+     *  （编辑态的列那一行上岸表第 95 件退役了）。每行照老名单的样子：rebuild = 历史作废、全部扔掉时叫；snapshot / scratch = 两张照片，document 的开发检查比。 */
     readonly _heldByDocument: readonly {
         readonly name: string;
         rebuild(): void;
@@ -202,8 +182,6 @@ export declare class AssetWorkpiece {
     };
     /** 按类型：不算改过的地方（构造时给的那一份，冻住的）。 */
     readonly unstamped: Readonly<Record<string, UnstampedSpec>>;
-    /** 第 62 刀：按类型，derivedEditTime 列名（"<domain>.<列名>"；构造时给的那一份）。写出文件的那一层照它跳过。 */
-    readonly derivedEditTime: Readonly<Record<string, readonly string[]>>;
     /** 按类型，内置列名（"<domain>.<列名>"；构造时给的那一份）。 */
     readonly builtinColumns: Readonly<Record<string, readonly string[]>>;
     constructor(opts: AssetWorkpieceOptions);
@@ -218,12 +196,10 @@ export declare class AssetWorkpiece {
     _afterChanges(fn: (c: AssetChanges) => void): () => void;
     /** 有一步开着。 */
     get busy(): boolean;
-    /** 进编辑态：没有一步开着才能叫（开着 = 抛）。从真相建它的派生列放进表（不是一步、不进账）；建不出来 = 不进、一列不装，交回原因。已经在 = 什么都不做。锁着的也能进。 */
-    enterEditTime(guid: Guid): string | null;
-    /** 出编辑态：没有一步开着才能叫。从单子拿掉，派生列从表里拿掉（不是一步、不进账）。不在 = 什么都不做。 */
-    leaveEditTime(guid: Guid): void;
-    /** 现在单子上有谁（照 GUID 排）。 */
-    editTimeThings(): Guid[];
+    /** 现在哪几样东西建着行号反查（照 GUID 排，不重）。代价 = 挂着的行号列的列数。 */
+    thingsWithRowReferrers(): Guid[];
+    /** 放掉这一样东西的行号反查（它名下每张表的每个行号列建着的那一份）。没有一步开着才能叫（开着 = 抛）；没建着、东西不在 = 什么都不做。 */
+    releaseRowReferrers(guid: Guid): void;
     /** 大刀第十六刀第 2 节、第二十三刀第 2 节：开一本「哪些东西的哪里被写过」的账。want 说要哪几栏（至少一样）：
      *  json = JSON（保留的键上的不列）；tables = 表和表的说明；blob = 字节。没要的那几个容器不开账、不花钱。
      *  四个容器各开各的账，take 时按东西并起来；表名照 <GUID>/<domain> 翻成东西和 domain（只在这个文件里拼）。 */

@@ -26,6 +26,6 @@ export declare class CannotWriteError extends Error {
 }
 /** 这样东西要不要写 geometry.safetensors：有至少一张表、或者有说明。 */
 export declare function hasGeometry(r: AssetReader, guid: Guid): boolean;
-/** 内存里一样东西的几何 → 字节。skip = 不写的列（"<domain>.<列名>"；第 62 刀：这一类的derivedEditTime 列）。每一列都写，不算改过的列也照写（大刀第三十五刀：选区进文件；以前按 aw.unstamped 跳过）。
+/** 内存里一样东西的几何 → 字节。每一列都写（上岸表第 95 件：原来按类型跳过 derivedEditTime 列的 skip 没有了），不算改过的列也照写（大刀第三十五刀：选区进文件；以前按 aw.unstamped 跳过）。
  *  写不出来 = 抛 CannotWriteError（点名哪样东西、哪一列、哪一行）。 */
-export declare function writeGeometry(r: AssetReader, guid: Guid, skip?: ReadonlySet<string>): Uint8Array;
+export declare function writeGeometry(r: AssetReader, guid: Guid): Uint8Array;

@@ -3,18 +3,18 @@
 // 2026-11-28 edited by Claude Fable 5.2（上岸表第 63 件，user：「三角形的缓存是地基里的派生数据，怎么算它不该由编辑引擎说，也不该靠编辑引擎的底座才读得了表」）：
 //   搬出编辑引擎，和缓存本身（./index.ts）住同一个目录（user 同日：按产出的东西分，src/derived-data/tri-mesh/ 里放缓存本身 +「从多边形网格怎么切」这份做法）。
 //   不再开编辑引擎的底座：直接读元婴的真相（src/document-model/asset-workpiece 的读的面），认不认得出问网格小库（lib/mesh），切面问几何算法小库（src/utilities/geometry），单位问度量衡小库（src/utilities/units）。
-//   不 import src/freeform，不读编辑时才有的那一列（corner.edge），不知道在不在编辑态——在不在编辑态，算出来的、读不懂的原因都一样。
-// 这里知道的：真相五列（lib/mesh 的 MESH_COLUMNS）、表的说明里点的单位。藏没藏、材质、平滑、选中这些列这里不认识——那是读三角形的人（显示、吸附对象）自己往上叠的。
+//   不 import src/freeform。上岸表第 95 件（edited 2026-11-29 by Claude Fable 5.2）：corner.edge 成了真相的第六列、元婴不再有编辑态；它对不对由 readMesh 查，所以这里读不懂的原因里多了它那几条。
+// 这里知道的：真相六列（lib/mesh 的 MESH_COLUMNS）、表的说明里点的单位。藏没藏、材质、平滑、选中这些列这里不认识——那是读三角形的人（显示、吸附对象）自己往上叠的。
 // 这里不知道的：留不留、什么时候问、名单、对账——那是缓存本身（./index.ts）的事；它也不 import 这个文件（它不认识任何一种几何）。
-// 什么算读不懂（build 交回原因）：在的表缺了真相列；有活着的角或面时照 lib/mesh readMesh 认不出（五列的样子、单位、每张面的角连不成正好一圈……）；
+// 什么算读不懂（build 交回原因）：在的表缺了真相列；有活着的角或面时照 lib/mesh readMesh 认不出（六列的样子、单位、每张面的角连不成正好一圈、角起头的边两头对不上……）；
 //   只有点（和边）时单位那句不对；没有点表；太大；活着的点坐标不是有限的数。
-//   边表的两条规矩（面上挨着的两点要有一行边、一对点最多一行边）这里不查（user 11-28：不查）：那是编辑引擎建 corner.edge 时的规矩，切三角形用不到边表。
-//   搬之前不在编辑态时借底座顺手查了、在编辑态时不查；现在都不查。
+//   边表自己的规矩（一对点最多一行边、没挂在面上的边两头对不对）这里不查（user 11-28：不查）：切三角形用不到；它们在 lib/mesh 的 edgeRowsProblem，显示开底座时查。
+//   「面上挨着的两点要有一行边」现在是 corner.edge 那一格的事，readMesh 查。
 // 怎么分三种（touched）：四张表有加行 / 删行 / 列有增删、位置之外的真相列被写过、说明被写过 = 整份重算；只有 point.position 被写过 = 能补；别的列 = 没关系。
 // 怎么补（patch）：拿算的时候留下的那一列位置和现在的逐格比，真变了的点才算动过；只重算用到这些点的面（法向、三角形）和这些点的位置。
 //   比的是数、不是账，所以账多报、拖动每一帧退回再写、撤销重做，补出来的都和从头算的一样。
 //   圈不重读：能补 = 只有位置被写过，圈还是算的时候那一份（缓存里的 ringPoint）。
-//   找用到这些点的面：自己数一份「点 → 面」（第一次补的时候数，随角数；整份重算就没有了）。不问元婴的反查——那只在编辑态有。
+//   找用到这些点的面：自己数一份「点 → 面」（第一次补的时候数，随角数；整份重算就没有了）。不问元婴的反查——问了它就给这样东西建一份留着，这里只是偶尔补一次，用不着。
 //   代价（指导意见）：一趟比位置（随点数，只是比数）+ 动过的点挨着的面。整份重算 = 认一遍圈（随角数）+ 每张面切一次。
 import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { MESH_COLUMNS, meshTablesOf, readMesh, type FaceRings, type MeshTables } from "../../../lib/mesh/index.ts";
@@ -48,7 +48,7 @@ function ringsOrWhy(geo: MeshTables): FaceRings | string {
     const rm = readMesh(geo);
     return rm.kind === "unreadable" ? rm.detail : rm.rings;
   }
-  if (domains.includes("point")) {   // 没有圈可读：点的单位照 readMesh 同一条规矩查（它要五列都在，这里可以只有点）
+  if (domains.includes("point")) {   // 没有圈可读：点的单位照 readMesh 同一条规矩查（它要六列都在，这里可以只有点）
     const note = geo.note as { readonly [k: string]: unknown } | null | undefined;
     if (!note || typeof note !== "object" || note[POINT_POSITION_UNIT_KEY] !== POINT_POSITION_UNIT) return `point.position unit is not ${POINT_POSITION_UNIT}`;
   }

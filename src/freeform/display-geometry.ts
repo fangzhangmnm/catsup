@@ -20,9 +20,9 @@
 //   每次算完不留：位置换成米、每个环上位置的点、每张面的三角形，都是这一趟里的草稿。
 // 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点的位置（米）、每张面的一圈、法向、三角形不再自己算，读三角形的缓存（src/derived-data/tri-mesh，和吸附对象同一份）；
 //   这里只剩显示自己的事：藏没藏、扇内法向（平滑）、照材质分段、线。三角形的绕向由切面的函数保证，这里不再对调。
-// 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了——直接开底座（MeshView），只查三圈的列在不在（不在 = 读不懂，原因问 buildAdjacency）。
+// 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了——直接开底座（MeshView），只查真相六列在不在、边表自己的三条（上岸表第 95 件：corner.edge 成了真相，原来「原因问从头建」那一句没有了）。
 //   每张面的一圈角 = view.ringCorners；环上位置的边 = 角起头的那条边（corner.edge；面上的每条边边表里都有一行，所以没有「补出来的边」了）；
-//   边挨着的面 = 这一趟里照环上位置数两趟（CSR，照面的行号升序，同改之前）。边上的结构毛病（两头空着、指着死点）由打开时的从头建和每一步的规矩管，这里不再查。
+//   边挨着的面 = 这一趟里照环上位置数两趟（CSR，照面的行号升序，同改之前）。边上的结构毛病（两头空着、指着死点）由开底座的那一下（lib/mesh 的 edgeRowsProblem）和工件自带的行号规矩管，这里不再查。
 import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
 import { MESH_COLUMNS, markerOf, type MeshTables } from "../../lib/mesh/index.ts";   // markerOf：上岸表第 64 件搬到网格小库（吸附对象也用）
 import type { MeshView } from "./kernel/edit-mesh.ts";

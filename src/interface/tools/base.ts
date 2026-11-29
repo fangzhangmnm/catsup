@@ -110,10 +110,9 @@ export interface ToolDoc {
   /** 照自适应的规则办事用（第五十九刀）：接在最上面那一条后面跑一串；被拒交回 { refused }。 */
   runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | { readonly refused: "notAtHistoryTop" | "historyEmpty" };
   readonly writeLocked: boolean;   // 第六十刀：照办那一小段锁着时不问
-  /** 编辑态（文档现成的三个口 + 订阅）：底座自己不碰，只递给 followEditLayer（编辑态只跟着当前编辑到哪一层走）。 */
-  enterEditTime(guid: Guid): string | null;
-  leaveEditTime(guid: Guid): void;
-  editTimeThings(): Guid[];
+  /** 行号反查的放法（文档现成的两个口 + 订阅；上岸表第 95 件）：底座自己不碰，只递给 followEditLayer（只给当前编辑到的这一层留着）。 */
+  thingsWithRowReferrers(): Guid[];
+  releaseRowReferrers(guid: Guid): void;
   onChanges(fn: (c: { readonly why: string }) => void): () => void;
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
@@ -127,7 +126,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   let st: ToolState = { tool: deps.tools[0].id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, guides: [], after: null, handles: null, area: null };
   const cursors = new Set<{ changed: Set<ToolField> | null }>();
   let open = true;
-  const stopFollow = followEditLayer(doc, scene);   // 编辑态只跟着「当前编辑到哪一层」走：落定 / 撤销 / 重做之后对齐，和手势无关
+  const stopFollow = followEditLayer(doc, scene);   // 行号反查只给「当前编辑到哪一层」留着：落定 / 撤销 / 重做之后对齐，和手势无关
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
   let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean } | null = null;
   let axis: AxisState = axisBegin(1);

@@ -7,10 +7,6 @@ export interface ColumnSpec {
     readonly of?: string;
     readonly width?: number;
     readonly optional?: boolean;
-    /** 不进记录（2026-11-28 Claude Fable 5.2）：这一列是从别的列算得出来的缓存。一步之内和别的列一样（照常记账；退回记号、取消照格子放回；落定填洞照搬）；
-     *  封撤销记录时不带它（它的格、它的加减、它在列顺序里的位置都不记）。对调（撤销、重做、落定失败回滚）搬不了它，所以每一次对调开头
-     *  把容器里所有这种列从表上卸掉：容器里不会留着和别的列对不上的缓存，要它的人看到「列不在」自己从头装（loadColumns）。 */
-    readonly excludedInUndoHistory?: boolean;
 }
 /** 写之前交给核心的 where：这一下写在哪张表的哪一列。不是对着一列的写 = column 是 null。 */
 export interface ArraysWriteSite {
@@ -185,7 +181,7 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     /** @internal 现在建着反查的列在哪几张表里（表名，排好、不重）。只给上一层登记名单、对账用。代价 = 挂着的行号列的列数。 */
     _revBuilt(): string[];
     /** @internal 扔掉反查：drop(表名) 说扔的那些表里，每个行号列建着的那一份放掉（下次问到重建，答案不变）。没有一步开着才能叫。
-     *  上一层在一样东西出编辑态时叫（2026-11-28 Claude Fable 5.2；user「加速用的东西只给在编辑态的装」）。代价 = 挂着的行号列的列数。 */
+     *  上一层说放的时候叫（工件的 releaseRowReferrers；上岸表第 95 件：什么时候放由壳说，这里和工件都不认识「编辑态」）。代价 = 挂着的行号列的列数。 */
     _revDropWhere(drop: (table: string) => boolean): void;
     /** devChecks：建着的每一份反查 = 从这一列从头数出来的。 */
     private _checkReverse;
@@ -266,8 +262,6 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     seal(): {
         readonly rec: Rec;
     } | null;
-    /** 对调开头：不进记录的列都卸掉（挂着的每张表、这一条记录里带着的每张表）。不进账、不进记录。 */
-    private _dropExcludedInUndoHistory;
     swap(rec: Rec): Rec;
     bytes(rec: Rec): number;
     dispose(_rec: Rec): void;

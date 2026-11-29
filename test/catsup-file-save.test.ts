@@ -12,7 +12,6 @@ import { registerAssetCommands } from "../src/document-model/asset-commands/inde
 import type { AssetWriter } from "../src/document-model/asset-workpiece/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { registerFreeformCommands } from "../src/freeform/commands.ts";
-import { ADJACENCY_DERIVED_EDIT_TIME } from "../src/freeform/adjacency.ts";
 import { doCall } from "./gesture-kit.ts";
 
 const throwsLike = (f: () => unknown, re: RegExp, what: string): void => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}：${e === null ? "没抛" : String(e)}`); };
@@ -78,7 +77,7 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("manifest.json")!), '{"contract":13,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
+    eq(dec((await s.files()).get("manifest.json")!), '{"contract":14,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });
@@ -171,7 +170,6 @@ describe("第五刀第 8 条：压实改号", () => {
   });
   it("删一行有人指着的点 = 落定那一下被工件自带的规矩 index 拒（钉的时候抛那一条在排版那一段测：规矩关不掉，从公开的面到不了）", async () => {
     const f = await openClean(files());
-    f.workpiece.enterEditTime(gid(1));   // 2026-11-28：不在编辑态不能加行删行；没有壳的测试自己进
     const x = openStep(f); del(x, gid(1), "pt", [4]);
     let e: unknown = null; try { x.commit(); } catch (y) { e = y; }
     assert(e instanceof RuleRefusedError && /refused by rules: index \(.*\): ed\.v row 0: 4 is not a live row of pt/.test(String(e)), String(e));
@@ -214,7 +212,6 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
           "fc.lab": T("F64", [NF], range(NF, 300)), "fc.e": T("I32", [NF, 3], Array.from({ length: NF * 3 }, () => int(NE))), "fc.e.has": T("BOOL", [NF], new Array(NF).fill(1)),
         }, { index_of: '{"ed.o":"pt","ed.v":"pt","fc.e":"ed"}' }),
       }));
-      f.workpiece.enterEditTime(gid(1));   // 2026-11-28：不在编辑态不能加行删行；没有壳的测试自己进
       const r = f.workpiece.reader;
       /** 指着 kind 那一行的格子：[种类, 列, 行, 第几个]。 */
       const pointing = (kind: string, row: number): [string, string, number, number][] => {
@@ -356,7 +353,7 @@ function geometryLook(rd: import("../src/document-model/asset-workpiece/index.ts
 describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开前后一样）", () => {
   it("空定义 → 加方块 → 环切 → 挤出 → 挪点 → 删一张面；每一步都单独落定、lib/mesh 认得出；存了再开逐样一样", async () => {
     const reg = new CommandRegistry<AssetWriter>(); commands(reg.table); registerAssetCommands(reg); registerFreeformCommands(reg);
-    const f = create(opts({ commands: reg.table, derivedEditTime: { definitions: ADJACENCY_DERIVED_EDIT_TIME } }), { conventions: { unit: "m" }, writtenBy: "catsup-file-save.test" }), r = f.workpiece.reader, G = gid(1);
+    const f = create(opts({ commands: reg.table }), { conventions: { unit: "m" }, writtenBy: "catsup-file-save.test" }), r = f.workpiece.reader, G = gid(1);
     const live = (d: string) => { const t = r.table(G, d)!, out: number[] = []; for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
     const step = (name: string, args: Record<string, unknown>) => {
       const got = doCmd(f, name, { guid: G, ...args }) as { points: number[]; edges: number[]; faces: number[] };
@@ -367,7 +364,6 @@ describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开
     doCmd(f, "asset.add", { guid: G, type: "definitions", properties: { name: "box" } });
     const box = step("mesh.addPrimitive", { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
     eq(box.faces.length, live("face").length, "加进来的面就是表里全部的面");
-    eq(String(f.workpiece.enterEditTime(G)), "null", "新建的东西不算在编辑态；接着改它先进");
     const loop = step("mesh.cutLoop", { edge: box.edges[0] });
     assert(live("face").length > box.faces.length && loop.points.length > 0, "环切多出面和点");
     const up = step("mesh.extrudeRegion", { faces: [live("face")[0]], offset: [0, 0, 0.5] });
@@ -378,7 +374,6 @@ describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开
     eq(live("face").length, before - 1, "删掉一张面");
     const s = f.freeze({ full: true }), files = await s.files(); f.confirm(s);
     const back = await openClean(new Map(files));
-    f.workpiece.leaveEditTime(G);   // 派生的列不进文件：出了编辑态再比
     eq(geometryLook(back.workpiece.reader, G), geometryLook(r, G), "存了再开逐样一样（按元素比：存盘压掉死行、行号会重排，列按名字排）");
     const m2 = readMesh(meshTablesOf(back.workpiece.reader, G));
     assert(m2.kind !== "unreadable", "再开的也认得出");

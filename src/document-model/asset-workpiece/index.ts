@@ -235,33 +235,15 @@ export interface UnstampedSpec {
   readonly areas?: readonly string[];
 }
 
-/** 一种类型里derivedEditTime 列（第 62 刀，2026-11-27 Claude Opus 5.5；名字暂定）：从真相算得出来、只在程序开着时有的几列。
- *  在戳这件事上是普通的列（写了照样换戳；和 unstamped 两张清单互不相干）。第 66 刀起：打开文件不建，进编辑态（enterEditTime）时从真相建、出编辑态时拿掉，都不是一步。
- *  名单上按类型一行（derivedEditTime:<类型>）：拍照 = photo(现在表里的这几列)，从头算 = photo(build())；两边都没有这几列 = null。 */
-export interface DerivedEditTimeSpec {
-  /** 这几列："<domain>.<列名>"。 */
-  readonly columns: readonly string[];
-  /** 从真相从头算：按 domain 交那几列（长度照那张表现在的末尾）；那张表在、登记了的列就都得交；表不在的 domain 不交。
-   *  读不懂 = 一句原因（不装这几列；东西照样在）。只许读 reader 里的真相，不许读这几列自己。
-   *  null = 这一样东西没有这几列（同一类型里不是每一样都有：第 62 刀第 2 步，定义里只有网格体有邻接）；不算读不懂。 */
-  build(reader: AssetReader, guid: Guid): Readonly<Record<string, readonly ColumnInit[]>> | string | null;
-  /** 拍照：cells(domain, 列名) = 那一列的格（没有这一列 = null）。普通的 JSON；同样的内容拍出来逐字一样。 */
-  photo(reader: AssetReader, guid: Guid, cells: (domain: string, column: string) => DerivedEditTimeCells | null): Json;
-}
-/** 一列的格：data 照行号 × 宽；has = 带「有没有」的列每行一格，不带 = null。 */
-export interface DerivedEditTimeCells { readonly data: ArrayLike<number>; readonly has: ArrayLike<number> | null }
-
 export interface AssetWorkpieceOptions {
   readonly sources: Sources;
   /** 类型的名字（第八刀第 1 节：只是名字的清单；哪种类型能带什么，这一层不管）。 */
   readonly types: readonly string[];
   /** 按类型：不算改过的地方。没给 = 每一处都算改过。类型没登记、样子不对 = 构造时抛。 */
   readonly unstamped?: Readonly<Record<string, UnstampedSpec>>;
-  /** 按类型：derivedEditTime 列（见 DerivedEditTimeSpec）。没给 = 没有。类型没登记、样子不对、和 unstamped 的列重了 = 构造时抛。 */
-  readonly derivedEditTime?: Readonly<Record<string, DerivedEditTimeSpec>>;
   /** 按类型：内置列（"<domain>.<列名>"；user 2026-11-28 定名，Claude Fable 5.2）——这种类型的东西读不读得懂靠的那几列。
-   *  这一层只管一件事：删不掉（removeColumn = 拒，和在不在编辑态无关；类型也就改不了，改类型只有删了再加一条路）。整张表拿掉不拦。
-   *  不保证「一定有」：缺了由读它的那一层说读不懂。类型没登记、样子不对、和 derivedEditTime 的列重了 = 构造时抛。 */
+   *  这一层只管一件事：删不掉（removeColumn = 拒；类型也就改不了，改类型只有删了再加一条路）。整张表拿掉不拦。
+   *  不保证「一定有」：缺了由读它的那一层说读不懂。类型没登记、样子不对 = 构造时抛。 */
   readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
   readonly commands: CommandTable<AssetWriter>;
   readonly rules?: readonly Rule[];
@@ -276,8 +258,6 @@ interface Inner {
   readonly types: ReadonlySet<string>;
   /** 类型 → 不算改过的地方（查的那一份）。 */
   readonly unstamped: ReadonlyMap<string, Unstamped>;
-  /** 类型 → derivedEditTime 列（登记的那一份）。 */
-  readonly derivedEditTime: ReadonlyMap<string, DerivedEditTimeSpec>;
   /** 类型 → 内置列（"<domain>.<列名>"）。 */
   readonly builtinColumns: ReadonlyMap<string, ReadonlySet<string>>;
   /** 用过的 domain（只增不减）。 */
@@ -330,29 +310,8 @@ function makeUnstamped(raw: unknown, types: ReadonlySet<string>): { pub: Readonl
   return { pub: Object.freeze(pub), map };
 }
 
-/** 构造时查derivedEditTime 列的样子、冻住。 */
-function makeDerivedEditTime(raw: unknown, types: ReadonlySet<string>, unstamped: ReadonlyMap<string, Unstamped>): Map<string, DerivedEditTimeSpec> {
-  const map = new Map<string, DerivedEditTimeSpec>();
-  if (raw === undefined) return map;
-  const bad: (m: string) => never = (m) => { throw new Error(`AssetWorkpiece: derivedEditTime: ${m}`); };
-  if (!isPlainObject(raw)) bad("a plain object of type → { columns, build, photo }");
-  for (const t of Object.keys(raw as object)) {
-    if (!types.has(t)) bad(`type ${JSON.stringify(t)} is not registered`);
-    const sp = (raw as Record<string, unknown>)[t] as Record<string, unknown>;
-    if (!sp || typeof sp !== "object") bad(`${t}: an object of { columns, build, photo }`);
-    if (typeof sp.build !== "function" || typeof sp.photo !== "function") bad(`${t}: build and photo are functions`);
-    const cs = sp.columns;
-    if (!Array.isArray(cs) || !cs.length || cs.some((x) => typeof x !== "string" || !(x.indexOf(".") > 0 && x.indexOf(".") < x.length - 1 && !x.slice(0, x.indexOf(".")).includes("/")))) bad(`${t}: columns is a non-empty list of "<domain>.<column>" strings`);
-    if (new Set(cs as string[]).size !== cs.length) bad(`${t}: a column is listed twice`);
-    const us = unstamped.get(t);
-    for (const c of cs as string[]) if (us?.columns.has(c)) bad(`${t}: ${c} is also in unstamped (the two lists do not share columns)`);
-    const build = sp.build as DerivedEditTimeSpec["build"], photo = sp.photo as DerivedEditTimeSpec["photo"];
-    map.set(t, Object.freeze({ columns: Object.freeze((cs as string[]).slice()), build: (r: AssetReader, g: Guid) => build(r, g), photo: (r: AssetReader, g: Guid, c: Parameters<DerivedEditTimeSpec["photo"]>[2]) => photo(r, g, c) }));
-  }
-  return map;
-}
 /** 构造时查内置列的样子。 */
-function makeBuiltinColumns(raw: unknown, types: ReadonlySet<string>, det: ReadonlyMap<string, DerivedEditTimeSpec>): Map<string, ReadonlySet<string>> {
+function makeBuiltinColumns(raw: unknown, types: ReadonlySet<string>): Map<string, ReadonlySet<string>> {
   const map = new Map<string, ReadonlySet<string>>();
   if (raw === undefined) return map;
   const bad: (m: string) => never = (m) => { throw new Error(`AssetWorkpiece: builtinColumns: ${m}`); };
@@ -362,54 +321,9 @@ function makeBuiltinColumns(raw: unknown, types: ReadonlySet<string>, det: Reado
     const cs = (raw as Record<string, unknown>)[t];
     if (!Array.isArray(cs) || !cs.length || cs.some((x) => typeof x !== "string" || !(x.indexOf(".") > 0 && x.indexOf(".") < x.length - 1 && !x.slice(0, x.indexOf(".")).includes("/")))) bad(`${t}: a non-empty list of "<domain>.<column>" strings`);
     if (new Set(cs as string[]).size !== cs.length) bad(`${t}: a column is listed twice`);
-    for (const c of cs as string[]) if (det.get(t)?.columns.includes(c)) bad(`${t}: ${c} is also a derivedEditTime column (a derived column is not built in)`);
     map.set(t, new Set(cs as string[]));
   }
   return map;
-}
-const splitCol = (full: string): [string, string] => { const i = full.indexOf("."); return [full.slice(0, i), full.slice(i + 1)]; };
-/** 这样东西现在表里的derivedEditTime 列；一列都没有 = null。 */
-function derivedEditTimeNow(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec): ((domain: string, column: string) => DerivedEditTimeCells | null) | null {
-  let any = false;
-  for (const full of sp.columns) { const [d, c] = splitCol(full); const t = inner.tables.table(`${guid}/${d}`); if (t && t.columns().some((x) => x.name === c)) { any = true; break; } }
-  if (!any) return null;
-  return (d, c) => {
-    const t = inner.tables.table(`${guid}/${d}`);
-    if (!t || !t.columns().some((x) => x.name === c)) return null;
-    return { data: t.column(c), has: t.has(c) };
-  };
-}
-/** 放进表的派生列一律带「不进记录」（2026-11-28 Claude Fable 5.2）。 */
-function excludedCols(cs: readonly ColumnInit[]): ColumnInit[] { return cs.map((c) => ({ ...c, spec: { ...c.spec, excludedInUndoHistory: true } })); }
-/** 这样东西现在表里挂着的派生列，按 domain（第 66 刀：出编辑态时拿掉、进之前清干净用）。 */
-function derivedEditTimePresent(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const full of sp.columns) {
-    const [d, c] = splitCol(full), t = inner.tables.table(`${guid}/${d}`);
-    if (t && t.columns().some((x) => x.name === c)) { const l = out.get(d) ?? []; l.push(c); out.set(d, l); }
-  }
-  return out;
-}
-/** build 交回来的查成 cells；交回来的不对（不是登记的列、表不在、登记了的列少交了）= 抛。一列都没有 = null。 */
-function derivedEditTimeBuilt(inner: Inner, guid: Guid, sp: DerivedEditTimeSpec, b: Readonly<Record<string, readonly ColumnInit[]>>): Map<string, ColumnInit[]> {
-  const where = `AssetWorkpiece derivedEditTime ${String(guid)}`;
-  if (!isPlainObject(b)) throw new Error(`${where}: build returns { <domain>: ColumnInit[] } or a reason string`);
-  const want = new Set(sp.columns), out = new Map<string, ColumnInit[]>();
-  for (const d of Object.keys(b)) {
-    const cs = b[d];
-    if (!Array.isArray(cs)) throw new Error(`${where}: build: ${d} is a list of columns`);
-    if (!inner.tables.table(`${guid}/${d}`)) throw new Error(`${where}: build gave columns for domain ${d}, which this asset has no table for`);
-    for (const c of cs) {
-      const name = c?.spec?.name;
-      if (typeof name !== "string" || !want.has(`${d}.${name}`)) throw new Error(`${where}: build gave ${d}.${String(name)}, which is not a registered derivedEditTime column`);
-    }
-    out.set(d, cs.slice());
-  }
-  for (const full of sp.columns) {
-    const [d, c] = splitCol(full);
-    if (inner.tables.table(`${guid}/${d}`) && !(out.get(d) ?? []).some((x) => x.spec.name === c)) throw new Error(`${where}: build did not give ${full} (the table is there)`);
-  }
-  return out;
 }
 /** 这样东西的类型的清单；这样东西不在、类型没清单 = undefined（= 每一处都算改过）。 */
 function unstampedOf(inner: Inner, guid: unknown): Unstamped | undefined {
@@ -657,8 +571,8 @@ export class AssetWorkpiece {
   readonly history: History;
   /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
   readonly derived = new DerivedDataSubscribers();
-  /** 不是 DerivedData、所以不上名单，由 document 另外拿着的几行（上岸表第 93 件；不是给上面用的口）：按类型的编辑态的列 derivedEditTime:<类型>（第 95 件退役）、
-   *  行号反查 RowReferrers。每行照老名单的样子：rebuild = 历史作废时叫；snapshot / scratch = 两张照片，document 的开发检查比。 */
+  /** 不是 DerivedData、所以不上名单，由 document 另外拿着的几行（上岸表第 93 件；不是给上面用的口）：现在只有行号反查 RowReferrers
+   *  （编辑态的列那一行上岸表第 95 件退役了）。每行照老名单的样子：rebuild = 历史作废、全部扔掉时叫；snapshot / scratch = 两张照片，document 的开发检查比。 */
   readonly _heldByDocument: readonly { readonly name: string; rebuild(): void; snapshot(): Json; scratch(): Json }[];
   /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
   readonly load: {
@@ -666,12 +580,9 @@ export class AssetWorkpiece {
     table(guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): void;
     blob(guid: Guid, blob: WorkpieceBlob): void;
     tableNotes(guid: Guid, notes: Readonly<Record<string, string>>): void;
-    // 第 66 刀：load.derivedEditTime 去掉了——打开文件不建任何派生列；进编辑态（enterEditTime）时才建。
   };
   /** 按类型：不算改过的地方（构造时给的那一份，冻住的）。 */
   readonly unstamped: Readonly<Record<string, UnstampedSpec>>;
-  /** 第 62 刀：按类型，derivedEditTime 列名（"<domain>.<列名>"；构造时给的那一份）。写出文件的那一层照它跳过。 */
-  readonly derivedEditTime: Readonly<Record<string, readonly string[]>>;
   /** 按类型，内置列名（"<domain>.<列名>"；构造时给的那一份）。 */
   readonly builtinColumns: Readonly<Record<string, readonly string[]>>;
   readonly #wp: Workpiece;
@@ -696,13 +607,11 @@ export class AssetWorkpiece {
     }
     const us = makeUnstamped(opts.unstamped, types);
     this.unstamped = us.pub;
-    const det = makeDerivedEditTime(opts.derivedEditTime, types, us.map);
-    this.derivedEditTime = Object.freeze(Object.fromEntries([...det].map(([t, sp]) => [t, sp.columns])));
-    const builtin = makeBuiltinColumns(opts.builtinColumns, types, det);
+    const builtin = makeBuiltinColumns(opts.builtinColumns, types);
     this.builtinColumns = Object.freeze(Object.fromEntries([...builtin].map(([t, cs]) => [t, Object.freeze([...cs])])));
     const wp = new Workpiece(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {});
     const inner: Inner = {
-      wp, types, unstamped: us.map, derivedEditTime: det, builtinColumns: builtin, domains: new Set(),
+      wp, types, unstamped: us.map, builtinColumns: builtin, domains: new Set(),
       assets: new JsonStore(wp, STORES.assets, opts.devChecks === true ? { devChecks: true } : {}),
       // 行号列指着同一样东西里的那张表：表名 = GUID + "/" + 那种图元；这句命名规则交给容器，谁指着谁由它自己记
       tables: new Arrays(wp, STORES.tables, { devChecks: opts.devChecks === true, indexTarget: (table, of) => table.slice(0, table.indexOf("/") + 1) + of }),
@@ -730,7 +639,7 @@ export class AssetWorkpiece {
     };
     // 门：写之前先问门，让 = 走；不让 = 这一下不算改过才放行。撤销、重做之前同样先问；不让 = 那一条改过（或者没记）才拦
     wp.writeHook = (store, where, what) => {
-      if (store === STORES.tables) this.#topologyGate(where as ArraysWriteSite, what);
+      if (store === STORES.tables) this.#builtinColumnGate(where as ArraysWriteSite, what);
       const g = this.#gate;
       if (!g) return;
       const why = g(what);
@@ -749,23 +658,6 @@ export class AssetWorkpiece {
       const kept = this.#sorted; this.#sorted = null;
       const t = kept && kept.ch === ch ? kept.t : translate(inner, ch);
       // 改过的、落定之后还在的换戳（照 GUID 排，assets 本来就是排好的）；any = 有没有任何东西改过（删掉一样东西也算）
-      // 派生列只给在编辑态的东西留着（2026-11-28 Claude Fable 5.2；user 定：这一步里新建的东西，派生列只活到落定、它不算在编辑态）：
-      //   这一步碰过的、不在编辑态的东西，表上带「不进记录」的列在这里拿掉（一步里的写，照常记账、不进记录）。
-      //   带「不进记录」的列不是这样东西的类型登记过的派生列 = 抛（这一步不成）：撤销管不到的列只许是登记在册、从真相算得出来的那几列。
-      for (const [guid] of t.assets) {
-        const dd = inner.assets.get(guid) as AssetDoc | undefined;
-        if (!dd) continue;
-        const sp = inner.derivedEditTime.get(dd._type), keep = this.#editing.has(guid);
-        for (const dm of inner.domains) {
-          const tb = inner.tables.table(`${guid}/${dm}`);
-          if (!tb) continue;
-          for (const c of tb.columns()) {
-            if (!c.excludedInUndoHistory) continue;
-            if (!sp || !sp.columns.includes(`${dm}.${c.name}`)) throw new Error(`commit: ${guid} ${dm}.${c.name} is marked excludedInUndoHistory but is not a registered derivedEditTime column of type ${dd._type}`);
-            if (!keep) tb.removeColumn(pass, c.name);
-          }
-        }
-      }
       const gs: Guid[] = [];
       let any = false;
       for (const [guid, a] of t.assets) if (a.stamped) { any = true; if (inner.assets.has(guid)) gs.push(guid); }
@@ -781,11 +673,6 @@ export class AssetWorkpiece {
     };
     this.reader = Object.freeze(new Reader(inner));
     this.writer = Object.freeze(new Writer(inner));
-    // 第一个订阅：别的订阅的人读到的已经是重装好的
-    wp.onChanges((c) => {
-      if (c.why === "undo" || c.why === "redo" || c.why === "cancel") this.#reinstallDerived();
-      if (c.why !== "frame") this.#dropInertReferrers();   // 落定、取消、撤销、重做之后：不在编辑态的东西身上的反查扔掉（这一步里新建的东西、填洞时问过的）
-    });
     this.gestures = new Gestures(wp, opts.commands, this.writer);
     this.history = wp.history;
     const idle = (what: string) => { if (wp.open) throw new Error(`load ${what}: a step is open`); };
@@ -826,35 +713,15 @@ export class AssetWorkpiece {
       },
     });
     const held: { readonly name: string; rebuild(): void; snapshot(): Json; scratch(): Json }[] = [];
-    // 第 62 刀：按类型一行（上岸表第 93 件起不上名单，document 另外拿着）：拍照 = 现在表里的；从头算 = build 的。两边一样东西一样东西对（照 guid 排）
-    for (const [type, sp] of det) {
-      const shot = (built: boolean): Json => {
-        const r = this.reader, out: Record<string, Json> = {};
-        for (const g of [...r.guids()].sort()) {
-          if ((r.find(g, ["_type"]) as unknown) !== type) continue;
-          if (!this.#editing.has(g)) {   // 不在编辑态的东西身上不该有派生列（discard = leaveEditTime）：两步之间还有 = 现在的那一边交出来，从头算的那一边没有，对账就红。一步之内不查（这一步新建的东西到落定才收）
-            if (!built && !this.#wp.open) { const now = derivedEditTimeNow(inner, g, sp); if (now) out[g] = sp.photo(r, g, now); }
-            continue;
-          }
-          if (!built) { const now = derivedEditTimeNow(inner, g, sp); out[g] = now ? sp.photo(r, g, now) : null; continue; }
-          const b = sp.build(r, g);
-          if (b === null || typeof b === "string") { out[g] = null; continue; }
-          const m = derivedEditTimeBuilt(inner, g, sp, b);
-          if (![...m.values()].some((cs) => cs.length)) { out[g] = null; continue; }
-          out[g] = sp.photo(r, g, (dm, c) => { const x = m.get(dm)?.find((y) => y.spec.name === c); return x ? { data: x.data, has: x.has ?? null } : null; });
-        }
-        return out;
-      };
-      held.push(Object.freeze({ name: `derivedEditTime:${type}`, rebuild: () => {}, snapshot: () => shot(false), scratch: () => shot(true) }));
-    }
     // 容器的行号反查（谁指着这一行）不上名单（上岸表第 93 件，2026-11-29 Claude Fable 5.2；user：「行号反查不上 DerivedList，由 document 另外拿着」）：
-    //   它是容器在写的路上维护的索引，不是继承 DerivedData 的派生数据。只给在编辑态的东西留着，出编辑态、落定、撤销、重做之后别的都扔掉。
-    //   它对不对由容器自己的开发检查比；这一行只看「不在编辑态的东西身上还建着没有」：现在的 = 两步之间还建着反查、又不在编辑态的表；从头算的 = 没有。一步之内不查。
+    //   它是容器在写的路上维护的索引，不是继承 DerivedData 的派生数据。哪一样东西的被问到就建、建了就留着；什么时候放由上面说（releaseRowReferrers；
+    //   上岸表第 95 件：元婴不再认识「编辑态」，原来「只给在编辑态的留着」那条放法和对它的检查没有了）。
+    //   它对不对由容器自己的开发检查比，这一行没有可比的照片（两张都是 null）；留在这里是为了历史作废、全部扔掉时叫得到它。
     held.push(Object.freeze({
       name: "RowReferrers",
       rebuild: (): void => { if (!this.#wp.open) inner.tables._revDropWhere(() => true); },
-      snapshot: (): Json => (this.#wp.open ? [] : inner.tables._revBuilt().filter((t) => !this.#editingTable(t))),
-      scratch: (): Json => [],
+      snapshot: (): Json => null,
+      scratch: (): Json => null,
     }));
     this._heldByDocument = Object.freeze(held);
   }
@@ -889,82 +756,27 @@ export class AssetWorkpiece {
   }
   /** 有一步开着。 */
   get busy(): boolean { return this.#wp.open !== null; }
-  // ---- 第 66 刀（2026-11-28 Claude Opus 5.5，catsup小弟二号）：编辑态 ----
-  // 「在编辑态的东西」的单子：只住在这一次打开里（不进文件、不进撤销、不换戳、不算改过）。工件只把它当「加速用的装着 / 没装」；「编辑」是壳的词，壳来叫。
-  //   在单子上 ⇔ 派生列在表里（类型登记了派生列的话）。这一步里新建的东西不算在编辑态：它的派生列落定时拿掉。派生列带「不进记录」：撤销记录里没有它，撤销重做之后从真相重装。
-  readonly #editing = new Set<Guid>();
-  /** 进编辑态：没有一步开着才能叫（开着 = 抛）。从真相建它的派生列放进表（不是一步、不进账）；建不出来 = 不进、一列不装，交回原因。已经在 = 什么都不做。锁着的也能进。 */
-  enterEditTime(guid: Guid): string | null {
-    if (this.#wp.open) throw new Error(`enterEditTime ${String(guid)}: a step is open`);
-    needGuid(guid, "enterEditTime");
-    const inner = this.#in, d = inner.assets.get(guid) as AssetDoc | undefined;
-    if (!d) throw new Error(`enterEditTime: ${guid} is not here`);
-    if (this.#editing.has(guid)) return null;
-    const sp = inner.derivedEditTime.get(d._type);
-    if (sp) {
-      const b = sp.build(this.reader, guid);
-      if (typeof b === "string") return b;
-      const built = b === null ? new Map<string, ColumnInit[]>() : derivedEditTimeBuilt(inner, guid, sp, b);   // 先查完再动
-      for (const [dm, cs] of derivedEditTimePresent(inner, guid, sp)) inner.tables.unloadColumns(`${guid}/${dm}`, cs);   // 不该有；有就清掉重建
-      for (const [dm, cs] of built) inner.tables.loadColumns(`${guid}/${dm}`, excludedCols(cs));
-    }
-    this.#editing.add(guid);
-    return null;
+  // ---- 行号反查的放法（上岸表第 95 件，2026-11-29 Claude Fable 5.2；user：「由壳来说」、放法选的是「壳每次对齐时放掉别的」） ----
+  // 容器的行号反查（谁指着这一行）大约和一样东西的真相一样大。被问到就建、建了就留着；工件不知道哪一样还用得着，所以放不放由上面说：
+  //   问「现在哪几样东西建着」、说「放掉这一样的」。放了只是下次问到重建，答案不变。历史作废、全部扔掉时整个放掉（_heldByDocument 那一行）。
+  /** 现在哪几样东西建着行号反查（照 GUID 排，不重）。代价 = 挂着的行号列的列数。 */
+  thingsWithRowReferrers(): Guid[] {
+    const out = new Set<Guid>();
+    for (const t of this.#in.tables._revBuilt()) { const n = parseTableName(t); if (n) out.add(n.guid); }
+    return [...out].sort(byStr);
   }
-  /** 撤销、重做、取消发布时（2026-11-28 Claude Fable 5.2）：对调把不进记录的列都卸掉了（容器的规矩），在编辑态的东西从真相重装。
-   *  不在了的东西从单子上拿掉；真相建不出来 = 出编辑态、一列不装（工件不替人修）。列还在（没对调过的取消）= 不动。 */
-  #reinstallDerived(): void {
-    const inner = this.#in;
-    for (const g of [...this.#editing]) {
-      const d = inner.assets.get(g) as AssetDoc | undefined;
-      if (!d) { this.#editing.delete(g); continue; }
-      const sp = inner.derivedEditTime.get(d._type);
-      if (!sp || derivedEditTimePresent(inner, g, sp).size) continue;
-      const b = sp.build(this.reader, g);
-      if (typeof b === "string") { this.#editing.delete(g); continue; }
-      if (b !== null) for (const [dm, cs] of derivedEditTimeBuilt(inner, g, sp, b)) inner.tables.loadColumns(`${g}/${dm}`, excludedCols(cs));
-    }
+  /** 放掉这一样东西的行号反查（它名下每张表的每个行号列建着的那一份）。没有一步开着才能叫（开着 = 抛）；没建着、东西不在 = 什么都不做。 */
+  releaseRowReferrers(guid: Guid): void {
+    if (this.#wp.open) throw new Error(`releaseRowReferrers ${String(guid)}: a step is open`);
+    needGuid(guid, "releaseRowReferrers");
+    this.#in.tables._revDropWhere((t) => parseTableName(t)?.guid === guid);
   }
-  /** 出编辑态：没有一步开着才能叫。从单子拿掉，派生列从表里拿掉（不是一步、不进账）。不在 = 什么都不做。 */
-  leaveEditTime(guid: Guid): void {
-    if (this.#wp.open) throw new Error(`leaveEditTime ${String(guid)}: a step is open`);
-    needGuid(guid, "leaveEditTime");
-    if (!this.#editing.delete(guid)) return;
-    this.#dropDerived(guid);
-    this.#dropInertReferrers();
-  }
-  #editingTable(table: string): boolean { const t = parseTableName(table); return t !== null && this.#editing.has(t.guid); }
-  /** 不在编辑态的东西身上的行号反查扔掉（容器下次问到重建，答案不变）。有一步开着 = 不做（取消发布可能还在一步里）。 */
-  #dropInertReferrers(): void { if (!this.#wp.open) this.#in.tables._revDropWhere((t) => !this.#editingTable(t)); }
-  // 不在编辑态不能改拓扑（user 2026-11-28；Claude Fable 5.2）。拓扑 = 加行、删行、改行号列的格。
-  //   放行：在编辑态的东西；这一步里新建的表（新建的东西、整张换掉的表）；整张表的加和拿掉（删掉一样东西、换种类）；只改数（位置、属性）。
-  //   拦在写的那一下（一格不动），不等落定。不进记录的列（派生的）不算。
-  #born: { readonly step: object; readonly tables: Set<string> } | null = null;
-  #topologyGate(w: ArraysWriteSite, what: string): void {
-    const op = what.split(" ")[2];   // 容器给的 what：「arrays <库> addTable <表>」/「arrays <库>.<表> addRows | removeRows | set <列> | …」
-    if (op === "removeColumn") {   // 内置列删不掉（和编辑态无关；这一步里新建的表也一样）。整张表拿掉走 removeTable，不经过这里
-      const t = parseTableName(w.table), type = t ? (this.#in.assets.get(t.guid) as AssetDoc | undefined)?._type : undefined;
-      if (t && type !== undefined && this.#in.builtinColumns.get(type)?.has(`${t.domain}.${w.column}`)) throw new RefusedError(what, `${t.domain}.${w.column} is a built-in column of type ${type}: it cannot be removed (remove the whole table instead)`);
-      return;
-    }
-    const step = this.#wp.open as object | null;
-    if (!step) return;
-    if (this.#born?.step !== step) this.#born = { step, tables: new Set() };
-    if (op === "addTable") { this.#born.tables.add(w.table); return; }
-    if (op === "removeTable" || op === "addColumn" || this.#born.tables.has(w.table)) return;
-    const t = parseTableName(w.table);
-    if (!t || this.#editing.has(t.guid)) return;
-    if (w.column !== null) {
-      const spec = this.#in.tables.table(w.table)?.columns().find((c) => c.name === w.column);
-      if (!spec || spec.type !== "index" || spec.excludedInUndoHistory) return;
-    }
-    throw new RefusedError(what, `${t.guid} is not in edit time: its rows and row numbers cannot change (only the thing being edited, or a table made in this step)`);
-  }
-  /** 现在单子上有谁（照 GUID 排）。 */
-  editTimeThings(): Guid[] { return [...this.#editing].filter((g) => this.#in.assets.has(g)).sort(byStr); }
-  #dropDerived(guid: Guid): void {
-    const inner = this.#in, d = inner.assets.get(guid) as AssetDoc | undefined, sp = d ? inner.derivedEditTime.get(d._type) : undefined;
-    if (sp) for (const [dm, cs] of derivedEditTimePresent(inner, guid, sp)) inner.tables.unloadColumns(`${guid}/${dm}`, cs);
+  // 内置列删不掉（user 2026-11-28）。整张表拿掉走 removeTable，不经过这里。
+  //   上岸表第 95 件：原来同一处的「不在编辑态不能改拓扑」的闸退役了（user 11-29：「不在编辑态不能改拓扑这个闸到时候可以sunset」）。
+  #builtinColumnGate(w: ArraysWriteSite, what: string): void {
+    if (what.split(" ")[2] !== "removeColumn") return;   // 容器给的 what：「arrays <库>.<表> removeColumn <列>」
+    const t = parseTableName(w.table), type = t ? (this.#in.assets.get(t.guid) as AssetDoc | undefined)?._type : undefined;
+    if (t && type !== undefined && this.#in.builtinColumns.get(type)?.has(`${t.domain}.${w.column}`)) throw new RefusedError(what, `${t.domain}.${w.column} is a built-in column of type ${type}: it cannot be removed (remove the whole table instead)`);
   }
   /** 大刀第十六刀第 2 节、第二十三刀第 2 节：开一本「哪些东西的哪里被写过」的账。want 说要哪几栏（至少一样）：
    *  json = JSON（保留的键上的不列）；tables = 表和表的说明；blob = 字节。没要的那几个容器不开账、不花钱。

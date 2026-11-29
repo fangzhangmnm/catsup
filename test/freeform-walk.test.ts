@@ -188,7 +188,6 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
     const d = maker([]);
     d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box" } } as never }]);
     d.runGesture([{ name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
-    d.enterEditTime(G);   // 2026-11-28：一步里新建的东西不算在编辑态；接着改它先进（壳在手势开头做的那一下）
     return d;
   }
   const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) && Array.from(t.has(c.name)!)])]; }));
@@ -241,7 +240,6 @@ describe("边境：行号给了两遍（2026-11-28）", () => {
     const d = maker([]);
     d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box" } } as never }]);
     d.runGesture([{ name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
-    d.enterEditTime(G);
     return d;
   }
   const xOf = (d: Document, p: number) => meshViewOf(d.reader, G as Guid)!.pointAt(p)[0];

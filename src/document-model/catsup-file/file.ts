@@ -117,7 +117,7 @@ export class CatsupFile {
       if (b && T.content === null) throw new CannotWriteError(`${g}: type ${d._type} does not carry content but it has a blob`);
       if (!T.geometry && hasGeometry(r, g)) throw new CannotWriteError(`${g}: type ${d._type} does not carry tables but it has ${r.domains(g).length ? `domains ${r.domains(g).join(", ")}` : "table notes"}`);   // 契约号 7 里不许带表（第八刀第 4 节）
       fixed.set(dir + T.main, writeMain(d));
-      if (hasGeometry(r, g)) fixed.set(dir + "geometry.safetensors", writeGeometry(r, g, new Set(this.#aw.derivedEditTime[d._type] ?? [])));
+      if (hasGeometry(r, g)) fixed.set(dir + "geometry.safetensors", writeGeometry(r, g));
       if (b) {
         // 字节当场要（第七刀第 5 节；第 73 条 W4）：钉的那一下就叫 toBytes，交出来的是这一下的字节；同步抛的也留到 files() 报
         let p: Promise<Uint8Array>;

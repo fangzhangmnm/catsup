@@ -8,9 +8,8 @@ import type { AssetReader, AssetWriter } from "../document-model/asset-workpiece
 import type { CommandRegistry } from "../document-model/command-registry/index.ts";
 import type { Tool } from "../interface/tools/tool.ts";
 import { FREEFORM_REGISTRATION } from "./commands.ts";
-import { ADJACENCY_DERIVED_EDIT_TIME } from "./adjacency.ts";
 import { STRUCTURE } from "./kernel/edit-mesh-on-asset.ts";
-import type { DerivedEditTimeSpec, Rule } from "../document-model/asset-workpiece/index.ts";
+import type { Rule } from "../document-model/asset-workpiece/index.ts";
 import { openShapeDisplay } from "./display.ts";
 import { openSnapTargets } from "../derived-data/snap-target/index.ts";
 import { MESH_SNAP_TARGET, MESH_SNAP_TARGET_TOUCHED } from "../derived-data/snap-target/from-mesh.ts";
@@ -29,12 +28,10 @@ import { KNIFE_TOOL } from "./tools/knife.ts";
 type DerivedSrc = Parameters<typeof openDerivedTriMeshes>[0] & Parameters<typeof openSnapTargets>[0];
 export interface FreeformRegistration {
   readonly name: string;
-  /** 第 62 刀：derivedEditTime 列（网格体的三圈；不进文件，打开时从真相建）。按类型。 */
-  readonly derivedEditTime: Readonly<Record<string, DerivedEditTimeSpec>>;
-  /** 内置列（2026-11-28）：真相五列，按类型。工件照它拒删。 */
+  /** 内置列（2026-11-28）：真相六列（上岸表第 95 件加了 corner.edge），按类型。工件照它拒删。 */
   readonly builtinColumns: Readonly<Record<string, readonly string[]>>;
   commands(reg: CommandRegistry<AssetWriter>): void;
-  /** 第 64 刀：几何规矩不拦落定（user 1.920），交回空的；三圈对不对只在开发时由名单那一行查。 */
+  /** 第 64 刀：几何规矩不拦落定（user 1.920），交回空的；网格认不认得出由 lib/mesh 的 readMesh 说，开发时乱走对账。 */
   rules(): readonly Rule[];
   derived(src: DerivedSrc): { readonly ShapeDisplay: ReturnType<typeof openShapeDisplay>; readonly SnapTargets: ReturnType<typeof openSnapTargets> };
 }
@@ -42,7 +39,6 @@ export interface FreeformRegistration {
 export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly Tool[] } = Object.freeze({
   registration: Object.freeze({
     name: FREEFORM_REGISTRATION.name,
-    derivedEditTime: Object.freeze({ definitions: ADJACENCY_DERIVED_EDIT_TIME }),
     builtinColumns: Object.freeze({ definitions: Object.freeze(Object.entries(STRUCTURE).flatMap(([d, cs]) => cs.map((c) => `${d}.${c}`))) }),
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],

@@ -199,13 +199,13 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     void track;
     walkDocument({ make: maker, seeds: [56], steps: 0, opening: OPENING, script, roundTripEvery: 4 });
     eq(doc !== null, true, "ran");
-    const still = [...seen].filter(([k, v]) => v.size < 2 && k !== "RowReferrers")   /* RowReferrers 拍的是「不在编辑态的东西身上剩下的反查」，没毛病时永远是空的（2026-11-28） */.map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
+    const still = [...seen].filter(([k, v]) => v.size < 2 && k !== "RowReferrers")   /* RowReferrers 没有可比的照片（两张都是 null；对不对由容器自己的开发检查比） */.map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
     eq(still.join("\n"), "", "rows on the list that never changed during the run");
   });
   // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（src/document-model/catsup-file/file.ts:117，什么都没写）——
   //   开场第 3 笔对 definitions 类型的 gid 6 跑了 asset.setBlob，活的 document 收下了，存盘那一头不收 = 活的文档里做得出来、存不出去。统筹记进欠账页、归第五十八刀；定了把下面这条换回 it。
   // 第 62 刀：统筹定「存了再开、重开从头建一样」放进这一条；换成 it 试过，照旧红在上面那一处（gid 6 带着 blob，存盘拒收），所以还是待办，查法先写进去
-  todo("第 12 条：存了再开一样；重开的那一份名单上每一行（含derivedEditTime 列那一行）存着的 = 从头建；名单上每一行从头来过一样、旧的 instance id 全死（等：setBlob 收下、存盘拒收对不上那一处）");
+  todo("第 12 条：存了再开一样；重开的那一份名单上每一行存着的 = 从头建；名单上每一行从头来过一样、旧的 instance id 全死（等：setBlob 收下、存盘拒收对不上那一处）");
   const attack12 = async () => {
     const d = last!;
     eq(d !== null, true, "the walk kept its document");
@@ -214,10 +214,8 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     eq(door.blocking.length + door.droppable.length, 0, "opening the saved file raises nothing");
     const e = door.open();
     eq(look(e), look(d), "saved then opened = the same");
-    // 第 62 刀：重开时derivedEditTime 列（三圈）是从头建的；重开的那一份名单上每一行存着的 = 从头建，derivedEditTime 列那一行和存之前那一份逐字一样
+    // 重开的那一份名单上每一行存着的 = 从头建
     for (const p of e.derived.photos()) eq(p.error === null && J(p.snapshot) === J(p.scratch), true, `reopened, row ${p.name}: what it keeps = from scratch`);
-    const det = (x: Document) => J(x.derived.photos().find((p) => p.name === "derivedEditTime:definitions")?.snapshot ?? "none");
-    eq(det(e), det(d), "the derivedEditTime columns rebuilt at reopening = the ones kept before saving");
     // 名单从头来过：测试自己另开一份名单（document 不交 rebuild），两个根的表各记下活着的 id，全部重来
     const list = new DerivedDataSubscribers(), tables = new InstanceTables({ reader: e.reader, subscribeChanges: (w) => e.subscribeChanges(w), derived: list });
     const ts = [gid(1), gid(2)].map((g) => tables.of(g));

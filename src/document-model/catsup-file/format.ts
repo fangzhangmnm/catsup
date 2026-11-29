@@ -176,10 +176,9 @@ export class CannotWriteError extends Error { constructor(m: string) { super(m);
 /** 这样东西要不要写 geometry.safetensors：有至少一张表、或者有说明。 */
 export function hasGeometry(r: AssetReader, guid: Guid): boolean { return r.domains(guid).length > 0 || r.tableNotes(guid) !== undefined; }
 
-const NONE: ReadonlySet<string> = new Set();
-/** 内存里一样东西的几何 → 字节。skip = 不写的列（"<domain>.<列名>"；第 62 刀：这一类的derivedEditTime 列）。每一列都写，不算改过的列也照写（大刀第三十五刀：选区进文件；以前按 aw.unstamped 跳过）。
+/** 内存里一样东西的几何 → 字节。每一列都写（上岸表第 95 件：原来按类型跳过 derivedEditTime 列的 skip 没有了），不算改过的列也照写（大刀第三十五刀：选区进文件；以前按 aw.unstamped 跳过）。
  *  写不出来 = 抛 CannotWriteError（点名哪样东西、哪一列、哪一行）。 */
-export function writeGeometry(r: AssetReader, guid: Guid, skip: ReadonlySet<string> = NONE): Uint8Array {
+export function writeGeometry(r: AssetReader, guid: Guid): Uint8Array {
   const notes = r.tableNotes(guid);
   if (notes && Object.prototype.hasOwnProperty.call(notes, INDEX_OF_KEY)) throw new CannotWriteError(`${guid}: a table note is keyed ${INDEX_OF_KEY}, which the file header keeps for row-number columns`);
   const domains = r.domains(guid), ixOf: [string, string][] = [];
@@ -190,7 +189,7 @@ export function writeGeometry(r: AssetReader, guid: Guid, skip: ReadonlySet<stri
     const t = r.table(guid, k)!;
     if (t.dead !== 0 || t.count !== t.end) throw new CannotWriteError(`${guid}: domain ${k} has ${t.end - t.count} dead rows (rows are only packed when a step settles; it cannot be written while a step is open)`);
     // 大刀第二十八刀（统筹 11-26）：文件里只有列，行数没地方写；有活着的行却一列都没有 = 存了再开行就没了，不许悄悄丢。
-    if (t.end > 0 && !t.columns().some((c) => !skip.has(`${k}.${c.name}`))) throw new CannotWriteError(`${guid}: domain ${k} has ${t.end} live rows but no columns, which the file cannot hold`);
+    if (t.end > 0 && !t.columns().length) throw new CannotWriteError(`${guid}: domain ${k} has ${t.end} live rows but no columns, which the file cannot hold`);
     ends.set(k, t.end);
   }
   const out = new Map<string, Tensor>();
@@ -198,7 +197,6 @@ export function writeGeometry(r: AssetReader, guid: Guid, skip: ReadonlySet<stri
     const t = r.table(guid, k)!, n = t.end;
     for (const spec of t.columns()) {
       const full = `${k}.${spec.name}`, w = spec.width ?? 1;
-      if (skip.has(full)) continue;   // 第 62 刀：derivedEditTime 列不进文件（打开时从真相重建）
       let limit = -1;
       const of = rowNumberTarget(spec);
       if (of !== null) {

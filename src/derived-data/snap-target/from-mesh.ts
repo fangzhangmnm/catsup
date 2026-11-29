@@ -3,7 +3,7 @@
 // 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点在哪、每张面的一圈、法向、三角形读三角形的缓存（../tri-mesh，和显示同一份），不自己切；
 //   这里只剩样子自己的事：藏没藏、线段、每张面的平面和平不平、把行号换成样子里的号。
 // 上岸表第 64 件（edited 2026-11-28 by Claude Fable 5.2）：搬出编辑引擎，和样子本身住同一个目录。算法一个字没改。
-//   只读元婴的真相（经网格小库 lib/mesh 的 meshTablesOf）和三角形的缓存；不 import src/freeform，不开编辑引擎的底座，不知道在不在编辑态。
+//   只读元婴的真相（经网格小库 lib/mesh 的 meshTablesOf）和三角形的缓存；不 import src/freeform，不开编辑引擎的底座。
 //   「某一列标没标」原来向显示借（src/freeform/display-geometry.ts 的 markerOf），现在两边都从网格小库拿。
 // 这里知道的：点、边两张表的活不活、边的两头（edge.point）、藏着的面 / 边那两列（face.hide_poly、edge.hide_edge）。
 import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";

@@ -1,4 +1,4 @@
-import type { AssetChanges, DocumentChangeSubscription, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, DerivedEditTimeSpec, Sources } from "../asset-workpiece/index.ts";
+import type { AssetChanges, DocumentChangeSubscription, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, Sources } from "../asset-workpiece/index.ts";
 import { type Arg, type Call, type CommandComment, type Json } from "../undo/index.ts";
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
@@ -20,8 +20,6 @@ export interface Registration {
     derived?(src: DerivedSource): {
         readonly [name: string]: unknown;
     };
-    /** 第 62 刀（2026-11-27 Claude Opus 5.5；名字暂定）：按类型，这张注册单的derivedEditTime 列（见 AssetWorkpiece 的 DerivedEditTimeSpec），原样转给工件。两张注册单登了同一种类型 = 抛。 */
-    readonly derivedEditTime?: Readonly<Record<string, DerivedEditTimeSpec>>;
     /** 按类型，这张注册单的内置列（见 AssetWorkpiece 的 builtinColumns；2026-11-28 Claude Fable 5.2），原样转给工件。两张注册单登了同一种类型 = 抛。 */
     readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
 }
@@ -106,9 +104,8 @@ export interface Document {
      *  打不开 = false，什么都没动（没有历史、最上面那一条不是命令的手势、有手势开着、被门拒了）。src/document-model/undo 抛的原样抛。
      *  取消 = 原来那一条回来（src/document-model/undo 现成的）。 */
     reopenGesture(): boolean;
-    enterEditTime(guid: Guid): string | null;
-    leaveEditTime(guid: Guid): void;
-    editTimeThings(): Guid[];
+    thingsWithRowReferrers(): Guid[];
+    releaseRowReferrers(guid: Guid): void;
     undo(): boolean;
     redo(): boolean;
     canUndo(): boolean;
@@ -133,7 +130,7 @@ export interface Document {
     readonly dependency: DepReads;
     readonly parts: PartReads;
     readonly file: Omit<CatsupFile, "workpiece">;
-    /** 派生数据的名单（转手 DerivedDataSubscribers），加上 document 另外拿着的那几行（编辑态的列、行号反查：不是 DerivedData，不上名单；上岸表第 93 件）。
+    /** 派生数据的名单（转手 DerivedDataSubscribers），加上 document 另外拿着的那一行（行号反查：不是 DerivedData，不上名单；上岸表第 93 件）。
      *  list / photos 两样都交、照名字排；photos = 每一行拍两张（第二十二刀第 3 节）。
      *  add（大刀第四十三刀）：肉身自己的派生数据建的时候登记进同一张名单（只收 DerivedData），devChecks 开着时每次发布照样比。 */
     readonly derived: {

@@ -9,7 +9,7 @@
 //   规矩从头查本身抛了 = onBroken 照样叫，problems 是 null、错放在 problemsError；这个错也进最后抛的 AggregateError（没人听 onBroken 也看得见）。
 //   edited 2026-11-25 by Claude Opus 5.5（第 3 段；第 4 段照统筹 11-25 改：原来查抛了就一个都叫不到，坏了反而没声音）
 // 规矩的 asks 那一格和「问的名字要在名单上」的检查 2026-11-29 整件删了（上岸表第 93 件；user：「规矩问的名字必须在名单上 删」）。
-//   行号反查、编辑态的列不上名单（它们不是 DerivedData），由这里另外拿着（工件的 _heldByDocument）：历史作废时叫它们的 rebuild；devChecks 开着时每次发布之后和名单一起比。
+//   行号反查不上名单（它不是 DerivedData；编辑态的列上岸表第 95 件退役了），由这里另外拿着（工件的 _heldByDocument）：历史作废时叫它们的 rebuild；devChecks 开着时每次发布之后和名单一起比。
 // 公共的对拍（第二十二刀第 3 节）：checkRules() = 规矩从头查；derived.photos() 转手名单的 photos()。devChecks 开着：每次发布之后（落定、取消、撤销、重做、
 //   发布一帧）把照片比一遍，有哪张表两张不一样、或者拍的时候抛了 = 抛（工件照它的规矩报成听的人的错）。edited 2026-11-25（第 3 段）
 // 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
@@ -18,7 +18,7 @@
 //   换最后一条 = 回到倒数第二个记号、跑新的、立记号，跑不成就把原来那一条重跑回来；退到 m = 回到第 m 个记号。
 //   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
 // src/document-model/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
-import type { AssetChanges, DocumentChangeSubscription, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, DerivedEditTimeSpec, Sources } from "../asset-workpiece/index.ts";
+import type { AssetChanges, DocumentChangeSubscription, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, Sources } from "../asset-workpiece/index.ts";
 import { CommandMisuseError, sameJson, type Arg, type Call, type CommandComment, type Gesture, type Json } from "../undo/index.ts";
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
@@ -39,8 +39,6 @@ export interface Registration {
    *  大刀第四十七刀（edited 2026-11-26 by Claude Opus 5.5，统筹定）：以前只许交那三个名字；别的也在这里登，和命令在同一张注册单里。
    *  上岸表第 78 件（edited 2026-11-29 by Claude Fable 5.2；user 11-29 同意拿掉）：「每样东西照戳留一份」的口 src.addPerAsset 没了——肉身的派生数据继承 src/derived-data/base.ts，自己订阅变动、自己登名单。 */
   derived?(src: DerivedSource): { readonly [name: string]: unknown };
-  /** 第 62 刀（2026-11-27 Claude Opus 5.5；名字暂定）：按类型，这张注册单的derivedEditTime 列（见 AssetWorkpiece 的 DerivedEditTimeSpec），原样转给工件。两张注册单登了同一种类型 = 抛。 */
-  readonly derivedEditTime?: Readonly<Record<string, DerivedEditTimeSpec>>;
   /** 按类型，这张注册单的内置列（见 AssetWorkpiece 的 builtinColumns；2026-11-28 Claude Fable 5.2），原样转给工件。两张注册单登了同一种类型 = 抛。 */
   readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
 }
@@ -102,10 +100,9 @@ export interface Document {
    *  打不开 = false，什么都没动（没有历史、最上面那一条不是命令的手势、有手势开着、被门拒了）。src/document-model/undo 抛的原样抛。
    *  取消 = 原来那一条回来（src/document-model/undo 现成的）。 */
   reopenGesture(): boolean;
-  // ---- 编辑态（第 66 刀；工件那三个口转出来，说明在 AssetWorkpiece.enterEditTime） ----
-  enterEditTime(guid: Guid): string | null;
-  leaveEditTime(guid: Guid): void;
-  editTimeThings(): Guid[];
+  // ---- 行号反查的放法（上岸表第 95 件；工件那两个口转出来，说明在 AssetWorkpiece.thingsWithRowReferrers） ----
+  thingsWithRowReferrers(): Guid[];
+  releaseRowReferrers(guid: Guid): void;
   // ---- 历史 ----
   undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
   /** 撤销历史最上面是哪一步；没有 = null（第五十刀）。落定之后要这一步的身份就问它（commitGesture 的返回不改）。 */
@@ -130,7 +127,7 @@ export interface Document {
   readonly dependency: DepReads;
   readonly parts: PartReads;
   readonly file: Omit<CatsupFile, "workpiece">;
-  /** 派生数据的名单（转手 DerivedDataSubscribers），加上 document 另外拿着的那几行（编辑态的列、行号反查：不是 DerivedData，不上名单；上岸表第 93 件）。
+  /** 派生数据的名单（转手 DerivedDataSubscribers），加上 document 另外拿着的那一行（行号反查：不是 DerivedData，不上名单；上岸表第 93 件）。
    *  list / photos 两样都交、照名字排；photos = 每一行拍两张（第二十二刀第 3 节）。
    *  add（大刀第四十三刀）：肉身自己的派生数据建的时候登记进同一张名单（只收 DerivedData），devChecks 开着时每次发布照样比。 */
   readonly derived: {
@@ -181,7 +178,6 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
     if (!isPlain(r) || typeof r.name !== "string" || !r.name) throw new Error(`${who}: a registration is { name: non-empty string, commands?, rules?, derived? }`);
     for (const k of ["commands", "rules", "derived"] as const) if (r[k] !== undefined && typeof r[k] !== "function") throw new Error(`${who}: registration ${r.name}: ${k} is a function`);
     if (names.has(r.name)) throw new Error(`${who}: two registrations named ${r.name}`);
-    if (r.derivedEditTime !== undefined && !isPlain(r.derivedEditTime)) throw new Error(`${who}: registration ${r.name}: derivedEditTime is a plain object of type → { columns, build, photo }`);
     if (r.builtinColumns !== undefined && !isPlain(r.builtinColumns)) throw new Error(`${who}: registration ${r.name}: builtinColumns is a plain object of type → list of "<domain>.<column>"`);
     names.add(r.name);
   }
@@ -205,12 +201,6 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
   if (opts.devChecks !== undefined) fo.devChecks = opts.devChecks;
   if (opts.unstamped !== undefined) fo.unstamped = opts.unstamped;
   if (opts.blobs !== undefined) fo.blobs = opts.blobs;
-  const derivedEditTime: Record<string, DerivedEditTimeSpec> = {}, detBy = new Map<string, string>();
-  for (const r of a.regs) for (const t of Object.keys(r.derivedEditTime ?? {})) {
-    if (detBy.has(t)) throw new Error(`${who}: registrations ${detBy.get(t)} and ${r.name} both give derivedEditTime columns for type ${t}`);
-    detBy.set(t, r.name); derivedEditTime[t] = r.derivedEditTime![t];
-  }
-  if (detBy.size) fo.derivedEditTime = derivedEditTime;
   const builtinColumns: Record<string, readonly string[]> = {}, bcBy = new Map<string, string>();
   for (const r of a.regs) for (const t of Object.keys(r.builtinColumns ?? {})) {
     if (bcBy.has(t)) throw new Error(`${who}: registrations ${bcBy.get(t)} and ${r.name} both give builtinColumns for type ${t}`);
@@ -430,9 +420,8 @@ class Doc implements Document {
     const g = this.#aw.gestures.open;
     if (g) throw new Error(`${what}: the gesture ${g.label} is still open`);
   }
-  enterEditTime(guid: Guid): string | null { return this.#aw.enterEditTime(guid); }
-  leaveEditTime(guid: Guid): void { this.#aw.leaveEditTime(guid); }
-  editTimeThings(): Guid[] { return this.#aw.editTimeThings(); }
+  thingsWithRowReferrers(): Guid[] { return this.#aw.thingsWithRowReferrers(); }
+  releaseRowReferrers(guid: Guid): void { this.#aw.releaseRowReferrers(guid); }
   undo(): boolean { this.#idle("undo"); return this.#aw.history.undo() !== null; }
   redo(): boolean { this.#idle("redo"); return this.#aw.history.redo() !== null; }
   canUndo(): boolean { return this.#aw.history.canUndo(); }

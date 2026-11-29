@@ -65,7 +65,7 @@ function look(d: Document): string {
   for (const g of [...r.guids()].sort()) for (const k of r.domains(g)) {
     const t = r.table(g, k)!, alive: number[] = [];
     for (let i = 0; i < t.end; i++) if (t.alive(i)) alive.push(i);
-    out.push([g, k, t.end, alive, t.columns().filter((c) => !c.excludedInUndoHistory).map((c) => [c.name, Array.from(t.column(c.name), String)])]);   // 派生列（不进记录）不是内容：进出编辑态时来来去去
+    out.push([g, k, t.end, alive, t.columns().map((c) => [c.name, Array.from(t.column(c.name), String)])]);
   }
   return JSON.stringify(out);
 }
@@ -126,7 +126,7 @@ describe("工具的底座（第三十八刀）", () => {
           else { r.base.pointer(r.P("down", x, y, mods)); if (R() < 0.5) { x += (R() - 0.5) * 60; y += (R() - 0.5) * 60; r.base.pointer(r.P("move", x, y, mods)); } r.base.pointer(r.P("up", x, y, mods)); }
           if (r.base.state.gesture) { eq(r.base.state.gesture.phase, "wait", `种子 ${seed} 第 ${g} 下：移出画布之后接着等`); r.key("Enter"); }
         }
-        if (steps(A) === before + 1) { assert(log.last !== null, `种子 ${seed} 第 ${g} 下：多了一步却没有调用`); B.enterEditTime(BOX); B.runGesture(log.last!, { label: "x" }); committed++; }   // 对照的那一份没有壳：手势之前替它进编辑态
+        if (steps(A) === before + 1) { assert(log.last !== null, `种子 ${seed} 第 ${g} 下：多了一步却没有调用`); B.runGesture(log.last!, { label: "x" }); committed++; }
         else eq(steps(A), before, `种子 ${seed} 第 ${g} 下：步数只能不变或多一步`);
         eq(look(A), look(B), `种子 ${seed} 第 ${g} 下：经底座跑和直接跑不一样`);
       }
@@ -366,6 +366,30 @@ describe("工具的底座（第三十八刀）", () => {
 });
 
 // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：几把工具共用一个值（配置表的 share）。
+// 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：元婴的行号反查被问到就建、建了就留着；哪一样还用得着由壳来说（src/interface/tools/follow-edit-layer.ts）。
+describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 件）", () => {
+  const OTHER = "00000000-0000-4000-8000-0000000000aa";
+  const prim = (g: string): Call[] => [
+    { name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "other", definition_type: "mesh" } } },
+    { name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+  ] as never;
+  it("没有壳：命令问过的那样东西，反查建了就留着；有壳：落定之后不是当前这一层的被放掉，撤销重做之后也一样；放了再改照样对", () => {
+    const B = makeDoc();
+    B.runGesture(prim(OTHER));
+    assert(B.thingsWithRowReferrers().includes(OTHER as never), `没有壳：建了就留着（${JSON.stringify(B.thingsWithRowReferrers())}）`);
+    const A = makeDoc(), r = rig(A);
+    const others = (): string => JSON.stringify(A.thingsWithRowReferrers().filter((t) => t !== BOX));
+    eq(others(), "[]", "开的时候对齐过一次");
+    A.runGesture(prim(OTHER));
+    eq(others(), "[]", "落定之后：不是当前这一层（BOX）的被放掉");
+    A.undo(); eq(others(), "[]", "撤销之后"); A.redo(); eq(others(), "[]", "重做之后");
+    A.runGesture([{ name: "mesh.deleteElements", args: { guid: OTHER, faces: [0] } }] as never);   // 放了之后再改它的拓扑：命令和填洞重新问，照样对
+    eq(others(), "[]", "再落定之后又放掉");
+    eq(look(A), (() => { B.runGesture([{ name: "mesh.deleteElements", args: { guid: OTHER, faces: [0] } }] as never); return look(B); })(), "放过反查的那一份和没放过的那一份，文档逐格一样");
+    r.base.close();
+  });
+});
+
 describe("工具选项：几把工具共用的值（share）", () => {
   it("移动里开软选择、旋转缩放跟着开；值只存在共用的那一行；同名的定义各工具写成一样", () => {
     const s1 = withOption({}, "move", "proportional", true)!;

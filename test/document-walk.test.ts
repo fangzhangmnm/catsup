@@ -83,7 +83,7 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
     d.cancelGesture();
     eq(J(d.checkRules()), "[]", "取消之后");
     const ph = d.derived.photos();
-    eq(J(ph.map((p) => [p.name, p.error])), J([["DependencyGraph", null], ["DerivedTriMesh:mesh", null], ["Instances", null], ["PartGraph", null], ["RowReferrers", null], ["SnapTarget", null], ["UnsavedAssets", null], ["derivedEditTime:definitions", null]]), "每一行（上岸表第 93 件：承重、什么时候扔两栏拿掉；行号反查、编辑态的列由 document 另外拿着，照片里照旧有；之前：2026-11-28：多了三角形的缓存那一行 DerivedTriMesh:mesh〔上岸表第 10 件〕；多了容器的行号反查那一行 RowReferrers，和每行的 discard）；之前：名单上七张（第 62 刀：多了derivedEditTime 列那一行，承重）；原来六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshRead〔第六十一刀丙换的名字〕/ SnapTarget）");
+    eq(J(ph.map((p) => [p.name, p.error])), J([["DependencyGraph", null], ["DerivedTriMesh:mesh", null], ["Instances", null], ["PartGraph", null], ["RowReferrers", null], ["SnapTarget", null], ["UnsavedAssets", null]]), "每一行（上岸表第 95 件：编辑态的列那一行没有了；第 93 件：承重、什么时候扔两栏拿掉；行号反查由 document 另外拿着，照片里照旧有；之前：2026-11-28：多了三角形的缓存那一行 DerivedTriMesh:mesh〔上岸表第 10 件〕；多了容器的行号反查那一行 RowReferrers，和每行的 discard）；之前：名单上七张（第 62 刀：多了derivedEditTime 列那一行，承重）；原来六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshRead〔第六十一刀丙换的名字〕/ SnapTarget）");
     for (const p of ph) eq(J(p.snapshot), J(p.scratch), `${p.name} 两张一样`);
   });
 });

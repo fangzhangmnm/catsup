@@ -2,10 +2,8 @@ import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-
 import type { WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain } from "./base.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
-/** 真相五列：底座自己写，中层的规则不管。（第 63 刀：corner.face 搬进三圈那一类，edited 2026-11-27 by Claude Opus 5.5） */
+/** 真相六列（和 lib/mesh 的 MESH_COLUMNS 是同一份；上岸表第 95 件加了 corner.edge）：底座自己写，中层的规则不管、不继承、不许点名写。 */
 export declare const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>>;
-/** 派生列（derivedEditTime，见 ../adjacency.ts；现在只有 corner.edge）：也是底座自己写，中层的规则不管、不继承、不许点名写。 */
-export declare const LOOPS: Readonly<Record<BaseDomain, readonly string[]>>;
 /** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的五个是现成动作（第六十一刀乙）。 */
 export declare const ATOMS: readonly {
     readonly name: string;
@@ -28,9 +26,10 @@ export interface MeshGlue {
         readonly comments: readonly MeshComment[];
     };
 }
-/** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；读不懂 = null。反过来查是开的时候数的，文档改了结构就要再拿一份。 */
+/** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；六列缺了 = null（整份认不认得出不在这里查）。 */
 export declare function meshViewOf(r: AssetReader, g: Guid): MeshView | null;
-/** 只读的读，交回读不懂的原因（显示、吸附对象用；第 62 刀第 5 步，退场）：读不懂 = 原因那一句（不在编辑态时现问 buildAdjacency）。 */
+/** 只读的读，交回读不懂的原因（显示用）：六列缺了、边表自己的三条不过（lib/mesh 的 edgeRowsProblem；原来不在编辑态时开底座顺手查的那两条规矩）= 原因那一句。
+ *  圈和角起头的边认不认得出，显示从三角形的缓存那里知道（它问 readMesh）。 */
 export declare function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string;
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
 export declare function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): {
