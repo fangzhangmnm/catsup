@@ -24,10 +24,8 @@
 //   行号列（type "index"，of = T）：这样东西有 T 这种图元的表，每个活着的行、每个有值的格指着 T 里活着的一行；一样东西点名第一处。
 //   落定前照这一步的差查（只看表动过的东西；这一列没写过、没加行、T 的死活和整张没动过 = 不扫数组），problems() 从头查。
 //   只在照差查时多查一件（第二十四刀「补」）：T 的表这一步整张换了（既拿掉又加上），而指着它的行号列不是这一步新的、还有活着的有值的格。
-// 读的面上的 modifiedInStep（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5）：照开着的这一步的账（和换戳同一本、同一个分法）答
-//   这样东西算改过的地方写过没有。这个口的全部承诺：答 false = 它算改过的那些地方就是它的戳（_etag）说的那一份。
-//   填洞那一族（edited 2026-11-27 by Claude Opus 5.5）：这一步里号变过（落定时填洞搬过行：TableChanges.moved）也答 true——号变了不换戳，
-//   照戳留着的是按旧号算的；和换不换戳是两段代码（renumbered 一段、translate 里 stamped 一段），不共用判断。
+// 2026-11-29 edited by Claude Fable 5.2（user 11-29：「拿掉，以后统一走新的机制」）：读的面上的 modifiedInStep 和工件上的窄的读法 narrowReader 拿掉了——
+//   它们是给「照戳留一份」用的，那一套退役之后没人用。想知道哪里动过 = 订阅变动（subscribeChanges）这一种。
 
 import { Arrays, Blobs, Gestures, JsonStore, RangedBytes, RefusedError, Workpiece, show } from "../undo/index.ts";
 import { DerivedList } from "../derived/index.ts";
@@ -93,13 +91,6 @@ export interface AssetReader {
   blob(guid: Guid): WorkpieceBlob | undefined;
   /** 这样东西的表的说明；没有 = undefined。冻住的。 */
   tableNotes(guid: Guid): Readonly<Record<string, string>> | undefined;
-  /** 这样东西在现在开着的这一步里，「算改过」的地方被写过没有（小刀「留着的数据照戳认」，统筹 11-26 起的名字，user 可以改）。
-   *  照这一步的账答，和落定时换不换戳同一本账、同一个分法（translate 的 stamped）：开头到现在算改过的地方变了 = true；
-   *  只写了不算改过的地方 = false；退回记号把那几笔退掉之后、账上没有了 = false；写了又写回去、和这一步开头一样 = false（账是比内容的，落定时也不换戳）。
-   *  没有开着的步 = false。这样东西不在 = false。
-   *  false 的意思（这个口的全部承诺）：这样东西算改过的那些地方，就是它的戳（_etag）说的那一份。
-   *  代价：问一次 = 把这一步的账翻译一次，随这一步写过的地方涨，不随东西的多少涨；没有开着的步 = 不花。 */
-  modifiedInStep(guid: Guid): boolean;
 }
 /** 写的面：命令拿到的 w，和直接写的手势用的。每个写都要通行证。上面没有核心的工件、那一步、历史、手势。 */
 export interface AssetWriter extends AssetReader {
@@ -504,83 +495,6 @@ class Reader implements AssetReader {
   }
   blob(guid: Guid): WorkpieceBlob | undefined { return this.#in.blobs.get(guid); }
   tableNotes(guid: Guid): Readonly<Record<string, string>> | undefined { return this.#in.notes.get(guid) as Readonly<Record<string, string>> | undefined; }
-  modifiedInStep(guid: Guid): boolean {
-    const s = this.#in.wp.open;
-    if (s === null || !this.#in.assets.has(guid)) return false;
-    const a = translate(this.#in, s.changed()).assets.get(guid);
-    return a !== undefined && (a.stamped || renumbered(a));
-  }
-}
-
-/** 窄的读法（大刀第四十三刀，edited 2026-11-26 by Claude Opus 5.5）：照戳留着的数据算的时候用。长得和读的面一样，只读得到 self 这一样东西里算改过的地方：
- *  读别的东西（含 guids()、has 别的）= 抛；读不算改过的列（columns() 也不列它们）、JSON 里不算改过的路（读它的上一层也算）= 抛；整份 JSON（空的路）= 抛，照路读；
- *  带的 blob 里有不算改过的块 = blob() 抛；写 = 抛。close() 之后什么都抛（compute 一返回就作废）。凭的是同一张 unstamped 清单（unstampedOf）。 */
-const NARROW = "照戳留着的数据只许读这一样东西里算改过的地方";
-interface NarrowGuard { ok(what: string): void; no(what: string): never; hiddenCol(domain: string, col: string): boolean; readonly self: Guid }
-/** 窄的读法交出去的表。做成类、方法挂在原型上（不是每次一份闭包）：读表的代码（readMesh 之类）在窄的读法和真表上是同一批调用点，
- *  闭包会把那几个调用点弄成多态，之后每一帧读真表也跟着慢（大刀第四十三刀量出来的：一万面的球拖一帧 3.2 → 4.9 ms）。 */
-class NarrowTable {
-  readonly #t: ArrayTable; readonly #d: string; readonly #g: NarrowGuard;
-  constructor(t: ArrayTable, domain: string, g: NarrowGuard) { this.#t = t; this.#d = domain; this.#g = g; Object.freeze(this); }
-  #col(n: string, what: string): void { this.#g.ok(what); if (this.#g.hiddenCol(this.#d, n)) this.#g.no(`${this.#g.self} 的 ${this.#d}.${n}`); }
-  #w(what: string): never { this.#g.ok(what); return this.#g.no(`${what}（算的时候不许写）`); }
-  get name(): string { this.#g.ok("table.name"); return this.#t.name; }
-  get end(): number { this.#g.ok("table.end"); return this.#t.end; }
-  get count(): number { this.#g.ok("table.count"); return this.#t.count; }
-  alive(row: number): boolean { this.#g.ok("table.alive"); return this.#t.alive(row); }
-  columns(): ReturnType<ArrayTable["columns"]> { this.#g.ok("table.columns"); return Object.freeze(this.#t.columns().filter((c) => !this.#g.hiddenCol(this.#d, c.name))); }
-  column(n: string): ReturnType<ArrayTable["column"]> { this.#col(n, `column(${n})`); return this.#t.column(n); }
-  has(n: string): ReturnType<ArrayTable["has"]> { this.#col(n, `has(${n})`); return this.#t.has(n); }
-  addRows(): never { return this.#w("addRows"); }
-  removeRows(): never { return this.#w("removeRows"); }
-  set(): never { return this.#w("set"); }
-  setHas(): never { return this.#w("setHas"); }
-  addColumn(): never { return this.#w("addColumn"); }
-  removeColumn(): never { return this.#w("removeColumn"); }
-  touch(): never { return this.#w("touch"); }
-}
-function narrowReaderOf(inner: Inner, self: Guid): { readonly reader: AssetReader; close(): void } {
-  const full = new Reader(inner), us = unstampedOf(inner, self);
-  let live = true;
-  const no = (what: string): never => { throw new Error(`${NARROW}：${what}`); };
-  const ok = (what: string): void => { if (!live) no(`${what}（compute 已经返回，这个读法作废了）`); };
-  const mine = (g: Guid, what: string): void => { ok(what); if (g !== self) no(`${what}（读了别的东西 ${String(g)}，这一样是 ${self}）`); };
-  const hiddenCol = (domain: string, col: string): boolean => us !== undefined && us.columns.has(`${domain}.${col}`);
-  const hiddenPath = (path: JsonPath): boolean => {
-    if (!us) return false;
-    next: for (const p of us.paths) {
-      for (let i = 0; i < Math.min(p.length, path.length); i++) {
-        const a = p[i], b = path[i];
-        if (typeof a === "string") { if (a !== b) continue next; }
-        else if (typeof b !== "object" || b === null || b.by !== a.by) continue next;
-      }
-      return true;   // 一条清单里的路是它的前缀，或者它是清单里一条路的前缀（读上一层也读到了）
-    }
-    return false;
-  };
-  const guard: NarrowGuard = { ok, no, hiddenCol, self };
-  const table = (t: ArrayTable, domain: string): ArrayTable => new NarrowTable(t, domain, guard) as unknown as ArrayTable;
-  const reader: AssetReader = Object.freeze({
-    has: (g: Guid) => { mine(g, `has(${String(g)})`); return full.has(g); },
-    guids: (): IterableIterator<Guid> => no("guids()（列出所有的东西）"),
-    find: (g: Guid, path: JsonPath) => {
-      mine(g, `find(${String(g)})`);
-      if (!Array.isArray(path)) throw new Error(`find ${String(g)}: a path is an array of steps`);
-      if (!path.length) no(`find(${String(g)}, [])（整份 JSON；照路读）`);
-      if (hiddenPath(path)) no(`find(${String(g)}, ${JSON.stringify(path)})`);
-      return full.find(g, path);
-    },
-    domains: (g: Guid) => { mine(g, `domains(${String(g)})`); return full.domains(g); },
-    table: (g: Guid, domain: string) => { mine(g, `table(${String(g)}, ${domain})`); const t = full.table(g, domain); return t && table(t, domain); },
-    referrers: (g: Guid, domain: string, row: number, each: (domain: string, column: string, row: number, part: number) => void) => {
-      mine(g, `referrers(${String(g)}, ${domain})`);
-      full.referrers(g, domain, row, (d, c, r, j) => { if (!hiddenCol(d, c)) each(d, c, r, j); });
-    },
-    blob: (g: Guid) => { mine(g, `blob(${String(g)})`); if (us && us.areas.size) no(`blob(${String(g)})（它带的 blob 里有不算改过的块）`); return full.blob(g); },
-    tableNotes: (g: Guid) => { mine(g, `tableNotes(${String(g)})`); return full.tableNotes(g); },
-    modifiedInStep: (g: Guid) => { mine(g, `modifiedInStep(${String(g)})`); return full.modifiedInStep(g); },
-  });
-  return Object.freeze({ reader, close() { live = false; } });
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
@@ -745,8 +659,6 @@ export class AssetWorkpiece {
   readonly history: History;
   /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
   readonly derived = new DerivedList();
-  /** 窄的读法（大刀第四十三刀）：照戳留着的数据算的时候用，只读得到 guid 这一样东西里算改过的地方；close() 之后作废。名单那一层（document 的 derived.addPerAsset）用。 */
-  narrowReader(guid: Guid): { readonly reader: AssetReader; close(): void } { return narrowReaderOf(this.#in, guid); }
   /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
   readonly load: {
     asset(guid: Guid, doc: AssetDoc): void;
@@ -1151,8 +1063,5 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
   }
   return Object.freeze({ why: ch.why, assets });
 }
-/** 这样东西里有没有表的号变过（被填洞、或者行号列跟着改了号）。和「改没改过」（stamped）是两回事、两段代码：号变了不换戳，
- *  但照戳留着的数据是按旧号算的，读的面上的 modifiedInStep 和 document 的照戳留一份都要看它（填洞那一族，edited 2026-11-27 by Claude Opus 5.5）。 */
-function renumbered(a: AssetChange): boolean { for (const t of a.tables.values()) if (t.moved) return true; return false; }
 /** 这一段里有没有任何东西改过。 */
 function anyStamped(t: AssetChanges): boolean { for (const a of t.assets.values()) if (a.stamped) return true; return false; }

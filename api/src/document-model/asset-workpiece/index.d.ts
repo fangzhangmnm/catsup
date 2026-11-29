@@ -54,13 +54,6 @@ export interface AssetReader {
     blob(guid: Guid): WorkpieceBlob | undefined;
     /** 这样东西的表的说明；没有 = undefined。冻住的。 */
     tableNotes(guid: Guid): Readonly<Record<string, string>> | undefined;
-    /** 这样东西在现在开着的这一步里，「算改过」的地方被写过没有（小刀「留着的数据照戳认」，统筹 11-26 起的名字，user 可以改）。
-     *  照这一步的账答，和落定时换不换戳同一本账、同一个分法（translate 的 stamped）：开头到现在算改过的地方变了 = true；
-     *  只写了不算改过的地方 = false；退回记号把那几笔退掉之后、账上没有了 = false；写了又写回去、和这一步开头一样 = false（账是比内容的，落定时也不换戳）。
-     *  没有开着的步 = false。这样东西不在 = false。
-     *  false 的意思（这个口的全部承诺）：这样东西算改过的那些地方，就是它的戳（_etag）说的那一份。
-     *  代价：问一次 = 把这一步的账翻译一次，随这一步写过的地方涨，不随东西的多少涨；没有开着的步 = 不花。 */
-    modifiedInStep(guid: Guid): boolean;
 }
 /** 写的面：命令拿到的 w，和直接写的手势用的。每个写都要通行证。上面没有核心的工件、那一步、历史、手势。 */
 export interface AssetWriter extends AssetReader {
@@ -194,11 +187,6 @@ export declare class AssetWorkpiece {
     readonly history: History;
     /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
     readonly derived: DerivedList;
-    /** 窄的读法（大刀第四十三刀）：照戳留着的数据算的时候用，只读得到 guid 这一样东西里算改过的地方；close() 之后作废。名单那一层（document 的 derived.addPerAsset）用。 */
-    narrowReader(guid: Guid): {
-        readonly reader: AssetReader;
-        close(): void;
-    };
     /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
     readonly load: {
         asset(guid: Guid, doc: AssetDoc): void;

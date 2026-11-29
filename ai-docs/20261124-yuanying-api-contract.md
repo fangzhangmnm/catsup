@@ -226,7 +226,7 @@
 | `readBlob(guid)` | 字节：`format`、长度、`toBytes()` | 现成；现在叫 `blob` |
 | `readBlobRange(guid, offset, length)` | 只读一段字节 | 新 |
 | `doc(guid)` | 整份 JSON。等于 `readProperty(guid, 空的路)` | 提议拿掉（它是糖） |
-| `modifiedInStep(guid)`（**user 1.733 定名**：「不要用touch，用modifiedInStep吧」；代码第四十三刀改过来了，edited 2026-11-26 by Claude Opus 5.5） | 这样东西在现在开着的这一步里，算改过的地方被写过没有。和落定时换不换戳是同一本账、同一个分法。**答「没有」的意思：它算改过的那些地方，就是它的戳说的那一份。** 退回记号退掉了、写了又写回去、只写了不算改过的地方、没有开着的步 = 没有 | 2026-11-26 加（user 1.724 批了这句问法；名字是统筹提的，user 没过目）。用处：照戳留一份算好的数据（`lib/derived` 的 `KeepByStamp`）。欠：问一次要把这一步的账整本翻一遍，第四十一刀开头收成同一个账的状态只翻一次 |
+| ~~`modifiedInStep(guid)`~~ **2026-11-29 拿掉了**（**user 1.733 定名**：「不要用touch，用modifiedInStep吧」；代码第四十三刀改过来了，edited 2026-11-26 by Claude Opus 5.5） | 这样东西在现在开着的这一步里，算改过的地方被写过没有。和落定时换不换戳是同一本账、同一个分法。**答「没有」的意思：它算改过的那些地方，就是它的戳说的那一份。** 退回记号退掉了、写了又写回去、只写了不算改过的地方、没有开着的步 = 没有 | 2026-11-26 加（user 1.724 批了这句问法；名字是统筹提的，user 没过目）。用处：照戳留一份算好的数据（`lib/derived` 的 `KeepByStamp`）。欠：问一次要把这一步的账整本翻一遍，第四十一刀开头收成同一个账的状态只翻一次 |
 
 ### 各层的解释
 
@@ -253,7 +253,7 @@
 
 ### 读表的人用的
 
-> **2026-11-29（上岸表第 78 件，edited by Claude Fable 5.2；user 11-29 同意拿掉）**：下面这一段里的 `addPerAsset`（注册单的 `derived(src)` 钩子上「每样东西照戳留一份」的口）和它用的 `KeepByStamp` 已经拿掉——唯一用它的吸附对象（原来叫能吸的样子）改接 `src/derived-data/base.ts`。读的面上的 `modifiedInStep`、工件上的窄的读法 `narrowReader` 还在，现在没有人用，拿不拿等 user 定。
+> **2026-11-29（上岸表第 78 件，edited by Claude Fable 5.2；user 11-29 同意拿掉）**：下面这一段里的 `addPerAsset`（注册单的 `derived(src)` 钩子上「每样东西照戳留一份」的口）和它用的 `KeepByStamp` 已经拿掉——唯一用它的吸附对象（原来叫能吸的样子）改接 `src/derived-data/base.ts`。读的面上的 `modifiedInStep`、工件上的窄的读法 `narrowReader` 同一天也拿掉了（user 11-29：「拿掉，以后统一走新的机制」）：这一页里讲到它们的地方（读的面那张表里的一行、后面「读的面上 `modifiedInStep`」那一条）都是过去的样子。想知道哪里动过只有一种问法 = `subscribeChanges`。
 >
 > **2026-11-26 20:5x 再补两处（user 1.753「元婴不是博物馆，是需要积极改变的」；第四十七刀做）**：① 注册单的 `derived(src)` 钩子拿到的 `src` 上加 `addPerAsset`——一个库（元婴的也好、肉身的模块也好）在建文档的那一下，用同一张注册单把命令和「每样东西一份」的数据一起登记上；文档建好之后的 `document.derived.addPerAsset` 拿掉，`document.derived.add` 留给每个视图一份的那种。② `document.derived.get(name)`——照名字拿到注册单的钩子交回的那一样（原来只有三个关死的带类型的槽）。
 
@@ -368,7 +368,7 @@
 - **行号只增**：加行接在末尾，删掉的号不让出来，直到填洞。号只在两次写之间有效（上面那一节），填洞是唯一重新编号的动作。
 - **一行的数据只有一个住处**：活着在表里；不活着，在让它不活的那条撤销记录里。没有一步开着时，不活的行每一格是 0。
 - **一条历史可以串几笔**：撤销倒着逐笔、重做顺着；丢最老的时整条丢。
-- **读的面上 `modifiedInStep`** = 这一步里这样东西换戳的写过、或者号变过。照戳留着的数据靠它和发布里「号变过」的记号（`packed`、`columnsRenumbered`）知道自己旧了。
+- **（2026-11-29 拿掉了，下面是过去的样子）读的面上 `modifiedInStep`** = 这一步里这样东西换戳的写过、或者号变过。照戳留着的数据靠它和发布里「号变过」的记号（`packed`、`columnsRenumbered`）知道自己旧了。
 - 元婴不知道有自适应的规则（「财政部」，`src/adaptive/`）：它只提供被叫的命令和上面那个选项。
 
 **11-29 改一个名字（user 批：「元婴那边一起改名行不行 可以」；Claude Fable 5.2，v0.19.119，上岸表第 76 件）**：开账的口 `cursor(want)` 改叫 `subscribeChanges(want)`，交回的 `AssetCursor` 改叫 `DocumentChangeSubscription`（`take()`、`close()` 不变）。纯改名，行为不变。账上最小的一笔叫 `DocumentChangeAtom`（user 起的概念名）：哪样东西 → 哪张表的哪一列 / JSON 的哪一处被写过，不到行、不带内容。没改的：实例表对外的 `cursor()` / `InstanceCursor`、撤销库里的 `JsonCursor` / `ArraysCursor`（没问过 user，没动）。
