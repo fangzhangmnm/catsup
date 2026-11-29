@@ -54,6 +54,10 @@ export class HeldSelectionMarks {
   readonly #source: AssetSceneSource;
   readonly #read: () => SelectionInput | null;
   readonly #cur: { take(): unknown; close(): void };
+  /** 上游的账（摆放那一半）：交 null = 摆放的 id 全部换过（实例化物体的表从头来过），留着的标记里的 id 作废，要重算。
+   *  上岸表第 94 件（2026-11-29 Claude Fable 5.2）：公共乱走里随机把派生数据全扔掉查出来的——以前只在文档写过、历史作废时重算，靠的是「实例化物体的表一直在」。
+   *  过渡：第 99 件它接上派生数据的基类、听摆放表之后，这一本账连同 onBroken 那一句一起拿掉。 */
+  readonly #scene: { take(): unknown; close(): void };
   readonly #unlist: () => void;
   /** 对照用的名字。 */
   readonly name: string;
@@ -64,6 +68,7 @@ export class HeldSelectionMarks {
     if (typeof read !== "function") throw new Error("HeldSelectionMarks: read is a function giving the current selection");
     this.#source = source; this.#read = read;
     this.#cur = doc.subscribeChanges({ json: true, tables: true });
+    this.#scene = source.cursor(); this.#scene.take();
     this.#recount();
     this.name = name;
     this.#unlist = doc.onBroken(() => this.#recount());
@@ -77,7 +82,10 @@ export class HeldSelectionMarks {
   /** 照现在的选区和表从头算的照片。 */
   scratch(): J { return marksJson(selectionMarks(this.#source, this.#read()).marks); }
   /** 账关掉、不再听历史作废。 */
-  dispose(): void { this.#cur.close(); this.#unlist(); }
-  #catchUp(): void { if (this.#cur.take()) { this.#written = true; this.#recount(); } }
+  dispose(): void { this.#cur.close(); this.#scene.close(); this.#unlist(); }
+  #catchUp(): void {
+    const wrote = !!this.#cur.take(), renumbered = this.#scene.take() === null;   // 两本都取（不短路）
+    if (wrote || renumbered) { this.#written = true; this.#recount(); }
+  }
   #recount(): void { this.#marks = selectionMarks(this.#source, this.#read()).marks; }
 }

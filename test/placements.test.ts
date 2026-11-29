@@ -112,4 +112,20 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
     eq(w1.frame.origin.x, 5, "进了那一层 = 那一层的帧");
     snap.close();
   });
+  it("上岸表第 94 件：几何被删了 = 按它留着的派生数据放掉（三角形的缓存、吸附对象、摆放表里按几何留的那一份）；撤销回来 = 再问到重算", () => {
+    const d = scene(), snap = openSnapCache(d, "Snap"), src = new AssetSceneSource(d, ROOT);
+    /** 名单上这一样现在留着哪几份（照片里的格子名）。 */
+    const kept = (name: string): string[] => Object.keys(d.derived.photos().find((p) => p.name === name)!.snapshot as Record<string, unknown>);
+    snap.world(ROOT, []); src.placements(BOX);   // 问一遍：三样都留着方块 5 那一份
+    eq(kept("DerivedTriMesh:mesh").includes(BOX), true); eq(kept("SnapTarget").includes(BOX), true); eq(kept(`Placements:${ROOT}`).includes(BOX), true);
+    run(d, { name: "asset.delete", args: { guids: [BOX] } as never });
+    eq(kept("DerivedTriMesh:mesh").includes(BOX), false, "三角形的缓存放了"); eq(kept("SnapTarget").includes(BOX), false, "吸附对象放了");
+    eq(kept(`Placements:${ROOT}`).includes(BOX), false, "摆放表里按几何留的那一份放了");
+    eq(rowsOf(d, BOX).length, 0, "不在了的几何：没有画的行");
+    eq(kept(`Placements:${ROOT}`).includes(BOX), false, "问一份不在了的几何不留东西");
+    d.undo();
+    eq(rowsOf(d, BOX).join(" "), [P(1), P(2, 3)].join(" "), "撤销回来：再问到重算");
+    eq(snap.world(ROOT, []).count, 2);
+    snap.close(); src.dispose();
+  });
 });

@@ -140,6 +140,11 @@ export interface Document {
     add(derived: DerivedData<any, any>): () => void;   // eslint-disable-line @typescript-eslint/no-explicit-any
     /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。 */
     get(name: string): unknown;
+    /** 把留着的派生数据全部扔掉（上岸表第 94 件，user 2026-11-29「加」）：名单上每一样留着的每一份、加上 document 另外拿着的那几行（行号反查）。
+     *  下一次问到从头算；读的人看不出差别，只会慢（派生数据的前提二）——实例化物体的表里每一行的 id 会全部换，它的账交 null，照「全部重来」跟。
+     *  和历史作废时做的是同一个动作，只是不查规矩、不叫 onBroken。哪一样抛了记下它的错、接着做下一样；交回每一样的结果（照名字排，error = null 是成了）。
+     *  有一步开着时也能叫（行号反查那一行那时不动）。给公共乱走当验收用；平时没有人该叫它。 */
+    rebuildAll(): readonly { readonly name: string; readonly error: unknown | null }[];
   };
   /** 规矩从头查一遍（第二十二刀第 3 节）。 */
   checkRules(): readonly RuleProblem[];
@@ -250,6 +255,16 @@ function photosOf(aw: AssetWorkpiece): readonly DerivedDataPhoto[] {
   }
   return Object.freeze(out.sort(byName));
 }
+/** 名单上的每一样、加上 document 另外拿着的那几行：留着的全部扔掉。哪一样抛了记下、接着做；照名字排。 */
+function rebuildAllOf(aw: AssetWorkpiece): readonly { readonly name: string; readonly error: unknown | null }[] {
+  const rebuilt: { readonly name: string; readonly error: unknown | null }[] = [...aw.derived.rebuildAll()];
+  for (const h of aw._heldByDocument) {
+    let error: unknown | null = null;
+    try { h.rebuild(); } catch (e) { error = e ?? new Error(`${h.name}: rebuild() threw ${String(e)}`); }
+    rebuilt.push(Object.freeze({ name: h.name, error }));
+  }
+  return Object.freeze(rebuilt.sort(byName));
+}
 /** 每一行两张照片按结构一样（sameJson：字典不看键的先后，第二十三刀第 0 节）、拍的时候没抛；不是 = 抛，错里写清哪几行。 */
 function comparePhotos(photos: readonly DerivedDataPhoto[], when: string): void {
   const bad: string[] = [];
@@ -305,17 +320,12 @@ class Doc implements Document {
       list: () => Object.freeze([...aw.derived.list(), ...aw._heldByDocument.map((h) => Object.freeze({ name: h.name, fault: null }))].sort(byName)),
       photos: () => photosOf(aw),
       add: (derived: DerivedData<any, any>) => aw.derived.add(derived),   // eslint-disable-line @typescript-eslint/no-explicit-any
+      rebuildAll: () => rebuildAllOf(aw),
       get: (name: string): unknown => { if (!a.named.has(name)) throw new Error(`document: derived.get: no registration gave ${String(name)} (there are ${[...a.named.keys()].join(", ") || "none"})`); return a.named.get(name); },
     });
     // 5. 历史作废：表全部从头重算 → 规矩从头查 → 叫 onBroken 的人
     aw.history.onVoided(({ who, why }) => {
-      const rebuilt: { readonly name: string; readonly error: unknown | null }[] = [...aw.derived.rebuildAll()];
-      for (const h of aw._heldByDocument) {
-        let error: unknown | null = null;
-        try { h.rebuild(); } catch (e) { error = e ?? new Error(`${h.name}: rebuild() threw ${String(e)}`); }
-        rebuilt.push(Object.freeze({ name: h.name, error }));
-      }
-      const derived = Object.freeze(rebuilt.sort(byName));
+      const derived = rebuildAllOf(aw);
       let problems: readonly RuleProblem[] | null = null, problemsError: unknown | null = null;
       try { problems = aw.problems(); } catch (e) { problemsError = e ?? new Error(`the rule check threw ${String(e)}`); }
       const b: Broken = Object.freeze({ who, why, derived, problems, problemsError });

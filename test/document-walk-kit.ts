@@ -539,6 +539,17 @@ export function walkDocument(opts: WalkOptions): WalkReport {
           for (const l of ownLedgers) l.root = l.t.root;   // 从头来过 = 根那一行也换了 id
           done.rebuildInstances = (done.rebuildInstances ?? 0) + 1;
         }
+        // 上岸表第 94 件（user 11-29：乱走里中途随机把派生数据全扔掉「可以」、文档加这个口「加」）：document 自己的名单全部扔掉——真在用的那几样（部件图、依赖图、
+        //   实例化物体的表、摆放表、三角形的缓存、吸附对象、吸附的世界、屏幕索引）和行号反查。之后什么都照常对账：扔了只会慢、不会错（派生数据的前提二）。
+        //   有手势开着时也扔。实例化物体的表的 id 全换：旧 id 一个都不许活；账本从头数（表的账交 null）。
+        if (side() < 0.05) {
+          const was = ledgers.map((l) => [...aliveIds(l.t).keys()]);
+          for (const r of d.derived.rebuildAll()) if (r.error !== null) fail(i, "discardAllDerived", `${r.name}: rebuild() threw ${String((r.error as Error)?.message ?? r.error)}`);
+          ledgers.forEach((l, k) => { const kept = was[k].filter((id) => l.t.alive(id)); if (kept.length) fail(i, "discardAllDerived", `${kept.length} of ${was[k].length} ids lived through discarding all derived data (instances of ${l.t.asset(l.t.root)})`); });
+          for (const l of ledgers) l.root = l.t.root;
+          for (const sc of scenes) sc.order.clear();   // 先后稳定是按 id 比的，id 全换了
+          done.discardAllDerived = (done.discardAllDerived ?? 0) + 1;
+        }
         if (ownList) for (const p of ownList.photos()) if (p.error !== null || JSON.stringify(p.snapshot) !== JSON.stringify(p.scratch)) fail(i, "ownInstances", `table ${p.name} on the test's own list: ${p.error !== null ? `threw ${String(p.error)}` : "its snapshot differs from a recount from scratch"}`);
         for (const l of [...ledgers, ...ownLedgers]) {
           const why = checkLedger(l); if (why !== null) fail(i, "instanceLedger", why);

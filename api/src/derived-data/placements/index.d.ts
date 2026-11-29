@@ -37,7 +37,7 @@ export declare class Placements extends DerivedData<PlacementsKey, AssetPlacemen
     /** 层的眼睛（壳更新的参数）：壳 set 一个新的问法；不 set = 都开着。 */
     readonly eyes: DerivedDataInputParameter<EyeOpen>;
     constructor(src: Src, root: Guid);
-    /** 这份几何画的那几行。 */
+    /** 这份几何画的那几行。几何不在文档里 = 空的，不留（没有东西可留；它回来了，实例表的账会报）。 */
     ofAsset(asset: Guid): AssetPlacements;
     /** 全场每一行和掩码。 */
     scene(): ScenePlacements;

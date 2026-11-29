@@ -148,6 +148,14 @@ export interface Document {
         add(derived: DerivedData<any, any>): () => void;
         /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。 */
         get(name: string): unknown;
+        /** 把留着的派生数据全部扔掉（上岸表第 94 件，user 2026-11-29「加」）：名单上每一样留着的每一份、加上 document 另外拿着的那几行（行号反查）。
+         *  下一次问到从头算；读的人看不出差别，只会慢（派生数据的前提二）——实例化物体的表里每一行的 id 会全部换，它的账交 null，照「全部重来」跟。
+         *  和历史作废时做的是同一个动作，只是不查规矩、不叫 onBroken。哪一样抛了记下它的错、接着做下一样；交回每一样的结果（照名字排，error = null 是成了）。
+         *  有一步开着时也能叫（行号反查那一行那时不动）。给公共乱走当验收用；平时没有人该叫它。 */
+        rebuildAll(): readonly {
+            readonly name: string;
+            readonly error: unknown | null;
+        }[];
     };
     /** 规矩从头查一遍（第二十二刀第 3 节）。 */
     checkRules(): readonly RuleProblem[];

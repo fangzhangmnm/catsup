@@ -38,6 +38,7 @@ export interface ScenePlacements { readonly count: number; readonly rows: readon
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList; instances(root: Guid): InstancedObjects };
 type Table = InstancedObjects;
 const ALL_OPEN: EyeOpen = () => true;
+const NONE: AssetPlacements = Object.freeze({ rows: Object.freeze([]) as readonly InstanceId[] });
 
 // ───── 规矩（只写这一处）
 /** 从 id 往上到根：层的眼睛是不是都开着、层是不是都没锁选择。 */
@@ -107,13 +108,20 @@ export class Placements extends DerivedData<PlacementsKey, AssetPlacements | Sce
     // ② 层的眼睛：哪一份几何都可能多画、少画
     this.listen(this.eyes, (_c, mark) => everything(mark));
     // ③ 层自己的「锁定选择」：只动全场那一份的掩码（按几何问的只看画不画）
+    //   同一本账顺带：按几何留着的那一份，那份几何不在文档里了 = 放掉（上岸表第 94 件，user 11-29：「摆放表里按几何留的那一份，几何被删了之后 要放」）。
+    //   实例表的账只说「重算」（那几行死了，几何不一定没了）；几何本身在不在，问读的面。没留着的不报（下游不用为一份不在了、又没人问过的几何再来问）。
     this.listen({ subscribe: () => src.subscribeChanges({ json: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
-      for (const g of touched.keys()) if (this.#layers.has(g)) { mark(SCENE, "rebuild"); return; }
+      let layer = false;
+      for (const g of touched.keys()) {
+        if (this.#layers.has(g)) layer = true;
+        if (mark.kept(g) && !this.#r.has(g)) mark(g, "gone");
+      }
+      if (layer) mark(SCENE, "rebuild");
     });
   }
 
-  /** 这份几何画的那几行。 */
-  ofAsset(asset: Guid): AssetPlacements { return this.get(asset) as AssetPlacements; }
+  /** 这份几何画的那几行。几何不在文档里 = 空的，不留（没有东西可留；它回来了，实例表的账会报）。 */
+  ofAsset(asset: Guid): AssetPlacements { return this.#r.has(asset) ? this.get(asset) as AssetPlacements : NONE; }
   /** 全场每一行和掩码。 */
   scene(): ScenePlacements { return this.get(SCENE) as ScenePlacements; }
   /** 一行现在的掩码（现问，不留）。 */
