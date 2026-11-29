@@ -8,7 +8,8 @@ import { faceNormal as newellOf } from "../kernel/face-geometry.ts";
 import type { AxisName, XformGizmo } from "../../view/transform-gizmo.ts";
 import type { Orient } from "../../tools/handles.ts";
 import type { ToolCtx } from "../../tools/tool.ts";
-import { MICRO, applyM, invM, layerGeom, pointsOf, type M34 } from "./layer-points.ts";
+import { POINT_POSITION_PER_METER as MICRO } from "../../../lib/units/index.ts";
+import { applyM, invM, layerGeom, pointsOf, type M34 } from "./layer-points.ts";
 
 const WORLD = { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } } as const;
 const ZUP = { x: 0, y: 0, z: 1 };

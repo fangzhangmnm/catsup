@@ -7,6 +7,7 @@
 // 第 62 刀加一（edited 2026-11-27 by Claude Opus 5.5）：角属于哪张面不再是一列（算得出来的不进文件，BMesh 的 BMLoop.f）——从 face.corner 起顺着 next 走圈，
 // 每个活着的角正好在一张活着的面的圈上；走不到的、被两张面走到的 = 认不出。交回的环和改之前一样。
 import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
+import { POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
 
 /** 读出来的一列：行号 × 宽 + 分量。只读。 */
 export interface MeshNumbers { readonly length: number; readonly [i: number]: number }
@@ -39,7 +40,6 @@ export type MeshRead =
 /** 一份网格必须有的五列（"<domain>.<列名>"），冻住。读这几列的地方从这里拿名字，不自己写。 */
 export const MESH_COLUMNS: readonly string[] = Object.freeze(["point.position", "corner.point", "corner.next", "face.corner", "edge.point"]);
 
-const POINT_UNIT = "1e-6 m";
 /** 五列的样子：domain、列名、类型、宽、行号指着谁（不是行号列 = null）。顺序同 MESH_COLUMNS。 */
 const SHAPE = [
   ["point", "position", "f64", 3, null], ["corner", "point", "index", 1, "point"],
@@ -67,7 +67,7 @@ function read(t: MeshTables): MeshRead {
     if (info.type !== type) return bad(`${k}.${c} is ${info.type}, not ${type}`);
   }
   const note = t.note;
-  if (!isObj(note) || note["unit.point.position"] !== POINT_UNIT) return bad(`point.position unit is not ${POINT_UNIT}`);
+  if (!isObj(note) || note[POINT_POSITION_UNIT_KEY] !== POINT_POSITION_UNIT) return bad(`point.position unit is not ${POINT_POSITION_UNIT}`);
 
   const nP = t.rows("point"), nC = t.rows("corner"), nF = t.rows("face");
   const cp = t.column("corner", "point"), cn = t.column("corner", "next"), fc = t.column("face", "corner");

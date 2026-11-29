@@ -10,7 +10,8 @@
 //   · 落定后的提示：命令说的话照实说（跳过了几条 / 宽度被夹到多少 / 一样都没倒成）。
 import type { Call, CommandComment } from "../../../lib/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import { MICRO, type M34, applyM, layerGeom, pointsOf } from "./layer-points.ts";
+import { POINT_POSITION_PER_METER as MICRO } from "../../../lib/units/index.ts";
+import { type M34, applyM, layerGeom, pointsOf } from "./layer-points.ts";
 import { type Pt3, add3, len3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";

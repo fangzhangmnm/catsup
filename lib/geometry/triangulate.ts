@@ -1,14 +1,15 @@
-// src/freeform/kernel/triangulate.ts —— 凹的面切三角：耳切（vendored earcut）起步，再按空圆准则翻对角线 = 约束 Delaunay（没有能避免的细长条）。
+// lib/geometry/triangulate.ts —— 凹的面切三角：耳切（vendored earcut）起步，再按空圆准则翻对角线 = 约束 Delaunay（没有能避免的细长条）。
 // created 2026-11-28 by Claude Fable 5.2（上岸表第 54 件，user 11-28「catsup 清扫新的线对老内核的依赖」）。
 // 新的线自己的这一份：以前借老的 src/format/triangulate.ts，它带进老内核的 geom.ts / cdt.ts / exact/*（原生的开方，两个世界共用所以谁也改不了）。
 //   算法照老的（earcut + Lawson 翻边，user 2026-10-27「能不能用一个更均匀，regular的triangulation」），和老的差三处：
 //   · 开方从数学小库拿（每台机器每一位都一样）；定向判定用数学小库里精确的 orient2dD；
 //   · 不自己求平面：法向由叫的人给（面几何手里已经有 Newell 法向），所以没有「一圈点求平面」「规范化符号再翻回来」那两步；
 //   · 只有一个环，没有洞（新的线的面带洞以后怎么切，那时候再定，不在这里留口）。
-// 只给面几何（./face-geometry.ts 的 faceTriangles）用：三角形只进显示和能吸的样子，不进文件、不进命令。
-import earcut from "../../vendor/earcut/earcut.js";
-import { hypot } from "../../../lib/exact-math/index.ts";
-import { orient2dD, planeBasis, type Pt } from "../../../lib/exact-math/vec3.ts";
+// 只给同一个小库的 ./ring.ts（ringTriangles）用，不从小库的口（./index.ts）开出去：三角形只进显示和能吸的样子，不进文件、不进命令。
+// 2026-11-28 edited by Claude Fable 5.2（上岸表第 62 件）：从 src/freeform/kernel/triangulate.ts 原样搬来，算法没动，只改了 import 的路径。
+import earcut from "../../src/vendor/earcut/earcut.js";
+import { hypot } from "../exact-math/index.ts";
+import { orient2dD, planeBasis, type Pt } from "../exact-math/vec3.ts";
 
 type Tri = [number, number, number];
 const key = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);

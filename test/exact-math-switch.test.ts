@@ -97,7 +97,7 @@ describe("第六刀之五：数学小库的开关", () => {
         if (/\.(ts|mts)$/.test(q) && isFile(q) && !exempt(q) && !seen.has(q)) todo.push(q);
       }
     }
-    assert(seen.has("src/freeform/ops/bevel.ts") && seen.has("src/freeform/kernel/triangulate.ts") && seen.has("src/view/camera.ts"), "范围没收到该收的文件（tsconfig 读法坏了？）");
+    assert(seen.has("src/freeform/ops/bevel.ts") && seen.has("lib/geometry/triangulate.ts") && seen.has("lib/geometry/ring.ts") && seen.has("src/view/camera.ts"), "范围没收到该收的文件（tsconfig 读法坏了？）");
     const bad: string[] = [];
     for (const p of [...seen].sort()) {
       const code = fs.readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, "")).replace(/\/\/.*$/gm, "").replace(/`(?:[^`\\]|\\.)*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""');

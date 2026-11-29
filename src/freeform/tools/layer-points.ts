@@ -6,7 +6,6 @@ import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
 import type { ToolCtx } from "../../tools/tool.ts";
 
-export const MICRO = 1e6;
 export type M34 = number[];   // 3×4 行优先
 export const applyM = (m: M34, p: Pt3): Pt3 => ({ x: m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], y: m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], z: m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11] });
 export function invM(m: M34): M34 {

@@ -29,7 +29,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/adaptive", "src/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/workbench", "src/derived-tri-mesh",   // src/derived-tri-mesh = 三角形的缓存（上岸表第 10 件，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、lib/derived 的先例进名单，不是翻译层
+const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/geometry", "lib/units", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/adaptive", "src/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/workbench", "src/derived-tri-mesh",   // src/derived-tri-mesh = 三角形的缓存（上岸表第 10 件，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、lib/derived 的先例进名单，不是翻译层
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
   "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
@@ -48,8 +48,8 @@ const OUT: Record<string, readonly string[]> = {
     "src/look/stroke-font.ts → src/minccino/index.ts",
   ],
   // #4（老的切三角 src/format/triangulate.ts，它带进老内核的 geom.ts / cdt.ts / exact/*）2026-11-28 整组拿掉：新的线有了自己的一份 src/freeform/kernel/triangulate.ts（上岸表第 54 件）。
-  "#10 第三方的耳切 · 新的线的切三角（src/freeform/kernel/triangulate.ts）→ vendored earcut · 去向：正经的接缝（第三方库），留着": [
-    "src/freeform/kernel/triangulate.ts → src/vendor/earcut/earcut.js",   // 2026-11-28 上岸表第 54 件：以前经老的切三角间接用它，现在直接用；已告诉 user
+  "#10 第三方的耳切 · 几何算法小库的切三角（lib/geometry/triangulate.ts；上岸表第 62 件从 src/freeform/kernel 搬来）→ vendored earcut · 去向：正经的接缝（第三方库），留着": [
+    "lib/geometry/triangulate.ts → src/vendor/earcut/earcut.js",   // 2026-11-28 上岸表第 54 件：以前经老的切三角间接用它，现在直接用；已告诉 user
   ],
   "#5 画进撤销库 · 画（src/paint-blob/painting.ts）↔ 画画内核的拷贝（它的工件、封步、令牌、撤销步、ora 编解码）· 去向：施工单第二刀批的这一处，去向等统筹定": [
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/ora.ts",
@@ -487,11 +487,11 @@ function meshNames(f: string, src: string): string[] {
   return out;
 }
 describe("大刀第二十七刀甲：认网格只在 lib/mesh", () => {
-  it("lib/mesh 往外只许 import type lib/asset-workpiece/index.ts", () => {
+  it("lib/mesh 往外只许 import type lib/asset-workpiece/index.ts，和度量衡小库 lib/units/index.ts（单位的常数；上岸表第 62 件，user 11-28）", () => {
     const fs_ = [...files(MESH)];
     eq(fs_.length > 0, true, `${MESH} 不在了：这一组一起删`);
-    const bad = fs_.flatMap((f) => importsOf(f, fs.readFileSync(f, "utf8")).filter(({ to, typeOnly }) => !to.startsWith(MESH + "/") && !(to === "lib/asset-workpiece/index.ts" && typeOnly)).map(({ to }) => `${f} → ${to}`));
-    eq(bad.join("\n"), "", "lib/mesh 只认 asset 那一层的类型");
+    const bad = fs_.flatMap((f) => importsOf(f, fs.readFileSync(f, "utf8")).filter(({ to, typeOnly }) => !to.startsWith(MESH + "/") && !(to === "lib/asset-workpiece/index.ts" && typeOnly) && to !== "lib/units/index.ts").map(({ to }) => `${f} → ${to}`));
+    eq(bad.join("\n"), "", "lib/mesh 只认 asset 那一层的类型和度量衡小库");
   });
   it("lib/asset-workpiece、lib/undo、lib/catsup-file 不 import lib/mesh（肉身不往元婴里伸）", () => {
     const bad = ["lib/asset-workpiece", "lib/undo", "lib/catsup-file"].flatMap((d) => [...files(d)].flatMap((f) => importsOf(f, fs.readFileSync(f, "utf8")).filter(({ to }) => to === MESH || to.startsWith(MESH + "/")).map(({ to }) => `${f} → ${to}`)));

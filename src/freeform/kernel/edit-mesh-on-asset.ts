@@ -18,7 +18,8 @@ import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 import { ADJACENCY_SPECS, buildAdjacency } from "../adjacency.ts";
 
-export const MICRO = 1e6;
+import { POINT_POSITION_PER_METER as MICRO, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../../lib/units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
+
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
 /** 真相五列：底座自己写，中层的规则不管。（第 63 刀：corner.face 搬进三圈那一类，edited 2026-11-27 by Claude Opus 5.5） */
 export const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze({
@@ -175,7 +176,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       else if (d === "face") w.addTable(pass, g, "face", 0, [ix("corner", "corner")]);
       else w.addTable(pass, g, "edge", 0, [ix("point", "point", 2), ...loops("edge")]);
     }
-    if (missing.includes("point") && w.tableNotes(g)?.["unit.point.position"] !== "1e-6 m") w.setTableNote(pass, g, "unit.point.position", "1e-6 m");
+    if (missing.includes("point") && w.tableNotes(g)?.[POINT_POSITION_UNIT_KEY] !== POINT_POSITION_UNIT) w.setTableNote(pass, g, POINT_POSITION_UNIT_KEY, POINT_POSITION_UNIT);
     tabs.clear();
   };
   const col = (d: BaseDomain, name: string, x: number, who: string): number => { if (!live(d, x)) throw new Error(`atoms.${who}: ${x} is not a live ${d}`); return must(d).column(name)[x]; };

@@ -15,7 +15,8 @@
 //     锁的先后照老的：X / Y / Z 键的锁 > 这一下按着的把手（那根轴 / 那个面）> 不锁；中心把手 = 这把工具的默认做法（移动 = 随手拖、旋转 = 绕视线、缩放 = 等比）。
 //     三把都接上（第 4 步移动、第 5 步旋转 / 缩放）；量法和不按把手时一样，只是锁换成了把手给的那根轴 / 那个面。
 import type { Call } from "../../../lib/undo/index.ts";
-import { MICRO, type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
+import { POINT_POSITION_PER_METER as MICRO } from "../../../lib/units/index.ts";
+import { type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
 import { areaSelectGesture } from "../../tools/area-select.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";

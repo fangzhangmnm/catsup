@@ -1,11 +1,12 @@
-// test/freeform-triangulate.test.ts —— 新的线自己的凹面切三角（src/freeform/kernel/triangulate.ts；上岸表第 54 件）。
+// test/freeform-triangulate.test.ts —— 新的线自己的凹面切三角（lib/geometry/triangulate.ts；上岸表第 54 件，第 62 件搬进几何算法小库）。
 // created 2026-11-28 by Claude Fable 5.2。性质：三角形个数 = 角数 − 2、面积加起来 = 原来的面、环的边都在、没有三角形伸到面外、
 //   翻完没有还能翻的对角线（再翻一遍不变）、细长条被翻掉（最小角变大）、斜着摆的面一样切。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { delaunayFlips, triangulateRing } from "../src/freeform/kernel/triangulate.ts";
+import { delaunayFlips, triangulateRing } from "../lib/geometry/triangulate.ts";
 import { pointInRing, type Pt } from "../lib/exact-math/vec3.ts";
 import { acos, hypot } from "../lib/exact-math/index.ts";
 import { faceTriangles } from "../src/freeform/kernel/face-geometry.ts";
+import { ringNormal, ringTriangles } from "../lib/geometry/index.ts";
 import type { MeshView } from "../src/freeform/kernel/edit-mesh.ts";
 
 type Tri = [number, number, number];
@@ -106,4 +107,24 @@ describe("新的线的凹面切三角（耳切 + 翻边）", () => {
     }
   });
   it("不到三个角 = 0", () => { eq(triangulateRing(new Float64Array(6), 2, [0, 0, 1], []), 0); });
+  it("小库的口吃普通数组（上岸表第 62 件）：法向、三角形、凸的扇出去、面积是零 = 0 0 0 和 0 个", () => {
+    const sq = [0, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0];   // 普通的 number[]，不是表
+    eq(JSON.stringify(ringNormal(sq, 4)), "[0,0,1]");
+    eq(JSON.stringify(ringNormal([...sq.slice(9), ...sq.slice(6, 9), ...sq.slice(3, 6), ...sq.slice(0, 3)], 4)), "[0,0,-1]");
+    const out: number[] = [], nrm = new Float64Array(3);
+    eq(ringTriangles(sq, 4, out, nrm), 2);
+    eq(out.join(","), "0,1,2,0,2,3"); eq(nrm[2], 1);
+    eq(JSON.stringify(ringNormal([0, 0, 0, 1, 0, 0, 2, 0, 0], 3)), "[0,0,0]");
+    nrm[2] = 9; eq(ringTriangles([0, 0, 0, 1, 0, 0, 2, 0, 0], 3, out, nrm), 0); eq(nrm[2], 0);
+    eq(JSON.stringify(ringNormal(sq, 2)), "[0,0,0]"); eq(ringTriangles(sq, 2, out), 0);
+  });
+  it("从面几何的入口走：角数比草稿大的面（草稿换成更大的一块）切出来 = 直接问小库（第 62 件验的时候错过一次：先取草稿、后读点）", () => {
+    const m = 40, ring: Pt[] = Array.from({ length: m }, (_, i) => ({ x: i < 20 ? i : 39 - i, y: i < 20 ? (i % 2 ? 1 : 0) : 5 }));   // 锯齿底边 + 平的顶边，凹的
+    const view = { faceAlive: () => true, ringPointsInto: (_f: number, o: Int32Array) => { for (let i = 0; i < m && i < o.length; i++) o[i] = i; return m; },
+      pointsAt: (ids: ArrayLike<number>, o: Float64Array) => { for (let i = 0; i < ids.length; i++) { o[3 * i] = ring[ids[i]].x; o[3 * i + 1] = ring[ids[i]].y; o[3 * i + 2] = 0; } } } as unknown as MeshView;
+    const P = new Float64Array(3 * m); ring.forEach((p, i) => { P[3 * i] = p.x; P[3 * i + 1] = p.y; });
+    const a: number[] = [], b: number[] = [];
+    const ta = faceTriangles(view, 0, a), tb = ringTriangles(P, m, b);
+    eq(tb, m - 2); eq(ta, tb); eq(a.join(","), b.join(","));
+  });
 });

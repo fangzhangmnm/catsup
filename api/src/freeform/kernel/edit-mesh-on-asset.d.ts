@@ -2,7 +2,6 @@ import type { AssetReader, AssetWriter, Guid } from "../../../lib/asset-workpiec
 import type { WritePass } from "../../../lib/undo/index.ts";
 import type { BaseDomain } from "./base.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
-export declare const MICRO = 1000000;
 /** 真相五列：底座自己写，中层的规则不管。（第 63 刀：corner.face 搬进三圈那一类，edited 2026-11-27 by Claude Opus 5.5） */
 export declare const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>>;
 /** 派生列（derivedEditTime，见 ../adjacency.ts；现在只有 corner.edge）：也是底座自己写，中层的规则不管、不继承、不许点名写。 */

@@ -8,6 +8,7 @@
 import type { AssetReader, AssetWriter, Guid, DerivedEditTimeCells, DerivedEditTimeSpec } from "../../lib/asset-workpiece/index.ts";
 import type { ColumnInit, Json, WritePass } from "../../lib/undo/index.ts";
 import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
+import { POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../lib/units/index.ts";
 
 /** derivedEditTime 列："<domain>.<列名>"（工件的 derivedEditTime 登记用）。 */
 export const ADJACENCY_COLUMNS: readonly string[] = Object.freeze(["corner.edge"]);
@@ -46,7 +47,7 @@ function build(r: AssetReader, g: Guid): Readonly<Record<string, readonly Column
     rings = rm.rings;
   } else if (P) {
     const note = mt.note as { readonly [k: string]: unknown } | undefined;
-    if (!note || note["unit.point.position"] !== "1e-6 m") return "point.position unit is not 1e-6 m";   // 同 lib/mesh readMesh 那一条（它要六列都在，这里只有点）
+    if (!note || note[POINT_POSITION_UNIT_KEY] !== POINT_POSITION_UNIT) return `point.position unit is not ${POINT_POSITION_UNIT}`;   // 同 lib/mesh readMesh 那一条（它要六列都在，这里只有点）
   }
   const nP = P ? P.end : 0, nE = E ? E.end : 0, nC = C ? C.end : 0;
   const ep = E ? E.column("point") : new Int32Array(0), eh = E ? E.has("point") : null, cp = C ? C.column("point") : new Int32Array(0);

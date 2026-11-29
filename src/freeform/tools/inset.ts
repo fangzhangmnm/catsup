@@ -9,7 +9,8 @@
 // 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）。
 import type { Call } from "../../../lib/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import { MICRO, type M34, applyM, layerGeom } from "./layer-points.ts";
+import { POINT_POSITION_PER_METER as MICRO } from "../../../lib/units/index.ts";
+import { type M34, applyM, layerGeom } from "./layer-points.ts";
 import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../../lib/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../select/index.ts";
