@@ -416,7 +416,7 @@ yuan_rows = [
     [pick(YUAN, "文档的口")],
     [pick(YUAN, "部件和展开"), GEOTYPE],
     [pick(YUAN, "管引用"), dict(status="green", title="底层的命令", where="src/document-model/asset-commands", body=["建、删、改一样东西的那几条命令。"]),
-     dict(status="none", title="列的单位（attribute-unit）", tag="还没有 · 在谈", body=["一列可以带一句单位（整数也能带，也支持无量纲）；必须是度量衡小库登记过的。行号列和带单位的整数分开。"])],
+     dict(status="none", title="列的单位（attribute-unit）", tag="还没有 · 在谈", body=["每一个数字列必须带单位（整数也一样；无量纲是明写的单位），没写明 = 错误；必须是度量衡小库登记过的。行号列和带单位的整数分开。"])],
     [dict(status="green", title="命令的登记", where="src/document-model/command-registry", body=["一条命令登记名字、说明、参数的样子、程序；查参数的样子只在这一处。"])],
     [pick(YUAN, "工件")],
     [pick(YUAN, "容器和撤销")],
