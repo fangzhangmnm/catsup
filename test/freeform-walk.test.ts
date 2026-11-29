@@ -230,3 +230,48 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
 // 2026-11-28（Claude Fable 5.2，上岸表第 14 件前一半）：「溶解悄悄什么都没做」那条待办拿掉了——溶解换到新的底层动作，一样都溶不了时说一句 nothingToDissolve；SILENT 里跳过溶解的那一行也拿掉了。
 // 第五十刀（统筹 11-26）：吸附「正对三角形中心问」那一查改成待办——不删、不改权重、不改查法（test/snap-check.ts 里查出来的记进 STRAIGHT_AT_CENTRE_DEBT、不红）
 todo("吸附：正对一个画出来的三角形中心问，对齐那一套给的点离视线几厘米（落在别的对齐线上、旁边能吸的东西那一道没排掉）。重现两次：① 大刀第五十刀加了「换参数重做上一步」之后 freeform-walk seed 3 step 113（commitGesture），align，点 {x:0,y:0,z:-9.55}、离视线 0.038 m；② 之前权重 12 时第 1 组第 147 下。吸附归专门的几何轮；为绕开它换过的权重不动");
+
+// 2026-11-28（Claude Fable 5.2；user「元婴才是免疫系统的边界，然后命令层是边境」「都是抱怨不是报错」）：行号给了两遍——
+//   每行做同一件事的口（挪同一个变换、删……）= 去掉重复的照做，抱怨一句 rowsGivenTwice；每行各给一个值的口（mesh.movePoints）= 说一句 badArgs、一格不动。
+describe("边境：行号给了两遍（2026-11-28）", () => {
+  const G = "00000000-0000-4000-8000-000000000002";
+  const BOX = { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] };
+  const I = [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0];   // 沿 x 挪 5 米
+  function boxDoc(): Document {
+    const d = maker([]);
+    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box" } } as never }]);
+    d.runGesture([{ name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.enterEditTime(G);
+    return d;
+  }
+  const xOf = (d: Document, p: number) => meshViewOf(d.reader, G as Guid)!.pointAt(p)[0];
+  it("挪同一个变换：重复的点只挪一次，抱怨一句", () => {
+    const d = boxDoc(), x0 = xOf(d, 0), x1 = xOf(d, 1);
+    d.runGesture([{ name: "mesh.transformPoints", args: { guid: G, points: [1, 0, 1, 1], xform: I } as never }]);
+    eq(J([xOf(d, 0) - x0, xOf(d, 1) - x1]), J([5, 5]), "两个点各挪了一次 5 米");
+    eq(J(d.lastComments().filter((c) => c.code === "rowsGivenTwice").map((c) => [c.kind, c.count])), J([["point", 2]]), "抱怨：点，多给了 2 个");
+  });
+  it("行号从小到大、没有重复：什么都不说", () => {
+    const d = boxDoc();
+    d.runGesture([{ name: "mesh.transformPoints", args: { guid: G, points: [0, 1, 2], xform: I } as never }]);
+    eq(d.lastComments().length, 0, "照做，没有话");
+  });
+  it("删面：重复的面删一次，抱怨一句", () => {
+    const d = boxDoc(), n = () => d.reader.table(G as Guid, "face")!.end;   // 步与步之间表里没有死行：末尾 = 活着的面数
+    const before = n();
+    d.runGesture([{ name: "mesh.deleteElements", args: { guid: G, faces: [0, 0] } as never }]);
+    eq(J([before, n()]), J([6, 5]), "删掉了一张");
+    assert(d.lastComments().some((c) => c.code === "rowsGivenTwice" && c.kind === "face" && c.count === 1), "抱怨：面，多给了 1 个");
+  });
+  it("每个点给一个新位置：同一个点给两遍 = 说一句 badArgs，一格不动", () => {
+    const d = boxDoc(), x0 = xOf(d, 0);
+    d.runGesture([{ name: "mesh.movePoints", args: { guid: G, points: [0, 0], meters: [1, 1, 1, 2, 2, 2] } as never }]);
+    eq(xOf(d, 0), x0, "没动");
+    assert(d.lastComments().some((c) => c.code === "badArgs"), "说了一句 badArgs");
+  });
+  it("死行：照旧说一句 rowNotAlive，一格不动", () => {
+    const d = boxDoc();
+    d.runGesture([{ name: "mesh.transformPoints", args: { guid: G, points: [0, 999], xform: I } as never }]);
+    assert(d.lastComments().some((c) => c.code === "rowNotAlive"), "说了一句 rowNotAlive");
+  });
+});

@@ -49,9 +49,10 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
 
   const alive = (d: D, x: number): boolean => Number.isInteger(x) && x >= 0 && x < arr[d].length && arr[d][x] !== null;
   const alloc = (d: D, n: number): number[] => { const a = arr[d] as unknown[], out: number[] = []; while (out.length < n) { out.push(a.length); a.push(null); } return out; };
-  const checkRows = (who: string, d: D, rows: readonly number[]): void => {
-    const seen = new Set<number>();
-    for (const x of rows) { if (!alive(d, x)) throw new Error(`inMemory.${who}: ${d} ${x} is not alive`); if (seen.has(x)) throw new Error(`inMemory.${who}: ${d} ${x} is given twice`); seen.add(x); }
+  // 内存版没有元婴的容器在下面拦，自己照容器的规矩查（2026-11-28 edited by Claude Fable 5.2）：都要是活的；删行的口同一行不许给两遍（容器的 removeRows），写值的口不查重复（容器的 set：后写的算数）。
+  const checkRows = (who: string, d: D, rows: readonly number[], distinct: boolean): void => {
+    const seen = distinct ? new Set<number>() : null;
+    for (const x of rows) { if (!alive(d, x)) throw new Error(`inMemory.${who}: ${d} ${x} is not alive`); if (seen) { if (seen.has(x)) throw new Error(`inMemory.${who}: ${d} ${x} is given twice`); seen.add(x); } }
   };
   const meters = (who: string, m: ArrayLike<number>, n: number): number[] => {
     if (m.length !== 3 * n) throw new Error(`inMemory.${who}: ${m.length} numbers for ${n} points`);
@@ -102,7 +103,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       return rows;
     },
     movePoints(rows, m) {
-      checkRows("movePoints", "point", rows);
+      checkRows("movePoints", "point", rows, false);
       const v = meters("movePoints", m, rows.length);
       rows.forEach((p, i) => { pos[p] = [v[3 * i], v[3 * i + 1], v[3 * i + 2]]; });
     },
@@ -168,9 +169,9 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       first[f] = ring[0];
       return ring;
     },
-    deleteFaces(rows) { checkRows("deleteFaces", "face", rows); for (const f of rows) { for (const c of ringOf(f)) cor[c] = null; first[f] = null; } },
+    deleteFaces(rows) { checkRows("deleteFaces", "face", rows, true); for (const f of rows) { for (const c of ringOf(f)) cor[c] = null; first[f] = null; } },
     deleteEdges(rows) {
-      checkRows("deleteEdges", "edge", rows);
+      checkRows("deleteEdges", "edge", rows, true);
       const going = new Set(rows);
       for (const e of rows) {
         const [a, b] = edges[e]!, along = (x: number, y: number) => cornersOfPoint(x).some((c) => cor[cor[c]![2]]![0] === y);
@@ -227,7 +228,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       return q;
     },
     deletePoints(rows) {
-      checkRows("deletePoints", "point", rows);
+      checkRows("deletePoints", "point", rows, true);
       for (const p of rows) if (cornersOfPoint(p).length || edgesOfPoint(p).length) throw new Error(`inMemory.deletePoints: point ${p} is still used by a corner or an edge`);
       for (const p of rows) pos[p] = null;
     },

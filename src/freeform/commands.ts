@@ -8,7 +8,8 @@
 // 每条都是一层薄壳：查参数 → 开这样东西的几何引擎（openEditMesh）→ 叫一个算法文件（src/freeform/ops/，照 Blender）→ 胶水写选区这类点名的列。
 // 登记 FREEFORM_REGISTRATION 只登命令，不交规矩、不建表；document 的标准登记不动。
 // 每条都一样的规矩：
-//   ① 元素用这样东西自己表里的行号指；不在、死了、不是整数、给了两遍 = 说一句（badArgs / rowNotAlive），什么都不动。
+//   ① 元素用这样东西自己表里的行号指；不在、死了、不是整数 = 说一句（badArgs / rowNotAlive），什么都不动。给了两遍：见 rowsOf（重复无害的口去重照做、抱怨一句；每行给一个值的口说一句、不动）。
+//      边境只有这一层：行号在这里查过，下面的接口不再成批重查，往死行里写由元婴的容器拦（那时 = 算法有毛病，照旧抛）。
 //   ② 长度一律米（表里存微米，换算归几何引擎）。
 //   ③ 东西不在 = 说一句 assetNotFound；不是自由建模的几何（读不出来）= 抛。
 //   ④ 算法说不行（抛）= 带它的原因抛，写过的跟着这一步撤。
@@ -79,18 +80,30 @@ function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid): { readonly 
   opened.push(r.glue);
   return r;
 }
-/** 行号（规矩 ①）：不是整数、不是活的、给了两遍 = 说一句；边上同一对点的两行算同一条边，也算给了两遍。 */
-function rowsOf(cmd: string, A: MeshView, d: Dom, v: unknown, field: string): number[] {
-  const out: number[] = [], seen = new Set<number>(), pairs = new Set<string>();
-  for (const r of v === undefined ? [] : Array.from(v as ArrayLike<number>)) {
+/** 行号（规矩 ①；2026-11-28 改，user「元婴才是免疫系统的边界，然后命令层是边境」「都是抱怨不是报错」；edited by Claude Fable 5.2）：
+ *  这里是边境，外面递来的行号只在这里查一遍：不是整数 = badArgs；不是活的 = rowNotAlive（都是说一句，什么都不动）。
+ *  给了两遍，照口分两种：
+ *    "merge"（每行做同一件事的口：删、标、挪同一个变换……重复无害）= 去掉重复的照做，抱怨一句 rowsGivenTwice { kind, count }；
+ *    "refuse"（每行各给一个值的口：重复 = 分不清用哪个）= 说一句 badArgs，什么都不动。
+ *  行号严格从小到大 = 不可能有重复，不建集合（工具递来的是顺着选区那一列扫出来的，都走这条；拖动时每帧重跑命令，这一遍只读每行一个字节）。
+ *  边：命令开始时一对点只有一行边（第 62 刀；两行只许在一条命令当中），不再另查「同一对点的两行」。 */
+function rowsOf(cmd: string, A: EditMesh, d: Dom, v: unknown, field: string, twice: "merge" | "refuse" = "merge"): number[] {
+  const rows = v === undefined ? [] : Array.from(v as ArrayLike<number>);
+  let rising = true;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
     if (!Number.isInteger(r)) fail(cmd, `${field}: ${r} is not a row number`);
     const ok = d === "point" ? A.pointAlive(r) : d === "edge" ? A.edgeAlive(r) : A.faceAlive(r);
     if (!ok) cancel(cmd, "rowNotAlive", { kind: d, row: r }, `${field}: row ${r} is not a live ${d}`);
-    let key = String(r);
-    if (d === "edge") { const [a, b] = A.edgePoints(r); key = a < b ? `${a},${b}` : `${b},${a}`; }
-    if (seen.has(r) || pairs.has(key)) fail(cmd, `${field}: row ${r} is given twice (or is the same ${d} as another row given)`);
-    seen.add(r); pairs.add(key); out.push(r);
+    if (i > 0 && r <= rows[i - 1]) rising = false;
   }
+  if (rising) return rows;
+  const seen = new Set<number>(), out: number[] = [];
+  for (const r of rows) {
+    if (seen.has(r)) { if (twice === "refuse") fail(cmd, `${field}: row ${r} is given twice`); continue; }
+    seen.add(r); out.push(r);
+  }
+  if (out.length < rows.length) A.comment({ code: "rowsGivenTwice", kind: d, count: rows.length - out.length });
   return out;
 }
 /** 跑算法 / 接口：抛了 = 带原因再抛（规矩 ④；写过的跟着这一步撤）。 */
@@ -171,13 +184,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const x = Array.from(a.xform as ArrayLike<number>);
     if (x.length !== 12) fail(C, `xform: has ${x.length} numbers, not 12`);
     x.forEach((v, i) => finite(C, `xform[${i}]`, v));
-    const rows = Array.from(a.points as ArrayLike<number>), seen = new Set<number>();
-    for (const r of rows) {
-      if (!Number.isInteger(r)) fail(C, `points: ${r} is not a row number`);
-      if (!mesh.pointAlive(r)) cancel(C, "rowNotAlive", { kind: "point", row: r }, `points: row ${r} is not a live point`);
-      if (seen.has(r)) fail(C, `points: row ${r} is given twice`);
-      seen.add(r);
-    }
+    const rows = rowsOf(C, mesh, "point", a.points, "points");   // 同一个变换：重复无害
     if (!rows.length) return NONE;
     atomic(C, () => transformPoints(mesh, rows, x));   // 第四十八刀：几何那一段在 ops/transform-points.ts（公共乱走的对照在内存版上跑同一个文件）
     return NONE;
@@ -190,7 +197,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     meters: { shape: { kind: "numbers", allowEmpty: true }, doc: "x y z for each point, in the same order as points, meters." },
   }, (w, p, a, C) => {
     const { mesh } = meshOf(C, w, p, a.guid as Guid);
-    const rows = rowsOf(C, mesh, "point", a.points, "points"), xyz = Array.from(a.meters as ArrayLike<number>);
+    const rows = rowsOf(C, mesh, "point", a.points, "points", "refuse"), xyz = Array.from(a.meters as ArrayLike<number>);
     if (xyz.length !== 3 * rows.length) fail(C, `meters: has ${xyz.length} numbers for ${rows.length} points (need ${3 * rows.length})`);
     xyz.forEach((v, i) => finite(C, `meters[${i}]`, v));
     if (!rows.length) return NONE;

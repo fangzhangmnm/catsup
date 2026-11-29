@@ -186,10 +186,8 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const cornersOfPoint = (p: number): number[] => (live("point", p) ? who("point", p, "corner", "point") : []);
   const edgesOfPoint = (p: number): number[] => (live("point", p) ? disk(p).sort((a, b) => a - b) : []);
   const ringOf = (f: number): number[] => { const first = col("face", "corner", f, "ring"), nx = must("corner").column("next"), out = [first]; for (let c = nx[first]; c !== first; c = nx[c]) out.push(c); return out; };
-  const checkRows = (who: string, d: BaseDomain, rows: readonly number[]): void => {
-    const seen = new Set<number>();
-    for (const x of rows) { if (!live(d, x)) throw new Error(`atoms.${who}: ${d} ${x} is not alive`); if (seen.has(x)) throw new Error(`atoms.${who}: ${d} ${x} is given twice`); seen.add(x); }
-  };
+  // 成批写的口不自己查行号（2026-11-28，user「元婴才是免疫系统的边界，然后命令层是边境」；edited by Claude Fable 5.2）：
+  //   外面递来的行号命令那一层查过了；往死行里写、同一行删两遍由元婴的容器拦（先查后写）。在这里被拦 = 算法有毛病，照旧抛，这一步跟着撤。
   const micro = (who: string, meters: ArrayLike<number>, n: number): number[] => {
     if (meters.length !== 3 * n) throw new Error(`atoms.${who}: ${meters.length} numbers for ${n} points`);
     const out = new Array<number>(3 * n);
@@ -257,7 +255,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       return addRows("point", n, { position: pos }, cells, "addPoints");
     },
     movePoints(rows, meters) {
-      checkRows("movePoints", "point", rows);
       const pos = micro("movePoints", meters, rows.length);
       if (rows.length) must("point").set(W("movePoints").pass, "position", rows, pos);
     },
@@ -352,7 +349,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       return ring;
     },
     deleteFaces(rows) {
-      checkRows("deleteFaces", "face", rows);
       if (!rows.length) return;
       const cs: number[] = [];
       for (const f of rows) cs.push(...ringOf(f));
@@ -362,7 +358,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       if (cs.length) must("corner").removeRows(pass, cs);
     },
     deleteEdges(rows) {
-      checkRows("deleteEdges", "edge", rows);
       const gone = new Set(rows), moved: number[] = [];
       for (const e of rows) if (radial(e).length) {
         const [a, b] = ends(e);
@@ -376,7 +371,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       for (const c of moved) radialLink(c, to.get(c)!);
     },
     deletePoints(rows) {
-      checkRows("deletePoints", "point", rows);
       for (const p of rows) if (disk(p).length || cornersOfPoint(p).length) throw new Error(`atoms.deletePoints: point ${p} is still used by a corner or an edge`);
       if (rows.length) must("point").removeRows(W("deletePoints").pass, rows);
     },
@@ -438,7 +432,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     writeCells(d, column, rows, cells) {
       if (STRUCTURE[d].includes(column)) throw new Error(`atoms.writeCells: ${d}.${column} is one of the six columns`);
       if (LOOPS[d].includes(column)) throw new Error(`atoms.writeCells: ${d}.${column} is worked out by the base (adjacency)`);
-      checkRows("writeCells", d, rows);
       if (cells.length !== rows.length) throw new Error(`atoms.writeCells: ${cells.length} values for ${rows.length} rows`);
       const t = must(d), spec = t.columns().find((c) => c.name === column);
       if (!spec) throw new Error(`atoms.writeCells: ${d} has no column ${column}`);
@@ -475,9 +468,10 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   if (o.kind === "unreadable") return o;
   const { mesh, comments } = editMeshOver(o.base, "atoms");
   const t = (d: BaseDomain) => w.table(g, d);
+  // 胶水的读、写：容器看不到每一行（读不经过它；写只写和现在不一样的格），所以活不活在这里查一遍（只读每行一个字节，不建集合、不查重复）。
   const checkRows = (who: string, d: BaseDomain, rows: readonly number[]): void => {
-    const seen = new Set<number>(), tb = t(d);
-    for (const x of rows) { if (!tb || !Number.isInteger(x) || x < 0 || x >= tb.end || !tb.alive(x)) throw new Error(`atoms.${who}: ${d} ${x} is not alive`); if (seen.has(x)) throw new Error(`atoms.${who}: ${d} ${x} is given twice`); seen.add(x); }
+    const tb = t(d);
+    for (const x of rows) if (!tb || !Number.isInteger(x) || x < 0 || x >= tb.end || !tb.alive(x)) throw new Error(`atoms.${who}: ${d} ${x} is not alive`);
   };
   const write: MeshGlue["columns"]["write"] = (domain, column, type, rows, values) => {
     if (STRUCTURE[domain].includes(column)) throw new Error(`atoms.writeValues: ${domain}.${column} is one of the six columns; only the atoms write it`);
