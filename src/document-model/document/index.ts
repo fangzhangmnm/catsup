@@ -24,7 +24,7 @@ import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts"
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
-import { KeepByStamp, type DerivedList, type Discard, type Listed, type Photo } from "../derived/index.ts";
+import { type DerivedList, type Discard, type Listed, type Photo } from "../derived/index.ts";
 
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
 export interface Registration {
@@ -35,7 +35,8 @@ export interface Registration {
   rules?(derived: () => DocumentDerived): readonly Rule[];
   /** 建自己的表（建的时候表自己登记进工件的名单），交回要挂到 document 上的读法：一个名字一样，document.derived.get(名字) 拿得到。
    *  dependency / parts / instances 三个名字另有带类型的读法（document.dependency 等）。两张注册单交了同一个名字 = 抛。
-   *  大刀第四十七刀（edited 2026-11-26 by Claude Opus 5.5，统筹定）：以前只许交那三个名字；每样东西一份的数据也在这里登（src.addPerAsset），和命令在同一张注册单里。 */
+   *  大刀第四十七刀（edited 2026-11-26 by Claude Opus 5.5，统筹定）：以前只许交那三个名字；别的也在这里登，和命令在同一张注册单里。
+   *  上岸表第 78 件（edited 2026-11-29 by Claude Fable 5.2；user 11-29 同意拿掉）：「每样东西照戳留一份」的口 src.addPerAsset 没了——肉身的派生数据继承 src/derived-data/base.ts，自己订阅变动、自己登名单。 */
   derived?(src: DerivedSource): { readonly [name: string]: unknown };
   /** 第 62 刀（2026-11-27 Claude Opus 5.5；名字暂定）：按类型，这张注册单的derivedEditTime 列（见 AssetWorkpiece 的 DerivedEditTimeSpec），原样转给工件。两张注册单登了同一种类型 = 抛。 */
   readonly derivedEditTime?: Readonly<Record<string, DerivedEditTimeSpec>>;
@@ -43,19 +44,9 @@ export interface Registration {
   readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
 }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
-export interface DerivedSource { readonly reader: AssetReader; subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList;
-  /** 每样东西照戳留一份算好的（KeepByStamp + 名单那一行；大刀第四十三刀，第四十七刀从 document.derived 挪到这里：只在注册单里登）。合同见 PerAssetSpec / PerAsset。 */
-  addPerAsset<V>(name: string, spec: PerAssetSpec<V>): PerAsset<V> }
+export interface DerivedSource { readonly reader: AssetReader; subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList; }
 /** 自带的三张登记单交出来的读法。 */
 export interface DocumentDerived { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly instances: InstanceTables }
-/** 每样东西照戳留一份（大刀第四十三刀）：怎么算、怎么拍、承不承重。 */
-export interface PerAssetSpec<V> {
-  compute(reader: AssetReader, guid: Guid): V;
-  photo(value: V): Json;
-  readonly loadBearing: boolean;
-}
-/** 照戳留着的：get = 照戳交（这一步里写过 = 现算不留）；东西没了，发布之后它那份放掉；close = 名单上拿掉、不再听、放掉留着的，之后 get 抛。 */
-export interface PerAsset<V> { get(guid: Guid): V; close(): void }
 
 const DERIVED_SLOTS = ["dependency", "parts", "instances"] as const;
 
@@ -139,15 +130,13 @@ export interface Document {
   readonly parts: PartReads;
   readonly file: Omit<CatsupFile, "workpiece">;
   /** 算出来的表的名单（转手）：list 每行带承重；photos = 每张表拍两张（第二十二刀第 3 节）。
-   *  add / addPerAsset（大刀第四十三刀）：肉身自己算的数据也登记进同一张名单，devChecks 开着时每次发布照样比。 */
+   *  add（大刀第四十三刀）：肉身自己算的数据也登记进同一张名单，devChecks 开着时每次发布照样比。 */
   readonly derived: {
     list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly discard: Discard; readonly fault: { readonly error: unknown } | null }[];
     photos(): readonly Photo[];
     /** 登记一张表（五样，同名单的合同）。名字重了 = 抛。交回拿掉这一行的函数。 */
     add(name: string, listed: Listed): () => void;
-    /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。
-     *  每样东西一份的数据（addPerAsset）只在注册单里登（DerivedSource.addPerAsset）：compute 拿到的是窄的读法（只读得到这一样东西里算改过的地方，
-     *  compute 一返回就作废）；留着的值必须是普通数据；photo 把一份值拍成普通 JSON（拍照用）。 */
+    /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。 */
     get(name: string): unknown;
   };
   /** 规矩从头查一遍（第二十二刀第 3 节）。 */
@@ -228,8 +217,7 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
 /** 装配的第 4、5 步：照先后建表，交回文档。 */
 function finish(a: Assembly, file: CatsupFile): Document {
   const aw = file.workpiece;
-  const src: DerivedSource = Object.freeze({ reader: aw.reader, subscribeChanges: (want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]) => aw.subscribeChanges(want), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived,
-    addPerAsset: <V>(name: string, spec: PerAssetSpec<V>) => perAsset(aw, name, spec) });
+  const src: DerivedSource = Object.freeze({ reader: aw.reader, subscribeChanges: (want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]) => aw.subscribeChanges(want), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived });
   for (const r of a.regs) {
     if (!r.derived) continue;
     const t = r.derived(src);
@@ -291,46 +279,6 @@ export async function inspectDocument(source: FileSource, opts: DocumentOptions)
 }
 
 const callOf = (name: string, args: Arg | undefined): Call => (args === undefined ? { name } : { name, args });
-
-/** addPerAsset 的里面（大刀第四十三刀）：KeepByStamp + 问法（戳、modifiedInStep）+ 名单上的五样。
- *  rebuild = 放掉留着的；fault = null；snapshot = 留着的那几样，各拍一张 get 现在交的；scratch = 同样那几样，各用窄的读法从头算一份再拍。
- *  第五十一刀第三处（edited 2026-11-26 by Claude Opus 5.5）：每次发布之后，这一次变了的东西里现在不在了的，留着的那份放掉（照片跟着少）；
- *  撤销回来之后 get = 照常算、照常留。代价 = 每次发布随这一次变了的东西数，不看留着多少。
- *  第六十刀（edited 2026-11-27 by Claude Opus 5.5）：这一次号变过的东西（报告里带 packed / columnsRenumbered）留着的也放掉。 */
-function perAsset<V>(aw: AssetWorkpiece, name: string, spec: PerAssetSpec<V>): PerAsset<V> {
-  if (!spec || typeof spec.compute !== "function" || typeof spec.photo !== "function" || typeof spec.loadBearing !== "boolean") {
-    throw new Error(`document: addPerAsset ${name}: spec is { compute(reader, guid), photo(value), loadBearing: boolean }`);
-  }
-  const r = aw.reader;
-  const run = (g: Guid): V => { const n = aw.narrowReader(g); try { return spec.compute(n.reader, g); } finally { n.close(); } };
-  const keep = new KeepByStamp<Guid, V>({
-    stamp: (g) => { const e = r.find(g, ["_etag"]); return typeof e === "string" ? e : null; },
-    modifiedInStep: (g) => r.modifiedInStep(g),
-  }, run);
-  const shot = (pick: (g: Guid) => V): Json => {
-    const out: Record<string, Json> = {};
-    for (const g of keep.keys().sort()) out[g] = spec.photo(pick(g));
-    return out;
-  };
-  const remove = aw.derived.add(name, Object.freeze({
-    rebuild: () => keep.clear(),
-    fault: null,
-    loadBearing: spec.loadBearing,
-    discard: "anytime",   // 照戳留的：随时能放掉，下次问到再算
-    snapshot: () => shot((g) => keep.get(g)),
-    scratch: () => shot(run),
-  }));
-  // 没了的放掉；号变过的（填洞、行号列跟着改号；撤销 / 重做填洞的报告两头都带）也放掉——戳不变、留着的是按旧号算的（edited 2026-11-27 by Claude Opus 5.5）。
-  //   「号变没变过」和工件里 modifiedInStep 用的是同一个意思（packed / columnsRenumbered），这里照报告看、不从工件 import（不多开口）
-  const renumbered = (a: { readonly tables: ReadonlyMap<string, { readonly moved?: Int32Array }> }): boolean => { for (const t of a.tables.values()) if (t.moved) return true; return false; };
-  const off = aw.onChanges((c) => { for (const [g, a] of c.assets) if (!r.has(g) || renumbered(a)) keep.forget(g); });
-  let open = true;
-  const need = (what: string): void => { if (!open) throw new Error(`document: derived ${name} is closed (${what})`); };
-  return Object.freeze({
-    get: (g: Guid) => { need("get"); return keep.get(g); },
-    close: () => { if (!open) return; open = false; off(); remove(); keep.clear(); },
-  });
-}
 
 class Doc implements Document {
   readonly #aw: AssetWorkpiece;

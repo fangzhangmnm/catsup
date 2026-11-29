@@ -10,21 +10,21 @@
 // 现算的邻接（返回之后一样都不留）：每个环上位置往下一个角的那条边（Int32Array，环上位置数）；「两个点 → 边」一张数字键的 Map；
 // 每条边挨着的面（两趟：先数、再填，CSR 两条 Int32Array）；每张面的法向（Float64Array，面数 × 3）。一趟跟着点、角、边的个数走。
 // 大刀第三十三刀（2026-11-26，Claude Opus 5.5）：多交两个行号的对照——tris.face（每个三角形来自哪张面）、lines.edge（每段线来自哪条边；补出来的 = -1）。
-// 大刀第三十六刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切三角那一半拆成单独的一份（第六十一刀丙删了），吸附的「能吸的样子」src/systems/snap/shape.ts 也从这一份出——点得中、吸得到的 = 画出来的；
+// 大刀第三十六刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切三角那一半拆成单独的一份（第六十一刀丙删了），吸附的「吸附对象」src/systems/snap/shape.ts 也从这一份出——点得中、吸得到的 = 画出来的；
 //   displayGeometry 只在它上面加扇内法向和线。顺手写紧，一万张面的球算一次 40.0 → 35.1 ms（中位数）。
-// 大刀第四十四刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切好的一份照戳留在 document 的名单上，显示和能吸的样子都读它（第六十一刀丙删了，换成 MeshRead）；
+// 大刀第四十四刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切好的一份照戳留在 document 的名单上，显示和吸附对象都读它（第六十一刀丙删了，换成 MeshRead）；
 //   displayGeometry 不再自己切，切好的那一份由调的人递进来。留着的是普通数据：藏没藏从函数改成算好的数组（hideFace / hideEdge，一格一个 0 / 1）。
 // 第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5，Catsup小弟；设计 ai-docs/20261127-freeform-read-side-design.md）：显示改成流——不再要切好的那一份（删了），
 //   自己那套邻接（两个点 → 边的 Map、环上位置 → 边、边 → 面）换成名单上照戳留着的 MeshRead 里的成批数组（mesh-read.ts）；三角形和法向问中层（kernel/face-geometry.ts 的
 //   faceTriangles / faceNormal，对着底座的读 MeshView）；位置、标记、藏没藏当场读表。和改之前画出来不一样的只有设计第六节那一处：四边形、凸的多边形固定从第一个角扇（凹的才换）。
 //   每次算完不留：位置换成米、每个环上位置的点、每张面的三角形，都是这一趟里的草稿。
-// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点的位置（米）、每张面的一圈、法向、三角形不再自己算，读三角形的缓存（src/derived-data/tri-mesh，和能吸的样子同一份）；
+// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点的位置（米）、每张面的一圈、法向、三角形不再自己算，读三角形的缓存（src/derived-data/tri-mesh，和吸附对象同一份）；
 //   这里只剩显示自己的事：藏没藏、扇内法向（平滑）、照材质分段、线。三角形的绕向由切面的函数保证，这里不再对调。
 // 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了——直接开底座（MeshView），只查三圈的列在不在（不在 = 读不懂，原因问 buildAdjacency）。
 //   每张面的一圈角 = view.ringCorners；环上位置的边 = 角起头的那条边（corner.edge；面上的每条边边表里都有一行，所以没有「补出来的边」了）；
 //   边挨着的面 = 这一趟里照环上位置数两趟（CSR，照面的行号升序，同改之前）。边上的结构毛病（两头空着、指着死点）由打开时的从头建和每一步的规矩管，这里不再查。
 import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
-import { MESH_COLUMNS, markerOf, type MeshTables } from "../../lib/mesh/index.ts";   // markerOf：上岸表第 64 件搬到网格小库（能吸的样子也用）
+import { MESH_COLUMNS, markerOf, type MeshTables } from "../../lib/mesh/index.ts";   // markerOf：上岸表第 64 件搬到网格小库（吸附对象也用）
 import type { MeshView } from "./kernel/edit-mesh.ts";
 import type { DerivedTriMesh } from "../derived-data/tri-mesh/index.ts";
 import { acos, cos, hypot } from "../utilities/exact-math/index.ts";

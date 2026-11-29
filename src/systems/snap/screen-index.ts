@@ -17,7 +17,7 @@
 
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import { worldPoints, type NearPart, type Prepared, type SnapWorld } from "./world.ts";
-import type { SnapShape } from "../../derived-data/snap-shape/index.ts";
+import type { SnapTarget } from "../../derived-data/snap-target/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 type Pt3 = SnapWorld["frame"]["origin"];   // 世界里的一点（米）；类型照 world.ts 的帧，不另往线外 import
 
@@ -46,9 +46,9 @@ class Sub {
   /** 查的时候去重用：第几次查。 */
   readonly mark: { p: Int32Array; s: Int32Array; t: Int32Array; f: Int32Array };
   /** 建它的时候那一份的样子和矩阵（拷贝；下一次建索引时比，一样 = 拿这一份）。 */
-  readonly shape: SnapShape;
+  readonly shape: SnapTarget;
   readonly m: Float64Array;
-  constructor(shape: SnapShape, m: Float64Array, pf: PointerFrame, vp: Viewport) {
+  constructor(shape: SnapTarget, m: Float64Array, pf: PointerFrame, vp: Viewport) {
     this.shape = shape; this.m = m;
     const sh = shape, n = sh.points.count, wp = (this.wp = worldPoints(shape, m)), scr = (this.scr = new Float64Array(2 * n));
     const ok = new Uint8Array(n);

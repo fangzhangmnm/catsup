@@ -67,7 +67,7 @@ const wb = openWorkbench(WORKBENCH_KEYS);
 // ---------- 工具底座 ----------
 const TOOLS = [...BASE_TOOLS, ...FREEFORM.tools];   // 底座的工具 + 自由建模模块交出来的（大刀第四十七刀第 ④ 步）
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
-const snap = openSnapCache(doc, "Snap");   // 能吸的样子照名字拿（自由建模的注册单登的；大刀第四十七刀）
+const snap = openSnapCache(doc, "Snap");   // 吸附对象照名字拿（自由建模的注册单登的；大刀第四十七刀）
 const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, snapLock: () => wb.get(SNAP_LOCK, SCENE), options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
 base.setTool(wb.get(TOOL, SCENE));
 

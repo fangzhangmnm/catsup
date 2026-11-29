@@ -5,7 +5,7 @@
 //   · 开方从数学小库拿（每台机器每一位都一样）；定向判定用数学小库里精确的 orient2dD；
 //   · 不自己求平面：法向由叫的人给（面几何手里已经有 Newell 法向），所以没有「一圈点求平面」「规范化符号再翻回来」那两步；
 //   · 只有一个环，没有洞（新的线的面带洞以后怎么切，那时候再定，不在这里留口）。
-// 只给同一个小库的 ./ring.ts（ringTriangles）用，不从小库的口（./index.ts）开出去：三角形只进显示和能吸的样子，不进文件、不进命令。
+// 只给同一个小库的 ./ring.ts（ringTriangles）用，不从小库的口（./index.ts）开出去：三角形只进显示和吸附对象，不进文件、不进命令。
 // 2026-11-28 edited by Claude Fable 5.2（上岸表第 62 件）：从 src/freeform/kernel/triangulate.ts 原样搬来，算法没动，只改了 import 的路径。
 import earcut from "../../vendor/earcut/earcut.js";
 import { hypot } from "../exact-math/index.ts";

@@ -1,5 +1,5 @@
 import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
-import { type DerivedDataList } from "../base.ts";
+import { DerivedData, type DerivedDataList } from "../base.ts";
 /** 一样网格切好的样子。数组照表的行号排（点、面），一张面的东西在它自己那一段里。只读。 */
 export interface DerivedTriMesh {
     /** 点表、面表各有几行（含一步当中暂时死着的行）。 */
@@ -35,12 +35,9 @@ export interface TriMeshKind<S> {
     /** 照现在的真相原地补 mesh（和 state）。补完必须和 build 从头算的一样。补不了 = false。 */
     patch(r: AssetReader, g: Guid, mesh: DerivedTriMesh, state: S): boolean;
 }
-/** 一份文档里一种几何的三角形缓存。get = 这样东西现在的（读不懂 = 原因那一句）；fresh = 不看留着的、从真相从头算一份（别人拍「从头算的」照片时用）。 */
-export interface DerivedTriMeshes {
-    get(g: Guid): DerivedTriMesh | string;
-    fresh(g: Guid): DerivedTriMesh | string;
-    close(): void;
-}
+/** 一份文档里一种几何的三角形缓存 = 一样派生数据（基类的实例）。get(g) = 这样东西现在的（读不懂 = 原因那一句）；
+ *  别的派生数据拿它当输入 = listen(它, …)，算的时候 read(它, g)；close() = 关。 */
+export type DerivedTriMeshes = DerivedData<Guid, DerivedTriMesh | string>;
 /** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。不承重：规矩和写之前都不问它。随时能扔。
  *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。 */
 export declare function openDerivedTriMeshes<S>(src: {

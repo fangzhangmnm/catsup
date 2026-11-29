@@ -1,6 +1,6 @@
 // src/freeform/tools/create.ts —— 自由建模的「拉出」（大刀第四十刀；施工单 ai-docs/20261121-big-knife-workorder.md「第四十刀」两把工具第 1 条）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。规矩照老的 src/editor/tools/mesh-create.ts 和 src/editor/editor.ts（newObjectAnchorAt /
-// primitivePlan / primitiveDragSize / primitiveOp）原样搬，只重写碰数据的那一半（读拾取和能吸的样子、交 mesh.addPrimitive 的调用）：
+// primitivePlan / primitiveDragSize / primitiveOp）原样搬，只重写碰数据的那一半（读拾取和吸附对象、交 mesh.addPrimitive 的调用）：
 //   · 落点 = 按下那一点打到的地方：点 > 边 > 面（拾取说的那一样）> 原点（离光标 SNAP_PX 以内）> 地面（上下文坐标架的 XY 面）；都不是 = 不起手势、提示行说。
 //     法向 = 打到的那张面（朝镜头）/ 边、点连着的面的法向加起来（朝镜头）；起始朝向看边：点 = 连着它最长的那条边，边 = 这条边，面 = 外环最长的那条边。
 //   · 第一步：点一下 = 配置表「点一下的尺寸」（马前炮）、朝向不转，松手落定；按住拖 = 拖的距离 × 2 = 边长 / 直径（屏上的距离 × 落点那里一像素多长）。
@@ -24,7 +24,7 @@ import { SNAP_PX, TAP_RULES } from "../../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import { worldPoints } from "../../systems/snap/world.ts";
-import type { SnapShape } from "../../derived-data/snap-shape/index.ts";
+import type { SnapTarget } from "../../derived-data/snap-target/index.ts";
 import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
@@ -74,8 +74,8 @@ function inv(m: M34): number[] {
   return r;
 }
 
-/** 一张面（能吸的样子里第 fi 张）在世界里的法向（环的绕向，Newell）和过形心的平面。 */
-function facePlaneW(shape: SnapShape, wp: Float64Array, fi: number): { n: Pt3; d: number } | null {
+/** 一张面（吸附对象里第 fi 张）在世界里的法向（环的绕向，Newell）和过形心的平面。 */
+function facePlaneW(shape: SnapTarget, wp: Float64Array, fi: number): { n: Pt3; d: number } | null {
   const s = shape.faces, a = s.loopStart[fi], b = s.loopStart[fi + 1];
   let nx = 0, ny = 0, nz = 0, cx = 0, cy = 0, cz = 0;
   for (let i = a; i < b; i++) {
@@ -89,8 +89,8 @@ function facePlaneW(shape: SnapShape, wp: Float64Array, fi: number): { n: Pt3; d
   const n = { x: nx / L, y: ny / L, z: nz / L }, k = b - a;
   return { n, d: dot3(n, { x: cx / k, y: cy / k, z: cz / k }) };
 }
-/** 环上走过 (i, j) 这对点（不分先后）的面（能吸的样子里的下标）。 */
-function facesOfPair(shape: SnapShape, i: number, j: number): number[] {
+/** 环上走过 (i, j) 这对点（不分先后）的面（吸附对象里的下标）。 */
+function facesOfPair(shape: SnapTarget, i: number, j: number): number[] {
   const s = shape.faces, out: number[] = [];
   for (let f = 0; f < s.count; f++) {
     const a = s.loopStart[f], b = s.loopStart[f + 1];

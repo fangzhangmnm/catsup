@@ -1,4 +1,4 @@
-// src/derived-data/snap-shape/from-mesh.ts —— 多边形网格（自由建模的那一种表）怎么变成能吸的样子（样子的定义和规矩 = ./index.ts）。
+// src/derived-data/snap-target/from-mesh.ts —— 多边形网格（自由建模的那一种表）怎么变成吸附对象（样子的定义和规矩 = ./index.ts）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十七刀；原来是 src/freeform/snap-shape.ts，算法是大刀第三十六刀写的）。
 // 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点在哪、每张面的一圈、法向、三角形读三角形的缓存（../tri-mesh，和显示同一份），不自己切；
 //   这里只剩样子自己的事：藏没藏、线段、每张面的平面和平不平、把行号换成样子里的号。
@@ -6,13 +6,27 @@
 //   只读元婴的真相（经网格小库 lib/mesh 的 meshTablesOf）和三角形的缓存；不 import src/freeform，不开编辑引擎的底座，不知道在不在编辑态。
 //   「某一列标没标」原来向显示借（src/freeform/display-geometry.ts 的 markerOf），现在两边都从网格小库拿。
 // 这里知道的：点、边两张表的活不活、边的两头（edge.point）、藏着的面 / 边那两列（face.hide_poly、edge.hide_edge）。
-import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { markerOf, meshTablesOf } from "../../../lib/mesh/index.ts";
 import { COPLANAR_TOL_DEFAULT } from "../../utilities/exact-math/vec3.ts";
 import type { DerivedTriMesh } from "../tri-mesh/index.ts";
-import type { SnapShape, SnapShapeFrom } from "./index.ts";
+import type { SnapTarget, SnapTargetFrom } from "./index.ts";
 
-function meshShape(reader: AssetReader, asset: Guid, tm: DerivedTriMesh): SnapShape {
+/** 这份做法自己直接读真相的地方（别的经三角形的缓存读，那边自己报）：点、边两张表的行（活不活）、边的两头、藏着的面 / 边那两列。 */
+const READS: ReadonlySet<string> = new Set(["edge.point", "face.hide_poly", "edge.hide_edge"]);
+const DOMAINS: ReadonlySet<string> = new Set(["point", "edge", "face"]);
+/** 账上这样东西写过的地方，这份做法读的有没有被写到（上岸表第 78 件，2026-11-29 Claude Fable 5.2）。表的说明写过、三张表整张换 / 加删行 / 列有增删也算。 */
+function meshTouched(a: AssetTouched): boolean {
+  if (a.notes) return true;
+  for (const [domain, t] of a.tables) {
+    if (!DOMAINS.has(domain)) continue;
+    if (t.whole || t.rows || t.columnsChanged) return true;
+    for (const c of t.columns) if (READS.has(`${domain}.${c}`)) return true;
+  }
+  return false;
+}
+
+function meshShape(reader: AssetReader, asset: Guid, tm: DerivedTriMesh): SnapTarget {
   const geo = meshTablesOf(reader, asset);
   const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge"), P = tm.position, start = tm.ringStart, rp = tm.ringPoint, N = tm.normal;
   const hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
@@ -59,5 +73,7 @@ function meshShape(reader: AssetReader, asset: Guid, tm: DerivedTriMesh): SnapSh
   };
 }
 
-/** 多边形网格的那一份做法（登记时和它的三角形缓存一起交给 openSnapShapes）。 */
-export const MESH_SNAP_SHAPE: SnapShapeFrom = meshShape;
+/** 多边形网格的那一份做法（登记时和它的三角形缓存一起交给 openSnapTargets）。 */
+export const MESH_SNAP_TARGET: SnapTargetFrom = meshShape;
+/** 多边形网格的那一份「写过的算不算数」（同上，一起交）。 */
+export const MESH_SNAP_TARGET_TOUCHED: (a: AssetTouched) => boolean = meshTouched;

@@ -1,4 +1,4 @@
-// src/systems/snap/align/targets.ts —— 硬表面对齐的目标表：把能吸的样子 + 工具情境排成一串约束（大刀第三十六刀）。
+// src/systems/snap/align/targets.ts —— 硬表面对齐的目标表：把吸附对象 + 工具情境排成一串约束（大刀第三十六刀）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 照老的 src/editor/solver.ts buildConstraints 重写（读几何的那一半）：出哪些目标、秩、ε、标签、层级档、出的先后都照老的；
 //   约束的样子（Constraint / RANK / ε）住 solve.ts，一个字没改。

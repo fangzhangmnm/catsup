@@ -4,7 +4,7 @@
 // 这里的对照 = 假表自己写错（只报到几列时不重算 / 字节报到了不重算），底座照样红、错里点得出 TestColumnSums。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../src/document-model/document/index.ts";
-import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapShapes 由它的注册单登
+import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapTargets 由它的注册单登
 import { walkDocument } from "./document-walk-kit.ts";
 import { COLUMN_SUMS_ACTIONS, columnSums, lockLeaks, lowCall, type ColumnSumsBug } from "./column-sums-kit.ts";
 

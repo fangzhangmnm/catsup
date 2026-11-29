@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="2665" viewBox="0 0 1800 2665" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"><rect width="1800" height="2665" fill="#fbfbf8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="2684" viewBox="0 0 1800 2684" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"><rect width="1800" height="2684" fill="#fbfbf8"/>
 <text x="40.0" y="50.0" font-size="30" font-weight="bold" fill="#1b1b1b" text-anchor="start">三维：大局图</text>
 <text x="240.0" y="50.0" font-size="17" font-weight="normal" fill="#444" text-anchor="start">2026-11-28 晚 · 自由建模的操作和零碎（上岸表第 9–15 件）做完、新程序上开发版之后</text>
 <text x="40.0" y="78.0" font-size="13.5" font-weight="normal" fill="#444" text-anchor="start">主线 main 的 5527a3a1（新程序已合进主线，开发版 v0.19.115 = 新程序；正式版还是旧程序）· 给人看大局用，和代码不一致时信代码</text>
@@ -236,38 +236,39 @@
 <text x="1319.6" y="1837.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">上登记着。</text>
 <text x="1319.6" y="1856.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只挪点时只补碰到的面。「多边形网格怎么切、怎么补」的做法和缓存住</text>
 <text x="1319.6" y="1875.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一起，只读元婴的真相和小库，不靠编辑引擎。</text>
-<rect x="1305.6" y="1917.0" width="454.4" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<rect x="1305.6" y="1917.0" width="454.4" height="200.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1319.6" y="1937.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1319.6" y="1970.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">能吸的样子</text>
-<text x="1319.6" y="1988.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/derived-data/snap-shape 2 个 138 行</text>
+<text x="1319.6" y="1970.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附对象</text>
+<text x="1319.6" y="1988.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/derived-data/snap-target 2 个 184 行</text>
 <text x="1319.6" y="2015.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一样东西一份「点、线段、面、三角形」，吸附和拾取都读；从三角形的</text>
-<text x="1319.6" y="2034.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">缓存和真相算出来，在名单上登记着。</text>
-<text x="1319.6" y="2053.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">「多边形网格怎么变成它」的做法和它住一起，不靠编辑引擎；它不认识</text>
-<text x="1319.6" y="2072.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">吸附、拾取。</text>
-<rect x="1305.6" y="2114.0" width="454.4" height="255.0" rx="8" fill="#dff1df" stroke="#d0342c" stroke-width="2.5"/>
-<text x="1319.6" y="2134.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">不是服务 · 谁都能用</text>
-<text x="1319.6" y="2167.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">共用的小库</text>
-<text x="1319.6" y="2185.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/mesh 119 行 · 数学库 src/utilities/exact-math 4 个 984 行 · </text>
-<text x="1319.6" y="2203.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">几何算法 src/utilities/geometry 3 个 163 行 · 度量衡 src/utilitie</text>
-<text x="1319.6" y="2221.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">s/units 11 行 · 编辑器场景 63 行</text>
-<text x="1319.6" y="2248.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">网格认得出 / 认不出；向量和精确的几何判断；一圈点的法向和切三角（</text>
-<text x="1319.6" y="2267.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">吃普通数组）；文件里点的位置是什么单位（只在度量衡说一次）。</text>
-<text x="1319.6" y="2286.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">过渡：老的属性规矩 src/attr 260 行、旧的场景 src/scene 2,323 </text>
-<text x="1319.6" y="2305.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">行。</text>
-<text x="1319.6" y="2324.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 数学库多了带种子的随机数（每台机器一样）；精确的二维定向判断对</text>
-<text x="1319.6" y="2343.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　外开放了。</text>
+<text x="1319.6" y="2034.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">缓存和真相算出来，在名单上登记着。接在派生数据的基类上：三角形的</text>
+<text x="1319.6" y="2053.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">缓存动了它自己知道。</text>
+<text x="1319.6" y="2072.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">「多边形网格怎么变成它」的做法和它住一起，不靠编辑引擎；它不认识</text>
+<text x="1319.6" y="2091.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">吸附、拾取。</text>
+<rect x="1305.6" y="2133.0" width="454.4" height="255.0" rx="8" fill="#dff1df" stroke="#d0342c" stroke-width="2.5"/>
+<text x="1319.6" y="2153.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">不是服务 · 谁都能用</text>
+<text x="1319.6" y="2186.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">共用的小库</text>
+<text x="1319.6" y="2204.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/mesh 119 行 · 数学库 src/utilities/exact-math 4 个 984 行 · </text>
+<text x="1319.6" y="2222.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">几何算法 src/utilities/geometry 3 个 163 行 · 度量衡 src/utilitie</text>
+<text x="1319.6" y="2240.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">s/units 11 行 · 编辑器场景 63 行</text>
+<text x="1319.6" y="2267.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">网格认得出 / 认不出；向量和精确的几何判断；一圈点的法向和切三角（</text>
+<text x="1319.6" y="2286.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">吃普通数组）；文件里点的位置是什么单位（只在度量衡说一次）。</text>
+<text x="1319.6" y="2305.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">过渡：老的属性规矩 src/attr 260 行、旧的场景 src/scene 2,323 </text>
+<text x="1319.6" y="2324.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">行。</text>
+<text x="1319.6" y="2343.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 数学库多了带种子的随机数（每台机器一样）；精确的二维定向判断对</text>
+<text x="1319.6" y="2362.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　外开放了。</text>
 <line x1="1217.6000000000001" y1="1605.0" x2="1289.6000000000001" y2="1605.0" stroke="#c2571a" stroke-width="3"/>
 <path d="M 1287.6000000000001 1598.0 L 1297.6000000000001 1605.0 L 1287.6000000000001 1612.0 Z" fill="#c2571a"/>
 <text x="1257.6" y="1579.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="middle">报账</text>
 <text x="1257.6" y="1595.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="middle">照账补</text>
-<text x="40.0" y="2409.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">测试</text>
-<rect x="40.0" y="2423.0" width="860.0" height="162.0" rx="8" fill="#dff1df" stroke="#d0342c" stroke-width="2.5"/>
-<text x="54.0" y="2443.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="54.0" y="2476.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">测试</text>
-<text x="54.0" y="2494.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">test/ 323 个测试文件，脚本合计约 6.7 万行（含夹具和探针）</text>
-<text x="54.0" y="2521.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">必须绿的：类型检查 + 常驻三样（公共乱走、存了再开、红线）。每个想法配一条开发时每步对账的性质，挂在公共乱走上。</text>
-<text x="54.0" y="2540.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 11-28 晚：全套 572 条全过、0 红，墙上 22 秒；新命令都带上了公共乱走（文档版和内存版对拍）。截图探针七个，开头收成一份共用的</text>
-<text x="54.0" y="2559.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　。</text>
-<text x="40.0" y="2615.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start">旁注：lib 46 个 10,540 行 · src 675 个 102,647 行（其中旧的画画 23,200、老的编辑器 21,500、老的两个内核 11,200）· 数法 = .ts、不含测试，2026-11-28 晚在 main 的 5527a3a1 上数的。</text>
-<text x="40.0" y="2635.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start">没画的：要做的事（在上岸之前那张表里）、讨论的细节（在计划页和列的登记册里）。画的人：Claude Opus 5.5，2026-11-28（晚上重画一次）；生成脚本 = ai-docs/20261128-big-picture.gen.py。</text>
+<text x="40.0" y="2428.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">测试</text>
+<rect x="40.0" y="2442.0" width="860.0" height="162.0" rx="8" fill="#dff1df" stroke="#d0342c" stroke-width="2.5"/>
+<text x="54.0" y="2462.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="54.0" y="2495.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">测试</text>
+<text x="54.0" y="2513.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">test/ 323 个测试文件，脚本合计约 6.7 万行（含夹具和探针）</text>
+<text x="54.0" y="2540.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">必须绿的：类型检查 + 常驻三样（公共乱走、存了再开、红线）。每个想法配一条开发时每步对账的性质，挂在公共乱走上。</text>
+<text x="54.0" y="2559.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">▲ 11-28 晚：全套 572 条全过、0 红，墙上 22 秒；新命令都带上了公共乱走（文档版和内存版对拍）。截图探针七个，开头收成一份共用的</text>
+<text x="54.0" y="2578.0" font-size="13" font-weight="normal" fill="#d0342c" text-anchor="start">　。</text>
+<text x="40.0" y="2634.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start">旁注：lib 46 个 10,540 行 · src 675 个 102,647 行（其中旧的画画 23,200、老的编辑器 21,500、老的两个内核 11,200）· 数法 = .ts、不含测试，2026-11-28 晚在 main 的 5527a3a1 上数的。</text>
+<text x="40.0" y="2654.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start">没画的：要做的事（在上岸之前那张表里）、讨论的细节（在计划页和列的登记册里）。画的人：Claude Opus 5.5，2026-11-28（晚上重画一次）；生成脚本 = ai-docs/20261128-big-picture.gen.py。</text>
 </svg>

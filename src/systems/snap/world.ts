@@ -1,6 +1,6 @@
 // src/systems/snap/world.ts —— 把场景里看得见的每一份摆放排成一份（大刀第三十六刀）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
-// 能吸的样子是本地坐标；摆放带着世界矩阵，要世界坐标的时候现乘（这里不乘）。现算、不留。
+// 吸附对象是本地坐标；摆放带着世界矩阵，要世界坐标的时候现乘（这里不乘）。现算、不留。
 // 走法 = walk（src/document-model/expansion，同显示、拾取）：藏着的、指着不在的不进，也不往下走。同一样东西摆了几份，样子只切一次、几份摆放共用。
 // 层级档（老的 #30，user 2026-10-24「4听你的」「同组优先就是捕获半径之类的？」）：
 //   0 = 现在在的这一层自己的几何（路径 == active_path）；1 = 近亲（父母 / 直接的孩子 / 兄弟）；2 = 别的。
@@ -10,18 +10,18 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import { walk, type Answer, type InstanceId, type InstancedObjects } from "../../document-model/expansion/index.ts";
 import { drawn } from "../../workpiece-view/drawn.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import type { SnapShape } from "../../derived-data/snap-shape/index.ts";
+import type { SnapTarget } from "../../derived-data/snap-target/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 /** 吸附的世界（第五十五刀「吸附直接读表」，edited 2026-11-27 by Claude Opus 5.5）：这一次摆了哪几份（深度优先、孩子照部件的先后 = walk 的先后；
- *  藏着的一路传下来、没有能吸的样子的不在）、每份能吸的样子（这一次按东西查的，同一样东西几份共用一个）、每份的层级档、上下文的帧。
+ *  藏着的一路传下来、没有吸附对象的不在）、每份吸附对象（这一次按东西查的，同一样东西几份共用一个）、每份的层级档、上下文的帧。
  *  路径、矩阵、锁不留：问的时候现问表（活的读法）。所以世界只在两次写之间有效——过了一次写再读，读到的是此刻的值，那一行死了就抛；
  *  要留值，自己拷（user 批的「号只在两次写之间有效」）。从头走的那一份（snapWorldFromScratch）没有表，是走的时候记下的值。 */
 export interface SnapWorld {
   readonly count: number;
   /** 第 k 份是表里的哪一行（只在内存里；拾取交出去的是 path）。从头走的那一份没有表 = -1。 */
   instance(k: number): InstanceId;
-  shape(k: number): SnapShape;
+  shape(k: number): SnapTarget;
   tier(k: number): 0 | 1 | 2;
   /** 从根下来的部件 GUID（新数组）。 */
   path(k: number): string[];
@@ -57,9 +57,9 @@ const frameOf = (m: ArrayLike<number>): SnapWorld["frame"] => ({ origin: { x: m[
  *  第五十二刀第 3 步：读实例化物体的表（深度优先、孩子照部件的先后，同 walk 的先后）。画不画问 drawn（吸附不看层的眼睛：传「都开着」，行为同以前）。
  *  层级档按行算（第五十五刀）：现在这一层那一行 = 0；它的父母、直接的孩子、兄弟（同一个父母）= 1；别的 = 2。现在这一层在表上没有那一行
  *  （路径指着不在的部件）也照路径的意思：它父母那一行在就是 1、父母的孩子是兄弟 = 1——和 tierOf 按路径算的一样。 */
-export function snapWorldOf(t: InstancedObjects, activePath: readonly string[], shapeOf: (asset: Guid) => SnapShape | null): SnapWorld {
-  const ids: InstanceId[] = [], shapes: SnapShape[] = [], tiers: (0 | 1 | 2)[] = [];
-  const byAsset = new Map<Guid, SnapShape | null>();
+export function snapWorldOf(t: InstancedObjects, activePath: readonly string[], shapeOf: (asset: Guid) => SnapTarget | null): SnapWorld {
+  const ids: InstanceId[] = [], shapes: SnapTarget[] = [], tiers: (0 | 1 | 2)[] = [];
+  const byAsset = new Map<Guid, SnapTarget | null>();
   const n = activePath.length;
   const active = t.instance(activePath);                                    // 根上（n = 0）= 根那一行
   const up = n > 0 ? t.instance(activePath.slice(0, n - 1)) : undefined;   // 父母那一行（现在这一层不在表上也照找）
@@ -94,9 +94,9 @@ export function snapWorldOf(t: InstancedObjects, activePath: readonly string[], 
 }
 
 /** 从头走一遍的那一份（名单的 scratch 用：从真相从头算，不读别的表）。意思同 snapWorldOf；没有表，路径 / 矩阵 / 锁是走的时候记下的值，instance 一律 -1。 */
-export function snapWorldFromScratch(reader: AssetReader, root: Guid, activePath: readonly string[], shapeOf: (asset: Guid) => SnapShape | null): SnapWorld {
-  const paths: string[][] = [], shapes: SnapShape[] = [], mats: Float64Array[] = [], tiers: (0 | 1 | 2)[] = [], locks: boolean[] = [];
-  const byAsset = new Map<Guid, SnapShape | null>();
+export function snapWorldFromScratch(reader: AssetReader, root: Guid, activePath: readonly string[], shapeOf: (asset: Guid) => SnapTarget | null): SnapWorld {
+  const paths: string[][] = [], shapes: SnapTarget[] = [], mats: Float64Array[] = [], tiers: (0 | 1 | 2)[] = [], locks: boolean[] = [];
+  const byAsset = new Map<Guid, SnapTarget | null>();
   let frame: SnapWorld["frame"] = WORLD;
   walk(reader, root, (o): Answer => {
     if (o.hidden || o.missing) return "skip";
@@ -121,7 +121,7 @@ export function snapWorldFromScratch(reader: AssetReader, root: Guid, activePath
 export interface LivePart {
   /** 是这一份世界里的第几份（路径、锁、档问 world 的第 k 份）。 */
   readonly k: number;
-  readonly shape: SnapShape;
+  readonly shape: SnapTarget;
   /** 点的世界坐标，米，xyz（和 shape.points 同下标）。 */
   readonly wp: Float64Array;
   /** 第 i 个点（新对象）。 */
@@ -153,7 +153,7 @@ export function liveOf(world: SnapWorld, project?: (p: Pt3) => { x: number; y: n
 }
 
 /** 一份摆放的点变到世界（米，xyz）：样子 × 这一份的矩阵（3×4 行优先）。livePart 和屏幕索引都用这一个：两边的数一位不差。 */
-export function worldPoints(s: SnapShape, m: ArrayLike<number>): Float64Array {
+export function worldPoints(s: SnapTarget, m: ArrayLike<number>): Float64Array {
   const n = s.points.count, lp = s.points.position, wp = new Float64Array(3 * n);
   for (let i = 0; i < n; i++) {
     const x = lp[3 * i], y = lp[3 * i + 1], z = lp[3 * i + 2];
@@ -164,7 +164,7 @@ export function worldPoints(s: SnapShape, m: ArrayLike<number>): Float64Array {
   return wp;
 }
 
-function livePart(k: number, s: SnapShape, m: Float64Array, project?: (p: Pt3) => { x: number; y: number } | null, prep?: Prepared, exact?: (p: Pt3, q: { x: number; y: number }) => boolean): LivePart {
+function livePart(k: number, s: SnapTarget, m: Float64Array, project?: (p: Pt3) => { x: number; y: number } | null, prep?: Prepared, exact?: (p: Pt3, q: { x: number; y: number }) => boolean): LivePart {
   const n = s.points.count, wp = prep ? prep.wp : worldPoints(s, m);
   // 法向的变法：A 的伴随（各列的叉积）× n，行列式是负的（镜像）就翻回来；平移不影响法向
   const a0 = { x: m[0], y: m[4], z: m[8] }, a1 = { x: m[1], y: m[5], z: m[9] }, a2 = { x: m[2], y: m[6], z: m[10] };

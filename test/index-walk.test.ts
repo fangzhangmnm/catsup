@@ -4,7 +4,7 @@
 // 笨办法（不经规矩）从头数每个行号格都指着活着的行、行号命令真的落定过也真的被规矩 index 拒过。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../src/document-model/document/index.ts";
-import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapShapes 由它的注册单登
+import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapTargets 由它的注册单登
 import { walkDocument } from "./document-walk-kit.ts";
 import { columnSums, indexActions, indexCall, tablesLook } from "./column-sums-kit.ts";
 import { gid } from "./asset-workpiece-kit.ts";

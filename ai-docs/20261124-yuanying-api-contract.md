@@ -253,6 +253,8 @@
 
 ### 读表的人用的
 
+> **2026-11-29（上岸表第 78 件，edited by Claude Fable 5.2；user 11-29 同意拿掉）**：下面这一段里的 `addPerAsset`（注册单的 `derived(src)` 钩子上「每样东西照戳留一份」的口）和它用的 `KeepByStamp` 已经拿掉——唯一用它的吸附对象（原来叫能吸的样子）改接 `src/derived-data/base.ts`。读的面上的 `modifiedInStep`、工件上的窄的读法 `narrowReader` 还在，现在没有人用，拿不拿等 user 定。
+>
 > **2026-11-26 20:5x 再补两处（user 1.753「元婴不是博物馆，是需要积极改变的」；第四十七刀做）**：① 注册单的 `derived(src)` 钩子拿到的 `src` 上加 `addPerAsset`——一个库（元婴的也好、肉身的模块也好）在建文档的那一下，用同一张注册单把命令和「每样东西一份」的数据一起登记上；文档建好之后的 `document.derived.addPerAsset` 拿掉，`document.derived.add` 留给每个视图一份的那种。② `document.derived.get(name)`——照名字拿到注册单的钩子交回的那一样（原来只有三个关死的带类型的槽）。
 
 > **2026-11-26 名单的入口改名、加两个口（user 1.733「进名单」、1.736「table让人不知道是什么，用derived」；第四十三刀做）**：入口 `tables` 改叫 **`derived`**（现成的 `list()`、`photos()` 跟着走）。`derived.add(name, listed)`——登记一样算出来的数据，交回的函数 = 从名单上拿掉；`derived.addPerAsset(name, { compute, photo, loadBearing })`——登记一样「每样东西一份、照戳留着」的数据，`compute` 只拿得到这一样东西里算改过的地方。肉身里留着的数据（能吸的样子、吸附的世界、屏幕索引，之后的邻接、切好的三角形）都经这两个口进同一张名单，乱走时自动对照。

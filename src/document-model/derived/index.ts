@@ -4,6 +4,7 @@
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 3 段）：名单加 rebuildAll（施工单「第二十一刀」补第 1 件，统筹定）——只在坏了、全部整张重来时用。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 1 段）：名单的合同——一张表上名单要交五样（rebuild、fault、loadBearing、snapshot、scratch）；名单多一个口 photos()，名单自己不比。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，小刀「留着的数据照戳认」）：加照戳留一份（KeepByStamp）——用的人交「戳 + 这一步写过没有」的问法。
+// edited 2026-11-29 by Claude Fable 5.2（上岸表第 78 件；user 11-29 同意拿掉）：照戳留一份（KeepByStamp）退役——只有吸附对象用过，它现在接在 src/derived-data/base.ts 上。
 // edited 2026-11-28 by Claude Fable 5.2（八件事第 8 件，user 11-27「derived data也需要说要不要扔的规则」）：名单上每一行多交一样 discard（什么时候扔）。名单只登记，不替人扔。
 // 三样：两头都能查的次数表（PairCounts）；一张表的看护（Derived：账上记着写过哪里，问表之前 fresh() 把账上的补进表）；
 //   算出来的表的名单（DerivedList：表建的时候自己登记；平时只被问，不调度平时的补账；只有坏了、全部整张重来时 rebuildAll 叫每张表从头重算）。
@@ -108,43 +109,6 @@ export class DerivedList {
     }
     return Object.freeze(out);
   }
-}
-
-/** 照戳留一份的问法：这样东西现在的戳（没有 = null）；它在开着的这一步里算改过的地方写过没有（工件读的面上的 modifiedInStep）。 */
-export interface StampQuery<K> {
-  stamp(key: K): string | null;
-  modifiedInStep(key: K): boolean;
-}
-/** 照戳留一份（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5）：每样东西留一份算好的，记着留的时候它的戳。
- *  compute 在构造时给一次（大刀第四十三刀）。get(key)：这一步里写过 = 现算、不留，原来留着的那份不动；没写过、戳和留的时候一样 = 交回留着的；戳不一样或者没留过 = 算、留下；
- *  戳是 null = 现算、不留。只用传进来的问法，不读别的；不知道留的是什么。
- *  靠的是工件的承诺：没写过 = 算改过的地方就是戳说的那一份。所以 compute 只许读算改过的地方（不算改过的地方变了，戳不换，留着的会旧）。
- *  代价（指导意见）：问一次 = 问一次 modifiedInStep + 读一次戳；留着的随用到的东西涨。东西没了什么时候放掉归用的人（document 的 addPerAsset：每次发布之后，edited 2026-11-26 by Claude Opus 5.5，第五十一刀第三处）。 */
-export class KeepByStamp<K, V> {
-  readonly #q: StampQuery<K>;
-  readonly #compute: (key: K) => V;
-  readonly #kept = new Map<K, { readonly stamp: string; readonly value: V }>();
-  constructor(query: StampQuery<K>, compute: (key: K) => V) {
-    if (!query || typeof query.stamp !== "function" || typeof query.modifiedInStep !== "function") throw new Error("KeepByStamp: the query is { stamp(key), modifiedInStep(key) }");
-    if (typeof compute !== "function") throw new Error("KeepByStamp: compute is a function (key) => value");
-    this.#q = query; this.#compute = compute;
-  }
-  get(key: K): V {
-    const compute = this.#compute;
-    if (this.#q.modifiedInStep(key)) return compute(key);
-    const stamp = this.#q.stamp(key);
-    if (stamp === null) return compute(key);
-    const k = this.#kept.get(key);
-    if (k && k.stamp === stamp) return k.value;
-    const value = compute(key);
-    this.#kept.set(key, { stamp, value });
-    return value;
-  }
-  /** 留着的是哪几样（拍照用：照它们拍 get 现在交的、和从头算的）。一份拷贝。 */
-  keys(): K[] { return [...this.#kept.keys()]; }
-  clear(): void { this.#kept.clear(); }
-  /** 放掉这一样留着的（没留着 = 什么都不做）。之后 get 它 = 照常算、照常留。 */
-  forget(key: K): void { this.#kept.delete(key); }
 }
 
 /** 一张表的看护。take = 交出账上的并清账（没有 = null）；apply = 把它补进表；rebuild = 从头重算（先清表）。问表之前叫 fresh()。 */

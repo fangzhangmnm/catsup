@@ -1,16 +1,16 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type InstanceId, type InstancedObjects } from "../../document-model/expansion/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import type { SnapShape } from "../../derived-data/snap-shape/index.ts";
+import type { SnapTarget } from "../../derived-data/snap-target/index.ts";
 /** 吸附的世界（第五十五刀「吸附直接读表」，edited 2026-11-27 by Claude Opus 5.5）：这一次摆了哪几份（深度优先、孩子照部件的先后 = walk 的先后；
- *  藏着的一路传下来、没有能吸的样子的不在）、每份能吸的样子（这一次按东西查的，同一样东西几份共用一个）、每份的层级档、上下文的帧。
+ *  藏着的一路传下来、没有吸附对象的不在）、每份吸附对象（这一次按东西查的，同一样东西几份共用一个）、每份的层级档、上下文的帧。
  *  路径、矩阵、锁不留：问的时候现问表（活的读法）。所以世界只在两次写之间有效——过了一次写再读，读到的是此刻的值，那一行死了就抛；
  *  要留值，自己拷（user 批的「号只在两次写之间有效」）。从头走的那一份（snapWorldFromScratch）没有表，是走的时候记下的值。 */
 export interface SnapWorld {
     readonly count: number;
     /** 第 k 份是表里的哪一行（只在内存里；拾取交出去的是 path）。从头走的那一份没有表 = -1。 */
     instance(k: number): InstanceId;
-    shape(k: number): SnapShape;
+    shape(k: number): SnapTarget;
     tier(k: number): 0 | 1 | 2;
     /** 从根下来的部件 GUID（新数组）。 */
     path(k: number): string[];
@@ -35,14 +35,14 @@ export declare function tierOf(path: readonly string[], active: readonly string[
  *  第五十二刀第 3 步：读实例化物体的表（深度优先、孩子照部件的先后，同 walk 的先后）。画不画问 drawn（吸附不看层的眼睛：传「都开着」，行为同以前）。
  *  层级档按行算（第五十五刀）：现在这一层那一行 = 0；它的父母、直接的孩子、兄弟（同一个父母）= 1；别的 = 2。现在这一层在表上没有那一行
  *  （路径指着不在的部件）也照路径的意思：它父母那一行在就是 1、父母的孩子是兄弟 = 1——和 tierOf 按路径算的一样。 */
-export declare function snapWorldOf(t: InstancedObjects, activePath: readonly string[], shapeOf: (asset: Guid) => SnapShape | null): SnapWorld;
+export declare function snapWorldOf(t: InstancedObjects, activePath: readonly string[], shapeOf: (asset: Guid) => SnapTarget | null): SnapWorld;
 /** 从头走一遍的那一份（名单的 scratch 用：从真相从头算，不读别的表）。意思同 snapWorldOf；没有表，路径 / 矩阵 / 锁是走的时候记下的值，instance 一律 -1。 */
-export declare function snapWorldFromScratch(reader: AssetReader, root: Guid, activePath: readonly string[], shapeOf: (asset: Guid) => SnapShape | null): SnapWorld;
+export declare function snapWorldFromScratch(reader: AssetReader, root: Guid, activePath: readonly string[], shapeOf: (asset: Guid) => SnapTarget | null): SnapWorld;
 /** 一份摆放在这一次问里的世界坐标：点一次乘好；面的平面、屏幕上的位置、手里的东西要用时才算，算过的这一次问里不再算。 */
 export interface LivePart {
     /** 是这一份世界里的第几份（路径、锁、档问 world 的第 k 份）。 */
     readonly k: number;
-    readonly shape: SnapShape;
+    readonly shape: SnapTarget;
     /** 点的世界坐标，米，xyz（和 shape.points 同下标）。 */
     readonly wp: Float64Array;
     /** 第 i 个点（新对象）。 */
@@ -91,4 +91,4 @@ export declare function liveOf(world: SnapWorld, project?: (p: Pt3) => {
     y: number;
 }) => boolean, only?: readonly number[]): Live;
 /** 一份摆放的点变到世界（米，xyz）：样子 × 这一份的矩阵（3×4 行优先）。livePart 和屏幕索引都用这一个：两边的数一位不差。 */
-export declare function worldPoints(s: SnapShape, m: ArrayLike<number>): Float64Array;
+export declare function worldPoints(s: SnapTarget, m: ArrayLike<number>): Float64Array;

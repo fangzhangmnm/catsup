@@ -30,7 +30,7 @@ export interface MeshGlue {
 }
 /** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；读不懂 = null。反过来查是开的时候数的，文档改了结构就要再拿一份。 */
 export declare function meshViewOf(r: AssetReader, g: Guid): MeshView | null;
-/** 只读的读，交回读不懂的原因（显示、能吸的样子用；第 62 刀第 5 步，退场）：读不懂 = 原因那一句（不在编辑态时现问 buildAdjacency）。 */
+/** 只读的读，交回读不懂的原因（显示、吸附对象用；第 62 刀第 5 步，退场）：读不懂 = 原因那一句（不在编辑态时现问 buildAdjacency）。 */
 export declare function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string;
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
 export declare function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): {

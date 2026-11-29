@@ -5,7 +5,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import type { Json } from "../src/document-model/undo/index.ts";
 import { Derived } from "../src/document-model/derived/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../src/document-model/document/index.ts";
-import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapShapes 由它的注册单登
+import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapTargets 由它的注册单登
 import { walkDocument, ADJUST_SEEN } from "./document-walk-kit.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -86,7 +86,7 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
     d.cancelGesture();
     eq(J(d.checkRules()), "[]", "取消之后");
     const ph = d.derived.photos();
-    eq(J(ph.map((p) => [p.name, p.loadBearing, p.discard, p.error])), J([["DependencyGraph", false, "never", null], ["DerivedTriMesh:mesh", false, "anytime", null], ["PartGraph", true, "never", null], ["RowReferrers", true, "leaveEditTime", null], ["SnapShape", false, "anytime", null], ["UnsavedAssets", true, "never", null], ["derivedEditTime:definitions", true, "leaveEditTime", null]]), "名单上每一行：承不承重、什么时候扔（2026-11-28：多了三角形的缓存那一行 DerivedTriMesh:mesh〔上岸表第 10 件〕；多了容器的行号反查那一行 RowReferrers，和每行的 discard）；之前：名单上七张（第 62 刀：多了derivedEditTime 列那一行，承重）；原来六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshRead〔第六十一刀丙换的名字〕/ SnapShape）");
+    eq(J(ph.map((p) => [p.name, p.loadBearing, p.discard, p.error])), J([["DependencyGraph", false, "never", null], ["DerivedTriMesh:mesh", false, "anytime", null], ["PartGraph", true, "never", null], ["RowReferrers", true, "leaveEditTime", null], ["SnapTarget", false, "anytime", null], ["UnsavedAssets", true, "never", null], ["derivedEditTime:definitions", true, "leaveEditTime", null]]), "名单上每一行：承不承重、什么时候扔（2026-11-28：多了三角形的缓存那一行 DerivedTriMesh:mesh〔上岸表第 10 件〕；多了容器的行号反查那一行 RowReferrers，和每行的 discard）；之前：名单上七张（第 62 刀：多了derivedEditTime 列那一行，承重）；原来六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshRead〔第六十一刀丙换的名字〕/ SnapTarget）");
     for (const p of ph) eq(J(p.snapshot), J(p.scratch), `${p.name} 两张一样`);
   });
 });

@@ -14,7 +14,8 @@ export interface Registration {
     rules?(derived: () => DocumentDerived): readonly Rule[];
     /** 建自己的表（建的时候表自己登记进工件的名单），交回要挂到 document 上的读法：一个名字一样，document.derived.get(名字) 拿得到。
      *  dependency / parts / instances 三个名字另有带类型的读法（document.dependency 等）。两张注册单交了同一个名字 = 抛。
-     *  大刀第四十七刀（edited 2026-11-26 by Claude Opus 5.5，统筹定）：以前只许交那三个名字；每样东西一份的数据也在这里登（src.addPerAsset），和命令在同一张注册单里。 */
+     *  大刀第四十七刀（edited 2026-11-26 by Claude Opus 5.5，统筹定）：以前只许交那三个名字；别的也在这里登，和命令在同一张注册单里。
+     *  上岸表第 78 件（edited 2026-11-29 by Claude Fable 5.2；user 11-29 同意拿掉）：「每样东西照戳留一份」的口 src.addPerAsset 没了——肉身的派生数据继承 src/derived-data/base.ts，自己订阅变动、自己登名单。 */
     derived?(src: DerivedSource): {
         readonly [name: string]: unknown;
     };
@@ -29,25 +30,12 @@ export interface DerivedSource {
     subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription;
     onChanges(fn: (c: AssetChanges) => void): () => void;
     readonly derived: DerivedList;
-    /** 每样东西照戳留一份算好的（KeepByStamp + 名单那一行；大刀第四十三刀，第四十七刀从 document.derived 挪到这里：只在注册单里登）。合同见 PerAssetSpec / PerAsset。 */
-    addPerAsset<V>(name: string, spec: PerAssetSpec<V>): PerAsset<V>;
 }
 /** 自带的三张登记单交出来的读法。 */
 export interface DocumentDerived {
     readonly dependency: DependencyGraph;
     readonly parts: PartGraph;
     readonly instances: InstanceTables;
-}
-/** 每样东西照戳留一份（大刀第四十三刀）：怎么算、怎么拍、承不承重。 */
-export interface PerAssetSpec<V> {
-    compute(reader: AssetReader, guid: Guid): V;
-    photo(value: V): Json;
-    readonly loadBearing: boolean;
-}
-/** 照戳留着的：get = 照戳交（这一步里写过 = 现算不留）；东西没了，发布之后它那份放掉；close = 名单上拿掉、不再听、放掉留着的，之后 get 抛。 */
-export interface PerAsset<V> {
-    get(guid: Guid): V;
-    close(): void;
 }
 export interface DocumentOptions {
     readonly sources: Sources;
@@ -145,7 +133,7 @@ export interface Document {
     readonly parts: PartReads;
     readonly file: Omit<CatsupFile, "workpiece">;
     /** 算出来的表的名单（转手）：list 每行带承重；photos = 每张表拍两张（第二十二刀第 3 节）。
-     *  add / addPerAsset（大刀第四十三刀）：肉身自己算的数据也登记进同一张名单，devChecks 开着时每次发布照样比。 */
+     *  add（大刀第四十三刀）：肉身自己算的数据也登记进同一张名单，devChecks 开着时每次发布照样比。 */
     readonly derived: {
         list(): readonly {
             readonly name: string;
@@ -158,9 +146,7 @@ export interface Document {
         photos(): readonly Photo[];
         /** 登记一张表（五样，同名单的合同）。名字重了 = 抛。交回拿掉这一行的函数。 */
         add(name: string, listed: Listed): () => void;
-        /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。
-         *  每样东西一份的数据（addPerAsset）只在注册单里登（DerivedSource.addPerAsset）：compute 拿到的是窄的读法（只读得到这一样东西里算改过的地方，
-         *  compute 一返回就作废）；留着的值必须是普通数据；photo 把一份值拍成普通 JSON（拍照用）。 */
+        /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。 */
         get(name: string): unknown;
     };
     /** 规矩从头查一遍（第二十二刀第 3 节）。 */

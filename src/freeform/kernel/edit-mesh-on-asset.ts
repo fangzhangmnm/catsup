@@ -456,7 +456,7 @@ export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
   return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : null;
 }
 
-/** 只读的读，交回读不懂的原因（显示、能吸的样子用；第 62 刀第 5 步，退场）：读不懂 = 原因那一句（不在编辑态时现问 buildAdjacency）。 */
+/** 只读的读，交回读不懂的原因（显示、吸附对象用；第 62 刀第 5 步，退场）：读不懂 = 原因那一句（不在编辑态时现问 buildAdjacency）。 */
 export function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string {
   const o = openTableBase(r, g, null);
   return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : o.detail;

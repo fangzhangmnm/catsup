@@ -14,7 +14,7 @@ import { selectedElements } from "../lib/editor-scene/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
-import type { SnapShapes } from "../src/derived-data/snap-shape/index.ts";
+import type { SnapTargets } from "../src/derived-data/snap-target/index.ts";
 import { openToolBase, type PointerInput } from "../src/interface/tools/base.ts";
 import { TOOLS } from "../src/interface/tools/index.ts";
 import type { Tool, ToolGesture } from "../src/interface/tools/tool.ts";
@@ -84,9 +84,9 @@ function rig(d: Document, tools: readonly Tool[] = ALL, opts?: ToolOptionValues)
   const key = (k: string, shift = false) => base.key({ kind: "down", key: k, mods: { shift, ctrl: false, alt: false } });
   return { base, snap, c, top, P, key, cam };
 }
-/** BOX 这张几何点那张表第 from 行往后的点，米（经能吸的样子读，和工具读的是同一份；部件没摆放 = 世界）。 */
+/** BOX 这张几何点那张表第 from 行往后的点，米（经吸附对象读，和工具读的是同一份；部件没摆放 = 世界）。 */
 function pointsFrom(d: Document, from: number): { x: number; y: number; z: number }[] {
-  const sh = (d.derived.get("SnapShapes") as SnapShapes).fresh(BOX)!, P = sh.points, out: { x: number; y: number; z: number }[] = [];
+  const sh = (d.derived.get("SnapTargets") as SnapTargets).fromScratch(BOX)!, P = sh.points, out: { x: number; y: number; z: number }[] = [];
   for (let i = 0; i < P.count; i++) if (P.row[i] >= from) out.push({ x: P.position[3 * i], y: P.position[3 * i + 1], z: P.position[3 * i + 2] });
   return out;
 }

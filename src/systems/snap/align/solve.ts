@@ -7,7 +7,7 @@
 import { type Pt, type PlaneParams, type Pt3, add3, dist3, dot3, ptKey3, scale3, sub3 } from "../../../utilities/exact-math/vec3.ts";
 import { closestOnAxis, rayPlane } from "../../../view/camera.ts";
 import type { EpsSet, PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
-import type { ElementRef } from "../../../derived-data/snap-shape/index.ts";
+import type { ElementRef } from "../../../derived-data/snap-target/index.ts";
 import { cos } from "../../../utilities/exact-math/index.ts";
 
 // ---- 老 solver.ts 28–29

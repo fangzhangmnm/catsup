@@ -29,7 +29,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/document-model/catsup-file", "src/document-model/dependency", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/controller", "src/interface/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/interface/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、能吸的样子……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
+const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/document-model/catsup-file", "src/document-model/dependency", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/controller", "src/interface/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/interface/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、吸附对象……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
   "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
@@ -353,7 +353,7 @@ const VIEW_EXITS: Record<string, "type" | "any"> = {
   "lib/mesh/index.ts": "any",
 };
 /** 出自己文件夹的 import 一共几行：只许降（降了一起改小）。 */
-const PIN_VIEW_OUT = 3;   // 大刀第四十七刀 7 → 3：切好的网格、显示用的几何、能吸的样子搬进 src/freeform，显示那一层不再引 lib/mesh / format / minccino 那几行。 大刀第三十三刀 10 → 7：转接删了。大刀第三十二刀 7 → 10：转接引 scene-source / stream / geometry 三行（过渡用）。第三十一刀戊 8 → 7：mirror.ts 搬去 test/。之前：大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
+const PIN_VIEW_OUT = 3;   // 大刀第四十七刀 7 → 3：切好的网格、显示用的几何、吸附对象搬进 src/freeform，显示那一层不再引 lib/mesh / format / minccino 那几行。 大刀第三十三刀 10 → 7：转接删了。大刀第三十二刀 7 → 10：转接引 scene-source / stream / geometry 三行（过渡用）。第三十一刀戊 8 → 7：mirror.ts 搬去 test/。之前：大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
 
 /** f 里每一条 import / export … from、import()、裸 import：去向（照 f 的位置解开）+ 是不是只要类型。 */
 function importsOf(f: string, src: string): { to: string; typeOnly: boolean }[] {
@@ -591,9 +591,9 @@ describe("上岸表第 63 件：派生数据只读真相和脚下的小库", () 
     eq(fs_.flatMap((f) => ddBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "派生数据不认识编辑引擎，也不认识读它的人");
     eq(fs.existsSync("src/derived-data/tri-mesh/from-mesh.ts"), true, "多边形网格怎么切的做法住在三角形缓存旁边");
     eq(/from-mesh/.test(fs.readFileSync("src/derived-data/tri-mesh/index.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "缓存本身不认识任何一种几何：不 import 做法");
-    // 上岸表第 64 件（2026-11-28 Claude Fable 5.2）：能吸的样子也是地基里的派生数据——定义、留着的那一份、从多边形网格怎么算，都在它自己的目录；编辑引擎和吸附里不再有
-    eq(fs.existsSync("src/derived-data/snap-shape/from-mesh.ts"), true, "多边形网格怎么变成能吸的样子的做法住在样子旁边");
-    eq(/from-mesh/.test(fs.readFileSync("src/derived-data/snap-shape/index.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "样子本身不认识任何一种几何：不 import 做法");
+    // 上岸表第 64 件（2026-11-28 Claude Fable 5.2）：吸附对象也是地基里的派生数据——定义、留着的那一份、从多边形网格怎么算，都在它自己的目录；编辑引擎和吸附里不再有
+    eq(fs.existsSync("src/derived-data/snap-target/from-mesh.ts"), true, "多边形网格怎么变成吸附对象的做法住在样子旁边");
+    eq(/from-mesh/.test(fs.readFileSync("src/derived-data/snap-target/index.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "样子本身不认识任何一种几何：不 import 做法");
     eq(fs.existsSync("src/freeform/snap-shape.ts"), false, "做法不住在编辑引擎里");
     eq(fs.existsSync("src/systems/snap/shape.ts"), false, "样子的定义不住在吸附里（拾取也读它）");
   });

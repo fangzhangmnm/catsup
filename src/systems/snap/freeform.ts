@@ -4,10 +4,10 @@
 //   · 只看现在在的这一层自己的几何（层级档 0）；帧 = SnapWorld.frame（这一层的原点和三根轴）；
 //   · moving 里的点、连着它们的线段、环上有它们的面都不算；
 //   · 不判遮挡（老的也不判）；距离按屏幕（pf.project），帧没有 project（VR）= 点和线都不出，只剩面（老的也是：投不上就跳过）。
-// 和硬表面那一套（align/）是两个系统（user 定），只共用「能吸的样子」（shape.ts）。现算、不留。
+// 和硬表面那一套（align/）是两个系统（user 定），只共用「吸附对象」（shape.ts）。现算、不留。
 import { type Pt3, add3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
-import type { ElementRef } from "../../derived-data/snap-shape/index.ts";
+import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { liveOf, type SnapWorld } from "./world.ts";
 import type { SnapKind } from "./align/solve.ts";
 import { hitTri } from "./align/occlusion.ts";

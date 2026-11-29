@@ -6,7 +6,7 @@ import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import type { PickHit, ScreenArea } from "../../systems/pick/index.ts";
 import type { SnapWorld } from "../../systems/snap/world.ts";
 import type { ScreenIndex } from "../../systems/snap/screen-index.ts";
-import type { ElementRef } from "../../derived-data/snap-shape/index.ts";
+import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { Grip, ToolHandles } from "./handles.ts";
