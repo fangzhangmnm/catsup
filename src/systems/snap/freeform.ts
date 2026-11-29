@@ -8,7 +8,8 @@
 import { type Pt3, add3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
-import { liveOf, type SnapWorld } from "./world.ts";
+import { liveOf } from "../../derived-data/snap-world/live.ts";
+import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { SnapKind } from "./align/solve.ts";
 import { hitTri } from "./align/occlusion.ts";
 import type { ScreenIndex } from "./screen-index.ts";

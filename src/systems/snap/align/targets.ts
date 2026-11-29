@@ -15,7 +15,7 @@
 import { type Pt3, add3, cross3, dist3, dot3, planeBasis, ptKey3, scale3, sub3 } from "../../../utilities/exact-math/vec3.ts";
 import { rayPlane } from "../../../view/camera.ts";
 import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
-import type { Live, LivePart } from "../world.ts";
+import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
 import { type AxName, type Constraint, type ToolTarget, RANK, carrierIntersect, lineFaceIntervals } from "./solve.ts";
 import { intersect1D } from "./solve.ts";
 import type { HandView, Own } from "./occlusion.ts";

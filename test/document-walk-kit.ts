@@ -102,7 +102,7 @@ function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => st
     ["transform", "transform", () => bad ? pick3<Json>(rnd, [{ position: [1, 2] }, { rotation: { axis: [0, 0, 1] } }, "x"]) : ({ position: [num(), num(), num()], ...(rnd() < 0.5 ? { rotation: { axis: [0, 0, 1], angle: Math.round(rnd() * 8) * 45 } } : {}), ...(rnd() < 0.3 ? { scale: [2, 1, 1] } : {}) } as Json)],
     ["display.hidden", "display", () => bad ? { hidden: "yes" } : { hidden: rnd() < 0.7 }],
     ["display.layer", "display", () => bad ? { layer: G() } : { layer: { ref: G() }, ...(rnd() < 0.3 ? { hidden: true } : {}) }],
-    ["edit.locked", "edit", () => bad ? { locked: 1 } : { locked: rnd() < 0.7 }],
+    ["edit.locked", "edit", () => bad ? { locked: 1 } : { locked: rnd() < 0.7, ...(rnd() < 0.5 ? { select_locked: rnd() < 0.7 } : {}) }],
   ];
   const [label, name, value] = kinds[Math.floor(rnd() * kinds.length)];
   SET_PROPERTY_SEEN[label] = (SET_PROPERTY_SEEN[label] ?? 0) + 1;
@@ -172,7 +172,7 @@ function ownPropertyCall(rnd: () => number, d: Document): Call {
   const kinds: [string, () => Json][] = [
     ["transform", () => ({ position: [num(), num(), num()], ...(rnd() < 0.5 ? { rotation: { axis: [0, 0, 1], angle: Math.round(rnd() * 8) * 45 } } : {}) })],
     ["display", () => (rnd() < 0.5 ? { hidden: rnd() < 0.7 } : { layer: { ref: gid(1 + Math.floor(rnd() * 6)) } }) as Json],
-    ["edit", () => ({ locked: rnd() < 0.7 })],
+    ["edit", () => ({ locked: rnd() < 0.7, ...(rnd() < 0.5 ? { select_locked: rnd() < 0.7 } : {}) })],
   ];
   const [name, value] = kinds[Math.floor(rnd() * kinds.length)];
   return { name: "asset.setPropertyValues", args: { guid, at: [], ids: [name], values: [value()] } };

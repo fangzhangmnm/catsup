@@ -1,5 +1,6 @@
 import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
 import type { InstancedObjects } from "../document-model/expansion/index.ts";
+import { placementsOf } from "../derived-data/placements/index.ts";
 import { type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneSource } from "../minccino/contract/scene-source.ts";
 /** 一份形状怎么画（大刀第四十七刀「几何引擎收窄·下」）：登记形状的那个模块交（自由建模 = freeformModule().open(doc).display），boot 递进来；
  *  这一层不认识形状里面是什么，只照它说的读法判「几何要不要重拿」。形状照这里定（用的人这一头）。 */
@@ -24,7 +25,7 @@ interface Src {
         readonly tables?: boolean;
     }): DocumentChangeSubscription;
     /** 同一份 document 照名字拿算出来的数据（大刀第四十七刀：形状怎么画 = "ShapeDisplay"）。 */
-    readonly derived: {
+    readonly derived: Parameters<typeof placementsOf>[0]["derived"] & {
         get(name: string): unknown;
     };
     /** 这个根的实例化物体的表（第五十二刀）。 */
@@ -32,17 +33,15 @@ interface Src {
 }
 export declare class AssetSceneSource implements SceneSource {
     #private;
-    /** src = asset 那一层读的面 + 开工件的账的口 + 实例化物体的表（document 就是；不要写的面）。
-     *  eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。 */
-    constructor(src: Src, root: Guid, eye?: (layer: Guid | null) => boolean);
+    /** src = asset 那一层读的面 + 开工件的账的口 + 实例化物体的表 + 名单（document 就是；不要写的面）。
+     *  层的眼睛不在这里递：它是这个根的摆放表的参数（placementsOf(doc, root).eyes，壳去 set）。 */
+    constructor(src: Src, root: Guid);
     /** 上一次全部走一遍（pools）时没画的，各几个物体。 */
     get skipped(): {
         readonly missing: number;
         readonly notMesh: number;
         readonly unreadable: number;
     };
-    /** 层的眼睛变了：管眼睛的人叫一声。 */
-    eyesChanged(): void;
     /** 开着的账一起关。 */
     dispose(): void;
     cursor(): SceneCursor;

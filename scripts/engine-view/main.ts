@@ -7,7 +7,7 @@
 //   之后每画一帧，高亮从数据现算（selectionMarks：选区列 + view_layer），点的选区在画面上盖小方块。enter(path) / exit() / undo() 也都是一步、画的时候照数据。
 //   pick / mark 是第三十四刀那一套（只画点中的、不写数据），用了它们就回到「照手给的标记画」。
 // 大刀第三十六刀（2026-11-26，Claude Opus 5.5）：snap(x, y, sys, anchor?) = 在屏幕 (x, y) 问一下吸附——sys = "align"（硬表面对齐：resolvePlane + 光标下的面）/
-//   "free"（自由建模：freeformSnap）。吸附世界照编辑器场景里现在在哪一层取（snapWorldOf），现算、不留。画面上盖：光标（红圈）、吸到的点（青色方块）+ 种类、提示线（硬表面的轴线等）。
+//   "free"（自由建模：freeformSnap）。吸附世界照编辑器场景里现在在哪一层取（当时是 snapWorldOf，现算、不留；上岸表第 79 件起世界是派生数据 src/derived-data/snap-world，经 cache 问）。画面上盖：光标（红圈）、吸到的点（青色方块）+ 种类、提示线（硬表面的轴线等）。
 // 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：页面开一个 src/systems/snap/cache.ts 的 cache（页面活多久开多久）：pick / click / snap 都读它留着的世界 + 屏幕索引，
 //   不再每次 snapWorldOf / 自己走一遍。作废只靠账，结果和现算的一样（常驻检查在 test/document-walk-kit.ts + test/snap-check.ts）。
 // 给探针的口：globalThis.__engineView = { run(commands), draw(), info(), top(guid), mark(marks), edgeOf, pick(x, y, opts?), screenOf(p), pointAt(guid, row),

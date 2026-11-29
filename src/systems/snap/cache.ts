@@ -1,99 +1,63 @@
-// src/systems/snap/cache.ts —— 吸附和拾取留着的一份「吸附对象」+ 屏幕索引（大刀第三十七刀；user 1.701「留一份算好的加屏幕索引，按blender的路走」）。
+// src/systems/snap/cache.ts —— 吸附和拾取问「现在的世界」和「屏幕索引」的那一个口（大刀第三十七刀；user 1.701「留一份算好的加屏幕索引，按blender的路走」）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十七刀」。
-// Blender 的路（总账 2.636）：查找用的数据挂在运行时、用之前看有没有、有效没有，没有才建；几何变了作废。这里：
-//   · 样子按「哪样东西」留一份（同一样东西摆一万处也只有一份）；世界坐标、屏幕坐标不留在样子上（留在索引里，跟相机走）。
-//   · 吸附对象是地基里的一样派生数据（src/derived-data/snap-target，接在派生数据的基类上；上岸表第 78 件，edited 2026-11-29 by Claude Fable 5.2）：
-//     它自己听文档模型和三角形的缓存，动了的那几份问到时重算；这里只问 get，不管它旧没旧。原来「问的时候比戳」的那一套拿掉了：
-//     拖动每一帧、撤销、重做回到原来那一份时，现在各重算一次（user 11-29：「如果forward需要这个代价的话，backward也承受一下也可以」）。一次摆世界里同一样东西只问一次。
-//   · 世界重摆还是靠账，取账的时候才翻；写的时候什么都不做。开账照显示那一层（src/workpiece-view/scene-source.ts）：工件的账一本（表 + JSON）、摆放的账一本。
-//     账上有任何东西（含摆放的账交来的边，交 null = 从头重算过）= 世界重摆（照表走一趟，样子照上面认）。
-//     第五十五刀（edited 2026-11-27 by Claude Opus 5.5）：世界只留这一次摆的行、样子、档、帧，路径 / 矩阵 / 锁现问表；没变的那几份不再按对象交回，
-//     屏幕索引自己按行 + 样子 + 矩阵认没变的（src/systems/snap/screen-index.ts）。账上没东西再问 = 同一个世界（同一个对象）。
-// 「任何时候问到的 = 从头算的」，包括手势开着、写了还没发布：文档模型写的时候就记账，吸附对象问到时先取账。常驻检查（test/snap-check.ts）每一下之后、手势开着时都比。
-// 是肉身自己的缓存：不进文件、不进撤销，不碰元婴的口。谁开谁关（close = 关两本账）。
-// 吸附对象属于 document：一份 document 只开一次（openSnapTargets，登记形状的模块在注册单里开），这里照名字拿来用，不开、不关。
-import type { AssetChanges, DocumentChangeSubscription, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+// 2026-11-29 edited by Claude Fable 5.2（上岸表第 79 件）：世界不再在这里摆、不再在这里留——它是地基里的一样派生数据（src/derived-data/snap-world，摆放表的下游），
+//   这里只把问的人这一下「在哪一层」放进它的参数、问它要。原来的两本账（工件的、实例表的）、脏标记、「上一次问的根和层」比法、世界那一行手写的名单都移走了；
+//   画不画不再向显示借（原来 import src/workpiece-view/drawn.ts）：摆放表说了算，层的眼睛关着的也不在世界里。
+//   还留在这里手写的只有屏幕索引（上岸表第 80 件搬进派生数据）：它还是比「世界是不是同一个对象」和相机的戳，名单上 <名字>ScreenIndex 一行。
+// 一个根一份世界（名单上 <名字>World:<根>），第一次问到才开；世界没动 = 交回同一个对象。
+// 「任何时候问到的 = 从头算的」，包括手势开着、写了还没发布：派生数据问到时先取账。常驻检查（test/snap-check.ts）每一下之后、手势开着时都比。
+// 不进文件、不进撤销，不碰元婴的口。谁开谁关（close = 关掉这里开的世界、拿掉屏幕索引那一行）。吸附对象、摆放表属于 document，这里照名字 / 照根拿来用，不关。
+import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import type { InstanceCursor, InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { InstancedObjects } from "../../document-model/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
-import type { SnapTarget, SnapTargets } from "../../derived-data/snap-target/index.ts";
-import { snapWorldFromScratch, snapWorldOf, type SnapWorld } from "./world.ts";
+import type { SnapTargets } from "../../derived-data/snap-target/index.ts";
+import { placementsOf } from "../../derived-data/placements/index.ts";
+import { SnapWorlds, type SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { buildScreenIndex, cameraStamp, indexPhoto, type ScreenIndex } from "./screen-index.ts";
 
 export interface SnapCache {
-  /** 现在的世界。先取账（同步点）：几何变了的东西，丢掉它那一份样子；摆放、藏没藏、现在在哪一层变了就重摆；没变的原样交回（同一个对象）。 */
+  /** 现在的世界（root 这个根、现在在 activePath 这一层）。没动 = 原样交回（同一个对象）。 */
   world(root: Guid, activePath: readonly string[]): SnapWorld;
   /** 这个世界在这台相机、这个视口下的屏幕索引。相机、视口、世界都没变 = 原样交回。投不到屏幕的度量（VR）= null，引擎退回全扫。 */
   index(world: SnapWorld, pf: PointerFrame, vp: Viewport): ScreenIndex | null;
-  close(): void;   // 关账
+  close(): void;
 }
-
-// 吸附对象（SnapTarget）和留着的那一份（SnapTargets）在地基：src/derived-data/snap-target；这里只读。
 
 /** 名单上的一行（形状照 src/document-model/derived 的 Listed 写）。 */
-interface ListedRow { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; readonly discard: "anytime"; snapshot(): Json; scratch(): Json }
-type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; onChanges?(fn: (c: AssetChanges) => void): () => void;
-  /** 同一份 document 的名单：世界、屏幕索引各登一行（大刀第四十三刀）。 */
+interface ListedRow { rebuild(): void; readonly fault: { readonly error: unknown } | null; readonly loadBearing: boolean; readonly discard: "never" | "leaveEditTime" | "anytime"; snapshot(): Json; scratch(): Json }
+type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
+  /** 同一份 document 的名单：世界（每个根一行）、屏幕索引各登一行。 */
   readonly derived: { add(name: string, listed: ListedRow): () => void; get(name: string): unknown };
-  /** 这个根的实例化物体的表（第五十二刀；document.instances）。 */
+  /** 这个根的实例化物体的表（document.instances）。 */
   instances(root: Guid): InstancedObjects };
 
-/** 一份吸附世界逐栏拍成普通 JSON（路径、样子的每一列、矩阵、层级档、锁、帧）：名单拍照用（大刀第四十三刀从 test/snap-check.ts 的 snapWorldLook 搬来）。
- *  第五十五刀：路径、矩阵、锁照世界的读法拿（留着的那一份 = 现问表；从头走的那一份 = 走的时候记下的）。 */
-export function worldPhoto(w: SnapWorld): Json {
-  const A = (a: ArrayLike<number>): number[] => Array.from(a);
-  return JSON.parse(JSON.stringify({ frame: w.frame, parts: Array.from({ length: w.count }, (_, k) => {
-    const s = w.shape(k);
-    return { path: w.path(k), tier: w.tier(k), locked: w.locked(k), matrix: A(w.matrix(k)), asset: s.asset, tol: s.coplanarTol,
-      points: [s.points.count, A(s.points.position), A(s.points.row)], segments: [s.segments.count, A(s.segments.ends), A(s.segments.row)],
-      faces: [s.faces.count, A(s.faces.loopStart), A(s.faces.loop), A(s.faces.plane), A(s.faces.planar), A(s.faces.row)],
-      tris: [s.tris.count, A(s.tris.corners), A(s.tris.face)] };
-  }) }));
-}
-
-const samePath = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
-
-/** name：这个视图在名单上的名字（boot 给 "Snap"），名单上登 <name>World、<name>ScreenIndex 两行（不承重）。 */
+/** name：这个视图在名单上的名字（boot 给 "Snap"），名单上登 <name>World:<根>（每个问过的根一行）、<name>ScreenIndex（不承重）。 */
 export function openSnapCache(src: Src, name: string): SnapCache {
   if (!src || typeof src.subscribeChanges !== "function") throw new Error("openSnapCache: src is the reader + subscribeChanges of the workpiece (the document)");
   if (typeof name !== "string" || !name) throw new Error("openSnapCache: name is this view's name on the derived list (e.g. \"Snap\")");
   if (!src.derived || typeof src.derived.add !== "function" || typeof src.derived.get !== "function" || typeof src.instances !== "function") throw new Error("openSnapCache: src is the document (it has derived.add, derived.get and instances)");
   // 大刀第四十七刀：吸附对象照名字拿（登记形状的模块在它的注册单里交的），吸附不认识是谁交的
-  const shapes = src.derived.get("SnapTargets") as SnapTargets;
-  if (!shapes || typeof shapes.get !== "function" || typeof shapes.fromScratch !== "function") throw new Error("openSnapCache: the document's derived SnapTargets is not snap targets (get, fromScratch)");
-  const assets = src.subscribeChanges({ json: true, tables: true });
-  assets.take();   // 开账：从现在起记
-  let open = true, dirty = true;
-  let last: { root: Guid; path: readonly string[]; world: SnapWorld } | null = null;
-  let lastIndex: ScreenIndex | null = null;
-  let lastCam: { pf: PointerFrame; vp: Viewport } | null = null;   // 上一次问索引的那台相机（名单拍照用）
-
-  // 两本账（第五十二刀，统筹 11-26 B）：实例化物体的表的账（摆放、藏、锁、层、生、死都在它的 born / died / changed 里）+ 工件的账（样子变没变）。
-  //   不再开摆放的账。换根才换表的账（表跟 document 同寿命）；表从头来过（take 交 null）= 所有 id 都换了，上一次的一份都不认。
-  let inst: { root: Guid; table: InstancedObjects; cur: InstanceCursor } | null = null;
-  const sync = (root: Guid): void => {
-    if (assets.take()) dirty = true;
-    if (!inst || inst.root !== root) { inst?.cur.close(); const t = src.instances(root); inst = { root, table: t, cur: t.cursor() }; }
-    const c = inst.cur.take();
-    if (c === null || c.born.length || c.died.length || c.changed.length) dirty = true;
+  const targets = src.derived.get("SnapTargets") as SnapTargets;
+  if (!targets || typeof targets.get !== "function" || typeof targets.fromScratch !== "function") throw new Error("openSnapCache: the document's derived SnapTargets is not snap targets (get, fromScratch)");
+  let open = true;
+  const worlds = new Map<Guid, SnapWorlds>();
+  const of = (root: Guid): SnapWorlds => {
+    let w = worlds.get(root);
+    if (!w) worlds.set(root, (w = new SnapWorlds(`${name}World:${root}`, src.derived, placementsOf(src, root), targets)));
+    return w;
   };
+  // 屏幕索引（第 80 件之前还手写）：上一次问的世界是哪个根、哪一层，上一次的相机——名单拍照用
+  let last: { root: Guid; path: readonly string[] } | null = null;
+  let lastIndex: ScreenIndex | null = null;
+  let lastCam: { pf: PointerFrame; vp: Viewport } | null = null;
   const cache: SnapCache = {
     world(root, activePath) {
       if (!open) throw new Error("SnapCache: closed");
-      sync(root);
-      if (!dirty && last && last.root === root && samePath(last.path, activePath)) return last.world;
-      // 一次摆世界里同一样东西只问一次（摆一万处也只切一次，哪怕这一步里写过它）
-      const walk = new Map<Guid, SnapTarget | null>();
-      const shapeOf = (g: Guid): SnapTarget | null => {
-        if (walk.has(g)) return walk.get(g)!;
-        const s = shapes.get(g);
-        walk.set(g, s);
-        return s;
-      };
-      const world = snapWorldOf(inst!.table, activePath, shapeOf);
-      last = { root, path: [...activePath], world };
-      dirty = false;
-      return world;
+      const w = of(root);
+      w.activePath.set([...activePath]);
+      last = { root, path: [...activePath] };
+      return w.world();
     },
     index(world, pf, vp) {
       if (!open) throw new Error("SnapCache: closed");
@@ -102,20 +66,14 @@ export function openSnapCache(src: Src, name: string): SnapCache {
       if (lastIndex && lastIndex.world === world && lastIndex.stamp === cameraStamp(pf, vp)) return lastIndex;
       return (lastIndex = buildScreenIndex(world, pf, vp, lastIndex));
     },
-    close() { open = false; offWorld(); offIndex(); assets.close(); inst?.cur.close(); inst = null; last = null; lastIndex = null; lastCam = null; },
+    close() { if (!open) return; open = false; offIndex(); for (const w of worlds.values()) w.close(); worlds.clear(); last = null; lastIndex = null; lastCam = null; },
   };
-  // 名单两行：留着的 = 现在问交回的那一份（先取账）；从头算的 = 不用留着的样子、从头摆（同一个根、同一层）／同一台相机从头建。rebuild = 标成要重做。
-  const offWorld = src.derived.add(`${name}World`, {
-    fault: null, loadBearing: false, discard: "anytime",
-    rebuild() { dirty = true; },
-    snapshot() { return last ? worldPhoto(cache.world(last.root, last.path)) : null; },
-    scratch() { return last ? worldPhoto(snapWorldFromScratch(src.reader, last.root, last.path, (g) => shapes.fromScratch(g))) : null; },
-  });
+  // 屏幕索引那一行：留着的 = 现在问交回的那一份；从头算的 = 世界也从头摆（派生数据的 fromScratch：摆放表、吸附对象都从头算）、同一台相机从头建。rebuild = 标成要重做。
   const offIndex = src.derived.add(`${name}ScreenIndex`, {
     fault: null, loadBearing: false, discard: "anytime",
     rebuild() { lastIndex = null; },
     snapshot() { return last && lastCam ? indexPhoto(cache.index(cache.world(last.root, last.path), lastCam.pf, lastCam.vp)) as Json : null; },
-    scratch() { return last && lastCam ? indexPhoto(buildScreenIndex(snapWorldFromScratch(src.reader, last.root, last.path, (g) => shapes.fromScratch(g)), lastCam.pf, lastCam.vp, null)) as Json : null; },
+    scratch() { if (!last || !lastCam) return null; const w = of(last.root); w.activePath.set(last.path); return indexPhoto(buildScreenIndex(w.fromScratch(null), lastCam.pf, lastCam.vp, null)) as Json; },
   });
   return cache;
 }

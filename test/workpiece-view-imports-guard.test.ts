@@ -306,8 +306,8 @@ const UNDO_CHANGES = new Set(["Changes", "JsonChanges", "ArraysChanges", "BlobsC
 /** f 里从 target（仓里的路，照 f 的位置解析相对路径）用花括号 import 的名字，在 banned 里的每个记一条（带 type、带 as、跨行都算）。 */
 /** 第五十三刀：walk 的放行名单（统筹 11-26）。src/systems/snap/world.ts = snapWorldFromScratch（和表摆出来的世界对照）；test/naive-explanations.ts = 笨办法的解释（对照）；
  *  （src/freeform/tools/create.ts 的 layerMatrix 第五十三刀改成问表 ctx.activeMatrix，拿掉了。） */
-const WALK_OK: readonly string[] = ["src/systems/snap/world.ts", "test/naive-explanations.ts"];
-const PIN_WALK_OK = 2;
+const WALK_OK: readonly string[] = ["test/naive-explanations.ts"];   // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：吸附的世界进了派生数据，从头走一遍的那一份（snapWorldFromScratch）没了，src/systems/snap/world.ts 从名单上拿掉
+const PIN_WALK_OK = 1;
 const WALK = new Set(["walk"]), WALK_FROM = "src/document-model/expansion/index.ts", WALK_SCAN = ["src", "lib", "tools", "scripts", "test"];
 /** 和 files 一样，只是测试文件也算（walk 的守卫连测试一起看）。 */
 function* everyFile(dir: string): Generator<string> {
@@ -347,13 +347,14 @@ const VIEW_EXITS: Record<string, "type" | "any"> = {
   "src/document-model/asset-workpiece/index.ts": "type",
   "src/document-model/expansion/index.ts": "any",
   "src/minccino/contract/scene-source.ts": "any",
+  "src/derived-data/placements/index.ts": "any",   // 上岸表第 79 件：摆放表（哪几行画、每份几何摆在哪几行）
   "src/minccino/contract/stream.ts": "type",     // 大刀第三十二刀：转接引块流的类型（过渡用）
   "src/minccino/contract/geometry.ts": "type",   // 大刀第三十二刀：转接引 Vec3 / Xform12（过渡用）
   "src/format/triangulate.ts": "any",
   "lib/mesh/index.ts": "any",
 };
 /** 出自己文件夹的 import 一共几行：只许降（降了一起改小）。 */
-const PIN_VIEW_OUT = 3;   // 大刀第四十七刀 7 → 3：切好的网格、显示用的几何、吸附对象搬进 src/freeform，显示那一层不再引 lib/mesh / format / minccino 那几行。 大刀第三十三刀 10 → 7：转接删了。大刀第三十二刀 7 → 10：转接引 scene-source / stream / geometry 三行（过渡用）。第三十一刀戊 8 → 7：mirror.ts 搬去 test/。之前：大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
+const PIN_VIEW_OUT = 4;   // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）3 → 4：显示入口读摆放表（src/derived-data/placements）——「哪几行画」不再自己判（drawn.ts 删了），多一个出口；user 11-29 定了显示、吸附、拾取都读它。 大刀第四十七刀 7 → 3：切好的网格、显示用的几何、吸附对象搬进 src/freeform，显示那一层不再引 lib/mesh / format / minccino 那几行。 大刀第三十三刀 10 → 7：转接删了。大刀第三十二刀 7 → 10：转接引 scene-source / stream / geometry 三行（过渡用）。第三十一刀戊 8 → 7：mirror.ts 搬去 test/。之前：大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
 
 /** f 里每一条 import / export … from、import()、裸 import：去向（照 f 的位置解开）+ 是不是只要类型。 */
 function importsOf(f: string, src: string): { to: string; typeOnly: boolean }[] {
@@ -580,7 +581,8 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
 // 派生数据（src/derived-data/）是地基那一层：只读元婴的真相和脚下的小库。不 import 编辑引擎（src/freeform）、读的系统（显示、吸附、拾取、选区）、画风、最上面那一层。
 //   「显示、吸附、拾取、选区、画风不 import src/freeform」由上面那一组管（模块之外只有 boot / 开发页 / 命令清单脚本可以 import 它）。
 /** src/derived-data 下一个文件可以 import 的：同一个目录树、这几个小库。别的 = 不合规矩。 */
-const DD_MAY = ["src/document-model/asset-workpiece", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
+// 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/expansion——摆放表、吸附的世界的上游是元婴里的实例表（user 11-29）。
+const DD_MAY = ["src/document-model/asset-workpiece", "src/document-model/expansion", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
 function ddBad(f: string, src: string): string[] {
   return importsOf(f, src).flatMap(({ to }) => (to.startsWith(DD + "/") || DD_MAY.some((m) => to === m || to.startsWith(m + "/")) ? [] : [`${f} → ${to}`]));
 }
@@ -596,6 +598,10 @@ describe("上岸表第 63 件：派生数据只读真相和脚下的小库", () 
     eq(/from-mesh/.test(fs.readFileSync("src/derived-data/snap-target/index.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "样子本身不认识任何一种几何：不 import 做法");
     eq(fs.existsSync("src/freeform/snap-shape.ts"), false, "做法不住在编辑引擎里");
     eq(fs.existsSync("src/systems/snap/shape.ts"), false, "样子的定义不住在吸附里（拾取也读它）");
+    // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：「哪几行画、能不能选」只在摆放表里判；吸附的世界是它的下游，住在派生数据里（拾取不再为它伸手进吸附）
+    eq(fs.existsSync("src/workpiece-view/drawn.ts"), false, "画不画的规矩不住在显示里（只写在 src/derived-data/placements）");
+    eq(fs.existsSync("src/systems/snap/world.ts"), false, "吸附的世界不住在吸附里（src/derived-data/snap-world）");
+    for (const f of [...files("src/systems/snap"), ...files("src/systems/pick")]) eq(/workpiece-view\//.test(fs.readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "")), false, `${f}：吸附、拾取不向显示借东西`);
   });
   it("对照：编辑引擎、显示、吸附、文档点得出来；小库、同目录放得过", () => {
     const f = `${DD}/tri-mesh/x.ts`;

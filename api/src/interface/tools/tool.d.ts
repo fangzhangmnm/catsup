@@ -4,7 +4,7 @@ import type { EditorScene } from "../../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import type { PickHit, ScreenArea } from "../../systems/pick/index.ts";
-import type { SnapWorld } from "../../systems/snap/world.ts";
+import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../systems/snap/screen-index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";

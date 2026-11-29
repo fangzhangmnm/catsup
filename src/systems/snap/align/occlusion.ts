@@ -11,7 +11,7 @@
 // 只看光标附近的三角形（屏幕上的包围框离光标在 r 之内）：这一次问里现挑一遍，不留（不是屏幕索引）；没有 project 的帧（VR）= 全部。
 import { type Pt3, add3, cross3, dot3, scale3, sub3 } from "../../../utilities/exact-math/vec3.ts";
 import type { PointerFrame } from "../../../view/pointer-frame.ts";
-import type { Live, LivePart } from "../world.ts";
+import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
 import type { AlignHand } from "./solve.ts";
 import { NO_HAND } from "./solve.ts";
 

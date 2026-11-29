@@ -16,7 +16,8 @@
 // 不进文件、不进撤销、不挂在 document 上；谁留着它（src/systems/snap/cache.ts）谁管它活多久。没有 project 的帧（VR）= 不建（null），调用的人全扫。
 
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
-import { worldPoints, type NearPart, type Prepared, type SnapWorld } from "./world.ts";
+import { worldPoints, type NearPart, type Prepared } from "../../derived-data/snap-world/live.ts";
+import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { SnapTarget } from "../../derived-data/snap-target/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 type Pt3 = SnapWorld["frame"]["origin"];   // 世界里的一点（米）；类型照 world.ts 的帧，不另往线外 import

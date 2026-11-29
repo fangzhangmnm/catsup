@@ -9,7 +9,7 @@ import { type Pt3, COPLANAR_TOL_DEFAULT, canonicalPlane, distToPlane, dot3, plan
 import { closestOnAxis } from "../../../view/camera.ts";
 import type { PointerFrame, Ray, Viewport } from "../../../view/pointer-frame.ts";
 import { type AlignHand, type AxName, type DrawPlane, type Snap3, type ToolTarget, frameEps } from "./solve.ts";
-import type { SnapWorld } from "../world.ts";
+import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
 import { snapPoint } from "./point.ts";
 import { faceUnderCursor, hitUnderCursor, nearFaceContaining } from "./faces.ts";
 import { cos, sin } from "../../../utilities/exact-math/index.ts";

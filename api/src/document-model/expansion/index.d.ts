@@ -1,6 +1,7 @@
 import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { type PartItem } from "./parts-read.ts";
+export { selectLockedOf } from "./flags.ts";
 export type { PartItem } from "./parts-read.ts";
 export { PartGraph, type PartReads, type PartSource } from "./part-graph.ts";
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";
@@ -17,6 +18,7 @@ export interface ExpandedObject {
     readonly matrix: Float64Array;
     readonly hidden: boolean;
     readonly locked: boolean;
+    readonly selectLocked: boolean;
     readonly layer: Guid | null;
     readonly missing: boolean;
     readonly looped: boolean;

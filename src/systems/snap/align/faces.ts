@@ -7,8 +7,9 @@
 //   · 面锁交出去的 DrawPlane.face = { 哪一份摆放（path）, 哪一张面（ElementRef）}。
 import { type Pt3, distToPlane, planeBasis } from "../../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
-import type { Live, LivePart } from "../world.ts";
-import { liveOf, type SnapWorld } from "../world.ts";
+import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
+import { liveOf } from "../../../derived-data/snap-world/live.ts";
+import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../screen-index.ts";
 import type { DrawPlane } from "./solve.ts";
 import { hypot } from "../../../utilities/exact-math/index.ts";

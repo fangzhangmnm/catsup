@@ -51,7 +51,7 @@ export type DerivedDataDirt = "clean" | "patch" | "rebuild" | "gone";
 export type DerivedDataKeysChanged<K> = ReadonlySet<K> | "all";
 /** listen 的「怎么翻」拿到的记号笔。只许往重里记：已经更脏的不会被记轻。 */
 export interface DerivedDataMark<K> {
-  /** 这一份脏到 dirt。没留着这一份 = 什么都不做（没人拿它算过东西）。 */
+  /** 这一份脏到 dirt。没留着这一份 = 自己这边什么都不做（没人拿它算过东西），只告诉下游这一份动过。 */
   (key: K, dirt: DerivedDataDirt): void;
   /** 留着的每一份都脏到 dirt。 */
   all(dirt: DerivedDataDirt): void;
@@ -101,10 +101,12 @@ export abstract class DerivedData<K, V> implements DerivedDataInput<DerivedDataK
     this.#name = name;
     const one = (key: K, dirt: DerivedDataDirt): void => {
       if (!DIRTS.includes(dirt)) throw new Error(`DerivedData ${name}: dirt is one of ${DIRTS.join(" / ")}`);
+      if (dirt === "clean") return;
       const k = this.#kept.get(key);
-      if (!k || dirt === "clean") return;
-      if (dirt === "gone") this.#kept.delete(key);
-      else if (RANK[dirt] > RANK[k.dirt]) k.dirt = dirt;
+      if (k) { if (dirt === "gone") this.#kept.delete(key); else if (RANK[dirt] > RANK[k.dirt]) k.dirt = dirt; }
+      // 没留着的这一份也告诉下游「动过」（上岸表第 79 件，edited 2026-11-29 by Claude Fable 5.2）：下游里有照着「有哪几份」跟的（画的引擎跟摆放表），
+      //   新冒出来的一份它从来没问过、这里也就没留着，不报它就永远不知道。多报不要紧（下游没留着那一份的，记号笔照样什么都不做）；
+      //   不想为没留着的报的子类，在「怎么翻」里先问 mark.kept（三角形的缓存、吸附对象就是这样）。
       for (const d of this.#down) d.keys?.add(key);
     };
     this.#mark = Object.assign(one, {

@@ -12,7 +12,8 @@ import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { TRANSFORM, composeChild, placementOf, placementValue } from "./placement.ts";
 import { partsIn, type PartItem } from "./parts-read.ts";
-import { I34, hiddenOf, layerOf, lockedOf, overridden } from "./flags.ts";
+import { I34, hiddenOf, layerOf, lockedOf, overridden, selectLockedOf } from "./flags.ts";
+export { selectLockedOf } from "./flags.ts";   // 层那样东西自己的 edit.select_locked 由摆放表读（同一个读法）
 export type { PartItem } from "./parts-read.ts";
 export { PartGraph, type PartReads, type PartSource } from "./part-graph.ts";
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";
@@ -31,6 +32,7 @@ export interface ExpandedObject {
   readonly matrix: Float64Array;     // 世界矩阵，12 个双精度，3×4 行优先，最后一列是平移。只在这一次回调里有效
   readonly hidden: boolean;          // 一路传下来：上一级藏着，或者自己藏着
   readonly locked: boolean;          // 一路传下来：上一级锁着，或者自己锁着
+  readonly selectLocked: boolean;    // 一路传下来：上一级锁了选择，或者自己锁了选择（edit.select_locked；层的那一头不算在这里）
   readonly layer: Guid | null;       // 自己有就是自己的，没有跟上一级；都没有 = null
   readonly missing: boolean;         // asset 指着的东西不在
   readonly looped: boolean;          // asset 在它上面这条路上已经出现过
@@ -53,7 +55,7 @@ export function effectiveProperty(r: AssetReader, owner: Guid | null, part: Guid
 }
 
 class Obj implements ExpandedObject {
-  depth = 0; owner: Guid | null = null; part: Guid | null = null; asset = ""; hidden = false; locked = false; layer: Guid | null = null; missing = false; looped = false;
+  depth = 0; owner: Guid | null = null; part: Guid | null = null; asset = ""; hidden = false; locked = false; selectLocked = false; layer: Guid | null = null; missing = false; looped = false;
   readonly matrix = new Float64Array(12);
   private readonly _path: () => Guid[];
   constructor(path: () => Guid[]) { this._path = path; }
@@ -69,7 +71,7 @@ export function walk(r: AssetReader, root: Guid, onObject: (o: ExpandedObject) =
   const R = new Float64Array(9), S = new Float64Array(3), T = new Float64Array(3);
   // 每一层：孩子（那个 asset 的 parts）、走到第几个、这一层物体的旗子
   const kids: (readonly PartItem[] | null)[] = [], at: number[] = [], partAt: Guid[] = [], assetAt: Guid[] = [];
-  const hid: boolean[] = [], lock: boolean[] = [], lay: (Guid | null)[] = [];
+  const hid: boolean[] = [], lock: boolean[] = [], slock: boolean[] = [], lay: (Guid | null)[] = [];
   const onPath = new Map<Guid, number>();             // 这条路上（祖先）每个 asset 出现几次
   const o = new Obj(() => { const out: Guid[] = []; for (let i = 1; i <= o.depth; i++) out.push(partAt[i]); return out; });
 
@@ -82,9 +84,10 @@ export function walk(r: AssetReader, root: Guid, onObject: (o: ExpandedObject) =
     else composeChild(M, 12 * (d - 1), M, 12 * d, R, 0, S, T, 0);
     const disp = overridden(ov, a, "display"), edit = overridden(ov, a, "edit");
     const h = (d > 0 && hid[d - 1]) || hiddenOf(disp), l = (d > 0 && lock[d - 1]) || lockedOf(edit);
+    const sl = (d > 0 && slock[d - 1]) || selectLockedOf(edit);
     const ly = layerOf(disp) ?? (d > 0 ? lay[d - 1] : null);
-    hid[d] = h; lock[d] = l; lay[d] = ly; partAt[d] = item ? item.guid : ""; assetAt[d] = asset;
-    o.depth = d; o.owner = d > 0 ? assetAt[d - 1] : null; o.part = item ? item.guid : null; o.asset = asset; o.hidden = h; o.locked = l; o.layer = ly;
+    hid[d] = h; lock[d] = l; slock[d] = sl; lay[d] = ly; partAt[d] = item ? item.guid : ""; assetAt[d] = asset;
+    o.depth = d; o.owner = d > 0 ? assetAt[d - 1] : null; o.part = item ? item.guid : null; o.asset = asset; o.hidden = h; o.locked = l; o.selectLocked = sl; o.layer = ly;
     o.missing = !a; o.looped = (onPath.get(asset) ?? 0) > 0;
     for (let i = 0; i < 12; i++) o.matrix[i] = M[12 * d + i];
     const ans = onObject(o);

@@ -28,6 +28,7 @@ export interface InstanceColumns {
     readonly matrix: Float64Array;
     readonly hidden: Uint8Array;
     readonly locked: Uint8Array;
+    readonly selectLocked: Uint8Array;
     readonly layer: readonly (Guid | null)[];
     readonly missing: Uint8Array;
     readonly looped: Uint8Array;
@@ -35,7 +36,7 @@ export interface InstanceColumns {
     id(slot: number): InstanceId;
 }
 /** 一个根的实例化物体的表，对外只有读法（统筹 11-26：照 PartReads 的先例；名单那五样只给名单）。
- *  不变量（统筹 11-26）：一个活着的 id，它的 parent、part、asset 一辈子不变；会变的只有 matrix / hidden / locked / layer / missing / looped。
+ *  不变量（统筹 11-26）：一个活着的 id，它的 parent、part、asset 一辈子不变；会变的只有 matrix / hidden / locked / selectLocked / layer / missing / looped。
  *  部件改指（asset 从 A 换成 B）= 那一行连同下面整枝死，新的一行生（新 id）。根那一行的 asset 不会换，在不在只是 missing 来回，id 不变。
  *  读死了的 id 抛（alive 除外）。根那样东西 = asset(root)。根那样东西不在了 = 根那一行标着找不到（下面没有行）；回来了照账补，根那一行的 id 不变。 */
 export interface InstancedObjects {
@@ -61,6 +62,8 @@ export interface InstancedObjects {
     matricesInto(ids: ArrayLike<InstanceId>, out: Float64Array): void;
     hidden(id: InstanceId): boolean;
     locked(id: InstanceId): boolean;
+    /** 一路传下来是不是锁了选择（物体这一头：自己或者上一级的 edit.select_locked；层的那一头不在这一列）。 */
+    selectLocked(id: InstanceId): boolean;
     layer(id: InstanceId): Guid | null;
     missing(id: InstanceId): boolean;
     looped(id: InstanceId): boolean;

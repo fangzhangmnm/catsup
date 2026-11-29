@@ -4,7 +4,8 @@
 // 一个根一张表：从根往下，每个实例化物体一行（今天根下面全部实例化；定义不承诺「全部」）。
 //   · 身份：instance id = 槽号 + 代数，只在内存里。不进文件、命令参数、撤销历史、选区——那些带路（从根下来的部件 GUID）。
 //     拾取拿到 id，当场换成路。和从头走一遍比，按路比，不按 id 比。
-//   · 列（按槽号，一行一格，意思同 ExpandedObject）：parent、part、asset、matrix（12 个 f64）、hidden、locked、layer、missing、looped。
+//   · 列（按槽号，一行一格，意思同 ExpandedObject）：parent、part、asset、matrix（12 个 f64）、hidden、locked、selectLocked、layer、missing、looped。
+//     selectLocked（锁定选择，edit.select_locked）= 上岸表第 79 件加的（edited 2026-11-29 by Claude Fable 5.2）。
 //   · 绕回来的、找不到的：各占一行，下面没有（统筹 11-26 第 2 条：这条规矩从来的人手里收进这里）。藏着的那一枝照样有行（hidden 一路传下来）。
 //   · 照账补：一样东西的部件变了 = 它的每个实例重新对下一层（多出来的生、少了的死）；部件的摆放 / 藏 / 锁 / 层变了、定义自己的这几样变了 =
 //     受影响的行和它下面整枝重算这几列。活着的实例 id 不变。
@@ -20,7 +21,7 @@ import { Derived } from "../derived/index.ts";
 import { needPartSource, type PartSource } from "./part-graph.ts";
 import { partsIn, readableItem, type PartItem } from "./parts-read.ts";
 import { TRANSFORM, composeChild, placementOf } from "./placement.ts";
-import { I34, hiddenOf, layerOf, lockedOf, overridden } from "./flags.ts";
+import { I34, hiddenOf, layerOf, lockedOf, overridden, selectLockedOf } from "./flags.ts";
 import { walk } from "./index.ts";
 
 /** 一个实例化物体的身份：槽号 + 代数。只在内存里（不许进文件、命令参数、撤销历史、选区）。 */
@@ -41,6 +42,7 @@ export interface InstanceColumns {
   readonly matrix: Float64Array; // 每槽 12 个
   readonly hidden: Uint8Array;
   readonly locked: Uint8Array;
+  readonly selectLocked: Uint8Array;
   readonly layer: readonly (Guid | null)[];
   readonly missing: Uint8Array;
   readonly looped: Uint8Array;
@@ -58,7 +60,7 @@ const NONE: readonly never[] = Object.freeze([]);
 interface Book { born: Set<number>; died: Map<number, Guid>; changed: Set<number>; all: boolean; open: boolean }
 
 /** 一个根的实例化物体的表，对外只有读法（统筹 11-26：照 PartReads 的先例；名单那五样只给名单）。
- *  不变量（统筹 11-26）：一个活着的 id，它的 parent、part、asset 一辈子不变；会变的只有 matrix / hidden / locked / layer / missing / looped。
+ *  不变量（统筹 11-26）：一个活着的 id，它的 parent、part、asset 一辈子不变；会变的只有 matrix / hidden / locked / selectLocked / layer / missing / looped。
  *  部件改指（asset 从 A 换成 B）= 那一行连同下面整枝死，新的一行生（新 id）。根那一行的 asset 不会换，在不在只是 missing 来回，id 不变。
  *  读死了的 id 抛（alive 除外）。根那样东西 = asset(root)。根那样东西不在了 = 根那一行标着找不到（下面没有行）；回来了照账补，根那一行的 id 不变。 */
 export interface InstancedObjects {
@@ -84,6 +86,8 @@ export interface InstancedObjects {
   matricesInto(ids: ArrayLike<InstanceId>, out: Float64Array): void;
   hidden(id: InstanceId): boolean;
   locked(id: InstanceId): boolean;
+  /** 一路传下来是不是锁了选择（物体这一头：自己或者上一级的 edit.select_locked；层的那一头不在这一列）。 */
+  selectLocked(id: InstanceId): boolean;
   layer(id: InstanceId): Guid | null;
   missing(id: InstanceId): boolean;
   looped(id: InstanceId): boolean;
@@ -105,7 +109,7 @@ class InstanceTable implements InstancedObjects {
   // ---- 列 ----
   #cap = 0; #size = 0;
   #gen = new Uint32Array(0); #alive = new Uint8Array(0); #parent = new Int32Array(0); #itemAt = new Int32Array(0);
-  #mat = new Float64Array(0); #hid = new Uint8Array(0); #lck = new Uint8Array(0); #mis = new Uint8Array(0); #lop = new Uint8Array(0);
+  #mat = new Float64Array(0); #hid = new Uint8Array(0); #lck = new Uint8Array(0); #slk = new Uint8Array(0); #mis = new Uint8Array(0); #lop = new Uint8Array(0);
   #part: (Guid | null)[] = []; #asset: Guid[] = []; #lay: (Guid | null)[] = []; #kids: (number[] | null)[] = [];
   #free: number[] = [];
   #rootSlot = -1;
@@ -150,14 +154,14 @@ class InstanceTable implements InstancedObjects {
     const out: Json[] = [];
     walk(this.#r, this.#rootAsset, (o) => {
       const m: number[] = []; for (let i = 0; i < 12; i++) m.push(o.matrix[i]);
-      out.push([o.path().join("/"), o.asset, o.part, o.hidden ? 1 : 0, o.locked ? 1 : 0, o.layer, o.missing ? 1 : 0, o.looped ? 1 : 0, ...m]);
+      out.push([o.path().join("/"), o.asset, o.part, o.hidden ? 1 : 0, o.locked ? 1 : 0, o.selectLocked ? 1 : 0, o.layer, o.missing ? 1 : 0, o.looped ? 1 : 0, ...m]);
       return o.looped ? "skip" : "descend";
     });
     return out;
   }
   #row(path: string, s: number): Json {
     const m: number[] = []; for (let i = 0; i < 12; i++) m.push(this.#mat[12 * s + i]);
-    return [path, this.#asset[s], this.#part[s], this.#hid[s], this.#lck[s], this.#lay[s], this.#mis[s], this.#lop[s], ...m];
+    return [path, this.#asset[s], this.#part[s], this.#hid[s], this.#lck[s], this.#slk[s], this.#lay[s], this.#mis[s], this.#lop[s], ...m];
   }
 
   // ───── 读
@@ -222,6 +226,7 @@ class InstanceTable implements InstancedObjects {
   }
   hidden(id: InstanceId): boolean { const s = this.#live(id, "hidden"); return this.#hid[s] === 1; }
   locked(id: InstanceId): boolean { const s = this.#live(id, "locked"); return this.#lck[s] === 1; }
+  selectLocked(id: InstanceId): boolean { const s = this.#live(id, "selectLocked"); return this.#slk[s] === 1; }
   layer(id: InstanceId): Guid | null { const s = this.#live(id, "layer"); return this.#lay[s]; }
   missing(id: InstanceId): boolean { const s = this.#live(id, "missing"); return this.#mis[s] === 1; }
   looped(id: InstanceId): boolean { const s = this.#live(id, "looped"); return this.#lop[s] === 1; }
@@ -231,7 +236,7 @@ class InstanceTable implements InstancedObjects {
     const self = this;
     return Object.freeze({
       size: this.#size, alive: this.#alive, parent: this.#parent, part: this.#part, asset: this.#asset, matrix: this.#mat,
-      hidden: this.#hid, locked: this.#lck, layer: this.#lay, missing: this.#mis, looped: this.#lop,
+      hidden: this.#hid, locked: this.#lck, selectLocked: this.#slk, layer: this.#lay, missing: this.#mis, looped: this.#lop,
       id(slot: number): InstanceId {
         if (!Number.isInteger(slot) || slot < 0 || slot >= self.#size || self.#alive[slot] !== 1) throw new Error(`InstancedObjects.columns: slot ${slot} is empty`);
         return self.#idOf(slot);
@@ -272,7 +277,7 @@ class InstanceTable implements InstancedObjects {
     const n = Math.max(16, this.#cap * 2);
     const g = <T extends Uint8Array | Uint32Array | Int32Array | Float64Array>(a: T, k = 1): T => { const b = new (a.constructor as new (n: number) => T)(n * k); b.set(a); return b; };
     this.#gen = g(this.#gen); this.#alive = g(this.#alive); this.#parent = g(this.#parent); this.#itemAt = g(this.#itemAt);
-    this.#mat = g(this.#mat, 12); this.#hid = g(this.#hid); this.#lck = g(this.#lck); this.#mis = g(this.#mis); this.#lop = g(this.#lop);
+    this.#mat = g(this.#mat, 12); this.#hid = g(this.#hid); this.#lck = g(this.#lck); this.#slk = g(this.#slk); this.#mis = g(this.#mis); this.#lop = g(this.#lop);
     this.#cap = n;
   }
   #alloc(parent: number, itemAt: number, part: Guid | null, asset: Guid): number {
@@ -311,13 +316,14 @@ class InstanceTable implements InstancedObjects {
     else composeChild(M, 12 * p, M, o, this.#R, 0, this.#S, this.#T, 0);
     const disp = overridden(ov, a, "display"), edit = overridden(ov, a, "edit");
     const h = (p >= 0 && this.#hid[p] === 1) || hiddenOf(disp) ? 1 : 0, l = (p >= 0 && this.#lck[p] === 1) || lockedOf(edit) ? 1 : 0;
+    const sl = (p >= 0 && this.#slk[p] === 1) || selectLockedOf(edit) ? 1 : 0;
     const ly = layerOf(disp) ?? (p >= 0 ? this.#lay[p] : null);
     let lp = 0;
     for (let q = p; q >= 0; q = this.#parent[q]) if (this.#asset[q] === asset) { lp = 1; break; }
     const ms = a ? 0 : 1;
-    let ch = h !== this.#hid[s] || l !== this.#lck[s] || ly !== this.#lay[s] || ms !== this.#mis[s] || lp !== this.#lop[s];
+    let ch = h !== this.#hid[s] || l !== this.#lck[s] || sl !== this.#slk[s] || ly !== this.#lay[s] || ms !== this.#mis[s] || lp !== this.#lop[s];
     for (let i = 0; i < 12 && !ch; i++) if (!Object.is(old[i], M[o + i])) ch = true;
-    this.#hid[s] = h; this.#lck[s] = l; this.#lay[s] = ly; this.#mis[s] = ms; this.#lop[s] = lp;
+    this.#hid[s] = h; this.#lck[s] = l; this.#slk[s] = sl; this.#lay[s] = ly; this.#mis[s] = ms; this.#lop[s] = lp;
     return ch;
   }
   /** s 在父亲那张 parts 里的那一项（槽里记着第几项；对不上 = 照 GUID 找第一项）。根 = null。 */
@@ -397,7 +403,7 @@ class InstanceTable implements InstancedObjects {
       const s = take();
       this.#alive[s] = 1; this.#parent[s] = p; this.#itemAt[s] = at; this.#part[s] = o.part; this.#asset[s] = o.asset; this.#kids[s] = null;
       this.#mat.set(o.matrix, 12 * s);
-      this.#hid[s] = o.hidden ? 1 : 0; this.#lck[s] = o.locked ? 1 : 0; this.#lay[s] = o.layer; this.#mis[s] = o.missing ? 1 : 0; this.#lop[s] = o.looped ? 1 : 0;
+      this.#hid[s] = o.hidden ? 1 : 0; this.#lck[s] = o.locked ? 1 : 0; this.#slk[s] = o.selectLocked ? 1 : 0; this.#lay[s] = o.layer; this.#mis[s] = o.missing ? 1 : 0; this.#lop[s] = o.looped ? 1 : 0;
       this.#index(s, o.asset);
       if (p >= 0) { const ks = this.#kids[p]; if (ks) ks.push(s); else this.#kids[p] = [s]; } else this.#rootSlot = s;
       stack[o.depth] = s;

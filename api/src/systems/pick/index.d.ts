@@ -1,6 +1,6 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { PointerFrame, Ray, Viewport } from "../../view/pointer-frame.ts";
-import { type SnapWorld } from "../snap/world.ts";
+import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { type ScreenIndex } from "../snap/screen-index.ts";
 type Vec3 = Ray["origin"];
 export interface PickHit {
@@ -10,6 +10,7 @@ export interface PickHit {
     readonly row: number;
     readonly at: Vec3;
     readonly locked: boolean;
+    readonly selectLocked: boolean;
 }
 export interface PickOptions {
     readonly tolerance: number;
@@ -21,7 +22,7 @@ export interface PickOptions {
     };
     readonly xray?: boolean;
 }
-/** world = 吸附那一份世界（cache.world 或 snapWorldOf；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
+/** world = 吸附的世界（src/derived-data/snap-world；cache.world 交的；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
 export declare function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null;
 /** 屏幕上的一块区域（画布本地 CSS 像素）：框 = 矩形；套索 = 一圈折线（自动闭合）。 */
 export type ScreenArea = {
@@ -43,7 +44,8 @@ export declare function areaTest(a: ScreenArea): (p: {
 /** 一份几何上框进来的行（那份几何自己表里的行号，升序）。 */
 export interface AreaHit {
     readonly path: readonly string[];
-    readonly asset: Guid;
+    readonly asset: Guid; /** 这一份是不是锁定了选择（选的那一步拒）。 */
+    readonly selectLocked: boolean;
     readonly point: readonly number[];
     readonly edge: readonly number[];
     readonly face: readonly number[];

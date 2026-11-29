@@ -22,7 +22,7 @@ export type DerivedDataDirt = "clean" | "patch" | "rebuild" | "gone";
 export type DerivedDataKeysChanged<K> = ReadonlySet<K> | "all";
 /** listen 的「怎么翻」拿到的记号笔。只许往重里记：已经更脏的不会被记轻。 */
 export interface DerivedDataMark<K> {
-    /** 这一份脏到 dirt。没留着这一份 = 什么都不做（没人拿它算过东西）。 */
+    /** 这一份脏到 dirt。没留着这一份 = 自己这边什么都不做（没人拿它算过东西），只告诉下游这一份动过。 */
     (key: K, dirt: DerivedDataDirt): void;
     /** 留着的每一份都脏到 dirt。 */
     all(dirt: DerivedDataDirt): void;

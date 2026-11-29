@@ -23,7 +23,7 @@ import { angleAbout, axisAlignAngle } from "../../controller/protractor-geom.ts"
 import { SNAP_PX, TAP_RULES } from "../../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import { worldPoints } from "../../systems/snap/world.ts";
+import { worldPoints } from "../../derived-data/snap-world/live.ts";
 import type { SnapTarget } from "../../derived-data/snap-target/index.ts";
 import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";

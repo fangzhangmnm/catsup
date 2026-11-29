@@ -1,5 +1,5 @@
 import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
-import { type SnapWorld } from "../world.ts";
+import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
 import { type AlignQuery, type Snap3 } from "./solve.ts";
 import { type ScreenIndex } from "../screen-index.ts";
 export declare function snapPoint(world: SnapWorld, pf: PointerFrame, vp: Viewport, sx: number, sy: number, tolPx: number, q: AlignQuery, 

@@ -6,7 +6,8 @@
 // 现算、不留：每次问现排世界坐标、现排目标、现挑附近的三角形；问完一样都不留。
 import type { Pt3 } from "../../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
-import { liveOf, type SnapWorld } from "../world.ts";
+import { liveOf } from "../../../derived-data/snap-world/live.ts";
+import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
 import { type AlignQuery, type Snap3, type SnapHint, type SnapKind, frameEps, solvePoint } from "./solve.ts";
 import { adjacencyOf, handView, nearTris, occludedBy, occludedSpansOnLine, type Occ, type Own } from "./occlusion.ts";
 import { buildTargets } from "./targets.ts";

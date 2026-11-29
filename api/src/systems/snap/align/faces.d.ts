@@ -1,7 +1,7 @@
 import { type Pt3 } from "../../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
-import type { Live, LivePart } from "../world.ts";
-import { type SnapWorld } from "../world.ts";
+import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
+import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../screen-index.ts";
 import type { DrawPlane } from "./solve.ts";
 /** 第 f 张面的三角形在 tris 里的范围 [lo, hi)（tris 按面的先后排）。 */

@@ -16,7 +16,7 @@
 // 和显示那一层一样只认 definition_type = "mesh" 的；读不懂的几何（displayGeometry 交 unreadable）不参赛、也不挡。
 // 这一刀不带：屏幕上的索引、框选、软边和折线的规矩（边一律可拾）、面心的小点、吸附、处境、层的开关（显示那一层的 eye 这里没有）。
 // 补出来的边（显示几何里 lines.edge = -1 的，边那张表里没有这一行）：没有行号可交，不参赛。
-// 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：不再自己走一遍、自己切三角形——读吸附那一份世界（src/systems/snap/world.ts，样子 = src/systems/snap/shape.ts，
+// 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：不再自己走一遍、自己切三角形——读吸附那一份世界（现在是 src/derived-data/snap-world，上岸表第 79 件；当时是 src/systems/snap/world.ts，样子 = src/systems/snap/shape.ts，
 //   切法同显示几何，都问中层的 faceTriangles：点得中的 = 画出来的；第六十一刀丙只改了这句注释）和屏幕索引（src/systems/snap/screen-index.ts）；cache（src/systems/snap/cache.ts）留着这两样。规矩一条没改：
 //   点 = 样子里活着的点；边 = 样子里的线段（边那张表里有行号、没藏、两头不同的；补出来的不进，同上）；面 = 样子里的三角形（交它那张面的行号）；
 //   挨着哪几张面 = 面的环上有它（同吸附）；挡没挡照旧不设上限（沿视线一路到底，含眼睛后面那一截）。
@@ -25,7 +25,8 @@
 // 代价（指导意见）：给了索引 = 附近格子里的候选数 × 它那一格的三角形；没给 = 随全场的三角形数涨。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { PointerFrame, Ray, Viewport } from "../../view/pointer-frame.ts";
-import { liveOf, type LivePart, type SnapWorld } from "../snap/world.ts";
+import { liveOf, type LivePart } from "../../derived-data/snap-world/live.ts";
+import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { onRay, type ScreenIndex } from "../snap/screen-index.ts";
 import { adjacencyOf } from "../snap/align/occlusion.ts";
 
@@ -37,7 +38,8 @@ export interface PickHit {
   readonly domain: "point" | "edge" | "face";
   readonly row: number;                     // 那一份几何自己表里的行号
   readonly at: Vec3;                        // 点中的地方，世界坐标，米
-  readonly locked: boolean;                 // 这个物体一路传下来是不是锁着（选不选由上面定）
+  readonly locked: boolean;                 // 这个物体一路传下来是不是锁着（不能改；工具自己拒）
+  readonly selectLocked: boolean;           // 是不是锁定了选择（物体或者层；上岸表第 79 件）。拾取照常算——它照样点得中、照样挡后面的；选不选由选的那一步拒
 }
 export interface PickOptions {
   readonly tolerance: number;               // 边的容差，本帧的量纲
@@ -49,7 +51,7 @@ export interface PickOptions {
 /** 贴在面上：沿视线这么近（米）之内碰到的面不算挡（意思同老的 occludedBy 用的共面容差 10 微米）。 */
 const SURFACE = 1e-5;
 
-/** world = 吸附那一份世界（cache.world 或 snapWorldOf；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
+/** world = 吸附的世界（src/derived-data/snap-world；cache.world 交的；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
 export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null {
   const xray = !!opts.xray, kinds = opts.kinds ?? {};
   const proj = pf.project ? (p: Vec3) => pf.project!(p, vp) : undefined;
@@ -72,7 +74,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         if (!(dd <= bd)) continue;
         const own = adj(lp).facesOfPoint(i);
         if (occluded(p, lp, (f) => own.includes(f))) continue;
-        bd = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k) };
+        bd = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
       }
     }
     if (best) return best;
@@ -90,7 +92,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         if (!(d <= bd)) continue;
         const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
         if (occluded(q, lp, (f) => sideOf(lp, f, ia, ib))) continue;
-        bd = d; best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k) };
+        bd = d; best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
       }
     }
     if (best) return best;
@@ -108,7 +110,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
       const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
       if (s > 0 && s < bt) {
         bt = s;
-        best = { path: world.path(lp.k), asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: world.locked(lp.k) };
+        best = { path: world.path(lp.k), asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
       }
     }
   }
@@ -154,7 +156,7 @@ export function areaTest(a: ScreenArea): (p: { x: number; y: number }) => boolea
   };
 }
 /** 一份几何上框进来的行（那份几何自己表里的行号，升序）。 */
-export interface AreaHit { readonly path: readonly string[]; readonly asset: Guid; readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }
+export interface AreaHit { readonly path: readonly string[]; readonly asset: Guid; /** 这一份是不是锁定了选择（选的那一步拒）。 */ readonly selectLocked: boolean; readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }
 /**
  * 框选 / 套索（window 语义：整个进区域才算）：点 = 投影在区域里且看得见；边 = 两端的点都进来了；面 = 环上的点都进来了且面心看得见（侧着看的薄片不算）。
  * 遮挡和单击同一台（occlusionOf）；X 光 = 不看遮挡。kinds 关掉的那一种不交（点关着时边、面照样按点算，只是点不交）。
@@ -187,7 +189,7 @@ export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: Pointe
         if (all && !occluded({ x: x / n, y: y / n, z: z / n }, lp, (g) => g === f)) face.push(F.row[f]);
       }
     }
-    if (point.length || edge.length || face.length) out.push({ path, asset: sh.asset, point: point.sort((a, b) => a - b), edge: [...new Set(edge)].sort((a, b) => a - b), face: [...new Set(face)].sort((a, b) => a - b) });
+    if (point.length || edge.length || face.length) out.push({ path, asset: sh.asset, selectLocked: world.selectLocked(lp.k), point: point.sort((a, b) => a - b), edge: [...new Set(edge)].sort((a, b) => a - b), face: [...new Set(face)].sort((a, b) => a - b) });
   }
   return out;
 }

@@ -66,7 +66,7 @@ export function naiveEffective(r: AssetReader, owner: string | null, part: strin
 }
 
 // ---- 物体怎么展开：根；或者（上一级的物体，上一级摆的那个东西的一个部件）。深度优先，孩子照部件的先后 ----
-export interface NaiveObject { depth: number; owner: string | null; part: string | null; asset: string; matrix: number[]; hidden: boolean; locked: boolean; layer: string | null; missing: boolean; looped: boolean; path: string[] }
+export interface NaiveObject { depth: number; owner: string | null; part: string | null; asset: string; matrix: number[]; hidden: boolean; locked: boolean; selectLocked: boolean; layer: string | null; missing: boolean; looped: boolean; path: string[] }
 /** answer 和真的走法收同一个（来的人决定往不往下）。 */
 export function naiveWalk(r: AssetReader, root: string, answer: (o: NaiveObject) => "descend" | "skip" | "stop"): NaiveObject[] {
   const out: NaiveObject[] = [];
@@ -86,13 +86,13 @@ export function naiveWalk(r: AssetReader, root: string, answer: (o: NaiveObject)
       M.push(j === 3 ? s + P[4 * i + 3] : s);
     }
     const disp = prop("display"), edit = prop("edit");
-    const selfHidden = dict(disp) && disp.hidden === true, selfLocked = dict(edit) && edit.locked === true;
+    const selfHidden = dict(disp) && disp.hidden === true, selfLocked = dict(edit) && edit.locked === true, selfSelectLocked = dict(edit) && edit.select_locked === true;
     const lay = dict(disp) && dict(disp.layer) && Object.keys(disp.layer).length === 1 && typeof disp.layer.ref === "string" ? disp.layer.ref : null;
     if (a && own(a, "transform") || (ov && own(ov, "transform"))) saw("walk: a transform");
     if (selfHidden) saw("walk: hidden"); if (selfLocked) saw("walk: locked"); if (lay) saw("walk: layer");
     const o: NaiveObject = {
       depth, owner, part: item ? item.guid : null, asset, matrix: M,
-      hidden: (up?.hidden ?? false) || selfHidden, locked: (up?.locked ?? false) || selfLocked, layer: lay ?? up?.layer ?? null,
+      hidden: (up?.hidden ?? false) || selfHidden, locked: (up?.locked ?? false) || selfLocked, selectLocked: (up?.selectLocked ?? false) || selfSelectLocked, layer: lay ?? up?.layer ?? null,
       missing: !a, looped: above.includes(asset), path,
     };
     if (o.missing) saw("walk: missing"); if (o.looped) saw("walk: looped"); if (depth > 0) saw("walk: a part");
@@ -143,7 +143,7 @@ export function explainCheck(rd: AssetReader, roots: readonly string[], r: () =>
     const policy = (o: { looped: boolean }, n: number): "descend" | "skip" | "stop" => (n > 2000 ? "stop" : o.looped ? "skip" : "descend");
     const got: NaiveObject[] = [];
     walk(rd, root, (o: ExpandedObject) => {
-      got.push({ depth: o.depth, owner: o.owner, part: o.part, asset: o.asset, matrix: [...o.matrix], hidden: o.hidden, locked: o.locked, layer: o.layer, missing: o.missing, looped: o.looped, path: o.path() });
+      got.push({ depth: o.depth, owner: o.owner, part: o.part, asset: o.asset, matrix: [...o.matrix], hidden: o.hidden, locked: o.locked, selectLocked: o.selectLocked, layer: o.layer, missing: o.missing, looped: o.looped, path: o.path() });
       return policy(o, got.length);
     });
     let n = 0;
@@ -151,7 +151,7 @@ export function explainCheck(rd: AssetReader, roots: readonly string[], r: () =>
     if (got.length !== want.length) return `walk(${root}) gave ${got.length} objects, the naive walk ${want.length}`;
     for (let i = 0; i < got.length; i++) {
       const x = got[i], y = want[i];
-      for (const k of ["depth", "owner", "part", "asset", "hidden", "locked", "layer", "missing", "looped", "path"] as const)
+      for (const k of ["depth", "owner", "part", "asset", "hidden", "locked", "selectLocked", "layer", "missing", "looped", "path"] as const)
         if (J(x[k]) !== J(y[k])) return `walk(${root}) object ${i}: ${k} = ${J(x[k])}, the naive walk ${J(y[k])}`;
       for (let j = 0; j < 12; j++) if (Math.abs(x.matrix[j] - y.matrix[j]) > 1e-12 * (1 + Math.abs(y.matrix[j]))) return `walk(${root}) object ${i}: matrix ${J(x.matrix)}, the naive walk ${J(y.matrix)}`;
     } }

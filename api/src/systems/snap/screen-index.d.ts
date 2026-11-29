@@ -1,5 +1,6 @@
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
-import { type Prepared, type SnapWorld } from "./world.ts";
+import { type Prepared } from "../../derived-data/snap-world/live.ts";
+import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 type Pt3 = SnapWorld["frame"]["origin"];
 export declare function onRay(pf: PointerFrame, vp: Viewport, p: Pt3, q: {
     x: number;

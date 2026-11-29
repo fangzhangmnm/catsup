@@ -1,7 +1,7 @@
 import { type Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
-import { type SnapWorld } from "./world.ts";
+import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { SnapKind } from "./align/solve.ts";
 import type { ScreenIndex } from "./screen-index.ts";
 export declare function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x: number, y: number, radiusPx: number, moving: {

@@ -1,0 +1,115 @@
+// test/placements.test.ts —— 摆放表（src/derived-data/placements）和它的下游吸附的世界（src/derived-data/snap-world）：上岸表第 79 件。
+// created 2026-11-29 by Claude Fable 5.2。写死的小场景：画不画、能不能选的规矩（物体和层的 edit.select_locked、层的眼睛）、两种问法、
+//   新冒出来的几何报给显示、锁定选择的照样在世界里（吸得到、挡得住）只是选的那一步拒。名单上每一行「留着的 = 从头算的」由 devChecks 每一步自动比。
+import { describe, it, eq } from "./runner.mjs";
+import type { Call } from "../src/document-model/undo/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { FREEFORM } from "../src/freeform/index.ts";
+import { DRAWN, SELECTABLE, placementsOf } from "../src/derived-data/placements/index.ts";
+import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
+import { openSnapCache } from "../src/systems/snap/cache.ts";
+import { clickCalls } from "../src/systems/select/index.ts";
+import { gid, pid, SCENE } from "./document-walk-kit.ts";
+
+const ROOT = gid(1), GROUP = gid(2), LAYER = gid(4), BOX = gid(5), BOX2 = gid(6);
+const def = (g: string, properties: Record<string, unknown>): Call => ({ name: "asset.add", args: { guid: g, type: "definitions", properties } as never });
+const part = (p: number, asset: string, more: Record<string, unknown> = {}) => ({ guid: pid(p), asset: { ref: asset }, ...more });
+const partProp = (owner: string, p: number, name: string, value: unknown): Call => ({ name: "part.setProperty", args: { owner, parts: [pid(p)], name, value } as never });
+const assetProp = (g: string, name: string, value: unknown): Call => ({ name: "asset.setPropertyValues", args: { guid: g, at: [], ids: [name], values: [value] } as never });
+const box = (g: string): Call => ({ name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } as never });
+
+/** 根 1 摆：方块 5（pid 1，原点）、一组 2（pid 2，x = 5）；组 2 里摆方块 5（pid 3）。层 = 4（只是一样东西，部件的 display.layer 指着它）。 */
+function scene(): Document {
+  let n = 0;
+  const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "placements.test" });
+  d.runGesture([def(LAYER, { name: "layer" }), def(BOX, { name: "box", definition_type: "mesh" }), def(BOX2, { name: "box2", definition_type: "mesh" }),
+    def(GROUP, { parts: [part(3, BOX)] }), def(ROOT, { parts: [part(1, BOX), part(2, GROUP)] }),
+    box(BOX), box(BOX2), partProp(ROOT, 2, "transform", { position: [5, 0, 0] }),
+    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [], selected: [], active: null } } } },
+  ] as never, { label: "scene" });
+  return d;
+}
+const run = (d: Document, ...cs: Call[]): void => { d.runGesture(cs as never, { label: "step" }); };
+const P = (...ps: number[]): string => ps.map(pid).join("/");
+/** 全场：路 → 掩码。 */
+const masks = (d: Document): Record<string, number> => { const p = placementsOf(d, ROOT), s = p.scene(); return Object.fromEntries(s.rows.map((id, k) => [p.table.path(id).join("/"), s.mask[k]])); };
+const rowsOf = (d: Document, g: string): string[] => { const p = placementsOf(d, ROOT); return p.ofAsset(g).rows.map((id) => p.table.path(id).join("/")); };
+const BOTH = DRAWN | SELECTABLE;
+
+describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸附的世界", () => {
+  it("全场照从根往下的先后，每行一个掩码；按几何问 = 这份几何画的那几行；同一个根拿到的是同一份", () => {
+    const d = scene();
+    eq(JSON.stringify(masks(d)), JSON.stringify({ "": BOTH, [P(1)]: BOTH, [P(2)]: BOTH, [P(2, 3)]: BOTH }));
+    eq(rowsOf(d, BOX).sort().join(" "), [P(1), P(2, 3)].sort().join(" "));
+    eq(rowsOf(d, BOX2).length, 0, "没摆的几何 = 零行");
+    eq(placementsOf(d, ROOT) === placementsOf(d, ROOT), true);
+  });
+  it("藏着的一枝：行都在、都不画；按几何问不交它们；吸附的世界里没有它们", () => {
+    const d = scene(), snap = openSnapCache(d, "Snap");
+    eq(snap.world(ROOT, []).count, 2);
+    run(d, partProp(ROOT, 2, "display", { hidden: true }));
+    eq(JSON.stringify(masks(d)), JSON.stringify({ "": BOTH, [P(1)]: BOTH, [P(2)]: SELECTABLE, [P(2, 3)]: SELECTABLE }));
+    eq(rowsOf(d, BOX).join(" "), P(1));
+    const w = snap.world(ROOT, []);
+    eq(w.count, 1); eq(w.path(0).join("/"), P(1));
+    snap.close();
+  });
+  it("锁定选择（物体的 edit.select_locked，一路传下来）：照样画、照样在吸附的世界里，世界带着记号；选的那一步拒", () => {
+    const d = scene(), snap = openSnapCache(d, "Snap");
+    run(d, partProp(ROOT, 2, "edit", { select_locked: true }));
+    eq(JSON.stringify(masks(d)), JSON.stringify({ "": BOTH, [P(1)]: BOTH, [P(2)]: DRAWN, [P(2, 3)]: DRAWN }), "上一级锁了选择，下面跟着");
+    eq(rowsOf(d, BOX).length, 2, "照样画");
+    const w = snap.world(ROOT, []), k = w.find([pid(2), pid(3)]), k1 = w.find([pid(1)]);
+    eq(w.count, 2, "照样吸得到、挡得住");
+    eq(w.selectLocked(k), true); eq(w.selectLocked(k1), false); eq(w.locked(k), false, "「不能改」是另一回事");
+    const hit = (path: string[], selectLocked: boolean) => ({ path, asset: BOX, domain: "face" as const, row: 0, at: { x: 0, y: 0, z: 0 }, locked: false, selectLocked });
+    const selected = (cs: readonly Call[]): string => JSON.stringify(cs.filter((c) => c.name !== "asset.setAttributeValues"));
+    eq(/\[".*"\]/.test(selected(clickCalls(d.reader, SCENE, hit([pid(1)], false), "replace"))), true, "没锁的：选得中那个部件");
+    eq(selected(clickCalls(d.reader, SCENE, hit([pid(2), pid(3)], true), "replace")), "[]", "锁定选择的：这一下什么都没选中");
+    eq(selected(clickCalls(d.reader, SCENE, hit([pid(2), pid(3)], true), "toggle")), "[]");
+    snap.close();
+  });
+  it("层的锁定选择（层那样东西自己的 edit.select_locked，同一个字段名）：这一层的行和它下面的都不能选；解了就能选", () => {
+    const d = scene();
+    run(d, partProp(ROOT, 2, "display", { layer: { ref: LAYER } }));
+    eq(masks(d)[P(2, 3)], BOTH);
+    run(d, assetProp(LAYER, "edit", { select_locked: true }));
+    eq(JSON.stringify(masks(d)), JSON.stringify({ "": BOTH, [P(1)]: BOTH, [P(2)]: DRAWN, [P(2, 3)]: DRAWN }));
+    run(d, assetProp(LAYER, "edit", { select_locked: false }));
+    eq(masks(d)[P(2, 3)], BOTH);
+  });
+  it("层的眼睛（壳更新的参数）：关着的层不画——显示、吸附、拾取读的是同一条规矩；显示的账交摆着的每一份形状", () => {
+    const d = scene(), snap = openSnapCache(d, "Snap"), src = new AssetSceneSource(d, ROOT), cur = src.cursor();
+    run(d, partProp(ROOT, 2, "display", { layer: { ref: LAYER } }));
+    cur.take(); cur.take();
+    eq(src.placements(BOX).count, 2); eq(snap.world(ROOT, []).count, 2);
+    placementsOf(d, ROOT).eyes.set((l) => l !== LAYER);
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX] }), "眼睛换了 = 摆着的每一份形状的位置表都重拿");
+    eq(src.placements(BOX).count, 1); eq(src.placementOf([pid(2), pid(3)]), null);
+    eq(snap.world(ROOT, []).count, 1, "画出来的才吸得到、点得中");
+    placementsOf(d, ROOT).eyes.set(() => true);
+    eq(src.placements(BOX).count, 2); eq(snap.world(ROOT, []).count, 2);
+    cur.close(); snap.close();
+  });
+  it("只挪一份：显示的账只交那份几何；新冒出来的几何（从来没人问过）也交", () => {
+    const d = scene(), src = new AssetSceneSource(d, ROOT), cur = src.cursor();
+    cur.take(); src.placements(BOX);
+    run(d, partProp(ROOT, 1, "transform", { position: [0, 2, 0] }));
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX] }));
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [] }), "没写 = 两个空的");
+    run(d, assetProp(GROUP, "parts", [part(3, BOX), part(4, BOX2)]));
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX2] }), "方块 2 第一次摆进来");
+    eq(src.placements(BOX2).count, 1);
+    cur.close();
+  });
+  it("吸附的世界：没动 = 同一个对象；进出一层只重算层级档和帧，摆放表那一份不动", () => {
+    const d = scene(), snap = openSnapCache(d, "Snap"), p = placementsOf(d, ROOT);
+    const s0 = p.scene(), w0 = snap.world(ROOT, []);
+    eq(snap.world(ROOT, []) === w0, true);
+    const w1 = snap.world(ROOT, [pid(2)]);
+    eq(w1 === w0, false); eq(p.scene() === s0, true, "进一层：摆放表没动");
+    eq(w1.tier(w1.find([pid(2), pid(3)])), 1, "直接的孩子 = 近亲"); eq(w1.tier(w1.find([pid(1)])), 1, "兄弟 = 近亲");
+    eq(w1.frame.origin.x, 5, "进了那一层 = 那一层的帧");
+    snap.close();
+  });
+});

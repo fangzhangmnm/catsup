@@ -181,11 +181,11 @@ ENGINES = [
 ]
 
 READ = [
-    dict(status="yellow", title="吸附和对齐", where="src/systems/snap 14 个 1,913 行 · 拾取 src/systems/pick 216 行",
-         body=["自由建模的吸附接上了；硬表面的对齐引擎没接。"],
+    dict(status="yellow", title="吸附和对齐", where="src/systems/snap 13 个 1,663 行 · 拾取 src/systems/pick 218 行",
+         body=["自由建模的吸附接上了；硬表面的对齐引擎没接。", "读吸附的世界和屏幕索引；画不画、能不能选不自己判。锁定了选择的东西照样吸得到、点得中、挡得住，选的那一步才拒。"],
          new=["开不开吸附不再写死成「按鼠标算」：照这一下的设备、吸附锁钮、Shift 查立场表（鼠标默认关，笔 / 手指跟锁钮）。"]),
-    dict(status="green", title="显示", where="src/workpiece-view 3 个 333 行 · 画风 src/look 2 个 265 行",
-         body=["听元婴每次发布，算出引擎要重拿哪几份；自己不留几何。选中的标记也在这里。"]),
+    dict(status="green", title="显示", where="src/workpiece-view 2 个 302 行 · 画风 src/look 2 个 265 行",
+         body=["算出引擎要重拿哪几份：几何的听元婴，位置的听摆放表；自己不留几何，不判画不画。选中的标记也在这里。"]),
     dict(status="green", title="渲染引擎（Minccino）", tag="新旧两个页面都用",
          where="src/minccino 36 个 4,371 行",
          body=["照内部库的边界写。里面有 VR 的两只眼睛画面，新页面没开；材质只有架子。"]),
@@ -201,6 +201,12 @@ MIDDLE = [
     dict(status="green", title="吸附对象", where="src/derived-data/snap-target 2 个 184 行",
          body=["一样东西一份「点、线段、面、三角形」，吸附和拾取都读；从三角形的缓存和真相算出来，在名单上登记着。接在派生数据的基类上：三角形的缓存动了它自己知道。",
                "「多边形网格怎么变成它」的做法和它住一起，不靠编辑引擎；它不认识吸附、拾取。"]),
+    dict(status="green", title="摆放表", where="src/derived-data/placements 157 行",
+         body=["一个根一份：场景里每一行摆的是哪份几何、画不画、能不能选。这两条规矩只写在这里，显示、吸附、拾取都读它。",
+               "两种问法：问一份几何画的那几行；问全场每一行。听实例表、层的眼睛（壳放进来的参数）、层的锁定选择。矩阵不抄，读的人问实例表。"]),
+    dict(status="green", title="吸附的世界", where="src/derived-data/snap-world 2 个 211 行",
+         body=["摆放表的下游：画的、有吸附对象的那些行，各配上吸附对象、层级档、两个锁的记号，加现在这一层的帧。吸附和拾取共用。",
+               "听摆放表、吸附对象、现在在哪一层（壳放进来的参数）。改几何、进出一层只动它，不动摆放表。"]),
     dict(status="green", title="共用的小库", tag="不是服务 · 谁都能用", where="lib/mesh 119 行 · 数学库 src/utilities/exact-math 4 个 984 行 · 几何算法 src/utilities/geometry 3 个 163 行 · 度量衡 src/utilities/units 11 行 · 编辑器场景 63 行",
          body=["网格认得出 / 认不出；向量和精确的几何判断；一圈点的法向和切三角（吃普通数组）；文件里点的位置是什么单位（只在度量衡说一次）。",
                "过渡：老的属性规矩 src/attr 260 行、旧的场景 src/scene 2,323 行。"],
