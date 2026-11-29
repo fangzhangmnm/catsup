@@ -29,16 +29,17 @@
 > 2026-11-28 edited by Claude Opus 5.5：第 14 件剩下的选成环、扩选、软选择做了（user「catsup: 加上选成环、扩选、软选择」），这一件算做了，数照改（合并、溶解那几条命令在新页面上还没有入口，写在那一行里）。
 > 2026-11-28 edited by Claude Opus 5.5：加第 52 件（新命令改用数学小库）、第 53 件（每条面边都要有一行），user「记账」；数照改。
 > 2026-11-28 edited by Claude Opus 5.5：第 52 件做了（数学小库 + 守卫第 25 条），数照改。
+> 2026-11-28 edited by Claude Opus 5.5：加第 54 件（清扫新的线对老内核的依赖），user「记账」；数照改。
 
 | 站 | 一共几件 | 做了 | 没做 |
 |---|---|---|---|
-| 第一站：白模小红帽 | 27 | 16 | 11 |
+| 第一站：白模小红帽 | 28 | 16 | 12 |
 | 第二站：带贴图 | 5 | 0 | 5 |
 | 第三站：修改器 | 4 | 0 | 4 |
 | 第四站：硬表面 | 4 | 0 | 4 |
 | 七样里剩下的 | 3 | 0 | 3 |
 | 上岸前多半还要的（算不算 user 定） | 10 | 0 | 10 |
-| **合计** | **53** | **16** | **37** |
+| **合计** | **54** | **16** | **38** |
 
 「有设计」一栏：有 = 写明了做成什么样；薄 = 只有几句；没有 = 要先设计。「批了」= user 点过头可以做。
 
@@ -72,7 +73,7 @@
 | 51 | 倒角全量照 Blender 的 bmesh_bevel.cc 搬（user 11-28：「倒角我会交给下一个agent全量做blender的」）。现在的 `src/freeform/ops/bevel.ts` 是「选项一」：Blender 的骨架 + 常见情形，文件头写了和 Blender 不一样的三处——三条以上倒边、段数 > 1 的角只补一张面（Blender = build_vmesh 细分的圆顶）、夹宽度的量法（Blender = clamp_overlap）、只有一种截面（没有 profile / miter / 几种宽度量法）。命令 mesh.bevelEdges / mesh.bevelPoints 和工具 `src/freeform/tools/bevel.ts` 已接好，换算法不用动它们；手算测试 test/freeform-bevel.test.ts、探针 scripts/probe-bevel-shot.mjs。另：倒角时工具条还露着插入的开关（同一格），一起看 | 做了（11-28，Claude Opus 5.5）：`src/freeform/ops/bevel.ts` 换成照 Blender 4.5.0 bmesh_bevel.cc 逐个函数搬（函数名后注 Blender 原名），截面 `bevel-profile.ts`、几何小函数 `bevel-math.ts`，源码拷在 `~/jupyter/third-party/blender-source/bmesh-tools/`。三处差别都补上了：角上的细分圆顶（adj_vmesh / cubic_subdiv / tri_corner / 方块角 / 管子 / square_out / square_in / cutoff）、clamp_overlap（默认关，同 Blender）、全部截面和宽度量法、斜接、沿边滑和宽度统一、标接缝 / 标硬边、边的值照 Blender 抄（命令层按名字写）。没搬：倒角权重 / 顶点组、加硬法向 / 面强度、贴图坐标插值（网格没有这几样列）；自定义截面只有折线。命令 mesh.bevelEdges / mesh.bevelPoints 收 Blender 的全套参数，落定后的小窗全套。测试 test/freeform-bevel.test.ts 23 条（方块 1–4 段的点边面个数和 Blender 一样、球面误差 < 1 cm 等），公共乱走随机带上新参数，全套绿；探针 scripts/probe-bevel-shot.mjs 绿。工具条：user 11-28 定「让工具条跟着这一下要做的事换」= 配置表选项多一句 forSelection（选区的样子：有面 / 没面有边 / 只有点 / 空），插入那一格有面、空露插入的五个，有边露倒边一套、只有点露倒点一套（倒角设置拖之前就生效） | 有（Blender 源码） | user 11-28 说要做 |
 | 52 | 自由建模的命令改用数学小库：`src/freeform` 里约一百处直接用 Math 的开方、三角函数（倒角、内插、溶解、软选择、刀、加基本体、显示几何……），所以同一个操作在不同设备上算出来不保证逐位一样；以前说「等老内核重写」，老内核 11-28 不借了，原因换成了新命令（和第 15 件里「数学库接全」相关）。user 11-28：「这个我马上会弄，记账」 | 做了（11-28，Claude Opus 5.5；user「catsup: 新命令改用数学小库。做完之后再彻查一下还有什么别的用了不同机器上可能不一样的数学」「这些写法以后做一个守卫」）：`src/freeform` 22 个文件的 hypot / sin / cos / pow / atan2 / acos / asin / log 全换成 `lib/exact-math`，`(…) ** 2` 换成乘法；彻查之后把新的线（tsconfig 收的 + 它 import 到的）里别的也换了：相机、吸附、轴锁、量角器、变换手柄、单位刻度、触屏手势判定、一开始的相机（这个存进文件）、`lib/expansion` 里的 `2 ** 26`。守卫 = `test/exact-math-switch.test.ts` 第 25 条：范围从 tsconfig 的 include 出发顺着 import 走，豁免只有数学小库自己、渲染引擎 `src/minccino`、画画内核拷贝、老的自由建模内核 `src/mesh`、第三方，外加点名的 `src/kernel/geom.ts`、`src/kernel/cdt.ts`（经 `src/format/triangulate.ts` 借来切三角，只进显示和吸附形状；它们改引小库会撞翻译层守卫的「不许自己加往里的 import」，留给 user 定）。随机也统一了（user 11-28「随机也全家统一一下」「我说的是三维仓新代码」「和之前守卫的范围一致」）：新的线里唯一的随机来源 = `lib/exact-math/random.ts seededRandom`（mulberry32，带种子、每台机器一样），自由建模变换的随机衰减从它取（种子写死 0x5eed）；守卫第 25 条加拦 `Math.random`（GUID、盐用 crypto，不拦），第 26 条钉生成器的位。全套 558 绿；探针没跑 | 做了 | 有 | user 11-28 说要做 |
 
-### 新的程序的壳、存盘、收尾（4 件）
+### 新的程序的壳、存盘、收尾（5 件）
 
 | # | 事 | 做了没 | 有设计 | 批了 |
 |---|---|---|---|---|
@@ -85,6 +86,7 @@
 | 49 | 列的继承规则从程序里那张按列名的表（`src/freeform/kernel/provenance.ts`）搬进每一列自己的声明（跟着这一列进文件）；中层和几何算法不再认识任何列名，只说几何上的来历（user 11-28，总账 1.964；计划页第二节第 11 条）。没有声明的列怎么办、声明放在文件哪里，做之前问 user | 没做 | 薄 | 方向 user 定了，做没批 |
 | 50 | 边的继承规则照 Blender 简化（Claude Opus 5.5 11-28 的推荐，user 让记账，「改不改由你定，现在先不动」）：照抄只管「照着一个」、本来不用规则；规则只在三种情况用得上——几条并成一条、凭空挨着长出来、夹在几个之间。边不会夹在之间、新长的边一律空着，所以边只剩「并成一条」：照 Blender，留下的那条保留自己的值，几条不一样就说一声；现在棱 / 平滑 / 不画线 / 藏的「都有才算」、接缝的「有一个就算」可以退场，声明里边的那一栏可以没有。离不开声明的只有两样：角上的连续数（UV）要不要按比例混；凭空挨着长出来时跟不跟旁边（材质跟、藏的标记不跟）。和第 49 件一起做 | 没做 | 薄 | 没批（user 先不动） |
 | 48 | 显示用的几何搬出自由建模引擎（user：「显示用的几何不应该归自由建模引擎管」）：现在 `src/freeform/display-geometry.ts` 270 行 + `display.ts` 33 行（切三角、法向、平滑、交给引擎的线）住在引擎里；它原来在 `src/workpiece-view/`，是 11-26 第 47 刀「几何引擎收窄·下」搬进来的。和第 10 件（三角形的缓存，显示、吸附、拾取共用、两种建模都用）是一回事的两面，搬到哪、怎么分归 user 定（2026-11-28 记，总账 1.963） | 没做 | 没有 | 没批 |
+| 54 | 清扫新的线对老内核的依赖（user 11-28：「记账，我马上应该把对老内核的依赖好好的清扫一下」）。起因 = 第 52 件：新的线给凹的面切三角走 `src/format/triangulate.ts`（翻译层登记册 #4），它借老内核的 `src/kernel/geom.ts`（planeBasis / planeOfRing / projectToPlane）和 `src/kernel/cdt.ts`（delaunayFlips），这两份又带进 `src/kernel/exact/predicates.ts`、`lattice.ts`。geom.ts、cdt.ts 里还有原生的 `Math.hypot` / `Math.atan2` / `** 2`（凹面切法在两台机器上极少数情况下可能不同；三角形只进显示和吸附形状，不进文件不进命令）；它们改引数学小库 = 老程序往新的线多两条 import，翻译层守卫（`test/workpiece-view-imports-guard.test.ts` 往里那一组）不许自己加，所以 11-28 没换，在数学守卫（`test/exact-math-switch.test.ts` 第 25 条 EXEMPT）里点名豁免了这两个文件。清扫时：切三角搬进库（#4 的去向）或换成新的线自己的，用数学小库；做完把 EXEMPT 里这两行删掉、翻译层 #4 那一组降到 0。顺带一起看：往外还剩 #3（渲染引擎的接口，正经接缝）、#5（画画内核），往里 #7（老程序引控制器的 43 个文件），和第 19 件「老的自由建模内核 `src/mesh` 删掉」（数学守卫也豁免着它） | 没做 | 薄 | user 说他马上弄 |
 
 ## 第二站：带贴图的小红帽
 
