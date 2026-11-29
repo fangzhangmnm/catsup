@@ -1,4 +1,4 @@
-import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { type PartSource } from "../part-graph/index.ts";
 import { DerivedData } from "../base.ts";
@@ -74,16 +74,13 @@ export interface InstancedObjects {
     /** 开一本账。开账后的第一次 take 交 null。 */
     cursor(): InstanceCursor;
 }
-type Account = ReadonlyMap<Guid, AssetTouched>;
 /** 表本身（不交出去）：读法 = InstancedObjects。一个根一个对象、用到底；什么时候补、什么时候从头走由 InstanceTables（基类）定，经 fresh 叫回去。 */
 declare class InstanceTable implements InstancedObjects {
     #private;
-    /** 上一次补之后收到的账，照先后（InstanceTables 往里放；没留着这一份时清掉）。 */
-    readonly pending: Account[];
-    constructor(reader: AssetReader, root: Guid, freshen: () => void);
+    constructor(src: PartSource, root: Guid, freshen: () => void);
     /** 全部扔掉、从头走：所有 id 都换，每本开着的细账下一次 take 交 null。抛了 = 原样往外抛。 */
     rebuildNow(): void;
-    /** 把记着的账照先后补进来。 */
+    /** 把自己那本账上的补进来。 */
     patchNow(): void;
     /** 现在的样子的照片（不先补账：叫的人已经补过）。 */
     photoNow(): Json;

@@ -14,7 +14,7 @@
 //     edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀第 2 条）；两个名字暂定（统筹报 user）。
 //   · 名单上一行（名字带根）；snapshot / scratch 都是按路排的普通 JSON（深度优先、孩子照部件的先后），名单的自动对拍比它们。
 // edited 2026-11-29 by Claude Fable 5.2（上岸表第 93 件）：接上派生数据的基类（../base.ts），从 src/document-model/expansion/instances.ts 搬到这里。
-//   InstanceTables = 一样派生数据（名单上一行 Instances），键 = 根，每个根一份；全部的根共用一份文档模型的订阅（原来一个根开一份）。
+//   InstanceTables = 一样派生数据（名单上一行 Instances），键 = 根，每个根一份。每个根的表照旧自己开一本文档模型的账（补的时候取）；另有共用的一份只用来记「该补了」。
 //   取账、记脏、补坏了从头走、登名单、两张照片归基类；老的辅助类 Derived 不再用。
 //   细账（生 / 死 / 列变了，cursor()）留在表自己里面，基类不知道（user 11-29：「细节可以先丢给子类，以后有第二个用户了再做可以交行级别的东西的设计」）。
 //   所以一个根的表是同一个对象用到底：从头走也在原来的对象上做（开着的细账下一次交 null、id 全换），不换新对象。
@@ -22,7 +22,7 @@
 //   整份从头走只在这几个时候，和原来一样：这个根第一次问到；照账补的时候抛了；名单的 rebuild()（历史作废）。平时的写只照账补。
 // 代价（指导意见）：补一次 = 碰到的那几样东西的实例数 × 它们重新对的部件数 + 真变了的那几枝的大小；从头 = 整棵树。
 //   每行：12 个 f64 + 几个字节 + 三个字符串的指针 + 孩子的数组。
-import type { AssetDoc, AssetReader, AssetTouched, Guid, JsonTouched } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, AssetTouched, DocumentChangeSubscription, Guid, JsonTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { needPartSource, type PartSource } from "../part-graph/index.ts";
 import { partsIn, readableItem, type PartItem } from "../../document-model/expansion/parts-read.ts";
@@ -112,8 +112,8 @@ class InstanceTable implements InstancedObjects {
   readonly #name: string;
   /** 先把账上的补进来（InstanceTables 递进来：问基类要这个根现在的那一份）。 */
   readonly #freshen: () => void;
-  /** 上一次补之后收到的账，照先后（InstanceTables 往里放；没留着这一份时清掉）。 */
-  readonly pending: Account[] = [];
+  /** 这个根自己的一本账（文档模型的 JSON 那一栏）：补的时候才取。账留在文档模型里并着（同一处反复写只记一笔），这张表很久没人问也有上限。 */
+  readonly #cur: DocumentChangeSubscription;
   readonly #books = new Set<Book>();
   // ---- 列 ----
   #cap = 0; #size = 0;
@@ -126,15 +126,16 @@ class InstanceTable implements InstancedObjects {
   readonly #byAsset = new Map<Guid, Set<number>>();
   readonly #R = new Float64Array(9); readonly #S = new Float64Array(3); readonly #T = new Float64Array(3); readonly #old = new Float64Array(12);
 
-  constructor(reader: AssetReader, root: Guid, freshen: () => void) {
-    this.#r = reader; this.#rootAsset = root; this.#name = `Instances:${root}`; this.#freshen = freshen;
+  constructor(src: PartSource, root: Guid, freshen: () => void) {
+    this.#r = src.reader; this.#rootAsset = root; this.#name = `Instances:${root}`; this.#freshen = freshen;
+    this.#cur = src.subscribeChanges({ json: true });
   }
 
   // ───── 给 InstanceTables（基类的 compute / patch / photo）
   /** 全部扔掉、从头走：所有 id 都换，每本开着的细账下一次 take 交 null。抛了 = 原样往外抛。 */
-  rebuildNow(): void { this.pending.length = 0; this.#allAgain(); this.#rebuild(); }
-  /** 把记着的账照先后补进来。 */
-  patchNow(): void { const p = this.pending; try { for (const t of p) this.#apply(t); } finally { p.length = 0; } }
+  rebuildNow(): void { this.#cur.take(); this.#allAgain(); this.#rebuild(); }   // 账上的不用补了：从头走读的就是现在的真相
+  /** 把自己那本账上的补进来。 */
+  patchNow(): void { const t = this.#cur.take(); if (t !== null) this.#apply(t); }
   /** 现在的样子的照片（不先补账：叫的人已经补过）。 */
   photoNow(): Json {
     const out: Json[] = [], path: Guid[] = [];
@@ -452,25 +453,23 @@ const isShot = (v: InstanceTable | ScratchShot): v is ScratchShot => !(v instanc
 /** 实例化物体的表：一样派生数据，键 = 根，一个根一份（document.instances(root) 第一次问才算）。名单上一行 Instances，照片里一个根一格。
  *  根不在工件里了不放掉（根那一行标着找不到；统筹 11-26）；以后根多了怎么放归「派生数据的寿命」那一件。 */
 export class InstanceTables extends DerivedData<Guid, InstanceTable | ScratchShot> {
-  readonly #reader: AssetReader;
+  readonly #src: PartSource;
   /** 每个问过的根的那个对象（用到底；基类留不留着它那一份都是它）。 */
   readonly #t = new Map<Guid, InstanceTable>();
   constructor(src: PartSource) {
     needPartSource(src, "InstanceTables");
     super("Instances", src.derived);
-    this.#reader = src.reader;
-    this.listen<Account>({ subscribe: () => src.subscribeChanges({ json: true }) }, (t, mark) => {
-      for (const [root, table] of this.#t) {
-        if (mark.kept(root)) { table.pending.push(t); mark(root, "patch"); } else table.pending.length = 0;
-      }
-    });
+    this.#src = src;
+    // 共用的这一份订阅只用来告诉基类「留着的每一份该补了」，账的内容不留：每个根的表自己另有一本（见 InstanceTable 的 #cur）。
+    //   不把这里取出来的账分给各个根记着：取出来之后就没有人替它并了，一个很久没人问的根会一笔一笔攒下去。
+    this.listen<Account>({ subscribe: () => src.subscribeChanges({ json: true }) }, (_t, mark) => { mark.all("patch"); });
   }
   /** 这个根的表（读法）。同一个根交的永远是同一个对象。 */
   of(root: Guid): InstancedObjects {
     let t = this.#t.get(root);
     if (!t) {
       if (typeof root !== "string" || !root) throw new Error("InstancedObjects: root is a non-empty guid");
-      this.#t.set(root, (t = new InstanceTable(this.#reader, root, () => { this.get(root); })));
+      this.#t.set(root, (t = new InstanceTable(this.#src, root, () => { this.get(root); })));
     }
     return t;
   }
