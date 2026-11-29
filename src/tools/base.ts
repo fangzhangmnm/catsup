@@ -38,10 +38,10 @@ import type { SnapCache } from "../snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../controller/axis-constraint.ts";
 import { pressDown, pressMove, type PressState } from "../controller/hard-press.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX, TAP_RULES } from "../controller/feel.ts";
-import { HANDLES_ON_TAP, deviceOf } from "../controller/stance.ts";
+import { HANDLES_ON_TAP, SNAP_BASE, deviceOf } from "../controller/stance.ts";
 import { optionRow, type OptionValue } from "../controller/tool-config.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, gripAt, handlesSay, nextOrient } from "./handles.ts";
-import { axisNameOf, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
+import { axisNameOf, type Afterthought, type Device, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 import { hypot } from "../../lib/exact-math/index.ts";
 
 /** secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；不在手势里 = 什么都不做（菜单归壳）。 */
@@ -115,7 +115,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   cursor(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（笔 / 手指的吸附的底跟它走；controller/stance.ts SNAP_BASE）。不递 = 开着（旧程序新文件的默认；锁钮随界面接上）。 */ readonly snapLock?: () => boolean; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? ((tool: string): Readonly<Record<string, OptionValue>> => optionRow(tool, {}));
   const tools = new Map<string, Tool>();
@@ -129,6 +129,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean } | null = null;
   let axis: AxisState = axisBegin(1);
   let pen: { state: PressState; armed: boolean } | null = null;
+  let lastDevice: Device = "mouse";   // 最近一次指针是什么设备：吸附的底按它（键盘起手 = 光标最后那一下的设备）
   // 手柄（算出来的那一栏）：自己一本文档的账 + 上一次读的 handles 选项 + 底座自己的变动（换工具、悬停的把手、手势起止）
   const hdc = doc.cursor({ json: true, tables: true });
   let hOpts = "", hDirty = true, hot: string | null = null, lastTap: { t: number; x: number; y: number; device: string } | null = null;
@@ -164,7 +165,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       snapFreeform: (at, moving) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX, moving, snap.index(w, at.pf, at.vp)); },
       lock: axisConstraint(axis),
       grip: grip !== undefined ? grip : g?.grip ?? null,
-      config: { snapBase: false, options: optionsOf(st.tool) },
+      config: { snapBase: SNAP_BASE[deviceOf(lastDevice)] === "lock" && (deps.snapLock?.() ?? true), options: optionsOf(st.tool) },   // 吸附的底：鼠标关、笔 / 手指跟锁钮（F-128）
       hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; },
     };
   };
@@ -330,6 +331,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!open) throw new Error("ToolBase: closed");
       if (!tools.has(id)) throw new Error(`keyboardStart: no tool ${id}`);
       if (g) return;   // 手势里不起第二个
+      lastDevice = at.device;
       if (st.tool !== id) { endGesture("cancel"); closeAfter(); hot = null; hDirty = true; set({ tool: id, hint: "" }); }
       const tool = tools.get(id)!;
       if (!tool.beginAtCursor) { set({ hint: "这把工具不能键盘起手" }); return; }
@@ -363,6 +365,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     closeAfterthought() { if (!open) throw new Error("ToolBase: closed"); closeAfter(); },
     pointer(e) {
       if (!open) throw new Error("ToolBase: closed");
+      lastDevice = e.device;
       if (e.kind === "cancel" || (e.kind === "leave" && !g)) { pen = null; endGesture("cancel"); return; }
       if (e.kind === "secondary") { pen = null; secondary(e); return; }
       if (e.kind === "down") {
