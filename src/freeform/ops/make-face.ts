@@ -6,11 +6,11 @@
 // 规矩照老的 src/mesh/ops/make-face.ts + duplicate.ts 的 edgeLoops / orientAsHole / loneFaceRim / faceExists / faceBlocker / looseFrame / ringNewell
 // + split.ts ringCrossing + kernel/geom.ts segIntersections 原样搬（判法、门槛、人话一字没改）；只换了碰数据的那一半：
 //   · 规矩只读（MeshView）；造 = fillFaces 调接口的「建面」「补边」。
-//   · 边 = 点对。表里没有那一行的面边也算边（老内核读表时把它们补成「看不见的边」，转接里叫 implicit）：
+//   · 边 = 点对。表里没有那一行的面边也算边（这条是从老内核读表的做法继承来的；改不改成「每条面边都有一行」见上岸表第 53 件）：
 //     「点上的边」= 边行的另一头 ∪ 面环上的前后两个点；「这对点有没有边」= 有边行或有面走过。
 //   · 先后：选区的边照行号、点照行号排（老的照内核的号排，内核的号是读表时按行的先后给的；面边先造的那几条例外——老结构的约定，不搬）。
 //     「一个点上的开口边」照另一头的行号排（老的照内核里挂边的先后）。
-//   · 坐标是米（表里微米 / 1e6，和转接一样），所以容差（Q = 1e-6 m 的量化格）和老的一样。
+//   · 坐标是米（表里存微米，读出来 / 1e6），所以容差（Q = 1e-6 m 的量化格）和老的一样。
 // 没搬的：eye（朝着眼睛）——命令从来不给（老的命令传 null）；桥接——这条命令走不到（选两圈就拒绝）。
 import type { EditMesh, MeshComment, MeshView } from "../kernel/edit-mesh.ts";
 

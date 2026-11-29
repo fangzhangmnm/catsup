@@ -55,7 +55,7 @@ let opened: MeshGlue[] = [];
 function fail(cmd: string, what: string): never { throw new CommandCanceled({ code: "badArgs", why: `${cmd}: ${what}` }); }
 /** 命令自己查出来的情况（代号统筹 11-26 定，暂定）：代号 + 字段；why 只给开发。数、范围、选项这类参数的样子照旧走 fail（badArgs）。 */
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never { throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` }); }
-/** 算法 / 老内核 / 写回说不行（规矩 ④）：普通的错，照旧往外抛。 */
+/** 算法 / 写回说不行（规矩 ④）：普通的错，照旧往外抛。 */
 function refuse(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const has = (a: Args, k: string) => Object.prototype.hasOwnProperty.call(a, k) && a[k] !== undefined;

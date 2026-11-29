@@ -6,7 +6,8 @@
 //   读摆放只经这里：一项部件和它摆的那个 asset 自己的 transform → 用哪一份（placementValue）→ 旋转、缩放、平移（placementOf）。
 //   别处不许直接读 override 里的 transform（以后摆放搬进表，只改这个文件）。
 //   大刀第三十二刀之后的小刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：rotation3 的 hypot / cos / sin 改用数学小库（lib/exact-math），各台机器算出来逐位一样。
-//   老内核的命令（src/mesh 那一套）还用引擎自己的数学，所以在老内核重写之前，命令算出来的位置在不同机器上还不保证逐位一样。
+//   自由建模的命令 2026-11-28 已经不借老内核，但 src/freeform 里还有约一百处直接用 Math 的开方、三角函数（没走数学小库），
+//   所以命令算出来的位置在不同机器上仍不保证逐位一样；改用数学小库 = 上岸表第 52 件。（edited 2026-11-28 by Claude Opus 5.5）
 import type { Json } from "../undo/index.ts";
 import { cos, hypot, sin } from "../exact-math/index.ts";
 

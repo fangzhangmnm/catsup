@@ -9,7 +9,7 @@
 //     自己只存一列派生的 corner.edge。不在编辑态的只读 = 从真相临时数一份同样的反查，只挂在这一次读上。
 //     开的时候不整份查：认不认得出在打开时问过（buildAdjacency → lib/mesh）；之后不拦落定，只在开发时由名单那一行比「表里的 = 从头建的」（第 64 刀）。
 //   · 每一下先查前提，不满足就抛，抛之前一格不写；命令里先抛的之前做过的写，跟着整条命令的这一步一起撤（document 的一步）。
-//   · 长度：接口收米，表里存微米（× 1e6，和转接一样）。
+//   · 长度：接口收米，表里存微米（× 1e6）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
 import type { AssetReader, AssetWriter, Guid } from "../../../lib/asset-workpiece/index.ts";
 import type { ArrayTable, ColumnInit, WritePass } from "../../../lib/undo/index.ts";
@@ -162,7 +162,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   /** 角从它的边上摘下来。 */
   const detach = (c: number): void => { if (opt(CO(), "edge", c) !== null) put(CO(), "edge", c, null); };
   const cornerPointCol = (): ArrayLike<number> => CO().column("point");
-  /** 往缺的表里写之前当场建它（带派生列；统筹 11-27：缺的表 = 那一种零行，不是读不懂）。点表是新建的、单位注记不对 = 顺手写上（和转接一样）。 */
+  /** 往缺的表里写之前当场建它（带派生列；统筹 11-27：缺的表 = 那一种零行，不是读不懂）。点表是新建的、单位注记不对 = 顺手写上。 */
   const ensureTables = (who: string): void => {
     const missing = GEOMETRY.filter((d) => !tab(d));
     if (!missing.length) return;
