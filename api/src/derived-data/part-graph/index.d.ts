@@ -1,6 +1,7 @@
-import type { DocumentChangeSubscription, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import { DerivedData, type DerivedDataList } from "../base.ts";
+import type { DerivedDataList } from "../base.ts";
+import { SingleDerivedData } from "../single.ts";
 import { PlaceBook } from "./place-book.ts";
 export interface PartReads {
     /** owner 的部件直接摆着的东西（去过重，照 guid 排）。parts 认不出 = 空的。 */
@@ -23,20 +24,14 @@ export interface PartSource {
     readonly derived: DerivedDataList;
 }
 export declare function needPartSource(src: PartSource, who: string): void;
-/** 整张图只有一份：这一个键。 */
-declare const ALL = "all";
-/** 留着的一份：那一本，和 #log 里已经补进它的笔数。 */
-interface Kept {
-    readonly book: PlaceBook;
-    seen: number;
-}
-/** 部件图：一样派生数据。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
-export declare class PartGraph extends DerivedData<typeof ALL, Kept> implements PartReads {
+type Account = ReadonlyMap<Guid, AssetTouched>;
+/** 部件图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
+export declare class PartGraph extends SingleDerivedData<PlaceBook, Account> implements PartReads {
     #private;
     constructor(src: PartSource);
-    protected compute(): Kept;
-    protected patch(_key: typeof ALL, v: Kept): boolean;
-    protected photo(v: Kept): Json;
+    protected build(): PlaceBook;
+    protected apply(book: PlaceBook, account: Account): void;
+    protected photo(book: PlaceBook): Json;
     places(owner: Guid): readonly Guid[];
     placedBy(asset: Guid): readonly Guid[];
     placeCount(owner: Guid, asset: Guid): number;

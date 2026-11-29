@@ -4,14 +4,15 @@
 //   整张图只有一份（一个固定的键）；老的辅助类 Derived 不再用；建的时候不再当场数一遍，第一次问到才数；自己的 rebuild()、fault 两个口拿掉了。
 // 它认识：一样东西、指着、次数。行 = 一样东西。什么算引用只在 src/document-model/dependency/refs.ts 说。
 // 重数一行：账上有这样东西 = 减掉表里它那一行，照 eachRefIn(它现在的 JSON) 加回去；它不在了 = 只减。
-// 照账补要用账本身，基类的 patch 不递账：这里把两次补之间收到的账记着（#log），补的时候照先后补（每一笔都是照现在的真相重数那几行，先后、重复都不要紧）。
+// 整份只有一份、照账补：记账的那几行在 ../single.ts（SingleDerivedData），这里只说怎么从头数、一笔账怎么补（每一笔都是照现在的真相重数那几行，先后、重复都不要紧）。
 // 代价（指导意见）：没人问 = 不花（写的时候只记账）；问一次 = 账上每样东西的 JSON 各翻一遍；uses / usedBy 随那一行的长度（排一次序）；
 //   closure 随走到的东西；从头数随整份文件。在一样很大的东西里来回写、每次都有人问 = 每次都翻它一遍（行细到清单的一项 = 记着的，不在这一刀）。
 import type { AssetDoc, DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { PairCounts } from "../pair-counts.ts";
 import { eachRefIn } from "../../document-model/dependency/refs.ts";
-import { DerivedData, type DerivedDataList } from "../base.ts";
+import type { DerivedDataList } from "../base.ts";
+import { SingleDerivedData } from "../single.ts";
 
 export interface RefCount { readonly guid: Guid; readonly count: number }
 export interface DepReads {
@@ -54,48 +55,35 @@ function photoOf(t: PairCounts<Guid, Guid>): Json {
 
 type Account = ReadonlyMap<Guid, AssetTouched>;
 type Table = PairCounts<Guid, Guid>;
-/** 整张图只有一份：这一个键。 */
-const ALL = "all";
-/** 留着的一份：那张表，和 #log 里已经补进它的笔数。 */
-interface Kept { readonly t: Table; seen: number }
-
-/** 依赖图：一样派生数据。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
-export class DependencyGraph extends DerivedData<typeof ALL, Kept> implements DepReads {
+/** 依赖图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
+export class DependencyGraph extends SingleDerivedData<Table, Account> implements DepReads {
   readonly #reader: AssetReader;
-  /** 上一次补之后收到的账，照先后。没留着那一份的时候不记。 */
-  readonly #log: Account[] = [];
 
   constructor(src: DepSource) {
     needDepSource(src, "DependencyGraph");
-    super("DependencyGraph", src.derived);
+    super("DependencyGraph", src.derived, { subscribe: () => src.subscribeChanges({ json: true }) });
     this.#reader = src.reader;
-    this.listen<Account>({ subscribe: () => src.subscribeChanges({ json: true }) }, (t, mark) => {
-      if (mark.kept(ALL)) this.#log.push(t); else this.#log.length = 0;
-      mark(ALL, "patch");
-    });
   }
 
-  protected compute(): Kept {
+  protected build(): Table {
     const t: Table = new PairCounts<Guid, Guid>("DependencyGraph"), r = this.#reader;
     for (const g of r.guids()) eachRefIn((r.find(g, []) as AssetDoc | undefined), (b) => t.bump(g, b, 1));
-    return { t, seen: this.#log.length };   // 现在的真相里已经有账上的全部
+    return t;
   }
-  protected patch(_key: typeof ALL, v: Kept): boolean {
-    const log = this.#log, r = this.#reader, t = v.t;
-    for (let i = v.seen; i < log.length; i++) for (const g of log[i].keys()) {
+  protected apply(t: Table, account: Account): void {
+    const r = this.#reader;
+    for (const g of account.keys()) {
       const old = t.from(g);
       if (old) for (const [b, n] of [...old]) t.bump(g, b, -n);
       eachRefIn((r.find(g, []) as AssetDoc | undefined), (b) => t.bump(g, b, 1));
     }
-    log.length = 0; v.seen = 0;
-    return true;
   }
-  protected photo(v: Kept): Json { return photoOf(v.t); }
+  protected photo(t: Table): Json { return photoOf(t); }
 
-  uses(guid: Guid): readonly RefCount[] { return counts(this.get(ALL).t.from(guid)); }
-  usedBy(guid: Guid): readonly RefCount[] { return counts(this.get(ALL).t.to(guid)); }
+  uses(guid: Guid): readonly RefCount[] { return counts(this.whole().from(guid)); }
+  usedBy(guid: Guid): readonly RefCount[] { return counts(this.whole().to(guid)); }
   closure(guid: Guid): readonly Guid[] {
-    const t = this.get(ALL).t;
+    const t = this.whole();
     const seen = new Set<Guid>([guid]), out: Guid[] = [], stack: Guid[] = [guid];
     while (stack.length) {
       const m = t.from(stack.pop()!);
@@ -103,5 +91,5 @@ export class DependencyGraph extends DerivedData<typeof ALL, Kept> implements De
     }
     return out.length ? Object.freeze(out.sort(byStr)) : EMPTY;
   }
-  userCount(guid: Guid): number { const m = this.get(ALL).t.to(guid); return m ? m.size - (m.has(guid) ? 1 : 0) : 0; }
+  userCount(guid: Guid): number { const m = this.whole().to(guid); return m ? m.size - (m.has(guid) ? 1 : 0) : 0; }
 }

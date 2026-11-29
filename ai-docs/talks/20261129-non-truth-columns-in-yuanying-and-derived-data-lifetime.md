@@ -353,3 +353,15 @@
 | `asks` 和它的检查整件删 | Fable 建议删，**等 user** |
 | `patch` 递账 | Fable 建议不递；加不加「整份只有一份、照账补」的小类 **等 user** |
 | `InstancedObjects` 一直攒账 | **改了** |
+
+
+## 第十五轮（同一个会话；Claude Fable 5.2 记）
+
+**user**：「规矩问的名字必须在名单上 删」「patch 递账：精简，保持行为不变」「做」
+
+**做了的**：规矩的 `asks` 那一格、document 的那条检查、对应的测试整件删了。记账的那几行收进 `src/derived-data/single.ts` 的 `SingleDerivedData`（整份只有一份、照账补），部件图、依赖图、没存的 asset 的清单、测试夹具用它；基类的口没动。
+
+| 事 | 状态 |
+|---|---|
+| `asks` 和它的检查 | **拍了、删了** |
+| `patch` 递账 | **拍了：精简、行为不变**；做成小类 `SingleDerivedData`，名字 Fable 起的，**user 没定** |

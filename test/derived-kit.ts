@@ -4,28 +4,27 @@
 // 建的时候就数好留着；拍照之前先问一次（被名单扔掉之后也照样拍得到）。
 import type { Json } from "../src/document-model/undo/index.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataSubscription } from "../src/derived-data/base.ts";
+import { SingleDerivedData } from "../src/derived-data/single.ts";
 
 const ALL = "all";
 type Kept = "kept" | { readonly scratch: Json };
 export interface TestTableSpec<A> { subscribe(): DerivedDataSubscription<A>; rebuild(): void; apply(account: A): void; photo(): Json; scratch(): Json }
 
-export class TestTable<A> extends DerivedData<typeof ALL, Kept> {
+export class TestTable<A> extends SingleDerivedData<Kept, A> {
   readonly #o: TestTableSpec<A>;
-  readonly #log: A[] = [];
   constructor(name: string, list: DerivedDataList, o: TestTableSpec<A>) {
-    super(name, list);
+    super(name, list, { subscribe: () => o.subscribe() });
     this.#o = o;
-    this.listen<A>({ subscribe: () => o.subscribe() }, (t, mark) => { if (mark.kept(ALL)) this.#log.push(t); else this.#log.length = 0; mark(ALL, "patch"); });
-    this.get(ALL);
+    this.whole();
   }
   /** 先把账上的补进来。 */
-  fresh(): void { this.get(ALL); }
-  protected compute(): Kept { this.#log.length = 0; this.#o.rebuild(); return "kept"; }
-  protected patch(): boolean { try { for (const t of this.#log) this.#o.apply(t); } finally { this.#log.length = 0; } return true; }
+  fresh(): void { this.whole(); }
+  protected build(): Kept { this.#o.rebuild(); return "kept"; }
+  protected apply(_v: Kept, account: A): void { this.#o.apply(account); }
   protected photo(v: Kept): Json { return v === "kept" ? this.#o.photo() : v.scratch; }
   override fromScratch(): Kept { return { scratch: this.#o.scratch() }; }
-  override snapshot(): Json { this.get(ALL); return super.snapshot(); }
-  override scratch(): Json { this.get(ALL); return super.scratch(); }
+  override snapshot(): Json { this.whole(); return super.snapshot(); }
+  override scratch(): Json { this.whole(); return super.scratch(); }
 }
 /** 没有内容、只为了数「名单叫了几次 rebuild」或者在 rebuild 里抛的一行。 */
 export class TestRow extends DerivedData<typeof ALL, null> {

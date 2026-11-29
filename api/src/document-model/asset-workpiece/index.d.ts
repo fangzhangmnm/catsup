@@ -120,8 +120,6 @@ export interface RuleProblem {
 }
 export interface Rule {
     readonly name: string;
-    /** 它问名单上的哪几张表（可省；大刀第二十二刀第 2 节）。工件自己不看这一格；document 装到最后查：都在名单上。 */
-    readonly asks?: readonly string[];
     /** reader = 现在的样子（一步开着时含这一步写的）。changes = 这一步开头到现在变了什么（why 是 "step"）；null = 从头查全部。 */
     check(reader: AssetReader, changes: AssetChanges | null): readonly RuleProblem[];
 }

@@ -4,7 +4,7 @@
 //   插、删、换一项容器当场就拒了重的）；从头查 = 每样东西。
 // no-place-loop：一样东西不许直接或者绕着圈摆自己。圈只看「摆」（部件的 of），不看别的引用；经过不在的东西的不算。
 //   落定时只查 placing 里的主人，直接问部件图（问到才补账；没有要查的主人就不问）；从头查 = PartGraph.scan(r)。
-// no-place-loop 写明它问名单上的 PartGraph（asks，第二十二刀第 2 节；document 装到最后查它在名单上；「承重」一栏上岸表第 93 件拿掉了）。edited 2026-11-25 by Claude Opus 5.5（Catsup小弟）
+// no-place-loop 问部件图（规矩上 asks 那一格 2026-11-29 删了：上岸表第 93 件）。
 // 部件图照建工件之后才有：partRules 收一个交回它的函数（规矩只在落定时叫，那时候已经建好）。
 // parts 认不出的东西：两条都不报（它没有孩子）。被拒之后这一步照旧开着；取消、接着改都不用管部件图（它只吃发布）。
 // 部件图重算也坏着：落定时问它会抛，这一步落不下去（看得见，不悄悄换成从头查）。
@@ -48,7 +48,6 @@ export function partRules(partsOf: PartGraph | (() => PartGraph)): readonly Rule
   };
   const loop: Rule = {
     name: NO_PLACE_LOOP,
-    asks: Object.freeze(["PartGraph"]),
     check(r, c) {
       const out: RuleProblem[] = [];
       const tell = (g: Guid) => out.push({ rule: NO_PLACE_LOOP, guid: g, detail: `${g} places itself (directly or around a loop of parts)` });

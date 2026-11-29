@@ -350,29 +350,12 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
   });
 });
 
-describe("第二十二刀测试第 2 条：规矩说明自己问名单上的哪几样（上岸表第 93 件：承重一栏拿掉，只查名字在名单上）", () => {
-  const asking = (asks: unknown): Registration => ({ name: "test-asks", rules: () => [{ name: "test-asks-rule", asks: asks as readonly string[], check: () => [] }] });
-  it("自带的三张登记单装得起来；no-place-loop 写着它问 PartGraph", () => {
+describe("自带的三张登记单（上岸表第 93 件：规矩的 asks 和它的检查整件删了）", () => {
+  it("装得起来；名单上四样派生数据，加上 document 另外拿着的行号反查", () => {
     const d = make();
-    eq(J(d.derived.list().map((x) => x.name)), J(["DependencyGraph", "Instances", "PartGraph", "RowReferrers", "UnsavedAssets"]), "名单上四样派生数据，加上 document 另外拿着的行号反查");
+    eq(J(d.derived.list().map((x) => x.name)), J(["DependencyGraph", "Instances", "PartGraph", "RowReferrers", "UnsavedAssets"]));
     const STD = STANDARD_REGISTRATIONS.find((r) => r.name === "parts")!;
-    const rules = STD.rules!(() => { throw new Error("not asked here"); });
-    eq(J(rules.map((r) => [r.name, r.asks ?? null])), J([["part-guid-unique", null], ["no-place-loop", ["PartGraph"]]]), "只有 no-place-loop 问表");
-  });
-  it("问一张不在的表 = 建文档抛、打开也抛；asks 不是清单 = 抛；问名单上的 = 装得起来", async () => {
-    const e2 = threw(() => make([...STANDARD_REGISTRATIONS, asking(["NoSuchTable"])]));
-    assert(e2 !== null && /rule test-asks-rule asks the derived NoSuchTable, which is not on the list \(on the list: DependencyGraph, Instances, PartGraph, UnsavedAssets\)/.test(e2.message), `问不在的：${e2?.message}`);
-    const e3 = threw(() => make([...STANDARD_REGISTRATIONS.filter((r) => r.name !== "parts"), asking(["PartGraph"])]));
-    assert(e3 !== null && /asks the derived PartGraph, which is not on the list/.test(e3.message), `不带部件那张登记单时问 PartGraph：${e3?.message}`);
-    const e4 = threw(() => make([...STANDARD_REGISTRATIONS, asking("PartGraph")]));
-    assert(e4 !== null && /rule test-asks-rule: asks is a list of derived names/.test(e4.message), `asks 是字符串：${e4?.message}`);
-    eq(threw(() => make([...STANDARD_REGISTRATIONS, asking(["PartGraph", "DependencyGraph", "UnsavedAssets"])])), null, "问名单上的三样：装得起来");
-    eq(threw(() => make([...STANDARD_REGISTRATIONS, asking([])])), null, "说明了一张都不问：装得起来");
-    // 打开文件也走同一道查
-    const files = await make().file.freeze({ full: true }).files();
-    const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "e", now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, asking(["NoSuchTable"])] });
-    const e5 = threw(() => door.open());
-    assert(e5 !== null && /which is not on the list/.test(e5.message), `打开时问不在的：${e5?.message}`);
+    eq(J(STD.rules!(() => { throw new Error("not asked here"); }).map((r) => r.name)), J(["part-guid-unique", "no-place-loop"]));
   });
 });
 

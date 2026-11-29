@@ -1,7 +1,8 @@
-import type { DocumentChangeSubscription, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { PairCounts } from "../pair-counts.ts";
-import { DerivedData, type DerivedDataList } from "../base.ts";
+import type { DerivedDataList } from "../base.ts";
+import { SingleDerivedData } from "../single.ts";
 export interface RefCount {
     readonly guid: Guid;
     readonly count: number;
@@ -27,21 +28,15 @@ export interface DepSource {
     readonly derived: DerivedDataList;
 }
 export declare function needDepSource(src: DepSource, who: string): void;
+type Account = ReadonlyMap<Guid, AssetTouched>;
 type Table = PairCounts<Guid, Guid>;
-/** 整张图只有一份：这一个键。 */
-declare const ALL = "all";
-/** 留着的一份：那张表，和 #log 里已经补进它的笔数。 */
-interface Kept {
-    readonly t: Table;
-    seen: number;
-}
-/** 依赖图：一样派生数据。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
-export declare class DependencyGraph extends DerivedData<typeof ALL, Kept> implements DepReads {
+/** 依赖图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
+export declare class DependencyGraph extends SingleDerivedData<Table, Account> implements DepReads {
     #private;
     constructor(src: DepSource);
-    protected compute(): Kept;
-    protected patch(_key: typeof ALL, v: Kept): boolean;
-    protected photo(v: Kept): Json;
+    protected build(): Table;
+    protected apply(t: Table, account: Account): void;
+    protected photo(t: Table): Json;
     uses(guid: Guid): readonly RefCount[];
     usedBy(guid: Guid): readonly RefCount[];
     closure(guid: Guid): readonly Guid[];
