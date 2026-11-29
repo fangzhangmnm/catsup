@@ -9,7 +9,7 @@
 // 上岸表第 95 件（edited 2026-11-29 by Claude Fable 5.2；user：「角的边算起来确实很累，那么跟着存吧，当真相，不小气」）：真相多一列 corner.edge
 // （这个角起头的那条边，BMesh 的 BMLoop.e）。它对不对在这里查：圈上每个角都有、指着活着的边、那条边的两头正是这个角的点和下一个角的点。
 //   对不上 = 认不出，不替人改。边表自己的三条（每条活着的边有两头、两头是两个不同的活着的点；一对点最多一行边）不在 readMesh 里：
-//   切三角形用不到边表（user 11-28 对三角形的缓存定的：「不查」），所以单放在 edgeRowsProblem，谁要查谁叫（现在 = 显示开底座的那一下；原来在进编辑态时从真相建那一列的地方查）。
+//   切三角形用不到边表（user 11-28 对三角形的缓存定的：「不查」），所以单放在 edgeRowsProblem，谁要查谁叫（现在 = 显示，src/freeform/display.ts；原来在进编辑态时从真相建那一列的地方查）。
 import type { AssetReader, Guid } from "../../src/document-model/asset-workpiece/index.ts";
 import { POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../src/utilities/units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
 

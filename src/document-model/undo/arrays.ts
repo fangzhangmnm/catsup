@@ -602,52 +602,6 @@ export class Arrays implements WorkpieceComponent<Rec> {
     // devChecks：放进来那一刻就有照片，从这时起绕过表改数组都抓得到，不用等第一次发布（第 68 条 S3）
     if (this._devChecks) { for (const c of t._cols.values()) this._photo.set(c, { data: c.data.slice(0, t.end * c.w), has: c.has ? c.has.slice(0, t.end) : null }); this._takeAlivePhoto(t); }
   }
-  /** 打开文件时往一张已经放进来的表上补几列（第 62 刀，2026-11-27 Claude Opus 5.5）：不是一步，不进历史。和 loadTable 同一套查法（类型、长度、「没有」的格是 0）；
-   *  列的长度照这张表现在的末尾；名字已经有了、重了 = 抛，抛了一列都没补。 */
-  loadColumns(name: string, columns: readonly ColumnInit[]): void {
-    if (this._wp.open) throw new Error(`arrays ${this.name}: loadColumns ${name} while a step is open`);
-    const tab = this._tables.get(name);
-    if (!tab) throw new Error(`arrays ${this.name}: loadColumns: no table ${name}`);
-    const where = `arrays ${this.name}.${name}`, end = tab.end, made: [string, Col][] = [];
-    for (const c of columns) {
-      const spec = checkSpec(c.spec, where);
-      if (tab._cols.has(spec.name) || made.some(([n]) => n === spec.name)) throw new Error(`${where}: loadColumns: column ${spec.name} is already there`);
-      const w = spec.width ?? 1;
-      checkValues(spec, c.data, end * w, `${where}.${spec.name}`);
-      if (c.has !== undefined) {
-        if (!spec.optional) throw new Error(`${where}.${spec.name}: has given for a column that is not optional`);
-        checkBits(c.has, end, `${where}.${spec.name}`);
-        for (let r = 0; r < end; r++) if (!c.has[r]) for (let j = 0; j < w; j++) if (c.data[r * w + j] !== 0) throw new Error(`${where}.${spec.name}: row ${r} is marked none but holds ${c.data[r * w + j]} (a none cell must be 0)`);
-      }
-      made.push([spec.name, tab._makeCol(spec, c.data, spec.optional ? (c.has ?? null) : null, spec.optional === true)]);
-    }
-    this._dropViews(tab);
-    for (const [n, col] of made) {
-      tab._cols.set(n, col);
-      this._ixCol(col, true);
-      this._noteCur(name, "col", n);
-      if (this._devChecks) this._photo.set(col, { data: col.data.slice(0, end * col.w), has: col.has ? col.has.slice(0, end) : null });
-    }
-  }
-  /** loadColumns 的反面（第 66 刀，2026-11-28 Claude Opus 5.5；名字暂定）：从一张表上拿掉几列。不是一步，不进历史、不进账。
-   *  有一步开着、表不在、列不在、名字重了 = 抛，抛了一列都没拿。 */
-  unloadColumns(name: string, columns: readonly string[]): void {
-    if (this._wp.open) throw new Error(`arrays ${this.name}: unloadColumns ${name} while a step is open`);
-    const tab = this._tables.get(name);
-    if (!tab) throw new Error(`arrays ${this.name}: unloadColumns: no table ${name}`);
-    const where = `arrays ${this.name}.${name}`;
-    if (new Set(columns).size !== columns.length) throw new Error(`${where}: unloadColumns: a column is named twice`);
-    for (const n of columns) if (!tab._cols.has(n)) throw new Error(`${where}: unloadColumns: no column ${n}`);
-    if (!columns.length) return;
-    this._dropViews(tab);
-    for (const n of columns) {
-      const col = tab._cols.get(n)!;
-      tab._cols.delete(n);
-      this._ixCol(col, false);
-      this._noteCur(name, "col", n);
-      if (this._devChecks) this._photo.delete(col);
-    }
-  }
   /** 一步里整张进来。 */
   addTable(pass: WritePass, name: string, rows: number, columns: readonly ColumnInit[]): void {
     if (typeof name !== "string" || !name) throw new Error(`arrays ${this.name}: a table needs a name`);

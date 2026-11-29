@@ -18,14 +18,15 @@ import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from ".
 import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 
-import { edgeRowsProblem, meshTablesOf } from "../../../lib/mesh/index.ts";
+import { MESH_COLUMNS } from "../../../lib/mesh/index.ts";
 import { POINT_POSITION_PER_METER as MICRO, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../utilities/units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
 
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
-/** 真相六列（和 lib/mesh 的 MESH_COLUMNS 是同一份；上岸表第 95 件加了 corner.edge）：底座自己写，中层的规则不管、不继承、不许点名写。 */
-export const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze({
-  point: Object.freeze(["position"]), corner: Object.freeze(["point", "next", "edge"]), face: Object.freeze(["corner"]), edge: Object.freeze(["point"]),
-});
+/** 真相六列，按表分（上岸表第 95 件加了 corner.edge）：底座自己写，中层的规则不管、不继承、不许点名写。
+ *  有哪几列只在 lib/mesh 的 MESH_COLUMNS 说一次，这里照它分组，不另抄一份。 */
+export const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze(Object.fromEntries(
+  (["point", "corner", "face", "edge"] as const).map((d) => [d, Object.freeze(MESH_COLUMNS.filter((c) => c.startsWith(`${d}.`)).map((c) => c.slice(d.length + 1)))]),
+) as Record<BaseDomain, readonly string[]>);
 const ownCol = (d: BaseDomain, name: string): boolean => STRUCTURE[d].includes(name);
 
 /** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的五个是现成动作（第六十一刀乙）。 */
@@ -409,12 +410,11 @@ export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
   return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : null;
 }
 
-/** 只读的读，交回读不懂的原因（显示用）：六列缺了、边表自己的三条不过（lib/mesh 的 edgeRowsProblem；原来不在编辑态时开底座顺手查的那两条规矩）= 原因那一句。
- *  圈和角起头的边认不认得出，显示从三角形的缓存那里知道（它问 readMesh）。 */
+/** 只读的读，交回读不懂的原因（显示用）：六列缺了 = 原因那一句。底座开的时候不整份查：圈和角起头的边认不认得出，显示从三角形的缓存那里知道（它问 readMesh）；
+ *  边表自己的三条显示自己问 lib/mesh 的 edgeRowsProblem（src/freeform/display.ts）。 */
 export function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string {
   const o = openTableBase(r, g, null);
-  if (o.kind !== "ok") return o.detail;
-  return edgeRowsProblem(meshTablesOf(r, g)) ?? editMeshOver(o.base, "meshView").mesh;
+  return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : o.detail;
 }
 
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */

@@ -226,12 +226,6 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     table(name: string): ArrayTable | undefined;
     /** 打开文件时放进去：不是一步，不进历史。 */
     loadTable(name: string, rows: number, columns: readonly ColumnInit[]): void;
-    /** 打开文件时往一张已经放进来的表上补几列（第 62 刀，2026-11-27 Claude Opus 5.5）：不是一步，不进历史。和 loadTable 同一套查法（类型、长度、「没有」的格是 0）；
-     *  列的长度照这张表现在的末尾；名字已经有了、重了 = 抛，抛了一列都没补。 */
-    loadColumns(name: string, columns: readonly ColumnInit[]): void;
-    /** loadColumns 的反面（第 66 刀，2026-11-28 Claude Opus 5.5；名字暂定）：从一张表上拿掉几列。不是一步，不进历史、不进账。
-     *  有一步开着、表不在、列不在、名字重了 = 抛，抛了一列都没拿。 */
-    unloadColumns(name: string, columns: readonly string[]): void;
     /** 一步里整张进来。 */
     addTable(pass: WritePass, name: string, rows: number, columns: readonly ColumnInit[]): void;
     /** 一步里整张拿掉。 */
