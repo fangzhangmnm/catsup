@@ -84,6 +84,17 @@ try {
   await shot("select-9-lasso-mid.png");
   check(/套索（减）/.test((await st()).line), `Ctrl + 套索 = 减：${(await st()).line}`);
   await up(ring[ring.length - 1], { ctrlKey: true });
+  // 沿边滑（2026-11-28，上岸表第 15 件）：撤掉框选两步，选顶面，移动工具打开「沿边滑」，往下拖 = 顶面四个点沿竖边往下滑
+  await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await page.waitForTimeout(150);
+  await page.click('#toolbar .tb-btn[data-tool="select"]'); await page.waitForTimeout(300);
+  await click({ x: 0, y: 0, z: 1 });
+  await page.click('#toolbar .tb-btn[data-tool="move"]'); await page.waitForTimeout(300);
+  await page.locator("#toolStrip .strip-toggle", { hasText: "沿边滑" }).first().click(); await page.waitForTimeout(200);
+  const a0 = await scr({ x: 0, y: 0, z: 1 }), b0 = await scr({ x: 0, y: 0, z: 0.5 });
+  await drag(Array.from({ length: 9 }, (_, i) => ({ x: a0.x + (b0.x - a0.x) * i / 8, y: a0.y + (b0.y - a0.y) * i / 8 })));
+  await up(b0);
+  await shot("select-10-edge-slide.png");
+  check(/沿边滑 \d+%/.test((await st()).line) && (await st()).canUndo, `沿边滑落定：${(await st()).line}`);
 } finally {
   await close();
 }

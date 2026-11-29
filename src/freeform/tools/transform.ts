@@ -85,7 +85,8 @@ function makeTool(kind: Kind): Tool {
       const pivot = scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
       const grab = own && hit ? hit.at : pivot;
       let handle = baseW[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挪的点
-      for (const p of baseW) { const q = at.pf.project?.(p, at.vp); const d = q ? hypot(q.x - at.x, q.y - at.y) : Infinity; if (d < bd) { bd = d; handle = p; } }
+      let prim = 0;   // 离按下处最近的被挪的点（下标）：沿边滑的主点
+      baseW.forEach((p, i) => { const q = at.pf.project?.(p, at.vp); const d = q ? hypot(q.x - at.x, q.y - at.y) : Infinity; if (d < bd) { bd = d; handle = p; prim = i; } });
       const moving = new Set(rows);
       const Minv = inv(M);
       let last = at;
@@ -182,11 +183,43 @@ function makeTool(kind: Kind): Tool {
         const A = around(pivot, scl(f, ax, pn));
         return (w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x);   // 软选择：位移乘系数 = 和单位阵按系数插（Blender transform_mode.cc vec * factor）
       };
+      // ---- 沿边滑（配置表 move.slide；2026-11-28 Claude Opus 5.5，上岸表第 15 件；照老的 tools/mesh-transform.ts solveSlide 的意思，Blender Edge / Vertex Slide 的轨道）----
+      //   轨道 = 每个被挪的点连出去、另一头不在被挪的点里的边。拖出方向的第一帧挑轨：主点（离按下处最近的）挑屏幕上和拖的方向最像的那条，
+      //   别的点挑世界里方向和主点那条最像的；之后不换轨。拖的量换成沿主点那条轨的比例 t ∈ [0, 1]，每个点沿自己那条走同样的 t；没有轨的点不动。
+      //   打数 = t（0 到 1）。沿边滑不带软选择（Blender 的滑动也不带）。
+      const slide = kind === "move" && ctx.config.options.slide === true && !ctx.grip ? (() => {
+        const view = meshViewOf(ctx.reader, layer);
+        if (!view) return null;
+        const wp = (o: number) => { const q = view.pointAt(o); return apply(M, { x: q[0], y: q[1], z: q[2] }); };
+        const rails = rows.map((p) => view.edgesOfPoint(p).map((e) => { const [a, b] = view.edgePoints(e); return a === p ? b : a; }).filter((o, i, xs) => !moving.has(o) && xs.indexOf(o) === i).map((o) => ({ o, w: wp(o) })));
+        return { rails, pick: null as (Pt3 | null)[] | null };
+      })() : null;
+      const slideCalls = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
+        const S = slide!, q0 = s.pf.project?.(baseW[prim], s.vp), ds = { x: s.x - at.x, y: s.y - at.y };
+        if (!q0) return null;
+        if (!S.pick) {
+          if (hypot(ds.x, ds.y) < 2 && typed === null) { c.hint("沿边滑：往要滑的方向拖"); return null; }
+          let best: Pt3 | null = null, ba = -Infinity;
+          for (const r of S.rails[prim]) { const q = s.pf.project?.(r.w, s.vp); if (!q) continue; const u = { x: q.x - q0.x, y: q.y - q0.y }, a = (ds.x * u.x + ds.y * u.y) / (hypot(u.x, u.y) || 1); if (a > ba) { ba = a; best = r.w; } }
+          if (!best) { c.hint("沿边滑：这个点没有能滑的边"); return null; }
+          const dir = normalize3(sub3(best, baseW[prim]));
+          S.pick = baseW.map((p, i) => { if (i === prim) return best; let bo: Pt3 | null = null, bdot = -Infinity; for (const r of S.rails[i]) { const dd = dot3(normalize3(sub3(r.w, p)), dir); if (dd > bdot) { bdot = dd; bo = r.w; } } return bo; });
+        }
+        const to = S.pick[prim]!, qt = s.pf.project?.(to, s.vp);
+        if (!qt) return null;
+        const u = { x: qt.x - q0.x, y: qt.y - q0.y }, uu = u.x * u.x + u.y * u.y;
+        const t = typed !== null ? Math.max(0, Math.min(1, typed)) : uu > 1e-9 ? Math.max(0, Math.min(1, (ds.x * u.x + ds.y * u.y) / uu)) : 0;
+        const xyz: number[] = [];
+        baseW.forEach((p, i) => { const o = S.pick![i], w = o ? add3(p, scale3(sub3(o, p), t)) : p, q = local(w); xyz.push(q.x, q.y, q.z); });
+        c.hint(`沿边滑 ${(t * 100).toFixed(0)}%`);
+        return [...adopt, { name: "mesh.movePoints", args: { guid: layer, points: [...rows], meters: xyz } }];
+      };
       const g: ToolGesture = {
-        label: verb,
-        frame(c, s) { last = s; softFrame(c); return callsFor(solve(c, s, null), c); },
+        label: slide ? "沿边滑" : verb,
+        frame(c, s) { last = s; if (slide) return slideCalls(c, s, null); softFrame(c); return callsFor(solve(c, s, null), c); },
         typed(c, text) {
-          const v = parseQuantity(text, { q: kind === "move" ? "length" : kind === "rotate" ? "angle" : "factor" });
+          const v = parseQuantity(text, { q: slide ? "factor" : kind === "move" ? "length" : kind === "rotate" ? "angle" : "factor" });
+          if (slide) { if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return slideCalls(c, last, null); } return slideCalls(c, last, v); }
           softFrame(c);
           if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return callsFor(solve(c, last, null), c); }
           return callsFor(solve(c, last, v), c);
