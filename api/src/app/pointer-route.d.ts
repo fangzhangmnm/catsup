@@ -12,6 +12,8 @@ export interface ToolPointer {
     shiftKey: boolean;
     copy?: boolean;
     altKey?: boolean;
+    /** Ctrl（或 Mac 的 Cmd）自己按着没有：copy 把 Ctrl 和 Alt 并成一位，按着 Alt 时分不出 Ctrl（选成环的 Ctrl+Alt = 边圈要分；2026-11-28 Claude Opus 5.5）。 */
+    ctrlKey?: boolean;
     travel?: number;
     at?: number;
     pressure?: number;

@@ -3,7 +3,7 @@ import type { Call, CommandComment } from "../../lib/undo/index.ts";
 import type { EditorScene } from "../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
-import type { PickHit } from "../pick/index.ts";
+import type { PickHit, ScreenArea } from "../pick/index.ts";
 import type { SnapWorld } from "../snap/world.ts";
 import type { ScreenIndex } from "../snap/screen-index.ts";
 import type { ElementRef } from "../snap/shape.ts";
@@ -76,13 +76,25 @@ export interface ToolCtx {
     readonly lock: AxisConstraint;
     /** 这一下按在哪个手柄把手上（底座管）：null = 没按在把手上，照常走选法。 */
     readonly grip: Grip | null;
-    /** 这把工具在配置表里的那几项：snapBase = 吸附的底（鼠标关、触屏跟锁钮）；options = 配置表（src/controller/tool-config.ts）里这把工具那一行现在的值，表里没有这把工具 = 空。 */
+    /** 这一下吸不吸（自由建模挪 / 转 / 缩 / 挤出那种「默认不吸」的工具问）：规矩在立场表 controller/stance.ts snapsNow（设备 × 锁钮 × Shift），工具不自己算。 */
+    snaps(at: PointerSample): boolean;
+    /** 这把工具在配置表里的那几项：options = 配置表（src/controller/tool-config.ts）里这把工具那一行现在的值，表里没有这把工具 = 空。 */
     readonly config: {
-        readonly snapBase: boolean;
         readonly options: Readonly<Record<string, string | number | boolean>>;
     };
     hint(text: string): void;
     mark(m: SnapMark | null): void;
+    /** 框选 / 套索这一刻在屏幕上的样子（画布本地 CSS 像素，一圈折线；页面画虚线）。不叫 = 这一帧没有。 */
+    area(pts: readonly {
+        readonly x: number;
+        readonly y: number;
+    }[] | null): void;
+    /** 框进区域的这一层自己的点 / 边 / 面（遮挡同单击；拾取范围照这把工具那一行的点 / 边 / 面三个开关）。at = 这一下的样本（拿它的度量和视口）。 */
+    pickArea(area: ScreenArea, at: PointerSample): {
+        readonly point: readonly number[];
+        readonly edge: readonly number[];
+        readonly face: readonly number[];
+    };
     guides(g: readonly Guide[]): void;
 }
 export interface Tool {

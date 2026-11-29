@@ -48,6 +48,11 @@ export interface ToolState {
     };
     /** 操纵手柄这一刻（和相机无关的那一半；页面用 handles.ts handleDraw 按相机算像素尺寸再画）：手上的工具没手柄 / 没开 / 没选区 = null。 */
     readonly handles: HandleFrame | null;
+    /** 框选 / 套索这一刻在屏幕上的那一圈（画布本地 CSS 像素）；没有 = null（页面画虚线）。 */
+    readonly area: readonly {
+        readonly x: number;
+        readonly y: number;
+    }[] | null;
 }
 export type ToolField = keyof ToolState;
 export interface ToolCursor {
@@ -118,5 +123,6 @@ export declare function openToolBase(deps: {
     readonly snap: SnapCache;
     readonly tools: readonly Tool[];
     readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */
-    readonly setOption?: (tool: string, key: string, value: OptionValue) => void;
+    readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（工作台 snap_lock 键；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
+    readonly snapLock: () => boolean;
 }): ToolBase;

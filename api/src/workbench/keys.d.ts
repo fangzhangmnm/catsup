@@ -17,4 +17,7 @@ export type EditMode = "freeform";
 export declare const MODE: WorkbenchKey<EditMode>;
 /** 工具的选项：工具 → 选项 → 值（选项和合法的值都照配置表 src/controller/tool-config.ts）。没写的 = 表里的默认；读和写只经那张表旁边的纯函数。 */
 export declare const TOOL_OPTIONS_KEY: WorkbenchKey<ToolOptionValues>;
-export declare const WORKBENCH_KEYS: readonly [WorkbenchKey<EditorCamera>, WorkbenchKey<string>, WorkbenchKey<"freeform">, WorkbenchKey<Readonly<Record<string, Readonly<Record<string, import("../controller/tool-config.ts").OptionValue>>>>>];
+/** 右上角的吸附锁钮（旧页面的那颗，管的是旧文档设置里的 grid.on：硬表面的格点吸附 + 自由建模笔 / 手指的吸附的底；规矩在 controller/stance.ts snapsNow）。
+ *  跟文件走（旧设计存在文档设置里）、新文件开着（旧程序 NEW_DOC_GRID.on）。2026-11-28 Claude Opus 5.5（上岸表第 15 件；user 11-28「新加的只有锁钮那一个键」「ux上面已经有一个钮了，应该就是那个」）。 */
+export declare const SNAP_LOCK: WorkbenchKey<boolean>;
+export declare const WORKBENCH_KEYS: readonly [WorkbenchKey<EditorCamera>, WorkbenchKey<string>, WorkbenchKey<"freeform">, WorkbenchKey<Readonly<Record<string, Readonly<Record<string, import("../controller/tool-config.ts").OptionValue>>>>>, WorkbenchKey<boolean>];

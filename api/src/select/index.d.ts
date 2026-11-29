@@ -17,3 +17,10 @@ export declare function clickCalls(reader: AssetReader, scene: Guid, hit: PickHi
 export declare function enterCalls(reader: AssetReader, scene: Guid, path: readonly string[]): readonly Call[];
 /** 退一层：active_path 去掉最后一段。已经在根上 = []。 */
 export declare function exitCalls(reader: AssetReader, scene: Guid): readonly Call[];
+/** 框选 / 套索 → 要跑的命令（2026-11-28 Claude Opus 5.5，上岸表第 15 件）。rows = 框进来的这一层自己的点 / 边 / 面（行号）。
+ *  replace：先清这一层的（三张表里选着的、selected 里这一层的直接部件），再选框进来的；add：框进来的加上；subtract：框进来的去掉。别的层的选区一律不碰。 */
+export declare function areaCalls(reader: AssetReader, scene: Guid, rows: {
+    readonly point: readonly number[];
+    readonly edge: readonly number[];
+    readonly face: readonly number[];
+}, mode: "replace" | "add" | "subtract"): readonly Call[];

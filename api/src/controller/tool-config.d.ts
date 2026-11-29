@@ -18,6 +18,10 @@ interface OptionShown {
     /** 只在选区是这几种样子时露（user 11-28「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」；Claude Opus 5.5）。
      *  选区的样子 = 现在这一层里选中的最高那种图元：有面 = face；没面有边 = edge；只有点 = point；什么都没选 = empty（selectionShape 算）。不写 = 不看选区。 */
     readonly forSelection?: readonly SelectionShape[];
+    /** 几把工具共用一个值（2026-11-28 Claude Opus 5.5；Blender 的工具设置那一类：软选择是移动 / 旋转 / 缩放共用的，以后的变换中心、吸附同理）：
+     *  值不存在这把工具那一行，存在名字叫 share 的那一行（工作台 tool_options 里和工具并列的一行）；读写只经下面那几个纯函数，工具和工具条不用知道。
+     *  同一个 share 里同名的选项在每把工具的表里要写成一样（守卫 test/tool-config.test.ts）。 */
+    readonly share?: string;
 }
 /** 选区的样子（工具条按它挑露哪几格）。 */
 export type SelectionShape = "face" | "edge" | "point" | "empty";
@@ -106,6 +110,12 @@ export declare class ToolConfig<T extends OptionTable> {
 }
 /** 一个选项的值合不合法、合法的样子（老的 ToolConfig.coerce 原样搬出来）：enum 不在表里 → undefined；number 夹到 [min, max] 并按 step 量化；bool 认 true / false / "1" / "0"。 */
 export declare function coerceOption(def: OptionDef, value: unknown): string | number | boolean | undefined;
+/** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
+export declare function pickKindsOf(row: Readonly<Record<string, OptionValue>>): {
+    points: boolean;
+    edges: boolean;
+    faces: boolean;
+} | null;
 export declare const TOOL_OPTIONS: {
     /** 新建（自由建模；纪元账本 FM182，user 10-27「然后能不能加一个新建的tool，就是拖动然后新建，可以马前炮和马后炮，如果你想用马前炮的尺寸就点击」）：
      *  新建什么 + 点一下时的尺寸（= 马前炮；拖 = 拖多大就多大）。尺寸 = 边长（立方体 / 平面）或直径（圆柱 / 圆锥 / 球），存米、按显示单位显示。马后炮（对齐 / 尺寸 / 段数）照右键新建那一套。 */
@@ -340,6 +350,843 @@ export declare const TOOL_OPTIONS: {
             readonly forSelection: readonly SelectionShape[];
         };
     };
+    /** 选择怎么合进已有选区。2026-10-28 收成两档（纪元账本 FM158；user「我觉得四个模式太麻烦了……就是两个模式，非shift模式是替换。shift模式是 拖动是加选，然后点击是xor」
+     *  「12同意」）：替换 / 多选（= 按住 Shift：拖 = 加选、点 = 切换）；Ctrl 照旧减选；多选里点空处 = 清空；有笔 / 触屏的设备默认多选（平板多选高频、没有 Shift）。
+     *  2026-11-28：「自动」= 照这一下的设备查立场表（鼠标替换、笔 / 手指多选），规矩在 controller/stance.ts，不在这里猜设备。 */
+    readonly select: {
+        readonly pickVerts: {
+            readonly kind: "bool";
+            readonly label: "点";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-vertex";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickEdges: {
+            readonly kind: "bool";
+            readonly label: "边";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-edge";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickFaces: {
+            readonly kind: "bool";
+            readonly label: "面";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-face";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly mode: {
+            readonly kind: "enum";
+            readonly label: "选区";
+            readonly values: readonly [{
+                readonly id: "auto";
+                readonly label: "自动";
+                readonly hint: "鼠标 = 替换，笔 / 手指 = 多选（照这一下用的是什么）";
+            }, {
+                readonly id: "replace";
+                readonly label: "替换";
+                readonly hint: "新选的换掉原来的（键鼠：按住 Shift = 多选、Ctrl = 减选）";
+            }, {
+                readonly id: "multi";
+                readonly label: "多选";
+                readonly hint: "拖 = 加选；点 = 没选的加上、选了的去掉；点空处 = 清空（键鼠：按住 Ctrl = 减选）";
+            }];
+            readonly def: "auto";
+            readonly scope: "session";
+        };
+        /** 空处拖 = 框 / 套索（账本 UX5「套索要进 0.16」；2026-10-28 Claude Opus 5.5）：选择工具和自由建模的操作工具（没选区时空处拖）共用这一项（share）。布尔默认照 stance.ts BOOLEAN_DEFAULT（鼠标：框 = 替换、套索 = 加）。 */
+        readonly drag: {
+            readonly kind: "enum";
+            readonly label: "空处拖";
+            readonly values: readonly [{
+                readonly id: "box";
+                readonly label: "框";
+                readonly hint: "拉一个矩形，整个框进来的才算";
+            }, {
+                readonly id: "lasso";
+                readonly label: "套索";
+                readonly hint: "画一圈，整个圈进来的才算";
+            }];
+            readonly def: "box";
+            readonly scope: "session";
+            readonly share: "selectDrag";
+        };
+    };
+    readonly move: {
+        readonly drag: {
+            readonly kind: "enum";
+            readonly label: "空处拖";
+            readonly values: readonly [{
+                readonly id: "box";
+                readonly label: "框";
+                readonly hint: "拉一个矩形，整个框进来的才算";
+            }, {
+                readonly id: "lasso";
+                readonly label: "套索";
+                readonly hint: "画一圈，整个圈进来的才算";
+            }];
+            readonly def: "box";
+            readonly scope: "session";
+            readonly share: "selectDrag";
+        };
+        /** 沿边滑（自由建模移动的一种模式；Blender G G；user 10-28 夜「5 做，快捷键同意，然后手势的话就是g的gizmos的一种模式」）：开着 = 移动时每个点只沿它连出去的边滑（不离开原来的面）。 */
+        readonly slide: {
+            readonly kind: "bool";
+            readonly label: "沿边滑";
+            readonly def: false;
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+        };
+        /** 移动的「复制」开关（DT14，user 2026-10-25「平板上想一下如何复制move，我觉得可以算到move的context menu里面可以开复制」）：开着 = 每次移动都是复制（锁住式，平板没有 Ctrl）；键盘 Ctrl / Alt 照旧临时复制。 */
+        readonly copy: {
+            readonly kind: "bool";
+            readonly label: "复制";
+            readonly def: false;
+            readonly scope: "session";
+            readonly modes: readonly ["geometry", "verify", "object"];
+        };
+        readonly pickVerts: {
+            readonly kind: "bool";
+            readonly label: "点";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-vertex";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickEdges: {
+            readonly kind: "bool";
+            readonly label: "边";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-edge";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickFaces: {
+            readonly kind: "bool";
+            readonly label: "面";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-face";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly proportional: {
+            readonly kind: "bool";
+            readonly label: "软选择";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+        };
+        readonly proportionalSize: {
+            readonly kind: "number";
+            readonly label: "软半径";
+            readonly def: 1;
+            readonly min: 0.001;
+            readonly max: 10000;
+            readonly step: 0.001;
+            readonly quantity: {
+                readonly q: "length";
+            };
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalFalloff: {
+            readonly kind: "enum";
+            readonly label: "衰减";
+            readonly values: readonly [{
+                readonly id: "smooth";
+                readonly label: "平滑";
+            }, {
+                readonly id: "sphere";
+                readonly label: "球";
+            }, {
+                readonly id: "root";
+                readonly label: "根";
+            }, {
+                readonly id: "inverseSquare";
+                readonly label: "反平方";
+            }, {
+                readonly id: "sharp";
+                readonly label: "尖";
+            }, {
+                readonly id: "linear";
+                readonly label: "线性";
+            }, {
+                readonly id: "constant";
+                readonly label: "常数";
+            }, {
+                readonly id: "random";
+                readonly label: "随机";
+            }];
+            readonly def: "smooth";
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalConnected: {
+            readonly kind: "bool";
+            readonly label: "只沿连着的";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalProjected: {
+            readonly kind: "bool";
+            readonly label: "按视线投影";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+    };
+    readonly rotate: {
+        readonly drag: {
+            readonly kind: "enum";
+            readonly label: "空处拖";
+            readonly values: readonly [{
+                readonly id: "box";
+                readonly label: "框";
+                readonly hint: "拉一个矩形，整个框进来的才算";
+            }, {
+                readonly id: "lasso";
+                readonly label: "套索";
+                readonly hint: "画一圈，整个圈进来的才算";
+            }];
+            readonly def: "box";
+            readonly scope: "session";
+            readonly share: "selectDrag";
+        };
+        /** 旋转的「复制」开关（同移动；按住 Ctrl 临时复制；user 2026-10-26「移动旋转也是ctrl复制开关吧」）。 */
+        readonly copy: {
+            readonly kind: "bool";
+            readonly label: "复制";
+            readonly def: false;
+            readonly scope: "session";
+            readonly modes: readonly ["geometry", "verify", "object"];
+        };
+        readonly pickVerts: {
+            readonly kind: "bool";
+            readonly label: "点";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-vertex";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickEdges: {
+            readonly kind: "bool";
+            readonly label: "边";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-edge";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickFaces: {
+            readonly kind: "bool";
+            readonly label: "面";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-face";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly proportional: {
+            readonly kind: "bool";
+            readonly label: "软选择";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+        };
+        readonly proportionalSize: {
+            readonly kind: "number";
+            readonly label: "软半径";
+            readonly def: 1;
+            readonly min: 0.001;
+            readonly max: 10000;
+            readonly step: 0.001;
+            readonly quantity: {
+                readonly q: "length";
+            };
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalFalloff: {
+            readonly kind: "enum";
+            readonly label: "衰减";
+            readonly values: readonly [{
+                readonly id: "smooth";
+                readonly label: "平滑";
+            }, {
+                readonly id: "sphere";
+                readonly label: "球";
+            }, {
+                readonly id: "root";
+                readonly label: "根";
+            }, {
+                readonly id: "inverseSquare";
+                readonly label: "反平方";
+            }, {
+                readonly id: "sharp";
+                readonly label: "尖";
+            }, {
+                readonly id: "linear";
+                readonly label: "线性";
+            }, {
+                readonly id: "constant";
+                readonly label: "常数";
+            }, {
+                readonly id: "random";
+                readonly label: "随机";
+            }];
+            readonly def: "smooth";
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalConnected: {
+            readonly kind: "bool";
+            readonly label: "只沿连着的";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalProjected: {
+            readonly kind: "bool";
+            readonly label: "按视线投影";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+    };
+    readonly scale: {
+        readonly drag: {
+            readonly kind: "enum";
+            readonly label: "空处拖";
+            readonly values: readonly [{
+                readonly id: "box";
+                readonly label: "框";
+                readonly hint: "拉一个矩形，整个框进来的才算";
+            }, {
+                readonly id: "lasso";
+                readonly label: "套索";
+                readonly hint: "画一圈，整个圈进来的才算";
+            }];
+            readonly def: "box";
+            readonly scope: "session";
+            readonly share: "selectDrag";
+        };
+        readonly pickVerts: {
+            readonly kind: "bool";
+            readonly label: "点";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-vertex";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickEdges: {
+            readonly kind: "bool";
+            readonly label: "边";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-edge";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickFaces: {
+            readonly kind: "bool";
+            readonly label: "面";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-face";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly proportional: {
+            readonly kind: "bool";
+            readonly label: "软选择";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+        };
+        readonly proportionalSize: {
+            readonly kind: "number";
+            readonly label: "软半径";
+            readonly def: 1;
+            readonly min: 0.001;
+            readonly max: 10000;
+            readonly step: 0.001;
+            readonly quantity: {
+                readonly q: "length";
+            };
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalFalloff: {
+            readonly kind: "enum";
+            readonly label: "衰减";
+            readonly values: readonly [{
+                readonly id: "smooth";
+                readonly label: "平滑";
+            }, {
+                readonly id: "sphere";
+                readonly label: "球";
+            }, {
+                readonly id: "root";
+                readonly label: "根";
+            }, {
+                readonly id: "inverseSquare";
+                readonly label: "反平方";
+            }, {
+                readonly id: "sharp";
+                readonly label: "尖";
+            }, {
+                readonly id: "linear";
+                readonly label: "线性";
+            }, {
+                readonly id: "constant";
+                readonly label: "常数";
+            }, {
+                readonly id: "random";
+                readonly label: "随机";
+            }];
+            readonly def: "smooth";
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalConnected: {
+            readonly kind: "bool";
+            readonly label: "只沿连着的";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalProjected: {
+            readonly kind: "bool";
+            readonly label: "按视线投影";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+    };
+    /** 挤出（自由建模，id = pp）按「点 > 边 > 面」抓东西，读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
+     *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
+    readonly pp: {
+        readonly mode: {
+            readonly kind: "enum";
+            readonly label: "推拉";
+            readonly values: readonly [{
+                readonly id: "heal";
+                readonly label: "接着长";
+                readonly hint: "顺着推拉方向的侧面直接拉长（不多一圈线）";
+            }, {
+                readonly id: "ring";
+                readonly label: "加边";
+                readonly hint: "原来那圈边留着、侧面分两段（按住 Ctrl 临时切）";
+            }];
+            readonly def: "heal";
+            readonly scope: "session";
+            readonly modifiers: {
+                readonly ctrl: "ring";
+            };
+            readonly modes: readonly ["geometry"];
+        };
+        readonly pickVerts: {
+            readonly kind: "bool";
+            readonly label: "点";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-vertex";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickEdges: {
+            readonly kind: "bool";
+            readonly label: "边";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-edge";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickFaces: {
+            readonly kind: "bool";
+            readonly label: "面";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-face";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+    };
+    /** 自由建模的删除（user 10-30「自由建模里面shift是溶解」+「2同意」再点钮切做法）：删除 / 溶解（不开洞）；按住 Shift = 这里选的反面。硬表面的橡皮不用它。 */
+    readonly erase: {
+        readonly action: {
+            readonly kind: "enum";
+            readonly label: "动作";
+            readonly values: readonly [{
+                readonly id: "delete";
+                readonly label: "删除";
+            }, {
+                readonly id: "dissolve";
+                readonly label: "溶解";
+                readonly hint: "去掉点 / 边但不开洞（按住 Shift 临时反过来）";
+            }];
+            readonly def: "delete";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+        };
+    };
+    readonly circle: {
+        readonly segments: {
+            readonly kind: "number";
+            readonly label: "段数";
+            readonly def: 24;
+            readonly min: 3;
+            readonly max: 96;
+            readonly step: 1;
+            readonly scope: "session";
+        };
+    };
+    /** 圆规 / 球规（DT50，2026-10-26）：画参考圆还是参考球。 */
+    readonly compass: {
+        readonly shape: {
+            readonly kind: "enum";
+            readonly label: "画";
+            readonly values: readonly [{
+                readonly id: "circle";
+                readonly label: "圆";
+                readonly hint: "参考圆：画在圆心所在的平面上";
+            }, {
+                readonly id: "sphere";
+                readonly label: "球";
+                readonly hint: "参考球：离球心固定距离的点都吸得到（关卡里「绳子够得到哪」）";
+            }];
+            readonly def: "circle";
+            readonly scope: "session";
+        };
+    };
+    /** 弧的四种（SU 对照；user 2026-10-24「几种arc模式也看一下」）：两点弧 / 圆心弧 / 三点弧 / 扇形。 */
+    readonly arc: {
+        readonly mode: {
+            readonly kind: "enum";
+            readonly label: "画法";
+            readonly values: readonly [{
+                readonly id: "two";
+                readonly label: "两点弧";
+                readonly hint: "起点 → 终点 → 拉凸度";
+            }, {
+                readonly id: "center";
+                readonly label: "圆心弧";
+                readonly hint: "圆心 → 起点 → 转角度";
+            }, {
+                readonly id: "three";
+                readonly label: "三点弧";
+                readonly hint: "起点 → 弧上一点 → 终点";
+            }, {
+                readonly id: "pie";
+                readonly label: "扇形";
+                readonly hint: "圆心 → 起点 → 转角度，两条半径闭合成面";
+            }];
+            readonly def: "two";
+            readonly scope: "session";
+        };
+        readonly segments: {
+            readonly kind: "number";
+            readonly label: "段数";
+            readonly def: 12;
+            readonly min: 2;
+            readonly max: 96;
+            readonly step: 1;
+            readonly scope: "session";
+        };
+    };
+    /** 轴工具两种（user 2026-10-25「轴工具能不能不设置方向，就设置点，有两种模式？」「默认是只设置点」）：只设原点 = 点一下、朝向不变；原点 + 方向 = 原来的三下。 */
+    readonly axes: {
+        readonly mode: {
+            readonly kind: "enum";
+            readonly label: "设什么";
+            readonly values: readonly [{
+                readonly id: "point";
+                readonly label: "只设原点";
+            }, {
+                readonly id: "full";
+                readonly label: "原点 + 方向";
+            }];
+            readonly def: "point";
+            readonly scope: "session";
+        };
+    };
+    /** 变换（2026-10-26，user「transform的时候ctrl应该是复制吧」「transform能不能马后炮可以切换 pivot…是工具自己记住的选项。而且每个工具单独记」）：
+     *  复制 = 同移动；变换中心 = 包围盒中心 / 顶点平均（Blender 的 Median Point）/ 最后选的物体原点（Blender 的 Active Element）；
+     *  默认「自动」= 只选一个组 / 组件就绕它的轴原点、别的情况包围盒中心（user 2026-10-26「选的是组件的时候应该默认是pivot…选loose geom的时候默认是bb，或者多组件的时候默认是bb」）。 */
+    readonly transform: {
+        readonly pivot: {
+            readonly kind: "enum";
+            readonly label: "变换中心";
+            readonly values: readonly [{
+                readonly id: "auto";
+                readonly label: "自动";
+                readonly hint: "只选了一个组件 = 组件原点；组 / 散几何 / 几个物件 = 包围盒中心";
+            }, {
+                readonly id: "bbox";
+                readonly label: "包围盒中心";
+            }, {
+                readonly id: "mean";
+                readonly label: "顶点平均";
+                readonly hint: "全部选中顶点的平均位置（Blender 叫 Median Point）";
+            }, {
+                readonly id: "active";
+                readonly label: "最后选的物件原点";
+                readonly hint: "最后选中的那个组 / 组件的轴原点（Blender 叫 Active Element）；没选组 / 组件 = 包围盒中心";
+            }];
+            readonly def: "auto";
+            readonly scope: "session";
+            readonly modes: readonly ["geometry", "verify"];
+        };
+        readonly copy: {
+            readonly kind: "bool";
+            readonly label: "复制";
+            readonly def: false;
+            readonly scope: "session";
+            readonly modes: readonly ["geometry", "verify", "object"];
+        };
+    };
+    /** 焊边橡皮（user 2026-10-24「有一个最大角度护栏」）：接点两边的转角 ≤ 这个角才焊成一条长弧 / 折线；共轴（0°）直接真合并；更尖的不碰。 */
+    readonly weldErase: {
+        /** 反向（user 10-26「软边橡皮快捷键和马前炮可以变成相反操作（就是标记硬边），焊边也一样」）：拆开 = 刮过的曲线炸回一段段；按住 Shift = 这里选的反面。 */
+        readonly action: {
+            readonly kind: "enum";
+            readonly label: "动作";
+            readonly values: readonly [{
+                readonly id: "weld";
+                readonly label: "焊接";
+            }, {
+                readonly id: "split";
+                readonly label: "拆开";
+                readonly hint: "刮过的曲线拆回一段段（按住 Shift 临时反过来）";
+            }];
+            readonly def: "weld";
+            readonly scope: "session";
+        };
+        readonly maxDeg: {
+            readonly kind: "number";
+            readonly label: "最大角度";
+            readonly def: 45;
+            readonly min: 1;
+            readonly max: 90;
+            readonly step: 1;
+            readonly unit: "°";
+            readonly scope: "session";
+        };
+    };
+    /** 软边橡皮（「第三个橡皮……原理一样。共面就删边，不共面就改软边」）：两膜二面角 ≤ 这个角才软化（+ 平滑）；共面直接删边并面；更尖的不碰。默认 45°（2026-10-30：20° 挡掉 12 段圆柱）。 */
+    readonly softErase: {
+        /** 反向（同上）：硬化 = 刮过的边去掉软 + 平滑（Blender 的 mark sharp）；按住 Shift = 这里选的反面。 */
+        readonly action: {
+            readonly kind: "enum";
+            readonly label: "动作";
+            readonly values: readonly [{
+                readonly id: "soften";
+                readonly label: "软化";
+            }, {
+                readonly id: "harden";
+                readonly label: "硬化";
+                readonly hint: "刮过的边变硬（= 标记硬边；按住 Shift 临时反过来）";
+            }];
+            readonly def: "soften";
+            readonly scope: "session";
+        };
+        readonly maxDeg: {
+            readonly kind: "number";
+            readonly label: "最大角度";
+            readonly def: 45;
+            readonly min: 1;
+            readonly max: 90;
+            readonly step: 1;
+            readonly unit: "°";
+            readonly scope: "session";
+            readonly modes: readonly ["geometry"];
+        };
+    };
+    /** 软编辑笔刷（鼓起 / 抹平 / 压平，2026-10-29 Opus 5.5）：一下刷多少；半径和软选择共用。 */
+    readonly brush: {
+        readonly strength: {
+            readonly kind: "number";
+            readonly label: "力度";
+            readonly def: 0.5;
+            readonly min: 0.05;
+            readonly max: 1;
+            readonly step: 0.05;
+            readonly scope: "session";
+        };
+    };
+    readonly paintPen: {
+        readonly brush: {
+            readonly kind: "enum";
+            readonly label: "笔";
+            readonly values: readonly [{
+                readonly id: "pen";
+                readonly label: "平涂";
+            }, {
+                readonly id: "sketch";
+                readonly label: "草稿笔";
+            }, {
+                readonly id: "ink";
+                readonly label: "勾线笔";
+            }];
+            readonly def: "sketch";
+            readonly scope: "doc";
+        };
+        readonly size: {
+            readonly kind: "number";
+            readonly label: "大小";
+            readonly def: 6;
+            readonly min: 1;
+            readonly max: 400;
+            readonly step: 1;
+            readonly unit: "像素";
+            readonly scope: "doc";
+            readonly elsewhere: true;
+        };
+        readonly opacity: {
+            readonly kind: "number";
+            readonly label: "浓度";
+            readonly def: 1;
+            readonly min: 0.05;
+            readonly max: 1;
+            readonly step: 0.05;
+            readonly scope: "doc";
+            readonly elsewhere: true;
+        };
+        readonly hardness: {
+            readonly kind: "number";
+            readonly label: "硬度";
+            readonly def: 0.75;
+            readonly min: 0;
+            readonly max: 1;
+            readonly step: 0.05;
+            readonly scope: "doc";
+        };
+    };
+    readonly paintEraser: {
+        readonly size: {
+            readonly kind: "number";
+            readonly label: "大小";
+            readonly def: 24;
+            readonly min: 1;
+            readonly max: 400;
+            readonly step: 1;
+            readonly unit: "像素";
+            readonly scope: "doc";
+            readonly elsewhere: true;
+        };
+        readonly opacity: {
+            readonly kind: "number";
+            readonly label: "浓度";
+            readonly def: 1;
+            readonly min: 0.05;
+            readonly max: 1;
+            readonly step: 0.05;
+            readonly scope: "doc";
+            readonly elsewhere: true;
+        };
+        readonly hardness: {
+            readonly kind: "number";
+            readonly label: "硬度";
+            readonly def: 0.8;
+            readonly min: 0;
+            readonly max: 1;
+            readonly step: 0.05;
+            readonly scope: "doc";
+        };
+    };
+    /** 表面指派（user 2026-10-24 要的持久化 = 跟机器；scope device）：三档 = 单击 / 双击 / 三击。 */
+    readonly surface: {
+        readonly tier: {
+            readonly kind: "enum";
+            readonly label: "范围";
+            readonly values: readonly [{
+                readonly id: "smooth";
+                readonly label: "平滑组";
+                readonly hint: "沿软边连通的面 = 一张逻辑面（单击）";
+            }, {
+                readonly id: "sharp";
+                readonly label: "到锐角为止";
+                readonly hint: "沿软边或夹角 ≤ 阈值的边连通的面（双击）";
+            }, {
+                readonly id: "connected";
+                readonly label: "连通体";
+                readonly hint: "沿任何边连通的面（三击）";
+            }];
+            readonly def: "smooth";
+            readonly scope: "device";
+        };
+        readonly sharpDeg: {
+            readonly kind: "number";
+            readonly label: "锐角阈值";
+            readonly def: 20;
+            readonly min: 1;
+            readonly max: 90;
+            readonly step: 1;
+            readonly unit: "°";
+            readonly scope: "device";
+        };
+    };
     /** 操纵手柄（自由建模的移动 / 旋转 / 缩放；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos」「然后rotate scale也一样，单击选区可以弹gizmos，
      *  然后右下小窗也有弹gizmos的功能」；设计稿 ai-docs/20261027-gizmo-design.md）：开着 = 选区上挂这把工具那一家把手（移动 = 箭头 + 平面块、旋转 = 环、缩放 = 方块 + 平面块，
      *  中心 = 这把工具的默认做法；挤出 = 箭头 + 中心）；点第二下（选中以后再点它，不是双击）开、选到别的 / 点空处关，工具条上不露这个开关（v0.17.61）；几把工具共用一个值（变换工具的手柄一直挂着，不看它）。朝向 = 那几根轴朝哪（设计稿 §2 全家同一套词）。 */
@@ -375,11 +1222,12 @@ export type CatsUpToolConfig = ToolConfig<typeof TOOL_OPTIONS>;
 export type OptionValue = string | number | boolean;
 /** 工作台 tool_options 那一格的值：工具 → 选项 → 值。只写着改过的那几把工具；写着的那把工具整行都明写（withOption 写的时候补齐）。 */
 export type ToolOptionValues = Readonly<Record<string, Readonly<Record<string, OptionValue>>>>;
-/** 这一格写得对不对：每把工具、每个选项都是表里有的，每个值都已经是合法的样子（coerceOption 交回的就是它自己）。不对 = 工作台读文件时整格回到起始值（不修）。 */
+/** 这一格写得对不对：每把工具（或共用的那一行）、每个选项都是表里有的，每个值都已经是合法的样子（coerceOption 交回的就是它自己）。不对 = 工作台读文件时整格回到起始值（不修）。
+ *  工具那一行里不许写着共用的选项（那种只存在共用的那一行）。 */
 export declare function isToolOptionValues(v: unknown): v is ToolOptionValues;
 /** 这把工具那一行现在的值（表里声明的顺序）：写着的照写着的，没写的 = 表里的默认。表里没有这把工具 = {}。 */
 export declare function optionRow(tool: string, stored: ToolOptionValues): Record<string, OptionValue>;
-/** 改一格：交回新的整份（这把工具那一行全部明写），别的工具原样；表里没有这个选项、值不合法 = null（不改）。 */
+/** 改一格：交回新的整份（改到的那一行全部明写：这把工具那一行，或者这个选项共用的那一行），别的原样；表里没有这个选项、值不合法 = null（不改）。 */
 export declare function withOption(stored: ToolOptionValues, tool: string, key: string, value: unknown): ToolOptionValues | null;
 /** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露、forSelection 不含选区现在的样子的不露。 */
 export declare function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, mode: string, sel: SelectionShape): OptionEntry[];
