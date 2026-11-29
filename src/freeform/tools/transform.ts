@@ -145,7 +145,7 @@ function makeTool(kind: Kind): Tool {
         if (out.length) c.guides(out);
       };
       const solve = (c: ToolCtx, s: PointerSample, typed: number | null): ((w: number) => M34) => {
-        const snapOn = c.config.snapBase !== s.mods.shift;
+        const snapOn = c.snaps(s);
         if (kind === "move") {
           const kk = moveLock(c.lock), k = kk.axis || kk.plane || !c.grip ? kk : { axis: c.grip.axis, plane: c.grip.plane }; let d: Pt3;
           const t = snapOn && typed === null ? c.snapFreeform(s, { has: (e) => e.asset === layer && e.domain === "point" && (moving.has(e.row) || softNow.has(e.row)) }) : null;

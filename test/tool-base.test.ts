@@ -19,6 +19,7 @@ import { TOOLS } from "../src/tools/index.ts";
 import type { Tool, ToolGesture } from "../src/tools/tool.ts";
 import { optionRow, withOption, isToolOptionValues, TOOL_OPTIONS, type OptionDef, type ToolOptionValues } from "../src/controller/tool-config.ts";
 import { look as jsonLook } from "./document-walk-kit.ts";
+import { snapsNow } from "../src/controller/stance.ts";
 
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-000000000003";
 const PART = "00000000-0000-4000-9000-000000000001";
@@ -74,7 +75,7 @@ const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7ff
 const ALL = [...TOOLS, ...FREEFORM.tools];   // 底座登记的全部工具（src/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
 
 function rig(d: Document, tools: readonly Tool[] = ALL, opts?: ToolOptionValues) {
-  const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: d, scene: SCENE, snap, tools, ...(opts ? { options: (t: string) => optionRow(t, opts) } : {}) });
+  const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: d, scene: SCENE, snap, tools, snapLock: () => true, ...(opts ? { options: (t: string) => optionRow(t, opts) } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   let t = 0;
   const P = (kind: PointerInput["kind"], x: number, y: number, mods = { shift: false, ctrl: false, alt: false }, clicks = 1): PointerInput =>
@@ -339,7 +340,7 @@ describe("工具的底座（第三十八刀）", () => {
   it("⑨ 操纵手柄（第四十二刀）：点选区出手柄 → 再点换朝向 → 点空处收起 = 工件一个字节不变、历史不多一步；开没开、朝向只在工作台那一格", () => {
     const d = makeDoc(), cam = camera(), snap = openSnapCache(d, "Snap");
     let opts: ToolOptionValues = {} as ToolOptionValues;
-    const base = openToolBase({ doc: d, scene: SCENE, snap, tools: ALL, options: (t: string) => optionRow(t, opts), setOption: (t, k, v) => { const n = withOption(opts, t, k, v); if (n) opts = n; } });
+    const base = openToolBase({ doc: d, scene: SCENE, snap, tools: ALL, snapLock: () => true, options: (t: string) => optionRow(t, opts), setOption: (t, k, v) => { const n = withOption(opts, t, k, v); if (n) opts = n; } });
     const top = cam.project({ x: 0, y: 0, z: 1 }, VP)!, g = cam.project(GROUND, VP)!;
     let t = 0;
     const P = (kind: PointerInput["kind"], x: number, y: number): PointerInput => ({ kind, x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 1000), mods: { shift: false, ctrl: false, alt: false }, clicks: 1 });   // 每一下隔一秒 = 隔过连击窗口
@@ -379,6 +380,17 @@ describe("工具选项：几把工具共用的值（share）", () => {
       const key = `${d.share}.${k}`, j = JSON.stringify(d), was = seen.get(key);
       if (was !== undefined) eq(j, was, `${key}：每把工具写成一样`); else seen.set(key, j);
       assert(!(d.share in TOOL_OPTIONS), `${d.share} 不和工具重名`);
+    }
+  });
+});
+
+// 2026-11-28 Claude Opus 5.5（上岸表第 15 件）：吸附的规矩只在立场表一处（snapsNow），底座照这一下的设备和锁钮问它、工具只问 ctx.snaps。
+describe("这一下吸不吸：设备 × 锁钮 × Shift（controller/stance.ts snapsNow）", () => {
+  it("鼠标的底是关、锁钮不管它；笔 / 手指的底跟锁钮；Shift 一律反过来", () => {
+    for (const lock of [true, false]) { eq(snapsNow("mouse", lock, false), false, "鼠标不按 Shift 不吸"); eq(snapsNow("mouse", lock, true), true, "鼠标按 Shift 吸"); }
+    for (const d of ["pen", "finger"] as const) {
+      eq(snapsNow(d, true, false), true, `${d} 锁钮开 = 吸`); eq(snapsNow(d, true, true), false, `${d} 锁钮开 + Shift = 不吸`);
+      eq(snapsNow(d, false, false), false, `${d} 锁钮关 = 不吸`); eq(snapsNow(d, false, true), true, `${d} 锁钮关 + Shift = 吸`);
     }
   });
 });

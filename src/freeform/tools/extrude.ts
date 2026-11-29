@@ -79,7 +79,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   let last = at, done: Motion | null = null;
   const solve = (c: ToolCtx, s: PointerSample, typed: number | null): Motion => {
     const kk = moveLock(c.lock), keyed = !!(kk.axis || kk.plane), ax = keyed ? kk.axis : c.grip?.axis ?? null, pn = keyed ? kk.plane : c.grip?.plane ?? null;
-    const snapOn = c.config.snapBase !== s.mods.shift && typed === null;
+    const snapOn = c.snaps(s) && typed === null;
     const snapT = snapOn ? c.snapFreeform(s, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
     c.mark(snapT ? { at: snapT.p, kind: snapT.kind } : null);
     const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp);
@@ -102,14 +102,14 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const how = "along" in m ? { along: m.along / alongScale } : (() => { const o = lin(Minv, m.off); return { offset: [o.x, o.y, o.z] }; })();
     return [...adopt, { name: "mesh.extrudeRegion", args: { guid: layer, ...geom, ...how } }];
   };
-  const say = (c: ToolCtx, m: Motion): void => {
+  const say = (c: ToolCtx, s: PointerSample, m: Motion): void => {
     const how = c.grip ? `手柄：${c.grip.say}` : t.faces.length ? "沿法向拖" : "屏幕平面随手拖";
-    c.hint(`挤出 ${what} ${fmtLen(amountOf(m))}（${how}）；右键 = 原地留下接着 G；X / Y / Z 锁轴；${c.config.snapBase ? "吸附开着，Shift = 关" : "按住 Shift = 吸附（点 > 边 > 面）"}`);
+    c.hint(`挤出 ${what} ${fmtLen(amountOf(m))}（${how}）；右键 = 原地留下接着 G；X / Y / Z 锁轴；${c.snaps({ ...s, mods: { ...s.mods, shift: false } }) ? "吸附开着，Shift = 关" : "按住 Shift = 吸附（点 > 边 > 面）"}`);
   };
   const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
     last = s;
     const m = solve(c, s, typed);
-    say(c, m); done = m;
+    say(c, s, m); done = m;
     return amountOf(m) > 1e-9 ? callsFor(m) : null;   // 挤出 0 = 不动数据（叠在一起的面）；要原地留下用右键
   };
   return {
