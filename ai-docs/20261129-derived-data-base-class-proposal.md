@@ -133,3 +133,13 @@ export interface Mark<K> { (key: K, dirt: Dirt): void; all(dirt: Dirt): void }
   - 以后真有「算得贵、手势当中没人读、常回到原样」的派生数据，再给基类加可选的戳否决——那是开口，先报 user。
   - 第五节的 `Watch` / `watch()` 是做的人新造的词，建议改叫 `cursor`（和元婴现成的开账口同名，元婴原样就是一个输入）。
 - **这一版要开的口**：没有新开的（元婴现成的开账口、读的面、名单的登记口够用）；只有拿掉的那一处。
+
+## 九、user 11-29 第二轮（Claude Fable 5.2 记）
+
+经过：做的人讲了账上记什么（哪样东西 → 哪张表的哪几列 / JSON 的哪一处被写过；不到行、不带内容、不分先后、取完就清）。user 提「为什么不元婴负责在这个粒度上发布stamp？那一比不就知道了」，做的人答行得通、只是答不了「哪几样变了」；user 随后自己定回来：
+
+原话：「轮询会随着场景的大小变，那么很确实需要维护一个delta，但是元婴不知道别人询问的频次，那么还是回到watch，就叫watch。元婴叫document model对吧，那么我们watch的粒度我起个名字（如果已经有名字了告诉我），叫做DocumentChangeAtom，然后watch叫做DocumentChangeSubscriber，你觉得怎么样」「…还是derived data自己pipe，因为这样更符合数据模型，一个derived data自己订阅」「其实derived data的列模型和system我们真的变成ecs了，只是解决的是更新的问题。」；「往回也付一次」那条：「如果forward需要这个代价的话，backward也承受一下也可以」。
+
+- **定了的**：接法只有账这一种（比号不做）；内容走了又回来不单独优化；每样派生数据自己订阅，不合租、不设总调度；一处变动的最小单位叫 `DocumentChangeAtom`。
+- **没定的**：账叫 `DocumentChangeSubscriber`（user 提的）还是 `DocumentChangeSubscription`（做的人建议：Subscriber 是订阅的人、容易被当成会被回调）；元婴现成的 `cursor()` / `AssetCursor` 跟着改名算开口，等 user 点头。
+- 第五节的 `Watch` / `Input` / `Parameter` 照第八、九节的名字读：`DerivedDataInput<Change>`（有 `subscribe()`）、`DerivedDataInputParameter`。
