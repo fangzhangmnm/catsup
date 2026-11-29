@@ -19,9 +19,7 @@ type Src = {
         readonly tables?: boolean;
     }): DocumentChangeSubscription;
     /** 同一份 document 的名单：世界、屏幕索引每个根各登一行。 */
-    readonly derived: DerivedDataList & {
-        get(name: string): unknown;
-    };
+    readonly derived: DerivedDataList;
     /** 这个根的实例化物体的表（document.instances）。 */
     instances(root: Guid): InstancedObjects;
 };
