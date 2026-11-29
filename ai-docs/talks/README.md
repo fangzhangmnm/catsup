@@ -41,3 +41,4 @@
 - `20261124-document-model-vs-acceleration-structures.md` — 各家引擎的文档模型和加速结构怎么分工（Cycles 的两层 BVH 和 refit、Blender 网格缓存的打记号、显卡光追的两层、Unreal、Unity、USD Hydra）；六条共同的规律；对我们的意思（2026-11-24，Claude Fable 5.2）
 
 - `20261125-table-container-has-no-block-unit.md` —— 一百万行整体挪一帧 300 毫秒暴露了什么：表这个容器没有「块」这一级（user 1.617 让想的；三个岔口归 user）。
+- `20261129-geometry-type-layer-in-yuanying.md` —— 元婴加一层「几何类型」（在谈）；大局图分四层、没有中间服务；PWA 容器和 app 壳两个词；文件库和元婴解开（user 11-29）

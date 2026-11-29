@@ -13,6 +13,7 @@
 # edited 2026-11-29 by Claude Fable 5.2：整张图重排（user：「元婴里面是有一个顺序的，下面不知道上面，然后文件库，壳都和元婴没关系，放在别的地方」「derived data和中间服务也没分开来」「元婴右边是derived data，然后他们上面是中间服务，再上面是系统，再上面是用户态，然后最下面是壳和文件库和各种utility」；最下面的壳 = PWA 容器，用户态的壳 = app 壳）。
 #   元婴和派生数据里面的上下次序 = 代码里的 import（不算测试）；格子里的行数没有重数，拿掉了；红框红字（「上一张图之后变的」）拿掉了，▲ 那几条并进正文。
 import re
+# edited 2026-11-29（第二次）by Claude Fable 5.2：user「系统和中间服务这个划分是我失策了……也许没有中间服务。元婴和派生数据是数据基座。然后编辑网络的底层动作绝对属于自由建模私有」→ 中间服务那一层拿掉；元婴和派生数据外面加「数据基座」的框；「编辑网格」接口画回自由建模里面。
 from html import escape
 from pathlib import Path
 
@@ -153,7 +154,7 @@ ENTRY = [
 ENGINES = [
     dict(status="yellow", title="自由建模", span=1.6,
          where="src/freeform 45 个 10,605 行（下午那张图时 39 个 9,356 行）",
-         body=["命令（commands）和操作（ops，一个操作一个文件）。操作只叫下面中间服务那一层的「编辑网格」接口，不认识 asset。",
+         body=["里面三层，从上到下：命令（commands）→ 操作（ops，一个操作一个文件）→ 底座（「编辑网格」接口，十六个底层动作都照 Blender；接口不懂 asset，实现才懂；两份实现：接表的、纯内存的）。底座是自由建模私有的。",
                "网格 = 点、边、角、面四张表，真相六列；反查问元婴。"],
          new=["二十三条命令，全部照 Blender 4.5 的源码写在新的底层动作上：新建、移动点（带软选择）、变换、挤出、插入、倒边、倒点、刀（一张刀网，可以跨面）、环切、删除（含只删不清）、删松散的、溶解、有限溶解、溶解退化的、合并点、塌缩、按距离合并、补面、边的标记、翻面、选成环、扩选、缩选。",
               "倒角是 Blender bmesh_bevel.cc 逐个函数搬的：角上的细分圆顶、全部截面和宽度量法、斜接、夹住重叠。",
@@ -262,7 +263,7 @@ BOTTOM = [
     dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", span=1.3,
          where="src/document-model/catsup-file · 二进制的排法 src/utilities/binary-layout",
          body=["存、开一个包：JSON + 数组 + 原样的字节。格式号 12，对旧文件零兼容。已知有七种状态做得出来却存不出去。",
-               "代码里的事实：它 import 工件、容器和撤销、派生数据里的「没存的清单」；元婴里只有最上面的文档的口 import 它。目录还在 src/document-model 下面。"]),
+               "代码里的事实：它 import 工件、容器和撤销、派生数据里的「没存的清单」；元婴里只有最上面的文档的口 import 它。目录还在 src/document-model 下面。user 11-29：这个要修，改成由 app 壳来协调。"]),
     dict(status="green", title="小库（utility）", tag="谁都能用", span=1.3,
          where="src/utilities/exact-math、geometry、units、binary-layout · lib/mesh · lib/editor-scene",
          body=["向量和精确的几何判断、带种子的随机数；一圈点的法向和切三角；文件里点的位置是什么单位；网格认得出 / 认不出（真相六列的单子现在在 lib/mesh）。",
@@ -278,7 +279,7 @@ body_w = W - 2 * PAD
 DOWN, UP = "#2b62b8", "#c2571a"
 y = 50
 text(PAD, y, "三维：大局图", 30, bold=True)
-text(PAD + 200, y, "2026-11-29 · 照五层重排：用户态 / 系统 / 中间服务 / 元婴和派生数据 / 最底下的 PWA 容器、文件库、小库", 17, "#444")
+text(PAD + 200, y, "2026-11-29 · 照四层排：用户态 / 系统 / 数据基座（元婴和派生数据）/ 最底下的 PWA 容器、文件库、小库", 17, "#444")
 y += 28
 text(PAD, y, "主线 main 的 b8e48776（v0.19.120）· 给人看大局用，和代码不一致时信代码 · 只画现在是什么样，要做的事不在图上", 13.5, "#444")
 y += 22
@@ -331,7 +332,7 @@ y += row(ENTRY, PAD, body_w, y)
 y += between(y, "命令进各家系统", "画面回到页面；工具要点中什么、吸到哪也问系统")
 
 # ② 系统
-section_title(y + 10, "② 系统：同一层，互不依赖", "编辑的和读的各是一家；独有的知识住在自己里面；谁也不经过谁")
+section_title(y + 10, "② 系统", "一个系统干一件事；独有的知识住在自己里面，里面自己分底层、中层、高层；两个系统共用的下层件也在这个框里")
 y += 24
 top = y
 ix, iw = PAD + 16, body_w - 32
@@ -341,22 +342,19 @@ y += row(ENGINES, ix, iw, y) + 30
 text(ix, y - 8, "读的：显示、吸附（只读，不写）", 15, "#1b1b1b", True)
 y += row(READ, ix, iw * 0.62, y) + 16
 svg.append(f'<rect x="{PAD}" y="{top}" width="{body_w}" height="{y - top}" rx="12" fill="none" stroke="#2a62b8" stroke-width="2" stroke-dasharray="8 5"/>')
-y += between(y, "系统叫中间服务，也直接读写元婴、直接读派生数据", "元婴每次写完报一份账（哪样东西的哪里被写过）")
-
-# ③ 中间服务
-section_title(y + 10, "③ 中间服务", "在元婴和派生数据上面、系统下面")
-y += 24
-y += row(SERVICES, PAD, body_w * 0.62, y)
-y += between(y, "写：只有经元婴这一条路", "读：元婴的真相、派生数据")
+y += between(y, "写：只有经元婴这一条路", "读：元婴的真相、派生数据；元婴每次写完报一份账")
 
 # ④ 元婴（左）和派生数据（右）
 HGAP = 90
 LW = body_w * 0.42
 RX, RW = PAD + LW + HGAP, body_w - LW - HGAP
-section_title(y + 10, "④ 元婴", "")
-text(PAD + 110, y + 10, "保证文件模型的正确性（不管几何对不对）· 加一个口、改一个名字都要你批", 13, "#555")
-text(RX, y + 10, "④ 派生数据", 21, "#1b1b1b", True)
-text(RX + 150, y + 10, "从真相算出来，不进文件、不进撤销记录；扔了只会慢，不会错", 13, "#555")
+base_top = y - 14
+section_title(y + 10, "③ 数据基座", "元婴（左）和派生数据（右）")
+y += 34
+section_title(y + 10, "元婴", "")
+text(PAD + 70, y + 10, "免疫系统的边界：维护不变量的正确性（不管几何对不对）· 加一个口、改一个名字都要你批", 13, "#555")
+text(RX, y + 10, "派生数据", 21, "#1b1b1b", True)
+text(RX + 110, y + 10, "从真相算出来，不进文件、不进撤销记录；扔了只会慢，不会错", 13, "#555")
 y += 26
 ftop = y
 YUAN = YUAN_TOP + YUAN_BOTTOM
@@ -407,10 +405,12 @@ y = max(yend, dend, ny) + 24
 for l in wrap("几条全局的规矩：" + RULES, 13.5, body_w - 20):
     text(PAD + 10, y, l, 13.5, "#5a3d00")
     y += 20
-y += 30
+y += 4
+svg.append(f'<rect x="{PAD - 14}" y="{base_top}" width="{body_w + 28}" height="{y - base_top}" rx="14" fill="none" stroke="#555" stroke-width="2" stroke-dasharray="10 6"/>')
+y += 44
 
-# ⑤ 最底下
-section_title(y, "⑤ 最底下：PWA 容器、文件库、小库", "和元婴没有上下关系，单放在这里")
+# ④ 最底下
+section_title(y, "④ 最底下：PWA 容器、文件库、小库", "和元婴没有上下关系，单放在这里")
 y += 14
 y += row(BOTTOM, PAD, body_w, y) + 40
 
