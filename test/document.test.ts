@@ -322,7 +322,7 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
     eq(b.who, "blobs"); assert(/test: this record cannot be swapped/.test(b.why), `why 带得出来（${b.why}）`);
     eq(J(b.derived.map((t) => t.name)), J(["DependencyGraph", "Instances", "PartGraph", "TestBomb", "TestCounter", "UnsavedAssets"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在；文件库的 UnsavedAssets 第二十二刀起上名单）");
     eq(J(b.derived.map((t) => t.error === null)), J([true, true, true, false, true, true]), "抛的那张记下了，别的重算成了");
-    eq((b.derived[4].error as Error).message, "test: bomb");
+    eq((b.derived[3].error as Error).message, "test: bomb");
     eq(counted.n, 1, "数的那张正好重算了一次（排在抛的那张后面也照做）");
     eq(J(b.problems), "[]", "规矩从头查：没有问题"); eq(b.problemsError, null, "查成了");
     const le = e!.listenerErrors ?? [];
