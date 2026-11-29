@@ -57,6 +57,7 @@
 | 定义（definition） | asset 的一种：可以挂 properties 和 geometry，可以被摆出来 | 实体、prefab |
 | 元 | 一个 asset 在不在、是哪一类、戳、时刻。存进文件的只有戳和时刻 | meta |
 | property | asset 上的一栏数据，形状自由 | Unity 的 component、属性 |
+| 几何类型（geometry type） | 一个定义的几何是哪一种：`mesh`、`brep`、`empty` 三种（user 2026-11-29 定；empty 算一种）。比定义窄：一个标记和一个场景容器都是 empty，但它们是不同的定义。写在定义的一格 property 里；这一格 user 11-29 定了从 `definition_type` 改名叫 `geometry_type`，**程序里还没改**（上岸表第 105 件）。不叫 kind（edited by Claude Fable 5.2 2026-11-29） | |
 | geometry | 定义的另一半：一列一列 attribute | |
 | attribute | geometry 里的一列：一条定宽稠密的数组 | |
 | blob | 里面没有工件内核的整块字节：PNG 贴图的图、音频的声音、文本的文字 | |
