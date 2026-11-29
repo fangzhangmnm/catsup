@@ -40,7 +40,6 @@ interface MarksDoc {
         add(name: string, row: {
             rebuild(): void;
             readonly fault: null;
-            readonly loadBearing: boolean;
             readonly discard: "anytime";
             snapshot(): J;
             scratch(): J;

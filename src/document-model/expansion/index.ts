@@ -15,7 +15,7 @@ import { partsIn, type PartItem } from "./parts-read.ts";
 import { I34, hiddenOf, layerOf, lockedOf, overridden, selectLockedOf } from "./flags.ts";
 export { selectLockedOf } from "./flags.ts";   // 层那样东西自己的 edit.select_locked 由摆放表读（同一个读法）
 export type { PartItem } from "./parts-read.ts";
-export { PartGraph, type PartReads, type PartSource } from "./part-graph.ts";
+export { PartGraph, type PartReads, type PartSource } from "../../derived-data/part-graph/index.ts";   // 上岸表第 93 件：部件图是派生数据，住在 src/derived-data/part-graph
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";
 export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
 export { registerPartCommands } from "./part-commands.ts";

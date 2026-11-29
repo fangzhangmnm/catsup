@@ -1,6 +1,7 @@
-import type { DocumentChangeSubscription, AssetReader, Guid } from "../asset-workpiece/index.ts";
-import type { Json } from "../undo/index.ts";
-import { type DerivedList } from "../derived/index.ts";
+import type { DocumentChangeSubscription, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import { PairCounts } from "../../document-model/derived/index.ts";
+import { DerivedData, type DerivedDataList } from "../base.ts";
 export interface RefCount {
     readonly guid: Guid;
     readonly count: number;
@@ -22,29 +23,28 @@ export interface DepSource {
     subscribeChanges(want: {
         readonly json: true;
     }): DocumentChangeSubscription;
-    /** 算出来的表的名单：图建的时候自己登记（大刀第十七刀第 1 节）。 */
-    readonly derived: DerivedList;
+    /** 派生数据的名单：图建的时候自己登记（大刀第十七刀第 1 节）。 */
+    readonly derived: DerivedDataList;
 }
 export declare function needDepSource(src: DepSource, who: string): void;
-/** 依赖图。建的时候在工件上开一本账、从头数一遍；之后每个读先把账上的补进来。 */
-export declare class DependencyGraph implements DepReads {
+type Table = PairCounts<Guid, Guid>;
+/** 整张图只有一份：这一个键。 */
+declare const ALL = "all";
+/** 留着的一份：那张表，和 #log 里已经补进它的笔数。 */
+interface Kept {
+    readonly t: Table;
+    seen: number;
+}
+/** 依赖图：一样派生数据。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
+export declare class DependencyGraph extends DerivedData<typeof ALL, Kept> implements DepReads {
     #private;
     constructor(src: DepSource);
-    /** 补账时出过的第一个错（null = 没出过）。出错之后这张表已经从头重算过。 */
-    get fault(): {
-        readonly error: unknown;
-    } | null;
-    /** 从头数（load 进来东西之后叫；load 不记账）。抛了 = 读就抛，直到下一次数成。 */
-    rebuild(): void;
-    /** 不承重：规矩和写之前都不问它（第二十二刀第 1 节）。 */
-    get loadBearing(): boolean;
-    get discard(): "never";
-    /** 拍照：先补账，交这张表现在的样子。 */
-    snapshot(): Json;
-    /** 照工件现在的样子从头数一份（不动这张表）。 */
-    scratch(): Json;
+    protected compute(): Kept;
+    protected patch(_key: typeof ALL, v: Kept): boolean;
+    protected photo(v: Kept): Json;
     uses(guid: Guid): readonly RefCount[];
     usedBy(guid: Guid): readonly RefCount[];
     closure(guid: Guid): readonly Guid[];
     userCount(guid: Guid): number;
 }
+export {};

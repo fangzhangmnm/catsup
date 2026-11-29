@@ -18,7 +18,7 @@
 //   听谁：吸附的世界（动了 = 原地补：没变的那几份照旧拿，规矩同上，按行认）、相机（壳更新的参数 camera：相机 + 视口 + 戳；戳变了 = 整份重建）。
 //   移走的：吸附缓存里手写的「比世界是不是同一个对象、比相机的戳」两种比法、「上一次的相机」、名单上手写的那一行。
 //   相机的形状这里自己定（ScreenCamera：只要 ray 和 project 两样）——派生数据不认识最上面那一层的指针帧；指针帧天生长这个样子，直接递进来。
-// 不进文件、不进撤销；名单上 <视图>ScreenIndex:<根> 一行，不承重、随时能扔。没有 project 的相机（VR）= null，调用的人全扫。
+// 不进文件、不进撤销；名单上 <视图>ScreenIndex:<根> 一行，随时能扔。没有 project 的相机（VR）= null，调用的人全扫。
 
 import type { Json } from "../../document-model/undo/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
@@ -217,7 +217,7 @@ export class ScreenIndexes extends DerivedData<null, ScreenIndex | null> {
   readonly #worlds: SnapWorlds;
   /** name = 名单上的名字；worlds = 同一个根、同一个视图的吸附的世界。 */
   constructor(name: string, list: DerivedDataList, worlds: SnapWorlds) {
-    super(name, list, { loadBearing: false, discard: "anytime" });
+    super(name, list, { discard: "anytime" });
     if (!worlds || typeof worlds.world !== "function") throw new Error(`ScreenIndexes ${name}: worlds is the snap world of the same root and view`);
     this.#worlds = worlds;
     this.listen(worlds, (_keys, mark) => mark(null, "patch"));

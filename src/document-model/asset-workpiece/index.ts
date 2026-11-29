@@ -143,7 +143,7 @@ export interface AssetChanges {
 export interface RuleProblem { readonly rule: string; readonly guid: Guid | null; readonly detail: string }
 export interface Rule {
   readonly name: string;
-  /** 它问名单上的哪几张表（可省；大刀第二十二刀第 2 节）。工件自己不看这一格；document 装到最后查：都在名单上、都承重。 */
+  /** 它问名单上的哪几张表（可省；大刀第二十二刀第 2 节）。工件自己不看这一格；document 装到最后查：都在名单上。 */
   readonly asks?: readonly string[];
   /** reader = 现在的样子（一步开着时含这一步写的）。changes = 这一步开头到现在变了什么（why 是 "step"）；null = 从头查全部。 */
   check(reader: AssetReader, changes: AssetChanges | null): readonly RuleProblem[];
@@ -239,7 +239,7 @@ export interface UnstampedSpec {
 
 /** 一种类型里derivedEditTime 列（第 62 刀，2026-11-27 Claude Opus 5.5；名字暂定）：从真相算得出来、只在程序开着时有的几列。
  *  在戳这件事上是普通的列（写了照样换戳；和 unstamped 两张清单互不相干）。第 66 刀起：打开文件不建，进编辑态（enterEditTime）时从真相建、出编辑态时拿掉，都不是一步。
- *  名单上按类型一行（derivedEditTime:<类型>，承重）：拍照 = photo(现在表里的这几列)，从头算 = photo(build())；两边都没有这几列 = null。 */
+ *  名单上按类型一行（derivedEditTime:<类型>）：拍照 = photo(现在表里的这几列)，从头算 = photo(build())；两边都没有这几列 = null。 */
 export interface DerivedEditTimeSpec {
   /** 这几列："<domain>.<列名>"。 */
   readonly columns: readonly string[];
@@ -659,6 +659,9 @@ export class AssetWorkpiece {
   readonly history: History;
   /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
   readonly derived = new DerivedList();
+  /** 行号反查（document 拿着；不是给上面用的口）：dropAll = 两步之间把建着的反查全扔掉（一步开着 = 什么都不做）；
+   *  strayTables = 两步之间还建着反查、又不在编辑态的表（应当是空的；一步开着 = 空的）。 */
+  readonly _rowReferrers: { dropAll(): void; strayTables(): readonly string[] };
   /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
   readonly load: {
     asset(guid: Guid, doc: AssetDoc): void;
@@ -824,7 +827,7 @@ export class AssetWorkpiece {
         inner.notes.load(guid, notes as Json);
       },
     });
-    // 第 62 刀：名单上按类型一行（承重）：拍照 = 现在表里的；从头算 = build 的。两边一样东西一样东西对（照 guid 排）
+    // 第 62 刀：名单上按类型一行：拍照 = 现在表里的；从头算 = build 的。两边一样东西一样东西对（照 guid 排）
     for (const [type, sp] of det) {
       const shot = (built: boolean): Json => {
         const r = this.reader, out: Record<string, Json> = {};
@@ -843,14 +846,14 @@ export class AssetWorkpiece {
         }
         return out;
       };
-      this.derived.add(`derivedEditTime:${type}`, { rebuild: () => {}, fault: null, loadBearing: true, discard: "leaveEditTime", snapshot: () => shot(false), scratch: () => shot(true) });
+      this.derived.add(`derivedEditTime:${type}`, { rebuild: () => {}, fault: null, discard: "leaveEditTime", snapshot: () => shot(false), scratch: () => shot(true) });
     }
-    // 容器的行号反查（谁指着这一行）也上名单（2026-11-28 Claude Fable 5.2，八件事第 8 件）：只给在编辑态的东西留着，出编辑态、落定、撤销、重做之后别的都扔掉。
-    //   它对不对由容器自己的开发检查比；这一行只看「不在编辑态的东西身上还建着没有」：现在的 = 两步之间还建着反查、又不在编辑态的表；从头算的 = 没有。一步之内不查。
-    this.derived.add("RowReferrers", {
-      rebuild: () => { if (!this.#wp.open) inner.tables._revDropWhere(() => true); }, fault: null, loadBearing: true, discard: "leaveEditTime",
-      snapshot: () => (this.#wp.open ? [] : inner.tables._revBuilt().filter((t) => !this.#editingTable(t))),
-      scratch: () => [],
+    // 容器的行号反查（谁指着这一行）不上名单（上岸表第 93 件，2026-11-29 Claude Fable 5.2；user：「行号反查不上 DerivedList，由 document 另外拿着」）：
+    //   它是容器在写的路上维护的索引，不是继承 DerivedData 的派生数据。只给在编辑态的东西留着，出编辑态、落定、撤销、重做之后别的都扔掉。
+    //   它对不对由容器自己的开发检查比；document 拿着 _rowReferrers：历史作废时叫 dropAll，开发检查里看 strayTables 是不是空的。
+    this._rowReferrers = Object.freeze({
+      dropAll: (): void => { if (!this.#wp.open) inner.tables._revDropWhere(() => true); },
+      strayTables: (): readonly string[] => (this.#wp.open ? [] : inner.tables._revBuilt().filter((t) => !this.#editingTable(t))),
     });
   }
 
@@ -975,6 +978,7 @@ export class AssetWorkpiece {
     return Object.freeze({
       take(): ReadonlyMap<Guid, AssetTouched> | null {
         const mj = cj?.take() ?? null, mt = ct?.take() ?? null, mn = cn?.take() ?? null, mb = cb?.take() ?? null;
+        if (mj === null && mt === null && mn === null && mb === null) return null;   // 账是空的：什么都不建（每个读派生数据的口都先取一次账，这一句在最热的路上；上岸表第 93 件，2026-11-29 Claude Fable 5.2）
         const acc = new Map<Guid, { json: readonly JsonTouched[]; tables: Map<string, TableTouched> | null; notes: boolean; blob: boolean }>();
         const row = (g: Guid) => { let a = acc.get(g); if (!a) acc.set(g, (a = { json: NO_TOUCH, tables: null, notes: false, blob: false })); return a; };
         if (mj) for (const [g, ts] of mj) { const kept = ts.some(onReserved) ? Object.freeze(ts.filter((t) => !onReserved(t))) : ts; if (kept.length) row(g).json = kept; }

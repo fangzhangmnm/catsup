@@ -8,8 +8,9 @@
 //   → 规矩从头查 → 叫 onBroken 的人（一个抛了不拖累别的；都叫完、有抛的 = 抛 AggregateError，核心照它的规矩记成作废时听的人抛的）。
 //   规矩从头查本身抛了 = onBroken 照样叫，problems 是 null、错放在 problemsError；这个错也进最后抛的 AggregateError（没人听 onBroken 也看得见）。
 //   edited 2026-11-25 by Claude Opus 5.5（第 3 段；第 4 段照统筹 11-25 改：原来查抛了就一个都叫不到，坏了反而没声音）
-// 规矩问表（第二十二刀第 2 节）：表都建好之后查每条规矩的 asks，每个名字必须在名单上、而且承重；不在 = 抛，不承重 = 抛（错里写清哪条规矩、哪张表、为什么）。
-//   edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 2 段）
+// 规矩问表（第二十二刀第 2 节）：表都建好之后查每条规矩的 asks，每个名字必须在名单上；不在 = 抛（错里写清哪条规矩、哪张表）。
+//   edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 2 段）；上岸表第 93 件（2026-11-29 Claude Fable 5.2）：承重一栏拿掉，只查名字在名单上。
+//   行号反查不上名单，由这里另外拿着（工件的 _rowReferrers）：历史作废时全扔；devChecks 开着时每次发布之后看「不在编辑态的还建着没有」。
 // 公共的对拍（第二十二刀第 3 节）：checkRules() = 规矩从头查；derived.photos() 转手名单的 photos()。devChecks 开着：每次发布之后（落定、取消、撤销、重做、
 //   发布一帧）把照片比一遍，有哪张表两张不一样、或者拍的时候抛了 = 抛（工件照它的规矩报成听的人的错）。edited 2026-11-25（第 3 段）
 // 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
@@ -129,10 +130,10 @@ export interface Document {
   readonly dependency: DepReads;
   readonly parts: PartReads;
   readonly file: Omit<CatsupFile, "workpiece">;
-  /** 算出来的表的名单（转手）：list 每行带承重；photos = 每张表拍两张（第二十二刀第 3 节）。
+  /** 算出来的表的名单（转手）：list 每行一样；photos = 每张表拍两张（第二十二刀第 3 节）。
    *  add（大刀第四十三刀）：肉身自己算的数据也登记进同一张名单，devChecks 开着时每次发布照样比。 */
   readonly derived: {
-    list(): readonly { readonly name: string; readonly loadBearing: boolean; readonly discard: Discard; readonly fault: { readonly error: unknown } | null }[];
+    list(): readonly { readonly name: string; readonly discard: Discard; readonly fault: { readonly error: unknown } | null }[];
     photos(): readonly Photo[];
     /** 登记一张表（五样，同名单的合同）。名字重了 = 抛。交回拿掉这一行的函数。 */
     add(name: string, listed: Listed): () => void;
@@ -234,7 +235,11 @@ function finish(a: Assembly, file: CatsupFile): Document {
   checkAsks(a.fileOpts.rules ?? [], aw.derived);
   // 开发检查（第二十二刀第 3 节）：每次发布之后把名单拍一遍、比一遍。挂在「这一次发布的全部订阅叫完之后」（大刀第四十六刀开头，edited 2026-11-26 by Claude Opus 5.5）：
   //   名单上的东西有的要靠别的订阅先记一笔才补得上账（显示那一层的账、引擎手里的那一份），对照的前提是发布做完了；排最后归名单这边保证，不要登记的人去躲订阅的先后。
-  if (a.fileOpts.devChecks === true) aw._afterChanges((c) => comparePhotos(aw.derived, `devChecks after ${c.why}`));
+  if (a.fileOpts.devChecks === true) aw._afterChanges((c) => {
+    comparePhotos(aw.derived, `devChecks after ${c.why}`);
+    const stray = aw._rowReferrers.strayTables();
+    if (stray.length) throw new Error(`devChecks after ${c.why}: row referrers are still built on tables that are not in edit time: ${stray.join(", ")}`);
+  });
   return new Doc(aw, file, a);
 }
 
@@ -248,16 +253,15 @@ function comparePhotos(list: DerivedList, when: string): void {
   if (bad.length) throw new Error(`${when}: ${bad.join("; ")}`);
 }
 
-/** 规矩只许问承重的表，而且要说明自己问哪几张（第二十二刀第 2 节）。 */
+/** 规矩要说明自己问名单上的哪几样派生数据（第二十二刀第 2 节），名字必须在名单上。
+ *  「只许问承重的」那一半 2026-11-29 拿掉了（上岸表第 93 件；user：「为什么非要纠结承重不承重，这个区分到底为了什么。我想拿掉。」）。 */
 function checkAsks(rules: readonly Rule[], list: DerivedList): void {
-  const rows = new Map(list.list().map((x) => [x.name, x] as const));
+  const names = new Set(list.list().map((x) => x.name));
   for (const r of rules) {
     if (r.asks === undefined) continue;
     if (!Array.isArray(r.asks)) throw new Error(`document: rule ${r.name}: asks is a list of derived names`);
     for (const n of r.asks as readonly unknown[]) {
-      const row = typeof n === "string" ? rows.get(n) : undefined;
-      if (!row) throw new Error(`document: rule ${r.name} asks the derived ${String(n)}, which is not on the list (on the list: ${[...rows.keys()].join(", ") || "none"})`);
-      if (!row.loadBearing) throw new Error(`document: rule ${r.name} asks the derived ${n}, which is not load-bearing (a rule may only ask load-bearing derived data)`);
+      if (typeof n !== "string" || !names.has(n)) throw new Error(`document: rule ${r.name} asks the derived ${String(n)}, which is not on the list (on the list: ${[...names].join(", ") || "none"})`);
     }
   }
 }
@@ -311,6 +315,7 @@ class Doc implements Document {
     // 5. 历史作废：表全部从头重算 → 规矩从头查 → 叫 onBroken 的人
     aw.history.onVoided(({ who, why }) => {
       const derived = aw.derived.rebuildAll();
+      aw._rowReferrers.dropAll();
       let problems: readonly RuleProblem[] | null = null, problemsError: unknown | null = null;
       try { problems = aw.problems(); } catch (e) { problemsError = e ?? new Error(`the rule check threw ${String(e)}`); }
       const b: Broken = Object.freeze({ who, why, derived, problems, problemsError });

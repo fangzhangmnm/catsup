@@ -78,7 +78,6 @@ export type DerivedDataDiscard = "never" | "leaveEditTime" | "anytime";
 export interface DerivedDataListedRow {
   rebuild(): void;
   readonly fault: { readonly error: unknown } | null;
-  readonly loadBearing: boolean;
   readonly discard: DerivedDataDiscard;
   snapshot(): Json;
   scratch(): Json;
@@ -105,10 +104,10 @@ export abstract class DerivedData<K, V> implements DerivedDataInput<DerivedDataK
   #open = true;
 
   /** name = 名单上的名字。 */
-  protected constructor(name: string, list: DerivedDataList, opts: { readonly loadBearing: boolean; readonly discard: DerivedDataDiscard }) {
+  protected constructor(name: string, list: DerivedDataList, opts: { readonly discard: DerivedDataDiscard }) {
     if (typeof name !== "string" || !name) throw new Error("DerivedData: name is a non-empty string (its name on the derived list)");
     if (!list || typeof list.add !== "function") throw new Error(`DerivedData ${name}: list has add(name, row)`);
-    if (!opts || typeof opts.loadBearing !== "boolean" || typeof opts.discard !== "string") throw new Error(`DerivedData ${name}: opts is { loadBearing: boolean, discard }`);
+    if (!opts || typeof opts.discard !== "string") throw new Error(`DerivedData ${name}: opts is { discard }`);
     this.#name = name;
     const one = (key: K, dirt: DerivedDataDirt): void => {
       if (!DIRTS.includes(dirt)) throw new Error(`DerivedData ${name}: dirt is one of ${DIRTS.join(" / ")}`);
@@ -128,7 +127,7 @@ export abstract class DerivedData<K, V> implements DerivedDataInput<DerivedDataK
     this.#unlist = list.add(name, {
       rebuild: () => this.#dropAll(),
       get fault() { return self.#fault; },
-      loadBearing: opts.loadBearing, discard: opts.discard,
+      discard: opts.discard,
       snapshot: () => this.#shot((key) => this.#get(key)),
       scratch: () => this.#shot((key) => this.fromScratch(key)),
     });

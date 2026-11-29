@@ -1,5 +1,5 @@
-import type { AssetReader, AssetTouched, Guid } from "../asset-workpiece/index.ts";
-import type { Json } from "../undo/index.ts";
+import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
 export declare const byStr: (a: string, b: string) => 0 | 1 | -1;
 export declare const EMPTY: readonly never[];
 export declare class PlaceBook {

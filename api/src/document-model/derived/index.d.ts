@@ -17,14 +17,13 @@ export declare class PairCounts<A, B> {
  *  never = 登记着就一直留着；leaveEditTime = 只给在编辑态的东西装，一样东西出了编辑态，它那一份就没有了（「编辑态」是工件的词，名单不认识它的意思）；
  *  anytime = 随时能扔，下次用到再算（两步之间叫它的 rebuild() 就是扔）。 */
 export type Discard = "never" | "leaveEditTime" | "anytime";
-/** 名单上的一张表：能从头重算、记着第一次坏的错、说得出承不承重和什么时候扔、拍得出两张照片。 */
+/** 名单上的一张表：能从头重算、记着第一次坏的错、说得出什么时候扔、拍得出两张照片。
+ *  「承不承重」那一栏 2026-11-29 拿掉了（上岸表第 93 件；user：「为什么非要纠结承重不承重，这个区分到底为了什么。我想拿掉。」）。 */
 export interface Listed {
     rebuild(): void;
     readonly fault: {
         readonly error: unknown;
     } | null;
-    /** 承不承重：规矩或者写之前要问它 = true。 */
-    readonly loadBearing: boolean;
     /** 什么时候扔。 */
     readonly discard: Discard;
     /** 拍照：这张表现在规范的样子（先把账上的补进去）。普通的 JSON；同样的内容拍出来逐字一样（键、清单都排好）。 */
@@ -35,7 +34,6 @@ export interface Listed {
 /** photos() 的一行：哪张表拍的时候抛了 = error 记下、两张照片给 undefined。 */
 export interface Photo {
     readonly name: string;
-    readonly loadBearing: boolean;
     readonly discard: Discard;
     readonly snapshot: Json | undefined;
     readonly scratch: Json | undefined;
@@ -47,10 +45,9 @@ export declare class DerivedList {
     #private;
     /** 登记一张表。名字重了 = 抛。交回拿掉这一行的函数（大刀第四十三刀）：只拿掉自己登记的那一行；叫第二次、那一行已经换成别的表 = 什么都不做。 */
     add(name: string, table: Listed): () => void;
-    /** 有哪些表、各自承不承重、什么时候扔、坏没坏过（照名字排）。 */
+    /** 有哪些表、各自什么时候扔、坏没坏过（照名字排）。 */
     list(): readonly {
         readonly name: string;
-        readonly loadBearing: boolean;
         readonly discard: Discard;
         readonly fault: {
             readonly error: unknown;

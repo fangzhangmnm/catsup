@@ -1,5 +1,5 @@
 import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
-import { DependencyGraph } from "./graph.ts";
+import { DependencyGraph } from "../../derived-data/dependency-graph/index.ts";
 export interface InventoryRow {
     readonly guid: Guid;
     readonly type: string;
@@ -12,5 +12,5 @@ export declare function inventory(reader: AssetReader, dep: DependencyGraph): re
  *  从头数：谁也不问，把走到的每样东西的 JSON 现翻一遍（破坏性的动作之前不信跟着变动维护的那一份）。 */
 export declare function orphans(reader: AssetReader, roots: Iterable<Guid>): readonly Guid[];
 export { registerDependencyCommands } from "./commands.ts";
-export { DependencyGraph, type DepReads, type DepSource, type RefCount } from "./graph.ts";
+export { DependencyGraph, type DepReads, type DepSource, type RefCount } from "../../derived-data/dependency-graph/index.ts";
 export { isRef, eachRefIn, rewriteRefs, remapUsers } from "./refs.ts";

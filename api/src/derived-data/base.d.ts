@@ -39,7 +39,6 @@ export interface DerivedDataListedRow {
     readonly fault: {
         readonly error: unknown;
     } | null;
-    readonly loadBearing: boolean;
     readonly discard: DerivedDataDiscard;
     snapshot(): Json;
     scratch(): Json;
@@ -56,7 +55,6 @@ export declare abstract class DerivedData<K, V> implements DerivedDataInput<Deri
     #private;
     /** name = 名单上的名字。 */
     protected constructor(name: string, list: DerivedDataList, opts: {
-        readonly loadBearing: boolean;
         readonly discard: DerivedDataDiscard;
     });
     /** ① 听谁。构造时每个输入叫一次。how 把这个输入交来的变动翻成「哪几份脏到什么程度」：可以往重里报，不许往轻里报。 */

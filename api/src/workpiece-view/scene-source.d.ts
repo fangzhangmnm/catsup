@@ -62,7 +62,6 @@ export declare class AssetSceneSource implements SceneSource {
 interface HeldRow {
     rebuild(): void;
     readonly fault: null;
-    readonly loadBearing: boolean;
     readonly discard: "anytime";
     snapshot(): HeldJson;
     scratch(): HeldJson;
@@ -70,7 +69,7 @@ interface HeldRow {
 /** 引擎手里的那一份进名单（大刀第四十五刀）：一个视图一行，名字带视图（name）。
  *  snapshot = 先叫引擎把账上的拿完（每帧开头那一下），再问它手里每份形状的摘要；
  *  scratch = 现在从头问这一层每份形状该是什么（放置零个的引擎会放掉，不算），拍同样的摘要；
- *  rebuild = 叫引擎全部重拿；不承重。乱走时名单自动对照：看住的是整条路——这一层把账翻成「哪几份要重拿」、引擎照着重拿。交回拿掉这一行的函数。 */
+ *  rebuild = 叫引擎全部重拿。乱走时名单自动对照：看住的是整条路——这一层把账翻成「哪几份要重拿」、引擎照着重拿。交回拿掉这一行的函数。 */
 export declare function listEngineHeld(doc: {
     readonly derived: {
         add(name: string, row: HeldRow): () => void;

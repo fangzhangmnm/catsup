@@ -4,14 +4,14 @@
 //   插、删、换一项容器当场就拒了重的）；从头查 = 每样东西。
 // no-place-loop：一样东西不许直接或者绕着圈摆自己。圈只看「摆」（部件的 of），不看别的引用；经过不在的东西的不算。
 //   落定时只查 placing 里的主人，直接问部件图（问到才补账；没有要查的主人就不问）；从头查 = PartGraph.scan(r)。
-// no-place-loop 写明它问名单上的 PartGraph（asks，第二十二刀第 2 节；document 装到最后查它在名单上、承重）。edited 2026-11-25 by Claude Opus 5.5（Catsup小弟）
+// no-place-loop 写明它问名单上的 PartGraph（asks，第二十二刀第 2 节；document 装到最后查它在名单上；「承重」一栏上岸表第 93 件拿掉了）。edited 2026-11-25 by Claude Opus 5.5（Catsup小弟）
 // 部件图照建工件之后才有：partRules 收一个交回它的函数（规矩只在落定时叫，那时候已经建好）。
 // parts 认不出的东西：两条都不报（它没有孩子）。被拒之后这一步照旧开着；取消、接着改都不用管部件图（它只吃发布）。
 // 部件图重算也坏着：落定时问它会抛，这一步落不下去（看得见，不悄悄换成从头查）。
 // 代价（指导意见）：落定时随这一步的清单和这一步碰过的东西，再随走圈走到的东西数；从头查随整份文件。
 import type { AssetDoc, AssetReader, Guid, Rule, RuleProblem } from "../asset-workpiece/index.ts";
 import { partChanges, partsIn } from "./parts-read.ts";
-import { PartGraph, type PartReads } from "./part-graph.ts";
+import { PartGraph, type PartReads } from "../../derived-data/part-graph/index.ts";
 
 export const PART_GUID_UNIQUE = "part-guid-unique";
 export const NO_PLACE_LOOP = "no-place-loop";

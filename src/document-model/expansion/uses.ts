@@ -8,7 +8,7 @@
 // 代价（指导意见）：usesAt 本身不花；每一问随那一行的长度（依赖图那一行 + 部件图那一行）。
 import type { Guid } from "../asset-workpiece/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
-import { PartGraph, type PartReads } from "./part-graph.ts";
+import { PartGraph, type PartReads } from "../../derived-data/part-graph/index.ts";
 
 /** 哪一种用法。place = 它的一个部件摆着那样东西；mention = 它的 JSON 里别的地方指着那样东西。 */
 export type UseKind = "place" | "mention";
@@ -52,7 +52,7 @@ function usedByKind(dep: DepReads, parts: PartReads, guid: Guid): readonly Use[]
 
 /** 这一刻的分种类读法。dep、parts 是接在同一个工件上的两张图；每一问都现问两张图（各自先把账上的补进来）。 */
 export function usesAt(dep: DependencyGraph, parts: PartGraph): UseReads {
-  if (!dep || typeof dep !== "object" || typeof dep.userCount !== "function" || typeof dep.rebuild !== "function" || dep instanceof PartGraph) throw new Error("usesAt: dep is the DependencyGraph");
+  if (!dep || typeof dep !== "object" || typeof dep.userCount !== "function" || typeof dep.closure !== "function" || dep instanceof PartGraph) throw new Error("usesAt: dep is the DependencyGraph");
   if (!(parts instanceof PartGraph)) throw new Error("usesAt: parts is the PartGraph");
   return Object.freeze({ uses: (g: Guid) => usesByKind(dep, parts, g), usedBy: (g: Guid) => usedByKind(dep, parts, g) });
 }

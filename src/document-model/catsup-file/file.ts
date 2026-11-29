@@ -3,7 +3,7 @@
 // 改没改过的存法（统筹定的）：一张「存档点的戳」（GUID → 戳和类型）＋ 一份「现在和它不一样的东西」的名单；
 //   名单靠订阅 workpiece.onChanges 维护：每次变动里报到的每一样东西都重查一遍（第九刀：按「东西」排好的清单，不靠「换戳在哪个组件下面」）。
 //   读 dirty 不扫全部东西。edited 2026-11-23 by Claude Opus 5.5（第九刀）
-// 这份名单登记进工件的名单，叫 UnsavedAssets，承重（大刀第二十二刀第 1 节）：rebuild = 存档点上的和现在在的每样东西重查一遍；
+// 这份名单登记进工件的名单，叫 UnsavedAssets（大刀第二十二刀第 1 节；「承重」一栏上岸表第 93 件拿掉了）：rebuild = 存档点上的和现在在的每样东西重查一遍；
 //   拍照 = 和存档点不一样的 GUID（照字符串排好）；scratch 同样的查法现算一份、不动名单。喂法不变（照旧听发布）。
 //   文件关了：两张照片都交 null（这张表不在了）、rebuild 什么都不做（统筹 11-25）。edited 2026-11-25 by Claude Opus 5.5（Catsup小弟）
 import type { AssetDoc, AssetWorkpiece, Guid } from "../asset-workpiece/index.ts";
@@ -64,7 +64,7 @@ export class CatsupFile {
     const closed = () => this.#unsub === null;
     aw.derived.add("UnsavedAssets", Object.freeze({
       fault: null,
-      loadBearing: true, discard: "never",
+      discard: "never",
       rebuild: () => { if (closed()) return; this.#diff.clear(); for (const g of this.#everyone()) this.#recheck(g); },
       snapshot: (): Json => (closed() ? null : [...this.#diff].sort(byStr)),
       scratch: (): Json => (closed() ? null : [...this.#everyone()].filter((g) => !this.#same(g)).sort(byStr)),

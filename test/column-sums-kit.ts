@@ -91,7 +91,7 @@ export function columnSums(opts: { readonly name?: string; readonly bug?: Column
       d.rebuild();
       freshNow = () => d.fresh();
       src.derived.add(name, Object.freeze({
-        get fault() { return d.fault; }, loadBearing: false, discard: "anytime" as const,
+        get fault() { return d.fault; }, discard: "anytime" as const,
         rebuild: () => d.rebuild(),
         snapshot: (): Json => { d.fresh(); return photo(own); },
         scratch: (): Json => { const m = new Map<string, Own>(); for (const g of src.reader.guids()) m.set(g, ownOf(src, g)); return photo(m); },

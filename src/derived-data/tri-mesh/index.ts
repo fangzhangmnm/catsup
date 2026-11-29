@@ -85,7 +85,7 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
   /** 每份切好的样子 → 部门算它的时候顺手留下、补的时候用的东西。样子没人拿着了，这一条跟着没。 */
   readonly #state = new WeakMap<DerivedTriMesh, S>();
   constructor(name: string, src: { readonly reader: AssetReader; subscribeChanges(want: { readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList }, kind: TriMeshKind<S>) {
-    super(name, src.derived, { loadBearing: false, discard: "anytime" });
+    super(name, src.derived, { discard: "anytime" });
     const r = this.#r = src.reader;
     this.#kind = kind;
     this.listen({ subscribe: () => src.subscribeChanges({ tables: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
@@ -113,7 +113,7 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
   protected photo(v: DerivedTriMesh | string): Json { return photo(v); }
 }
 
-/** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。不承重：规矩和写之前都不问它。随时能扔。
+/** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。随时能扔。
  *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。 */
 export function openDerivedTriMeshes<S>(src: {
   readonly reader: AssetReader;

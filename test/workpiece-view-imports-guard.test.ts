@@ -467,8 +467,8 @@ function partGraphListens(f: string, src: string): string[] {
   return out;
 }
 describe("大刀第二十二刀第 4 节：部件图变回纯的，只在被问到时补账", () => {
-  it("src/document-model/expansion/part-graph.ts 里没有 onChanges、onSettled（注释也算）", () => {
-    const f = "src/document-model/expansion/part-graph.ts";
+  it("src/derived-data/part-graph/index.ts 里没有 onChanges、onSettled（注释也算）", () => {
+    const f = "src/derived-data/part-graph/index.ts";   // 上岸表第 93 件：部件图搬进了派生数据
     eq(fs.existsSync(f), true, `${f} 不在了：这一条跟着改`);
     eq(partGraphListens(f, fs.readFileSync(f, "utf8")).join("\n"), "", "部件图不听发布、不叫人：显示那一段在 place-changes.ts");
   });
@@ -584,7 +584,9 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
 //   「显示、吸附、拾取、选区、画风不 import src/freeform」由上面那一组管（模块之外只有 boot / 开发页 / 命令清单脚本可以 import 它）。
 /** src/derived-data 下一个文件可以 import 的：同一个目录树、这几个小库。别的 = 不合规矩。 */
 // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/expansion——摆放表、吸附的世界的上游是元婴里的实例表（user 11-29）。
-const DD_MAY = ["src/document-model/asset-workpiece", "src/document-model/expansion", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
+// 上岸表第 93 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/derived（次数表 PairCounts）、src/document-model/dependency（什么算引用）——部件图、依赖图搬进来了。
+//   反过来 src/document-model/ 现在也 import src/derived-data/（标准登记单建部件图、依赖图；user 11-29 知道这是互相 import）。
+const DD_MAY = ["src/document-model/asset-workpiece", "src/document-model/expansion", "src/document-model/dependency", "src/document-model/derived", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
 function ddBad(f: string, src: string): string[] {
   return importsOf(f, src).flatMap(({ to }) => (to.startsWith(DD + "/") || DD_MAY.some((m) => to === m || to.startsWith(m + "/")) ? [] : [`${f} → ${to}`]));
 }

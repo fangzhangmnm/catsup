@@ -1,5 +1,5 @@
 import type { Guid } from "../asset-workpiece/index.ts";
-import { type PartSource } from "./part-graph.ts";
+import { type PartSource } from "../../derived-data/part-graph/index.ts";
 /** 一个实例化物体的身份：槽号 + 代数。只在内存里（不许进文件、命令参数、撤销历史、选区）。 */
 export type InstanceId = number & {
     readonly __instanceId: never;

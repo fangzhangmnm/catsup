@@ -42,7 +42,7 @@ type J = null | boolean | number | string | readonly J[] | { readonly [k: string
 /** 照 document 的形状写（新的线里别处不许 import src/document-model/document）：开一本账的口 + 名单。 */
 interface MarksDoc {
   subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void };
-  readonly derived: { add(name: string, row: { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; readonly discard: "anytime"; snapshot(): J; scratch(): J }): () => void };
+  readonly derived: { add(name: string, row: { rebuild(): void; readonly fault: null; readonly discard: "anytime"; snapshot(): J; scratch(): J }): () => void };
 }
 function marksJson(ms: readonly SelectionMark[]): J { return ms.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]); }
 
@@ -62,7 +62,7 @@ export class HeldSelectionMarks {
     this.#cur = doc.subscribeChanges({ json: true, tables: true });
     this.#recount();
     this.#unlist = doc.derived.add(name, {
-      rebuild: () => this.#recount(), fault: null, loadBearing: false, discard: "anytime",
+      rebuild: () => this.#recount(), fault: null, discard: "anytime",
       snapshot: () => { this.#catchUp(); return marksJson(this.#marks); },
       scratch: () => marksJson(selectionMarks(this.#source, this.#read()).marks),
     });

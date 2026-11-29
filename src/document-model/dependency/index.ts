@@ -5,7 +5,7 @@
 // orphans 从头数：不问任何表，把走到的每样东西的 JSON 现翻一遍（./refs.ts 的 eachRefIn；大刀第十五刀第 1 节起什么算引用只在那里说）。
 // 代价（指导意见）：inventory 随东西的个数；orphans 随整份文件。这两句给面板问，不放进每帧的路上。
 import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
-import { DependencyGraph } from "./graph.ts";
+import { DependencyGraph } from "../../derived-data/dependency-graph/index.ts";
 import { eachRefIn } from "./refs.ts";
 
 export interface InventoryRow { readonly guid: Guid; readonly type: string; readonly users: number }
@@ -47,5 +47,5 @@ export function orphans(reader: AssetReader, roots: Iterable<Guid>): readonly Gu
 }
 
 export { registerDependencyCommands } from "./commands.ts";
-export { DependencyGraph, type DepReads, type DepSource, type RefCount } from "./graph.ts";
+export { DependencyGraph, type DepReads, type DepSource, type RefCount } from "../../derived-data/dependency-graph/index.ts";   // 上岸表第 93 件：依赖图是派生数据，住在 src/derived-data/dependency-graph
 export { isRef, eachRefIn, rewriteRefs, remapUsers } from "./refs.ts";

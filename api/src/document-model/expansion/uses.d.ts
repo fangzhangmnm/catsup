@@ -1,6 +1,6 @@
 import type { Guid } from "../asset-workpiece/index.ts";
 import type { DependencyGraph } from "../dependency/index.ts";
-import { PartGraph } from "./part-graph.ts";
+import { PartGraph } from "../../derived-data/part-graph/index.ts";
 /** 哪一种用法。place = 它的一个部件摆着那样东西；mention = 它的 JSON 里别的地方指着那样东西。 */
 export type UseKind = "place" | "mention";
 export interface Use {

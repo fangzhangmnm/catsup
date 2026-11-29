@@ -264,14 +264,13 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
 // ---- 接线（第十三刀（改）第 4 节「接线的先后」）：建工件（规矩拿一个交回两张图的函数）→ 装 → 两张图接上（建的时候从头数；第十七刀起装之前接也行） ----
 export interface Graphs { readonly dep: DependencyGraph; readonly parts: PartGraph }   // places（PlaceChanges）第五十四刀删了（edited 2026-11-27 Opus）
 /** 先拿着、工件建好之后再接（第十四刀：两张图直接听工件，建的时候从头数）。没接之前读 dep / parts = 抛。 */
-export interface LateGraphs extends Graphs { attach(aw: AssetWorkpiece): void; rebuild(): void }
+export interface LateGraphs extends Graphs { attach(aw: AssetWorkpiece): void }
 export function graphs(): LateGraphs {
   let gs: Graphs | null = null;
   const get = (): Graphs => { if (!gs) throw new Error("graphs: attach(aw) first"); return gs; };
   return {
     get dep() { return get().dep; }, get parts() { return get().parts; },
     attach(aw) { if (gs) throw new Error("graphs: attached twice"); gs = { dep: new DependencyGraph(aw), parts: new PartGraph(aw) }; },
-    rebuild() { get().dep.rebuild(); get().parts.rebuild(); },
   };
 }
 /** 照先后接好（第十四刀）：建工件（rules 拿到的是交回两张表的函数，规矩只在落定时叫）→ 装起头的东西（load）→ 两张表直接听工件（建的时候从头数）。 */

@@ -3,7 +3,7 @@ import type { Json } from "../undo/index.ts";
 import { type PartItem } from "./parts-read.ts";
 export { selectLockedOf } from "./flags.ts";
 export type { PartItem } from "./parts-read.ts";
-export { PartGraph, type PartReads, type PartSource } from "./part-graph.ts";
+export { PartGraph, type PartReads, type PartSource } from "../../derived-data/part-graph/index.ts";
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";
 export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
 export { registerPartCommands } from "./part-commands.ts";

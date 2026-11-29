@@ -195,11 +195,11 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const seen = new Map<string, Set<string>>();
     const track: ScriptStep = { name: "photos", run: () => {} };
     let doc: Document | null = null;
-    const script = [...ATTACKS].flatMap((s): ScriptStep[] => [{ ...s, check: (d) => { doc = d; for (const p of d.derived.photos()) { let v = seen.get(p.name); if (!v) seen.set(p.name, (v = new Set())); v.add(J(p.snapshot)); } return s.check?.(d) ?? null; } }]);
+    const script = [...ATTACKS].flatMap((s): ScriptStep[] => [{ ...s, check: (d) => { doc = d; d.dependency.userCount(""); d.parts.places("");   /* 派生数据问到才算、才留（上岸表第 93 件）：先各问一句，照片里才有它们 */ for (const p of d.derived.photos()) { let v = seen.get(p.name); if (!v) seen.set(p.name, (v = new Set())); v.add(J(p.snapshot)); } return s.check?.(d) ?? null; } }]);
     void track;
     walkDocument({ make: maker, seeds: [56], steps: 0, opening: OPENING, script, roundTripEvery: 4 });
     eq(doc !== null, true, "ran");
-    const still = [...seen].filter(([k, v]) => v.size < 2 && k !== "RowReferrers")   /* RowReferrers 拍的是「不在编辑态的东西身上剩下的反查」，没毛病时永远是空的（2026-11-28） */.map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
+    const still = [...seen].filter(([k, v]) => v.size < 2).map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
     eq(still.join("\n"), "", "rows on the list that never changed during the run");
   });
   // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（src/document-model/catsup-file/file.ts:117，什么都没写）——

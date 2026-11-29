@@ -1,16 +1,17 @@
-// src/document-model/expansion/place-book.ts —— 「一个主人的清单怎么读成每一项摆着谁」，只写这一份（大刀第二十二刀第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
+// src/derived-data/part-graph/place-book.ts —— 「一个主人的清单怎么读成每一项摆着谁」，只写这一份（大刀第二十二刀第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 4 段）：从部件图里原样搬出来；部件图（PartGraph）和显示那一段（PlaceChanges）各建一本、各拿各的数据。
 // edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀第 1 条）：PlaceChanges 删了（替它的是实例化物体的表自己的账），交边那一半跟着删；现在只有部件图建一本。
-// 只在 src/document-model/expansion 里面用，不从 index 交出去。
+// edited 2026-11-29 by Claude Fable 5.2（上岸表第 93 件）：跟着部件图搬到 src/derived-data/part-graph/（做法和缓存住一起），内容没动。
+// 只给部件图用，不从 index 交出去。
 // 一本里有：谁摆着谁各几次（两头都能查）；每个主人记着「每一项现在摆着谁 / 认不出」。补账照 partChanges 的分法——整张 = 这个主人的每一项重来；
 //   说得出哪几项 = 只重来那几项（reader.find 取那一项；不在了 = 拿掉）。
 // 次数：认得出的项（readableItem）摆 asset 就记一次。一个主人有一项认不出（或者整张不是清单）= 它什么都不摆（和走法一样，不认一半）。
 //   说不出是哪一项的（整张不是清单、有项没有身份、身份重了）= 不记每一项，碰到这个主人就整张重来。
 // 代价（指导意见）：补一次 = 账上那几个主人：说得出哪几项的随那几项，整张的随那一张的长度；从头数随整份文件。
-import type { AssetDoc, AssetReader, AssetTouched, Guid, JsonTouched } from "../asset-workpiece/index.ts";
-import type { Json, JsonId } from "../undo/index.ts";
-import { PairCounts } from "../derived/index.ts";
-import { isObj, partChangesIn, partsIn, readableItem } from "./parts-read.ts";
+import type { AssetDoc, AssetReader, AssetTouched, Guid, JsonTouched } from "../../document-model/asset-workpiece/index.ts";
+import type { Json, JsonId } from "../../document-model/undo/index.ts";
+import { PairCounts } from "../../document-model/derived/index.ts";
+import { isObj, partChangesIn, partsIn, readableItem } from "../../document-model/expansion/parts-read.ts";
 
 const KEY = "parts", BY = "guid";
 export const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

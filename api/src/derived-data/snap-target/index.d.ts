@@ -75,7 +75,7 @@ type Src = {
     }): DocumentChangeSubscription;
     readonly derived: DerivedDataList;
 };
-/** 开这份 document 的吸附对象：一份 document 只开一次（名单上叫 SnapTarget，名字重了 = 抛）。不承重：规矩和写之前都不问它。随时能扔。
+/** 开这份 document 的吸附对象：一份 document 只开一次（名单上叫 SnapTarget，名字重了 = 抛）。随时能扔。
  *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。kinds = 按 definition_type 登记的几种几何（各带自己的三角形缓存和做法）。 */
 export declare function openSnapTargets(src: Src, kinds: Readonly<Record<string, SnapTargetKind>>): SnapTargets;
 export {};

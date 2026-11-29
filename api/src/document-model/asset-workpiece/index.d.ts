@@ -120,7 +120,7 @@ export interface RuleProblem {
 }
 export interface Rule {
     readonly name: string;
-    /** 它问名单上的哪几张表（可省；大刀第二十二刀第 2 节）。工件自己不看这一格；document 装到最后查：都在名单上、都承重。 */
+    /** 它问名单上的哪几张表（可省；大刀第二十二刀第 2 节）。工件自己不看这一格；document 装到最后查：都在名单上。 */
     readonly asks?: readonly string[];
     /** reader = 现在的样子（一步开着时含这一步写的）。changes = 这一步开头到现在变了什么（why 是 "step"）；null = 从头查全部。 */
     check(reader: AssetReader, changes: AssetChanges | null): readonly RuleProblem[];
@@ -146,7 +146,7 @@ export interface UnstampedSpec {
 }
 /** 一种类型里derivedEditTime 列（第 62 刀，2026-11-27 Claude Opus 5.5；名字暂定）：从真相算得出来、只在程序开着时有的几列。
  *  在戳这件事上是普通的列（写了照样换戳；和 unstamped 两张清单互不相干）。第 66 刀起：打开文件不建，进编辑态（enterEditTime）时从真相建、出编辑态时拿掉，都不是一步。
- *  名单上按类型一行（derivedEditTime:<类型>，承重）：拍照 = photo(现在表里的这几列)，从头算 = photo(build())；两边都没有这几列 = null。 */
+ *  名单上按类型一行（derivedEditTime:<类型>）：拍照 = photo(现在表里的这几列)，从头算 = photo(build())；两边都没有这几列 = null。 */
 export interface DerivedEditTimeSpec {
     /** 这几列："<domain>.<列名>"。 */
     readonly columns: readonly string[];
@@ -187,6 +187,12 @@ export declare class AssetWorkpiece {
     readonly history: History;
     /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
     readonly derived: DerivedList;
+    /** 行号反查（document 拿着；不是给上面用的口）：dropAll = 两步之间把建着的反查全扔掉（一步开着 = 什么都不做）；
+     *  strayTables = 两步之间还建着反查、又不在编辑态的表（应当是空的；一步开着 = 空的）。 */
+    readonly _rowReferrers: {
+        dropAll(): void;
+        strayTables(): readonly string[];
+    };
     /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
     readonly load: {
         asset(guid: Guid, doc: AssetDoc): void;

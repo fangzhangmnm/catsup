@@ -132,12 +132,11 @@ export interface Document {
     readonly dependency: DepReads;
     readonly parts: PartReads;
     readonly file: Omit<CatsupFile, "workpiece">;
-    /** 算出来的表的名单（转手）：list 每行带承重；photos = 每张表拍两张（第二十二刀第 3 节）。
+    /** 算出来的表的名单（转手）：list 每行一样；photos = 每张表拍两张（第二十二刀第 3 节）。
      *  add（大刀第四十三刀）：肉身自己算的数据也登记进同一张名单，devChecks 开着时每次发布照样比。 */
     readonly derived: {
         list(): readonly {
             readonly name: string;
-            readonly loadBearing: boolean;
             readonly discard: Discard;
             readonly fault: {
                 readonly error: unknown;

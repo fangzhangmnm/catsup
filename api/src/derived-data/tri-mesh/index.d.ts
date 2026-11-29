@@ -38,7 +38,7 @@ export interface TriMeshKind<S> {
 /** 一份文档里一种几何的三角形缓存 = 一样派生数据（基类的实例）。get(g) = 这样东西现在的（读不懂 = 原因那一句）；
  *  别的派生数据拿它当输入 = listen(它, …)，算的时候 read(它, g)；close() = 关。 */
 export type DerivedTriMeshes = DerivedData<Guid, DerivedTriMesh | string>;
-/** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。不承重：规矩和写之前都不问它。随时能扔。
+/** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。随时能扔。
  *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。 */
 export declare function openDerivedTriMeshes<S>(src: {
     readonly reader: AssetReader;

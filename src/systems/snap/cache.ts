@@ -32,7 +32,7 @@ type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly jso
   /** 这个根的实例化物体的表（document.instances）。 */
   instances(root: Guid): InstancedObjects };
 
-/** name：这个视图在名单上的名字（boot 给 "Snap"），名单上登 <name>World:<根>、<name>ScreenIndex:<根>（每个问过的根各一行，都不承重）。 */
+/** name：这个视图在名单上的名字（boot 给 "Snap"），名单上登 <name>World:<根>、<name>ScreenIndex:<根>（每个问过的根各一行）。 */
 export function openSnapCache(src: Src, name: string): SnapCache {
   if (!src || typeof src.subscribeChanges !== "function") throw new Error("openSnapCache: src is the reader + subscribeChanges of the workpiece (the document)");
   if (typeof name !== "string" || !name) throw new Error("openSnapCache: name is this view's name on the derived list (e.g. \"Snap\")");
