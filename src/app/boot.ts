@@ -306,12 +306,3 @@ const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel
   selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.cursor({ json: true, tables: true }) });
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
 startUiLoop([toolbarPart(), undoPart, hintPart(), strip, afterPanel, drawPart()], draw);
-
-// 给探针的口（只读 + 两样动作；不进产品的界面）
-(globalThis as Record<string, unknown>).__boot = {
-  state: () => ({ tool: base.state.tool, gesture: base.state.gesture, hint: base.state.hint, canUndo: doc.canUndo(), canRedo: doc.canRedo(), camera: wb.get(EDITOR_CAMERA, SCENE), workbench: wb.exportFile() }),
-  screenOf: (p: { x: number; y: number; z: number }) => liveCam().project(p, vp),
-  // 2026-11-28（Claude Opus 5.5）：探针读选中、点的位置用（scripts/probe-select-shot.mjs）
-  reader: doc.reader,
-  layer: () => activeLayer(),
-};
