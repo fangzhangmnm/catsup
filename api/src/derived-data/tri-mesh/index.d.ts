@@ -1,5 +1,5 @@
-import type { AssetCursor, AssetReader, AssetTouched, Guid } from "../../lib/asset-workpiece/index.ts";
-import type { Json } from "../../lib/undo/index.ts";
+import type { AssetCursor, AssetReader, AssetTouched, Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { Json } from "../../../lib/undo/index.ts";
 /** 一样网格切好的样子。数组照表的行号排（点、面），一张面的东西在它自己那一段里。只读。 */
 export interface DerivedTriMesh {
     /** 点表、面表各有几行（含一步当中暂时死着的行）。 */

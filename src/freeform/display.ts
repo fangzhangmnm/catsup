@@ -3,13 +3,13 @@
 // 交给引擎的几何（切好的那一份 + displayGeometry）、几何读哪几张表 / 哪几列 / 哪几个 property（原来的 PRIMS / READS / smooth_default / definition_type）。
 // 几何现算、不留（和搬之前一样）；第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5）：读名单上照戳留着的 MeshRead（mesh-read.ts）+ 底座的读，不再有切好的那一份。
 // 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了，直接开底座（meshViewOrWhy：只查三圈的列在不在，读不懂的原因问从头建）。
-// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：三角形读这份文档的三角形缓存（src/derived-tri-mesh），不再自己切。
+// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：三角形读这份文档的三角形缓存（src/derived-data/tri-mesh），不再自己切。
 import type { AssetDoc, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import { meshTablesOf } from "../../lib/mesh/index.ts";
 import type { ShapeDisplay } from "../workpiece-view/scene-source.ts";
 import { displayGeometry, READ_COLUMNS } from "./display-geometry.ts";
 import { meshViewOrWhy } from "./kernel/edit-mesh-on-asset.ts";
-import type { DerivedTriMeshes } from "../derived-tri-mesh/index.ts";
+import type { DerivedTriMeshes } from "../derived-data/tri-mesh/index.ts";
 
 /** 四种图元的表：加了、没了、行有增删 = 几何要重拿；每种表里显示读的那几列。 */
 const TABLES: ReadonlyMap<string, ReadonlySet<string>> = (() => {

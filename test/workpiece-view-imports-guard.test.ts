@@ -29,7 +29,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/geometry", "lib/units", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/adaptive", "src/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/workbench", "src/derived-tri-mesh",   // src/derived-tri-mesh = 三角形的缓存（上岸表第 10 件，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、lib/derived 的先例进名单，不是翻译层
+const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/geometry", "lib/units", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/adaptive", "src/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/workbench", "src/derived-data/tri-mesh",   // 三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、lib/derived 的先例进名单，不是翻译层
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
   "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
@@ -539,6 +539,7 @@ describe("大刀第四十六刀：几何算法只认接口", () => {
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十七刀「几何引擎收窄·下」第 ③ 步：自由建模这个模块的边）。
 const FF = "src/freeform";
 const FF_ENTRY = "src/freeform/index.ts";
+const DD = "src/derived-data";
 /** 可以 import 模块的：boot、开发页、命令清单的生成脚本（读注册单里的命令）。测试的夹具（test/）不在扫的范围里。 */
 const FF_IMPORTERS: ReadonlySet<string> = new Set(["src/app/boot.ts", "scripts/engine-view/main.ts", "scripts/gen-commands.mts"]);
 /** 一个 src/freeform 之外的文件里不合模块边界的地方。 */
@@ -550,7 +551,8 @@ function ffBad(f: string, src: string): string[] {
     else if (!FF_IMPORTERS.has(f)) out.push(`${f} → ${to}：只有 boot / 开发页 / 命令清单脚本可以 import 模块（显示、吸附照名字从 document.derived.get 拿）`);
   }
   if (f.startsWith("src/")) {   // 第 ④ 步后一半（手柄定「甲」、挪 / 转 / 缩搬进模块）之后没有例外了
-    for (const { to } of importsOf(f, src)) if (to === "lib/mesh" || to.startsWith("lib/mesh/")) out.push(`${f} → ${to}：认识网格的读法归模块（${FF}）`);
+    // 上岸表第 63 件（2026-11-28 Claude Fable 5.2）：派生数据的做法（src/derived-data/）读真相要问网格小库，放过；按点边面角直接读表照旧不许（经网格小库的 meshTablesOf 读）
+    if (!f.startsWith(DD + "/")) for (const { to } of importsOf(f, src)) if (to === "lib/mesh" || to.startsWith("lib/mesh/")) out.push(`${f} → ${to}：认识网格的读法归模块（${FF}）和派生数据的做法（${DD}）`);
     for (const m of src.matchAll(/\.table\(\s*[^,()]+,\s*["'](point|edge|face|corner)["']/g)) out.push(`${f}：按 ${m[1]} 读表（认识网格的读法归模块）`);
   }
   return out;
@@ -568,6 +570,35 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
     eq(ffBad("src/workpiece-view/x.ts", `const P = r.table(g, "point")!.column("position");`).length, 1);
     eq(ffBad("src/app/boot.ts", `import { FREEFORM } from "../freeform/index.ts";`).length, 0);
     eq(ffBad("src/tools/handles.ts", `const P = r.table(g, "point");`).length, 1);   // 第 ④ 步后一半之后底座的手柄也不许读网格（以前是例外）
+    eq(ffBad("src/derived-data/tri-mesh/x.ts", `import { meshTablesOf } from "../../../lib/mesh/index.ts";`).length, 0);   // 第 63 件：派生数据的做法可以问网格小库
+    eq(ffBad("src/derived-data/tri-mesh/x.ts", `const P = r.table(g, "point");`).length, 1);
+    eq(ffBad("src/derived-data/tri-mesh/x.ts", `import { meshViewOrWhy } from "../../freeform/kernel/edit-mesh-on-asset.ts";`).length, 1);
+  });
+});
+
+// 上岸表第 63 件（2026-11-28 Claude Fable 5.2；user：「三角形的缓存是地基里的派生数据，怎么算它不该由编辑引擎说，也不该靠编辑引擎的底座才读得了表」）。
+// 派生数据（src/derived-data/）是地基那一层：只读元婴的真相和脚下的小库。不 import 编辑引擎（src/freeform）、读的系统（显示、吸附、拾取、选区）、画风、最上面那一层。
+//   「显示、吸附、拾取、选区、画风不 import src/freeform」由上面那一组管（模块之外只有 boot / 开发页 / 命令清单脚本可以 import 它）。
+/** src/derived-data 下一个文件可以 import 的：同一个目录树、这几个小库。别的 = 不合规矩。 */
+const DD_MAY = ["lib/asset-workpiece", "lib/undo", "lib/mesh", "lib/geometry", "lib/units", "lib/exact-math"];
+function ddBad(f: string, src: string): string[] {
+  return importsOf(f, src).flatMap(({ to }) => (to.startsWith(DD + "/") || DD_MAY.some((m) => to === m || to.startsWith(m + "/")) ? [] : [`${f} → ${to}`]));
+}
+describe("上岸表第 63 件：派生数据只读真相和脚下的小库", () => {
+  it("src/derived-data/ 只 import 自己、元婴读的面、撤销库的类型、网格 / 几何 / 单位 / 数学小库", () => {
+    const fs_ = [...files(DD)];
+    eq(fs_.length > 0, true, `${DD} 不在了：这一组一起删`);
+    eq(fs_.flatMap((f) => ddBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "派生数据不认识编辑引擎，也不认识读它的人");
+    eq(fs.existsSync("src/derived-data/tri-mesh/from-mesh.ts"), true, "多边形网格怎么切的做法住在三角形缓存旁边");
+    eq(/from-mesh/.test(fs.readFileSync("src/derived-data/tri-mesh/index.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "缓存本身不认识任何一种几何：不 import 做法");
+  });
+  it("对照：编辑引擎、显示、吸附、文档点得出来；小库、同目录放得过", () => {
+    const f = `${DD}/tri-mesh/x.ts`;
+    eq(ddBad(f, `import { meshViewOrWhy } from "../../freeform/kernel/edit-mesh-on-asset.ts";`).length, 1);
+    eq(ddBad(f, `import type { SnapShape } from "../../snap/shape.ts";`).length, 1);
+    eq(ddBad(f, `import { x } from "../../workpiece-view/index.ts";`).length, 1);
+    eq(ddBad(f, `import type { Document } from "../../../lib/document/index.ts";`).length, 1);
+    eq(ddBad(f, `import { readMesh } from "../../../lib/mesh/index.ts";\nimport { ringTriangles } from "../../../lib/geometry/index.ts";\nimport type { DerivedTriMesh } from "./index.ts";`).join("\n"), "");
   });
 });
 

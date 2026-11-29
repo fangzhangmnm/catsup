@@ -1,4 +1,4 @@
-// src/derived-tri-mesh/index.ts —— 三角形的缓存 derivedTriMesh：一项中间的服务（上岸表第 10 件；名字 user 11-27 定的，总账 1.885）。
+// src/derived-data/tri-mesh/index.ts —— 三角形的缓存 derivedTriMesh：一项中间的服务（上岸表第 10 件；名字 user 11-27 定的，总账 1.885）。
 // created 2026-11-28 by Claude Fable 5.2（user 11-28：「三角形的缓存：显示、吸附、拾取共用一份，只挪点时只补碰到的面」；同日「搬，是一个独立的模块，你看一下大局图应该放哪里，还记得我们说的中间层和官僚吗」）。
 //
 // 这是什么：一样东西的几何「切好的样子」——点在哪（米）、每张面的一圈角、每张面的法向、每张面的三角形。从真相算出来，不进文件、不进撤销记录。
@@ -7,15 +7,17 @@
 // 放在哪、为什么（照 user 11-23 的分法）：它不是哪个建模部门自己的东西，是好几家读的人共用的服务，所以单独一个目录，在大局图「读的一侧」那一排。
 //   · 服务（这里）管：交出去的样子长什么样（DerivedTriMesh）；每样东西留一份；听元婴的账；什么时候整份重算、什么时候叫部门补；登名单、拍照对账；东西不在了放掉。
 //   · 部门交一份插座（TriMeshKind，三件事）：怎么从头切；账上写过的这些算「没关系 / 能补 / 得重来」哪一种；能补时怎么原地补。
-//     自由建模的那一份 = src/freeform/tri-mesh-kind.ts。硬表面接回来时交它自己的一份，样子是同一种、内容各算各的（总账 1.885「两个都用这个」）。
+//     多边形网格的那一份 = ./from-mesh.ts（上岸表第 63 件搬出编辑引擎；这个文件不 import 它）。硬表面接回来时交它自己的一份，样子是同一种、内容各算各的（总账 1.885「两个都用这个」）。
 //   · 这里不认识任何一种几何：不知道表里有哪几列、不知道底座、不知道怎么切面。也不知道编辑态、手势、撤销、戳。
 //   · 没有总调度、没有登记处：哪个部门要用，就拿自己的插座开一份（名单上一种几何一行，叫 DerivedTriMesh:<种类>）。
 //     「什么时候扔」登在名单上（随时能扔）；以后管装卸和性能的那一套从名单上看得到它，不用到这里面来找。
 //
+// 2026-11-28 edited by Claude Fable 5.2（上岸表第 63 件）：从 src/derived-tri-mesh 搬到 src/derived-data/tri-mesh（user 同日定的目录规矩：src/derived-data/<一样派生数据>/，缓存本身和它的做法住一起），内容没动。
+//
 // 读的人只有一个问法 get(g)（外加别人拍「从头算的」照片用的 fresh(g)）。问到才补，不问不花。
 // 交出去的东西（DerivedTriMesh）下一次写表之后就可能被原地改掉：拿到就用，不留着。
-import type { AssetCursor, AssetReader, AssetTouched, Guid } from "../../lib/asset-workpiece/index.ts";
-import type { Json } from "../../lib/undo/index.ts";
+import type { AssetCursor, AssetReader, AssetTouched, Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { Json } from "../../../lib/undo/index.ts";
 
 /** 一样网格切好的样子。数组照表的行号排（点、面），一张面的东西在它自己那一段里。只读。 */
 export interface DerivedTriMesh {

@@ -18,7 +18,7 @@
 //   自己那套邻接（两个点 → 边的 Map、环上位置 → 边、边 → 面）换成名单上照戳留着的 MeshRead 里的成批数组（mesh-read.ts）；三角形和法向问中层（kernel/face-geometry.ts 的
 //   faceTriangles / faceNormal，对着底座的读 MeshView）；位置、标记、藏没藏当场读表。和改之前画出来不一样的只有设计第六节那一处：四边形、凸的多边形固定从第一个角扇（凹的才换）。
 //   每次算完不留：位置换成米、每个环上位置的点、每张面的三角形，都是这一趟里的草稿。
-// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点的位置（米）、每张面的一圈、法向、三角形不再自己算，读三角形的缓存（src/derived-tri-mesh，和能吸的样子同一份）；
+// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点的位置（米）、每张面的一圈、法向、三角形不再自己算，读三角形的缓存（src/derived-data/tri-mesh，和能吸的样子同一份）；
 //   这里只剩显示自己的事：藏没藏、扇内法向（平滑）、照材质分段、线。三角形的绕向由切面的函数保证，这里不再对调。
 // 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了——直接开底座（MeshView），只查三圈的列在不在（不在 = 读不懂，原因问 buildAdjacency）。
 //   每张面的一圈角 = view.ringCorners；环上位置的边 = 角起头的那条边（corner.edge；面上的每条边边表里都有一行，所以没有「补出来的边」了）；
@@ -26,7 +26,7 @@
 import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
 import { MESH_COLUMNS, type MeshTables } from "../../lib/mesh/index.ts";
 import type { MeshView } from "./kernel/edit-mesh.ts";
-import type { DerivedTriMesh } from "../derived-tri-mesh/index.ts";
+import type { DerivedTriMesh } from "../derived-data/tri-mesh/index.ts";
 import { acos, cos, hypot } from "../../lib/exact-math/index.ts";
 
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
@@ -51,7 +51,7 @@ const bad = (detail: string): { readonly kind: "unreadable"; readonly detail: st
 const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给；view = 同一样东西的底座的读（kernel/edit-mesh-on-asset.ts meshViewOrWhy；
- *  读不懂 = 原因那一句）；tris = 同一样东西此刻的三角形缓存（src/derived-tri-mesh；读不懂 = 原因那一句）。不抛：什么毛病都交回 unreadable。 */
+ *  读不懂 = 原因那一句）；tris = 同一样东西此刻的三角形缓存（src/derived-data/tri-mesh；读不懂 = 原因那一句）。不抛：什么毛病都交回 unreadable。 */
 export function displayGeometry(geo: MeshTables, smoothDefault: unknown, view: MeshView | string, tris: DerivedTriMesh | string): DisplayResult {
   try { return compute(geo, smoothDefault, view, tris); } catch (e) {
     // 照规矩走不到这里（下面每一样先查过）；真走到了也不往外抛，交回读不懂、说是什么
@@ -79,7 +79,7 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
     mode = s.mode; deg = s.angle;
   }
   const cosMin = cos((deg * Math.PI) / 180) - 1e-12;
-  // ---- 点在哪、每张面的一圈、法向、三角形：都读三角形的缓存（src/derived-tri-mesh；个数太大、坐标不是有限的数在那里查过）
+  // ---- 点在哪、每张面的一圈、法向、三角形：都读三角形的缓存（src/derived-data/tri-mesh；个数太大、坐标不是有限的数在那里查过）
   const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge");
   const P = tm.position, st = { start: tm.ringStart }, rc = tm.ringCorner, cpr = tm.ringPoint, nR = rc.length, N = tm.normal;
   // 每个环上位置在哪张面、起头的那条边（问底座）：这一趟的草稿

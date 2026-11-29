@@ -2,8 +2,8 @@ import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Json } from "../../lib/undo/index.ts";
 import type { SnapShape } from "../snap/shape.ts";
 import type { SnapShapes } from "../snap/cache.ts";
-import type { DerivedTriMesh, DerivedTriMeshes } from "../derived-tri-mesh/index.ts";
-/** 读不出来（不是认识的种类、几何读不懂）= null。tris = 这样东西的三角形（src/derived-tri-mesh：留着的那一份，或者从头算的一份）。 */
+import type { DerivedTriMesh, DerivedTriMeshes } from "../derived-data/tri-mesh/index.ts";
+/** 读不出来（不是认识的种类、几何读不懂）= null。tris = 这样东西的三角形（src/derived-data/tri-mesh：留着的那一份，或者从头算的一份）。 */
 export declare function snapShapeOf(reader: AssetReader, asset: Guid, tris: (g: Guid) => DerivedTriMesh | string): SnapShape | null;
 type AddPerAsset = <V>(name: string, spec: {
     compute(reader: AssetReader, guid: Guid): V;

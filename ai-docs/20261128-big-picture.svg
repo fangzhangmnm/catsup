@@ -229,11 +229,11 @@
 <rect x="1305.6" y="1702.0" width="454.4" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1319.6" y="1722.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="1319.6" y="1755.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">三角形的缓存</text>
-<text x="1319.6" y="1773.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/derived-tri-mesh 1 个 134 行</text>
+<text x="1319.6" y="1773.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/derived-data/tri-mesh 2 个 290 行</text>
 <text x="1319.6" y="1800.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一样东西的几何切好的样子只留一份，显示、吸附、拾取都问它；在名单</text>
 <text x="1319.6" y="1819.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">上登记着。</text>
-<text x="1319.6" y="1838.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只挪点时只补碰到的面。每个建模部门交一份「怎么切、怎么补」（现在</text>
-<text x="1319.6" y="1857.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只有自由建模的）。</text>
+<text x="1319.6" y="1838.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只挪点时只补碰到的面。「多边形网格怎么切、怎么补」的做法和缓存住</text>
+<text x="1319.6" y="1857.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一起，只读元婴的真相和小库，不靠编辑引擎。</text>
 <rect x="1305.6" y="1899.0" width="454.4" height="237.0" rx="8" fill="#dff1df" stroke="#d0342c" stroke-width="2.5"/>
 <text x="1319.6" y="1919.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">不是服务 · 谁都能用</text>
 <text x="1319.6" y="1952.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">共用的小库</text>

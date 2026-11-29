@@ -4,9 +4,9 @@ import type { Tool } from "../tools/tool.ts";
 import type { DerivedEditTimeSpec, Rule } from "../../lib/asset-workpiece/index.ts";
 import { openShapeDisplay } from "./display.ts";
 import { openSnapShapes } from "./snap-shape.ts";
-import { openDerivedTriMeshes } from "../derived-tri-mesh/index.ts";
+import { openDerivedTriMeshes } from "../derived-data/tri-mesh/index.ts";
 type AddPerAsset = Parameters<typeof openSnapShapes>[0]["addPerAsset"];
-/** derived 钩子拿到的 src 里这个模块用的那几样：读的面、照戳留一份、开账、名单（三角形的缓存 src/derived-tri-mesh 用后两样；上岸表第 10 件，edited 2026-11-28 by Claude Fable 5.2）。 */
+/** derived 钩子拿到的 src 里这个模块用的那几样：读的面、照戳留一份、开账、名单（三角形的缓存 src/derived-data/tri-mesh 用后两样；上岸表第 10 件，edited 2026-11-28 by Claude Fable 5.2）。 */
 type DerivedSrc = {
     readonly reader: AssetReader;
     readonly addPerAsset: AddPerAsset;

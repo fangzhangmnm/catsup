@@ -13,8 +13,8 @@ import { STRUCTURE } from "./kernel/edit-mesh-on-asset.ts";
 import type { DerivedEditTimeSpec, Rule } from "../../lib/asset-workpiece/index.ts";
 import { openShapeDisplay } from "./display.ts";
 import { openSnapShapes } from "./snap-shape.ts";
-import { openDerivedTriMeshes } from "../derived-tri-mesh/index.ts";
-import { FREEFORM_TRI_MESH } from "./tri-mesh-kind.ts";
+import { openDerivedTriMeshes } from "../derived-data/tri-mesh/index.ts";
+import { MESH_TRI_MESH } from "../derived-data/tri-mesh/from-mesh.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./tools/transform.ts";
 import { ERASE_TOOL } from "./tools/erase.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
@@ -24,7 +24,7 @@ import { KNIFE_TOOL } from "./tools/knife.ts";
 
 // 注册单的形状照 document 的注册单写（新的线里别处不许 import lib/document，类型也不许）：命令 + derived 钩子（钩子拿到的 src 有 reader 和 addPerAsset）。
 type AddPerAsset = Parameters<typeof openSnapShapes>[0]["addPerAsset"];
-/** derived 钩子拿到的 src 里这个模块用的那几样：读的面、照戳留一份、开账、名单（三角形的缓存 src/derived-tri-mesh 用后两样；上岸表第 10 件，edited 2026-11-28 by Claude Fable 5.2）。 */
+/** derived 钩子拿到的 src 里这个模块用的那几样：读的面、照戳留一份、开账、名单（三角形的缓存 src/derived-data/tri-mesh 用后两样；上岸表第 10 件，edited 2026-11-28 by Claude Fable 5.2）。 */
 type DerivedSrc = { readonly reader: AssetReader; readonly addPerAsset: AddPerAsset } & Parameters<typeof openDerivedTriMeshes>[0];
 export interface FreeformRegistration {
   readonly name: string;
@@ -46,7 +46,7 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],
     derived(src: DerivedSrc) {
-      const tris = openDerivedTriMeshes(src, "mesh", FREEFORM_TRI_MESH);   // 三角形的缓存（服务在 src/derived-tri-mesh，这里交自由建模的插座）：名单上 DerivedTriMesh:mesh；显示和能吸的样子读同一份
+      const tris = openDerivedTriMeshes(src, "mesh", MESH_TRI_MESH);   // 三角形的缓存和「多边形网格怎么切」的做法都在 src/derived-data/tri-mesh（上岸表第 63 件搬出编辑引擎；登记先留在这张注册单，第 65 件挪）：名单上 DerivedTriMesh:mesh；显示和能吸的样子读同一份
       return { ShapeDisplay: openShapeDisplay(src.reader, tris), SnapShapes: openSnapShapes(src, tris) };
     },
   }),

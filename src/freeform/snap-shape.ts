@@ -4,7 +4,7 @@
 // 第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5）：不再读切好的那一份（删了），改从公共服务出——名单上的 MeshRead（每张面的一圈角）+ 底座的读 + 中层的
 //   faceTriangles / faceNormal（和显示同一个函数：吸得到的 = 画出来的）；位置、藏没藏当场读表。样子自己的形状这一回不改。
 // 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了——直接开底座（meshViewOrWhy，只查三圈的列在不在）；每张面的一圈角问底座。
-// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点在哪、每张面的一圈、法向、三角形读三角形的缓存（src/derived-tri-mesh，和显示同一份），不再自己开底座、自己切；
+// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点在哪、每张面的一圈、法向、三角形读三角形的缓存（src/derived-data/tri-mesh，和显示同一份），不再自己开底座、自己切；
 //   这里只剩样子自己的事：藏没藏、线段、每张面的平面和平不平、把行号换成样子里的号。
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Json } from "../../lib/undo/index.ts";
@@ -13,9 +13,9 @@ import { COPLANAR_TOL_DEFAULT } from "../../lib/exact-math/vec3.ts";
 import type { SnapShape } from "../snap/shape.ts";
 import type { SnapShapes } from "../snap/cache.ts";
 import { markerOf } from "./display-geometry.ts";
-import type { DerivedTriMesh, DerivedTriMeshes } from "../derived-tri-mesh/index.ts";
+import type { DerivedTriMesh, DerivedTriMeshes } from "../derived-data/tri-mesh/index.ts";
 
-/** 读不出来（不是认识的种类、几何读不懂）= null。tris = 这样东西的三角形（src/derived-tri-mesh：留着的那一份，或者从头算的一份）。 */
+/** 读不出来（不是认识的种类、几何读不懂）= null。tris = 这样东西的三角形（src/derived-data/tri-mesh：留着的那一份，或者从头算的一份）。 */
 export function snapShapeOf(reader: AssetReader, asset: Guid, tris: (g: Guid) => DerivedTriMesh | string): SnapShape | null {
   switch (reader.find(asset, ["definition_type"])) {   // 照路读（大刀第四十三刀：照戳留着的时候拿到的是窄的读法，整份 JSON 不给读）
     case "mesh": return meshShape(reader, asset, tris(asset));
