@@ -10,6 +10,9 @@
 # edited 2026-11-28 晚 by Claude Opus 5.5（验收上岸表第 9–15 件）：照 main 的 5527a3a1（v0.19.115，新程序上开发版）重画；红框改成标「下午那张图之后变的」；
 #   数全部重数过，数法统一 = .ts、不含测试（以前那版的数法没留下，所以有几格的数和以前差一点不代表改过，比如画画）。
 # edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
+# edited 2026-11-29 by Claude Fable 5.2：整张图重排（user：「元婴里面是有一个顺序的，下面不知道上面，然后文件库，壳都和元婴没关系，放在别的地方」「derived data和中间服务也没分开来」「元婴右边是derived data，然后他们上面是中间服务，再上面是系统，再上面是用户态，然后最下面是壳和文件库和各种utility」；最下面的壳 = PWA 容器，用户态的壳 = app 壳）。
+#   元婴和派生数据里面的上下次序 = 代码里的 import（不算测试）；格子里的行数没有重数，拿掉了；红框红字（「上一张图之后变的」）拿掉了，▲ 那几条并进正文。
+import re
 from html import escape
 from pathlib import Path
 
@@ -56,15 +59,11 @@ def box_lines(b, w):
     inner = w - 28
     rows = [(b["title"], 17, "#1b1b1b", True)]
     if b.get("where"):
+        b["where"] = re.sub(r"（[^）]*(是|时)[^）]*）|\s*\d+ 个(?: [\d,]+ 行)?|\s*[\d,]+ 行", "", b["where"])  # 行数没重数，不画
         rows += [(l, 12, "#555", False) for l in wrap(b["where"], 12, inner)]
     rows.append(None)
-    for p in b.get("body", []) + b.get("more", []):  # more = 以前那张图标红、这次没变的，照普通字画
+    for p in b.get("body", []) + b.get("more", []) + b.get("new", []):
         rows += [(l, 13, "#1b1b1b", False) for l in wrap(p, 13, inner)]
-    for p in b.get("new", []):
-        first = True
-        for l in wrap("▲ " + p, 13, inner):
-            rows.append((l if first else "　" + l, 13, CHANGED, False))
-            first = False
     if b.get("design"):
         rows.append(None)
         rows += [(l, 12.5, "#1f5fa8", False) for l in wrap(b["design"], 12.5, inner)]
@@ -81,8 +80,7 @@ def box_height(b, w):
 def draw_box(b, x, y, w, h):
     fill, stroke, tag = STATUS[b["status"]]
     dash = ' stroke-dasharray="6 4"' if b["status"] == "none" else ""
-    sw = 2.5 if b.get("new") else 1.3
-    sc = CHANGED if b.get("new") else stroke
+    sw, sc = 1.3, stroke
     svg.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="8" fill="{fill}" stroke="{sc}" stroke-width="{sw}"{dash}/>')
     label = b.get("tag", tag)
     text(x + 14, y + 20, label, 11.5, stroke, True)
@@ -126,7 +124,7 @@ def arrow(y, label):
 # ───────────────────────── 图的内容 ─────────────────────────
 
 ENTRY = [
-    dict(status="yellow", title="壳（新的页面）", span=1.15,
+    dict(status="yellow", title="app 壳（新的页面）", span=1.15,
          where="src/app 里新页面那部分 · 工作台 src/interface/workbench 2 个 159 行",
          body=["能用：画布、转视角、工具栏、撤销重做、提示行、吸附的标记和锁轴线、工具选项条、落定后的小窗。",
                "「现在编辑到哪一层」决定元婴的行号反查给谁留着：落定、撤销、重做之后，别的东西的都放掉；只在一处说，和手势无关。",
@@ -146,7 +144,7 @@ ENTRY = [
          where="src/player 9 个 1,164 行",
          body=["旧的线里有：走进模型看、手柄和头显的输入、固定步进的走路。",
                "新的线没接，也没有设计。"]),
-    dict(status="grey", title="旧的壳和旧的程序", span=0.85, tag="旧的线 · 线上在用",
+    dict(status="grey", title="旧的 app 壳和旧的程序", span=0.85, tag="旧的线 · 线上在用",
          where="src/app 其余的 · 老的编辑器 src/editor 151 个 21,512 行",
          body=["线上的正式版还是它；新程序的包不打它、一行不改。"],
          new=["开发版从 v0.19.115 起不再是它（新程序已经合进主线）。"]),
@@ -155,8 +153,8 @@ ENTRY = [
 ENGINES = [
     dict(status="yellow", title="自由建模", span=1.6,
          where="src/freeform 45 个 10,605 行（下午那张图时 39 个 9,356 行）",
-         body=["里面三层：操作（ops，一个操作一个文件，只叫底座）→ 底座（「编辑网格」这个接口，两份实现：接表的、纯内存的）→ 表。",
-               "底座的十六个底层动作都照 Blender；网格 = 点、边、角、面四张表：真相 5 列 + 给编辑用的派生 1 列，反查问元婴。"],
+         body=["命令（commands）和操作（ops，一个操作一个文件）。操作只叫下面中间服务那一层的「编辑网格」接口，不认识 asset。",
+               "网格 = 点、边、角、面四张表，真相六列；反查问元婴。"],
          new=["二十三条命令，全部照 Blender 4.5 的源码写在新的底层动作上：新建、移动点（带软选择）、变换、挤出、插入、倒边、倒点、刀（一张刀网，可以跨面）、环切、删除（含只删不清）、删松散的、溶解、有限溶解、溶解退化的、合并点、塌缩、按距离合并、补面、边的标记、翻面、选成环、扩选、缩选。",
               "倒角是 Blender bmesh_bevel.cc 逐个函数搬的：角上的细分圆顶、全部截面和宽度量法、斜接、夹住重叠。",
               "到老内核的 import = 0：凹面切三角也是自己的了（耳切 + 翻边）。",
@@ -191,7 +189,7 @@ READ = [
          body=["照内部库的边界写。里面有 VR 的两只眼睛画面，新页面没开；材质只有架子。"]),
 ]
 
-MIDDLE = [
+DERIVED = [
     dict(status="green", title="名单：派生数据都登记在这", span=1.3, where="src/derived-data/subscribers.ts（DerivedDataSubscribers），基类 base.ts",
          body=["登记的就是派生数据本身（继承基类 DerivedData 的才收）。每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把每一样留着的全部扔掉。不进文件。"],
          more=["行号反查不是派生数据，不上名单、没有照片；历史作废、全部扔掉时 document 顺手叫工件把它整个放掉。引擎手里显卡上的那一份不是派生数据，不上名单，由乱走的测试比；选中的标记暂时不上名单，等它接基类。"]),
@@ -215,15 +213,11 @@ MIDDLE = [
     dict(status="green", title="屏幕索引", where="src/derived-data/screen-index 263 行",
          body=["吸附的世界的下游：每一份摆放的点、线段、三角形、面按屏幕上的格子登记，指针来问时只看附近的格。吸附和拾取共用。",
                "听吸附的世界、相机（壳放进来的参数，带戳）。相机动了整份重建；世界动了只重建变了的那几份。相机的形状自己定，不认识指针帧。"]),
-    dict(status="green", title="共用的小库", tag="不是服务 · 谁都能用", where="lib/mesh 119 行 · 数学库 src/utilities/exact-math 4 个 984 行 · 几何算法 src/utilities/geometry 3 个 163 行 · 度量衡 src/utilities/units 11 行 · 编辑器场景 63 行",
-         body=["网格认得出 / 认不出；向量和精确的几何判断；一圈点的法向和切三角（吃普通数组）；文件里点的位置是什么单位（只在度量衡说一次）。",
-               "过渡：老的属性规矩 src/attr 260 行、旧的场景 src/scene 2,323 行。"],
-         new=["数学库多了带种子的随机数（每台机器一样）；精确的二维定向判断对外开放了。"]),
 ]
 
 YUAN_TOP = [
     dict(status="green", title="文档的口", where="src/document-model/document 2 个 561 行 · 命令的登记 235 行",
-         body=["一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步。各模块交来的登记（命令、规矩、算出来的数据）在这里装起来。宽读窄写，自己不存东西。"]),
+         body=["一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步。各模块交来的登记（命令、规矩、派生数据）在这里装起来。宽读窄写，自己不存东西。"]),
     dict(status="green", title="工件", span=1.25, where="src/document-model/asset-workpiece 1,154 行（11-27 是 882）· 底层的命令 207 行",
          body=["一样东西 = JSON + 表 + 字节；落定前过规矩。"],
          more=["不认识「编辑态」（11-29 退役）：网格的真相六列都进文件、进撤销；内置列删不掉。",
@@ -240,9 +234,6 @@ YUAN_BOTTOM = [
          body=["定义、部件、主人；部件不重号、不许摆出圈；九条部件的命令；实例表。"]),
     dict(status="green", title="管引用", where="src/document-model/dependency 4 个 308 行",
          body=["「什么是引用」只在这里说；整批改指；找孤儿。"]),
-    dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", where="src/document-model/catsup-file 7 个 695 行 · 二进制的排法 5 个 853 行",
-         body=["存、开一个包：JSON + 数组 + 原样的字节。格式号 12，对旧文件零兼容。",
-               "已知有七种状态做得出来却存不出去。"]),
 ]
 
 RULES = ("命令就是原子 · 号只在两次写之间有效 · 真相和派生分开：派生的不进文件、不进撤销记录 · 存储只跟改动量成正比，"
@@ -255,38 +246,60 @@ TESTS = [
          new=["11-28 晚：全套 572 条全过、0 红，墙上 22 秒；新命令都带上了公共乱走（文档版和内存版对拍）。截图探针七个，开头收成一份共用的。"]),
 ]
 
+
+SERVICES = [
+    dict(status="green", title="「编辑网格」接口（几何的中间层）", tag="归法没确认 · 见图下的问题",
+         where="src/freeform/kernel（edit-mesh.ts 是接口；两份实现：接表的 edit-mesh-on-asset、纯内存的 edit-mesh-in-memory）",
+         body=["十六个底层动作，都照 Blender。接口不懂 asset，实现才懂；接口成批。自由建模的操作只认这个接口。",
+               "现在住在自由建模的目录里，只有自由建模一家在用。"]),
+    dict(status="none", title="还有哪些算中间服务", tag="没定",
+         body=["代码里现在没有一个叫中间服务的目录。别的候选和各自的事实写在图下面的问题里，等你定了再画进来。"]),
+]
+
+BOTTOM = [
+    dict(status="green", title="PWA 容器", where="service-worker.js · src/app/pwa-shell.ts",
+         body=["离线缓存、更新、装到主屏。和元婴没有关系。"]),
+    dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", span=1.3,
+         where="src/document-model/catsup-file · 二进制的排法 src/utilities/binary-layout",
+         body=["存、开一个包：JSON + 数组 + 原样的字节。格式号 12，对旧文件零兼容。已知有七种状态做得出来却存不出去。",
+               "代码里的事实：它 import 工件、容器和撤销、派生数据里的「没存的清单」；元婴里只有最上面的文档的口 import 它。目录还在 src/document-model 下面。"]),
+    dict(status="green", title="小库（utility）", tag="谁都能用", span=1.3,
+         where="src/utilities/exact-math、geometry、units、binary-layout · lib/mesh · lib/editor-scene",
+         body=["向量和精确的几何判断、带种子的随机数；一圈点的法向和切三角；文件里点的位置是什么单位；网格认得出 / 认不出（真相六列的单子现在在 lib/mesh）。",
+               "过渡的老库：src/attr、src/scene。"]),
+]
+
+def pick(lst, key):
+    return next(b for b in lst if key in b["title"])
+
 # ───────────────────────── 排版 ─────────────────────────
 
 body_w = W - 2 * PAD
+DOWN, UP = "#2b62b8", "#c2571a"
 y = 50
 text(PAD, y, "三维：大局图", 30, bold=True)
-text(PAD + 200, y, "2026-11-28 晚 · 自由建模的操作和零碎（上岸表第 9–15 件）做完、新程序上开发版之后", 17, "#444")
+text(PAD + 200, y, "2026-11-29 · 照五层重排：用户态 / 系统 / 中间服务 / 元婴和派生数据 / 最底下的 PWA 容器、文件库、小库", 17, "#444")
 y += 28
-text(PAD, y, "主线 main 的 5527a3a1（新程序已合进主线，开发版 v0.19.115 = 新程序；正式版还是旧程序）· 给人看大局用，和代码不一致时信代码", 13.5, "#444")
+text(PAD, y, "主线 main 的 b8e48776（v0.19.120）· 给人看大局用，和代码不一致时信代码 · 只画现在是什么样，要做的事不在图上", 13.5, "#444")
 y += 22
-text(PAD, y, "格子第二行 = 那个目录的文件数和行数（不算测试），只是指路，不代表分量 · 蓝字 = 有多少设计 · 这张图只画现在是什么样，要做的事不在图上", 13.5, "#444")
+text(PAD, y, "格子第二行 = 目录，只是指路 · 蓝字 = 有多少设计 · 元婴和派生数据里面的上下次序 = 代码里谁 import 谁（不算测试）：下面的不 import 上面的", 13.5, "#444")
 y += 18
 lx = PAD
-for k in ["green", "yellow", "orange", "grey"]:
+for k in ["green", "yellow", "grey", "none"]:
     fill, stroke, tag = STATUS[k]
     dash = ' stroke-dasharray="4 3"' if k == "none" else ""
     svg.append(f'<rect x="{lx}" y="{y}" width="18" height="18" rx="4" fill="{fill}" stroke="{stroke}"{dash}/>')
     text(lx + 25, y + 14, tag, 13)
     lx += 40 + tw(tag, 13)
-svg.append(f'<rect x="{lx}" y="{y}" width="18" height="18" rx="4" fill="#fff" stroke="{CHANGED}" stroke-width="2.5"/>')
-text(lx + 25, y + 14, "红框、红字 ▲ = 11-28 下午那张图（八件事做完）之后变了的", 13, CHANGED)
-y += 30
-svg.append(f'<line x1="{PAD}" y1="{y + 9}" x2="{PAD + 36}" y2="{y + 9}" stroke="#2b62b8" stroke-width="3"/>')
-text(PAD + 44, y + 14, "蓝色往下：让它做一件事", 13, "#2b62b8")
-svg.append(f'<line x1="{PAD + 230}" y1="{y + 9}" x2="{PAD + 266}" y2="{y + 9}" stroke="#c2571a" stroke-width="3"/>')
-text(PAD + 274, y + 14, "橙色往上：结果传回来（元婴报哪里变了 → 照账补、重画 → 画面回到页面）", 13, "#c2571a")
-y += 44
-
-DOWN, UP = "#2b62b8", "#c2571a"  # 照 11-27 那张图：蓝往下 = 让它做一件事，橙往上 = 结果传回来
+svg.append(f'<line x1="{lx}" y1="{y + 9}" x2="{lx + 36}" y2="{y + 9}" stroke="{DOWN}" stroke-width="3"/>')
+text(lx + 44, y + 14, "蓝色往下：让它做一件事", 13, DOWN)
+lx += 230
+svg.append(f'<line x1="{lx}" y1="{y + 9}" x2="{lx + 36}" y2="{y + 9}" stroke="{UP}" stroke-width="3"/>')
+text(lx + 44, y + 14, "橙色往上：结果传回来", 13, UP)
+y += 50
 
 
 def vflow(x, y0, y1, color, label, anchor):
-    """一根竖箭头，从 y0 指到 y1（y1 < y0 = 往上）；字在箭头旁边。"""
     up = y1 < y0
     svg.append(f'<line x1="{x}" y1="{y0}" x2="{x}" y2="{y1 + (8 if up else -8)}" stroke="{color}" stroke-width="3"/>')
     tip = f"M {x - 7} {y1 + 10} L {x} {y1} L {x + 7} {y1 + 10} Z" if up else f"M {x - 7} {y1 - 10} L {x} {y1} L {x + 7} {y1 - 10} Z"
@@ -295,79 +308,117 @@ def vflow(x, y0, y1, color, label, anchor):
     text(tx, (y0 + y1) / 2 + 5, label, 13, color, anchor=anchor)
 
 
-def stack(boxes, x, w, y):
-    """一列格子竖着排；返回总高。"""
-    y0 = y
-    for b in boxes:
-        h = box_height(b, w)
-        draw_box(b, x, y, w, h)
-        y += h + GAP
-    return y - y0 - GAP
+def between(y, down, up):
+    vflow(PAD + 70, y + 4, y + 40, DOWN, down, "start")
+    vflow(W - PAD - 70, y + 40, y + 4, UP, up, "end")
+    return 50
 
 
-section_title(y, "人怎么进来动手", "不管从哪种方式进来，改数据都只经命令这一个入口；做不成就说一句，什么都不变")
+def layers(rows, x, w, y, note):
+    """一层一排，从上往下画；排与排之间写一行小字。返回画到的 y。"""
+    for k, r in enumerate(rows):
+        if k:
+            text(x + w / 2, y + 13, note, 11.5, "#777", anchor="middle")
+            y += 20
+        y += row(r, x, w, y)
+    return y
+
+
+# ① 用户态
+section_title(y, "① 用户态", "人从这里进来。改数据只经命令这一个入口；做不成就说一句，什么都不变")
 y += 14
 y += row(ENTRY, PAD, body_w, y)
-vflow(PAD + 70, y + 4, y + 44, DOWN, "改：命令进编辑引擎，一条命令就是一个原子", "start")
-vflow(W - PAD - 70, y + 44, y + 4, UP, "画好的画面显示在页面上；工具要点中什么、吸到哪也问读的系统", "end")
-y += 52
+y += between(y, "命令进各家系统", "画面回到页面；工具要点中什么、吸到哪也问系统")
 
-# 同一层的各家系统：编辑的、读的，各是一家，互不依赖、之间没有箭头（user 11-28 晚纠正：编辑和显示是同层的不同系统）
-section_title(y + 10, "各家系统：同一层，互不依赖", "编辑的和读的各是一家；独有的知识住在自己里面，对外只交一份登记（命令、规矩、算出来的数据、工具）；谁也不经过谁")
+# ② 系统
+section_title(y + 10, "② 系统：同一层，互不依赖", "编辑的和读的各是一家；独有的知识住在自己里面；谁也不经过谁")
 y += 24
-sys_top = y
-inner_x, inner_w = PAD + 16, body_w - 32
+top = y
+ix, iw = PAD + 16, body_w - 32
 y += 30
-text(inner_x, y - 8, "编辑引擎：改数据（只经命令、只经元婴写）", 15, "#1b1b1b", True)
-y += row(ENGINES, inner_x, inner_w, y) + 30
-text(inner_x, y - 8, "读的系统：显示、吸附（只读，不写）", 15, "#1b1b1b", True)
-y += row(READ, inner_x, inner_w * 0.62, y) + 16
-svg.append(f'<rect x="{PAD}" y="{sys_top}" width="{body_w}" height="{y - sys_top}" rx="12" fill="none" stroke="#2a62b8" stroke-width="2" stroke-dasharray="8 5"/>')
+text(ix, y - 8, "编辑的：改数据（只经命令、只经元婴写）", 15, "#1b1b1b", True)
+y += row(ENGINES, ix, iw, y) + 30
+text(ix, y - 8, "读的：显示、吸附（只读，不写）", 15, "#1b1b1b", True)
+y += row(READ, ix, iw * 0.62, y) + 16
+svg.append(f'<rect x="{PAD}" y="{top}" width="{body_w}" height="{y - top}" rx="12" fill="none" stroke="#2a62b8" stroke-width="2" stroke-dasharray="8 5"/>')
+y += between(y, "系统叫中间服务，也直接读写元婴、直接读派生数据", "元婴每次写完报一份账（哪样东西的哪里被写过）")
 
-# 底下两样并排：左 = 元婴，右 = 算出来的数据（中间服务）。各家系统两样都直接读（user 11-28 深夜：「各家系统应该同时读元婴和derived data」）
-HGAP = 96
-LW = body_w * 0.68
-RX, RW = PAD + LW + HGAP, body_w - LW - HGAP
-band = y
-vflow(PAD + 70, band + 6, band + 62, DOWN, "命令：改数据只有经元婴这一条路", "start")
-vflow(PAD + LW - 70, band + 62, band + 6, UP, "元婴每次写完报一份账（哪样东西的哪里被写过）；各家直接读真相、照账重画", "end")
-vflow(RX + 50, band + 62, band + 6, UP, "各家直接问算出来的数据", "start")
-y += 74
-
-section_title(y + 10, "元婴：保证文件模型的正确性（不管几何对不对）", "")
-text(RX, y + 10, "算出来的数据：中间服务", 21, "#1b1b1b", True)
+# ③ 中间服务
+section_title(y + 10, "③ 中间服务", "在元婴和派生数据上面、系统下面")
 y += 24
-text(PAD, y + 4, "lib/ 里除去名单和共用小库约 9,200 行（下午那张图之后没变）· 加一个口、改一个名字都要你批 · 从下往上一层搭一层", 13, "#555")
-for k, l in enumerate(wrap("从元婴的真相算出来，不进文件、不进撤销记录；照元婴报的账补；谁要就来问。", 13, RW)):
-    text(RX, y + 4 + 18 * k, l, 13, "#555")
-y += 44
-frame_top = y
-yin = y + 16
-yi_x, yi_w = PAD + 16, LW - 32
-yin += row(YUAN_TOP, yi_x, yi_w, yin) + GAP
-yin += row(YUAN_BOTTOM, yi_x, yi_w, yin) + 14
-for l in wrap("几条全局的规矩：" + RULES, 13.5, yi_w - 20):
-    yin += 20
-    text(yi_x + 10, yin, l, 13.5, "#5a3d00")
-yin += 16
-svg.append(f'<rect x="{PAD}" y="{frame_top}" width="{LW}" height="{yin - frame_top}" rx="12" fill="none" stroke="#6b4fa0" stroke-width="2.5"/>')
-mid_h = stack(MIDDLE, RX, RW, frame_top)
-# 横着的橙箭头：元婴报账 → 算出来的数据照账补
-ay = frame_top + 120
+y += row(SERVICES, PAD, body_w * 0.62, y)
+y += between(y, "写：只有经元婴这一条路", "读：元婴的真相、派生数据")
+
+# ④ 元婴（左）和派生数据（右）
+HGAP = 90
+LW = body_w * 0.42
+RX, RW = PAD + LW + HGAP, body_w - LW - HGAP
+section_title(y + 10, "④ 元婴", "")
+text(PAD + 110, y + 10, "保证文件模型的正确性（不管几何对不对）· 加一个口、改一个名字都要你批", 13, "#555")
+text(RX, y + 10, "④ 派生数据", 21, "#1b1b1b", True)
+text(RX + 150, y + 10, "从真相算出来，不进文件、不进撤销记录；扔了只会慢，不会错", 13, "#555")
+y += 26
+ftop = y
+YUAN = YUAN_TOP + YUAN_BOTTOM
+yuan_rows = [
+    [pick(YUAN, "文档的口")],
+    [pick(YUAN, "部件和展开")],
+    [pick(YUAN, "管引用"), dict(status="green", title="底层的命令", where="src/document-model/asset-commands", body=["建、删、改一样东西的那几条命令；登记在命令的登记里。"])],
+    [dict(status="green", title="命令的登记", where="src/document-model/command-registry", body=["一条命令登记名字、说明、参数的样子、程序；查参数的样子只在这一处。"])],
+    [pick(YUAN, "工件")],
+    [pick(YUAN, "容器和撤销")],
+]
+for r in yuan_rows:
+    for b in r:
+        b.pop("span", None)
+yend = layers(yuan_rows, PAD + 16, LW - 32, ftop + 16, "▲ 上面的 import 下面的；下面的不知道上面的") + 16
+svg.append(f'<rect x="{PAD}" y="{ftop}" width="{LW}" height="{yend - ftop}" rx="12" fill="none" stroke="#6b4fa0" stroke-width="2.5"/>')
+
+base = dict(status="green", title="基类和名单", where="src/derived-data/base.ts（DerivedData）· subscribers.ts（DerivedDataSubscribers）· unkeyed.ts",
+            body=pick(DERIVED, "名单")["body"] + pick(DERIVED, "名单")["more"])
+four = pick(DERIVED, "部件图")
+four["body"] = four["body"] + ["这一格里：实例化物体的表的上游是部件图，别的三样只读元婴。"]
+der_rows = [
+    [pick(DERIVED, "屏幕索引")],
+    [pick(DERIVED, "吸附的世界")],
+    [pick(DERIVED, "吸附对象"), pick(DERIVED, "交给显示的三角形和线")],
+    [four, pick(DERIVED, "三角形的缓存"), pick(DERIVED, "摆放表")],
+    [base],
+]
+for r in der_rows:
+    for b in r:
+        b.pop("span", None)
+four["span"] = 1.6
+dend = layers(der_rows, RX + 16, RW - 32, ftop + 16, "▲ 上面的从下面的算出来") + 16
+svg.append(f'<rect x="{RX}" y="{ftop}" width="{RW}" height="{dend - ftop}" rx="12" fill="none" stroke="#3d7a3d" stroke-width="2.5"/>')
+# 元婴 → 派生数据：报账
+ay = ftop + 150
 x0, x1 = PAD + LW + 8, RX - 8
 svg.append(f'<line x1="{x0}" y1="{ay}" x2="{x1 - 8}" y2="{ay}" stroke="{UP}" stroke-width="3"/>')
 svg.append(f'<path d="M {x1 - 10} {ay - 7} L {x1} {ay} L {x1 - 10} {ay + 7} Z" fill="{UP}"/>')
 text((x0 + x1) / 2, ay - 26, "报账", 13, UP, anchor="middle")
 text((x0 + x1) / 2, ay - 10, "照账补", 13, UP, anchor="middle")
-y = max(yin, frame_top + mid_h) + 40
+# 元婴里 import 派生数据的几处：照实写
+ny = ay + 40
+for l in wrap("代码里的事实：元婴也 import 派生数据——工件拿着名单；管引用用依赖图；部件和展开用部件图、实例化物体的表（摆不出圈那条规矩问部件图）。", 11.5, HGAP - 12):
+    text(x0 - 2, ny, l, 11.5, "#777")
+    ny += 15
+y = max(yend, dend, ny) + 24
+for l in wrap("几条全局的规矩：" + RULES, 13.5, body_w - 20):
+    text(PAD + 10, y, l, 13.5, "#5a3d00")
+    y += 20
+y += 30
+
+# ⑤ 最底下
+section_title(y, "⑤ 最底下：PWA 容器、文件库、小库", "和元婴没有上下关系，单放在这里")
+y += 14
+y += row(BOTTOM, PAD, body_w, y) + 40
 
 section_title(y, "测试", "")
 y += 14
 y += row(TESTS, PAD, body_w * 0.5, y) + 30
 
-text(PAD, y, "旁注：lib 46 个 10,540 行 · src 675 个 102,647 行（其中旧的画画 23,200、老的编辑器 21,500、老的两个内核 11,200）· 数法 = .ts、不含测试，2026-11-28 晚在 main 的 5527a3a1 上数的。", 12.5, "#555")
-y += 20
-text(PAD, y, "没画的：要做的事（在上岸之前那张表里）、讨论的细节（在计划页和列的登记册里）。画的人：Claude Opus 5.5，2026-11-28（晚上重画一次）；生成脚本 = ai-docs/20261128-big-picture.gen.py。", 12.5, "#555")
+text(PAD, y, "没画的：要做的事（在上岸之前那张表里）、讨论的细节。生成脚本 = ai-docs/20261128-big-picture.gen.py；这一版的排法：Claude Fable 5.2，2026-11-29。", 12.5, "#555")
 y += 30
 
 H = int(y)

@@ -50,6 +50,8 @@
 |---|---|---|
 | 存储 | 硬盘上的格式：一份 `.catsup` 里怎么放 | |
 | 工件（workpiece） | 我们加工的全部东西。硬盘上是 `workpiece` 文件夹；内存里是它的镜像，也是那一份真相 | |
+| app 壳（shell） | 页面上接人的那一层：画布、工具栏、菜单、面板。在用户态。以前的文档里单说「壳」的，指的是它（user 2026-11-29 定名；edited by Claude Fable 5.2） | 壳 |
+| PWA 容器 | 离线缓存、service worker、更新、装到主屏那一套（`service-worker.js`、`src/app/pwa-shell.ts`）。在最底下，和元婴没有关系。以前叫「PWA 壳」（user 2026-11-29 定名；edited by Claude Fable 5.2） | PWA 壳 |
 | 工作台（workbench） | 壳手里的一个登记处（一张键的表）：视角（编辑器相机）、工具、面板、参考窗这些。在工件之外：不能撤销、不标脏，存盘时顺手带上；本文件、本机、本库三种家（user 11-20、11-21、11-26）。新的线里还没做 | |
 | asset（资源） | 有 GUID 的一样东西。包里一个以 GUID 命名的文件夹 | resource |
 | 定义（definition） | asset 的一种：可以挂 properties 和 geometry，可以被摆出来 | 实体、prefab |
