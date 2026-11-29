@@ -30,7 +30,7 @@ describe("第二十三刀测试第 4 条：TestColumnSums 进公共随机走", (
     walkDocument({ make: (x) => (d = maker([...x, columnSums()])), seeds: [3], steps: 150, actions: COLUMN_SUMS_ACTIONS, calls: lowCall });
     const p = d!.derived.photos().find((x) => x.name === "TestColumnSums");
     assert(p !== undefined && p.error === null, "名单上有它");
-    const rows = p!.snapshot as [string, [string, number, unknown][], unknown][];
+    const rows = (p!.snapshot as { all: [string, [string, number, unknown][], unknown][] }).all;   // 派生数据的照片：一个键一格，这张表只有一份（键 all）
     assert(rows.some((x) => x[1].length > 0), `有表：${J(rows).slice(0, 200)}`);
     assert(rows.some((x) => x[2] !== null), `有字节：${J(rows).slice(0, 200)}`);
   });

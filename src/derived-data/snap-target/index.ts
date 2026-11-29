@@ -106,7 +106,7 @@ class Targets extends DerivedData<Guid, SnapTarget | null> {
   readonly #r: AssetReader;
   readonly #kinds: Readonly<Record<string, SnapTargetKind>>;
   constructor(src: Src, kinds: Readonly<Record<string, SnapTargetKind>>) {
-    super("SnapTarget", src.derived, { discard: "anytime" });
+    super("SnapTarget", src.derived);
     const r = this.#r = src.reader;
     this.#kinds = kinds;
     const all = Object.values(kinds);

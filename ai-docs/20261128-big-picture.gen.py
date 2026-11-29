@@ -192,11 +192,11 @@ READ = [
 ]
 
 MIDDLE = [
-    dict(status="green", title="名单：算出来的表都登记在这", span=1.3, where="src/document-model/derived 180 行，加各层自己建的表",
-         body=["只引元婴最底下（撤销）那一层的类型，不认识任何东西的意思。名单上每一行交「怎么重建、坏没坏、现在的样子、从头算的样子」，开发时每一步对一遍。不进文件。"],
-         more=["每一行多记一样「什么时候扔」：一直留着（谁引用谁、谁摆着谁、改过没存的）/ 出了编辑态就扔（派生列）/ 随时能扔（实例表、吸附、显示）。名单只登记，不替人扔。行号反查不上名单，由 document 另外拿着。"]),
-    dict(status="green", title="部件图、依赖图", where="src/derived-data/part-graph 2 个、dependency-graph 1 个",
-         body=["谁的部件摆着谁、谁指着谁，各几次。继承派生数据的基类，问到才数、才照账补；摆不出圈那条规矩问部件图。"]),
+    dict(status="green", title="名单：派生数据都登记在这", span=1.3, where="src/derived-data/subscribers.ts（DerivedDataSubscribers），基类 base.ts",
+         body=["登记的就是派生数据本身（继承基类 DerivedData 的才收）。每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把每一样留着的全部扔掉。不进文件。"],
+         more=["行号反查、编辑态的列不是派生数据，不上名单，由 document 另外拿着（照旧每一步对一遍）。显示交给引擎的那一份、选中的标记暂时不上名单，等它们接基类。"]),
+    dict(status="green", title="部件图、依赖图、实例化物体的表、没存的清单", where="src/derived-data/part-graph、dependency-graph、instanced-objects、unsaved-assets",
+         body=["元婴里面原来手写的四样，现在都继承基类：问到才算、才照账补。摆不出圈那条规矩问部件图；实例表的细账（哪几行生了、死了、变了）留在它自己里面。"]),
     dict(status="green", title="三角形的缓存", where="src/derived-data/tri-mesh 2 个 290 行",
          body=["一样东西的几何切好的样子只留一份，显示、吸附、拾取都问它；在名单上登记着。",
                "只挪点时只补碰到的面。「多边形网格怎么切、怎么补」的做法和缓存住一起，只读元婴的真相和小库，不靠编辑引擎。"]),

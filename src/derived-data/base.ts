@@ -8,6 +8,8 @@
 //      （机制：名单上的两张照片，「留着的」和「从头算的」，开发时比对。）
 //   ② 扔了只会慢，不会错：任何一份、任何时候被扔掉，下一次问到重算，读的人看不出差别。谁的正确要靠「它一直在」，谁就用错了。
 //   这两条是前提，不是分类：不满足的不许继承这个基类。
+//   整份从头算只在这几个时候（上岸表第 93 件，user 11-29：「整份重算……不应该换了之后更频繁」）：第一次问到；补的时候抛了 / 交 false；「怎么翻」抛了；
+//   子类自己把这一份标成 rebuild；名单的 rebuild()（历史作废）。平时的写只走 patch。
 // 生命周期 = 在多大范围里存在（同一场讨论）：
 //   · 一个函数里做完就丢的 = 局部变量，用不着这个基类（判据：活过一次函数调用、而且中间输入可能被别人改，才需要派生数据）；
 //   · 只在一段时间里要的（一个手势、编辑某一层）= 谁要谁建一个，用完叫 close；
@@ -72,18 +74,8 @@ export interface DerivedDataMark<K> {
 /** 算的时候读别的派生数据用它：平时 = 上游留着的那一份；拍「从头算的」照片时 = 上游也从头算的。 */
 export type DerivedDataRead = <K2, V2>(from: DerivedData<K2, V2>, key: K2) => V2;
 
-/** 什么时候扔（照名单的词；名单只登记，不替人扔）。 */
-export type DerivedDataDiscard = "never" | "leaveEditTime" | "anytime";
-/** 名单上的一行（形状照 document 的名单收的那一个写；这一层不 import 名单的库）。全仓派生数据这一边只在这里写一次。 */
-export interface DerivedDataListedRow {
-  rebuild(): void;
-  readonly fault: { readonly error: unknown } | null;
-  readonly discard: DerivedDataDiscard;
-  snapshot(): Json;
-  scratch(): Json;
-}
-/** 名单：登记一行，交回拿掉这一行的函数。名字重了 = 抛（名单自己抛）。 */
-export interface DerivedDataList { add(name: string, row: DerivedDataListedRow): () => void }
+/** 名单（DerivedDataSubscribers 就是一个）：登记的是派生数据本身，交回拿掉这一行的函数。名字重了 = 抛（名单自己抛）。 */
+export interface DerivedDataList { add(derived: DerivedData<any, any>): () => void }   // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const RANK: Readonly<Record<Exclude<DerivedDataDirt, "gone">, number>> = { clean: 0, patch: 1, rebuild: 2 };
 const DIRTS: readonly string[] = ["clean", "patch", "rebuild", "gone"];
@@ -104,10 +96,9 @@ export abstract class DerivedData<K, V> implements DerivedDataInput<DerivedDataK
   #open = true;
 
   /** name = 名单上的名字。 */
-  protected constructor(name: string, list: DerivedDataList, opts: { readonly discard: DerivedDataDiscard }) {
+  protected constructor(name: string, list: DerivedDataList) {
     if (typeof name !== "string" || !name) throw new Error("DerivedData: name is a non-empty string (its name on the derived list)");
-    if (!list || typeof list.add !== "function") throw new Error(`DerivedData ${name}: list has add(name, row)`);
-    if (!opts || typeof opts.discard !== "string") throw new Error(`DerivedData ${name}: opts is { discard }`);
+    if (!list || typeof list.add !== "function") throw new Error(`DerivedData ${name}: list has add(derived)`);
     this.#name = name;
     const one = (key: K, dirt: DerivedDataDirt): void => {
       if (!DIRTS.includes(dirt)) throw new Error(`DerivedData ${name}: dirt is one of ${DIRTS.join(" / ")}`);
@@ -123,14 +114,7 @@ export abstract class DerivedData<K, V> implements DerivedDataInput<DerivedDataK
       all: (dirt: DerivedDataDirt): void => { for (const key of [...this.#kept.keys()]) one(key, dirt); },
       kept: (key: K): boolean => this.#kept.has(key),
     });
-    const self = this;
-    this.#unlist = list.add(name, {
-      rebuild: () => this.#dropAll(),
-      get fault() { return self.#fault; },
-      discard: opts.discard,
-      snapshot: () => this.#shot((key) => this.#get(key)),
-      scratch: () => this.#shot((key) => this.fromScratch(key)),
-    });
+    this.#unlist = list.add(this);
   }
 
   // ───── 子类说的两件事
@@ -149,6 +133,18 @@ export abstract class DerivedData<K, V> implements DerivedDataInput<DerivedDataK
   protected abstract photo(value: V): Json;
   /** 名单的照片里这一份的名字（照片照它排）。缺省 String(key)。 */
   protected keyName(key: K): string { return String(key); }
+
+  // ───── 名单要的五样（名单登记的就是这个对象；上岸表第 93 件，2026-11-29：不再另拼一行，「承重」「什么时候扔」两栏拿掉了）
+  /** 名单上的名字。 */
+  get name(): string { return this.#name; }
+  /** 补的时候、翻账的时候第一次出的错（null = 没出过）。只读，不清。 */
+  get fault(): { readonly error: unknown } | null { return this.#fault; }
+  /** 留着的全部扔掉（下一次问到从头算）；下游 = 全部动过。 */
+  rebuild(): void { this.#dropAll(); }
+  /** 拍照：留着的每一份现在的样子（先取账、该补的补）。 */
+  snapshot(): Json { return this.#shot((key) => this.#get(key)); }
+  /** 拍照：留着的每一份，从输入从头算的样子（不动留着的）。 */
+  scratch(): Json { return this.#shot((key) => this.fromScratch(key)); }
 
   // ───── 基类替每一样做的
   /** 这一份现在的。 */

@@ -85,7 +85,7 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
   /** 每份切好的样子 → 部门算它的时候顺手留下、补的时候用的东西。样子没人拿着了，这一条跟着没。 */
   readonly #state = new WeakMap<DerivedTriMesh, S>();
   constructor(name: string, src: { readonly reader: AssetReader; subscribeChanges(want: { readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList }, kind: TriMeshKind<S>) {
-    super(name, src.derived, { discard: "anytime" });
+    super(name, src.derived);
     const r = this.#r = src.reader;
     this.#kind = kind;
     this.listen({ subscribe: () => src.subscribeChanges({ tables: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {

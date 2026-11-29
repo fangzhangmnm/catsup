@@ -7,11 +7,11 @@ import type { Call } from "../src/document-model/undo/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
-import { walkDocument, deepLook, gid, pid, SCENE, type ScriptStep } from "./document-walk-kit.ts";
+import { walkDocument, deepLook, gid, pid, SCENE, heldChecksOf, type ScriptStep } from "./document-walk-kit.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { inspectDocument } from "../src/document-model/document/index.ts";
 import { memoryFiles } from "../src/document-model/catsup-file/index.ts";
-import { DerivedList } from "../src/document-model/derived/index.ts";
+import { DerivedDataSubscribers } from "../src/derived-data/subscribers.ts";
 import { InstanceTables } from "../src/document-model/expansion/index.ts";
 import { look } from "./document-walk-kit.ts";
 
@@ -62,7 +62,7 @@ function placementsOf5(d: Document): Map<string, readonly number[]> {
 }
 const where = (a: string, b: string) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at ${i}: was …${a.slice(Math.max(0, i - 120), i + 80)}… now …${b.slice(Math.max(0, i - 120), i + 80)}…`; };
 const P = (...ps: number[]) => ps.map(pid).join("/");
-const selectionPhoto = (d: Document, name: string) => { const p = d.derived.photos().find((x) => x.name === name); return p ? J(p.snapshot) : "none"; };
+const selectionPhoto = (d: Document, name: string) => { const p = heldChecksOf(d).find((x) => x.name === name); return p ? J(p.snapshot()) : "none"; };   // 选中的标记不上名单了（上岸表第 93 件），照文档从乱走的夹具拿
 
 let was5 = new Map<string, readonly number[]>(), rootWas = -1, ids5: number[] = [], selWas = "";
 let base7 = "", base9 = "";
@@ -199,7 +199,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     void track;
     walkDocument({ make: maker, seeds: [56], steps: 0, opening: OPENING, script, roundTripEvery: 4 });
     eq(doc !== null, true, "ran");
-    const still = [...seen].filter(([k, v]) => v.size < 2).map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
+    const still = [...seen].filter(([k, v]) => v.size < 2 && k !== "RowReferrers")   /* RowReferrers 拍的是「不在编辑态的东西身上剩下的反查」，没毛病时永远是空的（2026-11-28） */.map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
     eq(still.join("\n"), "", "rows on the list that never changed during the run");
   });
   // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（src/document-model/catsup-file/file.ts:117，什么都没写）——
@@ -219,7 +219,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const det = (x: Document) => J(x.derived.photos().find((p) => p.name === "derivedEditTime:definitions")?.snapshot ?? "none");
     eq(det(e), det(d), "the derivedEditTime columns rebuilt at reopening = the ones kept before saving");
     // 名单从头来过：测试自己另开一份名单（document 不交 rebuild），两个根的表各记下活着的 id，全部重来
-    const list = new DerivedList(), tables = new InstanceTables({ reader: e.reader, subscribeChanges: (w) => e.subscribeChanges(w), derived: list });
+    const list = new DerivedDataSubscribers(), tables = new InstanceTables({ reader: e.reader, subscribeChanges: (w) => e.subscribeChanges(w), derived: list });
     const ts = [gid(1), gid(2)].map((g) => tables.of(g));
     const alive = (t: (typeof ts)[number]) => { const c = t.columns(), out: number[] = []; for (let s = 0; s < c.size; s++) if (c.alive[s]) out.push(c.id(s) as unknown as number); return out; };
     const was = ts.map(alive), photosBefore = J(list.photos().map((p) => [p.name, p.snapshot]));

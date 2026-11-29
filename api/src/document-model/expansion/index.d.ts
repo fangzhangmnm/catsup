@@ -7,7 +7,7 @@ export { PartGraph, type PartReads, type PartSource } from "../../derived-data/p
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";
 export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
 export { registerPartCommands } from "./part-commands.ts";
-export { InstanceTables, type InstancedObjects, type InstanceId, type InstanceChanges, type InstanceCursor, type InstanceColumns } from "./instances.ts";
+export { InstanceTables, type InstancedObjects, type InstanceId, type InstanceChanges, type InstanceCursor, type InstanceColumns } from "../../derived-data/instanced-objects/index.ts";
 /** 一样东西的部件，照先后。这样东西不在 = 空的。读出来的是活的：不许留、不许改。 */
 export declare function partsOf(r: AssetReader, guid: Guid): readonly PartItem[] | "unreadable";
 export interface ExpandedObject {

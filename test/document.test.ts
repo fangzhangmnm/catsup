@@ -10,6 +10,7 @@
 // 三、modifyPreviousCommand；四、rollbackToMark；五、拖动的样子；六、runGesture；七、历史和修改门；八、file 只转手。
 // 第 8 条：存出去（freeze 全部）→ inspectDocument → open；摆出圈的包 = 不带部件那张登记单写出来再存（包里的字节不手改）。
 // 第 9 条：一个测试里写的小 blob，撤销对调它时它叫作废；再登记两张测试的表（一张数自己被重算几次，一张重算就抛），看 onBroken 交来的。
+import { TestRow } from "./derived-kit.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc, AssetReader } from "../src/document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
@@ -296,8 +297,8 @@ function blobDoc(blob: VoidingBlob, counted: { n: number }, bomb: { on: boolean 
       r.define({ name: "blob.bump", doc: "test: add one inside the test blob", tier: "low", params: {}, run: (_w, p) => { blob.add(p, 1); } });
     },
     derived: (src) => {
-      src.derived.add("TestCounter", { rebuild: () => { counted.n++; }, fault: null, discard: "anytime", snapshot: () => null, scratch: () => null });
-      src.derived.add("TestBomb", { rebuild: () => { throw new Error("test: bomb"); }, fault: null, discard: "anytime", snapshot: () => null, scratch: () => null });
+      new TestRow("TestCounter", src.derived, () => { counted.n++; });
+      new TestRow("TestBomb", src.derived, () => { throw new Error("test: bomb"); });
       return {};
     },
   };
@@ -319,9 +320,9 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
     eq(heard.length, 1, "onBroken 叫了一次"); eq(gone.length, 0, "退订了的不叫");
     const b = heard[0];
     eq(b.who, "blobs"); assert(/test: this record cannot be swapped/.test(b.why), `why 带得出来（${b.why}）`);
-    eq(J(b.derived.map((t) => t.name)), J(["DependencyGraph", "PartGraph", "TestBomb", "TestCounter", "UnsavedAssets"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在；文件库的 UnsavedAssets 第二十二刀起上名单）");
-    eq(J(b.derived.map((t) => t.error === null)), J([true, true, false, true, true]), "抛的那张记下了，别的重算成了");
-    eq((b.derived[2].error as Error).message, "test: bomb");
+    eq(J(b.derived.map((t) => t.name)), J(["DependencyGraph", "Instances", "PartGraph", "RowReferrers", "TestBomb", "TestCounter", "UnsavedAssets"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在；文件库的 UnsavedAssets 第二十二刀起上名单）");
+    eq(J(b.derived.map((t) => t.error === null)), J([true, true, true, true, false, true, true]), "抛的那张记下了，别的重算成了");
+    eq((b.derived[4].error as Error).message, "test: bomb");
     eq(counted.n, 1, "数的那张正好重算了一次（排在抛的那张后面也照做）");
     eq(J(b.problems), "[]", "规矩从头查：没有问题"); eq(b.problemsError, null, "查成了");
     const le = e!.listenerErrors ?? [];
@@ -353,14 +354,14 @@ describe("第二十二刀测试第 2 条：规矩说明自己问名单上的哪�
   const asking = (asks: unknown): Registration => ({ name: "test-asks", rules: () => [{ name: "test-asks-rule", asks: asks as readonly string[], check: () => [] }] });
   it("自带的三张登记单装得起来；no-place-loop 写着它问 PartGraph", () => {
     const d = make();
-    eq(J(d.derived.list().map((x) => [x.name, x.discard])), J([["DependencyGraph", "never"], ["PartGraph", "never"], ["UnsavedAssets", "never"]]), "名单：依赖图、部件图、改过的名单（行号反查不上名单）");
+    eq(J(d.derived.list().map((x) => x.name)), J(["DependencyGraph", "Instances", "PartGraph", "RowReferrers", "UnsavedAssets"]), "名单上四样派生数据，加上 document 另外拿着的行号反查");
     const STD = STANDARD_REGISTRATIONS.find((r) => r.name === "parts")!;
     const rules = STD.rules!(() => { throw new Error("not asked here"); });
     eq(J(rules.map((r) => [r.name, r.asks ?? null])), J([["part-guid-unique", null], ["no-place-loop", ["PartGraph"]]]), "只有 no-place-loop 问表");
   });
   it("问一张不在的表 = 建文档抛、打开也抛；asks 不是清单 = 抛；问名单上的 = 装得起来", async () => {
     const e2 = threw(() => make([...STANDARD_REGISTRATIONS, asking(["NoSuchTable"])]));
-    assert(e2 !== null && /rule test-asks-rule asks the derived NoSuchTable, which is not on the list \(on the list: DependencyGraph, PartGraph, UnsavedAssets\)/.test(e2.message), `问不在的：${e2?.message}`);
+    assert(e2 !== null && /rule test-asks-rule asks the derived NoSuchTable, which is not on the list \(on the list: DependencyGraph, Instances, PartGraph, UnsavedAssets\)/.test(e2.message), `问不在的：${e2?.message}`);
     const e3 = threw(() => make([...STANDARD_REGISTRATIONS.filter((r) => r.name !== "parts"), asking(["PartGraph"])]));
     assert(e3 !== null && /asks the derived PartGraph, which is not on the list/.test(e3.message), `不带部件那张登记单时问 PartGraph：${e3?.message}`);
     const e4 = threw(() => make([...STANDARD_REGISTRATIONS, asking("PartGraph")]));

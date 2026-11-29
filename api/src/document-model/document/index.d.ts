@@ -4,7 +4,8 @@ import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts"
 import { type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
-import { type DerivedList, type Discard, type Listed, type Photo } from "../derived/index.ts";
+import type { DerivedDataPhoto, DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
+import type { DerivedData } from "../../derived-data/base.ts";
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
 export interface Registration {
     readonly name: string;
@@ -29,7 +30,7 @@ export interface DerivedSource {
     readonly reader: AssetReader;
     subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription;
     onChanges(fn: (c: AssetChanges) => void): () => void;
-    readonly derived: DerivedList;
+    readonly derived: DerivedDataSubscribers;
 }
 /** 自带的三张登记单交出来的读法。 */
 export interface DocumentDerived {
@@ -132,19 +133,19 @@ export interface Document {
     readonly dependency: DepReads;
     readonly parts: PartReads;
     readonly file: Omit<CatsupFile, "workpiece">;
-    /** 算出来的表的名单（转手）：list 每行一样；photos = 每张表拍两张（第二十二刀第 3 节）。
-     *  add（大刀第四十三刀）：肉身自己算的数据也登记进同一张名单，devChecks 开着时每次发布照样比。 */
+    /** 派生数据的名单（转手 DerivedDataSubscribers），加上 document 另外拿着的那几行（编辑态的列、行号反查：不是 DerivedData，不上名单；上岸表第 93 件）。
+     *  list / photos 两样都交、照名字排；photos = 每一行拍两张（第二十二刀第 3 节）。
+     *  add（大刀第四十三刀）：肉身自己的派生数据建的时候登记进同一张名单（只收 DerivedData），devChecks 开着时每次发布照样比。 */
     readonly derived: {
         list(): readonly {
             readonly name: string;
-            readonly discard: Discard;
             readonly fault: {
                 readonly error: unknown;
             } | null;
         }[];
-        photos(): readonly Photo[];
-        /** 登记一张表（五样，同名单的合同）。名字重了 = 抛。交回拿掉这一行的函数。 */
-        add(name: string, listed: Listed): () => void;
+        photos(): readonly DerivedDataPhoto[];
+        /** 登记一样派生数据（它建的时候自己叫）。名字重了 = 抛。交回拿掉这一行的函数。 */
+        add(derived: DerivedData<any, any>): () => void;
         /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。 */
         get(name: string): unknown;
     };
@@ -155,7 +156,7 @@ export interface Document {
     /** 开一本「哪些东西的哪里被写过」的账（工件的 subscribeChanges，want 原样往下传；第二十三刀第 2 节）。 */
     subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription;
     onBroken(fn: (e: Broken) => void): () => void;
-    /** 这个根的实例化物体的表（第五十二刀；一个根一张，第一次问才建，名单上一行 Instances:<根>；根不在工件里了，下一次问别的根时放掉）。没有登记单交 instances = 抛。 */
+    /** 这个根的实例化物体的表（第五十二刀；一个根一张，第一次问才建，名单上一行 Instances、照片里一个根一格；根不在工件里了，下一次问别的根时放掉）。没有登记单交 instances = 抛。 */
     instances(root: Guid): InstancedObjects;
 }
 /** 新建一份空的文档。 */

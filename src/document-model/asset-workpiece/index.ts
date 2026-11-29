@@ -1,6 +1,6 @@
 // src/document-model/asset-workpiece/index.ts —— 三维的工件（大刀第四刀第 5 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；第五、七、八、九、十五、十六刀改过（edited 2026-11-23）；第十七刀加算出来的表的名单（derived）、load 记进账（edited 2026-11-24）。
-// 只 import src/document-model/undo/index.ts 和 src/document-model/derived/index.ts。这一层只说数据的话：清单只说写过哪里，算出来的表各开一本账（subscribeChanges()）；
+// 只 import src/document-model/undo/index.ts 和 src/derived-data/subscribers.ts（派生数据的名单；上岸表第 93 件之前是 src/document-model/derived/index.ts）。这一层只说数据的话：清单只说写过哪里，算出来的表各开一本账（subscribeChanges()）；
 //   JSON 里的意思（哪里指着哪一样、改指）在 src/document-model/dependency。保留的键对外叫 RESERVED_KEYS。
 // 一份工件里有很多样东西：一样 = GUID + 类型 + 一份 JSON，可以带几张表（按 domain 分），可以带一个 blob。
 // 存法（统筹定的）：四个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ tables（稠密数组，表名 <GUID>/<domain>）/
@@ -28,7 +28,7 @@
 //   它们是给「照戳留一份」用的，那一套退役之后没人用。想知道哪里动过 = 订阅变动（subscribeChanges）这一种。
 
 import { Arrays, Blobs, Gestures, JsonStore, RangedBytes, RefusedError, Workpiece, show } from "../undo/index.ts";
-import { DerivedList } from "../derived/index.ts";
+import { DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
 import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 
 /** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
@@ -658,10 +658,10 @@ export class AssetWorkpiece {
   readonly gestures: Gestures<AssetWriter>;
   readonly history: History;
   /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
-  readonly derived = new DerivedList();
-  /** 行号反查（document 拿着；不是给上面用的口）：dropAll = 两步之间把建着的反查全扔掉（一步开着 = 什么都不做）；
-   *  strayTables = 两步之间还建着反查、又不在编辑态的表（应当是空的；一步开着 = 空的）。 */
-  readonly _rowReferrers: { dropAll(): void; strayTables(): readonly string[] };
+  readonly derived = new DerivedDataSubscribers();
+  /** 不是 DerivedData、所以不上名单，由 document 另外拿着的几行（上岸表第 93 件；不是给上面用的口）：按类型的编辑态的列 derivedEditTime:<类型>（第 95 件退役）、
+   *  行号反查 RowReferrers。每行照老名单的样子：rebuild = 历史作废时叫；snapshot / scratch = 两张照片，document 的开发检查比。 */
+  readonly _heldByDocument: readonly { readonly name: string; rebuild(): void; snapshot(): Json; scratch(): Json }[];
   /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
   readonly load: {
     asset(guid: Guid, doc: AssetDoc): void;
@@ -827,7 +827,8 @@ export class AssetWorkpiece {
         inner.notes.load(guid, notes as Json);
       },
     });
-    // 第 62 刀：名单上按类型一行：拍照 = 现在表里的；从头算 = build 的。两边一样东西一样东西对（照 guid 排）
+    const held: { readonly name: string; rebuild(): void; snapshot(): Json; scratch(): Json }[] = [];
+    // 第 62 刀：按类型一行（上岸表第 93 件起不上名单，document 另外拿着）：拍照 = 现在表里的；从头算 = build 的。两边一样东西一样东西对（照 guid 排）
     for (const [type, sp] of det) {
       const shot = (built: boolean): Json => {
         const r = this.reader, out: Record<string, Json> = {};
@@ -846,15 +847,18 @@ export class AssetWorkpiece {
         }
         return out;
       };
-      this.derived.add(`derivedEditTime:${type}`, { rebuild: () => {}, fault: null, discard: "leaveEditTime", snapshot: () => shot(false), scratch: () => shot(true) });
+      held.push(Object.freeze({ name: `derivedEditTime:${type}`, rebuild: () => {}, snapshot: () => shot(false), scratch: () => shot(true) }));
     }
     // 容器的行号反查（谁指着这一行）不上名单（上岸表第 93 件，2026-11-29 Claude Fable 5.2；user：「行号反查不上 DerivedList，由 document 另外拿着」）：
     //   它是容器在写的路上维护的索引，不是继承 DerivedData 的派生数据。只给在编辑态的东西留着，出编辑态、落定、撤销、重做之后别的都扔掉。
-    //   它对不对由容器自己的开发检查比；document 拿着 _rowReferrers：历史作废时叫 dropAll，开发检查里看 strayTables 是不是空的。
-    this._rowReferrers = Object.freeze({
-      dropAll: (): void => { if (!this.#wp.open) inner.tables._revDropWhere(() => true); },
-      strayTables: (): readonly string[] => (this.#wp.open ? [] : inner.tables._revBuilt().filter((t) => !this.#editingTable(t))),
-    });
+    //   它对不对由容器自己的开发检查比；这一行只看「不在编辑态的东西身上还建着没有」：现在的 = 两步之间还建着反查、又不在编辑态的表；从头算的 = 没有。一步之内不查。
+    held.push(Object.freeze({
+      name: "RowReferrers",
+      rebuild: (): void => { if (!this.#wp.open) inner.tables._revDropWhere(() => true); },
+      snapshot: (): Json => (this.#wp.open ? [] : inner.tables._revBuilt().filter((t) => !this.#editingTable(t))),
+      scratch: (): Json => [],
+    }));
+    this._heldByDocument = Object.freeze(held);
   }
 
   /** 门：交回原因 = 不让，null = 让。只拦算改过的（写，和改过的那一条历史的撤销重做）。

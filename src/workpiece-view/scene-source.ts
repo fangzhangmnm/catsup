@@ -205,18 +205,22 @@ export class AssetSceneSource implements SceneSource {
   }
 }
 
-/** 名单上的一行（形状照 document 的 derived.add 收的那一个写；新的线里别处不许 import src/document-model/document）。 */
-interface HeldRow { rebuild(): void; readonly fault: null; readonly discard: "anytime"; snapshot(): HeldJson; scratch(): HeldJson }
-/** 引擎手里的那一份进名单（大刀第四十五刀）：一个视图一行，名字带视图（name）。
+/** 引擎手里的那一份的对照（大刀第四十五刀）：一个视图一份，名字带视图（name）。
  *  snapshot = 先叫引擎把账上的拿完（每帧开头那一下），再问它手里每份形状的摘要；
- *  scratch = 现在从头问这一层每份形状该是什么（放置零个的引擎会放掉，不算），拍同样的摘要；
- *  rebuild = 叫引擎全部重拿。乱走时名单自动对照：看住的是整条路——这一层把账翻成「哪几份要重拿」、引擎照着重拿。交回拿掉这一行的函数。 */
-export function listEngineHeld(doc: { readonly derived: { add(name: string, row: HeldRow): () => void } }, name: string, src: SceneSource, engine: HeldSource): () => void {
+ *  scratch = 现在从头问这一层每份形状该是什么（放置零个的引擎会放掉，不算），拍同样的摘要。
+ *  上岸表第 93 件（edited 2026-11-29 by Claude Fable 5.2；user：三种不是 DerivedData 的老行「用甲，保持旧行为就行」）：它不是 DerivedData，名单不收，所以不再上名单——
+ *  历史作废时叫引擎全部重拿，改成听 document 现成的 onBroken；两张照片交给拿着这个对象的人自己比（乱走的测试在比；文档的开发检查暂时不比它）。
+ *  第 96 件它接基类之后再回名单。dispose = 不再听。 */
+export interface HeldCheck { readonly name: string; snapshot(): HeldJson; scratch(): HeldJson; dispose(): void }
+export function listEngineHeld(doc: { onBroken(fn: () => void): () => void }, name: string, src: SceneSource, engine: HeldSource): HeldCheck {
   if (!engine || typeof engine.takeSource !== "function" || typeof engine.refetchSource !== "function" || typeof engine.held !== "function") throw new Error(`listEngineHeld ${name}: engine has takeSource(), refetchSource() and held()`);
-  return doc.derived.add(name, {
-    rebuild() { engine.refetchSource(); }, fault: null, discard: "anytime",
+  if (!doc || typeof doc.onBroken !== "function") throw new Error(`listEngineHeld ${name}: doc has onBroken()`);
+  const off = doc.onBroken(() => { engine.refetchSource(); });
+  return Object.freeze({
+    name,
     snapshot() { engine.takeSource(); return engine.held(); },
     scratch() { return heldFromScratch(src); },
+    dispose() { off(); },
   });
 }
 function heldFromScratch(src: SceneSource): Held {

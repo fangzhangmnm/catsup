@@ -34,11 +34,9 @@ const wordsIn = (src: string) => GONE.filter(([re]) => re.test(src)).map(([, w])
 const twoMoments = (o: object) => ["settled", "now"].filter((k) => k in o);
 
 describe("大刀第十六刀测试第 7 条：守卫（带对照）", () => {
-  it("src/document-model/derived 只 import src/document-model/undo 的类型", () => {
-    const files = sources("src/document-model/derived");
-    assert(files.includes("src/document-model/derived/index.ts"), "扫到了");
-    for (const f of files) eq(J(badImports(fs.readFileSync(f, "utf8"))), "[]", f);
-    eq(J(badImports(`import type { JsonTouched } from "../undo/index.ts";\nimport type {\n  Json,\n} from "../undo/json.ts";`)), "[]", "对照：src/document-model/undo 的类型（单行、多行）");
+  it("派生数据的基类、名单、次数表只 import 撤销库的类型和彼此（上岸表第 93 件：老的 src/document-model/derived 退役，名单搬到 src/derived-data/subscribers.ts）", () => {
+    const ok = (f: string, src: string) => badImports(src).filter((x) => !(f.endsWith("subscribers.ts") && /from "\.\/base\.ts"/.test(x)) && !/import type [^;]* from "\.\.\/document-model\/undo\/index\.ts"/.test(x));
+    for (const f of ["src/derived-data/base.ts", "src/derived-data/subscribers.ts", "src/derived-data/pair-counts.ts"]) eq(J(ok(f, fs.readFileSync(f, "utf8"))), "[]", f);
     eq(badImports(`import { JsonStore } from "../undo/index.ts";`).length, 1, "对照：src/document-model/undo 的值");
     eq(badImports(`import type { Guid } from "../asset-workpiece/index.ts";`).length, 1, "对照：别的库的类型");
     eq(badImports(`import "../undo/index.ts";`).length, 1, "对照：只为副作用");

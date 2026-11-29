@@ -6,10 +6,14 @@
 // 这份名单登记进工件的名单，叫 UnsavedAssets（大刀第二十二刀第 1 节；「承重」一栏上岸表第 93 件拿掉了）：rebuild = 存档点上的和现在在的每样东西重查一遍；
 //   拍照 = 和存档点不一样的 GUID（照字符串排好）；scratch 同样的查法现算一份、不动名单。喂法不变（照旧听发布）。
 //   文件关了：两张照片都交 null（这张表不在了）、rebuild 什么都不做（统筹 11-25）。edited 2026-11-25 by Claude Opus 5.5（Catsup小弟）
+// 上岸表第 93 件（edited 2026-11-29 by Claude Fable 5.2）：这份名单搬成一样派生数据 src/derived-data/unsaved-assets（继承 DerivedData），这里只递两个问法、
+//   每次发布之后告诉它「这次碰过哪几样」。行为照旧：发布之后当场问它一次（下面 #views 那一笔要看「现在算不算改过」），所以它还是每次发布比碰过的那几样。
+//   文件关了 = 它也关掉、从名单上拿下来（原来是留在名单上交 null）。
 import type { AssetDoc, AssetWorkpiece, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { CannotWriteError, hasGeometry, writeGeometry, writeMain } from "./format.ts";
 import { CONTRACT, TYPES, hasType } from "./types.ts";
+import { UnsavedAssets } from "../../derived-data/unsaved-assets/index.ts";
 import { folderOf, loadAll, makeWorkpiece, type FileOptions, type Manifest, type ReadAsset } from "./options.ts";
 
 export interface Snapshot {
@@ -41,7 +45,7 @@ export class CatsupFile {
   readonly #conventions: Json;
   #writtenBy: string;
   readonly #saved = new Map<Guid, Saved>();
-  readonly #diff = new Set<Guid>();
+  readonly #unsaved: UnsavedAssets;
   /** 另记的一笔（大刀第三十五刀；设计稿 20261122-json-ports-and-asset-family-design.md「只动了不算改过的地方的，另记一笔、下一次存盘时顺手写」）：
    *  和存档点比戳没变、可是动过的（只动了不算改过的地方：选区、现在在哪一层）。不算改过、不脏、不进 differences；钉的时候照样写进去。
    *  值 = 第几次动它（钉了之后回话时，那之后又动过的留着）。 */
@@ -58,17 +62,13 @@ export class CatsupFile {
     this.#writtenBy = manifest.writtenBy;
     for (const a of assets) this.#saved.set(a.guid, { stamp: a.doc._etag, type: a.type });
     this.#dropped = Object.freeze(dropped.slice());
+    this.#unsaved = new UnsavedAssets(aw.derived, { same: (g) => this.#same(g), everyone: () => this.#everyone() });
+    this.#unsaved.now();   // 建的时候就算好留着：和原来一样，从打开的这一刻起跟
     this.#unsub = aw.onChanges((c) => {
-      for (const g of c.assets.keys()) { this.#recheck(g); if (!this.#diff.has(g) && aw.reader.has(g)) this.#views.set(g, ++this.#viewTick); }
+      this.#unsaved.touched(c.assets.keys());
+      const diff = this.#unsaved.now();
+      for (const g of c.assets.keys()) if (!diff.has(g) && aw.reader.has(g)) this.#views.set(g, ++this.#viewTick);
     });
-    const closed = () => this.#unsub === null;
-    aw.derived.add("UnsavedAssets", Object.freeze({
-      fault: null,
-      discard: "never",
-      rebuild: () => { if (closed()) return; this.#diff.clear(); for (const g of this.#everyone()) this.#recheck(g); },
-      snapshot: (): Json => (closed() ? null : [...this.#diff].sort(byStr)),
-      scratch: (): Json => (closed() ? null : [...this.#everyone()].filter((g) => !this.#same(g)).sort(byStr)),
-    }));
   }
 
   #live(): void { if (this.#unsub === null) throw new Error("catsup-file: this file is closed"); }
@@ -77,7 +77,7 @@ export class CatsupFile {
     const s = this.#saved.get(g), d = (this.#aw.reader.find(g, []) as AssetDoc | undefined);
     return s === undefined ? d === undefined : d !== undefined && d._etag === s.stamp && d._type === s.type;
   }
-  #recheck(g: Guid): void { if (this.#same(g)) this.#diff.delete(g); else this.#diff.add(g); }
+  get #diff(): ReadonlySet<Guid> { return this.#unsaved.now(); }
   /** 存档点上的和现在在的每样东西（不重）。 */
   #everyone(): Set<Guid> { const out = new Set<Guid>(this.#saved.keys()); for (const g of this.#aw.reader.guids()) out.add(g); return out; }
 
@@ -156,7 +156,8 @@ export class CatsupFile {
     this.#live();
     if (snapshot !== this.#pending || this.#pending === null) throw new Error("confirm: that is not the pending snapshot");
     const m = META.get(snapshot)!;
-    for (const [g, s] of m.delta) { if (s) this.#saved.set(g, s); else this.#saved.delete(g); this.#recheck(g); }
+    for (const [g, s] of m.delta) { if (s) this.#saved.set(g, s); else this.#saved.delete(g); }
+    this.#unsaved.touched(m.delta.keys());   // 存档点挪了：这几样重新比
     for (const [g, k] of m.views) if (this.#views.get(g) === k) this.#views.delete(g);   // 钉的那一刻之后又动过的留着
     this.#dropped = Object.freeze([]);
     this.#writtenBy = m.writtenBy;
@@ -173,6 +174,7 @@ export class CatsupFile {
     this.#live();
     this.#unsub!();
     this.#unsub = null;
+    this.#unsaved.close();
   }
 }
 

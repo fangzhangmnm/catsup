@@ -1,6 +1,6 @@
 import type { DocumentChangeSubscription, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import { PairCounts } from "../../document-model/derived/index.ts";
+import { PairCounts } from "../pair-counts.ts";
 import { DerivedData, type DerivedDataList } from "../base.ts";
 export interface RefCount {
     readonly guid: Guid;

@@ -10,7 +10,7 @@
 // 代价（指导意见）：没人问 = 不花；补一次 = 账上那几个主人（照 place-book.ts）；从头数随整份文件。
 import type { AssetDoc, DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import { PairCounts } from "../../document-model/derived/index.ts";
+import { PairCounts } from "../pair-counts.ts";
 import { partsIn } from "../../document-model/expansion/parts-read.ts";
 import { DerivedData, type DerivedDataList } from "../base.ts";
 import { byStr, EMPTY, PlaceBook } from "./place-book.ts";
@@ -66,7 +66,7 @@ export class PartGraph extends DerivedData<typeof ALL, Kept> implements PartRead
 
   constructor(src: PartSource) {
     needPartSource(src, "PartGraph");
-    super("PartGraph", src.derived, { discard: "never" });
+    super("PartGraph", src.derived);
     this.#reader = src.reader;
     this.listen<Account>({ subscribe: () => src.subscribeChanges({ json: true }) }, (t, mark) => {
       if (mark.kept(ALL)) this.#log.push(t); else this.#log.length = 0;

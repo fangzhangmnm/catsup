@@ -4,7 +4,7 @@
 // 假表记：每样东西每张表——活着几行、每一列在活着的行上加起来是多少（optional 的列只加有值的、另记有值的行数）；每样东西的字节——格式、多长、加起来是多少。
 // 照账补：subscribeChanges({ tables: true, blob: true })，只重算账上报到的：表报到整张 / 行 / 列变了 = 那张整张重算；只报到几列 = 只重算那几列（所以漏报一列就对不上）。
 // scratch 从读的面从头算。字节只认 RangedBytes（read）和 RawBytes（bytes）这两种当场读得出来的；别的记 [格式, "?"]。
-import { Derived } from "../src/document-model/derived/index.ts";
+import { TestTable } from "./derived-kit.ts";
 import { RangedBytes, RawBytes, type ArrayTable, type Call, type ColumnSpec, type Json, type WorkpieceBlob } from "../src/document-model/undo/index.ts";
 import type { AssetTouched } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document, Registration, DerivedSource } from "../src/document-model/document/index.ts";
@@ -84,18 +84,14 @@ export function columnSums(opts: { readonly name?: string; readonly bug?: Column
           own.set(g, o);
         }
       };
-      const d = new Derived<ReadonlyMap<string, AssetTouched>>(name, () => cur.take(), apply, () => {
-        own.clear();
-        for (const g of src.reader.guids()) own.set(g, ownOf(src, g));
-      });
-      d.rebuild();
-      freshNow = () => d.fresh();
-      src.derived.add(name, Object.freeze({
-        get fault() { return d.fault; }, discard: "anytime" as const,
-        rebuild: () => d.rebuild(),
-        snapshot: (): Json => { d.fresh(); return photo(own); },
+      const d = new TestTable<ReadonlyMap<string, AssetTouched>>(name, src.derived, {
+        subscribe: () => cur,
+        apply,
+        rebuild: () => { own.clear(); for (const g of src.reader.guids()) own.set(g, ownOf(src, g)); },
+        photo: (): Json => photo(own),
         scratch: (): Json => { const m = new Map<string, Own>(); for (const g of src.reader.guids()) m.set(g, ownOf(src, g)); return photo(m); },
-      }));
+      });
+      freshNow = () => d.fresh();
       return {};
     },
   };

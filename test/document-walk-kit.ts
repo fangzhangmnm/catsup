@@ -32,7 +32,7 @@ import { snapCheck } from "./snap-check.ts";
 import { openSnapCache, type SnapCache } from "../src/systems/snap/cache.ts";
 import { explainCheck } from "./naive-explanations.ts";
 import { InstanceTables, partsOf, type InstanceCursor, type InstanceId, type InstancedObjects } from "../src/document-model/expansion/index.ts";
-import { DerivedList } from "../src/document-model/derived/index.ts";
+import { DerivedDataSubscribers } from "../src/derived-data/subscribers.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
@@ -369,6 +369,12 @@ function firstChange(a: string, b: string): string {
 }
 
 /** 跑一遍。哪一下不对 = 抛（错里有种子、第几下、动作、哪张表）。交回做了多少下、抛了几次、每种动作几次。 */
+/** 显示那一层两种不是 DerivedData 的对照（引擎手里的那一份、选中的标记）：上岸表第 93 件起不上名单，乱走自己拿着、每一下自己比。
+ *  别的测试要看它们的照片，照文档拿（heldChecksOf）。 */
+export interface HeldCheckLike { readonly name: string; snapshot(): unknown; scratch(): unknown }
+const HELD_CHECKS = new WeakMap<Document, HeldCheckLike[]>();
+export function heldChecksOf(d: Document): readonly HeldCheckLike[] { return HELD_CHECKS.get(d) ?? []; }
+
 export function walkDocument(opts: WalkOptions): WalkReport {
   const every = opts.roundTripEvery ?? 10;
   const done: Record<string, number> = {};
@@ -381,20 +387,21 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     // 显示那一道（第三十三刀）：两个根各一份上游、一个一直跟着账走的假引擎。文档没有部件图那几张登记单 = 不查。
     // 大刀第三十七刀：每个根再开一个吸附的 cache（src/systems/snap/cache.ts）——每一下之后（发布之前、手势开着时也一样）它给的世界 = 从头算的，逐栏比；拾取、吸附两道读它
     let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror; cache: SnapCache; order: Map<string, readonly number[]> }[] = [];
-    let ledgers: Ledger[] = [], ownLedgers: Ledger[] = [], ownList: DerivedList | null = null;
+    let ledgers: Ledger[] = [], ownLedgers: Ledger[] = [], ownList: DerivedDataSubscribers | null = null;
     // 大刀第四十三刀：样子每份 document 一份、两个缓存共用；开不了就红（以前包在 try 里、抛了就静默不比吸附，统筹 11-26 拿掉）。没有部件图那张登记单 = 明着不开（照旧不查）。
     if (d.derived.list().some((x) => x.name === "PartGraph")) {
       scenes = [1, 2].map((k) => ({ root: gid(k), src: new AssetSceneSource(d, gid(k)), follow: new SourceMirror(), cache: openSnapCache(d, `Snap${k}`), order: new Map<string, readonly number[]>() }));
       // 大刀第四十五刀：每个根的假引擎手里的那一份进名单（取账 = 跟上上游；全部重拿 = 合上账、下一次整个重拿）
-      scenes.forEach((sc, k) => listEngineHeld(d, `Engine${k + 1}Held`, sc.src, { takeSource: () => { sc.follow.sync(sc.src); }, refetchSource: () => sc.follow.lose(), held: () => sc.follow.held() }));
+      const helds: HeldCheckLike[] = []; HELD_CHECKS.set(d, helds);
+      scenes.forEach((sc, k) => helds.push(listEngineHeld(d, `Engine${k + 1}Held`, sc.src, { takeSource: () => { sc.follow.sync(sc.src); }, refetchSource: () => sc.follow.lose(), held: () => sc.follow.held() })));
       // 第五十四刀第 4 条：每个根一份选中的标记（名单上一行 SelectionMarks<k>：留着的 = 交给引擎的、从头算的 = 照编辑器场景的选区和表）
-      scenes.forEach((sc, k) => new HeldSelectionMarks(d, sc.src, () => selectionView(d.reader, SCENE), `SelectionMarks${k + 1}`));
+      scenes.forEach((sc, k) => helds.push(new HeldSelectionMarks(d, sc.src, () => selectionView(d.reader, SCENE), `SelectionMarks${k + 1}`)));
       // 第五十二刀：每个根一张实例化物体的表（名单上一行 Instances:<根>，下面 ① 照片里和从头走一遍按路比）；
       //   每张开一本账，每一下之后对账：上次活着的 + 生 − 死 = 现在活着的；生 / 列变了的都活、死的都不活；null = 重新数。根那一行的 id 一直不变（根没了再回来也一样）。
       ledgers = [1, 2].map((k) => { const t = d.instances(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
       // 测试自己的名单上另开两张同样的表（同一份 document 的读的面和开账的口）：随机「全部重来」走这份名单的 rebuildAll（document 不交 rebuild），
       //   之后旧 id 一个都不许活；这份名单的照片每一下也比
-      ownList = new DerivedList();
+      ownList = new DerivedDataSubscribers();
       const ownTables = new InstanceTables({ reader: d.reader, subscribeChanges: (w) => d.subscribeChanges(w), derived: ownList });
       ownLedgers = [1, 2].map((k) => { const t = ownTables.of(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
     }
@@ -559,7 +566,12 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         if (p.error !== null) fail(i, a.name, `table ${p.name}: taking its photos threw ${String((p.error as Error)?.message ?? p.error)}`);
         if (J(p.snapshot) !== J(p.scratch)) fail(i, a.name, `table ${p.name}: its snapshot differs from a recount from scratch\n  snapshot ${J(p.snapshot)}\n  scratch  ${J(p.scratch)}`);
       }
-      // ①½ 显示那一道：「跟着账走的 = 从头问的」归名单上那两行（Engine1Held / Engine2Held），在上面 ① 照片里比（大刀第四十五刀删掉这里手写的那一段）；这里只剩反查
+      for (const h of heldChecksOf(d)) {   // 显示那一层的两种对照：不上名单（上岸表第 93 件），这里自己比
+        let snap: unknown, scr: unknown;
+        try { snap = h.snapshot(); scr = h.scratch(); } catch (e) { fail(i, a.name, `held ${h.name}: taking its photos threw ${String((e as Error)?.message ?? e)}`); continue; }
+        if (J(snap) !== J(scr)) fail(i, a.name, `held ${h.name}: its snapshot differs from a recount from scratch\n  snapshot ${J(snap)}\n  scratch  ${J(scr)}`);
+      }
+      // ①½ 显示那一道：「跟着账走的 = 从头问的」归那两种对照（Engine1Held / Engine2Held），在上面 ① 照片里比（大刀第四十五刀删掉这里手写的那一段）；这里只剩反查
       for (const sc of scenes) {
         if (!d.gestureOpen) { const t = d.instances(sc.root), next = new Map<string, readonly number[]>(); for (const pool of sc.src.pools()) { const pl = sc.src.placements(pool);
           // 第五十四刀：先后稳定 = 上一次也在的两行，先后不变（不再是 id 从小到大）

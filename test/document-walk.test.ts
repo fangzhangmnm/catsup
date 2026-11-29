@@ -3,7 +3,7 @@
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 3 段）。只经 document 的口；测试自己登记一张表（照账补），故意写错一处看抓不抓得到。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Json } from "../src/document-model/undo/index.ts";
-import { Derived } from "../src/document-model/derived/index.ts";
+import { TestTable } from "./derived-kit.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapTargets 由它的注册单登
 import { walkDocument, ADJUST_SEEN } from "./document-walk-kit.ts";
@@ -16,17 +16,14 @@ function assetSet(name: string, buggy: boolean): Registration {
   return {
     name: `test-${name}`,
     derived: (src: DerivedSource) => {
-      const cur = src.subscribeChanges({ json: true }), have = new Set<string>();
-      const d = new Derived<ReadonlyMap<string, unknown>>(name, () => cur.take(), (t) => {
-        for (const g of t.keys()) { if (src.reader.has(g)) have.add(g); else if (!buggy) have.delete(g); }
-      }, () => { have.clear(); for (const g of src.reader.guids()) have.add(g); });
-      d.rebuild();
-      src.derived.add(name, Object.freeze({
-        get fault() { return d.fault; }, discard: "anytime" as const,
-        rebuild: () => d.rebuild(),
-        snapshot: (): Json => { d.fresh(); return [...have].sort(byStr); },
+      const have = new Set<string>();
+      new TestTable<ReadonlyMap<string, unknown>>(name, src.derived, {
+        subscribe: () => src.subscribeChanges({ json: true }),
+        apply: (t) => { for (const g of t.keys()) { if (src.reader.has(g)) have.add(g); else if (!buggy) have.delete(g); } },
+        rebuild: () => { have.clear(); for (const g of src.reader.guids()) have.add(g); },
+        photo: (): Json => [...have].sort(byStr),
         scratch: (): Json => [...src.reader.guids()].sort(byStr),
-      }));
+      });
       return {};
     },
   };
@@ -86,7 +83,7 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
     d.cancelGesture();
     eq(J(d.checkRules()), "[]", "取消之后");
     const ph = d.derived.photos();
-    eq(J(ph.map((p) => [p.name, p.discard, p.error])), J([["DependencyGraph", "never", null], ["DerivedTriMesh:mesh", "anytime", null], ["PartGraph", "never", null], ["SnapTarget", "anytime", null], ["UnsavedAssets", "never", null], ["derivedEditTime:definitions", "leaveEditTime", null]]), "名单上每一行：什么时候扔（上岸表第 93 件：承重一栏拿掉、行号反查 RowReferrers 不上名单；之前：2026-11-28：多了三角形的缓存那一行 DerivedTriMesh:mesh〔上岸表第 10 件〕；多了容器的行号反查那一行 RowReferrers，和每行的 discard）；之前：名单上七张（第 62 刀：多了derivedEditTime 列那一行，承重）；原来六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshRead〔第六十一刀丙换的名字〕/ SnapTarget）");
+    eq(J(ph.map((p) => [p.name, p.error])), J([["DependencyGraph", null], ["DerivedTriMesh:mesh", null], ["Instances", null], ["PartGraph", null], ["RowReferrers", null], ["SnapTarget", null], ["UnsavedAssets", null], ["derivedEditTime:definitions", null]]), "每一行（上岸表第 93 件：承重、什么时候扔两栏拿掉；行号反查、编辑态的列由 document 另外拿着，照片里照旧有；之前：2026-11-28：多了三角形的缓存那一行 DerivedTriMesh:mesh〔上岸表第 10 件〕；多了容器的行号反查那一行 RowReferrers，和每行的 discard）；之前：名单上七张（第 62 刀：多了derivedEditTime 列那一行，承重）；原来六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshRead〔第六十一刀丙换的名字〕/ SnapTarget）");
     for (const p of ph) eq(J(p.snapshot), J(p.scratch), `${p.name} 两张一样`);
   });
 });

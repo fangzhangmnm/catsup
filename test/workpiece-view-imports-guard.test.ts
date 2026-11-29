@@ -182,10 +182,10 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq(bad.join("\n"), "");
     eq([...files("src/paint-blob")].length > 0, true, "src/paint-blob 不在了：这一条和名单里的第 5 处一起删");
   });
-  it("src/document-model/asset-workpiece 出去的 import 只许指向 src/document-model/undo/index.ts（施工单第四刀第 6 节）和 src/document-model/derived/index.ts（第十七刀第 1 节：工件拿着算出来的表的名单）", () => {
+  it("src/document-model/asset-workpiece 出去的 import 只许指向 src/document-model/undo/index.ts（施工单第四刀第 6 节）和 src/derived-data/subscribers.ts（第十七刀第 1 节：工件拿着派生数据的名单；上岸表第 93 件名单搬到这里）", () => {
     const bad: string[] = [];
     for (const f of files("src/document-model/asset-workpiece")) for (const t of targets(f)) {
-      if (t.startsWith("src/document-model/asset-workpiece/") || t === "src/document-model/undo/index.ts" || t === "src/document-model/derived/index.ts") continue;
+      if (t.startsWith("src/document-model/asset-workpiece/") || t === "src/document-model/undo/index.ts" || t === "src/derived-data/subscribers.ts") continue;
       bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "");
@@ -222,7 +222,8 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq(assetWords("x.ts", src).join("；"), ["Geometry", "几何", "看法", "修改锁", "view", "views", "setView", "viewKeys", "ViewSpec"].map((w, i) => `x.ts:${i + 1}: 出现了「${w}」`).join("；"), "对照：九样各点得出来，后四行不算");
   });
   it("src/document-model/catsup-file 出去的 import 只许指向 src/document-model/undo、src/document-model/asset-workpiece、src/utilities/binary-layout 的 index.ts（施工单第五刀第 8 节）", () => {
-    const ok = new Set(["src/document-model/undo/index.ts", "src/document-model/asset-workpiece/index.ts", "src/utilities/binary-layout/index.ts"]), bad: string[] = [];
+    const ok = new Set(["src/document-model/undo/index.ts", "src/document-model/asset-workpiece/index.ts", "src/utilities/binary-layout/index.ts",
+      "src/derived-data/unsaved-assets/index.ts"]), bad: string[] = [];   // 上岸表第 93 件：没存的 asset 的清单是一样派生数据，文件库建它、喂它
     for (const f of files("src/document-model/catsup-file")) for (const t of targets(f)) {
       if (t.startsWith("src/document-model/catsup-file/") || ok.has(t)) continue;
       bad.push(`${f} → ${t}`);
@@ -287,7 +288,7 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
       if (!hit.length) continue;
       if (WALK_OK.includes(f)) seen.add(f); else bad.push(...hit);
     }
-    eq(bad.join("\n"), "", "walk = 从头走一遍文件：别处要「这一行摆在哪、谁在下面」问实例化物体的表（src/document-model/expansion/instances.ts）");
+    eq(bad.join("\n"), "", "walk = 从头走一遍文件：别处要「这一行摆在哪、谁在下面」问实例化物体的表（src/derived-data/instanced-objects）");
     eq(WALK_OK.filter((f) => !seen.has(f)).join("；"), "", "名单上的文件不再 import walk 了：从名单上拿掉（只许减）");
     eq(WALK_OK.length <= PIN_WALK_OK, true, `名单 ${WALK_OK.length} 个，钉的是 ${PIN_WALK_OK}：只许降`);
     eq(namedImports("src/x.ts", 'import { partsOf, walk as w } from "./document-model/expansion/index.ts";\nimport { walk } from "./walk.ts";', WALK_FROM, WALK).join("；"),
@@ -306,8 +307,8 @@ const UNDO_CHANGES = new Set(["Changes", "JsonChanges", "ArraysChanges", "BlobsC
 /** f 里从 target（仓里的路，照 f 的位置解析相对路径）用花括号 import 的名字，在 banned 里的每个记一条（带 type、带 as、跨行都算）。 */
 /** 第五十三刀：walk 的放行名单（统筹 11-26）。src/systems/snap/world.ts = snapWorldFromScratch（和表摆出来的世界对照）；test/naive-explanations.ts = 笨办法的解释（对照）；
  *  （src/freeform/tools/create.ts 的 layerMatrix 第五十三刀改成问表 ctx.activeMatrix，拿掉了。） */
-const WALK_OK: readonly string[] = ["test/naive-explanations.ts"];   // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：吸附的世界进了派生数据，从头走一遍的那一份（snapWorldFromScratch）没了，src/systems/snap/world.ts 从名单上拿掉
-const PIN_WALK_OK = 1;
+const WALK_OK: readonly string[] = ["test/naive-explanations.ts", "src/derived-data/instanced-objects/index.ts"];   // 上岸表第 93 件：实例化物体的表搬出了 src/document-model/expansion（原来在里面、不用上名单），它从头走用 walk   // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：吸附的世界进了派生数据，从头走一遍的那一份（snapWorldFromScratch）没了，src/systems/snap/world.ts 从名单上拿掉
+const PIN_WALK_OK = 2;
 const WALK = new Set(["walk"]), WALK_FROM = "src/document-model/expansion/index.ts", WALK_SCAN = ["src", "lib", "tools", "scripts", "test"];
 /** 和 files 一样，只是测试文件也算（walk 的守卫连测试一起看）。 */
 function* everyFile(dir: string): Generator<string> {
@@ -584,9 +585,9 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
 //   「显示、吸附、拾取、选区、画风不 import src/freeform」由上面那一组管（模块之外只有 boot / 开发页 / 命令清单脚本可以 import 它）。
 /** src/derived-data 下一个文件可以 import 的：同一个目录树、这几个小库。别的 = 不合规矩。 */
 // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/expansion——摆放表、吸附的世界的上游是元婴里的实例表（user 11-29）。
-// 上岸表第 93 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/derived（次数表 PairCounts）、src/document-model/dependency（什么算引用）——部件图、依赖图搬进来了。
+// 上岸表第 93 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/dependency（什么算引用）——部件图、依赖图搬进来了（次数表 PairCounts 跟着搬到 src/derived-data/pair-counts.ts）。
 //   反过来 src/document-model/ 现在也 import src/derived-data/（标准登记单建部件图、依赖图；user 11-29 知道这是互相 import）。
-const DD_MAY = ["src/document-model/asset-workpiece", "src/document-model/expansion", "src/document-model/dependency", "src/document-model/derived", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
+const DD_MAY = ["src/document-model/asset-workpiece", "src/document-model/expansion", "src/document-model/dependency", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
 function ddBad(f: string, src: string): string[] {
   return importsOf(f, src).flatMap(({ to }) => (to.startsWith(DD + "/") || DD_MAY.some((m) => to === m || to.startsWith(m + "/")) ? [] : [`${f} → ${to}`]));
 }

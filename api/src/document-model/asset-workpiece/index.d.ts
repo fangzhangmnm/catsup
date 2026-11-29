@@ -1,5 +1,5 @@
 import { Gestures } from "../undo/index.ts";
-import { DerivedList } from "../derived/index.ts";
+import { DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
 import type { ArrayTable, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonId, JsonPath, JsonTouched, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 /** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export declare const RESERVED_KEYS: ReadonlySet<string>;
@@ -186,13 +186,15 @@ export declare class AssetWorkpiece {
     readonly gestures: Gestures<AssetWriter>;
     readonly history: History;
     /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
-    readonly derived: DerivedList;
-    /** 行号反查（document 拿着；不是给上面用的口）：dropAll = 两步之间把建着的反查全扔掉（一步开着 = 什么都不做）；
-     *  strayTables = 两步之间还建着反查、又不在编辑态的表（应当是空的；一步开着 = 空的）。 */
-    readonly _rowReferrers: {
-        dropAll(): void;
-        strayTables(): readonly string[];
-    };
+    readonly derived: DerivedDataSubscribers;
+    /** 不是 DerivedData、所以不上名单，由 document 另外拿着的几行（上岸表第 93 件；不是给上面用的口）：按类型的编辑态的列 derivedEditTime:<类型>（第 95 件退役）、
+     *  行号反查 RowReferrers。每行照老名单的样子：rebuild = 历史作废时叫；snapshot / scratch = 两张照片，document 的开发检查比。 */
+    readonly _heldByDocument: readonly {
+        readonly name: string;
+        rebuild(): void;
+        snapshot(): Json;
+        scratch(): Json;
+    }[];
     /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
     readonly load: {
         asset(guid: Guid, doc: AssetDoc): void;

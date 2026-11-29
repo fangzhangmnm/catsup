@@ -66,7 +66,7 @@ export class SnapWorlds extends DerivedData<null, SnapWorld> {
   readonly #targets: SnapTargets;
   /** name = 名单上的名字。 */
   constructor(name: string, list: DerivedDataList, placements: Placements, targets: SnapTargets) {
-    super(name, list, { discard: "anytime" });
+    super(name, list);
     if (!placements || typeof placements.scene !== "function" || !targets || typeof targets.get !== "function") throw new Error(`SnapWorlds ${name}: placements is the placements of one root, targets the document's snap targets`);
     this.#placements = placements; this.#targets = targets;
     this.listen(placements, (keys, mark) => { if (keys === "all" || keys.has(SCENE)) mark(null, "rebuild"); });

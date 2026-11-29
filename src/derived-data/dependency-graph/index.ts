@@ -9,7 +9,7 @@
 //   closure 随走到的东西；从头数随整份文件。在一样很大的东西里来回写、每次都有人问 = 每次都翻它一遍（行细到清单的一项 = 记着的，不在这一刀）。
 import type { AssetDoc, DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import { PairCounts } from "../../document-model/derived/index.ts";
+import { PairCounts } from "../pair-counts.ts";
 import { eachRefIn } from "../../document-model/dependency/refs.ts";
 import { DerivedData, type DerivedDataList } from "../base.ts";
 
@@ -67,7 +67,7 @@ export class DependencyGraph extends DerivedData<typeof ALL, Kept> implements De
 
   constructor(src: DepSource) {
     needDepSource(src, "DependencyGraph");
-    super("DependencyGraph", src.derived, { discard: "never" });
+    super("DependencyGraph", src.derived);
     this.#reader = src.reader;
     this.listen<Account>({ subscribe: () => src.subscribeChanges({ json: true }) }, (t, mark) => {
       if (mark.kept(ALL)) this.#log.push(t); else this.#log.length = 0;

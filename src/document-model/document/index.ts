@@ -4,13 +4,13 @@
 // 它自己不存任何东西、不做任何判断，只装配和转手。装配的先后只写在 assemble / finish 这两处：
 //   1. 照登记单的先后叫 commands → 登记册；2. 照先后叫 rules，交一个取表的函数（这时表还没有，规矩只许存着它）；
 //   3. 经文件库造工件（create，或者 inspect 再 open），命令表、规矩一起递进去（文件库自己那一条规矩照旧排在前面）；
-//   4. 照先后叫 derived，交给它工件的那几样（DerivedSource）；5. 订上「历史作废」（第 4 节）：名单上每张表从头重算（DerivedList.rebuildAll）
+//   4. 照先后叫 derived，交给它工件的那几样（DerivedSource）；5. 订上「历史作废」（第 4 节）：名单上每张表从头重算（DerivedDataSubscribers.rebuildAll）
 //   → 规矩从头查 → 叫 onBroken 的人（一个抛了不拖累别的；都叫完、有抛的 = 抛 AggregateError，核心照它的规矩记成作废时听的人抛的）。
 //   规矩从头查本身抛了 = onBroken 照样叫，problems 是 null、错放在 problemsError；这个错也进最后抛的 AggregateError（没人听 onBroken 也看得见）。
 //   edited 2026-11-25 by Claude Opus 5.5（第 3 段；第 4 段照统筹 11-25 改：原来查抛了就一个都叫不到，坏了反而没声音）
 // 规矩问表（第二十二刀第 2 节）：表都建好之后查每条规矩的 asks，每个名字必须在名单上；不在 = 抛（错里写清哪条规矩、哪张表）。
 //   edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 2 段）；上岸表第 93 件（2026-11-29 Claude Fable 5.2）：承重一栏拿掉，只查名字在名单上。
-//   行号反查不上名单，由这里另外拿着（工件的 _rowReferrers）：历史作废时全扔；devChecks 开着时每次发布之后看「不在编辑态的还建着没有」。
+//   行号反查、编辑态的列不上名单（它们不是 DerivedData），由这里另外拿着（工件的 _heldByDocument）：历史作废时叫它们的 rebuild；devChecks 开着时每次发布之后和名单一起比。
 // 公共的对拍（第二十二刀第 3 节）：checkRules() = 规矩从头查；derived.photos() 转手名单的 photos()。devChecks 开着：每次发布之后（落定、取消、撤销、重做、
 //   发布一帧）把照片比一遍，有哪张表两张不一样、或者拍的时候抛了 = 抛（工件照它的规矩报成听的人的错）。edited 2026-11-25（第 3 段）
 // 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
@@ -25,7 +25,8 @@ import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts"
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
-import { type DerivedList, type Discard, type Listed, type Photo } from "../derived/index.ts";
+import type { DerivedDataPhoto, DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
+import type { DerivedData } from "../../derived-data/base.ts";
 
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
 export interface Registration {
@@ -45,7 +46,7 @@ export interface Registration {
   readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
 }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
-export interface DerivedSource { readonly reader: AssetReader; subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList; }
+export interface DerivedSource { readonly reader: AssetReader; subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedDataSubscribers; }
 /** 自带的三张登记单交出来的读法。 */
 export interface DocumentDerived { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly instances: InstanceTables }
 
@@ -130,13 +131,14 @@ export interface Document {
   readonly dependency: DepReads;
   readonly parts: PartReads;
   readonly file: Omit<CatsupFile, "workpiece">;
-  /** 算出来的表的名单（转手）：list 每行一样；photos = 每张表拍两张（第二十二刀第 3 节）。
-   *  add（大刀第四十三刀）：肉身自己算的数据也登记进同一张名单，devChecks 开着时每次发布照样比。 */
+  /** 派生数据的名单（转手 DerivedDataSubscribers），加上 document 另外拿着的那几行（编辑态的列、行号反查：不是 DerivedData，不上名单；上岸表第 93 件）。
+   *  list / photos 两样都交、照名字排；photos = 每一行拍两张（第二十二刀第 3 节）。
+   *  add（大刀第四十三刀）：肉身自己的派生数据建的时候登记进同一张名单（只收 DerivedData），devChecks 开着时每次发布照样比。 */
   readonly derived: {
-    list(): readonly { readonly name: string; readonly discard: Discard; readonly fault: { readonly error: unknown } | null }[];
-    photos(): readonly Photo[];
-    /** 登记一张表（五样，同名单的合同）。名字重了 = 抛。交回拿掉这一行的函数。 */
-    add(name: string, listed: Listed): () => void;
+    list(): readonly { readonly name: string; readonly fault: { readonly error: unknown } | null }[];
+    photos(): readonly DerivedDataPhoto[];
+    /** 登记一样派生数据（它建的时候自己叫）。名字重了 = 抛。交回拿掉这一行的函数。 */
+    add(derived: DerivedData<any, any>): () => void;   // eslint-disable-line @typescript-eslint/no-explicit-any
     /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。 */
     get(name: string): unknown;
   };
@@ -148,7 +150,7 @@ export interface Document {
   /** 开一本「哪些东西的哪里被写过」的账（工件的 subscribeChanges，want 原样往下传；第二十三刀第 2 节）。 */
   subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription;
   onBroken(fn: (e: Broken) => void): () => void;
-  /** 这个根的实例化物体的表（第五十二刀；一个根一张，第一次问才建，名单上一行 Instances:<根>；根不在工件里了，下一次问别的根时放掉）。没有登记单交 instances = 抛。 */
+  /** 这个根的实例化物体的表（第五十二刀；一个根一张，第一次问才建，名单上一行 Instances、照片里一个根一格；根不在工件里了，下一次问别的根时放掉）。没有登记单交 instances = 抛。 */
   instances(root: Guid): InstancedObjects;
 }
 
@@ -233,20 +235,27 @@ function finish(a: Assembly, file: CatsupFile): Document {
   }
   a.ready = true;
   checkAsks(a.fileOpts.rules ?? [], aw.derived);
-  // 开发检查（第二十二刀第 3 节）：每次发布之后把名单拍一遍、比一遍。挂在「这一次发布的全部订阅叫完之后」（大刀第四十六刀开头，edited 2026-11-26 by Claude Opus 5.5）：
-  //   名单上的东西有的要靠别的订阅先记一笔才补得上账（显示那一层的账、引擎手里的那一份），对照的前提是发布做完了；排最后归名单这边保证，不要登记的人去躲订阅的先后。
-  if (a.fileOpts.devChecks === true) aw._afterChanges((c) => {
-    comparePhotos(aw.derived, `devChecks after ${c.why}`);
-    const stray = aw._rowReferrers.strayTables();
-    if (stray.length) throw new Error(`devChecks after ${c.why}: row referrers are still built on tables that are not in edit time: ${stray.join(", ")}`);
-  });
+  // 开发检查（第二十二刀第 3 节）：每次发布之后把名单、和 document 另外拿着的那几行拍一遍、比一遍。挂在「这一次发布的全部订阅叫完之后」（大刀第四十六刀开头）。
+  if (a.fileOpts.devChecks === true) aw._afterChanges((c) => comparePhotos(photosOf(aw), `devChecks after ${c.why}`));
   return new Doc(aw, file, a);
 }
 
-/** 每张表两张照片按结构一样（sameJson：字典不看键的先后，第二十三刀第 0 节）、拍的时候没抛；不是 = 抛，错里写清哪几张表。 */
-function comparePhotos(list: DerivedList, when: string): void {
+const byName = (x: { readonly name: string }, y: { readonly name: string }) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);
+/** 名单上的每一样，加上 document 另外拿着的那几行，照名字排，每行两张照片。 */
+function photosOf(aw: AssetWorkpiece): readonly DerivedDataPhoto[] {
+  const out: DerivedDataPhoto[] = [...aw.derived.photos()];
+  for (const h of aw._heldByDocument) {
+    let snapshot: Json | undefined, scratch: Json | undefined, error: unknown | null = null;
+    try { snapshot = h.snapshot(); scratch = h.scratch(); }
+    catch (e) { snapshot = scratch = undefined; error = e ?? new Error(`${h.name}: taking its photos threw ${String(e)}`); }
+    out.push(Object.freeze({ name: h.name, snapshot, scratch, error }));
+  }
+  return Object.freeze(out.sort(byName));
+}
+/** 每一行两张照片按结构一样（sameJson：字典不看键的先后，第二十三刀第 0 节）、拍的时候没抛；不是 = 抛，错里写清哪几行。 */
+function comparePhotos(photos: readonly DerivedDataPhoto[], when: string): void {
   const bad: string[] = [];
-  for (const p of list.photos()) {
+  for (const p of photos) {
     if (p.error !== null) bad.push(`${p.name}: taking its photos threw ${String((p.error as Error)?.message ?? p.error)}`);
     else if (p.scratch === undefined || !sameJson(p.snapshot, p.scratch)) bad.push(`${p.name}: its snapshot differs from a recount from scratch`);
   }
@@ -255,7 +264,7 @@ function comparePhotos(list: DerivedList, when: string): void {
 
 /** 规矩要说明自己问名单上的哪几样派生数据（第二十二刀第 2 节），名字必须在名单上。
  *  「只许问承重的」那一半 2026-11-29 拿掉了（上岸表第 93 件；user：「为什么非要纠结承重不承重，这个区分到底为了什么。我想拿掉。」）。 */
-function checkAsks(rules: readonly Rule[], list: DerivedList): void {
+function checkAsks(rules: readonly Rule[], list: DerivedDataSubscribers): void {
   const names = new Set(list.list().map((x) => x.name));
   for (const r of rules) {
     if (r.asks === undefined) continue;
@@ -308,14 +317,20 @@ class Doc implements Document {
       close: () => f.close(),
     });
     this.derived = Object.freeze({
-      list: () => aw.derived.list(), photos: () => aw.derived.photos(),
-      add: (name: string, listed: Listed) => aw.derived.add(name, listed),
+      list: () => Object.freeze([...aw.derived.list(), ...aw._heldByDocument.map((h) => Object.freeze({ name: h.name, fault: null }))].sort(byName)),
+      photos: () => photosOf(aw),
+      add: (derived: DerivedData<any, any>) => aw.derived.add(derived),   // eslint-disable-line @typescript-eslint/no-explicit-any
       get: (name: string): unknown => { if (!a.named.has(name)) throw new Error(`document: derived.get: no registration gave ${String(name)} (there are ${[...a.named.keys()].join(", ") || "none"})`); return a.named.get(name); },
     });
     // 5. 历史作废：表全部从头重算 → 规矩从头查 → 叫 onBroken 的人
     aw.history.onVoided(({ who, why }) => {
-      const derived = aw.derived.rebuildAll();
-      aw._rowReferrers.dropAll();
+      const rebuilt: { readonly name: string; readonly error: unknown | null }[] = [...aw.derived.rebuildAll()];
+      for (const h of aw._heldByDocument) {
+        let error: unknown | null = null;
+        try { h.rebuild(); } catch (e) { error = e ?? new Error(`${h.name}: rebuild() threw ${String(e)}`); }
+        rebuilt.push(Object.freeze({ name: h.name, error }));
+      }
+      const derived = Object.freeze(rebuilt.sort(byName));
       let problems: readonly RuleProblem[] | null = null, problemsError: unknown | null = null;
       try { problems = aw.problems(); } catch (e) { problemsError = e ?? new Error(`the rule check threw ${String(e)}`); }
       const b: Broken = Object.freeze({ who, why, derived, problems, problemsError });

@@ -76,7 +76,7 @@ export class Placements extends DerivedData<PlacementsKey, AssetPlacements | Sce
   constructor(src: Src, root: Guid) {
     if (!src || typeof src.subscribeChanges !== "function" || typeof src.instances !== "function" || !src.reader) throw new Error("Placements: src is the document (reader, subscribeChanges, derived, instances)");
     if (typeof root !== "string" || !root) throw new Error("Placements: root is a non-empty guid");
-    super(`Placements:${root}`, src.derived, { discard: "anytime" });
+    super(`Placements:${root}`, src.derived);
     this.root = root; this.#r = src.reader;
     const t = this.table = src.instances(root);
     /** 全部重算：留着的每一份，加上表里现在摆着的每一份几何（没留着的也要报给下游——眼睛开了，从来没画过的一份几何可能第一次要画）。 */

@@ -10,7 +10,7 @@
 // 代价（指导意见）：补一次 = 账上那几个主人：说得出哪几项的随那几项，整张的随那一张的长度；从头数随整份文件。
 import type { AssetDoc, AssetReader, AssetTouched, Guid, JsonTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { Json, JsonId } from "../../document-model/undo/index.ts";
-import { PairCounts } from "../../document-model/derived/index.ts";
+import { PairCounts } from "../pair-counts.ts";
 import { isObj, partChangesIn, partsIn, readableItem } from "../../document-model/expansion/parts-read.ts";
 
 const KEY = "parts", BY = "guid";

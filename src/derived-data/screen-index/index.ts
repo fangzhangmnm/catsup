@@ -217,7 +217,7 @@ export class ScreenIndexes extends DerivedData<null, ScreenIndex | null> {
   readonly #worlds: SnapWorlds;
   /** name = 名单上的名字；worlds = 同一个根、同一个视图的吸附的世界。 */
   constructor(name: string, list: DerivedDataList, worlds: SnapWorlds) {
-    super(name, list, { discard: "anytime" });
+    super(name, list);
     if (!worlds || typeof worlds.world !== "function") throw new Error(`ScreenIndexes ${name}: worlds is the snap world of the same root and view`);
     this.#worlds = worlds;
     this.listen(worlds, (_keys, mark) => mark(null, "patch"));
