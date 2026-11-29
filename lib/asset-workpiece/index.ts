@@ -1,6 +1,6 @@
 // lib/asset-workpiece/index.ts —— 三维的工件（大刀第四刀第 5 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）；第五、七、八、九、十五、十六刀改过（edited 2026-11-23）；第十七刀加算出来的表的名单（derived）、load 记进账（edited 2026-11-24）。
-// 只 import lib/undo/index.ts 和 lib/derived/index.ts。这一层只说数据的话：清单只说写过哪里，算出来的表各开一本账（cursor()）；
+// 只 import lib/undo/index.ts 和 lib/derived/index.ts。这一层只说数据的话：清单只说写过哪里，算出来的表各开一本账（subscribeChanges()）；
 //   JSON 里的意思（哪里指着哪一样、改指）在 lib/dependency。保留的键对外叫 RESERVED_KEYS。
 // 一份工件里有很多样东西：一样 = GUID + 类型 + 一份 JSON，可以带几张表（按 domain 分），可以带一个 blob。
 // 存法（统筹定的）：四个撤销库的组件，构造时一次挂好 —— assets（JSON，内容）/ tables（稠密数组，表名 <GUID>/<domain>）/
@@ -46,8 +46,12 @@ export interface AssetTouched {
   /** blob 换过、拿掉过、里面被写过。 */
   readonly blob: boolean;
 }
-/** 一本账（大刀第十六刀第 2 节；第二十三刀扩到表和字节）：从开账（或者上一次 take）到现在，哪些东西的哪里被写过。 */
-export interface AssetCursor {
+/** 一份订阅（一本账；大刀第十六刀第 2 节，第二十三刀扩到表和字节）：从订阅（或者上一次 take）到现在，哪些东西的哪里被写过。
+ *  2026-11-29 edited by Claude Fable 5.2（上岸表第 76 件；user：「Subscription 可以」「元婴那边一起改名…可以」）：原来叫 AssetCursor / cursor()，纯改名，行为不变。
+ *  账上最小的一笔叫 DocumentChangeAtom（user 11-29 起的名字；是概念名，没有单独的类型）= 一处「被写过」：
+ *    哪样东西 → 哪张表的哪一列（外加三个旗子：整张换了、加删过行、列有增删）/ JSON 的哪一处 / 字节块动过。不到行，不带内容，不分先后，同一处写多少次只有一笔。
+ *  交出来的是按东西分好包的（一样东西一个 AssetTouched）。写的时候不跑订阅的人的代码：只记，等人来取。 */
+export interface DocumentChangeSubscription {
   /** 交出来并清账（照 GUID 排好）。没有 = null。可以多报，不许漏（同底层的几本账）。只动了保留的键的东西不出现。 */
   take(): ReadonlyMap<Guid, AssetTouched> | null;
   /** 不再记。 */
@@ -1048,11 +1052,11 @@ export class AssetWorkpiece {
   /** 大刀第十六刀第 2 节、第二十三刀第 2 节：开一本「哪些东西的哪里被写过」的账。want 说要哪几栏（至少一样）：
    *  json = JSON（保留的键上的不列）；tables = 表和表的说明；blob = 字节。没要的那几个容器不开账、不花钱。
    *  四个容器各开各的账，take 时按东西并起来；表名照 <GUID>/<domain> 翻成东西和 domain（只在这个文件里拼）。 */
-  cursor(want: { readonly json?: boolean; readonly tables?: boolean; readonly blob?: boolean }): AssetCursor {
-    if (!want || typeof want !== "object") throw new Error("cursor: want is { json?, tables?, blob? }");
-    for (const k of Object.keys(want)) if (k !== "json" && k !== "tables" && k !== "blob") throw new Error(`cursor: want has no ${show(k)} (json, tables, blob)`);
-    for (const k of ["json", "tables", "blob"] as const) if (want[k] !== undefined && typeof want[k] !== "boolean") throw new Error(`cursor: want.${k} is true or false`);
-    if (!want.json && !want.tables && !want.blob) throw new Error("cursor: want at least one of json, tables, blob");
+  subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean; readonly blob?: boolean }): DocumentChangeSubscription {
+    if (!want || typeof want !== "object") throw new Error("subscribeChanges: want is { json?, tables?, blob? }");
+    for (const k of Object.keys(want)) if (k !== "json" && k !== "tables" && k !== "blob") throw new Error(`subscribeChanges: want has no ${show(k)} (json, tables, blob)`);
+    for (const k of ["json", "tables", "blob"] as const) if (want[k] !== undefined && typeof want[k] !== "boolean") throw new Error(`subscribeChanges: want.${k} is true or false`);
+    if (!want.json && !want.tables && !want.blob) throw new Error("subscribeChanges: want at least one of json, tables, blob");
     const inn = this.#in;
     const cj = want.json ? inn.assets.openCursor() : null, ct = want.tables ? inn.tables.openCursor() : null;
     const cn = want.tables ? inn.notes.openCursor() : null, cb = want.blob ? inn.blobs.openCursor() : null;

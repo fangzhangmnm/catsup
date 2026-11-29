@@ -24,7 +24,7 @@
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十三刀）：读的那一半全读实例化物体的表（document.instances(root)），不再 walk；
 //   翻账只开表的账 + 工件的账（摆放的账收掉，统筹 11-26 B）；位置表带 ids、先后 = id 从小到大；pathOf 拿掉。画不画只问 drawn.ts。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加 listEngineHeld——引擎手里的那一份登记进 document 的名单（每个视图一行）。
-import type { AssetCursor, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
+import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
 import type { InstanceCursor, InstanceId, InstancedObjects } from "../../lib/expansion/index.ts";
 import { whyNotDrawn } from "./drawn.ts";
 import { geometryDigest, placementsDigest, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource } from "../minccino/contract/scene-source.ts";
@@ -42,11 +42,11 @@ export interface ShapeDisplay {
 }
 /** 一本开着的账。底下两本（第五十三刀，统筹 11-26 B）：工件的账（样子：几何、种类）+ 实例化物体的表的账（摆放、藏、锁、层、生、死）。
  *  不再开摆放的账。eyes = 位置表全部要重拿（take 时扫一遍表）；reset = 全部重拿（开账后的第一次）。 */
-interface Book { readonly assets: AssetCursor; readonly inst: InstanceCursor; eyes: boolean; reset: boolean; open: boolean }
+interface Book { readonly assets: DocumentChangeSubscription; readonly inst: InstanceCursor; eyes: boolean; reset: boolean; open: boolean }
 /** 一次取账里样子那一本要答的：几何的；位置表要丢的（整个加了 / 没了、种类变了，不管是不是网格体）。摆放那一半全在表的账里。 */
 interface Ask { readonly geometry: Set<Guid>; readonly self: Set<Guid> }
 /** 显示那一层要的工件的口：读的面、开账、实例化物体的表（document 结构上就是）。 */
-interface Src { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor;
+interface Src { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
   /** 同一份 document 照名字拿算出来的数据（大刀第四十七刀：形状怎么画 = "ShapeDisplay"）。 */
   readonly derived: { get(name: string): unknown };
   /** 这个根的实例化物体的表（第五十二刀）。 */
@@ -65,7 +65,7 @@ export class AssetSceneSource implements SceneSource {
   /** src = asset 那一层读的面 + 开工件的账的口 + 实例化物体的表（document 就是；不要写的面）。
    *  eye = 这一层开着吗；null = 物体没有层；不给 = 都开着。 */
   constructor(src: Src, root: Guid, eye?: (layer: Guid | null) => boolean) {
-    if (!src || typeof src.cursor !== "function" || typeof src.instances !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + instances of the workpiece (the document)");
+    if (!src || typeof src.subscribeChanges !== "function" || typeof src.instances !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + instances of the workpiece (the document)");
     const display = src.derived?.get("ShapeDisplay") as ShapeDisplay | undefined;   // 大刀第四十七刀：照名字拿，登记形状的模块交的
     if (!display || typeof display.isShape !== "function" || typeof display.geometry !== "function" || !display.reads) throw new Error("AssetSceneSource: the document's derived ShapeDisplay is not a shape display (isShape, geometry, reads)");
     this.#display = display;
@@ -80,7 +80,7 @@ export class AssetSceneSource implements SceneSource {
   dispose(): void { for (const b of this.#books) { b.open = false; b.assets.close(); b.inst.close(); } this.#books.clear(); }
 
   cursor(): SceneCursor {
-    const b: Book = { assets: this.#src.cursor({ json: true, tables: true }), inst: this.#t.cursor(), eyes: false, reset: true, open: true };
+    const b: Book = { assets: this.#src.subscribeChanges({ json: true, tables: true }), inst: this.#t.cursor(), eyes: false, reset: true, open: true };
     this.#books.add(b);
     return {
       take: (): SceneDelta | null => {

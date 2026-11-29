@@ -18,7 +18,7 @@
 //   换最后一条 = 回到倒数第二个记号、跑新的、立记号，跑不成就把原来那一条重跑回来；退到 m = 回到第 m 个记号。
 //   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
 // lib/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
-import type { AssetChanges, AssetCursor, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, DerivedEditTimeSpec, Sources } from "../asset-workpiece/index.ts";
+import type { AssetChanges, DocumentChangeSubscription, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, DerivedEditTimeSpec, Sources } from "../asset-workpiece/index.ts";
 import { CommandMisuseError, sameJson, type Arg, type Call, type CommandComment, type Gesture, type Json } from "../undo/index.ts";
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
 import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../catsup-file/index.ts";
@@ -43,7 +43,7 @@ export interface Registration {
   readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
 }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
-export interface DerivedSource { readonly reader: AssetReader; cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList;
+export interface DerivedSource { readonly reader: AssetReader; subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedList;
   /** 每样东西照戳留一份算好的（KeepByStamp + 名单那一行；大刀第四十三刀，第四十七刀从 document.derived 挪到这里：只在注册单里登）。合同见 PerAssetSpec / PerAsset。 */
   addPerAsset<V>(name: string, spec: PerAssetSpec<V>): PerAsset<V> }
 /** 自带的三张登记单交出来的读法。 */
@@ -155,8 +155,8 @@ export interface Document {
   commands(): readonly CommandInfo[];
   // ---- 听 ----
   onChanges(fn: (c: AssetChanges) => void): () => void;
-  /** 开一本「哪些东西的哪里被写过」的账（工件的 cursor，want 原样往下传；第二十三刀第 2 节）。 */
-  cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor;
+  /** 开一本「哪些东西的哪里被写过」的账（工件的 subscribeChanges，want 原样往下传；第二十三刀第 2 节）。 */
+  subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription;
   onBroken(fn: (e: Broken) => void): () => void;
   /** 这个根的实例化物体的表（第五十二刀；一个根一张，第一次问才建，名单上一行 Instances:<根>；根不在工件里了，下一次问别的根时放掉）。没有登记单交 instances = 抛。 */
   instances(root: Guid): InstancedObjects;
@@ -228,7 +228,7 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
 /** 装配的第 4、5 步：照先后建表，交回文档。 */
 function finish(a: Assembly, file: CatsupFile): Document {
   const aw = file.workpiece;
-  const src: DerivedSource = Object.freeze({ reader: aw.reader, cursor: (want: Parameters<AssetWorkpiece["cursor"]>[0]) => aw.cursor(want), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived,
+  const src: DerivedSource = Object.freeze({ reader: aw.reader, subscribeChanges: (want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]) => aw.subscribeChanges(want), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived,
     addPerAsset: <V>(name: string, spec: PerAssetSpec<V>) => perAsset(aw, name, spec) });
   for (const r of a.regs) {
     if (!r.derived) continue;
@@ -521,7 +521,7 @@ class Doc implements Document {
 
   // ---- 听 ----
   onChanges(fn: (c: AssetChanges) => void): () => void { return this.#aw.onChanges(fn); }
-  cursor(want: Parameters<AssetWorkpiece["cursor"]>[0]): AssetCursor { return this.#aw.cursor(want); }
+  subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription { return this.#aw.subscribeChanges(want); }
   onBroken(fn: (e: Broken) => void): () => void {
     if (typeof fn !== "function") throw new Error("onBroken: fn is a function");
     this.#broken.add(fn);

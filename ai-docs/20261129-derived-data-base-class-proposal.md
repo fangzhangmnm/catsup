@@ -1,4 +1,4 @@
-# 派生数据的抽象基类：统计和接口（提案，等 user 点头）
+# 派生数据的抽象基类：统计和接口（user 11-29 批了，v0.19.119 做了；做出来的样子看第十一节）
 
 > created 2026-11-29 by Claude Fable 5.2。as-of v0.19.118（main）。上岸表第 76 件。**提案，user 没批；批之前不写程序。**
 > user 11-29：「derived data是一个abc吗？我觉得应该是」「先做基类，基类的思路是看表先统计一下谁会继承这个基类，看一下他们的共同点是什么，小心有些旧的机制要移走，派生数据我觉得本质就是需要订阅变动通知，然后有一个派生机制。然后输入有三类：元婴，别的派生数据，上层壳更新的参数（比如相机，lod之类的），需要单一职责和无知。」
@@ -149,3 +149,15 @@ export interface Mark<K> { (key: K, dirt: Dirt): void; all(dirt: Dirt): void }
 原话：「Subscription 可以」「元婴那边一起改名行不行 可以」「三角形的缓存你一起做同意」「记好账开工」。
 
 - 账叫 `DocumentChangeSubscription`；元婴现成的 `cursor()` / `AssetCursor` 一起改名（纯改名，行为不变）；第一个接上基类的 = 三角形的缓存，和基类同一件做。
+
+## 十一、做出来的样子（v0.19.119，2026-11-29 Claude Fable 5.2）
+
+**以这一节和代码为准；第四到七节是讨论之前的稿，名字和接法已经换了。**
+
+- **基类** = `src/derived-data/base.ts`：`DerivedData<K, V>`（抽象类）、`DerivedDataInput<Change>`（有 `subscribe()`）、`DerivedDataSubscription<Change>`（`take()` / `close()`）、`DerivedDataInputParameter<T>`（壳 `set`，读 `value`）。只 import 撤销库的 `Json` 类型。
+- **子类说的两件事**：`listen(输入, 怎么翻)`；`compute(key, read)` + 可选 `patch` + `photo`。「怎么翻」拿到一支记号笔：`mark(key, 脏到什么程度)`、`mark.all(…)`、`mark.kept(key)`。四档：`clean` / `patch` / `rebuild` / `gone`。
+- **基类做的**：`get(key)`、`fromScratch(key)`（不看留着的、连上游一起从头算；提案的头文件里没有这一个，是为了不再让每家手递「留着的 / 从头算的」加的）、`subscribe()`（给下游）、`close()`、名单那一行。`compute` 抛了原样抛给问的人；`patch` 或「怎么翻」抛了 = 退回重算，第一个错记在名单那一行的 `fault`。
+- **元婴改名**：`cursor(want)` → `subscribeChanges(want)`，`AssetCursor` → `DocumentChangeSubscription`；`DocumentChangeAtom` 是概念名，写在那个类型的注释里。没动的：实例表对外的 `cursor()` / `InstanceCursor`、撤销库里的 `JsonCursor` / `ArraysCursor`、工具底座 / 工作台 / 显示各自的 `cursor()`（都不是元婴开账的那个口；要不要跟着改没问过 user）。
+- **接上去的第一样** = 三角形的缓存（`src/derived-data/tri-mesh/index.ts` 里的 `TriMeshes`）：对外的样子没变。
+- **验**：全套 576 过、0 红，红线守卫过（公共乱走每一步都拿名单上 `DerivedTriMesh:mesh` 那一行「留着的」和「从头算的」比）。派生数据套派生数据、参数、没了、整份扔、关，这几条路三角形缓存走不到，用一次性脚本试过（不留）；第一个真走这些路的是后面把吸附对象接上来的那一件。
+- **没做、留给后面的**：能吸的样子接基类并改名（上岸表第 78 件，接完拿掉文档注册单上「每样东西照戳留一份」的口）；整份只有一份的派生数据用哪个键（等第一样这种的来了再定）。

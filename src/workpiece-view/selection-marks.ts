@@ -41,7 +41,7 @@ export function selectionMarks(source: AssetSceneSource, sel: SelectionInput | n
 type J = null | boolean | number | string | readonly J[] | { readonly [k: string]: J };
 /** 照 document 的形状写（新的线里别处不许 import lib/document）：开一本账的口 + 名单。 */
 interface MarksDoc {
-  cursor(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void };
+  subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void };
   readonly derived: { add(name: string, row: { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; readonly discard: "anytime"; snapshot(): J; scratch(): J }): () => void };
 }
 function marksJson(ms: readonly SelectionMark[]): J { return ms.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]); }
@@ -56,10 +56,10 @@ export class HeldSelectionMarks {
   #marks: readonly SelectionMark[] = [];
   #written = false;
   constructor(doc: MarksDoc, source: AssetSceneSource, read: () => SelectionInput | null, name: string) {
-    if (!doc || typeof doc.cursor !== "function" || !doc.derived || typeof doc.derived.add !== "function") throw new Error("HeldSelectionMarks: doc has cursor() and derived.add()");
+    if (!doc || typeof doc.subscribeChanges !== "function" || !doc.derived || typeof doc.derived.add !== "function") throw new Error("HeldSelectionMarks: doc has subscribeChanges() and derived.add()");
     if (typeof read !== "function") throw new Error("HeldSelectionMarks: read is a function giving the current selection");
     this.#source = source; this.#read = read;
-    this.#cur = doc.cursor({ json: true, tables: true });
+    this.#cur = doc.subscribeChanges({ json: true, tables: true });
     this.#recount();
     this.#unlist = doc.derived.add(name, {
       rebuild: () => this.#recount(), fault: null, loadBearing: false, discard: "anytime",

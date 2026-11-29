@@ -395,7 +395,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       // 测试自己的名单上另开两张同样的表（同一份 document 的读的面和开账的口）：随机「全部重来」走这份名单的 rebuildAll（document 不交 rebuild），
       //   之后旧 id 一个都不许活；这份名单的照片每一下也比
       ownList = new DerivedList();
-      const ownTables = new InstanceTables({ reader: d.reader, cursor: (w) => d.cursor(w), derived: ownList });
+      const ownTables = new InstanceTables({ reader: d.reader, subscribeChanges: (w) => d.subscribeChanges(w), derived: ownList });
       ownLedgers = [1, 2].map((k) => { const t = ownTables.of(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
     }
     const startLook = look(d);

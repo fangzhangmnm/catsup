@@ -14,7 +14,7 @@
 //   · 名单上一行（名字带根），不承重；snapshot / scratch 都是按路排的普通 JSON（深度优先、孩子照部件的先后），名单的自动对拍比它们。
 // 代价（指导意见）：补一次 = 碰到的那几样东西的实例数 × 它们重新对的部件数 + 真变了的那几枝的大小；从头 = 整棵树。
 //   每行：12 个 f64 + 几个字节 + 三个字符串的指针 + 孩子的数组。
-import type { AssetCursor, AssetDoc, AssetReader, AssetTouched, Guid, JsonTouched } from "../asset-workpiece/index.ts";
+import type { DocumentChangeSubscription, AssetDoc, AssetReader, AssetTouched, Guid, JsonTouched } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { Derived } from "../derived/index.ts";
 import { needPartSource, type PartSource } from "./part-graph.ts";
@@ -99,7 +99,7 @@ class InstanceTable implements InstancedObjects {
   readonly #r: AssetReader;
   readonly #rootAsset: Guid;
   readonly #name: string;
-  readonly #cur: AssetCursor;
+  readonly #cur: DocumentChangeSubscription;
   readonly #d: Derived<ReadonlyMap<Guid, AssetTouched>>;
   readonly #books = new Set<Book>();
   // ---- 列 ----
@@ -118,7 +118,7 @@ class InstanceTable implements InstancedObjects {
     needPartSource(src, "InstancedObjects");
     if (typeof root !== "string" || !root) throw new Error("InstancedObjects: root is a non-empty guid");
     this.#src = src; this.#r = src.reader; this.#rootAsset = root; this.#name = `Instances:${root}`;
-    this.#cur = src.cursor({ json: true });
+    this.#cur = src.subscribeChanges({ json: true });
     this.#d = new Derived(this.#name, () => this.#cur.take(), (t) => this.#apply(t), () => { this.#rebuild(); this.#allAgain(); });
     this.#d.rebuild();
     const self = this, d = this.#d;

@@ -1,4 +1,4 @@
-import type { AssetCursor, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
+import type { DocumentChangeSubscription, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { InstancedObjects } from "../../lib/expansion/index.ts";
 import { type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneSource } from "../minccino/contract/scene-source.ts";
 /** 一份形状怎么画（大刀第四十七刀「几何引擎收窄·下」）：登记形状的那个模块交（自由建模 = freeformModule().open(doc).display），boot 递进来；
@@ -19,10 +19,10 @@ export interface ShapeDisplay {
 /** 显示那一层要的工件的口：读的面、开账、实例化物体的表（document 结构上就是）。 */
 interface Src {
     readonly reader: AssetReader;
-    cursor(want: {
+    subscribeChanges(want: {
         readonly json?: boolean;
         readonly tables?: boolean;
-    }): AssetCursor;
+    }): DocumentChangeSubscription;
     /** 同一份 document 照名字拿算出来的数据（大刀第四十七刀：形状怎么画 = "ShapeDisplay"）。 */
     readonly derived: {
         get(name: string): unknown;

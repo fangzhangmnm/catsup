@@ -109,7 +109,7 @@ export interface ToolDoc {
         readonly why: string;
     }) => void): () => void;
     /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
-    cursor(want: {
+    subscribeChanges(want: {
         json: true;
         tables: true;
     }): {

@@ -1,5 +1,5 @@
-import type { AssetCursor, AssetReader, AssetTouched, Guid } from "../../../lib/asset-workpiece/index.ts";
-import type { Json } from "../../../lib/undo/index.ts";
+import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../../lib/asset-workpiece/index.ts";
+import { type DerivedDataList } from "../base.ts";
 /** 一样网格切好的样子。数组照表的行号排（点、面），一张面的东西在它自己那一段里。只读。 */
 export interface DerivedTriMesh {
     /** 点表、面表各有几行（含一步当中暂时死着的行）。 */
@@ -41,24 +41,12 @@ export interface DerivedTriMeshes {
     fresh(g: Guid): DerivedTriMesh | string;
     close(): void;
 }
-/** 名单上的一行（形状照 document 的名单收的那一个写）。 */
-interface Row {
-    rebuild(): void;
-    readonly fault: null;
-    readonly loadBearing: boolean;
-    readonly discard: "anytime";
-    snapshot(): Json;
-    scratch(): Json;
-}
 /** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。不承重：规矩和写之前都不问它。随时能扔。
- *  src = 注册单的 derived 钩子拿到的那个（读的面、开账、名单）。 */
+ *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。 */
 export declare function openDerivedTriMeshes<S>(src: {
     readonly reader: AssetReader;
-    cursor(want: {
+    subscribeChanges(want: {
         readonly tables?: boolean;
-    }): AssetCursor;
-    readonly derived: {
-        add(name: string, row: Row): () => void;
-    };
+    }): DocumentChangeSubscription;
+    readonly derived: DerivedDataList;
 }, kindName: string, kind: TriMeshKind<S>): DerivedTriMeshes;
-export {};

@@ -29,7 +29,7 @@ type J = null | boolean | number | string | readonly J[] | {
 };
 /** 照 document 的形状写（新的线里别处不许 import lib/document）：开一本账的口 + 名单。 */
 interface MarksDoc {
-    cursor(want: {
+    subscribeChanges(want: {
         readonly json?: boolean;
         readonly tables?: boolean;
     }): {

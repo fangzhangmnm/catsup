@@ -16,7 +16,7 @@ function assetSet(name: string, buggy: boolean): Registration {
   return {
     name: `test-${name}`,
     derived: (src: DerivedSource) => {
-      const cur = src.cursor({ json: true }), have = new Set<string>();
+      const cur = src.subscribeChanges({ json: true }), have = new Set<string>();
       const d = new Derived<ReadonlyMap<string, unknown>>(name, () => cur.take(), (t) => {
         for (const g of t.keys()) { if (src.reader.has(g)) have.add(g); else if (!buggy) have.delete(g); }
       }, () => { have.clear(); for (const g of src.reader.guids()) have.add(g); });

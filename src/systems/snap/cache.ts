@@ -18,7 +18,7 @@
 //   一份 document 只开一次（openSnapShapes，谁搭页面 / 测试谁开），传给每个吸附缓存；缓存只用、不开、不关、不放（一个缓存不知道别的缓存在用什么）。
 //   所以留着的样子随问过的东西涨，东西删了那一份也还在，只有历史作废整份重来（名单的 rebuildAll）时清（统筹 11-26 定，欠账：什么时候放掉，大场景时定）。
 //   算样子拿到的是窄的读法：只读得到这一样东西里算改过的地方（选中那几列读了当场抛）。
-import type { AssetChanges, AssetCursor, AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { AssetChanges, DocumentChangeSubscription, AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
 import type { Json } from "../../../lib/undo/index.ts";
 import type { InstanceCursor, InstancedObjects } from "../../../lib/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
@@ -38,7 +38,7 @@ export interface SnapCache {
 
 /** 名单上的一行（形状照 lib/derived 的 Listed 写）。 */
 interface ListedRow { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; readonly discard: "anytime"; snapshot(): Json; scratch(): Json }
-type Src = { readonly reader: AssetReader; cursor(want: { readonly json?: boolean; readonly tables?: boolean }): AssetCursor; onChanges?(fn: (c: AssetChanges) => void): () => void;
+type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; onChanges?(fn: (c: AssetChanges) => void): () => void;
   /** 同一份 document 的名单：世界、屏幕索引各登一行（大刀第四十三刀）。 */
   readonly derived: { add(name: string, listed: ListedRow): () => void; get(name: string): unknown };
   /** 这个根的实例化物体的表（第五十二刀；document.instances）。 */
@@ -61,13 +61,13 @@ const samePath = (a: readonly string[], b: readonly string[]): boolean => a.leng
 
 /** name：这个视图在名单上的名字（boot 给 "Snap"），名单上登 <name>World、<name>ScreenIndex 两行（不承重）。 */
 export function openSnapCache(src: Src, name: string): SnapCache {
-  if (!src || typeof src.cursor !== "function") throw new Error("openSnapCache: src is the reader + cursor of the workpiece (the document)");
+  if (!src || typeof src.subscribeChanges !== "function") throw new Error("openSnapCache: src is the reader + subscribeChanges of the workpiece (the document)");
   if (typeof name !== "string" || !name) throw new Error("openSnapCache: name is this view's name on the derived list (e.g. \"Snap\")");
   if (!src.derived || typeof src.derived.add !== "function" || typeof src.derived.get !== "function" || typeof src.instances !== "function") throw new Error("openSnapCache: src is the document (it has derived.add, derived.get and instances)");
   // 大刀第四十七刀：能吸的样子照名字拿（登记形状的模块在它的注册单里交的），吸附不认识是谁交的
   const shapes = src.derived.get("SnapShapes") as SnapShapes;
   if (!shapes || typeof shapes.get !== "function" || typeof shapes.fresh !== "function") throw new Error("openSnapCache: the document's derived SnapShapes is not snap shapes (get, fresh, close)");
-  const assets = src.cursor({ json: true, tables: true });
+  const assets = src.subscribeChanges({ json: true, tables: true });
   assets.take();   // 开账：从现在起记
   let open = true, dirty = true;
   let last: { root: Guid; path: readonly string[]; world: SnapWorld } | null = null;

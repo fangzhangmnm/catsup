@@ -116,7 +116,7 @@ export interface ToolDoc {
   editTimeThings(): Guid[];
   onChanges(fn: (c: { readonly why: string }) => void): () => void;
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
-  cursor(want: { json: true; tables: true }): { take(): unknown; close(): void };
+  subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
 export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（工作台 snap_lock 键；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; }): ToolBase {
   const { doc, scene, snap } = deps;
@@ -133,7 +133,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   let axis: AxisState = axisBegin(1);
   let pen: { state: PressState; armed: boolean } | null = null;
   // 手柄（算出来的那一栏）：自己一本文档的账 + 上一次读的 handles 选项 + 底座自己的变动（换工具、悬停的把手、手势起止）
-  const hdc = doc.cursor({ json: true, tables: true });
+  const hdc = doc.subscribeChanges({ json: true, tables: true });
   let hOpts = "", hDirty = true, hot: string | null = null, lastTap: { t: number; x: number; y: number; device: string } | null = null;
   const handleOpts = (): Readonly<Record<string, OptionValue>> => optionsOf("handles");
   const setHandle = (key: "show" | "orient", v: OptionValue): void => { if (handleOpts()[key] !== v) deps.setOption?.("handles", key, v); };

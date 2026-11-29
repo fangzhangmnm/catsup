@@ -1,4 +1,4 @@
-import type { AssetChanges, AssetCursor, AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { AssetChanges, DocumentChangeSubscription, AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
 import type { Json } from "../../../lib/undo/index.ts";
 import type { InstancedObjects } from "../../../lib/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
@@ -22,10 +22,10 @@ interface ListedRow {
 }
 type Src = {
     readonly reader: AssetReader;
-    cursor(want: {
+    subscribeChanges(want: {
         readonly json?: boolean;
         readonly tables?: boolean;
-    }): AssetCursor;
+    }): DocumentChangeSubscription;
     onChanges?(fn: (c: AssetChanges) => void): () => void;
     /** 同一份 document 的名单：世界、屏幕索引各登一行（大刀第四十三刀）。 */
     readonly derived: {

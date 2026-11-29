@@ -368,3 +368,5 @@
 - **一条历史可以串几笔**：撤销倒着逐笔、重做顺着；丢最老的时整条丢。
 - **读的面上 `modifiedInStep`** = 这一步里这样东西换戳的写过、或者号变过。照戳留着的数据靠它和发布里「号变过」的记号（`packed`、`columnsRenumbered`）知道自己旧了。
 - 元婴不知道有自适应的规则（「财政部」，`src/adaptive/`）：它只提供被叫的命令和上面那个选项。
+
+**11-29 改一个名字（user 批：「元婴那边一起改名行不行 可以」；Claude Fable 5.2，v0.19.119，上岸表第 76 件）**：开账的口 `cursor(want)` 改叫 `subscribeChanges(want)`，交回的 `AssetCursor` 改叫 `DocumentChangeSubscription`（`take()`、`close()` 不变）。纯改名，行为不变。账上最小的一笔叫 `DocumentChangeAtom`（user 起的概念名）：哪样东西 → 哪张表的哪一列 / JSON 的哪一处被写过，不到行、不带内容。没改的：实例表对外的 `cursor()` / `InstanceCursor`、撤销库里的 `JsonCursor` / `ArraysCursor`（没问过 user，没动）。

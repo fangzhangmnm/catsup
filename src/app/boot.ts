@@ -251,7 +251,7 @@ function toolbarPart(): UiPart {
 function undoButtonsPart(): UiPart & { poke(): void } {
   const bu = document.getElementById("btnUndo") as HTMLButtonElement, br = document.getElementById("btnRedo") as HTMLButtonElement;
   bu.addEventListener("click", undo); br.addEventListener("click", redo);
-  const dc = doc.cursor({ json: true, tables: true }), tc = base.cursor();
+  const dc = doc.subscribeChanges({ json: true, tables: true }), tc = base.cursor();
   let want = true;
   return {
     poke() { want = true; },
@@ -320,6 +320,6 @@ for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidde
 
 const undoPart = undoButtonsPart();
 const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
-  selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.cursor({ json: true, tables: true }) });
+  selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.subscribeChanges({ json: true, tables: true }) });
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
 startUiLoop([toolbarPart(), undoPart, hintPart(), areaPart(), strip, afterPanel, drawPart()], draw);

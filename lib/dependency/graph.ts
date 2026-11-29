@@ -1,13 +1,13 @@
 // lib/dependency/graph.ts —— 依赖图：谁直接指着谁、各几次（大刀第十三刀（改）第 2 节；第十四刀第 2.1 节；第十六刀第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十三刀（改）第 2 段）；第十六刀改成一本账、问到才补；第十七刀不再分「可能改了引用」、建的时候登记进工件的名单（edited 2026-11-24）。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 1 段）：上名单的五样——不承重；拍照 = 每样指着别人的东西指着谁、各几次（成对的数组、照字符串排好）。
-// 只有这一刻：工件上开一本账（cursor()），写的时候账上记一笔「写过哪里」；有人问的时候（每个读先 fresh()）才把账上的东西一行一行重数。
+// 只有这一刻：工件上开一本账（subscribeChanges()），写的时候账上记一笔「写过哪里」；有人问的时候（每个读先 fresh()）才把账上的东西一行一行重数。
 // 它认识：一样东西、指着、次数。行 = 一样东西。
 // 重数一行：账上有这样东西 = 减掉表里它那一行，照 eachRefIn(它现在的 JSON) 加回去；它不在了 = 只减。
 // 存：lib/derived 的 PairCounts（正着反着两张按次数的表）。坏了：lib/derived 的 Derived（记 fault、从头重算、重算也坏 = 读就抛）。
 // 代价（指导意见）：没人问 = 不花（写的时候只记账）；问一次 = 账上每样东西的 JSON 各翻一遍；uses / usedBy 随那一行的长度（排一次序）；
 //   closure 随走到的东西；rebuild 随整份文件。在一样很大的东西里来回写、每次都有人问 = 每次都翻它一遍（行细到清单的一项 = 记着的，不在这一刀）。
-import type { AssetDoc, AssetCursor, AssetReader, AssetTouched, Guid } from "../asset-workpiece/index.ts";
+import type { AssetDoc, DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { Derived, PairCounts, type DerivedList } from "../derived/index.ts";
 import { eachRefIn } from "./refs.ts";
@@ -27,12 +27,12 @@ export interface DepReads {
 export interface DepSource {
   readonly reader: AssetReader;
   /** 只要 JSON 那一栏（第二十三刀第 2 节）。 */
-  cursor(want: { readonly json: true }): AssetCursor;
+  subscribeChanges(want: { readonly json: true }): DocumentChangeSubscription;
   /** 算出来的表的名单：图建的时候自己登记（大刀第十七刀第 1 节）。 */
   readonly derived: DerivedList;
 }
 export function needDepSource(src: DepSource, who: string): void {
-  if (!src || typeof src !== "object" || typeof src.cursor !== "function" || !src.derived || typeof src.derived.add !== "function" || !src.reader || typeof src.reader.find !== "function" || typeof src.reader.guids !== "function") throw new Error(`${who}: give it the AssetWorkpiece (reader, cursor)`);
+  if (!src || typeof src !== "object" || typeof src.subscribeChanges !== "function" || !src.derived || typeof src.derived.add !== "function" || !src.reader || typeof src.reader.find !== "function" || typeof src.reader.guids !== "function") throw new Error(`${who}: give it the AssetWorkpiece (reader, cursor)`);
 }
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -54,14 +54,14 @@ function photoOf(t: PairCounts<Guid, Guid>): Json {
 /** 依赖图。建的时候在工件上开一本账、从头数一遍；之后每个读先把账上的补进来。 */
 export class DependencyGraph implements DepReads {
   readonly #src: DepSource;
-  readonly #cur: AssetCursor;
+  readonly #cur: DocumentChangeSubscription;
   readonly #t = new PairCounts<Guid, Guid>("DependencyGraph");
   readonly #d: Derived<ReadonlyMap<Guid, AssetTouched>>;
 
   constructor(src: DepSource) {
     needDepSource(src, "DependencyGraph");
     this.#src = src;
-    this.#cur = src.cursor({ json: true });
+    this.#cur = src.subscribeChanges({ json: true });
     this.#d = new Derived("DependencyGraph", () => this.#cur.take(), (t) => this.#apply(t), () => this.#rebuild());
     this.#d.rebuild();
     src.derived.add("DependencyGraph", this);

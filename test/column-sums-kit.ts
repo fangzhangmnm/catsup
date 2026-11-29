@@ -2,7 +2,7 @@
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第二十三刀」第 3 节。created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十三刀第 3 段）。
 // 只经 document 的口和工件的读写面。不承重；命令的名字（testCols.*）是测试自己的，不进 api/commands.md。
 // 假表记：每样东西每张表——活着几行、每一列在活着的行上加起来是多少（optional 的列只加有值的、另记有值的行数）；每样东西的字节——格式、多长、加起来是多少。
-// 照账补：cursor({ tables: true, blob: true })，只重算账上报到的：表报到整张 / 行 / 列变了 = 那张整张重算；只报到几列 = 只重算那几列（所以漏报一列就对不上）。
+// 照账补：subscribeChanges({ tables: true, blob: true })，只重算账上报到的：表报到整张 / 行 / 列变了 = 那张整张重算；只报到几列 = 只重算那几列（所以漏报一列就对不上）。
 // scratch 从读的面从头算。字节只认 RangedBytes（read）和 RawBytes（bytes）这两种当场读得出来的；别的记 [格式, "?"]。
 import { Derived } from "../lib/derived/index.ts";
 import { RangedBytes, RawBytes, type ArrayTable, type Call, type ColumnSpec, type Json, type WorkpieceBlob } from "../lib/undo/index.ts";
@@ -65,7 +65,7 @@ export function columnSums(opts: { readonly name?: string; readonly bug?: Column
     name: `test-${name}`,
     commands: (reg) => { for (const c of lowCommands(() => freshNow())) reg.define(c); },
     derived: (src: DerivedSource) => {
-      const cur = src.cursor({ tables: true, blob: true }), own = new Map<string, Own>();
+      const cur = src.subscribeChanges({ tables: true, blob: true }), own = new Map<string, Own>();
       const apply = (t: ReadonlyMap<string, AssetTouched>) => {
         for (const [g, x] of t) {
           if (!src.reader.has(g)) { own.delete(g); continue; }

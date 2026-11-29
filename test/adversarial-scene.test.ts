@@ -219,7 +219,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const det = (x: Document) => J(x.derived.photos().find((p) => p.name === "derivedEditTime:definitions")?.snapshot ?? "none");
     eq(det(e), det(d), "the derivedEditTime columns rebuilt at reopening = the ones kept before saving");
     // 名单从头来过：测试自己另开一份名单（document 不交 rebuild），两个根的表各记下活着的 id，全部重来
-    const list = new DerivedList(), tables = new InstanceTables({ reader: e.reader, cursor: (w) => e.cursor(w), derived: list });
+    const list = new DerivedList(), tables = new InstanceTables({ reader: e.reader, subscribeChanges: (w) => e.subscribeChanges(w), derived: list });
     const ts = [gid(1), gid(2)].map((g) => tables.of(g));
     const alive = (t: (typeof ts)[number]) => { const c = t.columns(), out: number[] = []; for (let s = 0; s < c.size; s++) if (c.alive[s]) out.push(c.id(s) as unknown as number); return out; };
     const was = ts.map(alive), photosBefore = J(list.photos().map((p) => [p.name, p.snapshot]));
