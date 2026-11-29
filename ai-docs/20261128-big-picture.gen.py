@@ -410,12 +410,13 @@ y += 26
 ftop = y
 YUAN = YUAN_TOP + YUAN_BOTTOM
 GEOTYPE = dict(status="none", title="几何类型（geometry type）", tag="还没有 · 在谈",
-               body=["mesh、brep、empty 三种；brep 先是空壳。只放必不可少的不变量：这种类型的真相是哪几列、删不掉。",
+               body=["注册制；现在 mesh、brep（空壳）、empty。管这种类型的真相列和「表和表之间怎么连」的规矩；知道数据结构，不知道怎么改。",
                      "和部件和展开并排：谁也不 import 谁。"])
 yuan_rows = [
     [pick(YUAN, "文档的口")],
     [pick(YUAN, "部件和展开"), GEOTYPE],
-    [pick(YUAN, "管引用"), dict(status="green", title="底层的命令", where="src/document-model/asset-commands", body=["建、删、改一样东西的那几条命令。"])],
+    [pick(YUAN, "管引用"), dict(status="green", title="底层的命令", where="src/document-model/asset-commands", body=["建、删、改一样东西的那几条命令。"]),
+     dict(status="none", title="列的单位（attribute-unit）", tag="还没有 · 在谈", body=["列带单位，归元婴。放在这一排是你说的「也许」，没定。"])],
     [dict(status="green", title="命令的登记", where="src/document-model/command-registry", body=["一条命令登记名字、说明、参数的样子、程序；查参数的样子只在这一处。"])],
     [pick(YUAN, "工件")],
     [pick(YUAN, "容器和撤销")],
