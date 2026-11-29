@@ -1,7 +1,7 @@
 // src/tools/select.ts —— 「选」（大刀第三十八刀）：点一下 = 拾取 → src/select 的 clickCalls → 一步。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 按着 Shift / Ctrl = 翻点中的那一个（立场表 src/controller/stance.ts 选区那一行：Shift = 加减；这里只有换和翻两种，加 / 减分开的那两档等 src/select 有）；不按 = 换。
-// 双击一个部件 = 进去；双击空处 = 退一层（老规矩）。框选、套索不在这一刀。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
+// 双击一个部件 = 进去；双击空处 = 退一层（老规矩）。空处拖 = 框选 / 套索（2026-11-28，src/tools/area-select.ts）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
 // 选成环（2026-11-28 Claude Opus 5.5，上岸表第 14 件剩下的；照 Blender 的键位）：Alt 点 = 选成环（替换），Shift+Alt = 翻（点在选着的边上 = 取消那一圈，不然加上），
 //   Ctrl+Alt = 边圈，Ctrl+Shift+Alt = 边圈翻。点中的是这一层的边 = 边环；点 = 那一圈的点；面 = 面环。命令 mesh.selectLoop（src/freeform/commands.ts）。
 //   这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：点中的不是这一层自己的点 / 边 / 面 = 不做、说一句；
@@ -12,6 +12,7 @@ import type { PickHit } from "../pick/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import type { Tool, ToolCtx, ToolGesture, PointerSample } from "./tool.ts";
 import { deviceOf, multiSelectNow } from "../controller/stance.ts";
+import { areaSelectGesture } from "./area-select.ts";
 
 export const SELECT_TOOL: Tool = {
   id: "select",
@@ -26,6 +27,7 @@ export const SELECT_TOOL: Tool = {
       return { label: deeper ? "进去" : "退一层", frame: () => calls };
     }
     if (at.mods.alt) return loopGesture(ctx, at, hit);
+    if (!hit) return areaSelectGesture(ctx, at);   // 空处：点 = 清掉这一层的；拖 = 框选 / 套索（配置表「空处拖」）
     // 选区那一档（配置表 select.mode；「自动」照设备查立场表）：多选 = 点 = 翻、点空处 = 清空；替换 = 点 = 换，按着 Shift / Ctrl = 翻
     const multi = multiSelectNow(deviceOf(at.device), String(ctx.config.options.mode));
     const calls = clickCalls(ctx.reader, ctx.sceneGuid, hit, hit && (multi || at.mods.shift || at.mods.ctrl) ? "toggle" : "replace");

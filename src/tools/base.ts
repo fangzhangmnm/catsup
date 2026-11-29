@@ -32,7 +32,7 @@ import { assetAtPath, readEditorScene, selectedElements } from "../../lib/editor
 import { followEditLayer } from "./follow-edit-layer.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
-import { pickAt } from "../pick/index.ts";
+import { pickAt, pickArea } from "../pick/index.ts";
 import { freeformSnap } from "../snap/freeform.ts";
 import type { SnapCache } from "../snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../controller/axis-constraint.ts";
@@ -60,6 +60,8 @@ export interface ToolState {
   readonly after: null | { readonly title: string; readonly fields: Afterthought["fields"]; readonly values: Readonly<Record<string, OptionValue>> };
   /** 操纵手柄这一刻（和相机无关的那一半；页面用 handles.ts handleDraw 按相机算像素尺寸再画）：手上的工具没手柄 / 没开 / 没选区 = null。 */
   readonly handles: HandleFrame | null;
+  /** 框选 / 套索这一刻在屏幕上的那一圈（画布本地 CSS 像素）；没有 = null（页面画虚线）。 */
+  readonly area: readonly { readonly x: number; readonly y: number }[] | null;
 }
 export type ToolField = keyof ToolState;
 export interface ToolCursor { take(): ReadonlySet<ToolField> | null; close(): void }
@@ -80,7 +82,7 @@ export interface ToolBase {
   close(): void;
 }
 
-const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "guides", "after", "handles"];
+const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "guides", "after", "handles", "area"];
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
 
@@ -122,7 +124,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const tools = new Map<string, Tool>();
   for (const t of deps.tools) { if (tools.has(t.id)) throw new Error(`openToolBase: two tools are called ${t.id}`); tools.set(t.id, t); }
   if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
-  let st: ToolState = { tool: deps.tools[0].id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, guides: [], after: null, handles: null };
+  let st: ToolState = { tool: deps.tools[0].id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, guides: [], after: null, handles: null, area: null };
   const cursors = new Set<{ changed: Set<ToolField> | null }>();
   let open = true;
   const stopFollow = followEditLayer(doc, scene);   // 编辑态只跟着「当前编辑到哪一层」走：落定 / 撤销 / 重做之后对齐，和手势无关
@@ -150,7 +152,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (c.kind === "planeDir") { const a = named(c.normal); return { axis: named(c.dir), plane: a ? PLANE_OF[a] : null }; }
     return { axis: null, plane: null };
   };
-  let marks: { m: SnapMark | null; gs: readonly Guide[]; hint: string | null } = { m: null, gs: [], hint: null };
+  let marks: { m: SnapMark | null; gs: readonly Guide[]; hint: string | null; area?: readonly { x: number; y: number }[] | null } = { m: null, gs: [], hint: null };
   const ctxOf = (grip?: Grip | null): ToolCtx => {
     const sc = readEditorScene(doc.reader, scene), layer = sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null;
     const rows = (d: "point" | "edge" | "face") => (layer === null || !doc.reader.table(layer, d) ? [] : selectedElements(doc.reader, layer, d));
@@ -167,7 +169,13 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       grip: grip !== undefined ? grip : g?.grip ?? null,
       snaps: (at) => snapsNow(deviceOf(at.device), deps.snapLock(), at.mods.shift),
       config: { options: optionsOf(st.tool) },
-      hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; },
+      hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; }, area: (pts) => { marks.area = pts; },
+      pickArea: (area, at) => {
+        const w = world(), kinds = pickKindsOf(optionsOf(st.tool)), ap = sc?.activePath ?? [];
+        const hits = pickArea(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, area, { ...(kinds ? { kinds } : {}), only: (p) => p.length === ap.length && p.every((x, i) => x === ap[i]) }).filter((h) => h.asset === layer);
+        const cat = (d: "point" | "edge" | "face") => [...new Set(hits.flatMap((h) => h[d]))].sort((a, b) => a - b);
+        return { point: cat("point"), edge: cat("edge"), face: cat("face") };
+      },
     };
   };
   /** 手柄这一刻：手上的工具有手柄 ∧ 开着 ∧ 有选区才有。拖着的时候轴是按下那一刻的（原点跟着预演走：读的就是预演之后的文档）。 */
@@ -204,7 +212,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   // 落定后改参数的小窗：工具交回的那份 + 刚才落定（或最近一次改值落定）的那一步（文档的 HistoryStepId，第五十刀）
   let after: { a: Afterthought; step: number } | null = null;
   const closeAfter = (): void => { after = null; if (st.after) set({ after: null }); };
-  const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind } : null, guides: marks.gs, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; };
+  const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind } : null, guides: marks.gs, area: marks.area ?? null, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; };
   const endGesture = (how: "commit" | "cancel", why?: string): void => {
     if (!g) return;
     const gs = g.gesture, comments = g.comments;
@@ -212,7 +220,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }
     g = null; axis = axisBegin(1); hDirty = true;
     marks = { m: null, gs: [], hint: null };   // 这一帧工具写了、还没交出去的提示和标记一起丢（不然下一下会盖掉「没做成」）
-    set({ gesture: null, typing: null, locks: { axis: null, plane: null }, snap: null, guides: [], ...(why ? { hint: why } : {}) });
+    set({ gesture: null, typing: null, locks: { axis: null, plane: null }, snap: null, guides: [], area: null, ...(why ? { hint: why } : {}) });
     if (committed && gs.settled) {   // 落定后的提示（第四十一刀）：状态先收干净，再问；只收它交回的一句话
       const say = gs.settled(ctxOf(), comments);
       marks = { m: null, gs: [], hint: null };

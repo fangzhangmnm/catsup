@@ -17,6 +17,7 @@
 import type { Call } from "../../../lib/undo/index.ts";
 import { MICRO, type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
+import { areaSelectGesture } from "../../tools/area-select.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
 import { clickCalls } from "../../select/index.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
@@ -75,6 +76,7 @@ function makeTool(kind: Kind): Tool {
         rows = pointsOf(ctx, layer, { point: hit.domain === "point" ? [hit.row] : [], edge: hit.domain === "edge" ? [hit.row] : [], face: hit.domain === "face" ? [hit.row] : [] });
         adopt = clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace");
       } else if (hasSel) rows = pointsOf(ctx, layer, sel);   // 按在选区上或空处 = 动选区
+      else if (!keyboard && !hit) return areaSelectGesture(ctx, at);   // 没选区、按在空处 = 框选 / 套索（老规矩：自由建模的移动没选区在空处拖 = 框选）
       else { ctx.hint("先选要动的点、边、面"); return null; }
       if (!rows.length) return null;
       const P = ctx.reader.table(layer, "point")!.column("position");

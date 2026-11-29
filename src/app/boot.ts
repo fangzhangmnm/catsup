@@ -265,6 +265,23 @@ function undoButtonsPart(): UiPart & { poke(): void } {
     close() { dc.close(); tc.close(); },
   };
 }
+/** 框选 / 套索那一圈（底座的 area）：页面上现成的 #lasso SVG 盖在画布上，坐标 = 画布本地 CSS 像素。2026-11-28 Claude Opus 5.5（上岸表第 15 件）。 */
+function areaPart(): UiPart {
+  const el = document.getElementById("lasso")!, poly = el.querySelector("polygon")!, tc = base.cursor();
+  return {
+    sync() {
+      const f = tc.take();
+      if (f && !f.has("area")) return;
+      const pts = base.state.area;
+      if (!pts) { el.setAttribute("hidden", ""); return; }   // SVG 元素没有 hidden 这个属性（只有 HTML 元素有），只能写标记
+      const b = canvas.getBoundingClientRect();
+      el.removeAttribute("hidden");
+      Object.assign((el as unknown as HTMLElement).style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
+      poly.setAttribute("points", pts.map((p) => `${p.x},${p.y}`).join(" "));
+    },
+    close() { tc.close(); },
+  };
+}
 function hintPart(): UiPart {
   const el = document.getElementById("hint")!, tc = base.cursor();
   let poked = false;
@@ -305,4 +322,4 @@ const undoPart = undoButtonsPart();
 const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
   selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.cursor({ json: true, tables: true }) });
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
-startUiLoop([toolbarPart(), undoPart, hintPart(), strip, afterPanel, drawPart()], draw);
+startUiLoop([toolbarPart(), undoPart, hintPart(), areaPart(), strip, afterPanel, drawPart()], draw);

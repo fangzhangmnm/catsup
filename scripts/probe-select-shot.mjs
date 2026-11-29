@@ -61,6 +61,29 @@ try {
   // 撤销：软选择那一步撤回
   await page.keyboard.press("Control+z");
   await shot("select-7-undone.png");
+  await page.keyboard.press("Control+z"); await page.waitForTimeout(150);   // 第一次软选择那一步也撤掉：回到原样的方块
+  // 框选 / 套索（2026-11-28，上岸表第 15 件）：空处拖一个框把整个方块框进来 = 看得见的点、边、面换成选区；拖到一半拍一张（虚线框）
+  const drag = async (pts, mods = {}) => {
+    await fire("pointermove", pts[0].x, pts[0].y, { ...M, ...mods, buttons: 0 });
+    await fire("pointerdown", pts[0].x, pts[0].y, { ...M, ...mods, button: 0, buttons: 1 });
+    for (const q of pts.slice(1)) { await fire("pointermove", q.x, q.y, { ...M, ...mods, buttons: 1 }); await page.waitForTimeout(15); }
+  };
+  const up = async (q, mods = {}) => { await fire("pointerup", q.x, q.y, { ...M, ...mods, button: 0, buttons: 0 }); await page.waitForTimeout(150); };
+  await drag([{ x: 120, y: 60 }, { x: 400, y: 300 }, { x: 700, y: 540 }]);
+  await shot("select-8-box-mid.png");
+  check(/框选（换）：7 个点、9 条边、3 张面/.test((await st()).line), `框住整个方块 = 看得见的 7 个点、9 条边、3 张面（背面的不进）：${(await st()).line}`);
+  await up({ x: 700, y: 540 });
+  check((await st()).canUndo, "框选落定了一步");
+  // 套索：换成套索，Ctrl 拖一圈 = 从选区里减掉圈进来的
+  await page.click("#toolStrip .strip-select >> nth=1");
+  await page.waitForTimeout(100);
+  await page.locator(".menu-item", { hasText: "套索" }).first().click();
+  await page.waitForTimeout(200);
+  const c = await scr({ x: 0, y: 0, z: 1 }), R = 70, ring = Array.from({ length: 24 }, (_, i) => ({ x: c.x + R * Math.cos(i * Math.PI / 12), y: c.y + R * Math.sin(i * Math.PI / 12) }));
+  await drag([{ x: c.x + 140, y: c.y + 140 }, ...ring], { ctrlKey: true });
+  await shot("select-9-lasso-mid.png");
+  check(/套索（减）/.test((await st()).line), `Ctrl + 套索 = 减：${(await st()).line}`);
+  await up(ring[ring.length - 1], { ctrlKey: true });
 } finally {
   await close();
 }

@@ -22,7 +22,7 @@ import type { Call, CommandComment } from "../../lib/undo/index.ts";
 import type { EditorScene } from "../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
-import type { PickHit } from "../pick/index.ts";
+import type { AreaHit, PickHit, ScreenArea } from "../pick/index.ts";
 import type { SnapWorld } from "../snap/world.ts";
 import type { ScreenIndex } from "../snap/screen-index.ts";
 import type { ElementRef } from "../snap/shape.ts";
@@ -80,6 +80,10 @@ export interface ToolCtx {
   readonly config: { readonly options: Readonly<Record<string, string | number | boolean>> };
   hint(text: string): void;
   mark(m: SnapMark | null): void;
+  /** 框选 / 套索这一刻在屏幕上的样子（画布本地 CSS 像素，一圈折线；页面画虚线）。不叫 = 这一帧没有。 */
+  area(pts: readonly { readonly x: number; readonly y: number }[] | null): void;
+  /** 框进区域的这一层自己的点 / 边 / 面（遮挡同单击；拾取范围照这把工具那一行的点 / 边 / 面三个开关）。at = 这一下的样本（拿它的度量和视口）。 */
+  pickArea(area: ScreenArea, at: PointerSample): { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
   guides(g: readonly Guide[]): void;
 }
 

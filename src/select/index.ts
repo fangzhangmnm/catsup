@@ -117,3 +117,23 @@ export function exitCalls(reader: AssetReader, scene: Guid): readonly Call[] {
   if (sc.activePath.length === 0) return [];
   return [{ name: "asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["active_path"], values: [sc.activePath.slice(0, -1)] } }];
 }
+
+/** 框选 / 套索 → 要跑的命令（2026-11-28 Claude Opus 5.5，上岸表第 15 件）。rows = 框进来的这一层自己的点 / 边 / 面（行号）。
+ *  replace：先清这一层的（三张表里选着的、selected 里这一层的直接部件），再选框进来的；add：框进来的加上；subtract：框进来的去掉。别的层的选区一律不碰。 */
+export function areaCalls(reader: AssetReader, scene: Guid, rows: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }, mode: "replace" | "add" | "subtract"): readonly Call[] {
+  const C = "areaCalls";
+  const { sc, layer } = need(reader, scene, C), lp = sc.activePath, out: Call[] = [];
+  for (const d of DOMAINS) {
+    if (!reader.table(layer, d)) continue;
+    const want = new Set(rows[d]), have = selectedElements(reader, layer, d);
+    if (mode === "subtract") { const off = have.filter((r) => want.has(r)); if (off.length) out.push(setSelect(layer, d, off, false)); continue; }
+    if (mode === "replace") { const off = have.filter((r) => !want.has(r)); if (off.length) out.push(setSelect(layer, d, off, false)); }
+    const had = new Set(have), on = [...want].filter((r) => !had.has(r));
+    if (on.length) { ensureColumn(reader, layer, d, out); out.push(setSelect(layer, d, on, true)); }
+  }
+  if (mode === "replace") {
+    const kept = sc.selected.filter((p) => !directPart(p, lp));
+    if (kept.length !== sc.selected.length) out.push(viewCall(scene, kept, sc.active && directPart(sc.active, lp) ? null : sc.active));
+  }
+  return out;
+}

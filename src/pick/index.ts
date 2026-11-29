@@ -59,23 +59,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
   const at = (lp: LivePart, k: number, n: number): number => { const N = lp.near; return N ? (k === 0 ? N.points : k === 1 ? N.segments : N.tris)[n] : n; };
   const count = (lp: LivePart, k: number): number => { const N = lp.near; return N ? (k === 0 ? N.points : k === 1 ? N.segments : N.tris).length : k === 0 ? lp.shape.points.count : k === 1 ? lp.shape.segments.count : lp.shape.tris.count; };
 
-  // ③④ 挡没挡：从 p 沿 viewDir 往眼睛那边（不设上限），碰到别的三角形（自己挨着的面除外）= 挡住
-  const occluded = (p: Vec3, self: LivePart, own: (f: number) => boolean): boolean => {
-    if (xray) return false;
-    const d = pf.viewDir(p);
-    let near: (Int32Array | null)[] | null = null;
-    if (index && proj) { const q = proj(p); if (q && onRay(pf, vp, p, q)) near = index.prepare(q.x, q.y, 0).map((pp) => pp.near.tris); }
-    for (let k = 0; k < P.length; k++) {
-      const lp = P[k], T = lp.shape.tris, C = T.corners, N = near ? near[k] : null;
-      for (let j = 0, m = N ? N.length : T.count; j < m; j++) {
-        const t = N ? N[j] : j;
-        if (lp === self && own(T.face[t])) continue;
-        const s = hitTri(p.x, p.y, p.z, d.x, d.y, d.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
-        if (s > SURFACE) return true;
-      }
-    }
-    return false;
-  };
+  const occluded = occlusionOf(P, index, pf, vp, xray);
 
   // 点
   if (kinds.points !== false) {
@@ -129,6 +113,83 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
     }
   }
   return best;
+}
+
+/** ③④ 挡没挡（单击和框选共用一台）：从 p 沿 viewDir 往眼睛那边（不设上限），碰到别的三角形（self 这一份里 own 认的面除外）= 挡住。X 光 = 永远不挡。 */
+function occlusionOf(P: readonly LivePart[], index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, xray: boolean): (p: Vec3, self: LivePart, own: (f: number) => boolean) => boolean {
+  const proj = pf.project ? (p: Vec3) => pf.project!(p, vp) : undefined;
+  return (p, self, own) => {
+    if (xray) return false;
+    const d = pf.viewDir(p);
+    let near: (Int32Array | null)[] | null = null;
+    if (index && proj) { const q = proj(p); if (q && onRay(pf, vp, p, q)) near = index.prepare(q.x, q.y, 0).map((pp) => pp.near.tris); }
+    for (let k = 0; k < P.length; k++) {
+      const lp = P[k], T = lp.shape.tris, C = T.corners, N = near ? near[k] : null;
+      for (let j = 0, m = N ? N.length : T.count; j < m; j++) {
+        const t = N ? N[j] : j;
+        if (lp === self && own(T.face[t])) continue;
+        const s = hitTri(p.x, p.y, p.z, d.x, d.y, d.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
+        if (s > SURFACE) return true;
+      }
+    }
+    return false;
+  };
+}
+
+// ---------------- 框选 / 套索（2026-11-28 Claude Opus 5.5，上岸表第 15 件：配置表「空处拖」那一格接上；照老的 src/editor/marquee.ts 的意思，代码没抄） ----------------
+/** 屏幕上的一块区域（画布本地 CSS 像素）：框 = 矩形；套索 = 一圈折线（自动闭合）。 */
+export type ScreenArea = { readonly minX: number; readonly minY: number; readonly maxX: number; readonly maxY: number } | { readonly pts: readonly { readonly x: number; readonly y: number }[] };
+/** 点在不在区域里：框 = 含边界；套索 = 奇偶规则（先用包围盒筛）。 */
+export function areaTest(a: ScreenArea): (p: { x: number; y: number }) => boolean {
+  if (!("pts" in a)) return (p) => p.x >= a.minX && p.x <= a.maxX && p.y >= a.minY && p.y <= a.maxY;
+  const P = a.pts, n = P.length;
+  if (n < 3) return () => false;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of P) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+  return (p) => {
+    if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) return false;
+    let inside = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) { const a1 = P[i], b1 = P[j]; if ((a1.y > p.y) !== (b1.y > p.y) && p.x < ((b1.x - a1.x) * (p.y - a1.y)) / (b1.y - a1.y) + a1.x) inside = !inside; }
+    return inside;
+  };
+}
+/** 一份几何上框进来的行（那份几何自己表里的行号，升序）。 */
+export interface AreaHit { readonly path: readonly string[]; readonly asset: Guid; readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }
+/**
+ * 框选 / 套索（window 语义：整个进区域才算）：点 = 投影在区域里且看得见；边 = 两端的点都进来了；面 = 环上的点都进来了且面心看得见（侧着看的薄片不算）。
+ * 遮挡和单击同一台（occlusionOf）；X 光 = 不看遮挡。kinds 关掉的那一种不交（点关着时边、面照样按点算，只是点不交）。
+ * only = 只看哪几份（调的人按路径挑，比如只看这一层）。指针没有投影（不是桌面那种屏）= 什么都框不到。
+ */
+export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, area: ScreenArea, opts: { readonly kinds?: PickOptions["kinds"]; readonly xray?: boolean; readonly only?: (path: readonly string[]) => boolean }): AreaHit[] {
+  if (!pf.project) return [];
+  const inArea = areaTest(area), kinds = opts.kinds ?? {}, out: AreaHit[] = [];
+  const P = liveOf(world, (p: Vec3) => pf.project!(p, vp), undefined).parts, adj = adjacencyOf(), occluded = occlusionOf(P, index, pf, vp, !!opts.xray);
+  for (const lp of P) {
+    const path = world.path(lp.k);
+    if (opts.only && !opts.only(path)) continue;
+    const sh = lp.shape, nP = sh.points.count, inside = new Uint8Array(nP);
+    for (let i = 0; i < nP; i++) {
+      const p = lp.pt(i), q = pf.project(p, vp);
+      if (!q || !onRay(pf, vp, p, q) || !inArea(q)) continue;
+      const own = adj(lp).facesOfPoint(i);
+      if (!occluded(p, lp, (f) => own.includes(f))) inside[i] = 1;
+    }
+    const point: number[] = [], edge: number[] = [], face: number[] = [];
+    if (kinds.points !== false) for (let i = 0; i < nP; i++) if (inside[i]) point.push(sh.points.row[i]);
+    if (kinds.edges !== false) { const E = sh.segments.ends; for (let s = 0; s < sh.segments.count; s++) if (inside[E[2 * s]] && inside[E[2 * s + 1]]) edge.push(sh.segments.row[s]); }
+    if (kinds.faces !== false) {
+      const F = sh.faces;
+      for (let f = 0; f < F.row.length; f++) {
+        const s0 = F.loopStart[f], n = F.loopStart[f + 1] - s0;
+        if (n < 3) continue;
+        let all = true, x = 0, y = 0, z = 0;
+        for (let j = 0; j < n; j++) { const i = F.loop[s0 + j]; if (!inside[i]) { all = false; break; } const p = lp.pt(i); x += p.x; y += p.y; z += p.z; }
+        if (all && !occluded({ x: x / n, y: y / n, z: z / n }, lp, (g) => g === f)) face.push(F.row[f]);
+      }
+    }
+    if (point.length || edge.length || face.length) out.push({ path, asset: sh.asset, point: point.sort((a, b) => a - b), edge: [...new Set(edge)].sort((a, b) => a - b), face: [...new Set(face)].sort((a, b) => a - b) });
+  }
+  return out;
 }
 
 /** 面 f（样子里的下标）的环上 a、b 挨着（照先后相邻，首尾也算）：这条边在这张面的一侧（同老的 side）。 */
