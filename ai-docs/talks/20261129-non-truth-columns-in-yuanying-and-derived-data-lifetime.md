@@ -372,3 +372,27 @@
 **user**：「SingleDerivedData 这个名字是什么意思」→（Fable 讲了，提了 `WholeDerivedData`、`UnkeyedDerivedData`、`PatchedSingleDerivedData`）→「Unkeyed可以」
 
 **做了的**：小类改叫 `UnkeyedDerivedData`，文件 `src/derived-data/unkeyed.ts`。前面几轮里写的 `SingleDerivedData` 跟着改成了新名字。名字**拍了**。
+
+
+## 第十七轮（开工第 94 件的会话；Claude Fable 5.2 记）
+
+**user**：「catsup 第 94 件：派生数据「没人要了就放」，财政部定时机，行号反查同路，乱走随机全扔当验收。」
+
+**Fable 查到的现状**（读代码，没改程序）：
+
+- 基类 `DerivedData` 留着的每一份只在三种时候放：那样东西没了（gone）、`rebuild()`、`close()`。按键留很多份的有四样：三角形的缓存、吸附对象、摆放表、实例化物体的表。
+- 名单 `DerivedDataSubscribers` 只有 `add` / `list` / `photos` / `rebuildAll`。文档对外的 `derived` 没有转出 `rebuildAll`（乱走用的是测试自己另开的一张名单）。
+- 行号反查住在容器里（每个行号列一份，第一次问到才建）。现在的放法：落定、取消、撤销、重做之后，以及一样东西出编辑态时，把不在编辑态单子上的东西的反查扔掉。它不在名单上，由工件的 `_heldByDocument` 交给文档。
+- 财政部现在没有代码：`src/adaptive/` 11-28 跟着「整样排紧」一起删了（它当时唯一的规则是填洞）。
+
+**Fable 重报的合同**（等 user 批）：
+
+1. 基类 `DerivedData` 加两样：`keptCount`（现在留着几份）；`releaseUnasked()`（把从上一次叫它到现在没被 `get` 过的份放掉，交回放了几份；放掉的份照「这一份动过」告诉下游）。拍照不算问过。
+2. 名单 `DerivedDataSubscribers`：`list()` 每一行多一个 `kept`；加 `releaseUnasked(names)` 照名字叫。
+3. 容器的行号反查加同样的两样（建着几份；把上次到现在没被 `referrers` 问过的放掉）。工件里「落定 / 取消 / 撤销 / 重做 / 出编辑态之后扔不在编辑态的」这条放法、和开发检查里「不在编辑态的东西身上不许建着反查」那一行删掉。
+4. 文档对外的 `derived`：`list()` 带 `kept`，行号反查算其中一行（名字 `RowReferrers`）；加 `releaseUnasked(names)`；加 `rebuildAll()`（名单上每一样留着的全部扔掉，加行号反查全部扔掉）。
+5. 财政部重新立：`src/systems/adaptive/`，一个纯函数——给它时刻、每一行的名字和留着几份，交回该放的名字。规则一条：留着的份数不是零、离上一次放过了时限。时限 30 秒。
+6. 壳：没有一步开着、空闲时问财政部，照答案叫文档的 `releaseUnasked`。
+7. 验收：公共乱走里随机叫文档的 `rebuildAll()` 和 `releaseUnasked(全部名字)`，之后照常对账。
+
+**状态**：报了，**没批**。
