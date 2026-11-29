@@ -181,7 +181,7 @@ ENGINES = [
 ]
 
 READ = [
-    dict(status="yellow", title="吸附和对齐", where="src/systems/snap 13 个 1,663 行 · 拾取 src/systems/pick 218 行",
+    dict(status="yellow", title="吸附和对齐", where="src/systems/snap 12 个 1,452 行 · 拾取 src/systems/pick 218 行",
          body=["自由建模的吸附接上了；硬表面的对齐引擎没接。", "读吸附的世界和屏幕索引；画不画、能不能选不自己判。锁定了选择的东西照样吸得到、点得中、挡得住，选的那一步才拒。"],
          new=["开不开吸附不再写死成「按鼠标算」：照这一下的设备、吸附锁钮、Shift 查立场表（鼠标默认关，笔 / 手指跟锁钮）。"]),
     dict(status="green", title="显示", where="src/workpiece-view 2 个 302 行 · 画风 src/look 2 个 265 行",
@@ -207,6 +207,9 @@ MIDDLE = [
     dict(status="green", title="吸附的世界", where="src/derived-data/snap-world 2 个 211 行",
          body=["摆放表的下游：画的、有吸附对象的那些行，各配上吸附对象、层级档、两个锁的记号，加现在这一层的帧。吸附和拾取共用。",
                "听摆放表、吸附对象、现在在哪一层（壳放进来的参数）。改几何、进出一层只动它，不动摆放表。"]),
+    dict(status="green", title="屏幕索引", where="src/derived-data/screen-index 263 行",
+         body=["吸附的世界的下游：每一份摆放的点、线段、三角形、面按屏幕上的格子登记，指针来问时只看附近的格。吸附和拾取共用。",
+               "听吸附的世界、相机（壳放进来的参数，带戳）。相机动了整份重建；世界动了只重建变了的那几份。相机的形状自己定，不认识指针帧。"]),
     dict(status="green", title="共用的小库", tag="不是服务 · 谁都能用", where="lib/mesh 119 行 · 数学库 src/utilities/exact-math 4 个 984 行 · 几何算法 src/utilities/geometry 3 个 163 行 · 度量衡 src/utilities/units 11 行 · 编辑器场景 63 行",
          body=["网格认得出 / 认不出；向量和精确的几何判断；一圈点的法向和切三角（吃普通数组）；文件里点的位置是什么单位（只在度量衡说一次）。",
                "过渡：老的属性规矩 src/attr 260 行、旧的场景 src/scene 2,323 行。"],

@@ -1,7 +1,7 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { PointerFrame, Ray, Viewport } from "../../view/pointer-frame.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
-import { type ScreenIndex } from "../snap/screen-index.ts";
+import { type ScreenIndex } from "../../derived-data/screen-index/index.ts";
 type Vec3 = Ray["origin"];
 export interface PickHit {
     readonly path: readonly string[];

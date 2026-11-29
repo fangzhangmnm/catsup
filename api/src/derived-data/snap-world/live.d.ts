@@ -26,7 +26,7 @@ export interface LivePart {
     /** 给了屏幕索引：这一次问指针附近的候选下标（超集，照下标从小到大）；没给 = null（全扫）。 */
     readonly near: NearPart | null;
 }
-/** 一份摆放在指针附近的候选（src/systems/snap/screen-index.ts 交出来的超集；调用的人照旧做精确的判定）。 */
+/** 一份摆放在指针附近的候选（src/derived-data/screen-index 交出来的超集；调用的人照旧做精确的判定）。 */
 export interface NearPart {
     readonly points: Int32Array;
     readonly segments: Int32Array;

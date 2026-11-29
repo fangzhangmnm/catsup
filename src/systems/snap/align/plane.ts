@@ -4,7 +4,7 @@
 //   改过的只有：import；第一个参数从老的合成视图 k 换成 SnapWorld（resolvePlane 里 k → world）；k.coplanarTol → COPLANAR（同一个数：共面容差 10 微米）；
 //   gridDrawPlane 新的线里还没有网格这份数据：位置留着、恒交 null（网格回来时接）。
 // 读几何的那一半照新数据重写（文件末尾）：光标下的面 / 含点的面 / 点在不在面上，按三角形算；不平的面当作没有面。
-import type { ScreenIndex } from "../screen-index.ts";
+import type { ScreenIndex } from "../../../derived-data/screen-index/index.ts";
 import { type Pt3, COPLANAR_TOL_DEFAULT, canonicalPlane, distToPlane, dot3, planeBasis } from "../../../utilities/exact-math/vec3.ts";
 import { closestOnAxis } from "../../../view/camera.ts";
 import type { PointerFrame, Ray, Viewport } from "../../../view/pointer-frame.ts";

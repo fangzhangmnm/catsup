@@ -12,7 +12,7 @@ import { type AlignQuery, type Snap3, type SnapHint, type SnapKind, frameEps, so
 import { adjacencyOf, handView, nearTris, occludedBy, occludedSpansOnLine, type Occ, type Own } from "./occlusion.ts";
 import { buildTargets } from "./targets.ts";
 import { insideFace } from "./faces.ts";
-import { onRay, type ScreenIndex } from "../screen-index.ts";
+import { onRay, type ScreenIndex } from "../../../derived-data/screen-index/index.ts";
 
 /** 坐标当键：数一位不差才算同一个（-0 和 0 分开）。 */
 const numKey = (v: number): string => (Object.is(v, -0) ? "-0" : String(v));

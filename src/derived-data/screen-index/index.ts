@@ -1,4 +1,4 @@
-// src/systems/snap/screen-index.ts —— 吸附和拾取的屏幕索引（大刀第三十七刀；user 1.701「留一份算好的加屏幕索引，按blender的路走」）。
+// src/derived-data/screen-index/index.ts —— 吸附和拾取的屏幕索引（大刀第三十七刀；user 1.701「留一份算好的加屏幕索引，按blender的路走」）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十七刀」。
 // 照老的 src/editor/screen-index.ts 的做法：点、线段、三角形、面按屏幕上的格子（CELL 像素）登记；查的时候只看指针附近的格；
 //   交回的是超集，调用的人照旧做精确的判定，所以结果和全扫一样。屏幕上太大的、投影靠不住的进常驻表（每次都交）。
@@ -13,14 +13,35 @@
 //     光标射线打到它、或者从某点 p 沿视线往眼睛（含眼睛后面那一截）打到它，p 的投影 / 光标都在这个盒里。有一个角靠不住 = 常驻。
 //   · 面：distToRing 按环上各点的投影算（不裁）→ 按环的投影包围盒登记；有一个点靠不住也进常驻（「点在面里」要投影保凸）。
 //   「靠得住」只经契约判：q = project(p)，沿 ray(q) 回去要正好经过 p、而且在射线前方。夹过的（被按近平面深度投的）回不到 p。
-// 不进文件、不进撤销、不挂在 document 上；谁留着它（src/systems/snap/cache.ts）谁管它活多久。没有 project 的帧（VR）= 不建（null），调用的人全扫。
+// 2026-11-29 edited by Claude Opus 5.5（上岸表第 80 件；user 11-29：「那么进derived data，因为它会活过一帧，所以会有下游动了的情况，需要derived data的机制」）：
+//   从 src/systems/snap/screen-index.ts 搬进派生数据、接上基类（../base.ts）。一个根、一个问的人（视图）一份，吸附的世界（../snap-world）的下游。
+//   听谁：吸附的世界（动了 = 原地补：没变的那几份照旧拿，规矩同上，按行认）、相机（壳更新的参数 camera：相机 + 视口 + 戳；戳变了 = 整份重建）。
+//   移走的：吸附缓存里手写的「比世界是不是同一个对象、比相机的戳」两种比法、「上一次的相机」、名单上手写的那一行。
+//   相机的形状这里自己定（ScreenCamera：只要 ray 和 project 两样）——派生数据不认识最上面那一层的指针帧；指针帧天生长这个样子，直接递进来。
+// 不进文件、不进撤销；名单上 <视图>ScreenIndex:<根> 一行，不承重、随时能扔。没有 project 的相机（VR）= null，调用的人全扫。
 
-import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
-import { worldPoints, type NearPart, type Prepared } from "../../derived-data/snap-world/live.ts";
-import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
-import type { SnapTarget } from "../../derived-data/snap-target/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
-type Pt3 = SnapWorld["frame"]["origin"];   // 世界里的一点（米）；类型照 world.ts 的帧，不另往线外 import
+import { DerivedData, DerivedDataInputParameter, type DerivedDataList, type DerivedDataRead } from "../base.ts";
+import { worldPoints, type NearPart, type Prepared } from "../snap-world/live.ts";
+import type { SnapWorld, SnapWorlds } from "../snap-world/index.ts";
+import type { SnapTarget } from "../snap-target/index.ts";
+
+/** 视口（CSS 像素）。 */
+export interface ScreenViewport { readonly w: number; readonly h: number }
+/** 屏幕索引要相机的两样（只经这两样；最上面那一层的指针帧天生满足）：过屏幕上一点的射线、世界点投到屏幕（没有 = 建不了索引）。 */
+export interface ScreenCamera {
+  ray(x: number, y: number, vp: ScreenViewport): { readonly origin: Pt3; readonly dir: Pt3 };
+  project?(p: Pt3, vp: ScreenViewport): { x: number; y: number } | null;
+}
+/** 壳递进来的相机参数：相机 + 视口 + 递进来那一刻的戳（相机对象可能原地变，所以戳在递的时候算好）。 */
+export interface CameraView { readonly camera: ScreenCamera; readonly viewport: ScreenViewport; readonly stamp: string }
+/** 拍一份相机参数（戳现算）。 */
+export function cameraView(camera: ScreenCamera, viewport: ScreenViewport): CameraView {
+  return { camera, viewport: { w: viewport.w, h: viewport.h }, stamp: cameraStamp(camera, viewport) };
+}
+const sameView = (a: CameraView | null, b: CameraView | null): boolean => a === b || (a !== null && b !== null && a.stamp === b.stamp);
 
 /** 格子边长，CSS 像素（同老的）。 */
 const CELL = 48;
@@ -49,7 +70,7 @@ class Sub {
   /** 建它的时候那一份的样子和矩阵（拷贝；下一次建索引时比，一样 = 拿这一份）。 */
   readonly shape: SnapTarget;
   readonly m: Float64Array;
-  constructor(shape: SnapTarget, m: Float64Array, pf: PointerFrame, vp: Viewport) {
+  constructor(shape: SnapTarget, m: Float64Array, pf: ScreenCamera, vp: ScreenViewport) {
     this.shape = shape; this.m = m;
     const sh = shape, n = sh.points.count, wp = (this.wp = worldPoints(shape, m)), scr = (this.scr = new Float64Array(2 * n));
     const ok = new Uint8Array(n);
@@ -108,7 +129,7 @@ class Sub {
 
 function push(m: Map<number, number[]>, k: number, i: number): void { const l = m.get(k); if (l) l.push(i); else m.set(k, [i]); }
 const finite = (scr: Float64Array, i: number): boolean => Number.isFinite(scr[2 * i]) && Number.isFinite(scr[2 * i + 1]);
-export function onRay(pf: PointerFrame, vp: Viewport, p: Pt3, q: { x: number; y: number }): boolean {
+export function onRay(pf: ScreenCamera, vp: ScreenViewport, p: Pt3, q: { x: number; y: number }): boolean {
   const r = pf.ray(q.x, q.y, vp), wx = p.x - r.origin.x, wy = p.y - r.origin.y, wz = p.z - r.origin.z;
   const dl = hypot(r.dir.x, r.dir.y, r.dir.z);
   if (!(dl > 0)) return false;
@@ -151,7 +172,7 @@ function segCells(m: Map<number, number[]>, i: number, ax: number, ay: number, b
 }
 
 /** 相机、视口的戳：三个角上的射线 + 视口大小（全精度；相机动了哪怕一点戳就不同）。只经契约。 */
-export function cameraStamp(pf: PointerFrame, vp: Viewport): string {
+function cameraStamp(pf: ScreenCamera, vp: ScreenViewport): string {
   const r = (x: number, y: number): string => { const q = pf.ray(x, y, vp); return `${q.origin.x},${q.origin.y},${q.origin.z},${q.dir.x},${q.dir.y},${q.dir.z}`; };
   return `${vp.w}x${vp.h}|${r(0, 0)}|${r(vp.w, 0)}|${r(vp.w, vp.h)}`;
 }
@@ -163,11 +184,8 @@ export interface ScreenIndex {
   prepare(x: number, y: number, r: number): Prepared[];
 }
 
-/** 建一份索引。prev = 上一份（同一台相机下没变的摆放直接拿它那一份）。帧没有 project = null。 */
-export function buildScreenIndex(world: SnapWorld, pf: PointerFrame, vp: Viewport, prev?: ScreenIndex | null): ScreenIndex | null {
-  if (!pf.project) return null;
-  const stamp = cameraStamp(pf, vp);
-  const old = prev && prev.stamp === stamp ? (prev as Index).subsById : null;
+/** 这个世界、这台相机下每一份的索引。old = 同一台相机下上一次的（表里的行 → 那一份）：样子是同一个、矩阵 12 个数一样的直接拿。 */
+function subsOf(world: SnapWorld, pf: ScreenCamera, vp: ScreenViewport, old: ReadonlyMap<number, Sub> | null): Sub[] {
   const M = new Float64Array(12 * world.count);
   world.matricesInto(M);
   const subs: Sub[] = [];
@@ -175,18 +193,54 @@ export function buildScreenIndex(world: SnapWorld, pf: PointerFrame, vp: Viewpor
     const id = world.instance(k), sh = world.shape(k), m = M.slice(12 * k, 12 * k + 12), o = id >= 0 ? old?.get(id) : undefined;
     subs.push(o && o.shape === sh && sameMatrix(o.m, m) ? o : new Sub(sh, m, pf, vp));
   }
-  return new Index(world, stamp, subs);
+  return subs;
 }
 
+/** 交出去的那一份。世界动了原地换（基类的 patch）：拿到就用，不留着。 */
 class Index implements ScreenIndex {
-  /** 表里的行 → 这一行的那一份（从头走的世界没有行：不登记，下一次也不拿它）。 */
-  readonly subsById = new Map<number, Sub>();
-  readonly world: SnapWorld; readonly stamp: string; readonly subs: readonly Sub[];
-  constructor(world: SnapWorld, stamp: string, subs: readonly Sub[]) {
-    this.world = world; this.stamp = stamp; this.subs = subs;
+  /** 表里的行 → 这一行的那一份。 */
+  subsById = new Map<number, Sub>();
+  world: SnapWorld; subs: readonly Sub[] = [];
+  readonly stamp: string;
+  constructor(world: SnapWorld, stamp: string, subs: readonly Sub[]) { this.world = world; this.stamp = stamp; this.refill(world, subs); }
+  refill(world: SnapWorld, subs: readonly Sub[]): void {
+    this.world = world; this.subs = subs; this.subsById = new Map();
     subs.forEach((s, k) => { const id = world.instance(k); if (id >= 0) this.subsById.set(id, s); });
   }
   prepare(x: number, y: number, r: number): Prepared[] { return this.subs.map((s) => ({ wp: s.wp, scr: s.scr, near: s.near(x, y, r) })); }
+}
+
+/** 一个根、一个问的人（一个视图）的屏幕索引：一样派生数据，只有一份。index() = 现在的；没动 = 同一个对象；相机没有 project = null。 */
+export class ScreenIndexes extends DerivedData<null, ScreenIndex | null> {
+  /** 现在的相机（壳更新的参数；cameraView 拍的）。null = 还没递过。戳一样 = 不算动。 */
+  readonly camera = new DerivedDataInputParameter<CameraView | null>(null, sameView);
+  readonly #worlds: SnapWorlds;
+  /** name = 名单上的名字；worlds = 同一个根、同一个视图的吸附的世界。 */
+  constructor(name: string, list: DerivedDataList, worlds: SnapWorlds) {
+    super(name, list, { loadBearing: false, discard: "anytime" });
+    if (!worlds || typeof worlds.world !== "function") throw new Error(`ScreenIndexes ${name}: worlds is the snap world of the same root and view`);
+    this.#worlds = worlds;
+    this.listen(worlds, (_keys, mark) => mark(null, "patch"));
+    this.listen(this.camera, (_c, mark) => mark(null, "rebuild"));
+  }
+  /** 现在的索引（先把相机放进 camera）。 */
+  index(): ScreenIndex | null { return this.get(null); }
+
+  protected compute(_key: null, read: DerivedDataRead): ScreenIndex | null {
+    const world = read(this.#worlds, null) as SnapWorld, cam = this.camera.value;
+    if (!cam || !cam.camera.project) return null;
+    return new Index(world, cam.stamp, subsOf(world, cam.camera, cam.viewport, null));
+  }
+  /** 世界动了、相机没动：没变的那几份照旧拿（和从头建的逐格一样：同一个样子、同一个矩阵、同一台相机）。 */
+  protected patch(_key: null, value: ScreenIndex | null, read: DerivedDataRead): boolean {
+    const cam = this.camera.value;
+    if (!(value instanceof Index) || !cam || !cam.camera.project || cam.stamp !== value.stamp) return false;
+    const world = read(this.#worlds, null) as SnapWorld;
+    value.refill(world, subsOf(world, cam.camera, cam.viewport, value.subsById));
+    return true;
+  }
+  protected photo(value: ScreenIndex | null): Json { return indexPhoto(value) as Json; }
+  protected keyName(): string { return "(index)"; }
 }
 
 /** 这份索引拍成普通 JSON（名单拍照用，大刀第四十三刀）：相机戳 + 每份摆放的世界坐标、屏幕坐标、每张格子表（按格子号排）、常驻表。查的时候去重用的计数不拍。 */

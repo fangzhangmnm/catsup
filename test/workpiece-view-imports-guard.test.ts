@@ -579,6 +579,8 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
 
 // 上岸表第 63 件（2026-11-28 Claude Fable 5.2；user：「三角形的缓存是地基里的派生数据，怎么算它不该由编辑引擎说，也不该靠编辑引擎的底座才读得了表」）。
 // 派生数据（src/derived-data/）是地基那一层：只读元婴的真相和脚下的小库。不 import 编辑引擎（src/freeform）、读的系统（显示、吸附、拾取、选区）、画风、最上面那一层。
+// 上岸表第 80 件（2026-11-29 Claude Opus 5.5；user 11-29「同意」）改写成：上游只能是元婴、别的派生数据、和外面递进来带戳的输入（相机）；仍然不认识上面任何一家系统。
+//   相机的形状由派生数据自己定（src/derived-data/screen-index 的 ScreenCamera），不 import 最上面那一层的指针帧（src/view）。
 //   「显示、吸附、拾取、选区、画风不 import src/freeform」由上面那一组管（模块之外只有 boot / 开发页 / 命令清单脚本可以 import 它）。
 /** src/derived-data 下一个文件可以 import 的：同一个目录树、这几个小库。别的 = 不合规矩。 */
 // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/expansion——摆放表、吸附的世界的上游是元婴里的实例表（user 11-29）。
@@ -601,6 +603,10 @@ describe("上岸表第 63 件：派生数据只读真相和脚下的小库", () 
     // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：「哪几行画、能不能选」只在摆放表里判；吸附的世界是它的下游，住在派生数据里（拾取不再为它伸手进吸附）
     eq(fs.existsSync("src/workpiece-view/drawn.ts"), false, "画不画的规矩不住在显示里（只写在 src/derived-data/placements）");
     eq(fs.existsSync("src/systems/snap/world.ts"), false, "吸附的世界不住在吸附里（src/derived-data/snap-world）");
+    // 上岸表第 80 件（2026-11-29 Claude Opus 5.5）：屏幕索引也是派生数据（吸附的世界的下游 + 相机参数），拾取不再为它伸手进吸附
+    eq(fs.existsSync("src/derived-data/screen-index/index.ts"), true, "屏幕索引住在派生数据里");
+    eq(fs.existsSync("src/systems/snap/screen-index.ts"), false, "屏幕索引不住在吸附里");
+    eq(/cameraStamp|lastIndex|lastCam/.test(fs.readFileSync("src/systems/snap/cache.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "吸附缓存不再手写屏幕索引的比法（相机放进派生数据的参数）");
     for (const f of [...files("src/systems/snap"), ...files("src/systems/pick")]) eq(/workpiece-view\//.test(fs.readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "")), false, `${f}：吸附、拾取不向显示借东西`);
   });
   it("对照：编辑引擎、显示、吸附、文档点得出来；小库、同目录放得过", () => {
@@ -609,6 +615,7 @@ describe("上岸表第 63 件：派生数据只读真相和脚下的小库", () 
     eq(ddBad(f, `import type { SnapWorld } from "../../systems/snap/world.ts";`).length, 1);
     eq(ddBad(f, `import type { PickHit } from "../../systems/pick/index.ts";`).length, 1);
     eq(ddBad(f, `import { x } from "../../workpiece-view/index.ts";`).length, 1);
+    eq(ddBad(f, `import type { PointerFrame } from "../../view/pointer-frame.ts";`).length, 1, "相机的形状派生数据自己定，不 import 最上面那一层的");
     eq(ddBad(f, `import type { Document } from "../../document-model/document/index.ts";`).length, 1);
     eq(ddBad(f, `import { readMesh } from "../../../lib/mesh/index.ts";\nimport { ringTriangles } from "../../utilities/geometry/index.ts";\nimport type { DerivedTriMesh } from "./index.ts";`).join("\n"), "");
   });

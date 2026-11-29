@@ -12,7 +12,7 @@ import { liveOf } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { SnapKind } from "./align/solve.ts";
 import { hitTri } from "./align/occlusion.ts";
-import type { ScreenIndex } from "./screen-index.ts";
+import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x: number, y: number, radiusPx: number,
