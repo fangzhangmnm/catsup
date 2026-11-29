@@ -4,13 +4,13 @@
 // 建的时候就数好留着；拍照之前先问一次（被名单扔掉之后也照样拍得到）。
 import type { Json } from "../src/document-model/undo/index.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataSubscription } from "../src/derived-data/base.ts";
-import { SingleDerivedData } from "../src/derived-data/single.ts";
+import { UnkeyedDerivedData } from "../src/derived-data/unkeyed.ts";
 
 const ALL = "all";
 type Kept = "kept" | { readonly scratch: Json };
 export interface TestTableSpec<A> { subscribe(): DerivedDataSubscription<A>; rebuild(): void; apply(account: A): void; photo(): Json; scratch(): Json }
 
-export class TestTable<A> extends SingleDerivedData<Kept, A> {
+export class TestTable<A> extends UnkeyedDerivedData<Kept, A> {
   readonly #o: TestTableSpec<A>;
   constructor(name: string, list: DerivedDataList, o: TestTableSpec<A>) {
     super(name, list, { subscribe: () => o.subscribe() });

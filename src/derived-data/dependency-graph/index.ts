@@ -4,7 +4,7 @@
 //   整张图只有一份（一个固定的键）；老的辅助类 Derived 不再用；建的时候不再当场数一遍，第一次问到才数；自己的 rebuild()、fault 两个口拿掉了。
 // 它认识：一样东西、指着、次数。行 = 一样东西。什么算引用只在 src/document-model/dependency/refs.ts 说。
 // 重数一行：账上有这样东西 = 减掉表里它那一行，照 eachRefIn(它现在的 JSON) 加回去；它不在了 = 只减。
-// 整份只有一份、照账补：记账的那几行在 ../single.ts（SingleDerivedData），这里只说怎么从头数、一笔账怎么补（每一笔都是照现在的真相重数那几行，先后、重复都不要紧）。
+// 整份只有一份、照账补：记账的那几行在 ../unkeyed.ts（UnkeyedDerivedData），这里只说怎么从头数、一笔账怎么补（每一笔都是照现在的真相重数那几行，先后、重复都不要紧）。
 // 代价（指导意见）：没人问 = 不花（写的时候只记账）；问一次 = 账上每样东西的 JSON 各翻一遍；uses / usedBy 随那一行的长度（排一次序）；
 //   closure 随走到的东西；从头数随整份文件。在一样很大的东西里来回写、每次都有人问 = 每次都翻它一遍（行细到清单的一项 = 记着的，不在这一刀）。
 import type { AssetDoc, DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -12,7 +12,7 @@ import type { Json } from "../../document-model/undo/index.ts";
 import { PairCounts } from "../pair-counts.ts";
 import { eachRefIn } from "../../document-model/dependency/refs.ts";
 import type { DerivedDataList } from "../base.ts";
-import { SingleDerivedData } from "../single.ts";
+import { UnkeyedDerivedData } from "../unkeyed.ts";
 
 export interface RefCount { readonly guid: Guid; readonly count: number }
 export interface DepReads {
@@ -56,7 +56,7 @@ function photoOf(t: PairCounts<Guid, Guid>): Json {
 type Account = ReadonlyMap<Guid, AssetTouched>;
 type Table = PairCounts<Guid, Guid>;
 /** 依赖图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
-export class DependencyGraph extends SingleDerivedData<Table, Account> implements DepReads {
+export class DependencyGraph extends UnkeyedDerivedData<Table, Account> implements DepReads {
   readonly #reader: AssetReader;
 
   constructor(src: DepSource) {

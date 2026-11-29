@@ -1,12 +1,12 @@
 import type { Json } from "../../document-model/undo/index.ts";
 import type { DerivedDataList } from "../base.ts";
-import { SingleDerivedData } from "../single.ts";
+import { UnkeyedDerivedData } from "../unkeyed.ts";
 /** 文件库递进来的两个问法：这样东西和存档点一样吗；存档点上的和现在在的每样东西（不重）。 */
 export interface UnsavedAssetsSource {
     same(guid: string): boolean;
     everyone(): Iterable<string>;
 }
-export declare class UnsavedAssets extends SingleDerivedData<Set<string>, ReadonlySet<string>> {
+export declare class UnsavedAssets extends UnkeyedDerivedData<Set<string>, ReadonlySet<string>> {
     #private;
     constructor(list: DerivedDataList, src: UnsavedAssetsSource);
     /** 文件库叫：这几样可能和存档点不一样了 / 又一样了（发布之后、存档点挪了之后）。只记，不比。 */

@@ -2,7 +2,7 @@ import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from
 import type { Json } from "../../document-model/undo/index.ts";
 import { PairCounts } from "../pair-counts.ts";
 import type { DerivedDataList } from "../base.ts";
-import { SingleDerivedData } from "../single.ts";
+import { UnkeyedDerivedData } from "../unkeyed.ts";
 export interface RefCount {
     readonly guid: Guid;
     readonly count: number;
@@ -31,7 +31,7 @@ export declare function needDepSource(src: DepSource, who: string): void;
 type Account = ReadonlyMap<Guid, AssetTouched>;
 type Table = PairCounts<Guid, Guid>;
 /** 依赖图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
-export declare class DependencyGraph extends SingleDerivedData<Table, Account> implements DepReads {
+export declare class DependencyGraph extends UnkeyedDerivedData<Table, Account> implements DepReads {
     #private;
     constructor(src: DepSource);
     protected build(): Table;

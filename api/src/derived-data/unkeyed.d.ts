@@ -2,7 +2,7 @@ import { DerivedData, type DerivedDataInput, type DerivedDataList } from "./base
 /** 那唯一的一份的键（名单的照片里这一格叫 all）。 */
 declare const ONE = "all";
 /** V = 算出来的东西；A = 输入交来的账。 */
-export declare abstract class SingleDerivedData<V, A> extends DerivedData<typeof ONE, V> {
+export declare abstract class UnkeyedDerivedData<V, A> extends DerivedData<typeof ONE, V> {
     #private;
     protected constructor(name: string, list: DerivedDataList, input: DerivedDataInput<A>);
     /** 从输入从头算一份。 */

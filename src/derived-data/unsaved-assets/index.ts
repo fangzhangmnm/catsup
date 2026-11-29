@@ -5,17 +5,17 @@
 // 听谁：文件库告诉它「这几样可能变了」（touched）——每次发布之后这次碰过的东西、存档点挪了的东西。
 //   为什么不直接订阅文档模型的账（subscribeChanges）：戳是落定那一下才换的，而那本账不列戳的写；一步当中被问过一次之后，落定时就没有新的一笔，会停在「没改过」。
 //   发布之后才记的这一笔，戳已经换好了。所以它在一步当中交的是上一次发布时的样子——和原来一样。
-// 照账补 = 把记着的那几样重新比一遍；从头算 = 每样东西比一遍。记账的那几行在 ../single.ts（SingleDerivedData）。
+// 照账补 = 把记着的那几样重新比一遍；从头算 = 每样东西比一遍。记账的那几行在 ../unkeyed.ts（UnkeyedDerivedData）。
 import type { Json } from "../../document-model/undo/index.ts";
 import type { DerivedDataList } from "../base.ts";
-import { SingleDerivedData } from "../single.ts";
+import { UnkeyedDerivedData } from "../unkeyed.ts";
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** 文件库递进来的两个问法：这样东西和存档点一样吗；存档点上的和现在在的每样东西（不重）。 */
 export interface UnsavedAssetsSource { same(guid: string): boolean; everyone(): Iterable<string> }
 
-export class UnsavedAssets extends SingleDerivedData<Set<string>, ReadonlySet<string>> {
+export class UnsavedAssets extends UnkeyedDerivedData<Set<string>, ReadonlySet<string>> {
   readonly #src: UnsavedAssetsSource;
   /** 文件库说过「可能变了」、还没交出去的东西。 */
   #told = new Set<string>();

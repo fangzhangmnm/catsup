@@ -5,7 +5,7 @@
 //   这里只说两件事：听文档模型的 JSON 那一栏；怎么派生（从头数一本 / 照账补）。整张图只有一份（一个固定的键）。
 //   老的辅助类 Derived 不再用。建的时候不再当场数一遍：第一次问到才数。自己的 rebuild()、fault 两个口拿掉了（名单那一行上有）。
 // 它认识：parts 那张对着 guid 的清单、部件的 asset、摆。不认识别的引用。「清单怎么读成每一项摆着谁」在 ./place-book.ts。
-// 整份只有一份、照账补：记账的那几行在 ../single.ts（SingleDerivedData），这里只说怎么从头数、一笔账怎么补（每一笔都是照现在的真相重数那几处，先后、重复都不要紧）。
+// 整份只有一份、照账补：记账的那几行在 ../unkeyed.ts（UnkeyedDerivedData），这里只说怎么从头数、一笔账怎么补（每一笔都是照现在的真相重数那几处，先后、重复都不要紧）。
 // 坏了：照基类（补的时候抛 = 记在名单那一行的 fault 上、从头数；从头数也抛 = 原样抛给问的人，下一次问再试）。
 // 代价（指导意见）：没人问 = 不花；补一次 = 账上那几个主人（照 place-book.ts）；从头数随整份文件。
 import type { AssetDoc, DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -13,7 +13,7 @@ import type { Json } from "../../document-model/undo/index.ts";
 import { PairCounts } from "../pair-counts.ts";
 import { partsIn } from "../../document-model/expansion/parts-read.ts";
 import type { DerivedDataList } from "../base.ts";
-import { SingleDerivedData } from "../single.ts";
+import { UnkeyedDerivedData } from "../unkeyed.ts";
 import { byStr, EMPTY, PlaceBook } from "./place-book.ts";
 
 export interface PartReads {
@@ -55,7 +55,7 @@ function reachesBy(places: (g: Guid) => readonly Guid[], from: Guid, to: Guid): 
 
 type Account = ReadonlyMap<Guid, AssetTouched>;
 /** 部件图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
-export class PartGraph extends SingleDerivedData<PlaceBook, Account> implements PartReads {
+export class PartGraph extends UnkeyedDerivedData<PlaceBook, Account> implements PartReads {
   readonly #reader: AssetReader;
 
   constructor(src: PartSource) {

@@ -1,7 +1,7 @@
 import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import type { DerivedDataList } from "../base.ts";
-import { SingleDerivedData } from "../single.ts";
+import { UnkeyedDerivedData } from "../unkeyed.ts";
 import { PlaceBook } from "./place-book.ts";
 export interface PartReads {
     /** owner 的部件直接摆着的东西（去过重，照 guid 排）。parts 认不出 = 空的。 */
@@ -26,7 +26,7 @@ export interface PartSource {
 export declare function needPartSource(src: PartSource, who: string): void;
 type Account = ReadonlyMap<Guid, AssetTouched>;
 /** 部件图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
-export declare class PartGraph extends SingleDerivedData<PlaceBook, Account> implements PartReads {
+export declare class PartGraph extends UnkeyedDerivedData<PlaceBook, Account> implements PartReads {
     #private;
     constructor(src: PartSource);
     protected build(): PlaceBook;

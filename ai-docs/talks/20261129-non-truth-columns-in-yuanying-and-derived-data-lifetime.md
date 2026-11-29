@@ -359,9 +359,16 @@
 
 **user**：「规矩问的名字必须在名单上 删」「patch 递账：精简，保持行为不变」「做」
 
-**做了的**：规矩的 `asks` 那一格、document 的那条检查、对应的测试整件删了。记账的那几行收进 `src/derived-data/single.ts` 的 `SingleDerivedData`（整份只有一份、照账补），部件图、依赖图、没存的 asset 的清单、测试夹具用它；基类的口没动。
+**做了的**：规矩的 `asks` 那一格、document 的那条检查、对应的测试整件删了。记账的那几行收进 `src/derived-data/unkeyed.ts` 的 `UnkeyedDerivedData`（整份只有一份、照账补），部件图、依赖图、没存的 asset 的清单、测试夹具用它；基类的口没动。
 
 | 事 | 状态 |
 |---|---|
 | `asks` 和它的检查 | **拍了、删了** |
-| `patch` 递账 | **拍了：精简、行为不变**；做成小类 `SingleDerivedData`，名字 Fable 起的，**user 没定** |
+| `patch` 递账 | **拍了：精简、行为不变**；做成小类 `UnkeyedDerivedData`，名字 Fable 起的，**user 没定** |
+
+
+## 第十六轮（同一个会话；Claude Fable 5.2 记）
+
+**user**：「SingleDerivedData 这个名字是什么意思」→（Fable 讲了，提了 `WholeDerivedData`、`UnkeyedDerivedData`、`PatchedSingleDerivedData`）→「Unkeyed可以」
+
+**做了的**：小类改叫 `UnkeyedDerivedData`，文件 `src/derived-data/unkeyed.ts`。前面几轮里写的 `SingleDerivedData` 跟着改成了新名字。名字**拍了**。

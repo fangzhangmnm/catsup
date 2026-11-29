@@ -1,5 +1,5 @@
-// src/derived-data/single.ts —— 整份只有一份、照账补的派生数据的小类 SingleDerivedData（上岸表第 93 件，2026-11-29）。
-// created 2026-11-29 by Claude Fable 5.2。名字是 Fable 起的，user 没定。
+// src/derived-data/unkeyed.ts —— 整份只有一份、照账补的派生数据的小类 UnkeyedDerivedData（上岸表第 93 件，2026-11-29）。
+// created 2026-11-29 by Claude Fable 5.2。名字 user 2026-11-29 定的（「Unkeyed可以」）：和基类「按键留很多份」对着说——它没有键，整份只有一份。
 // user 11-29：「patch 递账：精简，保持行为不变」——部件图、依赖图、没存的 asset 的清单、测试夹具各写了一遍「把两次补之间收到的账记着，补的时候用」，收到这里。
 // 基类（./base.ts）的口没动：基类的 patch 照旧不递账。这个小类替子类把账记着，子类只说三件事：听哪一个输入、怎么从头算（build）、一笔账怎么补（apply）。
 // 只给「整份只有一份」的用：取账和补是同一次读里连着做的，记着的账攒不起来。
@@ -10,7 +10,7 @@ import { DerivedData, type DerivedDataInput, type DerivedDataList } from "./base
 const ONE = "all";
 
 /** V = 算出来的东西；A = 输入交来的账。 */
-export abstract class SingleDerivedData<V, A> extends DerivedData<typeof ONE, V> {
+export abstract class UnkeyedDerivedData<V, A> extends DerivedData<typeof ONE, V> {
   /** 上一次补之后收到的账，照先后。没留着那一份的时候不记。 */
   readonly #log: A[] = [];
   protected constructor(name: string, list: DerivedDataList, input: DerivedDataInput<A>) {
