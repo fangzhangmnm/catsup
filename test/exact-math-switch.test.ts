@@ -9,6 +9,8 @@ const NAMES = ["sin", "cos", "atan2", "asin", "acos", "atan", "tan", "exp", "log
 type Mod = Record<string, unknown>;
 const G = globalThis as { EXACT_MATH_SOURCE?: unknown };
 let n = 0;
+/** seededRandom(0x5eed) 的前三个数 × 2^32（第 26 条钉的位；算出来的那一刻写死，2026-11-28）。 */
+const PIN_5EED = "3049564378,1229806541,4088390650";
 /** 设好那个名字（undefined = 不设），新加载一次口，再把名字还原。 */
 async function load(v: unknown, keep = false): Promise<Mod> {
   const had = "EXACT_MATH_SOURCE" in G, old = G.EXACT_MATH_SOURCE;
@@ -68,8 +70,8 @@ describe("第六刀之五：数学小库的开关", () => {
   //   豁免（只这几块，理由写在 EXEMPT 旁边）；豁免之外一处都不许有，不设例外名单。
   //   换法：sin / cos / hypot / pow …… 从 lib/exact-math/index.ts 拿；平方写成乘法；10 的整数次幂可以写 Number(`1e${e}`)（字符串转数按规范正确舍入）。
   //   sqrt / abs / floor / round / min / max / sign / fround 规范要求每一位都对，原生的照用。
-  it("第 25 条：读源码——新的线（tsconfig 收的 + 它 import 到的）里没有引擎近似的 Math 函数、没有 **", () => {
-    const APPROX = /\bMath\.(sin|cos|tan|atan2|asin|acos|atan|exp|log|hypot|log2|log10|cbrt|expm1|log1p|sinh|cosh|tanh|asinh|acosh|atanh|pow)\b|\*\*/;
+  it("第 25 条：读源码——新的线（tsconfig 收的 + 它 import 到的）里没有引擎近似的 Math 函数、没有 **、没有 Math.random", () => {
+    const APPROX = /\bMath\.(sin|cos|tan|atan2|asin|acos|atan|exp|log|hypot|log2|log10|cbrt|expm1|log1p|sinh|cosh|tanh|asinh|acosh|atanh|pow|random)\b|\*\*/;   // random：随机数从 lib/exact-math/random.ts 的 seededRandom 拿（user 11-28「随机也……统一」）；GUID、盐用 crypto，不拦
     const EXEMPT = [
       "lib/exact-math/",    // 数学小库自己
       "src/minccino/",      // 渲染引擎：算出来的东西交给显卡画，显卡本来就各家不一样；不进文件、不进命令
@@ -106,5 +108,14 @@ describe("第六刀之五：数学小库的开关", () => {
       code.split("\n").forEach((l, i) => { const m = APPROX.exec(l); if (m) bad.push(`${p}:${i + 1} ${m[0]}`); });
     }
     eq(bad.join("\n"), "");
+  });
+  it("第 26 条：seededRandom 同一个种子交同一串数（钉住前几个数的位）、都在 [0, 1)", async () => {
+    const { seededRandom } = await import("../lib/exact-math/random.ts");
+    const a = seededRandom(0x5eed), b = seededRandom(0x5eed), xs: number[] = [];
+    for (let i = 0; i < 1000; i++) { const x = a(); eq(x, b()); assert(x >= 0 && x < 1, `第 ${i} 个出界：${x}`); xs.push(x); }
+    eq(xs.slice(0, 3).map((x) => Math.round(x * 4294967296)).join(","), PIN_5EED);
+    const ref = (seed: number) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+    const r = ref(12345), c = seededRandom(12345);
+    for (let i = 0; i < 100; i++) eq(c(), r());   // 和测试里各抄的那份 mulberry32 逐位一样
   });
 });

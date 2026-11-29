@@ -26,6 +26,9 @@ import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
 import { axisNameOf, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../../lib/exact-math/index.ts";
+import { seededRandom } from "../../../lib/exact-math/random.ts";
+/** 随机衰减的种子：写死一个数（每次变换都从它开始；要换花样以后可以做成工具选项）。 */
+const RANDOM_FALLOFF_SEED = 0x5eed;
 
 const SCALE_REF_PX = 40, ROT_STEP = Math.PI / 12, SCALE_STEP = 0.1;
 type Kind = "move" | "rotate" | "scale";
@@ -97,7 +100,8 @@ function makeTool(kind: Kind): Tool {
         const pts = order.map((x) => x[0]), ds = order.map((x) => x[1]), loc = new Float64Array(3 * pts.length);
         view.pointsAt(pts, loc);
         const wld = pts.map((_, i) => apply(M, { x: loc[3 * i], y: loc[3 * i + 1], z: loc[3 * i + 2] }));
-        return { pts, ds, wld, rand: pts.map(() => Math.random()) };   // 随机衰减：每个点一个数，这一下手势里不变（Blender 每次变换开头取种子）
+        const rnd = seededRandom(RANDOM_FALLOFF_SEED);
+        return { pts, ds, wld, rand: pts.map(() => rnd()) };   // 随机衰减：每个点一个数，这一下手势里不变；按离得近远的先后从同一个种子取，同样的选区、同样的点在哪台机器上都一样
       }
       let softN = 0, softNote = "";
       const softNow = new Set<number>();
