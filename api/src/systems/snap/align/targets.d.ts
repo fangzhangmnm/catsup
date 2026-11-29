@@ -1,6 +1,6 @@
 import { type Pt3 } from "../../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
-import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
+import type { Live } from "../../../derived-data/snap-world/live.ts";
 import { type Constraint, type ToolTarget } from "./solve.ts";
 import type { HandView, Own } from "./occlusion.ts";
 export interface TargetQuery {
@@ -33,10 +33,6 @@ export interface TargetQuery {
     readonly xrayPoints?: readonly Pt3[] | null;
     readonly lines?: boolean;
     readonly hand: HandView;
-    /** 点挨着哪几张面（occlusion.ts adjacencyOf）。 */
-    readonly adj: (lp: LivePart) => {
-        facesOfPoint(i: number): Int32Array;
-    };
     /** 候选的点 / 线起点 → 自己挨着的面（填进来给遮挡用）。 */
     readonly own: WeakMap<object, Own>;
 }

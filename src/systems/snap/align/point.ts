@@ -9,7 +9,7 @@ import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
 import { liveOf } from "../../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
 import { type AlignQuery, type Snap3, type SnapHint, type SnapKind, frameEps, solvePoint } from "./solve.ts";
-import { adjacencyOf, handView, nearTris, occludedBy, occludedSpansOnLine, type Occ, type Own } from "./occlusion.ts";
+import { handView, nearTris, occludedBy, occludedSpansOnLine, type Occ, type Own } from "./occlusion.ts";
 import { buildTargets } from "./targets.ts";
 import { insideFace } from "./faces.ts";
 import { onRay, type ScreenIndex } from "../../../derived-data/screen-index/index.ts";
@@ -37,7 +37,7 @@ export function snapPoint(
   const occ: Occ = { L, pf, hand, tol: world.count ? world.shape(0).coplanarTol : 1e-5, near: nt?.tris ?? null, nearBox: nt?.box ?? null, project: pf.project ? (p) => { const q = pf.project!(p, vp); return q && onRay(pf, vp, p, q) ? q : null; } : null, own };   // 投影靠不住的候选 = null = 不按屏幕框筛、全打射线（大刀第三十七刀）
   const C = buildTargets({ L, pf, vp, x: sx, y: sy, radiusPx, eps: E, plane: q.plane.plane, basis: q.plane.basis, anchor: q.anchor,
     alignSources: q.alignSources, chargedEdges: q.chargedEdges, toolTargets: q.toolTargets, xrayPoints: q.xrayPoints, lines: q.lines,
-    hand, adj: adjacencyOf(), own });
+    hand, own });
   // 同一个点挡没挡，一次问里只判一次（极点那 226 毫秒的小刀）：带着自己挨着的面的点（own 里有）按对象记；
   // 别的点（两条线配出来的交点，每一对都是新对象）挡没挡只看坐标，按坐标记——极点上 142 条边两两配，九千多个交点只有几百个不同的坐标。
   const seenObj = new WeakMap<object, boolean>(), seenAt = new Map<string, boolean>();

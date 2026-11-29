@@ -39,8 +39,6 @@ export interface TargetQuery {
   readonly xrayPoints?: readonly Pt3[] | null;
   readonly lines?: boolean;
   readonly hand: HandView;
-  /** 点挨着哪几张面（occlusion.ts adjacencyOf）。 */
-  readonly adj: (lp: LivePart) => { facesOfPoint(i: number): Int32Array };
   /** 候选的点 / 线起点 → 自己挨着的面（填进来给遮挡用）。 */
   readonly own: WeakMap<object, Own>;
 }
@@ -93,20 +91,14 @@ function chainsOf(lp: LivePart, hand: HandView): Chain[] {
   return out.filter((c) => c.segs.some((s) => near[s]));
 }
 
-/** 一条线段挨着的面（两头都在环上、而且在环上挨着）。 */
-function facesOfSeg(q: TargetQuery, lp: LivePart, s: number, into: Set<number>): void {
-  const E = lp.shape.segments.ends, a = E[2 * s], b = E[2 * s + 1], F = lp.shape.faces, A = q.adj(lp);
-  for (const f of A.facesOfPoint(a)) {
-    const lo = F.loopStart[f], hi = F.loopStart[f + 1], m = hi - lo;
-    for (let j = 0; j < m; j++) {
-      const u = F.loop[lo + j], v = F.loop[lo + ((j + 1) % m)];
-      if ((u === a && v === b) || (u === b && v === a)) { into.add(f); break; }
-    }
-  }
+/** 一条线段自己的面（吸附对象里现成的那张表）。 */
+function facesOfSeg(lp: LivePart, s: number, into: Set<number>): void {
+  const S = lp.shape.segments;
+  for (let i = S.faceStart[s]; i < S.faceStart[s + 1]; i++) into.add(S.face[i]);
 }
-function ownOfChain(q: TargetQuery, c: Chain): Own {
+function ownOfChain(c: Chain): Own {
   const faces = new Set<number>();
-  for (const s of c.segs) facesOfSeg(q, c.lp, s, faces);
+  for (const s of c.segs) facesOfSeg(c.lp, s, faces);
   return { lp: c.lp, faces };
 }
 
@@ -118,14 +110,14 @@ export function buildTargets(q: TargetQuery): Constraint[] {
   const own = (p: object, o: Own): void => { q.own.set(p, o); };
   // 点（端点）：每份摆放的每个点，手里的不进
   for (const lp of L.parts) {
-    const tier = L.world.tier(lp.k), A = q.adj(lp), N = lp.near?.points;
+    const tier = L.world.tier(lp.k), PF = lp.shape.points, N = lp.near?.points;
     for (let j = 0, m = N ? N.length : lp.shape.points.count; j < m; j++) {
       const i = N ? N[j] : j;
       if (hand.point(lp, i)) continue;
       const s = lp.screen(i);
       if (s ? hypot(s.x - q.x, s.y - q.y) > R : !nearPt(lp.pt(i))) continue;
       const p = lp.pt(i);
-      own(p, { lp, faces: new Set(A.facesOfPoint(i)) });
+      own(p, { lp, faces: new Set(PF.face.subarray(PF.faceStart[i], PF.faceStart[i + 1])) });
       out.push({ locus: { dim: 0, p }, rank: RANK.endpoint, eps: E.point, tag: { kind: "endpoint" }, tier });
     }
   }
@@ -139,7 +131,7 @@ export function buildTargets(q: TargetQuery): Constraint[] {
   for (const s of segs) {
     const { a, b, tier } = s, len = dist3(a, b);
     if (len <= 0) continue;
-    const o = (s.own = ownOfChain(q, s.c));
+    const o = (s.own = ownOfChain(s.c));
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
     own(mid, o); own(a, o);
     out.push({ locus: { dim: 0, p: mid }, rank: RANK.midpoint, eps: E.point, tag: { kind: "midpoint" }, tier });

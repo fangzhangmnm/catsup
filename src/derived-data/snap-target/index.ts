@@ -18,6 +18,10 @@
 //   · 下标只在这一份里有意思；往外交的是 ElementRef（asset + domain + 行号）。
 //   · 面的平面：法向 = 环的绕向（Newell），过形心；planar = 环上每个点离这个平面都在 coplanarTol 之内。
 //   · 没有洞、没有圆心这两列（新的几何里还没有）。
+// 2026-11-29 edited by Claude Fable 5.2（上岸表第 81 件；user：不立「挨着的关系」这样派生数据，「这个只是用来吸附的确实可以放一起」）：多两张表——点自己的面、线段自己的面
+//   （points.faceStart / face、segments.faceStart / face）。用途只有一个：拾取和对齐吸附判遮挡时的免检名单（一个点不被它自己长在上面的面挡；一条边上的点不被这条边两侧的面挡）。
+//   它不是通用的拓扑邻接（那个问元婴的反查）：下标是这一份里的，藏着的面 / 边不在里面。每种几何的做法用 ownFaces 从面的圈填。
+//   移走的：对齐吸附里每次问现算的 adjacencyOf、facesOfSeg，拾取里现走的 sideOf。
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
@@ -26,10 +30,12 @@ import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number }
 export interface SnapTarget {
   readonly asset: Guid;
-  /** 点：position = 米，xyz；row = 点那张表的行号。 */
-  readonly points: { readonly count: number; readonly position: Float64Array; readonly row: Int32Array };
-  /** 线段：ends = 两头在 points 里的下标；row = 边那张表的行号。 */
-  readonly segments: { readonly count: number; readonly ends: Int32Array; readonly row: Int32Array };
+  /** 点：position = 米，xyz；row = 点那张表的行号。
+   *  自己的面：第 i 个点长在 face[faceStart[i] .. faceStart[i + 1]) 这几张面的圈上（faces 里的下标，升序；一张面的圈过它两次就记两次）。 */
+  readonly points: { readonly count: number; readonly position: Float64Array; readonly row: Int32Array; readonly faceStart: Int32Array; readonly face: Int32Array };
+  /** 线段：ends = 两头在 points 里的下标；row = 边那张表的行号。
+   *  自己的面：第 s 条线段两侧的面 = face[faceStart[s] .. faceStart[s + 1])（faces 里的下标，升序，一张面只记一次）；「在一侧」= 两头在这张面的圈上相邻（首尾也算）。 */
+  readonly segments: { readonly count: number; readonly ends: Int32Array; readonly row: Int32Array; readonly faceStart: Int32Array; readonly face: Int32Array };
   /** 面：第 i 张的环 = loop[loopStart[i] .. loopStart[i + 1])，points 里的下标；plane = nx ny nz d（n·p = d）；planar = 1 / 0；row = 面那张表的行号。 */
   readonly faces: { readonly count: number; readonly loopStart: Int32Array; readonly loop: Int32Array;
                     readonly plane: Float64Array; readonly planar: Uint8Array; readonly row: Int32Array };
@@ -37,6 +43,39 @@ export interface SnapTarget {
   readonly tris: { readonly count: number; readonly corners: Int32Array; readonly face: Int32Array };
   /** 共面容差，米。 */
   readonly coplanarTol: number;
+}
+
+/** 点自己的面、线段自己的面：从面的圈数出来（两趟：先数、再填）。每种几何的做法拼吸附对象时叫它；只看下标，不认识任何一种几何。 */
+export function ownFaces(pointCount: number, ends: Int32Array, loopStart: Int32Array, loop: Int32Array): {
+  readonly points: { readonly faceStart: Int32Array; readonly face: Int32Array }; readonly segments: { readonly faceStart: Int32Array; readonly face: Int32Array };
+} {
+  const nF = loopStart.length - 1, nS = ends.length >> 1;
+  // 点
+  const ps = new Int32Array(pointCount + 1);
+  for (let j = 0; j < loop.length; j++) ps[loop[j] + 1]++;
+  for (let i = 0; i < pointCount; i++) ps[i + 1] += ps[i];
+  const pf = new Int32Array(loop.length), fill = ps.slice(0, pointCount);
+  for (let f = 0; f < nF; f++) for (let j = loopStart[f]; j < loopStart[f + 1]; j++) pf[fill[loop[j]]++] = f;
+  // 线段：一对点 → 哪几条线段（同一对点上有两条的也都算）
+  const key = (a: number, b: number): number => (a < b ? a * pointCount + b : b * pointCount + a);
+  const byPair = new Map<number, number[]>();
+  for (let s = 0; s < nS; s++) { const k = key(ends[2 * s], ends[2 * s + 1]); const l = byPair.get(k); if (l) l.push(s); else byPair.set(k, [s]); }
+  const last = new Int32Array(nS).fill(-1), ss = new Int32Array(nS + 1);
+  const walk = (each: (s: number, f: number) => void): void => {
+    last.fill(-1);
+    for (let f = 0; f < nF; f++) {
+      const s0 = loopStart[f], m = loopStart[f + 1] - s0;
+      for (let j = 0; j < m; j++) {
+        const l = byPair.get(key(loop[s0 + j], loop[s0 + ((j + 1) % m)]));
+        if (l) for (const s of l) if (last[s] !== f) { last[s] = f; each(s, f); }
+      }
+    }
+  };
+  walk((s) => { ss[s + 1]++; });
+  for (let s = 0; s < nS; s++) ss[s + 1] += ss[s];
+  const sf = new Int32Array(ss[nS]), sfill = ss.slice(0, nS);
+  walk((s, f) => { sf[sfill[s]++] = f; });
+  return { points: { faceStart: ps, face: pf }, segments: { faceStart: ss, face: sf } };
 }
 
 /** 一种几何交的做法：这样东西的三角形（三角形的缓存里那一份）+ 真相 → 吸附对象。只许读这样东西算改过的地方。 */
@@ -54,8 +93,8 @@ function targetPhoto(s: SnapTarget | null): Json {
   if (!s) return null;
   const a = (x: ArrayLike<number>): number[] => Array.from(x);
   return { asset: s.asset, coplanarTol: s.coplanarTol,
-    points: { count: s.points.count, position: a(s.points.position), row: a(s.points.row) },
-    segments: { count: s.segments.count, ends: a(s.segments.ends), row: a(s.segments.row) },
+    points: { count: s.points.count, position: a(s.points.position), row: a(s.points.row), faceStart: a(s.points.faceStart), face: a(s.points.face) },
+    segments: { count: s.segments.count, ends: a(s.segments.ends), row: a(s.segments.row), faceStart: a(s.segments.faceStart), face: a(s.segments.face) },
     faces: { count: s.faces.count, loopStart: a(s.faces.loopStart), loop: a(s.faces.loop), plane: a(s.faces.plane), planar: a(s.faces.planar), row: a(s.faces.row) },
     tris: { count: s.tris.count, corners: a(s.tris.corners), face: a(s.tris.face) } };
 }

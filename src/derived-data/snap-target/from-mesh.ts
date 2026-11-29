@@ -10,7 +10,7 @@ import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset
 import { markerOf, meshTablesOf } from "../../../lib/mesh/index.ts";
 import { COPLANAR_TOL_DEFAULT } from "../../utilities/exact-math/vec3.ts";
 import type { DerivedTriMesh } from "../tri-mesh/index.ts";
-import type { SnapTarget, SnapTargetFrom } from "./index.ts";
+import { ownFaces, type SnapTarget, type SnapTargetFrom } from "./index.ts";
 
 /** 这份做法自己直接读真相的地方（别的经三角形的缓存读，那边自己报）：点、边两张表的行（活不活）、边的两头、藏着的面 / 边那两列。 */
 const READS: ReadonlySet<string> = new Set(["edge.point", "face.hide_poly", "edge.hide_edge"]);
@@ -64,10 +64,11 @@ function meshShape(reader: AssetReader, asset: Guid, tm: DerivedTriMesh): SnapTa
     for (let k = 3 * tm.triStart[f], e = k + 3 * tm.triCount[f]; k < e; k += 3) { corners[3 * t] = idx[pt(tm.tri[k])]; corners[3 * t + 1] = idx[pt(tm.tri[k + 1])]; corners[3 * t + 2] = idx[pt(tm.tri[k + 2])]; tface[t++] = i; }
     at += m; loopStart[++i] = at;
   }
+  const own = ownFaces(np, ends, loopStart, loop);   // 点自己的面、线段自己的面（上岸表第 81 件）
   return {
     asset, coplanarTol: tol,
-    points: { count: np, position, row: prow },
-    segments: { count: ns, ends, row: srow },
+    points: { count: np, position, row: prow, ...own.points },
+    segments: { count: ns, ends, row: srow, ...own.segments },
     faces: { count: nf, loopStart, loop, plane, planar, row: frow },
     tris: { count: triCount, corners, face: tface },
   };

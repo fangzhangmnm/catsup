@@ -607,6 +607,9 @@ describe("上岸表第 63 件：派生数据只读真相和脚下的小库", () 
     eq(fs.existsSync("src/derived-data/screen-index/index.ts"), true, "屏幕索引住在派生数据里");
     eq(fs.existsSync("src/systems/snap/screen-index.ts"), false, "屏幕索引不住在吸附里");
     eq(/cameraStamp|lastIndex|lastCam/.test(fs.readFileSync("src/systems/snap/cache.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "吸附缓存不再手写屏幕索引的比法（相机放进派生数据的参数）");
+    // 上岸表第 81 件（2026-11-29 Claude Fable 5.2）：免检名单（点 / 线段自己的面）进了吸附对象，拾取不再从吸附借东西；两家各读吸附对象，手写的现算不回来
+    for (const f of files("src/systems/pick")) eq(/systems\/snap\/|\.\.\/snap\//.test(fs.readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "")), false, `${f}：拾取不 import 吸附`);
+    eq(/adjacencyOf|facesOfPoint/.test(fs.readFileSync("src/systems/snap/align/occlusion.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "点自己的面不在吸附里现算（读吸附对象）");
     for (const f of [...files("src/systems/snap"), ...files("src/systems/pick")]) eq(/workpiece-view\//.test(fs.readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "")), false, `${f}：吸附、拾取不向显示借东西`);
   });
   it("对照：编辑引擎、显示、吸附、文档点得出来；小库、同目录放得过", () => {

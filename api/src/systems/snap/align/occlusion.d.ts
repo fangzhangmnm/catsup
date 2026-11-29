@@ -16,10 +16,6 @@ export interface HandView {
     face(lp: LivePart, f: number): boolean;
 }
 export declare function handView(hand: AlignHand): HandView;
-/** 点挨着哪几张面（面的下标）：每份摆放第一次问时从环现算一次（两趟：先数、再填），这一次问里不再算。 */
-export declare function adjacencyOf(): (lp: LivePart) => {
-    facesOfPoint(i: number): Int32Array;
-};
 /** 一次问的遮挡现场。 */
 export interface Occ {
     readonly L: Live;

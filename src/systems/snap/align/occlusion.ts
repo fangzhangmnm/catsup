@@ -7,7 +7,7 @@
 //     （人在屋里往前看，身后的墙会把前面的点判成看不见）。统筹 2026-11-26 定 A：让代码对上它自己写的规矩；老程序不补，记欠账。
 //   · 线的遮挡 = 可见区间裁剪：每个三角形把直线切成几段（三角形的平面 + 眼睛到三条边的三个侧面，全是一次方程的根），每段取中点按它自己的视线判。
 //   · 手里的面（手透明的时候）不挡；手不透明（pp 的帽）就照挡。
-//   · 新加的一条（施工单）：一个点不被它自己挨着的面挡；一条边上的点不被这条边挨着的面挡（按环判挨着，同拾取 src/systems/pick）。
+//   · 新加的一条（施工单）：一个点不被它自己挨着的面挡；一条边上的点不被这条边挨着的面挡（哪几张 = 吸附对象里的「自己的面」两张表，同拾取 src/systems/pick；上岸表第 81 件）。
 // 只看光标附近的三角形（屏幕上的包围框离光标在 r 之内）：这一次问里现挑一遍，不留（不是屏幕索引）；没有 project 的帧（VR）= 全部。
 import { type Pt3, add3, cross3, dot3, scale3, sub3 } from "../../../utilities/exact-math/vec3.ts";
 import type { PointerFrame } from "../../../view/pointer-frame.ts";
@@ -51,24 +51,6 @@ export function handView(hand: AlignHand): HandView {
       }
       return a[f] === 1;
     },
-  };
-}
-
-/** 点挨着哪几张面（面的下标）：每份摆放第一次问时从环现算一次（两趟：先数、再填），这一次问里不再算。 */
-export function adjacencyOf(): (lp: LivePart) => { facesOfPoint(i: number): Int32Array } {
-  const got = new Map<LivePart, { facesOfPoint(i: number): Int32Array }>();
-  return (lp) => {
-    let a = got.get(lp);
-    if (!a) {
-      const F = lp.shape.faces, n = lp.shape.points.count, st = new Int32Array(n + 1);
-      for (let j = 0; j < F.loop.length; j++) st[F.loop[j] + 1]++;
-      for (let i = 0; i < n; i++) st[i + 1] += st[i];
-      const fill = st.slice(0, n), list = new Int32Array(F.loop.length);
-      for (let f = 0; f < F.count; f++) for (let j = F.loopStart[f]; j < F.loopStart[f + 1]; j++) list[fill[F.loop[j]]++] = f;
-      a = { facesOfPoint: (i) => list.subarray(st[i], st[i + 1]) };
-      got.set(lp, a);
-    }
-    return a;
   };
 }
 

@@ -8,17 +8,23 @@ export interface ElementRef {
 }
 export interface SnapTarget {
     readonly asset: Guid;
-    /** 点：position = 米，xyz；row = 点那张表的行号。 */
+    /** 点：position = 米，xyz；row = 点那张表的行号。
+     *  自己的面：第 i 个点长在 face[faceStart[i] .. faceStart[i + 1]) 这几张面的圈上（faces 里的下标，升序；一张面的圈过它两次就记两次）。 */
     readonly points: {
         readonly count: number;
         readonly position: Float64Array;
         readonly row: Int32Array;
+        readonly faceStart: Int32Array;
+        readonly face: Int32Array;
     };
-    /** 线段：ends = 两头在 points 里的下标；row = 边那张表的行号。 */
+    /** 线段：ends = 两头在 points 里的下标；row = 边那张表的行号。
+     *  自己的面：第 s 条线段两侧的面 = face[faceStart[s] .. faceStart[s + 1])（faces 里的下标，升序，一张面只记一次）；「在一侧」= 两头在这张面的圈上相邻（首尾也算）。 */
     readonly segments: {
         readonly count: number;
         readonly ends: Int32Array;
         readonly row: Int32Array;
+        readonly faceStart: Int32Array;
+        readonly face: Int32Array;
     };
     /** 面：第 i 张的环 = loop[loopStart[i] .. loopStart[i + 1])，points 里的下标；plane = nx ny nz d（n·p = d）；planar = 1 / 0；row = 面那张表的行号。 */
     readonly faces: {
@@ -38,6 +44,17 @@ export interface SnapTarget {
     /** 共面容差，米。 */
     readonly coplanarTol: number;
 }
+/** 点自己的面、线段自己的面：从面的圈数出来（两趟：先数、再填）。每种几何的做法拼吸附对象时叫它；只看下标，不认识任何一种几何。 */
+export declare function ownFaces(pointCount: number, ends: Int32Array, loopStart: Int32Array, loop: Int32Array): {
+    readonly points: {
+        readonly faceStart: Int32Array;
+        readonly face: Int32Array;
+    };
+    readonly segments: {
+        readonly faceStart: Int32Array;
+        readonly face: Int32Array;
+    };
+};
 /** 一种几何交的做法：这样东西的三角形（三角形的缓存里那一份）+ 真相 → 吸附对象。只许读这样东西算改过的地方。 */
 export type SnapTargetFrom = (reader: AssetReader, asset: Guid, tris: DerivedTriMesh) => SnapTarget | null;
 /** 一种几何的那一份：它的三角形缓存 + 它的做法 + 做法自己直接读真相的那几处被写过算不算数。

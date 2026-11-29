@@ -28,7 +28,6 @@ import type { PointerFrame, Ray, Viewport } from "../../view/pointer-frame.ts";
 import { liveOf, type LivePart } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { onRay, type ScreenIndex } from "../../derived-data/screen-index/index.ts";
-import { adjacencyOf } from "../snap/align/occlusion.ts";
 
 type Vec3 = Ray["origin"];
 
@@ -56,7 +55,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
   const xray = !!opts.xray, kinds = opts.kinds ?? {};
   const proj = pf.project ? (p: Vec3) => pf.project!(p, vp) : undefined;
   const L = liveOf(world, proj, index?.prepare(x, y, Math.max(opts.tolerance, opts.pointTolerance ?? opts.tolerance)));
-  const P = L.parts, adj = adjacencyOf();
+  const P = L.parts;
   const r = pf.ray(x, y, vp);
   const at = (lp: LivePart, k: number, n: number): number => { const N = lp.near; return N ? (k === 0 ? N.points : k === 1 ? N.segments : N.tris)[n] : n; };
   const count = (lp: LivePart, k: number): number => { const N = lp.near; return N ? (k === 0 ? N.points : k === 1 ? N.segments : N.tris).length : k === 0 ? lp.shape.points.count : k === 1 ? lp.shape.segments.count : lp.shape.tris.count; };
@@ -72,7 +71,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         const i = at(lp, 0, n), p = lp.pt(i);
         const dd = pf.distTo(x, y, p, vp);
         if (!(dd <= bd)) continue;
-        const own = adj(lp).facesOfPoint(i);
+        const own = sh.points.face.subarray(sh.points.faceStart[i], sh.points.faceStart[i + 1]);
         if (occluded(p, lp, (f) => own.includes(f))) continue;
         bd = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
       }
@@ -91,7 +90,8 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         const { d, t } = pf.distToSeg(x, y, a, b, vp);
         if (!(d <= bd)) continue;
         const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
-        if (occluded(q, lp, (f) => sideOf(lp, f, ia, ib))) continue;
+        const own = sh.segments.face.subarray(sh.segments.faceStart[s], sh.segments.faceStart[s + 1]);   // 这条边两侧的面（吸附对象里现成的）
+        if (occluded(q, lp, (f) => own.includes(f))) continue;
         bd = d; best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
       }
     }
@@ -165,7 +165,7 @@ export interface AreaHit { readonly path: readonly string[]; readonly asset: Gui
 export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, area: ScreenArea, opts: { readonly kinds?: PickOptions["kinds"]; readonly xray?: boolean; readonly only?: (path: readonly string[]) => boolean }): AreaHit[] {
   if (!pf.project) return [];
   const inArea = areaTest(area), kinds = opts.kinds ?? {}, out: AreaHit[] = [];
-  const P = liveOf(world, (p: Vec3) => pf.project!(p, vp), undefined).parts, adj = adjacencyOf(), occluded = occlusionOf(P, index, pf, vp, !!opts.xray);
+  const P = liveOf(world, (p: Vec3) => pf.project!(p, vp), undefined).parts, occluded = occlusionOf(P, index, pf, vp, !!opts.xray);
   for (const lp of P) {
     const path = world.path(lp.k);
     if (opts.only && !opts.only(path)) continue;
@@ -173,7 +173,7 @@ export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: Pointe
     for (let i = 0; i < nP; i++) {
       const p = lp.pt(i), q = pf.project(p, vp);
       if (!q || !onRay(pf, vp, p, q) || !inArea(q)) continue;
-      const own = adj(lp).facesOfPoint(i);
+      const own = sh.points.face.subarray(sh.points.faceStart[i], sh.points.faceStart[i + 1]);
       if (!occluded(p, lp, (f) => own.includes(f))) inside[i] = 1;
     }
     const point: number[] = [], edge: number[] = [], face: number[] = [];
@@ -192,13 +192,6 @@ export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: Pointe
     if (point.length || edge.length || face.length) out.push({ path, asset: sh.asset, selectLocked: world.selectLocked(lp.k), point: point.sort((a, b) => a - b), edge: [...new Set(edge)].sort((a, b) => a - b), face: [...new Set(face)].sort((a, b) => a - b) });
   }
   return out;
-}
-
-/** 面 f（样子里的下标）的环上 a、b 挨着（照先后相邻，首尾也算）：这条边在这张面的一侧（同老的 side）。 */
-function sideOf(lp: LivePart, f: number, a: number, b: number): boolean {
-  const F = lp.shape.faces, s0 = F.loopStart[f], n = F.loopStart[f + 1] - s0;
-  for (let j = 0; j < n; j++) { const p = F.loop[s0 + j], q = F.loop[s0 + ((j + 1) % n)]; if ((p === a && q === b) || (p === b && q === a)) return true; }
-  return false;
 }
 
 /** 射线 o + s·d 和三个角（w 里第 a、b、c 个点，xyz）围的三角形交在哪：交到 = s（可以是负的），没交到 / 平行 = NaN。两面都算（Möller–Trumbore；同第三十四刀）。 */
