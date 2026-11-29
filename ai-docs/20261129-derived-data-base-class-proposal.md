@@ -143,3 +143,9 @@ export interface Mark<K> { (key: K, dirt: Dirt): void; all(dirt: Dirt): void }
 - **定了的**：接法只有账这一种（比号不做）；内容走了又回来不单独优化；每样派生数据自己订阅，不合租、不设总调度；一处变动的最小单位叫 `DocumentChangeAtom`。
 - **没定的**：账叫 `DocumentChangeSubscriber`（user 提的）还是 `DocumentChangeSubscription`（做的人建议：Subscriber 是订阅的人、容易被当成会被回调）；元婴现成的 `cursor()` / `AssetCursor` 跟着改名算开口，等 user 点头。
 - 第五节的 `Watch` / `Input` / `Parameter` 照第八、九节的名字读：`DerivedDataInput<Change>`（有 `subscribe()`）、`DerivedDataInputParameter`。
+
+## 十、user 11-29 第三轮：批了，开工（Claude Fable 5.2 记）
+
+原话：「Subscription 可以」「元婴那边一起改名行不行 可以」「三角形的缓存你一起做同意」「记好账开工」。
+
+- 账叫 `DocumentChangeSubscription`；元婴现成的 `cursor()` / `AssetCursor` 一起改名（纯改名，行为不变）；第一个接上基类的 = 三角形的缓存，和基类同一件做。
