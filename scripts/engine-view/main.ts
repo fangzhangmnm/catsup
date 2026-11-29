@@ -8,7 +8,7 @@
 //   pick / mark 是第三十四刀那一套（只画点中的、不写数据），用了它们就回到「照手给的标记画」。
 // 大刀第三十六刀（2026-11-26，Claude Opus 5.5）：snap(x, y, sys, anchor?) = 在屏幕 (x, y) 问一下吸附——sys = "align"（硬表面对齐：resolvePlane + 光标下的面）/
 //   "free"（自由建模：freeformSnap）。吸附世界照编辑器场景里现在在哪一层取（snapWorldOf），现算、不留。画面上盖：光标（红圈）、吸到的点（青色方块）+ 种类、提示线（硬表面的轴线等）。
-// 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：页面开一个 src/snap/cache.ts 的 cache（页面活多久开多久）：pick / click / snap 都读它留着的世界 + 屏幕索引，
+// 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：页面开一个 src/systems/snap/cache.ts 的 cache（页面活多久开多久）：pick / click / snap 都读它留着的世界 + 屏幕索引，
 //   不再每次 snapWorldOf / 自己走一遍。作废只靠账，结果和现算的一样（常驻检查在 test/document-walk-kit.ts + test/snap-check.ts）。
 // 给探针的口：globalThis.__engineView = { run(commands), draw(), info(), top(guid), mark(marks), edgeOf, pick(x, y, opts?), screenOf(p), pointAt(guid, row),
 //   click(x, y, mode), enter(path), exit(), undo(), scene(), faceToward(guid, dir), snapshot(), snap(x, y, sys, anchor?) }。打包 / 截图 = scripts/engine-view/shot.mjs。
@@ -21,12 +21,12 @@ import { AssetSceneSource, listEngineHeld } from "../../src/workpiece-view/scene
 import { Renderer3 } from "../../src/minccino/providers/three/render3.ts";
 import type { ViewportSize } from "../../src/minccino/contract/view.ts";
 import { OrbitCamera } from "../../src/view/camera.ts";
-import { pickAt, type PickHit, type PickOptions } from "../../src/pick/index.ts";
+import { pickAt, type PickHit, type PickOptions } from "../../src/systems/pick/index.ts";
 import type { Mark } from "../../src/minccino/contract/render-provider.ts";
 import type { Vec3 } from "../../src/minccino/contract/geometry.ts";
-import { openSnapCache } from "../../src/snap/cache.ts";
-import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../../src/snap/align/index.ts";
-import { freeformSnap } from "../../src/snap/freeform.ts";
+import { openSnapCache } from "../../src/systems/snap/cache.ts";
+import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../../src/systems/snap/align/index.ts";
+import { freeformSnap } from "../../src/systems/snap/freeform.ts";
 import { openToolBase, type ToolBase, type PointerInput } from "../../src/tools/base.ts";
 import { SELECT_TOOL } from "../../src/tools/select.ts";
 

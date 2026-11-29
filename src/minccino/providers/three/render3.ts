@@ -1,5 +1,5 @@
 // minccino/backend/three/render3.ts —— three.js 后端（Tron 第一刀步 5 从 src/editor/render3.ts 整个搬进笼子；旧位置只剩转出口）。
-// 边界纪律：three 只在 src/minccino/backend/three/ 出现（build.sh 0.7 + 守卫 ①）；相机数学在 src/view/camera.ts、拾取在 src/pick//solver.ts（都不碰 three）。
+// 边界纪律：three 只在 src/minccino/backend/three/ 出现（build.sh 0.7 + 守卫 ①）；相机数学在 src/view/camera.ts、拾取在 src/systems/pick（都不碰 three）。
 // 6c（v0.17.9）起**零内容层 import**（守卫 ③′ 棘轮清零）：相机 / 视口 / 坐标架 / 材质 / XR 姿态全是引擎契约里的同形类型；选中高亮经叠加层契约（OverlayFaces + "edge" 线）；
 // 场景包围球和内容键由流提供者给；计时走 PerfSink。编辑器的 ViewState 住 editor/view-state.ts，后端只看 FrameInput。
 // created by Claude Fable 5 2026-09-01（playground 耗材版）；**Workbench 雏形重写 2026-09-06 by Claude Fable 5.1**

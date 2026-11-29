@@ -3,10 +3,10 @@ import type { Call, CommandComment } from "../../lib/undo/index.ts";
 import type { EditorScene } from "../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
-import type { PickHit, ScreenArea } from "../pick/index.ts";
-import type { SnapWorld } from "../snap/world.ts";
-import type { ScreenIndex } from "../snap/screen-index.ts";
-import type { ElementRef } from "../snap/shape.ts";
+import type { PickHit, ScreenArea } from "../systems/pick/index.ts";
+import type { SnapWorld } from "../systems/snap/world.ts";
+import type { ScreenIndex } from "../systems/snap/screen-index.ts";
+import type { ElementRef } from "../derived-data/snap-shape/index.ts";
 import type { AxisConstraint } from "../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../controller/tool-config.ts";
 import type { Grip, ToolHandles } from "./handles.ts";
@@ -63,9 +63,9 @@ export interface ToolCtx {
     /** 拾取和吸附读的那一份世界 + 这台相机下的屏幕索引。 */
     world(): SnapWorld;
     index(pf: PointerFrame, vp: Viewport): ScreenIndex | null;
-    /** 拾取（src/pick）：容差按手感表。 */
+    /** 拾取（src/systems/pick）：容差按手感表。 */
     pick(at: PointerSample): PickHit | null;
-    /** 自由建模的吸附（src/snap/freeform）：moving 里的点不算。 */
+    /** 自由建模的吸附（src/systems/snap/freeform）：moving 里的点不算。 */
     snapFreeform(at: PointerSample, moving: {
         has(p: ElementRef): boolean;
     }): {

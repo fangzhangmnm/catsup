@@ -18,9 +18,9 @@
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 5 段：lib/catsup-file 的出口、字节库只有谁用、禁词、测试不碰老样本 + 对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 3 段：src/workpiece-view 出自己文件夹只许五个出口、asset 那一层只许类型、钉 7 行；只读只听的禁词；上一代名单钉 0；各带对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：lib/dependency 进名单，十三个文件夹；施工单这一刀漏写「进名单」，统筹 11-23 补定；它往外只许哪几个出口由 test/dependency.test.ts 管）。
-// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十六刀：src/snap 进名单、往外十一条登记）
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十六刀：src/systems/snap 进名单、往外十一条登记）
 // edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，第五十九刀：src/adaptive〔自适应的规则〕进名单，照第三十四、三十五刀的先例；报统筹）
-// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀：lib/editor-scene、src/select 进名单，照第三十四刀 src/view、src/pick 的先例；文件库禁词守卫放过类型表 editor_scenes 那一行，统筹 11-26 定）
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀：lib/editor-scene、src/select 进名单，照第三十四刀 src/view、src/systems/pick 的先例；文件库禁词守卫放过类型表 editor_scenes 那一行，统筹 11-26 定）
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 往里有一个例外（统筹 11-26 定）：新的线原地接过来一个现成零件时，老程序里引它的文件进往里的名单，条数可以涨——组名里写明是哪个零件。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
@@ -29,7 +29,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/geometry", "lib/units", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/pick", "lib/editor-scene", "src/select", "src/adaptive", "src/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/workbench", "src/derived-data/tri-mesh",   // 三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、lib/derived 的先例进名单，不是翻译层
+const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/geometry", "lib/units", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/select", "src/adaptive", "src/systems/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、能吸的样子……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、lib/derived 的先例进名单，不是翻译层
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
   "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
@@ -60,7 +60,7 @@ const OUT: Record<string, readonly string[]> = {
   ],
   // #6（老的自由建模内核：kernel-bridge.ts 和命令表引老内核的三条）2026-11-28 整组拿掉：合并点、溶解换到新的底层动作之后，新的线里没有文件再 import src/mesh/（上岸表第 14 件前一半）。
 };
-const PIN_OUT = 12;   // 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 lib/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 12;   // 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 lib/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
@@ -304,9 +304,9 @@ function assetWords(f: string, src: string): string[] {
 const ASSET_GONE = new Set(["STORES", "tableName", "parseTableName"]);
 const UNDO_CHANGES = new Set(["Changes", "JsonChanges", "ArraysChanges", "BlobsChanges"]);
 /** f 里从 target（仓里的路，照 f 的位置解析相对路径）用花括号 import 的名字，在 banned 里的每个记一条（带 type、带 as、跨行都算）。 */
-/** 第五十三刀：walk 的放行名单（统筹 11-26）。src/snap/world.ts = snapWorldFromScratch（和表摆出来的世界对照）；test/naive-explanations.ts = 笨办法的解释（对照）；
+/** 第五十三刀：walk 的放行名单（统筹 11-26）。src/systems/snap/world.ts = snapWorldFromScratch（和表摆出来的世界对照）；test/naive-explanations.ts = 笨办法的解释（对照）；
  *  （src/freeform/tools/create.ts 的 layerMatrix 第五十三刀改成问表 ctx.activeMatrix，拿掉了。） */
-const WALK_OK: readonly string[] = ["src/snap/world.ts", "test/naive-explanations.ts"];
+const WALK_OK: readonly string[] = ["src/systems/snap/world.ts", "test/naive-explanations.ts"];
 const PIN_WALK_OK = 2;
 const WALK = new Set(["walk"]), WALK_FROM = "lib/expansion/index.ts", WALK_SCAN = ["src", "lib", "tools", "scripts", "test"];
 /** 和 files 一样，只是测试文件也算（walk 的守卫连测试一起看）。 */
@@ -564,9 +564,9 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
   });
   it("对照：深一层的 import、不在名单上的人 import 入口、src 里引 lib/mesh、按点边面角读表都点得出来；入口、名单上的人放得过（底座的手柄不再放过）", () => {
     eq(ffBad("src/view/x.ts", `import { openShapeDisplay } from "../freeform/display.ts";`).length, 1);
-    eq(ffBad("src/snap/x.ts", `import { FREEFORM } from "../freeform/index.ts";`).length, 1);
+    eq(ffBad("src/systems/snap/x.ts", `import { FREEFORM } from "../../freeform/index.ts";`).length, 1);
     eq(ffBad("src/tools/base.ts", `import type { MeshView } from "../freeform/kernel/edit-mesh.ts";`).length, 1);
-    eq(ffBad("src/pick/x.ts", `import { meshTablesOf } from "../../lib/mesh/index.ts";`).length, 1);
+    eq(ffBad("src/systems/pick/x.ts", `import { meshTablesOf } from "../../../lib/mesh/index.ts";`).length, 1);
     eq(ffBad("src/workpiece-view/x.ts", `const P = r.table(g, "point")!.column("position");`).length, 1);
     eq(ffBad("src/app/boot.ts", `import { FREEFORM } from "../freeform/index.ts";`).length, 0);
     eq(ffBad("src/tools/handles.ts", `const P = r.table(g, "point");`).length, 1);   // 第 ④ 步后一半之后底座的手柄也不许读网格（以前是例外）
@@ -591,11 +591,17 @@ describe("上岸表第 63 件：派生数据只读真相和脚下的小库", () 
     eq(fs_.flatMap((f) => ddBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "派生数据不认识编辑引擎，也不认识读它的人");
     eq(fs.existsSync("src/derived-data/tri-mesh/from-mesh.ts"), true, "多边形网格怎么切的做法住在三角形缓存旁边");
     eq(/from-mesh/.test(fs.readFileSync("src/derived-data/tri-mesh/index.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "缓存本身不认识任何一种几何：不 import 做法");
+    // 上岸表第 64 件（2026-11-28 Claude Fable 5.2）：能吸的样子也是地基里的派生数据——定义、留着的那一份、从多边形网格怎么算，都在它自己的目录；编辑引擎和吸附里不再有
+    eq(fs.existsSync("src/derived-data/snap-shape/from-mesh.ts"), true, "多边形网格怎么变成能吸的样子的做法住在样子旁边");
+    eq(/from-mesh/.test(fs.readFileSync("src/derived-data/snap-shape/index.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "样子本身不认识任何一种几何：不 import 做法");
+    eq(fs.existsSync("src/freeform/snap-shape.ts"), false, "做法不住在编辑引擎里");
+    eq(fs.existsSync("src/systems/snap/shape.ts"), false, "样子的定义不住在吸附里（拾取也读它）");
   });
   it("对照：编辑引擎、显示、吸附、文档点得出来；小库、同目录放得过", () => {
     const f = `${DD}/tri-mesh/x.ts`;
     eq(ddBad(f, `import { meshViewOrWhy } from "../../freeform/kernel/edit-mesh-on-asset.ts";`).length, 1);
-    eq(ddBad(f, `import type { SnapShape } from "../../snap/shape.ts";`).length, 1);
+    eq(ddBad(f, `import type { SnapWorld } from "../../systems/snap/world.ts";`).length, 1);
+    eq(ddBad(f, `import type { PickHit } from "../../systems/pick/index.ts";`).length, 1);
     eq(ddBad(f, `import { x } from "../../workpiece-view/index.ts";`).length, 1);
     eq(ddBad(f, `import type { Document } from "../../../lib/document/index.ts";`).length, 1);
     eq(ddBad(f, `import { readMesh } from "../../../lib/mesh/index.ts";\nimport { ringTriangles } from "../../../lib/geometry/index.ts";\nimport type { DerivedTriMesh } from "./index.ts";`).join("\n"), "");

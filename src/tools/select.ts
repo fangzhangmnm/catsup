@@ -8,7 +8,7 @@
 //   新的线里有点线面表的只有自由建模的几何，别的几何类型进来时命令那一头会说读不懂。
 //   替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下（clickCalls 空处 replace 那一条里的部件那一半）。
 import { clickCalls, enterCalls, exitCalls } from "../select/index.ts";
-import type { PickHit } from "../pick/index.ts";
+import type { PickHit } from "../systems/pick/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import type { Tool, ToolCtx, ToolGesture, PointerSample } from "./tool.ts";
 import { deviceOf, multiSelectNow } from "../controller/stance.ts";

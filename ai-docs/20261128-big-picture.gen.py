@@ -181,7 +181,7 @@ ENGINES = [
 ]
 
 READ = [
-    dict(status="yellow", title="吸附和对齐", where="src/snap 15 个 1,949 行",
+    dict(status="yellow", title="吸附和对齐", where="src/systems/snap 14 个 1,913 行 · 拾取 src/systems/pick 216 行",
          body=["自由建模的吸附接上了；硬表面的对齐引擎没接。"],
          new=["开不开吸附不再写死成「按鼠标算」：照这一下的设备、吸附锁钮、Shift 查立场表（鼠标默认关，笔 / 手指跟锁钮）。"]),
     dict(status="green", title="显示", where="src/workpiece-view 3 个 333 行 · 画风 src/look 2 个 265 行",
@@ -198,6 +198,9 @@ MIDDLE = [
     dict(status="green", title="三角形的缓存", where="src/derived-data/tri-mesh 2 个 290 行",
          body=["一样东西的几何切好的样子只留一份，显示、吸附、拾取都问它；在名单上登记着。",
                "只挪点时只补碰到的面。「多边形网格怎么切、怎么补」的做法和缓存住一起，只读元婴的真相和小库，不靠编辑引擎。"]),
+    dict(status="green", title="能吸的样子", where="src/derived-data/snap-shape 2 个 138 行",
+         body=["一样东西一份「点、线段、面、三角形」，吸附和拾取都读；从三角形的缓存和真相算出来，在名单上登记着。",
+               "「多边形网格怎么变成它」的做法和它住一起，不靠编辑引擎；它不认识吸附、拾取。"]),
     dict(status="green", title="共用的小库", tag="不是服务 · 谁都能用", where="lib/mesh 119 行 · 数学库 lib/exact-math 4 个 984 行 · 几何算法 lib/geometry 3 个 163 行 · 度量衡 lib/units 11 行 · 编辑器场景 63 行",
          body=["网格认得出 / 认不出；向量和精确的几何判断；一圈点的法向和切三角（吃普通数组）；文件里点的位置是什么单位（只在度量衡说一次）。",
                "过渡：老的属性规矩 src/attr 260 行、旧的场景 src/scene 2,323 行。"],

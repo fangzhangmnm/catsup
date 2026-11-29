@@ -16,7 +16,7 @@ import { applyM, invM, layerGeom, type M34 } from "./layer-points.ts";
 import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
 import { clickCalls } from "../../select/index.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import type { PickHit } from "../../pick/index.ts";
+import type { PickHit } from "../../systems/pick/index.ts";
 import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
 import type { KnifeEdge, KnifeVert } from "../ops/knife.ts";
 import { hypot } from "../../../lib/exact-math/index.ts";

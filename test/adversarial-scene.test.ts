@@ -8,7 +8,7 @@ import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Docume
 import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { walkDocument, deepLook, gid, pid, SCENE, type ScriptStep } from "./document-walk-kit.ts";
-import { openSnapCache } from "../src/snap/cache.ts";
+import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { inspectDocument } from "../lib/document/index.ts";
 import { memoryFiles } from "../lib/catsup-file/index.ts";
 import { DerivedList } from "../lib/derived/index.ts";

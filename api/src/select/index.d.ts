@@ -1,6 +1,6 @@
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
-import type { PickHit } from "../pick/index.ts";
+import type { PickHit } from "../systems/pick/index.ts";
 export type SelectMode = "replace" | "toggle";
 /** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。
  *  parts = selected 里要整个标的那些：站在一个选中的部件里面（active_path 以它开头）时它不整个标——这一层自己的图元选区要看得见；数据里它照样选着。

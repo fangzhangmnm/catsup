@@ -2,7 +2,7 @@ import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call, CommandComment } from "../../lib/undo/index.ts";
 import type { InstancedObjects } from "../../lib/expansion/index.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
-import type { SnapCache } from "../snap/cache.ts";
+import type { SnapCache } from "../systems/snap/cache.ts";
 import { type OptionValue } from "../controller/tool-config.ts";
 import { type HandleFrame } from "./handles.ts";
 import { type Afterthought, type PointerSample, type Tool } from "./tool.ts";
@@ -75,7 +75,7 @@ export interface ToolBase {
     cursor(): ToolCursor;
     close(): void;
 }
-/** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
+/** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/systems/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
 export interface ToolDoc {
     readonly reader: AssetReader;
     /** 这个根的实例化物体的表（document.instances；第五十三刀：ctx.activeMatrix 直接问它）。 */

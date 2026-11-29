@@ -10,17 +10,17 @@
 //     自由建模：离中心 16 像素以内有这一层自己的点、边、原点、轴线（会先吸它们）= 换一个；背后的面不跳（「取了最远的」要测得出来）。
 //     硬表面平的、不平的面都挑（大刀第三十七刀起不平的面上首点裸落 = 落在碰到的三角形上，user 1.695；第三十六刀只挑平的）。
 // 每样各跑了几次记在 SNAP_SEEN（全被跳过还报绿 = 假绿，测试里查次数）。
-// 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：两套吸附都从留着的那一份读（src/snap/cache.ts 的 world + index）；每一问再不给索引（全扫）问一遍，
+// 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：两套吸附都从留着的那一份读（src/systems/snap/cache.ts 的 world + index）；每一问再不给索引（全扫）问一遍，
 //   交回的逐字一样，另外在随机一处多问一遍、也逐字比（SNAP_SEEN.indexSame 记次数）。
-// 大刀第四十三刀（edited 2026-11-26 by Claude Opus 5.5）：「留着的世界 = 从头摆的」那一段（snapWorldLook + 公共乱走 ⓪）删了，归名单（src/snap/cache.ts 的 <名字>World / <名字>ScreenIndex 两行）。
+// 大刀第四十三刀（edited 2026-11-26 by Claude Opus 5.5）：「留着的世界 = 从头摆的」那一段（snapWorldLook + 公共乱走 ⓪）删了，归名单（src/systems/snap/cache.ts 的 <名字>World / <名字>ScreenIndex 两行）。
 import type { Document } from "../lib/document/index.ts";
 import type { InstanceId } from "../lib/expansion/index.ts";
 import type { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
-import type { SnapCache } from "../src/snap/cache.ts";
-import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../src/snap/align/index.ts";
-import { freeformSnap } from "../src/snap/freeform.ts";
+import type { SnapCache } from "../src/systems/snap/cache.ts";
+import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../src/systems/snap/align/index.ts";
+import { freeformSnap } from "../src/systems/snap/freeform.ts";
 
 /** 「正对一个画出来的三角形中心问」那一查（第五十刀起是待办，统筹 11-26：吸附归专门的几何轮，架构轮不调数值）：查法没改，查出来的记在这里、不红。 */
 export const STRAIGHT_AT_CENTRE_DEBT: string[] = [];

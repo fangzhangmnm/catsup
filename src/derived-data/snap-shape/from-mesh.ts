@@ -1,0 +1,63 @@
+// src/derived-data/snap-shape/from-mesh.ts —— 多边形网格（自由建模的那一种表）怎么变成能吸的样子（样子的定义和规矩 = ./index.ts）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十七刀；原来是 src/freeform/snap-shape.ts，算法是大刀第三十六刀写的）。
+// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点在哪、每张面的一圈、法向、三角形读三角形的缓存（../tri-mesh，和显示同一份），不自己切；
+//   这里只剩样子自己的事：藏没藏、线段、每张面的平面和平不平、把行号换成样子里的号。
+// 上岸表第 64 件（edited 2026-11-28 by Claude Fable 5.2）：搬出编辑引擎，和样子本身住同一个目录。算法一个字没改。
+//   只读元婴的真相（经网格小库 lib/mesh 的 meshTablesOf）和三角形的缓存；不 import src/freeform，不开编辑引擎的底座，不知道在不在编辑态。
+//   「某一列标没标」原来向显示借（src/freeform/display-geometry.ts 的 markerOf），现在两边都从网格小库拿。
+// 这里知道的：点、边两张表的活不活、边的两头（edge.point）、藏着的面 / 边那两列（face.hide_poly、edge.hide_edge）。
+import type { AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
+import { markerOf, meshTablesOf } from "../../../lib/mesh/index.ts";
+import { COPLANAR_TOL_DEFAULT } from "../../../lib/exact-math/vec3.ts";
+import type { DerivedTriMesh } from "../tri-mesh/index.ts";
+import type { SnapShape, SnapShapeFrom } from "./index.ts";
+
+function meshShape(reader: AssetReader, asset: Guid, tm: DerivedTriMesh): SnapShape {
+  const geo = meshTablesOf(reader, asset);
+  const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge"), P = tm.position, start = tm.ringStart, rp = tm.ringPoint, N = tm.normal;
+  const hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
+  // 点：活着的
+  const idx = new Int32Array(nP).fill(-1);
+  let np = 0;
+  for (let p = 0; p < nP; p++) if (geo.alive("point", p)) idx[p] = np++;
+  const position = new Float64Array(3 * np), prow = new Int32Array(np);
+  for (let p = 0; p < nP; p++) { const i = idx[p]; if (i < 0) continue; prow[i] = p; position[3 * i] = P[3 * p]; position[3 * i + 1] = P[3 * p + 1]; position[3 * i + 2] = P[3 * p + 2]; }
+  // 线段：活着的、没藏的、两头不是同一个点的边（同显示那一层画出来的线）
+  const ep = nE ? geo.column("edge", "point") : new Int32Array(0);
+  let ns = 0;
+  for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !he(e) && ep[2 * e] !== ep[2 * e + 1]) ns++;
+  const ends = new Int32Array(2 * ns), srow = new Int32Array(ns);
+  for (let e = 0, s = 0; e < nE; e++) {
+    if (!geo.alive("edge", e) || he(e) || ep[2 * e] === ep[2 * e + 1]) continue;
+    ends[2 * s] = idx[ep[2 * e]]; ends[2 * s + 1] = idx[ep[2 * e + 1]]; srow[s++] = e;
+  }
+  // 面：画出来的（切出了三角形、没藏的）；藏不藏是这里自己读的列，三角形的缓存不认识
+  const shown = (f: number): boolean => tm.triCount[f] > 0 && !hf(f);
+  let nf = 0, nl = 0, triCount = 0;
+  for (let f = 0; f < nF; f++) if (shown(f)) { nf++; nl += start[f + 1] - start[f]; triCount += tm.triCount[f]; }
+  const loopStart = new Int32Array(nf + 1), loop = new Int32Array(nl), plane = new Float64Array(4 * nf), planar = new Uint8Array(nf), frow = new Int32Array(nf);
+  const corners = new Int32Array(3 * triCount), tface = new Int32Array(triCount);
+  const tol = COPLANAR_TOL_DEFAULT;
+  for (let f = 0, i = 0, at = 0, t = 0; f < nF; f++) {
+    if (!shown(f)) continue;
+    const s0 = start[f], m = start[f + 1] - s0, pt = (j: number): number => rp[s0 + j];
+    let cx = 0, cy = 0, cz = 0;
+    for (let j = 0; j < m; j++) { const p = 3 * pt(j); loop[at + j] = idx[pt(j)]; cx += P[p]; cy += P[p + 1]; cz += P[p + 2]; }
+    const nx = N[3 * f], ny = N[3 * f + 1], nz = N[3 * f + 2], d = (nx * cx + ny * cy + nz * cz) / m;
+    let flat = 1;
+    for (let j = 0; j < m && flat; j++) { const p = 3 * pt(j); if (Math.abs(nx * P[p] + ny * P[p + 1] + nz * P[p + 2] - d) > tol) flat = 0; }
+    plane[4 * i] = nx; plane[4 * i + 1] = ny; plane[4 * i + 2] = nz; plane[4 * i + 3] = d; planar[i] = flat; frow[i] = f;
+    for (let k = 3 * tm.triStart[f], e = k + 3 * tm.triCount[f]; k < e; k += 3) { corners[3 * t] = idx[pt(tm.tri[k])]; corners[3 * t + 1] = idx[pt(tm.tri[k + 1])]; corners[3 * t + 2] = idx[pt(tm.tri[k + 2])]; tface[t++] = i; }
+    at += m; loopStart[++i] = at;
+  }
+  return {
+    asset, coplanarTol: tol,
+    points: { count: np, position, row: prow },
+    segments: { count: ns, ends, row: srow },
+    faces: { count: nf, loopStart, loop, plane, planar, row: frow },
+    tris: { count: triCount, corners, face: tface },
+  };
+}
+
+/** 多边形网格的那一份做法（登记时和它的三角形缓存一起交给 openSnapShapes）。 */
+export const MESH_SNAP_SHAPE: SnapShapeFrom = meshShape;

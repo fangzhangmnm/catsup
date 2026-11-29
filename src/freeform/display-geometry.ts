@@ -10,7 +10,7 @@
 // 现算的邻接（返回之后一样都不留）：每个环上位置往下一个角的那条边（Int32Array，环上位置数）；「两个点 → 边」一张数字键的 Map；
 // 每条边挨着的面（两趟：先数、再填，CSR 两条 Int32Array）；每张面的法向（Float64Array，面数 × 3）。一趟跟着点、角、边的个数走。
 // 大刀第三十三刀（2026-11-26，Claude Opus 5.5）：多交两个行号的对照——tris.face（每个三角形来自哪张面）、lines.edge（每段线来自哪条边；补出来的 = -1）。
-// 大刀第三十六刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切三角那一半拆成单独的一份（第六十一刀丙删了），吸附的「能吸的样子」src/snap/shape.ts 也从这一份出——点得中、吸得到的 = 画出来的；
+// 大刀第三十六刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切三角那一半拆成单独的一份（第六十一刀丙删了），吸附的「能吸的样子」src/systems/snap/shape.ts 也从这一份出——点得中、吸得到的 = 画出来的；
 //   displayGeometry 只在它上面加扇内法向和线。顺手写紧，一万张面的球算一次 40.0 → 35.1 ms（中位数）。
 // 大刀第四十四刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切好的一份照戳留在 document 的名单上，显示和能吸的样子都读它（第六十一刀丙删了，换成 MeshRead）；
 //   displayGeometry 不再自己切，切好的那一份由调的人递进来。留着的是普通数据：藏没藏从函数改成算好的数组（hideFace / hideEdge，一格一个 0 / 1）。
@@ -24,7 +24,7 @@
 //   每张面的一圈角 = view.ringCorners；环上位置的边 = 角起头的那条边（corner.edge；面上的每条边边表里都有一行，所以没有「补出来的边」了）；
 //   边挨着的面 = 这一趟里照环上位置数两趟（CSR，照面的行号升序，同改之前）。边上的结构毛病（两头空着、指着死点）由打开时的从头建和每一步的规矩管，这里不再查。
 import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
-import { MESH_COLUMNS, type MeshTables } from "../../lib/mesh/index.ts";
+import { MESH_COLUMNS, markerOf, type MeshTables } from "../../lib/mesh/index.ts";   // markerOf：上岸表第 64 件搬到网格小库（能吸的样子也用）
 import type { MeshView } from "./kernel/edit-mesh.ts";
 import type { DerivedTriMesh } from "../derived-data/tri-mesh/index.ts";
 import { acos, cos, hypot } from "../../lib/exact-math/index.ts";
@@ -57,13 +57,6 @@ export function displayGeometry(geo: MeshTables, smoothDefault: unknown, view: M
     // 照规矩走不到这里（下面每一样先查过）；真走到了也不往外抛，交回读不懂、说是什么
     return bad(`internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`);
   }
-}
-
-/** u8 / bool 的标记列（能吸的样子也用：藏着的面 / 边）：不是零就算标着；可以没有值的列，没有值当没标；表里没有这一列 = 都没标；行号 ≥ rows 什么都没标。 */
-export function markerOf(geo: MeshTables, domain: string, name: string, rows: number): (r: number) => boolean {
-  if (!geo.domains().includes(domain) || !geo.columns(domain).some((c) => c.name === name)) return () => false;
-  const v = geo.column(domain, name), h = geo.has(domain, name);
-  return (r) => r < rows && (!h || h[r] !== 0) && v[r] !== 0;
 }
 
 function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | string, tm: DerivedTriMesh | string): DisplayResult {

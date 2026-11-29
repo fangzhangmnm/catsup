@@ -4,7 +4,7 @@
 // 没拖开（走出点按的容差之前）= 点空处：清掉这一层的选区（和选择工具点空处一样）。拖开之后每一帧照框里的样子重算选区（预演就是真的选上），松手落定 = 一步。
 import { areaCalls, clickCalls } from "../select/index.ts";
 import { deviceOf, areaModeNow } from "../controller/stance.ts";
-import type { ScreenArea } from "../pick/index.ts";
+import type { ScreenArea } from "../systems/pick/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import type { PointerSample, ToolCtx, ToolGesture } from "./tool.ts";
 import { hypot } from "../../lib/exact-math/index.ts";

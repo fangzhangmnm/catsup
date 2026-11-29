@@ -1,7 +1,7 @@
 // src/freeform/index.ts —— 自由建模这个模块对外的全部：一样东西 FREEFORM = { registration, tools }（大刀第四十七刀「几何引擎收窄·下」，施工单 ai-docs/20261121-big-knife-workorder.md 那一节）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。形状统筹 20:4x 定的（第二次；元婴补了两处，0890fd1b）：
 //   · registration：一张普通的注册单，交给 createDocument——命令 + derived 钩子里登记能吸的样子（读的那一份索引 MeshRead 第 62 刀退了）（名单上 SnapShape），
-//     交回两个照名字拿的东西："ShapeDisplay"（显示那一层用，形状 = scene-source.ts 的 ShapeDisplay）、"SnapShapes"（吸附用，形状 = src/snap/cache.ts 的 SnapShapes）。
+//     交回两个照名字拿的东西："ShapeDisplay"（显示那一层用，形状 = scene-source.ts 的 ShapeDisplay）、"SnapShapes"（吸附、拾取用，形状 = src/derived-data/snap-shape 的 SnapShapes）。
 //   · tools：交给工具的底座（这一刀第 ④ 步搬进来之前是空的）。
 // 全仓只有 boot（和测试的夹具、开发页）import 这里；显示那一层、吸附不 import 模块，照名字从 document.derived.get 拿，类型在用的人那一头。
 import type { AssetReader, AssetWriter } from "../../lib/asset-workpiece/index.ts";
@@ -12,7 +12,8 @@ import { ADJACENCY_DERIVED_EDIT_TIME } from "./adjacency.ts";
 import { STRUCTURE } from "./kernel/edit-mesh-on-asset.ts";
 import type { DerivedEditTimeSpec, Rule } from "../../lib/asset-workpiece/index.ts";
 import { openShapeDisplay } from "./display.ts";
-import { openSnapShapes } from "./snap-shape.ts";
+import { openSnapShapes } from "../derived-data/snap-shape/index.ts";
+import { MESH_SNAP_SHAPE } from "../derived-data/snap-shape/from-mesh.ts";
 import { openDerivedTriMeshes } from "../derived-data/tri-mesh/index.ts";
 import { MESH_TRI_MESH } from "../derived-data/tri-mesh/from-mesh.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./tools/transform.ts";
@@ -47,7 +48,7 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
     rules: () => [],
     derived(src: DerivedSrc) {
       const tris = openDerivedTriMeshes(src, "mesh", MESH_TRI_MESH);   // 三角形的缓存和「多边形网格怎么切」的做法都在 src/derived-data/tri-mesh（上岸表第 63 件搬出编辑引擎；登记先留在这张注册单，第 65 件挪）：名单上 DerivedTriMesh:mesh；显示和能吸的样子读同一份
-      return { ShapeDisplay: openShapeDisplay(src.reader, tris), SnapShapes: openSnapShapes(src, tris) };
+      return { ShapeDisplay: openShapeDisplay(src.reader, tris), SnapShapes: openSnapShapes(src, { mesh: { tris, from: MESH_SNAP_SHAPE } }) };   // 能吸的样子和「多边形网格怎么变成它」的做法都在 src/derived-data/snap-shape（上岸表第 64 件搬出编辑引擎；登记同样第 65 件挪）
     },
   }),
   tools: Object.freeze([MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL] as Tool[]),

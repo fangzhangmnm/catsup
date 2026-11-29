@@ -117,3 +117,11 @@ export function meshTablesOf(r: AssetReader, g: Guid): MeshTables {
     has: (k, n) => tab(k)?.has(n) ?? null,
   };
 }
+
+/** u8 / bool 的标记列标没标（显示、能吸的样子都用：藏着的面 / 边、锐边……；上岸表第 64 件从显示搬来，edited 2026-11-28 by Claude Fable 5.2）：
+ *  不是零就算标着；可以没有值的列，没有值当没标；表里没有这一列 = 都没标；行号 ≥ rows 什么都没标。 */
+export function markerOf(geo: MeshTables, domain: string, name: string, rows: number): (r: number) => boolean {
+  if (!geo.domains().includes(domain) || !geo.columns(domain).some((c) => c.name === name)) return () => false;
+  const v = geo.column(domain, name), h = geo.has(domain, name);
+  return (r) => r < rows && (!h || h[r] !== 0) && v[r] !== 0;
+}

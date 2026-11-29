@@ -31,7 +31,7 @@ import { translateAux, type AuxColor, type AuxItem } from "../look/aux.ts";
 import { handleAux } from "../view/handle-aux.ts";
 import { handleDraw } from "../tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { openSnapCache } from "../snap/cache.ts";
+import { openSnapCache } from "../systems/snap/cache.ts";
 import { openToolBase, type PointerInput } from "../tools/base.ts";
 import type { Device } from "../tools/tool.ts";
 import { TOOLS as BASE_TOOLS } from "../tools/index.ts";

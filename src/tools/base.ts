@@ -32,9 +32,9 @@ import { assetAtPath, readEditorScene, selectedElements } from "../../lib/editor
 import { followEditLayer } from "./follow-edit-layer.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
-import { pickAt, pickArea } from "../pick/index.ts";
-import { freeformSnap } from "../snap/freeform.ts";
-import type { SnapCache } from "../snap/cache.ts";
+import { pickAt, pickArea } from "../systems/pick/index.ts";
+import { freeformSnap } from "../systems/snap/freeform.ts";
+import type { SnapCache } from "../systems/snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../controller/axis-constraint.ts";
 import { pressDown, pressMove, type PressState } from "../controller/hard-press.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX, TAP_RULES } from "../controller/feel.ts";
@@ -89,7 +89,7 @@ const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
 /** 有手柄的工具按下的这一下：哪一家、按下时手柄开没开、按在选区上没有、是不是紧跟着上一下的第二下、按下处、走远了没有、按下那一刻的轴。 */
 interface TapRec { readonly fam: HandleFamily; readonly shown: boolean; readonly onSel: boolean; readonly follow: boolean; readonly down: { readonly x: number; readonly y: number }; moved: boolean; readonly axes: HandleFrame["axes"] | null }
 
-/** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
+/** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/systems/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
 export interface ToolDoc {
   readonly reader: AssetReader;
   /** 这个根的实例化物体的表（document.instances；第五十三刀：ctx.activeMatrix 直接问它）。 */

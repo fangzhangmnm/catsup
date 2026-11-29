@@ -27,9 +27,9 @@ import { selectionView } from "../src/select/index.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
-import { pickAt } from "../src/pick/index.ts";
+import { pickAt } from "../src/systems/pick/index.ts";
 import { snapCheck } from "./snap-check.ts";
-import { openSnapCache, type SnapCache } from "../src/snap/cache.ts";
+import { openSnapCache, type SnapCache } from "../src/systems/snap/cache.ts";
 import { explainCheck } from "./naive-explanations.ts";
 import { InstanceTables, partsOf, type InstanceCursor, type InstanceId, type InstancedObjects } from "../lib/expansion/index.ts";
 import { DerivedList } from "../lib/derived/index.ts";
@@ -379,7 +379,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     let spoiled: string | null = null;   // 掺坏数那一下查出来的毛病（动作自己的抛会被下面的 try 当成「抛了」吞掉，所以另记）
     const command = (r: () => number): Call => (opts.calls && r() < 0.5 ? opts.calls(d, r) : baseCommand(r, d));
     // 显示那一道（第三十三刀）：两个根各一份上游、一个一直跟着账走的假引擎。文档没有部件图那几张登记单 = 不查。
-    // 大刀第三十七刀：每个根再开一个吸附的 cache（src/snap/cache.ts）——每一下之后（发布之前、手势开着时也一样）它给的世界 = 从头算的，逐栏比；拾取、吸附两道读它
+    // 大刀第三十七刀：每个根再开一个吸附的 cache（src/systems/snap/cache.ts）——每一下之后（发布之前、手势开着时也一样）它给的世界 = 从头算的，逐栏比；拾取、吸附两道读它
     let scenes: { root: string; src: AssetSceneSource; follow: SourceMirror; cache: SnapCache; order: Map<string, readonly number[]> }[] = [];
     let ledgers: Ledger[] = [], ownLedgers: Ledger[] = [], ownList: DerivedList | null = null;
     // 大刀第四十三刀：样子每份 document 一份、两个缓存共用；开不了就红（以前包在 try 里、抛了就静默不比吸附，统筹 11-26 拿掉）。没有部件图那张登记单 = 明着不开（照旧不查）。

@@ -13,7 +13,7 @@
 import type { AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import { assetAtPath, readEditorScene, selectedElements, type EditorScene } from "../../lib/editor-scene/index.ts";
-import type { PickHit } from "../pick/index.ts";
+import type { PickHit } from "../systems/pick/index.ts";
 
 export type SelectMode = "replace" | "toggle";
 const DOMAINS = ["point", "edge", "face"] as const;
