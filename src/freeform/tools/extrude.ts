@@ -7,21 +7,21 @@
 //     （面 = 随手拖、边 / 点 = 每个新点沿它自己的法向走，命令的 along）。锁：X / Y / Z 键 > 这一下按着的箭头 > 不锁。
 //   · Shift（XOR 吸附的底）：抓住的那个点落到光标下的点 > 线 > 面（同移动，被挤的点不算），再按锁 / 法向投影。
 //   · 打数 = 挤多长：锁着轴 = 沿轴；有面 = 沿法向；边 / 点 = 沿各自的法向。右键 = 原地留下（挤出 0，新长的接着 G 挪）。落定后的小窗改距离。
-import type { Call } from "../../../lib/undo/index.ts";
+import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { faceNormal as newellOf } from "../kernel/face-geometry.ts";
-import { POINT_POSITION_PER_METER as MICRO } from "../../../lib/units/index.ts";
+import { POINT_POSITION_PER_METER as MICRO } from "../../utilities/units/index.ts";
 import { type M34, applyM, invM, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
-import { type Pt3, add3, dot3, len3, normalize3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
+import { type Pt3, add3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
-import { clickCalls } from "../../select/index.ts";
+import { clickCalls } from "../../systems/select/index.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef } from "../../controller/tool-config.ts";
-import { axisNameOf, type Afterthought, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../tools/tool.ts";
-import { hypot } from "../../../lib/exact-math/index.ts";
+import { axisNameOf, type Afterthought, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
 
 type Target = { readonly faces: readonly number[]; readonly edges: readonly number[]; readonly points: readonly number[] };
 /** 一帧的结果：沿各自法向走多远（世界）或者整体平移（世界）。 */

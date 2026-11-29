@@ -19,7 +19,7 @@
 // 内部单位永远是 SI（米）；只有显示层换单位（user 10-22「引擎统一吃 SI，显示层换」）。B43「≈ 人高 / 一个车位」的参考短语以后也从这里出。
 
 import { unitSystemRow, type UnitSystem } from "./unit-systems.ts";
-import { log, log10, pow } from "../../lib/exact-math/index.ts";
+import { log, log10, pow } from "../utilities/exact-math/index.ts";
 
 export type LengthUnit = "m" | "cm" | "mm" | "ft" | "in";
 export const LENGTH_UNITS: readonly { id: LengthUnit; label: string }[] = [{ id: "m", label: "米" }, { id: "cm", label: "厘米" }, { id: "mm", label: "毫米" }, { id: "ft", label: "英尺英寸" }, { id: "in", label: "英寸" }];

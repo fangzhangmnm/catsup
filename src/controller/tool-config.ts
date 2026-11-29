@@ -2,7 +2,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。从老的 src/editor/tool-config.ts（created 2026-10-21 by Claude Fable 5.1，规范 = ai-docs/20261021-tool-config-spec.md）原样拷来：
 //   选项的类型和 ToolConfig 这个类一字不改；老文件一个字不动、老程序照旧用它，老程序清掉时删老的那一份。
 // 表 2026-11-28 搬全了（上岸表第 15 件，Claude Opus 5.5）：老表每一行都在这里，不再引老东西；怎么搬的写在 TOOL_OPTIONS 开头。
-// 值住工作台（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）：工作台的 tool_options 键（src/workbench/keys.ts）= 工具 → 选项 → 值，
+// 值住工作台（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）：工作台的 tool_options 键（src/interface/workbench/keys.ts）= 工具 → 选项 → 值，
 //   底座的 ToolCtx.config.options 和底下那一条界面都只经文件末尾那几个纯函数读写它（optionRow / withOption / optionEntries / isToolOptionValues）。
 //   ToolConfig 这个类自己存值，新的线里不用它（值只有工作台一个家）；类原样留着，coerce 搬成了 coerceOption，类照旧调它，行为不变。
 // 删除的「默认溶解」（老表的 erase.action）以后也是这张表里的一项，删除工具进表时跟着搬。
@@ -19,7 +19,7 @@
 //   ④ 值永远合法：enum 不在表里 → 忽略；number 夹到 [min, max] 并按 step 量化；bool 强转。
 //   ⑤ 模块零 DOM、零 editor import：node 直测（test/tool-config.test.ts）。
 import type { QuantityTag } from "./units.ts";
-import { log10 } from "../../lib/exact-math/index.ts";
+import { log10 } from "../utilities/exact-math/index.ts";
 
 export type OptionScope = "session" | "device" | "doc";
 export interface Modifiers { ctrl?: boolean; shift?: boolean; }

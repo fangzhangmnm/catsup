@@ -1,12 +1,12 @@
 // test/undo-contract.ts —— 组件的合同测试（大刀第一刀第 4 节；不叫 .test.ts 的工具文件）。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 lib/undo/index.ts。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 src/document-model/undo/index.ts。
 // 给它一个或几个组件的「怎么造、怎么随机写一下、怎么拍一张能逐样比的照片、两张照片差在哪」，它就随机地走：
 //   开一步、写、立记号、回到记号、发布一帧、落定、取消、撤销、重做；每走一下对着笨办法比。
 // edited 2026-11-27 by Claude Opus 5.5（第五十七刀）：第五十六刀加的 stepBegan / marked / rewound 三个钩子拿掉——行号只增以后影子没有照片外面的账了。
 // 笨办法 = 要紧的时刻整份拍照存着（这一步的开头、每个记号、上一次发布、每一条历史的前后）。
 // 每个组件还带一个影子（subject 自己维护的平的模型）：写的时候组件和影子一起写，于是「现在的样子」每一下都能对。
-import * as U from "../lib/undo/index.ts";
-import { seededRandom } from "../lib/exact-math/random.ts";
+import * as U from "../src/document-model/undo/index.ts";
+import { seededRandom } from "../src/utilities/exact-math/random.ts";
 
 export interface Subject<H = unknown> {
   /** 组件的名字（也是 reports 的键）。 */
@@ -35,7 +35,7 @@ export interface Subject<H = unknown> {
   armSeal?(h: H): void;
 }
 
-export const rng = seededRandom;   // 随机数只有一个来源（lib/exact-math/random.ts）
+export const rng = seededRandom;   // 随机数只有一个来源（src/utilities/exact-math/random.ts）
 
 export interface WalkReport { readonly moves: Record<string, number>; readonly entriesMax: number; readonly evicted: number; readonly flipErrors: number; readonly threw: number }
 

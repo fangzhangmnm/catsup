@@ -3,16 +3,16 @@
 // 每一下之后跑底座现成的通用检查（名单上每一行留着的 = 从头算的；抛了 = 落定的东西和撤销历史没变；撤到头 = 开头、重做到底 = 刚才；规矩从头查是空的），
 // 每一笔另外「退回开头、照原参数再跑一遍 = 连行号一样」（读的人看不见的状态抓得住）；再跑这一条自己的查法。收尾：名单上每一行这一趟里变过。
 import { describe, it, eq, todo } from "./runner.mjs";
-import type { Call } from "../lib/undo/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
+import type { Call } from "../src/document-model/undo/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { walkDocument, deepLook, gid, pid, SCENE, type ScriptStep } from "./document-walk-kit.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
-import { inspectDocument } from "../lib/document/index.ts";
-import { memoryFiles } from "../lib/catsup-file/index.ts";
-import { DerivedList } from "../lib/derived/index.ts";
-import { InstanceTables } from "../lib/expansion/index.ts";
+import { inspectDocument } from "../src/document-model/document/index.ts";
+import { memoryFiles } from "../src/document-model/catsup-file/index.ts";
+import { DerivedList } from "../src/document-model/derived/index.ts";
+import { InstanceTables } from "../src/document-model/expansion/index.ts";
 import { look } from "./document-walk-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
@@ -202,7 +202,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const still = [...seen].filter(([k, v]) => v.size < 2 && k !== "RowReferrers")   /* RowReferrers 拍的是「不在编辑态的东西身上剩下的反查」，没毛病时永远是空的（2026-11-28） */.map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
     eq(still.join("\n"), "", "rows on the list that never changed during the run");
   });
-  // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（lib/catsup-file/file.ts:117，什么都没写）——
+  // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（src/document-model/catsup-file/file.ts:117，什么都没写）——
   //   开场第 3 笔对 definitions 类型的 gid 6 跑了 asset.setBlob，活的 document 收下了，存盘那一头不收 = 活的文档里做得出来、存不出去。统筹记进欠账页、归第五十八刀；定了把下面这条换回 it。
   // 第 62 刀：统筹定「存了再开、重开从头建一样」放进这一条；换成 it 试过，照旧红在上面那一处（gid 6 带着 blob，存盘拒收），所以还是待办，查法先写进去
   todo("第 12 条：存了再开一样；重开的那一份名单上每一行（含derivedEditTime 列那一行）存着的 = 从头建；名单上每一行从头来过一样、旧的 instance id 全死（等：setBlob 收下、存盘拒收对不上那一处）");

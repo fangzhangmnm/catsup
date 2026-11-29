@@ -1,7 +1,7 @@
 // scripts/exact-math-measure.mts —— 数学小库量一遍：每次调用开了多少字节的堆、对原生同名函数慢几倍（第六刀之四一之三第 2 条、一之四第 3 条）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀之四）。不进 npm test；数只写进施工记录，不当判据。
 // 跑法（约两分钟）：node --expose-gc --max-semi-space-size=64 --min-semi-space-size=64 scripts/exact-math-measure.mts [exact|native|direct]
-//   exact / native = 走口 lib/exact-math/index.ts，加载前把 globalThis.EXACT_MATH_SOURCE 设成它；direct = 直接叫 exact.ts（核对走口和不走口一样）。不给 = exact。
+//   exact / native = 走口 src/utilities/exact-math/index.ts，加载前把 globalThis.EXACT_MATH_SOURCE 设成它；direct = 直接叫 exact.ts（核对走口和不走口一样）。不给 = exact。
 // 第六刀之五改的量法：热身改成把整个循环函数叫四百次（以前只叫一次长循环，循环要到量的那一段里才换到最高一档，前后两种代码混在一起，量出 cos 6 这种比一个盒子还小的数）；
 //   量的时候一段十万次、一百段，每段前 gc 一次，同时数小收垃圾的次数（不是 0 就说明这一段里引擎自己收过、少算了，列里会写出来）。
 // 堆：热身之后在循环里直接叫（每个函数各自一个循环 = 调用处只见过它一个，引擎能把它嵌进去），一千万次，分十段、每段前 gc 一次；堆用量的差加起来除以次数。
@@ -9,7 +9,7 @@
 const which = process.argv[2] ?? "exact";
 if (!["exact", "native", "direct"].includes(which)) throw new Error(`exact | native | direct, got ${which}`);
 if (which !== "direct") (globalThis as { EXACT_MATH_SOURCE?: string }).EXACT_MATH_SOURCE = which;
-const EM = (which === "direct" ? await import("../lib/exact-math/exact.ts") : await import("../lib/exact-math/index.ts")) as unknown as Record<string, unknown>;
+const EM = (which === "direct" ? await import("../src/utilities/exact-math/exact.ts") : await import("../src/utilities/exact-math/index.ts")) as unknown as Record<string, unknown>;
 const { PerformanceObserver } = await import("node:perf_hooks");
 const minorAt: number[] = [];   // 每次小收垃圾的开始时刻（观察者是异步交来的，所以先记下来，印那一行之前再数）
 new PerformanceObserver((l) => { for (const e of l.getEntries()) if ((e as { detail?: { kind?: number } }).detail?.kind === 1) minorAt.push(e.startTime); }).observe({ entryTypes: ["gc"] });

@@ -1,2 +1,2 @@
-import type { Tool } from "../../tools/tool.ts";
+import type { Tool } from "../../interface/tools/tool.ts";
 export declare const INSET_TOOL: Tool;

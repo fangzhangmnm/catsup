@@ -1,7 +1,7 @@
 // test/undo-json-kit.ts —— JSON 组件给合同测试用的 subject（大刀第一刀；不叫 .test.ts 的工具文件）。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 lib/undo/index.ts。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 src/document-model/undo/index.ts。
 // 影子 = 一张平的 Map<名字, JSON>（深拷贝，照普通对象改）；照片 = 按名字排好的 [名字, 值] 写成 JSON（对象的键照原来的先后）。
-import * as U from "../lib/undo/index.ts";
+import * as U from "../src/document-model/undo/index.ts";
 import type { Subject } from "./undo-contract.ts";
 
 type J = U.Json;

@@ -11,8 +11,8 @@
 // 落定后的提示（第四十一刀，ToolGesture.settled）：删除 = 「删除了 N 处」（N = 刮到的个数，照老的话；删除不会跳过）；
 //   溶解不说「溶解了 N 处」：跳过了几处问不到，说了可能是谎报，提示行留着预演时那句「溶解 N 处」。
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import type { Call } from "../../../lib/undo/index.ts";
-import type { PointerSample, Tool, ToolCtx } from "../../tools/tool.ts";
+import type { Call } from "../../document-model/undo/index.ts";
+import type { PointerSample, Tool, ToolCtx } from "../../interface/tools/tool.ts";
 
 const sorted = (s: ReadonlySet<number>): number[] => [...s].sort((a, b) => a - b);
 

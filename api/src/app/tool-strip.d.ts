@@ -1,6 +1,6 @@
 import type { UiPart } from "./ui-sync.ts";
-import type { ToolCursor } from "../tools/base.ts";
-import type { Workbench } from "../workbench/index.ts";
+import type { ToolCursor } from "../interface/tools/base.ts";
+import type { Workbench } from "../interface/workbench/index.ts";
 import { type SelectionShape } from "../controller/tool-config.ts";
 export interface ToolStripDeps {
     /** 画这一条的地方（index.html 的 #toolStrip）。 */

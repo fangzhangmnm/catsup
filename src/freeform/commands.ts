@@ -15,9 +15,9 @@
 //   ④ 算法说不行（抛）= 带它的原因抛，写过的跟着这一步撤。
 //   ⑤ 交回新长出来的元素的行号 { points, edges, faces }。
 //   ⑥ 照常结束、一格没变 = 必须说一句（不许悄悄什么都没做；test/freeform-walk.test.ts 常驻查）。
-import type { AssetWriter, Guid } from "../../lib/asset-workpiece/index.ts";
-import { CommandCanceled, type CommandRegistry, type Param, type Shape } from "../../lib/command-registry/index.ts";
-import type { WritePass } from "../../lib/undo/index.ts";
+import type { AssetWriter, Guid } from "../document-model/asset-workpiece/index.ts";
+import { CommandCanceled, type CommandRegistry, type Param, type Shape } from "../document-model/command-registry/index.ts";
+import type { WritePass } from "../document-model/undo/index.ts";
 import { openEditMesh, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
 import type { EditMesh, MeshComment, MeshView } from "./kernel/edit-mesh.ts";
 import { addPrimitive, isFlat, KINDS, type PrimitiveKind } from "./ops/add-primitive.ts";
@@ -38,7 +38,7 @@ import { dissolveEdges, dissolveFaces, dissolveVerts } from "./ops/dissolve.ts";
 import { edgeFaceCount, walkEdgeBoundary, walkEdgeLoop, walkEdgeLoopNonManifold, walkEdgeRing, walkFaceLoop } from "./ops/select-walk.ts";
 import { selectMoreLess } from "./ops/select-more.ts";
 import { selectedElements } from "../../lib/editor-scene/index.ts";
-import { hypot } from "../../lib/exact-math/index.ts";
+import { hypot } from "../utilities/exact-math/index.ts";
 
 type Dom = "point" | "edge" | "face";
 type Args = Readonly<Record<string, unknown>>;
@@ -713,5 +713,5 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   });
 }
 
-/** 自由建模的登记：只登命令（mesh.* 19 条），不交规矩、不建表。形状就是 lib/document 的 Registration（新的线里别的库不许 import lib/document，这里照形状写）。 */
+/** 自由建模的登记：只登命令（mesh.* 19 条），不交规矩、不建表。形状就是 src/document-model/document 的 Registration（新的线里别的库不许 import src/document-model/document，这里照形状写）。 */
 export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });

@@ -13,8 +13,8 @@
 // 大刀第三十七刀（2026-11-26，Claude Opus 5.5）：两套吸附都从留着的那一份读（src/systems/snap/cache.ts 的 world + index）；每一问再不给索引（全扫）问一遍，
 //   交回的逐字一样，另外在随机一处多问一遍、也逐字比（SNAP_SEEN.indexSame 记次数）。
 // 大刀第四十三刀（edited 2026-11-26 by Claude Opus 5.5）：「留着的世界 = 从头摆的」那一段（snapWorldLook + 公共乱走 ⓪）删了，归名单（src/systems/snap/cache.ts 的 <名字>World / <名字>ScreenIndex 两行）。
-import type { Document } from "../lib/document/index.ts";
-import type { InstanceId } from "../lib/expansion/index.ts";
+import type { Document } from "../src/document-model/document/index.ts";
+import type { InstanceId } from "../src/document-model/expansion/index.ts";
 import type { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { OrbitCamera } from "../src/view/camera.ts";

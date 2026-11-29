@@ -8,9 +8,9 @@
 //   · 锁轴不在这里改：自由建模的锁轴是 user 定的 FM18（动多少 = 鼠标位移 · 屏幕上那根轴，轴贴近视线时变慢、不暴涨），照旧投影。
 //   · 不锁：「过 P0、垂直于按下那条射线的平面」上的位移（以前过轴心；按在一个点上拖时现在是这个点跟手）。
 // 纯函数：不认识编辑器、内核、显卡、页面。
-import type { Pt3 } from "../../lib/exact-math/vec3.ts";
+import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import { LOCK_DRAG_MAX_SCREENS, LOCK_GRAZE_COS } from "./feel.ts";
-import { hypot } from "../../lib/exact-math/index.ts";
+import { hypot } from "../utilities/exact-math/index.ts";
 
 export interface DragRay { readonly origin: Pt3; readonly dir: Pt3 }
 const GRAZE_COS = LOCK_GRAZE_COS;

@@ -1,4 +1,4 @@
-import { type Pt3 } from "../../lib/exact-math/vec3.ts";
+import { type Pt3 } from "../utilities/exact-math/vec3.ts";
 type Frame = {
     readonly x: Pt3;
     readonly y: Pt3;

@@ -4,7 +4,7 @@
 // 几何现算、不留（和搬之前一样）；第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5）：读名单上照戳留着的 MeshRead（mesh-read.ts）+ 底座的读，不再有切好的那一份。
 // 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了，直接开底座（meshViewOrWhy：只查三圈的列在不在，读不懂的原因问从头建）。
 // 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：三角形读这份文档的三角形缓存（src/derived-data/tri-mesh），不再自己切。
-import type { AssetDoc, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
+import type { AssetDoc, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
 import { meshTablesOf } from "../../lib/mesh/index.ts";
 import type { ShapeDisplay } from "../workpiece-view/scene-source.ts";
 import { displayGeometry, READ_COLUMNS } from "./display-geometry.ts";

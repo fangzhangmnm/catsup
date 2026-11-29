@@ -1,5 +1,5 @@
 // test/undo-touch-reference.test.ts —— 大刀第二十五刀：成批直接改（touch）写紧之后，交出去的东西和最笨的参照逐样一样。
-// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第二十五刀第 1 段）。只经 lib/undo/index.ts。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第二十五刀第 1 段）。只经 src/document-model/undo/index.ts。
 // 参照 = 纯 JS 的影子：每张表每一行活不活、每一列每一格的数和「有没有」，整份拍照。
 //   视图的 rows = 照给的先后、留第一次出现的；changes() = 两张照片逐格比（两边都活着、有一格不一样 = rows；活不活换了 = added / removed）；
 //   回到记号 / 取消 / 撤销 / 重做 = 换回那一张照片。不经表的账、不经 diff，所以表那边怎么写紧都不会两边一起错。
@@ -8,11 +8,11 @@
 // 第五十七刀（edited 2026-11-27 by Claude Opus 5.5）：影子的活不活改成三种值（0 没发过 / 1 活 / 2 死），end = 最后一个不是 0 的之后；
 //   删行 = 2、号不让；这一步什么都没留下就落定 = 这一步发的号收回（开头 0、现在 2 的回到 0）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import * as U from "../lib/undo/index.ts";
-import { seededRandom } from "../lib/exact-math/random.ts";
+import * as U from "../src/document-model/undo/index.ts";
+import { seededRandom } from "../src/utilities/exact-math/random.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
-const rng = seededRandom;   // 随机数只有一个来源（lib/exact-math/random.ts）
+const rng = seededRandom;   // 随机数只有一个来源（src/utilities/exact-math/random.ts）
 
 interface MCol { w: number; opt: boolean; i32: boolean; d: number[]; h: number[] }
 interface MTab { alive: number[]; cols: Record<string, MCol> }

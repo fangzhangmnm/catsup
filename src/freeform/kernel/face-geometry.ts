@@ -1,9 +1,9 @@
 // src/freeform/kernel/face-geometry.ts —— 中层的两个几何函数：一张面的法向、一张面的三角形（第六十一刀丙；设计 ai-docs/20261127-freeform-read-side-design.md 第四节）。
 // created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。
-// 2026-11-28 edited by Claude Fable 5.2（上岸表第 62 件）：这里只剩一层薄的——照底座的读（MeshView）把一张面的一圈点读进草稿，交给几何算法小库（lib/geometry）。
-//   法向怎么算、怎么切、绕向怎么摆，都在小库里说（lib/geometry/ring.ts），这里不再有算法。挤出、手柄这些调的人照旧问这两个。
+// 2026-11-28 edited by Claude Fable 5.2（上岸表第 62 件）：这里只剩一层薄的——照底座的读（MeshView）把一张面的一圈点读进草稿，交给几何算法小库（src/utilities/geometry）。
+//   法向怎么算、怎么切、绕向怎么摆，都在小库里说（src/utilities/geometry/ring.ts），这里不再有算法。挤出、手柄这些调的人照旧问这两个。
 //   · 不新开数组：位置读进本文件的一块草稿（越用越大，不缩）。
-import { ringNormal, ringTriangles } from "../../../lib/geometry/index.ts";
+import { ringNormal, ringTriangles } from "../../utilities/geometry/index.ts";
 import type { MeshView } from "./edit-mesh.ts";
 
 let scratch = new Float64Array(3 * 16), ringBuf = new Int32Array(16);

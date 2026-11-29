@@ -12,7 +12,7 @@
 //   · 格点（老的 grid：秩 20，snapPoint 里沿线的绝对格点 / 整格增量、自由落点的整角整格）：等网格的设置（格距、细分、开关、帧）回到新的数据里。
 //   · 圆心（老的 centers：圆 / 弧曲线实体记着的圆心，秩同中点）：等曲线（圆 / 弧的参数）进新的几何。
 //   · 洞（面里的内环）：新的几何里还没有，面只有一个环。
-import { type Pt3, add3, cross3, dist3, dot3, planeBasis, ptKey3, scale3, sub3 } from "../../../../lib/exact-math/vec3.ts";
+import { type Pt3, add3, cross3, dist3, dot3, planeBasis, ptKey3, scale3, sub3 } from "../../../utilities/exact-math/vec3.ts";
 import { rayPlane } from "../../../view/camera.ts";
 import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
 import type { Live, LivePart } from "../world.ts";
@@ -20,7 +20,7 @@ import { type AxName, type Constraint, type ToolTarget, RANK, carrierIntersect, 
 import { intersect1D } from "./solve.ts";
 import type { HandView, Own } from "./occlusion.ts";
 import { inFace } from "./faces.ts";
-import { hypot } from "../../../../lib/exact-math/index.ts";
+import { hypot } from "../../../utilities/exact-math/index.ts";
 
 export interface TargetQuery {
   readonly L: Live;

@@ -1,12 +1,12 @@
-// test/freeform-triangulate.test.ts —— 新的线自己的凹面切三角（lib/geometry/triangulate.ts；上岸表第 54 件，第 62 件搬进几何算法小库）。
+// test/freeform-triangulate.test.ts —— 新的线自己的凹面切三角（src/utilities/geometry/triangulate.ts；上岸表第 54 件，第 62 件搬进几何算法小库）。
 // created 2026-11-28 by Claude Fable 5.2。性质：三角形个数 = 角数 − 2、面积加起来 = 原来的面、环的边都在、没有三角形伸到面外、
 //   翻完没有还能翻的对角线（再翻一遍不变）、细长条被翻掉（最小角变大）、斜着摆的面一样切。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { delaunayFlips, triangulateRing } from "../lib/geometry/triangulate.ts";
-import { pointInRing, type Pt } from "../lib/exact-math/vec3.ts";
-import { acos, hypot } from "../lib/exact-math/index.ts";
+import { delaunayFlips, triangulateRing } from "../src/utilities/geometry/triangulate.ts";
+import { pointInRing, type Pt } from "../src/utilities/exact-math/vec3.ts";
+import { acos, hypot } from "../src/utilities/exact-math/index.ts";
 import { faceTriangles } from "../src/freeform/kernel/face-geometry.ts";
-import { ringNormal, ringTriangles } from "../lib/geometry/index.ts";
+import { ringNormal, ringTriangles } from "../src/utilities/geometry/index.ts";
 import type { MeshView } from "../src/freeform/kernel/edit-mesh.ts";
 
 type Tri = [number, number, number];

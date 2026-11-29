@@ -18,7 +18,7 @@
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import { worldPoints, type NearPart, type Prepared, type SnapWorld } from "./world.ts";
 import type { SnapShape } from "../../derived-data/snap-shape/index.ts";
-import { hypot } from "../../../lib/exact-math/index.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
 type Pt3 = SnapWorld["frame"]["origin"];   // 世界里的一点（米）；类型照 world.ts 的帧，不另往线外 import
 
 /** 格子边长，CSS 像素（同老的）。 */

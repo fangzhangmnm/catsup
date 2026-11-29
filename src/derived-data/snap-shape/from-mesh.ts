@@ -6,9 +6,9 @@
 //   只读元婴的真相（经网格小库 lib/mesh 的 meshTablesOf）和三角形的缓存；不 import src/freeform，不开编辑引擎的底座，不知道在不在编辑态。
 //   「某一列标没标」原来向显示借（src/freeform/display-geometry.ts 的 markerOf），现在两边都从网格小库拿。
 // 这里知道的：点、边两张表的活不活、边的两头（edge.point）、藏着的面 / 边那两列（face.hide_poly、edge.hide_edge）。
-import type { AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { markerOf, meshTablesOf } from "../../../lib/mesh/index.ts";
-import { COPLANAR_TOL_DEFAULT } from "../../../lib/exact-math/vec3.ts";
+import { COPLANAR_TOL_DEFAULT } from "../../utilities/exact-math/vec3.ts";
 import type { DerivedTriMesh } from "../tri-mesh/index.ts";
 import type { SnapShape, SnapShapeFrom } from "./index.ts";
 

@@ -1,4 +1,4 @@
-import type { Json } from "../../lib/undo/index.ts";
+import type { Json } from "../document-model/undo/index.ts";
 /** 一份订阅（一本账）：从订阅（或上一次 take）到现在，这个输入哪里动过。没动 = null。可以多报，不许漏。close 之后不再记。 */
 export interface DerivedDataSubscription<Change> {
     take(): Change | null;

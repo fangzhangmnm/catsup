@@ -12,9 +12,9 @@
 //   不再每次 snapWorldOf / 自己走一遍。作废只靠账，结果和现算的一样（常驻检查在 test/document-walk-kit.ts + test/snap-check.ts）。
 // 给探针的口：globalThis.__engineView = { run(commands), draw(), info(), top(guid), mark(marks), edgeOf, pick(x, y, opts?), screenOf(p), pointAt(guid, row),
 //   click(x, y, mode), enter(path), exit(), undo(), scene(), faceToward(guid, dir), snapshot(), snap(x, y, sys, anchor?) }。打包 / 截图 = scripts/engine-view/shot.mjs。
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../lib/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../src/document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
-import { clickCalls, enterCalls, exitCalls, selectionView, type SelectMode } from "../../src/select/index.ts";
+import { clickCalls, enterCalls, exitCalls, selectionView, type SelectMode } from "../../src/systems/select/index.ts";
 import { selectionMarks } from "../../src/workpiece-view/selection-marks.ts";
 import { FREEFORM } from "../../src/freeform/index.ts";
 import { AssetSceneSource, listEngineHeld } from "../../src/workpiece-view/scene-source.ts";
@@ -27,8 +27,8 @@ import type { Vec3 } from "../../src/minccino/contract/geometry.ts";
 import { openSnapCache } from "../../src/systems/snap/cache.ts";
 import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../../src/systems/snap/align/index.ts";
 import { freeformSnap } from "../../src/systems/snap/freeform.ts";
-import { openToolBase, type ToolBase, type PointerInput } from "../../src/tools/base.ts";
-import { SELECT_TOOL } from "../../src/tools/select.ts";
+import { openToolBase, type ToolBase, type PointerInput } from "../../src/interface/tools/base.ts";
+import { SELECT_TOOL } from "../../src/interface/tools/select.ts";
 
 export const ROOT = "00000000-0000-4000-8000-000000000001";
 export const BOX = "00000000-0000-4000-8000-000000000002";

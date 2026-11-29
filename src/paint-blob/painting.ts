@@ -1,6 +1,6 @@
 // src/paint-blob/painting.ts —— 画的包装：一张画 = 一个 blob（大刀第二刀第 4 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）。
-// 新线里唯一 import 画画内核的文件（统筹批过的跨世界 import）；出去的 import 只指向 lib/undo/index.ts 和 src/paint/kernel/（守卫在户口名单里）。
+// 新线里唯一 import 画画内核的文件（统筹批过的跨世界 import）；出去的 import 只指向 src/document-model/undo/index.ts 和 src/paint/kernel/（守卫在户口名单里）。
 //
 // 怎么接内核：
 //   · 内核的工件 = PaintingWorkpiece（树模式）；步的去处 = HostedSteps（内核封好的一步交给我们，我们记成这一步里这张画封过的一步）。内核自己的 History 不用。
@@ -13,7 +13,7 @@
 //     位置之间的路要知道每一步的前一步和它是不是内容：自己记一张（_meta，摊开以来每封一步一行；作废 / 折回 / 放掉时清）。
 // 字节：手上留两份 = 打开（或折回）时那份 + 最近编的那份，各记着是哪个位置的（撤销回到打开时的位置 = 原来那个对象，不再编）。
 
-import type { WorkpieceBlob, BlobInside, BlobHost, WritePass } from "../../lib/undo/index.ts";
+import type { WorkpieceBlob, BlobInside, BlobHost, WritePass } from "../document-model/undo/index.ts";
 import { PaintingWorkpiece, type PaintingData } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
 import { HostedSteps, StepOrderError } from "../paint/kernel/src/backend/workpiece/hosted-steps.ts";
 import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";

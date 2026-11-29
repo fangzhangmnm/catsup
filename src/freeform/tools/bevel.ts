@@ -8,16 +8,16 @@
 //   同日（user「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」）：倒角的设置在工具条上（配置表 offset 那一行的 bevel* 几格，
 //   选区没面有边 / 只有点时露），拖的时候照它倒，小窗从它起头；百分比量法时拖的距离按量宽那条边的长度换成百分之几，打数 = 百分数。
 //   · 落定后的提示：命令说的话照实说（跳过了几条 / 宽度被夹到多少 / 一样都没倒成）。
-import type { Call, CommandComment } from "../../../lib/undo/index.ts";
+import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import { POINT_POSITION_PER_METER as MICRO } from "../../../lib/units/index.ts";
+import { POINT_POSITION_PER_METER as MICRO } from "../../utilities/units/index.ts";
 import { type M34, applyM, layerGeom, pointsOf } from "./layer-points.ts";
-import { type Pt3, add3, len3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
+import { type Pt3, add3, len3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef } from "../../controller/tool-config.ts";
-import type { Afterthought, PointerSample, ToolCtx, ToolGesture } from "../../tools/tool.ts";
-import { hypot } from "../../../lib/exact-math/index.ts";
+import type { Afterthought, PointerSample, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
 
 const REF_PX = 40;
 export type BevelKind = "edges" | "points";

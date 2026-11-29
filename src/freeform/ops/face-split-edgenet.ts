@@ -17,7 +17,7 @@
 //   拆出来的点和外圈最左的点同一个位置，两块排序打平、按「最右的点」排，那一块排到了外圈前面；后面谁也不往它那边连，切出两张叠着的面
 //   （test/freeform-knife.test.ts「挂在角上的一圈」上面的注释）。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
-import { acos, hypot } from "../../../lib/exact-math/index.ts";
+import { acos, hypot } from "../../utilities/exact-math/index.ts";
 const sq = (v: number): number => v * v;   // 平方用乘法：`x ** 2` 和 Math.pow 一样是引擎近似，规范不保证逐位
 
 type V3 = [number, number, number];

@@ -1,17 +1,17 @@
 // src/systems/snap/world.ts —— 把场景里看得见的每一份摆放排成一份（大刀第三十六刀）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 能吸的样子是本地坐标；摆放带着世界矩阵，要世界坐标的时候现乘（这里不乘）。现算、不留。
-// 走法 = walk（lib/expansion，同显示、拾取）：藏着的、指着不在的不进，也不往下走。同一样东西摆了几份，样子只切一次、几份摆放共用。
+// 走法 = walk（src/document-model/expansion，同显示、拾取）：藏着的、指着不在的不进，也不往下走。同一样东西摆了几份，样子只切一次、几份摆放共用。
 // 层级档（老的 #30，user 2026-10-24「4听你的」「同组优先就是捕获半径之类的？」）：
 //   0 = 现在在的这一层自己的几何（路径 == active_path）；1 = 近亲（父母 / 直接的孩子 / 兄弟）；2 = 别的。
 //   意思同老的 WorldView.tierOf（0 自己 / 1 父母·孩子·父母的孩子 / 2 其他），按路径算。
 // 上下文的帧：根上 = 世界帧（新的线里还没有绘图轴）；进了一层 = 那一层的世界矩阵的原点和三根轴（单位化）。
-import type { AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
-import { walk, type Answer, type InstanceId, type InstancedObjects } from "../../../lib/expansion/index.ts";
+import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import { walk, type Answer, type InstanceId, type InstancedObjects } from "../../document-model/expansion/index.ts";
 import { drawn } from "../../workpiece-view/drawn.ts";
-import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { SnapShape } from "../../derived-data/snap-shape/index.ts";
-import { hypot } from "../../../lib/exact-math/index.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
 
 /** 吸附的世界（第五十五刀「吸附直接读表」，edited 2026-11-27 by Claude Opus 5.5）：这一次摆了哪几份（深度优先、孩子照部件的先后 = walk 的先后；
  *  藏着的一路传下来、没有能吸的样子的不在）、每份能吸的样子（这一次按东西查的，同一样东西几份共用一个）、每份的层级档、上下文的帧。

@@ -1,7 +1,7 @@
 // src/freeform/ops/add-primitive.ts —— 新建基本体（mesh.addPrimitive 的几何那一段）。算法只对着接口（../kernel/edit-mesh.ts）写。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十六刀「几何引擎收窄·上」）：从 src/freeform/commands.ts 原样搬来（形状、点的先后、面的环一个字没改）。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
-import { cos, sin } from "../../../lib/exact-math/index.ts";
+import { cos, sin } from "../../utilities/exact-math/index.ts";
 
 type Pt = { readonly x: number; readonly y: number; readonly z: number };
 export type PrimitiveKind = "circleLoop" | "squareLoop" | "box" | "cylinder" | "cone" | "sphere" | "plane";

@@ -1,13 +1,13 @@
 // src/workpiece-view/selection-marks.ts —— 选区照数据算成标记（大刀第三十五刀第 4 条）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十三刀）：标记认摆放的 id（上游的实例 id），不认第几个。
-// 每次发布之后现算，不留。读数据的那一半在 src/select（selectionView：哪些部件整个标、这一层的路、这一层三张表里选着的行）；
+// 每次发布之后现算，不留。读数据的那一半在 src/systems/select（selectionView：哪些部件整个标、这一层的路、这一层三张表里选着的行）；
 //   这里只拿路径和行号对上摆放：出自己文件夹不 import 任何东西（显示那一头只许五个出口）。
 //   这一层自己的图元只标在 layerPath 对着的那一份摆放上：面、边 = 第三十三刀的高亮槽，rows = 选着的行；点没有槽可画 = 交回「哪份摆放、哪几行」，调的人自己画。
 //   parts 里每一条路下面的每一份摆放整个标（面整份 faceSelected）。路径断了 = 不标。
 import type { AssetSceneSource } from "./scene-source.ts";
 
-/** 读出来的选区（src/select selectionView 交的就是这个样子）。 */
+/** 读出来的选区（src/systems/select selectionView 交的就是这个样子）。 */
 export interface SelectionInput {
   readonly parts: readonly (readonly string[])[];
   readonly layerPath: readonly string[];
@@ -39,14 +39,14 @@ export function selectionMarks(source: AssetSceneSource, sel: SelectionInput | n
 // edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀第 4 条）：HeldSelectionMarks——文档写过才现算（照旧先取账再算），名单上一行。
 
 type J = null | boolean | number | string | readonly J[] | { readonly [k: string]: J };
-/** 照 document 的形状写（新的线里别处不许 import lib/document）：开一本账的口 + 名单。 */
+/** 照 document 的形状写（新的线里别处不许 import src/document-model/document）：开一本账的口 + 名单。 */
 interface MarksDoc {
   subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void };
   readonly derived: { add(name: string, row: { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; readonly discard: "anytime"; snapshot(): J; scratch(): J }): () => void };
 }
 function marksJson(ms: readonly SelectionMark[]): J { return ms.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]); }
 
-/** 选中的标记：交给引擎的那一份留在这里。read = 现在的选区（boot 递进来：src/select 的 selectionView；这一层不认识选区住在哪）。
+/** 选中的标记：交给引擎的那一份留在这里。read = 现在的选区（boot 递进来：src/systems/select 的 selectionView；这一层不认识选区住在哪）。
  *  文档写过（自己那本账交了东西）才现算；没写过 = 照旧那一份。名单上一行（name）：snapshot = 先补账、交留着的；scratch = 照现在的选区和表从头算；不承重。 */
 export class HeldSelectionMarks {
   readonly #source: AssetSceneSource;

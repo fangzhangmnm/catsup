@@ -1,15 +1,15 @@
 // test/catsup-file-save.test.ts —— 文件库的改没改过、钉、回话（大刀第五刀第 8 节第 2–9、12、13 条）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 4 段）。只经公开的面（lib/catsup-file/index.ts）。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 4 段）。只经公开的面（src/document-model/catsup-file/index.ts）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { applySnapshot, create, inspect, memoryFiles, memorySink, memorySource, writeZip, zipFiles, type CatsupFile } from "../lib/catsup-file/index.ts";
-import { RuleRefusedError } from "../lib/asset-workpiece/index.ts";
-import { RawBytes, RangedBytes } from "../lib/undo/index.ts";
+import { applySnapshot, create, inspect, memoryFiles, memorySink, memorySource, writeZip, zipFiles, type CatsupFile } from "../src/document-model/catsup-file/index.ts";
+import { RuleRefusedError } from "../src/document-model/asset-workpiece/index.ts";
+import { RawBytes, RangedBytes } from "../src/document-model/undo/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
 import { T, boxPack, dec, enc, gid, holePack, lookOf, mapDiff, materialPack, openClean, opts, pack, MANIFEST, st } from "./catsup-file-kit.ts";
 import { commands } from "./asset-workpiece-kit.ts";
-import { CommandRegistry } from "../lib/command-registry/index.ts";
-import { registerAssetCommands } from "../lib/asset-commands/index.ts";
-import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
+import { CommandRegistry } from "../src/document-model/command-registry/index.ts";
+import { registerAssetCommands } from "../src/document-model/asset-commands/index.ts";
+import type { AssetWriter } from "../src/document-model/asset-workpiece/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { registerFreeformCommands } from "../src/freeform/commands.ts";
 import { ADJACENCY_DERIVED_EDIT_TIME } from "../src/freeform/adjacency.ts";
@@ -180,7 +180,7 @@ describe("第五刀第 8 条：压实改号", () => {
 });
 
 describe("第二十四刀第 3 节：存了再开，每个行号指着的还是同一个", () => {
-  type R = import("../lib/asset-workpiece/index.ts").AssetReader;
+  type R = import("../src/document-model/asset-workpiece/index.ts").AssetReader;
   const cells = (d: ArrayLike<number>, at: number, n: number): number[] => Array.from({ length: n }, (_, j) => d[at + j]);
   const live = (t: { end: number; alive(r: number): boolean }) => { const o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
   /** 每种图元活着的行（照先后）的标签；每个行号格（活着的行、照先后）指着的那一行的标签（optional 空着 = null）。存盘挤紧行、重编号，这一份应该一个字不变。 */
@@ -341,7 +341,7 @@ describe("第七刀第 14 条：字节在钉的那一下就要", () => {
 });
 
 /** 一样东西跟行号无关的样子：属性、每张面沿环的点的位置、每条边两头的位置、每个点的位置、列（按名字排）。 */
-function geometryLook(rd: import("../lib/asset-workpiece/index.ts").AssetReader, g: string): string {
+function geometryLook(rd: import("../src/document-model/asset-workpiece/index.ts").AssetReader, g: string): string {
   const t = meshTablesOf(rd, g), m = readMesh(t);
   if (m.kind === "unreadable") return `unreadable: ${m.detail}`;
   const pos = t.column("point", "position"), cp = t.column("corner", "point"), ep = t.column("edge", "point");

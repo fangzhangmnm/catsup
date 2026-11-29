@@ -2,7 +2,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十四刀」。
 // 重新做，照老规矩的意思、用新的东西（user：「拾取本身重新做可以参考老代码，但是用新的东西」「老的结构不要有任何 adapt」）：
 //   读的是新的线自己的东西，不读、不适配老的合成视图和老内核的编号。
-//   物体 = walk（lib/expansion）；一份几何的三角形和线 = displayGeometry（切三角形只许这一份：点得中的 = 画出来的）；
+//   物体 = walk（src/document-model/expansion）；一份几何的三角形和线 = displayGeometry（切三角形只许这一份：点得中的 = 画出来的）；
 //   点 = 那一份 point.position 活着的行；点、边挨着哪几张面 = 每张面的角照先后（lib/mesh 的 readMesh，认网格只在那一处）+ 角指着的点。
 // 规矩（施工单第三节那张表；意思照老的 src/editor/pick.ts、solver.ts 的 occludedBy，代码没抄）：
 //   ① 量距离只经指针的度量（pf.distTo / distToSeg），不看屏幕坐标。
@@ -23,7 +23,7 @@
 //   给了索引：点、边只看指针附近格子里的候选；面只看光标那一格的三角形；挡没挡只看候选那一点投到的那一格的三角形——
 //   投影靠不住的（离眼睛比近平面还近、在背后）索引放进常驻表，候选那一点自己靠不住 = 全扫。没给索引 = 全扫。两边交回的一样。
 // 代价（指导意见）：给了索引 = 附近格子里的候选数 × 它那一格的三角形；没给 = 随全场的三角形数涨。
-import type { Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { PointerFrame, Ray, Viewport } from "../../view/pointer-frame.ts";
 import { liveOf, type LivePart, type SnapWorld } from "../snap/world.ts";
 import { onRay, type ScreenIndex } from "../snap/screen-index.ts";

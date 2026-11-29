@@ -1,10 +1,10 @@
 // test/asset-workpiece-kit.ts —— 三维的工件的例子命令和样子（大刀第四刀第 6 节「kit」）。不叫 .test.ts：测试文件之间不互相 import。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 lib/undo/index.ts 和 lib/asset-workpiece/index.ts；
-//   大刀第十五刀起例子命令 repoint 用 lib/dependency/refs.ts 的 remapUsers（第三十一刀从 repoint 改名；工件写的面上没有了），refsLook 问一张依赖图的读法。
-import * as U from "../lib/undo/index.ts";
-import { type AssetDoc, AssetWorkpiece, type AssetReader, type AssetWriter, type Rule } from "../lib/asset-workpiece/index.ts";
-import { remapUsers } from "../lib/dependency/refs.ts";
-import { CommandRegistry } from "../lib/command-registry/index.ts";
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀）。只经 src/document-model/undo/index.ts 和 src/document-model/asset-workpiece/index.ts；
+//   大刀第十五刀起例子命令 repoint 用 src/document-model/dependency/refs.ts 的 remapUsers（第三十一刀从 repoint 改名；工件写的面上没有了），refsLook 问一张依赖图的读法。
+import * as U from "../src/document-model/undo/index.ts";
+import { type AssetDoc, AssetWorkpiece, type AssetReader, type AssetWriter, type Rule } from "../src/document-model/asset-workpiece/index.ts";
+import { remapUsers } from "../src/document-model/dependency/refs.ts";
+import { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 
 /** 第 n 个 GUID（小写 8-4-4-4-12）。 */
 export const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;

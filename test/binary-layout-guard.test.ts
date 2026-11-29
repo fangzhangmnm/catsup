@@ -1,11 +1,11 @@
-// 数据层的边界：字节库 lib/binary-layout、tools/ 没有自己的读写、lib/ 里不出现 component（第 2 集刀 3；施工单第十六节验收第 4 条）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
+// 数据层的边界：字节库 src/utilities/binary-layout、tools/ 没有自己的读写、lib/ 里不出现 component（第 2 集刀 3；施工单第十六节验收第 4 条）。created 2026-11-17 by Claude Opus 5.5（Catsup小弟）
 // 原名 file-format-guard.test.ts。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5，施工单 ai-docs/20261121-big-knife-workorder.md 第零刀第 4 条）：
 //   上一代的格式库 lib/file-format 和转换工具 tools/convert-legacy 删了，管它们的几条（#83 只读的路、lib/file-format 的 import、转换工具经它存盘、不调 readSafetensors、
 //   几何的块不指着外面那一组）跟着删；留下 ①③④⑥⑧，另加 ⑨。
-// ① lib/binary-layout 只 import 自己目录里的文件（不认识表，也不认识契约）。
+// ① src/utilities/binary-layout 只 import 自己目录里的文件（不认识表，也不认识契约）。
 // ③ 不 import 包（node: 也不行）：压缩、解压由调的人递进来（第十九节第 4 条）。
 //    认 import 的写法要求 from / import 前面是词的边界（刀 5 乙，edited by Claude Opus 5.5 2026-11-17：表名 copied_from 后面接引号被当成过一句 import）。
-// ④ lib/binary-layout 里没有手写的解压（第十九节第 4 条：「只解开开头」写进递进来的接口）。
+// ④ src/utilities/binary-layout 里没有手写的解压（第十九节第 4 条：「只解开开头」写进递进来的接口）。
 // ⑥ tools/ 里没有自己的读写（第二段丙，施工单第十六节第 3 条「只有一份读写实现」）：不写 zip 的签名、不碰 safetensors 的头、不自己定义 readZip / writeSafetensors 这类、
 //    不碰 node:zlib（递给库的压缩解压 = test/node-zip-codec.ts，大刀第零刀从 tools/ 搬走了）。
 //    added by Claude Opus 5.5 2026-11-17（第二段丙）
@@ -18,7 +18,7 @@ interface Dirent { name: string; isDirectory(): boolean }
 const fs = (await import("node:fs" as string)) as { readdirSync(u: URL, o: { withFileTypes: true }): Dirent[]; readFileSync(u: URL, enc: "utf8"): string; existsSync(u: URL): boolean };
 
 const ROOT = new URL("../", import.meta.url);
-const LAYOUT = new URL("lib/binary-layout/", ROOT);
+const LAYOUT = new URL("src/utilities/binary-layout/", ROOT);
 const TOOLS = new URL("tools/", ROOT);
 function* walk(dir: URL): Generator<URL> {
   if (!fs.existsSync(dir)) return;
@@ -43,8 +43,8 @@ function badImports(lib: URL, allowed: readonly string[]): string[] {
   return bad;
 }
 
-describe("数据层 lib/binary-layout 的边界、tools/ 没有自己的读写", () => {
-  it("lib/binary-layout 只 import 自己目录里的文件", () => {
+describe("数据层 src/utilities/binary-layout 的边界、tools/ 没有自己的读写", () => {
+  it("src/utilities/binary-layout 只 import 自己目录里的文件", () => {
     eq(badImports(LAYOUT, []).join("；"), "");
   });
   it("tools/ 里没有自己的读写：zip 签名、safetensors 的头、自己定义的读写函数、node:zlib 都没有", () => {
@@ -59,7 +59,7 @@ describe("数据层 lib/binary-layout 的边界、tools/ 没有自己的读写",
     }
     eq(bad.join("；"), "");
   });
-  it("lib/binary-layout 里没有手写的解压（由调的人递进来）", () => {
+  it("src/utilities/binary-layout 里没有手写的解压（由调的人递进来）", () => {
     const bad: string[] = [];
     for (const u of walk(LAYOUT)) {
       const rel = u.href.slice(ROOT.href.length);
@@ -71,7 +71,7 @@ describe("数据层 lib/binary-layout 的边界、tools/ 没有自己的读写",
 });
 
 // ⑧ component 退役：一样东西最多一行的表叫属性表（property table），总称叫 table。
-const LIB = new URL("lib/", ROOT);
+const LIBS = ["lib/", "src/utilities/", "src/document-model/"].map((d) => new URL(d, ROOT));   // 上岸表第 77 件：lib/ 下的小库和元婴的库搬进 src/utilities、src/document-model，三处一起扫
 /** lib/ 里每一处 component（大小写都算）。接画画内核的 lib/undo-tables/doc.ts 第三十一刀删了，它那两个内核的词的例外跟着删。 */
 function componentWords(files: Iterable<[string, string]>): string[] {
   const out: string[] = [];
@@ -87,18 +87,18 @@ function componentWords(files: Iterable<[string, string]>): string[] {
   return out;
 }
 function* libFiles(): Generator<[string, string]> {
-  for (const u of walk(LIB)) yield [u.href.slice(ROOT.href.length), fs.readFileSync(u, "utf8")];
+  for (const lib of LIBS) for (const u of walk(lib)) yield [u.href.slice(ROOT.href.length), fs.readFileSync(u, "utf8")];
 }
 describe("component 这个词退役（总账 1.167）", () => {
   it("lib/ 里不出现 component", () => {
     eq(componentWords(libFiles()).join("、"), "");
   });
   it("对照：守卫点得出来（走到了 lib/ 的文件；内核的词、别的写法都算）", () => {
-    eq([...libFiles()].some(([rel]) => rel === "lib/undo/index.ts"), true, "走到了 lib/");
-    eq(componentWords([["lib/undo/table.ts", "type X = CollectorComponent;"]]).join(), "lib/undo/table.ts:1 CollectorComponent");
-    eq(componentWords([["lib/undo/doc.ts", "// a Component table"]]).join(), "lib/undo/doc.ts:1 Component");
-    eq(componentWords([["lib/binary-layout/x.ts", "const COMPONENT_TABLES = 1;"]]).join(), "lib/binary-layout/x.ts:1 COMPONENT_TABLES");
-    eq(componentWords([["lib/undo/x.ts", "class A implements WorkpieceComponent {} class MetaComponent {}"]]).join(), "lib/undo/x.ts:1 MetaComponent");
+    eq([...libFiles()].some(([rel]) => rel === "src/document-model/undo/index.ts"), true, "走到了 lib/");
+    eq(componentWords([["src/document-model/undo/table.ts", "type X = CollectorComponent;"]]).join(), "src/document-model/undo/table.ts:1 CollectorComponent");
+    eq(componentWords([["src/document-model/undo/doc.ts", "// a Component table"]]).join(), "src/document-model/undo/doc.ts:1 Component");
+    eq(componentWords([["src/utilities/binary-layout/x.ts", "const COMPONENT_TABLES = 1;"]]).join(), "src/utilities/binary-layout/x.ts:1 COMPONENT_TABLES");
+    eq(componentWords([["src/document-model/undo/x.ts", "class A implements WorkpieceComponent {} class MetaComponent {}"]]).join(), "src/document-model/undo/x.ts:1 MetaComponent");
   });
 });
 

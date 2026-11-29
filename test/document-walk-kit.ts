@@ -18,12 +18,12 @@
 // 四样解释的对照（小刀「四样解释各挂一处对照」，Claude Opus 5.5，Catsup小弟）：每一下之后，eachRefIn / partsOf / effectiveProperty / walk 各和
 //   test/naive-explanations.ts 里照契约页的话写的笨办法比一次。见 explainCheck。
 // 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26；Claude Opus 5.5，Catsup小弟）：偶尔往一条正式命令的参数里掺一个坏数——见 badNumbers。
-import type { Call, Json } from "../lib/undo/index.ts";
-import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
-import type { Document, Registration } from "../lib/document/index.ts";
+import type { Call, Json } from "../src/document-model/undo/index.ts";
+import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
+import type { Document, Registration } from "../src/document-model/document/index.ts";
 import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
 import { HeldSelectionMarks } from "../src/workpiece-view/selection-marks.ts";
-import { selectionView } from "../src/select/index.ts";
+import { selectionView } from "../src/systems/select/index.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
@@ -31,9 +31,9 @@ import { pickAt } from "../src/systems/pick/index.ts";
 import { snapCheck } from "./snap-check.ts";
 import { openSnapCache, type SnapCache } from "../src/systems/snap/cache.ts";
 import { explainCheck } from "./naive-explanations.ts";
-import { InstanceTables, partsOf, type InstanceCursor, type InstanceId, type InstancedObjects } from "../lib/expansion/index.ts";
-import { DerivedList } from "../lib/derived/index.ts";
-import { seededRandom } from "../lib/exact-math/random.ts";
+import { InstanceTables, partsOf, type InstanceCursor, type InstanceId, type InstancedObjects } from "../src/document-model/expansion/index.ts";
+import { DerivedList } from "../src/document-model/derived/index.ts";
+import { seededRandom } from "../src/utilities/exact-math/random.ts";
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
 export interface WalkOptions {
@@ -71,7 +71,7 @@ export interface WalkReport { readonly steps: number; readonly threw: number; re
 export const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 export const pid = (n: number): string => `00000000-0000-4000-9000-${n.toString(16).padStart(12, "0")}`;
 const J = (v: unknown) => JSON.stringify(v);
-const rng = (seed: number): (() => number) => seededRandom(seed >>> 0 || 1);   // 随机数只有一个来源（lib/exact-math/random.ts）；种子 0 当 1（同改之前）
+const rng = (seed: number): (() => number) => seededRandom(seed >>> 0 || 1);   // 随机数只有一个来源（src/utilities/exact-math/random.ts）；种子 0 当 1（同改之前）
 
 /** 底座自己的登记单：一条写了一半就抛的命令（先加一样东西，再抛）。 */
 const KIT_REG: Registration = {

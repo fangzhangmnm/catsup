@@ -1,4 +1,4 @@
-import { type Pt3, type Xform } from "../../lib/exact-math/vec3.ts";
+import { type Pt3, type Xform } from "../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Ray, ScreenPt, Viewport } from "./pointer-frame.ts";
 export type { Viewport } from "./pointer-frame.ts";
 export type Projection = "ortho" | "persp";

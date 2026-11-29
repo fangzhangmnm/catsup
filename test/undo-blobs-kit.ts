@@ -1,9 +1,9 @@
 // test/undo-blobs-kit.ts —— Blobs 给合同测试用的 subject + 一个测试里写的小 blob（大刀第二刀第 5 节；不叫 .test.ts 的工具文件）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）。只经 lib/undo/index.ts。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）。只经 src/document-model/undo/index.ts。
 // 小 blob：里面一个整数，带 inside；数得出活着几份记录、release 叫了几次；能塞会抛的（swap / seal）；可以是看法的（里面只有一块：看法的叫 "view"，别的叫 "value"；第八刀第 2 节）。
 // 照片 = 名字那一半（按名字排：[名字, 编号, 放进来的 blob 已经 release 了没有]）+ 里面那一半（每个没 release 的小 blob：[编号, 值, 是不是看法]）。
 //   blob 按对象算：测试给每个 blob 编号。不在 Blobs 里的小 blob 里面也拍（它以后会被放回来，回到记号、撤销都得把它也放对），但不算「变了」。
-import * as U from "../lib/undo/index.ts";
+import * as U from "../src/document-model/undo/index.ts";
 import type { Subject } from "./undo-contract.ts";
 
 interface TRec { readonly id: number; readonly other: number }

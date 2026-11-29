@@ -7,18 +7,18 @@
 //   · 键盘起手（I）：只插选中的面。Ctrl+B / Ctrl+Shift+B = 倒角（倒边 / 倒点，tools/bevel.ts；2026-11-28 上岸表第 12 件接上）。
 //   · 拖：选区里没有面、有边 = 倒边，只有点 = 倒点（老页面的「选面 = 插入、选边 / 点再拖 = 倒角」）。
 // 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）。
-import type { Call } from "../../../lib/undo/index.ts";
+import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import { POINT_POSITION_PER_METER as MICRO } from "../../../lib/units/index.ts";
+import { POINT_POSITION_PER_METER as MICRO } from "../../utilities/units/index.ts";
 import { type M34, applyM, layerGeom } from "./layer-points.ts";
-import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../../lib/exact-math/vec3.ts";
+import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
-import { clickCalls } from "../../select/index.ts";
+import { clickCalls } from "../../systems/select/index.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
+import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
 import { startBevel } from "./bevel.ts";
-import { hypot } from "../../../lib/exact-math/index.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
 
 const REF_PX = 40;
 type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean };

@@ -1,4 +1,4 @@
-import { type Pt3 } from "../../../lib/exact-math/vec3.ts";
+import { type Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import type { ElementRef } from "../../derived-data/snap-shape/index.ts";
 import { type SnapWorld } from "./world.ts";

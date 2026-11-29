@@ -1,5 +1,5 @@
 import type { AssetSceneSource } from "./scene-source.ts";
-/** 读出来的选区（src/select selectionView 交的就是这个样子）。 */
+/** 读出来的选区（src/systems/select selectionView 交的就是这个样子）。 */
 export interface SelectionInput {
     readonly parts: readonly (readonly string[])[];
     readonly layerPath: readonly string[];
@@ -27,7 +27,7 @@ export declare function selectionMarks(source: AssetSceneSource, sel: SelectionI
 type J = null | boolean | number | string | readonly J[] | {
     readonly [k: string]: J;
 };
-/** 照 document 的形状写（新的线里别处不许 import lib/document）：开一本账的口 + 名单。 */
+/** 照 document 的形状写（新的线里别处不许 import src/document-model/document）：开一本账的口 + 名单。 */
 interface MarksDoc {
     subscribeChanges(want: {
         readonly json?: boolean;
@@ -47,7 +47,7 @@ interface MarksDoc {
         }): () => void;
     };
 }
-/** 选中的标记：交给引擎的那一份留在这里。read = 现在的选区（boot 递进来：src/select 的 selectionView；这一层不认识选区住在哪）。
+/** 选中的标记：交给引擎的那一份留在这里。read = 现在的选区（boot 递进来：src/systems/select 的 selectionView；这一层不认识选区住在哪）。
  *  文档写过（自己那本账交了东西）才现算；没写过 = 照旧那一份。名单上一行（name）：snapshot = 先补账、交留着的；scratch = 照现在的选区和表从头算；不承重。 */
 export declare class HeldSelectionMarks {
     #private;

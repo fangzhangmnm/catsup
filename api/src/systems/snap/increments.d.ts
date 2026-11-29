@@ -1,4 +1,4 @@
-import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 /** 整角的档（度）。量纲：度。 */
 export declare const INCREMENT_DEG = 15;
 /** 格点吸附的有效开关：右上锁钮的状态，按住 Shift 反过来。 */

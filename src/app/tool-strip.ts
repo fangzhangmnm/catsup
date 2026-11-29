@@ -11,9 +11,9 @@
 // 正在就地打字（数值那一格点开了输入框）时不重画：照老的（fieldEditing），重画会把打到一半的字换掉。
 import { fieldControl, fieldEditing } from "./ui/field-control.ts";
 import type { UiPart } from "./ui-sync.ts";
-import type { ToolCursor } from "../tools/base.ts";
-import type { Workbench } from "../workbench/index.ts";
-import { MODE, TOOL_OPTIONS_KEY } from "../workbench/keys.ts";
+import type { ToolCursor } from "../interface/tools/base.ts";
+import type { Workbench } from "../interface/workbench/index.ts";
+import { MODE, TOOL_OPTIONS_KEY } from "../interface/workbench/keys.ts";
 import { optionEntries, optionRow, withOption, type SelectionShape } from "../controller/tool-config.ts";
 
 export interface ToolStripDeps {

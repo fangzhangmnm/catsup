@@ -1,0 +1,380 @@
+import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
+/** optional 的列：「没有」的格里的数永远是 0、没有意思；从「没有」变成「有」只有 set 写值这一条路。 */
+export interface ColumnSpec {
+    readonly name: string;
+    readonly type: "f64" | "i32" | "u8" | "bool" | "index";
+    /** 只在 type 是 "index" 时有，而且必须有：这一列的数是哪一种东西的行号。非空的字符串。容器不解释它，原样带着、原样交出来。 */
+    readonly of?: string;
+    readonly width?: number;
+    readonly optional?: boolean;
+    /** 不进记录（2026-11-28 Claude Fable 5.2）：这一列是从别的列算得出来的缓存。一步之内和别的列一样（照常记账；退回记号、取消照格子放回；落定填洞照搬）；
+     *  封撤销记录时不带它（它的格、它的加减、它在列顺序里的位置都不记）。对调（撤销、重做、落定失败回滚）搬不了它，所以每一次对调开头
+     *  把容器里所有这种列从表上卸掉：容器里不会留着和别的列对不上的缓存，要它的人看到「列不在」自己从头装（loadColumns）。 */
+    readonly excludedInUndoHistory?: boolean;
+}
+/** 写之前交给核心的 where：这一下写在哪张表的哪一列。不是对着一列的写 = column 是 null。 */
+export interface ArraysWriteSite {
+    readonly table: string;
+    readonly column: string | null;
+}
+export interface ReadonlyNumbers {
+    readonly length: number;
+    readonly [i: number]: number;
+}
+export interface ColumnInit {
+    readonly spec: ColumnSpec;
+    readonly data: ArrayLike<number>;
+    readonly has?: ArrayLike<number>;
+}
+export interface TableChanges {
+    readonly rows: Int32Array;
+    readonly added: Int32Array;
+    readonly removed: Int32Array;
+    readonly columns: readonly string[];
+    readonly columnsAdded: readonly string[];
+    readonly columnsRemoved: readonly string[];
+    /** 落定时填洞搬过的行，一对一对：[从哪一行, 到哪一行, …]。只在落定之后那一次发布里有；撤销、重做不带（照 rows / added / removed 读）。 */
+    readonly moved?: Int32Array;
+}
+/** 成批直接改的视图（ArrayTable.touch 交出来的）。 */
+export interface TouchView {
+    readonly column: string;
+    readonly width: number;
+    /** 声明的行：去过重，照给的先后。每次读交回同一个数组，调的人不许改它（表的账不靠这一份）。 */
+    readonly rows: Int32Array;
+    readonly valid: boolean;
+    /** 可以直接写的整列（end × width 个数）。只许写 rows 里的行。失效之后读它 = 抛。 */
+    readonly data: Float64Array;
+}
+/** 账上一张表的那一份（第二十三刀第 1 节）。 */
+export interface TableTouched {
+    /** 整张加了、拿掉了、换了（打开文件放进来的也算）：true = 整张重新看。 */
+    readonly whole: boolean;
+    /** 活着的行变了（加行、删行；回到记号 / 对调换了活不活的也算）：true = 每一列都当变了。 */
+    readonly rows: boolean;
+    /** 列加了、删了（删了又加回一个同名的也算）。 */
+    readonly columnsChanged: boolean;
+    /** 写过的列的名字：去过重、照字符串排好。 */
+    readonly columns: readonly string[];
+}
+/** 一本账：take 交「上一次 take 到现在」写过的（没有 = null），交完清掉；close 之后不再记。 */
+export interface ArraysCursor {
+    take(): ReadonlyMap<string, TableTouched> | null;
+    close(): void;
+}
+export interface ArraysChanges {
+    readonly tables: ReadonlyMap<string, TableChanges>;
+    readonly tablesAdded: readonly string[];
+    readonly tablesRemoved: readonly string[];
+}
+type Typed = Float64Array | Int32Array | Uint8Array;
+interface Col {
+    readonly spec: ColumnSpec;
+    readonly w: number;
+    data: Typed;
+    has: Uint8Array | null;
+    readonly tab: Tab; /** 写之前交给核心的 where。 */
+    readonly site: ArraysWriteSite; /** 按行的号，一种账一条（这一步开头的 / 上一次发布以来的 / 回到记号用的）；第一次被碰到时才分配。 */
+    readonly stamps: Stamps; /** 行号列：指着哪张表（名字）；别的列 = null。 */
+    readonly to: string | null; /** 反查：用到才建，null = 没建。 */
+    rev: Rev | null;
+}
+/** 一个行号列的反查。格 = 行 × 宽 + 第几个分量。at[格] = 它现在挂在哪一行的串上 + 1（0 = 没挂）；next / prev[格] = 同一串的下一格 / 上一格 + 1（0 = 没有）；
+ *  head[被指的行] = 串头那一格 + 1。head 的长度 = 建的那一刻被指的表的容量（表不在 = 0）：指着这之外的格不挂。 */
+interface Rev {
+    readonly head: Int32Array;
+    readonly at: Int32Array;
+    readonly next: Int32Array;
+    readonly prev: Int32Array;
+}
+/** 一样东西（一列、一张表的活不活、位置）按行的号：一种账一条，带着是哪一代的。 */
+declare class Stamps {
+    gen: number;
+    readonly k: (Int32Array | null)[];
+}
+type LogEntry = {
+    t: "addRows";
+    tab: Tab;
+    rows: number[];
+} | {
+    t: "removeRows";
+    tab: Tab;
+    rows: Int32Array;
+} | {
+    t: "addCol";
+    tab: Tab;
+    col: Col;
+} | {
+    t: "removeCol";
+    tab: Tab;
+    col: Col;
+    order: string[];
+} | {
+    t: "addTable";
+    name: string;
+    tab: Tab;
+} | {
+    t: "removeTable";
+    name: string;
+    tab: Tab;
+    order: string[];
+};
+interface Rec {
+    tables: {
+        name: string;
+        tab: Tab | undefined;
+    }[];
+    tableOrder: string[] | null;
+    per: {
+        tab: Tab;
+        cols: {
+            name: string;
+            col: Col | undefined;
+        }[];
+        colOrder: string[] | null;
+        cells: {
+            col: Col;
+            rows: Int32Array;
+            vals: Typed;
+            has: Uint8Array | null;
+        }[];
+        alive: {
+            rows: Int32Array;
+            bits: Uint8Array;
+        } | null;
+    }[];
+}
+export declare class Arrays implements WorkpieceComponent<Rec> {
+    readonly name: string;
+    /** @internal */ readonly _wp: Workpiece;
+    /** @internal */ _tables: Map<string, Tab>;
+    private _log;
+    private _marks;
+    /** @internal 按行的号这一代是第几代（换一轮加一）。 */ _gen: number;
+    /** 账的号数到哪了（每个 Arrays 自己数）。 */
+    private _seq;
+    private _step;
+    private _pub;
+    /** 回到记号用的账：一段一本（第 i 段 = 第 i 个记号之后）。 */
+    private _segs;
+    /** 还有效的成批改的视图。 */
+    private _views;
+    /** 开着的账（第二十三刀第 1 节）。 */
+    private readonly _cursors;
+    /** @internal 开发和测试用的自查开着没有。 */ readonly _devChecks: boolean;
+    /** devChecks（开发和测试用）：每次发布之前查有没有人绕过表直接改了数组；表长大时换下来的旧数组整条填毒值。 */
+    /** indexTarget：行号列指着哪张表——（这一列所在的表名, 它声明的 of）→ 表名。没给 = of 就是表名。只在造列时问一次。 */
+    constructor(wp: Workpiece, name: string, opts?: {
+        devChecks?: boolean;
+        indexTarget?: (table: string, of: string) => string;
+    });
+    /** @internal */ readonly _target: (table: string, of: string) => string;
+    /** 挂着的行号列，按它指着的表名。 */
+    private readonly _ixTo;
+    /** @internal 一列挂上（on）/ 拿掉：挂着的行号列进名册；两头都把它的反查扔掉。 */
+    _ixCol(col: Col, on: boolean): void;
+    private _ixTable;
+    /** @internal 一张表（名字）换了、挂上了、拿掉了、容量长了：指着它的列的反查扔掉（串头是照它的容量开的）。 */
+    _revDropTo(name: string): void;
+    private _revOf;
+    /** @internal 这一列这一行的格子、「有没有」、死活刚变过：把它每一格在串上的位置对到现在的样子。没建反查的列在叫之前就挡掉。 */
+    _sync(col: Col, r: number): void;
+    /** 谁指着这张表的这一行：每一格叫一次 each（哪张表、哪一列、哪一行、第几个分量）。先后没有意思，不许靠它。写过之后马上问就是对的。
+     *  each 里不许写表。代价 = 指着这张表的行号列的列数 + 交出来的格数（某一列第一次被问到时过一遍那一列）。 */
+    referrers(table: string, row: number, each: (table: string, column: string, row: number, part: number) => void): void;
+    /** @internal 现在建着反查的列在哪几张表里（表名，排好、不重）。只给上一层登记名单、对账用。代价 = 挂着的行号列的列数。 */
+    _revBuilt(): string[];
+    /** @internal 扔掉反查：drop(表名) 说扔的那些表里，每个行号列建着的那一份放掉（下次问到重建，答案不变）。没有一步开着才能叫。
+     *  上一层在一样东西出编辑态时叫（2026-11-28 Claude Fable 5.2；user「加速用的东西只给在编辑态的装」）。代价 = 挂着的行号列的列数。 */
+    _revDropWhere(drop: (table: string) => boolean): void;
+    /** devChecks：建着的每一份反查 = 从这一列从头数出来的。 */
+    private _checkReverse;
+    /** 上一次发布以来填洞搬过的行（表 → [从, 到, …]）。 */
+    private _movedPub;
+    /** 这一步里删过行的每张挂着的表：洞（号小于活行数的死行，从小到大）拿末尾的活行（从大到小）填上，指着被搬行的格照反查改过去，末尾收到活行数。
+     *  全是记账的普通写。只看这一步活不活的账上的行和末尾那一截，不扫整张表。 */
+    private _compact;
+    /** devChecks：步与步之间表里没有死行——挂着的每一张表（不只是这一下碰过的），活的行数 = 末尾。落定之后、每一次对调之后查。 */
+    private _checkNoDeadRows;
+    /** 开一本新账：号快用完了先换一轮。 */
+    private _book;
+    /** 换一轮号：代数加一、号从头数；还开着的几本账换新号、把记过的行重新盖上（别的按行的号代数对不上，下次被碰到时清掉）。行为不变。 */
+    private _rollover;
+    /** @internal 测试用（写明的例外，第五刀之二第 5 节）：把账的号拨到 n，好在测试里走到「快用完」那一下。 */
+    _setBookSeqForTest(n: number): void;
+    /** devChecks：上一次发布时每一列的样子（按列对象记；之后才有的列、行不查）。 */
+    private _photo;
+    private _alivePhoto;
+    private _takeAlivePhoto;
+    /** 「什么都没变」的落定之后：每张表活不活那一列和这一步开始时逐字节一样，末尾也一样。 */
+    private _checkAliveAsAtStart;
+    private _takePhoto;
+    /** devChecks：和上一次发布时不一样、又不在账上的格 = 有人绕过表改了数组，抛。 */
+    private _checkPhoto;
+    /** 甲（第五十八刀）：落定时，这一步碰过的每张表（挂着的、被拿掉的），这一步活不活记过账、现在不活的行，在「现在挂着的 + 这一步开头挂着的」每一列上清 0；
+     *  这一步里新挂上的列，末尾以内不活的行都清（加列时给的是到末尾的每一行）；这一步里被拿掉的列，这一步里写过、开头不活的行也清。
+     *  不变量：没有一步开着时，任何一张表的对象（挂着的、被记录拿着的）不活的行每格是 0（「有没有」也是 0）。
+     *  交回每张表清过哪几行、哪几列（开发检查用）。 */
+    private _zeroDead;
+    /** 一列的几行清 0（「有没有」也清 0），照片里这几行同一下清 0。是表自己搬家（不活的行谁都读不到），不报「这一列变了」。
+     *  发布的账上先记下清之前的值（记过的不再记）：这几行这一段里要是又活回来（落定失败、对调回去），比的是清之前的值，不会把对调回去报成变了；
+     *  发布时比的只有前后都活着的行，所以记了也不会把这一列报成变了。不记这一步的账：这一步的账在 seal 里还要读。 */
+    private _zeroRows;
+    /** devChecks（第五十八刀甲 6）：这张表末尾以内不活的行、加上这一下碰过的行，在给的每一列上每格是 0、「有没有」是 0。 */
+    private _checkDeadZero;
+    /** 第二十三刀第 1 节：开一本「哪张表的哪一列写过」的账。没有账开着 = 一点不多花。 */
+    openCursor(): ArraysCursor;
+    /** @internal 往每本开着的账上记一笔：哪张表、哪一样（整张 / 活着的行 / 列加删 / 写了一列）。 */
+    _noteCur(table: string, what: "whole" | "rows" | "cols" | "col", column?: string): void;
+    names(): readonly string[];
+    table(name: string): ArrayTable | undefined;
+    /** 打开文件时放进去：不是一步，不进历史。 */
+    loadTable(name: string, rows: number, columns: readonly ColumnInit[]): void;
+    /** 打开文件时往一张已经放进来的表上补几列（第 62 刀，2026-11-27 Claude Opus 5.5）：不是一步，不进历史。和 loadTable 同一套查法（类型、长度、「没有」的格是 0）；
+     *  列的长度照这张表现在的末尾；名字已经有了、重了 = 抛，抛了一列都没补。 */
+    loadColumns(name: string, columns: readonly ColumnInit[]): void;
+    /** loadColumns 的反面（第 66 刀，2026-11-28 Claude Opus 5.5；名字暂定）：从一张表上拿掉几列。不是一步，不进历史、不进账。
+     *  有一步开着、表不在、列不在、名字重了 = 抛，抛了一列都没拿。 */
+    unloadColumns(name: string, columns: readonly string[]): void;
+    /** 一步里整张进来。 */
+    addTable(pass: WritePass, name: string, rows: number, columns: readonly ColumnInit[]): void;
+    /** 一步里整张拿掉。 */
+    removeTable(pass: WritePass, name: string): void;
+    private _build;
+    /** @internal */ _noteTable(name: string): void;
+    /** @internal */ _noteTableOrder(): void;
+    /** @internal */ _noteAlive(tab: Tab, row: number): void;
+    /** @internal */ _noteCol(tab: Tab, name: string): void;
+    /** @internal */ _noteCell(col: Col, row: number): void;
+    /** @internal 写进这一段回到记号用的账（只有这一步里的写才记）。 */
+    _noteSeg(col: Col, row: number): void;
+    private _bases;
+    private _setTable;
+    private _reorderTables;
+    /** @internal 一下写进日志。 */
+    _logPush(e: LogEntry): void;
+    /** @internal 交出一个成批改的视图：这些行（不重复）记进三本账（这一步开头的、上一次发布以来的、这一段回到记号用的），每本账一趟。 */
+    _touch(col: Col, rows: Int32Array): Touch;
+    /** @internal 一批行（不重复）记进三本账，每本账一趟（成批直接改、普通的一批写都走这里；写紧一刀从 _touch 抽出来，两处共用）。 */
+    _noteCells(col: Col, rows: Int32Array): void;
+    /** @internal 视图失效：tab 给了 = 只是那张表的，没给 = 全部。 */
+    _dropViews(tab?: Tab): void;
+    markRefusal(): string | null;
+    mark(): void;
+    rewindTo(k: number): void;
+    private _undoOne;
+    seal(): {
+        readonly rec: Rec;
+    } | null;
+    /** 对调开头：不进记录的列都卸掉（挂着的每张表、这一条记录里带着的每张表）。不进账、不进记录。 */
+    private _dropExcludedInUndoHistory;
+    swap(rec: Rec): Rec;
+    bytes(rec: Rec): number;
+    dispose(_rec: Rec): void;
+    changes(since: "step" | "publish"): ArraysChanges | null;
+}
+export interface ArrayTable {
+    readonly name: string;
+    readonly end: number;
+    readonly count: number;
+    /** 死行数：这一步里删掉的行（号到这一步落定填洞之前留着）。没有一步开着时是 0。便宜，随时问。 */
+    readonly dead: number;
+    /** 一行占多少字节（活不活一格 + 每一列宽 × 每格字节 + 可空列的「有没有」一格）。不看容量；随列数涨，不随行数涨。 */
+    readonly rowBytes: number;
+    alive(row: number): boolean;
+    columns(): readonly ColumnSpec[];
+    /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前；之后重新拿。只读，不许改。 */
+    column(name: string): ReadonlyNumbers;
+    /** optional 的列的「有没有」（end 个）；不是 optional = null。有效期同 column()。 */
+    has(name: string): ReadonlyNumbers | null;
+    /** 加 count 行，交回行号（从 end 往后发，不找洞；这一步里删掉的号这一步里不再发，落定时填洞）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
+     *  每一个不是 optional 的列都必须给（count = 0 时不要求）；optional 的列给了 = 有值，没给 = 空着。
+     *  缺了、给了不在的列、长度不对、数不合那一列的类型 = 抛，什么都没动。 */
+    addRows(pass: WritePass, count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[];
+    removeRows(pass: WritePass, rows: ArrayLike<number>): void;
+    set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
+    /** 只许标成「没有」（has = false）；给 true = 抛，什么都没动。一格从空着变成有只有 set 这一条路。 */
+    setHas(pass: WritePass, column: string, rows: ArrayLike<number>, has: boolean): void;
+    /** 不是 optional 的列：表里有行（end > 0）就必须带 data（end × 宽个数），不带 = 抛。optional 的列不带 data = 每一行空着。 */
+    addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
+    removeColumn(pass: WritePass, name: string): void;
+    /** 成批直接改：先说要碰哪些行，表把这些行现在的值记进账，交出可以直接写的整列。只给 f64 的列。
+     *  进门：这一列是 f64；每一行活着；optional 的列每一行得是「有」。写之前和 set 一样先经工件问一次（这一列的写的口，第八刀第 2 节）。 */
+    touch(pass: WritePass, column: string, rows: ArrayLike<number>): TouchView;
+}
+/** 成批改的视图。 */
+declare class Touch implements TouchView {
+    /** @internal */ readonly _a: Arrays;
+    /** @internal */ readonly _col: Col;
+    private readonly _rows;
+    private readonly _data;
+    /** @internal */ _valid: boolean;
+    constructor(a: Arrays, col: Col, rows: Int32Array);
+    get column(): string;
+    get width(): number;
+    get rows(): Int32Array;
+    get valid(): boolean;
+    get data(): Float64Array;
+}
+declare class Tab implements ArrayTable {
+    readonly name: string;
+    private readonly _a;
+    /** @internal */ _alive: Uint8Array;
+    /** @internal */ _cols: Map<string, Col>;
+    private _cap;
+    private _end;
+    private _count;
+    /** 死行数（活不活那一格 = 2 的行；只在一步之内有）。 */
+    private _dead;
+    /** @internal 活不活的账：按行的号和在那本账里的位置，一种账一条。 */ readonly _aliveStamps: Stamps;
+    /** @internal */ readonly _alivePos: Stamps;
+    /** @internal 按行的号现在是哪一代。 */ _gen(): number;
+    /** @internal */ _capacity(): number;
+    /** @internal 写之前交给核心的 where（表那一级：column = null）。 */ readonly _site: ArraysWriteSite;
+    constructor(a: Arrays, name: string, rows: number);
+    get end(): number;
+    get count(): number;
+    /** 死行数：这一步里删掉的行。 */
+    get dead(): number;
+    /** 一行占多少字节：活不活一格 + 每一列（宽 × 每格字节，可以空着的列多一格「有没有」）。不看容量。 */
+    get rowBytes(): number;
+    alive(row: number): boolean;
+    columns(): readonly ColumnSpec[];
+    column(name: string): ReadonlyNumbers;
+    has(name: string): ReadonlyNumbers | null;
+    private _col;
+    /** @internal 现在挂在 arrays 里叫这个名字的那张表（落定时查用）。 */
+    _a_tables(): Tab | undefined;
+    private _live;
+    /** 写之前：交核心这一下写在哪（表那一级的 = 表自己那一份；对着一列的 = 那一列自己那一份）。 */
+    private _before;
+    private _rowsOk;
+    /** 一步之内行号只增：新行的号 = 末尾往后，不找洞；删掉的号这一步里不让出来，落定时填洞（见文件头）。新行的格 = values 给的；optional 的列没给 = 空着（第二十六刀）。 */
+    addRows(pass: WritePass, count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[];
+    removeRows(pass: WritePass, rows: ArrayLike<number>): void;
+    set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
+    setHas(pass: WritePass, column: string, rows: ArrayLike<number>, has: boolean): void;
+    touch(pass: WritePass, column: string, rows: ArrayLike<number>): TouchView;
+    /** fill 填好这一格的数、交回「有没有」。 */
+    /** src 给了 = 每格的数就是 src 里那一段、「有」= 1（set 用）：行号严格递增时直接抄，连着的一段 typed array 整段抄（和逐格赋值同一套转换）。 */
+    private _writeCells;
+    addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
+    removeColumn(pass: WritePass, name: string): void;
+    /** @internal 造一列：data 的长度 = end × width；optional 的 has 没给 = hasDefault。 */
+    _makeCol(spec: ColumnSpec, data: ArrayLike<number>, has: ArrayLike<number> | null, hasDefault: boolean): Col;
+    /** @internal */ _putCol(name: string, col: Col | undefined, order: string[] | null): void;
+    /** @internal */ _reorderCols(order: readonly string[]): void;
+    /** @internal 活不活那一格（第五十七刀）：0 = 没发过、1 = 活、2 = 死（删掉、号没让出来）。末尾 = 最后一个不是 0 的行之后——
+     *  从这一格（真相）和撤销记录（它逐行记这一格的前后值）就算得出来，没有别的账。0 只出现在末尾之后：
+     *  0 只由撤掉一次加行写回来，撤销照先后倒着来，撤的总是最后发的那几个号（devChecks 查）。 */
+    _setAlive(r: number, v: number): void;
+    /** @internal 收回一个没留下记录的号（落定时那一步什么都没留下；见 seal）。不记账：那一步的账随即扔掉。 */
+    _unissue(r: number): void;
+    /** @internal devChecks：0 只出现在末尾之后。 */
+    _checkZerosAtTail(): void;
+    /** @internal 容量至少 n 行（只长；所有现有的列一起长。缩只在填洞之后，见 _shrink）。 */
+    _fit(n: number, extra?: Col): void;
+    private _fitCol;
+    /** @internal */ _bytes(): number;
+}
+export {};

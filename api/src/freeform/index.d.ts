@@ -1,7 +1,7 @@
-import type { AssetReader, AssetWriter } from "../../lib/asset-workpiece/index.ts";
-import type { CommandRegistry } from "../../lib/command-registry/index.ts";
-import type { Tool } from "../tools/tool.ts";
-import type { DerivedEditTimeSpec, Rule } from "../../lib/asset-workpiece/index.ts";
+import type { AssetReader, AssetWriter } from "../document-model/asset-workpiece/index.ts";
+import type { CommandRegistry } from "../document-model/command-registry/index.ts";
+import type { Tool } from "../interface/tools/tool.ts";
+import type { DerivedEditTimeSpec, Rule } from "../document-model/asset-workpiece/index.ts";
 import { openShapeDisplay } from "./display.ts";
 import { openSnapShapes } from "../derived-data/snap-shape/index.ts";
 import { openDerivedTriMeshes } from "../derived-data/tri-mesh/index.ts";

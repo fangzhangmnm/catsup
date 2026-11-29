@@ -4,7 +4,7 @@
 // 没搬的：use_interpolate（角上的连续的值按位置重新插）——新的线现在没有连续的角列，等第一列来时照设计第七节第 3 条一起做。
 // 和 Blender 不一样的地方（对照文档第五节）：面的法向一律 Newell（Blender 三角、四边形用叉乘）；没有「面已经存在就不建」（Blender 这里也是 NOP）。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
-import { acos, hypot } from "../../../lib/exact-math/index.ts";
+import { acos, hypot } from "../../utilities/exact-math/index.ts";
 const sq = (v: number): number => v * v;   // 平方用乘法：`x ** 2` 和 Math.pow 一样是引擎近似，规范不保证逐位
 
 export interface InsetOptions {

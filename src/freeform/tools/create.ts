@@ -14,10 +14,10 @@
 // 和老的不一样（施工记录里列着）：新建的不留在选区里（工具拿不到命令交回的东西，
 //   下一刀统筹定那个口）；落定之后提示行不说「拉出了 X：落在 Y 上」（底座没有落定之后的口）；点一下只看挪了多远（新页面上 clicks 一直是 1）；
 //   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
-import type { Guid } from "../../../lib/asset-workpiece/index.ts";
-import type { Call } from "../../../lib/undo/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
+import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { rayPlane, worldPerPx } from "../../view/camera.ts";
 import { angleAbout, axisAlignAngle } from "../../controller/protractor-geom.ts";
 import { SNAP_PX, TAP_RULES } from "../../controller/feel.ts";
@@ -25,8 +25,8 @@ import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import { worldPoints } from "../../systems/snap/world.ts";
 import type { SnapShape } from "../../derived-data/snap-shape/index.ts";
-import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
-import { atan2, cos, hypot, sin } from "../../../lib/exact-math/index.ts";
+import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
+import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
 type PrimitiveKind = "circleLoop" | "squareLoop" | "box" | "cylinder" | "cone" | "sphere" | "plane";

@@ -2,7 +2,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十七刀」。
 // Blender 的路（总账 2.636）：查找用的数据挂在运行时、用之前看有没有、有效没有，没有才建；几何变了作废。这里：
 //   · 样子按「哪样东西」留一份（同一样东西摆一万处也只有一份）；世界坐标、屏幕坐标不留在样子上（留在索引里，跟相机走）。
-//   · 样子照戳认（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5；lib/derived 的 KeepByStamp）：每样东西的样子记着切的时候它的戳（_etag）。
+//   · 样子照戳认（小刀「留着的数据照戳认」，edited 2026-11-26 by Claude Opus 5.5；src/document-model/derived 的 KeepByStamp）：每样东西的样子记着切的时候它的戳（_etag）。
 //     问的时候：这样东西在开着的这一步里算改过的地方写过（工件读的面上的 modifiedInStep）= 现切、不留，留着的那份不动；
 //     没写过、戳和留的时候一样 = 用留着的；戳不一样、没留过 = 切、留下；戳是 null = 现切、不留。一次摆世界里同一样东西只切一次。
 //     凭的是工件的承诺：没写过 = 算改过的地方就是戳说的那一份；snapShapeOf 只读算改过的地方（表、表的说明、JSON；不读选中那几列）。
@@ -18,9 +18,9 @@
 //   一份 document 只开一次（openSnapShapes，谁搭页面 / 测试谁开），传给每个吸附缓存；缓存只用、不开、不关、不放（一个缓存不知道别的缓存在用什么）。
 //   所以留着的样子随问过的东西涨，东西删了那一份也还在，只有历史作废整份重来（名单的 rebuildAll）时清（统筹 11-26 定，欠账：什么时候放掉，大场景时定）。
 //   算样子拿到的是窄的读法：只读得到这一样东西里算改过的地方（选中那几列读了当场抛）。
-import type { AssetChanges, DocumentChangeSubscription, AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
-import type { Json } from "../../../lib/undo/index.ts";
-import type { InstanceCursor, InstancedObjects } from "../../../lib/expansion/index.ts";
+import type { AssetChanges, DocumentChangeSubscription, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import type { InstanceCursor, InstancedObjects } from "../../document-model/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import type { SnapShape, SnapShapes } from "../../derived-data/snap-shape/index.ts";
 import { snapWorldFromScratch, snapWorldOf, type SnapWorld } from "./world.ts";
@@ -36,7 +36,7 @@ export interface SnapCache {
 
 // 能吸的样子（SnapShape）和照戳留着的那一份（SnapShapes）在地基：src/derived-data/snap-shape（上岸表第 64 件，edited 2026-11-28 by Claude Fable 5.2）；这里只读。
 
-/** 名单上的一行（形状照 lib/derived 的 Listed 写）。 */
+/** 名单上的一行（形状照 src/document-model/derived 的 Listed 写）。 */
 interface ListedRow { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; readonly discard: "anytime"; snapshot(): Json; scratch(): Json }
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; onChanges?(fn: (c: AssetChanges) => void): () => void;
   /** 同一份 document 的名单：世界、屏幕索引各登一行（大刀第四十三刀）。 */

@@ -1,0 +1,25 @@
+import * as E from "./exact.ts";
+/** 现在用的是哪一份。"exact" = 自己的那一份；"native" = 引擎自带的 Math。加载时定一次，之后不变。 */
+export declare const mathSource: "exact" | "native";
+export declare const sin: typeof E.sin;
+export declare const cos: typeof E.cos;
+export declare const atan2: typeof E.atan2;
+export declare const asin: typeof E.asin;
+export declare const acos: typeof E.acos;
+export declare const atan: typeof E.atan;
+export declare const tan: typeof E.tan;
+export declare const exp: typeof E.exp;
+export declare const log: typeof E.log;
+export declare const hypot: typeof E.hypot;
+export declare const log2: typeof E.log2;
+export declare const log10: typeof E.log10;
+export declare const cbrt: typeof E.cbrt;
+export declare const expm1: typeof E.expm1;
+export declare const log1p: typeof E.log1p;
+export declare const sinh: typeof E.sinh;
+export declare const cosh: typeof E.cosh;
+export declare const tanh: typeof E.tanh;
+export declare const asinh: typeof E.asinh;
+export declare const acosh: typeof E.acosh;
+export declare const atanh: typeof E.atanh;
+export declare const pow: typeof E.pow;

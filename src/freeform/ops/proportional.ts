@@ -9,7 +9,7 @@
 // 世界 = 这一层摆在世界里的矩阵 M（3 × 4）乘过的位置；Blender 是物体的矩阵（mtx 只取 3 × 3 量长度，平移不影响距离）。
 // 没有「藏起来」（我们的网格还没有这个功能）。
 import type { MeshView } from "../kernel/edit-mesh.ts";
-import { hypot } from "../../../lib/exact-math/index.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
 const sq = (v: number): number => v * v;   // 平方用乘法：`x ** 2` 和 Math.pow 一样是引擎近似，规范不保证逐位
 
 export type Falloff = "smooth" | "sphere" | "root" | "inverseSquare" | "sharp" | "linear" | "constant" | "random";

@@ -4,11 +4,11 @@
 // beginGesture → appendCommand(asset.setAttributeValues, 全部行) → 每帧 modifyPreviousCommand(同一条，换一组值) + publishFrame() → commitGesture → undo。
 // 用底层命令不用 mesh.transformPoints：只有点的表 lib/mesh 认不出；这里量的是容器和手势这条路的底价。
 // 每帧拆三截：退回记号（手势的 backTo）、重跑这一条（手势的 run；modifyPreviousCommand 里余下的一点算进这一截）、发一帧（publishFrame）。
-//   拆法：这个脚本自己包一层 lib/undo 的 Gestures.begin 交出来的手势，给 backTo / run 计时（只在这个脚本里，产品代码不动）。
+//   拆法：这个脚本自己包一层 src/document-model/undo 的 Gestures.begin 交出来的手势，给 backTo / run 计时（只在这个脚本里，产品代码不动）。
 // 参数默认交 Float64Array / Int32Array（拖动的工具该交的样子：手势记参数时整块抄一份）；第三个参数写 plain = 交普通的数的清单（记参数时一个一个查、一个一个抄，慢很多，只当对照）。
 // 用法：node scripts/document-drag-measure.mts [行数=10000] [帧数=60] [typed|plain]
-import { createDocument, STANDARD_REGISTRATIONS } from "../lib/document/index.ts";
-import * as U from "../lib/undo/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS } from "../src/document-model/document/index.ts";
+import * as U from "../src/document-model/undo/index.ts";
 
 const N = Number(process.argv[2] ?? 10_000), FRAMES = Number(process.argv[3] ?? 60), WARM = 5, PLAIN = process.argv[4] === "plain";
 const G = "00000000-0000-4000-8000-000000000001";

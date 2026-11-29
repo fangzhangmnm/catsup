@@ -1,7 +1,7 @@
-// test/undo.test.ts —— 新的撤销库 lib/undo（大刀第一刀「底盘」）：合同测试 + 核心的几条定点。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 lib/undo/index.ts；随机的种子写死在这里。
+// test/undo.test.ts —— 新的撤销库 src/document-model/undo（大刀第一刀「底盘」）：合同测试 + 核心的几条定点。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 src/document-model/undo/index.ts；随机的种子写死在这里。
 import { describe, it, eq, assert, todo } from "./runner.mjs";
-import * as U from "../lib/undo/index.ts";
+import * as U from "../src/document-model/undo/index.ts";
 import { walk, counterSubject, Counter } from "./undo-contract.ts";
 import { jsonSubject } from "./undo-json-kit.ts";
 import { arraysSubject } from "./undo-arrays-kit.ts";
@@ -11,7 +11,7 @@ import { Painting } from "../src/paint-blob/painting.ts";
 
 const throws = (f: () => unknown, re?: RegExp): unknown => { let e: unknown = null; try { f(); } catch (y) { e = y; } assert(e instanceof Error, "应该抛"); if (re) assert(re.test(String(e)), String(e)); return e; };
 
-describe("lib/undo 合同测试：JSON（整份换）", () => {
+describe("src/document-model/undo 合同测试：JSON（整份换）", () => {
   for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) it(`种子 ${seed}：随机走 600 下，每一下对着笨办法`, () => {
     const r = walk([jsonSubject("j")], seed, 600);
     assert((r.moves.commit ?? 0) > 20 && (r.moves.undo ?? 0) > 10 && (r.moves.rewind ?? 0) > 10, JSON.stringify(r.moves));
@@ -29,7 +29,7 @@ describe("lib/undo 合同测试：JSON（整份换）", () => {
   });
 });
 
-describe("lib/undo 核心：门、通行证、挂组件", () => {
+describe("src/document-model/undo 核心：门、通行证、挂组件", () => {
   it("写之前的口（第八刀第 1 节）：抛 = RefusedError 原样出去、什么都没动、这一步接着能写别的；撤销之前的口抛 = 游标不动", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v");
     let s = wp.begin(); j.put(s.pass, [], ["a"], [1]); s.commit();
@@ -103,7 +103,7 @@ describe("lib/undo 核心：门、通行证、挂组件", () => {
   });
 });
 
-describe("lib/undo 第三刀：落定之前的门（定点 1）", () => {
+describe("src/document-model/undo 第三刀：落定之前的门（定点 1）", () => {
   it("它抛 = 这一步照旧开着、样子没变、记号还在、历史没变，抛的是它抛的那个；不抛 = 照常落定，交给它的是这一步开头到现在变了什么", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j"), v = new U.JsonStore(wp, "v");
     let s = wp.begin(); j.put(s.pass, [], ["a"], [1]); s.commit();
@@ -147,7 +147,7 @@ describe("lib/undo 第三刀：落定之前的门（定点 1）", () => {
   });
 });
 
-describe("lib/undo JSON：交进来的是抄进去的（第七刀：不冻、原地改）", () => {
+describe("src/document-model/undo JSON：交进来的是抄进去的（第七刀：不冻、原地改）", () => {
   it("交进来之后再改它，里面不变；load 和 put 都是；不是 JSON 的抛", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     const v = { x: [1, { y: 2 }] };
@@ -166,14 +166,14 @@ describe("lib/undo JSON：交进来的是抄进去的（第七刀：不冻、原
   });
 });
 
-describe("lib/undo 合同测试：JSON 只换一小块（第二小段）", () => {
+describe("src/document-model/undo 合同测试：JSON 只换一小块（第二小段）", () => {
   for (const seed of [41, 42, 43, 44, 45, 46]) it(`种子 ${seed}：随机走 800 下，一半的写是字典里放 / 删一格（合规矩的、不合规矩的都有；第七刀第 1 节从 setIn 换过来）`, () => {
     const r = walk([jsonSubject("j", { setIn: true })], seed, 800);
     assert(r.threw > 0, `一下都没抛，不合规矩的那种没测到（${JSON.stringify(r.moves)}）`);
   });
 });
 
-describe("lib/undo 第一刀的账", () => {
+describe("src/document-model/undo 第一刀的账", () => {
   it("③ JSON 的账只随碰过的名字涨：同一个名字一步里写一万次，回到记号照样对", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");
     j.load("a", 0);
@@ -258,7 +258,7 @@ class Voider extends Counter {
     return super.swap(rec);
   }
 }
-describe("lib/undo 第二刀：整条历史作废", () => {
+describe("src/document-model/undo 第二刀：整条历史作废", () => {
   const steps = (wp: U.Workpiece, cs: Counter[], n: number) => { for (let i = 0; i < n; i++) { const s = wp.begin(); for (const c of cs) c.add(s.pass, 1); s.commit(); } };
   it("没有一步开着：每份记录 dispose、历史空、游标 0、字节 0、onVoided 一次；之后照常落定、撤销", () => {
     const wp = new U.Workpiece(), a = new Counter(wp, "a"), b = new Counter(wp, "b");
@@ -335,7 +335,7 @@ function endCheck(h: BlobsH): void {
     if (b instanceof TinyBlob) eq(b.live.size, 0, `小 blob #${h.ids.get(b)} 还有活着的记录`);
   }
 }
-describe("lib/undo 第二刀：Blobs 的合同测试（不带画）", () => {
+describe("src/document-model/undo 第二刀：Blobs 的合同测试（不带画）", () => {
   for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) it(`种子 ${seed}：放、换、拿掉、放回同一个、小 blob 里面写，随机走 600 下`, () => {
     const made: BlobsH[] = [];
     const r = walk([blobsSubject("bl", made)], seed, 600);
@@ -353,7 +353,7 @@ describe("lib/undo 第二刀：Blobs 的合同测试（不带画）", () => {
     assert(flips > 5 && ev > 10 && cf > 3, `对调出错 ${flips}、驱逐 ${ev}、落定失败 ${cf}：有一条没测到`);
   });
 });
-describe("lib/undo 第二刀：Blobs 里面的合同怎么接（定点）", () => {
+describe("src/document-model/undo 第二刀：Blobs 里面的合同怎么接（定点）", () => {
   const setup = () => { const wp = new U.Workpiece(), bl = new U.Blobs(wp, "bl"), t = new TinyBlob(5); bl.load("a", t); return { wp, bl, t }; };
   it("补立记号：先立两个记号再第一次写，回到第 2 个 / 第 1 个都是这一步开头的样子", () => {
     const { wp, t } = setup();
@@ -439,7 +439,7 @@ describe("lib/undo 第二刀：Blobs 里面的合同怎么接（定点）", () =
   });
 });
 
-describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
+describe("src/document-model/undo 合同测试：稠密数组（第三小段）", () => {
   for (const seed of [51, 52, 53, 54, 55, 56, 57, 58]) it(`种子 ${seed}：随机走 800 下（加删行、改格、有没有、加删列、整张进出、不合规矩的写）`, () => {
     const r = walk([arraysSubject("a")], seed, 800);
     assert(r.threw > 0 && (r.moves.commit ?? 0) > 20, JSON.stringify(r));
@@ -495,7 +495,7 @@ describe("lib/undo 合同测试：稠密数组（第三小段）", () => {
   });
 });
 
-describe("lib/undo 合同测试：两个组件挂在同一份工件里（第四小段）", () => {
+describe("src/document-model/undo 合同测试：两个组件挂在同一份工件里（第四小段）", () => {
   for (const seed of [61, 62, 63, 64]) it(`种子 ${seed}：JSON + 稠密数组 + 会抛的计数组件随机走 1200 下`, () => {
     const r = walk([jsonSubject("j", { setIn: true }), arraysSubject("a"), counterSubject("n")], seed, 1200);
     assert(r.flipErrors > 0 && (r.moves.commitFail ?? 0) > 0, JSON.stringify(r));
@@ -507,40 +507,40 @@ describe("lib/undo 合同测试：两个组件挂在同一份工件里（第四�
   });
 });
 
-describe("lib/undo 守卫（第四小段）", () => {
-  it("lib/undo 只 import 自己目录里的文件；里面不出现 guid、etag、asset、paint、policy、save、interrupt、idle、存盘、按键（大小写都算，注释也算；后六个 = 大刀第三刀第 7 节）", async () => {
+describe("src/document-model/undo 守卫（第四小段）", () => {
+  it("src/document-model/undo 只 import 自己目录里的文件；里面不出现 guid、etag、asset、paint、policy、save、interrupt、idle、存盘、按键（大小写都算，注释也算；后六个 = 大刀第三刀第 7 节）", async () => {
     const nfs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
     const bad: string[] = [];
-    for (const f of nfs.readdirSync("lib/undo")) {
-      if (!/\.ts$/.test(f)) { bad.push(`lib/undo/${f}: 不是 .ts`); continue; }
-      const src = nfs.readFileSync(`lib/undo/${f}`, "utf8");
-      for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)) if (!/^\.\/[^/]+\.ts$/.test(m[1])) bad.push(`lib/undo/${f}: import ${m[1]}`);
-      src.split("\n").forEach((l, i) => { const w = /guid|etag|asset|paint|policy|save|interrupt|idle|存盘|按键/i.exec(l); if (w) bad.push(`lib/undo/${f}:${i + 1}: 出现了「${w[0]}」`); });
+    for (const f of nfs.readdirSync("src/document-model/undo")) {
+      if (!/\.ts$/.test(f)) { bad.push(`src/document-model/undo/${f}: 不是 .ts`); continue; }
+      const src = nfs.readFileSync(`src/document-model/undo/${f}`, "utf8");
+      for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)) if (!/^\.\/[^/]+\.ts$/.test(m[1])) bad.push(`src/document-model/undo/${f}: import ${m[1]}`);
+      src.split("\n").forEach((l, i) => { const w = /guid|etag|asset|paint|policy|save|interrupt|idle|存盘|按键/i.exec(l); if (w) bad.push(`src/document-model/undo/${f}:${i + 1}: 出现了「${w[0]}」`); });
     }
     eq(bad.join("\n"), "", "新的撤销库不认识身份、戳、素材、画（施工单第一刀第 4 节），也不认识小表、存盘、按键（第三刀第 7 节：那些住 lib/gesture-policy）");
   });
-  it("第八刀第 6 节第 13 条：lib/undo 里不出现整词小写的 content、gate（commitGate 不算），view 当字段的写法（view: / view?: / .view；preview、TouchView、OldView、isView、报错里的 this view 不算），看法、修改锁（注释也算）", async () => {
+  it("第八刀第 6 节第 13 条：src/document-model/undo 里不出现整词小写的 content、gate（commitGate 不算），view 当字段的写法（view: / view?: / .view；preview、TouchView、OldView、isView、报错里的 this view 不算），看法、修改锁（注释也算）", async () => {
     const nfs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
     const words = (f: string, src: string): string[] => { const out: string[] = []; src.split("\n").forEach((l, i) => { const w = UNDO_WORDS.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); }); return out; };
-    const bad = nfs.readdirSync("lib/undo").filter((f) => /\.ts$/.test(f)).flatMap((f) => words(`lib/undo/${f}`, nfs.readFileSync(`lib/undo/${f}`, "utf8")));
+    const bad = nfs.readdirSync("src/document-model/undo").filter((f) => /\.ts$/.test(f)).flatMap((f) => words(`src/document-model/undo/${f}`, nfs.readFileSync(`src/document-model/undo/${f}`, "utf8")));
     eq(bad.join("\n"), "", "撤销库不认识内容、门、看法、修改锁：那些是上面一层的说法（它只有写的钩子、翻的钩子、落定的钩子）");
     const src = ["// content", "const gate = 1;", "{ view: 1 }", "{ view?: T }", "o.view = 2;", "// 看法", "// 修改锁",
       "wp.commitGate = f;", "const preview = 1;", "type A = TouchView;", "type B = OldView;", "isView(x);", "throw new Error(\"this view: gone\");", "// contents gates", "// Content Gate"].join("\n");
     eq(words("x.ts", src).join("；"), ["content", "gate", "view:", "view?:", ".view", "看法", "修改锁"].map((w, i) => `x.ts:${i + 1}: 出现了「${w}」`).join("；"), "对照：七样各点得出来，后八行不算");
   });
-  it("测试只经 lib/undo/index.ts 用这个库", async () => {
+  it("测试只经 src/document-model/undo/index.ts 用这个库", async () => {
     const nfs = (await import("node:fs" as string)) as { readdirSync(p: string, o?: { recursive: boolean }): string[]; readFileSync(p: string, e: "utf8"): string };
     const bad: string[] = [];
     for (const f of nfs.readdirSync("test", { recursive: true })) {
       if (!/\.(ts|mts|mjs)$/.test(f) || f.includes("node_modules")) continue;
-      for (const m of nfs.readFileSync(`test/${f}`, "utf8").matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)["']([^"'\n]*lib\/undo\/[^"'\n]*)["']/g)) if (!/lib\/undo\/index\.ts$/.test(m[1])) bad.push(`test/${f}: ${m[1]}`);
+      for (const m of nfs.readFileSync(`test/${f}`, "utf8").matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)["']([^"'\n]*document-model\/undo\/[^"'\n]*)["']/g)) if (!/document-model\/undo\/index\.ts$/.test(m[1])) bad.push(`test/${f}: ${m[1]}`);
     }
     eq(bad.join("\n"), "", "合同测试只用公开的面");
   });
 });
 
 // ---- 第二刀第 3 小段：画（摊开着的那一半）----
-describe("lib/undo 第二刀：画的合同测试（摊开着的那一半）", () => {
+describe("src/document-model/undo 第二刀：画的合同测试（摊开着的那一半）", () => {
   // 画的关口（施工单第二刀第 6 节）：「变没变按位置算」过不了合同「只报真不一样的」——内核把净变化为零的写也封成一步
   //   （在已经有图块的层上写一模一样的像素、选区换成同样范围的新对象、加一层再删掉），按位置算就多报、多出一条历史。
   //   这几个种子在 2026-11-22 撞上的正是这一类，写成待办；别的种子照跑。详见施工记录第二刀。
@@ -557,7 +557,7 @@ describe("lib/undo 第二刀：画的合同测试（摊开着的那一半）", (
     paintEndCheck(made[0], eq);
   });
 });
-describe("lib/undo 第二刀：画的定点（摊开着的那一半）", () => {
+describe("src/document-model/undo 第二刀：画的定点（摊开着的那一半）", () => {
   const setup = () => { const wp = new U.Workpiece(), bl = new U.Blobs(wp, "bl"), p = Painting.blank(W, H, OPTS); bl.load("a", p); return { wp, bl, p, k: p.kernel! }; };
   const leaf0 = (p: Painting) => p.kernel!.layerTree!.view().activeId!;
   const paint = (p: Painting, pass: U.WritePass, v = 200) => { const t = p.begin(pass, "pixels"); p.kernel!.layerTiles.putRegion(leaf0(p), 1, 1, 2, 2, new Uint8ClampedArray(16).fill(v)); t.commit(); };
@@ -670,7 +670,7 @@ describe("lib/undo 第二刀：画的定点（摊开着的那一半）", () => {
 });
 
 // ---- 第二刀第 4 小段：画的字节那一半（真的 ora、toBytes、折回摊开、release）+ 混着走 ----
-describe("lib/undo 第二刀：画的定点（字节那一半）", () => {
+describe("src/document-model/undo 第二刀：画的定点（字节那一半）", () => {
   const leavesOf = (p: Painting) => JSON.stringify((printOf(p)[0] as unknown[][]).map((l) => [l[1], l[2]]));   // 名字 + 像素（读回来层的 id 可能重编）
   const mk = (quota?: number) => { const wp = new U.Workpiece(quota ? { quotaBytes: quota } : {}), bl = new U.Blobs(wp, "bl"), p = Painting.blank(W, H, OPTS); bl.load("a", p); return { wp, bl, p }; };
   const leaf = (p: Painting) => p.kernel!.layerTree!.view().activeId!;
@@ -744,7 +744,7 @@ describe("lib/undo 第二刀：画的定点（字节那一半）", () => {
     throws(() => p.release());
   });
 });
-describe("lib/undo 第二刀：混着走（JSON + 数组 + Blobs 里放 RawBytes 和画）", () => {
+describe("src/document-model/undo 第二刀：混着走（JSON + 数组 + Blobs 里放 RawBytes 和画）", () => {
   // 画的关口同上：撞上「净变化为零的写」的种子写成待办（施工记录第二刀）。
   const MIXED_GATE = new Set<number>([45]);
   for (const seed of [41, 42, 43, 44, 45, 46]) (MIXED_GATE.has(seed) ? todo : it)(`种子 ${seed}：400 下${seed % 2 ? "，小额度" : ""}`, () => {
@@ -780,10 +780,10 @@ describe("第五刀之二第 2 段：额度重新估、show、守卫", () => {
       eq(bl.get("big"), undefined);
       h.redo(); eq(bl.get("big")?.memoryBytes(), 1 << 20); }
   });
-  it("第 23 条：lib/undo 里不出现 JSON.stringify、JSON.parse（注释也算）", async () => {
+  it("第 23 条：src/document-model/undo 里不出现 JSON.stringify、JSON.parse（注释也算）", async () => {
     const nfs = (await import("node:fs" as string)) as { readdirSync(p: string): string[]; readFileSync(p: string, e: "utf8"): string };
     const bad: string[] = [];
-    for (const f of nfs.readdirSync("lib/undo")) nfs.readFileSync(`lib/undo/${f}`, "utf8").split("\n").forEach((l, i) => { const w = /JSON\.(stringify|parse)/.exec(l); if (w) bad.push(`lib/undo/${f}:${i + 1}: ${w[0]}`); });
+    for (const f of nfs.readdirSync("src/document-model/undo")) nfs.readFileSync(`src/document-model/undo/${f}`, "utf8").split("\n").forEach((l, i) => { const w = /JSON\.(stringify|parse)/.exec(l); if (w) bad.push(`src/document-model/undo/${f}:${i + 1}: ${w[0]}`); });
     eq(bad.join("\n"), "", "撤销库不进出存储，所以没有 JSON 字符串（第五刀之二第 6 节）");
   });
   it("第 23 条：show 只看类型和开头一小段，不往里走", () => {
@@ -1056,7 +1056,7 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
   });
 });
 
-/** lib/undo 的禁词（第八刀第 6 节第 13 条）：分大小写；content、gate 是整词，view 只拦当字段用的三种写法，报错里的「this view」放过。 */
+/** src/document-model/undo 的禁词（第八刀第 6 节第 13 条）：分大小写；content、gate 是整词，view 只拦当字段用的三种写法，报错里的「this view」放过。 */
 const UNDO_WORDS = /\bcontent\b|\bgate\b|(?<!this )\bview\??:|\.view\b|看法|修改锁/;
 
 // 第五十八刀甲（定义 ai-docs/20261127-rows-only-grow-central-compaction-definition.md 第八节，攻击场景 1–5）——Catsup小弟 2026-11-27
@@ -1097,7 +1097,7 @@ describe("第五十八刀甲：一行的数据只有一个住处（活着在表�
 // 第五十八刀乙（定义第八节，攻击场景 13、14，表这一层）——Catsup小弟 2026-11-27
 
 // 2026-11-28 Claude Fable 5.2：行号的反查（容器自己记「谁指着这一行」）和落定时填洞。随机的那一份在上面的合同测试里（影子照同一条规矩填）。
-describe("行号的反查和落定时填洞（lib/undo/arrays.ts）", () => {
+describe("行号的反查和落定时填洞（src/document-model/undo/arrays.ts）", () => {
   // 三张面、六个角：角 r 属于面 floor(r / 2)；next = 同一张面里另一个角
   const mk = (faces = 3) => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true }), n = faces * 2;

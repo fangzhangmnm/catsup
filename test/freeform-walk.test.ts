@@ -2,14 +2,14 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。edited 同日（大刀第三十六刀）：查吸附那一道真问过几次。只经 document 的口。底座每一下查的三样照旧（照片、规矩、撤到头再重做），
 // 这里多查一样（规矩 ⑥）：没有手势开着时，每样有几何的东西 lib/mesh 都认得出。
 import { describe, it, eq, assert, todo } from "./runner.mjs";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { walkDocument, deepLook, CANCEL_CODES, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
 import { SNAP_SEEN } from "./snap-check.ts";
-import type { Call } from "../lib/undo/index.ts";
-import type { Guid } from "../lib/asset-workpiece/index.ts";
+import type { Call } from "../src/document-model/undo/index.ts";
+import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
 import { meshViewOf } from "../src/freeform/kernel/edit-mesh-on-asset.ts";
 import { openInMemory, snapshotOf, type MeshSnapshot } from "../src/freeform/kernel/edit-mesh-in-memory.ts";
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";

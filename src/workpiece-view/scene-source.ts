@@ -24,8 +24,8 @@
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十三刀）：读的那一半全读实例化物体的表（document.instances(root)），不再 walk；
 //   翻账只开表的账 + 工件的账（摆放的账收掉，统筹 11-26 B）；位置表带 ids、先后 = id 从小到大；pathOf 拿掉。画不画只问 drawn.ts。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加 listEngineHeld——引擎手里的那一份登记进 document 的名单（每个视图一行）。
-import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../../lib/asset-workpiece/index.ts";
-import type { InstanceCursor, InstanceId, InstancedObjects } from "../../lib/expansion/index.ts";
+import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../document-model/asset-workpiece/index.ts";
+import type { InstanceCursor, InstanceId, InstancedObjects } from "../document-model/expansion/index.ts";
 import { whyNotDrawn } from "./drawn.ts";
 import { geometryDigest, placementsDigest, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource } from "../minccino/contract/scene-source.ts";
 
@@ -220,7 +220,7 @@ export class AssetSceneSource implements SceneSource {
   }
 }
 
-/** 名单上的一行（形状照 document 的 derived.add 收的那一个写；新的线里别处不许 import lib/document）。 */
+/** 名单上的一行（形状照 document 的 derived.add 收的那一个写；新的线里别处不许 import src/document-model/document）。 */
 interface HeldRow { rebuild(): void; readonly fault: null; readonly loadBearing: boolean; readonly discard: "anytime"; snapshot(): HeldJson; scratch(): HeldJson }
 /** 引擎手里的那一份进名单（大刀第四十五刀）：一个视图一行，名字带视图（name）。
  *  snapshot = 先叫引擎把账上的拿完（每帧开头那一下），再问它手里每份形状的摘要；

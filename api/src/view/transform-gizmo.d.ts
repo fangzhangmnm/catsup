@@ -1,4 +1,4 @@
-import { type Pt3 } from "../../lib/exact-math/vec3.ts";
+import { type Pt3 } from "../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "./pointer-frame.ts";
 /** 世界里 1 CSS px 有多长（在点 p 那里、沿垂直视线的方向量；投不出来 → null）。老的 src/editor/plane-gizmo.ts 同名函数原样抄。 */
 export declare function worldPerPx(pf: PointerFrame, vp: Viewport, p: Pt3): number | null;

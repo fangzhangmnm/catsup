@@ -1,6 +1,6 @@
-import type { AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
-import { type InstanceId, type InstancedObjects } from "../../../lib/expansion/index.ts";
-import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
+import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import { type InstanceId, type InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { SnapShape } from "../../derived-data/snap-shape/index.ts";
 /** 吸附的世界（第五十五刀「吸附直接读表」，edited 2026-11-27 by Claude Opus 5.5）：这一次摆了哪几份（深度优先、孩子照部件的先后 = walk 的先后；
  *  藏着的一路传下来、没有能吸的样子的不在）、每份能吸的样子（这一次按东西查的，同一样东西几份共用一个）、每份的层级档、上下文的帧。

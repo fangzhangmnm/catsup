@@ -1,10 +1,10 @@
-// src/freeform/tools/layer-points.ts（第四十七刀从 src/tools/ 搬进模块）—— 这一层自由建模几何的点：这一份摆放的矩阵、选区（点 / 边 / 面）→ 点的行号。移动 / 旋转 / 缩放和手柄（handles.ts）共用。
+// src/freeform/tools/layer-points.ts（第四十七刀从 src/interface/tools/ 搬进模块）—— 这一层自由建模几何的点：这一份摆放的矩阵、选区（点 / 边 / 面）→ 点的行号。移动 / 旋转 / 缩放和手柄（handles.ts）共用。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十二刀第 4 步）：从 transform.ts 原样挪出来（手柄要算选区的中心和法向，不另抄一份）。
 // 第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5）：读得懂不懂、面的一圈点问底座的读（meshViewOf），不再自己问 readMesh。
-import type { Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
-import type { ToolCtx } from "../../tools/tool.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
+import type { ToolCtx } from "../../interface/tools/tool.ts";
 
 export type M34 = number[];   // 3×4 行优先
 export const applyM = (m: M34, p: Pt3): Pt3 => ({ x: m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], y: m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], z: m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11] });

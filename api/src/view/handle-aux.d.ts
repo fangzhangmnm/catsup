@@ -1,4 +1,4 @@
-import type { Pt3 } from "../../lib/exact-math/vec3.ts";
+import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import type { AuxItem } from "../look/aux.ts";
 import type { XformGizmoGeom } from "./transform-gizmo.ts";
 /** 手柄的几样东西：不给 parts = 全画（移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心）。 */

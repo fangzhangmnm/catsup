@@ -1,11 +1,11 @@
-// 数据层 lib/binary-layout：按范围读的 zip、一段一段写的 zip、来源 / 去处、I64、垫齐（第 2 集刀 3 第二段乙前一半）。
+// 数据层 src/utilities/binary-layout：按范围读的 zip、一段一段写的 zip、来源 / 去处、I64、垫齐（第 2 集刀 3 第二段乙前一半）。
 // created 2026-11-17 by Claude Opus 5.5（Catsup小弟）。提案 ai-docs/20261117-episode2-segment-b-proposal.md 第三节、7.2、7.3、12.2。
 // 这一层自己的口子。（工程文件那一层的第 78–84 条原来在 file-format-attacks 里，大刀第零刀跟着上一代的格式库删了。）
 import { describe, it, eq, assert } from "./runner.mjs";
 import {
   SourceReadError, ZipReader, ZipWriter, blobSource, crc32, memorySink, memorySource, readSafetensors, writeSafetensors,
   type ByteSource, type Tensor, type ZipCodec,
-} from "../lib/binary-layout/index.ts";
+} from "../src/utilities/binary-layout/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
 
 const enc = new TextEncoder();
@@ -45,7 +45,7 @@ async function build(codec: ZipCodec = nodeZipCodec): Promise<Uint8Array> {
   return sink.bytes();
 }
 
-describe("lib/binary-layout · 按范围读、一段一段写的 zip", () => {
+describe("src/utilities/binary-layout · 按范围读、一段一段写的 zip", () => {
   it("CRC-32 的公开标准校验值：\"123456789\" → CBF43926；空 → 0（第三十五节：不靠外部工具）", () => {
     eq(crc32(enc.encode("123456789")).toString(16), "cbf43926");
     eq(crc32(new Uint8Array(0)), 0);
@@ -228,7 +228,7 @@ describe("lib/binary-layout · 按范围读、一段一段写的 zip", () => {
   });
 });
 
-describe("lib/binary-layout · safetensors 的 I64 和垫齐", () => {
+describe("src/utilities/binary-layout · safetensors 的 I64 和垫齐", () => {
   it("I64 存得进读得回（BigInt64Array）；排在 F64 前面（官方库的排法）", () => {
     const t = new Map<string, Tensor>([
       ["a.f", { dtype: "F64", shape: [2], data: new Float64Array([1.5, -2]) }],

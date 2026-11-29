@@ -1,14 +1,14 @@
 // test/naive-explanations.ts —— 四样解释的笨办法（小刀「四样解释各挂一处对照」；施工单 ai-docs/20261121-big-knife-workorder.md 最后一节）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 照契约页 ai-docs/20261124-yuanying-api-contract.md「各层的解释」和各自文件开头的话写，不调被测的那一份、也不调它底下的小函数：
-//   什么算一个引用（lib/dependency/refs.ts 开头）/ 什么算一个认得出的部件（lib/expansion/parts-read.ts 开头）/
-//   部件盖过之后的值（lib/expansion/index.ts effectiveProperty 的说明）/ 物体怎么展开（lib/expansion/index.ts 开头和 ExpandedObject 各栏）。
-// 唯一借的：单个部件的摆放读成旋转、缩放、平移 = lib/expansion/placement.ts 的 placementOf（施工单允许；它不在这四样里）。往下乘、往下传自己写。
+//   什么算一个引用（src/document-model/dependency/refs.ts 开头）/ 什么算一个认得出的部件（src/document-model/expansion/parts-read.ts 开头）/
+//   部件盖过之后的值（src/document-model/expansion/index.ts effectiveProperty 的说明）/ 物体怎么展开（src/document-model/expansion/index.ts 开头和 ExpandedObject 各栏）。
+// 唯一借的：单个部件的摆放读成旋转、缩放、平移 = src/document-model/expansion/placement.ts 的 placementOf（施工单允许；它不在这四样里）。往下乘、往下传自己写。
 // 公共乱走（test/document-walk-kit.ts）每一下之后挂一次 explainCheck；覆盖到哪些情况记在 NAIVE_SEEN（报「没碰到」用）。
-import type { AssetReader } from "../lib/asset-workpiece/index.ts";
-import { eachRefIn } from "../lib/dependency/index.ts";
-import { partsOf, effectiveProperty, walk, type ExpandedObject } from "../lib/expansion/index.ts";
-import { placementOf } from "../lib/expansion/placement.ts";
+import type { AssetReader } from "../src/document-model/asset-workpiece/index.ts";
+import { eachRefIn } from "../src/document-model/dependency/index.ts";
+import { partsOf, effectiveProperty, walk, type ExpandedObject } from "../src/document-model/expansion/index.ts";
+import { placementOf } from "../src/document-model/expansion/placement.ts";
 
 type V = unknown;
 type Dict = { readonly [k: string]: V };

@@ -1,4 +1,4 @@
-import type { Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { PointerFrame, Ray, Viewport } from "../../view/pointer-frame.ts";
 import { type SnapWorld } from "../snap/world.ts";
 import { type ScreenIndex } from "../snap/screen-index.ts";

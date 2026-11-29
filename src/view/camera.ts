@@ -11,10 +11,10 @@
 //   **height + aspect 老 GL 约定**（user 2026-09-06）：相机只由「竖直量 + 视口宽高比」定义——透视=fovY（gluPerspective 的 fovy），
 //   正交=halfH；横向永远 = 竖直量 × aspect。吸附 ε 因此以视口高度为分母（solver.epsScale），≡ fovY 的角度分数。
 
-import { type Pt3, type Xform, add3, applyDir, applyPt, cross3, dot3, normalize3, pointInRing, scale3, sub3 } from "../../lib/exact-math/vec3.ts";
+import { type Pt3, type Xform, add3, applyDir, applyPt, cross3, dot3, normalize3, pointInRing, scale3, sub3 } from "../utilities/exact-math/vec3.ts";
 
 import type { PointerFrame, Ray, ScreenPt, Viewport } from "./pointer-frame.ts";
-import { atan2, cos, hypot, sin, tan } from "../../lib/exact-math/index.ts";
+import { atan2, cos, hypot, sin, tan } from "../utilities/exact-math/index.ts";
 export type { Viewport } from "./pointer-frame.ts";
 export type Projection = "ortho" | "persp";
 

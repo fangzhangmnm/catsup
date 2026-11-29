@@ -1,15 +1,15 @@
 // src/view/transform-gizmo.ts —— 操纵手柄的几何和拾取（纯数学、零 DOM）：三根箭头 = 沿手柄的 X / Y / Z 移动，三个环 = 绕它们转，轴上 / 平面 / 等比缩放块。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十二刀「操纵手柄」第 2 步；施工单 ai-docs/20261121-big-knife-workorder.md 那一节）。
 // 从老的 src/editor/transform-gizmo.ts 搬进新的线（老文件不动，老程序清掉时删）：照第四十刀的做法，只换了来源——
-//   向量从 lib/exact-math/vec3.ts、指针帧从新的线自己的 src/view/pointer-frame.ts、射线和平面 / 轴的交从 src/view/camera.ts；
+//   向量从 src/utilities/exact-math/vec3.ts、指针帧从新的线自己的 src/view/pointer-frame.ts、射线和平面 / 轴的交从 src/view/camera.ts；
 //   worldPerPx 从老的 src/editor/plane-gizmo.ts 原样抄进这里（手柄只用到它这一个）。算法、常数、名字一字不改。
 // 老文件头上的话（user 2026-10-25「或者其实scale改名就是move rotate scale全家？我们没必要学sketchup的麻烦的地方」「以后有move rotate了也这样」= 和缩放柄一样透视画、埋在几何里也点得中）：
 // 尺寸按屏幕像素定（不随缩放变）；坐标一律世界系。画在 src/view/handle-aux.ts（辅助几何 → 画风表 translateAux）。
-import { type Pt3, add3, cross3, dot3, normalize3, scale3, sub3 } from "../../lib/exact-math/vec3.ts";
+import { type Pt3, add3, cross3, dot3, normalize3, scale3, sub3 } from "../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "./pointer-frame.ts";
 import { closestOnAxis, rayPlane } from "./camera.ts";
 import { XG_ARROW_PX, XG_ARROW_START_PX, XG_SCALE_PX, XG_CUBE_PX, XG_RING_PX, XG_PLANE_PX, XG_PLANE_HALF_PX } from "../controller/feel.ts";   // 像素数值住手感表
-import { atan2, cos, hypot, sin } from "../../lib/exact-math/index.ts";
+import { atan2, cos, hypot, sin } from "../utilities/exact-math/index.ts";
 
 /** 世界里 1 CSS px 有多长（在点 p 那里、沿垂直视线的方向量；投不出来 → null）。老的 src/editor/plane-gizmo.ts 同名函数原样抄。 */
 export function worldPerPx(pf: PointerFrame, vp: Viewport, p: Pt3): number | null {

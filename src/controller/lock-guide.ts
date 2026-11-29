@@ -16,7 +16,7 @@
 
 import type { AxisConstraint } from "./axis-constraint.ts";
 import { frameAxisOf } from "./axis-apply.ts";
-import { hypot } from "../../lib/exact-math/index.ts";
+import { hypot } from "../utilities/exact-math/index.ts";
 
 export interface V3 { readonly x: number; readonly y: number; readonly z: number }
 export type LockAxisId = "x" | "y" | "z";

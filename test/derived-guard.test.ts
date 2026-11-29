@@ -1,6 +1,6 @@
 // test/derived-guard.test.ts —— 大刀第十六刀测试第 7 条：守卫（施工单 ai-docs/20261121-big-knife-workorder.md「第十六刀」第 6 节第 7 条）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 4 段）。读源码（lib、src、scripts 里不是 .test.ts 的文件；注释也算）+ 两张真图。
-// 三条：lib/derived 只 import lib/undo 的类型；算差那一族的名字不回来；两张图上没有 settled、now。上一代 lib/workpiece 第三十一刀删了，没有例外。
+// 三条：src/document-model/derived 只 import src/document-model/undo 的类型；算差那一族的名字不回来；两张图上没有 settled、now。上一代 lib/workpiece 第三十一刀删了，没有例外。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 3 段）：「纯数值」那一族（mayChangeRefs、endsInRef、isPlainVal）也不回来；账上的每一条只有 at、children。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { wired } from "./ref-walk-kit.ts";
@@ -34,19 +34,19 @@ const wordsIn = (src: string) => GONE.filter(([re]) => re.test(src)).map(([, w])
 const twoMoments = (o: object) => ["settled", "now"].filter((k) => k in o);
 
 describe("大刀第十六刀测试第 7 条：守卫（带对照）", () => {
-  it("lib/derived 只 import lib/undo 的类型", () => {
-    const files = sources("lib/derived");
-    assert(files.includes("lib/derived/index.ts"), "扫到了");
+  it("src/document-model/derived 只 import src/document-model/undo 的类型", () => {
+    const files = sources("src/document-model/derived");
+    assert(files.includes("src/document-model/derived/index.ts"), "扫到了");
     for (const f of files) eq(J(badImports(fs.readFileSync(f, "utf8"))), "[]", f);
-    eq(J(badImports(`import type { JsonTouched } from "../undo/index.ts";\nimport type {\n  Json,\n} from "../undo/json.ts";`)), "[]", "对照：lib/undo 的类型（单行、多行）");
-    eq(badImports(`import { JsonStore } from "../undo/index.ts";`).length, 1, "对照：lib/undo 的值");
+    eq(J(badImports(`import type { JsonTouched } from "../undo/index.ts";\nimport type {\n  Json,\n} from "../undo/json.ts";`)), "[]", "对照：src/document-model/undo 的类型（单行、多行）");
+    eq(badImports(`import { JsonStore } from "../undo/index.ts";`).length, 1, "对照：src/document-model/undo 的值");
     eq(badImports(`import type { Guid } from "../asset-workpiece/index.ts";`).length, 1, "对照：别的库的类型");
     eq(badImports(`import "../undo/index.ts";`).length, 1, "对照：只为副作用");
     eq(badImports(`const m = await import("../undo/index.ts");`).length, 1, "对照：动态的");
   });
   it("lib、src、scripts 里没有 jsonDiff、refChanges、unpublished、partsOfOwner、mayChangeRefs、endsInRef、isPlainVal（注释也算）", () => {
     const files = sources("lib", "src", "scripts");
-    assert(files.includes("lib/undo/json.ts") && files.includes("lib/asset-workpiece/index.ts") && files.includes("lib/expansion/part-commands.ts"), "扫到了");
+    assert(files.includes("src/document-model/undo/json.ts") && files.includes("src/document-model/asset-workpiece/index.ts") && files.includes("src/document-model/expansion/part-commands.ts"), "扫到了");
     for (const f of files) eq(J(wordsIn(fs.readFileSync(f, "utf8"))), "[]", f);
     eq(J(wordsIn("a.jsonDiff((at) => n++); const r = refChanges(c, reader);")), J(["jsonDiff", "refChanges"]), "对照：用它");
     eq(J(wordsIn("// 照旧问 changes(\"unpublished\")；partsOfOwner 现编一张")), J(["unpublished", "partsOfOwner"]), "对照：注释里");

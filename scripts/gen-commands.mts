@@ -2,14 +2,14 @@
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）。
 // 照登记册的 list() 写：一条命令一节——名字、组、说明、每个参数的样子和可不可省。生成物，不手改，提交进仓；
 // 测试（test/command-replay.test.ts）拿 commandsPage() 重新生成一遍和仓里那一份比，不一样 = 红（清单过期，重跑：node scripts/gen-commands.mts）。
-// 登记哪几家的命令：照 lib/document 自带的登记单（STANDARD_REGISTRATIONS），以后加一家加在那里。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 4 段）：多一家底层命令（lib/asset-commands）；按级分两段，底层在前（施工单第二十刀第 5 节第 5 条）；
+// 登记哪几家的命令：照 src/document-model/document 自带的登记单（STANDARD_REGISTRATIONS），以后加一家加在那里。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 4 段）：多一家底层命令（src/document-model/asset-commands）；按级分两段，底层在前（施工单第二十刀第 5 节第 5 条）；
 //   一条命令一节降成三级标题；页首的样子说明改成十种（union、list 的「可以空」）。
-// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 4 段）：登记哪几家照 lib/document 的 STANDARD_REGISTRATIONS（不再另抄一份）；
-//   多第三段「历史（2 条）」，从 lib/document 的 HISTORY_ACTIONS 来（施工单第二十一刀第 3 节）。
-import { CommandRegistry, type CommandInfo, type Param, type Shape } from "../lib/command-registry/index.ts";
-import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
-import { HISTORY_ACTIONS, STANDARD_REGISTRATIONS } from "../lib/document/index.ts";
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 4 段）：登记哪几家照 src/document-model/document 的 STANDARD_REGISTRATIONS（不再另抄一份）；
+//   多第三段「历史（2 条）」，从 src/document-model/document 的 HISTORY_ACTIONS 来（施工单第二十一刀第 3 节）。
+import { CommandRegistry, type CommandInfo, type Param, type Shape } from "../src/document-model/command-registry/index.ts";
+import type { AssetWriter } from "../src/document-model/asset-workpiece/index.ts";
+import { HISTORY_ACTIONS, STANDARD_REGISTRATIONS } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 第三十刀：自由建模那一家（不在标准登记里，命令照样进清单）
 
 export const OUT = "api/commands.md";

@@ -4,10 +4,10 @@
 // 假表记：每样东西每张表——活着几行、每一列在活着的行上加起来是多少（optional 的列只加有值的、另记有值的行数）；每样东西的字节——格式、多长、加起来是多少。
 // 照账补：subscribeChanges({ tables: true, blob: true })，只重算账上报到的：表报到整张 / 行 / 列变了 = 那张整张重算；只报到几列 = 只重算那几列（所以漏报一列就对不上）。
 // scratch 从读的面从头算。字节只认 RangedBytes（read）和 RawBytes（bytes）这两种当场读得出来的；别的记 [格式, "?"]。
-import { Derived } from "../lib/derived/index.ts";
-import { RangedBytes, RawBytes, type ArrayTable, type Call, type ColumnSpec, type Json, type WorkpieceBlob } from "../lib/undo/index.ts";
-import type { AssetTouched } from "../lib/asset-workpiece/index.ts";
-import type { Document, Registration, DerivedSource } from "../lib/document/index.ts";
+import { Derived } from "../src/document-model/derived/index.ts";
+import { RangedBytes, RawBytes, type ArrayTable, type Call, type ColumnSpec, type Json, type WorkpieceBlob } from "../src/document-model/undo/index.ts";
+import type { AssetTouched } from "../src/document-model/asset-workpiece/index.ts";
+import type { Document, Registration, DerivedSource } from "../src/document-model/document/index.ts";
 import { look, type WalkAction } from "./document-walk-kit.ts";
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

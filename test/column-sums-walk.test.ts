@@ -1,9 +1,9 @@
 // test/column-sums-walk.test.ts —— 大刀第二十三刀第 5 节第 4 条：跟着表和字节走的假表 TestColumnSums 进公共随机走。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十三刀第 3 段）。只经 document 的口（+ 两个测试工具箱）。
-// 容器的账故意漏一种（回到记号不记、视图失效后不报、swap 不记……）要改 lib/undo，常驻测试里做不了：那几处用弄坏去跑，红几处记在施工记录。
+// 容器的账故意漏一种（回到记号不记、视图失效后不报、swap 不记……）要改 src/document-model/undo，常驻测试里做不了：那几处用弄坏去跑，红几处记在施工记录。
 // 这里的对照 = 假表自己写错（只报到几列时不重算 / 字节报到了不重算），底座照样红、错里点得出 TestColumnSums。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../lib/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapShapes 由它的注册单登
 import { walkDocument } from "./document-walk-kit.ts";
 import { COLUMN_SUMS_ACTIONS, columnSums, lockLeaks, lowCall, type ColumnSumsBug } from "./column-sums-kit.ts";

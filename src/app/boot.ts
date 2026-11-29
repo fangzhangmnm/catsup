@@ -1,7 +1,7 @@
 // src/app/boot.ts —— 新的总接线（大刀第三十九刀「页面起来」）：老的 src/app/main.ts、session.ts 不改、不进编译，产品的入口换成这一个文件。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十九刀」。
 // 它是最上面把 document 递进去的那一处（和开发页 scripts/engine-view/main.ts 同一个角色；户口守卫「document 是唯一装配口」只点名放过这一个文件）。
-// 别的零件（界面的同步点 ui-sync.ts、手势路由 pointer-route.ts、工作台 src/workbench）都只吃这里递进去的东西。
+// 别的零件（界面的同步点 ui-sync.ts、手势路由 pointer-route.ts、工作台 src/interface/workbench）都只吃这里递进去的东西。
 //
 // 界面没重写（user 1.707）：长什么样、点了做什么照老的（index.html 的骨架、样式、图标、字原样）；变的是每个零件的数据从哪来、怎么知道变了（user 1.711）：
 //   界面不「拿东西」（user 1.709 / 1.710）：每个零件开 cursor，在同步点（startUiLoop 每一帧）取，只改变了的那一块。没有零件拿 reader 走整份数据、没有每帧问「现在是什么」再比。
@@ -19,30 +19,30 @@
 //   这一步在撤销历史里：撤到头会把编辑器场景一起撤掉，页面就坏了——持久化那一刀开文件不进历史，这一处跟着没了（第三十九刀报告里写明）。
 // 这一刀没接、在页面上藏起来的（不删）：☰、保存、工作台下拉、右上视图挂件、版本号；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../lib/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../document-model/document/index.ts";
 import { assetAtPath, readEditorScene } from "../../lib/editor-scene/index.ts";
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
 import { HeldSelectionMarks } from "../workpiece-view/selection-marks.ts";
-import { selectionView } from "../select/index.ts";
+import { selectionView } from "../systems/select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { translateAux, type AuxColor, type AuxItem } from "../look/aux.ts";
 import { handleAux } from "../view/handle-aux.ts";
-import { handleDraw } from "../tools/handles.ts";
+import { handleDraw } from "../interface/tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
 import { openSnapCache } from "../systems/snap/cache.ts";
-import { openToolBase, type PointerInput } from "../tools/base.ts";
-import type { Device } from "../tools/tool.ts";
-import { TOOLS as BASE_TOOLS } from "../tools/index.ts";
+import { openToolBase, type PointerInput } from "../interface/tools/base.ts";
+import type { Device } from "../interface/tools/tool.ts";
+import { TOOLS as BASE_TOOLS } from "../interface/tools/index.ts";
 import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_LABELS } from "../controller/placement.ts";
 import { toolFace } from "../controller/tool-faces.ts";
 import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.ts";
 import type { Tool as ToolId } from "../controller/ids.ts";
 import { attachGestures, type RouteTarget, type ToolPointer } from "./pointer-route.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
-import { openWorkbench } from "../workbench/index.ts";
-import { EDITOR_CAMERA, MODE, SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../workbench/keys.ts";
+import { openWorkbench } from "../interface/workbench/index.ts";
+import { EDITOR_CAMERA, MODE, SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
 import { optionRow, withOption } from "../controller/tool-config.ts";
 import { toolStripPart } from "./tool-strip.ts";
 import { selectionShape } from "../controller/tool-config.ts";

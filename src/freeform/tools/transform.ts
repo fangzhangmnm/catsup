@@ -1,4 +1,4 @@
-// src/freeform/tools/transform.ts —— 自由建模图元的移动、旋转、缩放（大刀第三十八刀；第四十七刀从 src/tools/ 搬进模块，手柄的原点和轴照「甲」由这里交）。交出去的命令 = mesh.transformPoints（一步撤销）。
+// src/freeform/tools/transform.ts —— 自由建模图元的移动、旋转、缩放（大刀第三十八刀；第四十七刀从 src/interface/tools/ 搬进模块，手柄的原点和轴照「甲」由这里交）。交出去的命令 = mesh.transformPoints（一步撤销）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。规矩照老的 src/editor/tools/mesh-transform.ts、selecting.ts 搬，一条不改；只重写碰数据的那一半：
 //   · 不推断：过变换中心（抓住的点）、垂直于按下那条视线的平面上相对拖（controller/lock-drag.ts dragDelta，原样）；
 //   · 锁：底座给的 AxisConstraint，移动 / 旋转 / 缩放各自的读法（controller/axis-apply.ts moveLock / rotateLock / scaleLock，原样）；
@@ -14,21 +14,21 @@
 //   · 操纵手柄（大刀第四十二刀；底座管，handles.ts）：按在把手上 = ctx.grip——不拾取、动选区，抓的点 = 选区中心；
 //     锁的先后照老的：X / Y / Z 键的锁 > 这一下按着的把手（那根轴 / 那个面）> 不锁；中心把手 = 这把工具的默认做法（移动 = 随手拖、旋转 = 绕视线、缩放 = 等比）。
 //     三把都接上（第 4 步移动、第 5 步旋转 / 缩放）；量法和不按把手时一样，只是锁换成了把手给的那根轴 / 那个面。
-import type { Call } from "../../../lib/undo/index.ts";
-import { POINT_POSITION_PER_METER as MICRO } from "../../../lib/units/index.ts";
+import type { Call } from "../../document-model/undo/index.ts";
+import { POINT_POSITION_PER_METER as MICRO } from "../../utilities/units/index.ts";
 import { type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
-import { areaSelectGesture } from "../../tools/area-select.ts";
-import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../../lib/exact-math/vec3.ts";
-import { clickCalls } from "../../select/index.ts";
+import { areaSelectGesture } from "../../interface/tools/area-select.ts";
+import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
+import { clickCalls } from "../../systems/select/index.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock, rotateLock, scaleLock } from "../../controller/axis-apply.ts";
 import { parseQuantity } from "../../controller/units.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
-import { axisNameOf, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../tools/tool.ts";
-import { atan2, cos, hypot, sin } from "../../../lib/exact-math/index.ts";
-import { seededRandom } from "../../../lib/exact-math/random.ts";
+import { axisNameOf, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
+import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
+import { seededRandom } from "../../utilities/exact-math/random.ts";
 /** 随机衰减的种子：写死一个数（每次变换都从它开始；要换花样以后可以做成工具选项）。 */
 const RANDOM_FALLOFF_SEED = 0x5eed;
 

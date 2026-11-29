@@ -13,7 +13,7 @@
 //   · 坐标是米（表里存微米，读出来 / 1e6），所以容差（Q = 1e-6 m 的量化格）和老的一样。
 // 没搬的：eye（朝着眼睛）——命令从来不给（老的命令传 null）；桥接——这条命令走不到（选两圈就拒绝）。
 import type { EditMesh, MeshComment, MeshView } from "../kernel/edit-mesh.ts";
-import { atan2, hypot } from "../../../lib/exact-math/index.ts";
+import { atan2, hypot } from "../../utilities/exact-math/index.ts";
 const sq = (v: number): number => v * v;   // 平方用乘法：`x ** 2` 和 Math.pow 一样是引擎近似，规范不保证逐位
 
 type Pt3 = { readonly x: number; readonly y: number; readonly z: number };

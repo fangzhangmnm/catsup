@@ -1,10 +1,10 @@
 // test/binary-layout/zip64-kit.ts —— zip64 测试用的工具（不是测试；施工单第三十七节）。
 // created 2026-11-18 by Claude Opus 5.5（Catsup小弟）
 // > as-of 2026-11-18（foundation-1，第三十七节；稀疏文件和造大包的挪去一次性的验收脚本，不进仓）
-// · inspect：照 APPNOTE 自己写的拆包器，不用 lib/binary-layout/zip.ts 的代码：老的结尾记录、zip64 的定位和结尾记录、中央目录每一项（原样的 32 位字段 + extra 块 + 照规范解出来的值）、
+// · inspect：照 APPNOTE 自己写的拆包器，不用 src/utilities/binary-layout/zip.ts 的代码：老的结尾记录、zip64 的定位和结尾记录、中央目录每一项（原样的 32 位字段 + extra 块 + 照规范解出来的值）、
 //   每个本地头。拿它对「写出来的形状是不是我们说的那样」。
 // · expectShape：给定写的时候的条目和门槛，每一份记录该长什么样（哪几项写满、扩展里带哪几个、解开要哪一版、有没有 zip64 的结尾），和 inspect 的对。
-import type { ByteSource, ZipEntryInfo } from "../../lib/binary-layout/index.ts";
+import type { ByteSource, ZipEntryInfo } from "../../src/utilities/binary-layout/index.ts";
 
 const F16 = 0xffff, F32 = 0xffffffff;
 const dv = (b: Uint8Array): DataView => new DataView(b.buffer, b.byteOffset, b.byteLength);

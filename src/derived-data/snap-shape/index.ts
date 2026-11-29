@@ -12,8 +12,8 @@
 //   · 下标只在这一份里有意思；往外交的是 ElementRef（asset + domain + 行号）。
 //   · 面的平面：法向 = 环的绕向（Newell），过形心；planar = 环上每个点离这个平面都在 coplanarTol 之内。
 //   · 没有洞、没有圆心这两列（新的几何里还没有）。
-import type { AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
-import type { Json } from "../../../lib/undo/index.ts";
+import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 
 export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number }

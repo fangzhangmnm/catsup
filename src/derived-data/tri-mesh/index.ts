@@ -20,8 +20,8 @@
 //
 // 读的人只有一个问法 get(g)（外加别人拍「从头算的」照片用的 fresh(g)）。问到才补，不问不花。
 // 交出去的东西（DerivedTriMesh）下一次写表之后就可能被原地改掉：拿到就用，不留着。
-import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../../lib/asset-workpiece/index.ts";
-import type { Json } from "../../../lib/undo/index.ts";
+import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, type DerivedDataList } from "../base.ts";
 
 /** 一样网格切好的样子。数组照表的行号排（点、面），一张面的东西在它自己那一段里。只读。 */

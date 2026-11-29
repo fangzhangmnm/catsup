@@ -7,11 +7,11 @@
 // 原子经一条只在这里登记的测试命令 atomtest.step 跑（产品里没有这条命令；一下 2–6 个原子）；随机挑的原子和公共乱走的 mesh.* 命令、底层命令掺着走。
 //   第四十一刀（底座补齐）开头加一道：④ mesh.addPrimitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
 import { describe, it, eq, assert, todo } from "./runner.mjs";
-import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../lib/document/index.ts";
-import { memoryFiles } from "../lib/catsup-file/index.ts";
-import type { AssetReader, AssetWriter, Guid } from "../lib/asset-workpiece/index.ts";
-import type { CommandRegistry } from "../lib/command-registry/index.ts";
-import type { Call } from "../lib/undo/index.ts";
+import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
+import { memoryFiles } from "../src/document-model/catsup-file/index.ts";
+import type { AssetReader, AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
+import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
+import type { Call } from "../src/document-model/undo/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { ADJACENCY_COLUMNS } from "../src/freeform/adjacency.ts";   // 第 62 刀：三圈不是真相，翻两次只比真相（三圈对不对由名单那一行的从头建来比）
@@ -20,12 +20,12 @@ import { openEditMesh, ATOMS, meshViewOrWhy, type MeshGlue } from "../src/freefo
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
-import { seededRandom } from "../lib/exact-math/random.ts";
+import { seededRandom } from "../src/utilities/exact-math/random.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const GEO = ["point", "corner", "face", "edge"] as const;
 const sorted = (xs: readonly number[]) => [...xs].sort((a, b) => a - b);
-const mulberry = seededRandom;   // 随机数只有一个来源（lib/exact-math/random.ts）
+const mulberry = seededRandom;   // 随机数只有一个来源（src/utilities/exact-math/random.ts）
 const liveRows = (r: AssetReader, g: Guid, d: string): number[] => { const t = r.table(g, d), out: number[] = []; if (t) for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
 /** 表的全部内容（含 has），比「一格没动」「翻两次一样」用。 */
 const snap = (r: AssetReader, g: Guid) => J(GEO.map((d) => { const t = r.table(g, d); return t ? [d, t.end, Array.from({ length: t.end }, (_, i) => t.alive(i) ? 1 : 0), t.columns().filter((c) => !ADJACENCY_COLUMNS.includes(`${d}.${c.name}`)).map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) && Array.from(t.has(c.name)!)])] : [d]; }));

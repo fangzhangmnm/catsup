@@ -13,7 +13,7 @@
 // 照搬下来 Blender 也有的：角度上限封顶在 90 度；先并面、再去点，去点时每去一个重新量它两头的点。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
 import { angle, faceNormal, loopsOfEdge } from "./dissolve.ts";
-import { cos, hypot } from "../../../lib/exact-math/index.ts";
+import { cos, hypot } from "../../utilities/exact-math/index.ts";
 
 type V3 = readonly [number, number, number];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

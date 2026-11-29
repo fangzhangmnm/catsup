@@ -1,4 +1,4 @@
-import { acos, asin } from "../../../lib/exact-math/index.ts";
+import { acos, asin } from "../../utilities/exact-math/index.ts";
 // src/freeform/ops/bevel-math.ts —— 倒角用的几何小函数：照 Blender 4.5.0 的 blenlib（math_geom.cc、math_vector）逐个搬，名字后面注着原名。
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 51 件：倒角全量照 Blender 的 bmesh_bevel.cc）。
 // 数一律 double（Blender 是 float；这里不模仿 float 的舍入）。三维向量 = 长度 3 的普通数组，函数都交回新数组、不改参数（标了 InPlace 的除外）。

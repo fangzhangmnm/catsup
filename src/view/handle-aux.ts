@@ -3,10 +3,10 @@
 // 内容从老的两处原样合过来（老文件不动）：src/editor/overlay-lines.ts「变换 gizmo 的线」（三根箭杆 + 三个环）、
 //   src/editor/overlay.ts「变换 gizmo 的实心小件」（箭头锥 / 轴上缩放块 / 等比块 / 中心点 / 平面片）。id、角色、颜色角色、比例一字不改；
 //   RGB = XYZ（gizmoX / Y / Z，不跟画风走），悬停 / 拖着的那个 = gizmoHot。线宽、深度、叠放次序都归画风表那一行，这里不写。
-import type { Pt3 } from "../../lib/exact-math/vec3.ts";
+import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
 import type { XformGizmoGeom } from "./transform-gizmo.ts";
-import { cos, sin } from "../../lib/exact-math/index.ts";
+import { cos, sin } from "../utilities/exact-math/index.ts";
 
 /** 手柄的几样东西：不给 parts = 全画（移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心）。 */
 export type HandlePart = "arrows" | "rings" | "cubes" | "planes" | "center";

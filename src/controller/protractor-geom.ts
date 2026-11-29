@@ -3,8 +3,8 @@
 //   angleAbout、axisAlignAngle 两个函数和 axisAlignAngle 的默认窗 PROT_SNAP_DEG（统筹 11-26：拷，不搬；照 ids.ts、unit-systems.ts 的办法）。
 //   老文件一个字不动、老程序照旧用它；老的那一份老程序清掉时删。和老的只差一处：坐标架的类型（老的引 src/scene/xform.ts 的 Frame）
 //   这里写成只要 x / y / z 三根轴的结构类型，函数只读这三根，不多引一个文件。
-import { add3, cross3, dot3, normalize3, scale3, sub3, type Pt3 } from "../../lib/exact-math/vec3.ts";
-import { atan2, cos, hypot, sin } from "../../lib/exact-math/index.ts";
+import { add3, cross3, dot3, normalize3, scale3, sub3, type Pt3 } from "../utilities/exact-math/vec3.ts";
+import { atan2, cos, hypot, sin } from "../utilities/exact-math/index.ts";
 
 type Frame = { readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 };
 

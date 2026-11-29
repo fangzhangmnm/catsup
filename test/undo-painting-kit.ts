@@ -1,6 +1,6 @@
 // test/undo-painting-kit.ts —— 画（src/paint-blob/painting.ts）给合同测试用的 subject（大刀第二刀第 5 节；不叫 .test.ts 的工具文件）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）。
-// 只经 lib/undo/index.ts 和 src/paint-blob/painting.ts；写明的例外两处：① node 里的 zip / XML 垫片（照 test/paint-save-kit.ts）；
+// 只经 src/document-model/undo/index.ts 和 src/paint-blob/painting.ts；写明的例外两处：① node 里的 zip / XML 垫片（照 test/paint-save-kit.ts）；
 //   ② 造选区要内核的 Selection 类（内核的选区组件只收现成的 Selection，没有别的公开造法）。
 // 随机写 = 放一张空画、放一份原样字节、拿掉、放回同一个、加删图层、往一层里写一块像素（可选：写一块和原来一模一样的）、改选区（一半用只动看法的令牌）、
 //   只动看法的令牌改了像素（预期抛、画没变）、绕过包装直接开内核的令牌（预期抛）。用内核公开的写口，不用笔刷引擎。
@@ -8,7 +8,7 @@
 // 影子：写成功之后，被写的那张画的那一份照内核现在的样子重拍（写本身对不对是内核的事；这里验的是历史）；别的画的影子不动。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
-import * as U from "../lib/undo/index.ts";
+import * as U from "../src/document-model/undo/index.ts";
 import { Painting, type PaintingOpts } from "../src/paint-blob/painting.ts";
 import { Selection } from "../src/paint/kernel/src/backend/selection.ts";
 import type { Subject } from "./undo-contract.ts";

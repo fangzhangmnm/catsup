@@ -1,14 +1,14 @@
 // test/catsup-file-format.test.ts —— 文件库的排版：手写的单个文件对字节（大刀第五刀第 2 段；定义 = 施工单第五刀第 4 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 2 段）。
-// 写明的一处例外：这一段只有排版，还没有打开 / 钉的面，所以直接 import lib/catsup-file/format.ts（不是 index.ts）。
+// 写明的一处例外：这一段只有排版，还没有打开 / 钉的面，所以直接 import src/document-model/catsup-file/format.ts（不是 index.ts）。
 //   第 4 段有了经公开的面的同一组期望之后，这个文件只留经公开的面的（施工记录里写着）。
 // 样本照定义新编：期望的字节全写在这里，几何用字节库的 writeSafetensors 照手写的数造。不读老样本、不 import 老的那一份。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { formatObject, readGeometry, readMain, writeGeometry, writeMain, CannotWriteError } from "../lib/catsup-file/format.ts";
-import { writeSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
-import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
+import { formatObject, readGeometry, readMain, writeGeometry, writeMain, CannotWriteError } from "../src/document-model/catsup-file/format.ts";
+import { writeSafetensors, type Tensor } from "../src/utilities/binary-layout/index.ts";
+import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
-import { registerAssetCommands } from "../lib/asset-commands/index.ts";
+import { registerAssetCommands } from "../src/document-model/asset-commands/index.ts";
 
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);

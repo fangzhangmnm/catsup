@@ -1,7 +1,7 @@
 // src/freeform/ops/bevel-profile.ts —— 倒角的截面：超椭圆上均匀取点、自定义截面取样、截面从单位正方形映到三维。
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 51 件）。照 Blender 4.5.0 source/blender/bmesh/tools/bmesh_bevel.cc 逐个搬，函数后面注着原名。纯数学，不碰网格。
 import { type M4, type RV3, type V3, add, angle, cross, dist, isZero, isectLinePlane, lerp, mulM4V3, normalized, sub, unit, v3, zero } from "./bevel-math.ts";
-import { cos, hypot, pow, sin } from "../../../lib/exact-math/index.ts";
+import { cos, hypot, pow, sin } from "../../utilities/exact-math/index.ts";
 const sq = (v: number): number => v * v;   // 平方用乘法：`x ** 2` 和 Math.pow 一样是引擎近似，规范不保证逐位
 
 export const PRO_SQUARE_R = 1e4;

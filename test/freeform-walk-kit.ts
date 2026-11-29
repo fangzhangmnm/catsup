@@ -1,7 +1,7 @@
 // test/freeform-walk-kit.ts —— 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（test/document-walk-kit.ts 的 calls）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。第三十三刀加：偶尔把有几何的东西标成网格体、摆进 gid(1) / gid(2)。只经 document 的口读现在的样子、挑参数；多半挑真有的行，少数乱写（不在的行、小数、负数、样子不对）。
-import type { Call } from "../lib/undo/index.ts";
-import type { Document } from "../lib/document/index.ts";
+import type { Call } from "../src/document-model/undo/index.ts";
+import type { Document } from "../src/document-model/document/index.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const KINDS = ["box", "box", "plane", "cylinder", "cone", "sphere", "circleLoop", "squareLoop"];

@@ -1,12 +1,12 @@
 // scripts/table-touch-measure.mts —— 大刀第二十三刀第 6 节加的一格（不进 npm test；数写进施工记录，代价是指导意见）。
-// created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十三刀第 5 段）。只用 lib/undo（工件 + 表），不经 document。
+// created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十三刀第 5 段）。只用 src/document-model/undo（工件 + 表），不经 document。
 // 场景：一张 N 行的表（默认一百万行），一列 f64 宽 3（像位置）。一次拖动 = 一步；每帧：
 //   touch（成批直接改的视图，声明全部行）→ 直接写每一行 → flush 发布这一帧；开着账的那一种 flush 之后 take 一次。
 //   拖完落定这一步，再撤销、重做各一次（第二十五刀第 3 段改：原来是拖完取消；edited 2026-11-26 by Claude Opus 5.5）。
 //   两种：没有账开着 / 开着一本要表的账（Arrays.openCursor）。这份代码里没有 openCursor（第二十三刀之前）= 只量没开账的那一种。
 // 每帧分三段（墙上时间，performance.now）：touch、写、flush；开账的再加 take。前 WARM 帧热身不算。
 // 用法：node scripts/table-touch-measure.mts [行数=1000000] [帧数=60]
-import * as U from "../lib/undo/index.ts";
+import * as U from "../src/document-model/undo/index.ts";
 
 const N = Number(process.argv[2] ?? 1_000_000), FRAMES = Number(process.argv[3] ?? 60), WARM = 5, W = 3;
 type Stat = number[];

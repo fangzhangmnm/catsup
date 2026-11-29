@@ -1,5 +1,5 @@
-import type { AssetReader, Guid, DerivedEditTimeCells, DerivedEditTimeSpec } from "../../lib/asset-workpiece/index.ts";
-import type { ColumnInit, Json } from "../../lib/undo/index.ts";
+import type { AssetReader, Guid, DerivedEditTimeCells, DerivedEditTimeSpec } from "../document-model/asset-workpiece/index.ts";
+import type { ColumnInit, Json } from "../document-model/undo/index.ts";
 /** derivedEditTime 列："<domain>.<列名>"（工件的 derivedEditTime 登记用）。 */
 export declare const ADJACENCY_COLUMNS: readonly string[];
 /** 每一列的样子（可以空着的行号列：填洞改号跟着改）。 */

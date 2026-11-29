@@ -2,7 +2,7 @@
 // created 2026-11-28 by Claude Fable 5.2（上岸表第 10 件，原来在 src/freeform/tri-mesh-kind.ts）；
 // 2026-11-28 edited by Claude Fable 5.2（上岸表第 63 件，user：「三角形的缓存是地基里的派生数据，怎么算它不该由编辑引擎说，也不该靠编辑引擎的底座才读得了表」）：
 //   搬出编辑引擎，和缓存本身（./index.ts）住同一个目录（user 同日：按产出的东西分，src/derived-data/tri-mesh/ 里放缓存本身 +「从多边形网格怎么切」这份做法）。
-//   不再开编辑引擎的底座：直接读元婴的真相（lib/asset-workpiece 的读的面），认不认得出问网格小库（lib/mesh），切面问几何算法小库（lib/geometry），单位问度量衡小库（lib/units）。
+//   不再开编辑引擎的底座：直接读元婴的真相（src/document-model/asset-workpiece 的读的面），认不认得出问网格小库（lib/mesh），切面问几何算法小库（src/utilities/geometry），单位问度量衡小库（src/utilities/units）。
 //   不 import src/freeform，不读编辑时才有的那一列（corner.edge），不知道在不在编辑态——在不在编辑态，算出来的、读不懂的原因都一样。
 // 这里知道的：真相五列（lib/mesh 的 MESH_COLUMNS）、表的说明里点的单位。藏没藏、材质、平滑、选中这些列这里不认识——那是读三角形的人（显示、能吸的样子）自己往上叠的。
 // 这里不知道的：留不留、什么时候问、名单、对账——那是缓存本身（./index.ts）的事；它也不 import 这个文件（它不认识任何一种几何）。
@@ -16,10 +16,10 @@
 //   圈不重读：能补 = 只有位置被写过，圈还是算的时候那一份（缓存里的 ringPoint）。
 //   找用到这些点的面：自己数一份「点 → 面」（第一次补的时候数，随角数；整份重算就没有了）。不问元婴的反查——那只在编辑态有。
 //   代价（指导意见）：一趟比位置（随点数，只是比数）+ 动过的点挨着的面。整份重算 = 认一遍圈（随角数）+ 每张面切一次。
-import type { AssetReader, AssetTouched, Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { MESH_COLUMNS, meshTablesOf, readMesh, type FaceRings, type MeshTables } from "../../../lib/mesh/index.ts";
-import { ringTriangles } from "../../../lib/geometry/index.ts";
-import { POINT_POSITION_PER_METER, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../../lib/units/index.ts";
+import { ringTriangles } from "../../utilities/geometry/index.ts";
+import { POINT_POSITION_PER_METER, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../utilities/units/index.ts";
 import type { DerivedTriMesh, TriMeshDirt, TriMeshKind } from "./index.ts";
 
 /** 算的时候顺手留下的、只有补的时候用的东西。 */

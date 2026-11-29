@@ -1,4 +1,4 @@
-// test/document.test.ts —— 大刀第二十一刀测试（lib/document）：装配口、手势的八个口、历史和修改门。
+// test/document.test.ts —— 大刀第二十一刀测试（src/document-model/document）：装配口、手势的八个口、历史和修改门。
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第二十一刀」第 6 节（和「补」那一小节第四件 ③：file 转手的成员）。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 2 段：第 1–7 条 + file 转手的成员）。
 // edited 2026-11-25 by Claude Opus 5.5（第 3 段：第 8 条打开文件也走 document、第 9 条历史作废）。
@@ -11,10 +11,10 @@
 // 第 8 条：存出去（freeze 全部）→ inspectDocument → open；摆出圈的包 = 不带部件那张登记单写出来再存（包里的字节不手改）。
 // 第 9 条：一个测试里写的小 blob，撤销对调它时它叫作废；再登记两张测试的表（一张数自己被重算几次，一张重算就抛），看 onBroken 交来的。
 import { describe, it, eq, assert } from "./runner.mjs";
-import type { AssetDoc, AssetReader } from "../lib/asset-workpiece/index.ts";
-import type { Call, Json } from "../lib/undo/index.ts";
-import { CatsupFile, memoryFiles } from "../lib/catsup-file/index.ts";
-import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Broken, type Document, type Registration } from "../lib/document/index.ts";
+import type { AssetDoc, AssetReader } from "../src/document-model/asset-workpiece/index.ts";
+import type { Call, Json } from "../src/document-model/undo/index.ts";
+import { CatsupFile, memoryFiles } from "../src/document-model/catsup-file/index.ts";
+import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Broken, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { TinyBlob } from "./undo-blobs-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);

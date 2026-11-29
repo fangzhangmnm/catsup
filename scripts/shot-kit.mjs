@@ -2,7 +2,7 @@
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 15 件「只给截图脚本用的口拿掉」；user 11-28「清理掉，做彻底」）。
 // 以前页面在全局上挂着一个只给这些脚本用的 __boot（读底座的状态、读整份文档、把三维点换成屏幕位置），产品页面上开着一个只给测试用的后门。拿掉之后：
 //   · 状态只从页面上人看得见的地方读：提示行（#hint）、工具栏亮着的那一格（.tb-btn.active 的 data-tool）、撤销钮能不能按（#btnUndo）。
-//   · 三维点 → 屏幕位置：脚本这边用产品同一个相机类（src/view/camera.ts OrbitCamera）和工作台相机的起始值（src/workbench/keys.ts EDITOR_CAMERA）算，
+//   · 三维点 → 屏幕位置：脚本这边用产品同一个相机类（src/view/camera.ts OrbitCamera）和工作台相机的起始值（src/interface/workbench/keys.ts EDITOR_CAMERA）算，
 //     画布大小从页面量。页面上的相机不会被这些脚本动（谁转了视角，谁之后就不能再用 scr）。
 //   · 数据对不对（选中了几个、点挪到哪）归单元测试，截图脚本不核。
 import { createRequire } from "node:module";
@@ -12,7 +12,7 @@ import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { OrbitCamera } from "../src/view/camera.ts";
-import { EDITOR_CAMERA } from "../src/workbench/keys.ts";
+import { EDITOR_CAMERA } from "../src/interface/workbench/keys.ts";
 
 export const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

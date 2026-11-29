@@ -1,13 +1,13 @@
 // lib/mesh/index.ts —— 大刀第二十七刀甲：认得出的网格，一处说（施工单 ai-docs/20261121-big-knife-workorder.md「第二十七刀」甲第 1、2 节）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第二十七刀）。
 // 「这几张表认不认得出是一份网格、每张面的角照先后是哪几个」只在这里说；显示和以后的拾取、内核都问它。
-// 只引 lib/asset-workpiece 的类型；lib/asset-workpiece、lib/undo、lib/catsup-file 不许引这里（守卫在 test/workpiece-view-imports-guard.test.ts）。肉身，不是元婴：这里错了，文档还是对的。
+// 只引 src/document-model/asset-workpiece 的类型；src/document-model/asset-workpiece、src/document-model/undo、src/document-model/catsup-file 不许引这里（守卫在 test/workpiece-view-imports-guard.test.ts）。肉身，不是元婴：这里错了，文档还是对的。
 // 一份自由建模的几何里，行和行之间的关系全部是行号列：corner.point → point、corner.next → corner、face.corner → corner（这张面的第一个角）、
 // edge.point → point（宽 2）。没有「一段到哪为止」的列。不抛：坏数据交回 unreadable；顺着 next 走的步数有上限 = 角的行数，一趟随点、角、面的个数走。
 // 第 62 刀加一（edited 2026-11-27 by Claude Opus 5.5）：角属于哪张面不再是一列（算得出来的不进文件，BMesh 的 BMLoop.f）——从 face.corner 起顺着 next 走圈，
 // 每个活着的角正好在一张活着的面的圈上；走不到的、被两张面走到的 = 认不出。交回的环和改之前一样。
-import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
-import { POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
+import type { AssetReader, Guid } from "../../src/document-model/asset-workpiece/index.ts";
+import { POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../src/utilities/units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
 
 /** 读出来的一列：行号 × 宽 + 分量。只读。 */
 export interface MeshNumbers { readonly length: number; readonly [i: number]: number }

@@ -9,17 +9,17 @@
 //   · 没搬的：吸到中点 / 按角度吸（Blender 的 Ctrl / C）、切穿（Z）、E 另起一刀、只切选中的。
 // 环切（Ctrl+R）：光标下面那条边（点在面上 = 这张面里离光标最近的那条边）走出来的那一圈预演出来，点一下 = 切；切完小窗里改几刀、滑多少、平滑度（Blender 切完马上跟着鼠标滑，我们放进小窗）。
 //   选区照 Blender：先清掉这一层的选区，切完选连出来的那一圈边。
-import type { Call } from "../../../lib/undo/index.ts";
+import type { Call } from "../../document-model/undo/index.ts";
 import type { MeshView } from "../kernel/edit-mesh.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { applyM, invM, layerGeom, type M34 } from "./layer-points.ts";
-import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
-import { clickCalls } from "../../select/index.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
+import { clickCalls } from "../../systems/select/index.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
-import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
+import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
 import type { KnifeEdge, KnifeVert } from "../ops/knife.ts";
-import { hypot } from "../../../lib/exact-math/index.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
 
 /** 刀点离边的一头不到这么多（按边长的比例）= 就是那一头（免得切出看不见的碎边）。 */
 const END_T = 1e-3;

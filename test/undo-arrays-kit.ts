@@ -1,12 +1,12 @@
 // test/undo-arrays-kit.ts —— 稠密数组组件给合同测试用的 subject（大刀第一刀第三小段；不叫 .test.ts 的工具文件）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 lib/undo/index.ts。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第一刀）。只经 src/document-model/undo/index.ts。
 // 影子 = 每张表：一个编号（认身份）、活着的行、每列（编号、spec、每个活行的值和有没有）。死行的值不存（没有意义）。
 // 第五十七刀（edited 2026-11-27 by Claude Opus 5.5）：行号只增——影子记 end（最后一个发过的号之后），加行从 end 往后发，删行不让号；
 //   撤销 / 回到记号时 end 跟着照片退。原来那本「这一步里删过的行号」和三个钩子都没了。
 // 落定时填洞（2026-11-28 Claude Fable 5.2）：落定之前影子照同一条规矩填——每张表的洞（号小于活行数的死行，从小到大）拿末尾的活行（从大到小）填上，
 //   指着被搬行的格（行号列的 of 就是表名）改成新号，end 收到活行数。一步之内照旧：加行从 end 往后发，删行不让号。
 // 组件那边的身份：表对象、列的 spec 对象各配一个编号（WeakMap），整张换、删了又加回同名的 = 新编号。
-import * as U from "../lib/undo/index.ts";
+import * as U from "../src/document-model/undo/index.ts";
 import type { Subject } from "./undo-contract.ts";
 
 interface SCol { uid: number; spec: U.ColumnSpec; vals: Map<number, number[]>; has: Map<number, number> }

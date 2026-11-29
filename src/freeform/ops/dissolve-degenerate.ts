@@ -12,7 +12,7 @@
 import type { EditMesh } from "../kernel/edit-mesh.ts";
 import { loopsOfEdge } from "./dissolve.ts";
 import { collapseEdges } from "./merge.ts";
-import { hypot } from "../../../lib/exact-math/index.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
 
 type V3 = readonly [number, number, number];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

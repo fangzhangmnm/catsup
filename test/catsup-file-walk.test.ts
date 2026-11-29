@@ -4,13 +4,13 @@
 //   ① 这张表 = 同一刻 freeze({ full: true }) 的文件；② 把这张表重新打开，读的面上的样子和内存里一样；③ 回话之后 dirty 是 false。
 // 中间夹着撤销、重做、取消。
 import { describe, it, eq, assert } from "./runner.mjs";
-import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
-import { applySnapshot, type CatsupFile } from "../lib/catsup-file/index.ts";
+import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
+import { applySnapshot, type CatsupFile } from "../src/document-model/catsup-file/index.ts";
 import { boxPack, gid, lookOf, mapDiff, materialPack, openClean } from "./catsup-file-kit.ts";
 import { doCall } from "./gesture-kit.ts";
-import { seededRandom } from "../lib/exact-math/random.ts";
+import { seededRandom } from "../src/utilities/exact-math/random.ts";
 
-const rng = seededRandom;   // 随机数只有一个来源（lib/exact-math/random.ts）
+const rng = seededRandom;   // 随机数只有一个来源（src/utilities/exact-math/random.ts）
 const TYPES = ["definitions", "textures", "layers"] as const;
 
 async function walk(seed: number, steps: number): Promise<{ saves: number; done: number }> {

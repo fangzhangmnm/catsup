@@ -3,7 +3,7 @@
 // 每一下底座照旧查（照片 / 没手势开着时 checkRules() 是空的 / 撤到头重做到底）；这里再查三样：拒了之后表的样子和之前一样、
 // 笨办法（不经规矩）从头数每个行号格都指着活着的行、行号命令真的落定过也真的被规矩 index 拒过。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../lib/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapShapes 由它的注册单登
 import { walkDocument } from "./document-walk-kit.ts";
 import { columnSums, indexActions, indexCall, tablesLook } from "./column-sums-kit.ts";

@@ -1,5 +1,5 @@
-import type { DocumentChangeSubscription, AssetReader, Guid } from "../../lib/asset-workpiece/index.ts";
-import type { InstancedObjects } from "../../lib/expansion/index.ts";
+import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
+import type { InstancedObjects } from "../document-model/expansion/index.ts";
 import { type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneSource } from "../minccino/contract/scene-source.ts";
 /** 一份形状怎么画（大刀第四十七刀「几何引擎收窄·下」）：登记形状的那个模块交（自由建模 = freeformModule().open(doc).display），boot 递进来；
  *  这一层不认识形状里面是什么，只照它说的读法判「几何要不要重拿」。形状照这里定（用的人这一头）。 */
@@ -59,7 +59,7 @@ export declare class AssetSceneSource implements SceneSource {
         readonly id: number;
     }[];
 }
-/** 名单上的一行（形状照 document 的 derived.add 收的那一个写；新的线里别处不许 import lib/document）。 */
+/** 名单上的一行（形状照 document 的 derived.add 收的那一个写；新的线里别处不许 import src/document-model/document）。 */
 interface HeldRow {
     rebuild(): void;
     readonly fault: null;

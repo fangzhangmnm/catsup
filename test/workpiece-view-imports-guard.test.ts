@@ -2,25 +2,25 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀第五段：三个文件夹往外的名单）；
 // edited 2026-11-21 by Claude Opus 5.5（Catsup小弟，第七刀之三第一段：扩到整条新的线的七个文件夹、往外往里两个方向，名单按「谁和谁之间」分组，
 //   施工单 ai-docs/20261121-knife7c-registry-guard-workorder.md 1.1）。
-// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第一刀的账 ⑧：lib/undo 进名单，八个文件夹）。
+// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第一刀的账 ⑧：src/document-model/undo 进名单，八个文件夹）。
 // edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀：src/paint-blob 进名单，九个文件夹；第 5 处 = 施工单第二刀第 5 节定的）。
-// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第三刀：lib/gesture-policy 进名单，十个文件夹；它往外只许指向 lib/undo/index.ts = 施工单第三刀第 7 节，统筹点过头）。
-// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀：lib/asset-workpiece 进名单，十一个文件夹；它往外只许指向 lib/undo/index.ts = 施工单第四刀第 6 节「户口守卫」）。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 1 段：lib/asset-workpiece 往外多许一样 lib/derived/index.ts——工件拿着 DerivedList；lib/derived 只 import lib/undo 的类型，不成圈）。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段：lib/command-registry 进名单，十五个文件夹；它往外只许指向 lib/undo/index.ts（值：CommandTable）和 lib/asset-workpiece/index.ts（isGuid）= 施工单第十八刀「户口」）。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段：lib/asset-commands 进名单，十六个文件夹；它往外只许 import type 工件和登记册 = 施工单第二十刀第 5 节第 6 条）。
-// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 2 段：lib/document 进名单，十七个文件夹——定义排在第 4 段，提前到第 2 段，不然这一段的提交就是红的；「别的库不许 import 它」那一条在第 4 段加）。
-// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 4 段 = 施工单第 5 节：新的线里别的库不许 import lib/document；lib/、src/、scripts/ 里不许自己 new 部件图 / 依赖图、叫 partRules，三个量的脚本点名放过；各带对照）。
-// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀第 6 段：lib/asset-workpiece 的禁词守卫 + 对照）。
+// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第三刀：lib/gesture-policy 进名单，十个文件夹；它往外只许指向 src/document-model/undo/index.ts = 施工单第三刀第 7 节，统筹点过头）。
+// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀：src/document-model/asset-workpiece 进名单，十一个文件夹；它往外只许指向 src/document-model/undo/index.ts = 施工单第四刀第 6 节「户口守卫」）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 1 段：src/document-model/asset-workpiece 往外多许一样 src/document-model/derived/index.ts——工件拿着 DerivedList；src/document-model/derived 只 import src/document-model/undo 的类型，不成圈）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段：src/document-model/command-registry 进名单，十五个文件夹；它往外只许指向 src/document-model/undo/index.ts（值：CommandTable）和 src/document-model/asset-workpiece/index.ts（isGuid）= 施工单第十八刀「户口」）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段：src/document-model/asset-commands 进名单，十六个文件夹；它往外只许 import type 工件和登记册 = 施工单第二十刀第 5 节第 6 条）。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 2 段：src/document-model/document 进名单，十七个文件夹——定义排在第 4 段，提前到第 2 段，不然这一段的提交就是红的；「别的库不许 import 它」那一条在第 4 段加）。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 4 段 = 施工单第 5 节：新的线里别的库不许 import src/document-model/document；lib/、src/、scripts/ 里不许自己 new 部件图 / 依赖图、叫 partRules，三个量的脚本点名放过；各带对照）。
+// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第四刀第 6 段：src/document-model/asset-workpiece 的禁词守卫 + 对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第八刀第 4 节 / 测试第 13 条：asset 那一层加 geometry、几何、看法、修改锁、整词小写 view(s)、setView、viewKeys、ViewSpec；文件库加看法、修改锁；各带对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第九刀：文件库不从 asset 那一层拿 STORES、tableName、parseTableName，不从撤销库拿四种清单；各带对照）。
-// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀：lib/catsup-file 进名单，十二个文件夹；施工单第五刀第 8 节「守卫和户口」）。
-// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 5 段：lib/catsup-file 的出口、字节库只有谁用、禁词、测试不碰老样本 + 对照）。
+// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀：src/document-model/catsup-file 进名单，十二个文件夹；施工单第五刀第 8 节「守卫和户口」）。
+// edited 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 5 段：src/document-model/catsup-file 的出口、字节库只有谁用、禁词、测试不碰老样本 + 对照）。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十一刀第 3 段：src/workpiece-view 出自己文件夹只许五个出口、asset 那一层只许类型、钉 7 行；只读只听的禁词；上一代名单钉 0；各带对照）。
-// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：lib/dependency 进名单，十三个文件夹；施工单这一刀漏写「进名单」，统筹 11-23 补定；它往外只许哪几个出口由 test/dependency.test.ts 管）。
+// edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十二刀第 1 段：src/document-model/dependency 进名单，十三个文件夹；施工单这一刀漏写「进名单」，统筹 11-23 补定；它往外只许哪几个出口由 test/dependency.test.ts 管）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十六刀：src/systems/snap 进名单、往外十一条登记）
 // edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，第五十九刀：src/adaptive〔自适应的规则〕进名单，照第三十四、三十五刀的先例；报统筹）
-// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀：lib/editor-scene、src/select 进名单，照第三十四刀 src/view、src/systems/pick 的先例；文件库禁词守卫放过类型表 editor_scenes 那一行，统筹 11-26 定）
+// edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀：lib/editor-scene、src/systems/select 进名单，照第三十四刀 src/view、src/systems/pick 的先例；文件库禁词守卫放过类型表 editor_scenes 那一行，统筹 11-26 定）
 // 八个文件夹之间互相 import 的不登记（它们是一个世界）。往外的按「文件 → 目标」一行一条；往里的按文件一行一条。条数钉住，只许降；名单上有、代码里没有的也红。
 // 往里有一个例外（统筹 11-26 定）：新的线原地接过来一个现成零件时，老程序里引它的文件进往里的名单，条数可以涨——组名里写明是哪个零件。
 // 红了怎么办：新的跨世界 import = 新的一处翻译层。不许自己往名单上加——先去登记册加一行，并且先报统筹（统筹转给 user）。
@@ -29,9 +29,9 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["lib/undo", "lib/expansion", "lib/exact-math", "lib/geometry", "lib/units", "lib/binary-layout", "src/workpiece-view", "src/paint-blob", "lib/asset-workpiece", "lib/catsup-file", "lib/dependency", "lib/derived", "lib/command-registry", "lib/asset-commands", "lib/document", "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/select", "src/adaptive", "src/systems/snap", "src/controller", "src/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、能吸的样子……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、lib/derived 的先例进名单，不是翻译层
+const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/document-model/catsup-file", "src/document-model/dependency", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/controller", "src/interface/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/interface/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、能吸的样子……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
-  "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。lib/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+  "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -48,8 +48,8 @@ const OUT: Record<string, readonly string[]> = {
     "src/look/stroke-font.ts → src/minccino/index.ts",
   ],
   // #4（老的切三角 src/format/triangulate.ts，它带进老内核的 geom.ts / cdt.ts / exact/*）2026-11-28 整组拿掉：新的线有了自己的一份 src/freeform/kernel/triangulate.ts（上岸表第 54 件）。
-  "#10 第三方的耳切 · 几何算法小库的切三角（lib/geometry/triangulate.ts；上岸表第 62 件从 src/freeform/kernel 搬来）→ vendored earcut · 去向：正经的接缝（第三方库），留着": [
-    "lib/geometry/triangulate.ts → src/vendor/earcut/earcut.js",   // 2026-11-28 上岸表第 54 件：以前经老的切三角间接用它，现在直接用；已告诉 user
+  "#10 第三方的耳切 · 几何算法小库的切三角（src/utilities/geometry/triangulate.ts；上岸表第 62 件从 src/freeform/kernel 搬来）→ vendored earcut · 去向：正经的接缝（第三方库），留着": [
+    "src/utilities/geometry/triangulate.ts → src/vendor/earcut/earcut.js",   // 2026-11-28 上岸表第 54 件：以前经老的切三角间接用它，现在直接用；已告诉 user
   ],
   "#5 画进撤销库 · 画（src/paint-blob/painting.ts）↔ 画画内核的拷贝（它的工件、封步、令牌、撤销步、ora 编解码）· 去向：施工单第二刀批的这一处，去向等统筹定": [
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/ora.ts",
@@ -60,7 +60,7 @@ const OUT: Record<string, readonly string[]> = {
   ],
   // #6（老的自由建模内核：kernel-bridge.ts 和命令表引老内核的三条）2026-11-28 整组拿掉：合并点、溶解换到新的底层动作之后，新的线里没有文件再 import src/mesh/（上岸表第 14 件前一半）。
 };
-const PIN_OUT = 12;   // 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 lib/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 12;   // 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 src/utilities/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/interface/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/interface/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
@@ -173,95 +173,95 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq(list.filter((f) => !got.has(f)).join("\n"), "", "名单上有、已经不 import 新的线了：把这个文件删掉、PIN_IN 改小，登记册跟着改");
     eq(got.size, PIN_IN);
   });
-  it("src/paint-blob 出去的 import 只许指向 lib/undo/index.ts 和 src/paint/kernel/（施工单第二刀第 5 节）", () => {
+  it("src/paint-blob 出去的 import 只许指向 src/document-model/undo/index.ts 和 src/paint/kernel/（施工单第二刀第 5 节）", () => {
     const bad: string[] = [];
     for (const f of files("src/paint-blob")) for (const t of targets(f)) {
-      if (t.startsWith("src/paint-blob/") || t === "lib/undo/index.ts" || t.startsWith("src/paint/kernel/")) continue;
+      if (t.startsWith("src/paint-blob/") || t === "src/document-model/undo/index.ts" || t.startsWith("src/paint/kernel/")) continue;
       bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "");
     eq([...files("src/paint-blob")].length > 0, true, "src/paint-blob 不在了：这一条和名单里的第 5 处一起删");
   });
-  it("lib/asset-workpiece 出去的 import 只许指向 lib/undo/index.ts（施工单第四刀第 6 节）和 lib/derived/index.ts（第十七刀第 1 节：工件拿着算出来的表的名单）", () => {
+  it("src/document-model/asset-workpiece 出去的 import 只许指向 src/document-model/undo/index.ts（施工单第四刀第 6 节）和 src/document-model/derived/index.ts（第十七刀第 1 节：工件拿着算出来的表的名单）", () => {
     const bad: string[] = [];
-    for (const f of files("lib/asset-workpiece")) for (const t of targets(f)) {
-      if (t.startsWith("lib/asset-workpiece/") || t === "lib/undo/index.ts" || t === "lib/derived/index.ts") continue;
+    for (const f of files("src/document-model/asset-workpiece")) for (const t of targets(f)) {
+      if (t.startsWith("src/document-model/asset-workpiece/") || t === "src/document-model/undo/index.ts" || t === "src/document-model/derived/index.ts") continue;
       bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "");
-    eq([...files("lib/asset-workpiece")].length > 0, true, "lib/asset-workpiece 不在了：这一条一起删");
+    eq([...files("src/document-model/asset-workpiece")].length > 0, true, "src/document-model/asset-workpiece 不在了：这一条一起删");
   });
-  it("lib/command-registry 出去的 import 只许指向 lib/undo/index.ts 和 lib/asset-workpiece/index.ts（施工单第十八刀「户口」：底下那张命令表、什么算 GUID 的样子）", () => {
-    const ok = new Set(["lib/undo/index.ts", "lib/asset-workpiece/index.ts"]), bad: string[] = [];
-    for (const f of files("lib/command-registry")) for (const t of targets(f)) {
-      if (t.startsWith("lib/command-registry/") || ok.has(t)) continue;
+  it("src/document-model/command-registry 出去的 import 只许指向 src/document-model/undo/index.ts 和 src/document-model/asset-workpiece/index.ts（施工单第十八刀「户口」：底下那张命令表、什么算 GUID 的样子）", () => {
+    const ok = new Set(["src/document-model/undo/index.ts", "src/document-model/asset-workpiece/index.ts"]), bad: string[] = [];
+    for (const f of files("src/document-model/command-registry")) for (const t of targets(f)) {
+      if (t.startsWith("src/document-model/command-registry/") || ok.has(t)) continue;
       bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "");
-    eq([...files("lib/command-registry")].length > 0, true, "lib/command-registry 不在了：这一条一起删");
+    eq([...files("src/document-model/command-registry")].length > 0, true, "src/document-model/command-registry 不在了：这一条一起删");
   });
-  it("lib/asset-commands 出去的 import 只许指向 lib/asset-workpiece/index.ts 和 lib/command-registry/index.ts，而且都是 import type（施工单第二十刀第 5 节第 6 条）", () => {
-    const ok = new Set(["lib/asset-workpiece/index.ts", "lib/command-registry/index.ts"]), bad: string[] = [];
-    for (const f of files("lib/asset-commands")) {
-      for (const t of targets(f)) if (!t.startsWith("lib/asset-commands/") && !ok.has(t)) bad.push(`${f} → ${t}`);
+  it("src/document-model/asset-commands 出去的 import 只许指向 src/document-model/asset-workpiece/index.ts 和 src/document-model/command-registry/index.ts，而且都是 import type（施工单第二十刀第 5 节第 6 条）", () => {
+    const ok = new Set(["src/document-model/asset-workpiece/index.ts", "src/document-model/command-registry/index.ts"]), bad: string[] = [];
+    for (const f of files("src/document-model/asset-commands")) {
+      for (const t of targets(f)) if (!t.startsWith("src/document-model/asset-commands/") && !ok.has(t)) bad.push(`${f} → ${t}`);
       for (const m of fs.readFileSync(f, "utf8").matchAll(/^\s*(import|export)\s+(?!type\b)[^;]*?from\s*["']\.\.\/[^"']+["']/gm)) bad.push(`${f}：不是 import type —— ${m[0].trim()}`);
     }
     eq(bad.join("\n"), "");
-    eq([...files("lib/asset-commands")].length > 0, true, "lib/asset-commands 不在了：这一条一起删");
+    eq([...files("src/document-model/asset-commands")].length > 0, true, "src/document-model/asset-commands 不在了：这一条一起删");
     const probe = 'import { CommandRegistry } from "../command-registry/index.ts";';
     eq(/^\s*(import|export)\s+(?!type\b)[^;]*?from\s*["']\.\.\/[^"']+["']/m.test(probe), true, "对照：值的 import 认得出");
   });
-  it("lib/asset-workpiece 里不出现 parts、placement、transform、scene、paint、policy、save、folder、部件、摆放、存盘、按键（大小写都算，注释也算；施工单第四刀第 6 节）", () => {
-    const bad = [...files("lib/asset-workpiece")].flatMap((f) => assetWords(f, fs.readFileSync(f, "utf8")));
+  it("src/document-model/asset-workpiece 里不出现 parts、placement、transform、scene、paint、policy、save、folder、部件、摆放、存盘、按键（大小写都算，注释也算；施工单第四刀第 6 节）", () => {
+    const bad = [...files("src/document-model/asset-workpiece")].flatMap((f) => assetWords(f, fs.readFileSync(f, "utf8")));
     eq(bad.join("\n"), "", "三维的工件不认识部件、摆放、画、小表、存盘、文件夹、按键：那些住上层");
     eq(assetWords("x.ts", "// Placement of parts\nconst ok = 1;\nfunction onSave() {}").join("；"), "x.ts:1: 出现了「Placement」；x.ts:3: 出现了「Save」", "对照：守卫点得出来");
   });
-  it("第八刀第 4 节（测试第 13 条）：lib/asset-workpiece 也不出现 geometry、几何、看法、修改锁（大小写都算，注释也算），整词小写的 view、views，和 setView、viewKeys、ViewSpec；RefsView 不算", () => {
+  it("第八刀第 4 节（测试第 13 条）：src/document-model/asset-workpiece 也不出现 geometry、几何、看法、修改锁（大小写都算，注释也算），整词小写的 view、views，和 setView、viewKeys、ViewSpec；RefsView 不算", () => {
     const src = ["// Geometry of it", "const 几何 = 1;", "// 看法", "// 修改锁", "const view = 1;", "for (const v of views) {}", "w.setView()", "r.viewKeys()", "type T = ViewSpec;",
       "const r: RefsView = x;", "// preview viewer overview", "const View = 1;", "// unstamped"].join("\n");
     eq(assetWords("x.ts", src).join("；"), ["Geometry", "几何", "看法", "修改锁", "view", "views", "setView", "viewKeys", "ViewSpec"].map((w, i) => `x.ts:${i + 1}: 出现了「${w}」`).join("；"), "对照：九样各点得出来，后四行不算");
   });
-  it("lib/catsup-file 出去的 import 只许指向 lib/undo、lib/asset-workpiece、lib/binary-layout 的 index.ts（施工单第五刀第 8 节）", () => {
-    const ok = new Set(["lib/undo/index.ts", "lib/asset-workpiece/index.ts", "lib/binary-layout/index.ts"]), bad: string[] = [];
-    for (const f of files("lib/catsup-file")) for (const t of targets(f)) {
-      if (t.startsWith("lib/catsup-file/") || ok.has(t)) continue;
+  it("src/document-model/catsup-file 出去的 import 只许指向 src/document-model/undo、src/document-model/asset-workpiece、src/utilities/binary-layout 的 index.ts（施工单第五刀第 8 节）", () => {
+    const ok = new Set(["src/document-model/undo/index.ts", "src/document-model/asset-workpiece/index.ts", "src/utilities/binary-layout/index.ts"]), bad: string[] = [];
+    for (const f of files("src/document-model/catsup-file")) for (const t of targets(f)) {
+      if (t.startsWith("src/document-model/catsup-file/") || ok.has(t)) continue;
       bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "");
-    eq([...files("lib/catsup-file")].length > 0, true, "lib/catsup-file 不在了：这一条一起删");
+    eq([...files("src/document-model/catsup-file")].length > 0, true, "src/document-model/catsup-file 不在了：这一条一起删");
   });
-  it("第九刀：lib/catsup-file 不从 asset 那一层 import STORES、tableName、parseTableName；asset 那一层的出口上也没有这三个名字", () => {
-    const bad = [...files("lib/catsup-file")].flatMap((f) => namedImports(f, fs.readFileSync(f, "utf8"), "lib/asset-workpiece/index.ts", ASSET_GONE));
+  it("第九刀：src/document-model/catsup-file 不从 asset 那一层 import STORES、tableName、parseTableName；asset 那一层的出口上也没有这三个名字", () => {
+    const bad = [...files("src/document-model/catsup-file")].flatMap((f) => namedImports(f, fs.readFileSync(f, "utf8"), "src/document-model/asset-workpiece/index.ts", ASSET_GONE));
     eq(bad.join("\n"), "", "表名怎么拼、四个组件叫什么，只在 asset 那一层里");
-    const ex = fs.readFileSync("lib/asset-workpiece/index.ts", "utf8").split("\n").flatMap((l, i) => (/^export\b.*\b(STORES|tableName|parseTableName)\b/.test(l) ? [`lib/asset-workpiece/index.ts:${i + 1}`] : []));
+    const ex = fs.readFileSync("src/document-model/asset-workpiece/index.ts", "utf8").split("\n").flatMap((l, i) => (/^export\b.*\b(STORES|tableName|parseTableName)\b/.test(l) ? [`src/document-model/asset-workpiece/index.ts:${i + 1}`] : []));
     eq(ex.join("\n"), "", "asset 那一层的出口上不再有这三个名字");
-    eq(namedImports("lib/catsup-file/x.ts", 'import { AssetWorkpiece, STORES as S, type Guid } from "../asset-workpiece/index.ts";\nimport {\n  parseTableName,\n} from "../asset-workpiece/index.ts";\nimport { tableName } from "../undo/index.ts";', "lib/asset-workpiece/index.ts", ASSET_GONE).join("；"),
-      "lib/catsup-file/x.ts: 从 lib/asset-workpiece/index.ts import 了「STORES」；lib/catsup-file/x.ts: 从 lib/asset-workpiece/index.ts import 了「parseTableName」", "对照：带 as 的、跨行的都点得出来，从别处 import 的同名不算");
+    eq(namedImports("src/document-model/catsup-file/x.ts", 'import { AssetWorkpiece, STORES as S, type Guid } from "../asset-workpiece/index.ts";\nimport {\n  parseTableName,\n} from "../asset-workpiece/index.ts";\nimport { tableName } from "../undo/index.ts";', "src/document-model/asset-workpiece/index.ts", ASSET_GONE).join("；"),
+      "src/document-model/catsup-file/x.ts: 从 src/document-model/asset-workpiece/index.ts import 了「STORES」；src/document-model/catsup-file/x.ts: 从 src/document-model/asset-workpiece/index.ts import 了「parseTableName」", "对照：带 as 的、跨行的都点得出来，从别处 import 的同名不算");
   });
-  it("第九刀：lib/catsup-file 不从撤销库 import Changes、JsonChanges、ArraysChanges、BlobsChanges（变了什么只从 asset 那一层的 AssetChanges 读）", () => {
-    const bad = [...files("lib/catsup-file")].flatMap((f) => namedImports(f, fs.readFileSync(f, "utf8"), "lib/undo/index.ts", UNDO_CHANGES));
+  it("第九刀：src/document-model/catsup-file 不从撤销库 import Changes、JsonChanges、ArraysChanges、BlobsChanges（变了什么只从 asset 那一层的 AssetChanges 读）", () => {
+    const bad = [...files("src/document-model/catsup-file")].flatMap((f) => namedImports(f, fs.readFileSync(f, "utf8"), "src/document-model/undo/index.ts", UNDO_CHANGES));
     eq(bad.join("\n"), "", "文件库不认识底盘按组件报的清单");
-    eq(namedImports("lib/catsup-file/x.ts", 'import type { Json, JsonChanges } from "../undo/index.ts";\nimport { type Changes, ArrayTable } from "../undo/index.ts";\nimport type { AssetChanges } from "../asset-workpiece/index.ts";', "lib/undo/index.ts", UNDO_CHANGES).join("；"),
-      "lib/catsup-file/x.ts: 从 lib/undo/index.ts import 了「JsonChanges」；lib/catsup-file/x.ts: 从 lib/undo/index.ts import 了「Changes」", "对照：两种写法都点得出来，AssetChanges 不算");
+    eq(namedImports("src/document-model/catsup-file/x.ts", 'import type { Json, JsonChanges } from "../undo/index.ts";\nimport { type Changes, ArrayTable } from "../undo/index.ts";\nimport type { AssetChanges } from "../asset-workpiece/index.ts";', "src/document-model/undo/index.ts", UNDO_CHANGES).join("；"),
+      "src/document-model/catsup-file/x.ts: 从 src/document-model/undo/index.ts import 了「JsonChanges」；src/document-model/catsup-file/x.ts: 从 src/document-model/undo/index.ts import 了「Changes」", "对照：两种写法都点得出来，AssetChanges 不算");
   });
-  it("lib/ 和 src/ 里 import lib/binary-layout 的只有 lib/catsup-file（施工单第五刀第 8 节；老的 lib/workpiece 第三十一刀删了）", () => {
+  it("lib/ 和 src/ 里 import src/utilities/binary-layout 的只有 src/document-model/catsup-file（施工单第五刀第 8 节；老的 lib/workpiece 第三十一刀删了）", () => {
     const bad: string[] = [];
     for (const d of ["lib", "src"]) for (const f of files(d)) {
-      if (["lib/binary-layout/", "lib/catsup-file/"].some((x) => f.startsWith(x))) continue;
-      for (const t of targets(f)) if (t.startsWith("lib/binary-layout/")) bad.push(`${f} → ${t}`);
+      if (["src/utilities/binary-layout/", "src/document-model/catsup-file/"].some((x) => f.startsWith(x))) continue;
+      for (const t of targets(f)) if (t.startsWith("src/utilities/binary-layout/")) bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "", "字节库只有文件库用（老的那一份第六刀一起删）");
   });
-  it("lib/catsup-file 里不出现 parts、placement、transform、scene、paint、gesture、policy、部件、摆放、手势、按键、.history、.writer（大小写都算，注释也算；施工单第五刀第 8 节）", () => {
-    const bad = [...files("lib/catsup-file")].flatMap((f) => fileWords(f, fs.readFileSync(f, "utf8")));
+  it("src/document-model/catsup-file 里不出现 parts、placement、transform、scene、paint、gesture、policy、部件、摆放、手势、按键、.history、.writer（大小写都算，注释也算；施工单第五刀第 8 节）", () => {
+    const bad = [...files("src/document-model/catsup-file")].flatMap((f) => fileWords(f, fs.readFileSync(f, "utf8")));
     eq(bad.join("\n"), "", "文件库只认识类型、文件、字节：别的住上层；它不替人做步、也不写进工件");
     eq(fileWords("x.ts", "// Scene parts\nconst ok = 1;\naw.writer.x(); h = aw.history;").join("；"), "x.ts:1: 出现了「Scene」；x.ts:3: 出现了「.writer」", "对照：守卫点得出来");
     eq(FILE_WORDS_PASS.length, PIN_FILE_WORDS_PASS, "放过的行只许减");
-    eq(fileWords("lib/catsup-file/types.ts", '  editor_scenes: row("editor_scene.json"),   // 注释\n  scenes: row("scene.json"),').join("；"), "lib/catsup-file/types.ts:2: 出现了「scene」", "对照：只放过那一行，别的类型名照红");
-    eq(fileWords("lib/catsup-file/types.ts", '  editor_scenes: row("editor_scene.json"),   // 场景 scene').join("；"), "lib/catsup-file/types.ts:1: 出现了「scene」", "对照：那一行后面的注释里再写 scene 照红");
-    eq(fileWords("lib/catsup-file/file.ts", '  editor_scenes: row("editor_scene.json"),').join("；"), "lib/catsup-file/file.ts:1: 出现了「scene」", "对照：别的文件里照红");
+    eq(fileWords("src/document-model/catsup-file/types.ts", '  editor_scenes: row("editor_scene.json"),   // 注释\n  scenes: row("scene.json"),').join("；"), "src/document-model/catsup-file/types.ts:2: 出现了「scene」", "对照：只放过那一行，别的类型名照红");
+    eq(fileWords("src/document-model/catsup-file/types.ts", '  editor_scenes: row("editor_scene.json"),   // 场景 scene').join("；"), "src/document-model/catsup-file/types.ts:1: 出现了「scene」", "对照：那一行后面的注释里再写 scene 照红");
+    eq(fileWords("src/document-model/catsup-file/file.ts", '  editor_scenes: row("editor_scene.json"),').join("；"), "src/document-model/catsup-file/file.ts:1: 出现了「scene」", "对照：别的文件里照红");
   });
-  it("第八刀第 4 节（测试第 13 条）：lib/catsup-file 也不出现看法、修改锁（注释也算）", () => {
+  it("第八刀第 4 节（测试第 13 条）：src/document-model/catsup-file 也不出现看法、修改锁（注释也算）", () => {
     eq(fileWords("x.ts", "// 看法\nconst ok = 1;\n// 修改锁\n// 锁上、不算改过的地方").join("；"), "x.ts:1: 出现了「看法」；x.ts:3: 出现了「修改锁」", "对照：两样都点得出来，最后一行不算");
   });
   it("test/catsup-file*.ts 里不出现 workpiece-frozen、fixtures/format、lib/workpiece/；import 文件库只经 index.ts（施工单第五刀第 8 节 + user 1.406）", () => {
@@ -271,7 +271,7 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
       const f = `test/${n.name}`, src = fs.readFileSync(f, "utf8");
       src.split("\n").forEach((l, i) => { const w = /workpiece-frozen|fixtures\/format|lib\/workpiece\//.exec(l); if (w) bad.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
       if (CATSUP_FILE_INSIDE.includes(f)) continue;
-      for (const t of targets(f)) if (t.startsWith("lib/catsup-file/") && t !== "lib/catsup-file/index.ts") bad.push(`${f} → ${t}`);
+      for (const t of targets(f)) if (t.startsWith("src/document-model/catsup-file/") && t !== "src/document-model/catsup-file/index.ts") bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "", "文件库的测试不读老样本、不 import 老的；只经公开的面");
     for (const f of CATSUP_FILE_INSIDE) eq(fs.existsSync(f), true, `${f} 不在了：从名单上拿掉`);
@@ -279,22 +279,22 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
   it("组名都照登记册的格式（是什么 · 两头 · 去向），一组至少一条", () => {
     for (const [k, v] of [...Object.entries(OUT), ...Object.entries(IN)]) { eq(k.split("·").length >= 3, true, k); eq(v.length > 0, true, k); }
   });
-  it("第五十三刀（统筹 11-26）：walk 只许在 lib/expansion 里面和点名的「从头走」对照里用；别处问实例化物体的表", () => {
+  it("第五十三刀（统筹 11-26）：walk 只许在 src/document-model/expansion 里面和点名的「从头走」对照里用；别处问实例化物体的表", () => {
     const bad: string[] = [], seen = new Set<string>();
     for (const d of WALK_SCAN) for (const f of everyFile(d)) {
-      if (f === "lib/expansion" || f.startsWith("lib/expansion/") || f === "test/workpiece-view-imports-guard.test.ts") continue;   // 自己：对照的样本是字符串
+      if (f === "src/document-model/expansion" || f.startsWith("src/document-model/expansion/") || f === "test/workpiece-view-imports-guard.test.ts") continue;   // 自己：对照的样本是字符串
       const hit = namedImports(f, fs.readFileSync(f, "utf8"), WALK_FROM, WALK);
       if (!hit.length) continue;
       if (WALK_OK.includes(f)) seen.add(f); else bad.push(...hit);
     }
-    eq(bad.join("\n"), "", "walk = 从头走一遍文件：别处要「这一行摆在哪、谁在下面」问实例化物体的表（lib/expansion/instances.ts）");
+    eq(bad.join("\n"), "", "walk = 从头走一遍文件：别处要「这一行摆在哪、谁在下面」问实例化物体的表（src/document-model/expansion/instances.ts）");
     eq(WALK_OK.filter((f) => !seen.has(f)).join("；"), "", "名单上的文件不再 import walk 了：从名单上拿掉（只许减）");
     eq(WALK_OK.length <= PIN_WALK_OK, true, `名单 ${WALK_OK.length} 个，钉的是 ${PIN_WALK_OK}：只许降`);
-    eq(namedImports("src/x.ts", 'import { partsOf, walk as w } from "../lib/expansion/index.ts";\nimport { walk } from "./walk.ts";', WALK_FROM, WALK).join("；"),
-      "src/x.ts: 从 lib/expansion/index.ts import 了「walk」", "对照：改名 import 的点得出来、别处同名的 walk 放得过");
+    eq(namedImports("src/x.ts", 'import { partsOf, walk as w } from "./document-model/expansion/index.ts";\nimport { walk } from "./walk.ts";', WALK_FROM, WALK).join("；"),
+      "src/x.ts: 从 src/document-model/expansion/index.ts import 了「walk」", "对照：改名 import 的点得出来、别处同名的 walk 放得过");
   });
 });
-/** lib/asset-workpiece 的禁词（施工单第四刀第 6 节；第八刀第 4 节加了一批：不分大小写的一段、分大小写的一段〔RefsView 不算〕）：一行出现第一个就记一条。 */
+/** src/document-model/asset-workpiece 的禁词（施工单第四刀第 6 节；第八刀第 4 节加了一批：不分大小写的一段、分大小写的一段〔RefsView 不算〕）：一行出现第一个就记一条。 */
 function assetWords(f: string, src: string): string[] {
   const out: string[] = [];
   src.split("\n").forEach((l, i) => { const w = /parts|placement|transform|scene|paint|policy|save|folder|部件|摆放|存盘|按键|geometry|几何|看法|修改锁/i.exec(l) ?? /\bviews?\b|setView|viewKeys|ViewSpec/.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
@@ -308,7 +308,7 @@ const UNDO_CHANGES = new Set(["Changes", "JsonChanges", "ArraysChanges", "BlobsC
  *  （src/freeform/tools/create.ts 的 layerMatrix 第五十三刀改成问表 ctx.activeMatrix，拿掉了。） */
 const WALK_OK: readonly string[] = ["src/systems/snap/world.ts", "test/naive-explanations.ts"];
 const PIN_WALK_OK = 2;
-const WALK = new Set(["walk"]), WALK_FROM = "lib/expansion/index.ts", WALK_SCAN = ["src", "lib", "tools", "scripts", "test"];
+const WALK = new Set(["walk"]), WALK_FROM = "src/document-model/expansion/index.ts", WALK_SCAN = ["src", "lib", "tools", "scripts", "test"];
 /** 和 files 一样，只是测试文件也算（walk 的守卫连测试一起看）。 */
 function* everyFile(dir: string): Generator<string> {
   if (!fs.existsSync(dir)) return;
@@ -326,17 +326,17 @@ function namedImports(f: string, src: string, target: string, banned: ReadonlySe
   }
   return out;
 }
-/** lib/catsup-file 的禁词（施工单第五刀第 8 节；第八刀第 4 节加看法、修改锁）：一行出现第一个就记一条。 */
+/** src/document-model/catsup-file 的禁词（施工单第五刀第 8 节；第八刀第 4 节加看法、修改锁）：一行出现第一个就记一条。 */
 /** 禁词守卫放过的行：逐字比、钉 1 行（大刀第三十五刀，统筹 11-26 定）。这道守卫守的是「文件库不认识场景是什么」；
  *  类型表里的这一行只是名字对文件名，和别的类型一样，没让文件库多知道任何事——守卫按字眼圈大了。只许减。 */
 const FILE_WORDS_PASS = ["  editor_scenes: row(\"editor_scene.json\"),"];
 const PIN_FILE_WORDS_PASS = 1;
 function fileWords(f: string, src: string): string[] {
   const out: string[] = [];
-  src.split("\n").forEach((l, i) => { if (f === "lib/catsup-file/types.ts" && FILE_WORDS_PASS.some((p) => l.startsWith(p) && !/scene/i.test(l.slice(p.length)))) return; const w = /parts|placement|transform|scene|paint|gesture|policy|部件|摆放|手势|按键|\.history|\.writer|看法|修改锁/i.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
+  src.split("\n").forEach((l, i) => { if (f === "src/document-model/catsup-file/types.ts" && FILE_WORDS_PASS.some((p) => l.startsWith(p) && !/scene/i.test(l.slice(p.length)))) return; const w = /parts|placement|transform|scene|paint|gesture|policy|部件|摆放|手势|按键|\.history|\.writer|看法|修改锁/i.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
   return out;
 }
-/** 写明的例外：第 2 段排版的测试直接 import lib/catsup-file/format.ts（字节一个一个对，公开的面上只看得到整份包）。
+/** 写明的例外：第 2 段排版的测试直接 import src/document-model/catsup-file/format.ts（字节一个一个对，公开的面上只看得到整份包）。
  *  只许减：改成经公开的面之后从这里拿掉。 */
 const CATSUP_FILE_INSIDE = ["test/catsup-file-format.test.ts"];
 
@@ -344,8 +344,8 @@ const CATSUP_FILE_INSIDE = ["test/catsup-file-format.test.ts"];
 const VIEW = "src/workpiece-view";
 /** 出了自己文件夹只许这五个：asset 那一层的出口（只许类型）、走法的出口、引擎的接口文件、切三角那一行纯数学、认网格的那一处（大刀第二十七刀甲：显示问 readMesh，拼读表的 meshTablesOf 也搬去了）。 */
 const VIEW_EXITS: Record<string, "type" | "any"> = {
-  "lib/asset-workpiece/index.ts": "type",
-  "lib/expansion/index.ts": "any",
+  "src/document-model/asset-workpiece/index.ts": "type",
+  "src/document-model/expansion/index.ts": "any",
   "src/minccino/contract/scene-source.ts": "any",
   "src/minccino/contract/stream.ts": "type",     // 大刀第三十二刀：转接引块流的类型（过渡用）
   "src/minccino/contract/geometry.ts": "type",   // 大刀第三十二刀：转接引 Vec3 / Xform12（过渡用）
@@ -398,16 +398,16 @@ describe("大刀第十一刀：显示那一头（src/workpiece-view）只读、�
   it("对照：不是五个出口的、asset 那一层带值的、写成 type 花括号的、跨行的，都点得出来 / 放得过", () => {
     const f = `${VIEW}/x.ts`;
     const src = [
-      'import { AssetWorkpiece } from "../../lib/asset-workpiece/index.ts";',
-      'import type { AssetReader } from "../../lib/asset-workpiece/index.ts";',
-      'import { type Guid, type AssetChanges } from "../../lib/asset-workpiece/index.ts";',
+      'import { AssetWorkpiece } from "../document-model/asset-workpiece/index.ts";',
+      'import type { AssetReader } from "../document-model/asset-workpiece/index.ts";',
+      'import { type Guid, type AssetChanges } from "../document-model/asset-workpiece/index.ts";',
       'import { Workpiece } from "../../lib/workpiece/index.ts";',
-      'import {\n  walk,\n} from "../../lib/expansion/index.ts";',
+      'import {\n  walk,\n} from "../document-model/expansion/index.ts";',
       'import { tablesOf } from "./display-geometry.ts";',
       'const m = await import("../app/main.ts");',
     ].join("\n");
     eq(viewOutBad(f, src).join("；"), [
-      `${f} → lib/asset-workpiece/index.ts：asset 那一层只许 import 类型`,
+      `${f} → src/document-model/asset-workpiece/index.ts：asset 那一层只许 import 类型`,
       `${f} → lib/workpiece/index.ts：不是五个出口之一`,
       `${f} → src/app/main.ts：不是五个出口之一`,
     ].join("；"));
@@ -421,14 +421,14 @@ describe("大刀第十一刀：显示那一头（src/workpiece-view）只读、�
 });
 
 // ---- 大刀第二十一刀第 5 节：document 是唯一的装配口 ----
-const DOC = "lib/document";
+const DOC = "src/document-model/document";
 /** 可以自己装配的地方：document 本身；文件库（规矩、命令表从 document 递进来，它照收）。 */
-const ASSEMBLY_OK_DIRS = ["lib/document", "lib/catsup-file"];
-/** 大刀第三十九刀（统筹 11-26 定，钉 1 个）：产品的总接线可以 import lib/document——它是最上面把 document 递进去的那一处（和开发页 scripts/engine-view/main.ts 同一个角色）。
+const ASSEMBLY_OK_DIRS = ["src/document-model/document", "src/document-model/catsup-file"];
+/** 大刀第三十九刀（统筹 11-26 定，钉 1 个）：产品的总接线可以 import src/document-model/document——它是最上面把 document 递进去的那一处（和开发页 scripts/engine-view/main.ts 同一个角色）。
  *  别的文件照旧不许：界面的同步点、手势路由、工作台都只吃它递进来的东西。 */
 const TOP = "src/app/boot.ts";
 // 原来点名放过的三个量的脚本第三十一刀删了，名单一起拿掉。
-/** 一个文件里往 lib/document import 的（含 import type）。 */
+/** 一个文件里往 src/document-model/document import 的（含 import type）。 */
 function docImports(f: string, src: string): string[] {
   return importsOf(f, src).map((x) => x.to).filter((t) => t === DOC || t.startsWith(DOC + "/")).map((t) => `${f} → ${t}`);
 }
@@ -444,11 +444,11 @@ function assemblyCalls(f: string, src: string): string[] {
   return out;
 }
 describe("大刀第二十一刀第 5 节：document 是唯一的装配口", () => {
-  it("新的线里别的库不许 import lib/document（类型也不许）", () => {
+  it("新的线里别的库不许 import src/document-model/document（类型也不许）", () => {
     const bad = LINE.filter((d) => d !== DOC && d !== TOP).flatMap((d) => [...files(d)].flatMap((f) => docImports(f, fs.readFileSync(f, "utf8"))));
     eq(bad.join("\n"), "", "document 在最上面：线里别的库不知道它");
     const src = ['import { createDocument } from "../document/index.ts";', 'import type { Document } from "../document/index.ts";', 'import { x } from "../documents/index.ts";'].join("\n");
-    eq(docImports("lib/undo/x.ts", src).join("；"), ["lib/undo/x.ts → lib/document/index.ts", "lib/undo/x.ts → lib/document/index.ts"].join("；"), "对照：值和类型各点得出来，名字像的不算");
+    eq(docImports("src/document-model/undo/x.ts", src).join("；"), ["src/document-model/undo/x.ts → src/document-model/document/index.ts", "src/document-model/undo/x.ts → src/document-model/document/index.ts"].join("；"), "对照：值和类型各点得出来，名字像的不算");
   });
   it(`lib/（除了 ${ASSEMBLY_OK_DIRS.join("、")}）、src/、scripts/ 不自己装配：不 new 部件图 / 依赖图、不叫 partRules`, () => {
     const exempt = (f: string) => ASSEMBLY_OK_DIRS.some((d) => f.startsWith(d + "/"));
@@ -466,8 +466,8 @@ function partGraphListens(f: string, src: string): string[] {
   return out;
 }
 describe("大刀第二十二刀第 4 节：部件图变回纯的，只在被问到时补账", () => {
-  it("lib/expansion/part-graph.ts 里没有 onChanges、onSettled（注释也算）", () => {
-    const f = "lib/expansion/part-graph.ts";
+  it("src/document-model/expansion/part-graph.ts 里没有 onChanges、onSettled（注释也算）", () => {
+    const f = "src/document-model/expansion/part-graph.ts";
     eq(fs.existsSync(f), true, `${f} 不在了：这一条跟着改`);
     eq(partGraphListens(f, fs.readFileSync(f, "utf8")).join("\n"), "", "部件图不听发布、不叫人：显示那一段在 place-changes.ts");
   });
@@ -487,14 +487,14 @@ function meshNames(f: string, src: string): string[] {
   return out;
 }
 describe("大刀第二十七刀甲：认网格只在 lib/mesh", () => {
-  it("lib/mesh 往外只许 import type lib/asset-workpiece/index.ts，和度量衡小库 lib/units/index.ts（单位的常数；上岸表第 62 件，user 11-28）", () => {
+  it("lib/mesh 往外只许 import type src/document-model/asset-workpiece/index.ts，和度量衡小库 src/utilities/units/index.ts（单位的常数；上岸表第 62 件，user 11-28）", () => {
     const fs_ = [...files(MESH)];
     eq(fs_.length > 0, true, `${MESH} 不在了：这一组一起删`);
-    const bad = fs_.flatMap((f) => importsOf(f, fs.readFileSync(f, "utf8")).filter(({ to, typeOnly }) => !to.startsWith(MESH + "/") && !(to === "lib/asset-workpiece/index.ts" && typeOnly) && to !== "lib/units/index.ts").map(({ to }) => `${f} → ${to}`));
+    const bad = fs_.flatMap((f) => importsOf(f, fs.readFileSync(f, "utf8")).filter(({ to, typeOnly }) => !to.startsWith(MESH + "/") && !(to === "src/document-model/asset-workpiece/index.ts" && typeOnly) && to !== "src/utilities/units/index.ts").map(({ to }) => `${f} → ${to}`));
     eq(bad.join("\n"), "", "lib/mesh 只认 asset 那一层的类型和度量衡小库");
   });
-  it("lib/asset-workpiece、lib/undo、lib/catsup-file 不 import lib/mesh（肉身不往元婴里伸）", () => {
-    const bad = ["lib/asset-workpiece", "lib/undo", "lib/catsup-file"].flatMap((d) => [...files(d)].flatMap((f) => importsOf(f, fs.readFileSync(f, "utf8")).filter(({ to }) => to === MESH || to.startsWith(MESH + "/")).map(({ to }) => `${f} → ${to}`)));
+  it("src/document-model/asset-workpiece、src/document-model/undo、src/document-model/catsup-file 不 import lib/mesh（肉身不往元婴里伸）", () => {
+    const bad = ["src/document-model/asset-workpiece", "src/document-model/undo", "src/document-model/catsup-file"].flatMap((d) => [...files(d)].flatMap((f) => importsOf(f, fs.readFileSync(f, "utf8")).filter(({ to }) => to === MESH || to.startsWith(MESH + "/")).map(({ to }) => `${f} → ${to}`)));
     eq(bad.join("\n"), "", "下面三层不认网格");
   });
   it("src、lib 里除了 lib/mesh 不出现 corner.next、face.corner（注释也算；测试不算）", () => {
@@ -510,17 +510,17 @@ describe("大刀第二十七刀甲：认网格只在 lib/mesh", () => {
 
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十六刀「几何引擎收窄·上」第 3 条：几何算法 src/freeform/ops/ 只对着接口写）。
 const OPS = "src/freeform/ops";
-/** ops/ 下一个文件里不合规矩的 import：只许接口的类型（kernel/edit-mesh.ts，import type）、lib/exact-math、同一个目录。 */
+/** ops/ 下一个文件里不合规矩的 import：只许接口的类型（kernel/edit-mesh.ts，import type）、src/utilities/exact-math、同一个目录。 */
 function opsBad(f: string, src: string): string[] {
   return importsOf(f, src).flatMap(({ to, typeOnly }) => {
     if (to.startsWith(OPS + "/")) return [];
     if (to === "src/freeform/kernel/edit-mesh.ts" && typeOnly) return [];
-    if (to === "lib/exact-math" || to.startsWith("lib/exact-math/")) return [];
+    if (to === "src/utilities/exact-math" || to.startsWith("src/utilities/exact-math/")) return [];
     return [`${f} → ${to}${to === "src/freeform/kernel/edit-mesh.ts" ? "（接口只许 import type）" : ""}`];
   });
 }
 describe("大刀第四十六刀：几何算法只认接口", () => {
-  it("src/freeform/ops/ 只许 import 接口的类型（kernel/edit-mesh.ts）、lib/exact-math、同一个目录", () => {
+  it("src/freeform/ops/ 只许 import 接口的类型（kernel/edit-mesh.ts）、src/utilities/exact-math、同一个目录", () => {
     const fs_ = [...files(OPS)];
     eq(fs_.length > 0, true, `${OPS} 不在了：这一组一起删`);
     eq(fs_.flatMap((f) => opsBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "算法只经接口读写几何");
@@ -528,11 +528,11 @@ describe("大刀第四十六刀：几何算法只认接口", () => {
   it("对照：实现一、文档、老内核、带值的接口都点得出来；接口的类型、数学小库、同目录放得过", () => {
     const f = `${OPS}/x.ts`;
     eq(opsBad(f, `import { openEditMesh } from "../kernel/edit-mesh-on-asset.ts";`).length, 1);
-    eq(opsBad(f, `import type { Doc } from "../../../lib/document/index.ts";`).length, 1);
+    eq(opsBad(f, `import type { Doc } from "../../document-model/document/index.ts";`).length, 1);
     eq(opsBad(f, `import { meshTablesOf } from "../../../lib/mesh/index.ts";`).length, 1);
     eq(opsBad(f, `import { EditMesh } from "../kernel/edit-mesh.ts";`).length, 1);
     eq(opsBad(f, `const m = await import("../../editor/editor.ts");`).length, 1);
-    eq(opsBad(f, `import type { EditMesh } from "../kernel/edit-mesh.ts";\nimport { type MeshView } from "../kernel/edit-mesh.ts";\nimport { add } from "../../../lib/exact-math/index.ts";\nimport { faceBlocker } from "./make-face.ts";`).join("\n"), "");
+    eq(opsBad(f, `import type { EditMesh } from "../kernel/edit-mesh.ts";\nimport { type MeshView } from "../kernel/edit-mesh.ts";\nimport { add } from "../../utilities/exact-math/index.ts";\nimport { faceBlocker } from "./make-face.ts";`).join("\n"), "");
   });
 });
 
@@ -565,11 +565,11 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
   it("对照：深一层的 import、不在名单上的人 import 入口、src 里引 lib/mesh、按点边面角读表都点得出来；入口、名单上的人放得过（底座的手柄不再放过）", () => {
     eq(ffBad("src/view/x.ts", `import { openShapeDisplay } from "../freeform/display.ts";`).length, 1);
     eq(ffBad("src/systems/snap/x.ts", `import { FREEFORM } from "../../freeform/index.ts";`).length, 1);
-    eq(ffBad("src/tools/base.ts", `import type { MeshView } from "../freeform/kernel/edit-mesh.ts";`).length, 1);
+    eq(ffBad("src/interface/tools/base.ts", `import type { MeshView } from "../../freeform/kernel/edit-mesh.ts";`).length, 1);
     eq(ffBad("src/systems/pick/x.ts", `import { meshTablesOf } from "../../../lib/mesh/index.ts";`).length, 1);
     eq(ffBad("src/workpiece-view/x.ts", `const P = r.table(g, "point")!.column("position");`).length, 1);
     eq(ffBad("src/app/boot.ts", `import { FREEFORM } from "../freeform/index.ts";`).length, 0);
-    eq(ffBad("src/tools/handles.ts", `const P = r.table(g, "point");`).length, 1);   // 第 ④ 步后一半之后底座的手柄也不许读网格（以前是例外）
+    eq(ffBad("src/interface/tools/handles.ts", `const P = r.table(g, "point");`).length, 1);   // 第 ④ 步后一半之后底座的手柄也不许读网格（以前是例外）
     eq(ffBad("src/derived-data/tri-mesh/x.ts", `import { meshTablesOf } from "../../../lib/mesh/index.ts";`).length, 0);   // 第 63 件：派生数据的做法可以问网格小库
     eq(ffBad("src/derived-data/tri-mesh/x.ts", `const P = r.table(g, "point");`).length, 1);
     eq(ffBad("src/derived-data/tri-mesh/x.ts", `import { meshViewOrWhy } from "../../freeform/kernel/edit-mesh-on-asset.ts";`).length, 1);
@@ -580,7 +580,7 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
 // 派生数据（src/derived-data/）是地基那一层：只读元婴的真相和脚下的小库。不 import 编辑引擎（src/freeform）、读的系统（显示、吸附、拾取、选区）、画风、最上面那一层。
 //   「显示、吸附、拾取、选区、画风不 import src/freeform」由上面那一组管（模块之外只有 boot / 开发页 / 命令清单脚本可以 import 它）。
 /** src/derived-data 下一个文件可以 import 的：同一个目录树、这几个小库。别的 = 不合规矩。 */
-const DD_MAY = ["lib/asset-workpiece", "lib/undo", "lib/mesh", "lib/geometry", "lib/units", "lib/exact-math"];
+const DD_MAY = ["src/document-model/asset-workpiece", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
 function ddBad(f: string, src: string): string[] {
   return importsOf(f, src).flatMap(({ to }) => (to.startsWith(DD + "/") || DD_MAY.some((m) => to === m || to.startsWith(m + "/")) ? [] : [`${f} → ${to}`]));
 }
@@ -603,8 +603,8 @@ describe("上岸表第 63 件：派生数据只读真相和脚下的小库", () 
     eq(ddBad(f, `import type { SnapWorld } from "../../systems/snap/world.ts";`).length, 1);
     eq(ddBad(f, `import type { PickHit } from "../../systems/pick/index.ts";`).length, 1);
     eq(ddBad(f, `import { x } from "../../workpiece-view/index.ts";`).length, 1);
-    eq(ddBad(f, `import type { Document } from "../../../lib/document/index.ts";`).length, 1);
-    eq(ddBad(f, `import { readMesh } from "../../../lib/mesh/index.ts";\nimport { ringTriangles } from "../../../lib/geometry/index.ts";\nimport type { DerivedTriMesh } from "./index.ts";`).join("\n"), "");
+    eq(ddBad(f, `import type { Document } from "../../document-model/document/index.ts";`).length, 1);
+    eq(ddBad(f, `import { readMesh } from "../../../lib/mesh/index.ts";\nimport { ringTriangles } from "../../utilities/geometry/index.ts";\nimport type { DerivedTriMesh } from "./index.ts";`).join("\n"), "");
   });
 });
 
@@ -617,7 +617,7 @@ function instanceIdHits(f: string, src: string): string[] {
 }
 describe("第五十二刀：实例化物体的 id 只在内存里（施工单第五十二、五十三刀硬规矩 1）", () => {
   it("InstanceId 不进文件库、撤销历史、选区、任何登记命令的文件（命令参数的类型都在那里）", () => {
-    const dirs = ["lib/catsup-file", "lib/undo", "lib/editor-scene", "src/select"];
+    const dirs = ["src/document-model/catsup-file", "src/document-model/undo", "lib/editor-scene", "src/systems/select"];
     for (const d of dirs) eq(fs.existsSync(d), true, `${d} 不在了：这一组跟着改`);
     const fixed = dirs.flatMap((d) => [...files(d)]);
     const cmd = ["lib", "src"].flatMap((d) => [...files(d)]).filter((f) => !fixed.includes(f) && /\bCommandRegistry\b/.test(fs.readFileSync(f, "utf8")));

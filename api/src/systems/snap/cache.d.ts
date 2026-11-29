@@ -1,6 +1,6 @@
-import type { AssetChanges, DocumentChangeSubscription, AssetReader, Guid } from "../../../lib/asset-workpiece/index.ts";
-import type { Json } from "../../../lib/undo/index.ts";
-import type { InstancedObjects } from "../../../lib/expansion/index.ts";
+import type { AssetChanges, DocumentChangeSubscription, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import type { InstancedObjects } from "../../document-model/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import { type SnapWorld } from "./world.ts";
 import { type ScreenIndex } from "./screen-index.ts";
@@ -11,7 +11,7 @@ export interface SnapCache {
     index(world: SnapWorld, pf: PointerFrame, vp: Viewport): ScreenIndex | null;
     close(): void;
 }
-/** 名单上的一行（形状照 lib/derived 的 Listed 写）。 */
+/** 名单上的一行（形状照 src/document-model/derived 的 Listed 写）。 */
 interface ListedRow {
     rebuild(): void;
     readonly fault: null;

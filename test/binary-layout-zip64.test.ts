@@ -1,12 +1,12 @@
-// 数据层 lib/binary-layout 的 zip64（施工单第三十七节；契约第十一节第 19 条）。
+// 数据层 src/utilities/binary-layout 的 zip64（施工单第三十七节；契约第十一节第 19 条）。
 // created 2026-11-18 by Claude Opus 5.5（Catsup小弟）
 // > as-of 2026-11-18（foundation-1）
 // 常驻测试（这一组一秒以内）：头的编码解码（大数）、把门槛调小的那一组 + 默认门槛钉住、同样的内容同样的字节、读的那一头该拒的都拒、
 // 名字碰巧像定位记录、从本地头走。七万个条目、真过 4 GB、单个条目过 4 GB、拿 Python 对照 = 一次性的验收，不在这里（user 11-18：「验收和常驻测试是两回事」）。
 // 形状照 test/binary-layout/zip64-kit.ts 里照规范自己写的拆包器对，不拿 zip.ts 自己的读法对自己。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { ZipReader, ZipWalker, ZipWriter, memorySink, memorySource, type ByteSource, type ZipEntryInfo } from "../lib/binary-layout/index.ts";
-import { _zipInternals, type Zip64Limits } from "../lib/binary-layout/zip.ts";
+import { ZipReader, ZipWalker, ZipWriter, memorySink, memorySource, type ByteSource, type ZipEntryInfo } from "../src/utilities/binary-layout/index.ts";
+import { _zipInternals, type Zip64Limits } from "../src/utilities/binary-layout/zip.ts";
 import { nodeZipCodec as codec } from "./node-zip-codec.ts";
 import { REAL, expectShape, inspect, type Limits } from "./binary-layout/zip64-kit.ts";
 

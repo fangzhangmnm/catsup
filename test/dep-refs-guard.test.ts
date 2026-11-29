@@ -25,10 +25,10 @@ const GONE: Words = [[/\bonWrite\b/, "onWrite"], [/\bRefGraph\b/, "RefGraph"], [
 const IS_REF_DEF = /(?:\bfunction\s+isRef\b|\b(?:const|let|var)\s+isRef\b)/;
 
 describe("大刀第十五刀第 3 节：守卫（带对照）", () => {
-  it("lib/asset-workpiece 的源码里没有「引用」、整词 ref、refs、repoint（注释也算）", () => {
-    const files = sources("lib/asset-workpiece");
-    assert(files.includes("lib/asset-workpiece/index.ts"), "扫到了");
-    assert(!files.includes("lib/asset-workpiece/refs.ts"), "refs.ts 不在了");
+  it("src/document-model/asset-workpiece 的源码里没有「引用」、整词 ref、refs、repoint（注释也算）", () => {
+    const files = sources("src/document-model/asset-workpiece");
+    assert(files.includes("src/document-model/asset-workpiece/index.ts"), "扫到了");
+    assert(!files.includes("src/document-model/asset-workpiece/refs.ts"), "refs.ts 不在了");
     for (const f of files) eq(J(wordsIn(fs.readFileSync(f, "utf8"), WORKPIECE_WORDS)), "[]", f);
     eq(J(wordsIn("// 换掉里面的引用", WORKPIECE_WORDS)), J(["引用"]), "对照：中文");
     eq(J(wordsIn("if (k === \"ref\") n++;", WORKPIECE_WORDS)), J(["ref"]), "对照：整词 ref");
@@ -38,16 +38,16 @@ describe("大刀第十五刀第 3 节：守卫（带对照）", () => {
   });
   it("lib、src、scripts 里没有 onWrite、RefGraph、rebuildRefs、RefsBrokenError、refsFault、reader.refs（注释也算）", () => {
     const files = sources("lib", "src", "scripts");
-    assert(files.includes("lib/undo/json.ts") && files.includes("lib/dependency/refs.ts") && files.some((f) => f.startsWith("src/app/")), "扫到了");
+    assert(files.includes("src/document-model/undo/json.ts") && files.includes("src/document-model/dependency/refs.ts") && files.some((f) => f.startsWith("src/app/")), "扫到了");
     for (const f of files) eq(J(wordsIn(fs.readFileSync(f, "utf8"), GONE)), "[]", f);
     eq(J(wordsIn("new JsonStore(wp, \"j\", { onWrite: f });", GONE)), J(["onWrite"]), "对照：onWrite");
     eq(J(wordsIn("// 照旧问 reader.refs.to(g)；坏了 rebuildRefs()", GONE)), J(["rebuildRefs", "reader.refs"]), "对照：注释里");
     eq(J(wordsIn("let g: RefGraph; throw new RefsBrokenError(); a.refsFault", GONE)), J(["RefGraph", "RefsBrokenError", "refsFault"]), "对照：类型、错、读数");
     eq(J(wordsIn("const g = new RefsGraph(); for (const x of a.refs) n++;", GONE)), "[]", "对照：别的名字不算");
   });
-  it("isRef 的定义全仓（lib、src、scripts）只有 lib/dependency/refs.ts 一处", () => {
+  it("isRef 的定义全仓（lib、src、scripts）只有 src/document-model/dependency/refs.ts 一处", () => {
     const where = sources("lib", "src", "scripts").filter((f) => IS_REF_DEF.test(fs.readFileSync(f, "utf8")));
-    eq(J(where), J(["lib/dependency/refs.ts"]));
+    eq(J(where), J(["src/document-model/dependency/refs.ts"]));
     assert(IS_REF_DEF.test("export function isRef(v: unknown) {}"), "对照：函数");
     assert(IS_REF_DEF.test("const isRef = (v: unknown) => true;"), "对照：变量");
     assert(!IS_REF_DEF.test("this.isRef = decl.ref !== undefined;"), "对照：对象上的属性不算");

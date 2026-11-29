@@ -8,16 +8,16 @@
 //   第四十刀拉出（两步的手势）加三道：④ 点一下 = 配置里的尺寸（测试自己给选项的值）；⑤ 拖 → 松手等着 → 移出画布不落定 → 不按着挪 = 转朝向 → 再点一下落定，
 //      朝向 = 指针绕落点转过的角（测试自己算）；⑥ 等着的时候 Esc / 指针取消 / 换工具 = 一个字不变、历史不多一步；第一步打的字进等着就清掉。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../lib/document/index.ts";
-import type { Call } from "../lib/undo/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import type { Call } from "../src/document-model/undo/index.ts";
 import { selectedElements } from "../lib/editor-scene/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import type { SnapShapes } from "../src/derived-data/snap-shape/index.ts";
-import { openToolBase, type PointerInput } from "../src/tools/base.ts";
-import { TOOLS } from "../src/tools/index.ts";
-import type { Tool, ToolGesture } from "../src/tools/tool.ts";
+import { openToolBase, type PointerInput } from "../src/interface/tools/base.ts";
+import { TOOLS } from "../src/interface/tools/index.ts";
+import type { Tool, ToolGesture } from "../src/interface/tools/tool.ts";
 import { optionRow, withOption, isToolOptionValues, TOOL_OPTIONS, type OptionDef, type ToolOptionValues } from "../src/controller/tool-config.ts";
 import { look as jsonLook } from "./document-walk-kit.ts";
 import { snapsNow } from "../src/controller/stance.ts";
@@ -73,7 +73,7 @@ function look(d: Document): string {
 const steps = (d: Document, gate: ((w: string) => string | null) | null = null): number => { d.setWriteLock(null); const n = countSteps(d); d.setWriteLock(gate); return n; };
 const countSteps = (d: Document): number => { let n = 0; while (d.canUndo()) { d.undo(); n++; } for (let k = 0; k < n; k++) d.redo(); return n; };
 const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
-const ALL = [...TOOLS, ...FREEFORM.tools];   // 底座登记的全部工具（src/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
+const ALL = [...TOOLS, ...FREEFORM.tools];   // 底座登记的全部工具（src/interface/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
 
 function rig(d: Document, tools: readonly Tool[] = ALL, opts?: ToolOptionValues) {
   const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: d, scene: SCENE, snap, tools, snapLock: () => true, ...(opts ? { options: (t: string) => optionRow(t, opts) } : {}) });

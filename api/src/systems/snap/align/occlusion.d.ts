@@ -1,4 +1,4 @@
-import { type Pt3 } from "../../../../lib/exact-math/vec3.ts";
+import { type Pt3 } from "../../../utilities/exact-math/vec3.ts";
 import type { PointerFrame } from "../../../view/pointer-frame.ts";
 import type { Live, LivePart } from "../world.ts";
 import type { AlignHand } from "./solve.ts";

@@ -4,11 +4,11 @@
 //   改过的只有：import 的路径；DrawPlane.face 从老内核的面编号换成「哪个摆放上的哪张面」；AlignHand 认 ElementRef 不认老的顶点 / 面编号；
 //   solvePoint 里删了一行老的性能计数（perf.last[...]，老的 src/editor/perf-stats.ts 新的线不 import）。每一段的老行号写在段头。
 // 老文件一行不改，留着当参考。常数住 src/controller/feel.ts（手感表只留一份，大刀第三十八刀），这里照老的样子 import 再转出。
-import { type Pt, type PlaneParams, type Pt3, add3, dist3, dot3, ptKey3, scale3, sub3 } from "../../../../lib/exact-math/vec3.ts";
+import { type Pt, type PlaneParams, type Pt3, add3, dist3, dot3, ptKey3, scale3, sub3 } from "../../../utilities/exact-math/vec3.ts";
 import { closestOnAxis, rayPlane } from "../../../view/camera.ts";
 import type { EpsSet, PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
 import type { ElementRef } from "../../../derived-data/snap-shape/index.ts";
-import { cos } from "../../../../lib/exact-math/index.ts";
+import { cos } from "../../../utilities/exact-math/index.ts";
 
 // ---- 老 solver.ts 28–29
 /** 绘图平面；face 有值 = 这张平面来自一张膜（首点面锁 / 含点膜），裸落其内报「面上」（SU On Face，2026-09-06 user：「还没有落笔的时候也应该显示面上的吸附」）。 */

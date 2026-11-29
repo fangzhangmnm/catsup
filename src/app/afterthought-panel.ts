@@ -7,7 +7,7 @@
 // 和工具选项那一条住同一个右下小窗（#vcb）：小窗里的几段全藏着 = 小窗也藏（两段各自按这一条算）。正在就地打字时不重画（照老的 fieldEditing）。
 import { fieldControl, fieldEditing } from "./ui/field-control.ts";
 import type { UiPart } from "./ui-sync.ts";
-import type { ToolBase } from "../tools/base.ts";
+import type { ToolBase } from "../interface/tools/base.ts";
 
 export interface AfterthoughtPanelDeps {
   /** 画这一块的地方（index.html 的 #afterStrip）。 */

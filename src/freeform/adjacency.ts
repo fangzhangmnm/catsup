@@ -5,10 +5,10 @@
 //     那些问题都问元婴的反查（AssetReader.referrers：谁的 点、边、角、面表里哪一格指着这一行）。
 // 这一列是 derivedEditTime 列：不写进文件；进编辑态时从真相建（buildAdjacency），之后由底座的写口维护。
 // 两条规矩在从头建时一起查：面上的每条边都有边的行；一对点最多一行边。不过 = 交回原因（这样东西读不懂，一列都不装）。
-import type { AssetReader, AssetWriter, Guid, DerivedEditTimeCells, DerivedEditTimeSpec } from "../../lib/asset-workpiece/index.ts";
-import type { ColumnInit, Json, WritePass } from "../../lib/undo/index.ts";
+import type { AssetReader, AssetWriter, Guid, DerivedEditTimeCells, DerivedEditTimeSpec } from "../document-model/asset-workpiece/index.ts";
+import type { ColumnInit, Json, WritePass } from "../document-model/undo/index.ts";
 import { meshTablesOf, readMesh } from "../../lib/mesh/index.ts";
-import { POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../lib/units/index.ts";
+import { POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../utilities/units/index.ts";
 
 /** derivedEditTime 列："<domain>.<列名>"（工件的 derivedEditTime 登记用）。 */
 export const ADJACENCY_COLUMNS: readonly string[] = Object.freeze(["corner.edge"]);

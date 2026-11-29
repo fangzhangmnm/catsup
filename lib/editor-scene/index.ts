@@ -10,8 +10,8 @@
 // 路径和 walk、PickHit.path、SceneSource.pathOf 交的是同一种：从根下来一层一层的部件 GUID（普通的字符串，不是引用）。
 // 图元的选区不在这里：在那份几何自己的 point / edge / face 表上一列 select（u8，0 / 1；没有这一列 = 那张表里没有选中的）。
 // 认不出 = null（照 partsOf：不修、不补）。路径断了 = 当作没选中，不清、不修。
-import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
-import { partsOf } from "../expansion/index.ts";
+import type { AssetDoc, AssetReader, Guid } from "../../src/document-model/asset-workpiece/index.ts";
+import { partsOf } from "../../src/document-model/expansion/index.ts";
 
 export interface EditorScene {
   readonly root: Guid;

@@ -6,7 +6,7 @@
 //   事件时间和处理时刻不保证同一个起点（老实现给纪元毫秒、合成的事件可能是 0），所以一笔里只用一种：每个样本的事件时间都像样才整笔用它，有一个不像样就整笔退回处理时刻。
 // 无头（src/controller/ 的规矩）：不认识 DOM、编辑器、内核。
 import { RELEASE_WINDOW_MS, FINAL_HOLD_MS, MIN_DWELL_MS, HOLD_PX, DWELL_SLIP_PX } from "./feel.ts";
-import { hypot } from "../../lib/exact-math/index.ts";
+import { hypot } from "../utilities/exact-math/index.ts";
 
 export interface LiftSample {
   /** 屏幕位置（CSS px）。 */

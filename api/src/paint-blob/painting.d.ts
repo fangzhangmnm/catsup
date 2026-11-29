@@ -1,4 +1,4 @@
-import type { WorkpieceBlob, BlobInside, WritePass } from "../../lib/undo/index.ts";
+import type { WorkpieceBlob, BlobInside, WritePass } from "../document-model/undo/index.ts";
 import { PaintingWorkpiece } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
 import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";

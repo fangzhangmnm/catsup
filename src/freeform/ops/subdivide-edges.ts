@@ -11,7 +11,7 @@
 //     我们的 splitFaces 不保证哪一半留在原来的行，所以每一刀在「这张面和它切出来的」里找两个点都在、又不挨着的那一张。几何一样，行号可能不一样。
 //   · 「挑最小的面连」（connect_smallest_face）里几张面一样小时取哪张：Blender 看绕着点走的先后，我们取 cornersOfPoint 的先后。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
-import { acos, hypot, sin } from "../../../lib/exact-math/index.ts";
+import { acos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 /** 平滑的衰减（Blender SUBD_FALLOFF_*）。环切默认 inverseSquare（editmesh_loopcut.cc 的 falloff 默认 PROP_INVSQUARE）。 */
 export type SubdivideFalloff = "smooth" | "sphere" | "root" | "sharp" | "linear" | "inverseSquare";

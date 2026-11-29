@@ -10,7 +10,7 @@
 //     各自头一回有人问的时候才建，都从开的时候拷的那份建——什么时候问、中间表改没改过，答的都是开的时候的样子。
 //   · 边 = 点对（不分先后）。表里同一对点可以有几行（老文件里有过）：edgeRows 交全部、edgeOf 交第一行。面的一条边表里没有那一行 = 照样算邻接（facesOfPair 按点对查），edgeOf = −1。
 // 工具要读的（以后选成环、扩选）也问这一个文件，不另写一份。
-import type { AssetReader, Guid } from "../lib/asset-workpiece/index.ts";
+import type { AssetReader, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import { meshTablesOf, readMesh, type FaceRings, type MeshNumbers } from "../lib/mesh/index.ts";
 
 /** 点对的键（不分先后）。行号到 2^26 以内都不撞。 */
@@ -53,7 +53,7 @@ export function adjacencyOf(r: AssetReader, g: Guid): { readonly kind: "ok"; rea
   const m = readMesh(t);
   if (m.kind === "unreadable") return m;
   const { start, corners } = m.rings, nF = start.length - 1;
-  // 留着的拷一份：表的 column() / has() 只保到下一次加行（lib/undo arrays 的有效期），原子在同一条命令里会加行、删行
+  // 留着的拷一份：表的 column() / has() 只保到下一次加行（src/document-model/undo arrays 的有效期），原子在同一条命令里会加行、删行
   const cp = t.domains().includes("corner") ? Int32Array.from(t.column("corner", "point")) : new Int32Array(0);
   const nE = t.domains().includes("edge") ? t.rows("edge") : 0, ep = nE ? Int32Array.from(t.column("edge", "point")) : new Int32Array(0);
   const edgeLive = new Uint8Array(nE), eh = nE ? t.has("edge", "point") : null;

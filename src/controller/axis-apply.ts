@@ -7,7 +7,7 @@
 // 纯函数：零 DOM / 编辑器 / 内核（controller 文件夹的规矩）。改表 = 改这个文件 + test/axis-apply.test.ts。
 import type { AxisConstraint, Vec3 } from "./axis-constraint.ts";
 import { AXIS_PARALLEL_DEG } from "./feel.ts";
-import { cos, hypot } from "../../lib/exact-math/index.ts";
+import { cos, hypot } from "../utilities/exact-math/index.ts";
 
 /** 工具认的那一对：axis = 只沿这根线；plane = 只在法向是它的面里。两个最多有一个。 */
 export interface AxisPlaneLock { readonly axis: Vec3 | null; readonly plane: Vec3 | null }

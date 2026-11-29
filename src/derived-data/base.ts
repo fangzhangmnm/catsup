@@ -16,7 +16,7 @@
 //   · 别的派生数据：DerivedData 自己就是输入，交「哪几份动过」；
 //   · 上层的壳更新的参数（相机、细节层次）：DerivedDataInputParameter，壳 set，派生数据读 value、订阅它。
 // 无知：这个文件不认识文档模型、不认识任何一种几何、不认识谁在读。只 import 撤销库的 Json 类型。
-import type { Json } from "../../lib/undo/index.ts";
+import type { Json } from "../document-model/undo/index.ts";
 
 /** 一份订阅（一本账）：从订阅（或上一次 take）到现在，这个输入哪里动过。没动 = null。可以多报，不许漏。close 之后不再记。 */
 export interface DerivedDataSubscription<Change> { take(): Change | null; close(): void }

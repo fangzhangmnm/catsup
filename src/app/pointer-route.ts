@@ -28,7 +28,7 @@ import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_
 import { pressDown, pressMove, pressureKnown, type PressHit, type PressState } from "../controller/hard-press.ts";
 import { GrabRelay, type RelayAction, type RelayEnv } from "../controller/grab-relay.ts";   // 笔轻 = 选、重 = 抓（第七节第 6 步）
 import { TAP_RULES } from "../controller/feel.ts";   // 重按（笔的设计稿第七节第 2 步）：判法在那里，这里只喂笔的样本
-import { hypot } from "../../lib/exact-math/index.ts";
+import { hypot } from "../utilities/exact-math/index.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
 export interface ToolPointer {
   x: number; y: number;

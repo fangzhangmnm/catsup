@@ -3,15 +3,15 @@
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第十八刀」第 3、4 节。
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第十八刀第 4 段）：十一条（part.move、part.setOverride 各拆成两条），十二下调用。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第二十刀第 3 段）：十五条（多了底层四条；asset.remove 搬到 lib/asset-commands），十八下调用。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第二十刀第 3 段）：十五条（多了底层四条；asset.remove 搬到 src/document-model/asset-commands），十八下调用。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，第二十一刀第 1 段）：改名、多 asset.copy：十六条，十九下调用。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第二十刀第 4 段）：清单按级分两段（底层在前），一条命令一节降成 ###。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，第二十一刀第 4 段）：清单第三段「历史（2 条）」不过期，两行对得上 document 的 undo / redo。
-// 只经公开的面：lib/document 的出口，
+// 只经公开的面：src/document-model/document 的出口，
 // 和生成清单的脚本 scripts/gen-commands.mts 的 commandsPage()（清单是那个脚本的生成物，比的就是它）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { OUT, commandsPage } from "../scripts/gen-commands.mts";
-import { HISTORY_ACTIONS, STANDARD_REGISTRATIONS, createDocument } from "../lib/document/index.ts";
+import { HISTORY_ACTIONS, STANDARD_REGISTRATIONS, createDocument } from "../src/document-model/document/index.ts";
 
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: "utf8"): string };
 const J = (v: unknown) => JSON.stringify(v);
@@ -29,7 +29,7 @@ describe("大刀第十八刀测试第 4 条：命令清单不过期", () => {
     // 第二十八刀乙：几何和字节十二条也在底层那一段
     const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.deleteAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength"];
     for (const n of [...SIXTEEN, ...GEOM12]) { const at = now.indexOf(`\n### ${n}\n`); assert(at > 0, `清单里有 ${n}`); const low = at < hi; eq(low, ["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.setPropertyValues", ...GEOM12].includes(n), `${n} 在${low ? "底层" : "上层"}那一段`); }
-    // 第二十一刀第 3 节：第三段「历史（2 条）」排在最后，两行从 lib/document 的 HISTORY_ACTIONS 来，名字的后一半就是 document 的口
+    // 第二十一刀第 3 节：第三段「历史（2 条）」排在最后，两行从 src/document-model/document 的 HISTORY_ACTIONS 来，名字的后一半就是 document 的口
     const hs = now.indexOf("\n## 历史（2 条）\n");
     assert(hs > hi, "第三段在上层那一段后面");
     eq(J(HISTORY_ACTIONS.map((h) => h.name)), J(["history.undo", "history.redo"]), "两个动作");

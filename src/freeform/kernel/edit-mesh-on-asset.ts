@@ -11,14 +11,14 @@
 //   · 每一下先查前提，不满足就抛，抛之前一格不写；命令里先抛的之前做过的写，跟着整条命令的这一步一起撤（document 的一步）。
 //   · 长度：接口收米，表里存微米（× 1e6）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
-import type { AssetReader, AssetWriter, Guid } from "../../../lib/asset-workpiece/index.ts";
-import type { ArrayTable, ColumnInit, WritePass } from "../../../lib/undo/index.ts";
+import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { ArrayTable, ColumnInit, WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
 import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 import { ADJACENCY_SPECS, buildAdjacency } from "../adjacency.ts";
 
-import { POINT_POSITION_PER_METER as MICRO, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../../lib/units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
+import { POINT_POSITION_PER_METER as MICRO, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../utilities/units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
 
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
 /** 真相五列：底座自己写，中层的规则不管。（第 63 刀：corner.face 搬进三圈那一类，edited 2026-11-27 by Claude Opus 5.5） */

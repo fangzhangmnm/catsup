@@ -2,9 +2,9 @@
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第二十二刀」第 3、5 节和「补」第 5 件。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 3 段）。只经 document 的口；测试自己登记一张表（照账补），故意写错一处看抓不抓得到。
 import { describe, it, eq, assert } from "./runner.mjs";
-import type { Json } from "../lib/undo/index.ts";
-import { Derived } from "../lib/derived/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../lib/document/index.ts";
+import type { Json } from "../src/document-model/undo/index.ts";
+import { Derived } from "../src/document-model/derived/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 大刀第四十七刀：显示那一层、吸附照名字拿的 ShapeDisplay / SnapShapes 由它的注册单登
 import { walkDocument, ADJUST_SEEN } from "./document-walk-kit.ts";
 

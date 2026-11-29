@@ -6,10 +6,10 @@
 # edited 2026-11-28 by Claude Fable 5.2：自由建模那一格和老内核那一格照「合并点、溶解换完、转接删了」之后的样子改（那两格的数重数过，别的没动）。
 # edited 2026-11-28 深夜（第二次）by Claude Opus 5.5：user「各家系统应该同时读元婴和derived data」「往上走的箭头你也没有画，看一下旧的是怎么画的」→ 元婴和算出来的数据并排放在最底下、各家直接读两样；照 11-27 那张图补回蓝往下 / 橙往上两种箭头和图例。
 # edited 2026-11-28 深夜 by Claude Opus 5.5：分层改对（user「编辑和显示应该是同层的系统，都是不同的系统。然后他们依赖的是元婴和derived data as 中间service」）：
-#   编辑引擎和读的系统放进同一个框、之间没有箭头；名单（lib/derived，只引 lib/undo 的类型）和三角形的缓存拿出来成「算出来的数据：中间服务」一层，在元婴上面；共用的小库也放这一层、标明不是服务。
+#   编辑引擎和读的系统放进同一个框、之间没有箭头；名单（src/document-model/derived，只引 src/document-model/undo 的类型）和三角形的缓存拿出来成「算出来的数据：中间服务」一层，在元婴上面；共用的小库也放这一层、标明不是服务。
 # edited 2026-11-28 晚 by Claude Opus 5.5（验收上岸表第 9–15 件）：照 main 的 5527a3a1（v0.19.115，新程序上开发版）重画；红框改成标「下午那张图之后变的」；
 #   数全部重数过，数法统一 = .ts、不含测试（以前那版的数法没留下，所以有几格的数和以前差一点不代表改过，比如画画）。
-# edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 lib/geometry 和度量衡小库 lib/units（只这一格的数重数过）。
+# edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
 from html import escape
 from pathlib import Path
 
@@ -127,7 +127,7 @@ def arrow(y, label):
 
 ENTRY = [
     dict(status="yellow", title="壳（新的页面）", span=1.15,
-         where="src/app 里新页面那部分 · 工作台 src/workbench 2 个 159 行",
+         where="src/app 里新页面那部分 · 工作台 src/interface/workbench 2 个 159 行",
          body=["能用：画布、转视角、工具栏、撤销重做、提示行、吸附的标记和锁轴线、工具选项条、落定后的小窗。",
                "「现在编辑到哪一层」决定哪样东西在编辑态：进出编辑态只在一处叫，和手势无关。",
                "没接：菜单、保存、各种面板、视图挂件、图库、同步界面；吸附锁钮的键有了、钮没画。"],
@@ -135,7 +135,7 @@ ENTRY = [
               "页面上只给截图脚本用的后门（__boot）拿掉了；截图脚本只读人看得见的地方。",
               "框选 / 套索的虚线画上了；工具条跟着选区换（选了面露插入的开关，选了边 / 点露倒角的）。"],),
     dict(status="green", title="手势和工具", span=1.15,
-         where="工具的底座 src/tools 7 个 770 行 · 选 139 行 · 拾取 216 行 · 手感和键位 src/controller 26 个 2,622 行 · 相机 src/view 5 个 539 行",
+         where="工具的底座 src/interface/tools 7 个 770 行 · 选 139 行 · 拾取 216 行 · 手感和键位 src/controller 26 个 2,622 行 · 相机 src/view 5 个 539 行",
          body=["笔、手指、鼠标、键进来，命令出去。拖动的每一帧先退回手势开头，再问工具要这一帧的命令。",
                "工具：选、移动、旋转、缩放、删除、拉出、操纵手柄。"],
          new=["新接的工具：挤出（E）、插入（I）、倒角（Ctrl+B）、切割（K）、环切（Ctrl+R）；移动 / 旋转 / 缩放带软选择（O、[ ]）和沿边滑；选成环（Alt 点）、扩选缩选。",
@@ -192,7 +192,7 @@ READ = [
 ]
 
 MIDDLE = [
-    dict(status="green", title="名单：算出来的表都登记在这", span=1.3, where="lib/derived 180 行，加各层自己建的表",
+    dict(status="green", title="名单：算出来的表都登记在这", span=1.3, where="src/document-model/derived 180 行，加各层自己建的表",
          body=["只引元婴最底下（撤销）那一层的类型，不认识任何东西的意思。名单上每一行交「怎么重建、坏没坏、承不承重、现在的样子、从头算的样子」，开发时每一步对一遍。不进文件。"],
          more=["每一行多记一样「什么时候扔」：一直留着（谁引用谁、谁摆着谁、改过没存的）/ 出了编辑态就扔（派生列、行号反查）/ 随时能扔（实例表、吸附、显示）。名单只登记，不替人扔。"]),
     dict(status="green", title="三角形的缓存", where="src/derived-data/tri-mesh 2 个 290 行",
@@ -201,32 +201,32 @@ MIDDLE = [
     dict(status="green", title="能吸的样子", where="src/derived-data/snap-shape 2 个 138 行",
          body=["一样东西一份「点、线段、面、三角形」，吸附和拾取都读；从三角形的缓存和真相算出来，在名单上登记着。",
                "「多边形网格怎么变成它」的做法和它住一起，不靠编辑引擎；它不认识吸附、拾取。"]),
-    dict(status="green", title="共用的小库", tag="不是服务 · 谁都能用", where="lib/mesh 119 行 · 数学库 lib/exact-math 4 个 984 行 · 几何算法 lib/geometry 3 个 163 行 · 度量衡 lib/units 11 行 · 编辑器场景 63 行",
+    dict(status="green", title="共用的小库", tag="不是服务 · 谁都能用", where="lib/mesh 119 行 · 数学库 src/utilities/exact-math 4 个 984 行 · 几何算法 src/utilities/geometry 3 个 163 行 · 度量衡 src/utilities/units 11 行 · 编辑器场景 63 行",
          body=["网格认得出 / 认不出；向量和精确的几何判断；一圈点的法向和切三角（吃普通数组）；文件里点的位置是什么单位（只在度量衡说一次）。",
                "过渡：老的属性规矩 src/attr 260 行、旧的场景 src/scene 2,323 行。"],
          new=["数学库多了带种子的随机数（每台机器一样）；精确的二维定向判断对外开放了。"]),
 ]
 
 YUAN_TOP = [
-    dict(status="green", title="文档的口", where="lib/document 2 个 561 行 · 命令的登记 235 行",
+    dict(status="green", title="文档的口", where="src/document-model/document 2 个 561 行 · 命令的登记 235 行",
          body=["一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步。各模块交来的登记（命令、规矩、算出来的数据）在这里装起来。宽读窄写，自己不存东西。"]),
-    dict(status="green", title="工件", span=1.25, where="lib/asset-workpiece 1,154 行（11-27 是 882）· 底层的命令 207 行",
+    dict(status="green", title="工件", span=1.25, where="src/document-model/asset-workpiece 1,154 行（11-27 是 882）· 底层的命令 207 行",
          body=["一样东西 = JSON + 表 + 字节；落定前过规矩。"],
          more=["记着「哪几样东西在编辑态」：只住在这一次打开里，不进文件、不进撤销；打开文件什么都不装。",
               "不在编辑态不能改拓扑（加行、删行、改行号）：做不成、说得出原因、一格不动。",
               "落定的门里不查几何规矩（开发时查，要管也归编辑引擎）。"]),
-    dict(status="green", title="容器和撤销", span=1.25, where="lib/undo 8 个 3,871 行（11-27 是 3,471）",
+    dict(status="green", title="容器和撤销", span=1.25, where="src/document-model/undo 8 个 3,871 行（11-27 是 3,471）",
          body=["三种容器（JSON、定宽的表、字节）；一步、手势、预演；撤销重做；旧值只在这里。"],
          more=["自己记「谁指着这一行」：每个行号列一份反查，写格子时顺手改；只给在编辑态的东西装。",
               "落定时排紧：拿表末尾的活行填这一步删出来的洞，步与步之间没有死行；存盘原样写。旧的「出编辑时整样排紧」退场。",
               "列上可以标「不进撤销记录」：派生的列一步之内照常记账，撤销时卸掉、从真相重装。"]),
 ]
 YUAN_BOTTOM = [
-    dict(status="green", title="部件和展开", span=1.3, where="lib/expansion 10 个 1,309 行",
+    dict(status="green", title="部件和展开", span=1.3, where="src/document-model/expansion 10 个 1,309 行",
          body=["定义、部件、主人；部件不重号、不许摆出圈；九条部件的命令；实例表。"]),
-    dict(status="green", title="管引用", where="lib/dependency 4 个 308 行",
+    dict(status="green", title="管引用", where="src/document-model/dependency 4 个 308 行",
          body=["「什么是引用」只在这里说；整批改指；找孤儿。"]),
-    dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", where="lib/catsup-file 7 个 695 行 · 二进制的排法 5 个 853 行",
+    dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", where="src/document-model/catsup-file 7 个 695 行 · 二进制的排法 5 个 853 行",
          body=["存、开一个包：JSON + 数组 + 原样的字节。格式号 12，对旧文件零兼容。",
                "已知有七种状态做得出来却存不出去。"]),
 ]

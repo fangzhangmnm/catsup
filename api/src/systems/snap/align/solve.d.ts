@@ -1,4 +1,4 @@
-import { type Pt, type PlaneParams, type Pt3 } from "../../../../lib/exact-math/vec3.ts";
+import { type Pt, type PlaneParams, type Pt3 } from "../../../utilities/exact-math/vec3.ts";
 import type { EpsSet, PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
 import type { ElementRef } from "../../../derived-data/snap-shape/index.ts";
 /** 绘图平面；face 有值 = 这张平面来自一张膜（首点面锁 / 含点膜），裸落其内报「面上」（SU On Face，2026-09-06 user：「还没有落笔的时候也应该显示面上的吸附」）。 */

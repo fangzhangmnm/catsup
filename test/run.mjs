@@ -9,7 +9,7 @@ import "./catsup-file-format.test.ts";   // 大刀第五刀第 2 段：文件库
 import "./catsup-file-door.test.ts";   // 大刀第五刀第 3 段：文件库的进门（手写的包来回逐字节、坏包一张表、丢）（2026-11-22 Opus）
 import "./catsup-file-save.test.ts";   // 大刀第五刀第 4 段：文件库的改没改过、钉、回话（2026-11-22 Opus）
 import "./catsup-file-walk.test.ts";   // 大刀第五刀第 5 段：文件库的随机走（二十个种子 × 三百步）（2026-11-22 Opus）
-import "./undo.test.ts";   // 大刀第一刀：新的撤销库 lib/undo（组件的合同、核心、JSON、稠密数组）的合同测试（2026-11-21 Opus）
+import "./undo.test.ts";   // 大刀第一刀：新的撤销库 src/document-model/undo（组件的合同、核心、JSON、稠密数组）的合同测试（2026-11-21 Opus）
 import "./column-sums-walk.test.ts";   // 大刀第二十三刀第 3 段：跟着表和字节走的假表进随机走（2026-11-25 Opus）
 import "./freeform-walk.test.ts";   // 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（2026-11-26 Opus）
 import "./freeform-atoms.test.ts";   // 大刀第四十刀：新内核的原子 / 现算的邻接 / 翻两次，挂在公共随机走上（2026-11-26 Opus）
@@ -27,11 +27,11 @@ import "./freeform-bevel.test.ts";   // 倒边 / 倒点：全量照 Blender bmes
 import "./index-walk.test.ts";   // 大刀第二十四刀第 3 节：行号进公共随机走（2026-11-26 Opus）
 import "./document-reopen.test.ts";   // 大刀第二十四刀第 1 段：document.reopenGesture（2026-11-25 Opus）
 import "./undo-touch-reference.test.ts";   // 大刀第二十五刀：成批直接改写紧之后和最笨的参照逐样一样（2026-11-26 Opus）
-import "./binary-layout-guard.test.ts";   // 数据层 lib/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）
-import "./binary-layout.test.ts";   // 数据层 lib/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）
-import "./binary-layout-zip64.test.ts";   // 数据层 lib/binary-layout 的 zip64（常驻，一秒以内）：大数编解码、调小门槛的一组 + 默认门槛、同样内容同样字节、读的一头该拒的都拒、名字像定位记录、从本地头走（施工单第三十七节，2026-11-18 Opus；七万条目 / 真过 4 GB 是一次性验收、不在套里）
+import "./binary-layout-guard.test.ts";   // 数据层 src/utilities/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）
+import "./binary-layout.test.ts";   // 数据层 src/utilities/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）
+import "./binary-layout-zip64.test.ts";   // 数据层 src/utilities/binary-layout 的 zip64（常驻，一秒以内）：大数编解码、调小门槛的一组 + 默认门槛、同样内容同样字节、读的一头该拒的都拒、名字像定位记录、从本地头走（施工单第三十七节，2026-11-18 Opus；七万条目 / 真过 4 GB 是一次性验收、不在套里）
 import "./dep-refs-guard.test.ts";   // 大刀第十五刀第 3 节：工件不认识引用、旧的口不回来、isRef 只在一处（2026-11-23 Opus）
-import "./derived-guard.test.ts";   // 大刀第十六刀测试第 7 条：lib/derived 只 import lib/undo 的类型、算差那一族不回来、两张图没有 settled / now（2026-11-23 Opus）
+import "./derived-guard.test.ts";   // 大刀第十六刀测试第 7 条：src/document-model/derived 只 import src/document-model/undo 的类型、算差那一族不回来、两张图没有 settled / now（2026-11-23 Opus）
 import "./command-registry.test.ts";   // 大刀第十八刀测试第 1、2 条：命令的登记——define 拒什么、九种样子、查不过什么都不写（2026-11-24 Opus）
 import "./command-replay.test.ts";   // 大刀第十八刀测试第 4 条：九条命令照着放一遍字节一样；api/commands.md 不过期（2026-11-24 Opus）
 import "./document.test.ts";   // 大刀第二十一刀测试：document 的装配口、手势八个口、历史和修改门、file 只转手（2026-11-25 Opus）

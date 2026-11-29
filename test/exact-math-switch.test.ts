@@ -2,7 +2,7 @@
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀之五）。
 // 同一个进程里要加载好几次口：每次 import 带一个不一样的查询串，引擎当成新的模块重新跑一遍口；./exact.ts 不带查询串，始终是同一份。
 import { describe, it, eq, assert } from "./runner.mjs";
-import * as EX from "../lib/exact-math/exact.ts";
+import * as EX from "../src/utilities/exact-math/exact.ts";
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: string): string; readdirSync(p: string): string[]; statSync(p: string): { isDirectory(): boolean } };
 
 const NAMES = ["sin", "cos", "atan2", "asin", "acos", "atan", "tan", "exp", "log", "hypot", "log2", "log10", "cbrt", "expm1", "log1p", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "pow"];
@@ -15,7 +15,7 @@ const PIN_5EED = "3049564378,1229806541,4088390650";
 async function load(v: unknown, keep = false): Promise<Mod> {
   const had = "EXACT_MATH_SOURCE" in G, old = G.EXACT_MATH_SOURCE;
   if (v === undefined) delete G.EXACT_MATH_SOURCE; else G.EXACT_MATH_SOURCE = v;
-  try { return (await import(`../lib/exact-math/index.ts?switch=${++n}`)) as Mod; }
+  try { return (await import(`../src/utilities/exact-math/index.ts?switch=${++n}`)) as Mod; }
   finally { if (!keep) { if (had) G.EXACT_MATH_SOURCE = old; else delete G.EXACT_MATH_SOURCE; } }
 }
 
@@ -57,23 +57,23 @@ describe("第六刀之五：数学小库的开关", () => {
       assert(m.cos === Math.cos, "删名字之后口变了");
     } finally { delete G.EXACT_MATH_SOURCE; }
   });
-  it("第 24 条：读源码——口里没有 function、没有箭头；lib/、src/workpiece-view/ 里除了 lib/exact-math/ 自己没人直接 import exact.ts", () => {
-    const src = fs.readFileSync("lib/exact-math/index.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  it("第 24 条：读源码——口里没有 function、没有箭头；lib/、src/workpiece-view/ 里除了 src/utilities/exact-math/ 自己没人直接 import exact.ts", () => {
+    const src = fs.readFileSync("src/utilities/exact-math/index.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     assert(!/\bfunction\b/.test(src), "口里有 function");
     assert(!/=>/.test(src), "口里有箭头");
     const walk = (d: string): string[] => fs.readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return fs.statSync(p).isDirectory() ? walk(p) : /\.(ts|mts|mjs|js)$/.test(f) ? [p] : []; });
-    const bad = [...walk("lib"), ...walk("src/workpiece-view")].filter((p) => !p.startsWith("lib/exact-math/") && /exact-math\/exact(\.ts)?["']/.test(fs.readFileSync(p, "utf8")));
+    const bad = [...walk("lib"), ...walk("src/utilities"), ...walk("src/document-model"), ...walk("src/workpiece-view")].filter((p) => !p.startsWith("src/utilities/exact-math/") && /exact-math\/exact(\.ts)?["']/.test(fs.readFileSync(p, "utf8")));
     eq(bad.join(","), "");
   });
   // 上岸表第 52 件（2026-11-28 Claude Opus 5.5；user 11-28「这些写法以后做一个守卫」）：新的线里不许用引擎近似的数学。
   //   范围 = tsconfig 的 include 收进来的 src / lib 文件，再顺着运行时 import 走到的（新的线借老程序的文件，借来的自动进来；2026-11-28 上岸表第 54 件之后一份都不借了）。
   //   豁免（只这几块，理由写在 EXEMPT 旁边）；豁免之外一处都不许有，不设例外名单。
-  //   换法：sin / cos / hypot / pow …… 从 lib/exact-math/index.ts 拿；平方写成乘法；10 的整数次幂可以写 Number(`1e${e}`)（字符串转数按规范正确舍入）。
+  //   换法：sin / cos / hypot / pow …… 从 src/utilities/exact-math/index.ts 拿；平方写成乘法；10 的整数次幂可以写 Number(`1e${e}`)（字符串转数按规范正确舍入）。
   //   sqrt / abs / floor / round / min / max / sign / fround 规范要求每一位都对，原生的照用。
   it("第 25 条：读源码——新的线（tsconfig 收的 + 它 import 到的）里没有引擎近似的 Math 函数、没有 **、没有 Math.random", () => {
-    const APPROX = /\bMath\.(sin|cos|tan|atan2|asin|acos|atan|exp|log|hypot|log2|log10|cbrt|expm1|log1p|sinh|cosh|tanh|asinh|acosh|atanh|pow|random)\b|\*\*/;   // random：随机数从 lib/exact-math/random.ts 的 seededRandom 拿（user 11-28「随机也……统一」）；GUID、盐用 crypto，不拦
+    const APPROX = /\bMath\.(sin|cos|tan|atan2|asin|acos|atan|exp|log|hypot|log2|log10|cbrt|expm1|log1p|sinh|cosh|tanh|asinh|acosh|atanh|pow|random)\b|\*\*/;   // random：随机数从 src/utilities/exact-math/random.ts 的 seededRandom 拿（user 11-28「随机也……统一」）；GUID、盐用 crypto，不拦
     const EXEMPT = [
-      "lib/exact-math/",    // 数学小库自己
+      "src/utilities/exact-math/",    // 数学小库自己
       "src/minccino/",      // 渲染引擎：算出来的东西交给显卡画，显卡本来就各家不一样；不进文件、不进命令
       "src/paint/kernel/",  // 画画内核的拷贝：正本在画画仓，这里不许手改（test/paint-kernel-guard.test.ts）
       "src/mesh/",          // 老的自由建模内核：新的线 11-28 起不再 import 它，等上岸表第 19 件删掉
@@ -97,7 +97,7 @@ describe("第六刀之五：数学小库的开关", () => {
         if (/\.(ts|mts)$/.test(q) && isFile(q) && !exempt(q) && !seen.has(q)) todo.push(q);
       }
     }
-    assert(seen.has("src/freeform/ops/bevel.ts") && seen.has("lib/geometry/triangulate.ts") && seen.has("lib/geometry/ring.ts") && seen.has("src/view/camera.ts"), "范围没收到该收的文件（tsconfig 读法坏了？）");
+    assert(seen.has("src/freeform/ops/bevel.ts") && seen.has("src/utilities/geometry/triangulate.ts") && seen.has("src/utilities/geometry/ring.ts") && seen.has("src/view/camera.ts"), "范围没收到该收的文件（tsconfig 读法坏了？）");
     const bad: string[] = [];
     for (const p of [...seen].sort()) {
       const code = fs.readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, "")).replace(/\/\/.*$/gm, "").replace(/`(?:[^`\\]|\\.)*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""');
@@ -106,7 +106,7 @@ describe("第六刀之五：数学小库的开关", () => {
     eq(bad.join("\n"), "");
   });
   it("第 26 条：seededRandom 同一个种子交同一串数（钉住前几个数的位）、都在 [0, 1)", async () => {
-    const { seededRandom } = await import("../lib/exact-math/random.ts");
+    const { seededRandom } = await import("../src/utilities/exact-math/random.ts");
     const a = seededRandom(0x5eed), b = seededRandom(0x5eed), xs: number[] = [];
     for (let i = 0; i < 1000; i++) { const x = a(); eq(x, b()); assert(x >= 0 && x < 1, `第 ${i} 个出界：${x}`); xs.push(x); }
     eq(xs.slice(0, 3).map((x) => Math.round(x * 4294967296)).join(","), PIN_5EED);

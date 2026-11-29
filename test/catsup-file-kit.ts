@@ -2,13 +2,13 @@
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。
 // 样本照施工单第五刀第 4 节的定义新编：manifest 和每份 JSON 的全文写在这里，几何用字节库的 writeSafetensors 照手写的数造。
 // 不读老样本、不 import 老的那一份。
-import { writeSafetensors, type Tensor } from "../lib/binary-layout/index.ts";
-import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
-import { inspect, memoryFiles, type CatsupFile, type FileOptions } from "../lib/catsup-file/index.ts";
+import { writeSafetensors, type Tensor } from "../src/utilities/binary-layout/index.ts";
+import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
+import { inspect, memoryFiles, type CatsupFile, type FileOptions } from "../src/document-model/catsup-file/index.ts";
 import { commands, gid } from "./asset-workpiece-kit.ts";
-import { CommandRegistry } from "../lib/command-registry/index.ts";
-import { registerAssetCommands } from "../lib/asset-commands/index.ts";
-import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
+import { CommandRegistry } from "../src/document-model/command-registry/index.ts";
+import { registerAssetCommands } from "../src/document-model/asset-commands/index.ts";
+import type { AssetWriter } from "../src/document-model/asset-workpiece/index.ts";
 export { gid };
 
 export const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -116,7 +116,7 @@ export async function openClean(files: ReadonlyMap<string, Uint8Array>, o: FileO
 }
 
 /** 读的面上的样子：每样东西的 JSON、每张表活着的行照先后（每一列的种类宽度和数、有没有）、说明、blob 的格式名和字节。 */
-export async function lookOf(r: import("../lib/asset-workpiece/index.ts").AssetReader): Promise<string> {
+export async function lookOf(r: import("../src/document-model/asset-workpiece/index.ts").AssetReader): Promise<string> {
   const out: string[] = [];
   for (const g of [...r.guids()].sort()) {
     out.push(`${g} ${JSON.stringify((r.find(g, []) as AssetDoc | undefined))}`);

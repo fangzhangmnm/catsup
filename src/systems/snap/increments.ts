@@ -6,8 +6,8 @@
 // user 2026-10-25「shift应该是flip snap rule」「还是其实右上应该只管grid snap」「15是grid合理」「snap to incremental应该还要有一个捕捉阈」
 // 「同时snap absolute和incremental没关系吧」「以及沿着一根线走一个grid，这个怎么得到？」。求解器（solver.ts snapPoint）和各工具共用这一份。
 // created 2026-10-25 by Claude Opus 5.5
-import type { Pt3 } from "../../../lib/exact-math/vec3.ts";
-import { atan2, cos, hypot, sin } from "../../../lib/exact-math/index.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
+import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 /** 整角的档（度）。量纲：度。 */
 export const INCREMENT_DEG = 15;

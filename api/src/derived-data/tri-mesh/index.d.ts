@@ -1,4 +1,4 @@
-import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../../lib/asset-workpiece/index.ts";
+import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type DerivedDataList } from "../base.ts";
 /** 一样网格切好的样子。数组照表的行号排（点、面），一张面的东西在它自己那一段里。只读。 */
 export interface DerivedTriMesh {

@@ -2,11 +2,11 @@
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十四刀第 1 段）。只经 document 的口（样子 = 经 doc.reader 倒出来的全部东西）。
 // 一、打开 → 改上一条 → 落定：历史还是那么多条，样子是新的；二、打开 → 取消：和打开之前一样，能撤能重做的条数不变；
 // 三、打不开的几种 = false、什么都没动（没有历史、有手势开着、被门拒了）；四、打开之后照平常用（回到记号、gestureCommands）。
-// 「最上面那一条不是命令的手势」经 document 的口造不出来（document 只开命令的手势），这一种只在 lib/undo 的测试里有。
+// 「最上面那一条不是命令的手势」经 document 的口造不出来（document 只开命令的手势），这一种只在 src/document-model/undo 的测试里有。
 import { describe, it, eq, assert } from "./runner.mjs";
-import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
-import type { Call, Json } from "../lib/undo/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, type Document } from "../lib/document/index.ts";
+import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
+import type { Call, Json } from "../src/document-model/undo/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, type Document } from "../src/document-model/document/index.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;

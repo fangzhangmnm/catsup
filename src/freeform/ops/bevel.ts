@@ -25,7 +25,7 @@ import {
   BEVEL_EPSILON_ANG, PRO_CIRCLE_R, PRO_LINE_R, PRO_SQUARE_IN_R, PRO_SQUARE_R, type Profile, type ProfileParams, type ProfileSpacing,
   calculateProfile, findProfileFullness, getProfilePoint, makeUnitCubeMap, makeUnitSquareMap, newProfile, setProfileSpacing, snapToSuperellipsoid,
 } from "./bevel-profile.ts";
-import { cos, log, pow, sin } from "../../../lib/exact-math/index.ts";
+import { cos, log, pow, sin } from "../../utilities/exact-math/index.ts";
 
 // ───────────────────────────── 常数（bmesh_bevel.cc 开头） ─────────────────────────────
 const BEVEL_EPSILON_D = 1e-6;

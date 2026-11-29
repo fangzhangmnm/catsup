@@ -8,12 +8,12 @@
 // 笨办法：把每样东西的 JSON 翻一遍，自己写，不从 lib 里拿。
 // 第 2 段加：接线（graphs / wired，照施工单「接线的先后」）、两张表四个读法对笨办法（compareDep / compareParts）、dumpTables、placeCounts。
 import { eq } from "./runner.mjs";
-import * as U from "../lib/undo/index.ts";
-import type { AssetDoc, AssetReader, AssetWorkpiece, AssetWriter, Guid, Rule } from "../lib/asset-workpiece/index.ts";
-import type { Json } from "../lib/undo/index.ts";
-import { PartGraph, registerPartCommands, type PartReads } from "../lib/expansion/index.ts";
-import { DependencyGraph, registerDependencyCommands, remapUsers, type DepReads } from "../lib/dependency/index.ts";
-import { registerAssetCommands } from "../lib/asset-commands/index.ts";
+import * as U from "../src/document-model/undo/index.ts";
+import type { AssetDoc, AssetReader, AssetWorkpiece, AssetWriter, Guid, Rule } from "../src/document-model/asset-workpiece/index.ts";
+import type { Json } from "../src/document-model/undo/index.ts";
+import { PartGraph, registerPartCommands, type PartReads } from "../src/document-model/expansion/index.ts";
+import { DependencyGraph, registerDependencyCommands, remapUsers, type DepReads } from "../src/document-model/dependency/index.ts";
+import { registerAssetCommands } from "../src/document-model/asset-commands/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
 import { doCall, previewFrame } from "./gesture-kit.ts";
 

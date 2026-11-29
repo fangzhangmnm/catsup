@@ -1,5 +1,5 @@
-import type { AssetReader, AssetWriter, Guid } from "../../../lib/asset-workpiece/index.ts";
-import type { WritePass } from "../../../lib/undo/index.ts";
+import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain } from "./base.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 /** 真相五列：底座自己写，中层的规则不管。（第 63 刀：corner.face 搬进三圈那一类，edited 2026-11-27 by Claude Opus 5.5） */

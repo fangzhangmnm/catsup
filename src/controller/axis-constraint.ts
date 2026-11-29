@@ -4,7 +4,7 @@
 // 纯函数：零 DOM、零编辑器、零内核。「这个键此刻指哪个方向」不在这里算（编辑器 resolveAxisKey 一处），这里只拿到方向和「它是谁」（判是不是同一个用）。
 // 状态对外不透明：外面只存、只传回来，不许读里面（守卫钉）。改规矩 = 改这个文件 + 对照表 test/axis-constraint.test.ts。
 import { AXIS_PARALLEL_DEG } from "./feel.ts";
-import { cos, hypot } from "../../lib/exact-math/index.ts";
+import { cos, hypot } from "../utilities/exact-math/index.ts";
 
 export interface Vec3 { readonly x: number; readonly y: number; readonly z: number }
 export type AxisKey = "x" | "y" | "z" | "n" | "t";

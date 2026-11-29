@@ -12,7 +12,7 @@
 //   · 有限溶解、溶解退化的在旁边两个文件（dissolve-limit.ts / dissolve-degenerate.ts；2026-11-28 补，Claude Fable 5.2）。
 // 照搬下来 Blender 也有的：溶解边的角度容差写的是 RAD2DEGF(0.0001f)（约 0.0057），拿来和弧度比——照抄。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
-import { acos, hypot } from "../../../lib/exact-math/index.ts";
+import { acos, hypot } from "../../utilities/exact-math/index.ts";
 
 type V3 = readonly [number, number, number];
 const asc = (xs: Iterable<number>): number[] => [...new Set(xs)].sort((a, b) => a - b);

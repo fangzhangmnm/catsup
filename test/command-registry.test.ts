@@ -1,19 +1,19 @@
 // test/command-registry.test.ts —— 大刀第十八刀测试第 1、2 条：define 拒什么；九种样子各自对的、错的，多的键 / 少的键 / 可省的键，查不过 = 什么都没写、历史不多一条。
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第十八刀」第 1 节。
-// created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只经 lib/command-registry/index.ts 和测试的工具文件。
+// created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只经 src/document-model/command-registry/index.ts 和测试的工具文件。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：测试第 3 条（清单 = 底下那张表的名字、组对）、第 6 条（lib、src 里只有登记册叫底下那张表的 define）；
-//   第 3 条经 lib/expansion、lib/dependency 的出口登记十一条命令（第 3 段：asset.removeOrphans 删了、两条改名；第 4 段：part.move、part.setOverride 各拆成两条）。
-//   第二十刀第 3 段：再经 lib/asset-commands 登记底层四条（asset.remove 也搬到那边），共十五条。
+//   第 3 条经 src/document-model/expansion、src/document-model/dependency 的出口登记十一条命令（第 3 段：asset.removeOrphans 删了、两条改名；第 4 段：part.move、part.setOverride 各拆成两条）。
+//   第二十刀第 3 段：再经 src/document-model/asset-commands 登记底层四条（asset.remove 也搬到那边），共十五条。
 //   第二十一刀第 1 段（edited 2026-11-25 by Claude Opus 5.5，Catsup小弟）：改名 + 多 asset.copy，共十六条（底层六、上层十）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十九刀 ②）：查参数不过不再抛，改查 lastComments 里那一句 badArgs（saysBad）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：级 tier 必给、list() 带着；第十种样子 union、list 的 allowEmpty（对的、错的、写错的样子）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { CommandRegistry, type CommandSpec, type Shape } from "../lib/command-registry/index.ts";
-import { registerPartCommands } from "../lib/expansion/index.ts";
-import { registerDependencyCommands } from "../lib/dependency/index.ts";
-import { registerAssetCommands } from "../lib/asset-commands/index.ts";
-import type { AssetWriter } from "../lib/asset-workpiece/index.ts";
-import type { Json } from "../lib/undo/index.ts";
+import { CommandRegistry, type CommandSpec, type Shape } from "../src/document-model/command-registry/index.ts";
+import { registerPartCommands } from "../src/document-model/expansion/index.ts";
+import { registerDependencyCommands } from "../src/document-model/dependency/index.ts";
+import { registerAssetCommands } from "../src/document-model/asset-commands/index.ts";
+import type { AssetWriter } from "../src/document-model/asset-workpiece/index.ts";
+import type { Json } from "../src/document-model/undo/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
 import { doCall } from "./gesture-kit.ts";
 
@@ -153,7 +153,7 @@ describe("大刀第十八刀测试第 2 条（第二十刀：十种）：样子�
 });
 
 const SIXTEEN = ["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.remapUsers", "asset.setPropertyValues", "asset.shallowCopy", "part.add", "part.delete", "part.makeUnique", "part.reorder", "part.revertProperty", "part.setAsset", "part.setOwner", "part.setProperty"];
-/** 第二十刀：底层的命令照工件写的面一一对应，住 lib/asset-commands；第二十一刀改名、多 asset.copy：底层六条，其余十条上层。 */
+/** 第二十刀：底层的命令照工件写的面一一对应，住 src/document-model/asset-commands；第二十一刀改名、多 asset.copy：底层六条，其余十条上层。 */
 /** 第二十八刀乙：几何和字节的十二条（名字 user 批的），都是底层。 */
 const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.deleteAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength"];
 const LOW = new Set(["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.setPropertyValues", ...GEOM12]);
@@ -197,14 +197,14 @@ function tableDefines(f: string, src: string): string[] {
   return out;
 }
 
-describe("大刀第十八刀测试第 6 条：守卫——lib、src 里只有 lib/command-registry 叫底下那张表的 define（带对照）", () => {
+describe("大刀第十八刀测试第 6 条：守卫——lib、src 里只有 src/document-model/command-registry 叫底下那张表的 define（带对照）", () => {
   it("扫 lib、src 里不是 .test.ts 的文件（上一代三个库、src/vendor 除外）", () => {
     const files = [...walk("lib"), ...walk("src")];
-    assert(files.includes("lib/command-registry/index.ts") && files.includes("lib/expansion/part-commands.ts") && files.includes("lib/dependency/commands.ts"), "扫到了");
+    assert(files.includes("src/document-model/command-registry/index.ts") && files.includes("src/document-model/expansion/part-commands.ts") && files.includes("src/document-model/dependency/commands.ts"), "扫到了");
     for (const d of EXEMPT) assert(files.some((f) => f.startsWith(d)), `例外名单里的 ${d} 还在（不在了就从名单上删掉）`);
-    const bad = files.filter((f) => !EXEMPT.some((d) => f.startsWith(d)) && !f.startsWith("lib/command-registry/")).flatMap((f) => tableDefines(f, fs.readFileSync(f, "utf8")));
+    const bad = files.filter((f) => !EXEMPT.some((d) => f.startsWith(d)) && !f.startsWith("src/document-model/command-registry/")).flatMap((f) => tableDefines(f, fs.readFileSync(f, "utf8")));
     eq(bad.join("\n"), "", "各家只经登记册");
-    eq(tableDefines("lib/command-registry/index.ts", fs.readFileSync("lib/command-registry/index.ts", "utf8")).length, 1, "登记册自己那一处点得出来");
+    eq(tableDefines("src/document-model/command-registry/index.ts", fs.readFileSync("src/document-model/command-registry/index.ts", "utf8")).length, 1, "登记册自己那一处点得出来");
     eq(tableDefines("x.ts", 'table.define("part.add", { run() {} });\nreg.table.define(name, def);\nt.define(N, d);').length, 3, "对照：三种写法都点得出来");
     eq(tableDefines("x.ts", 'reg.define({ name: "part.add", doc: "d", params: {}, run() {} });\ncustomElements.define("x-y", C);\nObject.defineProperty(o, "k", {});').length, 0, "对照：登记册的 define、customElements、defineProperty 不算");
   });
