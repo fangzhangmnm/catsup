@@ -16,6 +16,15 @@ import { EDITOR_CAMERA } from "../src/workbench/keys.ts";
 
 export const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+function loadPlaywright() {
+  try { return createRequire(path.join(repo, "package.json"))("playwright"); } catch { /* 往下找兄弟仓 */ }
+  for (let d = repo; d !== path.dirname(d); d = path.dirname(d)) {
+    const wp = path.join(d, "20260524 WeebPaint", "package.json");
+    if (existsSync(wp)) return createRequire(wp)("playwright");
+  }
+  throw new Error("找不到 playwright（本仓和往上各层的 20260524 WeebPaint 都没有）");
+}
+
 /** 打包、起服务、开页面。out = 截图放哪（打出来的包也放这里）。交回 page 和一套小函数；用完 close()。 */
 export async function openShot(out, { viewport = { width: 800, height: 600 } } = {}) {
   mkdirSync(out, { recursive: true });
@@ -32,8 +41,9 @@ export async function openShot(out, { viewport = { width: 800, height: 600 } } =
     res.writeHead(200, { "content-type": TYPES[path.extname(p)] ?? "application/octet-stream" }); res.end(readFileSync(p));
   });
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
-  const wp = path.resolve(repo, "../../../../20260524 WeebPaint");
-  const { chromium } = createRequire(path.join(wp, "package.json"))("playwright");
+  // edited 2026-11-28 by Claude Opus 5.5（验收）：原来写死往上四层找 WeebPaint，只在 worktree 里对，主目录里找到 /home 去了。
+  // 改成先照常 require；找不到再从仓往上一层一层找兄弟仓 WeebPaint 借。
+  const { chromium } = loadPlaywright();
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const errors = [], fails = [];
   const page = await browser.newPage({ viewport });
