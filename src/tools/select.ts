@@ -11,6 +11,7 @@ import { clickCalls, enterCalls, exitCalls } from "../select/index.ts";
 import type { PickHit } from "../pick/index.ts";
 import type { Call } from "../../lib/undo/index.ts";
 import type { Tool, ToolCtx, ToolGesture, PointerSample } from "./tool.ts";
+import { deviceOf, multiSelectNow } from "../controller/stance.ts";
 
 export const SELECT_TOOL: Tool = {
   id: "select",
@@ -25,7 +26,9 @@ export const SELECT_TOOL: Tool = {
       return { label: deeper ? "进去" : "退一层", frame: () => calls };
     }
     if (at.mods.alt) return loopGesture(ctx, at, hit);
-    const calls = clickCalls(ctx.reader, ctx.sceneGuid, hit, at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
+    // 选区那一档（配置表 select.mode；「自动」照设备查立场表）：多选 = 点 = 翻、点空处 = 清空；替换 = 点 = 换，按着 Shift / Ctrl = 翻
+    const multi = multiSelectNow(deviceOf(at.device), String(ctx.config.options.mode));
+    const calls = clickCalls(ctx.reader, ctx.sceneGuid, hit, hit && (multi || at.mods.shift || at.mods.ctrl) ? "toggle" : "replace");
     if (!calls.length) return null;
     return { label: "选", frame: () => calls };   // 点一下 = 一步；按下之后拖不改（框选不在这一刀）
   },

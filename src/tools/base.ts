@@ -39,6 +39,7 @@ import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } fr
 import { pressDown, pressMove, type PressState } from "../controller/hard-press.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX, TAP_RULES } from "../controller/feel.ts";
 import { HANDLES_ON_TAP, deviceOf, snapsNow } from "../controller/stance.ts";
+import { pickKindsOf } from "../controller/tool-config.ts";
 import { optionRow, type OptionValue } from "../controller/tool-config.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, gripAt, handlesSay, nextOrient } from "./handles.ts";
 import { axisNameOf, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
@@ -160,7 +161,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       activeMatrix: () => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(sc.activePath); return id === undefined ? null : t.matrix(id); },
       selection: { point: rows("point"), edge: rows("edge"), face: rows("face") },
       world, index,
-      pick: (at) => { const w = world(); return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX, pointTolerance: MESH_VERT_HIT_PX }); },
+      pick: (at) => { const w = world(), kinds = pickKindsOf(optionsOf(st.tool)); return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX, pointTolerance: MESH_VERT_HIT_PX, ...(kinds ? { kinds } : {}) }); },   // 拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share）
       snapFreeform: (at, moving) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX, moving, snap.index(w, at.pf, at.vp)); },
       lock: axisConstraint(axis),
       grip: grip !== undefined ? grip : g?.grip ?? null,

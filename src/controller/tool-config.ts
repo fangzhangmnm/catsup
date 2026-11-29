@@ -1,9 +1,7 @@
 // src/controller/tool-config.ts —— 工具配置的规范：每个工具一张声明式选项表（大刀第四十刀，统筹 11-26 定：老的那张整张原样搬进 src/controller）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。从老的 src/editor/tool-config.ts（created 2026-10-21 by Claude Fable 5.1，规范 = ai-docs/20261021-tool-config-spec.md）原样拷来：
 //   选项的类型和 ToolConfig 这个类一字不改；老文件一个字不动、老程序照旧用它，老程序清掉时删老的那一份。
-// 表这一刀只搬了 create 一行（统筹 11-26：整张搬不干净就先只搬这一行）。没搬的行引着老东西：
-//   弧的画法 → src/editor/arc-build.ts；画画的笔 / 橡皮 → src/paint/brush-records.ts；表面指派 → src/editor/surface-assign.ts；
-//   选择那一行的默认值在加载时问 matchMedia 猜设备；整张表的类型约束引老 editor.ts 的 Tool。哪把工具进了新的线，它那一行跟着搬。
+// 表 2026-11-28 搬全了（上岸表第 15 件，Claude Opus 5.5）：老表每一行都在这里，不再引老东西；怎么搬的写在 TOOL_OPTIONS 开头。
 // 值住工作台（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）：工作台的 tool_options 键（src/workbench/keys.ts）= 工具 → 选项 → 值，
 //   底座的 ToolCtx.config.options 和底下那一条界面都只经文件末尾那几个纯函数读写它（optionRow / withOption / optionEntries / isToolOptionValues）。
 //   ToolConfig 这个类自己存值，新的线里不用它（值只有工作台一个家）；类原样留着，coerce 搬成了 coerceOption，类照旧调它，行为不变。
@@ -177,6 +175,23 @@ export function coerceOption(def: OptionDef, value: unknown): string | number | 
 const INSET_SEL: readonly SelectionShape[] = ["face", "empty"];
 const BEVEL_SEL: readonly SelectionShape[] = ["edge", "point"];
 
+/** 拾取范围（自由建模；user 10-28 晚「移动之类的的chip还是加一个拾取范围吧。点线面，要不三个toggle，放在马前炮可以吗？」）：
+ *  点 / 边 / 面各一个开关，关掉的那一级点不中、框不到，下一级顶上（Blender 的 1 / 2 / 3 选择模式，这里是三个独立开关）。全关 = 当全开。
+ *  按「点 > 边 > 面」抓东西的工具共用这一组（share）：选择 / 移动 / 旋转 / 缩放 / 挤出。 */
+const PICK = {
+  pickVerts: { kind: "bool", label: "点", def: true, scope: "session", icon: "select-vertex", share: "pick", modes: ["freeform"] },
+  pickEdges: { kind: "bool", label: "边", def: true, scope: "session", icon: "select-edge", share: "pick", modes: ["freeform"] },
+  pickFaces: { kind: "bool", label: "面", def: true, scope: "session", icon: "select-face", share: "pick", modes: ["freeform"] },
+} as const satisfies Readonly<Record<string, OptionDef>>;
+/** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
+export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { points: boolean; edges: boolean; faces: boolean } | null {
+  if (!("pickVerts" in row)) return null;
+  const k = { points: row.pickVerts === true, edges: row.pickEdges === true, faces: row.pickFaces === true };
+  return k.points || k.edges || k.faces ? k : null;
+}
+/** 空处拖 = 框 / 套索（选择工具和自由建模的操作工具没选区时空处拖共用，share）。 */
+const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算" }], def: "box", scope: "session", share: "selectDrag" } as const satisfies OptionDef;
+
 /** 软选择那几格（Blender 的 use_proportional_edit / proportional_size / proportional_edit_falloff / use_proportional_connected / use_proportional_projected）。 */
 const PROPORTIONAL = {
   proportional: { kind: "bool", label: "软选择", def: false, scope: "session", share: "proportional" },
@@ -190,6 +205,12 @@ const PROPORTIONAL = {
 } as const satisfies Readonly<Record<string, OptionDef>>;
 
 export const TOOL_OPTIONS = {
+  // 2026-11-28 Claude Opus 5.5（上岸表第 15 件「工具配置表搬全」；user 11-28「做彻底……不要怕老的东西断，老程序唯一的意义就是给你写的时候参考用的」）：
+  //   老表（src/editor/tool-config.ts）的每一行都搬进来了，老表的 import（弧的画法、表面指派的范围、选择的出厂值、画画的笔）不再引：
+  //   弧、表面指派的那两张小表照原样写在这里；选择的「替换 / 多选」出厂值不再开机猜设备，多一档「自动」= 照这一下的设备查立场表（controller/stance.ts BOOLEAN_DEFAULT）；
+  //   画画的笔那几个出厂值照 src/paint/brush-records.ts 写成数（画画还没进新的线，不引它；数对不对由 test/tool-base.test.ts 对着笔的记录核，改笔的记录那里会红）。
+  //   老表的「soft」那一行（屏幕像素的软半径）作废：软选择照 Blender 重做成下面的 PROPORTIONAL（米）。老表的「slide」「pick」两行（几把工具共用的）改成 share。
+  //   这一版新页面上没有的工具（硬表面的、画画的）那几行照原样留着，工具进来时直接读；工具条只露页面上登记了的工具。
   /** 新建（自由建模；纪元账本 FM182，user 10-27「然后能不能加一个新建的tool，就是拖动然后新建，可以马前炮和马后炮，如果你想用马前炮的尺寸就点击」）：
    *  新建什么 + 点一下时的尺寸（= 马前炮；拖 = 拖多大就多大）。尺寸 = 边长（立方体 / 平面）或直径（圆柱 / 圆锥 / 球），存米、按显示单位显示。马后炮（对齐 / 尺寸 / 段数）照右键新建那一套。 */
   create: {
@@ -223,9 +244,106 @@ export const TOOL_OPTIONS = {
   },
   // 软选择（2026-11-28 Claude Opus 5.5，上岸表第 14 件剩下的；user 11-28「catsup: 加上选成环、扩选、软选择」）：Blender 的比例编辑那一组工具设置，
   //   移动 / 旋转 / 缩放共用一份（share）；默认值同 Blender（关、半径 1 m、平滑）。O = 开关、[ ] = 半径（键在 src/app/boot.ts）。算法在 src/freeform/ops/proportional.ts。
-  move: PROPORTIONAL,
-  rotate: PROPORTIONAL,
-  scale: PROPORTIONAL,
+  /** 选择怎么合进已有选区。2026-10-28 收成两档（纪元账本 FM158；user「我觉得四个模式太麻烦了……就是两个模式，非shift模式是替换。shift模式是 拖动是加选，然后点击是xor」
+   *  「12同意」）：替换 / 多选（= 按住 Shift：拖 = 加选、点 = 切换）；Ctrl 照旧减选；多选里点空处 = 清空；有笔 / 触屏的设备默认多选（平板多选高频、没有 Shift）。
+   *  2026-11-28：「自动」= 照这一下的设备查立场表（鼠标替换、笔 / 手指多选），规矩在 controller/stance.ts，不在这里猜设备。 */
+  select: {
+    mode: { kind: "enum", label: "选区", values: [{ id: "auto", label: "自动", hint: "鼠标 = 替换，笔 / 手指 = 多选（照这一下用的是什么）" }, { id: "replace", label: "替换", hint: "新选的换掉原来的（键鼠：按住 Shift = 多选、Ctrl = 减选）" }, { id: "multi", label: "多选", hint: "拖 = 加选；点 = 没选的加上、选了的去掉；点空处 = 清空（键鼠：按住 Ctrl = 减选）" }], def: "auto", scope: "session" },
+    /** 空处拖 = 框 / 套索（账本 UX5「套索要进 0.16」；2026-10-28 Claude Opus 5.5）：选择工具和自由建模的操作工具（没选区时空处拖）共用这一项（share）。布尔默认照 stance.ts BOOLEAN_DEFAULT（鼠标：框 = 替换、套索 = 加）。 */
+    drag: SELECT_DRAG,
+    ...PICK,
+  },
+  move: {
+    ...PROPORTIONAL, ...PICK, drag: SELECT_DRAG,
+    /** 沿边滑（自由建模移动的一种模式；Blender G G；user 10-28 夜「5 做，快捷键同意，然后手势的话就是g的gizmos的一种模式」）：开着 = 移动时每个点只沿它连出去的边滑（不离开原来的面）。 */
+    slide: { kind: "bool", label: "沿边滑", def: false, scope: "session", modes: ["freeform"] },
+    /** 移动的「复制」开关（DT14，user 2026-10-25「平板上想一下如何复制move，我觉得可以算到move的context menu里面可以开复制」）：开着 = 每次移动都是复制（锁住式，平板没有 Ctrl）；键盘 Ctrl / Alt 照旧临时复制。 */
+    copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },   // 自由建模的移动不认（复制 = Shift+D）
+  },
+  rotate: {
+    ...PROPORTIONAL, ...PICK, drag: SELECT_DRAG,
+    /** 旋转的「复制」开关（同移动；按住 Ctrl 临时复制；user 2026-10-26「移动旋转也是ctrl复制开关吧」）。 */
+    copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },
+  },
+  scale: { ...PROPORTIONAL, ...PICK, drag: SELECT_DRAG },
+  /** 挤出（自由建模，id = pp）按「点 > 边 > 面」抓东西，读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
+   *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
+  pp: {
+    ...PICK,
+    mode: { kind: "enum", label: "推拉", values: [{ id: "heal", label: "接着长", hint: "顺着推拉方向的侧面直接拉长（不多一圈线）" }, { id: "ring", label: "加边", hint: "原来那圈边留着、侧面分两段（按住 Ctrl 临时切）" }], def: "heal", scope: "session", modifiers: { ctrl: "ring" }, modes: ["geometry"] },
+  },
+  /** 自由建模的删除（user 10-30「自由建模里面shift是溶解」+「2同意」再点钮切做法）：删除 / 溶解（不开洞）；按住 Shift = 这里选的反面。硬表面的橡皮不用它。 */
+  erase: {
+    action: { kind: "enum", label: "动作", values: [{ id: "delete", label: "删除" }, { id: "dissolve", label: "溶解", hint: "去掉点 / 边但不开洞（按住 Shift 临时反过来）" }], def: "delete", scope: "session", modes: ["freeform"] },
+  },
+  // 下面这几行的工具这一版新页面上还没有（硬表面的、画画的）：照老表原样，工具进来时直接读。
+  // 矩形的「起点」预设撤了（user 10-27「中心矩形能单独做一个工具吗而不是矩形的预设」）：中心矩形 = 独立工具 crect；Ctrl 临时换起点照旧。
+  circle: {
+    segments: { kind: "number", label: "段数", def: 24, min: 3, max: 96, step: 1, scope: "session" },
+  },
+  /** 圆规 / 球规（DT50，2026-10-26）：画参考圆还是参考球。 */
+  compass: {
+    shape: { kind: "enum", label: "画", values: [{ id: "circle", label: "圆", hint: "参考圆：画在圆心所在的平面上" }, { id: "sphere", label: "球", hint: "参考球：离球心固定距离的点都吸得到（关卡里「绳子够得到哪」）" }], def: "circle", scope: "session" },
+  },
+  /** 弧的四种（SU 对照；user 2026-10-24「几种arc模式也看一下」）：两点弧 / 圆心弧 / 三点弧 / 扇形。 */
+  arc: {
+    mode: { kind: "enum", label: "画法", values: [
+      { id: "two", label: "两点弧", hint: "起点 → 终点 → 拉凸度" },
+      { id: "center", label: "圆心弧", hint: "圆心 → 起点 → 转角度" },
+      { id: "three", label: "三点弧", hint: "起点 → 弧上一点 → 终点" },
+      { id: "pie", label: "扇形", hint: "圆心 → 起点 → 转角度，两条半径闭合成面" },
+    ], def: "two", scope: "session" },
+    segments: { kind: "number", label: "段数", def: 12, min: 2, max: 96, step: 1, scope: "session" },
+  },
+  /** 轴工具两种（user 2026-10-25「轴工具能不能不设置方向，就设置点，有两种模式？」「默认是只设置点」）：只设原点 = 点一下、朝向不变；原点 + 方向 = 原来的三下。 */
+  axes: {
+    mode: { kind: "enum", label: "设什么", values: [{ id: "point", label: "只设原点" }, { id: "full", label: "原点 + 方向" }], def: "point", scope: "session" },
+  },
+  /** 变换（2026-10-26，user「transform的时候ctrl应该是复制吧」「transform能不能马后炮可以切换 pivot…是工具自己记住的选项。而且每个工具单独记」）：
+   *  复制 = 同移动；变换中心 = 包围盒中心 / 顶点平均（Blender 的 Median Point）/ 最后选的物体原点（Blender 的 Active Element）；
+   *  默认「自动」= 只选一个组 / 组件就绕它的轴原点、别的情况包围盒中心（user 2026-10-26「选的是组件的时候应该默认是pivot…选loose geom的时候默认是bb，或者多组件的时候默认是bb」）。 */
+  transform: {
+    pivot: { kind: "enum", label: "变换中心", values: [{ id: "auto", label: "自动", hint: "只选了一个组件 = 组件原点；组 / 散几何 / 几个物件 = 包围盒中心" }, { id: "bbox", label: "包围盒中心" }, { id: "mean", label: "顶点平均", hint: "全部选中顶点的平均位置（Blender 叫 Median Point）" }, { id: "active", label: "最后选的物件原点", hint: "最后选中的那个组 / 组件的轴原点（Blender 叫 Active Element）；没选组 / 组件 = 包围盒中心" }], def: "auto", scope: "session", modes: ["geometry", "verify"] },
+    copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },
+  },
+  /** 焊边橡皮（user 2026-10-24「有一个最大角度护栏」）：接点两边的转角 ≤ 这个角才焊成一条长弧 / 折线；共轴（0°）直接真合并；更尖的不碰。 */
+  weldErase: {
+    /** 反向（user 10-26「软边橡皮快捷键和马前炮可以变成相反操作（就是标记硬边），焊边也一样」）：拆开 = 刮过的曲线炸回一段段；按住 Shift = 这里选的反面。 */
+    action: { kind: "enum", label: "动作", values: [{ id: "weld", label: "焊接" }, { id: "split", label: "拆开", hint: "刮过的曲线拆回一段段（按住 Shift 临时反过来）" }], def: "weld", scope: "session" },
+    maxDeg: { kind: "number", label: "最大角度", def: 45, min: 1, max: 90, step: 1, unit: "°", scope: "session" },
+  },
+  /** 软边橡皮（「第三个橡皮……原理一样。共面就删边，不共面就改软边」）：两膜二面角 ≤ 这个角才软化（+ 平滑）；共面直接删边并面；更尖的不碰。默认 45°（2026-10-30：20° 挡掉 12 段圆柱）。 */
+  softErase: {
+    /** 反向（同上）：硬化 = 刮过的边去掉软 + 平滑（Blender 的 mark sharp）；按住 Shift = 这里选的反面。 */
+    action: { kind: "enum", label: "动作", values: [{ id: "soften", label: "软化" }, { id: "harden", label: "硬化", hint: "刮过的边变硬（= 标记硬边；按住 Shift 临时反过来）" }], def: "soften", scope: "session" },
+    maxDeg: { kind: "number", label: "最大角度", def: 45, min: 1, max: 90, step: 1, unit: "°", scope: "session", modes: ["geometry"] },
+  },
+  /** 软编辑笔刷（鼓起 / 抹平 / 压平，2026-10-29 Opus 5.5）：一下刷多少；半径和软选择共用。 */
+  brush: {
+    strength: { kind: "number", label: "力度", def: 0.5, min: 0.05, max: 1, step: 0.05, scope: "session" },
+  },
+  // 画画工作台（贴图主线 1-7）：笔 / 橡皮各一套；大小 = 屏幕像素、浓度 = 不透明度（这两样在左栏 dial）、硬度 = 笔尖边缘（工具条）；doc = 跟文件走（user 11-11「笔的设置记在哪 学weebpaint」）。
+  //   出厂值 = 默认那支笔记录里的初值（src/paint/brush-records.ts：笔 = sketch 草稿笔、橡皮 = eraser；只在笔的记录里说一处，这里的数由 test/tool-base.test.ts 对着它核）。
+  paintPen: {
+    brush: { kind: "enum", label: "笔", values: [{ id: "pen", label: "平涂" }, { id: "sketch", label: "草稿笔" }, { id: "ink", label: "勾线笔" }], def: "sketch", scope: "doc" },
+    size: { kind: "number", label: "大小", def: 6, min: 1, max: 400, step: 1, unit: "像素", scope: "doc", elsewhere: true },
+    opacity: { kind: "number", label: "浓度", def: 1, min: 0.05, max: 1, step: 0.05, scope: "doc", elsewhere: true },
+    hardness: { kind: "number", label: "硬度", def: 0.75, min: 0, max: 1, step: 0.05, scope: "doc" },
+  },
+  paintEraser: {
+    size: { kind: "number", label: "大小", def: 24, min: 1, max: 400, step: 1, unit: "像素", scope: "doc", elsewhere: true },
+    opacity: { kind: "number", label: "浓度", def: 1, min: 0.05, max: 1, step: 0.05, scope: "doc", elsewhere: true },
+    hardness: { kind: "number", label: "硬度", def: 0.8, min: 0, max: 1, step: 0.05, scope: "doc" },
+  },
+  /** 表面指派（user 2026-10-24 要的持久化 = 跟机器；scope device）：三档 = 单击 / 双击 / 三击。 */
+  surface: {
+    tier: { kind: "enum", label: "范围", values: [
+      { id: "smooth", label: "平滑组", hint: "沿软边连通的面 = 一张逻辑面（单击）" },
+      { id: "sharp", label: "到锐角为止", hint: "沿软边或夹角 ≤ 阈值的边连通的面（双击）" },
+      { id: "connected", label: "连通体", hint: "沿任何边连通的面（三击）" },
+    ], def: "smooth", scope: "device" },
+    sharpDeg: { kind: "number", label: "锐角阈值", def: 20, min: 1, max: 90, step: 1, unit: "°", scope: "device" },
+  },
   // 下面这一组从老的 src/editor/tool-config.ts 原样搬来（大刀第四十二刀第 4 步，Claude Opus 5.5 2026-11-26）：底座读写，几把有手柄的工具共用，工具条不露。
   /** 操纵手柄（自由建模的移动 / 旋转 / 缩放；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos」「然后rotate scale也一样，单击选区可以弹gizmos，
    *  然后右下小窗也有弹gizmos的功能」；设计稿 ai-docs/20261027-gizmo-design.md）：开着 = 选区上挂这把工具那一家把手（移动 = 箭头 + 平面块、旋转 = 环、缩放 = 方块 + 平面块，

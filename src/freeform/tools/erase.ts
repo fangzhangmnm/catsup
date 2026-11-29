@@ -22,7 +22,7 @@ export const ERASE_TOOL: Tool = {
     const layer = ctx.layer, sc = ctx.scene;
     if (!layer || !sc || !ctx.reader.table(layer, "point") || !meshViewOf(ctx.reader, layer)) {   // 第 62 刀第 5 步：开底座只查三圈的列，不再整份 readMesh
     ctx.hint("这一层不是自由建模的几何"); return null; }
-    const path = sc.activePath, dissolve = at.mods.shift, verb = dissolve ? "溶解" : "删除";
+    const path = sc.activePath, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift, verb = dissolve ? "溶解" : "删除";
     const got = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };
     const collect = (c: ToolCtx, s: PointerSample): void => {
       const h = c.pick(s);

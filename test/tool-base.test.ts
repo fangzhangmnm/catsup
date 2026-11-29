@@ -394,3 +394,15 @@ describe("这一下吸不吸：设备 × 锁钮 × Shift（controller/stance.ts 
     }
   });
 });
+
+// 2026-11-28 Claude Opus 5.5（上岸表第 15 件）：画画还没进新的线，配置表里笔 / 橡皮的出厂值照笔的记录写成数；这里对着笔的记录核（只在笔的记录里说一处，改了那里这里红）。
+describe("配置表里画画的出厂值 = 笔的记录里的初值", () => {
+  it("笔：可选的笔、默认那支、大小、硬度；橡皮：大小、硬度", async () => {
+    const { BRUSHES, DEFAULT_BRUSH, brushesOfTool } = await import("../src/paint/brush-records.ts");
+    const P = TOOL_OPTIONS.paintPen, E = TOOL_OPTIONS.paintEraser;
+    eq(JSON.stringify(P.brush.values.map((v) => [v.id, v.label])), JSON.stringify(brushesOfTool("brush").map((id) => [id, BRUSHES[id].name])), "可选的笔");
+    eq(P.brush.def, DEFAULT_BRUSH.brush, "默认那支笔");
+    eq(P.size.def, BRUSHES[DEFAULT_BRUSH.brush].size.base, "笔的大小"); eq(P.hardness.def, BRUSHES[DEFAULT_BRUSH.brush].shape.hardness, "笔的硬度");
+    eq(E.size.def, BRUSHES[DEFAULT_BRUSH.eraser].size.base, "橡皮的大小"); eq(E.hardness.def, BRUSHES[DEFAULT_BRUSH.eraser].shape.hardness, "橡皮的硬度");
+  });
+});
