@@ -6,6 +6,7 @@
 // 笨办法 = 要紧的时刻整份拍照存着（这一步的开头、每个记号、上一次发布、每一条历史的前后）。
 // 每个组件还带一个影子（subject 自己维护的平的模型）：写的时候组件和影子一起写，于是「现在的样子」每一下都能对。
 import * as U from "../lib/undo/index.ts";
+import { seededRandom } from "../lib/exact-math/random.ts";
 
 export interface Subject<H = unknown> {
   /** 组件的名字（也是 reports 的键）。 */
@@ -34,10 +35,7 @@ export interface Subject<H = unknown> {
   armSeal?(h: H): void;
 }
 
-export function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
+export const rng = seededRandom;   // 随机数只有一个来源（lib/exact-math/random.ts）
 
 export interface WalkReport { readonly moves: Record<string, number>; readonly entriesMax: number; readonly evicted: number; readonly flipErrors: number; readonly threw: number }
 

@@ -4,11 +4,11 @@
 //   · faceNormal = 一圈点的 Newell 法向，归一；面积是零 = [0, 0, 0]。
 //   · faceTriangles = 三角形照环上的位置（相对这张面的第一个角）三个一组写进 out，交回几个三角形；
 //     三角形 = 它自己；四边形 = 看一眼凹的角在哪，挑过凹角的那条对角线（不凹 = 从第一个角起；两个以上的角往外拐 = 扭成 8 字的，当凹的）；凸的多边形 = 从第一个角扇出去；
-//     凹的 = 真切（老的 src/format/triangulate.ts，第 67 刀搬家）。面积是零、切不开 = 0 个。凹不凹 = 拿 Newell 法向看每个角往哪拐。
+//     凹的 = 真切（./triangulate.ts：耳切 + 翻边，新的线自己的一份，2026-11-28 上岸表第 54 件）。面积是零、切不开 = 0 个。凹不凹 = 拿 Newell 法向看每个角往哪拐。
 //   · 三角形的绕向 = 这张面的绕向（edited 2026-11-28 by Claude Fable 5.2，上岸表第 10 件）：每个三角形自己的法向和这张面的 Newell 法向同一侧，不是就把后两个对调。
 //     以前这一下在显示那一头做，吸附那一份没做；现在只在这里说一次，读三角形的人都不用再看绕向。
-//   · 不新开数组：位置读进本文件的一块草稿（越用越大，不缩），凹的那一种除外（切的算法自己开）。
-import { triangulateFace } from "../../format/triangulate.ts";
+//   · 不新开数组：位置读进本文件的一块草稿（越用越大，不缩），凹的那一种除外（切的算法自己开压平的点和三角形的表）。
+import { triangulateRing } from "./triangulate.ts";
 import type { MeshView } from "./edit-mesh.ts";
 import { hypot } from "../../../lib/exact-math/index.ts";
 
@@ -83,10 +83,6 @@ export function faceTriangles(view: MeshView, f: number, out: Int32Array | numbe
   let concave = false;
   for (let j = 0; j < m && !concave; j++) concave = reflexAt(m, j, N);
   if (!concave) { for (let i = 1; i < m - 1; i++) { out[3 * (i - 1)] = 0; out[3 * (i - 1) + 1] = i; out[3 * (i - 1) + 2] = i + 1; } return wind(out, m - 2, N); }
-  const pts: { x: number; y: number; z: number }[] = [];
-  for (let i = 0; i < m; i++) pts.push({ x: scratch[3 * i], y: scratch[3 * i + 1], z: scratch[3 * i + 2] });
-  let t: [number, number, number][];
-  try { t = triangulateFace(pts); } catch { return 0; }   // 切不开 = 这一张不出（和改之前一样）
-  for (let i = 0; i < t.length; i++) { out[3 * i] = t[i][0]; out[3 * i + 1] = t[i][1]; out[3 * i + 2] = t[i][2]; }
-  return wind(out, t.length, N);
+  N[0] /= l; N[1] /= l; N[2] /= l;   // 压平用的基要单位法向；后面的 wind 只看符号
+  return wind(out, triangulateRing(scratch, m, N, out), N);
 }

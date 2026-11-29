@@ -74,7 +74,7 @@ export function pointInRing(p: Pt, ring: readonly Pt[]): boolean {
   return inside;
 }
 
-// ── 精确的 2D 定向（老内核 src/kernel/exact/predicates.ts 原样拷，不导出） ──
+// ── 精确的 2D 定向（老内核 src/kernel/exact/predicates.ts 原样拷；orient2dD 对外开放，新的线切三角的翻边也用它——2026-11-28 Claude Fable 5.2） ──
 const EPS = 2 ** -53;
 const CCW_ERR_A = (3 + 16 * EPS) * EPS;        // Shewchuk orient2d 过滤界
 const sgnBig = (v: bigint): -1 | 0 | 1 => (v > 0n ? 1 : v < 0n ? -1 : 0);
@@ -103,7 +103,7 @@ function scaledInts(vals: number[]): bigint[] {
   return parts.map((q) => (q.m === 0n ? 0n : q.m << BigInt(q.e - emin)));
 }
 /** 2D 定向（任意 double 输入）：c 在有向线 a→b 的左边 +1、右边 −1、共线 0。 */
-function orient2dD(a: Pt, b: Pt, c: Pt): -1 | 0 | 1 {
+export function orient2dD(a: Pt, b: Pt, c: Pt): -1 | 0 | 1 {
   const detleft = (a.x - c.x) * (b.y - c.y), detright = (a.y - c.y) * (b.x - c.x);
   const det = detleft - detright;
   let detsum: number;

@@ -66,7 +66,7 @@ describe("第六刀之五：数学小库的开关", () => {
     eq(bad.join(","), "");
   });
   // 上岸表第 52 件（2026-11-28 Claude Opus 5.5；user 11-28「这些写法以后做一个守卫」）：新的线里不许用引擎近似的数学。
-  //   范围 = tsconfig 的 include 收进来的 src / lib 文件，再顺着运行时 import 走到的（新的线借老程序的文件，借来的自动进来）。
+  //   范围 = tsconfig 的 include 收进来的 src / lib 文件，再顺着运行时 import 走到的（新的线借老程序的文件，借来的自动进来；2026-11-28 上岸表第 54 件之后一份都不借了）。
   //   豁免（只这几块，理由写在 EXEMPT 旁边）；豁免之外一处都不许有，不设例外名单。
   //   换法：sin / cos / hypot / pow …… 从 lib/exact-math/index.ts 拿；平方写成乘法；10 的整数次幂可以写 Number(`1e${e}`)（字符串转数按规范正确舍入）。
   //   sqrt / abs / floor / round / min / max / sign / fround 规范要求每一位都对，原生的照用。
@@ -78,10 +78,6 @@ describe("第六刀之五：数学小库的开关", () => {
       "src/paint/kernel/",  // 画画内核的拷贝：正本在画画仓，这里不许手改（test/paint-kernel-guard.test.ts）
       "src/mesh/",          // 老的自由建模内核：新的线 11-28 起不再 import 它，等上岸表第 19 件删掉
       "src/vendor/",        // 第三方
-      // 老内核里被新的线借去切三角的两份（经 src/format/triangulate.ts，翻译层登记册 #4）：它们改引数学小库 = 老程序往新的线多两条 import，
-      // 那条守卫不许自己加。切出来的三角形只进显示和吸附用的形状、不进文件不进命令；#4 搬进库里时一起换掉、从这里删。（2026-11-28 Claude Opus 5.5）
-      "src/kernel/geom.ts",
-      "src/kernel/cdt.ts",
     ];
     const exempt = (p: string): boolean => EXEMPT.some((e) => p.startsWith(e));
     const isFile = (p: string): boolean => { try { return !fs.statSync(p).isDirectory(); } catch { return false; } };
@@ -101,7 +97,7 @@ describe("第六刀之五：数学小库的开关", () => {
         if (/\.(ts|mts)$/.test(q) && isFile(q) && !exempt(q) && !seen.has(q)) todo.push(q);
       }
     }
-    assert(seen.has("src/freeform/ops/bevel.ts") && seen.has("src/format/triangulate.ts") && seen.has("src/view/camera.ts"), "范围没收到该收的文件（tsconfig 读法坏了？）");
+    assert(seen.has("src/freeform/ops/bevel.ts") && seen.has("src/freeform/kernel/triangulate.ts") && seen.has("src/view/camera.ts"), "范围没收到该收的文件（tsconfig 读法坏了？）");
     const bad: string[] = [];
     for (const p of [...seen].sort()) {
       const code = fs.readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, "")).replace(/\/\/.*$/gm, "").replace(/`(?:[^`\\]|\\.)*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""');

@@ -30,16 +30,17 @@
 > 2026-11-28 edited by Claude Opus 5.5：加第 52 件（新命令改用数学小库）、第 53 件（每条面边都要有一行），user「记账」；数照改。
 > 2026-11-28 edited by Claude Opus 5.5：第 52 件做了（数学小库 + 守卫第 25 条），数照改。
 > 2026-11-28 edited by Claude Opus 5.5：加第 54 件（清扫新的线对老内核的依赖），user「记账」；数照改。
+> 2026-11-28 edited by Claude Fable 5.2：第 54 件做了（新的线自己的切三角；到老内核的 import = 0），数照改。
 
 | 站 | 一共几件 | 做了 | 没做 |
 |---|---|---|---|
-| 第一站：白模小红帽 | 28 | 16 | 12 |
+| 第一站：白模小红帽 | 28 | 17 | 11 |
 | 第二站：带贴图 | 5 | 0 | 5 |
 | 第三站：修改器 | 4 | 0 | 4 |
 | 第四站：硬表面 | 4 | 0 | 4 |
 | 七样里剩下的 | 3 | 0 | 3 |
 | 上岸前多半还要的（算不算 user 定） | 10 | 0 | 10 |
-| **合计** | **54** | **16** | **38** |
+| **合计** | **54** | **17** | **37** |
 
 「有设计」一栏：有 = 写明了做成什么样；薄 = 只有几句；没有 = 要先设计。「批了」= user 点过头可以做。
 
@@ -86,7 +87,7 @@
 | 49 | 列的继承规则从程序里那张按列名的表（`src/freeform/kernel/provenance.ts`）搬进每一列自己的声明（跟着这一列进文件）；中层和几何算法不再认识任何列名，只说几何上的来历（user 11-28，总账 1.964；计划页第二节第 11 条）。没有声明的列怎么办、声明放在文件哪里，做之前问 user | 没做 | 薄 | 方向 user 定了，做没批 |
 | 50 | 边的继承规则照 Blender 简化（Claude Opus 5.5 11-28 的推荐，user 让记账，「改不改由你定，现在先不动」）：照抄只管「照着一个」、本来不用规则；规则只在三种情况用得上——几条并成一条、凭空挨着长出来、夹在几个之间。边不会夹在之间、新长的边一律空着，所以边只剩「并成一条」：照 Blender，留下的那条保留自己的值，几条不一样就说一声；现在棱 / 平滑 / 不画线 / 藏的「都有才算」、接缝的「有一个就算」可以退场，声明里边的那一栏可以没有。离不开声明的只有两样：角上的连续数（UV）要不要按比例混；凭空挨着长出来时跟不跟旁边（材质跟、藏的标记不跟）。和第 49 件一起做 | 没做 | 薄 | 没批（user 先不动） |
 | 48 | 显示用的几何搬出自由建模引擎（user：「显示用的几何不应该归自由建模引擎管」）：现在 `src/freeform/display-geometry.ts` 270 行 + `display.ts` 33 行（切三角、法向、平滑、交给引擎的线）住在引擎里；它原来在 `src/workpiece-view/`，是 11-26 第 47 刀「几何引擎收窄·下」搬进来的。和第 10 件（三角形的缓存，显示、吸附、拾取共用、两种建模都用）是一回事的两面，搬到哪、怎么分归 user 定（2026-11-28 记，总账 1.963） | 没做 | 没有 | 没批 |
-| 54 | 清扫新的线对老内核的依赖（user 11-28：「记账，我马上应该把对老内核的依赖好好的清扫一下」）。起因 = 第 52 件：新的线给凹的面切三角走 `src/format/triangulate.ts`（翻译层登记册 #4），它借老内核的 `src/kernel/geom.ts`（planeBasis / planeOfRing / projectToPlane）和 `src/kernel/cdt.ts`（delaunayFlips），这两份又带进 `src/kernel/exact/predicates.ts`、`lattice.ts`。geom.ts、cdt.ts 里还有原生的 `Math.hypot` / `Math.atan2` / `** 2`（凹面切法在两台机器上极少数情况下可能不同；三角形只进显示和吸附形状，不进文件不进命令）；它们改引数学小库 = 老程序往新的线多两条 import，翻译层守卫（`test/workpiece-view-imports-guard.test.ts` 往里那一组）不许自己加，所以 11-28 没换，在数学守卫（`test/exact-math-switch.test.ts` 第 25 条 EXEMPT）里点名豁免了这两个文件。清扫时：切三角搬进库（#4 的去向）或换成新的线自己的，用数学小库；做完把 EXEMPT 里这两行删掉、翻译层 #4 那一组降到 0。顺带一起看：往外还剩 #3（渲染引擎的接口，正经接缝）、#5（画画内核），往里 #7（老程序引控制器的 43 个文件），和第 19 件「老的自由建模内核 `src/mesh` 删掉」（数学守卫也豁免着它） | 没做 | 薄 | user 说他马上弄 |
+| 54 | 清扫新的线对老内核的依赖（user 11-28：「记账，我马上应该把对老内核的依赖好好的清扫一下」）。起因 = 第 52 件：新的线给凹的面切三角走 `src/format/triangulate.ts`（翻译层登记册 #4），它借老内核的 `src/kernel/geom.ts`（planeBasis / planeOfRing / projectToPlane）和 `src/kernel/cdt.ts`（delaunayFlips），这两份又带进 `src/kernel/exact/predicates.ts`、`lattice.ts`。geom.ts、cdt.ts 里还有原生的 `Math.hypot` / `Math.atan2` / `** 2`（凹面切法在两台机器上极少数情况下可能不同；三角形只进显示和吸附形状，不进文件不进命令）；它们改引数学小库 = 老程序往新的线多两条 import，翻译层守卫（`test/workpiece-view-imports-guard.test.ts` 往里那一组）不许自己加，所以 11-28 没换，在数学守卫（`test/exact-math-switch.test.ts` 第 25 条 EXEMPT）里点名豁免了这两个文件。清扫时：切三角搬进库（#4 的去向）或换成新的线自己的，用数学小库；做完把 EXEMPT 里这两行删掉、翻译层 #4 那一组降到 0。顺带一起看：往外还剩 #3（渲染引擎的接口，正经接缝）、#5（画画内核），往里 #7（老程序引控制器的 43 个文件），和第 19 件「老的自由建模内核 `src/mesh` 删掉」（数学守卫也豁免着它） | 做了（11-28，Claude Fable 5.2；user「catsup 清扫新的线对老内核的依赖 然后剩下的数学小库和随机库该接的也接一下，先勘探，为什么还会有依赖」）。勘探：新的线到老内核只剩这一条链；留下的原因 = 11-26 抄向量小函数时只抄了一半（求平面、投影、翻边没抄，精确定向判定抄了没开放），而老的那两份两个世界共用、谁也改不了。做法：新的线自己立一份 `src/freeform/kernel/triangulate.ts`（耳切 + 翻边照老的算法；开方、定向判定从数学小库拿；法向由面几何给，不再自己求平面；只有一个环，没有洞），`lib/exact-math/vec3.ts` 的 `orient2dD` 对外开放；老的 `src/format/triangulate.ts`、`src/kernel/geom.ts`、`cdt.ts` 一字没动，留给老程序。数学守卫第 25 条的两行点名豁免删了；翻译层 #4 清零，多一条 #10「第三方的耳切」（新的切三角直接引 vendored earcut，总数 12 不变）；tsconfig 不再收 `src/format/triangulate.ts`。测试里自抄的随机数五份（`undo-contract.ts`、`document-walk-kit.ts`、`catsup-file-walk`、`freeform-atoms`、`undo-touch-reference`）改用 `seededRandom`。测试 `test/freeform-triangulate.test.ts`。没动的：#3、#5、#7 和第 19 件照旧；老测试 `knife-bend.test.ts`、探针 `probe-undo-fuzz.mjs` 里自抄的随机数没换（老程序那一头的） | 薄 | user 说他马上弄 |
 
 ## 第二站：带贴图的小红帽
 

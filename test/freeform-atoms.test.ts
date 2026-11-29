@@ -20,14 +20,12 @@ import { openEditMesh, ATOMS, meshViewOrWhy, type MeshGlue } from "../src/freefo
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
+import { seededRandom } from "../lib/exact-math/random.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const GEO = ["point", "corner", "face", "edge"] as const;
 const sorted = (xs: readonly number[]) => [...xs].sort((a, b) => a - b);
-function mulberry(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
+const mulberry = seededRandom;   // 随机数只有一个来源（lib/exact-math/random.ts）
 const liveRows = (r: AssetReader, g: Guid, d: string): number[] => { const t = r.table(g, d), out: number[] = []; if (t) for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
 /** 表的全部内容（含 has），比「一格没动」「翻两次一样」用。 */
 const snap = (r: AssetReader, g: Guid) => J(GEO.map((d) => { const t = r.table(g, d); return t ? [d, t.end, Array.from({ length: t.end }, (_, i) => t.alive(i) ? 1 : 0), t.columns().filter((c) => !ADJACENCY_COLUMNS.includes(`${d}.${c.name}`)).map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) && Array.from(t.has(c.name)!)])] : [d]; }));

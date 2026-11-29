@@ -33,6 +33,7 @@ import { openSnapCache, type SnapCache } from "../src/snap/cache.ts";
 import { explainCheck } from "./naive-explanations.ts";
 import { InstanceTables, partsOf, type InstanceCursor, type InstanceId, type InstancedObjects } from "../lib/expansion/index.ts";
 import { DerivedList } from "../lib/derived/index.ts";
+import { seededRandom } from "../lib/exact-math/random.ts";
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
 export interface WalkOptions {
@@ -70,10 +71,7 @@ export interface WalkReport { readonly steps: number; readonly threw: number; re
 export const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 export const pid = (n: number): string => `00000000-0000-4000-9000-${n.toString(16).padStart(12, "0")}`;
 const J = (v: unknown) => JSON.stringify(v);
-function rng(seed: number): () => number {
-  let a = seed >>> 0 || 1;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
+const rng = (seed: number): (() => number) => seededRandom(seed >>> 0 || 1);   // 随机数只有一个来源（lib/exact-math/random.ts）；种子 0 当 1（同改之前）
 
 /** 底座自己的登记单：一条写了一半就抛的命令（先加一样东西，再抛）。 */
 const KIT_REG: Registration = {

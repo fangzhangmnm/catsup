@@ -9,12 +9,10 @@
 //   删行 = 2、号不让；这一步什么都没留下就落定 = 这一步发的号收回（开头 0、现在 2 的回到 0）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../lib/undo/index.ts";
+import { seededRandom } from "../lib/exact-math/random.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
+const rng = seededRandom;   // 随机数只有一个来源（lib/exact-math/random.ts）
 
 interface MCol { w: number; opt: boolean; i32: boolean; d: number[]; h: number[] }
 interface MTab { alive: number[]; cols: Record<string, MCol> }

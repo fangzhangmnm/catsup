@@ -8,8 +8,9 @@ import type { AssetDoc } from "../lib/asset-workpiece/index.ts";
 import { applySnapshot, type CatsupFile } from "../lib/catsup-file/index.ts";
 import { boxPack, gid, lookOf, mapDiff, materialPack, openClean } from "./catsup-file-kit.ts";
 import { doCall } from "./gesture-kit.ts";
+import { seededRandom } from "../lib/exact-math/random.ts";
 
-function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rng = seededRandom;   // 随机数只有一个来源（lib/exact-math/random.ts）
 const TYPES = ["definitions", "textures", "layers"] as const;
 
 async function walk(seed: number, steps: number): Promise<{ saves: number; done: number }> {
