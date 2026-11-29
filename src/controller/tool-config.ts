@@ -21,6 +21,7 @@
 //   ④ 值永远合法：enum 不在表里 → 忽略；number 夹到 [min, max] 并按 step 量化；bool 强转。
 //   ⑤ 模块零 DOM、零 editor import：node 直测（test/tool-config.test.ts）。
 import type { QuantityTag } from "./units.ts";
+import { log10 } from "../../lib/exact-math/index.ts";
 
 export type OptionScope = "session" | "device" | "doc";
 export interface Modifiers { ctrl?: boolean; shift?: boolean; }
@@ -163,7 +164,7 @@ export function coerceOption(def: OptionDef, value: unknown): string | number | 
         const n = typeof value === "number" ? value : Number(value);
         if (!Number.isFinite(n)) return undefined;
         const clamped = Math.min(def.max, Math.max(def.min, n));
-        const dp = Math.max(0, -Math.floor(Math.log10(def.step) + 1e-9)) + 2;   // 浮点尾巴按步长的小数位数截掉（0.05 × 15 = 0.7500000000000001 → 0.75；工具条上原样显示过）
+        const dp = Math.max(0, -Math.floor(log10(def.step) + 1e-9)) + 2;   // 浮点尾巴按步长的小数位数截掉（0.05 × 15 = 0.7500000000000001 → 0.75；工具条上原样显示过）
         const q = Number((def.min + Math.round((clamped - def.min) / def.step) * def.step).toFixed(dp));   // 以 min 为格点原点量化
         return Math.min(def.max, Math.max(def.min, q));                                  // 量化可能跳出 max，再夹一次
       }

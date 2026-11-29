@@ -29,6 +29,7 @@ import type { ElementRef } from "../snap/shape.ts";
 import type { AxisConstraint } from "../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../controller/tool-config.ts";
 import type { Grip, ToolHandles } from "./handles.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 export type Device = "mouse" | "pen" | "touch";
 export interface Mods { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }
@@ -44,8 +45,8 @@ export interface SnapMark { readonly at: Pt3; readonly kind: string }
 export interface Guide { readonly a: Pt3; readonly b: Pt3; readonly axis: "x" | "y" | "z" | null }
 /** 方向 d 是坐标架 F 的哪根轴（正反都算；都不是 = null）。底座给锁起名、工具给锁轴线上色，都问这一处。 */
 export function axisNameOf(d: Pt3, F: { readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 }): "x" | "y" | "z" | null {
-  const L = Math.hypot(d.x, d.y, d.z) || 1;
-  for (const k of ["x", "y", "z"] as const) { const a = F[k]; if (Math.abs(d.x * a.x + d.y * a.y + d.z * a.z) / (L * (Math.hypot(a.x, a.y, a.z) || 1)) > 1 - 1e-9) return k; }
+  const L = hypot(d.x, d.y, d.z) || 1;
+  for (const k of ["x", "y", "z"] as const) { const a = F[k]; if (Math.abs(d.x * a.x + d.y * a.y + d.z * a.z) / (L * (hypot(a.x, a.y, a.z) || 1)) > 1 - 1e-9) return k; }
   return null;
 }
 

@@ -13,6 +13,8 @@
 //   · 坐标是米（表里存微米，读出来 / 1e6），所以容差（Q = 1e-6 m 的量化格）和老的一样。
 // 没搬的：eye（朝着眼睛）——命令从来不给（老的命令传 null）；桥接——这条命令走不到（选两圈就拒绝）。
 import type { EditMesh, MeshComment, MeshView } from "../kernel/edit-mesh.ts";
+import { atan2, hypot } from "../../../lib/exact-math/index.ts";
+const sq = (v: number): number => v * v;   // 平方用乘法：`x ** 2` 和 Math.pow 一样是引擎近似，规范不保证逐位
 
 type Pt3 = { readonly x: number; readonly y: number; readonly z: number };
 type Pt = { readonly x: number; readonly y: number };
@@ -49,14 +51,14 @@ const Q = 1e-6, EPS = Q / 2;
 const sub = (a: Pt3, b: Pt3): Pt3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const cross = (a: Pt3, b: Pt3): Pt3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
 const dot = (a: Pt3, b: Pt3): number => a.x * b.x + a.y * b.y + a.z * b.z;
-const len = (a: Pt3): number => Math.hypot(a.x, a.y, a.z);
-const d2 = (a: Pt3, b: Pt3): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
+const len = (a: Pt3): number => hypot(a.x, a.y, a.z);
+const d2 = (a: Pt3, b: Pt3): number => sq(a.x - b.x) + sq(a.y - b.y) + sq(a.z - b.z);
 const quantize = (p: Pt): Pt => ({ x: Math.round(p.x / Q) * Q, y: Math.round(p.y / Q) * Q });
 const samePt = (a: Pt, b: Pt): boolean => Math.abs(a.x - b.x) <= EPS && Math.abs(a.y - b.y) <= EPS;
 const cross2 = (o: Pt, a: Pt, b: Pt): number => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
 function segIntersections(a1: Pt, a2: Pt, b1: Pt, b2: Pt): Pt[] {
   const dax = a2.x - a1.x, day = a2.y - a1.y, dbx = b2.x - b1.x, dby = b2.y - b1.y;
-  const denom = dax * dby - day * dbx, lenA = Math.hypot(dax, day), lenB = Math.hypot(dbx, dby);
+  const denom = dax * dby - day * dbx, lenA = hypot(dax, day), lenB = hypot(dbx, dby);
   if (lenA <= EPS || lenB <= EPS) return [];
   if (Math.abs(denom) / (lenA * lenB) < 1e-12) {
     if (Math.abs(cross2(a1, a2, b1)) / lenA > EPS) return [];
@@ -260,7 +262,7 @@ export function planMakeFace(A: MeshView, sel: FaceSel): FacePlan | FaceRefused 
   // ④ 散的点：先用 looseFrame 的法向排一遍，再用排好的环的 Newell 法向重排一遍
   if (!ring) {
     const Ps = V.map((v) => P(A, v)), fr = looseFrame(Ps);
-    const order = (n: Pt3, u: Pt3, c: Pt3): number[] => { const W = cross(n, u); return V.map((v, i) => ({ v, t: Math.atan2(dot(sub(Ps[i], c), W), dot(sub(Ps[i], c), u)) })).sort((a, b) => a.t - b.t || a.v - b.v).map((x) => x.v); };
+    const order = (n: Pt3, u: Pt3, c: Pt3): number[] => { const W = cross(n, u); return V.map((v, i) => ({ v, t: atan2(dot(sub(Ps[i], c), W), dot(sub(Ps[i], c), u)) })).sort((a, b) => a.t - b.t || a.v - b.v).map((x) => x.v); };
     if (fr) { ring = order(fr.n, fr.u, fr.c); const n1 = newell(A, ring), l1 = len(n1); if (l1 > 1e-18) ring = order({ x: n1.x / l1, y: n1.y / l1, z: n1.z / l1 }, fr.u, fr.c); }
     else ring = V;   // 全在一条线上：下面的检查说原因
   }

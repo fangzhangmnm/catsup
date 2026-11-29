@@ -25,6 +25,7 @@ import {
   BEVEL_EPSILON_ANG, PRO_CIRCLE_R, PRO_LINE_R, PRO_SQUARE_IN_R, PRO_SQUARE_R, type Profile, type ProfileParams, type ProfileSpacing,
   calculateProfile, findProfileFullness, getProfilePoint, makeUnitCubeMap, makeUnitSquareMap, newProfile, setProfileSpacing, snapToSuperellipsoid,
 } from "./bevel-profile.ts";
+import { cos, log, pow, sin } from "../../../lib/exact-math/index.ts";
 
 // ───────────────────────────── 常数（bmesh_bevel.cc 开头） ─────────────────────────────
 const BEVEL_EPSILON_D = 1e-6;
@@ -32,8 +33,8 @@ const BEVEL_EPSILON = 1e-6;
 const BEVEL_EPSILON_SQ = 1e-12;
 const BEVEL_EPSILON_BIG = 1e-4;
 const BEVEL_SMALL_ANG = (10 * Math.PI) / 180;
-const BEVEL_SMALL_ANG_DOT = 1 - Math.cos(BEVEL_SMALL_ANG);
-const BEVEL_EPSILON_ANG_DOT = 1 - Math.cos(BEVEL_EPSILON_ANG);
+const BEVEL_SMALL_ANG_DOT = 1 - cos(BEVEL_SMALL_ANG);
+const BEVEL_EPSILON_ANG_DOT = 1 - cos(BEVEL_EPSILON_ANG);
 const BEVEL_MATCH_SPEC_WEIGHT = 0.2;
 const BEVEL_GOOD_ANGLE = 0.1;
 const FLT_EPSILON = 1.1920929e-7;
@@ -469,7 +470,7 @@ function offsetMeet(bp: BP, e1: EdgeHalf, e2: EdgeHalf, v: number, f: number | n
     dir1 = add(dir1, dir2);
     const normPerp1 = unit(cross(dir1, normV));
     let d = Math.max(e1.offsetR, e2.offsetL);
-    d = d / Math.cos(ang / 2);
+    d = d / cos(ang / 2);
     meetco = madd(vco, normPerp1, d);
   } else if (Math.abs(ang - Math.PI) < BEVEL_EPSILON_ANG) {
     meetco = slideDist(bp, e2, v, Math.max(e1.offsetR, e2.offsetL));
@@ -529,7 +530,7 @@ function offsetMeetEdge(bp: BP, e1: EdgeHalf, e2: EdgeHalf, v: number): { co: V3
   if (Math.abs(ang) < BEVEL_GOOD_ANGLE) return { co: null, ang: 0 };
   if (dot(cross(dir1, dir2), M.vno(v)) < 0) return { co: null, ang: 2 * Math.PI - ang };
   if (Math.abs(ang - Math.PI) < BEVEL_GOOD_ANGLE) return { co: null, ang };
-  const sinang = Math.sin(ang);
+  const sinang = sin(ang);
   const co = e1.offsetR === 0 ? madd(vco, dir1, e2.offsetL / sinang) : madd(vco, dir2, e1.offsetR / sinang);
   void ang;
   return { co, ang };
@@ -541,7 +542,7 @@ const goodOffsetOnEdgeBetween = (bp: BP, e1: EdgeHalf, e2: EdgeHalf, emid: EdgeH
 function offsetOnEdgeBetween(bp: BP, e1: EdgeHalf, e2: EdgeHalf, emid: EdgeHalf, v: number): { co: V3; ok: boolean; sinratio: number } {
   const M = bp.M;
   const m1 = offsetMeetEdge(bp, e1, emid, v), m2 = offsetMeetEdge(bp, emid, e2, v);
-  const sinratio = m1.ang === 0 ? 1 : Math.sin(m2.ang) / Math.sin(m1.ang);
+  const sinratio = m1.ang === 0 ? 1 : sin(m2.ang) / sin(m1.ang);
   if (bp.offsetType === "percent" || bp.offsetType === "absolute") {
     const v2 = M.other(emid.e, v);
     const co = bp.offsetType === "percent" ? lerp(M.co(v), M.co(v2), bp.offset / 100) : madd(M.co(v), unit(sub(M.co(v2), M.co(v))), bp.offset);
@@ -1126,8 +1127,8 @@ function sabinGamma(n: number): number {
   if (n === 4) return 0.25;
   if (n === 5) return 0.401983447;
   if (n === 6) return 0.523423277;
-  const k = Math.cos(Math.PI / n), k2 = k * k, k4 = k2 * k2, k6 = k4 * k2;
-  const y = Math.pow(Math.sqrt(3) * Math.sqrt(64 * k6 - 144 * k4 + 135 * k2 - 27) + 9 * k, 1 / 3);
+  const k = cos(Math.PI / n), k2 = k * k, k4 = k2 * k2, k6 = k4 * k2;
+  const y = pow(Math.sqrt(3) * Math.sqrt(64 * k6 - 144 * k4 + 135 * k2 - 27) + 9 * k, 1 / 3);
   const x = 0.480749856769136 * y - (0.231120424783545 * (12 * k2 - 9)) / y;
   return (k * x + 2 * k2 - 1) / (x * x * (k * x + 1));
 }
@@ -1470,7 +1471,7 @@ function squareOutAdjVmesh(bp: BP, bv: BevVert): VMesh {
     if (odd) {
       const ang = 0.5 * angle3(bndv.nv.co, co1, bndv.next.nv.co);   // 照抄 Blender：co1 是上一轮的值（第一轮是零向量）
       let finalfrac: number;
-      if (ang > BEVEL_SMALL_ANG) finalfrac = Math.min(0.5 / Math.sin(ang), 0.8); else finalfrac = 0.8;
+      if (ang > BEVEL_SMALL_ANG) finalfrac = Math.min(0.5 / sin(ang), 0.8); else finalfrac = 0.8;
       ns2inv = 1 / (ns2 + finalfrac);
     }
     co1 = v3(centerline[i][0]);
@@ -1890,8 +1891,8 @@ function bevelVertConstruct(bp: BP, v: number, tagEdges: ReadonlySet<number>): B
     if (e.isBev) {
       switch (bp.offsetType) {
         case "offset": e.offsetLSpec = bp.offset; break;
-        case "width": { const z = Math.abs(2 * Math.sin(edgeFaceAngle(bp, e) / 2)); e.offsetLSpec = z < BEVEL_EPSILON ? 0.01 * bp.offset : bp.offset / z; break; }
-        case "depth": { const z = Math.abs(Math.cos(edgeFaceAngle(bp, e) / 2)); e.offsetLSpec = z < BEVEL_EPSILON ? 0.01 * bp.offset : bp.offset / z; break; }
+        case "width": { const z = Math.abs(2 * sin(edgeFaceAngle(bp, e) / 2)); e.offsetLSpec = z < BEVEL_EPSILON ? 0.01 * bp.offset : bp.offset / z; break; }
+        case "depth": { const z = Math.abs(cos(edgeFaceAngle(bp, e) / 2)); e.offsetLSpec = z < BEVEL_EPSILON ? 0.01 * bp.offset : bp.offset / z; break; }
         case "percent": e.offsetLSpec = (M.edgeLen(e.prev.e) * bp.offset) / 100; e.offsetRSpec = (M.edgeLen(e.next.e) * bp.offset) / 100; break;
         case "absolute": e.offsetLSpec = bp.offset; e.offsetRSpec = bp.offset; break;
       }
@@ -1900,8 +1901,8 @@ function bevelVertConstruct(bp: BP, v: number, tagEdges: ReadonlySet<number>): B
       const edgeDir = sub(M.co(v), M.co(M.other(e.e, v)));
       switch (bp.offsetType) {
         case "offset": e.offsetLSpec = bv.offset; break;
-        case "width": { const z = Math.abs(2 * Math.sin(angle(vertAxis, edgeDir))); e.offsetLSpec = z < BEVEL_EPSILON ? 0.01 * bp.offset : bp.offset / z; break; }
-        case "depth": { const z = Math.abs(Math.cos(angle(vertAxis, edgeDir))); e.offsetLSpec = z < BEVEL_EPSILON ? 0.01 * bp.offset : bp.offset / z; break; }
+        case "width": { const z = Math.abs(2 * sin(angle(vertAxis, edgeDir))); e.offsetLSpec = z < BEVEL_EPSILON ? 0.01 * bp.offset : bp.offset / z; break; }
+        case "depth": { const z = Math.abs(cos(angle(vertAxis, edgeDir))); e.offsetLSpec = z < BEVEL_EPSILON ? 0.01 * bp.offset : bp.offset / z; break; }
         case "percent": e.offsetLSpec = (M.edgeLen(e.e) * bv.offset) / 100; break;
         case "absolute": e.offsetLSpec = bv.offset; break;
       }
@@ -2091,7 +2092,7 @@ function geometryCollideOffset(bp: BP, eb: EdgeHalf): number {
   }
   if (ea.e === eb.e || (ec && ec.e === eb.e)) return noCollide;
   const th1 = angle3(M.co(va), M.co(vb), M.co(vc)), th2 = angle3(M.co(vb), M.co(vc), M.co(vd));
-  const sin1 = Math.sin(th1), sin2 = Math.sin(th2), cos1 = Math.cos(th1), cos2 = Math.cos(th2);
+  const sin1 = sin(th1), sin2 = sin(th2), cos1 = cos(th1), cos2 = cos(th2);
   let proj = safeDivide(ka + cos1 * kb, sin1) + safeDivide(kc + cos2 * kb, sin2);
   if (proj > BEVEL_EPSILON) {
     proj = bp.offset * (dist(M.co(vb), M.co(vc)) / proj);
@@ -2106,7 +2107,7 @@ function geometryCollideOffset(bp: BP, eb: EdgeHalf): number {
         while (ext < 0.0001 && guard++ < 10000) {
           if (first) { ext = Math.PI - th1; first = false; }
           else { la = M.lp(la!); ext += Math.PI - angle3(M.co(M.lv(la)), M.co(M.lv(M.ln(la))), M.co(M.lv(M.ln(M.ln(la))))); }
-          slide += M.edgeLen(M.le(la!)) * Math.sin(ext);
+          slide += M.edgeLen(M.le(la!)) * sin(ext);
         }
         limit = Math.min(slide * kb, limit);
       }
@@ -2119,7 +2120,7 @@ function geometryCollideOffset(bp: BP, eb: EdgeHalf): number {
         while (ext < 0.0001 && guard++ < 10000) {
           if (first) { ext = Math.PI - th2; first = false; }
           else { lc = M.ln(lc!); ext += Math.PI - angle3(M.co(M.lv(M.lp(lc))), M.co(M.lv(lc)), M.co(M.lv(M.ln(lc)))); }
-          slide += M.edgeLen(M.le(lc!)) * Math.sin(ext);
+          slide += M.edgeLen(M.le(lc!)) * sin(ext);
         }
         limit = Math.min(slide * kb, limit);
       }
@@ -2160,7 +2161,7 @@ function run(A: EditMesh, affectVerts: boolean, input: readonly number[], o: Bev
   const M = new Mesh(A);
   const seg = Math.max(1, Math.round(o.segments ?? 1));
   const profile = o.profile ?? 0.5;
-  let superR = -Math.log(2.0) / Math.log(Math.sqrt(profile));
+  let superR = -log(2.0) / log(Math.sqrt(profile));
   if (profile >= 0.95) superR = PRO_SQUARE_R;
   else if (Math.abs(superR - PRO_CIRCLE_R) < 1e-4) superR = PRO_CIRCLE_R;
   else if (Math.abs(superR - PRO_LINE_R) < 1e-4) superR = PRO_LINE_R;

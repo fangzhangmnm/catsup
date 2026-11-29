@@ -1,3 +1,4 @@
+import { acos, asin } from "../../../lib/exact-math/index.ts";
 // src/freeform/ops/bevel-math.ts —— 倒角用的几何小函数：照 Blender 4.5.0 的 blenlib（math_geom.cc、math_vector）逐个搬，名字后面注着原名。
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 51 件：倒角全量照 Blender 的 bmesh_bevel.cc）。
 // 数一律 double（Blender 是 float；这里不模仿 float 的舍入）。三维向量 = 长度 3 的普通数组，函数都交回新数组、不改参数（标了 InPlace 的除外）。
@@ -39,8 +40,8 @@ export function normalized(a: RV3): [V3, number] {
 export const unit = (a: RV3): V3 => normalized(a)[0];
 
 /** saasin / saacos：夹到 [-1, 1] 再求。 */
-const saasin = (x: number): number => (x <= -1 ? -Math.PI / 2 : x >= 1 ? Math.PI / 2 : Math.asin(x));
-export const saacos = (x: number): number => (x <= -1 ? Math.PI : x >= 1 ? 0 : Math.acos(x));
+const saasin = (x: number): number => (x <= -1 ? -Math.PI / 2 : x >= 1 ? Math.PI / 2 : asin(x));
+export const saacos = (x: number): number => (x <= -1 ? Math.PI : x >= 1 ? 0 : acos(x));
 /** angle_normalized_v3v3（两个单位向量的夹角，Blender 那种数值稳的式子）。 */
 export function angleNormalized(a: RV3, b: RV3): number {
   if (dot(a, b) >= 0) return 2 * saasin(len(sub(a, b)) / 2);

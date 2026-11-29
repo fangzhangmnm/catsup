@@ -42,6 +42,7 @@ import { HANDLES_ON_TAP, deviceOf } from "../controller/stance.ts";
 import { optionRow, type OptionValue } from "../controller/tool-config.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, gripAt, handlesSay, nextOrient } from "./handles.ts";
 import { axisNameOf, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 /** secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；不在手势里 = 什么都不做（菜单归壳）。 */
 export interface PointerInput extends PointerSample { readonly kind: "down" | "move" | "up" | "leave" | "cancel" | "secondary" }
@@ -252,7 +253,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       const c0 = ctxOf(null), ho = handleOpts(), giz = ho.show ? th.gizmo(c0, String(ho.orient) as Orient) : null;
       if (giz) grip = gripAt(giz, th.family, at.pf, at.vp, at.x, at.y);
       const rule = TAP_RULES[at.device], lt = lastTap;
-      const follow = at.clicks > 1 || (!!lt && !!rule && lt.device === at.device && at.t - lt.t <= rule.windowMs && Math.hypot(at.x - lt.x, at.y - lt.y) <= rule.reach);
+      const follow = at.clicks > 1 || (!!lt && !!rule && lt.device === at.device && at.t - lt.t <= rule.windowMs && hypot(at.x - lt.x, at.y - lt.y) <= rule.reach);
       tap = { fam: th.family, shown: giz !== null, onSel: !grip && onSelection(c0, at), follow, down: { x: at.x, y: at.y }, moved: false, axes: giz?.axes ?? null };
     }
     const gesture = tool.begin(ctxOf(grip), at);
@@ -385,7 +386,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
           if (s.hit) { const at = { ...e, x: s.hit.x, y: s.hit.y }; if (g) pressAgain(at); else begin(at); return; }   // 重按那一刻落在那一点
         }
         if (g) {
-          if (g.tap && !g.tap.moved && !g.waiting && Math.hypot(e.x - g.tap.down.x, e.y - g.tap.down.y) > (TAP_RULES[e.device]?.slop ?? TAP_RULES.mouse.slop)) g.tap.moved = true;   // 走出点按容差 = 拖
+          if (g.tap && !g.tap.moved && !g.waiting && hypot(e.x - g.tap.down.x, e.y - g.tap.down.y) > (TAP_RULES[e.device]?.slop ?? TAP_RULES.mouse.slop)) g.tap.moved = true;   // 走出点按容差 = 拖
           g.last = e; rerun(); return;
         }
         const tool = tools.get(st.tool)!;

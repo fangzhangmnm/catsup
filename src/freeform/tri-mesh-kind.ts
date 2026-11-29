@@ -23,7 +23,7 @@ interface State {
 }
 
 /** 一份几何的数组最多这么多格（同显示：超了 = 太大，读不懂）。 */
-const MAX_CELLS = 2 ** 27;
+const MAX_CELLS = 1 << 27;
 const DOMAINS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]);
 const TRUTH: ReadonlySet<string> = new Set(MESH_COLUMNS);
 

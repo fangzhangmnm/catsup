@@ -10,6 +10,7 @@
 //   ② 三维手势（移动 / 画线）：候选位移与自由位移点积 < 0（在锚点另一侧）→ 不合法；吸回锚点本身（零位移）→ 不合法；没走出死区同上。
 // 抬笔结算（A21）管的是「最后一下抖动不算」；意图门管的是「就算算，也不许跳到反方向」——两层各自承重。
 import { type Pt3, dot3 } from "../../lib/exact-math/vec3.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 /** 一维：自由值 free 的符号 = 意图；候选 candidate 反号或为零 → false；|free| < dead → 全合法。 */
 export function intentAllows1D(free: number, candidate: number, dead: number): boolean {
@@ -20,9 +21,9 @@ export function intentAllows1D(free: number, candidate: number, dead: number): b
 
 /** 三维：自由位移 free 决定意图；候选位移 candidate 与之点积 < 0 或候选 = 零位移 → false；|free| < dead → 全合法。 */
 export function intentAllows3D(free: Pt3, candidate: Pt3, dead: number): boolean {
-  const l = Math.hypot(free.x, free.y, free.z);
+  const l = hypot(free.x, free.y, free.z);
   if (!(l >= dead)) return true;
-  if (Math.hypot(candidate.x, candidate.y, candidate.z) < dead) return false;   // 吸回锚点 = 没动
+  if (hypot(candidate.x, candidate.y, candidate.z) < dead) return false;   // 吸回锚点 = 没动
   return dot3(free, candidate) >= 0;
 }
 

@@ -28,16 +28,17 @@
 > 2026-11-28 edited by Claude Fable 5.2：第 14 件里合并、溶解、删除的命令补齐（并到没给的点上、有限溶解、溶解退化的、只删不清、删松散的）；选成环、扩选、软选择仍没做，数不改。
 > 2026-11-28 edited by Claude Opus 5.5：第 14 件剩下的选成环、扩选、软选择做了（user「catsup: 加上选成环、扩选、软选择」），这一件算做了，数照改（合并、溶解那几条命令在新页面上还没有入口，写在那一行里）。
 > 2026-11-28 edited by Claude Opus 5.5：加第 52 件（新命令改用数学小库）、第 53 件（每条面边都要有一行），user「记账」；数照改。
+> 2026-11-28 edited by Claude Opus 5.5：第 52 件做了（数学小库 + 守卫第 25 条），数照改。
 
 | 站 | 一共几件 | 做了 | 没做 |
 |---|---|---|---|
-| 第一站：白模小红帽 | 27 | 15 | 12 |
+| 第一站：白模小红帽 | 27 | 16 | 11 |
 | 第二站：带贴图 | 5 | 0 | 5 |
 | 第三站：修改器 | 4 | 0 | 4 |
 | 第四站：硬表面 | 4 | 0 | 4 |
 | 七样里剩下的 | 3 | 0 | 3 |
 | 上岸前多半还要的（算不算 user 定） | 10 | 0 | 10 |
-| **合计** | **53** | **15** | **38** |
+| **合计** | **53** | **16** | **37** |
 
 「有设计」一栏：有 = 写明了做成什么样；薄 = 只有几句；没有 = 要先设计。「批了」= user 点过头可以做。
 
@@ -69,7 +70,7 @@
 | 14 | 合并点、溶解重写；选成环、扩选、软选择；之后把借老内核的那层转接删掉 | **做了**（11-28，Claude Fable 5.2；user「catsup 合并点、溶解重写」；旧设计没沿用，照 Blender 4.5 的 bmo_removedoubles.cc / bmo_dissolve.cc，源码在 `~/jupyter/third-party/blender-source/bmesh-operators/`）。**合并点** = `src/freeform/ops/merge.ts`：到一个位置（mesh.mergePoints：中心 / 第一个 / 最后一个 / 坐标）、塌缩（新命令 mesh.collapseEdges）、按距离（新命令 mesh.mergeByDistance）。**溶解** = `src/freeform/ops/dissolve.ts`：溶解点 / 边 / 面，带 Blender 的选项（连带溶点、先切成尖、撕边界、角度）；从删除命令的开关拆成新命令 mesh.dissolve，mesh.deleteElements 的 dissolve 开关没有了；一样都溶不了说一句 nothingToDissolve。删除工具按住 Shift 改叫 mesh.dissolve。**中层加了「并一片面」** joinFaceRegions（Blender 的 BM_faces_join）：并两张面改成它的两张面的情形，两张面共着一串边时整串和中间的点一起去掉（以前拒，溶解点、溶解面都要用）。**转接删了**：`kernel-bridge.ts` 和命令表里跟着它的小函数没有了，新的线里没有文件再 import `src/mesh/`（守卫名单那一组拿掉，钉的数 15 → 12）。测试 test/freeform-merge-dissolve.test.ts 27 条（手算）；公共乱走带上四条新命令、文档版和内存版对拍；「溶解悄悄什么都没做」那条待办拿掉；全套绿；探针 scripts/probe-dissolve-shot.mjs 绿。和 Blender 不一样的、没搬的写在两个文件头。**同日又补（Claude Fable 5.2；user「按距离合并里并到没选中的点上那个选项。有限溶解、溶解退化的面。以及删除相关的其他东西做完。没有ux可以先不接，先把指令做完」）**：只做了命令，界面都没接。① mesh.mergeByDistance 加 unselected（接口加了一问 allPoints = 所有活着的点）；② 新命令 mesh.dissolveLimited（`src/freeform/ops/dissolve-limit.ts`，照 bmesh_decimate_dissolve.cc）、mesh.dissolveDegenerate（`ops/dissolve-degenerate.ts`，照 bmo_dissolve_degenerate_exec）；③ mesh.deleteElements 加 only（Blender 的 Only Faces / Only Edges & Faces）、新命令 mesh.deleteLoose（Clean Up › Delete Loose）；删边环不另加命令（Blender 里就是 mesh.dissolve 的边带 useVerts + faceSplit）。测试 test/freeform-delete-more.test.ts 21 条（手算），公共乱走带上、文档版和内存版对拍。记录在计划页第七节末。**选成环、扩选、软选择（同日又做，Claude Opus 5.5；user「catsup: 加上选成环、扩选、软选择」）**：照 Blender 4.5.0（editmesh_select.cc、bmesh_walkers_impl.cc、bmo_utils.cc、transform_*.cc，新下的拷在 `~/jupyter/third-party/blender-source/select-transform/`）。命令 mesh.selectLoop（边环 / 边界换着来 / 非流形的环 / 面环 / 边圈）、mesh.selectMore / selectLess（Face Step）、mesh.movePoints（软选择每个点各挪各的）；算法 `src/freeform/ops/select-walk.ts`、`select-more.ts`、`proportional.ts`。界面：选择工具 Alt 点 / Shift+Alt 翻 / Ctrl+Alt 边圈；Ctrl+小键盘加减（或 Ctrl+= / Ctrl+-）扩选缩选；移动 / 旋转 / 缩放读软选择那一组共用设置（配置表加了「几把工具共用一个值」），O 开关、[ ] 半径。测试 test/freeform-select.test.ts 15 条（手算）、探针 scripts/probe-select-shot.mjs 绿。记录在计划页第七节末。**还没有入口的**：新页面上合并、有限溶解、溶解退化的、删松散的、只删不清都没有入口（没有菜单），溶解只有删除工具按住 Shift | 有（Blender 源码） | user 11-28 叫做 |
 | 15 | 零碎：吸附的底不写死成鼠标；工具配置表搬全；只给截图脚本用的口拿掉；数学库接全；移动点和删除变慢的原因查一次 | 没做 | 薄 | 没批 |
 | 51 | 倒角全量照 Blender 的 bmesh_bevel.cc 搬（user 11-28：「倒角我会交给下一个agent全量做blender的」）。现在的 `src/freeform/ops/bevel.ts` 是「选项一」：Blender 的骨架 + 常见情形，文件头写了和 Blender 不一样的三处——三条以上倒边、段数 > 1 的角只补一张面（Blender = build_vmesh 细分的圆顶）、夹宽度的量法（Blender = clamp_overlap）、只有一种截面（没有 profile / miter / 几种宽度量法）。命令 mesh.bevelEdges / mesh.bevelPoints 和工具 `src/freeform/tools/bevel.ts` 已接好，换算法不用动它们；手算测试 test/freeform-bevel.test.ts、探针 scripts/probe-bevel-shot.mjs。另：倒角时工具条还露着插入的开关（同一格），一起看 | 做了（11-28，Claude Opus 5.5）：`src/freeform/ops/bevel.ts` 换成照 Blender 4.5.0 bmesh_bevel.cc 逐个函数搬（函数名后注 Blender 原名），截面 `bevel-profile.ts`、几何小函数 `bevel-math.ts`，源码拷在 `~/jupyter/third-party/blender-source/bmesh-tools/`。三处差别都补上了：角上的细分圆顶（adj_vmesh / cubic_subdiv / tri_corner / 方块角 / 管子 / square_out / square_in / cutoff）、clamp_overlap（默认关，同 Blender）、全部截面和宽度量法、斜接、沿边滑和宽度统一、标接缝 / 标硬边、边的值照 Blender 抄（命令层按名字写）。没搬：倒角权重 / 顶点组、加硬法向 / 面强度、贴图坐标插值（网格没有这几样列）；自定义截面只有折线。命令 mesh.bevelEdges / mesh.bevelPoints 收 Blender 的全套参数，落定后的小窗全套。测试 test/freeform-bevel.test.ts 23 条（方块 1–4 段的点边面个数和 Blender 一样、球面误差 < 1 cm 等），公共乱走随机带上新参数，全套绿；探针 scripts/probe-bevel-shot.mjs 绿。工具条：user 11-28 定「让工具条跟着这一下要做的事换」= 配置表选项多一句 forSelection（选区的样子：有面 / 没面有边 / 只有点 / 空），插入那一格有面、空露插入的五个，有边露倒边一套、只有点露倒点一套（倒角设置拖之前就生效） | 有（Blender 源码） | user 11-28 说要做 |
-| 52 | 自由建模的命令改用数学小库：`src/freeform` 里约一百处直接用 Math 的开方、三角函数（倒角、内插、溶解、软选择、刀、加基本体、显示几何……），所以同一个操作在不同设备上算出来不保证逐位一样；以前说「等老内核重写」，老内核 11-28 不借了，原因换成了新命令（和第 15 件里「数学库接全」相关）。user 11-28：「这个我马上会弄，记账」 | 没做 | 薄 | user 说他马上弄 |
+| 52 | 自由建模的命令改用数学小库：`src/freeform` 里约一百处直接用 Math 的开方、三角函数（倒角、内插、溶解、软选择、刀、加基本体、显示几何……），所以同一个操作在不同设备上算出来不保证逐位一样；以前说「等老内核重写」，老内核 11-28 不借了，原因换成了新命令（和第 15 件里「数学库接全」相关）。user 11-28：「这个我马上会弄，记账」 | 做了（11-28，Claude Opus 5.5；user「catsup: 新命令改用数学小库。做完之后再彻查一下还有什么别的用了不同机器上可能不一样的数学」「这些写法以后做一个守卫」）：`src/freeform` 22 个文件的 hypot / sin / cos / pow / atan2 / acos / asin / log 全换成 `lib/exact-math`，`(…) ** 2` 换成乘法；彻查之后把新的线（tsconfig 收的 + 它 import 到的）里别的也换了：相机、吸附、轴锁、量角器、变换手柄、单位刻度、触屏手势判定、一开始的相机（这个存进文件）、`lib/expansion` 里的 `2 ** 26`。守卫 = `test/exact-math-switch.test.ts` 第 25 条：范围从 tsconfig 的 include 出发顺着 import 走，豁免只有数学小库自己、渲染引擎 `src/minccino`、画画内核拷贝、老的自由建模内核 `src/mesh`、第三方，外加点名的 `src/kernel/geom.ts`、`src/kernel/cdt.ts`（经 `src/format/triangulate.ts` 借来切三角，只进显示和吸附形状；它们改引小库会撞翻译层守卫的「不许自己加往里的 import」，留给 user 定）。还在的不确定来源：自由建模变换「随机」衰减用 `Math.random`（只在手势里，落定的命令记的是每个点的新位置，重放不受影响）。全套 557 绿；探针没跑 | 做了 | 有 | user 11-28 说要做 |
 
 ### 新的程序的壳、存盘、收尾（4 件）
 

@@ -10,6 +10,7 @@
 // 纯函数：不认识编辑器、内核、显卡、页面。
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import { LOCK_DRAG_MAX_SCREENS, LOCK_GRAZE_COS } from "./feel.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 export interface DragRay { readonly origin: Pt3; readonly dir: Pt3 }
 const GRAZE_COS = LOCK_GRAZE_COS;
@@ -18,7 +19,7 @@ const dot = (a: Pt3, b: Pt3): number => a.x * b.x + a.y * b.y + a.z * b.z;
 const sub = (a: Pt3, b: Pt3): Pt3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const add = (a: Pt3, b: Pt3): Pt3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 const mul = (a: Pt3, s: number): Pt3 => ({ x: a.x * s, y: a.y * s, z: a.z * s });
-const len = (a: Pt3): number => Math.hypot(a.x, a.y, a.z);
+const len = (a: Pt3): number => hypot(a.x, a.y, a.z);
 
 /** 射线和「过 through、法向 n 的平面」的交点；贴着面（|cos| ≤ minCos）或交在眼睛后面 = null。 */
 export function rayOnPlane(r: DragRay, through: Pt3, n: Pt3, minCos = GRAZE_COS): Pt3 | null {

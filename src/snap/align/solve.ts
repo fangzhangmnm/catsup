@@ -8,6 +8,7 @@ import { type Pt, type PlaneParams, type Pt3, add3, dist3, dot3, ptKey3, scale3,
 import { closestOnAxis, rayPlane } from "../../view/camera.ts";
 import type { EpsSet, PointerFrame, Viewport } from "../../view/pointer-frame.ts";
 import type { ElementRef } from "../shape.ts";
+import { cos } from "../../../lib/exact-math/index.ts";
 
 // ---- 老 solver.ts 28–29
 /** 绘图平面；face 有值 = 这张平面来自一张膜（首点面锁 / 含点膜），裸落其内报「面上」（SU On Face，2026-09-06 user：「还没有落笔的时候也应该显示面上的吸附」）。 */
@@ -56,7 +57,7 @@ export { EPS, SNAP_PX, HIT_PX, MESH_VERT_HIT_PX, PLANE_NEAR_PX, RAY_PARALLEL_DEG
  */
 /** 1-D 轨迹与指针射线近平行（夹角 < 10°）→ 公垂点病态（射线每动 1° 点飞 1/sin ≈ 6×），该轨迹不参赛。
  *  2026-09-08 user「小屋子的侧面上画线的时候 z 轴对齐不见了」：朝北看时 Y 轴线与 Z 轴线在视线里重合、并列取 Y、点飞到 18 m 外。单位：度。 */
-const RAY_PARALLEL_COS = Math.cos((RAY_PARALLEL_DEG * Math.PI) / 180);
+const RAY_PARALLEL_COS = cos((RAY_PARALLEL_DEG * Math.PI) / 180);
 export const epsScale = (vp: Viewport): number => vp.h / REF_VP_H;
 /**
  * 本帧的容差集（A17）：帧自带 eps → 用它（VR：度常量，独立）；否则桌面 = EPS × (tolPx/8)，单位 = fovY 的 1/800（tolPx = SNAP·vp.h/800，

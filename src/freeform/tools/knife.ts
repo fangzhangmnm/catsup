@@ -19,6 +19,7 @@ import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { PickHit } from "../../pick/index.ts";
 import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
 import type { KnifeEdge, KnifeVert } from "../ops/knife.ts";
+import { hypot } from "../../../lib/exact-math/index.ts";
 
 /** 刀点离边的一头不到这么多（按边长的比例）= 就是那一头（免得切出看不见的碎边）。 */
 const END_T = 1e-3;
@@ -66,7 +67,7 @@ function walk(V: MeshView, M: M34, Minv: M34, A: Placed, B: Placed): { stops: St
   // 刀的平面（本地坐标）：过 A、B 和 A 那条视线
   const Aw = applyM(M, toPt(A.stop.local)), ray = A.pf.ray(A.sx, A.sy, A.vp);
   const Cw = { x: Aw.x + ray.dir.x, y: Aw.y + ray.dir.y, z: Aw.z + ray.dir.z };
-  const Al = A.stop.local, n = cross(sub(B.stop.local, Al), sub(toV(applyM(Minv, Cw)), Al)), nl = Math.hypot(...n);
+  const Al = A.stop.local, n = cross(sub(B.stop.local, Al), sub(toV(applyM(Minv, Cw)), Al)), nl = hypot(...n);
   if (!(nl > 0)) return null;
   const N: V3 = [n[0] / nl, n[1] / nl, n[2] / nl], d0 = dot(N, Al);
   // 屏幕上的进度：0 = A，1 = B
@@ -86,7 +87,7 @@ function walk(V: MeshView, M: M34, Minv: M34, A: Placed, B: Placed): { stops: St
       const ring = V.ringPoints(f);
       for (let i = 0; i < ring.length; i++) {
         const u = ring[i], v = ring[(i + 1) % ring.length], pu = V.pointAt(u), pv = V.pointAt(v);
-        const du = dot(N, pu) - d0, dv = dot(N, pv) - d0, scale = Math.max(1e-12, Math.hypot(...sub(pu, pv)));
+        const du = dot(N, pu) - d0, dv = dot(N, pv) - d0, scale = Math.max(1e-12, hypot(...sub(pu, pv)));
         let st: Stop | null = null;
         if (Math.abs(du) <= 1e-9 * scale) st = pointStop(V, u);
         else if (du * dv < 0) {
@@ -191,7 +192,7 @@ function edgeUnder(ctx: ToolCtx, V: MeshView, M: M34, at: PointerSample): number
     const [a, b] = V.edgePoints(e), qa = at.pf.project?.(applyM(M, toPt([...V.pointAt(a)])), at.vp), qb = at.pf.project?.(applyM(M, toPt([...V.pointAt(b)])), at.vp);
     if (!qa || !qb) continue;
     const ex = qb.x - qa.x, ey = qb.y - qa.y, L = ex * ex + ey * ey, t = L > 0 ? Math.max(0, Math.min(1, ((at.x - qa.x) * ex + (at.y - qa.y) * ey) / L)) : 0;
-    const dist = Math.hypot(qa.x + ex * t - at.x, qa.y + ey * t - at.y);
+    const dist = hypot(qa.x + ex * t - at.x, qa.y + ey * t - at.y);
     if (dist < bd) { bd = dist; best = e; }
   }
   return best;

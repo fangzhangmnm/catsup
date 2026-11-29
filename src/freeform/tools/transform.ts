@@ -25,6 +25,7 @@ import { parseQuantity } from "../../controller/units.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
 import { axisNameOf, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../tools/tool.ts";
+import { atan2, cos, hypot, sin } from "../../../lib/exact-math/index.ts";
 
 const SCALE_REF_PX = 40, ROT_STEP = Math.PI / 12, SCALE_STEP = 0.1;
 type Kind = "move" | "rotate" | "scale";
@@ -41,7 +42,7 @@ const around = (c: Pt3, lin: number[]): M34 => {   // p ↦ c + L (p − c)
   return [lin[0], lin[1], lin[2], c.x - t.x, lin[3], lin[4], lin[5], c.y - t.y, lin[6], lin[7], lin[8], c.z - t.z];
 };
 const rot = (k: Pt3, th: number): number[] => {   // Rodrigues
-  const c = Math.cos(th), s = Math.sin(th), t = 1 - c, { x, y, z } = k;
+  const c = cos(th), s = sin(th), t = 1 - c, { x, y, z } = k;
   return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
 };
 const scl = (f: number, ax: Pt3 | null, pn: Pt3 | null): number[] => {
@@ -79,7 +80,7 @@ function makeTool(kind: Kind): Tool {
       const pivot = scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
       const grab = own && hit ? hit.at : pivot;
       let handle = baseW[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挪的点
-      for (const p of baseW) { const q = at.pf.project?.(p, at.vp); const d = q ? Math.hypot(q.x - at.x, q.y - at.y) : Infinity; if (d < bd) { bd = d; handle = p; } }
+      for (const p of baseW) { const q = at.pf.project?.(p, at.vp); const d = q ? hypot(q.x - at.x, q.y - at.y) : Infinity; if (d < bd) { bd = d; handle = p; } }
       const moving = new Set(rows);
       const Minv = inv(M);
       let last = at;
@@ -134,7 +135,7 @@ function makeTool(kind: Kind): Tool {
         if (soft) {
           const R = Number(c.config.options.proportionalSize), n = normalize3(s.pf.ray(s.x, s.y, s.vp).dir);
           const t = Math.abs(n.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }, u = normalize3(cross3(n, t)), v = cross3(n, u), K = 48;
-          const at = (k: number) => add3(pivot, add3(scale3(u, R * Math.cos(2 * Math.PI * k / K)), scale3(v, R * Math.sin(2 * Math.PI * k / K))));
+          const at = (k: number) => add3(pivot, add3(scale3(u, R * cos(2 * Math.PI * k / K)), scale3(v, R * sin(2 * Math.PI * k / K))));
           for (let k = 0; k < K; k++) out.push({ a: at(k), b: at(k + 1), axis: null });
         }
         if (out.length) c.guides(out);
@@ -154,12 +155,12 @@ function makeTool(kind: Kind): Tool {
         const ps = s.pf.project?.(pivot, s.vp);
         if (!ps) return () => translate({ x: 0, y: 0, z: 0 });
         let d0 = { x: at.x - ps.x, y: at.y - ps.y };
-        const L0 = Math.hypot(d0.x, d0.y);
+        const L0 = hypot(d0.x, d0.y);
         if (L0 < SCALE_REF_PX) d0 = L0 > 1e-6 ? { x: d0.x / L0 * SCALE_REF_PX, y: d0.y / L0 * SCALE_REF_PX } : { x: SCALE_REF_PX, y: 0 };
         if (kind === "rotate") {
           const k = rotateLock(c.lock), ax = k.axis ?? c.grip?.axis ?? null, toCam = scale3(s.pf.ray(ps.x, ps.y, s.vp).dir, -1), axis = normalize3(ax ?? toCam);
-          const a0 = Math.atan2(at.y - ps.y, at.x - ps.x), a1 = Math.atan2(s.y - ps.y, s.x - ps.x);   // 绕变换中心量角（老规矩：虚中心只给缩放）
-          let th = a0 - a1; if (dot3(axis, toCam) < 0) th = -th; th = Math.atan2(Math.sin(th), Math.cos(th));
+          const a0 = atan2(at.y - ps.y, at.x - ps.x), a1 = atan2(s.y - ps.y, s.x - ps.x);   // 绕变换中心量角（老规矩：虚中心只给缩放）
+          let th = a0 - a1; if (dot3(axis, toCam) < 0) th = -th; th = atan2(sin(th), cos(th));
           if (snapOn) th = Math.round(th / ROT_STEP) * ROT_STEP;
           if (typed !== null) th = typed;
           guideFor(c, s, k.axis, pivot);
@@ -167,7 +168,7 @@ function makeTool(kind: Kind): Tool {
           return (w) => around(pivot, rot(axis, th * w));   // 软选择：角度乘系数（Blender transform_mode_rotate.cc）
         }
         const k = scaleLock(c.lock), keyed = !!(k.axis || k.plane), ax = keyed ? k.axis : c.grip?.axis ?? null, pn = keyed ? k.plane : c.grip?.plane ?? null, o = { x: at.x - d0.x, y: at.y - d0.y };
-        let f = Math.hypot(s.x - o.x, s.y - o.y) / Math.hypot(d0.x, d0.y);
+        let f = hypot(s.x - o.x, s.y - o.y) / hypot(d0.x, d0.y);
         if (snapOn) f = Math.round(f / SCALE_STEP) * SCALE_STEP;
         if (typed !== null) f = typed;
         guideFor(c, s, k.axis, pivot);

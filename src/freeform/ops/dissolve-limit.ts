@@ -13,6 +13,7 @@
 // 照搬下来 Blender 也有的：角度上限封顶在 90 度；先并面、再去点，去点时每去一个重新量它两头的点。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
 import { angle, faceNormal, loopsOfEdge } from "./dissolve.ts";
+import { cos, hypot } from "../../../lib/exact-math/index.ts";
 
 type V3 = readonly [number, number, number];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -69,7 +70,7 @@ export interface DissolveLimitResult {
 
 /** 有限溶解（BM_mesh_decimate_dissolve_ex）：edges 里几乎共面的边两边的面并起来；然后 points 里几乎在一条直线上（并且两边的面几乎共面）的正好两条边的点去掉。 */
 export function dissolveLimit(A: EditMesh, edges: readonly number[], points: readonly number[], o: DissolveLimitOptions = {}): DissolveLimitResult {
-  const angleLimit = Math.min(HALF_PI, o.angleLimit ?? (5 * Math.PI) / 180), limitCosNeg = -Math.cos(angleLimit);
+  const angleLimit = Math.min(HALF_PI, o.angleLimit ?? (5 * Math.PI) / 180), limitCosNeg = -cos(angleLimit);
   const delimitNormal = o.delimitNormal ?? true;
   const other = (e: number, v: number): number => { const [a, b] = A.edgePoints(e); return a === v ? b : a; };
   /** BM_edge_is_contiguous：两张面在这条边上一去一回（朝向对得上）。ls = 这条边上的两个角。 */
@@ -141,7 +142,7 @@ export function dissolveLimit(A: EditMesh, edges: readonly number[], points: rea
     const loopCollapseIsDegenerate = (ear: number): boolean => {
       const f = A.cornerFace(ear), n = faceNormal(A, f), center = A.pointAt(A.cornerPoint(ear));
       // 面的平面上的两根轴（axis_dominant_v3_to_m3：法向转到 +z）；u × w = n
-      const seed: V3 = Math.abs(n[0]) < 0.5 ? [1, 0, 0] : [0, 1, 0], u0 = cross(seed, n), ul = Math.hypot(u0[0], u0[1], u0[2]) || 1;
+      const seed: V3 = Math.abs(n[0]) < 0.5 ? [1, 0, 0] : [0, 1, 0], u0 = cross(seed, n), ul = hypot(u0[0], u0[1], u0[2]) || 1;
       const u: V3 = [u0[0] / ul, u0[1] / ul, u0[2] / ul], w = cross(n, u);
       const to2d = (c: number): [number, number] => { const d = sub(A.pointAt(A.cornerPoint(c)), center); return [dot(d, u), dot(d, w)]; };
       const crossTri = (a: readonly number[], b: readonly number[], c: readonly number[]): number => (a[0] - b[0]) * (b[1] - c[1]) + (a[1] - b[1]) * (c[0] - b[0]);
@@ -171,8 +172,8 @@ export function dissolveLimit(A: EditMesh, edges: readonly number[], points: rea
       const l0 = loopsOfEdge(A, es[0]), l1 = loopsOfEdge(A, es[1]);
       if (!l0.length || !l1.length) return false;   // 没有面的线上的点可以去
       const at = A.pointAt(v), a = sub(A.pointAt(other(es[0], v)), at), b = sub(A.pointAt(other(es[1], v)), at);
-      const la = Math.hypot(a[0], a[1], a[2]), lb = Math.hypot(b[0], b[1], b[2]), cos = la > 0 && lb > 0 ? dot(a, b) / (la * lb) : 0;
-      if (Math.abs(cos) < 1 - FLT_EPSILON) {
+      const la = hypot(a[0], a[1], a[2]), lb = hypot(b[0], b[1], b[2]), cosAB = la > 0 && lb > 0 ? dot(a, b) / (la * lb) : 0;
+      if (Math.abs(cosAB) < 1 - FLT_EPSILON) {
         for (const l of l1) {
           if (A.ringCorners(A.cornerFace(l)).length <= 3) continue;
           const pivot = A.cornerPoint(l) === v ? l : A.nextCorner(l);

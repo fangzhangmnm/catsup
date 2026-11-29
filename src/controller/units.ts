@@ -19,6 +19,7 @@
 // 内部单位永远是 SI（米）；只有显示层换单位（user 10-22「引擎统一吃 SI，显示层换」）。B43「≈ 人高 / 一个车位」的参考短语以后也从这里出。
 
 import { unitSystemRow, type UnitSystem } from "./unit-systems.ts";
+import { log, log10, pow } from "../../lib/exact-math/index.ts";
 
 export type LengthUnit = "m" | "cm" | "mm" | "ft" | "in";
 export const LENGTH_UNITS: readonly { id: LengthUnit; label: string }[] = [{ id: "m", label: "米" }, { id: "cm", label: "厘米" }, { id: "mm", label: "毫米" }, { id: "ft", label: "英尺英寸" }, { id: "in", label: "英寸" }];
@@ -227,11 +228,11 @@ export function quantityKey(tag: QuantityTag, buf: string, key: string): boolean
 
 /** 显示单位下的「一格」：长度从 SI 步长换过去取整齐数（英制按 1/16″ … 1′ 的格）；速度用各单位自己的格（配速 5 秒）。 */
 const NICE = [1, 2, 2.5, 5];
-function niceStep(x: number): number { const e = Math.floor(Math.log10(x)); let best = 10 ** e; for (const k of NICE) { const c = k * 10 ** e; if (Math.abs(Math.log(c / x)) < Math.abs(Math.log(best / x))) best = c; } const up = 10 ** (e + 1); return Math.abs(Math.log(up / x)) < Math.abs(Math.log(best / x)) ? up : best; }
+function niceStep(x: number): number { const e = Math.floor(log10(x)); let best = pow(10, e); for (const k of NICE) { const c = k * pow(10, e); if (Math.abs(log(c / x)) < Math.abs(log(best / x))) best = c; } const up = pow(10, e + 1); return Math.abs(log(up / x)) < Math.abs(log(best / x)) ? up : best; }
 const INCH_STEPS = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 3, 6, 12, 24, 36, 60, 120];
 function lengthGrid(siStep: number): { per: number; step: number } {
   const u = display;
-  if (u === "ft" || u === "in") { const x = siStep / UNIT_M.in; return { per: UNIT_M.in, step: INCH_STEPS.reduce((b, c) => (Math.abs(Math.log(c / x)) < Math.abs(Math.log(b / x)) ? c : b)) }; }
+  if (u === "ft" || u === "in") { const x = siStep / UNIT_M.in; return { per: UNIT_M.in, step: INCH_STEPS.reduce((b, c) => (Math.abs(log(c / x)) < Math.abs(log(b / x)) ? c : b)) }; }
   const per = UNIT_M[u];
   return { per, step: niceStep(siStep / per) };
 }

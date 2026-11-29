@@ -9,6 +9,7 @@ import { type Pt3, add3, cross3, dot3, normalize3, scale3, sub3 } from "../../li
 import type { PointerFrame, Viewport } from "./pointer-frame.ts";
 import { closestOnAxis, rayPlane } from "./camera.ts";
 import { XG_ARROW_PX, XG_ARROW_START_PX, XG_SCALE_PX, XG_CUBE_PX, XG_RING_PX, XG_PLANE_PX, XG_PLANE_HALF_PX } from "../controller/feel.ts";   // 像素数值住手感表
+import { atan2, cos, hypot, sin } from "../../lib/exact-math/index.ts";
 
 /** 世界里 1 CSS px 有多长（在点 p 那里、沿垂直视线的方向量；投不出来 → null）。老的 src/editor/plane-gizmo.ts 同名函数原样抄。 */
 export function worldPerPx(pf: PointerFrame, vp: Viewport, p: Pt3): number | null {
@@ -16,7 +17,7 @@ export function worldPerPx(pf: PointerFrame, vp: Viewport, p: Pt3): number | nul
   const w = pf.viewDir(p), u = normalize3(cross3(w, Math.abs(w.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }));
   const a = pf.project(p, vp), b = pf.project(add3(p, u), vp);
   if (!a || !b) return null;
-  const d = Math.hypot(a.x - b.x, a.y - b.y);
+  const d = hypot(a.x - b.x, a.y - b.y);
   return d > 1e-9 ? 1 / d : null;
 }
 
@@ -58,7 +59,7 @@ export function xformGizmoGeom(g: XformGizmo, pf: PointerFrame, vp: Viewport, la
 export function ringPoints(G: XformGizmoGeom, ax: AxisName): Pt3[] {
   const n = G.axes[ax], ref = ax === "z" ? G.axes.x : ax === "x" ? G.axes.y : G.axes.z;
   const u = normalize3(sub3(ref, scale3(n, dot3(ref, n)))), v = cross3(n, u), out: Pt3[] = [];
-  for (let i = 0; i <= XG_RING_SEGS; i++) { const a = (2 * Math.PI * i) / XG_RING_SEGS; out.push(add3(G.origin, add3(scale3(u, G.ring * Math.cos(a)), scale3(v, G.ring * Math.sin(a))))); }
+  for (let i = 0; i <= XG_RING_SEGS; i++) { const a = (2 * Math.PI * i) / XG_RING_SEGS; out.push(add3(G.origin, add3(scale3(u, G.ring * cos(a)), scale3(v, G.ring * sin(a))))); }
   return out;
 }
 
@@ -69,7 +70,7 @@ function screenSeg(pf: PointerFrame, vp: Viewport, sx: number, sy: number, a: Pt
   if (!A || !B) return null;
   const dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy;
   const t = L2 > 1e-12 ? Math.min(1, Math.max(0, ((sx - A.x) * dx + (sy - A.y) * dy) / L2)) : 0;
-  return { d: Math.hypot(sx - (A.x + dx * t), sy - (A.y + dy * t)), t };
+  return { d: hypot(sx - (A.x + dx * t), sy - (A.y + dy * t)), t };
 }
 
 /** 光标下每个把手的屏距（箭头 = 到箭杆、环 = 到环线）+ 离相机的深度（叠在一起时近的赢）。 */
@@ -85,9 +86,9 @@ export function hitXformGizmo(g: XformGizmo, pf: PointerFrame, vp: Viewport, sx:
     for (let i = 0; i < pts.length - 1; i++) { const r = screenSeg(pf, vp, sx, sy, pts[i], pts[i + 1]); if (r && (!best || r.d < best.d)) best = { d: r.d, z: depth(add3(pts[i], scale3(sub3(pts[i + 1], pts[i]), r.t))) }; }
     if (best) out.push({ handle: `r${ax}` as XformHandle, d: best.d, z: best.z });
     const cp = add3(G.origin, scale3(G.axes[ax], G.cube));
-    if (pf.project) { const q = pf.project(cp, vp); if (q) out.push({ handle: `s${ax}` as XformHandle, d: Math.hypot(q.x - sx, q.y - sy), z: depth(cp) }); }
+    if (pf.project) { const q = pf.project(cp, vp); if (q) out.push({ handle: `s${ax}` as XformHandle, d: hypot(q.x - sx, q.y - sy), z: depth(cp) }); }
   }
-  for (const h of PLANE_HANDLES) { const pc = planeHandleCenter(G, h), q = pf.project?.(pc, vp); if (q) out.push({ handle: h, d: Math.hypot(q.x - sx, q.y - sy), z: depth(pc) }); }
+  for (const h of PLANE_HANDLES) { const pc = planeHandleCenter(G, h), q = pf.project?.(pc, vp); if (q) out.push({ handle: h, d: hypot(q.x - sx, q.y - sy), z: depth(pc) }); }
   return out;   // 中心点（= 移动，按移动工具的吸附）和等比缩放块（屏幕上中心右上方）是屏幕把手，归工具自己拾
 }
 
@@ -97,7 +98,7 @@ export interface XformGrab { handle: XformHandle; g0: XformGizmo; axis: Pt3; t0:
 export const axisOf = (h: XformHandle): AxisName => (h === "su" ? "x" : (h[1] as AxisName));
 export function grabXform(g: XformGizmo, handle: XformHandle, pf: PointerFrame, vp: Viewport, sx: number, sy: number): XformGrab {
   const axis = g.axes[axisOf(handle)], ray = pf.ray(sx, sy, vp);
-  if (handle === "su") { const q = pf.project?.(g.origin, vp); return { handle, g0: g, axis, t0: q ? Math.max(Math.hypot(q.x - sx, q.y - sy), 6) : 6, dir0: null }; }
+  if (handle === "su") { const q = pf.project?.(g.origin, vp); return { handle, g0: g, axis, t0: q ? Math.max(hypot(q.x - sx, q.y - sy), 6) : 6, dir0: null }; }
   if (isPlaneHandle(handle)) {   // 平面块：抓点落在那个平面上，倍率按沿两轴对角线的距离比量（axis = 对角线方向）
     const { a, b, n } = planeAxes(handle), diag = normalize3(add3(g.axes[a], g.axes[b])), nn = g.axes[n];
     const q = rayPlane(ray.origin, ray.dir, nn, dot3(nn, g.origin)), t = q ? dot3(sub3(q, g.origin), diag) : 0;
@@ -120,11 +121,11 @@ export function dragRotate(grab: XformGrab, pf: PointerFrame, vp: Viewport, sx: 
   const d1 = sub3(q, grab.g0.origin);
   if (dot3(d1, d1) < 1e-18) return null;
   const n1 = normalize3(d1);
-  return Math.atan2(dot3(cross3(grab.dir0, n1), grab.axis), dot3(grab.dir0, n1));
+  return atan2(dot3(cross3(grab.dir0, n1), grab.axis), dot3(grab.dir0, n1));
 }
 /** 缩放：单轴块 = 抓点沿轴到原点的距离比（过了原点 = 负数，镜像）；等比块 = 光标离原点的屏距比（≥ 0）。看不出来 → null。 */
 export function dragScale(grab: XformGrab, pf: PointerFrame, vp: Viewport, sx: number, sy: number): number | null {
-  if (grab.handle === "su") { const q = pf.project?.(grab.g0.origin, vp); return q ? Math.hypot(q.x - sx, q.y - sy) / grab.t0 : null; }
+  if (grab.handle === "su") { const q = pf.project?.(grab.g0.origin, vp); return q ? hypot(q.x - sx, q.y - sy) / grab.t0 : null; }
   const ray = pf.ray(sx, sy, vp);
   if (isPlaneHandle(grab.handle)) { const nn = grab.g0.axes[planeAxes(grab.handle).n], q = rayPlane(ray.origin, ray.dir, nn, dot3(nn, grab.g0.origin)); return q ? dot3(sub3(q, grab.g0.origin), grab.axis) / grab.t0 : null; }
   const q = closestOnAxis(grab.g0.origin, grab.axis, ray.origin, ray.dir);

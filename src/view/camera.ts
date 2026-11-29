@@ -14,6 +14,7 @@
 import { type Pt3, type Xform, add3, applyDir, applyPt, cross3, dot3, normalize3, pointInRing, scale3, sub3 } from "../../lib/exact-math/vec3.ts";
 
 import type { PointerFrame, Ray, ScreenPt, Viewport } from "./pointer-frame.ts";
+import { atan2, cos, hypot, sin, tan } from "../../lib/exact-math/index.ts";
 export type { Viewport } from "./pointer-frame.ts";
 export type Projection = "ortho" | "persp";
 
@@ -39,12 +40,12 @@ export class OrbitCamera implements PointerFrame {
 
   /** target→eye 方向（单位）。 */
   eyeDir(): Pt3 {
-    const cp = Math.cos(this.pitch);
-    return { x: cp * Math.cos(this.yaw), y: cp * Math.sin(this.yaw), z: Math.sin(this.pitch) };
+    const cp = cos(this.pitch);
+    return { x: cp * cos(this.yaw), y: cp * sin(this.yaw), z: sin(this.pitch) };
   }
   /** 眼到 target 的距离（透视=由 halfH 与 fov 推出；正交=常数）。 */
   eyeDist(): number {
-    return this.projection === "persp" ? this.halfH / Math.tan(this.fovY / 2) : EYE_DIST_ORTHO;
+    return this.projection === "persp" ? this.halfH / tan(this.fovY / 2) : EYE_DIST_ORTHO;
   }
   eye(): Pt3 { return add3(this.target, scale3(this.eyeDir(), this.eyeDist())); }
   forward(): Pt3 { return scale3(this.eyeDir(), -1); }
@@ -60,7 +61,7 @@ export class OrbitCamera implements PointerFrame {
   viewDistance(p: Pt3): number {
     if (this.projection !== "persp") return Infinity;
     const e = this.eye();
-    return Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z);
+    return hypot(e.x - p.x, e.y - p.y, e.z - p.z);
   }
 
   orbit(dxPx: number, dyPx: number): void {
@@ -96,7 +97,7 @@ export class OrbitCamera implements PointerFrame {
     if (this.projection === "persp") {
       const rel = sub3(p, this.eye());
       const z = Math.max(dot3(rel, this.forward()), this.nearClamp());
-      const t = Math.tan(this.fovY / 2);
+      const t = tan(this.fovY / 2);
       const sx = dot3(rel, this.right()) / (z * t * (vp.w / vp.h));
       const sy = dot3(rel, this.up()) / (z * t);
       return { x: (sx * 0.5 + 0.5) * vp.w, y: (0.5 - sy * 0.5) * vp.h };
@@ -110,7 +111,7 @@ export class OrbitCamera implements PointerFrame {
   // ---- PointerFrame 度量（A17 sunset 2026-09-08）：桌面度量 = CSS px，算术与旧 solver/pick 内联版逐字相同（golden 零变化） ----
   distTo(x: number, y: number, p: Pt3, vp: Viewport): number {
     const s = this.angularPx(p, vp);
-    return Math.hypot(s.x - x, s.y - y);
+    return hypot(s.x - x, s.y - y);
   }
   /**
    * 光标到线段 [a,b]（infinite = 过 a、b 的无限直线）的屏距 + 最近点在**原线段上的参数** t（0 = a、1 = b）。
@@ -139,9 +140,9 @@ export class OrbitCamera implements PointerFrame {
     const p1 = this.angularPx(a, vp), p2 = this.angularPx(b, vp);
     const dx = p2.x - p1.x, dy = p2.y - p1.y;
     const l2 = dx * dx + dy * dy;
-    if (l2 === 0) return { d: Math.hypot(x - p1.x, y - p1.y), t: tA };
+    if (l2 === 0) return { d: hypot(x - p1.x, y - p1.y), t: tA };
     let s = ((x - p1.x) * dx + (y - p1.y) * dy) / l2;
-    const d = infinite ? Math.abs((x - p1.x) * dy - (y - p1.y) * dx) / Math.sqrt(l2) : Math.hypot(x - (p1.x + (s = Math.max(0, Math.min(1, s))) * dx), y - (p1.y + s * dy));
+    const d = infinite ? Math.abs((x - p1.x) * dy - (y - p1.y) * dx) / Math.sqrt(l2) : hypot(x - (p1.x + (s = Math.max(0, Math.min(1, s))) * dx), y - (p1.y + s * dy));
     let u = s;
     if (persp) {   // 屏上参数 s → 3D 参数：1/z 在屏上线性 ⇒ u = s·zA / ((1−s)·zB + s·zA)
       const e = this.eye(), f = this.forward(), zA = dot3(sub3(a, e), f), zB = dot3(sub3(b, e), f), den = (1 - s) * zB + s * zA;
@@ -151,7 +152,7 @@ export class OrbitCamera implements PointerFrame {
   }
   distBetween(p: Pt3, q: Pt3, vp: Viewport): number {
     const a = this.angularPx(p, vp), b = this.angularPx(q, vp);
-    return Math.hypot(a.x - b.x, a.y - b.y);
+    return hypot(a.x - b.x, a.y - b.y);
   }
   distToRing(x: number, y: number, ring: readonly Pt3[], vp: Viewport): number {
     const poly = ring.map((q) => this.angularPx(q, vp));
@@ -162,19 +163,19 @@ export class OrbitCamera implements PointerFrame {
       const abx = b.x - a.x, aby = b.y - a.y;
       const l2 = abx * abx + aby * aby;
       const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a.x) * abx + (y - a.y) * aby) / l2)) : 0;
-      d = Math.min(d, Math.hypot(x - (a.x + t * abx), y - (a.y + t * aby)));
+      d = Math.min(d, hypot(x - (a.x + t * abx), y - (a.y + t * aby)));
     }
     return d;
   }
   dirCos(x: number, y: number, anchor: Pt3, dirs: readonly Pt3[], vp: Viewport): (number | null)[] {
     const a2 = this.angularPx(anchor, vp);
     const dx = x - a2.x, dy = y - a2.y;
-    const len = Math.hypot(dx, dy);
+    const len = hypot(dx, dy);
     if (len < 1e-6) return dirs.map(() => null);
     return dirs.map((dir) => {
       const q = this.angularPx(add3(anchor, scale3(dir, 0.01)), vp);
       const ax = q.x - a2.x, ay = q.y - a2.y;
-      const al = Math.hypot(ax, ay);
+      const al = hypot(ax, ay);
       if (al < 1e-9) return null;
       return Math.abs(dx * ax + dy * ay) / (len * al);
     });
@@ -183,7 +184,7 @@ export class OrbitCamera implements PointerFrame {
   /** 屏幕 px → 世界拾取射线（PointerFrame.ray；正交：方向恒为 forward；透视：过眼点的发散射线）。 */
   ray(x: number, y: number, vp: Viewport): Ray {
     if (this.projection === "persp") {
-      const t = Math.tan(this.fovY / 2);
+      const t = tan(this.fovY / 2);
       const nx = ((x / vp.w) * 2 - 1) * t * (vp.w / vp.h);
       const ny = (1 - (y / vp.h) * 2) * t;
       const dir = normalize3(add3(add3(this.forward(), scale3(this.right(), nx)), scale3(this.up(), ny)));
@@ -200,7 +201,7 @@ export class OrbitCamera implements PointerFrame {
   follow(M: Xform): void {
     this.target = applyPt(M, this.target);
     const x = applyDir(M, { x: 1, y: 0, z: 0 }), z = applyDir(M, { x: 0, y: 0, z: 1 });
-    if (Math.abs(z.z - 1) < 1e-6) this.yaw += Math.atan2(x.y, x.x);
+    if (Math.abs(z.z - 1) < 1e-6) this.yaw += atan2(x.y, x.x);
   }
   /** 视图预置（SU 视图菜单同款；yaw 以 +X 为 0、逆时针；pitch 正=俯视）。 */
   setView(name: "iso" | "top" | "bottom" | "front" | "right" | "back" | "left"): void {
@@ -225,7 +226,7 @@ export class OrbitCamera implements PointerFrame {
     const aspect = vp.w / vp.h, margin = 1.25;
     // 透视：离相机近的点投影更大——点 p 落在画面里要 halfH ≥ margin·横向 + tan(fov/2)·(p 朝相机那边的深度)（2026-10-26：以前按正交算，
     // 近处的角会跑出画面；导入的空节点标记离模型远时正好撞上）。正交没有第二项。
-    const t = this.projection === "persp" ? Math.tan(this.fovY / 2) : 0;
+    const t = this.projection === "persp" ? tan(this.fovY / 2) : 0;
     let need = 0;
     for (const p of pts) {
       const rel = sub3(p, this.target);
@@ -254,7 +255,7 @@ export function worldPerPx(pf: PointerFrame, vp: Viewport, p: Pt3): number | nul
   const w = pf.viewDir(p), u = normalize3(cross3(w, Math.abs(w.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }));
   const a = pf.project(p, vp), b = pf.project(add3(p, u), vp);
   if (!a || !b) return null;
-  const d = Math.hypot(a.x - b.x, a.y - b.y);
+  const d = hypot(a.x - b.x, a.y - b.y);
   return d > 1e-9 ? 1 / d : null;
 }
 

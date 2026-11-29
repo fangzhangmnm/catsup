@@ -11,6 +11,7 @@
 //     我们的 splitFaces 不保证哪一半留在原来的行，所以每一刀在「这张面和它切出来的」里找两个点都在、又不挨着的那一张。几何一样，行号可能不一样。
 //   · 「挑最小的面连」（connect_smallest_face）里几张面一样小时取哪张：Blender 看绕着点走的先后，我们取 cornersOfPoint 的先后。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
+import { acos, hypot, sin } from "../../../lib/exact-math/index.ts";
 
 /** 平滑的衰减（Blender SUBD_FALLOFF_*）。环切默认 inverseSquare（editmesh_loopcut.cc 的 falloff 默认 PROP_INVSQUARE）。 */
 export type SubdivideFalloff = "smooth" | "sphere" | "root" | "sharp" | "linear" | "inverseSquare";
@@ -66,13 +67,13 @@ const add = (a: readonly number[], b: readonly number[]): V3 => [a[0] + b[0], a[
 const mul = (a: readonly number[], s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
 const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = (a: readonly number[]): number => Math.hypot(a[0], a[1], a[2]);
+const len = (a: readonly number[]): number => hypot(a[0], a[1], a[2]);
 const lerp = (a: readonly number[], b: readonly number[], t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 /** normalize_v3：零向量原样，交回原来的长度。 */
 const normalize = (a: V3): number => { const l = len(a); if (l > 0) { a[0] /= l; a[1] /= l; a[2] /= l; } return l; };
 const lenSq = (a: readonly number[], b: readonly number[]) => { const d = sub(a, b); return dot(d, d); };
 /** saacos：夹到 [−1, 1] 再 acos。 */
-const saacos = (x: number) => (x <= -1 ? Math.PI : x >= 1 ? 0 : Math.acos(x));
+const saacos = (x: number) => (x <= -1 ? Math.PI : x >= 1 ? 0 : acos(x));
 
 /** shell_v3v3_mid_normalized_to_dist（math_geom_inline.cc）：两个单位向量的半角 θ，交回 1 / cos θ。 */
 function shellMid(a: readonly number[], b: readonly number[]): number {
@@ -99,8 +100,8 @@ function slerp(a: readonly number[], b: readonly number[], t: number): V3 | null
   const cosom = dot(a, b);
   if (cosom > 1 - 1e-4) return lerp(a, b, t);
   if (cosom < -1 + 1e-4) return null;   // Blender：方向相反就不做（交回 false），调的人退回直线插
-  const omega = saacos(cosom), sinom = Math.sin(omega);
-  const w0 = Math.sin((1 - t) * omega) / sinom, w1 = Math.sin(t * omega) / sinom;
+  const omega = saacos(cosom), sinom = sin(omega);
+  const w0 = sin((1 - t) * omega) / sinom, w1 = sin(t * omega) / sinom;
   return add(mul(a, w0), mul(b, w1));
 }
 /** bmesh_subd_falloff_calc（bmesh_query.cc）。 */

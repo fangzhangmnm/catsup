@@ -48,7 +48,7 @@ export interface InstanceColumns {
   id(slot: number): InstanceId;
 }
 
-const SLOT = 2 ** 26, GENS = 2 ** 27;   // 槽号 < 2^26、代数 < 2^27：id < 2^53，是安全的整数
+const SLOT = 1 << 26, GENS = 1 << 27;   // 槽号 < 2^26、代数 < 2^27：id < 2^53，是安全的整数
 // 代数到头不绕回（统筹 11-26）：一个槽的代数要加到 GENS 了 = 这个槽退休，代数记成 GENS（任何 id 的代数都比它小，读不到），不再放回空槽、rebuild 也跳过它。
 const slotOf = (id: number): number => id % SLOT;
 const genOf = (id: number): number => Math.floor(id / SLOT);

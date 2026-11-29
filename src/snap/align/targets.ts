@@ -20,6 +20,7 @@ import { type AxName, type Constraint, type ToolTarget, RANK, carrierIntersect, 
 import { intersect1D } from "./solve.ts";
 import type { HandView, Own } from "./occlusion.ts";
 import { inFace } from "./faces.ts";
+import { hypot } from "../../../lib/exact-math/index.ts";
 
 export interface TargetQuery {
   readonly L: Live;
@@ -122,7 +123,7 @@ export function buildTargets(q: TargetQuery): Constraint[] {
       const i = N ? N[j] : j;
       if (hand.point(lp, i)) continue;
       const s = lp.screen(i);
-      if (s ? Math.hypot(s.x - q.x, s.y - q.y) > R : !nearPt(lp.pt(i))) continue;
+      if (s ? hypot(s.x - q.x, s.y - q.y) > R : !nearPt(lp.pt(i))) continue;
       const p = lp.pt(i);
       own(p, { lp, faces: new Set(A.facesOfPoint(i)) });
       out.push({ locus: { dim: 0, p }, rank: RANK.endpoint, eps: E.point, tag: { kind: "endpoint" }, tier });

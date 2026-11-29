@@ -20,6 +20,7 @@ import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef } from "../../controller/tool-config.ts";
 import { axisNameOf, type Afterthought, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../tools/tool.ts";
+import { hypot } from "../../../lib/exact-math/index.ts";
 
 type Target = { readonly faces: readonly number[]; readonly edges: readonly number[]; readonly points: readonly number[] };
 /** 一帧的结果：沿各自法向走多远（世界）或者整体平移（世界）。 */
@@ -57,7 +58,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const pivot = scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
   const grab = own && hit ? hit.at : pivot;
   let handle = baseW[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挤的点
-  for (const p of baseW) { const q = at.pf.project?.(p, at.vp); const d = q ? Math.hypot(q.x - at.x, q.y - at.y) : Infinity; if (d < bd) { bd = d; handle = p; } }
+  for (const p of baseW) { const q = at.pf.project?.(p, at.vp); const d = q ? hypot(q.x - at.x, q.y - at.y) : Infinity; if (d < bd) { bd = d; handle = p; } }
   const moving = new Set(rows), Minv = invM(M);
   const lin = (m: M34, v: Pt3): Pt3 => ({ x: m[0] * v.x + m[1] * v.y + m[2] * v.z, y: m[4] * v.x + m[5] * v.y + m[6] * v.z, z: m[8] * v.x + m[9] * v.y + m[10] * v.z });
   const toWorldN = (n: Pt3): Pt3 => normalize3({ x: Minv[0] * n.x + Minv[4] * n.y + Minv[8] * n.z, y: Minv[1] * n.x + Minv[5] * n.y + Minv[9] * n.z, z: Minv[2] * n.x + Minv[6] * n.y + Minv[10] * n.z });   // 法向 = 逆的转置

@@ -12,6 +12,7 @@ import { type AlignHand, type AxName, type DrawPlane, type Snap3, type ToolTarge
 import type { SnapWorld } from "../world.ts";
 import { snapPoint } from "./point.ts";
 import { faceUnderCursor, hitUnderCursor, nearFaceContaining } from "./faces.ts";
+import { cos, sin } from "../../../lib/exact-math/index.ts";
 
 const COPLANAR = COPLANAR_TOL_DEFAULT;
 
@@ -32,19 +33,19 @@ export const axisPlanesThrough = (p: Pt3): DrawPlane[] => AXIS_NORMALS.map((n) =
  */
 export function inferAxisByDirection(pf: PointerFrame, vp: Viewport, anchor: Pt3, sx: number, sy: number, coneDeg = 30, keep?: { axis: AxName; coneDeg: number }): { axis: AxName; p: Pt3 } | null {
   const ray = pf.ray(sx, sy, vp);
-  const minCos = Math.cos((coneDeg * Math.PI) / 180);
+  const minCos = cos((coneDeg * Math.PI) / 180);
   const AX: { axis: AxName; dir: Pt3 }[] = [{ axis: "x", dir: { x: 1, y: 0, z: 0 } }, { axis: "y", dir: { x: 0, y: 1, z: 0 } }, { axis: "z", dir: { x: 0, y: 0, z: 1 } }];
-  const cos = pf.dirCos(sx, sy, anchor, AX.map((a) => a.dir), vp);   // 图向夹角：桌面 = 屏幕向量；VR = 锚点方向切平面
+  const axisCos = pf.dirCos(sx, sy, anchor, AX.map((a) => a.dir), vp);   // 图向夹角：桌面 = 屏幕向量；VR = 锚点方向切平面
   let best: { axis: AxName; dir: Pt3; c: number } | null = null;
   // 轴锁迟滞（D17，2026-10-24）：上一帧已经锁在某根轴上 → 这一帧只要还在更宽的退出锥内就继续锁它（进 30° / 出 keep.coneDeg）——
   // 抬笔前的飘、手腕的小弧线不再把锁甩掉（甩掉 = 落定帧退回相机平面自由点 = 屋脊两端带着侧墙一起折）。
   if (keep) {
-    const i = AX.findIndex((a) => a.axis === keep.axis), c = i >= 0 ? cos[i] : null;
-    if (i >= 0 && c !== null && c >= Math.cos((keep.coneDeg * Math.PI) / 180) && Math.abs(dot3(AX[i].dir, ray.dir)) <= 0.985) best = { axis: AX[i].axis, dir: AX[i].dir, c };
+    const i = AX.findIndex((a) => a.axis === keep.axis), c = i >= 0 ? axisCos[i] : null;
+    if (i >= 0 && c !== null && c >= cos((keep.coneDeg * Math.PI) / 180) && Math.abs(dot3(AX[i].dir, ray.dir)) <= 0.985) best = { axis: AX[i].axis, dir: AX[i].dir, c };
   }
   if (!best) AX.forEach(({ axis, dir }, i) => {
     if (Math.abs(dot3(dir, ray.dir)) > 0.985) return;   // 射线与轴近平行：公垂点病态，不参赛
-    const c = cos[i];
+    const c = axisCos[i];
     if (c === null) return;
     if (c >= minCos && (!best || c > best.c)) best = { axis, dir, c };
   });
@@ -56,7 +57,7 @@ export function inferAxisByDirection(pf: PointerFrame, vp: Viewport, anchor: Pt3
 
 /** 擦射线：射线与平面夹角 < minDeg → 交点会甩到无穷远，调用方保持上一帧（user 2026-09-07「最后会甩到顶面平面无限远的地方。这个是 bug」）。 */
 export function grazing(plane: DrawPlane, ray: Ray, minDeg = 6): boolean {
-  return Math.abs(dot3(plane.plane.n, ray.dir)) < Math.sin((minDeg * Math.PI) / 180);
+  return Math.abs(dot3(plane.plane.n, ray.dir)) < sin((minDeg * Math.PI) / 180);
 }
 
 /** 唯一平面挑选器：底面偏置 > 面向度。 */

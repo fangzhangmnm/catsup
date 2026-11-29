@@ -4,6 +4,8 @@
 // 没搬的：use_interpolate（角上的连续的值按位置重新插）——新的线现在没有连续的角列，等第一列来时照设计第七节第 3 条一起做。
 // 和 Blender 不一样的地方（对照文档第五节）：面的法向一律 Newell（Blender 三角、四边形用叉乘）；没有「面已经存在就不建」（Blender 这里也是 NOP）。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
+import { acos, hypot } from "../../../lib/exact-math/index.ts";
+const sq = (v: number): number => v * v;   // 平方用乘法：`x ** 2` 和 Math.pow 一样是引擎近似，规范不保证逐位
 
 export interface InsetOptions {
   /** 往里收多少（米）。Blender 的 thickness。 */
@@ -21,7 +23,7 @@ const SMALL_NUMBER = 1e-8;   // Blender BLI_math_base.h
 const sub = (a: readonly number[], b: readonly number[]): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = (a: readonly number[]): number => Math.hypot(a[0], a[1], a[2]);
+const len = (a: readonly number[]): number => hypot(a[0], a[1], a[2]);
 /** normalize_v3：长度是零 = 原样（零向量），交回原来的长度。 */
 const normalize = (a: V3): number => { const l = len(a); if (l > 0) { a[0] /= l; a[1] /= l; a[2] /= l; } return l; };
 /** shell_v3v3_mid_normalized_to_dist（math_geom_inline.cc 145）：两个单位向量的半角 θ，交回 1 / cos θ。 */
@@ -115,7 +117,7 @@ function shellNorm(a: readonly number[], b: readonly number[]): number { const c
 function angleAt(a: readonly number[], b: readonly number[], c: readonly number[]): number {
   const u = sub(a, b), v = sub(c, b);
   if (normalize(u) === 0 || normalize(v) === 0) return 0;
-  return Math.acos(Math.max(-1, Math.min(1, dot(u, v))));
+  return acos(Math.max(-1, Math.min(1, dot(u, v))));
 }
 
 interface SplitEdgeInfo { no: V3; length: number; eOld: number; eNew: number; l: number }
@@ -185,7 +187,7 @@ export function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegio
           normalize(tvec);
           if (useEven) {
             if (isMid) s3(tvec, shellMid(a.no, b.no));
-            else { const d2 = (x: readonly number[]) => (tvec[0] - x[0]) ** 2 + (tvec[1] - x[1]) ** 2 + (tvec[2] - x[2]) ** 2; s3(tvec, shellNorm(tvec, d2(a.no) > d2(b.no) ? a.no : b.no)); }   // use the largest angle
+            else { const d2 = (x: readonly number[]) => sq(tvec[0] - x[0]) + sq(tvec[1] - x[1]) + sq(tvec[2] - x[2]); s3(tvec, shellNorm(tvec, d2(a.no) > d2(b.no) ? a.no : b.no)); }   // use the largest angle
           }
           if (useRelative) s3(tvec, (a.length + b.length) / 2);
         } else {   // 1 edge user - boundary vert：贴着没插的那条边走，不鼓包

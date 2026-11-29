@@ -11,6 +11,7 @@ import type { Live, LivePart } from "../world.ts";
 import { liveOf, type SnapWorld } from "../world.ts";
 import type { ScreenIndex } from "../screen-index.ts";
 import type { DrawPlane } from "./solve.ts";
+import { hypot } from "../../../lib/exact-math/index.ts";
 
 /** 第 f 张面的三角形在 tris 里的范围 [lo, hi)（tris 按面的先后排）。 */
 export function trisOf(lp: LivePart, f: number): [number, number] {
@@ -32,11 +33,11 @@ function inTri(w: Float64Array, a: number, b: number, c: number, q: Pt3, tol: nu
   const ax = w[3 * a], ay = w[3 * a + 1], az = w[3 * a + 2];
   const bx = w[3 * b], by = w[3 * b + 1], bz = w[3 * b + 2], cx = w[3 * c], cy = w[3 * c + 1], cz = w[3 * c + 2];
   const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay), ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az), nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-  const nn = Math.hypot(nx, ny, nz);
+  const nn = hypot(nx, ny, nz);
   if (nn < 1e-30) return false;
   // 三条边各自：q 在边的里侧（到边所在直线的有向距离 ≥ −tol）
   const side = (px: number, py: number, pz: number, qx: number, qy: number, qz: number): number => {
-    const ex = qx - px, ey = qy - py, ez = qz - pz, l = Math.hypot(ex, ey, ez);
+    const ex = qx - px, ey = qy - py, ez = qz - pz, l = hypot(ex, ey, ez);
     if (l < 1e-30) return 0;
     const rx = q.x - px, ry = q.y - py, rz = q.z - pz;
     return ((ey * rz - ez * ry) * nx + (ez * rx - ex * rz) * ny + (ex * ry - ey * rx) * nz) / (nn * l);

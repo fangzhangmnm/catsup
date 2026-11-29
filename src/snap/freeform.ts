@@ -12,6 +12,7 @@ import { liveOf, type SnapWorld } from "./world.ts";
 import type { SnapKind } from "./align/solve.ts";
 import { hitTri } from "./align/occlusion.ts";
 import type { ScreenIndex } from "./screen-index.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x: number, y: number, radiusPx: number,
   moving: { has(point: ElementRef): boolean },
@@ -33,12 +34,12 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
       const i = N ? N[j] : j;
       if (mov[k][i]) continue;
       const q = lp.screen(i); if (!q) continue;
-      const d = Math.hypot(q.x - x, q.y - y);
+      const d = hypot(q.x - x, q.y - y);
       if (d <= bd) { bd = d; best = { p: lp.pt(i), kind: "endpoint" }; }
     }
   });
   const F = world.frame, qo = pf.project?.(F.origin, vp);   // 原点也是「点」
-  if (qo) { const d = Math.hypot(qo.x - x, qo.y - y); if (d <= bd) { bd = d; best = { p: F.origin, kind: "origin" }; } }
+  if (qo) { const d = hypot(qo.x - x, qo.y - y); if (d <= bd) { bd = d; best = { p: F.origin, kind: "origin" }; } }
   if (best) return best;
   // 线：三根轴（光标射线离轴线最近的那一点，投到屏幕上在吸附圈里）
   {
@@ -48,7 +49,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
       if (den < 1e-9) continue;
       const t = (b * ee - cc * dd) / den, p = add3(F.origin, scale3(u, t)), q = pf.project?.(p, vp);
       if (!q) continue;
-      const d = Math.hypot(q.x - x, q.y - y);
+      const d = hypot(q.x - x, q.y - y);
       if (d <= bd) { bd = d; best = { p, kind }; }
     }
   }
@@ -61,7 +62,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
       if (mov[k][a] || mov[k][b]) continue;
       const qa = lp.screen(a), qb = lp.screen(b); if (!qa || !qb) continue;
       const ux = qb.x - qa.x, uy = qb.y - qa.y, L2 = ux * ux + uy * uy; if (L2 < 1e-9) continue;
-      const u = Math.max(0, Math.min(1, ((x - qa.x) * ux + (y - qa.y) * uy) / L2)), d = Math.hypot(qa.x + ux * u - x, qa.y + uy * u - y);
+      const u = Math.max(0, Math.min(1, ((x - qa.x) * ux + (y - qa.y) * uy) / L2)), d = hypot(qa.x + ux * u - x, qa.y + uy * u - y);
       if (d <= bd) { bd = d; const pa = lp.pt(a), pb = lp.pt(b); best = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge" }; }
     }
   });

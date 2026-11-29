@@ -18,6 +18,7 @@
 import type { PointerFrame, Viewport } from "../view/pointer-frame.ts";
 import { worldPoints, type NearPart, type Prepared, type SnapWorld } from "./world.ts";
 import type { SnapShape } from "./shape.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 type Pt3 = SnapWorld["frame"]["origin"];   // 世界里的一点（米）；类型照 world.ts 的帧，不另往线外 import
 
 /** 格子边长，CSS 像素（同老的）。 */
@@ -108,7 +109,7 @@ function push(m: Map<number, number[]>, k: number, i: number): void { const l = 
 const finite = (scr: Float64Array, i: number): boolean => Number.isFinite(scr[2 * i]) && Number.isFinite(scr[2 * i + 1]);
 export function onRay(pf: PointerFrame, vp: Viewport, p: Pt3, q: { x: number; y: number }): boolean {
   const r = pf.ray(q.x, q.y, vp), wx = p.x - r.origin.x, wy = p.y - r.origin.y, wz = p.z - r.origin.z;
-  const dl = Math.hypot(r.dir.x, r.dir.y, r.dir.z);
+  const dl = hypot(r.dir.x, r.dir.y, r.dir.z);
   if (!(dl > 0)) return false;
   const along = (wx * r.dir.x + wy * r.dir.y + wz * r.dir.z) / dl, w2 = wx * wx + wy * wy + wz * wz;
   if (!(along > 0)) return false;

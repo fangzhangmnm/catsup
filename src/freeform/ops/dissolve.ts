@@ -12,17 +12,18 @@
 //   · 有限溶解、溶解退化的在旁边两个文件（dissolve-limit.ts / dissolve-degenerate.ts；2026-11-28 补，Claude Fable 5.2）。
 // 照搬下来 Blender 也有的：溶解边的角度容差写的是 RAD2DEGF(0.0001f)（约 0.0057），拿来和弧度比——照抄。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
+import { acos, hypot } from "../../../lib/exact-math/index.ts";
 
 type V3 = readonly [number, number, number];
 const asc = (xs: Iterable<number>): number[] => [...new Set(xs)].sort((a, b) => a - b);
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+const len = (a: V3): number => hypot(a[0], a[1], a[2]);
 /** 两个向量的夹角（angle_v3v3 那一族：先归一，长度是零当 0）。 */
 export function angle(a: V3, b: V3): number {
   const la = len(a), lb = len(b);
   if (!(la > 0) || !(lb > 0)) return 0;
-  return Math.acos(Math.min(1, Math.max(-1, dot(a, b) / (la * lb))));
+  return acos(Math.min(1, Math.max(-1, dot(a, b) / (la * lb))));
 }
 
 /** 一张面的法向（BM_face_calc_normal：一圈点的 Newell 法向归一；面积是零 = 0 0 0）。 */
@@ -32,7 +33,7 @@ export function faceNormal(A: EditMesh, f: number): V3 {
     const a = P[i], b = P[(i + 1) % P.length];
     n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]);
   }
-  const l = Math.hypot(n[0], n[1], n[2]);
+  const l = hypot(n[0], n[1], n[2]);
   return l > 0 ? [n[0] / l, n[1] / l, n[2] / l] : [0, 0, 0];
 }
 /** 走这条边的角（BMesh 的 radial：边上的 loop）。 */
@@ -157,7 +158,7 @@ function vertNormal(A: EditMesh, v: number): V3 {
     const w = angle(sub(A.pointAt(A.cornerPoint(A.prevCorner(c))), at), sub(A.pointAt(A.cornerPoint(A.nextCorner(c))), at)), fn = faceNormal(A, A.cornerFace(c));
     for (let k = 0; k < 3; k++) n[k] += w * fn[k];
   }
-  const l = Math.hypot(n[0], n[1], n[2]);
+  const l = hypot(n[0], n[1], n[2]);
   return l > 0 ? [n[0] / l, n[1] / l, n[2] / l] : [0, 0, 0];
 }
 /** bmo_vert_calc_edge_angle_blended：正好两条边的点上，两条边拐了多少（0 = 一条直线）。两边各一张面时，照两张面折得多厉害，把「绕着点的法向量」的拐角和直接量的拐角混起来。 */

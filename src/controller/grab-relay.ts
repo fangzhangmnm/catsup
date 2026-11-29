@@ -16,6 +16,7 @@
 // 纯状态机：不认识 DOM、编辑器；要问的三件事（这一点下面是什么、编辑器在不在手势里、有没有选区）由调用方递进来。输出一串动作，调用方照着递给编辑器。
 // 过渡的做法（统筹 11-13，写进了设计稿施工记录）：每多一把工具，PEN_PRESS 多一行；到「命令和工具分家」那一轮手势这层重做时并进每把工具自己的手势定义。
 import type { PressHit } from "./hard-press.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 /** 这一点下面是什么（编辑器的只读查询 Editor.pressKindAt；null = 这把工具不说）。 */
 export type PressKind = "handle" | "thing" | "empty";
@@ -56,7 +57,7 @@ export class GrabRelay {
     return [{ a: "move", x: at.x, y: at.y }];   // 落在东西上 / 空处：只找位置
   }
   move(at: { x: number; y: number }): RelayAction[] {
-    this.travel = Math.max(this.travel, Math.hypot(at.x - this.land.x, at.y - this.land.y));
+    this.travel = Math.max(this.travel, hypot(at.x - this.land.x, at.y - this.land.y));
     return [{ a: "move", x: at.x, y: at.y }];
   }
   hard(hit: PressHit, env: RelayEnv): RelayAction[] {

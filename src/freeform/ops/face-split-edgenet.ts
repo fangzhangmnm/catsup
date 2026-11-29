@@ -17,12 +17,14 @@
 //   拆出来的点和外圈最左的点同一个位置，两块排序打平、按「最右的点」排，那一块排到了外圈前面；后面谁也不往它那边连，切出两张叠着的面
 //   （test/freeform-knife.test.ts「挂在角上的一圈」上面的注释）。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
+import { acos, hypot } from "../../../lib/exact-math/index.ts";
+const sq = (v: number): number => v * v;   // 平方用乘法：`x ** 2` 和 Math.pow 一样是引擎近似，规范不保证逐位
 
 type V3 = [number, number, number];
 const sub = (a: readonly number[], b: readonly number[]): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const len = (a: readonly number[]): number => Math.hypot(a[0], a[1], a[2]);
+const len = (a: readonly number[]): number => hypot(a[0], a[1], a[2]);
 const normalize = (a: V3): number => { const l = len(a); if (l > 0) { a[0] /= l; a[1] /= l; a[2] /= l; } return l; };
 
 /** 面的法向（Newell，归一）。 */
@@ -49,7 +51,7 @@ function angleSignedOnAxis(v1: readonly number[], v2: readonly number[], v3: rea
   const proj = (v: V3): V3 => { const k = dot(v, axis); return [v[0] - axis[0] * k, v[1] - axis[1] * k, v[2] - axis[2] * k]; };
   const a = proj(sub(v1, v2)), b = proj(sub(v3, v2));
   const la = len(a), lb = len(b);
-  let angle = la > 0 && lb > 0 ? Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (la * lb)))) : 0;
+  let angle = la > 0 && lb > 0 ? acos(Math.max(-1, Math.min(1, dot(a, b) / (la * lb)))) : 0;
   if (dot(cross(b, a), axis) < 0) angle = Math.PI * 2 - angle;
   return angle;
 }
@@ -67,7 +69,7 @@ export function faceSplitEdgenet(A: EditMesh, f: number, net: readonly number[])
   const flaggedFirst = (e: number): number => { const [a, b] = A.edgePoints(e); return A.facesOnPair(a, b).find((x) => netFaces.has(x)) ?? -1; };
   const netEdgesOf = (v: number): number[] => A.edgesOfPoint(v).filter((e) => edgeNet.has(e));
   const dir2 = (to: number, from: number): [number, number] => {   // normalize_v2_m3_v3v3
-    const d = sub(A.pointAt(to), A.pointAt(from)), x = dot(n1, d), y = dot(n2, d), l = Math.hypot(x, y);
+    const d = sub(A.pointAt(to), A.pointAt(from)), x = dot(n1, d), y = dot(n2, d), l = hypot(x, y);
     return l > 0 ? [x / l, y / l] : [0, 0];
   };
 
@@ -188,7 +190,7 @@ function isectSegSeg(v0: readonly number[], v1: readonly number[], v2: readonly 
   }
   if (cr(s10, s30) === 0 && cr(s32, s30) === 0) {   // 共线
     if (a0[0] === a1[0] && a0[1] === a1[1]) {
-      if ((b1[0] - b0[0]) ** 2 + (b1[1] - b0[1]) ** 2 > eps * eps) {
+      if (sq(b1[0] - b0[0]) + sq(b1[1] - b0[1]) > eps * eps) {
         [a0, b0] = [b0, a0]; [a1, b1] = [b1, a1];
         s10 = [a1[0] - a0[0], a1[1] - a0[1]]; s30 = [b1[0] - a0[0], b1[1] - a0[1]];
       } else return a0[0] === b0[0] && a0[1] === b0[1] ? [a0[0], a0[1]] : null;
@@ -307,7 +309,7 @@ export function connectIslands(A: EditMesh, f: number, netInit: readonly number[
     };
     /** test_edges_isect_2d_vert：o 到 x 这一段被哪条边挡着。 */
     const vertHit = (o: number, x: number): number => {
-      const po = C(o), px = C(x), dist = Math.hypot(px[0] - po[0], px[1] - po[1]);
+      const po = C(o), px = C(x), dist = hypot(px[0] - po[0], px[1] - po[1]);
       const blocks = (e: number): number | null => {
         const [p, q, a, b] = segOf(e);
         if (a === o || b === o || a === x || b === x) return null;
@@ -329,7 +331,7 @@ export function connectIslands(A: EditMesh, f: number, netInit: readonly number[
       let other: number | undefined, fallback: number | undefined;
       const ox = C(o)[0];
       do {
-        const [a, b] = A.edgePoints(eHit), da = (C(a)[0] - ox) ** 2 + (C(a)[1] - C(o)[1]) ** 2, db = (C(b)[0] - ox) ** 2 + (C(b)[1] - C(o)[1]) ** 2;
+        const [a, b] = A.edgePoints(eHit), da = sq(C(a)[0] - ox) + sq(C(a)[1] - C(o)[1]), db = sq(C(b)[0] - ox) + sq(C(b)[1] - C(o)[1]);
         const pair = da > db ? [a, b] : [b, a];   // 近的后压、先出
         for (const v of pair) if (valid.has(v) && (sign ? C(v)[0] > ox : C(v)[0] < ox)) { search.push(v); black.push(v); valid.delete(v); }
         fallback = other;

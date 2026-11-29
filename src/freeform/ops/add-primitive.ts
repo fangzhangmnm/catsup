@@ -1,6 +1,7 @@
 // src/freeform/ops/add-primitive.ts —— 新建基本体（mesh.addPrimitive 的几何那一段）。算法只对着接口（../kernel/edit-mesh.ts）写。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十六刀「几何引擎收窄·上」）：从 src/freeform/commands.ts 原样搬来（形状、点的先后、面的环一个字没改）。
 import type { EditMesh } from "../kernel/edit-mesh.ts";
+import { cos, sin } from "../../../lib/exact-math/index.ts";
 
 type Pt = { readonly x: number; readonly y: number; readonly z: number };
 export type PrimitiveKind = "circleLoop" | "squareLoop" | "box" | "cylinder" | "cone" | "sphere" | "plane";
@@ -24,7 +25,7 @@ function primitiveShape(kind: PrimitiveKind, f: PrimitiveArgs["frame"], size: re
   const W = (ring: number[]): void => { for (let i = 0; i < ring.length; i++) loops.push([ring[i], ring[(i + 1) % ring.length]]); };
   const n = Math.max(3, Math.round(segments));
   const [s0, s1, s2] = size;
-  if (kind === "circleLoop") W(Array.from({ length: n }, (_, i) => V(s0 * Math.cos(2 * Math.PI * i / n), s1 * Math.sin(2 * Math.PI * i / n), 0)));
+  if (kind === "circleLoop") W(Array.from({ length: n }, (_, i) => V(s0 * cos(2 * Math.PI * i / n), s1 * sin(2 * Math.PI * i / n), 0)));
   else if (kind === "squareLoop") { const w = s0 / 2, d = s1 / 2; W([V(-w, -d, 0), V(w, -d, 0), V(w, d, 0), V(-w, d, 0)]); }
   else if (kind === "box") {
     const w = s0 / 2, d = s1 / 2, h = s2;
@@ -35,7 +36,7 @@ function primitiveShape(kind: PrimitiveKind, f: PrimitiveArgs["frame"], size: re
     const w = s0 / 2, d = s1 / 2;
     F([V(-w, -d, 0), V(w, -d, 0), V(w, d, 0), V(-w, d, 0)]);
   } else if (kind === "cylinder" || kind === "cone") {
-    const r = s0, h = s2, ring = (z: number): number[] => Array.from({ length: n }, (_, i) => V(r * Math.cos(2 * Math.PI * i / n), r * Math.sin(2 * Math.PI * i / n), z));
+    const r = s0, h = s2, ring = (z: number): number[] => Array.from({ length: n }, (_, i) => V(r * cos(2 * Math.PI * i / n), r * sin(2 * Math.PI * i / n), z));
     const b = ring(0);
     F([...b].reverse());
     if (kind === "cylinder") { const t = ring(h); F(t); for (let i = 0; i < n; i++) F([b[i], b[(i + 1) % n], t[(i + 1) % n], t[i]]); }
@@ -43,7 +44,7 @@ function primitiveShape(kind: PrimitiveKind, f: PrimitiveArgs["frame"], size: re
   } else {
     const r = s0, rings = Math.max(2, Math.round(n / 2));
     const top = V(0, 0, r), bottom = V(0, 0, -r), lat: number[][] = [];
-    for (let j = 1; j < rings; j++) { const phi = Math.PI * j / rings; lat.push(Array.from({ length: n }, (_, i) => V(r * Math.sin(phi) * Math.cos(2 * Math.PI * i / n), r * Math.sin(phi) * Math.sin(2 * Math.PI * i / n), r * Math.cos(phi)))); }
+    for (let j = 1; j < rings; j++) { const phi = Math.PI * j / rings; lat.push(Array.from({ length: n }, (_, i) => V(r * sin(phi) * cos(2 * Math.PI * i / n), r * sin(phi) * sin(2 * Math.PI * i / n), r * cos(phi)))); }
     for (let i = 0; i < n; i++) F([top, lat[0][i], lat[0][(i + 1) % n]]);
     for (let j = 0; j + 1 < lat.length; j++) for (let i = 0; i < n; i++) F([lat[j][i], lat[j + 1][i], lat[j + 1][(i + 1) % n], lat[j][(i + 1) % n]]);
     const last = lat[lat.length - 1];

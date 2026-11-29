@@ -39,7 +39,7 @@ export interface UnitSystemRow {
 }
 
 export const IN_M = 0.0254, FT_M = 0.3048;
-const range = (lo: number, hi: number): number[] => { const out: number[] = []; for (let e = lo; e <= hi; e++) out.push(10 ** e); return out; };
+const range = (lo: number, hi: number): number[] => { const out: number[] = []; for (let e = lo; e <= hi; e++) out.push(Number(`1e${e}`)); return out; };   // 10 的整数次幂：字符串转数按规范正确舍入（每台机器一样）；`10 ** e` 是引擎近似
 const FEET_UP = range(1, 7).map((k) => k * FT_M);   // 10 ft、100 ft … 一路英尺 ×10（不进码 / 链 / 浪 / 英里：user「工业也不这么用吧」「dnd如果自己发明一个5000ft的mile感觉也不大好」）
 const INCH_FRACTIONS = [1 / 64, 1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1].map((k) => k * IN_M);
 /** 公制 = ×10 一路从 1 fm 到 1 Gm（user「至少在ux层面支持从fm 更小到Mm Gm之类的」）。 */

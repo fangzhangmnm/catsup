@@ -9,6 +9,8 @@
 // 世界 = 这一层摆在世界里的矩阵 M（3 × 4）乘过的位置；Blender 是物体的矩阵（mtx 只取 3 × 3 量长度，平移不影响距离）。
 // 没有「藏起来」（我们的网格还没有这个功能）。
 import type { MeshView } from "../kernel/edit-mesh.ts";
+import { hypot } from "../../../lib/exact-math/index.ts";
+const sq = (v: number): number => v * v;   // 平方用乘法：`x ** 2` 和 Math.pow 一样是引擎近似，规范不保证逐位
 
 export type Falloff = "smooth" | "sphere" | "root" | "inverseSquare" | "sharp" | "linear" | "constant" | "random";
 export const FALLOFFS: readonly Falloff[] = ["smooth", "sphere", "root", "inverseSquare", "sharp", "linear", "constant", "random"];
@@ -17,7 +19,7 @@ type V3 = readonly [number, number, number];
 /** 3 × 4 行优先矩阵的 3 × 3 那一块乘一个向量。 */
 const lin = (M: readonly number[], x: number, y: number, z: number): [number, number, number] =>
   [M[0] * x + M[1] * y + M[2] * z, M[4] * x + M[5] * y + M[6] * z, M[8] * x + M[9] * y + M[10] * z];
-const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+const len = (a: V3) => hypot(a[0], a[1], a[2]);
 const sub = (a: V3, b: V3): [number, number, number] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 /** 衰减（calculatePropRatio）：d = 距离，R = 半径；rand = 这个点的随机数（只有 random 用）。选中的不问这里（= 1）。 */
@@ -54,7 +56,7 @@ export function straightDistances(m: MeshView, M: readonly number[], picked: Rea
     if (picked.has(p)) continue;
     const q = loc(p);
     let best = Infinity;
-    for (const s of S) { const d = (q[0] - s[0]) ** 2 + (q[1] - s[1]) ** 2 + (q[2] - s[2]) ** 2; if (d < best) best = d; }
+    for (const s of S) { const d = sq(q[0] - s[0]) + sq(q[1] - s[1]) + sq(q[2] - s[2]); if (d < best) best = d; }
     out.set(p, Math.sqrt(best));
   }
   return out;
@@ -75,7 +77,7 @@ function acrossTriangle(v0: V3, v1: V3, v2: V3, d1: number, d2: number): number 
       if (hh > 0) {
         const h = Math.sqrt(hh), sx = a * d12, sy = -h;
         const xi = sx + h * (x0 - sx) / (y0 + h);   // 源和 v0 的连线要穿过 v1–v2 那条边才算数
-        if (xi >= 0 && xi <= d12) return Math.hypot(sx - x0, sy - y0);
+        if (xi >= 0 && xi <= d12) return hypot(sx - x0, sy - y0);
       }
     }
   }

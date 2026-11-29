@@ -7,6 +7,7 @@
 // 「同时snap absolute和incremental没关系吧」「以及沿着一根线走一个grid，这个怎么得到？」。求解器（solver.ts snapPoint）和各工具共用这一份。
 // created 2026-10-25 by Claude Opus 5.5
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
+import { atan2, cos, hypot, sin } from "../../lib/exact-math/index.ts";
 
 /** 整角的档（度）。量纲：度。 */
 export const INCREMENT_DEG = 15;
@@ -21,11 +22,11 @@ export const nearestStep = (t0: number, step: number): number => Math.round(t0 /
 export function snapDirectionInPlane(anchor: Pt3, p: Pt3, basis: { u: Pt3; v: Pt3 }, stepDeg = INCREMENT_DEG): { p: Pt3; deg: number } {
   const d = { x: p.x - anchor.x, y: p.y - anchor.y, z: p.z - anchor.z };
   const du = d.x * basis.u.x + d.y * basis.u.y + d.z * basis.u.z, dv = d.x * basis.v.x + d.y * basis.v.y + d.z * basis.v.z;
-  const r = Math.hypot(du, dv);
+  const r = hypot(du, dv);
   if (r < 1e-12) return { p, deg: 0 };
   const step = (stepDeg * Math.PI) / 180;
-  const ang = Math.round(Math.atan2(dv, du) / step) * step;
-  const c = Math.cos(ang) * r, s = Math.sin(ang) * r;
+  const ang = Math.round(atan2(dv, du) / step) * step;
+  const c = cos(ang) * r, s = sin(ang) * r;
   return { p: { x: anchor.x + basis.u.x * c + basis.v.x * s, y: anchor.y + basis.u.y * c + basis.v.y * s, z: anchor.z + basis.u.z * c + basis.v.z * s }, deg: Math.round((ang * 180) / Math.PI) };
 }
 

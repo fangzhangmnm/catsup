@@ -12,6 +12,7 @@
 //   · 要删的点：Blender 按「这个点的边、面全在输入里」标；这里删完面和里面的边以后，给的点里没人用的才删（dropUnused）——Blender 那样标会把破口那一圈的点也标上，删点会连着边一起删，这里不照抄。
 //   · 没搬：use_keep_orig、use_normal_flip、use_dissolve_ortho_edges、use_select_history（编辑器的挤出都不开）；选区归命令那一层（胶水）。
 import type { EditMesh, FaceHow } from "../kernel/edit-mesh.ts";
+import { hypot } from "../../../lib/exact-math/index.ts";
 
 export interface ExtrudeInput { readonly faces: readonly number[]; readonly edges: readonly number[]; readonly points: readonly number[] }
 export interface ExtrudeResult {
@@ -93,7 +94,7 @@ function newell(A: EditMesh, f: number): V3 {
   }
   return n;
 }
-const unit = (v: V3): V3 | null => { const l = Math.hypot(v[0], v[1], v[2]); return l > 1e-12 ? [v[0] / l, v[1] / l, v[2] / l] : null; };
+const unit = (v: V3): V3 | null => { const l = hypot(v[0], v[1], v[2]); return l > 1e-12 ? [v[0] / l, v[1] / l, v[2] / l] : null; };
 const addTo = (acc: Map<number, V3>, p: number, d: readonly number[]): void => { const a = acc.get(p) ?? [0, 0, 0]; acc.set(p, [a[0] + d[0], a[1] + d[1], a[2] + d[2]]); };
 
 /**

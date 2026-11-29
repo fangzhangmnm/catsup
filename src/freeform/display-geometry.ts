@@ -27,6 +27,7 @@ import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
 import { MESH_COLUMNS, type MeshTables } from "../../lib/mesh/index.ts";
 import type { MeshView } from "./kernel/edit-mesh.ts";
 import type { DerivedTriMesh } from "../derived-tri-mesh/index.ts";
+import { acos, cos, hypot } from "../../lib/exact-math/index.ts";
 
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 export const READ_COLUMNS: readonly string[] = Object.freeze([
@@ -43,7 +44,7 @@ const DEFAULT_SMOOTH = { mode: "hard" as const, angle: 30 };
 /** 安静的线在旗上加的数（老的 src/editor/profile-edges.ts CONTOUR_ONLY 同值）。 */
 const QUIET = 10;
 /** 一份几何交出去的数组最多这么多格（双精度位置 = 每格 8 字节；2^27 格 = 1 GiB）。超了 = 太大，读不懂。 */
-const MAX_CELLS = 2 ** 27;
+const MAX_CELLS = 1 << 27;
 const FAN_STEPS = 256;
 
 const bad = (detail: string): { readonly kind: "unreadable"; readonly detail: string } => ({ kind: "unreadable", detail });
@@ -77,7 +78,7 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
     if (!isObj(s) || (s.mode !== "hard" && s.mode !== "smooth" && s.mode !== "angle") || typeof s.angle !== "number" || !Number.isFinite(s.angle)) return bad("smooth_default is not { mode: hard | smooth | angle, angle: degrees }");
     mode = s.mode; deg = s.angle;
   }
-  const cosMin = Math.cos((deg * Math.PI) / 180) - 1e-12;
+  const cosMin = cos((deg * Math.PI) / 180) - 1e-12;
   // ---- 点在哪、每张面的一圈、法向、三角形：都读三角形的缓存（src/derived-tri-mesh；个数太大、坐标不是有限的数在那里查过）
   const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge");
   const P = tm.position, st = { start: tm.ringStart }, rc = tm.ringCorner, cpr = tm.ringPoint, nR = rc.length, N = tm.normal;
@@ -129,8 +130,8 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
   const cornerAngle = (f: number, j: number): number => {
     const s = startOf(f), m = endOf(f) - s, p = 3 * cpr[s + j], u = 3 * cpr[s + ((j - 1 + m) % m)], w = 3 * cpr[s + ((j + 1) % m)];
     const ux = P[u] - P[p], uy = P[u + 1] - P[p + 1], uz = P[u + 2] - P[p + 2], wx = P[w] - P[p], wy = P[w + 1] - P[p + 1], wz = P[w + 2] - P[p + 2];
-    const lu = Math.hypot(ux, uy, uz), lw = Math.hypot(wx, wy, wz);
-    return lu > 0 && lw > 0 ? Math.acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy + uz * wz) / (lu * lw)))) : 0;
+    const lu = hypot(ux, uy, uz), lw = hypot(wx, wy, wz);
+    return lu > 0 && lw > 0 ? acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy + uz * wz) / (lu * lw)))) : 0;
   };
   /** 面 f 在点 v 上、边 e 之外的另一条环边。 */
   const otherEdgeAt = (f: number, e: number, v: number): number => {
@@ -171,7 +172,7 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
         e = ne; cur = other;
       }
     }
-    const l = Math.hypot(ax, ay, az);
+    const l = hypot(ax, ay, az);
     if (!crossed || l < 1e-12) { out[0] = N[n0]; out[1] = N[n0 + 1]; out[2] = N[n0 + 2]; return; }
     const sg = ax * N[n0] + ay * N[n0 + 1] + az * N[n0 + 2] < 0 ? -1 / l : 1 / l;
     out[0] = ax * sg; out[1] = ay * sg; out[2] = az * sg;

@@ -16,6 +16,7 @@
 
 import type { AxisConstraint } from "./axis-constraint.ts";
 import { frameAxisOf } from "./axis-apply.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 export interface V3 { readonly x: number; readonly y: number; readonly z: number }
 export type LockAxisId = "x" | "y" | "z";
@@ -26,7 +27,7 @@ export interface LockFrame { readonly x: V3; readonly y: V3; readonly z: V3 }
 /** 一根线：过 through、沿 dir（单位长，两头都画）；color = 哪根轴的颜色（dir = 锁住的方向不和任何一根轴平行；n = 中性：斜面里撑开的另一根）。 */
 export interface LockLine { readonly through: V3; readonly dir: V3; readonly color: LockAxisId | "dir" | "n" }
 
-const norm = (v: V3): V3 => { const l = Math.hypot(v.x, v.y, v.z) || 1; return { x: v.x / l, y: v.y / l, z: v.z / l }; };
+const norm = (v: V3): V3 => { const l = hypot(v.x, v.y, v.z) || 1; return { x: v.x / l, y: v.y / l, z: v.z / l }; };
 const cross = (a: V3, b: V3): V3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
 
 /** 线过哪一点：手势进行中 = 锚点（没有锚点的工具退到变换中心）；没在手势里 = 变换中心（调用方只在「这把工具对选区做事且有选区」时给）；都没有 = null（不画）。 */

@@ -4,6 +4,7 @@
 // 纯函数：零 DOM、零编辑器、零内核。「这个键此刻指哪个方向」不在这里算（编辑器 resolveAxisKey 一处），这里只拿到方向和「它是谁」（判是不是同一个用）。
 // 状态对外不透明：外面只存、只传回来，不许读里面（守卫钉）。改规矩 = 改这个文件 + 对照表 test/axis-constraint.test.ts。
 import { AXIS_PARALLEL_DEG } from "./feel.ts";
+import { cos, hypot } from "../../lib/exact-math/index.ts";
 
 export interface Vec3 { readonly x: number; readonly y: number; readonly z: number }
 export type AxisKey = "x" | "y" | "z" | "n" | "t";
@@ -30,8 +31,8 @@ const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
 const cross = (a: Vec3, b: Vec3): Vec3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
 const scale = (a: Vec3, k: number): Vec3 => ({ x: a.x * k, y: a.y * k, z: a.z * k });
 const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a.x, a.y, a.z); return l > 0 ? scale(a, 1 / l) : a; };
-const COS_PAR = Math.cos((AXIS_PARALLEL_DEG * Math.PI) / 180);
+const unit = (a: Vec3): Vec3 => { const l = hypot(a.x, a.y, a.z); return l > 0 ? scale(a, 1 / l) : a; };
+const COS_PAR = cos((AXIS_PARALLEL_DEG * Math.PI) / 180);
 /** 两个方向平行（同向或反向，夹角 ≤ AXIS_PARALLEL_DEG）。 */
 const parallel = (a: Vec3, b: Vec3): boolean => Math.abs(dot(unit(a), unit(b))) >= COS_PAR;
 /** 单按 d 和 Shift（面的法向）合不合：一条 Shift = d 能投进面里（不平行于法向）；两条 Shift = d 沿着两面的交线。 */

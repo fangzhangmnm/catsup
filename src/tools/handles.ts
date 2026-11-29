@@ -11,6 +11,7 @@ import { pickHandle } from "../view/handle-pick.ts";
 import type { HandleDraw, HandlePart } from "../view/handle-aux.ts";
 import { HIT_PX, XG_ARROW_PX, XG_CUBE_PX } from "../controller/feel.ts";
 import type { ToolCtx } from "./tool.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 /** 哪一家：移动 / 旋转 / 缩放 / 挤出（箭头 + 中心；把手做好了、第四十五刀才接工具）。 */
 export type HandleFamily = "move" | "rotate" | "scale" | "pull";
@@ -41,7 +42,7 @@ const ORIENT_SAY: Readonly<Record<Orient, string>> = { object: "物件（这个�
 export function gripAt(g: XformGizmo, family: HandleFamily, pf: PointerFrame, vp: Viewport, sx: number, sy: number): Grip | null {
   const parts = PARTS[family], pts: { id: XformHandle | "mc"; d: number; z: number }[] = [], rings: typeof pts = [];
   const q = pf.project?.(g.origin, vp);
-  if (q) pts.push({ id: "mc", d: Math.hypot(q.x - sx, q.y - sy), z: -1 });
+  if (q) pts.push({ id: "mc", d: hypot(q.x - sx, q.y - sy), z: -1 });
   for (const c of hitXformGizmo(g, pf, vp, sx, sy, LAYOUT[family])) if (parts.includes(PART_OF(c.handle))) (c.handle[0] === "r" ? rings : pts).push({ id: c.handle, d: c.d, z: c.z });
   const hit = pf.eps?.(vp).hit ?? HIT_PX, i = pickHandle(pts, hit), j = i < 0 ? pickHandle(rings, hit) : -1;
   const p = i >= 0 ? pts[i] : j >= 0 ? rings[j] : null;

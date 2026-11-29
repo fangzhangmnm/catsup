@@ -11,6 +11,7 @@ import { walk, type Answer, type InstanceId, type InstancedObjects } from "../..
 import { drawn } from "../workpiece-view/drawn.ts";
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { SnapShape } from "./shape.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 /** 吸附的世界（第五十五刀「吸附直接读表」，edited 2026-11-27 by Claude Opus 5.5）：这一次摆了哪几份（深度优先、孩子照部件的先后 = walk 的先后；
  *  藏着的一路传下来、没有能吸的样子的不在）、每份能吸的样子（这一次按东西查的，同一样东西几份共用一个）、每份的层级档、上下文的帧。
@@ -49,7 +50,7 @@ export function tierOf(path: readonly string[], active: readonly string[]): 0 | 
 }
 
 const WORLD = { origin: { x: 0, y: 0, z: 0 }, x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } };
-const unit = (x: number, y: number, z: number): Pt3 => { const l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
+const unit = (x: number, y: number, z: number): Pt3 => { const l = hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
 const frameOf = (m: ArrayLike<number>): SnapWorld["frame"] => ({ origin: { x: m[3], y: m[7], z: m[11] }, x: unit(m[0], m[4], m[8]), y: unit(m[1], m[5], m[9]), z: unit(m[2], m[6], m[10]) });
 
 /** shapeOf = 取一样东西的样子（src/snap/cache.ts 给留着的那一份或现切的那一份；大刀第四十七刀：怎么切归登记它的模块，这里不认识，必须给）。
@@ -177,7 +178,7 @@ function livePart(k: number, s: SnapShape, m: Float64Array, project?: (p: Pt3) =
       if (Number.isNaN(planes[4 * f])) {
         const P = s.faces.plane, nx = P[4 * f], ny = P[4 * f + 1], nz = P[4 * f + 2], d = P[4 * f + 3];
         let wx = sg * (nx * c0.x + ny * c1.x + nz * c2.x), wy = sg * (nx * c0.y + ny * c1.y + nz * c2.y), wz = sg * (nx * c0.z + ny * c1.z + nz * c2.z);
-        const l = Math.hypot(wx, wy, wz) || 1; wx /= l; wy /= l; wz /= l;
+        const l = hypot(wx, wy, wz) || 1; wx /= l; wy /= l; wz /= l;
         const px = nx * d, py = ny * d, pz = nz * d;   // 平面上的一点（本地）
         const qx = m[0] * px + m[1] * py + m[2] * pz + m[3], qy = m[4] * px + m[5] * py + m[6] * pz + m[7], qz = m[8] * px + m[9] * py + m[10] * pz + m[11];
         planes[4 * f] = wx; planes[4 * f + 1] = wy; planes[4 * f + 2] = wz; planes[4 * f + 3] = wx * qx + wy * qy + wz * qz;

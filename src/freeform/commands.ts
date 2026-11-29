@@ -37,6 +37,7 @@ import { dissolveEdges, dissolveFaces, dissolveVerts } from "./ops/dissolve.ts";
 import { edgeFaceCount, walkEdgeBoundary, walkEdgeLoop, walkEdgeLoopNonManifold, walkEdgeRing, walkFaceLoop } from "./ops/select-walk.ts";
 import { selectMoreLess } from "./ops/select-more.ts";
 import { selectedElements } from "../../lib/editor-scene/index.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 type Dom = "point" | "edge" | "face";
 type Args = Readonly<Record<string, unknown>>;
@@ -113,7 +114,7 @@ const VEC3: Shape = { kind: "tuple", of: [NUM, NUM, NUM] };
 /** 候选边里离一条视线最近的（视线 = [ox, oy, oz, dx, dy, dz]，这份几何自己的空间）：线和线段的最短距离；一样近取行号小的。没有候选 = -1。
  *  选成环用（2026-11-28 Claude Opus 5.5）：Blender 找离光标最近的边按屏幕距离；候选只是一个点或一张面上的几条边、深度差不多，按视线的距离排出来同样的先后。 */
 function nearestToRay(A: MeshView, cands: readonly number[], r: readonly number[]): number {
-  const [ox, oy, oz] = r, dl = Math.hypot(r[3], r[4], r[5]) || 1, dx = r[3] / dl, dy = r[4] / dl, dz = r[5] / dl;
+  const [ox, oy, oz] = r, dl = hypot(r[3], r[4], r[5]) || 1, dx = r[3] / dl, dy = r[4] / dl, dz = r[5] / dl;
   let best = -1, bd = Infinity;
   for (const e of [...new Set(cands)].sort((x, y) => x - y)) {
     const [pa, pb] = A.edgePoints(e), P = A.pointAt(pa), Q = A.pointAt(pb);
@@ -123,7 +124,7 @@ function nearestToRay(A: MeshView, cands: readonly number[], r: readonly number[
     let t = den > 1e-18 ? (b * d - e2) / den : 0;
     t = Math.min(1, Math.max(0, c > 0 ? t : 0));
     const px = P[0] + t * ux - ox, py = P[1] + t * uy - oy, pz = P[2] + t * uz - oz, along = px * dx + py * dy + pz * dz;
-    const dist = Math.hypot(px - along * dx, py - along * dy, pz - along * dz);
+    const dist = hypot(px - along * dx, py - along * dy, pz - along * dz);
     if (dist < bd - 1e-12) { bd = dist; best = e; }
   }
   return best;

@@ -28,6 +28,7 @@ import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_
 import { pressDown, pressMove, pressureKnown, type PressHit, type PressState } from "../controller/hard-press.ts";
 import { GrabRelay, type RelayAction, type RelayEnv } from "../controller/grab-relay.ts";   // 笔轻 = 选、重 = 抓（第七节第 6 步）
 import { TAP_RULES } from "../controller/feel.ts";   // 重按（笔的设计稿第七节第 2 步）：判法在那里，这里只喂笔的样本
+import { hypot } from "../../lib/exact-math/index.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
 export interface ToolPointer {
   x: number; y: number;
@@ -164,7 +165,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     const ts = touches();
     if (ts.length < 2) return;
     const [[, a], [, b]] = ts;
-    multi = { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), locked: toolPointerActive(), travel: 0 };
+    multi = { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: hypot(a.x - b.x, a.y - b.y), locked: toolPointerActive(), travel: 0 };
     if (!tap) tap = { firstDownTime: Math.min(...ts.map(([, t]) => t.downAt)), isTap: true, maxCount: 0, start: new Map() };
     tap.maxCount = Math.max(tap.maxCount, ts.length);
     for (const [id, t] of ts) { if (!tap.start.has(id)) tap.start.set(id, { x: t.downX, y: t.downY }); t.role = "multi"; }
@@ -183,7 +184,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     const timer = window.setTimeout(() => {
       longPress = null;
       const cur = pointers.get(id);
-      if (!cur || Math.hypot(cur.x - x, cur.y - y) > GESTURE_TAP_MAX_MOVE) return;
+      if (!cur || hypot(cur.x - x, cur.y - y) > GESTURE_TAP_MAX_MOVE) return;
       if (cur.role === "tool") editor.abortGesture();   // 选择工具的框选起手作废，选区保留
       cur.role = "hold";
       opts.onContext!(x, y, cx, cy);
@@ -246,7 +247,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   }
 
   function onMove(ev: PointerEvent): void {
-    if (longPress && longPress.id === ev.pointerId) { const q = local(ev); if (Math.hypot(q.x - longPress.x, q.y - longPress.y) > GESTURE_TAP_MAX_MOVE) clearLongPress(); }
+    if (longPress && longPress.id === ev.pointerId) { const q = local(ev); if (hypot(q.x - longPress.x, q.y - longPress.y) > GESTURE_TAP_MAX_MOVE) clearLongPress(); }
     const t = pointers.get(ev.pointerId);
     const s = local(ev);
     if (!t) {
@@ -266,16 +267,16 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
         if (tap?.isTap) {
           for (const [id, p] of touches()) {
             const st = tap.start.get(id);
-            if (st && Math.hypot(p.x - st.x, p.y - st.y) > GESTURE_TAP_MAX_MOVE) { tap.isTap = false; break; }
+            if (st && hypot(p.x - st.x, p.y - st.y) > GESTURE_TAP_MAX_MOVE) { tap.isTap = false; break; }
           }
         }
         const ts = touches().filter(([, p]) => p.role === "multi");
         if (ts.length < 2 || !multi) return;
         const [[, a], [, b]] = ts;
-        const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, d = Math.hypot(a.x - b.x, a.y - b.y);
+        const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, d = hypot(a.x - b.x, a.y - b.y);
         if (opts.walking?.()) { multi.cx = cx; multi.cy = cy; multi.d = d; return; }
         if (multi.locked) {   // 大动作解锁：没动够 UNLOCK_PX 之前当手掌，不碰相机；解锁时从当前位置起算，不把积累的位移一下子甩出去
-          multi.travel += Math.hypot(cx - multi.cx, cy - multi.cy) + Math.abs(d - multi.d);
+          multi.travel += hypot(cx - multi.cx, cy - multi.cy) + Math.abs(d - multi.d);
           multi.cx = cx; multi.cy = cy; multi.d = d;
           if (multi.travel < UNLOCK_PX) return;
           multi.locked = false;
@@ -299,7 +300,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     if (longPress && longPress.id === ev.pointerId) clearLongPress();
     if (!t) return;
     pointers.delete(ev.pointerId);
-    if (ev.pointerType === "mouse" && ev.button === 2 && rightDown) rightDown.moved = Math.hypot(t.x - rightDown.x, t.y - rightDown.y) > GESTURE_TAP_MAX_MOVE;
+    if (ev.pointerType === "mouse" && ev.button === 2 && rightDown) rightDown.moved = hypot(t.x - rightDown.x, t.y - rightDown.y) > GESTURE_TAP_MAX_MOVE;
     const now = performance.now();
     if (ev.pointerType === "pen") lastPenActivity = now;   // ③ 掌触门从抬笔起算
     if (t.role === "tool") {
@@ -329,9 +330,9 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
       }
       // 单指轻点（从未凑成多指、没动、不在掌触门内）：当作「取消/收笔」——iPad 上 Esc 的替身；
       // 同一处很快点第二下 = 双击：点在子组件 / 组上进去、点在空处退一层（user 10-28 夜「手指双击能不能也能进出hierarchy」；鼠标双击同语义）
-      if (t.role === "orbit" && !cancelled && now - t.downAt < SINGLE_TAP_MS && Math.hypot(t.x - t.downX, t.y - t.downY) < GESTURE_TAP_MAX_MOVE && now - lastPenActivity >= PALM_PEN_GUARD_MS) {
+      if (t.role === "orbit" && !cancelled && now - t.downAt < SINGLE_TAP_MS && hypot(t.x - t.downX, t.y - t.downY) < GESTURE_TAP_MAX_MOVE && now - lastPenActivity >= PALM_PEN_GUARD_MS) {
         const prev = lastFingerTap;
-        if (prev && now - prev.at < FINGER_DOUBLE_TAP_MS && Math.hypot(t.x - prev.x, t.y - prev.y) < FINGER_DOUBLE_TAP_PX) { lastFingerTap = null; editor.hierarchyTapAt(t.x, t.y); }
+        if (prev && now - prev.at < FINGER_DOUBLE_TAP_MS && hypot(t.x - prev.x, t.y - prev.y) < FINGER_DOUBLE_TAP_PX) { lastFingerTap = null; editor.hierarchyTapAt(t.x, t.y); }
         else { lastFingerTap = { at: now, x: t.x, y: t.y }; if (!editor.fingerTap(t.x, t.y)) editor.cancel(); }   // 当前工具认手指轻点（步行放人）就交给它，不认 = 取消
       }
       return;

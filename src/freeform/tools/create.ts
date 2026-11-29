@@ -26,6 +26,7 @@ import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import { worldPoints } from "../../snap/world.ts";
 import type { SnapShape } from "../../snap/shape.ts";
 import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
+import { atan2, cos, hypot, sin } from "../../../lib/exact-math/index.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
 type PrimitiveKind = "circleLoop" | "squareLoop" | "box" | "cylinder" | "cone" | "sphere" | "plane";
@@ -83,7 +84,7 @@ function facePlaneW(shape: SnapShape, wp: Float64Array, fi: number): { n: Pt3; d
     nx += (py - qy) * (pz + qz); ny += (pz - qz) * (px + qx); nz += (px - qx) * (py + qy);
     cx += px; cy += py; cz += pz;
   }
-  const L = Math.hypot(nx, ny, nz);
+  const L = hypot(nx, ny, nz);
   if (!(L > 1e-12) || b <= a) return null;
   const n = { x: nx / L, y: ny / L, z: nz / L }, k = b - a;
   return { n, d: dot3(n, { x: cx / k, y: cy / k, z: cz / k }) };
@@ -156,7 +157,7 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
     }
   }
   const F = world.frame, os = at.pf.project?.(F.origin, at.vp);
-  if (os && Math.hypot(os.x - at.x, os.y - at.y) <= SNAP_PX) return { p: F.origin, n: null, on: "原点" };
+  if (os && hypot(os.x - at.x, os.y - at.y) <= SNAP_PX) return { p: F.origin, n: null, on: "原点" };
   const zN = normalize3(F.z), g = rayPlane(ray.origin, ray.dir, zN, dot3(zN, F.origin));
   if (g && dot3(sub3(g, ray.origin), ray.dir) > 0) return { p: g, n: null, on: "地面" };
   return null;
@@ -176,7 +177,7 @@ function planOf(kind: PrimitiveKind, A: Anchor, M: M34, F: { readonly x: Pt3; re
     let x = sub3(x0, scale3(z, dot3(x0, z)));
     if (len3(x) < 1e-6) { const y0 = normalize3(F.y); x = sub3(y0, scale3(z, dot3(y0, z))); }
     x = normalize3(x);
-    if (spin) { const y0 = cross3(z, x); x = normalize3(add3(scale3(x, Math.cos(spin)), scale3(y0, Math.sin(spin)))); }
+    if (spin) { const y0 = cross3(z, x); x = normalize3(add3(scale3(x, cos(spin)), scale3(y0, sin(spin)))); }
     return { o: A.p, x, y: cross3(z, x), z };
   };
   const toLocal = (f: Frame): Frame => ({ o: applyPt(Xi, f.o), x: normalize3(applyDir(Xi, f.x)), y: normalize3(applyDir(Xi, f.y)), z: normalize3(applyDir(Xi, f.z)) });
@@ -205,7 +206,7 @@ export const CREATE_TOOL: Tool = {
     const { world: f, plan } = planOf(kind, A, LM, CF);   // f = 底面的坐标架（还没转）：拖长宽比量在它的两根轴上，第二步的环也画在它上面
     const slop = (TAP_RULES[at.device] ?? TAP_RULES.mouse).slop;
     const down = { x: at.x, y: at.y };
-    const moved = (s: { x: number; y: number }, from: { x: number; y: number }): number => Math.hypot(s.x - from.x, s.y - from.y);
+    const moved = (s: { x: number; y: number }, from: { x: number; y: number }): number => hypot(s.x - from.x, s.y - from.y);
 
     // 第一步
     let dragging = false, tapped = false;
@@ -227,7 +228,7 @@ export const CREATE_TOOL: Tool = {
     /** 拖出来的尺寸（世界长度：边长 / 直径 = 拖的距离 × 2）；没拖 / 量不出 = null。 */
     const dragSize = (s: PointerSample): number | null => {
       if (!dragging) return null;
-      const wpp = worldPerPx(s.pf, s.vp, A.p), d = wpp ? Math.hypot(s.x - down.x, s.y - down.y) * wpp : null;
+      const wpp = worldPerPx(s.pf, s.vp, A.p), d = wpp ? hypot(s.x - down.x, s.y - down.y) * wpp : null;
       return d !== null && d > 1e-9 ? 2 * d : null;
     };
     /** 拖出来的尺寸 + 长宽比：平的几种、没锁比例（Shift 反过来）= 指针落在底面上那一点在坐标架两根轴上各多远 × 2；别的 = 正方 / 正圆。 */
@@ -246,7 +247,7 @@ export const CREATE_TOOL: Tool = {
     /** 指针打在底面那个平面上、绕法向的角（相对没转时的 x）；看平面看到侧边 / 打不到 = null。 */
     const angleAt = (s: PointerSample): number | null => {
       const r = s.pf.ray(s.x, s.y, s.vp), q = rayPlane(r.origin, r.dir, f.z, dot3(f.z, f.o));
-      if (!q || Math.hypot(q.x - f.o.x, q.y - f.o.y, q.z - f.o.z) < 1e-9) return null;
+      if (!q || hypot(q.x - f.o.x, q.y - f.o.y, q.z - f.o.z) < 1e-9) return null;
       return angleAbout(f.o, f.z, add3(f.o, f.x), q);
     };
     const orientTo = (s: PointerSample): void => {
@@ -254,18 +255,18 @@ export const CREATE_TOOL: Tool = {
       if (a === null) return;
       if (refAng === null) { refAng = a; base = spin; return; }
       const d = a - refAng;
-      let ang = base + Math.atan2(Math.sin(d), Math.cos(d));
+      let ang = base + atan2(sin(d), cos(d));
       if (s.mods.shift) { const step = SHIFT_STEP_DEG * Math.PI / 180; ang = Math.round(ang / step) * step; }
       else {
         const q = Math.PI / 2, near = Math.round(ang / q) * q;   // 先吸起始朝向（看的那条边）的 0 / 90 / 180 / 270°，再吸上下文的轴
         if (Math.abs(ang - near) <= AXIS_SNAP_DEG * Math.PI / 180) ang = near;
         else { const hit = axisAlignAngle(f.o, f.z, add3(f.o, f.x), CF, ang, AXIS_SNAP_DEG); if (hit) ang = hit.ang; }
       }
-      spin = Math.atan2(Math.sin(ang), Math.cos(ang));
+      spin = atan2(sin(ang), cos(ang));
     };
     /** 定朝向的环（量角器那一圈）：套在基本体外面（方的半对角 ≈ 0.71 × 边长，圆的半径 = 0.5 × 直径）。 */
     const ring = (c: ToolCtx, sp: number): void => {
-      const R = 0.8 * size * Math.max(1, aspect), on = (t: number): Pt3 => add3(f.o, add3(scale3(f.x, R * Math.cos(t)), scale3(f.y, R * Math.sin(t))));
+      const R = 0.8 * size * Math.max(1, aspect), on = (t: number): Pt3 => add3(f.o, add3(scale3(f.x, R * cos(t)), scale3(f.y, R * sin(t))));
       const gs: Guide[] = [];
       for (let i = 0; i < RING_SEGMENTS; i++) gs.push({ a: on(2 * Math.PI * i / RING_SEGMENTS), b: on(2 * Math.PI * (i + 1) / RING_SEGMENTS), axis: null });
       gs.push({ a: f.o, b: on(0), axis: null }, { a: f.o, b: on(sp), axis: null });   // 没转时的 x 方向 + 现在的朝向

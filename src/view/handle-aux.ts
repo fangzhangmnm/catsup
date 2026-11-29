@@ -6,6 +6,7 @@
 import type { Pt3 } from "../../lib/exact-math/vec3.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
 import type { XformGizmoGeom } from "./transform-gizmo.ts";
+import { cos, sin } from "../../lib/exact-math/index.ts";
 
 /** 手柄的几样东西：不给 parts = 全画（移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心）。 */
 export type HandlePart = "arrows" | "rings" | "cubes" | "planes" | "center";
@@ -33,7 +34,7 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
     else if (xg.parts?.includes("cubes")) push(at(d, xg.start), at(d, xg.cube - xg.cubeHalf), xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // 没箭头的缩放手柄：方头箭头的杆
     const ref = ax === "z" ? xg.axes.x : ax === "x" ? xg.axes.y : xg.axes.z, N = 48;
     const v = { x: d.y * ref.z - d.z * ref.y, y: d.z * ref.x - d.x * ref.z, z: d.x * ref.y - d.y * ref.x };
-    const Pp = (i: number): Pt3 => { const a = (2 * Math.PI * i) / N, c = Math.cos(a) * xg.ring, sn = Math.sin(a) * xg.ring; return { x: xg.origin.x + ref.x * c + v.x * sn, y: xg.origin.y + ref.y * c + v.y * sn, z: xg.origin.z + ref.z * c + v.z * sn }; };
+    const Pp = (i: number): Pt3 => { const a = (2 * Math.PI * i) / N, c = cos(a) * xg.ring, sn = sin(a) * xg.ring; return { x: xg.origin.x + ref.x * c + v.x * sn, y: xg.origin.y + ref.y * c + v.y * sn, z: xg.origin.z + ref.z * c + v.z * sn }; };
     if (has("rings")) for (let i = 0; i < N; i++) push(Pp(i), Pp(i + 1), hr);
   }
   const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.hot ?? ""}/${xg.uniform ? r6(xg.uniform) : "-"}/${xg.parts?.join(",") ?? "*"}`;

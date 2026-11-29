@@ -6,6 +6,7 @@
 //   事件时间和处理时刻不保证同一个起点（老实现给纪元毫秒、合成的事件可能是 0），所以一笔里只用一种：每个样本的事件时间都像样才整笔用它，有一个不像样就整笔退回处理时刻。
 // 无头（src/controller/ 的规矩）：不认识 DOM、编辑器、内核。
 import { RELEASE_WINDOW_MS, FINAL_HOLD_MS, MIN_DWELL_MS, HOLD_PX, DWELL_SLIP_PX } from "./feel.ts";
+import { hypot } from "../../lib/exact-math/index.ts";
 
 export interface LiftSample {
   /** 屏幕位置（CSS px）。 */
@@ -41,7 +42,7 @@ export function settleLift(samples: readonly LiftSample[], holdScale: number, cl
   const runs: { first: number; lastIdx: number; dur: number }[] = [];
   for (let i = 0; i < n; i++) {
     const r = runs[runs.length - 1];
-    if (r && Math.hypot(samples[i].sx - samples[r.first].sx, samples[i].sy - samples[r.first].sy) <= HOLD_PX * holdScale) { r.lastIdx = i; continue; }
+    if (r && hypot(samples[i].sx - samples[r.first].sx, samples[i].sy - samples[r.first].sy) <= HOLD_PX * holdScale) { r.lastIdx = i; continue; }
     if (r) r.dur = time(i) - time(r.first);
     runs.push({ first: i, lastIdx: i, dur: 0 });
   }
@@ -54,6 +55,6 @@ export function settleLift(samples: readonly LiftSample[], holdScale: number, cl
     if (time(n - 1) - time(r.lastIdx) > RELEASE_WINDOW_MS) break;
     if (r.dur >= MIN_DWELL_MS && r.dur > fin.dur && (!dwell || r.dur > dwell.dur)) dwell = r;
   }
-  if (dwell) { const d = samples[dwell.lastIdx], last = samples[n - 1]; if (Math.hypot(last.sx - d.sx, last.sy - d.sy) <= DWELL_SLIP_PX * holdScale) return dwell.lastIdx; }
+  if (dwell) { const d = samples[dwell.lastIdx], last = samples[n - 1]; if (hypot(last.sx - d.sx, last.sy - d.sy) <= DWELL_SLIP_PX * holdScale) return dwell.lastIdx; }
   return n - 1;
 }

@@ -17,6 +17,7 @@ import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../tools/tool.ts";
 import { startBevel } from "./bevel.ts";
+import { hypot } from "../../../lib/exact-math/index.ts";
 
 const REF_PX = 40;
 type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean };
@@ -65,10 +66,10 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center);
     if (!cs || !wpp) return 0;
     let d0 = { x: anchor.x - cs.x, y: anchor.y - cs.y };
-    const L0 = Math.hypot(d0.x, d0.y);
+    const L0 = hypot(d0.x, d0.y);
     if (L0 < REF_PX) d0 = L0 > 1e-6 ? { x: d0.x / L0 * REF_PX, y: d0.y / L0 * REF_PX } : { x: REF_PX, y: 0 };
     const o = { x: anchor.x - d0.x, y: anchor.y - d0.y };
-    return -(Math.hypot(s.x - o.x, s.y - o.y) - Math.hypot(d0.x, d0.y)) * wpp;
+    return -(hypot(s.x - o.x, s.y - o.y) - hypot(d0.x, d0.y)) * wpp;
   };
   let thick = 0, depth = 0, tBase = 0, dBase = 0, anchorT = at, anchorD = at, ctrlMode = false, typed: number | null = null, last = at;
   let done: { thick: number; depth: number; flags: Flags } | null = null;

@@ -10,6 +10,7 @@
 //   · 不新开数组：位置读进本文件的一块草稿（越用越大，不缩），凹的那一种除外（切的算法自己开）。
 import { triangulateFace } from "../../format/triangulate.ts";
 import type { MeshView } from "./edit-mesh.ts";
+import { hypot } from "../../../lib/exact-math/index.ts";
 
 let scratch = new Float64Array(3 * 16), ringBuf = new Int32Array(16);
 /** 这张面一圈点的位置（米）读进草稿，交回角数（成批的读：ringPointsInto + pointsAt，第六十一刀丙）。不是活的面 = 抛（同改之前）。 */
@@ -38,7 +39,7 @@ export function faceNormal(view: MeshView, f: number): readonly [number, number,
   const m = load(view, f);
   if (m < 3) return [0, 0, 0];
   newell(m, N);
-  const l = Math.hypot(N[0], N[1], N[2]);
+  const l = hypot(N[0], N[1], N[2]);
   return l > 0 ? [N[0] / l, N[1] / l, N[2] / l] : [0, 0, 0];
 }
 
@@ -67,7 +68,7 @@ export function faceTriangles(view: MeshView, f: number, out: Int32Array | numbe
   if (normal) { normal[0] = 0; normal[1] = 0; normal[2] = 0; }
   if (m < 3) return 0;
   newell(m, N);
-  const l = Math.hypot(N[0], N[1], N[2]);
+  const l = hypot(N[0], N[1], N[2]);
   if (!(l > 0)) return 0;
   if (normal) { normal[0] = N[0] / l; normal[1] = N[1] / l; normal[2] = N[2] / l; }
   if (m === 3) { out[0] = 0; out[1] = 1; out[2] = 2; return 1; }

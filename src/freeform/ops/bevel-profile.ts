@@ -1,6 +1,8 @@
 // src/freeform/ops/bevel-profile.ts —— 倒角的截面：超椭圆上均匀取点、自定义截面取样、截面从单位正方形映到三维。
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 51 件）。照 Blender 4.5.0 source/blender/bmesh/tools/bmesh_bevel.cc 逐个搬，函数后面注着原名。纯数学，不碰网格。
 import { type M4, type RV3, type V3, add, angle, cross, dist, isZero, isectLinePlane, lerp, mulM4V3, normalized, sub, unit, v3, zero } from "./bevel-math.ts";
+import { cos, hypot, pow, sin } from "../../../lib/exact-math/index.ts";
+const sq = (v: number): number => v * v;   // 平方用乘法：`x ** 2` 和 Math.pow 一样是引擎近似，规范不保证逐位
 
 export const PRO_SQUARE_R = 1e4;
 export const PRO_CIRCLE_R = 2.0;
@@ -46,8 +48,8 @@ export interface ProfileParams {
 
 /** superellipse_co。 */
 export function superellipseCo(x: number, r: number, rbig: boolean): number {
-  if (rbig) return Math.pow(1.0 - Math.pow(x, r), 1.0 / r);
-  return 1.0 - Math.pow(1.0 - Math.pow(1.0 - x, r), 1.0 / r);
+  if (rbig) return pow(1.0 - pow(x, r), 1.0 / r);
+  return 1.0 - pow(1.0 - pow(1.0 - x, r), 1.0 / r);
 }
 
 /** find_superellipse_chord_endpoint（Illinois 割线法）。 */
@@ -57,13 +59,13 @@ function findSuperellipseChordEndpoint(x0: number, dtarget: number, r: number, r
   let xmin = Math.min(x0 + (Math.SQRT2 / 2.0) * dtarget, 1.0);
   let xmax = Math.min(x0 + dtarget, 1.0);
   let ymin = superellipseCo(xmin, r, rbig), ymax = superellipseCo(xmax, r, rbig);
-  let dmaxerr = Math.sqrt((xmax - x0) ** 2 + (ymax - y0) ** 2) - dtarget;
-  let dminerr = Math.sqrt((xmin - x0) ** 2 + (ymin - y0) ** 2) - dtarget;
+  let dmaxerr = Math.sqrt(sq(xmax - x0) + sq(ymax - y0)) - dtarget;
+  let dminerr = Math.sqrt(sq(xmin - x0) + sq(ymin - y0)) - dtarget;
   let xnew = xmax - (dmaxerr * (xmax - xmin)) / (dmaxerr - dminerr);
   let lastupdatedUpper = true;
   for (let iter = 0; iter < maxiter; iter++) {
     const ynew = superellipseCo(xnew, r, rbig);
-    const dnewerr = Math.sqrt((xnew - x0) ** 2 + (ynew - y0) ** 2) - dtarget;
+    const dnewerr = Math.sqrt(sq(xnew - x0) + sq(ynew - y0)) - dtarget;
     if (Math.abs(dnewerr) < tol) break;
     if (dnewerr < 0) {
       xmin = xnew; ymin = ynew; dminerr = dnewerr;
@@ -85,18 +87,18 @@ function findEvenSuperellipseChordsGeneral(seg: number, r: number, xvals: number
   const imax = Math.floor((seg + 1) / 2) - 1;
   const segOdd = seg % 2 === 1;
   let rbig: boolean, mx: number;
-  if (r > 1.0) { rbig = true; mx = Math.pow(0.5, 1.0 / r); } else { rbig = false; mx = 1 - Math.pow(0.5, 1.0 / r); }
+  if (r > 1.0) { rbig = true; mx = pow(0.5, 1.0 / r); } else { rbig = false; mx = 1 - pow(0.5, 1.0 / r); }
   for (let i = 0; i <= imax; i++) { xvals[i] = ((i * mx) / seg) * 2; yvals[i] = superellipseCo(xvals[i], r, rbig); }
   yvals[0] = 1;
   for (let iter = 0; iter < smoothitermax; iter++) {
     let sum = 0.0, dmin = 2.0, dmax = 0.0;
     for (let i = 0; i < imax; i++) {
-      const d = Math.sqrt((xvals[i + 1] - xvals[i]) ** 2 + (yvals[i + 1] - yvals[i]) ** 2);
+      const d = Math.sqrt(sq(xvals[i + 1] - xvals[i]) + sq(yvals[i + 1] - yvals[i]));
       sum += d; dmax = Math.max(d, dmax); dmin = Math.min(d, dmin);
     }
     let davg: number;
     if (segOdd) { sum += (Math.SQRT2 / 2) * (yvals[imax] - xvals[imax]); davg = sum / (imax + 0.5); }
-    else { sum += Math.sqrt((xvals[imax] - mx) ** 2 + (yvals[imax] - mx) ** 2); davg = sum / (imax + 1.0); }
+    else { sum += Math.sqrt(sq(xvals[imax] - mx) + sq(yvals[imax] - mx)); davg = sum / (imax + 1.0); }
     let precisionReached = true;
     if (dmax - davg > errorTol) precisionReached = false;
     if (dmin - davg < errorTol) precisionReached = false;   // 照抄 Blender（这一句让它几乎总要跑满 10 轮）
@@ -112,7 +114,7 @@ function findEvenSuperellipseChordsGeneral(seg: number, r: number, xvals: number
 export function findEvenSuperellipseChords(n: number, r: number, xvals: number[], yvals: number[]): void {
   const segOdd = n % 2 === 1, n2 = Math.floor(n / 2);
   if (r === PRO_LINE_R) { for (let i = 0; i <= n; i++) { xvals[i] = i / n; yvals[i] = 1.0 - i / n; } return; }
-  if (r === PRO_CIRCLE_R) { const t = Math.PI / 2 / n; for (let i = 0; i <= n; i++) { xvals[i] = Math.sin(i * t); yvals[i] = Math.cos(i * t); } return; }
+  if (r === PRO_CIRCLE_R) { const t = Math.PI / 2 / n; for (let i = 0; i <= n; i++) { xvals[i] = sin(i * t); yvals[i] = cos(i * t); } return; }
   if (r === PRO_SQUARE_IN_R) {
     const step = segOdd ? 1.0 / (n2 + Math.SQRT2 / 2.0) : 1.0 / n2;
     for (let i = 0; i <= n2; i++) { xvals[i] = 0.0; yvals[i] = 1.0 - i * step; xvals[n - i] = yvals[i]; yvals[n - i] = xvals[i]; }
@@ -131,7 +133,7 @@ export function findEvenSuperellipseChords(n: number, r: number, xvals: number[]
 function sampleCustom(points: readonly (readonly [number, number])[], n: number, xvals: number[], yvals: number[]): void {
   const pts = points.length >= 2 ? points : [[1, 0], [0, 1]] as const;
   const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const total = cum[cum.length - 1];
   for (let k = 0; k <= n; k++) {
     const s = total > 0 ? (total * k) / n : 0;
@@ -255,10 +257,10 @@ export function snapToSuperellipsoid(co: RV3, superR: number, midline: boolean):
   } else {
     const rinv = 1 / r;
     if (a === 0) {
-      if (b === 0) { x = 0; y = 0; z = Math.pow(c, rinv); }
-      else { x = 0; y = Math.pow(1 / (1 + Math.pow(c / b, r)), rinv); z = (c * y) / b; }
+      if (b === 0) { x = 0; y = 0; z = pow(c, rinv); }
+      else { x = 0; y = pow(1 / (1 + pow(c / b, r)), rinv); z = (c * y) / b; }
     } else {
-      x = Math.pow(1 / (1 + Math.pow(b / a, r) + Math.pow(c / a, r)), rinv);
+      x = pow(1 / (1 + pow(b / a, r) + pow(c / a, r)), rinv);
       y = (b * x) / a; z = (c * x) / a;
     }
   }
