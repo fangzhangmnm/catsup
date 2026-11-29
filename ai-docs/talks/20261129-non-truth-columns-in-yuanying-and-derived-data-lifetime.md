@@ -239,3 +239,39 @@
 | 元婴里面四样接 `DerivedData`、`Derived` 退役 | Fable 的统计说能接；**没批、没排号** |
 | 实例化物体的表的细账：留在它自己里面，还是基类加口 | **没定** |
 | 第 93 件原来报的合同（两栏、`keptCount`、`releaseUnasked()`、财政部的规则） | 照旧**没批**；等上面定了再回头 |
+
+## 第十一轮（看过统计之后定的；Claude Fable 5.2 记）
+
+**user**：
+
+- 「文件夹还是叫derived data，基类也放derived data里面，不需要分internal和middleware，因为123都是比较middleware的，只有行号反查是internal的」
+- 「partgraph, dependencygraph, instancedobjects unsavedassets接DerivedData进derived data文件夹，行号反查是核心机制留着，以后可以收到更核心里面。编辑态的列以后sunset，几个内部的应该和我们没关系」
+- 「基类加一个口，支持更细的变动，和我解释一下有多细，得设计一下」
+- 「然后DerivedList只能接DerivedData，只剩一个行号反查怎么办」
+- 「我会让下一个agent执行，我们今天就理清楚」
+- （Fable 答了之后）「不是已经互相import了吗」「哪张表，讲清楚」「行号反查不上 DerivedList，由 document 另外拿着。，这样derivedlist也应该简化，顺便改名，比如DerivedDataSubscribers」「为什么非要纠结承重不承重，这个区分到底为了什么。我想拿掉。」「93件不讨论，修好这个之后我会重估」「新的这个插入93，剩下的顺延」
+
+**Fable**：
+
+- import：现在是单向的（只有 `src/derived-data/` import `src/document-model/`，核过）；四样搬过去之后才互相 import，守卫要加一句。
+- 更细的变动现在有多细：`InstancedObjects`（一个根一张，每个 instance 一行）每次交 born / died（带死的时候摆的 asset）/ changed 三张清单，细到这张表的哪几行，不到列、不到格；null = 全部重来。
+- 基类的口的设计五条（细节的形状子类定；键配「细节」或「整份」；「整份」永远对；怎么并由子类说；子类在 patch 里报），外加两处选择（下游订阅时说明只要键；细度只到行）。
+- 行号反查：不上 `DerivedList`，document 另外拿着；对不对由容器自己的开发检查比。
+- 承重这条线原来只为「规矩只许问承重的表」那一条检查。
+
+## 状态（第十一轮之后，以这一张为准）
+
+| 事 | 状态 | 在上岸表 |
+|---|---|---|
+| 文件夹照旧叫 `src/derived-data/`，基类在里面，不分 internal / middleware | **拍了** | 第 93 件 |
+| `PartGraph`、`DependencyGraph`、`InstancedObjects`、`UnsavedAssets` 接 `DerivedData`、搬进 `src/derived-data/`；`Derived` 退役 | **拍了**；没做 | 第 93 件 |
+| 行号反查不上 `DerivedList`，document 另外拿着；以后可以收到更核心里面 | **拍了**（Fable 提的做法，user 接着说简化改名）；没做 | 第 93 件 |
+| `DerivedList` 只登记 `DerivedData`，简化、改名 | **拍了**；名字**没定**（user 举的例子 `DerivedDataSubscribers`） | 第 93 件 |
+| `loadBearing` 一栏和「规矩只许问承重的表」的检查 | **拍了：拿掉**（user「我想拿掉」） | 第 93 件 |
+| 基类加口支持更细的变动 | 要加**拍了**；设计（五条 + 两处选择）**没批** | 第 93 件 |
+| `discard` 一栏整个拿掉 | Fable 的读法，**没对过** | 第 93 件 |
+| `DerivedList` 上三种不是 `DerivedData` 的老行（编辑态的列、显示的两行）怎么过渡 | **没定** | 第 93 件 |
+| 派生数据的寿命（原来的第 93 件，现在第 94 件）：`keptCount`、`releaseUnasked()`、财政部的规则；行号反查走甲 | 甲**拍了**；别的 user：「93件不讨论，修好这个之后我会重估」 | 第 94 件 |
+| 自由建模编辑引擎的底座读反查：改成 iterator / 搬成通用 / 不动 | **没定**（第九轮提的，后面没再谈） | 没有号 |
+
+件号：第九、十轮里写的「第 93 件」是现在的第 94 件，「第 94 件」是现在的第 95 件（上岸表 11-29 第四次整理：新的一件插成第 93 件，原来的第 93–100 件顺延）。
