@@ -165,14 +165,6 @@ export declare class AssetWorkpiece {
     readonly history: History;
     /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
     readonly derived: DerivedDataSubscribers;
-    /** 不是 DerivedData、所以不上名单，由 document 另外拿着的几行（上岸表第 93 件；不是给上面用的口）：现在只有行号反查 RowReferrers
-     *  （编辑态的列那一行上岸表第 95 件退役了）。每行照老名单的样子：rebuild = 历史作废、全部扔掉时叫；snapshot / scratch = 两张照片，document 的开发检查比。 */
-    readonly _heldByDocument: readonly {
-        readonly name: string;
-        rebuild(): void;
-        snapshot(): Json;
-        scratch(): Json;
-    }[];
     /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
     readonly load: {
         asset(guid: Guid, doc: AssetDoc): void;
@@ -200,6 +192,9 @@ export declare class AssetWorkpiece {
     thingsWithRowReferrers(): Guid[];
     /** 放掉这一样东西的行号反查（它名下每张表的每个行号列建着的那一份）。没有一步开着才能叫（开着 = 抛）；没建着、东西不在 = 什么都不做。 */
     releaseRowReferrers(guid: Guid): void;
+    /** @internal 整个放掉（每样东西的）：document 在历史作废、全部扔掉时叫。有一步开着 = 什么都不做。
+     *  行号反查不是 DerivedData、不上名单，也没有可比的照片（内容对不对由容器自己的开发检查比），所以只有这一个动作（user 11-29：收成只剩「扔掉」）。 */
+    _releaseAllRowReferrers(): void;
     /** 大刀第十六刀第 2 节、第二十三刀第 2 节：开一本「哪些东西的哪里被写过」的账。want 说要哪几栏（至少一样）：
      *  json = JSON（保留的键上的不列）；tables = 表和表的说明；blob = 字节。没要的那几个容器不开账、不花钱。
      *  四个容器各开各的账，take 时按东西并起来；表名照 <GUID>/<domain> 翻成东西和 domain（只在这个文件里拼）。 */

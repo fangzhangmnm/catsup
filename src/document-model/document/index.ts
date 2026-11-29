@@ -9,7 +9,7 @@
 //   规矩从头查本身抛了 = onBroken 照样叫，problems 是 null、错放在 problemsError；这个错也进最后抛的 AggregateError（没人听 onBroken 也看得见）。
 //   edited 2026-11-25 by Claude Opus 5.5（第 3 段；第 4 段照统筹 11-25 改：原来查抛了就一个都叫不到，坏了反而没声音）
 // 规矩的 asks 那一格和「问的名字要在名单上」的检查 2026-11-29 整件删了（上岸表第 93 件；user：「规矩问的名字必须在名单上 删」）。
-//   行号反查不上名单（它不是 DerivedData；编辑态的列上岸表第 95 件退役了），由这里另外拿着（工件的 _heldByDocument）：历史作废时叫它们的 rebuild；devChecks 开着时每次发布之后和名单一起比。
+//   行号反查不上名单（它不是 DerivedData；编辑态的列上岸表第 95 件退役了）：历史作废、全部扔掉时这里顺手叫工件把它整个放掉；它没有照片，不进对拍。
 // 公共的对拍（第二十二刀第 3 节）：checkRules() = 规矩从头查；derived.photos() 转手名单的 photos()。devChecks 开着：每次发布之后（落定、取消、撤销、重做、
 //   发布一帧）把照片比一遍，有哪张表两张不一样、或者拍的时候抛了 = 抛（工件照它的规矩报成听的人的错）。edited 2026-11-25（第 3 段）
 // 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
@@ -127,7 +127,7 @@ export interface Document {
   readonly dependency: DepReads;
   readonly parts: PartReads;
   readonly file: Omit<CatsupFile, "workpiece">;
-  /** 派生数据的名单（转手 DerivedDataSubscribers），加上 document 另外拿着的那一行（行号反查：不是 DerivedData，不上名单；上岸表第 93 件）。
+  /** 派生数据的名单（转手 DerivedDataSubscribers）。元婴的行号反查不是 DerivedData，不在这张名单上、没有照片（上岸表第 93、95 件）。
    *  list / photos 两样都交、照名字排；photos = 每一行拍两张（第二十二刀第 3 节）。
    *  add（大刀第四十三刀）：肉身自己的派生数据建的时候登记进同一张名单（只收 DerivedData），devChecks 开着时每次发布照样比。 */
   readonly derived: {
@@ -137,7 +137,7 @@ export interface Document {
     add(derived: DerivedData<any, any>): () => void;   // eslint-disable-line @typescript-eslint/no-explicit-any
     /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。 */
     get(name: string): unknown;
-    /** 把留着的派生数据全部扔掉（上岸表第 94 件，user 2026-11-29「加」）：名单上每一样留着的每一份、加上 document 另外拿着的那几行（行号反查）。
+    /** 把留着的派生数据全部扔掉（上岸表第 94 件，user 2026-11-29「加」）：名单上每一样留着的每一份；元婴的行号反查顺手整个放掉（不进交回的结果）。
      *  下一次问到从头算；读的人看不出差别，只会慢（派生数据的前提二）——实例化物体的表里每一行的 id 会全部换，它的账交 null，照「全部重来」跟。
      *  和历史作废时做的是同一个动作，只是不查规矩、不叫 onBroken。哪一样抛了记下它的错、接着做下一样；交回每一样的结果（照名字排，error = null 是成了）。
      *  有一步开着时也能叫（行号反查那一行那时不动）。给公共乱走当验收用；平时没有人该叫它。 */
@@ -228,31 +228,18 @@ function finish(a: Assembly, file: CatsupFile): Document {
     }
   }
   a.ready = true;
-  // 开发检查（第二十二刀第 3 节）：每次发布之后把名单、和 document 另外拿着的那几行拍一遍、比一遍。挂在「这一次发布的全部订阅叫完之后」（大刀第四十六刀开头）。
+  // 开发检查（第二十二刀第 3 节）：每次发布之后把名单拍一遍、比一遍。挂在「这一次发布的全部订阅叫完之后」（大刀第四十六刀开头）。
   if (a.fileOpts.devChecks === true) aw._afterChanges((c) => comparePhotos(photosOf(aw), `devChecks after ${c.why}`));
   return new Doc(aw, file, a);
 }
 
 const byName = (x: { readonly name: string }, y: { readonly name: string }) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);
-/** 名单上的每一样，加上 document 另外拿着的那几行，照名字排，每行两张照片。 */
-function photosOf(aw: AssetWorkpiece): readonly DerivedDataPhoto[] {
-  const out: DerivedDataPhoto[] = [...aw.derived.photos()];
-  for (const h of aw._heldByDocument) {
-    let snapshot: Json | undefined, scratch: Json | undefined, error: unknown | null = null;
-    try { snapshot = h.snapshot(); scratch = h.scratch(); }
-    catch (e) { snapshot = scratch = undefined; error = e ?? new Error(`${h.name}: taking its photos threw ${String(e)}`); }
-    out.push(Object.freeze({ name: h.name, snapshot, scratch, error }));
-  }
-  return Object.freeze(out.sort(byName));
-}
-/** 名单上的每一样、加上 document 另外拿着的那几行：留着的全部扔掉。哪一样抛了记下、接着做；照名字排。 */
+/** 名单上的每一样，照名字排，每行两张照片。 */
+function photosOf(aw: AssetWorkpiece): readonly DerivedDataPhoto[] { return Object.freeze([...aw.derived.photos()].sort(byName)); }
+/** 名单上的每一样：留着的全部扔掉（哪一样抛了记下、接着做；照名字排）。元婴的行号反查不上名单，顺手整个放掉（它没有照片、不进交回的结果）。 */
 function rebuildAllOf(aw: AssetWorkpiece): readonly { readonly name: string; readonly error: unknown | null }[] {
-  const rebuilt: { readonly name: string; readonly error: unknown | null }[] = [...aw.derived.rebuildAll()];
-  for (const h of aw._heldByDocument) {
-    let error: unknown | null = null;
-    try { h.rebuild(); } catch (e) { error = e ?? new Error(`${h.name}: rebuild() threw ${String(e)}`); }
-    rebuilt.push(Object.freeze({ name: h.name, error }));
-  }
+  const rebuilt = [...aw.derived.rebuildAll()];
+  aw._releaseAllRowReferrers();
   return Object.freeze(rebuilt.sort(byName));
 }
 /** 每一行两张照片按结构一样（sameJson：字典不看键的先后，第二十三刀第 0 节）、拍的时候没抛；不是 = 抛，错里写清哪几行。 */
@@ -307,7 +294,7 @@ class Doc implements Document {
       close: () => f.close(),
     });
     this.derived = Object.freeze({
-      list: () => Object.freeze([...aw.derived.list(), ...aw._heldByDocument.map((h) => Object.freeze({ name: h.name, fault: null }))].sort(byName)),
+      list: () => Object.freeze([...aw.derived.list()].sort(byName)),
       photos: () => photosOf(aw),
       add: (derived: DerivedData<any, any>) => aw.derived.add(derived),   // eslint-disable-line @typescript-eslint/no-explicit-any
       rebuildAll: () => rebuildAllOf(aw),

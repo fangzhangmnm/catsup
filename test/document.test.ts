@@ -320,8 +320,8 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
     eq(heard.length, 1, "onBroken 叫了一次"); eq(gone.length, 0, "退订了的不叫");
     const b = heard[0];
     eq(b.who, "blobs"); assert(/test: this record cannot be swapped/.test(b.why), `why 带得出来（${b.why}）`);
-    eq(J(b.derived.map((t) => t.name)), J(["DependencyGraph", "Instances", "PartGraph", "RowReferrers", "TestBomb", "TestCounter", "UnsavedAssets"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在；文件库的 UnsavedAssets 第二十二刀起上名单）");
-    eq(J(b.derived.map((t) => t.error === null)), J([true, true, true, true, false, true, true]), "抛的那张记下了，别的重算成了");
+    eq(J(b.derived.map((t) => t.name)), J(["DependencyGraph", "Instances", "PartGraph", "TestBomb", "TestCounter", "UnsavedAssets"]), "名单上全部，照名字的先后（没交回给 document 的那两张也在；文件库的 UnsavedAssets 第二十二刀起上名单）");
+    eq(J(b.derived.map((t) => t.error === null)), J([true, true, true, false, true, true]), "抛的那张记下了，别的重算成了");
     eq((b.derived[4].error as Error).message, "test: bomb");
     eq(counted.n, 1, "数的那张正好重算了一次（排在抛的那张后面也照做）");
     eq(J(b.problems), "[]", "规矩从头查：没有问题"); eq(b.problemsError, null, "查成了");
@@ -353,7 +353,7 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
 describe("自带的三张登记单（上岸表第 93 件：规矩的 asks 和它的检查整件删了）", () => {
   it("装得起来；名单上四样派生数据，加上 document 另外拿着的行号反查", () => {
     const d = make();
-    eq(J(d.derived.list().map((x) => x.name)), J(["DependencyGraph", "Instances", "PartGraph", "RowReferrers", "UnsavedAssets"]));
+    eq(J(d.derived.list().map((x) => x.name)), J(["DependencyGraph", "Instances", "PartGraph", "UnsavedAssets"]));
     const STD = STANDARD_REGISTRATIONS.find((r) => r.name === "parts")!;
     eq(J(STD.rules!(() => { throw new Error("not asked here"); }).map((r) => r.name)), J(["part-guid-unique", "no-place-loop"]));
   });

@@ -8,8 +8,8 @@
 // 每个活着的角正好在一张活着的面的圈上；走不到的、被两张面走到的 = 认不出。交回的环和改之前一样。
 // 上岸表第 95 件（edited 2026-11-29 by Claude Fable 5.2；user：「角的边算起来确实很累，那么跟着存吧，当真相，不小气」）：真相多一列 corner.edge
 // （这个角起头的那条边，BMesh 的 BMLoop.e）。它对不对在这里查：圈上每个角都有、指着活着的边、那条边的两头正是这个角的点和下一个角的点。
-//   对不上 = 认不出，不替人改。边表自己的三条（每条活着的边有两头、两头是两个不同的活着的点；一对点最多一行边）不在 readMesh 里：
-//   切三角形用不到边表（user 11-28 对三角形的缓存定的：「不查」），所以单放在 edgeRowsProblem，谁要查谁叫（现在 = 显示，src/freeform/display.ts；原来在进编辑态时从真相建那一列的地方查）。
+//   对不上 = 认不出，不替人改。边表自己的三条（每条活着的边有两头、两头是两个不同的活着的点；一对点最多一行边）不在这里：
+//   读网格用不到它们，靠它们的只有自由建模的编辑引擎，归它（src/freeform/kernel/edge-rows.ts；user 11-29：「归管自由建模的的编辑引擎，它应该是这个几何的专家」）。
 import type { AssetReader, Guid } from "../../src/document-model/asset-workpiece/index.ts";
 import { POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../src/utilities/units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
 
@@ -114,30 +114,6 @@ function read(t: MeshTables): MeshRead {
   for (let c = 0; c < nC; c++) if (t.alive("corner", c) && onFace[c] < 0) return bad(`corner ${c} is on no face`);
   const corners = Int32Array.from(ring);
   return { kind: "mesh", rings: { start, corners } };
-}
-
-/** 边表自己的三条（上岸表第 95 件从「进编辑态时从真相建 corner.edge」的地方搬来；不在 readMesh 里，见文件头）：每条活着的边有两头、
- *  两头是两个不同的活着的点；一对点最多一行边。都过 = null；不过 = 原因。没有边表 = null。不抛。一趟随边数。 */
-export function edgeRowsProblem(t: MeshTables): string | null {
-  try {
-    if (!t.domains().includes("edge")) return null;
-    const info = t.columns("edge").find((c) => c.name === "point");
-    if (!info || info.width !== 2 || info.of !== "point") return "no edge.point";
-    const nP = t.rows("point"), nE = t.rows("edge"), ep = t.column("edge", "point"), eph = t.has("edge", "point");
-    const ok = (p: number): boolean => Number.isInteger(p) && p >= 0 && p < nP && t.alive("point", p);
-    const pair = new Map<number, number>();
-    for (let e = 0; e < nE; e++) {
-      if (!t.alive("edge", e)) continue;
-      if (eph && eph[e] === 0) return `edge ${e} has no endpoints`;
-      const a = ep[2 * e], b = ep[2 * e + 1];
-      if (!ok(a) || !ok(b)) return `edge ${e} has an endpoint that is not a live point`;
-      if (a === b) return `edge ${e} goes from point ${a} to itself`;
-      const key = a < b ? a * nP + b : b * nP + a, was = pair.get(key);
-      if (was !== undefined) return `points ${Math.min(a, b)} and ${Math.max(a, b)} have two edge rows (${was} and ${e})`;
-      pair.set(key, e);
-    }
-    return null;
-  } catch (e) { return `internal: ${e instanceof Error ? e.message : String(e)}`; }
 }
 
 /** 从 asset 那一层读的面和一个 GUID 拼出 MeshTables（原来显示里的 tablesOf 搬过来）。拼出来的东西只在这一次现算里用（表在这期间不许变），用完就扔。 */

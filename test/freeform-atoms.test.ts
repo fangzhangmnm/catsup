@@ -12,7 +12,8 @@ import { memoryFiles } from "../src/document-model/catsup-file/index.ts";
 import type { AssetReader, AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
-import { MESH_COLUMNS, edgeRowsProblem, meshTablesOf, readMesh, type MeshTables } from "../lib/mesh/index.ts";
+import { MESH_COLUMNS, meshTablesOf, readMesh, type MeshTables } from "../lib/mesh/index.ts";
+import { edgeRowsProblem } from "../src/freeform/kernel/edge-rows.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { adjacencyOf, type Adjacency } from "./freeform-adjacency-oracle.ts";
 import { openEditMesh, ATOMS, meshViewOrWhy, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
@@ -321,7 +322,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   });
 });
 
-// 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：corner.edge 是真相的第六列；它对不对由 lib/mesh 的 readMesh 说，边表自己的三条由 edgeRowsProblem 说。对不上 = 认不出，不替人改。
+// 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：corner.edge 是真相的第六列；它对不对由 lib/mesh 的 readMesh 说；边表自己的三条归编辑引擎（src/freeform/kernel/edge-rows.ts 的 edgeRowsProblem）。对不上 = 认不出，不替人改。
 describe("上岸表第 95 件：lib/mesh 查角起头的边", () => {
   // 手拼的一份：两个三角形共边 1–2。点 0..3；边 0:0-1 1:1-2 2:2-0 3:1-3 4:3-2；面 0 = 角 0,1,2（点 0,1,2），面 1 = 角 3,4,5（点 2,1,3）
   type Col = { width: number; type: string; of?: string; data: number[]; has?: number[] };
@@ -353,7 +354,7 @@ describe("上岸表第 95 件：lib/mesh 查角起头的边", () => {
     eq(why((t) => { t.corner.cols.edge.data[0] = 1; }), "corner 0: its edge 1 goes between points 1 and 2, not 0 and 1", "指着的边两头不是这个角的点和下一个角的点");
     eq(why((t) => { t.corner.cols.edge.type = "i32"; delete t.corner.cols.edge.of; }), "corner.edge is not a row-number column of edge", "不是行号列");
   });
-  it("边表自己的三条不在 readMesh 里（切三角形用不到边表），单放在 edgeRowsProblem：没有两头、一头不是活着的点、两头同一个点、一对点两行边", () => {
+  it("边表自己的三条不在 readMesh 里（读网格用不到），归编辑引擎的 edgeRowsProblem：没有两头、一头不是活着的点、两头同一个点、一对点两行边", () => {
     const edges = (change: (t: ReturnType<typeof base>) => void): string => { const t = base(); change(t); return String(edgeRowsProblem(tables(t))); };
     eq(edges(() => {}), "null", "对的一份");
     eq(edges((t) => { t.edge.rows = 6; t.edge.cols.point.data.push(0, 3); t.edge.cols.point.has = [1, 1, 1, 1, 1, 0]; t.edge.cols.point.data[10] = 0; t.edge.cols.point.data[11] = 0; }), "edge 5 has no endpoints");

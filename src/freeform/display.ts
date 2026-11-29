@@ -5,7 +5,7 @@
 // 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了，直接开底座（meshViewOrWhy：只查三圈的列在不在，读不懂的原因问从头建）。
 // 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：三角形读这份文档的三角形缓存（src/derived-data/tri-mesh），不再自己切。
 import type { AssetDoc, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
-import { edgeRowsProblem, meshTablesOf } from "../../lib/mesh/index.ts";
+import { meshTablesOf } from "../../lib/mesh/index.ts";
 import type { ShapeDisplay } from "../workpiece-view/scene-source.ts";
 import { displayGeometry, READ_COLUMNS } from "./display-geometry.ts";
 import { meshViewOrWhy } from "./kernel/edit-mesh-on-asset.ts";
@@ -27,9 +27,7 @@ export function openShapeDisplay(reader: AssetReader, tris: DerivedTriMeshes): S
     isShape,
     geometry(g: Guid) {
       if (!isShape(g)) return null;
-      // 上岸表第 95 件：边表自己的三条（有两头、两头是两个不同的活着的点、一对点最多一行边）显示自己问网格小库；不过 = 不画（原来不在编辑态时借底座顺手查）
-      const geo = meshTablesOf(reader, g);
-      const res = displayGeometry(geo, (reader.find(g, []) as AssetDoc | undefined)?.smooth_default, edgeRowsProblem(geo) ?? meshViewOrWhy(reader, g), tris.get(g));
+      const res = displayGeometry(meshTablesOf(reader, g), (reader.find(g, []) as AssetDoc | undefined)?.smooth_default, meshViewOrWhy(reader, g), tris.get(g));
       return res.kind === "drawn" ? res.geometry : null;
     },
     reads: Object.freeze({ tables: TABLES, keys: KEYS, selfKeys: SELF_KEYS }),

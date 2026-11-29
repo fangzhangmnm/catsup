@@ -130,7 +130,7 @@ export interface Document {
     readonly dependency: DepReads;
     readonly parts: PartReads;
     readonly file: Omit<CatsupFile, "workpiece">;
-    /** 派生数据的名单（转手 DerivedDataSubscribers），加上 document 另外拿着的那一行（行号反查：不是 DerivedData，不上名单；上岸表第 93 件）。
+    /** 派生数据的名单（转手 DerivedDataSubscribers）。元婴的行号反查不是 DerivedData，不在这张名单上、没有照片（上岸表第 93、95 件）。
      *  list / photos 两样都交、照名字排；photos = 每一行拍两张（第二十二刀第 3 节）。
      *  add（大刀第四十三刀）：肉身自己的派生数据建的时候登记进同一张名单（只收 DerivedData），devChecks 开着时每次发布照样比。 */
     readonly derived: {
@@ -145,7 +145,7 @@ export interface Document {
         add(derived: DerivedData<any, any>): () => void;
         /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。 */
         get(name: string): unknown;
-        /** 把留着的派生数据全部扔掉（上岸表第 94 件，user 2026-11-29「加」）：名单上每一样留着的每一份、加上 document 另外拿着的那几行（行号反查）。
+        /** 把留着的派生数据全部扔掉（上岸表第 94 件，user 2026-11-29「加」）：名单上每一样留着的每一份；元婴的行号反查顺手整个放掉（不进交回的结果）。
          *  下一次问到从头算；读的人看不出差别，只会慢（派生数据的前提二）——实例化物体的表里每一行的 id 会全部换，它的账交 null，照「全部重来」跟。
          *  和历史作废时做的是同一个动作，只是不查规矩、不叫 onBroken。哪一样抛了记下它的错、接着做下一样；交回每一样的结果（照名字排，error = null 是成了）。
          *  有一步开着时也能叫（行号反查那一行那时不动）。给公共乱走当验收用；平时没有人该叫它。 */

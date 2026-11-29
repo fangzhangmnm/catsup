@@ -199,7 +199,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     void track;
     walkDocument({ make: maker, seeds: [56], steps: 0, opening: OPENING, script, roundTripEvery: 4 });
     eq(doc !== null, true, "ran");
-    const still = [...seen].filter(([k, v]) => v.size < 2 && k !== "RowReferrers")   /* RowReferrers 没有可比的照片（两张都是 null；对不对由容器自己的开发检查比） */.map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
+    const still = [...seen].filter(([k, v]) => v.size < 2).map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
     eq(still.join("\n"), "", "rows on the list that never changed during the run");
   });
   // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（src/document-model/catsup-file/file.ts:117，什么都没写）——

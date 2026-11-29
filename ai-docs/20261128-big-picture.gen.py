@@ -194,7 +194,7 @@ READ = [
 MIDDLE = [
     dict(status="green", title="名单：派生数据都登记在这", span=1.3, where="src/derived-data/subscribers.ts（DerivedDataSubscribers），基类 base.ts",
          body=["登记的就是派生数据本身（继承基类 DerivedData 的才收）。每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把每一样留着的全部扔掉。不进文件。"],
-         more=["行号反查不是派生数据，不上名单，由 document 另外拿着（历史作废、全部扔掉时叫得到它）。显示交给引擎的那一份、选中的标记暂时不上名单，等它们接基类。"]),
+         more=["行号反查不是派生数据，不上名单、没有照片；历史作废、全部扔掉时 document 顺手叫工件把它整个放掉。显示交给引擎的那一份、选中的标记暂时不上名单，等它们接基类。"]),
     dict(status="green", title="部件图、依赖图、实例化物体的表、没存的清单", where="src/derived-data/part-graph、dependency-graph、instanced-objects、unsaved-assets",
          body=["元婴里面原来手写的四样，现在都继承基类：问到才算、才照账补。摆不出圈那条规矩问部件图；实例表的细账（哪几行生了、死了、变了）留在它自己里面。"]),
     dict(status="green", title="三角形的缓存", where="src/derived-data/tri-mesh 2 个 290 行",

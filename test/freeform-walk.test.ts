@@ -4,6 +4,7 @@
 import { describe, it, eq, assert, todo } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
+import { edgeRowsProblem } from "../src/freeform/kernel/edge-rows.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { walkDocument, deepLook, CANCEL_CODES, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
@@ -37,6 +38,8 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
     if (!d.reader.table(g, "point")) continue;
     const m = readMesh(meshTablesOf(d.reader, g));
     if (m.kind === "unreadable") unreadable.push(`${g}: ${m.detail}`);
+    const er = edgeRowsProblem(meshTablesOf(d.reader, g));   // 上岸表第 95 件：边表自己的三条归编辑引擎，两步之间要成立；产品里没人查，乱走在这里对账
+    if (er !== null) unreadable.push(`${g}: ${er}`);
     faces = Math.max(faces, d.reader.table(g, "face")?.end ?? 0);
   }
 } });

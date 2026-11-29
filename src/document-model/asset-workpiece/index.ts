@@ -571,9 +571,6 @@ export class AssetWorkpiece {
   readonly history: History;
   /** 大刀第十七刀第 1 节：接在这个工件上的算出来的表的名单（表建的时候自己登记）。工件只拿着，不叫里面的任何东西。 */
   readonly derived = new DerivedDataSubscribers();
-  /** 不是 DerivedData、所以不上名单，由 document 另外拿着的几行（上岸表第 93 件；不是给上面用的口）：现在只有行号反查 RowReferrers
-   *  （编辑态的列那一行上岸表第 95 件退役了）。每行照老名单的样子：rebuild = 历史作废、全部扔掉时叫；snapshot / scratch = 两张照片，document 的开发检查比。 */
-  readonly _heldByDocument: readonly { readonly name: string; rebuild(): void; snapshot(): Json; scratch(): Json }[];
   /** 打开文件时放进去：不是一步，不进历史，不换戳，不发布；JSON 那一份往每本开着的账记一笔「整个加」。有一步开着 = 抛。 */
   readonly load: {
     asset(guid: Guid, doc: AssetDoc): void;
@@ -712,18 +709,6 @@ export class AssetWorkpiece {
         inner.notes.load(guid, notes as Json);
       },
     });
-    const held: { readonly name: string; rebuild(): void; snapshot(): Json; scratch(): Json }[] = [];
-    // 容器的行号反查（谁指着这一行）不上名单（上岸表第 93 件，2026-11-29 Claude Fable 5.2；user：「行号反查不上 DerivedList，由 document 另外拿着」）：
-    //   它是容器在写的路上维护的索引，不是继承 DerivedData 的派生数据。哪一样东西的被问到就建、建了就留着；什么时候放由上面说（releaseRowReferrers；
-    //   上岸表第 95 件：元婴不再认识「编辑态」，原来「只给在编辑态的留着」那条放法和对它的检查没有了）。
-    //   它对不对由容器自己的开发检查比，这一行没有可比的照片（两张都是 null）；留在这里是为了历史作废、全部扔掉时叫得到它。
-    held.push(Object.freeze({
-      name: "RowReferrers",
-      rebuild: (): void => { if (!this.#wp.open) inner.tables._revDropWhere(() => true); },
-      snapshot: (): Json => null,
-      scratch: (): Json => null,
-    }));
-    this._heldByDocument = Object.freeze(held);
   }
 
   /** 门：交回原因 = 不让，null = 让。只拦算改过的（写，和改过的那一条历史的撤销重做）。
@@ -758,7 +743,7 @@ export class AssetWorkpiece {
   get busy(): boolean { return this.#wp.open !== null; }
   // ---- 行号反查的放法（上岸表第 95 件，2026-11-29 Claude Fable 5.2；user：「由壳来说」、放法选的是「壳每次对齐时放掉别的」） ----
   // 容器的行号反查（谁指着这一行）大约和一样东西的真相一样大。被问到就建、建了就留着；工件不知道哪一样还用得着，所以放不放由上面说：
-  //   问「现在哪几样东西建着」、说「放掉这一样的」。放了只是下次问到重建，答案不变。历史作废、全部扔掉时整个放掉（_heldByDocument 那一行）。
+  //   问「现在哪几样东西建着」、说「放掉这一样的」。放了只是下次问到重建，答案不变。历史作废、全部扔掉时整个放掉（_releaseAllRowReferrers，document 叫）。
   /** 现在哪几样东西建着行号反查（照 GUID 排，不重）。代价 = 挂着的行号列的列数。 */
   thingsWithRowReferrers(): Guid[] {
     const out = new Set<Guid>();
@@ -771,6 +756,9 @@ export class AssetWorkpiece {
     needGuid(guid, "releaseRowReferrers");
     this.#in.tables._revDropWhere((t) => parseTableName(t)?.guid === guid);
   }
+  /** @internal 整个放掉（每样东西的）：document 在历史作废、全部扔掉时叫。有一步开着 = 什么都不做。
+   *  行号反查不是 DerivedData、不上名单，也没有可比的照片（内容对不对由容器自己的开发检查比），所以只有这一个动作（user 11-29：收成只剩「扔掉」）。 */
+  _releaseAllRowReferrers(): void { if (!this.#wp.open) this.#in.tables._revDropWhere(() => true); }
   // 内置列删不掉（user 2026-11-28）。整张表拿掉走 removeTable，不经过这里。
   //   上岸表第 95 件：原来同一处的「不在编辑态不能改拓扑」的闸退役了（user 11-29：「不在编辑态不能改拓扑这个闸到时候可以sunset」）。
   #builtinColumnGate(w: ArraysWriteSite, what: string): void {

@@ -411,7 +411,7 @@ export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
 }
 
 /** 只读的读，交回读不懂的原因（显示用）：六列缺了 = 原因那一句。底座开的时候不整份查：圈和角起头的边认不认得出，显示从三角形的缓存那里知道（它问 readMesh）；
- *  边表自己的三条显示自己问 lib/mesh 的 edgeRowsProblem（src/freeform/display.ts）。 */
+ *  边表自己的三条（./edge-rows.ts）读的人用不到，这里和显示都不查。 */
 export function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string {
   const o = openTableBase(r, g, null);
   return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : o.detail;
