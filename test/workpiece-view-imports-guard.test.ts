@@ -38,7 +38,7 @@ const ELSEWHERE = ["src", "tools", "lib"];
 /** 往外的：新的线里的文件 → 线外的目标。组名 = 登记册的那一行：是什么 · 两头 · 去向。 */
 const OUT: Record<string, readonly string[]> = {
   "#3 喂引擎的那一头 · 工件 ↔ 引擎的接口（src/minccino/contract/scene-source.ts）· 去向：正经的接缝，留着": [
-    "src/freeform/display-geometry.ts → src/minccino/contract/scene-source.ts",   // 大刀第四十七刀：同一条 import，文件搬进自由建模（认识网格的读法归模块）
+    // 上岸表第 96 件（2026-11-29 Claude Fable 5.2）：交给显示的三角形和线搬进派生数据、样子自己定，不再 import 引擎的接口，原来 src/freeform/display-geometry.ts 的那一条没了
     "src/workpiece-view/scene-source.ts → src/minccino/contract/scene-source.ts",
     // 大刀第三十九刀：产品的总接线 new 渲染器、递帧（标记、叠加层的类型），和开发页 scripts/engine-view/main.ts 同一个角色
     "src/app/boot.ts → src/minccino/overlay/index.ts",
@@ -60,7 +60,7 @@ const OUT: Record<string, readonly string[]> = {
   ],
   // #6（老的自由建模内核：kernel-bridge.ts 和命令表引老内核的三条）2026-11-28 整组拿掉：合并点、溶解换到新的底层动作之后，新的线里没有文件再 import src/mesh/（上岸表第 14 件前一半）。
 };
-const PIN_OUT = 12;   // 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 src/utilities/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/interface/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/interface/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 11;   // 上岸表第 96 件：显示的几何不再 import 引擎的接口，12 → 11。 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 src/utilities/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/interface/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/interface/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
@@ -349,13 +349,15 @@ const VIEW_EXITS: Record<string, "type" | "any"> = {
   "src/document-model/expansion/index.ts": "any",
   "src/minccino/contract/scene-source.ts": "any",
   "src/derived-data/placements/index.ts": "any",   // 上岸表第 79 件：摆放表（哪几行画、每份几何摆在哪几行）
+  "src/derived-data/of-document.ts": "any",   // 上岸表第 96 件：这份文档交给显示的三角形和线怎么拿（第一次问才开）
+  "src/derived-data/display-geometry/index.ts": "type",   // 上岸表第 96 件：交给显示的三角形和线（派生数据；显示入口订阅它）
   "src/minccino/contract/stream.ts": "type",     // 大刀第三十二刀：转接引块流的类型（过渡用）
   "src/minccino/contract/geometry.ts": "type",   // 大刀第三十二刀：转接引 Vec3 / Xform12（过渡用）
   "src/format/triangulate.ts": "any",
   "lib/mesh/index.ts": "any",
 };
 /** 出自己文件夹的 import 一共几行：只许降（降了一起改小）。 */
-const PIN_VIEW_OUT = 4;   // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）3 → 4：显示入口读摆放表（src/derived-data/placements）——「哪几行画」不再自己判（drawn.ts 删了），多一个出口；user 11-29 定了显示、吸附、拾取都读它。 大刀第四十七刀 7 → 3：切好的网格、显示用的几何、吸附对象搬进 src/freeform，显示那一层不再引 lib/mesh / format / minccino 那几行。 大刀第三十三刀 10 → 7：转接删了。大刀第三十二刀 7 → 10：转接引 scene-source / stream / geometry 三行（过渡用）。第三十一刀戊 8 → 7：mirror.ts 搬去 test/。之前：大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
+const PIN_VIEW_OUT = 6;   // 上岸表第 96 件（2026-11-29 Claude Fable 5.2）4 → 6：显示入口不再照名字从 document.derived.get 拿「形状怎么画」（那条路不留 import，所以以前不占数），改成直接读派生数据「交给显示的三角形和线」——多两个出口（怎么拿、它的类型）。 上岸表第 79 件（2026-11-29 Claude Fable 5.2）3 → 4：显示入口读摆放表（src/derived-data/placements）——「哪几行画」不再自己判（drawn.ts 删了），多一个出口；user 11-29 定了显示、吸附、拾取都读它。 大刀第四十七刀 7 → 3：切好的网格、显示用的几何、吸附对象搬进 src/freeform，显示那一层不再引 lib/mesh / format / minccino 那几行。 大刀第三十三刀 10 → 7：转接删了。大刀第三十二刀 7 → 10：转接引 scene-source / stream / geometry 三行（过渡用）。第三十一刀戊 8 → 7：mirror.ts 搬去 test/。之前：大刀第二十七刀甲 7 → 8：显示两个文件各 import lib/mesh 一行，display-geometry 不再 import asset 那一层的类型
 
 /** f 里每一条 import / export … from、import()、裸 import：去向（照 f 的位置解开）+ 是不是只要类型。 */
 function importsOf(f: string, src: string): { to: string; typeOnly: boolean }[] {
@@ -550,7 +552,7 @@ function ffBad(f: string, src: string): string[] {
   for (const { to } of importsOf(f, src)) {
     if (!to.startsWith(FF + "/")) continue;
     if (to !== FF_ENTRY) out.push(`${f} → ${to}：模块之外只许 import ${FF_ENTRY}`);
-    else if (!FF_IMPORTERS.has(f)) out.push(`${f} → ${to}：只有 boot / 开发页 / 命令清单脚本可以 import 模块（显示、吸附照名字从 document.derived.get 拿）`);
+    else if (!FF_IMPORTERS.has(f)) out.push(`${f} → ${to}：只有 boot / 开发页 / 命令清单脚本可以 import 模块（显示、吸附读派生数据，不认识编辑引擎）`);
   }
   if (f.startsWith("src/")) {   // 第 ④ 步后一半（手柄定「甲」、挪 / 转 / 缩搬进模块）之后没有例外了
     // 上岸表第 63 件（2026-11-28 Claude Fable 5.2）：派生数据的做法（src/derived-data/）读真相要问网格小库，放过；按点边面角直接读表照旧不许（经网格小库的 meshTablesOf 读）
@@ -565,7 +567,7 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
     eq(all.flatMap((f) => ffBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "模块的边");
   });
   it("对照：深一层的 import、不在名单上的人 import 入口、src 里引 lib/mesh、按点边面角读表都点得出来；入口、名单上的人放得过（底座的手柄不再放过）", () => {
-    eq(ffBad("src/view/x.ts", `import { openShapeDisplay } from "../freeform/display.ts";`).length, 1);
+    eq(ffBad("src/view/x.ts", `import { FREEFORM_REGISTRATION } from "../freeform/commands.ts";`).length, 1);
     eq(ffBad("src/systems/snap/x.ts", `import { FREEFORM } from "../../freeform/index.ts";`).length, 1);
     eq(ffBad("src/interface/tools/base.ts", `import type { MeshView } from "../../freeform/kernel/edit-mesh.ts";`).length, 1);
     eq(ffBad("src/systems/pick/x.ts", `import { meshTablesOf } from "../../../lib/mesh/index.ts";`).length, 1);
@@ -644,5 +646,40 @@ describe("第五十二刀：实例化物体的 id 只在内存里（施工单第
     const bad = [...fixed, ...cmd].flatMap((f) => instanceIdHits(f, fs.readFileSync(f, "utf8")));
     eq(bad.join("\n"), "", "这些地方带路（从根下来的部件 GUID），不带 instance id；拾取拿到 id 当场换成路");
     eq(instanceIdHits("x.ts", ["const a: InstanceId = 1;", "// InstanceIds 不算", "myInstanceId"].join("\n")).join("；"), "x.ts:1: 出现了 InstanceId", "对照：整词才算");
+  });
+});
+
+// 上岸表第 96 件（2026-11-29 Claude Fable 5.2；user 11-28：「编辑和显示尽量不相互依赖，只读元婴和derived data」「显示用的几何不应该归自由建模引擎管」）。
+// 编辑引擎和读的系统之间断开：src/freeform 里除了工具（src/freeform/tools/）和入口（index.ts：它把工具交出去），
+//   不 import 读的系统（显示入口、吸附、拾取、选区）、渲染引擎、画风、相机和最上面那一层、派生数据目录。
+//   反过来「派生数据目录不 import 任何一家系统」由上面第 63 件那一组管（ddBad）。
+const FF_NOT = ["src/systems", "src/workpiece-view", "src/minccino", "src/look", "src/view", "src/interface", "src/derived-data", "src/app", "src/controller"];
+function ffInnerBad(f: string, src: string): string[] {
+  if (f.startsWith("src/freeform/tools/") || f === FF_ENTRY) return [];
+  return importsOf(f, src).flatMap(({ to }) => (FF_NOT.some((m) => to === m || to.startsWith(m + "/")) ? [`${f} → ${to}`] : []));
+}
+describe("上岸表第 96 件：编辑引擎和读的系统断开；交给显示的三角形和线是派生数据", () => {
+  it("src/freeform 里除了工具和入口，不 import 读的系统、渲染引擎、画风、相机、最上面那一层、派生数据目录", () => {
+    const fs_ = [...files(FF)];
+    eq(fs_.length > 0, true, `${FF} 不在了：这一组一起删`);
+    eq(fs_.flatMap((f) => ffInnerBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "编辑引擎只读元婴和脚下的小库");
+    const entry = fs.readFileSync(FF_ENTRY, "utf8").replace(/^\s*\/\/.*$/gm, "");
+    eq(/derived-data|derived\s*\(/.test(entry), false, "自由建模的注册单不建派生数据（它们不经注册单：src/derived-data/of-document.ts）");
+  });
+  it("交给显示的三角形和线住在派生数据里：样子不认识任何一种几何、不 import 画的引擎；编辑引擎和显示入口里不再有它的做法", () => {
+    eq(fs.existsSync("src/derived-data/display-geometry/from-mesh.ts"), true, "多边形网格怎么变成它的做法住在样子旁边");
+    eq(/from-mesh/.test(fs.readFileSync("src/derived-data/display-geometry/index.ts", "utf8").replace(/^\s*\/\/.*$/gm, "")), false, "样子本身不 import 做法");
+    eq(fs.existsSync("src/freeform/display-geometry.ts"), false); eq(fs.existsSync("src/freeform/display.ts"), false);
+    const view = fs.readFileSync("src/workpiece-view/scene-source.ts", "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+    eq(/subscribeChanges\s*\(\s*\{|AssetTouched|ShapeDisplay/.test(view), false, "显示入口不在元婴上开账、不替显示的几何记「哪几份要重拿」：它订阅派生数据");
+    const mesh = fs.readFileSync("src/derived-data/display-geometry/from-mesh.ts", "utf8").replace(/^\s*\/\/.*$/gm, "");
+    eq(/freeform|MeshView|referrers/.test(mesh), false, "做法不开编辑引擎的底座、不问元婴的反查（角起头的边直接读真相那一列）");
+  });
+  it("对照：编辑引擎里面 import 派生数据、吸附、引擎的接口都点得出来；工具和入口放得过", () => {
+    eq(ffInnerBad("src/freeform/kernel/x.ts", `import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";`).length, 1);
+    eq(ffInnerBad("src/freeform/x.ts", `import type { PoolGeometry } from "../minccino/contract/scene-source.ts";`).length, 1);
+    eq(ffInnerBad("src/freeform/ops/x.ts", `import { openSnapCache } from "../../systems/snap/cache.ts";`).length, 1);
+    eq(ffInnerBad("src/freeform/tools/x.ts", `import type { Tool } from "../../interface/tools/tool.ts";`).length, 0);
+    eq(ffInnerBad("src/freeform/kernel/x.ts", `import { hypot } from "../../utilities/exact-math/index.ts";`).length, 0);
   });
 });

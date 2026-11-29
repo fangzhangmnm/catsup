@@ -38,6 +38,7 @@ import "./document.test.ts";   // 大刀第二十一刀测试：document 的装�
 import "./document-walk.test.ts";   // 大刀第二十二刀测试第 3、4、5 条：公共的对拍底座（test/document-walk-kit.ts）和开发检查（2026-11-25 Opus）
 import "./adversarial-scene.test.ts";   // 第五十六刀：对抗性的场景（写死的场景 + 攻击清单，照剧本走公共底座；2026-11-27 Opus）
 import "./placements.test.ts";   // 上岸表第 79 件：摆放表（哪几行画、能不能选）和吸附的世界（2026-11-29 Fable）
+import "./mesh-reads-without-freeform.test.ts";   // 上岸表第 96 件的验收：不登记自由建模的文档里摆一个方块，画得出、吸得到、点得中（2026-11-29 Fable）
 import "./screen-index.test.ts";   // 上岸表第 80 件：屏幕索引进派生数据（2026-11-29 Opus）
 import "./exact-math.test.ts";   // 弥补刀第三段：处处一样的数学小库（第六节第 17–19 条；2026-11-21 Opus）
 import "./exact-math-switch.test.ts";   // 第六刀之五：数学小库的开关（施工单 ai-docs/20261121-knife6e-math-switch-boxing-workorder.md 第五节第 20–24 条；2026-11-21 Opus）

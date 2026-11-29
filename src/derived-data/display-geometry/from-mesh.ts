@@ -1,43 +1,38 @@
-// src/workpiece-view/display-geometry.ts —— 第六刀第二段：一份自由建模的几何 → 交给引擎的三角形和线（读列，现算，不带颜色）。
-// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀）。规矩照 ai-docs/20261121-knife6-display-rewrite-workorder.md 第三节；
-// 老的那条线（面和边的记录、扇内法线、平滑判定）是标准答案，只在测试里对数，这里一行都不 import。切三角归中层的面几何（算法在几何算法小库 src/utilities/geometry，上岸表第 62 件）。
-// 大刀第十一刀第 2 节（2026-11-23，Claude Opus 5.5，Catsup小弟）：函数体不动，只换读数据的口——读的那几样写成这个文件自己的只读接口 DisplayTables
-//   （上一代的几何形状上正好合它，对着老内核对数的测试原样能跑），tablesOf 从 asset 那一层的读的面和一个 GUID 拼出它；READ_COLUMNS = 它读哪几列。
-// 大刀第二十四刀第 2 节（2026-11-25，Claude Opus 5.5）：corner.point、edge.point 要是行号列、指着 point（列交出 of）；不是 = 读不懂。面的角那一段第二十七刀换了。
-// 大刀第二十六刀（2026-11-26，Claude Opus 5.5）：行号列一律可以空着；活着的角 / 边那一格空着 = 读不懂。
-// 大刀第二十七刀甲（2026-11-26，Claude Opus 5.5）：每张面的角从 lib/mesh 的 readMesh 拿（它是唯一说认不认得出、每张面的角照先后是哪几个的地方）；
-//   这里不再有自己的表接口和 tablesOf（换成 MeshTables、meshTablesOf），也不读面和角之间那几列。别的算法（法向、扇、线）没动。
-// 现算的邻接（返回之后一样都不留）：每个环上位置往下一个角的那条边（Int32Array，环上位置数）；「两个点 → 边」一张数字键的 Map；
-// 每条边挨着的面（两趟：先数、再填，CSR 两条 Int32Array）；每张面的法向（Float64Array，面数 × 3）。一趟跟着点、角、边的个数走。
-// 大刀第三十三刀（2026-11-26，Claude Opus 5.5）：多交两个行号的对照——tris.face（每个三角形来自哪张面）、lines.edge（每段线来自哪条边；补出来的 = -1）。
-// 大刀第三十六刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切三角那一半拆成单独的一份（第六十一刀丙删了），吸附的「吸附对象」src/systems/snap/shape.ts 也从这一份出——点得中、吸得到的 = 画出来的；
-//   displayGeometry 只在它上面加扇内法向和线。顺手写紧，一万张面的球算一次 40.0 → 35.1 ms（中位数）。
-// 大刀第四十四刀（2026-11-26，Claude Opus 5.5，Catsup小弟）：切好的一份照戳留在 document 的名单上，显示和吸附对象都读它（第六十一刀丙删了，换成 MeshRead）；
-//   displayGeometry 不再自己切，切好的那一份由调的人递进来。留着的是普通数据：藏没藏从函数改成算好的数组（hideFace / hideEdge，一格一个 0 / 1）。
-// 第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5，Catsup小弟；设计 ai-docs/20261127-freeform-read-side-design.md）：显示改成流——不再要切好的那一份（删了），
-//   自己那套邻接（两个点 → 边的 Map、环上位置 → 边、边 → 面）换成名单上照戳留着的 MeshRead 里的成批数组（mesh-read.ts）；三角形和法向问中层（kernel/face-geometry.ts 的
-//   faceTriangles / faceNormal，对着底座的读 MeshView）；位置、标记、藏没藏当场读表。和改之前画出来不一样的只有设计第六节那一处：四边形、凸的多边形固定从第一个角扇（凹的才换）。
-//   每次算完不留：位置换成米、每个环上位置的点、每张面的三角形，都是这一趟里的草稿。
-// 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点的位置（米）、每张面的一圈、法向、三角形不再自己算，读三角形的缓存（src/derived-data/tri-mesh，和吸附对象同一份）；
-//   这里只剩显示自己的事：藏没藏、扇内法向（平滑）、照材质分段、线。三角形的绕向由切面的函数保证，这里不再对调。
-// 第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：MeshRead 退了——直接开底座（MeshView），只查真相六列在不在（上岸表第 95 件：corner.edge 成了真相，原来「原因问从头建」那一句没有了）。
-//   每张面的一圈角 = view.ringCorners；环上位置的边 = 角起头的那条边（corner.edge；面上的每条边边表里都有一行，所以没有「补出来的边」了）；
-//   边挨着的面 = 这一趟里照环上位置数两趟（CSR，照面的行号升序，同改之前）。边上的结构毛病（两头空着、指着死点）由工件自带的行号规矩和编辑引擎自己管（src/freeform/kernel/edge-rows.ts），这里不查。
-import type { PoolGeometry } from "../minccino/contract/scene-source.ts";
-import { MESH_COLUMNS, markerOf, type MeshTables } from "../../lib/mesh/index.ts";   // markerOf：上岸表第 64 件搬到网格小库（吸附对象也用）
-import type { MeshView } from "./kernel/edit-mesh.ts";
-import type { DerivedTriMesh } from "../derived-data/tri-mesh/index.ts";
-import { acos, cos, hypot } from "../utilities/exact-math/index.ts";
+// src/derived-data/display-geometry/from-mesh.ts —— 多边形网格（自由建模的那一种表）怎么变成交给显示的三角形和线（样子的定义 = ./index.ts）。
+// created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀；原来是 src/workpiece-view/display-geometry.ts，大刀第四十七刀搬进 src/freeform/display-geometry.ts）。之前每一刀改了什么在 git 历史里。
+// 上岸表第 96 件（edited 2026-11-29 by Claude Fable 5.2；user 11-28：「显示用的几何不应该归自由建模引擎管」）：搬出编辑引擎，和样子本身住同一个目录。算法没改。
+//   不再开编辑引擎的底座：「这个角起头的是哪条边」是真相的一列（corner.edge，上岸表第 95 件），直接读；它对不对由三角形的缓存那一头的 readMesh 查过。
+//   只读元婴的真相（经网格小库 lib/mesh 的 meshTablesOf）、这样东西的 property smooth_default、三角形的缓存。不 import src/freeform、画的引擎、任何一家系统。
+// 这里只剩显示自己的事：藏没藏、扇内法向（平滑）、照材质分段、线。点在哪、每张面的一圈、面法向、三角形读三角形的缓存（和吸附对象同一份；绕向由切面的函数保证）。
+// 每条边被哪几个圈上位置走过（同一张面走两次算两次，藏着的面也算）：这一趟里沿每张面的圈数出来的局部变量（两趟，CSR），算完就丢。
+//   user 11-29（上岸表第 96 件开工时问过三个问题）：留着当局部变量，不问元婴的反查、不进三角形的缓存——它只是 corner.edge 这一列照边重新分一下组，
+//   活不过这一次计算；问反查 = 每份画着的几何都常驻一份，比沿圈数一遍贵（「我倾向局部变量，省内存」）。
+// 什么算读不懂（交回原因，不抛）：三角形的缓存说读不懂；smooth_default 的样子不对；角起头的边那一格不指着边表里的一行；太大。
+import type { AssetDoc, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
+import { MESH_COLUMNS, markerOf, meshTablesOf, type MeshTables } from "../../../lib/mesh/index.ts";
+import type { DerivedTriMesh } from "../tri-mesh/index.ts";
+import { acos, cos, hypot } from "../../utilities/exact-math/index.ts";
+import type { DisplayGeometry, DisplayGeometryFrom } from "./index.ts";
 
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
-export const READ_COLUMNS: readonly string[] = Object.freeze([
+const READ_COLUMNS: ReadonlySet<string> = new Set([
   ...MESH_COLUMNS,
   "edge.sharp_edge", "edge.smooth", "edge.soft", "edge.hide_edge", "edge.uv_seam", "face.hide_poly", "face.material_slot",
 ]);
 
-export type DisplayResult =
-  | { readonly kind: "drawn"; readonly geometry: PoolGeometry }
-  | { readonly kind: "unreadable"; readonly detail: string };
+const DOMAINS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]);
+/** 这份做法读的 property。 */
+export const MESH_DISPLAY_GEOMETRY_KEYS: ReadonlySet<string> = new Set(["smooth_default"]);
+/** 账上这样东西的表和说明写过的地方，这份做法读的有没有被写到：四张表整张换 / 加删行 / 列有增删、读的那几列、表的说明。 */
+function meshTouched(a: AssetTouched): boolean {
+  if (a.notes) return true;
+  for (const [domain, t] of a.tables) {
+    if (!DOMAINS.has(domain)) continue;
+    if (t.whole || t.rows || t.columnsChanged) return true;
+    for (const c of t.columns) if (READ_COLUMNS.has(`${domain}.${c}`)) return true;
+  }
+  return false;
+}
 
 /** 没写 smooth_default = 老的默认：全部是棱（src/mesh/mesh-kernel.ts SMOOTH_DEFAULT_NEW = { hard, 30 }；读的门口 format/migrate/mesh.ts「老文件 = 全是棱」）。 */
 const DEFAULT_SMOOTH = { mode: "hard" as const, angle: 30 };
@@ -47,21 +42,22 @@ const QUIET = 10;
 const MAX_CELLS = 1 << 27;
 const FAN_STEPS = 256;
 
-const bad = (detail: string): { readonly kind: "unreadable"; readonly detail: string } => ({ kind: "unreadable", detail });
 const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** geo = 一个自由建模的 asset 的几何；smoothDefault = 它的 property smooth_default，原样给；view = 同一样东西的底座的读（kernel/edit-mesh-on-asset.ts meshViewOrWhy；
- *  读不懂 = 原因那一句）；tris = 同一样东西此刻的三角形缓存（src/derived-data/tri-mesh；读不懂 = 原因那一句）。不抛：什么毛病都交回 unreadable。 */
-export function displayGeometry(geo: MeshTables, smoothDefault: unknown, view: MeshView | string, tris: DerivedTriMesh | string): DisplayResult {
-  try { return compute(geo, smoothDefault, view, tris); } catch (e) {
+/** 一样东西 → 交给显示的那一份；读不懂 = 原因那一句。不抛：什么毛病都交回原因。 */
+function meshDisplayGeometry(reader: AssetReader, asset: Guid, tris: DerivedTriMesh | string): DisplayGeometry | string {
+  try { return compute(meshTablesOf(reader, asset), (reader.find(asset, []) as AssetDoc | undefined)?.smooth_default, tris); } catch (e) {
     // 照规矩走不到这里（下面每一样先查过）；真走到了也不往外抛，交回读不懂、说是什么
-    return bad(`internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`);
+    return `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`;
   }
 }
+/** 多边形网格的那一份做法、它读的表有没有被写到（和它的三角形缓存一起交给 DisplayGeometries）。 */
+export const MESH_DISPLAY_GEOMETRY: DisplayGeometryFrom = meshDisplayGeometry;
+export const MESH_DISPLAY_GEOMETRY_TOUCHED: (a: AssetTouched) => boolean = meshTouched;
 
-function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | string, tm: DerivedTriMesh | string): DisplayResult {
-  // ---- 认不认得出：开底座时说了；三角形的缓存说了（一个点都没有、太大、坐标不是有限的数）；smooth_default
-  if (typeof view === "string") return bad(view);
+const bad = (detail: string): string => detail;
+function compute(geo: MeshTables, smoothDefault: unknown, tm: DerivedTriMesh | string): DisplayGeometry | string {
+  // ---- 认不认得出：三角形的缓存说了（六列在不在、圈、一个点都没有、太大、坐标不是有限的数）；smooth_default
   if (typeof tm === "string") return bad(tm);
   const domains = geo.domains();
   const col = (domain: string, name: string) => (domains.includes(domain) ? geo.columns(domain).find((c) => c.name === name) : undefined);
@@ -75,12 +71,13 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
   // ---- 点在哪、每张面的一圈、法向、三角形：都读三角形的缓存（src/derived-data/tri-mesh；个数太大、坐标不是有限的数在那里查过）
   const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge");
   const P = tm.position, st = { start: tm.ringStart }, rc = tm.ringCorner, cpr = tm.ringPoint, nR = rc.length, N = tm.normal;
-  // 每个环上位置在哪张面、起头的那条边（问底座）：这一趟的草稿
+  // 每个环上位置在哪张面、起头的那条边（真相的一列 corner.edge，直接读）：这一趟的草稿
   const posFace = new Int32Array(nR), ringEdge = new Int32Array(nR);
   for (let f = 0; f < nF; f++) for (let k = st.start[f]; k < st.start[f + 1]; k++) posFace[k] = f;
+  const ce = nR ? geo.column("corner", "edge") : new Int32Array(0), ceHas = nR ? geo.has("corner", "edge") : null;
   for (let k = 0; k < nR; k++) {
-    const e = view.cornerEdge(rc[k]);
-    if (e < 0) return bad(`corner ${rc[k]} has no edge row`);   // 照两条新规矩到不了这里（打开时从头建、每一步的规矩都查）；到了也不画错
+    const c = rc[k], e = ceHas && ceHas[c] === 0 ? -1 : ce[c];
+    if (!(e >= 0 && e < nE)) return bad(`corner ${c} has no edge row`);   // 三角形的缓存那一头的 readMesh 查过，照规矩到不了这里；到了也不画错
     ringEdge[k] = e;
   }
   const startOf = (f: number): number => st.start[f], endOf = (f: number): number => st.start[f + 1];
@@ -222,11 +219,8 @@ function compute(geo: MeshTables, smoothDefault: unknown, view: MeshView | strin
     seam[i] = seamM(e) ? 1 : 0;
   }
   return {
-    kind: "drawn",
-    geometry: {
-      tris: { count: o / 3, attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 } }, face: triFace },
-      groups,
-      lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge },
-    },
+    tris: { count: o / 3, attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 } }, face: triFace },
+    groups,
+    lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge },
   };
 }

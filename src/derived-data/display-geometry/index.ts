@@ -1,0 +1,98 @@
+// src/derived-data/display-geometry/index.ts —— 交给显示的三角形和线（DisplayGeometry）：一样东西一份，这份几何自己的坐标。地基里的派生数据，和三角形的缓存（../tri-mesh）、吸附对象（../snap-target）并排。
+// created 2026-11-29 by Claude Fable 5.2（上岸表第 96 件；user 11-28：「显示用的几何不应该归自由建模引擎管」，11-29 定：算派生数据）。
+//   原来：做法住在编辑引擎里（src/freeform/display-geometry.ts + display.ts），每次问现算、不留、不听变动；「哪几份几何要重拿」是显示入口（src/workpiece-view/scene-source.ts）
+//   在元婴上开一本账替它记的。现在：它是一样派生数据——按几何一份，听元婴（它自己直接读的那几处）和三角形的缓存；显示入口只订阅它。
+// 这是什么：画的引擎要的那一份——每个三角形三个不共用的顶点（位置、扇内法向）、照材质槽分的段、每条边一段线（两头、两侧往里的方向、旗、缝），外加每个三角形来自哪张面、每段线来自哪条边。
+//   不进文件、不进撤销记录；名单上叫 DisplayGeometry，随时能扔。拾取读的也是它（经显示入口）：点得中的 = 画出来的。
+// 样子在这里定（和画的引擎的接口 src/minccino/contract/scene-source.ts 的 PoolGeometry 形状相同，结构上对得上）：这个目录不 import 任何一家系统，也不 import 画的引擎。
+// 这个文件不 import 做法（不认识任何一种几何的表）；「多边形网格怎么变成它」= ./from-mesh.ts。哪几种几何、各用哪份做法 = ../of-document.ts。
+// 值的三种：一份几何；一句话（读不懂的原因）；null（这样东西不是登记了的种类 = 不是形状）。
+// 报给下游的（基类的「哪几份动过」）：留着的那一份脏了；还有——不管留没留着——这样东西整个加了 / 没了、种类那一格（definition_type）被写过：
+//   下游里有照「它是不是形状」办事的（显示入口：不是形状的不摆），这种变动它没问过也得知道。
+import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
+import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
+
+type Numbers = Float32Array | Float64Array | Uint8Array;
+/** 一个属性：每顶点（或每段线）size 格。 */
+export interface DisplayAttribute { readonly array: Numbers; readonly size: number; readonly normalized?: boolean }
+export interface DisplayGeometry {
+  /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）。face = 每个三角形来自哪张面（面那张表的行号）。 */
+  readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly face: Int32Array };
+  /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
+  readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];
+  /** 线段，一条边一段：a、b（各 3，双精度）、w1、w2（各 3）、flag（1）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
+  readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly edge: Int32Array };
+}
+
+/** 一种几何交的做法：这样东西的三角形（三角形的缓存里那一份）+ 真相 → 交给显示的那一份；读不懂 = 原因。只许读这样东西。不抛。 */
+export type DisplayGeometryFrom = (reader: AssetReader, asset: Guid, tris: DerivedTriMesh | string) => DisplayGeometry | string;
+/** 一种几何的那一份：它的三角形缓存 + 它的做法 + 做法自己直接读真相的那几处。
+ *  touched：账上这样东西的表和说明写过的这些地方，留着的那一份还对不对（true = 得重算）。只用说做法自己读的（三角形缓存读的由三角形缓存报）。可以多报，不许漏。
+ *  keys：做法读的 property（顶上那一层的键）；哪一个被写过 = 重算。 */
+export interface DisplayGeometryKind { readonly tris: DerivedTriMeshes; readonly from: DisplayGeometryFrom; touched(a: AssetTouched): boolean; readonly keys: ReadonlySet<string> }
+
+function photoOf(v: DisplayGeometry | string | null): Json {
+  if (v === null || typeof v === "string") return v;
+  const attrs = (a: Readonly<Record<string, DisplayAttribute>>): Json => Object.keys(a).sort().map((k) => [k, a[k].size, a[k].normalized ? 1 : 0, Array.from(a[k].array)]);
+  return { tris: [v.tris.count, attrs(v.tris.attributes), Array.from(v.tris.face)], groups: v.groups.map((x) => [x.slot, x.start, x.count]),
+    lines: [v.lines.count, attrs(v.lines.attributes), Array.from(v.lines.edge)] };
+}
+
+/** 账上一样东西的 JSON 写到了哪：root = 整个（加了 / 没了 / 换了）；keys = 顶上那一层的哪几个键（写在它们里面也算）。 */
+function jsonTouched(a: AssetTouched): { readonly root: boolean; readonly keys: ReadonlySet<string> } {
+  let root = false;
+  const keys = new Set<string>();
+  for (const t of a.json) {
+    if (t.at.length) { const k = t.at[0]; if (typeof k === "string") keys.add(k); continue; }
+    if (t.children === null) { root = true; continue; }
+    if (t.children.by === null) for (const id of t.children.ids) keys.add(String(id));
+  }
+  return { root, keys };
+}
+
+type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList };
+const TYPE_KEY = "definition_type";
+
+/** 一份 document 上交给显示的三角形和线 = 一样派生数据（名单上叫 DisplayGeometry）。一样东西一份。
+ *  听谁 = 文档模型（种类那一格、每种做法自己读的 property 和列）+ 每种几何的三角形缓存；怎么派生 = 照种类找做法，三角形经 read 读。没有原地补：动了就从头算。 */
+export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | string | null> {
+  readonly #r: AssetReader;
+  readonly #kinds: Readonly<Record<string, DisplayGeometryKind>>;
+  constructor(src: Src, kinds: Readonly<Record<string, DisplayGeometryKind>>) {
+    super("DisplayGeometry", src.derived);
+    const r = this.#r = src.reader;
+    this.#kinds = kinds;
+    const all = Object.values(kinds);
+    this.listen({ subscribe: () => src.subscribeChanges({ json: true, tables: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
+      for (const [g, a] of touched) {
+        const j = jsonTouched(a), here = r.has(g);
+        // 是不是形状可能变了：留没留着都报（没留着的，记号笔只告诉下游）
+        if (j.root || j.keys.has(TYPE_KEY) || !here) { mark(g, here ? "rebuild" : "gone"); continue; }
+        if (!mark.kept(g)) continue;
+        if (all.some((k) => k.touched(a) || [...j.keys].some((x) => k.keys.has(x)))) mark(g, "rebuild");
+      }
+    });
+    for (const tris of new Set(all.map((k) => k.tris))) {
+      this.listen(tris, (keys, mark) => {
+        if (keys === "all") { mark.all("rebuild"); return; }
+        for (const g of keys) if (mark.kept(g)) mark(g, r.has(g) ? "rebuild" : "gone");
+      });
+    }
+  }
+  /** 这样东西是不是形状（登记了的种类；读得懂读不懂都算）。现问，不留。 */
+  isShape(g: Guid): boolean { return this.#kind(g) !== undefined; }
+  /** 这样东西现在交给显示的那一份；不是形状、读不懂 = null。 */
+  geometry(g: Guid): DisplayGeometry | null { const v = this.get(g); return v !== null && typeof v === "object" ? v : null; }
+
+  #kind(g: Guid): DisplayGeometryKind | undefined {
+    const type = this.#r.find(g, [TYPE_KEY]);
+    return typeof type === "string" && Object.hasOwn(this.#kinds, type) ? this.#kinds[type] : undefined;
+  }
+  protected compute(asset: Guid, read: DerivedDataRead): DisplayGeometry | string | null {
+    const kind = this.#kind(asset);
+    return kind ? kind.from(this.#r, asset, read(kind.tris, asset)) : null;
+  }
+  protected photo(v: DisplayGeometry | string | null): Json { return photoOf(v); }
+}

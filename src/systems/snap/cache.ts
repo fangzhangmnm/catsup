@@ -12,7 +12,7 @@ import type { AssetReader, DocumentChangeSubscription, Guid } from "../../docume
 import type { DerivedDataList } from "../../derived-data/base.ts";
 import type { InstancedObjects } from "../../document-model/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
-import type { SnapTargets } from "../../derived-data/snap-target/index.ts";
+import { snapTargetsOf } from "../../derived-data/of-document.ts";
 import { placementsOf } from "../../derived-data/placements/index.ts";
 import { SnapWorlds, type SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { ScreenIndexes, cameraView, type ScreenIndex } from "../../derived-data/screen-index/index.ts";
@@ -28,7 +28,7 @@ export interface SnapCache {
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
   /** 同一份 document 的名单：世界、屏幕索引每个根各登一行。 */
-  readonly derived: DerivedDataList & { get(name: string): unknown };
+  readonly derived: DerivedDataList;
   /** 这个根的实例化物体的表（document.instances）。 */
   instances(root: Guid): InstancedObjects };
 
@@ -36,10 +36,8 @@ type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly jso
 export function openSnapCache(src: Src, name: string): SnapCache {
   if (!src || typeof src.subscribeChanges !== "function") throw new Error("openSnapCache: src is the reader + subscribeChanges of the workpiece (the document)");
   if (typeof name !== "string" || !name) throw new Error("openSnapCache: name is this view's name on the derived list (e.g. \"Snap\")");
-  if (!src.derived || typeof src.derived.add !== "function" || typeof src.derived.get !== "function" || typeof src.instances !== "function") throw new Error("openSnapCache: src is the document (it has derived.add, derived.get and instances)");
-  // 大刀第四十七刀：吸附对象照名字拿（登记形状的模块在它的注册单里交的），吸附不认识是谁交的
-  const targets = src.derived.get("SnapTargets") as SnapTargets;
-  if (!targets || typeof targets.get !== "function" || typeof targets.fromScratch !== "function") throw new Error("openSnapCache: the document's derived SnapTargets is not snap targets (get, fromScratch)");
+  if (!src.derived || typeof src.derived.add !== "function" || typeof src.instances !== "function") throw new Error("openSnapCache: src is the document (it has derived.add and instances)");
+  const targets = snapTargetsOf(src);   // 这份文档的吸附对象（派生数据，第一次问才开；上岸表第 96 件：不再照名字向注册单拿）
   let open = true;
   const roots = new Map<Guid, { readonly worlds: SnapWorlds; readonly index: ScreenIndexes }>();
   /** 交出去的世界 → 它是哪个根的（index 照它找那个根的屏幕索引）。 */

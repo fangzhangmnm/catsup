@@ -26,32 +26,25 @@
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加 listEngineHeld——引擎手里的那一份登记进 document 的名单（每个视图一行）。
 // edited 2026-11-29 by Claude Fable 5.2（上岸表第 79 件）：「哪几行画、每份几何摆在哪几行」不再在这里拼、不再在这里开账——读摆放表（src/derived-data/placements，
 //   和吸附、拾取拿到的是同一份）。移走的：实例表的那本账、「眼睛变了」的记号、构造时递的眼睛（层的眼睛现在是摆放表的参数 eyes，壳去 set）、自己判画不画（drawn.ts 删了）。
-//   位置表要重拿的 = 摆放表交给下游的「哪几份几何动过」（每本引擎开的账底下 = 工件的账 + 摆放表的一份订阅）。几何那一半（工件的账翻成「几何要重拿的」）还在这里，上岸表第 82 件搬。
-import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid, JsonPath, JsonStep } from "../document-model/asset-workpiece/index.ts";
+//   位置表要重拿的 = 摆放表交给下游的「哪几份几何动过」（每本引擎开的账底下 = 工件的账 + 摆放表的一份订阅）。
+// edited 2026-11-29 by Claude Fable 5.2（上岸表第 96 件）：几何那一半也移走了。「交给显示的三角形和线」是一样派生数据（src/derived-data/display-geometry，名单上 DisplayGeometry），
+//   这里不再在元婴上开账、不再认识它读哪几张表哪几列（ShapeDisplay 那个把手删了）。每本引擎开的账底下 = 两样派生数据的订阅：显示的几何 + 摆放表。
+//   这个文件现在剩的：把两样派生数据接到画的引擎的接口上（pools / geometry / placements / placementOf / placementsUnder / cursor）、数「没画的各几个」、引擎手里那一份的对照（listEngineHeld）。
+//   显示的几何报「动过」的那几份，这里两组都报（几何要重拿 + 位置表要重拿）：它报的里面有「是不是形状变了」（整个加了 / 没了、种类换了），这时那份几何摆不摆跟着变；
+//   派生数据的账不分这两种，所以只改了形状的也多报一次位置表（多报，不漏）。
+import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
 import type { InstanceId, InstancedObjects } from "../document-model/expansion/index.ts";
 import { DRAWN, SCENE, placementsOf, type Placements } from "../derived-data/placements/index.ts";
+import { displayGeometriesOf } from "../derived-data/of-document.ts";
+import type { DisplayGeometries } from "../derived-data/display-geometry/index.ts";
 import { geometryDigest, placementsDigest, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource } from "../minccino/contract/scene-source.ts";
 
-/** 一份形状怎么画（大刀第四十七刀「几何引擎收窄·下」）：登记形状的那个模块交（自由建模 = freeformModule().open(doc).display），boot 递进来；
- *  这一层不认识形状里面是什么，只照它说的读法判「几何要不要重拿」。形状照这里定（用的人这一头）。 */
-export interface ShapeDisplay {
-  /** 这样东西是不是一份形状（读得懂读不懂都算）。 */
-  isShape(g: Guid): boolean;
-  /** 交给引擎的几何；不是形状、读不懂 = null。 */
-  geometry(g: Guid): PoolGeometry | null;
-  /** 几何读到的：tables = 这几种表（整张加了 / 没了 / 行有增删 / 列加了删了 = 重拿）和每种表里读的那几列（改了 = 重拿）；
-   *  keys = 这几个 property（改了 = 重拿）；selfKeys = 其中改了还要重答这一样东西本身的。 */
-  readonly reads: { readonly tables: ReadonlyMap<string, ReadonlySet<string>>; readonly keys: ReadonlySet<string>; readonly selfKeys: ReadonlySet<string> };
-}
-/** 一本开着的账。底下两本：工件的账（样子：几何、种类）+ 摆放表的一份订阅（哪几份几何的摆放动过：摆放、藏、层、眼睛、生、死都在里面；上岸表第 79 件）。
+/** 一本开着的账。底下两本都是派生数据的订阅：显示的几何（哪几份几何的样子动过、是不是形状变了）+ 摆放表（哪几份几何的摆放动过：摆放、藏、层、眼睛、生、死都在里面）。
  *  reset = 全部重拿（开账后的第一次）。 */
-interface Book { readonly assets: DocumentChangeSubscription; readonly pl: ReturnType<Placements["subscribe"]>; reset: boolean; open: boolean }
-/** 一次取账里样子那一本要答的：几何的；位置表要丢的（整个加了 / 没了、种类变了，不管是不是网格体）。摆放那一半全在表的账里。 */
-interface Ask { readonly geometry: Set<Guid>; readonly self: Set<Guid> }
-/** 显示那一层要的工件的口：读的面、开账、实例化物体的表（document 结构上就是）。 */
+interface Book { readonly geo: ReturnType<DisplayGeometries["subscribe"]>; readonly pl: ReturnType<Placements["subscribe"]>; reset: boolean; open: boolean }
+/** 显示那一层要的文档的口：读的面、订阅变动、名单、实例化物体的表（document 结构上就是）。 */
 interface Src { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
-  /** 同一份 document 照名字拿算出来的数据（大刀第四十七刀：形状怎么画 = "ShapeDisplay"）。 */
-  readonly derived: Parameters<typeof placementsOf>[0]["derived"] & { get(name: string): unknown };
+  readonly derived: Parameters<typeof placementsOf>[0]["derived"];
   /** 这个根的实例化物体的表（第五十二刀）。 */
   instances(root: Guid): InstancedObjects }
 
@@ -59,40 +52,36 @@ export class AssetSceneSource implements SceneSource {
   readonly #books = new Set<Book>();
   #skipped = { missing: 0, notMesh: 0, unreadable: 0 };
 
-  readonly #src: Src;
   readonly #t: InstancedObjects;
   readonly #p: Placements;
-  readonly #display: ShapeDisplay;
+  readonly #display: DisplayGeometries;
   /** src = asset 那一层读的面 + 开工件的账的口 + 实例化物体的表 + 名单（document 就是；不要写的面）。
    *  层的眼睛不在这里递：它是这个根的摆放表的参数（placementsOf(doc, root).eyes，壳去 set）。 */
   constructor(src: Src, root: Guid) {
     if (!src || typeof src.subscribeChanges !== "function" || typeof src.instances !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + instances of the workpiece (the document)");
-    const display = src.derived?.get("ShapeDisplay") as ShapeDisplay | undefined;   // 大刀第四十七刀：照名字拿，登记形状的模块交的
-    if (!display || typeof display.isShape !== "function" || typeof display.geometry !== "function" || !display.reads) throw new Error("AssetSceneSource: the document's derived ShapeDisplay is not a shape display (isShape, geometry, reads)");
-    this.#display = display;
-    this.#src = src;
+    this.#display = displayGeometriesOf(src);   // 这份文档交给显示的三角形和线：跟 document 同寿命，第一次问才开
     this.#p = placementsOf(src, root);   // 这个根的摆放表：跟 document 同寿命，显示、吸附、拾取同一份
     this.#t = this.#p.table;
   }
   /** 上一次全部走一遍（pools）时没画的，各几个物体。 */
   get skipped(): { readonly missing: number; readonly notMesh: number; readonly unreadable: number } { return { ...this.#skipped }; }
   /** 开着的账一起关。 */
-  dispose(): void { for (const b of this.#books) { b.open = false; b.assets.close(); b.pl.close(); } this.#books.clear(); }
+  dispose(): void { for (const b of this.#books) { b.open = false; b.geo.close(); b.pl.close(); } this.#books.clear(); }
 
   cursor(): SceneCursor {
-    const b: Book = { assets: this.#src.subscribeChanges({ json: true, tables: true }), pl: this.#p.subscribe(), reset: true, open: true };
+    const b: Book = { geo: this.#display.subscribe(), pl: this.#p.subscribe(), reset: true, open: true };
     this.#books.add(b);
     return {
       take: (): SceneDelta | null => {
         if (!b.open) throw new Error("AssetSceneSource: this cursor is closed");
         const { reset } = b;
         b.reset = false;
-        if (reset) { b.assets.take(); b.pl.take(); return null; }
+        if (reset) { b.geo.take(); b.pl.take(); return null; }
         const g = new Set<Guid>(), p = new Set<Guid>();
         if (!this.#translate(b, g, p)) return null;
         return { geometry: [...g], placements: [...p] };
       },
-      close: (): void => { b.open = false; b.assets.close(); b.pl.close(); this.#books.delete(b); },
+      close: (): void => { b.open = false; b.geo.close(); b.pl.close(); this.#books.delete(b); },
     };
   }
 
@@ -113,7 +102,7 @@ export class AssetSceneSource implements SceneSource {
   }
 
   geometry(pool: PoolId): PoolGeometry | null {
-    return this.#display.geometry(pool);   // 大刀第四十七刀：怎么画归登记形状的模块
+    return this.#display.geometry(pool);   // 留着的那一份（派生数据：没动过就不重算）
   }
 
   placements(pool: PoolId): PoolPlacements {
@@ -165,43 +154,14 @@ export class AssetSceneSource implements SceneSource {
 
   // ───── 翻账
 
-  /** 翻账：取底下两本。摆放表交来「哪几份几何的摆放动过」→ 是形状的那几份的位置表要重拿；样子那一本 → 几何要重拿的、位置表要丢的。
-   *  摆放表交「全部」（它整份被名单扔掉重来）= 交 false（全部重拿）。 */
+  /** 翻账：取底下两本。显示的几何交来「哪几份动过」→ 几何要重拿、位置表也重拿（见文件头）；摆放表交来「哪几份几何的摆放动过」→ 是形状的那几份的位置表要重拿。
+   *  哪一本交「全部」（它整份被名单扔掉重来）= 交 false（全部重拿）。 */
   #translate(b: Book, g: Set<Guid>, p: Set<Guid>): boolean {
-    const keys = b.pl.take(), touched = b.assets.take();
-    if (keys === "all") return false;
-    const ask: Ask = { geometry: new Set(), self: new Set() };
-    if (touched) for (const [x, a] of touched) this.#ask(x, a, ask);
-    for (const x of ask.self) p.add(x);
+    const keys = b.pl.take(), geo = b.geo.take();
+    if (keys === "all" || geo === "all") return false;
+    if (geo) for (const x of geo) { g.add(x); p.add(x); }
     if (keys) for (const k of keys) if (k !== SCENE && this.#isMesh(k)) p.add(k);
-    for (const x of ask.geometry) g.add(x);
     return true;
-  }
-  /** 一样东西变了的那些 → 第 2 节那张表（只剩样子那一半）。 */
-  #ask(x: Guid, a: AssetTouched, ask: Ask): void {
-    for (const t of a.json) {
-      if (t.children === null) this.#address(x, t.at, ask);
-      else {
-        const { by, ids, sub } = t.children;
-        for (const id of ids) {
-          const step: JsonStep = by === null ? String(id) : { by, is: id };
-          this.#address(x, [...t.at, step, ...sub], ask);
-        }
-      }
-    }
-    for (const [k, tt] of a.tables) {
-      const reads = this.#display.reads.tables.get(k);
-      if (!reads) continue;
-      if (tt.whole || tt.rows || tt.columnsChanged) { ask.geometry.add(x); continue; }   // 整张加了 / 没了 / 换了、行有增删、列加了删了（不说是哪列：多报）
-      if (tt.columns.some((n) => reads.has(n))) ask.geometry.add(x);
-    }
-    if (a.notes) ask.geometry.add(x);
-  }
-  /** 一处写的完整地址 → 要答什么。摆放的那几样（transform / display / edit、parts）不在这里答：表重算那几行，账里交生 / 死 / 变了。 */
-  #address(x: Guid, at: JsonPath, ask: Ask): void {
-    if (at.length === 0) { ask.geometry.add(x); ask.self.add(x); return; }
-    const k = at[0];
-    if (typeof k === "string" && this.#display.reads.keys.has(k)) { ask.geometry.add(x); if (this.#display.reads.selfKeys.has(k)) ask.self.add(x); }
   }
 }
 
@@ -210,7 +170,8 @@ export class AssetSceneSource implements SceneSource {
  *  scratch = 现在从头问这一层每份形状该是什么（放置零个的引擎会放掉，不算），拍同样的摘要。
  *  上岸表第 93 件（edited 2026-11-29 by Claude Fable 5.2；user：三种不是 DerivedData 的老行「用甲，保持旧行为就行」）：它不是 DerivedData，名单不收，所以不再上名单——
  *  历史作废时叫引擎全部重拿，改成听 document 现成的 onBroken；两张照片交给拿着这个对象的人自己比（乱走的测试在比；文档的开发检查暂时不比它）。
- *  第 96 件它接基类之后再回名单。dispose = 不再听。 */
+ *  上岸表第 96 件（user 没反对的读法，Claude Fable 5.2）：回到名单上的是「交给显示的三角形和线」那样派生数据（DisplayGeometry）；引擎手里显卡上的这一份不是派生数据
+ *  （基类不能替它从头算，扔了要重传），照旧不上名单、由拿着这个对象的人比。dispose = 不再听。 */
 export interface HeldCheck { readonly name: string; snapshot(): HeldJson; scratch(): HeldJson; dispose(): void }
 export function listEngineHeld(doc: { onBroken(fn: () => void): () => void }, name: string, src: SceneSource, engine: HeldSource): HeldCheck {
   if (!engine || typeof engine.takeSource !== "function" || typeof engine.refetchSource !== "function" || typeof engine.held !== "function") throw new Error(`listEngineHeld ${name}: engine has takeSource(), refetchSource() and held()`);

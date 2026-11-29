@@ -1,0 +1,91 @@
+// test/mesh-reads-without-freeform.test.ts —— 上岸表第 96 件的验收：没有编辑引擎，网格照样画得出、吸得到、点得中。
+// created 2026-11-29 by Claude Fable 5.2。一份不登记自由建模注册单的文档（只有自带的三张：底层命令、引用、部件），用底层命令直接把一个方块的六列真相写进去、摆一份；
+//   然后：显示入口交得出它的三角形和线、它在位置表里；吸附对象有它的八个点、吸附的世界里有它；从上面朝它看，拾取点中它的顶面。
+//   名单上每一行「留着的 = 从头算的」由 devChecks 每一步自动比（交给显示的三角形和线也在名单上）。
+// 这个文件不 import src/freeform。
+import { describe, it, eq, assert } from "./runner.mjs";
+import type { Call } from "../src/document-model/undo/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
+import { displayGeometriesOf, snapTargetsOf } from "../src/derived-data/of-document.ts";
+import { openSnapCache } from "../src/systems/snap/cache.ts";
+import { pickAt } from "../src/systems/pick/index.ts";
+import { OrbitCamera } from "../src/view/camera.ts";
+import { POINT_POSITION_PER_METER, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../src/utilities/units/index.ts";
+import { gid, pid } from "./document-walk-kit.ts";
+
+const ROOT = gid(1), BOX = gid(5), VP = { w: 800, h: 600 };
+/** 一米的方块：点 i = (i & 1, i >> 1 & 1, i >> 2 & 1)；六张面朝外绕。 */
+const FACES = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+function boxCalls(g: string): Call[] {
+  const U = POINT_POSITION_PER_METER, pos: number[] = [];
+  for (let i = 0; i < 8; i++) pos.push((i & 1) * U, ((i >> 1) & 1) * U, ((i >> 2) & 1) * U);
+  const edges: number[] = [], edgeOf = new Map<string, number>(), key = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+  for (const f of FACES) for (let j = 0; j < 4; j++) { const a = f[j], b = f[(j + 1) % 4], k = key(a, b); if (!edgeOf.has(k)) { edgeOf.set(k, edges.length / 2); edges.push(a, b); } }
+  const cPoint: number[] = [], cNext: number[] = [], cEdge: number[] = [], fCorner: number[] = [];
+  FACES.forEach((f, fi) => { fCorner.push(4 * fi); for (let j = 0; j < 4; j++) { cPoint.push(f[j]); cNext.push(4 * fi + ((j + 1) % 4)); cEdge.push(edgeOf.get(key(f[j], f[(j + 1) % 4]))!); } });
+  const col = (domain: string, name: string, type: string, width: number, of?: string): Call => ({ name: "asset.addAttribute", args: { guid: g, domain, spec: { name, type, width, ...(of ? { of, optional: true } : {}) } } as never });
+  const rows = (domain: string, count: number, values: Record<string, number[]>): Call => ({ name: "asset.addElements", args: { guid: g, domain, count, values } as never });
+  return [
+    col("point", "position", "f64", 3), col("edge", "point", "index", 2, "point"),
+    col("corner", "point", "index", 1, "point"), col("corner", "next", "index", 1, "corner"), col("corner", "edge", "index", 1, "edge"), col("face", "corner", "index", 1, "corner"),
+    { name: "asset.setGeometryNote", args: { guid: g, key: POINT_POSITION_UNIT_KEY, value: POINT_POSITION_UNIT } as never },
+    rows("point", 8, { position: pos }), rows("edge", edges.length / 2, { point: edges }),
+    rows("corner", 24, { point: cPoint, next: cNext, edge: cEdge }), rows("face", 6, { corner: fCorner }),
+  ];
+}
+function scene(): Document {
+  let n = 0;
+  const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "mesh-reads-without-freeform.test" });
+  d.runGesture([
+    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", definition_type: "mesh" } } },
+    ...boxCalls(BOX),
+    { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { parts: [{ guid: pid(1), asset: { ref: BOX } }] } } },
+  ] as never, { label: "scene" });
+  return d;
+}
+
+describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个方块", () => {
+  it("画得出：显示入口交得出它的三角形（12 个）和线（12 段），位置表里有一份；名单上有 DisplayGeometry", () => {
+    const d = scene(), src = new AssetSceneSource(d, ROOT);
+    eq(src.pools().join(" "), BOX);
+    const g = src.geometry(BOX);
+    assert(g !== null, "读得懂");
+    eq(g!.tris.count, 36, "顶点数 = 12 个三角形 × 3"); eq(g!.lines.count, 12);
+    eq(src.placements(BOX).count, 1);
+    eq(d.derived.list().some((x) => x.name === "DisplayGeometry"), true);
+    eq(src.skipped.unreadable, 0);
+  });
+  it("动了才重拿：改一个点 → 这份几何报一次、换成新的一份；没动的时候两次问是同一份", () => {
+    const d = scene(), src = new AssetSceneSource(d, ROOT), cur = src.cursor();
+    eq(cur.take(), null, "开账后的第一次 = 全部重拿");
+    const a = src.geometry(BOX);
+    eq(src.geometry(BOX) === a, true, "留着的那一份");
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [] }));
+    d.runGesture([{ name: "asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "position", rows: [7], values: [2 * POINT_POSITION_PER_METER, POINT_POSITION_PER_METER, POINT_POSITION_PER_METER] } }] as never, { label: "move" });
+    eq(JSON.stringify(cur.take()!.geometry), JSON.stringify([BOX]));
+    const b = src.geometry(BOX);
+    eq(b !== a && b !== null, true, "重算了一份");
+    d.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["definition_type"], values: ["other"] } }] as never, { label: "not a shape" });
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [BOX], placements: [BOX] }), "种类换了：几何和位置表都报");
+    eq(src.geometry(BOX), null); eq(src.placements(BOX).count, 0, "不是形状的不摆");
+    eq(displayGeometriesOf(d).isShape(BOX), false);
+    cur.close();
+  });
+  it("吸得到：吸附对象有它的八个点、十二条线段、六张面；吸附的世界里有它", () => {
+    const d = scene(), t = snapTargetsOf(d).get(BOX);
+    assert(t !== null, "读得出");
+    eq(t!.points.count, 8); eq(t!.segments.count, 12); eq(t!.faces.count, 6);
+    const snap = openSnapCache(d, "Snap");
+    eq(snap.world(ROOT, []).count, 1);
+    snap.close();
+  });
+  it("点得中：从上面朝方块顶面的中心看，拾取交回它的顶面（面那张表第 1 行）", () => {
+    const d = scene(), snap = openSnapCache(d, "Snap"), world = snap.world(ROOT, []);
+    const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0.5, y: 0.5, z: 1 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 1.2;
+    const hit = pickAt(world, null, cam, VP, VP.w / 2, VP.h / 2, { tolerance: 4, kinds: { faces: true } });
+    assert(hit !== null, "点中了东西");
+    eq(hit!.asset, BOX); eq(hit!.domain, "face"); eq(hit!.row, 1);
+    snap.close();
+  });
+});

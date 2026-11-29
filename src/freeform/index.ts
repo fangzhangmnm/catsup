@@ -1,20 +1,16 @@
-// src/freeform/index.ts —— 自由建模这个模块对外的全部：一样东西 FREEFORM = { registration, tools }（大刀第四十七刀「几何引擎收窄·下」，施工单 ai-docs/20261121-big-knife-workorder.md 那一节）。
-// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。形状统筹 20:4x 定的（第二次；元婴补了两处，0890fd1b）：
-//   · registration：一张普通的注册单，交给 createDocument——命令 + derived 钩子里登记吸附对象（读的那一份索引 MeshRead 第 62 刀退了）（名单上 SnapTarget），
-//     交回两个照名字拿的东西："ShapeDisplay"（显示那一层用，形状 = scene-source.ts 的 ShapeDisplay）、"SnapTargets"（吸附、拾取用，形状 = src/derived-data/snap-target 的 SnapTargets）。
-//   · tools：交给工具的底座（这一刀第 ④ 步搬进来之前是空的）。
-// 全仓只有 boot（和测试的夹具、开发页）import 这里；显示那一层、吸附不 import 模块，照名字从 document.derived.get 拿，类型在用的人那一头。
-import type { AssetReader, AssetWriter } from "../document-model/asset-workpiece/index.ts";
+// src/freeform/index.ts —— 自由建模这个模块对外的全部：一样东西 FREEFORM = { registration, tools }（大刀第四十七刀「几何引擎收窄·下」）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
+//   · registration：一张普通的注册单，交给 createDocument——只有这个模块自己的东西：命令（和内置列，见下）。
+//   · tools：交给工具的底座。
+// 上岸表第 96 件（edited 2026-11-29 by Claude Fable 5.2）：注册单上建派生数据的钩子拿掉了。三角形的缓存、吸附对象、交给显示的三角形和线是派生数据，
+//   不经注册单，谁要谁问文档拿（src/derived-data/of-document.ts）；不登记这张注册单的文档里，网格照样画得出、吸得到、点得中。
+// 全仓只有 boot（和测试的夹具、开发页）import 这里。
+import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../document-model/command-registry/index.ts";
 import type { Tool } from "../interface/tools/tool.ts";
 import { FREEFORM_REGISTRATION } from "./commands.ts";
 import { STRUCTURE } from "./kernel/edit-mesh-on-asset.ts";
 import type { Rule } from "../document-model/asset-workpiece/index.ts";
-import { openShapeDisplay } from "./display.ts";
-import { openSnapTargets } from "../derived-data/snap-target/index.ts";
-import { MESH_SNAP_TARGET, MESH_SNAP_TARGET_TOUCHED } from "../derived-data/snap-target/from-mesh.ts";
-import { openDerivedTriMeshes } from "../derived-data/tri-mesh/index.ts";
-import { MESH_TRI_MESH } from "../derived-data/tri-mesh/from-mesh.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./tools/transform.ts";
 import { ERASE_TOOL } from "./tools/erase.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
@@ -22,10 +18,7 @@ import { INSET_TOOL } from "./tools/inset.ts";
 import { EXTRUDE_TOOL } from "./tools/extrude.ts";
 import { KNIFE_TOOL } from "./tools/knife.ts";
 
-// 注册单的形状照 document 的注册单写（新的线里别处不许 import src/document-model/document，类型也不许）：命令 + derived 钩子。
-/** derived 钩子拿到的 src 里这个模块用的那几样：读的面、订阅变动、名单（三角形的缓存和吸附对象都是派生数据基类的子类，要的是同一个 src；
- *  上岸表第 78 件拿掉了照戳留一份的 addPerAsset，edited 2026-11-29 by Claude Fable 5.2）。 */
-type DerivedSrc = Parameters<typeof openDerivedTriMeshes>[0] & Parameters<typeof openSnapTargets>[0];
+// 注册单的形状照 document 的注册单写（新的线里别处不许 import src/document-model/document，类型也不许）。
 export interface FreeformRegistration {
   readonly name: string;
   /** 内置列（2026-11-28）：真相六列（上岸表第 95 件加了 corner.edge），按类型。工件照它拒删。 */
@@ -33,7 +26,6 @@ export interface FreeformRegistration {
   commands(reg: CommandRegistry<AssetWriter>): void;
   /** 第 64 刀：几何规矩不拦落定（user 1.920），交回空的；网格认不认得出由 lib/mesh 的 readMesh 说，开发时乱走对账。 */
   rules(): readonly Rule[];
-  derived(src: DerivedSrc): { readonly ShapeDisplay: ReturnType<typeof openShapeDisplay>; readonly SnapTargets: ReturnType<typeof openSnapTargets> };
 }
 
 export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly Tool[] } = Object.freeze({
@@ -42,10 +34,6 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
     builtinColumns: Object.freeze({ definitions: Object.freeze(Object.entries(STRUCTURE).flatMap(([d, cs]) => cs.map((c) => `${d}.${c}`))) }),
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],
-    derived(src: DerivedSrc) {
-      const tris = openDerivedTriMeshes(src, "mesh", MESH_TRI_MESH);   // 三角形的缓存和「多边形网格怎么切」的做法都在 src/derived-data/tri-mesh（上岸表第 63 件搬出编辑引擎；登记先留在这张注册单，第 65 件挪）：名单上 DerivedTriMesh:mesh；显示和吸附对象读同一份
-      return { ShapeDisplay: openShapeDisplay(src.reader, tris), SnapTargets: openSnapTargets(src, { mesh: { tris, from: MESH_SNAP_TARGET, touched: MESH_SNAP_TARGET_TOUCHED } }) };   // 吸附对象和「多边形网格怎么变成它」的做法都在 src/derived-data/snap-target（上岸表第 64 件搬出编辑引擎；登记同样第 65 件挪）
-    },
   }),
   tools: Object.freeze([MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL] as Tool[]),
 });
