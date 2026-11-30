@@ -645,3 +645,8 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 /* 画画的颜色面板（贴图主线 1-7）：填颜色代码的框 + 填错时那一句 */
 .hex-input { flex: 1 1 8em; min-width: 0; font: inherit; font-family: ui-monospace, Menlo, Consolas, monospace; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper, #fff); color: inherit; }
 .sheet-note { min-height: 1.2em; font-size: 12px; color: var(--warn, #b4441c); padding: 0 4px 4px; }
+
+/* 选择胶囊（2026-11-30 Claude Opus 5.5；user 11-30「不应该弹出一个很大的菜单，而是一个很小的胶囊，就- connected loop ring +图标化」「跳出来的不应该挡住鼠标」）：一排小图标钮，放在光标上方 */
+.sel-capsule { position: fixed; z-index: var(--z-menu); display: flex; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.14); }
+.sel-capsule .tb-btn { width: 32px; height: 32px; border-radius: 999px; }
+.sel-capsule .tb-btn .ico { width: 20px; height: 20px; }

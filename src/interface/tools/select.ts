@@ -14,7 +14,6 @@ import type { PickHit } from "../../systems/pick/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { Tool, ToolCtx, ToolGesture, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { TAP_RULES } from "../../controller/feel.ts";
-import { DOM_LABEL, SIMILAR_MENU, extraCalls, similarCall } from "./select-extra.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { deviceOf, multiSelectNow, selectsFirst } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
@@ -29,6 +28,9 @@ export const SELECT_TOOL: Tool = {
   begin(ctx, at) {
     if (!ctx.scene) { ctx.hint("这里没有能读的编辑器场景"); return null; }
     const hit = ctx.pick(at), lp = ctx.scene.activePath;
+    if (at.clicks >= 2 && hit && own(ctx, hit) && !hit.selectLocked) {   // 双击这一层自己的图元 = 选区不变，弹选择胶囊（user 11-30「双击才跳」）
+      return { label: "选", frame: () => null, lift: (c, s) => { c.selectionWindow({ x: s.x, y: s.y, items: windowItems(c, at, hit) }); return false; } };
+    }
     if (at.clicks >= 2) {
       const deeper = hit && hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x) ? hit.path.slice(0, lp.length + 1) : null;
       const calls = deeper ? enterCalls(ctx.reader, ctx.sceneGuid, deeper) : hit ? [] : exitCalls(ctx.reader, ctx.sceneGuid);
@@ -43,7 +45,7 @@ export const SELECT_TOOL: Tool = {
 };
 
 /** 按在图元 / 部件上：没走出点按容差 = 点（选区那一档照旧）；走出了 = 框选 / 套索（user 11-30「选变换是框」：「选」里按在图元上拖也是框）。
- *  点中已经选着的、不按修饰键 = 选区不变，抬起时弹选择小窗（user 11-30 定；点和拖分清靠点按容差 TAP_RULES，笔的容差大一些）。 */
+ *  点中已经选着的、不按修饰键 = 选区不变（user 11-30 定；点和拖分清靠点按容差 TAP_RULES，笔的容差大一些）。胶囊改成双击才弹（user 11-30「双击才跳，两次单击不舒服」）。 */
 function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
   const multi = multiSelectNow(deviceOf(at.device), String(ctx.config.options.mode));
   const plain = !at.mods.shift && !at.mods.ctrl && !at.mods.alt;
@@ -58,10 +60,6 @@ function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
       if (box === undefined && hypot(s.x - at.x, s.y - at.y) > slop) box = areaSelectGesture(ctx, at);
       if (box !== undefined) return box ? box.frame(c, s) : null;
       return click.length ? click : null;
-    },
-    lift(c, s) {
-      if (box === undefined && onSel) c.selectionWindow({ x: s.x, y: s.y, items: windowItems(c, at, hit) });
-      return false;
     },
   };
 }
@@ -90,29 +88,18 @@ function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {
   return false;
 }
 const own = (ctx: ToolCtx, hit: PickHit): boolean => { const sc = ctx.scene!; return ctx.layer !== null && hit.asset === ctx.layer && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]); };
-/** 选择小窗里的项（user 11-30：扩一圈、缩一圈、连着的一整块、一圈、只留这一个、取消这一个）。每一项的调用在点它的那一刻才算。点的是部件 = 只有后两项。 */
+/** 选择胶囊里的五颗（user 11-30「- connected loop ring +」「扩一圈、缩一圈 就用+-」）：缩一圈、连着的一整块、一圈、一环、扩一圈。每一颗的调用在点它的那一刻才算。
+ *  一环对面不起作用（命令那一头照 Blender 不管面）= 点在面上时灰着。 */
 function windowItems(ctx: ToolCtx, at: PointerSample, hit: PickHit): SelectionWindowItem[] {
-  const { reader, sceneGuid } = ctx, items: SelectionWindowItem[] = [];
-  if (own(ctx, hit)) {
-    const g = ctx.layer!, loop = loopCalls(ctx, at, hit, "replace", false);
-    items.push(
-      { id: "more", label: "扩一圈", hint: "Ctrl +", keep: true, calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] },
-      { id: "less", label: "缩一圈", hint: "Ctrl −", keep: true, calls: () => [{ name: "mesh.selectLess", args: { guid: g } }] },
-      { id: "linked", label: "连着的一整块", hint: "L", calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
-    );
-    if (typeof loop !== "string") items.push({ id: "loop", label: hit.domain === "face" ? "一圈（面环）" : "一圈", hint: "Alt 点", calls: () => loop.calls });
-    const none = () => [] as readonly Call[];
-    items.push({ id: "more-menu", label: "更多", calls: none, children: [
-      { id: "similar", label: `选相似的${DOM_LABEL[hit.domain]}`, hint: "Shift G", calls: none, children: SIMILAR_MENU[hit.domain].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
-      { id: "nth-here", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [hit.domain]: hit.row } }] },
-      ...extraCalls(g, hit.domain).filter((x) => x.id !== "nth"),
-    ] });
-  }
-  items.push(
-    { id: "only", label: "只留这一个", calls: () => clickCalls(reader, sceneGuid, hit, "replace") },
-    { id: "drop", label: "取消这一个", hint: "Shift 点", calls: () => clickCalls(reader, sceneGuid, hit, "toggle") },
-  );
-  return items;
+  const g = ctx.layer!, loop = loopCalls(ctx, at, hit, "replace", false), ring = loopCalls(ctx, at, hit, "replace", true);
+  const none = (): readonly Call[] => [];
+  return [
+    { id: "less", label: "缩一圈", icon: "minus", hint: "Ctrl −", calls: () => [{ name: "mesh.selectLess", args: { guid: g } }] },
+    { id: "linked", label: "连着的一整块", icon: "select-linked", hint: "L", calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
+    { id: "loop", label: "一圈", icon: "select-loop", hint: "Alt 点", disabled: typeof loop === "string", calls: typeof loop === "string" ? none : () => loop.calls },
+    { id: "ring", label: "一环", icon: "select-ring", hint: "Ctrl Alt 点", disabled: typeof ring === "string" || hit.domain === "face", calls: typeof ring === "string" ? none : () => ring.calls },
+    { id: "more", label: "扩一圈", icon: "new", hint: "Ctrl +", calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] },
+  ];
 }
 /** 会选的工具按下的那一刻先问（立场表 selectsFirst，键鼠「先选、再快捷键、再拖」）：该交给「选」= 交回「选」的这一下（标 selecting，底座不按手柄那一套解释点一下）；
  *  「选」起不了 = null；不归「选」= undefined（工具照自己的做）。notGrabbable = 按下处没有这把工具抓得到的东西。 */

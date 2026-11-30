@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-108 icons · 提取自家族图标库 `../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+112 icons · 提取自家族图标库 `../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`sharpen`、`compass`、`liquify`、`rotated-rectangle`、`push-pull`、`eraser-weld`、`eraser-soft`、`protractor`、`fill-hole`、`knife`、`walk`、`select-vertex`、`select-edge`、`select-face`、`brush-inflate`、`brush-flatten`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`zoom`、`one-to-one`、`xray`、`snap-element`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`sharpen`、`compass`、`liquify`、`rotated-rectangle`、`push-pull`、`eraser-weld`、`eraser-soft`、`protractor`、`fill-hole`、`knife`、`walk`、`select-vertex`、`select-edge`、`select-face`、`brush-inflate`、`brush-flatten`、`select-linked`、`select-loop`、`select-ring`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`zoom`、`one-to-one`、`xray`、`snap-element`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -97,6 +97,9 @@
 |------|------|
 | `selection-expand` | 编辑选区:虚线外框 + 内部实线小方框 |
 | `selection-invert` | 反选:圆角方框沿对角线切开, 一半填实一半留空 —— 选区与非选区对调 |
+| `select-linked` 👁待过目 | 选连着的一整块(Blender Select Linked, L):2×2 四格网格整块淡填 + 外圈实线 = 连在一起的那一块全选上；与 select-loop / select-ring 成一组【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `select-loop` 👁待过目 | 选一圈(Blender 边环 Loop Select, Alt 点):细线圆柱(上下椭圆 + 两侧竖线) + 中间一道加粗的横椭圆 = 绕一圈的那一环边；与 select-ring(横着的一圈竖短边)分工【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `select-ring` 👁待过目 | 选一环(Blender 边圈 Edge Ring, Ctrl+Alt 点):细线圆柱 + 中段一圈加粗的竖短边(横档) = 一圈并排的边；与 select-loop(一道横椭圆)分工【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
 
 ## edit
 
@@ -107,6 +110,7 @@
 | `copy` | 两个文件叠放 |
 | `paste` | 粘贴:剪贴板不缩(库尺寸)+文档探出右下角, 按 copy 的前后件比例 |
 | `cut` | 剪切到剪贴板(WebPaint v0.9.22 Ctrl+X): 剪刀 CCW 转 145°(甲方 20260821 拍板取向, 刃朝左下/柄朝右上); 圆环柄 r2.3+描边把手+实心渐尖刃(枢轴半宽 0.85 收到尖), 刃比柄粗=纸剪不是医疗剪。⚠改动时注意: 几何先按 k=0.82 纵向压短再转 —— 原尺寸直接转墨迹会到 20.6x22.0(全家族最大), 而整体 scale 会连线宽一起缩(select-pen 缩放笔即因此落选), 故压几何保线宽恒 1.7; 转后 19.05x19.75 与 grid 同级。落选: 纯描边 X 型(偏医疗剪)、家用不对称柄版、宽刃版 |
+| `minus` 👁待过目 | 减号:纯一横(和 new 的十字等长、同线宽) = 减少一档；与 new(纯加号)成一对【CatsUp 选择胶囊最左「缩一圈」（user 11-30「扩一圈、缩一圈 就用+-」，扩一圈用 new）；Claude Opus 5.5 2026-11-30 画，未过目】 |
 
 ## media
 

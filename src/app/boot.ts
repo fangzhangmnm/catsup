@@ -36,6 +36,8 @@ import { preselectAux } from "../view/preselect-aux.ts";
 import { selectionWindowPart } from "./selection-window.ts";
 import { handleDraw } from "../interface/tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
+import { TAP_RULES } from "../controller/feel.ts";
+import { hypot } from "../utilities/exact-math/index.ts";
 import { openSnapCache } from "../systems/snap/cache.ts";
 import { openToolBase, type PointerInput } from "../interface/tools/base.ts";
 import type { Device } from "../interface/tools/tool.ts";
@@ -145,10 +147,22 @@ const draw = (): void => {
 
 // ---------- 手势路由：相机 → 工作台；工具指针 → 底座 ----------
 let lastPtr: ToolPointer | null = null;
+/** 连着点了几下（2026-11-30，user 11-30「双击才跳」）：照手感表 TAP_RULES（同一种指针、上一下是点不是拖、抬起到这一下按下 ≤ windowMs、离得 ≤ reach）。原来一直递 1。 */
+let tapDown: { x: number; y: number; device: string; clicks: number } | null = null, tapUp: { t: number; x: number; y: number; device: string; clicks: number } | null = null;
+const countClicks = (kind: PointerInput["kind"], x: number, y: number, device: string, t: number): number => {
+  const rule = TAP_RULES[device] ?? TAP_RULES.mouse;
+  if (kind === "down") {
+    const n = tapUp && tapUp.device === device && t - tapUp.t <= rule.windowMs && hypot(x - tapUp.x, y - tapUp.y) <= rule.reach ? tapUp.clicks + 1 : 1;
+    tapDown = { x, y, device, clicks: n }; return n;
+  }
+  if (kind === "up" && tapDown) { tapUp = hypot(x - tapDown.x, y - tapDown.y) <= rule.slop ? { t, x, y, device, clicks: tapDown.clicks } : null; tapDown = null; }
+  return tapDown?.clicks ?? 1;
+};
 const toolInput = (kind: PointerInput["kind"], p: ToolPointer): PointerInput => {
   lastPtr = p;
+  const device = p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse", t = p.at ?? performance.now();
   const ctrl = p.ctrlKey !== undefined ? p.ctrlKey : !!p.copy && !p.altKey;   // 2026-11-28：Ctrl 单独一位（按着 Alt 也分得出）
-  return { kind, x: p.x, y: p.y, pf: liveCam(), vp, device: (p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse") as Device, pressure: p.pressure ?? 0.5, t: p.at ?? performance.now(), mods: { shift: p.shiftKey, ctrl, alt: !!p.altKey }, clicks: 1 };
+  return { kind, x: p.x, y: p.y, pf: liveCam(), vp, device: device as Device, pressure: p.pressure ?? 0.5, t, mods: { shift: p.shiftKey, ctrl, alt: !!p.altKey }, clicks: countClicks(kind, p.x, p.y, device, t) };
 };
 const cancelTool = (): void => { if (base.state.gesture && lastPtr) base.pointer(toolInput("cancel", lastPtr)); };
 const target: RouteTarget = {
