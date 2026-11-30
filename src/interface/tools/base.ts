@@ -437,6 +437,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       const f = tools.get(st.tool)!.context ?? deps.context;
       const r = f ? f(ctxOf(), at) : null;
       flushMarks();
+      if (r?.first?.length) {   // 弹之前先跑的一步（先只选点中的那一个）：一步、进撤销；被拒 = 不弹、提示行说为什么
+        try { doc.beginGesture("选"); for (const c of r.first) doc.appendCommand(c.name, c.args); doc.publishFrame(); doc.commitGesture(); }
+        catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `没做成：${(e as Error).message}` }); return; }
+      }
       set({ selectionWindow: r && (r.capsule.length || r.menu.length) ? { n: ++windowN, x: at.x, y: at.y, capsule: r.capsule, menu: r.menu } : null });
     },
     gestureKey(e) {

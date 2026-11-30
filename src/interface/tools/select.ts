@@ -26,12 +26,13 @@ export const SELECT_TOOL: Tool = {
     const hit = ctx.scene ? ctx.pick(at) : null;
     ctx.preselect(hit && !hit.selectLocked ? hit : null);
   },
-  /** 右键（user 11-30「胶囊改到右键，以后右键就是上面是胶囊下面是上下文菜单」）：点在这一层的图元上 = 胶囊五颗 + 选择那一类的菜单；点在空处 = 只有菜单。 */
+  /** 右键（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」「选择相关的变成...放在胶囊里面」）：选择那一类全在胶囊里（− 连着的 一圈 一环 … +），下面的菜单留给别的事（现在空着）。
+   *  点在没选中的图元 / 部件上 = 先只选它，再弹（user 11-30 定「甲」）；点在选着的上、点在空处 = 选区不动。 */
   context(ctx, at) {
     if (!ctx.scene || !ctx.layer) return null;
-    const hit = ctx.pick(at);
-    if (hit && !hit.selectLocked && own(ctx, hit)) return { capsule: capsuleItems(ctx, at, hit), menu: elementMenu(ctx, hit) };
-    return { capsule: [], menu: blankMenu(ctx) };
+    const h = ctx.pick(at), hit = h && !h.selectLocked ? h : null;
+    const first = hit && !alreadySelected(ctx, hit) ? clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace") : [];
+    return { first, capsule: capsuleItems(ctx, at, hit && own(ctx, hit) ? hit : null), menu: [] };
   },
   begin(ctx, at) {
     if (!ctx.scene) { ctx.hint("这里没有能读的编辑器场景"); return null; }
@@ -93,46 +94,45 @@ function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {
   return false;
 }
 const own = (ctx: ToolCtx, hit: PickHit): boolean => { const sc = ctx.scene!; return ctx.layer !== null && hit.asset === ctx.layer && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]); };
-/** 选择胶囊里的五颗（user 11-30「- connected loop ring +」「扩一圈、缩一圈 就用+-」）：缩一圈、连着的一整块、一圈、一环、扩一圈。每一颗的调用在点它的那一刻才算。
+/** 选择胶囊（user 11-30「- connected loop ring +」「扩一圈、缩一圈 就用+-」「胶囊最左边最右边是-+」「选择相关的变成...放在胶囊里面」）：
+ *  缩一圈、连着的一整块、一圈、一环、…、扩一圈。每一颗的调用在点它的那一刻才算。hit = 点中的这一层自己的图元（没有 = 点在空处 / 部件上：要点的那三颗灰着）。
  *  一环对面不起作用（命令那一头照 Blender 不管面）= 点在面上时灰着。 */
-function capsuleItems(ctx: ToolCtx, at: PointerSample, hit: PickHit): SelectionWindowItem[] {
-  const g = ctx.layer!, loop = loopCalls(ctx, at, hit, "replace", false), ring = loopCalls(ctx, at, hit, "replace", true);
-  const none = (): readonly Call[] => [];
+function capsuleItems(ctx: ToolCtx, at: PointerSample, hit: PickHit | null): SelectionWindowItem[] {
+  const g = ctx.layer!, none = (): readonly Call[] => [];
+  const loop = hit ? loopCalls(ctx, at, hit, "replace", false) : "", ring = hit ? loopCalls(ctx, at, hit, "replace", true) : "";
   return [
     { id: "less", label: "缩一圈", icon: "minus", hint: "Ctrl −", calls: () => [{ name: "mesh.selectLess", args: { guid: g } }] },
-    { id: "linked", label: "连着的一整块", icon: "select-linked", hint: "L", calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
+    { id: "linked", label: "连着的一整块", icon: "select-linked", hint: "L", disabled: !hit, calls: hit ? () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] : none },
     { id: "loop", label: "一圈", icon: "select-loop", hint: "Alt 点", disabled: typeof loop === "string", calls: typeof loop === "string" ? none : () => loop.calls },
-    { id: "ring", label: "一环", icon: "select-ring", hint: "Ctrl Alt 点", disabled: typeof ring === "string" || hit.domain === "face", calls: typeof ring === "string" ? none : () => ring.calls },
+    { id: "ring", label: "一环", icon: "select-ring", hint: "Ctrl Alt 点", disabled: typeof ring === "string" || hit?.domain === "face", calls: typeof ring === "string" ? none : () => ring.calls },
+    { id: "more-menu", label: "更多选择", icon: "more", children: selectMenu(ctx, hit) },
     { id: "more", label: "扩一圈", icon: "new", hint: "Ctrl +", calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] },
   ];
 }
-/** 右键点在图元上时下面的菜单（选择那一类）。 */
-function elementMenu(ctx: ToolCtx, hit: PickHit): SelectionWindowItem[] {
-  const { reader, sceneGuid } = ctx, g = ctx.layer!, d = hit.domain;
-  return [
-    { id: "only", label: "只留这一个", calls: () => clickCalls(reader, sceneGuid, hit, "replace") },
-    { id: "drop", label: "取消这一个", hint: "Shift 点", calls: () => clickCalls(reader, sceneGuid, hit, "toggle") },
-    { id: "similar", label: `选相似的${DOM_LABEL[d]}`, hint: "Shift G", children: SIMILAR_MENU[d].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
-    { id: "nth", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [d]: hit.row } }] },
-    ...wholeMeshItems(g),
-    { id: "random", label: `随机选一半的${DOM_LABEL[d]}`, calls: () => [{ name: "mesh.selectRandom", args: { guid: g, kind: d, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1 } }] },   // seed 在点的那一刻定（每点一次换一个；只取种子，照 exact-math/random.ts 头注释用 crypto）
-  ];
-}
-/** 右键点在空处时的菜单。 */
-function blankMenu(ctx: ToolCtx): SelectionWindowItem[] {
-  return [
+/** 胶囊「…」里的选择那一类：点在图元上时先是对它的几条，再是对整份的。 */
+function selectMenu(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {
+  const { reader, sceneGuid } = ctx, g = ctx.layer!;
+  const seed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;   // seed 在点的那一刻定（每点一次换一个；只取种子，照 exact-math/random.ts 头注释用 crypto）
+  const out: SelectionWindowItem[] = [];
+  if (hit) {
+    const d = hit.domain;
+    out.push(
+      { id: "drop", label: "取消这一个", hint: "Shift 点", calls: () => clickCalls(reader, sceneGuid, hit, "toggle") },
+      { id: "similar", label: `选相似的${DOM_LABEL[d]}`, hint: "Shift G", children: SIMILAR_MENU[d].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
+      { id: "nth", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [d]: hit.row } }] },
+    );
+  }
+  out.push(
     { id: "all", label: "全选", hint: "A", action: "select.all" },
     { id: "none", label: "全不选", hint: "Alt A", action: "select.none" },
     { id: "invert", label: "反选", hint: "Ctrl I", action: "select.invert" },
-    ...wholeMeshItems(ctx.layer!),
-  ];
+    { id: "sharp", label: "尖锐边（30°）", calls: () => [{ name: "mesh.selectSharpEdges", args: { guid: g } }] },
+    { id: "nonManifold", label: "非流形", hint: "Ctrl Shift Alt M", calls: () => [{ name: "mesh.selectNonManifold", args: { guid: g } }] },
+    { id: "mirror", label: "镜像（X）", hint: "Ctrl Shift M", calls: () => [{ name: "mesh.selectMirror", args: { guid: g } }] },
+    { id: "random", label: "随机选一半", children: (["point", "edge", "face"] as const).map((k) => ({ id: `random:${k}`, label: DOM_LABEL[k], calls: () => [{ name: "mesh.selectRandom", args: { guid: g, kind: k, seed: seed() } }] })) },
+  );
+  return out;
 }
-/** 看整份网格、不靠点在哪的几条。 */
-const wholeMeshItems = (g: string): SelectionWindowItem[] => [
-  { id: "sharp", label: "尖锐边（30°）", calls: () => [{ name: "mesh.selectSharpEdges", args: { guid: g } }] },
-  { id: "nonManifold", label: "非流形", hint: "Ctrl Shift Alt M", calls: () => [{ name: "mesh.selectNonManifold", args: { guid: g } }] },
-  { id: "mirror", label: "镜像（X）", hint: "Ctrl Shift M", calls: () => [{ name: "mesh.selectMirror", args: { guid: g } }] },
-];
 /** 会选的工具按下的那一刻先问（立场表 selectsFirst，键鼠「先选、再快捷键、再拖」）：该交给「选」= 交回「选」的这一下（标 selecting，底座不按手柄那一套解释点一下）；
  *  「选」起不了 = null；不归「选」= undefined（工具照自己的做）。notGrabbable = 按下处没有这把工具抓得到的东西。 */
 export function selectFirstGesture(ctx: ToolCtx, at: PointerSample, notGrabbable: boolean): ToolGesture | null | undefined {

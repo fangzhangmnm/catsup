@@ -1,13 +1,17 @@
 // src/app/context-popup.ts —— 右键弹出的东西：上面一排胶囊（图标钮），下面上下文菜单（user 11-30「胶囊改到右键，以后右键就是上面是胶囊下面是上下文菜单」）。
 // created 2026-11-30 by Claude Opus 5.5（同日先是双击弹的选择胶囊 src/app/selection-window.ts，改到右键后换成这一个）。
 // 项、图标、每一项要跑的调用都是工具交的（底座的 state.selectionWindow，底座的 context 问工具）；这里只画、点了照它跑一步（进撤销）。
-//   胶囊里的钮点完留着（扩一圈可以连按）；菜单里的一行点完关。有 children 的一行 = 点开 / 收起一组（选相似）。action = 交给壳去做（全选这几样）。
-// 放在光标右下方、留一点空，不盖住光标；右边 / 下边放不下就翻到光标的另一边。按在外面 = 关（那一下照常往下走，不吞）；Esc = 只关它；起新手势、换工具 = 底座清掉 → 这里也关。
+//   胶囊里的钮点完留着（扩一圈可以连按）。带 children 的那一颗（「…」）= 用现成的弹出菜单 ui/popup-menu.ts 开在钮下面，菜单里带 children 的一行 = 它的一层子菜单；
+//   下面的上下文菜单也用同一个模块（mountMenuPanel），不自己写菜单（user 11-30「子菜单系统我们系统的设计一下，但先看有没有做」：做过，就用它）。action = 交给壳去做（全选这几样）。
+// 放在光标右下方、留一点空，不盖住光标；右边 / 下边放不下就翻到光标的另一边。按在外面 = 关；按在画布上的那一下只关它、不往下走（user 11-30「退出菜单的点击不应该清空选区」；
+//   ../input-dom.ts dismissPress）；Esc = 只关它；起新手势、换工具 = 底座清掉 → 这里也关。
 import type { Call } from "../document-model/undo/index.ts";
 import type { ToolBase } from "../interface/tools/base.ts";
 import type { SelectionWindowItem } from "../interface/tools/tool.ts";
 import type { UiPart } from "./ui-sync.ts";
 import { iconHtml } from "./ui/icon.ts";
+import { closePopupMenu, mountMenuPanel, openPopupMenu, type MenuPanelHandle, type PopupMenuItem } from "./ui/popup-menu.ts";
+import { dismissPress } from "./input-dom.ts";
 
 export interface ContextPopupDoc {
   runGesture(calls: readonly Call[], opts: { readonly label: string }): unknown;
@@ -15,11 +19,21 @@ export interface ContextPopupDoc {
 }
 /** 弹出的东西和光标之间留多少（CSS 像素）。 */
 const GAP_PX = 10;
+/** 一项 → 弹出菜单的一行（带 children = 一层子菜单；弹出菜单只认一层）。 */
+const row = (it: SelectionWindowItem): PopupMenuItem<string> => ({ id: it.id, label: it.label, ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}),
+  ...(it.children ? { children: it.children.map((c) => ({ id: c.id, label: c.label, ...(c.hint ? { hint: c.hint } : {}) })) } : {}) });
+const flat = (xs: readonly SelectionWindowItem[]): SelectionWindowItem[] => xs.flatMap((x) => (x.children ? [x, ...flat(x.children)] : [x]));
+
 export function contextPopupPart(d: { readonly base: ToolBase; readonly doc: ContextPopupDoc; readonly canvas: HTMLElement; readonly say: (t: string) => void; readonly wrote: () => void; readonly action: (id: string) => void }): UiPart {
   const tc = d.base.cursor();
-  let shown = 0, el: HTMLDivElement | null = null;
-  const close = (): void => { el?.remove(); el = null; };
-  const outside = (e: PointerEvent): void => { if (el && !el.contains(e.target as Node)) close(); };
+  let shown = 0, el: HTMLDivElement | null = null, panel: MenuPanelHandle | null = null, anchor = { x: 0, y: 0 };
+  const close = (): void => { if (!el) return; closePopupMenu(); panel?.dispose(); panel = null; el.remove(); el = null; };
+  const outside = (e: PointerEvent): void => {
+    if (!el) return;
+    const path = e.composedPath();
+    if (path.includes(el) || path.some((n) => n instanceof HTMLElement && (n.classList.contains("popup-menu") || n.dataset.popupChild === "1"))) return;
+    close(); dismissPress(e);   // 按在画布上的这一下只关它（不清选区、不起手势）；按在别处（工具栏……）照常
+  };
   const esc = (e: KeyboardEvent): void => { if (el && e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); close(); } };
   document.addEventListener("pointerdown", outside, true);
   window.addEventListener("keydown", esc, true);
@@ -33,21 +47,7 @@ export function contextPopupPart(d: { readonly base: ToolBase; readonly doc: Con
     d.say(!calls.length || said.includes("selectionUnchanged") ? `${it.label}：选区没有变` : said.includes("startNotSelected") ? `${it.label}：这一个没有选着` : it.label);
     d.wrote();
   };
-  const row = (it: SelectionWindowItem, list: HTMLElement): void => {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "menu-item"; b.disabled = !!it.disabled;
-    b.innerHTML = `<span class="menu-label"></span>${it.hint ? '<span class="menu-hint"></span>' : ""}`;
-    b.querySelector(".menu-label")!.textContent = it.children ? `${it.label} ▸` : it.label;
-    if (it.hint) b.querySelector(".menu-hint")!.textContent = it.hint;
-    list.appendChild(b);
-    if (!it.children) { b.addEventListener("click", () => { close(); run(it); }); return; }
-    const sub = document.createElement("div");
-    sub.className = "ctx-sub"; sub.hidden = true;
-    for (const c of it.children) row(c, sub);
-    list.appendChild(sub);
-    b.addEventListener("click", () => { sub.hidden = !sub.hidden; b.querySelector(".menu-label")!.textContent = `${it.label} ${sub.hidden ? "▸" : "▾"}`; place(); });
-  };
-  let anchor = { x: 0, y: 0 };
+  const pick = (items: readonly SelectionWindowItem[]) => (id: string): void => { const it = flat(items).find((x) => x.id === id); if (it && !it.children) run(it); };
   const place = (): void => {
     if (!el) return;
     const w = el.offsetWidth, h = el.offsetHeight;
@@ -72,16 +72,18 @@ export function contextPopupPart(d: { readonly base: ToolBase; readonly doc: Con
           const b = document.createElement("button");
           b.type = "button"; b.className = "tb-btn"; b.title = it.hint ? `${it.label}（${it.hint}）` : it.label; b.setAttribute("aria-label", it.label);
           b.innerHTML = iconHtml(it.icon ?? "icon-missing"); b.disabled = !!it.disabled;
-          b.addEventListener("click", () => run(it));
+          const kids = it.children;
+          b.addEventListener("click", kids ? () => { openPopupMenu<string>({ anchor: b, items: () => kids.map(row), onPick: pick(kids) }); } : () => run(it));
           cap.appendChild(b);
         }
         box.appendChild(cap);
       }
       if (w.menu.length) {
-        const list = document.createElement("div");
-        list.className = "ctx-menu";
-        for (const it of w.menu) row(it, list);
-        box.appendChild(list);
+        const host = document.createElement("div");
+        host.className = "ctx-menu";
+        box.appendChild(host);
+        const menu = w.menu;
+        panel = mountMenuPanel<string>(host, { items: () => menu.map(row), onPick: (id) => { close(); pick(menu)(id); } });
       }
       document.body.appendChild(box);
       const r = d.canvas.getBoundingClientRect();
