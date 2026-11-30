@@ -295,7 +295,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   });
 
   // 2026-11-30（Claude Opus 5.5）：双击 = 选它和挨着的（SketchUp 双击；走法在 src/freeform/ops/select-around.ts）。只往选区里加，只写选中那几列。
-  def("mesh.selectAround", "Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the face and the edges around it; an edge = the edge and the faces on either side; a point = the point and its edges. Points of a face or edge are not added. Only adds to the selection.", {
+  def("mesh.selectAround", "Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the face and the edges around it; an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Only adds to the selection.", {
     guid: GUID,
     point: { shape: NUM, optional: true, doc: "Row of the clicked point." },
     edge: { shape: NUM, optional: true, doc: "Row of the clicked edge." },

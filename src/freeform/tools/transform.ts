@@ -29,7 +29,7 @@ import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一�
 import { type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
 import { areaSelectGesture } from "../../interface/tools/area-select.ts";
-import { SELECT_TOOL, preselectHit, selectFirstGesture } from "../../interface/tools/select.ts";
+import { SELECT_TOOL, preselectHit, selectFirstGesture, withDouble } from "../../interface/tools/select.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
@@ -94,8 +94,8 @@ function makeTool(kind: Kind): Tool {
 
 /** 变换（见文件头）：按在把手上 = 把手的 op；别的 = 交给「选」。 */
 const TRANSFORM_KEYS: ToolKeys = (() => {
-  const el = [{ keys: "点", does: "选它" }, { keys: "双击", does: "选它和挨着的" }, { keys: "三击", does: "选连着的一整块" }, { keys: "拖", does: "框选" }, { keys: "拖手柄", does: "挪 / 转 / 缩" }];
-  return { point: el, edge: el, face: el, part: [{ keys: "点", does: "选这个部件" }], none: [{ keys: "拖", does: "框选" }, { keys: "拖手柄", does: "挪 / 转 / 缩" }] };
+  const el = [{ keys: "点", does: "选它" }, { keys: "三击", does: "选连着的一整块" }, { keys: "拖", does: "框选" }, { keys: "拖手柄", does: "挪 / 转 / 缩" }];
+  return { point: withDouble("选它和相邻的点", el), edge: withDouble("选一圈", el), face: withDouble("选它和围着的边", el), part: [{ keys: "点", does: "选这个部件" }], none: [{ keys: "拖", does: "框选" }, { keys: "拖手柄", does: "挪 / 转 / 缩" }] };
 })();
 export const TRANSFORM_TOOL: Tool = {
   id: "transform",

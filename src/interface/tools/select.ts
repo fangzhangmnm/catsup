@@ -12,15 +12,17 @@
 import { clickCalls, enterCalls, exitCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { ContextPopup, ContextWhere, Tool, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
+import type { ContextPopup, ContextWhere, KeyHint, Tool, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
 import { deviceOf, multiSelectNow, selectsFirst } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
 
 /** 「选」的提示表（UX 表第 6 件）：光标停在什么上面时按什么做什么（规矩照 begin / clickOrBox）。 */
-const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "双击", does: "选它和挨着的" }, { keys: "三击", does: "选连着的一整块" }, { keys: "Shift 点", does: "加选 / 去掉" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
+const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "三击", does: "选连着的一整块" }, { keys: "Shift 点", does: "加选 / 去掉" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
+/** 点那一格后面插上双击（双击按图元分：点 / 边 / 面各一样）。 */
+export const withDouble = (does: string, el: readonly KeyHint[] = ON_ELEMENT): KeyHint[] => [el[0], { keys: "双击", does }, ...el.slice(1)];
 export const SELECT_KEYS: ToolKeys = {
-  point: ON_ELEMENT, edge: [...ON_ELEMENT, { keys: "Ctrl Alt 点", does: "选一环" }], face: ON_ELEMENT,
+  point: withDouble("选它和相邻的点"), edge: [...withDouble("选一圈"), { keys: "Ctrl Alt 点", does: "选一环" }], face: withDouble("选它和围着的边"),
   part: [{ keys: "点", does: "选这个部件" }, { keys: "双击", does: "进到部件里" }, { keys: "拖", does: "框选" }],
   none: [{ keys: "点", does: "清掉选区" }, { keys: "拖", does: "框选" }, { keys: "双击", does: "退一层" }],
 };
@@ -64,14 +66,20 @@ export function preselectHit(ctx: ToolCtx, at: PointerSample): PickHit | null {
 }
 
 /** 双击、三击这一层自己的图元（user 11-30「各种工具选择的时候恢复双击和三击的功能，双击是选择它和周围。三击是 L」；「周围」= SketchUp 那种，user 随后纠正）：
- *  双击 = 只选它和挨着的（mesh.selectAround：面 + 围着的边、边 + 两侧的面、点 + 出去的边；不带点，user 定）；三击 = 只选它、再选连着的一整块（mesh.selectLinked，同 L）。
+ *  双击：边 = 选环（同 Alt 点）；点 = 它 + 有边相连的点；面 = 它 + 围着的边（mesh.selectAround；「这一片」照边的语义扩开，等 user 定边界）；三击 = 只选它、再选连着的一整块（mesh.selectLinked，同 L）。
  *  按着 Shift / Ctrl = 不先清选区，加进来。锁了选择的 = 不做。 */
 function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
   if (hit.selectLocked) { ctx.hint("锁定了选择，选不了"); return null; }
   const keep = at.mods.shift || at.mods.ctrl, g = ctx.layer!, linked = at.clicks >= 3;
   const first = keep ? (alreadySelected(ctx, hit) ? [] : clickCalls(ctx.reader, ctx.sceneGuid, hit, "toggle")) : clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace");
+  if (!linked && hit.domain === "edge") {   // 双击边 = 选环（user 11-30「边双击选环」），同 Alt 点；按着 Shift / Ctrl = 翻那一圈（同 Shift Alt 点）
+    const r = loopCalls(ctx, at, hit, keep ? "toggle" : "replace", false);
+    if (typeof r === "string") { ctx.hint(r); return null; }
+    ctx.hint(r.label);
+    return { label: r.label, frame: () => r.calls };
+  }
   const grow: Call = linked ? { name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } } : { name: "mesh.selectAround", args: { guid: g, [hit.domain]: hit.row } };
-  const label = linked ? "选连着的一整块" : "选它和挨着的";
+  const label = linked ? "选连着的一整块" : hit.domain === "point" ? "选它和相邻的点" : "选它和围着的边";
   ctx.hint(label);
   return { label, frame: () => [...first, grow] };
 }

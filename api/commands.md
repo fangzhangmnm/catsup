@@ -480,7 +480,7 @@ Moves points to the given positions (this geometry's own space, meters). Writes 
 
 ### mesh.selectAround
 
-Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the face and the edges around it; an edge = the edge and the faces on either side; a point = the point and its edges. Points of a face or edge are not added. Only adds to the selection.
+Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the face and the edges around it; an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Only adds to the selection.
 
 - 组：mesh
 - 参数：
