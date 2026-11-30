@@ -372,3 +372,15 @@
 - 元婴不知道有自适应的规则（「财政部」，`src/adaptive/`）：它只提供被叫的命令和上面那个选项。
 
 **11-29 改一个名字（user 批：「元婴那边一起改名行不行 可以」；Claude Fable 5.2，v0.19.119，上岸表第 76 件）**：开账的口 `cursor(want)` 改叫 `subscribeChanges(want)`，交回的 `AssetCursor` 改叫 `DocumentChangeSubscription`（`take()`、`close()` 不变）。纯改名，行为不变。账上最小的一笔叫 `DocumentChangeAtom`（user 起的概念名）：哪样东西 → 哪张表的哪一列 / JSON 的哪一处被写过，不到行、不带内容。没改的：实例表对外的 `cursor()` / `InstanceCursor`、撤销库里的 `JsonCursor` / `ArraysCursor`（没问过 user，没动）。
+
+## 追记 2026-11-30（Claude Fable 5.2）：规矩挂在每条指令之后（上岸表第 112 件）
+
+user 2026-11-30 定：「2 说的是 挂在每条指令之后 现在决定这个了」；开口：「那么开吧，都可以，然后做」。这一页里写「落定前过规矩」的地方照下面读。
+
+- **什么时候过规矩**：每条命令跑完过一次，查这条命令碰过的。不过 = 这一条被拒（抛 `RuleRefusedError`），回到这一条之前，手势照旧开着，前面的命令不丢。命令跑出来的一步落定时不再过规矩；直接开的一步（不经命令）照旧在落定前过。
+- **「原子」的判法跟着收紧**：单独叫一下，叫完文档就满足不变量清单上的每一条（不用等落定）；或者被拒，什么都没变。
+- **新开的两个口**（user 批）：
+  - 核心：`Step.changedSinceMark()`——最近一个记号到现在变了什么（组件的 `changes("mark")`）。
+  - 规矩：`check(reader, changes, before)` 的第三个参数 `before(guid, domain, column)`——那一段里被动过、那一段开头时活着的格，行号和那时候的值（底下是表的容器的 `cellsBefore`）。
+- **跟着加的接法**（不是新命令）：`Gestures` 建的时候可以交 `afterCommand`（工件拿它查规矩）；`registerAssetCommands(reg, { afterAdd })`（标准的登记单接几何类型的 `addTruthColumns`：`asset.add` 建完定义，同一条命令里建那种几何类型的真相列）。
+- 拖动预演那一段原来写的「拖的过程中经过一个不合规矩的位置，落定被拒」不再会发生：不合规矩的那一帧的命令当条被拒，样子留在上一条。
