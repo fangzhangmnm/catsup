@@ -419,7 +419,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
     const interval = { skip: has(a, "skip") ? intIn(C, "skip", a.skip, 1, 1e6) : 1, nth: has(a, "nth") ? intIn(C, "nth", a.nth, 1, 1e6) : 1, offset: has(a, "offset") ? intIn(C, "offset", a.offset, -1e6, 1e6) : 0 };
-    // 2026-11-30（user：「行号最小完全是随机的」）：不再退到行号最小的那个；起点由叫的人给。「活动的那一个」住在哪 = 上岸表第 127 件（要动地基）。
+    // 2026-11-30（user：「行号最小完全是随机的」）：不再退到行号最小的那个；起点由叫的人给。「活动的那一个」住在哪 = 上岸表第 126 件（要动地基）。
     const d: Dom = given[0], [start] = rowsOf(C, mesh, d, [a[d]], d);
     const sel = new Set(selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))));
     if (!sel.has(start)) { mesh.comment({ code: "startNotSelected", kind: d, row: start }); return NONE; }

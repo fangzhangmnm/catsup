@@ -14,7 +14,7 @@ SketchUp 开源 PWA 平替。**MVP = SketchUp clone；proposal「我会加的东
 - **开工前先读这五样**（替掉以前的「开工前必读」）：
   1. 大局图 `ai-docs/20261128-big-picture.svg`（只画现在的样子，不放待办；由 `ai-docs/20261128-big-picture.gen.py` 生成，改图改脚本）。
   2. 词典 `ai-docs/20261119-two-kinds-of-data-definition.md` 第〇节（官方术语只有这一份）。
-  3. 上岸表 `ai-docs/20261128-todo-before-landing.md`（没做的事只在这一张表里）。
+  3. 三张待办表（没做的事只在这三张表里；2026-11-30 拆开，user：「上岸表和UX表分开来，然后其他的乱七八糟的远期wishlist记账也单独一个表。上岸表就是用户态以下的东西，比如系统 基座，不管基础设施是大家都会用，所以酌情」「然后每个表都用序号的规则」）：上岸表 `ai-docs/20261128-todo-before-landing.md`（系统层、数据基座；基础设施层逐件看）、UX 表 `ai-docs/20261130-ux-todo.md`（用户态：工具、手势、输入抽象层、面板、键位、界面）、愿望单 `ai-docs/20261130-wishlist.md`（远期的、不排期的）。三张表各用各的号，引用写表名（「上岸表第 N 件」「UX 表第 N 件」「愿望单第 N 件」）。
   4. 元婴的 API 契约 `ai-docs/20261124-yuanying-api-contract.md`。
   5. 不变量的登记处 `ai-docs/20261124-invariants.md`。
 - user 的要求和原话的总账 = `ai-docs/20261116-foundation-requirements-ledger.md`；筑基的设计 = `ai-docs/20261123-derived-data-design.md`；欠着的 = `ai-docs/20261123-v2-debt-ledger.md`（每砍一样、每用一处省事的写法当场加一行）；大刀的施工单 = `ai-docs/20261121-big-knife-workorder.md`（开头写着哪几刀是走过又退回来的、不许照做）。11-27 以前的几张图（`20261127-code-and-design-map.svg`、`20261125-where-we-are-now.svg`、`20261123-where-we-are-now.svg`）旧了，以大局图为准。
@@ -111,7 +111,7 @@ user 2026-11-26：「我们系统的思考一下，你这些测试是不是严�
 
 ## 七、别的现行规矩
 
-- **给上岸表里的工作项目排序、重新给号的规则 = `ai-docs/20261129-reordering-work-items-rules.md`**（user 2026-11-29：「把排序任务的规则写一个md，catsup的claude.md引用」；user 说「整理排序」「重新排序」时先读它：排之前读懂大局图；顺序是最合理的施工顺序；没做的从最后一件做了的号后面接着数；每件写意图、用词典里的词、不用含糊的指代）。added by Claude Fable 5.2 2026-11-29
+- **给上岸表、UX 表里的工作项目排序、重新给号的规则 = `ai-docs/20261129-reordering-work-items-rules.md`**（每张表各自照这份规则编号）（user 2026-11-29：「把排序任务的规则写一个md，catsup的claude.md引用」；user 说「整理排序」「重新排序」时先读它：排之前读懂大局图；顺序是最合理的施工顺序；没做的从最后一件做了的号后面接着数；每件写意图、用词典里的词、不用含糊的指代）。added by Claude Fable 5.2 2026-11-29
 - **和显示有关的东西尽量归画风；渲染引擎的「标记」（`Mark`）只留给选中的东西**（user 2026-11-29，倒角后段与段之间的线看不见时：「首先，上一个问题，淡线归画风」「以后显示相关的都尽量归画风」「然后，点能不能不要用编辑标记」「只有selected才用编辑标记」；「编辑标记」是 AI 前一句临时起的词，user 照着用，指的是渲染引擎接口里的「标记」）。【读法】软边淡线、网格的点由画风画，不再经选中的标记交给渲染引擎；选中的面、边、点照旧是标记。落地 = 上岸表第 110 件（v0.19.126）：渲染引擎一帧的输入有「正在编辑的那一层」（`FrameInput.editing`，不含孩子），那一层的点和软边淡线的样子在 `src/look/points.ts`。讨论 = `ai-docs/talks/20261129-soft-edges-and-points-belong-to-look.md`。added by Claude Opus 5.5 2026-11-29
 - **设计讨论日记 = `ai-docs/talks/`**（按主题一个文件；user 10-30「设计讨论记得实时帮我记录日记。我之前的几轮问题和对话也落盘。根据主题记录」）：讨论当轮就写——user 原话照抄 + 两边说法 + 状态（拍了 / 没拍 / 落地版本）；没拍的不是规矩。索引 `ai-docs/talks/README.md`。
 - **收件箱 = `ai-docs/inbox/`**（user 10-30「你自己开一个inbox」；照 WeebPaint 便条箱的形状，created 2026-10-30 by Claude Opus 5.5）：别的会话 / 兄弟仓给 CatsUp 留的便条，一张一个文件 `yyyymmdd-from-<哪来>-<事>.md`。开工先扫一眼；看完在便条末尾签「已阅」，不删。
