@@ -49,14 +49,14 @@ function marksJson(ms: readonly SelectionMark[]): J { return ms.map((m) => [m.po
 /** 选中的标记：交给引擎的那一份留在这里。read = 现在的选区（boot 递进来：src/systems/select 的 selectionView；这一层不认识选区住在哪）。
  *  文档写过（自己那本账交了东西）才现算；没写过 = 照旧那一份。对照（name）：snapshot = 先补账、交留着的；scratch = 照现在的选区和表从头算。
  *  上岸表第 93 件（edited 2026-11-29 by Claude Fable 5.2；user：三种不是 DerivedData 的老行「用甲，保持旧行为就行」）：它不是 DerivedData，名单不收，所以不再上名单——
- *  历史作废时重新算，改成听 document 现成的 onBroken；两张照片由拿着这个对象的人自己比（乱走的测试在比；文档的开发检查暂时不比它）。第 99 件它接基类之后再回名单。 */
+ *  历史作废时重新算，改成听 document 现成的 onBroken；两张照片由拿着这个对象的人自己比（乱走的测试在比；文档的开发检查暂时不比它）。上岸表第 103 件它接基类之后再回名单。 */
 export class HeldSelectionMarks {
   readonly #source: AssetSceneSource;
   readonly #read: () => SelectionInput | null;
   readonly #cur: { take(): unknown; close(): void };
   /** 上游的账（摆放那一半）：交 null = 摆放的 id 全部换过（实例化物体的表从头来过），留着的标记里的 id 作废，要重算。
    *  上岸表第 94 件（2026-11-29 Claude Fable 5.2）：公共乱走里随机把派生数据全扔掉查出来的——以前只在文档写过、历史作废时重算，靠的是「实例化物体的表一直在」。
-   *  过渡：第 99 件它接上派生数据的基类、听摆放表之后，这一本账连同 onBroken 那一句一起拿掉。 */
+   *  过渡：上岸表第 103 件它接上派生数据的基类、听摆放表之后，这一本账连同 onBroken 那一句一起拿掉。 */
   readonly #scene: { take(): unknown; close(): void };
   readonly #unlist: () => void;
   /** 对照用的名字。 */
