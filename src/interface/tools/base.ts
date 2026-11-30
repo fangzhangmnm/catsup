@@ -175,7 +175,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       snapFreeform: (at, moving) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX, moving, snap.index(w, at.pf, at.vp)); },
       lock: axisConstraint(axis),
       grip: grip !== undefined ? grip : g?.grip ?? null,
-      snaps: (at) => snapsNow(deviceOf(at.device), deps.snapLock(), at.mods.shift),
+      snaps: () => snapsNow(deps.snapLock()),   // 只看锁钮（2026-11-30：Shift 在手势里是微调）
       config: { options: optionsOf(st.tool) },
       hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; }, area: (pts) => { marks.area = pts; },
       preselect: (hit) => { marks.pre = hit; },

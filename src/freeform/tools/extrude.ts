@@ -5,7 +5,8 @@
 //   · 挤什么：选区里的面、边、点一起交给命令（Blender 的挤出区域吃的就是整个选区）。
 //   · 怎么拖：有面 = 沿面的法向（平均）拖多少走多少；只有边 / 点 = 屏幕平面随手拖（Blender 手感，user 10-28 晚）；拖手柄中心 = 换过来
 //     （面 = 随手拖、边 / 点 = 每个新点沿它自己的法向走，命令的 along）。锁：X / Y / Z 键 > 这一下按着的箭头 > 不锁。
-//   · Shift（XOR 吸附的底）：抓住的那个点落到光标下的点 > 线 > 面（同移动，被挤的点不算），再按锁 / 法向投影。
+//   · 吸附（右上角锁钮开着；2026-11-30 前是 Shift XOR 吸附的底）：抓住的那个点落到光标下的点 > 线 > 面（同移动，被挤的点不算），再按锁 / 法向投影。
+//   · Shift = 微调：拖的量 × 0.1（照 Blender；2026-11-30 user「shift变成微调」）。
 //   · 打数 = 挤多长：锁着轴 = 沿轴；有面 = 沿法向；边 / 点 = 沿各自的法向。右键 = 原地留下（挤出 0，新长的接着 G 挪）。落定后的小窗改距离。
 //   · 挤法（工具条，2026-11-29 Claude Opus 5.5 照 Blender 的 E 和 Alt+E 补）：挤出（E）/ 沿各自法向（mesh.extrudeRegion along，等厚 = Blender 收缩 / 膨胀的 Offset Even）/
 //     各自的面（mesh.extrudeFaces）/ 流形（mesh.extrudeRegion dissolveOrtho，拖法同挤出）。后三样只在选了面时有分别；没有面 = 照挤出做、提示行说一句。
@@ -23,6 +24,7 @@ import { selectFirstGesture, preselectHit } from "../../interface/tools/select.t
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
+import { fineCursor } from "../../controller/fine-cursor.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import { axisNameOf, type Afterthought, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
@@ -95,10 +97,12 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     return -ds.y * (worldPerPx(s.pf, s.vp, pivot) || 0);
   };
   let last = at, done: Motion | null = null;
-  const solve = (c: ToolCtx, s: PointerSample, typed: number | null): Motion => {
+  const fine = fineCursor(at);   // Shift 微调的虚光标（× 0.1，照 Blender；controller/fine-cursor.ts，2026-11-30）
+  const solve = (c: ToolCtx, raw: PointerSample, typed: number | null): Motion => {
     const kk = moveLock(c.lock), keyed = !!(kk.axis || kk.plane), ax = keyed ? kk.axis : c.grip?.axis ?? null, pn = keyed ? kk.plane : c.grip?.plane ?? null;
-    const snapOn = c.snaps(s) && typed === null;
-    const snapT = snapOn ? c.snapFreeform(s, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
+    const s = { ...raw, ...fine.at(raw) };   // 拖了多少量虚光标；吸到哪照真的光标
+    const snapOn = c.snaps(raw) && typed === null;
+    const snapT = snapOn ? c.snapFreeform(raw, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
     c.mark(snapT ? { at: snapT.p, kind: snapT.kind } : null);
     const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp);
     const d = snapT ? sub3(snapT.p, handle) : dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, { axis: ax, plane: pn }, dragMaxLen(r0, top, bot, grab)).d;
@@ -125,7 +129,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   };
   const say = (c: ToolCtx, s: PointerSample, m: Motion): void => {
     const how = mode === "normals" ? `沿各自法向${even ? "、等厚" : ""}` : mode === "individual" ? "各自的面，沿各自法向" : c.grip ? `手柄：${c.grip.say}` : t.faces.length ? "沿法向拖" : "屏幕平面随手拖";
-    c.hint(`${mode === "manifold" ? "流形挤出" : "挤出"} ${what}${modeNote} ${fmtLen(amountOf(m))}（${how}）；右键 = 原地留下接着 G；X / Y / Z 锁轴；${c.snaps({ ...s, mods: { ...s.mods, shift: false } }) ? "吸附开着，Shift = 关" : "按住 Shift = 吸附（点 > 边 > 面）"}`);
+    c.hint(`${mode === "manifold" ? "流形挤出" : "挤出"} ${what}${modeNote} ${fmtLen(amountOf(m))}（${how}）；右键 = 原地留下接着 G；X / Y / Z 锁轴；Shift = 微调；${c.snaps(s) ? "吸附开着（右上角的钮）" : "吸附关着（右上角的钮）"}`);
   };
   const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
     last = s;

@@ -412,14 +412,9 @@ describe("工具选项：几把工具共用的值（share）", () => {
 });
 
 // 2026-11-28 Claude Opus 5.5（上岸表第 15 件）：吸附的规矩只在立场表一处（snapsNow），底座照这一下的设备和锁钮问它、工具只问 ctx.snaps。
-describe("这一下吸不吸：设备 × 锁钮 × Shift（controller/stance.ts snapsNow）", () => {
-  it("鼠标的底是关、锁钮不管它；笔 / 手指的底跟锁钮；Shift 一律反过来", () => {
-    for (const lock of [true, false]) { eq(snapsNow("mouse", lock, false), false, "鼠标不按 Shift 不吸"); eq(snapsNow("mouse", lock, true), true, "鼠标按 Shift 吸"); }
-    for (const d of ["pen", "finger"] as const) {
-      eq(snapsNow(d, true, false), true, `${d} 锁钮开 = 吸`); eq(snapsNow(d, true, true), false, `${d} 锁钮开 + Shift = 不吸`);
-      eq(snapsNow(d, false, false), false, `${d} 锁钮关 = 不吸`); eq(snapsNow(d, false, true), true, `${d} 锁钮关 + Shift = 吸`);
-    }
-  });
+// 2026-11-30 Claude Opus 5.5（user 11-30「shift变成微调，然后吸附是之前有一个手动开关的」）：只看锁钮，Shift 不管吸附。
+describe("这一下吸不吸：只看锁钮（controller/stance.ts snapsNow）", () => {
+  it("锁钮开 = 吸、关 = 不吸", () => { eq(snapsNow(true), true, "锁钮开"); eq(snapsNow(false), false, "锁钮关"); });
 });
 
 // 2026-11-28 Claude Opus 5.5（上岸表第 15 件）：画画还没进新的线，配置表里笔 / 橡皮的出厂值照笔的记录写成数；这里对着笔的记录核（只在笔的记录里说一处，改了那里这里红）。

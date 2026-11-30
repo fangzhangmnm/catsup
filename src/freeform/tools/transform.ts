@@ -2,7 +2,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。规矩照老的 src/editor/tools/mesh-transform.ts、selecting.ts 搬，一条不改；只重写碰数据的那一半：
 //   · 不推断：过变换中心（抓住的点）、垂直于按下那条视线的平面上相对拖（controller/lock-drag.ts dragDelta，原样）；
 //   · 锁：底座给的 AxisConstraint，移动 / 旋转 / 缩放各自的读法（controller/axis-apply.ts moveLock / rotateLock / scaleLock，原样）；
-//   · Shift（XOR 吸附的底）：移动 = 抓住的点落到光标下的点 > 线 > 面（src/systems/snap/freeform，被挪的不算）；旋转 = 15° 一档；缩放 = 0.1 一档；
+//   · 吸附（右上角锁钮开着；2026-11-30 前是 Shift XOR 吸附的底）：移动 = 抓住的点落到光标下的点 > 线 > 面（src/systems/snap/freeform，被挪的不算）；旋转 = 15° 一档；缩放 = 0.1 一档；
 //   · 打数：移动 = 长度（沿锁着的轴；没锁 = 沿拖出来的方向）、旋转 = 角度、缩放 = 倍数（controller/units.ts parseQuantity，原样）；
 //   · 键鼠（2026-11-29，立场表 selectsFirst）：按在空白 / 别的部件上，或者按着 Shift / Ctrl 按下 = 交给「选」（框选、Shift 加选）；下面的三分法只剩笔、手指，和键鼠按在这一层的图元上。
 //   · 按下的三分法：按在选区上或空处 = 动选区；按在选区外的东西上 = 动它，落定的那一步里选区换成它（clickCalls replace）；
@@ -10,7 +10,7 @@
 //   · 缩放：倍数 = 光标离变换中心（屏幕）多远 ÷ 起点离它多远，照 Blender（transform_input.cc InputSpring / calcSpringFactor：起点压在中心上按 1 px 算）。
 //     旋转：角度一帧一帧累加光标绕中心转过的角（照 Blender InputAngle），能转过 180°、转几圈。旋转、缩放都画一条中心到光标的线。沿边滑、拖框不在这一刀。
 //     和 Blender 不一样的（2026-11-30 对标时记下）：Blender 缩放光标越过中心 = 倍数变负（INPUT_SPRING_FLIP，镜像）；这里不翻——mesh.transformPoints 只写点的位置、不翻面的朝向，
-//     负倍数会把面翻成里朝外。Shift 在 Blender 是微调（缩放 ×0.1、旋转 ×1/30），这里是吸附的底（立场表 snapsNow），没改。
+//     负倍数会把面翻成里朝外。Shift = 微调，照 Blender（移动、缩放 × 0.1，旋转 × 1/30；2026-11-30 user「shift变成微调」）；吸不吸只看右上角锁钮（立场表 snapsNow）。
 //     2026-11-30（Claude Opus 5.5；user 11-30「S 鼠标的手势很奇怪，对齐中心不对，很多时候鼠标移动了没反应」）：原来起点离中心不到 40 px 时在起点后面另立一个虚中心量，
 //     光标绕着真的中心走时倍数跟着虚中心变；拿掉虚中心，一律对真的中心量。
 //   · 软选择（2026-11-28 Claude Opus 5.5，上岸表第 14 件剩下的；照 Blender 的比例编辑）：配置表那一组共用的（开关 / 半径 / 衰减 / 只沿连着的 / 按视线投影）。
@@ -31,6 +31,7 @@ import { clickCalls } from "../../systems/select/index.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock, rotateLock, scaleLock } from "../../controller/axis-apply.ts";
 import { parseQuantity } from "../../controller/units.ts";
+import { FINE_ANGLE_FACTOR, fineCursor } from "../../controller/fine-cursor.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
 import { axisNameOf, centerLine, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
@@ -101,6 +102,7 @@ function makeTool(kind: Kind): Tool {
       const moving = new Set(rows);
       const Minv = inv(M);
       let last = at;
+      const fine = fineCursor(at);   // Shift 微调的虚光标（controller/fine-cursor.ts；2026-11-30）
       /** 旋转累加的角（照 Blender InputAngle）：上一次光标绕中心的方位角、累加到现在的角。同一个光标位置再算一遍 = 加 0。 */
       const turn = { prev: null as number | null, acc: 0 };
       const verb = kind === "move" ? "移动" : kind === "rotate" ? "旋转" : "缩放";
@@ -160,15 +162,16 @@ function makeTool(kind: Kind): Tool {
         }
         if (out.length) c.guides(out);
       };
-      const solve = (c: ToolCtx, s: PointerSample, typed: number | null): ((w: number) => M34) => {
-        const snapOn = c.snaps(s);
+      const solve = (c: ToolCtx, raw: PointerSample, typed: number | null): ((w: number) => M34) => {
+        const snapOn = c.snaps(raw);
+        const s = kind === "rotate" ? raw : { ...raw, ...fine.at(raw) };   // 移动 / 缩放量的是虚光标（Shift 微调）；旋转的角自己乘 1/30；吸到哪、画线照真的光标
         if (kind === "move") {
           const kk = moveLock(c.lock), k = kk.axis || kk.plane || !c.grip ? kk : { axis: c.grip.axis, plane: c.grip.plane }; let d: Pt3;
-          const t = snapOn && typed === null ? c.snapFreeform(s, { has: (e) => e.asset === layer && e.domain === "point" && (moving.has(e.row) || softNow.has(e.row)) }) : null;
+          const t = snapOn && typed === null ? c.snapFreeform(raw, { has: (e) => e.asset === layer && e.domain === "point" && (moving.has(e.row) || softNow.has(e.row)) }) : null;
           if (t) { d = sub3(t.p, handle); if (k.axis) d = scale3(k.axis, dot3(d, k.axis)); else if (k.plane) d = sub3(d, scale3(k.plane, dot3(d, k.plane))); c.mark({ at: t.p, kind: t.kind }); }
           else { const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp); d = dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, k, dragMaxLen(r0, top, bot, grab)).d; }
           if (typed !== null) { const dir = k.axis ?? (len3(d) > 1e-9 ? normalize3(d) : null); d = dir ? scale3(dir, typed) : { x: 0, y: 0, z: 0 }; }
-          guideFor(c, s, kk.axis, grab);
+          guideFor(c, raw, kk.axis, grab);
           c.hint(`${verb} ${len3(d).toFixed(4)} m${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
           return (w) => translate(scale3(d, w));   // 软选择：位移乘系数（Blender transform_mode_translate.cc）
         }
@@ -179,13 +182,13 @@ function makeTool(kind: Kind): Tool {
           if (turn.prev === null) turn.prev = atan2(at.y - ps.y, at.x - ps.x);   // 起点压在中心上 = atan2(0, 0) = 0，按屏幕向右起量（Blender 这时一直不转，这里照原来的）
           if (hypot(s.x - ps.x, s.y - ps.y) > 0) {   // 光标压在中心上 = 方向说不出，这一帧不加（Blender 同：normalize 不成就跳过）
             const a1 = atan2(s.y - ps.y, s.x - ps.x);
-            if (turn.prev !== null) { const d = turn.prev - a1; turn.acc += atan2(sin(d), cos(d)); }
+            if (turn.prev !== null) { const d = turn.prev - a1; turn.acc += atan2(sin(d), cos(d)) * (s.mods.shift ? FINE_ANGLE_FACTOR : 1); }   // Shift 微调：转过的角 × 1/30（Blender InputAngle）
             turn.prev = a1;
           }
           let th = turn.acc; if (dot3(axis, toCam) < 0) th = -th;
           if (snapOn) th = Math.round(th / ROT_STEP) * ROT_STEP;
           if (typed !== null) th = typed;
-          guideFor(c, s, k.axis, pivot, true);
+          guideFor(c, raw, k.axis, pivot, true);
           c.hint(`${verb} ${(th * 180 / Math.PI).toFixed(1)}°${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
           return (w) => around(pivot, rot(axis, th * w));   // 软选择：角度乘系数（Blender transform_mode_rotate.cc）
         }
@@ -195,7 +198,7 @@ function makeTool(kind: Kind): Tool {
         let f = s.x === at.x && s.y === at.y ? 1 : dist / (L0 > 0 ? L0 : 1);
         if (snapOn) f = Math.round(f / SCALE_STEP) * SCALE_STEP;
         if (typed !== null) f = typed;
-        guideFor(c, s, k.axis, pivot, true);
+        guideFor(c, raw, k.axis, pivot, true);
         c.hint(`${verb} ×${f.toFixed(3)}${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
         const A = around(pivot, scl(f, ax, pn));
         return (w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x);   // 软选择：位移乘系数 = 和单位阵按系数插（Blender transform_mode.cc vec * factor）
@@ -233,7 +236,7 @@ function makeTool(kind: Kind): Tool {
       };
       const g: ToolGesture = {
         label: slide ? "沿边滑" : verb,
-        frame(c, s) { last = s; if (slide) return slideCalls(c, s, null); softFrame(c); return callsFor(solve(c, s, null), c); },
+        frame(c, s) { last = s; if (slide) return slideCalls(c, { ...s, ...fine.at(s) }, null); softFrame(c); return callsFor(solve(c, s, null), c); },
         typed(c, text) {
           const v = parseQuantity(text, { q: slide ? "factor" : kind === "move" ? "length" : kind === "rotate" ? "angle" : "factor" });
           if (slide) { if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return slideCalls(c, last, null); } return slideCalls(c, last, v); }

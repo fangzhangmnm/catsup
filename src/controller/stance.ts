@@ -44,7 +44,7 @@ export type Direction =
 /** 吸附立场（user 10-28「cad的理科生脑子是复杂吸附，自由建模摸形体…是viewport no snapping」）。 */
 export type SnapStance =
   | "infer"   // 硬表面：默认推断（点 / 边 / 面 / 轴 / 格点 / 整格 / 15°），Shift = 临时反过来
-  | "off"     // 自由建模：底按设备（SNAP_BASE：鼠标 = 关、笔 / 手指 = 右上角吸附锁钮），Shift = 把底反过来（点 > 线 > 面 / 15° / 0.1 一档）
+  | "off"     // 自由建模：吸不吸只看右上角吸附锁钮（snapsNow，2026-11-30；吸 = 点 > 线 > 面 / 15° / 0.1 一档），Shift = 微调
   | "none";   // 根本没有吸附这回事（草稿 / 步行 / 选择）
 /** 变换中心（user 10-26「不要叫轴心。叫变换中心」；默认按选的是什么：单组件 = 它的原点、散几何 / 多组件 = 包围盒；临时 = pick）。 */
 export type Center = "auto" | "grab" | "mean" | "bbox" | "none";
@@ -97,11 +97,12 @@ export const BOOLEAN_DEFAULT: Readonly<Record<Device, Readonly<Record<"click" | 
 /** 吸附的底（自由建模 `snap: "off"` 那些工具；周账 F-128，user 10-29「shift是反转吸附同意。不过这样的话触屏版的shift clip的话需要是一开始默认开着吸附，然后toggle反转」）：
  *  鼠标 = 底是关（Blender：naive G 就是屏幕空间，按住 Shift 才吸）；笔 / 手指 = 底跟右上角吸附锁钮（和硬表面同一颗钮，开着就吸），键名芯片锁住 Shift = 反过来。
  *  规律一句话：吸 = 底 XOR Shift，没有第三种状态；硬表面的底一直是锁钮（stance "infer"），不在此列。读它的只有 snapsNow（下面）。 */
-export const SNAP_BASE: Readonly<Record<Device, "lock" | "off">> = { mouse: "off", pen: "lock", finger: "lock" };
-/** 这一下吸不吸（自由建模 snap: "off" 那些工具）：三样事实 → 一个答案，规矩只在这里。
- *  device = 这一下的指针（输入层报的）；lockOn = 右上角吸附锁钮（工作台 snap_lock 键）；shift = 这一下 Shift 按没按（含触屏锁住的芯片，输入层报的）。
- *  2026-11-28 Claude Opus 5.5（上岸表第 15 件；user 11-28「规矩放进现有的立场表，输入层保持无知，新加的只有锁钮那一个键」）。 */
-export function snapsNow(device: Device, lockOn: boolean, shift: boolean): boolean { return (SNAP_BASE[device] === "lock" && lockOn) !== shift; }
+export const SNAP_BASE: Readonly<Record<Device, "lock" | "off">> = { mouse: "off", pen: "lock", finger: "lock" };   // 只剩老程序（src/editor/）读；新程序的规矩见下面 snapsNow
+/** 这一下吸不吸（自由建模挪 / 转 / 缩 / 挤出）：只看右上角吸附锁钮（工作台 snap_lock 键），鼠标、笔、手指一样，没有按键临时反转。规矩只在这里。
+ *  2026-11-28 Claude Opus 5.5（上岸表第 15 件；user 11-28「规矩放进现有的立场表，输入层保持无知，新加的只有锁钮那一个键」）。
+ *  2026-11-30 Claude Opus 5.5 改：user 11-30「要不要shift变成微调，然后吸附是之前有一个手动开关的？」「这么说是因为吸附有不同语义，还会吸grid。我建议默认关吧」——
+ *  手势里 Shift 一律是微调（照 Blender），10-29 那条「shift是反转吸附」（周账 F-128，上面 SNAP_BASE 的出处）在新程序里作废；锁钮新文件默认关（workbench/keys.ts SNAP_LOCK）。 */
+export function snapsNow(lockOn: boolean): boolean { return lockOn; }
 /** 选区那一档（配置表 select.mode）在这一下是不是「多选」：auto = 照设备查 BOOLEAN_DEFAULT（鼠标替换、笔 / 手指多选）。2026-11-28 Claude Opus 5.5（上岸表第 15 件）。 */
 export function multiSelectNow(device: Device, mode: string): boolean { return mode === "multi" || (mode === "auto" && BOOLEAN_DEFAULT[device].click !== "replace"); }
 /** 框选 / 套索这一下怎么合进已有选区：Ctrl = 减；Shift = 加；选区那一档是多选 = 加、替换 = 换；自动 = 照设备 × 框 / 套索查 BOOLEAN_DEFAULT。2026-11-28 Claude Opus 5.5（上岸表第 15 件）。 */
@@ -118,7 +119,7 @@ export const HANDLES_ON_TAP: Readonly<Record<Device, boolean>> = { mouse: true, 
 /** 键鼠「先选，再快捷键，再拖」；笔「先选工具，再选，再拖」——两种顺序互斥，按设备分（user 2026-11-29：「键盘鼠标 模式 和笔模式的交互是互斥的 键鼠是先选，然后快捷键，然后拖动 笔是选工具，然后选，然后拖动」；
  *  在键鼠上推翻 UX30 的「有选区时拖空白 = 拖选区」：「同意：键鼠在任何工具里都能「先框选、再 G」。 同意」）。
  *  会选的工具（移动 / 旋转 / 缩放 / 沿法线 / 挤出 / 插入）里：鼠标按在这把工具抓不到的地方（空白、别的部件），或者按着 Shift / Ctrl 按下 = 这一下交给「选」（点 = 选 / Shift 加减，拖 = 框选 / 套索，Shift 加、Ctrl 减）；
- *  按在把手上、键盘起手不走这里。拖起来以后 Shift 照旧是吸附（这一问只在按下那一刻问）。笔、手指照 11-13 的（UX30：按在空白处 = 对选区做；笔轻按不出框）。2026-11-29 Claude Opus 5.5 */
+ *  按在把手上、键盘起手不走这里。拖起来以后 Shift 是微调（这一问只在按下那一刻问；2026-11-30 前是吸附）。笔、手指照 11-13 的（UX30：按在空白处 = 对选区做；笔轻按不出框）。2026-11-29 Claude Opus 5.5 */
 export function selectsFirst(device: Device, notGrabbable: boolean, mods: { readonly shift: boolean; readonly ctrl: boolean }): boolean { return device === "mouse" && (notGrabbable || mods.shift || mods.ctrl); }
 
 const S = (s: Stance): Stance => s;
@@ -162,13 +163,13 @@ const SURFACE: Partial<Record<Tool, Stance>> = {
 const FREEFORM_XFORM = { press: "split3" as const, grab: "element" as const, tap: "select" as const, emptyDrag: "box" as const, snap: "off" as const, center: "mean" as const, lock: "axis" as const, grammar: "steps" as const, after: "keepIfHad" as const, charge: false, intent: false };
 const FREEFORM: Partial<Record<Tool, Stance>> = {
   select: S({ ...GEOMETRY.select!, alt: "点边 = 环 / 洞" }),
-  move: S({ ...FREEFORM_XFORM, direction: "viewPlane", shift: "吸附：反过来（点 > 边 > 面）", ctrl: "—", alt: "—" }),   // 底 = SNAP_BASE：鼠标关、触屏跟锁钮；芯片只印「吸附」
-  rotate: S({ ...FREEFORM_XFORM, direction: "viewAxis", shift: "15° 一档：反过来", ctrl: "—", alt: "—" }),
-  scale: S({ ...FREEFORM_XFORM, direction: "uniform", shift: "0.1 一档：反过来", ctrl: "—", alt: "—" }),
+  move: S({ ...FREEFORM_XFORM, direction: "viewPlane", shift: "微调（× 0.1）", ctrl: "—", alt: "—" }),   // 吸不吸只看锁钮（snapsNow，2026-11-30）
+  rotate: S({ ...FREEFORM_XFORM, direction: "viewAxis", shift: "微调（× 1/30）", ctrl: "—", alt: "—" }),
+  scale: S({ ...FREEFORM_XFORM, direction: "uniform", shift: "微调（× 0.1）", ctrl: "—", alt: "—" }),
   shrink: S({ ...FREEFORM_XFORM, direction: "normal", shift: "—", ctrl: "—", alt: "（Alt+S / Alt+W = 这把工具）", lock: null }),   // 沿法线不吃锁（每个点沿自己的方向；锁的一轮第三步）
-  pp: S({ ...FREEFORM_XFORM, grab: "face", direction: "normal", shift: "吸附：反过来（点 > 边 > 面）", ctrl: "—", alt: "—" }),   // 面默认沿法向；边 / 点默认屏幕平面（Blender 手感，user 10-28 晚）；另一种拖法 = 手柄中心（v0.17.59，gizmo 设计稿 §3：Shift 只管吸附）
-  transform: S({ ...FREEFORM_XFORM, direction: "viewPlane", shift: "吸附 / 15° / 0.1 一档：反过来（看抓的哪个把手）", ctrl: "—", alt: "—" }),   // 变换 = 三家把手一起挂着（v0.17.59，gizmo 设计稿 §6）
-  offset: S({ ...FREEFORM_XFORM, grab: "face", direction: "inPlane", shift: "—", ctrl: "（Ctrl+B / Ctrl+Shift+B 键盘 = 倒角 / 倒点）", alt: "—", lock: null }),   // 面 = 插入、边 = 倒角、点 = 倒点
+  pp: S({ ...FREEFORM_XFORM, grab: "face", direction: "normal", shift: "微调（× 0.1）", ctrl: "—", alt: "—" }),   // 面默认沿法向；边 / 点默认屏幕平面（Blender 手感，user 10-28 晚）；另一种拖法 = 手柄中心（v0.17.59，gizmo 设计稿 §3：Shift 只管吸附）
+  transform: S({ ...FREEFORM_XFORM, direction: "viewPlane", shift: "微调", ctrl: "—", alt: "—" }),   // 变换 = 三家把手一起挂着（v0.17.59，gizmo 设计稿 §6）
+  offset: S({ ...FREEFORM_XFORM, grab: "face", direction: "inPlane", shift: "微调（× 0.1）", ctrl: "（Ctrl+B / Ctrl+Shift+B 键盘 = 倒角 / 倒点）", alt: "—", lock: null }),   // 面 = 插入、边 = 倒角、点 = 倒点
   knife: S({ grab: "pointOrEdge", tap: "drop", emptyDrag: "none", direction: "inPlane", snap: "infer", shift: "—", ctrl: "（Ctrl+R = 环切）", alt: "—", center: "none", lock: null, grammar: "direct", after: "clear", charge: false, intent: false }),   // 每个点按下、滑动、松手才定（W-3 v0.18.50）；同一处再点一下 = 收刀；环切 = Ctrl+R / 右键（W-2）；刀吸点 / 中点 / 边
   erase: S({ grab: "scrub", tap: "apply", emptyDrag: "scrub", direction: "none", snap: "none", shift: "溶解", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
   softErase: S({ grab: "scrub", tap: "apply", emptyDrag: "scrub", direction: "none", snap: "none", shift: "动作反过来（硬 = 手标棱）", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),   // 网格体的软边橡皮（2026-10-29 Opus）

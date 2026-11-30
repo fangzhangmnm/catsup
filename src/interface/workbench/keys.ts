@@ -48,7 +48,7 @@ export const TOOL_OPTIONS_KEY: WorkbenchKey<ToolOptionValues> = Object.freeze({ 
 /** 右上角的吸附锁钮（旧页面的那颗，管的是旧文档设置里的 grid.on：硬表面的格点吸附 + 自由建模笔 / 手指的吸附的底；规矩在 controller/stance.ts snapsNow）。
  *  跟文件走（旧设计存在文档设置里）、新文件开着（旧程序 NEW_DOC_GRID.on）。2026-11-28 Claude Opus 5.5（上岸表第 15 件；user 11-28「新加的只有锁钮那一个键」「ux上面已经有一个钮了，应该就是那个」）。 */
 export const SNAP_LOCK: WorkbenchKey<boolean> = Object.freeze({
-  name: "snap_lock", home: "file", initial: true,
+  name: "snap_lock", home: "file", initial: false,   // 2026-11-30 改成新文件关着（user 11-30「吸附有不同语义，还会吸grid。我建议默认关吧」；原来照旧程序 NEW_DOC_GRID.on 开着）
   check: (v: unknown): v is boolean => typeof v === "boolean",
 });
 export const WORKBENCH_KEYS = [EDITOR_CAMERA, TOOL, MODE, TOOL_OPTIONS_KEY, SNAP_LOCK] as const;

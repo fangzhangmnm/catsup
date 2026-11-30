@@ -59,8 +59,8 @@ describe("吸附的底 SNAP_BASE（周账 F-128；user 10-29「触屏版…一�
     eq(SNAP_BASE.mouse, "off"); eq(SNAP_BASE.pen, "lock"); eq(SNAP_BASE.finger, "lock");
     for (const v of Object.values(SNAP_BASE)) assert(v === "lock" || v === "off");
   });
-  it("自由建模挪 / 转 / 缩的 Shift 说的是「反过来」（底另有表），硬表面的照旧是锁钮反转", () => {
-    for (const t of ["move", "rotate", "scale"] as const) assert(/反过来/.test(stanceOf("freeform", t)!.shift), `${t} 的 Shift 文案`);
+  it("自由建模挪 / 转 / 缩的 Shift 说的是「微调」（2026-11-30），硬表面的照旧是锁钮反转", () => {
+    for (const t of ["move", "rotate", "scale"] as const) assert(/微调/.test(stanceOf("freeform", t)!.shift), `${t} 的 Shift 文案`);
     assert(/反转/.test(stanceOf("geometry", "move")!.shift));
   });
 });

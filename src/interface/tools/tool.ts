@@ -81,7 +81,7 @@ export interface ToolCtx {
   readonly lock: AxisConstraint;
   /** 这一下按在哪个手柄把手上（底座管）：null = 没按在把手上，照常走选法。 */
   readonly grip: Grip | null;
-  /** 这一下吸不吸（自由建模挪 / 转 / 缩 / 挤出那种「默认不吸」的工具问）：规矩在立场表 controller/stance.ts snapsNow（设备 × 锁钮 × Shift），工具不自己算。 */
+  /** 这一下吸不吸（自由建模挪 / 转 / 缩 / 挤出问）：规矩在立场表 controller/stance.ts snapsNow（只看右上角吸附锁钮；2026-11-30 起 Shift 不再管吸附），工具不自己算。 */
   snaps(at: PointerSample): boolean;
   /** 这把工具在配置表里的那几项：options = 配置表（src/controller/tool-config.ts）里这把工具那一行现在的值，表里没有这把工具 = 空。 */
   readonly config: { readonly options: Readonly<Record<string, string | number | boolean>> };
