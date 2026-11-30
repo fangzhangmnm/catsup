@@ -24,17 +24,19 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
   const has = (p: HandlePart): boolean => !xg.parts || xg.parts.includes(p);
   const at = (d: Pt3, t: number): Pt3 => ({ x: xg.origin.x + d.x * t, y: xg.origin.y + d.y * t, z: xg.origin.z + d.z * t });
   // ---- 线：三根箭杆 + 三个环 ----
-  const pos: number[] = [], col: AuxColor[] = [];
+  const pos: number[] = [], col: AuxColor[] = [], rpos: number[] = [], rcol: AuxColor[] = [];   // 环单独一份：线比箭杆细（画风表 xformRing；2026-11-30）
   const push = (a: Pt3, b: Pt3, c: AuxColor): void => { pos.push(a.x, a.y, a.z, b.x, b.y, b.z); col.push(c); };
+  const pushRing = (a: Pt3, b: Pt3, c: AuxColor): void => { rpos.push(a.x, a.y, a.z, b.x, b.y, b.z); rcol.push(c); };
   for (const ax of ["x", "y", "z"] as const) {
     const d = xg.axes[ax];
     const hm: AuxColor = xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], hr: AuxColor = xg.hot === `r${ax}` ? "gizmoHot" : AXIS_COLOR[ax];
     if (has("arrows")) push(at(d, xg.start), at(d, xg.arrow - (xg.arrow - xg.start) * 0.32), hm);   // 箭杆；箭头 = 实心锥（下面的标记）
     else if (xg.parts?.includes("cubes")) push(at(d, xg.start), at(d, xg.cube - xg.cubeHalf), xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // 没箭头的缩放手柄：方头箭头的杆
-    if (has("rings")) { const R = ringPoints(xg, ax); for (let i = 0; i + 1 < R.length; i++) push(R[i], R[i + 1], hr); }   // 整圈或只画一段（2026-11-30：变换只画第一象限 15°–75°），和拾取同一份点
+    if (has("rings")) { const R = ringPoints(xg, ax); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], hr); }   // 整圈，和拾取同一份点
   }
-  const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.ringFrom.toFixed(3)}-${xg.ringTo.toFixed(3)}/${xg.hot ?? ""}/${xg.uniform ? r6(xg.uniform) : "-"}/${xg.parts?.join(",") ?? "*"}`;
+  const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.hot ?? ""}/${xg.uniform ? r6(xg.uniform) : "-"}/${xg.parts?.join(",") ?? "*"}`;
   if (pos.length) out.push({ kind: "lines", role: "xformGizmo", id: "xformGizmo", key, positions: pos, colors: col });
+  if (rpos.length) out.push({ kind: "lines", role: "xformRing", id: "xformRing", key, positions: rpos, colors: rcol });
   // ---- 实心小件：箭头锥（尖在 arrow，长 = 箭头段的 32%，粗 = 长的 0.36）----
   if (has("arrows")) {
     const hl = (xg.arrow - xg.start) * 0.32;

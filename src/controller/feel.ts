@@ -117,9 +117,10 @@ export const GIZMO_PX = 64, HANDLE_PX = 16, ROT_STEP_DEG = 15, AXIS_SNAP_DEG = 4
  * 等比缩放块离轴心右上各多少 / 箭头尖离原点 / 箭头从原点外多少开始 / 单轴缩放块离原点 / 缩放块半边长 / 旋转环半径 / 平面块中心离轴心（沿两根轴各）/ 平面块半边长。
  */
 /** 变换的等比块（2026-11-30，user 11-30「等比缩放的handle颜色应该是黄色才更conventional吧，然后位置也怪」）：沿三根轴正方向的对角线、离原点这么远（CSS px）=
- *  落在三段旋转弧围出的那一角里，跟着手柄转（原来是屏上中心右上方 34 px，不跟手柄转，老程序还用 XG_UNIFORM_OFFSET_PX）。
- *  旋转弧（同日 user「rotate的手柄太高调了，能不能只有第一个象限的60度」）：每个环只画第一象限的 15° 到 75°。 */
-export const XG_UNIFORM_PX = 56, XG_RING_ARC_DEG: readonly [number, number] = [15, 75];
+ *  落在三个旋转环围出的那一角里，跟着手柄转（原来是屏上中心右上方 34 px，不跟手柄转，老程序还用 XG_UNIFORM_OFFSET_PX）。
+ *  旋转环：同日先改成只画第一象限 15°–75°，后又改回整圈、线画细（user 11-30「transform的弧线还是恢复360度的，然后细一点，但是拾取范围不要太窄」）；
+ *  细多少归画风表 xformRing 那一行，拾取照旧按 HIT_PX，不跟线宽走。 */
+export const XG_UNIFORM_PX = 56;
 export const XG_UNIFORM_OFFSET_PX = 34, XG_ARROW_PX = 100, XG_ARROW_START_PX = 64, XG_SCALE_PX = 32, XG_CUBE_PX = 3.5, XG_RING_PX = 56, XG_PLANE_PX = 20, XG_PLANE_HALF_PX = 4.5;
 /** 导航把手上的拖柄：按下后挪过这么多才算拖（CSS px；笔点下去手抖几 px 不误缩放）。 */
 export const VIEW_GIZMO_DRAG_SLOP_PX = 6;
