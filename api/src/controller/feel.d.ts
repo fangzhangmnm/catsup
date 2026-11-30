@@ -54,6 +54,18 @@ export interface TapRule {
  * 单独一下 4 → 6、跟进那一下 12 → 20（iPad mini 竖屏 ≈ 28 css px ≈ 4.7 mm）、同一处 12 → 24。手指版还没调（先是「手指画」开关下的现状）。
  */
 export declare const TAP_RULES: Readonly<Record<string, TapRule>>;
+/**
+ * 桌面帧：本帧 1 个度量单位（fovY 的 1/800）折成多少 CSS px = 视口高度 ÷ 800。光标坐标、distTo 都是 CSS px，
+ * 所以新程序里按屏幕距离判断的常量（拾取、吸附、点按容差、倒角的边……）一律乘它再比（2026-11-30 user「新程序做，收到这条规则上」）。
+ * VR 帧的单位是度、常量另一套（EPS_VR_DEG），不走这个换算；新程序接 VR 时由那一帧自己给。
+ */
+export declare const unitPx: (vp: {
+    readonly h: number;
+}) => number;
+/** 一种指针的点按规矩折成本帧 CSS px（时间不动；不认识的指针按鼠标）。 */
+export declare function tapRulePx(device: string, vp: {
+    readonly h: number;
+}): TapRule;
 /** 不认识的指针（VR 手柄等）：本帧自己的 tap 容差、不偏向；同一处 = 1.5 × tap。 */
 export declare const FRAME_TAP_RULE: {
     readonly windowMs: 350;

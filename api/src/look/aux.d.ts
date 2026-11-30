@@ -6,6 +6,7 @@ declare const STANDARD_PALETTE: {
     readonly disabled: 9079434;
     readonly edge: 2763306;
     readonly selected: 2845872;
+    readonly preselect: 7317724;
     readonly scrub: 13382451;
     readonly warn: 14251782;
     readonly axisX: 13382451;
@@ -72,6 +73,12 @@ declare const LINE_LOOKS: {
     readonly lock: LineLook;
     /** 选中的部件的外框（上岸表第 103 件，user 11-29「改成不涂选中色而是画外框吧」）。 */
     readonly selectionBox: LineLook;
+    /** 预选（2026-11-30，user 11-30「拾取高亮也要清晰」）：边 / 面的边线 / 部件的外框，比选中的粗一点，压在边线上面。 */
+    readonly preselect: {
+        readonly widthPx: 2.5;
+        readonly depth: "visible";
+        readonly layer: 3;
+    };
     readonly planeGizmo: LineLook;
     readonly xformGizmo: LineLook;
     /** 线块里没有的高亮边（被刮擦 / 检查标的软边）：后端边线自己的材质（shared），定死最后画（layer 2）。 */
@@ -122,6 +129,15 @@ declare const POINT_LOOKS: {
         readonly layer: 3.5;
         readonly stage: 1;
     };
+    /** 预选的点（2026-11-30）：比选中的点大一圈。 */
+    readonly preselect: {
+        readonly sizePx: 12;
+        readonly shape: "round";
+        readonly pull: 0.993;
+        readonly depth: "visible";
+        readonly layer: 4.5;
+        readonly stage: 1;
+    };
 };
 declare const MARKER_LOOKS: {
     readonly snap: {
@@ -170,6 +186,13 @@ declare const TRI_LOOKS: {
         readonly doubleSide: true;
         readonly depth: "through";
         readonly layer: 10;
+    };
+    /** 预选的面（2026-11-30）：淡淡涂一层，边线另画。 */
+    readonly preselect: {
+        readonly alpha: 0.25;
+        readonly doubleSide: true;
+        readonly depth: "visible";
+        readonly layer: 2.5;
     };
     /** 字的底板。 */
     readonly textPlate: {

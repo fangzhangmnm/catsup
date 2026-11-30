@@ -2,14 +2,15 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { InstancedObjects } from "../../document-model/expansion/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
+import { type PickHit } from "../../systems/pick/index.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";
+import type { Classified } from "../input-abstraction/index.ts";
 import { type OptionValue } from "../../controller/tool-config.ts";
 import { type HandleFrame } from "./handles.ts";
-import { type Afterthought, type PointerSample, type Tool } from "./tool.ts";
-/** secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；不在手势里 = 什么都不做（菜单归壳）。 */
-export interface PointerInput extends PointerSample {
-    readonly kind: "down" | "move" | "up" | "leave" | "cancel" | "secondary";
-}
+import { type ContextPopup, type Afterthought, type PointerSample, type RawPointerSample, type Tool } from "./tool.ts";
+/** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
+ *  不在手势里 = 什么都不做（菜单归壳）。 */
+export type PointerInput = Classified<RawPointerSample>;
 export interface KeyInput {
     readonly kind: "down" | "up";
     readonly key: string;
@@ -53,6 +54,19 @@ export interface ToolState {
         readonly x: number;
         readonly y: number;
     }[] | null;
+    /** 预选：没按下时光标下、按下去会作用在谁（工具的 hover 交的）；没有 = null。 */
+    readonly preselect: PickHit | null;
+    /** 右键弹出的东西（底座的 context 问工具交的；n 每交一次加一，壳看 n 变了才开）。x, y = 画布本地 CSS 像素。起新手势 / 换工具 = null。 */
+    readonly selectionWindow: null | ({
+        readonly n: number;
+        readonly x: number;
+        readonly y: number;
+    } & ContextPopup);
+    /** 空心（UX 表第 3 件）：手势中改的、只管这一下的值；手势落定或取消 = null。snap = 这一下吸不吸（null = 照右上角锁钮）；options = 手势那把工具这一下改过的选项。 */
+    readonly once: null | {
+        readonly snap: boolean | null;
+        readonly options: Readonly<Record<string, OptionValue>>;
+    };
 }
 export type ToolField = keyof ToolState;
 export interface ToolCursor {
@@ -71,6 +85,14 @@ export interface ToolBase {
     /** 小窗收起（页面在撤销 / 重做时叫；底座自己在起新手势、换工具时收）。 */
     closeAfterthought(): void;
     key(e: KeyInput): void;
+    /** 改一把工具的一个选项（UX 表第 3 件）：手势开着、改的是手势那把工具 = 空心，只管这一下（state.once.options），补一帧；不然 = 实心，写工作台（deps.setOption）。 */
+    setOption(tool: string, key: string, value: OptionValue): void;
+    /** 改吸附（右上角锁钮）：手势开着 = 空心，只管这一下（state.once.snap），补一帧；不然 = 实心，写工作台（deps.setSnapLock）。 */
+    setSnap(on: boolean): void;
+    /** 这一刻吸不吸：有空心的照空心，不然照锁钮（锁钮的显示读它）。 */
+    snapNow(): boolean;
+    /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
+    context(at: PointerSample): void;
     /** 手势里先问这一下的工具认不认这个键（ToolGesture.key；页面在查键表之前问）：认了 = true，已经补过一帧。没有手势、打数打到一半、工具不认 = false。 */
     gestureKey(e: KeyInput): boolean;
     readonly state: ToolState;
@@ -125,5 +147,7 @@ export declare function openToolBase(deps: {
     readonly tools: readonly Tool[];
     readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */
     readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（工作台 snap_lock 键；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
-    readonly snapLock: () => boolean;
+    readonly snapLock: () => boolean; /** 写锁钮（手势外改 = 实心）；不递 = 写不了。 */
+    readonly setSnapLock?: (on: boolean) => void; /** 工具没写 context 时右键弹什么（boot 递「选」的那一份）。 */
+    readonly context?: Tool["context"];
 }): ToolBase;

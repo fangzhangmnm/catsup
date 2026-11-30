@@ -6,7 +6,7 @@ const out = process.argv[2];
 if (!out) throw new Error("用法：node scripts/probe-select-window-shot.mjs <输出文件夹>");
 const { page, check, st, scr, fire, shot, M, close } = await openShot(out);
 const marks = () => page.evaluate(() => document.getElementById("btnUndo").disabled);
-const pop = () => page.evaluate(() => ({ capsule: [...document.querySelectorAll(".sel-capsule button")].map((b) => b.title + (b.disabled ? "（灰）" : "")), open: !!document.querySelector(".ctx-pop") }));
+const pop = () => page.evaluate(() => ({ capsule: [...document.querySelectorAll(".capsule button")].map((b) => b.title + (b.disabled ? "（灰）" : "")), open: !!document.querySelector(".ctx-pop") }));
 const menuRows = () => page.evaluate(() => [...document.querySelectorAll(".popup-menu .menu-item")].map((b) => b.textContent.trim()));
 try {
   await page.click('#toolbar .tb-btn[data-tool="select"]');
@@ -31,7 +31,7 @@ try {
   const cap = await page.evaluate(() => { const r = document.querySelector(".ctx-pop").getBoundingClientRect(); return { top: r.top, left: r.left }; });
   const cv = await page.evaluate(() => { const r = document.getElementById("board").getBoundingClientRect(); return { left: r.left, top: r.top }; });
   check(cap.left > cv.left + f.x && cap.top > cv.top + f.y, `弹出的东西在光标右下、不盖住光标：${JSON.stringify(cap)}`);
-  await page.evaluate(() => [...document.querySelectorAll(".sel-capsule button")].find((b) => b.title.startsWith("更多选择")).click());
+  await page.evaluate(() => [...document.querySelectorAll(".capsule button")].find((b) => b.title.startsWith("更多选择")).click());
   await page.waitForTimeout(150);
   const rows = await menuRows();
   console.log("  「…」菜单：", JSON.stringify(rows));
@@ -54,16 +54,18 @@ try {
   check(await marks(), "撤销一步 = 回到开头（说明关弹出那一下没有多出一步清选区）");
   await page.keyboard.press("Control+Shift+z"); await page.waitForTimeout(100);
   await rclick(f.x, f.y);
-  await page.evaluate(() => [...document.querySelectorAll(".sel-capsule button")].find((b) => b.title.startsWith("扩一圈")).click());
+  await page.evaluate(() => [...document.querySelectorAll(".capsule button")].find((b) => b.title.startsWith("扩一圈")).click());
   await page.waitForTimeout(150);
   check((await pop()).open, "扩一圈之后胶囊还在");
   await page.keyboard.press("Escape"); await page.waitForTimeout(100);
   check(!(await pop()).open, "Esc 关掉");
-  // 空处右键 = 选区不动，胶囊里要点的三颗灰着
+  // 空处右键 = 选区不动，胶囊只剩 − … +（要点中图元的三颗不出；UX 表第 4 件按点在哪分）
   await rclick(30, 30);
   const p3 = await pop();
   console.log("  空处右键：", JSON.stringify(p3.capsule));
-  check(p3.capsule.filter((t) => t.endsWith("（灰）")).length === 3, "空处右键 = 连着的 / 一圈 / 一环灰着");
+  check(p3.capsule.length === 3 && p3.capsule[0].startsWith("缩一圈") && p3.capsule[1].startsWith("更多选择") && p3.capsule[2].startsWith("扩一圈"), "空处右键 = 胶囊只剩 − … +");
+  check((await page.evaluate(() => document.querySelector(".ctx-pop").dataset.where)) === "empty", "空处右键 = where 是 empty");
+  await page.screenshot({ path: path.join(out, "3b-empty.png") });
   await page.keyboard.press("Escape"); await page.waitForTimeout(100);
   // Ctrl+点 = 最短路径
   await page.waitForTimeout(700);

@@ -1,16 +1,16 @@
 // src/app/context-popup.ts —— 右键弹出的东西：上面一排胶囊（图标钮），下面上下文菜单（user 11-30「胶囊改到右键，以后右键就是上面是胶囊下面是上下文菜单」）。
 // created 2026-11-30 by Claude Opus 5.5（同日先是双击弹的选择胶囊 src/app/selection-window.ts，改到右键后换成这一个）。
-// 项、图标、每一项要跑的调用都是工具交的（底座的 state.selectionWindow，底座的 context 问工具）；这里只画、点了照它跑一步（进撤销）。
-//   胶囊里的钮点完留着（扩一圈可以连按）。带 children 的那一颗（「…」）= 用现成的弹出菜单 ui/popup-menu.ts 开在钮下面，菜单里带 children 的一行 = 它的一层子菜单；
-//   下面的上下文菜单也用同一个模块（mountMenuPanel），不自己写菜单（user 11-30「子菜单系统我们系统的设计一下，但先看有没有做」：做过，就用它）。action = 交给壳去做（全选这几样）。
+// 项、图标、每一项要跑的调用、点在哪（where）都是工具交的（底座的 state.selectionWindow，底座的 context 问工具）；这里只摆、点了照它跑一步（进撤销）。
+//   上面的胶囊 = ui/capsule.ts（UX 表第 4 件：一张表生成一排钮、自带「…」、放不下的折进「…」、带 children 的钮 = 带变体的钮）；胶囊里的钮点完留着（扩一圈可以连按）。
+//   下面的上下文菜单 = ui/popup-menu.ts 的 mountMenuPanel。菜单和子菜单只走 popup-menu 这一套（user 11-30「子菜单系统我们系统的设计一下，但先看有没有做」）。action = 交给壳去做（全选这几样）。
 // 放在光标右下方、留一点空，不盖住光标；右边 / 下边放不下就翻到光标的另一边。按在外面 = 关；按在画布上的那一下只关它、不往下走（user 11-30「退出菜单的点击不应该清空选区」；
 //   ../input-dom.ts dismissPress）；Esc = 只关它；起新手势、换工具 = 底座清掉 → 这里也关。
 import type { Call } from "../document-model/undo/index.ts";
 import type { ToolBase } from "../interface/tools/base.ts";
 import type { SelectionWindowItem } from "../interface/tools/tool.ts";
 import type { UiPart } from "./ui-sync.ts";
-import { iconHtml } from "./ui/icon.ts";
-import { closePopupMenu, mountMenuPanel, openPopupMenu, type MenuPanelHandle, type PopupMenuItem } from "./ui/popup-menu.ts";
+import { closePopupMenu, mountMenuPanel, type MenuPanelHandle, type PopupMenuItem } from "./ui/popup-menu.ts";
+import { mountCapsule, type CapsuleItem } from "./ui/capsule.ts";
 import { dismissPress } from "./input-dom.ts";
 
 export interface ContextPopupDoc {
@@ -22,6 +22,9 @@ const GAP_PX = 10;
 /** 一项 → 弹出菜单的一行（带 children = 一层子菜单；弹出菜单只认一层）。 */
 const row = (it: SelectionWindowItem): PopupMenuItem<string> => ({ id: it.id, label: it.label, ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}),
   ...(it.children ? { children: it.children.map((c) => ({ id: c.id, label: c.label, ...(c.hint ? { hint: c.hint } : {}) })) } : {}) });
+/** 一项 → 胶囊里的一颗钮（带 children = 带变体的钮）。 */
+const capsuleButton = (it: SelectionWindowItem): CapsuleItem => ({ kind: "button", id: it.id, label: it.label, icon: it.icon ?? "icon-missing", ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}),
+  ...(it.pin ? { pin: it.pin } : {}), ...(it.foldPriority !== undefined ? { foldPriority: it.foldPriority } : {}), ...(it.children ? { variants: it.children.map(row) } : {}) });
 const flat = (xs: readonly SelectionWindowItem[]): SelectionWindowItem[] => xs.flatMap((x) => (x.children ? [x, ...flat(x.children)] : [x]));
 
 export function contextPopupPart(d: { readonly base: ToolBase; readonly doc: ContextPopupDoc; readonly canvas: HTMLElement; readonly say: (t: string) => void; readonly wrote: () => void; readonly action: (id: string) => void }): UiPart {
@@ -65,18 +68,11 @@ export function contextPopupPart(d: { readonly base: ToolBase; readonly doc: Con
       shown = w.n; close();
       const box = document.createElement("div");
       box.className = "ctx-pop";
-      if (w.capsule.length) {
-        const cap = document.createElement("div");
-        cap.className = "sel-capsule";
-        for (const it of w.capsule) {
-          const b = document.createElement("button");
-          b.type = "button"; b.className = "tb-btn"; b.title = it.hint ? `${it.label}（${it.hint}）` : it.label; b.setAttribute("aria-label", it.label);
-          b.innerHTML = iconHtml(it.icon ?? "icon-missing"); b.disabled = !!it.disabled;
-          const kids = it.children;
-          b.addEventListener("click", kids ? () => { openPopupMenu<string>({ anchor: b, items: () => kids.map(row), onPick: pick(kids) }); } : () => run(it));
-          cap.appendChild(b);
-        }
-        box.appendChild(cap);
+      box.dataset.where = w.where;
+      document.body.appendChild(box);   // 先挂上：胶囊要量宽度才知道折不折
+      if (w.capsule.length || w.more.length) {
+        const all = [...w.capsule, ...w.more];
+        mountCapsule(box, { items: w.capsule.map(capsuleButton), more: w.more.map(row), moreLabel: "更多选择", onPick: pick(all) });
       }
       if (w.menu.length) {
         const host = document.createElement("div");
@@ -85,7 +81,6 @@ export function contextPopupPart(d: { readonly base: ToolBase; readonly doc: Con
         const menu = w.menu;
         panel = mountMenuPanel<string>(host, { items: () => menu.map(row), onPick: (id) => { close(); pick(menu)(id); } });
       }
-      document.body.appendChild(box);
       const r = d.canvas.getBoundingClientRect();
       anchor = { x: r.left + w.x, y: r.top + w.y };
       el = box; place();

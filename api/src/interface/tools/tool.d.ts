@@ -10,14 +10,15 @@ import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { Grip, ToolHandles } from "./handles.ts";
-export type Device = "mouse" | "pen" | "touch";
+import type { Device, Motion } from "../input-abstraction/index.ts";
+export type { Device, Motion } from "../input-abstraction/index.ts";
 export interface Mods {
     readonly shift: boolean;
     readonly ctrl: boolean;
     readonly alt: boolean;
 }
-/** 一个指针样本：屏幕坐标、这一刻的度量和视口、设备、压力、按着的修饰键、连着点了几下（双击 = 2）。 */
-export interface PointerSample {
+/** 输入抽象层要的那几栏 + 工具要的度量（原样事件就是这个形状；src/interface/input-abstraction 分好之后加上 clicks / motion = PointerSample）。 */
+export interface RawPointerSample {
     readonly x: number;
     readonly y: number;
     readonly pf: PointerFrame;
@@ -26,7 +27,15 @@ export interface PointerSample {
     readonly pressure: number;
     readonly t: number;
     readonly mods: Mods;
+}
+/**
+ * 一个指针样本：屏幕坐标、这一刻的度量和视口、设备、压力、按着的修饰键、连着点了几下（双击 = 2）、这一下是点还是拖。
+ * motion（UX 表第 2 件，2026-11-30）：输入抽象层分好的——"tap" = 没走出点按容差就抬起（位置是按下那一点），"drag" = 走出了；悬停、移出、键盘起手 = null。
+ *   底座只在分清之后才起手势，所以 begin 拿到的 at.motion 已经是定了的：工具照它分点和拖，不自己量容差。
+ */
+export interface PointerSample extends RawPointerSample {
     readonly clicks: number;
+    readonly motion: Motion;
 }
 export interface SnapMark {
     readonly at: Pt3;
@@ -37,6 +46,9 @@ export interface Guide {
     readonly b: Pt3;
     readonly axis: "x" | "y" | "z" | null;
 }
+/** 从中心到光标的那条线（缩放、旋转、倒角这类「离中心多远 / 绕中心转多少」的量法用；Blender 同样画）：光标那一点取在过中心、垂直于光标视线的平面上。
+ *  2026-11-30 Claude Opus 5.5（user 11-30「对齐中心不对」：原来看不见量法用的中心在哪）。 */
+export declare function centerLine(s: PointerSample, center: Pt3): Guide;
 /** 方向 d 是坐标架 F 的哪根轴（正反都算；都不是 = null）。底座给锁起名、工具给锁轴线上色，都问这一处。 */
 export declare function axisNameOf(d: Pt3, F: {
     readonly x: Pt3;
@@ -76,7 +88,7 @@ export interface ToolCtx {
     readonly lock: AxisConstraint;
     /** 这一下按在哪个手柄把手上（底座管）：null = 没按在把手上，照常走选法。 */
     readonly grip: Grip | null;
-    /** 这一下吸不吸（自由建模挪 / 转 / 缩 / 挤出那种「默认不吸」的工具问）：规矩在立场表 controller/stance.ts snapsNow（设备 × 锁钮 × Shift），工具不自己算。 */
+    /** 这一下吸不吸（自由建模挪 / 转 / 缩 / 挤出问）：规矩在立场表 controller/stance.ts snapsNow（只看右上角吸附锁钮；2026-11-30 起 Shift 不再管吸附），工具不自己算。 */
     snaps(at: PointerSample): boolean;
     /** 这把工具在配置表里的那几项：options = 配置表（src/controller/tool-config.ts）里这把工具那一行现在的值，表里没有这把工具 = 空。 */
     readonly config: {
@@ -96,6 +108,36 @@ export interface ToolCtx {
         readonly face: readonly number[];
     };
     guides(g: readonly Guide[]): void;
+    /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/preselect-aux.ts）。 */
+    preselect(hit: PickHit | null): void;
+}
+/** 右键弹出的一项（上面胶囊里的图标钮，「…」里的一行，或下面上下文菜单里的一行）：calls 在人点它的那一刻才算（选区可能已经被前一下改过）；
+ *  action = 交给壳去做的动作（全选 / 全不选 / 反选：选不选得中要照摆放表，工具读不到），有它就不看 calls；disabled = 灰着；
+ *  children = 点开一组：胶囊里的一颗 = 带变体的钮（角上小三角，点开弹出菜单），菜单里的一行 = 一层子菜单（选相似）。只认一层：children 里的 children 不看。
+ *  pin / foldPriority 只对胶囊里的钮有意义：pin = 钉在哪一头、永远不折；foldPriority = 放不下时谁先折进「…」（大的先，缺省按位置靠右的先）。怎么折归胶囊（src/app/ui/capsule.ts）。 */
+export interface SelectionWindowItem {
+    readonly id: string;
+    readonly label: string;
+    readonly icon?: string;
+    readonly hint?: string;
+    readonly disabled?: boolean;
+    readonly action?: string;
+    calls?(): readonly Call[];
+    readonly children?: readonly SelectionWindowItem[];
+    readonly pin?: "start" | "end";
+    readonly foldPriority?: number;
+}
+/** 右键点在哪（UX 表第 4 件；手势基座讨论第三节）：selection = 点在选着的东西上（对选区）；unselected = 点在没选着的图元 / 部件上（先只选它再弹，user 11-30 定「甲」）；
+ *  empty = 点在空处（对这一层 / 场景；选区不动）。 */
+export type ContextWhere = "selection" | "unselected" | "empty";
+/** 右键弹出的东西（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」）：capsule = 胶囊里的钮；more = 胶囊自带的「…」里固定放的几行（「…」那颗不用自己交）；menu = 下面的上下文菜单。
+ *  first = 弹之前先跑的一步（where = unselected 时先只选点中的那一个）。 */
+export interface ContextPopup {
+    readonly where: ContextWhere;
+    readonly first?: readonly Call[];
+    readonly capsule: readonly SelectionWindowItem[];
+    readonly more: readonly SelectionWindowItem[];
+    readonly menu: readonly SelectionWindowItem[];
 }
 export interface Tool {
     readonly id: string;
@@ -108,6 +150,8 @@ export interface Tool {
     /** 键盘起手（第四十一刀）：不按着键、在光标处开始，跟着鼠标走；按下 = 落定，Esc / 右键 = 取消。没有这个口 = 这把工具不能键盘起手。
      *  variant = 同一把工具的几种起法（插入那一格：inset / bevel）。交回 null = 现在起不了（比如没有选区），提示里说为什么。 */
     beginAtCursor?(ctx: ToolCtx, at: PointerSample, variant?: string): ToolGesture | null;
+    /** 不在手势里按了右键（2026-11-30）：在这里弹什么（上面胶囊、下面菜单）。没有这个口 = 底座问装配时递进来的默认那一份（「选」的）；交回 null = 不弹。 */
+    context?(ctx: ToolCtx, at: PointerSample): ContextPopup | null;
 }
 export interface ToolGesture {
     readonly label: string;

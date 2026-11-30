@@ -40,5 +40,6 @@ export interface KeyActionDeps {
     readonly refresh: () => void;
 }
 export declare function openKeyActions(d: KeyActionDeps): {
-    run(r: Resolved): boolean;
+    run(r: Resolved): boolean; /** 缩放到选区 / 全部（右上角放大镜点一下也叫它；2026-11-30）。 */
+    zoom(toSelection: boolean): boolean;
 };

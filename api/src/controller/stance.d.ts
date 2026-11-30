@@ -56,10 +56,12 @@ export declare const BOOLEAN_DEFAULT: Readonly<Record<Device, Readonly<Record<"c
  *  鼠标 = 底是关（Blender：naive G 就是屏幕空间，按住 Shift 才吸）；笔 / 手指 = 底跟右上角吸附锁钮（和硬表面同一颗钮，开着就吸），键名芯片锁住 Shift = 反过来。
  *  规律一句话：吸 = 底 XOR Shift，没有第三种状态；硬表面的底一直是锁钮（stance "infer"），不在此列。读它的只有 snapsNow（下面）。 */
 export declare const SNAP_BASE: Readonly<Record<Device, "lock" | "off">>;
-/** 这一下吸不吸（自由建模 snap: "off" 那些工具）：三样事实 → 一个答案，规矩只在这里。
- *  device = 这一下的指针（输入层报的）；lockOn = 右上角吸附锁钮（工作台 snap_lock 键）；shift = 这一下 Shift 按没按（含触屏锁住的芯片，输入层报的）。
- *  2026-11-28 Claude Opus 5.5（上岸表第 15 件；user 11-28「规矩放进现有的立场表，输入层保持无知，新加的只有锁钮那一个键」）。 */
-export declare function snapsNow(device: Device, lockOn: boolean, shift: boolean): boolean;
+/** 这一下吸不吸（自由建模挪 / 转 / 缩 / 挤出）：只看右上角吸附锁钮（工作台 snap_lock 键），鼠标、笔、手指一样。规矩只在这里。
+ *  手势中改的（点锁钮、按住 Ctrl）是空心、只管这一下，由工具的底座在这个值上面盖一层（src/interface/tools/base.ts 文件头「全局规则」；UX 表第 3 件，2026-11-30）。
+ *  2026-11-28 Claude Opus 5.5（上岸表第 15 件；user 11-28「规矩放进现有的立场表，输入层保持无知，新加的只有锁钮那一个键」）。
+ *  2026-11-30 Claude Opus 5.5 改：user 11-30「要不要shift变成微调，然后吸附是之前有一个手动开关的？」「这么说是因为吸附有不同语义，还会吸grid。我建议默认关吧」——
+ *  手势里 Shift 一律是微调（照 Blender），10-29 那条「shift是反转吸附」（周账 F-128，上面 SNAP_BASE 的出处）在新程序里作废；锁钮新文件默认关（workbench/keys.ts SNAP_LOCK）。 */
+export declare function snapsNow(lockOn: boolean): boolean;
 /** 选区那一档（配置表 select.mode）在这一下是不是「多选」：auto = 照设备查 BOOLEAN_DEFAULT（鼠标替换、笔 / 手指多选）。2026-11-28 Claude Opus 5.5（上岸表第 15 件）。 */
 export declare function multiSelectNow(device: Device, mode: string): boolean;
 /** 框选 / 套索这一下怎么合进已有选区：Ctrl = 减；Shift = 加；选区那一档是多选 = 加、替换 = 换；自动 = 照设备 × 框 / 套索查 BOOLEAN_DEFAULT。2026-11-28 Claude Opus 5.5（上岸表第 15 件）。 */
@@ -74,7 +76,7 @@ export declare const HANDLES_ON_TAP: Readonly<Record<Device, boolean>>;
 /** 键鼠「先选，再快捷键，再拖」；笔「先选工具，再选，再拖」——两种顺序互斥，按设备分（user 2026-11-29：「键盘鼠标 模式 和笔模式的交互是互斥的 键鼠是先选，然后快捷键，然后拖动 笔是选工具，然后选，然后拖动」；
  *  在键鼠上推翻 UX30 的「有选区时拖空白 = 拖选区」：「同意：键鼠在任何工具里都能「先框选、再 G」。 同意」）。
  *  会选的工具（移动 / 旋转 / 缩放 / 沿法线 / 挤出 / 插入）里：鼠标按在这把工具抓不到的地方（空白、别的部件），或者按着 Shift / Ctrl 按下 = 这一下交给「选」（点 = 选 / Shift 加减，拖 = 框选 / 套索，Shift 加、Ctrl 减）；
- *  按在把手上、键盘起手不走这里。拖起来以后 Shift 照旧是吸附（这一问只在按下那一刻问）。笔、手指照 11-13 的（UX30：按在空白处 = 对选区做；笔轻按不出框）。2026-11-29 Claude Opus 5.5 */
+ *  按在把手上、键盘起手不走这里。拖起来以后 Shift 是微调（这一问只在按下那一刻问；2026-11-30 前是吸附）。笔、手指照 11-13 的（UX30：按在空白处 = 对选区做；笔轻按不出框）。2026-11-29 Claude Opus 5.5 */
 export declare function selectsFirst(device: Device, notGrabbable: boolean, mods: {
     readonly shift: boolean;
     readonly ctrl: boolean;
@@ -92,6 +94,10 @@ export declare function stanceOf(mode: ModeId, tool: Tool): Stance | undefined;
  * 过渡的做法（统筹 11-13）：只许这张表知道哪把工具算哪一族，别处不许按工具名分叉；「命令和工具分家」那一轮手势重做时并进每把工具自己的手势定义。
  */
 export type PenPress = "seek" | "grab";
+/**
+ * 新程序（2026-11-30，UX 表第 2 件，Claude Opus 5.5）：输入抽象层（src/interface/input-abstraction/press.ts）按下时问这张表——在表里 = 笔要重按才算按下（seek 和 grab 眼下一样：
+ * 轻按找位置、重按起手、抬笔落定；grab 的「轻点选、轻按把手就拖」没接），不在表里 = 笔尖碰到就算按下。拉出（create）照设计稿第三节「轻按找位置，重按定位置」进表。
+ */
 export declare const PEN_PRESS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, PenPress>>>>>;
 export declare function penPressOf(mode: ModeId, tool: Tool): PenPress | null;
 export declare function deviceOf(pointerType: string): Device;

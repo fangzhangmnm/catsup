@@ -12,7 +12,7 @@
 import { clickCalls, enterCalls, exitCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { Tool, ToolCtx, ToolGesture, PointerSample, SelectionWindowItem } from "./tool.ts";
+import type { ContextPopup, ContextWhere, Tool, ToolCtx, ToolGesture, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
 import { deviceOf, multiSelectNow, selectsFirst } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
@@ -21,13 +21,13 @@ export const SELECT_TOOL: Tool = {
   id: "select",
   /** 预选（2026-11-30）：光标下这一下按下去会作用在谁。点在这一层自己的图元上 = 那个图元；点在这一层下面的部件上 = 那个直接部件（画外框）；锁了选择的 = 没有。 */
   hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
-  /** 右键（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」「选择相关的变成...放在胶囊里面」）：选择那一类全在胶囊里（− 连着的 一圈 一环 … +），下面的菜单留给别的事（现在空着）。
-   *  点在没选中的图元 / 部件上 = 先只选它，再弹（user 11-30 定「甲」）；点在选着的上、点在空处 = 选区不动。 */
+  /** 右键（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」「选择相关的变成...放在胶囊里面」）：先看点在哪（ContextWhere），再照 CONTEXT_BY_WHERE 那一行弹。
+   *  选择那一类全在胶囊里（− 连着的 一圈 一环 … +），下面的菜单留给别的事（现在空着；命令上架 = UX 表第 5 件）。 */
   context(ctx, at) {
     if (!ctx.scene || !ctx.layer) return null;
     const h = ctx.pick(at), hit = h && !h.selectLocked ? h : null;
-    const first = hit && !alreadySelected(ctx, hit) ? clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace") : [];
-    return { first, capsule: capsuleItems(ctx, at, hit && own(ctx, hit) ? hit : null), menu: [] };
+    const where: ContextWhere = !hit ? "empty" : alreadySelected(ctx, hit) ? "selection" : "unselected";
+    return CONTEXT_BY_WHERE[where](ctx, at, hit);
   },
   begin(ctx, at) {
     if (!ctx.scene) { ctx.hint("这里没有能读的编辑器场景"); return null; }
@@ -88,19 +88,36 @@ function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {
   return false;
 }
 const own = (ctx: ToolCtx, hit: PickHit): boolean => { const sc = ctx.scene!; return ctx.layer !== null && hit.asset === ctx.layer && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]); };
-/** 选择胶囊（user 11-30「- connected loop ring +」「扩一圈、缩一圈 就用+-」「胶囊最左边最右边是-+」「选择相关的变成...放在胶囊里面」）：
- *  缩一圈、连着的一整块、一圈、一环、…、扩一圈。每一颗的调用在点它的那一刻才算。hit = 点中的这一层自己的图元（没有 = 点在空处 / 部件上：要点的那三颗灰着）。
- *  一环对面不起作用（命令那一头照 Blender 不管面）= 点在面上时灰着。 */
+/** 右键按点在哪分（UX 表第 4 件；手势基座讨论第三节「倾向」，unselected 那一行 user 11-30 定「甲」，empty 选区不动是 AI 定的）：
+ *  selection  = 点在选着的东西上：对选区；胶囊、「…」里对点中的那一个的几条拿它当起点。
+ *  unselected = 点在没选着的图元 / 部件上：先只选它（一步，能撤销），然后同 selection。
+ *  empty      = 点在空处：对这一层；胶囊只剩 − … +（要点中一个图元才有意思的几颗不出），「…」里只有对整份的几条。
+ *  加东西、粘贴（讨论里写在 empty 那一行）新程序里还没有命令，等命令上架（UX 表第 5 件）。 */
+const CONTEXT_BY_WHERE: Record<ContextWhere, (ctx: ToolCtx, at: PointerSample, hit: PickHit | null) => ContextPopup> = {
+  selection: (ctx, at, hit) => onElement(ctx, at, hit, "selection", []),
+  unselected: (ctx, at, hit) => onElement(ctx, at, hit, "unselected", clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace")),
+  empty: (ctx, at) => ({ where: "empty", capsule: capsuleItems(ctx, at, null), more: selectMenu(ctx, null), menu: [] }),
+};
+/** 点在东西上（选着的 / 没选着的）：点中的是这一层自己的图元 = 胶囊和「…」里对它的那几条都出；是部件 = 同空处的那几颗（部件上没有一圈、一环可选）。 */
+function onElement(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, where: ContextWhere, first: readonly Call[]): ContextPopup {
+  const mine = hit && own(ctx, hit) ? hit : null;
+  return { where, first, capsule: capsuleItems(ctx, at, mine), more: selectMenu(ctx, mine), menu: [] };
+}
+/** 选择胶囊（user 11-30「- connected loop ring +」「扩一圈、缩一圈 就用+-」「胶囊最左边最右边是-+」）：
+ *  缩一圈（钉在头）、连着的一整块、一圈、一环、扩一圈（钉在尾）；「…」是胶囊自带的，不在这里。每一颗的调用在点它的那一刻才算。
+ *  hit = 点中的这一层自己的图元；没有 = 要点中一个图元的那三颗不出。一环对面不起作用（命令那一头照 Blender 不管面）= 点在面上时灰着。 */
 function capsuleItems(ctx: ToolCtx, at: PointerSample, hit: PickHit | null): SelectionWindowItem[] {
   const g = ctx.layer!, none = (): readonly Call[] => [];
-  const loop = hit ? loopCalls(ctx, at, hit, "replace", false) : "", ring = hit ? loopCalls(ctx, at, hit, "replace", true) : "";
+  const less: SelectionWindowItem = { id: "less", label: "缩一圈", icon: "minus", hint: "Ctrl −", pin: "start", calls: () => [{ name: "mesh.selectLess", args: { guid: g } }] };
+  const more: SelectionWindowItem = { id: "more", label: "扩一圈", icon: "new", hint: "Ctrl +", pin: "end", calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] };
+  if (!hit) return [less, more];
+  const loop = loopCalls(ctx, at, hit, "replace", false), ring = loopCalls(ctx, at, hit, "replace", true);
   return [
-    { id: "less", label: "缩一圈", icon: "minus", hint: "Ctrl −", calls: () => [{ name: "mesh.selectLess", args: { guid: g } }] },
-    { id: "linked", label: "连着的一整块", icon: "select-linked", hint: "L", disabled: !hit, calls: hit ? () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] : none },
+    less,
+    { id: "linked", label: "连着的一整块", icon: "select-linked", hint: "L", calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
     { id: "loop", label: "一圈", icon: "select-loop", hint: "Alt 点", disabled: typeof loop === "string", calls: typeof loop === "string" ? none : () => loop.calls },
-    { id: "ring", label: "一环", icon: "select-ring", hint: "Ctrl Alt 点", disabled: typeof ring === "string" || hit?.domain === "face", calls: typeof ring === "string" ? none : () => ring.calls },
-    { id: "more-menu", label: "更多选择", icon: "more", children: selectMenu(ctx, hit) },
-    { id: "more", label: "扩一圈", icon: "new", hint: "Ctrl +", calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] },
+    { id: "ring", label: "一环", icon: "select-ring", hint: "Ctrl Alt 点", disabled: typeof ring === "string" || hit.domain === "face", calls: typeof ring === "string" ? none : () => ring.calls },
+    more,
   ];
 }
 /** 胶囊「…」里的选择那一类：点在图元上时先是对它的几条，再是对整份的。 */
