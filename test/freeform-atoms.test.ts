@@ -11,7 +11,7 @@
 //   第四十一刀（底座补齐）开头加一道：④ mesh.addPrimitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
 import { describe, it, eq, assert, todo } from "./runner.mjs";
 import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
-import { memoryFiles } from "../src/document-model/catsup-file/index.ts";
+import { memoryFiles } from "../src/catsup-file/index.ts";
 import type { AssetReader, AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import type { Call } from "../src/document-model/undo/index.ts";

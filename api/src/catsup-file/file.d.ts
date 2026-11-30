@@ -1,5 +1,5 @@
-import type { AssetWorkpiece, Guid } from "../asset-workpiece/index.ts";
-import type { Json } from "../undo/index.ts";
+import type { AssetWorkpiece, Guid } from "../document-model/asset-workpiece/index.ts";
+import type { Json } from "../document-model/undo/index.ts";
 import { type FileOptions, type Manifest, type ReadAsset } from "./options.ts";
 export interface Snapshot {
     /** true = 整份：包里原来的全不要，只留 files() 这些。false = 只有和存档点不一样的。 */

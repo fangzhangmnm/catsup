@@ -1,4 +1,4 @@
-// src/document-model/catsup-file/format.ts —— 包里单个文件的写法：JSON 的排版、一样东西那份 JSON 的读和写、几何（safetensors）的读和写。
+// src/catsup-file/format.ts —— 包里单个文件的写法：JSON 的排版、一样东西那份 JSON 的读和写、几何（safetensors）的读和写。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 2 段；定义 = 施工单 ai-docs/20261121-big-knife-workorder.md 第五刀第 4 节）。
 // 只 import src/document-model/undo/index.ts、src/document-model/asset-workpiece/index.ts、src/utilities/binary-layout/index.ts。
 // 实现照着老的 lib/workpiece/codec.ts 搬了一份（不 import 它）；对不对看施工单那一页，不看老的写出来什么。
@@ -12,9 +12,9 @@
 //   每一列都要有声明，没有 = 读不懂；数组的类型由种类定（bool = BOOL，enum = U8，index / intWithUnit / genericInt = I32，floatWithUnit / genericFloat = F64），对不上 = 读不懂。
 //   说明的键不许叫 attributes（写的时候拒）。文件头里别的键都是说明。
 //   行号列（声明是 index 的列）：写成 I32；of 说的那种图元必须是这份文件里的 domain；一律可以空着，所以必须带 .has，没有 = 读不懂；写的时候查每个号都指着活着的行。
-import { rowNumberTarget, type AssetDoc, type AssetReader, type Guid } from "../asset-workpiece/index.ts";
-import { inheritanceProblem, type ColumnInheritance, type ColumnInit, type ColumnSpec, type Json } from "../undo/index.ts";
-import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../../utilities/binary-layout/index.ts";
+import { rowNumberTarget, type AssetDoc, type AssetReader, type Guid } from "../document-model/asset-workpiece/index.ts";
+import { inheritanceProblem, type ColumnInheritance, type ColumnInit, type ColumnSpec, type Json } from "../document-model/undo/index.ts";
+import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../utilities/binary-layout/index.ts";
 
 export const WIDTH = 160;
 

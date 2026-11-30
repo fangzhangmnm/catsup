@@ -1,8 +1,8 @@
 // test/catsup-file-save.test.ts —— 文件库的改没改过、钉、回话（大刀第五刀第 8 节第 2–9、12、13 条）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 4 段）。只经公开的面（src/document-model/catsup-file/index.ts）。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 4 段）。只经公开的面（src/catsup-file/index.ts）。
 import { standardGeometryTypes } from "../src/document-model/geometry-type/index.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
-import { applySnapshot, create, inspect, memoryFiles, memorySink, memorySource, writeZip, zipFiles, type CatsupFile } from "../src/document-model/catsup-file/index.ts";
+import { applySnapshot, create, inspect, memoryFiles, memorySink, memorySource, writeZip, zipFiles, type CatsupFile } from "../src/catsup-file/index.ts";
 import { RuleRefusedError } from "../src/document-model/asset-workpiece/index.ts";
 import { RawBytes, RangedBytes } from "../src/document-model/undo/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";

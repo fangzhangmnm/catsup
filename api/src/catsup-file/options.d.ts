@@ -1,5 +1,5 @@
-import { AssetWorkpiece, type AssetDoc, type AssetWorkpieceOptions, type Guid } from "../asset-workpiece/index.ts";
-import { type ColumnInit, type Json, type WorkpieceBlob } from "../undo/index.ts";
+import { AssetWorkpiece, type AssetDoc, type AssetWorkpieceOptions, type Guid } from "../document-model/asset-workpiece/index.ts";
+import { type ColumnInit, type Json, type WorkpieceBlob } from "../document-model/undo/index.ts";
 export interface FileOptions extends Omit<AssetWorkpieceOptions, "types"> {
     /** 格式名 → 怎么从字节建回一个 blob。没登记的格式 = new RawBytes(bytes, format)。建出来的 blob 的 format 不等于这个格式名 = 抛。 */
     readonly blobs?: Readonly<Record<string, (bytes: Uint8Array) => WorkpieceBlob>>;

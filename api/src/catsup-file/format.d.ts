@@ -1,5 +1,5 @@
-import { type AssetDoc, type AssetReader, type Guid } from "../asset-workpiece/index.ts";
-import { type ColumnInit, type Json } from "../undo/index.ts";
+import { type AssetDoc, type AssetReader, type Guid } from "../document-model/asset-workpiece/index.ts";
+import { type ColumnInit, type Json } from "../document-model/undo/index.ts";
 export declare const WIDTH = 160;
 /** 一个顶层对象（键的先后就是 entries 的先后）。 */
 export declare function formatObject(entries: readonly (readonly [string, Json])[]): string;

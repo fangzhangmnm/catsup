@@ -14,7 +14,7 @@ import { TestRow } from "./derived-kit.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc, AssetReader } from "../src/document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
-import { CatsupFile, memoryFiles } from "../src/document-model/catsup-file/index.ts";
+import { CatsupFile, memoryFiles } from "../src/catsup-file/index.ts";
 import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Broken, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { TinyBlob } from "./undo-blobs-kit.ts";
 

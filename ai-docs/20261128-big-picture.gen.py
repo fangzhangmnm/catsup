@@ -1,5 +1,6 @@
 # 三维大局图的生成脚本：python3 ai-docs/20261128-big-picture.gen.py → ai-docs/20261128-big-picture.svg
 # created 2026-11-28 by Claude Opus 5.5（user「catsup 画一下新的大局图」）。
+# edited 2026-11-30 by Claude Fable 5.2（上岸表第 116 件）：最底下那一层定名「基础设施层」，文件库的目录搬到 src/catsup-file（user：「基础设施层 同意 ，然后源码目录下面单开」）。
 # 图里的话和数都写在下面几张表里；改图 = 改这里再跑一遍，不手改 svg。
 # user 11-28：「大局图不显示todo，只管静态的现状」——要做的事在 ai-docs/20261128-todo-before-landing.md，不进这张图。
 # 数是 2026-11-28 在分支 foundation-1（aa6c1a42）上用 find + wc 数的：文件数和行数，不算测试。
@@ -270,9 +271,9 @@ BOTTOM = [
     dict(status="green", title="PWA 容器", where="service-worker.js · src/app/pwa-shell.ts",
          body=["离线缓存、更新、装到主屏。和元婴没有关系。"]),
     dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", span=1.3,
-         where="src/document-model/catsup-file · 二进制的排法 src/utilities/binary-layout",
+         where="src/catsup-file · 二进制的排法 src/utilities/binary-layout",
          body=["存、开一个包：JSON + 数组 + 原样的字节。格式号 12，对旧文件零兼容。已知有七种状态做得出来却存不出去。",
-               "代码里的事实：它 import 工件、容器和撤销、派生数据里的「没存的清单」；元婴里只有最上面的文档的口 import 它。目录还在 src/document-model 下面。user 11-29：这个要修，改成由 app 壳来协调。"]),
+               "代码里的事实：它 import 工件、容器和撤销、派生数据里的「没存的清单」；元婴里只有最上面的文档的口 import 它。目录 11-30 搬到 src/catsup-file，和小库并排（它依赖文件格式的契约，不是小库）。user 11-29：import 这个要修，改成由 app 壳来协调。"]),
     dict(status="green", title="小库（utility）", tag="谁都能用", span=1.3,
          where="src/utilities/exact-math、geometry、units、binary-layout · lib/mesh · lib/editor-scene",
          body=["向量和精确的几何判断、带种子的随机数；一圈点的法向和切三角；文件里点的位置是什么单位；网格认得出 / 认不出（真相六列的单子现在在 lib/mesh）。",
@@ -288,7 +289,7 @@ body_w = W - 2 * PAD
 DOWN, UP = "#2b62b8", "#c2571a"
 y = 50
 text(PAD, y, "三维：大局图", 30, bold=True)
-text(PAD + 200, y, "2026-11-29 · 照四层排：用户态 / 系统 / 数据基座（元婴和派生数据）/ 最底下的 PWA 容器、文件库、小库", 17, "#444")
+text(PAD + 200, y, "2026-11-29 · 照四层排：用户态 / 系统 / 数据基座（元婴和派生数据）/ 基础设施层（PWA 容器、文件库、小库）", 17, "#444")
 y += 28
 text(PAD, y, "主线 main 的 b8e48776（v0.19.120）· 给人看大局用，和代码不一致时信代码 · 只画现在是什么样，要做的事不在图上", 13.5, "#444")
 y += 22
@@ -507,8 +508,8 @@ y += 4
 svg.append(f'<rect x="{PAD - 14}" y="{base_top}" width="{body_w + 28}" height="{y - base_top}" rx="14" fill="none" stroke="#555" stroke-width="2" stroke-dasharray="10 6"/>')
 y += 44
 
-# ④ 最底下
-section_title(y, "④ 最底下：PWA 容器、文件库、小库", "和元婴没有上下关系，单放在这里")
+# ④ 基础设施层（名字 user 2026-11-30 定）
+section_title(y, "④ 基础设施层：PWA 容器、文件库、小库", "和元婴没有上下关系，单放在这里 · 小库 = 不依赖格式契约的")
 y += 14
 LIBS = [
     G("green", "数学", "src/utilities/exact-math", "向量、精确的几何判断、带种子的随机数。"),

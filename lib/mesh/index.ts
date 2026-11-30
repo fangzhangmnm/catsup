@@ -1,7 +1,7 @@
 // lib/mesh/index.ts —— 大刀第二十七刀甲：认得出的网格，一处说（施工单 ai-docs/20261121-big-knife-workorder.md「第二十七刀」甲第 1、2 节）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第二十七刀）。
 // 「每张面的角照先后是哪几个」只在这里说；三角形的缓存问它。
-// 只引 src/document-model/asset-workpiece 的类型；src/document-model/asset-workpiece、src/document-model/undo、src/document-model/catsup-file 不许引这里（守卫在 test/workpiece-view-imports-guard.test.ts）。肉身，不是元婴：这里错了，文档还是对的。
+// 只引 src/document-model/asset-workpiece 的类型；src/document-model/asset-workpiece、src/document-model/undo、src/catsup-file 不许引这里（守卫在 test/workpiece-view-imports-guard.test.ts）。肉身，不是元婴：这里错了，文档还是对的。
 // 一份自由建模的几何里，行和行之间的关系全部是行号列：corner.point → point、corner.next → corner、corner.edge → edge、face.corner → corner（这张面的第一个角）、
 // edge.point → point（宽 2）。角属于哪张面不是一列：从 face.corner 起顺着 next 走圈（BMesh 的 BMLoop.f）。
 // 上岸表第 100 件（edited 2026-11-29 by Claude Opus 5.5；user 11-29：「都拿掉」）：这里不再查。真相六列在不在、样子对不对、点的单位、圈、角的边、边，

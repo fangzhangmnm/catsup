@@ -1,9 +1,9 @@
 // test/catsup-file-door.test.ts —— 文件库的进门：手写的包来回逐字节一样、坏包的一张表、丢（大刀第五刀第 8 节第 1、10、11 条）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。只经公开的面（src/document-model/catsup-file/index.ts）。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。只经公开的面（src/catsup-file/index.ts）。
 // 期望照施工单第五刀第 4、5 节写；样本在 catsup-file-kit.ts 里照定义新编。
 import { ATTRIBUTE_UNIT_RULE } from "../src/document-model/attribute-unit/index.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
-import { OpenRefusedError, applySnapshot, inspect, memoryFiles, type FileOptions, type Problem } from "../src/document-model/catsup-file/index.ts";
+import { OpenRefusedError, applySnapshot, inspect, memoryFiles, type FileOptions, type Problem } from "../src/catsup-file/index.ts";
 import type { AssetDoc, Rule } from "../src/document-model/asset-workpiece/index.ts";
 import { RawBytes } from "../src/document-model/undo/index.ts";
 import { MANIFEST, PNG, T, boxPack, enc, gid, holePack, housePack, mapDiff, materialPack, openClean, opts, oraPack, st } from "./catsup-file-kit.ts";

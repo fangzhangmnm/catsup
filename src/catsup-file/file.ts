@@ -1,4 +1,4 @@
-// src/document-model/catsup-file/file.ts —— 打开之后的那一份：改没改过、钉一份要写的、写成之后回话（大刀第五刀第 6 节）。
+// src/catsup-file/file.ts —— 打开之后的那一份：改没改过、钉一份要写的、写成之后回话（大刀第五刀第 6 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段起骨架，第 4 段补全）。
 // 改没改过的存法（统筹定的）：一张「存档点的戳」（GUID → 戳和类型）＋ 一份「现在和它不一样的东西」的名单；
 //   名单靠订阅 workpiece.onChanges 维护：每次变动里报到的每一样东西都重查一遍（第九刀：按「东西」排好的清单，不靠「换戳在哪个组件下面」）。
@@ -9,11 +9,11 @@
 // 上岸表第 93 件（edited 2026-11-29 by Claude Fable 5.2）：这份名单搬成一样派生数据 src/derived-data/unsaved-assets（继承 DerivedData），这里只递两个问法、
 //   每次发布之后告诉它「这次碰过哪几样」。行为照旧：发布之后当场问它一次（下面 #views 那一笔要看「现在算不算改过」），所以它还是每次发布比碰过的那几样。
 //   文件关了 = 它也关掉、从名单上拿下来（原来是留在名单上交 null）。
-import type { AssetDoc, AssetWorkpiece, Guid } from "../asset-workpiece/index.ts";
-import type { Json } from "../undo/index.ts";
+import type { AssetDoc, AssetWorkpiece, Guid } from "../document-model/asset-workpiece/index.ts";
+import type { Json } from "../document-model/undo/index.ts";
 import { CannotWriteError, hasGeometry, writeGeometry, writeMain } from "./format.ts";
 import { CONTRACT, TYPES, hasType } from "./types.ts";
-import { UnsavedAssets } from "../../derived-data/unsaved-assets/index.ts";
+import { UnsavedAssets } from "../derived-data/unsaved-assets/index.ts";
 import { folderOf, loadAll, makeWorkpiece, type FileOptions, type Manifest, type ReadAsset } from "./options.ts";
 
 export interface Snapshot {

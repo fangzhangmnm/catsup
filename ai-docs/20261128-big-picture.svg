@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="3755" viewBox="0 0 1800 3755" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"><rect width="1800" height="3755" fill="#fbfbf8"/>
 <text x="40.0" y="50.0" font-size="30" font-weight="bold" fill="#1b1b1b" text-anchor="start">三维：大局图</text>
-<text x="240.0" y="50.0" font-size="17" font-weight="normal" fill="#444" text-anchor="start">2026-11-29 · 照四层排：用户态 / 系统 / 数据基座（元婴和派生数据）/ 最底下的 PWA 容器、文件库、小库</text>
+<text x="240.0" y="50.0" font-size="17" font-weight="normal" fill="#444" text-anchor="start">2026-11-29 · 照四层排：用户态 / 系统 / 数据基座（元婴和派生数据）/ 基础设施层（PWA 容器、文件库、小库）</text>
 <text x="40.0" y="78.0" font-size="13.5" font-weight="normal" fill="#444" text-anchor="start">主线 main 的 b8e48776（v0.19.120）· 给人看大局用，和代码不一致时信代码 · 只画现在是什么样，要做的事不在图上</text>
 <text x="40.0" y="100.0" font-size="13.5" font-weight="normal" fill="#444" text-anchor="start">格子第二行 = 目录，只是指路 · 元婴里面的上下次序 = 代码里谁 import 谁（不算测试）：下面的不 import 上面的 · 虚线白格 = 还没有的</text>
 <rect x="40" y="118" width="18" height="18" rx="4" fill="#dff1df" stroke="#3d7a3d"/>
@@ -398,8 +398,8 @@
 <text x="50.0" y="2985.0" font-size="13.5" font-weight="normal" fill="#5a3d00" text-anchor="start">几条全局的规矩：命令就是原子 · 号只在两次写之间有效 · 真相和派生分开：派生的不进文件、不进撤销记录 · 存储只跟改动量成正比，计算不必躲着整份（人按一下的事可以过一遍整个网格，每帧的事不行）· 角起头的边是真相的第六列 · 几何规则和底层动作照 Blender · </text>
 <text x="50.0" y="3005.0" font-size="13.5" font-weight="normal" fill="#5a3d00" text-anchor="start">所见就是真相：切了两刀就是两张面 · 行号只在边境（命令层）查一遍，元婴的容器是免疫系统的边界 · 新的线里的数学只走数学小库，随机只有一个带种子的来源</text>
 <rect x="26" y="1457" width="1748" height="1572" rx="14" fill="none" stroke="#555" stroke-width="2" stroke-dasharray="10 6"/>
-<text x="40.0" y="3073.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">④ 最底下：PWA 容器、文件库、小库</text>
-<text x="401.6" y="3073.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">和元婴没有上下关系，单放在这里</text>
+<text x="40.0" y="3073.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">④ 基础设施层：PWA 容器、文件库、小库</text>
+<text x="443.6" y="3073.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">和元婴没有上下关系，单放在这里 · 小库 = 不依赖格式契约的</text>
 <rect x="40.0" y="3087.0" width="456.7" height="200.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="54.0" y="3107.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="54.0" y="3140.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">PWA 容器</text>
@@ -408,12 +408,12 @@
 <rect x="512.7" y="3087.0" width="598.5" height="200.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
 <text x="526.7" y="3107.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 没接图库和网盘</text>
 <text x="526.7" y="3140.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">文件库</text>
-<text x="526.7" y="3158.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/catsup-file · 二进制的排法 src/utilities/binary-layout</text>
+<text x="526.7" y="3158.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/catsup-file · 二进制的排法 src/utilities/binary-layout</text>
 <text x="526.7" y="3185.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">存、开一个包：JSON + 数组 + 原样的字节。格式号 12，对旧文件零兼容。已知有七种状态做得</text>
 <text x="526.7" y="3204.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">出来却存不出去。</text>
 <text x="526.7" y="3223.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">代码里的事实：它 import 工件、容器和撤销、派生数据里的「没存的清单」；元婴里只有最上面</text>
-<text x="526.7" y="3242.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的文档的口 import 它。目录还在 src/document-model 下面。user 11-29：这个要修，改成</text>
-<text x="526.7" y="3261.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">由 app 壳来协调。</text>
+<text x="526.7" y="3242.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的文档的口 import 它。目录 11-30 搬到 src/catsup-file，和小库并排（它依赖文件格式的</text>
+<text x="526.7" y="3261.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">契约，不是小库）。user 11-29：import 这个要修，改成由 app 壳来协调。</text>
 <rect x="40" y="3303" width="1720" height="195" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#9a9a9a" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="52.0" y="3327.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">小库（utility）：谁都能用</text>
 <rect x="52.0" y="3343.0" width="228.6" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>

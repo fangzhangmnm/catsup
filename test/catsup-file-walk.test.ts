@@ -5,7 +5,7 @@
 // 中间夹着撤销、重做、取消。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
-import { applySnapshot, type CatsupFile } from "../src/document-model/catsup-file/index.ts";
+import { applySnapshot, type CatsupFile } from "../src/catsup-file/index.ts";
 import { boxPack, gid, lookOf, mapDiff, materialPack, openClean } from "./catsup-file-kit.ts";
 import { doCall } from "./gesture-kit.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";

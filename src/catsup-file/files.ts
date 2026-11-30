@@ -1,6 +1,6 @@
-// src/document-model/catsup-file/files.ts —— 包里的文件按路径读（FileSource）；zip 的两个小函数（大刀第五刀第 3 节）。
+// src/catsup-file/files.ts —— 包里的文件按路径读（FileSource）；zip 的两个小函数（大刀第五刀第 3 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。
-import { ZipReader, ZipWriter, type ByteSink, type ByteSource, type ZipCodec } from "../../utilities/binary-layout/index.ts";
+import { ZipReader, ZipWriter, type ByteSink, type ByteSource, type ZipCodec } from "../utilities/binary-layout/index.ts";
 
 /** 包里的文件，按路径读。用它的人不假设全在内存里。 */
 export interface FileSource {

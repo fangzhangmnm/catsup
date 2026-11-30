@@ -13,7 +13,7 @@ import { geometryBoundsOf } from "../src/derived-data/of-document.ts";
 import { selectionView } from "../src/systems/select/index.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { inspectDocument } from "../src/document-model/document/index.ts";
-import { memoryFiles } from "../src/document-model/catsup-file/index.ts";
+import { memoryFiles } from "../src/catsup-file/index.ts";
 import { DerivedDataSubscribers } from "../src/derived-data/subscribers.ts";
 import { InstanceTables } from "../src/document-model/expansion/index.ts";
 import { look } from "./document-walk-kit.ts";
@@ -208,7 +208,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const still = [...seen].filter(([k, v]) => v.size < 2).map(([k, v]) => `${k} ${[...v][0]?.slice(0, 80)}`);
     eq(still.join("\n"), "", "rows on the list that never changed during the run");
   });
-  // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（src/document-model/catsup-file/file.ts:117，什么都没写）——
+  // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（src/catsup-file/file.ts:117，什么都没写）——
   //   开场第 3 笔对 definitions 类型的 gid 6 跑了 asset.setBlob，活的 document 收下了，存盘那一头不收 = 活的文档里做得出来、存不出去。统筹记进欠账页、归第五十八刀；定了把下面这条换回 it。
   // 第 62 刀：统筹定「存了再开、重开从头建一样」放进这一条；换成 it 试过，照旧红在上面那一处（gid 6 带着 blob，存盘拒收），所以还是待办，查法先写进去
   todo("第 12 条：存了再开一样；重开的那一份名单上每一行存着的 = 从头建；名单上每一行从头来过一样、旧的 instance id 全死（等：setBlob 收下、存盘拒收对不上那一处）");

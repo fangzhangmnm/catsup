@@ -1,4 +1,4 @@
-import { type ByteSink, type ByteSource, type ZipCodec } from "../../utilities/binary-layout/index.ts";
+import { type ByteSink, type ByteSource, type ZipCodec } from "../utilities/binary-layout/index.ts";
 /** 包里的文件，按路径读。用它的人不假设全在内存里。 */
 export interface FileSource {
     /** 全部路径（只是名字）。 */

@@ -1,6 +1,6 @@
 // src/derived-data/unsaved-assets/index.ts —— 没存的 asset 的清单 UnsavedAssets：现在和存档点不一样的那些东西。
 // created 2026-11-29 by Claude Fable 5.2（上岸表第 93 件；user 11-29：「partgraph, dependencygraph, instancedobjects unsavedassets接DerivedData进derived data文件夹」）。
-// 原来是文件库（src/document-model/catsup-file/file.ts，2026-11-22 Claude Opus 5.5）里手写的一份名单加名单上手拼的一行；现在继承派生数据的基类，整份只有一份。
+// 原来是文件库（src/catsup-file/file.ts，2026-11-22 Claude Opus 5.5）里手写的一份名单加名单上手拼的一行；现在继承派生数据的基类，整份只有一份。
 // 它不认识文件、戳、存档点：「一样不一样」「有哪些东西」两个问法由文件库递进来（same / everyone）。
 // 听谁：文件库告诉它「这几样可能变了」（touched）——每次发布之后这次碰过的东西、存档点挪了的东西。
 //   为什么不直接订阅文档模型的账（subscribeChanges）：戳是落定那一下才换的，而那本账不列戳的写；一步当中被问过一次之后，落定时就没有新的一笔，会停在「没改过」。

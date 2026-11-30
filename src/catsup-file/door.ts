@@ -1,10 +1,10 @@
-// src/document-model/catsup-file/door.ts —— 进门检查（inspect → Door）和打开（大刀第五刀第 5 节）。
+// src/catsup-file/door.ts —— 进门检查（inspect → Door）和打开（大刀第五刀第 5 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：什么算 GUID 的样子改用工件的出口 isGuid（新的线里只留那一处），自己那份正则删了。
 // 读只读一遍：每个文件至多读一次、解一次（manifest、每份 JSON、每份几何、每个内容文件）。读盘本身失败（read rejected）= inspect rejected。
 // 查规矩要一份工件：用读进来的、结构上没毛病的那些造一份试的；打开时照丢掉之后的重造一份正式的，再从头查一遍规矩。
-import { isGuid, type AssetWorkpiece, type Guid } from "../asset-workpiece/index.ts";
-import type { Json } from "../undo/index.ts";
+import { isGuid, type AssetWorkpiece, type Guid } from "../document-model/asset-workpiece/index.ts";
+import type { Json } from "../document-model/undo/index.ts";
 import { readGeometry, readMain } from "./format.ts";
 import { CONTRACT, TYPES, hasType } from "./types.ts";
 import { folderOf, loadAll, makeWorkpiece, type FileOptions, type Manifest, type ReadAsset } from "./options.ts";

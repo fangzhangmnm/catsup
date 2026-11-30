@@ -1,7 +1,7 @@
-// src/document-model/catsup-file/options.ts —— 文件库自己的工件怎么造、内容文件的字节怎么建回 blob、读进来的东西怎么放进去（大刀第五刀第 3、5 节）。
+// src/catsup-file/options.ts —— 文件库自己的工件怎么造、内容文件的字节怎么建回 blob、读进来的东西怎么放进去（大刀第五刀第 3、5 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。
-import { AssetWorkpiece, type AssetDoc, type AssetWorkpieceOptions, type Guid } from "../asset-workpiece/index.ts";
-import { RawBytes, type ColumnInit, type Json, type WorkpieceBlob } from "../undo/index.ts";
+import { AssetWorkpiece, type AssetDoc, type AssetWorkpieceOptions, type Guid } from "../document-model/asset-workpiece/index.ts";
+import { RawBytes, type ColumnInit, type Json, type WorkpieceBlob } from "../document-model/undo/index.ts";
 import { TYPES } from "./types.ts";
 
 export interface FileOptions extends Omit<AssetWorkpieceOptions, "types"> {

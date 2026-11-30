@@ -1,4 +1,4 @@
-// src/document-model/catsup-file/types.ts —— 契约号和类型的九行（第三十五刀加了一行）（大刀第五刀第 3、4 节）。
+// src/catsup-file/types.ts —— 契约号和类型的九行（第三十五刀加了一行）（大刀第五刀第 3、4 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 2 段）。
 // 类型 = 放它的文件夹。main = 它自己那份 JSON 的文件名；geometry = 能不能带 geometry.safetensors；
 //   content = 带一个 blob 时文件名的前半（image.png 的 image），null = 不能带。没写的 = 不能带几何、不能带内容。

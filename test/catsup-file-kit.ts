@@ -4,7 +4,7 @@
 // 不读老样本、不 import 老的那一份。
 import { writeSafetensors, type Tensor } from "../src/utilities/binary-layout/index.ts";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
-import { inspect, memoryFiles, type CatsupFile, type FileOptions } from "../src/document-model/catsup-file/index.ts";
+import { inspect, memoryFiles, type CatsupFile, type FileOptions } from "../src/catsup-file/index.ts";
 import { commands, gid } from "./asset-workpiece-kit.ts";
 import { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import { registerAssetCommands } from "../src/document-model/asset-commands/index.ts";
