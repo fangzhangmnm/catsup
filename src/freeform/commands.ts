@@ -404,9 +404,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return NONE;
   });
 
-  def("mesh.selectNth", "Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give the start as point, edge or face (Blender's active element); with only kind, or when the start is not selected, it starts from the selected element of that kind with the lowest row; with neither, each kind that has a selection is done on its own.", {
+  def("mesh.selectNth", "Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give exactly one start as point, edge or face (Blender's active element; this file does not keep one yet, so the caller says which). A start that is not selected = says so and changes nothing.", {
     guid: GUID,
-    kind: { ...KIND_PARAM, optional: true },
     point: { shape: NUM, optional: true, doc: "Row of the start point." },
     edge: { shape: NUM, optional: true, doc: "Row of the start edge." },
     face: { shape: NUM, optional: true, doc: "Row of the start face." },
@@ -416,25 +415,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   }, (w, p, a, C) => {
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid;
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
-    if (given.length > 1) fail(C, "give at most one of point, edge, face");
+    if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
     const interval = { skip: has(a, "skip") ? intIn(C, "skip", a.skip, 1, 1e6) : 1, nth: has(a, "nth") ? intIn(C, "nth", a.nth, 1, 1e6) : 1, offset: has(a, "offset") ? intIn(C, "offset", a.offset, -1e6, 1e6) : 0 };
-    let kinds: Dom[];
-    let start: number | undefined;
-    if (given.length) {
-      kinds = [given[0]];
-      if (has(a, "kind") && kindOf(C, "kind", a.kind) !== given[0]) fail(C, `kind: ${String(a.kind)} does not match the start given as ${given[0]}`);
-      [start] = rowsOf(C, mesh, given[0], [a[given[0]]], given[0]);
-    } else kinds = has(a, "kind") ? [kindOf(C, "kind", a.kind)] : ["point", "edge", "face"];
-    let changed = 0, any = false;
-    for (const d of kinds) {
-      const sel = new Set(selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))));
-      if (!sel.size) continue;
-      any = true;
-      const s = start !== undefined && sel.has(start) ? start : Math.min(...sel);
-      changed += putSel(glue, w, g, d, checkerDeselect(mesh, d, s, sel, interval), false);
-    }
-    if (!any) mesh.comment({ code: "nothingSelected", kind: kinds.length === 1 ? kinds[0] : "any" });
-    else if (!changed) mesh.comment({ code: "selectionUnchanged" });
+    // 2026-11-30（user：「行号最小完全是随机的」）：不再退到行号最小的那个；起点由叫的人给。「活动的那一个」住在哪 = 上岸表第 127 件（要动地基）。
+    const d: Dom = given[0], [start] = rowsOf(C, mesh, d, [a[d]], d);
+    const sel = new Set(selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))));
+    if (!sel.has(start)) { mesh.comment({ code: "startNotSelected", kind: d, row: start }); return NONE; }
+    if (!putSel(glue, w, g, d, checkerDeselect(mesh, d, start, sel, interval), false)) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   });
 
