@@ -66,7 +66,7 @@ function placementsOf5(d: Document): Map<string, readonly number[]> {
 }
 const where = (a: string, b: string) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at ${i}: was …${a.slice(Math.max(0, i - 120), i + 80)}… now …${b.slice(Math.max(0, i - 120), i + 80)}…`; };
 const P = (...ps: number[]) => ps.map(pid).join("/");
-const EMPTY_MARKS = J({ all: { boxes: [], marks: [] } });
+const EMPTY_MARKS = J({ all: { boxes: [], marks: [], editingLayer: null } });
 /** 选中的标记的照片（上岸表第 103 件起是派生数据，名单上 SelectionMarks:<根>）：先照编辑器场景 set 一次选区、问一次再拍。空的 = EMPTY_MARKS。 */
 const selectionPhoto = (d: Document, k: number) => { const m = selectionMarksOf(d, gid(k)); m.selection.set(selectionView(d.reader, SCENE)); m.current(); return J(m.snapshot()); };
 

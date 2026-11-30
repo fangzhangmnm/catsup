@@ -61,10 +61,6 @@ declare const LINE_LOOKS: {
     readonly tape: LineLook;
     readonly knife: LineLook;
     readonly charged: LineLook;
-    readonly softEdge: {
-        readonly widthPx: 1;
-        readonly depth: "visible";
-    };
     /** 断口小垂线 / 轴刻度：线宽跟线稿粗细走（鼓包，不是另一种线）。 */
     readonly tick: {
         readonly widthPx: "edge";

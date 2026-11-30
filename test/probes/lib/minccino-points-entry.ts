@@ -37,11 +37,13 @@ r.resize(vp, 1); r.setSource(source);
 const cam = new OrbitCamera(); cam.target = { x: 2.5, y: 0.5, z: 0.5 }; cam.halfH = 1.2; cam.yaw = -0.55; cam.pitch = 0.5;   // 不对称的视角：被挡住的角不和别的角重合
 
 /** 画一帧，交回像素（行序自上而下）、这一帧的选中色和点色、八个角在屏幕上的位置。 */
-function run(preset: PresetId, marks: Mark[], withLook = true, projection: "ortho" | "persp" = "ortho"): { px: number[]; w: number; h: number; selected: number; vert: number; at: { x: number; y: number }[] } {
+// 第 110 件起全部的点不是标记：探针里写着 material "point" 的那一条翻成「正在编辑的那一层」（FrameInput.editing）。
+function run(preset: PresetId, given: (Mark | { pool: string; id: number; domain: "point"; material: "point" })[], withLook = true, projection: "ortho" | "persp" = "ortho"): { px: number[]; w: number; h: number; selected: number; vert: number; at: { x: number; y: number }[] } {
   r.setPreset(preset); cam.projection = projection;
   let selected = -1, vert = -1;
   const pointLook = (ctx: OverlayCtx) => { const L = pointLooks(ctx); selected = L.pointSelected.color; vert = L.point.color; return L; };
-  r.render({ camera: cam, viewport: vp, grid: null, marks: () => marks, ...(withLook ? { pointLook } : {}) });
+  const ed = given.find((m) => m.material === "point"), marks = given.filter((m): m is Mark => m.material !== "point");
+  r.render({ camera: cam, viewport: vp, grid: null, marks: () => marks, editing: () => (ed ? { pool: ed.pool, id: ed.id } : null), ...(withLook ? { pointLook } : {}) });
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true }) as WebGL2RenderingContext;
   const buf = new Uint8Array(vp.w * vp.h * 4); gl.readPixels(0, 0, vp.w, vp.h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
   const px: number[] = []; for (let y = vp.h - 1; y >= 0; y--) for (let x = 0; x < vp.w; x++) { const o = 4 * (y * vp.w + x); px.push((buf[o] << 16) | (buf[o + 1] << 8) | buf[o + 2]); }

@@ -8,8 +8,9 @@
 //     框住的是看得见的那部分。这份摆放自己不画、路径断了、下面什么都没画出来 = 不框。条数 = 选中的部件数；算一次的代价随选中的部件下面画着的行数。
 //     这份摆放的矩阵不可逆（某个缩放是 0）= 框在世界的坐标里取。
 //   · marks：「现在在哪一层」那份摆放上选着的面、边（行号），和渲染引擎的 Mark 同形（这里不 import 引擎的接口文件）。
-//     点（上岸表第 104 件，edited 2026-11-29 by Claude Opus 5.5）：「现在在哪一层」那份摆放（画着的）打一条「全部的点」（不带 rows），选着的点再打一条「那几行的点」。
-//     别的摆放不打点 = 不画点。修改锁新程序里还没接（上岸表第 38 件），接上之后锁着的不打点。
+//     点：选着的点打一条「那几行的点」。全部的点不再是标记（上岸表第 110 件，edited 2026-11-29 by Claude Opus 5.5；user「只有selected才用编辑标记」）。
+//   · editingLayer：「现在在哪一层」那份摆放（画着的；只这一份，不含它的孩子）= 正在编辑的那一层，交给渲染引擎（FrameInput.editing），
+//     那一层的点和软边淡线由画风画（user 11-29「画风能识别在编辑的那一层（不包括它的孩子）」）。修改锁新程序里还没接（上岸表第 38 件），接上之后锁着的不算正在编辑。
 // 一个根一份，整份只有一份。听谁：① 选区（壳更新的参数 selection：壳拿选的系统读出来的选区 set 进来，这一层不认识选区住在哪）；② 这个根的摆放表；③ 几何的外框。
 //   哪一样动了都整份重算。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -29,11 +30,13 @@ export interface SelectionInput {
   readonly point: readonly number[];
 }
 /** 和引擎的 Mark 同形（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
-export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "point" | "pointSelected" }
-export interface SelectionMarksValue { readonly boxes: readonly (readonly number[])[]; readonly marks: readonly SelectionMark[] }
+export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "pointSelected" }
+/** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
+export interface EditingLayer { readonly pool: string; readonly id: number }
+export interface SelectionMarksValue { readonly boxes: readonly (readonly number[])[]; readonly marks: readonly SelectionMark[]; readonly editingLayer: EditingLayer | null }
 
 const ONE = "all";
-const EMPTY: SelectionMarksValue = Object.freeze({ boxes: Object.freeze([]), marks: Object.freeze([]) });
+const EMPTY: SelectionMarksValue = Object.freeze({ boxes: Object.freeze([]), marks: Object.freeze([]), editingLayer: null });
 const I34 = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0);
 /** A × B（都是 4×3 行优先，最后一列平移）。 */
 function mul34(A: ArrayLike<number>, B: ArrayLike<number>): Float64Array {
@@ -95,16 +98,17 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
       if (lo[0] <= hi[0]) boxes.push(boxCorners({ min: [lo[0], lo[1], lo[2]], max: [hi[0], hi[1], hi[2]] }, frame));
     }
     const id = drawn(sel.layerPath);
+    let editingLayer: EditingLayer | null = null;
     if (id !== undefined) {
       const pool = t.asset(id);
+      editingLayer = { pool, id };
       if (sel.face.length) marks.push({ pool, id, domain: "face", rows: sel.face, material: "faceSelected" });
       if (sel.edge.length) marks.push({ pool, id, domain: "edge", rows: sel.edge, material: "edgeSelected" });
-      marks.push({ pool, id, domain: "point", material: "point" });   // 这一层的全部的点
       if (sel.point.length) marks.push({ pool, id, domain: "point", rows: sel.point, material: "pointSelected" });
     }
-    return { boxes, marks };
+    return { boxes, marks, editingLayer };
   }
-  protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]) }; }
+  protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]), editingLayer: v.editingLayer ? [v.editingLayer.pool, v.editingLayer.id] : null }; }
 }
 
 const OPEN = new WeakMap<object, Map<Guid, SelectionMarks>>();

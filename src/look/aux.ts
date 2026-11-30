@@ -31,7 +31,7 @@ const STANDARD_PALETTE = {
   chargedExt: 0xd4d0f5,     // 充能边的淡延长线
   mirror: 0x8b5cf6,         // 镜像中缝上的点
   guide: 0x6b7280,          // 参考线 / 参考点
-  softEdge: 0x6e6e6e,       // 自由建模的平滑边淡线
+  softEdge: 0x6e6e6e,       // 软边淡线（正在编辑的那一层；怎么画在 ./points.ts 末尾）
   vert: 0x2a2a2a,           // 自由建模的全部顶点
   faceDotOn: 0x566cc5, faceDotOff: 0x545454,   // X 光面点：选中 / 没选（v0.17.44 起 X 光不画面点，留着给以后）
   gizmo: 0x2b6cb0, gizmoHot: 0xd97706, gizmoUniform: 0x777777, gizmoCenter: 0x333333,
@@ -66,7 +66,6 @@ const LINE_LOOKS = {
   tape: plain(HINT_PX),
   knife: onTop(HINT_PX + 0.5, 10),
   charged: plain(HINT_PX),
-  softEdge: { widthPx: 1, depth: "visible" },   // 平滑边淡线 = 模型的样子
   /** 断口小垂线 / 轴刻度：线宽跟线稿粗细走（鼓包，不是另一种线）。 */
   tick: { widthPx: "edge", depth: "visible" },
   poolAxes: onTop(HINT_PX, 10),

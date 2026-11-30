@@ -279,6 +279,9 @@ export declare class Renderer3 implements RenderProvider {
     /** 点的材质：画法一样的共用一份（大小每帧按量尺设）。 */
     private ptMats;
     private syncPoints;
+    private soft;
+    private softMat;
+    private syncSoftEdges;
     private dropPtOwn;
     private dropMarked;
     private markMats;

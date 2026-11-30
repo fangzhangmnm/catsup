@@ -43,7 +43,7 @@ import { OverlayLinesDrawer, linToSrgb, setLineGeometry } from "./overlay-lines.
 import { Residency, type ResidentId, residentsOf } from "./residency.ts";
 import { OverlayMarksDrawer, pointMaterial } from "./overlay-marks.ts";
 import type { OverlayCtx, OverlayItem, OverlayLines } from "../../overlay/index.ts";
-import type { RenderProvider, MarkAccent, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput, Mark, FaceSlot, LineSlot, PointSlot, PointLook } from "../../index.ts";
+import type { RenderProvider, MarkAccent, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput, Mark, FaceSlot, LineSlot, PointSlot, PointLook, SoftEdgeLook } from "../../index.ts";
 import { DEFAULT_VIEW_BUDGET, GRID_FINEST_PX, ladderWindow, WORLD_FRAME3, planFrame, checkBudget, type BudgetReport, type CameraSource, type Frame3, type Measurement, type PassDecl, type Vec3, type View, type ViewportSize, type Xform12 } from "../../index.ts";   // 视图 + frame graph（步 4）；相机来源 / 视口 / 坐标架（6c）
 import { geometryDigest, placementsDigest, type Held, type HeldJson, type SceneSource, type SceneCursor, type PoolId, type PoolGeometry } from "../../contract/scene-source.ts";   // 内容那一道：开账、取账、逐份拿（大刀第三十三刀）
 import { PALETTE } from "../../palette.ts";
@@ -729,7 +729,9 @@ export class Renderer3 implements RenderProvider {
     const items = input.overlay ? input.overlay(octx) : [];
     this.overlayLines.sync(items.filter((it): it is OverlayLines => it.kind === "lines"), styled && this.lineStyleInUse() === "pixel", styled);   // 像素那条路：细线 = 1 像素 GL 线（和模型的边同一条规矩）
     this.overlayMarks.sync(items.filter((it) => it.kind !== "lines") as Exclude<OverlayItem, OverlayLines>[], this.dpr, styled ? this.styledK() : 1, styled);
-    this.syncPoints(marks, input.pointLook ? input.pointLook(octx) : null, styled ? this.styledK() : 1);   // 点（上岸表第 102 件）：样子问画风，量尺和叠加层的点同一套
+    const editing = input.editing?.() ?? null;   // 正在编辑的那一层（上岸表第 110 件）：点和软边淡线归画风，不走标记
+    this.syncPoints(marks, editing, input.pointLook ? input.pointLook(octx) : null, styled ? this.styledK() : 1);   // 点（上岸表第 102 件）：样子问画风，量尺和叠加层的点同一套
+    this.syncSoftEdges(editing, input.softEdgeLook ? input.softEdgeLook(octx) : null, styled);
 
     const t0 = performance.now();
     const info3 = this.renderer.info;
@@ -1342,10 +1344,14 @@ export class Renderer3 implements RenderProvider {
   private ptPasses = new Set<"main" | "late" | "native">();
   /** 点的材质：画法一样的共用一份（大小每帧按量尺设）。 */
   private ptMats = new Map<string, any>();
-  private syncPoints(marks: readonly Mark[], looks: Readonly<Record<PointSlot, PointLook>> | null, mainScale: number): void {
+  private syncPoints(marks: readonly Mark[], editing: { readonly pool: PoolId; readonly id: number } | null, looks: Readonly<Record<PointSlot, PointLook>> | null, mainScale: number): void {
     this.ptPasses.clear();
-    const byNode = new Map<string, Mark[]>();
-    if (looks) for (const m of marks) { if (m.domain !== "point") continue; const k = `${m.pool}#${m.id}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); }
+    const byNode = new Map<string, { material: PointSlot; rows?: ArrayLike<number> }[]>();
+    const add = (pool: PoolId, id: number, m: { material: PointSlot; rows?: ArrayLike<number> }): void => { const k = `${pool}#${id}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); };
+    if (looks) {
+      if (editing) add(editing.pool, editing.id, { material: "point" });   // 正在编辑的那一层的全部点（第 110 件：不是标记）
+      for (const m of marks) if (m.domain === "point" && m.material === "pointSelected") add(m.pool, m.id, { material: "pointSelected", rows: m.rows });   // 标记里的点只认选中的
+    }
     const mats = new Map<PointSlot, { mat: any; layer: number; order: number }>();
     if (looks && byNode.size) for (const sl of Renderer3.POINT_SLOTS) {
       const L = looks[sl], pass = L.resolution === "native" ? "native" : L.stage === 1 ? "late" : "main";
@@ -1381,6 +1387,48 @@ export class Renderer3 implements RenderProvider {
         e.obj.visible = true; this.ptPasses.add(look.layer === NATIVE_LAYER ? "native" : look.layer === LATE_LAYER ? "late" : "main");
       }
     });
+  }
+  // ---- 软边淡线（上岸表第 110 件；user 11-29「淡线归画风」「画风能识别在编辑的那一层（不包括它的孩子）」）----
+  // 正在编辑的那一层（一个摆放，不含孩子）的软边另外画一份 1 像素线，挂在那个摆放的 root 下；样子问画风（FrameInput.softEdgeLook），这里不写颜色。
+  // 线的材质和画池的 1 像素线同一个（contourLineMaterial：往镜头挪一点赢过贴着的面）；旗减掉 10 = 不再当软边收掉，每条都画；被挡住的照深度不画。
+  // 顶点数组传上显卡就放了：软边那几条从上游再要一遍（和标记的粗线拷贝同一个办法），只在换了一层或者那份几何重拿时重建。
+  private soft: { obj: any; src: any; key: string } | null = null;
+  private softMat: any = null;
+  private syncSoftEdges(editing: { readonly pool: PoolId; readonly id: number } | null, look: SoftEdgeLook | null, styled: boolean): void {
+    const g = editing && look ? this.gpus.get(editing.pool) : undefined, i = g && editing ? Array.prototype.indexOf.call(g.ids, editing.id) : -1;
+    const n = g && i >= 0 ? g.nodes[i] : undefined, L = g?.lines;
+    if (!editing || !look || !g || !n || !L) { if (this.soft) this.soft.obj.visible = false; return; }
+    const key = `${editing.pool}#${editing.id}`;
+    if (!this.soft || this.soft.src !== L.geo || this.soft.key !== key || this.soft.obj.parent !== n.root) {
+      const A = this.source?.geometry(editing.pool)?.lines;
+      const at = A && A.count === L.count ? A.attributes : null;
+      const P: number[] = [], O: number[] = [], W1: number[] = [], W2: number[] = [], F: number[] = [];
+      if (at) {
+        const a = at.a.array, b = at.b.array, w1 = at.w1.array, w2 = at.w2.array, fl = at.flag.array;
+        for (let s = 0; s < A!.count; s++) {
+          if (!(fl[s] > 9.5)) continue;
+          for (let q = 0; q < 3; q++) P.push(a[3 * s + q]); for (let q = 0; q < 3; q++) P.push(b[3 * s + q]);
+          for (let q = 0; q < 3; q++) O.push(b[3 * s + q]); for (let q = 0; q < 3; q++) O.push(a[3 * s + q]);
+          for (let k = 0; k < 2; k++) for (let q = 0; q < 3; q++) { W1.push(w1[3 * s + q]); W2.push(w2[3 * s + q]); }
+          F.push(fl[s] - 10, fl[s] - 10);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); geo.setAttribute("aOther", new THREE.BufferAttribute(new Float32Array(O), 3));
+      geo.setAttribute("aW1", new THREE.BufferAttribute(new Float32Array(W1), 3)); geo.setAttribute("aW2", new THREE.BufferAttribute(new Float32Array(W2), 3));
+      geo.setAttribute("aFlag", new THREE.BufferAttribute(new Float32Array(F), 1));
+      geo.setDrawRange(0, P.length / 3); geo.boundingSphere = L.geo.boundingSphere;
+      this.softMat ??= contourLineMaterial({ transparent: true, depthWrite: false });
+      if (this.soft) { this.soft.obj.parent?.remove(this.soft.obj); this.soft.obj.geometry.dispose(); }
+      const obj = new THREE.LineSegments(geo, this.softMat); obj.frustumCulled = false; obj.renderOrder = 1;
+      n.root.add(obj); this.soft = { obj, src: L.geo, key };
+    }
+    // 颜色：画风那条路的小图按 sRGB 原值存（和标记的线同一个写法）；直接画到画布的那条路按 sRGB 换成线性，片元再换回去
+    const m = this.softMat;
+    if (styled) m.color.setRGB(((look.color >> 16) & 255) / 255, ((look.color >> 8) & 255) / 255, (look.color & 255) / 255, THREE.LinearSRGBColorSpace);
+    else m.color.setHex(look.color);
+    m.opacity = look.alpha ?? 1;
+    this.soft.obj.visible = this.soft.obj.geometry.drawRange.count > 0;
   }
   private dropPtOwn(e: PtNode): void {
     if (!e.own) return;

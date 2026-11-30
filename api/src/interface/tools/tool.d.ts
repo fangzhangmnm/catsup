@@ -111,6 +111,8 @@ export interface Tool {
 }
 export interface ToolGesture {
     readonly label: string;
+    /** 这一下是交给「选」的（键鼠在会选的工具里，select.ts selectFirstGesture）：点一下照「选」落定，底座不按手柄那一套解释（不出手柄、不换朝向）。 */
+    readonly selecting?: true;
     /** 这一帧的命令调用（预演）。落定时用的就是最后一帧交的这一份。null = 这一帧不动数据。 */
     frame(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
     /** 打了数：照这个数交命令调用。不收打数的工具不写。 */

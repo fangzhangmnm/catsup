@@ -57,7 +57,7 @@ function frame(): { px: number[]; w: number; selected: number; vert: number; mar
   let selected = -1, vert = -1;
   const pointLook = (ctx: OverlayCtx) => { const L = pointLooks(ctx); selected = L.pointSelected.color; vert = L.point.color; return L; };
   const marks = selMarks.current().marks;
-  r.render({ camera: cam, viewport: vp, grid: null, marks: () => marks, pointLook });
+  r.render({ camera: cam, viewport: vp, grid: null, marks: () => marks, editing: () => selMarks.current().editingLayer, pointLook });
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true }) as WebGL2RenderingContext;
   const buf = new Uint8Array(vp.w * vp.h * 4); gl.readPixels(0, 0, vp.w, vp.h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
   const px: number[] = []; for (let y = vp.h - 1; y >= 0; y--) for (let x = 0; x < vp.w; x++) { const o = 4 * (y * vp.w + x); px.push((buf[o] << 16) | (buf[o + 1] << 8) | buf[o + 2]); }

@@ -3,6 +3,8 @@
 // 编辑器只持这张脸（RenderProvider），由 app 层决定 new 哪个供货商。和内容的 SceneSource 对称：一个供画、一个供内容。
 // 原 backend/backend.ts（步 2 立、6c 填 FrameInput）。created 2026-10-29 by Claude Fable 5.1
 // edited 2026-11-29 by Claude Opus 5.5（上岸表第 102 件）：标记加「点」（PointSlot），点长什么样每帧问画风（FrameInput.pointLook → PointLook）；引擎里不写点的任何数。
+// edited 2026-11-29 by Claude Opus 5.5（上岸表第 110 件；user 11-29「以后显示相关的都尽量归画风」「只有selected才用编辑标记」「画风能识别在编辑的那一层（不包括它的孩子）」）：
+//   一帧的输入多「正在编辑的那一层」（FrameInput.editing）：那一层的全部点、软边淡线由画风画（pointLook.point / softEdgeLook），不再走标记；标记里的点只剩选中的。
 import type { ProviderCaps, Measurement } from "./cost.ts";
 import type { BudgetReport } from "../budget.ts";
 import type { Vec3 } from "./geometry.ts";
@@ -20,15 +22,17 @@ import type { OverlayCtx, OverlayItem, OverlayPoints } from "../overlay/index.ts
 export type FaceSlot = "faceSelected" | "faceHover" | "faceDim";
 /** 线的材质槽（标记用）：edgeSelected / edgeHot / edgeWarn = 按段换材质（选中蓝 / 刮擦·悬停红 / 检查橙；点线面同一个标准，不走叠加层，2026-10-29 Opus）；edgeDim = 淡出的边（整块换材质）；edgeHidden = 被挡住的那段再画一遍（深度模式 hidden，叠着画；X 光开 = 编辑器提交、关 = 不提交，刀 d / T73）。 */
 export type LineSlot = "edgeDim" | "edgeHidden" | "edgeSelected" | "edgeHot" | "edgeWarn";
-/** 点的槽（上岸表第 102 件）：point = 普通的点；pointSelected = 选中的点。两种都只是「画成哪一种样子」，样子归画风（FrameInput.pointLook）。 */
+/** 点的样子有两种（上岸表第 102、110 件）：point = 正在编辑的那一层的点（FrameInput.editing 那一层的全部点，不是标记）；pointSelected = 选中的点（标记）。样子归画风（FrameInput.pointLook）。 */
 export type PointSlot = "point" | "pointSelected";
 /** 一种点的画法（画风给的；引擎只认这些 GL 量）：屏幕大小（CSS px）、圆或方、往相机拉多少（null = 不拉）、被挡住时画不画（visible = 被挡住不画；through = 照画）、
  *  透明度、叠放次序、排在后处理之后（stage 1）、原分辨率（resolution native），颜色（sRGB）。和辅助几何的点同一套量（OverlayPoints）。 */
 export type PointLook = Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "layer" | "stage" | "resolution"> & { readonly color: number };
 /** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放上（id = 位置表 ids 里的那一个），哪几张面 / 哪几条边 / 哪几个点（面那张表 / 边那张表 / 点那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
  *  变淡 = 整个摆放的一条（faceDim / edgeDim，不给 rows）。指着不在的行、不在的摆放 = 当没有。
- *  点（第 102 件）：没有点的标记 = 这个摆放不画点；point 不给 rows = 这个摆放上全部的点，pointSelected 给 rows = 那几个点画成选中的样子（叠在普通的点上面）。 */
-export interface Mark { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot | PointSlot }
+ *  点（第 110 件起）：点的标记只有 pointSelected = 那几个点画成选中的样子（叠在正在编辑的那一层的点上面）。 */
+export interface Mark { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot | "pointSelected" }
+/** 软边淡线的画法（上岸表第 110 件；画风给）：颜色（sRGB）、不透明度（不给 = 1）。画成 1 像素线，被挡住不画。 */
+export interface SoftEdgeLook { readonly color: number; readonly alpha?: number }
 export interface FrameInput {
   readonly camera: CameraSource;
   readonly viewport: ViewportSize;
@@ -46,6 +50,11 @@ export interface FrameInput {
   /** 点长什么样（上岸表第 102 件）：每种点的槽一种画法，由画风给（ctx.style = 这一帧的画风，ctx.status = 这一帧的状态色：选中的点和选中的边同一个颜色来源）。
    *  不给 = 不画点（引擎里没有点的缺省样子）。 */
   readonly pointLook?: (ctx: OverlayCtx) => Readonly<Record<PointSlot, PointLook>>;
+  /** 正在编辑的那一层（上岸表第 110 件）：哪一份几何的哪一个摆放，只算这个摆放自己的几何，不算它的孩子。不给 / null = 没有在编辑的。
+   *  这一层的全部点照 pointLook.point 画，软边照 softEdgeLook 画；别的摆放不画点、软边照旧只在转成外轮廓时画。 */
+  readonly editing?: () => { readonly pool: PoolId; readonly id: number } | null;
+  /** 软边淡线长什么样（上岸表第 110 件）：由画风给；交回 null 或不给 = 这个画风不画软边淡线。 */
+  readonly softEdgeLook?: (ctx: OverlayCtx) => SoftEdgeLook | null;
 }
 
 /** XR 会话面（vr.ts 消费；three 对象一律 any，不出本文件）。 */

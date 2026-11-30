@@ -28,7 +28,7 @@ import { selectionView } from "../systems/select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { translateAux, type AuxColor, type AuxItem } from "../look/aux.ts";
-import { pointLooks } from "../look/points.ts";
+import { pointLooks, softEdgeLook } from "../look/points.ts";
 import { handleAux } from "../view/handle-aux.ts";
 import { handleDraw } from "../interface/tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
@@ -131,7 +131,8 @@ const overlay = (ctx: OverlayCtx): OverlayItem[] => {
 const draw = (): void => {
   if (!dirty) return;
   dirty = false;
-  renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, overlay, pointLook: pointLooks });   // 点长什么样归画风（上岸表第 104 件）
+  // 点和软边淡线长什么样归画风；正在编辑的那一层交给画风（上岸表第 104、110 件）
+  renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
 };
 
 // ---------- 手势路由：相机 → 工作台；工具指针 → 底座 ----------
