@@ -14,8 +14,6 @@ import type { PickHit } from "../../systems/pick/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { Tool, ToolCtx, ToolGesture, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
-import { tapRulePx } from "../../controller/feel.ts";
-import { hypot } from "../../utilities/exact-math/index.ts";
 import { deviceOf, multiSelectNow, selectsFirst } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
 
@@ -54,24 +52,16 @@ export function preselectHit(ctx: ToolCtx, at: PointerSample): PickHit | null {
   return hit && !hit.selectLocked ? hit : null;
 }
 
-/** 按在图元 / 部件上：没走出点按容差 = 点（选区那一档照旧）；走出了 = 框选 / 套索（user 11-30「选变换是框」：「选」里按在图元上拖也是框）。
- *  点中已经选着的、不按修饰键 = 选区不变（user 11-30 定；点和拖分清靠点按容差 TAP_RULES，笔的容差大一些）。胶囊同日先改双击、又改到右键（见 context）。 */
+/** 按在图元 / 部件上：点 = 点选（选区那一档照旧）；拖 = 框选 / 套索（user 11-30「选变换是框」：「选」里按在图元上拖也是框）。
+ *  点中已经选着的、不按修饰键 = 选区不变（user 11-30 定）。点和拖由输入抽象层分（at.motion；UX 表第 2 件）。胶囊同日先改双击、又改到右键（见 context）。 */
 function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
+  if (at.motion === "drag") return areaSelectGesture(ctx, at);
   const multi = multiSelectNow(deviceOf(at.device), String(ctx.config.options.mode));
   const plain = !at.mods.shift && !at.mods.ctrl && !at.mods.alt;
   const onSel = plain && !hit.selectLocked && alreadySelected(ctx, hit);
   const path = at.mods.ctrl && !at.mods.shift && !at.mods.alt && own(ctx, hit) ? pathCalls(ctx, hit) : null;   // Ctrl+点 = 最短路径（Blender 的发起键）
   const click = onSel ? [] : path ?? clickCalls(ctx.reader, ctx.sceneGuid, hit, multi || at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
-  const slop = tapRulePx(at.device, at.vp).slop;
-  let box: ToolGesture | null | undefined;   // 走出容差那一刻才开（undefined = 还没走出）
-  return {
-    label: path ? "最短路径" : "选",
-    frame(c, s) {
-      if (box === undefined && hypot(s.x - at.x, s.y - at.y) > slop) box = areaSelectGesture(ctx, at);
-      if (box !== undefined) return box ? box.frame(c, s) : null;
-      return click.length ? click : null;
-    },
-  };
+  return { label: path ? "最短路径" : "选", frame: () => (click.length ? click : null) };
 }
 /** Ctrl+点 = 最短路径（mesh.selectShortestPath）。Blender 从「活动的那一个」连过来；我们没有活动元素，工具也不留跨两次手势的东西，
  *  所以起点 = 选区里同一种图元中离点中的那一个最近的（这份几何自己的空间里比位置）；那一种没有选着的 = 起点就是它自己（命令只翻它）。 */

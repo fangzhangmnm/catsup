@@ -28,6 +28,7 @@ user 2026-11-29：「要理解元婴 派生数据 小库 系统 用户态 的关
 
 1. **用户态**——人从这里进来。改数据只经命令这一个入口；做不成就说一句，什么都不变。
    - app 壳 `src/app/`（新页面那部分）、工作台 `src/interface/workbench/`、工具的底座 `src/interface/tools/`、手感和键位 `src/controller/`、相机 `src/view/`。
+   - **输入抽象层 `src/interface/input-abstraction/`**（UX 表第 2 件，2026-11-30）：设备事件进来，悬停 / 按下 / 点 / 开始拖 / 拖 / 松手 / 右键出去。点和拖只在这里分，工具读 `PointerSample.motion`，不自己量容差；笔在哪把工具里要重按只看立场表 `PEN_PRESS`；工具不读压力。
 2. **系统层**——各家系统：编辑引擎（自由建模 `src/freeform/`）、吸附 `src/systems/snap/`、拾取 `src/systems/pick/`、选 `src/systems/select/`、显示 `src/workpiece-view/` 和画风 `src/look/`、渲染引擎 `src/minccino/`。
    - 财政部（resource management）`src/systems/resource-management/` 也是系统层的一家：管内存回收的节律（第五节）。
    - 每一家只读数据基座、订阅数据基座，**互相不依赖**（user 2026-11-28：「编辑和显示尽量不相互依赖，只读元婴和derived data，这样的架构更好」；编辑引擎的界限：「ux那些不算，编辑引擎的界限就是读指令，我们的api」）。

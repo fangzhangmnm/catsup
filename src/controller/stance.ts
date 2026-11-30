@@ -213,6 +213,10 @@ export function stanceOf(mode: ModeId, tool: Tool): Stance | undefined { return 
  * 过渡的做法（统筹 11-13）：只许这张表知道哪把工具算哪一族，别处不许按工具名分叉；「命令和工具分家」那一轮手势重做时并进每把工具自己的手势定义。
  */
 export type PenPress = "seek" | "grab";
-export const PEN_PRESS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, PenPress>>>>> = { freeform: { knife: "seek", move: "grab", rotate: "grab", scale: "grab", shrink: "grab", pp: "grab", transform: "grab", offset: "grab" } };
+/**
+ * 新程序（2026-11-30，UX 表第 2 件，Claude Opus 5.5）：输入抽象层（src/interface/input-abstraction/press.ts）按下时问这张表——在表里 = 笔要重按才算按下（seek 和 grab 眼下一样：
+ * 轻按找位置、重按起手、抬笔落定；grab 的「轻点选、轻按把手就拖」没接），不在表里 = 笔尖碰到就算按下。拉出（create）照设计稿第三节「轻按找位置，重按定位置」进表。
+ */
+export const PEN_PRESS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, PenPress>>>>> = { freeform: { knife: "seek", create: "seek", move: "grab", rotate: "grab", scale: "grab", shrink: "grab", pp: "grab", transform: "grab", offset: "grab" } };
 export function penPressOf(mode: ModeId, tool: Tool): PenPress | null { return PEN_PRESS[mode]?.[tool] ?? null; }
 export function deviceOf(pointerType: string): Device { return pointerType === "mouse" ? "mouse" : pointerType === "pen" ? "pen" : "finger"; }

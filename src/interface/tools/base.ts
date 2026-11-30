@@ -6,7 +6,9 @@
 //   · 工具在 frame / typed 里读到的，永远是这个手势开头的样子（真身），不是上一帧的预演。
 //   · 没在手势里的时候（hover、begin）读到的是现在的样子。
 //   · 工具要是真需要预演之后的样子，自己照交出去的调用算，不向底座要；碰到这种情况先报统筹。
-// 笔：轻按是找、重按是落、抬笔是全部落定（ai-docs/20261113-freeform-pen-grammar.md；判重按 = src/controller/hard-press.ts，原样）。鼠标、手指按下就落。
+// 指针进来的已经是输入抽象层（src/interface/input-abstraction，UX 表第 2 件，2026-11-30）分好的：悬停 / 按下 / 点 / 开始拖 / 拖 / 松手 / 右键 / 移出 / 取消。
+//   底座不量容差、不读压力：分清了是点（at.motion = "tap"）还是拖（"drag"）才起手势，起手的位置是按下那一点；笔在哪把工具里要重按、不报压感的笔怎么兜都在那边。
+//   「按下」只给键盘起手的手势用（按下那一刻落定，这一下后面的点 / 拖不再起新手势）。
 // 锁：X / Y / Z = 沿那根轴，同一个键再按 = 取消，Shift + 键 = 锁面（src/controller/axis-constraint.ts，原样）；方向 = 现在这一层的坐标架。
 // 对外的状态是一份算出来的数据（state），下游开账（cursor）在同步点取「哪几栏变了」，自己去读 state；不向底座要别的东西。
 // 两步的手势（大刀第四十刀，统筹 11-26 批；规矩写在 tool.ts 文件头）：抬起时先退回记号问工具的 lift，交 true = 还没完、phase 记 "wait"；
@@ -24,7 +26,7 @@
 //   不递 = 配置表里的默认值（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）。底座只在要用时问一次，不存。
 // 操纵手柄（大刀第四十二刀，规矩 = 施工单第四十一刀「一、操纵手柄」，接口统筹 11-26 定；handles.ts）：工具写了 handles = 挂哪一家。底座管
 //   什么时候出、朝哪、按在哪个把手上、这一帧画什么；开没开、朝向住工作台 tool_options 的 handles 组（读 = deps.options("handles")，写 = deps.setOption），不进工件。
-//   · 点和拖：按下到抬起离开不超过 TAP_RULES[设备].slop = 点（手感表现成的）。键盘起手的不算。
+//   · 点和拖：输入抽象层分好的（at.motion）。键盘起手的不算。
 //   · 点在把手上，或者手柄开着时点在选区上 = 取消这一下、换朝向；没开时点在选区上（隔过连击窗口，紧跟着的第二下不算 = 要和双击分开，user 10-30）、
 //     HANDLES_ON_TAP 那台设备是真 = 取消这一下、出手柄；别的点 = 照常落定、收起手柄。拖 = 照常；按在把手上拖 = ctx.grip 带着那根轴 / 那个面。
 //   · state.handles 是算出来的数据：底座开一本文档的账，页面来取账（cursor().take）或者读 state 时，先看文档的账和 handles 那组选项变没变，
@@ -40,17 +42,17 @@ import { pickAt, pickArea, type PickHit } from "../../systems/pick/index.ts";
 import { freeformSnap } from "../../systems/snap/freeform.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../../controller/axis-constraint.ts";
-import { pressDown, pressMove, type PressState } from "../../controller/hard-press.ts";
-import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX, tapRulePx, unitPx } from "../../controller/feel.ts";
+import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX, unitPx } from "../../controller/feel.ts";
+import type { Classified } from "../input-abstraction/index.ts";
 import { HANDLES_ON_TAP, deviceOf, snapsNow } from "../../controller/stance.ts";
 import { pickKindsOf } from "../../controller/tool-config.ts";
 import { optionRow, type OptionValue } from "../../controller/tool-config.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, gripAt, handlesSay, nextOrient } from "./handles.ts";
-import { axisNameOf, type ContextPopup, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
-import { hypot } from "../../utilities/exact-math/index.ts";
+import { axisNameOf, type ContextPopup, type Afterthought, type Guide, type PointerSample, type RawPointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 
-/** secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；不在手势里 = 什么都不做（菜单归壳）。 */
-export interface PointerInput extends PointerSample { readonly kind: "down" | "move" | "up" | "leave" | "cancel" | "secondary" }
+/** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
+ *  不在手势里 = 什么都不做（菜单归壳）。 */
+export type PointerInput = Classified<RawPointerSample>;
 export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
 export interface ToolState {
   readonly tool: string;
@@ -98,8 +100,8 @@ const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hin
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
 
-/** 有手柄的工具按下的这一下：哪一家、按下时手柄开没开、按在选区上没有、是不是紧跟着上一下的第二下、按下处、走远了没有、按下那一刻的轴。 */
-interface TapRec { readonly fam: HandleFamily; readonly shown: boolean; readonly onSel: boolean; readonly follow: boolean; readonly down: { readonly x: number; readonly y: number }; moved: boolean; readonly axes: HandleFrame["axes"] | null }
+/** 有手柄的工具按下的这一下：哪一家、按下时手柄开没开、按在选区上没有、是不是紧跟着上一下的第二下、是点不是拖、按下那一刻的轴。 */
+interface TapRec { readonly fam: HandleFamily; readonly shown: boolean; readonly onSel: boolean; readonly follow: boolean; readonly tapped: boolean; readonly axes: HandleFrame["axes"] | null }
 
 /** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/systems/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
 export interface ToolDoc {
@@ -143,10 +145,11 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
   let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean } | null = null;
   let axis: AxisState = axisBegin(1);
-  let pen: { state: PressState; armed: boolean } | null = null;
   // 手柄（算出来的那一栏）：自己一本文档的账 + 上一次读的 handles 选项 + 底座自己的变动（换工具、悬停的把手、手势起止）
   const hdc = doc.subscribeChanges({ json: true, tables: true });
-  let hOpts = "", hDirty = true, hot: string | null = null, lastTap: { t: number; x: number; y: number; device: string } | null = null;
+  let hOpts = "", hDirty = true, hot: string | null = null;
+  /** 键盘起手的手势在「按下」那一刻落定了：这一下后面的点 / 拖 / 松手不再起新手势（下一次按下清掉）。 */
+  let spent = false;
   const handleOpts = (): Readonly<Record<string, OptionValue>> => optionsOf("handles");
   const setHandle = (key: "show" | "orient", v: OptionValue): void => { if (handleOpts()[key] !== v) deps.setOption?.("handles", key, v); };
 
@@ -279,19 +282,16 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (th) {   // 有手柄的工具：按在哪个把手上、按在选区上没有、是不是紧跟着上一下的第二下（连击窗口 = 手感表那一种指针的）
       const c0 = ctxOf(null), ho = handleOpts(), giz = ho.show ? th.gizmo(c0, String(ho.orient) as Orient) : null;
       if (giz) grip = gripAt(giz, th.family, at.pf, at.vp, at.x, at.y);
-      const rule = tapRulePx(at.device, at.vp), lt = lastTap;
-      const follow = at.clicks > 1 || (!!lt && lt.device === at.device && at.t - lt.t <= rule.windowMs && hypot(at.x - lt.x, at.y - lt.y) <= rule.reach);
-      tap = { fam: th.family, shown: giz !== null, onSel: !grip && onSelection(c0, at), follow, down: { x: at.x, y: at.y }, moved: false, axes: giz?.axes ?? null };
+      tap = { fam: th.family, shown: giz !== null, onSel: !grip && onSelection(c0, at), follow: at.clicks > 1, tapped: at.motion === "tap", axes: giz?.axes ?? null };
     }
     const gesture = tool.begin(ctxOf(grip), at);
     flushMarks();
-    if (!gesture) { if (tap) { lastTap = null; setHandle("show", false); } return; }   // 起不了（没选区、点在别处）= 收起
+    if (!gesture) { if (tap) setHandle("show", false); return; }   // 起不了（没选区、点在别处）= 收起
     openGesture(gesture, tool.id, at, false, grip, tap);
   };
   /** 有手柄的工具点了一下（没拖）：点在把手上 / 手柄开着点在选区上 = 取消这一下、换朝向；没开点在选区上 = 取消这一下、出手柄；别的 = 照常落定、收起。 */
   const tapped = (at: PointerSample): void => {
     const t = g!.tap!, sel = t.onSel && !t.follow;
-    lastTap = { t: at.t, x: at.x, y: at.y, device: at.device };
     if (g!.grip || (sel && t.shown)) { endGesture("cancel"); const n = nextOrient(String(handleOpts().orient)); setHandle("orient", n.orient); set({ hint: n.say }); return; }
     if (sel && HANDLES_ON_TAP[deviceOf(at.device)]) { endGesture("cancel"); setHandle("show", true); set({ hint: handlesSay(t.fam) }); return; }
     g!.last = at; rerun();
@@ -310,6 +310,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const pressAgain = (at: PointerSample): void => {
     if (!g) return;
     const gs = g.gesture;
+    g.tap = null;   // 手柄那一套只看手势的第一下
     if (!atMark(() => gs.press?.(ctxOf(), at))) return;
     if (g.keyed) { g.last = at; rerun(); if (g) endGesture("commit"); return; }   // 键盘起手：按下 = 在按下那一点落定（不等抬起）
     g.waiting = false; g.last = at;
@@ -333,7 +334,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 抬起：不写 lift = 落定（老路）；lift 交 true = 等下一下。 */
   const lift = (at: PointerSample): void => {
     if (!g) return;
-    if (g.tap && !g.tap.moved && !g.waiting) { if (!g.gesture.selecting) { tapped(at); return; } lastTap = null; setHandle("show", false); }   // 有手柄的工具点了一下；交给「选」的那一下 = 收起手柄、照「选」落定
+    if (g.tap?.tapped && !g.waiting) { if (!g.gesture.selecting) { tapped(at); return; } setHandle("show", false); }   // 有手柄的工具点了一下；交给「选」的那一下 = 收起手柄、照「选」落定
     g.last = at;
     const gs = g.gesture;
     let more = false;
@@ -390,37 +391,19 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     closeAfterthought() { if (!open) throw new Error("ToolBase: closed"); closeAfter(); },
     pointer(e) {
       if (!open) throw new Error("ToolBase: closed");
-      if (e.kind === "cancel" || (e.kind === "leave" && !g)) { pen = null; endGesture("cancel"); if (st.preselect) set({ preselect: null }); return; }
-      if (e.kind === "secondary") { pen = null; secondary(e); return; }
-      if (e.kind === "down") {
-        if (g && !g.waiting) return;   // 已经在一个手势里（多指另算，归壳）
-        const press = (at: PointerSample): void => { if (g) pressAgain(at); else begin(at); };
-        if (e.device === "pen") {
-          const s = pressDown({ t: e.t, p: e.pressure, x: e.x, y: e.y });
-          pen = { state: s.state, armed: !s.hit };
-          if (s.hit) press({ ...e, x: s.hit.x, y: s.hit.y });
-          else if (g) { g.last = e; rerun(); }   // 等着的时候轻按 = 找（照样递 frame）
-          else { const tool = tools.get(st.tool)!; tool.hover?.(ctxOf(), e); hoverHandles(e); flushMarks(); }   // 轻按 = 找
-          return;
-        }
-        press(e);
-        return;
+      const liftIfHeld = (at: PointerSample): void => { if (g && !g.waiting) lift(at); };
+      const hover = (): void => { const tool = tools.get(st.tool)!; tool.hover?.(ctxOf(), e); hoverHandles(e); flushMarks(); };
+      switch (e.kind) {
+        case "cancel": spent = false; endGesture("cancel"); if (st.preselect) set({ preselect: null }); return;
+        case "leave": if (g) { if (!g.waiting) lift(e); return; } endGesture("cancel"); if (st.preselect) set({ preselect: null }); return;   // 等着的时候移出画布 = 接着等
+        case "secondary": secondary(e); return;
+        case "hover": if (g) { if (g.waiting) { g.last = e; rerun(); } return; } hover(); return;   // 等着的时候不按着挪（笔轻按着找）= 照样递 frame
+        case "press": spent = false; if (g?.keyed && g.waiting) { pressAgain(e); spent = true; } return;   // 键盘起手：按下 = 在按下那一点落定（不等抬起）
+        case "tap": if (spent) return; if (g) { if (g.waiting) { pressAgain(e); liftIfHeld(e); } return; } begin(e); liftIfHeld(e); return;   // 点 = 在按下那一点按下再抬起
+        case "dragStart": if (spent) return; if (g) { if (g.waiting) pressAgain(e); return; } begin(e); return;
+        case "drag": if (spent) return; if (g) { if (!g.waiting) { g.last = e; rerun(); } return; } hover(); return;   // 起不了手势的那一下拖 = 照旧悬停
+        case "release": if (spent) return; if (g && !g.waiting) lift(e); return;
       }
-      if (e.kind === "move") {
-        if (pen?.armed && (!g || g.waiting)) {
-          const s = pressMove(pen.state, { t: e.t, p: e.pressure, x: e.x, y: e.y });
-          pen = { state: s.state, armed: !s.hit };
-          if (s.hit) { const at = { ...e, x: s.hit.x, y: s.hit.y }; if (g) pressAgain(at); else begin(at); return; }   // 重按那一刻落在那一点
-        }
-        if (g) {
-          if (g.tap && !g.tap.moved && !g.waiting && hypot(e.x - g.tap.down.x, e.y - g.tap.down.y) > tapRulePx(e.device, e.vp).slop) g.tap.moved = true;   // 走出点按容差 = 拖
-          g.last = e; rerun(); return;
-        }
-        const tool = tools.get(st.tool)!;
-        tool.hover?.(ctxOf(), e); hoverHandles(e); flushMarks();
-        return;
-      }
-      if (e.kind === "up" || e.kind === "leave") { pen = null; if (g && !g.waiting) lift(e); }   // 等着的时候抬起（笔轻按又抬）、移出画布 = 接着等
     },
     key(e) {
       if (!open) throw new Error("ToolBase: closed");

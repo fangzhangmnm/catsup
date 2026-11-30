@@ -1,0 +1,55 @@
+// src/interface/input-abstraction/devices.ts —— 输入抽象层认设备：这次打开之后见过哪些设备、最近用的是哪一种，由此推出可能的输入范式。
+// created 2026-11-30 by Claude Opus 5.5（UX 表第 2 件；user 11-30「输入抽象层还应该能够判断设备和输入范式（比如是平板还是vr）」）。
+// 输入范式是用户模型，不是程序里的机制（user 11-30「注意输入范式不是输入模式，这个是用户模型，而不是一个程序里面的机制」）：
+//   这里只推「可能是哪几种」，键鼠快捷和键鼠直观从设备上分不出来，两个都报。推出来的只许改呈现（提示写什么、把手多大、出不出把手），不许改规则（手势基座图第一节，倾向）。
+//   眼下还没有哪一处读它（读的人跟着 UX 表第 6、9 件来）。
+// 名字（user 11-30 定的官方术语）：键鼠快捷输入范式、键鼠直观输入范式、平板和笔输入范式、虚拟鼠标输入范式、VR 手柄输入范式、指令接口输入范式（MCP）。
+//   VR 手柄、指令接口这里还认不出来（新程序没接 VR，UX 表第 14 件；MCP 没有）。
+import type { Device } from "./press.ts";
+
+export type Paradigm = "keyMouseShortcut" | "keyMouseDirect" | "tabletPen" | "virtualMouse" | "vrController" | "mcp";
+export const PARADIGM_NAME: Readonly<Record<Paradigm, string>> = {
+  keyMouseShortcut: "键鼠快捷输入范式", keyMouseDirect: "键鼠直观输入范式", tabletPen: "平板和笔输入范式",
+  virtualMouse: "虚拟鼠标输入范式", vrController: "VR 手柄输入范式", mcp: "指令接口输入范式（MCP）",
+};
+
+/** 一下按键算不算实体键盘（脚本发的、输入框里打的、输入法组字的都不算）。照 src/app/keyboard-seen.ts 原样抄的：那个文件是老程序的，老程序不许引新的线。 */
+export function isPhysicalKey(ev: { isTrusted: boolean; key: string; keyCode?: number; isComposing?: boolean; target: unknown }): boolean {
+  if (!ev.isTrusted || ev.isComposing || ev.key === "Unidentified" || ev.keyCode === 229) return false;
+  const t = ev.target as { tagName?: string; isContentEditable?: boolean } | null;
+  const tag = typeof t?.tagName === "string" ? t.tagName.toUpperCase() : "";
+  return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable === true);
+}
+
+export interface DeviceState {
+  /** 这次打开之后见过的指针设备。 */
+  readonly seen: ReadonlySet<Device>;
+  /** 这次打开之后按过实体键盘。 */
+  readonly keyboard: boolean;
+  /** 最近一次用的指针设备；还没用过 = null。 */
+  readonly last: Device | null;
+}
+
+export class Devices {
+  private readonly seenSet = new Set<Device>();
+  private kb = false;
+  private lastDevice: Device | null = null;
+  /** 指针动了一下（按下、移动、悬停都算）。 */
+  notePointer(d: Device): void { this.seenSet.add(d); this.lastDevice = d; }
+  /** 按了一个键（keydown 原样递进来；不是实体键盘的不算）。 */
+  noteKey(ev: Parameters<typeof isPhysicalKey>[0]): void { if (isPhysicalKey(ev)) this.kb = true; }
+  get state(): DeviceState { return { seen: new Set(this.seenSet), keyboard: this.kb, last: this.lastDevice }; }
+  /** 可能的输入范式，最近用的设备对应的排在前面。 */
+  possibleParadigms(): Paradigm[] { return paradigmsOf(this.state); }
+}
+
+/** 从设备推可能的输入范式（纯函数）。 */
+export function paradigmsOf(s: DeviceState): Paradigm[] {
+  const of = (d: Device): Paradigm[] => d === "pen" ? ["tabletPen"] : d === "touch" ? (s.seen.has("pen") ? [] : ["virtualMouse"]) : ["keyMouseShortcut", "keyMouseDirect"];
+  const out: Paradigm[] = [];
+  const add = (ps: Paradigm[]): void => { for (const p of ps) if (!out.includes(p)) out.push(p); };
+  if (s.last) add(of(s.last));
+  for (const d of s.seen) add(of(d));
+  if (s.keyboard) add(["keyMouseShortcut"]);
+  return out;
+}

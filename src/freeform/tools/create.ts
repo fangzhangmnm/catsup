@@ -12,7 +12,7 @@
 // 右键 = 不转直接落定（老的 commitInPlace，第四十一刀「底座补齐」接上：ToolGesture.secondary）。
 // 落定之后的马后炮小窗（第四十一刀接上：ToolGesture.afterthought）= 老的那五个字段；改了 = 底座撤掉刚才那一步、换参数重做一步。
 // 和老的不一样（施工记录里列着）：新建的不留在选区里（工具拿不到命令交回的东西，
-//   下一刀统筹定那个口）；落定之后提示行不说「拉出了 X：落在 Y 上」（底座没有落定之后的口）；点一下只看挪了多远（新页面上 clicks 一直是 1）；
+//   下一刀统筹定那个口）；落定之后提示行不说「拉出了 X：落在 Y 上」（底座没有落定之后的口）；点一下还是拖看输入抽象层分的 at.motion（2026-11-30 前是自己量挪了多远）；
 //   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
@@ -21,7 +21,7 @@ import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "..
 import { worldPerPx } from "../../view/camera.ts";
 import { rayPlane } from "../../utilities/exact-math/vec3.ts";
 import { angleAbout, axisAlignAngle } from "../../controller/protractor-geom.ts";
-import { SNAP_PX, tapRulePx, unitPx } from "../../controller/feel.ts";
+import { SNAP_PX, unitPx } from "../../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import { worldPoints } from "../../derived-data/snap-world/live.ts";
@@ -205,12 +205,11 @@ export const CREATE_TOOL: Tool = {
     if (!LM) { ctx.hint("拉出：当前这一层已经不在了"); return null; }
     const CF = ctx.world().frame;   // 上下文坐标架（老的 contextFrame）：按下那一刻的
     const { world: f, plan } = planOf(kind, A, LM, CF);   // f = 底面的坐标架（还没转）：拖长宽比量在它的两根轴上，第二步的环也画在它上面
-    const slop = tapRulePx(at.device, at.vp).slop;
     const down = { x: at.x, y: at.y };
-    const moved = (s: { x: number; y: number }, from: { x: number; y: number }): number => hypot(s.x - from.x, s.y - from.y);
 
-    // 第一步
-    let dragging = false, tapped = false;
+    // 第一步。点还是拖由输入抽象层分（at.motion；UX 表第 2 件，2026-11-30）：这里不再自己量容差
+    const dragging = at.motion === "drag";
+    let tapped = false;
     // 第二步：拖出来的尺寸、朝向 = base + (指针现在绕法向的角 − refAng)
     let phase: "size" | "orient" = "size", size = 0, aspect = 1, spin = 0, base = 0, refAng: number | null = null;
     let pressAt: { x: number; y: number } | null = null, turning = false;
@@ -285,12 +284,11 @@ export const CREATE_TOOL: Tool = {
       frame(c, s) {
         typedAng = null;
         if (phase === "orient") {
-          if (pressAt && !turning) { if (moved(s, pressAt) <= slop) return orientCalls(c, spin); turning = true; }   // 笔点一下手抖 ≠ 转
+          if (pressAt && !turning) return orientCalls(c, spin);   // 再按下是点（笔点一下手抖 ≠ 转）
           orientTo(s);
           return orientCalls(c, spin);
         }
         if (tapped) { c.hint(say(tapSize, 0, 1)); return (lastCalls = [callFor(tapSize, 0, 1)]); }
-        if (!dragging && moved(s, down) > slop) dragging = true;
         if (!dragging) { c.hint("拉出 ①/②：拖出来定大小，松手后转朝向；点一下 = 用工具条上的尺寸"); return (lastCalls = null); }
         const dims = dragDims(s);
         if (!dims) { c.hint("拉出：拖得太短，没建；点一下 = 用工具条上的尺寸"); return (lastCalls = null); }
@@ -306,7 +304,6 @@ export const CREATE_TOOL: Tool = {
       },
       lift(_c, s) {
         if (phase === "orient") return false;   // 第二步：点一下 / 拖着转完松手 = 落定（底座照最后一帧落）
-        if (!dragging && moved(s, down) > slop) dragging = true;   // 抬起那一点也算：没有移动、直接在远处抬起 = 拖
         if (!dragging) { tapped = true; return false; }   // 点一下 = 马前炮
         const dims = dragDims(s);
         if (!dims) return false;   // 拖得太短：最后一帧交的是空的，什么都不建
@@ -318,14 +315,13 @@ export const CREATE_TOOL: Tool = {
       /** 右键 = 不要环（老的 commitInPlace 原样）：拖着定大小时 / 第二步里，都按起始朝向落定，打了角度就按打的；还没拖出大小 = 取消。 */
       secondary(c, s) {
         if (phase === "orient") return orientCalls(c, typedAng ?? 0);
-        if (!dragging && moved(s, down) > slop) dragging = true;
         const dims = dragDims(s);
         if (!dims) return null;
         c.hint(say(dims.size, 0, dims.aspect));
         return [callFor(dims.size, 0, dims.aspect)];
       },
-      press(_c, s) {   // 第二步再按下：从现在的朝向接着转（不跳）；挪过点按容差才开始转，松手落定
-        pressAt = { x: s.x, y: s.y }; turning = false; base = spin; refAng = angleAt(s);
+      press(_c, s) {   // 第二步再按下：从现在的朝向接着转（不跳）；是拖才转（输入抽象层分的），松手落定
+        pressAt = { x: s.x, y: s.y }; turning = s.motion === "drag"; base = spin; refAng = angleAt(s);
       },
       /** 落定后的小窗（老的右下「刚才：」，字段照老的 Editor.addPrimitive）：对齐、尺寸（平的几种 = 宽 / 深）、段数（圆的几种）、朝向。
        *  改了 = 同一条 mesh.addPrimitive 换参数（落点不变）。尺寸不是正数 = 做不成；段数照传，合不合法归命令（3 到 1024）。 */

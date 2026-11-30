@@ -1,7 +1,7 @@
 // src/app/boot.ts —— 新的总接线（大刀第三十九刀「页面起来」）：老的 src/app/main.ts、session.ts 不改、不进编译，产品的入口换成这一个文件。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十九刀」。
 // 它是最上面把 document 递进去的那一处（和开发页 scripts/engine-view/main.ts 同一个角色；户口守卫「document 是唯一装配口」只点名放过这一个文件）。
-// 别的零件（界面的同步点 ui-sync.ts、手势路由 pointer-route.ts、工作台 src/interface/workbench）都只吃这里递进去的东西。
+// 别的零件（界面的同步点 ui-sync.ts、输入抽象层 src/interface/input-abstraction、工作台 src/interface/workbench）都只吃这里递进去的东西。
 //
 // 界面没重写（user 1.707）：长什么样、点了做什么照老的（index.html 的骨架、样式、图标、字原样）；变的是每个零件的数据从哪来、怎么知道变了（user 1.711）：
 //   界面不「拿东西」（user 1.709 / 1.710）：每个零件开 cursor，在同步点（startUiLoop 每一帧）取，只改变了的那一块。没有零件拿 reader 走整份数据、没有每帧问「现在是什么」再比。
@@ -37,17 +37,16 @@ import { contextPopupPart } from "./context-popup.ts";
 import { SELECT_TOOL } from "../interface/tools/select.ts";
 import { handleDraw } from "../interface/tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { tapRulePx } from "../controller/feel.ts";
-import { hypot } from "../utilities/exact-math/index.ts";
 import { openSnapCache } from "../systems/snap/cache.ts";
 import { openToolBase, type PointerInput } from "../interface/tools/base.ts";
-import type { Device } from "../interface/tools/tool.ts";
+import type { RawPointerSample } from "../interface/tools/tool.ts";
+import { Devices, attachGestures, openToolChannel, type InputKind, type RouteTarget, type ToolPointer } from "../interface/input-abstraction/index.ts";
+import { penPressOf } from "../controller/stance.ts";
 import { TOOLS as BASE_TOOLS } from "../interface/tools/index.ts";
 import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_LABELS } from "../controller/placement.ts";
 import { toolFace } from "../controller/tool-faces.ts";
 import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.ts";
-import type { Tool as ToolId } from "../controller/ids.ts";
-import { attachGestures, type RouteTarget, type ToolPointer } from "./pointer-route.ts";
+import type { ModeId, Tool as ToolId } from "../controller/ids.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench } from "../interface/workbench/index.ts";
 import { EDITOR_CAMERA, MODE, SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
@@ -148,35 +147,35 @@ const draw = (): void => {
 
 // ---------- 手势路由：相机 → 工作台；工具指针 → 底座 ----------
 let lastPtr: ToolPointer | null = null;
-/** 连着点了几下（2026-11-30，user 11-30「双击才跳」）：照手感表 TAP_RULES（同一种指针、上一下是点不是拖、抬起到这一下按下 ≤ windowMs、离得 ≤ reach）。原来一直递 1。 */
-let tapDown: { x: number; y: number; device: string; clicks: number } | null = null, tapUp: { t: number; x: number; y: number; device: string; clicks: number } | null = null;
-const countClicks = (kind: PointerInput["kind"], x: number, y: number, device: string, t: number): number => {
-  const rule = tapRulePx(device, vp);
-  if (kind === "down") {
-    const n = tapUp && tapUp.device === device && t - tapUp.t <= rule.windowMs && hypot(x - tapUp.x, y - tapUp.y) <= rule.reach ? tapUp.clicks + 1 : 1;
-    tapDown = { x, y, device, clicks: n }; return n;
-  }
-  if (kind === "up" && tapDown) { tapUp = hypot(x - tapDown.x, y - tapDown.y) <= rule.slop ? { t, x, y, device, clicks: tapDown.clicks } : null; tapDown = null; }
-  return tapDown?.clicks ?? 1;
-};
-const toolInput = (kind: PointerInput["kind"], p: ToolPointer): PointerInput => {
+/** 一下指针的原样样本（画布本地坐标 + 这一刻的相机和视口）。点和拖、连击、笔的轻重归输入抽象层（src/interface/input-abstraction；UX 表第 2 件，2026-11-30），这里不判。 */
+const rawOf = (p: ToolPointer): RawPointerSample => {
   lastPtr = p;
-  const device = p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse", t = p.at ?? performance.now();
+  const device = p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse";
   const ctrl = p.ctrlKey !== undefined ? p.ctrlKey : !!p.copy && !p.altKey;   // 2026-11-28：Ctrl 单独一位（按着 Alt 也分得出）
-  return { kind, x: p.x, y: p.y, pf: liveCam(), vp, device: device as Device, pressure: p.pressure ?? 0.5, t, mods: { shift: p.shiftKey, ctrl, alt: !!p.altKey }, clicks: countClicks(kind, p.x, p.y, device, t) };
+  return { x: p.x, y: p.y, pf: liveCam(), vp, device, pressure: p.pressure ?? 0.5, t: p.at ?? performance.now(), mods: { shift: p.shiftKey, ctrl, alt: !!p.altKey } };
 };
-const cancelTool = (): void => { if (base.state.gesture && lastPtr) base.pointer(toolInput("cancel", lastPtr)); };
+/** 不经输入抽象层直接递给底座的一下（键盘起手的起点、右键菜单的位置、手势里照最后的位置补一帧）：不是点也不是拖。 */
+const asInput = (kind: InputKind, p: ToolPointer) => ({ ...rawOf(p), kind, clicks: 1, motion: kind === "drag" ? "drag" as const : null });
+const sample = (p: ToolPointer) => ({ ...rawOf(p), clicks: 1, motion: null });
+/** 手势里照最后的位置补一帧（软选择半径、小窗改值之后）：拖着 = 一下「拖」，等着 = 一下「悬停」。 */
+const refreshTool = (): void => { if (base.state.gesture && lastPtr) base.pointer(asInput(base.state.gesture.phase === "wait" ? "hover" : "drag", lastPtr)); };
+/** 认设备（推可能的输入范式；眼下没有哪一处读它）。 */
+const devices = new Devices();
+/** 工具指针的通道：笔在这把工具里要不要重按 = 立场表（有手势问手势的那把，借来的也算）。 */
+const toolChannel = openToolChannel<RawPointerSample>({
+  env: () => ({ penPress: penPressOf(wb.get(MODE, SCENE) as ModeId, (base.state.gesture?.tool ?? base.state.tool) as ToolId) ? "hard" : "contact" }),
+  sink: (e) => base.pointer(e),
+});
+const cancelTool = (): void => { if (lastPtr && (base.state.gesture || toolChannel.contact)) toolChannel.feed("cancel", rawOf(lastPtr)); };
 const target: RouteTarget = {
-  pointerDown: (p) => base.pointer(toolInput("down", p)),
-  pointerMove: (p) => base.pointer(toolInput("move", p)),
-  pointerUp: (p) => base.pointer(toolInput("up", p)),
-  pointerLeave: () => { if (lastPtr) base.pointer(toolInput("leave", lastPtr)); },
+  pointerDown: (p) => toolChannel.feed("down", rawOf(p)),
+  pointerMove: (p) => toolChannel.feed("move", rawOf(p)),
+  pointerUp: (p) => toolChannel.feed("up", rawOf(p)),
+  pointerLeave: () => { if (lastPtr) toolChannel.feed("leave", rawOf(lastPtr)); },
   cancel: cancelTool,
   abortGesture: cancelTool,
   gestureInProgress: () => base.state.gesture !== null,
-  hasActableSelection: () => false,   // 只有「笔轻 = 选、重 = 抓」用它；这一刀没开那一族（penGrab 不递），用不到
-  pressKindAt: () => null,
-  rightClickInGesture: () => { if (!base.state.gesture || !lastPtr) return false; base.pointer(toolInput("secondary", lastPtr)); return true; },   // 手势中右键归底座：工具有 secondary 就照它落定，没有 = 取消这一下（第四十一刀）
+  rightClickInGesture: () => { if (!base.state.gesture || !lastPtr) return false; toolChannel.feed("secondary", rawOf(lastPtr)); return true; },   // 手势中右键归底座：工具有 secondary 就照它落定，没有 = 取消这一下（第四十一刀）
   fingerTap: () => false,                // 单指轻点 = 取消（没有工具认手指轻点）
   hierarchyTapAt: () => {},              // 手指双击进出一层：这一刀没接（见报告）
   draw: () => { dirty = true; },
@@ -193,14 +192,15 @@ const undo = (): void => { if (base.state.gesture) return; pageNote = doc.undo()
 const redo = (): void => { if (base.state.gesture) return; pageNote = doc.redo() ? "重做了一步" : "没有可重做的"; undoPart.poke(); hintPoke(); };
 let hintPoke = (): void => {};
 // 不在手势里的右键（2026-11-30，user 11-30「以后右键就是上面是胶囊下面是上下文菜单」）：问底座，底座问手上的工具（没写的照「选」）
-const route = attachGestures(canvas, target, { fingerDraws: () => false, onUndo: undo, onRedo: redo,
-  onContext: (x, y) => { if (!lastPtr || base.state.gesture) return; base.context(toolInput("move", { ...lastPtr, x, y })); } });
+const route = attachGestures(canvas, target, { fingerDraws: () => false, onUndo: undo, onRedo: redo, devices,
+  onContext: (x, y) => { if (!lastPtr || base.state.gesture) return; base.context(sample({ ...lastPtr, x, y })); } });
 
 // ---------- 键盘：键表认得的撤销 / 重做这里做；别的交给底座（锁轴、打数、回车、Esc） ----------
 const anySelected = (): boolean => { const v = selectionView(doc.reader, SCENE); return !!v && (v.point.length + v.edge.length + v.face.length > 0 || (readEditorScene(doc.reader, SCENE)?.selected.length ?? 0) > 0); };
 const keyCtx = (): KeyContext => { const any = anySelected(); return { mode: wb.get(MODE, SCENE), tool: (base.state.gesture?.tool ?? base.state.tool) as ToolId, gesture: base.state.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis", typingWants: () => base.state.gesture !== null, typing: base.state.typing !== null }; };
 const mods = (e: KeyboardEvent) => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
 window.addEventListener("keydown", (e) => {
+  devices.noteKey(e);   // 认设备：按过实体键盘（输入框里打的不算，devices.ts 判）
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
   // 2026-11-30（user 11-30「ctrl plus有时候会变成zoom」）：Ctrl / ⌘ + = + - _ 0 是浏览器缩放整页的键，这一页一律不交给浏览器——
   //   原来只有键表认出来、条件也满足（比如没在手势里）才拦，条件不满足时键漏给浏览器，整页就缩放了。
@@ -221,10 +221,10 @@ window.addEventListener("keydown", (e) => {
   if (action === "select.all" || action === "select.none" || action === "select.invert") { e.preventDefault(); selectWhole(action === "select.all" ? "all" : action === "select.none" ? "none" : "invert"); return; }
   if (action === "soft.toggle" || action === "soft.smaller" || action === "soft.bigger") { e.preventDefault(); softKey(action); return; }
   const modal = action ? /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(action) : null;
-  const startAt = route.lastPointer() ?? lastPtr;   // 光标在整个窗口上的最后位置（pointer-route.ts lastPointer；2026-11-30）
+  const startAt = route.lastPointer() ?? lastPtr;   // 光标在整个窗口上的最后位置（input-abstraction/dom.ts lastPointer；2026-11-30）
   if (modal && REGISTERED.has(modal[1]) && startAt && !base.state.gesture) {
     e.preventDefault();
-    base.keyboardStart(modal[1], toolInput("move", startAt), modal[2]);
+    base.keyboardStart(modal[1], sample(startAt), modal[2]);
     return;
   }
   // 2026-11-29（Claude Opus 5.5）：键表别的动作（换工具、删除和 X 的小菜单、造面、选连着的、1 / 2 / 3、藏和显示、缩放到全部 / 选区、Esc 退一层……）= src/app/key-actions.ts；
@@ -269,7 +269,7 @@ function softKey(action: string): void {
   const now = optionRow("move", next);
   pageNote = action === "soft.toggle" ? (now.proportional ? "软选择 开" : "软选择 关") : `软选择半径 ${now.proportionalSize} m`;
   hintPoke();
-  if (base.state.gesture && lastPtr && action !== "soft.toggle") base.pointer(toolInput("move", lastPtr));   // 手势里：照最后的位置补一帧，新半径马上看得到
+  if (action !== "soft.toggle") refreshTool();   // 手势里：照最后的位置补一帧，新半径马上看得到
 }
 
 // ---------- 界面零件 ----------
@@ -431,7 +431,7 @@ function resourcePart(): UiPart {
 const undoPart = undoButtonsPart();
 const keyActions = openKeyActions({ doc, scene: SCENE, base, wb, snap, registered: REGISTERED, cam: liveCam, camAct, vp,
   pointer: () => lastPtr, say: (t) => { pageNote = t; hintPoke(); }, wrote: () => { undoPart.poke(); hintPoke(); },
-  refresh: () => { if (base.state.gesture && lastPtr) base.pointer(toolInput("move", lastPtr)); } });
+  refresh: refreshTool });
 const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
   selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.subscribeChanges({ json: true, tables: true }) });
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）

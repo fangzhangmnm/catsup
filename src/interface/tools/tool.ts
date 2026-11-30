@@ -31,15 +31,24 @@ import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { Grip, ToolHandles } from "./handles.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
-export type Device = "mouse" | "pen" | "touch";
+import type { Device, Motion } from "../input-abstraction/index.ts";
+export type { Device, Motion } from "../input-abstraction/index.ts";
 export interface Mods { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }
-/** 一个指针样本：屏幕坐标、这一刻的度量和视口、设备、压力、按着的修饰键、连着点了几下（双击 = 2）。 */
-export interface PointerSample {
+/** 输入抽象层要的那几栏 + 工具要的度量（原样事件就是这个形状；src/interface/input-abstraction 分好之后加上 clicks / motion = PointerSample）。 */
+export interface RawPointerSample {
   readonly x: number; readonly y: number;
   readonly pf: PointerFrame; readonly vp: Viewport;
   readonly device: Device; readonly pressure: number; readonly t: number;
   readonly mods: Mods;
+}
+/**
+ * 一个指针样本：屏幕坐标、这一刻的度量和视口、设备、压力、按着的修饰键、连着点了几下（双击 = 2）、这一下是点还是拖。
+ * motion（UX 表第 2 件，2026-11-30）：输入抽象层分好的——"tap" = 没走出点按容差就抬起（位置是按下那一点），"drag" = 走出了；悬停、移出、键盘起手 = null。
+ *   底座只在分清之后才起手势，所以 begin 拿到的 at.motion 已经是定了的：工具照它分点和拖，不自己量容差。
+ */
+export interface PointerSample extends RawPointerSample {
   readonly clicks: number;
+  readonly motion: Motion;
 }
 export interface SnapMark { readonly at: Pt3; readonly kind: string }
 export interface Guide { readonly a: Pt3; readonly b: Pt3; readonly axis: "x" | "y" | "z" | null }

@@ -39,19 +39,22 @@
 <rect x="539.1" y="182.0" width="483.1" height="390.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="553.1" y="202.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="553.1" y="235.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">手势和工具</text>
-<text x="553.1" y="253.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">工具的底座 src/interface/tools · 选 · 拾取 · 手感和键位 src/controller</text>
-<text x="553.1" y="271.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start"> · 相机 src/view</text>
+<text x="553.1" y="253.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">输入抽象层 src/interface/input-abstraction · 工具的底座 src/interface</text>
+<text x="553.1" y="271.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">/tools · 选 · 拾取 · 手感和键位 src/controller · 相机 src/view</text>
 <text x="553.1" y="298.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">笔、手指、鼠标、键进来，命令出去。拖动的每一帧先退回手势开头，再问工具</text>
 <text x="553.1" y="317.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">要这一帧的命令。</text>
-<text x="553.1" y="336.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">工具：选、移动、旋转、缩放、删除、拉出、操纵手柄。</text>
-<text x="553.1" y="355.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新接的工具：挤出（E）、插入（I）、倒角（Ctrl+B）、切割（K）、环切（C</text>
-<text x="553.1" y="374.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">trl+R）；移动 / 旋转 / 缩放带软选择（O、[ ]）和沿边滑；选成环（Alt </text>
-<text x="553.1" y="393.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">点）、扩选缩选。</text>
-<text x="553.1" y="412.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">框选 / 套索：选择工具空处拖，移动 / 旋转 / 缩放没选区时空处拖。</text>
-<text x="553.1" y="431.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">工具配置表老的 21 行全搬过来、不再引老代码；吸附、多选、框选怎么合进</text>
-<text x="553.1" y="450.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">选区的规矩都收进立场表一处，输入层不知道设备。</text>
-<text x="553.1" y="469.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">命令有了、页面上还没有入口的：合并点、按距离合并、塌缩、有限溶解、溶解</text>
-<text x="553.1" y="488.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">退化的、删松散的、只删不清（没有菜单）。</text>
+<text x="553.1" y="336.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">输入抽象层把设备翻成悬停 / 按下 / 点 / 开始拖 / 拖 / 松手 / 右键，</text>
+<text x="553.1" y="355.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">点和拖只在这里分（笔的容差大些）；笔的轻重、不报压感的笔、抬笔宽限也在</text>
+<text x="553.1" y="374.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">这里；工具不量容差、不读压力。</text>
+<text x="553.1" y="393.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">工具：选、移动、旋转、缩放、删除、拉出、操纵手柄。</text>
+<text x="553.1" y="412.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新接的工具：挤出（E）、插入（I）、倒角（Ctrl+B）、切割（K）、环切（C</text>
+<text x="553.1" y="431.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">trl+R）；移动 / 旋转 / 缩放带软选择（O、[ ]）和沿边滑；选成环（Alt </text>
+<text x="553.1" y="450.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">点）、扩选缩选。</text>
+<text x="553.1" y="469.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">框选 / 套索：选择工具空处拖，移动 / 旋转 / 缩放没选区时空处拖。</text>
+<text x="553.1" y="488.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">工具配置表老的 21 行全搬过来、不再引老代码；吸附、多选、框选怎么合进</text>
+<text x="553.1" y="507.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">选区的规矩都收进立场表一处，输入层不知道设备。</text>
+<text x="553.1" y="526.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">命令有了、页面上还没有入口的：合并点、按距离合并、塌缩、有限溶解、溶解</text>
+<text x="553.1" y="545.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">退化的、删松散的、只删不清（没有菜单）。</text>
 <rect x="1038.2" y="182.0" width="352.9" height="390.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
 <text x="1052.2" y="202.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线</text>
 <text x="1052.2" y="235.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">VR：头显里的视图和操作</text>
