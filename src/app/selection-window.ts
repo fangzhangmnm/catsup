@@ -4,12 +4,17 @@
 import type { Call } from "../document-model/undo/index.ts";
 import type { ToolBase } from "../interface/tools/base.ts";
 import type { UiPart } from "./ui-sync.ts";
-import { openPopupMenu, type PopupMenuHandle } from "./ui/popup-menu.ts";
+import { openPopupMenu, type PopupMenuHandle, type PopupMenuItem } from "./ui/popup-menu.ts";
 
 export interface SelectionWindowDoc {
   runGesture(calls: readonly Call[], opts: { readonly label: string }): unknown;
   lastComments(): readonly { readonly code: string }[];
 }
+type Item = NonNullable<ToolBase["state"]["selectionWindow"]>["items"][number];
+/** 一项画成弹出菜单的一行（有 children = 子菜单，弹出菜单只认一层子菜单，再下一层摊平成「组：项」）。 */
+const row = (it: Item): PopupMenuItem<string> => ({ id: it.id, label: it.label, ...(it.hint ? { hint: it.hint } : {}),
+  ...(it.children ? { children: it.children.flatMap((c) => (c.children ? c.children.map((g) => ({ id: g.id, label: `${c.label}：${g.label}` })) : [{ id: c.id, label: c.label, ...(c.hint ? { hint: c.hint } : {}) }])) } : {}) });
+const flat = (xs: readonly Item[]): Item[] => xs.flatMap((x) => (x.children ? flat(x.children) : [x]));
 export function selectionWindowPart(d: { readonly base: ToolBase; readonly doc: SelectionWindowDoc; readonly canvas: HTMLElement; readonly say: (t: string) => void; readonly wrote: () => void }): UiPart {
   const tc = d.base.cursor();
   let shown = 0, menu: PopupMenuHandle | null = null;
@@ -25,9 +30,9 @@ export function selectionWindowPart(d: { readonly base: ToolBase; readonly doc: 
       const r = d.canvas.getBoundingClientRect();
       menu = openPopupMenu<string>({
         anchor: document.body, at: { x: r.left + w.x + 8, y: r.top + w.y + 8 },
-        items: () => w.items.map((it) => ({ id: it.id, label: it.label, ...(it.hint ? { hint: it.hint } : {}) })),
+        items: () => w.items.map(row),
         onPick: (id) => {
-          const it = w.items.find((x) => x.id === id);
+          const it = flat(w.items).find((x) => x.id === id);
           if (!it) return;
           let calls: readonly Call[];
           try { calls = it.calls(); d.doc.runGesture(calls, { label: it.label }); }

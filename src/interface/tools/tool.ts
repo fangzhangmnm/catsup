@@ -91,7 +91,7 @@ export interface ToolCtx {
   selectionWindow(w: { readonly x: number; readonly y: number; readonly items: readonly SelectionWindowItem[] }): void;
 }
 /** 选择小窗的一项：calls 在人点它的那一刻才算（选区可能已经被前一项改过）；keep = 点完小窗留着（扩一圈、缩一圈可以连按）。 */
-export interface SelectionWindowItem { readonly id: string; readonly label: string; readonly hint?: string; readonly keep?: boolean; calls(): readonly Call[] }
+export interface SelectionWindowItem { readonly id: string; readonly label: string; readonly hint?: string; readonly keep?: boolean; calls(): readonly Call[]; /** 子菜单（「更多」「选相似」）：有它 = 这一行只开子菜单，自己的 calls 不跑。 */ readonly children?: readonly SelectionWindowItem[] }
 
 export interface Tool {
   readonly id: string;

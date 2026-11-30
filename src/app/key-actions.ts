@@ -20,6 +20,7 @@ import type { Tool as ToolId } from "../controller/ids.ts";
 import type { OrbitCamera, Viewport } from "../view/camera.ts";
 import type { Resolved } from "../controller/keymap.ts";
 import { closePopupMenu, isPopupOpen, openPopupMenu } from "./ui/popup-menu.ts";
+import { DOM_LABEL, SIMILAR_MENU, similarCall } from "../interface/tools/select-extra.ts";
 
 /** 文档上用到的三个口（document 只由 boot 装配，这里不 import 它）。 */
 export interface KeyActionDoc {
@@ -126,6 +127,27 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
     d.wrote(); return true;
   }
 
+  // ---------- 选相似（Shift+G：光标处弹菜单，按选区里有的几种图元分节）、非流形、镜像（2026-11-30） ----------
+  function similarMenu(): boolean {
+    const s = selectionView(doc.reader, scene), layer = layerNow();
+    if (!s || !layer || !hasRows(s)) { d.say("选相似：先选几个点、边或面"); return true; }
+    const p = d.pointer(), at = p ? { x: p.clientX, y: p.clientY } : { x: innerWidth / 2, y: innerHeight / 2 };
+    const doms = (["point", "edge", "face"] as const).filter((k) => s[k].length > 0);
+    openPopupMenu<string>({
+      anchor: document.body, at,
+      items: () => doms.flatMap((k) => SIMILAR_MENU[k].map((m, i) => ({ id: m.type, label: m.label, ...(i === 0 && doms.length > 1 ? { sectionBefore: `相似的${DOM_LABEL[k]}` } : {}) }))),
+      onPick: (type) => { selectOp([similarCall(layer, type)], "选相似"); },
+    });
+    return true;
+  }
+  /** 一条选择命令 = 一步；没变说一句。 */
+  function selectOp(calls: readonly Call[], label: string): boolean {
+    if (!layerNow()) { d.say(`${label}：现在这一层走不通`); return true; }
+    try { doc.runGesture(calls, { label }); }
+    catch (err) { d.say(`${label}：这一层不是自由建模的网格`); console.warn(`${label} refused:`, err); return true; }
+    d.say(doc.lastComments().some((c) => c.code === "selectionUnchanged") ? `${label}：选区没有变` : label); d.wrote(); return true;
+  }
+
   // ---------- 拾取范围（1 / 2 / 3，Shift 加减） ----------
   function pick(kind: PickKind, how: "solo" | "toggle"): boolean {
     let all = wb.get(TOOL_OPTIONS_KEY, scene);
@@ -214,6 +236,9 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
         case "mesh.makeFace": return makeFace();
         case "select.linked": return linked(false);
         case "select.linked:remove": return linked(true);
+        case "select.similar": return similarMenu();
+        case "select.nonManifold": { const g = layerNow(); return g ? selectOp([{ name: "mesh.selectNonManifold", args: { guid: g } }], "选非流形") : (d.say("选非流形：现在这一层走不通"), true); }
+        case "select.mirror": { const g = layerNow(); return g ? selectOp([{ name: "mesh.selectMirror", args: { guid: g } }], "镜像选") : (d.say("镜像选：现在这一层走不通"), true); }
         case "hide": return hide("selected");
         case "hide.others": return hide("others");
         case "show.all": return hide("showAll");

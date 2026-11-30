@@ -38,4 +38,21 @@ try {
   check(/框选/.test(mid.line ?? ""), `按在面上拖 = 框选：${mid.line}`);
   await fire("pointerup", g.x + 120, g.y + 80, { ...M, button: 0, buttons: 0 });
   await shot("4-box.png");
+  // Ctrl+点 = 最短路径：先点一张面，再 Ctrl 点对面那张
+  await page.waitForTimeout(700);
+  await tap(f.x, f.y);
+  await page.waitForTimeout(700);
+  const top = await scr({ x: 0, y: 0, z: 1.0 });   // 顶面中心（方块 x、y 从 -0.5 到 0.5，z 从 0 到 1）
+  await fire("pointerdown", top.x, top.y, { ...M, ctrlKey: true, button: 0, buttons: 1 }); await fire("pointerup", top.x, top.y, { ...M, ctrlKey: true, button: 0, buttons: 0 }); await page.waitForTimeout(150);
+  await shot("5-path.png");
+  // Shift+G：光标处弹选相似
+  await fire("pointermove", f.x, f.y, { ...M, buttons: 0 });
+  await page.keyboard.press("Shift+G");
+  await page.waitForTimeout(150);
+  const sim = await page.evaluate(() => [...document.querySelectorAll(".popup-menu button, .popup-menu [role=menuitem]")].map((b) => b.textContent.trim()));
+  console.log("  Shift+G：", JSON.stringify(sim));
+  check(sim.some((t) => t.includes("面积")), "Shift+G 弹选相似");
+  await page.evaluate(() => [...document.querySelectorAll(".popup-menu button, .popup-menu [role=menuitem]")].find((b) => b.textContent.includes("法线")).click());
+  await page.waitForTimeout(150);
+  await shot("6-similar.png");
 } finally { await close(); }

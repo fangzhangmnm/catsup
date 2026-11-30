@@ -14,6 +14,7 @@ import type { PickHit } from "../../systems/pick/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { Tool, ToolCtx, ToolGesture, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { TAP_RULES } from "../../controller/feel.ts";
+import { DOM_LABEL, SIMILAR_MENU, extraCalls, similarCall } from "./select-extra.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { deviceOf, multiSelectNow, selectsFirst } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
@@ -47,11 +48,12 @@ function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
   const multi = multiSelectNow(deviceOf(at.device), String(ctx.config.options.mode));
   const plain = !at.mods.shift && !at.mods.ctrl && !at.mods.alt;
   const onSel = plain && !hit.selectLocked && alreadySelected(ctx, hit);
-  const click = onSel ? [] : clickCalls(ctx.reader, ctx.sceneGuid, hit, multi || at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
+  const path = at.mods.ctrl && !at.mods.shift && !at.mods.alt && own(ctx, hit) ? pathCalls(ctx, hit) : null;   // Ctrl+点 = 最短路径（Blender 的发起键）
+  const click = onSel ? [] : path ?? clickCalls(ctx.reader, ctx.sceneGuid, hit, multi || at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
   const slop = TAP_RULES[at.device]?.slop ?? TAP_RULES.mouse.slop;
   let box: ToolGesture | null | undefined;   // 走出容差那一刻才开（undefined = 还没走出）
   return {
-    label: "选",
+    label: path ? "最短路径" : "选",
     frame(c, s) {
       if (box === undefined && hypot(s.x - at.x, s.y - at.y) > slop) box = areaSelectGesture(ctx, at);
       if (box !== undefined) return box ? box.frame(c, s) : null;
@@ -62,6 +64,23 @@ function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
       return false;
     },
   };
+}
+/** Ctrl+点 = 最短路径（mesh.selectShortestPath）。Blender 从「活动的那一个」连过来；我们没有活动元素，工具也不留跨两次手势的东西，
+ *  所以起点 = 选区里同一种图元中离点中的那一个最近的（这份几何自己的空间里比位置）；那一种没有选着的 = 起点就是它自己（命令只翻它）。 */
+function pathCalls(ctx: ToolCtx, hit: PickHit): readonly Call[] {
+  const d = hit.domain, rows = d === "point" ? ctx.selection.point : d === "edge" ? ctx.selection.edge : ctx.selection.face;
+  let from = hit.row;
+  const k = ctx.world().find(hit.path);
+  if (rows.length && k >= 0) {
+    const sh = ctx.world().shape(k), P = sh.points.position, centre = new Map<number, number[]>();
+    const avg = (idx: number[]) => { const c = [0, 0, 0]; for (const i of idx) for (let j = 0; j < 3; j++) c[j] += P[3 * i + j] / idx.length; return c; };
+    if (d === "point") for (let i = 0; i < sh.points.count; i++) centre.set(sh.points.row[i], avg([i]));
+    else if (d === "edge") for (let s = 0; s < sh.segments.count; s++) centre.set(sh.segments.row[s], avg([sh.segments.ends[2 * s], sh.segments.ends[2 * s + 1]]));
+    else for (let f = 0; f < sh.faces.count; f++) { const idx: number[] = []; for (let j = sh.faces.loopStart[f]; j < sh.faces.loopStart[f + 1]; j++) idx.push(sh.faces.loop[j]); centre.set(sh.faces.row[f], avg(idx)); }
+    const c0 = centre.get(hit.row);
+    if (c0) { let bd = Infinity; for (const r of rows) { const c = centre.get(r); if (!c || r === hit.row) continue; const dx = c[0] - c0[0], dy = c[1] - c0[1], dz = c[2] - c0[2], dd = dx * dx + dy * dy + dz * dz; if (dd < bd) { bd = dd; from = r; } } }
+  }
+  return [{ name: "mesh.selectShortestPath", args: { guid: ctx.layer!, kind: d, from, to: hit.row } }];
 }
 /** 点中的是不是已经选着：这一层自己的图元 = 选中那一列有它；这一层的直接部件 = view_layer.selected 里有它。 */
 function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {
@@ -82,6 +101,12 @@ function windowItems(ctx: ToolCtx, at: PointerSample, hit: PickHit): SelectionWi
       { id: "linked", label: "连着的一整块", hint: "L", calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
     );
     if (typeof loop !== "string") items.push({ id: "loop", label: hit.domain === "face" ? "一圈（面环）" : "一圈", hint: "Alt 点", calls: () => loop.calls });
+    const none = () => [] as readonly Call[];
+    items.push({ id: "more-menu", label: "更多", calls: none, children: [
+      { id: "similar", label: `选相似的${DOM_LABEL[hit.domain]}`, hint: "Shift G", calls: none, children: SIMILAR_MENU[hit.domain].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
+      { id: "nth-here", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [hit.domain]: hit.row } }] },
+      ...extraCalls(g, hit.domain).filter((x) => x.id !== "nth"),
+    ] });
   }
   items.push(
     { id: "only", label: "只留这一个", calls: () => clickCalls(reader, sceneGuid, hit, "replace") },

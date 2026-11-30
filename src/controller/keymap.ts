@@ -99,6 +99,8 @@ export const FREEFORM: Layer = {
     B("shift+a", "tool.key:shift+a:create", "拉出"), B("shift+d", "mesh.duplicateMove", "复制并接着挪（Blender Shift+D）", (c) => !c.gesture && c.actableSelection),
     B("ctrl+numpadplus", "select.more", "扩选一圈（Blender Ctrl+小键盘加）", (c) => !c.gesture), B("ctrl+=", "select.more", "扩选一圈（没有小键盘时）", (c) => !c.gesture),   // 2026-11-28 Claude Opus 5.5，上岸表第 14 件
     B("ctrl+numpadminus", "select.less", "缩选一圈（Blender Ctrl+小键盘减）", (c) => !c.gesture), B("ctrl+-", "select.less", "缩选一圈（没有小键盘时）", (c) => !c.gesture),
+    B("shift+g", "select.similar", "选相似（光标处弹菜单；Blender Shift+G）", (c) => !c.gesture),   // 2026-11-30 Claude Opus 5.5：选择那一类的命令（select-commands 分支）接上发起键，照 Blender
+    B("ctrl+alt+shift+m", "select.nonManifold", "选非流形（Blender Ctrl+Shift+Alt+M）", (c) => !c.gesture), B("ctrl+shift+m", "select.mirror", "镜像选（沿 X；Blender Shift+Ctrl+M）", (c) => !c.gesture),
     B("o", "soft.toggle", "软选择 开 / 关"), B("[", "soft.smaller", "软半径 小一点"), B("]", "soft.bigger", "软半径 大一点"),   // Blender O；[ ] = WeebPaint 调笔刷粗细同款（user 10-28 夜「weebpaint的slider」）   // Blender 的「添加」= 这里的新建工具（user 10-28 晚「Shift+A 同意」）
     B("shift+h", "hide.others", "藏起没选中的（Blender Shift+H；H = 藏选中的、Alt+H = 全部显示在全局层）", (c) => !c.gesture),   // 统筹 11-13
     // 动作外按 X = 在光标处弹小菜单「删除 / 溶解」（拿着什么工具都一样；统筹 11-13 按 user「动作里外」那条线定，原来的「X = 立刻删除」和操作工具里的「先锁」同一刀换掉）。
