@@ -27,7 +27,7 @@
 import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_MAX_MS, GESTURE_TAP_MAX_MOVE, PALM_PEN_GUARD_MS, STALE_TOUCH_MS, SINGLE_TAP_MS, UNLOCK_PX } from "../controller/feel.ts";   // 时间 / 距离的数值住手感表（2026-10-28）
 import { pressDown, pressMove, pressureKnown, type PressHit, type PressState } from "../controller/hard-press.ts";
 import { GrabRelay, type RelayAction, type RelayEnv } from "../controller/grab-relay.ts";   // 笔轻 = 选、重 = 抓（第七节第 6 步）
-import { TAP_RULES } from "../controller/feel.ts";   // 重按（笔的设计稿第七节第 2 步）：判法在那里，这里只喂笔的样本
+import { TAP_RULES, unitPx } from "../controller/feel.ts";   // 重按（笔的设计稿第七节第 2 步）：判法在那里，这里只喂笔的样本
 import { hypot } from "../utilities/exact-math/index.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
 export interface ToolPointer {
@@ -110,7 +110,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   let pendingLift: { t: Tracked; finish: () => void; timer: number } | null = null;
   const flushLift = (): void => { const p = pendingLift; if (!p) return; pendingLift = null; clearTimeout(p.timer); p.finish(); };
   /** 笔轻 = 选、重 = 抓（controller/grab-relay.ts）：要问的三件事 + 把动作递给编辑器（按下带意思、松手只在编辑器还在手势里时递：Esc 取消过的不再松一次）。 */
-  const relayEnv: RelayEnv = { kindAt: (x, y) => editor.pressKindAt(x, y), busy: () => editor.gestureInProgress(), hasActableSelection: () => editor.hasActableSelection(), slop: TAP_RULES.pen.slop };
+  const relayEnv: RelayEnv = { kindAt: (x, y) => editor.pressKindAt(x, y), busy: () => editor.gestureInProgress(), hasActableSelection: () => editor.hasActableSelection(), get slop() { return TAP_RULES.pen.slop * unitPx({ h: canvas.clientHeight || 1 }); } };   // 点按容差按 fovY 的 1/800 换算
   const runRelay = (acts: readonly RelayAction[], base: ToolPointer): void => {
     const r = canvas.getBoundingClientRect();
     for (const a of acts) {

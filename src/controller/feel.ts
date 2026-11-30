@@ -53,6 +53,17 @@ export const TAP_RULES: Readonly<Record<string, TapRule>> = {   // 键 = 指针�
   pen: { windowMs: 500, quickMs: 350, slop: 6, followSlop: 20, reach: 24 },
   touch: { windowMs: 350, quickMs: 250, slop: 4, followSlop: 16, reach: 16 },
 };
+/**
+ * 桌面帧：本帧 1 个度量单位（fovY 的 1/800）折成多少 CSS px = 视口高度 ÷ 800。光标坐标、distTo 都是 CSS px，
+ * 所以新程序里按屏幕距离判断的常量（拾取、吸附、点按容差、倒角的边……）一律乘它再比（2026-11-30 user「新程序做，收到这条规则上」）。
+ * VR 帧的单位是度、常量另一套（EPS_VR_DEG），不走这个换算；新程序接 VR 时由那一帧自己给。
+ */
+export const unitPx = (vp: { readonly h: number }): number => vp.h / REF_VP_H;
+/** 一种指针的点按规矩折成本帧 CSS px（时间不动；不认识的指针按鼠标）。 */
+export function tapRulePx(device: string, vp: { readonly h: number }): TapRule {
+  const r = TAP_RULES[device] ?? TAP_RULES.mouse, k = unitPx(vp);
+  return { ...r, slop: r.slop * k, followSlop: r.followSlop * k, reach: r.reach * k };
+}
 /** 不认识的指针（VR 手柄等）：本帧自己的 tap 容差、不偏向；同一处 = 1.5 × tap。 */
 export const FRAME_TAP_RULE = { windowMs: 350, quickMs: 250, reachK: 1.5 } as const;
 

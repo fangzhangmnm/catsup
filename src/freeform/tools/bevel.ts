@@ -21,11 +21,12 @@ import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef } from "../../controller/tool-config.ts";
 import { centerLine, type Afterthought, type PointerSample, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
+import { unitPx } from "../../controller/feel.ts";
 
-/** 起手后要先往外挪这么多（CSS px）才开始倒（Blender MVAL_PIXEL_MARGIN = 5）。 */
-const MARGIN_PX = 5;
-/** 百分比量法：鼠标走一英寸加多少（Blender value_scale_per_inch 的百分比那一格 = 100）；一英寸 = CSS 的 96 px（Blender 用 U.dpi，界面缩放 1 时是 72）。 */
-const PCT_PER_INCH = 100, CSS_PX_PER_INCH = 96;
+/** 起手后要先往外挪这么多才开始倒（Blender MVAL_PIXEL_MARGIN = 5 px）。单位 = fovY 的 1/800（家里的桌面度量，feel.ts unitPx；2026-11-30 收到这条规矩上）。 */
+const MARGIN = 5;
+/** 百分比量法：鼠标走一「英寸」加多少（Blender value_scale_per_inch 的百分比那一格 = 100）；这里的一英寸 = 96 个度量单位（CSS 的 96 px/in 搬过来；Blender 用 U.dpi，界面缩放 1 时是 72）。 */
+const PCT_PER_INCH = 100, UNITS_PER_INCH = 96;
 
 export type BevelKind = "edges" | "points";
 
@@ -56,11 +57,11 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   const d = sub3(local(eb), local(ea)), lin: M34 = [M[0], M[1], M[2], 0, M[4], M[5], M[6], 0, M[8], M[9], M[10], 0];
   const scale = len3(d) > 1e-12 ? len3(applyM(lin, d)) / len3(d) : 1;
 
-  /** 从 at 拖到 s：离中心（屏幕）远了多少像素，先减 MARGIN_PX（照 Blender edbm_bevel_mouse_set_value：(离中心 − 5 px − 起手离中心) × 每像素多少）；连同中心那里每像素多少米。 */
-  const outward = (s: PointerSample): { px: number; wpp: number } => {
-    const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center);
-    if (!cs || !wpp) return { px: 0, wpp: 0 };
-    return { px: hypot(s.x - cs.x, s.y - cs.y) - MARGIN_PX - hypot(at.x - cs.x, at.y - cs.y), wpp };
+  /** 从 at 拖到 s：离中心（屏幕）远了多少 CSS px，先减边（MARGIN 个度量单位折成 px；照 Blender edbm_bevel_mouse_set_value：(离中心 − 5 px − 起手离中心) × 每像素多少）；连同中心那里每像素多少米、本帧 1 单位多少 px。 */
+  const outward = (s: PointerSample): { px: number; wpp: number; u: number } => {
+    const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center), u = unitPx(s.vp);
+    if (!cs || !wpp) return { px: 0, wpp: 0, u };
+    return { px: hypot(s.x - cs.x, s.y - cs.y) - MARGIN * u - hypot(at.x - cs.x, at.y - cs.y), wpp, u };
   };
   /** Shift 微调（照 Blender 的 Fake shift-transform）：按下 Shift 那一刻的值，之后离它的变化 × 0.1；松开 = null。 */
   let shiftAt: number | null = null, cur = 0;
@@ -74,7 +75,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     ...(kind === "edges" ? [["bevelLoopSlide", "loopSlide"], ["bevelMiterOuter", "miterOuter"], ["bevelMiterInner", "miterInner"], ["bevelSpread", "spread"]] as const : [])];
   let extra: Extra = Object.fromEntries(TB.filter(([k]) => tb[k] !== undefined).map(([k, a]) => [a, tb[k]]));
   const pctMode = extra.offsetType === "percent";
-  /** 百分比量法：鼠标走一英寸 = 100%（照 Blender value_scale_per_inch；英寸 = CSS 的 96 px）。宽（小窗起头用）= 百分数 × 量宽那条边的长度。 */
+  /** 百分比量法：鼠标走一英寸 = 100%（照 Blender value_scale_per_inch；英寸 = 96 个度量单位）。宽（小窗起头用）= 百分数 × 量宽那条边的长度。 */
   const refLen = len3(applyM(lin, d));
   const callsFor = (wd: number, ex: Extra): readonly Call[] => {
     const pct = ex.offsetType === "percent";
@@ -88,7 +89,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     let v: number;
     if (typed !== null) v = typed;
     else {
-      const o = outward(s), raw = pctMode ? (o.px * PCT_PER_INCH) / CSS_PX_PER_INCH : o.px * o.wpp;
+      const o = outward(s), raw = pctMode ? (o.px / o.u * PCT_PER_INCH) / UNITS_PER_INCH : o.px * o.wpp;
       if (s.mods.shift) { if (shiftAt === null) shiftAt = cur; } else shiftAt = null;
       v = shiftAt !== null ? (raw - shiftAt) * 0.1 + shiftAt : raw;
     }

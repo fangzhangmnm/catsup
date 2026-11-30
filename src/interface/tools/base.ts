@@ -37,7 +37,7 @@ import { freeformSnap } from "../../systems/snap/freeform.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../../controller/axis-constraint.ts";
 import { pressDown, pressMove, type PressState } from "../../controller/hard-press.ts";
-import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX, TAP_RULES } from "../../controller/feel.ts";
+import { HIT_PX, MESH_VERT_HIT_PX, SNAP_PX, tapRulePx, unitPx } from "../../controller/feel.ts";
 import { HANDLES_ON_TAP, deviceOf, snapsNow } from "../../controller/stance.ts";
 import { pickKindsOf } from "../../controller/tool-config.ts";
 import { optionRow, type OptionValue } from "../../controller/tool-config.ts";
@@ -171,8 +171,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       activeMatrix: () => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(sc.activePath); return id === undefined ? null : t.matrix(id); },
       selection: { point: rows("point"), edge: rows("edge"), face: rows("face") },
       world, index,
-      pick: (at) => { const w = world(), kinds = pickKindsOf(optionsOf(st.tool)); return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX, pointTolerance: MESH_VERT_HIT_PX, ...(kinds ? { kinds } : {}) }); },   // 拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share）
-      snapFreeform: (at, moving) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX, moving, snap.index(w, at.pf, at.vp)); },
+      pick: (at) => { const w = world(), kinds = pickKindsOf(optionsOf(st.tool)); return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), ...(kinds ? { kinds } : {}) }); },   // 半径按 fovY 的 1/800 换算（feel.ts unitPx）；拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share）
+      snapFreeform: (at, moving) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX * unitPx(at.vp), moving, snap.index(w, at.pf, at.vp)); },
       lock: axisConstraint(axis),
       grip: grip !== undefined ? grip : g?.grip ?? null,
       snaps: () => snapsNow(deps.snapLock()),   // 只看锁钮（2026-11-30：Shift 在手势里是微调）
@@ -272,8 +272,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (th) {   // 有手柄的工具：按在哪个把手上、按在选区上没有、是不是紧跟着上一下的第二下（连击窗口 = 手感表那一种指针的）
       const c0 = ctxOf(null), ho = handleOpts(), giz = ho.show ? th.gizmo(c0, String(ho.orient) as Orient) : null;
       if (giz) grip = gripAt(giz, th.family, at.pf, at.vp, at.x, at.y);
-      const rule = TAP_RULES[at.device], lt = lastTap;
-      const follow = at.clicks > 1 || (!!lt && !!rule && lt.device === at.device && at.t - lt.t <= rule.windowMs && hypot(at.x - lt.x, at.y - lt.y) <= rule.reach);
+      const rule = tapRulePx(at.device, at.vp), lt = lastTap;
+      const follow = at.clicks > 1 || (!!lt && lt.device === at.device && at.t - lt.t <= rule.windowMs && hypot(at.x - lt.x, at.y - lt.y) <= rule.reach);
       tap = { fam: th.family, shown: giz !== null, onSel: !grip && onSelection(c0, at), follow, down: { x: at.x, y: at.y }, moved: false, axes: giz?.axes ?? null };
     }
     const gesture = tool.begin(ctxOf(grip), at);
@@ -406,7 +406,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
           if (s.hit) { const at = { ...e, x: s.hit.x, y: s.hit.y }; if (g) pressAgain(at); else begin(at); return; }   // 重按那一刻落在那一点
         }
         if (g) {
-          if (g.tap && !g.tap.moved && !g.waiting && hypot(e.x - g.tap.down.x, e.y - g.tap.down.y) > (TAP_RULES[e.device]?.slop ?? TAP_RULES.mouse.slop)) g.tap.moved = true;   // 走出点按容差 = 拖
+          if (g.tap && !g.tap.moved && !g.waiting && hypot(e.x - g.tap.down.x, e.y - g.tap.down.y) > tapRulePx(e.device, e.vp).slop) g.tap.moved = true;   // 走出点按容差 = 拖
           g.last = e; rerun(); return;
         }
         const tool = tools.get(st.tool)!;

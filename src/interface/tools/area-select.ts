@@ -9,13 +9,13 @@ import type { Call } from "../../document-model/undo/index.ts";
 import type { PointerSample, ToolCtx, ToolGesture } from "./tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
-import { TAP_RULES } from "../../controller/feel.ts";
+import { tapRulePx } from "../../controller/feel.ts";
 
 export function areaSelectGesture(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   if (!ctx.scene || !ctx.layer) return null;
   const lasso = ctx.config.options.drag === "lasso", path: { x: number; y: number }[] = [{ x: at.x, y: at.y }];
   let moved = false;
-  const slop = TAP_RULES[at.device]?.slop ?? TAP_RULES.mouse.slop;   // 拖开多远才算框选（2026-11-30：照点按容差，笔大一些，防误滑；原来定死 4 px）
+  const slop = tapRulePx(at.device, at.vp).slop;   // 拖开多远才算框选（2026-11-30：照点按容差，笔大一些，防误滑；原来定死 4 px）
   return {
     label: lasso ? "套索" : "框选",
     frame(c, s) {

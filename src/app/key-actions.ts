@@ -15,7 +15,7 @@ import { SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY } from "../interface/workbench/keys.t
 import { optionRow, pickKindsOf, withOption } from "../controller/tool-config.ts";
 import { pickAfter, pickSay, type PickKind } from "../controller/pick-kinds.ts";
 import { toolFace } from "../controller/tool-faces.ts";
-import { HIT_PX, MESH_VERT_HIT_PX } from "../controller/feel.ts";
+import { HIT_PX, MESH_VERT_HIT_PX, unitPx } from "../controller/feel.ts";
 import type { Tool as ToolId } from "../controller/ids.ts";
 import type { OrbitCamera, Viewport } from "../view/camera.ts";
 import type { Resolved } from "../controller/keymap.ts";
@@ -118,7 +118,7 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
     const p = d.pointer(), sc = sceneNow(), layer = layerNow();
     if (!p || !sc || !layer) { d.say("选连着的：先把光标放到画布上"); return true; }
     const w = world(), kinds = pickKindsOf(optionRow(base.state.tool, wb.get(TOOL_OPTIONS_KEY, scene)));
-    const hit = pickAt(w, snap.index(w, d.cam(), d.vp), d.cam(), d.vp, p.x, p.y, { tolerance: HIT_PX, pointTolerance: MESH_VERT_HIT_PX, ...(kinds ? { kinds } : {}) });
+    const hit = pickAt(w, snap.index(w, d.cam(), d.vp), d.cam(), d.vp, p.x, p.y, { tolerance: HIT_PX * unitPx(d.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(d.vp), ...(kinds ? { kinds } : {}) });
     if (!hit || hit.selectLocked || hit.asset !== layer || !same(hit.path, sc.activePath)) { d.say("选连着的：光标下没有这一层的点、边、面"); return true; }
     const label = off ? "拿掉连着的" : "选连着的";
     try { doc.runGesture([{ name: "mesh.selectLinked", args: { guid: layer, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } }], { label }); }

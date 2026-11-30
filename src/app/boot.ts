@@ -37,7 +37,7 @@ import { contextPopupPart } from "./context-popup.ts";
 import { SELECT_TOOL } from "../interface/tools/select.ts";
 import { handleDraw } from "../interface/tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { TAP_RULES } from "../controller/feel.ts";
+import { tapRulePx } from "../controller/feel.ts";
 import { hypot } from "../utilities/exact-math/index.ts";
 import { openSnapCache } from "../systems/snap/cache.ts";
 import { openToolBase, type PointerInput } from "../interface/tools/base.ts";
@@ -151,7 +151,7 @@ let lastPtr: ToolPointer | null = null;
 /** 连着点了几下（2026-11-30，user 11-30「双击才跳」）：照手感表 TAP_RULES（同一种指针、上一下是点不是拖、抬起到这一下按下 ≤ windowMs、离得 ≤ reach）。原来一直递 1。 */
 let tapDown: { x: number; y: number; device: string; clicks: number } | null = null, tapUp: { t: number; x: number; y: number; device: string; clicks: number } | null = null;
 const countClicks = (kind: PointerInput["kind"], x: number, y: number, device: string, t: number): number => {
-  const rule = TAP_RULES[device] ?? TAP_RULES.mouse;
+  const rule = tapRulePx(device, vp);
   if (kind === "down") {
     const n = tapUp && tapUp.device === device && t - tapUp.t <= rule.windowMs && hypot(x - tapUp.x, y - tapUp.y) <= rule.reach ? tapUp.clicks + 1 : 1;
     tapDown = { x, y, device, clicks: n }; return n;

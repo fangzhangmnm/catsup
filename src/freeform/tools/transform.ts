@@ -32,6 +32,7 @@ import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock, rotateLock, scaleLock } from "../../controller/axis-apply.ts";
 import { parseQuantity } from "../../controller/units.ts";
 import { FINE_ANGLE_FACTOR, fineCursor } from "../../controller/fine-cursor.ts";
+import { unitPx } from "../../controller/feel.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
 import { axisNameOf, centerLine, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
@@ -193,9 +194,9 @@ function makeTool(kind: Kind): Tool {
           return (w) => around(pivot, rot(axis, th * w));   // 软选择：角度乘系数（Blender transform_mode_rotate.cc）
         }
         const k = scaleLock(c.lock), keyed = !!(k.axis || k.plane), ax = keyed ? k.axis : c.grip?.axis ?? null, pn = keyed ? k.plane : c.grip?.plane ?? null;
-        // 照 Blender calcSpringFactor：起点离中心的距离当分母，压在中心上（0）按 1 px 算。光标没动（点一下不拖）= ×1：Blender 不动就不算，这里每帧都算，所以单写一条。
+        // 照 Blender calcSpringFactor：起点离中心的距离当分母，压在中心上（0）按 1 个度量单位（fovY 的 1/800，feel.ts unitPx）算。光标没动（点一下不拖）= ×1：Blender 不动就不算，这里每帧都算，所以单写一条。
         const L0 = hypot(at.x - ps.x, at.y - ps.y), dist = hypot(s.x - ps.x, s.y - ps.y);
-        let f = s.x === at.x && s.y === at.y ? 1 : dist / (L0 > 0 ? L0 : 1);
+        let f = s.x === at.x && s.y === at.y ? 1 : dist / (L0 > 0 ? L0 : unitPx(s.vp));
         if (snapOn) f = Math.round(f / SCALE_STEP) * SCALE_STEP;
         if (typed !== null) f = typed;
         guideFor(c, raw, k.axis, pivot, true);

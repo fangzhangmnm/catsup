@@ -21,7 +21,7 @@ import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "..
 import { worldPerPx } from "../../view/camera.ts";
 import { rayPlane } from "../../utilities/exact-math/vec3.ts";
 import { angleAbout, axisAlignAngle } from "../../controller/protractor-geom.ts";
-import { SNAP_PX, TAP_RULES } from "../../controller/feel.ts";
+import { SNAP_PX, tapRulePx, unitPx } from "../../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import { worldPoints } from "../../derived-data/snap-world/live.ts";
@@ -158,7 +158,7 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
     }
   }
   const F = world.frame, os = at.pf.project?.(F.origin, at.vp);
-  if (os && hypot(os.x - at.x, os.y - at.y) <= SNAP_PX) return { p: F.origin, n: null, on: "原点" };
+  if (os && hypot(os.x - at.x, os.y - at.y) <= SNAP_PX * unitPx(at.vp)) return { p: F.origin, n: null, on: "原点" };
   const zN = normalize3(F.z), g = rayPlane(ray.origin, ray.dir, zN, dot3(zN, F.origin));
   if (g && dot3(sub3(g, ray.origin), ray.dir) > 0) return { p: g, n: null, on: "地面" };
   return null;
@@ -205,7 +205,7 @@ export const CREATE_TOOL: Tool = {
     if (!LM) { ctx.hint("拉出：当前这一层已经不在了"); return null; }
     const CF = ctx.world().frame;   // 上下文坐标架（老的 contextFrame）：按下那一刻的
     const { world: f, plan } = planOf(kind, A, LM, CF);   // f = 底面的坐标架（还没转）：拖长宽比量在它的两根轴上，第二步的环也画在它上面
-    const slop = (TAP_RULES[at.device] ?? TAP_RULES.mouse).slop;
+    const slop = tapRulePx(at.device, at.vp).slop;
     const down = { x: at.x, y: at.y };
     const moved = (s: { x: number; y: number }, from: { x: number; y: number }): number => hypot(s.x - from.x, s.y - from.y);
 

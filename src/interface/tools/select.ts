@@ -14,7 +14,7 @@ import type { PickHit } from "../../systems/pick/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { Tool, ToolCtx, ToolGesture, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
-import { TAP_RULES } from "../../controller/feel.ts";
+import { tapRulePx } from "../../controller/feel.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { deviceOf, multiSelectNow, selectsFirst } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
@@ -62,7 +62,7 @@ function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
   const onSel = plain && !hit.selectLocked && alreadySelected(ctx, hit);
   const path = at.mods.ctrl && !at.mods.shift && !at.mods.alt && own(ctx, hit) ? pathCalls(ctx, hit) : null;   // Ctrl+点 = 最短路径（Blender 的发起键）
   const click = onSel ? [] : path ?? clickCalls(ctx.reader, ctx.sceneGuid, hit, multi || at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
-  const slop = TAP_RULES[at.device]?.slop ?? TAP_RULES.mouse.slop;
+  const slop = tapRulePx(at.device, at.vp).slop;
   let box: ToolGesture | null | undefined;   // 走出容差那一刻才开（undefined = 还没走出）
   return {
     label: path ? "最短路径" : "选",
