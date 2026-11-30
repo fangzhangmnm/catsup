@@ -1,0 +1,50 @@
+// src/interface/command-shelf.ts —— 命令的上架登记：每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件，含原上岸表第 119 件）。
+// created 2026-11-30 by Claude Opus 5.5。
+// user 11-30（手势基座讨论第九、十、十二轮）：「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「我们现在可以先默认所有命令全部下架，然后先做选择，然后再做transform，然后。。。」。
+// 这里是用户态的知识（命令挂在界面的哪里），不进元婴：命令的登记册（src/document-model/command-registry）不知道有没有上架。
+// 「上不上架」的记号放在哪 user 没定（讨论收束第 10 条）；这一版放在这里（OFF_SHELF_GROUPS），user 改口就搬。
+// 用法：scripts/gen-command-shelf.mts 照命令登记册的 list() 和下面几张表生成 api/command-shelf.md（上架清单），只给人看，不是测试、红了不拦。
+//   · 每一项写着入口是哪一类（surface）、在界面上怎么找到（path）、哪个文件交出这条命令（file）；生成时核一遍那个文件里写着这条命令的名字，对不上 = 清单里标出来。
+//   · 自由建模右键菜单那几项不在这一张表里：由 src/freeform/tools/context-menu.ts 的 FREEFORM_MENU_SHELF 交（菜单就是照它生成的，不会和界面对不上）。
+//   · 键盘入口不登记：清单只管不靠键盘的那一路。
+
+/** 不靠键盘的入口有哪几类（手势基座讨论第九轮 AI 列的五样 + 工具条；搜索框还没做）。 */
+export type ShelfSurface = "工具栏" | "工具条" | "右键胶囊" | "胶囊「…」" | "右键菜单" | "马后炮" | "搜索";
+
+export interface ShelfEntry {
+  /** 命令的名字（登记册里的）。 */
+  readonly command: string;
+  readonly surface: ShelfSurface;
+  /** 人在界面上怎么找到（「工具栏 › 挤出」「右键 › 合并 › 到中心」）。 */
+  readonly path: string;
+  /** 交出这条命令的源文件（仓根起的相对路径）：生成清单时核这个文件里写着命令的名字。 */
+  readonly file: string;
+}
+
+/** 不上架的命令组：只给程序和指令接口（MCP）用，不算缺入口。底层命令（asset.*）照工件写的面一一对应，人不直接叫。 */
+export const OFF_SHELF_GROUPS: readonly string[] = ["asset"];
+
+const T = (command: string, tool: string, file: string, how = ""): ShelfEntry => ({ command, surface: "工具栏", path: `工具栏 › ${tool}${how}`, file });
+const SEL = "src/interface/tools/select.ts";
+
+/** 现有界面上已经有的入口（2026-11-30 照代码盘的；工具栏的格子见 src/controller/placement.ts RAIL_FIXED / RAIL_FIXED_FOLD 的 freeform 那两行）。 */
+export const SHELF_ENTRIES: readonly ShelfEntry[] = [
+  T("mesh.addPrimitive", "拉出", "src/freeform/tools/create.ts"),
+  T("mesh.extrudeRegion", "挤出", "src/freeform/tools/extrude.ts"),
+  { command: "mesh.extrudeFaces", surface: "工具条", path: "工具栏 › 挤出 › 工具条的挤法「各自的面」", file: "src/freeform/tools/extrude.ts" },
+  T("mesh.transformPoints", "移动 / 旋转 / 缩放", "src/freeform/tools/transform.ts"),
+  { command: "mesh.movePoints", surface: "工具条", path: "工具栏 › 移动 / 旋转 / 缩放 › 工具条的「软选择」", file: "src/freeform/tools/transform.ts" },
+  T("mesh.knife", "刀", "src/freeform/tools/knife.ts"),
+  T("mesh.deleteElements", "删除", "src/freeform/tools/erase.ts"),
+  T("mesh.insetFaces", "插入/倒角", "src/freeform/tools/inset.ts"),
+  { command: "mesh.selectLess", surface: "右键胶囊", path: "「选」里右键 › 胶囊的 −", file: SEL },
+  { command: "mesh.selectMore", surface: "右键胶囊", path: "「选」里右键 › 胶囊的 +", file: SEL },
+  { command: "mesh.selectLinked", surface: "右键胶囊", path: "「选」里右键点在图元上 › 连着的一整块", file: SEL },
+  { command: "mesh.selectLoop", surface: "右键胶囊", path: "「选」里右键点在图元上 › 一圈 / 一环", file: SEL },
+  { command: "mesh.selectSimilar", surface: "胶囊「…」", path: "「选」里右键点在图元上 › … › 选相似的", file: "src/interface/tools/select-extra.ts" },
+  { command: "mesh.selectNth", surface: "胶囊「…」", path: "「选」里右键点在图元上 › … › 隔一个取消", file: SEL },
+  { command: "mesh.selectSharpEdges", surface: "胶囊「…」", path: "「选」里右键 › … › 尖锐边", file: SEL },
+  { command: "mesh.selectNonManifold", surface: "胶囊「…」", path: "「选」里右键 › … › 非流形", file: SEL },
+  { command: "mesh.selectMirror", surface: "胶囊「…」", path: "「选」里右键 › … › 镜像（X）", file: SEL },
+  { command: "mesh.selectRandom", surface: "胶囊「…」", path: "「选」里右键 › … › 随机选一半", file: SEL },
+];

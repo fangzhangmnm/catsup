@@ -3,6 +3,7 @@
 //   · registration：一张普通的注册单，交给 createDocument——只有这个模块自己的东西：命令。
 // 上岸表第 99 件（edited 2026-11-29 by Claude Fable 5.2）：注册单上的「内置列」拿掉了；真相六列是什么、在不在，归元婴里的几何类型（src/document-model/geometry-type）。
 //   · tools：交给工具的底座。
+//   · contextMenu：右键弹出下半截（上下文菜单）里自由建模挂的命令（UX 表第 5 件，2026-11-30 Claude Opus 5.5）；boot 拼在工具交的那一份后面；shelf = 这几项的上架登记（scripts/gen-command-shelf.mts 读）。
 // 上岸表第 96 件（edited 2026-11-29 by Claude Fable 5.2）：注册单上建派生数据的钩子拿掉了。三角形的缓存、吸附对象、交给显示的三角形和线是派生数据，
 //   不经注册单，谁要谁问文档拿（src/derived-data/of-document.ts）；不登记这张注册单的文档里，网格照样画得出、吸得到、点得中。
 // 全仓只有 boot（和测试的夹具、开发页）import 这里。
@@ -17,6 +18,8 @@ import { CREATE_TOOL } from "./tools/create.ts";
 import { INSET_TOOL } from "./tools/inset.ts";
 import { EXTRUDE_TOOL } from "./tools/extrude.ts";
 import { KNIFE_TOOL } from "./tools/knife.ts";
+import { freeformContextMenu, FREEFORM_MENU_SHELF } from "./tools/context-menu.ts";
+import type { ShelfEntry } from "../interface/command-shelf.ts";
 
 // 注册单的形状照 document 的注册单写（新的线里别处不许 import src/document-model/document，类型也不许）。
 export interface FreeformRegistration {
@@ -26,11 +29,13 @@ export interface FreeformRegistration {
   rules(): readonly Rule[];
 }
 
-export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly Tool[] } = Object.freeze({
+export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly Tool[]; readonly contextMenu: typeof freeformContextMenu; readonly shelf: readonly ShelfEntry[] } = Object.freeze({
   registration: Object.freeze({
     name: FREEFORM_REGISTRATION.name,
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],
   }),
   tools: Object.freeze([MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL] as Tool[]),
+  contextMenu: freeformContextMenu,
+  shelf: FREEFORM_MENU_SHELF,
 });

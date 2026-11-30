@@ -35,6 +35,7 @@ import { handleAux } from "../view/handle-aux.ts";
 import { preselectAux } from "../view/preselect-aux.ts";
 import { contextPopupPart } from "./context-popup.ts";
 import { SELECT_TOOL } from "../interface/tools/select.ts";
+import type { Tool } from "../interface/tools/tool.ts";
 import { handleDraw } from "../interface/tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
 import { openSnapCache } from "../systems/snap/cache.ts";
@@ -75,10 +76,12 @@ const root = readEditorScene(doc.reader, SCENE)!.root;
 const wb = openWorkbench(WORKBENCH_KEYS);
 
 // ---------- 工具底座 ----------
-const TOOLS = [...BASE_TOOLS, ...FREEFORM.tools];   // 底座的工具 + 自由建模模块交出来的（大刀第四十七刀第 ④ 步）
+/** 右键弹出（UX 表第 5 件）：上面胶囊、「…」照工具交的（没有右键口的工具 = 「选」的那一份）；下面的上下文菜单拼上自由建模挂的命令（合并那一组）。 */
+const withCommands = (f: NonNullable<Tool["context"]>): NonNullable<Tool["context"]> => (ctx, at) => { const p = f(ctx, at); return p ? { ...p, menu: [...p.menu, ...FREEFORM.contextMenu(ctx, at, p.where)] } : null; };
+const TOOLS = [...BASE_TOOLS, ...FREEFORM.tools].map((t): Tool => (t.context ? { ...t, context: withCommands(t.context) } : t));   // 底座的工具 + 自由建模模块交出来的（大刀第四十七刀第 ④ 步）
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
 const snap = openSnapCache(doc, "Snap");   // 吸附对象照名字拿（自由建模的注册单登的；大刀第四十七刀）
-const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, context: SELECT_TOOL.context, snapLock: () => wb.get(SNAP_LOCK, SCENE), setSnapLock: (on) => wb.set(SNAP_LOCK, on, SCENE), options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
+const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, context: withCommands(SELECT_TOOL.context!), snapLock: () => wb.get(SNAP_LOCK, SCENE), setSnapLock: (on) => wb.set(SNAP_LOCK, on, SCENE), options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
 base.setTool(wb.get(TOOL, SCENE));
 
 // ---------- 相机：工作台的值 → 照出来的 OrbitCamera ----------

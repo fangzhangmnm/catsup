@@ -15,7 +15,7 @@ import { dismissPress } from "./input-dom.ts";
 
 export interface ContextPopupDoc {
   runGesture(calls: readonly Call[], opts: { readonly label: string }): unknown;
-  lastComments(): readonly { readonly code: string }[];
+  lastComments(): readonly { readonly code: string; readonly [k: string]: unknown }[];
 }
 /** 弹出的东西和光标之间留多少（CSS 像素）。 */
 const GAP_PX = 10;
@@ -25,6 +25,18 @@ const row = (it: SelectionWindowItem): PopupMenuItem<string> => ({ id: it.id, la
 /** 一项 → 胶囊里的一颗钮（带 children = 带变体的钮）。 */
 const capsuleButton = (it: SelectionWindowItem): CapsuleItem => ({ kind: "button", id: it.id, label: it.label, icon: it.icon ?? "icon-missing", ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}),
   ...(it.pin ? { pin: it.pin } : {}), ...(it.foldPriority !== undefined ? { foldPriority: it.foldPriority } : {}), ...(it.children ? { variants: it.children.map(row) } : {}) });
+const KIND_TEXT: Readonly<Record<string, string>> = { point: "点", edge: "边", face: "面", element: "点、边或面" };
+/** 跑完之后提示行说什么（UX 表第 5 件：命令说了「没做成 / 什么都没变」，照实说，不报菜单名装作做成了）。认不出的代号原样带上。 */
+function sayAfter(label: string, n: number, comments: readonly { readonly code: string; readonly [k: string]: unknown }[]): string {
+  const said = comments.map((c) => c.code);
+  if (!n || said.includes("selectionUnchanged")) return `${label}：选区没有变`;
+  if (said.includes("startNotSelected")) return `${label}：这一个没有选着`;
+  const few = comments.find((c) => c.code === "tooFewElements");
+  if (few) return `${label}：没做，要选至少 ${String(few.need)} 个${KIND_TEXT[String(few.kind)] ?? String(few.kind)}`;
+  if (said.includes("nothingToMerge")) return `${label}：没有能合并的点，什么都没变`;
+  const other = said.filter((c) => c !== "rowsGivenTwice");
+  return other.length ? `${label}（${other.join("、")}）` : label;
+}
 const flat = (xs: readonly SelectionWindowItem[]): SelectionWindowItem[] => xs.flatMap((x) => (x.children ? [x, ...flat(x.children)] : [x]));
 
 export function contextPopupPart(d: { readonly base: ToolBase; readonly doc: ContextPopupDoc; readonly canvas: HTMLElement; readonly say: (t: string) => void; readonly wrote: () => void; readonly action: (id: string) => void }): UiPart {
@@ -46,8 +58,7 @@ export function contextPopupPart(d: { readonly base: ToolBase; readonly doc: Con
     let calls: readonly Call[];
     try { calls = it.calls ? it.calls() : []; if (calls.length) d.doc.runGesture(calls, { label: it.label }); }
     catch (err) { d.say(`${it.label}：做不成`); console.warn(`context popup ${it.id} refused:`, err); return; }
-    const said = d.doc.lastComments().map((c) => c.code);
-    d.say(!calls.length || said.includes("selectionUnchanged") ? `${it.label}：选区没有变` : said.includes("startNotSelected") ? `${it.label}：这一个没有选着` : it.label);
+    d.say(sayAfter(it.label, calls.length, d.doc.lastComments()));
     d.wrote();
   };
   const pick = (items: readonly SelectionWindowItem[]) => (id: string): void => { const it = flat(items).find((x) => x.id === id); if (it && !it.children) run(it); };
