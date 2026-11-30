@@ -74,6 +74,8 @@ declare const LINE_LOOKS: {
     readonly emptyAxes: LineLook;
     readonly originAxes: LineLook;
     readonly lock: LineLook;
+    /** 选中的部件的外框（上岸表第 103 件，user 11-29「改成不涂选中色而是画外框吧」）。 */
+    readonly selectionBox: LineLook;
     readonly planeGizmo: LineLook;
     readonly xformGizmo: LineLook;
     /** 线块里没有的高亮边（被刮擦 / 检查标的软边）：后端边线自己的材质（shared），定死最后画（layer 2）。 */

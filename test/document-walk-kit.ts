@@ -22,7 +22,8 @@ import type { Call, Json } from "../src/document-model/undo/index.ts";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document, Registration } from "../src/document-model/document/index.ts";
 import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
-import { HeldSelectionMarks } from "../src/workpiece-view/selection-marks.ts";
+import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
+import { geometryBoundsOf } from "../src/derived-data/of-document.ts";
 import { selectionView } from "../src/systems/select/index.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
@@ -403,8 +404,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       // 大刀第四十五刀：每个根的假引擎手里的那一份进名单（取账 = 跟上上游；全部重拿 = 合上账、下一次整个重拿）
       const helds: HeldCheckLike[] = []; HELD_CHECKS.set(d, helds);
       scenes.forEach((sc, k) => helds.push(listEngineHeld(d, `Engine${k + 1}Held`, sc.src, { takeSource: () => { sc.follow.sync(sc.src); }, refetchSource: () => sc.follow.lose(), held: () => sc.follow.held() })));
-      // 第五十四刀第 4 条：每个根一份选中的标记（名单上一行 SelectionMarks<k>：留着的 = 交给引擎的、从头算的 = 照编辑器场景的选区和表）
-      scenes.forEach((sc, k) => helds.push(new HeldSelectionMarks(d, sc.src, () => selectionView(d.reader, SCENE), `SelectionMarks${k + 1}`)));
+      // 每个根一份选中的标记（上岸表第 103 件起是派生数据，名单上 SelectionMarks:<根>，在 ① 照片里比；选区每一下之后照编辑器场景 set 一次）
+      for (const sc of scenes) selectionMarksOf(d, sc.root);
       // 第五十二刀：每个根一张实例化物体的表（名单上一行 Instances:<根>，下面 ① 照片里和从头走一遍按路比）；
       //   每张开一本账，每一下之后对账：上次活着的 + 生 − 死 = 现在活着的；生 / 列变了的都活、死的都不活；null = 重新数。根那一行的 id 一直不变（根没了再回来也一样）。
       ledgers = [1, 2].map((k) => { const t = d.instances(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
@@ -572,6 +573,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       }
       // ① 照片：比之前，有手势开着就先发布一帧（听发布的表才跟得上）
       if (d.gestureOpen) d.publishFrame();
+      for (const sc of scenes) selectionMarksOf(d, sc.root).selection.set(selectionView(d.reader, SCENE));
+      for (const sc of scenes) { selectionMarksOf(d, sc.root).current(); for (const pool of sc.src.pools()) geometryBoundsOf(d).get(pool); }   // 问一句才留、照片里才比得到（几何的外框只有选中了部件才会被问到）
       for (const p of d.derived.photos()) {
         if (p.error !== null) fail(i, a.name, `table ${p.name}: taking its photos threw ${String((p.error as Error)?.message ?? p.error)}`);
         if (J(p.snapshot) !== J(p.scratch)) fail(i, a.name, `table ${p.name}: its snapshot differs from a recount from scratch\n  snapshot ${J(p.snapshot)}\n  scratch  ${J(p.scratch)}`);

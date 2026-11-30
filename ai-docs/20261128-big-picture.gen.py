@@ -187,8 +187,8 @@ READ = [
     dict(status="yellow", title="吸附和对齐", where="src/systems/snap 11 个 1,422 行 · 拾取 src/systems/pick 218 行 · 指针这一帧的形状 src/systems/pointer-frame",
          body=["自由建模的吸附接上了；硬表面的对齐引擎没接。", "读吸附的世界和屏幕索引；画不画、能不能选不自己判。锁定了选择的东西照样吸得到、点得中、挡得住，选的那一步才拒。", "只读元婴和派生数据：不 import 显示、手感和键位、相机；吸附圈多大这类手感由调用吸附的一方当参数递进来。"],
          new=["开不开吸附不再写死成「按鼠标算」：照这一下的设备、吸附锁钮、Shift 查立场表（鼠标默认关，笔 / 手指跟锁钮）。"]),
-    dict(status="green", title="显示", where="src/workpiece-view 2 个 302 行 · 画风 src/look 2 个 265 行",
-         body=["把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。哪几份要重拿 = 这两样报的；自己不在元婴上开账、不留几何、不判画不画。选中的标记也在这里。"]),
+    dict(status="green", title="显示", where="src/workpiece-view 1 个 · 画风 src/look 2 个 265 行",
+         body=["把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。哪几份要重拿 = 这两样报的；自己不在元婴上开账、不留几何、不判画不画。"]),
     dict(status="green", title="渲染引擎（Minccino）", tag="新旧两个页面都用",
          where="src/minccino 36 个 4,371 行",
          body=["照内部库的边界写。里面有 VR 的两只眼睛画面，新页面没开；材质只有架子。"]),
@@ -197,7 +197,7 @@ READ = [
 DERIVED = [
     dict(status="green", title="名单：派生数据都登记在这", span=1.3, where="src/derived-data/subscribers.ts（DerivedDataSubscribers），基类 base.ts",
          body=["登记的就是派生数据本身（继承基类 DerivedData 的才收）。每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把每一样留着的全部扔掉。不进文件。"],
-         more=["行号反查不是派生数据，不上名单、没有照片；历史作废、全部扔掉时 document 顺手叫工件把它整个放掉。引擎手里显卡上的那一份不是派生数据，不上名单，由乱走的测试比；选中的标记暂时不上名单，等它接基类。"]),
+         more=["行号反查不是派生数据，不上名单、没有照片；历史作废、全部扔掉时 document 顺手叫工件把它整个放掉。引擎手里显卡上的那一份不是派生数据，不上名单，由乱走的测试比。"]),
     dict(status="green", title="部件图、依赖图、实例化物体的表、没存的清单", where="src/derived-data/part-graph、dependency-graph、instanced-objects、unsaved-assets",
          body=["元婴里面原来手写的四样，现在都继承基类：问到才算、才照账补。摆不出圈那条规矩问部件图；实例表的细账（哪几行生了、死了、变了）留在它自己里面。"]),
     dict(status="green", title="三角形的缓存", where="src/derived-data/tri-mesh 2 个 290 行",
@@ -381,7 +381,7 @@ SNAPS = [
     G("green", "选", "src/systems/select", "选区怎么改。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。"),
 ]
 SHOW = [
-    G("green", "显示", "src/workpiece-view", "把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。自己不在元婴上开账、不留几何。选中的标记也在这里。"),
+    G("green", "显示", "src/workpiece-view", "把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。自己不在元婴上开账、不留几何。"),
     G("green", "画风", "src/look", "辅助的线和字长什么样。"),
     G("green", "渲染引擎（Minccino）", "src/minccino", "照内部库的边界写。新旧两个页面都用。VR 的两只眼睛画面新页面没开；材质只有架子。"),
 ]
@@ -448,9 +448,11 @@ NODES = {
     "disp": (1, 2, D("交给显示的三角形和线", "display-geometry", "三角形（位置、法向、照材质分的段）和每条边一段线。")),
     "inst": (1, 3, D("实例化物体的表", "instanced-objects", "场景里真的东西，一行一个；哪几行生了、死了、变了。")),
     "world": (2, 1, D("吸附的世界", "snap-world", "画的、有吸附对象的那些行，配上层级档、两个锁的记号、现在这一层。")),
+    "gbox": (2, 2, D("几何的外框", "geometry-bounds", "一份几何一份，在它自己的坐标里框住它画出来的三角形和线。")),
+    "sel": (3, 2, D("选中的标记", "selection-marks", "一个根一份：选中的部件各一个外框（在摆放表那棵树上往下走、拼几何的外框），「现在在哪一层」选着的面、边。选区由壳放进来。")),
     "screen": (3, 0, D("屏幕索引", "screen-index", "点、线段、三角形按屏幕上的格子登记；指针来问时只看附近的格。")),
 }
-EDGES = [("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen")]
+EDGES = [("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen"), ("disp", "gbox"), ("gbox", "sel"), ("place", "sel")]
 base = dict(status="green", title="基类和名单：每一样派生数据都继承基类、登在名单上", where="src/derived-data/base.ts（DerivedData）· subscribers.ts（DerivedDataSubscribers）· unkeyed.ts · 谁要谁问文档拿 = of-document.ts",
             body=["每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把留着的全部扔掉。接法只有订阅变动一种，没有总调度。",
                   "输入三类：元婴报的账、别的派生数据、app 壳放进来的参数（相机、现在在哪一层、层的眼睛）。行号反查、显卡上的那一份不是派生数据。"])

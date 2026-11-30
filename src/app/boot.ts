@@ -23,7 +23,7 @@ import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Docume
 import { assetAtPath, readEditorScene } from "../../lib/editor-scene/index.ts";
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
-import { HeldSelectionMarks } from "../workpiece-view/selection-marks.ts";
+import { selectionMarksOf } from "../derived-data/selection-marks/index.ts";
 import { selectionView } from "../systems/select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
@@ -100,7 +100,11 @@ const resize = (): void => {
 };
 new ResizeObserver(resize).observe(canvas);
 resize();
-const held = new HeldSelectionMarks(doc, source, () => selectionView(doc.reader, SCENE), "SelectionMarks");   // 第五十四刀第 4 条：选中的标记的那一份搬进 src/workpiece-view，这里只接线
+// 选中的标记是派生数据（上岸表第 103 件）：这里只把选的系统读出来的选区 set 进去、把它交给引擎（面、边的标记）和叠加层（选中的部件的外框）。
+const selMarks = selectionMarksOf(doc, root), selMarksSub = selMarks.subscribe();
+selMarks.selection.set(selectionView(doc.reader, SCENE));
+/** 外框的十二条边（角的先后 = boxCorners：第 i 个角 x、y、z 各取 i 的一位）。 */
+const BOX_EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
 // 第四十七刀 ⑤（第四十二刀留下的）：锁轴线、吸附点改走辅助几何 → 画风表 translateAux（老画风表里的角色：线 lock、标记 snap、颜色按吸附的种类），
 //   这里不留线宽和颜色的数，只留「哪个名字叫哪个颜色角色」（照老的 src/editor/overlay-lines.ts SNAP_COLORS 里新的线用到的那几种）。
 const AXIS_ROLE: Readonly<Record<"x" | "y" | "z", AuxColor>> = { x: "axisX", y: "axisY", z: "axisZ" };
@@ -113,6 +117,11 @@ const overlay = (ctx: OverlayCtx): OverlayItem[] => {
   for (const [i, g] of st.guides.entries()) {
     aux.push({ kind: "lines", role: "lock", id: `guide-${i}`, key: `${g.a.x},${g.a.y},${g.a.z},${g.b.x},${g.b.y},${g.b.z}`, positions: [g.a.x, g.a.y, g.a.z, g.b.x, g.b.y, g.b.z], color: g.axis ? AXIS_ROLE[g.axis] : "snapGuide" });
   }
+  for (const [i, b] of selMarks.current().boxes.entries()) {
+    const positions: number[] = [];
+    for (const k of BOX_EDGES) positions.push(b[3 * k], b[3 * k + 1], b[3 * k + 2]);
+    aux.push({ kind: "lines", role: "selectionBox", id: `selbox-${i}`, key: b.join(","), positions, color: "selected" });
+  }
   if (st.snap) aux.push({ kind: "marker", role: "snap", id: "snap", at: st.snap.at, scale: SNAP_MARKER_PX * ctx.worldPerPx(st.snap.at), color: SNAP_ROLE[st.snap.kind] ?? "snapFace" });
   const out = translateAux(aux, ctx);
   if (st.handles) out.push(...translateAux(handleAux(handleDraw(st.handles, liveCam(), vp)), ctx));
@@ -121,7 +130,7 @@ const overlay = (ctx: OverlayCtx): OverlayItem[] => {
 const draw = (): void => {
   if (!dirty) return;
   dirty = false;
-  renderer.render({ camera: liveCam(), viewport: vp, marks: () => held.marks, overlay });
+  renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, overlay });
 };
 
 // ---------- 手势路由：相机 → 工作台；工具指针 → 底座 ----------
@@ -302,15 +311,17 @@ function hintPart(): UiPart {
     close() { tc.close(); },
   };
 }
-/** 画不画：文档写过、摆放变了、相机键变了、底座的吸附 / 提示线变了。选区的高亮在文档写过时现算（选区就在编辑器场景里）。 */
+/** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、底座的吸附 / 提示线变了。文档写过 = 重读选区交给选中的标记（选区就在编辑器场景里）。 */
 function drawPart(): UiPart {
-  const ic = doc.instances(root).cursor(), wc = wb.cursor(), tc = base.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
+  const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.cursor(), tc = base.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
   return {
     sync() {
-      const d = held.sync(), p = ic.take(), w = wc.take(), t = tc.take();   // 文档写过 = 标记现算过（held 自己那本账）
-      if (d || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles")))) dirty = true;
+      const d = dc.take() !== null;
+      if (d) selMarks.selection.set(selectionView(doc.reader, SCENE));
+      const m = selMarksSub.take(), p = ic.take(), w = wc.take(), t = tc.take();
+      if (d || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles")))) dirty = true;
     },
-    close() { ic.close(); wc.close(); tc.close(); },
+    close() { dc.close(); ic.close(); wc.close(); tc.close(); selMarksSub.close(); },
   };
 }
 

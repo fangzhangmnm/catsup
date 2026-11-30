@@ -34,11 +34,6 @@ export declare class AssetSceneSource implements SceneSource {
         readonly pool: PoolId;
         readonly id: number;
     } | null;
-    /** 每一条路径下面（含它自己）画得出来的每一份摆放（大刀第三十五刀：选中的部件整个标出来）。id = placements 的 ids 里的那一个。 */
-    placementsUnder(paths: readonly (readonly string[])[]): {
-        readonly pool: PoolId;
-        readonly id: number;
-    }[];
 }
 /** 引擎手里的那一份的对照（大刀第四十五刀）：一个视图一份，名字带视图（name）。
  *  snapshot = 先叫引擎把账上的拿完（每帧开头那一下），再问它手里每份形状的摘要；

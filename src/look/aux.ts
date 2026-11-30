@@ -73,6 +73,8 @@ const LINE_LOOKS = {
   emptyAxes: onTop(HINT_PX, 10),
   originAxes: onTop(HINT_PX, 10, 0.4),
   lock: onTop(HINT_PX, 11, 0.75),
+  /** 选中的部件的外框（上岸表第 103 件，user 11-29「改成不涂选中色而是画外框吧」）。 */
+  selectionBox: plain(HINT_PX),
   planeGizmo: onTop(HINT_PX * 1.5, 11),
   xformGizmo: onTop(HINT_PX * 1.5, 11),
   /** 线块里没有的高亮边（被刮擦 / 检查标的软边）：后端边线自己的材质（shared），定死最后画（layer 2）。 */

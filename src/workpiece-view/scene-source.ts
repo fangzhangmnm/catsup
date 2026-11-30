@@ -18,6 +18,7 @@
 //   哪一行摆着什么、矩阵、藏不藏、在哪层、找不找得到 = 读实例化物体的表（document.instances(root)，第五十三刀）；画不画 = 摆放表（当时是 drawn.ts，上岸表第 79 件删了）。
 // 代价（指导意见）：发布 = 这一层什么都不做；take = 随两本账交来的长度（眼睛变了 = 扫一遍表的列）；
 //   placements = 摆着它的那些行 × 每行往上看一遍层的眼睛 + 一次成批读矩阵；placementOf = 表上按路径找那一行 + 往上看一遍；pools = 表全部走一遍；geometry = 现算那一份。
+// edited 2026-11-29 by Claude Opus 5.5（上岸表第 103 件）：placementsUnder 删了（选中的部件改画外框，选中的标记搬进 src/derived-data/selection-marks）。
 // edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀第 2 条）：placements / placementOf / placementsUnder 不再从根往下走、不再问部件图（parts 参数拿掉）；
 //   位置表的先后 = 稳定（一行活着时相对别的行不变，统筹 11-27），不再是「id 从小到大」。眼睛变了照着表往下数所有的行（不用 columns()：槽号不出元婴）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀第四处）：拿掉「发布过」的记号和听发布的订阅，take 每次都翻底下两本。
@@ -29,7 +30,7 @@
 //   位置表要重拿的 = 摆放表交给下游的「哪几份几何动过」（每本引擎开的账底下 = 工件的账 + 摆放表的一份订阅）。
 // edited 2026-11-29 by Claude Fable 5.2（上岸表第 96 件）：几何那一半也移走了。「交给显示的三角形和线」是一样派生数据（src/derived-data/display-geometry，名单上 DisplayGeometry），
 //   这里不再在元婴上开账、不再认识它读哪几张表哪几列（ShapeDisplay 那个把手删了）。每本引擎开的账底下 = 两样派生数据的订阅：显示的几何 + 摆放表。
-//   这个文件现在剩的：把两样派生数据接到画的引擎的接口上（pools / geometry / placements / placementOf / placementsUnder / cursor）、数「没画的各几个」、引擎手里那一份的对照（listEngineHeld）。
+//   这个文件现在剩的：把两样派生数据接到画的引擎的接口上（pools / geometry / placements / placementOf / cursor）、数「没画的各几个」、引擎手里那一份的对照（listEngineHeld）。
 //   显示的几何报「动过」的那几份，这里两组都报（几何要重拿 + 位置表要重拿）：它报的里面有「是不是形状变了」（整个加了 / 没了、种类换了），这时那份几何摆不摆跟着变；
 //   派生数据的账不分这两种，所以只改了形状的也多报一次位置表（多报，不漏）。
 import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
@@ -116,24 +117,6 @@ export class AssetSceneSource implements SceneSource {
     if (id === undefined || !(this.#p.mask(id) & DRAWN)) return null;
     const pool = t.asset(id);
     return this.#isMesh(pool) ? { pool, id } : null;   // 画得出来（往上一路都看过）的形状的一行 = 在 placements 里
-  }
-
-  /** 每一条路径下面（含它自己）画得出来的每一份摆放（大刀第三十五刀：选中的部件整个标出来）。id = placements 的 ids 里的那一个。 */
-  placementsUnder(paths: readonly (readonly string[])[]): { readonly pool: PoolId; readonly id: number }[] {
-    const out: { pool: PoolId; id: number }[] = [];
-    if (!paths.length) return out;
-    const t = this.#t, seen = new Set<InstanceId>();
-    for (const h of paths) {
-      const id = t.instance(h);
-      if (id === undefined) continue;
-      this.#dfs(id, (r, asset) => {
-        if (seen.has(r)) return false;
-        seen.add(r);
-        if (this.#isMesh(asset)) out.push({ pool: asset, id: r });   // #dfs 只交画的行（往上一路都看过）= 在 placements 里
-        return true;
-      });
-    }
-    return out;
   }
 
   // ───── 读表

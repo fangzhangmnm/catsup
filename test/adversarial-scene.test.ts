@@ -7,7 +7,10 @@ import type { Call } from "../src/document-model/undo/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
-import { walkDocument, deepLook, gid, pid, SCENE, heldChecksOf, type ScriptStep } from "./document-walk-kit.ts";
+import { walkDocument, deepLook, gid, pid, SCENE, type ScriptStep } from "./document-walk-kit.ts";
+import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
+import { geometryBoundsOf } from "../src/derived-data/of-document.ts";
+import { selectionView } from "../src/systems/select/index.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { inspectDocument } from "../src/document-model/document/index.ts";
 import { memoryFiles } from "../src/document-model/catsup-file/index.ts";
@@ -63,7 +66,9 @@ function placementsOf5(d: Document): Map<string, readonly number[]> {
 }
 const where = (a: string, b: string) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at ${i}: was …${a.slice(Math.max(0, i - 120), i + 80)}… now …${b.slice(Math.max(0, i - 120), i + 80)}…`; };
 const P = (...ps: number[]) => ps.map(pid).join("/");
-const selectionPhoto = (d: Document, name: string) => { const p = heldChecksOf(d).find((x) => x.name === name); return p ? J(p.snapshot()) : "none"; };   // 选中的标记不上名单了（上岸表第 93 件），照文档从乱走的夹具拿
+const EMPTY_MARKS = J({ all: { boxes: [], marks: [] } });
+/** 选中的标记的照片（上岸表第 103 件起是派生数据，名单上 SelectionMarks:<根>）：先照编辑器场景 set 一次选区、问一次再拍。空的 = EMPTY_MARKS。 */
+const selectionPhoto = (d: Document, k: number) => { const m = selectionMarksOf(d, gid(k)); m.selection.set(selectionView(d.reader, SCENE)); m.current(); return J(m.snapshot()); };
 
 let was5 = new Map<string, readonly number[]>(), rootWas = -1, ids5: number[] = [], selWas = "";
 let base7 = "", base9 = "";
@@ -122,17 +127,17 @@ const ATTACKS: readonly ScriptStep[] = [
   { name: "5 a cycle 4 → 1", expect: "refused", calls: [{ name: "part.add", args: { owner: gid(4), part: { guid: pid(10), asset: gid(1) } } }] },
   // 6. 选中第一处摆放的几个面——选中的标记只落在那一处；换到第二处所在的层再问
   { name: "6 select one more face", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "select", rows: [4], values: [1] } }],
-    check: (d) => { selWas = selectionPhoto(d, "SelectionMarks1"); return selWas.includes(String(ids5[0] ?? "")) || selWas !== "none" ? null : "no selection marks"; } },
+    check: (d) => { selWas = selectionPhoto(d, 1); return selWas !== EMPTY_MARKS ? null : "no selection marks"; } },
   { name: "6 stand in the second placement", calls: [{ name: "asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: ["active_path"], values: [[pid(1), pid(2), pid(5)]] } }],
-    check: (d) => { const now = selectionPhoto(d, "SelectionMarks1"); return now !== selWas ? null : `the selection marks did not move to the second placement: ${now}`; } },
+    check: (d) => { const now = selectionPhoto(d, 1); return now !== selWas ? null : `the selection marks did not move to the second placement: ${now}`; } },
   { name: "6 look from the other root (2), standing in the first placement", calls: [
     { name: "asset.setPropertyValues", args: { guid: SCENE, at: [], ids: ["root"], values: [{ ref: gid(2) }] } },
     { name: "asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: ["active_path"], values: [[pid(2), pid(3)]] } },
   ],
     check: (d) => {
-      const two = selectionPhoto(d, "SelectionMarks2"), one = selectionPhoto(d, "SelectionMarks1");
-      if (two === "none" || two === "[]") return `looking from root 2, root 2 has no selection marks: ${two}`;
-      return one === "[]" ? null : `root 1 still has selection marks while the editor looks from root 2: ${one}`;
+      const two = selectionPhoto(d, 2), one = selectionPhoto(d, 1);
+      if (two === EMPTY_MARKS) return `looking from root 2, root 2 has no selection marks: ${two}`;
+      return one === EMPTY_MARKS ? null : `root 1 still has selection marks while the editor looks from root 2: ${one}`;
     } },
   // 8. 「55 补」查清的那条红：一笔里加一行再删掉 → 退回开头 → 照原参数再跑 = 行号一模一样（跑法对每一笔都做；这里专门造一笔加了又删的）
   { name: "8 add a row and delete it in one stroke", calls: [
@@ -196,7 +201,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const seen = new Map<string, Set<string>>();
     const track: ScriptStep = { name: "photos", run: () => {} };
     let doc: Document | null = null;
-    const script = [...ATTACKS].flatMap((s): ScriptStep[] => [{ ...s, check: (d) => { doc = d; d.dependency.userCount(""); d.parts.places("");   /* 派生数据问到才算、才留（上岸表第 93 件）：先各问一句，照片里才有它们 */ for (const p of d.derived.photos()) { let v = seen.get(p.name); if (!v) seen.set(p.name, (v = new Set())); v.add(J(p.snapshot)); } return s.check?.(d) ?? null; } }]);
+    const script = [...ATTACKS].flatMap((s): ScriptStep[] => [{ ...s, check: (d) => { doc = d; d.dependency.userCount(""); d.parts.places(""); if (d.reader.has(gid(5))) geometryBoundsOf(d).get(gid(5));   /* 派生数据问到才算、才留（上岸表第 93 件）：先各问一句，照片里才有它们 */ for (const p of d.derived.photos()) { let v = seen.get(p.name); if (!v) seen.set(p.name, (v = new Set())); v.add(J(p.snapshot)); } return s.check?.(d) ?? null; } }]);
     void track;
     walkDocument({ make: maker, seeds: [56], steps: 0, opening: OPENING, script, roundTripEvery: 4 });
     eq(doc !== null, true, "ran");
