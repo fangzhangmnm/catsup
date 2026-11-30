@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="3110" viewBox="0 0 1400 3110" font-family="'Noto Sans CJK SC','Source Han Sans SC','PingFang SC','Microsoft YaHei',sans-serif">
-<rect width="1400" height="3110" fill="#fbfbf8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="3570" viewBox="0 0 1400 3570" font-family="'Noto Sans CJK SC','Source Han Sans SC','PingFang SC','Microsoft YaHei',sans-serif">
+<rect width="1400" height="3570" fill="#fbfbf8"/>
 <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#555"/></marker></defs>
 <text x="30" y="48" font-size="30" fill="#111" font-weight="bold" text-anchor="start">三维 · 交互的大局（讨论稿）</text>
 <text x="30" y="76" font-size="14" fill="#666" font-weight="normal" text-anchor="start">2026-11-30 · Claude Opus 5.5 画（第十九轮后重画）· 讨论记录 ai-docs/talks/20261130-gesture-base.md · 设计稿 ai-docs/20261130-interaction-big-picture.md</text>
@@ -51,7 +51,7 @@
 <text x="1106" y="274" font-size="12" fill="#555" font-weight="normal" text-anchor="start">接从这一层进</text>
 <text x="30" y="332" font-size="14" fill="#333" font-weight="normal" text-anchor="start">E 命令不是 E 工具：按 E = 借一次「挤出」、对选区立刻起手（③）；点左栏的挤出 = 一直拿着、等人在模型上按（②）。两条路跑同一个手势、同一条命令、同一行工具选项。</text>
 <text x="30" y="374" font-size="22" fill="#111" font-weight="bold" text-anchor="start">二、五类工具</text>
-<text x="184" y="374" font-size="14" fill="#666" font-weight="normal" text-anchor="start">两个开关：从哪进（常驻 / 借一次）× 对象从哪来（选区 / 按下的地方），加一个特例</text>
+<text x="184" y="374" font-size="14" fill="#666" font-weight="normal" text-anchor="start">两个开关：从哪进（常驻 / 借一次）× 对象从哪来（选区 / 按下的地方），加一个特例；② 分 a / b 两种认选区</text>
 <line x1="30" y1="384" x2="1370" y2="384" stroke="#ccc"/>
 <rect x="30" y="404" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
 <text x="38" y="426" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">类</text>
@@ -68,354 +68,459 @@
 <text x="978" y="456" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻 · 实心框</text>
 <text x="1178" y="456" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选、Transform</text>
 <rect x="30" y="484" width="1340" height="46" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">② 直接指令式模式工具</text>
-<text x="268" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏（create 先在小三角菜单</text>
-<text x="268" y="518" font-size="13" fill="#222" font-weight="normal" text-anchor="start">里选形状）</text>
-<text x="458" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下的图元；按在选区上 = 整块选区</text>
-<text x="728" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住拖，或多步一下一下点</text>
+<text x="38" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②a 选区指令式模式工具</text>
+<text x="268" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏</text>
+<text x="458" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有选区 = 整个选区（按在哪都是基准点）；</text>
+<text x="458" y="518" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没选区 = 光标下那个</text>
+<text x="728" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步：点基准点、点目标点</text>
 <text x="978" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻 · 实心框；光标换成工</text>
 <text x="978" y="518" font-size="13" fill="#222" font-weight="normal" text-anchor="start">具图标</text>
-<text x="1178" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出、插入、倒角、刀、橡皮、</text>
-<text x="1178" y="518" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Poly Build、create</text>
+<text x="1178" y="502" font-size="13" fill="#222" font-weight="normal" text-anchor="start">复制；定轴移动 / 旋转、带框</text>
+<text x="1178" y="518" font-size="13" fill="#222" font-weight="normal" text-anchor="start">缩放</text>
 <rect x="30" y="530" width="1340" height="46" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ 基于选区的快捷工具</text>
-<text x="268" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">快捷键 · 空格搜索 · 右键</text>
-<text x="458" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区；没有合法选区 = 不进，提示行说一句</text>
-<text x="728" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">看范式（第三节）</text>
-<text x="978" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一次 · 左栏底部一格，空心</text>
-<text x="1178" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">G R S Ctrl+B I E</text>
+<text x="38" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b 直接指令式模式工具</text>
+<text x="268" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏（创建先在小三角菜单里选</text>
+<text x="268" y="564" font-size="13" fill="#222" font-weight="normal" text-anchor="start">形状）</text>
+<text x="458" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下的图元；按在选区上 = 整块选区</text>
+<text x="728" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住拖，或多步一下一下点</text>
+<text x="978" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻 · 实心框；光标换成工</text>
+<text x="978" y="564" font-size="13" fill="#222" font-weight="normal" text-anchor="start">具图标</text>
+<text x="1178" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出、刀、面、环切、创建、倒</text>
+<text x="1178" y="564" font-size="13" fill="#222" font-weight="normal" text-anchor="start">角、插入、橡皮</text>
 <rect x="30" y="576" width="1340" height="46" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">④ 直接指令式快捷工具</text>
-<text x="268" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">同上</text>
-<text x="458" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">下一下按下的图元</text>
-<text x="728" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">同 ②</text>
+<text x="38" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ 基于选区的快捷工具</text>
+<text x="268" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">快捷键 · 空格搜索 · 右键</text>
+<text x="458" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区；没有合法选区 = 不进，提示行说一句</text>
+<text x="728" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">看范式（第三节）</text>
 <text x="978" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一次 · 左栏底部一格，空心</text>
-<text x="1178" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">K、Ctrl+R</text>
+<text x="1178" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">G R S Ctrl+B I E</text>
 <rect x="30" y="622" width="1340" height="46" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">⑤ 基于选区的快捷命令（即时）</text>
-<text x="268" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">快捷键 · 空格搜索 · 右键</text>
-<text x="458" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区，或右键点中的那个</text>
-<text x="728" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有：配置在工具仪表盘上</text>
-<text x="978" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一步，不进手势 · 不亮</text>
-<text x="1178" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">F、M、X；右键菜单大多是它</text>
-<text x="30" y="688" font-size="14" fill="#333" font-weight="normal" text-anchor="start">边界看「活多久」，不看有没有 gizmo：模式工具常驻、数量少；快捷工具借一次、数量多。左栏底部那一格方块和图标一样大、可以写字，借着时亮，所以左栏永远有一处亮着；点左栏任何一格 = 放下借来的那把。</text>
-<text x="30" y="738" font-size="22" fill="#111" font-weight="bold" text-anchor="start">三、快捷工具的两种范式</text>
-<text x="299" y="738" font-size="14" fill="#666" font-weight="normal" text-anchor="start">看起手那一下的设备，不看工具（输入抽象层认设备）</text>
-<line x1="30" y1="748" x2="1370" y2="748" stroke="#ccc"/>
-<rect x="30" y="768" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
-<text x="38" y="790" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">入口</text>
-<text x="298" y="790" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">装什么</text>
-<text x="498" y="790" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">起手的设备</text>
-<text x="698" y="790" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">范式</text>
-<text x="1038" y="790" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">状态</text>
-<rect x="30" y="802" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="820" font-size="13" fill="#222" font-weight="normal" text-anchor="start">快捷键</text>
-<text x="298" y="820" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ④ ⑤</text>
-<text x="498" y="820" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键盘</text>
-<text x="698" y="820" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键鼠快捷范式：不按键挪鼠标定量</text>
-<text x="1038" y="820" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 倾向「看你怎么进」</text>
-<rect x="30" y="838" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="856" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空格搜索</text>
-<text x="298" y="856" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ⑤</text>
-<text x="498" y="856" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键盘</text>
-<text x="698" y="856" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键鼠快捷范式</text>
-<text x="1038" y="856" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拍（「都suggest你有键盘鼠标」）</text>
-<rect x="30" y="874" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="892" font-size="13" fill="#222" font-weight="normal" text-anchor="start">右键菜单</text>
-<text x="298" y="892" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ⑤</text>
-<text x="498" y="892" font-size="13" fill="#222" font-weight="normal" text-anchor="start">鼠标</text>
-<text x="698" y="892" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键鼠快捷范式</text>
-<text x="1038" y="892" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拍</text>
-<rect x="30" y="910" width="1340" height="36" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="928" font-size="13" fill="#222" font-weight="normal" text-anchor="start">长按右键</text>
-<text x="298" y="928" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ⑤</text>
-<text x="498" y="928" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手指、笔</text>
-<text x="698" y="928" font-size="13" fill="#222" font-weight="normal" text-anchor="start">gizmo 范式：出助残 gizmo，拖把手定量，松手落定、</text>
-<text x="698" y="944" font-size="13" fill="#222" font-weight="normal" text-anchor="start">放回</text>
-<text x="1038" y="928" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 倾向；助残 gizmo = 这把工具挂的同一家把手</text>
-<rect x="30" y="946" width="1340" height="36" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="964" font-size="13" fill="#222" font-weight="normal" text-anchor="start">VR 左手调色盘</text>
-<text x="298" y="964" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ⑤</text>
-<text x="498" y="964" font-size="13" fill="#222" font-weight="normal" text-anchor="start">VR 手柄</text>
-<text x="698" y="964" font-size="13" fill="#222" font-weight="normal" text-anchor="start">gizmo 范式</text>
-<text x="1038" y="964" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 11-30「VR左手肯定有一个调色盘可以按」</text>
-<text x="30" y="1012" font-size="22" fill="#111" font-weight="bold" text-anchor="start">四、底座的规则</text>
-<text x="207" y="1012" font-size="14" fill="#666" font-weight="normal" text-anchor="start">能写成全局的都不归工具管；工具只填第五节那张表</text>
-<line x1="30" y1="1022" x2="1370" y2="1022" stroke="#ccc"/>
-<rect x="30" y="1030" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1044" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1044" font-size="14" fill="#222" font-weight="normal" text-anchor="start">工具不认的那一下归「选」（Blender 叫后备工具）：点 = 选，空白处拖 = 框选，双击三击照「选」。① 只认 gizmo，② 认能做的图元；两类在底座里是同一条路。</text>
-<rect x="30" y="1058" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1072" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1072" font-size="14" fill="#222" font-weight="normal" text-anchor="start">借来的那把：③ 先查选区再借、马上起手；④ 先借、等下一下按下才起手；做完、取消、点左栏 = 放回。各把工具不知道自己是不是借来的、是哪种范式。</text>
-<rect x="30" y="1086" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1100" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1100" font-size="14" fill="#222" font-weight="normal" text-anchor="start">⑤ 一条路：快捷键、空格搜索、右键菜单里的即时命令走同一个入口（命令的上架清单），一下 = 一步、进撤销；没有合法选区 = 不做、说一句。</text>
-<rect x="30" y="1114" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1128" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1128" font-size="14" fill="#222" font-weight="normal" text-anchor="start">同一个操作的工具选项只有一份：左栏拿的挤出和 E 借来的挤出读同一行。</text>
-<rect x="30" y="1142" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="42.0" y="1156" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="90" y="1156" font-size="14" fill="#222" font-weight="normal" text-anchor="start">拖的手势：松手 / 抬笔就落定；Esc 取消。多步：再点一下最后那个点完成；回车也完成（空格不是确认）；笔抬起 = 全部落定。</text>
-<rect x="30" y="1170" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="42.0" y="1184" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="90" y="1184" font-size="14" fill="#222" font-weight="normal" text-anchor="start">空心框 = 只管这一下，实心框 = 常驻（左栏、工具仪表盘、对齐都照这条）。手势外改对齐 = 实心常驻，手势中改 = 空心，结束复原。</text>
-<rect x="30" y="1198" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="42.0" y="1212" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="90" y="1212" font-size="14" fill="#222" font-weight="normal" text-anchor="start">快捷键只对齐「按哪个键发起哪条指令」（照 Blender）；手势里怎么读输入归我们的设计。</text>
-<rect x="30" y="1226" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="42.0" y="1240" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="90" y="1240" font-size="14" fill="#222" font-weight="normal" text-anchor="start">预选：光标停着就亮出「按下去会作用在谁」；拾取高亮：多步工具里吸到的点、边、面。</text>
-<rect x="30" y="1254" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1268" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1268" font-size="14" fill="#222" font-weight="normal" text-anchor="start">打数统一：手势里打数 + 回车 = 带着数落定；落定后再打数 + 回车 = 改刚才那一步，和马后炮走同一个口；没键盘时马后炮那格就是数字键盘。</text>
-<text x="30" y="1312" font-size="22" fill="#111" font-weight="bold" text-anchor="start">五、自由建模的模式工具</text>
-<text x="299" y="1312" font-size="14" fill="#666" font-weight="normal" text-anchor="start">常驻七把 + 可折叠一组（照最近用过的露几把）；11-30 第二十一轮 user 定的清单</text>
-<line x1="30" y1="1322" x2="1370" y2="1322" stroke="#ccc"/>
-<rect x="30" y="1342" width="1290" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
-<text x="38" y="1364" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">工具</text>
-<text x="158" y="1364" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">类</text>
-<text x="208" y="1364" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">对谁做</text>
-<text x="488" y="1364" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">拖 / 多步</text>
-<text x="598" y="1364" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">gizmo / 把手</text>
-<text x="798" y="1364" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">按在图元上</text>
-<text x="988" y="1364" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">按在空白处</text>
-<text x="1138" y="1364" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">备注</text>
-<rect x="30" y="1376" width="1290" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1394" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选</text>
-<text x="158" y="1394" font-size="13" fill="#222" font-weight="normal" text-anchor="start">①</text>
-<text x="208" y="1394" font-size="13" fill="#222" font-weight="normal" text-anchor="start">编辑选区</text>
-<text x="488" y="1394" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
-<text x="598" y="1394" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
-<text x="798" y="1394" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选；拖 = 框</text>
-<text x="988" y="1394" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
-<text x="1138" y="1394" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻</text>
-<rect x="30" y="1416" width="1290" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1434" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Transform</text>
-<text x="158" y="1434" font-size="13" fill="#222" font-weight="normal" text-anchor="start">①</text>
-<text x="208" y="1434" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
-<text x="488" y="1434" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
-<text x="598" y="1434" font-size="13" fill="#222" font-weight="normal" text-anchor="start">三家合租；?加定轴拖</text>
-<text x="798" y="1434" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选</text>
-<text x="988" y="1434" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
-<text x="1138" y="1434" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻；仪表盘设轴和基准点（含</text>
-<text x="1138" y="1450" font-size="13" fill="#222" font-weight="normal" text-anchor="start">底面中心）</text>
-<rect x="30" y="1456" width="1290" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1474" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Poly Build</text>
-<text x="158" y="1474" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②</text>
-<text x="208" y="1474" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点（= 原来的「面」）</text>
-<text x="488" y="1474" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步（点）</text>
-<text x="598" y="1474" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
-<text x="798" y="1474" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点选点，连成面</text>
-<text x="988" y="1474" font-size="13" fill="#888" font-weight="normal" text-anchor="start">加不加新点</text>
-<text x="1138" y="1474" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻；用点不用拖</text>
-<rect x="30" y="1496" width="1290" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1514" font-size="13" fill="#222" font-weight="normal" text-anchor="start">橡皮</text>
-<text x="158" y="1514" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②</text>
-<text x="208" y="1514" font-size="13" fill="#222" font-weight="normal" text-anchor="start">擦过的</text>
-<text x="488" y="1514" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
-<text x="598" y="1514" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
-<text x="798" y="1514" font-size="13" fill="#222" font-weight="normal" text-anchor="start">擦</text>
-<text x="1138" y="1514" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻</text>
-<rect x="30" y="1536" width="1290" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1554" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出</text>
-<text x="158" y="1554" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②</text>
-<text x="208" y="1554" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下的面；按在选区上 = 整块</text>
-<text x="488" y="1554" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
-<text x="598" y="1554" font-size="13" fill="#888" font-weight="normal" text-anchor="start">选好时出把手</text>
-<text x="798" y="1554" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出它</text>
-<text x="988" y="1554" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
-<text x="1138" y="1554" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻；对齐方案在仪表盘</text>
-<rect x="30" y="1576" width="1290" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">刀</text>
-<text x="158" y="1594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②</text>
-<text x="208" y="1594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">光标下的边、面</text>
-<text x="488" y="1594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步</text>
-<text x="598" y="1594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
-<text x="798" y="1594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">下点</text>
-<text x="1138" y="1594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻</text>
-<rect x="30" y="1616" width="1290" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1634" font-size="13" fill="#222" font-weight="normal" text-anchor="start">sculpt</text>
-<text x="158" y="1634" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②</text>
-<text x="208" y="1634" font-size="13" fill="#888" font-weight="normal" text-anchor="start">看模式（含 Tweak）</text>
-<text x="488" y="1634" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
-<text x="598" y="1634" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
-<text x="1138" y="1634" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻；点了先选模式</text>
-<rect x="30" y="1656" width="1290" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">倒角</text>
-<text x="158" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②</text>
-<text x="208" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边 / 点</text>
-<text x="488" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
-<text x="798" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">倒角它</text>
-<text x="988" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
-<text x="1138" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">可折叠</text>
-<rect x="30" y="1696" width="1290" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1714" font-size="13" fill="#222" font-weight="normal" text-anchor="start">环切</text>
-<text x="158" y="1714" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②</text>
-<text x="208" y="1714" font-size="13" fill="#222" font-weight="normal" text-anchor="start">预选的那一圈边</text>
-<text x="488" y="1714" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点一下</text>
-<text x="598" y="1714" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
-<text x="1138" y="1714" font-size="13" fill="#222" font-weight="normal" text-anchor="start">可折叠</text>
-<rect x="30" y="1736" width="1290" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1754" font-size="13" fill="#222" font-weight="normal" text-anchor="start">create</text>
-<text x="158" y="1754" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②</text>
-<text x="208" y="1754" font-size="13" fill="#888" font-weight="normal" text-anchor="start">地面 / 面</text>
-<text x="488" y="1754" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步</text>
-<text x="1138" y="1754" font-size="13" fill="#222" font-weight="normal" text-anchor="start">可折叠；小三角菜单先选形状</text>
-<rect x="30" y="1776" width="1290" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1794" font-size="13" fill="#222" font-weight="normal" text-anchor="start">插入</text>
-<text x="158" y="1794" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②</text>
-<text x="208" y="1794" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下的面</text>
-<text x="488" y="1794" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
-<text x="798" y="1794" font-size="13" fill="#222" font-weight="normal" text-anchor="start">插入它</text>
-<text x="988" y="1794" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
-<text x="1138" y="1794" font-size="13" fill="#888" font-weight="normal" text-anchor="start">清单里没写；读作可折叠</text>
-<rect x="30" y="1816" width="1290" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">定轴移动 / 定轴</text>
-<text x="38" y="1850" font-size="13" fill="#222" font-weight="normal" text-anchor="start">旋转 / 带框缩放</text>
-<text x="158" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②</text>
-<text x="208" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
-<text x="488" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步</text>
-<text x="598" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">带框缩放：框</text>
-<text x="798" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点基准点、点目标点</text>
-<text x="1138" y="1834" font-size="13" fill="#888" font-weight="normal" text-anchor="start">进不进可折叠</text>
-<text x="30" y="1886" font-size="22" fill="#111" font-weight="bold" text-anchor="start">六、屏幕上的几处</text>
-<text x="230" y="1886" font-size="14" fill="#666" font-weight="normal" text-anchor="start">各管一件事；马前炮、马中炮、马后炮的接线先全拆，工具照默认做</text>
-<line x1="30" y1="1896" x2="1370" y2="1896" stroke="#ccc"/>
-<rect x="30.0" y="1916" width="258.4" height="170" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
-<text x="42.0" y="1944" font-size="16" fill="#111" font-weight="bold" text-anchor="start">视口</text>
-<text x="42.0" y="1968" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">管：目视飞行（VFR）</text>
-<text x="42.0" y="1992" font-size="13" fill="#333" font-weight="normal" text-anchor="start">模型、gizmo、预选、拾取高亮</text>
-<rect x="300.4" y="1916" width="258.4" height="170" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
-<text x="312.4" y="1944" font-size="16" fill="#111" font-weight="bold" text-anchor="start">左栏</text>
-<text x="312.4" y="1968" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">管：拿哪把工具</text>
-<text x="312.4" y="1992" font-size="13" fill="#333" font-weight="normal" text-anchor="start">模式工具；底部一格 = 借来的快捷工</text>
-<text x="312.4" y="2010" font-size="13" fill="#333" font-weight="normal" text-anchor="start">具；create 带小三角</text>
-<rect x="570.8" y="1916" width="258.4" height="170" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
-<text x="582.8" y="1944" font-size="16" fill="#111" font-weight="bold" text-anchor="start">工具仪表盘（右下）</text>
-<text x="582.8" y="1968" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">管：仪表和引擎表</text>
-<text x="582.8" y="1992" font-size="13" fill="#333" font-weight="normal" text-anchor="start">这把工具的选项 + 三个对齐图标；不</text>
-<text x="582.8" y="2010" font-size="13" fill="#333" font-weight="normal" text-anchor="start">常用的进「…」；马后炮另占一格，和</text>
-<text x="582.8" y="2028" font-size="13" fill="#333" font-weight="normal" text-anchor="start">工具选项分开；严禁放一大堆</text>
-<rect x="841.1999999999999" y="1916" width="258.4" height="170" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
-<text x="853.1999999999999" y="1944" font-size="16" fill="#111" font-weight="bold" text-anchor="start">右键菜单</text>
-<text x="853.1999999999999" y="1968" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">管：快捷工具 + 即时命令</text>
-<text x="853.1999999999999" y="1992" font-size="13" fill="#333" font-weight="normal" text-anchor="start">胶囊 + 菜单；按点中的分三份：图元、</text>
-<text x="853.1999999999999" y="2010" font-size="13" fill="#333" font-weight="normal" text-anchor="start">孩子、空地（= 这一层自己）；旧马</text>
-<text x="853.1999999999999" y="2028" font-size="13" fill="#333" font-weight="normal" text-anchor="start">后炮里的命令搬进来</text>
-<rect x="1111.6" y="1916" width="258.4" height="170" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
-<text x="1123.6" y="1944" font-size="16" fill="#111" font-weight="bold" text-anchor="start">右上角</text>
-<text x="1123.6" y="1968" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">管：视图</text>
-<text x="1123.6" y="1992" font-size="13" fill="#333" font-weight="normal" text-anchor="start">从右到左：视图设置、X 光、参考小</text>
-<text x="1123.6" y="2010" font-size="13" fill="#333" font-weight="normal" text-anchor="start">窗；对齐的钮全部下架</text>
-<text x="30" y="2126" font-size="22" fill="#111" font-weight="bold" text-anchor="start">七、对齐：三种，工具仪表盘上三个图标</text>
-<line x1="30" y1="2136" x2="1370" y2="2136" stroke="#ccc"/>
-<rect x="30" y="2156" width="640" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
-<text x="38" y="2178" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">种类</text>
-<text x="158" y="2178" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">包括</text>
-<text x="378" y="2178" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">仪表盘上</text>
-<rect x="30" y="2190" width="640" height="36" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2208" font-size="13" fill="#222" font-weight="normal" text-anchor="start">减自由度</text>
-<text x="158" y="2208" font-size="13" fill="#222" font-weight="normal" text-anchor="start">轴 X Y Z、Shift+轴 = 锁面、N</text>
-<text x="378" y="2208" font-size="13" fill="#222" font-weight="normal" text-anchor="start">只读：只在键鼠快捷范式里亮，用完就灭</text>
-<rect x="30" y="2226" width="640" height="36" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2244" font-size="13" fill="#222" font-weight="normal" text-anchor="start">取整</text>
-<text x="158" y="2244" font-size="13" fill="#222" font-weight="normal" text-anchor="start">增量（长度、角度）、网格</text>
-<text x="378" y="2244" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点一下开关</text>
-<rect x="30" y="2262" width="640" height="36" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2280" font-size="13" fill="#222" font-weight="normal" text-anchor="start">吸到几何</text>
-<text x="158" y="2280" font-size="13" fill="#222" font-weight="normal" text-anchor="start">吸附到点、边、面</text>
-<text x="378" y="2280" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点一下开关</text>
-<rect x="30" y="2310" width="640" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
-<text x="38" y="2332" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">工具</text>
-<text x="208" y="2332" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">减自由度从哪来</text>
-<text x="438" y="2332" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">活多久</text>
-<rect x="30" y="2344" width="640" height="34" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start">① 选择和 Gizmos</text>
-<text x="208" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start">gizmo 自己减，没有轴锁</text>
-<text x="438" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手势外 = 常驻；手势中 = 这一下</text>
-<rect x="30" y="2378" width="640" height="34" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2396" font-size="13" fill="#222" font-weight="normal" text-anchor="start">② 直接指令式</text>
-<text x="208" y="2396" font-size="13" fill="#222" font-weight="normal" text-anchor="start">这把工具的对齐方案</text>
-<text x="438" y="2396" font-size="13" fill="#222" font-weight="normal" text-anchor="start">同上</text>
-<rect x="30" y="2412" width="640" height="34" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2430" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ④ 键鼠快捷</text>
-<text x="208" y="2430" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手势里按 X Y Z / N</text>
-<text x="438" y="2430" font-size="13" fill="#222" font-weight="normal" text-anchor="start">永远只管这一下</text>
-<rect x="30" y="2446" width="640" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2464" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ④ gizmo 范式</text>
-<text x="208" y="2464" font-size="13" fill="#222" font-weight="normal" text-anchor="start">助残 gizmo 减</text>
-<text x="438" y="2464" font-size="13" fill="#222" font-weight="normal" text-anchor="start">同 ①</text>
-<text x="30" y="2502" font-size="13" fill="#555" font-weight="normal" text-anchor="start">打数（1 2 3 4、* / Tab）不是对齐，是直接给量。还开着：取整和吸附的开关共用还是各工具各</text>
-<text x="30" y="2521" font-size="13" fill="#555" font-weight="normal" text-anchor="start">记；增量和网格是一种还是两种；快捷键里各个键归哪一种（user 来说）。</text>
-<text x="700" y="2126" font-size="22" fill="#111" font-weight="bold" text-anchor="start">八、三种高亮</text>
-<rect x="700" y="2156" width="670" height="62" rx="8" fill="#fff" stroke="#1565c0" stroke-width="2"/>
-<text x="714" y="2182" font-size="17" fill="#1565c0" font-weight="bold" text-anchor="start">选区</text>
-<rect x="1300" y="2168" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="1312.0" y="2182" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="714" y="2204" font-size="13" fill="#333" font-weight="normal" text-anchor="start">选中了哪些东西（词典）。存在图元的 select 列里。</text>
-<rect x="700" y="2228" width="670" height="62" rx="8" fill="#fff" stroke="#ef6c00" stroke-width="2"/>
-<text x="714" y="2254" font-size="17" fill="#ef6c00" font-weight="bold" text-anchor="start">预选（preselect）</text>
-<rect x="1300" y="2240" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="1312.0" y="2254" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="714" y="2276" font-size="13" fill="#333" font-weight="normal" text-anchor="start">光标停着时，亮出「按下去会作用在谁」。不存，只是显示。</text>
-<rect x="700" y="2300" width="670" height="62" rx="8" fill="#fff" stroke="#6a1b9a" stroke-width="2"/>
-<text x="714" y="2326" font-size="17" fill="#6a1b9a" font-weight="bold" text-anchor="start">拾取高亮</text>
-<rect x="1300" y="2312" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="1312.0" y="2326" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="714" y="2348" font-size="13" fill="#333" font-weight="normal" text-anchor="start">多步工具里这一下吸到 / 拾到的点、边、面。</text>
-<text x="30" y="2590" font-size="22" fill="#111" font-weight="bold" text-anchor="start">九、VR：独立的范式</text>
-<text x="276" y="2590" font-size="14" fill="#666" font-weight="normal" text-anchor="start">长处 = 6DoF；短处 = 精度不如鼠标，精确和大范围移动要专门设计（user 11-30）</text>
-<line x1="30" y1="2600" x2="1370" y2="2600" stroke="#ccc"/>
-<rect x="30" y="2620" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
-<text x="38" y="2642" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">这一页的东西</text>
-<text x="298" y="2642" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">VR 里</text>
-<text x="938" y="2642" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">接住了没</text>
-<rect x="30" y="2654" width="1340" height="34" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2672" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏、工具仪表盘、快捷工具和即时命令的</text>
-<text x="38" y="2688" font-size="13" fill="#222" font-weight="normal" text-anchor="start">入口</text>
-<text x="298" y="2672" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左手调色盘，右手射线去点（user 11-30）</text>
-<text x="938" y="2672" font-size="13" fill="#222" font-weight="normal" text-anchor="start">接住；调色盘没做</text>
-<rect x="30" y="2688" width="1340" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2706" font-size="13" fill="#222" font-weight="normal" text-anchor="start">精度和大范围</text>
-<text x="298" y="2706" font-size="13" fill="#222" font-weight="normal" text-anchor="start">取点用射线；拖量用手的平移，远处有增益；握键 = 慢慢挪的离合器（09-07 提的 grab，没拍）</text>
-<text x="938" y="2706" font-size="13" fill="#222" font-weight="normal" text-anchor="start">另设计：VR 独有的一层</text>
-<rect x="30" y="2722" width="1340" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2740" font-size="13" fill="#222" font-weight="normal" text-anchor="start">模式工具 ① ②</text>
-<text x="298" y="2740" font-size="13" fill="#222" font-weight="normal" text-anchor="start">射线指；扳机按 = 按下，按住挪 = 拖</text>
-<text x="938" y="2740" font-size="13" fill="#222" font-weight="normal" text-anchor="start">接住（输入抽象层认 VR 手柄 = UX 表第 14 件）</text>
-<rect x="30" y="2756" width="1340" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2774" font-size="13" fill="#222" font-weight="normal" text-anchor="start">快捷工具 ③ ④、即时命令 ⑤</text>
-<text x="298" y="2774" font-size="13" fill="#222" font-weight="normal" text-anchor="start">从调色盘进 → gizmo 范式，出助残 gizmo</text>
-<text x="938" y="2774" font-size="13" fill="#222" font-weight="normal" text-anchor="start">接住：就是「看起手的设备」</text>
-<rect x="30" y="2790" width="1340" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2808" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步收尾、取消</text>
-<text x="298" y="2808" font-size="13" fill="#222" font-weight="normal" text-anchor="start">再点一下最后那个点 = 完成；取消要一个键</text>
-<text x="938" y="2808" font-size="13" fill="#222" font-weight="normal" text-anchor="start">接住；取消键没定</text>
-<rect x="30" y="2824" width="1340" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start">打数</text>
-<text x="298" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start">马后炮那一格的数字键盘</text>
-<text x="938" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start">接住</text>
-<rect x="30" y="2858" width="1340" height="34" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2876" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框选（不认的那一下归「选」）</text>
-<text x="298" y="2876" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有屏幕，拖不出框</text>
-<text x="938" y="2876" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没接住：VR 的框选另想</text>
-<rect x="30" y="2892" width="1340" height="34" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2910" font-size="13" fill="#222" font-weight="normal" text-anchor="start">吸附</text>
-<text x="298" y="2910" font-size="13" fill="#222" font-weight="normal" text-anchor="start">自由建模的吸附按屏幕量距离，VR 里点和线吸不到</text>
-<text x="938" y="2910" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没接住：要按射线的角度量</text>
-<text x="30" y="2956" font-size="22" fill="#111" font-weight="bold" text-anchor="start">十、还开着的</text>
-<line x1="30" y1="2966" x2="1370" y2="2966" stroke="#ccc"/>
-<rect x="30" y="2974" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
-<text x="49.0" y="2988" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
-<text x="100" y="2988" font-size="14" fill="#333" font-weight="normal" text-anchor="start">插入放哪；sculpt 有哪几种模式；定轴移动 / 定轴旋转 / 带框缩放进不进可折叠；Transform 加定轴拖拽怎么设计（取代不了那三件）</text>
-<rect x="30" y="3000" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
-<text x="49.0" y="3014" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
-<text x="100" y="3014" font-size="14" fill="#333" font-weight="normal" text-anchor="start">工具仪表盘：「…」怎么披露、马后炮那一格的样子；即时命令不在手上时怎么显示它的配置</text>
-<rect x="30" y="3026" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
-<text x="49.0" y="3040" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
-<text x="100" y="3040" font-size="14" fill="#333" font-weight="normal" text-anchor="start">对齐：开关共用还是各记；增量和网格；快捷键里各个键归哪一种（user 来说）</text>
-<rect x="30" y="3052" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
-<text x="49.0" y="3066" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
-<text x="100" y="3066" font-size="14" fill="#333" font-weight="normal" text-anchor="start">Poly Build 点在空白处加不加新点；create 按在哪；VR 的框选和吸附</text>
+<text x="38" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">④ 直接指令式快捷工具</text>
+<text x="268" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">同上</text>
+<text x="458" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">下一下按下的图元</text>
+<text x="728" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">同 ②b</text>
+<text x="978" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一次 · 左栏底部一格，空心</text>
+<text x="1178" y="640" font-size="13" fill="#222" font-weight="normal" text-anchor="start">K、Ctrl+R</text>
+<rect x="30" y="668" width="1340" height="46" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="686" font-size="13" fill="#222" font-weight="normal" text-anchor="start">⑤ 基于选区的快捷命令（即时）</text>
+<text x="268" y="686" font-size="13" fill="#222" font-weight="normal" text-anchor="start">快捷键 · 空格搜索 · 右键</text>
+<text x="458" y="686" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区，或右键点中的那个</text>
+<text x="728" y="686" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有：配置在工具仪表盘上</text>
+<text x="978" y="686" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一步，不进手势 · 不亮</text>
+<text x="1178" y="686" font-size="13" fill="#222" font-weight="normal" text-anchor="start">F、M、X；右键菜单大多是它</text>
+<text x="30" y="734" font-size="14" fill="#333" font-weight="normal" text-anchor="start">边界看「活多久」，不看有没有 gizmo：模式工具常驻、数量少；快捷工具借一次、数量多。左栏底部那一格方块和图标一样大、可以写字，借着时亮，所以左栏永远有一处亮着；点左栏任何一格 = 放下借来的那把。</text>
+<text x="30" y="784" font-size="22" fill="#111" font-weight="bold" text-anchor="start">三、快捷工具的两种范式</text>
+<text x="299" y="784" font-size="14" fill="#666" font-weight="normal" text-anchor="start">看起手那一下的设备，不看工具（输入抽象层认设备）</text>
+<line x1="30" y1="794" x2="1370" y2="794" stroke="#ccc"/>
+<rect x="30" y="814" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
+<text x="38" y="836" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">入口</text>
+<text x="298" y="836" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">装什么</text>
+<text x="498" y="836" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">起手的设备</text>
+<text x="698" y="836" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">范式</text>
+<text x="1038" y="836" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">状态</text>
+<rect x="30" y="848" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="866" font-size="13" fill="#222" font-weight="normal" text-anchor="start">快捷键</text>
+<text x="298" y="866" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ④ ⑤</text>
+<text x="498" y="866" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键盘</text>
+<text x="698" y="866" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键鼠快捷范式：不按键挪鼠标定量</text>
+<text x="1038" y="866" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 倾向「看你怎么进」</text>
+<rect x="30" y="884" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="902" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空格搜索</text>
+<text x="298" y="902" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ⑤</text>
+<text x="498" y="902" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键盘</text>
+<text x="698" y="902" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键鼠快捷范式</text>
+<text x="1038" y="902" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拍（「都suggest你有键盘鼠标」）</text>
+<rect x="30" y="920" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="938" font-size="13" fill="#222" font-weight="normal" text-anchor="start">右键菜单</text>
+<text x="298" y="938" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ⑤</text>
+<text x="498" y="938" font-size="13" fill="#222" font-weight="normal" text-anchor="start">鼠标</text>
+<text x="698" y="938" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键鼠快捷范式</text>
+<text x="1038" y="938" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拍</text>
+<rect x="30" y="956" width="1340" height="36" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="974" font-size="13" fill="#222" font-weight="normal" text-anchor="start">长按右键</text>
+<text x="298" y="974" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ⑤</text>
+<text x="498" y="974" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手指、笔</text>
+<text x="698" y="974" font-size="13" fill="#222" font-weight="normal" text-anchor="start">gizmo 范式：出助残 gizmo，拖把手定量，松手落定、</text>
+<text x="698" y="990" font-size="13" fill="#222" font-weight="normal" text-anchor="start">放回</text>
+<text x="1038" y="974" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 倾向；助残 gizmo = 这把工具挂的同一家把手</text>
+<rect x="30" y="992" width="1340" height="36" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1010" font-size="13" fill="#222" font-weight="normal" text-anchor="start">VR 左手调色盘</text>
+<text x="298" y="1010" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ⑤</text>
+<text x="498" y="1010" font-size="13" fill="#222" font-weight="normal" text-anchor="start">VR 手柄</text>
+<text x="698" y="1010" font-size="13" fill="#222" font-weight="normal" text-anchor="start">gizmo 范式</text>
+<text x="1038" y="1010" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 11-30「VR左手肯定有一个调色盘可以按」</text>
+<text x="30" y="1058" font-size="22" fill="#111" font-weight="bold" text-anchor="start">四、底座的规则</text>
+<text x="207" y="1058" font-size="14" fill="#666" font-weight="normal" text-anchor="start">能写成全局的都不归工具管；工具只填第五节那张表</text>
+<line x1="30" y1="1068" x2="1370" y2="1068" stroke="#ccc"/>
+<rect x="30" y="1076" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="49.0" y="1090" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="90" y="1090" font-size="14" fill="#222" font-weight="normal" text-anchor="start">工具不认的那一下归「选」（Blender 叫后备工具）：点 = 选，空白处拖 = 框选，双击三击照「选」。① 只认 gizmo，② 认能做的图元；两类在底座里是同一条路。</text>
+<rect x="30" y="1104" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="49.0" y="1118" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="90" y="1118" font-size="14" fill="#222" font-weight="normal" text-anchor="start">借来的那把：③ 先查选区再借、马上起手；④ 先借、等下一下按下才起手；做完、取消、点左栏 = 放回。各把工具不知道自己是不是借来的、是哪种范式。</text>
+<rect x="30" y="1132" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="49.0" y="1146" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="90" y="1146" font-size="14" fill="#222" font-weight="normal" text-anchor="start">⑤ 一条路：快捷键、空格搜索、右键菜单里的即时命令走同一个入口（命令的上架清单），一下 = 一步、进撤销；没有合法选区 = 不做、说一句。</text>
+<rect x="30" y="1160" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="49.0" y="1174" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="90" y="1174" font-size="14" fill="#222" font-weight="normal" text-anchor="start">同一个操作的工具选项只有一份：左栏拿的挤出和 E 借来的挤出读同一行。</text>
+<rect x="30" y="1188" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="42.0" y="1202" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="90" y="1202" font-size="14" fill="#222" font-weight="normal" text-anchor="start">拖的手势：松手 / 抬笔就落定；Esc 取消。多步：再点一下最后那个点完成；回车也完成（空格不是确认）；笔抬起 = 全部落定。</text>
+<rect x="30" y="1216" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="42.0" y="1230" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="90" y="1230" font-size="14" fill="#222" font-weight="normal" text-anchor="start">空心框 = 只管这一下，实心框 = 常驻（左栏、工具仪表盘、对齐都照这条）。手势外改对齐 = 实心常驻，手势中改 = 空心，结束复原。</text>
+<rect x="30" y="1244" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="42.0" y="1258" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="90" y="1258" font-size="14" fill="#222" font-weight="normal" text-anchor="start">快捷键只对齐「按哪个键发起哪条指令」（照 Blender）；手势里怎么读输入归我们的设计。</text>
+<rect x="30" y="1272" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="42.0" y="1286" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="90" y="1286" font-size="14" fill="#222" font-weight="normal" text-anchor="start">预选：光标停着就亮出「按下去会作用在谁」；拾取高亮：多步工具里吸到的点、边、面。</text>
+<rect x="30" y="1300" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="49.0" y="1314" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="90" y="1314" font-size="14" fill="#222" font-weight="normal" text-anchor="start">打数统一：手势里打数 + 回车 = 带着数落定；落定后再打数 + 回车 = 改刚才那一步，和马后炮走同一个口；没键盘时马后炮那格就是数字键盘。</text>
+<text x="30" y="1358" font-size="22" fill="#111" font-weight="bold" text-anchor="start">五、左栏：硬表面和自由建模</text>
+<text x="345" y="1358" font-size="14" fill="#666" font-weight="normal" text-anchor="start">「|」左边常驻、右边用过才长出来；灰 = 新程序还没有，先占位</text>
+<line x1="30" y1="1368" x2="1370" y2="1368" stroke="#ccc"/>
+<text x="30" y="1392" font-size="16" fill="#111" font-weight="bold" text-anchor="start">硬表面（老程序里的，保持不动；上色拿掉）</text>
+<rect x="30" y="1404" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="63.0" y="1442.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">选择</text>
+<rect x="102" y="1404" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="135.0" y="1442.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">画线</text>
+<rect x="174" y="1404" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="207.0" y="1442.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">画形 ▾</text>
+<rect x="246" y="1404" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="279.0" y="1442.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">橡皮 ▾</text>
+<line x1="333.0" y1="1408" x2="333.0" y2="1466" stroke="#999" stroke-width="2"/>
+<rect x="348" y="1404" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="381.0" y="1442.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">挤出</text>
+<rect x="420" y="1404" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="453.0" y="1442.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">移动</text>
+<line x1="491" y1="1414" x2="491" y2="1460" stroke="#bbb" stroke-dasharray="3 3"/>
+<rect x="498" y="1404" width="66" height="66" rx="8" fill="#f6f6f6" stroke="#607d8b" stroke-width="1.4"/>
+<text x="531.0" y="1442.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">插入</text>
+<rect x="570" y="1404" width="66" height="66" rx="8" fill="#f6f6f6" stroke="#607d8b" stroke-width="1.4"/>
+<text x="603.0" y="1442.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">跟随</text>
+<rect x="642" y="1404" width="66" height="66" rx="8" fill="#f6f6f6" stroke="#607d8b" stroke-width="1.4"/>
+<text x="675.0" y="1442.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">旋转</text>
+<rect x="714" y="1404" width="66" height="66" rx="8" fill="#f6f6f6" stroke="#607d8b" stroke-width="1.4"/>
+<text x="747.0" y="1442.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">缩放</text>
+<rect x="786" y="1404" width="66" height="66" rx="8" fill="#f6f6f6" stroke="#607d8b" stroke-width="1.4"/>
+<text x="819.0" y="1442.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">变换</text>
+<line x1="873.0" y1="1408" x2="873.0" y2="1466" stroke="#999" stroke-width="2"/>
+<rect x="888" y="1404" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="921.0" y="1442.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">卷尺</text>
+<rect x="960" y="1404" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="993.0" y="1442.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">坐标架</text>
+<line x1="1031" y1="1414" x2="1031" y2="1460" stroke="#bbb" stroke-dasharray="3 3"/>
+<rect x="1038" y="1404" width="66" height="66" rx="8" fill="#f6f6f6" stroke="#607d8b" stroke-width="1.4"/>
+<text x="1071.0" y="1442.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">量角器</text>
+<rect x="1110" y="1404" width="66" height="66" rx="8" fill="#f6f6f6" stroke="#607d8b" stroke-width="1.4"/>
+<text x="1143.0" y="1442.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">圆规</text>
+<text x="30" y="1500" font-size="16" fill="#111" font-weight="bold" text-anchor="start">自由建模（新程序）</text>
+<rect x="30" y="1512" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="63.0" y="1550.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">选择</text>
+<rect x="102" y="1512" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="135.0" y="1550.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">变换</text>
+<rect x="174" y="1512" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="207.0" y="1550.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">橡皮</text>
+<rect x="246" y="1512" width="66" height="66" rx="8" fill="#eeeeee" stroke="#bdbdbd" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="279.0" y="1550.0" font-size="13" fill="#9e9e9e" font-weight="bold" text-anchor="middle">复制</text>
+<line x1="333.0" y1="1516" x2="333.0" y2="1574" stroke="#999" stroke-width="2"/>
+<rect x="348" y="1512" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="381.0" y="1550.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">挤出</text>
+<rect x="420" y="1512" width="66" height="66" rx="8" fill="#ffffff" stroke="#607d8b" stroke-width="1.4"/>
+<text x="453.0" y="1550.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">刀</text>
+<line x1="491" y1="1522" x2="491" y2="1568" stroke="#bbb" stroke-dasharray="3 3"/>
+<rect x="498" y="1512" width="66" height="66" rx="8" fill="#eeeeee" stroke="#bdbdbd" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="531.0" y="1550.0" font-size="13" fill="#9e9e9e" font-weight="normal" text-anchor="middle">面</text>
+<rect x="570" y="1512" width="66" height="66" rx="8" fill="#eeeeee" stroke="#bdbdbd" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="603.0" y="1550.0" font-size="13" fill="#9e9e9e" font-weight="normal" text-anchor="middle">环切</text>
+<rect x="642" y="1512" width="66" height="66" rx="8" fill="#f6f6f6" stroke="#607d8b" stroke-width="1.4"/>
+<text x="675.0" y="1550.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">创建</text>
+<rect x="714" y="1512" width="66" height="66" rx="8" fill="#eeeeee" stroke="#bdbdbd" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="747.0" y="1550.0" font-size="13" fill="#9e9e9e" font-weight="normal" text-anchor="middle">倒角</text>
+<rect x="786" y="1512" width="66" height="66" rx="8" fill="#f6f6f6" stroke="#607d8b" stroke-width="1.4"/>
+<text x="819.0" y="1550.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">插入</text>
+<line x1="873.0" y1="1516" x2="873.0" y2="1574" stroke="#999" stroke-width="2"/>
+<rect x="888" y="1512" width="66" height="66" rx="8" fill="#eeeeee" stroke="#bdbdbd" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="921.0" y="1550.0" font-size="13" fill="#9e9e9e" font-weight="bold" text-anchor="middle">卷尺</text>
+<rect x="960" y="1512" width="66" height="66" rx="8" fill="#eeeeee" stroke="#bdbdbd" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="993.0" y="1550.0" font-size="13" fill="#9e9e9e" font-weight="bold" text-anchor="middle">坐标架</text>
+<line x1="1031" y1="1522" x2="1031" y2="1568" stroke="#bbb" stroke-dasharray="3 3"/>
+<rect x="1038" y="1512" width="66" height="66" rx="8" fill="#eeeeee" stroke="#bdbdbd" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1071.0" y="1550.0" font-size="13" fill="#9e9e9e" font-weight="normal" text-anchor="middle">量角器</text>
+<rect x="1110" y="1512" width="66" height="66" rx="8" fill="#eeeeee" stroke="#bdbdbd" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1143.0" y="1550.0" font-size="13" fill="#9e9e9e" font-weight="normal" text-anchor="middle">圆规</text>
+<text x="30" y="1604" font-size="14" fill="#333" font-weight="normal" text-anchor="start">选取的哲学（倾向，AI 的读法）：硬表面第一组是从无到有画出来（选择、画线、画形、橡皮：先画线，线围起来自己成面）；自由建模第一组是选中已有的再改（选择、变换、橡皮、复制：从一个基本体起手，先选</text>
+<text x="30" y="1624" font-size="14" fill="#333" font-weight="normal" text-anchor="start">再动）。第二组都是改形状的：硬表面是推拉和挪，自由建模是长出来和切开。</text>
+<text x="30" y="1662" font-size="16" fill="#111" font-weight="bold" text-anchor="start">自由建模的模式工具，每把填这几格</text>
+<rect x="30" y="1674" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
+<text x="38" y="1696" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">工具</text>
+<text x="148" y="1696" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">组</text>
+<text x="208" y="1696" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">类</text>
+<text x="258" y="1696" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">对谁做</text>
+<text x="528" y="1696" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">拖 / 多步</text>
+<text x="638" y="1696" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">gizmo / 把手</text>
+<text x="818" y="1696" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">按在图元上</text>
+<text x="998" y="1696" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">按在空白处</text>
+<text x="1128" y="1696" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">备注</text>
+<rect x="30" y="1708" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选</text>
+<text x="148" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一</text>
+<text x="208" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">①</text>
+<text x="258" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">编辑选区</text>
+<text x="528" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
+<text x="638" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
+<text x="818" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选；拖 = 框</text>
+<text x="998" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
+<rect x="30" y="1744" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1762" font-size="13" fill="#222" font-weight="normal" text-anchor="start">变换</text>
+<text x="148" y="1762" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一</text>
+<text x="208" y="1762" font-size="13" fill="#222" font-weight="normal" text-anchor="start">①</text>
+<text x="258" y="1762" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
+<text x="528" y="1762" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
+<text x="638" y="1762" font-size="13" fill="#222" font-weight="normal" text-anchor="start">三家合租；?加定轴拖</text>
+<text x="818" y="1762" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选</text>
+<text x="998" y="1762" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
+<text x="1128" y="1762" font-size="13" fill="#222" font-weight="normal" text-anchor="start">仪表盘设轴和基准点（含底面中心）</text>
+<rect x="30" y="1780" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1798" font-size="13" fill="#222" font-weight="normal" text-anchor="start">橡皮</text>
+<text x="148" y="1798" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一</text>
+<text x="208" y="1798" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
+<text x="258" y="1798" font-size="13" fill="#222" font-weight="normal" text-anchor="start">擦过的</text>
+<text x="528" y="1798" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
+<text x="638" y="1798" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
+<text x="818" y="1798" font-size="13" fill="#222" font-weight="normal" text-anchor="start">擦</text>
+<rect x="30" y="1816" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">复制</text>
+<text x="148" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一</text>
+<text x="208" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②a</text>
+<text x="258" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区（SketchUp 式）</text>
+<text x="528" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步</text>
+<text x="638" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
+<text x="818" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">基准点</text>
+<text x="1128" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">灰；效果 = Ctrl + 移动</text>
+<rect x="30" y="1852" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出</text>
+<text x="148" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二</text>
+<text x="208" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
+<text x="258" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下的面；按在选区上 = 整块</text>
+<text x="528" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
+<text x="638" y="1870" font-size="13" fill="#888" font-weight="normal" text-anchor="start">选好时出把手</text>
+<text x="818" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出它</text>
+<text x="998" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
+<text x="1128" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">对齐方案在仪表盘</text>
+<rect x="30" y="1888" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1906" font-size="13" fill="#222" font-weight="normal" text-anchor="start">刀</text>
+<text x="148" y="1906" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二</text>
+<text x="208" y="1906" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
+<text x="258" y="1906" font-size="13" fill="#222" font-weight="normal" text-anchor="start">光标下的边、面</text>
+<text x="528" y="1906" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步</text>
+<text x="638" y="1906" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
+<text x="818" y="1906" font-size="13" fill="#222" font-weight="normal" text-anchor="start">下点</text>
+<rect x="30" y="1924" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1942" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
+<text x="148" y="1942" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二 |</text>
+<text x="208" y="1942" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
+<text x="258" y="1942" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点</text>
+<text x="528" y="1942" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步（点）</text>
+<text x="638" y="1942" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
+<text x="818" y="1942" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点选点</text>
+<text x="998" y="1942" font-size="13" fill="#888" font-weight="normal" text-anchor="start">加不加新点</text>
+<text x="1128" y="1942" font-size="13" fill="#222" font-weight="normal" text-anchor="start">灰；= Poly Build；两个点 = 连线</text>
+<rect x="30" y="1960" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1978" font-size="13" fill="#222" font-weight="normal" text-anchor="start">环切</text>
+<text x="148" y="1978" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二 |</text>
+<text x="208" y="1978" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
+<text x="258" y="1978" font-size="13" fill="#222" font-weight="normal" text-anchor="start">预选的那一圈边</text>
+<text x="528" y="1978" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点一下</text>
+<text x="638" y="1978" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
+<text x="1128" y="1978" font-size="13" fill="#222" font-weight="normal" text-anchor="start">灰；Ctrl+R 现在借刀</text>
+<rect x="30" y="1996" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2014" font-size="13" fill="#222" font-weight="normal" text-anchor="start">创建</text>
+<text x="148" y="2014" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二 |</text>
+<text x="208" y="2014" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
+<text x="258" y="2014" font-size="13" fill="#888" font-weight="normal" text-anchor="start">地面 / 面</text>
+<text x="528" y="2014" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步</text>
+<text x="1128" y="2014" font-size="13" fill="#222" font-weight="normal" text-anchor="start">小三角菜单先选形状</text>
+<rect x="30" y="2032" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2050" font-size="13" fill="#222" font-weight="normal" text-anchor="start">倒角</text>
+<text x="148" y="2050" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二 |</text>
+<text x="208" y="2050" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
+<text x="258" y="2050" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边 / 点</text>
+<text x="528" y="2050" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
+<text x="818" y="2050" font-size="13" fill="#222" font-weight="normal" text-anchor="start">倒角它</text>
+<text x="998" y="2050" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
+<text x="1128" y="2050" font-size="13" fill="#222" font-weight="normal" text-anchor="start">灰；和插入分家</text>
+<rect x="30" y="2068" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2086" font-size="13" fill="#222" font-weight="normal" text-anchor="start">插入</text>
+<text x="148" y="2086" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二 |</text>
+<text x="208" y="2086" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
+<text x="258" y="2086" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下的面</text>
+<text x="528" y="2086" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
+<text x="818" y="2086" font-size="13" fill="#222" font-weight="normal" text-anchor="start">插入它</text>
+<text x="998" y="2086" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
+<text x="1128" y="2086" font-size="13" fill="#222" font-weight="normal" text-anchor="start">现在合租倒角</text>
+<rect x="30" y="2104" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2122" font-size="13" fill="#222" font-weight="normal" text-anchor="start">卷尺 等四把</text>
+<text x="148" y="2122" font-size="13" fill="#222" font-weight="normal" text-anchor="start">三</text>
+<text x="208" y="2122" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
+<text x="528" y="2122" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步</text>
+<text x="1128" y="2122" font-size="13" fill="#222" font-weight="normal" text-anchor="start">灰；以后慢慢接</text>
+<text x="30" y="2164" font-size="16" fill="#111" font-weight="bold" text-anchor="start">② 分两种认选区：选区指令式（②a）和直接指令式（②b）（user 11-30 同意）</text>
+<rect x="30" y="2176" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
+<text x="38" y="2198" font-size="13" fill="#fff" font-weight="bold" text-anchor="start"></text>
+<text x="338" y="2198" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">有选区</text>
+<text x="858" y="2198" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">没选区</text>
+<rect x="30" y="2210" width="1340" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②a 选区指令式：复制、定轴移动 / 旋转、带框</text>
+<text x="38" y="2244" font-size="13" fill="#222" font-weight="normal" text-anchor="start">缩放（SketchUp 式）</text>
+<text x="338" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start">整个视口都认：按在哪都是基准点，对整个选区做；换选区 = Esc 清掉</text>
+<text x="858" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start">预选亮光标下那个；按在它上面 = 对它做；空白 = 归「选」</text>
+<rect x="30" y="2250" width="1340" height="40" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2268" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b 直接指令式：挤出、刀、面、环切、创建、</text>
+<text x="38" y="2284" font-size="13" fill="#222" font-weight="normal" text-anchor="start">倒角、插入、橡皮</text>
+<text x="338" y="2268" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按在选区上 = 整个选区；按在别的能做的图元上 = 只它；空白 = 归「选」</text>
+<text x="858" y="2268" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按在能做的图元上 = 对它做；空白 = 归「选」</text>
+<text x="30" y="2308" font-size="13" fill="#555" font-weight="normal" text-anchor="start">两种都照底座那条「工具不认的那一下归『选』」，区别只在有选区时认的范围（表里各格是 AI 的写法，名字和分法 user 定了）。SketchUp 推拉预先选了好几个面时一起推还是只推光标下那个，没核。</text>
+<text x="30" y="2346" font-size="22" fill="#111" font-weight="bold" text-anchor="start">六、屏幕上的几处</text>
+<text x="230" y="2346" font-size="14" fill="#666" font-weight="normal" text-anchor="start">各管一件事；马前炮、马中炮、马后炮的接线先全拆，工具照默认做</text>
+<line x1="30" y1="2356" x2="1370" y2="2356" stroke="#ccc"/>
+<rect x="30.0" y="2376" width="258.4" height="170" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="42.0" y="2404" font-size="16" fill="#111" font-weight="bold" text-anchor="start">视口</text>
+<text x="42.0" y="2428" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">管：目视飞行（VFR）</text>
+<text x="42.0" y="2452" font-size="13" fill="#333" font-weight="normal" text-anchor="start">模型、gizmo、预选、拾取高亮</text>
+<rect x="300.4" y="2376" width="258.4" height="170" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="312.4" y="2404" font-size="16" fill="#111" font-weight="bold" text-anchor="start">左栏</text>
+<text x="312.4" y="2428" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">管：拿哪把工具</text>
+<text x="312.4" y="2452" font-size="13" fill="#333" font-weight="normal" text-anchor="start">模式工具；底部一格 = 借来的快捷工</text>
+<text x="312.4" y="2470" font-size="13" fill="#333" font-weight="normal" text-anchor="start">具；create 带小三角</text>
+<rect x="570.8" y="2376" width="258.4" height="170" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="582.8" y="2404" font-size="16" fill="#111" font-weight="bold" text-anchor="start">工具仪表盘（右下）</text>
+<text x="582.8" y="2428" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">管：仪表和引擎表</text>
+<text x="582.8" y="2452" font-size="13" fill="#333" font-weight="normal" text-anchor="start">这把工具的选项 + 三个对齐图标；不</text>
+<text x="582.8" y="2470" font-size="13" fill="#333" font-weight="normal" text-anchor="start">常用的进「…」；马后炮另占一格，和</text>
+<text x="582.8" y="2488" font-size="13" fill="#333" font-weight="normal" text-anchor="start">工具选项分开；严禁放一大堆</text>
+<rect x="841.1999999999999" y="2376" width="258.4" height="170" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="853.1999999999999" y="2404" font-size="16" fill="#111" font-weight="bold" text-anchor="start">右键菜单</text>
+<text x="853.1999999999999" y="2428" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">管：快捷工具 + 即时命令</text>
+<text x="853.1999999999999" y="2452" font-size="13" fill="#333" font-weight="normal" text-anchor="start">胶囊 + 菜单；按点中的分三份：图元、</text>
+<text x="853.1999999999999" y="2470" font-size="13" fill="#333" font-weight="normal" text-anchor="start">孩子、空地（= 这一层自己）；旧马</text>
+<text x="853.1999999999999" y="2488" font-size="13" fill="#333" font-weight="normal" text-anchor="start">后炮里的命令搬进来</text>
+<rect x="1111.6" y="2376" width="258.4" height="170" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="1123.6" y="2404" font-size="16" fill="#111" font-weight="bold" text-anchor="start">右上角</text>
+<text x="1123.6" y="2428" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">管：视图</text>
+<text x="1123.6" y="2452" font-size="13" fill="#333" font-weight="normal" text-anchor="start">从右到左：视图设置、X 光、参考小</text>
+<text x="1123.6" y="2470" font-size="13" fill="#333" font-weight="normal" text-anchor="start">窗；对齐的钮全部下架</text>
+<text x="30" y="2586" font-size="22" fill="#111" font-weight="bold" text-anchor="start">七、对齐：三种，工具仪表盘上三个图标</text>
+<line x1="30" y1="2596" x2="1370" y2="2596" stroke="#ccc"/>
+<rect x="30" y="2616" width="640" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
+<text x="38" y="2638" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">种类</text>
+<text x="158" y="2638" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">包括</text>
+<text x="378" y="2638" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">仪表盘上</text>
+<rect x="30" y="2650" width="640" height="36" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2668" font-size="13" fill="#222" font-weight="normal" text-anchor="start">减自由度</text>
+<text x="158" y="2668" font-size="13" fill="#222" font-weight="normal" text-anchor="start">轴 X Y Z、Shift+轴 = 锁面、N</text>
+<text x="378" y="2668" font-size="13" fill="#222" font-weight="normal" text-anchor="start">只读：只在键鼠快捷范式里亮，用完就灭</text>
+<rect x="30" y="2686" width="640" height="36" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2704" font-size="13" fill="#222" font-weight="normal" text-anchor="start">取整</text>
+<text x="158" y="2704" font-size="13" fill="#222" font-weight="normal" text-anchor="start">增量（长度、角度）、网格</text>
+<text x="378" y="2704" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点一下开关</text>
+<rect x="30" y="2722" width="640" height="36" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2740" font-size="13" fill="#222" font-weight="normal" text-anchor="start">吸到几何</text>
+<text x="158" y="2740" font-size="13" fill="#222" font-weight="normal" text-anchor="start">吸附到点、边、面</text>
+<text x="378" y="2740" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点一下开关</text>
+<rect x="30" y="2770" width="640" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
+<text x="38" y="2792" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">工具</text>
+<text x="208" y="2792" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">减自由度从哪来</text>
+<text x="438" y="2792" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">活多久</text>
+<rect x="30" y="2804" width="640" height="34" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2822" font-size="13" fill="#222" font-weight="normal" text-anchor="start">① 选择和 Gizmos</text>
+<text x="208" y="2822" font-size="13" fill="#222" font-weight="normal" text-anchor="start">gizmo 自己减，没有轴锁</text>
+<text x="438" y="2822" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手势外 = 常驻；手势中 = 这一下</text>
+<rect x="30" y="2838" width="640" height="34" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2856" font-size="13" fill="#222" font-weight="normal" text-anchor="start">② 直接指令式</text>
+<text x="208" y="2856" font-size="13" fill="#222" font-weight="normal" text-anchor="start">这把工具的对齐方案</text>
+<text x="438" y="2856" font-size="13" fill="#222" font-weight="normal" text-anchor="start">同上</text>
+<rect x="30" y="2872" width="640" height="34" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2890" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ④ 键鼠快捷</text>
+<text x="208" y="2890" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手势里按 X Y Z / N</text>
+<text x="438" y="2890" font-size="13" fill="#222" font-weight="normal" text-anchor="start">永远只管这一下</text>
+<rect x="30" y="2906" width="640" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2924" font-size="13" fill="#222" font-weight="normal" text-anchor="start">③ ④ gizmo 范式</text>
+<text x="208" y="2924" font-size="13" fill="#222" font-weight="normal" text-anchor="start">助残 gizmo 减</text>
+<text x="438" y="2924" font-size="13" fill="#222" font-weight="normal" text-anchor="start">同 ①</text>
+<text x="30" y="2962" font-size="13" fill="#555" font-weight="normal" text-anchor="start">打数（1 2 3 4、* / Tab）不是对齐，是直接给量。还开着：取整和吸附的开关共用还是各工具各</text>
+<text x="30" y="2981" font-size="13" fill="#555" font-weight="normal" text-anchor="start">记；增量和网格是一种还是两种；快捷键里各个键归哪一种（user 来说）。</text>
+<text x="700" y="2586" font-size="22" fill="#111" font-weight="bold" text-anchor="start">八、三种高亮</text>
+<rect x="700" y="2616" width="670" height="62" rx="8" fill="#fff" stroke="#1565c0" stroke-width="2"/>
+<text x="714" y="2642" font-size="17" fill="#1565c0" font-weight="bold" text-anchor="start">选区</text>
+<rect x="1300" y="2628" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="1312.0" y="2642" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="714" y="2664" font-size="13" fill="#333" font-weight="normal" text-anchor="start">选中了哪些东西（词典）。存在图元的 select 列里。</text>
+<rect x="700" y="2688" width="670" height="62" rx="8" fill="#fff" stroke="#ef6c00" stroke-width="2"/>
+<text x="714" y="2714" font-size="17" fill="#ef6c00" font-weight="bold" text-anchor="start">预选（preselect）</text>
+<rect x="1300" y="2700" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="1312.0" y="2714" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="714" y="2736" font-size="13" fill="#333" font-weight="normal" text-anchor="start">光标停着时，亮出「按下去会作用在谁」。不存，只是显示。</text>
+<rect x="700" y="2760" width="670" height="62" rx="8" fill="#fff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="714" y="2786" font-size="17" fill="#6a1b9a" font-weight="bold" text-anchor="start">拾取高亮</text>
+<rect x="1300" y="2772" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="1312.0" y="2786" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="714" y="2808" font-size="13" fill="#333" font-weight="normal" text-anchor="start">多步工具里这一下吸到 / 拾到的点、边、面。</text>
+<text x="30" y="3050" font-size="22" fill="#111" font-weight="bold" text-anchor="start">九、VR：独立的范式</text>
+<text x="276" y="3050" font-size="14" fill="#666" font-weight="normal" text-anchor="start">长处 = 6DoF；短处 = 精度不如鼠标，精确和大范围移动要专门设计（user 11-30）</text>
+<line x1="30" y1="3060" x2="1370" y2="3060" stroke="#ccc"/>
+<rect x="30" y="3080" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
+<text x="38" y="3102" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">这一页的东西</text>
+<text x="298" y="3102" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">VR 里</text>
+<text x="938" y="3102" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">接住了没</text>
+<rect x="30" y="3114" width="1340" height="34" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="3132" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏、工具仪表盘、快捷工具和即时命令的</text>
+<text x="38" y="3148" font-size="13" fill="#222" font-weight="normal" text-anchor="start">入口</text>
+<text x="298" y="3132" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左手调色盘，右手射线去点（user 11-30）</text>
+<text x="938" y="3132" font-size="13" fill="#222" font-weight="normal" text-anchor="start">接住；调色盘没做</text>
+<rect x="30" y="3148" width="1340" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="3166" font-size="13" fill="#222" font-weight="normal" text-anchor="start">精度和大范围</text>
+<text x="298" y="3166" font-size="13" fill="#222" font-weight="normal" text-anchor="start">取点用射线；拖量用手的平移，远处有增益；握键 = 慢慢挪的离合器（09-07 提的 grab，没拍）</text>
+<text x="938" y="3166" font-size="13" fill="#222" font-weight="normal" text-anchor="start">另设计：VR 独有的一层</text>
+<rect x="30" y="3182" width="1340" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="3200" font-size="13" fill="#222" font-weight="normal" text-anchor="start">模式工具 ① ②</text>
+<text x="298" y="3200" font-size="13" fill="#222" font-weight="normal" text-anchor="start">射线指；扳机按 = 按下，按住挪 = 拖</text>
+<text x="938" y="3200" font-size="13" fill="#222" font-weight="normal" text-anchor="start">接住（输入抽象层认 VR 手柄 = UX 表第 14 件）</text>
+<rect x="30" y="3216" width="1340" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="3234" font-size="13" fill="#222" font-weight="normal" text-anchor="start">快捷工具 ③ ④、即时命令 ⑤</text>
+<text x="298" y="3234" font-size="13" fill="#222" font-weight="normal" text-anchor="start">从调色盘进 → gizmo 范式，出助残 gizmo</text>
+<text x="938" y="3234" font-size="13" fill="#222" font-weight="normal" text-anchor="start">接住：就是「看起手的设备」</text>
+<rect x="30" y="3250" width="1340" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="3268" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步收尾、取消</text>
+<text x="298" y="3268" font-size="13" fill="#222" font-weight="normal" text-anchor="start">再点一下最后那个点 = 完成；取消要一个键</text>
+<text x="938" y="3268" font-size="13" fill="#222" font-weight="normal" text-anchor="start">接住；取消键没定</text>
+<rect x="30" y="3284" width="1340" height="34" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="3302" font-size="13" fill="#222" font-weight="normal" text-anchor="start">打数</text>
+<text x="298" y="3302" font-size="13" fill="#222" font-weight="normal" text-anchor="start">马后炮那一格的数字键盘</text>
+<text x="938" y="3302" font-size="13" fill="#222" font-weight="normal" text-anchor="start">接住</text>
+<rect x="30" y="3318" width="1340" height="34" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="3336" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框选（不认的那一下归「选」）</text>
+<text x="298" y="3336" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有屏幕，拖不出框</text>
+<text x="938" y="3336" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没接住：VR 的框选另想</text>
+<rect x="30" y="3352" width="1340" height="34" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="3370" font-size="13" fill="#222" font-weight="normal" text-anchor="start">吸附</text>
+<text x="298" y="3370" font-size="13" fill="#222" font-weight="normal" text-anchor="start">自由建模的吸附按屏幕量距离，VR 里点和线吸不到</text>
+<text x="938" y="3370" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没接住：要按射线的角度量</text>
+<text x="30" y="3416" font-size="22" fill="#111" font-weight="bold" text-anchor="start">十、还开着的</text>
+<line x1="30" y1="3426" x2="1370" y2="3426" stroke="#ccc"/>
+<rect x="30" y="3434" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
+<text x="49.0" y="3448" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
+<text x="100" y="3448" font-size="14" fill="#333" font-weight="normal" text-anchor="start">定轴移动 / 定轴旋转 / 带框缩放放不放自由建模的左栏；变换加定轴拖拽怎么设计（取代不了那三件）；选区指令式有选区时怎么换选区（暂写 Esc 清掉）</text>
+<rect x="30" y="3460" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
+<text x="49.0" y="3474" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
+<text x="100" y="3474" font-size="14" fill="#333" font-weight="normal" text-anchor="start">工具仪表盘：「…」怎么披露、马后炮那一格的样子；即时命令不在手上时怎么显示它的配置</text>
+<rect x="30" y="3486" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
+<text x="49.0" y="3500" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
+<text x="100" y="3500" font-size="14" fill="#333" font-weight="normal" text-anchor="start">对齐：开关共用还是各记；增量和网格；快捷键里各个键归哪一种（user 来说）</text>
+<rect x="30" y="3512" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
+<text x="49.0" y="3526" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
+<text x="100" y="3526" font-size="14" fill="#333" font-weight="normal" text-anchor="start">Poly Build 点在空白处加不加新点；create 按在哪；VR 的框选和吸附</text>
 </svg>
