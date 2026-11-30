@@ -21,7 +21,10 @@
 //   物体排得稠密，画着的每一样东西随时可能被显示、吸附、拾取用到；藏起来、关了层的眼睛的也不放。所以这里没有按时限、按份数放的口，也没有人定时来放。
 //   按远近放要靠空间上的线索，是进了大场景之后的事，到时候另外设计。
 //   每一样按键留很多份的子类都要有「那样东西不在了 → gone」这一句（漏了 = 一份一份攒下去）。
-//   另一种放（上岸表第 106 件，edited 2026-11-29 by Claude Opus 5.5，实验性做法）：一份几何还在、但没有部件摆它了（孤儿几何），「一份几何留一份」的几样听部件图的细账放掉（./orphans.ts）。
+//   派生数据只保新鲜，不判断留不留（上岸表第 111 件，user 2026-11-29；edited by Claude Fable 5.2 2026-11-30）：订阅只用来保新鲜（user：「派生数据负责的是新鲜度的正确性，
+//   订阅制度是为了这个。别的机制不要走订阅制度」）。上面「那样东西不在了 → gone」是自律的那一层，照旧。别的放都由外面叫：releaseUnless（照问法放）——叫的人递一个问法
+//   「这一份还要不要留」，这里把留着的每一份过一遍，答不要的放掉；留着哪几份不交到外面，这里也不知道问法的意思。现在叫它的只有财政部（src/systems/resource-management）。
+//   第 106 件的做法（听部件图的细账放孤儿几何，./orphans.ts）拿掉了，别再找；不许为了释放去订阅。
 //
 // 一样派生数据（子类）只说两件事：
 //   ① 听谁：构造时对每个输入叫一次 listen(输入, 怎么翻)——「它交来的变动，对我留着的哪几份算 没关系 / 能补 / 得重来 / 没了」。
@@ -172,6 +175,13 @@ export abstract class DerivedData<K, V> implements DerivedDataInput<DerivedDataK
       },
       close: () => { this.#down.delete(d); },
     };
+  }
+  /** 照问法放（上岸表第 111 件）：留着的每一份问一次 keep(键)，答 false 的放掉（下游 = 那几份动过；下一次问到重算）。被叫才做，自己不会叫。
+   *  keep 抛了 = 原样抛给叫的人，已经放掉的不回来（扔了只会慢）。代价随留着的份数。 */
+  releaseUnless(keep: (key: K) => boolean): void {
+    if (typeof keep !== "function") throw new Error(`DerivedData ${this.#name}: releaseUnless(keep): keep is a function (key) => boolean`);
+    this.#need("releaseUnless");
+    for (const key of [...this.#kept.keys()]) if (keep(key) !== true) this.#mark(key, "gone");
   }
   /** 关掉订阅、从名单上拿掉、留着的放掉。之后 get = 抛。叫第二次 = 什么都不做。 */
   close(): void {

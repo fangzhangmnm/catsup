@@ -25,6 +25,7 @@ import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：�
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../derived-data/selection-marks/index.ts";
 import { DRAWN, SELECTABLE, placementsOf } from "../derived-data/placements/index.ts";
+import { openResourceManagement } from "../systems/resource-management/index.ts";
 import { selectionView, wholeLayerCalls } from "../systems/select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
@@ -353,6 +354,20 @@ function drawPart(): UiPart {
 for (const id of ["btnMenu", "btnSave", "modeSelect", "viewGizmo"]) document.getElementById(id)?.setAttribute("hidden", "");
 for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");
 
+/** 财政部的时机（上岸表第 111 件）：文档写过、而且没有手势开着 = 一步落定了（命令落定、撤销、重做都会写），告诉财政部一声。过不过一遍由财政部定。 */
+function resourcePart(): UiPart {
+  const rm = openResourceManagement(doc, root), dc = doc.subscribeChanges({ json: true, tables: true });
+  let written = false;
+  return {
+    sync() {
+      if (dc.take() !== null) written = true;
+      if (!written || doc.gestureOpen) return;
+      written = false;
+      rm.stepSettled();
+    },
+    close() { dc.close(); },
+  };
+}
 const undoPart = undoButtonsPart();
 const keyActions = openKeyActions({ doc, scene: SCENE, base, wb, snap, registered: REGISTERED, cam: liveCam, camAct, vp,
   pointer: () => lastPtr, say: (t) => { pageNote = t; hintPoke(); }, wrote: () => { undoPart.poke(); hintPoke(); },
@@ -360,4 +375,4 @@ const keyActions = openKeyActions({ doc, scene: SCENE, base, wb, snap, registere
 const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
   selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.subscribeChanges({ json: true, tables: true }) });
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
-startUiLoop([toolbarPart(), undoPart, hintPart(), areaPart(), strip, afterPanel, drawPart()], draw);
+startUiLoop([toolbarPart(), undoPart, hintPart(), areaPart(), strip, afterPanel, resourcePart(), drawPart()], draw);

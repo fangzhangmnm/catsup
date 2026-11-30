@@ -17,6 +17,11 @@ export declare function clickCalls(reader: AssetReader, scene: Guid, hit: PickHi
 export declare function enterCalls(reader: AssetReader, scene: Guid, path: readonly string[]): readonly Call[];
 /** 退一层：active_path 去掉最后一段。已经在根上 = []。 */
 export declare function exitCalls(reader: AssetReader, scene: Guid): readonly Call[];
+/** 全选 / 全不选 / 反选 → 要跑的命令（2026-11-29 Claude Opus 5.5；键表 select.all / select.none / select.invert：Ctrl+A、Alt+A、Ctrl+I，自由建模里 A）。
+ *  范围 = 这一层：这一层自己的点 / 边 / 面三张表里活着的行，加上这一层的直接部件（view_layer.selected）；别的层的选区一律不碰。
+ *  canSelect(路径) = 那一个摆放选不选得中（调的人照摆放表 src/derived-data/placements 答：画着并且能选）；这一层自己选不中 = 它的图元不选，选不中的直接部件不选。
+ *  全不选、反选清掉选着的不看 canSelect（清不受锁的拦）。 */
+export declare function wholeLayerCalls(reader: AssetReader, scene: Guid, op: "all" | "none" | "invert", canSelect: (path: readonly string[]) => boolean): readonly Call[];
 /** 框选 / 套索 → 要跑的命令（2026-11-28 Claude Opus 5.5，上岸表第 15 件）。rows = 框进来的这一层自己的点 / 边 / 面（行号）。
  *  replace：先清这一层的（三张表里选着的、selected 里这一层的直接部件），再选框进来的；add：框进来的加上；subtract：框进来的去掉。别的层的选区一律不碰。 */
 export declare function areaCalls(reader: AssetReader, scene: Guid, rows: {

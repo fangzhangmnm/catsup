@@ -216,6 +216,24 @@ export declare const TOOL_OPTIONS: {
             };
             readonly forSelection: readonly SelectionShape[];
         };
+        readonly outset: {
+            readonly kind: "bool";
+            readonly label: "往外插";
+            readonly def: false;
+            readonly scope: "session";
+            readonly shownWhen: {
+                readonly key: "individual";
+                readonly in: readonly ["false"];
+            };
+            readonly forSelection: readonly SelectionShape[];
+        };
+        readonly selectOuter: {
+            readonly kind: "bool";
+            readonly label: "选外圈";
+            readonly def: false;
+            readonly scope: "session";
+            readonly forSelection: readonly SelectionShape[];
+        };
         readonly bevelOffsetType: {
             readonly kind: "enum";
             readonly label: "量法";
@@ -844,6 +862,41 @@ export declare const TOOL_OPTIONS: {
                 readonly ctrl: "ring";
             };
             readonly modes: readonly ["geometry"];
+        };
+        readonly extrudeMode: {
+            readonly kind: "enum";
+            readonly label: "挤法";
+            readonly values: readonly [{
+                readonly id: "region";
+                readonly label: "挤出";
+                readonly hint: "选的当一整块挤出去，沿平均法向拖（Blender E）";
+            }, {
+                readonly id: "normals";
+                readonly label: "沿各自法向";
+                readonly hint: "一整块挤出去，每个点沿自己的法向走（Blender Extrude Faces Along Normals）";
+            }, {
+                readonly id: "individual";
+                readonly label: "各自的面";
+                readonly hint: "每张面单独挤出去（Blender Extrude Individual Faces）";
+            }, {
+                readonly id: "manifold";
+                readonly label: "流形";
+                readonly hint: "和挤出方向垂直的侧面并进旁边的面（Blender Extrude Manifold）";
+            }];
+            readonly def: "region";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly extrudeEven: {
+            readonly kind: "bool";
+            readonly label: "等厚";
+            readonly def: false;
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly shownWhen: {
+                readonly key: "extrudeMode";
+                readonly in: readonly ["normals"];
+            };
         };
         readonly pickVerts: {
             readonly kind: "bool";

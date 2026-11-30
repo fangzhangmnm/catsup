@@ -4,12 +4,11 @@
 // 这是什么：键 = 几何的 GUID；框 = 交给显示的三角形的位置和线段两头的位置取最小、最大。不是几何、什么都没画出来 = null。
 //   只框它自己，不往部件下面走（谁摆着谁、摆在哪归摆放表和实例化物体的表；选中的标记在那棵树上走、拿这里的框乘矩阵）。
 // 听谁：交给显示的三角形和线（哪几份动过）。那份几何不在文档里了 = 放掉它那一份。
-// edited 2026-11-29 by Claude Opus 5.5（上岸表第 106 件）：多听一个输入——哪几份几何「有没有部件摆着」翻转了；刚刚没有部件摆了（孤儿几何）= 放掉（../orphans.ts，实验性做法）。
+// edited 2026-11-30 by Claude Fable 5.2（上岸表第 111 件）：不再听部件图的细账；放不放由外面叫基类的 releaseUnless（照问法放），这里只保新鲜。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DisplayGeometries } from "../display-geometry/index.ts";
-import { releaseOrphans, type PlacementTurns } from "../orphans.ts";
 
 /** 一个框（米，这份几何自己的坐标）。 */
 export interface GeometryBox { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] }
@@ -28,14 +27,13 @@ type Src = { readonly reader: AssetReader; readonly derived: DerivedDataList };
 
 export class GeometryBounds extends DerivedData<Guid, GeometryBox | null> {
   readonly #display: DisplayGeometries;
-  constructor(src: Src, display: DisplayGeometries, orphans: PlacementTurns) {
+  constructor(src: Src, display: DisplayGeometries) {
     super("GeometryBounds", src.derived);
     this.#display = display;
     this.listen(display, (keys, mark) => {
       if (keys === "all") { mark.all("rebuild"); return; }
       for (const g of keys) mark(g, src.reader.has(g) ? "rebuild" : "gone");
     });
-    this.listen(orphans, releaseOrphans);   // 孤儿几何 = 放（上岸表第 106 件）
   }
   protected compute(g: Guid, read: DerivedDataRead): GeometryBox | null {
     const geo = read(this.#display, g);

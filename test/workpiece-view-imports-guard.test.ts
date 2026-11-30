@@ -29,7 +29,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/document-model/catsup-file", "src/document-model/dependency", "src/document-model/attribute-unit", "src/document-model/geometry-type", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/systems/pointer-frame", "src/controller", "src/interface/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/app/key-actions.ts",   /* 新页面上键表动作的接法（2026-11-29 Claude Opus 5.5）：新的线里新写的文件，不是翻译层 */ "src/look", "src/interface/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、吸附对象……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
+const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/document-model/catsup-file", "src/document-model/dependency", "src/document-model/attribute-unit", "src/document-model/geometry-type", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/systems/resource-management", "src/systems/pointer-frame", "src/controller", "src/interface/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/app/key-actions.ts",   /* 新页面上键表动作的接法（2026-11-29 Claude Opus 5.5）：新的线里新写的文件，不是翻译层 */ "src/look", "src/interface/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、吸附对象……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
   "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
@@ -694,7 +694,7 @@ describe("上岸表第 96 件：编辑引擎和读的系统断开；交给显示
 //   各家 = 自由建模的命令、操作、底座（src/freeform 里除了工具和入口）、显示（src/workpiece-view）、吸附、拾取：互相不 import。
 //   数据基座 = 元婴（src/document-model）、派生数据（src/derived-data）：不 import 其中任何一家。
 //   合起来看时补的三格（之前没有守卫管）：元婴整个目录不 import 各家；吸附不 import 拾取；拾取不 import 自由建模。别的格子上面各组已经管着，这里再查一遍不另起规矩。
-const SYSTEMS: Readonly<Record<string, string>> = { freeform: FF, display: VIEW, snap: "src/systems/snap", pick: "src/systems/pick" };
+const SYSTEMS: Readonly<Record<string, string>> = { freeform: FF, display: VIEW, snap: "src/systems/snap", pick: "src/systems/pick", "resource-management": "src/systems/resource-management" };   // 上岸表第 111 件：财政部是系统层的一家
 const FOUNDATION: Readonly<Record<string, string>> = { "document-model": "src/document-model", "derived-data": DD };
 const inDir = (to: string, d: string): boolean => to === d || to.startsWith(d + "/");
 /** 一个文件往别的那几家 import 的（自由建模的工具和入口不算：工具是用户态的，入口把工具交出去）。 */
@@ -715,5 +715,21 @@ describe("上岸表第 104 件：各家系统互相不 import，数据基座不 
     eq(crossBad("src/document-model/document/x.ts", `import { AssetSceneSource } from "../../workpiece-view/scene-source.ts";`, null).length, 1);
     eq(crossBad("src/systems/snap/x.ts", `import { a } from "./cache.ts";`, "snap").length, 0);
     eq(crossBad("src/freeform/tools/x.ts", `import { openSnapCache } from "../../systems/snap/cache.ts";`, "freeform").length, 0);
+  });
+});
+
+// 上岸表第 111 件（2026-11-30 Claude Fable 5.2）：派生数据只保新鲜；释放归财政部（src/systems/resource-management），不走订阅。
+//   user 11-29：「派生数据负责的是新鲜度的正确性，订阅制度是为了这个。别的机制不要走订阅制度」。
+describe("上岸表第 111 件：派生数据不为了释放去订阅；释放由财政部叫「照问法放」", () => {
+  const code = (f: string): string => fs.readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  it("第 106 件的做法不在了：孤儿几何的文件、UnkeyedDerivedData 交细账的口、部件图报翻转", () => {
+    eq(fs.existsSync("src/derived-data/orphans.ts"), false, "src/derived-data/orphans.ts 拿掉了");
+    eq(/\bdetails\b|\btell\s*\(/.test(code("src/derived-data/unkeyed.ts")), false, "UnkeyedDerivedData 不交细账");
+    for (const f of files(DD)) eq(/releaseOrphans|PlacementTurn/.test(code(f)), false, `${f}：不听部件图的翻转`);
+  });
+  it("「照问法放」只有基类定义、of-document 转问法；派生数据自己不叫", () => {
+    const callers = [...files(DD)].filter((f) => /releaseUnless/.test(code(f))).sort();
+    eq(callers.join(","), "src/derived-data/base.ts,src/derived-data/of-document.ts");
+    eq(/releaseGeometryDerivedData/.test(code("src/systems/resource-management/index.ts")), true, "叫的人是财政部");
   });
 });

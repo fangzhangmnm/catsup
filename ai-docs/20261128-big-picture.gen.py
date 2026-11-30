@@ -14,6 +14,8 @@
 # edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
 # edited 2026-11-29 by Claude Fable 5.2：整张图重排（user：「元婴里面是有一个顺序的，下面不知道上面，然后文件库，壳都和元婴没关系，放在别的地方」「derived data和中间服务也没分开来」「元婴右边是derived data，然后他们上面是中间服务，再上面是系统，再上面是用户态，然后最下面是壳和文件库和各种utility」；最下面的壳 = PWA 容器，用户态的壳 = app 壳）。
 #   元婴和派生数据里面的上下次序 = 代码里的 import（不算测试）；格子里的行数没有重数，拿掉了；红框红字（「上一张图之后变的」）拿掉了，▲ 那几条并进正文。
+# edited 2026-11-30 by Claude Fable 5.2（上岸表第 111 件）：系统层加财政部（src/systems/resource-management）；派生数据那张图加 derived query「在不在部件树里」，
+#   部件图那一格去掉「孤儿几何各自放掉」、部件图到吸附对象和显示的两条箭头拿掉（第 106 件的订阅没了）。
 import math
 import re
 # edited 2026-11-29（第二次）by Claude Fable 5.2：user「系统和中间服务这个划分是我失策了……也许没有中间服务。元婴和派生数据是数据基座。然后编辑网络的底层动作绝对属于自由建模私有」→ 中间服务那一层拿掉；元婴和派生数据外面加「数据基座」的框；「编辑网格」接口画回自由建模里面。
@@ -381,6 +383,7 @@ SNAPS = [
     G("yellow", "吸附和对齐", "src/systems/snap", "自由建模的吸附接上了；硬表面的对齐引擎没接。开不开吸附照这一下的设备、吸附锁钮、Shift 查立场表。", "读吸附的世界和屏幕索引；画不画、能不能选不自己判。不 import 用户态，手感由调用方递进来。"),
     G("green", "拾取", "src/systems/pick", "指针点中的是什么。和吸附共用吸附的世界、屏幕索引。"),
     G("green", "选", "src/systems/select", "选区怎么改。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。"),
+    G("green", "财政部", "src/systems/resource-management", "管内存回收的节律。壳说「一步落定了」就过一遍：不在部件树里的几何，留着的派生数据放掉。派生数据自己只保新鲜、不判断留不留。"),
 ]
 SHOW = [
     G("green", "显示", "src/workpiece-view", "把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。自己不在元婴上开账、不留几何。"),
@@ -395,7 +398,7 @@ OTHERS = [
 ]
 section_title(y + 10, "② 系统", "一个系统干一件事；一个虚线小框 = 一个系统，里面从上到下是它自己的高层到底层；系统之间也有依赖，这张图没画")
 y += 26
-y += groups_row([("自由建模", FREEFORM, 1.25), ("吸附、拾取、选", SNAPS, 1), ("显示", SHOW, 1)], PAD, body_w, y) + GAP
+y += groups_row([("自由建模", FREEFORM, 1.25), ("吸附、拾取、选、财政部", SNAPS, 1), ("显示", SHOW, 1)], PAD, body_w, y) + GAP
 y += row(OTHERS, PAD, body_w, y)
 y += between(y, "写：只有经元婴这一条路", "读：元婴的真相、派生数据；元婴每次写完报一份账")
 
@@ -444,19 +447,20 @@ NODES = {
     "tri": (0, 0, D("三角形的缓存", "tri-mesh", "一样东西的几何切好的样子只留一份。只挪点时只补碰到的面。")),
     "place": (0, 1, D("摆放表", "placements", "一个根一份：每一行摆的是哪份几何、画不画、能不能选。这两条规矩只写在这里。")),
     "unsaved": (0, 2, D("没存的清单", "unsaved-assets", "哪些东西改了还没存。")),
-    "part": (0, 3, D("部件图", "part-graph", "谁摆着谁。摆不出圈那条规矩问它。一份几何没有部件摆了（孤儿几何），三角形的缓存、吸附对象、交给显示的三角形和线、几何的外框各自放掉那一份。")),
+    "part": (0, 3, D("部件图", "part-graph", "谁摆着谁。摆不出圈那条规矩问它。")),
     "dep": (0, 4, D("依赖图", "dependency-graph", "谁引用着谁；找孤儿。")),
     "snapt": (1, 0, D("吸附对象", "snap-target", "一样东西一份「点、线段、面、三角形」，吸附和拾取都读。")),
     "disp": (1, 2, D("交给显示的三角形和线", "display-geometry", "三角形（位置、法向、照材质分的段）、每条边一段线、每个活着的点一格。")),
     "inst": (1, 3, D("实例化物体的表", "instanced-objects", "场景里真的东西，一行一个；哪几行生了、死了、变了。")),
+    "intree": (2, 3, D("derived query：在不在部件树里", "in-part-tree", "不存任何东西，每次问当场答：这个根的实例化物体的表里有没有摆着这样东西的行。财政部拿它当问法。")),
     "world": (2, 1, D("吸附的世界", "snap-world", "画的、有吸附对象的那些行，配上层级档、两个锁的记号、现在这一层。")),
     "gbox": (2, 2, D("几何的外框", "geometry-bounds", "一份几何一份，在它自己的坐标里框住它画出来的三角形和线。")),
     "sel": (3, 2, D("选中的标记", "selection-marks", "一个根一份：选中的部件各一个外框（在摆放表那棵树上往下走、拼几何的外框），「现在在哪一层」选着的面、边，和那一层的全部的点、选着的点（别的摆放不画点）。选区由壳放进来。")),
     "screen": (3, 0, D("屏幕索引", "screen-index", "点、线段、三角形按屏幕上的格子登记；指针来问时只看附近的格。")),
 }
-EDGES = [("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen"), ("disp", "gbox"), ("gbox", "sel"), ("place", "sel"), ("part", "snapt"), ("part", "disp")]
+EDGES = [("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen"), ("disp", "gbox"), ("gbox", "sel"), ("place", "sel"), ("inst", "intree")]
 base = dict(status="green", title="基类和名单：每一样派生数据都继承基类、登在名单上", where="src/derived-data/base.ts（DerivedData）· subscribers.ts（DerivedDataSubscribers）· unkeyed.ts · 谁要谁问文档拿 = of-document.ts",
-            body=["每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把留着的全部扔掉。接法只有订阅变动一种，没有总调度。",
+            body=["每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把留着的全部扔掉。接法只有订阅变动一种，没有总调度；订阅只用来保新鲜，放不放由财政部叫「照问法放」。",
                   "输入三类：元婴报的账、别的派生数据、app 壳放进来的参数（相机、现在在哪一层、层的眼睛）。行号反查、显卡上的那一份不是派生数据。"])
 dy = ftop + 16
 bh = box_height(base, RW - 32)

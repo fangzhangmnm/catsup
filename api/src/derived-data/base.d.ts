@@ -71,6 +71,9 @@ export declare abstract class DerivedData<K, V> implements DerivedDataInput<Deri
     fromScratch(key: K): V;
     /** 别的派生数据拿我当输入：交「哪几份动过」。下游来取账时，我先把自己的账取了、标好脏，不算。 */
     subscribe(): DerivedDataSubscription<DerivedDataKeysChanged<K>>;
+    /** 照问法放（上岸表第 111 件）：留着的每一份问一次 keep(键)，答 false 的放掉（下游 = 那几份动过；下一次问到重算）。被叫才做，自己不会叫。
+     *  keep 抛了 = 原样抛给叫的人，已经放掉的不回来（扔了只会慢）。代价随留着的份数。 */
+    releaseUnless(keep: (key: K) => boolean): void;
     /** 关掉订阅、从名单上拿掉、留着的放掉。之后 get = 抛。叫第二次 = 什么都不做。 */
     close(): void;
 }

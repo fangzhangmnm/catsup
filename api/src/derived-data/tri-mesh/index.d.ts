@@ -1,6 +1,5 @@
 import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { DerivedData, type DerivedDataList } from "../base.ts";
-import { type PlacementTurns } from "../orphans.ts";
 /** 一样网格切好的样子。数组照表的行号排（点、面），一张面的东西在它自己那一段里。只读。 */
 export interface DerivedTriMesh {
     /** 点表、面表各有几行（含一步当中暂时死着的行）。 */
@@ -40,11 +39,11 @@ export interface TriMeshKind<S> {
  *  别的派生数据拿它当输入 = listen(它, …)，算的时候 read(它, g)；close() = 关。 */
 export type DerivedTriMeshes = DerivedData<Guid, DerivedTriMesh | string>;
 /** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。随时能扔。
- *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。orphans = 哪几份几何「有没有部件摆着」翻转了（孤儿几何放掉）。 */
+ *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。 */
 export declare function openDerivedTriMeshes<S>(src: {
     readonly reader: AssetReader;
     subscribeChanges(want: {
         readonly tables?: boolean;
     }): DocumentChangeSubscription;
     readonly derived: DerivedDataList;
-}, kindName: string, kind: TriMeshKind<S>, orphans: PlacementTurns): DerivedTriMeshes;
+}, kindName: string, kind: TriMeshKind<S>): DerivedTriMeshes;

@@ -20,6 +20,8 @@ export interface InsetRegionOptions extends InsetOptions {
     readonly boundary?: boolean;
     /** 沿边滑：两张不同的面在这个点上相邻时，沿它们共用的那条边走。Blender 的 use_edge_rail，默认关。 */
     readonly edgeRail?: boolean;
+    /** 抬高时挪哪些面的点（Blender 抬高那一步走的输入的「faces」）。不给 = 就是 faces；往外插时 = 选区，faces = 选区以外的面。 */
+    readonly depthFaces?: readonly number[];
 }
 /**
  * 区域插入：给的这些面当一整块，只插它和外面交界的那一圈（还有破口，boundary 开着时）。原来的面都留着（行不变）、往里收；交回长出来的一圈面（Blender 的 faces.out）。

@@ -24,6 +24,7 @@ import type { Document, Registration } from "../src/document-model/document/inde
 import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
 import { geometryBoundsOf } from "../src/derived-data/of-document.ts";
+import { openResourceManagement } from "../src/systems/resource-management/index.ts";
 import { selectionView } from "../src/systems/select/index.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
@@ -549,6 +550,13 @@ export function walkDocument(opts: WalkOptions): WalkReport {
           for (const l of ledgers) l.root = l.t.root;
           for (const sc of scenes) sc.order.clear();   // 先后稳定是按 id 比的，id 全换了
           done.discardAllDerived = (done.discardAllDerived ?? 0) + 1;
+        }
+        // 上岸表第 111 件（2026-11-30 Claude Fable 5.2）：随机叫财政部一次「一步落定了」，根随机挑 gid(1) / gid(2)——不在那一棵部件树里的几何，留着的派生数据放掉
+        //   （另一个根的假引擎还读着的也放）。有手势开着时也叫。之后什么都照常对账：扔了只会慢、不会错。
+        if (side() < 0.1) {
+          try { openResourceManagement(d, gid(1 + Math.floor(side() * 2))).stepSettled(); }
+          catch (e) { fail(i, "resourceManagement", `stepSettled() threw ${String((e as Error)?.message ?? e)}`); }
+          done.resourceManagement = (done.resourceManagement ?? 0) + 1;
         }
         if (ownList) for (const p of ownList.photos()) if (p.error !== null || JSON.stringify(p.snapshot) !== JSON.stringify(p.scratch)) fail(i, "ownInstances", `table ${p.name} on the test's own list: ${p.error !== null ? `threw ${String(p.error)}` : "its snapshot differs from a recount from scratch"}`);
         for (const l of [...ledgers, ...ownLedgers]) {

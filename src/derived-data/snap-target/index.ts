@@ -22,12 +22,11 @@
 //   （points.faceStart / face、segments.faceStart / face）。用途只有一个：拾取和对齐吸附判遮挡时的免检名单（一个点不被它自己长在上面的面挡；一条边上的点不被这条边两侧的面挡）。
 //   它不是通用的拓扑邻接（那个问元婴的反查）：下标是这一份里的，藏着的面 / 边不在里面。每种几何的做法用 ownFaces 从面的圈填。
 //   移走的：对齐吸附里每次问现算的 adjacencyOf、facesOfSeg，拾取里现走的 sideOf。
-// edited 2026-11-29 by Claude Opus 5.5（上岸表第 106 件）：多听一个输入——哪几份几何「有没有部件摆着」翻转了；刚刚没有部件摆了（孤儿几何）= 放掉（../orphans.ts，实验性做法）。
+// edited 2026-11-30 by Claude Fable 5.2（上岸表第 111 件）：不再听部件图的细账；放不放由外面叫基类的 releaseUnless（照问法放），这里只保新鲜。
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";   // 这个定义写着哪一种几何类型，问元婴里的几何类型（上岸表第 99 件）
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
-import { releaseOrphans, type PlacementTurns } from "../orphans.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 
 export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number }
@@ -108,7 +107,7 @@ type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly jso
 class Targets extends DerivedData<Guid, SnapTarget | null> {
   readonly #r: AssetReader;
   readonly #kinds: Readonly<Record<string, SnapTargetKind>>;
-  constructor(src: Src, kinds: Readonly<Record<string, SnapTargetKind>>, orphans: PlacementTurns) {
+  constructor(src: Src, kinds: Readonly<Record<string, SnapTargetKind>>) {
     super("SnapTarget", src.derived);
     const r = this.#r = src.reader;
     this.#kinds = kinds;
@@ -129,7 +128,6 @@ class Targets extends DerivedData<Guid, SnapTarget | null> {
       });
     }
     // 孤儿几何 = 放（上岸表第 106 件）：三角形的缓存放掉一份时这里只听到「动过」（上面会标成重算），放不放归这一句。
-    this.listen(orphans, releaseOrphans);
   }
   /** 读不出来（不是登记了的种类、三角形的缓存说读不懂）= null：显示读不懂的，这里也不出（同一份三角形说的）。 */
   protected compute(asset: Guid, read: DerivedDataRead): SnapTarget | null {
@@ -143,7 +141,7 @@ class Targets extends DerivedData<Guid, SnapTarget | null> {
 }
 
 /** 开这份 document 的吸附对象：一份 document 只开一次（名单上叫 SnapTarget，名字重了 = 抛）。随时能扔。
- *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。kinds = 按 geometry_type 登记的几种几何（各带自己的三角形缓存和做法）。orphans = 哪几份几何「有没有部件摆着」翻转了。 */
-export function openSnapTargets(src: Src, kinds: Readonly<Record<string, SnapTargetKind>>, orphans: PlacementTurns): SnapTargets {
-  return new Targets(src, kinds, orphans);
+ *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。kinds = 按 geometry_type 登记的几种几何（各带自己的三角形缓存和做法）。 */
+export function openSnapTargets(src: Src, kinds: Readonly<Record<string, SnapTargetKind>>): SnapTargets {
+  return new Targets(src, kinds);
 }

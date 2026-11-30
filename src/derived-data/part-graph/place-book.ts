@@ -2,7 +2,7 @@
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 4 段）：从部件图里原样搬出来；部件图（PartGraph）和显示那一段（PlaceChanges）各建一本、各拿各的数据。
 // edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀第 1 条）：PlaceChanges 删了（替它的是实例化物体的表自己的账），交边那一半跟着删；现在只有部件图建一本。
 // edited 2026-11-29 by Claude Fable 5.2（上岸表第 93 件）：跟着部件图搬到 src/derived-data/part-graph/（做法和缓存住一起），内容没动。
-// edited 2026-11-29 by Claude Opus 5.5（上岸表第 106 件）：apply 交回「有没有部件摆着」翻转了的那几样，部件图转交给下游（放孤儿几何用）。
+// edited 2026-11-30 by Claude Fable 5.2（上岸表第 111 件）：第 106 件让 apply 交回「有没有部件摆着」翻转的那一段拿掉了。
 // 只给部件图用，不从 index 交出去。
 // 一本里有：谁摆着谁各几次（两头都能查）；每个主人记着「每一项现在摆着谁 / 认不出」。补账照 partChanges 的分法——整张 = 这个主人的每一项重来；
 //   说得出哪几项 = 只重来那几项（reader.find 取那一项；不在了 = 拿掉）。
@@ -57,32 +57,14 @@ export class PlaceBook {
     this.#t.clear(); this.#own.clear();
     for (const g of r.guids()) this.#count(g, (r.find(g, []) as AssetDoc | undefined));
   }
-  /** asset 现在有没有部件摆着（摆它的主人里至少有一个认得出东西）。 */
-  placed(asset: Guid): boolean { return this.#placedBy(asset, null); }
-  /** 把账上的补进来（只看 JSON 那一栏；第二十三刀第 2 节）。交回「有没有部件摆着」翻转了的那几样（上岸表第 106 件，照 guid 排）。
-   *  算法：动一个主人之前，记下它现在摆着的（认不出东西的主人 = 什么都不摆）；动完再看它摆着的；两头出现过的每一样，第一次碰到时记下补之前有没有人摆
-   *  （= 别的主人摆着它，或者这个主人补之前摆着它；别的主人里在这一笔里先动过的，碰过它的话已经记过了）。补完逐个比。代价随账上那几个主人摆着的东西。 */
-  apply(t: ReadonlyMap<Guid, AssetTouched>, r: AssetReader): { asset: Guid; placed: boolean }[] {
+  /** 把账上的补进来（只看 JSON 那一栏；第二十三刀第 2 节）。 */
+  apply(t: ReadonlyMap<Guid, AssetTouched>, r: AssetReader): void {
     const json = new Map<Guid, readonly JsonTouched[]>();
     for (const [g, x] of t) if (x.json.length) json.set(g, x.json);
-    const before = new Map<Guid, boolean>();
     for (const [g, which] of partChangesIn(json).items) {
-      const old = this.#placing(g);
       const o = this.#own.get(g);
       if (which === "all" || !o || o.items === null || !this.#items(g, o, o.items, which, r)) this.#recount(g, r);
-      for (const b of old) if (!before.has(b)) before.set(b, true);
-      for (const b of this.#placing(g)) if (!before.has(b)) before.set(b, this.#placedBy(b, g));
     }
-    const turns: { asset: Guid; placed: boolean }[] = [];
-    for (const [b, was] of before) { const now = this.placed(b); if (now !== was) turns.push({ asset: b, placed: now }); }
-    return turns.sort((x, y) => byStr(x.asset, y.asset));
-  }
-  /** g 现在摆着的（认不出东西 = 空）。 */
-  #placing(g: Guid): Guid[] { return this.bad(g) ? [] : [...(this.#t.from(g)?.keys() ?? [])]; }
-  /** 除了 skip 以外，有没有认得出东西的主人摆着 asset。 */
-  #placedBy(asset: Guid, skip: Guid | null): boolean {
-    for (const a of this.#t.to(asset)?.keys() ?? []) if (a !== skip && !this.bad(a)) return true;
-    return false;
   }
 
   /** 照这份 JSON 记下 g 的每一项（g 那一行此时是空的）。 */

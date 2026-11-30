@@ -121,6 +121,13 @@ export interface ToolGesture {
     lift?(ctx: ToolCtx, at: PointerSample): boolean;
     /** 还没完的时候又按下了（笔是重按那一刻）。之后照常递 frame。 */
     press?(ctx: ToolCtx, at: PointerSample): void;
+    /** 手势里按下了一个键（2026-11-29，照 Blender 插入那种拖着时按 I / B / O 换开关）：key = 小写的键名。交回 true = 这把工具认了这个键，底座照最后的位置补一帧、
+     *  键不再往下走（不当锁轴、打数、键表里的动作）；false / 没有这个口 = 照旧。打数打到一半时不问。 */
+    key?(ctx: ToolCtx, key: string, mods: {
+        readonly shift: boolean;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
+    }): boolean;
     /** 手势里按了右键。交回一串调用 = 照它落定（挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消。读到的是手势开头的样子。 */
     secondary?(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
     /** 落定之后叫一次。comments = 这一步里每条命令说的话（照交出去的那串调用的先后；第四十九刀）。只许交回一句提示；这里不能再叫命令、不能写数据。 */
