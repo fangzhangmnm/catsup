@@ -37,6 +37,19 @@ try {
   console.log("  光标在工具条上：", c, `（画布在 ${cv.x},${cv.y}）`);
   check(c !== b && /缩放 ×/.test(c), "光标经过工具条，缩放照样跟着变");
   await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+  // 2½. R：绕顶面中心转大半圈多（照 Blender 累加，能过 180°）
+  await hoverAt({ x: top.x + 60, y: top.y });
+  await page.keyboard.press("r"); await page.waitForTimeout(100);
+  for (let k = 1; k <= 24; k++) { const a = (k / 24) * 1.5 * Math.PI; await fire("pointermove", top.x + 60 * Math.cos(a), top.y + 60 * Math.sin(a), { ...M, buttons: 0 }); await page.waitForTimeout(15); }
+  await page.waitForTimeout(200);
+  const r = (await st()).line; console.log("  R 转 3/4 圈：", r);
+  check(Math.abs(Math.abs(Number(/(-?[\d.]+)°/.exec(r)?.[1])) - 270) < 2, "旋转累加过 180°（270°）");
+  await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+  // 用缩放工具点一下边的正中（起点压在中心上）：不该缩成一点，撤销钮的状态看不出来，看提示行和截图
+  await page.click('#toolbar .tb-btn[data-tool="scale"]'); await page.waitForTimeout(300);
+  await click(await scr({ x: 0.5, y: 0, z: 1 }));
+  await page.screenshot({ path: path.join(out, "4b-scale-tap.png") });
+  await page.click('#toolbar .tb-btn[data-tool="select"]'); await page.waitForTimeout(300);
   // 3. Ctrl+B：选 +X 顶上那条边，光标压在边的正中，往左挪
   const em = await scr({ x: 0.5, y: 0, z: 1 });
   await click(em);

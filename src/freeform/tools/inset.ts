@@ -1,7 +1,7 @@
 // src/freeform/tools/inset.ts —— 新页面的「插入」（左柱「插入/倒角」那一格，id = offset；I 键盘起手）。交出去的命令 = mesh.insetFaces（照 Blender，src/freeform/ops/inset.ts），一步撤销。
 // created 2026-11-28 by Claude Opus 5.5（user 11-28「为新页面做，都接上」）。手感照老页面的 src/editor/tools/mesh-inset.ts，只重写碰数据的那一半：
 //   · 按下作用在什么上（同移动的三分法）：按在选区外的一张面上 = 插它，落定那一步里选区换成它；有选中的面 = 插选中的面；都没有 = 起不了，提示行说为什么。
-//   · 量法：离这些面的中心（屏幕）近了多少 × 中心那里每像素多少米；往中心拖 = 插得深，往外拖不会变负。起点离中心太近 = 起点后面 40 px 立一个虚中心（老的一样）。
+//   · 量法：离这些面的中心（屏幕）近了多少 × 中心那里每像素多少米；往中心拖 = 插得深，往外拖不会变负。对真的中心量，没有虚中心（2026-11-30 Claude Opus 5.5 对标 Blender editmesh_inset.cc：原来起点离中心不到 40 px 时另立虚中心，Blender 没有；代价同 Blender：起点贴着中心就插不深）。
 //   · 按住 Ctrl = 这一段拖的是抬高（往外拖 = 往法向那边抬，往里 = 往下压）；松开 Ctrl 接着调插多宽，两样都从当时的值接着走（Blender 插入里 Ctrl 也是调深度）。
 //   · 打数 = 插多宽（长度）。选项（工具条）：各自 / 等宽 / 按边长 / 破口也插 / 沿边滑，同 Blender 的开关；落定后的小窗能改宽度、抬高和这几个开关。
 //   · 键盘起手（I）：只插选中的面。Ctrl+B / Ctrl+Shift+B = 倒角（倒边 / 倒点，tools/bevel.ts；2026-11-28 上岸表第 12 件接上）。
@@ -23,7 +23,6 @@ import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/
 import { startBevel } from "./bevel.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
-const REF_PX = 40;
 type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean; outset: boolean; selectOuter: boolean };
 const flagsOf = (o: Readonly<Record<string, string | number | boolean>>): Flags => ({
   individual: o.individual === true, even: o.even !== false, relative: o.relative === true, boundary: o.boundary !== false, edgeRail: o.edgeRail === true,
@@ -62,7 +61,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const MICRO = pointPositionPerMeterOf(ctx.reader, layer);
   const local = (p: number): Pt3 => ({ x: P[3 * p] / MICRO, y: P[3 * p + 1] / MICRO, z: P[3 * p + 2] / MICRO });
   let c0: Pt3 = { x: 0, y: 0, z: 0 }, n = 0;
-  for (const f of faces) for (const p of view.ringPoints(f)) { c0 = add3(c0, applyM(M, local(p))); n++; }
+  for (const p of new Set(faces.flatMap((f) => view.ringPoints(f)))) { c0 = add3(c0, applyM(M, local(p))); n++; }   // 中心 = 这些面的点各算一次的平均（Blender 选中点的中位点；两张面共用的点不算两次）
   const center = scale3(c0, 1 / Math.max(1, n));
   const ring = view.ringPoints(faces[0]).map(local);
   let nrm: Pt3 = { x: 0, y: 0, z: 0 };
@@ -75,11 +74,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const inward = (anchor: PointerSample, s: PointerSample): number => {
     const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center);
     if (!cs || !wpp) return 0;
-    let d0 = { x: anchor.x - cs.x, y: anchor.y - cs.y };
-    const L0 = hypot(d0.x, d0.y);
-    if (L0 < REF_PX) d0 = L0 > 1e-6 ? { x: d0.x / L0 * REF_PX, y: d0.y / L0 * REF_PX } : { x: REF_PX, y: 0 };
-    const o = { x: anchor.x - d0.x, y: anchor.y - d0.y };
-    return -(hypot(s.x - o.x, s.y - o.y) - hypot(d0.x, d0.y)) * wpp;
+    return (hypot(anchor.x - cs.x, anchor.y - cs.y) - hypot(s.x - cs.x, s.y - cs.y)) * wpp;   // 照 Blender editmesh_inset.cc：(起手离中心 − 离中心) × 每像素多少，对真的中心量
   };
   let thick = 0, depth = 0, tBase = 0, dBase = 0, anchorT = at, anchorD = at, ctrlMode = false, typed: number | null = null, last = at;
   const flip: Partial<Record<"individual" | "boundary" | "outset", true>> = {};   // 拖着时按键翻过来的开关
