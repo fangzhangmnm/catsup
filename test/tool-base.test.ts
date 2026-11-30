@@ -70,7 +70,8 @@ function look(d: Document): string {
   return JSON.stringify(out);
 }
 /** 撤销栈里有几步（撤到头数、再重做回来；锁着时撤销也被拒，先放开锁再数）。 */
-const steps = (d: Document, gate: ((w: string) => string | null) | null = null): number => { d.setWriteLock(null); const n = countSteps(d); d.setWriteLock(gate); return n; };
+// 门不让时放行哪些地方由装门的人交（上岸表第 116 件）：这里的「锁」放行选区和现在在哪一层，清单的内容碰巧和不算改过的地方一样
+const steps = (d: Document, gate: ((w: string) => string | null) | null = null): number => { d.setWriteLock(null); const n = countSteps(d); if (gate) d.setWriteLock(gate, STANDARD_UNSTAMPED); return n; };
 const countSteps = (d: Document): number => { let n = 0; while (d.canUndo()) { d.undo(); n++; } for (let k = 0; k < n; k++) d.redo(); return n; };
 const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
 const ALL = [...TOOLS, ...FREEFORM.tools];   // 底座登记的全部工具（src/interface/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
@@ -163,7 +164,7 @@ describe("工具的底座（第三十八刀）", () => {
   it("③ 锁着时能选、不能移动旋转缩放", () => {
     const d = makeDoc(), r = rig(d);
     const gate = () => "作品锁着";
-    d.setWriteLock(gate);
+    d.setWriteLock(gate, STANDARD_UNSTAMPED);
     const mid = { x: r.top.x, y: r.top.y };   // 顶面的正中
     const s0 = steps(d, gate);
     r.base.setTool("select"); r.base.pointer(r.P("down", mid.x, mid.y)); r.base.pointer(r.P("up", mid.x, mid.y));

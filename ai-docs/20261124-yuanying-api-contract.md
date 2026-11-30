@@ -58,7 +58,7 @@
 | `cancelGesture()` | `cancel` | 取消，回到手势开头 | 原子 |
 | `runGesture(commands)` | `do` | 一口气做完一个手势：开，依次加这几条命令，落定。抛了就取消 | 糖 |
 | `history.undo`、`history.redo` | 历史上的 `undo`、`redo` | 撤销、重做一个手势 | 原子 |
-| `setWriteLock(fn)` | `gate` | 修改门（下面单说） | |
+| `setWriteLock(fn, passes?)` | `setGate` | 修改门（下面单说）。`passes` = 门不让时照样放行的地方，装门的那一层随门交；没交 = 一处都不放行。和「不算改过的地方」是两张各管各的清单（上岸表第 116 件，user 2026-11-30：「对，算成两件」；edited by Claude Fable 5.2） | |
 | `reopenGesture()` | `reopen` | 把历史最上面那个手势重新打开，换参数重跑 | user 问了要不要（1.605）、又问了没有它会影响什么（1.611；回答在总账 2.609：只影响「做完一下之后改刚才那一下的参数」这一类）；没定；document 上还没有这个口。它拼得出来（撤销，开手势，把原来的命令重新加一遍），是糖 |
 
 **命令和手势的差别**

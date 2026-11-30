@@ -14,8 +14,11 @@
 // 戳（_etag / _timestamp）：落定时经核心的 beforeSeal 补写进同一步，一步铸一对；规矩：经核心的 commitGate，落定之前查。
 // 一样东西有哪几张表：不扫全部的表名，记一份「用过的 domain」（只增不减，永远是超集），挨个问 <GUID>/<domain> 在不在 ——
 //   只随 domain 的个数涨，不随东西的个数涨；表只经这里的写和 load 进来，撤销、重做、回到记号带回来的也是用过的 domain。
-// 不算改过的地方（大刀第八刀第 3 节）：构造时按类型给一张清单（unstamped）。一下写算不算改过只有一个判法（unstampedWrite / unstampedTouch
-//   两头同一个前缀比法）：只动了不算改过的地方 = 不换戳；门（gate）不让时，不算改过的写照样能写，算改过的抛 RefusedError；
+// 不算改过的地方（大刀第八刀第 3 节）：构造时按类型给一张清单（unstamped）。一下写算不算改过只有一个判法（writeUnder / unstampedTouch
+//   两头同一个前缀比法）：只动了不算改过的地方 = 不换戳；
+//   门（gate）和「不算改过的地方」是两件没关系的事（上岸表第 116 件，user 2026-11-30：「对，算成两件」；edited by Claude Fable 5.2）：
+//   门不让时放行哪些地方，由装门的人随门交一张清单（setGate 的 passes，样子同 unstamped）；没交 = 一处都不放行。这一层不知道门为什么不让。
+//   门不让、又不在放行清单里的写抛 RefusedError；
 //   撤销、重做那一条落定时记了「改过没有」（核心的 note），门不让时只拦改过的那一条。edited 2026-11-23 by Claude Opus 5.5
 // 落定（第八刀之后的小修第一处）：落定之前的门依次查 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；
 //   「改没改过」只分一次，门里分完记在手上，补写戳的口认交来的是不是同一份清单、是就接着用；补写的口只写戳、交回 note，不拦。
@@ -232,7 +235,8 @@ const INDEX_RULE: Rule = Object.freeze({
   },
 });
 
-/** 一种类型里不算改过的地方：只动了它们不换戳；门不让时它们照样能写。 */
+/** 一种类型里的一批地方（列、JSON 里的路、blob 里的块）。两处用同一个样子、各是各的清单：
+ *  构造时的 unstamped = 不算改过的地方（只动了它们不换戳）；setGate 的 passes = 门不让时照样放行的地方。 */
 export interface UnstampedSpec {
   /** 表里的列："<domain>.<列名>"。 */
   readonly columns?: readonly string[];
@@ -271,10 +275,10 @@ interface Unstamped { readonly columns: ReadonlySet<string>; readonly paths: rea
 const NO_IS: unique symbol = Symbol("no is");
 
 /** 构造时查样子、冻住：交回对外读的那一份和查的那一份。 */
-function makeUnstamped(raw: unknown, types: ReadonlySet<string>): { pub: Readonly<Record<string, UnstampedSpec>>; map: Map<string, Unstamped> } {
+function makeUnstamped(raw: unknown, types: ReadonlySet<string>, who = "AssetWorkpiece: unstamped"): { pub: Readonly<Record<string, UnstampedSpec>>; map: Map<string, Unstamped> } {
   const pub: Record<string, UnstampedSpec> = {}, map = new Map<string, Unstamped>();
   if (raw === undefined) return { pub: Object.freeze(pub), map };
-  const bad: (m: string) => never = (m) => { throw new Error(`AssetWorkpiece: unstamped: ${m}`); };
+  const bad: (m: string) => never = (m) => { throw new Error(`${who}: ${m}`); };
   if (!isPlainObject(raw)) bad("a plain object of type → { columns?, paths?, areas? }");
   for (const t of Object.keys(raw as object)) {
     if (!types.has(t)) bad(`type ${JSON.stringify(t)} is not registered`);
@@ -312,11 +316,12 @@ function makeUnstamped(raw: unknown, types: ReadonlySet<string>): { pub: Readonl
 }
 
 /** 这样东西的类型的清单；这样东西不在、类型没清单 = undefined（= 每一处都算改过）。 */
-function unstampedOf(inner: Inner, guid: unknown): Unstamped | undefined {
+function specOf(inner: Inner, map: ReadonlyMap<string, Unstamped>, guid: unknown): Unstamped | undefined {
   if (typeof guid !== "string") return undefined;
   const d = inner.assets.get(guid) as AssetDoc | undefined;
-  return d ? inner.unstamped.get(d._type) : undefined;
+  return d ? map.get(d._type) : undefined;
 }
+const unstampedOf = (inner: Inner, guid: unknown): Unstamped | undefined => specOf(inner, inner.unstamped, guid);
 /** 完整的地址 = base ++ [mid] ++ sub（mid：键，或者 { by, is }；is 是 NO_IS = 这张清单里的某一项）。有一条清单里的路是它的前缀 = true。 */
 function underPath(paths: readonly (readonly PStep[])[], base: readonly JsonStep[], mid: JsonId | { readonly by: string; readonly is: JsonId | typeof NO_IS }, sub: readonly JsonStep[]): boolean {
   const n = base.length + 1 + sub.length;
@@ -331,8 +336,10 @@ function underPath(paths: readonly (readonly PStep[])[], base: readonly JsonStep
   }
   return false;
 }
-/** 写之前：这一下写算不算改过（不算 = true）。组件交来的 where 照它自己的样子读。 */
-function unstampedWrite(inner: Inner, store: string, where: unknown): boolean {
+/** 写之前：这一下写是不是整个落在一张清单里的地方（是 = true）。组件交来的 where 照它自己的样子读。
+ *  两张清单同一个判法：map 是 inner.unstamped = 这一下写不算改过；map 是门的放行清单 = 门不让也放行。 */
+function writeUnder(inner: Inner, map: ReadonlyMap<string, Unstamped>, store: string, where: unknown): boolean {
+  const unstampedOf = (_: Inner, guid: unknown) => specOf(inner, map, guid);
   // 零个目标的放、删（ids 空、没给 by）什么都不写：一律不算改过，排在别的判断前面；两份 JSON 都一样（insert 总带 by，不在此列）
   if (store === STORES.assets || store === STORES.tableNotes) { const w = where as JsonWriteSite; if (!w.ids.length && w.by === undefined) return true; }
   if (store === STORES.tables) {
@@ -570,6 +577,10 @@ export class AssetWorkpiece {
   readonly #in: Inner;
   readonly #rules: readonly Rule[];
   #gate: ((what: string) => string | null) | null = null;
+  /** 门不让时照样放行的地方（随门一起交的）。 */
+  #passes: ReadonlyMap<string, Unstamped> = new Map();
+  /** 落定时补写戳的那两下正在写：门不问（这一步动过的地方落定之前的门已经照放行清单查过，戳是这一层自己的，不是谁的写）。 */
+  #stamping = false;
   /** 落定之前的门翻译好的那一份，补写戳的口认同一份清单接着用。 */
   #sorted: { readonly ch: Changes; readonly t: AssetChanges } | null = null;
   /** 发布的那一份翻译过的（几个订阅的人拿同一个对象；底盘每次发布交同一个 Changes）。 */
@@ -614,24 +625,25 @@ export class AssetWorkpiece {
     //   不是命令跑出来的一步（直接开的一步）= 没人查过，照这一步开头到现在查。
     wp.commitGate = (ch) => {
       const t = translate(inner, ch);
-      const g = this.#gate, why = g && anyStamped(t) ? g("seal") : null;
+      const g = this.#gate, why = g && this.#anyOutsidePasses(t.assets) ? g("seal") : null;
       if (why !== null) throw new RefusedError("seal", why);
       if (this.gestures.open === null) { const ps = this.#check(t, "step"); if (ps.length) throw new RuleRefusedError(ps); }
       this.#sorted = { ch, t };
     };
-    // 门：写之前先问门，让 = 走；不让 = 这一下不算改过才放行。撤销、重做之前同样先问；不让 = 那一条改过（或者没记）才拦
+    // 门：写之前先问门，让 = 走；不让 = 这一下整个落在放行清单里才放行。撤销、重做之前同样先问；不让 = 那一条动过放行清单外面的地方（或者没记）才拦
     wp.writeHook = (store, where, what) => {
       const g = this.#gate;
-      if (!g) return;
+      if (!g || this.#stamping) return;
       const why = g(what);
-      if (why === null || unstampedWrite(inner, store, where)) return;
+      if (why === null || writeUnder(inner, this.#passes, store, where)) return;
       throw new RefusedError(what, why);
     };
     wp.turnHook = (dir, entry) => {
       const g = this.#gate;
       if (!g) return;
       const why = g(dir);
-      if (why === null || entry.note === false) return;
+      const note = entry.note as EntryNote | undefined;
+      if (why === null || (note !== undefined && !this.#anyOutsidePasses(note.places))) return;
       throw new RefusedError(dir, why);
     };
     // 落定时：改过的、还在的换戳；交回这一步有没有任何东西改过（记在那一条历史上，撤销重做时门看它）
@@ -644,13 +656,24 @@ export class AssetWorkpiece {
       for (const [guid, a] of t.assets) if (a.stamped) { any = true; if (inner.assets.has(guid)) gs.push(guid); }
       // 接在最上面那一条后面的那一笔（第五十八刀丙 2）不许改内容：改了 = 抛（核心退回去）
       if (any && wp.open?.joinsTopHistoryStep) throw new Error(`commit: a step joined to the top history step changed content (${[...t.assets].filter(([, a]) => a.stamped).map(([g]) => g).join(", ")})`);
-      if (!gs.length) return any;
+      // 这一条动过的地方记在它的 note 上；接在最上面那一条后面的一笔 = 并进那一条的 note（核心不换它的 note）
+      const places = new Map<Guid, Places[]>();
+      for (const [guid, a] of t.assets) places.set(guid, [placesOf(a)]);
+      let note: EntryNote = { stamped: any, places };
+      if (wp.open?.joinsTopHistoryStep) {
+        const top = wp.history.peek("undo")?.note as EntryNote | undefined;
+        if (top) { for (const [guid, ps] of places) { const l = top.places.get(guid); if (l) l.push(...ps); else top.places.set(guid, ps); } note = top; }
+      }
+      if (!gs.length) return note;
       const etag = src.mintEtag(), now = src.now();
       if (typeof etag !== "string" || !etag || typeof now !== "string" || !now) throw new Error("sources: mintEtag() and now() return non-empty strings");
       // 一共两条指令：戳一条、时刻一条，各自对着大字典带 sub（大刀第七刀第 1 节「换戳」）
-      inner.assets.put(pass, [], gs, gs.map(() => etag), { sub: ["_etag"] });
-      inner.assets.put(pass, [], gs, gs.map(() => now), { sub: ["_timestamp"] });
-      return any;
+      this.#stamping = true;
+      try {
+        inner.assets.put(pass, [], gs, gs.map(() => etag), { sub: ["_etag"] });
+        inner.assets.put(pass, [], gs, gs.map(() => now), { sub: ["_timestamp"] });
+      } finally { this.#stamping = false; }
+      return note;
     };
     this.reader = Object.freeze(new Reader(inner));
     this.writer = Object.freeze(new Writer(inner));
@@ -701,12 +724,24 @@ export class AssetWorkpiece {
     });
   }
 
-  /** 门：交回原因 = 不让，null = 让。只拦算改过的（写，和改过的那一条历史的撤销重做）。
-   *  它只是问话：不算改过的写也会问到它（先问门、不让才看算不算改过），所以它不许有别的动作。 */
+  /** 门：交回原因 = 不让，null = 让。它只是问话：每一下写、落定、撤销重做都会问到它，所以它不许有别的动作。
+   *  门不让时拦什么：不在放行清单里的写、动过放行清单外面的地方的落定、动过放行清单外面的地方的那一条历史的撤销重做。 */
   get gate(): ((what: string) => string | null) | null { return this.#gate; }
-  set gate(g: ((what: string) => string | null) | null) {
-    if (g !== null && typeof g !== "function") throw new Error("gate is a function or null");
-    this.#gate = g;
+  /** 装门 / 拿掉门（null）。passes = 门不让时照样放行的地方（按类型，样子同 unstamped）；没给 = 一处都不放行。
+   *  和「不算改过的地方」没关系：放行的地方写了照样可以换戳，不算改过的地方门不让时照样被拦（上岸表第 116 件，user 2026-11-30）。 */
+  setGate(g: ((what: string) => string | null) | null, passes?: Readonly<Record<string, UnstampedSpec>>): void {
+    if (g !== null && typeof g !== "function") throw new Error("setGate: the gate is a function or null");
+    if (g === null && passes !== undefined) throw new Error("setGate: passes come with a gate");
+    const map = makeUnstamped(passes, this.#in.types, "setGate: passes").map;
+    this.#gate = g; this.#passes = map;
+  }
+  /** 这些东西动过的地方里，有没有一处不在门的放行清单里（东西不在了 = 没有类型 = 每一处都不在）。 */
+  #anyOutsidePasses(assets: ReadonlyMap<Guid, AssetChange | readonly Places[]>): boolean {
+    for (const [guid, a] of assets) {
+      const u = specOf(this.#in, this.#passes, guid);
+      for (const p of Array.isArray(a) ? (a as readonly Places[]) : [placesOf(a as AssetChange)]) if (outside(u, p)) return true;
+    }
+    return false;
   }
   /** 订阅「变了什么」。每次发布叫一次，交按「东西」排好的那一份（每次发布只翻译一次，几个订阅的人拿到同一个对象）。
    *  空的清单底盘不叫，这里也不叫；订阅的人抛了 = 照旧是底盘的 ListenerError（别人照样叫到）。交回退订的函数。 */
@@ -847,14 +882,36 @@ function translate(inner: Inner, ch: Changes): AssetChanges {
     const x = by.get(guid)!, u = unstampedOf(inner, guid);
     const tables = new Map((x.tables ?? []).sort((p, q) => byStr(p[0], q[0])));
     const tablesAdded = x.added ? Object.freeze(x.added.sort(byStr)) : NO_KINDS, tablesRemoved = x.removed ? Object.freeze(x.removed.sort(byStr)) : NO_KINDS;
-    const counts = (domain: string, cols: readonly string[]) => cols.some((c) => !u || !u.columns.has(`${domain}.${c}`));
-    let stamped = x.notes || tablesAdded.length > 0 || tablesRemoved.length > 0 || (x.json.length > 0 && !unstampedTouch(u, x.json));
-    // 填洞（落定时容器自己做）总是跟着这一步里的删行来的，删行本身就算内容变了；所以这里不用单独看 moved
-    if (!stamped) for (const [domain, t] of tables) if ((t.added.length || t.removed.length || counts(domain, t.columns) || counts(domain, t.columnsAdded) || counts(domain, t.columnsRemoved))) { stamped = true; break; }
-    if (!stamped && x.blob) stamped = x.blob.replaced || !x.blob.areas.length || x.blob.areas.some((ar) => !u || !u.areas.has(ar));
+    const stamped = outside(u, placesOf({ json: x.json, tables, tablesAdded, tablesRemoved, notes: x.notes, blob: x.blob }));
     assets.set(guid, Object.freeze({ json: x.json, tables, tablesAdded, tablesRemoved, notes: x.notes, blob: x.blob, stamped }));
   }
   return Object.freeze({ why: ch.why, assets });
 }
-/** 这一段里有没有任何东西改过。 */
-function anyStamped(t: AssetChanges): boolean { for (const a of t.assets.values()) if (a.stamped) return true; return false; }
+/** 一样东西在一段里动过的地方，只留判「在不在一张清单里」要的那几样（不带行号，只随动过的东西和列涨）。 */
+interface Places {
+  readonly json: readonly JsonTouched[];
+  /** 表的说明变了、加了表、拿掉了表、加了行、删了行：哪张清单都不收。填洞总是跟着删行来的，不用单独看。 */
+  readonly structural: boolean;
+  /** 动过、加了、拿掉的列："<domain>.<列名>"。 */
+  readonly columns: readonly string[];
+  readonly blob: AssetChange["blob"];
+}
+function placesOf(a: Omit<AssetChange, "stamped">): Places {
+  let structural = a.notes || a.tablesAdded.length > 0 || a.tablesRemoved.length > 0;
+  const columns: string[] = [];
+  for (const [domain, t] of a.tables) {
+    if (t.added.length || t.removed.length) structural = true;
+    for (const cs of [t.columns, t.columnsAdded, t.columnsRemoved]) for (const c of cs) columns.push(`${domain}.${c}`);
+  }
+  return { json: a.json, structural, columns, blob: a.blob };
+}
+/** 这样东西动过的地方有没有一处不在清单 u 里（有 = true）。u 没有 = 每一处都不在。「算不算改过」和「门放不放行」都只用这一个判法。 */
+function outside(u: Unstamped | undefined, p: Places): boolean {
+  if (p.structural) return true;
+  if (p.json.length > 0 && !unstampedTouch(u, p.json)) return true;
+  if (p.columns.some((c) => !u || !u.columns.has(c))) return true;
+  return p.blob !== null && (p.blob.replaced || !p.blob.areas.length || p.blob.areas.some((ar) => !u || !u.areas.has(ar)));
+}
+/** 记在一条历史上的（核心的 Entry.note）：这一条有没有东西改过；每样东西动过的地方（门不让时撤销重做照它判放不放行）。
+ *  接在这一条后面的几笔把动过的地方并进来（places 是这个文件自己的，不冻）。 */
+interface EntryNote { readonly stamped: boolean; readonly places: Map<Guid, Places[]> }

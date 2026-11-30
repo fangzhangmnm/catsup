@@ -399,9 +399,9 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     d.runGesture([{ name: "asset.setPropertyValues", args: { guid: S, at: ["root"], ids: ["ref"], values: [A2] } }]);
     assert((d.reader.find(S, []) as AssetDoc)._etag !== s0, "换根 = S 换戳");
   });
-  it("锁着：加 select 列、写 select、写 view_layer 都落得下来；别的照旧被拒", () => {
+  it("锁着（门的放行清单 = 选区和现在在哪一层）：加 select 列、写 select、写 view_layer 都落得下来；别的照旧被拒", () => {
     const d = scene();
-    d.setWriteLock((what) => `locked (${what})`);
+    d.setWriteLock((what) => `locked (${what})`, STANDARD_UNSTAMPED);
     const before = stamps(d);
     d.runGesture([...selectAll, view([P(1)])]);
     eq(stamps(d), before, "落得下来、戳不变");
@@ -423,6 +423,33 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
       assert(e !== null && e.name === "RefusedError", `${what}：被拒（${e?.message}）`);
       eq(look(d), start, `${what}：什么都没变`);
     }
+  });
+  it("门放不放行和算不算改过是两件事（上岸表第 116 件）：没交放行清单 = 不算改过的写也被拒；放行清单里的地方写了照样换戳、撤得回来；别的那一条撤不了", () => {
+    const d = scene();
+    d.runGesture([set(B, "name", "b1")]);   // 门装上之前落定的一条：改了名字
+    // ① 没交放行清单：选区（不算改过的地方）也写不了
+    d.setWriteLock((what) => `locked (${what})`);
+    const s1 = look(d), e1 = threw(() => d.runGesture([...selectAll]));
+    assert(e1 !== null && e1.name === "RefusedError", `没交放行清单：选区也被拒（${e1?.message}）`);
+    eq(look(d), s1, "什么都没变");
+    // ② 放行清单里只有名字：名字（算改过的地方）写得了、换戳；选区不在清单里，被拒
+    d.setWriteLock((what) => `locked (${what})`, { definitions: { paths: [["name"]] } });
+    const before = stamps(d);
+    d.runGesture([set(B, "name", "b2")]);
+    eq(d.reader.find(B, ["name"]), "b2", "放行清单里的地方写得了");
+    assert(stamps(d) !== before, "放行的地方照样换戳（算改过）");
+    const e2 = threw(() => d.runGesture([...selectAll]));
+    assert(e2 !== null && e2.name === "RefusedError", "选区不在这张放行清单里：被拒");
+    // ③ 撤销：只动了放行的地方的那一条撤得了；再往下那一条是门装上之前的，同样只动了名字，也撤得了
+    eq(d.undo(), true, "只动了放行的地方的那一条撤得了");
+    eq(d.reader.find(B, ["name"]), "b1");
+    // ④ 换一张不含名字的放行清单：剩下那一条动的是清单外面的地方，撤不了
+    d.setWriteLock((what) => `locked (${what})`, STANDARD_UNSTAMPED);
+    const e3 = threw(() => d.undo());
+    assert(e3 !== null && e3.name === "RefusedError", "动过放行清单外面的地方的那一条：撤销被拒");
+    eq(d.reader.find(B, ["name"]), "b1", "没动");
+    d.setWriteLock(null);
+    eq(d.undo(), true, "拿掉门之后照常撤");
   });
   it("存了再开：select 列和编辑器场景原样回来", async () => {
     const d = scene();

@@ -116,7 +116,9 @@ export interface Document {
    *  中间抛了 = 回到原来那一步还在最上面的样子，原样往外抛。lastComments() = 新的那一串里最后跑的那条说的。 */
   adjustLastGesture(step: HistoryStepId, commands: readonly Call[]): HistoryStepId | null;
   // ---- 修改门 ----
-  setWriteLock(fn: ((what: string) => string | null) | null): void;
+  /** 装写入的门 / 拿掉（null）。passes = 门不让时照样放行的地方（按类型，样子同 unstamped）；没给 = 一处都不放行。
+   *  哪些地方放行由装门的那一层定，和「不算改过的地方」没关系（上岸表第 116 件，user 2026-11-30）。 */
+  setWriteLock(fn: ((what: string) => string | null) | null, passes?: AssetWorkpieceOptions["unstamped"]): void;
   /** 锁着没有（第六十刀，名字暂定，edited 2026-11-27 by Claude Opus 5.5）：setWriteLock 交了门 = true，交 null = false。
    *  只是问；拦照旧是写入的门、落定的门、撤销重做的门各自拦，不靠问的人。 */
   readonly writeLocked: boolean;
@@ -434,7 +436,7 @@ class Doc implements Document {
   }
 
   // ---- 修改门 ----
-  setWriteLock(fn: ((what: string) => string | null) | null): void { this.#aw.gate = fn; }
+  setWriteLock(fn: ((what: string) => string | null) | null, passes?: AssetWorkpieceOptions["unstamped"]): void { this.#aw.setGate(fn, passes); }
   get writeLocked(): boolean { return this.#aw.gate !== null; }
 
   // ---- 读 ----

@@ -137,7 +137,8 @@ export declare class RuleRefusedError extends Error {
 /** 乙 5（第五十八刀）：「这一列指着同一样东西里的哪张表」只在这一处说——行号列（type index）交回它声明的那种图元（of），别的列交回 null。
  *  落定前的规矩、写成字节的那一头、填洞都问它。 */
 export declare function rowNumberTarget(spec: ColumnSpec): string | null;
-/** 一种类型里不算改过的地方：只动了它们不换戳；门不让时它们照样能写。 */
+/** 一种类型里的一批地方（列、JSON 里的路、blob 里的块）。两处用同一个样子、各是各的清单：
+ *  构造时的 unstamped = 不算改过的地方（只动了它们不换戳）；setGate 的 passes = 门不让时照样放行的地方。 */
 export interface UnstampedSpec {
     /** 表里的列："<domain>.<列名>"。 */
     readonly columns?: readonly string[];
@@ -177,10 +178,12 @@ export declare class AssetWorkpiece {
     /** 按类型：不算改过的地方（构造时给的那一份，冻住的）。 */
     readonly unstamped: Readonly<Record<string, UnstampedSpec>>;
     constructor(opts: AssetWorkpieceOptions);
-    /** 门：交回原因 = 不让，null = 让。只拦算改过的（写，和改过的那一条历史的撤销重做）。
-     *  它只是问话：不算改过的写也会问到它（先问门、不让才看算不算改过），所以它不许有别的动作。 */
+    /** 门：交回原因 = 不让，null = 让。它只是问话：每一下写、落定、撤销重做都会问到它，所以它不许有别的动作。
+     *  门不让时拦什么：不在放行清单里的写、动过放行清单外面的地方的落定、动过放行清单外面的地方的那一条历史的撤销重做。 */
     get gate(): ((what: string) => string | null) | null;
-    set gate(g: ((what: string) => string | null) | null);
+    /** 装门 / 拿掉门（null）。passes = 门不让时照样放行的地方（按类型，样子同 unstamped）；没给 = 一处都不放行。
+     *  和「不算改过的地方」没关系：放行的地方写了照样可以换戳，不算改过的地方门不让时照样被拦（上岸表第 116 件，user 2026-11-30）。 */
+    setGate(g: ((what: string) => string | null) | null, passes?: Readonly<Record<string, UnstampedSpec>>): void;
     /** 订阅「变了什么」。每次发布叫一次，交按「东西」排好的那一份（每次发布只翻译一次，几个订阅的人拿到同一个对象）。
      *  空的清单底盘不叫，这里也不叫；订阅的人抛了 = 照旧是底盘的 ListenerError（别人照样叫到）。交回退订的函数。 */
     onChanges(fn: (c: AssetChanges) => void): () => void;
