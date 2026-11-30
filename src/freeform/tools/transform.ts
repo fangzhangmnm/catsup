@@ -208,15 +208,17 @@ function makeTool(kind: Kind): Tool {
       //   轨道 = 每个被挪的点连出去、另一头不在被挪的点里的边。拖出方向的第一帧挑轨：主点（离按下处最近的）挑屏幕上和拖的方向最像的那条，
       //   别的点挑世界里方向和主点那条最像的；之后不换轨。拖的量换成沿主点那条轨的比例 t ∈ [0, 1]，每个点沿自己那条走同样的 t；没有轨的点不动。
       //   打数 = t（0 到 1）。沿边滑不带软选择（Blender 的滑动也不带）。
-      const slide = kind === "move" && ctx.config.options.slide === true && !ctx.grip ? (() => {
+      //   开没开每一帧读（UX 表第 3 件，2026-11-30）：手势里按 G（Blender G G）= 底座把 slide 空心地改成这一下开，补一帧就换过来，手势完了复原；轨道在按下时备好。
+      const rails = kind === "move" && !ctx.grip ? (() => {
         const view = meshViewOf(ctx.reader, layer);
         if (!view) return null;
         const wp = (o: number) => { const q = view.pointAt(o); return apply(M, { x: q[0], y: q[1], z: q[2] }); };
         const rails = rows.map((p) => view.edgesOfPoint(p).map((e) => { const [a, b] = view.edgePoints(e); return a === p ? b : a; }).filter((o, i, xs) => !moving.has(o) && xs.indexOf(o) === i).map((o) => ({ o, w: wp(o) })));
         return { rails, pick: null as (Pt3 | null)[] | null };
       })() : null;
+      const slideOn = (c: ToolCtx): boolean => rails !== null && c.config.options.slide === true;
       const slideCalls = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
-        const S = slide!, q0 = s.pf.project?.(baseW[prim], s.vp), ds = { x: s.x - at.x, y: s.y - at.y };
+        const S = rails!, q0 = s.pf.project?.(baseW[prim], s.vp), ds = { x: s.x - at.x, y: s.y - at.y };
         if (!q0) return null;
         if (!S.pick) {
           if (hypot(ds.x, ds.y) < 2 && typed === null) { c.hint("沿边滑：往要滑的方向拖"); return null; }
@@ -236,10 +238,10 @@ function makeTool(kind: Kind): Tool {
         return [...adopt, { name: "mesh.movePoints", args: { guid: layer, points: [...rows], meters: xyz } }];
       };
       const g: ToolGesture = {
-        label: slide ? "沿边滑" : verb,
-        frame(c, s) { last = s; if (slide) return slideCalls(c, { ...s, ...fine.at(s) }, null); softFrame(c); return callsFor(solve(c, s, null), c); },
+        label: rails && ctx.config.options.slide === true ? "沿边滑" : verb,
+        frame(c, s) { last = s; if (slideOn(c)) return slideCalls(c, { ...s, ...fine.at(s) }, null); softFrame(c); return callsFor(solve(c, s, null), c); },
         typed(c, text) {
-          const v = parseQuantity(text, { q: slide ? "factor" : kind === "move" ? "length" : kind === "rotate" ? "angle" : "factor" });
+          const slide = slideOn(c), v = parseQuantity(text, { q: slide ? "factor" : kind === "move" ? "length" : kind === "rotate" ? "angle" : "factor" });
           if (slide) { if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return slideCalls(c, last, null); } return slideCalls(c, last, v); }
           softFrame(c);
           if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return callsFor(solve(c, last, null), c); }

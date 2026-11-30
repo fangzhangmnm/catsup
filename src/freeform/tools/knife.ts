@@ -4,7 +4,7 @@
 //   · 点一下（笔：重按）= 下一个刀点：点在点上 = 那个点；点在边上 = 边上那一处（离两头太近 = 那一头）；点在面上 = 面里那一点。只认这一层自己的、没锁的。
 //   · 两个刀点之间：沿屏幕上连着两点的那条直线，穿过相连的面一张一张走过去（每过一条边落一个刀点）；走不通（中间断开了、两点不在相连的面上）= 这一下不算，提示行说。
 //     Blender 是在屏幕上找这条直线碰到的所有看得见的边（可以跨过不相连的几块）；我们只沿相连的面走。
-//   · 收刀：回车 = 落刀；Esc / 右键 = 全部不要（Blender 同）；笔抬起来 = 落刀（笔的语法：轻按找、重按落、抬笔收，同老页面的刀）。
+//   · 收刀：回车 / 再点一下最后那个刀点 / 笔抬起来 = 落刀；Esc / 右键 = 全部不要（Blender 同）。前三样是底座的全局规则（UX 表第 3 件），这里不写。
 //   · 预演：已经下的刀点切好的样子；光标那一处标一个点、从上一个刀点画一条线。
 //   · 没搬的：吸到中点 / 按角度吸（Blender 的 Ctrl / C）、切穿（Z）、E 另起一刀、只切选中的。
 // 环切（Ctrl+R）：光标下面那条边（点在面上 = 这张面里离光标最近的那条边）走出来的那一圈预演出来，点一下 = 切；切完小窗里改几刀、滑多少、平滑度（Blender 切完马上跟着鼠标滑，我们放进小窗）。
@@ -159,12 +159,12 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       c.guides(h ? [{ a: applyM(M, toPt(last.stop.local)), b: applyM(M, toPt(h.local)), axis: null }] : []);
       const net = netOf(V, M, Minv, placed);
       cuts = net ? net.edges.length : 0;
-      c.hint(`切割：${placed.length} 个刀点；接着点下一个（笔：重按），回车 = 落刀（笔：抬起），Esc / 右键 = 不要`);
+      c.hint(`切割：${placed.length} 个刀点；接着点下一个（笔：重按），再点最后那个点 / 回车 = 落刀（笔：抬起），Esc / 右键 = 不要`);
       if (!net) return null;
       const verts = net.verts.map((v): Record<string, number | number[]> => ("point" in v ? { point: v.point } : "edge" in v ? { edge: v.edge, t: v.t } : { face: v.face, at: [v.at[0], v.at[1], v.at[2]] }));
       return [{ name: "mesh.knife", args: { guid: layer, verts, edges: net.edges.map((e) => ({ a: e.a, b: e.b, face: e.face })) } }];
     },
-    lift(_c, s) { return s.device !== "pen"; },   // 笔抬起来 = 收刀；鼠标、手指等下一下
+    lift() { return true; },   // 等下一下（笔抬起 = 落刀，底座管）
     press(c, s) {
       const V = view(c);
       if (!V) return;

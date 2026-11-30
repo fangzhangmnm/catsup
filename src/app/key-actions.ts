@@ -224,9 +224,10 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
       }
       const pk = /^pick\.(solo|toggle):(verts|edges|faces)$/.exec(a);
       if (pk) return pick(pk[2] as PickKind, pk[1] as "solo" | "toggle");
-      if (a === "move.slideToggle") {
-        const all = wb.get(TOOL_OPTIONS_KEY, scene), on = optionRow("move", all).slide === true, n = withOption(all, "move", "slide", !on);
-        if (n) { wb.set(TOOL_OPTIONS_KEY, n, scene); d.say(on ? "不沿边滑了" : "这一次沿边滑"); d.refresh(); }
+      if (a === "move.slideToggle") {   // 手势里按 G（Blender G G）= 这一下沿边滑：空心，只管这一下，手势完了复原（底座 setOption 判；UX 表第 3 件，原上岸表第 120 件第 ②条）
+        const on = (base.state.once?.options.slide ?? optionRow("move", wb.get(TOOL_OPTIONS_KEY, scene)).slide) === true;
+        base.setOption("move", "slide", !on);
+        d.say(on ? "这一下不沿边滑" : "这一下沿边滑");
         return true;
       }
       if (gesture) return false;   // 下面的都是动作外的

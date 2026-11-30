@@ -78,7 +78,7 @@ const wb = openWorkbench(WORKBENCH_KEYS);
 const TOOLS = [...BASE_TOOLS, ...FREEFORM.tools];   // 底座的工具 + 自由建模模块交出来的（大刀第四十七刀第 ④ 步）
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
 const snap = openSnapCache(doc, "Snap");   // 吸附对象照名字拿（自由建模的注册单登的；大刀第四十七刀）
-const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, context: SELECT_TOOL.context, snapLock: () => wb.get(SNAP_LOCK, SCENE), options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
+const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, context: SELECT_TOOL.context, snapLock: () => wb.get(SNAP_LOCK, SCENE), setSnapLock: (on) => wb.set(SNAP_LOCK, on, SCENE), options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
 base.setTool(wb.get(TOOL, SCENE));
 
 // ---------- 相机：工作台的值 → 照出来的 OrbitCamera ----------
@@ -399,18 +399,20 @@ function viewColumnPart(): UiPart {
   const col = mountViewColumn(document.getElementById("viewGizmo")!, {
     camera: liveCam, camAct, vp: () => vp,
     zoomTap: () => { keyActions.zoom(anySelected()); },
-    snapOn: () => wb.get(SNAP_LOCK, SCENE),
-    setSnap: (on) => wb.set(SNAP_LOCK, on, SCENE),
+    snapOn: () => base.snapNow(),
+    snapOnce: () => base.state.once?.snap != null,
+    setSnap: (on) => base.setSnap(on),   // 手势外 = 实心（写工作台），手势中 = 空心（只管这一下）；底座判（UX 表第 3 件）
   });
-  const wc = wb.cursor();
+  const wc = wb.cursor(), tc = base.cursor();
   return {
     sync() {
-      const w = wc.take();
+      const w = wc.take(), f = tc.take();
+      if (f?.has("once")) col.renderSnap();
       if (!w) return;
       if (w.includes(`editor_camera@${SCENE}`)) col.renderCamera();
       if (w.includes(`snap_lock@${SCENE}`)) col.renderSnap();
     },
-    close() { wc.close(); },
+    close() { wc.close(); tc.close(); },
   };
 }
 

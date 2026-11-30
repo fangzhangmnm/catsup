@@ -35,7 +35,11 @@ export interface ViewColumnHost {
   vp(): Viewport;
   /** 点放大镜：有选区缩放到选区，没有缩放到全部。 */
   zoomTap(): void;
+  /** 这一刻吸不吸（手势中改过的照空心那一份）。 */
   snapOn(): boolean;
+  /** 这一刻的吸附是不是手势中改的、只管这一下（空心；UX 表第 3 件）。 */
+  snapOnce(): boolean;
+  /** 点锁钮：手势外 = 常驻，手势中 = 只管这一下（宿主转给底座判）。 */
   setSnap(on: boolean): void;
 }
 export interface ViewColumn { renderCamera(): void; renderSnap(): void; }
@@ -169,10 +173,11 @@ export function mountViewColumn(root: HTMLElement, host: ViewColumnHost): ViewCo
   };
   svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
 
-  // ---------- 吸附锁钮：亮 = 开；角上的小锁跟着开 / 关 ----------
+  // ---------- 吸附锁钮：亮 = 开（常驻）；空心框 = 只管这一下；角上的小锁跟着开 / 关 ----------
   const renderSnap = (): void => {
-    const on = host.snapOn();
-    snapBtn.classList.toggle("on", on);
+    const on = host.snapOn(), once = host.snapOnce();
+    snapBtn.classList.toggle("on", on && !once);   // 常驻的 = 实心；手势中改的 = 空心框（.once，和工具栏借来的那把同一个样子），小锁照这一下开不开
+    snapBtn.classList.toggle("once", once);
     const lk = snapBtn.querySelector(".gizmo-snaplock") as HTMLElement, want = on ? "lock" : "unlock";
     if (lk.dataset.icon !== want) { lk.dataset.icon = want; lk.innerHTML = iconHtml(want); }
   };
