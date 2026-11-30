@@ -12,7 +12,7 @@ import type { CommandRegistry } from "../document-model/command-registry/index.t
 import type { Tool } from "../interface/tools/tool.ts";
 import { FREEFORM_REGISTRATION } from "./commands.ts";
 import type { Rule } from "../document-model/asset-workpiece/index.ts";
-import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL } from "./tools/transform.ts";
+import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, TRANSFORM_TOOL } from "./tools/transform.ts";
 import { ERASE_TOOL } from "./tools/erase.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
 import { INSET_TOOL } from "./tools/inset.ts";
@@ -35,7 +35,7 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],
   }),
-  tools: Object.freeze([MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL] as Tool[]),
+  tools: Object.freeze([TRANSFORM_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL] as Tool[]),
   contextMenu: freeformContextMenu,
   shelf: FREEFORM_MENU_SHELF,
 });

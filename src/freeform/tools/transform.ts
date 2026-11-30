@@ -20,12 +20,16 @@
 //   · 操纵手柄（大刀第四十二刀；底座管，handles.ts）：按在把手上 = ctx.grip——不拾取、动选区，抓的点 = 选区中心；
 //     锁的先后照老的：X / Y / Z 键的锁 > 这一下按着的把手（那根轴 / 那个面）> 不锁；中心把手 = 这把工具的默认做法（移动 = 随手拖、旋转 = 绕视线、缩放 = 等比）。
 //     三把都接上（第 4 步移动、第 5 步旋转 / 缩放）；量法和不按把手时一样，只是锁换成了把手给的那根轴 / 那个面。
+//   · 变换（2026-11-30，Claude Opus 5.5；user 11-30「把移动旋转缩放三个按钮sunset，换成一个transform，然后这个不应该是双击才弹gizmos, 而是有选择的时候就弹」；
+//     手势基座讨论 11-30 拍的「选变换是框，变换本来就没法挪，tweak是挪」）：工具栏上只有变换这一格，三家把手合租（handles.ts「变换」那一家），有选区就挂着；
+//     按在把手上 = 照把手的 op 做移动 / 旋转 / 缩放（同一份 startXform）；别的按法 = 交给「选」（点 = 选、拖 = 框选）。移动 / 旋转 / 缩放三把工具留着，只给 G / R / S 键盘起手借。
+//   · 打数里的阵列（user 11-30「*3 /3 sketchup阵列 xyz走blender」）：认出 *N、N*、/N，复制图元的命令还没有，提示一句、照没打数做（上岸表 / UX 表记账）。X / Y / Z 照旧是锁轴。
 import type { Call } from "../../document-model/undo/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
 import { areaSelectGesture } from "../../interface/tools/area-select.ts";
-import { preselectHit, selectFirstGesture } from "../../interface/tools/select.ts";
+import { SELECT_TOOL, preselectHit, selectFirstGesture } from "../../interface/tools/select.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
@@ -74,16 +78,39 @@ function keysOf(kind: Kind): ToolKeys {
   return { point: el, edge: el, face: el, part: [{ keys: "点", does: "选这个部件" }], none: [{ keys: "拖", does: `有选区 = ${v}选区，没有 = 框选` }] };
 }
 
+/** 阵列的写法（SketchUp：*3、3*、/3）：认出来 = 交回 true（复制图元的命令还没有）。 */
+const ARRAY_TYPED = /^\s*(?:[*×]\s*\d+|\d+\s*[*×]|\/\s*\d+)\s*$/;
+
 function makeTool(kind: Kind): Tool {
   return {
     id: kind,
     keys: keysOf(kind),
     handles: { family: kind, gizmo: freeformGizmo },   // 第四十七刀「甲」：原点和三根轴由工具交（读网格那一半在 handle-gizmo.ts）
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：按下去会动的那一样（这一层的图元）或者交给「选」的那一样（别的部件），都照「选」亮
-    begin(ctx, at) { return start(ctx, at, false); },
-    beginAtCursor(ctx, at) { return start(ctx, at, true); },   // 键盘起手（第四十一刀）：只动选区（老的 startModal：没选区 = 起不了），起点 = 光标
+    begin(ctx, at) { return startXform(kind, ctx, at, false); },
+    beginAtCursor(ctx, at) { return startXform(kind, ctx, at, true); },   // 键盘起手（第四十一刀）：只动选区（老的 startModal：没选区 = 起不了），起点 = 光标
   };
-  function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture | null {
+}
+
+/** 变换（见文件头）：按在把手上 = 把手的 op；别的 = 交给「选」。 */
+const TRANSFORM_KEYS: ToolKeys = (() => {
+  const el = [{ keys: "点", does: "选它" }, { keys: "拖", does: "框选" }, { keys: "拖手柄", does: "挪 / 转 / 缩" }];
+  return { point: el, edge: el, face: el, part: [{ keys: "点", does: "选这个部件" }], none: [{ keys: "拖", does: "框选" }, { keys: "拖手柄", does: "挪 / 转 / 缩" }] };
+})();
+export const TRANSFORM_TOOL: Tool = {
+  id: "transform",
+  keys: TRANSFORM_KEYS,
+  handles: { family: "transform", gizmo: freeformGizmo },
+  hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
+  begin(ctx, at) {
+    const op = ctx.grip?.op;
+    if (op) return startXform(op, ctx, at, false);
+    const g = SELECT_TOOL.begin(ctx, at);
+    return g ? { ...g, selecting: true } : null;
+  },
+};
+
+function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture | null {
       const G = layerGeom(ctx);
       if (!G) { ctx.hint("这一层不是自由建模的几何"); return null; }
       const { layer, M } = G, sel = ctx.selection, hit = keyboard || ctx.grip ? null : ctx.pick(at);   // 按在把手上 = 动选区（手柄下面压着别的东西也不换目标）
@@ -257,7 +284,14 @@ function makeTool(kind: Kind): Tool {
           return callsFor(solve(c, last, v), c);
         },
       };
-      return g;
-  }
+      return {
+        ...g,
+        typed(c, text) {
+          if (!ARRAY_TYPED.test(text)) return g.typed!(c, text);
+          const calls = g.frame(c, last);
+          c.hint("阵列（*N、/N）要复制点边面的命令，还没做；这一下照没打数做");
+          return calls;
+        },
+      };
 }
 export const MOVE_TOOL = makeTool("move"), ROTATE_TOOL = makeTool("rotate"), SCALE_TOOL = makeTool("scale");

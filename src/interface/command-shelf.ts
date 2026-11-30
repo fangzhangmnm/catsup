@@ -33,7 +33,7 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   T("mesh.extrudeRegion", "挤出", "src/freeform/tools/extrude.ts"),
   { command: "mesh.extrudeFaces", surface: "工具条", path: "工具栏 › 挤出 › 工具条的挤法「各自的面」", file: "src/freeform/tools/extrude.ts" },
   T("mesh.transformPoints", "移动 / 旋转 / 缩放", "src/freeform/tools/transform.ts"),
-  { command: "mesh.movePoints", surface: "工具条", path: "工具栏 › 移动 / 旋转 / 缩放 › 工具条的「软选择」", file: "src/freeform/tools/transform.ts" },
+  { command: "mesh.movePoints", surface: "工具条", path: "工具栏 › 变换 › 工具条的「软选择」", file: "src/freeform/tools/transform.ts" },
   T("mesh.knife", "刀", "src/freeform/tools/knife.ts"),
   T("mesh.deleteElements", "删除", "src/freeform/tools/erase.ts"),
   T("mesh.insetFaces", "插入/倒角", "src/freeform/tools/inset.ts"),

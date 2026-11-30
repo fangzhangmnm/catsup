@@ -37,6 +37,8 @@
 //   · 点和拖：输入抽象层分好的（at.motion）。键盘起手的不算。
 //   · 点在把手上，或者手柄开着时点在选区上 = 取消这一下、换朝向；没开时点在选区上（隔过连击窗口，紧跟着的第二下不算 = 要和双击分开，user 10-30）、
 //     HANDLES_ON_TAP 那台设备是真 = 取消这一下、出手柄；别的点 = 照常落定、收起手柄。拖 = 照常；按在把手上拖 = ctx.grip 带着那根轴 / 那个面。
+//   · 变换那一家（2026-11-30，user 11-30「这个不应该是双击才弹gizmos, 而是有选择的时候就弹」）：有选区就挂着，不看 show、不写 show；
+//     点在把手上 = 换朝向，别的点、拖照「选」落定（工具自己交给「选」）。
 //   · state.handles 是算出来的数据：底座开一本文档的账，页面来取账（cursor().take）或者读 state 时，先看文档的账和 handles 那组选项变没变，
 //     有变才重算（撤销、重做、小窗改值、工作台在外面改都这样接住）；写的时候什么都不做。拖着的时候轴是按下那一刻的、原点跟着预演走。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -121,6 +123,8 @@ export interface ToolBase {
 
 const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "keys", "guides", "after", "handles", "area", "preselect", "selectionWindow", "once"];
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
+/** 这一家的手柄开不开看 show：变换那一家有选区就挂着（见文件头）。 */
+const shownBy = (fam: HandleFamily, show: OptionValue | undefined): boolean => fam === "transform" || show === true;
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
 
 /** 有手柄的工具按下的这一下：哪一家、按下时手柄开没开、按在选区上没有、是不是紧跟着上一下的第二下、是点不是拖、按下那一刻的轴。 */
@@ -231,7 +235,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const handlesNow = (): HandleFrame | null => {
     if (g?.keyed) return null;
     const th = tools.get(using())?.handles, ho = handleOpts();
-    if (!th || !ho.show) return null;
+    if (!th || !shownBy(th.family, ho.show)) return null;
     const giz = th.gizmo(ctxOf(), String(ho.orient) as Orient);
     if (!giz) return null;
     return { family: th.family, origin: giz.origin, axes: g?.tap?.axes ?? giz.axes, hot: g ? (g.grip?.id ?? null) : hot };
@@ -255,7 +259,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const hoverHandles = (at: PointerSample): void => {
     const th = tools.get(st.tool)!.handles;
     if (!th) return;
-    const ho = handleOpts(), giz = ho.show ? th.gizmo(ctxOf(), String(ho.orient) as Orient) : null;
+    const ho = handleOpts(), giz = shownBy(th.family, ho.show) ? th.gizmo(ctxOf(), String(ho.orient) as Orient) : null;
     const h = giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y)?.id ?? null : null;
     if (h !== hot) { hot = h; hDirty = true; }
   };
@@ -318,13 +322,13 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const tool = tools.get(st.tool)!, th = tool.handles;
     let grip: Grip | null = null, tap: TapRec | null = null;
     if (th) {   // 有手柄的工具：按在哪个把手上、按在选区上没有、是不是紧跟着上一下的第二下（连击窗口 = 手感表那一种指针的）
-      const c0 = ctxOf(null), ho = handleOpts(), giz = ho.show ? th.gizmo(c0, String(ho.orient) as Orient) : null;
+      const c0 = ctxOf(null), ho = handleOpts(), giz = shownBy(th.family, ho.show) ? th.gizmo(c0, String(ho.orient) as Orient) : null;
       if (giz) grip = gripAt(giz, th.family, at.pf, at.vp, at.x, at.y);
       tap = { fam: th.family, shown: giz !== null, onSel: !grip && onSelection(c0, at), follow: at.clicks > 1, tapped: at.motion === "tap", axes: giz?.axes ?? null };
     }
     const gesture = tool.begin(ctxOf(grip), at);
     flushMarks();
-    if (!gesture) { if (tap) setHandle("show", false); return; }   // 起不了（没选区、点在别处）= 收起
+    if (!gesture) { if (tap && tap.fam !== "transform") setHandle("show", false); return; }   // 起不了（没选区、点在别处）= 收起
     openGesture(gesture, tool.id, at, false, grip, tap);
   };
   /** 有手柄的工具点了一下（没拖）：点在把手上 / 手柄开着点在选区上 = 取消这一下、换朝向；没开点在选区上 = 取消这一下、出手柄；别的 = 照常落定、收起。 */
@@ -377,7 +381,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 抬起：不写 lift = 落定（老路）；lift 交 true = 等下一下。 */
   const lift = (at: PointerSample): void => {
     if (!g) return;
-    if (g.tap?.tapped && !g.waiting) { if (!g.gesture.selecting) { tapped(at); return; } setHandle("show", false); }   // 有手柄的工具点了一下；交给「选」的那一下 = 收起手柄、照「选」落定
+    if (g.tap?.tapped && !g.waiting) {
+      if (g.tap.fam === "transform") { if (g.grip) { tapped(at); return; } }   // 变换：点在把手上 = 换朝向；别的点照「选」落定，手柄跟着选区
+      else { if (!g.gesture.selecting) { tapped(at); return; } setHandle("show", false); }
+    }   // 有手柄的工具点了一下；交给「选」的那一下 = 收起手柄、照「选」落定
     g.last = at;
     const gs = g.gesture;
     let more = false;

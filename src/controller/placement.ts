@@ -36,7 +36,8 @@ export const RAIL_FIXED_FLYOUTS: Readonly<Partial<Record<ModeId, Partial<Record<
 };
 export const RAIL_FIXED: Readonly<Partial<Record<ModeId, readonly Tool[]>>> = {
   // create = 拉出（FM182；user 10-28 夜「拉出放到推拉上面」）；删除 / 插入倒角搬进下面的折叠组（「删除，插入倒角也折叠」）
-  freeform: ["select", "create", "pp", "move", "rotate", "scale", "knife"],
+  // 2026-11-30（user「把移动旋转缩放三个按钮sunset，换成一个transform」）：移动 / 旋转 / 缩放三格换成变换一格（三家把手合租）；三把工具留给 G / R / S 键盘起手借
+  freeform: ["select", "create", "pp", "transform", "knife"],
   paint: ["paintPen", "paintEraser", "eyedrop", "paintBucket"],   // 画画（贴图主线 1-7）：笔、橡皮、吸管；油漆桶（2026-11-13）
   object: ["select", "transform", "move", "rotate", "scale"],   // 摆放（空物体，第 1 版第五节第 3 条）：选、变换（主工具）、移动 / 旋转 / 缩放；要几何的工具不在这个工作台里
   verify: ["walk", "select", "transform", "tape"],   // 2026-10-30 user「验证的移动旋转收第一个...量角器 圆规 座标架收第二个...」「然后变换也归验证的tools，常驻，放移动旋转那一家」
@@ -53,7 +54,7 @@ export interface RailFold {
   readonly after?: Tool;
 }
 export const RAIL_FIXED_FOLD: Readonly<Partial<Record<ModeId, readonly RailFold[]>>> = {
-  freeform: [{ pool: ["erase", "offset", "transform", "brushGrab"], budget: 3 }],
+  freeform: [{ pool: ["erase", "offset", "brushGrab"], budget: 3 }],
   verify: [{ pool: ["move", "rotate"], budget: 2, after: "transform" }, { pool: ["protractor", "compass", "axes"], budget: 2, after: "tape" }],   // 变换（三家把手一起，2026-10-30 user「7也做」；gizmo 设计稿 §6「留成单独的工具…自由建模左柱要不要加它 user 定」→ 先放折叠组）   // 笔刷 ▾ 也在折叠组里（user「算是自动折叠的不是常驻的」）
 };
 /** 同一把工具在某个工作台里另起的名字（user 10-27「要不要在自由建模工作台里显示成「拉」 可以」「或者叫挤出也行，更标准」；插入那一格合租倒角，user 10-28「3插入倒角」）。 */
