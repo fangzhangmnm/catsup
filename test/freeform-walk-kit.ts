@@ -37,6 +37,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.dissolveLimited", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.deleteElements", "mesh.deleteElements", "mesh.flipFaces", "mesh.flipFaces", "mesh.collapseEdges", "mesh.dissolveDegenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
     "mesh.selectLoop", "mesh.selectLoop", "mesh.selectMore", "mesh.selectLess", "mesh.movePoints",   // 2026-11-28（第 14 件剩下的：选成环、扩选、软选择挪点）
     "mesh.selectLinked",   // 2026-11-29：L / Shift+L 选连着的一块
+    "mesh.selectShortestPath", "mesh.selectSimilar", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectSharpEdges", "mesh.selectRandom", "mesh.selectMirror",   // 2026-11-30：键表「选」那一节欠的几样
     "mesh.extrudeFaces",   // 2026-11-29：挤出各自的面（挤出区域多带的翻法向 / 流形 / 等厚在它自己那一格里派生）
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
@@ -74,6 +75,13 @@ export function meshCall(d: Document, rnd: () => number): Call {
     }
     case "mesh.selectMore": case "mesh.selectLess": return { name, args: { guid: g, ...(rnd() < 0.3 ? { faceStep: false } : {}) } };
     case "mesh.selectLinked": { const which = pick(["point", "edge", "face"]); return { name, args: { guid: g, [which]: row(which), ...(rnd() < 0.3 ? { deselect: wild ? "yes" : true } : {}) } }; }
+    case "mesh.selectShortestPath": { const k = pick(["point", "edge", "face"]); return { name, args: { guid: g, kind: wild ? "teapot" : k, from: row(k), to: row(k), ...(rnd() < 0.3 ? { faceStep: true } : {}), ...(rnd() < 0.3 ? { topologyDistance: true } : {}), ...(rnd() < 0.3 ? { fill: true } : {}), ...(rnd() < 0.2 ? { skip: 1, nth: pick([1, 2]), offset: pick([0, 1, -1]) } : {}) } }; }
+    case "mesh.selectSimilar": return { name, args: { guid: g, type: wild ? "teapot" : pick(["pointNormal", "pointFaces", "pointEdges", "edgeLength", "edgeDirection", "edgeFaces", "edgeFaceAngle", "edgeSeam", "edgeSharp", "faceMaterial", "faceArea", "faceSides", "facePerimeter", "faceNormal", "faceCoplanar"]), ...(rnd() < 0.4 ? { compare: pick(["equal", "greater", "less"]) } : {}), ...(rnd() < 0.4 ? { threshold: pick([0, 0.01, 0.1, 0.5]) } : {}) } };
+    case "mesh.selectNonManifold": return { name, args: { guid: g, ...(rnd() < 0.4 ? { extend: false } : {}), ...(rnd() < 0.3 ? { verts: false } : {}), ...(rnd() < 0.3 ? { boundary: false } : {}) } };
+    case "mesh.selectNth": { const k = pick(["point", "edge", "face", "none"]); return { name, args: { guid: g, ...(k === "none" ? {} : rnd() < 0.5 ? { [k]: row(k) } : { kind: k }), ...(rnd() < 0.4 ? { skip: wild ? 0 : pick([1, 2]), nth: pick([1, 2]), offset: pick([0, 1, 3]) } : {}) } }; }
+    case "mesh.selectSharpEdges": return { name, args: { guid: g, ...(rnd() < 0.5 ? { sharpness: wild ? -1 : rnd() * Math.PI } : {}) } };
+    case "mesh.selectRandom": return { name, args: { guid: g, kind: pick(["point", "edge", "face"]), ...(rnd() < 0.5 ? { ratio: wild ? 2 : rnd() } : {}), ...(rnd() < 0.5 ? { seed: Math.floor(rnd() * 100) } : {}), ...(rnd() < 0.3 ? { deselect: true } : {}) } };
+    case "mesh.selectMirror": return { name, args: { guid: g, ...(rnd() < 0.5 ? { axes: wild ? "xx" : pick(["x", "y", "z", "xy", "xyz"]) } : {}), ...(rnd() < 0.4 ? { extend: true } : {}) } };
     case "mesh.movePoints": {
       const pts = uniq(rows("point", 6)), xyz = pts.flatMap(() => v3(4));
       return { name, args: { guid: g, points: pts, meters: wild ? xyz.slice(1) : xyz } };
