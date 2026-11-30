@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-116 icons · 提取自家族图标库 `../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+119 icons · 提取自家族图标库 `../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`sharpen`、`compass`、`liquify`、`rotated-rectangle`、`push-pull`、`eraser-weld`、`eraser-soft`、`protractor`、`fill-hole`、`knife`、`walk`、`select-vertex`、`select-edge`、`select-face`、`brush-inflate`、`brush-flatten`、`poly-build`、`loop-cut`、`bevel`、`edge-mark`、`select-linked`、`select-loop`、`select-ring`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`zoom`、`one-to-one`、`xray`、`snap-element`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`sharpen`、`compass`、`liquify`、`rotated-rectangle`、`push-pull`、`eraser-weld`、`eraser-soft`、`protractor`、`fill-hole`、`knife`、`walk`、`select-vertex`、`select-edge`、`select-face`、`brush-inflate`、`brush-flatten`、`poly-build`、`loop-cut`、`bevel`、`edge-mark`、`inset`、`extrude`、`transform-3d`、`select-linked`、`select-loop`、`select-ring`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`zoom`、`one-to-one`、`xray`、`snap-element`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -77,6 +77,9 @@
 | `loop-cut` 👁待过目 | 环切(Blender Loop Cut, Ctrl+R):细线圆柱(上下椭圆 + 两侧竖线) + 中间一圈:前半圈加粗虚线、后半圈淡细线 = 绕一圈切出新的一环边；与 select-loop(实线一圈 = 选已有的环)分工、虚线 = 新边同 knife【CatsUp 自由建模左栏第二组「环切」（工具还没做，先占格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `bevel` 👁待过目 | 倒角(Blender Bevel):一块淡填的直角板,左上角被斜切掉(斜边加粗) + 原来的尖角画成淡虚线 = 把尖角削成斜面；与 selection-expand(插入/偏移)分工【CatsUp 自由建模左栏第二组「倒角」（工具还没做，先占格；以后和插入分家）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `edge-mark` 👁待过目 | 边标注(给边打标记 · 涂上 / 再涂一遍去掉):淡细线 2×2 网格 + 中间一条横边加粗、左右各横跨两道短刻线(缝线样，避开网格竖线) = 这条边带了标注；与 select-edge(盒上加粗一条棱 = 只选边)分工【CatsUp 自由建模左栏第二组「边标注」（工具还没做，先占格；命令 mesh.setEdgeMarks）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `inset` 👁待过目 | 插入(Blender Inset / SU Offset 构图):里面一道实线弧(原来的圈) + 外面一道虚线弧(新长出来的圈，虚线 = 新) + 一支实心粗箭头从里斜指向外；与 selection-expand(编辑选区)分工【CatsUp 自由建模左栏第二组「插入」（工具 offset）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `extrude` 👁待过目 | 挤出(Extrude):压扁的一块板(顶面淡填、前面稍深，透视很小) + 板上立一支实心粗箭头 = 把面拉出体；push-pull 的新构图(参考 user 给的图，单色)【CatsUp 自由建模左栏第二组「挤出」（工具 pp）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `transform-3d` 👁待过目 | 三维变换:free-transform 的三维版——虚线立方体轮廓(等轴测六边形 + 三条淡虚线里棱，和箭头方向错开) + 六个角上的实心把手 + 中间三轴移动箭头(上 / 左下 / 右下)；与 free-transform(平面虚框 + 十字)成对【CatsUp 自由建模左栏第一组「变换」（工具 transform）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 
 ## image-processing
 
