@@ -1,7 +1,7 @@
 // src/interface/tools/select.ts —— 「选」（大刀第三十八刀）：点一下 = 拾取 → src/systems/select 的 clickCalls → 一步。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 按着 Shift / Ctrl = 翻点中的那一个（立场表 src/controller/stance.ts 选区那一行：Shift = 加减；这里只有换和翻两种，加 / 减分开的那两档等 src/systems/select 有）；不按 = 换。
-// 双击一个部件 = 进去；双击空处 = 退一层（老规矩）。空处拖 = 框选 / 套索（2026-11-28，src/interface/tools/area-select.ts）。
+// 双击一个部件 = 进去；双击空处 = 退一层（老规矩）。双击这一层的图元 = 它和周围、三击 = 连着的一整块（2026-11-30，multiClick）。空处拖 = 框选 / 套索（2026-11-28，src/interface/tools/area-select.ts）。
 // 2026-11-30（Claude Opus 5.5；user 11-30 手势基座讨论 ai-docs/talks/20261130-gesture-base.md）：按在图元上拖也是框选（「选变换是框」）；
 //   点中已经选着的、不按修饰键 = 选区不变，弹选择小窗（第十六轮）；悬停 = 预选（第十三轮定名）。点和拖照点按容差分（TAP_RULES）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
 // 选成环（2026-11-28 Claude Opus 5.5，上岸表第 14 件剩下的；照 Blender 的键位）：Alt 点 = 选成环（替换），Shift+Alt = 翻（点在选着的边上 = 取消那一圈，不然加上），
@@ -18,7 +18,7 @@ import { deviceOf, multiSelectNow, selectsFirst } from "../../controller/stance.
 import { areaSelectGesture } from "./area-select.ts";
 
 /** 「选」的提示表（UX 表第 6 件）：光标停在什么上面时按什么做什么（规矩照 begin / clickOrBox）。 */
-const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "Shift 点", does: "加选 / 去掉" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
+const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "双击", does: "选它和周围" }, { keys: "三击", does: "选连着的一整块" }, { keys: "Shift 点", does: "加选 / 去掉" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
 export const SELECT_KEYS: ToolKeys = {
   point: ON_ELEMENT, edge: [...ON_ELEMENT, { keys: "Ctrl Alt 点", does: "选一环" }], face: ON_ELEMENT,
   part: [{ keys: "点", does: "选这个部件" }, { keys: "双击", does: "进到部件里" }, { keys: "拖", does: "框选" }],
@@ -41,7 +41,9 @@ export const SELECT_TOOL: Tool = {
   begin(ctx, at) {
     if (!ctx.scene) { ctx.hint("这里没有能读的编辑器场景"); return null; }
     const hit = ctx.pick(at), lp = ctx.scene.activePath;
-    if (at.clicks >= 2) {
+    if (at.clicks >= 2 && at.motion === "tap") {
+      if (hit && own(ctx, hit)) return multiClick(ctx, at, hit);   // 这一层自己的图元：双击 = 它和周围，三击 = 连着的一整块
+      if (at.clicks > 2) return null;   // 部件上、空处只认双击（三击不再进一层、退一层）
       const deeper = hit && hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x) ? hit.path.slice(0, lp.length + 1) : null;
       const calls = deeper ? enterCalls(ctx.reader, ctx.sceneGuid, deeper) : hit ? [] : exitCalls(ctx.reader, ctx.sceneGuid);
       if (!calls.length) return null;
@@ -59,6 +61,19 @@ export const SELECT_TOOL: Tool = {
 export function preselectHit(ctx: ToolCtx, at: PointerSample): PickHit | null {
   const hit = ctx.scene ? ctx.pick(at) : null;
   return hit && !hit.selectLocked ? hit : null;
+}
+
+/** 双击、三击这一层自己的图元（user 11-30「各种工具选择的时候恢复双击和三击的功能，双击是选择它和周围。三击是 L」）：
+ *  双击 = 只选它、再扩一圈（mesh.selectMore，同胶囊的 +）；三击 = 只选它、再选连着的一整块（mesh.selectLinked，同 L）。
+ *  按着 Shift / Ctrl = 不先清选区：三击 = 把连着的一整块加进来；双击 = 整个选区扩一圈（扩一圈只有对整个选区的这一种）。锁了选择的 = 不做。 */
+function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
+  if (hit.selectLocked) { ctx.hint("锁定了选择，选不了"); return null; }
+  const keep = at.mods.shift || at.mods.ctrl, g = ctx.layer!, linked = at.clicks >= 3;
+  const first = keep ? (alreadySelected(ctx, hit) ? [] : clickCalls(ctx.reader, ctx.sceneGuid, hit, "toggle")) : clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace");
+  const grow: Call = linked ? { name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } } : { name: "mesh.selectMore", args: { guid: g } };
+  const label = linked ? "选连着的一整块" : "选它和周围";
+  ctx.hint(label);
+  return { label, frame: () => [...first, grow] };
 }
 
 /** 按在图元 / 部件上：点 = 点选（选区那一档照旧）；拖 = 框选 / 套索（user 11-30「选变换是框」：「选」里按在图元上拖也是框）。
@@ -156,7 +171,9 @@ function selectMenu(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {
 /** 会选的工具按下的那一刻先问（立场表 selectsFirst，键鼠「先选、再快捷键、再拖」）：该交给「选」= 交回「选」的这一下（标 selecting，底座不按手柄那一套解释点一下）；
  *  「选」起不了 = null；不归「选」= undefined（工具照自己的做）。notGrabbable = 按下处没有这把工具抓得到的东西。 */
 export function selectFirstGesture(ctx: ToolCtx, at: PointerSample, notGrabbable: boolean): ToolGesture | null | undefined {
-  if (ctx.grip || !selectsFirst(deviceOf(at.device), notGrabbable, at.mods)) return undefined;
+  if (ctx.grip) return undefined;
+  const multi = at.clicks >= 2 && at.motion === "tap";   // 双击、三击（点，不是第二下按下去拖）一律交给「选」（user 11-30：各种工具选择的时候都有）
+  if (!multi && !selectsFirst(deviceOf(at.device), notGrabbable, at.mods)) return undefined;
   const g = SELECT_TOOL.begin(ctx, at);
   return g ? { ...g, selecting: true } : null;
 }

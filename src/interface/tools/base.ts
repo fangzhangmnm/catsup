@@ -215,7 +215,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       activeMatrix: () => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(sc.activePath); return id === undefined ? null : t.matrix(id); },
       selection: { point: rows("point"), edge: rows("edge"), face: rows("face") },
       world, index,
-      pick: (at) => { if (pickMemo && pickMemo.at === at && pickMemo.tool === tool) return pickMemo.hit; const w = world(), kinds = pickKindsOf(optionsOf(tool)); const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), ...(kinds ? { kinds } : {}) }); pickMemo = { at, tool, hit }; return hit; },   // 半径按 fovY 的 1/800 换算（feel.ts unitPx）；拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share）
+      pick: (at) => { if (pickMemo && pickMemo.at === at && pickMemo.tool === tool) return pickMemo.hit; const w = world(), kinds = pickKindsOf(optionsOf(tool)); const ap = sc?.activePath ?? [], hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), ...(kinds ? { kinds, kindsOnly: (p: readonly string[]) => p.length === ap.length && p.every((x, i) => x === ap[i]) } : {}) }); pickMemo = { at, tool, hit }; return hit; },   // 半径按 fovY 的 1/800 换算（feel.ts unitPx）；拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share），只管正在编辑的这一层；下面的部件点、边、面都点得中（user 11-30）
       snapFreeform: (at, moving) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX * unitPx(at.vp), moving, snap.index(w, at.pf, at.vp)); },
       get lock() { if (g) used.lock = true; return axisConstraint(axis); },
       grip: grip !== undefined ? grip : g?.grip ?? null,
@@ -318,12 +318,16 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     set({ gesture: { tool, phase: keyed ? "wait" : "drag" } });
     rerun();
   };
+  /** 上一下点是不是点在把手上（连击里分「连点把手」和「双击、三击图元」）。 */
+  let tapsOnGrip = false;
   const begin = (at: PointerSample): void => {
     const tool = tools.get(st.tool)!, th = tool.handles;
     let grip: Grip | null = null, tap: TapRec | null = null;
     if (th) {   // 有手柄的工具：按在哪个把手上、按在选区上没有、是不是紧跟着上一下的第二下（连击窗口 = 手感表那一种指针的）
       const c0 = ctxOf(null), ho = handleOpts(), giz = shownBy(th.family, ho.show) ? th.gizmo(c0, String(ho.orient) as Orient) : null;
       if (giz) grip = gripAt(giz, th.family, at.pf, at.vp, at.x, at.y);
+      if (grip && at.motion === "tap" && at.clicks >= 2 && !tapsOnGrip) grip = null;   // 连击里中途冒出来的把手不接这一下：双击、三击照「选」（user 11-30）；从把手上起的连点照旧换朝向
+      tapsOnGrip = at.motion === "tap" && grip !== null;
       tap = { fam: th.family, shown: giz !== null, onSel: !grip && onSelection(c0, at), follow: at.clicks > 1, tapped: at.motion === "tap", axes: giz?.axes ?? null };
     }
     const gesture = tool.begin(ctxOf(grip), at);

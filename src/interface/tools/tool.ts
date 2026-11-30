@@ -55,7 +55,7 @@ export interface PointerSample extends RawPointerSample {
 export interface SnapMark { readonly at: Pt3; readonly kind: string; readonly on?: ElementRef | null }
 /**
  * 提示行上的一格（UX 表第 6 件，2026-11-30；手势基座讨论收束第 5 条：状态栏提示跟着光标下面是什么变、显示按键）：keys = 按什么（「点」「拖」「Shift 点」「G」「X Y Z」），
- * does = 做什么。按什么用这几个词：点 / 拖 / 双击 / 右键（壳在没有右键的设备上不写右键那几格）+ 修饰键 + 键名；键名照键表（src/controller/keymap.ts）写。
+ * does = 做什么。按什么用这几个词：点 / 拖 / 双击 / 三击 / 右键（壳在没有右键的设备上不写右键那几格）+ 修饰键 + 键名；键名照键表（src/controller/keymap.ts）写。
  */
 export interface KeyHint { readonly keys: string; readonly does: string }
 /** 光标下是什么（提示行查工具的表用）：这一层自己的点 / 边 / 面，别的部件，什么都没有。 */

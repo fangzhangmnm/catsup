@@ -11,7 +11,7 @@
 //      贴在面上（沿视线 SURFACE 之内）不算挡。
 //   ④ 一个点不被自己挨着的面挡；边上的点不被这条边两侧的面挡（按角的表判挨着，不按贴不贴在平面上判）。
 //   ⑤ X 光 = 永远不挡；X 光时只拾点和边，不拾面。
-//   ⑥ 点 / 边 / 面三个开关，关掉的那一级不参赛，下一级顶上。点自己的半径可以单给。
+//   ⑥ 点 / 边 / 面三个开关，关掉的那一级不参赛，下一级顶上。点自己的半径可以单给。给了 kindsOnly = 开关只管它认的那几份，别的几份三级都参赛（2026-11-30）。
 //   ⑦ 藏着的物体（走法的 hidden）不参赛、也不挡；指着不在的（missing）同样。转圈的摆放不往下走，它自己照算（同显示那一层）。
 // 和显示那一层一样只认登记了的几何种类；读不懂的几何不参赛、也不挡。
 // 这一刀不带：屏幕上的索引、框选、软边和折线的规矩（边一律可拾）、面心的小点、吸附、处境、层的开关（显示那一层的 eye 这里没有）。
@@ -44,6 +44,8 @@ export interface PickOptions {
   readonly tolerance: number;               // 边的容差，本帧的量纲
   readonly pointTolerance?: number;         // 点自己的半径；不给 = tolerance
   readonly kinds?: { readonly points?: boolean; readonly edges?: boolean; readonly faces?: boolean };
+  /** kinds 只管哪几份（调的人按路径挑，比如只管正在编辑的这一层）；别的几份点、边、面都参赛。不给 = kinds 管所有的。 */
+  readonly kindsOnly?: (path: readonly string[]) => boolean;
   readonly xray?: boolean;
 }
 
@@ -53,6 +55,15 @@ const SURFACE = 1e-5;
 /** world = 吸附的世界（src/derived-data/snap-world；cache.world 交的；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
 export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null {
   const xray = !!opts.xray, kinds = opts.kinds ?? {};
+  // ⑥ 的范围：kindsOnly 认的那几份照三个开关；别的（比如这一层下面的部件）点、边、面都参赛（user 11-30「选取孩子的时候点边面都能拾取，不看拾取对象的规则」）
+  const limited = opts.kindsOnly ? new Map<number, boolean>() : null;
+  const on = (lp: LivePart, k: "points" | "edges" | "faces"): boolean => {
+    if (kinds[k] !== false) return true;
+    if (!limited) return false;
+    let v = limited.get(lp.k);
+    if (v === undefined) { v = opts.kindsOnly!(world.path(lp.k)); limited.set(lp.k, v); }
+    return !v;
+  };
   const proj = pf.project ? (p: Vec3) => pf.project!(p, vp) : undefined;
   const L = liveOf(world, proj, index?.prepare(x, y, Math.max(opts.tolerance, opts.pointTolerance ?? opts.tolerance)));
   const P = L.parts;
@@ -63,9 +74,10 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
   const occluded = occlusionOf(P, index, pf, vp, xray);
 
   // 点
-  if (kinds.points !== false) {
+  if (kinds.points !== false || limited) {
     let best: PickHit | null = null, bd = opts.pointTolerance ?? opts.tolerance;
     for (const lp of P) {
+      if (!on(lp, "points")) continue;
       const sh = lp.shape;
       for (let n = 0, m = count(lp, 0); n < m; n++) {
         const i = at(lp, 0, n), p = lp.pt(i);
@@ -80,9 +92,10 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
   }
 
   // 边：样子里的线段（补出来的、没有行号的本来就不在）
-  if (kinds.edges !== false) {
+  if (kinds.edges !== false || limited) {
     let best: PickHit | null = null, bd = opts.tolerance;
     for (const lp of P) {
+      if (!on(lp, "edges")) continue;
       const sh = lp.shape, E = sh.segments.ends;
       for (let n = 0, m = count(lp, 1); n < m; n++) {
         const s = at(lp, 1, n), ia = E[2 * s], ib = E[2 * s + 1];
@@ -99,11 +112,12 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
   }
 
   // ⑤ X 光只拾点和边
-  if (xray || kinds.faces === false) return null;
+  if (xray || (kinds.faces === false && !limited)) return null;
   // 面：沿射线最近的三角形，交它的面
   let best: PickHit | null = null, bt = Infinity;
   const o = r.origin, dv = r.dir;
   for (const lp of P) {
+    if (!on(lp, "faces")) continue;
     const sh = lp.shape, C = sh.tris.corners;
     for (let n = 0, m = count(lp, 2); n < m; n++) {
       const t = at(lp, 2, n);
