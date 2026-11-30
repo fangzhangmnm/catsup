@@ -8,7 +8,7 @@
 import { type Pt3, add3, cross3, dot3, normalize3, scale3, sub3 } from "../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../systems/pointer-frame/index.ts";
 import { closestOnAxis, rayPlane } from "../utilities/exact-math/vec3.ts";
-import { XG_ARROW_PX, XG_ARROW_START_PX, XG_SCALE_PX, XG_CUBE_PX, XG_RING_PX, XG_PLANE_PX, XG_PLANE_HALF_PX, XG_UNIFORM_PX } from "../controller/feel.ts";   // 像素数值住手感表
+import { XG_ARROW_PX, XG_ARROW_START_PX, XG_SCALE_PX, XG_CUBE_PX, XG_RING_PX, XG_PLANE_PX, XG_PLANE_HALF_PX, XG_UNIFORM_PX, XG_VIEW_RING_PX } from "../controller/feel.ts";   // 像素数值住手感表
 import { atan2, cos, hypot, sin } from "../utilities/exact-math/index.ts";
 
 /** 世界里 1 CSS px 有多长（在点 p 那里、沿垂直视线的方向量；投不出来 → null）。老的 src/editor/plane-gizmo.ts 同名函数原样抄。 */
@@ -22,8 +22,8 @@ export function worldPerPx(pf: PointerFrame, vp: Viewport, p: Pt3): number | nul
 }
 
 export type AxisName = "x" | "y" | "z";
-/** 把手：m 移动箭头 / r 旋转环 / s 单轴缩放块 / su 等比缩放块 / p 平面（双轴）缩放块（2026-10-26，user「以及变换你还是没给我xy yz xz的手柄」）。 */
-export type XformHandle = "mx" | "my" | "mz" | "rx" | "ry" | "rz" | "sx" | "sy" | "sz" | "su" | "pxy" | "pyz" | "pxz";
+/** 把手：m 移动箭头 / r 旋转环 / rv 视线环（屏幕空间的旋转环，2026-11-30）/ s 单轴缩放块 / su 等比缩放块 / p 平面（双轴）缩放块（2026-10-26，user「以及变换你还是没给我xy yz xz的手柄」）。 */
+export type XformHandle = "mx" | "my" | "mz" | "rx" | "ry" | "rz" | "rv" | "sx" | "sy" | "sz" | "su" | "pxy" | "pyz" | "pxz";
 /** 等比缩放块：轴心在屏上的位置往右、往上各这么多（CSS px）。 */
 // 比例（2026-10-26 改，user「然后比例也不对，看的好难受」+ 坦克截图：环套住整辆车、箭头细短、方块过大）：照 Blender 合在一起的样子——
 // 环小（56）、箭头在环外（64 → 100，实心锥头）、轴上缩放块在环里（32，半边 3.5）；环和箭头不相交，抓的时候不含糊。
@@ -44,7 +44,8 @@ export const XG_RING_SEGS = 48;
 /** 一个变换 gizmo：原点 + 三根单位轴（上下文帧）。 */
 export interface XformGizmo { origin: Pt3; axes: Readonly<Record<AxisName, Pt3>>; }
 /** 这一帧的几何（世界）：箭头长、环半径、箭头起点、缩放块位置 / 半边长。 */
-export interface XformGizmoGeom extends XformGizmo { arrow: number; ring: number; start: number; cube: number; cubeHalf: number; plane: number; planeHalf: number; }
+export interface XformGizmoGeom extends XformGizmo { arrow: number; ring: number; start: number; cube: number; cubeHalf: number; plane: number; planeHalf: number;
+  /** 视线环：半径（世界）+ 从原点望向镜头的单位方向（环就在垂直于它的平面里）。 */ viewRing: number; view: Pt3; }
 /** 等比块在世界里的位置：沿三根轴正方向的对角线、离原点 XG_UNIFORM_PX（跟着手柄转）。 */
 export function uniformCenter(G: XformGizmoGeom): Pt3 {
   const k = (XG_UNIFORM_PX / XG_RING_PX) * G.ring / Math.sqrt(3);
@@ -58,13 +59,20 @@ export interface XformLayout { readonly cubePx?: number }
 export function xformGizmoGeom(g: XformGizmo, pf: PointerFrame, vp: Viewport, lay: XformLayout = {}): XformGizmoGeom {
   // 量尺的方向垂直于视线（2026-10-26；现在由 worldPerPx 自己保证）：沿红轴量的话，红轴斜着时别的轴箭头在屏上短一截，红轴正对镜头时整个手柄被算得巨大
   const wpp = worldPerPx(pf, vp, g.origin) ?? 0.01;
-  return { ...g, arrow: XG_ARROW_PX * wpp, ring: XG_RING_PX * wpp, start: XG_ARROW_START_PX * wpp, cube: (lay.cubePx ?? XG_SCALE_PX) * wpp, cubeHalf: XG_CUBE_PX * wpp, plane: XG_PLANE_PX * wpp, planeHalf: XG_PLANE_HALF_PX * wpp };
+  return { ...g, arrow: XG_ARROW_PX * wpp, ring: XG_RING_PX * wpp, start: XG_ARROW_START_PX * wpp, cube: (lay.cubePx ?? XG_SCALE_PX) * wpp, cubeHalf: XG_CUBE_PX * wpp, plane: XG_PLANE_PX * wpp, planeHalf: XG_PLANE_HALF_PX * wpp,
+    viewRing: XG_VIEW_RING_PX * wpp, view: pf.viewDir(g.origin) };
 }
 /** 绕 axis 的环上的点（闭合：首尾相同）。 */
 export function ringPoints(G: XformGizmoGeom, ax: AxisName): Pt3[] {
   const n = G.axes[ax], ref = ax === "z" ? G.axes.x : ax === "x" ? G.axes.y : G.axes.z;
   const u = normalize3(sub3(ref, scale3(n, dot3(ref, n)))), v = cross3(n, u), out: Pt3[] = [];
   for (let i = 0; i <= XG_RING_SEGS; i++) { const a = (2 * Math.PI * i) / XG_RING_SEGS; out.push(add3(G.origin, add3(scale3(u, G.ring * cos(a)), scale3(v, G.ring * sin(a))))); }
+  return out;
+}
+/** 视线环上的点（闭合）：在过原点、垂直于视线的平面里，半径 viewRing。 */
+export function viewRingPoints(G: XformGizmoGeom): Pt3[] {
+  const n = normalize3(G.view), u = normalize3(cross3(n, Math.abs(n.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 })), v = cross3(n, u), out: Pt3[] = [];
+  for (let i = 0; i <= XG_RING_SEGS; i++) { const a = (2 * Math.PI * i) / XG_RING_SEGS; out.push(add3(G.origin, add3(scale3(u, G.viewRing * cos(a)), scale3(v, G.viewRing * sin(a))))); }
   return out;
 }
 
@@ -93,6 +101,9 @@ export function hitXformGizmo(g: XformGizmo, pf: PointerFrame, vp: Viewport, sx:
     const cp = add3(G.origin, scale3(G.axes[ax], G.cube));
     if (pf.project) { const q = pf.project(cp, vp); if (q) out.push({ handle: `s${ax}` as XformHandle, d: hypot(q.x - sx, q.y - sy), z: depth(cp) }); }
   }
+  { const pts = viewRingPoints(G); let best: { d: number; z: number } | null = null;   // 视线环（2026-11-30）
+    for (let i = 0; i < pts.length - 1; i++) { const r = screenSeg(pf, vp, sx, sy, pts[i], pts[i + 1]); if (r && (!best || r.d < best.d)) best = { d: r.d, z: depth(add3(pts[i], scale3(sub3(pts[i + 1], pts[i]), r.t))) }; }
+    if (best) out.push({ handle: "rv", d: best.d, z: best.z }); }
   for (const h of PLANE_HANDLES) { const pc = planeHandleCenter(G, h), q = pf.project?.(pc, vp); if (q) out.push({ handle: h, d: hypot(q.x - sx, q.y - sy), z: depth(pc) }); }
   return out;   // 中心点（= 移动，按移动工具的吸附）和等比缩放块（屏幕上中心右上方）是屏幕把手，归工具自己拾
 }

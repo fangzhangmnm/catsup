@@ -5,10 +5,10 @@
 //   RGB = XYZ（gizmoX / Y / Z，不跟画风走），悬停 / 拖着的那个 = gizmoHot。线宽、深度、叠放次序都归画风表那一行，这里不写。
 import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
-import { ringPoints, type XformGizmoGeom } from "./transform-gizmo.ts";
+import { ringPoints, viewRingPoints, type XformGizmoGeom } from "./transform-gizmo.ts";
 
 /** 手柄的几样东西：不给 parts = 全画（移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心）。 */
-export type HandlePart = "arrows" | "rings" | "cubes" | "planes" | "center";
+export type HandlePart = "arrows" | "rings" | "viewRing" | "cubes" | "planes" | "center";
 /** 这一帧要画的手柄：几何（transform-gizmo.ts xformGizmoGeom 的输出）+ 等比块的位置（屏幕把手，没有 = 不画）+ 悬停 / 拖着的那一个 + 画哪几样。 */
 export interface HandleDraw extends XformGizmoGeom {
   readonly uniform?: Pt3 | null;
@@ -34,7 +34,8 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
     else if (xg.parts?.includes("cubes")) push(at(d, xg.start), at(d, xg.cube - xg.cubeHalf), xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // 没箭头的缩放手柄：方头箭头的杆
     if (has("rings")) { const R = ringPoints(xg, ax); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], hr); }   // 整圈，和拾取同一份点
   }
-  const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.hot ?? ""}/${xg.uniform ? r6(xg.uniform) : "-"}/${xg.parts?.join(",") ?? "*"}`;
+  if (xg.parts?.includes("viewRing")) { const R = viewRingPoints(xg); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], xg.hot === "rv" ? "gizmoHot" : "gizmoView"); }   // 视线环：只有点名要的那一家画（不给 parts ≠ 画它）
+  const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.parts?.includes("viewRing") ? r6(xg.view) : "-"}/${xg.hot ?? ""}/${xg.uniform ? r6(xg.uniform) : "-"}/${xg.parts?.join(",") ?? "*"}`;
   if (pos.length) out.push({ kind: "lines", role: "xformGizmo", id: "xformGizmo", key, positions: pos, colors: col });
   if (rpos.length) out.push({ kind: "lines", role: "xformRing", id: "xformRing", key, positions: rpos, colors: rcol });
   // ---- 实心小件：箭头锥（尖在 arrow，长 = 箭头段的 32%，粗 = 长的 0.36）----

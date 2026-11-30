@@ -121,6 +121,9 @@ export const GIZMO_PX = 64, HANDLE_PX = 16, ROT_STEP_DEG = 15, AXIS_SNAP_DEG = 4
  *  旋转环：同日先改成只画第一象限 15°–75°，后又改回整圈、线画细（user 11-30「transform的弧线还是恢复360度的，然后细一点，但是拾取范围不要太窄」）；
  *  细多少归画风表 xformRing 那一行，拾取照旧按 HIT_PX，不跟线宽走。 */
 export const XG_UNIFORM_PX = 56;
+/** 变换手柄的屏幕空间旋转环（视线环）半径（CSS px）：正对镜头的一整圈，拖它 = 绕视线转。
+ *  照 Blender 的样子（user 11-30 发的 Blender 手册截图）：比三个旋转环（XG_RING_PX）大一圈、箭头穿过它、箭头尖（XG_ARROW_PX）在它外面。 */
+export const XG_VIEW_RING_PX = 80;
 export const XG_UNIFORM_OFFSET_PX = 34, XG_ARROW_PX = 100, XG_ARROW_START_PX = 64, XG_SCALE_PX = 32, XG_CUBE_PX = 3.5, XG_RING_PX = 56, XG_PLANE_PX = 20, XG_PLANE_HALF_PX = 4.5;
 /** 导航把手上的拖柄：按下后挪过这么多才算拖（CSS px；笔点下去手抖几 px 不误缩放）。 */
 export const VIEW_GIZMO_DRAG_SLOP_PX = 6;

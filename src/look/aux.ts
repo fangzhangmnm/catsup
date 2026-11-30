@@ -38,6 +38,7 @@ const STANDARD_PALETTE = {
   faceDotOn: 0x566cc5, faceDotOff: 0x545454,   // X 光面点：选中 / 没选（v0.17.44 起 X 光不画面点，留着给以后）
   gizmo: 0x2b6cb0, gizmoHot: 0xd97706, gizmoUniform: 0xe6b800,   // 等比块 = 黄（2026-11-30，user「等比缩放的handle颜色应该是黄色才更conventional吧」）
   gizmoCenter: 0x333333,
+  gizmoView: 0xbdbdbd,      // 视线环（屏幕空间的旋转环）：浅灰，照 Blender（2026-11-30；颜色只有 user 能判、可能改）
   angle: 0xd97706,          // 量角器量出来的那根边
   handle: 0x2e8b57, handleHot: 0xd97706,   // 缩放柄
   ok: 0x2e8b57, bad: 0xcc3333,             // 落点 / 胶囊：能放 / 不能放

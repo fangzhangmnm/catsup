@@ -33,9 +33,9 @@ const PARTS: Readonly<Record<HandleFamily, readonly HandlePart[]>> = {
   rotate: ["rings", "center"],
   scale: ["cubes", "planes", "center"],
   pull: ["arrows", "center"],
-  transform: ["arrows", "rings", "cubes", "planes", "center"],   // + 等比块（gripAt / handleDraw 单算）
+  transform: ["arrows", "rings", "viewRing", "cubes", "planes", "center"],   // + 等比块（gripAt / handleDraw 单算）
 };
-const PART_OF = (h: XformHandle): HandlePart => (h[0] === "m" ? "arrows" : h[0] === "r" ? "rings" : h[0] === "p" ? "planes" : "cubes");
+const PART_OF = (h: XformHandle): HandlePart => (h === "rv" ? "viewRing" : h[0] === "m" ? "arrows" : h[0] === "r" ? "rings" : h[0] === "p" ? "planes" : "cubes");
 /** 缩放没有箭头：方块挪到箭头尖那里、杆从环外画到方块（= 方头箭头）；不挤在中心旁边，手指也分得开。 */
 const LAYOUT: Readonly<Record<HandleFamily, XformLayout>> = { move: {}, rotate: {}, scale: { cubePx: XG_ARROW_PX - XG_CUBE_PX }, pull: {}, transform: {} };
 const CENTER_SAY: Readonly<Record<HandleFamily, string>> = { move: "中心 = 随手拖", rotate: "中心 = 绕视线转", scale: "中心 = 等比缩放", pull: "中心 = 换一种拖法", transform: "中心 = 随手挪" };
@@ -59,6 +59,7 @@ export function gripAt(g: XformGizmo, family: HandleFamily, pf: PointerFrame, vp
   const op = family === "transform" ? { op: OP_OF(p.id) } : {}, tail = family === "transform" ? OP_SAY[OP_OF(p.id)] : "";
   if (p.id === "mc") return { id: "mc", axis: null, plane: null, say: CENTER_SAY[family], ...op };
   if (p.id === "su") return { id: "su", axis: null, plane: null, say: "等比缩放", ...op };
+  if (p.id === "rv") return { id: "rv", axis: null, plane: null, say: "绕视线转", ...op };   // 视线环：不给轴 = 转动绕过轴心、朝镜头的那根（transform.ts 旋转那一段）
   if (p.id[0] === "p") { const { a, b, n } = planeAxes(p.id); return { id: p.id, axis: null, plane: g.axes[n], say: `在 ${a.toUpperCase()}${b.toUpperCase()} 面里${tail}`, ...op }; }
   const ax = p.id[1] as AxisName;
   return { id: p.id, axis: g.axes[ax], plane: null, say: `${p.id[0] === "r" ? "绕" : "沿"} ${ax.toUpperCase()} 轴${tail}`, ...op };
@@ -74,7 +75,7 @@ export function handlesSay(family: HandleFamily): string {
   return family === "move" ? `手柄：拖箭头 = 沿那根轴、拖小方片 = 在那个面里、拖中心 = 随手拖${tail}`
     : family === "rotate" ? `手柄：拖哪个环 = 绕哪根轴转、拖中心 = 绕视线转${tail}`
       : family === "scale" ? `手柄：拖方头箭头 = 沿那根轴、拖小方片 = 在那个面里、拖中心 = 等比${tail}`
-        : family === "transform" ? "手柄：拖箭头 / 小方片 = 挪、拖环 = 转、拖小方块 = 沿那根轴缩、拖三个环中间的黄方块 = 等比缩、拖中心 = 随手挪；点一下手柄 = 换朝向"
+        : family === "transform" ? "手柄：拖箭头 / 小方片 = 挪、拖环 = 转、拖外面的灰环 = 绕视线转、拖小方块 = 沿那根轴缩、拖三个环中间的黄方块 = 等比缩、拖中心 = 随手挪；点一下手柄 = 换朝向"
         : `手柄：拖箭头 = 沿那根轴挤、拖中心 = 换一种拖法（面 = 随手拖、边 / 点 = 沿各自的垂直方向）${tail}`;
 }
 /** 点了别处、手柄收起之后，还有选区时提示行那一句。 */
