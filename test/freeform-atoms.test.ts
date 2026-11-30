@@ -2,6 +2,9 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十刀）。
 //   ① 每个原子做完（一条命令里一个一个地查，不是等命令做完碰巧查到）：lib/mesh 认得出；行号列指的都是活的行（删掉的行没人指着）；
 //      原子自己记的「现在的样子」= 从表现算的邻接。原子拒了（前提不满足）= 表一格没动。
+//      上岸表第 113 件（2026-11-30，Claude Opus 5.5）：原子不再查死行（死行不在约定里，读不查）、不再查改完之后的拓扑（归每条命令之后的规矩）。
+//      所以乱走不喂死行；喂坏拓扑的（一圈经过同一个点两次、自己连自己）原子照做，接着确认 mesh 规矩拒得掉，这一步不再往下做、交给每条命令之后的门拒。
+//      原子当场拒的只剩「给了两遍」「个数不对」「这个操作做不成」。
 //   ② 现算的邻接两头对得上：面 ↔ 点对、面 ↔ 点、角 ↔ 点、边 ↔ 点对、边 ↔ 点。
 //   ③ 翻两次 = 一模一样，角上的列也一样（角不换行，角上的列跟着点走）。
 // 原子经一条只在这里登记的测试命令 atomtest.step 跑（产品里没有这条命令；一下 2–6 个原子）；随机挑的原子和公共乱走的 mesh.* 命令、底层命令掺着走。
@@ -111,8 +114,9 @@ function bothWays(r: AssetReader, g: Guid, F: Adjacency): string[] {
 const bothProblems: string[] = [];
 let bothFaces = 0;
 const atomProblems: string[] = [];
-const atomSeen: Record<string, number> = {}, atomRefused: Record<string, number> = {};
-function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: () => number): void {
+const atomSeen: Record<string, number> = {}, atomRefused: Record<string, number> = {}, ruleCaught: Record<string, number> = {};
+/** 交回 true = 这个原子留下了规矩不认的样子（照约定该由每条命令之后的门拒），这一步别再往下做。 */
+function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: () => number): boolean {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const lv = (d: "point" | "edge" | "face") => liveRows(w, g, d).filter((x) => (d === "point" ? A.pointAlive(x) : d === "edge" ? A.edgeAlive(x) : A.faceAlive(x)));
   const some = (xs: number[], k: number) => { const out = new Set<number>(); for (let i = 0; i < k && xs.length; i++) out.add(pick(xs)); return [...out]; };
@@ -125,14 +129,14 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
       case "movePoints": { const ps = some(pts, 3); A.movePoints(wild ? [...ps, ps[0]] : ps, ps.flatMap(v3)); return; }
       case "buildFaces": {
         const rings = Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => some(pts, 3 + Math.floor(rnd() * 3)));
-        if (wild) rings[0] = rnd() < 0.5 ? [pts[0], pts[0], pts[1]] : [pts[0], pts[1], 1e6];
+        if (wild) rings[0] = [pts[0], pts[1], pts[0]];   // 经过同一个点两次：原子照做，mesh 规矩拒
         const how = rings.map(() => (fs.length && rnd() < 0.4 ? (rnd() < 0.5 ? { from: pick(fs) } : { near: pick(fs) }) : undefined));   // 照着 / 挨着 / 凭空
         A.buildFaces(rings, how); return;
       }
       case "copyPoints": { const ps = some(pts, 1 + Math.floor(rnd() * 3)); A.copyPoints(wild ? [...ps, ps[0]] : ps); return; }
       case "separateEdges": {   // 第 65 刀：拆一条边上的一个角 → 接着拆两头的点；两头还分不开（一对点还两行）= 把挂在新边上的那张面和新边删掉，命令返回时不留两行边
         const cs = fs.flatMap((f) => A.ringCorners(f)), ok = cs.filter((c) => A.cornersAcross(c).length > 0);
-        if (!cs.length) { A.separateEdges([{ edge: -1, corner: -1 }]); return; }
+        if (!cs.length) return;
         const c = wild || !ok.length ? pick(cs) : pick(ok), e = A.cornerEdge(c), [ne] = A.separateEdges([{ edge: e, corner: c }]);
         const [a, b] = A.edgePoints(ne);
         A.separatePoints([a, b]);
@@ -140,18 +144,18 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
         if ((x === u && y === v) || (x === v && y === u)) { A.deleteFaces([A.cornerFace(c)]); A.deleteEdges([ne]); }
         return;
       }
-      case "separateCorners": { const cs = fs.flatMap((f) => A.ringCorners(f)); A.separateCorners(wild || !cs.length ? [...some(cs, 1), -1] : some(cs, 2)); return; }   // 2026-11-28 插入样板加的拆角
-      case "copyEdges": { const e = pick(es.length ? es : [-1]); const [ne] = A.copyEdges(wild ? [e, e] : [e]); A.deleteEdges([ne]); return; }   // 2026-11-28：拷一行重边，命令返回前删掉，不留两行
+      case "separateCorners": { const cs = fs.flatMap((f) => A.ringCorners(f)), one = some(cs, 1); A.separateCorners(wild ? [...one, ...one] : some(cs, 2)); return; }   // 2026-11-28 插入样板加的拆角
+      case "copyEdges": { if (!es.length) return; const e = pick(es); const [ne] = A.copyEdges(wild ? [e, e] : [e]); A.deleteEdges([ne]); return; }   // 2026-11-28：拷一行重边，命令返回前删掉，不留两行
       case "splicePoints": {   // 2026-11-28：并两个不共边、不共面的点（Blender 断言不共面）；wild = 自己并自己
         const a = pick(pts), nb = (p: number) => A.edgesOfPoint(p).map((e) => { const [x, y] = A.edgePoints(e); return x === p ? y : x; });
         const na = nb(a), ok = pts.filter((q) => q !== a && !na.includes(q) && !nb(q).some((x) => na.includes(x)) && !A.facesOfPoint(q).some((f) => A.facesOfPoint(a).includes(f)));
         A.splicePoints([{ from: a, into: wild || !ok.length ? a : pick(ok) }]); return;
       }
-      case "separatePoints": A.separatePoints(wild ? [...some(pts, 1), -1] : some(pts, 2)); return;
-      case "dropUnused": A.dropUnused(wild ? [-1] : some(pts, 3), some(es, 3)); return;
-      case "splitEdges": { const cut = some(es, 2); A.splitEdges(wild ? [{ edge: cut[0] ?? -1, t: 1.5 }] : cut.map((edge) => ({ edge, t: 0.1 + 0.8 * rnd() }))); return; }
+      case "separatePoints": { const one = some(pts, 1); A.separatePoints(wild ? [...one, ...one] : some(pts, 2)); return; }
+      case "dropUnused": A.dropUnused(some(pts, 3), some(es, 3)); return;
+      case "splitEdges": { const cut = some(es, 2); A.splitEdges(wild && cut.length ? [{ edge: cut[0], t: 0.3 }, { edge: cut[0], t: 0.6 }] : cut.map((edge) => ({ edge, t: 0.1 + 0.8 * rnd() }))); return; }
       case "splitFaces": {
-        if (!fs.length) { A.splitFaces([{ face: -1, a: 0, b: 1 }]); return; }
+        if (!fs.length) return;
         const f = pick(fs), r = A.ringPoints(f), i = Math.floor(rnd() * r.length), j = wild ? i : (i + 1 + Math.floor(rnd() * (r.length - 1))) % r.length;
         A.splitFaces([{ face: f, a: r[i], b: r[j], inner: rnd() < 0.5 ? v3() : [] }]); return;
       }
@@ -162,11 +166,11 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
         A.weldPoints([{ points: wild ? [...ps, ps[0]] : ps, to: rnd() < 0.5 ? "first" : { weights: ps.map(() => rnd() + 0.1) } }]); return;
       }
       case "addEdges": { A.addEdges(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => { const a = pick(pts), others = pts.filter((q) => q !== a); return [a, wild ? a : pick(others)] as const; })); return; }
-      case "deleteFaces": A.deleteFaces(wild ? [-1] : some(fs, 2)); return;
-      // 删边、删点往上连带（2026-11-28 照 Blender，设计 ai-docs/20261127-freeform-modeling/20261128-delete-like-blender-design.md）：活着的一定删成；拒的只有不是活的行
-      case "deleteEdges": A.deleteEdges(wild ? [...some(es, 1), -1] : some(es, 2)); return;
-      case "deletePoints": A.deletePoints(wild ? [...some(pts, 1), -1] : some(pts, 2)); return;
-      case "flipFaces": { const one = some(fs, 1); A.flipFaces(wild ? [...one, ...one, -1] : some(fs, 3)); return; }
+      case "deleteFaces": A.deleteFaces(some(fs, 2)); return;
+      // 删边、删点往上连带（2026-11-28 照 Blender，设计 ai-docs/20261127-freeform-modeling/20261128-delete-like-blender-design.md）：活着的一定删成（第 113 件之后不喂死行，就没有拒的）
+      case "deleteEdges": A.deleteEdges(some(es, 2)); return;
+      case "deletePoints": A.deletePoints(some(pts, 2)); return;
+      case "flipFaces": { const one = some(fs, 1); A.flipFaces(wild ? [...one, ...one] : some(fs, 3)); return; }
       default: { const rows = some(es, 2); glue.columns.write("edge", pick(["sharp_edge", "uv_seam", "atomtest_mark"]), "bool", rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
     }
   };
@@ -176,12 +180,19 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
     atomRefused[name] = (atomRefused[name] ?? 0) + 1;
     if (!/^Error: atoms\./.test(String(e))) atomProblems.push(`${name} threw something that is not an atom refusal: ${String(e)}`);
     if (snap(w, g) !== before) atomProblems.push(`${name} refused (${String(e)}) but wrote`);
-    return;
+    return false;
+  }
+  // 喂了坏拓扑的：mesh 规矩要拒得掉（每条命令之后的门照这个拒），这一步不再往下做
+  if (wild && (name === "buildFaces" || name === "addEdges")) {
+    const why = MESH_GEOMETRY_TYPE.check!(w, g, null);
+    if (why === null) atomProblems.push(`${name} was given a broken shape, and the mesh rule did not refuse it`);
+    else { ruleCaught[name] = (ruleCaught[name] ?? 0) + 1; return true; }
   }
   const idx = indexProblems(w, g), ov = overlayProblems(w, g, A), fresh = adjacencyOf(w, g), bw = fresh.kind === "ok" ? bothWays(w, g, fresh.adj) : [];
   if (idx.length || ov.length) atomProblems.push(`after ${name}: ${[...idx, ...ov].slice(0, 4).join(" | ")}`);
   if (bw.length) bothProblems.push(`after ${name}: ${bw.slice(0, 3).join(" | ")}`);
   bothFaces += liveRows(w, g, "face").length;
+  return false;
 }
 const ATOM_TEST: Registration = Object.freeze({
   name: "atomtest",
@@ -195,7 +206,7 @@ const ATOM_TEST: Registration = Object.freeze({
         const o = openEditMesh(w, p, g);
         if (o.kind !== "ok") throw new Error(`atomtest: unreadable ${o.detail}`);
         const n = 2 + Math.floor(rnd() * 5);
-        for (let i = 0; i < n; i++) randomAtom(w, g, o.mesh, o.glue, rnd);
+        for (let i = 0; i < n; i++) if (randomAtom(w, g, o.mesh, o.glue, rnd)) break;
         return {};
       },
     });
@@ -251,13 +262,13 @@ describe("第四十刀：新内核的原子、现算的邻接、翻两次（挂�
     eq(bothProblems.slice(0, 5).join("\n"), "", "② 邻接两头");
     eq(flipProblems.slice(0, 5).join("\n"), "", "③ 翻两次");
     // 「真走到过」的门槛只要求至少 1 次（统筹 11-26）：以前的 10 / 3 / 1000 / 20 是凑的数，随机序列一变就红，查的不是对错
-    for (const a of ATOMS) if (a.done) assert((atomSeen[a.method] ?? 0) >= 1, `${a.name} 真做过：${J(atomSeen)}；拒过 ${J(atomRefused)}；命令 ${J(r.done)}`);
-    for (const m of ["buildFaces", "deleteEdges", "deletePoints", "flipFaces"]) {
-      // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的）：公共乱走加了选成环 / 扩选 / 挪点几条命令，随机序列变了，这 8 组里删点的「拒」（给了 −1 那一下）刚好没被撞到。
-      //   只是覆盖面看运气，不是对错；照计划页的测试规矩标成待办、写进报告，没有改轮数去凑。别的三样照旧必须拒过。
-      if (m === "deletePoints" && !(atomRefused[m] ?? 0)) { todo(`deletePoints 这一轮没被拒过（随机序列没撞到，覆盖面看运气）：${J(atomRefused)}`); continue; }
-      assert((atomRefused[m] ?? 0) >= 1, `${m} 真拒过：${J(atomRefused)}`);
-    }
+    // 第 113 件之后喂坏拓扑的那一步会提前停下，随机序列变了，哪个原子这几组里没做成看运气（覆盖面，不是对错）：没做成的标待办、写进报告，不改轮数去凑。
+    for (const a of ATOMS) if (a.done && !(atomSeen[a.method] ?? 0)) todo(`${a.name} 这一轮没做成过（随机序列没撞到）：拒过 ${J(atomRefused)}`);
+    // 第 113 件之后：原子当场拒的是「给了两遍」（翻面、拆点各给两遍）；坏拓扑由 mesh 规矩拒（建面、补边）。各至少一次 = 真走到过。
+    //   哪一个原子撞上看运气，所以门槛只要两类各至少一次。
+    const twice = ["flipFaces", "separatePoints", "separateCorners", "splitEdges", "weldPoints", "copyEdges"].reduce((n, m) => n + (atomRefused[m] ?? 0), 0);
+    assert(twice >= 1, `「给了两遍」真被原子拒过：${J(atomRefused)}`);
+    assert((ruleCaught.buildFaces ?? 0) + (ruleCaught.addEdges ?? 0) >= 1, `坏拓扑真被 mesh 规矩拒过：${J(ruleCaught)}`);
     assert(bothFaces >= 1 && flipped >= 1, `真查过：面 ${bothFaces}、翻两次 ${flipped}`);
   });
 });

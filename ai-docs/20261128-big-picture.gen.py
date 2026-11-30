@@ -228,10 +228,10 @@ YUAN_TOP = [
     dict(status="green", title="文档的口", where="src/document-model/document 2 个 561 行 · 命令的登记 235 行",
          body=["一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步。各模块交来的登记（命令、规矩、派生数据）在这里装起来。宽读窄写，自己不存东西。"]),
     dict(status="green", title="工件", span=1.25, where="src/document-model/asset-workpiece 1,154 行（11-27 是 882）· 底层的命令 207 行",
-         body=["一样东西 = JSON + 表 + 字节；落定前过规矩。"],
+         body=["一样东西 = JSON + 表 + 字节；每条命令之后过规矩。"],
          more=["不认识「编辑态」（11-29 退役）：网格的真相六列都进文件、进撤销。「内置列」这个口 11-29 拿掉了（真相列在不在归几何类型）。",
               "行号反查什么时候放由上面说：问「哪几样东西建着」、说「放掉这一样的」。",
-              "落定的门里不查几何规矩（开发时查，要管也归编辑引擎）。"]),
+              "每条命令之后查规矩（几何类型的、行号的），不过 = 拒这一条；命令跑出来的一步落定前不再查。"]),
     dict(status="green", title="容器和撤销", span=1.25, where="src/document-model/undo 8 个 3,871 行（11-27 是 3,471）",
          body=["三种容器（JSON、定宽的表、字节）；一步、手势、预演；撤销重做；旧值只在这里。"],
          more=["自己记「谁指着这一行」：每个行号列一份反查，被问到才建、写格子时顺手改、上面说放就放。",
@@ -418,7 +418,7 @@ ftop = y
 YUAN = YUAN_TOP + YUAN_BOTTOM
 GEOTYPE = dict(status="green", title="几何类型（geometry type）", where="src/document-model/geometry-type 2 个",
                body=["注册制；登记着 mesh、brep（只有名字）、empty。知道每种类型的真相列和「表和表之间怎么连」的规矩；知道数据结构，不知道怎么改。",
-                     "规矩 geometry-type：落定前只查这一步碰过的行，打开文件时整份查。没写或者写的不是登记过的名字 = unknown-type，它的 attribute 不能写。",
+                     "规矩 geometry-type：每条命令之后只查这条命令碰过的行，打开文件时整份查。没写或者写的不是登记过的名字 = unknown-type，它的 attribute 不能写。",
                      "和部件和展开并排：谁也不 import 谁。"])
 yuan_rows = [
     [pick(YUAN, "文档的口")],

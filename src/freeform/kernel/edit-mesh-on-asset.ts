@@ -10,7 +10,11 @@
 //     读只有一条路：直接读表里的列，反查一律问元婴（原来「不在编辑态的只读 = 现算一份挂在这一次读上」那条路没有了；元婴不再有编辑态）。
 //     开的时候不查：只对几何类型是 mesh 的定义开，真相六列、单位、圈、角的边、边由几何类型在每条命令之后和打开文件时查过（上岸表第 100 件，edited 2026-11-29 by Claude Opus 5.5；第 112 件之后改成每条命令之后）。
 //     不建表：mesh 的定义从建出来那一条命令起真相六列就在（asset.add 照几何类型的登记建；上岸表第 112 件）。
-//   · 每一下先查前提，不满足就抛，抛之前一格不写；命令里先抛的之前做过的写，跟着整条命令的这一步一起撤（document 的一步）。
+//   · 前提各有一个主人（上岸表第 113 件，user 2026-11-30 定；ai-docs/talks/20261130-freeform-preconditions-one-owner-each.md）：
+//       行活不活 = 外面递进来的命令层查、写和删由元婴的容器查、读不查；同一行给了两遍 = 命令层和容器（删行）；写进表的数是不是有限数 = 容器；
+//       改完之后的拓扑（圈、角的边、边、一圈不少于三个点、一圈不经过同一个点两次、一对点一行边）= 每条命令之后的行号规矩和 mesh 规矩。
+//     这里只留：个数对不上（每个点三个数、值和行数一样多）、列的规矩（六列只许底座写、不许空着的列不许写空、列不在）、
+//     交进来的边两头对不对得上、角是不是在这张面上 / 这条边上（叫的人给错了会把别处写乱）、防死循环。不满足就抛；命令里抛了，这一步跟着撤。
 //   · 长度：接口收米，表里存微米（× 1e6）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
 import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -78,6 +82,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const MICRO = (): number => (perMeter ??= tab("point") ? pointPositionPerMeterOf(r, g) : unitEntry(POINT_POSITION_UNIT)!.perSI);
   const must = (d: BaseDomain): ArrayTable => { const t = tab(d); if (!t) throw new Error(`atoms: ${g} has no ${d} table`); return t; };
   const W = (who: string) => { if (!write) throw new Error(`atoms.${who}: this mesh is read-only`); return write; };
+  /** 活不活：给叫的人问（pointAlive 一类）和「不是活的面 = 0」那一口用；底座自己读、写之前不拿它查（上岸表第 113 件）。 */
   const live = (d: BaseDomain, x: number): boolean => { const t = tab(d); return !!t && Number.isInteger(x) && x >= 0 && x < t.end && t.alive(x); };
 
   // 反查：from 表的 col 列里，指着 target 表第 row 行的那些行（照行号升序、不重）。问元婴（它在写的路上维护，写过之后马上问就是对的）。
@@ -103,16 +108,14 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     const [a, b] = ends(e);
     return disk(a).filter((x) => x !== e && !except?.has(x) && (ends(x)[0] === a ? ends(x)[1] : ends(x)[0]) === b);
   };
-  /** 交进来的边（加二）：要活着、两头正是 a、b（不分先后）；不对 = 抛（抛之前一格不写）。 */
+  /** 交进来的边（加二）：两头正是 a、b（不分先后）；不对 = 抛（抛之前一格不写）。活不活不查（第 113 件：叫的人顺着表走出来的）。 */
   const checkEdge = (who: string, e: number, a: number, b: number): void => {
-    if (!live("edge", e)) throw new Error(`atoms.${who}: edge ${e} is not alive`);
     const [u, v] = ends(e);
     if (!((u === a && v === b) || (u === b && v === a))) throw new Error(`atoms.${who}: edge ${e} goes between points ${u} and ${v}, not ${a} and ${b}`);
   };
   const slot = (e: number, p: number): number => { const [a, b] = ends(e); if (a === p) return 0; if (b === p) return 1; throw new Error(`atoms.loops: edge ${e} does not touch point ${p}`); };
   /** 点上的边 = 谁的 edge.point 指着这个点。 */
   const disk = (p: number): number[] => who("point", p, "edge", "point");
-  const findEdge = (a: number, b: number): number => { for (const e of disk(a)) { const [u, v] = ends(e); if ((u === a ? v : u) === b) return e; } return -1; };
   /** 边上的角 = 谁的 corner.edge 指着这条边。 */
   const radial = (e: number): number[] => who("edge", e, "corner", "edge");
   const radialLink = (c: number, e: number): void => put(CO(), "edge", c, e);
@@ -120,20 +123,22 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const detach = (c: number): void => { if (opt(CO(), "edge", c) !== null) put(CO(), "edge", c, null); };
   const cornerPointCol = (): ArrayLike<number> => CO().column("point");
   // 「缺的表当场建」（ensureTables）拿掉了（上岸表第 112 件，2026-11-30）：规矩挂在每条指令之后，mesh 的定义从建出来那一条命令起真相六列就在（asset.add 照几何类型的登记建）。
-  const col = (d: BaseDomain, name: string, x: number, who: string): number => { if (!live(d, x)) throw new Error(`atoms.${who}: ${x} is not a live ${d}`); return must(d).column(name)[x]; };
-  const cornerPoint = (c: number) => col("corner", "point", c, "cornerPoint");
-  const cornerNext = (c: number) => col("corner", "next", c, "cornerNext");
-  const edgePoints = (e: number): readonly [number, number] => { if (!live("edge", e)) throw new Error(`atoms.edgePoints: ${e} is not a live edge`); const p = must("edge").column("point"); return [p[2 * e], p[2 * e + 1]]; };
+  // 读不查活不活（第 113 件，user 11-30「读死行不查 同意」）：体内的行号是命令层查过的、顺着表走出来的、这条命令自己加的；读错了写不坏文件（写的时候容器查、写完规矩查）。
+  const col = (d: BaseDomain, name: string, x: number): number => must(d).column(name)[x];
+  const cornerPoint = (c: number) => col("corner", "point", c);
+  const cornerNext = (c: number) => col("corner", "next", c);
+  const edgePoints = (e: number): readonly [number, number] => { const p = must("edge").column("point"); return [p[2 * e], p[2 * e + 1]]; };
   /** 点上的角 = 谁的 corner.point 指着这个点（照角自己的点算）。 */
-  const cornersOfPoint = (p: number): number[] => (live("point", p) ? who("point", p, "corner", "point") : []);
-  const edgesOfPoint = (p: number): number[] => (live("point", p) ? disk(p).sort((a, b) => a - b) : []);
-  const ringOf = (f: number): number[] => { const first = col("face", "corner", f, "ring"), nx = must("corner").column("next"), out = [first]; for (let c = nx[first]; c !== first; c = nx[c]) out.push(c); return out; };
-  // 成批写的口不自己查行号（2026-11-28，user「元婴才是免疫系统的边界，然后命令层是边境」；edited by Claude Fable 5.2）：
+  const cornersOfPoint = (p: number): number[] => who("point", p, "corner", "point");
+  const edgesOfPoint = (p: number): number[] => disk(p).sort((a, b) => a - b);
+  const ringOf = (f: number): number[] => { const first = col("face", "corner", f), nx = must("corner").column("next"), out = [first]; for (let c = nx[first]; c !== first; c = nx[c]) out.push(c); return out; };
+  // 写的口不自己查行号（2026-11-28，user「元婴才是免疫系统的边界，然后命令层是边境」；edited by Claude Fable 5.2）：
   //   外面递来的行号命令那一层查过了；往死行里写、同一行删两遍由元婴的容器拦（先查后写）。在这里被拦 = 算法有毛病，照旧抛，这一步跟着撤。
+  //   有限数也归容器（小数列只收有限数；第 113 件）。这里只查个数。
   const micro = (who: string, meters: ArrayLike<number>, n: number): number[] => {
     if (meters.length !== 3 * n) throw new Error(`atoms.${who}: ${meters.length} numbers for ${n} points`);
     const out = new Array<number>(3 * n);
-    for (let i = 0; i < 3 * n; i++) { const v = meters[i] * MICRO(); if (!Number.isFinite(v)) throw new Error(`atoms.${who}: ${meters[i]} is not a finite length`); out[i] = v; }
+    for (let i = 0; i < 3 * n; i++) out[i] = meters[i] * MICRO();
     return out;
   };
   const others = (d: BaseDomain): OtherColumn[] => { const t = tab(d); return t ? t.columns().filter((c) => !ownCol(d, c.name)).map((c) => ({ name: c.name, width: c.width ?? 1, optional: !!c.optional })) : []; };
@@ -160,9 +165,8 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const base: MeshBase = {
     pointAlive: (p) => live("point", p), edgeAlive: (e) => live("edge", e), faceAlive: (f) => live("face", f), cornerAlive: (c) => live("corner", c),
     allPoints() { const t = tab("point"), out: number[] = []; if (t) for (let x = 0; x < t.end; x++) if (t.alive(x)) out.push(x); return out; },
-    pointAt(p) { if (!live("point", p)) throw new Error(`atoms.pointAt: ${p} is not a live point`); const pos = must("point").column("position"); return [pos[3 * p] / MICRO(), pos[3 * p + 1] / MICRO(), pos[3 * p + 2] / MICRO()]; },
+    pointAt(p) { const pos = must("point").column("position"); return [pos[3 * p] / MICRO(), pos[3 * p + 1] / MICRO(), pos[3 * p + 2] / MICRO()]; },
     pointsAt(rows, out) {
-      for (let i = 0; i < rows.length; i++) if (!live("point", rows[i])) throw new Error(`atoms.pointsAt: ${rows[i]} is not a live point`);
       if (out.length < 3 * rows.length) throw new Error(`atoms.pointsAt: out has ${out.length} numbers for ${rows.length} points`);
       if (!rows.length) return;
       const pos = must("point").column("position");
@@ -170,12 +174,11 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     },
     edgePoints, cornerPoint, cornerNext,
     cornerFace(c) {   // 顺着圈走，走到某张面的第一个角（面表里有一格指着它）
-      if (!live("corner", c)) throw new Error(`atoms.cornerFace: ${c} is not a live corner`);
       const nx = must("corner").column("next"), cap = must("corner").end;
       for (let x = c, k = 0; k <= cap; x = nx[x], k++) { const fs = who("corner", x, "face", "corner"); if (fs.length) return fs[0]; }
       throw new Error(`atoms.cornerFace: the ring of corner ${c} reaches no face`);
     },
-    faceCorner: (f) => col("face", "corner", f, "faceCorner"),
+    faceCorner: (f) => col("face", "corner", f),
     ringPointsInto(f, out) {   // 直接拿角表的几列走圈（第六十一刀丙）：不逐个角查活不活、不开数组；圈比角表还长 = 表坏了，抛
       if (!live("face", f)) return 0;
       const C = must("corner"), nx = C.column("next"), cp = C.column("point"), first = must("face").column("corner")[f], cap = C.end;
@@ -184,8 +187,8 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       return m;
     },
     cornersOfPoint, edgesOfPoint,
-    cornerEdge(c) { if (!live("corner", c)) throw new Error(`atoms.cornerEdge: ${c} is not a live corner`); return opt(CO(), "edge", c) ?? -1; },
-    edgeCorners(e) { if (!live("edge", e)) throw new Error(`atoms.edgeCorners: ${e} is not a live edge`); return radial(e).sort((a, b) => a - b); },
+    cornerEdge(c) { return opt(CO(), "edge", c) ?? -1; },
+    edgeCorners(e) { return radial(e).sort((a, b) => a - b); },
 
     addPoints(meters, cells) {
       const n = meters.length / 3;
@@ -198,38 +201,22 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       const pos = micro("movePoints", meters, rows.length);
       if (rows.length) must("point").set(W("movePoints").pass, "position", rows, pos);
     },
-    addEdges(pairs, cells) {
-      const seen = new Set<string>();
-      for (const [a, b] of pairs) {
-        if (a === b) throw new Error(`atoms.addEdges: point ${a} to itself is not an edge`);
-        for (const p of [a, b]) if (!live("point", p)) throw new Error(`atoms.addEdges: point ${p} is not alive`);
-        const key = a < b ? `${a},${b}` : `${b},${a}`;   // 一对点最多一行边（第 62 刀）
-        if (seen.has(key)) throw new Error(`atoms.addEdges: points ${a} and ${b} are given twice`);
-        seen.add(key);
-        const was = findEdge(a, b);
-        if (was >= 0) throw new Error(`atoms.addEdges: points ${a} and ${b} already have edge ${was}`);
-      }
+    addEdges(pairs, cells) {   // 自己连自己、一对点两行边归 mesh 规矩（每条命令之后查；第 113 件）
       if (!pairs.length) return [];
       const pts: number[] = [];
       for (const [a, b] of pairs) pts.push(a, b);
       return addRows("edge", pairs.length, { point: pts }, cells, "addEdges");
     },
     setEdgeEnd(e, end, to) {
-      if (!live("edge", e)) throw new Error(`atoms.setEdgeEnd: edge ${e} is not alive`);
-      if (end !== 0 && end !== 1) throw new Error(`atoms.setEdgeEnd: end ${String(end)} is not 0 or 1`);
-      if (!live("point", to)) throw new Error(`atoms.setEdgeEnd: point ${to} is not alive`);
       const q = edgePoints(e), now: [number, number] = [q[0], q[1]];
-      now[end] = to;
-      if (now[0] === now[1]) throw new Error(`atoms.setEdgeEnd: edge ${e} would go from point ${to} to itself`);
+      now[end] = to;   // 换成自己连自己归 mesh 规矩（第 113 件）
       // 加二：只改这一头，不碰走它的角（角挂在哪条边上不变；叫的人接着换圈）。换过去的那对点上已经有边行 = 一条命令当中暂时两行，不记单子
       must("edge").set(W("setEdgeEnd").pass, "point", [e], now);
     },
     addFaces(rings, edgeRows, faceCells, cornerCells) {
       if (edgeRows.length !== rings.length) throw new Error(`atoms.buildFaces: ${edgeRows.length} edge lists for ${rings.length} rings`);
       rings.forEach((ring, i) => {
-        if (ring.length < 3) throw new Error(`atoms.buildFaces: a ring of ${ring.length} points is not a face`);
-        if (new Set(ring).size !== ring.length) throw new Error("atoms.buildFaces: a ring goes through one point twice");
-        for (const p of ring) if (!live("point", p)) throw new Error(`atoms.buildFaces: point ${p} is not alive`);
+        // 一圈少于三个点、经过同一个点两次归 mesh 规矩（第 113 件，照 Blender 的 mesh_validate）
         if (edgeRows[i].length !== ring.length) throw new Error(`atoms.buildFaces: ${edgeRows[i].length} edges for a ring of ${ring.length} points`);
         ring.forEach((p, j) => checkEdge("buildFaces", edgeRows[i][j], p, ring[(j + 1) % ring.length]));
       });
@@ -253,20 +240,14 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       return { faces, corners: perFace };
     },
     setRing(f, slots, edgeRows, cells, absorb = []) {
-      if (!live("face", f)) throw new Error(`atoms.setRing: face ${f} is not alive`);
-      if (slots.length < 3) throw new Error(`atoms.setRing: a ring of ${slots.length} corners is not a face`);
-      for (const g of absorb) { if (g === f || !live("face", g)) throw new Error(`atoms.setRing: face ${g} cannot be absorbed into face ${f}`); }
-      if (new Set(absorb).size !== absorb.length) throw new Error("atoms.setRing: a face is absorbed twice");
+      // 少于三个角、经过同一个点两次、点不是活的归 mesh 规矩和行号规矩；吞掉的面给两遍、同一个角用两遍由容器（删行）和规矩（圈）拦（第 113 件）
       const old = [...ringOf(f), ...absorb.flatMap((g) => ringOf(g))], mine = new Set(old), used = new Set<number>(), pts: number[] = [];
       const cp = must("corner").column("point");
       for (const s of slots) {
         const c = "keep" in s ? s.keep : "move" in s ? s.move : -1;
-        if (c >= 0) { if (!mine.has(c)) throw new Error(`atoms.setRing: corner ${c} is not on face ${f}`); if (used.has(c)) throw new Error(`atoms.setRing: corner ${c} is used twice`); used.add(c); }
-        const p = "keep" in s ? cp[s.keep] : "move" in s ? s.to : s.add;
-        if (!live("point", p)) throw new Error(`atoms.setRing: point ${p} is not alive`);
-        pts.push(p);
+        if (c >= 0) { if (!mine.has(c)) throw new Error(`atoms.setRing: corner ${c} is not on face ${f}`); used.add(c); }
+        pts.push("keep" in s ? cp[s.keep] : "move" in s ? s.to : s.add);
       }
-      if (new Set(pts).size !== pts.length) throw new Error("atoms.setRing: a ring goes through one point twice");
       if (edgeRows.length !== slots.length) throw new Error(`atoms.setRing: ${edgeRows.length} edges for a ring of ${slots.length} corners`);
       pts.forEach((p, j) => checkEdge("setRing", edgeRows[j], p, pts[(j + 1) % pts.length]));
       const adds = slots.filter((s): s is { readonly add: number } => "add" in s);
@@ -296,39 +277,29 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       if (cs.length) must("corner").removeRows(pass, cs);
     },
     deleteEdges(rows) {
-      const gone = new Set(rows), moved: number[] = [];
-      for (const e of rows) if (radial(e).length) {
-        const [a, b] = ends(e);
-        if (!disk(a).some((x) => !gone.has(x) && (ends(x)[0] === a ? ends(x)[1] : ends(x)[0]) === b)) throw new Error(`atoms.deleteEdges: edge ${e} still has a face along it`);
-      }
       if (!rows.length) return;
+      const gone = new Set(rows), moved: [number, number][] = [];
       const { pass } = W("deleteEdges");
-      const to = new Map<number, number>();   // 走要删的边的角 → 同一对点上剩下的那行边（上面查过有）
-      for (const e of rows) { const keep = partners(e, gone)[0]; for (const c of radial(e)) { detach(c); moved.push(c); if (keep !== undefined) to.set(c, keep); } }
+      // 走要删的边的角挪到同一对点上剩下的那行边；没有剩下的 = 角留着没有边，归 mesh 规矩拒（「还有面走这对点」；第 113 件）
+      for (const e of rows) { const keep = partners(e, gone)[0]; for (const c of radial(e)) { detach(c); if (keep !== undefined) moved.push([c, keep]); } }
       must("edge").removeRows(pass, rows);
-      for (const c of moved) radialLink(c, to.get(c)!);
+      for (const [c, keep] of moved) radialLink(c, keep);
     },
-    deletePoints(rows) {
-      for (const p of rows) if (disk(p).length || cornersOfPoint(p).length) throw new Error(`atoms.deletePoints: point ${p} is still used by a corner or an edge`);
+    deletePoints(rows) {   // 还有角或边指着它归行号规矩（第 113 件）
       if (rows.length) must("point").removeRows(W("deletePoints").pass, rows);
     },
     splicePoints(from, into) {   // 第 65 刀（加二）：BMesh 的 BM_vert_splice（Blender 那边 from 当场删掉；这里留给叫的人删，照定义稿）
-      if (!live("point", from) || !live("point", into)) throw new Error(`atoms.splicePoints: point ${live("point", from) ? into : from} is not alive`);
       if (from === into) throw new Error(`atoms.splicePoints: point ${from} into itself`);
-      const between = findEdge(from, into);
-      if (between >= 0) throw new Error(`atoms.splicePoints: points ${from} and ${into} have edge ${between} between them; deal with it first`);
+      // 两点之间有边（并完成了自己连自己）归 mesh 规矩（第 113 件）
       const cs = cornersOfPoint(from), es = disk(from), { pass } = W("splicePoints");
       for (const e of es) { const k = slot(e, from), q = ends(e); q[k] = into; must("edge").set(pass, "point", [e], q); }
       if (cs.length) must("corner").set(pass, "point", cs, cs.map(() => into));
     },
     copyEdge(e, cells) {   // 2026-11-28（Claude Opus 5.5，区域插入）：BM_edge_create(e->v1, e->v2, e, NOP)——同一对点再加一行，一个角都不挪（命令当中允许两行）
-      if (!live("edge", e)) throw new Error(`atoms.copyEdges: edge ${e} is not alive`);
       const [a, b] = ends(e);
       return addRows("edge", 1, { point: [a, b] }, cells, "copyEdges")[0];
     },
     separateEdge(e, c, cells) {   // 第 65 刀：bmesh_kernel_edge_separate（新边、把这个角摘过去；末尾两句断言照抄成检查）
-      if (!live("edge", e)) throw new Error(`atoms.separateEdges: edge ${e} is not alive`);
-      if (!live("corner", c)) throw new Error(`atoms.separateEdges: corner ${c} is not alive`);
       const rs = radial(e);
       if (!rs.includes(c)) throw new Error(`atoms.separateEdges: corner ${c} is not on edge ${e}`);
       if (rs.length < 2) throw new Error(`atoms.separateEdges: edge ${e} has only one corner; nothing to separate it from`);
@@ -339,10 +310,9 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       return ne;
     },
     separatePoint(p, edges, corners, cells) {   // 第 65 刀：bmesh_kernel_vert_separate 里一把扇子挪到新点那一段
-      if (!live("point", p)) throw new Error(`atoms.separatePoints: point ${p} is not alive`);
       const cp = cornerPointCol();
-      for (const e of edges) { if (!live("edge", e) || !ends(e).includes(p)) throw new Error(`atoms.separatePoints: edge ${e} does not touch point ${p}`); }
-      for (const c of corners) { if (!live("corner", c) || cp[c] !== p) throw new Error(`atoms.separatePoints: corner ${c} is not on point ${p}`); }
+      for (const e of edges) { if (!ends(e).includes(p)) throw new Error(`atoms.separatePoints: edge ${e} does not touch point ${p}`); }
+      for (const c of corners) { if (cp[c] !== p) throw new Error(`atoms.separatePoints: corner ${c} is not on point ${p}`); }
       const pos = must("point").column("position");
       const [q] = addRows("point", 1, { position: [pos[3 * p], pos[3 * p + 1], pos[3 * p + 2]] }, cells, "separatePoints");
       const { pass } = W("separatePoints");
@@ -351,7 +321,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       return q;
     },
     spliceEdges(from, into) {   // 第 65 刀（加二）：BMesh 的 BM_edge_splice
-      if (!live("edge", from) || !live("edge", into)) throw new Error(`atoms.spliceEdges: edge ${live("edge", from) ? into : from} is not alive`);
       if (from === into) throw new Error(`atoms.spliceEdges: edge ${from} into itself`);
       const [a, b] = ends(from);
       checkEdge("spliceEdges", into, a, b);
@@ -401,17 +370,11 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   const o = openTableBase(w, g, { w, pass });
   const { mesh, comments } = editMeshOver(o.base, "atoms");
   const t = (d: BaseDomain) => w.table(g, d);
-  // 胶水的读、写：容器看不到每一行（读不经过它；写只写和现在不一样的格），所以活不活在这里查一遍（只读每行一个字节，不建集合、不查重复）。
-  const checkRows = (who: string, d: BaseDomain, rows: readonly number[]): void => {
-    const tb = t(d);
-    for (const x of rows) if (!tb || !Number.isInteger(x) || x < 0 || x >= tb.end || !tb.alive(x)) throw new Error(`atoms.${who}: ${d} ${x} is not alive`);
-  };
+  // 胶水的读、写不查活不活（第 113 件）：行号是命令层查过的、或者这条命令的账（book.born）给的；写到容器的格由容器查。有限数也归容器。
   const write: MeshGlue["columns"]["write"] = (domain, column, type, rows, values) => {
     if (ownCol(domain, column)) throw new Error(`atoms.writeValues: ${domain}.${column} is one of the six columns; only the atoms write it`);
     if (domain === "corner") throw new Error("atoms.writeValues: corners are not done yet");
-    checkRows("writeValues", domain, rows);
     if (values.length !== rows.length) throw new Error(`atoms.writeValues: ${values.length} values for ${rows.length} rows`);
-    for (const v of values) if (v !== null && !Number.isFinite(v)) throw new Error(`atoms.writeValues: ${String(v)} is not a number or null`);
     const tb = t(domain)!, spec = tb.columns().find((c) => c.name === column);
     if (spec && !spec.optional && values.includes(null)) throw new Error(`atoms.writeValues: ${domain}.${column} cannot be empty`);
     const col = spec ? tb.column(column) : null, has = spec ? tb.has(column) : null;
@@ -426,7 +389,6 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
     if (clear.length) tb.setHas(pass, column, clear, false);
   };
   const read: MeshGlue["columns"]["read"] = (domain, column, rows) => {
-    checkRows("readValues", domain, rows);
     const tb = t(domain)!, spec = tb.columns().find((c) => c.name === column);
     if (!spec) return rows.map(() => null);
     const col = tb.column(column), h = tb.has(column);

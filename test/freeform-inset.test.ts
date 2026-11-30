@@ -47,12 +47,11 @@ describe("拆角（BM_face_loop_separate）", () => {
     eq(census(m), "9 points, 14 edges, 6 faces", "多一个点、两条边");
     eq(edgeShape(A, m).doubled, 0, "没有同一对点两行的边");
   });
-  it("给了两遍、不是活的角 = 抛，一格不写", () => {
+  it("给了两遍 = 抛，一格不写（不是活的角不再由中层查：上岸表第 113 件）", () => {
     const m = empty(), A = m.mesh, { faces } = cube(A), c = A.ringCorners(faces[1])[0];
     let n = 0;
     try { A.separateCorners([c, c]); } catch { n++; }
-    try { A.separateCorners([c, 9999]); } catch { n++; }
-    eq(n, 2, "两次都抛");
+    eq(n, 1, "抛了");
     eq(census(m), "8 points, 12 edges, 6 faces", "没写");
   });
 });

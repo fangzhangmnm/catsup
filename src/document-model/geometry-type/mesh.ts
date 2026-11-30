@@ -5,7 +5,10 @@
 //   圈：每张面从第一个角顺着 next 走回起点；每个活着的角正好在一张面的圈上。（没有第一个角的面 = 没有角的面，许。）
 //   角的边：每个活着的角指着一条活着的边，边的两头正是这个角的点和下一个角的点。
 //   边：每条活着的边有两头，两头是两个不同的活着的点；一对点最多一行边。
-// 不管：不到三个角的面、面积是零、两个角同一个点、没人用的点、点的位置合不合理、流形不流形（归自由建模）。
+//   一圈的点（上岸表第 113 件，user 2026-11-30「所以照 Blender，这两条加进 mesh 规矩 可以」）：一圈至少三个角；一圈不经过同一个点两次。
+//     出处 = Blender source/blender/blenkernel/intern/mesh_validate.cc（「Face {} has invalid size {}」、find_faces_duplicate_verts「Face {} has duplicate vertex {}」）。
+//     「一张面里同一条边出现两次」不另立：有了「同一个点不出现两次」和「一对点只有一行边」就不可能。
+// 不管：面积是零、没人用的点、点的位置合不合理、流形不流形（归自由建模）。
 // 两种查法：
 //   整份查（change = null）：过一遍四张表，不问行号反查。
 //   只查碰过的行：从这一步写过、加过的边、角、面的行出发；「谁指着这一行」问元婴的行号反查（AssetReader.referrers）。四张表里有整张加上、拿掉的 = 整份查。
@@ -72,6 +75,9 @@ function cornerProblem(m: M, c: number): string | null {
   return null;
 }
 
+/** 一圈走完之后：至少三个角。 */
+const ringSizeProblem = (f: number, n: number): string | null => (n >= 3 ? null : `face ${f} has ${n} corners, a face needs at least 3`);
+
 /** 整份查。一趟随点、角、面、边的个数。 */
 function checkAll(m: M): string | null {
   // 边：每条有两头、两头不同且活着；一对点最多一行
@@ -85,19 +91,24 @@ function checkAll(m: M): string | null {
     pair.set(key, e);
   }
   // 圈：每张活着的面从第一个角照 next 走回起点；一个角只许一张面走到；圈上每个角自己对
-  const onFace = new Int32Array(m.nC).fill(-1);
+  const onFace = new Int32Array(m.nC).fill(-1), pointOnFace = new Int32Array(m.nP).fill(-1);
   for (let f = 0; f < m.nF; f++) {
     if (!m.F.alive(f) || (m.fch && m.fch[f] === 0)) continue;
     const c0 = m.fc[f];
     if (!live(m.C, m.nC, c0)) return `face ${f}: its first corner ${c0} is not a live corner`;
+    let n = 0;
     for (let cur = c0; ; ) {
       if (onFace[cur] === f) return `face ${f}: its corners do not make one ring`;
       if (onFace[cur] >= 0) return `corner ${cur} is on face ${onFace[cur]} and on face ${f}`;
       const d = cornerProblem(m, cur);
       if (d) return d;
-      onFace[cur] = f; cur = m.cn[cur];
+      const p = m.cp[cur];
+      if (pointOnFace[p] === f) return `face ${f} goes through point ${p} twice`;
+      pointOnFace[p] = f; onFace[cur] = f; n++; cur = m.cn[cur];
       if (cur === c0) break;
     }
+    const z = ringSizeProblem(f, n);
+    if (z) return z;
   }
   for (let c = 0; c < m.nC; c++) if (m.C.alive(c) && onFace[c] < 0) return `corner ${c} is on no face`;
   return null;
@@ -180,18 +191,24 @@ function checkTouched(r: AssetReader, g: Guid, m: M, a: AssetChange, before: ((d
   const done = new Set<number>();
   for (const s of [...ringStart].sort((x, y) => x - y)) {
     if (done.has(s)) continue;
-    const ring: number[] = [], seen = new Set<number>();
+    const ring: number[] = [], seen = new Set<number>(), points = new Set<number>();
+    let twice = -1;
     for (let cur = s; ; ) {
       if (seen.has(cur)) return `corner ${s}: following next from it does not come back to it`;
       const d = cornerProblem(m, cur);
       if (d) return d;
-      seen.add(cur); ring.push(cur); cur = m.cn[cur];
+      const p = m.cp[cur];
+      if (points.has(p) && twice < 0) twice = p;
+      points.add(p); seen.add(cur); ring.push(cur); cur = m.cn[cur];
       if (cur === s) break;
     }
     const owners: number[] = [];
     for (const c of ring) { done.add(c); for (const f of refs("corner", c, "face", "corner")) if (m.F.alive(f)) owners.push(f); }
     if (owners.length === 0) return `corner ${Math.min(...ring)} is on no face`;
     if (owners.length > 1) { owners.sort((x, y) => x - y); return `corner ${Math.min(...ring)} is on face ${owners[0]} and on face ${owners[1]}`; }
+    if (twice >= 0) return `face ${owners[0]} goes through point ${twice} twice`;
+    const z = ringSizeProblem(owners[0], ring.length);
+    if (z) return z;
   }
   return null;
 }

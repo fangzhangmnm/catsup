@@ -6,6 +6,10 @@
 //   · 来历只在这里推：写操作的人只说「拷贝」「照着」「挨着」，边和角的来历由这里照设计第二节推；每一列的值照列属性继承规则（provenance.ts）算。
 //   · 底座只给结构的读写和「反过来查」；老的问法（一对点上的边、一对点上的面、一个点上的面……）在这里从底座的问法拼出来，不另存。
 //   · 值先算好、不许空着的列拿不到值先抛，再交给底座写：抛之前一格不写。
+//   · 前提各有一个主人（上岸表第 113 件，user 2026-11-30 定；ai-docs/talks/20261130-freeform-preconditions-one-owner-each.md）：
+//       这里不查行活不活（外面递进来的命令层查过；读不查）、不查个数（底座留一处）、不查有限数（容器）、不查改完之后的拓扑（每条命令之后的规矩）。
+//       这里只留「一次叫里同一样东西处理两遍」（同一条边切两刀、同一张面分两次、同一个点并两次……：重复来自操作自己算出来的清单，边境和规矩都看不到），
+//       和各个操作自己的「做不成」（不在这张面上、两点挨着中间没东西、外沿不成一圈……）。
 //   · 「谁是谁的拷贝」只在这一份里记（这一条命令开一份）。换过圈的老面原来那一圈角也只记在这里（照着它建面时，第 1、2 条要对着开始时的那一圈，先换圈后建面才和先建面后换圈一样）。
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
 import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
@@ -24,7 +28,6 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   const bornFaces = new Set<number>(), goneFaces = new Set<number>();
   const comments: MeshComment[] = [];
   const err = (what: string): never => { throw new Error(`${prefix}.${what}`); };
-  const mustCorner = (c: number, who: string): void => { if (!b.cornerAlive(c)) err(`${who}: ${c} is not a live corner`); };
 
   // ---- 读：底座原样 + 从底座拼出来的
   const ringCorners = (f: number): number[] => {
@@ -48,7 +51,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   const facesOnPair = (x: number, y: number): number[] => asc(cornersOnPair(x, y).map((c) => b.cornerFace(c)));
   const facesOfPoint = (p: number): number[] => asc(b.cornersOfPoint(p).map((c) => b.cornerFace(c)));
   const pointUsed = (p: number): boolean => b.cornersOfPoint(p).length > 0 || b.edgesOfPoint(p).length > 0;
-  const prevCorner = (c: number): number => { mustCorner(c, "prevCorner"); let x = c; for (let n = b.cornerNext(x); n !== c; n = b.cornerNext(x)) x = n; return x; };
+  const prevCorner = (c: number): number => { let x = c; for (let n = b.cornerNext(x); n !== c; n = b.cornerNext(x)) x = n; return x; };
 
   /** 删面（连它的角）：中层记账（这一条命令里没了的面、开始时那一圈）。重复的、已经不在的跳过。 */
   const deleteFaces = (rows: readonly number[]): void => {
@@ -114,11 +117,6 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     });
     return { src, first2 };
   };
-  const checkRing = (who: string, ring: readonly number[]): void => {
-    if (ring.length < 3) err(`${who}: a ring of ${ring.length} points is not a face`);
-    if (new Set(ring).size !== ring.length) err(`${who}: a ring goes through one point twice`);
-    for (const p of ring) if (!b.pointAlive(p)) err(`${who}: point ${p} is not alive`);
-  };
 
   /** 一圈点上每个点起头的那条边（第 65 刀，加二：底座不找，中层找好交进去）。pick = 一对点上指定用哪一行（焊点：同一对点暂时两行时用留下的那行）；没给 = 这对点上的那一行。 */
   const ringEdges = (ring: readonly number[], pick?: (x: number, y: number) => number | undefined): number[] => ring.map((x, i) => {
@@ -128,8 +126,6 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   });
   /** 给面换一圈（中层自己的；第 65 刀起上层没有这一口）；交回补的边。缺的边先补上，再把边交给底座。 */
   const reRing = (f: number, ring: readonly number[]): number[] => {
-    if (!b.faceAlive(f)) err(`setRing: face ${f} is not alive`);
-    checkRing("setRing", ring);
     const was = ringWas(f), old = was.map((w) => w.c), { src, first2 } = cornerSources(was, ring), inOld = new Set(old);
     const slots: RingSlot[] = [], fresh: number[] = [];
     ring.forEach((p, i) => {
@@ -148,13 +144,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   };
   // oldRings（2026-11-28 Claude Opus 5.5，上岸表第 13 件）：照着的那张面这一条命令里已经换过圈（先分边、再分面），抄角时看换圈之前那一刻的圈；不给 = 看命令开始时的圈。
   const build = (rings: readonly (readonly number[])[], how?: readonly (FaceHow | undefined)[], oldRings?: ReadonlyMap<number, readonly Was[]>): { faces: number[]; edges: number[]; corners: number[][] } => {
-    for (const ring of rings) checkRing("buildFaces", ring);
-    if (how && how.length !== rings.length) err(`buildFaces: ${how.length} hows for ${rings.length} rings`);
-    for (const h of how ?? []) {
-      if (h === undefined) continue;
-      const f = "from" in h ? h.from : (h as { near: number }).near;
-      if (!b.faceAlive(f) && !goneFaces.has(f)) err(`buildFaces: face ${f} is not a live face (nor one deleted in this command)`);   // 设计第七节：挨着的那张面这一步里删了，格还读得到
-    }
+    // 一圈少于三个点、经过同一个点两次、点不是活的归每条命令之后的规矩（第 113 件）。照着的、挨着的面可以是这一步里删了的（设计第七节：格还读得到）。
     if (!rings.length) return { faces: [], edges: [], corners: [] };
     const hw = (i: number): FaceHow | undefined => how?.[i];
     const fFrom = rings.map((_, i) => { const h = hw(i); return h && "from" in h ? h.from : -1; });
@@ -320,24 +310,21 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     edgesOfPoint: (p) => b.edgesOfPoint(p), facesOfPoint, cornersOfPoint: (p) => b.cornersOfPoint(p), pointUsed,
     nextCorner: (c) => b.cornerNext(c), prevCorner,
     cornersAcross(c) {
-      mustCorner(c, "cornersAcross");
       return cornersOnPair(b.cornerPoint(c), b.cornerPoint(b.cornerNext(c))).filter((x) => x !== c);
     },
-    cornerEdge(c) { mustCorner(c, "cornerEdge"); return b.cornerEdge(c); },   // 第 65 刀：问底座角真挂在哪（一对点两行边时按点对找会错）
+    cornerEdge(c) { return b.cornerEdge(c); },   // 第 65 刀：问底座角真挂在哪（一对点两行边时按点对找会错）
     comment(c) {
       if (!c || typeof c !== "object" || typeof c.code !== "string" || !c.code) err("comment: a comment is { code: string, ...numbers or strings }");
       for (const [k, v] of Object.entries(c)) if (typeof v !== "string" && !(typeof v === "number" && Number.isFinite(v))) err(`comment: ${k} is ${String(v)}, not a string or a finite number`);
       comments.push(Object.freeze({ ...c }));
     },
 
-    addPoints(meters) {
-      const n = meters.length / 3;
-      if (!Number.isInteger(n)) err(`addPoints: ${meters.length} numbers is not x y z groups`);
-      return b.addPoints(meters, cellsFor("point", new Array<number>(n).fill(-1), []));
+    addPoints(meters) {   // 不是三个三个一组 = 底座抛（个数只在底座查一处）
+      return b.addPoints(meters, cellsFor("point", new Array<number>(Math.floor(meters.length / 3)).fill(-1), []));
     },
     copyPoints(points) {
       const seen = new Set<number>();
-      for (const p of points) { if (!b.pointAlive(p)) err(`copyPoints: point ${p} is not alive`); if (seen.has(p)) err(`copyPoints: point ${p} is given twice`); seen.add(p); }
+      for (const p of points) { if (seen.has(p)) err(`copyPoints: point ${p} is given twice`); seen.add(p); }
       if (!points.length) return [];
       const at = new Float64Array(3 * points.length);
       b.pointsAt(points, at);
@@ -347,11 +334,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     },
     movePoints: (rows, meters) => b.movePoints(rows, meters),
     buildFaces: (rings, how) => build(rings, how),
-    addEdges(pairs) {
-      for (const [x, y] of pairs) {
-        if (x === y) err(`addEdges: point ${x} to itself is not an edge`);
-        for (const p of [x, y]) if (!b.pointAlive(p)) err(`addEdges: point ${p} is not alive`);
-      }
+    addEdges(pairs) {   // 自己连自己归 mesh 规矩（第 113 件）
       const want: [number, number][] = [], wantKeys = new Map<string, number>(), at: (number | [number])[] = [];
       for (const [x, y] of pairs) {
         const k = pk(x, y), have = edgeRowsOfPair(x, y);
@@ -363,17 +346,15 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       const added = addMissingEdges(want);
       return { rows: at.map((x) => (typeof x === "number" ? x : added[x[0]])), added };
     },
-    deleteFaces(rows) { for (const f of rows) if (!b.faceAlive(f)) err(`deleteFaces: face ${f} is not alive`); deleteFaces(rows); },
+    deleteFaces(rows) { deleteFaces(rows); },
     // 往上连带（设计 ai-docs/20261127-freeform-modeling/20261128-delete-like-blender-design.md 第三节；Blender 的 BM_edge_kill / BM_vert_kill）：
     //   删一样东西，靠它才存在的先删掉，再删它自己；不往下清理。底座仍是「有人指着就拒」，连带只写在这里一份；连带删面走上面的 deleteFaces（要记账）。
     deleteEdges(rows) {
-      for (const e of rows) if (!b.edgeAlive(e)) err(`deleteEdges: edge ${e} is not alive`);
       const es = asc([...rows]);
       deleteFaces(asc(es.flatMap((e) => b.edgeCorners(e).map((c) => b.cornerFace(c)))));   // 按挂在这一行上的角找面，不按点对（一对点暂时两行边时会删错）
       b.deleteEdges(es);
     },
     deletePoints(rows) {
-      for (const p of rows) if (!b.pointAlive(p)) err(`deletePoints: point ${p} is not alive`);
       const ps = asc([...rows]);
       // 点上的面通常都经点上的边找得到；命令当中角可以暂时和它挂的边对不上，所以点上的角的面也一起算上
       deleteFaces(asc(ps.flatMap((p) => [...b.cornersOfPoint(p), ...b.edgesOfPoint(p).flatMap((e) => b.edgeCorners(e))].map((c) => b.cornerFace(c)))));
@@ -381,8 +362,6 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       b.deletePoints(ps);
     },
     dropUnused(points, edges) {
-      for (const e of edges) if (!b.edgeAlive(e)) err(`dropUnused: edge ${e} is not alive`);
-      for (const p of points) if (!b.pointAlive(p)) err(`dropUnused: point ${p} is not alive`);
       const es = asc(edges.filter((e) => { const [x, y] = b.edgePoints(e); return !cornersOnPair(x, y).length; }));
       b.deleteEdges(es);
       const ps = asc(points.filter((p) => !pointUsed(p)));
@@ -392,8 +371,6 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     separateEdges(cuts) {   // 第 65 刀：先全查一遍（抛之前一格不写），值一次算好，再一刀一刀交给底座
       const used = new Set<number>(), left = new Map<number, number>();
       for (const { edge: e, corner: c } of cuts) {
-        if (!b.edgeAlive(e)) err(`separateEdges: edge ${e} is not alive`);
-        mustCorner(c, "separateEdges");
         if (used.has(c)) err(`separateEdges: corner ${c} is given twice`);
         used.add(c);
         if (b.cornerEdge(c) !== e) err(`separateEdges: corner ${c} is not on edge ${e}`);
@@ -406,7 +383,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     },
     separatePoints(points) {   // 第 65 刀：扇子照 bmesh_kernel_vert_separate 填（从点上第一条没走过的边起，顺着「这条边上的角 → 同一张面在这个点上的另一条边」一把一把填）
       const seen = new Set<number>();
-      for (const p of points) { if (!b.pointAlive(p)) err(`separatePoints: point ${p} is not alive`); if (seen.has(p)) err(`separatePoints: point ${p} is given twice`); seen.add(p); }
+      for (const p of points) { if (seen.has(p)) err(`separatePoints: point ${p} is given twice`); seen.add(p); }
       return points.map((p) => {
         const es = b.edgesOfPoint(p), fanOf = new Map<number, number>(), fans: number[][] = [];
         for (const seed of es) {
@@ -437,7 +414,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     },
     copyEdges(edges) {   // 2026-11-28（Claude Opus 5.5，区域插入）：BM_edge_create(e->v1, e->v2, e, BM_CREATE_NOP)——不查重复，照这条边抄一行
       const seen = new Set<number>();
-      for (const e of edges) { if (!b.edgeAlive(e)) err(`copyEdges: edge ${e} is not alive`); if (seen.has(e)) err(`copyEdges: edge ${e} is given twice`); seen.add(e); }
+      for (const e of edges) { if (seen.has(e)) err(`copyEdges: edge ${e} is given twice`); seen.add(e); }
       if (!edges.length) return [];
       const cells = cellsFor("edge", [...edges], edges.map(() => -1));   // 照老边抄（拷贝那一类）
       return edges.map((e, i) => b.copyEdge(e, rowOf(cells, i)));
@@ -445,7 +422,6 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     splicePoints(pairs) {   // 2026-11-28（Claude Opus 5.5，区域插入）：BM_vert_splice（bmesh_core.cc 2111）——from 上的边那一头、角的点都换成 into，from 删掉；值留 into 的
       const used = new Set<number>();
       for (const { from, into } of pairs) {
-        for (const p of [from, into]) if (!b.pointAlive(p)) err(`splicePoints: point ${p} is not alive`);
         if (from === into) err(`splicePoints: point ${from} into itself`);
         if (used.has(from)) err(`splicePoints: point ${from} is spliced away twice`);
         used.add(from);
@@ -464,7 +440,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     },
     separateCorners(corners) {   // 2026-11-28（Claude Opus 5.5，插入样板）：照 bmesh_kernel_unglue_region_make_vert 一句一句搬（bmesh_core.cc 2462–2522）
       const seen = new Set<number>();
-      for (const c of corners) { mustCorner(c, "separateCorners"); if (seen.has(c)) err(`separateCorners: corner ${c} is given twice`); seen.add(c); }
+      for (const c of corners) { if (seen.has(c)) err(`separateCorners: corner ${c} is given twice`); seen.add(c); }
       return corners.map((c) => {   // 照先后一个一个做：后一个看前一个做完的样子（同一张面的几个角共用边，Blender 那边也是一个一个调）
         const pc = prevCorner(c);
         for (const l of [c, pc]) {   // 两边的边各自从邻面上剥下来（边上只剩这一个角 = 已经是边界，不用剥）
@@ -482,7 +458,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     },
     flipFaces(rows) {
       const seen = new Set<number>();
-      for (const f of rows) { if (!b.faceAlive(f)) err(`flipFaces: face ${f} is not alive`); if (seen.has(f)) err(`flipFaces: face ${f} is given twice`); seen.add(f); }
+      for (const f of rows) { if (seen.has(f)) err(`flipFaces: face ${f} is given twice`); seen.add(f); }
       for (const f of rows) {   // 一圈倒过来（第一个角 = 原来的最后一个）；角的行不变，角上的东西跟着它的点走
         const now = ringCorners(f), rev = [...now].reverse();
         noteStart(f, ringWas(f));
@@ -491,9 +467,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     },
     splitEdges(cuts) {
       const seen = new Set<number>();
-      for (const { edge, t } of cuts) {
-        if (!b.edgeAlive(edge)) err(`splitEdges: edge ${edge} is not alive`);
-        if (!(typeof t === "number" && t > 0 && t < 1)) err(`splitEdges: t ${String(t)} is not between 0 and 1`);
+      for (const { edge } of cuts) {   // t 在 0 和 1 之间：外面递进来的命令层查（第 113 件）
         if (seen.has(edge)) err(`splitEdges: edge ${edge} is cut twice in one call; cut it again in another call`);
         seen.add(edge);
       }
@@ -528,11 +502,8 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     splitFaces(cuts) {
       const seen = new Set<number>();
       const plan = cuts.map(({ face: f, a, b: z, inner = [] }) => {
-        if (!b.faceAlive(f)) err(`splitFaces: face ${f} is not alive`);
         if (seen.has(f)) err(`splitFaces: face ${f} is split twice in one call; split it again in another call`);
         seen.add(f);
-        if (inner.length % 3) err(`splitFaces: ${inner.length} numbers of inner is not x y z groups`);
-        for (let i = 0; i < inner.length; i++) if (!Number.isFinite(inner[i])) err(`splitFaces: inner[${i}] is ${inner[i]}`);
         const ring = ringPoints(f), n = ring.length, ia = ring.indexOf(a), ib = ring.indexOf(z), k = inner.length / 3;
         if (ia < 0 || ib < 0) err(`splitFaces: point ${ia < 0 ? a : z} is not on face ${f}`);
         if (a === z) err(`splitFaces: a and b are the same point ${a}`);
@@ -556,7 +527,6 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       return { faces, edges, points };
     },
     joinFaces(edges) {
-      for (const e of edges) if (!b.edgeAlive(e)) err(`joinFaces: edge ${e} is not alive`);
       const used = new Set<number>();
       const plans = edges.map((e) => {
         const p = planJoinFaces(e);
@@ -570,7 +540,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       const used = new Set<number>();
       const plans = regions.map((faces, i) => {
         if (!Array.isArray(faces) || faces.length < 2) err(`joinFaceRegions: region ${i} needs two or more faces`);
-        for (const f of faces) { if (!b.faceAlive(f)) err(`joinFaceRegions: face ${f} is not alive`); if (used.has(f)) err(`joinFaceRegions: face ${f} is given twice`); used.add(f); }
+        for (const f of faces) { if (used.has(f)) err(`joinFaceRegions: face ${f} is given twice`); used.add(f); }
         const p = planJoinRegion(faces);
         if (p.block !== "") throw new Error(`${prefix}.joinFaceRegions: region ${i}: ${p.block}`);
         return { p, vals: regionValues(p) };
@@ -580,11 +550,10 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     whyNotJoinFaceRegion(faces) {
       const seen = new Set<number>();
       if (faces.length < 2) err("whyNotJoinFaceRegion: a region needs two or more faces");
-      for (const f of faces) { if (!b.faceAlive(f)) err(`whyNotJoinFaceRegion: face ${f} is not alive`); if (seen.has(f)) err(`whyNotJoinFaceRegion: face ${f} is given twice`); seen.add(f); }
+      for (const f of faces) { if (seen.has(f)) err(`whyNotJoinFaceRegion: face ${f} is given twice`); seen.add(f); }
       return planJoinRegion(faces).block;
     },
     joinEdges(points) {
-      for (const p of points) if (!b.pointAlive(p)) err(`joinEdges: point ${p} is not alive`);
       const plans = points.map((p) => planJoinEdges(p)), used = new Set<number>();
       plans.forEach((x, i) => {
         if (x.block !== "") throw new Error(`${prefix}.joinEdges: point ${points[i]}: ${x.block}`);
@@ -630,7 +599,6 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       groups.forEach((g, gi) => {
         if (!g || !Array.isArray(g.points) || !g.points.length) err(`weldPoints: group ${gi} has no points`);
         g.points.forEach((p, i) => {
-          if (!b.pointAlive(p)) err(`weldPoints: point ${p} is not alive`);
           if (where.has(p)) err(`weldPoints: point ${p} is in two groups (or twice in one)`);
           where.set(p, { g: gi, i });
         });
@@ -756,8 +724,8 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       if (others.length) b.deletePoints(others);
       return { points: survivors, goneFaces: gone };
     },
-    whyNotJoinFaces(edge) { if (!b.edgeAlive(edge)) err(`whyNotJoinFaces: edge ${edge} is not alive`); return planJoinFaces(edge).block; },
-    whyNotJoinEdges(point) { if (!b.pointAlive(point)) err(`whyNotJoinEdges: point ${point} is not alive`); return planJoinEdges(point).block; },
+    whyNotJoinFaces: (edge) => planJoinFaces(edge).block,
+    whyNotJoinEdges: (point) => planJoinEdges(point).block,
   };
   return { mesh, comments };
 }
