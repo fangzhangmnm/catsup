@@ -7,7 +7,9 @@
 //   · 键鼠（2026-11-29，立场表 selectsFirst）：按在空白 / 别的部件上，或者按着 Shift / Ctrl 按下 = 交给「选」（框选、Shift 加选）；下面的三分法只剩笔、手指，和键鼠按在这一层的图元上。
 //   · 按下的三分法：按在选区上或空处 = 动选区；按在选区外的东西上 = 动它，落定的那一步里选区换成它（clickCalls replace）；
 //   · 键盘起手（第四十一刀，beginAtCursor = 老的 startModal）：不拾取，只动选区（没选区 = 起不了），抓的点 = 选区中心，起点 = 光标最后的位置；
-//   · 缩放：起点离中心太近时在起点后面 40 px 立一个虚中心，同老的（旋转不用，绕变换中心量角）。沿边滑、拖框不在这一刀。
+//   · 缩放：倍数 = 光标离变换中心（屏幕）多远 ÷ 起点离它多远，照 Blender（transform_input.cc 的 spring）。旋转、缩放都画一条中心到光标的线。沿边滑、拖框不在这一刀。
+//     2026-11-30（Claude Opus 5.5；user 11-30「S 鼠标的手势很奇怪，对齐中心不对，很多时候鼠标移动了没反应」）：原来起点离中心不到 40 px 时在起点后面另立一个虚中心量，
+//     光标绕着真的中心走时倍数跟着虚中心变；拿掉虚中心，一律对真的中心量。起点离中心不到 10 px 时改成「每远 10 px 加一倍」，保证起手是 ×1。
 //   · 软选择（2026-11-28 Claude Opus 5.5，上岸表第 14 件剩下的；照 Blender 的比例编辑）：配置表那一组共用的（开关 / 半径 / 衰减 / 只沿连着的 / 按视线投影）。
 //     按下那一刻算一次每个没选中的点离选区多远（src/freeform/ops/proportional.ts，世界里量），按距离排好；每一帧只取半径以内那一段（二分），
 //     照 Blender 的系数算每个点：移动乘位移、旋转乘角度（transform_mode_rotate.cc angle * factor）、缩放乘位移（transform_mode.cc vec * factor），
@@ -20,7 +22,7 @@ import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一�
 import { type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
 import { areaSelectGesture } from "../../interface/tools/area-select.ts";
-import { selectFirstGesture } from "../../interface/tools/select.ts";
+import { preselectHit, selectFirstGesture } from "../../interface/tools/select.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
@@ -28,13 +30,13 @@ import { moveLock, rotateLock, scaleLock } from "../../controller/axis-apply.ts"
 import { parseQuantity } from "../../controller/units.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
-import { axisNameOf, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
+import { axisNameOf, centerLine, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import { seededRandom } from "../../utilities/exact-math/random.ts";
 /** 随机衰减的种子：写死一个数（每次变换都从它开始；要换花样以后可以做成工具选项）。 */
 const RANDOM_FALLOFF_SEED = 0x5eed;
 
-const SCALE_REF_PX = 40, ROT_STEP = Math.PI / 12, SCALE_STEP = 0.1;
+const SCALE_MIN_PX = 10, ROT_STEP = Math.PI / 12, SCALE_STEP = 0.1;
 type Kind = "move" | "rotate" | "scale";
 
 const mul = (a: M34, b: M34): M34 => {   // a ∘ b
@@ -64,6 +66,7 @@ function makeTool(kind: Kind): Tool {
   return {
     id: kind,
     handles: { family: kind, gizmo: freeformGizmo },   // 第四十七刀「甲」：原点和三根轴由工具交（读网格那一半在 handle-gizmo.ts）
+    hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：按下去会动的那一样（这一层的图元）或者交给「选」的那一样（别的部件），都照「选」亮
     begin(ctx, at) { return start(ctx, at, false); },
     beginAtCursor(ctx, at) { return start(ctx, at, true); },   // 键盘起手（第四十一刀）：只动选区（老的 startModal：没选区 = 起不了），起点 = 光标
   };
@@ -141,8 +144,8 @@ function makeTool(kind: Kind): Tool {
         return [...adopt, { name: "mesh.movePoints", args: { guid: layer, points: pts, meters: xyz } }];
       };
       /** 这一帧的辅助线：锁着的轴（有的话）+ 软选择的半径圈（垂直于视线，过变换中心）。 */
-      const guideFor = (c: ToolCtx, s: PointerSample, dir: Pt3 | null, through: Pt3) => {
-        const out: Guide[] = [];
+      const guideFor = (c: ToolCtx, s: PointerSample, dir: Pt3 | null, through: Pt3, toCenter = false) => {
+        const out: Guide[] = toCenter ? [centerLine(s, pivot)] : [];
         if (dir) out.push({ a: add3(through, scale3(dir, -1000)), b: add3(through, scale3(dir, 1000)), axis: axisNameOf(dir, c.world().frame) });
         if (soft) {
           const R = Number(c.config.options.proportionalSize), n = normalize3(s.pf.ray(s.x, s.y, s.vp).dir);
@@ -166,24 +169,23 @@ function makeTool(kind: Kind): Tool {
         }
         const ps = s.pf.project?.(pivot, s.vp);
         if (!ps) return () => translate({ x: 0, y: 0, z: 0 });
-        let d0 = { x: at.x - ps.x, y: at.y - ps.y };
-        const L0 = hypot(d0.x, d0.y);
-        if (L0 < SCALE_REF_PX) d0 = L0 > 1e-6 ? { x: d0.x / L0 * SCALE_REF_PX, y: d0.y / L0 * SCALE_REF_PX } : { x: SCALE_REF_PX, y: 0 };
         if (kind === "rotate") {
           const k = rotateLock(c.lock), ax = k.axis ?? c.grip?.axis ?? null, toCam = scale3(s.pf.ray(ps.x, ps.y, s.vp).dir, -1), axis = normalize3(ax ?? toCam);
           const a0 = atan2(at.y - ps.y, at.x - ps.x), a1 = atan2(s.y - ps.y, s.x - ps.x);   // 绕变换中心量角（老规矩：虚中心只给缩放）
           let th = a0 - a1; if (dot3(axis, toCam) < 0) th = -th; th = atan2(sin(th), cos(th));
           if (snapOn) th = Math.round(th / ROT_STEP) * ROT_STEP;
           if (typed !== null) th = typed;
-          guideFor(c, s, k.axis, pivot);
+          guideFor(c, s, k.axis, pivot, true);
           c.hint(`${verb} ${(th * 180 / Math.PI).toFixed(1)}°${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
           return (w) => around(pivot, rot(axis, th * w));   // 软选择：角度乘系数（Blender transform_mode_rotate.cc）
         }
-        const k = scaleLock(c.lock), keyed = !!(k.axis || k.plane), ax = keyed ? k.axis : c.grip?.axis ?? null, pn = keyed ? k.plane : c.grip?.plane ?? null, o = { x: at.x - d0.x, y: at.y - d0.y };
-        let f = hypot(s.x - o.x, s.y - o.y) / hypot(d0.x, d0.y);
+        const k = scaleLock(c.lock), keyed = !!(k.axis || k.plane), ax = keyed ? k.axis : c.grip?.axis ?? null, pn = keyed ? k.plane : c.grip?.plane ?? null;
+        // 起手那一刻倍数一定是 1（点一下不拖 = 原样）。起点离中心不到 SCALE_MIN_PX：比值太灵敏（压在中心上 = 0 ÷ 0），改成离中心每远 SCALE_MIN_PX 加一倍，中心还是真的中心。
+        const L0 = hypot(at.x - ps.x, at.y - ps.y), dist = hypot(s.x - ps.x, s.y - ps.y);
+        let f = L0 >= SCALE_MIN_PX ? dist / L0 : 1 + (dist - L0) / SCALE_MIN_PX;
         if (snapOn) f = Math.round(f / SCALE_STEP) * SCALE_STEP;
         if (typed !== null) f = typed;
-        guideFor(c, s, k.axis, pivot);
+        guideFor(c, s, k.axis, pivot, true);
         c.hint(`${verb} ×${f.toFixed(3)}${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
         const A = around(pivot, scl(f, ax, pn));
         return (w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x);   // 软选择：位移乘系数 = 和单位阵按系数插（Blender transform_mode.cc vec * factor）

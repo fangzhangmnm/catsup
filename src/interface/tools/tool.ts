@@ -43,6 +43,13 @@ export interface PointerSample {
 }
 export interface SnapMark { readonly at: Pt3; readonly kind: string }
 export interface Guide { readonly a: Pt3; readonly b: Pt3; readonly axis: "x" | "y" | "z" | null }
+/** 从中心到光标的那条线（缩放、旋转、倒角这类「离中心多远 / 绕中心转多少」的量法用；Blender 同样画）：光标那一点取在过中心、垂直于光标视线的平面上。
+ *  2026-11-30 Claude Opus 5.5（user 11-30「对齐中心不对」：原来看不见量法用的中心在哪）。 */
+export function centerLine(s: PointerSample, center: Pt3): Guide {
+  const r = s.pf.ray(s.x, s.y, s.vp), dd = r.dir.x * r.dir.x + r.dir.y * r.dir.y + r.dir.z * r.dir.z || 1;
+  const t = ((center.x - r.origin.x) * r.dir.x + (center.y - r.origin.y) * r.dir.y + (center.z - r.origin.z) * r.dir.z) / dd;
+  return { a: center, b: { x: r.origin.x + r.dir.x * t, y: r.origin.y + r.dir.y * t, z: r.origin.z + r.dir.z * t }, axis: null };
+}
 /** 方向 d 是坐标架 F 的哪根轴（正反都算；都不是 = null）。底座给锁起名、工具给锁轴线上色，都问这一处。 */
 export function axisNameOf(d: Pt3, F: { readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 }): "x" | "y" | "z" | null {
   const L = hypot(d.x, d.y, d.z) || 1;

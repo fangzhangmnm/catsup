@@ -1,7 +1,9 @@
 // src/freeform/tools/bevel.ts —— 新页面的「倒角」（左柱「插入/倒角」那一格里：选了边 / 点再拖；Ctrl+B 倒边、Ctrl+Shift+B 倒点 键盘起手）。交出去的命令 = mesh.bevelEdges / mesh.bevelPoints，一步撤销。
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 12 件）。手感照老页面的 src/editor/tools/mesh-inset.ts 倒角那一半：
 //   · 倒什么：Ctrl+B = 选中的边 + 选中的面的边；Ctrl+Shift+B = 选中的点；拖的时候（插入那一格里，选区里没有面）= 选中的边，没有边 = 选中的点。
-//   · 量法：离这些点的中心（屏幕）远了多少 × 中心那里每像素多少米；往外拖 = 倒得宽，往里拖不会变负。起点离中心太近 = 起点后面 40 px 立一个虚中心（同插入）。
+//   · 量法：离这些点的中心（屏幕）远了多少 × 中心那里每像素多少米；往外拖 = 倒得宽，往里拖不会变负。画一条中心到光标的线。
+//     2026-11-30（Claude Opus 5.5；user 11-30「ctrl B……对齐中心不对，很多时候鼠标移动了没反应」）：原来起点离中心不到 40 px 时在起点后面另立一个虚中心量，
+//     往虚中心那边挪 = 一直是 0、什么都不动；拿掉虚中心，一律对真的中心量（Blender editmesh_bevel.cc 也是对中心量）。起点压在中心上 = 往哪边挪都是变宽。
 //   · 打数 = 宽度（长度）。段数在落定后的小窗里改（同老的）；倒点没有段数。
 // 2026-11-28（上岸表第 51 件，算法换成全量照 Blender）：落定后的小窗照 Blender 倒角那个操作的调整面板，全套参数都在（倒点也有段数了）；
 //   百分比量法用另一格「百分比」（小窗没有「跟着另一格露不露」，宽和百分比两格都在，量法选百分比时用后者）。
@@ -16,10 +18,9 @@ import { type Pt3, add3, len3, scale3, sub3 } from "../../utilities/exact-math/v
 import { worldPerPx } from "../../view/camera.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef } from "../../controller/tool-config.ts";
-import type { Afterthought, PointerSample, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
+import { centerLine, type Afterthought, type PointerSample, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
-const REF_PX = 40;
 export type BevelKind = "edges" | "points";
 
 /** 倒角的手势。keyboard = 键盘起手（不拾取）。倒不了（没选中该选的）= null，提示行说为什么。 */
@@ -53,11 +54,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   const outward = (s: PointerSample): number => {
     const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center);
     if (!cs || !wpp) return 0;
-    let d0 = { x: at.x - cs.x, y: at.y - cs.y };
-    const L0 = hypot(d0.x, d0.y);
-    if (L0 < REF_PX) d0 = L0 > 1e-6 ? { x: d0.x / L0 * REF_PX, y: d0.y / L0 * REF_PX } : { x: REF_PX, y: 0 };
-    const o = { x: at.x - d0.x, y: at.y - d0.y };
-    return (hypot(s.x - o.x, s.y - o.y) - hypot(d0.x, d0.y)) * wpp;
+    return (hypot(s.x - cs.x, s.y - cs.y) - hypot(at.x - cs.x, at.y - cs.y)) * wpp;
   };
   const what = kind === "edges" ? `${rows.length} 条边` : `${rows.length} 个点`, verb = kind === "edges" ? "倒角" : "倒点";
   let width = 0, typed: number | null = null, last = at, done: number | null = null;
@@ -83,6 +80,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     last = s;
     width = typed !== null ? (pctMode ? (typed / 100) * refLen : typed) : Math.max(0, outward(s));
     if (pctMode) extra = { ...extra, percent: Math.round(toPct(width) * 100) / 100 };
+    c.guides([centerLine(s, center)]);
     c.hint(`${verb} ${what} ${pctMode ? `${extra.percent}%` : fmtLen(width)}：往外拖 = 倒得宽，点一下 / 松手落定（别的设置在工具条上、落定后的小窗里改）`);
     done = width;
     return width > 0 && (!pctMode || Number(extra.percent) > 0) ? callsFor(width, extra) : null;

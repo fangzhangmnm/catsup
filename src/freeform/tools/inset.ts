@@ -16,7 +16,7 @@ import { type M34, applyM, layerGeom } from "./layer-points.ts";
 import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../systems/select/index.ts";
-import { selectFirstGesture } from "../../interface/tools/select.ts";
+import { selectFirstGesture, preselectHit } from "../../interface/tools/select.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
@@ -34,6 +34,7 @@ const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = 
 
 export const INSET_TOOL: Tool = {
   id: "offset",
+  hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 交给「选」，都照「选」亮
   begin(ctx, at) { return start(ctx, at, false); },
   beginAtCursor(ctx, at, variant) {
     if (variant === "bevel") return startBevel(ctx, at, "edges", true);

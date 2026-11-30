@@ -19,7 +19,7 @@ import { freeformGizmo } from "./handle-gizmo.ts";
 import { type Pt3, add3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../systems/select/index.ts";
-import { selectFirstGesture } from "../../interface/tools/select.ts";
+import { selectFirstGesture, preselectHit } from "../../interface/tools/select.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
@@ -34,6 +34,12 @@ type Motion = { readonly along: number } | { readonly off: Pt3 };
 export const EXTRUDE_TOOL: Tool = {
   id: "pp",
   handles: { family: "pull", gizmo: freeformGizmo },
+  /** 预选（2026-11-30）：照「选」亮；只有一处不亮——这一层的点 / 边、又没有选区（按下去挤不了，只会提示先选）。 */
+  hover(ctx, at) {
+    const hit = preselectHit(ctx, at), sc = ctx.scene, sel = ctx.selection;
+    const own = hit !== null && sc !== null && hit.asset === ctx.layer && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]);
+    ctx.preselect(own && hit.domain !== "face" && sel.point.length + sel.edge.length + sel.face.length === 0 ? null : hit);
+  },
   begin(ctx, at) { return start(ctx, at, false); },
   beginAtCursor(ctx, at) { return start(ctx, at, true); },
 };
