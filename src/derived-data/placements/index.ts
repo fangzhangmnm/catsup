@@ -107,16 +107,19 @@ export class Placements extends DerivedData<PlacementsKey, AssetPlacements | Sce
     });
     // ② 层的眼睛：哪一份几何都可能多画、少画
     this.listen(this.eyes, (_c, mark) => everything(mark));
-    // ③ 层自己的「锁定选择」：只动全场那一份的掩码（按几何问的只看画不画）
+    // ③ 层自己的「锁定选择」、部件的先后：只动全场那一份（按几何问的只看画不画）
     //   同一本账顺带：按几何留着的那一份，那份几何不在文档里了 = 放掉（上岸表第 94 件，user 11-29：「摆放表里按几何留的那一份，几何被删了之后 要放」）。
     //   实例表的账只说「重算」（那几行死了，几何不一定没了）；几何本身在不在，问读的面。没留着的不报（下游不用为一份不在了、又没人问过的几何再来问）。
     this.listen({ subscribe: () => src.subscribeChanges({ json: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
-      let layer = false;
-      for (const g of touched.keys()) {
+      let layer = false, order = false;
+      for (const [g, a] of touched) {
         if (this.#layers.has(g)) layer = true;
         if (mark.kept(g) && !this.#r.has(g)) mark(g, "gone");
+        // 部件的先后（上岸表第 117 件时公共乱走照出来的，2026-11-30 Claude Fable 5.2）：全场那一份照「孩子照部件的先后」排，
+        //   而调先后（part.reorder）不生、不死、不改任何一行，实例表的账不报。所以一样东西的部件清单被写过 = 全场那一份重算（多报不要紧）。
+        if (!order) for (const t of a.json) if (t.at.length ? t.at[0] === "parts" : t.children === null || t.children.by !== null || t.children.ids.includes("parts")) { order = true; break; }
       }
-      if (layer) mark(SCENE, "rebuild");
+      if (layer || order) mark(SCENE, "rebuild");
     });
   }
 

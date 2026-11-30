@@ -79,7 +79,7 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("manifest.json")!), '{"contract":16,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
+    eq(dec((await s.files()).get("manifest.json")!), '{"contract":17,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });
@@ -93,12 +93,12 @@ describe("第五刀第 5 条 / 第八刀第 10 条 / 第三十五刀：只动清
     doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] }); eq(f.dirty, false, "清单里的列不脏");
     eq(f.differences().length, 0, "不进 differences");
     const s = f.freeze(), files = await s.files(), geo = files.get(`workpiece/definitions/${gid(1)}/geometry.safetensors`);
-    assert(geo !== undefined && dec(geo).includes("sel.on") && dec(geo).includes("sel.id"), "增量钉也带上这一样，清单里的列照写");
+    assert(geo !== undefined && dec(geo).includes('\\"domain\\":\\"sel\\",\\"name\\":\\"on\\"') && dec(geo).includes('\\"domain\\":\\"sel\\",\\"name\\":\\"id\\"'), "增量钉也带上这一样，清单里的列照写");
     assert(s.remove.includes(`workpiece/definitions/${gid(1)}/`), "那个文件夹整个重写");
     f.confirm(s);
     const s2 = f.freeze(); eq((await s2.files()).size, 1, "回话之后那一笔清掉：下一次只有 manifest"); f.discard(s2);
     const all = await fullNow(f), g2 = all.get(`workpiece/definitions/${gid(1)}/geometry.safetensors`)!;
-    assert(dec(g2).includes("sel.on"), "整份钉也写");
+    assert(dec(g2).includes('\\"domain\\":\\"sel\\",\\"name\\":\\"on\\"'), "整份钉也写");
   });
   it("钉了、回话之前又动了 = 那一笔留着", async () => {
     const f = await openClean(boxPack());
@@ -112,21 +112,19 @@ describe("第五刀第 5 条 / 第八刀第 10 条 / 第三十五刀：只动清
   });
 });
 
-describe("第八刀第 6 节第 10 条：契约号 7 里不许带表 / 带内容的类型带了 = CannotWriteError，什么都没钉", () => {
+describe("上岸表第 117 件：往不带表 / 不带内容的类型上放 = 做的时候就被拒，文件照旧干净（原来是存盘时才拒：第八刀第 6 节第 10 条）", () => {
   const M = gid(10);
   const cases: [string, (f: CatsupFile) => void, RegExp][] = [
-    ["材质加了表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "genericFloat" }] }), /does not carry tables but it has domains pt/],
-    ["材质只有一条说明", (f) => doCmd(f, "asset.setGeometryNote", { guid: M, key: "a", value: "1" }), /does not carry tables but it has table notes/],
-    ["材质放了 blob", (f) => doCmd(f, "setBlob", { guid: M, tag: 3 }), /does not carry content but it has a blob/],
+    ["材质加表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "genericFloat" }] }), /type materials does not carry tables/],
+    ["材质加一条表的说明", (f) => doCmd(f, "asset.setGeometryNote", { guid: M, key: "a", value: "1" }), /type materials does not carry tables/],
+    ["材质放 blob", (f) => doCmd(f, "setBlob", { guid: M, tag: 3 }), /type materials does not carry a blob/],
   ];
   for (const [what, act, re] of cases) it(what, async () => {
     const f = await openClean(materialPack());
-    act(f); assert(f.dirty, `${what}：脏了`);
-    let e: unknown = null; try { f.freeze(); } catch (x) { e = x; }
-    assert(e instanceof Error && e.name === "CannotWriteError" && re.test(e.message) && e.message.includes(M), `${what}：${String(e)}`);
-    assert(f.dirty, `${what}：还是脏的`);
-    f.workpiece.history.undo(); eq(f.dirty, false, `${what}：撤回去 = 干净`);
-    const s = f.freeze(); f.confirm(s);   // 上一次什么都没钉：不会说「上一份还没回话」
+    let e: unknown = null; try { act(f); } catch (x) { e = x; }
+    assert(e instanceof Error && re.test(e.message) && e.message.includes(M), `${what}：${String(e)}`);
+    eq(f.dirty, false, `${what}：没脏`);
+    const s = f.freeze(); eq((await s.files()).size, 1, `${what}：钉出来只有 manifest`); f.confirm(s);
   });
 });
 

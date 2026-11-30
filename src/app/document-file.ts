@@ -29,10 +29,16 @@ export type Build<D extends FileSide> = (contents: readonly LoadedAsset[]) => D;
 export type BlobFactories = Readonly<Record<string, (bytes: Uint8Array) => WorkpieceBlob>>;
 export interface DocumentFileOptions<D extends FileSide> { readonly build: Build<D>; readonly blobs?: BlobFactories }
 
-/** 产品用的 build：照选项建 Document。建之前把两张表对一遍：元婴的类型名单里的每一种，文件库都得知道在包里怎么放（对不上 = 当场抛）。 */
+/** 产品用的 build：照选项建 Document。建之前把两张表对一遍：元婴的类型名单里的每一种，文件库都得知道在包里怎么放，
+ *  而且两边说的「能不能带表」「能不能带内容」一样（上岸表第 117 件：元婴收得下的，文件库都存得出去）。对不上 = 当场抛。 */
 export function documentBuild(opts: DocumentOptions): Build<Document> {
-  const missing = (Array.isArray(opts?.types) ? opts.types : []).filter((t) => !hasType(t));
+  const types = opts?.types !== null && typeof opts?.types === "object" ? opts.types : {};
+  const missing = Object.keys(types).filter((t) => !hasType(t));
   if (missing.length) throw new Error(`document-file: the file library has no layout for the asset types ${missing.join(", ")} (it has ${Object.keys(TYPES).join(", ")})`);
+  for (const t of Object.keys(types)) {
+    const file = { tables: TYPES[t].geometry, blob: TYPES[t].content !== null };
+    for (const k of ["tables", "blob"] as const) if (types[t]?.[k] !== file[k]) throw new Error(`document-file: asset type ${t}: the document says it ${types[t]?.[k] ? "carries" : "does not carry"} ${k === "tables" ? "tables" : "a blob"}, the file library says the opposite`);
+  }
   return (contents) => createDocument(opts, contents);
 }
 

@@ -50,7 +50,9 @@ const OPENING: readonly (readonly Call[])[] = [
     prop(3, 9, "display", { layer: { ref: gid(4) } }),
     { name: "asset.addAttribute", args: { guid: gid(6), domain: "sample", spec: { name: "k", type: "genericInt" } } },
     { name: "asset.addElements", args: { guid: gid(6), domain: "sample", count: 3, values: { k: [7, 8, 9] } } },
-    { name: "asset.setBlob", args: { guid: gid(6), format: "bin", bytes: [1, 2, 3, 4] } },
+    // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容；原来放在 gid 6 这个定义上，活的文档收下、存盘拒收）
+    { name: "asset.add", args: { guid: gid(11), type: "textures", properties: { name: "bytes11" } } },
+    { name: "asset.setBlob", args: { guid: gid(11), format: "bin", bytes: [1, 2, 3, 4] } },
   ],
   [
     { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1) }, view_layer: { active_path: [pid(1), pid(2), pid(3)], selected: [], active: null } } } },
@@ -212,8 +214,10 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
   // 第 12 条挪成待办（2026-11-27 报统筹）：存盘时就拒了 gid 6「type definitions does not carry content but it has a blob」（src/catsup-file/file.ts:117，什么都没写）——
   //   开场第 3 笔对 definitions 类型的 gid 6 跑了 asset.setBlob，活的 document 收下了，存盘那一头不收 = 活的文档里做得出来、存不出去。统筹记进欠账页、归第五十八刀；定了把下面这条换回 it。
   // 第 62 刀：统筹定「存了再开、重开从头建一样」放进这一条；换成 it 试过，照旧红在上面那一处（gid 6 带着 blob，存盘拒收），所以还是待办，查法先写进去
-  todo("第 12 条：存了再开一样；重开的那一份名单上每一行存着的 = 从头建；名单上每一行从头来过一样、旧的 instance id 全死（等：setBlob 收下、存盘拒收对不上那一处）");
-  const attack12 = async () => {
+  it("第 12 条前一半：存了再开一样；重开的那一份名单上每一行存着的 = 从头建（上岸表第 117 件之后从待办换回来）", () => attack12(false));
+  // 后一半还是待办（2026-11-30 Claude Fable 5.2）：这一段写的时候没跑过（前面一直红在存盘那一处）；第 117 件之后跑到了，红在「全部重来之后照片和重来之前一样」。是查法写得不对还是真的不一样，没查。
+  todo("第 12 条后一半：名单上每一行从头来过一样、旧的 instance id 全死（查法没跑通过，红在 every row rebuilt from scratch = the same；没查是谁的毛病）");
+  const attack12 = async (rebuildToo: boolean) => {
     const d = last!;
     eq(d !== null, true, "the walk kept its document");
     const files = new Map(await fileOf(d).freeze({ full: true }).files());
@@ -223,6 +227,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     eq(look(e), look(d), "saved then opened = the same");
     // 重开的那一份名单上每一行存着的 = 从头建
     for (const p of e.derived.photos()) eq(p.error === null && J(p.snapshot) === J(p.scratch), true, `reopened, row ${p.name}: what it keeps = from scratch`);
+    if (!rebuildToo) return;
     // 名单从头来过：测试自己另开一份名单（document 不交 rebuild），两个根的表各记下活着的 id，全部重来
     const list = new DerivedDataSubscribers(), tables = new InstanceTables({ reader: e.reader, subscribeChanges: (w) => e.subscribeChanges(w), derived: list });
     const ts = [gid(1), gid(2)].map((g) => tables.of(g));
@@ -234,5 +239,4 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     for (const p of list.photos()) eq(p.error === null && J(p.snapshot) === J(p.scratch), true, `row ${p.name}: what it keeps = from scratch`);
     ts.forEach((t, k) => { const kept = was[k].filter((id) => t.alive(id as never)); eq(kept.length, 0, `old ids that lived through the rebuild (root ${k + 1})`); });
   };
-  void attack12;
 });

@@ -10,6 +10,8 @@
 //   订阅的人、规矩、换戳都拿它；「哪些东西改过、要换戳」只在翻译里分一处（每样东西的 stamped）。
 // 第八刀第 3、4 节（2026-11-23）：不按东西分的那一份拿掉了（要不换戳的地方写进东西自己的 JSON、登记在 unstamped 里）；
 //   类型只是名字的清单，哪种类型能带什么这一层不管；几张表的组件改叫 tables。
+//   （上岸表第 117 件，2026-11-30 Claude Fable 5.2，user 批：类型的名单从名字的清单改成「名字 → 能不能带表、能不能带内容」（AssetTypeSpec）；
+//     往不能带的类型上加表、写表的说明、放内容 = 写的面当场抛，load 也一样。文件库另有自己的一张表，两张由 app 壳在建文档时对一遍。）
 // 核心的工件、那一步不对外：这个类和四个面上都摸不到（自己的字段用 #）。
 // 戳（_etag / _timestamp）：落定时经核心的 beforeSeal 补写进同一步，一步铸一对；规矩：经核心的 commitGate，落定之前查。
 // 一样东西有哪几张表：不扫全部的表名，记一份「用过的 domain」（只增不减，永远是超集），挨个问 <GUID>/<domain> 在不在 ——
@@ -280,10 +282,14 @@ export interface UnstampedSpec {
   readonly areas?: readonly string[];
 }
 
+/** 一种 asset 类型能带什么（上岸表第 117 件，user 2026-11-30 批：「可以，也可以给更复杂的」）。
+ *  tables = 能不能带表（连同表的说明）；blob = 能不能带内容。往不能带的类型上放 = 写的当场抛。 */
+export interface AssetTypeSpec { readonly tables: boolean; readonly blob: boolean }
+
 export interface AssetWorkpieceOptions {
   readonly sources: Sources;
-  /** 类型的名字（第八刀第 1 节：只是名字的清单；哪种类型能带什么，这一层不管）。 */
-  readonly types: readonly string[];
+  /** 类型的名单：名字 → 这种类型能带什么（上岸表第 117 件；第八刀到第 116 件之间只是名字的清单）。 */
+  readonly types: Readonly<Record<string, AssetTypeSpec>>;
   /** 按类型：不算改过的地方。没给 = 每一处都算改过。类型没登记、样子不对 = 构造时抛。 */
   readonly unstamped?: Readonly<Record<string, UnstampedSpec>>;
   readonly commands: CommandTable<AssetWriter>;
@@ -296,7 +302,7 @@ export interface AssetWorkpieceOptions {
 interface Inner {
   readonly wp: Workpiece;
   readonly assets: JsonStore; readonly tables: Arrays; readonly blobs: Blobs; readonly notes: JsonStore;
-  readonly types: ReadonlySet<string>;
+  readonly types: ReadonlyMap<string, AssetTypeSpec>;
   /** 类型 → 不算改过的地方（查的那一份）。 */
   readonly unstamped: ReadonlyMap<string, Unstamped>;
   /** 用过的 domain（只增不减）。 */
@@ -309,7 +315,7 @@ interface Unstamped { readonly columns: ReadonlySet<string>; readonly paths: rea
 const NO_IS: unique symbol = Symbol("no is");
 
 /** 构造时查样子、冻住：交回对外读的那一份和查的那一份。 */
-function makeUnstamped(raw: unknown, types: ReadonlySet<string>, who = "AssetWorkpiece: unstamped"): { pub: Readonly<Record<string, UnstampedSpec>>; map: Map<string, Unstamped> } {
+function makeUnstamped(raw: unknown, types: { has(type: string): boolean }, who = "AssetWorkpiece: unstamped"): { pub: Readonly<Record<string, UnstampedSpec>>; map: Map<string, Unstamped> } {
   const pub: Record<string, UnstampedSpec> = {}, map = new Map<string, Unstamped>();
   if (raw === undefined) return { pub: Object.freeze(pub), map };
   const bad: (m: string) => never = (m) => { throw new Error(`${who}: ${m}`); };
@@ -494,9 +500,13 @@ class Writer extends Reader implements AssetWriter {
   delete(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void {
     this.#in.assets.delete(pass, this.#at(guid, at, ids, `delete ${String(guid)}`), ids, opts);
   }
+  /** 这样东西的类型能不能带 kind（表 / 内容）；不能 = 抛（上岸表第 117 件：存不出去的状态在做的时候就拒）。 */
+  #carries(d: AssetDoc, kind: "tables" | "blob", what: string): void {
+    if (!this.#in.types.get(d._type)![kind]) throw new Error(`${what}: type ${d._type} does not carry ${kind === "tables" ? "tables" : "a blob"}`);
+  }
   addTable(pass: WritePass, guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): ArrayTable {
     const what = `addTable ${String(guid)}`;
-    this.#need(guid, what); needDomain(domain, what);
+    this.#carries(this.#need(guid, what), "tables", what); needDomain(domain, what);
     const name = `${guid}/${domain}`;
     if (this.#in.tables.table(name)) throw new Error(`${what}: domain ${domain} is already there`);
     this.#in.tables.addTable(pass, name, rows, columns);
@@ -512,12 +522,13 @@ class Writer extends Reader implements AssetWriter {
   }
   setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void {
     const what = `setBlob ${String(guid)}`;
-    this.#need(guid, what);
+    const d = this.#need(guid, what);
+    if (blob !== undefined) this.#carries(d, "blob", what);
     this.#in.blobs.set(pass, guid, blob);
   }
   setBlobBytes(pass: WritePass, guid: Guid, format: string, bytes: Uint8Array): void {
     const what = `setBlobBytes ${String(guid)}`;
-    this.#need(guid, what);
+    this.#carries(this.#need(guid, what), "blob", what);
     if (!(bytes instanceof Uint8Array)) throw new Error(`${what}: bytes must be a Uint8Array`);
     this.#in.blobs.set(pass, guid, new RangedBytes(bytes, format));
   }
@@ -539,7 +550,8 @@ class Writer extends Reader implements AssetWriter {
   }
   setTableNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void {
     const what = `setTableNote ${String(guid)}`;
-    this.#need(guid, what);
+    const d = this.#need(guid, what);
+    if (value !== undefined) this.#carries(d, "tables", what);
     if (typeof key !== "string" || !key) throw new Error(`${what}: a note key is a non-empty string, got ${JSON.stringify(key)}`);
     if (key === ATTRIBUTES_NOTE) throw new Error(`${what}: the note key ${show(ATTRIBUTES_NOTE)} is kept for the declarations of the columns, not a note`);
     if (value !== undefined && typeof value !== "string") throw new Error(`${what}: a note value is a string or undefined, got ${JSON.stringify(value)}`);
@@ -624,12 +636,13 @@ export class AssetWorkpiece {
     if (!opts || typeof opts !== "object") throw new Error("AssetWorkpiece: opts is { sources, types, commands, quotaBytes?, devChecks? }");
     const src = opts.sources;
     if (!src || typeof src.mintEtag !== "function" || typeof src.now !== "function") throw new Error("AssetWorkpiece: sources is { mintEtag(), now() }");
-    if (!Array.isArray(opts.types)) throw new Error("AssetWorkpiece: types is an array of type names");
-    const types = new Set<string>();
-    for (const t of opts.types as readonly unknown[]) {
-      if (typeof t !== "string" || !t) throw new Error(`AssetWorkpiece: a type name is a non-empty string, got ${JSON.stringify(t)}`);
-      if (types.has(t)) throw new Error(`AssetWorkpiece: type ${JSON.stringify(t)} is listed twice`);
-      types.add(t);
+    if (!isPlainObject(opts.types)) throw new Error("AssetWorkpiece: types is { <type name>: { tables, blob } }");
+    const types = new Map<string, AssetTypeSpec>();
+    for (const t of Object.keys(opts.types)) {
+      if (!t) throw new Error(`AssetWorkpiece: a type name is a non-empty string, got ${JSON.stringify(t)}`);
+      const sp: unknown = (opts.types as Record<string, unknown>)[t];
+      if (!isPlainObject(sp) || typeof sp.tables !== "boolean" || typeof sp.blob !== "boolean" || Object.keys(sp).length !== 2) throw new Error(`AssetWorkpiece: type ${JSON.stringify(t)} is { tables: boolean, blob: boolean }`);
+      types.set(t, Object.freeze({ tables: sp.tables, blob: sp.blob }));
     }
     const us = makeUnstamped(opts.unstamped, types);
     this.unstamped = us.pub;
@@ -736,6 +749,7 @@ export class AssetWorkpiece {
         idle(what); needGuid(guid, `load ${what}`); needDomain(domain, `load ${what}`);
         const d = inner.assets.get(guid) as AssetDoc | undefined;
         if (!d) throw new Error(`load ${what}: load the asset first`);
+        if (!inner.types.get(d._type)!.tables) throw new Error(`load ${what}: type ${d._type} does not carry tables`);
         inner.tables.loadTable(`${guid}/${domain}`, rows, columns);
         inner.domains.add(domain);
       },
@@ -744,6 +758,7 @@ export class AssetWorkpiece {
         idle(what); needGuid(guid, `load ${what}`);
         const d = inner.assets.get(guid) as AssetDoc | undefined;
         if (!d) throw new Error(`load ${what}: load the asset first`);
+        if (!inner.types.get(d._type)!.blob) throw new Error(`load ${what}: type ${d._type} does not carry a blob`);
         inner.blobs.load(guid, blob);
       },
       tableNotes: (guid: Guid, notes: Readonly<Record<string, string>>): void => {
@@ -751,6 +766,7 @@ export class AssetWorkpiece {
         idle(what); needGuid(guid, `load ${what}`);
         const d = inner.assets.get(guid) as AssetDoc | undefined;
         if (!d) throw new Error(`load ${what}: load the asset first`);
+        if (!inner.types.get(d._type)!.tables) throw new Error(`load ${what}: type ${d._type} does not carry tables`);
         if (!isPlainObject(notes) || !Object.keys(notes).length) throw new Error(`load ${what}: notes is a non-empty plain object`);
         for (const k of Object.keys(notes)) if (typeof notes[k] !== "string") throw new Error(`load ${what}: note ${JSON.stringify(k)} is not a string`);
         inner.notes.load(guid, notes as Json);

@@ -287,6 +287,7 @@ function badNumbers(report: (why: string) => void): WalkAction {
   return Object.freeze({ name: "badNumbers", run(d: Document, rnd: () => number): void {
     const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
     const r = d.reader, guids = [...r.guids()].sort();
+    const textures = guids.filter((g) => r.find(g, ["_type"]) === "textures");   // 能带内容的（上岸表第 117 件）
     const targets = guids.filter((g) => { const t = r.table(g, SAMPLE); return !!t && ["f", "k", "u"].every((n) => t.columns().some((c) => c.name === n)); });
     if (!d.gestureOpen && (!targets.length || rnd() < 0.08)) {
       const free = guids.filter((g) => !r.table(g, SAMPLE));
@@ -297,7 +298,8 @@ function badNumbers(report: (why: string) => void): WalkAction {
         { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "k", type: "genericInt" } } },
         { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "u", type: "enum", names: U_NAMES } } },
         { name: "asset.addElements", args: { guid: g, domain: SAMPLE, count: 3, values: { f: [0.5, 1, 2, 3, 4, 5], k: [-7, 0, 9], u: [0, 128, 255] } } },
-        { name: "asset.setBlob", args: { guid: g, format: "walk-bytes", bytes: [1, 2, 3, 4] } },
+        // 上岸表第 117 件：定义不能带内容，字节放到一张贴图上（场景里没有贴图 = 这一份不放）
+        ...(textures.length ? [{ name: "asset.setBlob", args: { guid: textures[0], format: "walk-bytes", bytes: [1, 2, 3, 4] } } as Call] : []),
       ]);
       return;
     }
@@ -315,7 +317,8 @@ function badNumbers(report: (why: string) => void): WalkAction {
     const spoil = (xs: number[], bad: readonly number[]): number[] => { const ys = [...xs]; ys[Math.floor(rnd() * ys.length)] = pick(bad); return ys; };
     const some = (): number[] => { const k = 1 + Math.floor(rnd() * Math.max(1, rows.length)); return rows.slice(0, k); };
     const okOf = (col: "f" | "k" | "u", n: number): number[] => Array.from({ length: n * (col === "f" ? 2 : 1) }, (_, i) => (col === "f" ? i * 0.25 - 1 : col === "k" ? i - 2 : (i * 37) % 256));
-    const blob = r.blob(g) as unknown as { length?: number } | undefined;
+    const bg = textures.length ? textures[0] : g;   // 掺坏字节的目标：一张贴图（没有贴图 = 照旧对着 g，那是「类型不能带内容」的拒）
+    const blob = r.blob(bg) as unknown as { length?: number } | undefined;
     let call: Call;
     switch (rows.length ? Math.floor(rnd() * 8) : 4 + Math.floor(rnd() * 2) * 3) {
       case 0: { const rs = some(); call = { name: "asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: "f", rows: enc(rs, true), values: enc(spoil(okOf("f", rs.length), BAD.f64), false) } }; break; }
@@ -331,15 +334,15 @@ function badNumbers(report: (why: string) => void): WalkAction {
       }
       case 5: case 6: {
         const type = pick(["f64", "i32", "u8"] as const), n = t.end, spec: Record<string, Json> = { f64: { type: "genericFloat" }, i32: { type: "genericInt" }, u8: { type: "enum", names: U_NAMES } }[type], xs = Array.from({ length: Math.max(1, n) }, (_, i) => i % 200);
-        if (!n) { call = { name: "asset.setBlob", args: { guid: g, format: "walk-bytes", bytes: enc(spoil([1, 2, 3], BAD.u8), true) } }; break; }
+        if (!n) { call = { name: "asset.setBlob", args: { guid: bg, format: "walk-bytes", bytes: enc(spoil([1, 2, 3], BAD.u8), true) } }; break; }
         call = { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: `x${Math.floor(rnd() * 1e6)}`, ...spec }, values: enc(spoil(xs, BAD[type]), type !== "f64") } };
         break;
       }
       default: {
         const len = blob?.length ?? 0;
         call = len > 0 && rnd() < 0.6
-          ? { name: "asset.setBlobRange", args: { guid: g, offset: 0, bytes: enc(spoil(Array.from({ length: Math.min(len, 3) }, (_, i) => i + 10), BAD.u8), true) } }
-          : { name: "asset.setBlob", args: { guid: g, format: "walk-bytes", bytes: enc(spoil([5, 6, 7, 8], BAD.u8), true) } };
+          ? { name: "asset.setBlobRange", args: { guid: bg, offset: 0, bytes: enc(spoil(Array.from({ length: Math.min(len, 3) }, (_, i) => i + 10), BAD.u8), true) } }
+          : { name: "asset.setBlob", args: { guid: bg, format: "walk-bytes", bytes: enc(spoil([5, 6, 7, 8], BAD.u8), true) } };
       }
     }
     const before = deepLook(d), dataBefore = deepLook(d, false), cmdsBefore = d.gestureCommands?.length ?? 0;
@@ -421,7 +424,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     if (opts.opening) { for (const cs of opts.opening) d.runGesture(cs); } else
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
     //   上岸表第 99 件：1、2 是 empty（可以挂自己的表）；3、4 是 mesh（真相六列在、一行都没有）。之后不再有中途改类型的动作（几何类型不能直接改写）。
-    d.runGesture([...[1, 2].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: { geometry_type: "empty", parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } } })), ...emptyMeshCalls(gid(3), { name: "leaf3" }), ...emptyMeshCalls(gid(4), { name: "leaf4" })]);
+    d.runGesture([...[1, 2].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: { geometry_type: "empty", parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } } })), ...emptyMeshCalls(gid(3), { name: "leaf3" }), ...emptyMeshCalls(gid(4), { name: "leaf4" }),
+      { name: "asset.add", args: { guid: gid(7), type: "textures", properties: { name: "walk texture" } } }]);   // 上岸表第 117 件：一张贴图，字节的命令有地方落
     const fail = (i: number, what: string, why: string): never => { throw new Error(`walk seed ${seed} step ${i} (${what}): ${why}`); };
     const own: WalkAction[] = [
       { name: "beginGesture", run: (x) => { x.beginGesture("walk"); marks = []; } },

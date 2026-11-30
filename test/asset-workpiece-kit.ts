@@ -9,7 +9,7 @@ import { CommandRegistry } from "../src/document-model/command-registry/index.ts
 /** 第 n 个 GUID（小写 8-4-4-4-12）。 */
 export const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 /** 三种类型（第八刀：只是名字；哪种能带什么这一层不管，夹具里 geo 放表、pic 放 blob 只是习惯）。 */
-export const TYPES: readonly string[] = Object.freeze(["geo", "pic", "plain"]);
+export const TYPES = Object.freeze({ geo: { tables: true, blob: true }, pic: { tables: true, blob: true }, plain: { tables: true, blob: true } });   // 上岸表第 117 件：名单写明每种能带什么；这套夹具的三种都能带
 /** 不算改过的地方（大刀第八刀第 3 节）：geo 的 pt.sel 一列、hl 一列、look 那条路（和带 by 的 parts 里每一项的 look）；pic 的画的选区。 */
 export const UNSTAMPED: Record<string, { columns?: string[]; paths?: (string | { by: string })[][]; areas?: string[] }> = Object.freeze({
   geo: { columns: ["pt.sel", "pt.hl"], paths: [["look"], ["parts", { by: "id" }, "look"]] },

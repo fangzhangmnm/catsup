@@ -20,7 +20,7 @@ function buildOf(o: FileOptions): Build<KitDoc> {
   if (!o || typeof o !== "object") throw new Error("catsup-file-kit: opts is { sources, commands, rules?, quotaBytes?, devChecks?, blobs? }");
   const { blobs: _b, ...rest } = o;
   return (contents) => {
-    const aw = new AssetWorkpiece({ ...rest, types: Object.keys(TYPES) });
+    const aw = new AssetWorkpiece({ ...rest, types: Object.fromEntries(Object.entries(TYPES).map(([t, T]) => [t, { tables: T.geometry, blob: T.content !== null }])) });
     for (const c of contents) {
       try {
         aw.load.asset(c.guid, c.doc);
@@ -65,19 +65,28 @@ export const T = (dtype: Tensor["dtype"], shape: number[], xs: number[]): Tensor
   ({ dtype, shape, data: dtype === "F64" ? Float64Array.from(xs) : dtype === "I32" ? Int32Array.from(xs) : Uint8Array.from(xs) });
 /** 文件头里一列的声明（契约 15，上岸表第 97 件）：只写一个字符串 = 行号列、指着那种图元；写全 = 原样。 */
 export type Declare = Record<string, string | { type: string; of?: string; unit?: string; names?: string[] }>;
-/** 造一份几何的字节。文件头的 attributes（每一列的声明）照数组自己造：F64 = genericFloat、I32 = genericInt、BOOL = bool；declare 里点到的列照 declare（U8 的列要自己写成 enum）。
- *  meta 里自己带了 attributes = 原样用它，不造（造坏的文件头用）。 */
+/** 造一份几何的字节（契约 17，上岸表第 117 件）。ts 的键照旧写成「图元种类.列名」（在第一个点断开）、「图元种类.列名.has」= 那一列的「写了没有」；
+ *  这里把它们翻成文件里的样子：数组照图元种类、列名排好叫 "0"、"1"……，文件头的 attributes = 一列一条声明的清单（和文件库写出去的一样）。
+ *  列的种类照数组自己造：F64 = genericFloat、I32 = genericInt、BOOL = bool；declare 里点到的列照 declare（U8 的列要自己写成 enum）。
+ *  键里没有点的数组、declare 点到却不在的列：原样带着（造坏的文件用）。meta 里自己带了 attributes = 数组和文件头都原样用，不翻（造坏的文件头用）。 */
 export const st = (ts: Record<string, Tensor>, meta: Record<string, string> = {}, declare: Declare = {}): Uint8Array => {
   if (Object.prototype.hasOwnProperty.call(meta, "attributes")) return writeSafetensors(new Map(Object.entries(ts)), meta);
-  const out: Record<string, unknown> = {};
-  for (const [name, t] of Object.entries(ts)) {
-    if (name.split(".").length !== 2) continue;
-    const d = declare[name];
-    out[name] = typeof d === "string" ? { type: "index", of: d } : d ?? { type: t.dtype === "F64" ? "genericFloat" : t.dtype === "I32" ? "genericInt" : t.dtype === "BOOL" ? "bool" : "enum" };
-  }
-  for (const [name, d] of Object.entries(declare)) if (!(name in out)) out[name] = typeof d === "string" ? { type: "index", of: d } : d;   // 点到不在的列：照写（造坏的用）
-  const keys = Object.keys(out).sort();
-  return writeSafetensors(new Map(Object.entries(ts)), keys.length ? { ...meta, attributes: JSON.stringify(Object.fromEntries(keys.map((k) => [k, out[k]]))) } : meta);
+  const cut = (k: string): [string, string] | null => { const i = k.indexOf("."); return i < 0 ? null : [k.slice(0, i), k.slice(i + 1)]; };
+  const isHas = (k: string) => k.endsWith(".has") && Object.prototype.hasOwnProperty.call(ts, k.slice(0, -4));
+  const cols = Object.keys(ts).filter((k) => cut(k) && !isHas(k)).map((k) => ({ key: k, domain: cut(k)![0], name: cut(k)![1] }));
+  const by = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  cols.sort((a, b) => by(a.domain, b.domain) || by(a.name, b.name));
+  const out = new Map<string, Tensor>(), list: unknown[] = [];
+  cols.forEach((c, i) => {
+    const t = ts[c.key], d = declare[c.key], has = Object.prototype.hasOwnProperty.call(ts, `${c.key}.has`);
+    const dec = typeof d === "string" ? { type: "index", of: d } : d ?? { type: t.dtype === "F64" ? "genericFloat" : t.dtype === "I32" ? "genericInt" : t.dtype === "BOOL" ? "bool" : "enum" };
+    list.push({ domain: c.domain, name: c.name, ...dec, array: String(i), ...(has ? { has: `${i}.has` } : {}) });
+    out.set(String(i), t);
+    if (has) out.set(`${i}.has`, ts[`${c.key}.has`]);
+  });
+  for (const k of Object.keys(ts)) if (!cut(k) || (k.endsWith(".has") && !isHas(k))) out.set(k, ts[k]);   // 没人点到的数组：原样（造坏的用）
+  for (const [k, d] of Object.entries(declare)) if (!cols.some((c) => c.key === k)) { const c = cut(k) ?? [k, ""]; list.push({ domain: c[0], name: c[1], ...(typeof d === "string" ? { type: "index", of: d } : d), array: `missing:${k}` }); }   // 点到不在的列：照写（造坏的用）
+  return writeSafetensors(out, list.length ? { ...meta, attributes: JSON.stringify(list) } : meta);
 };
 
 /** 不算改过的地方（大刀第八刀第 3 节）：definitions 的 sel.on、pt.sel、k.s 三列（第三十五刀起照写进文件）。 */
@@ -89,7 +98,7 @@ export function opts(extra: Partial<FileOptions> = {}): FileOptions {
   return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: reg.table, devChecks: true, unstamped: FILE_UNSTAMPED, ...extra } as FileOptions;
 }
 
-export const MANIFEST = '{"contract":16,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
+export const MANIFEST = '{"contract":17,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
 export function pack(entries: Record<string, Uint8Array | string>): Map<string, Uint8Array> {
   return new Map(Object.entries(entries).map(([p, v]) => [p, typeof v === "string" ? enc(v) : v]));
 }

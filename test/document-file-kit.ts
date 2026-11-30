@@ -12,7 +12,7 @@ export function fileOf(d: Document): DocumentFile<Document> {
   return f;
 }
 /** 进门检查；open 交回文档（它的文件那一边照旧经 fileOf 拿得到）。types 没给 = STANDARD_TYPES。 */
-export async function inspectDocument(source: FileSource, opts: Omit<DocumentOptions, "types"> & { readonly types?: readonly string[] }): Promise<{ readonly blocking: readonly Problem[]; readonly droppable: readonly Problem[]; open(drop?: readonly string[]): Document }> {
+export async function inspectDocument(source: FileSource, opts: Omit<DocumentOptions, "types"> & { readonly types?: DocumentOptions["types"] }): Promise<{ readonly blocking: readonly Problem[]; readonly droppable: readonly Problem[]; open(drop?: readonly string[]): Document }> {
   const door = await inspectPackage(source, { build: documentBuild({ types: STANDARD_TYPES, ...opts }) });
   return { blocking: door.blocking, droppable: door.droppable, open: (drop) => { const f = door.open(drop); FILES.set(f.document, f); return f.document; } };
 }

@@ -17,7 +17,8 @@ export interface DocumentFileOptions<D extends FileSide> {
     readonly build: Build<D>;
     readonly blobs?: BlobFactories;
 }
-/** 产品用的 build：照选项建 Document。建之前把两张表对一遍：元婴的类型名单里的每一种，文件库都得知道在包里怎么放（对不上 = 当场抛）。 */
+/** 产品用的 build：照选项建 Document。建之前把两张表对一遍：元婴的类型名单里的每一种，文件库都得知道在包里怎么放，
+ *  而且两边说的「能不能带表」「能不能带内容」一样（上岸表第 117 件：元婴收得下的，文件库都存得出去）。对不上 = 当场抛。 */
 export declare function documentBuild(opts: DocumentOptions): Build<Document>;
 export declare class OpenRefusedError extends Error {
     readonly problems: readonly Problem[];

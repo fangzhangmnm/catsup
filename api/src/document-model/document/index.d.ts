@@ -36,8 +36,8 @@ export interface DocumentDerived {
 }
 export interface DocumentOptions {
     readonly sources: Sources;
-    /** 有哪些 asset 类型（只是名字的清单；标准的那一份 = STANDARD_TYPES）。 */
-    readonly types: readonly string[];
+    /** 有哪些 asset 类型、每种能不能带表、能不能带内容（标准的那一份 = STANDARD_TYPES；上岸表第 117 件）。 */
+    readonly types: AssetWorkpieceOptions["types"];
     readonly registrations: readonly Registration[];
     readonly quotaBytes?: number;
     readonly devChecks?: boolean;

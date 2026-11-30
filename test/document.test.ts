@@ -313,7 +313,7 @@ function blobDoc(blob: VoidingBlob, counted: { n: number }, bomb: { on: boolean 
 describe("第二十一刀测试第 9 条：历史作废", () => {
   it("对调时作废：onBroken 被叫，名单上每张表都重算过（抛的那张记下、别的照做），听的人抛了不拖累别的", () => {
     const blob = new VoidingBlob(0), counted = { n: 0 }, d = blobDoc(blob, counted);
-    d.runGesture([{ name: "blob.put", args: { guid: X } }]);
+    d.runGesture([{ name: "asset.add", args: { guid: gid(0x60), type: "textures" } }, { name: "blob.put", args: { guid: gid(0x60) } }]);   // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容）
     d.runGesture([{ name: "blob.bump", args: {} }]);
     const heard: Broken[] = [];
     d.onBroken(() => { throw new Error("test: listener one throws"); });
@@ -340,7 +340,7 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
   });
   it("规矩从头查自己抛了：onBroken 照样叫，problems 是 null、错带上；这个错也进抛出来的 AggregateError（统筹 11-25）", () => {
     const blob = new VoidingBlob(0), counted = { n: 0 }, bomb = { on: false }, d = blobDoc(blob, counted, bomb);
-    d.runGesture([{ name: "blob.put", args: { guid: X } }]);
+    d.runGesture([{ name: "asset.add", args: { guid: gid(0x60), type: "textures" } }, { name: "blob.put", args: { guid: gid(0x60) } }]);   // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容）
     d.runGesture([{ name: "blob.bump", args: {} }]);
     const heard: Broken[] = []; d.onBroken((b) => { heard.push(b); });
     blob.voidOnSwap = true; bomb.on = true;

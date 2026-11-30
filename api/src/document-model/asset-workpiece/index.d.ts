@@ -149,10 +149,16 @@ export interface UnstampedSpec {
     /** 它带的 blob 里面的哪几块。 */
     readonly areas?: readonly string[];
 }
+/** 一种 asset 类型能带什么（上岸表第 117 件，user 2026-11-30 批：「可以，也可以给更复杂的」）。
+ *  tables = 能不能带表（连同表的说明）；blob = 能不能带内容。往不能带的类型上放 = 写的当场抛。 */
+export interface AssetTypeSpec {
+    readonly tables: boolean;
+    readonly blob: boolean;
+}
 export interface AssetWorkpieceOptions {
     readonly sources: Sources;
-    /** 类型的名字（第八刀第 1 节：只是名字的清单；哪种类型能带什么，这一层不管）。 */
-    readonly types: readonly string[];
+    /** 类型的名单：名字 → 这种类型能带什么（上岸表第 117 件；第八刀到第 116 件之间只是名字的清单）。 */
+    readonly types: Readonly<Record<string, AssetTypeSpec>>;
     /** 按类型：不算改过的地方。没给 = 每一处都算改过。类型没登记、样子不对 = 构造时抛。 */
     readonly unstamped?: Readonly<Record<string, UnstampedSpec>>;
     readonly commands: CommandTable<AssetWriter>;
