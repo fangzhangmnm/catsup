@@ -689,3 +689,31 @@ describe("上岸表第 96 件：编辑引擎和读的系统断开；交给显示
     eq(ffInnerBad("src/freeform/kernel/x.ts", `import { hypot } from "../../utilities/exact-math/index.ts";`).length, 0);
   });
 });
+
+// 上岸表第 104 件 ④（2026-11-29 Claude Opus 5.5）：「各家系统只读元婴和派生数据」这一节的守卫合起来看一遍，一张表查全。
+//   各家 = 自由建模的命令、操作、底座（src/freeform 里除了工具和入口）、显示（src/workpiece-view）、吸附、拾取：互相不 import。
+//   数据基座 = 元婴（src/document-model）、派生数据（src/derived-data）：不 import 其中任何一家。
+//   合起来看时补的三格（之前没有守卫管）：元婴整个目录不 import 各家；吸附不 import 拾取；拾取不 import 自由建模。别的格子上面各组已经管着，这里再查一遍不另起规矩。
+const SYSTEMS: Readonly<Record<string, string>> = { freeform: FF, display: VIEW, snap: "src/systems/snap", pick: "src/systems/pick" };
+const FOUNDATION: Readonly<Record<string, string>> = { "document-model": "src/document-model", "derived-data": DD };
+const inDir = (to: string, d: string): boolean => to === d || to.startsWith(d + "/");
+/** 一个文件往别的那几家 import 的（自由建模的工具和入口不算：工具是用户态的，入口把工具交出去）。 */
+function crossBad(f: string, src: string, own: string | null): string[] {
+  if (f.startsWith("src/freeform/tools/") || f === FF_ENTRY) return [];
+  return importsOf(f, src).flatMap(({ to }) => Object.entries(SYSTEMS).flatMap(([k, d]) => (k !== own && inDir(to, d) ? [`${f} → ${to}`] : [])));
+}
+describe("上岸表第 104 件：各家系统互相不 import，数据基座不 import 任何一家", () => {
+  it("自由建模（工具和入口不算）、显示、吸附、拾取互相不 import；元婴、派生数据不 import 其中任何一家", () => {
+    const rows = [...Object.entries(SYSTEMS), ...Object.entries(FOUNDATION)];
+    for (const [, d] of rows) eq([...files(d)].length > 0, true, `${d} 不在了：这一组跟着改`);
+    const bad = rows.flatMap(([k, d]) => [...files(d)].flatMap((f) => crossBad(f, fs.readFileSync(f, "utf8"), k in SYSTEMS ? k : null)));
+    eq(bad.join("\n"), "", "各家只读元婴和派生数据");
+  });
+  it("对照：吸附 import 拾取、拾取 import 自由建模、元婴 import 显示都点得出来；同一家、自由建模的工具放得过", () => {
+    eq(crossBad("src/systems/snap/x.ts", `import type { PickHit } from "../pick/index.ts";`, "snap").length, 1);
+    eq(crossBad("src/systems/pick/x.ts", `import { FREEFORM } from "../../freeform/index.ts";`, "pick").length, 1);
+    eq(crossBad("src/document-model/document/x.ts", `import { AssetSceneSource } from "../../workpiece-view/scene-source.ts";`, null).length, 1);
+    eq(crossBad("src/systems/snap/x.ts", `import { a } from "./cache.ts";`, "snap").length, 0);
+    eq(crossBad("src/freeform/tools/x.ts", `import { openSnapCache } from "../../systems/snap/cache.ts";`, "freeform").length, 0);
+  });
+});

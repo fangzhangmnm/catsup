@@ -7,7 +7,9 @@
 //     走的是实例化物体的表的孩子：绕回来的行下面没有孩子，所以一步还开着、数据里暂时有圈的时候也走得完，这里不另防。不画的行连同下面都不走（藏着、层的眼睛关着、找不到）。
 //     框住的是看得见的那部分。这份摆放自己不画、路径断了、下面什么都没画出来 = 不框。条数 = 选中的部件数；算一次的代价随选中的部件下面画着的行数。
 //     这份摆放的矩阵不可逆（某个缩放是 0）= 框在世界的坐标里取。
-//   · marks：「现在在哪一层」那份摆放上选着的面、边（行号），和渲染引擎的 Mark 同形（这里不 import 引擎的接口文件）。选着的点 = 上岸表第 104 件。
+//   · marks：「现在在哪一层」那份摆放上选着的面、边（行号），和渲染引擎的 Mark 同形（这里不 import 引擎的接口文件）。
+//     点（上岸表第 104 件，edited 2026-11-29 by Claude Opus 5.5）：「现在在哪一层」那份摆放（画着的）打一条「全部的点」（不带 rows），选着的点再打一条「那几行的点」。
+//     别的摆放不打点 = 不画点。修改锁新程序里还没接（上岸表第 38 件），接上之后锁着的不打点。
 // 一个根一份，整份只有一份。听谁：① 选区（壳更新的参数 selection：壳拿选的系统读出来的选区 set 进来，这一层不认识选区住在哪）；② 这个根的摆放表；③ 几何的外框。
 //   哪一样动了都整份重算。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -24,9 +26,10 @@ export interface SelectionInput {
   readonly layerPath: readonly string[];
   readonly face: readonly number[];
   readonly edge: readonly number[];
+  readonly point: readonly number[];
 }
 /** 和引擎的 Mark 同形（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
-export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge"; readonly rows: readonly number[]; readonly material: "faceSelected" | "edgeSelected" }
+export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "point" | "pointSelected" }
 export interface SelectionMarksValue { readonly boxes: readonly (readonly number[])[]; readonly marks: readonly SelectionMark[] }
 
 const ONE = "all";
@@ -50,7 +53,7 @@ const sameList = (a: readonly (string | number)[], b: readonly (string | number)
 /** 两份选区一样不一样（壳每次 set，一样的不算动）。 */
 function sameSelection(a: SelectionInput | null, b: SelectionInput | null): boolean {
   if (a === null || b === null) return a === b;
-  return sameList(a.layerPath, b.layerPath) && sameList(a.face, b.face) && sameList(a.edge, b.edge) && a.parts.length === b.parts.length && a.parts.every((p, i) => sameList(p, b.parts[i]));
+  return sameList(a.layerPath, b.layerPath) && sameList(a.face, b.face) && sameList(a.edge, b.edge) && sameList(a.point, b.point) && a.parts.length === b.parts.length && a.parts.every((p, i) => sameList(p, b.parts[i]));
 }
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList; instances(root: Guid): InstancedObjects };
@@ -91,15 +94,17 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
       }
       if (lo[0] <= hi[0]) boxes.push(boxCorners({ min: [lo[0], lo[1], lo[2]], max: [hi[0], hi[1], hi[2]] }, frame));
     }
-    const id = sel.face.length || sel.edge.length ? drawn(sel.layerPath) : undefined;
+    const id = drawn(sel.layerPath);
     if (id !== undefined) {
       const pool = t.asset(id);
       if (sel.face.length) marks.push({ pool, id, domain: "face", rows: sel.face, material: "faceSelected" });
       if (sel.edge.length) marks.push({ pool, id, domain: "edge", rows: sel.edge, material: "edgeSelected" });
+      marks.push({ pool, id, domain: "point", material: "point" });   // 这一层的全部的点
+      if (sel.point.length) marks.push({ pool, id, domain: "point", rows: sel.point, material: "pointSelected" });
     }
     return { boxes, marks };
   }
-  protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.material, [...m.rows]]) }; }
+  protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]) }; }
 }
 
 const OPEN = new WeakMap<object, Map<Guid, SelectionMarks>>();

@@ -2,7 +2,8 @@
 // created 2026-11-29 by Claude Fable 5.2（上岸表第 96 件；user 11-28：「显示用的几何不应该归自由建模引擎管」，11-29 定：算派生数据）。
 //   原来：做法住在编辑引擎里（src/freeform/display-geometry.ts + display.ts），每次问现算、不留、不听变动；「哪几份几何要重拿」是显示入口（src/workpiece-view/scene-source.ts）
 //   在元婴上开一本账替它记的。现在：它是一样派生数据——按几何一份，听元婴（它自己直接读的那几处）和三角形的缓存；显示入口只订阅它。
-// 这是什么：画的引擎要的那一份——每个三角形三个不共用的顶点（位置、扇内法向）、照材质槽分的段、每条边一段线（两头、两侧往里的方向、旗、缝），外加每个三角形来自哪张面、每段线来自哪条边。
+// 这是什么：画的引擎要的那一份——每个三角形三个不共用的顶点（位置、扇内法向）、照材质槽分的段、每条边一段线（两头、两侧往里的方向、旗、缝）、每个点一格（位置），外加每个三角形来自哪张面、每段线来自哪条边、每格点是哪一行。
+//   edited 2026-11-29 by Claude Opus 5.5（上岸表第 104 件）：加上点。画不画、画成什么样由标记和画风定，这里每份几何都带上全部活着的点。
 //   不进文件、不进撤销记录；名单上叫 DisplayGeometry，随时能扔。拾取读的也是它（经显示入口）：点得中的 = 画出来的。
 // 样子在这里定（和画的引擎的接口 src/minccino/contract/scene-source.ts 的 PoolGeometry 形状相同，结构上对得上）：这个目录不 import 任何一家系统，也不 import 画的引擎。
 // 这个文件不 import 做法（不认识任何一种几何的表）；「多边形网格怎么变成它」= ./from-mesh.ts。哪几种几何、各用哪份做法 = ../of-document.ts。
@@ -25,6 +26,8 @@ export interface DisplayGeometry {
   readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];
   /** 线段，一条边一段：a、b（各 3，双精度）、w1、w2（各 3）、flag（1）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
   readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly edge: Int32Array };
+  /** 点，一个点一格：position（3，米，双精度）。point = 每格是点那张表的哪一行（点的标记的 rows 指的就是这个行号）。上岸表第 104 件。 */
+  readonly points: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly point: Int32Array };
 }
 
 /** 一种几何交的做法：这样东西的三角形（三角形的缓存里那一份）+ 真相 → 交给显示的那一份；读不懂 = 原因。只许读这样东西。不抛。 */
@@ -38,7 +41,7 @@ function photoOf(v: DisplayGeometry | string | null): Json {
   if (v === null || typeof v === "string") return v;
   const attrs = (a: Readonly<Record<string, DisplayAttribute>>): Json => Object.keys(a).sort().map((k) => [k, a[k].size, a[k].normalized ? 1 : 0, Array.from(a[k].array)]);
   return { tris: [v.tris.count, attrs(v.tris.attributes), Array.from(v.tris.face)], groups: v.groups.map((x) => [x.slot, x.start, x.count]),
-    lines: [v.lines.count, attrs(v.lines.attributes), Array.from(v.lines.edge)] };
+    lines: [v.lines.count, attrs(v.lines.attributes), Array.from(v.lines.edge)], points: [v.points.count, attrs(v.points.attributes), Array.from(v.points.point)] };
 }
 
 /** 账上一样东西的 JSON 写到了哪：root = 整个（加了 / 没了 / 换了）；keys = 顶上那一层的哪几个键（写在它们里面也算）。 */

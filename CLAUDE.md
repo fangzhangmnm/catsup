@@ -30,6 +30,7 @@ user 2026-11-29：「要理解元婴 派生数据 小库 系统 用户态 的关
    - app 壳 `src/app/`（新页面那部分）、工作台 `src/interface/workbench/`、工具的底座 `src/interface/tools/`、手感和键位 `src/controller/`、相机 `src/view/`。
 2. **系统层**——各家系统：编辑引擎（自由建模 `src/freeform/`）、吸附 `src/systems/snap/`、拾取 `src/systems/pick/`、选 `src/systems/select/`、显示 `src/workpiece-view/` 和画风 `src/look/`、渲染引擎 `src/minccino/`。
    - 每一家只读数据基座、订阅数据基座，**互相不依赖**（user 2026-11-28：「编辑和显示尽量不相互依赖，只读元婴和derived data，这样的架构更好」；编辑引擎的界限：「ux那些不算，编辑引擎的界限就是读指令，我们的api」）。
+   - 读的系统（显示、吸附、拾取）和自由建模的界线：自由建模（命令、操作、底座）只读元婴和小库，不 import 读的系统和派生数据目录；读的系统不 import 自由建模、彼此不 import；自由建模的工具（`src/freeform/tools/`）属于用户态，不在这条界线里。守卫 = `test/workpiece-view-imports-guard.test.ts` 最后一组「各家系统互相不 import，数据基座不 import 任何一家」（上岸表第 104 件，2026-11-29，Claude Opus 5.5）。
    - user 2026-11-29：「系统层可以有中间件。但是generic的算法可以多往小库搬」「两个系统共用的下层件还是在系统这个大框里面」。「是数据就放基座，是算法就放小库」不是 user 的话，不许这么写。
 3. **数据基座**——元婴和派生数据。不认识上面任何一家。
    - **元婴** `src/document-model/`：免疫系统的边界，维护不变量；里面有顺序，下面不知道上面。加一个口、改一个名字都要 user 批（第五节）。真相只有 property 和 attribute 两处（第五节）。

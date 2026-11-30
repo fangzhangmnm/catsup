@@ -8,6 +8,8 @@
 // 每条边被哪几个圈上位置走过（同一张面走两次算两次，藏着的面也算）：这一趟里沿每张面的圈数出来的局部变量（两趟，CSR），算完就丢。
 //   user 11-29（上岸表第 96 件开工时问过三个问题）：留着当局部变量，不问元婴的反查、不进三角形的缓存——它只是 corner.edge 这一列照边重新分一下组，
 //   活不过这一次计算；问反查 = 每份画着的几何都常驻一份，比沿圈数一遍贵（「我倾向局部变量，省内存」）。
+// 上岸表第 104 件（edited 2026-11-29 by Claude Opus 5.5）：加上点——每个活着的点一格，位置直接抄三角形的缓存里照点表的行号排的那一份，不另算。
+//   网格没有「藏点」的列（藏面、藏边有）：活着的点都交；藏着的面、边上的点照样交。
 // 什么算读不懂（交回原因，不抛）：三角形的缓存交回了原因（只会是程序的毛病）；smooth_default 的样子不对；太大。
 import type { AssetDoc, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { markerOf, meshTablesOf, type MeshTables } from "../../../lib/mesh/index.ts";
@@ -212,9 +214,15 @@ function compute(geo: MeshTables, smoothDefault: unknown, tm: DerivedTriMesh | s
     flag[i] = Math.min(nfs, 3) + (isQuiet(e) ? QUIET : 0);
     seam[i] = seamM(e) ? 1 : 0;
   }
+  // ---- 点：每个活着的点一格（按行号），位置抄三角形的缓存
+  const pointOf: number[] = [];
+  for (let p = 0; p < nP; p++) if (geo.alive("point", p)) pointOf.push(p);
+  const nPt = pointOf.length, pointRow = Int32Array.from(pointOf), PP = new Float64Array(3 * nPt);
+  for (let i = 0; i < nPt; i++) { const p = 3 * pointOf[i]; PP[3 * i] = P[p]; PP[3 * i + 1] = P[p + 1]; PP[3 * i + 2] = P[p + 2]; }
   return {
     tris: { count: o / 3, attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 } }, face: triFace },
     groups,
     lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge },
+    points: { count: nPt, attributes: { position: { array: PP, size: 3 } }, point: pointRow },
   };
 }

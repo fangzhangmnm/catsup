@@ -28,6 +28,12 @@ export interface DisplayGeometry {
         readonly attributes: Readonly<Record<string, DisplayAttribute>>;
         readonly edge: Int32Array;
     };
+    /** 点，一个点一格：position（3，米，双精度）。point = 每格是点那张表的哪一行（点的标记的 rows 指的就是这个行号）。上岸表第 104 件。 */
+    readonly points: {
+        readonly count: number;
+        readonly attributes: Readonly<Record<string, DisplayAttribute>>;
+        readonly point: Int32Array;
+    };
 }
 /** 一种几何交的做法：这样东西的三角形（三角形的缓存里那一份）+ 真相 → 交给显示的那一份；读不懂 = 原因。只许读这样东西。不抛。 */
 export type DisplayGeometryFrom = (reader: AssetReader, asset: Guid, tris: DerivedTriMesh | string) => DisplayGeometry | string;

@@ -8,14 +8,15 @@ export interface SelectionInput {
     readonly layerPath: readonly string[];
     readonly face: readonly number[];
     readonly edge: readonly number[];
+    readonly point: readonly number[];
 }
 /** 和引擎的 Mark 同形（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
 export interface SelectionMark {
     readonly pool: string;
     readonly id: number;
-    readonly domain: "face" | "edge";
-    readonly rows: readonly number[];
-    readonly material: "faceSelected" | "edgeSelected";
+    readonly domain: "face" | "edge" | "point";
+    readonly rows?: readonly number[];
+    readonly material: "faceSelected" | "edgeSelected" | "point" | "pointSelected";
 }
 export interface SelectionMarksValue {
     readonly boxes: readonly (readonly number[])[];

@@ -56,6 +56,7 @@ export const EXPENSIVE_FILE_READERS = {   // 耗时 = 2026-11-10 并行全套量
   "format-legacy-guard.test.ts": ["src/format/", "test/fixtures/"],   // 1.0 s（2026-11-14 量）；冻结样本经冻住的读法、现行的读法各读一遍对拍（筑基刀 0）
   "undo.test.ts": ["src/document-model/undo/", "test/"],   // 1.5 s（2026-11-22 量，大多是随机走）；守卫扫 src/document-model/undo/ 的 import 和禁词、扫 test/ 里谁绕过 index.ts（大刀第一刀第四小段）
   "exact-math.test.ts": ["src/utilities/exact-math/", "test/fixtures/exact-math/"],   // 2.1–2.2 s（第十六、十七刀并行全套里那条提醒报的）；读 src/utilities/exact-math/ 的源码（守卫）和 test/fixtures/exact-math/pins.json（大刀第十七刀第 5 节消掉它那条警告）
+  "workpiece-view-imports-guard.test.ts": ["src/", "lib/", "scripts/"],   // 2026-11-29 上岸表第 104 件跑全套时那条提醒点了名；守卫扫 src/、lib/、scripts/ 的 import
 };
 /** 读文件的测试：直接用 fs，或者经工具模块读 test/fixtures/ 下的样本（样本文件不在 import 图里）。 */
 const isFileReader = (src) => /\b(readFileSync|readdirSync|statSync|existsSync|readFile)\b|fixtures/.test(src);
