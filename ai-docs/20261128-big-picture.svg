@@ -276,17 +276,21 @@
 <text x="786.4" y="2118.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">没存的清单</text>
 <text x="786.4" y="2136.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">unsaved-assets</text>
 <text x="786.4" y="2163.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">哪些东西改了还没存。</text>
-<rect x="772.4" y="2325.0" width="208.4" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<rect x="772.4" y="2325.0" width="208.4" height="219.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="786.4" y="2345.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="786.4" y="2378.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件图</text>
 <text x="786.4" y="2396.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">part-graph</text>
 <text x="786.4" y="2423.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">谁摆着谁。摆不出圈那条规矩</text>
-<text x="786.4" y="2442.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">问它。</text>
-<rect x="772.4" y="2490.0" width="208.4" height="124.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="786.4" y="2510.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="786.4" y="2543.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">依赖图</text>
-<text x="786.4" y="2561.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">dependency-graph</text>
-<text x="786.4" y="2588.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">谁引用着谁；找孤儿。</text>
+<text x="786.4" y="2442.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">问它。一份几何没有部件摆了</text>
+<text x="786.4" y="2461.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">（孤儿几何），三角形的缓存</text>
+<text x="786.4" y="2480.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、吸附对象、交给显示的三角</text>
+<text x="786.4" y="2499.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">形和线、几何的外框各自放掉</text>
+<text x="786.4" y="2518.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">那一份。</text>
+<rect x="772.4" y="2566.0" width="208.4" height="124.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="786.4" y="2586.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="786.4" y="2619.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">依赖图</text>
+<text x="786.4" y="2637.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">dependency-graph</text>
+<text x="786.4" y="2664.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">谁引用着谁；找孤儿。</text>
 <rect x="1026.8" y="1697.0" width="208.4" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1040.8" y="1717.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="1040.8" y="1750.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附对象</text>
@@ -359,7 +363,11 @@
 <polygon points="1535.6,2105.0 1524.6,2099.5 1524.6,2110.5" fill="#3d7a3d"/>
 <line x1="980.8" y1="1921.0" x2="1535.6" y2="2105.0" stroke="#3d7a3d" stroke-width="2.2"/>
 <polygon points="1535.6,2105.0 1526.9,2096.3 1523.4,2106.8" fill="#3d7a3d"/>
-<rect x="756.4" y="1512" width="1003.5999999999999" height="1118" rx="12" fill="none" stroke="#3d7a3d" stroke-width="2.5"/>
+<line x1="980.8" y1="2365.0" x2="1026.8" y2="1737.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1026.8,1737.0 1020.5,1747.6 1031.5,1748.4" fill="#3d7a3d"/>
+<line x1="980.8" y1="2365.0" x2="1026.8" y2="2105.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1026.8,2105.0 1019.5,2114.9 1030.3,2116.8" fill="#3d7a3d"/>
+<rect x="756.4" y="1512" width="1003.5999999999999" height="1194" rx="12" fill="none" stroke="#3d7a3d" stroke-width="2.5"/>
 <line x1="684.4" y1="1572" x2="740.4" y2="1572" stroke="#c2571a" stroke-width="3"/>
 <path d="M 738.4 1565 L 748.4 1572 L 738.4 1579 Z" fill="#c2571a"/>
 <text x="716.4" y="1546.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="middle">报账</text>

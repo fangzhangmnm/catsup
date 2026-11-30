@@ -22,11 +22,14 @@
 //   所以别的派生数据（吸附对象）能拿它当输入：订阅它（subscribe）、算的时候经基类的 read 读它——「留着的 / 从头算的」由基类分，不再手递。
 //   多露的 fresh 拿掉了（从头算一份 = 基类的 fromScratch）。部门补的时候用的东西（state）不再和样子包在一起留，改成在这里按样子记着（WeakMap），读的人看不到。
 //
+// edited 2026-11-29 by Claude Opus 5.5（上岸表第 106 件）：多听一个输入——哪几份几何「有没有部件摆着」翻转了；刚刚没有部件摆了（孤儿几何）= 放掉（../orphans.ts，实验性做法）。
+//
 // 读的人只有一个问法 get(g)。问到才补，不问不花。
 // 交出去的东西（DerivedTriMesh）下一次写表之后就可能被原地改掉：拿到就用，不留着。
 import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, type DerivedDataList } from "../base.ts";
+import { releaseOrphans, type PlacementTurns } from "../orphans.ts";
 
 /** 一样网格切好的样子。数组照表的行号排（点、面），一张面的东西在它自己那一段里。只读。 */
 export interface DerivedTriMesh {
@@ -84,7 +87,7 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
   readonly #kind: TriMeshKind<S>;
   /** 每份切好的样子 → 部门算它的时候顺手留下、补的时候用的东西。样子没人拿着了，这一条跟着没。 */
   readonly #state = new WeakMap<DerivedTriMesh, S>();
-  constructor(name: string, src: { readonly reader: AssetReader; subscribeChanges(want: { readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList }, kind: TriMeshKind<S>) {
+  constructor(name: string, src: { readonly reader: AssetReader; subscribeChanges(want: { readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList }, kind: TriMeshKind<S>, orphans: PlacementTurns) {
     super(name, src.derived);
     const r = this.#r = src.reader;
     this.#kind = kind;
@@ -97,6 +100,7 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
         mark(g, d);
       }
     });
+    this.listen(orphans, releaseOrphans);   // 孤儿几何 = 放（上岸表第 106 件）
   }
   protected compute(g: Guid): DerivedTriMesh | string {
     try {
@@ -114,11 +118,11 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
 }
 
 /** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。随时能扔。
- *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。 */
+ *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。orphans = 哪几份几何「有没有部件摆着」翻转了（孤儿几何放掉）。 */
 export function openDerivedTriMeshes<S>(src: {
   readonly reader: AssetReader;
   subscribeChanges(want: { readonly tables?: boolean }): DocumentChangeSubscription;
   readonly derived: DerivedDataList;
-}, kindName: string, kind: TriMeshKind<S>): DerivedTriMeshes {
-  return new TriMeshes(`DerivedTriMesh:${kindName}`, src, kind);
+}, kindName: string, kind: TriMeshKind<S>, orphans: PlacementTurns): DerivedTriMeshes {
+  return new TriMeshes(`DerivedTriMesh:${kindName}`, src, kind, orphans);
 }

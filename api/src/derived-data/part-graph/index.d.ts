@@ -3,6 +3,7 @@ import type { Json } from "../../document-model/undo/index.ts";
 import type { DerivedDataList } from "../base.ts";
 import { UnkeyedDerivedData } from "../unkeyed.ts";
 import { PlaceBook } from "./place-book.ts";
+import type { PlacementTurn } from "../orphans.ts";
 export interface PartReads {
     /** owner 的部件直接摆着的东西（去过重，照 guid 排）。parts 认不出 = 空的。 */
     places(owner: Guid): readonly Guid[];
@@ -25,8 +26,9 @@ export interface PartSource {
 }
 export declare function needPartSource(src: PartSource, who: string): void;
 type Account = ReadonlyMap<Guid, AssetTouched>;
-/** 部件图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
-export declare class PartGraph extends UnkeyedDerivedData<PlaceBook, Account> implements PartReads {
+/** 部件图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。
+ *  细账（details，上岸表第 106 件）= 哪几份「有没有部件摆着」翻转了（PlacementTurn）；放孤儿几何的那几样听它（../orphans.ts）。 */
+export declare class PartGraph extends UnkeyedDerivedData<PlaceBook, Account, PlacementTurn> implements PartReads {
     #private;
     constructor(src: PartSource);
     protected build(): PlaceBook;

@@ -45,7 +45,7 @@ import { geometryDigest, placementsDigest, type Held, type HeldJson, type HeldSo
 interface Book { readonly geo: ReturnType<DisplayGeometries["subscribe"]>; readonly pl: ReturnType<Placements["subscribe"]>; reset: boolean; open: boolean }
 /** 显示那一层要的文档的口：读的面、订阅变动、名单、实例化物体的表（document 结构上就是）。 */
 interface Src { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
-  readonly derived: Parameters<typeof placementsOf>[0]["derived"];
+  readonly derived: Parameters<typeof placementsOf>[0]["derived"] & Parameters<typeof displayGeometriesOf>[0]["derived"];
   /** 这个根的实例化物体的表（第五十二刀）。 */
   instances(root: Guid): InstancedObjects }
 

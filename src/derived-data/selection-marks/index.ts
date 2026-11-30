@@ -56,7 +56,7 @@ function sameSelection(a: SelectionInput | null, b: SelectionInput | null): bool
   return sameList(a.layerPath, b.layerPath) && sameList(a.face, b.face) && sameList(a.edge, b.edge) && sameList(a.point, b.point) && a.parts.length === b.parts.length && a.parts.every((p, i) => sameList(p, b.parts[i]));
 }
 
-type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList; instances(root: Guid): InstancedObjects };
+type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList & { get(name: string): unknown }; instances(root: Guid): InstancedObjects };
 
 export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue> {
   /** 选区（壳 set；不 set = 没有选区）。 */

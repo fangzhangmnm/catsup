@@ -9,7 +9,9 @@ type Src = {
         readonly json?: boolean;
         readonly tables?: boolean;
     }): DocumentChangeSubscription;
-    readonly derived: DerivedDataList;
+    readonly derived: DerivedDataList & {
+        get(name: string): unknown;
+    };
 };
 /** 这份文档的吸附对象（吸附、拾取读）。 */
 export declare function snapTargetsOf(src: Src): SnapTargets;

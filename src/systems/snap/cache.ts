@@ -28,7 +28,7 @@ export interface SnapCache {
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
   /** 同一份 document 的名单：世界、屏幕索引每个根各登一行。 */
-  readonly derived: DerivedDataList;
+  readonly derived: DerivedDataList & { get(name: string): unknown };   // get：of-document 拿部件图的细账（上岸表第 106 件）
   /** 这个根的实例化物体的表（document.instances）。 */
   instances(root: Guid): InstancedObjects };
 

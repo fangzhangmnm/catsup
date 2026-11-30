@@ -4,6 +4,7 @@
 //   继承派生数据的基类（../base.ts），从 src/document-model/expansion/part-graph.ts 搬到这里。取账、记脏、补坏了从头算、登名单、两张照片归基类；
 //   这里只说两件事：听文档模型的 JSON 那一栏；怎么派生（从头数一本 / 照账补）。整张图只有一份（一个固定的键）。
 //   老的辅助类 Derived 不再用。建的时候不再当场数一遍：第一次问到才数。自己的 rebuild()、fault 两个口拿掉了（名单那一行上有）。
+// edited 2026-11-29 by Claude Opus 5.5（上岸表第 106 件）：交细账——哪几份几何「有没有部件摆着」翻转了（实验性做法，见 ../orphans.ts 头注释）。
 // 它认识：parts 那张对着 guid 的清单、部件的 asset、摆。不认识别的引用。「清单怎么读成每一项摆着谁」在 ./place-book.ts。
 // 整份只有一份、照账补：记账的那几行在 ../unkeyed.ts（UnkeyedDerivedData），这里只说怎么从头数、一笔账怎么补（每一笔都是照现在的真相重数那几处，先后、重复都不要紧）。
 // 坏了：照基类（补的时候抛 = 记在名单那一行的 fault 上、从头数；从头数也抛 = 原样抛给问的人，下一次问再试）。
@@ -15,6 +16,7 @@ import { partsIn } from "../../document-model/expansion/parts-read.ts";
 import type { DerivedDataList } from "../base.ts";
 import { UnkeyedDerivedData } from "../unkeyed.ts";
 import { byStr, EMPTY, PlaceBook } from "./place-book.ts";
+import type { PlacementTurn } from "../orphans.ts";
 
 export interface PartReads {
   /** owner 的部件直接摆着的东西（去过重，照 guid 排）。parts 认不出 = 空的。 */
@@ -54,8 +56,9 @@ function reachesBy(places: (g: Guid) => readonly Guid[], from: Guid, to: Guid): 
 }
 
 type Account = ReadonlyMap<Guid, AssetTouched>;
-/** 部件图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
-export class PartGraph extends UnkeyedDerivedData<PlaceBook, Account> implements PartReads {
+/** 部件图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。
+ *  细账（details，上岸表第 106 件）= 哪几份「有没有部件摆着」翻转了（PlacementTurn）；放孤儿几何的那几样听它（../orphans.ts）。 */
+export class PartGraph extends UnkeyedDerivedData<PlaceBook, Account, PlacementTurn> implements PartReads {
   readonly #reader: AssetReader;
 
   constructor(src: PartSource) {
@@ -65,7 +68,7 @@ export class PartGraph extends UnkeyedDerivedData<PlaceBook, Account> implements
   }
 
   protected build(): PlaceBook { const book = new PlaceBook("PartGraph"); book.rebuild(this.#reader); return book; }
-  protected apply(book: PlaceBook, account: Account): void { book.apply(account, this.#reader); }
+  protected apply(book: PlaceBook, account: Account): void { for (const t of book.apply(account, this.#reader)) this.tell(t); }
   protected photo(book: PlaceBook): Json { return book.photo(); }
 
   places(owner: Guid): readonly Guid[] { return placesIn(this.whole(), owner); }

@@ -14,6 +14,8 @@ import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from
 import type { Json } from "../../document-model/undo/index.ts";
 import { GEOMETRY_TYPE_KEY, geometryTypeName } from "../../document-model/geometry-type/index.ts";   // 这个定义写着哪一种几何类型，问元婴里的几何类型（上岸表第 99 件）
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
+// edited 2026-11-29 by Claude Opus 5.5（上岸表第 106 件）：多听一个输入——哪几份几何「有没有部件摆着」翻转了；刚刚没有部件摆了（孤儿几何）= 放掉（../orphans.ts，实验性做法）。
+import { releaseOrphans, type PlacementTurns } from "../orphans.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 
 type Numbers = Float32Array | Float64Array | Uint8Array;
@@ -64,7 +66,7 @@ const TYPE_KEY = GEOMETRY_TYPE_KEY;
 export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | string | null> {
   readonly #r: AssetReader;
   readonly #kinds: Readonly<Record<string, DisplayGeometryKind>>;
-  constructor(src: Src, kinds: Readonly<Record<string, DisplayGeometryKind>>) {
+  constructor(src: Src, kinds: Readonly<Record<string, DisplayGeometryKind>>, orphans: PlacementTurns) {
     super("DisplayGeometry", src.derived);
     const r = this.#r = src.reader;
     this.#kinds = kinds;
@@ -84,6 +86,7 @@ export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | strin
         for (const g of keys) if (mark.kept(g)) mark(g, r.has(g) ? "rebuild" : "gone");
       });
     }
+    this.listen(orphans, releaseOrphans);   // 孤儿几何 = 放（上岸表第 106 件）
   }
   /** 这样东西是不是形状（登记了的种类；读得懂读不懂都算）。现问，不留。 */
   isShape(g: Guid): boolean { return this.#kind(g) !== undefined; }

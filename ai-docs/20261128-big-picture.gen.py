@@ -444,7 +444,7 @@ NODES = {
     "tri": (0, 0, D("三角形的缓存", "tri-mesh", "一样东西的几何切好的样子只留一份。只挪点时只补碰到的面。")),
     "place": (0, 1, D("摆放表", "placements", "一个根一份：每一行摆的是哪份几何、画不画、能不能选。这两条规矩只写在这里。")),
     "unsaved": (0, 2, D("没存的清单", "unsaved-assets", "哪些东西改了还没存。")),
-    "part": (0, 3, D("部件图", "part-graph", "谁摆着谁。摆不出圈那条规矩问它。")),
+    "part": (0, 3, D("部件图", "part-graph", "谁摆着谁。摆不出圈那条规矩问它。一份几何没有部件摆了（孤儿几何），三角形的缓存、吸附对象、交给显示的三角形和线、几何的外框各自放掉那一份。")),
     "dep": (0, 4, D("依赖图", "dependency-graph", "谁引用着谁；找孤儿。")),
     "snapt": (1, 0, D("吸附对象", "snap-target", "一样东西一份「点、线段、面、三角形」，吸附和拾取都读。")),
     "disp": (1, 2, D("交给显示的三角形和线", "display-geometry", "三角形（位置、法向、照材质分的段）、每条边一段线、每个活着的点一格。")),
@@ -454,7 +454,7 @@ NODES = {
     "sel": (3, 2, D("选中的标记", "selection-marks", "一个根一份：选中的部件各一个外框（在摆放表那棵树上往下走、拼几何的外框），「现在在哪一层」选着的面、边，和那一层的全部的点、选着的点（别的摆放不画点）。选区由壳放进来。")),
     "screen": (3, 0, D("屏幕索引", "screen-index", "点、线段、三角形按屏幕上的格子登记；指针来问时只看附近的格。")),
 }
-EDGES = [("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen"), ("disp", "gbox"), ("gbox", "sel"), ("place", "sel")]
+EDGES = [("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen"), ("disp", "gbox"), ("gbox", "sel"), ("place", "sel"), ("part", "snapt"), ("part", "disp")]
 base = dict(status="green", title="基类和名单：每一样派生数据都继承基类、登在名单上", where="src/derived-data/base.ts（DerivedData）· subscribers.ts（DerivedDataSubscribers）· unkeyed.ts · 谁要谁问文档拿 = of-document.ts",
             body=["每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把留着的全部扔掉。接法只有订阅变动一种，没有总调度。",
                   "输入三类：元婴报的账、别的派生数据、app 壳放进来的参数（相机、现在在哪一层、层的眼睛）。行号反查、显卡上的那一份不是派生数据。"])

@@ -1,6 +1,7 @@
 import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
 import type { InstancedObjects } from "../document-model/expansion/index.ts";
 import { placementsOf } from "../derived-data/placements/index.ts";
+import { displayGeometriesOf } from "../derived-data/of-document.ts";
 import { type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneSource } from "../minccino/contract/scene-source.ts";
 /** 显示那一层要的文档的口：读的面、订阅变动、名单、实例化物体的表（document 结构上就是）。 */
 interface Src {
@@ -9,7 +10,7 @@ interface Src {
         readonly json?: boolean;
         readonly tables?: boolean;
     }): DocumentChangeSubscription;
-    readonly derived: Parameters<typeof placementsOf>[0]["derived"];
+    readonly derived: Parameters<typeof placementsOf>[0]["derived"] & Parameters<typeof displayGeometriesOf>[0]["derived"];
     /** 这个根的实例化物体的表（第五十二刀）。 */
     instances(root: Guid): InstancedObjects;
 }

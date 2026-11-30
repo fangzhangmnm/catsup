@@ -2,6 +2,7 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DisplayGeometries } from "../display-geometry/index.ts";
+import { type PlacementTurns } from "../orphans.ts";
 /** 一个框（米，这份几何自己的坐标）。 */
 export interface GeometryBox {
     readonly min: readonly [number, number, number];
@@ -15,7 +16,7 @@ type Src = {
 };
 export declare class GeometryBounds extends DerivedData<Guid, GeometryBox | null> {
     #private;
-    constructor(src: Src, display: DisplayGeometries);
+    constructor(src: Src, display: DisplayGeometries, orphans: PlacementTurns);
     protected compute(g: Guid, read: DerivedDataRead): GeometryBox | null;
     protected photo(b: GeometryBox | null): Json;
 }

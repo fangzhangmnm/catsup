@@ -1,6 +1,7 @@
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
+import { type PlacementTurns } from "../orphans.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 type Numbers = Float32Array | Float64Array | Uint8Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
@@ -58,7 +59,7 @@ type Src = {
  *  听谁 = 文档模型（种类那一格、每种做法自己读的 property 和列）+ 每种几何的三角形缓存；怎么派生 = 照种类找做法，三角形经 read 读。没有原地补：动了就从头算。 */
 export declare class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | string | null> {
     #private;
-    constructor(src: Src, kinds: Readonly<Record<string, DisplayGeometryKind>>);
+    constructor(src: Src, kinds: Readonly<Record<string, DisplayGeometryKind>>, orphans: PlacementTurns);
     /** 这样东西是不是形状（登记了的种类；读得懂读不懂都算）。现问，不留。 */
     isShape(g: Guid): boolean;
     /** 这样东西现在交给显示的那一份；不是形状、读不懂 = null。 */

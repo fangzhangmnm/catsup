@@ -29,7 +29,9 @@ type Src = {
         readonly json?: boolean;
         readonly tables?: boolean;
     }): DocumentChangeSubscription;
-    readonly derived: DerivedDataList;
+    readonly derived: DerivedDataList & {
+        get(name: string): unknown;
+    };
     instances(root: Guid): InstancedObjects;
 };
 export declare class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue> {
