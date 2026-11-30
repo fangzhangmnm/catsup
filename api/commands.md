@@ -548,12 +548,11 @@ Selects the non-manifold parts the way Blender's Select All by Trait > Non Manif
 
 ### mesh.selectNth
 
-Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give the start as point, edge or face (Blender's active element); with only kind, or when the start is not selected, it starts from the selected element of that kind with the lowest row; with neither, each kind that has a selection is done on its own.
+Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give exactly one start as point, edge or face (Blender's active element; this file does not keep one yet, so the caller says which). A start that is not selected = says so and changes nothing.
 
 - 组：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
-  - `kind`（可省）：string — point, edge or face.
   - `point`（可省）：number — Row of the start point.
   - `edge`（可省）：number — Row of the start edge.
   - `face`（可省）：number — Row of the start face.
