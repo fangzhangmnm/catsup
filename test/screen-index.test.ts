@@ -4,7 +4,7 @@
 //   没有 project 的相机 = null；拿过期的世界来问 = 抛。名单上「留着的 = 从头算的」由 devChecks 每一步自动比（公共乱走也比）。
 import { describe, it, eq } from "./runner.mjs";
 import type { Call } from "../src/document-model/undo/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
@@ -19,7 +19,7 @@ const box = (g: string): Call => ({ name: "mesh.addPrimitive", args: { guid: g, 
 /** 根 1 摆两份方块 5：pid 1 在原点，pid 2 在 x = 3。 */
 function scene(): Document {
   let n = 0;
-  const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "screen-index.test" });
+  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
   d.runGesture([def(BOX, { name: "box", geometry_type: "mesh" }), def(ROOT, { parts: [part(1, BOX), part(2, BOX)] }), box(BOX),
     partProp(ROOT, 2, "transform", { position: [3, 0, 0] }),
     { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [], selected: [], active: null } } } },

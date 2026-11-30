@@ -1,6 +1,7 @@
 # 三维大局图的生成脚本：python3 ai-docs/20261128-big-picture.gen.py → ai-docs/20261128-big-picture.svg
 # created 2026-11-28 by Claude Opus 5.5（user「catsup 画一下新的大局图」）。
 # edited 2026-11-30 by Claude Fable 5.2（上岸表第 116 件）：最底下那一层定名「基础设施层」，文件库的目录搬到 src/catsup-file（user：「基础设施层 同意 ，然后源码目录下面单开」）。
+# edited 2026-11-30（第二次）by Claude Fable 5.2（上岸表第 116 件做完）：元婴加一排「检查点」；文件库那一格改成不带状态、和元婴互不 import；app 壳那一格写上接两边的模块。
 # 图里的话和数都写在下面几张表里；改图 = 改这里再跑一遍，不手改 svg。
 # user 11-28：「大局图不显示todo，只管静态的现状」——要做的事在 ai-docs/20261128-todo-before-landing.md，不进这张图。
 # 数是 2026-11-28 在分支 foundation-1（aa6c1a42）上用 find + wc 数的：文件数和行数，不算测试。
@@ -138,6 +139,7 @@ ENTRY = [
          where="src/app 里新页面那部分 · 工作台 src/interface/workbench 2 个 159 行",
          body=["能用：画布、转视角、工具栏、撤销重做、提示行、吸附的标记和锁轴线、工具选项条、落定后的小窗。",
                "「现在编辑到哪一层」决定元婴的行号反查给谁留着：落定、撤销、重做之后，别的东西的都放掉；只在一处说，和手势无关。",
+               "文件库和文档的口由这里的一个模块接起来（src/app/document-file.ts）：开包 = 读 → 建试的文档 → 问规矩 → 人选丢掉哪些 → 建正式的；存 = 检查点钉一份 → 文件库排成字节 → 写成了回话。「约定」「谁写的」「打开时丢过东西」由它拿着。",
                "没接：菜单、保存、各种面板、视图挂件、图库、同步界面；吸附锁钮的键有了、钮没画。"],
          new=["开发版 v0.19.115 起线上跑的就是它（只有自由建模，存不住）。",
               "页面上只给截图脚本用的后门（__boot）拿掉了；截图脚本只读人看得见的地方。",
@@ -228,7 +230,8 @@ DERIVED = [
 
 YUAN_TOP = [
     dict(status="green", title="文档的口", where="src/document-model/document 2 个 561 行 · 命令的登记 235 行",
-         body=["一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步。各模块交来的登记（命令、规矩、派生数据）在这里装起来。宽读窄写，自己不存东西。"]),
+         body=["一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步、检查点。各模块交来的登记（命令、规矩、派生数据）在这里装起来。宽读窄写，自己不存东西。",
+               "建文档 = 空的，或者照一批读好的内容建。不认识文件库。"]),
     dict(status="green", title="工件", span=1.25, where="src/document-model/asset-workpiece 1,154 行（11-27 是 882）· 底层的命令 207 行",
          body=["一样东西 = JSON + 表 + 字节；每条命令之后过规矩。"],
          more=["不认识「编辑态」（11-29 退役）：网格的真相六列都进文件、进撤销。「内置列」这个口 11-29 拿掉了（真相列在不在归几何类型）。",
@@ -272,8 +275,8 @@ BOTTOM = [
          body=["离线缓存、更新、装到主屏。和元婴没有关系。"]),
     dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", span=1.3,
          where="src/catsup-file · 二进制的排法 src/utilities/binary-layout",
-         body=["存、开一个包：JSON + 数组 + 原样的字节。格式号 12，对旧文件零兼容。已知有七种状态做得出来却存不出去。",
-               "代码里的事实：它 import 工件、容器和撤销、派生数据里的「没存的清单」；元婴里只有最上面的文档的口 import 它。目录 11-30 搬到 src/catsup-file，和小库并排（它依赖文件格式的契约，不是小库）。user 11-29：import 这个要修，改成由 app 壳来协调。"]),
+         body=["包和一批普通数据之间来回：读 = 交回读好的内容和文件本身的毛病；写 = 照「写哪些、删哪些」的单子交出字节。不带状态。对旧文件零兼容。已知有七种状态做得出来却存不出去。",
+               "它不 import 元婴，元婴也不 import 它（上岸表第 116 件，11-30）：两边由 app 壳的 src/app/document-file.ts 接起来。它只 import 二进制的排法。目录 src/catsup-file，和小库并排（它依赖文件格式的契约，不是小库）。"]),
     dict(status="green", title="小库（utility）", tag="谁都能用", span=1.3,
          where="src/utilities/exact-math、geometry、units、binary-layout · lib/mesh · lib/editor-scene",
          body=["向量和精确的几何判断、带种子的随机数；一圈点的法向和切三角；文件里点的位置是什么单位；网格认得出 / 认不出（真相六列的单子现在在 lib/mesh）。",
@@ -428,6 +431,9 @@ yuan_rows = [
     [pick(YUAN, "管引用"), dict(status="green", title="底层的命令", where="src/document-model/asset-commands", body=["建、删、改一样东西的那几条命令。"]),
      dict(status="green", title="列的单位（attribute-unit）", where="src/document-model/attribute-unit 1 个 64 行", body=["每一列在自己的声明里写明是哪一种：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt。带量纲的两种必须写一句度量衡小库登记过的单位；无量纲是明写的一条。"])],
     [dict(status="green", title="命令的登记", where="src/document-model/command-registry", body=["一条命令登记名字、说明、参数的样子、程序；查参数的样子只在这一处。"])],
+    [dict(status="green", title="检查点（checkpoint）", where="src/document-model/checkpoint",
+          body=["记下某一刻每样东西的戳，之后回答：和那一刻比，改过没有、哪些东西不一样。四个口：改过没有、哪些不一样、钉、回话。",
+                "只认识工件（读戳、订阅变动）。不认识文件、保存、网盘：谁让它记、为什么记，它不知道。只动了「不算改过的地方」不算改过。"])],
     [pick(YUAN, "工件")],
     [pick(YUAN, "容器和撤销")],
 ]

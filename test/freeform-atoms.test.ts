@@ -9,8 +9,9 @@
 //   ③ 翻两次 = 一模一样，角上的列也一样（角不换行，角上的列跟着点走）。
 // 原子经一条只在这里登记的测试命令 atomtest.step 跑（产品里没有这条命令；一下 2–6 个原子）；随机挑的原子和公共乱走的 mesh.* 命令、底层命令掺着走。
 //   第四十一刀（底座补齐）开头加一道：④ mesh.addPrimitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
+import { fileOf, inspectDocument } from "./document-file-kit.ts";
 import { describe, it, eq, assert, todo } from "./runner.mjs";
-import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
 import type { AssetReader, AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
@@ -219,7 +220,7 @@ const ATOM_TEST: Registration = Object.freeze({
 
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration, ATOM_TEST], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "freeform-atoms" });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration, ATOM_TEST], unstamped: STANDARD_UNSTAMPED });
 }
 const geometries = (d: Document): Guid[] => [...d.reader.guids()].filter((g) => !!d.reader.table(g, "point")).sort() as Guid[];
 function calls(d: Document, rnd: () => number): Call {
@@ -304,7 +305,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   }
   function made(kind: string, frame: unknown, size: number[]): { d: Document; g: Guid } {
     const g = "00000000-0000-4000-8000-0000000000a1" as Guid;
-    const d = createDocument({ sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "freeform-atoms" });
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
     d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", geometry_type: "mesh" } } }, { name: "mesh.addPrimitive", args: { guid: g, kind, frame, size, segments: 12 } }] as never);
     return { d, g };
   }
@@ -318,7 +319,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     const { d, g } = made("box", { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, [0.8, 0.6, 0.5]), { v, ext } = signedVolume(d, g), box = ext[0] * ext[1] * ext[2];
     assert(Math.abs(v - box) <= 1e-9 * box, `方块：有向体积 ${v}，包围盒 ${box}`);
     // 上岸表第 95 件（edited 2026-11-29 by Claude Fable 5.2）：存出去的是真相六列，corner.edge 在文件里；重开直接读，不建任何东西
-    const files = new Map(await d.file.freeze({ full: true }).files());
+    const files = new Map(await fileOf(d).freeze({ full: true }).files());
     const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     eq(J([...door.blocking, ...door.droppable]), "[]", "saved box: the door raises nothing");
     const e = door.open();
@@ -354,7 +355,7 @@ describe("第 65 刀：拆边、拆点", () => {
   const g = "00000000-0000-4000-8000-0000000000b1" as Guid;
   function doc(): Document {
     let n = 0;
-    const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, SCRIPT], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "freeform-atoms" });
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, SCRIPT], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     d.runGesture(emptyMeshCalls(g, { name: "shape" }));
     return d;
   }

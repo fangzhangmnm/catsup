@@ -19,7 +19,7 @@
 //   这一步在撤销历史里：撤到头会把编辑器场景一起撤掉，页面就坏了——持久化那一刀开文件不进历史，这一处跟着没了（第三十九刀报告里写明）。
 // 这一刀没接、在页面上藏起来的（不删）：☰、保存、工作台下拉、右上视图挂件、版本号；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../document-model/document/index.ts";
 import { assetAtPath, readEditorScene } from "../../lib/editor-scene/index.ts";
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
@@ -55,7 +55,7 @@ import { openKeyActions } from "./key-actions.ts";
 // ---------- 开机内容（临时，见文件头） ----------
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
 let n = 0;
-const doc: Document = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "catsup" });
+const doc: Document = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
 doc.runGesture([
   { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
   { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", geometry_type: "empty", parts: [{ guid: PART, asset: { ref: BOX } }] } } },

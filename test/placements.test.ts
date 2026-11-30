@@ -3,7 +3,7 @@
 //   新冒出来的几何报给显示、锁定选择的照样在世界里（吸得到、挡得住）只是选的那一步拒。名单上每一行「留着的 = 从头算的」由 devChecks 每一步自动比。
 import { describe, it, eq } from "./runner.mjs";
 import type { Call } from "../src/document-model/undo/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { DRAWN, SELECTABLE, placementsOf } from "../src/derived-data/placements/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
@@ -21,7 +21,7 @@ const box = (g: string): Call => ({ name: "mesh.addPrimitive", args: { guid: g, 
 /** 根 1 摆：方块 5（pid 1，原点）、一组 2（pid 2，x = 5）；组 2 里摆方块 5（pid 3）。层 = 4（只是一样东西，部件的 display.layer 指着它）。 */
 function scene(): Document {
   let n = 0;
-  const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "placements.test" });
+  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
   d.runGesture([def(LAYER, { name: "layer" }), def(BOX, { name: "box", geometry_type: "mesh" }), def(BOX2, { name: "box2", geometry_type: "mesh" }),
     def(GROUP, { parts: [part(3, BOX)] }), def(ROOT, { parts: [part(1, BOX), part(2, GROUP)] }),
     box(BOX), box(BOX2), partProp(ROOT, 2, "transform", { position: [5, 0, 0] }),

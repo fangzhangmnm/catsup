@@ -4,7 +4,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Json } from "../src/document-model/undo/index.ts";
 import { TestTable } from "./derived-kit.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 命令归它的注册单（显示、吸附读的派生数据不经它：上岸表第 96 件）
 import { walkDocument, ADJUST_SEEN } from "./document-walk-kit.ts";
 
@@ -30,7 +30,7 @@ function assetSet(name: string, buggy: boolean): Registration {
 }
 function maker(extra: readonly Registration[], devChecks = false): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks }, { conventions: {}, writtenBy: "document-walk.test" });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks });
 }
 function threw(f: () => unknown): Error | null { try { f(); return null; } catch (e) { return e as Error; } }
 /** 错和它里面的原因、听的人抛的，串成一句（开发检查的错是听的人的错，包在 ListenerError 里）。 */

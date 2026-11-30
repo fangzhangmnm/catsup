@@ -11,7 +11,7 @@
 // 和生成清单的脚本 scripts/gen-commands.mts 的 commandsPage()（清单是那个脚本的生成物，比的就是它）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { OUT, commandsPage } from "../scripts/gen-commands.mts";
-import { HISTORY_ACTIONS, STANDARD_REGISTRATIONS, createDocument } from "../src/document-model/document/index.ts";
+import { HISTORY_ACTIONS, STANDARD_REGISTRATIONS, STANDARD_TYPES, createDocument } from "../src/document-model/document/index.ts";
 
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: "utf8"): string };
 const J = (v: unknown) => JSON.stringify(v);
@@ -34,7 +34,7 @@ describe("大刀第十八刀测试第 4 条：命令清单不过期", () => {
     assert(hs > hi, "第三段在上层那一段后面");
     eq(J(HISTORY_ACTIONS.map((h) => h.name)), J(["history.undo", "history.redo"]), "两个动作");
     let n = 0;
-    const doc = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS }, { conventions: {}, writtenBy: "command-replay.test" });
+    const doc = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS });
     for (const h of HISTORY_ACTIONS) {
       assert(now.indexOf(`\n### ${h.name}\n\n${h.doc}\n`) > hs, `${h.name} 在第三段、带它那一句`);
       assert(/Not an edit command/.test(h.doc), `${h.name} 那一句写明不是编辑命令`);

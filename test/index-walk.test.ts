@@ -3,7 +3,7 @@
 // 每一下底座照旧查（照片 / 没手势开着时 checkRules() 是空的 / 撤到头重做到底）；这里再查三样：拒了之后表的样子和之前一样、
 // 笨办法（不经规矩）从头数每个行号格都指着活着的行、行号命令真的落定过也真的被规矩 index 拒过。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 命令归它的注册单（显示、吸附读的派生数据不经它：上岸表第 96 件）
 import { walkDocument } from "./document-walk-kit.ts";
 import { emptyMeshCalls } from "./mesh-def-kit.ts";
@@ -13,7 +13,7 @@ import { gid } from "./asset-workpiece-kit.ts";
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration] }, { conventions: {}, writtenBy: "index-walk.test" });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration] });
 }
 
 describe("第二十四刀第 3 节：行号进公共随机走", () => {
@@ -92,7 +92,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
   //   这一步里删出来的洞还没填就拷贝 = 新的那一份带着同样的洞，落定时两边照同一条规矩填，结果一模一样。
   it("同一步里先删行再拷贝：落定之后两份逐格一样、都没有死行、指着被搬行的格两边都改了号；撤销 = 新的那份没了、原来那份回到删之前；重做 = 回到落定后", () => {
     let n = 0;
-    const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, columnSums(), FREEFORM.registration], devChecks: true }, { conventions: {}, writtenBy: "index-walk.test" });
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, columnSums(), FREEFORM.registration], devChecks: true });
     const G = gid(1), H = gid(2);
     const look = (g: string) => J(["pt", "ed"].map((k) => { const t = d.reader.table(g, k); return t ? [t.end, t.count, ...t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) ? Array.from(t.has(c.name)!) : null])] : null; }));
     d.runGesture([

@@ -2,9 +2,10 @@
 // created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。不随机：一份写死的场景 + 一份攻击清单，照剧本走公共底座（test/document-walk-kit.ts 的 script）。
 // 每一下之后跑底座现成的通用检查（名单上每一行留着的 = 从头算的；抛了 = 落定的东西和撤销历史没变；撤到头 = 开头、重做到底 = 刚才；规矩从头查是空的），
 // 每一笔另外「退回开头、照原参数再跑一遍 = 连行号一样」（读的人看不见的状态抓得住）；再跑这一条自己的查法。收尾：名单上每一行这一趟里变过。
+import { fileOf, inspectDocument } from "./document-file-kit.ts";
 import { describe, it, eq, todo } from "./runner.mjs";
 import type { Call } from "../src/document-model/undo/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { walkDocument, deepLook, gid, pid, SCENE, type ScriptStep } from "./document-walk-kit.ts";
@@ -12,7 +13,7 @@ import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
 import { geometryBoundsOf } from "../src/derived-data/of-document.ts";
 import { selectionView } from "../src/systems/select/index.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
-import { inspectDocument } from "../src/document-model/document/index.ts";
+
 import { memoryFiles } from "../src/catsup-file/index.ts";
 import { DerivedDataSubscribers } from "../src/derived-data/subscribers.ts";
 import { InstanceTables } from "../src/document-model/expansion/index.ts";
@@ -21,7 +22,7 @@ import { look } from "./document-walk-kit.ts";
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "adversarial-scene.test" });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
 }
 const def = (k: number, properties: Record<string, unknown>): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties } as never });
 const part = (p: number, asset: number, more: Record<string, unknown> = {}) => ({ guid: pid(p), asset: { ref: gid(asset) }, ...more });
@@ -215,7 +216,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
   const attack12 = async () => {
     const d = last!;
     eq(d !== null, true, "the walk kept its document");
-    const files = new Map(await d.file.freeze({ full: true }).files());
+    const files = new Map(await fileOf(d).freeze({ full: true }).files());
     const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     eq(door.blocking.length + door.droppable.length, 0, "opening the saved file raises nothing");
     const e = door.open();

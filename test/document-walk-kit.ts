@@ -18,6 +18,7 @@
 // 四样解释的对照（小刀「四样解释各挂一处对照」，Claude Opus 5.5，Catsup小弟）：每一下之后，eachRefIn / partsOf / effectiveProperty / walk 各和
 //   test/naive-explanations.ts 里照契约页的话写的笨办法比一次。见 explainCheck。
 // 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26；Claude Opus 5.5，Catsup小弟）：偶尔往一条正式命令的参数里掺一个坏数——见 badNumbers。
+import { fileOf } from "./document-file-kit.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document, Registration } from "../src/document-model/document/index.ts";
@@ -472,7 +473,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       { name: "select", run: (x, r) => runCalls(x, selectCalls(x, r)) },          // 大刀第三十五刀：选区（点 / 边 / 面表上的 select 列）
       { name: "viewLayer", run: (x, r) => runCalls(x, viewLayerCalls(x, r)) },    // 大刀第三十五刀：编辑器场景的 view_layer
       { name: "partProperty", run: (x, r) => runCalls(x, [setPropertyCall(r, x, () => gid(1 + Math.floor(r() * 6)), () => pid(1 + Math.floor(r() * 5)), () => [1, "a", null][Math.floor(r() * 3)] as Json)]) },   // 大刀第三十五刀：多给 part.setProperty 几次（盖在真部件上）
-      { name: "saveAndConfirm", run: (x, r) => { const s = x.file.freeze({ full: r() < 0.3 }); if (r() < 0.85) x.file.confirm(s); else x.file.discard(s); } },
+      { name: "saveAndConfirm", run: (x, r) => { const s = fileOf(x).freeze({ full: r() < 0.3 }); if (r() < 0.85) fileOf(x).confirm(s); else fileOf(x).discard(s); } },
     ];
     const spoil = badNumbers((why) => { spoiled = why; });
     const all = [...own, ...(opts.actions ?? [])];

@@ -3,7 +3,8 @@
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 2 段）。
 // 它自己不存任何东西、不做任何判断，只装配和转手。装配的先后只写在 assemble / finish 这两处：
 //   1. 照登记单的先后叫 commands → 登记册；2. 照先后叫 rules，交一个取表的函数（这时表还没有，规矩只许存着它）；
-//   3. 经文件库造工件（create，或者 inspect 再 open），命令表、规矩一起递进去（文件库自己那一条规矩照旧排在前面）；
+//   3. 造工件，命令表、规矩一起递进去；照读好的内容放进去（没给 = 空的）；立检查点（建的这一刻 = 第一个检查点）。
+//      上岸表第 116 件（edited 2026-11-30 by Claude Fable 5.2，user 批）：这里不认识文件库。读包、写包、「约定」「谁写的」由 app 壳的 src/app/document-file.ts 接；
 //   4. 照先后叫 derived，交给它工件的那几样（DerivedSource）；5. 订上「历史作废」（第 4 节）：名单上每张表从头重算（DerivedDataSubscribers.rebuildAll）
 //   → 规矩从头查 → 叫 onBroken 的人（一个抛了不拖累别的；都叫完、有抛的 = 抛 AggregateError，核心照它的规矩记成作废时听的人抛的）。
 //   规矩从头查本身抛了 = onBroken 照样叫，problems 是 null、错放在 problemsError；这个错也进最后抛的 AggregateError（没人听 onBroken 也看得见）。
@@ -18,10 +19,10 @@
 //   换最后一条 = 回到倒数第二个记号、跑新的、立记号，跑不成就把原来那一条重跑回来；退到 m = 回到第 m 个记号。
 //   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
 // src/document-model/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
-import type { AssetChanges, DocumentChangeSubscription, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, Sources } from "../asset-workpiece/index.ts";
-import { CommandMisuseError, sameJson, type Arg, type Call, type CommandComment, type Gesture, type Json } from "../undo/index.ts";
+import { AssetWorkpiece, type AssetChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
+import { CommandMisuseError, sameJson, type Arg, type Call, type ColumnInit, type CommandComment, type Gesture, type Json, type WorkpieceBlob } from "../undo/index.ts";
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
-import { create, inspect, type CatsupFile, type FileOptions, type FileSource, type Problem } from "../../catsup-file/index.ts";
+import { Checkpoint, type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
 import type { DerivedDataPhoto, DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
@@ -49,12 +50,28 @@ const DERIVED_SLOTS = ["dependency", "parts", "instances"] as const;
 
 export interface DocumentOptions {
   readonly sources: Sources;
+  /** 有哪些 asset 类型（只是名字的清单；标准的那一份 = STANDARD_TYPES）。 */
+  readonly types: readonly string[];
   readonly registrations: readonly Registration[];
   readonly quotaBytes?: number; readonly devChecks?: boolean;
   readonly unstamped?: AssetWorkpieceOptions["unstamped"];
-  readonly blobs?: FileOptions["blobs"];
 }
-export interface DocumentDoor { readonly blocking: readonly Problem[]; readonly droppable: readonly Problem[]; open(drop?: readonly string[]): Document }
+/** 建文档时放进去的一样东西（读好的内容）：它的 JSON、表、表的说明、内容。 */
+export interface LoadedAsset {
+  readonly guid: Guid;
+  readonly doc: AssetDoc;
+  readonly domains: ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ColumnInit[] }>;
+  readonly notes: Readonly<Record<string, string>> | null;
+  readonly blob: WorkpieceBlob | null;
+}
+/** 建文档时有一样东西放不进去：guid 是哪一样，cause 是工件说的原因。什么都没建。 */
+export class DocumentLoadError extends Error {
+  readonly guid: Guid;
+  constructor(guid: Guid, cause: unknown) {
+    super(`createDocument: ${guid} cannot be loaded: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.name = "DocumentLoadError"; this.guid = guid;
+  }
+}
 
 /** 整条历史作废了（第 4 节）：谁、为什么；derived = 名单的 rebuildAll() 交回的那一份（error = null 是重算成了）；规矩从头查出来的。 */
 export interface Broken {
@@ -126,7 +143,17 @@ export interface Document {
   readonly reader: AssetReader;
   readonly dependency: DepReads;
   readonly parts: PartReads;
-  readonly file: Omit<CatsupFile, "workpiece">;
+  /** 检查点（上岸表第 116 件；名字 user 2026-11-30 定）：建文档的那一刻是第一个检查点。
+   *  dirty = 现在和检查点比有没有东西不一样（只动了不算改过的地方不算）；differences() = 哪些东西不一样；
+   *  pin() = 钉一份等回话的，交回这一刻要带走的东西；confirm(pin) = 成了，检查点挪到钉的那一刻；discard(pin) = 没成，不动。 */
+  readonly checkpoint: {
+    readonly dirty: boolean;
+    readonly pending: CheckpointPin | null;
+    differences(): readonly CheckpointDifference[];
+    pin(): CheckpointPin;
+    confirm(pin: CheckpointPin): void;
+    discard(pin: CheckpointPin): void;
+  };
   /** 派生数据的名单（转手 DerivedDataSubscribers）。元婴的行号反查不是 DerivedData，不在这张名单上、没有照片（上岸表第 93、95 件）。
    *  list / photos 两样都交、照名字排；photos = 每一行拍两张（第二十二刀第 3 节）。
    *  add（大刀第四十三刀）：肉身自己的派生数据建的时候登记进同一张名单（只收 DerivedData），devChecks 开着时每次发布照样比。 */
@@ -157,11 +184,11 @@ export interface Document {
 
 const isPlain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** 装配的第 1、2 步，和递给文件库的那一份。表在 finish 里建。 */
+/** 装配的第 1、2 步，和造工件用的那一份选项。表在 finish 里建。 */
 interface Assembly {
   readonly regs: readonly Registration[];
   readonly reg: CommandRegistry<AssetWriter>;
-  readonly fileOpts: FileOptions;
+  readonly awOpts: AssetWorkpieceOptions;
   /** 第 4 步建好的读法（建好之前是空的）。 */
   readonly built: { dependency?: DependencyGraph; parts?: PartGraph; instances?: InstanceTables };
   /** 第 4 步各张注册单的 derived 钩子交回的，照名字（含上面三个）。 */
@@ -170,7 +197,7 @@ interface Assembly {
 }
 
 function assemble(opts: DocumentOptions, who: string): Assembly {
-  if (!isPlain(opts)) throw new Error(`${who}: opts is { sources, registrations, quotaBytes?, devChecks?, unstamped?, blobs? }`);
+  if (!isPlain(opts)) throw new Error(`${who}: opts is { sources, types, registrations, quotaBytes?, devChecks?, unstamped? }`);
   const regs = opts.registrations;
   if (!Array.isArray(regs)) throw new Error(`${who}: registrations is a list`);
   const names = new Set<string>();
@@ -180,7 +207,7 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
     if (names.has(r.name)) throw new Error(`${who}: two registrations named ${r.name}`);
     names.add(r.name);
   }
-  const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), fileOpts: null as unknown as FileOptions, built: {}, named: new Map(), ready: false };
+  const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), awOpts: null as unknown as AssetWorkpieceOptions, built: {}, named: new Map(), ready: false };
   // 1. 命令
   for (const r of a.regs) r.commands?.(a.reg);
   // 2. 规矩：交一个取表的函数，表建好之前叫它 = 抛
@@ -195,18 +222,26 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
     if (!Array.isArray(rs)) throw new Error(`${who}: registration ${r.name}: rules() returns a list of rules`);
     rules.push(...rs);
   }
-  const fo: { -readonly [K in keyof FileOptions]: FileOptions[K] } = { sources: opts.sources, commands: a.reg.table, rules };
+  const fo: { -readonly [K in keyof AssetWorkpieceOptions]: AssetWorkpieceOptions[K] } = { sources: opts.sources, types: opts.types, commands: a.reg.table, rules };
   if (opts.quotaBytes !== undefined) fo.quotaBytes = opts.quotaBytes;
   if (opts.devChecks !== undefined) fo.devChecks = opts.devChecks;
   if (opts.unstamped !== undefined) fo.unstamped = opts.unstamped;
-  if (opts.blobs !== undefined) fo.blobs = opts.blobs;
-  (a as { fileOpts: FileOptions }).fileOpts = fo;
+  (a as { awOpts: AssetWorkpieceOptions }).awOpts = fo;
   return a;
 }
 
-/** 装配的第 4、5 步：照先后建表，交回文档。 */
-function finish(a: Assembly, file: CatsupFile): Document {
-  const aw = file.workpiece;
+/** 装配的第 3、4、5 步：造工件、放进读好的内容、立检查点；照先后建表，交回文档。 */
+function finish(a: Assembly, contents: Iterable<LoadedAsset>): Document {
+  const aw = new AssetWorkpiece(a.awOpts);
+  for (const c of contents) {
+    try {
+      aw.load.asset(c.guid, c.doc);
+      for (const [domain, t] of c.domains) aw.load.table(c.guid, domain, t.rows, t.columns);
+      if (c.notes) aw.load.tableNotes(c.guid, c.notes);
+      if (c.blob) aw.load.blob(c.guid, c.blob);
+    } catch (e) { throw new DocumentLoadError(c?.guid, e); }
+  }
+  const checkpoint = new Checkpoint(aw);
   const src: DerivedSource = Object.freeze({ reader: aw.reader, subscribeChanges: (want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]) => aw.subscribeChanges(want), onChanges: (fn: (c: AssetChanges) => void) => aw.onChanges(fn), derived: aw.derived });
   for (const r of a.regs) {
     if (!r.derived) continue;
@@ -222,8 +257,8 @@ function finish(a: Assembly, file: CatsupFile): Document {
   }
   a.ready = true;
   // 开发检查（第二十二刀第 3 节）：每次发布之后把名单拍一遍、比一遍。挂在「这一次发布的全部订阅叫完之后」（大刀第四十六刀开头）。
-  if (a.fileOpts.devChecks === true) aw._afterChanges((c) => comparePhotos(photosOf(aw), `devChecks after ${c.why}`));
-  return new Doc(aw, file, a);
+  if (a.awOpts.devChecks === true) aw._afterChanges((c) => comparePhotos(photosOf(aw), `devChecks after ${c.why}`));
+  return new Doc(aw, checkpoint, a);
 }
 
 const byName = (x: { readonly name: string }, y: { readonly name: string }) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);
@@ -245,20 +280,12 @@ function comparePhotos(photos: readonly DerivedDataPhoto[], when: string): void 
   if (bad.length) throw new Error(`${when}: ${bad.join("; ")}`);
 }
 
-/** 新建一份空的文档。 */
-export function createDocument(opts: DocumentOptions, manifest: { readonly conventions: Json; readonly writtenBy: string }): Document {
+/** 建一份文档。contents 没给 = 空的；给了 = 照这批读好的内容建（不查规矩：要查的人建完叫 checkRules()）。
+ *  有一样东西放不进去 = 抛 DocumentLoadError（带着是哪一样），什么都没建。建完的这一刻是第一个检查点。 */
+export function createDocument(opts: DocumentOptions, contents: Iterable<LoadedAsset> = []): Document {
   const a = assemble(opts, "createDocument");
-  return finish(a, create(a.fileOpts, manifest));
-}
-
-/** 进门检查；open 交回文档。blocking、droppable、open(drop) 的意思照文件库的 Door。 */
-export async function inspectDocument(source: FileSource, opts: DocumentOptions): Promise<DocumentDoor> {
-  const a = assemble(opts, "inspectDocument");
-  const door = await inspect(source, a.fileOpts);
-  return Object.freeze({
-    blocking: door.blocking, droppable: door.droppable,
-    open: (drop?: readonly string[]): Document => finish(a, door.open(drop)),
-  });
+  if (contents === null || typeof contents !== "object" || typeof (contents as Iterable<LoadedAsset>)[Symbol.iterator] !== "function") throw new Error("createDocument: contents is a list of { guid, doc, domains, notes, blob }");
+  return finish(a, contents);
 }
 
 const callOf = (name: string, args: Arg | undefined): Call => (args === undefined ? { name } : { name, args });
@@ -268,23 +295,20 @@ class Doc implements Document {
   readonly #a: Assembly;
   readonly #broken = new Set<(e: Broken) => void>();
   readonly reader: AssetReader;
-  readonly file: Omit<CatsupFile, "workpiece">;
+  readonly checkpoint: Document["checkpoint"];
   readonly derived: Document["derived"];
 
-  constructor(aw: AssetWorkpiece, f: CatsupFile, a: Assembly) {
+  constructor(aw: AssetWorkpiece, cp: Checkpoint, a: Assembly) {
     this.#aw = aw; this.#a = a;
     this.reader = aw.reader;
-    // 文件那一份只转手：从这里摸不到工件
-    this.file = Object.freeze({
-      get conventions() { return f.conventions; },
-      get writtenBy() { return f.writtenBy; },
-      get dirty() { return f.dirty; },
-      get pending() { return f.pending; },
-      differences: () => f.differences(),
-      freeze: (o?: Parameters<CatsupFile["freeze"]>[0]) => f.freeze(o),
-      confirm: (s: Parameters<CatsupFile["confirm"]>[0]) => f.confirm(s),
-      discard: (s: Parameters<CatsupFile["discard"]>[0]) => f.discard(s),
-      close: () => f.close(),
+    // 检查点只转手：从这里摸不到工件
+    this.checkpoint = Object.freeze({
+      get dirty() { return cp.dirty; },
+      get pending() { return cp.pending; },
+      differences: () => cp.differences(),
+      pin: () => cp.pin(),
+      confirm: (p: CheckpointPin) => cp.confirm(p),
+      discard: (p: CheckpointPin) => cp.discard(p),
     });
     this.derived = Object.freeze({
       list: () => Object.freeze([...aw.derived.list()].sort(byName)),
@@ -461,7 +485,8 @@ class Doc implements Document {
   }
 }
 
-export { STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED } from "./standard.ts";
+export { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "./standard.ts";
+export type { CheckpointDifference, CheckpointPin } from "../checkpoint/index.ts";
 
 /** 历史的两个动作（命令清单的第三段；施工单「第二十一刀」第 3 节、补第 3 件）。它们不是编辑命令：是 document 的 undo / redo 两个口。 */
 export const HISTORY_ACTIONS: readonly { readonly name: string; readonly doc: string }[] = Object.freeze([

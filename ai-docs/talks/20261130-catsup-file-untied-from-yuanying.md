@@ -119,3 +119,17 @@ user：「对，算成两件」「并进116」
   - 文档的口：`setWriteLock(fn, passes?)`。
 - 新程序里还没有装门的那一层（修改锁没做）；「只读时哪些能动」那张表到做修改锁时由那一层立。
 - 验：类型检查绿；全套 604 过（新加一条：没交清单时选区也被拒；清单里的地方写得了、照样换戳、撤得回来；清单外面的那一条撤不了）。
+
+## 第八轮（2026-11-30）：四件都回了，第 116 件做完
+
+user：「批，检查点，算，app记」
+
+- **定了**：元婴的口的改动批；「上次保存时的那一组戳」在元婴里叫检查点；打开时丢过东西算改过；这个标记由 app 壳记。
+- 做出来的样子（本地 main，Claude Fable 5.2）：
+  - 元婴：`src/document-model/checkpoint`（检查点，紧挨着工件）；`document.checkpoint` = `dirty`、`pending`、`differences()`、`pin()`、`confirm(pin)`、`discard(pin)`。
+  - 文档的口：`createDocument(opts, contents?)`；`opts.types`（`STANDARD_TYPES`）；拿掉 `inspectDocument`、`document.file`、`opts.blobs`、「约定」「谁写的」。有一样东西放不进去 = `DocumentLoadError`。
+  - 文件库：`readPackage`（读）、`snapshot`（写），不带状态；自己声明形状（`shapes.ts`），只 import 二进制的排法。什么样的名字算 GUID 由调的人递进来（判法的主人是元婴）；列的继承规则三栏各许哪几个词由元婴放进去的时候查。
+  - app 壳：`src/app/document-file.ts`（`inspectPackage`、`newDocumentFile`、`DocumentFile`、`documentBuild`）。改过没有 = 检查点说改过，或者打开时丢过东西还没存。
+  - 守卫里「可以 import 文档的口的 app 壳文件」从 1 个（总接线）变成 2 个（加上这个模块）。
+- 验：类型检查绿；全套 605 过。写出来的字节没变（文件库的逐字节测试、存了再开、随机走照旧过），契约号没动。
+- 留给第 118 件（接持久化）：家的三种、按部署方式开关、文件模式的界面；三维细的那一套（每样东西改没改过、只重写改过的文件夹）和家族的编辑会话模块怎么合。

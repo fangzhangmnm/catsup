@@ -3,8 +3,56 @@
 // 样本照施工单第五刀第 4 节的定义新编：manifest 和每份 JSON 的全文写在这里，几何用字节库的 writeSafetensors 照手写的数造。
 // 不读老样本、不 import 老的那一份。
 import { writeSafetensors, type Tensor } from "../src/utilities/binary-layout/index.ts";
-import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
-import { inspect, memoryFiles, type CatsupFile, type FileOptions } from "../src/catsup-file/index.ts";
+import { AssetWorkpiece, type AssetDoc, type AssetReader, type AssetWorkpieceOptions, type RuleProblem } from "../src/document-model/asset-workpiece/index.ts";
+import { memoryFiles, TYPES, type FileSource, type Json } from "../src/catsup-file/index.ts";
+import { Checkpoint } from "../src/document-model/checkpoint/index.ts";
+import { DocumentLoadError } from "../src/document-model/document/index.ts";
+import { inspectPackage, newDocumentFile, type BlobFactories, type Build, type Difference, type DocumentFile, type FileSide, type Problem, type Snapshot } from "../src/app/document-file.ts";
+export { OpenRefusedError, sourceOf } from "../src/app/document-file.ts";
+export type { Difference, Problem, Snapshot };
+
+// 上岸表第 116 件（2026-11-30 Claude Fable 5.2）：文件库不再造工件、不再管改没改过。下面这一小段照原来文件库的口（create / inspect / CatsupFile）
+//   在 app 壳的协调模块（src/app/document-file.ts）上面拼出来：建的是一份光的工件加检查点（不经文档的口），所以这几份测试还能直接摸工件。
+/** 原来文件库收的选项：工件的选项去掉类型（类型 = 文件库那张表的九个名字），加内容怎么建回 blob。 */
+export interface FileOptions extends Omit<AssetWorkpieceOptions, "types"> { readonly blobs?: BlobFactories }
+interface KitDoc extends FileSide { readonly workpiece: AssetWorkpiece }
+function buildOf(o: FileOptions): Build<KitDoc> {
+  if (!o || typeof o !== "object") throw new Error("catsup-file-kit: opts is { sources, commands, rules?, quotaBytes?, devChecks?, blobs? }");
+  const { blobs: _b, ...rest } = o;
+  return (contents) => {
+    const aw = new AssetWorkpiece({ ...rest, types: Object.keys(TYPES) });
+    for (const c of contents) {
+      try {
+        aw.load.asset(c.guid, c.doc);
+        for (const [domain, t] of c.domains) aw.load.table(c.guid, domain, t.rows, t.columns);
+        if (c.notes) aw.load.tableNotes(c.guid, c.notes);
+        if (c.blob) aw.load.blob(c.guid, c.blob);
+      } catch (e) { throw new DocumentLoadError(c.guid, e); }
+    }
+    return { workpiece: aw, reader: aw.reader as AssetReader, checkpoint: new Checkpoint(aw), checkRules: (): readonly RuleProblem[] => aw.problems() };
+  };
+}
+/** 原来的 CatsupFile 的样子：协调模块的 DocumentFile 加一个 workpiece。 */
+export class CatsupFile {
+  readonly #f: DocumentFile<KitDoc>;
+  constructor(f: DocumentFile<KitDoc>) { this.#f = f; }
+  get workpiece(): AssetWorkpiece { return this.#f.document.workpiece; }
+  get conventions(): Json { return this.#f.conventions; }
+  get writtenBy(): string { return this.#f.writtenBy; }
+  get dirty(): boolean { return this.#f.dirty; }
+  get pending(): Snapshot | null { return this.#f.pending; }
+  differences(): readonly Difference[] { return this.#f.differences(); }
+  freeze(o?: { readonly full?: boolean; readonly writtenBy?: string }): Snapshot { return this.#f.freeze(o); }
+  confirm(s: Snapshot): void { this.#f.confirm(s); }
+  discard(s: Snapshot): void { this.#f.discard(s); }
+}
+export function create(o: FileOptions, manifest: { readonly conventions: Json; readonly writtenBy: string }): CatsupFile {
+  return new CatsupFile(newDocumentFile({ build: buildOf(o), ...(o?.blobs !== undefined ? { blobs: o.blobs } : {}) }, manifest));
+}
+export async function inspect(source: FileSource, o: FileOptions): Promise<{ readonly blocking: readonly Problem[]; readonly droppable: readonly Problem[]; open(drop?: readonly string[]): CatsupFile }> {
+  const door = await inspectPackage(source, { build: buildOf(o), ...(o?.blobs !== undefined ? { blobs: o.blobs } : {}) });
+  return Object.freeze({ blocking: door.blocking, droppable: door.droppable, open: (drop?: readonly string[]) => new CatsupFile(door.open(drop)) });
+}
 import { commands, gid } from "./asset-workpiece-kit.ts";
 import { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import { registerAssetCommands } from "../src/document-model/asset-commands/index.ts";

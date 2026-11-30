@@ -1,0 +1,75 @@
+export type Json = null | boolean | number | string | readonly Json[] | {
+    readonly [key: string]: Json;
+};
+/** 一样东西自己那份 JSON 在内存里的样子：头三个键是 _type、_etag、_timestamp，别的照文件里的先后。 */
+export interface MainDoc {
+    readonly _type: string;
+    readonly _etag: string | null;
+    readonly _timestamp: string | null;
+    readonly [property: string]: Json;
+}
+/** 列的种类（文件头 attributes 里 type 那一栏的七个词）。 */
+export type ColumnType = "bool" | "enum" | "index" | "floatWithUnit" | "genericFloat" | "intWithUnit" | "genericInt";
+/** 一列的声明：文件头 attributes 里写的那几栏，加上从数组的形状读出来的 width、optional。inherit 的三栏文件库只带着，不解释。 */
+export interface ColumnDeclaration {
+    readonly name: string;
+    readonly type: ColumnType;
+    readonly of?: string;
+    readonly unit?: string;
+    readonly names?: readonly string[];
+    readonly width?: number;
+    readonly optional?: boolean;
+    readonly inherit?: {
+        readonly merge: string;
+        readonly grown: string;
+        readonly differ: string;
+    };
+}
+/** 读出来的一列：声明、数、有没有。 */
+export interface ReadColumn {
+    readonly spec: ColumnDeclaration;
+    readonly data: ArrayLike<number>;
+    readonly has?: ArrayLike<number>;
+}
+/** 读出来的一样东西。 */
+export interface ReadAsset {
+    /** 它在包里的文件夹（以 "/" 结尾）。 */
+    readonly folder: string;
+    readonly guid: string;
+    readonly type: string;
+    readonly doc: MainDoc;
+    readonly domains: ReadonlyMap<string, {
+        readonly rows: number;
+        readonly columns: readonly ReadColumn[];
+    }>;
+    readonly notes: Readonly<Record<string, string>> | null;
+    readonly content: {
+        readonly format: string;
+        readonly bytes: Uint8Array;
+    } | null;
+}
+export interface Manifest {
+    readonly conventions: Json;
+    readonly writtenBy: string;
+}
+/** 写的时候向调的人要的一张表（步与步之间的样子：没有死行）。 */
+export interface TableSource {
+    readonly end: number;
+    readonly count: number;
+    readonly dead: number;
+    columns(): readonly ColumnDeclaration[];
+    column(name: string): ArrayLike<number>;
+    has(name: string): ArrayLike<number> | null | undefined;
+}
+/** 写的时候向调的人要的读法：照 GUID 问一样东西的 JSON、表、表的说明、内容。 */
+export interface AssetSource {
+    doc(guid: string): MainDoc | undefined;
+    domains(guid: string): readonly string[];
+    table(guid: string, domain: string): TableSource | undefined;
+    tableNotes(guid: string): Readonly<Record<string, string>> | undefined;
+    /** 它带的内容：格式名，和交出字节（调的那一下把样子定下来）。 */
+    content(guid: string): {
+        readonly format: string;
+        toBytes(): Promise<Uint8Array>;
+    } | undefined;
+}

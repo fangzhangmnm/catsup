@@ -1,0 +1,22 @@
+import type { Manifest, ReadAsset } from "./shapes.ts";
+import type { FileSource } from "./files.ts";
+export interface Problem {
+    readonly at: string;
+    readonly reason: string;
+}
+/** 读一个包的结果。 */
+export interface PackageRead {
+    /** 不开的（文件本身的）。at 是包里的路径。 */
+    readonly blocking: readonly Problem[];
+    /** 丢掉就能开的（文件本身的）。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
+    readonly droppable: readonly Problem[];
+    /** manifest 读得懂 = 它；读不懂、没有 = null（blocking 里有一条）。 */
+    readonly manifest: Manifest | null;
+    /** 读得懂的东西（结构上没毛病、GUID 不重的）。放不放得进文档、过不过规矩，这里不知道。 */
+    readonly assets: readonly ReadAsset[];
+}
+/** 读的选项。isGuid：什么样的名字算 GUID——这个判法的主人是元婴，由调的人递进来，文件库不另写一份。 */
+export interface ReadOptions {
+    isGuid(s: string): boolean;
+}
+export declare function readPackage(source: FileSource, opts: ReadOptions): Promise<PackageRead>;

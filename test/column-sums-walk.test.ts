@@ -3,7 +3,7 @@
 // 容器的账故意漏一种（回到记号不记、视图失效后不报、swap 不记……）要改 src/document-model/undo，常驻测试里做不了：那几处用弄坏去跑，红几处记在施工记录。
 // 这里的对照 = 假表自己写错（只报到几列时不重算 / 字节报到了不重算），底座照样红、错里点得出 TestColumnSums。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 命令归它的注册单（显示、吸附读的派生数据不经它：上岸表第 96 件）
 import { walkDocument } from "./document-walk-kit.ts";
 import { COLUMN_SUMS_ACTIONS, columnSums, lockLeaks, lowCall, type ColumnSumsBug } from "./column-sums-kit.ts";
@@ -11,7 +11,7 @@ import { COLUMN_SUMS_ACTIONS, columnSums, lockLeaks, lowCall, type ColumnSumsBug
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration] }, { conventions: {}, writtenBy: "column-sums-walk.test" });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration] });
 }
 const run = (seeds: number[], bug?: ColumnSumsBug) =>
   walkDocument({ make: (x) => maker([...x, columnSums(bug ? { bug } : {})]), seeds, steps: 150, actions: COLUMN_SUMS_ACTIONS, calls: lowCall });

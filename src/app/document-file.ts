@@ -1,0 +1,225 @@
+// src/app/document-file.ts —— app 壳里把文件库和文档的口接起来的那一个模块（上岸表第 116 件）。
+// created 2026-11-30 by Claude Fable 5.2。user 11-29：「文件库在代码里和元婴有关系 这个需要修，应该由壳来协调」；做法 user 11-30 批。
+// 两边互相不认识：文件库（src/catsup-file）只管包和一批普通数据之间来回；文档的口（src/document-model/document）只管建文档、检查点。
+// 这里做的事：
+//   开一个包 = 叫文件库读 → 用读好的内容建一份试的文档 → 问文档的规矩 → 把毛病对回包里的文件夹 → 人选丢掉哪些 → 建正式的文档。
+//   存 = 叫文档的检查点钉一份 → 同一下（没有 await）读文档、交给文件库排成字节 → 字节写成了，回话；没写成，也回话。
+//   这里拿着三样文件的东西，文档的口不知道：「约定」（conventions）、「谁写的」（writtenBy）、打开时丢过东西（dropped）。
+//   改过没有 = 检查点说改过，或者打开时丢过东西还没存（user 11-30：丢过东西「算」改过、「app记」）。
+//   内容的字节怎么建回 blob（blobs）也在这里：文件库交字节，文档的口收 blob。
+// 里面的做法从原来文件库的 door.ts、file.ts（2026-11-22 Claude Opus 5.5）搬来；钉出来的 Snapshot 的样子和字节没变。
+// 「文档」在这里是一个窄的样子（FileSide：读法、检查点、问规矩），怎么建由调的人递（build）：产品递 documentBuild(选项)，测试可以递自己的。
+// 家的三种（库、硬盘上的文件、还没有家）、按部署方式开关、文件模式的界面不在这里：上岸表第 118 件（接持久化）。
+import { TYPES, folderOf, hasType, readPackage, snapshot, type AssetSource, type FileSource, type Json, type MainDoc, type Problem, type ReadAsset, type Snapshot } from "../catsup-file/index.ts";
+import { isGuid, type AssetDoc, type AssetReader, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
+import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../document-model/undo/index.ts";
+import { DocumentLoadError, createDocument, type CheckpointPin, type Document, type DocumentOptions, type LoadedAsset } from "../document-model/document/index.ts";
+
+export type { Problem, Snapshot };
+
+/** 这个模块向「文档」要的三样：读法、检查点、问规矩。Document 满足它。 */
+export interface FileSide {
+  readonly reader: AssetReader;
+  readonly checkpoint: Document["checkpoint"];
+  checkRules(): readonly RuleProblem[];
+}
+/** 照一批读好的内容建一份（空的 = 新的）。有一样放不进去 = 抛 DocumentLoadError。 */
+export type Build<D extends FileSide> = (contents: readonly LoadedAsset[]) => D;
+/** 格式名 → 怎么从字节建回一个 blob。没登记的格式 = new RawBytes(bytes, format)。建出来的 blob 的 format 不等于这个格式名 = 抛。 */
+export type BlobFactories = Readonly<Record<string, (bytes: Uint8Array) => WorkpieceBlob>>;
+export interface DocumentFileOptions<D extends FileSide> { readonly build: Build<D>; readonly blobs?: BlobFactories }
+
+/** 产品用的 build：照选项建 Document。建之前把两张表对一遍：元婴的类型名单里的每一种，文件库都得知道在包里怎么放（对不上 = 当场抛）。 */
+export function documentBuild(opts: DocumentOptions): Build<Document> {
+  const missing = (Array.isArray(opts?.types) ? opts.types : []).filter((t) => !hasType(t));
+  if (missing.length) throw new Error(`document-file: the file library has no layout for the asset types ${missing.join(", ")} (it has ${Object.keys(TYPES).join(", ")})`);
+  return (contents) => createDocument(opts, contents);
+}
+
+export class OpenRefusedError extends Error {
+  readonly problems: readonly Problem[];
+  constructor(problems: readonly Problem[]) {
+    super(`refused to open: ${problems.map((p) => `${p.at}: ${p.reason}`).join("; ")}`);
+    this.name = "OpenRefusedError";
+    this.problems = Object.freeze(problems.map((p) => Object.freeze({ at: p.at, reason: p.reason })));
+  }
+}
+/** 一处和上次存的不一样：at = 包里的路径；dropped = 打开时丢掉的（guid 是 null）。 */
+export interface Difference { readonly at: string; readonly guid: string | null; readonly how: "added" | "changed" | "removed" | "dropped" }
+/** 进门检查的结果。读只读这一遍。 */
+export interface PackageDoor<D extends FileSide> {
+  /** 不开的。 */
+  readonly blocking: readonly Problem[];
+  /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
+  readonly droppable: readonly Problem[];
+  /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个门只能成功打开一次。 */
+  open(drop?: readonly string[]): DocumentFile<D>;
+}
+
+const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const isPlain = (v: unknown): v is Record<string, Json> => v !== null && typeof v === "object" && !Array.isArray(v);
+function deepFreeze<T>(v: T): T {
+  if (v !== null && typeof v === "object") { for (const x of Object.values(v as object)) deepFreeze(x); Object.freeze(v); }
+  return v;
+}
+function checkOptions<D extends FileSide>(o: DocumentFileOptions<D>, who: string): void {
+  if (!o || typeof o !== "object" || typeof o.build !== "function") throw new Error(`${who}: opts is { build, blobs? }`);
+  if (o.blobs !== undefined && (o.blobs === null || typeof o.blobs !== "object" || Object.values(o.blobs).some((f) => typeof f !== "function"))) throw new Error(`${who}: opts.blobs is { <format>: (bytes) => blob }`);
+}
+/** 内容文件的字节 → blob（照工厂；没登记 = RawBytes）。格式名对不上 = 抛。 */
+function makeBlob(blobs: BlobFactories | undefined, format: string, bytes: Uint8Array): WorkpieceBlob {
+  const f = blobs && Object.prototype.hasOwnProperty.call(blobs, format) ? blobs[format] : null;
+  const b = f ? f(bytes) : new RawBytes(bytes, format);
+  if (!b || b.format !== format) throw new Error(`document-file: the blob made for format ${JSON.stringify(format)} says its format is ${JSON.stringify(b?.format)}`);
+  return b;
+}
+/** 文件库读出来的一样东西 → 文档的口收的样子。两边的形状在这里对上：列的声明里各栏许哪几个词，元婴放进去的时候查。
+ *  trial = 进门时试的那一份：内容一律放 RawBytes（不叫工厂，免得建一个用完就扔的画）。 */
+function toLoaded(a: ReadAsset, blobs: BlobFactories | undefined, trial: boolean): LoadedAsset {
+  return {
+    guid: a.guid, doc: a.doc as AssetDoc,
+    domains: a.domains as unknown as LoadedAsset["domains"] satisfies ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ColumnInit[] }>,
+    notes: a.notes,
+    blob: a.content ? (trial ? new RawBytes(a.content.bytes, a.content.format) : makeBlob(blobs, a.content.format, a.content.bytes)) : null,
+  };
+}
+/** 文档的读法 → 文件库写的时候要的读法。 */
+export function sourceOf(r: AssetReader): AssetSource {
+  return {
+    doc: (g) => r.find(g, []) as MainDoc | undefined,
+    domains: (g) => r.domains(g),
+    table: (g, domain) => r.table(g, domain),
+    tableNotes: (g) => r.tableNotes(g),
+    content: (g) => r.blob(g),
+  };
+}
+
+/** 新建一份空的。conventions、writtenBy 都要给（这里不替人定默认）。 */
+export function newDocumentFile<D extends FileSide>(opts: DocumentFileOptions<D>, manifest: { readonly conventions: Json; readonly writtenBy: string }): DocumentFile<D> {
+  checkOptions(opts, "newDocumentFile");
+  if (!manifest || typeof manifest !== "object") throw new Error("newDocumentFile: manifest is { conventions, writtenBy }");
+  if (!isPlain(manifest.conventions)) throw new Error("newDocumentFile: conventions is a JSON object");
+  if (typeof manifest.writtenBy !== "string") throw new Error("newDocumentFile: writtenBy is a string");
+  return new DocumentFile(opts.build([]), manifest, []);
+}
+
+/** 进门检查：读一个包，交回不开的、丢掉就能开的、和打开的口。读盘本身失败 = rejected。 */
+export async function inspectPackage<D extends FileSide>(source: FileSource, opts: DocumentFileOptions<D>): Promise<PackageDoor<D>> {
+  checkOptions(opts, "inspectPackage");
+  opts.build([]);   // 建文档的选项不对 = 当场抛（还没读）
+  const read = await readPackage(source, { isGuid });
+  const blocking: Problem[] = [...read.blocking], droppable: Problem[] = [...read.droppable];
+  const usable = [...read.assets];
+  const folderOfGuid = new Map(usable.map((a) => [a.guid, a.folder]));
+  // 规矩：拿读得懂的那些建一份试的文档，从头查。放不进去的（读的时候没查到、元婴放的时候拒的）照那个文件夹丢得掉报，再试
+  let trial: D;
+  for (;;) {
+    try { trial = opts.build(usable.map((a) => toLoaded(a, opts.blobs, true))); break; }
+    catch (e) {
+      const i = e instanceof DocumentLoadError ? usable.findIndex((a) => a.guid === e.guid) : -1;
+      if (i < 0) throw e;
+      const cause = (e as DocumentLoadError).cause;
+      droppable.push({ at: usable[i].folder, reason: `load: ${cause instanceof Error ? cause.message : String(cause)}` });
+      usable.splice(i, 1);
+    }
+  }
+  for (const p of trial.checkRules()) {
+    if (p.guid === null) blocking.push({ at: "workpiece/", reason: `${p.rule}: ${p.detail}` });
+    else droppable.push({ at: folderOfGuid.get(p.guid) ?? "workpiece/", reason: `${p.rule}: ${p.detail}` });
+  }
+  const sortP = (ps: Problem[]) => Object.freeze(ps.sort((a, b) => byStr(a.at, b.at) || byStr(a.reason, b.reason)).map((p) => Object.freeze(p)));
+  const B = sortP(blocking), D = sortP(droppable);
+  let opened = false;
+  return Object.freeze({
+    blocking: B, droppable: D,
+    open: (drop: readonly string[] = []): DocumentFile<D> => {
+      if (opened) throw new Error("door: already opened once");
+      if (!Array.isArray(drop) || drop.some((d) => typeof d !== "string")) throw new Error("door.open: drop is a list of paths");
+      const want = new Set(drop), ats = new Set(D.map((p) => p.at));
+      const unsolved = [...B, ...D.filter((p) => !want.has(p.at))];
+      const stray = [...want].filter((d) => !ats.has(d)).map((d) => ({ at: d, reason: "in drop but not a droppable problem" }));
+      if (unsolved.length || stray.length) throw new OpenRefusedError([...unsolved, ...stray]);
+      const doc = opts.build(usable.filter((a) => !want.has(a.folder)).map((a) => toLoaded(a, opts.blobs, false)));
+      const ps = doc.checkRules();
+      if (ps.length) throw new OpenRefusedError(ps.map((p) => ({ at: p.guid === null ? "workpiece/" : folderOfGuid.get(p.guid) ?? "workpiece/", reason: `${p.rule}: ${p.detail}` })));
+      opened = true;
+      return new DocumentFile(doc, read.manifest!, [...want].sort(byStr));
+    },
+  });
+}
+
+/** 钉的那一下顺带记下的（只在这个文件里）。 */
+const META = new WeakMap<Snapshot, { readonly pin: CheckpointPin; readonly writtenBy: string }>();
+
+/** 一份开着的文档和它那个包的关系：约定、谁写的、改没改过、钉一份要写的、写成之后回话。 */
+export class DocumentFile<D extends FileSide> {
+  readonly document: D;
+  readonly #conventions: Json;
+  #writtenBy: string;
+  /** 打开时丢掉的路径：还没存过一次 = 包里还留着它们，所以算改过。 */
+  #dropped: readonly string[];
+  #pending: Snapshot | null = null;
+
+  /** 这个文件里用（newDocumentFile / inspectPackage 造）。 */
+  constructor(document: D, manifest: { readonly conventions: Json; readonly writtenBy: string }, dropped: readonly string[]) {
+    this.document = document;
+    this.#conventions = deepFreeze(JSON.parse(JSON.stringify(manifest.conventions)) as Json);
+    this.#writtenBy = manifest.writtenBy;
+    this.#dropped = Object.freeze(dropped.slice());
+  }
+
+  get conventions(): Json { return this.#conventions; }
+  get writtenBy(): string { return this.#writtenBy; }
+  /** 改过没有 = 检查点说改过，或者打开时丢过东西还没存。 */
+  get dirty(): boolean { return this.document.checkpoint.dirty || this.#dropped.length > 0; }
+  get pending(): Snapshot | null { return this.#pending; }
+
+  differences(): readonly Difference[] {
+    const out: Difference[] = this.document.checkpoint.differences().map((d) => ({ at: folderOf(d.type, d.guid), guid: d.guid, how: d.how }));
+    for (const p of this.#dropped) out.push({ at: p, guid: null, how: "dropped" });
+    return Object.freeze(out.sort((a, b) => byStr(a.at, b.at) || byStr(a.how, b.how)).map((x) => Object.freeze(x)));
+  }
+
+  /** 钉一份要写的。full = 整份；不给 = 只有和上次存的不一样的（加上只动过不算改过的地方的，顺手带上）。
+   *  一步开着、上一份还没回话 = 抛；有一样写不出来 = 抛 CannotWriteError；抛了 = 什么都没钉。 */
+  freeze(opts: { readonly full?: boolean; readonly writtenBy?: string } = {}): Snapshot {
+    if (!opts || typeof opts !== "object") throw new Error("freeze: opts is { full?, writtenBy? }");
+    if (opts.full !== undefined && typeof opts.full !== "boolean") throw new Error("freeze: full is a boolean");
+    if (opts.writtenBy !== undefined && typeof opts.writtenBy !== "string") throw new Error("freeze: writtenBy is a string");
+    const cp = this.document.checkpoint, r = this.document.reader;
+    const pin = cp.pin();
+    // 从这里到 snapshot 交回之间没有 await：读到的就是钉的那一刻的样子
+    try {
+      const full = opts.full === true, writtenBy = opts.writtenBy ?? this.#writtenBy;
+      const write: string[] = [], remove: string[] = [];
+      for (const c of pin.changed) {
+        if (c.was !== null) remove.push(folderOf(c.was, c.guid));
+        if (c.now !== null) { remove.push(folderOf(c.now, c.guid)); write.push(c.guid); }
+      }
+      // 另记的那一笔：整个文件夹照现在的样子重写（戳没变，检查点不动）
+      for (const t of pin.touched) { remove.push(folderOf(t.type, t.guid)); write.push(t.guid); }
+      for (const p of this.#dropped) remove.push(p);
+      const snap = snapshot(sourceOf(r), { full, write: full ? [...r.guids()] : write, remove, manifest: { conventions: this.#conventions, writtenBy } });
+      META.set(snap, { pin, writtenBy });
+      this.#pending = snap;
+      return snap;
+    } catch (e) { cp.discard(pin); throw e; }
+  }
+
+  /** 回话：写成了。检查点挪到钉的那一刻；打开时丢过的那几样从此不算。 */
+  confirm(snapshot: Snapshot): void {
+    if (snapshot !== this.#pending || this.#pending === null) throw new Error("confirm: that is not the pending snapshot");
+    const m = META.get(snapshot)!;
+    this.document.checkpoint.confirm(m.pin);
+    this.#dropped = Object.freeze([]);
+    this.#writtenBy = m.writtenBy;
+    this.#pending = null;
+  }
+
+  /** 回话：没写成。什么都不动。 */
+  discard(snapshot: Snapshot): void {
+    if (snapshot !== this.#pending || this.#pending === null) throw new Error("discard: that is not the pending snapshot");
+    this.document.checkpoint.discard(META.get(snapshot)!.pin);
+    this.#pending = null;
+  }
+}

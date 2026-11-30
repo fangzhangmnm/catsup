@@ -5,7 +5,8 @@
 // 中间夹着撤销、重做、取消。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
-import { applySnapshot, type CatsupFile } from "../src/catsup-file/index.ts";
+import { applySnapshot } from "../src/catsup-file/index.ts";
+import type { CatsupFile } from "./catsup-file-kit.ts";
 import { boxPack, gid, lookOf, mapDiff, materialPack, openClean } from "./catsup-file-kit.ts";
 import { doCall } from "./gesture-kit.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
@@ -49,10 +50,8 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
       const d = mapDiff(base, fm); assert(d === null, `种子 ${seed} 第 ${i} 步：手上的表 = 整份：${d}`);
       const again = await openClean(base);
       eq(await lookOf(again.workpiece.reader), await lookOf(r), `种子 ${seed} 第 ${i} 步：重新打开和内存一样`);
-      again.close();
     }
   }
-  f.close();
   return { saves, done };
 }
 

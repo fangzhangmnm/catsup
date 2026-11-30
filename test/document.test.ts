@@ -10,12 +10,14 @@
 // 三、modifyPreviousCommand；四、rollbackToMark；五、拖动的样子；六、runGesture；七、历史和修改门；八、file 只转手。
 // 第 8 条：存出去（freeze 全部）→ inspectDocument → open；摆出圈的包 = 不带部件那张登记单写出来再存（包里的字节不手改）。
 // 第 9 条：一个测试里写的小 blob，撤销对调它时它叫作废；再登记两张测试的表（一张数自己被重算几次，一张重算就抛），看 onBroken 交来的。
+import { fileOf, inspectDocument } from "./document-file-kit.ts";
 import { TestRow } from "./derived-kit.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc, AssetReader } from "../src/document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
-import { CatsupFile, memoryFiles } from "../src/catsup-file/index.ts";
-import { createDocument, inspectDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Broken, type Document, type Registration } from "../src/document-model/document/index.ts";
+import { memoryFiles } from "../src/catsup-file/index.ts";
+import { Checkpoint } from "../src/document-model/checkpoint/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Broken, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { TinyBlob } from "./undo-blobs-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
@@ -26,7 +28,7 @@ const item = (p: number, asset: string): Json => ({ guid: P(p), asset: { ref: as
 
 function make(regs: readonly Registration[] = STANDARD_REGISTRATIONS): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: regs }, { conventions: {}, writtenBy: "document.test" });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: regs });
 }
 /** 开头：X = 一样普通的东西；1 摆 2（P1）；2 摆 3（P2）；3 空的。一个手势落定。 */
 const SETUP: readonly Call[] = [
@@ -233,20 +235,22 @@ describe("第二十一刀测试第 7 条：历史和修改门", () => {
   });
 });
 
-describe("第二十一刀「补」第四件 ③：doc.file 只转手", () => {
-  it("转手的成员 = 文件库那个对象对外的成员去掉 workpiece；从它摸不到工件", () => {
+describe("上岸表第 116 件：doc.checkpoint 只转手", () => {
+  it("转手的成员 = 检查点那个对象对外的成员；从它摸不到工件；建完的那一刻是干净的，改了就不一样", () => {
     const d = make();
-    const want = Object.getOwnPropertyNames(CatsupFile.prototype).filter((k) => k !== "constructor" && k !== "workpiece").sort();
-    eq(J(Object.keys(d.file).sort()), J(want), "成员对得上（文件库加了成员、这里没跟上 = 红）");
-    eq("workpiece" in d.file, false, "没有 workpiece");
-    eq(d.file.dirty, false); eq(d.file.writtenBy, "document.test");
+    const want = Object.getOwnPropertyNames(Checkpoint.prototype).filter((k) => k !== "constructor").sort();
+    eq(J(Object.keys(d.checkpoint).sort()), J(want), "成员对得上（检查点加了成员、这里没跟上 = 红）");
+    eq(d.checkpoint.dirty, false); eq(d.checkpoint.differences().length, 0);
     d.runGesture(SETUP);
-    eq(d.file.dirty, true, "转手的是同一份：改了就脏");
+    eq(d.checkpoint.dirty, true, "转手的是同一份：改了就不一样");
+    const pin = d.checkpoint.pin();
+    eq(d.checkpoint.pending, pin); d.checkpoint.confirm(pin);
+    eq(d.checkpoint.dirty, false, "回话成了：检查点挪到钉的那一刻");
   });
 });
 
 const opened = (regs: readonly Registration[]) => { let n = 100; return { sources: { mintEtag: () => `r${++n}`, now: () => `t${n}` }, registrations: regs }; };
-async function saved(d: Document): Promise<Map<string, Uint8Array>> { return new Map(await d.file.freeze({ full: true }).files()); }
+async function saved(d: Document): Promise<Map<string, Uint8Array>> { return new Map(await fileOf(d).freeze({ full: true }).files()); }
 const ALL = [A1, A2, A3, X];
 /** 两张自带的表能读的全部。 */
 const reads = (d: Document) => J(ALL.map((g) => [d.parts.places(g), d.parts.placedBy(g), ALL.map((h) => d.parts.reaches(g, h)), d.dependency.uses(g), d.dependency.usedBy(g), d.dependency.closure(g), d.dependency.userCount(g)]));
@@ -365,7 +369,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
   /** 一份几何 B（点 / 边 / 面三张表各 3 行，一列 w）+ 一个编辑器场景 S（根 = A1）。 */
   function scene(): Document {
     let n = 0;
-    const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS, unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "document.test" });
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS, unstamped: STANDARD_UNSTAMPED });
     d.runGesture([...SETUP,
       { name: "asset.add", args: { guid: B, type: "definitions", properties: { name: "box", geometry_type: "empty" } } },   // 上岸表第 99 件：empty 可以挂自己的表（没写类型 = unknown-type，表写不了）
       ...["point", "edge", "face"].flatMap((dom): Call[] => [

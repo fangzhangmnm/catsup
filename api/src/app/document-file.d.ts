@@ -1,0 +1,75 @@
+import { type AssetSource, type FileSource, type Json, type Problem, type Snapshot } from "../catsup-file/index.ts";
+import { type AssetReader, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
+import { type WorkpieceBlob } from "../document-model/undo/index.ts";
+import { type Document, type DocumentOptions, type LoadedAsset } from "../document-model/document/index.ts";
+export type { Problem, Snapshot };
+/** 这个模块向「文档」要的三样：读法、检查点、问规矩。Document 满足它。 */
+export interface FileSide {
+    readonly reader: AssetReader;
+    readonly checkpoint: Document["checkpoint"];
+    checkRules(): readonly RuleProblem[];
+}
+/** 照一批读好的内容建一份（空的 = 新的）。有一样放不进去 = 抛 DocumentLoadError。 */
+export type Build<D extends FileSide> = (contents: readonly LoadedAsset[]) => D;
+/** 格式名 → 怎么从字节建回一个 blob。没登记的格式 = new RawBytes(bytes, format)。建出来的 blob 的 format 不等于这个格式名 = 抛。 */
+export type BlobFactories = Readonly<Record<string, (bytes: Uint8Array) => WorkpieceBlob>>;
+export interface DocumentFileOptions<D extends FileSide> {
+    readonly build: Build<D>;
+    readonly blobs?: BlobFactories;
+}
+/** 产品用的 build：照选项建 Document。建之前把两张表对一遍：元婴的类型名单里的每一种，文件库都得知道在包里怎么放（对不上 = 当场抛）。 */
+export declare function documentBuild(opts: DocumentOptions): Build<Document>;
+export declare class OpenRefusedError extends Error {
+    readonly problems: readonly Problem[];
+    constructor(problems: readonly Problem[]);
+}
+/** 一处和上次存的不一样：at = 包里的路径；dropped = 打开时丢掉的（guid 是 null）。 */
+export interface Difference {
+    readonly at: string;
+    readonly guid: string | null;
+    readonly how: "added" | "changed" | "removed" | "dropped";
+}
+/** 进门检查的结果。读只读这一遍。 */
+export interface PackageDoor<D extends FileSide> {
+    /** 不开的。 */
+    readonly blocking: readonly Problem[];
+    /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
+    readonly droppable: readonly Problem[];
+    /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个门只能成功打开一次。 */
+    open(drop?: readonly string[]): DocumentFile<D>;
+}
+/** 文档的读法 → 文件库写的时候要的读法。 */
+export declare function sourceOf(r: AssetReader): AssetSource;
+/** 新建一份空的。conventions、writtenBy 都要给（这里不替人定默认）。 */
+export declare function newDocumentFile<D extends FileSide>(opts: DocumentFileOptions<D>, manifest: {
+    readonly conventions: Json;
+    readonly writtenBy: string;
+}): DocumentFile<D>;
+/** 进门检查：读一个包，交回不开的、丢掉就能开的、和打开的口。读盘本身失败 = rejected。 */
+export declare function inspectPackage<D extends FileSide>(source: FileSource, opts: DocumentFileOptions<D>): Promise<PackageDoor<D>>;
+/** 一份开着的文档和它那个包的关系：约定、谁写的、改没改过、钉一份要写的、写成之后回话。 */
+export declare class DocumentFile<D extends FileSide> {
+    #private;
+    readonly document: D;
+    /** 这个文件里用（newDocumentFile / inspectPackage 造）。 */
+    constructor(document: D, manifest: {
+        readonly conventions: Json;
+        readonly writtenBy: string;
+    }, dropped: readonly string[]);
+    get conventions(): Json;
+    get writtenBy(): string;
+    /** 改过没有 = 检查点说改过，或者打开时丢过东西还没存。 */
+    get dirty(): boolean;
+    get pending(): Snapshot | null;
+    differences(): readonly Difference[];
+    /** 钉一份要写的。full = 整份；不给 = 只有和上次存的不一样的（加上只动过不算改过的地方的，顺手带上）。
+     *  一步开着、上一份还没回话 = 抛；有一样写不出来 = 抛 CannotWriteError；抛了 = 什么都没钉。 */
+    freeze(opts?: {
+        readonly full?: boolean;
+        readonly writtenBy?: string;
+    }): Snapshot;
+    /** 回话：写成了。检查点挪到钉的那一刻；打开时丢过的那几样从此不算。 */
+    confirm(snapshot: Snapshot): void;
+    /** 回话：没写成。什么都不动。 */
+    discard(snapshot: Snapshot): void;
+}

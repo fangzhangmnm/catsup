@@ -22,3 +22,5 @@ export const TYPES: Readonly<Record<string, FileType>> = Object.freeze({
 });
 
 export const hasType = (t: string): boolean => Object.prototype.hasOwnProperty.call(TYPES, t);
+/** 一样东西在包里的文件夹。 */
+export const folderOf = (type: string, guid: string): string => `workpiece/${type}/${guid}/`;

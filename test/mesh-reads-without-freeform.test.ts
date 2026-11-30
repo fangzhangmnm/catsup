@@ -8,7 +8,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { displayGeometriesOf, snapTargetsOf } from "../src/derived-data/of-document.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
@@ -47,7 +47,7 @@ const BOX_REGISTRATION = Object.freeze({
 });
 function scene(): Document {
   let n = 0;
-  const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, BOX_REGISTRATION], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "mesh-reads-without-freeform.test" });
+  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, BOX_REGISTRATION], unstamped: STANDARD_UNSTAMPED, devChecks: true });
   d.runGesture([
     { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
     { name: "testkit.box", args: { guid: BOX } },

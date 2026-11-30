@@ -1,40 +1,33 @@
-// src/catsup-file/door.ts —— 进门检查（inspect → Door）和打开（大刀第五刀第 5 节）。
-// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：什么算 GUID 的样子改用工件的出口 isGuid（新的线里只留那一处），自己那份正则删了。
-// 读只读一遍：每个文件至多读一次、解一次（manifest、每份 JSON、每份几何、每个内容文件）。读盘本身失败（read rejected）= inspect rejected。
-// 查规矩要一份工件：用读进来的、结构上没毛病的那些造一份试的；打开时照丢掉之后的重造一份正式的，再从头查一遍规矩。
-import { isGuid, type AssetWorkpiece, type Guid } from "../document-model/asset-workpiece/index.ts";
-import type { Json } from "../document-model/undo/index.ts";
+// src/catsup-file/read.ts —— 读一个包：每个文件读一遍，交回读好的内容和文件本身的毛病（上岸表第 116 件）。
+// created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段，原来叫 door.ts：进门检查和打开）。
+// edited 2026-11-30 by Claude Fable 5.2（上岸表第 116 件）：只剩「读」。造工件、查规矩、打开都搬走了：照读好的内容建文档、问规矩、人选丢掉哪些，
+//   由 app 壳的 src/app/document-file.ts 把这里和文档的口接起来。这里不 import 元婴。
+// 读只读一遍：每个文件至多读一次、解一次（manifest、每份 JSON、每份几何、每个内容文件）。读盘本身失败（read rejected）= readPackage rejected。
+import type { Json, Manifest, ReadAsset } from "./shapes.ts";
 import { readGeometry, readMain } from "./format.ts";
-import { CONTRACT, TYPES, hasType } from "./types.ts";
-import { folderOf, loadAll, makeWorkpiece, type FileOptions, type Manifest, type ReadAsset } from "./options.ts";
-import { CatsupFile } from "./file.ts";
+import { CONTRACT, TYPES, folderOf, hasType } from "./types.ts";
 import type { FileSource } from "./files.ts";
 
 export interface Problem { readonly at: string; readonly reason: string }
-export class OpenRefusedError extends Error {
-  readonly problems: readonly Problem[];
-  constructor(problems: readonly Problem[]) {
-    super(`refused to open: ${problems.map((p) => `${p.at}: ${p.reason}`).join("; ")}`);
-    this.name = "OpenRefusedError";
-    this.problems = Object.freeze(problems.map((p) => Object.freeze({ at: p.at, reason: p.reason })));
-  }
-}
 
 /** 「内容文件」怎么认：前半是九行里某一行的 content（image、audio、text）。 */
 const CONTENT_NAMES = new Set(Object.values(TYPES).map((t) => t.content).filter((c): c is string => c !== null));
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const isPlain = (v: unknown): v is Record<string, Json> => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** 进门检查的结果。读只读这一遍。 */
-export interface Door {
-  /** 不开的。 */
+/** 读一个包的结果。 */
+export interface PackageRead {
+  /** 不开的（文件本身的）。at 是包里的路径。 */
   readonly blocking: readonly Problem[];
-  /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
+  /** 丢掉就能开的（文件本身的）。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
   readonly droppable: readonly Problem[];
-  /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个 Door 只能成功打开一次。 */
-  open(drop?: readonly string[]): CatsupFile;
+  /** manifest 读得懂 = 它；读不懂、没有 = null（blocking 里有一条）。 */
+  readonly manifest: Manifest | null;
+  /** 读得懂的东西（结构上没毛病、GUID 不重的）。放不放得进文档、过不过规矩，这里不知道。 */
+  readonly assets: readonly ReadAsset[];
 }
+/** 读的选项。isGuid：什么样的名字算 GUID——这个判法的主人是元婴，由调的人递进来，文件库不另写一份。 */
+export interface ReadOptions { isGuid(s: string): boolean }
 
 function checkManifest(bytes: Uint8Array, blocking: Problem[]): Manifest | null {
   const at = "manifest.json", bad = (reason: string) => { blocking.push({ at, reason }); return null; };
@@ -51,9 +44,10 @@ function checkManifest(bytes: Uint8Array, blocking: Problem[]): Manifest | null 
   return ok ? { conventions: v.conventions as Json, writtenBy: v.written_by as string } : null;
 }
 
-export async function inspect(source: FileSource, opts: FileOptions): Promise<Door> {
-  if (!source || typeof source.paths !== "function" || typeof source.read !== "function") throw new Error("inspect: source is a FileSource { paths(), read() }");
-  makeWorkpiece(opts);   // opts 不对 = 当场抛（还没读）
+export async function readPackage(source: FileSource, opts: ReadOptions): Promise<PackageRead> {
+  if (!source || typeof source.paths !== "function" || typeof source.read !== "function") throw new Error("readPackage: source is a FileSource { paths(), read() }");
+  if (!opts || typeof opts.isGuid !== "function") throw new Error("readPackage: opts is { isGuid(s) }");
+  const isGuid = opts.isGuid;
   const blocking: Problem[] = [], droppable: Problem[] = [];
   const paths = [...new Set(source.paths())].sort(byStr);
   let manifest: Manifest | null = null;
@@ -109,41 +103,6 @@ export async function inspect(source: FileSource, opts: FileOptions): Promise<Do
     read.push({ folder, guid: e.guid, type: e.type, doc, domains: geo?.domains ?? new Map(), notes: geo?.notes ?? null, content });
   }
 
-  // 规矩：拿结构上没毛病、GUID 不重的那些造一份试的工件，从头查
   const dupe = new Set([...byGuid].filter(([, fs]) => fs.length > 1).map(([g]) => g));
-  let usable = read.filter((a) => !dupe.has(a.guid));
-  const folderOfGuid = new Map(usable.map((a) => [a.guid, a.folder]));
-  const trial = makeWorkpiece(opts);
-  for (let i = 0; i < usable.length; i++) {
-    // 保险：读的时候没查到、放进工件时被拒的（不该有），照那个文件夹丢得掉报，不让进门检查抛出去
-    try { loadAll(trial, [usable[i]], opts, true); }
-    catch (e) { droppable.push({ at: usable[i].folder, reason: `load: ${e instanceof Error ? e.message : String(e)}` }); usable.splice(i--, 1); }
-  }
-  for (const p of trial.problems()) {
-    if (p.guid === null) blocking.push({ at: "workpiece/", reason: `${p.rule}: ${p.detail}` });
-    else droppable.push({ at: folderOfGuid.get(p.guid) ?? "workpiece/", reason: `${p.rule}: ${p.detail}` });
-  }
-
-  const sortP = (ps: Problem[]) => Object.freeze(ps.sort((a, b) => byStr(a.at, b.at) || byStr(a.reason, b.reason)).map((p) => Object.freeze(p)));
-  const B = sortP(blocking), D = sortP(droppable);
-  let opened = false;
-  const door: Door = {
-    blocking: B, droppable: D,
-    open: (drop: readonly string[] = []) => {
-      if (opened) throw new Error("door: already opened once");
-      if (!Array.isArray(drop) || drop.some((d) => typeof d !== "string")) throw new Error("door.open: drop is a list of paths");
-      const want = new Set(drop), ats = new Set(D.map((p) => p.at));
-      const unsolved = [...B, ...D.filter((p) => !want.has(p.at))];
-      const stray = [...want].filter((d) => !ats.has(d)).map((d) => ({ at: d, reason: "in drop but not a droppable problem" }));
-      if (unsolved.length || stray.length) throw new OpenRefusedError([...unsolved, ...stray]);
-      const keep = usable.filter((a) => !want.has(a.folder));
-      const aw = makeWorkpiece(opts);
-      loadAll(aw, keep, opts);
-      const ps = aw.problems();
-      if (ps.length) throw new OpenRefusedError(ps.map((p) => ({ at: p.guid === null ? "workpiece/" : folderOfGuid.get(p.guid) ?? "workpiece/", reason: `${p.rule}: ${p.detail}` })));
-      opened = true;
-      return new CatsupFile(aw, manifest!, keep, [...want].sort(byStr));
-    },
-  };
-  return Object.freeze(door);
+  return { blocking, droppable, manifest, assets: read.filter((a) => !dupe.has(a.guid)) };
 }

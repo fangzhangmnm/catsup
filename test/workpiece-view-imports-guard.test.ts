@@ -29,7 +29,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/catsup-file", "src/document-model/dependency", "src/document-model/attribute-unit", "src/document-model/geometry-type", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/systems/resource-management", "src/systems/pointer-frame", "src/controller", "src/interface/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/app/key-actions.ts",   /* 新页面上键表动作的接法（2026-11-29 Claude Opus 5.5）：新的线里新写的文件，不是翻译层 */ "src/look", "src/interface/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、吸附对象……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
+const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/catsup-file", "src/document-model/dependency", "src/document-model/attribute-unit", "src/document-model/geometry-type", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "src/document-model/checkpoint",   /* 检查点（上岸表第 116 件，2026-11-30 Claude Fable 5.2）：元婴里紧挨着工件的一层 */ "src/app/document-file.ts",   /* app 壳里把文件库和文档的口接起来的模块（同一件）：新的线里新写的文件，不是翻译层 */ "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/systems/resource-management", "src/systems/pointer-frame", "src/controller", "src/interface/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/app/key-actions.ts",   /* 新页面上键表动作的接法（2026-11-29 Claude Opus 5.5）：新的线里新写的文件，不是翻译层 */ "src/look", "src/interface/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、吸附对象……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
   "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
@@ -223,15 +223,22 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
       "const r: RefsView = x;", "// preview viewer overview", "const View = 1;", "// unstamped"].join("\n");
     eq(assetWords("x.ts", src).join("；"), ["Geometry", "几何", "看法", "修改锁", "view", "views", "setView", "viewKeys", "ViewSpec"].map((w, i) => `x.ts:${i + 1}: 出现了「${w}」`).join("；"), "对照：九样各点得出来，后四行不算");
   });
-  it("src/catsup-file 出去的 import 只许指向 src/document-model/undo、src/document-model/asset-workpiece、src/utilities/binary-layout 的 index.ts（施工单第五刀第 8 节）", () => {
-    const ok = new Set(["src/document-model/undo/index.ts", "src/document-model/asset-workpiece/index.ts", "src/utilities/binary-layout/index.ts",
-      "src/derived-data/unsaved-assets/index.ts"]), bad: string[] = [];   // 上岸表第 93 件：没存的 asset 的清单是一样派生数据，文件库建它、喂它
+  it("上岸表第 116 件：src/catsup-file 出去的 import 只许指向 src/utilities/binary-layout 的 index.ts——文件库不 import 元婴、派生数据、任何一家（user 11-29：由壳来协调）", () => {
+    const ok = new Set(["src/utilities/binary-layout/index.ts"]), bad: string[] = [];
     for (const f of files("src/catsup-file")) for (const t of targets(f)) {
       if (t.startsWith("src/catsup-file/") || ok.has(t)) continue;
       bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "");
     eq([...files("src/catsup-file")].length > 0, true, "src/catsup-file 不在了：这一条一起删");
+  });
+  it("上岸表第 116 件：元婴（src/document-model）和派生数据（src/derived-data）不 import 文件库；import 文件库的只有 app 壳的 src/app/document-file.ts", () => {
+    const bad: string[] = [];
+    for (const d of ["src", "lib"]) for (const f of files(d)) {
+      if (f.startsWith("src/catsup-file/") || f === "src/app/document-file.ts") continue;
+      for (const t of targets(f)) if (t.startsWith("src/catsup-file/")) bad.push(`${f} → ${t}`);
+    }
+    eq(bad.join("\n"), "", "文件库和文档的口由 app 壳接起来，别处不直接 import 文件库");
   });
   it("第九刀：src/catsup-file 不从 asset 那一层 import STORES、tableName、parseTableName；asset 那一层的出口上也没有这三个名字", () => {
     const bad = [...files("src/catsup-file")].flatMap((f) => namedImports(f, fs.readFileSync(f, "utf8"), "src/document-model/asset-workpiece/index.ts", ASSET_GONE));
@@ -428,11 +435,14 @@ describe("大刀第十一刀：显示那一头（src/workpiece-view）只读、�
 
 // ---- 大刀第二十一刀第 5 节：document 是唯一的装配口 ----
 const DOC = "src/document-model/document";
-/** 可以自己装配的地方：document 本身；文件库（规矩、命令表从 document 递进来，它照收）。 */
-const ASSEMBLY_OK_DIRS = ["src/document-model/document", "src/catsup-file"];
+/** 可以自己装配的地方：只有 document 本身（文件库上岸表第 116 件起不再造工件）。 */
+const ASSEMBLY_OK_DIRS = ["src/document-model/document"];
 /** 大刀第三十九刀（统筹 11-26 定，钉 1 个）：产品的总接线可以 import src/document-model/document——它是最上面把 document 递进去的那一处（和开发页 scripts/engine-view/main.ts 同一个角色）。
  *  别的文件照旧不许：界面的同步点、手势路由、工作台都只吃它递进来的东西。 */
 const TOP = "src/app/boot.ts";
+/** 上岸表第 116 件（2026-11-30 Claude Fable 5.2；user 11-29「应该由壳来协调」，做法 11-30 批）：app 壳里把文件库和文档的口接起来的那一个模块也 import 文档的口
+ *  （建文档、检查点的样子）。和总接线同在 app 壳、同一个角色；钉的数从 1 个变成 2 个，别的文件照旧不许。 */
+const FILE_SIDE = "src/app/document-file.ts";
 // 原来点名放过的三个量的脚本第三十一刀删了，名单一起拿掉。
 /** 一个文件里往 src/document-model/document import 的（含 import type）。 */
 function docImports(f: string, src: string): string[] {
@@ -451,7 +461,7 @@ function assemblyCalls(f: string, src: string): string[] {
 }
 describe("大刀第二十一刀第 5 节：document 是唯一的装配口", () => {
   it("新的线里别的库不许 import src/document-model/document（类型也不许）", () => {
-    const bad = LINE.filter((d) => d !== DOC && d !== TOP).flatMap((d) => [...files(d)].flatMap((f) => docImports(f, fs.readFileSync(f, "utf8"))));
+    const bad = LINE.filter((d) => d !== DOC && d !== TOP && d !== FILE_SIDE).flatMap((d) => [...files(d)].flatMap((f) => docImports(f, fs.readFileSync(f, "utf8"))));
     eq(bad.join("\n"), "", "document 在最上面：线里别的库不知道它");
     const src = ['import { createDocument } from "../document/index.ts";', 'import type { Document } from "../document/index.ts";', 'import { x } from "../documents/index.ts";'].join("\n");
     eq(docImports("src/document-model/undo/x.ts", src).join("；"), ["src/document-model/undo/x.ts → src/document-model/document/index.ts", "src/document-model/undo/x.ts → src/document-model/document/index.ts"].join("；"), "对照：值和类型各点得出来，名字像的不算");

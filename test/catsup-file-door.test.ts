@@ -3,7 +3,8 @@
 // 期望照施工单第五刀第 4、5 节写；样本在 catsup-file-kit.ts 里照定义新编。
 import { ATTRIBUTE_UNIT_RULE } from "../src/document-model/attribute-unit/index.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
-import { OpenRefusedError, applySnapshot, inspect, memoryFiles, type FileOptions, type Problem } from "../src/catsup-file/index.ts";
+import { applySnapshot, memoryFiles } from "../src/catsup-file/index.ts";
+import { OpenRefusedError, inspect, type FileOptions, type Problem } from "./catsup-file-kit.ts";
 import type { AssetDoc, Rule } from "../src/document-model/asset-workpiece/index.ts";
 import { RawBytes } from "../src/document-model/undo/index.ts";
 import { MANIFEST, PNG, T, boxPack, enc, gid, holePack, housePack, mapDiff, materialPack, openClean, opts, oraPack, st } from "./catsup-file-kit.ts";

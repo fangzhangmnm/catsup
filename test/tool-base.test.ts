@@ -8,7 +8,7 @@
 //   第四十刀拉出（两步的手势）加三道：④ 点一下 = 配置里的尺寸（测试自己给选项的值）；⑤ 拖 → 松手等着 → 移出画布不落定 → 不按着挪 = 转朝向 → 再点一下落定，
 //      朝向 = 指针绕落点转过的角（测试自己算）；⑥ 等着的时候 Esc / 指针取消 / 换工具 = 一个字不变、历史不多一步；第一步打的字进等着就清掉。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
 import { selectedElements } from "../lib/editor-scene/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
@@ -28,7 +28,7 @@ const VP = { w: 800, h: 600 };
 
 function makeDoc(): Document {
   let n = 0;
-  const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "tool-base" });
+  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
   d.runGesture([
     { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
     { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", geometry_type: "empty", parts: [{ guid: PART, asset: { ref: BOX } }] } } },

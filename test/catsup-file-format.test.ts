@@ -8,7 +8,8 @@ import { formatObject, hasGeometry, readGeometry, readMain, writeGeometry, write
 import { writeSafetensors, type Tensor } from "../src/utilities/binary-layout/index.ts";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
-import { T, st } from "./catsup-file-kit.ts";   // 造几何的字节：文件头的 attributes 照数组自己造（契约 15）
+import { T, st, sourceOf } from "./catsup-file-kit.ts";
+import type { ColumnInit } from "../src/document-model/undo/index.ts";   // 造几何的字节：文件头的 attributes 照数组自己造（契约 15）
 import { registerAssetCommands } from "../src/document-model/asset-commands/index.ts";
 
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
@@ -85,7 +86,7 @@ function loadInto(bytes: Uint8Array) {
   k.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null });
   const g = readGeometry(bytes);
   if (typeof g === "string") throw new Error(g);
-  for (const [kind, t] of g.domains) k.aw.load.table(gid(1), kind, t.rows, t.columns);
+  for (const [kind, t] of g.domains) k.aw.load.table(gid(1), kind, t.rows, t.columns as unknown as readonly ColumnInit[]);   // 文件库读出来的列的声明 → 元婴收的样子（产品里这一步在 src/app/document-file.ts）
   if (g.notes) k.aw.load.tableNotes(gid(1), g.notes);
   return k;
 }
@@ -114,14 +115,14 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "v")), '{"name":"v","type":"index","of":"pt","width":2,"optional":true}');
     eq(Array.from(r.table(gid(1), "ed")!.has("o")!).join(","), "1,0,1");
     eq(JSON.stringify(r.tableNotes(gid(1))), JSON.stringify(Object.fromEntries(Object.entries(notes).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "说明原样（不拆、不解；文件头里的键按名字排，读进来就是那个先后；attributes 不进说明）");
-    assert(sameBytes(writeGeometry(r, gid(1)), bytes), "写回去逐字节一样");
+    assert(sameBytes(writeGeometry(sourceOf(r), gid(1)), bytes), "写回去逐字节一样");
   });
   it("一步开着有死行 = 不写；号越界 = 写的时候抛（点名哪样东西、哪一列、哪一行）；of 说的那种图元没有 = 抛；说明的键叫 attributes = 抛；说明不是 JSON 照写", () => {
     // 前两样落定那一下工件自带的规矩 "index" 就拒了（第二十四刀）：写的那一层自己也拦，在手势开着、规矩还没查的时候写
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
     const during = (label: string, calls: Call[]): unknown => {
       const s = cmds(k, label, calls, true);
-      let e: unknown = null; try { writeGeometry(r, gid(1)); } catch (x) { e = x; }
+      let e: unknown = null; try { writeGeometry(sourceOf(r), gid(1)); } catch (x) { e = x; }
       s.cancel();
       return e;
     };
@@ -140,17 +141,17 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     assert(/refused by rules: index/.test(String(e)) && /ed\.x: of "nope" is not a domain it has/.test(String(e)), String(e));
     // 说明的键叫 attributes：写的面当场就拒（工件那一层，第二十四刀统筹审后）；这里是第二层，只有放进来的路（load 不查）摆得出这种样子
     const k2 = fresh(); k2.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null }); k2.aw.load.tableNotes(gid(1), { attributes: '{"ed.v":{"type":"index","of":"pt"}}' });
-    e = null; try { writeGeometry(k2.aw.reader, gid(1)); } catch (x) { e = x; }
+    e = null; try { writeGeometry(sourceOf(k2.aw.reader), gid(1)); } catch (x) { e = x; }
     assert(e instanceof CannotWriteError && /a table note is keyed attributes/.test(String(e)), String(e));
     cmds(k, "说明不是 JSON", [["asset.setGeometryNote", { guid: gid(1), key: "ed.v", value: "{" }]]);
-    const g = readGeometry(writeGeometry(r, gid(1)));
+    const g = readGeometry(writeGeometry(sourceOf(r), gid(1)));
     assert(typeof g !== "string" && g.notes!["ed.v"] === "{", "说明不解：原样写、原样读回");
   });
   it("不算改过的列也照写（大刀第三十五刀；pt.sel 在这一套的清单里）；删列之后那条备注还在、原样写", () => {
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
     cmds(k, "加一列、删一列", [["asset.addAttribute", { guid: gid(1), domain: "pt", spec: { name: "sel", type: "genericFloat" }, values: [0, 0, 0, 0] }],   // 第二十六刀：表里有行，加列带数据
       ["asset.deleteAttribute", { guid: gid(1), domain: "ed", name: "v" }]]);
-    const g = readGeometry(writeGeometry(r, gid(1)));
+    const g = readGeometry(writeGeometry(sourceOf(r), gid(1)));
     if (typeof g === "string") throw new Error(g);
     eq(g.domains.get("pt")!.columns.map((c) => c.spec.name).sort().join(","), "c,flag,p,sel,w", "sel 照写");
     eq(g.domains.get("ed")!.columns.map((c) => c.spec.name).join(","), "o");
@@ -203,10 +204,10 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     eq(g.notes!["pt.p"], '{"index_of":"pt"}', "说明原样");
     const k = loadInto(st({ "a.x": T("I32", [1], [0]), "a.x.has": T("BOOL", [1], [1]), "b.y": T("I32", [1], [0]), "b.y.has": T("BOOL", [1], [1]), "b.z": T("F64", [1], [0]) }, {}, { "b.y": "a", "a.x": "b", "b.z": { type: "floatWithUnit", unit: "1" } }));
     const meta = (bytes: Uint8Array) => JSON.parse(dec(bytes.subarray(8, 8 + Number(new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(0, true)))))["__metadata__"];
-    eq(meta(writeGeometry(k.aw.reader, gid(1))).attributes, '{"a.x":{"type":"index","of":"b"},"b.y":{"type":"index","of":"a"},"b.z":{"type":"floatWithUnit","unit":"1"}}', "照键排；种类、of、unit 原样");
-    eq(meta(writeGeometry(k.aw.reader, gid(1))).index_of, undefined, "契约 15 起没有 index_of 这个键");
+    eq(meta(writeGeometry(sourceOf(k.aw.reader), gid(1))).attributes, '{"a.x":{"type":"index","of":"b"},"b.y":{"type":"index","of":"a"},"b.z":{"type":"floatWithUnit","unit":"1"}}', "照键排；种类、of、unit 原样");
+    eq(meta(writeGeometry(sourceOf(k.aw.reader), gid(1))).index_of, undefined, "契约 15 起没有 index_of 这个键");
     // 删最后一列 = 连表一起拿掉，表里还有行就拒：先删行再删列
     cmds(k, "拿掉全部的列", [["asset.deleteAttribute", { guid: gid(1), domain: "b", name: "y" }], ["asset.deleteElements", { guid: gid(1), domain: "a", rows: [0] }], ["asset.deleteAttribute", { guid: gid(1), domain: "a", name: "x" }], ["asset.deleteElements", { guid: gid(1), domain: "b", rows: [0] }], ["asset.deleteAttribute", { guid: gid(1), domain: "b", name: "z" }]]);   // 先拆掉指着别人的那一头（上岸表第 112 件：每条命令之后行号都得指得准）
-    eq(hasGeometry(k.aw.reader, gid(1)), false, "一列都没有、也没有说明 = 不写几何");
+    eq(hasGeometry(sourceOf(k.aw.reader), gid(1)), false, "一列都没有、也没有说明 = 不写几何");
   });
 });

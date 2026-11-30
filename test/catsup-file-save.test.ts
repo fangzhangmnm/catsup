@@ -2,7 +2,8 @@
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 4 段）。只经公开的面（src/catsup-file/index.ts）。
 import { standardGeometryTypes } from "../src/document-model/geometry-type/index.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
-import { applySnapshot, create, inspect, memoryFiles, memorySink, memorySource, writeZip, zipFiles, type CatsupFile } from "../src/catsup-file/index.ts";
+import { applySnapshot, memoryFiles, memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
+import { create, inspect, type CatsupFile } from "./catsup-file-kit.ts";
 import { RuleRefusedError } from "../src/document-model/asset-workpiece/index.ts";
 import { RawBytes, RangedBytes } from "../src/document-model/undo/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
@@ -155,7 +156,6 @@ describe("第五刀第 7 条：一次只许一份", () => {
     const s2 = f.freeze(); f.confirm(s2);
     const x = openStep(f);
     throwsLike(() => f.freeze(), /a step is open/, "有一步开着"); x.cancel();
-    f.close(); throwsLike(() => f.dirty, /closed/, "close 之后");
   });
 });
 

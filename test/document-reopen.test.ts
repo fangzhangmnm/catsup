@@ -6,14 +6,14 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, type Document } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const A = gid(1), B = gid(2);
 function make(): Document {
   let n = 0;
-  return createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS }, { conventions: {}, writtenBy: "document-reopen.test" });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS });
 }
 function look(d: Document): string {
   const r = d.reader;

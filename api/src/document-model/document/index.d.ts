@@ -1,7 +1,7 @@
-import type { AssetChanges, DocumentChangeSubscription, AssetReader, AssetWorkpiece, AssetWorkpieceOptions, AssetWriter, Guid, Rule, RuleProblem, Sources } from "../asset-workpiece/index.ts";
-import { type Arg, type Call, type CommandComment, type Json } from "../undo/index.ts";
+import { AssetWorkpiece, type AssetChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
+import { type Arg, type Call, type ColumnInit, type CommandComment, type WorkpieceBlob } from "../undo/index.ts";
 import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
-import { type CatsupFile, type FileOptions, type FileSource, type Problem } from "../../catsup-file/index.ts";
+import { type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
 import type { DerivedDataPhoto, DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
@@ -36,16 +36,28 @@ export interface DocumentDerived {
 }
 export interface DocumentOptions {
     readonly sources: Sources;
+    /** 有哪些 asset 类型（只是名字的清单；标准的那一份 = STANDARD_TYPES）。 */
+    readonly types: readonly string[];
     readonly registrations: readonly Registration[];
     readonly quotaBytes?: number;
     readonly devChecks?: boolean;
     readonly unstamped?: AssetWorkpieceOptions["unstamped"];
-    readonly blobs?: FileOptions["blobs"];
 }
-export interface DocumentDoor {
-    readonly blocking: readonly Problem[];
-    readonly droppable: readonly Problem[];
-    open(drop?: readonly string[]): Document;
+/** 建文档时放进去的一样东西（读好的内容）：它的 JSON、表、表的说明、内容。 */
+export interface LoadedAsset {
+    readonly guid: Guid;
+    readonly doc: AssetDoc;
+    readonly domains: ReadonlyMap<string, {
+        readonly rows: number;
+        readonly columns: readonly ColumnInit[];
+    }>;
+    readonly notes: Readonly<Record<string, string>> | null;
+    readonly blob: WorkpieceBlob | null;
+}
+/** 建文档时有一样东西放不进去：guid 是哪一样，cause 是工件说的原因。什么都没建。 */
+export declare class DocumentLoadError extends Error {
+    readonly guid: Guid;
+    constructor(guid: Guid, cause: unknown);
 }
 /** 整条历史作废了（第 4 节）：谁、为什么；derived = 名单的 rebuildAll() 交回的那一份（error = null 是重算成了）；规矩从头查出来的。 */
 export interface Broken {
@@ -129,7 +141,17 @@ export interface Document {
     readonly reader: AssetReader;
     readonly dependency: DepReads;
     readonly parts: PartReads;
-    readonly file: Omit<CatsupFile, "workpiece">;
+    /** 检查点（上岸表第 116 件；名字 user 2026-11-30 定）：建文档的那一刻是第一个检查点。
+     *  dirty = 现在和检查点比有没有东西不一样（只动了不算改过的地方不算）；differences() = 哪些东西不一样；
+     *  pin() = 钉一份等回话的，交回这一刻要带走的东西；confirm(pin) = 成了，检查点挪到钉的那一刻；discard(pin) = 没成，不动。 */
+    readonly checkpoint: {
+        readonly dirty: boolean;
+        readonly pending: CheckpointPin | null;
+        differences(): readonly CheckpointDifference[];
+        pin(): CheckpointPin;
+        confirm(pin: CheckpointPin): void;
+        discard(pin: CheckpointPin): void;
+    };
     /** 派生数据的名单（转手 DerivedDataSubscribers）。元婴的行号反查不是 DerivedData，不在这张名单上、没有照片（上岸表第 93、95 件）。
      *  list / photos 两样都交、照名字排；photos = 每一行拍两张（第二十二刀第 3 节）。
      *  add（大刀第四十三刀）：肉身自己的派生数据建的时候登记进同一张名单（只收 DerivedData），devChecks 开着时每次发布照样比。 */
@@ -164,14 +186,11 @@ export interface Document {
     /** 这个根的实例化物体的表（第五十二刀；一个根一张，第一次问才建，名单上一行 Instances、照片里一个根一格；根不在工件里了，下一次问别的根时放掉）。没有登记单交 instances = 抛。 */
     instances(root: Guid): InstancedObjects;
 }
-/** 新建一份空的文档。 */
-export declare function createDocument(opts: DocumentOptions, manifest: {
-    readonly conventions: Json;
-    readonly writtenBy: string;
-}): Document;
-/** 进门检查；open 交回文档。blocking、droppable、open(drop) 的意思照文件库的 Door。 */
-export declare function inspectDocument(source: FileSource, opts: DocumentOptions): Promise<DocumentDoor>;
-export { STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED } from "./standard.ts";
+/** 建一份文档。contents 没给 = 空的；给了 = 照这批读好的内容建（不查规矩：要查的人建完叫 checkRules()）。
+ *  有一样东西放不进去 = 抛 DocumentLoadError（带着是哪一样），什么都没建。建完的这一刻是第一个检查点。 */
+export declare function createDocument(opts: DocumentOptions, contents?: Iterable<LoadedAsset>): Document;
+export { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "./standard.ts";
+export type { CheckpointDifference, CheckpointPin } from "../checkpoint/index.ts";
 /** 历史的两个动作（命令清单的第三段；施工单「第二十一刀」第 3 节、补第 3 件）。它们不是编辑命令：是 document 的 undo / redo 两个口。 */
 export declare const HISTORY_ACTIONS: readonly {
     readonly name: string;

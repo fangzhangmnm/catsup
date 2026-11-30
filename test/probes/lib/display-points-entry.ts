@@ -3,7 +3,7 @@
 //   选区 → 选中的标记（派生数据）→ 引擎的标记；点长什么样问画风（pointLooks）。不经界面、手势、工具。
 // 开机内容照 boot.ts：根（empty）里一个部件 PART 摆着方块 BOX，编辑器场景站在 PART 里（「现在在哪一层」= 方块那份摆放）。
 // 由 test/probes/probe-display-points.mjs 打包（esbuild，three 照 build.sh 的 alias）后塞进空白页。
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED } from "../../../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "../../../src/document-model/document/index.ts";
 import { readEditorScene } from "../../../lib/editor-scene/index.ts";
 import { FREEFORM } from "../../../src/freeform/index.ts";
 import { AssetSceneSource } from "../../../src/workpiece-view/scene-source.ts";
@@ -16,7 +16,7 @@ import { pointLooks } from "../../../src/look/points.ts";
 
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
 let n = 0;
-const doc = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "probe" });
+const doc = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
 doc.runGesture([
   { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
   { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", geometry_type: "empty", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
