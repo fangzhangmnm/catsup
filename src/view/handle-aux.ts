@@ -5,8 +5,7 @@
 //   RGB = XYZ（gizmoX / Y / Z，不跟画风走），悬停 / 拖着的那个 = gizmoHot。线宽、深度、叠放次序都归画风表那一行，这里不写。
 import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
-import type { XformGizmoGeom } from "./transform-gizmo.ts";
-import { cos, sin } from "../utilities/exact-math/index.ts";
+import { ringPoints, type XformGizmoGeom } from "./transform-gizmo.ts";
 
 /** 手柄的几样东西：不给 parts = 全画（移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心）。 */
 export type HandlePart = "arrows" | "rings" | "cubes" | "planes" | "center";
@@ -32,12 +31,9 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
     const hm: AuxColor = xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], hr: AuxColor = xg.hot === `r${ax}` ? "gizmoHot" : AXIS_COLOR[ax];
     if (has("arrows")) push(at(d, xg.start), at(d, xg.arrow - (xg.arrow - xg.start) * 0.32), hm);   // 箭杆；箭头 = 实心锥（下面的标记）
     else if (xg.parts?.includes("cubes")) push(at(d, xg.start), at(d, xg.cube - xg.cubeHalf), xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // 没箭头的缩放手柄：方头箭头的杆
-    const ref = ax === "z" ? xg.axes.x : ax === "x" ? xg.axes.y : xg.axes.z, N = 48;
-    const v = { x: d.y * ref.z - d.z * ref.y, y: d.z * ref.x - d.x * ref.z, z: d.x * ref.y - d.y * ref.x };
-    const Pp = (i: number): Pt3 => { const a = (2 * Math.PI * i) / N, c = cos(a) * xg.ring, sn = sin(a) * xg.ring; return { x: xg.origin.x + ref.x * c + v.x * sn, y: xg.origin.y + ref.y * c + v.y * sn, z: xg.origin.z + ref.z * c + v.z * sn }; };
-    if (has("rings")) for (let i = 0; i < N; i++) push(Pp(i), Pp(i + 1), hr);
+    if (has("rings")) { const R = ringPoints(xg, ax); for (let i = 0; i + 1 < R.length; i++) push(R[i], R[i + 1], hr); }   // 整圈或只画一段（2026-11-30：变换只画第一象限 15°–75°），和拾取同一份点
   }
-  const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.hot ?? ""}/${xg.uniform ? r6(xg.uniform) : "-"}/${xg.parts?.join(",") ?? "*"}`;
+  const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.ringFrom.toFixed(3)}-${xg.ringTo.toFixed(3)}/${xg.hot ?? ""}/${xg.uniform ? r6(xg.uniform) : "-"}/${xg.parts?.join(",") ?? "*"}`;
   if (pos.length) out.push({ kind: "lines", role: "xformGizmo", id: "xformGizmo", key, positions: pos, colors: col });
   // ---- 实心小件：箭头锥（尖在 arrow，长 = 箭头段的 32%，粗 = 长的 0.36）----
   if (has("arrows")) {

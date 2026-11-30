@@ -30,6 +30,8 @@ export interface ToolStripDeps {
   readonly selection: () => SelectionShape;
   /** 文档的账（选中记在文档的列里）：账上有东西 = 重算选区的样子，样子变了才重画。 */
   readonly docCursor: { take(): unknown; close(): void };
+  /** 这把工具另外露的别的几行里的几格（行名 + 哪几个键）：变换的手柄朝向住 handles 那一行（2026-11-30，user 11-30「切换对齐方向的按钮也想办法加上去」）。不给 = 只露这把工具自己那一行。 */
+  readonly also?: (tool: string) => readonly { readonly row: string; readonly keys: readonly string[] }[];
 }
 
 export function toolStripPart(d: ToolStripDeps): UiPart {
@@ -38,13 +40,15 @@ export function toolStripPart(d: ToolStripDeps): UiPart {
   const watched = new Set([`${TOOL_OPTIONS_KEY.name}@${scene}`, `${MODE.name}@${scene}`]);
   const wc = wb.cursor(), tc = base.cursor();
   const render = (): void => {
-    const tool = base.state.tool, entries = optionEntries(tool, optionRow(tool, wb.get(TOOL_OPTIONS_KEY, scene)), wb.get(MODE, scene), shape);
+    const tool = base.state.tool, all = wb.get(TOOL_OPTIONS_KEY, scene), mode = wb.get(MODE, scene);
+    const entries = [{ row: tool, keys: null as readonly string[] | null }, ...(d.also?.(tool) ?? [])]
+      .flatMap((r) => optionEntries(r.row, optionRow(r.row, all), mode, shape).filter((e) => !r.keys || r.keys.includes(e.key)).map((e) => ({ ...e, row: r.row })));
     root.hidden = entries.length === 0;
     panel.hidden = Array.from(panel.children).every((c) => (c as HTMLElement).hidden);
     if (fieldEditing(root)) return;   // 正在就地打字：不重画
     root.replaceChildren();
     for (const e of entries) root.appendChild(fieldControl(e.def, e.value, (v) => {
-      const next = withOption(wb.get(TOOL_OPTIONS_KEY, scene), tool, e.key, v);
+      const next = withOption(wb.get(TOOL_OPTIONS_KEY, scene), e.row, e.key, v);
       if (next) wb.set(TOOL_OPTIONS_KEY, next, scene);   // 不合法 = 不写（表那一头拒）；写了 = 工作台的账上有，下一次同步点重画
     }));
   };

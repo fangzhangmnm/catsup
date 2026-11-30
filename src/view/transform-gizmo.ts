@@ -8,7 +8,7 @@
 import { type Pt3, add3, cross3, dot3, normalize3, scale3, sub3 } from "../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../systems/pointer-frame/index.ts";
 import { closestOnAxis, rayPlane } from "../utilities/exact-math/vec3.ts";
-import { XG_ARROW_PX, XG_ARROW_START_PX, XG_SCALE_PX, XG_CUBE_PX, XG_RING_PX, XG_PLANE_PX, XG_PLANE_HALF_PX } from "../controller/feel.ts";   // 像素数值住手感表
+import { XG_ARROW_PX, XG_ARROW_START_PX, XG_SCALE_PX, XG_CUBE_PX, XG_RING_PX, XG_PLANE_PX, XG_PLANE_HALF_PX, XG_UNIFORM_PX } from "../controller/feel.ts";   // 像素数值住手感表
 import { atan2, cos, hypot, sin } from "../utilities/exact-math/index.ts";
 
 /** 世界里 1 CSS px 有多长（在点 p 那里、沿垂直视线的方向量；投不出来 → null）。老的 src/editor/plane-gizmo.ts 同名函数原样抄。 */
@@ -44,22 +44,30 @@ export const XG_RING_SEGS = 48;
 /** 一个变换 gizmo：原点 + 三根单位轴（上下文帧）。 */
 export interface XformGizmo { origin: Pt3; axes: Readonly<Record<AxisName, Pt3>>; }
 /** 这一帧的几何（世界）：箭头长、环半径、箭头起点、缩放块位置 / 半边长。 */
-export interface XformGizmoGeom extends XformGizmo { arrow: number; ring: number; start: number; cube: number; cubeHalf: number; plane: number; planeHalf: number; }
+export interface XformGizmoGeom extends XformGizmo { arrow: number; ring: number; start: number; cube: number; cubeHalf: number; plane: number; planeHalf: number;
+  /** 环画哪一段（弧度，从环的第一根参考轴量起；缺省 = 整圈）。 */ ringFrom: number; ringTo: number; }
+/** 等比块在世界里的位置：沿三根轴正方向的对角线、离原点 XG_UNIFORM_PX（跟着手柄转）。 */
+export function uniformCenter(G: XformGizmoGeom): Pt3 {
+  const k = (XG_UNIFORM_PX / XG_RING_PX) * G.ring / Math.sqrt(3);
+  return add3(G.origin, scale3(add3(add3(G.axes.x, G.axes.y), G.axes.z), k));
+}
 /** 平面块中心（世界）。 */
 export function planeHandleCenter(G: XformGizmoGeom, h: XformHandle): Pt3 { const { a, b } = planeAxes(h); return add3(G.origin, scale3(add3(G.axes[a], G.axes[b]), G.plane)); }
 
 /** 摆法：缺省 = 硬表面变换工具那样（缩放块在环里、箭头在环外）；cubePx = 轴上缩放块离原点多远（CSS px）——自由建模的缩放手柄没有箭头，方块放到箭头尖那里当「方头」（老的 tools/mesh-handles.ts 那样）。 */
-export interface XformLayout { readonly cubePx?: number }
+export interface XformLayout { readonly cubePx?: number; /** 环只画这一段（度，从第一根参考轴量起：z 环从 x 往 y、x 环从 y 往 z、y 环从 z 往 x）；缺省 = 整圈。 */ readonly ringArcDeg?: readonly [number, number] }
 export function xformGizmoGeom(g: XformGizmo, pf: PointerFrame, vp: Viewport, lay: XformLayout = {}): XformGizmoGeom {
   // 量尺的方向垂直于视线（2026-10-26；现在由 worldPerPx 自己保证）：沿红轴量的话，红轴斜着时别的轴箭头在屏上短一截，红轴正对镜头时整个手柄被算得巨大
   const wpp = worldPerPx(pf, vp, g.origin) ?? 0.01;
-  return { ...g, arrow: XG_ARROW_PX * wpp, ring: XG_RING_PX * wpp, start: XG_ARROW_START_PX * wpp, cube: (lay.cubePx ?? XG_SCALE_PX) * wpp, cubeHalf: XG_CUBE_PX * wpp, plane: XG_PLANE_PX * wpp, planeHalf: XG_PLANE_HALF_PX * wpp };
+  return { ...g, arrow: XG_ARROW_PX * wpp, ring: XG_RING_PX * wpp, start: XG_ARROW_START_PX * wpp, cube: (lay.cubePx ?? XG_SCALE_PX) * wpp, cubeHalf: XG_CUBE_PX * wpp, plane: XG_PLANE_PX * wpp, planeHalf: XG_PLANE_HALF_PX * wpp,
+    ringFrom: lay.ringArcDeg ? (lay.ringArcDeg[0] * Math.PI) / 180 : 0, ringTo: lay.ringArcDeg ? (lay.ringArcDeg[1] * Math.PI) / 180 : 2 * Math.PI };
 }
-/** 绕 axis 的环上的点（闭合：首尾相同）。 */
+/** 绕 axis 的环上的点（整圈 = 闭合、首尾相同；只画一段 = 那一段的弧，段数照比例）。 */
 export function ringPoints(G: XformGizmoGeom, ax: AxisName): Pt3[] {
   const n = G.axes[ax], ref = ax === "z" ? G.axes.x : ax === "x" ? G.axes.y : G.axes.z;
   const u = normalize3(sub3(ref, scale3(n, dot3(ref, n)))), v = cross3(n, u), out: Pt3[] = [];
-  for (let i = 0; i <= XG_RING_SEGS; i++) { const a = (2 * Math.PI * i) / XG_RING_SEGS; out.push(add3(G.origin, add3(scale3(u, G.ring * cos(a)), scale3(v, G.ring * sin(a))))); }
+  const span = G.ringTo - G.ringFrom, segs = Math.max(2, Math.ceil((XG_RING_SEGS * span) / (2 * Math.PI)));
+  for (let i = 0; i <= segs; i++) { const a = G.ringFrom + (span * i) / segs; out.push(add3(G.origin, add3(scale3(u, G.ring * cos(a)), scale3(v, G.ring * sin(a))))); }
   return out;
 }
 

@@ -453,7 +453,8 @@ const keyActions = openKeyActions({ doc, scene: SCENE, base, wb, snap, registere
   pointer: () => lastPtr, say: (t) => { pageNote = t; hintPoke(); }, wrote: () => { undoPart.poke(); hintPoke(); },
   refresh: refreshTool });
 const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
-  selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.subscribeChanges({ json: true, tables: true }) });
+  selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.subscribeChanges({ json: true, tables: true }),
+  also: (tool) => (TOOLS.find((t) => t.id === tool)?.handles?.family === "transform" ? [{ row: "handles", keys: ["orient"] }] : []) });   // 变换的手柄一直挂着 = 朝向一直露（2026-11-30）
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
 const ctxPopup = contextPopupPart({ base, doc, canvas, say: (t) => { pageNote = t; hintPoke(); }, wrote: () => { undoPart.poke(); hintPoke(); },
   action: (a) => { if (a === "select.all" || a === "select.none" || a === "select.invert") selectWhole(a === "select.all" ? "all" : a === "select.none" ? "none" : "invert"); } });   // 右键弹出（2026-11-30）
