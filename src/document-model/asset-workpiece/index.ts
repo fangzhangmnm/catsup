@@ -28,6 +28,7 @@
 //   （上岸表第 112 件，2026-11-30：规矩挂在每条指令之后——每条命令之后照这条命令的差查；不是命令跑出来的一步在落定前照这一步的差查。下面「落定前」说的查法两处一样。）
 //   落定前照这一步的差查（只看表动过的东西；这一列没写过、没加行、T 的死活和整张没动过 = 不扫数组），problems() 从头查。
 //   只在照差查时多查一件（第二十四刀「补」）：T 的表这一步整张换了（既拿掉又加上），而指着它的行号列不是这一步新的、还有活着的有值的格。
+// 自带的规矩 "table-columns"（上岸表第 117 件，added 2026-11-30 by Claude Fable 5.2）：一张表至少有一列；同样不用装、关不掉，排在 "index" 后面。
 // 2026-11-29 edited by Claude Fable 5.2（user 11-29：「拿掉，以后统一走新的机制」）：读的面上的 modifiedInStep 和工件上的窄的读法 narrowReader 拿掉了——
 //   它们是给「照戳留一份」用的，那一套退役之后没人用。想知道哪里动过 = 订阅变动（subscribeChanges）这一种。
 
@@ -230,6 +231,39 @@ const INDEX_RULE: Rule = Object.freeze({
       if (!r.has(g)) continue;
       const d = indexCheckOne(r, g, a);
       if (d) out.push({ rule: INDEX_RULE_NAME, guid: g, detail: d });
+    }
+    return out;
+  },
+});
+
+/** 自带的第二条规矩的名字（上岸表第 117 件）。递进来的规矩不许叫这个。 */
+const TABLE_COLUMNS_RULE_NAME = "table-columns";
+/** 一样东西的每张表至少有一列；不是 = 第一处的说法。domains = 只看这几张（null = 全部）。 */
+function tableColumnsCheckOne(r: AssetReader, guid: Guid, domains: Iterable<string> | null): string | null {
+  for (const domain of domains ?? r.domains(guid)) {
+    const t = r.table(guid, domain);
+    if (t && !t.columns().length) return `${domain} has no columns (a table is there only while it has a column${t.count > 0 ? `; it still has ${t.count} rows` : ""})`;
+  }
+  return null;
+}
+/** 自带的规矩（上岸表第 117 件，added 2026-11-30 by Claude Fable 5.2）：一张表至少有一列。
+ *  表在不在只看有没有列（统筹 11-26）：行数没有自己的住处，一列都没有的表存了再开就没了。原来只有底层命令 asset.deleteAttribute 和文件库写出去时各查一道。
+ *  changes = null 从头查全部；不是 = 只查那一段里新加的表、删过列的表。 */
+const TABLE_COLUMNS_RULE: Rule = Object.freeze({
+  name: TABLE_COLUMNS_RULE_NAME,
+  check(r: AssetReader, ch: AssetChanges | null): readonly RuleProblem[] {
+    const out: RuleProblem[] = [];
+    if (ch === null) {
+      for (const g of [...r.guids()].sort()) { const d = tableColumnsCheckOne(r, g, null); if (d) out.push({ rule: TABLE_COLUMNS_RULE_NAME, guid: g, detail: d }); }
+      return out;
+    }
+    for (const [g, a] of ch.assets) {
+      if (!r.has(g)) continue;
+      const look = [...a.tablesAdded];
+      for (const [domain, t] of a.tables) if (t.columnsRemoved.length) look.push(domain);
+      if (!look.length) continue;
+      const d = tableColumnsCheckOne(r, g, look);
+      if (d) out.push({ rule: TABLE_COLUMNS_RULE_NAME, guid: g, detail: d });
     }
     return out;
   },
@@ -611,13 +645,13 @@ export class AssetWorkpiece {
     this.#wp = wp; this.#in = inner;
     const rules = opts.rules ?? [];
     if (!Array.isArray(rules)) throw new Error("AssetWorkpiece: rules is a list of { name, check }");
-    const names = new Set<string>([INDEX_RULE_NAME]);   // 自带的那条占着这个名字
+    const names = new Set<string>([INDEX_RULE_NAME, TABLE_COLUMNS_RULE_NAME]);   // 自带的两条占着这两个名字
     for (const r of rules) {
       if (!r || typeof r.name !== "string" || !r.name || typeof r.check !== "function") throw new Error("AssetWorkpiece: a rule is { name: non-empty string, check(reader, changes) }");
-      if (names.has(r.name)) throw new Error(r.name === INDEX_RULE_NAME ? `AssetWorkpiece: the rule ${show(INDEX_RULE_NAME)} is built in; a passed rule cannot use that name` : `AssetWorkpiece: two rules named ${r.name}`);
+      if (names.has(r.name)) throw new Error(r.name === INDEX_RULE_NAME || r.name === TABLE_COLUMNS_RULE_NAME ? `AssetWorkpiece: the rule ${show(r.name)} is built in; a passed rule cannot use that name` : `AssetWorkpiece: two rules named ${r.name}`);
       names.add(r.name);
     }
-    this.#rules = Object.freeze([INDEX_RULE, ...rules]);
+    this.#rules = Object.freeze([INDEX_RULE, TABLE_COLUMNS_RULE, ...rules]);
     // 落定之前的门：不管有没有规矩都装。依次查 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；抛了这一步照旧开着。
     //   清单在这里翻译一次（「改没改过」在翻译里分好），规矩拿的就是它；记在手上给补写戳的口接着用（它认交来的是不是同一份清单）
     // 规矩挂在每条指令之后（上岸表第 112 件，user 2026-11-30 定；落定前「如果严格查过一样的东西就不查。不然查」）：
