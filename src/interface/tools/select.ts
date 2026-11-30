@@ -22,10 +22,7 @@ import { areaSelectGesture } from "./area-select.ts";
 export const SELECT_TOOL: Tool = {
   id: "select",
   /** 预选（2026-11-30）：光标下这一下按下去会作用在谁。点在这一层自己的图元上 = 那个图元；点在这一层下面的部件上 = 那个直接部件（画外框）；锁了选择的 = 没有。 */
-  hover(ctx, at) {
-    const hit = ctx.scene ? ctx.pick(at) : null;
-    ctx.preselect(hit && !hit.selectLocked ? hit : null);
-  },
+  hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
   /** 右键（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」「选择相关的变成...放在胶囊里面」）：选择那一类全在胶囊里（− 连着的 一圈 一环 … +），下面的菜单留给别的事（现在空着）。
    *  点在没选中的图元 / 部件上 = 先只选它，再弹（user 11-30 定「甲」）；点在选着的上、点在空处 = 选区不动。 */
   context(ctx, at) {
@@ -49,6 +46,13 @@ export const SELECT_TOOL: Tool = {
     return clickOrBox(ctx, at, hit);
   },
 };
+
+/** 预选的共用规矩（「选」和对图元做事的那几把工具的 hover 都问这一处）：光标下拾取到的、没锁选择的那一样；没有 = null。
+ *  2026-11-30 Claude Opus 5.5（user 11-30「鼠标移动到东西上面应该高亮」：原来只有「选」亮，移动 / 旋转 / 缩放 / 推拉 / 插入 / 删除悬停什么都不亮）。 */
+export function preselectHit(ctx: ToolCtx, at: PointerSample): PickHit | null {
+  const hit = ctx.scene ? ctx.pick(at) : null;
+  return hit && !hit.selectLocked ? hit : null;
+}
 
 /** 按在图元 / 部件上：没走出点按容差 = 点（选区那一档照旧）；走出了 = 框选 / 套索（user 11-30「选变换是框」：「选」里按在图元上拖也是框）。
  *  点中已经选着的、不按修饰键 = 选区不变（user 11-30 定；点和拖分清靠点按容差 TAP_RULES，笔的容差大一些）。胶囊同日先改双击、又改到右键（见 context）。 */

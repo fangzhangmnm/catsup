@@ -3,7 +3,8 @@
 //   · 直接操作：按下点到的点 / 边 / 面，按住刮过去的都算，松手一次删掉（一步撤销）。交出去的命令 = mesh.deleteElements：
 //     点 → 连着的边和面一起走；边 → 连着的面一起走；面 → 只删这张面（它独占的边和孤立的点一起走）。
 //   · 按住 Shift = 溶解（不开洞；user 10-30「自由建模里面shift是溶解」，以前是 Ctrl）：只收点和边，面不收。交出去的命令 = mesh.dissolve（2026-11-28 起，照 Blender 的溶解点 / 溶解边）。
-//   · 按真身拾取：底座每一帧先退回记号再问工具，读到的是这一下开头的样子（预演里已经删掉的照样点得到）。悬停不高亮。
+//   · 按真身拾取：底座每一帧先退回记号再问工具，读到的是这一下开头的样子（预演里已经删掉的照样点得到）。
+//   · 悬停 = 预选（2026-11-30 Claude Opus 5.5，user 11-30「鼠标移动到东西上面应该高亮」）：亮按下去会删 / 溶解的那一样，规矩同 collect。
 //   · 只收这一层自己的（别的部件上的、锁着的点到了不算）。
 // 和老的不一样（施工记录里列着）：左柱钮再点一下切「默认溶解」的选项没搬（ToolCtx 没有配置项）；强行对称时另一半一起删没搬（新线还没有镜像）；
 //   溶解时一样都溶不了，命令说一句 nothingToDissolve；溶了一部分、跳过几处不报（同 Blender）。
@@ -13,11 +14,17 @@
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { PointerSample, Tool, ToolCtx } from "../../interface/tools/tool.ts";
+import { preselectHit } from "../../interface/tools/select.ts";
 
 const sorted = (s: ReadonlySet<number>): number[] => [...s].sort((a, b) => a - b);
 
 export const ERASE_TOOL: Tool = {
   id: "erase",
+  hover(ctx, at) {
+    const h = preselectHit(ctx, at), sc = ctx.scene, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift;
+    const ok = h !== null && sc !== null && !h.locked && h.asset === ctx.layer && h.path.length === sc.activePath.length && h.path.every((x, i) => x === sc.activePath[i]) && !(dissolve && h.domain === "face");
+    ctx.preselect(ok ? h : null);
+  },
   begin(ctx, at) {
     const layer = ctx.layer, sc = ctx.scene;
     if (!layer || !sc || !meshViewOf(ctx.reader, layer)) {   // 几何类型不是 mesh = null（上岸表第 100 件）

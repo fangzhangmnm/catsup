@@ -193,7 +193,7 @@ const undo = (): void => { if (base.state.gesture) return; pageNote = doc.undo()
 const redo = (): void => { if (base.state.gesture) return; pageNote = doc.redo() ? "重做了一步" : "没有可重做的"; undoPart.poke(); hintPoke(); };
 let hintPoke = (): void => {};
 // 不在手势里的右键（2026-11-30，user 11-30「以后右键就是上面是胶囊下面是上下文菜单」）：问底座，底座问手上的工具（没写的照「选」）
-attachGestures(canvas, target, { fingerDraws: () => false, onUndo: undo, onRedo: redo,
+const route = attachGestures(canvas, target, { fingerDraws: () => false, onUndo: undo, onRedo: redo,
   onContext: (x, y) => { if (!lastPtr || base.state.gesture) return; base.context(toolInput("move", { ...lastPtr, x, y })); } });
 
 // ---------- 键盘：键表认得的撤销 / 重做这里做；别的交给底座（锁轴、打数、回车、Esc） ----------
@@ -221,9 +221,10 @@ window.addEventListener("keydown", (e) => {
   if (action === "select.all" || action === "select.none" || action === "select.invert") { e.preventDefault(); selectWhole(action === "select.all" ? "all" : action === "select.none" ? "none" : "invert"); return; }
   if (action === "soft.toggle" || action === "soft.smaller" || action === "soft.bigger") { e.preventDefault(); softKey(action); return; }
   const modal = action ? /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(action) : null;
-  if (modal && REGISTERED.has(modal[1]) && lastPtr && !base.state.gesture) {
+  const startAt = route.lastPointer() ?? lastPtr;   // 光标在整个窗口上的最后位置（pointer-route.ts lastPointer；2026-11-30）
+  if (modal && REGISTERED.has(modal[1]) && startAt && !base.state.gesture) {
     e.preventDefault();
-    base.keyboardStart(modal[1], toolInput("move", lastPtr), modal[2]);
+    base.keyboardStart(modal[1], toolInput("move", startAt), modal[2]);
     if (wb.get(TOOL, SCENE) !== modal[1]) wb.set(TOOL, modal[1] as never, SCENE);
     return;
   }

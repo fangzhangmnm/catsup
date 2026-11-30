@@ -100,7 +100,7 @@ export interface GestureOpts {
 }
 
 
-export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, opts: GestureOpts): { dispose(): void; penEverSeen(): boolean } {
+export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, opts: GestureOpts): { dispose(): void; penEverSeen(): boolean; lastPointer(): ToolPointer | null } {
   const pointers = new Map<number, Tracked>();
   let penEverSeen = false;
   let lastPenActivity = -Infinity;
@@ -367,6 +367,19 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   const up = (ev: PointerEvent): void => onUp(ev, false);
   const cancel = (ev: PointerEvent): void => onUp(ev, true);
 
+  // 2026-11-30（Claude Opus 5.5；user 11-30「ctrl B啊S啊鼠标的手势很奇怪……很多时候鼠标移动了没反应」）：鼠标 / 笔在整个窗口上的最后位置（画布本地坐标）。
+  //   · 键盘起手（S、Ctrl+B……）在这一点起手：原来用的是光标最后一次在画布上的位置，光标去过工具条、面板再按键，起点就对不上。
+  //   · 键盘起手之后不按键挪光标（手势开着、没有按着的工具指针）：光标在画布上面盖着的工具条、提示行、面板上也照样递给手势（Blender 同样，整个窗口都算）。
+  //     在画布上的那一下由画布自己的 onMove 递，这里不重复。
+  let lastSeen: ToolPointer | null = null;
+  const onWindowMove = (ev: PointerEvent): void => {
+    if (ev.pointerType === "touch") return;
+    lastSeen = tp(ev);
+    if (ev.target === canvas || pointers.size > 0 || !editor.gestureInProgress() || opts.toolBlocked?.()) return;
+    lastTool = lastSeen;
+    editor.pointerMove(lastSeen);
+  };
+  window.addEventListener("pointermove", onWindowMove);
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", up);
@@ -376,7 +389,9 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   canvas.addEventListener("contextmenu", onCtx);
   return {
     penEverSeen: () => penEverSeen,
+    lastPointer: () => lastSeen,
     dispose() {
+      window.removeEventListener("pointermove", onWindowMove);
       if (pendingLift) { clearTimeout(pendingLift.timer); pendingLift = null; }
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
