@@ -39,6 +39,9 @@ import { dissolveEdges, dissolveFaces, dissolveVerts } from "./ops/dissolve.ts";
 import { edgeFaceCount, walkEdgeBoundary, walkEdgeLoop, walkEdgeLoopNonManifold, walkEdgeRing, walkFaceLoop } from "./ops/select-walk.ts";
 import { selectMoreLess } from "./ops/select-more.ts";
 import { selectLinked } from "./ops/select-linked.ts";
+import { pathEdges, pathFaces, pathPoints, pathRegion } from "./ops/select-path.ts";
+import { selectSimilar, kindOfSimilar, SIMILAR_TYPES, type SimilarCompare, type SimilarType } from "./ops/select-similar.ts";
+import { allOf, checkerDeselect, checkerTest, selectMirror, selectNonManifold, selectRandom, selectSharpEdges } from "./ops/select-misc.ts";
 import { selectedElements } from "../../lib/editor-scene/index.ts";
 import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS, type MeshBuiltinName as MeshColumnName } from "../document-model/geometry-type/index.ts";   // 内置列的声明归几何类型（上岸表第 114 件）
 import { hypot } from "../utilities/exact-math/index.ts";
@@ -312,6 +315,181 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       return NONE;
     });
   }
+
+  // 2026-11-30（Claude Opus 5.5；user 11-30「catsup 开一个worktree把欠的做了，只要做命令，不需要接用户态层」= Blender 键表「选」那一节新程序没有的几样）：
+  //   最短路径 / 填满区域、选相似、选非流形、隔一个取消、尖锐边、随机、镜像选。算法在 src/freeform/ops/select-path.ts、select-similar.ts、select-misc.ts。
+  //   只写选中那一列，几何一格不动。Blender 只认一种选择模式的几样由 kind 说是哪一种（我们三列各记各的，同 select-more.ts 开头那段）。
+  const KIND_PARAM = { shape: { kind: "string" }, doc: "point, edge or face." } as const;
+  const kindOf = (C: string, field: string, v: unknown): Dom => { if (v !== "point" && v !== "edge" && v !== "face") fail(C, `${field}: ${String(v)} is not point, edge or face`); return v; };
+  /** 把 rows 这一种的选中设成 on（只写变了的格），交回写了几格。 */
+  const putSel = (glue: MeshGlue, w: AssetWriter, g: Guid, d: Dom, rows: readonly number[], on: boolean): number => {
+    const now = new Set(selectedElements(w, g, d)), diff = [...new Set(rows)].filter((x) => now.has(x) !== on);
+    if (diff.length) glue.columns.write(d, MESH_COLUMNS.select, diff, diff.map(() => (on ? 1 : null)));
+    return diff.length;
+  };
+  const flagArg = (C: string, a: Args, k: string, dflt: boolean): boolean => { if (!has(a, k)) return dflt; if (typeof a[k] !== "boolean") fail(C, `${k}: ${String(a[k])} is not true or false`); return a[k] as boolean; };
+
+  def("mesh.selectShortestPath", "Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. fill = select the whole region between the two instead (Blender's Fill Region, Ctrl+Shift+click). When from and to are the same, or no path joins them, only to is toggled, as in Blender.", {
+    guid: GUID, kind: KIND_PARAM,
+    from: { shape: NUM, doc: "Row of the element the path starts at (Blender's active element)." },
+    to: { shape: NUM, doc: "Row of the element the path ends at (the clicked one)." },
+    faceStep: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Face Stepping: also step across faces (points: to points of the face not beside it; edges: across faces instead of along points, giving edge rings; faces: across shared points). Default false." },
+    topologyDistance: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Topology Distance: count steps instead of measuring length. Default false." },
+    fill: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Fill Region: select every element between the two ends (default false)." },
+    skip: { shape: NUM, optional: true, doc: "Checker along the path: how many to leave out in each repeat (0 or more; default 0 = none left out). Not used with fill." },
+    nth: { shape: NUM, optional: true, doc: "Checker along the path: how many to take in each repeat (1 or more; default 1)." },
+    offset: { shape: NUM, optional: true, doc: "Checker along the path: shift of the repeat (whole number; default 0)." },
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid, d = kindOf(C, "kind", a.kind);
+    const [from] = rowsOf(C, mesh, d, [a.from], "from"), [to] = rowsOf(C, mesh, d, [a.to], "to");
+    const params = { faceStep: flagArg(C, a, "faceStep", false), topologyDistance: flagArg(C, a, "topologyDistance", false) }, fill = flagArg(C, a, "fill", false);
+    const interval = { skip: has(a, "skip") ? intIn(C, "skip", a.skip, 0, 1e6) : 0, nth: has(a, "nth") ? intIn(C, "nth", a.nth, 1, 1e6) : 1, offset: has(a, "offset") ? intIn(C, "offset", a.offset, -1e6, 1e6) : 0 };
+    let path: number[] | null = null;
+    if (from !== to) path = fill ? pathRegion(mesh, d, from, to) : d === "point" ? pathPoints(mesh, from, to, params) : d === "edge" ? pathEdges(mesh, from, to, params) : pathFaces(mesh, from, to, params);
+    const now = new Set(selectedElements(w, g, d));
+    let changed = 0;
+    if (path && path.length) {
+      const on = !path.every((x) => now.has(x));   // 全选着 = 拿掉，不然全选上（Blender 的 all_set）
+      const take = fill ? path : path.filter((_, i) => checkerTest(interval, i - 1));   // 有序的路径从 -1 数起（Blender 的 depth = -1）
+      changed = putSel(glue, w, g, d, take, on);
+    } else {
+      if (from !== to) mesh.comment({ code: "noPathHere", kind: d, from, to });
+      changed = putSel(glue, w, g, d, [to], !now.has(to));
+    }
+    if (!changed) mesh.comment({ code: "selectionUnchanged" });
+    return NONE;
+  });
+
+  def("mesh.selectSimilar", "Adds elements similar to the selected ones of the same kind, the way Blender's Select Similar does (Shift+G). The kind comes from type. Never deselects.", {
+    guid: GUID,
+    type: { shape: { kind: "string" }, doc: `One of ${SIMILAR_TYPES.join(", ")}. Lengths and areas in meters; edgeLength compares squared lengths, as Blender does.` },
+    compare: { shape: { kind: "string" }, optional: true, doc: "equal (default), greater or less (Blender's Compare; not used by the yes/no types, and edgeFaceAngle always uses equal, as in Blender)." },
+    threshold: { shape: NUM, optional: true, doc: "Blender's Threshold (0 to 100000; default 0.01, Blender's tool setting default). Angles: threshold × pi radians." },
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid;
+    const type = a.type as SimilarType;
+    if (!SIMILAR_TYPES.includes(type)) fail(C, `type: ${String(a.type)} is not one of ${SIMILAR_TYPES.join(", ")}`);
+    const compare = (has(a, "compare") ? a.compare : "equal") as SimilarCompare;
+    if (compare !== "equal" && compare !== "greater" && compare !== "less") fail(C, `compare: ${String(a.compare)} is not equal, greater or less`);
+    const threshold = has(a, "threshold") ? finite(C, "threshold", a.threshold) : 0.01;
+    if (!(threshold >= 0 && threshold <= 100000)) fail(C, `threshold: ${threshold} must be from 0 to 100000`);
+    const d = kindOfSimilar(type), sel = selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
+    if (!sel.length) { mesh.comment({ code: "nothingSelected", kind: d }); return NONE; }
+    const col = (dom: Dom, name: MeshColumnName) => (x: number) => glue.columns.read(dom, name, [x])[0] ?? null;
+    const seam = col("edge", "uv_seam"), sharp = col("edge", "sharp_edge"), mat = col("face", "material_slot");
+    const add = selectSimilar(mesh, type, compare, threshold, sel, allOf(mesh, d), { seam: (e) => seam(e) === 1, sharp: (e) => sharp(e) === 1, material: (f) => mat(f) as number | null });
+    if (!putSel(glue, w, g, d, add, true)) mesh.comment({ code: "selectionUnchanged" });
+    return NONE;
+  });
+
+  def("mesh.selectNonManifold", "Selects the non-manifold parts the way Blender's Select All by Trait > Non Manifold does: points that are not manifold (verts), and edges that are wire, boundary, between more than two faces, or between two faces whose windings disagree. Points go into the point selection, edges into the edge selection.", {
+    guid: GUID,
+    extend: { shape: { kind: "boolean" }, optional: true, doc: "Keep the current selection (default true); false = clear points, edges and faces first." },
+    wire: { shape: { kind: "boolean" }, optional: true, doc: "Wire edges (no faces). Default true." },
+    boundary: { shape: { kind: "boolean" }, optional: true, doc: "Boundary edges (one face). Default true." },
+    multiFace: { shape: { kind: "boolean" }, optional: true, doc: "Edges with more than two faces. Default true." },
+    nonContiguous: { shape: { kind: "boolean" }, optional: true, doc: "Edges between two faces with opposite windings. Default true." },
+    verts: { shape: { kind: "boolean" }, optional: true, doc: "Points that are loose, on wire or many-face edges, or where faces around them do not form one fan. Default true." },
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid;
+    const o = { wire: flagArg(C, a, "wire", true), boundary: flagArg(C, a, "boundary", true), multiFace: flagArg(C, a, "multiFace", true), nonContiguous: flagArg(C, a, "nonContiguous", true), verts: flagArg(C, a, "verts", true) };
+    const r = selectNonManifold(mesh, o);
+    let changed = 0;
+    if (!flagArg(C, a, "extend", true)) {
+      const keep = { point: new Set(r.points), edge: new Set(r.edges), face: new Set<number>() };
+      for (const d of ["point", "edge", "face"] as const) changed += putSel(glue, w, g, d, selectedElements(w, g, d).filter((x) => !keep[d].has(x)), false);
+    }
+    changed += putSel(glue, w, g, "point", r.points, true) + putSel(glue, w, g, "edge", r.edges, true);
+    if (!changed) mesh.comment({ code: "selectionUnchanged" });
+    return NONE;
+  });
+
+  def("mesh.selectNth", "Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give the start as point, edge or face (Blender's active element); with only kind, or when the start is not selected, it starts from the selected element of that kind with the lowest row; with neither, each kind that has a selection is done on its own.", {
+    guid: GUID,
+    kind: { ...KIND_PARAM, optional: true },
+    point: { shape: NUM, optional: true, doc: "Row of the start point." },
+    edge: { shape: NUM, optional: true, doc: "Row of the start edge." },
+    face: { shape: NUM, optional: true, doc: "Row of the start face." },
+    skip: { shape: NUM, optional: true, doc: "How many to deselect in each repeat (1 or more; default 1). Blender's Deselected." },
+    nth: { shape: NUM, optional: true, doc: "How many to keep in each repeat (1 or more; default 1). Blender's Selected." },
+    offset: { shape: NUM, optional: true, doc: "Shift of the repeat (whole number; default 0)." },
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid;
+    const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
+    if (given.length > 1) fail(C, "give at most one of point, edge, face");
+    const interval = { skip: has(a, "skip") ? intIn(C, "skip", a.skip, 1, 1e6) : 1, nth: has(a, "nth") ? intIn(C, "nth", a.nth, 1, 1e6) : 1, offset: has(a, "offset") ? intIn(C, "offset", a.offset, -1e6, 1e6) : 0 };
+    let kinds: Dom[];
+    let start: number | undefined;
+    if (given.length) {
+      kinds = [given[0]];
+      if (has(a, "kind") && kindOf(C, "kind", a.kind) !== given[0]) fail(C, `kind: ${String(a.kind)} does not match the start given as ${given[0]}`);
+      [start] = rowsOf(C, mesh, given[0], [a[given[0]]], given[0]);
+    } else kinds = has(a, "kind") ? [kindOf(C, "kind", a.kind)] : ["point", "edge", "face"];
+    let changed = 0, any = false;
+    for (const d of kinds) {
+      const sel = new Set(selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))));
+      if (!sel.size) continue;
+      any = true;
+      const s = start !== undefined && sel.has(start) ? start : Math.min(...sel);
+      changed += putSel(glue, w, g, d, checkerDeselect(mesh, d, s, sel, interval), false);
+    }
+    if (!any) mesh.comment({ code: "nothingSelected", kind: kinds.length === 1 ? kinds[0] : "any" });
+    else if (!changed) mesh.comment({ code: "selectionUnchanged" });
+    return NONE;
+  });
+
+  def("mesh.selectSharpEdges", "Selects edges between exactly two faces whose normals differ by more than sharpness, the way Blender's Select Sharp Edges does. Adds to the edge selection.", {
+    guid: GUID,
+    sharpness: { shape: NUM, optional: true, doc: "Radians (0.01 degrees to pi; default 30 degrees, as in Blender)." },
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const sharpness = has(a, "sharpness") ? finite(C, "sharpness", a.sharpness) : (30 * Math.PI) / 180;
+    if (!(sharpness >= (0.01 * Math.PI) / 180 - 1e-12 && sharpness <= Math.PI + 1e-9)) fail(C, `sharpness: ${sharpness} must be from 0.01 degrees to pi`);
+    if (!putSel(glue, w, a.guid as Guid, "edge", selectSharpEdges(mesh, sharpness), true)) mesh.comment({ code: "selectionUnchanged" });
+    return NONE;
+  });
+
+  def("mesh.selectRandom", "Selects (or deselects) a random share of the elements of one kind, the way Blender's Select Random does: all elements of that kind in row order, shuffled with Blender's random number generator from seed, the first ratio of them.", {
+    guid: GUID, kind: KIND_PARAM,
+    ratio: { shape: NUM, optional: true, doc: "Share of the elements, 0 to 1 (default 0.5)." },
+    seed: { shape: NUM, optional: true, doc: "Whole number 0 or more (default 0)." },
+    deselect: { shape: { kind: "boolean" }, optional: true, doc: "Deselect them instead (Blender's Action: Deselect; default false)." },
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), d = kindOf(C, "kind", a.kind);
+    const ratio = has(a, "ratio") ? finite(C, "ratio", a.ratio) : 0.5;
+    if (!(ratio >= 0 && ratio <= 1)) fail(C, `ratio: ${ratio} must be from 0 to 1`);
+    const seed = has(a, "seed") ? intIn(C, "seed", a.seed, 0, 0xffffffff) : 0;
+    if (!putSel(glue, w, a.guid as Guid, d, selectRandom(mesh, d, ratio, seed), !flagArg(C, a, "deselect", false))) mesh.comment({ code: "selectionUnchanged" });
+    return NONE;
+  });
+
+  def("mesh.selectMirror", "Selects the mirror image of the selection across one or more axes of this geometry's own space, the way Blender's Select Mirror does (positions within 0.00002 m; no topology mirror). Points, edges and faces are each mirrored on their own. With several axes they are done one after another, x then y then z, as in Blender.", {
+    guid: GUID,
+    axes: { shape: { kind: "string" }, optional: true, doc: "Letters from x, y, z (default x)." },
+    extend: { shape: { kind: "boolean" }, optional: true, doc: "Keep the current selection and add the mirror (default false = the mirror replaces it)." },
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid;
+    const axesStr = has(a, "axes") ? String(a.axes) : "x";
+    if (!/^[xyz]+$/.test(axesStr) || new Set(axesStr).size !== axesStr.length) fail(C, `axes: ${axesStr} must be letters from x, y, z, each at most once`);
+    const extend = flagArg(C, a, "extend", false);
+    let changed = 0, failed = 0;
+    for (const axis of [0, 1, 2] as const) {
+      if (!axesStr.includes("xyz"[axis])) continue;
+      const live = (d: Dom) => selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
+      const sel = { points: live("point"), edges: live("edge"), faces: live("face") };
+      if (!sel.points.length && !sel.edges.length && !sel.faces.length) continue;
+      const r = selectMirror(mesh, axis, sel);
+      failed += r.failed;
+      const got = { point: r.points, edge: r.edges, face: r.faces };
+      for (const d of ["point", "edge", "face"] as const) {
+        if (!extend) { const keep = new Set(got[d]); changed += putSel(glue, w, g, d, selectedElements(w, g, d).filter((x) => !keep.has(x)), false); }
+        changed += putSel(glue, w, g, d, got[d], true);
+      }
+    }
+    if (failed) mesh.comment({ code: "mirrorUnmatched", count: failed });
+    if (!changed) mesh.comment({ code: "selectionUnchanged" });
+    return NONE;
+  });
 
   def("mesh.extrudeRegion", "Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the given faces as one region, edges and points too; then moves the new part by an offset, or each new point along its own normal direction. Lengths in meters.", {
     guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),

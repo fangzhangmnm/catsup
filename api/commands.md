@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 53 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 60 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
 
@@ -207,7 +207,7 @@ Sets values in one container of an asset's properties: one value per child (`val
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
-## 上层命令（35 条）
+## 上层命令（42 条）
 
 一条做一件人能叫出名字的事；里面直接叫写的面，不经底层命令。里面的检查只为早一点、说得好懂一点地报错。
 
@@ -513,6 +513,16 @@ Selects a loop the way Blender's Loop Select does (mouse_mesh_loop). Give the ed
   - `ring`（可省）：boolean — Edge ring instead of edge loop (Blender's Ctrl+Alt click; ignored for face, as in Blender). Default false.
   - `mode`（可省）：string — replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click).
 
+### mesh.selectMirror
+
+Selects the mirror image of the selection across one or more axes of this geometry's own space, the way Blender's Select Mirror does (positions within 0.00002 m; no topology mirror). Points, edges and faces are each mirrored on their own. With several axes they are done one after another, x then y then z, as in Blender.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `axes`（可省）：string — Letters from x, y, z (default x).
+  - `extend`（可省）：boolean — Keep the current selection and add the mirror (default false = the mirror replaces it).
+
 ### mesh.selectMore
 
 Grows the selection by one step the way Blender's Select More does (region_extend). Points, edges and faces are each grown on their own, as in Blender's vertex, edge and face select modes.
@@ -521,6 +531,84 @@ Grows the selection by one step the way Blender's Select More does (region_exten
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `faceStep`（可省）：boolean — Blender's Face Step: step across faces sharing a point (default true); false = across edges.
+
+### mesh.selectNonManifold
+
+Selects the non-manifold parts the way Blender's Select All by Trait > Non Manifold does: points that are not manifold (verts), and edges that are wire, boundary, between more than two faces, or between two faces whose windings disagree. Points go into the point selection, edges into the edge selection.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `extend`（可省）：boolean — Keep the current selection (default true); false = clear points, edges and faces first.
+  - `wire`（可省）：boolean — Wire edges (no faces). Default true.
+  - `boundary`（可省）：boolean — Boundary edges (one face). Default true.
+  - `multiFace`（可省）：boolean — Edges with more than two faces. Default true.
+  - `nonContiguous`（可省）：boolean — Edges between two faces with opposite windings. Default true.
+  - `verts`（可省）：boolean — Points that are loose, on wire or many-face edges, or where faces around them do not form one fan. Default true.
+
+### mesh.selectNth
+
+Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give the start as point, edge or face (Blender's active element); with only kind, or when the start is not selected, it starts from the selected element of that kind with the lowest row; with neither, each kind that has a selection is done on its own.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `kind`（可省）：string — point, edge or face.
+  - `point`（可省）：number — Row of the start point.
+  - `edge`（可省）：number — Row of the start edge.
+  - `face`（可省）：number — Row of the start face.
+  - `skip`（可省）：number — How many to deselect in each repeat (1 or more; default 1). Blender's Deselected.
+  - `nth`（可省）：number — How many to keep in each repeat (1 or more; default 1). Blender's Selected.
+  - `offset`（可省）：number — Shift of the repeat (whole number; default 0).
+
+### mesh.selectRandom
+
+Selects (or deselects) a random share of the elements of one kind, the way Blender's Select Random does: all elements of that kind in row order, shuffled with Blender's random number generator from seed, the first ratio of them.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `kind`（必有）：string — point, edge or face.
+  - `ratio`（可省）：number — Share of the elements, 0 to 1 (default 0.5).
+  - `seed`（可省）：number — Whole number 0 or more (default 0).
+  - `deselect`（可省）：boolean — Deselect them instead (Blender's Action: Deselect; default false).
+
+### mesh.selectSharpEdges
+
+Selects edges between exactly two faces whose normals differ by more than sharpness, the way Blender's Select Sharp Edges does. Adds to the edge selection.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `sharpness`（可省）：number — Radians (0.01 degrees to pi; default 30 degrees, as in Blender).
+
+### mesh.selectShortestPath
+
+Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. fill = select the whole region between the two instead (Blender's Fill Region, Ctrl+Shift+click). When from and to are the same, or no path joins them, only to is toggled, as in Blender.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `kind`（必有）：string — point, edge or face.
+  - `from`（必有）：number — Row of the element the path starts at (Blender's active element).
+  - `to`（必有）：number — Row of the element the path ends at (the clicked one).
+  - `faceStep`（可省）：boolean — Blender's Face Stepping: also step across faces (points: to points of the face not beside it; edges: across faces instead of along points, giving edge rings; faces: across shared points). Default false.
+  - `topologyDistance`（可省）：boolean — Blender's Topology Distance: count steps instead of measuring length. Default false.
+  - `fill`（可省）：boolean — Blender's Fill Region: select every element between the two ends (default false).
+  - `skip`（可省）：number — Checker along the path: how many to leave out in each repeat (0 or more; default 0 = none left out). Not used with fill.
+  - `nth`（可省）：number — Checker along the path: how many to take in each repeat (1 or more; default 1).
+  - `offset`（可省）：number — Checker along the path: shift of the repeat (whole number; default 0).
+
+### mesh.selectSimilar
+
+Adds elements similar to the selected ones of the same kind, the way Blender's Select Similar does (Shift+G). The kind comes from type. Never deselects.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `type`（必有）：string — One of pointNormal, pointFaces, pointEdges, edgeLength, edgeDirection, edgeFaces, edgeFaceAngle, edgeSeam, edgeSharp, faceMaterial, faceArea, faceSides, facePerimeter, faceNormal, faceCoplanar. Lengths and areas in meters; edgeLength compares squared lengths, as Blender does.
+  - `compare`（可省）：string — equal (default), greater or less (Blender's Compare; not used by the yes/no types, and edgeFaceAngle always uses equal, as in Blender).
+  - `threshold`（可省）：number — Blender's Threshold (0 to 100000; default 0.01, Blender's tool setting default). Angles: threshold × pi radians.
 
 ### mesh.setEdgeMarks
 
