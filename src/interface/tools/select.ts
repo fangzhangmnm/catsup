@@ -13,6 +13,7 @@ import { clickCalls, enterCalls, exitCalls } from "../../systems/select/index.ts
 import type { PickHit } from "../../systems/pick/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { Tool, ToolCtx, ToolGesture, PointerSample, SelectionWindowItem } from "./tool.ts";
+import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
 import { TAP_RULES } from "../../controller/feel.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { deviceOf, multiSelectNow, selectsFirst } from "../../controller/stance.ts";
@@ -25,12 +26,16 @@ export const SELECT_TOOL: Tool = {
     const hit = ctx.scene ? ctx.pick(at) : null;
     ctx.preselect(hit && !hit.selectLocked ? hit : null);
   },
+  /** 右键（user 11-30「胶囊改到右键，以后右键就是上面是胶囊下面是上下文菜单」）：点在这一层的图元上 = 胶囊五颗 + 选择那一类的菜单；点在空处 = 只有菜单。 */
+  context(ctx, at) {
+    if (!ctx.scene || !ctx.layer) return null;
+    const hit = ctx.pick(at);
+    if (hit && !hit.selectLocked && own(ctx, hit)) return { capsule: capsuleItems(ctx, at, hit), menu: elementMenu(ctx, hit) };
+    return { capsule: [], menu: blankMenu(ctx) };
+  },
   begin(ctx, at) {
     if (!ctx.scene) { ctx.hint("这里没有能读的编辑器场景"); return null; }
     const hit = ctx.pick(at), lp = ctx.scene.activePath;
-    if (at.clicks >= 2 && hit && own(ctx, hit) && !hit.selectLocked) {   // 双击这一层自己的图元 = 选区不变，弹选择胶囊（user 11-30「双击才跳」）
-      return { label: "选", frame: () => null, lift: (c, s) => { c.selectionWindow({ x: s.x, y: s.y, items: windowItems(c, at, hit) }); return false; } };
-    }
     if (at.clicks >= 2) {
       const deeper = hit && hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x) ? hit.path.slice(0, lp.length + 1) : null;
       const calls = deeper ? enterCalls(ctx.reader, ctx.sceneGuid, deeper) : hit ? [] : exitCalls(ctx.reader, ctx.sceneGuid);
@@ -45,7 +50,7 @@ export const SELECT_TOOL: Tool = {
 };
 
 /** 按在图元 / 部件上：没走出点按容差 = 点（选区那一档照旧）；走出了 = 框选 / 套索（user 11-30「选变换是框」：「选」里按在图元上拖也是框）。
- *  点中已经选着的、不按修饰键 = 选区不变（user 11-30 定；点和拖分清靠点按容差 TAP_RULES，笔的容差大一些）。胶囊改成双击才弹（user 11-30「双击才跳，两次单击不舒服」）。 */
+ *  点中已经选着的、不按修饰键 = 选区不变（user 11-30 定；点和拖分清靠点按容差 TAP_RULES，笔的容差大一些）。胶囊同日先改双击、又改到右键（见 context）。 */
 function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
   const multi = multiSelectNow(deviceOf(at.device), String(ctx.config.options.mode));
   const plain = !at.mods.shift && !at.mods.ctrl && !at.mods.alt;
@@ -90,7 +95,7 @@ function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {
 const own = (ctx: ToolCtx, hit: PickHit): boolean => { const sc = ctx.scene!; return ctx.layer !== null && hit.asset === ctx.layer && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]); };
 /** 选择胶囊里的五颗（user 11-30「- connected loop ring +」「扩一圈、缩一圈 就用+-」）：缩一圈、连着的一整块、一圈、一环、扩一圈。每一颗的调用在点它的那一刻才算。
  *  一环对面不起作用（命令那一头照 Blender 不管面）= 点在面上时灰着。 */
-function windowItems(ctx: ToolCtx, at: PointerSample, hit: PickHit): SelectionWindowItem[] {
+function capsuleItems(ctx: ToolCtx, at: PointerSample, hit: PickHit): SelectionWindowItem[] {
   const g = ctx.layer!, loop = loopCalls(ctx, at, hit, "replace", false), ring = loopCalls(ctx, at, hit, "replace", true);
   const none = (): readonly Call[] => [];
   return [
@@ -101,6 +106,33 @@ function windowItems(ctx: ToolCtx, at: PointerSample, hit: PickHit): SelectionWi
     { id: "more", label: "扩一圈", icon: "new", hint: "Ctrl +", calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] },
   ];
 }
+/** 右键点在图元上时下面的菜单（选择那一类）。 */
+function elementMenu(ctx: ToolCtx, hit: PickHit): SelectionWindowItem[] {
+  const { reader, sceneGuid } = ctx, g = ctx.layer!, d = hit.domain;
+  return [
+    { id: "only", label: "只留这一个", calls: () => clickCalls(reader, sceneGuid, hit, "replace") },
+    { id: "drop", label: "取消这一个", hint: "Shift 点", calls: () => clickCalls(reader, sceneGuid, hit, "toggle") },
+    { id: "similar", label: `选相似的${DOM_LABEL[d]}`, hint: "Shift G", children: SIMILAR_MENU[d].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
+    { id: "nth", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [d]: hit.row } }] },
+    ...wholeMeshItems(g),
+    { id: "random", label: `随机选一半的${DOM_LABEL[d]}`, calls: () => [{ name: "mesh.selectRandom", args: { guid: g, kind: d, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1 } }] },   // seed 在点的那一刻定（每点一次换一个；只取种子，照 exact-math/random.ts 头注释用 crypto）
+  ];
+}
+/** 右键点在空处时的菜单。 */
+function blankMenu(ctx: ToolCtx): SelectionWindowItem[] {
+  return [
+    { id: "all", label: "全选", hint: "A", action: "select.all" },
+    { id: "none", label: "全不选", hint: "Alt A", action: "select.none" },
+    { id: "invert", label: "反选", hint: "Ctrl I", action: "select.invert" },
+    ...wholeMeshItems(ctx.layer!),
+  ];
+}
+/** 看整份网格、不靠点在哪的几条。 */
+const wholeMeshItems = (g: string): SelectionWindowItem[] => [
+  { id: "sharp", label: "尖锐边（30°）", calls: () => [{ name: "mesh.selectSharpEdges", args: { guid: g } }] },
+  { id: "nonManifold", label: "非流形", hint: "Ctrl Shift Alt M", calls: () => [{ name: "mesh.selectNonManifold", args: { guid: g } }] },
+  { id: "mirror", label: "镜像（X）", hint: "Ctrl Shift M", calls: () => [{ name: "mesh.selectMirror", args: { guid: g } }] },
+];
 /** 会选的工具按下的那一刻先问（立场表 selectsFirst，键鼠「先选、再快捷键、再拖」）：该交给「选」= 交回「选」的这一下（标 selecting，底座不按手柄那一套解释点一下）；
  *  「选」起不了 = null；不归「选」= undefined（工具照自己的做）。notGrabbable = 按下处没有这把工具抓得到的东西。 */
 export function selectFirstGesture(ctx: ToolCtx, at: PointerSample, notGrabbable: boolean): ToolGesture | null | undefined {

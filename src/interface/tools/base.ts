@@ -42,7 +42,7 @@ import { HANDLES_ON_TAP, deviceOf, snapsNow } from "../../controller/stance.ts";
 import { pickKindsOf } from "../../controller/tool-config.ts";
 import { optionRow, type OptionValue } from "../../controller/tool-config.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, gripAt, handlesSay, nextOrient } from "./handles.ts";
-import { axisNameOf, type SelectionWindowItem, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
+import { axisNameOf, type ContextPopup, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 /** secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；不在手势里 = 什么都不做（菜单归壳）。 */
@@ -64,8 +64,8 @@ export interface ToolState {
   readonly area: readonly { readonly x: number; readonly y: number }[] | null;
   /** 预选：没按下时光标下、按下去会作用在谁（工具的 hover 交的）；没有 = null。 */
   readonly preselect: PickHit | null;
-  /** 选择小窗（工具在 lift 里交的；n 每交一次加一，壳看 n 变了才开）。x, y = 画布本地 CSS 像素。起新手势 / 换工具 = null。 */
-  readonly selectionWindow: null | { readonly n: number; readonly x: number; readonly y: number; readonly items: readonly SelectionWindowItem[] };
+  /** 右键弹出的东西（底座的 context 问工具交的；n 每交一次加一，壳看 n 变了才开）。x, y = 画布本地 CSS 像素。起新手势 / 换工具 = null。 */
+  readonly selectionWindow: null | ({ readonly n: number; readonly x: number; readonly y: number } & ContextPopup);
 }
 export type ToolField = keyof ToolState;
 export interface ToolCursor { take(): ReadonlySet<ToolField> | null; close(): void }
@@ -81,6 +81,8 @@ export interface ToolBase {
   /** 小窗收起（页面在撤销 / 重做时叫；底座自己在起新手势、换工具时收）。 */
   closeAfterthought(): void;
   key(e: KeyInput): void;
+  /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
+  context(at: PointerSample): void;
   /** 手势里先问这一下的工具认不认这个键（ToolGesture.key；页面在查键表之前问）：认了 = true，已经补过一帧。没有手势、打数打到一半、工具不认 = false。 */
   gestureKey(e: KeyInput): boolean;
   readonly state: ToolState;
@@ -123,7 +125,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（工作台 snap_lock 键；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（工作台 snap_lock 键；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（boot 递「选」的那一份）。 */ readonly context?: Tool["context"]; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? ((tool: string): Readonly<Record<string, OptionValue>> => optionRow(tool, {}));
   const tools = new Map<string, Tool>();
@@ -177,7 +179,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       config: { options: optionsOf(st.tool) },
       hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; }, area: (pts) => { marks.area = pts; },
       preselect: (hit) => { marks.pre = hit; },
-      selectionWindow: (w) => { set({ selectionWindow: { n: ++windowN, x: w.x, y: w.y, items: w.items } }); },
       pickArea: (area, at) => {
         const w = world(), kinds = pickKindsOf(optionsOf(st.tool)), ap = sc?.activePath ?? [];
         const hits = pickArea(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, area, { ...(kinds ? { kinds } : {}), only: (p) => p.length === ap.length && p.every((x, i) => x === ap[i]) }).filter((h) => h.asset === layer && !h.selectLocked);   // 锁定了选择的那一份框不进来（选的这一步拒；拾取照常算）
@@ -429,6 +430,14 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!g.gesture.typed) return;
       if (e.key === "Backspace") { const t = (st.typing ?? "").slice(0, -1); set({ typing: t === "" ? null : t }); rerun(); return; }
       if (TYPED.test(e.key)) { set({ typing: (st.typing ?? "") + e.key }); rerun(); }
+    },
+    context(at) {
+      if (!open) throw new Error("ToolBase: closed");
+      if (g) return;
+      const f = tools.get(st.tool)!.context ?? deps.context;
+      const r = f ? f(ctxOf(), at) : null;
+      flushMarks();
+      set({ selectionWindow: r && (r.capsule.length || r.menu.length) ? { n: ++windowN, x: at.x, y: at.y, capsule: r.capsule, menu: r.menu } : null });
     },
     gestureKey(e) {
       if (!open) throw new Error("ToolBase: closed");

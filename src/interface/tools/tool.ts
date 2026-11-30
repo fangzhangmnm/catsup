@@ -87,11 +87,12 @@ export interface ToolCtx {
   guides(g: readonly Guide[]): void;
   /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/preselect-aux.ts）。 */
   preselect(hit: PickHit | null): void;
-  /** 选择胶囊（user 11-30：双击图元弹出一排小图标钮）：工具交一组项，壳画成胶囊。只在手势的 lift 里叫。 */
-  selectionWindow(w: { readonly x: number; readonly y: number; readonly items: readonly SelectionWindowItem[] }): void;
 }
-/** 选择胶囊的一项（图标钮）：calls 在人点它的那一刻才算（选区可能已经被前一下改过）；disabled = 灰着（比如点在面上时的「一环」）。 */
-export interface SelectionWindowItem { readonly id: string; readonly label: string; readonly icon: string; readonly hint?: string; readonly disabled?: boolean; calls(): readonly Call[] }
+/** 右键弹出的一项（上面胶囊里的图标钮，或下面上下文菜单里的一行）：calls 在人点它的那一刻才算（选区可能已经被前一下改过）；
+ *  action = 交给壳去做的动作（全选 / 全不选 / 反选：选不选得中要照摆放表，工具读不到），有它就不看 calls；children = 菜单里点开一组（选相似）；disabled = 灰着。 */
+export interface SelectionWindowItem { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly disabled?: boolean; readonly action?: string; calls?(): readonly Call[]; readonly children?: readonly SelectionWindowItem[] }
+/** 右键弹出的东西（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」）。 */
+export interface ContextPopup { readonly capsule: readonly SelectionWindowItem[]; readonly menu: readonly SelectionWindowItem[] }
 
 export interface Tool {
   readonly id: string;
@@ -104,6 +105,8 @@ export interface Tool {
   /** 键盘起手（第四十一刀）：不按着键、在光标处开始，跟着鼠标走；按下 = 落定，Esc / 右键 = 取消。没有这个口 = 这把工具不能键盘起手。
    *  variant = 同一把工具的几种起法（插入那一格：inset / bevel）。交回 null = 现在起不了（比如没有选区），提示里说为什么。 */
   beginAtCursor?(ctx: ToolCtx, at: PointerSample, variant?: string): ToolGesture | null;
+  /** 不在手势里按了右键（2026-11-30）：在这里弹什么（上面胶囊、下面菜单）。没有这个口 = 底座问装配时递进来的默认那一份（「选」的）；交回 null = 不弹。 */
+  context?(ctx: ToolCtx, at: PointerSample): ContextPopup | null;
 }
 export interface ToolGesture {
   readonly label: string;

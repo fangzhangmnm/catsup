@@ -33,7 +33,8 @@ import { translateAux, type AuxColor, type AuxItem } from "../look/aux.ts";
 import { pointLooks, softEdgeLook } from "../look/points.ts";
 import { handleAux } from "../view/handle-aux.ts";
 import { preselectAux } from "../view/preselect-aux.ts";
-import { selectionWindowPart } from "./selection-window.ts";
+import { contextPopupPart } from "./context-popup.ts";
+import { SELECT_TOOL } from "../interface/tools/select.ts";
 import { handleDraw } from "../interface/tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
 import { TAP_RULES } from "../controller/feel.ts";
@@ -78,7 +79,7 @@ const wb = openWorkbench(WORKBENCH_KEYS);
 const TOOLS = [...BASE_TOOLS, ...FREEFORM.tools];   // 底座的工具 + 自由建模模块交出来的（大刀第四十七刀第 ④ 步）
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
 const snap = openSnapCache(doc, "Snap");   // 吸附对象照名字拿（自由建模的注册单登的；大刀第四十七刀）
-const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, snapLock: () => wb.get(SNAP_LOCK, SCENE), options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
+const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, context: SELECT_TOOL.context, snapLock: () => wb.get(SNAP_LOCK, SCENE), options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
 base.setTool(wb.get(TOOL, SCENE));
 
 // ---------- 相机：工作台的值 → 照出来的 OrbitCamera ----------
@@ -191,7 +192,9 @@ let pageNote: string | null = null;
 const undo = (): void => { if (base.state.gesture) return; pageNote = doc.undo() ? "撤销了一步" : "没有可撤销的"; undoPart.poke(); hintPoke(); };
 const redo = (): void => { if (base.state.gesture) return; pageNote = doc.redo() ? "重做了一步" : "没有可重做的"; undoPart.poke(); hintPoke(); };
 let hintPoke = (): void => {};
-attachGestures(canvas, target, { fingerDraws: () => false, onUndo: undo, onRedo: redo });
+// 不在手势里的右键（2026-11-30，user 11-30「以后右键就是上面是胶囊下面是上下文菜单」）：问底座，底座问手上的工具（没写的照「选」）
+attachGestures(canvas, target, { fingerDraws: () => false, onUndo: undo, onRedo: redo,
+  onContext: (x, y) => { if (!lastPtr || base.state.gesture) return; base.context(toolInput("move", { ...lastPtr, x, y })); } });
 
 // ---------- 键盘：键表认得的撤销 / 重做这里做；别的交给底座（锁轴、打数、回车、Esc） ----------
 const anySelected = (): boolean => { const v = selectionView(doc.reader, SCENE); return !!v && (v.point.length + v.edge.length + v.face.length > 0 || (readEditorScene(doc.reader, SCENE)?.selected.length ?? 0) > 0); };
@@ -199,6 +202,9 @@ const keyCtx = (): KeyContext => { const any = anySelected(); return { mode: wb.
 const mods = (e: KeyboardEvent) => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
 window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+  // 2026-11-30（user 11-30「ctrl plus有时候会变成zoom」）：Ctrl / ⌘ + = + - _ 0 是浏览器缩放整页的键，这一页一律不交给浏览器——
+  //   原来只有键表认出来、条件也满足（比如没在手势里）才拦，条件不满足时键漏给浏览器，整页就缩放了。
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && ["=", "+", "-", "_", "0"].includes(e.key)) e.preventDefault();
   // 2026-11-29：手势里先问这一下的工具认不认这个键（插入拖着时 I / B / O 换开关，照 Blender），认了就不再查键表
   if (base.state.gesture && !e.repeat && base.gestureKey({ kind: "down", key: e.key, mods: mods(e) })) { e.preventDefault(); return; }
   const ke: KeyEvt = { key: e.key, code: e.code, ...mods(e) };
@@ -427,5 +433,6 @@ const keyActions = openKeyActions({ doc, scene: SCENE, base, wb, snap, registere
 const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
   selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.subscribeChanges({ json: true, tables: true }) });
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
-const selWindow = selectionWindowPart({ base, doc, canvas, say: (t) => { pageNote = t; hintPoke(); }, wrote: () => { undoPart.poke(); hintPoke(); } });   // 选择小窗（2026-11-30）
-startUiLoop([toolbarPart(), undoPart, selWindow, hintPart(), areaPart(), strip, afterPanel, viewColumnPart(), resourcePart(), drawPart()], draw);
+const ctxPopup = contextPopupPart({ base, doc, canvas, say: (t) => { pageNote = t; hintPoke(); }, wrote: () => { undoPart.poke(); hintPoke(); },
+  action: (a) => { if (a === "select.all" || a === "select.none" || a === "select.invert") selectWhole(a === "select.all" ? "all" : a === "select.none" ? "none" : "invert"); } });   // 右键弹出（2026-11-30）
+startUiLoop([toolbarPart(), undoPart, ctxPopup, hintPart(), areaPart(), strip, afterPanel, viewColumnPart(), resourcePart(), drawPart()], draw);

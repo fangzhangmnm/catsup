@@ -480,7 +480,7 @@ Moves points to the given positions (this geometry's own space, meters). Writes 
 
 ### mesh.selectLess
 
-Shrinks the selection by one step the way Blender's Select Less does (region_extend, contract). Points, edges and faces are each shrunk on their own, as in Blender's vertex, edge and face select modes.
+Shrinks the selection by one step the way Blender's Select Less does (region_extend, contract). Points, edges and faces are each shrunk on their own, as in Blender's vertex, edge and face select modes. Unlike Blender, a kind that would shrink to nothing is left as it is.
 
 - 组：mesh
 - 参数：

@@ -296,7 +296,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   for (const more of [true, false]) {
     def(more ? "mesh.selectMore" : "mesh.selectLess", more
       ? "Grows the selection by one step the way Blender's Select More does (region_extend). Points, edges and faces are each grown on their own, as in Blender's vertex, edge and face select modes."
-      : "Shrinks the selection by one step the way Blender's Select Less does (region_extend, contract). Points, edges and faces are each shrunk on their own, as in Blender's vertex, edge and face select modes.", {
+      : "Shrinks the selection by one step the way Blender's Select Less does (region_extend, contract). Points, edges and faces are each shrunk on their own, as in Blender's vertex, edge and face select modes. Unlike Blender, a kind that would shrink to nothing is left as it is.", {
       guid: GUID,
       faceStep: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Face Step: step across faces sharing a point (default true); false = across edges." },
     }, (w, p, a, C) => {
@@ -305,7 +305,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       const now = { points: selectedElements(w, g, "point"), edges: selectedElements(w, g, "edge"), faces: selectedElements(w, g, "face") };
       const r = selectMoreLess(mesh, { points: new Set(now.points), edges: new Set(now.edges), faces: new Set(now.faces) }, more, faceStep);
       let changed = 0;
-      for (const [d, before, after] of [["point", now.points, r.points], ["edge", now.edges, r.edges], ["face", now.faces, r.faces]] as const) {
+      for (const [d, before, after0] of [["point", now.points, r.points], ["edge", now.edges, r.edges], ["face", now.faces, r.faces]] as const) {
+        // 缩选：一种图元再缩就空了 = 这一种不动（user 11-30「-不应该缩没吧」；和 Blender 不一样：Blender 一张面再缩会清空）
+        const after = !more && after0.length === 0 && before.length > 0 ? before : after0;
         const A = new Set(after), B = new Set(before), add = after.filter((x) => !B.has(x)), off = before.filter((x) => !A.has(x));
         if (add.length) glue.columns.write(d, MESH_COLUMNS.select, add, add.map(() => 1));
         if (off.length) glue.columns.write(d, MESH_COLUMNS.select, off, off.map(() => null));
