@@ -8,7 +8,7 @@
 //   都由元婴里的几何类型（src/document-model/geometry-type）在落定前和打开文件时查过；这里信它，只把圈读出来。
 //   真相六列的单子（原来的 MESH_COLUMNS）也不在这里：要这几列的名字问几何类型的登记（MESH_GEOMETRY_TYPE.truthColumns）。
 //   只留一样：照 next 走一圈的步数不超过角的行数，超了抛（规矩现在只在落定前查，手势当中的样子没查过；这一条只防死循环，不是检查。
-//   规矩改成每条指令之后查时拿掉——上岸表第 109 件）。
+//   规矩改成每条指令之后查时拿掉——上岸表第 112 件）。
 import type { AssetReader, Guid } from "../../src/document-model/asset-workpiece/index.ts";
 import { unitEntry } from "../../src/utilities/units/index.ts";   // 单位的登记册（上岸表第 62、97 件）
 
