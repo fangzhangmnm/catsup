@@ -54,7 +54,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 /** 新程序还没做的：键按下去说一句（名字照键表那一行的说明）。 */
 const NOT_YET = new Set(["edit.cut", "edit.copy", "edit.paste", "doc.save", "doc.open", "group.make", "group.explode", "component.make", "objects.join", "mesh.duplicateMove", "mesh.connect", "view.xray"]);
 
-export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean } {
+export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /** 缩放到选区 / 全部（右上角放大镜点一下也叫它；2026-11-30）。 */ zoom(toSelection: boolean): boolean } {
   const { doc, scene, base, wb, snap } = d;
   const sceneNow = () => readEditorScene(doc.reader, scene);
   const layerNow = (): Guid | null => { const sc = sceneNow(); return sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null; };
@@ -188,6 +188,7 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean } 
   }
 
   return {
+    zoom,
     run(r) {
       const a = r.action, gesture = base.state.gesture !== null;
       // 小菜单开着：Esc 只关它（新页面没装老程序的输入闸，菜单的 Esc 原来靠闸独占）；别的键这里不接

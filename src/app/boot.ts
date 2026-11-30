@@ -17,7 +17,7 @@
 // 持久化这一刀不做（user 1.713 / 1.714：页面放工具之前，持久化放工具之后）：不碰同步库、图库、IDB。
 // 开机内容是临时的：一份内存里的空文档 + 一个编辑器场景 + 一个根 + 根里一个方块，经命令放进去，算一步。持久化那一刀换成「打开文件」。
 //   这一步在撤销历史里：撤到头会把编辑器场景一起撤掉，页面就坏了——持久化那一刀开文件不进历史，这一处跟着没了（第三十九刀报告里写明）。
-// 这一刀没接、在页面上藏起来的（不删）：☰、保存、工作台下拉、右上视图挂件、版本号；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
+// 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的见下面「界面零件」后那一段）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../document-model/document/index.ts";
 import { assetAtPath, readEditorScene } from "../../lib/editor-scene/index.ts";
@@ -51,6 +51,8 @@ import { toolStripPart } from "./tool-strip.ts";
 import { selectionShape } from "../controller/tool-config.ts";
 import { afterthoughtPart } from "./afterthought-panel.ts";
 import { openKeyActions } from "./key-actions.ts";
+import { mountViewColumn } from "./view-column.ts";
+import { iconHtml } from "./ui/icon.ts";
 
 // ---------- 开机内容（临时，见文件头） ----------
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
@@ -350,9 +352,42 @@ function drawPart(): UiPart {
   };
 }
 
-// 这一刀没接的：藏起来（不删）
-for (const id of ["btnMenu", "btnSave", "modeSelect", "viewGizmo"]) document.getElementById(id)?.setAttribute("hidden", "");
-for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");
+// 2026-11-30（Claude Opus 5.5；user 11-30：「全量的ui都恢复，没接的先灰调」）：老页面上常驻的钮都摆回原位；新程序还没接的灰着、悬停说「还没接」。
+//   左上：☰、保存、层级、物件、工作台下拉（老的顺序：☰ / 保存 / 层级 / 物件 / 下拉）——都灰着；画布小窗钮老的也只在有画时才露，这里没有画，不摆。
+//   右上那一列 = src/app/view-column.ts（视图方块、平移 / 缩放、吸附锁钮接上；参考窗、渲染、X 光、锁轴灰着）。
+const NOT_YET = "还没接";
+const greyTop = (el: HTMLButtonElement, title: string): void => { el.disabled = true; el.title = `${title}：${NOT_YET}`; };
+greyTop(document.getElementById("btnMenu") as HTMLButtonElement, "菜单");
+greyTop(document.getElementById("btnSave") as HTMLButtonElement, "保存（Ctrl+S）");
+{
+  const modeSel = document.getElementById("modeSelect") as HTMLButtonElement;
+  const topBtn = (icon: string, cls: string, title: string): HTMLButtonElement => {
+    const b = document.createElement("button"); b.type = "button"; b.className = `tb-btn ${cls}`; b.innerHTML = iconHtml(icon); greyTop(b, title); modeSel.before(b); return b;
+  };
+  topBtn("hierarchy-tree", "gizmo-hier", "层级 · 资源");
+  topBtn("object", "gizmo-object", "物件：这一层的属性与动词");
+  modeSel.textContent = "自由建模"; greyTop(modeSel, "工作台（换工作台）");   // 新程序只有自由建模这一个工作台
+}
+for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");   // 版本号先藏着：引 src/version.ts 是新的线往外的一处，要先问 user（2026-11-30）
+/** 右上角那一列：相机键 / snap_lock 变了才重画那一块（相机的动作经 camAct 写回工作台，画布由 drawPart 跟着重画）。 */
+function viewColumnPart(): UiPart {
+  const col = mountViewColumn(document.getElementById("viewGizmo")!, {
+    camera: liveCam, camAct, vp: () => vp,
+    zoomTap: () => { keyActions.zoom(anySelected()); },
+    snapOn: () => wb.get(SNAP_LOCK, SCENE),
+    setSnap: (on) => wb.set(SNAP_LOCK, on, SCENE),
+  });
+  const wc = wb.cursor();
+  return {
+    sync() {
+      const w = wc.take();
+      if (!w) return;
+      if (w.includes(`editor_camera@${SCENE}`)) col.renderCamera();
+      if (w.includes(`snap_lock@${SCENE}`)) col.renderSnap();
+    },
+    close() { wc.close(); },
+  };
+}
 
 /** 财政部的时机（上岸表第 111 件）：文档写过、而且没有手势开着 = 一步落定了（命令落定、撤销、重做都会写），告诉财政部一声。过不过一遍由财政部定。 */
 function resourcePart(): UiPart {
@@ -375,4 +410,4 @@ const keyActions = openKeyActions({ doc, scene: SCENE, base, wb, snap, registere
 const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
   selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.subscribeChanges({ json: true, tables: true }) });
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
-startUiLoop([toolbarPart(), undoPart, hintPart(), areaPart(), strip, afterPanel, resourcePart(), drawPart()], draw);
+startUiLoop([toolbarPart(), undoPart, hintPart(), areaPart(), strip, afterPanel, viewColumnPart(), resourcePart(), drawPart()], draw);

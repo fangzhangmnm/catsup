@@ -68,6 +68,9 @@ svg.ico use { color: inherit; }
 .gizmo-btn.on { background: var(--accent-soft); color: var(--accent); }
 .gizmo-btn { touch-action: none; }
 .gizmo-btn.dragging { background: var(--accent-soft); color: var(--accent); }
+.gizmo-btn:disabled, .gizmo-top .gizmo-btn:disabled { opacity: .35; cursor: default; }   /* 新程序还没接的钮：灰着摆出来（2026-11-30 user「没接的先灰调」） */
+.gizmo-btn:disabled:hover { background: transparent; }
+.gizmo-top .gizmo-btn:disabled:hover { background: var(--glass); }
 /* 视图侧挂件条（2026-10-24 Opus）：gizmo 拖柄下面另一组；第一个 = 吸附；角标 = 轴锁（颜色同三色轴） */
 /* ☰ 在上、手 + 放大镜在下（user 2026-10-25「汉堡，手和放大镜，上下挪一下。给gizmos留出空间」「手和放大镜可以大一些，占满gizmos的行宽」）：
    gizmo 本体不被压、方框裁到轴端小球最远处（view-gizmo.ts fitBox，--gizmo-w）；☰ 一行靠右（还是右上角那颗）；手 + 放大镜一行、各占半宽、比 34 px 高一点 */
@@ -144,7 +147,8 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .hud-topleft .tb-btn { width: 40px; height: 40px; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }   /* 左上 ☰ / 保存 / 层级 / 物件：毛玻璃底，和工作台下拉、右上那几颗统一（user 10-30「汉堡系的几个没有背景的按钮也改成带背景的吧」） */
 .hud-topleft .tb-btn:hover { background: var(--hover); }
 .hud-topleft .tb-btn:active, .hud-topleft .tb-btn.is-open { background: var(--accent-soft); color: var(--accent); }
-.hud-topleft .mode-select { height: 40px; box-sizing: border-box; }   /* 工作台下拉和左上那几颗方钮一样高（user 2026-11-13「workflow的那个下拉框高度和其他按钮对齐一下」） */
+.hud-topleft .mode-select { height: 40px; box-sizing: border-box; }
+.mode-select:disabled { opacity: .45; cursor: default; }   /* 新程序只有一个工作台：下拉灰着（2026-11-30） */   /* 工作台下拉和左上那几颗方钮一样高（user 2026-11-13「workflow的那个下拉框高度和其他按钮对齐一下」） */
 .hud-crumbs { gap: 4px; padding: 4px 10px; font-size: 13px; flex-wrap: wrap; }   /* 住进 .hud-topstack 第三排 */
 .crumb { border: 0; background: transparent; font: inherit; color: var(--accent); cursor: pointer; padding: 4px 4px; border-radius: 6px; }
 .crumb:hover { background: var(--hover); }
